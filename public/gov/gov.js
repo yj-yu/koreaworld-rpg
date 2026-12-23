@@ -327,6 +327,8 @@ export async function createGov(G = window.__game) {
   // 6차 (사용자: 없애기보다 잘 정리): 구 알림 칩, 📊 구 소득 알림, '새 자치구 발견'을 카드 하나로. 이번 세션에 그 구에 처음 들어갈 때 한 번,
   // Only the discovery and its reward are transient. Statistics live in the district view.
   const chip = D.createElement('button'); chip.id = 'gov-chip'; chip.type = 'button'; chip.className = 'gov-chip'; D.body.appendChild(chip);
+  chip.setAttribute('aria-label', '지금 있는 지역 현황 열기'); // 23차 비평: 빈 칩에 접근 가능한 이름이 없었다. 글이 있으면 그 글 뒤에 덧붙여 읽힌다 (title)
+  chip.title = '지금 있는 지역 현황 열기';
   let chipT = 0, card = null; const seen = new Set(), disc = new Map();
   chip.onclick = () => { chip.classList.remove('on'); card = null; chip.blur(); curGu >= 0 ? show('gu', curGu) : show('gu', undefined, playerUnit()); };
   function toast(t) { chip.innerHTML = esc(t); chip.classList.add('on'); clearTimeout(chipT); chipT = setTimeout(() => chip.classList.remove('on'), 4000); }

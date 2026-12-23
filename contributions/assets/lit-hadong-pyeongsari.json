@@ -1,0 +1,19 @@
+{
+  "id": "lit-hadong-pyeongsari",
+  "kind": "landmark",
+  "name": "Hadong Pyeongsari Literature Village (하동 평사리 문학마을)",
+  "files": [
+    "models/heroes/lit-hadong-pyeongsari.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.68809,
+    35.15555
+  ],
+  "notes": "Every building stands on its OpenStreetMap outline (ODbL); position checked with https://www.ktriptips.com/kor/tourspot/127664 and the list of buildings with https://knnews.co.kr/news/articleView.php?idxno=325530. Which outline is which building, heights, bays, stone bases, pond and walls are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "civic-sejong-city-hall",
+  "kind": "landmark",
+  "name": "Sejong City Hall (세종특별자치시청)",
+  "files": [
+    "models/heroes/civic-sejong-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.288894,
+    36.480022
+  ],
+  "notes": "Outline, heading and position from the mapped building. The five sided plan, the white rim around the sunken roof garden, the glazed atrium roof, roof blocks, solar panels, planting and the lower layer in front were compared with satellite imagery. Documented: six floors above ground and one below, 32,870 m2, a design that stacks the form of traditional roof tiles, with solar power among its energy sources (https://www.ajunews.com/view/20150430150459375). Floor height, the level of the lower layer, how far each floor shifts, glazing, entrance, sign and colours are estimates. The council building beside it is not part of this model. Hand-drawn lettering, no imagery or logos."
+}

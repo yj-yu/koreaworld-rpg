@@ -1,0 +1,19 @@
+{
+  "id": "aqua-uljin-ocean-science",
+  "kind": "landmark",
+  "name": "National Ocean Science Museum, Uljin (울진 국립해양과학관)",
+  "files": [
+    "models/heroes/aqua-uljin-ocean-science.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.4099,
+    37.07267
+  ],
+  "notes": "Published figures (opened 2020, three storeys, 12,345 m2 of floor, 393 m sea walk, https://www.kbmaeil.com/852636). Moved about 235 m to the real building; bent plan, bearing and 18.5 m height (an estimate there) from the OpenStreetMap footprint (ODbL). White wave bands, glass, roof slope, entrance, skylights and terrace are estimated. The sea walk and undersea viewing tower are not modelled.  Roof colours, the south roof terrace and the parapet running on to the hill follow aerial imagery (viewed only)."
+}

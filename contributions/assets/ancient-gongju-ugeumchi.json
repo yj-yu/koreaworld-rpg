@@ -1,0 +1,19 @@
+{
+  "id": "ancient-gongju-ugeumchi",
+  "kind": "landmark",
+  "name": "Ugeumchi Battle Site and Donghak Memorial Tower (공주 우금치 전적지)",
+  "files": [
+    "models/heroes/ancient-gongju-ugeumchi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.111899,
+    36.432724
+  ],
+  "notes": "Memorial tower of the Donghak army at the Ugeumchi battle site (battle of 1894, tower of 1973, https://www.gongju.go.kr/prog/tursmCn/tour/sub02_03/view.do?cntno=39). Position compared with satellite imagery: moved about 65 m onto the pale terrace at the end of the path in the clearing; the steps are taken to face that path. Front compared with a public photograph (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ba5b96cb-a06a-42ff-a000-4c038c37e091), which shows the cross shaped granite shaft with a tall green name plate, its block with a dark tablet, the stone terrace with cut corners and cheeked steps, the cracked clay coloured dome behind it on the left, the cairn and the low earth wall on the right. No size is published: all sizes (tower about 8.8 m above the lawn) are estimated from the steps in the photograph, and the places of dome, cairn and wall are estimates from its perspective. The name plate is set in Korean letters. The lines on the tablet are not text."
+}

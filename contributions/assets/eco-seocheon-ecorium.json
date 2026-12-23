@@ -1,0 +1,19 @@
+{
+  "id": "eco-seocheon-ecorium",
+  "kind": "landmark",
+  "name": "National Institute of Ecology Ecorium, Seocheon (서천 국립생태원 에코리움)",
+  "files": [
+    "models/heroes/eco-seocheon-ecorium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7201,
+    36.03727
+  ],
+  "notes": "Own hand-made model of the Ecorium greenhouses. Position, outlines and the course of the white ribbon compared with satellite imagery: one S shaped white steel band over four glasshouses, planted crescent roofs on two of them, a round open garden court, and the long lobby terrace with its skylights and end ramps. Documented: climate zones from tropical to polar on a linear podium, steel arches along the ridge of every house, sloped curtain walls (https://e-architect.com/korea/ecorium-national-ecological-institute). Estimated: all heights (crests 17 to 24 m above the pivot), bulge of the glass, pane pattern, wall of the garden court, facades of the lobby away from the entrance. Fronts compared with public photographs, which confirm the ribbed copper coloured front of the lobby swinging up as a wave over a deep entrance, its slatted timber soffit, slanting silver columns, the green glass below the wave and the white arch with its glass dome behind; the exact heights and curve of that wave are read by eye."
+}

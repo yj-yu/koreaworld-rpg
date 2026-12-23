@@ -1,0 +1,19 @@
+{
+  "id": "civic-pohang-city-hall",
+  "kind": "landmark",
+  "name": "Pohang City Hall (포항시청)",
+  "files": [
+    "models/heroes/civic-pohang-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.343743,
+    36.018763
+  ],
+  "notes": "Own model of Pohang City Hall: tower with folded louvre bays, grid crown and helicopter pad, paved deck, low gallery, south and west wings. 14 floors, 54,160 m2 (https://www.imaeil.com/page/view/2006112909153415661). The outline and roof parts were read off an aerial view, which was only looked at and is not stored. Heights, glazing, wall panels, colours and doors are estimated."
+}

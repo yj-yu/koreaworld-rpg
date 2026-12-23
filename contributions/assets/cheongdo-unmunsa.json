@@ -1,0 +1,19 @@
+{
+  "id": "cheongdo-unmunsa",
+  "kind": "landmark",
+  "name": "Unmunsa Temple, Cheongdo (청도 운문사)",
+  "files": [
+    "models/heroes/cheongdo-unmunsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.96029,
+    35.661282
+  ],
+  "notes": "Plan, places and angles from OpenStreetMap (ODbL): the large new main hall, the open Manseru and the old main hall with its twin pagodas. Forms from recalled facts; reference pages not opened: https://encykorea.aks.ac.kr/Article/E0040282, https://encykorea.aks.ac.kr/Article/E0040280. Estimated: which outline is which hall (from size and order), bays of the new hall and Manseru, heights, podiums and colours."
+}

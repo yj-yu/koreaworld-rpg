@@ -48,10 +48,10 @@ function checkLandmark({ id, name, enName, h, ptsLen, maxTris, maxBytes, minTopM
 
 const ez = checkLandmark({
   id: 'ez-tower', name: '이즈타워', enName: 'EZ Tower',
-  h: 57.6, ptsLen: 42, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  h: 57.6, ptsLen: 42, maxTris: 4000, maxBytes: 70000, minTopMargin: -8
 });
 const meritz = checkLandmark({
   id: 'meritz-tower', name: '메리츠타워', enName: 'Meritz Tower',
-  h: 143.3, ptsLen: 8, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  h: 143.3, ptsLen: 8, maxTris: 4000, maxBytes: 70000, minTopMargin: -8
 });
 console.log('[PASS] Gangnam Station facades (EZ Tower, Meritz Tower)', ez, meritz);

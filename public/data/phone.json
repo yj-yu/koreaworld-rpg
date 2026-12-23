@@ -216,6 +216,7 @@
   "subway": "지하철",
   "noData": "데이터를 못 불러왔어요",
   "liveBus": "🚌 운행 중인 {n}번 버스",
+  "liveBusAny": "🚌 운행 중인 버스",
   "busRide": "버스 타기 (B)",
   "busWave": "기사님께 손들기 (B)",
   "busWaveHint": "잠깐 기다려 주실 거예요. 16m 안으로 다가가서 타세요.",

@@ -1,0 +1,19 @@
+{
+  "id": "fport-namhae-mijo",
+  "kind": "landmark",
+  "name": "Namhae Mijo Port (남해 미조항)",
+  "files": [
+    "models/heroes/fport-namhae-mijo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0463286,
+    34.7092034
+  ],
+  "notes": "Former ice and cold store of 1986 by the south harbour of Mijo, reopened in 2022 as a four-storey culture space: https://knnews.co.kr/news/articleView.php?idxno=1423054 and https://xn--ok0b236bp0a.com/place/26832 . Plan and height from OpenStreetMap (ODbL). Window layout, stair, pipe rack, dock, roof plant and colours are estimated. Moved 450 m from the village to the south harbour front. Moved about 3 m to the building seen in an aerial view (viewed only, nothing stored) and the roof remade after it: open light court, flat glass roof, long raised hall on the harbour side. Depth of the court and roof heights are estimated."
+}

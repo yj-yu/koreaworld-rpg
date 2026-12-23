@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.08958,
-    35.05089
+    129.092068,
+    35.052246
   ],
-  "notes": "White round reinforced concrete tower 35 m tall, rebuilt in 2004 with three hall buildings and an outdoor stage, per https://m.go.seoul.co.kr/news/2014/12/22/20141222029005. No footprint is mapped there, so the position is kept from before and the hall plans, terraces, bearing on the slope, sculptures, windows and colours are estimated."
+  "notes": "Original geometry by scripts/gen-nampo-details.mjs. 35 m white round concrete tower with an observation room, rebuilt in 2004, from seoul.co.kr 20141222029005. Position (moved about 270 m north east), green roofed hall, stepped white house, terrace and sculpture read by eye from an aerial view and the photo at https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=84952 (reference only). Estimated: all heights except the tower, windows, back faces."
 }

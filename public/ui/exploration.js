@@ -92,6 +92,12 @@ export function mount(game, ensureLife) {
     ['life', '나의 생활', '⇧ J', () => ensureLife().then(l => l.toggle())],
     ['people', '동네 시민', '⇧ N', () => game.ensureNpc().then(n => n.openDrawer())],
     ['quests', '퀘스트, 도감', 'J', () => $('quest-btn').click()],
+    // 25차 비평: 데스크톱에는 내 차를 부르는 보이는 단추가 없었고, F는 근처 행동(택시, 교통카드, 벤치)이 먼저였다.
+    //   폰의 차 버튼(#mb-btn-car)과 같은 toggleCar 길. 차에 탄 동안은 같은 단추가 내리기 (폰은 #mb-btn-car가 맡아 데스크톱만)
+    ['car', '내 차 부르기', 'R', () => {
+      if (body.matches('.ci-inside,.hm-in') || game.cj?.busy || game.traffic?.wanted?.held) return game.toast('밖으로 나가면 차를 부를 수 있어요');
+      game.toggleCar(game.st.mode === 'walk' && !!game.cj?.nearest());
+    }],
     ['search', '장소 검색', '/'],
     ['phone', '스마트폰', 'I'],
     ['net', '함께하기', ''],
@@ -103,7 +109,7 @@ export function mount(game, ensureLife) {
     const bar = $(touch ? 'mb-top' : 'topbar');
     const buttons = document.createDocumentFragment();
     for (const [icon, name, key, activate] of actions) {
-      if (touch && icon === 'more') continue;
+      if (touch && (icon === 'more' || icon === 'car')) continue;
       const mobileNet = touch && icon === 'net';
       const b = mobileNet || activate ? document.createElement('button') : $(touch ? 'mb-' + icon : icon + '-btn');
       if (mobileNet) {
@@ -113,6 +119,7 @@ export function mount(game, ensureLife) {
         if (net.dataset.st) b.dataset.st = net.dataset.st;
         if (net.dataset.n) b.dataset.n = net.dataset.n;
       }
+      if (icon === 'car') b.id = 'car-btn';
       b.type = 'button';
       b.classList.add('explore-tool');
       b.setAttribute('aria-label', name);

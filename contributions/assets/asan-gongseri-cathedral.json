@@ -1,0 +1,19 @@
+{
+  "id": "asan-gongseri-cathedral",
+  "kind": "landmark",
+  "name": "Asan Gongseri Cathedral (아산 공세리성당)",
+  "files": [
+    "models/heroes/asan-gongseri-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.91407,
+    36.883481
+  ],
+  "notes": "Gothic brick church consecrated on 8 October 1922 to the design of its priest Devise with Chinese masons (https://encykorea.aks.ac.kr/Article/E0004356). Size and axis from the mapped outline of 25.5 x 11 m on the top of the church hill (OpenStreetMap via Overture, ODbL). The map gives no name: this outline was chosen for its place on the hilltop and its proportions, the entrance towards the village in the south is assumed. Position and outline compared with satellite imagery, which moved the church about 5 m to the north-west along its axis. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=f36caacc-c0a5-4e3d-b43c-eb178d1324f1, seen from the side, and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=c39bc6d9-1e19-4010-8967-a564a3db724c, seen from the front): orange red brick with grey brick piers and round arches, six windows a side, a low grey sheet roof with a triangular louvre, a narrower chancel with a side door, a small porch at the first bay of each side, a tower flush with the front with full height piers, white pinnacles, white friezes, louvres, a round window above small blind arches and a gabled portal, one slender dark spire. All heights are read from proportions in the photographs and are estimates. Estimated too: the foot of the front below the portal gable, the back wall, hedges and trees."
+}

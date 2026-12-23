@@ -13,6 +13,8 @@ const KOREA_ATLAS_URL = 'data/korea-atlas.json';
 const KOREA_OVERVIEW_URL = 'data/korea-overview.bin';
 const BUMP_FLAT = [25, 45], BUMP_OFF = [[0, 0], [1e3, 0], [-1e3, 0], [0, 1e3], [0, -1e3], [700, 700], [-700, 700], [700, -700], [-700, -700]];
 const BUMP_R = 4, BUMP_S = 1, BUMP_H = 10, BUMP_REL = [20, 35], BUMP_M = (2 * BUMP_R + BUMP_S + BUMP_H + 2) * 20, BUMP_MAX = 40, BUMP_COV = new Set([0, 4, 6, 12, 13, 14]);
+// ON_HILL: towers that stand on a real hill (Duryusan, woods 119 m); their ground is never cut as a mound of the tower
+const TOWER_H = 60, TOWER_R = 120, ON_HILL = new Set(['daegu-83-tower', 'busan-tower']);
 const DEM_RETRY_MS = 10e3, DEM_RETRY_MAX = 120e3, DEM_PATCHES_URL = 'data/dem-patches.bin', DEM_TIMEOUT_MS = 15e3;
 // [BLDG-D 87] 서울 밖 간판에 '서울' 든 상호 없음(gpu-a shots-1214-u 군산 gs4 '서울약국', 1214-y 목포 ms2,ms4 '서울카페': 서울 상가처럼 읽힘).
 //   도시마다가 아닌 전국 규칙: 지방 청크 간판을 그리는 곳(src/streamer.js signC)이 krSigns로 거름. buildChunk().signs(자료 기록 수 그대로, 자리 근거로 쓰는 층들)는 그대로
@@ -1225,6 +1227,13 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // grounds), never forest, parks, town trees, campus greens, wetland or fields (wooded hills, park knolls, tumuli), and at most BUMP_MAX m.
     // Here only the cut (bumpD) is taken; it is applied after the OSM land use and water passes, so an OSM park or wood (Daegu Dalseong) keeps its hill
     const bumpD = new Float32Array(n * n);
+    // A tower also lifts the lawn or park beside it in the radar surface (Daejeon City Hall: 85 m against 58 m around, half of it on park cells).
+    // Cells within TOWER_R of a landmark of TOWER_H m or more count as built. The flat overview and relief tests still keep real hills.
+    const byTower = new Uint8Array(n * n);
+    for (const l of towers()) {
+      const R = l.r + TOWER_R; if (l.x + R < x0 || l.x - R > x0 + (n - 1) * cell || l.z + R < z0 || l.z - R > z0 + (n - 1) * cell) continue;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if ((x0 + i * cell - l.x) ** 2 + (z0 + j * cell - l.z) ** 2 < R * R) byTower[j * n + i] = 1;
+    }
     if (dMap.size) {
       const G = 20, R = BUMP_R, S = BUMP_S, M = 2 * R + S + BUMP_H + 1, N = Mc((n - 1) * cell / G) + 1 + 2 * M, NN = N * N;
       const E = new Float32Array(NN), T = new Float32Array(NN), Hi = new Float32Array(NN), Lo = new Float32Array(NN), g = new Float32Array(N), h = new Float32Array(N);
@@ -1252,10 +1261,12 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
         return (A[Q] * (1 - fu) + A[Q + 1] * fu) * (1 - fv) + (A[Q + N] * (1 - fu) + A[Q + N + 1] * fu) * fv; };
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const q = j * n + i;
-        if (noDem[q] || cover[q] === 3 || !BUMP_COV.has(cover[q])) continue;
+        if (noDem[q] || cover[q] === 3 || !BUMP_COV.has(cover[q]) && !byTower[q]) continue;
         const o = at(E, i, j); if (!(o < heights[q])) continue;
         const u = (x0 + i * cell) / 100, v = (z0 + j * cell) / 100, a = Mf(u), b = Mf(v), fu = u - a, fv = v - b;
-        const w = at(Hi, i, j) * ((flat(a, b) * (1 - fu) + flat(a + 1, b) * fu) * (1 - fv) + (flat(a, b + 1) * (1 - fu) + flat(a + 1, b + 1) * fu) * fv);
+        const level = (flat(a, b) * (1 - fu) + flat(a + 1, b) * fu) * (1 - fv) + (flat(a, b + 1) * (1 - fu) + flat(a + 1, b + 1) * fu) * fv;
+        // beside a tower the overview carries part of the mound itself, so a doubtful overview (30 to 45 m) counts as flat there
+        const w = at(Hi, i, j) * (byTower[q] ? Mn(1, level * 8) : level);
         if (w > 0) bumpD[q] = w * (heights[q] - Mx(0, heights[q] - BUMP_MAX, o));
       }
     }
@@ -1473,7 +1484,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // or field (Daegu Dalseong) keeps its hill and its edge tapers, while a pocket park inside a cut block follows the ground down (a one-cell
     // 13 m spike in Mokpo old town otherwise). Water cells are never cut.
     { const ex = new Float32Array(n * n), t = new Float32Array(n * n);
-      for (let q = 0; q < n * n; q++) ex[q] = inlandW[q] || cover[q] === 3 || !BUMP_COV.has(cover[q]) ? 1 : 0;
+      for (let q = 0; q < n * n; q++) ex[q] = inlandW[q] || cover[q] === 3 || !BUMP_COV.has(cover[q]) && !byTower[q] ? 1 : 0;
       for (let k = 0; k < 2; k++) { const A = k ? t : ex, B = k ? ex : t; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let v = 0, c = 0; for (let d = -3; d <= 3; d++) { const a = (k ? j : i) + d; if (a < 0 || a >= n) continue; v += A[k ? a * n + i : j * n + a]; c++; } B[j * n + i] = v / c; } }
       for (let q = 0; q < n * n; q++) if (bumpD[q] && !inlandW[q] && cover[q] !== 3) heights[q] -= bumpD[q] * (1 - ex[q]); }
     await brk();
@@ -1645,6 +1656,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
 
   let hEx = null;
   const heroEx = () => hEx ||= Dist.SEOUL_HERO_LANDMARKS.filter(l => l.kr).map(l => heroLandmarkExclusion(l, lo => (lo - O.lon) * O.kx, la => (O.lat - la) * O.kz));
+  let tall; const towers = () => tall ||= Dist.SEOUL_HERO_LANDMARKS.filter(l => l.kr && l.h >= TOWER_H && !ON_HILL.has(l.id)).map(l => ({ x: (l.lon - O.lon) * O.kx, z: (O.lat - l.lat) * O.kz, r: l.exclusionRadius || 0 }));
   const buildChunk = (tx, tz, sig) => {
     const key = `${tx},${tz}`, gap = chC.get(key)?.missing;
     // Share the provisional result with neighbours and signs. The file

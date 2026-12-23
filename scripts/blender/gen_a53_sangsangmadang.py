@@ -1,411 +1,285 @@
 """
-scripts/blender/gen_a53_sangsangmadang.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+KT&G Sangsangmadang Hongdae (홍대 상상마당), Eoulmadang-ro 65, opened 2007.
 
-A53 Mapo-gu Hongdae KT&G Sangsangmadang (마포구 어울마당로 65, 홍대 KT&G 상상마당)
-(37.550967, 126.921063, ry = -0.041 rad, demY = 24.89 m, h = 28.1 m matching exact OSM c_-11_3 #31)
-Zero-JS GLB Hero Asset (`public/models/heroes/sangsangmadang.glb`) loaded via A25 GLTFLoader (`+0 B JS`),
-paired with `farShapes["sangsangmadang"]` in `public/data/landmarks-meta.json` (`far: true`, `+0` DC).
+  /tmp/bv/bin/python scripts/blender/gen_a53_sangsangmadang.py -- out.glb   (raw file to inspect)
+  /tmp/bv/bin/python scripts/blender/gen_a53_sangsangmadang.py              (compressed, in place)
 
-Architecture (strictly within exact 19.2 m x 19.4 m footprint of c_-11_3 #31; +X faces Eoulmadang-ro
-Hongdae Festival Street, +Z faces side street, SE (+X, +Z) is the iconic curved corner prow):
-  - Deep -3.50 m dark basalt foundation skirt absorbing local terrain grade (24.45..24.90 m).
-  - Double-height 1F-2F warm Design Square & Gallery glass vitrines wrapping the curved SE corner prow,
-    topped by a bold cantilevered dark-steel entrance canopy along Eoulmadang-ro (+X) & SE corner.
-  - Sleek curved dark-charcoal/anthracite zinc rainscreen cladding (3F-7F) with smooth rounded SE corner
-    prow (r = 4.2 m), crisp horizontal panel grooves, vertical standing-seam fins, and continuous curved
-    horizontal ribbon strip windows with gunmetal mullions wrapping seamlessly around the corner.
-  - Sculpted 6F-7F gallery cafe setback & rooftop open-air cinema terrace with warm timber deck, glass
-    parapet balustrade, dark steel pergola beams, cinema screen wall, and signature Hongdae neon/LED
-    cultural-center accent glow at night (A25 TOD: 0 noon, 0.55x sunset, 1.0x night).
-
-6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. Dark_Zinc_Curved_Cladding  (roughness 0.42, metallic 0.58, non-emissive)
-  2. Brushed_Steel_Canopy_Trim  (roughness 0.34, metallic 0.72, non-emissive)
-  3. Gallery_Curtainwall_Glass  (roughness 0.14, metallic 0.66, non-emissive)
-  4. Concrete_Wood_Terrace      (roughness 0.78, metallic 0.04, non-emissive)
-  5. Night_Glow_Gallery_Warm    (roughness 0.22, metallic 0.06, warm vitrine, ribbon & cafe glow)
-  6. Night_Glow_Hongdae_Neon    (roughness 0.20, metallic 0.08, coral-magenta cultural marquee LED)
-
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a53_sangsangmadang.py
+Facts and where they come from
+  - Seven storeys above ground, four below: Yonsei Chunchu 11937, bravo.etoday.co.kr 6147.
+  - "Why Butter" by architect Bae Dae-yong. The front is glass; load bearing curved concrete runs
+    over it like butter on bread and like open butterfly wings, and the pattern gathers at the ground
+    floor shop: getabout.hanatour.com 123833. Lonely Planet describes the same concrete pattern.
+  - Satellite picture (Esri World Imagery, looked at, not stored): flat grey roof, light concrete
+    parapet, light coloured plant. Too blurred here to read the facade.
+Estimates: the course of every single concrete vein (no photograph was available, only the
+  descriptions), how far the pattern turns the south corner, window layout of the side and rear walls,
+  storey heights, roof plant. The box of 19 x 19 x 28.1 m, the origin and the collider are unchanged.
 """
 import math
-import os
+import random
+import sys
+from pathlib import Path
+
 import bpy
-import bmesh
+import numpy as np
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "sangsangmadang.glb")
+sys.path.insert(0, str(Path(__file__).parent))
+from hero_output import export_hero
+from gen_a58_sarang_church import Bucket, export, wall
 
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+CONC, CONC2, JOINT = 0xb4b1a9, 0xa3a098, 0x807e78
+GLASS, FRAME, SLAB = 0x3c4f58, 0x2b2f33, 0x4b4f52
+E, TOP, ROOF = 9.5, 26.6, 25.5
+FLOORS = [.25] + [4.5 + 3.5 * k for k in range(7)]
+CELL = .15
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def veins():
+    """Concrete lines on the unrolled front: u 0 at the south east corner, 19 at the north end,
+    negative u on the south side. Yields point lists with half widths."""
+    def q(a, c, b, w0, w1):
+        t = np.linspace(0, 1, 26)[:, None]
+        a, b, c = map(np.array, (a, b, c))
+        return (1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * b, w0 + (w1 - w0) * t[:, 0]
+    # wings: long veins leave the body above the entrance and open towards the edges
+    L = [q((8.8, 5.3), (8.2, 18), (5.6, 27), .36, .27),
+         q((8.3, 4.9), (6.2, 15), (.6, 27), .36, .27),
+         q((7.9, 4.4), (3.6, 13.5), (-6.5, 25.5), .36, .27),
+         q((7.4, 3.8), (2.2, 9.8), (-10, 18.2), .36, .28),
+         q((7.0, 3.0), (.5, 5.6), (-10, 10.8), .4, .3)]
+    R = [q((10.4, 5.3), (10.4, 17), (12.2, 27), .36, .27),
+         q((11.0, 4.8), (12.6, 14), (17.2, 27), .36, .27),
+         q((11.6, 4.0), (14.4, 11), (19.4, 20.4), .36, .28),
+         q((12.1, 3.0), (15.6, 6.4), (19.4, 12.2), .4, .3)]
+    yield from L + R
+    # cross veins: bowed ties between neighbours, staggered so that the cells look grown
+    for S, at in ((L, ((.36, .68), (.27, .52, .8), (.4, .66, .88), (.3, .56, .8))),
+                  (R, ((.33, .62, .86), (.45, .74), (.34, .66)))):
+        for (a, b), ts in zip(zip(S, S[1:]), at):
+            for t in ts:
+                p, r = a[0][int(t * 25)], b[0][int(min(1, t + .05) * 25)]
+                m = (p + r) / 2 + (p + r - 2 * np.array([9.5, 4])) * .045
+                yield q(p, m, r, .27, .27)
+    p, r = L[0][0][12], R[0][0][14]
+    yield q(p, (9.4, 17.6), r, .3, .3)
+    p, r = L[0][0][20], R[0][0][21]
+    yield q(p, (9.0, 24.4), r, .26, .26)
+    # legs: the lines come down on both sides of the shop front
+    yield q((6.0, 0), (9.6, 11), (13.2, 0), .42, .42)
+    yield q((.2, 7.2), (1.5, 3.4), (.3, 0), .3, .5)
+    yield q((18.6, 10.8), (17.4, 4), (18.8, 0), .3, .45)
+    # frame: coping, corner post, ends
+    for a, b, w in (((-9.4, TOP), (19, TOP), 1.24), ((0, 0), (0, 27), .42), ((19, 0), (19, 27), .4), ((-9.4, 0), (-9.4, 27), .3)):
+        yield q(a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), b, w, w)
 
 
-# Curated Hongdae KT&G Sangsangmadang Dark Zinc, Steel, Glass & Warm Interior Palette
-SKIRT_BASALT    = 0x26282c  # Deep -3.50 m foundation retaining skirt
-ZINC_DARK       = 0x2e3238  # Signature anthracite-charcoal curved zinc cladding
-ZINC_MID        = 0x3b4048  # Alternating zinc rainscreen cladding course
-ZINC_LIGHT      = 0x4c525c  # Sun-catching curved prow zinc highlights & parapet coping
-
-STEEL_DARK      = 0x24272c  # Cantilevered canopy fascia, window mullions & pergola beams
-STEEL_BRUSHED   = 0x7e8792  # Brushed satin steel canopy soffit trim & balcony rails
-STEEL_SILVER    = 0x9ea7b2  # Architectural signage frame & louver highlights
-
-GLASS_GALLERY   = 0x1d2b38  # Deep daytime glass vitrine & ribbon windows
-GLASS_CAFE      = 0x2b4052  # Upper 6F-7F terrace glazing & glass balustrade
-
-CONCRETE_PAVE   = 0xb2ada4  # Ground entrance concrete apron & rear service wall
-WOOD_TERRACE    = 0x9c7248  # Warm oak decking & cinema benches on rooftop terrace
-
-DAY_WARM_GLOW   = 0x2a3b4c  # Sleek dark blue-charcoal architectural glass by day, warm amber gallery glow at night
-DAY_NEON_ACCENT = 0x7a344c  # Deep architectural burgundy-magenta marquee bar by day, vibrant Hongdae neon at night
-
-SKIRT_Y = -3.50
+def field(u0, u1, v0, v1):
+    """Signed distance to the concrete with soft joints. Negative is solid."""
+    U = np.linspace(u0, u1, round((u1 - u0) / CELL) + 1)
+    V = np.linspace(v0, v1, round((v1 - v0) / CELL) + 1)
+    g = np.stack(np.meshgrid(U, V, indexing='ij'), -1)
+    k, acc = .2, np.zeros(g.shape[:2])
+    for P, w in veins():
+        d = np.full(g.shape[:2], 99.)
+        for a, b, wa, wb in zip(P, P[1:], w, w[1:]):
+            ab = b - a
+            t = np.clip(((g - a) @ ab) / (ab @ ab), 0, 1)
+            d = np.minimum(d, np.linalg.norm(g - a - t[..., None] * ab, axis=-1) - wa - (wb - wa) * t)
+        acc += np.exp(-np.clip(d, -3, 60) / k)
+    f = -k * np.log(acc + 1e-30)
+    f[0], f[-1], f[:, 0], f[:, -1] = (np.minimum(x, -.02) for x in (f[0], f[-1], f[:, 0], f[:, -1]))
+    return U, V, f
 
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
+def openings(u0, u1, v0, v1, tol=.022):
+    """Trace the glass openings between the veins (marching squares) and thin the outline."""
+    U, V, f = field(u0, u1, v0, v1)
+    link, pos = {}, {}
 
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
+    def cut(a, b):
+        k = (a, b) if a < b else (b, a)
+        if k not in pos:
+            (i, j), (m, n) = k
+            t = f[i, j] / (f[i, j] - f[m, n])
+            pos[k] = (U[i] + (U[m] - U[i]) * t, V[j] + (V[n] - V[j]) * t)
+        return k
+    for i in range(len(U) - 1):
+        for j in range(len(V) - 1):
+            c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            s = [f[p] > 0 for p in c]
+            out = [cut(c[e], c[(e + 1) % 4]) for e in range(4) if s[e] and not s[(e + 1) % 4]]
+            inn = [cut(c[e], c[(e + 1) % 4]) for e in range(4) if not s[e] and s[(e + 1) % 4]]
+            if len(out) == 1:
+                link[out[0]] = inn[0]
+            elif len(out) == 2:
+                link[out[0]], link[out[1]] = inn[0], inn[1]
+    loops = []
+    while link:
+        k = s = next(iter(link))
+        L = []
+        while k in link:
+            L.append(pos[k])
+            k = link.pop(k)
+        L = np.array(L)
+        x, y = L.T
+        if abs(np.sum(x * np.roll(y, -1) - y * np.roll(x, -1))) / 2 < .5:
+            continue
 
-    def quad(self, p0, p1, p2, p3, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2, p3)]
-        try:
-            self.bm.faces.new(vs).smooth = smooth
-        except ValueError:
-            pass
-
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        x0, x1, z0, z1 = cx - hx, cx + hx, cz - hz, cz + hz
-        c0 = hex_rgb(hex_c, shade * 0.92)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        b00 = self._v((x0, y0, z0), r0); b10 = self._v((x1, y0, z0), r0)
-        b11 = self._v((x1, y0, z1), r0); b01 = self._v((x0, y0, z1), r0)
-        t00 = self._v((x0, y1, z0), r1); t10 = self._v((x1, y1, z0), r1)
-        t11 = self._v((x1, y1, z1), r1); t01 = self._v((x0, y1, z1), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
-
-    def extrude_poly(self, pts_2d, y0, y1, hex_c, shade=1.0, cap_top=True, cap_bot=False, smooth_sides=False):
-        """Extrude a CW-from-above 2D polygon [(x, z), ...] vertically with crisp separated cap edges."""
-        n = len(pts_2d)
-        c0 = hex_rgb(hex_c, shade * 0.93)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        vb = [self._v((x, y0, z), r0) for x, z in pts_2d]
-        vt = [self._v((x, y1, z), r1) for x, z in pts_2d]
-        for i in range(n):
-            j = (i + 1) % n
-            try:
-                self.bm.faces.new((vb[j], vb[i], vt[i], vt[j])).smooth = smooth_sides
-            except ValueError:
-                pass
-        if cap_top:
-            cx = sum(x for x, _ in pts_2d) / n
-            cz = sum(z for _, z in pts_2d) / n
-            ct = self._v((cx, y1, cz), r1)
-            vtc = [self._v((x, y1, z), r1) for x, z in pts_2d]
-            for i in range(n):
-                j = (i + 1) % n
-                try:
-                    self.bm.faces.new((ct, vtc[j], vtc[i])).smooth = False
-                except ValueError:
-                    pass
-        if cap_bot:
-            cx = sum(x for x, _ in pts_2d) / n
-            cz = sum(z for _, z in pts_2d) / n
-            cb = self._v((cx, y0, cz), r0)
-            vbc = [self._v((x, y0, z), r0) for x, z in pts_2d]
-            for i in range(n):
-                j = (i + 1) % n
-                try:
-                    self.bm.faces.new((cb, vbc[i], vbc[j])).smooth = False
-                except ValueError:
-                    pass
-
-    def ribbon_strip(self, pts_2d, y0, y1, hex_c, shade=1.0, smooth=True):
-        """Open curved vertical ribbon strip along CW-from-above polyline [(x, z), ...]."""
-        n = len(pts_2d)
-        c0 = hex_rgb(hex_c, shade * 0.95)
-        c1 = hex_rgb(hex_c, shade * 1.04)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        vb = [self._v((x, y0, z), r0) for x, z in pts_2d]
-        vt = [self._v((x, y1, z), r1) for x, z in pts_2d]
-        for i in range(n - 1):
-            try:
-                self.bm.faces.new((vb[i + 1], vb[i], vt[i], vt[i + 1])).smooth = smooth
-            except ValueError:
-                pass
-
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        color_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-        vert_cols = [None] * len(self.bm.verts)
-        self.bm.verts.ensure_lookup_table()
-        for idx, v in enumerate(self.bm.verts):
-            vert_cols[idx] = self.vcols.get(v, (1.0, 1.0, 1.0, 1.0))
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                vi = mesh.loops[li].vertex_index
-                color_attr.data[li].color = vert_cols[vi]
-        self.bm.free()
-
-        mat = bpy.data.materials.new(self.name)
-        mat.use_nodes = True
-        nt = mat.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        vcol = nt.nodes.new("ShaderNodeVertexColor")
-        vcol.layer_name = "Color"
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        if self.emissive_rgb and self.emissive_strength > 0.0:
-            bsdf.inputs["Emission Color"].default_value = (*self.emissive_rgb, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-        mesh.materials.append(mat)
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
+        def thin(P):
+            if len(P) < 3:
+                return [P[0]]
+            d = P[-1] - P[0]
+            h = np.abs((P[:, 0] - P[0, 0]) * d[1] - (P[:, 1] - P[0, 1]) * d[0]) / max(1e-9, np.hypot(*d))
+            m = int(h.argmax())
+            return thin(P[:m + 1]) + thin(P[m:]) if h[m] > tol else [P[0]]
+        far = int(np.linalg.norm(L - L[0], axis=1).argmax())
+        loops.append([tuple(p) for p in thin(L[:far + 1]) + thin(np.vstack([L[far:], L[:1]]))])
+    return loops
 
 
-def rounded_prow_poly(x0, x1, z0, z1, r_se=4.2, r_ne=1.4, r_sw=1.4, n_se=10, n_minor=4):
-    """
-    Build CW-from-above (increasing angle +X -> +Z -> -X -> -Z) 2D contour for KT&G Sangsangmadang
-    with its signature sleek rounded Southeast (+X, +Z) corner prow facing Eoulmadang-ro!
-    """
-    pts = []
-    # 1. NE corner (+X, -Z): angle -pi/2 -> 0
-    cx_ne, cz_ne = x1 - r_ne, z0 + r_ne
-    for i in range(n_minor + 1):
-        a = -math.pi * 0.5 + (i / n_minor) * (math.pi * 0.5)
-        pts.append((cx_ne + r_ne * math.cos(a), cz_ne + r_ne * math.sin(a)))
-    # 2. SE iconic rounded prow (+X, +Z): angle 0 -> +pi/2
-    cx_se, cz_se = x1 - r_se, z1 - r_se
-    for i in range(n_se + 1):
-        a = (i / n_se) * (math.pi * 0.5)
-        pts.append((cx_se + r_se * math.cos(a), cz_se + r_se * math.sin(a)))
-    # 3. SW corner (-X, +Z): angle +pi/2 -> pi
-    cx_sw, cz_sw = x0 + r_sw, z1 - r_sw
-    for i in range(n_minor + 1):
-        a = math.pi * 0.5 + (i / n_minor) * (math.pi * 0.5)
-        pts.append((cx_sw + r_sw * math.cos(a), cz_sw + r_sw * math.sin(a)))
-    # 4. NW crisp back corner (-X, -Z)
-    pts.append((x0, z0))
-    return pts
+# sides: u grows to the right of someone facing the wall, o is outwards from the wall line
+SIDE = {'e': lambda u, v, o: (E + o, v, E - u), 's': lambda u, v, o: (E + u, v, E + o),
+        'n': lambda u, v, o: (E - u, v, -E - o), 'w': lambda u, v, o: (-E - o, v, -E + u)}
 
 
-def prow_arc_ribbon(x0, x1, z0, z1, r_se=4.2, inset=0.0, n_se=10):
-    """Open polyline wrapping East (+X) facade -> rounded SE prow -> South (+Z) facade."""
-    r = max(0.5, r_se - inset)
-    ex = x1 - inset
-    sz = z1 - inset
-    cx_se, cz_se = ex - r, sz - r
-    pts = [(ex, z0 + 1.8)]
-    for i in range(n_se + 1):
-        a = (i / n_se) * (math.pi * 0.5)
-        pts.append((cx_se + r * math.cos(a), cz_se + r * math.sin(a)))
-    pts.append((x0 + 2.0, sz))
-    return pts
+def quad(B, at, u0, u1, v0, v1, o, col, s=1.0):
+    B.poly([at(u0, v0, o), at(u1, v0, o), at(u1, v1, o), at(u0, v1, o)], col, s)
 
 
-def build_sangsangmadang(zinc, steel, glass, cw, em_warm, em_neon):
-    """
-    Build the 7-story (h = 28.1 m) curved dark-zinc KT&G Sangsangmadang cultural landmark in Hongdae.
-    """
-    x0, x1 = -9.4, 9.4
-    z0, z1 = -9.5, 9.5
-
-    # 1. Deep -3.50 m Foundation Skirt & Street-Level Concrete Entrance Apron
-    base_poly = rounded_prow_poly(x0, x1, z0, z1, r_se=4.2, r_ne=1.4, r_sw=1.4)
-    zinc.extrude_poly(base_poly, SKIRT_Y, 0.25, SKIRT_BASALT, 0.94, cap_top=True)
-    # Recessed concrete plaza floor slab around 1F vitrine
-    cw.extrude_poly(base_poly, 0.25, 0.42, CONCRETE_PAVE, 1.00, cap_top=True)
-
-    # 2. Ground & 2F Transparent Design Square / Gallery Vitrines (y = 0.42 .. 7.80 m)
-    # Slightly inset dark architectural core behind glowing street vitrines
-    core_12 = rounded_prow_poly(x0 + 0.35, x1 - 0.55, z0 + 0.35, z1 - 0.55, r_se=3.9, r_ne=1.2, r_sw=1.2)
-    glass.extrude_poly(core_12, 0.42, 7.60, GLASS_GALLERY, 1.02, cap_top=True, smooth_sides=True)
-    # Solid rear/west concrete & dark zinc service core (-X / -Z back walls)
-    cw.box(-7.6, 0.42, -6.2, 3.8, 7.20, 6.6, CONCRETE_PAVE, 0.92, cap_top=True)
-    zinc.box(-9.25, 0.42, -0.8, 0.55, 7.38, 16.0, ZINC_DARK, 0.95, cap_top=True)
-    zinc.box(-1.2, 0.42, -9.35, 16.0, 7.38, 0.55, ZINC_DARK, 0.95, cap_top=True)
-
-    # Glowing 1F & 2F Gallery Display Vitrines wrapping East (+X) -> SE prow -> South (+Z)!
-    vitrine_arc = prow_arc_ribbon(x0, x1, z0, z1, r_se=4.2, inset=0.52, n_se=10)
-    em_warm.ribbon_strip(vitrine_arc, 0.72, 3.85, DAY_WARM_GLOW, 1.05, smooth=True)
-    em_warm.ribbon_strip(vitrine_arc, 4.75, 7.30, DAY_WARM_GLOW, 1.02, smooth=True)
-
-    # Vertical brushed-steel vitrine mullions along Eoulmadang-ro & SE prow
-    for px, pz in vitrine_arc[::2]:
-        steel.box(px, 0.42, pz, 0.20, 7.20, 0.20, STEEL_DARK, 1.00, cap_top=True)
-    # Intermediate 2F spandrel band
-    spandrel_poly = rounded_prow_poly(x0 + 0.15, x1 - 0.20, z0 + 0.15, z1 - 0.20, r_se=4.05, r_ne=1.3, r_sw=1.3)
-    steel.extrude_poly(spandrel_poly, 3.92, 4.65, STEEL_DARK, 1.00, cap_top=True, cap_bot=True, smooth_sides=True)
-
-    # 3. Bold Cantilevered Dark-Steel Entrance Canopy projecting over SE prow & Eoulmadang-ro (y = 4.10..4.68 m)
-    canopy_poly = rounded_prow_poly(x0 + 2.5, x1 + 1.35, z0 + 2.5, z1 + 1.35, r_se=5.2, r_ne=1.2, r_sw=1.2)
-    steel.extrude_poly(canopy_poly, 4.22, 4.68, STEEL_DARK, 1.02, cap_top=True, cap_bot=True, smooth_sides=True)
-    steel.extrude_poly(rounded_prow_poly(x0 + 2.6, x1 + 1.42, z0 + 2.6, z1 + 1.42, r_se=5.25, r_ne=1.2, r_sw=1.2),
-                       4.58, 4.72, STEEL_BRUSHED, 1.06, cap_top=True, cap_bot=False, smooth_sides=True)
-    # Warm recessed downlight strip under cantilevered canopy soffit
-    canopy_led = prow_arc_ribbon(x0 + 2.5, x1 + 1.15, z0 + 2.5, z1 + 1.15, r_se=5.0, inset=0.12, n_se=10)
-    em_warm.ribbon_strip(canopy_led, 4.16, 4.24, DAY_WARM_GLOW, 1.06, smooth=True)
-
-    # 4. Main Curved Anthracite-Zinc Cladding Body (3F-6F: y = 7.60 .. 22.80 m)
-    # Alternating solid dark-zinc spandrel bands & deeply recessed continuous curved ribbon strip windows!
-    outer_poly = rounded_prow_poly(x0, x1, z0, z1, r_se=4.2, r_ne=1.4, r_sw=1.4)
-    glass_poly = rounded_prow_poly(x0 + 0.32, x1 - 0.32, z0 + 0.32, z1 - 0.32, r_se=3.92, r_ne=1.2, r_sw=1.2)
-    ribbon_arc = prow_arc_ribbon(x0, x1, z0, z1, r_se=4.2, inset=0.28, n_se=10)
-
-    # Floor slab levels: 3F (7.6..11.4), 4F (11.4..15.2), 5F (15.2..19.0), 6F (19.0..22.8)
-    for fi, y_fl in enumerate((7.60, 11.40, 15.20, 19.00)):
-        col_z = ZINC_DARK if fi % 2 == 0 else ZINC_MID
-        # Lower solid zinc rainscreen band (height 1.85 m)
-        zinc.extrude_poly(outer_poly, y_fl, y_fl + 1.85, col_z, 1.00, cap_top=True, cap_bot=True, smooth_sides=True)
-        # Crisp thin horizontal shadow reveal & brushed steel sill trim
-        steel.extrude_poly(outer_poly, y_fl + 1.85, y_fl + 1.98, STEEL_BRUSHED, 1.04, cap_top=True, cap_bot=False, smooth_sides=True)
-        # Recessed horizontal ribbon strip window (height 1.48 m) wrapping all around the curved prow!
-        glass.extrude_poly(glass_poly, y_fl + 1.98, y_fl + 3.46, GLASS_GALLERY, 1.04, cap_top=False, smooth_sides=True)
-        # Warm interior gallery/studio ribbon glow at night
-        em_warm.ribbon_strip(ribbon_arc, y_fl + 2.06, y_fl + 3.38, DAY_WARM_GLOW, 0.96 + 0.04 * (fi % 2), smooth=True)
-        # Dark steel vertical ribbon window mullions
-        for px, pz in ribbon_arc[::2]:
-            steel.box(px, y_fl + 1.98, pz, 0.14, 1.48, 0.14, STEEL_DARK, 0.98, cap_top=False)
-        # Upper zinc lintel cap (height 0.34 m)
-        zinc.extrude_poly(outer_poly, y_fl + 3.46, y_fl + 3.80, ZINC_LIGHT if fi == 3 else col_z, 1.02, cap_top=True, cap_bot=True, smooth_sides=True)
-
-    # Architectural vertical standing-seam zinc accent ribs along the curved SE prow & East facade
-    for idx_r, (px, pz) in enumerate(prow_arc_ribbon(x0, x1, z0, z1, r_se=4.2, inset=-0.06, n_se=10)):
-        if idx_r % 2 == 0:
-            zinc.box(px, 7.60, pz, 0.14, 15.20, 0.14, ZINC_LIGHT, 1.05, cap_top=True)
-
-    # Signature vertical Hongdae cultural-center neon/LED signage spine on SE prow!
-    # Positioned neatly along the East-facing side of the prow (lx = +9.45, lz = +2.8, y = 8.4..21.8 m)
-    steel.box(9.46, 8.20, 2.8, 0.24, 13.80, 1.35, STEEL_DARK, 1.00, cap_top=True)
-    em_neon.box(9.58, 8.55, 2.8, 0.10, 13.10, 0.92, DAY_NEON_ACCENT, 1.06, cap_top=True)
-
-    # 5. Setback 7F Gallery Lounge & Rooftop Open-Air Cinema Terrace (y = 22.80 .. 28.10 m)
-    # Warm timber rooftop terrace floor spanning the curved SE prow deck
-    cw.extrude_poly(rounded_prow_poly(x0 + 0.25, x1 - 0.25, z0 + 0.25, z1 - 0.25, r_se=4.0, r_ne=1.3, r_sw=1.3),
-                    22.80, 23.02, WOOD_TERRACE, 1.04, cap_top=True)
-    # Protective curved rooftop glass balustrade & brushed-steel handrail along E/SE/S perimeter
-    bal_arc = prow_arc_ribbon(x0, x1, z0, z1, r_se=4.2, inset=0.18, n_se=10)
-    glass.ribbon_strip(bal_arc, 23.02, 24.18, GLASS_CAFE, 1.06, smooth=True)
-    steel.ribbon_strip(bal_arc, 24.16, 24.28, STEEL_SILVER, 1.08, smooth=True)
-
-    # Setback 7F rooftop cafe / screening pavilion occupying NW half (lx = -9.1..+3.8, lz = -9.2..+2.8, h = 4.2 m)
-    pav_poly = rounded_prow_poly(-9.1, 3.8, -9.2, 2.8, r_se=2.0, r_ne=0.8, r_sw=0.8, n_se=6, n_minor=3)
-    glass.extrude_poly(pav_poly, 23.02, 26.65, GLASS_CAFE, 1.04, cap_top=True, smooth_sides=True)
-    # Warm glowing rooftop cafe glazing facing the open-air terrace
-    pav_glow_arc = prow_arc_ribbon(-9.1, 3.8, -9.2, 2.8, r_se=2.0, inset=-0.04, n_se=6)
-    em_warm.ribbon_strip(pav_glow_arc, 23.25, 26.35, DAY_WARM_GLOW, 1.04, smooth=True)
-    # Crisp dark-zinc cantilevered rooftop pavilion roof & mechanical crown (top = 28.10 m!)
-    zinc.extrude_poly(rounded_prow_poly(-9.3, 4.6, -9.4, 3.6, r_se=2.4, r_ne=1.0, r_sw=1.0, n_se=6, n_minor=3),
-                      26.65, 27.35, ZINC_DARK, 1.02, cap_top=True, cap_bot=True, smooth_sides=True)
-    steel.box(-4.2, 27.35, -4.5, 6.8, 0.75, 5.4, STEEL_DARK, 0.98, cap_top=True)
-
-    # Open-Air Rooftop Cinema Steel Pergola Frame & Glowing Marquee Edge Strip spanning over SE terrace!
-    # Two vertical steel corner posts + horizontal overhead cinema pergola beams (y = 26.85 m)
-    steel.box(7.8, 23.02, 4.2, 0.28, 3.95, 0.28, STEEL_DARK, 1.00, cap_top=True)
-    steel.box(4.2, 23.02, 7.8, 0.28, 3.95, 0.28, STEEL_DARK, 1.00, cap_top=True)
-    steel.box(6.0, 26.75, 6.0, 5.2, 0.30, 5.2, STEEL_DARK, 1.02, cap_top=True, cap_bot=True)
-    for k in (-1.8, -0.6, 0.6, 1.8):
-        steel.box(6.0, 26.85, 6.0 + k, 4.8, 0.16, 0.18, STEEL_BRUSHED, 1.04, cap_top=True)
-    # Stepped wooden rooftop cinema seating benches facing the pavilion screening wall
-    for s_i, dist in enumerate((5.4, 6.4, 7.4)):
-        cw.box(dist * 0.78, 23.02 + s_i * 0.22, dist * 0.78, 2.8, 0.36, 0.72, WOOD_TERRACE, 1.04, cap_top=True)
-    # Signature rooftop coral-magenta neon cinema marquee accent ribbon wrapping the pavilion roof rim!
-    marquee_arc = prow_arc_ribbon(-9.3, 4.6, -9.4, 3.6, r_se=2.4, inset=-0.06, n_se=6)
-    em_neon.ribbon_strip(marquee_arc, 27.08, 27.28, DAY_NEON_ACCENT, 1.08, smooth=True)
+def pierced(B, at, u0, u1, v0, v1, holes, depth, col):
+    """Wall of real thickness with openings: face and reveals."""
+    from mathutils import Vector
+    from mathutils.geometry import tessellate_polygon
+    loops = [[(u0, v0), (u1, v0), (u1, v1), (u0, v1)]] + holes
+    flat = [p for l in loops for p in l]
+    for t in tessellate_polygon([[Vector((*p, 0)) for p in l] for l in loops]):
+        a, b, c = (flat[i] for i in t)
+        k = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        if abs(k) > 1e-7:
+            B.poly([at(*p, 0) for p in ((a, b, c) if k > 0 else (a, c, b))], col)
+    for h in holes:
+        area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(h, h[1:] + h[:1]))
+        h = h if area > 0 else h[::-1]
+        for p, q in zip(h, h[1:] + h[:1]):
+            # light from above: sills are pale, heads are dark
+            s = .84 + .12 * (q[0] - p[0]) / math.dist(p, q)
+            B.poly([at(*p, 0), at(*q, 0), at(*q, -depth), at(*p, -depth)], col, s)
 
 
-def main():
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    rnd = random.Random(53)
+    C = Bucket('Curved_Concrete', .86, 0)
+    T = Bucket('Dark_Steel_Trim', .45, .5)
+    G = Bucket('Gallery_Curtainwall_Glass', .12, .4)
+    P = Bucket('Roof_Paving_Plant', .8, .05)
+    L = Bucket('Night_Glow_Gallery_Warm', .12, .4, (1, .84, .54), 2)
+    box = [(-E, -E), (-E, E), (E, E), (E, -E)]
+    wall(P, box, -3.5, .25, 0x4a4b4c)
+    P.cap([box], .25, 0x8f8c85)
 
-    zinc    = BucketBuilder("Dark_Zinc_Curved_Cladding", roughness=0.42, metallic=0.58)
-    steel   = BucketBuilder("Brushed_Steel_Canopy_Trim", roughness=0.34, metallic=0.72)
-    glass   = BucketBuilder("Gallery_Curtainwall_Glass", roughness=0.14, metallic=0.66)
-    cw      = BucketBuilder("Concrete_Wood_Terrace",     roughness=0.78, metallic=0.04)
-    em_warm = BucketBuilder("Night_Glow_Gallery_Warm",   roughness=0.22, metallic=0.06,
-                            emissive_rgb=(1.00, 0.84, 0.54), emissive_strength=2.00)
-    em_neon = BucketBuilder("Night_Glow_Hongdae_Neon",   roughness=0.20, metallic=0.08,
-                            emissive_rgb=(1.00, 0.34, 0.58), emissive_strength=2.25)
+    # glass skin behind the veins, floor edges, mullions, lit rooms
+    IN = -.62
+    for side, u0, u1 in (('e', 0.6, 18.75), ('s', -9.4, -.6)):
+        at = SIDE[side]
+        pierced(C, at, 0 if side == 'e' else -9.4, 19 if side == 'e' else 0, .25, TOP,
+                openings(0 if side == 'e' else -9.4, 19 if side == 'e' else 0, .25, TOP), .55, CONC)
+        n = round((u1 - u0) / 1.5)
+        w = (u1 - u0) / n
+        for f in range(7):
+            a, b = FLOORS[f], FLOORS[f + 1]
+            for k in range(n):
+                door = side == 'e' and f == 0 and 5 <= k <= 6
+                lit = rnd.random() < (.7 if f < 2 else .3)
+                quad(L if lit or door else G, at, u0 + k * w, u0 + (k + 1) * w, a, b, IN, GLASS, .85 + .3 * rnd.random())
+            quad(P, at, u0, u1, b - .3, b + .12, IN + .05, SLAB)
+            if f:
+                quad(T, at, u0, u1, a + 1.05, a + 1.12, IN + .05, FRAME)
+        for k in range(n + 1):
+            u = u0 + k * w
+            for x, y0 in ((u, .25),):
+                quad(T, at, x - .04, x + .04, y0, ROOF, IN + .07, FRAME)
+    at = SIDE['e']
+    # entrance: two pairs of glass doors, head, pulls, flat steel canopy, one low step
+    u0, w = .6 + 5 * 18.15 / 12, 18.15 / 12
+    for k in range(5):
+        x = u0 + k * w / 2
+        quad(T, at, x - .06, x + .06, .25, 2.95, IN + .1, FRAME, .8)
+        if k % 2:
+            for s in (-.14, .14):
+                quad(T, at, x + s - .025, x + s + .025, 1.0, 2.0, IN + .13, 0xaeb2b4, 1.1)
+    quad(T, at, u0 - .06, u0 + 2 * w + .06, 2.85, 3.15, IN + .11, FRAME, .8)
+    T.box(E - .5, E + 1.15, 3.35, 3.52, E - u0 - 2 * w - .12, E - u0 + .12, FRAME)
+    quad(L, lambda a, b, o: (b, o, E - a), u0, u0 + 2 * w, E + .5, E + .62, 3.34, 0xb9b2a2)
+    P.box(E, E + .7, -.4, .1, E - u0 - 2 * w - .3, E - u0 + .3, 0x9b9890, 1, 'wb')
 
-    build_sangsangmadang(zinc, steel, glass, cw, em_warm, em_neon)
+    # plain concrete walls: formwork joints, windows with reveals, sills
+    def plain(side, u0, u1, cols, ww, hh, skipf=()):
+        at, H = SIDE[side], []
+        for f in range(1, 7):
+            for c in cols:
+                if (f, c) not in skipf:
+                    a = FLOORS[f] + 1.0
+                    H.append([(c, a), (c + ww, a), (c + ww, a + hh), (c, a + hh)])
+        pierced(C, at, u0, u1, .25, TOP, H, .3, CONC2)
+        for h in H:
+            (a, b), (c, d) = h[0], h[2]
+            quad(L if rnd.random() < .35 else G, at, a, c, b, d, -.3, GLASS, .8 + .3 * rnd.random())
+            m = a + (c - a) * .5
+            quad(T, at, m - .035, m + .035, b, d, -.26, FRAME)
+            quad(T, at, a, c, b, b + .07, -.25, FRAME)
+        for f in range(1, 7):
+            quad(P, at, u0, u1, FLOORS[f] - .03, FLOORS[f] + .03, .006, JOINT)
+        u = u0 + 3.1
+        while u < u1 - .5:
+            if not any(c - .1 < u < c + ww + .1 for c in cols):
+                quad(P, at, u - .02, u + .02, .25, TOP, .006, JOINT)
+            u += 3.1
+    plain('s', -19, -9.4, (-17.6, -13.2), 2.4, 1.5)
+    plain('w', 0, 19, (2.0, 7.9, 13.8), 2.2, 1.3, {(f, 2.0) for f in range(1, 7)})
+    plain('n', 0, 19, (1.6, 8.4, 14.6), 2.2, 1.3, {(f, 14.6) for f in (1, 2, 5)})
+    # rear service door and louvre, side door
+    for side, a, b, h, c in (('w', 3, 5.2, 2.6, 0x5a5f62), ('s', -12, -11, 2.4, 0x5a5f62), ('n', 9, 12.4, 2.9, 0x6b7073)):
+        at = SIDE[side]
+        quad(T, at, a - .1, b + .1, .25, .25 + h + .1, .02, FRAME)
+        quad(T, at, a, b, .25, .25 + h, .04, c)
+        for k in range(1, 5 if side == 'n' else 2):
+            quad(T, at, a, b, .25 + h * k / 5, .29 + h * k / 5, .05, FRAME)
+    for side, u in (('w', 6.2), ('n', 6.2)):
+        x, y, z = SIDE[side](u, 0, .08)
+        T.box(x - .07, x + .07, .3, ROOF, z - .07, z + .07, 0x8b8d8c, 1, 'tb')
 
-    objs = [b.to_object() for b in (zinc, steel, glass, cw, em_warm, em_neon)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[sangsangmadang] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
+    # roof: thick parapet, grey deck, stair and lift house, plant on plinths
+    ins = [(-E + .4, -E + .4), (-E + .4, E - .4), (E - .4, E - .4), (E - .4, -E + .4)]
+    P.cap([ins], ROOF, 0x82837f)
+    wall(C, ins, ROOF, TOP, CONC, .85, inside=True)
+    for i in range(4):
+        j = (i + 1) % 4
+        C.poly([(ins[i][0], TOP, ins[i][1]), (box[i][0], TOP, box[i][1]), (box[j][0], TOP, box[j][1]), (ins[j][0], TOP, ins[j][1])], CONC, 1.06)
+    C.box(-8.6, -2.6, ROOF, 27.95, -8.6, -2.4, CONC, .97, 'tb')
+    C.box(-8.8, -2.4, 27.9, 28.1, -8.8, -2.2, CONC, 1.04, '')
+    quad(T, lambda u, v, o: (u, v, -2.4 + o), -5, -4, ROOF, 27.6, .02, 0x5a5f62)
+    for k in range(6):
+        T.box(-2.6, -2.55, 26 + k * .25, 26.12 + k * .25, -7, -4.4, 0x6b7073, 1, 'wb')
+    for x, z, w, h, d in ((1, -6.8, 2.2, 1.7, 1.2), (4.2, -6.8, 2.2, 1.7, 1.2), (1, -4.4, 2.2, 1.7, 1.2), (4.2, -4.4, 2.2, 1.7, 1.2), (-7, 2.4, 1.6, 1.3, 2.6)):
+        P.box(x, x + w, ROOF, ROOF + .15, z, z + d, 0x6e6f6b, 1, 'b')
+        P.box(x + .08, x + w - .08, ROOF + .15, ROOF + h, z + .08, z + d - .08, 0xc9cac5, 1, 'b')
+        quad(T, lambda u, v, o: (u, v, z + d - .08 + o), x + .25, x + w - .25, ROOF + .4, ROOF + h - .25, .01, 0x55595b)
+        for c in (.28, .72):
+            q = [(x + w * c + .38 * math.cos(-t * math.pi / 4), ROOF + h + .01, z + d / 2 + .38 * math.sin(-t * math.pi / 4)) for t in range(8)]
+            T.poly(q, 0x3a3e40)
+    T.box(-2.5, 1, ROOF + .3, ROOF + .55, -6.3, -5.9, 0xa5a8a6, 1, 'b')
+    # cafe side deck with a rail behind the front parapet
+    P.box(-1.5, 8.4, ROOF, ROOF + .12, 0, 8.4, 0x77695a, 1, 'b')
+    rail = [(-1.5, 8.7), (8.7, 8.7), (8.7, -8.7)]
+    for a, b in zip(rail, rail[1:]):
+        x0, x1, z0, z1 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
+        T.box(x0 - .03, x1 + .03, TOP + .42, TOP + .48, z0 - .03, z1 + .03, 0x7e8487)
+    for k in range(6):
+        T.box(8.67, 8.73, ROOF, TOP + .42, 8.6 - k * 3.4, 8.66 - k * 3.4, 0x7e8487, 1, 'tb')
+        T.box(6.4 - k * 1.6, 6.46 - k * 1.6, ROOF, TOP + .42, 8.67, 8.73, 0x7e8487, 1, 'tb')
+    export([C, T, G, P, L], out)
 
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[sangsangmadang] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
 
-
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    export_hero(build, 'sangsangmadang')

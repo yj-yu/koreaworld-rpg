@@ -1,0 +1,19 @@
+{
+  "id": "busan-national-science-museum",
+  "kind": "landmark",
+  "name": "Busan National Science Museum (국립부산과학관)",
+  "files": [
+    "models/heroes/busan-national-science-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2128133,
+    35.2041296
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. The bow (upper wing reaching out over a leaning white block with the name, open slot with blue struts, raked glass front with a white portal) and the east wall (few window strips, scattered colour tiles) compared by eye with two visitor photos (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9e51e9f8-4184-4133-ad61-cfa1490718a5 and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=bb5212e0-2919-4bb3-a0fe-9386b15a8b3c . Plan traced by eye from public aerial imagery. Estimated: heights (scaled from the photos), the west wall (mirrored from the east), tile places, back sides, colours."
+}

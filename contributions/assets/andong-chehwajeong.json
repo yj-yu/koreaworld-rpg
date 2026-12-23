@@ -1,0 +1,19 @@
+{
+  "id": "andong-chehwajeong",
+  "kind": "landmark",
+  "name": "Chehwajeong Pavilion (안동 체화정)",
+  "files": [
+    "models/heroes/andong-chehwajeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5785677,
+    36.5793113
+  ],
+  "notes": "Raised pavilion of 1761 with an underfloor heated middle room and railed veranda (https://encykorea.aks.ac.kr/Article/E0056928). Wing rooms with slatted transoms behind the veranda, white middle door with two octagon panes, yellow upper walls and fire chamber, plank rail, name board, white tile ends, rubble platform and block steps follow the front photo on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c78611d6-1db1-4d5c-9c28-a6e7166aa18a (looked at only); place and direction follow the aerial view (viewed only). Bay widths, heights and the back are estimated; the pond is not modelled."
+}

@@ -338,12 +338,15 @@ elif os.path.exists("/usr/bin/google-chrome"):
 
 polling = """
         const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-        const waitFor = async (probe, timeoutMs = 45000) => {
+        // One software drawn frame can hold a busy runner longer than the
+        // whole time limit. Give the game its turns before calling it stuck.
+        const waitFor = async (probe, timeoutMs = 45000, turns = 20) => {
           const deadline = performance.now() + timeoutMs;
           let result = probe();
-          while (!result && performance.now() < deadline) {
+          while (!result && (performance.now() < deadline || turns > 0)) {
             await delay(50);
             result = probe();
+            turns--;
           }
           return result;
         };
@@ -460,7 +463,6 @@ flight_scenario = """async () => {
         // Drain outstanding GPU uploads before unmetered landing work.
         if (g.streamer.pendingUploads) await renderReady();
         g.streamer.setSpikeLabel(null);
-        g.st.fpsCap = fpsCap0;
         window.__perfMark?.('flight legs done');
         g.setMode('walk');
         g.st.flyVel.set(0, 0, 0);
@@ -471,6 +473,7 @@ flight_scenario = """async () => {
           g.streamer.flushCommits(0);
           return streamingIdle(g.streamer.stats());
         });
+        g.st.fpsCap = fpsCap0;
         if (!settled) throw new Error('Flight streaming did not settle: ' + JSON.stringify(g.streamer.stats()) + ' in flight: ' + JSON.stringify(g.streamer.inFlight?.()));
         if (g.streamer.pendingUploads) await renderReady();
         g.streamer.drainDisposals();

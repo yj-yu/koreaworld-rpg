@@ -1,0 +1,19 @@
+{
+  "id": "dam-andong",
+  "kind": "landmark",
+  "name": "Andong Dam Water Culture Hall Observatory (안동댐 물문화관 전망대)",
+  "files": [
+    "models/heroes/dam-andong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.759044,
+    36.577593
+  ],
+  "notes": "Open ring of white blocks round a court, their steps in height, the low terrace on the lake side and the entrance gap were read from an Esri World Imagery aerial view (looked at only) and agree with the OpenStreetMap footprint (ODbL). Heights, facades, floor levels and materials are estimated."
+}

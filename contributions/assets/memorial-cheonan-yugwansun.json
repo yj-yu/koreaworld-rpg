@@ -1,0 +1,19 @@
+{
+  "id": "memorial-cheonan-yugwansun",
+  "kind": "landmark",
+  "name": "Yu Gwan-sun Memorial, Cheonan (천안 유관순열사기념관)",
+  "files": [
+    "models/heroes/memorial-cheonan-yugwansun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.308815,
+    36.758849
+  ],
+  "notes": "Shrine (Chumogak) of the Yu Gwan-sun memorial site in Byeongcheon, not the exhibition hall below it, whose look could not be sourced. Documented by the City of Cheonan (https://www.cheonan.go.kr/yugwansun/sub03_02_01.do): a timber building on a granite base, three bays wide and two deep, gabled roof, 86.58 m2, a wall around it with a three-door gate. Place, heading and the 15 x 13.5 m roof follow the mapped outline that fits this size, uphill from the exhibition hall. That this outline is the shrine, and not the nearby one of 180 m2 to the west, is inferred from the site plan of the city. The gate about 50 m down the axis, its roof size, the straight path and the two round trees compared with satellite imagery, the surrounding wall is hidden by trees there and is shown only beside the gate. All heights, bay widths, painted colours, doors, brackets, terraces, stairs, lanterns, other trees and the Korean name board are estimates."
+}

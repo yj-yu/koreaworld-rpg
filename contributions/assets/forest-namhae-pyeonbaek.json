@@ -1,0 +1,19 @@
+{
+  "id": "forest-namhae-pyeonbaek",
+  "kind": "landmark",
+  "name": "Namhae Cypress Natural Recreation Forest (남해 편백자연휴양림)",
+  "files": [
+    "models/heroes/forest-namhae-pyeonbaek.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.016425,
+    34.751785
+  ],
+  "notes": "Lodges of the recreation forest at 658 Geumam-ro: https://www.ktriptips.com/kor/tourspot/126959. The four footprints come from OpenStreetMap (ODbL). Lodge height, log walls, porches, colours and the tree places are estimated. The old map point was 1.8 km away on the mountain side."
+}

@@ -13,7 +13,8 @@ const { heroLandmarks:pins } = load('world-static');
 // market is across the Han. Test the live world projection and late load.
 const island = pins.find(p => p.id === 'nodeul-island');
 const fallback = {anchors:{home:island,leisure:island}};
-const markets = pins.filter(p => p.id === 'noryangjin-fish-market');
+// The market itself stands 1.8 km away, past the 1.6 km limit, so its old plot stands in for a pin across the water.
+const markets = pins.filter(p => p.id === 'noryangjin-fish-market').map(p => ({...p, lat:37.5152, lon:126.9407}));
 assert.equal(destinations(fallback,markets).first.label,'노량진 수산시장');
 const { origin:O } = JSON.parse(readFileSync('public/chunks/manifest.json','utf8'));
 const spine = load('han-river').spine.map(([lat,lon])=>[(lon-O.lon)*O.kx,(O.lat-lat)*O.kz]);

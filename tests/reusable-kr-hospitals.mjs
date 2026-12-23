@@ -94,7 +94,9 @@ const catalog = readJsonChecked(catalogPath);
 assert.equal(catalog.batch, 'reusable-kr-hospitals');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-hospitals.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length === 15, `Expected 15 regional hospital sites, got ${catalog.landmarks?.length}`);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length === 15, `Expected 15 regional hospital sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -197,6 +199,7 @@ for (const entry of catalog.landmarks) {
   }
 }
 
+for (const variant of own) usedVariants.add(variant);
 assert.equal(usedVariants.size, 3, 'All 3 shared hospital variants must be used across the 18 placements');
 
 console.log(

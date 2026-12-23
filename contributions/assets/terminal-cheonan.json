@@ -1,0 +1,19 @@
+{
+  "id": "terminal-cheonan",
+  "kind": "landmark",
+  "name": "Cheonan Bus Terminal (천안 종합버스터미널)",
+  "files": [
+    "models/heroes/terminal-cheonan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.156267,
+    36.819589
+  ],
+  "notes": "Position, heading and street front from the mapped building (OpenStreetMap via Overture, ODbL, 11,919 m2), the street side in the south agrees with the mapped bus stops. Position and outline compared with satellite imagery: two tall shop blocks with a gap between them in the west, a lower corner building with a sunk glass roof, the terminal range on the coach yard in the north, which the map outline leaves out, a hall with a blue and white roof and a garden in front. The mapped height of 43 m is used for the tallest part with its roof structures. Estimated: heights of all other parts, facades, canopies, coach bays, roof plant. The department store in the same complex is shown without its name or logo, the sculptures of the garden are left out."
+}

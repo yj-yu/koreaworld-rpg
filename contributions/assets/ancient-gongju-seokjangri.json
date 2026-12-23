@@ -1,0 +1,19 @@
+{
+  "id": "ancient-gongju-seokjangri",
+  "kind": "landmark",
+  "name": "Gongju Seokjangri Paleolithic Site (공주 석장리 구석기 유적)",
+  "files": [
+    "models/heroes/ancient-gongju-seokjangri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.189542,
+    36.447625
+  ],
+  "notes": "Seokjangri Museum at the Paleolithic site by the Geum river. Outline from the mapped building; heading, planted green roof with worn paths, raised pale green roof, lower west wing, pointed canopy edges and small orange roofs compared with satellite imagery. Documented (https://encykorea.aks.ac.kr/Article/E0069359): opened in 2006, open air display with rebuilt Paleolithic shelters; https://www.ktriptips.com/kor/culture/1184872: position, statues and stone tool copies outside. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=616cb816-6c48-4c48-847b-d971fe7a38ad): low beige wall with a deep upper band, dark posts and a railing on top, porch coming to a point with a deep beige fascia over dark glass doors and a stone pillar, dark panel with five stone tools to the left, ribbon window to the right, big cat on the porch, posts with lashed stones on the plaza. Heights, the east canopy, the other sides and the number and place of the shelters and the hand axe are estimates."
+}

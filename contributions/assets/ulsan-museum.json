@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-museum",
+  "kind": "landmark",
+  "name": "Ulsan Museum (울산박물관)",
+  "files": [
+    "models/heroes/ulsan-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3086883,
+    35.5273803
+  ],
+  "notes": "Architecture (carved front wall, roof garden, courts, projecting box, granite and stainless sheet, 16.4 m high): https://www.jungle.co.kr/magazine/7415 . Outline, box, courts and roof panels compared by eye with aerial views and the OpenStreetMap footprint (ODbL); the front with visitor photos (Korea Tourism Organization, https://koreatriptips.com/en/cultural-facilities/1764920.html). Heights of the parts, the chosen carved figures, court interiors and east terraces are estimated."
+}

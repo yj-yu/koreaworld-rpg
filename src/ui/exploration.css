@@ -369,6 +369,13 @@ body.explore.mb-port:has(#god-wake,#god-q,#toast[style*="opacity: 1"],.gov-chip.
 }
 body.explore.mb-port #god-wish.min { bottom: calc(184px + var(--mb-b)); max-width: 56vw !important; }
 body.explore.mb-port:not(.nearby-mode):has(.ci-prompt[style*="block"]) #god-wish.min { bottom: calc(238px + var(--mb-b)); }
+/* 24차: 근처 행동 줄(#explore-use, 아래 183px)과 같은 줄이면 소원 칩을 한 줄 위로 */
+body.explore.mb-port:has(#explore-use:not([hidden]) button:not([hidden])) #god-wish.min { bottom: calc(238px + var(--mb-b)); }
+/* 24차: 운전대 화면에서는 왼쪽 버튼 열(라디오, 시점, 차종, 자동 운전)이 그 자리라 소원 칩은 오른쪽, 속도계 위 빈자리로 */
+html body.explore.mb-port:has(#mb-root.mb-wheel-mode) #god-wish.min { left: auto; right: var(--end-x); bottom: calc(272px + var(--mb-b)); }
+html body.explore.mb-port:has(#speed[style*="block"]) #god-vg.folded { left: calc(var(--edge-x) + 58px); top: calc(var(--hud-top) + 114px); }
+html body.explore.mb-port:has(#speed[style*="block"]) #toast { left: calc(70px + var(--mb-l)) !important; max-width: calc(100vw - 82px - var(--mb-l) - var(--mb-r)) !important; }
+html body.explore.mb-port.mb-touch:has(#speed[style*="block"]):has(#god-vg.folded) #toast { top: calc(var(--hud-top) + 196px) !important; }
 body.explore.mb-port:not(.nearby-mode):has(.ci-prompt[style*="block"]) #god-wish:not(.min,.framing) {
   max-height: max(105px, calc(100dvh - var(--wish-top, var(--mb-stack)) - 238px - var(--mb-b)));
 }
@@ -446,6 +453,8 @@ html body.explore.mb-touch #speed[style*="block"] { left: var(--edge-x); top: va
 html body.explore.mb-touch #speed-limit { left: calc(var(--edge-x) + 136px) !important; top: var(--hud-top) !important; }
 html body.explore.mb-touch:has(#speed[style*="block"]) #spd-w { top: calc(var(--hud-top) + 48px); }
 html body.explore.mb-touch:has(#speed[style*="block"]) #npc-life-btn { top: calc(var(--hud-top) + 76px) !important; }
+/* 24차: 길 안내 줄이 있을 때의 Follow 자리(거리 옆)는 장소판이 숨는 차, 비행 중에는 장소 줄(#spd-w)과 겹친다 */
+html body.explore.mb-touch:has(#speed[style*="block"]):has(#hud-me .hm-a[data-route]) #npc-life-btn { top: calc(var(--hud-top) + 76px) !important; left: var(--edge-x) !important; }
 html body.explore.mb-touch:has(#speed[style*="block"]) { --follow-y: calc(var(--hud-top) + 74px) !important; }
 /* Leave the wheel and the steering-mode switch reachable during vehicle calls. */
 html body.explore.mb-land:has(#speed[style*="block"]) #toast {
@@ -494,9 +503,11 @@ body.explore.mb-touch.mb-land { --radar: 68px; }
 html body.explore.mb-land #life-pill { bottom: auto; }
 html body.explore.mb-land #ui-clock { top: var(--edge-y); right: auto; }
 html body.explore.mb-land #nw-pill { top: calc(var(--edge-y) + 34px); right: auto; }
+/* 24차: 시계와 뉴스 묶음(#hud-time) 바로 뒤에. 뉴스 수가 보이면 그만큼 밀린다 */
+html body.explore.mb-land #hud-time { anchor-name: --hud-time; }
 body.explore.mb-land #god-wish.min {
-  left: calc(var(--edge-x) + 158px); top: var(--edge-y); bottom: auto;
-  max-width: min(300px, 100vw - 462px - var(--mb-l) - var(--mb-r)) !important;
+  left: calc(var(--edge-x) + 214px); left: calc(anchor(--hud-time right, calc(var(--edge-x) + 214px)) + 6px); top: var(--edge-y); bottom: auto;
+  max-width: min(300px, 100vw - 518px - var(--mb-l) - var(--mb-r)) !important;
 }
 body.explore.mb-land:has(#god-wish.min) #god-vg:not(.folded) { top: calc(var(--edge-y) + 76px); }
 body.explore.mb-land #hud:not(.xp) { max-width: 30vw; }
@@ -555,6 +566,8 @@ body:has(#koop-me,#hud.xp,#ui-menu.open,#god-wish:not(.min)) #explore-use,
 html body.explore #mb-root[data-mode=walk] #mb-btn-fly::before { width: 32px; height: 32px; }
 body.nearby-mode.mb-port #mb-btn-fly { right: 79px; bottom: 103px; }
 body.nearby-mode.mb-port #mb-btn-boost { right: 109px; bottom: 28px; }
+/* 24차 비평: 걷는 동안 차 버튼이 숨겨져 내 차를 부르는 길이 두 단계 넘었다. 세로에서는 날기 왼쪽 빈자리에, 가로는 기본 자리(날기 오른쪽 위) */
+body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 142px; bottom: 103px; }
 #explore-use {
   position: fixed; z-index: 7; top: 55%; left: max(8px, min(60%, 100vw - 322px));
   display: flex; align-items: center; gap: 4px; max-width: 310px;
@@ -632,6 +645,8 @@ html body.explore.mb-port:has(#god-vg.folded) #toast {
   top: calc(var(--follow-y,var(--hud-top)) + var(--vg-clear,13px) + 85px) !important;
 }
 html body.explore.mb-land #god-vg.folded { top: calc(var(--profile-top) + 51px); }
+/* 24차: 가로의 접힌 장면 카드는 미리보기를 한 줄로. 날기, 부스트, 내리기 버튼 위에서 끝난다 */
+html body.explore.mb-land #god-vg.folded .vg-copy > span { -webkit-line-clamp: 1; }
 @media (max-width: 560px) {
   html body.explore:not(.mb-touch) #god-vg.folded {
     left: var(--edge-x); top: calc(var(--follow-y,var(--hud-top)) + 30px);

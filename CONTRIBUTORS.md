@@ -135,6 +135,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-22: Thank you for rooting distant tree trunks on slopes and keeping spring blossoms and autumn foliage off pine needles.
 - 2026-12-22: Thank you for keeping pines, zelkovas and ginkgos recognizable as we approach them on the web and PC.
 - 2026-12-22: Thank you for stopping the Sky Suit at thin walls and bridge rails at speed. Pilots can still glide along a wall and land on a roof from above.
+- 2026-12-23: Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays.
 
 - Main areas: `tests`, `src`, `scripts`, `research/nationsim`
 - Biggest pieces of work:
@@ -151,6 +152,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-16: Thank you for tracking down the shader stall on first entry and keeping browser measurements complete during long flights.
 - 2026-12-20: Street trees now catch the light from nearby lamps at night, with fewer lights to process on low-end devices.
 - 2026-12-21: Thank you for casting shadows from vehicles, streetlights, traffic signals and bus stops and keeping people and vehicle shadows visible on cloudy days.
+- 2026-12-23: Thank you for lamp shadows at night, spray behind cars on wet roads, citizens who open umbrellas in the rain, and snow and rain on landmark forecourts.
 
 - Main areas: `tests`, `public/space`, `scripts/patches`, `public/app-ext`
 - Biggest pieces of work:
@@ -330,6 +332,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-22: 멀리서 본 나무도 비탈에 뿌리를 내리도록 맞추고 소나무에 봄꽃과 단풍이 나타나는 문제를 고쳐 주셨습니다. 고맙습니다.
 - 2026-12-22: 웹과 PC에서 가까이 다가가도 소나무는 소나무로, 느티나무와 은행나무도 멀리서 본 수종 그대로 보이도록 고쳐 주셔서 감사합니다.
 - 2026-12-22: 스카이 슈트로 빠르게 날 때 얇은 벽과 다리 난간을 뚫는 문제를 고쳐 주셨습니다. 비스듬히 다가가면 벽을 따라 날 수 있고 위에서 내려오면 옥상에 착지할 수 있습니다. 고맙습니다.
+- 2026-12-23: 주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `src`, `scripts`, `research/nationsim`
 - 가장 큰 작업:
@@ -346,6 +349,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-16: 첫 입장 때 셰이더가 화면을 멈추던 원인을 찾고 긴 비행 중에도 브라우저 측정 기록이 빠지지 않게 해 주셔서 감사합니다.
 - 2026-12-20: 밤길 가로등 아래 나무의 줄기와 잎에 빛이 닿도록 하고 저사양 기기에서도 조명 계산량을 제한했습니다.
 - 2026-12-21: 자동차, 가로등, 신호등과 정류장에 햇빛 방향을 따르는 그림자를 더하고 구름 낀 낮에도 사람과 차의 그림자가 보이도록 해 주셔서 감사합니다.
+- 2026-12-23: 밤 가로등 아래 사람과 차의 그림자, 젖은 길에서 차 뒤에 이는 물보라, 비 올 때 우산을 드는 시민과 눈비 속 랜드마크 앞마당을 사실적으로 다듬어 주셔서 감사합니다.
 
 - 주로 한 곳: `tests`, `public/space`, `scripts/patches`, `public/app-ext`
 - 가장 큰 작업:

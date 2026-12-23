@@ -1,0 +1,19 @@
+{
+  "id": "fport-uljin-jukbyeon",
+  "kind": "landmark",
+  "name": "Uljin Jukbyeon Port (울진 죽변항)",
+  "files": [
+    "models/heroes/fport-uljin-jukbyeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.425192,
+    37.058148
+  ],
+  "notes": "Plan, bearing and height of the long market building at Jukbyeon harbour: OpenStreetMap (ODbL). Flat green roof, coping, awning and roof tanks follow aerial imagery (viewed only). Its use as the fish hall is inferred; bays, windows, shutters, gear and colours are estimated."
+}

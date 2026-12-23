@@ -1,0 +1,19 @@
+{
+  "id": "terminal-busan-sasang",
+  "kind": "landmark",
+  "name": "Busan Seobu Intercity Bus Terminal (부산 서부 시외버스터미널)",
+  "files": [
+    "models/heroes/terminal-busan-sasang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.98252,
+    35.16325
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL). Pale pink six sided pyramid roof with a dark cap, corner pads and the green shed read from an aerial view (reference only). Estimated: roof height, facades, boarding canopies and all small parts."
+}

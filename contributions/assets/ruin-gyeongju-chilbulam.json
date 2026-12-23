@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-chilbulam",
+  "kind": "landmark",
+  "name": "Gyeongju Namsan Chilbulam Rock-Carved Buddhas (경주 남산 칠불암 마애불상군)",
+  "files": [
+    "models/heroes/ruin-gyeongju-chilbulam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.235412,
+    35.771483
+  ],
+  "notes": "Moved about 6 m so that the hermitage roof fits. Position read from an aerial view (Esri World Imagery, viewed only)."
+}

@@ -250,3 +250,9 @@ body.explore.mb-land #job-order { top:var(--edge-y); right:50%; transform:transl
 }
 body.explore:is(.photo-mode,.ui-modal,.map-open,:has(#npc-drawer.open,#ui-menu.open)) #job-order { display:none; }
 body:has(#job-order) #god-vg { visibility:hidden; }
+/* 25차 비평: 위 막대의 내 차 단추는 운전하는 동안 내리기 그림으로 (같은 단추, 같은 R 키는 운전 중 라디오라 F로 내림) */
+body.explore.road-drive #topbar > #car-btn svg { display: none; }
+body.explore.road-drive #topbar > #car-btn::before {
+  content: ''; width: 24px; height: 24px; flex: none; background: currentColor;
+  -webkit-mask: var(--icon-out) center/contain no-repeat; mask: var(--icon-out) center/contain no-repeat;
+}

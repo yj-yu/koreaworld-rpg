@@ -101,7 +101,7 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
     for (const run of road.sidewalkRuns) { const B = runBox(run); for (let b = 0, i = 1; i < run.length; b += 4, i = b * 4 + 1) {
       if (x < B[b] - hi || x > B[b + 1] + hi || z < B[b + 2] - hi || z > B[b + 3] + hi) continue;
       for (const e = Mmin(run.length, i + 16); i < e; i++) {
-      const [ax, az] = run[i - 1], [bx, bz] = run[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const p = run[i - 1], q = run[i], ax = p[0], az = p[1], dx = q[0] - ax, dz = q[1] - az, L2 = dx * dx + dz * dz;
       if (L2 < 1e-6) continue;
       const t = ((x - ax) * dx + (z - az) * dz) / L2;
       if (t < 0 || t > 1) continue;

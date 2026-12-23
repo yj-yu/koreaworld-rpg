@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.342151,
-    36.071697
+    129.3419697,
+    36.0716429
   ],
-  "notes": "Ground level station opened in April 2015 (https://en.wikipedia.org/wiki/Pohang_Station); height and the simplified outline from OpenStreetMap. The 110 m by 27 m plan is set beside the mapped tracks; wave roof, glazing, canopy, doors and lettering are estimated."
+  "notes": "Own model of the Pohang KTX station building with its angular white roof, two roof lights and the enclosed footbridge to the platforms. The outline and roof parts were read off an aerial view, which was only looked at and is not stored. Roof heights, glazing, wall panels, canopy, doors and bridge legs are estimated."
 }

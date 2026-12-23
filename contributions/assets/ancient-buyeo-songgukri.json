@@ -1,0 +1,19 @@
+{
+  "id": "ancient-buyeo-songgukri",
+  "kind": "landmark",
+  "name": "Songgung-ri Bronze Age Village, Buyeo (부여 송국리 청동기 유적)",
+  "files": [
+    "models/heroes/ancient-buyeo-songgukri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.032676,
+    36.261515
+  ],
+  "notes": "Round houses 3 to 5 m across, rectangular houses and a post building of 19.8 by 3.4 m (https://encykorea.aks.ac.kr/Article/E0024420). Placed on the excavation field east of the lane, where satellite imagery shows two round and several long house marks on the ground; no standing huts are visible there. Walls, thatch, the fence and the layout of the houses are a reconstruction and estimates."
+}

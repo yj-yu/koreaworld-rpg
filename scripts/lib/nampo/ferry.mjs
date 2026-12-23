@@ -1,15 +1,18 @@
 // Busan Port International Passenger Terminal. 280 m by 70 m plan from OSM,
 // 26 m high, five floors. The long roof swells and dips like a wave.
-import { GLASS, GLOW, addStrut, tube, railing, slab, walls } from '../leveled-kit.mjs';
-import { WHITE, CONC, STEEL, DARK, curtain, plate, prism, frame, stairs, lamp } from './common.mjs';
+import { GLASS, GLOW, tube, slab, walls } from '../leveled-kit.mjs';
+import { WHITE, CONC, STEEL, DARK, curtain, plate, prism, frame, lamp } from './common.mjs';
 
 export const F = frame(0, 0, .57919, -.81519); // s north-east along the quay, t to the sea
 export const PLAN = [[141.1, -28.8], [132.4, 3.6], [126.8, 28.6], [121.8, 38.1], [-132.9, 38.1], [-139.3, 35.8], [-141.8, 29.7], [-127.4, -30.6], [-121.3, -40], [-67.3, -39.5], [68.7, -34.9], [137.5, -33.5]];
-/** Roof height. Three swells, tallest at the south-west head, dipping to the land side. */
+/** Roof height. Low swells over the hall (estimated), level over the roof garden at the north end. */
 export const roofY = (s, t) => {
-  const u = (s + 150) / 300, head = Math.exp(-(((u - .13) / .16) ** 2)), mid = Math.exp(-(((u - .52) / .13) ** 2)), tail = Math.exp(-(((u - .93) / .1) ** 2));
-  return 21.6 + 5.6 * head + 4.6 * mid + 4.4 * tail + 1.1 * Math.cos(t / 46 * 1.5) - .028 * (t < 0 ? -t : t * .4);
+  const g = (m, w) => Math.exp(-(((s - m) / w) ** 2)), k = Math.min(1, Math.max(0, (s - 76) / 18)), e = k * k * (3 - 2 * k);
+  return (23 + 3.6 * g(-105, 50) + 2 * g(8, 42) - .0009 * t * t) * (1 - e) + 23.6 * e;
 };
+// Outer and inner line of the garden frame, from the land side round the north end to the sea side.
+const GARDEN = [[[62, -38], [100, -38], [132, -36], [141, -33.5], [145, -27], [143, -14], [136, 16], [132, 31], [127, 37], [118, 38.5], [100, 38.5], [79, 38]], [[70, -36.5], [98, -28.5], [128, -27], [133, -25.5], [135, -22], [133.5, -13], [127, 14], [123.5, 25], [120.5, 28], [115, 29], [100, 28.5], [82, 28]]];
+
 export function build(L) {
   const { b, d } = L, ring = F.ring(PLAN), P = F.P, inv = (x, z) => [x * .57919 - z * .81519, x * .81519 + z * .57919];
   prism(b, ring, -5, .15, CONC, { roof: null });
@@ -32,22 +35,30 @@ export function build(L) {
       b.pushQuad(on ? GLOW : GLASS, e.p(a, 20.3, o), e.p(a, ya, o), e.p(c, yc, o), e.p(c, 20.3, o), on ? 0x787568 : 0x62838e, e.p(1, 0, 1).map((v, m) => v - e.p(1, 0, 0)[m]));
       if (k) e.bar(d, a - .07, a + .07, 20.3, ya, o, .16, WHITE);
     }
-    if (land) for (let s = 6; s < e.len - 3; s += 12.4) { // raking white columns carry the eave
-      const f = e.p(s, .15, 4.2), g = e.p(s, 0, 5.2), q = inv(g[0], g[2]); tube(b, [f, [g[0], roofY(...q) - .7, g[2]]], u => .42 - .14 * u, WHITE, { sides: 7 });
-      const h = e.p(s, 16, .4), m = [f[0] + (g[0] - f[0]) * .74, 16, f[2] + (g[2] - f[2]) * .74]; addStrut(b, h, m, .13, WHITE);
-    }
   });
-  slab(b, ring, 20.1, 0x8f9290);
-  // Wave roof with a rounded, tapering outline
-  const half = u => { const s = u * 2 - 1, q = 1 - Math.abs(s) ** 14; return .2 + .8 * Math.max(0, q) ** .5; };
-  const roof = (u, v) => { const s = -147 + 294 * u, h = half(u), t = -.8 + (v * 2 - 1) * (44.3 + (s < 0 ? 1.2 : -1.4)) * h, sk = -.12 * t; return [s + sk + (s > 0 ? 2 : -2), t]; };
-  plate(b, (u, v) => { const [s, t] = roof(u, 1 - v); return P(s, roofY(s, t), t); }, 56, 10, .75, 0xcfd1cf, 0xb9bbb8);
-  // Skylight slots along the swells and standing seams
-  const strip = (to, s0, s1, t0, t1, lift, hex, k = 0, n = 6) => { for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, c = s0 + (s1 - s0) * (i + 1) / n, q = (s, t) => P(s, roofY(s, t) + lift, t); to.pushQuad(k, q(a, t1), q(c, t1), q(c, t0), q(a, t0), hex); } };
-  for (const [s0, s1] of [[-112, -72], [-22, 28], [74, 116]]) for (const t of [-20, -6.5, 7, 20.5]) { strip(b, s0, s1, t - .3, t + 2.6, .22, 0xc0c3c1); strip(b, s0 + .6, s1 - .6, t + .2, t + 2.1, .36, 0x5c7884, GLASS); for (const q of [t - .3, t + 2.6]) for (let i = 0; i < 6; i++) { const a = s0 + (s1 - s0) * i / 6, c = s0 + (s1 - s0) * (i + 1) / 6; b.pushQuad(0, P(a, roofY(a, q) - .3, q), P(a, roofY(a, q) + .22, q), P(c, roofY(c, q) + .22, q), P(c, roofY(c, q) - .3, q), 0xb2b5b3); } }
-  for (let s = -128; s < 129; s += 7.8) for (let k = 0; k < 7; k++) { const a = -39 + k * 11.1, c = a + 11.1, q = (x, t) => P(x, roofY(x, t) + .13, t); d.pushQuad(0, q(s, a), q(s, c), q(s + .16, c), q(s + .16, a), 0xa7aaa8); }
+  
+  // Long white roof, cut square at the south-west and slanted at the garden end. Read from an aerial view.
+  const roof = (u, v) => { const a = -127 - 17 * v, c = 95 - 14 * v, s = a + (c - a) * u, k = u * u * u; return [s, -41.2 + 3 * k + (80.2 - 5 * k) * v]; };
+  plate(b, (u, v) => { const [s, t] = roof(u, 1 - v); return P(s, roofY(s, t), t); }, 44, 8, 1.1, 0xe0ddd6, 0xb9bbb8);
+  const on = (s, t, l = .12) => P(s, roofY(s, t) + l, t);
+  // Drainage joints, fine seams and the solar field by the garden.
+  for (const [s, to, w] of [[-83, b, .5], [-28, b, .8], [30, b, .8]]) for (let k = 0; k < 6; k++) { const a = -38 + k * 12.4, q = (x, t) => on(x + (a + 38) * -.02, t); to.pushQuad(0, q(s, a), q(s, a + 12.4), q(s + w, a + 12.4), q(s + w, a), 0x9b9a95, [0, 1, 0]); }
+  for (let s = -118; s < 78; s += 9.2) for (let k = 0; k < 5; k++) { const a = -37 + k * 14.4; d.pushQuad(0, on(s, a), on(s, a + 14.4), on(s + .14, a + 14.4), on(s + .14, a), 0xc6c3bc, [0, 1, 0]); }
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 14; k++) { const t = -29 + k * 3.7, s = 75 + i * 3.2 - t * .2; b.pushQuad(0, on(s, t, .3), on(s, t + 3.2, .3), on(s + 2.7, t + 3.2, .45), on(s + 2.7, t, .45), 0x55595a, [0, 1, 0]); }
+  // Curl on the roof, shaped like an eye: a lip that grows from the land side eave and closes round an oval well.
+  const px = ([x, y]) => { const X = (x - 550) * .2727 + 7, Z = (y - 550) * .2727 - 9; return [X * .57919 - Z * .81519, X * .81519 + Z * .57919 - 3.5]; };
+  const curl = [[538, 396], [500, 440], [472, 498], [462, 560], [474, 636], [484, 696], [468, 738], [440, 748], [411, 735], [397, 700], [388, 645], [392, 596], [414, 556]].map(px);
+  curl.forEach((p, i) => { if (!i) return; const q = curl[i - 1], h = x => .15 + 1.9 * Math.min(1, x / 5) * (x > 9 ? (13.5 - x) / 4.5 : 1), a = h(i - 1), c = h(i); b.pushQuad(0, on(q[0], q[1], -.2), on(p[0], p[1], -.2), on(p[0], p[1], c), on(q[0], q[1], a), 0x8fa0a4); const m = (r, l) => { const [cs, ct] = px([432, 660]), n = Math.hypot(r[0] - cs, r[1] - ct); return on(r[0] + (r[0] - cs) / n * 2.6, r[1] + (r[1] - ct) / n * 2.6, l); }; b.pushQuad(0, on(q[0], q[1], a), on(p[0], p[1], c), m(p, .1), m(q, .1), 0xe0ddd6, [0, 1, 0]); });
+  const [es, et] = px([433, 684]), oval = r => Array.from({ length: 20 }, (_, i) => { const a = i / 10 * Math.PI; return [es + Math.cos(a) * 11.5 * r, et + Math.sin(a) * 7 * r]; });
+  { const o = oval(1), n = oval(.72); for (let i = 0; i < 20; i++) { const k = (i + 1) % 20; b.pushQuad(0, on(o[i][0], o[i][1], .1), on(o[k][0], o[k][1], .1), on(n[k][0], n[k][1], .1), on(n[i][0], n[i][1], .1), 0x7d8a8d, [0, 1, 0]); b.pushQuad(0, on(n[i][0], n[i][1], .1), on(n[k][0], n[k][1], .1), on(n[k][0], n[k][1], 1.1), on(n[i][0], n[i][1], 1.1), 0xc9c7c1); b.pushTri(0, on(es, et, 1.1), on(n[i][0], n[i][1], 1.1), on(n[k][0], n[k][1], 1.1), 0xe0ddd6); } }
+  // Roof garden inside a round cornered white frame.
+  const band = (R0, R1, y, hex) => { for (let i = 0; i + 1 < R0.length; i++) b.pushQuad(0, P(R0[i][0], y, R0[i][1]), P(R0[i + 1][0], y, R0[i + 1][1]), P(R1[i + 1][0], y, R1[i + 1][1]), P(R1[i][0], y, R1[i][1]), hex, [0, y > 22 ? 1 : -1, 0]); };
+  const rim = (R, y0, y1, hex, k = 0) => { for (let i = 0; i + 1 < R.length; i++) b.pushQuad(k, P(R[i][0], y0, R[i][1]), P(R[i + 1][0], y0, R[i + 1][1]), P(R[i + 1][0], y1, R[i + 1][1]), P(R[i][0], y1, R[i][1]), hex); };
+  const [OUT, IN] = GARDEN; band(OUT, IN, 23.6, 0xe0ddd6); band(OUT, IN, 21.6, 0xb9bbb8); rim(OUT, 21.6, 23.6, 0xdcd9d2); rim(IN, 21.6, 23.6, 0xdcd9d2); rim(IN, 16, 21.6, 0x4f6a75, GLASS);
+  slab(b, F.ring([...IN, [82, 28], [94, -27]]), 16, 0x9b8a78); { b.pushQuad(GLASS, P(94, 16, -28), P(80, 16, 30), P(80, 21.6, 30), P(94, 21.6, -28), 0x455f69); }
+  for (const [s, t, r, h, hex] of [[112, 2, 12.5, .5, 0xa56a4a], [112, 2, 9.4, .7, 0x8f7660], [105, 0, 5, 1.2, 0x55707c], [98, 14, 4, .7, 0xa56a4a], [121, 20, 6, .35, 0x8a8a5c], [126, -10, 5, .35, 0x8a8a5c]]) { const c = F.xz(s, t), o = Array.from({ length: 16 }, (_, i) => [c[0] + Math.cos(i / 8 * Math.PI) * r, c[1] + Math.sin(i / 8 * Math.PI) * r]); prism(b, o, 16, 16 + h, hex); }
   // Eave light line on the land side
-  const line = Array.from({ length: 45 }, (_, i) => { const [s, t] = roof(.03 + .94 * i / 44, 0); return P(s, roofY(s, t) - .4, t - .08); }); tube(b, line, .1, 0xaeb0a9, { sides: 4, bucket: GLOW });
+  const line = Array.from({ length: 45 }, (_, i) => { const [s, t] = roof(i / 44, 0); return P(s, roofY(s, t) - .4, t - .08); }); tube(b, line, .1, 0xaeb0a9, { sides: 4, bucket: GLOW });
 
   // Land side: drop off canopy and raised walkway to the departure floor
   const cb = F.box;
@@ -62,15 +73,10 @@ export function build(L) {
   for (const s of [-88, -84.1]) { cb(b, s, s + .1, 10.5, 13.4, -65.9, -38, 0x5a7985, GLASS); for (let t = -65.8; t < -38; t += 3.4) cb(b, s - .05, s + .15, 10.5, 13.4, t, t + .15, WHITE, 0, { top: false }); }
   cb(b, -89.5, -82.5, -4, 14.6, -71, -66, 0xc4c1b8); cb(b, -88.6, -83.4, 1, 13.2, -71.06, -71, 0x506e7a, GLASS); for (let y = 3; y < 13; y += 2.4) cb(b, -88.6, -83.4, y, y + .16, -71.16, -71.06, WHITE); for (const s of [-87, -85]) cb(d, s - .05, s + .05, 1, 13.2, -71.18, -71.06, WHITE);
   for (const s of [-87.3, -84.7]) { const p = P(s, 0, -52); tube(b, [[p[0], -3, p[2]], [p[0], 9.9, p[2]]], .32, CONC, { sides: 8 }); }
-  // Sea side: boarding gallery on posts with three passenger bridges, clear of the mapped pier hall
-  cb(b, -108, 32, 8.6, 9, 38.3, 43.4, CONC, 0, { bottom: true }); cb(b, -108, 32, 12.2, 12.5, 38.3, 43.6, WHITE, 0, { bottom: true });
-  for (let s = -108, k = 0; s < 32; s += 7, k++) { cb(b, s, s + 6.7, 9, 12.2, 43.2, 43.3, k % 5 === 2 ? 0x787568 : 0x557582, k % 5 === 2 ? GLOW : GLASS, { top: false }); cb(b, s + 6.7, s + 7, 9, 12.2, 43.1, 43.45, WHITE, 0, { top: false }); if (k % 2 === 0) { const p = P(s + .2, 0, 42.6); tube(b, [[p[0], -4, p[2]], [p[0], 8.6, p[2]]], .3, CONC, { sides: 7 }); } }
-  for (const s of [-92, -57, -22]) {
-    cb(b, s, s + 3.4, 7.8, 8.2, 43.4, 58, STEEL, 0, { bottom: true }); cb(b, s, s + 3.4, 10.9, 11.2, 43.4, 58, 0xc9cbc8, 0, { bottom: true }); for (const q of [s, s + 3.3]) cb(b, q, q + .1, 8.2, 10.9, 43.4, 58, 0x5a7985, GLASS, { top: false });
-    for (let t = 44; t < 58; t += 2.8) for (const q of [s - .06, s + 3.3]) cb(d, q, q + .16, 8.2, 10.9, t, t + .16, WHITE, 0, { top: false });
-    cb(b, s - .5, s + 3.9, 7.6, 11.5, 58, 62, 0x40758c, 0, { bottom: true }); cb(b, s, s + 3.4, 8.3, 10.8, 62, 62.05, 0x3a464c);
-    for (const q of [s + .2, s + 3.2]) addStrut(b, P(q, -3, 59.8), P(q, 7.7, 59.8), .22, STEEL); cb(b, s - .4, s + 3.8, .1, 1, 59, 60.6, 0xa9823c, 0, { bottom: true });
-  }
+  // Sea side: one covered bridge to the raised walkway along the quay (its height is estimated).
+  cb(b, 62, 74, 8.6, 9.1, 37, 60, CONC, 0, { bottom: true }); cb(b, 62, 74, 12.2, 12.6, 37, 60, 0xdcd9d2, 0, { bottom: true });
+  for (const s of [62.1, 73.8]) { cb(b, s, s + .1, 9.1, 12.2, 38, 60, 0x557582, GLASS, { top: false }); for (let t = 39; t < 60; t += 3) cb(b, s - .06, s + .16, 9.1, 12.2, t, t + .2, WHITE, 0, { top: false }); }
+  for (const s of [64, 72]) for (const t of [46, 57]) { const p = P(s, 0, t); tube(b, [[p[0], -4, p[2]], [p[0], 8.6, p[2]]], .35, CONC, { sides: 7 }); }
   // South-west head: end stairs and terrace rail
   for (const [s, t] of [[-60, -57], [-20, -57], [20, -57], [56, -52], [100, -50]]) { const p = F.xz(s, t); lamp(d, p[0], p[1], 0, 7); }
 }

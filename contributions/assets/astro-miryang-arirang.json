@@ -1,0 +1,19 @@
+{
+  "id": "astro-miryang-arirang",
+  "kind": "landmark",
+  "name": "Miryang Arirang Space Observatory (밀양 아리랑우주천문대)",
+  "files": [
+    "models/heroes/astro-miryang-arirang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.761109,
+    35.502514
+  ],
+  "notes": "Miryang Arirang space observatory with the weather museum and round court beside it. Published: opened 2020, four storeys, 6,243 m2 of floor (https://ko.wikipedia.org). Eye shaped roof end over the dark zinc front, porch, brick red entrance, outside stair, ribbed drum with its dome on white posts, sloping pale museum wall, grey ball and rocket follow a photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=84f5ffe4-ed9d-4d37-a7d5-37013f52d2fd (viewed only). Plan from OpenStreetMap (ODbL) and aerial views, viewed only. Heights, exact sizes, the north and west sides and lights are estimated."
+}

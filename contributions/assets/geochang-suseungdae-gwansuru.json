@@ -1,0 +1,19 @@
+{
+  "id": "geochang-suseungdae-gwansuru",
+  "kind": "landmark",
+  "name": "Suseungdae Gwansuru Pavilion and Turtle Rock (거창 수승대 관수루와 거북바위)",
+  "files": [
+    "models/heroes/geochang-suseungdae-gwansuru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8309028,
+    35.7627009
+  ],
+  "notes": "Gwansuru: three by two bays, two storeys, crooked natural lower posts, front door, railing all round, corner props: https://encykorea.aks.ac.kr/Article/E0067534 . Outline and angle from OpenStreetMap (ODbL), place checked with https://www.ktriptips.com/kor/tourspot/1579187 . Heights and the turtle rock (spot, about 9 m height, shape, pines, letters) are estimated."
+}

@@ -196,9 +196,10 @@ export async function exportLeveled({ b, d }, id, { root = 'public', file = `mod
   const step = 2 ** Math.ceil(Math.log2(extent / 32767));
   const attr = (array, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array).setNormalized(norm);
   let standard = 0, full = 0, drawCalls = 0;
-  const join = (k, i) => i || !b.flat ? k.buckets[i] : append(k.buckets[0], k.buckets[1]);
+  // flat 'all' also draws the lamps with the walls: one draw call, no night light.
+  const join = (k, i) => i || !b.flat ? k.buckets[i] : [1, ...(b.flat === 'all' ? [2] : [])].reduce((a, n) => append(a, k.buckets[n]), k.buckets[0]);
   for (const [i, name] of ['panel', 'water', 'glow'].entries()) {
-    if (i === 1 && b.flat) continue;
+    if (i === 1 && b.flat || i === 2 && b.flat === 'all') continue;
     // A batch with only fine parts has no standard surface to stop at.
     const s = join(b, i), f = join(d, i), n = s.pos.length / 3;
     const pos = s.pos.concat(f.pos), idx = s.idx.concat(f.idx.map(v => v + n));

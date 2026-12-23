@@ -1,0 +1,19 @@
+{
+  "id": "aqua-seocheon-mabik",
+  "kind": "landmark",
+  "name": "National Marine Biodiversity Institute of Korea (서천 국립해양생물자원관)",
+  "files": [
+    "models/heroes/aqua-seocheon-mabik.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.669922,
+    36.018175
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. The exhibition building (Seaqurium) of the institute. Moved about 950 m to the mapped outline of 4,498 m2 on the campus, because the old point stood in open land. The roof of white folded planes round a dark light court, the rounded rim, the pointed west end and the notch on the plaza side follow the imagery; its foot follows the mapped outline, the roof in the picture lies about 16 m further east because the picture was taken at a slant. Front compared with a public photograph (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=354bd8fe-84c0-4834-8168-d0fd9e77d649), which shows the long east side and the prow: silver metal panels with drifting clusters of round windows, a lower edge that steps up in a diagonal towards the prow, blue glass set back under it, a white terrace band and a white entrance wall; a second one shows the glass roof with steel trusses inside. The other sides repeat this. Heights (rim 18 to 25 m), the exact place of each round window, the canopy on the plaza side and the lettering are estimates. The office wing and the smaller buildings beside it stay as mapped buildings."
+}

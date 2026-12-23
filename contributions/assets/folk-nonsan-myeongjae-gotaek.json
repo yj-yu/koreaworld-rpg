@@ -1,0 +1,19 @@
+{
+  "id": "folk-nonsan-myeongjae-gotaek",
+  "kind": "landmark",
+  "name": "Nonsan Myeongjae Historic House (논산 명재고택)",
+  "files": [
+    "models/heroes/folk-nonsan-myeongjae-gotaek.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.131195,
+    36.282198
+  ],
+  "notes": "Own hand-made model of the 18th century scholar house. Position, outlines and roofs compared with satellite imagery: inner house of deep wings round a small court, gate wing, separate men's hall (sarangchae) joined to it at the corner, store house on the west, shrine in its own walled lawn, two sheds, five rows of jars beside the house and the fan of eleven jar terraces to the east. Front of the gate wing compared with a public photograph, which confirms the gate one bay in from the west end, the terrace of coursed stone with steps and a flagged path, clay plaster over pebbles and tile courses beside the gate, whitewashed bays to the east, the screen wall inside and white tile ends. Estimated: other bays, heights, doors, number and size of the jars, walls and trees. The buildings of the farm to the west and the pond are not part of the model."
+}

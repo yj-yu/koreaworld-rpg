@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-leeungno-museum",
+  "kind": "landmark",
+  "name": "Lee Ungno Museum (이응노미술관)",
+  "files": [
+    "models/heroes/daejeon-leeungno-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.387023,
+    36.36688
+  ],
+  "notes": "Site outline from the map, moved 2.4 m to the south after a comparison of position and outline with satellite imagery. The single roof with its two open courts, roof light strips and the frame of beams follow the same comparison. Architect Laurent Beaudouin: https://en.wikipedia.org/wiki/Lee_Ungno_Museum. One basement and two upper floors, 1,139.87 m2 building area, 1,703.20 m2 of floor, mostly glazed walls, a lattice ceiling and a roof that filters daylight, walls and courtyards of the Korean house (sources follow). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=a6018ca7-9b22-4a30-9398-95e2ac18a8bf): they confirm the deep off-white beams along the roof edge, square posts, the closed white wall with low glass at the west end, brick walls and plinth, bamboo at the court and the entrance wall that runs out to the west. Building data: https://junglim.com/en/?p=2367 and https://artsandculture.google.com/story/pwXBSDJCA1gHIw. White colour, heights, room divisions, number of posts and beams, positions of the free walls, trees and doors are estimates. Hand-drawn lettering, no artworks."
+}

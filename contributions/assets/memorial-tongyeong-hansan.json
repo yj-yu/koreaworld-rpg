@@ -1,0 +1,19 @@
+{
+  "id": "memorial-tongyeong-hansan",
+  "kind": "landmark",
+  "name": "Tongyeong Hansan Victory Square (통영 한산대첩광장)",
+  "files": [
+    "models/heroes/memorial-tongyeong-hansan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4239974,
+    34.8405559
+  ],
+  "notes": "Hansan Battle Plaza, 267 Tongyeonghaean-ro: https://www.ktriptips.com/kor/festival/507454 . Thirty figures of soldiers and rowers, eight poem stones and two gate pillars with a turtle ship and a panokseon: https://www.khan.co.kr/article/201608281547001 . All sizes, poses, the grouping, paving and the exact spot between mapped buildings and roads (OpenStreetMap, ODbL) are estimated. Moved 1.45 km from Jeongnyang-dong to the published address. Moved about 81 m to the open paved plaza seen in an aerial view (viewed only, nothing stored) and set out on the long narrow base there. The two gate pillars stand on the two bases by the road; that match and the place of the poem stones are estimated."
+}

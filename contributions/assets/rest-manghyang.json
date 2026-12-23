@@ -1,0 +1,19 @@
+{
+  "id": "rest-manghyang",
+  "kind": "landmark",
+  "name": "Manghyang Rest Area (망향휴게소)",
+  "files": [
+    "models/heroes/rest-manghyang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.18077,
+    36.855394
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. Busan-bound rest area. Moved about 110 m from the slip road onto the two mapped buildings (2,284 and 900 m2). The white oval dome on a ring, the curved hall with a green rim, both straight wings, the rear range, the cream front canopy, the green awning and the square entrance frame follow the imagery. A central covered hall with toilets grouped in the middle is documented for the competition scheme (https://koreascience.kr/article/JAKO200574553483291.pdf). All heights, wall materials, windows, shop fronts and the lettering are estimates. No brands or logos."
+}

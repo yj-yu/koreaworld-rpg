@@ -1,0 +1,19 @@
+{
+  "id": "bike-sangju-sangpunggyo",
+  "kind": "landmark",
+  "name": "Sangju Sangpunggyo Bike Certification Center (상주 상풍교 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-sangju-sangpunggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.2657973,
+    36.4972412
+  ],
+  "notes": "Moved about 2.5 km south to the west head of the mapped river bridge; roads, footprints and angles from OpenStreetMap (ODbL). Estimated: exact booth spot, pavilion, stone, boards and all sizes."
+}

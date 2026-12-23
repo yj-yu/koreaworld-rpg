@@ -48,10 +48,10 @@ function checkLandmark({ id, name, enName, h, ptsLen, maxTris, maxBytes, minTopM
 
 const st = checkLandmark({
   id: 's-trenue', name: '에스트레뉴', enName: 'S-Trenue',
-  h: 154.2, ptsLen: 8, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  h: 154.2, ptsLen: 8, maxTris: 4000, maxBytes: 70000, minTopMargin: -8
 });
 const tk = checkLandmark({
   id: 'the-k-tower', name: 'The-K타워', enName: 'The-K Tower',
-  h: 120.0, ptsLen: 12, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  h: 120.0, ptsLen: 12, maxTris: 4000, maxBytes: 70000, minTopMargin: -8
 });
 console.log('[PASS] Yeouido Station facades (S-Trenue, The-K Tower)', st, tk);

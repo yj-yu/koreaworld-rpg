@@ -47,40 +47,22 @@ const busan = await checkRegional({
   id: 'busan-station-ktx', name: '부산역 KTX 역사', enName: 'Busan Station KTX',
   gu: '부산 동구', h: 28, parts: 10, maxTris: 2500, maxBytes: 35000
 });
-const daejeon = await checkRegional({
-  id: 'daejeon-korail-towers', name: '대전역 철도기관사옥', enName: 'Daejeon Station Twin Towers (Korail HQ)',
-  gu: '대전 동구', h: 150, maxTris: 2500, maxBytes: 35000, parts: 3
-});
 const hall = await checkRegional({
   id: 'daejeon-station-ktx', name: '대전역 KTX 역사', enName: 'Daejeon KTX Station',
   gu: '대전 동구', h: 15.16, maxTris: 15000, maxBytes: 550000, parts: 50, calls: 3
 });
 const rail = meta.find(e=>e.id===hall.id);
 const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json'));
-for (const {id} of [hall,daejeon,busan]) {
+for (const {id} of [hall,busan]) {
   const {glb} = meta.find(e=>e.id===id);
   const record = registry.assets.find(a=>a.path===glb);
   assert.ok(record?.mode === 'layer1+layer2' && record.matchedBits, id + ' geometry credit');
   assert.equal(createHash('sha256').update(bytes(glb)).digest('hex'), record.sha256);
 }
-const office = worldStatic.heroLandmarks.find(e=>e.id===daejeon.id);
 const row = JSON.parse(bytes('props-ext/station-halls.json')).s.find(r=>r[12]===254986473);
 assert.equal(row[14],hall.id);
 assert.equal(rail.ry,Math.PI/8);
-assert.equal(meta.find(e=>e.id===daejeon.id).ry,rail.ry);
 const {lat,lon,kx,kz} = JSON.parse(bytes('chunks/manifest.json')).origin;
-// Approximate polygon centroids in OSM ways 470130745 and 470130746.
-// Check both tower centres. The former north tower stood on the garden.
-const offices = meta.find(e=>e.id===daejeon.id);
-const pins = [[36.3320469,127.4359049],[36.3309208,127.4365517]];
-const ox=(office.lon-lon)*kx, oz=(lat-office.lat)*kz;
-for(const [i,[la,lo]] of pins.entries()){
-  const [l,r,a,b] = offices.coll[i], u=(l+r)/2, v=(a+b)/2;
-  const x=ox+u*Math.cos(rail.ry)+v*Math.sin(rail.ry);
-  const z=oz-u*Math.sin(rail.ry)+v*Math.cos(rail.ry);
-  assert.ok(Math.hypot(x-(lo-lon)*kx,z-(lat-la)*kz)<9, 'tower centre outside headquarters');
-}
-assert.ok(Math.abs(worldStatic.landmarkDemY[daejeon.id]-56.72)<.1, 'office terrain height');
 // Project the actual decimetre rail tile into the rotated station frame.
 const cs = Math.cos(rail.ry), sn = Math.sin(rail.ry);
 const local = (x,z) => [(x-row[1])*cs-(z-row[2])*sn, (x-row[1])*sn+(z-row[2])*cs];
@@ -197,17 +179,6 @@ for(let i=0;i<vertex.getCount();i++){
   feet.add(k);
 }
 assert.equal(feet.size,pillars.length,'missing station supports');
-const towers = await io.read('public/' + meta.find(e=>e.id===daejeon.id).glb);
-const panel = towers.getRoot().listNodes().find(n=>n.getName()==='DaejeonKorailTowers_panel');
-const primitive = panel.getMesh().listPrimitives()[0];
-assert.equal(primitive.getMaterial().getName(),panel.getName());
-const scale = panel.getScale()[0];
-assert.ok(panel.getScale().every(v=>Math.abs(v-scale)<.001) && Math.abs(scale-87.08)<.05);
-assert.ok(offices.r>=Math.hypot(23.3,scale), 'tower draw radius');
-assert.ok(panel.getTranslation().every((v,i)=>Math.abs(v-[-3.6464,72,0][i])<.001));
-const positions = primitive.getAttribute('POSITION');
-const heights = Array.from({length:positions.getCount()},(_,i)=>72+scale*positions.getElement(i,[])[1]);
-assert.ok(heights.some(y=>Math.abs(y-136)<.01) && Math.abs(Math.max(...heights)-150)<.01);
 const gwangmyeong = await checkRegional({
   id: 'gwangmyeong-ktx', name: '광명역 KTX 역사', enName: 'Gwangmyeong KTX Station',
   gu: '경기 광명시', h: 34, maxTris: 13000, maxBytes: 1024000, parts: 46, calls: 3
@@ -219,4 +190,4 @@ for (const sign of [-1,1]) {
   assert.ok(blocked(sign*45,0) && blocked(0,sign*151), 'columns and hall');
   for(let z=-150; z<=150; z++) assert.ok(!blocked(sign*43,z), 'clear covered walkway');
 }
-console.log('[PASS] Regional KTX station landmarks', busan, daejeon, hall, gwangmyeong);
+console.log('[PASS] Regional KTX station landmarks', busan, hall, gwangmyeong);

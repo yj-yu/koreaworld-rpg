@@ -1,0 +1,19 @@
+{
+  "id": "rest-jukam",
+  "kind": "landmark",
+  "name": "Jukam Rest Area (죽암휴게소)",
+  "files": [
+    "models/heroes/rest-jukam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.43095,
+    36.4968
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. Seoul-bound rest area on the Gyeongbu Expressway in Jukam-ri. Moved about 5.5 km north: the old point stood among houses in Daejeon, the service area lies at 36.497 N on the east side of the road, where the map has a building of 3,254 m2. The district text now says Cheongju. The white vault that sweeps down to one side, the long white front canopy, the dark solar rack on the north hall and the green roof in a broad white parapet follow the imagery. Heights, walls, windows, shop fronts and lettering are estimates. No brands or logos."
+}

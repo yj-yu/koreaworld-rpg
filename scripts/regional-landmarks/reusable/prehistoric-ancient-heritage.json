@@ -51,7 +51,10 @@
   ],
   "own": {
     "ancient-andong-seokbinggo": "stone-icehouse-monument",
-    "ancient-gyeongju-seokbinggo": "stone-icehouse-monument"
+    "ancient-gyeongju-seokbinggo": "stone-icehouse-monument",
+    "ancient-changnyeong-seokbinggo": "stone-icehouse-monument",
+    "ancient-geoje-okpo-victory": "stone-icehouse-monument",
+    "ancient-miryang-pyochungbi": "stone-icehouse-monument"
   },
   "landmarks": [
     {
@@ -526,134 +529,6 @@
       "category": "prehistoric-ancient-heritage",
       "variant": "stone-icehouse-monument",
       "hero": {
-        "id": "ancient-changnyeong-seokbinggo",
-        "name": "창녕 석빙고",
-        "gu": "경남 창녕군",
-        "lat": 35.542571,
-        "lon": 128.498441,
-        "h": 9.6,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 76.32,
-      "meta": {
-        "id": "ancient-changnyeong-seokbinggo",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
-        "ry": -0.3,
-        "scale": 1,
-        "coll": [
-          [
-            -14.5,
-            1.5,
-            -11.5,
-            2.5,
-            6.4
-          ],
-          [
-            5.5,
-            14.5,
-            -9.5,
-            -0.5,
-            9.6
-          ],
-          [
-            -16.8,
-            16.8,
-            -14.1,
-            -13,
-            1.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.542571,
-        128.498441,
-        26,
-        "석빙고유적 창녕 석빙고"
-      ],
-      "i18n": {
-        "창녕 석빙고": "Changnyeong Stone Icehouse",
-        "경남 창녕군": "Changnyeong, Gyeongnam"
-      }
-    },
-    {
-      "category": "prehistoric-ancient-heritage",
-      "variant": "stone-icehouse-monument",
-      "hero": {
-        "id": "ancient-miryang-pyochungbi",
-        "name": "밀양 표충비각",
-        "gu": "경남 밀양시",
-        "lat": 35.471766,
-        "lon": 128.651147,
-        "h": 9.79,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 19.95,
-      "meta": {
-        "id": "ancient-miryang-pyochungbi",
-        "r": 27,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
-        "ry": 0.25,
-        "scale": 1.02,
-        "coll": [
-          [
-            -14.79,
-            1.53,
-            -11.73,
-            2.55,
-            6.53
-          ],
-          [
-            5.61,
-            14.79,
-            -9.69,
-            -0.51,
-            9.79
-          ],
-          [
-            -17.14,
-            17.14,
-            -14.38,
-            -13.26,
-            1.53
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.471766,
-        128.651147,
-        26,
-        "석빙고유적 밀양 표충비각"
-      ],
-      "i18n": {
-        "밀양 표충비각": "Miryang Pyochungbi Monument Pavilion",
-        "경남 밀양시": "Miryang, Gyeongnam"
-      }
-    },
-    {
-      "category": "prehistoric-ancient-heritage",
-      "variant": "stone-icehouse-monument",
-      "hero": {
         "id": "ancient-cheonan-yugwansun-birthplace",
         "name": "천안 아우내 유관순 열사 생가 유적",
         "gu": "충남 천안시",
@@ -776,70 +651,6 @@
       "i18n": {
         "공주 우금치 전적지": "Gongju Ugeumchi Battlefield",
         "충남 공주시": "Gongju, Chungnam"
-      }
-    },
-    {
-      "category": "prehistoric-ancient-heritage",
-      "variant": "stone-icehouse-monument",
-      "hero": {
-        "id": "ancient-geoje-okpo-victory",
-        "name": "거제 옥포대첩 기념공원",
-        "gu": "경남 거제시",
-        "lat": 34.900732,
-        "lon": 128.713791,
-        "h": 9.98,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 31.77,
-      "meta": {
-        "id": "ancient-geoje-okpo-victory",
-        "r": 27,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
-        "ry": 0.2,
-        "scale": 1.04,
-        "coll": [
-          [
-            -15.08,
-            1.56,
-            -11.96,
-            2.6,
-            6.66
-          ],
-          [
-            5.72,
-            15.08,
-            -9.88,
-            -0.52,
-            9.98
-          ],
-          [
-            -17.47,
-            17.47,
-            -14.66,
-            -13.52,
-            1.56
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.900732,
-        128.713791,
-        26,
-        "석빙고유적 거제 옥포대첩 기념공원"
-      ],
-      "i18n": {
-        "거제 옥포대첩 기념공원": "Geoje Okpo Great Victory Memorial Park",
-        "경남 거제시": "Geoje, Gyeongnam"
       }
     }
   ]

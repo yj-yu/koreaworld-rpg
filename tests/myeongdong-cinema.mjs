@@ -39,7 +39,7 @@ async function facade(id, side) {
 }
 const hotel = await facade('migliore-myeongdong',256);
 assert.equal(hotel.stats.drawCalls,2);
-assert.ok(hotel.stats.tris<=2000 && hotel.stats.bytes<=28000);
+assert.ok(hotel.stats.tris<=4800 && hotel.stats.bytes<=75000);
 
 const {hero,meshes,stats} = await facade('myeongdong-station-cinema',1024);
 assert.equal(stats.drawCalls,1);

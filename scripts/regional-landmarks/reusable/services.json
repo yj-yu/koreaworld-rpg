@@ -40,163 +40,12 @@
     "판교119안전센터": "Pangyo 119 Safety Center",
     "경기 성남시": "Seongnam, Gyeonggi"
   },
+  "own": {
+    "cheongha-fire-station": "fire",
+    "geochang-police-station": "police",
+    "miryang-police-station": "police"
+  },
   "landmarks": [
-    {
-      "variant": "police",
-      "hero": {
-        "id": "geochang-police-station",
-        "name": "거창경찰서",
-        "gu": "경남 거창군",
-        "lat": 35.68611393,
-        "lon": 127.90902227,
-        "h": 23.9,
-        "exclusionRadius": 31,
-        "exclusionOutline": [
-          [
-            -24.029,
-            0.474
-          ],
-          [
-            15.519,
-            -18.352
-          ],
-          [
-            25.533,
-            2.686
-          ],
-          [
-            -14.014,
-            21.512
-          ]
-        ],
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 209.59,
-      "meta": {
-        "id": "geochang-police-station",
-        "r": 27,
-        "near": 930,
-        "pre": 190,
-        "ev": 380,
-        "far": false,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.08,
-        "glb": "models/heroes/shared-kr-police-station.glb",
-        "ry": 0.44429,
-        "scale": 1,
-        "coll": [
-          {
-            "pts": [
-              [
-                -22.919,
-                0.876
-              ],
-              [
-                15.13,
-                -17.237
-              ],
-              [
-                22.91,
-                -0.894
-              ],
-              [
-                -15.139,
-                17.219
-              ]
-            ],
-            "ry": 0,
-            "h": 21
-          },
-          {
-            "pts": [
-              [
-                -0.646,
-                10.275
-              ],
-              [
-                8.383,
-                5.977
-              ],
-              [
-                9.827,
-                9.011
-              ],
-              [
-                0.798,
-                13.309
-              ]
-            ],
-            "ry": 0,
-            "h": 4.6
-          },
-          {
-            "pts": [
-              [
-                8.022,
-                6.149
-              ],
-              [
-                14.884,
-                2.882
-              ],
-              [
-                15.782,
-                4.77
-              ],
-              [
-                8.92,
-                8.036
-              ]
-            ],
-            "ry": 0,
-            "h": 1.4
-          },
-          {
-            "pts": [
-              [
-                -8.018,
-                -1.721
-              ],
-              [
-                3.72,
-                -7.308
-              ],
-              [
-                7.588,
-                0.818
-              ],
-              [
-                -4.15,
-                6.405
-              ]
-            ],
-            "ry": 0,
-            "h": 23.9
-          }
-        ]
-      },
-      "treeClear": [
-        35.68611393,
-        127.90902227,
-        24,
-        "거창경찰서"
-      ],
-      "jumpSpot": [
-        "거창경찰서",
-        null,
-        127.90912941,
-        35.68593488,
-        0.44429
-      ],
-      "i18n": {
-        "거창경찰서": "Geochang Police Station",
-        "경남 거창군": "Geochang, Gyeongnam"
-      },
-      "source": "https://www.openstreetmap.org/way/160563684",
-      "position": "OpenStreetMap principal building outline, oriented bounds centre in game space. Heading and facade are approximate."
-    },
     {
       "variant": "police",
       "hero": {
@@ -356,162 +205,6 @@
     {
       "variant": "police",
       "hero": {
-        "id": "miryang-police-station",
-        "name": "밀양경찰서",
-        "gu": "경남 밀양시",
-        "lat": 35.46917135,
-        "lon": 128.76093218,
-        "h": 23.18,
-        "exclusionRadius": 31,
-        "exclusionOutline": [
-          [
-            -20.515,
-            11.148
-          ],
-          [
-            5.159,
-            -22.771
-          ],
-          [
-            23.222,
-            -9.099
-          ],
-          [
-            -2.452,
-            24.82
-          ]
-        ],
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 34.86,
-      "meta": {
-        "id": "miryang-police-station",
-        "r": 27,
-        "near": 930,
-        "pre": 190,
-        "ev": 380,
-        "far": false,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.08,
-        "glb": "models/heroes/shared-kr-police-station.glb",
-        "ry": 0.92288,
-        "scale": 0.97,
-        "coll": [
-          {
-            "pts": [
-              [
-                -19.342,
-                10.992
-              ],
-              [
-                5.328,
-                -21.6
-              ],
-              [
-                19.327,
-                -11.004
-              ],
-              [
-                -5.343,
-                21.588
-              ]
-            ],
-            "ry": 0,
-            "h": 20.37
-          },
-          {
-            "pts": [
-              [
-                4.034,
-                9.136
-              ],
-              [
-                9.888,
-                1.402
-              ],
-              [
-                12.487,
-                3.369
-              ],
-              [
-                6.632,
-                11.103
-              ]
-            ],
-            "ry": 0,
-            "h": 4.46
-          },
-          {
-            "pts": [
-              [
-                9.654,
-                1.711
-              ],
-              [
-                14.103,
-                -4.167
-              ],
-              [
-                15.719,
-                -2.943
-              ],
-              [
-                11.27,
-                2.935
-              ]
-            ],
-            "ry": 0,
-            "h": 1.36
-          },
-          {
-            "pts": [
-              [
-                -7.672,
-                2.1
-              ],
-              [
-                -0.062,
-                -7.954
-              ],
-              [
-                6.899,
-                -2.686
-              ],
-              [
-                -0.712,
-                7.369
-              ]
-            ],
-            "ry": 0,
-            "h": 23.18
-          }
-        ]
-      },
-      "treeClear": [
-        35.46917135,
-        128.76093218,
-        23,
-        "밀양경찰서"
-      ],
-      "jumpSpot": [
-        "밀양경찰서",
-        null,
-        128.76112501,
-        35.4690553,
-        0.92288
-      ],
-      "i18n": {
-        "밀양경찰서": "Miryang Police Station",
-        "경남 밀양시": "Miryang, Gyeongnam"
-      },
-      "source": "https://www.openstreetmap.org/way/493702792",
-      "position": "OpenStreetMap principal building outline, oriented bounds centre in game space. Heading and facade are approximate."
-    },
-    {
-      "variant": "police",
-      "hero": {
         "id": "cheongyang-police-station",
         "name": "청양경찰서",
         "gu": "충남 청양군",
@@ -664,141 +357,6 @@
       },
       "source": "https://www.openstreetmap.org/way/834079024",
       "position": "OpenStreetMap principal building outline, oriented bounds centre in game space. Heading and facade are approximate."
-    },
-    {
-      "variant": "fire",
-      "hero": {
-        "id": "cheongha-fire-station",
-        "name": "청하119안전센터",
-        "gu": "경북 포항시",
-        "lat": 36.20277219,
-        "lon": 129.34252735,
-        "h": 16.2,
-        "exclusionRadius": 21,
-        "exclusionPoly": [
-          [
-            36.20267695,
-            129.34234235
-          ],
-          [
-            36.20259909,
-            129.34249283
-          ],
-          [
-            36.20286744,
-            129.34271235
-          ],
-          [
-            36.2029453,
-            129.34256188
-          ]
-        ],
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 49.02,
-      "meta": {
-        "id": "cheongha-fire-station",
-        "r": 22,
-        "near": 930,
-        "pre": 190,
-        "ev": 380,
-        "far": false,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.08,
-        "glb": "models/heroes/shared-kr-fire-station.glb",
-        "ry": 0.9940196,
-        "scale": 1,
-        "coll": [
-          {
-            "pts": [
-              [
-                -16.522,
-                10.725
-              ],
-              [
-                3.11,
-                -19.451
-              ],
-              [
-                15.683,
-                -11.271
-              ],
-              [
-                -3.948,
-                18.905
-              ]
-            ],
-            "ry": 0,
-            "h": 14.7
-          },
-          {
-            "pts": [
-              [
-                9.179,
-                -1.64
-              ],
-              [
-                15.489,
-                -11.338
-              ],
-              [
-                16.494,
-                -10.684
-              ],
-              [
-                10.185,
-                -0.985
-              ]
-            ],
-            "ry": 0,
-            "h": 5.12
-          },
-          {
-            "pts": [
-              [
-                -7.211,
-                0.081
-              ],
-              [
-                -2.848,
-                -6.625
-              ],
-              [
-                3.858,
-                -2.262
-              ],
-              [
-                -0.505,
-                4.444
-              ]
-            ],
-            "ry": 0,
-            "h": 16.2
-          }
-        ]
-      },
-      "treeClear": [
-        36.20277219,
-        129.34252735,
-        20,
-        "청하119안전센터"
-      ],
-      "jumpSpot": [
-        "청하119안전센터",
-        null,
-        129.34272684,
-        36.20266898,
-        0.9940196
-      ],
-      "i18n": {
-        "청하119안전센터": "Cheongha 119 Safety Center",
-        "경북 포항시": "Pohang, Gyeongbuk"
-      },
-      "source": "https://www.openstreetmap.org/way/1314688626",
-      "position": "Game building footprint aligned to OSM. Front estimated from aerial imagery. Shared facade and height approximate.",
-      "imagery": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/102757/225256"
     },
     {
       "variant": "fire",
@@ -984,20 +542,20 @@
           {
             "pts": [
               [
-                18.0,
-                8.0
+                18,
+                8
               ],
               [
-                -18.0,
-                8.0
+                -18,
+                8
               ],
               [
-                -18.0,
-                -7.0
+                -18,
+                -7
               ],
               [
-                18.0,
-                -7.0
+                18,
+                -7
               ]
             ],
             "ry": 0,
@@ -1015,11 +573,11 @@
               ],
               [
                 -17.95,
-                -8.0
+                -8
               ],
               [
                 -6.38,
-                -8.0
+                -8
               ]
             ],
             "ry": 0,
@@ -1028,20 +586,20 @@
           {
             "pts": [
               [
-                4.0,
-                6.0
+                4,
+                6
               ],
               [
-                -4.0,
-                6.0
+                -4,
+                6
               ],
               [
-                -4.0,
-                -2.0
+                -4,
+                -2
               ],
               [
-                4.0,
-                -2.0
+                4,
+                -2
               ]
             ],
             "ry": 0,

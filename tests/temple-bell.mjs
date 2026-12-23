@@ -19,6 +19,7 @@ const BEAT = 1000 / BEAT_HZ;
   assert.equal(templeName('조계사 대웅전'), '조계사'); assert.equal(templeName('강남 봉은사 대웅전, 미륵대불'), '봉은사'); assert.equal(templeName('경주 불국사 전각'), '불국사');
   for (const n of ['안성 봉업사지 오층석탑', '김포국제공항 청사 & 관제탑', '곡성역사', '부산역 KTX 역사', '팽성읍객사', '사육신묘 의절사', '칠궁 사당', '서울역사박물관', '국회의사당', null, 3]) assert.equal(templeName(n), null, String(n));
   const S = templeSites(WS.heroLandmarks, toXZ), names = new Set(S.map(t => t.name));
+  assert.equal(templeName('아산 현충사 본전'), null, 'Hyeonchungsa is a shrine without a temple bell');
   for (const n of ['조계사', '봉은사', '불국사', '해인사', '통도사', '범어사', '법주사', '화엄사']) assert.ok(names.has(n), n);
   assert.ok(S.length >= 60, `${S.length} temples`);
   assert.ok(S.every(t => /사$/.test(t.name) && !/(청|역|객)사$/.test(t.name)));
@@ -127,7 +128,7 @@ for (const s of [...all, '🔔 조계사 저녁 예불 범종', '🔔 해인사 
 }
 // temple names read as one place name (not split like a person's name, 조계사 -> Cho Gyesa): Revised Romanization, one word ending in sa
 assert.equal(tr(all[0]), `🪷 Jogyesa, evening service: 33 strikes +${BELL_XP} XP`);
-for (const n of new Set(templeSites(WS.heroLandmarks, toXZ).map(t => t.name))) { const t = tr(`🔔 ${n} 범종 1번, 맑은 울림 1번`).replace(/^🔔 /, '').replace(/ bell:.*$/, ''); assert.ok(/^[A-Z][a-z]+sa$/.test(t), n + ' -> ' + t); }
+for (const n of new Set(templeSites(WS.heroLandmarks, toXZ).map(t => t.name))) { const t = tr(`🔔 ${n} 범종 1번, 맑은 울림 1번`).replace(/^🔔 /, '').replace(/ bell:.*$/, ''); assert.ok(n === '해동용궁사' ? t === 'Haedong Yonggungsa' : /^[A-Z][a-z]+sa$/.test(t), n + ' -> ' + t); } // 해동용궁사 is written in two words
 console.log(`[PASS] 5. English (${tr(all[0])}), every temple name one word`);
 console.log('=== TEMPLE BELL TESTS PASSED ===');
 process.exit(0);

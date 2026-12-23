@@ -180,134 +180,6 @@
     },
     {
       "category": "regional-stations",
-      "variant": "ktx",
-      "hero": {
-        "id": "station-ktx-gimcheon-gumi",
-        "name": "김천구미역 KTX 역사",
-        "gu": "경북 김천시",
-        "lat": 36.1135,
-        "lon": 128.181,
-        "h": 18,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 67.07,
-      "meta": {
-        "id": "station-ktx-gimcheon-gumi",
-        "r": 34,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-station-ktx.glb",
-        "ry": -0.35,
-        "scale": 1,
-        "coll": [
-          [
-            -17,
-            17,
-            -14.8,
-            2.6,
-            18
-          ],
-          [
-            -24.2,
-            -17,
-            -10,
-            1.4,
-            10.8
-          ],
-          [
-            17,
-            24.2,
-            -10,
-            1.4,
-            10.8
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.1135,
-        128.181,
-        28,
-        "기차역 김천구미역 KTX 역사"
-      ],
-      "i18n": {
-        "김천구미역 KTX 역사": "Gimcheon-Gumi KTX Station",
-        "경북 김천시": "Gimcheon, Gyeongbuk"
-      }
-    },
-    {
-      "category": "regional-stations",
-      "variant": "city",
-      "hero": {
-        "id": "station-city-masan",
-        "name": "마산역 역사",
-        "gu": "경남 창원시",
-        "lat": 35.2362,
-        "lon": 128.5771,
-        "h": 14.04,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 31.53,
-      "meta": {
-        "id": "station-city-masan",
-        "r": 29,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-station-city.glb",
-        "ry": 0.15,
-        "scale": 1.04,
-        "coll": [
-          [
-            -11.86,
-            11.86,
-            -10.19,
-            2.5,
-            14.04
-          ],
-          [
-            -19.97,
-            -11.86,
-            -9.57,
-            1.66,
-            8.74
-          ],
-          [
-            11.86,
-            19.97,
-            -9.57,
-            1.66,
-            8.74
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.2362,
-        128.5771,
-        26,
-        "기차역 마산역 역사"
-      ],
-      "i18n": {
-        "마산역 역사": "Masan Train Station",
-        "경남 창원시": "Changwon, Gyeongnam"
-      }
-    },
-    {
-      "category": "regional-stations",
       "variant": "city",
       "hero": {
         "id": "station-city-wonju",
@@ -502,70 +374,6 @@
       "category": "regional-stations",
       "variant": "branch",
       "hero": {
-        "id": "station-branch-yeongju",
-        "name": "영주역 역사",
-        "gu": "경북 영주시",
-        "lat": 36.8111,
-        "lon": 128.6249,
-        "h": 9.88,
-        "exclusionRadius": 18,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 144,
-      "meta": {
-        "id": "station-branch-yeongju",
-        "r": 21,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-station-branch.glb",
-        "ry": -0.05,
-        "scale": 1.04,
-        "coll": [
-          [
-            -9.98,
-            9.98,
-            -4.78,
-            1.66,
-            9.88
-          ],
-          [
-            -13.31,
-            -10.82,
-            -8.11,
-            -6.03,
-            4.58
-          ],
-          [
-            9.98,
-            13.52,
-            -4.58,
-            0.83,
-            4.99
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.8111,
-        128.6249,
-        20,
-        "기차역 영주역 역사"
-      ],
-      "i18n": {
-        "영주역 역사": "Yeongju Train Station",
-        "경북 영주시": "Yeongju, Gyeongbuk"
-      }
-    },
-    {
-      "category": "regional-stations",
-      "variant": "branch",
-      "hero": {
         "id": "station-branch-taebaek",
         "name": "태백역 간이역사",
         "gu": "강원 태백시",
@@ -633,6 +441,9 @@
     "station-ktx-changwon-jungang": "ktx",
     "station-ktx-gyeongju": "ktx",
     "station-ktx-pohang": "ktx",
-    "station-ktx-ulsan": "ktx"
+    "station-ktx-ulsan": "ktx",
+    "station-city-masan": "city",
+    "station-ktx-gimcheon-gumi": "ktx",
+    "station-branch-yeongju": "branch"
   }
 }

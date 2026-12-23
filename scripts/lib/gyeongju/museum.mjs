@@ -1,28 +1,28 @@
 // Gyeongju National Museum: Silla History Hall (1975) on its mapped 57.5 x 59 m plan
 // (OpenStreetMap, ODbL) and the open pavilion of the Divine Bell of King Seongdeok
-// (3.66 m high, 2.27 m across, size not checked against a source). Roof tiers, colonnade, facade bays and
-// the pavilion's exact place in the forecourt are estimated.
-import { addBox, addPaljakRoof, addPolyFrustum, lathe, tube, GLASS, GLOW } from '../leveled-kit.mjs';
+// (3.66 m high, 2.27 m across, size not checked against a source). The single pyramid roof with a
+// finial, 64 m a side with pale eaves, and the bell pavilion's square roof, 15 m a side, and place were read from
+// aerial views. Roof rise, colonnade and facade bays are estimated.
+import { addBox, addPolyFrustum, lathe, tube, GLASS, GLOW } from '../leveled-kit.mjs';
 import { ball, block, both, kit, place, rib, shades } from './parts.mjs';
 
 const TILE = [0x4a5056, 0x4d5359], WALL = 0xcdc8bc, CONC = 0xc3beb2, TRIM = 0xd3cec2;
 
 /** One side of a hipped tile ring from half width a at height y0 up to c at y1. */
-function slope(L, half, y0, inner, y1, lift, n) {
+function slope(L, half, y0, inner, y1, lift, n, { sag = .5, m = 40, steps = [0, .4, 1], hip = .22, eave = 3.6, r = .13 } = {}) {
   const { b, d } = L, top = u => y0 + lift * Math.pow(Math.abs(u), 5);
   for (let i = 0; i < n; i++) {
     const u = -1 + 2 * i / n, v = -1 + 2 * (i + 1) / n;
-    const P = (t, k) => [t * (half + (inner - half) * k), (top(t) * (1 - k) + y1 * k) - .5 * Math.sin(k * Math.PI), half + (inner - half) * k];
-    for (const [k0, k1] of [[0, .4], [.4, 1]]) b.pushQuad(0, P(u, k0), P(v, k0), P(v, k1), P(u, k1), TILE[i % 2]);
+    const P = (t, k) => [t * (half + (inner - half) * k), (top(t) * (1 - k) + y1 * k) - sag * Math.sin(k * Math.PI), half + (inner - half) * k];
+    for (let q = 0; q + 1 < steps.length; q++) b.pushQuad(0, P(u, steps[q]), P(v, steps[q]), P(v, steps[q + 1]), P(u, steps[q + 1]), TILE[(i + q) % 2]);
     const e = t => [t * half, top(t), half];
     const A = e(u), B = e(v), D = [0, -.42, 0], s = (p, q) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
-    b.pushQuad(0, s(A, D), s(B, D), B, A, 0xa39e93);
-    b.pushQuad(0, s(A, D), s(B, D), [v * (half - 3.6), y0 - .5, half - 3.6], [u * (half - 3.6), y0 - .5, half - 3.6], 0xb9b3a6, [0, -1, 0]);
+    b.pushQuad(0, s(A, D), s(B, D), B, A, 0xcbc6b9);
+    b.pushQuad(0, s(A, D), s(B, D), [v * (half - eave), y0 - .5, half - eave], [u * (half - eave), y0 - .5, half - eave], 0xb9b3a6, [0, -1, 0]);
   }
   // convex tile lines and round eave ends
-  const m = 40;
-  for (let i = 1; i < m; i++) { const t = -1 + 2 * i / m, x = t * half, k = Math.min(1, (half - Math.abs(x)) / (half - inner)); if (k < .08) continue; const q = kk => [x, top(t) * (1 - kk) + y1 * kk - .5 * Math.sin(kk * Math.PI) + .01, half + (inner - half) * kk]; rib(d, q(0), q(k * .5), .13, .13, [1, 0], 0x5b6167); rib(d, q(k * .5), q(k), .13, .13, [1, 0], 0x5b6167); }
-  tube(b, [[half, top(1) + .12, half], [half + (inner - half) * .5, (top(1) + y1) / 2 - .42, half + (inner - half) * .5], [inner, y1 + .15, inner]], .22, 0x3a3f45, { sides: 5 });
+  for (let i = 1; i < m; i++) { const t = -1 + 2 * i / m, x = t * half, k = Math.min(1, (half - Math.abs(x)) / (half - inner)); if (k < .08) continue; const q = kk => [x, top(t) * (1 - kk) + y1 * kk - sag * Math.sin(kk * Math.PI) + .01, half + (inner - half) * kk], cut = [...steps.filter(v => v < k), k]; for (let j = 0; j + 1 < cut.length; j++) rib(d, q(cut[j]), q(cut[j + 1]), r, r, [1, 0], 0x5b6167); }
+  tube(b, [0, .14, .4, .7, 1].map(k => [half + (inner - half) * k, top(1) * (1 - k) + y1 * k - sag * Math.sin(k * Math.PI) + .12, half + (inner - half) * k]), hip, 0x3a3f45, { sides: 5 });
 }
 
 function hall(L) {
@@ -53,8 +53,7 @@ function hall(L) {
     }
     addBox(R.b, -X - .3, X + .3, 6.5, 7.05, X - .3, X + .3, TRIM, 0, { bottom: true });
     for (let i = 0; i < 26; i++) addBox(R.d, -28.75 + i * 2.3 - .09, -28.75 + i * 2.3 + .09, 6.92, 7.1, X, 30.4, 0x8a7a66, 0, { bottom: true });
-    slope(R, 31, 7.55, 18.5, 11.2, .55, 14);
-    addBox(R.b, -18.7, 18.7, 11, 11.75, 18.3, 18.7, 0x4a4f54);
+    slope(R, 31.8, 7.7, .5, 19.6, .75, 12, { sag: 1.5, m: 42, steps: [0, .14, .4, .7, 1], hip: .3, eave: 4.4, r: .15 });
     // stairs: wide on the north and south, narrow at the sides
     const sw = main ? 8.8 : 2.8;
     const st = [28, 15, 8, 20][s];
@@ -64,27 +63,8 @@ function hall(L) {
     // balustrade on the podium edge, open at the stairs
     for (const k of [-1, 1]) { const x0 = sw + .6, m = Math.round((28.8 - x0) / 3.4); for (let i = 0; i <= m; i++) block(R.d, k * (x0 + (28.8 - x0) * i / m), P0, 29.4, .22, 1.0, .22, 0xbab5a8); for (const y of [2, 2.32]) addBox(R.b, k * x0, k * 28.9, y - .06, y + .06, 29.33, 29.47, 0xb5b0a3, 0, { bottom: true }); }
   }
-  addBox(b, -18.5, 18.5, 7, 11.25, -18.5, 18.5, 0x8b8a84);
-  // raised centre with clerestory windows under the main hipped-gable roof
-  addBox(b, -12.8, 12.8, 11.2, 14.6, -11, 11, WALL);
-  for (const f of [-1, 1]) {
-    for (let i = 0; i < 9; i++) { const x = -11.2 + i * 2.8; b.pushQuad(GLASS, [x - 1.05, 12.1, f * 11.05], [x + 1.05, 12.1, f * 11.05], [x + 1.05, 13.8, f * 11.05], [x - 1.05, 13.8, f * 11.05], 0x51636b, [0, 0, f]); for (const k of [-1.12, 1.12]) addBox(d, x + k - .08, x + k + .08, 11.3, 14.4, f * 11, f * 11.2, 0x6b5a49); addBox(d, x - .04, x + .04, 12.1, 13.8, f * 11.05, f * 11.12, 0x6b5a49); }
-    for (let i = 0; i < 7; i++) { const z = -9 + i * 3; b.pushQuad(GLASS, [f * 12.85, 12.1, z - 1.1], [f * 12.85, 12.1, z + 1.1], [f * 12.85, 13.8, z + 1.1], [f * 12.85, 13.8, z - 1.1], 0x51636b, [f, 0, 0]); }
-    addBox(b, -13, 13, 14.2, 14.65, f * 10.95, f * 11.3, 0x7a5742); addBox(b, f * 12.75, f * 13.1, 14.2, 14.65, -11, 11, 0x7a5742);
-  }
-  const roof = { eaveX: 17.4, eaveZ: 15.2, ridgeX: 11.6, eaveH: 14.9, ridgeH: 20.6, topH: 21.5, eaveLift: .9, xSegs: 10, zSegs: 5, addGlow: false, tileHexA: TILE[0], tileHexB: TILE[1], gableHex: 0xc8c2b4 };
-  addPaljakRoof(b, roof);
-  b.pushQuad(0, [-17.2, 14.62, -15], [17.2, 14.62, -15], [17.2, 14.62, 15], [-17.2, 14.62, 15], 0x9d8f7c, [0, -1, 0]);
-  tiles(d, roof, 32);
-}
-/** Raised tile lines over an addPaljakRoof front and back slope. */
-function tiles(d, { eaveX, eaveZ, ridgeX, eaveH, ridgeH, eaveLift, ridgeLift = .24, gableSplit = .44 }, n) {
-  const y = (x, z) => { const uz = z / eaveZ, ux = Math.min(1, Math.abs(x) / eaveX), eh = eaveH + eaveLift * ux * ux, rh = ridgeH + ridgeLift * Math.pow(Math.min(1, Math.abs(x) / ridgeX), 2); return eh + (rh - eh) * Math.pow(1 - uz, 1.44); };
-  for (let i = 0; i <= n; i++) {
-    const x = -eaveX * .985 + i / n * eaveX * 1.97, a = Math.abs(x), t0 = a <= ridgeX ? .02 : gableSplit + (a - ridgeX) / (eaveX - ridgeX) * (1 - gableSplit);
-    if (t0 > .95) continue;
-    for (const f of [-1, 1]) { const p = [t0, (t0 + 1) / 2, 1].map(t => [x, y(x, t * eaveZ) + .02, f * t * eaveZ]); rib(d, p[0], p[1], .12, .14, [1, 0], 0x5b6167); rib(d, p[1], p[2], .12, .14, [1, 0], 0x5b6167); }
-  }
+  // finial at the top of the pyramid
+  addPolyFrustum(b, { y0: 19.2, y1: 20.1, r0: 1.05, r1: .8, sides: 8, hex: 0xc9c4b7 }); lathe(b, 0, 0, [[.5, 20.1], [.78, 20.55], [.6, 21], [.16, 21.25], [.02, 21.7]], 0xbdb7a9, { sides: 10 });
 }
 
 function bell(L) {
@@ -100,8 +80,8 @@ function bell(L) {
     addBox(R.d, -2.2, 2.2, 1.32, 1.38, 2.17, 2.23, 0x6a5746); for (const x of [-2.2, -.73, .73]) block(R.d, x, .6, 2.2, .1, .8, .1, 0x6a5746);
   }
   addBox(b, -4.7, 4.7, 5.9, 6.36, -4.7, 4.7, 0x86604a, 0, { bottom: true });
-  const roof = { eaveX: 6.7, eaveZ: 6.4, ridgeX: 3.7, eaveH: 6.55, ridgeH: 9.6, topH: 10.2, eaveLift: .55, xSegs: 8, zSegs: 4, addGlow: false, tileHexA: TILE[0], tileHexB: TILE[1], gableHex: 0x8d6a52 };
-  addPaljakRoof(b, roof); tiles(d, roof, 22);
+  for (let k = 0; k < 4; k++) slope(both(L, { ry: k * Math.PI / 2 }), 7.5, 6.6, .22, 10.6, .5, 8, { sag: .55, m: 22, steps: [0, .14, .4, 1], hip: .17, eave: 2.6 });
+  addPolyFrustum(b, { y0: 10.5, y1: 10.8, r0: .42, r1: .3, sides: 8, hex: 0xbdb7a9 }); lathe(b, 0, 0, [[.2, 10.8], [.32, 11.05], [.05, 11.5]], 0xbdb7a9, { sides: 8 });
   b.pushQuad(0, [-6.5, 6.4, -6.2], [6.5, 6.4, -6.2], [6.5, 6.4, 6.2], [-6.5, 6.4, 6.2], 0x8b6a55, [0, -1, 0]);
   // The bell: swelling body, lotus-scalloped mouth, bands, four nipple panels, dragon loop.
   const B = 0x5f6a5c, B2 = 0x73806c, y = .95;
@@ -122,10 +102,10 @@ function bell(L) {
   for (const [x, z] of [[-4.9, -4.9], [4.9, 4.9]]) { block(d, x, .6, z, .28, .3, .28, 0x4b4e50); b.pushQuad(GLOW, [x - .11, .91, z - .11], [x + .11, .91, z - .11], [x + .11, .91, z + .11], [x - .11, .91, z + .11], 0xcfc9b8, [0, 1, 0]); }
 }
 
-export const BELL = [33, -62];
+export const BELL = [-53.8, -52.8];
 export function build() {
-  const L = kit({ matte: { rough: .85, metal: 0 }, emissive: [1, .84, .56], seed: 14 });
+  const L = kit({ flat: true, matte: { rough: .85, metal: 0 }, emissive: [1, .84, .56], seed: 14 });
   hall(both(L, { ry: 2.8 * Math.PI / 180 }));
-  bell(both(L, { x: BELL[0], z: BELL[1], y: -2.1, ry: 2.8 * Math.PI / 180 }));
+  bell(both(L, { x: BELL[0], z: BELL[1], y: -1.35, ry: 2.8 * Math.PI / 180 }));
   return L;
 }

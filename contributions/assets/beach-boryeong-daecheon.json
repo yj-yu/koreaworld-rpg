@@ -1,0 +1,19 @@
+{
+  "id": "beach-boryeong-daecheon",
+  "kind": "landmark",
+  "name": "Daecheon Beach Plaza (보령 대천 해수욕장 광장)",
+  "files": [
+    "models/heroes/beach-boryeong-daecheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.51645,
+    36.30515
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. The paved plaza between the beach and the street about 150 m south of the point used before, the nearest one in the imagery: a grey ring segment that throws a shadow, round an open air stage with bowed steps, and a round plate in the paving. The beach has several plazas; that the place means this one is an assumption. The ring is modelled as a roof on columns about 5 m high, which is read from its shadow only. Columns, railing, lettering, fountain jets, lamps, benches and the shop are estimates."
+}

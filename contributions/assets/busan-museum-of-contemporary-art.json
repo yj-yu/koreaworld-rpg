@@ -1,0 +1,19 @@
+{
+  "id": "busan-museum-of-contemporary-art",
+  "kind": "landmark",
+  "name": "Museum of Contemporary Art Busan (부산현대미술관)",
+  "files": [
+    "models/heroes/busan-museum-of-contemporary-art.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.942732,
+    35.109344
+  ],
+  "notes": "Plan from the OpenStreetMap footprint (ODbL), position moved onto it. The living wall of about 175 native plant species by Patrick Blanc is described at https://www.vmspace.com/report/report_view.html?base_seq=MjM1 and https://www.newsis.com/view/NISX20180527_0000319295. Which walls it covers, heights, planting pattern, foyer, canopy, windows, roof lights and colours are estimated."
+}

@@ -1,4 +1,4 @@
-// Eight Gyeongju landmarks, one own model each (standard + close-up level).
+// Gyeongju landmarks, one own model each (standard + close-up level).
 //   node scripts/gen-gyeongju-details.mjs [id ...]
 // Sources: OpenStreetMap footprints (ODbL) for plan, angle and position; Encyclopedia of
 // Korean Culture (encykorea.aks.ac.kr) entries E0000807, E0000802, E0002894, E0010087,
@@ -16,6 +16,9 @@ export const MODELS = {
   'tomb-gyeongju-wonseong': 'wonseong',
   'ruin-gyeongju-gulbulsaji': 'gulbulsaji',
   'station-ktx-gyeongju': 'station',
+  'culture-gyeongju-arts': 'arts-center',
+  'tomb-gyeongju-muyeol': 'muyeol',
+  'hyanggyo-gyeongju': 'hyanggyo',
 };
 const ids = process.argv.slice(2);
 for (const [id, file] of Object.entries(MODELS)) {

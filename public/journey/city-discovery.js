@@ -143,6 +143,7 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward, requeste
 #city-banner .cb-meta{font-size:13px;opacity:.95}
 #city-banner .cb-list{margin-top:8px;font-size:12px;line-height:1.6;opacity:.9}
 #city-banner .cb-list s{opacity:.82}
+body.mb-port.cb-on #god-vg.folded{visibility:hidden}
 body.cb-on #ui-coach.open{opacity:0;visibility:hidden;pointer-events:none;transition:none}
 body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
 body.mb-land.cb-on #toast{top:calc(100px + var(--mb-t,0px))!important;left:calc(12px + var(--mb-l,0px))!important;right:auto!important;transform:none!important;max-width:min(224px,calc(50vw - 190px))!important}
@@ -160,7 +161,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
 #photo-frame .pf-t{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:15px;font-weight:800;letter-spacing:.04em;white-space:nowrap;padding:2px 10px;border-radius:8px;background:rgba(10,16,28,.66)}
 #photo-frame .pf-h{position:absolute;left:50%;top:38px;transform:translateX(-50%);font-size:12px;white-space:nowrap;padding:1px 9px;border-radius:8px;background:rgba(10,16,28,.66)}
 @media (max-width:600px),(max-height:500px){#city-banner{top:9%;width:86vw}#city-banner .cb-name{font-size:30px}#city-banner .cb-list{font-size:12px;line-height:1.45}}
-body.mb-touch #city-banner{top:calc(145px + var(--mb-t,0px));left:calc(12px + var(--mb-l,0px));right:calc(60px + var(--mb-r,0px));width:auto;max-height:calc(100vh - 380px);overflow:hidden;padding:8px 12px 10px;transform:translateY(-8px)}body.mb-touch #city-banner.on{transform:none}body.mb-touch #city-banner .cb-name{font-size:28px}body.mb-touch #city-banner .cb-line{width:60%}@media (orientation:landscape){body.mb-touch #city-banner{top:calc(50px + var(--mb-t,0px));left:50%;right:auto;width:min(300px,38vw);max-height:calc(100vh - 70px);transform:translate(-50%,-8px)}body.mb-touch #city-banner.on{transform:translate(-50%,0)}}
+body.mb-touch #city-banner{top:calc(var(--follow-y,145px) + 40px);left:calc(12px + var(--mb-l,0px));right:calc(60px + var(--mb-r,0px));width:auto;max-height:calc(100vh - var(--follow-y,145px) - 274px);overflow:hidden;padding:8px 12px 10px;transform:translateY(-8px)}body.mb-touch #city-banner.on{transform:none}body.mb-touch #city-banner .cb-name{font-size:28px}body.mb-touch #city-banner .cb-line{width:60%}@media (orientation:landscape){body.mb-touch #city-banner{top:calc(58px + var(--mb-t,0px));left:calc(50% + 20px);right:auto;width:min(250px,32vw);max-height:calc(100vh - 70px);transform:translate(-50%,-8px)}body.mb-touch #city-banner.on{transform:translate(-50%,0)}}
 body.ui-z #city-banner{scale:var(--uiz);transform-origin:50% 0}body.ui-z #rail-card{scale:var(--uiz);transform-origin:0 50%}
 body.ui-z #photo-frame .pf-t,body.ui-z #photo-frame .pf-h{scale:var(--uiz);transform-origin:50% 0}
 #city-cine{position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:opacity .5s;color:#fff;font-family:inherit}
@@ -184,6 +185,15 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   try { const tEl = D.getElementById?.('toast'); if (tEl && !tEl.getAttribute?.('aria-live')) { tEl.setAttribute('role', 'status'); tEl.setAttribute('aria-live', 'polite'); } } catch {}
   // 철도 여행 카드(순간이동이 KTX,SRT 역에 내릴 때)와 철도 여행자 도장. 도장은 같은 저장 객체의 .rail
   const rail = createRailCore(RAIL_DATA, toXZ, core.saved);
+  // 23차 비평: 검색 순간이동 판정을 한곳에서(searchJump). main.js teleport 가 내린 순간 st.tpFrom[3]에 'search'를 적고,
+  //   첫 도착, 찾은 곳, 철도 여행자 도장, 주간 50 km 이동이 모두 이 판정을 지난다. 이미 본 출발 기록은 다시 판정하지 않는다
+  const tpSeenSet = new WeakSet();
+  let jumpAt = null;
+  function seeJump(x, z) {
+    const tp = G?.st?.tpFrom;
+    if (Array.isArray(tp) && !tpSeenSet.has(tp)) { tpSeenSet.add(tp); jumpAt = searchJump(tp) ? { tp, x, z } : null; }
+    return jumpAt;
+  }
   // 광역시 기차 순례(hopper-core.js): 하루(한국 시간 날짜) 안에 기차 여행으로 광역시 HOP_GOAL 곳, J 창 카드(hopperCard)
   const hopper = createHopper(core.saved, rail);
   const card = Object.assign(D.createElement('div'), { id: 'rail-card' });
@@ -198,21 +208,24 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   }
   // 순간이동 직후(5초 안) 출발점이 st.tpFrom 에 있음(main.js teleport). 도장은 걸어서 와도 찍힘
   function checkRail(x, z) {
-    const tp = G?.st?.tpFrom, R = REWARD;
+    const tp = G?.st?.tpFrom, R = REWARD, held = jumpHeld(x, z);
     let t = null;
-    if (tp && tp !== seenTp) { seenTp = tp; if (!(tp[2] < performance.now() - 5e3)) t = rail.trip(tp[0], tp[1], x, z); }
+    // 검색 순간이동은 기차 여행이 아님: 철도 카드, 광역시 순례, 기차 거리에 넣지 않는다
+    if (tp && tp !== seenTp) { seenTp = tp; if (!(tp[2] < performance.now() - 5e3) && jumpAt?.tp !== tp) t = rail.trip(tp[0], tp[1], x, z); }
     const ev = rail.stamp(x, z);
     if (t) {
       railCard(t, ev); hopTrip(t, tp);
       const a = rail.stations.find(s => s.name === t.from), b = rail.stations.find(s => s.name === t.to);
       if (a && b) { railLog.add(Math.hypot(a.x - b.x, a.z - b.z) / 1e3); save(); }
     }
-    else for (const s of ev.stamped) toast?.(`🚄 철도 여행자 도장: ${s.name} (${rail.progress().got}/${rail.progress().n}) +${R.rail[0]} XP`);
-    for (const l of ev.lines) setTimeout(() => toast?.(`🚆 ${l.name} 모든 역 도장! +${R.railLine[0]} XP`), 2200);
-    if (ev.complete) setTimeout(() => show(`<div class="cb-name">🏆 철도 여행자</div><div class="cb-line"></div><div class="cb-meta">KTX,SRT 주요 역 ${rail.stations.length}곳 도장 완성 +${R.railAll[0]} XP, ${R.railAll[1].toLocaleString()}원</div>`), 4400);
-    const n = ev.stamped.length, nl = ev.lines.length, na = +ev.complete;
-    const xp = n * R.rail[0] + nl * R.railLine[0] + na * R.railAll[0], won = n * R.rail[1] + nl * R.railLine[1] + na * R.railAll[1];
-    if (xp) { try { reward?.(xp, won); } catch {} save(); }
+    const pay = (xp, won, msg) => { if (held) holdPay({ xp, won, msg }); else { if (msg) toast?.(msg); try { reward?.(xp, won); } catch {} } };
+    for (const s of ev.stamped) pay(R.rail[0], R.rail[1], `🚄 철도 여행자 도장: ${s.name} (${rail.progress().got}/${rail.progress().n}) +${R.rail[0]} XP`);
+    for (const l of ev.lines) pay(R.railLine[0], R.railLine[1], `🚆 ${l.name} 모든 역 도장! +${R.railLine[0]} XP`);
+    if (ev.complete) {
+      setTimeout(() => show(`<div class="cb-name">🏆 철도 여행자</div><div class="cb-line"></div><div class="cb-meta">KTX,SRT 주요 역 ${rail.stations.length}곳 도장 완성 +${R.railAll[0]} XP, ${R.railAll[1].toLocaleString()}원</div>`), 4400);
+      pay(R.railAll[0], R.railAll[1], held ? `🏆 철도 여행자 +${R.railAll[0]} XP` : '');
+    }
+    if (ev.stamped.length || ev.lines.length || ev.complete) save();
     return t;
   }
   // 서울 안(updateHud 가 tick 을 안 부름)에서도 역 도장과 순간이동을 보려고 0.5초마다 위치를 봄(모듈을 받은 뒤부터). tick 과 겹쳐도 도장,카드는 한 번만
@@ -274,11 +287,18 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // The web client starts a new position session. A point from the last
   // session is not evidence of an actual departure in this one.
   trips.saved.at = null;
+  // 출발 기록마다 한 번만 판정해 기억한다 (seeJump 와 checkTrip 이 같은 답을 보게)
+  const jumpKind = new WeakMap();
+  let jumpTs = -Infinity;
   function searchJump(tp) {
     if (tp[3]) return tp[3] === 'search';
-    // Older clients only recorded the search request time.
-    const ts = G?.st?.tpSearch;
-    return ts <= tp[2] + 50 && tp[2] - ts < 3e4;
+    if (jumpKind.has(tp)) return jumpKind.get(tp);
+    // Older clients only recorded the search request time. 지방은 지도를 받느라 출발 기록이 검색보다 수십 초 늦으므로,
+    // 60초 안의 아직 쓰지 않은 가장 새 검색과 맞추고 한 검색은 순간이동 하나에만 쓴다
+    const ts = G?.st?.tpSearch, v = typeof ts === 'number' && ts > jumpTs && ts <= tp[2] + 500 && tp[2] - ts < 6e4;
+    if (v) jumpTs = ts;
+    jumpKind.set(tp, v);
+    return v;
   }
   const relocation = tp => tp[3] === 'spawn' || searchJump(tp);
   // 여행 돌아보기(review-core.js)용 기차 거리: 기차 여행 한 번마다 출발역과 도착역 사이 직선 거리
@@ -1109,19 +1129,24 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     A.next = ahead;
     return n;
   }
+  let bkSec = '';
   function bkBoxDraw(now) {
     const cur = busk.cur, h = bkHere;
-    let html = '';
+    let html = ''; bkSec = '';
     if (h && h.d <= BK_SHOW_R) {
       if (!cur) html = `<b>🎸 거리 공연</b><div><small>가까이 가서 들어 보세요</small></div>`;
       else {
         const sec = Math.min(Math.round(h.song.secs), Math.floor((now - cur.t0) / 1000));
-        html = `<b>🎸 〈${h.song.title}〉</b><div><small>${cur.done ? '끝까지 들었어요' : `끝까지 듣기 ${sec}/${Math.round(h.song.secs)}초`}</small></div>`
+        bkSec = cur.done ? '' : `끝까지 듣기 ${sec}/${Math.round(h.song.secs)}초`;
+        html = `<b>🎸 〈${h.song.title}〉</b><div><small data-bk-s>${cur.done ? '끝까지 들었어요' : bkSec}</small></div>`
           + (bkSndOn() ? '' : `<div><small>🔇 메뉴 설정에서 도시 거리 소리를 켜면 들려요</small></div>`)
           + (bkMsg && now < bkMsgT ? `<div>${bkMsg}</div>` : '') + `<button type="button" data-busk="clap">👏 박수</button>`;
       }
     }
-    if (html !== bkSig) { bkSig = html; bkBox.innerHTML = html; }
+    // 23차: 초가 바뀔 때마다 카드 전체(박수 단추 포함)를 다시 그리던 것. 초 글자만 바뀌면 그 한 줄만 고친다
+    const sig = bkSec ? html.replace(bkSec, '') : html;
+    if (sig !== bkSig) { bkSig = sig; bkBox.innerHTML = html; }
+    else if (bkSec) { const sm = bkBox.querySelector?.('[data-bk-s]'); if (!sm) bkBox.innerHTML = html; else if (sm.textContent !== bkSec) sm.textContent = bkSec; }
     bkBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkBusk(x, z, now = Date.now()) {
@@ -3374,15 +3399,13 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   //   그 자리에서 100 m를 걷거나 1분을 머물러야 받는다 (도장은 바로 찍히고 보상만 기다림). 걸어서, 차로, 기차로 들어오면 예전처럼 바로.
   //   기차 여행도 순간이동(st.tpFrom)이라, 실제 도착한 이동 중 검색만 골라 기다리게 한다.
   //   기다리는 보상은 자료로 따로 저장(HELD_KEY): 1분 안에 게임을 꺼도 다음에 켜면 받는다 (첫 도착은 다시 얻을 수 없어서)
-  let jumpAt = null;
   const HOLD_M = 100, HOLD_MS = 6e4, HELD_KEY = STORE_KEY + ':held';
   const held = (() => { try { const a = JSON.parse(globalThis.localStorage?.getItem(HELD_KEY) || '[]'); return Array.isArray(a) ? a.filter(r => r && Number.isFinite(r.xp)) : []; } catch { return []; } })();
   const keepHeld = () => { try { globalThis.localStorage?.setItem(HELD_KEY, JSON.stringify(held)); } catch {} };
   const holdPay = r => { held.push(r); keepHeld(); };
   function jumpHeld(x, z) {
-    const tp = G?.st?.tpFrom;
-    if (tp && tp !== jumpAt?.tp && !(tp[2] < performance.now() - 5e3)) jumpAt = searchJump(tp) ? { tp, x, z } : null;
-    return !!jumpAt && performance.now() - jumpAt.tp[2] < HOLD_MS && Math.hypot(x - jumpAt.x, z - jumpAt.z) < HOLD_M;
+    const j = seeJump(x, z);
+    return !!j && performance.now() - j.tp[2] < HOLD_MS && Math.hypot(x - j.x, z - j.z) < HOLD_M;
   }
   // r: { xp, won, msg 알림, gift 기념품 도시 id }. 목록을 먼저 비우고 저장한 뒤 준다(두 번 주지 않게)
   function payHeld(r) {
@@ -3392,7 +3415,17 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (r.xp || r.won) try { reward?.(r.xp, r.won || 0); } catch {}
     if (r.gift) save();
   }
-  const flushHeld = (x, z) => { if (held.length && !jumpHeld(x, z)) { const list = held.splice(0); keepHeld(); for (const r of list) { try { payHeld(r); } catch {} } } };
+  // 23차 비평: 여러 도시의 보상이 한꺼번에 풀리면 알림 줄(4칸)에서 앞 알림이 밀려 XP가 조용히 올랐다. 둘 넘게 풀리면 합쳐 한 장으로
+  const flushHeld = (x, z) => {
+    if (!held.length || jumpHeld(x, z)) return;
+    const list = held.splice(0); keepHeld();
+    if (list.length < 3) { for (const r of list) { try { payHeld(r); } catch {} } return; }
+    let xp = 0, won = 0;
+    list.forEach((r, i) => { xp += r.xp || 0; won += r.won || 0; const g = r.gift ? souv.grant(r.gift) : null; if (g) setTimeout(() => toast?.(`🎁 기념품: ${g.icon} ${g.name}`), 2200 + i * 1200); });
+    toast?.(`🎁 기다린 보상 ${list.length}개: +${xp} XP, ${won.toLocaleString()}원`);
+    if (xp || won) try { reward?.(xp, won); } catch {}
+    if (list.some(r => r.gift)) save();
+  };
   function tick(x, z) {
     lastX = x; lastZ = z;
     flushHeld(x, z);
@@ -3424,7 +3457,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     // 맛 지도 완성: 소개 글을 읽을 수 있게 배너로 (도장 완성 알림 뒤)
     if (ev.foodComplete) { const fc = ev.foodComplete; setTimeout(() => show(`<div class="cb-sub">${fc.full}</div><div class="cb-name">🍲 ${fc.name} 맛 지도 완성</div><div class="cb-line"></div><div class="cb-meta">+${R.foodComplete[0]} XP, ${R.foodComplete[1].toLocaleString()}원 (완성 ${core.foodCompleteCount()}곳)</div><div class="cb-blurb">${fc.blurb[0]}</div>`), ev.complete ? 3800 : 1900); }
     const xp0 = xp - (hold ? R.arrive[0] : 0), won0 = won - (hold ? R.arrive[1] : 0);
-    if (xp0) { if (jumpHeld(x, z)) holdPay({ xp: xp0, won: won0 }); else try { reward?.(xp0, won0); } catch {} } // 내린 자리에서 찾은 곳의 XP도 걷거나 머문 뒤에
+    // 내린 자리에서 찾은 곳의 XP도 걷거나 머문 뒤에, 받을 때 알림과 함께 (23차: 조용히 오르는 XP 없게)
+    if (xp0) { if (jumpHeld(x, z)) holdPay({ xp: xp0, won: won0, msg: `✨ ${(c || ac)?.name || ''} 발견 보상 +${xp0} XP` }); else try { reward?.(xp0, won0); } catch {} }
     if (ev.first || nS || nF) save();
     const nx = mealStop ? { spot: mealStop, d: Math.hypot(mealStop.x - x, mealStop.z - z) } : core.nextSpot(x, z);
     hintV = nx && { name: nx.spot.name + ' ✨', d: nx.d };
@@ -3561,11 +3595,12 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
 body.ui-z #city-quiz{scale:var(--uiz);transform-origin:100% 50%}
 @media (prefers-reduced-motion:reduce){#city-quiz{transition:none}}
 body:is(.photo-mode,.ui-modal,.ui-quiet,.map-open,.hm-in,.ci-inside,.road-drive) #city-quiz,
-body:has(#ui-nearby[open],#journey-yut-board.on,#ui-menu.open,#ui-place[open],#ph.on,#koop-mot-hud,#god-q,#god-vg,#koop-bd,#quest-hud[style*="block"]) #city-quiz{visibility:hidden!important;pointer-events:none}
+body:has(#ui-coach.open,#ui-nearby[open],#journey-yut-board.on,#ui-menu.open,#ui-place[open],#ph.on,#koop-mot-hud,#god-q,#god-vg,#koop-bd,#quest-hud[style*="block"]) #city-quiz{visibility:hidden!important;pointer-events:none}
 body.mb-touch #city-quiz{right:calc(64px + var(--mb-r,0px));width:min(240px,60vw);top:calc(92px + var(--mb-t,0px));transform:translateX(8px);font-size:12px}body.mb-touch #city-quiz.on{transform:none}
 body.mb-touch #city-quiz .qz-h{display:none}
 body.mb-touch:has(#city-quiz.on) #ui-nearby:not([open]){visibility:hidden!important}
 body.mb-touch:has(#city-quiz.on,#journey-radio.on,#city-banner.on) #god-wish{visibility:hidden!important}
+body:has(#journey-radio.on,#city-banner.on) #ui-coach.open{opacity:0;visibility:hidden;pointer-events:none;transition:none}
 body.mb-touch:has(#city-banner.on) :is(#ui-nearby:not([open]),#toast){visibility:hidden!important}
 body.mb-touch :is(#city-banner,#journey-radio):not(.on){transition:none;visibility:hidden}
 body:has(#city-banner.on) #gov-chip{visibility:hidden}
@@ -3579,8 +3614,9 @@ body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;le
   D.body.appendChild(qel);
   let quiz = null, qT = 0, afterQuiz = null;
   // 22차 비평: 폰에서 도착 카드가 한꺼번에 쌓였다(라디오 위에 퀴즈). 폰에서는 배너, 라디오, 퀴즈 차례로 하나씩
+  // 처음 가이드(#ui-coach)가 열려 있으면 퀴즈가 기다린다. 퀴즈가 가이드를 숨기면 둘 다 안 보이는 때가 있었다 (CI ui 검사)
   const quizCovered = () => D.body?.matches?.('.ui-modal,.photo-mode,.ui-quiet,.map-open,.cb-on,.hm-in,.ci-inside,.road-drive') || (touch() && D.getElementById?.('journey-radio')?.classList?.contains?.('on')) ||
-    D.querySelector?.('#ui-nearby[open],#journey-yut-board.on,#ui-menu.open,#ui-place[open],#city-banner.on,#city-cine.on,#ph.on,#koop-mot-hud,#god-q,#god-vg,#koop-bd,#quest-hud[style*="block"]');
+    D.querySelector?.('#ui-coach.open,#ui-nearby[open],#journey-yut-board.on,#ui-menu.open,#ui-place[open],#city-banner.on,#city-cine.on,#ph.on,#koop-mot-hud,#god-q,#god-vg,#koop-bd,#quest-hud[style*="block"]');
   const qkd = e => {
     if (quizCovered()) return;
     if (!quiz || quiz.done || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return;

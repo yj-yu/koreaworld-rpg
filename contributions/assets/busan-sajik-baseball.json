@@ -15,5 +15,5 @@
     129.0614819,
     35.1941821
   ],
-  "notes": "Outline and axis of the round bowl from OpenStreetMap (ODbL). The field size (95.8 m to the poles, 121 m to centre) is from general knowledge without a checked source; home plate side, all heights, six light towers, roof, facade and seat colours are estimated."
+  "notes": "Original geometry by scripts/gen-seomyeon-details.mjs. The entrance front (leaning ribs, raking undersides of the stands, beige rim band with the word for ballpark, dark blue fascia over an open ground floor, blank hangings, free standing name) compared by eye with a visitor photo (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d5e395ba-8c24-4ab6-95f5-4b74a6010ea2 . Plan: OpenStreetMap outline (ODbL); rim, light towers, score board and seat colours by eye from public aerial imagery. Estimated: all heights (scaled from the photo), that the photographed front is the south one, the other sides (same bay repeated), dugouts, stairs."
 }

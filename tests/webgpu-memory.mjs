@@ -4,6 +4,7 @@
 //    a canvas that is drawn again shows its new picture at once.
 // 3. Pictures of the palace halls have only the levels the screen can show on the card, packed (now() in src/webgpu/pack.js).
 // 4. Still shapes leave the page's memory once the card has them (public/lib/geometry-rest.js) and come back exactly, at once.
+// 5. Shapes in floats and shapes in whole numbers are both drawn when they share a material, whichever comes first.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -155,5 +156,21 @@ try {
     console.log(JSON.stringify(rest)); const { ms, woke, ...is } = rest; assert.ok(woke > 0);
     assert.deepEqual(is, { rests: true, same: true, calm: true, kind: true, shader: true, read: true, disposed: true, written: true, box: true, blind: 0, errors: [] });
     console.log('webgpu resting shapes: ok');
+  }
+  const mixed = await page.evaluate(async () => {
+    const T = await import('three/webgpu'), r = new T.WebGPURenderer({ canvas: document.createElement('canvas') }); await r.init(); if (!r.backend.isWebGPUBackend) return null;
+    const errors = [], lit = []; r.backend.device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 300)));
+    const S = 32, camera = new T.OrthographicCamera(0, 32, 8, 0, 0, 2), target = new T.RenderTarget(S * 4, S); camera.position.z = 1;
+    for (const order of [[Float32Array, Int16Array, Uint16Array, Uint8Array], [Uint8Array, Uint16Array, Int16Array, Float32Array]]) {
+      const scene = new T.Scene(), material = new T.MeshBasicMaterial();
+      order.forEach((Kind, i) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Kind([1, 1, 0, 7, 1, 0, 7, 7, 0, 1, 1, 0, 7, 7, 0, 1, 7, 0]), 3)); const m = new T.Mesh(g, material); m.position.x = i * 8; scene.add(m); });
+      r.setRenderTarget(target); r.render(scene, camera); r.setRenderTarget(null); const px = await r.readRenderTargetPixelsAsync(target, 0, 0, S * 4, S);
+      lit.push(order.map((_, i) => px[(S / 2 * S * 4 + i * S + S / 2) * 4]));
+    }
+    return { lit, errors };
+  });
+  if (mixed) {
+    console.log(JSON.stringify(mixed)); assert.deepEqual(mixed, { lit: [[255, 255, 255, 255], [255, 255, 255, 255]], errors: [] });
+    console.log('webgpu shapes in floats and whole numbers: ok');
   }
 } finally { await browser.close(); server.close(); }

@@ -56,7 +56,7 @@ function checkYongsanLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris,
 
 const lsTower = checkYongsanLandmark({
   id: 'ls-yongsan-tower', chunkFile: 'chunks/c_-2_8.bin', name: 'LS용산타워', enName: 'LS Yongsan Tower',
-  h: 121.7, ptsLen: 20, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
+  h: 121.7, ptsLen: 20, maxTris: 2000, maxBytes: 90000, minTopMargin: -8
 });
 const summit = checkYongsanLandmark({
   id: 'yongsan-prugio-summit', chunkFile: 'chunks/c_-3_8.bin', name: '용산 푸르지오 써밋', enName: 'Yongsan Prugio Summit',

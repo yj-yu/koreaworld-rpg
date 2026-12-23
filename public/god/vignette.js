@@ -200,7 +200,7 @@ function card(html, choices, onPick, sid, mind = '', summary = '') {
       <svg aria-hidden="true" class="vg-ring" viewBox="0 0 36 36" fill="none" stroke-width="1.5">
         <circle cx="18" cy="18" r="16.5" stroke="#ffffff28"/>
         <circle cx="18" cy="18" r="16.5" stroke="currentColor" pathLength="100" stroke-dasharray="100"/>
-      </svg></span><span class="vg-copy"><strong><span>${esc(title)}</span><small translate="no">${esc(count)}</small></strong>
+      </svg></span><span class="vg-copy"><strong><span>${esc(title)}</span><small>${esc(count)}</small></strong>
       <span translate="no">${esc(preview)}</span></span>${arrow}`;
     fold.innerHTML = `${heading.querySelector('svg').outerHTML}<span>${esc(title)}</span>${arrow}`;
     heading.replaceChildren(fold, heading.querySelector('.s'));

@@ -8,7 +8,7 @@ const { cos, sin, PI } = Math;
 export function lighthouse() {
   const L = createLeveled({ emissive: [1, .5, .32], matte: { rough: .55, metal: .04 }, seed: 4 }), { b, d } = L, rand = mulberry32(17);
   // Breakwater head: y = 0 is sea level. The mole runs off to the north-east, towards the village.
-  const F = frame([0, 0], [.62, -.7846], [.7846, .62]), R = 8.6, LEN = 34;
+  const F = frame([0, 0], [.675, -.7378], [.7378, .675]), R = 8.6, LEN = 34;
   const head = []; for (let i = 0; i <= 12; i++) { const a = PI / 2 + PI * i / 12; head.push([R * cos(a), R * sin(a)]); }
   const plan = [...head, [LEN, -5.4], [LEN, 5.4]];
   F.prism(b, plan.map(([u, w]) => [u * 1.05, w * 1.12]), -4, 1.6, CONC2);
@@ -54,7 +54,7 @@ export function lighthouse() {
   lathe(b, 0, 0, [[1.3, G + 2.35], [1.55, G + 2.35], [1.55, G + 2.5], [1.2, G + 2.85], [.62, G + 3.2], [.2, G + 3.38], [.2, G + 3.6], [0, G + 3.7]], RED, { sides: 24 });
   tube(b, [[0, G + 3.6, 0], [0, G + 4.85, 0]], .03, 0x8f9496, { sides: 4 });
   // Door to the mole, portholes with frames, lamp above the door, ladder rungs, solar panel.
-  const door = Math.atan2(-.7846, .62), wall = (y, da, o) => { const yy = y - B, r = yy < 4 ? 2.4 + (2.02 - 2.4) * Math.max(0, yy - .95) / 3.05 : yy < 7 ? 2.02 - .24 * (yy - 4) / 3 : 1.78 - .1 * (yy - 7) / 2.6; return [(r + o) * cos(door + da), y, (r + o) * sin(door + da)]; };
+  const door = Math.atan2(-.7378, .675), wall = (y, da, o) => { const yy = y - B, r = yy < 4 ? 2.4 + (2.02 - 2.4) * Math.max(0, yy - .95) / 3.05 : yy < 7 ? 2.02 - .24 * (yy - 4) / 3 : 1.78 - .1 * (yy - 7) / 2.6; return [(r + o) * cos(door + da), y, (r + o) * sin(door + da)]; };
   const panel = (y0, y1, w, o, hex, m = 0, k = b) => k.pushQuad(m, wall(y0, -w, o), wall(y0, w, o), wall(y1, w, o), wall(y1, -w, o), hex);
   panel(B, B + 2.75, .3, .34, WHITE); panel(B + .02, B + 2.55, .24, .4, 0x5a6166); panel(B + 1.2, B + 1.3, .05, .44, 0xc7c9c8, 0, d);
   for (const y of [B + 4.4, B + 7.6]) for (const q of [0, PI]) {

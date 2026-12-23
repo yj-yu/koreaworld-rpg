@@ -1,0 +1,19 @@
+{
+  "id": "terminal-daegu-seobu",
+  "kind": "landmark",
+  "name": "Daegu Seobu Bus Terminal (대구 서부정류장 터미널)",
+  "files": [
+    "models/heroes/terminal-daegu-seobu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.557834,
+    35.836714
+  ],
+  "notes": "Rebuilt from an aerial view (Esri World Imagery, looked at only): long narrow block under three offset red hipped roofs, grey platform canopy, low flat annexes. Storeys, shops, doors and heights are estimated."
+}

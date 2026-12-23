@@ -1,0 +1,19 @@
+{
+  "id": "rest-daecheon",
+  "kind": "landmark",
+  "name": "Daecheon Rest Area (대천휴게소)",
+  "files": [
+    "models/heroes/rest-daecheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.55825,
+    36.3744
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. Seoul-bound rest area on the Seohaean Expressway. Moved about 3.4 km south: the old point stood among greenhouses, the pair of service areas lies on both sides of the road at 36.374 N, where the map has a building of 1,951 m2. The white and green main roof, the two towers with parapets, the white block, the louvred strip, grey canopies and rear units follow the imagery. Which direction is meant by the place is not known; the larger, eastern one was chosen. Heights, walls, windows, shop fronts and the sign are estimates. No brands or logos."
+}

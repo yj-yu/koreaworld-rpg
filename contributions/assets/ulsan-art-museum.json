@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-art-museum",
+  "kind": "landmark",
+  "name": "Ulsan Art Museum (울산시립미술관)",
+  "files": [
+    "models/heroes/ulsan-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3207,
+    35.5578
+  ],
+  "notes": "Opened in 2022 beside the Ulsan Dongheon. South front with stacked eaves, glass bands, lower forecourt, stair, sign and boards compared by eye with visitor photos (Korea Tourism Organization, https://www.koreatriptips.com/de/cultural-facilities/3526340.html), the west side with photos taken from the Dongheon yard. Roof plan, solar panels, planting and garden, south and north blocks compared with aerial views; the OpenStreetMap outlines (ODbL) here are coarse. Heights, the lower court (kept shallower than the real one), and the walls of the south and north blocks are estimated."
+}

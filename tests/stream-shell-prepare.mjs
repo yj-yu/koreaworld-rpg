@@ -74,14 +74,14 @@ drain();
 assert.equal(values.size, 1, 'a cancelled preparation must not upload');
 
 const next = pool.prepare('wall', material, true, true, large, proxy, true);
-// Cutting the tile into runs takes short slices of 1024, then come eight of 4096 indices each.
+// Cutting the tile into runs takes short slices of 1024, then come eleven of 3072 indices each.
 let final, slices = 0;
 while (!(final = next.next()).done) {
   slices++;
   drain();
   assert.equal(values.size, 1, 'no partial index uploads while preparation is suspended');
 }
-assert.ok(slices >= 8 && slices <= 24, 'at most 4096 triangles or indices per preparation slice: ' + slices);
+assert.ok(slices >= 8 && slices <= 24, 'at most 3072 indices per preparation slice: ' + slices);
 assert.equal(final.done, true);
 assert.equal(final.value.vs, 3, 'cancelled vertex space is available again');
 drain();
@@ -178,7 +178,7 @@ pool.free(terrStep.value);
   next.forEach(pool.free);
 }
 
-// A tile that comes in a fast flight goes up whole, in as few slices as before. It is cut once the flight is over.
+// A tile that comes in a fast flight goes up whole, in slices of 3072 indices only. It is cut once the flight is over.
 {
   let fast = true;
   const world = new Scene(), group = new Group(), sky = createShellPool(group, world, undefined, () => fast);
@@ -189,7 +189,7 @@ pool.free(terrStep.value);
   do step = other.next(); while (!step.done);
   const job = sky.prepare('terrain', material, true, false, grid, new Object3D(), true); let slices = 0;
   while (!(step = job.next()).done) slices++;
-  assert.equal(slices, 5, 'only the indices are sliced');
+  assert.equal(slices, 7, 'only the indices are sliced');
   const tile = step.value, pass = () => { world.onBeforeRender(renderer, world, camera); for (const m of group.children) { for (const at of [...Object.values(m.geometry.attributes), m.geometry.index]) if (!uploaded.has(at)) { uploaded.add(at); at.onUploadCallback(); } m.onBeforeRender(renderer, world, camera); } };
   values.clear(); pass(); pass(); pass();
   assert.ok(!tile.runs && tile.ok);

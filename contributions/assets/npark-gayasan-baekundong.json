@@ -1,0 +1,19 @@
+{
+  "id": "npark-gayasan-baekundong",
+  "kind": "landmark",
+  "name": "Gayasan National Park Baekundong Trailhead Center (가야산 국립공원 백운동 탐방지원센터)",
+  "files": [
+    "models/heroes/npark-gayasan-baekundong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.140863,
+    35.800031
+  ],
+  "notes": "The old position was about 2 km off. Moved to the Baegundong district at the foot of the Yonggigol trail, position of the district from https://www.ktriptips.com/kor/tourspot/126023 , beside the trail road mapped in OpenStreetMap (ODbL). The building is not in the map: its exact spot, plan, walls, roofs, gate and map board are estimated in the usual style of park buildings."
+}

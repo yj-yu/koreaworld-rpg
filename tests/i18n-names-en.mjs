@@ -73,4 +73,19 @@ for (const [ko, k, en] of [
 // 흔한 말만 남은 조각은 로마자로 읽지 않는다 ('쉬는 중'이 'Swineun Jung'), 다 빠지면 원문 괄호 앞에 로마자를 둔다
 assert.doesNotMatch(I.tr('🍙 쉬는 중'), /Swineun|Jung/);
 assert.ok(ok(I.tr('수다 떨기 좋은')));
+// 24차 비평: 틀 글을 먼저 옮기고 자리를 채우는 곳(장면 카드 '선택지 {n}개')이 'Seontaekji {n}Gae'로 읽혔다
+assert.equal(I.tr('선택지 {n}개'), '{n} choices');
+assert.equal(I.tr('선택지 3개'), '3 choices');
 console.log('i18n-names-en ok:', sample.length, 'names');
+// 25차 비평: 폰 얼굴 칸의 성 한 글자 '구'가 'District', '김'이 'Gim (김)'으로 이름 로마자(Kim)와 달랐다.
+//   phone.js face는 영어면 __i18n.person(이름)의 첫 글자를 쓴다: 그 첫 글자가 이름 로마자의 첫 글자와 같아야 한다
+for (const ko of ['구민지', '김성헌', '이정자', '최유진', '박현']) {
+  const en = I.person(ko);
+  assert.ok(/^[A-Z][a-z]+ [A-Z]/.test(en) && !HAN.test(en), ko + ' => ' + en);
+  assert.notEqual(en[0], 'D', ko + ' must not read as District');
+}
+assert.equal(I.person('김성헌')[0], 'K');
+assert.match(I.person('구민지'), /^(?:Koo|Gu|Ku) Minji$/);
+// 번호 없는 운행 버스 (phone.json liveBusAny): 'Bus (운행 중인 번 버스)' 대신
+assert.equal(I.tr('🚌 운행 중인 버스'), '🚌 Bus in service');
+assert.equal(I.tr('🚌 운행 중인 5528번 버스'), '🚌 Bus 5528 in service');

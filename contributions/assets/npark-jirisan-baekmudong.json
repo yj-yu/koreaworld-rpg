@@ -1,0 +1,19 @@
+{
+  "id": "npark-jirisan-baekmudong",
+  "kind": "landmark",
+  "name": "Jirisan National Park Baekmudong Trailhead (지리산 국립공원 백무동 탐방입구)",
+  "files": [
+    "models/heroes/npark-jirisan-baekmudong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6796133,
+    35.3585584
+  ],
+  "notes": "Moved about 1.6 km south to a small mapped building beside the road just below the Baekmudong campground (https://www.ktriptips.com/kor/leisure/2761225), taken to be the ranger post; roads, footprints and angles from OpenStreetMap (ODbL). Estimated: that identification, log walls, roof, terrace, gate and heights."
+}

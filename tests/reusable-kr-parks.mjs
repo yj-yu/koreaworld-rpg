@@ -40,7 +40,9 @@ for (const a of catalog.archetypes) {
 }
 assert.equal(models.size, 2);
 assert.ok(!meta.some(m => m.id === 'gyeongju-mega-drop'));
-assert.equal(catalog.landmarks.filter(e => e.variant === 'carousel').length, 3);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.equal(catalog.landmarks.filter(e => e.variant === 'carousel').length + own.filter(v => v === 'carousel').length, 3);
 for (const name of ['롯데월드','에버랜드','경주월드','서울랜드']) {
   const pins = world.jumpSpots.filter(p => p[0] === name);
   assert.equal(pins.length, 1, name);

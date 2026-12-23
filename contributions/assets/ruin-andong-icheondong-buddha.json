@@ -1,0 +1,19 @@
+{
+  "id": "ruin-andong-icheondong-buddha",
+  "kind": "landmark",
+  "name": "Andong Icheondong Rock-Carved Standing Buddha (안동 이천동 마애여래입상)",
+  "files": [
+    "models/heroes/ruin-andong-icheondong-buddha.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.705172,
+    36.6065568
+  ],
+  "notes": "Height 12.38 m, body in shallow lines on a natural boulder, separate head in the round, robe, hand gestures and incised lotus follow https://encykorea.aks.ac.kr/Article/E0034659. Head and boulder sizes, side rocks, terrace, altar, lamps, pine are estimated. Place read from an Esri World Imagery aerial view (looked at only). The facing is estimated."
+}

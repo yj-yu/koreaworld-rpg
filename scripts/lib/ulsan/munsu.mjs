@@ -1,5 +1,7 @@
-// Munsu Football Stadium: closed two tier bowl, all round roof hung from raking masts.
-import { slab, tube, addBox, addStrut, edge, GLASS, GLOW } from '../leveled-kit.mjs';
+// Munsu Football Stadium: closed two tier bowl, all round roof hung from raking masts. Read off an
+// aerial view (viewed only): size of the roof opening, one mast per bay, grey metal skin with paired
+// seams, see-through lattice panels at the four inner corners and along the south stand.
+import { slab, tube, addBox, addStrut, edge, ribbon, GLASS, GLOW } from '../leveled-kit.mjs';
 import { circle } from './shared.mjs';
 
 const WHITE = 0xd8d7d2, STEEL = 0xc6cacb, CONC = 0xb0aea6, CONC2 = 0x98968f, DARK = 0x474d52, BLUE = 0x3a628f, BLUE2 = 0x4b7ba6, PALE = 0xb7c3cb, GL = 0x587485;
@@ -61,8 +63,8 @@ export function munsu(L) {
   };
   const west = i => i >= NZ + 2 * NC + NX && i < 2 * NZ + 2 * NC + NX;
   const shade = (h, f) => (Math.round((h >> 16) * f) << 16) | (Math.round((h >> 8 & 255) * f) << 8) | Math.round((h & 255) * f);
-  tier(A0, A1, -1.2, 7.4, 6, (i, k, f) => shade(west(i) && k > 3 ? PALE : (i >> 1) % 7 === 0 ? BLUE2 : BLUE, f));
-  tier(B0, B1, 11.2, 23.6, 6, (i, k, f) => shade((i >> 1) % 9 === 4 ? PALE : (i >> 1) % 5 === 0 ? BLUE2 : BLUE, f));
+  tier(A0, A1, -1.2, 7.4, 5, (i, k, f) => shade(west(i) && k > 3 ? PALE : (i >> 1) % 7 === 0 ? BLUE2 : BLUE, f));
+  tier(B0, B1, 11.2, 23.6, 5, (i, k, f) => shade((i >> 1) % 9 === 4 ? PALE : (i >> 1) % 5 === 0 ? BLUE2 : BLUE, f));
   band(b, A0, P - 1, A0, -1.2, 0x6c7378);                                  // board ring round the pitch
   band(b, ring(63, 81.5, 27), 7.4, ring(63, 81.5, 27), 10.2, GL, GLASS);   // boxes and concourse behind the lower tier
   band(b, B0, 10.2, B0, 11.95, CONC); band(b, B0, 10.2, A1, 10.2, CONC2);
@@ -74,7 +76,7 @@ export function munsu(L) {
   band(b, G, -5, G, 1, CONC2); band(b, G, 1, G, 5.4, i => (i % 4 === 1 ? CONC : GL), GLASS, i => i % 4 !== 1); band(b, G, 1, G, 5.4, CONC, 0, i => i % 4 === 1);
   band(b, G, 5.4, O, 5.4, CONC2); band(b, O, 5.4, O, 6.6, WHITE); band(b, O, 6.6, G, 6.6, CONC); band(b, G, 6.6, G, 9.6, i => i % 2 ? CONC : DARK); band(b, G, 9.6, G, 13.6, CONC);
   band(b, G, 13.6, T, 15.5, CONC2);
-  for (let k = 0; k < 4; k++) { const y = 15.5 + k * 2.1; band(b, T, y, T, y + 2.02, k % 2 ? STEEL : WHITE); band(d, ring(83.7, 101.2, 43.2), y + 1.9, ring(83.7, 101.2, 43.2), y + 2.1, 0x9fa6a9); }
+  for (let k = 0; k < 3; k++) { const y = 15.5 + k * 2.8; band(b, T, y, T, y + 2.72, k % 2 ? STEEL : WHITE); band(d, ring(83.7, 101.2, 43.2), y + 2.6, ring(83.7, 101.2, 43.2), y + 2.8, 0x9fa6a9); }
   // Raking props from the deck to the louvred band, glazing bars and gallery joints.
   for (let i = 0; i < N; i += 2) addStrut(b, [O[i][0] * .985, 6.6, O[i][1] * .985], [T[i][0], 15.6, T[i][1]], .24, WHITE);
   const G1 = ring(80.08, 97.08, 40.08);
@@ -88,29 +90,33 @@ export function munsu(L) {
   for (let i = 0; i < N; i += 2) { tube(d, [[O[i][0], 6.6, O[i][1]], [O[i][0], 7.7, O[i][1]]], .05, STEEL, { sides: 4 }); }
 
   // Roof: metal skin with a clear inner strip, a deep edge pipe and radial trusses.
-  const E0 = ring(88, 105, 46), E1 = ring(55, 73.5, 20), yo = 27.5, yi = 31.5, curve = t => yo + (yi - yo) * t + Math.sin(t * Math.PI) * 1.9;
-  const cuts = [0, .3, .55, .78, 1];
-  for (let k = 0; k < 4; k++) {
-    const p = mixR(E0, E1, cuts[k]), q = mixR(E0, E1, cuts[k + 1]);
-    band(b, p, curve(cuts[k]), q, curve(cuts[k + 1]), i => k === 3 ? 0xa9bcc4 : i % 4 < 2 ? 0xcfd1cf : 0xc2c5c4, k === 3 ? GLASS : 0);
+  const E0 = ring(88, 105, 46), E1 = ring(48, 66.5, 15), yo = 27.5, yi = 31.5, curve = t => yo + (yi - yo) * t + Math.sin(t * Math.PI) * 1.9;
+  const cuts = [0, .34, .67, 1], C0 = NZ, C1 = C0 + NC, C2 = C1 + NX, C3 = C2 + NC, C4 = C3 + NZ, C5 = C4 + NC, C6 = C5 + NX;
+  // Bays with see-through panels: whole south side (z positive), inner half of each corner.
+  const south = i => i >= C1 && i < C2, corner = i => i >= C0 && i < C1 || i >= C2 && i < C3 || i >= C4 && i < C5 || i >= C6;
+  for (let k = 0; k < 3; k++) {
+    const p = mixR(E0, E1, cuts[k]), q = mixR(E0, E1, cuts[k + 1]), clear = i => south(i) && k > 0 || corner(i) && k === 2;
+    band(b, p, curve(cuts[k]), q, curve(cuts[k + 1]), i => i % 2 ? 0x9fa9aa : 0xa8b1b1, 0, i => !clear(i));
+    band(b, p, curve(cuts[k]), q, curve(cuts[k + 1]), 0x65706f, GLASS, clear);
+    // Lattice of the clear panels and the seams of the metal ones.
+    for (let i = 0; i < N; i++) { const j = (i + 1) % N, m = clear(i) ? 5 : 2; for (let h = 1; h < m; h++) { const a = mix(p[i], p[j], h / m), c = mix(q[i], q[j], h / m), u = [p[j][0] - p[i][0], p[j][1] - p[i][1]], l = Math.hypot(...u); ribbon(d, [[a[0], curve(cuts[k]) + .05, a[1]], [c[0], curve(cuts[k + 1]) + .05, c[1]]], .12, clear(i) ? 0xb4baba : 0x858f90, { across: [u[0] / l, 0, u[1] / l] }); } }
   }
   band(b, E0, yo - 1.1, E0, yo + .15, WHITE); band(b, E1, yi - .8, E1, yi + .2, WHITE); band(b, E1, yi - .8, mixR(E1, E0, .04), yi - .8, STEEL);
   // Floodlight line under the inner edge, in lengths.
   const F = mixR(E1, E0, .055); band(b, F, yi - .95, mixR(E1, E0, .075), yi - 1.02, 0xf2f0e4, GLOW, i => i % 4 !== 3);
   // Masts lean outward like the points of a crown; stays hold the roof and tie back to the ground.
-  for (let i = 0; i < N; i += 2) {
+  for (let i = 0; i < N; i++) {
     const at = (t, y) => { const p = mix(E0[i], E1[i], t); return [p[0], y, p[1]]; };
-    const foot = at(.06, 0), top = at(-.17, 47.5), hold = at(-.055, yo + .3);
-    tube(b, [[foot[0], -3, foot[2]], at(-.055, 24), top], t => .62 - .3 * t, WHITE, { sides: 6 });
-    for (const t of [.4, .82]) addStrut(b, top, at(t, curve(t) + .1), .1, 0xe0e0dc);
-    addStrut(b, [top[0], 46.6, top[2]], at(-.2, 5.5), .1, 0xe0e0dc); addBox(b, at(-.2, 0)[0] - .8, at(-.2, 0)[0] + .8, -4, 1, at(-.2, 0)[2] - .8, at(-.2, 0)[2] + .8, CONC);
-    addStrut(b, at(-.2, 5.5), at(-.2, .9), .2, STEEL);
-    addStrut(d, hold, at(0, yo - .4), .28, STEEL);
+    const foot = at(.05, 0), top = at(-.2, 43), hold = at(-.05, yo + .3), j = (i + 1) % N, u = [E0[j][0] - E0[i][0], E0[j][1] - E0[i][1]], l = Math.hypot(...u), across = [u[0] / l, 0, u[1] / l];
+    tube(b, [[foot[0], -3, foot[2]], at(-.045, 24), top], t => .62 - .34 * t, WHITE, { sides: 5 });
+    for (const o of [-1.1, 1.1]) { const g = at(.6, curve(.6) + .15); ribbon(b, [top, [g[0] + across[0] * o, g[1], g[2] + across[2] * o]], .14, 0xd4d5d1, { across }); }
+    ribbon(b, [[top[0], 42.2, top[2]], at(-.16, .9)], .16, 0xe0e0dc, { across });
+    { const g = at(.6, curve(.6)); addBox(d, g[0] - .8, g[0] + .8, g[1] - .1, g[1] + .5, g[2] - .8, g[2] + .8, WHITE); }
+    addStrut(d, hold, at(0, yo - .4), .28, STEEL); if (i % 4) continue;
     // Truss under the skin.
     const lo = t => curve(t) - .5 - 2 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
     const S = [0, .33, .67, 1];
     for (let k = 0; k < 3; k++) { addStrut(d, at(S[k], lo(S[k])), at(S[k + 1], lo(S[k + 1])), .14, STEEL); const m = (S[k] + S[k + 1]) / 2; addStrut(d, at(S[k], lo(S[k])), at(m, curve(m) - .1), .09, STEEL); addStrut(d, at(m, curve(m) - .1), at(S[k + 1], lo(S[k + 1])), .09, STEEL); }
-    addStrut(d, at(-.17, 46.5), at(-.17, 48.3), .16, 0xb23b33);
   }
   // Two screens under the end roofs.
   for (const s of [-1, 1]) { const z = s * 84; addBox(b, -9.5, 9.5, 20.6, 28.2, z, z + s * .9, 0x2e3338, 0, { bottom: true }); const e = edge([-9, z], [9, z], s > 0 ? 1 : -1); e.quad(b, 0, 18, 21.1, 27.7, .06, 0x4a6278, GLASS); for (const x of [-7, 7]) addStrut(b, [x, 28, z + s * .5], [x, 30.6, z + s * .5], .2, STEEL); }

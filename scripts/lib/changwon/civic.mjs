@@ -1,4 +1,4 @@
-// Gyeongsangnam-do provincial office and Changwon city hall.
+// Gyeongsangnam-do provincial office. The Changwon city hall is in ../r8-coast/changwon-hall.mjs.
 import { addBox, slab, edge, walls, GLASS, GLOW } from '../leveled-kit.mjs';
 import { bands, panels, fin, parapet, plant, steps, poles, curtain, rect } from './modern.mjs';
 import { column, turn } from './giwa.mjs';
@@ -38,39 +38,4 @@ export function gyeongnam(L) {
   // Glazed link.
   addBox(b, 44, 51, -4, 9, -12.2, .2, 0x647b86, GLASS); addBox(b, 43.6, 51.4, 8.6, 9.3, -12.2, .1, WHITE); for (let i = 0; i < 6; i++) for (const x of [43.95, 51.05]) addBox(d, x - .08, x + .08, 0, 8.6, -11.5 + i * 2, -11.4 + i * 2, 0xc4c8c8);
   turn(L, 36.2);
-}
-
-/** City hall: long middle block with two wings swept forward round the forecourt. */
-export function changwon(L) {
-  const { b, d } = L, h = 3.8, y0 = 1.2, F = 3.2, B = -18, low = -4, top = y0 + 6 * h, lit = (c, f) => (c * 5 + f * 7 + c * f) % 8 === 0;
-  const o = { y0, h, low, wall: 0xc4c2bb, pier: 0xd4d2cb, glass: 0x647d8a, lit };
-  // Middle: tall white piers every bay, a glazed centre with the lobby.
-  const M = 13.5; bands(L, edge([-M, F], [-45.1, F], 1), { ...o, floors: 6, bay: 3.95, band: 1.2, pierW: .75, out: .95 }); bands(L, edge([53.9, F], [M + 8.8, F], 1), { ...o, floors: 6, bay: 3.95, band: 1.2, pierW: .75, out: .95 });
-  bands(L, edge([-52.8, B], [57.8, B], 1), { ...o, floors: 6, bay: 4.6, band: 1.3 });
-  // Swept wings, five storeys.
-  const W = [[-52.8, B], [-79.4, 6.9], [-65.6, 22.5], [-45.1, F]], E = [[53.9, F], [71.3, 22.2], [84.2, 9.7], [57.8, B]], t5 = y0 + 5 * h;
-  for (const [p, q, end] of [[W[1], W[0]], [W[2], W[1], 1], [W[3], W[2]], [E[1], E[0]], [E[2], E[1], 1], [E[3], E[2]]]) {
-    const e = edge(p, q, 1); if (!end) { bands(L, e, { ...o, floors: 5, bay: 4.1, band: 1.25 }); continue; }
-    panels(L, e, 0, e.len, low, t5, 0xcfcdc5, { w: 3, h: 1.27 }); for (let f = 0; f < 5; f++) { e.quad(b, e.len / 2 - 1.2, e.len / 2 + 1.2, y0 + f * h + 1.2, y0 + f * h + 3.2, .04, 0x647d8a, GLASS); fin(d, e, e.len / 2 - .05, e.len / 2 + .05, y0 + f * h + 1.2, y0 + f * h + 3.2, .04, .1, 0xc3c7c7); }
-  }
-  parapet(b, W, t5, 1.1, 0xd1cfc8); parapet(b, E, t5, 1.1, 0xd1cfc8);
-  // Middle block sides over the wings, roof and set back top storey.
-  for (const [p, q] of [[[-45.1, F], [-52.8, B]], [[57.8, B], [53.9, F]]]) { const e = edge(p, q, 1); e.quad(b, 0, e.len, t5 - .2, top, .02, 0xcfcdc5); }
-  parapet(b, [[-52.8, B], [57.8, B], [53.9, F], [-45.1, F]], top, 1.4, 0xd4d2cb);
-  const c = 4.4; addBox(b, c - 24, c + 24, top, top + 4, -14.5, -1.5, 0xc4c2bb); addBox(b, c - 25, c + 25, top + 4, top + 4.5, -15.5, -.4, 0xd4d2cb, 0, { bottom: true });
-  for (const z of [-1.46, -14.54]) { addBox(b, c - 22.5, c + 22.5, top + 1, top + 3.3, z - .04, z + .04, 0x647d8a, GLASS); for (let i = 0; i <= 18; i++) addBox(i % 3 ? d : b, c - 22.5 + i * 2.5 - .12, c - 22.5 + i * 2.5 + .12, top + .8, top + 3.6, z - .16, z + .16, 0xd4d2cb); }
-  for (const x of [-38, -28, 38, 46]) plant(L, x, -8, top, 5, 6, 2.6); for (const [x, z] of [[-62, 5], [69, 5]]) plant(L, x, z, t5, 6, 6, 2.6);
-  // Lobby front.
-  const e = edge([M + 8.8, F + 1], [-M, F + 1], 1); e.quad(b, 0, e.len, low, y0, .02, 0x8d8b85); curtain(L, e, 0, e.len, y0, top - 1, { step: 1.9, rows: 11, depth: 0, major: 3, glass: 0x7e979f, lit: (i, r) => (i * 5 + r * 3) % 11 < 2 || r === 0 && i % 2 === 0 });
-  fin(b, e, 0, e.len, top - 1, top + 1.41, -1, .5, 0xd4d2cb); for (const s of [-1, 1]) { const x = c + s * (M + 4.4); b.pushQuad(0, [x, low, F], [x, top + 1.4, F], [x, top + 1.4, F + 1.5], [x, low, F + 1.5], 0xd4d2cb, [s, 0, 0]); }
-  for (const x of [-12, -4, 4, 12]) { addBox(b, c + x - .75, c + x + .75, low, top + .4, F + 1.2, F + 3, 0xd4d2cb); addBox(d, c + x - .77, c + x + .77, y0 + .02, y0 + .5, F + 1.18, F + 3.04, 0xa8a59d); }
-  addBox(b, c - 14, c + 14, top + .4, top + 1.4, F + 1, F + 3.6, 0xd4d2cb, 0, { bottom: true });
-  // Canopy, terrace, stair, ramps, lamps and flag poles.
-  addBox(b, c - 11, c + 11, 5.4, 6.1, F + 1, F + 11.5, 0xd1cfc8, 0, { bottom: true }); for (const x of [-9.6, 9.6]) for (const z of [F + 6, F + 10.6]) addBox(b, c + x - .4, c + x + .4, y0, 5.4, z - .4, z + .4, 0xc4c2bb); for (const x of [-7, -2.4, 2.4, 7]) addBox(b, c + x - .35, c + x + .35, 5.33, 5.38, F + 6, F + 6.7, 0xeee6d2, GLOW, { bottom: true });
-  addBox(b, c - 16, c + 16, low, y0, F, F + 13, 0xb3aca0); steps(b, c - 12, c + 12, F + 13, y0, 8, 1, 0xb8b2a7); for (let i = 1; i < 8; i++) addBox(d, c - 16 + i * 4 - .03, c - 16 + i * 4 + .03, y0, y0 + .012, F + 3.6, F + 13, 0x918b80);
-  for (const s of [-1, 1]) { addBox(b, c + s * 12, c + s * 16, low, y0 + .5, F + 12.6, F + 13, 0xc2bcb0); for (let i = 0; i < 5; i++) b.pushQuad(0, [c + s * (16 + i * 3), y0 - i * .24, F + 8], [c + s * (19 + i * 3), y0 - (i + 1) * .24, F + 8], [c + s * (19 + i * 3), y0 - (i + 1) * .24, F + 12.6], [c + s * (16 + i * 3), y0 - i * .24, F + 12.6], 0xa9a499, [0, 1, 0]); addBox(b, c + s * 16, c + s * 31, low, .05, F + 8, F + 12.6, 0xa9a499);
-    for (const x of [18, 30]) { addBox(b, c + s * x - .08, c + s * x + .08, -1, 4.4, F + 16, F + 16.16, 0x6c7072); addBox(b, c + s * x - .3, c + s * x + .3, 4.4, 4.8, F + 15.8, F + 16.4, 0xeee6d2, GLOW); } }
-  poles(L, [22, 25, 28, 31].map(x => c + x), F + 20, 12);
-  addBox(b, c - 31, c - 21, -2, 1.7, F + 20, F + 20.7, 0xb3aca0); addBox(b, c - 30.4, c - 21.6, .5, 1.45, F + 20.68, F + 20.74, 0x5c5a55);
-  turn(L, -10);
 }

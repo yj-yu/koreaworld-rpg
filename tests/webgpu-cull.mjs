@@ -8,7 +8,7 @@ import { launch } from './helpers/webgpu-browser.mjs';
 
 const root = process.cwd();
 const html = `<!doctype html><meta charset=utf-8>
-<script type=importmap>{"imports":{"three":"/node_modules/three/build/three.webgpu.js","three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js"}}</script>
+<script type=importmap>{"imports":{"three":"/node_modules/three/build/three.webgpu.js","three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js","three/":"/node_modules/three/"}}</script>
 <script type=module>import { start } from '/scene.js'; start().then(r => window.city = r, e => window.failed = String(e.stack || e));</script>`;
 
 // Runs in the page. A made-up district: streets of boxes with window grids, hills, roads, sun shadow.
@@ -96,9 +96,34 @@ async function start() {
     const sum = (s, k) => s.reduce((n, p) => n + p[k], 0);
     return { samples, far, differ, pixels: a.length / 4, tones: seen.size, clusters: sum(stats, 'clusters'), drawnClusters: sum(stats, 'drawnClusters'), triangles: sum(stats, 'triangles'), drawnTriangles: sum(stats, 'drawnTriangles'), shadowTriangles: sum(shadow, 'drawnTriangles') };
   }
-  return { compare, given, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
+  // How often a pixel of the city is coloured: every wall and road adds 1/32 instead of its colour.
+  async function layers(pose, cover) {
+    const add = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, blending: T.AdditiveBlending }), rt = plain, was = new Map(), { background } = scene;
+    add.colorNode = vec3(1 / 32); add.transparent = false; add.toneMapped = false;
+    pool.options.cover = cover; place(pose);
+    cityRoot.traverse(m => { if (/^clusters/.test(m.name)) { was.set(m, m.material); m.material = add; } });
+    scene.background = null; renderer.setClearColor(0, 1); renderer.asyncPipelines.on = false;
+    try {
+      for (let i = 0; i < 4; i++) await shoot(rt);
+      const px = await shoot(rt);
+      let sum = 0, drawn = 0; for (let i = 0; i < px.length; i += 4) { const n = Math.round(px[i] / 255 * 32); sum += n; if (n) drawn++; }
+      return sum / drawn;
+    } finally { for (const [m, a] of was) m.material = a; scene.background = background; renderer.asyncPipelines.on = true; pool.options.cover = true; }
+  }
+  return { compare, layers, given, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
     remove(tx, tz) { for (const h of tiles.get(tx + ',' + tz) || []) pool.free(h); tiles.delete(tx + ',' + tz); },
     toggle(tx, tz, on) { for (const h of tiles.get(tx + ',' + tz)) h.vis.visible = on; } };
+}
+
+// The depth pass asks the wall shader itself where a wall is open, and takes nothing of what follows.
+{
+  globalThis.GPUShaderStage ??= {}; globalThis.GPUTextureUsage ??= {}; globalThis.GPUBufferUsage ??= {};
+  const { openings } = await import('../src/webgpu/cull/cover.js'), wall = JSON.parse(fs.readFileSync('public/data/streamer-shaders.json')).wall;
+  const text = name => wall.find(([n]) => n === name)[1], source = text('common') + '\nvoid main() {\nvec4 diffuseColor=vec4(1.);\n#include <color_fragment>\n' + text('color_fragment') + '\n}';
+  const cut = openings(source), main = cut.slice(cut.indexOf('void main'));
+  assert.ok(cut.includes('sill-.002') && cut.includes('(vR01W.xz-.05)') && !cut.includes('/relief openings'), 'the question for the openings is not the one of the wall any more');
+  assert.equal(main.split('{').length, main.split('}').length); assert.equal(main.match(/^#if/gm).length, main.match(/^#endif/gm).length);
+  assert.ok(main.length < text('color_fragment').length / 3, 'more than the openings is asked'); assert.equal(openings('void main() {}'), null);
 }
 
 const server = http.createServer((req, res) => {
@@ -141,6 +166,10 @@ try {
     // Half a metre from a wall, then a step past its corner in one frame.
     const near = await check('behind a wall', [15, 1.5, 3, Math.PI]); await check('around the corner', [-3, 1.5, 3, Math.PI]);
     for (let i = 0; i < 6; i++) await check('walk ' + i, [-600 + i * 230, 147 - i * 50, 1.7, i * 1.3, .1]);
+    // The depth of the walls goes first. It must hide pixels before they are coloured, and change none.
+    const [bare, covered] = await page.evaluate(async () => { const p = [100, 100, 95, .8, -.5]; return [await city.layers(p, false), await city.layers(p, true)]; });
+    console.log(`a pixel of the city is coloured ${bare.toFixed(2)} times, ${covered.toFixed(2)} times behind the depth of the walls`);
+    assert.ok(covered < 1 + (bare - 1) * .5, 'walls behind walls are still coloured');
     await check('roof', [100, 100, 95, .8, -.5]); await check('bird', [0, 700, 350, 0, -.5]); await check('straight down', [0, 0, 300, 0, -1.5]);
     // Tiles leave and arrive. Freed slots are reused by other tiles.
     await page.evaluate(async () => { city.remove(0, 0); city.remove(-1, -1); city.toggle(-1, 0, false); await city.whole(); });

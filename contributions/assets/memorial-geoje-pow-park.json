@@ -1,0 +1,19 @@
+{
+  "id": "memorial-geoje-pow-park",
+  "kind": "landmark",
+  "name": "Geoje POW Camp Historic Park (거제 포로수용소 유적공원)",
+  "files": [
+    "models/heroes/memorial-geoje-pow-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.624679,
+    34.876437
+  ],
+  "notes": "The tank hall of the park, a building shaped like a T-34 tank (https://www.culture.go.kr/culture/themeView.do?seq=486), on an 18.5 x 11.5 m footprint from OpenStreetMap (ODbL). Which footprint is the hall, its height, front direction, colours and the guard tower, wire fence and sandbags are estimated. Place checked against public aerial imagery (viewed only)."
+}

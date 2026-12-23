@@ -64,7 +64,15 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // pad: 조회 여유를 �
   const segs = [];
   for (const r of roads) { if (r.c <= maxC && r.pts?.length > 1) for (let i = 1; i < r.pts.length; i++) segs.push([...r.pts[i - 1], ...r.pts[i], r.w / 2, r.c, r.bridge]); if (segs.length % 64 < 2) yield; }
   const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw]) => [Mmin(ax, bx) - (hw + pad), Mmin(az, bz) - (hw + pad), Mmax(ax, bx) + (hw + pad), Mmax(az, bz) + (hw + pad)], C);
-  return (x, z, d = 0, hi = 9, lo = 0, nb) => at(x, z).some(([ax, az, bx, bz, hw, c, br]) => c >= lo && c <= hi && !(nb && br) && segD(x, z, ax, az, bx, bz) < hw + d);
+  // Plain loop: this is asked tens of thousands of times for one tile, and unpacking each segment made an array iterator a time.
+  return (x, z, d = 0, hi = 9, lo = 0, nb) => {
+    const L = at(x, z);
+    for (let i = 0; i < L.length; i++) {
+      const s = L[i];
+      if (s[5] >= lo && s[5] <= hi && !(nb && s[6]) && segD(x, z, s[0], s[1], s[2], s[3]) < s[4] + d) return true;
+    }
+    return false;
+  };
 }
 // 지면 소품 바닥 높이: 실제 워커 road 메시(노면,보도,연석, makeGeo가 CPU 배열 유지, 추가 메모리 0) 삼각형 중 위에서 본 포함 최댓값,
 //   지형 + 3m 넘는 고가 상판 제외(경사 횡단면에서 중심선 높이로 들린 보도는 1~2m 위일 수 있음), 없으면 지형. G = 이웃 3×3 road geometry(ctx.rm), 이 청크 ±12m 삼각형만 색인
@@ -249,7 +257,26 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   const same = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);
 
   // nr(far 옵션, 청크 중심 560m 안만 담 계산) 제거: 담은 항목 반경 r 200m로 거르므로 배치 결과 같음(560m 밖 청크의 담은 플레이어에서 > 560 − 354 = 206m)
-  function chunkItems(tx, tz, shops, rms) {
+  // A layout reads the eight tiles around it, but only what stands near the shared edge matters (REACH). While every changed neighbour is
+  // farther from the player than anything this layer shows, the finished layout stays. One tile that arrived 550 m ahead used to make all
+  // 40 layers lay out three tiles again, one more time for each of its neighbours: 20 MB of garbage a second on a walk through Gangnam.
+  const REACH = 60, cells = new Set();
+  function farChange(a, b, tx, tz, x, z, R) {
+    if (a[0] !== b[0]) return false;
+    cells.clear();
+    for (let i = 1; i < 37; i++) if (a[i] !== b[i]) cells.add((i - 1) >> 2);
+    for (const [p, q] of [[a, b], [b, a]]) for (let i = 37; i < p.length; i++) if (!q.includes(p[i], 37)) {
+      const c = p[i].boundingSphere.center, dx = Mfloor(c.x / CS) - tx, dz = Mfloor(c.z / CS) - tz;
+      cells.add(dz * 3 + dx + 4);
+    }
+    for (const c of cells) {
+      if (c === 4) return false;
+      const x0 = (tx + c % 3 - 1) * CS, z0 = (tz + (c / 3 | 0) - 1) * CS;
+      if (Mhypot(Mmax(x0 - x, 0, x - x0 - CS), Mmax(z0 - z, 0, z - z0 - CS)) <= R + REACH) return false;
+    }
+    return true;
+  }
+  function chunkItems(tx, tz, shops, rms, x, z) {
     const shop = shops?.get(`${tx},${tz}`) || null;
     if (useShop && !shop) return null; // 상가 띠 소품은 띠 있는 청크만
     const rm = rms.filter(({ boundingSphere: { center: { x, z }, radius: r } }) => x + r > tx * CS - 12 && x - r < tx * CS + CS + 12 && z + r > tz * CS - 12 && z - r < tz * CS + CS + 12);
@@ -257,6 +284,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     // 서명 = shop + 칸당 4값(첫 길, 길 수, collider 배열, 지형) + rm, 중앙 칸(4번)의 길 수 = 18번, collider = 19번
     if (target === 'road' ? !sig[18] : target === 'coll' && !sig[19]?.length) return null;
     if (same(hit?.sig, sig)) return hit.items;
+    if (hit?.sig && farChange(hit.sig, sig, tx, tz, x, z, hit.r)) return hit.items;
     if (budget-- <= 0) { pending = true; return hit?.items || null; }
     // 진행 중 작업: 서명이 같으면 이어 가고, 바뀌었으면 새로 시작
     const job = hit?.job && same(hit.jobSig, sig) ? hit.job : chunkJob(tx, tz, shop, rm, sig);
@@ -266,8 +294,10 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     while (performance.now() < deadline && !(r = job.next()).done) {
       if (r.value === 'wait') { budget++; break; }
     }
-    if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, job, jobSig: sig }); return hit?.items || null; }
-    cache.set(k, { sig, items: r.value }); fresh = true;
+    if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, r: hit?.r, job, jobSig: sig }); return hit?.items || null; }
+    let far = Mmax(R_HI, R_LO);
+    for (const it of r.value) if (it.r > far) far = it.r;
+    cache.set(k, { sig, items: r.value, r: far }); fresh = true;
     return r.value;
   }
   // 실제 재계산하는 청크만 이웃 목록 복사,격자 구축(리뷰 nit 2), 단계마다 yield(시간 분할)
@@ -305,7 +335,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     }
     const t0 = Mfloor((x - radius) / CS), t1 = Mfloor((x + radius) / CS), u0 = Mfloor((z - radius) / CS), u1 = Mfloor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
-      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
+      for (const it of chunkItems(tx, tz, shops, rms, x, z) || []) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(','); /* [BLDG-A5ag] 문자열 대 수 비교는 수로 변환, map(Number) 생략 */ if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦, 결과 같음)
     if (!full && !fresh) { placed = prev; return; }

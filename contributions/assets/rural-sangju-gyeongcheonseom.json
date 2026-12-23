@@ -1,0 +1,19 @@
+{
+  "id": "rural-sangju-gyeongcheonseom",
+  "kind": "landmark",
+  "name": "Sangju Gyeongcheonseom Waterside Park (상주 경천섬 수변공원)",
+  "files": [
+    "models/heroes/rural-sangju-gyeongcheonseom.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.24898,
+    36.434946
+  ],
+  "notes": "Suspension footbridge between the river island and the Hoesang ferry site, 345 m long with two 37 m towers, opened in January 2020: https://view.asiae.co.kr/en/article/2020012113034985098. Its line follows OpenStreetMap (ODbL). Tower shape and places, width, camber, colours, shelters and bicycle rack are estimated. The old map point was 2 km upstream."
+}

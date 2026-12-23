@@ -60,6 +60,9 @@ const KINDS = [
   // A model may call plain floats normalized. WebGL pays no attention, WebGPU would have no format and leave the object out.
   ['const { itemSize, normalized } = geometryAttribute;', 'const { itemSize } = geometryAttribute, normalized = geometryAttribute.normalized && ! ( geometryAttribute.kind instanceof Float32Array );', 1],
   ['const array = dataAttribute.array;', 'const array = dataAttribute.kind;', 2],
+  // Shapes in floats and in whole numbers (packed models) read their points differently, so they cannot share a shader. Three
+  // did not tell them apart: whichever came second was left out of the picture.
+  ["if ( attribute.normalized ) cacheKey += 'n,';", "cacheKey += attribute.normalized ? 'n,' : attribute.kind instanceof Float32Array ? '' : attribute.kind?.constructor.name + ',';", 1],
   ['geometry.index.array instanceof Uint16Array', 'geometry.index.kind instanceof Uint16Array', 1],
   ['const indexFormat = ( index.array instanceof Uint16Array )', 'const indexFormat = ( index.kind instanceof Uint16Array )', 1],
   ['const bytesPerElement = geometryAttribute.array.BYTES_PER_ELEMENT;', 'const bytesPerElement = geometryAttribute.kind.BYTES_PER_ELEMENT;', 1],

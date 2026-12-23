@@ -1,0 +1,19 @@
+{
+  "id": "airport-pohang-gyeongju",
+  "kind": "landmark",
+  "name": "Pohang-Gyeongju Airport Terminal (포항경주공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-pohang-gyeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.43403,
+    35.98412
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL). Opening in June 2002 from https://en.wikipedia.org/wiki/Pohang_Airport. Heights, curved roofs, glazing bays, canopy, boarding bridges and colours are estimated.  Roof colours, the seven long skylights, plant rooms and boarding bridges follow aerial imagery (viewed only)."
+}

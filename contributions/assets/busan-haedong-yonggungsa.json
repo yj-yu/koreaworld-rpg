@@ -1,0 +1,19 @@
+{
+  "id": "busan-haedong-yonggungsa",
+  "kind": "landmark",
+  "name": "Haedong Yonggungsa Temple (해동용궁사)",
+  "files": [
+    "models/heroes/busan-haedong-yonggungsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2230983,
+    35.188419
+  ],
+  "notes": "Original geometry by scripts/gen-r6-busan-east-details.mjs. The sea front (three arched bridge, balustraded terrace, brick wall, main hall with open green doors, yellow hall with its boarded gable, Gwaneum on the hill) compared by eye with a visitor photo (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=2c619c22-a4a4-4389-9258-4f15c426f8a4 . Main hall, small halls: OpenStreetMap footprints (ODbL); bridge, terrace edge and statue place from public aerial imagery. Estimated: heights scaled from the photo, back sides, the places of the lion pagoda and the gilt figures."
+}

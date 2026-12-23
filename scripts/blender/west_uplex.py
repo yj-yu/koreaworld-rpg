@@ -33,11 +33,20 @@ street-level framing clear of it and of the path along Yonsei-ro.
 Continuous fins run behind hanging signs. The plain GLB uses the embedded
 colour and lighting sheets for glazing joints, outer alley shadow lines and
 soffit trim. Mitred caps share vertices without a mesh compression extension.
+
+Roof and relief, added 2026-12-23. Esri World Imagery (viewed only) shows a
+lawn inside a pale parapet on the north half, following the cut northwest
+corner, a plant yard on the south half and closely spaced uprights down the
+west wall. Heights, unit sizes and planting positions on the roof are estimates.
+The game mesh has a plain 7.6 m square, 3 m high block in the middle of this
+roof, so the lift house encloses it.
+
 Original palette maps and abstract graphics. No source image, shop logo,
 advertising, freestanding artwork or festival installation is included.
 """
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -52,10 +61,10 @@ sys.path.insert(0, str(ROOT / 'scripts/blender'))
 from gen_seoul_city_hall import Batch, TILES, UV, UP  # noqa: E402
 
 
-FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
+FONT = os.environ.get('KO_FONT', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc')
 DOWN = (0, -1, 0)
 EXTENTS = {}
-BASE, LIP, TOP = 4.67, 24.62, 57.47
+BASE, LIP, TOP, ROOF = 4.67, 24.62, 57.47, 59.7
 
 
 def footprint():
@@ -114,7 +123,7 @@ def maps():
             for i in range(cols):
                 x = i*16
                 shade = (3*i+idx*2+j*5) % 9
-                tone = ['#518ab5', '#38759f', '#35628b', '#2d5677', '#244966']
+                tone = ['#5b8199', '#456c83', '#3d5c74', '#345065', '#2b4456']
                 d.rectangle((x, y, x+15, y+31), '#203548')
                 d.rectangle((x+1, y+1, x+15, y+31), tone[min(4, j//2+(shade < 2))])
                 d.line((x+2, y+1, x+2, y+31), '#527e99')
@@ -122,7 +131,7 @@ def maps():
                 d.line((x, y+23, x+15, y+23), '#1c3446')
                 d.line((x, y+30, x+15, y+30), '#2c4962')
                 if idx and j <= 3 and (2*i+j) % 10 in (3, 4, 5, 6):
-                    d.rectangle((x+3, y+2, x+15, y+22), '#5991b1' if j < 2 else '#467a9e')
+                    d.rectangle((x+3, y+2, x+15, y+22), '#6b8fa3' if j < 2 else '#527589')
                 n.rectangle((x+1, y+2, x+15, y+22), '#192d49')
                 n.rectangle((x+1, y+25, x+15, y+29), '#092037')
                 if j == 0:
@@ -165,7 +174,7 @@ def maps():
         for i in range(20):
             x = i*14
             # Darker reflected retail and short ceilings through the lower curtain wall.
-            tone = ('#2b475b', '#346283', '#305572', '#23405a', '#437492')
+            tone = ('#2b414f', '#3a5a6e', '#344f61', '#263c4c', '#4a6b7e')
             c = tone[(i//3+j*2+1) % 5]
             d.rectangle((x+1, y+1, x+13, y+27), c)
             d.line((x+2, y+2, x+2, y+26), '#52788c')
@@ -257,6 +266,16 @@ def maps():
         pair[0].paste(tint, (0, 0, 24, 28))
         pair[1].paste(glow[0] if glow else '#000000', (0, 0, 24, 28))
         paste(pair, 4+32*i, 480)
+    # Roof planting and gravel sit in the spare column right of the wing glass.
+    for i, (key, tint, flecks) in enumerate([
+            ('lawn', '#66794a', ('#738654', '#5a6d42')), ('hedge', '#46583a', ('#566a45', '#394a30')),
+            ('deck', '#a19d92', ('#aba79c', '#96928a')), ('unit', '#c3c6c3', ('#c9ccc9', '#b7bab8'))]):
+        pair = layout(key, 498, 7+38*i, 10, 28)
+        pair[0].paste(tint, (0, 0, 10, 28))
+        for k in range(36):
+            pair[0].putpixel(((k*7) % 10, (k*11+k//10) % 28), tuple(bytes.fromhex(flecks[k % 2][1:])))
+        pair[1].paste('#000000', (0, 0, 10, 28))
+        paste(pair, 498, 7+38*i)
     # Ground-level kick panels continue the seven rear bays below the glass.
     pair = layout('sill', 420, 480, 85, 28)
     d = ImageDraw.Draw(pair[0])
@@ -368,6 +387,8 @@ def tower():
         bays = (14, 5, 11)[j]
         f.bank(0, w, LIP, TOP, 0, 'front' if j == 0 else 'wing', bays, 7,
                14 if j == 0 else 16)
+        # The two lines of standing type stay clear of the uprights.
+        relief(f, 'front' if j == 0 else 'wing', 0, w, bays, 0, 2, (4, 6, 8, 10, 12) if j == 0 else ())
         # The glazing atlas contains the one-pixel edges and all seven rails.
         f.face(0, .093, LIP, TOP, .052, 'charcoal')
         f.face(0, w, TOP-.34, TOP-.251, .03, 'ice', glass)
@@ -394,6 +415,10 @@ def tower():
             l, r = k*w/stacks, (k+1)*w/stacks
             f.bank(l, r, LIP, TOP, 0, 'wing', cols, 7, start=min(16-cols, 2*k))
             f.bank(l, r, BASE, LIP, 0, 'showcase', cols, 4, 20, 5)
+            relief(f, 'wing', l, r, cols, min(16-cols, 2*k))
+            for q in (1, 2, 3):
+                y = BASE+q*(LIP-BASE)/4
+                f.band(l, r, y-.13, y+.11, 0, .15, 'trim')
         f.face(.015, .132, BASE, TOP, .042, 'charcoal')
         if service:
             for k in (0, 1):
@@ -412,6 +437,33 @@ def tower():
         if j == 6:
             f.rib(w*.29, LIP, TOP, .51, 0, .141, 'shade')
             f.face(w*.29+.19, w*.29+.31, LIP, TOP, .165, 'flank')
+
+
+# Column, first row, last row and width in sixteenths of the painted silver strips.
+STRIPS = {'front': [(3, 0, 3, 15), (10, 0, 3, 7), (2, 3, 6, 7), (6, 3, 6, 7),
+                    (11, 3, 6, 15), (4, 6, 7, 7), (9, 6, 7, 7)],
+          'wing': [(1, 0, 4, 8), (5, 0, 2, 14), (7, 1, 5, 7), (10, 0, 4, 7),
+                   (13, 0, 3, 14), (3, 4, 7, 7), (11, 5, 7, 9), (14, 4, 7, 7)]}
+
+
+def relief(f, key, l, r, cols, start=0, step=2, skip=()):
+    """Uprights, floor rails and silver strips standing off the painted glass."""
+    pitch, storey = (r-l)/cols, (TOP-LIP)/7
+    for j in range(1, 6 if key == 'front' else 7):
+        y = LIP+j*storey
+        f.face(l, r, y-.16, y+.12, .17, 'trim')
+        f.flat(l, r, y-.16, 0, .17, DOWN, 'shade')
+        f.flat(l, r, y+.12, 0, .17, UP, 'flank')
+    bars = [(c-start, a, b, w) for c, a, b, w in STRIPS[key] if start <= c < start+cols]
+    for c, a, b, w in bars:
+        if key == 'front' and c == 10:
+            continue  # painted only, behind the end of the title
+        x = l+pitch*(c+.06)
+        f.rib(x+pitch*w/32, TOP-b*storey+.12, TOP-a*storey-(.36 if not a else .16),
+              pitch*w/16, 0, .24, 'rim')
+    for i in range(step, cols, step):
+        if i not in skip:
+            f.rib(l+i*pitch, LIP+.1, TOP-.35, .085, 0, .29, 'blade')
 
 
 def media(f, a, b, lo, hi, index):
@@ -539,6 +591,90 @@ def entry(ring):
     f.cheek(w-.073, 4.49, 4.97, -.98, 2.27, 1, 'flank')
 
 
+def solid(pts, y, h, side, top, batch=steel):
+    """Upright prism on the roof. Convex plan, no underside."""
+    cx, cz = (sum(p[i] for p in pts)/len(pts) for i in (0, 1))
+    for (a, b), (c, d) in zip(pts, pts[1:]+pts[:1]):
+        n = (d-b, 0, a-c)
+        if n[0]*(a-cx)+n[2]*(b-cz) < 0:
+            n = (b-d, 0, c-a)
+        batch.panel([(a, y, b), (c, y, d), (c, h, d), (a, h, b)], n, side)
+    if top:
+        flatcap(pts, h, top)
+
+
+def flatcap(pts, y, key):
+    for i in range(1, len(pts)-1, 2):
+        batch_pts = [(x, y, z) for x, z in [pts[0]]+pts[i:i+3]]
+        steel.panel(batch_pts, UP, key, UV[:len(batch_pts)])
+
+
+def rect(x, z, w, d):
+    return [(x-w/2, z-d/2), (x+w/2, z-d/2), (x+w/2, z+d/2), (x-w/2, z+d/2)]
+
+
+def shrub(x, z, r, h, y):
+    rings = [[(x+r*k*math.cos(a*1.2566+x), z+r*k*math.sin(a*1.2566+x)) for a in range(5)] for k in (.75, 1)]
+    for i in range(5):
+        j = (i+1) % 5
+        (a, b), (c, d) = rings[0][i], rings[0][j]
+        (e, f), (g, k) = rings[1][i], rings[1][j]
+        n = ((a+c)/2-x, 0, (b+d)/2-z)
+        steel.panel([(a, y, b), (c, y, d), (g, y+h*.5, k), (e, y+h*.5, f)], n, 'hedge')
+        steel.panel([(e, y+h*.5, f), (g, y+h*.5, k), (x, y+h, z)], (n[0], 1, n[2]), 'lawn', UV[:3])
+
+
+def roof(ring):
+    ring = [p for i, p in enumerate(ring) if math.dist(p, ring[i-1]) > 1]
+    y = ROOF+.12
+    inner = offset(ring, -.34)
+    for i in range(len(ring)):
+        f = Wall(ring[i-1], ring[i])
+        f.face(0, f.width, ROOF, ROOF+1.32, .02, 'base')
+        g = Wall(inner[i], inner[i-1])
+        g.face(0, g.width, ROOF, ROOF+1.32, 0, 'unit')
+        strip((ring[i-1], ring[i]), (inner[i-1], inner[i]), ROOF+1.32, 'rim', UP)
+        # Glass rail on slim posts above the solid upstand.
+        n = max(1, round(f.width/3.2))
+        for k in range(n):
+            f.rib(f.width*(k+.5)/n, ROOF+1.32, ROOF+1.92, .06, -.2, -.14, 'charcoal')
+        f.face(0, f.width, ROOF+1.86, ROOF+1.93, -.13, 'blade')
+        g.face(0, g.width, ROOF+1.86, ROOF+1.93, -.2, 'blade')
+    # Roof deck, then the lawn inside its raised planted border.
+    flatcap([(-19.7, -5.4), (13.0, -5.4), (13.0, 10.9), (-19.7, 10.9)], y, 'deck')
+    flatcap([(-14.0, 10.9), (13.0, 10.9), (13.0, 17.4), (-14.0, 17.4)], y, 'deck')
+    lawn = [(-6.1, -17.3), (12.7, -17.3), (12.7, -5.4), (-19.4, -5.4)]
+    solid(lawn, ROOF, ROOF+.55, 'base', 'hedge')
+    flatcap([(-5.0, -15.7), (11.0, -15.7), (11.0, -6.9), (-15.2, -6.9)], ROOF+.62, 'lawn')
+    for i in range(9):
+        shrub(-3.4+i*1.95, -16.6, .75+.15*(i % 3), 1.5+.35*(i*2 % 3), ROOF+.5)
+    for i in range(7):
+        shrub(-7.4-i*1.75, -15.3+i*1.5, .8+.12*(i % 3), 1.5+.4*(i % 2), ROOF+.5)
+    # Lift house over the block in the shared city mesh.
+    solid(rect(0, .1, 8.3, 8.3), ROOF, ROOF+4.0, 'unit', 'deck')
+    solid(rect(0, .1, 8.9, 8.9), ROOF+3.75, ROOF+4.15, 'trim', 'base')
+    for q, a in [((4.15, 4.25), (4.15, -4.05)), ((-4.15, 4.25), (4.15, 4.25)),
+                 ((-4.15, -4.05), (-4.15, 4.25)), ((4.15, -4.05), (-4.15, -4.05))]:
+        f = Wall(q, a)
+        f.face(.7, 4.6, ROOF+.9, ROOF+3.3, .05, 'screen')
+        f.face(5.6, 6.7, ROOF+.1, ROOF+2.3, .05, 'charcoal')
+        f.face(5.5, 6.8, ROOF+2.3, ROOF+2.45, .3, 'trim')
+        f.flat(5.5, 6.8, ROOF+2.45, 0, .3, UP, 'rim')
+    # South plant yard, two ranks of cooling units behind a louvred screen.
+    for i in range(6):
+        x, z = -11.6+i*4.3, 14.6
+        h = 2.3+.35*(i % 2)
+        solid(rect(x, z, 3.3, 3.2), ROOF+.3, ROOF+h, 'screen', 'unit')
+        ring8 = [(x+1.15*math.cos(a*math.pi/4), z+1.15*math.sin(a*math.pi/4)) for a in range(8)]
+        solid(ring8, ROOF+h, ROOF+h+.4, 'rim', 'dark')
+    for i in range(4):
+        solid(rect(-16.6, -2.6+i*3.2, 4.0, 2.2), ROOF+.2, ROOF+1.9, 'unit', 'rim')
+        solid(rect(9.2, -2.6+i*3.2, 3.2, 2.3), ROOF+.2, ROOF+1.7+.3*(i % 2), 'unit', 'rim')
+    for z in (12.0, 11.3):
+        solid(rect(-.4, z, 25.5, .45), ROOF+.5, ROOF+.95, 'rim', 'unit')
+    solid(rect(-11.7, 4.4, .5, 13.4), ROOF+.5, ROOF+1.0, 'rim', 'unit')
+
+
 def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ring = footprint()
@@ -547,6 +683,7 @@ def build(out):
     north_doors(ring)
     entry(ring)
     podium()
+    roof(ring)
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent) as folder:
         images = []
@@ -558,6 +695,9 @@ def build(out):
         for batch in (steel, glass):
             batch.finish(images)
             print(batch.label, sum(len(p)-2 for p in batch.polygons))
+        # Keep the opaque cladding first whichever way this Blender sorts its objects.
+        for i, batch in enumerate((steel, glass)):
+            bpy.data.objects[batch.label].name = str(i)+'_'+batch.label
         bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_yup=True,
                                   export_animations=False, export_cameras=False, export_lights=False)
 

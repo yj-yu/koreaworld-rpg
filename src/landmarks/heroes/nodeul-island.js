@@ -1,5 +1,6 @@
 // 노들섬 복합문화공간 ([JS-DIET-8] 스펙 박스/지반 테이블 이관)
-import { NODEUL_SPEC, localFrame, gridGround } from '../index.js';
+import { NODEUL_SPEC, localFrame } from '../index.js';
+import { gridGround } from '../shapes.js';
 
 export function buildNodeulIsland(A) {
   const o = NODEUL_SPEC, { V, box, boxes, stairs } = localFrame(A, o.ry);

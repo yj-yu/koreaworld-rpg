@@ -1,0 +1,19 @@
+{
+  "id": "rest-haengdamdo",
+  "kind": "landmark",
+  "name": "Haengdamdo Service Area (행담도휴게소)",
+  "files": [
+    "models/heroes/rest-haengdamdo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.807558,
+    36.944766
+  ],
+  "notes": "Position and outline compared with satellite imagery: a 120 m long building between the two car parks under terracotta tiled gable roofs, with a tall central cross gable, narrower gables on both wings, light wells, two pointed corner turrets, round bays at the ends, a long lean-to roof on the south side and two tiled halls behind with a grey arched link to the northern car park; main outline also in the map (4,516 m2). Documented: one building for both directions, food halls and shops on the first floor, an outlet on the second (https://www.wassupkorea.com/Travel/discovering-haengdamdo-rest-area-a-unique-coastal-stopover/?page=4). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=174dbf45-d5e8-47bc-8cbf-cdc6969d7345), which confirm the open gable on four tall white columns with dark letters on a cream field, the gallery beam, the broad stair between two escalators, the upper floor under a wide flat eave with higher plain walls at its ends, small gables that just show above it and the long canopy with its gutter below. All heights, sides, back, turrets and stalls are estimates; shop advertisements are left out or shown as plain colour panels. Stall signs are plain colour panels without brands. The separate red-roofed house to the west is not modelled."
+}

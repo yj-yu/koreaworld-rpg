@@ -7,6 +7,15 @@
 // Gyesan Cathedral: Latin cross, nave and two aisles, red and black brick, granite footing, two octagonal spires
 //   (https://encykorea.aks.ac.kr/Article/E0014060). Heights and bays estimated.
 // Dongdaegu Station, Seomun Market, EXCO: map outlines; heights, bays and materials estimated from general knowledge.
+// Art Museum: map outline; 1 basement and 3 upper floors, entrance hall 15 x 55 x 20 m (https://www.imaeil.com/page/view/2011051815023280893).
+//   Fronts, colours, roof lights and floor levels on the slope estimated.
+// City hall, Sangyeok: outlines of the former provincial office; four floors, entrance tower, porch and materials estimated.
+// Airport: 26,993 m2, opened May 2001 (https://encykorea.aks.ac.kr/Article/E0067947). Only the middle hall (88 m) is here because the
+//   airport code adds both side wings; roof, heights and fronts estimated.
+// National Museum: 1 basement and 2 upper floors, red-brown brick, Jeongdosa five storey pagoda outdoors
+//   (https://encykorea.aks.ac.kr/Article/E0006213). Map outline; roofs, heights, entrance and pagoda place estimated.
+// Suseong Lake: music fountain 90 x 12 m (https://www.telltrip.com/domestic-travel/daegu-suseongmot-lake-park-night-fountain-show/).
+//   Shore line from ESA WorldCover (40 m cells). Deck, stage, pier, boats, islet and all places in the lake estimated.
 // Usage: node scripts/gen-daegu-details.mjs [id ...]
 import { exportLeveled } from './lib/leveled-kit.mjs';
 
@@ -17,19 +26,19 @@ const MODELS = {
   'dongdaegu-station-ktx': ['dongdaegu', 'dongdaegu'],
   'daegu-seomun-market': ['seomun', 'seomun'],
   'civic-daegu-exco': ['exco', 'exco'],
+  'daegu-suseong-baseball': ['baseball', 'baseball'],
+  'daegu-art-museum': ['artmuseum', 'artMuseum'],
+  'civic-daegu-city-hall': ['sangyeok', 'sangyeok'],
+  'airport-daegu-terminal': ['airport', 'airport'],
+  'daegu-national-museum': ['nationalmuseum', 'nationalMuseum'],
+  'lake-suseong-daegu': ['suseonglake', 'suseongLake'],
 };
-// The viewer flips normals on back faces, so make each winding agree with its normals.
-function settle(k) {
-  for (const { pos, norm, idx } of k.buckets) for (let t = 0; t < idx.length; t += 3) {
-    const [i, j, q] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], a = [0, 1, 2].map(m => pos[j + m] - pos[i + m]), c = [0, 1, 2].map(m => pos[q + m] - pos[i + m]);
-    const n = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]];
-    if (n.reduce((s, v, m) => s + v * (norm[i + m] + norm[j + m] + norm[q + m]), 0) < 0) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]];
-  }
-}
 const only = process.argv.slice(2);
 for (const [id, [file, fn]] of Object.entries(MODELS)) {
   if (only.length && !only.includes(id)) continue;
   const m = await import(`./lib/daegu/${file}.mjs`);
-  const L = m[fn](); settle(L.b); settle(L.d);
+  const L = m[fn]();
+  // The old town centre holds many models in one view: glass goes into the wall call.
+  if (id === 'daegu-gyesan-cathedral') L.b.flat = true;
   console.log(JSON.stringify(await exportLeveled(L, id)));
 }

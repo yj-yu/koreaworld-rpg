@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gyeongju-seondeok",
+  "kind": "landmark",
+  "name": "Gyeongju Tomb of Queen Seondeok (경주 선덕여왕릉)",
+  "files": [
+    "models/heroes/tomb-gyeongju-seondeok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2423736,
+    35.8234701
+  ],
+  "notes": "Mound 23.6 m across and 6.8 m high with two to three courses of 30 to 60 cm field stones from https://encykorea.aks.ac.kr/Article/E0032832; position from https://dh.aks.ac.kr/~heritage/wiki/index.php/%EA%B2%BD%EC%A3%BC_%EC%84%A0%EB%8D%95%EC%97%AC%EC%99%95%EB%A6%89. Estimated: leaning larger stones, table and marker stone sizes, slope of the turf. Round 7: Position read off an aerial view, which was only looked at and is not stored."
+}

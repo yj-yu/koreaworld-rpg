@@ -1,5 +1,7 @@
-// Ballpark with an open concourse, an upper deck round the infield and low outfield seats. Home plate west, centre field east.
+// Ballpark with an open concourse, an upper deck round the infield and low outfield seats. Built with home plate west and
+// centre field east, then turned 45 degrees: seen from the air home plate lies north-west and centre field south-east.
 import { addBox, addStrut, addPolyFrustum, slab, GLASS, GLOW } from '../leveled-kit.mjs';
+import { turn } from './giwa.mjs';
 
 const SEAT = 0x3c5068, SEAT2 = 0x4a5f78, CONC = 0xb7b4ac, DARK = 0x6d6f70, WHITE = 0xd2d1cb, STEEL = 0xc3c6c7, PANE = 0x56707f;
 const HX = -52, HZ = 0, Q = Math.SQRT1_2;
@@ -50,14 +52,14 @@ export function ballpark(L) {
     b.pushQuad(0, at(i, D, -9), at(i, D, C), at(i, 35, C), at(i, 35, -9), CONC);
   }
   // Street front below the concourse: shops and gates between piers.
-  strip(b, 0, N, 34.6, -9, 34.6, .5, DARK, 0, 1); strip(b, 0, N, 34.6, .5, 34.6, 5.4, PANE, GLASS, 1); strip(b, 0, N, 35, 5.4, 35, C + 1, WHITE, 0, 1); strip(b, 0, N, 34.6, 5.4, 35, 5.4, WHITE);
+  strip(b, 0, N, 34.6, -9, 34.6, -5.4, DARK, 0, 1); strip(b, 0, N, 34.6, -5.4, 34.6, -1.3, PANE, GLASS, 1); strip(b, 0, N, 34.75, -1.3, 34.75, .5, WHITE, 0, 1); strip(b, 0, N, 34.6, -1.3, 34.75, -1.3, WHITE); strip(b, 0, N, 34.6, .5, 34.6, 5.4, PANE, GLASS, 1); strip(b, 0, N, 35, 5.4, 35, C + 1, WHITE, 0, 1); strip(b, 0, N, 34.6, 5.4, 35, 5.4, WHITE);
   strip(b, 0, N, 34.8, C + 1, 35, C + 1, WHITE); strip(b, 0, N, 34.8, C, 34.8, C + 1, WHITE, 0, -1);
   const post = (k, i, f, o, y0, y1, w, dep, hex, bucket = 0) => { const p = P[i], q = P[Math.min(N, i + 1)], x = p.x + (q.x - p.x) * f, z = p.z + (q.z - p.z) * f; let nx = p.nx + (q.nx - p.nx) * f, nz = p.nz + (q.nz - p.nz) * f; const l = Math.hypot(nx, nz); nx /= l; nz /= l;
     const c = [[-w, 0], [w, 0], [w, dep], [-w, dep]].map(([u, v]) => [x + nx * (o + v) - nz * u, z + nz * (o + v) + nx * u]);
     for (let e = 0; e < 4; e++) { const [u, v] = [c[e], c[(e + 1) % 4]], m = [(u[0] + v[0]) / 2 - (c[0][0] + c[2][0]) / 2, 0, (u[1] + v[1]) / 2 - (c[0][1] + c[2][1]) / 2]; k.pushQuad(bucket, [u[0], y0, u[1]], [u[0], y1, u[1]], [v[0], y1, v[1]], [v[0], y0, v[1]], hex, m); }
     k.pushQuad(bucket, ...c.map(([u, v]) => [u, y1, v]), hex, [0, 1, 0]); };
   for (let i = 0; i <= N; i++) post(b, i, 0, 34.5, -9, C + .4, .45, .8, CONC);
-  for (let i = 0; i < N; i++) for (const f of [.2, .4, .6, .8]) post(d, i, f, 34.6, .5, 5.4, .05, .14, 0xc9cbca);
+  for (let i = 0; i < N; i++) for (const f of [.2, .4, .6, .8]) { post(d, i, f, 34.6, .5, 5.4, .05, .14, 0xc9cbca); if (f === .4) post(d, i, f, 34.6, -5.4, -1.3, .08, .14, 0xc9cbca); }
   for (let i = 0; i < N; i++) { strip(d, i, i + 1, 34.6, 2.9, 34.72, 2.9, 0xc9cbca); if (i % 2) post(b, i, .5, 34.62, 3.1, 5.1, 2.6, .05, 0xffe9c4, GLOW); if (i % 2 === 0) post(b, i, .5, 34.4, 3.3, 3.55, 3.2, 2.4, 0x7a4636); }
   // Concourse rail toward the street and the seats.
   for (const o of [D + .2, 34.9]) { strip(d, 0, N, o, (o < 20 ? C : C + 1) + (o < 20 ? 1 : .35), o + .07, (o < 20 ? C : C + 1) + (o < 20 ? 1 : .35), STEEL); strip(d, 0, N, o, (o < 20 ? C + .95 : C + 1.3), o, (o < 20 ? C + 1.03 : C + 1.38), STEEL, 0, 1); if (o < 20) for (let i = 0; i < N; i++) for (const f of [0, .33, .66]) post(d, i, f, o, C, C + 1, .03, .06, STEEL); }
@@ -124,6 +126,9 @@ export function ballpark(L) {
   };
   for (const i of [3, 10, N - 10, N - 3]) { const p = at(i, 37.5, 0); mast(p[0], p[2], 41, -9); }
   for (const t of [-.52, .5]) { const p = pol(t, fence(t) + 23, 0); mast(p[0], p[2], 40, -9); }
+  // The ground data is higher under the field than along the street, so the field sits 1.5 m up and the lower rows close up.
+  for (const k of [b, d]) for (const { pos } of k.buckets) for (let i = 1; i < pos.length; i += 3) if (pos[i] > -.4 && pos[i] < 7) pos[i] = 7 - (7 - pos[i]) * 5.5 / 7;
+  turn(L, 45);
 }
 
 function q2(d, pol, u, v, r0, r1) {

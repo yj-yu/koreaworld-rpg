@@ -1,0 +1,19 @@
+{
+  "id": "namhae-german-village",
+  "kind": "landmark",
+  "name": "German Village Square, Namhae (남해 독일마을 광장)",
+  "files": [
+    "models/heroes/namhae-german-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.038527,
+    34.7997839
+  ],
+  "notes": "Plan from OpenStreetMap roads (ODbL) and an aerial view (viewed only). Square brick clock tower with a green copper spire, arched brick gate with grey stone voussoirs, plaster gift house with brick corners and timbered gables with deep red tile roofs follow public tourism photographs listed at https://info.koreacharts.com/tour/129489/contents.html (viewed only). Gate lettering is the public name of the square. Heights are read off the photographs and estimated; rear walls, the far houses, tents and interiors are estimated."
+}

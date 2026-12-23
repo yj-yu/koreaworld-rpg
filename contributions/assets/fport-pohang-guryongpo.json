@@ -1,0 +1,19 @@
+{
+  "id": "fport-pohang-guryongpo",
+  "kind": "landmark",
+  "name": "Pohang Guryongpo Port (포항 구룡포항)",
+  "files": [
+    "models/heroes/fport-pohang-guryongpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.5556933,
+    35.9894285
+  ],
+  "notes": "Plans, bearing and heights: OpenStreetMap footprints (ODbL). Blue roofed hall with its stepped eave, the low flat ends and the tan, blue grey and red brown roof of the cold store follow aerial imagery (viewed only). Use of the buildings, storeys, fronts, conveyor, boat and gear are estimated."
+}

@@ -30,8 +30,10 @@ export const inSphere = (P, x, y, z, r) => {
 };
 // Normals go to the card in 8 bytes instead of 12, 16 bits an axis. Uploads count in 32-bit words, so the numbers travel as such.
 const WORDS = { normal: 2 };
+// Handled between two pauses. With 4096 one slice in a few hundred took about 2 ms, probably before the browser had compiled the loop.
+const STEP = 1024;
 function* packNormals(norm, sliced) {
-  const n = norm.length / 3, out = new Int16Array(n * 4), step = sliced ? 4096 : Math.max(1, n);
+  const n = norm.length / 3, out = new Int16Array(n * 4), step = sliced ? STEP : Math.max(1, n);
   for (let k = 0; k < n; k += step) {
     packRange(out, norm, k, Math.min(n, k + step));
     if (k + step < n) yield;
@@ -411,7 +413,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       if (rebase) {
         const size = 4 * (ni <= 262144 ? 2 ** Math.ceil(Math.log2(Math.max(1, ni))) : ni);
         indices = new Uint32Array(indexBuffer(size), 0, ni);
-        const step = sliced ? 4096 : Math.max(1, ni);
+        const step = sliced ? STEP * 3 : Math.max(1, ni);
         for (let j = 0; j < ni; j += step) {
           rebaseIndices(indices, src, vs, j, Math.min(ni, j + step));
           if (j + step < ni) yield;

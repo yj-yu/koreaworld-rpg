@@ -56,12 +56,13 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const uv = shop.attributes.uv?.array;
     const boards = (yield* placeBoardsSteps({ ...ctx, faces })).map(b => [b.x, b.z]);
     const G = yield* groundIndex(rm, H, tx, tz);
-    const ped = ctx.ped || (() => false), onRoad = (x, z) => rd(x, z, 0.3, 9, 0, 1) && !ped(x, z), inB = (x, z) => bAt(x, z).some(b => isBldg(b) && pip(x, z, b.pts));
+    const ped = ctx.ped || (() => false), onRoad = (x, z) => rd(x, z, 0.3, 9, 0, 1) && !ped(x, z), inB = (x, z) => { const L = bAt(x, z); for (let i = 0; i < L.length; i++) if (isBldg(L[i]) && pip(x, z, L[i].pts)) return true; return false; };
     // [BLDG-B] 보행 쇼핑 거리 소품 자리(ctx.pedSlots, ped-streets.js slotsOf [x, z, r])는 처음부터 차 있음
     const occ = (ctx.pedSlots || []).filter(([x, z]) => x > tx * 500 - 30 && x < tx * 500 + 530 && z > tz * 500 - 30 && z < tz * 500 + 530); // 놓인 바닥 소품 원 [x, z, r](칸,면 사이 겹침 방지)
     const porches = [];
     for (const b of ctx.coll || []) if (b.porch) porches.push(b.porch);
     occ.push(...porches);
+    const S7 = Array.from({ length: 7 }, () => [0, 0]); // the points free() asks about, used again for each spot
     let k = 0;
     for (const f of faces) {
       if (++k % 8 === 0) yield;
@@ -70,11 +71,13 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       const sb = Mmax(1, Mround(L / 4.5)), w = L / sb;
       // 로컬 (a: 면 방향, d: 벽 앞) → 세계
       const P = (t, a, d) => [f.ax + ux * (t + a) + nx * d, f.az + uz * (t + a) + nz * d];
+      const set = (i, t, a, d) => { S7[i][0] = f.ax + ux * (t + a) + nx * d; S7[i][1] = f.az + uz * (t + a) + nz * d; };
       // 바닥 판정: 사각형(a0~a1, d0~d1) 네 모서리,가운데가 길,건물 밖이고 바깥 여유(d1 + 0.3) 점도 길 밖, 입간판 1.2m 밖 → 바닥 높이(경사면 NaN)
       const free = (t, a0, a1, d0, d1) => {
-        const Q = [[a0, d0], [a1, d0], [a1, d1], [a0, d1], [(a0 + a1) / 2, (d0 + d1) / 2]].map(([a, d]) => P(t, a, d));
-        if (Q.some(([x, z]) => onRoad(x, z) || inB(x, z)) || [a0, a1].some(a => onRoad(...P(t, a, d1 + 0.3))) || Q.some(([x, z]) => boards.some(([bx, bz]) => Mhypot(bx - x, bz - z) < 1.2))) return NaN;
-        return G(Q);
+        set(0, t, a0, d0); set(1, t, a1, d0); set(2, t, a1, d1); set(3, t, a0, d1); set(4, t, (a0 + a1) / 2, (d0 + d1) / 2); set(5, t, a0, d1 + 0.3); set(6, t, a1, d1 + 0.3);
+        for (let i = 0; i < 7; i++) if (onRoad(S7[i][0], S7[i][1]) || i < 5 && inB(S7[i][0], S7[i][1])) return NaN;
+        for (let i = 0; i < 5; i++) for (let j = 0; j < boards.length; j++) if (Mhypot(boards[j][0] - S7[i][0], boards[j][1] - S7[i][1]) < 1.2) return NaN;
+        return G(S7.slice(0, 5));
       };
       for (let j = 0; j < sb; j++) {
         const t = (j + 0.5) * w, [cx, cz] = P(t, 0, 0.2), h = i => hash(cx * (0.71 + i * 0.13) + i, cz * (0.53 + i * 0.07) - i);
@@ -99,7 +102,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         const W = [-w / 2 + 0.3, 0, w / 2 - 0.3].map(a => P(t, a, 0.2)), g0 = G(W) === G(W) ? G(W) : Mmin(...W.map(([x, z]) => H(x, z))), top = f.st - 1.8, hh = top - g0;
         const at = (a, d, y, o) => { const [x, z] = P(t, a, d); out.push({ x, y, z, yaw, ...o }); };
         // 바닥 소품 자리(a, d, 반경 r)가 같은 때(ph: 1 밤, 2 낮) 놓인 소품과 안 겹치면 그 원을 등록하고 참
-        const room = (a, d, r, ph) => { const [x, z] = P(t, a, d); return occ.every(([p, q, e, f]) => f && ph && f !== ph || Mhypot(p - x, q - z) > e + r) && occ.push([x, z, r, ph]); };
+        const room = (a, d, r, ph) => { const [x, z] = P(t, a, d); for (let i = 0; i < occ.length; i++) { const o = occ[i]; if (!(o[3] && ph && o[3] !== ph || Mhypot(o[0] - x, o[1] - z) > o[2] + r)) return false; } return occ.push([x, z, r, ph]); };
         if (hh >= 1.8 && hh <= 3.2) {
           at(0, 0, top, { t: 0, ph: 0, s: [w - 0.4, 1, DEEP], col: ONE });
           if (w >= 2.6) {

@@ -1,0 +1,19 @@
+{
+  "id": "folk-yeongdeok-goesi-village",
+  "kind": "landmark",
+  "name": "Yeongdeok Goesiri Traditional Village (영덕 괴시리 전통마을)",
+  "files": [
+    "models/heroes/folk-yeongdeok-goesi-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.416802,
+    36.543364
+  ],
+  "notes": "The head house of the Yeongyang Nam clan: square court plan, gate in the front wing, men's hall standing out to the south with a hip and gable roof, three bay shrine, from https://encykorea.aks.ac.kr/Article/E0037544 . Plans and angles from OpenStreetMap (ODbL). Heights, joinery, wall lines and the simpler neighbour house are estimated."
+}

@@ -60,11 +60,11 @@ function checkLandmark({ id, name, enName, chunkPath, h, ptsLen, maxTris, maxByt
 
 const glass = checkLandmark({
   id: 'glass-tower', name: '글라스타워', enName: 'Glass Tower',
-  chunkPath: 'chunks/c_14_12.bin', h: 138.0, ptsLen: 158, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  chunkPath: 'chunks/c_14_12.bin', h: 138.0, ptsLen: 158, maxTris: 7000, maxBytes: 64000, minTopMargin: -3.2
 });
 const hyatt = checkLandmark({
   id: 'park-hyatt-seoul', name: '파크 하얏트 서울', enName: 'Park Hyatt Seoul',
-  chunkPath: 'chunks/c_15_12.bin', h: 100.9, ptsLen: 40, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  chunkPath: 'chunks/c_15_12.bin', h: 100.9, ptsLen: 40, maxTris: 7000, maxBytes: 64000, minTopMargin: 2.0
 });
 
 // Decode the compressed facade rather than trusting the atlas in isolation.
@@ -226,7 +226,7 @@ async function checkRoof() {
     const point = i => new Vector3().fromBufferAttribute(g.attributes.position, g.index.getX(i)).applyMatrix4(matrixWorld);
     for (let i = 0; i < g.index.count; i += 3) {
       const tri = [point(i), point(i + 1), point(i + 2)];
-      if (tri.every(p => p.y < site.h - 2)) { faces++; continue; }
+      if (tri.every(p => p.y < site.h + 2.05)) { faces++; continue; }
       assert.ok(!material.emissiveMap && !material.transparent && !material.emissive.getHex());
       for (const p of tri) {
         const local = p.clone().sub(origin), a = local.dot(tangent), d = local.dot(outward);

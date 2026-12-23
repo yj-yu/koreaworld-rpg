@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-osong",
+  "kind": "landmark",
+  "name": "Osong KTX Station (오송역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-osong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.327866,
+    36.619903
+  ],
+  "notes": "Junction of the Gyeongbu and Honam high-speed lines and the Chungbuk line, ten tracks (https://en.wikipedia.org/wiki/Osong_station). Position, length and width of the platform roof (two white vaults with rounded ends, lower outer strips), and the outline of the two pointed halls with their curved roof edge and glass grid compared with satellite imagery. Island platforms and shafts keep to the gaps between the ten mapped tracks, so trains pass freely. The rail layer draws the viaduct at an estimated 7 m. Fronts compared with public photographs (https://commons.wikimedia.org/wiki/Category:Osong_Station): the silver girder that springs from the ground at both tips and arches up over the platforms, the closed roof falling from it to the square with an open grid at the top, striped glass under the girder, ribbed and glazed sides of the platforms on concrete piers. All heights, wall division, annexes and signs are estimates. No imagery or operator marks."
+}

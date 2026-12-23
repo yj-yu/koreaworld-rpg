@@ -1,0 +1,19 @@
+{
+  "id": "jinhae-old-post-office",
+  "kind": "landmark",
+  "name": "Old Jinhae Post Office (진해우체국 옛 청사)",
+  "files": [
+    "models/heroes/jinhae-old-post-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.659197,
+    35.148795
+  ],
+  "notes": "Post office of 1912 on a wedge between two roads, entrance at its point (https://encykorea.aks.ac.kr/Article/E0054990). Entrance block, columns with their hood, ochre cornice, half round roof lights with knobs, pale panes and bow gables follow the visitor photo on https://www.ktriptips.com/kor/tourspot/250365 (viewed only); plan from OpenStreetMap (ODbL). Heights, the sides away from the rotary, window counts and the upper roof are estimated."
+}

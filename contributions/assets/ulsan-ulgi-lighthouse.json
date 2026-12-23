@@ -15,5 +15,5 @@
     129.442955,
     35.492782
   ],
-  "notes": "Footprint: OpenStreetMap contributors (ODbL). Old white octagon tower of 1906 (6 m, two stages, double gallery) and the 24 m octagonal tower beside it: https://en.wikipedia.org/wiki/Ulgi_Lighthouse , https://ibiblio.org/lighthouse/krulsa.htm . Profiles, windows, porch and yard wall are estimated."
+  "notes": "Original geometry by scripts/gen-ulsan-details.mjs. Old white octagon tower of 1906 (6.1 m, later raised by 3 m) with its barrel roofed porch, two dark railed galleries and lantern compared by eye with a visitor photo (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=3a402a2b-0784-4804-84f4-21d4dd7218c2 . 24 m octagonal new tower: https://ibiblio.org/lighthouse/krulsa.htm . Footprints: OpenStreetMap contributors (ODbL). Estimated: profile, windows and base of the new tower, back of the old tower, lawn edge."
 }

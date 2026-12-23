@@ -1,0 +1,19 @@
+{
+  "id": "eco-ulsan-grandpark",
+  "kind": "landmark",
+  "name": "Ulsan Grand Park Ecological Hall (울산 대공원 생태관)",
+  "files": [
+    "models/heroes/eco-ulsan-grandpark.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2852,
+    35.5286
+  ],
+  "notes": "Original geometry by scripts/gen-r4-southeast-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Placement and plan from OpenStreetMap contributors (ODbL). Estimated: every height, slope of the curved roofs, walls, windows, entrance, deck."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-girimsa",
+  "kind": "landmark",
+  "name": "Girimsa Temple Main Hall, Gyeongju (경주 기림사 대적광전)",
+  "files": [
+    "models/heroes/gyeongju-girimsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.403473,
+    35.838134
+  ],
+  "notes": "Hall form (5 by 3 bays, gable roof with wind boards, bracket rows, flower lattice front, plank doors behind) from https://encykorea.aks.ac.kr/Article/E0008201 and roof outlines from OpenStreetMap (ODbL). Heights, bay widths, colours, the front pavilion and the two side halls are estimated, and so is which outline belongs to which hall."
+}

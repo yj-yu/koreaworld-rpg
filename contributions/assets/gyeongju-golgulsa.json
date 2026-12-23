@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-golgulsa",
+  "kind": "landmark",
+  "name": "Golgulsa Rock-carved Buddha, Gyeongju (경주 골굴사 마애여래좌상)",
+  "files": [
+    "models/heroes/gyeongju-golgulsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.405387,
+    35.803374
+  ],
+  "notes": "Rock temple cliff: seated Buddha about 4 m tall (Treasure 581) and twelve caves from https://encykorea.aks.ac.kr/Article/E0041004. Position and facing of the bare tuff rock follow an aerial view; the shape of the spur, the clear barrel shelter on steel posts, the railed stairs and the small tiled cave chapel follow public visitor photographs that were only looked at. Heights along the rock, the exact course of the stairs, the chapel and the back of the rock are estimated."
+}

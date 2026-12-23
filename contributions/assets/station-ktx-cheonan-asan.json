@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-cheonan-asan",
+  "kind": "landmark",
+  "name": "Cheonan-Asan KTX Station (천안아산역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-cheonan-asan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.104382,
+    36.79446
+  ],
+  "notes": "Station under the high speed line with an arched outline said to suggest a crane taking off, ticket hall on the second and platforms on the fourth level (https://encykorea.aks.ac.kr/Article/E0081094). Tracks and heading come from the mapped rails (OpenStreetMap via Overture, ODbL). Position and outline compared with satellite imagery: two parallel white vaulted sheds about 377 m long and 27 m wide with pointed ends over two island platforms, pale cross bands about every 30 m, an open slot between them, a covered bridge with a blue roof on the east side, a small entrance house and green canopies on the west side. The sheds were moved 8.7 m to the east, so that both platforms stand between the rails which the game draws from the map, this also agrees better with the picture. Rails, ballast, viaduct and wires are left to the game. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c19dceba-2e0f-4653-9c8d-047468b21371, the east side from the square): dark green steel under the sheds with rows of rooflights, a glass screen between blue posts over a blue band, a pale concrete wall with wide arches about 30 m apart, the names in light blue letters, a light canopy on blue posts over the walkway and a green glass lift tower in a white frame. Heights are read from proportions in that photograph and are estimates. Estimated too: the west side in the same manner, the length of the wall, columns, the deck of the walkway and what stands below it."
+}

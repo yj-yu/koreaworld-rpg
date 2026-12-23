@@ -341,7 +341,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     SM?.pf(wc,cx,cz,glass,r,h,norm,ov,roofIsGiwa);
     const ovDet = ov && ov[12] < 4 ? (5 + ov[12]) * 1e3 : 0;
     let rc = ov && ov[6] >= 0 ? os(6) : lin(palaceGate ? PALETTE[5] : rp ? rp.map(v => min(1, v * jt(hr(7, 7)))) : TB[3][k == 2 && r > .35 ? 1 + fl(rnd(round(cz), 7) * 2) : r > .7 ? 3 : 0]);
-    const W = glass && isNear ? glassB : wallB, b0w = PROFILE[12][k];
+    const W = glass ? glassB : wallB, b0w = PROFILE[12][k];
     const bay = (dm >> 12 & 255) / 10 || (glass || k == 6 && h >= 12 ? 1.6 : b0w < 0 ? -b0w : b0w * (.8 + .35 * hr(13, 13)));
     const floor = glass ? 3.8 : PROFILE[3][k], h9 = h >= 9 && h < 20;
     // 단층(3 m 이상, 30 m2 넘는) 길가 건물도 1층 가게 앞면: 위층 창 한 줄만 있으면 반쯤 묻힌 건물처럼 보였다 (왕십리동, 2026-12-12)

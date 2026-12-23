@@ -1,5 +1,6 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, cgp-gate ([JS-DIET-8] localFrame 재사용)
-import { CGP_GATE_SPEC, gridGround, orientedQuad, localFrame } from '../index.js';
+import { CGP_GATE_SPEC, localFrame } from '../index.js';
+import { gridGround, orientedQuad } from '../shapes.js';
 
 export function buildCgpGate(A) {
   const o = CGP_GATE_SPEC, ry = o.ry, ground = gridGround(o.gx, o.gz, o.gH), { P, V, box } = localFrame(A, ry);

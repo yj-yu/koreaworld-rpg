@@ -15,5 +15,5 @@
     129.35578,
     35.59288
   ],
-  "notes": "Footprint: OpenStreetMap contributors (ODbL). Terminal of 8,886 m2, moved and enlarged in December 1997: https://encykorea.aks.ac.kr/Article/E0068324 . Heights, the curved roof, facade and kerb columns are estimated. The control tower is not modelled."
+  "notes": "Own model of the Ulsan Airport terminal, 8,886 m2, December 1997 (https://encykorea.aks.ac.kr/Article/E0068324): stepped green flat roofs, eight sided tower, kerb canopy with two porches, boarding bridges. Outline from OpenStreetMap (ODbL). The outline and roof parts were read off an aerial view, which was only looked at and is not stored. Heights, glazing, wall panels and bridge lengths are estimated."
 }

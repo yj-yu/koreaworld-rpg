@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.3184992,
-    36.2523811
+    129.317822,
+    36.252131
   ],
-  "notes": "Original Blender geometry in meters, +Y up, centered footing at Y=0. Local +Z points toward the carved false door. The 2024 Korea Heritage Service designation announcement places the pagoda in front of Jeokgwangjeon and reports about 4.6 m in height, used here as the nominal height. The Academy of Korean Studies reports 5.0 m and describes the single pedestal, three soffit courses per roof, and crown seat and bowl (https://www.korea.kr/news/policyNewsView.do?newsId=148935138 and https://encykorea.aks.ac.kr/Article/E0023207). Footing width of 2.67 m, eave spans of 1.78/1.56/1.40/1.23/1.06 m, course heights, relief depths and drip-groove section are estimates. Compared the reimported GLB approach and false-door renders against the designation and Academy photographs (https://www.heritage.go.kr/unisearch/images/treasure/2024101609215600.jpg and https://www.korea.kr/newsWeb/resources/attaches/2024.10/16/11_00.jpg). Blender rays checked five eaves, three soffit courses per roof, lower two roof grooves, the raised lock and two ring pulls. Individual joints, wear and carving profiles are simplified. The manifest coordinates are an OpenStreetMap temple locator (https://www.openstreetmap.org/node/4658709590). The asset remains unplaced pending validation of footing center, courtyard grade and true bearing. See audit/regional-landmarks/pohang-bogyeongsa-pagoda.md."
+  "notes": "Original Blender geometry in meters. The 2024 Korea Heritage Service designation places the pagoda in front of Jeokgwangjeon and reports about 4.6 m in height; the Academy of Korean Studies reports 5.0 m, one pedestal, three soffit courses per roof, crown seat and bowl (https://www.korea.kr/news/policyNewsView.do?newsId=148935138 and https://encykorea.aks.ac.kr/Article/E0023207). Moved about 66 m west to the temple axis between the halls: place read from an aerial view and turn from the OpenStreetMap (ODbL) hall outlines. Estimated: footing width 2.67 m, eave spans 1.78 to 1.06 m, course heights, relief depths, drip groove. Joints, wear and carving are simplified."
 }

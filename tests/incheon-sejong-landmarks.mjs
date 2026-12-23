@@ -54,8 +54,4 @@ const icn = checkLandmark({
   id: 'incheon-airport-t1', name: '인천국제공항 제1여객터미널', enName: 'Incheon International Airport Terminal 1',
   gu: '인천 중구', h: 32, maxTris: 2000, maxBytes: 80000
 });
-const sejong = checkLandmark({
-  id: 'sejong-presidential-archives', name: '대통령기록관', enName: 'Presidential Archives',
-  gu: '세종특별자치시', h: 24, maxTris: 2000, maxBytes: 80000
-});
-console.log('[PASS] Gateway and Administrative landmarks (Incheon Airport T1, Sejong Archives)', icn, sejong);
+console.log('[PASS] Gateway landmark (Incheon Airport T1)', icn);

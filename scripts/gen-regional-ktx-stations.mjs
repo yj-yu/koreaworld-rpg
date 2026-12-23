@@ -1,6 +1,5 @@
-// 주요 지방 KTX 역사 랜드마크 2종 (부산역 KTX 역사, 대전역 철도기관사옥).
+// 부산역 KTX 역사 랜드마크. 대전역 철도기관사옥은 regional-landmarks/chungcheong/daejeon-oldtown.mjs가 만듭니다.
 // 부산역 KTX 역사: 부산 동구 중앙대로 206, 높이 약 28m (물결형 아치 지붕, 전면 유리 대합실 커튼월, 광장 캐노피).
-// 대전역 철도기관사옥: 대전 동구 중앙로 240, 지상 28층, 높이 약 150m (쌍둥이 곡면 유리 타워, 저층부, 크라운).
 // 외벽 패널 분할, 아치 곡률, 야간 조명, 치수는 공개 건축 정보에 맞춘 추정(est, approxFacade, approxDims).
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -200,68 +199,4 @@ async function buildBusanStationKtx() {
   console.log('Busan station',markHeritageGlb('busan-station-ktx',out),buckets.map(b=>b.length*2));
 }
 
-// Railway headquarters. Roof 136 m, structure 150 m and 28 storeys:
-// https://ko.wikipedia.org/wiki/철도기관_공동사옥
-// Commons Korea_Railroad_Corporation.jpg and Q20919_Daejeon_Station_A01.jpg.
-// The eastern plant core and two blade fins rise past the curved blue glazing.
-async function buildDaejeonKorailTowers() {
-  const buckets = [[], []];
-  const face = (pts, hex, lit = 0) => buckets[lit].push([pts,null,new Color(hex).toArray()]);
-  const box = (...args) => addBox(buckets,...args);
-  const steel = 0xb6c6d0, slate = 0x3d586b;
-  const section = [[-11,-20],[-7,-16],[-5,-10],[-4,-4],[-4,4],[-5,10],[-7,16],[-11,20],
-    [6,20],[13,14],[15,0],[13,-14],[6,-20]];
-  // The convex west facade faces the station square.
-  for (const side of [-1,1]) {
-    const cz=side*67; // OSM 470130745 and 470130746, estimated centre spacing
-    const point = (i,y,extra=0) => {
-      const [x,z]=section[i%section.length];
-      const u=x<0 ? -19-(11+x)*.6 : x;
-      return [u*(1+extra), y, cz+z*(1+extra)];
-    };
-    // Continuous panes. The material resolves the 28 storeys in local metres.
-    for(let i=0;i<section.length;i++){
-      const tone=i<7?0x407493:0x37607c;
-      face([point(i,0),point(i+1,0),point(i+1,136),point(i,136)],tone);
-      for(let j=4;j<28;j+=4){
-        const y=j*136/28;
-        face([point(i,y-.42,.004),point(i+1,y-.42,.004),point(i+1,y,.004),point(i,y,.004)],steel);
-      }
-    }
-    for(let i=0;i<section.length;i++){
-      face([point(i,136),point(i+1,136),[0,136,cz]],slate);
-      face([point(i,0),point(i+1,0),point(i+1,-6),point(i,-6)],slate);
-      if(i<8){
-        face([point(i,135.3,.01),point(i+1,135.3,.01),point(i+1,136,.01),point(i,136,.01)],0xfff9e3,1);
-      }
-    }
-    for(const s of [-1,1]){
-      const z=cz+s*18.6;
-      box(-14,-10,-5,150,z-1.05,z+1.05,slate);
-      box(-14.16,-13.94,8,149.6,z-.17,z+.17,steel);
-      box(-14.15,-10,149.55,150,z-1.08,z+1.08,0xebf5ff,1);
-      box(6.2,10.2,-4,144,z-1.4,z+1.4,steel);
-    }
-    box(-7,12,136,141,cz-13,cz+13,slate);
-    for(let j=-3;j<=3;j++)box(-7.5,12.5,141,141.8,cz+j*3.5-.55,cz+j*3.5+.55,steel);
-    // Curved screen conceals mechanical equipment.
-    for(let i=0;i<12;i++){
-      const screen=(k,y)=>[-8-3*Math.sin(Math.PI*k/12),y,cz-15+k*2.5];
-      const h=k=>141+5*Math.sin(Math.PI*k/12);
-      face([screen(i,136),screen(i+1,136),screen(i+1,h(i+1)),screen(i,h(i))],steel);
-    }
-  }
-  box(-17,15,-6,12,-49,49,0x466679);
-  for(let j=0;j<3;j++)box(-19,16,4*j+3.4,4*j+4,-49,49,steel);
-  for(let i=-6;i<=6;i++)box(-17.4,-17,0,11.5,i*7.8-.16,i*7.8+.16,steel);
-  box(-22,-16,4.4,5.1,-10,10,steel);
-  box(-22.1,-22,4.5,4.9,-9.8,9.8,0xf4ca88,1);
-  const out='public/models/heroes/daejeon-korail-towers.glb';
-  await exportBuckets(buckets,['DaejeonKorailTowers_panel','DaejeonKorailTowers_glow'],
-    [.54,.47,.31],out,'daejeon-korail-towers-',{ rough:.29, metal:.26 });
-  const {markHeritageGlb}=await import('./lib/heritage-watermark.mjs');
-  console.log('Daejeon towers',markHeritageGlb('daejeon-korail-towers',out));
-}
-
-if (!process.argv.includes('--daejeon-only')) await buildBusanStationKtx();
-if (!process.argv.includes('--busan-only')) await buildDaejeonKorailTowers();
+await buildBusanStationKtx();

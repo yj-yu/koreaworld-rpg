@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-buseoksa-anyangnu",
+  "kind": "landmark",
+  "name": "Buseoksa Anyangnu Pavilion (영주 부석사 안양루)",
+  "files": [
+    "models/heroes/yeongju-buseoksa-anyangnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6874078,
+    36.9987554
+  ],
+  "notes": "Buseoksa Anyangnu: two-storey gate pavilion of 3 by 2 bays with multi-arm brackets (https://encykorea.aks.ac.kr/Article/E0024295); platform heights of 4.4 and 2.3 m, stair width and slope from a survey paper (https://koreascience.kr/article/JAKO201020733088056.pdf); place and direction from OpenStreetMap (ODbL). Column spacing, storey heights, roof size, wall lengths and colours are estimated."
+}

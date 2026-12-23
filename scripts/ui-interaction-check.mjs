@@ -22,7 +22,7 @@ export async function checkWalk(page, touch) {
 
 // Tap the real toolbar entries in their shared PC / touch order, not a game API.
 export async function checkScreens(page, touch, sample) {
-  const tools = page.locator((touch ? '#mb-top' : '#topbar') + ' > .explore-tool');
+  const tools = page.locator((touch ? '#mb-top' : '#topbar') + ' > .explore-tool:not(#car-btn)'); // 25차: 데스크톱만 있는 차 단추는 순서에서 뺀다
   const press = locator => touch ? locator.tap({ timeout: 45000 }) : locator.click({ timeout: 45000 });
   const screens = [
     ['life', '#life-win .lf-x'], ['people', '#npc-drawer #ni-close'],
@@ -164,6 +164,8 @@ export async function checkJourney(page, touch, sample) {
   const wants = area => all || areas.includes(area);
   for (const area of areas) assert.ok(['all', 'home', 'phone', 'screens', 'map', 'drive'].includes(area), 'Unknown UI area ' + area);
   const menu = touch ? '#mb-menu' : '#menu-btn';
+  // An arrival banner hides the guide while it is up. It must come back.
+  await page.locator('#ui-coach.open #uc-skip').waitFor({ state: 'visible', timeout: 60000 });
   await press('#ui-coach.open #uc-skip');
   await checkWalk(page, touch);
   await page.locator('#life-pill .explore-name [data-pn]').waitFor({ timeout: 20000 });

@@ -1,0 +1,88 @@
+{
+ "hero": {
+  "id": "terminal-cheongju",
+  "name": "청주 고속버스터미널",
+  "gu": "충북 청주시",
+  "lat": 36.627609,
+  "lon": 127.431356,
+  "h": 185,
+  "exclusionRadius": 148,
+  "exclusionOutline": [
+   [
+    16.86,
+    -43.62
+   ],
+   [
+    51.93,
+    13
+   ],
+   [
+    -57.14,
+    80.56
+   ],
+   [
+    -39.76,
+    108.62
+   ],
+   [
+    -71.73,
+    128.42
+   ],
+   [
+    -90.58,
+    97.98
+   ],
+   [
+    -17.81,
+    52.91
+   ],
+   [
+    -51.4,
+    -1.33
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 51.88,
+ "meta": {
+  "id": "terminal-cheongju",
+  "r": 148,
+  "far": false,
+  "near": 3000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/terminal-cheongju.glb",
+  "ry": -1.0162,
+  "coll": [
+   [
+    -27.7,
+    27.7,
+    -36.8,
+    36.8,
+    35
+   ],
+   [
+    36.1,
+    70.9,
+    92,
+    128,
+    15
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.627609,
+  127.431356,
+  151,
+  "실제 건물 청주 고속버스터미널"
+ ],
+ "i18n": {
+  "청주 고속버스터미널": "Cheongju Express Bus Terminal",
+  "충북 청주시": "Cheongju, Chungbuk"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "airport-daegu-terminal",
+  "kind": "landmark",
+  "name": "Daegu International Airport Terminal (대구국제공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-daegu-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.63854,
+    35.89971
+  ],
+  "notes": "Position and bearing from OpenStreetMap contributors (ODbL). Terminal of 26,993 m2 opened in May 2001: https://encykorea.aks.ac.kr/Article/E0067947 . This is the middle hall only, 88 m wide; the airport code adds the side wings. Heights, the curved roof, fronts, canopy and gate stubs are estimated."
+}

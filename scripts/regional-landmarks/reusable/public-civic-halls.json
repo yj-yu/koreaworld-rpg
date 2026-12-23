@@ -52,7 +52,10 @@
   "own": {
     "civic-busan-bexco": "convention",
     "civic-busan-district-court": "court",
-    "civic-daegu-exco": "convention"
+    "civic-daegu-exco": "convention",
+    "civic-changwon-district-court": "court",
+    "civic-daegu-district-court": "court",
+    "civic-ulsan-ueco": "convention"
   },
   "landmarks": [
     {
@@ -187,70 +190,6 @@
       "category": "public-civic-hall",
       "variant": "convention",
       "hero": {
-        "id": "civic-ulsan-ueco",
-        "name": "울산 전시컨벤션센터",
-        "gu": "울산 울주군",
-        "lat": 35.5612,
-        "lon": 129.1347,
-        "h": 18.87,
-        "exclusionRadius": 28,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 68.82,
-      "meta": {
-        "id": "civic-ulsan-ueco",
-        "r": 34,
-        "far": false,
-        "near": 1700,
-        "pre": 340,
-        "ev": 680,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-convention-center.glb",
-        "ry": 0.15,
-        "scale": 1.02,
-        "coll": [
-          [
-            -23.46,
-            23.46,
-            -14.28,
-            2.04,
-            18.87
-          ],
-          [
-            -24.48,
-            -14.28,
-            2.04,
-            10.2,
-            9.69
-          ],
-          [
-            14.28,
-            24.48,
-            2.04,
-            10.2,
-            9.69
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.5612,
-        129.1347,
-        30,
-        "컨벤션센터 울산 전시컨벤션센터"
-      ],
-      "i18n": {
-        "울산 전시컨벤션센터": "Ulsan Exhibition and Convention Center",
-        "울산 울주군": "Ulju, Ulsan"
-      }
-    },
-    {
-      "category": "public-civic-hall",
-      "variant": "convention",
-      "hero": {
         "id": "civic-incheon-songdo-convensia",
         "name": "인천 송도컨벤시아",
         "gu": "인천 연수구",
@@ -309,70 +248,6 @@
       "i18n": {
         "인천 송도컨벤시아": "Incheon Songdo Convensia",
         "인천 연수구": "Yeonsu-gu, Incheon"
-      }
-    },
-    {
-      "category": "public-civic-hall",
-      "variant": "court",
-      "hero": {
-        "id": "civic-daegu-district-court",
-        "name": "대구지방법원",
-        "gu": "대구 수성구",
-        "lat": 35.86516,
-        "lon": 128.62629,
-        "h": 23.1,
-        "exclusionRadius": 25,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 55.14,
-      "meta": {
-        "id": "civic-daegu-district-court",
-        "r": 31,
-        "far": false,
-        "near": 1650,
-        "pre": 330,
-        "ev": 660,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-district-court.glb",
-        "ry": 0.08,
-        "scale": 1.05,
-        "coll": [
-          [
-            -18.38,
-            18.38,
-            -14.18,
-            -0.53,
-            23.1
-          ],
-          [
-            -22.05,
-            -13.65,
-            -1.58,
-            6.83,
-            11.55
-          ],
-          [
-            13.65,
-            22.05,
-            -1.58,
-            6.83,
-            11.55
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.86516,
-        128.62629,
-        27,
-        "지방법원 대구지방법원"
-      ],
-      "i18n": {
-        "대구지방법원": "Daegu District Court",
-        "대구 수성구": "Suseong-gu, Daegu"
       }
     },
     {
@@ -501,70 +376,6 @@
       "i18n": {
         "춘천지방법원": "Chuncheon District Court",
         "강원 춘천시": "Chuncheon, Gangwon"
-      }
-    },
-    {
-      "category": "public-civic-hall",
-      "variant": "court",
-      "hero": {
-        "id": "civic-changwon-district-court",
-        "name": "창원지방법원",
-        "gu": "경남 창원시",
-        "lat": 35.2226,
-        "lon": 128.6989,
-        "h": 22.66,
-        "exclusionRadius": 25,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 43.18,
-      "meta": {
-        "id": "civic-changwon-district-court",
-        "r": 30,
-        "far": false,
-        "near": 1650,
-        "pre": 330,
-        "ev": 660,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-district-court.glb",
-        "ry": 0.05,
-        "scale": 1.03,
-        "coll": [
-          [
-            -18.03,
-            18.03,
-            -13.91,
-            -0.52,
-            22.66
-          ],
-          [
-            -21.63,
-            -13.39,
-            -1.54,
-            6.7,
-            11.33
-          ],
-          [
-            13.39,
-            21.63,
-            -1.54,
-            6.7,
-            11.33
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.2226,
-        128.6989,
-        27,
-        "지방법원 창원지방법원"
-      ],
-      "i18n": {
-        "창원지방법원": "Changwon District Court",
-        "경남 창원시": "Changwon, Gyeongnam"
       }
     },
     {

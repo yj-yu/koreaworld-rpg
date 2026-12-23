@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-busan-dongnae",
+  "kind": "landmark",
+  "name": "Busan Dongnae Hyanggyo Confucian School (부산 동래향교)",
+  "files": [
+    "models/heroes/hyanggyo-busan-dongnae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0841752,
+    35.2076966
+  ],
+  "notes": "Halls, bay counts, roof forms and the side by side layout from https://encykorea.aks.ac.kr/Article/E0016394 and https://ko.wikipedia.org/wiki/%EB%8F%99%EB%9E%98%ED%96%A5%EA%B5%90; positions and sizes from nine OpenStreetMap roof outlines (ODbL) that match them. Estimated: heights, terrace steps, walls, joinery, colours, steles."
+}

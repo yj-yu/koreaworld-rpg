@@ -1,0 +1,19 @@
+{
+  "id": "toll-daegu-buk",
+  "kind": "landmark",
+  "name": "Bukdaegu Tollgate (북대구영업소)",
+  "files": [
+    "models/heroes/toll-daegu-buk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.58388,
+    35.911566
+  ],
+  "notes": "Canopy plan and place from OpenStreetMap (ODbL, https://www.openstreetmap.org/copyright). Shorter north part, pale parapet, sunk near-black roof on the south part, worn olive roof with cable runs on the north part and no board above the edge follow an aerial view (Esri World Imagery, looked at only). No front photo was found: face panels, blue line, letters on the face, heights, column and island places are estimated."
+}

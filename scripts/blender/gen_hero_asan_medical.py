@@ -1,500 +1,601 @@
+"""Asan Medical Center, Pungnap-dong, Seoul: east, west and new wings (Blender 4.2+, bpy).
+
+blender -b -P scripts/blender/gen_hero_asan_medical.py               writes and compresses the public GLB
+blender -b -P scripts/blender/gen_hero_asan_medical.py -- out.glb    writes a raw file for inspection
+
+Frame: metres, +X along the campus towards the north-east, +Z the forecourt
+(south-east), -Z the Han river side. The game turns it by ry = 0.8935.
+
+Read by eye from satellite pictures (Esri World Imagery, zoom 19), turned into
+this frame and corrected for the lean of the tall parts: plan of the podiums,
+the slab and stem of each tower, the lower stem of the new wing, the three
+square helipads, cooling towers, solar roofs, white roof pergolas, planted
+terraces, the long white canopy over the front walk with its two green roofs,
+and the vertical piers on the river side of the older towers. Nothing from the
+pictures is copied: both small maps are painted below.
+
+Estimates: every height (kept under the boxes in landmarks-meta.json), storey
+and bay sizes, the forecourt faces, doors, facade colours and lit windows.
+The lobby follows the game's terrain along the front walk.
+
+Five draws. Night_Glow_Warm holds every punched window: a 4 x 4 bay day map
+and a 16 x 8 bay map of lit rooms, 128 px wide and repeated. Its UV counts
+64 bays by 64 storeys, so it stays inside 0..1 and quantizes well.
 """
-scripts/blender/gen_hero_asan_medical.py, Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+from math import cos, dist, pi, sin
+from pathlib import Path
+from random import Random
+import sys
+import tempfile
 
-A33 Asan Medical Center East/West/New Wing Complex (서울아산병원 동,서관,신관 복합타워,
-Songpa-gu Pungnap-dong, 37.526881, 127.108343)
-Zero-JS GLB Hero Asset (`public/models/heroes/asan-medical.glb`) loaded via A25 GLTFLoader pipeline,
-paired with `farShapes["asan-medical"]` in `public/data/landmarks-meta.json` (`far: true`) for Han River skyline LOD.
-
-Architecture (local Three.js frame rotated by ry = +0.8935 rad matching OSM c_22_8 #2, c_23_8 #31, c_23_8 #15;
-local +X along SW->NE Han River axis, local -Z facing NW Han River / Olympic-daero, local +Z facing SE main plaza):
-  - Continuous -4.8m Rusticated Korean Granite Plinth Skirt (y = -4.8..+2.0m):
-      Cleanly grounds the full 329m 3-wing medical campus across the -3.82..+1.52m HDEM slope with zero floating,
-      with honed granite plaza steps & landscaped campus planters along the SE drop-off forecourt.
-  - East Wing (동관, SW block, cx=-113.4, h=80.2m / 18F, matching OSM c_22_8 #2):
-      Monumental H-plan curved-corner twin-slab medical tower with crisp pale-granite & white precast ribbon
-      spandrels alternating with emerald-teal medical glass bands, chamfered glass atrium bays, upper mechanical
-      crown, and rooftop octagonal H-marked yellow/white medical helipad (y=80.2..82.0m) with emerald corner
-      approach lights & rooftop aviation beacons.
-  - West Wing (서관, Center block, cx=0.0, h=57.4m / 15-16F, matching OSM c_23_8 #31):
-      Iconic bowed central glazed outpatient atrium facing SE drop-off plaza, grand cantilevered glass-and-steel
-      entrance canopy (y=6.2..7.8m clearing drop-off roadway R#48 at z=+56.6m), twin courtyard-framed ward slabs,
-      and white precast ribbon facades.
-  - New Wing (신관, NE block, cx=+114.2, h=72.1m / 15-16F, matching OSM c_23_8 #15):
-      Stepped curved-wing modern medical tower honoring OSM #15's stepped NE river corner, broad emerald-teal
-      curtain-wall bands, white horizontal sunshade fins, and rooftop penthouse with aviation beacons.
-  - Glazed Multi-Level Skybridges & Secondary Drop-Off Canopies:
-      Double-deck white-steel & emerald-glass skybridges linking East<->West and West<->New wings across the
-      12m campus corridors, plus flanking SE cantilevered drop-off canopies.
-  - 24-Hour Hospital Night Illumination (modulated by A25 TOD: 0 at noon, 0.55x sunset, 1.0x night):
-      Warm 24h ward window bands + glowing central curved atrium + illuminated skybridge corridors + canopy soffit
-      (`Night_Glow_Warm`), paired with emerald-teal medical atrium crown accents & helipad corner approach lights
-      (`Night_Glow_Signal`).
-
-5 merged PBR meshes (5 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. Granite_Precast   (roughness 0.80, metallic 0.04, non-emissive)
-  2. Medical_Glass     (roughness 0.14, metallic 0.42, non-emissive)
-  3. Hospital_Trim     (roughness 0.28, metallic 0.68, non-emissive)
-  4. Night_Glow_Warm   (roughness 0.26, metallic 0.06, warm 24h wards/atrium/skybridges/canopy, TOD-modulated)
-  5. Night_Glow_Signal (roughness 0.22, metallic 0.12, emerald medical accents & helipad TLOF lights, TOD-modulated)
-
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_hero_asan_medical.py
-"""
-import math
-import os
 import bpy
-import bmesh
+from PIL import Image, ImageDraw
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "asan-medical.glb")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hero_output import export_hero
 
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+BAY, UVN = 3.2, 64
+CREAM, CREAM2, WHITE, STONE = 'd6d2c7', 'c9c5ba', 'e6e6e2', 'a9a59c'
+SKIRT, PAVE, GREEN, REDROOF = '74767a', 'b9b4a8', '83a68f', '85584a'
+GRASS, TREES, SOLAR = '66704a', ('46552f', '54633a', '5f6236', '4d5a38', '6a5238'), '3c4552'
+GLASS, FRAME, DARK, GREY = '35484f', '8d969b', '3f474d', '9aa1a4'
+# Ground beside the forecourt walk, from the game's terrain tile (x, y).
+WALK = [(-170, -.8), (-150, -.8), (-130, -1), (-120, -2.2), (-110, -3.4), (-90, -3.7), (-70, -2.6), (-57, -1.5),
+        (-40, -.7), (-20, -.7), (0, -1.1), (20, -1.4), (90, -1.0), (110, -.7), (130, -1.1), (150, -1.4), (170, -1.4)]
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def ground(x):
+    for (a, h), (b, k) in zip(WALK, WALK[1:]):
+        if x <= b:
+            return h + (k-h)*max(0, x-a)/(b-a)
+    return WALK[-1][1]
 
 
-# ── Curated Asan Medical Center Palette ──────────────────────────────────────
-GRANITE_SKIRT  = 0x73777d  # Deep Korean granite retaining plinth skirt (-4.8m)
-GRANITE_PALE   = 0xc9c6be  # Warm pale Korean granite podium & base piers
-PRECAST_WHITE  = 0xe4e6e8  # Crisp architectural white precast ribbon facade
-PRECAST_CREAM  = 0xd7d8d6  # Subtle warm-ivory spandrel variation
-ROOF_DECK      = 0x6f767d  # Clean hospital rooftop mechanical deck
-HELIPAD_SLAB   = 0x525a62  # Dark asphalt-concrete helipad pad surface
-HELIPAD_YELLOW = 0xe8b824  # Bold safety-yellow helipad ring
-HELIPAD_WHITE  = 0xf2f4f6  # Crisp white medical H marking
-GARDEN_GREEN   = 0x3b6f4a  # Campus plaza greenery planters
-
-GLASS_TEAL     = 0x3f7b82  # Signature emerald-teal medical curtain wall
-GLASS_DEEP     = 0x2d5e66  # Deeper blue-teal reflection band
-GLASS_ATRIUM   = 0x589aa0  # Bright crystal-teal curved lobby & skybridge glass
-GLASS_CANOPY   = 0x68adb2  # Laminated emerald-tinted entrance canopy glass
-
-METAL_WHITE    = 0xdbe1e6  # Painted white-steel skybridge & canopy trusses
-METAL_ALUM     = 0xa4b0ba  # Brushed aluminum window mullions & louvers
-METAL_DARK     = 0x3d4852  # Dark rooftop mechanical louver screens
-
-EM_HELIPAD_GRN = 0x36e6a2  # Helipad corner emerald TLOF approach light (day lens)
-EM_BEACON_RED  = 0xe84236  # Rooftop aviation beacon housing (day lens)
+def lit_rooms():
+    """Wards share light in runs of two to four rooms. True where a room is lit."""
+    r, rows = Random(7), []
+    for _ in range(8):
+        row = []
+        while len(row) < 16:
+            row += [r.random() < .56]*r.randint(1, 4)
+        rows.append(row[:16])
+    return rows
 
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
+LIT = lit_rooms()
 
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
 
-    def quad(self, p0, p1, p2, p3, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2, p3)]
-        try:
-            f = self.bm.faces.new(vs)
-            f.smooth = smooth
-        except ValueError:
-            pass
+def maps(folder):
+    r = Random(3)
+    day = Image.new('RGB', (128, 128), '#dcdad4')
+    d = ImageDraw.Draw(day)
+    for j in range(4):
+        for i in range(4):
+            x, y = 32*i, 32*j
+            d.line((x, y+31, x+31, y+31), '#b9b6af')
+            d.rectangle((x+5, y+2, x+26, y+22), '#30383c')
+            for k in range(18):
+                t = k/17
+                c = tuple(round(a+(b-a)*t) for a, b in zip((112, 136, 146), (54, 72, 79)))
+                d.line((x+7, y+4+k, x+24, y+4+k), c)
+            d.rectangle((x+7, y+4, x+24, y+5), '#33434a')
+            blind = r.choice((0, 0, 3, 5, 8))
+            if blind:
+                side = r.choice((7, 16))
+                d.rectangle((x+side, y+5, x+side+8, y+5+blind), '#a9aca6')
+            d.line((x+15, y+4, x+15, y+21), '#a7acac')
+            d.line((x+16, y+4, x+16, y+21), '#59646a')
+            d.line((x+7, y+16, x+24, y+16), '#8f989a')
+            d.line((x+4, y+23, x+27, y+23), '#f0eee8')
+            d.line((x+4, y+24, x+27, y+24), '#a19e97')
+    night = Image.new('RGB', (128, 64), '#020305')
+    n = ImageDraw.Draw(night)
+    for j, row in enumerate(LIT):
+        for i, on in enumerate(row):
+            x, y = 8*i, 8*j
+            if on:
+                top, low = r.choice((('#f7e3b8', '#c9a873'), ('#f4ead2', '#b9aa8a'), ('#dfe9ea', '#93a3a8')))
+                n.rectangle((x+2, y+1, x+6, y+5), low)
+                n.line((x+2, y+1, x+6, y+1), top)
+                n.line((x+4, y+2, x+4, y+5), '#6d6350')
+            else:
+                n.rectangle((x+2, y+1, x+6, y+5), '#0a1016')
+    day.save(folder/'day.png')
+    night.convert('P', palette=Image.Palette.ADAPTIVE, colors=32).save(folder/'night.png', optimize=True)
 
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        x0, x1, z0, z1 = cx - hx, cx + hx, cz - hz, cz + hz
-        self.quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), hex_c, shade * 1.00)
-        self.quad((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0), hex_c, shade * 0.94)
-        self.quad((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0), hex_c, shade * 0.89)
-        self.quad((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1), hex_c, shade * 0.96)
-        if cap_top:
-            self.quad((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0), hex_c, shade * 1.05)
-        if cap_bot:
-            self.quad((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1), hex_c, shade * 0.78)
 
-    def chamfer_ring(self, cx, cz, hx, hz, ch, y):
-        pts2d = [
-            (cx - hx + ch, cz + hz), (cx + hx - ch, cz + hz),
-            (cx + hx,      cz + hz - ch), (cx + hx,      cz - hz + ch),
-            (cx + hx - ch, cz - hz), (cx - hx + ch, cz - hz),
-            (cx - hx,      cz - hz + ch), (cx - hx,      cz + hz - ch),
-        ]
-        return [(x, y, z) for x, z in pts2d]
+class Part:
+    def __init__(self, name, rough, metal, glow=None, strength=1.0):
+        self.name, self.rough, self.metal, self.glow, self.strength = name, rough, metal, glow, strength
+        self.v, self.f, self.c, self.uv = [], [], [], []
 
-    def loft_rings(self, r0, r1, hex_c, shade=1.0, cap_top=False, smooth=False):
-        n = len(r0)
-        for i in range(n):
-            j = (i + 1) % n
-            ang = (i / n) * math.tau
-            fshade = 0.90 + 0.12 * math.cos(ang - 0.5)
-            self.quad(r0[i], r0[j], r1[j], r1[i], hex_c, shade * fshade, smooth=smooth)
-        if cap_top:
-            cx = sum(p[0] for p in r1) / n
-            cy = sum(p[1] for p in r1) / n
-            cz = sum(p[2] for p in r1) / n
-            c = hex_rgb(hex_c, shade * 1.05)
-            ct = self._v((cx, cy, cz), (c[0], c[1], c[2], 1.0))
-            vs = [self._v(p, (c[0], c[1], c[2], 1.0)) for p in r1]
-            for i in range(n):
-                j = (i + 1) % n
-                try:
-                    self.bm.faces.new((ct, vs[i], vs[j]))
-                except ValueError:
-                    pass
+    def quad(self, a, b, c, d, color, shade=1.0, uv=None):
+        i = len(self.v)
+        self.v += [(x, -z, y) for x, y, z in (a, b, c, d)]
+        self.f.append((i, i+1, i+2, i+3))
+        self.c += [tuple(min(1, int(color[k:k+2], 16)/255*shade) for k in (0, 2, 4)) + (1,)]*4
+        if self.glow == 'maps':
+            self.uv += uv
 
-    def oct_prism(self, cx, cz, hx, hz, ch, y0, y1, hex_c, shade=1.0, cap_top=True):
-        r0 = self.chamfer_ring(cx, cz, hx, hz, ch, y0)
-        r1 = self.chamfer_ring(cx, cz, hx, hz, ch, y1)
-        self.loft_rings(r0, r1, hex_c, shade, cap_top=cap_top)
+    def tri(self, a, b, c, color, shade=1.0):
+        i = len(self.v)
+        self.v += [(x, -z, y) for x, y, z in (a, b, c)]
+        self.f.append((i, i+1, i+2))
+        self.c += [tuple(min(1, int(color[k:k+2], 16)/255*shade) for k in (0, 2, 4)) + (1,)]*3
 
-    def cylinder(self, cx, cz, r0, r1, y0, y1, segs, hex_c, shade=1.0, cap_top=True, smooth=True):
-        ring0, ring1 = [], []
-        for i in range(segs):
-            a = (i / segs) * math.tau
-            ca, sa = math.cos(a), math.sin(a)
-            ring0.append((cx + ca * r0, y0, cz + sa * r0))
-            ring1.append((cx + ca * r1, y1, cz + sa * r1))
-        self.loft_rings(ring0, ring1, hex_c, shade, cap_top=cap_top, smooth=smooth)
+    def wall(self, a, b, y0, y1, color, shade=1.0, uv=None, y0b=None):
+        """Outside is on the right of a -> b seen from above with +Z down."""
+        self.quad((a[0], y0, a[1]), (b[0], y0 if y0b is None else y0b, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1]), color, shade, uv)
 
-    def curved_bow(self, cx, cz, rx, rz, y0, y1, segs, hex_c, shade=1.0, cap_top=True):
-        """Half-elliptical bowed facade projecting toward +Z."""
-        ring0, ring1 = [], []
-        for i in range(segs + 1):
-            a = math.pi * (i / segs)  # 0 (+X) -> pi/2 (+Z) -> pi (-X)
-            px = cx + math.cos(a) * rx
-            pz = cz + math.sin(a) * rz
-            ring0.append((px, y0, pz))
-            ring1.append((px, y1, pz))
-        for i in range(segs):
-            fshade = 0.92 + 0.10 * math.sin(math.pi * (i + 0.5) / segs)
-            self.quad(ring0[i + 1], ring0[i], ring1[i], ring1[i + 1], hex_c, shade * fshade, smooth=True)
-        if cap_top:
-            c = hex_rgb(hex_c, shade * 1.05)
-            ct = self._v((cx, y1, cz), (c[0], c[1], c[2], 1.0))
-            vs = [self._v(p, (c[0], c[1], c[2], 1.0)) for p in ring1]
-            for i in range(segs):
-                try:
-                    self.bm.faces.new((ct, vs[i + 1], vs[i]))
-                except ValueError:
-                    pass
+    def flat(self, x0, x1, z0, z1, y, color, shade=1.0, down=False):
+        p = (x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)
+        self.quad(*(p[::-1] if down else p), color, shade)
 
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces)
+    def box(self, x0, x1, z0, z1, y0, y1, color, shade=1.0, top=True, bottom=False, sides='snew'):
+        if 's' in sides:
+            self.wall((x0, z1), (x1, z1), y0, y1, color, shade)
+        if 'n' in sides:
+            self.wall((x1, z0), (x0, z0), y0, y1, color, shade)
+        if 'e' in sides:
+            self.wall((x1, z1), (x1, z0), y0, y1, color, shade)
+        if 'w' in sides:
+            self.wall((x0, z0), (x0, z1), y0, y1, color, shade)
+        if top:
+            self.flat(x0, x1, z0, z1, y1, color, shade)
+        if bottom:
+            self.flat(x0, x1, z0, z1, y0, color, shade*.8, True)
+
+    def make(self, folder):
         mesh = bpy.data.meshes.new(self.name)
-        self.bm.verts.ensure_lookup_table()
-        cols = [self.vcols.get(v, (0.5, 0.5, 0.5, 1.0)) for v in self.bm.verts]
-        self.bm.to_mesh(mesh)
-        self.bm.free()
-
-        col_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
-        for vi, rgba in enumerate(cols):
-            col_attr.data[vi].color = rgba
-        mesh.color_attributes.active_color = col_attr
-
-        mat = bpy.data.materials.new(name=self.name)
+        mesh.from_pydata(self.v, [], self.f)
+        col = mesh.color_attributes.new(name='Color', type='BYTE_COLOR', domain='CORNER')
+        for c, item in zip(self.c, col.data):
+            item.color_srgb = c
+        mesh.color_attributes.active_color = col
+        mat = bpy.data.materials.new(self.name)
         mat.use_nodes = True
+        mat.use_backface_culling = True
         nt = mat.node_tree
-        bsdf = nt.nodes.get("Principled BSDF")
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        vc = nt.nodes.new("ShaderNodeVertexColor")
-        vc.layer_name = "Color"
-        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
-        if self.emissive_rgb is not None:
-            bsdf.inputs["Emission Color"].default_value = (*self.emissive_rgb, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
+        p = nt.nodes['Principled BSDF']
+        p.inputs['Roughness'].default_value, p.inputs['Metallic'].default_value = self.rough, self.metal
+        vc = nt.nodes.new('ShaderNodeVertexColor')
+        vc.layer_name = 'Color'
+        if self.glow == 'maps':
+            layer = mesh.uv_layers.new(name='UVMap')
+            for uv, item in zip(self.uv, layer.data):
+                item.uv = uv
+            for key, tu, tv in (('day', UVN/4, UVN/4), ('night', UVN/16, UVN/8)):
+                uvn, mp, im = (nt.nodes.new('ShaderNode'+k) for k in ('UVMap', 'Mapping', 'TexImage'))
+                uvn.uv_map = 'UVMap'
+                mp.inputs['Scale'].default_value = (tu, tv, 1)
+                im.image = bpy.data.images.load(str(folder/(key+'.png')))
+                nt.links.new(uvn.outputs['UV'], mp.inputs['Vector'])
+                nt.links.new(mp.outputs['Vector'], im.inputs['Vector'])
+                if key == 'day':
+                    mix = nt.nodes.new('ShaderNodeMix')
+                    mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+                    mix.inputs[0].default_value = 1
+                    nt.links.new(im.outputs['Color'], mix.inputs[6])
+                    nt.links.new(vc.outputs['Color'], mix.inputs[7])
+                    nt.links.new(mix.outputs[2], p.inputs['Base Color'])
+                else:
+                    nt.links.new(im.outputs['Color'], p.inputs['Emission Color'])
+            p.inputs['Emission Strength'].default_value = self.strength
+        else:
+            nt.links.new(vc.outputs['Color'], p.inputs['Base Color'])
+            if self.glow:
+                p.inputs['Emission Color'].default_value = (*self.glow, 1)
+                p.inputs['Emission Strength'].default_value = self.strength
         mesh.materials.append(mat)
-
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.collection.objects.link(obj)
-        return obj
 
 
-def add_ward_slab(stone, glass, trim, em_warm, cx, cz, w, d, y0, y1, n_bands, seed=0):
-    """Hospital ward slab with chamfered corners, white precast horizontal ribbons, emerald glass & 24h ward glow."""
-    hx, hz = w * 0.5, d * 0.5
-    ch = min(4.2, w * 0.08, d * 0.16)
-    # Recessed emerald-teal glass core
-    glass.oct_prism(cx, cz, hx - 0.5, hz - 0.5, max(1.0, ch - 0.3), y0, y1, GLASS_TEAL, 0.98, cap_top=False)
-    # Top roof deck slab
-    stone.oct_prism(cx, cz, hx, hz, ch, y1 - 1.1, y1, PRECAST_WHITE, 1.04, cap_top=True)
-    stone.oct_prism(cx, cz, hx - 1.6, hz - 1.6, max(1.0, ch - 1.0), y1, y1 + 0.45, ROOF_DECK, 0.95, cap_top=True)
-
-    # Crisp horizontal white precast ribbon spandrels alternating with emerald-teal glass bands
-    step = (y1 - 1.4 - y0) / n_bands
-    for i in range(n_bands):
-        fy = y0 + i * step
-        sp_h = step * 0.44
-        col = PRECAST_WHITE if (i % 2 == 0) else PRECAST_CREAM
-        stone.oct_prism(cx, cz, hx + 0.15, hz + 0.15, ch, fy, fy + sp_h, col, 1.02, cap_top=(i == n_bands - 1))
-
-        # Staggered 24h hospital ward illumination quads (natural daytime glass color, warm glow at night)
-        wy0 = fy + sp_h + 0.14
-        wy1 = wy0 + step * 0.40
-        for side in (-1.0, 1.0):
-            fz = cz + side * (hz - 0.34)
-            for seg in range(3):
-                if ((i * 7 + seg * 3 + seed + (1 if side > 0 else 0)) % 5) == 0:
-                    continue  # realistic 80% lit 24h hospital ward rhythm
-                sx = cx + (seg - 1) * (w * 0.28)
-                shw = w * 0.11
-                if side > 0:
-                    em_warm.quad((sx - shw, wy0, fz), (sx + shw, wy0, fz),
-                                 (sx + shw, wy1, fz), (sx - shw, wy1, fz), GLASS_TEAL, 0.98)
-                else:
-                    em_warm.quad((sx + shw, wy0, fz), (sx - shw, wy0, fz),
-                                 (sx - shw, wy1, fz), (sx + shw, wy1, fz), GLASS_TEAL, 0.94)
-
-    # Architectural vertical precast/aluminum corner & center piers
-    pier_xs = [cx - hx + ch + 1.0, cx, cx + hx - ch - 1.0]
-    for px in pier_xs:
-        for side in (-1.0, 1.0):
-            trim.box(px, y0, cz + side * (hz + 0.05), 1.45, y1 - y0, 0.85, METAL_WHITE, 1.02, cap_top=False)
+stone = Part('Granite_Precast', .82, .02)
+glass = Part('Medical_Glass', .16, .35)
+trim = Part('Hospital_Trim', .42, .35)
+win = Part('Night_Glow_Warm', .34, .08, 'maps', 1.15)
+sig = Part('Night_Glow_Signal', .4, .05, (.24, .94, .76), 1.4)
+rng = Random(11)
 
 
-def add_helipad(stone, trim, em_warm, em_sig, cx, cz, y_base):
-    """Rooftop octagonal yellow/white H-marked medical helipad with corner emerald TLOF lights & beacons."""
-    r_pad = 12.2
-    # Raised structural steel support frame
-    trim.cylinder(cx, cz, r_pad * 0.86, r_pad * 0.92, y_base, y_base + 1.15, 8, METAL_DARK, 0.92, cap_top=False, smooth=False)
-    # Dark asphalt-concrete helipad landing deck
-    stone.cylinder(cx, cz, r_pad, r_pad, y_base + 1.15, y_base + 1.65, 12, HELIPAD_SLAB, 0.96, cap_top=True, smooth=False)
-    # Safety-yellow perimeter ring (8 segments around r=9.4..10.6m)
-    y_mk = y_base + 1.68
-    segs = 12
-    for i in range(segs):
-        a0 = (i / segs) * math.tau
-        a1 = ((i + 1) / segs) * math.tau
-        r_in, r_out = 8.4, 9.5
-        p0 = (cx + math.cos(a0) * r_in,  y_mk, cz + math.sin(a0) * r_in)
-        p1 = (cx + math.cos(a1) * r_in,  y_mk, cz + math.sin(a1) * r_in)
-        p2 = (cx + math.cos(a1) * r_out, y_mk, cz + math.sin(a1) * r_out)
-        p3 = (cx + math.cos(a0) * r_out, y_mk, cz + math.sin(a0) * r_out)
-        stone.quad(p0, p1, p2, p3, HELIPAD_YELLOW, 1.06)
-    # Bold white/yellow H marking in center
-    stone.box(cx - 2.6, y_base + 1.65, cz, 1.35, 0.12, 8.6, HELIPAD_WHITE, 1.08)
-    stone.box(cx + 2.6, y_base + 1.65, cz, 1.35, 0.12, 8.6, HELIPAD_WHITE, 1.08)
-    stone.box(cx,       y_base + 1.65, cz, 5.4,  0.12, 1.4, HELIPAD_WHITE, 1.08)
-
-    # Canted perimeter safety-net apron bars + 8 emerald TLOF corner approach lights
-    for i in range(8):
-        a = (i / 8.0) * math.tau + math.pi / 8.0
-        lx = cx + math.cos(a) * (r_pad - 0.5)
-        lz = cz + math.sin(a) * (r_pad - 0.5)
-        trim.box(lx, y_base + 1.65, lz, 0.55, 0.45, 0.55, METAL_ALUM, 1.00)
-        em_sig.box(lx, y_base + 2.10, lz, 0.65, 0.42, 0.65, EM_HELIPAD_GRN, 1.12)
-
-    # Twin crimson rooftop aviation obstruction beacons flanking helipad
-    for sx in (-16.0, 16.0):
-        trim.box(cx + sx, y_base, cz, 0.45, 2.8, 0.45, METAL_ALUM, 1.00)
-        em_warm.box(cx + sx, y_base + 2.8, cz, 0.85, 0.85, 0.85, EM_BEACON_RED, 1.10)
+def uv_run(bays, floors):
+    """Offset each face on whole bays so rooms differ but frames still line up."""
+    i, j = rng.randrange(0, UVN-bays-1) if bays < UVN-1 else 0, rng.randrange(0, UVN-floors-1)
+    a, b, c, d = i/UVN, (i+bays)/UVN, j/UVN, (j+floors)/UVN
+    return [(a, c), (b, c), (b, d), (a, d)]
 
 
-def add_dropoff_canopy(stone, glass, trim, em_warm, em_sig, cx, z_wall, z_out, w, y_deck=6.4, is_main=False):
-    """Grand cantilevered glass & white-steel hospital drop-off canopy clearing the driveway beneath."""
-    d = z_out - z_wall
-    cz = (z_wall + z_out) * 0.5
-    # Slim white-steel fascia beam & laminated emerald-glass roof slab
-    trim.box(cx, y_deck, cz, w, 0.72, d, METAL_WHITE, 1.06, cap_top=True, cap_bot=True)
-    glass.box(cx, y_deck + 0.72, cz, w - 1.2, 0.28, d - 1.0, GLASS_CANOPY, 1.04)
-    # Warm soffit downlight strip under canopy
-    em_warm.box(cx, y_deck - 0.18, cz, w - 3.0, 0.18, d * 0.48, PRECAST_WHITE, 1.02, cap_top=False, cap_bot=True)
-    # Signature emerald medical fascia LED line on front edge (+Z)
-    if is_main:
-        em_sig.box(cx, y_deck + 0.15, z_out + 0.08, w - 0.8, 0.36, 0.18, GLASS_ATRIUM, 1.06)
-    # Support columns strictly at outer island z_out - 0.7m (keeps driveway z_wall+1..z_out-1.5 open!)
-    n_cols = 4 if is_main else 2
-    for i in range(n_cols):
-        t = (i / (n_cols - 1)) - 0.5 if n_cols > 1 else 0.0
-        px = cx + t * (w - 4.0)
-        stone.box(px, -4.8, z_out - 0.65, 1.05, 6.4, 1.05, GRANITE_PALE, 0.98)
-        trim.box(px, 1.6, z_out - 0.65, 0.72, y_deck - 1.6, 0.72, METAL_WHITE, 1.04)
+def lit_pane():
+    """The clear part of one lit room, for lobbies without punched frames."""
+    while True:
+        i, j = rng.randrange(16), rng.randrange(8)
+        if LIT[j][i]:
+            a, b, c, d = i+.28, i+.45, 7-j+.36, 7-j+.80
+            return [(a/UVN, c/UVN), (b/UVN, c/UVN), (b/UVN, d/UVN), (a/UVN, d/UVN)]
 
 
-def add_skybridge(glass, trim, em_warm, x0, x1, cz, y0, h, d):
-    """Glazed multi-story medical skybridge linking hospital wings."""
-    cx = (x0 + x1) * 0.5
-    w = x1 - x0 + 1.6  # embed slightly into both wings
-    # Structural white-steel bottom deck & top roof beams
-    trim.box(cx, y0, cz, w, 0.85, d + 0.6, METAL_WHITE, 1.02, cap_top=True, cap_bot=True)
-    trim.box(cx, y0 + h - 0.75, cz, w, 0.85, d + 0.6, METAL_WHITE, 1.06, cap_top=True)
-    # Panoramic emerald-teal skybridge glazing
-    glass.box(cx, y0 + 0.85, cz, w - 0.4, h - 1.60, d, GLASS_ATRIUM, 1.02, cap_top=False)
-    # Luminous warm interior ceiling band visible at night
-    em_warm.box(cx, y0 + h - 1.85, cz, w - 1.2, 0.95, d + 0.12, GLASS_ATRIUM, 1.00, cap_top=False)
-    # Vertical white-steel truss mullions along bridge span
-    for m in (-0.30, 0.0, 0.30):
-        trim.box(cx + m * (x1 - x0), y0 + 0.85, cz, 0.48, h - 1.60, d + 0.32, METAL_WHITE, 1.04)
+def along(a, b, t, out=0.0):
+    """Point t metres from a towards b, moved outwards."""
+    n = dist(a, b)
+    ux, uz = (b[0]-a[0])/n, (b[1]-a[1])/n
+    return a[0]+ux*t-uz*out, a[1]+uz*t+ux*out
 
 
-def build_campus(stone, glass, trim, em_warm, em_sig):
-    """Build all 3 linked Asan Medical Center wings, plinth skirts, skybridges, canopies & helipad."""
-    # ── 1. CONTINUOUS -4.8m GRANITE PLINTH SKIRT & CAMPUS PODIUMS (y = -4.8..+18.0m) ──
-    # East Wing (동관, SW block: localX = -164.0..-62.8, localZ = -50.2..+51.6)
-    stone.box(-113.4, -4.8,  0.7, 101.2, 6.8, 101.8, GRANITE_SKIRT, 0.94)
-    stone.box(-113.4,  2.0,  0.7, 100.6, 1.0, 101.0, GRANITE_PALE,  1.04)
-    # West Wing (서관, Center block: localX = -51.0..+51.0, localZ = -50.5..+52.4)
-    stone.box(   0.0, -4.8,  0.9, 102.0, 6.8, 102.9, GRANITE_SKIRT, 0.95)
-    stone.box(   0.0,  2.0,  0.9, 101.2, 1.0, 102.0, GRANITE_PALE,  1.05)
-    # New Wing (신관, NE block: localX = +64.0..+164.5, stepped NE river corner matching OSM #15)
-    stone.box( 114.2, -4.8, 15.0, 100.5, 6.8,  77.6, GRANITE_SKIRT, 0.94)
-    stone.box(  98.2, -4.8, -33.5, 68.5, 6.8,  22.5, GRANITE_SKIRT, 0.93)
-    stone.box( 114.2,  2.0, 15.0,  99.6, 1.0,  76.8, GRANITE_PALE,  1.04)
-    stone.box(  98.2,  2.0, -33.5, 67.6, 1.0,  22.0, GRANITE_PALE,  1.03)
-
-    # Low campus granite connectors linking bases beneath skybridges (clears driveway)
-    stone.box(-56.9, -4.8, -34.0, 13.0, 6.8, 28.0, GRANITE_SKIRT, 0.92)
-    stone.box(-56.9, -4.8,  22.0, 13.0, 6.8, 36.0, GRANITE_SKIRT, 0.92)
-    stone.box( 57.5, -4.8, -16.0, 14.0, 6.8, 24.0, GRANITE_SKIRT, 0.92)
-    stone.box( 57.5, -4.8,  24.0, 14.0, 6.8, 28.0, GRANITE_SKIRT, 0.92)
-
-    # Landscaped hospital forecourt planters along SE facade
-    for px in (-145.0, -82.0, -34.0, 34.0, 82.0, 142.0):
-        stone.box(px, 2.0, 51.6, 18.0, 1.1, 3.2, GRANITE_PALE, 1.00)
-        stone.box(px, 3.1, 51.6, 16.6, 0.55, 2.2, GARDEN_GREEN, 1.04)
-
-    # ── 2. 4-STORY OUTPATIENT PODIUMS (y = 3.0..18.0m) ──
-    for cx, cz, w, d in ((-113.4, 0.7, 99.0, 99.6), (0.0, 0.9, 100.0, 100.4), (114.2, 15.0, 98.0, 75.4)):
-        glass.oct_prism(cx, cz, w * 0.5 - 0.5, d * 0.5 - 0.5, 4.0, 3.0, 18.0, GLASS_ATRIUM, 0.98, cap_top=False)
-        for fy in (3.0, 7.6, 12.6, 16.8):
-            stone.oct_prism(cx, cz, w * 0.5, d * 0.5, 4.2, fy, fy + (1.3 if fy > 15 else 1.1),
-                            GRANITE_PALE if fy < 6 else PRECAST_WHITE, 1.03, cap_top=(fy > 15))
-        # Warm glowing 1-2F hospital outpatient lobbies along SE (+Z) & NW (-Z)
-        em_warm.box(cx, 4.4, cz + d * 0.5 - 0.32, w * 0.72, 2.8, 0.28, GLASS_ATRIUM, 0.98, cap_top=False)
-        em_warm.box(cx, 9.0, cz + d * 0.5 - 0.32, w * 0.64, 2.6, 0.28, GLASS_ATRIUM, 0.96, cap_top=False)
-        em_warm.box(cx, 4.4, cz - d * 0.5 + 0.32, w * 0.66, 2.6, 0.28, GLASS_ATRIUM, 0.94, cap_top=False)
-
-    # New Wing NW podium extension (y = 3.0..18.0m)
-    glass.box(98.2, 3.0, -33.5, 66.0, 15.0, 21.0, GLASS_ATRIUM, 0.96, cap_top=False)
-    for fy in (3.0, 7.6, 12.6, 16.8):
-        stone.box(98.2, fy, -33.5, 67.2, 1.25, 22.0, PRECAST_WHITE, 1.02, cap_top=(fy > 15))
-
-    # ── 3. EAST WING (동관, SW block, 18F / 80.2m, Tallest Flagship Medical Tower) ──
-    # North (Han River-facing) & South (Plaza-facing) curved-corner ward slabs
-    add_ward_slab(stone, glass, trim, em_warm, -113.4, -25.0, 94.0, 32.0, 18.0, 76.0, n_bands=9, seed=1)
-    add_ward_slab(stone, glass, trim, em_warm, -113.4,  26.0, 94.0, 32.0, 18.0, 72.0, n_bands=8, seed=2)
-    # Central glazed elevator & atrium core linking north/south ward slabs (creates natural lightwells!)
-    glass.box(-113.4, 18.0, 0.5, 44.0, 56.0, 22.0, GLASS_DEEP, 0.98, cap_top=False)
-    for fy in (28.0, 42.0, 56.0, 70.0):
-        trim.box(-113.4, fy, 0.5, 45.2, 1.1, 23.0, METAL_WHITE, 1.04)
-    stone.box(-113.4, 74.0, 0.5, 44.8, 3.8, 22.6, PRECAST_WHITE, 1.04)
-    # Upper mechanical crown parapet & louver screen on North slab (y=76..80.2m)
-    stone.oct_prism(-113.4, -25.0, 44.5, 14.5, 3.5, 76.0, 79.4, PRECAST_WHITE, 1.04, cap_top=True)
-    trim.box(-113.4, 76.4, -25.0, 62.0, 2.8, 29.4, METAL_DARK, 0.90, cap_top=False)
-    stone.box(-113.4, 72.0, 26.0, 46.0, 4.2, 18.0, PRECAST_CREAM, 1.02)
-    # Signature emerald medical crown accent stripe on East Wing Han River facade
-    em_sig.box(-113.4, 78.6, -40.8, 72.0, 0.65, 0.35, GLASS_ATRIUM, 1.05)
-    em_sig.box(-113.4, 71.2,  42.2, 72.0, 0.65, 0.35, GLASS_ATRIUM, 1.05)
-    # Iconic Rooftop Medical Helipad (y=80.2m crown)
-    add_helipad(stone, trim, em_warm, em_sig, -113.4, -25.0, 79.4)
-
-    # ── 4. WEST WING (서관, Center block, 15-16F / 57.4m + Bowed Central Atrium) ──
-    add_ward_slab(stone, glass, trim, em_warm, 0.0, -25.0, 94.0, 31.0, 18.0, 54.5, n_bands=6, seed=3)
-    add_ward_slab(stone, glass, trim, em_warm, 0.0,  26.0, 94.0, 31.0, 18.0, 54.5, n_bands=6, seed=4)
-    # Central glazed atrium spine & skylight roof
-    glass.box(0.0, 18.0, 0.5, 50.0, 34.0, 23.0, GLASS_ATRIUM, 1.02, cap_top=True)
-    trim.box(0.0, 52.0, 0.5, 51.0, 1.0, 24.0, METAL_WHITE, 1.06)
-    # Rooftop mechanical penthouses (reaching 57.4m)
-    stone.box(0.0, 54.5, -25.0, 48.0, 2.9, 16.0, PRECAST_WHITE, 1.03)
-    stone.box(0.0, 54.5,  26.0, 48.0, 2.9, 16.0, PRECAST_WHITE, 1.03)
-    em_sig.box(0.0, 53.8, -40.6, 68.0, 0.58, 0.35, GLASS_ATRIUM, 1.04)
-
-    # Iconic Bowed Central Entrance Atrium Pavilion on SE Plaza (+Z, matching OSM #31 curve!)
-    glass.curved_bow(0.0, 48.5, 16.0, 6.2, 3.0, 24.0, segs=8, hex_c=GLASS_ATRIUM, shade=1.04, cap_top=True)
-    # Flush proud glazed atrium light bands between horizontal steel trim rings (seamless teal by day, warm glow at night!)
-    for y0_a, y1_a in ((4.0, 8.4), (10.2, 14.4), (16.2, 20.4)):
-        em_warm.curved_bow(0.0, 48.5, 16.08, 6.28, y0_a, y1_a, segs=8, hex_c=GLASS_ATRIUM, shade=1.02, cap_top=False)
-    for fy in (9.0, 15.0, 21.0, 23.8):
-        trim.curved_bow(0.0, 48.5, 16.4, 6.5, fy, fy + 0.65, segs=8, hex_c=METAL_WHITE, shade=1.06, cap_top=(fy > 22))
-    em_sig.curved_bow(0.0, 48.5, 16.5, 6.6, 23.2, 23.8, segs=8, hex_c=GLASS_ATRIUM, shade=1.08, cap_top=False)
-
-    # ── 5. NEW WING (신관, NE block, 15-16F / 72.1m, Stepped Curved-Wing Modern Tower) ──
-    add_ward_slab(stone, glass, trim, em_warm, 114.2,  31.0, 92.0, 32.0, 18.0, 68.5, n_bands=8, seed=5)
-    add_ward_slab(stone, glass, trim, em_warm,  98.5, -18.5, 64.0, 34.0, 18.0, 68.5, n_bands=8, seed=6)
-    # Stepped NE panoramic curved glass wing connecting north & south New Wing blocks
-    glass.box(118.0, 18.0, 6.0, 68.0, 47.0, 24.0, GLASS_TEAL, 1.00, cap_top=True)
-    for fy in (26.0, 36.0, 46.0, 56.0, 64.8):
-        stone.box(118.0, fy, 6.0, 69.2, 1.15, 25.0, PRECAST_WHITE, 1.03, cap_top=(fy > 62))
-    # Rooftop mechanical crown & twin aviation beacons (72.1m)
-    stone.box(114.2, 68.5, 31.0, 52.0, 3.6, 18.0, PRECAST_WHITE, 1.04)
-    stone.box( 98.5, 68.5, -18.5, 38.0, 3.6, 18.0, PRECAST_WHITE, 1.03)
-    em_sig.box(114.2, 67.8, 47.2, 66.0, 0.62, 0.35, GLASS_ATRIUM, 1.05)
-    for bx, bz in ((90.0, -32.0), (138.0, 42.0)):
-        trim.box(bx, 72.1, bz, 0.42, 2.4, 0.42, METAL_ALUM, 1.00)
-        em_warm.box(bx, 74.5, bz, 0.80, 0.80, 0.80, EM_BEACON_RED, 1.10)
-
-    # ── 6. GLAZED MULTI-LEVEL SKYBRIDGES LINKING ALL THREE WINGS ──
-    # East <-> West (x = -63.0..-50.8)
-    for cz in (-20.0, 22.0):
-        add_skybridge(glass, trim, em_warm, -63.0, -50.8, cz, 8.8,  6.2, 9.2)
-        add_skybridge(glass, trim, em_warm, -63.0, -50.8, cz, 26.5, 5.8, 8.4)
-    # West <-> New Wing (x = +50.8..+64.2)
-    for cz in (-18.0, 24.0):
-        add_skybridge(glass, trim, em_warm,  50.8,  64.2, cz, 8.8,  6.2, 9.2)
-        add_skybridge(glass, trim, em_warm,  50.8,  64.2, cz, 26.5, 5.8, 8.4)
-
-    # ── 7. GRAND SE DROP-OFF ENTRANCE CANOPIES (clear above driveway z=+56.6m!) ──
-    add_dropoff_canopy(stone, glass, trim, em_warm, em_sig,    0.0, 52.2, 61.0, 42.0, y_deck=6.5, is_main=True)
-    add_dropoff_canopy(stone, glass, trim, em_warm, em_sig, -114.0, 51.0, 60.6, 36.0, y_deck=6.3, is_main=False)
-    add_dropoff_canopy(stone, glass, trim, em_warm, em_sig,  106.0, 52.4, 61.0, 38.0, y_deck=6.3, is_main=False)
+def face(a, b, y0, y1, storey, color, piers=1, ribs=0, depth=.45, width=.95):
+    """A window wall. Piers every n bays, thin sills every n storeys."""
+    n = dist(a, b)
+    bays, floors = max(1, round(n/BAY)), max(1, round((y1-y0)/storey))
+    win.wall(a, b, y0, y1, color, .88 if piers == 1 else .97, uv_run(bays, floors))
+    if piers:
+        w = n/bays
+        for k in range(0, bays+1, piers):
+            t = min(max(k*w, width/2), n-width/2)
+            p, q = along(a, b, t-width/2, depth), along(a, b, t+width/2, depth)
+            trim_side = along(a, b, t-width/2), along(a, b, t+width/2)
+            stone.wall(p, q, y0, y1, color, 1.04)
+            if k:
+                stone.wall(trim_side[0], p, y0, y1, color, .9)
+            if k < bays:
+                stone.wall(q, trim_side[1], y0, y1, color, .9)
+    if ribs:
+        h = (y1-y0)/floors
+        for k in range(0, floors, ribs):
+            y = y0 + k*h
+            p, q = along(a, b, 0, .4), along(a, b, n, .4)
+            stone.wall(p, q, y-.12, y+.5, color, 1.06)
+            stone.quad((a[0], y-.12, a[1]), (b[0], y-.12, b[1]), (q[0], y-.12, q[1]), (p[0], y-.12, p[1]), color, .7)
+            stone.quad((p[0], y+.5, p[1]), (q[0], y+.5, q[1]), (b[0], y+.5, b[1]), (a[0], y+.5, a[1]), color, 1)
 
 
-def main():
+def outline(pts):
+    return list(zip(pts, pts[1:]+pts[:1]))
+
+
+def rect(x0, x1, z0, z1):
+    """South, east, north and west walls in order."""
+    return outline([(x0, z1), (x1, z1), (x1, z0), (x0, z0)])
+
+
+def crown(pts, y, h, color, t=.5, out=.5, skip=()):
+    """Parapet band with thickness, sitting proud of the wall."""
+    for i, (a, b) in enumerate(outline(pts)):
+        if i in skip:
+            continue
+
+        def corner(k, d):
+            p, q, r = pts[k-1], pts[k % len(pts)], pts[(k+1) % len(pts)]
+            m, n = dist(p, q), dist(q, r)
+            # All corners are square, so both offsets add up.
+            return (q[0]-(q[1]-p[1])/m*d-(r[1]-q[1])/n*d, q[1]+(q[0]-p[0])/m*d+(r[0]-q[0])/n*d)
+        oa, ob, ia, ib = corner(i, out), corner(i+1, out), corner(i, -t), corner(i+1, -t)
+        stone.wall(oa, ob, y, y+h, color, 1.06)
+        stone.wall(ib, ia, y+.3, y+h, color, .85)
+        stone.quad((oa[0], y+h, oa[1]), (ob[0], y+h, ob[1]), (ib[0], y+h, ib[1]), (ia[0], y+h, ia[1]), color, 1.1)
+        stone.quad((a[0], y, a[1]), (b[0], y, b[1]), (ob[0], y, ob[1]), (oa[0], y, oa[1]), color, .7)
+
+
+def helipad(cx, cz, r, y, apron):
+    """Square pale deck, white border, ring and H, edge lights and net frame."""
+    trim.box(cx-r-.9, cx+r+.9, cz-r-.9, cz+r+.9, y-.5, y-.1, 'dfe3e2', 1, top=False, bottom=True)
+    trim.flat(cx-r-.9, cx+r+.9, cz-r-.9, cz+r+.9, y-.1, 'dfe3e2')
+    stone.box(cx-r, cx+r, cz-r, cz+r, y-.1, y+.1, apron)
+    m = y+.14
+    e = r-1.6
+    for s in (-1, 1):
+        stone.flat(cx-e, cx+e, cz+s*e-.2, cz+s*e+.2, m, WHITE, 1.1)
+        stone.flat(cx+s*e-.2, cx+s*e+.2, cz-e, cz+e, m, WHITE, 1.1)
+        stone.flat(cx+s*1.5-.35, cx+s*1.5+.35, cz-2.3, cz+2.3, m, WHITE, 1.1)
+    stone.flat(cx-1.15, cx+1.15, cz-.35, cz+.35, m, WHITE, 1.1)
+    ring = [[(cx+q*cos(k*pi/6), m, cz-q*sin(k*pi/6)) for k in range(12)] for q in (3.9, 4.6)]
+    for k in range(12):
+        stone.quad(ring[0][k], ring[1][k], ring[1][(k+1) % 12], ring[0][(k+1) % 12], WHITE, 1.1)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = cx+sx*(r-.4), cz+sz*(r-.4)
+            sig.box(x-.18, x+.18, z-.18, z+.18, y+.1, y+.4, 'a9d8c2')
+
+
+def fans(x0, z0, nx, nz, y, size=3.0, gap=.35, color='c9cbc6'):
+    """Cooling towers with a dark fan throat."""
+    w = nx*size+(nx-1)*gap
+    for j in range(nz):
+        z = z0+j*(size+2.2)
+        trim.box(x0, x0+w, z, z+size, y, y+3.1, color)
+        for i in range(nx):
+            c, d = x0+size/2+i*(size+gap), z+size/2
+            hexa = [(c+1.15*cos(k*pi/3), y+3.14, d-1.15*sin(k*pi/3)) for k in range(6)]
+            stone.quad(*hexa[:4], '2f3437')
+            stone.quad(hexa[3], hexa[4], hexa[5], hexa[0], '2f3437')
+
+
+def tree(x, z, y, r):
+    """Five sided crown in two rounded tiers under a leaning flat top."""
+    color, h = rng.choice(TREES), r*rng.uniform(1.7, 2.2)
+    turn = rng.random()
+    rings = []
+    for q, u in ((.72, .1), (1, .48), (.52, .95)):
+        rings.append([(x+r*q*rng.uniform(.86, 1.1)*cos((k+turn)*2*pi/5)+r*.1*u, y+h*u*rng.uniform(.95, 1.05),
+                       z-r*q*rng.uniform(.86, 1.1)*sin((k+turn)*2*pi/5)) for k in range(5)])
+    for low, high, shade in ((rings[0], rings[1], .72), (rings[1], rings[2], 1)):
+        for k in range(5):
+            n = (k+1) % 5
+            stone.quad(low[k], low[n], high[n], high[k], color, shade*rng.uniform(.93, 1.05))
+    t = rings[2]
+    stone.quad(t[0], t[1], t[2], t[3], color, 1.15)
+    stone.tri(t[3], t[4], t[0], color, 1.15)
+
+
+def planter(x0, x1, z0, z1, y, trees=0, r=2.0):
+    stone.box(x0, x1, z0, z1, y, y+.55, PAVE, sides='snew', top=False)
+    stone.flat(x0, x1, z0, z1, y+.55, GRASS)
+    for k in range(trees):
+        tree(x0+(k+.5+rng.uniform(-.25, .25))*(x1-x0)/trees, (z0+z1)/2+rng.uniform(-.3, .3)*(z1-z0), y+.4, r*rng.uniform(.75, 1.15))
+
+
+def solar(x0, x1, z0, z1, y, rows):
+    d = (z1-z0)/rows
+    for k in range(rows):
+        a, b = z0+k*d+.2, z0+(k+1)*d-.5
+        glass.quad((x0, y+.5, b), (x1, y+.5, b), (x1, y+1.3, a), (x0, y+1.3, a), SOLAR, 1)
+        if not k:
+            trim.quad((x1, y+.1, a), (x0, y+.1, a), (x0, y+1.3, a), (x1, y+1.3, a), GREY, .8)
+
+
+def front(x0, x1, z, top, doors=()):
+    """Tall lobby glazing that steps with the walk, in four metre bays, with real doors."""
+    n = round((x1-x0)/4)
+    w = (x1-x0)/n
+    for k in range(n):
+        a, b = x0+k*w, x0+(k+1)*w
+        low = max(ground(a), ground(b))
+        door = any(abs((a+b)/2-d) < 2.1 for d in doors)
+        sill = low+(.04 if door else .45)
+        stone.box(a, b, z-.7, z+.3, -4.8, sill, STONE, .95, sides='s')
+        stone.wall((a, z), (b, z), top, 4.6, CREAM)
+        win.wall((a, z-.28), (b, z-.28), sill, top, 'aebcbe', 1, lit_pane())
+        head = sill+2.7
+        trim.box(a-.1, a+.1, z-.28, z+.12, sill, top, FRAME, top=False, sides='sew')
+        trim.wall((a, z-.05), (b, z-.05), head, head+.16, FRAME, 1)
+        if door:
+            for q in (.24, .5, .76):
+                trim.wall((a+q*w-.06, z-.1), (a+q*w+.06, z-.1), sill, head, 'c9ced0')
+            for q in (.44, .53):
+                trim.box(a+q*w, a+q*w+.07, z-.1, z+.02, sill+.8, sill+1.7, WHITE, top=False, sides='sew')
+            trim.wall((a, z-.1), (b, z-.1), sill, sill+.22, 'b5babc')
+        else:
+            trim.wall((a+w/2-.05, z-.12), (a+w/2+.05, z-.12), sill, top, FRAME, .9)
+
+
+def canopy(x0, x1, z0, z1, y, h, roof, step=8.0, lights=True):
+    """Thin roof on slim columns along the outer edge of the front walk."""
+    trim.box(x0, x1, z0, z1, y, y+h, 'eceeec', top=False, bottom=True)
+    stone.flat(x0, x1, z0, z1, y+h, roof)
+    n = max(1, round((x1-x0-2)/step))
+    for k in range(n+1):
+        x = x0+1+k*(x1-x0-2)/n
+        trim.box(x-.17, x+.17, z1-1.05, z1-.71, ground(x)-.4, y, 'dfe2e1', top=False)
+    if lights:
+        uv = lit_pane()
+        for k in range(n):
+            x = x0+1+(k+.5)*(x1-x0-2)/n
+            win.quad((x-1.2, y-.02, z0+2.8), (x+1.2, y-.02, z0+2.8), (x+1.2, y-.02, z0+3.1), (x-1.2, y-.02, z0+3.1), WHITE, 1, uv)
+
+
+def podium(pts, top, skip=(), storey=4.2, color=CREAM, roof=GREEN):
+    """Granite base on the slope, one window band above another, solid ground floor."""
+    for i, (a, b) in enumerate(outline(pts)):
+        if i in skip:
+            continue
+        stone.wall(a, b, -4.8, .4, SKIRT, .95)
+        p, q = along(a, b, 0, .12), along(a, b, dist(a, b), .12)
+        stone.wall(p, q, .1, .6, STONE, 1.05)
+        n = round((top-.6)/storey)
+        face(a, b, .6, top, (top-.6)/n, color, piers=3, ribs=1, width=.8, depth=.4)
+    crown(pts, top, 1.1, color, skip=skip)
+
+
+def east():
+    # Podium behind the tower: 18 m, planted and solar roofs around the stem.
+    back = [(-164, 27), (-62.8, 27), (-62.8, -50.2), (-164, -50.2)]
+    podium(back, 16.8, skip=(0,))
+    stone.flat(-164, -62.8, -50.2, 27, 17.1, '7d8c74')
+    planter(-161, -121, -47.6, -38.5, 17.1)
+    stone.box(-120.4, -119.6, -48, -38, 17.1, 19, WHITE)
+    planter(-99, -67, -46, -38, 17.1, 3)
+    planter(-97, -68, -22, -6, 17.1, 3, 3)
+    stone.flat(-96, -69, -33, -26, 17.14, PAVE)
+    stone.box(-162, -139, -35.5, -34.7, 17.1, 19, WHITE)
+    solar(-161, -141, -33, -17, 17.1, 4)
+    stone.flat(-162, -134, -14, -2, 17.14, '9cc7ab')
+    # Slab across the full width, stem to the river, helipad where they meet.
+    top, color = 72.6, CREAM
+    slab = [(-163.4, 27.5), (-64, 27.5), (-64, 3), (-101.5, 3), (-101.5, -27), (-115, -27), (-115, -24), (-128.5, -24), (-128.5, 3), (-163.4, 3)]
+    for i, (a, b) in enumerate(outline(slab)):
+        face(a, b, 8.8 if i == 0 else 17.1, top, 4.0, color)
+    crown(slab, top, 1.3, CREAM2)
+    stone.flat(-163.4, -139, 3, 27.5, top+.3, REDROOF)
+    stone.flat(-139, -64, 3, 27.5, top+.3, GREEN)
+    stone.flat(-128.5, -101.5, -27, 3, top+.3, REDROOF, .95)
+    face((-128.5, 21), (-101.5, 21), top+.3, 79, 4, CREAM2, 0)
+    for a, b in rect(-128.5, -101.5, -4.5, 21)[1:]:
+        stone.wall(a, b, top+.3, 79, CREAM2, .98)
+    helipad(-115, 8.2, 12.7, 79.6, 'b4cdb2')
+    fans(-97, 19.5, 3, 1, top+.3)
+    fans(-86, 19.5, 3, 1, top+.3)
+    for x in (-97, -92.5, -86, -81.5):
+        trim.box(x, x+3.2, 7, 12, top+.3, top+3.2, 'd4d5d0')
+    trim.box(-76, -72, 9, 22, top+.3, top+4, 'cfd2b8')
+    for k in range(4):
+        trim.box(-141, -138.4, 5+k*3.4, 7.6+k*3.4, top+.3, top+2.6, 'd4d5d0')
+    for x, z in ((-118, -15), (-110, -14), (-151, 12)):
+        trim.box(x, x+3.4, z, z+1, top+.3, top+1.6, WHITE)
+    # Two storey front with a garden on top and a taller block at its end.
+    lane(-164, -62.8, 51.6, 8.8, (-114, -110), -82)
+    planter(-160, -140, 43, 49, 8.8, 3)
+    planter(-134, -104, 44.5, 49.5, 8.8, 3)
+    planter(-101, -84, 43, 49, 8.8, 3)
+    for a, b in rect(-81, -65, 32, 51)[:4]:
+        face(a, b, 8.8, 13.4, 4.6, WHITE, 0)
+    crown([(-81, 51), (-65, 51), (-65, 32), (-81, 32)], 13.4, .8, WHITE)
+    stone.flat(-81, -65, 32, 51, 13.7, '4f8f4b')
+
+
+def lane(x0, x1, z1, top, doors, blank=None, color=CREAM):
+    """Front building between tower and walk: lobby below, one window storey, terrace above."""
+    front(x0, x1, z1, 3.4, doors)
+    face((x0, z1), (x1, z1), 4.6, top, 4.2, color, piers=2, ribs=1, width=.6, depth=.35)
+    for a, b in ((x1, z1), (x1, 27)), ((x0, 27), (x0, z1)):
+        stone.wall(a, b, -4.8, .6, SKIRT, .95)
+        face(a, b, .6, top, 4.2, color, piers=2, width=.6, depth=.35)
+    pts = [(x0, z1), (x1, z1), (x1, 27), (x0, 27)]
+    crown(pts, top, 1.0, color, skip=(2,))
+    stone.flat(x0, x1, 27, z1, top+.02, PAVE)
+
+
+def west():
+    back = [(-51, 30.8), (51, 30.8), (51, -50.5), (-51, -50.5)]
+    podium(back, 21.6, skip=(0,))
+    stone.flat(-51, 51, -50.5, 30.8, 21.9, '7f8f7e')
+    stone.flat(-49, -19, -41, -21, 21.94, '9fbb98')
+    stone.flat(17, 47, -40, -7, 21.94, '86a88c')
+    stone.box(-49, 49, -42, -41.3, 21.9, 23.6, CREAM2)
+    planter(-48, -22, -17, -4, 21.9, 3, 2.8)
+    planter(22, 46, -4, 2, 21.9, 2)
+    trim.box(-14, -6, -38, -31, 21.9, 24.4, GREY)
+    top = 54.0
+    slab = [(-50.4, 30.8), (50.4, 30.8), (50.4, 6.5), (11.5, 6.5), (11.5, -26), (1, -26), (1, -22), (-14.5, -22), (-14.5, 6.5), (-50.4, 6.5)]
+    for i, (a, b) in enumerate(outline(slab)):
+        face(a, b, 8.8 if i == 0 else 21.9, top, 4.0, CREAM)
+    crown(slab, top, 1.2, CREAM2)
+    stone.flat(-50.4, 50.4, 6.5, 30.8, top+.3, GREEN)
+    stone.flat(-14.5, 11.5, -26, 6.5, top+.3, GREEN, .95)
+    # The deck runs back over the stem.
+    stone.box(-14.3, 11.3, -7, 22.5, top+.3, 56.9, 'c2cdbf', top=False)
+    stone.flat(-14.3, 11.3, -7, 22.5, 56.9, '9fc6a8')
+    helipad(-1.5, 11.4, 10.4, 57.3, 'a5cbae')
+    fans(-48, 9.5, 4, 3, top+.3, 2.9)
+    fans(21, 9.5, 4, 3, top+.3, 2.9)
+    for x, z, w, d in ((-31, 9, 4, 8), (38, 10, 7, 5), (39, 18, 8, 8), (-10, -18, 5, 3), (3, -20, 5, 8)):
+        trim.box(x, x+w, z, z+d, top+.3, top+2.7, 'c4cbc3')
+    lane(-51, 51, 53.5, 8.8, (-2, 2, 34))
+    for x in (-25, 6):
+        for k in range(5):
+            trim.box(x+k*3.8, x+k*3.8+3.2, 34, 36.5, 8.85, 9.4, WHITE)
+    planter(-49, -30, 40, 50, 8.8, 3)
+    planter(-27, -8, 45, 51, 8.8, 3)
+    planter(8, 26, 45, 51, 8.8, 3)
+    planter(30, 49, 40, 50, 8.8, 3)
+
+
+def new():
+    # The river corner steps back three times.
+    foot = [(64, 31), (164.4, 31), (164.4, -15.5), (149, -15.5), (149, -24), (132.5, -24), (132.5, -44.8), (64, -44.8)]
+    podium(foot, 21.6, skip=(0,), color=WHITE)
+    stone.flat(64, 132.5, -44.8, 31, 21.9, '76836a')
+    stone.flat(132.5, 149, -24, 31, 21.9, '76836a')
+    stone.flat(149, 164.4, -15.5, 31, 21.9, PAVE)
+    planter(68, 100, -42, -31, 21.9, 3, 2.6)
+    planter(105, 129, -42, -33, 21.9, 2, 2.6)
+    planter(68, 98, -22, -6, 21.9, 3, 2.9)
+    planter(135, 146, -20, 2, 21.9, 1, 2.6)
+    # Lower stem with its own helipad.
+    for a, b in rect(104, 130, -23, 4)[1:]:
+        face(a, b, 21.9, 43.4, 4.2, WHITE, 0, ribs=1)
+    crown([(104, 4), (130, 4), (130, -23), (104, -23)], 43.4, .9, WHITE)
+    stone.flat(104, 130, -23, 4, 43.7, GREEN)
+    helipad(117, -10, 11.4, 45.6, 'b2cfb4')
+    # Long slab under the solar roof.
+    top = 66.0
+    slab = [(64.4, 31), (128, 31), (128, 4), (64.4, 4)]
+    for i, (a, b) in enumerate(outline(slab)):
+        if i != 1:
+            face(a, b, 8.8 if i == 0 else 21.9, top, 4.2, WHITE, 0, ribs=1)
+    crown(slab, top, 1.6, WHITE, t=1.3)
+    stone.flat(64.4, 128, 4, 31, top+.3, 'b9bab4')
+    for k in range(8):
+        solar(66.4+k*7.6, 73.6+k*7.6, 6, 24, top+.4, 3)
+    for k in range(19):
+        x = 66.5+k*3.2
+        trim.box(x, x+.5, 25.4, 29.4, top+.3, top+1.5, WHITE)
+    trim.box(66, 126, 25, 25.5, top+.3, top+1.7, WHITE)
+    # South corner tower: plain centre block and white beams over the setbacks.
+    corner = [(128, 53.6), (164.4, 53.6), (164.4, 8), (128, 8)]
+    for i, (a, b) in enumerate(outline(corner)):
+        a = (128, 31) if i == 3 else a
+        face(a, b, 4.6 if i == 0 else 21.9, 66, 4.2, WHITE, 3 if i < 2 else 0, ribs=1, width=1.3, depth=.7)
+    face((164.4, 53.6), (164.4, 31), .6, 21.9, 4.2, WHITE, 2, ribs=1)
+    stone.wall((164.4, 53.6), (164.4, 31), -4.8, .6, SKIRT)
+    stone.wall((128, 8), (128, 4), 21.9, top, WHITE)
+    front(128, 164.4, 53.6, 3.4, (146,))
+    stone.flat(128, 164.4, 8, 53.6, 66.05, '8b8d88')
+    crown(corner, 66, .7, WHITE)
+    stone.box(130, 151, 21, 50, 66.05, 70.4, 'cbb492')
+    stone.box(129.6, 151.4, 20.6, 50.4, 70.4, 70.9, 'd6c3a4')
+    for k in range(7):
+        beam(134+k*3.3, 136.2+k*3.3, 7.4, 20, 70.9)
+    for k in range(9):
+        z = 20.5+k*3.3
+        beam(152, 164.6, z, z+2, 70.9)
+    beam(151, 152.5, 8, 53, 69.6)
+    beam(132, 163.5, 19.2, 20.6, 69.6)
+    for x in (134.6, 143.5, 152):
+        for z in (8.2, 19.6):
+            trim.box(x, x+.6, z, z+.6, 66.1, 70, WHITE, top=False)
+    for z in (21, 34, 47.5):
+        trim.box(163.4, 164, z, z+.6, 66.1, 70.9, WHITE, top=False)
+    # Two storey front with its planted roof.
+    lane(64, 128, 53.6, 8.8, (96, 100), color=WHITE)
+    planter(68, 92, 36, 40, 8.8)
+    planter(70, 96, 46, 51, 8.8, 3, 1.8)
+    planter(100, 124, 46, 51, 8.8, 3, 1.7)
+    stone.flat(72, 124, 41, 44, 8.86, 'a08a68')
+
+
+def beam(x0, x1, z0, z1, y):
+    trim.box(x0, x1, z0, z1, y, y+.9, 'eef0ee', bottom=True)
+
+
+def links():
+    """Bases, bridges and the tower link across the two gaps."""
+    for x0, x1, z0, z1 in ((-63, -50.8, -48, -20), (-63, -50.8, 4, 40), (50.8, 64.2, -28, -4), (50.8, 64.2, 10, 38)):
+        stone.box(x0, x1, z0, z1, -4.8, .4, SKIRT, .95, sides='sn')
+        stone.flat(x0, x1, z0, z1, .4, PAVE, .9)
+    for x0, x1, z0, z1, y0, y1 in ((-62.8, -51, -30, -21, 4.8, 13.2), (-64, -50.4, 9, 24, 4.8, 48.8),
+                                   (51, 64, -22, -13, 4.8, 13.2), (50.4, 64.4, 12, 26, 4.8, 46.8)):
+        face((x0, z1), (x1, z1), y0, y1, 4.2, CREAM2, 0, ribs=1)
+        face((x1, z0), (x0, z0), y0, y1, 4.2, CREAM2, 0, ribs=1)
+        stone.flat(x0, x1, z0, z1, y1, GREEN)
+        stone.flat(x0, x1, z0, z1, y0-.12, CREAM2, .7, True)
+        for z in (z0, z1-.4):
+            stone.box(x0, x1, z, z+.4, y1, y1+1, CREAM2)
+
+
+def walk():
+    y = 3.75
+    for x0, x1, z in ((-163, -129, 52.1), (-99, -52, 52.1), (-50.5, -19.5, 54), (20.5, 63, 54), (64, 163, 54.1)):
+        canopy(x0, x1, z, 61.1, y, .4, 'e2e3df')
+    for x0, x1, z in ((-128.6, -99.4, 52.1), (-19, 20, 54)):
+        canopy(x0, x1, z, 61.1, 4.4, .55, '4f9150', 9.5)
+        trim.box(x0-.1, x1+.1, 61, 61.17, 4.3, 5.25, 'f0f2f0')
+        sig.wall((x0+.5, 61.18), (x1-.5, 61.18), 4.42, 4.56, '7fb39d')
+
+
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    stone   = BucketBuilder("Granite_Precast",   roughness=0.80, metallic=0.04)
-    glass   = BucketBuilder("Medical_Glass",     roughness=0.14, metallic=0.42)
-    trim    = BucketBuilder("Hospital_Trim",     roughness=0.28, metallic=0.68)
-    em_warm = BucketBuilder("Night_Glow_Warm",   roughness=0.26, metallic=0.06,
-                            emissive_rgb=(1.00, 0.84, 0.58), emissive_strength=1.18)
-    em_sig  = BucketBuilder("Night_Glow_Signal", roughness=0.22, metallic=0.12,
-                            emissive_rgb=(0.24, 0.94, 0.76), emissive_strength=1.75)
-
-    build_campus(stone, glass, trim, em_warm, em_sig)
-
-    objs = [b.to_object() for b in (stone, glass, trim, em_warm, em_sig)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[asan-medical] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[asan-medical] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+    east()
+    west()
+    new()
+    links()
+    walk()
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        maps(folder)
+        for part in (stone, glass, trim, win, sig):
+            part.make(folder)
+        print('triangles', {p.name: sum(len(f)-2 for f in p.f) for p in (stone, glass, trim, win, sig)})
+        bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_yup=True, export_vertex_color='ACTIVE',
+                                  export_image_format='AUTO', export_animations=False)
 
 
-if __name__ == "__main__":
-    main()
+export_hero(build, 'asan-medical')

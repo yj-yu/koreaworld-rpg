@@ -1,0 +1,19 @@
+{
+  "id": "civic-chungnam-office",
+  "kind": "landmark",
+  "name": "Chungnam Provincial Government Naepo (충청남도청 내포청사)",
+  "files": [
+    "models/heroes/civic-chungnam-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6737,
+    36.6596
+  ],
+  "notes": "Position and outline compared with satellite imagery: four separate hill-shaped blocks round an open mall, each climbing from a lawn at its outer end to a high front at the mall, with long roof courts, planted roof strips and pale frames on both sides; the outlines of the mapped buildings agree with the feet of the walls. Documented: called The Great Hill, up to seven storeys and two basements, 22,365 m2 footprint, 104,933 m2 floor area, four buildings (main office, council, annex, culture hall) joined by the Baekje Mall, clustered low hills forming one peak (https://www.chungnam.go.kr/cnportal/main/contents.do?menuNo=500993). Heights of every step, facade grid, glass, court facades, canopy, footbridges, flags and lettering are estimates; which block holds which office is not stated."
+}

@@ -416,6 +416,7 @@ addEventListener('keydown', e => {
   if(e.code==='KeyE' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && (st.airView||st.airCabin)?.act())return e.preventDefault();
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
+  if (e.code === 'KeyR' && !e.shiftKey && st.mode === 'walk' && !C.raceMode && !D.body.classList.contains('ui-modal')) return void ($('car-btn') ? $('car-btn').click() : toggleCar()); // 25차 비평: 근처 행동과 상관없이 내 차 (위 막대 차 단추와 같은 길)
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
   if (e.code === 'KeyZ' && e.repeat) return;
   if (e.code === 'KeyZ' && !e.shiftKey && map.travelTarget()) return map.travel(map.travelTarget());
@@ -465,7 +466,7 @@ const toastSeen = new Map();
 function toast(msg, pri) {
   if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
   if (msg[0] === '⏩') for (let i = toastQ.length; i--;) if (toastQ[i][0][0] === '⏩') toastQ.splice(i, 1); // 21차: 시계를 또 앞당기면 앞의 요약은 지난 것
-  pri = msg.startsWith('📍') ? 2 : +(pri === true || performance.now() - toastIn < 800); // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
+  pri = msg.startsWith('📍') ? 2 : +(pri === true || msg[0] === '⏩' || performance.now() - toastIn < 800); // 23차: 앞당긴 하루 요약은 누른 일의 답 (폰에서 아침 알림들에 밀려 사라졌다) // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
   toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
   if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
   if (!toastT) toastNext(1);
@@ -593,7 +594,7 @@ async function safeTeleport(x, z, label, lat, lon, options) {
     if (coverAt(P.x, P.z) === 3 && P.y < 4.2) P.y = 4.2;
     syncP();
   }
-  toast(HP[3] + (label || $(HP[12])?.textContent || T[27])); // 📍로 시작해 줄 맨 앞에 선다. 좌표 숫자는 알림에 쓰지 않는다
+  toast(HP[3] + (label?.replace(/,(?=\S)/g, ', ') || $(HP[12])?.textContent || T[27])); // 📍로 시작해 줄 맨 앞에 선다. 좌표 숫자는 알림에 쓰지 않는다. 두 곳을 묶은 이름('A,B')은 쉼표 뒤를 띄운다 (23차)
 }
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));

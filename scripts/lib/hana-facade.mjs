@@ -5,6 +5,13 @@
 // Blue glazing, fluted spine facing Lotte, rounded southern corner and
 // sloping crown are visible. Bay sizing, apparent reflections and office
 // occupancy are estimates. Do not reproduce the adjacent branch, ad or signs.
+// Second pass against the Euljiro 1-ga Station picture and Esri World Imagery
+// (looked at only): grey blue mirror panes about 1.5 m wide with thin dark
+// mullions, a close pair of lines at every floor, a dark upright slot with one
+// pale fin before the south-east curve, a grey green double height lobby with
+// slim dark fins under a pale band. The slot position (read off the satellite
+// view), all depths and the pane pitch on the hidden sides are estimates.
+// Left out: the advertising screen of floors 5 to 15 and the helipad.
 import { Color } from 'three';
 
 // Left and right halves of one texture describe the same surfaces by day
@@ -90,6 +97,29 @@ function glass() {
       pair(x+3,y+2,1,7,'405d74',i%4===1?'394759':'16283a');
     }
   }
+  // By day the panes mirror a pale sky. Each one leans a little, so the tone
+  // steps from pane to pane and a faint slanted edge crosses some of them.
+  const hex=c=>[0,2,4].map(k=>parseInt(c.slice(k,k+2),16));
+  const put=(x,y,c,k=1)=>rgb.set(c.map(v=>Math.min(255,Math.round(v*k))),3*(y*side+x));
+  const sky=hex('7f98ab'), deep=hex('4f6a7b'), rail=hex('2f3f4a');
+  for (let j=0;j<11;j++) for (let i=0;i<20;i++) {
+    const seed=(i*37+j*61+i*j*7)%17/16;
+    const drift=.5+.28*Math.sin(i*.31+j*.45)+.22*Math.sin(i*.63-j*.27+2);
+    const mix=.18+.5*drift+.24*seed;
+    for (let y=0;y<16;y++) for (let x=0;x<6;x++) {
+      const edge=seed>.55 && x+y*.4<4 ? .10 : 0, m=Math.max(0,Math.min(1,mix+edge-.012*y));
+      let c=sky.map((v,q)=>deep[q]+(v-deep[q])*m), k=1;
+      if (y>11) k=.84;
+      if (y===0 || y===11) { c=rail; k=1.2; }
+      if (x===0) k*=.86;
+      put(4+i*6+x,4+j*16+y,c,k);
+    }
+  }
+  // Daylight leaves the lobby behind its grey green glass in shade.
+  for (let y=184;y<228;y++) for (let x=0;x<88;x++) {
+    const q=3*(y*side+x);
+    [.70,.70,.68].forEach((k,c)=>{ rgb[q+c]=Math.round(rgb[q+c]*k); });
+  }
   // Recesses of the rooftop screen, with a metal back and fine rails.
   pair(0,232,120,21,'446377','132134');
   for (let x=0;x<120;x+=10) {
@@ -139,8 +169,8 @@ export function hanaFacade({pts,ox,oz}) {
     const panel=(a,b,y,Y,d,c,uv)=>quad([pt(a,y,d),pt(a,Y,d),pt(b,Y,d),pt(b,y,d)],c,uv ? paneNormal : normal,uv);
     const flute=(a,b,lo,hi,base,d,c)=>{
       panel(a,b,lo,hi,d,c);
-      quad([pt(a,lo,base),pt(a,hi,base),pt(a,hi,d),pt(a,lo,d)],'#506478',[-u,0,-v]);
-      quad([pt(b,lo,d),pt(b,hi,d),pt(b,hi,base),pt(b,lo,base)],'#243a4c',[u,0,v]);
+      quad([pt(a,lo,base),pt(a,hi,base),pt(a,hi,d),pt(a,lo,d)],'#4a5860',[-u,0,-v]);
+      quad([pt(b,lo,d),pt(b,hi,d),pt(b,hi,base),pt(b,lo,base)],'#28343b',[u,0,v]);
     };
     const div=Math.ceil(len/21);
     for (let b=0;b<div;b++) {
@@ -153,19 +183,22 @@ export function hanaFacade({pts,ox,oz}) {
       for (const f of [0,8,15]) {
         const rows=f===8 ? 7 : 8;
         const day=(token+f*3)%(21-count), night=(token*7+f*11)%(21-count);
-        const sky=f===0?'#adc9de':f===8?'#cedeeb':'#f6faff';
+        const sky=f===0?'#cfd8dd':f===8?'#e3eaee':'#fbfdff';
         panel(l,r,lobby+4*f,lobby+4*(f+rows),.13,sky,
           skin.uv(day*6,4+16*((token+f)%(12-rows)),width,rows*16,night*6,4+16*((token+f*2+1)%(12-rows)),!!((token+f)&1)));
       }
-      panel(l,r,roof,107.65,.13,'#dae8ed',skin.uv(0,232,10*Math.max(1,Math.round((r-l)/2)),21));
+      panel(l,r,roof,107.65,.13,'#c9c8c2',skin.uv(0,232,10*Math.max(1,Math.round((r-l)/2)),21));
     }
     // Broad glazed transom over the retail strip. The projecting
     // metal cap and dark underside only extend 12 cm past the pane.
     panel(0,len,4.82,4.94,.25,'#4e6674');
     panel(0,len,4.94,5.04,.25,'#a8b4b3');
     quad([pt(0,5.04,.25),pt(0,5.04,.13),pt(len,5.04,.13),pt(len,5.04,.25)],'#95adb5',[0,1,0]);
-    panel(0,len,8.61,8.74,.175,'#344557');
-    panel(0,len,lobby-.21,lobby+.08,.165,'#90a5aa');
+    panel(0,len,8.56,8.70,.155,'#26322f');
+    // Pale band and shadow gap between the lobby and the office floors.
+    panel(0,len,lobby-.52,lobby+.02,.44,'#a9b1ae');
+    quad([pt(0,lobby-.52,.13),pt(0,lobby-.52,.44),pt(len,lobby-.52,.44),pt(len,lobby-.52,.13)],'#39443f',[0,-1,0]);
+    quad([pt(0,lobby+.02,.44),pt(0,lobby+.02,.13),pt(len,lobby+.02,.13),pt(len,lobby+.02,.44)],'#8d9794',[0,1,0]);
     panel(0,len,roof-.11,roof+.09,.17,'#698692');
     const cap=a=>crest[i]+(crest[end]-crest[i])*a/len;
     quad([pt(0,cap(0)-.15,.25),pt(0,cap(0),.25),pt(len,cap(len),.25),pt(len,cap(len)-.15,.25)],'#bac8d1');
@@ -174,13 +207,33 @@ export function hanaFacade({pts,ox,oz}) {
       const a=(j+.5)*len/n;
       panel(a-.081,a+.081,roof,cap(a),.24,'#b0c4cb');
     }
+    // One slim cap per pane joint and one rail per floor, on the grid that the
+    // glass picture draws. The fluted spine and the slot keep their own surface.
+    const covered=i===9 ? [1.6,15.2] : i===7 ? [1.5,4.55] : [0,0];
+    const free=a=>a<covered[0]+.02 || a>covered[1]-.02;
     if (len>2) {
-      panel(.03,.145,4.82,roof,.16,'#263c4a');
-      const n=Math.max(1,Math.round(len/3.2));
-      for (let j=1;j<n;j++) {
-        const a=j*len/n;
-        flute(a-.074,a+.074,4.82,lobby,.13,.24,'#728491');
+      for (let b=0;b<div;b++) {
+        const l=b*len/div, step=len/div/Math.max(1,Math.round(len/div/1.54));
+        for (let a=l;a<(b+1)*len/div-.1;a+=step) {
+          if (a===0) { panel(0,.09,lobby,roof,.20,'#26343d'); continue; }
+          if (free(a)) flute(a-.035,a+.035,lobby+.02,roof,.13,.215,'#30404a');
+          flute(a-.045,a+.045,5.04,lobby-.52,.13,.40,'#2b3230');
+        }
       }
+      for (let f=1;f<23;f++) {
+        for (const [a,b] of covered[1] ? [[0,covered[0]],[covered[1],len]] : [[0,len]]) {
+          if (b-a>.3) panel(a,b,lobby+4*f-.05,lobby+4*f+.05,.165,'#2b3943');
+        }
+      }
+    }
+    if (i===7) {
+      // Dark glazed slot. A single pale blade runs its full height on the west.
+      const [a,b]=covered;
+      for (const [lo,rows] of [[0,8],[8,8],[16,7]])
+        panel(a,b,lobby+4*lo,lobby+4*(lo+rows),.17,'#59666d',skin.uv(66,68,12,rows*16,30,4,true));
+      for (let f=1;f<23;f++) panel(a,b,lobby+4*f-.16,lobby+4*f+.16,.185,'#161f25');
+      flute(a-.10,a+.06,lobby+.02,roof,.13,.34,'#1d282f');
+      flute(b-.02,b+.16,lobby+.02,107.6,.13,.62,'#c3cbce');
     }
     // The close-spaced vertical aluminium blades are concentrated on
     // the south wing. Let sunlight catch an edge of their folded section.
@@ -191,7 +244,7 @@ export function hanaFacade({pts,ox,oz}) {
       for (let j=0;j<4;j++) {
         for (let f=0;f<23;f+=2) {
           const rows=Math.min(2,23-f), lo=lobby+4*f;
-          const tint=f<16?'#c5cfdb':'#f1f3ff';
+          const tint=f<16?'#c9c6bd':'#e9e5db';
           panel(a+w*j/4,a+w*(j+1)/4,lo,lo+4*rows,.16,tint,skin.uv(88,190,28,rows*16));
         }
       }

@@ -162,8 +162,8 @@ assert.equal(catalog.testFile, 'tests/reusable-kr-nparks.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'nparks.json: landmarks must be an array');
 assert.equal(catalog.landmarks.length + own.length, 23, `nparks.json: expected 23 official national parks, got ${catalog.landmarks.length}`);
 
-// Juwangsan has its own model, so its id stands for the park.
-const foundParks = [...catalog.landmarks.map(e => e.park), ...('npark-juwangsan-daejeonsa' in (catalog.own || {}) ? ['juwangsan'] : [])];
+// The id of a park with its own model names the park.
+const foundParks = [...catalog.landmarks.map(e => e.park), ...Object.keys(catalog.own || {}).map(id => id.split('-')[1])];
 assert.deepEqual([...foundParks].sort(), [...EXPECTED_23_PARKS].sort(), 'nparks.json: park set does not match all 23 official South Korean National Parks');
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));

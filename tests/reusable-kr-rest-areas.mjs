@@ -90,7 +90,9 @@ const catalog = readJsonChecked(catalogPath);
 assert.equal(catalog.batch, 'reusable-kr-rest-areas');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-rest-areas.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length === 24, `Expected 24 rest area sites, got ${catalog.landmarks?.length}`);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length === 24, `Expected 24 rest area sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));

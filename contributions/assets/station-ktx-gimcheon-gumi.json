@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-gimcheon-gumi",
+  "kind": "landmark",
+  "name": "Gimcheon-Gumi KTX Station (김천구미역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-gimcheon-gumi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.181,
+    36.1135
+  ],
+  "notes": "Rebuilt roof forms from an aerial view (Esri World Imagery, looked at only): tall white hall rolling down over the city front, ribbed lower wings, lower part toward the viaduct, low flat east block, glazed cover to the walkways. Heights, glazing and doors are estimated."
+}

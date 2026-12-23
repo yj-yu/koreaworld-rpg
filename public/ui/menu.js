@@ -234,7 +234,15 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const k = r.sido + ' ' + r.sigungu; if (s.rg[k]) return;
     s.rg[k] = day(); save(); G()?.ensureQuests?.().then(q => { q.addWon(2e3); toast(`🗺️ 새 지역 발견: ${k} (${(q.stats().visitedDistricts || 0) + Object.keys(s.rg).length}/${RTOT()}), 2,000원`); }).catch(() => {});
   }, 3e3);
-  const goal = () => { const l = spots(), d = day(); let h = 0; for (const c of d) h = h * 31 + c.charCodeAt(0) | 0; return l.length ? l[Math.abs(h) % l.length] : null; };
+  // 23차 비평: Lv.1 새내기의 오늘의 목적지가 193 ~ 314 km 밖(보성)이었다. 그날 처음 본 자리와 레벨을 하루 동안 고정해, Lv.3까지는 그 자리 25 km 안에서 고른다 (전국 명소는 그 뒤)
+  const goal = () => {
+    const l = spots(), d = day(); if (!l.length) return null;
+    let h = 0; for (const c of d) h = h * 31 + c.charCodeAt(0) | 0;
+    if (s.ga?.d !== d && Number.isFinite(P?.x)) { const xp = G()?.quests?.stats?.()?.xp; s.ga = { d, x: Math.round(P.x), z: Math.round(P.z), low: !(xp > 150 * 9) }; save(); }
+    const near = s.ga?.d === d && s.ga.low ? l.filter(p => Math.hypot(p[1] - s.ga.x, p[2] - s.ga.z) < 25e3) : [];
+    const L = near.length ? near : l;
+    return L[Math.abs(h) % L.length];
+  };
   const km = (x, z) => { const m = Math.hypot(x - P.x, z - P.z); return m < 1e3 ? Math.round(m) + 'm' : (m / 1e3).toFixed(1) + 'km'; };
   if (s.pt?.d !== day()) s.pt = { d: day(), m: 0 };
   setInterval(() => { if (!D.hidden) { if (s.pt.d !== day()) s.pt = { d: day(), m: 0 }; s.pt.m++; save(); } }, 6e4);
@@ -523,6 +531,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
         e.preventDefault(); e.stopImmediatePropagation(); helpFind.value = ''; showHelp(); helpFind.focus(); return;
       }
       if (isOpen) { e.stopImmediatePropagation(); return close(); }
+      // 23차 비평: 펼친 소원 카드(옆 패널)에서 Esc를 누르면 패널만 접혀야 하는데 전체 메뉴가 열렸다 (이 듣기가 먼저 받음)
+      const side = D.querySelector('#god-wish:not(.min) > .hd');
+      if (side && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); side.click(); return; }
       if (!e.repeat && !D.pointerLockElement && !isBusy()) { e.stopImmediatePropagation(); open(); }
     } else if (isOpen && !e.code.startsWith('F')) e.stopImmediatePropagation();
   }, true);
@@ -575,7 +586,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const quickTip = $('key-suggestion');
   const showMap = ['M', '전국 지도', 'KeyM'];
   const tipEl = $('ui-tips'), TIPS = {
-    walk: [['/', '장소 검색', 'Slash'], ['G', '슈트 변신 후 비행', 'KeyG'], ['F', '상호작용', 'KeyF']],
+    walk: [['/', '장소 검색', 'Slash'], ['R', '내 차 부르기', 'KeyR'], ['G', '슈트 변신 후 비행', 'KeyG'], ['F', '상호작용', 'KeyF']],
     walkN: [['I', '지하철, 버스 앱', 'KeyI'], ['/', '장소 검색', 'Slash'], ['G', '슈트 변신 후 비행', 'KeyG']],
     st: [['U', '지하철 노선도', 'KeyU'], ['F', '상호작용', 'KeyF'], ['G', '슈트 변신 후 비행', 'KeyG']],
     talk: [['F', '말 걸기', 'KeyF'], ['/', '장소 검색', 'Slash'], showMap],
@@ -681,7 +692,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     coach.classList.add('open');
     tm = setInterval(() => {
       if (D.hidden || isOpen || isBusy() || pm() || $('god-dn') || $('koop-me') ||
-          D.body.matches('.hm-in, .ci-inside, .ui-modal') || getComputedStyle(coach).visibility === 'hidden') return reset();
+          D.body.matches('.hm-in, .ci-inside, .ui-modal') || getComputedStyle(coach).visibility === 'hidden' && !D.querySelector('#city-quiz.on, #journey-radio.on, #city-banner.on')) return reset(); // 23차: 도착 카드에 잠깐 숨은 동안에도 걸으면 다음 단계로
       const now = performance.now(), dt = Math.min(250, now - last);
       last = now;
       // 15차 비평: 폰 조이스틱과 '일과 따라가기'는 키 입력이 없어 1/3에서 7분 넘게 멈췄다. 몸이 3 m 걸어가도 다음으로 (순간이동은 빼고)

@@ -1,0 +1,19 @@
+{
+  "id": "hadong-ssanggyesa-daeungjeon",
+  "kind": "landmark",
+  "name": "Ssanggyesa Daeungjeon Hall (하동 쌍계사 대웅전)",
+  "files": [
+    "models/heroes/hadong-ssanggyesa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6496411,
+    35.2331827
+  ],
+  "notes": "Five by three bays, clustered brackets, hip and gable roof, corner props and a three step natural stone terrace: https://encykorea.aks.ac.kr/Article/E0034083 . Outline and angle from OpenStreetMap (ODbL). Heights, bay widths, terrace steps, stair and the lantern are estimated."
+}

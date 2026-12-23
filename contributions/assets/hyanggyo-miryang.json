@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-miryang",
+  "kind": "landmark",
+  "name": "Miryang Hyanggyo Confucian School (밀양향교)",
+  "files": [
+    "models/heroes/hyanggyo-miryang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.754516,
+    35.5064722
+  ],
+  "notes": "Original geometry by scripts/gen-r4-southeast-details.mjs. Moved about 170 m north to the school itself (https://www.ktriptips.com/kor/tourspot/1955408); plan and turn of the nine roofs from the map (OpenStreetMap, ODbL); bays, gable roofs, two-storey Punghwaru and the two courts side by side: https://encykorea.aks.ac.kr/Article/E0020433. Heights, joinery, colours, walls and stairs are estimated."
+}

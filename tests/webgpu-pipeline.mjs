@@ -193,7 +193,8 @@ try {
         assert.ok(sum >= 10 && left === 0, `${mode}: ${sum} shaders built, ${left} objects still waiting`);
         assert.ok(each.filter(Boolean).length > 2, `${mode}: shaders of ten new objects came in ${each}`);
         // So little time that all but one wait in every picture.
-        const tight = await page.evaluate(() => api.arrive(.001));
+        const tight = await page.evaluate(() => api.arrive(.001)), stray = await page.evaluate(async () => [await api.gone('material'), await api.gone('geometry')]);
+        assert.ok(stray.every(n => n === 0), `${mode}: an object that loses its material or shape before its shader exists has ${stray} built on the spot`);
         assert.ok(tight.left === 0 && tight.each.filter(Boolean).length >= 10, `${mode}: one shader a picture, built ${tight.each}, ${tight.left} still waiting`);
         assert.equal(await page.evaluate(() => api.picture.failed), false);
         assert.equal(await page.evaluate(() => api.errors.length), 0, mode + ': errors while shaders waited');

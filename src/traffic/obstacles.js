@@ -4,6 +4,7 @@ export const CELL_SIZE = 10;
 
 export function createObstacleGrid() {
   const heads = new Array(128 * 128), cells = [], pool = [];
+  const seen = new WeakMap(), blank = () => ({ x: 0, y: 0, z: 0, r: 0, kind: 0, ref: null, vx: 0, vz: 0 });
   let used = 0, count = 0;
   const bucket = (x, z) => ((x & 127) << 7) | (z & 127);
 
@@ -14,8 +15,7 @@ export function createObstacleGrid() {
     }
   }
 
-  function add(x, y, z, r, kind, ref, vx = 0, vz = 0) {
-    const i = Math.floor(x / CELL_SIZE), j = Math.floor(z / CELL_SIZE);
+  function cellAt(i, j) {
     let items = at(i, j);
     if (!items) {
       const key = bucket(i, j);
@@ -24,9 +24,34 @@ export function createObstacleGrid() {
       heads[key] = cell;
       items = cell.items;
     }
-    const o = pool[count++] ??= { x: 0, y: 0, z: 0, r: 0, kind: 0, ref: null, vx: 0, vz: 0 };
+    return items;
+  }
+
+  function add(x, y, z, r, kind, ref, vx = 0, vz = 0) {
+    const items = cellAt(Math.floor(x / CELL_SIZE), Math.floor(z / CELL_SIZE));
+    const o = pool[count++] ??= blank();
     o.x = x; o.y = y; o.z = z; o.r = r; o.kind = kind; o.ref = ref; o.vx = vx; o.vz = vz;
     items.push(o);
+  }
+
+  // Everybody on foot within 450 m, with the speed they had since the last call. One loop here instead of a call of add() for each:
+  // every coordinate handed over was an object of its own, 60 KB a frame in a Gangnam crowd. Whether somebody stands on the
+  // pavement (kind 4) or not (1) is asked again after a quarter of a metre, or two seconds.
+  function walkers(list, px, py, pz, now, dt, coll) {
+    for (let n = 0; n < list.length; n++) {
+      const a = list[n];
+      if (!a || a.ab) continue;
+      const x = a.x, z = a.z;
+      if (!(Math.abs(x - px) < 450 && Math.abs(z - pz) < 450)) continue;
+      let w = seen.get(a);
+      if (!w) seen.set(a, w = { t: NaN, x: NaN, z: NaN, kx: NaN, kz: NaN, kt: NaN, kind: 1 });
+      if (!(Math.abs(x - w.kx) + Math.abs(z - w.kz) < 0.25) || !(now - w.kt < 2)) { w.kx = x; w.kz = z; w.kt = now; w.kind = coll?.sidewalkAt?.(x, z) > -1e8 ? 4 : 1; }
+      const items = cellAt(Math.floor(x / CELL_SIZE), Math.floor(z / CELL_SIZE)), o = pool[count++] ??= blank(), fresh = now - w.t < 0.25 && dt > 0;
+      o.x = x; o.y = a.y ?? py; o.z = z; o.r = 0.45; o.kind = w.kind; o.ref = a;
+      o.vx = fresh ? (x - w.x) / dt : 0; o.vz = fresh ? (z - w.z) / dt : 0;
+      w.t = now; w.x = x; w.z = z;
+      items.push(o);
+    }
   }
 
   // Broad phase only. Callers keep their own distance and vehicle filters.
@@ -50,5 +75,5 @@ export function createObstacleGrid() {
     used = count = 0;
   }
 
-  return { add, at, clear, visit };
+  return { add, at, clear, visit, walkers };
 }

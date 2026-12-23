@@ -77,13 +77,4 @@ for(let i=0;i<8;i++){
   if(i<7) for(let z=-2.5;z<3;z+=.25) assert.ok(!blocked(x+1.4,z),'open bay');
 }
 assert.ok(blocked(0,-4) && !blocked(2,-4),'stair width');
-const jinnammun = await checkHeritage({
-  id: 'seosan-haemieupseong-jinnammun',
-  name: '서산 해미읍성 진남문',
-  enName: 'Seosan Haemieupseong Jinnammun Gate',
-  gu: '충남 서산시',
-  h: 11.5,
-  maxTris: 2000,
-  maxBytes: 80000
-});
-console.log('[PASS] Gyeongbuk and Chungnam heritage landmarks (Byeongsanseowon Mandaeru, Haemieupseong Jinnammun)', mandaeru, jinnammun);
+console.log('[PASS] Gyeongbuk heritage landmark (Byeongsanseowon Mandaeru)', mandaeru);

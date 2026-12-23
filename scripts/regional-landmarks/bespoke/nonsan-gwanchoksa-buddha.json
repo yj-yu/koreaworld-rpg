@@ -1,0 +1,100 @@
+{
+ "hero": {
+  "id": "nonsan-gwanchoksa-buddha",
+  "name": "논산 관촉사 석조미륵보살입상",
+  "gu": "충남 논산시",
+  "lat": 36.188264,
+  "lon": 127.112694,
+  "h": 18.7,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    -6.25,
+    3.87
+   ],
+   [
+    -3.87,
+    -6.25
+   ],
+   [
+    6.75,
+    -6.01
+   ],
+   [
+    13.37,
+    -4.46
+   ],
+   [
+    9.99,
+    9.95
+   ],
+   [
+    3.87,
+    6.25
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 52.5,
+ "meta": {
+  "id": "nonsan-gwanchoksa-buddha",
+  "r": 20,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/nonsan-gwanchoksa-buddha.glb",
+  "ry": 1.34,
+  "coll": [
+   [
+    -3.1,
+    3.1,
+    -3,
+    3.3,
+    18.4
+   ],
+   [
+    -5.05,
+    5.05,
+    4.8,
+    5,
+    1.1
+   ],
+   [
+    -5.05,
+    5.05,
+    -5,
+    -4.8,
+    1.1
+   ],
+   [
+    -5.05,
+    -4.85,
+    -5,
+    5,
+    1.1
+   ],
+   [
+    4.85,
+    5.05,
+    -5,
+    5,
+    1.1
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.188264,
+  127.112694,
+  18,
+  "실제 건물 논산 관촉사 석조미륵보살입상"
+ ],
+ "i18n": {
+  "논산 관촉사 석조미륵보살입상": "Stone Standing Maitreya of Gwanchoksa Temple, Nonsan",
+  "충남 논산시": "Nonsan, Chungnam"
+ }
+}

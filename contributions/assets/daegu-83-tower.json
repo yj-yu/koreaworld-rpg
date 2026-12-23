@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    128.566675,
-    35.853202
+    128.566554,
+    35.853314
   ],
-  "notes": "Base outline and bearing from OpenStreetMap (ODbL); 202 m made of a 153 m octagonal body and a 49 m mast, with a three-storey base, from https://namu.moe/w/83%ED%83%80%EC%9B%8C. Shaft radius, deck levels, eave sizes, windows, colours and lights are estimated."
+  "notes": "Moved 16 m onto the real tower. Octagonal base in two steps, plain shaft, bowl shaped head, green ribbed roof skirts and colours read from an aerial view (Esri World Imagery, looked at only). 202 m made of a 153 m body and a 49 m mast from https://namu.moe/w/83%ED%83%80%EC%9B%8C . Floor levels, windows, entrance and lights are estimated."
 }

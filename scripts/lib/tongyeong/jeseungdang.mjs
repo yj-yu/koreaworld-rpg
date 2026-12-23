@@ -1,10 +1,11 @@
 // Jeseungdang hall and the Suru watch pavilion on Hansando. x east, z south, origin between the two.
+// Places and turns of both roofs follow public aerial imagery (viewed only).
 import { createLeveled, addBox, addStonePodium, addStoneWall, addStrut, tube, lathe, slab, GLOW } from '../leveled-kit.mjs';
 import { placedL, steps } from './kit.mjs';
 import { giwaRoof, beams, doors, column, plaque, HANOK } from './hanok.mjs';
 
 const { RED, GREEN, WOOD } = HANOK, FLOOR = 0x9a7452, PLASTER = 0xd6cfc0;
-export const HALL = { x: 2.6, z: 14, ry: 1.878 }, SURU = { x: -5.7, z: -20.8, ry: .55 };
+export const HALL = { x: 4, z: 14.4, ry: 2.11 }, SURU = { x: -2, z: -25.3, ry: .43 };
 
 export function jeseungdang() {
   const R = createLeveled({ seed: 3, emissive: [1, .78, .46] });

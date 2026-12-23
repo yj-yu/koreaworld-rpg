@@ -1,60 +1,65 @@
-// Yeongdo Lighthouse, Taejongdae. White round concrete tower, 35 m, with halls
-// dug into the slope and a terrace over the sea. Rebuilt in 2004.
-import { GLASS, GLOW, lathe, tube, railing, slab, walls, surface, addStrut } from '../leveled-kit.mjs';
-import { WHITE, CONC, STONE, STEEL, DARK, curtain, prism, frame, lamp, stairs } from './common.mjs';
+// Yeongdo Lighthouse, Taejongdae. White round concrete tower, 35 m, below a green roofed hall and a white
+// stepped house that follow the slope down to it. Rebuilt in 2004. Plan read by eye from an aerial view, faces from the
+// tourism office photo at english.visitkorea.or.kr vcontsId=84952 (reference only). Heights and windows estimated.
+import { GLASS, GLOW, lathe, tube, railing, slab, walls, addStrut } from '../leveled-kit.mjs';
+import { WHITE, STEEL, prism, lamp } from './common.mjs';
 
-export const F = frame(0, 0, .8, -.6); // s along the contour, t down to the sea
-export const G = 2.2, LOW = -2.8;
-const arcPts = (s, t, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [s + Math.cos(a) * r, t + Math.sin(a) * r]; });
-export const TERRACE = [[-25, -4], [25, -4], [25, 6], [21, 9.6], [6, 9.6], ...arcPts(-2, 9.6, 8, 0, Math.PI, 8).slice(1), [-21, 9.6], [-25, 6]];
-export const HALL_A = [[-24, -13], [-6, -13], [-6, -3.2], [-9, -1.6], [-14, -.6], [-19, -.9], [-24, -2.4]];
-export const HALL_B = [[7, -13], [18, -13], ...arcPts(18, -7, 6, -Math.PI / 2, Math.PI / 2, 8).slice(1), [7, -1]];
+export const G = 0;
+const WOOD = 0x6d4f3a, SIDE = 0xcdd0d0;
+export const UPPER = [[-29.8, -24.2], [-24.8, -23.6], [-23.1, -13.8], [-16, -10.9], [-16.4, -2.3], [-32.5, -9.2]];
+export const STEP = [[-16.4, -10.6], [3, -8.8], [3, -5], [-4.8, -5], [-4.8, 1.2], [-16.4, -1.9]];
+export const DECKS = [[-4.7, -4.9], [3, -4.9], [13, -1.4], [13, 8.2], [2, 8.2], [-4.7, 5.6]];
+const HI = 28, topY = x => 20.6 - (x + 16.4) * .7; // heights above the tower foot
 
 export function build(L) {
-  const { b, d } = L, W = F.ring(TERRACE), C = F.xz(0, 1);
-  // Terraces with coursed stone retaining walls
-  const wall = (ring, y0, y1) => walls(ring, e => {
-    e.quad(b, 0, e.len, y0, y1 - .35, 0, 0x99948a); e.bar(b, -.05, e.len + .05, y1 - .35, y1 + .05, -.3, .14, 0xc3beb3);
-    for (let y = y1 - 1.3; y > y0 + 2; y -= .95) e.quad(d, 0, e.len, y, y + .05, .015, 0x77736a);
-    for (let s = 1.2; s < e.len - .5; s += 2.4) for (let k = 0; k < 4; k++) { const y = y1 - 1.3 - k * .95; if (y > y0) e.quad(d, s + (k % 2) * 1.2, s + (k % 2) * 1.2 + .05, y + .05, y + .95, .015, 0x77736a); }
+  const { b, d } = L;
+  // Terrace on a stone retaining wall over the steep slope.
+  walls(DECKS, e => {
+    e.quad(b, 0, e.len, -19, -.4, 0, 0x99948a); e.bar(b, -.05, e.len + .05, -.4, .06, -.3, .16, 0xc3beb3);
+    for (let y = -1.5; y > -13; y -= 1) { e.quad(d, 0, e.len, y, y + .06, .02, 0x77736a); for (let s = (y & 1) * .8 + .6; s < e.len; s += 2.3) e.quad(d, s, s + .05, y + .06, y + 1, .02, 0x77736a); }
   });
-  wall(W, -12, G); slab(b, W, G, 0xb3ada1);
-  const lowRing = F.ring([[-24, 9.5], [6, 9.5], [6, 14], [2, 17], [-20, 17], [-24, 14]]);
-  wall(lowRing, -20, LOW); slab(b, lowRing, LOW, 0xaaa498);
-  for (let i = -8; i < 9; i++) { const a = F.P(i * 3 - .02, G + .012, i > -3 && i < 3 ? 5.5 : -.5), c = F.P(i * 3 + .04, G + .012, i > -3 && i < 3 ? 5.5 : -.5), q = F.P(i * 3 + .04, G + .012, 9.3), r = F.P(i * 3 - .02, G + .012, 9.3); if (Math.abs(i) < 7) d.pushQuad(0, a, c, q, r, 0x8d887d, [0, 1, 0]); }
-  // Round open air stage seats stepping down from the bow
-  for (let k = 0; k < 4; k++) { const y = G - .2 - (k + 1) * .95, r = 9.2 + k * 1.05; const pts = F.ring([...arcPts(-2, 9.6, r, .12, Math.PI - .12, 14)]); for (let i = 0; i < 14; i++) { const inn = F.ring(arcPts(-2, 9.6, r - 1.3, .12, Math.PI - .12, 14)); const P = (p, h) => [p[0], h, p[1]]; b.pushQuad(0, P(pts[i], y), P(pts[i + 1], y), P(inn[i + 1], y), P(inn[i], y), 0xbdb8ac, [0, 1, 0]); b.pushQuad(0, P(pts[i], y - 1), P(pts[i], y), P(pts[i + 1], y), P(pts[i + 1], y - 1), 0xa7a297); } }
-  const [sx, sz] = F.xz(16, 9.6); // stair along the wall, down to the lower deck
-  { const top = F.P(13.6, 0, 11), dir = [-.8, .6], n = 26; stairs(b, [top[0] + dir[0] * 9, LOW, top[2] + dir[1] * 9], [-dir[0], -dir[1]], 2, G - LOW, 9, n, 0xb0aa9e);
-    F.box(b, 13.4, 16.2, -12, G, 9.5, 12.05, 0xa39d92); F.box(b, 4.4, 13.6, -14, LOW - .05, 9.5, 12.05, 0x99948a);
-    for (const t of [9.98, 12]) railing(d, [F.P(4.6, LOW, t), F.P(13.6, G, t)], { gap: 1.5, bars: 2 }); railing(d, [F.P(13.6, G, 12), F.P(16.1, G, 12), F.P(16.1, G, 9.7)], { gap: 1.3, bars: 3 }); }
-  const rl = r => r.map(([s, t]) => F.P(s, G + .05, t));
-  railing(d, rl([[25, -4], [25, 6], [21, 9.45], [16.1, 9.45]]), { gap: 2, bars: 3, hex: 0xcfd1cd }); railing(d, rl([[13.4, 9.45], [6, 9.45], ...arcPts(-2, 9.6, 7.85, 0, Math.PI, 8).slice(1), [-21, 9.45], [-25, 6], [-25, -3]]), { gap: 2, bars: 3, hex: 0xcfd1cd });
-  railing(d, [[-23.9, 9.6], [-23.9, 14], [-20, 16.9], [2, 16.9], [5.9, 14], [5.9, 12.2]].map(([s, t]) => F.P(s, LOW + .05, t)), { gap: 2.4, bars: 2, hex: 0xcfd1cd });
+  slab(b, DECKS, .04, 0x9a7f69);
+  for (let x = -4; x < 13; x += .55) d.pushQuad(0, [x, .055, x < 3 ? -4.8 : -4.8 + (x - 3) * .35], [x + .04, .055, x < 3 ? -4.8 : -4.8 + (x - 3) * .35], [x + .04, .055, x < 2 ? 5.7 + (x + 4.7) * .39 : 8.1], [x, .055, x < 2 ? 5.7 + (x + 4.7) * .39 : 8.1], 0x6f5a48, [0, 1, 0]);
+  railing(b, [[3.2, .05, -4.6], [12.8, .05, -1.2], [12.8, .05, 8], [2, .05, 8], [-4.5, .05, 5.5]], { gap: 2.2, bars: 1, h: 1.15, hex: WOOD, r: .055 });
+  railing(d, [[3.2, .05, -4.6], [12.8, .05, -1.2], [12.8, .05, 8], [2, .05, 8], [-4.5, .05, 5.5]], { gap: 9, bars: 2, h: .78, hex: WOOD, r: .05 });
+  // White drum of the fog signal at the outer corner.
+  lathe(b, 10.4, 5.6, [[1.25, 0], [1.25, 2.2], [1.45, 2.25], [1.45, 2.45], [.5, 2.95], [0, 3]], WHITE, { sides: 16 }); tube(b, [[10.4, 2.9, 5.6], [10.4, 4.4, 5.6]], .05, STEEL, { sides: 4 });
 
-  // Two halls, cut into the hill: long curved gallery and the round ended museum
-  const lobby = (R, seed, roof) => {
-    const ring = F.ring(R); prism(b, ring, -4, roof, WHITE, { roof: 0xa5a29a });
-    walls(ring, (e, i) => {
-      e.bar(b, -.05, e.len + .05, roof - .35, roof + .7, -.25, .22, 0xcfccc4); e.quad(b, 0, e.len, roof, roof + .7, -.25, 0xbab7ae);
-      if (R === HALL_A && i === 6) for (const q of [1.4, 4.4, 7.4]) for (const [y, h] of [[G + .9, 2.2], [G + 4.6, 1.7]]) { e.quad(b, q, q + 1.7, y, y + h, .04, 0x4a6470, GLASS); e.bar(d, q - .12, q + 1.82, y - .14, y, 0, .2, 0xc3beb3); e.bar(d, q + .8, q + .88, y, y + h, .04, .13, STEEL); }
-      if (i === 0 || (R === HALL_A && (i === 6 || i === 1)) || (R === HALL_B && i === R.length - 1)) return; // hill and tower sides stay solid
-      if (R === HALL_A || i === 9) {
-        curtain(L, e, { s0: .3, s1: e.len - .3, ys: [G + .3, G + 3.9, roof - .75], bay: 1.7, band: .5, bandOut: .2, seed: seed + i, lit: .3, o: .06 });
-      } else { const on = i % 3 === 0; e.quad(b, .35, e.len - .35, roof - 2.6, roof - 1.4, .05, on ? 0x827c6c : 0x4a6470, on ? GLOW : GLASS); e.quad(b, .8, e.len - .8, G + .9, G + 2.9, .05, 0x4a6470, GLASS); e.bar(d, .7, e.len - .7, G + .75, G + .9, 0, .2, 0xc3beb3); e.bar(d, e.len / 2 - .05, e.len / 2 + .05, G + .9, G + 2.9, .05, .14, STEEL); e.bar(d, 0, e.len, G + 3.55, G + 3.62, 0, .03, 0xb2afa6); }
-    });
-  };
-  lobby(HALL_A, 3, G + 7.6); lobby(HALL_B, 21, G + 6.4);
-  // Entrance canopies and doors
-  F.box(b, 8.6, 13.2, G + 3.3, G + 3.55, -1, 1.5, WHITE, 0, { bottom: true });
-  for (const s of [8.9, 12.9]) tube(b, [F.P(s, G, 1.25), F.P(s, G + 3.3, 1.25)], .1, STEEL, { sides: 6 });
-  F.box(d, 10.4, 11.4, G + 3.26, G + 3.3, -.1, .5, 0x9a968a, GLOW, { bottom: true });
-  // Link between the halls behind the tower
-  F.box(b, -6, 7, -3, G + 4.4, -13, -4.6, 0xcbc8c0); F.box(b, -5.6, 6.6, G + .4, G + 3.7, -4.6, -4.54, 0x46616d, GLASS); F.box(b, -6.2, 7.2, G + 4.4, G + 4.7, -13, -4.1, WHITE, 0, { bottom: true });
-  for (let s = -4; s < 6.5; s += 1.7) F.box(d, s - .05, s + .05, G + .4, G + 3.7, -4.54, -4.44, STEEL);
+  // Upper hall: white walls, louvred glass gallery to the south east, green flat roof behind a parapet.
+  prism(b, UPPER, 6, HI, WHITE, { roof: 0x4f7f62 });
+  walls(UPPER, (e, i) => {
+    e.bar(b, -.05, e.len + .05, HI - .3, HI + .75, -.25, .15, 0xcfccc4); e.quad(b, 0, e.len, HI, HI + .75, -.25, 0xbab7ae);
+    for (const y of [20, 24]) e.bar(d, 0, e.len, y, y + .1, 0, .06, 0xb5b2aa);
+    if (i === 4) { // long south face
+      const m = e.len * .56;
+      e.bar(b, 0, m, 20.6, 27.2, 0, 1.5, 0x8d9698); e.quad(b, .3, m - .3, 21.1, 26.7, 1.52, 0x3d5563, GLASS);
+      for (let k = 0; k < 13; k++) e.bar(b, .15, m - .15, 21.05 + k * .44, 21.2 + k * .44, 1.52, 1.8, 0x9fa9a9);
+      for (let s = .15; s < m; s += 1.9) e.bar(d, s, s + .08, 20.8, 27, 1.55, 1.86, 0x7e8788);
+      e.quad(b, .4, m - .4, 16.8, 19.9, .05, 0x46606b, GLASS); for (let s = .4; s < m; s += 1.5) e.bar(b, s, s + .09, 16.8, 19.9, .05, .16, 0xb9bcba);
+      for (const [s, y, w] of [[m + 1.1, 23.6, 2.4], [m + 4.4, 23.6, 1.8]]) { e.quad(b, s, s + w, y, y + 1.7, .04, 0x46606b, GLASS); e.bar(b, s - .1, s + w + .1, y - .14, y, 0, .18, 0xbcb9b1); e.quad(d, s + w / 2 - .04, s + w / 2 + .04, y, y + 1.7, .09, 0xb9bcba); }
+      e.bar(b, m + .6, e.len - .6, 22.4, 22.6, 0, 1.4, 0xc4c2ba);
+    } else if (i === 3 || i === 0 || i === 1) for (let s = 1; s + 1.4 < e.len; s += 2.4) for (const y of [17.6, 21.4, 25]) { const on = (Math.round(s) + i + y) % 5 < 1; e.quad(b, s, s + 1.4, y, y + 1.3, .04, on ? 0x827c6c : 0x46606b, on ? GLOW : GLASS); e.bar(d, s - .08, s + 1.48, y - .12, y, 0, .14, 0xbcb9b1); }
+  });
+  for (const [x, z, w, h] of [[-26.5, -16, 2, 1.6], [-21, -7.5, 1.4, 1.1], [-27.5, -20.5, 1.2, 1]]) prism(b, [[x - w, z - w], [x + w, z - w], [x + w, z + w], [x - w, z + w]], HI, HI + h, 0xc0beb6);
+
+  // Stepped house: pale boarded walls, roof falling as wide stairs from the hall to the tower.
+  walls(STEP, (e, i) => {
+    const q = STEP[i], r = STEP[(i + 1) % 6], y0 = topY(q[0]), y1 = topY(r[0]), at = (s, o = 0) => e.p(s, y0 + (y1 - y0) * s / e.len, o);
+    b.pushQuad(0, e.p(0, -9), at(0), at(e.len), e.p(e.len, -9), SIDE, e.p(0, 0, 1).map((v, k) => v - e.p(0, 0)[k]));
+    const cap = (o0, o1, h) => [at(0, o0), at(e.len, o0), at(e.len, o1), at(0, o1)].map(p => [p[0], p[1] + h, p[2]]);
+    b.pushQuad(0, ...cap(-.3, .12, .95), 0xdad8d2, [0, 1, 0]); for (const o of [-.3, .12]) { const lo = cap(o, o, -.05), hi = cap(o, o, .95); b.pushQuad(0, lo[0], hi[0], hi[1], lo[1], 0xd0cfc9); }
+    const top = s => y0 + (y1 - y0) * s / e.len;
+    for (let y = -4; y < Math.max(y0, y1) - .3; y += .62) { let s0 = 0, s1 = e.len; if (y > Math.min(y0, y1)) { const c = (y - y0) / (y1 - y0) * e.len; if (y1 < y0) s1 = c; else s0 = c; } e.quad(d, s0, s1, y, y + .05, .015, 0xa3a8a8); }
+    if (i === 4 || i === 1 || i === 3) for (let k = 0; k < Math.floor(e.len / 5.5) * 2; k++) for (let m = 0; m < 3; m++) { const s = 1.2 + Math.floor(k / 2) * 5.4 + m * 1.05, y = Math.floor((top(s + .7) - 2.6 - (k % 2) * 3.6) / .62) * .62; if (y > -3 && s + .7 < e.len && y + 1.5 < top(s) && y + 1.5 < top(s + .7)) { const on = (k + m) % 4 === 0; e.quad(b, s, s + .7, y, y + .75, .04, on ? 0x827c6c : 0x46606b, on ? GLOW : GLASS); e.bar(d, s - .06, s + .76, y - .08, y, 0, .1, 0xbcbebc); } }
+    if (i === 3) { e.quad(b, 1.6, 4.4, .1, 2.7, .05, 0x46606b, GLASS); e.bar(b, 1.3, 4.7, 2.7, 2.95, 0, 1.3, WHITE); }
+  });
+  // Stair treads on the falling roof.
+  const n = 30, x0 = -16.3, dx = 19.2 / n;
+  for (let i = 0; i < n; i++) { const x = x0 + i * dx, y = topY(x + dx) - .1, z1 = u => u < -4.8 ? 1.2 - (-4.8 - u) * .267 - .3 : -5.3, z0 = u => -10.6 + (u + 16.4) * .093 + .3, a = z1(x + dx * .5), c = z0(x + dx * .5);
+    b.pushQuad(0, [x, y, c], [x, y, a], [x + dx, y, a], [x + dx, y, c], i % 6 === 5 ? 0xb3aea4 : 0xa8a49b, [0, 1, 0]); b.pushQuad(0, [x, y, c], [x, y + dx * .7, c], [x, y + dx * .7, a], [x, y, a], 0x918d84, [1, 0, 0]); }
 
   // Tower
-  const [cx, cz] = C, T = G + 35, R = y => 3.55 + (2.75 - 3.55) * (y - G - 2) / 24, la = (p, hex, o) => lathe(b, cx, cz, p, hex, { sides: 28, ...o }), ld = (p, hex, o) => lathe(d, cx, cz, p, hex, { sides: 28, ...o });
+  const [cx, cz] = [0, 0], T = G + 35, R = y => 3.55 + (2.75 - 3.55) * (y - G - 2) / 24, la = (p, hex, o) => lathe(b, cx, cz, p, hex, { sides: 28, ...o }), ld = (p, hex, o) => lathe(d, cx, cz, p, hex, { sides: 28, ...o });
   la([[4.7, -4], [4.7, G + .5], [4.2, G + .55]], 0xb5b0a5); la([[4.2, G + .5], [4.1, G + 1.7], [3.6, G + 2.1], [R(G + 2.1), G + 2.1], [R(14), 14], [2.75, G + 26]], WHITE);
   for (let y = G + 5; y < G + 25.5; y += 3) ld([[R(y) + .012, y], [R(y) + .012, y + .05]], 0xb9b6ad);
   // Windows climbing with the inner stair
@@ -78,14 +83,9 @@ export function build(L) {
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; tube(d, [[cx + Math.cos(a) * 1.83, O + 5.4, cz + Math.sin(a) * 1.83], [cx + Math.cos(a) * 1.83, O + 7.3, cz + Math.sin(a) * 1.83]], .045, WHITE, { sides: 4 }); }
   tube(b, [[cx, O + 8.9, cz], [cx, O + 11, cz]], .035, STEEL, { sides: 4 });
 
-  // Endless Light sculpture: a tilted white hoop pierced by a red needle
-  const q = F.xz(15.5, 4.6), hoop = Array.from({ length: 28 }, (_, i) => { const a = i / 14 * Math.PI; const u = Math.cos(a) * 2.9, v = Math.sin(a) * 2.9; return [q[0] + .8 * u - .6 * v * .3, G + 3.9 + v, q[1] - .6 * u - .8 * v * .3]; });
-  lathe(b, q[0], q[1], [[2.1, G], [2.1, G + .45], [1.7, G + .5], [0, G + .5]], 0x9a958b, { sides: 16 }); tube(b, hoop, .24, 0xd4d2cc, { sides: 8, closed: true });
-  tube(b, [[q[0] - .3, G + .4, q[1] + .3], [q[0], G + 4.5, q[1]], [q[0] + .45, G + 10.4, q[1] - .45]], u => .34 * (1 - u) + .03, 0x9a3f36, { sides: 8 });
-  for (const [s, r] of [[-17, 1], [-13, .8]]) { // low stone pieces in the art garden
-    const p = F.xz(s, 5.5); lathe(b, p[0], p[1], [[r, G], [r, G + .3]], 0xa9a398, { sides: 4, hard: true }); slab(b, [[-1, 0], [0, -1], [1, 0], [0, 1]].map(([x, z]) => [p[0] + x * r, p[1] + z * r]), G + .3, 0xa9a398);
-    tube(b, Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI; return [p[0] + Math.cos(a) * r * .6, G + .3 + Math.sin(a) * 1.7 * r, p[1] + Math.sin(a * 2) * .2]; }), u => .16 + .12 * Math.sin(u * Math.PI), 0x6d6a63, { sides: 7 });
-  }
-  for (const [s, t] of [[-22, 6], [-10, 4], [6, 7], [21, 5]]) { const p = F.xz(s, t); lamp(d, p[0], p[1], G, 3.6); }
-  for (const s of [-19, -8, 8.5]) { F.box(d, s - .9, s + .9, G + .36, G + .46, 7.4, 7.9, 0x86684a, 0, { bottom: true }); for (const k of [-.7, .7]) F.box(d, s + k - .06, s + k + .06, G, G + .36, 7.45, 7.85, 0x6a6e70); }
+  // Endless Light sculpture on the slope south west of the tower: a tall red hoop with a white needle.
+  const S = [-33.5, 21.4], SY = 12.9, hoop = Array.from({ length: 26 }, (_, i) => { const a = i / 13 * Math.PI, u = Math.cos(a) * 2.6, v = Math.sin(a) * 5; return [S[0] + .95 * u - v * .16, SY + 5.4 + v, S[1] + .3 * u + v * .5]; });
+  lathe(b, S[0], S[1], [[3.2, SY - 7], [3.2, SY + .45], [2.8, SY + .5], [0, SY + .5]], 0xa89f92, { sides: 18 }); tube(b, hoop, .26, 0xa8483c, { sides: 7, closed: true });
+  tube(b, [[S[0] - .6, SY + .4, S[1] + 1.4], [S[0], SY + 6, S[1]], [S[0] + .7, SY + 12.4, S[1] - 1.5]], u => .36 * (1 - u) + .03, WHITE, { sides: 7 });
+  for (const [x, z] of [[11.8, 1], [3.5, 6.9], [-3.6, 4.6]]) lamp(d, x, z, 0, 3.4);
 }

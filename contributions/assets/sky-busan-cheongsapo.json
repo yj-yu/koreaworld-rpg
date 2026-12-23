@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.195378,
-    35.163312
+    129.196147,
+    35.164123
   ],
-  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Position from https://www.ktriptips.com/kor/tourspot/2607943 (it moved about 175 m west). Length about 191 m, U shape, 20 m above the sea, 3 to 11 m wide, glass and grating floor from https://www.telltrip.com/domestic-travel/cheongsapo-daritdol-skywalk-u-shape-expansion/. Estimated: exact curve and direction, piers, girder section, colours, gates, reef shapes."
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Position and the drop shaped loop read by eye from an aerial view taken after the 2024 extension (reference only, nothing stored); it moved about 115 m north east. Length about 191 m, 20 m above the sea, 3 to 11 m wide, glass and grating floor from https://www.telltrip.com/domestic-travel/cheongsapo-daritdol-skywalk-u-shape-expansion/. Estimated: piers, girder section, colours, gates, reef shapes."
 }

@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-old-chungnam-office",
+  "kind": "landmark",
+  "name": "Daejeon Modern History Exhibition Hall (Former Chungnam Provincial Office) (대전 근현대사전시관 구 충남도청)",
+  "files": [
+    "models/heroes/daejeon-old-chungnam-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.420794,
+    36.326781
+  ],
+  "notes": "U plan and heading from the mapped outline. Position and outline compared with satellite imagery: the width of the north wing, the yard sides, the stepped centre, the low annex in the yard and the pale blue metal roof. Built in 1932, two storeys at first, third floor added in 1960, flat roof, long horizontal front, patterned blocks under the sills of the first floor windows, raised entrance and stair bays, three tall windows on the stairs (https://www.jjan.kr/article/20240219580248). Now the Daejeon modern history exhibition hall. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8e82a75c-af44-4a76-ae47-71f1e61d1311): they confirm tan brick on all floors, widely spaced sash windows on the two lower floors, the low top floor as one band of broad windows between brick piers, the higher centre with seven such windows under a wide flat roof, the porch on two heavy piers with clipped shrubs on its roof, the low sign wall and the drain pipes. Storey heights and window sizes were judged from the known width. The stair bays at the ends, the wings, the yard side, exact colours and the planting are estimates. Banners in the photographs are left out. Outlines from OpenStreetMap contributors (ODbL)."
+}

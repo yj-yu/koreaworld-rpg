@@ -1,0 +1,19 @@
+{
+  "id": "lib-busan-library",
+  "kind": "landmark",
+  "name": "Busan Library (부산도서관)",
+  "files": [
+    "models/heroes/lib-busan-library.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.9852909,
+    35.1727283
+  ],
+  "notes": "Original geometry by scripts/gen-seomyeon-details.mjs. The south front (tall glass box with rounded corners and white louvres, entrance recess framed in white, pale stone wings with tall slit windows on square columns) compared by eye with a visitor photo (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=26b8ac74-ea75-4a26-b140-a794f332e51b . Plan: OpenStreetMap outline (ODbL); roof block, terraces, light well and panels by eye from public aerial imagery. Estimated: heights, the wing left of the glass box, the other three sides, exact window places, lit rooms."
+}

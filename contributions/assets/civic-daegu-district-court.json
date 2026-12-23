@@ -1,0 +1,19 @@
+{
+  "id": "civic-daegu-district-court",
+  "kind": "landmark",
+  "name": "Daegu District Court (대구지방법원)",
+  "files": [
+    "models/heroes/civic-daegu-district-court.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6289,
+    35.8623
+  ],
+  "notes": "Moved about 490 m onto the real court and rebuilt from an aerial view (Esri World Imagery, looked at only) and the mapped outline (OpenStreetMap, ODbL). Floors, porch, windows and heights are estimated."
+}

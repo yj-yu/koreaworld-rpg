@@ -1,0 +1,19 @@
+{
+  "id": "lit-andong-yiyuksa",
+  "kind": "landmark",
+  "name": "Andong Yi Yuk-sa Literature Hall (안동 이육사문학관)",
+  "files": [
+    "models/heroes/lit-andong-yiyuksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.86309,
+    36.73903
+  ],
+  "notes": "Two exhibition floors with a viewing deck, the statue of the poet, the poem stone and the rebuilt house Yugudang are listed at https://dh.aks.ac.kr/Edu/wiki/. Plan of every roof, the long white wall, the lattice court and the two tiled houses were read from an Esri World Imagery aerial view (looked at only). Heights, levels, facade materials, openings and the places of the outdoor pieces are estimated."
+}

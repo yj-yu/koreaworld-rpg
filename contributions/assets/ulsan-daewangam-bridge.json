@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-daewangam-bridge",
+  "kind": "landmark",
+  "name": "Daewangam Park Suspension Bridge (울산 대왕암공원 출렁다리)",
+  "files": [
+    "models/heroes/ulsan-daewangam-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.437473,
+    35.493057
+  ],
+  "notes": "One span of 303 m between the Hatgaebi and Surubang shore paths: https://www.ktriptips.com/eng/tourspot/2990054 . The line joins the two headlands 303 m apart in the terrain model. The exact line, deck levels, towers, cables, anchors, landings and colours are estimated."
+}

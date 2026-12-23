@@ -15,5 +15,5 @@
     129.40622,
     35.50174
   ],
-  "notes": "Footprint: OpenStreetMap contributors (ODbL). 63 m height, floors and terrace: https://www.sidae.com/article/2019110115248031046 , position: https://info.koreacharts.com/tour/2612976/contents.html . Place of the shaft on the plan, shaft width, head profile and colours are estimated."
+  "notes": "Original geometry by scripts/gen-ulsan-details.mjs. Shaft with layered clay and pale panels, faceted glass drum, clay clad cafe wing on raking legs and the entrance front compared by eye with visitor photos (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=bb7024e3-0e50-495e-9d4f-7a1050a21793 . Base outline and 63 m height from OpenStreetMap contributors (ODbL); place of the shaft and roof house from aerial imagery. Estimated: west and north sides (mirrored from the sides seen), drum width, heights of the parts."
 }

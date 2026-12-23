@@ -1,0 +1,19 @@
+{
+  "id": "beach-busan-songjeong",
+  "kind": "landmark",
+  "name": "Busan Songjeong Surf Beach Plaza (부산 송정 해수욕장 서핑광장)",
+  "files": [
+    "models/heroes/beach-busan-songjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.199598,
+    35.1793932
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Moved about 88 m north from the sand to the two mapped buildings by the beach road, taken to be the visitor centre; outlines from OpenStreetMap contributors (ODbL), beach facts https://www.ktriptips.com/kor/tourspot/126080. Estimated: facades, floors, stair drum, roof lookout and the whole surf square with its wave sculpture, boards and name letters."
+}

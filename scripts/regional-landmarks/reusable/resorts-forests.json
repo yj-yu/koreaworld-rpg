@@ -49,6 +49,12 @@
       ]
     }
   ],
+  "own": {
+    "spa-changnyeong-bugok": "hotspring",
+    "spa-uljin-deokgu": "hotspring",
+    "forest-namhae-pyeonbaek": "forest",
+    "resort-ski-edenvalley": "ski"
+  },
   "landmarks": [
     {
       "category": "resort-forest",
@@ -500,70 +506,6 @@
     },
     {
       "category": "resort-forest",
-      "variant": "ski",
-      "hero": {
-        "id": "resort-ski-edenvalley",
-        "name": "양산 에덴밸리 리조트 스키베이스",
-        "gu": "경남 양산시",
-        "lat": 35.4293,
-        "lon": 128.9839,
-        "h": 15.68,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 555.78,
-      "meta": {
-        "id": "resort-ski-edenvalley",
-        "r": 28,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-resort-ski-lodge.glb",
-        "ry": 0.3,
-        "scale": 0.98,
-        "coll": [
-          [
-            -17.05,
-            7.25,
-            -2.06,
-            9.21,
-            12.35
-          ],
-          [
-            1.47,
-            7.35,
-            9.21,
-            11.17,
-            5.59
-          ],
-          [
-            11.17,
-            17.84,
-            -11.76,
-            3.14,
-            15.68
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.4293,
-        128.9839,
-        26,
-        "리조트 양산 에덴밸리 리조트 스키베이스"
-      ],
-      "i18n": {
-        "양산 에덴밸리 리조트 스키베이스": "Yangsan Eden Valley Resort Ski Base",
-        "경남 양산시": "Yangsan, Gyeongnam"
-      }
-    },
-    {
-      "category": "resort-forest",
       "variant": "forest",
       "hero": {
         "id": "forest-jangseong-chukryeong",
@@ -820,70 +762,6 @@
     },
     {
       "category": "resort-forest",
-      "variant": "forest",
-      "hero": {
-        "id": "forest-namhae-pyeonbaek",
-        "name": "남해 편백자연휴양림",
-        "gu": "경남 남해군",
-        "lat": 34.7495,
-        "lon": 127.9977,
-        "h": 10.27,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 368.54,
-      "meta": {
-        "id": "forest-namhae-pyeonbaek",
-        "r": 22,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-forest-recreation.glb",
-        "ry": 0.1,
-        "scale": 0.98,
-        "coll": [
-          [
-            -13.92,
-            -4.7,
-            -7.35,
-            1.76,
-            6.96
-          ],
-          [
-            4.7,
-            13.72,
-            -7.84,
-            0.78,
-            6.71
-          ],
-          [
-            -2.84,
-            2.84,
-            -1.86,
-            3.82,
-            6.81
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.7495,
-        127.9977,
-        22,
-        "자연휴양림 남해 편백자연휴양림"
-      ],
-      "i18n": {
-        "남해 편백자연휴양림": "Namhae Cypress Natural Recreation Forest",
-        "경남 남해군": "Namhae, Gyeongnam"
-      }
-    },
-    {
-      "category": "resort-forest",
       "variant": "hotspring",
       "hero": {
         "id": "spa-asan-onyang",
@@ -1008,134 +886,6 @@
       "i18n": {
         "충주 수안보온천 족욕공원": "Chungju Suanbo Hot Spring Footbath Park",
         "충북 충주시": "Chungju, Chungbuk"
-      }
-    },
-    {
-      "category": "resort-forest",
-      "variant": "hotspring",
-      "hero": {
-        "id": "spa-uljin-deokgu",
-        "name": "울진 덕구온천 족욕원",
-        "gu": "경북 울진군",
-        "lat": 37.0785,
-        "lon": 129.2775,
-        "h": 11,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 159.64,
-      "meta": {
-        "id": "spa-uljin-deokgu",
-        "r": 25,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-hotspring-hanok.glb",
-        "ry": -0.3,
-        "scale": 1,
-        "coll": [
-          [
-            -13.6,
-            13.6,
-            -10.8,
-            -1.7,
-            11
-          ],
-          [
-            -16.8,
-            -13.3,
-            -4.9,
-            -1.1,
-            5.2
-          ],
-          [
-            13.3,
-            16.8,
-            -4.9,
-            -1.1,
-            5.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        37.0785,
-        129.2775,
-        22,
-        "온천 울진 덕구온천 족욕원"
-      ],
-      "i18n": {
-        "울진 덕구온천 족욕원": "Uljin Deokgu Hot Spring Footbath Garden",
-        "경북 울진군": "Uljin, Gyeongbuk"
-      }
-    },
-    {
-      "category": "resort-forest",
-      "variant": "hotspring",
-      "hero": {
-        "id": "spa-changnyeong-bugok",
-        "name": "창녕 부곡온천 족욕공원",
-        "gu": "경남 창녕군",
-        "lat": 35.4383,
-        "lon": 128.5967,
-        "h": 11,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 41.62,
-      "meta": {
-        "id": "spa-changnyeong-bugok",
-        "r": 25,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-hotspring-hanok.glb",
-        "ry": 0.15,
-        "scale": 1,
-        "coll": [
-          [
-            -13.6,
-            13.6,
-            -10.8,
-            -1.7,
-            11
-          ],
-          [
-            -16.8,
-            -13.3,
-            -4.9,
-            -1.1,
-            5.2
-          ],
-          [
-            13.3,
-            16.8,
-            -4.9,
-            -1.1,
-            5.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.4383,
-        128.5967,
-        22,
-        "온천 창녕 부곡온천 족욕공원"
-      ],
-      "i18n": {
-        "창녕 부곡온천 족욕공원": "Changnyeong Bugok Hot Spring Footbath Park",
-        "경남 창녕군": "Changnyeong, Gyeongnam"
       }
     },
     {

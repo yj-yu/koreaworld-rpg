@@ -19,7 +19,7 @@ execFileSync(process.execPath,['scripts/gen-namsan-hotels.mjs','--check'],{stdio
 
 for(const [id,{tile,name,english,top,plan,parcels,limit,bytes}] of Object.entries({
   'shilla-seoul':{tile:'4_2',name:'서울신라호텔',english:'The Shilla Seoul',top:83.2,plan:[1200,2100],parcels:{13:9,15:3,16:3},limit:18500,bytes:300},
-  'grand-hyatt-seoul':{tile:'3_6',name:'그랜드 하얏트 서울',english:'Grand Hyatt Seoul',top:81.6,plan:[1700,2300],parcels:{312:10},limit:4500,bytes:100},
+  'grand-hyatt-seoul':{tile:'3_6',name:'그랜드 하얏트 서울',english:'Grand Hyatt Seoul',top:81.6,plan:[1700,2300],parcels:{312:10},limit:6500,bytes:116},
 })) {
   const meta=catalog.meta.find(m=>m.id===id), x=(meta.lon-O.lon)*O.kx, z=(O.lat-meta.lat)*O.kz;
   assert.ok(meta.approxDims && meta.approxFacade && meta.walkableRoof && meta.h===top);

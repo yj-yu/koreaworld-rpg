@@ -1,623 +1,937 @@
-"""
-scripts/blender/gen_hero_korea_univ_main.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+"""Korea University Main Hall (고려대학교 본관), Historic Site 285, Seongbuk-gu, Seoul.
 
-A41 Korea University Main Hall & Central Plaza Steps (고려대학교 본관, Seongbuk-gu Anam-dong, 37.589446, 127.032335)
-Historic Site No. 285 (1934, Park Dong-jin): Seoul's iconic Collegiate Gothic granite landmark overlooking Central Plaza.
-Zero-JS GLB Hero Asset (`public/models/heroes/korea-univ-main.glb`) loaded via A25 GLTFLoader (`+0 B JS`),
-paired with `farShapes["korea-univ-main"]` in `public/data/landmarks-meta.json` (`far: true`, `+0` DC).
+Usage from the repository root (needs bpy, numpy, Pillow):
+  python scripts/blender/gen_hero_korea_univ_main.py                  build and compress the hero
+  python scripts/blender/gen_hero_korea_univ_main.py -- /tmp/out.glb  raw file for inspection
 
-Architecture (local Three.js frame rotated by ry = +0.83752 rad matching exact 12-vertex OSM H-plan footprint
-c_9_-6 #18; local +X spans 71.0 m NE-SW along the symmetrical wings; local +Z faces SE directly onto
-Central Plaza; clears campus loop road R#106 at lz = +14.2 m and rear annexes #7/#10 at lz < -15.4 m):
-  - Rusticated Granite Plinth, -3.8 m Anam Hillside Skirt & Grand Terraced Front Stone Steps:
-      Solid -3.80 m granite foundation skirt absorbs the Anam slope (-1.25..+0.59 m rel. to 43.86 m HDEM)
-      with zero floating edges; broad ceremonial stone steps descend from the portico terrace (+0.75 m)
-      toward Central Plaza (lz = +8.4..+12.8 m) flanked by carved granite cheek walls, planters, and stone lanterns.
-  - Symmetrical 3-Story Collegiate Gothic Granite Wings & Projecting End Pavilions (71.0 m wide):
-      Exact H-plan massing (central 47.2x12.2 m hall + twin projecting 12.0x21.0 m end pavilions),
-      Seoul granite ashlar walls, horizontal stone string courses, stepped corner buttresses, crenellated
-      parapet battlements, steep charcoal-slate roofs behind parapets, Gothic gable dormers, and recessed
-      3-story lancet/mullioned windows on front, rear, and wing flanks.
-  - Stone 3-Bay Pointed-Arch Entrance Arcade / Portico (lz = +5.3..+8.4 m):
-      Monumental Collegiate Gothic triple-arch granite entrance arcade with crenellated balcony parapet,
-      central grand pointed portal, and warm glowing recessed lobby doors.
-  - Central 5-Story Castellated Granite Clock Tower (~33.2 m peak):
-      Stepped square granite shaft with corner buttresses, pointed-arch Gothic belfry windows on all 4 faces,
-      bronze/gold circular clock faces with dark hands, corbelled machicolation cornice, sharp crenellated
-      parapet battlements, 4 corner turret pinnacles, and central bronze finial.
-  - Night-Only Collegiate Illumination (A25 TOD: 0 at noon, 0.55x sunset, 1.0x night; ZERO daytime leak):
-      Warm amber collegiate window panes (`Night_Glow_Windows`, zero opaque glass in front!) paired with
-      dignified clock-face glow, tower cornice uplighting, portico soffit & stair lanterns (`Night_Glow_Tower`).
+Local frame, metres: +X along the front, +Y up, +Z out of the front door towards the
+Central Plaza. The game turns the file by ry = 0.83752. The H plan follows the OpenStreetMap
+footprint: a 47 m bar and two 12 x 21 m end wings.
 
-5 merged PBR meshes (5 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. Granite_Plinth     (roughness 0.86, metallic 0.02, non-emissive)
-  2. Granite_Gothic     (roughness 0.74, metallic 0.04, non-emissive)
-  3. Roof_Slate_Bronze  (roughness 0.46, metallic 0.34, non-emissive)
-  4. Night_Glow_Windows (roughness 0.22, metallic 0.08, warm amber collegiate windows, TOD-modulated)
-  5. Night_Glow_Tower   (roughness 0.28, metallic 0.06, clock face & tower/lantern uplight, TOD-modulated)
+Documented (Encyclopedia of Korean Culture E0003443, Seongbuk village archive story 485,
+Korean Wikipedia articles on the hall and on the university buildings, KHS record 1331102850000):
+  granite Gothic hall by Park Dong-jin, finished September 1934; symmetrical H plan;
+  three storeys with a six storey tower in the middle; tower top crenellated like a castle,
+  flat buttresses on its four corners; Tudor arch at the entrance; pointed arches at the top
+  windows of the tower and at most second floor windows, flat heads elsewhere; vertical sliding
+  sashes; gable roofs with triangular dormers, natural slate later replaced with copper sheet;
+  tigers carved on the two stone piers of the front entrance, roses of Sharon at the rear one;
+  coursed stone. The university clock tower is the West Hall (서관, 1968), so this tower has
+  no clock.
+Seen on satellite pictures (Esri World Imagery, by eye only): the roof of the bar runs through to coped
+gables on both outer flanks and the end wings cross it at the same ridge height; three dormers on
+each half of the front slope and none on the wings; pale grey roof sheet; plant on the flat green
+tower roof; two paired windows on each tower storey; one wide window group in the wing gables; a
+paved forecourt about 9 m wide in front of the door, planted beds on both sides of it, a pale kerb.
+Estimates: every height, the number of window bays, the split of the sashes, rear dormers,
+the porch width and its side arches (they fill the existing collider), steps, plants and lanterns. No photograph was sampled; both textures are painted here.
 
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_hero_korea_univ_main.py
+Five meshes and five materials. Two small painted textures are embedded: coursed granite
+(256 px, one tile is 3.2 m) and one sash light (128 px, also the emissive map).
 """
 import math
-import os
+from pathlib import Path
+import random
+import sys
+from tempfile import TemporaryDirectory
+
 import bpy
-import bmesh
+import numpy as np
+from PIL import Image, ImageDraw
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "korea-univ-main.glb")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hero_output import export_hero  # noqa: E402
 
+DECK, SKIRT = .75, -3.80
+EAVE, RISE = 14.70, 5.70
+FRONT, REAR = 5.30, -6.90                  # bar walls
+WING_X, WING_HW, WING_F, WING_R = 29.5, 6.0, 10.40, -10.50
+TILE = 3.2
+PLAIN = (.055, .945)                       # a flat pale texel of the granite tile
 
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+STONE, TRIM, PIER = 0xA3A099, 0xBCB8AF, 0x9A978F
+BASE, SHADOW, TREAD = 0x8D8A82, 0x6E6B64, 0xACA99F
+COPPER, COPPER_D, BRONZE, OAK = 0x787D7A, 0x4C5250, 0x3C3833, 0x54402F
+GLASS, LAMP, HEDGE = 0xFFFFFF, 0xEFE5CB, 0x4D5C3D
+SOIL, DECKING = 0x5E5D40, 0x47584B
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def lin(code, gain=1.):
+    out = []
+    for s in (16, 8, 0):
+        c = (code >> s & 255) / 255
+        c = c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+        out.append(min(1., c * gain))
+    return (*out, 1.)
 
 
-# Curated 1934 Korea University Seoul Granite Collegiate Gothic Palette
-PLINTH_SKIRT = 0x6c6962  # Deep -3.8 m rusticated granite foundation skirt
-PLINTH_BASE  = 0x8e8a81  # Rusticated lower ashlar base course & cheek walls
-PLINTH_STEP  = 0xbdb9af  # Dressed granite stair treads & forecourt terrace paving
-PLANTER_SOIL = 0x4b5c3e  # Terraced forecourt evergreen hedge / lawn bed
+# Painted pictures ---------------------------------------------------------
 
-GRAN_MAIN    = 0xbeb9ae  # Iconic Seoul warm-gray granite ashlar walls
-GRAN_TRIM    = 0xd2cdc2  # Carved limestone-bright granite string courses, mullions & merlons
-GRAN_BUTT    = 0xa49f94  # Stepped buttresses, piers & rusticated quoins
-GRAN_DEEP    = 0x7b776e  # Deeply recessed Gothic arch shadow reveals
+def granite_tile():
+    """Eight courses of pitch faced blocks, neutral so that vertex colours tint it."""
+    n, rng = 256, np.random.default_rng(1934)
+    img = np.full((n, n), .60, np.float32)
+    grain = rng.random((n, n)).astype(np.float32)
+    soft = np.asarray(Image.fromarray(rng.random((32, 32)).astype(np.float32)).resize((n, n), 3))
+    h = n // 8
+    for row in range(8):
+        cuts, x = [], (row * 53) % 40
+        start = x
+        while x < start + n - 34:
+            cuts.append(x)
+            x += int(rng.integers(38, 74))
+        cuts.append(start + n)
+        for a, b in zip(cuts, cuts[1:]):
+            tone = .84 + .12 * rng.random()
+            if row == 0 and a == cuts[0]:
+                tone = .95
+            for x in range(a + 1, b - 1):
+                xi = x % n
+                for y in range(row * h + 1, row * h + h - 1):
+                    v = tone + (soft[y, xi] - .5) * .12 + (grain[y, xi] - .5) * .07
+                    if y == row * h + 1 or x == a + 1:
+                        v += .06
+                    if y >= row * h + h - 3 or x == b - 2:
+                        v -= .10
+                    img[y, xi] = v
+    px, py = int(PLAIN[0] * n), int((1 - PLAIN[1]) * n)
+    img[py - 1:py + 2, px - 1:px + 2] = .95
+    rgb = np.stack([img * 1.0, img * .992, img * .972], -1)
+    return Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8))
 
-SLATE_ROOF   = 0x383f48  # Steep dark charcoal-slate Collegiate Gothic roof
-SLATE_LIGHT  = 0x4a525d  # Roof hip/ridge facet highlight
-BRONZE_DARK  = 0x3f3528  # Aged bronze doors, clock hands & cresting
-BRONZE_GOLD  = 0xb89242  # Gilded bronze clock bezel & tower spire accent
 
-WIN_DAY      = 0x3b4856  # Cool slate leaded-glass daytime window (glows warm amber at night!)
-BELFRY_DAY   = 0x454d58  # Belfry lancet daytime tone
-CLOCK_DAY    = 0xece4d0  # Cream-ivory clock dial face (glows warm gold at night!)
-UPLIGHT_DAY  = 0xd6d1c6  # Warm granite cornice strip (matches stone by day -> uplight at night!)
+def sash_tile():
+    """One light: two sliding sashes of 2 x 2 panes, dark glass by day."""
+    w, h = 128, 256
+    glass = np.zeros((h, w, 3), np.float32)
+    y = np.linspace(0, 1, h)[:, None]
+    for i, (top, low) in enumerate(((.36, .17), (.43, .22), (.49, .27))):
+        glass[..., i] = top + (low - top) * y
+    img = Image.fromarray((glass * 255).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    night = Image.new("L", (w, h), 235)
+    e = ImageDraw.Draw(night)
+    rng = random.Random(7)
+    for i in range(2):                     # a slightly different tone in each pane
+        for j in range(4):
+            box = (i * 64, j * 64, i * 64 + 63, j * 64 + 63)
+            k = rng.uniform(.86, 1.12)
+            img.paste(img.crop(box).point(lambda v, k=k: int(v * k)), box[:2])
+            e.rectangle(box, fill=int(205 + 45 * rng.random()))
+    frame, bar, dark = (150, 146, 134), (138, 134, 123), (52, 56, 58)
 
-DECK_Y  = 0.75           # Main portico terrace deck (+0.75 m rel. to 43.86 m HDEM origin)
-SKIRT_Y = -3.80          # Deep foundation skirt covering -1.25..+0.59 m Anam terrain slope
+    def rail(box, color):
+        d.rectangle((box[0] - 1, box[1], box[2] + 1, box[3] + 3), fill=dark)
+        d.rectangle(box, fill=color)
+        e.rectangle((box[0] - 1, box[1], box[2] + 1, box[3] + 2), fill=12)
+    rail((62, 0, 65, h), bar)
+    for y0 in (62, 190):
+        rail((0, y0, w, y0 + 3), bar)
+    rail((0, 124, w, 133), frame)
+    for box in ((0, 0, 9, h), (w - 10, 0, w, h), (0, 0, w, 9), (0, h - 14, w, h)):
+        d.rectangle(box, fill=frame)
+        e.rectangle(box, fill=12)
+    return img.resize((128, 128), 1), night.resize((128, 128), 1).convert("RGB")
 
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
+# Geometry -----------------------------------------------------------------
 
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
+class Mesh:
+    def __init__(self, name, rough, metal=0., picture=None, glow=None, strength=0., mask=None):
+        self.name, self.rough, self.metal = name, rough, metal
+        self.picture, self.glow, self.strength, self.mask = picture, glow, strength, mask
+        self.v, self.f, self.c, self.uv = [], [], [], []
 
-    def quad(self, p0, p1, p2, p3, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2, p3)]
-        try:
-            f = self.bm.faces.new(vs)
-            f.smooth = smooth
-        except ValueError:
-            pass
-
-    def tri(self, p0, p1, p2, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2)]
-        try:
-            f = self.bm.faces.new(vs)
-            f.smooth = smooth
-        except ValueError:
-            pass
-
-    def slim_box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        x0, x1, z0, z1 = cx - hx, cx + hx, cz - hz, cz + hz
-        c0 = hex_rgb(hex_c, shade * 0.92)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        b00 = self._v((x0, y0, z0), r0); b10 = self._v((x1, y0, z0), r0)
-        b11 = self._v((x1, y0, z1), r0); b01 = self._v((x0, y0, z1), r0)
-        t00 = self._v((x0, y1, z0), r1); t10 = self._v((x1, y1, z0), r1)
-        t11 = self._v((x1, y1, z1), r1); t01 = self._v((x0, y1, z1), r1)
-        faces = [(b01, b11, t11, t01), (b10, b00, t00, t10), (b00, b01, t01, t00), (b11, b10, t10, t11)]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
-
-    def hip_roof(self, cx, y0, cz, w, d, h, ridge_inset_x, ridge_inset_z, hex_c, shade=1.0):
-        hx, hz = w * 0.5, d * 0.5
-        rx = max(0.05, hx - ridge_inset_x)
-        rz = max(0.05, hz - ridge_inset_z)
-        y1 = y0 + h
-        p00 = (cx - hx, y0, cz - hz); p10 = (cx + hx, y0, cz - hz)
-        p11 = (cx + hx, y0, cz + hz); p01 = (cx - hx, y0, cz + hz)
-        q00 = (cx - rx, y1, cz - rz); q10 = (cx + rx, y1, cz - rz)
-        q11 = (cx + rx, y1, cz + rz); q01 = (cx - rx, y1, cz + rz)
-        self.quad(p01, p11, q11, q01, hex_c, shade * 1.04)
-        self.quad(p10, p00, q00, q10, hex_c, shade * 0.92)
-        self.quad(p00, p01, q01, q00, hex_c, shade * 0.96)
-        self.quad(p11, p10, q10, q11, hex_c, shade * 1.00)
-        self.quad(q01, q11, q10, q00, hex_c, shade * 1.06)
-
-    def gable_prism_z(self, cx, y0, z0, z1, half_w, ridge_h, hex_c, shade=1.0, cap_front=True, cap_back=True):
-        y1 = y0 + ridge_h
-        self.quad((cx - half_w, y0, z0), (cx - half_w, y0, z1), (cx, y1, z1), (cx, y1, z0), hex_c, shade * 0.94)
-        self.quad((cx + half_w, y0, z1), (cx + half_w, y0, z0), (cx, y1, z0), (cx, y1, z1), hex_c, shade * 1.04)
-        if cap_front:
-            self.tri((cx - half_w, y0, z1), (cx + half_w, y0, z1), (cx, y1, z1), hex_c, shade * 1.00)
-        if cap_back:
-            self.tri((cx + half_w, y0, z0), (cx - half_w, y0, z0), (cx, y1, z0), hex_c, shade * 0.92)
-
-    def pointed_arch_panel(self, cx, y0, cz, w, h_rect, h_arch, normal_dir, hex_c, shade=1.0):
-        hw = w * 0.5
-        y_spr = y0 + h_rect
-        y_mid = y_spr + h_arch * 0.56
-        y_top = y_spr + h_arch
-        if normal_dir == "+Z":
-            pts = [(cx - hw, y0, cz), (cx + hw, y0, cz), (cx + hw, y_spr, cz),
-                   (cx + hw * 0.62, y_mid, cz), (cx, y_top, cz),
-                   (cx - hw * 0.62, y_mid, cz), (cx - hw, y_spr, cz)]
-        elif normal_dir == "-Z":
-            pts = [(cx + hw, y0, cz), (cx - hw, y0, cz), (cx - hw, y_spr, cz),
-                   (cx - hw * 0.62, y_mid, cz), (cx, y_top, cz),
-                   (cx + hw * 0.62, y_mid, cz), (cx + hw, y_spr, cz)]
-        elif normal_dir == "+X":
-            pts = [(cx, y0, cz + hw), (cx, y0, cz - hw), (cx, y_spr, cz - hw),
-                   (cx, y_mid, cz - hw * 0.62), (cx, y_top, cz),
-                   (cx, y_mid, cz + hw * 0.62), (cx, y_spr, cz + hw)]
-        else:  # "-X"
-            pts = [(cx, y0, cz - hw), (cx, y0, cz + hw), (cx, y_spr, cz + hw),
-                   (cx, y_mid, cz + hw * 0.62), (cx, y_top, cz),
-                   (cx, y_mid, cz - hw * 0.62), (cx, y_spr, cz - hw)]
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in pts]
-        for a, b, d in ((0, 1, 2), (0, 2, 6), (6, 2, 3), (6, 3, 5), (5, 3, 4)):
-            try:
-                self.bm.faces.new((vs[a], vs[b], vs[d])).smooth = False
-            except ValueError:
-                pass
-
-    def rect_panel(self, cx, y0, cz, w, h, normal_dir, hex_c, shade=1.0):
-        hw = w * 0.5
-        y1 = y0 + h
-        if normal_dir == "+Z":
-            self.quad((cx - hw, y0, cz), (cx + hw, y0, cz), (cx + hw, y1, cz), (cx - hw, y1, cz), hex_c, shade)
-        elif normal_dir == "-Z":
-            self.quad((cx + hw, y0, cz), (cx - hw, y0, cz), (cx - hw, y1, cz), (cx + hw, y1, cz), hex_c, shade)
-        elif normal_dir == "+X":
-            self.quad((cx, y0, cz + hw), (cx, y0, cz - hw), (cx, y1, cz - hw), (cx, y1, cz + hw), hex_c, shade)
-        else:
-            self.quad((cx, y0, cz - hw), (cx, y0, cz + hw), (cx, y1, cz + hw), (cx, y1, cz - hw), hex_c, shade)
-
-    def disc_face(self, cx, cy, cz, r, segs, normal_dir, hex_c, shade=1.0):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vc = self._v((cx, cy, cz), rgba)
-        ring = []
-        for i in range(segs):
-            a = 2.0 * math.pi * i / segs
-            ca, sa = math.cos(a) * r, math.sin(a) * r
-            if normal_dir == "+Z":
-                pt = (cx + ca, cy + sa, cz)
-            elif normal_dir == "-Z":
-                pt = (cx - ca, cy + sa, cz)
-            elif normal_dir == "+X":
-                pt = (cx, cy + sa, cz - ca)
+    def face(self, pts, n, color, gain=1., uv=PLAIN, gains=None):
+        """Flat polygon, wound to face the hint n. uv: one plain texel, 'wall' or a list."""
+        a = np.asarray(pts, float)
+        m = np.zeros(3)
+        for i in range(1, len(a) - 1):
+            m += np.cross(a[i] - a[0], a[i + 1] - a[0])
+        if np.linalg.norm(m) < 1e-6:
+            return
+        uvs = uv if isinstance(uv, list) else [uv] * len(a)
+        if uv == "wall":
+            if abs(m[1]) > 1.5 * max(abs(m[0]), abs(m[2])):
+                uvs = [(p[0] / TILE, -p[2] / TILE) for p in a]
+            elif abs(m[0]) > abs(m[2]):
+                uvs = [(-p[2] / TILE, (p[1] - DECK) / TILE) for p in a]
             else:
-                pt = (cx, cy + sa, cz + ca)
-            ring.append(self._v(pt, rgba))
-        for i in range(segs):
-            j = (i + 1) % segs
-            try:
-                self.bm.faces.new((vc, ring[i], ring[j])).smooth = False
-            except ValueError:
-                pass
+                uvs = [(p[0] / TILE, (p[1] - DECK) / TILE) for p in a]
+        g = gains or [gain] * len(a)
+        order = range(len(a)) if np.dot(m, n) > 0 else range(len(a) - 1, -1, -1)
+        base = len(self.v)
+        for i in order:
+            self.v.append((a[i][0], -a[i][2], a[i][1]))
+            self.c.append(lin(color, g[i]))
+            self.uv.append(uvs[i])
+        self.f.append(tuple(range(base, base + len(a))))
 
-    def ring_bezel(self, cx, cy, cz, r_in, r_out, segs, normal_dir, hex_c, shade=1.0):
-        for i in range(segs):
-            a0 = 2.0 * math.pi * i / segs
-            a1 = 2.0 * math.pi * (i + 1) / segs
-            c0, s0 = math.cos(a0), math.sin(a0)
-            c1, s1 = math.cos(a1), math.sin(a1)
-            if normal_dir == "+Z":
-                p0 = (cx + c0 * r_in, cy + s0 * r_in, cz)
-                p1 = (cx + c0 * r_out, cy + s0 * r_out, cz)
-                p2 = (cx + c1 * r_out, cy + s1 * r_out, cz)
-                p3 = (cx + c1 * r_in, cy + s1 * r_in, cz)
-            else:  # "-Z"
-                p0 = (cx - c0 * r_in, cy + s0 * r_in, cz)
-                p1 = (cx - c0 * r_out, cy + s0 * r_out, cz)
-                p2 = (cx - c1 * r_out, cy + s1 * r_out, cz)
-                p3 = (cx - c1 * r_in, cy + s1 * r_in, cz)
-            self.quad(p0, p1, p2, p3, hex_c, shade)
+    def box(self, x0, x1, y0, y1, z0, z1, color, gain=1., uv=PLAIN, skip=""):
+        """Axis box; skip lists hidden sides: l r (x), d u (y), b f (z)."""
+        for key, n, pts in (
+                ("l", (-1, 0, 0), [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)]),
+                ("r", (1, 0, 0), [(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)]),
+                ("d", (0, -1, 0), [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)]),
+                ("u", (0, 1, 0), [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)]),
+                ("b", (0, 0, -1), [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)]),
+                ("f", (0, 0, 1), [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])):
+            if key not in skip:
+                self.face(pts, n, color, gain * (.8 if key == "d" else 1.), uv)
 
-    def spire_oct(self, cx, y0, cz, r_bot, h_shaft, h_tip, hex_c, shade=1.0, segs=4):
-        c0 = hex_rgb(hex_c, shade * 0.94)
-        c1 = hex_rgb(hex_c, shade * 1.06)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        rot = math.pi / segs
-        ring0, ring1 = [], []
-        for i in range(segs):
-            a = rot + 2.0 * math.pi * i / segs
-            ca, sa = math.cos(a), math.sin(a)
-            ring0.append(self._v((cx + ca * r_bot, y0, cz + sa * r_bot), r0))
-            ring1.append(self._v((cx + ca * r_bot * 0.84, y0 + h_shaft, cz + sa * r_bot * 0.84), r1))
-        apex = self._v((cx, y0 + h_shaft + h_tip, cz), r1)
-        for i in range(segs):
-            j = (i + 1) % segs
-            try:
-                self.bm.faces.new((ring0[i], ring0[j], ring1[j], ring1[i])).smooth = False
-                self.bm.faces.new((ring1[i], ring1[j], apex)).smooth = False
-            except ValueError:
-                pass
-
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
+    def emit(self, tmp):
         mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        color_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-        vert_cols = [None] * len(self.bm.verts)
-        self.bm.verts.ensure_lookup_table()
-        for idx, v in enumerate(self.bm.verts):
-            vert_cols[idx] = self.vcols.get(v, (1.0, 1.0, 1.0, 1.0))
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                vi = mesh.loops[li].vertex_index
-                color_attr.data[li].color = vert_cols[vi]
-        self.bm.free()
-
+        mesh.from_pydata(self.v, [], self.f)
+        mesh.update()
+        col = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
+        for i, c in enumerate(self.c):
+            col.data[i].color = c
+        if self.picture:
+            layer = mesh.uv_layers.new(name="UVMap")
+            for i, loop in enumerate(mesh.loops):
+                layer.data[i].uv = self.uv[loop.vertex_index]
         mat = bpy.data.materials.new(self.name)
         mat.use_nodes = True
+        mat.use_backface_culling = True
         nt = mat.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        vcol = nt.nodes.new("ShaderNodeVertexColor")
-        vcol.layer_name = "Color"
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        if self.emissive_rgb and self.emissive_strength > 0.0:
-            bsdf.inputs["Emission Color"].default_value = (*self.emissive_rgb, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+        bsdf = nt.nodes["Principled BSDF"]
+        bsdf.inputs["Roughness"].default_value = self.rough
+        bsdf.inputs["Metallic"].default_value = self.metal
+        vc = nt.nodes.new("ShaderNodeVertexColor")
+        vc.layer_name = "Color"
+        out = vc.outputs["Color"]
+
+        def tex(picture, label):
+            path = Path(tmp) / f"{label}.jpg"
+            picture.save(path, quality=86)
+            node = nt.nodes.new("ShaderNodeTexImage")
+            node.image = bpy.data.images.load(str(path), check_existing=True)
+            return node.outputs["Color"]
+        if self.picture:
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+            mix.inputs[0].default_value = 1
+            nt.links.new(tex(self.picture, "sash" if self.mask else "granite"), mix.inputs[6])
+            nt.links.new(out, mix.inputs[7])
+            out = mix.outputs[2]
+        nt.links.new(out, bsdf.inputs["Base Color"])
+        if self.glow:
+            bsdf.inputs["Emission Color"].default_value = (*self.glow, 1)
+            bsdf.inputs["Emission Strength"].default_value = self.strength
+            if self.mask:
+                # The colour of the light is painted into the map: one image, no factor needed.
+                arr = np.asarray(self.mask, float) * np.array(self.glow) ** (1 / 2.2)
+                nt.links.new(tex(Image.fromarray(arr.astype(np.uint8)), self.name + "_night"),
+                             bsdf.inputs["Emission Color"])
         mesh.materials.append(mat)
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
+        bpy.context.collection.objects.link(bpy.data.objects.new(self.name, mesh))
+        return sum(len(f) - 2 for f in self.f)
 
 
-def build_plinth_and_front_steps(plinth, gran, roof, em_tower):
-    """Deep -3.8 m Anam hillside granite skirt, terraced forecourt & ceremonial front stone steps."""
-    # Main H-plan foundation skirt & rusticated granite base (y = -3.80..+0.75 m)
-    plinth.slim_box(0.0, SKIRT_Y, -0.8, 47.6, (DECK_Y - SKIRT_Y), 12.6, PLINTH_SKIRT, 0.96)
-    for sx in (-1.0, 1.0):
-        plinth.slim_box(sx * 29.5, SKIRT_Y, 0.0, 12.4, (DECK_Y - SKIRT_Y), 21.4, PLINTH_SKIRT, 0.98)
-
-    # Raised forecourt terrace apron between projecting wings (lx in [-23.4, +23.4], lz in [+5.2, +9.4])
-    plinth.slim_box(0.0, SKIRT_Y, 7.3, 46.8, (DECK_Y - SKIRT_Y), 4.2, PLINTH_BASE, 1.00)
-    plinth.slim_box(0.0, DECK_Y - 0.14, 7.3, 47.2, 0.18, 4.4, PLINTH_STEP, 1.04)
-
-    # Grand Terraced Front Stone Steps descending toward Central Plaza (lx in [-11.8, +11.8], lz = +9.4..+12.8)
-    for i in range(6):
-        sy = DECK_Y - 0.21 * (i + 1)
-        sz = 9.65 + i * 0.56
-        plinth.slim_box(0.0, SKIRT_Y, sz, 23.2 + i * 0.35, (sy - SKIRT_Y), 0.62,
-                        PLINTH_STEP if i % 2 == 0 else PLINTH_BASE, 1.02)
-
-    # Flanking carved granite cheek walls, stair lantern piers & terraced stone planters
-    for sx in (-1.0, 1.0):
-        # Cheek walls framing the grand staircase
-        plinth.slim_box(sx * 12.6, SKIRT_Y, 11.1, 1.25, (DECK_Y + 0.55 - SKIRT_Y), 3.6, PLINTH_BASE, 1.02)
-        gran.slim_box(sx * 12.6, DECK_Y + 0.55, 11.1, 1.45, 0.18, 3.8, GRAN_TRIM, 1.05)
-        # Classical Collegiate Gothic stone lantern piers at top & bottom of steps
-        for pz, py_base in ((9.45, DECK_Y + 0.60), (12.75, DECK_Y - 0.55)):
-            px = sx * 12.6
-            gran.slim_box(px, py_base, pz, 1.10, 1.15, 1.10, GRAN_BUTT, 1.02)
-            gran.slim_box(px, py_base + 1.15, pz, 1.28, 0.16, 1.28, GRAN_TRIM, 1.05)
-            em_tower.slim_box(px, py_base + 1.31, pz, 0.56, 0.68, 0.56, CLOCK_DAY, 1.06, cap_top=False)
-            roof.slim_box(px, py_base + 1.99, pz, 0.86, 0.22, 0.86, BRONZE_DARK, 1.04)
-
-        # Terraced granite planter beds flanking the staircase (lx in [13.6..22.8], lz in [9.4..12.2])
-        plinth.slim_box(sx * 18.2, SKIRT_Y, 10.8, 9.2, (DECK_Y - 0.15 - SKIRT_Y), 2.8, PLINTH_BASE, 1.00)
-        plinth.slim_box(sx * 18.2, DECK_Y - 0.15, 10.8, 8.6, 0.30, 2.2, PLANTER_SOIL, 1.02)
-        gran.slim_box(sx * 18.2, DECK_Y - 0.25, 12.2, 9.4, 0.22, 0.36, GRAN_TRIM, 1.04)
+POINTED = [(1, 0), (.879, .395), (.532, .742), (0, 1)]   # two centred arch
+PLAINER = [(1, 0), (.72, .60), (0, 1)]                      # the same arch where nobody stands close
+TUDOR = [(1, 0), (.95, .42), (.74, .70), (0, 1)]
 
 
-def add_battlement_run_x(gran, x0, x1, y_base, cz, depth, step=2.1, merlon_w=1.15, merlon_h=0.92):
-    """Add crisp Collegiate Gothic crenellated parapet battlements along X."""
-    n = max(2, int(round((x1 - x0) / step)))
-    dx = (x1 - x0) / n
-    for i in range(n + 1):
-        mx = x0 + i * dx
-        gran.slim_box(mx, y_base, cz, min(merlon_w, dx * 0.58), merlon_h, depth, GRAN_TRIM, 1.04)
+class Side:
+    """A vertical wall plane: u runs to the right when seen from outside, w points outwards."""
+
+    def __init__(self, hall, origin, face):
+        self.h, self.o = hall, origin
+        self.n = {"f": (0, 0, 1), "b": (0, 0, -1), "r": (1, 0, 0), "l": (-1, 0, 0)}[face]
+        self.a = {"f": (1, 0), "b": (-1, 0), "r": (0, -1), "l": (0, 1)}[face]
+
+    def p(self, u, y, w=0.):
+        return (self.o[0] + self.a[0] * u + self.n[0] * w, y,
+                self.o[1] + self.a[1] * u + self.n[2] * w)
+
+    def dirn(self, u, y, w):
+        return (self.a[0] * u + self.n[0] * w, y, self.a[1] * u + self.n[2] * w)
+
+    def quad(self, mesh, u0, u1, y0, y1, w, color, gain=1., uv="wall"):
+        mesh.face([self.p(u0, y0, w), self.p(u1, y0, w), self.p(u1, y1, w), self.p(u0, y1, w)],
+                  self.n, color, gain, uv)
+
+    def block(self, mesh, u0, u1, y0, y1, w1, color, gain=1., w0=0., slope=0., uv=PLAIN, ends=True, under=True):
+        """Projecting course: front, weathered top, underside and ends."""
+        mesh.face([self.p(u0, y0, w1), self.p(u1, y0, w1), self.p(u1, y1, w1), self.p(u0, y1, w1)],
+                  self.n, color, gain, uv)
+        mesh.face([self.p(u0, y1, w1), self.p(u1, y1, w1), self.p(u1, y1 + slope, w0),
+                   self.p(u0, y1 + slope, w0)], (0, 1, 0), color, gain * 1.04, PLAIN)
+        if under:
+            mesh.face([self.p(u0, y0, w1), self.p(u1, y0, w1), self.p(u1, y0, w0), self.p(u0, y0, w0)],
+                      (0, -1, 0), color, gain * .75, PLAIN)
+        if ends:
+            for u, s in ((u0, -1), (u1, 1)):
+                mesh.face([self.p(u, y0, w0), self.p(u, y0, w1), self.p(u, y1, w1), self.p(u, y1 + slope, w0)],
+                          self.dirn(s, 0, 0), color, gain, uv)
+
+    @staticmethod
+    def outline(o, grow=0.):
+        """Head of an opening from the left spring over the top to the right spring."""
+        hw, spring, rise = o["w"] / 2, o["y"] + o["h"], o.get("rise", 0)
+        if not rise:
+            return [(o["u"] - hw - grow, spring + grow), (o["u"] + hw + grow, spring + grow)]
+        half = [(o["u"] + x * (hw + grow), spring + y * (rise + grow * 1.15))
+                for x, y in o.get("curve", POINTED)]
+        return [(2 * o["u"] - x, y) for x, y in half] + half[-2::-1]
+
+    def wall(self, u0, u1, y0, top, openings=(), color=STONE, gain=1., breaks=(), w=0.):
+        """Stone around the openings. top is a height or a function of u."""
+        tops = top if callable(top) else (lambda u: top)
+        m, cols = self.h.stone, {}
+        for o in openings:
+            cols.setdefault((round(o["u"] - o["w"] / 2, 4), round(o["u"] + o["w"] / 2, 4)), []).append(o)
+
+        def cap(a, b, low):
+            cuts = [a] + [c for c in breaks if a + 1e-4 < c < b - 1e-4] + [b]
+            for c, d in zip(cuts, cuts[1:]):
+                m.face([self.p(c, low, w), self.p(d, low, w), self.p(d, tops(d), w), self.p(c, tops(c), w)],
+                       self.n, color, gain, "wall")
+        at = u0
+        for (a, b), group in sorted(cols.items()):
+            if a > at + 1e-4:
+                cap(at, a, y0)
+            low = y0
+            for o in sorted(group, key=lambda q: q["y"]):
+                if o["y"] > low + 1e-4:
+                    self.quad(m, a, b, low, o["y"], w, color, gain)
+                low = o["y"] + o["h"] + o.get("rise", 0)
+                if o.get("rise"):
+                    pts = self.outline(o)
+                    k = len(pts) // 2
+                    for corner, part in ((pts[0][0], pts[:k + 1]), (pts[-1][0], pts[k:])):
+                        for (p, q) in zip(part, part[1:]):
+                            m.face([self.p(corner, low, w), self.p(*p, w), self.p(*q, w)],
+                                   self.n, color, gain, "wall")
+            cap(a, b, low)
+            at = b
+        if u1 > at + 1e-4:
+            cap(at, u1, y0)
+
+    def reveal(self, o, depth, color=PIER, w=0., sill=True):
+        """Jambs, head and sloping sill of an opening."""
+        m, hw = self.h.stone, o["w"] / 2
+        for s in (-1, 1):
+            u = o["u"] + s * hw
+            m.face([self.p(u, o["y"], w), self.p(u, o["y"], w - depth),
+                    self.p(u, o["y"] + o["h"], w - depth), self.p(u, o["y"] + o["h"], w)],
+                   self.dirn(-s, 0, 0), color, .86)
+        pts = self.outline(o)
+        for p, q in zip(pts, pts[1:]):
+            mid = ((p[0] + q[0]) / 2 - o["u"])
+            m.face([self.p(*p, w), self.p(*q, w), self.p(*q, w - depth), self.p(*p, w - depth)],
+                   self.dirn(-mid, -1, 0), color, .66)
+        if sill:
+            m.face([self.p(o["u"] - hw, o["y"] - .02, w), self.p(o["u"] + hw, o["y"] - .02, w),
+                    self.p(o["u"] + hw, o["y"] + .06, w - depth), self.p(o["u"] - hw, o["y"] + .06, w - depth)],
+                   (0, 1, 0), TRIM, 1.)
+
+    def glass(self, o, depth, lights=2):
+        hw, y0 = o["w"] / 2, o["y"]
+        top = y0 + o["h"] + o.get("rise", 0)
+        pts = [(o["u"] - hw, y0), (o["u"] + hw, y0)] + self.outline(o)[::-1]
+        uv = [((u - o["u"] + hw) / o["w"] * lights, (y - y0) / (top - y0)) for u, y in pts]
+        self.h.glass.face([self.p(u, y, -depth) for u, y in pts], self.n, GLASS,
+                          self.h.rng.uniform(.82, 1.), uv)
+
+    def hood(self, o, band=.2, out=.09, color=TRIM, edge=True):
+        """Projecting moulding over an arched head."""
+        m = self.h.stone
+        a, b = self.outline(o), self.outline(o, band)
+        for i in range(len(a) - 1):
+            m.face([self.p(*a[i], out), self.p(*a[i + 1], out), self.p(*b[i + 1], out), self.p(*b[i], out)],
+                   self.n, color, 1.)
+            if not edge:
+                continue
+            mid = (b[i][0] + b[i + 1][0]) / 2 - o["u"]
+            m.face([self.p(*b[i], out), self.p(*b[i + 1], out), self.p(*b[i + 1]), self.p(*b[i])],
+                   self.dirn(mid, 1, 0), color, 1.05)
+
+    def window(self, o, depth=.34, lights=2, fancy=True):
+        m, hw = self.h.stone, o["w"] / 2
+        self.reveal(o, depth, sill=False)
+        self.glass(o, depth, lights)
+        for i in range(1, lights):
+            u = o["u"] - hw + o["w"] * i / lights
+            top = o["y"] + o["h"] + o.get("rise", 0) * (.98 if lights == 2 else .62)
+            t = .085
+            wf = -.12
+            self.quad(m, u - t, u + t, o["y"], top, wf, TRIM, .98, PLAIN)
+            for s in (-1, 1):
+                m.face([self.p(u + s * t, o["y"], wf), self.p(u + s * t, top, wf),
+                        self.p(u + s * t, top, -depth), self.p(u + s * t, o["y"], -depth)],
+                       self.dirn(s, 0, 0), TRIM, .85)
+        self.block(m, o["u"] - hw - .12, o["u"] + hw + .12, o["y"] - .2, o["y"] - .03, .10, TRIM, 1.,
+                   w0=-depth, slope=.09, ends=False)
+        if o.get("rise"):
+            self.hood(o, out=.09 if fancy else .03, edge=fancy)
+        else:
+            self.quad(m, o["u"] - hw - .2, o["u"] + hw + .2, o["y"] + o["h"], o["y"] + o["h"] + .30,
+                      .03, TRIM, 1., PLAIN)
+
+    def course(self, u0, u1, y, h=.26, out=.13, color=TRIM, ends=False):
+        self.block(self.h.stone, u0, u1, y, y + h, out, color, 1., slope=.10, ends=ends)
+
+    def buttress(self, u, w, stages, color=PIER):
+        """stages: (y0, y1, projection). Every stage ends in a weathered slope."""
+        for i, (y0, y1, out) in enumerate(stages):
+            nxt = stages[i + 1][2] if i + 1 < len(stages) else 0.
+            self.block(self.h.stone, u - w / 2, u + w / 2, y0, y1, out, color, 1., w0=nxt,
+                       slope=(out - nxt) * 1.5, uv="wall", under=False)
 
 
-def add_battlement_run_z(gran, cx, z0, z1, y_base, width, step=2.1, merlon_d=1.15, merlon_h=0.92):
-    """Add crisp Collegiate Gothic crenellated parapet battlements along Z."""
-    n = max(2, int(round((z1 - z0) / step)))
-    dz = (z1 - z0) / n
-    for i in range(n + 1):
-        mz = z0 + i * dz
-        gran.slim_box(cx, y_base, mz, width, merlon_h, min(merlon_d, dz * 0.58), GRAN_TRIM, 1.03)
+class Hall:
+    def __init__(self):
+        self.rng = random.Random(285)
+        g = granite_tile()
+        day, night = sash_tile()
+        self.plinth = Mesh("Granite_Plinth", .90, 0., g)
+        self.stone = Mesh("Granite_Gothic", .86, 0., g)
+        self.roof = Mesh("Roof_Slate_Bronze", .62, .12)
+        self.glass_ = None
+        self.glass = Mesh("Night_Glow_Windows", .24, .05, day, (1., .78, .42), 1.65, night)
+        self.lamp = Mesh("Night_Glow_Tower", .45, 0., None, (1., .86, .58), 1.25)
 
+    # Ground ---------------------------------------------------------------
+    def ground(self):
+        p, s = self.plinth, self.stone
+        # Deep skirt, following the H plan, one battered plinth course above it.
+        ring = [(-WING_X - 6, WING_F), (-WING_X + 6, WING_F), (-WING_X + 6, FRONT), (WING_X - 6, FRONT),
+                (WING_X - 6, WING_F), (WING_X + 6, WING_F), (WING_X + 6, WING_R), (WING_X - 6, WING_R),
+                (WING_X - 6, REAR), (-WING_X + 6, REAR), (-WING_X + 6, WING_R), (-WING_X - 6, WING_R)]
+        k = len(ring)
+        for i in range(k):
+            (x0, z0), (x1, z1) = ring[i], ring[(i + 1) % k]
+            nx, nz = (z0 - z1), (x1 - x0)
+            ln = math.hypot(nx, nz)
+            nx, nz = nx / ln, nz / ln
 
-def build_wings_and_portico(plinth, gran, roof, em_win, em_tower):
-    """Symmetrical 3-story Collegiate Gothic granite wings, projecting end pavilions & stone portico."""
-    y0 = DECK_Y
-    wing_h = 14.4    # 3 tall collegiate stories up to cornice
-    pav_h  = 15.2    # Projecting end pavilions step slightly higher
+            def grow(j, d):
+                x, z = ring[j % k]
+                (ax, az), (bx, bz) = ring[(j - 1) % k], ring[(j + 1) % k]
+                n1 = np.array([az - z, x - ax]) / math.hypot(az - z, x - ax)
+                n2 = np.array([z - bz, bx - x]) / math.hypot(z - bz, bx - x)
+                q = (n1 + n2) * d
+                return x + q[0], z + q[1]
+            for y0, y1, d0, d1, col in ((SKIRT, DECK, .30, .30, BASE), (DECK, 1.62, .22, .22, BASE),
+                                        (1.62, 1.80, .22, 0., TRIM)):
+                a, b = grow(i, d0), grow(i + 1, d0)
+                c, d = grow(i, d1), grow(i + 1, d1)
+                parts = [(a, b, c, d)]
+                gap = {2: 5.2, 8: 1.55}.get(i) if y0 != SKIRT else None
+                if gap:                     # leave the doorways open
+                    g0 = math.copysign(gap, a[0])
+                    parts = [(a, (g0, a[1]), c, (g0, c[1])), ((-g0, b[1]), b, (-g0, d[1]), d)]
+                for a, b, c, d in parts:
+                    p.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (d[0], y1, d[1]), (c[0], y1, c[1])],
+                           (nx, .1, nz), col, 1., "wall" if col == BASE else PLAIN,
+                           gains=[.72, .72, 1, 1] if y0 == SKIRT else None)
+            a, b, c, d = grow(i, .30), grow(i + 1, .30), grow(i, .22), grow(i + 1, .22)
+            p.face([(a[0], DECK, a[1]), (b[0], DECK, b[1]), (d[0], DECK, d[1]), (c[0], DECK, c[1])],
+                   (0, 1, 0), TRIM)
+        # Paved forecourt in front of the door, steps at its end, planted beds on both sides.
+        z1, half = 9.45, 4.4
+        p.face([(-7.6, DECK, FRONT), (7.6, DECK, FRONT), (7.6, DECK, z1), (-7.6, DECK, z1)],
+               (0, 1, 0), TREAD, .98, "wall")
+        rises, tread = 6, .56
+        for i in range(rises):
+            y, z = DECK - .21 * i, z1 + tread * i
+            p.face([(-half, y - .21, z), (half, y - .21, z), (half, y, z), (-half, y, z)], (0, 0, 1),
+                   BASE, .84, PLAIN)
+            p.face([(-half, y - .21, z), (half, y - .21, z), (half, y - .21, z + tread), (-half, y - .21, z + tread)],
+                   (0, 1, 0), TREAD, 1.03, "wall")
+        zz, yy = z1 + tread * rises, DECK - .21 * rises
+        p.face([(-half, SKIRT, zz), (half, SKIRT, zz), (half, yy, zz), (-half, yy, zz)], (0, 0, 1), BASE, .9, "wall")
+        for sx in (-1, 1):
+            x0, x1 = sorted((sx * half, sx * 5.5))
+            p.box(x0, x1, SKIRT, DECK + .3, z1, 12.9, BASE, 1., "wall", "db")
+            s.box(x0 - .08, x1 + .08, DECK + .3, DECK + .46, z1 - .1, 13.0, TRIM, 1.02, skip="d")
+            # Bed that falls from the plinth to a low kerb.
+            x0, x1 = sorted((sx * 5.5, sx * 23.2))
+            yb, yf, ze = DECK - .05, .32, 12.55
+            a, b = sorted((sx * 7.6, sx * 23.2))
+            p.face([(a, yb, FRONT), (b, yb, FRONT), (b, yb, z1), (a, yb, z1)], (0, 1, 0), SOIL, .9)
+            p.face([(x0, yb, z1), (x1, yb, z1), (x1, yf, ze), (x0, yf, ze)], (0, 1, 0), SOIL, 1.05)
+            p.box(x0, x1, SKIRT, yf + .12, ze, ze + .4, TRIM, .95, skip="dlr")
+            # Shrubs in loose rows, higher towards the wall.
+            for i in range(7):
+                u = 8.8 + i * 2.05
+                for z, k in ((7.1, 1.0), (9.0 + .5 * (i % 2), .82), (11.2 - .4 * (i % 3), .62)):
+                    if self.rng.random() < .86:
+                        self.bush(sx * (u + self.rng.uniform(-.4, .4)), DECK - .2 - (.3 if z > 10 else 0), z,
+                                  k * self.rng.uniform(.9, 1.3))
+            for z in (9.95, 12.45):
+                x, y = sx * 4.95, DECK + .46
+                s.box(x - .45, x + .45, y, y + .9, z - .45, z + .45, PIER, 1., "wall", "d")
+                s.box(x - .54, x + .54, y + .9, y + 1.02, z - .54, z + .54, TRIM, 1.03)
+                y += 1.02
+                self.lamp.box(x - .2, x + .2, y, y + .56, z - .2, z + .2, LAMP, .9, skip="du")
+                for dx in (-1, 1):
+                    for dz in (-1, 1):
+                        self.roof.box(x + dx * .21 - .03, x + dx * .21 + .03, y, y + .56,
+                                      z + dz * .21 - .03, z + dz * .21 + .03, BRONZE, 1.,
+                                      skip="du" + ("l" if dx > 0 else "r") + ("b" if dz > 0 else "f"))
+                self.pyramid(self.roof, x, y + .56, z, .34, .30, BRONZE)
 
-    # ── Central Main Hall Bar (lx in [-23.6, +23.6], lz in [-6.9, +5.3]) ──
-    # Rusticated 1F granite base course
-    plinth.slim_box(0.0, y0, -0.8, 47.4, 1.65, 12.4, PLINTH_BASE, 0.99)
-    # Main 3-story ashlar granite core
-    gran.slim_box(0.0, y0 + 1.65, -0.8, 47.0, wing_h - 1.65, 12.0, GRAN_MAIN, 1.00)
-    # Horizontal carved granite string courses (1F sill, 2F belt, 3F belt, parapet cornice)
-    for cy, ch, pad in ((y0 + 1.65, 0.32, 0.45), (y0 + 5.65, 0.36, 0.52),
-                        (y0 + 9.95, 0.36, 0.52), (y0 + wing_h - 0.15, 0.58, 0.72)):
-        gran.slim_box(0.0, cy, -0.8, 47.0 + pad, ch, 12.0 + pad, GRAN_TRIM, 1.04)
+    def bush(self, x, y, z, k):
+        """Rounded shrub: five sided skirt, belly and crown."""
+        n, a0, col = 5, self.rng.random() * 6, self.rng.choice((HEDGE, 0x455633, 0x5A6638))
+        ring = [[(x + math.cos(a0 + i * math.tau / n) * r * k, y + h * k, z + math.sin(a0 + i * math.tau / n) * r * k)
+                 for i in range(n)] for r, h in ((.78, 0), (.95, .8), (.5, 1.5))]
+        g = (.5, .9, 1.2)
+        for i in range(n):
+            j = (i + 1) % n
+            d = (math.cos(a0 + (i + .5) * math.tau / n), .3, math.sin(a0 + (i + .5) * math.tau / n))
+            for q in (0, 1):
+                self.plinth.face([ring[q][i], ring[q][j], ring[q + 1][j], ring[q + 1][i]], d, col,
+                                 gains=[g[q], g[q], g[q + 1], g[q + 1]])
+        self.plinth.face(ring[2], (0, 1, 0), col, 1.3)
 
-    # Crenellated roof parapet battlements along front (+Z) and rear (-Z) of main bar
-    for sx in (-1.0, 1.0):
-        x_a, x_b = (6.2, 22.8) if sx > 0 else (-22.8, -6.2)
-        add_battlement_run_x(gran, x_a, x_b, y0 + wing_h + 0.35, 5.25, 0.62, step=2.1)
-        add_battlement_run_x(gran, x_a, x_b, y0 + wing_h + 0.35, -6.85, 0.62, step=2.1)
+    def pyramid(self, m, x, y, z, r, h, color, gain=1.):
+        q = [(x - r, y, z + r), (x + r, y, z + r), (x + r, y, z - r), (x - r, y, z - r)]
+        for i, n in enumerate(((0, .5, 1), (1, .5, 0), (0, .5, -1), (-1, .5, 0))):
+            m.face([q[i], q[(i + 1) % 4], (x, y + h, z)], n, color, gain * (1.03, .97, .9, .97)[i])
+        m.face(q, (0, -1, 0), color, .7)
 
-    # Steep dark charcoal-slate main wing roof behind parapet
-    roof.hip_roof(0.0, y0 + wing_h + 0.15, -0.8, 46.2, 11.2, 4.3, 2.0, 5.2, SLATE_ROOF, 1.02)
-    roof.slim_box(0.0, y0 + wing_h + 4.45, -0.8, 42.4, 0.34, 0.42, BRONZE_DARK, 1.06)
+    # Wings and bar --------------------------------------------------------
+    @staticmethod
+    def storeys(u, w, curve=POINTED):
+        return [dict(u=u, w=w, y=2.55, h=2.75), dict(u=u, w=w, y=7.05, h=1.5, rise=1.55 if w > 2.4 else 1.4, curve=curve),
+                dict(u=u, w=w, y=11.55, h=2.25)]
 
-    # Front (+Z) & Rear (-Z) recessed 3-story Gothic mullioned windows & stepped pilasters on main bar
-    bay_xs = (-20.4, -16.8, -13.2, -9.6, 9.6, 13.2, 16.8, 20.4)
-    pil_xs = (-22.2, -18.6, -15.0, -11.4, -7.8, 7.8, 11.4, 15.0, 18.6, 22.2)
-    for px in pil_xs:
-        gran.slim_box(px, y0 + 0.1, 5.32, 0.72, wing_h + 0.35, 0.56, GRAN_BUTT, 1.01)
-        gran.slim_box(px, y0 + 0.1, -6.92, 0.72, wing_h + 0.35, 0.56, GRAN_BUTT, 0.96)
+    def facade(self, side, u0, u1, bays, w, breaks=(), top=EAVE, lights=2, piers=(), fancy=True):
+        ops = [o for b in bays for o in self.storeys(b, w, POINTED if fancy else PLAINER)]
+        side.wall(u0, u1, 1.80, top, ops, breaks=breaks)
+        for o in ops:
+            side.window(o, lights=lights, fancy=fancy)
+        side.course(u0, u1, 6.25)
+        side.course(u0, u1, 10.75)
+        for q in piers:
+            side.buttress(q, .74, [(DECK, 6.6, .52), (6.6, 12.6, .34)] if fancy else [(DECK, 12.6, .40)])
 
-    for bx in bay_xs:
-        for z_face, ndir, m_off in ((5.30, "+Z", 0.08), (-6.90, "-Z", -0.08)):
-            # 1F tall mullioned rectangular Gothic window
-            em_win.rect_panel(bx, y0 + 2.05, z_face, 2.05, 3.15, ndir, WIN_DAY, 1.02)
-            gran.slim_box(bx, y0 + 2.05, z_face + m_off, 0.18, 3.15, 0.18, GRAN_TRIM, 1.03, cap_top=False)
-            # 2F tall mullioned window
-            em_win.rect_panel(bx, y0 + 6.15, z_face, 2.05, 3.30, ndir, WIN_DAY, 1.04)
-            gran.slim_box(bx, y0 + 6.15, z_face + m_off, 0.18, 3.30, 0.18, GRAN_TRIM, 1.03, cap_top=False)
-            # 3F pointed-arch Collegiate Gothic lancet window
-            em_win.pointed_arch_panel(bx, y0 + 10.45, z_face, 2.05, 2.35, 1.15, ndir, WIN_DAY, 1.06)
-            gran.slim_box(bx, y0 + 10.45, z_face + m_off, 0.18, 2.70, 0.18, GRAN_TRIM, 1.04, cap_top=False)
+    def wings(self):
+        bays = (8.45, 12.75, 17.05, 21.15)
+        for sx in (-1, 1):
+            u = sorted((sx * 5.0, sx * 23.5))
+            f = Side(self, (0, FRONT), "f")
+            self.facade(f, *u, [sx * b for b in bays], 2.5, piers=[sx * q for q in (10.6, 14.9, 19.1)])
+            f.block(self.stone, *u, EAVE - .42, EAVE, .22, TRIM, 1., ends=False)
+            b = Side(self, (0, REAR), "b")
+            self.facade(b, *u, [sx * q for q in bays], 2.5, piers=[sx * q for q in (6.3, 10.6, 14.9, 19.1)],
+                        fancy=False)
+            b.block(self.stone, *u, EAVE - .42, EAVE, .22, TRIM, 1., ends=False)
+        # Middle of the rear, above the rear door.
+        b = Side(self, (0, REAR), "b")
+        door = dict(u=0, w=2.6, y=DECK, h=2.55, rise=.85, curve=TUDOR)
+        mids = [dict(u=q, w=1.7, y=y, h=h, rise=r) for q in (-3.1, 0, 3.1)
+                for y, h, r in ((7.05, 1.6, 1.3), (11.55, 2.25, 0))]
+        lows = [dict(u=q, w=1.7, y=2.55, h=2.75) for q in (-3.1, 3.1)]
+        b.wall(-5, 5, 6.25, EAVE, mids)
+        # The door is wider than the windows above, so the ground floor is its own band.
+        b.wall(-5, 5, DECK, 6.25, lows + [door])
+        for o in lows + mids:
+            b.window(o, fancy=False)
+        b.course(-5, 5, 6.25)
+        b.course(-5, 5, 10.75)
+        b.block(self.stone, -5, 5, EAVE - .42, EAVE, .22, TRIM, 1., ends=False)
+        self.doorway(b, door, .9)
+        b.hood(door, .24, .12)
+        for s in (-1, 1):
+            b.buttress(s * 1.86, .62, [(DECK, 4.55, .55)])
+            self.rose(b, s * 1.86, 3.75, .57, .25)
+        p = self.plinth
+        for i in range(4):
+            y = DECK - .2 * i
+            p.box(-2.6 - .1 * i, 2.6 + .1 * i, y - .2 if i < 3 else SKIRT, y, REAR - 1.0 - .36 * i, REAR - .2,
+                  TREAD, 1. - .03 * (i % 2), "wall", "df")
 
-        # Sculpted Gothic roof dormer gables above alternating wing bays (front +Z)
-        if abs(bx) in (16.8, 9.6):
-            gran.gable_prism_z(bx, y0 + wing_h + 0.4, 3.4, 5.45, 1.55, 2.35, GRAN_TRIM, 1.05)
-            em_win.pointed_arch_panel(bx, y0 + wing_h + 0.55, 5.49, 1.15, 0.95, 0.65, "+Z", WIN_DAY, 1.05)
+        # End wings: gabled to the front and to the rear.
+        for sx in (-1, 1):
+            cx = sx * WING_X
 
-    # ── Symmetrical Projecting East (+X) & West (-X) End Pavilions (lx in [+-23.5..+-35.5], lz in [-10.5..+10.4]) ──
-    for sx in (-1.0, 1.0):
-        px_c = sx * 29.5
-        plinth.slim_box(px_c, y0, -0.05, 12.2, 1.65, 21.2, PLINTH_BASE, 0.99)
-        gran.slim_box(px_c, y0 + 1.65, -0.05, 12.0, pav_h - 1.65, 20.9, GRAN_MAIN, 1.01)
-        # String courses & crowning parapet cornice
-        for cy, ch, pad in ((y0 + 1.65, 0.34, 0.46), (y0 + 5.65, 0.38, 0.54),
-                            (y0 + 9.95, 0.38, 0.54), (y0 + pav_h - 0.15, 0.62, 0.78)):
-            gran.slim_box(px_c, cy, -0.05, 12.0 + pad, ch, 20.9 + pad, GRAN_TRIM, 1.05)
+            def rake(u):
+                return EAVE + .45 + (WING_HW - abs(u)) * RISE / WING_HW
+            for z, face in ((WING_F, "f"), (WING_R, "b")):
+                s = Side(self, (cx, z), face)
+                small = dict(u=0, w=1.9, y=16.05, h=1.0, rise=1.1)
+                if face == "f":             # one wide group in the middle, narrow lights beside it
+                    ops = self.storeys(0, 3.9, TUDOR) + [o for q in (-3.9, 3.9) for o in self.storeys(q, 1.0)[:2]]
+                else:
+                    ops = [o for q in (-3.5, 0, 3.5) for o in self.storeys(q, 1.9, PLAINER)]
+                s.wall(-6, 6, 1.80, EAVE, ops)
+                s.wall(-6, 6, EAVE, rake, [small], breaks=(0,))
+                for o in ops + [small]:
+                    s.window(o, lights=1 if o["w"] < 1.5 else 4 if o["w"] > 3 else 2, fancy=face == "f")
+                s.course(-6, 6, 6.25)
+                s.course(-6, 6, 10.75)
+                s.course(-6, 6, EAVE - .30, .30, .15)
+                for q in (-5.55, 5.55):
+                    s.buttress(q, .95, [(DECK, 6.6, .62), (6.6, 11.6, .42), (11.6, 14.3, .22)])
+                self.coping(s, 0, 6, rake)
+            # Outer flank, and the short returns towards the bar.
+            out = Side(self, (cx + sx * 6, 0), "r" if sx > 0 else "l")
+            k = -1 if sx > 0 else 1        # u = k * z
+            u = sorted((k * WING_F, k * WING_R))
+            self.facade(out, *u, [k * q for q in (-8.4, -4.4, -.8, 2.8, 7.2)], 2.2, piers=[k * q for q in (-6.5, 5.0)],
+                        fancy=False)
+            mid, hz = k * (FRONT + REAR) / 2, (FRONT - REAR) / 2
+            for a, b in ((u[0], mid - hz), (mid + hz, u[1])):
+                out.block(self.stone, a, b, EAVE - .42, EAVE, .22, TRIM, 1., ends=False)
+            flank = lambda q, mid=mid, hz=hz: EAVE + .45 + (hz - abs(q - mid)) * RISE / WING_HW
+            small = dict(u=mid, w=1.9, y=16.05, h=1.0, rise=1.1, curve=PLAINER)
+            out.wall(mid - hz, mid + hz, EAVE, flank, [small], breaks=(mid,))
+            out.window(small, fancy=False)
+            self.coping(out, mid, hz, flank)
+            inner = Side(self, (cx - sx * 6, 0), "l" if sx > 0 else "r")
+            k = -k
+            for z0, z1 in ((FRONT, WING_F), (WING_R, REAR)):
+                u = sorted((k * z0, k * z1))
+                self.facade(inner, *u, [sum(u) / 2], 1.7, fancy=False)
+                inner.block(self.stone, *u, EAVE - .42, EAVE, .22, TRIM, 1., ends=False)
 
-        # 4 stepped corner buttresses with Gothic gablet caps on each end pavilion
-        for bx_s in (-1.0, 1.0):
-            for bz_s in (-1.0, 1.0):
-                cbx = px_c + bx_s * 6.05
-                cbz = -0.05 + bz_s * 10.50
-                gran.slim_box(cbx, y0, cbz, 1.45, 7.6, 1.45, GRAN_BUTT, 0.98)
-                gran.slim_box(cbx, y0 + 7.6, cbz, 1.18, pav_h - 7.1, 1.18, GRAN_BUTT, 1.01)
-                gran.spire_oct(cbx, y0 + pav_h + 0.5, cbz, 0.58, 0.95, 1.55, GRAN_TRIM, 1.06, segs=4)
+    def coping(self, s, mid, half, rake):
+        """Coped gable parapet: front moulding, top, the back above the roof, kneelers and a finial."""
+        st, up = self.stone, .22
+        top, k = rake(mid), (rake(mid) - rake(mid + half)) / half
+        for d in (-1, 1):
+            a, b_ = (mid + d * (half + .22), top - (half + .22) * k), (mid, top)
+            st.face([s.p(*a, .12), s.p(*b_, .12), s.p(b_[0], b_[1] + up, .12), s.p(a[0], a[1] + up, .12)],
+                    s.n, TRIM, 1.05)
+            st.face([s.p(a[0], a[1] + up, .12), s.p(b_[0], b_[1] + up, .12),
+                     s.p(b_[0], b_[1] + up, -.45), s.p(a[0], a[1] + up, -.45)], s.dirn(d, 1, 0), TRIM, 1.1)
+            st.face([s.p(*a, .12), s.p(*b_, .12), s.p(*b_), s.p(*a)], s.dirn(-d, -1, 0), TRIM, .7)
+            st.face([s.p(a[0], a[1] - .5, -.45), s.p(b_[0], b_[1] - .5, -.45),
+                     s.p(b_[0], b_[1] + up, -.45), s.p(a[0], a[1] + up, -.45)],
+                    tuple(-c for c in s.n), PIER, .9)
+            lo, hi = sorted((mid + d * (half - .25), mid + d * (half + .42)))
+            s.block(st, lo, hi, EAVE - .38, EAVE + .62, .24, TRIM, 1., w0=-.45, slope=.25)
+        lo, hi = mid - .24, mid + .24
+        s.block(st, lo, hi, top + .1, top + .75, .16, TRIM, 1.04, w0=-.36)
+        st.face([s.p(lo, top + .1, -.36), s.p(hi, top + .1, -.36), s.p(hi, top + .75, -.36), s.p(lo, top + .75, -.36)],
+                tuple(-c for c in s.n), TRIM)
+        q = s.p(mid, top + .75, -.10)
+        self.pyramid(st, q[0], q[1], q[2], .33, .62, TRIM, 1.04)
 
-        # Crenellated parapet battlements wrapping front, rear & outer flank of end pavilions
-        add_battlement_run_x(gran, px_c - 4.8, px_c + 4.8, y0 + pav_h + 0.35, 10.35, 0.62, step=2.1)
-        add_battlement_run_x(gran, px_c - 4.8, px_c + 4.8, y0 + pav_h + 0.35, -10.45, 0.62, step=2.1)
-        add_battlement_run_z(gran, px_c + sx * 5.95, -9.2, 9.2, y0 + pav_h + 0.35, 0.62, step=2.2)
+    # Roofs ----------------------------------------------------------------
+    def slope(self, eave, ridge, n, step=1.6):
+        """Sheet slope: eave and ridge are (point, point) lines, both along x or both along z.
+        Standing seams run straight up and stop at the valley where the slope is cut on the skew."""
+        r = self.roof
+        a, b, d, c = (np.array(q, float) for q in (*eave, *ridge))
+        r.face([a, b, c, d], n, COPPER, 1.)
+        ax = 0 if abs(b[0] - a[0]) > .01 else 2
+        if a[ax] > b[ax]:
+            a, b, c, d = b, a, d, c
+        up = np.array([0., 0., 0.]); up[1] = 1.
+        run = c - b; run[ax] = 0
+        along = np.zeros(3); along[ax] = 1.
+        nn = np.cross(along, run); nn /= np.linalg.norm(nn)
+        nn = nn if nn[1] > 0 else -nn
+        lo_s, hi_s = min(a[ax], d[ax]), max(b[ax], c[ax])
+        cnt = max(2, round((hi_s - lo_s) / step))
+        for i in range(1, cnt):
+            q = lo_s + (hi_s - lo_s) * i / cnt
+            t0, t1 = 0., 1.
+            for p0, p1, sg in ((a[ax], d[ax], 1), (b[ax], c[ax], -1)):   # sides of the slope
+                if (q - p0) * sg < 0 or (q - p1) * sg < 0:
+                    t = (q - p0) / (p1 - p0)
+                    if (q - p0) * sg < 0:
+                        t0 = max(t0, t)
+                    else:
+                        t1 = min(t1, t)
+            if t1 - t0 < .08:
+                continue
+            at = lambda t: a + run * t + along * (q - a[ax])
+            lo, hi = at(t0), at(t1)
+            r.face([lo - along * .05, lo + nn * .07, hi + nn * .07, hi - along * .05], nn - along * .8, COPPER, 1.14)
+            r.face([lo + along * .05, lo + nn * .07, hi + nn * .07, hi + along * .05], nn + along * .8, COPPER, .7)
 
-        # Steep charcoal-slate pavilion roof + central stone gable fronting Central Plaza
-        roof.hip_roof(px_c, y0 + pav_h + 0.15, -0.05, 11.4, 20.2, 4.9, 5.2, 2.2, SLATE_ROOF, 1.02)
-        gran.gable_prism_z(px_c, y0 + pav_h + 0.35, 8.2, 10.55, 4.4, 3.6, GRAN_MAIN, 1.03)
-        gran.spire_oct(px_c, y0 + pav_h + 3.9, 10.35, 0.34, 0.65, 1.20, GRAN_TRIM, 1.07, segs=4)
+    def roofs(self):
+        r = self.roof
+        over, k = .42, RISE / WING_HW
+        low = EAVE - over * k + .32
+        zc, hz = (FRONT + REAR) / 2, (FRONT - REAR) / 2
+        top = low + (hz + over) * k            # one ridge height for the bar and for the wings
+        wide = WING_HW + over
+        flank = WING_X + WING_HW - .4          # inner face of the flank parapets
+        for sz in (-1, 1):
+            z = zc + sz * (hz + over)
+            for sx in (-1, 1):
+                # Bar slope to the valley, and the small piece beyond the wing up to the flank gable.
+                self.slope(((sx * 4.8, low, z), (sx * (WING_X - wide), low, z)),
+                           ((sx * 4.8, top, zc), (sx * WING_X, top, zc)), (0, 1, sz))
+                cut = top - (flank - WING_X) * k
+                r.face([(sx * WING_X, top, zc), (sx * flank, top, zc),
+                        (sx * flank, cut, zc + sz * (hz + over) * (flank - WING_X) / wide)], (0, 1, sz), COPPER, 1.)
+                x0, x1 = sorted((sx * 4.8, sx * (WING_X - wide)))
+                r.box(x0, x1, low - .16, low + .03, *sorted((z, z + sz * .14)), COPPER_D, 1.,
+                      skip="lr" + ("b" if sz > 0 else "f"))
+            if sz < 0:
+                self.slope(((-4.8, low, z), (4.8, low, z)),
+                           ((-4.8, low + 2.4 * k, z + 2.4), (4.8, low + 2.4 * k, z + 2.4)), (0, 1, -1))
+                r.box(-4.8, 4.8, low - .16, low + .03, z - .14, z, COPPER_D, 1., skip="lrf")
+        for sx in (-1, 1):
+            r.box(*sorted((sx * 4.8, sx * flank)), top - .06, top + .12, zc - .13, zc + .13, COPPER_D, 1.05, skip="lrd")
+            cx = sx * WING_X
+            for sz, end in ((1, WING_F - .4), (-1, WING_R + .4)):
+                z = zc + sz * (hz + over)
+                for d in (-1, 1):
+                    x = cx + d * wide
+                    self.slope(((x, low, end), (x, low, z)), ((cx, top, end), (cx, top, zc)), (d, 1, 0))
+                    r.box(*sorted((x, x + d * .14)), low - .16, low + .03, *sorted((z, end + sz * .4)), COPPER_D, 1.,
+                          skip="l" if d > 0 else "r")
+            r.box(cx - .13, cx + .13, top - .06, top + .12, WING_R + .4, WING_F - .4, COPPER_D, 1.05, skip="bfd")
+        # Three dormers on each half of the front slope, over the piers; one on each half at the rear.
+        for z, f in ((zc + hz + over, "f"), (zc - hz - over, "b")):
+            face = Side(self, (0, z), f)
+            for u in (-19.1, -14.9, -10.6, 10.6, 14.9, 19.1) if f == "f" else (-13.8, 13.8):
+                self.dormer(face, u, low, k)
 
-        # Front (+Z) & Rear (-Z) grand triple-bay Collegiate Gothic windows on end pavilions
-        for z_f, ndir, m_off in ((10.48, "+Z", 0.08), (-10.58, "-Z", -0.08)):
-            for ox in (-3.0, 0.0, 3.0):
-                em_win.rect_panel(px_c + ox, y0 + 2.05, z_f, 1.85, 3.15, ndir, WIN_DAY, 1.03)
-                em_win.rect_panel(px_c + ox, y0 + 6.15, z_f, 1.85, 3.30, ndir, WIN_DAY, 1.04)
-                em_win.pointed_arch_panel(px_c + ox, y0 + 10.45, z_f, 1.85, 2.55, 1.25, ndir, WIN_DAY, 1.06)
-                gran.slim_box(px_c + ox, y0 + 2.05, z_f + m_off, 0.16, 11.4, 0.16, GRAN_TRIM, 1.03, cap_top=False)
-        # Subtle gable lancet window on front pavilion gable
-        em_win.pointed_arch_panel(px_c, y0 + pav_h + 0.85, 10.60, 1.35, 1.15, 0.75, "+Z", WIN_DAY, 1.06)
+    def dormer(self, s, u, low, k):
+        """Small gabled dormer standing on the slope. w = 0 is the eave edge."""
+        back, hw, wall, gable = 1.25, .98, .85, 1.35
+        y0 = low + back * k
+        y1, y2 = y0 + wall, y0 + wall + gable
+        st, r = self.stone, self.roof
+        o = dict(u=u, w=1.0, y=y0 + .22, h=.62, rise=.62)
+        s2 = Side.__new__(Side)
+        s2.__dict__.update(s.__dict__)
+        s2.o = (s.o[0] - s.n[0] * back, s.o[1] - s.n[2] * back)
+        st.face([s2.p(u - hw, y0 - .1), s2.p(u + hw, y0 - .1), s2.p(u + hw, y1), s2.p(u, y2), s2.p(u - hw, y1)],
+                s.n, STONE, .95, "wall")
+        s2.glass(o, -.02, 1)
+        s2.hood(o, .1, .05, edge=False)
+        run = wall / k
+        for d in (-1, 1):
+            st.face([s2.p(u + d * hw, y0 - .1), s2.p(u + d * hw, y1), s2.p(u + d * hw, y1, -run)],
+                    s2.dirn(d, 0, 0), PIER, .9)
+            e, ey = hw + .16, y1 - .16 * gable / hw
+            tail_e, tail_r = -(ey - y0) / k, -(y2 - y0) / k
+            r.face([s2.p(u + d * e, ey, .16), s2.p(u, y2, .16), s2.p(u, y2, tail_r), s2.p(u + d * e, ey, tail_e)],
+                   s2.dirn(d, 1, 0), COPPER, 1.02)
+            r.face([s2.p(u + d * e, ey - .14, .16), s2.p(u, y2 - .14, .16), s2.p(u, y2, .16), s2.p(u + d * e, ey, .16)],
+                   s2.n, COPPER_D, 1.)
 
-        # Outer flank (+X on East wing, -X on West wing) 5 bays of 3-story Gothic windows
-        fx = px_c + sx * 6.08
-        fdir = "+X" if sx > 0 else "-X"
-        for fz in (-7.2, -3.6, 0.0, 3.6, 7.2):
-            em_win.rect_panel(fx, y0 + 2.05, fz, 1.95, 3.15, fdir, WIN_DAY, 1.01)
-            em_win.rect_panel(fx, y0 + 6.15, fz, 1.95, 3.30, fdir, WIN_DAY, 1.03)
-            em_win.pointed_arch_panel(fx, y0 + 10.45, fz, 1.95, 2.45, 1.20, fdir, WIN_DAY, 1.05)
+    # Entrances ------------------------------------------------------------
+    def doorway(self, side, o, depth):
+        """Pair of panelled oak doors under a glazed Tudor head."""
+        side.reveal(o, depth, sill=False)
+        r, hw, y0 = self.roof, o["w"] / 2, o["y"]
+        t = y0 + 2.35
+        side.quad(r, o["u"] - hw, o["u"] + hw, y0, t, -depth, OAK, .8, PLAIN)
+        for s in (-1, 1):
+            u = o["u"] + s * hw / 2
+            for a, b in ((.25, .95), (1.08, 1.45)):
+                side.block(r, u - hw * .36, u + hw * .36, y0 + a, y0 + b, -depth + .05, OAK, 1.15, w0=-depth)
+            win = dict(u=u, w=hw * .72, y=y0 + 1.55, h=.62)
+            side.glass(win, depth - .02, 1)
+        side.block(r, o["u"] - .05, o["u"] + .05, y0, t, -depth + .07, BRONZE, 1., w0=-depth)
+        side.block(self.stone, o["u"] - hw, o["u"] + hw, t, t + .16, -depth + .18, TRIM, 1., w0=-depth, ends=False)
+        head = dict(o, y=t + .16, h=o["y"] + o["h"] - t - .16)
+        side.glass(head, depth, 3)
 
-    # ── Monumental Stone 3-Bay Pointed-Arch Entrance Arcade / Portico (lx in [-7.6, +7.6], lz = +5.3..+8.6) ──
-    port_h = 6.2
-    # Solid lower stone arcade piers (4 heavy piers defining 3 pointed entrance bays!)
-    for px in (-6.6, -2.6, 2.6, 6.6):
-        gran.slim_box(px, y0, 8.2, 1.45, port_h, 1.55, GRAN_BUTT, 1.02)
-        gran.slim_box(px, y0, 6.8, 1.10, port_h, 2.8, GRAN_MAIN, 0.98)
-    # Upper spandrel entablature, cornice & crenellated portico balcony parapet
-    gran.slim_box(0.0, y0 + 4.95, 7.05, 15.2, 1.45, 3.65, GRAN_MAIN, 1.03)
-    gran.slim_box(0.0, y0 + port_h + 0.20, 7.10, 15.8, 0.45, 4.05, GRAN_TRIM, 1.05)
-    add_battlement_run_x(gran, -7.1, 7.1, y0 + port_h + 0.62, 8.92, 0.56, step=1.75, merlon_w=0.95, merlon_h=0.82)
-    # Central decorative Gothic gablet crowning the main entrance bay
-    gran.gable_prism_z(0.0, y0 + port_h + 0.50, 8.15, 9.20, 3.25, 2.45, GRAN_TRIM, 1.06)
-    gran.spire_oct(0.0, y0 + port_h + 2.90, 8.95, 0.28, 0.55, 1.05, GRAN_TRIM, 1.07, segs=4)
+    def porch(self):
+        """Stone porch with a broad Tudor arch between the two tiger piers."""
+        st = self.stone
+        x0, z0, z1, top = 7.45, 5.5, 8.35, 6.35
+        mid = dict(u=0, w=3.7, y=DECK, h=2.75, rise=1.25, curve=TUDOR)
+        wing = [dict(u=s * 5.0, w=2.3, y=DECK, h=2.45, rise=.8, curve=TUDOR) for s in (-1, 1)]
+        f = Side(self, (0, z1), "f")
+        f.wall(-x0, x0, DECK, top, [mid] + wing)
+        for o in [mid] + wing:
+            f.reveal(o, .85, sill=False)
+            f.hood(o, .26 if o is mid else .2, .12)
+        inner = Side(self, (0, z1 - .85), "b")
+        inner.wall(-x0, x0, DECK, 5.6, [mid] + wing, PIER, .8)
+        for sx in (-1, 1):
+            side = Side(self, (sx * x0, 0), "r" if sx > 0 else "l")
+            k = -1 if sx > 0 else 1
+            u = sorted((k * z0, k * z1))
+            o = dict(u=k * 6.5, w=1.2, y=DECK, h=2.6, rise=.6, curve=TUDOR)
+            side.wall(*u, DECK, top, [o])
+            side.reveal(o, .5, sill=False)
+            side.course(*u, 5.55, .22)
+            side.block(st, *u, top - .1, top + .16, .2, TRIM, 1., ends=False)
+        st.face([(-x0, 5.6, z0), (x0, 5.6, z0), (x0, 5.6, z1 - .8), (-x0, 5.6, z1 - .8)], (0, -1, 0), PIER, .7, "wall")
+        self.lamp.box(-.9, .9, 5.5, 5.58, 6.4, 7.0, LAMP, .9, skip="u")
+        for x in (-5, 5):
+            self.lamp.box(x - .4, x + .4, 5.5, 5.58, 6.4, 7.0, LAMP, .9, skip="u")
+        st.face([(-x0, top, z0), (x0, top, z0), (x0, top, z1), (-x0, top, z1)], (0, 1, 0), TREAD, .85, "wall")
+        f.course(-x0, x0, 5.55, .22)
+        f.block(st, -x0 - .2, x0 + .2, top - .1, top + .16, .2, TRIM, 1.)
+        # Four piers; the inner pair carries the tigers.
+        for q in (-6.95, 6.95):
+            f.buttress(q, 1.0, [(DECK, 3.6, .55), (3.6, 5.5, .30)])
+        for q in (-2.72, 2.72):
+            f.buttress(q, 1.14, [(DECK, 1.35, .78), (1.35, 5.5, .60)], TRIM)
+            self.tiger(f, q, 3.75, .60)
+        # Low crenellated parapet.
+        y = top + .16
+        st.box(-x0, x0, y, y + .5, z1 - .38, z1, STONE, 1., "wall", "d")
+        for sx in (-1, 1):
+            st.box(*sorted((sx * x0, sx * (x0 - .38))), y, y + .5, z0, z1 - .38, STONE, 1., "wall", "dbf")
+        for i in range(8):
+            u = -x0 + .55 + i * (2 * x0 - 1.1) / 7
+            st.box(u - .5, u + .5, y + .5, y + 1.02, z1 - .40, z1 + .02, TRIM, 1., skip="d")
 
-    # Recessed glowing Gothic lobby portals & warm arcade soffit uplighting
-    em_win.pointed_arch_panel(0.0, y0 + 0.15, 5.42, 3.85, 3.35, 1.45, "+Z", WIN_DAY, 1.08)
-    roof.slim_box(0.0, y0 + 0.15, 5.52, 0.24, 3.45, 0.22, BRONZE_DARK, 0.96, cap_top=False)
-    for ox in (-4.6, 4.6):
-        em_win.pointed_arch_panel(ox, y0 + 0.15, 5.42, 2.55, 3.10, 1.15, "+Z", WIN_DAY, 1.05)
-    # Warm portico soffit & balcony cornice architectural uplight strip
-    em_tower.slim_box(0.0, y0 + 4.78, 8.10, 12.6, 0.24, 0.55, UPLIGHT_DAY, 1.04, cap_top=False)
+        # Inside: the lobby wall with its doors.
+        lobby = Side(self, (0, z0), "f")
+        doors = [dict(u=0, w=2.9, y=DECK, h=2.75, rise=.95, curve=TUDOR)]
+        sides = [dict(u=s * 3.7, w=1.5, y=2.0, h=1.9) for s in (-1, 1)]
+        lobby.wall(-5.2, 5.2, DECK, 6.35, doors + sides, PIER, .95)
+        self.doorway(lobby, doors[0], .4)
+        for o in sides:
+            lobby.window(o)
 
+    def lump(self, s, u, y, w, radii, color, rows=4, cols=8, gain=1.):
+        """Half ellipsoid of carved stone on a wall."""
+        ru, ry, rw = radii
 
-def build_central_clock_tower(gran, roof, em_win, em_tower):
-    """Iconic 5-story castellated granite clock tower (~33.2 m peak) with belfry lancets & bronze/gold clocks."""
-    y0 = DECK_Y
+        def at(i, j):
+            t, a = math.pi / 2 * i / rows, 2 * math.pi * j / cols
+            return (math.cos(t) * math.cos(a) * ru, math.cos(t) * math.sin(a) * ry, math.sin(t) * rw)
+        for i in range(rows):
+            for j in range(cols):
+                q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
+                if i == rows - 1:
+                    q = q[:3]
+                c = np.mean(q, 0)
+                n = (c[0] / ru, c[1] / ry, c[2] / rw)
+                self.stone.face([s.p(u + a, y + b, w + d) for a, b, d in q], s.dirn(*n), color,
+                                gain * (.86 + .16 * n[1]))
 
-    # ── Lower Tower Core (y = y0 .. y0 + 16.4 m, rising cleanly out of main hall) ──
-    gran.slim_box(0.0, y0, -0.3, 11.0, 16.4, 11.4, GRAN_MAIN, 1.02)
-    # 2F & 3F grand central Gothic triple-lancet tower windows facing Central Plaza (+Z) & rear (-Z)
-    for z_f, ndir, m_off in ((5.48, "+Z", 0.08), (-6.08, "-Z", -0.08)):
-        em_win.pointed_arch_panel(0.0, y0 + 7.2, z_f, 4.4, 4.8, 2.2, ndir, WIN_DAY, 1.08)
-        for mx in (-1.15, 1.15):
-            gran.slim_box(mx, y0 + 7.2, z_f + m_off, 0.22, 5.8, 0.24, GRAN_TRIM, 1.04, cap_top=False)
+    def tiger(self, s, u, y, w):
+        """Carved tiger head: ruff, skull, brow, muzzle, ears, eyes and an open jaw."""
+        st = self.stone
+        self.lump(s, u, y, w, (.53, .56, .20), PIER, 2, 10)
+        self.lump(s, u, y + .05, w + .05, (.41, .42, .48), TRIM, 3, 10)
+        self.lump(s, u, y - .13, w + .34, (.25, .17, .34), TRIM, 3, 8, 1.06)
+        s.block(st, u - .15, u + .15, y - .40, y - .33, w + .52, TRIM, .95, w0=w + .1)
+        s.block(st, u - .13, u + .13, y - .33, y - .25, w + .50, SHADOW, .45, w0=w + .1, under=False)
+        s.block(st, u - .075, u + .075, y - .06, y + .02, w + .70, SHADOW, .6, w0=w + .3)
+        for d in (-1, 1):
+            self.lump(s, u + d * .33, y + .43, w + .06, (.13, .16, .15), TRIM, 2, 6)
+            a = (u + d * .17, y + .13)
+            s.block(st, a[0] - .065, a[0] + .065, a[1] - .035, a[1] + .035, w + .52, SHADOW, .4, w0=w + .2)
+            s.block(st, a[0] - .11, a[0] + .11, a[1] + .05, a[1] + .11, w + .55, TRIM, 1.05, w0=w + .2)
+            s.block(st, u + d * .10 - .022, u + d * .10 + .022, y - .31, y - .22, w + .56, TRIM, 1.2, w0=w + .4)
 
-    # ── 4th Story Clock Stage (y = y0 + 16.4 .. y0 + 23.4 m) ──
-    gran.slim_box(0.0, y0 + 16.1, -0.3, 11.6, 0.56, 12.0, GRAN_TRIM, 1.05)
-    gran.slim_box(0.0, y0 + 16.4, -0.3, 10.2, 7.0, 10.4, GRAN_MAIN, 1.03)
+    def rose(self, s, u, y, w, r):
+        """Rose of Sharon: five petals around a raised stamen."""
+        for i in range(5):
+            a = math.pi / 2 + 2 * math.pi * i / 5
+            c, n = math.cos(a), math.sin(a)
+            pts = [(.14, 0), (.6, -.36), (1, -.22), (1, .22), (.6, .36)]
+            ring = [(u + r * (p * c - q * n), y + r * (p * n + q * c)) for p, q in pts]
+            mid = s.p(u + r * .62 * c, y + r * .62 * n, w + .12)
+            for j in range(5):
+                p, q = ring[j], ring[(j + 1) % 5]
+                e = ((p[0] + q[0]) / 2 - u - r * .62 * c, (p[1] + q[1]) / 2 - y - r * .62 * n)
+                self.stone.face([s.p(*p, w), s.p(*q, w), mid], s.dirn(e[0], e[1], .2), TRIM, 1.05)
+        self.lump(s, u, y, w, (r * .2, r * .2, .2), TRIM, 1, 5, .85)
 
-    # ── 5th Story Belfry Stage (y = y0 + 23.4 .. y0 + 30.2 m) ──
-    gran.slim_box(0.0, y0 + 23.1, -0.3, 10.8, 0.54, 11.0, GRAN_TRIM, 1.05)
-    gran.slim_box(0.0, y0 + 23.4, -0.3, 9.4, 6.8, 9.6, GRAN_MAIN, 1.04)
+    # Tower ----------------------------------------------------------------
+    def tower(self):
+        st = self.stone
+        hx, zf, zb = 5.0, 5.55, -4.55
+        zc, hz = (zf + zb) / 2, (zf - zb) / 2
+        sides = [Side(self, (0, zf), "f"), Side(self, (0, zb), "b"),
+                 Side(self, (hx, zc), "r"), Side(self, (-hx, zc), "l")]
+        TOP = 30.1
+        for i, s in enumerate(sides):
+            half = hx if i < 2 else hz
+            front = i == 0
+            if front:
+                two = [dict(u=u, w=1.9, y=7.6, h=1.6, rise=1.35) for u in (-1.85, 1.85)]
+                three = [dict(u=u, w=1.9, y=11.75, h=2.1) for u in (-1.85, 1.85)]
+                s.wall(-half, half, 6.35, 15.0, two + three)
+                for o in two + three:
+                    s.window(o)
+                s.course(-half, half, 10.75)
+            start = 15.0 if front else EAVE
+            four = [dict(u=u, w=1.8, y=16.4, h=2.0) for u in (-1.85, 1.85)] if front else []
+            five = [dict(u=u, w=1.8, y=20.75, h=2.0) for u in (-1.85, 1.85)]
+            s.wall(-half, half, start, 19.5, four)
+            s.wall(-half, half, 19.5, 23.8, five)
+            six = [dict(u=u, w=2.3, y=24.6, h=2.6, rise=1.95) for u in (-1.75, 1.75)]
+            s.wall(-half, half, 23.8, TOP, six)
+            for o in four + five:
+                s.window(o)
+            for o in six:
+                s.window(o, .45)
+                # Stone transom across the two lights.
+                s.block(st, o["u"] - 1.15, o["u"] + 1.15, 26.15, 26.31, -.16, TRIM, .95, w0=-.45, ends=False)
+            for y in (15.0, 19.4, 23.65):
+                if y > 15.1 or front:
+                    s.course(-half, half, y, .3, .17)
+            # Corbel table, string and the battlements.
+            n = 7
+            for j in range(n):
+                u = -half + 1.1 + j * (2 * half - 2.2) / (n - 1)
+                s.block(st, u - .15, u + .15, 29.45, 30.05, .26, TRIM, .95, under=False)
+            self.lamp.face([s.p(-half + .7, 29.42, .05), s.p(half - .7, 29.42, .05), s.p(half - .7, 29.42, .26),
+                            s.p(-half + .7, 29.42, .26)], (0, -1, 0), LAMP, .8)
+            s.block(st, -half - .1, half + .1, 30.05, 30.4, .40, TRIM, 1., ends=False)
+            s.quad(st, -half, half, 30.4, 31.0, .22, STONE)
+            inner = tuple(-c for c in s.n)
+            st.face([s.p(-half, 30.2, -.24), s.p(half, 30.2, -.24), s.p(half, 31.0, -.24), s.p(-half, 31.0, -.24)],
+                    inner, PIER, .8, "wall")
+            st.face([s.p(-half, 31.0, -.24), s.p(half, 31.0, -.24), s.p(half, 31.0, .22), s.p(-half, 31.0, .22)],
+                    (0, 1, 0), TRIM, 1.)
+            for u in (-2.55, -.85, .85, 2.55):
+                a, b = u - .48, u + .48
+                s.block(st, a, b, 31.0, 31.75, .22, STONE, 1., w0=-.24, uv="wall", under=False)
+                s.block(st, a - .06, b + .06, 31.75, 31.90, .28, TRIM, 1.03, w0=-.30, under=False)
+                st.face([s.p(a, 31.0, -.24), s.p(b, 31.0, -.24), s.p(b, 31.9, -.27), s.p(a, 31.9, -.27)], inner, PIER, .85)
+        self.roof.face([(-hx, 30.35, zb), (hx, 30.35, zb), (hx, 30.35, zf), (-hx, 30.35, zf)], (0, 1, 0), DECKING, 1.)
+        # Stair head and plant in the middle of the deck.
+        st.box(-1.1, 1.0, 30.35, 32.3, -2.6, -.5, STONE, 1., PLAIN, "d")
+        st.box(-1.25, 1.15, 32.3, 32.45, -2.75, -.35, TRIM, 1.03, skip="")
+        self.roof.box(-2.6, -1.5, 30.35, 31.3, -2.4, .6, COPPER, 1.1, skip="d")
+        self.roof.box(1.4, 2.8, 30.35, 31.1, 2.2, 3.4, COPPER, 1.1, skip="d")
+        # Clasping corner buttresses, thinner at each stage, ending above the battlements.
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                x, z = sx * hx, zc + sz * hz
+                y = DECK if sz > 0 else EAVE
+                for y1, out, inn in ((14.7, .72, .95), (23.4, .52, .92), (29.9, .36, .90)):
+                    if y1 <= y:
+                        continue
+                    xs, zs = sorted((x + sx * out, x - sx * inn)), sorted((z + sz * out, z - sz * inn))
+                    st.box(*xs, y, y1, *zs, PIER, 1., "wall", "du")
+                    nxt = {.72: .52, .52: .36, .36: .30}[out]
+                    X = (x - sx * inn, x + sx * out, x + sx * nxt)
+                    Z = (z - sz * inn, z + sz * out, z + sz * nxt)
+                    h = (out - nxt) * 1.6 + .02
+                    st.face([(X[0], y1, Z[1]), (X[1], y1, Z[1]), (X[2], y1 + h, Z[2]), (X[0], y1 + h, Z[2])],
+                            (0, 1, sz), TRIM, 1.05)
+                    st.face([(X[1], y1, Z[0]), (X[1], y1, Z[1]), (X[2], y1 + h, Z[2]), (X[2], y1 + h, Z[0])],
+                            (sx, 1, 0), TRIM, 1.)
+                    y = y1
+                xs, zs = sorted((x + sx * .30, x - sx * .85)), sorted((z + sz * .30, z - sz * .85))
+                st.box(*xs, 29.9, 32.1, *zs, PIER, 1.03, "wall", "du")
+                mx, mz = sum(xs) / 2, sum(zs) / 2
+                st.box(mx - .68, mx + .68, 32.1, 32.32, mz - .68, mz + .68, TRIM, 1.04, skip="u")
+                self.pyramid(st, mx, 32.32, mz, .68, .5, TRIM, 1.03)
 
-    # Corbelled Machicolation Cornice & Crenellated Battlement Crown (y = y0 + 29.8 .. y0 + 31.8 m)
-    gran.slim_box(0.0, y0 + 29.7, -0.3, 10.1, 0.55, 10.3, GRAN_BUTT, 1.03)
-    gran.slim_box(0.0, y0 + 30.2, -0.3, 10.6, 0.62, 10.8, GRAN_TRIM, 1.06)
-    # Recessed tower roof deck inside battlements
-    roof.slim_box(0.0, y0 + 30.1, -0.3, 9.0, 0.45, 9.2, SLATE_ROOF, 0.96)
-    # Crisp crenellated parapet battlements around all 4 edges of the clock tower crown!
-    add_battlement_run_x(gran, -3.9, 3.9, y0 + 30.80, 4.78, 0.64, step=1.55, merlon_w=0.88, merlon_h=1.08)
-    add_battlement_run_x(gran, -3.9, 3.9, y0 + 30.80, -5.38, 0.64, step=1.55, merlon_w=0.88, merlon_h=1.08)
-    add_battlement_run_z(gran, 4.98, -4.1, 3.5, y0 + 30.80, 0.64, step=1.55, merlon_d=0.88, merlon_h=1.08)
-    add_battlement_run_z(gran, -4.98, -4.1, 3.5, y0 + 30.80, 0.64, step=1.55, merlon_d=0.88, merlon_h=1.08)
-
-    # ── 4 Stepped Corner Buttresses Rising into Castellated Corner Turret Pinnacles (~33.4 m!) ──
-    for bx in (-1.0, 1.0):
-        for bz in (-1.0, 1.0):
-            # Lower buttress tier
-            gran.slim_box(bx * 5.45, y0, -0.3 + bz * 5.65, 1.75, 16.4, 1.75, GRAN_BUTT, 1.00)
-            # Mid buttress tier
-            gran.slim_box(bx * 5.05, y0 + 16.4, -0.3 + bz * 5.15, 1.55, 7.0, 1.55, GRAN_BUTT, 1.02)
-            # Upper corner turret shaft rising proudly above main battlements
-            tx = bx * 4.72
-            tz = -0.3 + bz * 4.82
-            gran.slim_box(tx, y0 + 23.4, tz, 1.48, 8.6, 1.48, GRAN_TRIM, 1.04)
-            gran.slim_box(tx, y0 + 31.8, tz, 1.72, 0.36, 1.72, GRAN_TRIM, 1.06)
-            gran.spire_oct(tx, y0 + 32.16, tz, 0.68, 0.55, 1.25, GRAN_TRIM, 1.08, segs=4)
-
-    # Central bronze finial / flagpole spire crowning the tower
-    roof.spire_oct(0.0, y0 + 30.5, -0.3, 0.28, 2.2, 2.0, BRONZE_GOLD, 1.08, segs=6)
-
-    # ── Iconic Circular Bronze/Gold Clock Faces on Front (+Z) & Rear (-Z) at y0 + 19.8 m ──
-    cy_clk = y0 + 19.85
-    for z_clk, ndir, sgn in ((4.98, "+Z", 1.0), (-5.58, "-Z", -1.0)):
-        # Sculpted granite surround frame
-        gran.slim_box(0.0, cy_clk - 2.15, z_clk - sgn * 0.14, 4.3, 4.3, 0.36, GRAN_TRIM, 1.05)
-        # Warm glowing ivory-gold clock dial (12-sided disc, night-modulated)
-        em_tower.disc_face(0.0, cy_clk, z_clk + sgn * 0.06, 1.62, 12, ndir, CLOCK_DAY, 1.06)
-        # Gilded bronze circular bezel ring
-        roof.ring_bezel(0.0, cy_clk, z_clk + sgn * 0.11, 1.55, 1.88, 12, ndir, BRONZE_GOLD, 1.08)
-        # Crisp dark bronze clock hands (10:10 iconic pose!)
-        roof.slim_box(0.0, cy_clk - 0.14, z_clk + sgn * 0.15, 0.24, 0.28, 0.12, BRONZE_DARK, 1.00)
-        roof.quad((-0.09, cy_clk - 0.05, z_clk + sgn * 0.16), (0.09, cy_clk - 0.05, z_clk + sgn * 0.16),
-                  (0.82 * sgn, cy_clk + 1.08, z_clk + sgn * 0.16), (0.66 * sgn, cy_clk + 1.18, z_clk + sgn * 0.16),
-                  BRONZE_DARK, 1.00)
-        roof.quad((-0.09, cy_clk - 0.05, z_clk + sgn * 0.16), (0.09, cy_clk - 0.05, z_clk + sgn * 0.16),
-                  (-0.62 * sgn, cy_clk + 0.72, z_clk + sgn * 0.16), (-0.76 * sgn, cy_clk + 0.60, z_clk + sgn * 0.16),
-                  BRONZE_DARK, 1.00)
-
-    # Side 4th-story pointed Gothic lancets on East (+X) and West (-X) faces
-    for sx in (-1.0, 1.0):
-        fdir = "+X" if sx > 0 else "-X"
-        em_win.pointed_arch_panel(sx * 5.16, y0 + 17.5, -0.3, 2.15, 3.1, 1.35, fdir, WIN_DAY, 1.05)
-
-    # ── Twin Pointed-Arch Gothic Belfry Windows on All 4 Sides of 5th Story (y0 + 24.2..+29.2 m) ──
-    for off in (-1.55, 1.55):
-        # Front (+Z) & Rear (-Z)
-        em_win.pointed_arch_panel(off, y0 + 24.3, 4.56, 1.95, 3.35, 1.35, "+Z", BELFRY_DAY, 1.06)
-        gran.slim_box(off, y0 + 24.3, 4.66, 0.18, 3.65, 0.20, GRAN_TRIM, 1.04, cap_top=False)
-        em_win.pointed_arch_panel(off, y0 + 24.3, -5.16, 1.95, 3.35, 1.35, "-Z", BELFRY_DAY, 1.02)
-        gran.slim_box(off, y0 + 24.3, -5.26, 0.18, 3.65, 0.20, GRAN_TRIM, 1.02, cap_top=False)
-        # East (+X) & West (-X)
-        em_win.pointed_arch_panel(4.76, y0 + 24.3, -0.3 + off, 1.95, 3.35, 1.35, "+X", BELFRY_DAY, 1.04)
-        em_win.pointed_arch_panel(-4.76, y0 + 24.3, -0.3 + off, 1.95, 3.35, 1.35, "-X", BELFRY_DAY, 1.02)
-
-    # ── Subtle Tower Architectural Uplighting Strips (zero daytime leak -> dignified warm glow at night) ──
-    em_tower.slim_box(0.0, y0 + 16.58, 5.45, 7.6, 0.26, 0.34, UPLIGHT_DAY, 1.04, cap_top=False)
-    em_tower.slim_box(0.0, y0 + 23.58, 4.98, 7.2, 0.26, 0.34, UPLIGHT_DAY, 1.04, cap_top=False)
-    em_tower.slim_box(0.0, y0 + 30.72, 5.02, 7.4, 0.28, 0.36, UPLIGHT_DAY, 1.06, cap_top=False)
-    em_tower.slim_box(0.0, y0 + 30.72, -5.62, 7.4, 0.28, 0.36, UPLIGHT_DAY, 1.04, cap_top=False)
-    for sx in (-1.0, 1.0):
-        em_tower.slim_box(sx * 5.20, y0 + 30.72, -0.3, 0.36, 0.28, 7.2, UPLIGHT_DAY, 1.04, cap_top=False)
-
-
-def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    plinth   = BucketBuilder("Granite_Plinth",     roughness=0.86, metallic=0.02)
-    gran     = BucketBuilder("Granite_Gothic",     roughness=0.74, metallic=0.04)
-    roof     = BucketBuilder("Roof_Slate_Bronze",  roughness=0.46, metallic=0.34)
-    em_win   = BucketBuilder("Night_Glow_Windows", roughness=0.22, metallic=0.08,
-                             emissive_rgb=(1.00, 0.78, 0.42), emissive_strength=1.65)
-    em_tower = BucketBuilder("Night_Glow_Tower",   roughness=0.28, metallic=0.06,
-                             emissive_rgb=(1.00, 0.86, 0.58), emissive_strength=1.25)
-
-    build_plinth_and_front_steps(plinth, gran, roof, em_tower)
-    build_wings_and_portico(plinth, gran, roof, em_win, em_tower)
-    build_central_clock_tower(gran, roof, em_win, em_tower)
-
-    objs = [b.to_object() for b in (plinth, gran, roof, em_win, em_tower)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[korea-univ-main] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[korea-univ-main] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+    def build(self, out):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        self.ground()
+        self.wings()
+        self.roofs()
+        self.porch()
+        self.tower()
+        with TemporaryDirectory() as tmp:
+            parts = [self.plinth, self.stone, self.roof, self.glass, self.lamp]
+            counts = {m.name: m.emit(tmp) for m in parts}
+            print(counts, sum(counts.values()))
+            bpy.ops.export_scene.gltf(
+                filepath=str(out), export_format="GLB", export_yup=True, export_apply=True,
+                export_normals=True, export_texcoords=True, export_vertex_color="ACTIVE",
+                export_image_format="AUTO", export_lights=False, export_cameras=False,
+                export_animations=False)
 
 
 if __name__ == "__main__":
-    main()
+    export_hero(lambda out: Hall().build(out), "korea-univ-main")

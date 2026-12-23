@@ -1,0 +1,19 @@
+{
+  "id": "astro-jeungpyeong-jwagusan",
+  "kind": "landmark",
+  "name": "Jeungpyeong Jwagusan Observatory (증평 좌구산천문대)",
+  "files": [
+    "models/heroes/astro-jeungpyeong-jwagusan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.65304,
+    36.703754
+  ],
+  "notes": "Moved about 960 m to the real observatory at 187 Sotjeommal-gil (https://www.ktriptips.com/kor/tourspot/1943255, which also gives the 356 mm refractor and the planetarium). Outline from the mapped building, shifted about 7 m to where satellite imagery and the mapped road place it. Compared with satellite imagery: the globe, the telescope dome, the building blocks, the roof vault, the lower terrace and the round stair. The globe painted as the Sun with its layers cut open, the white columns at the entrance, the planets on posts, the space figures and the deck with blue and green walls were modelled after looking at photographs. Globe about 13 m and dome about 11 m wide are read off the outline; floor heights, windows, doors, lettering and the building sides no photograph shows are estimates. No imagery or logos."
+}

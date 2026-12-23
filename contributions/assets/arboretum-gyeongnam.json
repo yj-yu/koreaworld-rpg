@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-gyeongnam",
+  "kind": "landmark",
+  "name": "Gyeongsangnam-do Arboretum (경상남도수목원)",
+  "files": [
+    "models/heroes/arboretum-gyeongnam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.296804,
+    35.161254
+  ],
+  "notes": "Forest Museum of the arboretum: plan and place from OpenStreetMap (ODbL, https://www.openstreetmap.org/copyright); 2001, granite, three floors over a basement from https://encykorea.aks.ac.kr/Article/E0075257. Roof forms, glass lantern, windows, entrance and colours are estimated. Form rebuilt from an aerial view (viewed only, nothing stored): curved front block with a dark flat roof, barrel roofed wings, a round glass drum, a planted court and the terrace frame. Heights of the parts, facade, porch and stair are estimated."
+}

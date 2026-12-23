@@ -1,0 +1,19 @@
+{
+  "id": "miryang-pyochungsa",
+  "kind": "landmark",
+  "name": "Pyochungsa Temple (밀양 표충사)",
+  "files": [
+    "models/heroes/miryang-pyochungsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.961007,
+    35.532527
+  ],
+  "notes": "OpenStreetMap outlines (ODbL); main hall of 1929, five bays, hip and gable roof with three step brackets, from https://encykorea.aks.ac.kr/Article/E0060279, and the pair of side halls from https://knnews.co.kr/news/articleView.php?idxno=319215. Which outline is which hall, all heights, the smaller halls and the colours are estimated; one small hall west of Palsangjeon is left out."
+}

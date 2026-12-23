@@ -2,6 +2,8 @@
 // A 1024x1024 sheet takes 4 MB unpacked, and Gangnam alone has 17 of them, which a phone browser pays for by closing the page.
 // The packed file (about 0.4 MB) stays. If three asks for the picture again (lost graphics context, a changed
 // texture setting), it is unpacked again and sent on a following frame.
+import { joinFarLists } from './far-lists.js';
+
 const OPTIONS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }; // the same as GLTFLoader
 const HOLD = 20000, WAIT = 2000; // the parts that share a sheet are drawn within the same few frames
 
@@ -69,4 +71,12 @@ export async function releaseModelPictures(parser, scene) {
     ready.push(releaseAfterUpload(source, new Blob([await (parser.viewBytes ? parser.viewBytes(image.bufferView) : parser.getDependency('bufferView', image.bufferView))], { type: image.mimeType }), { textures: held.get(source) }));
   }
   return () => { let all = true; for (const r of ready) all = r() && all; return all; };
+}
+
+// The last step of loading a landmark model. result.pics(d2) picks the triangle list for that squared distance and
+// says whether the pictures are ready. On WebGPU they go up another way, so there they stay in memory.
+export async function finishModel(THREE, parser, result) {
+  const [show, ready] = await Promise.all([joinFarLists(THREE, parser, result),
+    globalThis.__game?.renderer?.isWebGLRenderer && releaseModelPictures(parser, result.scene)].map(p => Promise.resolve(p).catch(() => null)));
+  if (show || ready) result.pics = d2 => { show?.(d2); return !ready || ready(); };
 }

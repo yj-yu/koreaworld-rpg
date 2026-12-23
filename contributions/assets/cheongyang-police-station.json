@@ -1,0 +1,19 @@
+{
+  "id": "cheongyang-police-station",
+  "kind": "landmark",
+  "name": "Cheongyang Police Station (청양경찰서)",
+  "files": [
+    "models/heroes/cheongyang-police-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.79461,
+    36.463986
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. On the mapped outlines (835 and 322 m2). The green roof with a pale parapet, the stair tower at the back, the projecting front edge, the green porch roof, the red paved terrace and the blue grey barrel roof of the hall beside it follow the imagery. Four floors, heights, wall materials, windows, the porch and the lettering are estimates. No emblem."
+}

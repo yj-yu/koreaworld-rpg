@@ -1,0 +1,19 @@
+{
+  "id": "station-branch-yeongju",
+  "kind": "landmark",
+  "name": "Yeongju Train Station (영주역 역사)",
+  "files": [
+    "models/heroes/station-branch-yeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.624963,
+    36.811109
+  ],
+  "notes": "Plan, angle and position from the OpenStreetMap outline (ODbL). Three floors, 4,260 square metres and the design theme (Sosu Seowon, the Sobaek ridge line) from https://www.redaily.co.kr/news/articleView.html?idxno=976; swelling columns after Muryangsujeon from https://en.namu.wiki/w/%EC%98%81%EC%A3%BC%EC%97%AD. Heights, roof curve, column count, windows and materials are estimated."
+}

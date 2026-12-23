@@ -1,0 +1,19 @@
+{
+  "id": "folk-yeongju-museom-village",
+  "kind": "landmark",
+  "name": "Yeongju Museom Traditional Village (영주 무섬마을)",
+  "files": [
+    "models/heroes/folk-yeongju-museom-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6206811,
+    36.7322069
+  ],
+  "notes": "House plans, angles and positions from OpenStreetMap (ODbL). The log footbridge, about 150 m long and 30 cm wide over the sandy stream, follows press accounts such as https://www.wikitree.co.kr/articles/1120330. Its line, house heights, bays and roof types are estimated; the marker moved about 260 m from an empty hill to the bridge head."
+}

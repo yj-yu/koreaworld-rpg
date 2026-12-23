@@ -78,79 +78,10 @@
     "busan-sajik-baseball": "baseball",
     "changwon-masan-baseball": "baseball",
     "daegu-stadium": "worldcup",
-    "ulsan-munsu-stadium": "worldcup"
+    "ulsan-munsu-stadium": "worldcup",
+    "daegu-suseong-baseball": "baseball"
   },
   "landmarks": [
-    {
-      "variant": "baseball",
-      "hero": {
-        "id": "daegu-suseong-baseball",
-        "name": "대구 야구장",
-        "gu": "대구 수성구",
-        "lat": 35.8411,
-        "lon": 128.6815,
-        "h": 38.76,
-        "exclusionRadius": 48,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 79.23,
-      "meta": {
-        "id": "daegu-suseong-baseball",
-        "r": 82,
-        "far": false,
-        "near": 1600,
-        "pre": 420,
-        "ev": 900,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.55,
-        "glb": "models/heroes/shared-kr-stadium-baseball.glb",
-        "ry": 0.65,
-        "scale": 1.02,
-        "coll": [
-          [
-            -47.94,
-            -28.56,
-            -4.08,
-            34.68,
-            24.48
-          ],
-          [
-            28.56,
-            47.94,
-            -4.08,
-            34.68,
-            24.48
-          ],
-          [
-            -34.68,
-            34.68,
-            32.64,
-            51,
-            25.5
-          ],
-          [
-            -16.32,
-            16.32,
-            -46.92,
-            -40.8,
-            26.52
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.8411,
-        128.6815,
-        82,
-        "경기장 대구 야구장"
-      ],
-      "i18n": {
-        "대구 야구장": "Daegu Baseball Stadium",
-        "대구 수성구": "Suseong-gu, Daegu"
-      }
-    },
     {
       "variant": "worldcup",
       "hero": {

@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-taehwaru",
+  "kind": "landmark",
+  "name": "Taehwaru Pavilion (울산 태화루)",
+  "files": [
+    "models/heroes/ulsan-taehwaru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.307533,
+    35.553446
+  ],
+  "notes": "Position and plan: OpenStreetMap contributors (ODbL) and https://www.ktriptips.com/kor/tourspot/2502631 . Bays and floor areas of the pavilion and gates: https://mbiz.heraldcorp.com/article/108066 . Heights, stone base, railing, brackets and colours are estimated."
+}

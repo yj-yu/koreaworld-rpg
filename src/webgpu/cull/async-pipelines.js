@@ -32,7 +32,7 @@ export function asyncPipelines(renderer, scene) {
 
   renderer._renderObjectDirect = function (object, material, sc, camera, lightsNode, group, clippingContext, passId) {
     // Full-screen passes and pictures taken once must be complete.
-    if (sc !== renderer.asyncScene || !stats.on || object.isQuadMesh) return draw.apply(this, arguments);
+    if (sc !== renderer.asyncScene || !stats.on || object.isQuadMesh) { object.onReady?.(this._currentRenderContext); return draw.apply(this, arguments); }
     const now = renderer.info.frame;
     if (now !== frame) {
       turns = Math.max(1, Math.min(256, spent > BUILD_MS ? turns >> 1 : turns * 2));
@@ -56,7 +56,12 @@ export function asyncPipelines(renderer, scene) {
       pipelines.updateForRender = ro => pipelines.getForRender(ro, noted);
       try { return draw.apply(this, arguments); } finally { pipelines.updateForRender = update; spent += performance.now() - t; }
     }
-    return draw.apply(this, arguments);
+    const drawn = draw.apply(this, arguments);
+    // Told once, when the object can really be seen in this picture (cull/cover.js).
+    if (object.onReady && !token.ready && pipelines.isReady(this._objects.get(object, material, sc, camera, lightsNode, this._currentRenderContext, clippingContext, passId))) {
+      token.ready = true; object.onReady(this._currentRenderContext);
+    }
+    return drawn;
   };
   const known = new WeakMap();
   function tokens(object, context) {

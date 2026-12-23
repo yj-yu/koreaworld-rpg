@@ -114,9 +114,9 @@ assert.ok(rd('public/i18n/i18n.js').includes('w = hc && look(t, Math.ceil(hc * 0
   }
   const w = workPay({ occupation: '사무 보조원', age: 40, district: '서울-종로구' }, 6.5);
   chk(trTpl(w.t, [w.h, '종로구 혜화동 근무지', w.won.toLocaleString(), w.xp, w.rate.toLocaleString()], [1], I), 'wage');
-  const day = trTpl('📋 {0}까지 하루: {1}. 번 돈 +{2}원, 쓴 돈 {3}원 (모형 추정)', ['15:00', vocab.slice(0, 3).map(x => I.tr(x)).join(', '), '61,920', '13,500'], [], I) + ' ' + trTpl('놓친 일과 {0}개', [1], [], I);
+  const day = trTpl('📋 {0}까지 하루: {1}. 근무 {4}시간에 번 돈 +{2}원, 쓴 돈 {3}원 (모형 추정)', ['15:00', vocab.slice(0, 3).map(x => I.tr(x)).join(', '), '61,920', '13,500', 6], [], I) + ' ' + trTpl('놓친 일과 {0}개', [1], [], I);
   chk(day, 'day');
-  assert.match(day, /^📋 Day so far, to 15:00: .+\. Earned \+61,920 won, spent 13,500 won \(model estimate\) 1 missed$/);
+  assert.match(day, /^📋 Day so far, to 15:00: .+\. Earned \+61,920 won for 6 h of work, spent 13,500 won \(model estimate\) 1 missed$/);
   assert.match(trTpl(T.lv.now, ['13:30', '귀가,쉬는 중', '서초구 방배동 오피스텔 4층'], [2], I), /^Home, resting \(13:30\)\. Shall we go to Seocho-gu Bangbae-dong Officetel/);
   // 차 이름, 검색 부제, 가족 문자 (같은 비평)
   for (const c of ['준중형 세단', '준중형 SUV', '중형 SUV', '대형 세단']) chk(I.tr(`🚙 ${c}: W 가속, S 브레이크, Space 핸드브레이크, Shift 부스트, V 차고`), c);

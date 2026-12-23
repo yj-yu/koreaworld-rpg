@@ -54,7 +54,7 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
     const [x,z] = pos, sign = Math.sign(local(r,x,z)[1]);
     const u = turn ? turn*r.v : sign*r.u, v = turn ? -turn*r.u : sign*r.v;
     // +across faces the public forecourt. The other side opens onto the apron.
-    const core=id ? ({ICN:70,GMP:100,CJU:76,CJJ:64,USN:40}[code]||26) : 0;
+    const core=id ? ({ICN:70,GMP:100,CJU:76,CJJ:64,USN:40,PUS:84,TAE:44,KPO:69,HIN:36}[code]||26) : 0;
     const t = {x,z,u,v,w,id,label,core,ry:Math.atan2(-v,u)};
     // The elevated approach runs over one entrance at Jeju
     // and the outer curb at Incheon T2. Use the ground-level walkways.

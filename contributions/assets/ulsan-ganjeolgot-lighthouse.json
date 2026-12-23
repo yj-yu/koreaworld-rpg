@@ -15,5 +15,5 @@
     129.360391,
     35.359037
   ],
-  "notes": "Footprint: OpenStreetMap contributors (ODbL). 17 m octagonal tower of 2001 with a grey roof and the 5 m old lantern on an octagonal base: https://ibiblio.org/lighthouse/krulsa.htm . Hall heights, the tower place on the hall, and the place, size and colours of the wish postbox (about 5 m high) are estimated."
+  "notes": "Original geometry by scripts/gen-ulsan-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Tower, old lantern of 1920 and wish postbox spots follow the aerial view; hall outline from OpenStreetMap contributors (ODbL). Wish postbox (green body, red barrel top, red letter recess, white lettering; postal emblem left out) compared by eye with a visitor photo (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7f26ffeb-6f49-449f-b4ad-18fee17be1eb . Facts: 17 m tower, 5 m postbox. Estimated: windows, roof garden, rails, old lantern base, the way the postbox faces."
 }

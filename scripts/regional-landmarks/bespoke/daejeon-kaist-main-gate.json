@@ -1,0 +1,94 @@
+{
+ "hero": {
+  "id": "daejeon-kaist-main-gate",
+  "name": "대전 카이스트 정문 광장",
+  "gu": "대전 유성구",
+  "lat": 36.365802,
+  "lon": 127.363777,
+  "h": 11.34,
+  "exclusionRadius": 37,
+  "exclusionOutline": [
+   [
+    -23.95,
+    -6.29
+   ],
+   [
+    -22.76,
+    -17.63
+   ],
+   [
+    -5.78,
+    -28.21
+   ],
+   [
+    6.1,
+    -35.61
+   ],
+   [
+    24.39,
+    -8.12
+   ],
+   [
+    -9.77,
+    10.8
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 42.08,
+ "meta": {
+  "id": "daejeon-kaist-main-gate",
+  "r": 37,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/daejeon-kaist-main-gate.glb",
+  "ry": 0.557,
+  "coll": [
+   [
+    -12.4,
+    -9.65,
+    -2.3,
+    2,
+    11.3
+   ],
+   [
+    9.65,
+    12.4,
+    -2.3,
+    2,
+    11.3
+   ],
+   [
+    15.5,
+    21.7,
+    1.05,
+    1.75,
+    1.88
+   ],
+   [
+    12.7,
+    20,
+    -25.3,
+    -18.8,
+    3.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.365802,
+  127.363777,
+  40,
+  "실제 건물 대전 카이스트 정문 광장"
+ ],
+ "i18n": {
+  "대전 카이스트 정문 광장": "KAIST Main Gate",
+  "대전 유성구": "Yuseong-gu, Daejeon"
+ }
+}

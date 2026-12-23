@@ -51,7 +51,7 @@ async function exportBuckets(buckets, names, emissive, outPath, prefix, maps) {
       for (const [i, q] of pts.entries()) {
         pos.push(...q);
         norm.push(...n);
-        color.push(...(tile ? c[i] : c));
+        color.push(...(Array.isArray(c[0]) ? c[i] : c));
       }
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
@@ -86,7 +86,7 @@ async function exportBuckets(buckets, names, emissive, outPath, prefix, maps) {
     const tris = buckets.reduce((n, faces) => n + faces.length * 2, 0);
     console.log(outPath, tris, 'triangles,', result.length, 'bytes');
     assert.ok(mode === 'layer1+layer2' && passesLayer2Threshold(geomBits, matchRate, zScore));
-    assert.ok(tris <= 2000 && result.length <= 28000);
+    assert.ok(tris <= 2000 && result.length <= 36000);
     if (process.argv.includes('--check')) assert.ok(readFileSync(outPath).equals(result), 'Rebuild ' + outPath);
     else writeFileSync(outPath, result);
   } finally {
@@ -100,24 +100,34 @@ async function exportBuckets(buckets, names, emissive, outPath, prefix, maps) {
 async function officeMaps(bays, floors) {
   const cols = bays[0] + bays[1];
   const dx = 16, dy = 20, width = cols * dx, height = floors * dy;
-  const day = Buffer.alloc(48 * 64 * 3), night = Buffer.alloc(width * height * 3);
+  const dayW = 4 * 48, dayH = 4 * 64;
+  const day = Buffer.alloc(dayW * dayH * 3), night = Buffer.alloc(width * height * 3);
   const image = (data, w, h, colours) => sharp(data, { raw: {width:w, height:h, channels:3} })
     .png({palette:true, colours, dither:0, compressionLevel:9}).toBuffer();
   const paint = (dst, index, rgb, k = 1) =>
     dst.set(rgb.map(c => Math.min(255, Math.round(c * k))), 3 * index);
 
-  // The reveal darkens the glass above. A thin rail catches the sky at
-  // the foot. Silver caps sit outside the glass in the second draw.
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 48; x++) {
-    const edge = Math.min(x, 47 - x);
-    const sky = y < 29 ? [150, 190, 209] : y < 44 ? [143, 182, 205] : [125, 159, 181];
-    const rgb = edge < 5 || y < 11 || y > 57 ? [60, 61, 67] :
-      edge === 5 || y < 15 || y === 56 ? [25, 30, 37] :
-      edge === 6 || y === 54 ? [134, 147, 163] :
-      edge === 7 || y === 17 || y === 55 ? [49, 58, 66] :
-      y > 49 && (x === 13 || x === 36) ? [110, 125, 138] : sky;
-    const gain = edge >= 8 && y < 23 && y >= 15 ? .67 + (y - 15) * .043 : 1;
-    paint(day, y * 48 + x, rgb, gain);
+  // Sixteen dark tinted panes, four bays by four storeys. Only x 7 to 40 and
+  // y 17 to 58 show between the metal frames. Blinds hang at different heights,
+  // a slanted sky reflection crosses the group, and the desks stay in the dark.
+  const drop = [0, 7, 0, 0, 0, 0, 20, 0, 11, 0, 0, 0, 0, 0, 15, 0];
+  for (let y = 0; y < dayH; y++) for (let x = 0; x < dayW; x++) {
+    const cx = x % 48, cy = y % 64, pane = 4 * (y >> 6) + Math.floor(x / 48);
+    const side = Math.min(cx - 7, 40 - cx), down = cy - 17, up = 58 - cy;
+    const slab = drop[pane % 16];
+    let rgb = [62, 76, 85], k = 1.12 - .34 * down / 41;
+    if (side < 0 || down < 0 || up < 0) { rgb = [30, 33, 35]; k = 1; }
+    else if (side < 2 || down < 2 || up < 2) { rgb = [22, 25, 27]; k = 1; }
+    else if (side === 2 || up === 2) { rgb = [64, 71, 74]; k = 1; }
+    else {
+      if (((x + y * .45) % 192) > 70 && ((x + y * .45) % 192) < 128) rgb = [78, 95, 105];
+      if (down < slab) { rgb = [88, 92, 91]; k = down % 4 < 3 ? 1 : .84; }
+      else if (down === slab && slab) { rgb = [48, 52, 53]; k = 1; }
+      else if (up < 11 && pane % 3) k *= .84;
+      if (down < 7) k *= .48 + .075 * down;
+      if (cx < 13) k *= .78;
+    }
+    paint(day, y * dayW + x, rgb, k);
   }
   let seed = 0xba3592;
   const rand = n => {
@@ -147,14 +157,19 @@ async function officeMaps(bays, floors) {
       }
     }
   }
-  return { day: await image(day, 48, 64, 32), night: await image(night, width, height, 32), cols };
+  return { day: await image(day, dayW, dayH, 32), night: await image(night, width, height, 32), cols };
 }
 
 // 2. SK 서린빌딩. Keep the existing four-sided host, shops and roof.
 // Seorin views show a charcoal 17-bay face, deep sash shadows and no full-width name.
 // https://blog.naver.com/anstn0708/222735471751
 // https://blog.naver.com/wefunding/222978827358
-// Story spacing, side counts, podium divisions and room lighting are estimates.
+// https://www.segye.com/newsView/20260106513568 (black grid after the Seagram
+// Building, 36 storeys, 160 m, tube frame), https://junglim.com/en/?p=4270
+// Esri World Imagery, looked at only: about eleven window columns on the east
+// face, 34 rows, panes narrower than the grey green frame, strong upright ribs,
+// a pale coping around the roof.
+// Rib and sash depth, spandrel height, blinds, podium and lighting are estimates.
 async function buildSkSeorin() {
   const matches = buildings.filter(b => Math.abs(b.h - 160.2) < 0.2 && b.pts.length === 8);
   assert.equal(matches.length, 1, 'SK Seorin Building footprint changed');
@@ -169,6 +184,8 @@ async function buildSkSeorin() {
   const base = 5.30, top = 157.96, floors = 34;
   const maps = await officeMaps(bays, floors);
   let start = 0;
+  // Wall planes in metres outside the host: glass, sash frame, structural rib.
+  const GLASS = .10, SPANDREL = .36, SASH = .40, RIB = .66;
 
   for (const [i, [ax, az]] of pts.entries()) {
     const [bx, bz] = pts[(i + 1) % 4];
@@ -178,48 +195,63 @@ async function buildSkSeorin() {
     const outward = [v, 0, -u];
     const rect = (l, r, b, t, d, color) =>
       buckets[0].push([[pt(l,b,d), pt(l,t,d), pt(r,t,d), pt(r,b,d)], outward, new Color(color).toArray()]);
-    const flange = (l, r, b, t, d1, d2, color) => {
+    const flange = (l, r, b, t, d1, d2, color, sides = ['#141718', '#1a1d1f']) => {
       rect(l, r, b, t, d2, color);
-      buckets[0].push([[pt(l,b,d1), pt(l,t,d1), pt(l,t,d2), pt(l,b,d2)], [-u, 0, -v], new Color('#303338').toArray()]);
-      buckets[0].push([[pt(r,b,d2), pt(r,t,d2), pt(r,t,d1), pt(r,b,d1)], [u, 0, v], new Color('#383e46').toArray()]);
+      buckets[0].push([[pt(l,b,d1), pt(l,t,d1), pt(l,t,d2), pt(l,b,d2)], [-u, 0, -v], new Color(sides[0]).toArray()]);
+      buckets[0].push([[pt(r,b,d2), pt(r,t,d2), pt(r,t,d1), pt(r,b,d1)], [u, 0, v], new Color(sides[1]).toArray()]);
     };
     const lip = (l, r, y, near, far) => {
       buckets[0].push([[pt(l,y,near), pt(l,y,far), pt(r,y,far), pt(r,y,near)],
-        [0, -1, 0], new Color('#292d33').toArray()]);
+        [0, -1, 0], new Color('#0f1112').toArray()]);
+    };
+    const ledge = (l, r, y, near, far, color) => {
+      buckets[0].push([[pt(l,y,far), pt(l,y,near), pt(r,y,near), pt(r,y,far)],
+        [0, 1, 0], new Color(color).toArray()]);
     };
     // Glass is one plane per side. V runs down the facade, U follows its surveyed edge.
     const pitch = w / bays[i], rise = (top - base) / floors;
     // Fade from street reflections to the cooler upper sky. Night lighting
     // has its own UVs and does not inherit this daytime tint.
     const a = start / maps.cols, b = (start + bays[i]) / maps.cols;
-    const low = [.34,.43,.54], high = [.91,1,1];
-    const shadow = [.20,.25,.30], sill = base + 10 * rise;
+    const low = [.62,.66,.68], high = [1,1,1];
+    const shadow = [.42,.45,.47], sill = base + 10 * rise;
     const light = (y, t, g, h, lo, hi) => buckets[1].push([
-      [pt(0,y,.16), pt(0,t,.16), pt(w,t,.16), pt(w,y,.16)],
+      [pt(0,y,GLASS), pt(0,t,GLASS), pt(w,t,GLASS), pt(w,y,GLASS)],
       outward, [lo, hi, hi, lo],
-      [0,g, 0,h, bays[i],h, bays[i],g], [a,g/floors, a,h/floors, b,h/floors, b,g/floors],
+      [0,g/4, 0,h/4, bays[i]/4,h/4, bays[i]/4,g/4], [a,g/floors, a,h/floors, b,h/floors, b,g/floors],
     ]);
     light(base, sill, floors, floors - 10, shadow, low);
     light(sill, top, floors - 10, 0, low, high);
     start = (start + bays[i]) % maps.cols;
 
-    for (let f = 0; f < floors; f++) {
-      const y = base + (f + 1) * rise, corner = f === floors - 1;
-      const face = corner ? .42 : .28;
-      rect(-.23, w + .23, y - .76, y, face, corner ? '#626469' : '#44454a');
-      rect(-.24, w + .24, y - .76, y - .66, face + .04, '#747581');
-      lip(-.23, w + .23, y - .76, .15, face + .04);
+    for (let f = 0; f < floors - 1; f++) {
+      const y = base + (f + 1) * rise, lo = y - 1.17, hi = y + .33;
+      rect(0, w, lo, hi, SPANDREL, '#2b2f30');
+      // A folded sill catches the sky below each pane. The head stays in shade.
+      rect(0, w, hi - .11, hi, SPANDREL + .02, '#4a5050');
+      ledge(0, w, hi, GLASS, SPANDREL + .02, '#3e4444');
+      lip(0, w, lo, GLASS, SPANDREL);
     }
     for (let j = 0; j <= bays[i]; j++) {
-      const x = j * pitch;
-      const l = !j ? -.39 : x - .19, r = j === bays[i] ? w + .39 : x + .19;
-      flange(l, r, base, top, .14, .39, '#42444c');
-      rect(l + .035, l + .102, base, top, .407, '#888989');
+      const x = j * pitch, end = j === bays[i];
+      if (!j || end) {
+        // The two faces share one solid corner post.
+        flange(j ? w - .50 : -RIB, j ? w + RIB : .50, base, top, GLASS, RIB, '#2a2e2f');
+        continue;
+      }
+      flange(x - .46, x + .46, base, top, GLASS, SASH, '#212526');
+      flange(x - .20, x + .20, base, top, SASH, RIB, '#363b3c', ['#1a1d1e', '#212526']);
     }
-    // Projected transom returns close the street-level face above the existing retail.
-    rect(-.39, w + .39, base, base + .36, .49, '#45454a');
-    rect(-.39, w + .39, base + .29, base + .36, .50, '#73747b');
-    lip(-.39, w + .39, base, .0, .49);
+    // Deep head beam over the street level and its soffit, clear of the shops.
+    rect(-RIB - .02, w + RIB + .02, base, base + 1.05, RIB + .02, '#25292a');
+    rect(-RIB - .05, w + RIB + .05, base + .92, base + 1.05, RIB + .05, '#474d4d');
+    lip(-RIB, w + RIB, base, .0, RIB + .02);
+    ledge(-RIB, w + RIB, base + 1.05, GLASS, RIB + .05, '#3e4444');
+    // The last storey ends in a plain parapet panel with a pale coping.
+    rect(-RIB - .02, w + RIB + .02, top - 1.95, top, RIB + .02, '#2a2e2f');
+    rect(-RIB - .05, w + RIB + .05, top - .20, top, RIB + .05, '#5b5e5b');
+    lip(-RIB, w + RIB, top - 1.95, GLASS, RIB + .02);
+    ledge(-RIB, w + RIB, top, .0, RIB + .05, '#6f706a');
   }
   await exportBuckets(buckets, ['SkSeorin_metal', 'SkSeorin_glass'], [.88, .85, .78],
     'public/models/heroes/sk-seorin.glb', 'sk-seorin-', maps);

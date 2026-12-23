@@ -1,0 +1,19 @@
+{
+  "id": "busan-samgwangsa",
+  "kind": "landmark",
+  "name": "Samgwangsa Temple, Busan (부산 삼광사)",
+  "files": [
+    "models/heroes/busan-samgwangsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0434125,
+    35.1750239
+  ],
+  "notes": "Octagonal nine-storey stone pagoda of 1997, base 14.55 m wide and 30 m high: https://namu.wiki/w/%EC%82%BC%EA%B4%91%EC%82%AC . Hall outlines and angle: OpenStreetMap contributors (ODbL). Roof forms, the pagoda's place in the walled round court, storeys, balconies and colours were compared by eye with aerial views and visitor photos (Korea Tourism Organization, https://info.koreacharts.com/tour/en/2405644/contents.html). Hall heights, bay counts and terrace levels are estimated."
+}

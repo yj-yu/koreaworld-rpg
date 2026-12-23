@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-gongju",
+  "kind": "landmark",
+  "name": "Gongju Hyanggyo Confucian School (공주향교)",
+  "files": [
+    "models/heroes/hyanggyo-gongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.116834,
+    36.458458
+  ],
+  "notes": "Moved about 640 m from the old rough point to the address (Hyanggyo 1-gil 26, coordinates in https://www.ktriptips.com/kor/tourspot/1954463). Places and roof sizes of the shrine hall, inner gate, side shrines, lecture hall, dormitory with its yard, two small houses, court walls and the paved way to the outer gate were compared with satellite imagery, trees hide part of the shrine hall. Documented (https://encykorea.aks.ac.kr/Article/E0004510): shrine hall of three bays with a gable roof, lecture hall with a hip and gable roof, inner and outer three door gates, side shrines, dormitory, book store, red spiked gate, moved here in 1623. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=037e36bd-34c0-4d04-a436-693c7e521e57): the wide red spiked gate over the approach, the outer gate of three red door bays with orange and blue round signs above a wide flight of stone steps, and walls of tan field stone under tiles. The small side gate right of the approach is not modelled. Heights, colours, bay counts apart from the shrine hall, what the small houses are, the place of the red gate and part of the outer walls are estimates."
+}

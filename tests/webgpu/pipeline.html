@@ -103,6 +103,16 @@ window.start = async mode => {
       scene.remove(...made, ...pair); cover.remove(); delete r.builds; r._renderObjectDirect = draw;
       return { each, left };
     },
+    // Shaders made outside of the compile for an object that is compiled ahead and loses its material or its shape before the shader is there.
+    async gone(part) {
+      const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0x80a020, flatShading: true, side: part === 'material' ? T.FrontSide : T.DoubleSide })), { _nodes } = r, ask = _nodes.getForRenderAsync, make = _nodes._createNodeBuilder; let stray = 0;
+      _nodes.getForRenderAsync = function (o, ...a) { if (o.object === mesh) { const state = r._precompilationState; r._precompilationState = null; mesh[part].dispose(); r._precompilationState = state; } return ask.call(this, o, ...a); };
+      const draw = r._renderObjectDirect; r.builds = paceBuilds(r);
+      scene.add(mesh); mesh.updateMatrixWorld();
+      _nodes._createNodeBuilder = function (o, ...a) { if (o.object === mesh && !r._precompilationState) stray++; return make.call(this, o, ...a); };
+      try { await r.compileAsync(mesh, camera, scene); return stray; }
+      finally { _nodes.getForRenderAsync = ask; _nodes._createNodeBuilder = make; scene.remove(mesh); delete r.builds; r._renderObjectDirect = draw; r.setRenderTarget(null); r.setMRT(null); }
+    },
     // Two copies in one mesh that fills its own list, and only its shadow changes that list. A draw may not start before
     // the new list is on the card. Returns such early draws, all draws and the changes of the list.
     lists() {

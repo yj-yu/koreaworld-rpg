@@ -1,59 +1,88 @@
-// Gimhae National Museum: round hall of charcoal brick and weathered steel standing in a square brick base.
-import { addBox, addStrut, slab, edge, lathe, GLASS, GLOW } from '../leveled-kit.mjs';
-import { fin, curtain, steps, plant, poles } from './modern.mjs';
-import { turn } from './giwa.mjs';
+// Gimhae National Museum: a broken ring of charcoal brick round a square hall. Plan and roof colours follow aerial views, heights are estimated.
+import { addBox, addStrut, slab, edge, walls, GLASS, GLOW } from '../leveled-kit.mjs';
+import { fin, curtain, parapet, plant, poles } from './modern.mjs';
 
-const BRICK = 0x5b5754, BRICK2 = 0x524e4c, JOINT = 0x77726d, RUST = [0x7f5744, 0x754d3c, 0x886049, 0x7a5140], STONE = 0xa29d93, DARK = 0x43403e;
+const BRICK = [0x575350, 0x4f4b49, 0x5e5956, 0x534f4b], JOINT = 0x716c67, RUST = [0x7f5744, 0x754d3c, 0x886049, 0x7a5140];
+const STONE = 0xa7a298, DARK = 0x3d3a38, GREEN = 0x6b9581, GREEN2 = 0x638c79, TILE = 0x9c7d69, PAVE = 0xc2bbad, LOW = -8;
+const K = .1182, m = (x, y, h = 0) => [(x - 550) * K, (y - 550) * K + h * .25]; // aerial pixels to metres, less the lean of the picture
+const CX = 3.4, CZ = 9.4, R = 49.7, W = 4.8, TOP = 12, HALL = 17.5;
 
 export function gimhae(L) {
-  const { b, d } = L, S = 49, Z0 = -46.5, Z1 = 46, H = 5.6, low = -8, CZ = -4, R = 31;
-  const brick = (e, s0, s1, y0, y1, o = 0) => { // courses as broad bands, fine joints close up
-    e.quad(b, s0, s1, low, Math.max(y0, 0), o, DARK); for (let y = Math.max(0, y0), k = 0; y < y1 - .01; y += 1.4, k++) e.quad(b, s0, s1, y, Math.min(y1, y + 1.4), o, k % 2 ? BRICK2 : BRICK);
-    for (let y = .35; y < y1; y += .35) e.quad(d, s0, s1, y, y + .03, o + .015, JOINT);
+  const { b, d } = L;
+  const brick = (e, s0, s1, y0, y1, k = 0, o = 0) => {
+    e.quad(b, s0, s1, y0, y1, o, BRICK[k & 3]);
+    for (let y = Math.max(.4, Math.ceil(y0 / 1.6) * 1.6); y < y1 - .1; y += 1.6) e.quad(d, s0, s1, y, y + .045, o + .015, JOINT);
   };
-  // Square base, cut open on the entrance side.
-  const G = 15, back = 24, ring = [[-S, Z0], [S, Z0], [S, Z1], [G + 4, Z1], [G, back], [-G, back], [-G - 4, Z1], [-S, Z1]];
-  ring.forEach((p, i) => {
-    const e = edge(p, ring[(i + 1) % ring.length], 1); if (i === 4) return; brick(e, 0, e.len, 0, H); fin(b, e, 0, e.len, H, H + .35, -.5, .12, STONE);
-    if (i === 3 || i === 5) return; const n = Math.round(e.len / 7);
-    for (let k = 0; k < n; k++) { const s = (k + .5) * e.len / n; e.quad(b, s - .55, s + .55, 1.1, 4.4, .03, k % 4 === 1 ? 0x9a978a : 0x5d6f77, k % 4 === 1 ? GLOW : GLASS); for (const o of [-.75, .75]) fin(b, e, s + o - .16, s + o + .16, .6, 4.9, 0, .32, RUST[k % 4]); fin(d, e, s - .55, s + .55, 2.7, 2.76, .03, .08, 0x34383a); }
-  });
-  slab(b, ring, H, 0xa8a398); ring.forEach((p, i) => { if (i === 4) return; const e = edge(p, ring[(i + 1) % ring.length], 1); e.quad(b, 0, e.len, H, H + .35, -.5, STONE); });
-  for (let i = -6; i <= 6; i++) { if (Math.abs(i) > 4) { addBox(d, i * 7 - .04, i * 7 + .04, H + .005, H + .02, Z0 + 1, Z1 - 1, 0x8d887e); } }
-  for (const [x, z] of [[-41, 38], [41, 38], [-41, -38], [41, -38]]) { addBox(b, x - 5, x + 5, H, H + .55, z - 5, z + 5, STONE); addBox(b, x - 4.6, x + 4.6, H + .5, H + .62, z - 4.6, z + 4.6, 0x66774e); }
-  // Way in: wide shallow stair between leaning steel walls to a glazed gap in the drum.
-  const T = 3.2; steps(b, -G + .4, G - .4, 33.6, T, 20, 1, 0xa9a499, .42, .16); addBox(b, -G + .2, G - .2, low, T, 24, 33.6, 0xaba69b); for (let i = 0; i < 6; i++) addBox(d, -G + .4, G - .4, T, T + .012, 25 + i * 1.5, 25.05 + i * 1.5, 0x8d887e);
-  for (const s of [-1, 1]) { const x = s * (G - 2.2), n = 7; for (let i = 0; i < n; i++) { const z = 24 + i * 3.1, h0 = 12.5 - i * 1.15, h1 = h0 - 1.15; for (const o of [-.18, .18]) b.pushQuad(0, [x + o, low, z], [x + o, h0, z], [x + o, h1, z + 3.02], [x + o, low, z + 3.02], RUST[i % 4], [Math.sign(o), 0, 0]); b.pushQuad(0, [x - .18, h0, z], [x + .18, h0, z], [x + .18, h1, z + 3.02], [x - .18, h1, z + 3.02], RUST[1], [0, 1, 0]); for (let k = 1; k * 2 < h1 - .2; k++) addBox(d, x - .21, x + .21, k * 2, k * 2 + .04, z, z + 3.02, 0x643f30); } b.pushQuad(0, [x - .18, low, 45.7], [x - .18, 4.5, 45.7], [x + .18, 4.5, 45.7], [x + .18, low, 45.7], RUST[0], [0, 0, 1]);
-    addStrut(b, [s * 6, T + .95, 33.8], [s * 6, .95, 42.2], .04, 0xb9bcbb); for (let i = 0; i < 5; i++) addStrut(d, [s * 6, T - i * .8, 33.8 + i * 2.1], [s * 6, T + .95 - i * .8, 33.8 + i * 2.1], .03, 0xb9bcbb); }
-
-  // Drum of brick with slim piers; the way in is a slot facing +z.
-  const a0 = Math.PI / 2 + .3, a1 = Math.PI * 2.5 - .3, N = 52, top = 14, at = (a, r, y) => [Math.cos(a) * r, y, CZ + Math.sin(a) * r];
+  // Ring: from the west side of the gap round by south to its east side.
+  const a0 = -44 * Math.PI / 180, a1 = 275 * Math.PI / 180, N = 54, ang = i => a0 + (a1 - a0) * i / N, at = (a, r) => [CX + Math.cos(a) * r, CZ + Math.sin(a) * r];
+  const door = i => i >= 36 && i < 39; // facing the west forecourt
   for (let i = 0; i < N; i++) {
-    const a = a0 + (a1 - a0) * i / N, c = a0 + (a1 - a0) * (i + 1) / N, m = (a + c) / 2, n = [Math.cos(m), 0, Math.sin(m)], q = (k, r0, y0, y1, hex, bucket = 0, p = a, o = c) => k.pushQuad(bucket, at(p, r0, y0), at(p, r0, y1), at(o, r0, y1), at(o, r0, y0), hex, n);
-    for (let k = 0; k < 6; k++) q(b, R, H + k * 1.4, H + (k + 1) * 1.4, k % 2 ? BRICK2 : BRICK);
-    for (let y = H + .35; y < top; y += .35) q(d, R + .015, y, y + .03, JOINT);
-    if (i % 4 === 2) { q(b, R + .03, H + 1.4, top - 1.2, i % 8 === 2 ? 0x9a978a : 0x5d6f77, i % 8 === 2 ? GLOW : GLASS, a + .035, c - .035); }
-    if (i % 2 === 0) { const p = at(a, R + .02, 0), u = at(a, R + .6, 0), w = .22, t = [-Math.sin(a) * w, Math.cos(a) * w]; for (const s of [-1, 1]) b.pushQuad(0, [p[0] + s * t[0], H, p[2] + s * t[1]], [p[0] + s * t[0], top, p[2] + s * t[1]], [u[0] + s * t[0], top, u[2] + s * t[1]], [u[0] + s * t[0], H, u[2] + s * t[1]], BRICK2, [s * t[0], 0, s * t[1]]); b.pushQuad(0, [u[0] - t[0], H, u[2] - t[1]], [u[0] - t[0], top, u[2] - t[1]], [u[0] + t[0], top, u[2] + t[1]], [u[0] + t[0], H, u[2] + t[1]], BRICK, [Math.cos(a), 0, Math.sin(a)]); }
-    // Weathered steel ring that swells outward and climbs round to the entrance.
-    const lift = v => 17 + 3.6 * v, y0 = lift(i / N), y1 = lift((i + 1) / N), RR = R + 1.5;
-    b.pushQuad(0, at(a, R + .7, top - .2), at(a, RR, y0), at(c, RR, y1), at(c, R + .7, top - .2), RUST[(i * 7 + (i >> 2)) % 4], n); b.pushQuad(0, at(a, RR - .4, 13.8), at(a, RR - .4, y0), at(c, RR - .4, y1), at(c, RR - .4, 13.8), RUST[1], n.map(v => -v)); b.pushQuad(0, at(a, RR - .4, y0), at(a, RR, y0), at(c, RR, y1), at(c, RR - .4, y1), 0x6f4634, [0, 1, 0]); b.pushQuad(0, at(a, R - .1, top - .2), at(a, R + .7, top - .2), at(c, R + .7, top - .2), at(c, R - .1, top - .2), 0x4c3a32, [0, -1, 0]);
-    addStrut(d, at(a, R + .74, top - .1), at(a, RR + .04, y0 - .05), .05, 0x5f3d2f); for (const f of [.35, .68]) { const r = R + .73 + .8 * f, y = u => top - .2 + (u - top + .2) * f; d.pushQuad(0, at(a, r + .02, y(y0)), at(a, r + .02, y(y0) + .05), at(c, r + .02, y(y1) + .05), at(c, r + .02, y(y1)), 0x5f3d2f, n); }
+    const A = ang(i), B = ang(i + 1), e = edge(at(A, R), at(B, R), 1), n = edge(at(A, R - W), at(B, R - W), -1), len = e.len;
+    if (door(i)) {
+      e.quad(b, 0, len, LOW, 0, 0, DARK); e.quad(b, 0, len, 6.2, TOP, 0, RUST[i & 3]); for (const y of [7.6, 9, 10.4]) e.quad(d, 0, len, y, y + .05, .02, 0x5f3d2f);
+      curtain(L, e, 0, len, 0, 6.2, { step: 1.8, rows: 2, depth: 1.2, major: 3, frame: 0x4a4542, lit: (c, r) => r === 0 && c % 2 === 0 });
+    } else {
+      brick(e, 0, len, LOW, 4.4, i); brick(e, 0, len, 9.2, TOP, i + 1);
+      // Middle band: slim windows between steel fins, blank brick in every third bay.
+      if (i % 3 === 2) brick(e, 0, len, 4.4, 9.2, i + 2);
+      else {
+        const g = [[.7, len / 2 - .35], [len / 2 + .35, len - .7]];
+        brick(e, 0, .7, 4.4, 9.2, i); brick(e, len / 2 - .35, len / 2 + .35, 4.4, 9.2, i); brick(e, len - .7, len, 4.4, 9.2, i);
+        for (const [k, [s, t]] of g.entries()) { const on = (i * 2 + k) % 7 === 2; e.quad(b, s, t, 4.4, 9.2, -.35, on ? 0x9a978a : 0x54656c, on ? GLOW : GLASS); b.pushQuad(0, e.p(s, 4.4, 0), e.p(s, 4.4, -.35), e.p(t, 4.4, -.35), e.p(t, 4.4, 0), STONE, [0, 1, 0]); fin(d, e, (s + t) / 2 - .04, (s + t) / 2 + .04, 4.4, 9.2, -.35, -.25, 0x34383a); for (const y of [6, 7.6]) e.quad(d, s, t, y, y + .06, -.31, 0x34383a); }
+      }
+      fin(b, e, 0, len, 9.2, 9.5, 0, .18, RUST[i & 3]); fin(b, e, 0, len, 4.15, 4.4, 0, .12, RUST[(i + 1) & 3]);
+      if (i % 3 === 0) fin(b, e, -.2, .2, .6, TOP, 0, .5, RUST[i & 3]);
+    }
+    n.quad(b, 0, n.len, -3, 1, 0, BRICK[i & 3]); n.quad(b, 0, n.len, 4, TOP, 0, BRICK[(i + 2) & 3]); n.quad(b, 0, n.len, 1, 4, 0, 0x54656c, GLASS); fin(d, n, n.len / 2 - .06, n.len / 2 + .06, 1, 4, 0, .1, 0x4a4542);
+    // Green coated gutter roof between two brick upstands.
+    const p = (a, r, y) => { const q = at(a, r); return [q[0], y, q[1]]; };
+    b.pushQuad(0, p(A, R - W, TOP - .5), p(A, R, TOP - .5), p(B, R, TOP - .5), p(B, R - W, TOP - .5), i & 1 ? GREEN : GREEN2, [0, 1, 0]);
+    for (const [r0, r1] of [[R - .45, R], [R - W, R - W + .35]]) b.pushQuad(0, p(A, r0, TOP), p(A, r1, TOP), p(B, r1, TOP), p(B, r0, TOP), 0x7da08e, [0, 1, 0]);
+    e.quad(b, 0, len, TOP - .5, TOP, -.45, 0x86ab99); n.quad(b, 0, n.len, TOP - .5, TOP, -.35, 0x86ab99);
   }
-  for (const [a, y] of [[a0, 17], [a1, 20.6]]) b.pushQuad(0, at(a, R + .7, top - .2), at(a, R + 1.5, y), at(a, R + 1.1, y), at(a, R - .1, top - .2), RUST[1], [a === a0 ? Math.sin(a) : -Math.sin(a), 0, a === a0 ? -Math.cos(a) : Math.cos(a)]);
-  const roof = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; roof.push([Math.cos(a) * R, CZ + Math.sin(a) * R]); } slab(b, roof, top, 0x8e8b85);
-  // Entrance slot with glass and a thin steel canopy.
-  const pA = at(a0, R - 1, 0), pB = at(a1, R - 1, 0), E = edge([pB[0], pB[2]], [pA[0], pA[2]], 1); E.quad(b, 0, E.len, low, T, 0, DARK);
-  curtain(L, E, 0, E.len, T, top, { step: 1.8, rows: 5, depth: 0, major: 3, frame: 0x4a4542, lit: (c, r) => r < 3 && (c + r) % 2 === 0 });
-  for (const p of [pA, pB]) { const s = Math.sign(p[0]); b.pushQuad(0, [p[0], T, p[2] - .2], [p[0], top, p[2] - .2], [p[0] + s * .35, top, p[2] + 1.4], [p[0] + s * .35, T, p[2] + 1.4], BRICK, [-s, 0, 0]); }
-  addBox(b, -10.5, 10.5, 8.1, 8.45, pA[2] - .1, pA[2] + 5, 0x6f4634, 0, { bottom: true }); addBox(b, -10, 10, 8.03, 8.08, pA[2] + 1.8, pA[2] + 2, 0xeee3c8, GLOW, { bottom: true }); for (const x of [-9.6, 9.6]) addBox(b, x - .15, x + .15, T, 8.1, pA[2] + 4.4, pA[2] + 4.7, 0x55453d);
-  // Inner drum and skylight over the central hall, terraces between.
-  lathe(b, 0, CZ, [[14, top], [14, 17.6]], BRICK, { sides: 28 }); lathe(b, 0, CZ, [[14, 17.6], [14.5, 17.6], [14.5, 18.1], [13.2, 18.1]], RUST[1], { sides: 28, hard: true }); lathe(b, 0, CZ, [[13.4, 18], [3, 22.4], [0, 22.7]], 0x76909a, { sides: 28, bucket: GLASS });
-  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; addStrut(i % 2 ? d : b, at(a, 13.4, 18.05), at(a, 3, 22.45), .08, 0x5d5148); } for (const [r, y] of [[10, 19.5], [6.6, 20.95]]) for (let i = 0; i < 28; i++) addStrut(d, at(i / 28 * Math.PI * 2, r, y), at((i + 1) / 28 * Math.PI * 2, r, y), .06, 0x5d5148);
-  for (const a of [3.6, 4.4, 5.3]) { const p = at(a, 22, 0); plant(L, p[0], p[2], top, 5, 5, 2.4, 0x86827c); }
-  for (const s of [-1, 1]) { b.pushQuad(0, [s * 8.6, low, 24.05], [s * 8.6, H + .35, 24.05], [s * G, H + .35, 24.05], [s * G, low, 24.05], BRICK, [0, 0, 1]); for (let y = T + .35; y < H; y += .35) d.pushQuad(0, [s * 9.4, y, 24.07], [s * 9.4, y + .03, 24.07], [s * G, y + .03, 24.07], [s * G, y, 24.07], JOINT, [0, 0, 1]); }
-  // Standing stones and a blank marker by the stair, small lamps.
-  for (const [x, z, h] of [[-24, 50, 1.5], [-28, 51.5, 1.1], [26, 50.5, 1.7]]) { addBox(b, x - .9, x + .9, h, h + .5, z - .7, z + .7, STONE, 0, { bottom: true }); for (const o of [-.55, .55]) addBox(b, x + o - .15, x + o + .15, -2, h, z - .5, z + .5, 0x8f8a80); }
-  addBox(b, 17.5, 23, -2, 2.1, 48.4, 48.9, RUST[0]); for (const x of [-16, 16]) { addBox(b, x - .1, x + .1, -2, 3.8, 48, 48.2, 0x3f3d3b); addBox(b, x - .25, x + .25, 3.8, 4.3, 47.85, 48.35, 0xeee3c8, GLOW); }
-  poles(L, [30, 33, 36], 49.5, 10);
-  turn(L, 48);
+  for (const [a, s] of [[a0, -1], [a1, 1]]) { const p = at(a, R - W), q = at(a, R), e = edge(p, q, s < 0 ? 1 : -1); brick(e, 0, e.len, LOW, TOP, 1); fin(b, e, W / 2 - .6, W / 2 + .6, 1, TOP - 1.2, 0, .1, RUST[2]); }
+
+  // Square hall, a raised core on its roof under brown pavers.
+  const c = [-4.7, 4], u = [.531, .847], v = [-.847, .531], H = 20.8, sq = (r, o = [0, 0]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [c[0] + u[0] * (r * i + o[0]) + v[0] * (r * j + o[1]), c[1] + u[1] * (r * i + o[0]) + v[1] * (r * j + o[1])]);
+  const hall = sq(H);
+  walls(hall, (e, f) => {
+    const n = 8, w = e.len / n;
+    for (let k = 0; k < n; k++) {
+      brick(e, k * w, (k + 1) * w, LOW, 11.2, k + f); brick(e, k * w, (k + 1) * w, 14.4, HALL, k + f + 1);
+      if (k === 0 || k === n - 1) brick(e, k * w, (k + 1) * w, 11.2, 14.4, k);
+      else { const on = (k + f) % 5 === 1; e.quad(b, k * w + .35, (k + 1) * w - .35, 11.2, 14.4, -.4, on ? 0x9a978a : 0x54656c, on ? GLOW : GLASS); for (const s of [k * w, (k + 1) * w - .35]) brick(e, s, s + .35, 11.2, 14.4, k); b.pushQuad(0, e.p(k * w + .35, 11.2, 0), e.p(k * w + .35, 11.2, -.4), e.p((k + 1) * w - .35, 11.2, -.4), e.p((k + 1) * w - .35, 11.2, 0), STONE, [0, 1, 0]); for (const g of [.36, .64]) fin(d, e, (k + g) * w - .05, (k + g) * w + .05, 11.2, 14.4, -.4, -.25, 0x34383a); }
+      fin(b, e, k * w - .18, k * w + .18, .4, HALL - .6, 0, .32, RUST[(k + f) & 3]);
+    }
+    fin(b, e, 0, e.len, 14.4, 14.75, 0, .4, RUST[f]); fin(b, e, 0, e.len, 10.9, 11.2, 0, .3, RUST[(f + 1) & 3]);
+  });
+  parapet(b, hall, HALL - .9, .9, 0x6a6561, GREEN, .5);
+  const core = sq(11.6, [.6, -.6]), CT = 21.6;
+  walls(core, (e, f) => { brick(e, 0, e.len, HALL - .9, 18.4, f); curtain(L, e, 0, e.len, 18.4, 20.4, { step: 2.3, rows: 1, depth: .15, major: 2, frame: 0x55504c, lit: k => k % 4 === 1 }); fin(b, e, 0, e.len, 20.4, CT, -.15, .5, RUST[f]); });
+  slab(b, core, CT, TILE); for (let k = -5; k <= 5; k++) { const s = k * 2, p = (i, j) => [c[0] + u[0] * (i + .6) + v[0] * (j - .6), CT + .02, c[1] + u[1] * (i + .6) + v[1] * (j - .6)]; for (const q of [[p(s - .04, -11), p(s + .04, -11), p(s + .04, 11), p(s - .04, 11)], [p(-11, s - .04), p(-11, s + .04), p(11, s + .04), p(11, s - .04)]]) d.pushQuad(0, ...q, 0x80644f, [0, 1, 0]); }
+  addBox(b, c[0] + .5, c[0] + 5, CT, CT + 1.1, c[1] - 10, c[1] - 7, 0x6a6561);
+
+  // Blocks between the hall and the ring.
+  const block = (px, h, k) => { const r = px.map(([x, y]) => m(x, y, h)); walls(r, (e, f) => { const n = Math.max(1, Math.round(e.len / 4)); for (let i = 0; i < n; i++) brick(e, i * e.len / n, (i + 1) * e.len / n, -3, h - .5, i + f + k); }); parapet(b, r, h - .5, .5, 0x7da08e, k & 1 ? GREEN : GREEN2, .4); return r; };
+  block([[262, 482], [305, 572], [190, 640], [172, 590], [172, 520]], 11.4, 1); // west wing over the lobby
+  const sw = block([[305, 572], [350, 655], [222, 735], [190, 640]], 8.6, 2);
+  for (let i = 0; i < 12; i++) { const t = (i + .5) / 12, p = sw[1], q = sw[2], x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; addStrut(b, [x, 8.75, z - 1], [x + 1.4, 8.75, z + 2.6], .13, 0xb9b4a9); }
+  const chord = [[352, 915], [820, 915]]; for (let i = 0; i <= 12; i++) { const a = .62 + (2.52 - .62) * i / 12, q = at(a, R - W); if (q[1] > 47) chord.push([q[0] / K + 550, (q[1] - 2.5) / K + 550]); }
+  const south = chord.map(([x, y]) => m(x, y, 10)); { const e = edge(south[0], south[1], 1); brick(e, 0, e.len, -3, 1, 0); curtain(L, e, 0, e.len, 1, 4.4, { step: 2.4, rows: 2, depth: .25, major: 2, frame: 0x5a5550, lit: k => k % 5 === 2 }); brick(e, 0, e.len, 4.4, 5.8, 1); curtain(L, e, 0, e.len, 5.8, 8.8, { step: 2.4, rows: 2, depth: .25, major: 2, frame: 0x5a5550, lit: k => k % 6 === 3 }); brick(e, 0, e.len, 8.8, 10.3, 2); }
+  slab(b, south, 10, GREEN); for (const x of [2, 24]) plant(L, x, 51.5, 10, 3, 2.4, 1.5, 0x8c8a84);
+  block([[690, 462], [862, 345], [892, 382], [718, 497]], 8.4, 3); // glazed walk to the east arm
+  { const p = m(690, 497, 0), q = m(862, 372, 0); addStrut(d, [p[0], 6, p[1]], [q[0], 6, q[1]], .1, RUST[0]); }
+  block([[480, 792], [505, 792], [508, 915], [482, 915]], 6.4, 0);
+
+  // Paved court and garden, just above the ground inside the ring.
+  slab(b, [[640, 625], [745, 590], [850, 700], [850, 745], [790, 820], [590, 820], [560, 765]].map(([x, y]) => m(x, y)).map(([x, z]) => [x, z]), 1.9, PAVE);
+  walls([[745, 590], [850, 700], [850, 745], [790, 820], [590, 820], [560, 765]].map(([x, y]) => m(x, y)), (e, i) => i < 5 && e.quad(b, 0, e.len, -4, 1.9, 0, STONE));
+  slab(b, [[240, 750], [345, 665], [440, 800], [340, 825], [300, 820]].map(([x, y]) => m(x, y)), .9, 0xa58a78);
+
+  // Way in from the west: steel portal, canopy, broad steps, lamps and a blank stone.
+  const i0 = 36, i1 = 39, P = edge(at(ang(i0), R), at(ang(i1), R), 1), t = P.len;
+  P.bar(b, -.6, t + .6, 6.2, 6.7, -.6, 4.2, 0x6f4634); for (const s of [0, t]) P.bar(b, s - .3, s + .3, LOW, 10.5, 0, 1, RUST[s ? 2 : 0]); for (const s of [1, t - 1]) P.bar(b, s - .14, s + .14, -4, 6.2, 3.6, 3.9, 0x55453d);
+  P.quad(b, 1, t - 1, 6.17, 6.2, 2, 0xeee3c8, GLOW); for (let i = 0; i < 15; i++) P.bar(b, .3, t - .3, -6, -i * .22, 5 + i * .4, 5.4 + i * .4, STONE); P.bar(b, .3, t - .3, -5, 0, 0, 5, 0xaba69b);
+  for (const s of [t * .34, t * .66]) { const p = P.p(s, .9, 5.1), q = P.p(s, -1.1, 8.6); addStrut(b, p, q, .04, 0xb9bcbb); for (const k of [0, .5, 1]) { const x = p.map((a, j) => a + (q[j] - a) * k); addStrut(d, [x[0], x[1] - .95, x[2]], x, .03, 0xb9bcbb); } }
+  for (const s of [-5, t + 5]) { const p = P.p(s, 0, 8); addBox(b, p[0] - .09, p[0] + .09, -5, 1.6, p[2] - .09, p[2] + .09, 0x3f3d3b); addBox(b, p[0] - .22, p[0] + .22, 1.6, 2.1, p[2] - .22, p[2] + .22, 0xeee3c8, GLOW); }
+  const s = P.p(t + 9, 0, 8); addBox(b, s[0] - .3, s[0] + .3, -5, .6, s[2] - 2.4, s[2] + 2.4, RUST[1]); poles(L, [s[0] - 1], s[2] + 6, 7);
 }

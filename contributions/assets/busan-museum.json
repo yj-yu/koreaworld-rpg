@@ -1,0 +1,19 @@
+{
+  "id": "busan-museum",
+  "kind": "landmark",
+  "name": "Busan Museum (부산박물관)",
+  "files": [
+    "models/heroes/busan-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0940538,
+    35.1295189
+  ],
+  "notes": "Two squares of 56 by 58 m: OpenStreetMap contributors (ODbL). Roofs, court and glass pyramid compared by eye with aerial views; the west front (nine bays, stair, canopy, copper-edged roof) with a visitor photo (Korea Tourism Organization, https://www.ktriptips.com/kor/culture/129783). Heights are scaled from that photo; the other sides and the walls of the second hall are estimated."
+}

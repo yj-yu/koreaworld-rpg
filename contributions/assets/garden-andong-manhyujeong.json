@@ -1,0 +1,19 @@
+{
+  "id": "garden-andong-manhyujeong",
+  "kind": "landmark",
+  "name": "Andong Manhyujeong Garden Pavilion (안동 만휴정 원림)",
+  "files": [
+    "models/heroes/garden-andong-manhyujeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.910126,
+    36.410426
+  ],
+  "notes": "Moved about 260 m to the pavilion seen in aerial views (Esri World Imagery, viewed only) and turned to its facing; bridge set at the south end of the yard, stream line and ground redrawn there."
+}

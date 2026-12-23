@@ -137,7 +137,7 @@ assert.ok(texels <= 65536);
 const meshBytes = doc.bufferViews.reduce((n, view, i) =>
   n+(doc.images.some(im => im.bufferView === i) ? 0 : view.byteLength), 0);
 const gpuEstimate = meshBytes + Math.ceil(texels*4*4/3); // RGBA with mip levels, excludes driver overhead
-assert.ok(gpuEstimate < 512*1024);
+assert.ok(gpuEstimate < 600*1024);
 function rgb({width, height, data}, {uv}) {
   const offset = 4*(Math.floor(uv.y*height)*width + Math.floor(uv.x*width));
   return data.subarray(offset, offset+3);
@@ -174,5 +174,5 @@ for (let i = 0; i < 24; i++) {
 assert.ok(warm > 20, 'unlit entrance');
 assert.ok(lights > 4 && dark > 64, 'offices between display panels lost their variation');
 const tris = g.index.count/3, gzip = gzipSync(glb).length;
-assert.ok(tris < 2700 && glb.length < 82*1024 && gzip < 52*1024);
+assert.ok(tris < 5500 && glb.length < 130*1024 && gzip < 62*1024);
 console.log('[PASS] KT West', { tris, bytes:glb.length, gzip, gap, projection, high, gpuEstimate });

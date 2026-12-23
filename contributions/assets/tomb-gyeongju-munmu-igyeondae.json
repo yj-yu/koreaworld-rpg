@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gyeongju-munmu-igyeondae",
+  "kind": "landmark",
+  "name": "Gyeongju King Munmu Tomb Igyeondae Outlook Park (경주 문무대왕릉 이견대 전망공원)",
+  "files": [
+    "models/heroes/tomb-gyeongju-munmu-igyeondae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.483674,
+    35.7442402
+  ],
+  "notes": "Pavilion rebuilt in 1979 on the excavated Silla site from https://dh.aks.ac.kr/~heritage/wiki/index.php/%EA%B2%BD%EC%A3%BC_%EC%9D%B4%EA%B2%AC%EB%8C%80; plan of 13.5 by 9.5 m, angle and position from OpenStreetMap (ODbL). Estimated: three by two bays, railing, heights, colours, yard wall, fence, telescopes, marker stone."
+}

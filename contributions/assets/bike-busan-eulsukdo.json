@@ -1,0 +1,19 @@
+{
+  "id": "bike-busan-eulsukdo",
+  "kind": "landmark",
+  "name": "Busan Eulsukdo Bike Certification Center (부산 을숙도 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-busan-eulsukdo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.948121,
+    35.108703
+  ],
+  "notes": "Moved about 80 m north from a tree belt to the paved square of the island visitor centre, seen in an aerial view (reference only). Roads, footprints and angles from OpenStreetMap (ODbL). The red stamp booth follows the common form of the national bike path booths. Estimated: exact booth spot, name stone, shelter, board, racks and all sizes."
+}

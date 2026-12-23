@@ -52,11 +52,11 @@ function checkLandmark({ id, name, enName, chunkPath, h, ptsLen, maxTris, maxByt
 
 const migliore = checkLandmark({
   id: 'migliore-myeongdong', name: '명동 밀리오레', enName: 'Migliore Myeongdong',
-  chunkPath: 'chunks/c_1_1.bin', h: 78.0, ptsLen: 52, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  chunkPath: 'chunks/c_1_1.bin', h: 78.0, ptsLen: 52, maxTris: 4800, maxBytes: 75000, minTopMargin: -8
 });
 const hana = checkLandmark({
   id: 'hana-bank-hq', name: '하나은행 본점', enName: 'Hana Bank HQ',
-  chunkPath: 'chunks/c_0_0.bin', h: 110.0, ptsLen: 26, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  chunkPath: 'chunks/c_0_0.bin', h: 110.0, ptsLen: 26, maxTris: 2600, maxBytes: 48000, minTopMargin: 2.0
 });
 // A flat, emissive quad over each lit bay produced a bright, featureless
 // checkerboard. The office and lobby now share the daytime glass atlas,

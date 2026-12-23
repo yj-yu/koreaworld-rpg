@@ -1,0 +1,19 @@
+{
+  "id": "terminal-changwon",
+  "kind": "landmark",
+  "name": "Changwon Bus Terminal (창원 종합버스터미널)",
+  "files": [
+    "models/heroes/terminal-changwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6393,
+    35.2363
+  ],
+  "notes": "Flared outline from the map footprint (ODbL), placed by the bus stops of the same name; site history from https://knnews.co.kr/news/articleView.php?idxno=411540. Height, storeys, fronts, bay count, roof slope, sign, colours and lights are estimated."
+}

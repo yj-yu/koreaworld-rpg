@@ -3,6 +3,8 @@
 import { createLeveled, addBox, addPolyFrustum, mulberry32, tube } from '../leveled-kit.mjs';
 import { C, masonry, outEdges, steps, tone, place, strip } from './hanok.mjs';
 
+// Turned so that the niche side faces the old railway line, as in the aerial view.
+export const RY = 0.55;
 export function brickPagoda() {
   const L = createLeveled({ matte: { rough: .88, metal: 0 }, seed: 7 }), { b, d } = L, rng = mulberry32(5);
   const BR = 0x77787a, G = 0x9b968c, S = 3.875;
@@ -55,5 +57,11 @@ export function brickPagoda() {
   // Low guard rail round the plot.
   const R = 6.3, post = 0x6c7073; for (const [x0, z0, x1, z1] of [[-R, R, -1.5, R], [1.5, R, R, R], [R, R, R, -R], [R, -R, -R, -R], [-R, -R, -R, R]]) { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.round(l / 1.8); for (const h of [.45, .85]) tube(h > .5 ? b : d, [[x0, h, z0], [x1, h, z1]], .03, post, { sides: 4 }); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; addBox(b, x - .04, x + .04, -1.2, .9, z - .04, z + .04, post); } }
   addBox(b, 3.4, 3.55, -1, 1.35, R + .6, R + .7, 0x5c4a3a); addBox(b, 4.65, 4.8, -1, 1.35, R + .6, R + .7, 0x5c4a3a); addBox(b, 3.3, 4.9, .75, 1.6, R + .55, R + .68, 0x5c4a3a, 0, { bottom: true }); d.pushQuad(0, [3.38, .82, R + .69], [4.82, .82, R + .69], [4.82, 1.53, R + .69], [3.38, 1.53, R + .69], 0xcfcabd, [0, 0, 1]);
-  return { L };
+  return { L: turn(L, RY) };
+}
+/** Turn everything built so far about the origin. */
+function turn(L, ry) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  for (const k of [L.b, L.d]) for (const m of k.buckets) for (const a of [m.pos, m.norm]) for (let i = 0; i < a.length; i += 3) { const x = a[i], z = a[i + 2]; a[i] = x * c + z * s; a[i + 2] = z * c - x * s; }
+  return L;
 }

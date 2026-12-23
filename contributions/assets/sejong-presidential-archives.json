@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    127.2623,
-    36.5023
+    127.271184,
+    36.500284
   ],
-  "notes": "Procedural exterior shell for Presidential Archives in Sejong (250 Dasom-ro, Sejong). Public height approximately 24 m (completed 2015, royal seal box double-skin crystalline glass cube with stone structural ribs, reflecting terrace, and luminous amber inner core). Plan dimensions, window divisions, cladding tones, and night lighting are estimated (approxFacade, approxDims, est: 1). Generated via scripts/gen-incheon-sejong-landmarks.mjs in meters, +Y up, base at Y=0, 2 draw calls, zero embedded textures."
+  "notes": "Position and heading from the mapped outline beside Sejong Lake Park. The plan of the planted low base, the raised volume with its sunken deck and the cube at the north-east end were compared with satellite imagery. Documented: a cube-like box of stone and glass after a royal seal casket, across from the Prime Minister's office and beside the lake park, four floors above ground and two below, a rooftop garden (https://m.go.seoul.co.kr/news/2015/05/13/20150513012014, https://www.designboom.com/?p=279847). The fronts were compared with two public photographs, which confirm the glass box wrapped in a pale green diagonal steel lattice with a dark closed box behind it, its proportions to the low base, and the glazed base behind close slim fins under a thin roof edge. All heights are estimates from those proportions; the entrances and their sides, sign, planters and colours are estimates too. The stairs and the curved roof edge beside the box are left out. Hand-drawn lettering, no imagery or logos."
 }

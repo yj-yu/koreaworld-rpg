@@ -1,0 +1,19 @@
+{
+  "id": "culture-gyeongju-arts",
+  "kind": "landmark",
+  "name": "Gyeongju Arts Center (경주예술의전당)",
+  "files": [
+    "models/heroes/culture-gyeongju-arts.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.206279,
+    35.8622
+  ],
+  "notes": "South front follows a 2025 visitor photo (viewed only): a white vase-shaped drum before a blue glass box, a glass band under a flared soffit, a deep pale roof edge, a low entrance with white stair walls: https://www.koreatriptips.com/ja/cultural-facilities/1392160.html. Heights (roof edge about 39 m, glass box 25 m) are scaled from that photo and the roof width in the aerial view, so the hall is now taller than before. Outlines: OpenStreetMap (ODbL) and aerial view, viewed only. Floor area: archdaily.com/356854. The side and north walls, the small hall and all details are estimated. The plain colour panels beside the doors stand for posters and carry no text."
+}

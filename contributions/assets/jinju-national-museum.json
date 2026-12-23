@@ -1,0 +1,19 @@
+{
+  "id": "jinju-national-museum",
+  "kind": "landmark",
+  "name": "Jinju National Museum (국립진주박물관)",
+  "files": [
+    "models/heroes/jinju-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.07687,
+    35.18892
+  ],
+  "notes": "Roof rings, their breaks and the flat wings follow an aerial view; the entrance side, deep stepped eaves and stone walls were compared with public tourism photographs. Heights, wall lines under the eaves and the rear faces are estimated."
+}

@@ -65,7 +65,8 @@ const LM = (JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length / 2 - 1; i < P.length / 2; j = i++) { const xi = P[2 * i], zi = P[2 * i + 1], xj = P[2 * j], zj = P[2 * j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
 const segAny = (P, x, z) => { let m = Infinity; for (let i = 0, n = P.length / 2; i < n; i++) { const j = (i + 1) % n; m = Math.min(m, segD(x, z, P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1])); } return m; };
-const landmarkAt = P => LM.find(([lx, lz, lr]) => pip(lx, lz, P) || segAny(P, lx, lz) < lr + LM_PAD);
+// The landmark standing on the hall comes before a neighbour that only reaches it.
+const landmarkAt = P => LM.find(([lx, lz]) => pip(lx, lz, P)) || LM.find(([lx, lz, lr]) => pip(lx, lz, P) || segAny(P, lx, lz) < lr + LM_PAD);
 
 // Regional landmark additions do not require another OSM download.
 if (process.argv.includes('--landmarks-only')) {

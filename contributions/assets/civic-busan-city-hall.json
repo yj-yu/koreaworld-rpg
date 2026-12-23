@@ -15,5 +15,5 @@
     129.0752051,
     35.1799424
   ],
-  "notes": "Building outlines, axis and the 95 m and 47.5 m roof heights from the OpenStreetMap based game map (ODbL). The 26 floors and which outline is the council or police block are from general knowledge without a checked source; facade layout, council drum, podium, crown and colours are estimated."
+  "notes": "Original geometry by scripts/gen-seomyeon-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Placement and heights of the police block and the 95 m tower from OpenStreetMap contributors (ODbL); the tower footprint follows the aerial view, about 33 m behind its map outline. Estimated: podium, council and court heights, facades, entrances, colours, lit rooms."
 }

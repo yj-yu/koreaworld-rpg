@@ -1,0 +1,19 @@
+{
+  "id": "busan-citizens-hall",
+  "kind": "landmark",
+  "name": "Busan Citizens Hall (부산시민회관)",
+  "files": [
+    "models/heroes/busan-citizens-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0652,
+    35.13895
+  ],
+  "notes": "Opened in 1973, four storeys, curved outer pillars after the sea and the ring dance ganggangsullae: https://weekly.khan.co.kr/article/201904221340501 . Six bays to the street and five to the side, open corner gallery, set-back roof slab and glass stair compared by eye with visitor photos (Korea Tourism Organization, https://koreatriptips.com/en/cultural-facilities/1371837.html). Plan, roof parts and colours compared with aerial views and the OpenStreetMap footprint (ODbL). Heights, the south side, the small hall walls and office windows are estimated."
+}

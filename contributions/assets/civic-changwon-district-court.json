@@ -1,0 +1,19 @@
+{
+  "id": "civic-changwon-district-court",
+  "kind": "landmark",
+  "name": "Changwon District Court (창원지방법원)",
+  "files": [
+    "models/heroes/civic-changwon-district-court.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.701,
+    35.2242
+  ],
+  "notes": "Joined plan and position from the map footprint (ODbL), chosen by the avenue address order. Six storeys, heights, pillared porch, courtroom windows, colours and lights are estimated."
+}

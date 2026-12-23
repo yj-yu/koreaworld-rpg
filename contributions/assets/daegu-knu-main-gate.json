@@ -1,0 +1,19 @@
+{
+  "id": "daegu-knu-main-gate",
+  "kind": "landmark",
+  "name": "Kyungpook National University North Gate Plaza (경북대학교 북문 광장)",
+  "files": [
+    "models/heroes/daegu-knu-main-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.609194,
+    35.892057
+  ],
+  "notes": "Position is the open gap between buildings at the north crossing of the campus in OpenStreetMap (ODbL), about 140 m west of the old point. No drawing or description of this gate was found: post shapes, name wall, booth, paving and seats are estimated. The name is our own stroke drawing."
+}

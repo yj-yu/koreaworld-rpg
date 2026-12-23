@@ -1,0 +1,19 @@
+{
+  "id": "dam-hapcheon",
+  "kind": "landmark",
+  "name": "Hapcheon Dam Water Culture Hall (합천댐 물문화관)",
+  "files": [
+    "models/heroes/dam-hapcheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.029436,
+    35.5314803
+  ],
+  "notes": "Water culture hall of Hapcheon dam. Bent plan, roof levels and position drawn after aerial views, which were only looked at. Heights, window layout, entrance, terrace rails and colours are estimated."
+}

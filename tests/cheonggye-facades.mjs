@@ -87,7 +87,7 @@ for (const [id, chunk, height, n] of [
       assert.ok(distance > 0.08 && distance < 0.58, id + ': facade detached from chunk (' + distance + ' m)');
     }
   }
-  assert.ok(tris < 3800 && draws === 2 && bytes.length <= 145 * 1024);
-  assert.ok(gzipSync(bytes).length <= 51200);
+  assert.ok(tris < 8700 && draws === 2 && bytes.length <= 330 * 1024);
+  assert.ok(gzipSync(bytes).length <= 116000);
   console.log('[PASS]', id, tris, 'triangles,', bytes.length, 'bytes');
 }

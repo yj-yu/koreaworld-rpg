@@ -1,0 +1,19 @@
+{
+  "id": "dam-daecheong",
+  "kind": "landmark",
+  "name": "Daecheong Dam and Water Culture Hall (대청댐 물문화관)",
+  "files": [
+    "models/heroes/dam-daecheong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.481218,
+    36.476767
+  ],
+  "notes": "Daecheong Dam with the Water Culture Hall on the south hill. Composite of a concrete gravity dam and a rockfill dam, 72 m high, 495 m long, crest at EL 83 m, spillway with six gates of 13 x 15.9 m, 90 MW power house just downstream (https://encykorea.aks.ac.kr/Article/E0014838). Position and outline compared with satellite imagery: the anchor moved about 120 m onto the crest so that dam and hall stand where they are; heading, seven piers at 16.3 m, their upstream noses, pale green hoist decks and white trunnion blocks, two intake gate houses, the power house roof, the dark strips on the rockfill crest and the plan of the hall follow the imagery. The terrain data of the game already contains the dam as a gentle slope and hides the lower part, so the concrete face lies on that ground instead of reaching the river and the rockfill crest follows it. Gate and pier heights, hoist houses, power house height and windows, crest lamps and all heights and walls of the hall are estimates. Compared with a public photograph (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=936bacf6-c267-40d5-b300-7d4c0e9afa24): the white steel railing and lamps along the crest and the sand coloured concrete are confirmed; the brown stone slope on the lake side is left to the ground of the game. The hall is compared with another one (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=79f194df-837a-451a-ae49-8ae12bb0c358): round metal clad tower with a ribbed stone recess, green lantern and flat grey disc, granite wing with a green glass bay, name over the entrance and a roof terrace with a pergola, silver panelled hall with louvre strips under a deep grey eave; heights are read from its doors. No photo of the power house was found. No logos."
+}

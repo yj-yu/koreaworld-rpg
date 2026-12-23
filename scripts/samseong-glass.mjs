@@ -45,7 +45,7 @@ function paint(hotel) {
     }
   }
   const encode = () => sharp(data,{raw:{width:W,height:H,channels:3}})
-    .png({palette:true,colours:hotel?48:31,dither:0,compressionLevel:9,effort:7}).toBuffer();
+    .png({palette:true,colours:hotel?56:64,dither:0,compressionLevel:9,effort:7}).toBuffer();
   return { rect, encode };
 }
 
@@ -55,16 +55,18 @@ function paint(hotel) {
 function offices(d, n) {
   const off = 0x0a1019, frame = 0x192b30;
   const cool = [0x84a887,0x384f41,0xebfff4], warm = [0xb47e38,0x5b391c,0xffdf81];
-  const sky = [0x70a5bc,0x8db9d5,0x6995ac,0x91bbcd];
-  const tower = [0x4a718d,0x7e99a9,0x405a6e,0x78a0ad];
-  const skyline = [14,14,9,9,4,8,11,12];
+  // By day: grey-blue glass, a little lighter near the sky. The bands and
+  // mullions are real geometry, so the panes stay calm.
+  const mix = (a, b, t) => [16, 8, 0].reduce((c, k) =>
+    c | Math.round((a >> k & 255) * (1 - t) + (b >> k & 255) * t) << k, 0);
+  const pane = [0, .07, .03, .11, .05];
   for (let f = 0; f < 28; f++) {
     const y = f * 11;
     // A narrow highlight changes sides on the horizontal slab once it
     // drops below the reflected skyline. Keep the spandrel itself dark.
-    d(0,y,W,11,0x142435);
-    d(0,y+1,W,2,f < 9 ? 0x405773 : 0x2c3d51);
-    d(0,y+(f < 9 ? 0 : 3),W,1,f < 9 ? 0xa0b2c3 : 0xb9c8ce);
+    d(0,y,W,11,0x25333b);
+    d(0,y,W,1,0x5c6d75);
+    d(0,y+1,W,2,0x2f3f48);
     n(0,y,W,11,off);
     n(0,y+1,W,2,f < 9 ? 0x243547 : 0x142338);
     n(0,y+(f < 9 ? 0 : 3),W,1,f < 9 ? 0x304155 : 0x52637b);
@@ -86,19 +88,18 @@ function offices(d, n) {
         : (lit || (front && f % 4 === 0 && b < 16)) && f !== 11 && f !== 19;
       const [back, shadow, strip] = ribbon ? (f === 1 || f >= 6 ? warm : cool) : tone;
       const k = (b*3 + ((b>>2)*f + row) % 7) % 5; // five desk and blind layouts
-      const tint = (b >> 1) % 4;
-      const reflected = f >= skyline[b >> 2];
+      const reflected = f >= (b >> 2) % 4 * 3 + 8;
       const rim = b >= 22 && b <= 24;
-      d(x,y+4,1,6,frame);
-      d(x+1,y+4,7,6,(reflected ? tower : sky)[tint]);
-      d(x+1,y+4,7,1,reflected ? 0x314252 : 0x52657a);
-      if (rim) d(x+1,y+4,7,6,f < 6 ? 0xe2e6de : 0x8eaebc);
-      if (b % 3 === 0) d(x+1,y+4,1,6,0xb5ced9);
-      if (reflected) {
-        // A second, finer set of bands belongs to the reflected high-rise.
-        d(x+1,y+7,7,1,b % 2 ? 0x637f93 : 0xa3b6c0);
-        if (k === 2) d(x+2,y+6,3,1,0xc7c9b7);
-      }
+      // Three tones per pane: ceiling edge, sky, and the lower room behind.
+      const tone0 = mix(0x7d9cab, 0x587481, f / 27);
+      const glass = mix(tone0, 0x9fb6bf, pane[(b*7 + f*3 + (b>>2)*f) % 5]);
+      d(x,y+4,1,6,0x33444d);
+      d(x+1,y+4,7,6,glass);
+      d(x+1,y+4,7,1,mix(glass, 0x24333b, .5));
+      d(x+1,y+8,7,2,mix(glass, 0x2b3d46, .28));
+      // Roller blinds, lowered by different amounts in about one bay in five.
+      const drop = (b*5 + f*11 + (b>>1)*f) % 19;
+      if (drop < 4) d(x+1,y+4,7,1 + drop,mix(glass, 0xc3c8c2, .5));
       // Keep a faint reflection in empty rooms.
       n(x+1,y+4,7,6,reflected ? 0x242f38 : 0x29364a);
       if (on) {
@@ -176,15 +177,16 @@ function hotelRooms(d,n) {
       // Tint by vertical reflections, medium-distance neighbours and blinds.
       const wall = f>levels-4-((bay*9>>3)%6);
       const stripe = ((bay>>2)+1)%3;
-      const blue = wall ? 0x3f596a : blind ? 0x88a0aa : [0x7d9eaf,0x618aa0,0x779796][stripe];
+      const blue = wall ? 0x627b7f : blind ? 0xa3b2af : [0x89a3a5,0x789598,0x91a8a7][stripe];
       d(x,y,8,h,blue);
       n(x,y,8,h,0x101b2a);
-      d(x,y,1,h,0x243441);
+      d(x,y,1,h,0x4b5e61);
       n(x,y,1,h,0x080e1c);
       d(x,y,8,1,0xd3dae1);
-      d(x+1,y+1,7,2,0x4c6a7e);
-      d(x+1,y+3,7,1,0x2b4057);
-      d(x+1,y+h-1,7,1,0x325065);
+      d(x+1,y+1,7,2,0x5a7073);
+      d(x+1,y+3,7,1,0x3f5356);
+      d(x+1,y+h-1,7,1,0x5c7376);
+      if(!wall && (bay*5+f*3)%7<2) d(x+(bay%2?5:1),y+4,2,h-5,0xb9c5bd); // drawn curtain
       n(x,y,8,1,0x303d50);
       n(x+1,y+1,7,2,0x08101d);
       if(on){
@@ -211,7 +213,7 @@ function arcade(d,n,hotel) {
     const k=x/32, quiet=k%3===1;
     d(x,y,32,5,hotel?0xacb8bc:0x506067);
     n(x,y,32,4,0x272527);
-    d(x+1,y+6,31,48,hotel?0x718f9b:0x587988);
+    d(x+1,y+6,31,48,hotel?0x72898c:0x587988);
     n(x+1,y+6,31,48,quiet?0x413023:0x66523c);
     for(let i=0;i<4;i++){
       const a=x+i*8, step=(k*7+i*5)%9;
@@ -281,7 +283,7 @@ export async function stationGlass(hotel) {
       d(x,y+j,1,1,hotel ? (edge?0x425363:0x102336) : (edge?0x43565f:0x18262c));
       n(x,y+j,1,1,hotel ? (edge?0x3e3a36:0x0b1220) : (edge?0xeffffb:0xacd1d4));
     }
-    d(x,l,1,20,hotel?0x6c8a9e:0x1c2d3b);
+    d(x,l,1,20,hotel?0x6f8a8e:0x1c2d3b);
     n(x,l,1,20,hotel?0x765238:0x0a1220);
     if(hotel){
       d(x,l+1,1,2,0xc8ced2);

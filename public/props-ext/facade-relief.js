@@ -460,7 +460,7 @@ export function createFacadeRelief({ THREE }, scene) {
 
   function tick(budget = 2) {
     const g = G(), st = g?.streamer, R = st?.relief;
-    if (!R || dead) return;
+    if (!R || dead || globalThis.__koopRush) return;
     const low = !(Q.get('relief') >= 1) && (Q.get('lowspec') === '1' || g.mobile?.lowSpecActive || g.env?.quality === 'low');
     if (low) {
       for (const c of cells.values()) drop(c, R.mask);

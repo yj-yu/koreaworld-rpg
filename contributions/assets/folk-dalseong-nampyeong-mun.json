@@ -1,0 +1,19 @@
+{
+  "id": "folk-dalseong-nampyeong-mun",
+  "kind": "landmark",
+  "name": "Dalseong Nampyeong Mun Clan Historic Village (달성 남평문씨 본리세거지)",
+  "files": [
+    "models/heroes/folk-dalseong-nampyeong-mun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5180302,
+    35.792564
+  ],
+  "notes": "Subongjeongsa hall of six by two bays with a double-eave hip-and-gable roof, gate and hall on one axis at the front of the village: https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d3882910-652b-4da1-9fcb-7ec6832a30a0. Lanes and earth walls: https://encykorea.aks.ac.kr/Article/E0012223, house plans from OpenStreetMap (ODbL). Which outline is which hall, heights, wall height, gates, joinery and colours are estimated. The rest of the village (25 plain houses and the lane walls) placed with aerial views (viewed only) and OpenStreetMap; their fronts and heights are estimated."
+}

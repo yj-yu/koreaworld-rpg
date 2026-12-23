@@ -1,0 +1,19 @@
+{
+  "id": "spa-changnyeong-bugok",
+  "kind": "landmark",
+  "name": "Changnyeong Bugok Hot Spring Footbath Park (창녕 부곡온천 족욕공원)",
+  "files": [
+    "models/heroes/spa-changnyeong-bugok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5911827,
+    35.4396395
+  ],
+  "notes": "The free park foot bath of the Bugok hot spring quarter is listed at https://info.koreacharts.com/tour/1957667/contents.html, and the red clay barefoot path at https://www.telltrip.com/domestic-travel/bugok-hot-spring-winter-healing/. The old point lay on a hillside about 550 m outside the quarter, so it moved to the open green among the mapped bath hotels. That exact spot, the shelter, basin, sizes and colours are all estimated."
+}

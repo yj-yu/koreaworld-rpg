@@ -92,6 +92,26 @@ try {
   check(shops.mesh, 3, true);
   shops.dispose();
 
+  // A neighbour that arrives farther away than the layer shows does not lay out this tile again. It does once the player is near.
+  let laid = 0;
+  const far = make({ *compute({ tx }) { if (tx === 1) laid++; return tx === 1 ? batch(1) : []; } });
+  pos.x = 520;
+  for (let i = 0; i < 6; i++) await frame(far);
+  assert.equal(laid, 1);
+  ways[2] = [{ c: 5, w: 4, pts: [[1005, 240], [1050, 240]] }];
+  streamer.committedCount++;
+  for (let i = 0; i < 40; i++) await frame(far);
+  assert.equal(laid, 1, 'tile 2 is 480 m away');
+  assert.ok(!far.busy && far.items.length, 'the finished layout stays');
+  pos.x = 860;
+  for (let i = 0; i < 6; i++) await frame(far);
+  assert.equal(laid, 2, 'within reach of the new neighbour');
+  ways[1] = [{ c: 5, w: 4, pts: [[505, 240], [560, 240]] }];
+  pos.x = 520; streamer.committedCount++;
+  for (let i = 0; i < 40; i++) await frame(far);
+  assert.equal(laid, 3, 'a change of the tile itself counts anywhere');
+  far.dispose(); ways.length = 2;
+
   // The dynamically loaded station layer must also give back the budget.
   let release;
   const ktxStations = new Promise(resolve => { release = resolve; });

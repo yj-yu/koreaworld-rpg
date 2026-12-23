@@ -1,0 +1,19 @@
+{
+  "id": "fport-geoje-jisepo",
+  "kind": "landmark",
+  "name": "Geoje Jisepo Port (거제 지세포항)",
+  "files": [
+    "models/heroes/fport-geoje-jisepo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.703618,
+    34.831422
+  ],
+  "notes": "Fish landing shed on the quay of Jisepo port, Geoje, on the 16 m square single storey plan mapped in OpenStreetMap (ODbL), about 37 m from the old point. The port lights listed at https://ibiblio.org/lighthouse/krgeoj.htm stand on a detached breakwater and are not part of this model. Open sides, roof form, tanks, hoist, racks and colours are estimated. Flat grey roof, white annex and place follow public aerial imagery (viewed only)."
+}

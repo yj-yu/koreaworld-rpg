@@ -1,0 +1,19 @@
+{
+  "id": "astro-uiryeong-hanusan",
+  "kind": "landmark",
+  "name": "Uiryeong Hanusan Starlight Observatory (의령 한우산 별빛전망대)",
+  "files": [
+    "models/heroes/astro-uiryeong-hanusan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.194185,
+    35.3912512
+  ],
+  "notes": "The old position was on the next mountain, about 1.5 km away. Spaceship shaped star observatory with lookout, class space and lodging on the old eco car park, San 200, Byeokgye-ri, finished in December 2025: https://view.asiae.co.kr/en/article/2026021216003357021 . Placed at the end of the mapped car park loop (OpenStreetMap, ODbL). The hull, sizes, dome, decks and colours are estimated from that description only. Moved about 39 m north east onto the car park end and paved square seen in aerial views (viewed only), out of the woods."
+}

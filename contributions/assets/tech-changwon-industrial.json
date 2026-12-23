@@ -1,0 +1,19 @@
+{
+  "id": "tech-changwon-industrial",
+  "kind": "landmark",
+  "name": "Changwon National Industrial Complex Plaza (창원 국가산단 광장)",
+  "files": [
+    "models/heroes/tech-changwon-industrial.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.622788,
+    35.211594
+  ],
+  "notes": "Precision Industry Promotion Tower at Sinchon plaza, the entrance of the Changwon national industrial complex: concrete with steel parts, 25 m, 1979 (https://www.iusm.co.kr/news/articleView.html?idxno=171695), shaped as a missile (https://m.joongdo.co.kr/view.php?key=20180619010007071). The plaza position is read from the road layout in OpenStreetMap (ODbL) and is accurate to about 80 m. Fins, base, reliefs, colours and planting are estimated. Placed on the green island inside the ramp loop, because the former point lay on the roadway in public aerial imagery (viewed only). The tower itself could not be made out there."
+}

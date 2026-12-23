@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-woljeonggyo",
+  "kind": "landmark",
+  "name": "Woljeonggyo Bridge, Gyeongju (경주 월정교)",
+  "files": [
+    "models/heroes/gyeongju-woljeonggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.218138,
+    35.829266
+  ],
+  "notes": "Rebuilt after two visitor photos (viewed only): gate storeys with red posts, white panels and barred windows, a red balcony on green brackets instead of a middle roof, a tiled pent roof along both deck edges, dark stepped timber on block-stone piers, granite terraces with a pale stone rail: http://www.koreatriptips.com/tourist-attractions/2603509.html. Length and dates: https://en.wikipedia.org/wiki/Woljeonggyo. Pier size and spacing: koreascience.kr JAKO200731235451692. Roof outlines: OpenStreetMap (ODbL). Heights, bay sizes, patterns and step count are estimated. The name board is blank."
+}

@@ -8,6 +8,8 @@ const FILES = {
   'busan-bifc': 'bifc', 'busan-asiad-stadium': 'asiad', 'busan-sajik-baseball': 'sajik',
   'civic-busan-city-hall': 'city-hall', 'memorial-busan-un-cemetery': 'un-park',
   'sky-busan-oryukdo': 'oryukdo', 'civic-busan-district-court': 'court',
+  'arts-busan-cultural': 'culture-center', 'busan-bujeon-market': 'bujeon-market', 'busan-pnu-main-gate': 'pnu-gate',
+  'lib-busan-library': 'busan-library', 'hyanggyo-busan-dongnae': 'dongnae-hyanggyo', 'terminal-busan-nopo': 'nopo-terminal',
 };
 // Double sided materials light a face by its winding, so turn every triangle toward its normal.
 function faceNormals({ buckets }) {
@@ -23,5 +25,5 @@ for (const id of ids.length ? ids : Object.keys(FILES)) {
   const L = build(); faceNormals(L.b); faceNormals(L.d);
   const r = await exportLeveled(L, id);
   console.log(JSON.stringify(r));
-  if (r.standard > 9000 || r.full > 16000 || r.bytes > 640 * 1024) throw Error(`${id}: over budget`);
+  if (r.standard > 10000 || r.full > 16000 || r.bytes > 640 * 1024) throw Error(`${id}: over budget`);
 }

@@ -1,0 +1,19 @@
+{
+  "id": "astro-yeongyang-firefly",
+  "kind": "landmark",
+  "name": "Yeongyang Firefly Observatory (영양 반딧불이천문대)",
+  "files": [
+    "models/heroes/astro-yeongyang-firefly.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.270103,
+    36.830726
+  ],
+  "notes": "The old position was about 7.5 km off. Address and position from the listing at https://www.ktriptips.com/kor/tourspot/2650446 ; plan 27 by 9 m with a round end, height 12 m and angle from the OpenStreetMap footprint (ODbL), read as the observatory because of that round end. Storeys, walls, windows, dome, sliding roof and the outdoor display pieces are estimated. Round 7: Flat green roofs with a pale rim and no dome follow an aerial view, which was only looked at and is not stored."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gongju-national-museum",
+  "kind": "landmark",
+  "name": "Gongju National Museum (국립공주박물관)",
+  "files": [
+    "models/heroes/gongju-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.112206,
+    36.465486
+  ],
+  "notes": "Outline and heading from the mapped building, roof plan and position compared with satellite imagery: a long gabled exhibition wing with a pale roof side and dark solar panels on the other side, a wing of flat roofed blocks, a spine between them, and the entrance at the inner corner towards the plaza. Documented by the architects (https://junglim.com/en/natl-gongju-museum/): two floors over one basement, building area 5,093 m2, exhibition wing apart from the education and office wing, finished 2003. The plaza front (stone wall with deep dark bays between piers, small windows, gold lettering, dark glazed front of the other wing, entrance between them, big guardian beast on a round green mat) was compared with a published photograph. Heights and the other sides are estimates."
+}

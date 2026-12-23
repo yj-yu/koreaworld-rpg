@@ -1,66 +1,65 @@
 // Gyesan Cathedral (1902, enlarged 1918): Latin cross in red and dark grey brick, towers to the west.
+// Length 59 m, transept and apse from the mapped outline; one green copper roof over nave and aisles, crossing at the
+// same ridge height, read from an aerial view.
 import { createLeveled, addBox, addStrut, GLASS, GLOW, slab } from '../leveled-kit.mjs';
 import { edge, loft, ngon } from './shapes.mjs';
 
 export function gyesan() {
   const L = createLeveled({ matte: { rough: .9, metal: 0 }, glass: { rough: .3, metal: .1 }, emissive: [1, .8, .5] }), { b, d } = L;
-  const C = { red: 0xad7462, redL: 0xb8806c, grey: 0x707074, greyL: 0x87868a, stone: 0xb3aca0, roof: 0x6b7276, roofD: 0x585f63, white: 0xd4d0c6, door: 0x5d4334, glass: 0x4b5f77 };
+  const C = { red: 0xad7462, redL: 0xb8806c, grey: 0x707074, greyL: 0x87868a, stone: 0xb3aca0, roof: 0x638f82, roofD: 0x4d7268, white: 0xd4d0c6, door: 0x5d4334, glass: 0x4b5f77 };
   const TINT = [0x51677f, 0x6e5b74, 0x57705f, 0x80634a];
   // Round-headed opening on a wall edge: glass, brick ring with keyed colours, reveal, sill.
-  const arch = (e, s, w, y0, ys, { ring = .32, o = .16, fill = C.glass, bk = GLASS, hex = C.grey, n = 7, sill = true, bars = true, base = 0 } = {}) => {
+  const arch = (e, s, w, y0, ys, { ring = .32, o = .16, fill = C.glass, bk = GLASS, hex = C.grey, n = 6, sill = true, bars = true, base = 0 } = {}) => {
     const r = w / 2, P = (a, R, off) => e.p(s - Math.cos(a) * R, ys + Math.sin(a) * R, base + off), out = e.p(0, 0, 1).map((v, k) => v - e.p(0, 0, 0)[k]);
     b.pushQuad(bk, e.p(s - r, y0, base + .03), e.p(s - r, ys, base + .03), e.p(s + r, ys, base + .03), e.p(s + r, y0, base + .03), fill, out);
     for (let i = 0; i < n; i++) {
       const a = Math.PI * i / n, c = Math.PI * (i + 1) / n;
       b.pushTri(bk, e.p(s, ys, base + .03), P(a, r, .03), P(c, r, .03), fill, out);
       b.pushQuad(0, P(a, r, o), P(a, r + ring, o), P(c, r + ring, o), P(c, r, o), hex, out);
-      d.pushQuad(0, P(a, r, .03), P(a, r, o), P(c, r, o), P(c, r, .03), C.greyL); d.pushQuad(0, P(a, r + ring, 0), P(a, r + ring, o), P(c, r + ring, o), P(c, r + ring, 0), hex);
+      d.pushQuad(0, P(a, r, .03), P(a, r, o), P(c, r, o), P(c, r, .03), C.greyL);
     }
     for (const k of [-1, 1]) { const a = s + k * r, z = s + k * (r + ring); e.quad(b, Math.min(a, z), Math.max(a, z), y0, ys, base + o, hex); d.pushQuad(0, e.p(a, y0, base + .03), e.p(a, ys, base + .03), e.p(a, ys, base + o), e.p(a, y0, base + o), C.greyL); d.pushQuad(0, e.p(z, y0, base), e.p(z, ys, base), e.p(z, ys, base + o), e.p(z, y0, base + o), hex); }
     if (sill) e.bar(b, s - r - ring - .06, s + r + ring + .06, y0 - .24, y0, base, base + o + .12, C.stone);
-    if (bars) { e.quad(d, s - .035, s + .035, y0, ys + r * .97, base + .07, C.roofD); for (let y = y0 + .7; y < ys + .1; y += .7) e.quad(d, s - r, s + r, y - .025, y + .025, base + .07, C.roofD); }
+    if (bars) { e.quad(d, s - .035, s + .035, y0, ys + r * .97, base + .07, C.roofD); for (let y = y0 + .7; y < ys + .1; y += .95) e.quad(d, s - r, s + r, y - .025, y + .025, base + .07, C.roofD); }
   };
   // Brick wall with footing, courses up close and corner strips.
   const wall = (e, y0, y1, { foot = true, hex = C.red, s0 = 0, s1 = e.len } = {}) => {
     e.quad(b, s0, s1, foot ? y0 + .9 : y0, y1, 0, hex);
     if (foot) e.bar(b, s0, s1, -3, y0 + .9, 0, .16, C.stone);
-    for (let y = (foot ? y0 + .9 : y0) + .45; y < y1 - .1; y += .45) e.quad(d, s0, s1, y - .012, y + .012, .012, 0x936151);
+    for (let y = (foot ? y0 + .9 : y0) + .45; y < y1 - .1; y += .9) e.quad(d, s0, s1, y - .012, y + .012, .012, 0x936151);
   };
-  const cornice = (e, y, s0 = 0, s1 = e.len, base = 0) => { e.bar(b, s0, s1, y - .55, y - .3, base, base + .14, C.grey); e.bar(b, s0, s1, y - .3, y, base, base + .32, C.greyL); const n = Math.floor((s1 - s0) / .5); for (let k = 0; k < n; k++) e.bar(d, s0 + k * .5 + .12, s0 + k * .5 + .36, y - .82, y - .55, base, base + .14, C.grey); };
-  const butt = (e, s, y1, w = .62, base = 0) => { e.bar(b, s - w / 2, s + w / 2, -3, y1 - 1.6, base, base + .72, C.grey); b.pushQuad(0, e.p(s - w / 2, y1 - 1.6, base + .72), e.p(s - w / 2, y1 - .7, base), e.p(s + w / 2, y1 - .7, base), e.p(s + w / 2, y1 - 1.6, base + .72), C.stone); for (const k of [-1, 1]) b.pushTri(0, e.p(s + k * w / 2, y1 - 1.6, base), e.p(s + k * w / 2, y1 - 1.6, base + .72), e.p(s + k * w / 2, y1 - .7, base), C.grey); e.bar(b, s - w / 2 - .05, s + w / 2 + .05, -3, .9, base, base + .82, C.stone); };
+  const cornice = (e, y, s0 = 0, s1 = e.len, base = 0) => { e.bar(b, s0, s1, y - .55, y - .3, base, base + .14, C.grey); e.bar(b, s0, s1, y - .3, y, base, base + .32, C.greyL); const n = Math.floor((s1 - s0) / .7); for (let k = 0; k < n; k++) e.quad(d, s0 + k * .7 + .16, s0 + k * .7 + .5, y - .84, y - .55, base + .1, C.grey); };
+  const butt = (e, s, y1, w = .62, base = 0) => { e.bar(b, s - w / 2, s + w / 2, -3, y1 - 1.6, base, base + .72, C.grey); b.pushQuad(0, e.p(s - w / 2, y1 - 1.6, base + .72), e.p(s - w / 2, y1 - .7, base), e.p(s + w / 2, y1 - .7, base), e.p(s + w / 2, y1 - 1.6, base + .72), C.stone); for (const k of [-1, 1]) b.pushTri(0, e.p(s + k * w / 2, y1 - 1.6, base), e.p(s + k * w / 2, y1 - 1.6, base + .72), e.p(s + k * w / 2, y1 - .7, base), C.grey); e.bar(d, s - w / 2 - .05, s + w / 2 + .05, -3, .9, base, base + .82, C.stone); };
 
-  const NW = 3.9, AW = 7.4, X0 = -13.2, T0 = 5.2, T1 = 11.6, TW = 9.7, X1 = 14.2, HA = 6.4, HN = 11.4, HR = 15.8;
+  const AW = 7.4, X0 = -17.4, T0 = 2.7, T1 = 16.8, TW = 10.7, X1 = 31, HA = 7.2, HR = 15.8, EV = AW + .5, EY = HA - .1;
+  const long = (m, a, z) => edge([a, m * AW], [z, m * AW], m > 0 ? -1 : 1), slope = (HR - EY) / EV;
   for (const m of [-1, 1]) {
-    // Aisle wall, five bays, then the transept arm and one choir bay.
-    const e = edge([X0, m * AW], [T0, m * AW], m > 0 ? -1 : 1), bay = e.len / 5;
-    wall(e, 0, HA); cornice(e, HA);
-    for (let k = 0; k < 5; k++) { const lit = (k + (m > 0 ? 1 : 0)) % 2 === 0; arch(e, (k + .5) * bay, 1.35, 2.1, 4.3, { fill: lit ? 0x88887a : TINT[k % 4], bk: lit ? GLOW : GLASS }); }
-    for (let k = 0; k <= 5; k++) butt(e, Math.min(e.len - .31, Math.max(.31, k * bay)), HA + .2);
-    b.pushQuad(0, [X0, HA, m * (AW + .45)], [T0, HA, m * (AW + .45)], [T0, 8.6, m * NW], [X0, 8.6, m * NW], C.roof, [0, 1.6, m]);
-    const c = edge([X0, m * AW], [X1, m * AW], m > 0 ? -1 : 1); wall(c, 0, HA, { s0: T1 - X0 }); cornice(c, HA, T1 - X0); arch(c, 26.1, 1.1, 2.2, 4.1);
-    b.pushQuad(0, [T1, HA, m * (AW + .45)], [X1 + .3, HA, m * (AW + .45)], [X1 + .3, 8.6, m * NW], [T1, 8.6, m * NW], C.roof, [0, 1.6, m]);
-    // Clerestory with paired small windows.
-    const n = edge([X0, m * NW], [X1, m * NW], m > 0 ? -1 : 1); wall(n, 8.5, HN, { foot: false }); cornice(n, HN);
-    for (let k = 0; k < 5; k++) for (const o of [-.62, .62]) arch(n, (k + .5) * bay + o, .72, 9.05, 9.95, { ring: .2, o: .12, n: 5, fill: TINT[(k + 1) % 4], sill: false, bars: false });
-    for (let k = 1; k < 5; k++) n.bar(b, k * bay - .25, k * bay + .25, 8.5, HN - .5, 0, .2, C.grey);
-    // Transept arm: gable front with a tall triple window and small round window.
-    const t = edge([T0, m * TW], [T1, m * TW], m > 0 ? -1 : 1), mid = t.len / 2;
-    wall(t, 0, 8.8); b.pushTri(0, t.p(0, 8.8), t.p(mid, 12.7), t.p(t.len, 8.8), C.red, [0, 0, m]);
-    for (const [o, h] of [[-1.35, 5.2], [0, 6.2], [1.35, 5.2]]) arch(t, mid + o, .85, 2.3, h, { ring: .22, fill: o ? TINT[2] : 0x88887a, bk: o ? GLASS : GLOW });
-    for (const s of [.32, t.len - .32]) butt(t, s, 8.4);
-    for (const [s0, s1] of [[0, mid], [t.len, mid]]) { const f = (s, y, o) => t.p(s, y, o), ya = 8.8, yb = 12.7; b.pushQuad(0, f(s0, ya, .22), f(s1, yb, .22), f(s1, yb - .55, .22), f(s0, ya - .55, .22), C.grey, [0, 0, m]); }
-    for (const [x, k] of [[T0, -1], [T1, 1]]) { const w = edge([x, m * NW], [x, m * TW], k * m > 0 ? 1 : -1); wall(w, 0, 8.8); cornice(w, 8.8); }
-    const xm = (T0 + T1) / 2; for (const k of [-1, 1]) b.pushQuad(0, [xm + k * (3.2 + .45), 8.62, m * (TW + .4)], [xm, 12.85, m * (TW + .4)], [xm, 12.85, 0], [xm + k * (3.2 + .45), 8.62, 0], C.roof, [k * 1.2, 1, 0]);
+    // Side walls: six bays west of the transept, four east of it.
+    for (const [a, z, n] of [[X0, T0, 6], [T1, X1, 4]]) { const e = long(m, a, z), bay = e.len / n; wall(e, 0, HA); cornice(e, HA);
+      for (let k = 0; k < n; k++) { const lit = (k + (m > 0 ? 1 : 0)) % 2 === 0; arch(e, (k + .5) * bay, 1.3, 2, 4.7, { fill: lit ? 0x77786c : TINT[k % 4], bk: lit ? GLOW : GLASS, n: 5 }); }
+      for (let k = 0; k <= n; k++) butt(e, Math.min(e.len - .31, Math.max(.31, k * bay)), HA + .1, .56);
+      // One long copper slope from the ridge to the side wall, standing seams up close.
+      const x0 = a === X0 ? X0 - .2 : a, x1 = z === X1 ? X1 + .3 : z; b.pushQuad(0, [x0, EY, m * EV], [x1, EY, m * EV], [x1, HR, 0], [x0, HR, 0], C.roof, [0, 1, m * slope]); b.pushQuad(0, [x0, EY - .25, m * EV], [x1, EY - .25, m * EV], [x1, EY, m * EV], [x0, EY, m * EV], C.roofD, [0, 0, m]);
+      for (let x = x0 + .7; x < x1; x += 1.5) d.pushQuad(0, [x - .03, EY + .05, m * EV], [x + .03, EY + .05, m * EV], [x + .03, HR + .05, 0], [x - .03, HR + .05, 0], C.roofD, [0, 1, m]); }
+    // Transept arm: wide gable front, tall triple window, round window, pinnacles at the corners.
+    const t = edge([T0, m * TW], [T1, m * TW], m > 0 ? -1 : 1), mid = t.len / 2, XM = (T0 + T1) / 2, W2 = t.len / 2 + .4, zf = m * (TW + .15), top = HR - .1;
+    wall(t, 0, HA + .5); cornice(t, HA + .5); b.pushTri(0, t.p(0, HA + .5), t.p(mid, top), t.p(t.len, HA + .5), C.red, [0, 0, m]);
+    for (const [o, h] of [[-1.7, 5.3], [0, 5.3], [1.7, 5.3], [-4.6, 4.7], [4.6, 4.7]]) arch(t, mid + o, 1.05, 2.1, h, { ring: .22, fill: o === 0 ? 0x77786c : TINT[2], bk: o ? GLASS : GLOW, n: 5 });
+    { const cy = 10.9, R = 1.15, rp = (a, r, o) => t.p(mid + Math.cos(a) * r, cy + Math.sin(a) * r, o); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, c = (i + 1) / 12 * Math.PI * 2; b.pushTri(GLASS, rp(0, 0, .04), rp(a, R, .04), rp(c, R, .04), TINT[i % 4], [0, 0, m]); b.pushQuad(0, rp(a, R, .16), rp(a, R + .34, .16), rp(c, R + .34, .16), rp(c, R, .16), C.grey, [0, 0, m]); if (i % 2) d.pushQuad(0, rp(a, .2, .1), rp(a + .06, R, .1), rp(a - .06, R, .1), rp(a - .2, .2, .1), C.white, [0, 0, m]); } }
+    for (const s of [.32, 3.6, t.len - 3.6, t.len - .32]) butt(t, s, HA + .2);
+    for (const s0 of [0, t.len]) { b.pushQuad(0, t.p(s0, HA + .5, .22), t.p(mid, top, .22), t.p(mid, top - .6, .22), t.p(s0, HA - .1, .22), C.grey, [0, 0, m]); const q = t.p(s0 ? t.len - .35 : .35, 0, -.2), k = ngon(.5, 4, q[0], q[2]); loft(b, k, HA, k, HA + 2.2, C.grey); loft(b, k, HA + 2.2, ngon(.03, 4, q[0], q[2]), HA + 4, C.roof); }
+    for (const [x, k] of [[T0, -1], [T1, 1]]) { const w = edge([x, m * AW], [x, m * TW], k * m > 0 ? 1 : -1); wall(w, 0, HA); cornice(w, HA); }
+    const ty = HA + .35, sl = (HR - ty) / W2; for (const k of [-1, 1]) { b.pushQuad(0, [XM + k * W2, ty, zf], [XM, HR + .02, zf], [XM, HR + .02, 0], [XM + k * W2, ty, 0], C.roof, [k * sl, 1, 0]); for (let z = 1; z < TW; z += 1.5) d.pushQuad(0, [XM + k * W2, ty + .05, m * z - .03], [XM + k * W2, ty + .05, m * z + .03], [XM, HR + .07, m * z + .03], [XM, HR + .07, m * z - .03], C.roofD, [k, 1, 0]); }
+    addBox(b, XM - .12, XM + .12, HR - .05, HR + .16, Math.min(0, zf), Math.max(0, zf), C.roofD); addStrut(b, [XM, HR, zf], [XM, HR + 1.3, zf], .06, C.white); addStrut(b, [XM - .32, HR + .85, zf], [XM + .32, HR + .85, zf], .06, C.white);
   }
-  // Nave roof with standing seams.
-  for (const m of [-1, 1]) { const A = [X0 - .2, HN - .15, m * (NW + .45)], B = [X1 + .35, HN - .15, m * (NW + .45)]; b.pushQuad(0, A, B, [B[0], HR, 0], [A[0], HR, 0], C.roof, [0, 1, m]); for (let x = X0 + .8; x < X1; x += 1.4) d.pushQuad(0, [x - .04, HN - .12, m * (NW + .45)], [x + .04, HN - .12, m * (NW + .45)], [x + .04, HR + .05, 0], [x - .04, HR + .05, 0], C.roofD, [0, 1, m]); for (let x = X0 + .8; x < X1; x += 1.4) if (x < T0 - .3 || x > T1 + .3) d.pushQuad(0, [x - .035, HA + .05, m * (AW + .45)], [x + .035, HA + .05, m * (AW + .45)], [x + .035, 8.64, m * NW], [x - .035, 8.64, m * NW], C.roofD, [0, 1.6, m]); }
-  addBox(b, X0, X1 + .35, HR - .1, HR + .14, -.14, .14, C.roofD);
-  { b.pushQuad(0, [X1, -3, -NW], [X1, HN, -NW], [X1, HN, NW], [X1, -3, NW], C.red, [1, 0, 0]); b.pushTri(0, [X1, HN, -NW], [X1, HR - .1, 0], [X1, HN, NW], C.red, [1, 0, 0]); for (const m of [-1, 1]) { b.pushQuad(0, [X1, -3, m * NW], [X1, HA, m * NW], [X1, HA, m * AW], [X1, -3, m * AW], C.red, [1, 0, 0]); b.pushTri(0, [X1, HA, m * NW], [X1, 8.6, m * NW], [X1, HA, m * (AW + .45)], C.red, [1, 0, 0]); }
-    for (const m of [-1, 1]) { const w = edge([X1, 5.6 - 2], [X1, 5.6 + 2], 1), o = w.p(0, 0, 1)[0] > X1 ? 1 : -1, v = edge([X1, m * 5.75 - 1], [X1, m * 5.75 + 1], o); arch(v, 1, .9, 2.4, 4.4, { ring: .22, fill: TINT[1] }); v.bar(b, -.85, 2.65, -3, .9, 0, .16, C.stone); for (const r of [.55]) { const g = edge([X1, -r], [X1, r], o); arch(g, r, 1, 11.4, 12.6, { ring: .22, fill: TINT[0], sill: true }); } } }
-  // Five-sided apse.
-  { const P = [[X1, 3.6], [X1 + 2, 3.1], [X1 + 3.4, 1.3], [X1 + 3.4, -1.3], [X1 + 2, -3.1], [X1, -3.6]]; for (let i = 0; i < 5; i++) { const e = edge(P[i], P[i + 1], P[0][1] > 0 ? 1 : -1), k = e.p(e.len / 2, 0, 1)[0] > e.p(e.len / 2, 0)[0] ? e : edge(P[i], P[i + 1], -1); wall(k, 0, 7.4); cornice(k, 7.4); if (i % 4) arch(k, k.len / 2, .95, 2.6, 5, { ring: .24, fill: TINT[i] }); const p = k.p(-.15, 7.4, .3), q = k.p(k.len + .15, 7.4, .3); b.pushTri(0, p, [X1, 10.4, 0], q, C.roof, [q[2] - p[2] ? 1 : 0, 1.2, (p[2] + q[2]) / 4]); } }
+  addBox(b, X0 - .2, X1 + .3, HR - .06, HR + .16, -.13, .13, C.roofD);
+  // East wall and gable.
+  { b.pushQuad(0, [X1, -3, -AW], [X1, HA, -AW], [X1, HA, AW], [X1, -3, AW], C.red, [1, 0, 0]); b.pushTri(0, [X1, HA, -AW], [X1, HR - .15, 0], [X1, HA, AW], C.red, [1, 0, 0]);
+    for (const m of [-1, 1]) { const e = edge([X1, m * 5.6 - 1.4], [X1, m * 5.6 + 1.4], 1), v = e.p(0, 0, 1)[0] > X1 ? e : edge([X1, m * 5.6 - 1.4], [X1, m * 5.6 + 1.4], -1); arch(v, 1.4, .95, 2.2, 4.4, { ring: .22, fill: TINT[1] }); v.bar(b, -.2, 3, -3, .9, 0, .16, C.stone); } }
+  // Five-sided apse with its own copper roof.
+  { const P = [[X1, 4.6], [X1 + 3.2, 4.1], [X1 + 5.8, 1.7], [X1 + 5.8, -1.7], [X1 + 3.2, -4.1], [X1, -4.6]]; for (let i = 0; i < 5; i++) { const e = edge(P[i], P[i + 1], 1), k = e.p(e.len / 2, 0, 1)[0] > e.p(e.len / 2, 0)[0] ? e : edge(P[i], P[i + 1], -1); wall(k, 0, HA - .2); cornice(k, HA - .2); for (const s of [0, 1]) butt(k, s ? k.len - .25 : .25, HA - .4, .4); if (k.len > 2) arch(k, k.len / 2, 1, 2.4, 4.8, { ring: .24, fill: TINT[i % 4] }); const p = k.p(-.2, HA - .2, .35), q = k.p(k.len + .2, HA - .2, .35); b.pushTri(0, p, [X1, 12.4, 0], q, C.roof, [2, 1.4, (p[2] + q[2]) / 3]); addStrut(d, p, [X1, 12.44, 0], .05, C.roofD); } }
   // West front: portal bay between two towers.
-  const FX = -17.4, TS = 4.7, zi = 2.75;
+  const FX = -22, TS = 4.7, zi = 2.75;
   { const e = edge([FX + .5, -zi], [FX + .5, zi], -1), out = e.p(0, 0, 1)[0] < e.p(0, 0, 0)[0] ? e : edge([FX + .5, -zi], [FX + .5, zi], 1), f = out, mid = f.len / 2;
     wall(f, 0, 12.2); b.pushTri(0, f.p(0, 12.2), f.p(mid, 15.6), f.p(f.len, 12.2), C.red, [-1, 0, 0]);
     // Portal: three stepped rings around a timber door.
@@ -87,7 +86,7 @@ export function gyesan() {
       if (front) { arch(e, mid, 1.45, .5, 2.9, { fill: C.door, bk: 0, sill: false, bars: false, n: 7 }); e.quad(d, mid - .025, mid + .025, .5, 3.6, .06, 0x33261e); arch(e, mid, 1.15, 6.9, 9.4, { fill: m > 0 ? 0x88887a : TINT[0], bk: m > 0 ? GLOW : GLASS }); }
       else if (!inner && !back) { arch(e, mid, 1.15, 2.1, 4, {}); arch(e, mid, 1.15, 6.9, 9.4, {}); }
       // Belfry: twin louvred arches on every side.
-      for (const o of [-.78, .78]) { arch(e, mid + o, 1, 12.5, 15.2, { ring: .24, o: .14, fill: 0x3f4447, bk: 0, bars: false, n: 6 }); for (let k = 0; k < 6; k++) e.bar(d, mid + o - .48, mid + o + .48, 12.65 + k * .43, 12.77 + k * .43, .03, .11, C.greyL); }
+      for (const o of [-.78, .78]) { arch(e, mid + o, 1, 12.5, 15.2, { ring: .24, o: .14, fill: 0x3f4447, bk: 0, bars: false, n: 5 }); for (let k = 0; k < 6; k++) e.quad(d, mid + o - .48, mid + o + .48, 12.65 + k * .43, 12.8 + k * .43, .06, C.greyL); }
       cornice(e, 17.6);
       // Small gable at the foot of the spire.
       b.pushTri(0, e.p(mid - 1.15, 17.6, .18), e.p(mid, 20, .18), e.p(mid + 1.15, 17.6, .18), C.red, e.p(0, 0, 1).map((v, k) => v - e.p(0, 0, 0)[k])); for (const k of [-1, 1]) { b.pushQuad(0, e.p(mid + k * 1.3, 17.55, .3), e.p(mid, 20.25, .3), e.p(mid, 20.25, -1.2), e.p(mid + k * 1.3, 17.55, -1.2), C.roofD, null); } arch(e, mid, .5, 17.95, 18.5, { ring: .13, o: .08, base: .18, fill: 0x3f4447, bk: 0, sill: false, bars: false, n: 5 });
@@ -96,12 +95,12 @@ export function gyesan() {
     // Octagonal spire with ribs, ball and cross.
     const A = ngon(2.5, 8, cx, cz), B = ngon(.13, 8, cx, cz), K = ngon(1.85, 8, cx, cz); loft(b, A, 17.6, K, 19.6, C.roof); loft(b, K, 19.6, B, 28.4, C.roof);
     for (let i = 0; i < 8; i++) { addStrut(b, [A[i][0], 17.6, A[i][1]], [K[i][0], 19.6, K[i][1]], .07, C.roofD); addStrut(b, [K[i][0], 19.6, K[i][1]], [B[i][0], 28.4, B[i][1]], .055, C.roofD); }
-    for (let y = 21; y < 27.5; y += 1.3) { const r = 1.87 - (y - 19.6) * .195, P = ngon(r, 8, cx, cz); for (let i = 0; i < 8; i++) addStrut(d, [P[i][0], y, P[i][1]], [P[(i + 1) % 8][0], y, P[(i + 1) % 8][1]], .03, C.roofD); }
+    for (let y = 21; y < 27.5; y += 2.6) { const r = 1.87 - (y - 19.6) * .195, P = ngon(r, 8, cx, cz); for (let i = 0; i < 8; i++) addStrut(d, [P[i][0], y, P[i][1]], [P[(i + 1) % 8][0], y, P[(i + 1) % 8][1]], .03, C.roofD); }
     for (const [x, z] of S) { const p = ngon(.42, 4, cx + (x - cx) * .86, cz + (z - cz) * .86); loft(b, p, 17.6, p, 18.6, C.grey); loft(b, p, 18.6, ngon(.02, 4, cx + (x - cx) * .86, cz + (z - cz) * .86), 20.1, C.roof); }
     addBox(b, cx - .16, cx + .16, 28.3, 28.62, cz - .16, cz + .16, C.white); addStrut(b, [cx, 28.5, cz], [cx, 30.4, cz], .075, C.white); addStrut(b, [cx, 29.75, cz - .5], [cx, 29.75, cz + .5], .075, C.white);
   }
   // Front steps and entrance lamps.
   { const f = edge([FX, -4.6], [FX, 4.6], 1), g = f.p(0, 0, 1)[0] < FX ? f : edge([FX, -4.6], [FX, 4.6], -1); g.bar(b, 0, 9.2, -3, .48, -.5, 1.2, C.stone); g.bar(b, -.35, 9.55, -3, .32, 1.2, 1.55, C.stone); g.bar(b, -.7, 9.9, -3, .16, 1.55, 1.9, C.stone); for (const s of [2.1, 7.1]) { g.bar(b, s - .1, s + .1, 3.7, 4.15, .3, .5, 0xd0c4a0, GLOW); } }
-  L.coll = [{ pts: [[-17.5, -7.6], [X0, -7.6], [T0, -7.6], [T0, -9.8], [T1, -9.8], [T1, -7.6], [X1, -7.6], [X1 + 3.4, -1.3], [X1 + 3.4, 1.3], [X1, 7.6], [T1, 7.6], [T1, 9.8], [T0, 9.8], [T0, 7.6], [-17.5, 7.6]], h: 11.4 }, [-17.5, -12.6, -7.5, -2.7, 24], [-17.5, -12.6, 2.7, 7.5, 24]];
+  L.coll = [{ pts: [[FX, -7.6], [T0, -7.6], [T0, -10.8], [T1, -10.8], [T1, -7.6], [X1, -7.6], [X1 + 5.8, -1.7], [X1 + 5.8, 1.7], [X1, 7.6], [T1, 7.6], [T1, 10.8], [T0, 10.8], [T0, 7.6], [FX, 7.6]], h: 11.4 }, [FX, FX + 4.8, -7.5, -2.7, 24], [FX, FX + 4.8, 2.7, 7.5, 24]];
   return L;
 }

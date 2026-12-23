@@ -1,0 +1,19 @@
+{
+  "id": "civic-daejeon-city-hall",
+  "kind": "landmark",
+  "name": "Daejeon Metropolitan City Hall (대전광역시청)",
+  "files": [
+    "models/heroes/civic-daejeon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.385031,
+    36.350415
+  ],
+  "notes": "Podium follows the mapped building. Position and outline of the two towers, the link, the roof gardens and the red approach compared with satellite imagery. The lean of the towers was removed by estimate, so their feet can be off by about 2 m. Two basement and 21 upper floors, each split into an east and a west side with the shared part between them: city floor guide, https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=1848. Heights, podium floors, window rhythm, colours of the walls, entrance glazing, lettering and night lighting are estimates. Hand-drawn lettering, no imagery or logos."
+}

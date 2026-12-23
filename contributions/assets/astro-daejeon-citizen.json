@@ -1,0 +1,19 @@
+{
+  "id": "astro-daejeon-citizen",
+  "kind": "landmark",
+  "name": "Daejeon Citizen Observatory (대전시민천문대)",
+  "files": [
+    "models/heroes/astro-daejeon-citizen.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.353684,
+    36.381598
+  ],
+  "notes": "No mapped outline here. Position, heading, both domes on one line, the building with metal roof and green deck between them, the round room, the walled terrace and the court were compared with satellite imagery. Documented: planetarium on the first floor, observing rooms on the third floor and an auxiliary observing room (https://www.ktriptips.com/kor/tourspot/128344). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=17ea55be-3db6-4f10-bca5-83a4577004c0), which confirm the sign wing before the ribbed telescope dome, the open steel stair with teal glass, the white rocket shaped tower, the raised round glazed room and the silver planetarium dome, in this order. Estimated: all heights, exact depth of these front parts (newer than the satellite picture), other sides, sculpture on the court and night lighting. No imagery or logos."
+}

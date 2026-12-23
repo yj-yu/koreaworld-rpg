@@ -1,0 +1,19 @@
+{
+  "id": "geochang-police-station",
+  "kind": "landmark",
+  "name": "Geochang Police Station (거창경찰서)",
+  "files": [
+    "models/heroes/geochang-police-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.90902227,
+    35.68611393
+  ],
+  "notes": "Plan, angle and place from the OpenStreetMap outline (ODbL): 39.5 by 16.5 m with a centre projection to the street and a west stair bay. Four storeys, heights, wall materials, porch, roof and lettering are estimated."
+}

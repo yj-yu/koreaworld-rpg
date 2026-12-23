@@ -52,7 +52,8 @@ for (const { file, hero, demY, meta, farShapes, treeClear, i18n } of sites) {
   assert.ok(stats.drawCalls <= 3 && stats.tris >= 1500 && stats.tris <= 20000, `${id}: ${stats.drawCalls} draws, ${stats.tris} triangles`);
   assert.ok(Math.abs(stats.max[1] + (meta.yOff || 0) - hero.h) < 1.5, `${id}: height ${hero.h}, model ${stats.max[1]}`);
   assert.ok(stats.min[1] + (meta.yOff || 0) <= -.5, id + ': no foundation below the ground');
-  assert.ok(meta.emissiveNight > 0 && bytes.includes('emissiveFactor'), id + ': night lights');
+  // A fortress wall or a stone bridge has no lamps of its own.
+  assert.equal(meta.emissiveNight > 0, bytes.includes('emissiveFactor'), id + ': night lights');
 
   // Collision stays inside the model and leaves no part standing in the air.
   assert.ok(meta.coll?.length, id + ': collision');

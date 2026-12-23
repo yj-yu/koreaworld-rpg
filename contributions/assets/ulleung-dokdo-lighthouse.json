@@ -2,13 +2,18 @@
   "id": "ulleung-dokdo-lighthouse",
   "kind": "landmark",
   "name": "Dokdo Lighthouse, Dongdo, Ulleung County (울릉 독도등대)",
-  "files": ["models/heroes/ulleung-dokdo-lighthouse.glb"],
+  "files": [
+    "models/heroes/ulleung-dokdo-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [131.909167, 37.2435],
-  "notes": "Unplaced original Blender exterior. Provisional WGS84 [131.909167, 37.2435] converts the Pohang regional maritime office station position (https://pohang.mof.go.kr/ko/page.do?menuIdx=2931). Tower axis at ground, meters, +Y up, local +Z toward the end with stacked windows. The Korea Institute of Aids to Navigation lists a white round concrete tower 15 m tall (https://katon.or.kr/page/37). The model uses 15 m to the vent tip. Estimated X/Y/Z envelope 10.70 x 15.00 x 14.69 m, shaft diameter 3.38 m and gallery diameter 5.00 m. Compared oblique and end renders against the station image and the two views on page 32 of https://katon.or.kr/resources/document/2018_lighthouses_16.pdf#page=32. Reimported GLB rays verified the flared gallery, open rails, recessed windows, doorway and two rooftop ridges. Rail count, glazing, entrance, rear and opposite elevations, roof framing and colors are estimates. Confirm current station configuration, tower center, grade, height datum and true bearing before placement. See audit/regional-landmarks/ulleung-dokdo-lighthouse.md."
+  "origin": [
+    131.869811,
+    37.239345
+  ],
+  "notes": "Published figures (white round concrete tower 15 m, station 161 m2, extended 1998, https://dokdo.mofa.go.kr/eng/introduce/facility.jsp, https://ibiblio.org/lighthouse/krulle.htm). Plan and position from the OpenStreetMap footprint (ODbL). Which end the tower stands on, rear side, terrace wall, mast and colours are estimated; the elevation data shows this slope far lower than the real 104 m light height."
 }

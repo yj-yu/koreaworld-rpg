@@ -1,0 +1,19 @@
+{
+  "id": "rest-chilgok",
+  "kind": "landmark",
+  "name": "Chilgok Service Area (칠곡휴게소)",
+  "files": [
+    "models/heroes/rest-chilgok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.43091,
+    36.01175
+  ],
+  "notes": "Seoul-bound side of the Chilgok rest area, moved about 1.7 km to its real site beside the expressway. Plan of the joined buildings and heights of 5 to 9 m from OpenStreetMap based footprints (ODbL); address from https://wiki.onul.works/w/%EC%B9%A0%EA%B3%A1%ED%9C%B4%EA%B2%8C%EC%86%8C . Canopy, roof lantern, facades, colours and fittings are estimated."
+}

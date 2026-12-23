@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-dongheon",
+  "kind": "landmark",
+  "name": "Ulsan Magistrate's Office (Dongheon) (울산 동헌 및 내아)",
+  "files": [
+    "models/heroes/ulsan-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3200563,
+    35.5583251
+  ],
+  "notes": "Main hall of six by two bays with bird-wing brackets and a hip and gable roof: https://encykorea.aks.ac.kr/Article/E0040467 . Places of the hall and the gate compared by eye with aerial views; elevations with visitor photos (Korea Tourism Organization, https://info.koreacharts.com/tour/en/4197246/contents.html). The inner quarters stand under trees in the aerial view, so their exact spot, like all heights, is estimated."
+}

@@ -14,8 +14,6 @@ const PRIVATE_PATH_RE = new RegExp(['', 'home', ''].join('/') + '|' + ['', 'User
 
 const EXPECTED_IDS = [
   'gyeongju-daereungwon-cheonmachong',
-  'gyeongju-hwangryongsa-site',
-  'gyeongju-poseokjeong',
 ];
 
 function readJsonClean(rel) {

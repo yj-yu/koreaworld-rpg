@@ -1,5 +1,9 @@
 """Upper frontage of Superior Tower in Daechi-dong. See station_superior.md.
 The street polygon keeps its original shops, terrain, collision and roof.
+December 2026: framed windows, corner stones, glazing bars, pediments and
+brackets are geometry. The bay rhythm comes from station_superior.md. The Esri
+World Imagery view was compared by eye (pale stone, thick parapet). It does not
+show these three walls, so the depth and width of every trim are estimates.
 """
 import math
 from math import cos, hypot, pi, sin
@@ -87,14 +91,8 @@ def arc():
         d.rectangle((i*7,110,191-i*7,199),['#82796b','#dfd6c0','#a5a49c','#243038'][i])
     for radius,fill in [(91,'#817c73'),(88,'#d3cdbc'),(82,'#aea798'),(75,'#243137'),(69,'#366176')]:
         d.pieslice((96-radius,111-radius,96+radius,111+radius),180,360,fill)
-    for radius in (26,48,68):
-        d.arc((96-radius,111-radius,96+radius,111+radius),180,360,'#0f2130',4)
-    for i in range(7):
-        a=i*pi/6
-        d.line((96,111,96+68*cos(a),111-68*sin(a)),'#102633',4)
     d.rectangle((27,116,165,193),'#33566a')
     d.polygon([(29,188),(144,118),(160,117),(161,135),(57,191)],fill='#497189')
-    d.line((94,116,94,192),'#14222d',5)
     d.line((15,199,177,199),'#d7d4ca',6)
     d.polygon([(13,231),(96,203),(179,231)],fill='#726855')
     d.polygon([(19,231),(96,211),(173,231)],fill='#d0c9bb')
@@ -114,8 +112,12 @@ def office(key):
         d.rectangle((7,8,30,40),'#958b79')
         d.rectangle((8,8,29,38),'#484746')
         d.rectangle((10,11,27,37),'#344d59')
-        d.polygon([(10,19),(21,11),(27,11),(27,19),(10,32)],fill='#47697e')
+        for h in range(11,38):
+            t=(h-11)/26
+            d.line((10,h,27,h),tuple(round(a*(1-t)+b*t) for a,b in zip((82,116,133),(41,60,70))))
         d.line((10,13,27,13),'#61798a')
+        d.line((10,20,27,20),'#22323a')
+        d.line((18,11,18,37),'#22323a')
         d.line((9,35,28,35),'#192930')
         d.line((7,39,30,39),'#d3cdbd')
     else:
@@ -199,9 +201,62 @@ class Facade:
         self.sill(0,self.w,y,d,.086,'basalt')
         self.sill(0,self.w,h,.086,d,'pale')
 
+    def side(self,u,y,h,back,front,sign,key):
+        points=[self.at(u,v,d) for v,d in [(y,back),(h,back),(h,front),(y,front)]]
+        skin.panel(points,self.axis*sign,key,lit='off')
+
+    def bar(self,p,q,width,d,key='dark',light='off'):
+        # A flat glazing bar or raking moulding between two wall points.
+        dx,dy=q[0]-p[0],q[1]-p[1]
+        k=width/2/hypot(dx,dy)
+        ox,oy=-dy*k,dx*k
+        pts=[self.at(u,h,d) for u,h in [(p[0]+ox,p[1]+oy),(p[0]-ox,p[1]-oy),
+                                         (q[0]-ox,q[1]-oy),(q[0]+ox,q[1]+oy)]]
+        skin.panel(pts,self.n,key,lit=light)
+
+    def window(self,a,b,low,high):
+        # Stone surround. The pane stays back on the plane of the wall.
+        for u,v in [(a-.17,a),(b,b+.17)]:
+            self.panel(u,v,low,high,.225,'pale')
+            self.side(u,low,high,.109,.225,-1,'trim')
+            self.side(v,low,high,.109,.225,1,'trim')
+        self.panel(a-.26,b+.26,high,high+.19,.26,'pale')
+        self.sill(a-.26,b+.26,high,.26,.109,'basalt')
+        self.sill(a-.26,b+.26,high+.19,.109,.26,'pale')
+        self.panel(a-.24,b+.24,low-.15,low,.26,'pale')
+        self.sill(a-.24,b+.24,low,.109,.26,'pale')
+
+    def quoins(self,end):
+        # Long and short blocks up the turn of the wall.
+        for i in range(20):
+            y=SILL+.3+(BELT-SILL-.6)*i/20
+            w=.34 if i%2 else .23
+            a,b=(0,w) if end<0 else (self.w-w,self.w)
+            self.panel(a,b,y+.04,y+2.37,.185,'pale')
+            self.side(b if end<0 else a,y+.04,y+2.37,.109,.185,-end,'trim')
+
     def opening(self,a,b):
         self.panel(a,b,BELT,LINTEL,.116,'arc')
         w=b-a
+        mid=(a+b)/2
+        rx,ry=.36*w,1.69
+        for r in (.36,.68):
+            for i in range(6):
+                t,v=i*pi/6,(i+1)*pi/6
+                self.bar((mid+rx*r*cos(t),62.48+ry*r*sin(t)),(mid+rx*r*cos(v),62.48+ry*r*sin(v)),.07,.165)
+        for i in range(1,6):
+            t=i*pi/6
+            self.bar((mid+rx*.36*cos(t),62.48+ry*.36*sin(t)),(mid+rx*cos(t),62.48+ry*sin(t)),.07,.165)
+        self.bar((mid-rx,62.5),(mid+rx,62.5),.11,.17)
+        for u in (mid-w*.13,mid+w*.13):
+            self.bar((u,60.05),(u,62.5),.08,.17)
+        for sign in (-1,1):
+            self.bar((mid+sign*.42*w,59.3),(mid,59.86),.16,.235,'pale')
+        self.panel(mid-.42*w,mid+.42*w,59.16,59.3,.25,'pale')
+        self.sill(mid-.42*w,mid+.42*w,59.16,.25,.116,'basalt')
+        for px in (40,95.5,151):
+            u=a+w*px/192
+            self.panel(u-.07,u+.07,56.4,59.16,.19,'pale')
         last=None
         for i in range(9):
             t=i*pi/8
@@ -229,8 +284,13 @@ def envelope():
                 tone=(j*3+row*11+i*5+row*j)%27
                 light='off' if tone>6 else 'desk' if tone%2 else 'cool'
                 f.panel(a,b,y,h,.109,'sash',light)
-                if i==1 or j<7:
-                    f.sill(a+w*.16,b-w*.16,y+(h-y)*.20,.108,.203,'trim')
+                # Nothing is framed behind the curved display.
+                hidden=5<=row<=8 and (i==2 or i==3 and a<12.6)
+                if not hidden:
+                    f.window(a+w*.215,a+w*.785,y+(h-y)*.225,y+(h-y)*.84)
+                    if i==2:
+                        for u in (w*.3575,w*.6425):
+                            f.panel(u-.06,u+.06,y+(h-y)*.225,y+(h-y)*.84,.17,'dark')
             if row in (0,3,5,7,9):
                 f.band(y,y+.118,.22,'lip')
         for j in range(arches):
@@ -239,6 +299,15 @@ def envelope():
         for y in (BELT,LINTEL,TOP-.33):
             f.band(y-.13,y+.012,.279,'lip')
             f.band(y+.012,y+.33,.408,'pale')
+        for end in (-1,1):
+            f.quoins(end)
+        # Brackets carry the projecting stone below the parapet.
+        n=round(f.w/1.15)
+        for j in range(n):
+            mid=f.w*(j+.5)/n
+            f.panel(mid-.13,mid+.13,TOP-.78,TOP-.46,.3,'pale')
+            for sign in (-1,1):
+                f.side(mid+sign*.13,TOP-.78,TOP-.46,.094,.3,sign,'trim')
         # A few short dentils catch the light above each arch.
         for j in range(arches*5):
             mid=f.w*(j+.5)/(arches*5)

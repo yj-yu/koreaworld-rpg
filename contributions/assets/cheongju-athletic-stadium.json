@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-athletic-stadium",
+  "kind": "landmark",
+  "name": "Cheongju Sports Complex Stadium (청주 종합운동장)",
+  "files": [
+    "models/heroes/cheongju-athletic-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.472399,
+    36.637924
+  ],
+  "notes": "Multi-use stadium opened in 1965 with 16,280 seats, home of a professional football club (https://www.wikiwand.com/en/articles/Cheongju_Stadium). Position, size (217 by 146 m) and heading from the mapped outline, the track is a standard 400 m oval. The field sits 5.2 m above the anchor because the elevation data rises towards the sides. The side and size of the white main roof, the narrow roof opposite, seat colours by side, red track and the scoreboard outside the west bend compared with satellite imagery. Terrace heights, facade,  light masts and entrance block are estimates. No imagery or logos."
+}

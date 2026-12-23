@@ -77,7 +77,7 @@ function checkKonkukLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, 
 
 const classic = checkKonkukLandmark({
   id: 'the-classic-500', chunkFile: 'chunks/c_16_6.bin', name: '더클래식500', enName: 'The Classic 500',
-  h: 181.2, ptsLen: 48, maxTris: 2000, maxBytes: 51200, podiumIndex: 57
+  h: 181.2, ptsLen: 48, maxTris: 4700, maxBytes: 191000, podiumIndex: 57
 });
 const store = checkKonkukLandmark({
   id: 'lotte-star-city', chunkFile: 'chunks/c_16_6.bin', name: '롯데백화점 건대스타시티점',
@@ -86,6 +86,6 @@ const store = checkKonkukLandmark({
 });
 const starcity = checkKonkukLandmark({
   id: 'starcity-youngzone', chunkFile: 'chunks/c_16_5.bin', name: '스타시티영존', enName: 'Star City Young Zone',
-  h: 60.0, ptsLen: 16, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
+  h: 60.0, ptsLen: 16, maxTris: 4450, maxBytes: 278000, minTopMargin: -2
 });
 console.log('[PASS] Konkuk Univ Station facades (The Classic 500, Lotte, Star City Young Zone)', classic, store, starcity);

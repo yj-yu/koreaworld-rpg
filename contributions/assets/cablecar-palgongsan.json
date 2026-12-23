@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-palgongsan",
+  "kind": "landmark",
+  "name": "Daegu Palgongsan Cablecar (대구 팔공산 케이블카)",
+  "files": [
+    "models/heroes/cablecar-palgongsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.69487,
+    35.990847
+  ],
+  "notes": "Moved about 850 m from the middle of the mountain to the lower station (position and 24 six-seat cars: https://www.ktriptips.com/kor/tourspot/1626349; plan from OpenStreetMap, ODbL). Walls faced with stone, vivid yellow gondolas and stations at 470 and 820 m: https://www.yeongnam.com/web/view.php?key=20260214023316401. Storeys, roofs, windows, terrace, machinery, cabin shape and the two towers, where the shown line ends, are estimated."
+}

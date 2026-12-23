@@ -1,0 +1,19 @@
+{
+  "id": "hamyang-anui-gwangpungnu",
+  "kind": "landmark",
+  "name": "Gwangpungnu Pavilion, Anui (함양 안의 광풍루)",
+  "files": [
+    "models/heroes/hamyang-anui-gwangpungnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.812744,
+    35.6292327
+  ],
+  "notes": "Two storeys, five by two bays, moved back from the road in 2014: https://dh.aks.ac.kr/~heritage/wiki/index.php/%ED%95%A8%EC%96%91_%EC%95%88%EC%9D%98_%EA%B4%91%ED%92%8D%EB%A3%A8 . Hip and gable roof: https://encykorea.aks.ac.kr/Article/E0034945 . Outline, height and angle from OpenStreetMap (ODbL), place after the aerial view (viewed only). Front side, bay widths, stone posts, terrace and stairs are estimated."
+}

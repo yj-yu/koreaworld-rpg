@@ -114,7 +114,8 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
       const hb = encodeHLOD(kept);
       fs.writeFileSync(hp, Buffer.from(hb));
       manifest.hlod.blocks = kept.length; manifest.hlod.bytes = hb.byteLength;
-      if (manifest.stats) { manifest.stats.hlodBlocks = kept.length; manifest.stats.hlodBytes = hb.byteLength; }
+      if (manifest.stats) { manifest.stats.hlodBlocks = kept.length; manifest.stats.hlodBytes = hb.byteLength;
+        manifest.stats.initialBootBytes = (manifest.stats.initial3x3Bytes || 0) + (manifest.stats.initialTerrainBytes || 0) + hb.byteLength; }
     }
   }
   console.log(`[${tag}] hlod blocks dropped ${hlodDropped}`);

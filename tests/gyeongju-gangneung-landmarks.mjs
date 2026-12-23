@@ -69,7 +69,13 @@ for (const side of [-1, 1]) {
   assert.ok(!blocked(.1, 3) && blocked(.1, 77), 'missing passage or observation deck');
   // Probe from inside the void, beyond both front faces. Nine eave tips
   // project farther into the building than the shaft immediately below.
-  for (const z of [-5, 5]) {
+  // The middle is a square light shaft open to the sky (aerial view), so the
+  // storeys are cut through the walls in front of and behind it.
+  for (const z of [-5, 5]) for (let y = 5.1; y < 56; y += .2) {
+    const w = hit(0, y, z, side, 0)?.x * side;
+    assert.ok(w > 2 && w < 15.3, `gap in shaft lining at ${y}, ${z}`);
+  }
+  for (const z of [-14, 14]) {
     const span = y => hit(0, y, z, side, 0)?.x * side;
     let eaves = 0, last = -1;
     for (let y = 5.1; y < 56; y += .2) {

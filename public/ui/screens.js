@@ -17,6 +17,11 @@ function setActive(rail, selected) {
   for (const b of rail.children) b.setAttribute('aria-pressed', String(b === selected));
 }
 
+const fillHere = () => {
+  const t = (document.getElementById('where')?.textContent || '').replace(/\s+/g, ' ').trim();
+  for (const e of document.querySelectorAll('.world-head .wh-here')) if (e.textContent !== t) e.textContent = t;
+};
+
 export function screens(game, ic) {
   function header(shell, index) {
     if (shell.querySelector('.world-head')) return;
@@ -25,6 +30,13 @@ export function screens(game, ic) {
     head.className = 'world-head';
     head.innerHTML = `<strong>${titles[index]}</strong><div role="navigation"></div><kbd>Esc</kbd>`;
     const rail = head.children[1];
+    // 24차 비평: 큰 지도(M)와 가로 메뉴에는 지금 동, 구가 없었다. 창 머리에 장소판(#where) 글을 작게 옮겨 둔다
+    const here = document.createElement('small');
+    here.className = 'wh-here';
+    head.firstElementChild.after(here);
+    const box = shell.closest('dialog,[id]') || shell;
+    queueMicrotask(fillHere);
+    new MutationObserver(fillHere).observe(box, { attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
     titles.forEach((title,i) => {
       const b = button(rail, '', e => {
         e.stopPropagation();

@@ -1,0 +1,19 @@
+{
+  "id": "arts-daejeon-center",
+  "kind": "landmark",
+  "name": "Daejeon Arts Center (대전예술의전당)",
+  "files": [
+    "models/heroes/arts-daejeon-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.383584,
+    36.366591
+  ],
+  "notes": "Stands on the mapped outline. Position and outline of the great roof, the turned stage tower and the low blocks compared with satellite imagery, the lean of the picture removed by estimate. A 1,546 seat hall with a full stage and a 634 seat second hall: https://www.daejeon.go.kr/english/EngContentsHtmlView.do?menuSeq=7049. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=366736bd-80ec-434e-96c1-46ff92abaab9): they confirm the round glass foyer with fine bars, the tiled roof that sags like a hull from thin ends and stands without columns in front, the stone side blocks and the broad granite steps. All heights, the exact radius of the foyer, the sag, doors, position of the steps and lettering are estimates. Hand-drawn lettering, no imagery."
+}

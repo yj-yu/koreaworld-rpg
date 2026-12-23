@@ -1,0 +1,19 @@
+{
+  "id": "ruin-hapcheon-yeongamsaji",
+  "kind": "landmark",
+  "name": "Hapcheon Yeongamsa Site Twin Lion Stone Lantern (합천 영암사지 쌍사자석등)",
+  "files": [
+    "models/heroes/ruin-hapcheon-yeongamsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.002753,
+    35.4742999
+  ],
+  "notes": "Lantern 2.31 m, two lions chest to chest on an octagonal base: https://encykorea.aks.ac.kr/Article/E0037517 . Pagoda 3.8 m, two tier base, four step roof stones: https://encykorea.aks.ac.kr/Article/E0037516 . Hall podium 16.16 x 15.45 m and about 1 m high, column plan 10.12 x 9.47 m, east west axis: https://koreascience.kr/article/JAKO201020733098169.pdf . Terrace sizes, exact axis angle, stairs, distances and the tortoise bases are estimated. Axis corrected with aerial views, viewed only."
+}

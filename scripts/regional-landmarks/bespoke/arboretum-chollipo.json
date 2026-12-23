@@ -1,0 +1,91 @@
+{
+ "hero": {
+  "id": "arboretum-chollipo",
+  "name": "태안 천리포수목원",
+  "gu": "충남 태안군",
+  "lat": 36.79845,
+  "lon": 126.1499,
+  "h": 10.57,
+  "exclusionRadius": 22,
+  "exclusionOutline": [
+   [
+    -9.69,
+    -15.01
+   ],
+   [
+    4.93,
+    -6.04
+   ],
+   [
+    20.27,
+    6.49
+   ],
+   [
+    10.9,
+    17.95
+   ],
+   [
+    3.88,
+    17.38
+   ],
+   [
+    -14.7,
+    2.19
+   ],
+   [
+    -16.96,
+    -6.11
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 10.36,
+ "meta": {
+  "id": "arboretum-chollipo",
+  "r": 23,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.1,
+  "glb": "models/heroes/arboretum-chollipo.glb",
+  "ry": -0.685,
+  "coll": [
+   [
+    -13.9,
+    -4.3,
+    -3.25,
+    1.95,
+    8
+   ],
+   [
+    1.95,
+    17.5,
+    -5.4,
+    1.9,
+    8.4
+   ],
+   [
+    -4.3,
+    1.95,
+    -1.4,
+    1.2,
+    3
+   ]
+  ],
+  "yOff": 0.3
+ },
+ "treeClear": [
+  36.79845,
+  126.1499,
+  36,
+  "실제 건물 태안 천리포수목원"
+ ],
+ "i18n": {
+  "태안 천리포수목원": "Chollipo Arboretum, Taean",
+  "충남 태안군": "Taean, Chungnam"
+ }
+}

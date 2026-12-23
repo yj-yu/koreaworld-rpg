@@ -1,94 +1,65 @@
-// Mireuksan cable car, lower station (Tongyeong). x along the hall, z south, turned to the map outline.
-import { createLeveled, addBox, addStrut, tube, lathe, slab, edge, walls, windowGrid, railing, GLASS, GLOW } from '../leveled-kit.mjs';
-import { placedL, plate, cabin, steps, lamp } from './kit.mjs';
+// Mireuksan cable car, lower station (Tongyeong). x east, z south.
+// Plan from an aerial view (viewed only): stepped white terraces on the west, a round glass front in the middle, the yellow roofed
+// boarding hall behind it and a low wing on the east. Height about 17.5 m from OpenStreetMap (ODbL). Two ropes with 8 seat cabins.
+// Storey heights, facades, openings and rope fittings are estimated.
+import { createLeveled, addBox, addStrut, tube, lathe, slab, railing, walls, plate, cabin, steps, lamp, placedL, block, arc, seams, rect, GLASS, GLOW, TAU } from '../r7-a0/kit.mjs';
 
-const WALL = 0xcfcdc6, GREY = 0x8d959a, DARK = 0x4a5157, BLUE = 0x3f7396, STONE = 0xa39c90, STEEL = 0xb4babd;
+const WHITE = 0xd8d6d0, PALE = 0xc9cccb, STONE = 0xa39c90, STEEL = 0xb4babd, BLUE = 0x5b8399, PINK = 0xc89a86, YELLOW = 0xd2a548, TILE = 0xa9785e;
 
 export function tongyeongCablecar() {
-  const R = createLeveled({ seed: 21 }), L = placedL(R, { ry: .105 }), { b, d } = L;
-  // Ground hall and first floor, 46.5 by 19 m.
-  const X = 23.2, Z = 9.4, ring = [[-X, -Z], [-3, -Z], [-3, -Z + 6], [2, -Z + 6], [2, -Z], [X, -Z], [X, Z - .6], [14.5, Z], [11, Z + 4.4], [5.5, Z + 6.6], [2, Z + 4.4], [.8, Z], [-X, Z]];
-  walls(ring, (e, i) => {
-    e.quad(b, 0, e.len, -5, .5, .06, STONE);
-    e.quad(b, 0, e.len, .5, 4.7, 0, i >= 7 && i <= 10 ? DARK : WALL);
-    if (i === 0 || i === 4) { // service side: high windows and a roller door
-      for (let s = 1.6; s < e.len - 6; s += 3.2) { e.quad(b, s, s + 2, 2.6, 3.9, .04, 0x3d5566, GLASS); e.bar(b, s - .1, s + 2.1, 2.45, 2.6, 0, .14, GREY); e.bar(d, s + .96, s + 1.04, 2.6, 3.9, .04, .1, 0xd2d2ce); }
-      e.bar(b, e.len - 4.6, e.len - 1.2, .02, 3.3, 0, .06, 0x9aa2a6); for (let y = .4; y < 3.2; y += .35) e.bar(d, e.len - 4.55, e.len - 1.25, y, y + .04, .06, .09, 0x7f888d);
-    } else if (e.len > 2.4) { // shop and ticket hall glazing
-      const n = Math.round(e.len / 3);
-      for (let k = 0; k < n; k++) {
-        const s = e.len / n * k + .22, t = e.len / n * (k + 1) - .22;
-        e.quad(b, s, t, .55, 4.1, .05, k % 3 === 1 ? 0xffe2ae : 0x3d5566, k % 3 === 1 ? GLOW : GLASS);
-        e.bar(d, (s + t) / 2 - .035, (s + t) / 2 + .035, .55, 4.1, .05, .13, 0xd2d2ce);
-        e.bar(d, s, t, 2.75, 2.83, .05, .12, 0xd2d2ce);
-        e.bar(d, s, t, .5, .62, .05, .16, 0xd2d2ce);
-      }
-    }
-    e.bar(b, 0, e.len, 4.7, 5.2, 0, .35, GREY);
-    if (e.len > 2.4) windowGrid(L, e, { s0: .25, s1: e.len - .25, y0: 5.2, y1: 9.1, rows: 1, cols: Math.max(1, Math.round(e.len / 2.6)), wall: WALL, spandrel: .3, pierW: .14, lit: c => (c * 7 + i) % 5 === 0 });
-    e.quad(b, 0, .25, 5.2, 9.1, 0, WALL); e.quad(b, e.len - .25, e.len, 5.2, 9.1, 0, WALL);
-    if (e.len <= 2.4) e.quad(b, .25, e.len - .25, 5.2, 9.1, 0, WALL);
-    e.bar(b, 0, e.len, 9.1, 9.6, 0, .25, GREY);
-    for (let s = 1.3; s < e.len - .5; s += 1.3) e.bar(d, s - .012, s + .012, 9.12, 9.58, .25, .27, 0x6e767b);
+  const L = createLeveled({ seed: 21, emissive: [1, .84, .58] }), { b, d } = L;
+  // Paved forecourt edge and stone base that takes up the slope.
+  addBox(b, -19.5, 7, -6.5, -.3, 2.8, 9.4, STONE); addBox(b, -19.6, 7, -.3, -.02, 2.8, 9.5, TILE); for (let k = 1; k < 7; k++) addBox(d, -19.5 + k * 3.8, -19.35 + k * 3.8, -.02, -.005, 2.9, 9.4, 0xc4a68e); addBox(d, -19.5, 7, -.02, -.004, 6, 6.14, 0xc4a68e);
+  steps(b, { x: -13, y: -1.2, z: 11.8, n: 8, rise: .15, run: .29, w: 12, foot: -6, hex: 0xb4ada0 });
+  // West block: four storeys, each set back behind a planted ledge.
+  const F = 3.5, back = -14, tiers = [[-34.5, 3], [-32.5, 1.2], [-31, -.6], [-30, -2.4]];
+  tiers.forEach(([x0, z1], f) => {
+    const y = f * F, ring = [[x0, back], [-6, back], [-6, z1], [x0, z1]];
+    block(L, ring, { y0: y, floors: 1, h: F, low: f ? y : -6.5, par: .55, wall: WHITE, bay: 3.4, band: f ? .95 : .35, pierW: .5, skip: f ? [1] : [1], glass: 0x46626e, seed: f, mull: 2, base: STONE });
+    if (f) for (let k = 0; k < 7; k++) { const x = x0 + 2 + k * (-9 - x0) / 7, z = z1 + .95, w = 1.3; addBox(b, x, x + w * 1.8, y + .02, y + .55, z - .3, z + .3, 0xbdb8ac); addBox(k % 2 ? d : b, x + .1, x + w * 1.8 - .1, y + .55, y + .95, z - .24, z + .24, k % 3 ? 0x76805a : 0x868a5e); }
   });
-  slab(b, ring, 9.6, 0x9a9890);
-  // Entrance canopy, doors and the wide front stairs on the plaza side (south).
-  const cz = Z;
-  addBox(b, -17.5, -6.5, 4.0, 4.35, cz, cz + 4.4, 0xc6c9c8, 0, { bottom: true });
-  addBox(b, -17.5, -6.5, 3.55, 4.0, cz + 4.2, cz + 4.4, BLUE);
-  addBox(b, -15.8, -8.2, 4.35, 5.6, cz + 3.9, cz + 4.1, 0x2f5f85); // blank sign
-  for (const x of [-17, -7]) tube(b, [[x, -1, cz + 3.9], [x, 4, cz + 3.9]], .16, STEEL, { sides: 8 });
-  for (let k = 0; k < 4; k++) lamp(L, -15.6 + k * 2.4, 3.9, cz + 2.2, .9, .08, .3);
-  for (const x of [-13.1, -11.9]) addBox(d, x - .03, x + .03, .9, 1.7, cz + .12, cz + .2, 0x30363a); // door pulls
-  steps(b, { x: -12, y: -.45, z: cz + 6, n: 3, rise: .15, run: .4, w: 12, foot: -2 });
-  addBox(b, -18, -6, -4, 0, cz, cz + 4.8, 0xb4b0a6);
-  // Boarding deck on the roof: open hall, bull wheels, cabins. The rope leaves to the south-south-west.
-  const T = placedL(L, { x: 4, z: 1.5, y: 9.6, ry: -.36 });
-  addBox(T.b, -7.8, 7.8, -.3, .35, -12.4, 13.6, 0xaaa79f, 0, { bottom: true });
-  addBox(T.d, -7.8, -4.9, .35, .37, -12, 13.5, 0xc9a93c); addBox(T.d, 4.9, 7.8, .35, .37, -12, 13.5, 0xc9a93c);
-  for (const x of [-7.3, 7.3]) for (let k = 0; k < 5; k++) {
-    const z = -11.4 + k * 5.8;
-    tube(T.b, [[x, 0, z], [x * 1.02, 5.2, z]], .19, 0xd0d2d0, { sides: 7 });
-    addStrut(T.b, [x, 3.6, z], [x * .72, 6.2, z], .1, 0xd0d2d0);
-    if (k < 4) { // glass side screens
-      T.b.pushQuad(GLASS, [x, .5, z + .2], [x, .5, z + 5.6], [x, 3.3, z + 5.6], [x, 3.3, z + .2], 0x6f94a6);
-      for (let q = 1; q < 4; q++) addBox(T.d, x - .04, x + .04, .4, 3.35, z + q * 1.45 - .03, z + q * 1.45 + .03, 0xd2d4d2);
-      addBox(T.b, x - .07, x + .07, 3.3, 3.42, z, z + 5.8, 0xd2d4d2);
-    }
-  }
-  // One long roof, bent like a wave, higher to the open mouth.
-  const roofY = t => 5.4 + 1.9 * t * t + .5 * Math.sin(t * 5);
-  plate(T.b, (u, v) => { const x = -9.6 + 19.2 * u, t = 1 - v; return [x, roofY(t) + 1.55 * Math.cos((u - .5) * Math.PI * .92), -14.5 + 32 * t]; }, 12, 12, 0x9fb3bd, 0xd2d1cb, .32);
-  for (let k = 0; k <= 16; k++) { const u = k / 16, x = -9.6 + 19.2 * u, y = t => roofY(t) + 1.55 * Math.cos((u - .5) * Math.PI * .92) + .03; // standing seams
-    tube(T.d, [0, .25, .5, .75, 1].map(t => [x, y(t), -14.5 + 32 * t]), .035, 0x8ba0ab, { sides: 3 }); }
-  for (let k = 0; k < 6; k++) for (const x of [-5.4, 5.4]) addBox(T.b, x - .1, x + .1, 5.75 + .3 * k / 6, 5.83 + .3 * k / 6, -11 + k * 4.4, -8.6 + k * 4.4, 0xffe6b8, GLOW, { bottom: true });
-  // Drive: bull wheel, rails and tyre conveyors.
-  lathe(T.b, 0, -7.2, [[2.3, 4.0], [2.45, 4.12], [2.45, 4.28], [2.3, 4.4]], 0xb88a2c, { sides: 24 });
-  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; addStrut(T.b, [0, 4.2, -7.2], [Math.cos(a) * 2.35, 4.2, -7.2 + Math.sin(a) * 2.35], .09, 0x6b747a); }
-  addBox(T.b, -1.1, 1.1, .35, 3.9, -8.4, -6, 0x7f888d); addBox(T.b, -1.5, 1.5, 4.5, 5.2, -9.6, -4.8, 0x5d666c, 0, { bottom: true });
-  const loop = []; for (let k = 0; k <= 12; k++) { const a = Math.PI + k * Math.PI / 12; loop.push([Math.cos(a) * 3.1, 4.35, -7.2 + Math.sin(a) * 3.1]); }
-  tube(T.b, [[-3.1, 4.35, 14], ...loop, [3.1, 4.35, 14]], .09, 0x5d666c, { sides: 4 });
-  for (const s of [-1, 1]) {
-    addBox(T.b, s * 3.1 - .35, s * 3.1 + .35, 4.55, 5.0, -5, 13, 0xc6c9c8, 0, { bottom: true });
-    for (let k = 0; k < 14; k++) addBox(T.d, s * 3.1 - .45, s * 3.1 - .33, 4.3, 4.75, -4.6 + k * 1.25, -4.1 + k * 1.25, 0x2c3034);
-    for (const z of [-3, 5, 12]) { addStrut(T.b, [s * 3.1, 5, z], [s * 3.1, 7.4, z], .09, 0x7f888d); }
-    // Two carrying ropes and one hauling rope to the mountain, cut short.
-    for (const o of [0, .45]) tube(T.b, [[s * 3.1 + o, 4.5 + o * .8, 13], [s * 3.1 + o, 5.2 + o * .8, 21]], .035, 0x3c4348, { sides: 4 });
-  }
-  cabin(T, { x: -3.1, y: 4.25, z: 9.5, hex: 0xb8403a }); cabin(T, { x: -3.1, y: 4.25, z: 3, hex: 0xc9a23a });
-  cabin(T, { x: 3.1, y: 4.25, z: 6, hex: 0x3f7396 }); cabin(T, { x: 3.1, y: 4.25, z: -1, hex: 0xcfcdc6 }); cabin(T, { x: -3.1, y: 4.25, z: -3.4, hex: 0x4f8a5c });
-  // Glass front rail at the mouth.
-  for (const s of [-1, 1]) { const x0 = s * 4.6, x1 = s * 7.6; T.b.pushQuad(GLASS, [x0, .35, 13.5], [x1, .35, 13.5], [x1, 1.5, 13.5], [x0, 1.5, 13.5], 0x7fa0ae); addBox(T.b, x0, x1, 1.48, 1.56, 13.45, 13.55, STEEL); }
-  // Viewing terrace on the west half, lift and stair core on the north-east.
-  railing(d, [[-3.2, 9.6, 9], [-22.9, 9.6, 9], [-22.9, 9.6, -9], [-3.4, 9.6, -9]], { h: 1.2, gap: 2.2 });
-  walls(ring, (e, i) => { if (i === 12 || i === 11 || i === 0) e.bar(b, i === 0 ? 0 : .3, e.len, 9.6, 9.85, -.2, .02, GREY); });
-  addBox(b, 15.5, 22.6, 9.6, 13.4, -8.8, -1.8, WALL); addBox(b, 15.2, 22.9, 13.4, 13.75, -9.1, -1.5, GREY);
-  addBox(b, 17.4, 20.2, 13.75, 15.4, -7.6, -3.4, 0xb7b6b0); 
-  const c = edge([22.6, -1.8], [15.5, -1.8], -1);
-  for (const s of [.8, 3.9]) { c.quad(b, s, s + 2.4, 10.6, 12.8, .04, 0x3d5566, GLASS); c.bar(d, s, s + 2.4, 10.5, 10.62, .04, .12, 0xd2d2ce); c.bar(d, s + 1.16, s + 1.24, 10.6, 12.8, .04, .1, 0xd2d2ce); }
-  for (const [x, z] of [[-19, -5], [-16.4, -5], [-13.8, -5]]) { addBox(b, x - 1, x + 1, 9.75, 11, z - .75, z + .75, 0xb7b9b7); lathe(d, x, z, [[.6, 11.02], [.6, 11.12], [.1, 11.12]], 0x50575c, { sides: 10 }); }
-  for (const [x, z] of [[-20, 4], [-15, 5.5], [-10, 4]]) { // terrace parasols and tables
-    tube(d, [[x, 9.6, z], [x, 12, z]], .04, 0xd2d2ce, { sides: 5 }); lathe(d, x, z, [[1.5, 11.6], [.05, 12.2]], 0xc8c2b2, { sides: 8, hard: true }); lathe(d, x, z, [[.6, 10.35], [.6, 10.4], [0, 10.4]], 0x9b7a55, { sides: 8 });
-  }
-  return R;
+  const T = 4 * F;
+  addBox(b, -17.5, -11, T, T + 3.4, -14.2, -8.4, WHITE); addBox(b, -17.8, -10.7, T + 3.4, T + 3.7, -14.5, -8.1, PALE);
+  for (const x of [-16.4, -14.2, -12]) { lathe(b, x, -11.2, [[.8, T + 3.7], [.8, T + 4.3], [.2, T + 4.4]], 0x7f8789, { sides: 12 }); }
+  for (const x of [-28, -25.2, -22.4]) { addBox(b, x - 1.1, x + 1.1, T, T + 1.5, -12.6, -11, 0xb3b6b3); for (let k = 1; k < 5; k++) addBox(d, x - 1.13, x + 1.13, T + k * .3, T + k * .3 + .05, -12.63, -10.97, 0x868b89, 0, { top: false }); }
+  railing(d, [[-6.4, T + .5, -2.6], [-29.8, T + .5, -2.6], [-29.8, T + .5, -13.6]], { h: .7, gap: 2.4, bars: 2 });
+  // Round front: glass storeys between white rings, wider toward the ground, open oval roof light on top.
+  const cx = -1, cz = -2.2, N = 26, a0 = -.35, a1 = Math.PI + .35;
+  const ringAt = (r, y0, y1, o0, o1, hex) => lathe(b, cx, cz, [[r + o0, y0], [r + o1, y0 + .06], [r + o1, y1 - .06], [r + o0, y1]], hex, { sides: N, from: a0, to: a1 });
+  lathe(b, cx, cz, [[8.9, -5], [8.9, .05], [0, .06]], STONE, { sides: 32 });
+  [8.7, 8.45, 8.2, 8].forEach((r, f) => { const y = f * F;
+    for (let i = 0; i < N; i++) { const p = a0 + (a1 - a0) * i / N, q = p + (a1 - a0) / N, P = (a, s, h) => [cx + Math.cos(a) * s, h, cz + Math.sin(a) * s], m = (p + q) / 2, lit = (i * 5 + f * 3) % 7 === 0, nn = [Math.cos(m), 0, Math.sin(m)];
+      b.pushQuad(lit ? GLOW : GLASS, P(p, r - .12, y + .1), P(q, r - .12, y + .1), P(q, r - .12, y + F), P(p, r - .12, y + F), lit ? 0xe8d3a6 : 0x567c8d, nn);
+      addStrut(i % 2 ? d : b, P(p, r - .05, y + .1), P(p, r - .05, y + F - .5), .055, 0xd6d8d6); }
+    lathe(d, cx, cz, [[r - .02, y + 1.0], [r + .02, y + 1.08]], 0xd6d8d6, { sides: N, from: a0, to: a1 });
+    ringAt(r, y + F - .85, y + F + .25, -.12, f ? .3 : 1.5, f ? WHITE : PINK); });
+  lathe(b, cx, cz, [[8.3, T], [8.3, T + .7], [7.9, T + .7], [7.9, T + .1], [4.4, T + .1]], WHITE, { sides: 36 });
+  lathe(b, cx, cz, [[4.4, T + .1], [4.4, T + .75], [4.1, T + .8], [2, T + 1.5], [0, T + 1.75]], 0x4f6f7c, { sides: 24, bucket: GLASS }); for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; tube(b, [[4.25, .82], [2, 1.55], [.1, 1.8]].map(([r, y]) => [cx + Math.cos(a) * r, T + y, cz + Math.sin(a) * r]), .06, WHITE, { sides: 4 }); }
+  // Entrance under the pink ring: doors and a blank sign.
+  for (const s of [-2, 0, 2]) { addBox(d, cx + s - .04, cx + s + .04, .1, 2.6, cz + 8.62, cz + 8.78, 0x3d464b); } addBox(b, cx - 3.4, cx + 3.4, 3.0, 3.6, cz + 10.05, cz + 10.22, 0x3e5f73);
+  for (const s of [-4, 0, 4]) lamp(L, cx + s, 2.58, cz + 9.0, .7, .08, .25);
+  // East wing: two storeys with a roof light, stair ramp toward the neighbour.
+  const east = [[6.5, -8], [20, -8], [20, 3.4], [6.5, 3.4]]; block(L, east, { floors: 2, h: 3.9, low: -4, par: .7, wall: WHITE, bay: 3.4, band: 1.2, pierW: .5, skip: [3], seed: 4, base: STONE });
+  addBox(b, 10.5, 13, 7.8, 8.7, -5.6, 1, WHITE); addBox(b, 10.7, 12.8, 8.7, 8.8, -5.4, .8, 0x4f6f7c, GLASS); for (let k = 1; k < 5; k++) addBox(d, 10.6, 12.9, 8.78, 8.86, -5.5 + k * 1.3, -5.42 + k * 1.3, WHITE); for (const z of [-5, -2, 1]) addBox(b, 16, 17.2, 7.8, 8.8, z, z + 1.2, 0xb3b6b3);
+  // Boarding hall behind, on the upper level: white walls, open mouth to the south, long yellow roof.
+  const x0 = -4.5, x1 = 17.5, z0 = -22, z1 = -7.6, fy = 11, hall = rect(x0, x1, z0, z1);
+  walls(hall, (e, i) => { if (i === 2) { e.quad(b, 0, e.len, 7, fy, 0, WHITE); return; } e.quad(b, 0, e.len, -3, fy + 2.2, 0, i === 0 ? PALE : WHITE); e.quad(b, 0, e.len, fy + 2.2, fy + 5.4, -.1, 0x55717c, GLASS); e.bar(b, 0, e.len, fy + 5.2, fy + 5.7, -.1, .15, WHITE);
+    const n = Math.round(e.len / 2.4); for (let k = 0; k <= n; k++) { const s = Math.min(e.len - .12, Math.max(.12, e.len * k / n)); e.bar(b, s - .1, s + .1, fy + 2.2, fy + 5.4, -.1, .06, WHITE); } for (let y = 1; y < fy; y += 2.6) e.quad(d, 0, e.len, y, y + .05, .02, 0xaaa79e);
+    if (i !== 2) for (let k = 0; k < 3; k++) { const s = e.len * (k + .5) / 3; e.quad(b, s - 1.4, s + 1.4, 2.2, 3.6, .03, 0x46626e, GLASS); e.bar(d, s - 1.5, s + 1.5, 2.08, 2.2, 0, .12, STEEL); } });
+  slab(b, hall, fy, 0x9d9a92); addBox(b, x0, x1, fy - .4, fy + .05, z1, z1 + 1.6, WHITE, 0, { bottom: true });
+  const roof = (u, v) => [x0 - .9 + (x1 - x0 + 1.8) * u, fy + 5.8 + 2.3 * Math.sin(Math.PI * (.12 + .7 * v)), z1 + 2.2 - (z1 - z0 + 3.2) * v];
+  plate(b, roof, 1, 12, YELLOW, 0xc9c6bd, .4); seams(d, roof, 20, 6, 0xb98f3c, .035);
+  for (const s of [x0, x1]) { const q = Array.from({ length: 9 }, (_, k) => { const v = .14 + .78 * k / 8, p = roof(.5, v); return [s, p[1] - .4, p[2]]; }); for (let k = 0; k < 8; k++) b.pushQuad(0, [s, fy + 5.6, q[k][2]], [s, fy + 5.6, q[k + 1][2]], q[k + 1], q[k], WHITE, [Math.sign(s - 5), 0, 0]); }
+  for (const x of [x0 + .3, 2.5, 10.2, x1 - .3]) { tube(b, [[x, fy, z1 + .9], [x, roof(.5, .07)[1] - .4, z1 + .9]], .2, WHITE, { sides: 7 }); }
+  for (let k = 0; k < 4; k++) for (const x of [1, 12]) addBox(b, x - .1, x + .1, fy + 5.6, fy + 5.7, -20 + k * 3, -18.4 + k * 3, 0xffe6b8, GLOW, { bottom: true });
+  // Drive wheel, ropes toward the mountain (south south west) and cabins.
+  const R = placedL(L, { x: 6.6, z: -13.2, y: fy, ry: -.5 }), ry = 4.35;
+  lathe(R.b, 0, -3.4, [[2.3, 4.0], [2.45, 4.12], [2.45, 4.28], [2.3, 4.4]], 0xb88a2c, { sides: 20 }); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; addStrut(R.b, [0, 4.2, -3.4], [Math.cos(a) * 2.35, 4.2, -3.4 + Math.sin(a) * 2.35], .09, 0x6b747a); }
+  addBox(R.b, -1, 1, 0, 3.9, -4.6, -2.2, 0x7f888d); addBox(R.b, -1.4, 1.4, 4.5, 5.1, -5.4, -1.4, 0x5d666c, 0, { bottom: true });
+  for (const s of [-1, 1]) { addBox(R.b, s * 3.1 - .35, s * 3.1 + .35, 4.55, 5.0, -2, 7, PALE, 0, { bottom: true }); for (let k = 0; k < 9; k++) addBox(R.d, s * 3.1 - .45, s * 3.1 - .33, 4.3, 4.75, -1.6 + k, -1.2 + k, 0x2c3034);
+    for (const z of [-1, 6]) addStrut(R.b, [s * 3.1, 5, z], [s * 3.1, 6.6, z], .09, 0x7f888d); for (const o of [0, .45]) tube(R.b, [[s * 3.1 + o, 4.5 + o * .8, 7], [s * 3.1 + o, 5.9 + o * .8, 24]], .04, 0x3c4348, { sides: 4 }); }
+  const loop = arc(0, -3.4, 3.1, Math.PI, TAU, 10).map(([x, z]) => [x, ry, z]); tube(R.b, [[-3.1, ry, 7], ...loop, [3.1, ry, 7]], .08, 0x5d666c, { sides: 4 });
+  cabin(R, { x: -3.1, y: ry - .05, z: 5.2, hex: 0xb8403a }); cabin(R, { x: 3.1, y: ry - .05, z: 1.4, hex: BLUE }); cabin(R, { x: -3.1, y: ry - .05, z: -.8, hex: 0xc9a23a }); cabin(R, { x: 3.1, y: 5.1, z: 16, hex: 0x4f8a5c });
+  railing(d, [[x0 + .4, fy, z1 + 1.4], [3, fy, z1 + 1.4]], { h: 1.1, gap: 1.8 }); railing(d, [[11, fy, z1 + 1.4], [x1 - .4, fy, z1 + 1.4]], { h: 1.1, gap: 1.8 });
+  return L;
 }

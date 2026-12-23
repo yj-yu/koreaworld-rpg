@@ -198,7 +198,7 @@ export function nightTowers(data) {
   const end=lights.indexOf('   totalEmissiveRadiance*=lamp;');
   assert.ok(end>0);
   const base=lights.slice(0,old<0?end:old).trimEnd();
-  const finishes={...walls,'63-building':[-15,-15,-15,0],'namsan-tower':[-16,-16,-16]};
+  const finishes={...walls,'63-building':[-15,-15,-15,0,0],'namsan-tower':[-16,-16,-16]};
   for(const id of ['parc1','lg-twin-towers'])finishes[id]=walls[id].map(t=>t===12?18:t);
   finishes['ifc-parc1']=walls['ifc-parc1'].map(face=>Array.isArray(face)?face.map(t=>t===1?17:t):face);
   return {...data.skyline,walls:finishes,haze,lights:base+highlights+lights.slice(end),

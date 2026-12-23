@@ -1,14 +1,19 @@
 {
   "id": "taean-ongdo-lighthouse",
   "kind": "landmark",
-  "name": "Ongdo Lighthouse, Taean (태안 옹도등대)",
-  "files": ["models/heroes/taean-ongdo-lighthouse.glb"],
+  "name": "Taean Ongdo Lighthouse (태안 옹도 등대)",
+  "files": [
+    "models/heroes/taean-ongdo-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.008556, 36.647389],
-  "notes": "Unplaced original Blender exterior, meters, Y up, plaza base at zero, stairs facing local +Z. Provisional WGS84 [126.008556, 36.647389] from the 15 May 2022 visit https://saninthe.tistory.com/315. Confirm site center, grade and bearing independently. Daesan reports a 25.4 m building maximum and mentions 21.2 m for the tower in its history https://daesan.mof.go.kr/ko/page.do?menuIdx=3154. The Lighthouse Directory lists 14 m and shows 2013 and August 2019 views https://www.ibiblio.org/lighthouse/krtaea.htm. Height datums unresolved. Estimated plaza to rod 21.2 m, footprint bounds 15.73 x 16.70 m, shaft diameter 3.6 m, three approach ports at 2.6 m intervals. Blender reimport renders and rays checked the flared gallery, lantern, recessed collars and stairs. Panel divisions, side and rear openings, railings and finishes approximate. Lodging, lower hillside works and interior omitted. See audit/regional-landmarks/taean-ongdo-lighthouse.md."
+  "origin": [
+    126.0088,
+    36.64767
+  ],
+  "notes": "Position and layout compared with satellite imagery: the level top of the island with the tower at its south-west end, a white house to the north, a round green to the east and two dark panel fields down the eastern slope with a path between them; no building is mapped there. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=141ee481-8294-4d00-8f3a-d9caef9c7e1a), which confirm one museum building with rounded ends, pale panelled walls, square windows and portholes, a plain white shaft rising from its roof terrace to a wide gallery with a solid parapet and a domed lantern, the white house in three blocks with canopies, the jar on the green, the blue painted court and solar panels. Documented: station of 1907, present tower of 2009, tower of 14 m rising from a museum building of one and a half storeys, focal plane 75 m above the sea, reached by boat only (https://ibiblio.org/lighthouse/krtaea.htm). The 14 m are read as the part above the roof terrace, which fits the photographs; every other height, window sizes, back walls and planting are estimates."
 }

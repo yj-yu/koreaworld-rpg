@@ -1,0 +1,19 @@
+{
+  "id": "zoo-daegu-gachang",
+  "kind": "landmark",
+  "name": "Daegu Gachang Eco Zoo (대구 가창 생태동물원)",
+  "files": [
+    "models/heroes/zoo-daegu-gachang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.635428,
+    35.788094
+  ],
+  "notes": "Main hall of the ecological park at 891 Gachang-ro (indoor zoo, garden and water park): https://www.ktriptips.com/kor/tourspot/2756646. The plan is a 73.5 by 30.5 m OpenStreetMap footprint (ODbL). Two red curved roofs with square rooflights, the roof terrace and lift head between them follow aerial views (viewed only); no large glasshouse stands there, so the earlier assumed glasshouse was removed. Height, floors, windows and wall colours are estimated."
+}

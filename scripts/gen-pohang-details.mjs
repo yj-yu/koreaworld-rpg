@@ -14,6 +14,9 @@ const MODELS = {
   'sky-uljin-deunggisan': 'skywalks',
   'station-ktx-pohang': 'station',
   'pohang-jukdo-market': 'market',
+  'beach-pohang-yeongildae': 'sea-pavilion',
+  'civic-pohang-city-hall': 'city-hall',
+  'terminal-pohang': 'bus-terminal',
 };
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(MODELS);
 for (const id of ids) {

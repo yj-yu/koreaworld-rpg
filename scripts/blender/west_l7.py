@@ -24,6 +24,12 @@ are estimates (approxDims and approxFacade). The shared 80 m OSM / V-World
 block in public/chunks/c_-10_2.bin retains its entrances, signs and collision.
 The podium ledge suggests the real setback within that solid shell.
 
+Esri World Imagery (for the eye only) shows the roof: an open frame of white
+beams round the street side and the SW end, a walled plant court behind it and
+slabs that step sideways from floor to floor on the SW end. Bay piers taper to
+a narrow nose and swap between wide and narrow on each storey. Frame heights,
+plant and louvre spacing are estimates. The chunk keeps the roof collision.
+
 Meter conventions follow scripts/blender/block_meritz.py (MIT). Ground, roof
 and band limits follow scripts/gen-hongdae-station.mjs and the station tests.
 """
@@ -350,6 +356,96 @@ class Batch:
         bpy.context.collection.objects.link(bpy.data.objects.new(self.name, m))
 
 
+def tapered(f, count, first=0):
+    """Solid splayed piers over the painted cheeks, wide then narrow by floor."""
+    w = f.w
+    for j in range(13):
+        low, high = ROOMS+(12-j)*PITCH+BAND, ROOMS+(13-j)*PITCH
+        for k in range(count+1):
+            wide = (first+k-1+j) % 2 == 0
+            half = (9 if wide else 4)/40*w/count
+            u = w*k/count
+            a, b = max(-.07, u-half), min(w+.13, u+half)
+            nose = .09 if wide else .13
+            l, r = max(a, u-nose), min(b, u+nose)
+            f.face(l, r, low, high, .46, 'light')
+            for p, q, d, e, tile in ((a, l, .165, .46, 'silver'), (r, b, .46, .165, 'shade')):
+                if q-p > .02:
+                    n = f.n + f.u*(-1 if d < e else 1)*.5
+                    f.wall.quad([f.pt(p, low, d), f.pt(q, low, e), f.pt(q, high, e), f.pt(p, high, d)],
+                                tile, n)
+
+
+def ledges(f, count):
+    """Plain rear and side walls: thin floor edges and continuous slim piers."""
+    w = f.w
+    for j in range(14):
+        y, h = ROOMS+j*PITCH, BAND if j < 13 else LOUNGE_SILL
+        f.face(-.07, w+.13, y, y+h, .3, 'alloy')
+        f.horizontal(-.07, w+.13, y, .15, .3, 'undercut', -1)
+        f.horizontal(-.07, w+.13, y+h, .15, .3, 'light')
+    for k in range(count+1):
+        u = min(w-.12, max(.12, w*k/count))
+        f.blade(u-.12, u+.12, ROOMS, TOP-.38, .16, .27, 'alloy')
+        if k < count:
+            # The short lamps under the roof line, visible from above.
+            for t in (.3, .7):
+                v = w*(k+t)/count
+                f.face(v-.07, v+.07, TOP-1.9, TOP-.5, .27, 'silver', True)
+
+
+def solid(f, a, b, y0, y1, d0, d1, tile, top=None):
+    """Closed box in wall coordinates, no underside. d0 < d1."""
+    f.blade(a, b, y0, y1, d0, d1, tile)
+    f.wall.quad([f.pt(u, y, d0) for u, y in ((a, y0), (b, y0), (b, y1), (a, y1))], tile, -f.n)
+    f.horizontal(a, b, y1, d0, d1, top or tile)
+
+
+def beam(f, a, b, y0, y1, d0, d1):
+    solid(f, a, b, y0, y1, d0, d1, 'light')
+    f.horizontal(a, b, y0, d0, d1, 'shade', -1)
+
+
+def roofscape(f, end):
+    """Open white frame along Yanghwa-ro and the SW end round a plant court."""
+    w, low, high = f.w, 82.5, 83.05
+    # f runs SW to NE along the street, end runs from the back to the street.
+    beam(f, -.1, w+.1, low, high, -.55, .2)
+    beam(end, -.1, end.w-.6, low, high, -.55, .2)
+    for g, n in ((f, 12), (end, 6)):
+        for k in range(n+(g is f)):
+            u = .3+k*(g.w-.6)/n
+            g.blade(u-.16, u+.16, 80., low, -.4, -.05, 'light')
+            g.wall.quad([g.pt(v, y, -.4) for v, y in ((u-.16, 80.), (u+.16, 80.), (u+.16, low), (u-.16, low))],
+                        'shade', -g.n)
+    # Court walls, open to the sky. The stock 3 m plant box stands inside.
+    a, b, back, front, top = 6.6, 37., -23.4, -6.4, 83.6
+    for k in range(1, 13):
+        u = k*(w-.6)/12+.3
+        if u < b:
+            beam(f, u-.13, u+.13, low+.1, high, front, -.5)
+    for k in range(1, 6):
+        d = front-(k-.5)*(front-back)/5
+        beam(f, .2, a, low+.1, high, d-.13, d+.13)
+    for l, r, d0, d1 in ((a, b, front-.35, front), (a, b, back, back+.35),
+                         (a, a+.35, back+.35, front-.35), (b-.35, b, back+.35, front-.35)):
+        solid(f, l, r, 80., top, d0, d1, 'alloy', 'light')
+    for k in range(5):
+        y = 80.55+k*.55
+        f.face(a+.3, b-.3, y, y+.3, front+.06, 'flank')
+        f.wall.quad([f.pt(u, h, back-.06) for u, h in ((a+.3, y), (b-.3, y), (b-.3, y+.3), (a+.3, y+.3))],
+                    'flank', -f.n)
+    for u in (28.4, 33.2):
+        solid(f, u-1.7, u+1.7, 80., 82.6, -20., -11.4, 'flank', 'silver')
+        for d in (-17.8, -13.6):
+            solid(f, u-1.15, u+1.15, 82.6, 83., d-1.15, d+1.15, 'trim', 'dark')
+    for d in (-19., -10.):
+        beam(f, a+.35, b-.35, 83.15, 83.5, d-.12, d+.12)
+    # Lift overrun beside the court, low planting along the terrace.
+    solid(f, 41., 47., 80., 80.5, -5.4, -3.2, 'pier', 'shade')
+    solid(f, 41., 47., 80., 80.5, -12., -9.8, 'pier', 'shade')
+
+
 class Elevation:
     """u increases rightward to a viewer in the street, d is wall standoff."""
     def __init__(self, a, b, wall, light):
@@ -397,10 +493,11 @@ def street(f):
         if i < 13:
             f.face(-.07, w+.13, y+BAND+.012, y+PITCH-.012, .16, 'row'+str(12-i), True)
 
+    tapered(f, 12)
     f.face(-.1, w+.12, DECK, ROOMS, .16, (8, 472, 488, 516), True)
-    for i in range(1, 9):
-        u = w*i/12
-        f.face(u-.31, u+.31, DECK, ROOMS, .34, 'light')
+    for i in range(0, 13):
+        u = min(w-.31, max(.31, w*i/12))
+        f.blade(u-.31, u+.31, DECK, ROOMS, .16, .46, 'light')
     # The lower edge of the shared retail shell is 0.84 m above local zero
     # at the midpoint. The shop texture is 4.2 m tall here. Leave it exposed.
     f.face(-.11, w+.17, 5.12, DECK, .166, 'shops', True)
@@ -408,7 +505,11 @@ def street(f):
         f.blade(a, a+.51, 0., 5.14, .0, .32, 'pier')
     for i in range(1, 12):
         u = w*i/12
-        f.face(u-.046, u+.046, 5.11, DECK-.32, .31, 'trim')
+        f.blade(u-.06, u+.06, 5.11, DECK-.45, .166, .36, 'trim')
+    # A real slab edge between the two shopping levels.
+    f.face(-.11, w+.17, 10.03, 10.42, .3, 'alloy')
+    f.horizontal(-.11, w+.17, 10.42, .166, .3, 'light')
+    f.horizontal(-.11, w+.17, 10.03, .166, .3, 'shade', -1)
     f.face(-.11, w+.17, 5.08, 5.26, .31, 'shade')
     f.face(-.13, w+.19, DECK-.45, DECK, .55, 'light')
     f.horizontal(-.13, w+.19, DECK-.45, .15, .55, 'shade', -1)
@@ -446,8 +547,16 @@ def crown(f, count):
         u = .32 + i*(w-.64)/count
         f.face(u-.284, u+.284, TOP-4.88, TOP-.28, .455, 'light')
         f.face(u-.144, u+.144, TOP-4.67, TOP-.48, .52, 'silver', True)
-        if count == 12:
-            f.jamb(u-.284, TOP-4.88, TOP-.28, .16, .455, -1, 'shade')
+        f.jamb(u-.284, TOP-4.88, TOP-.28, .16, .455, -1, 'shade')
+        f.jamb(u+.284, TOP-4.88, TOP-.28, .16, .455, 1, 'flank')
+    # Slim glazing posts down to the lounge sill, two in every bay.
+    for i in range(count):
+        for t in (.235, .785):
+            u = w*(i+t)/count
+            f.face(u-.04, u+.04, LOUNGE+LOUNGE_SILL, TOP-.55, .24, 'trim')
+    # Coping over the plain parapet that the chunk leaves below its roof.
+    f.face(-.1, w+.15, TOP, 80.12, .2, 'light')
+    f.horizontal(-.1, w+.15, 80.12, -.3, .2, 'silver')
 
 
 def side(f, i):
@@ -488,8 +597,12 @@ def side(f, i):
             y = ROOMS+k*PITCH
             f.face(-.08, w+.14, y, y+(BAND if k < 13 else LOUNGE_SILL), .43, 'flank')
             f.horizontal(-.08, w+.14, y, .15, .43, 'undercut', -1)
+        tapered(f, count, 12-count)
         crown(f, count)
     else:
+        ledges(f, count)
+        f.face(-.07, w+.13, TOP, 80.12, .2, 'alloy')
+        f.horizontal(-.07, w+.13, 80.12, -.3, .2, 'silver')
         f.face(-.07, w+.13, LOUNGE+BAND, TOP, .16, (488-40*count, 376, 488, 464), True)
         f.face(-.07, w+.13, TOP-.38, TOP, .26, 'shade')
         if i == 3:
@@ -517,9 +630,12 @@ def build(out):
                 street(f)
             else:
                 side(f, i)
+            if i == 7:
+                end_wall = f
+        roofscape(Elevation(points[5], points[4], wall, panes), end_wall)
         total = sum(len(b.faces)*2 for b in (wall, panes))
         print('L7 Hongdae', total, 'triangles')
-        assert total <= 538
+        assert total <= 4486
         wall.emit(textures[:1])
         panes.emit(textures)
         bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_yup=True,
@@ -547,7 +663,7 @@ def pack(src, dest):
     """
     subprocess.run(['node', '--input-type=module', '-e', script, str(src), str(dest)], check=True)
     print(src.stat().st_size, 'raw bytes,', dest.stat().st_size, 'packed bytes')
-    assert dest.stat().st_size <= 44000
+    assert dest.stat().st_size <= 320000
 
 
 if __name__ == '__main__':

@@ -1,0 +1,19 @@
+{
+  "id": "busan-provisional-capital-hall",
+  "kind": "landmark",
+  "name": "Busan Provisional Capital Government Building (부산 임시수도정부청사)",
+  "files": [
+    "models/heroes/busan-provisional-capital-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0194537,
+    35.1048572
+  ],
+  "notes": "Moved about 120 m north: the earlier place was another campus building. Place, U shaped plan facing east, teal hipped roof with small dormers and cross gable, glazed court roof and curved ramps read from an aerial view (reference only). Two storeys and attic, red brick, tall narrow windows and a middle porch from the public heritage description (https://encykorea.aks.ac.kr/Article/E0069301 and the heritage wiki of the Academy of Korean Studies). Estimated: all heights, bay counts, porch form and trim."
+}

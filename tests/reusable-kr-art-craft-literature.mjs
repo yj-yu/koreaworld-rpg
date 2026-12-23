@@ -166,7 +166,9 @@ assert.equal(catalog.catalog, 'reusable-kr-art-craft-literature');
 assert.equal(catalog.batch, 'reusable-kr-art-craft-literature');
 assert.equal(catalog.testFile, 'tests/reusable-kr-art-craft-literature.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'art-craft-literature.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 13, `art-craft-literature.json: expected 13 sites, got ${catalog.landmarks.length}`);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.equal(catalog.landmarks.length + own.length, 13, `art-craft-literature.json: expected 13 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -282,6 +284,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
+for (const variant of own) variantCounts[variant]++;
 assert.equal(variantCounts['art-village'], 4, `expected 4 art-village sites, got ${variantCounts['art-village']}`);
 assert.equal(variantCounts['ceramic-craft'], 4, `expected 4 ceramic-craft sites, got ${variantCounts['ceramic-craft']}`);
 assert.equal(variantCounts['literature-hall'], 5, `expected 5 literature-hall sites, got ${variantCounts['literature-hall']}`);

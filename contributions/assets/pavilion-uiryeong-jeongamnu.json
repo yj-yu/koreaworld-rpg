@@ -1,0 +1,19 @@
+{
+  "id": "pavilion-uiryeong-jeongamnu",
+  "kind": "landmark",
+  "name": "Uiryeong Jeongamnu Pavilion (의령 정암루)",
+  "files": [
+    "models/heroes/pavilion-uiryeong-jeongamnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.2948438,
+    35.3138948
+  ],
+  "notes": "Three by two bays, built in 1935, on the hill above the old ferry with the cauldron rock below: https://knnews.co.kr/news/articleView.php?idxno=539449 . Low floor one step above the lawn, red balustrade open in the middle bay, dark green painted eaves and stepping stones follow a photograph of the town side at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9e0b4961-38de-424a-b42f-dfe04e939dc9 (viewed only). Turned and moved to the roof seen in aerial views, viewed only. Column spacing, heights, the river side, terrace and the rock's exact place and size are estimated."
+}

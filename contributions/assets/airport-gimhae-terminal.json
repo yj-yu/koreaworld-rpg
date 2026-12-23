@@ -1,0 +1,19 @@
+{
+  "id": "airport-gimhae-terminal",
+  "kind": "landmark",
+  "name": "Gimhae International Airport Terminal (김해국제공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-gimhae-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.94682,
+    35.17239
+  ],
+  "notes": "Site and direction from the OpenStreetMap terminal outline (ODbL) and the runway line used by public/airports. The model covers 168 m of the 248 m frontage and meets the generic wings there. The vault roof, masts, canopy, facade bays, bridges, heights and colours are estimated."
+}

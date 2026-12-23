@@ -1,0 +1,19 @@
+{
+  "id": "sky-danyang-mancheonha",
+  "kind": "landmark",
+  "name": "Danyang Mancheonha Skywalk (단양 만천하스카이워크)",
+  "files": [
+    "models/heroes/sky-danyang-mancheonha.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.33962,
+    36.980492
+  ],
+  "notes": "Documented: steel tower 25 m high on Manhakcheonbong at about 320 m above sea level, reached by a spiral ramp, horseshoe shaped deck and three finger walkways of up to 15 m by 2 m of three layer safety glass, https://www.telltrip.com/domestic-travel/danyang-mancheonha-skywalk-namhangang-vista/ , https://www.ktriptips.com/kor/leisure/2519536 and https://m.go.seoul.co.kr/news/2017/06/20/20170620013021 . Diameter from the round outline of 25 m on the map on that summit. Position of the foot, the entrance in the west, the wide open middle of the deck and the three fingers (a long one to the east and two short ones to the north-east and south-east) compared with satellite imagery, which shows the tower leaning by about 16 m. Fronts compared with public photographs ( https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=f97b1d50-6ec7-469b-8891-501e3733bb8e , https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=de1606fb-d54d-4d76-bf1e-df9b145c2e01 and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=92018775-12f1-46b5-b095-7a14f6e788c6 ), which confirm the egg shape of thick white ribs that lean in from the ground and meet above the deck, the braced pair of ribs, white ring beams over an open foot, ramps with timber rails and white edges, leaning columns inside, the timber boardwalk, glass rails on dark posts and struts under the fingers. The number and places of the ribs, the number of turns, the height of the crown above the deck (about 10 m) and the course of the boardwalk are estimates. Modelled by hand, no imagery used in the model."
+}

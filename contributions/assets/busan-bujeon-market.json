@@ -1,0 +1,19 @@
+{
+  "id": "busan-bujeon-market",
+  "kind": "landmark",
+  "name": "Busan Bujeon Market (부산 부전마켓타운)",
+  "files": [
+    "models/heroes/busan-bujeon-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0612564,
+    35.1627716
+  ],
+  "notes": "Hall outline (77.5 x 36 m, 11 m high), neighbour hall and covered lane line from OpenStreetMap (ODbL); the 2008 covered lane and 2006 union of the markets from https://www.kookje.co.kr/news2011/asp/newsbody.asp?code=0200&key=20080807.22010214751. Estimated: floors, shops, signs, awnings, goods, arcade height and hoops, gate boards, roof clutter, colours."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hospital-pusan-univ",
+  "kind": "landmark",
+  "name": "Pusan National University Hospital (부산대학교병원)",
+  "files": [
+    "models/heroes/hospital-pusan-univ.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.018787,
+    35.10062
+  ],
+  "notes": "Blocks rebuilt from an aerial view (reference only) with OpenStreetMap footprints (ODbL) as a check: long north ward slab, glazed spine, lower blocks, two part south-east tower, helipad tower and the round entrance hall. Estimated: all heights and floor counts, facades, roof plant and trim."
+}

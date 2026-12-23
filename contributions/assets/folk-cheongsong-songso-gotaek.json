@@ -1,0 +1,19 @@
+{
+  "id": "folk-cheongsong-songso-gotaek",
+  "kind": "landmark",
+  "name": "Cheongsong Songso Historic House (청송 송소고택 덕천마을)",
+  "files": [
+    "models/heroes/folk-cheongsong-songso-gotaek.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.026508,
+    36.436146
+  ],
+  "notes": "Buildings and walls reset to the plan seen in aerial views (Esri World Imagery, viewed only): deep back house, long right wing, two small houses in the north-east corner, wider enclosure."
+}

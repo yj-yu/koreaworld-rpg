@@ -1,0 +1,19 @@
+{
+  "id": "culture-pohang-hall",
+  "kind": "landmark",
+  "name": "Pohang Culture and Arts Hall (포항문화예술회관)",
+  "files": [
+    "models/heroes/culture-pohang-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3675,
+    36.0097337
+  ],
+  "notes": "Own model of the Pohang culture and arts centre: green flat roof, brown curved stage roof, blue roof sheet, pointed east wing, two round terraces, covered walk with spiral stair. Outline from OpenStreetMap (ODbL). The outline and roof parts were read off an aerial view, which was only looked at and is not stored. Heights, windows, cladding, porch and rails are estimated."
+}

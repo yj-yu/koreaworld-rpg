@@ -106,7 +106,7 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
     owner = null;
   }
   const timer = setInterval(() => {
-    if (dead) return;
+    if (dead || globalThis.__koopRush) return;
     const g = globalThis.__game, P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.shopsAt || !sr.collider?.kindAt) return;
     onTick?.(g);

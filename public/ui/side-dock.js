@@ -101,10 +101,11 @@ body.mb-touch #hud.xp #near{white-space:normal;overflow-wrap:anywhere}
     box-sizing:border-box;max-height:calc(100dvh - 238px - var(--mb-t,0px) - var(--mb-b,0px))
   }
   /* Override the expanded citizen HUD top inset in npc.css. Bottom stays fixed. */
-  body.mb-land:has(#npc-life-btn):has(#hud.xp #hud-me) #toast,
-  body.mb-land:has(#npc-life-btn):has(#hud.xp) #toast,
-  body.mb-land:has(#npc-life-btn):not(:has(#hud.xp)) :is(#toast,.nw-here){
-    top:auto!important;bottom:calc(4px + var(--mb-b,0px))!important;left:calc(144px + var(--mb-l,0px))!important;
+  /* 24차: 차, 비행 중 알림 자리(가운데 위, exploration.css)의 translateX(-50%)가 남아 왼쪽 화면 밖으로 나갔다. 그때는 이 자리를 쓰지 않는다 */
+  body.mb-land:has(#npc-life-btn):not(:has(#speed[style*="block"])):has(#hud.xp #hud-me) #toast,
+  body.mb-land:has(#npc-life-btn):not(:has(#speed[style*="block"])):has(#hud.xp) #toast,
+  body.mb-land:has(#npc-life-btn):not(:has(#speed[style*="block"])):not(:has(#hud.xp)) :is(#toast,.nw-here){
+    top:auto!important;bottom:calc(4px + var(--mb-b,0px))!important;left:calc(144px + var(--mb-l,0px))!important;transform:none!important;translate:none!important;
     max-width:min(420px,calc(100vw - 426px - var(--mb-l,0px) - var(--mb-r,0px)))!important;
     font-size:12px;line-height:1.28;padding:5px 10px
   }
@@ -184,8 +185,9 @@ function activityTray() {
   D.body.appendChild(tray);
   const update = () => {
     const n = list.querySelectorAll(':scope > .on').length;
-    count.textContent = String(n);
-    tray.hidden = n === 0;
+    // 23차: 놀이 카드 class가 바뀔 때마다(초당 1 ~ 2번) 같은 값을 다시 쓰던 것. 바뀔 때만 쓴다
+    if (count.textContent !== String(n)) count.textContent = String(n);
+    if (tray.hidden !== (n === 0)) tray.hidden = n === 0;
     if (!n || D.getElementById('journey-yut-board')?.classList.contains('on')) tray.open = false;
   };
   const watch = new MutationObserver(update);

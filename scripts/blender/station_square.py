@@ -1,10 +1,17 @@
 """Seoul Square. Run node scripts/gen-seoul-station-plaza.mjs --square-only.
-Blender 4.3, Pillow, DejaVu Sans Bold and gltfpack. The stock walls, walk
+Blender 4.3 or newer, Pillow, DejaVu Sans Bold and gltfpack. The stock walls, walk
 surface, shops, entrance behaviour and roof collision remain in the chunk.
 
 Station photographs, specifications and plan in docs/seoul-square.md.
 Only the west elevation receives the original light work. The LED pitch,
 tile colours, office occupancy and lobby details are visual estimates.
+
+Roof and rear from Esri World Imagery (north up, z19), looked at only: pale
+membrane, a long open plant enclosure in the same tile with two rows of small
+openings, chillers at its north end, a green floor, a dark panel field in the
+southwest corner, close vertical ribs with a tiled panel at every storey.
+Sizes and heights up there are estimates. The game extrudes the low rear annex
+to the full 81.9 m, so its walls get the same ribs instead of a blank block.
 """
 import json
 import math
@@ -17,9 +24,11 @@ import bpy
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path("public/models/heroes/seoul-square.glb")
-BAYS, SIDES = 50, 6
+BAYS, SIDES = 50, 12
 W, H = (BAYS + SIDES) * 16, 480
 TOP, BELT, FOOT = 77.5, 10.35, 4.66
+ROOF, COPING = 81.6, 83.25
+FLOOR = (TOP-BELT)/20
 
 
 def lights():
@@ -76,8 +85,11 @@ def office(d, n):
             d.rectangle((x+3, y, x+12, y+13), '#202329')
             glass = ['#606862', '#575f5d', '#49585c', '#3c494d'][j//5]
             d.rectangle((x+5, y+1, x+10, y+8), glass)
-            d.rectangle((x+5, y+10, x+10, y+12), '#6e6a5d')
-            d.line((x+5, y+10, x+10, y+10), '#817968')
+            # Tiled panel under each window, drawn on a real projecting strip.
+            d.rectangle((x, y+9, x+15, y+13), '#87553d')
+            d.line((x, y+9, x+15, y+9), '#b98d6f')
+            d.line((x, y+13, x+15, y+13), '#543426')
+            d.line((x, y+11, x+15, y+11), '#744732')
             d.line((x+10, y+1, x+10, y+8), '#77736a')
             if k < 9:
                 d.rectangle((x+5, y+1, x+9, y+1+k//2), '#9d9887')
@@ -96,11 +108,11 @@ def office(d, n):
 def clay(d, n):
     for i in range(8):
         x = i*32
-        d.rectangle((x, 282, x+31, 347), '#a85939')
+        d.rectangle((x, 282, x+31, 347), '#a56f54')
         for y in range(283, 348, 6):
-            d.line((x, y, x+31, y), '#8d4b32')
-        d.line((x, 282, x, 347), '#8e4c34')
-        d.rectangle((x+10, 295, x+20, 334), '#6d351f')
+            d.line((x, y, x+31, y), '#8a5a44')
+        d.line((x, 282, x, 347), '#8b5b45')
+        d.rectangle((x+10, 295, x+20, 334), '#5e4032')
         d.rectangle((x+11, 296, x+19, 334), '#1c2024')
         d.rectangle((x+13, 298, x+18, 332), '#465356' if i % 3 else '#7a807a')
         d.line((x+13, 298, x+13, 332), '#737676')
@@ -109,14 +121,22 @@ def clay(d, n):
         if i in (3, 6):
             n.rectangle((x+13, 310, x+18, 332), '#b19d7c' if i == 3 else '#709695')
 
-    # Extruded ceramic ribs. Fine transverse joints and a folded metal edge.
-    for i, col in enumerate(['#c7885b', '#c08055', '#78442d', '#9b5339']):
-        x = 328+i*24
-        d.rectangle((x, 282, x+23, 479), col)
-        d.line((x+2, 283, x+2, 479), '#e1b289' if i < 2 else '#bd8056')
-        for y in range(285, 479, 3):
-            d.line((x+2, y, x+21, y), '#b97d55' if i < 2 else '#79402e')
-
+    # Roof plant. Two fans, louvred case, chiller tube bank, dark panels.
+    d.rectangle((328, 282, 423, 479), '#8b908d')
+    for y in (284, 332):
+        d.rectangle((330, y, 375, y+45), '#a4a8a4')
+        d.ellipse((333, y+3, 372, y+42), '#54595a')
+        d.ellipse((336, y+6, 369, y+39), '#1d2021')
+        for i in range(6):
+            t = i*math.pi/3
+            d.line((352, y+22, 352+16*math.cos(t), y+22+16*math.sin(t)), '#7f8583', 3)
+    for y in range(286, 330, 4):
+        d.rectangle((382, y, 420, y+1), '#565b5a')
+    d.rectangle((330, 384, 420, 430), '#23303c')
+    for x in range(330, 421, 15):
+        d.line((x, 384, x, 430), '#75808a')
+    for y in range(384, 431, 23):
+        d.line((330, y, 420, y), '#75808a')
 
 def lobby(d, n):
     # Each bay has a cut-stone pier, faceted light ceiling, sky reflection,
@@ -199,37 +219,81 @@ def atlases(folder):
     office(d, n)
     clay(d, n)
     lobby(d, n)
-    d.rectangle((438, 284, 690, 325), '#90573e')
+    d.rectangle((438, 284, 690, 325), '#a9765a')
     font = ImageFont.truetype('DejaVuSans-Bold.ttf', 24)
     for brush, color in [(d, '#fff3da'), (n, '#fff2d8')]:
         brush.text((562, 305), 'SEOUL SQUARE', fill=color, font=font, anchor='mm')
-    for i, color in enumerate(['#ad6541', '#59372d', '#e0b088', '#352e27', '#cfa37a', '#c58760', '#c4bba7']):
-        d.rectangle((440+i*24, 335, 463+i*24, 364), color)
+    d.rectangle((536, 335, 559, 364), '#cfa37a')
     n.rectangle((536, 335, 559, 364), '#ffd59a')
-    d.rectangle((440, 370, 580, 466), '#573625')
-    for x in range(440, 581, 8):
-        d.line((x, 370, x, 466), '#ce8b60', 4)
+    d.rectangle((440, 370, 580, 466), '#94674f')
+    for x in range(442, 581, 4):
+        d.line((x, 370, x, 466), '#5c3e30', 2)
     for im, name in [(day, 'panes'), (night, 'crossing')]:
-        im.convert('P', palette=Image.Palette.ADAPTIVE, colors=48).save(folder/(name+'.png'), optimize=True)
+        im.convert('P', palette=Image.Palette.ADAPTIVE, colors=128).save(folder/(name+'.png'), optimize=True)
+
+
+LAMP = (542, 341, 553, 359)
+FAN, CASE, PANELS = (331, 285, 375, 329), (381, 285, 421, 329), (330, 384, 420, 430)
+
+
+def linear(h):
+    return tuple(((c/255+.055)/1.055)**2.4 if c > 10 else c/3295 for c in bytes.fromhex(h))
+
+
+# Tile, shade, sill, bronze, flashing, fascia, cut stone, ribs, roof finishes.
+TINTS = [linear(h) for h in ['a8694a', '66473a', 'cfb39a', '352e27', 'c4a88f', 'b07a5c', 'c4bba7',
+                             'ba8162', 'b07656', 'd2d1cb', '94928b', '57796a', '79503d']]
 
 
 def swatch(i):
-    x = 446 + 24*i
-    return x, 341, x+11, 359
+    return TINTS[i]
+
+
+def ceramic():
+    """A repeat of 2.4 m, tiles of 0.3 by 0.6 m in running courses."""
+    im = Image.new('L', (128, 128), 232)
+    d = ImageDraw.Draw(im)
+    for j in range(8):
+        for i in range(4):
+            x, y = i*32, j*16
+            d.rectangle((x, y, x+31, y+15), 228+(i*5+j*3+i*j) % 5*5)
+            d.line((x, y+15, x+31, y+15), 158)
+            d.line((x, y, x+31, y), 254)
+            d.line((x, y, x, y+15), 178)
+    return im.convert('P')
 
 
 class Batch:
     def __init__(self):
-        self.xyz, self.uv = [], []
+        self.xyz, self.uv, self.tint, self.faces = [], [], [], []
+
+    def tile(self, pts, tint):
+        # Courses stay level and continuous from one wall piece to the next.
+        a, b, c = pts[:3]
+        u, v = [b[i]-a[i] for i in range(3)], [c[i]-a[i] for i in range(3)]
+        n = u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]
+        size = math.hypot(n[0], n[1])
+        if size < abs(n[2]):
+            uv = [(x/2.4, y/2.4) for x, y, z in pts]
+        else:
+            uv = [((y*n[0]-x*n[1])/size/2.4, z/2.4) for x, y, z in pts]
+        k = math.floor(min(q[0] for q in uv)), math.floor(min(q[1] for q in uv))
+        self.uv += [(a-k[0], b-k[1]) for a, b in uv]
+        self.faces.append(tuple(range(len(self.xyz), len(self.xyz)+len(pts))))
+        self.xyz += pts
+        self.tint += [(*tint, 1)]*len(pts)
 
     def quad(self, pts, rect):
+        if len(rect) == 3:
+            return self.tile(pts, rect)
         l, top, r, bottom = rect
+        self.faces.append(tuple(range(len(self.xyz), len(self.xyz)+4)))
         self.xyz.extend(pts)
         self.uv.extend((x/W, 1-y/H) for x, y in [(l,bottom), (r,bottom), (r,top), (l,top)])
 
     def create(self, name, folder, lit):
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(self.xyz, [], [(i, i+1, i+2, i+3) for i in range(0, len(self.xyz), 4)])
+        mesh.from_pydata(self.xyz, [], self.faces)
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.collection.objects.link(obj)
         mat = bpy.data.materials.new(name)
@@ -241,12 +305,21 @@ class Batch:
         layer = mesh.uv_layers.new()
         for uv, item in zip(self.uv, layer.data):
             item.uv = uv
-        for tex, socket in [('panes', 'Base Color'), ('crossing', 'Emission Color')]:
-            if not lit and tex == 'crossing':
-                continue
+        for tex, socket in ([('panes', 'Base Color'), ('crossing', 'Emission Color')] if lit
+                            else [('ceramic', 'Base Color')]):
             n = nodes.new('ShaderNodeTexImage')
             n.image = bpy.data.images.load(str(folder/(tex+'.png')), check_existing=True)
-            mat.node_tree.links.new(n.outputs['Color'], p.inputs[socket])
+            out = n.outputs['Color']
+            if not lit:
+                mesh.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER').data.foreach_set(
+                    'color', [q for c in self.tint for q in c])
+                mix, vc = nodes.new('ShaderNodeMix'), nodes.new('ShaderNodeVertexColor')
+                mix.data_type, mix.blend_type, vc.layer_name = 'RGBA', 'MULTIPLY', 'Color'
+                mix.inputs['Factor'].default_value = 1
+                mat.node_tree.links.new(out, mix.inputs[6])
+                mat.node_tree.links.new(vc.outputs['Color'], mix.inputs[7])
+                out = mix.outputs[2]
+            mat.node_tree.links.new(out, p.inputs[socket])
         if lit:
             mat['receiveShadow'] = True
             p.inputs['Emission Strength'].default_value = 1
@@ -259,7 +332,8 @@ def elevation(a, b, bays, glass, stone, grade=None):
     dx, dz = b[0]-x, b[1]-z
     w = math.hypot(dx, dz)
     dx, dz = dx/w, dz/w
-    step = (w-1.68)/bays
+    edge = .84 if w > 5 else .1
+    step = (w-2*edge)/bays
 
     def point(u, y, relief):
         return x+dx*u-dz*relief, -z-dz*u-dx*relief, y
@@ -274,35 +348,36 @@ def elevation(a, b, bays, glass, stone, grade=None):
             k = (j+1) % 4
             stone.quad([p[j], p[k], q[k], q[j]], swatch(2 if j == 2 else 1))
 
-    def belt(y, h, d, color, base=.07, edges=(0,)):
-        # Shared external corners wrap back to their neighbouring return.
-        box(-d, w+d, y, h, d, color, base, edges)
-
-    # Deep ceramic returns, with continuous sill and head flashing closing
-    # the 50 slots. The upper crown remains below the physical roof.
+    # Deep ceramic returns. Bands round the whole outline close both ends.
     for i in range(bays+1):
-        u = .84+i*step
-        l = u-.25*step if i else -.35
-        r = u+.25*step if i < bays else w+.35
-        q, p = panel(l, r, BELT, TOP, .35), panel(l, r, BELT, TOP, .125)
-        u = 329+24*(i % 2)
-        stone.quad(q, (u, 284, u+21, 477))
+        u = edge+i*step
+        l = u-.25*step if i else -.35 if w > 5 else -.08
+        r = u+.25*step if i < bays else w+.35 if w > 5 else w+.08
+        q, p = panel(l, r, BELT, TOP, .38), panel(l, r, BELT, TOP, .125)
+        stone.quad(q, swatch(7+i % 2))
         for j, k in [(1, 2), (3, 0)]:
-            stone.quad([p[j], p[k], q[k], q[j]], (389, 295, 389, 295))
-    for start in range(0, bays, BAYS if grade else SIDES):
-        size = min(bays-start, BAYS if grade else SIDES)
+            stone.quad([p[j], p[k], q[k], q[j]], swatch(12))
+    size = BAYS if grade else SIDES
+    for start in range(0, bays, size):
+        n = min(bays-start, size)
         u = 0 if grade else 16*BAYS
-        l = .84+start*step
-        glass.quad(panel(l, l+size*step, BELT, TOP, .132), (u, .1, u+16*size, 279.8))
-    belt(TOP, 79.42, .36, 5)
-    belt(79.42, 79.73, .46, 2, .35, (0, 2))
-    belt(9.53, BELT, .39, 0)
-    belt(10.17, BELT, .45, 2, .125, (2,))
-    belt(FOOT, FOOT+.12, .23, 2, .073, (0, 2))
-    for start in range(0, bays, 8):
-        size = min(8, bays-start)
-        l, r = w*start/bays, w*(start+size)/bays
-        left, right = l if start else -.144, r if start+size < bays else w+.144
+        l = edge+start*step
+        r = l+n*step
+        glass.quad(panel(l, r, BELT, TOP, .132), (u, .1, u+16*n, 279.8))
+        if w < 5:
+            continue
+        # The panels carry their own row of the picture, so the light runs on.
+        for j in range(20):
+            y, h = TOP-FLOOR*(j+1), TOP-FLOOR*(j+9/14)
+            q, p = panel(l, r, y, h, .185), panel(l, r, y, h, .132)
+            glass.quad(q, (u, j*14+9.05, u+16*n, j*14+13.95))
+            glass.quad([q[3], q[2], p[2], p[3]], (u, j*14+9.05, u+16*n, j*14+9.45))
+            glass.quad([p[0], p[1], q[1], q[0]], (u, j*14+13.5, u+16*n, j*14+13.95))
+    low = max(1, round(w/2)) if not grade else bays
+    for start in range(0, low, 8):
+        size = min(8, low-start)
+        l, r = w*start/low, w*(start+size)/low
+        left, right = l if start else -.1, r if start+size < low else w+.1
         glass.quad(panel(left, right, FOOT, 9.53, .144), (0, 282, 32*size, 348))
         if grade:
             glass.quad(panel(l, r, -.16, FOOT, .083), (0, 282, 32*size, 348))
@@ -312,8 +387,8 @@ def elevation(a, b, bays, glass, stone, grade=None):
     # Central crown louvres and the two word labels on the west face.
     for i in range(2):
         u = w/2+(i-1)*34
-        stone.quad(panel(u, u+34, 77.93, 79.26, .395), (441, 375, 577, 463))
-    for l, r, y, h, depth in [(w-12, w-1, 77.91, 79.40, .42), (w/2-3.5, w/2+3.5, 9.45, 10.31, .46)]:
+        glass.quad(panel(u, u+34, 78.7, 81.1, .42), (441, 375, 577, 463))
+    for l, r, y, h, depth in [(w-17.5, w-1.5, 78.95, 80.9, .44), (w/2-3.5, w/2+3.5, 9.45, 10.31, .47)]:
         glass.quad(panel(l, r, y, h, depth), (451, 291, 673, 318))
 
     # Front-only arcade. A narrow clear strip behind all original sign
@@ -351,30 +426,113 @@ def elevation(a, b, bays, glass, stone, grade=None):
     # Folded soffit with a slim line of light on the bronze fascia.
     l, r = w*11.5/25, w*14.5/25
     box(l, r, -.41, -.16, 1.35, 1, .04, (0, 1, 2, 3))
-    glass.quad(panel(l+.12, r-.12, -.34, -.28, 1.362), swatch(4))
+    glass.quad(panel(l+.12, r-.12, -.34, -.28, 1.362), LAMP)
     for i in range(3):
         a, b = l+(r-l)*i/3, l+(r-l)*(i+1)/3
         glass.quad([point(a, -.42, .09), point(b, -.42, .09), point(b, -.42, 1.31),
                     point(a, -.42, 1.31)], (7, 355, 68, 377))
 
 
+def band(pts, y, h, d, back, color, under=True, top=True, inner=None):
+    """Mitred course round the outline. inner closes the back of the parapet."""
+    n = len(pts)
+
+    def corner(i, d):
+        (a, b), (x, z), (c, e) = pts[i-1], pts[i % n], pts[(i+1) % n]
+        lu, lv = math.hypot(x-a, z-b), math.hypot(c-x, e-z)
+        u, v = ((z-b)/lu, (a-x)/lu), ((e-z)/lv, (x-c)/lv)
+        k = max(.35, 1+u[0]*v[0]+u[1]*v[1])
+        return x+(u[0]+v[0])/k*d, z+(u[1]+v[1])/k*d
+
+    def at(q, y):
+        return q[0], -q[1], y
+
+    for i in range(n):
+        a, b, p, q = corner(i+1, d), corner(i, d), corner(i+1, back), corner(i, back)
+        stone.quad([at(a, y), at(b, y), at(b, h), at(a, h)], swatch(color))
+        if top:
+            stone.quad([at(a, h), at(b, h), at(q, h), at(p, h)], swatch(2))
+        if under:
+            stone.quad([at(p, y), at(q, y), at(b, y), at(a, y)], swatch(1))
+        if inner:
+            stone.quad([at(q, inner), at(p, inner), at(p, h), at(q, h)], swatch(9))
+
+
+def case(x0, x1, z0, z1, y, h, side, top):
+    c = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)]
+    for (a, b), (d, e) in zip(c, c[1:]+c[:1]):
+        q = [(a, -b, y), (d, -e, y), (d, -e, h), (a, -b, h)]
+        (glass if len(side) == 4 else stone).quad(q, side)
+    (glass if len(top) == 4 else stone).quad([(x, -z, h) for x, z in c], top)
+
+
+def roof(pts):
+    deck = [(pts[i][0], -pts[i][1], ROOF+.08) for i in (0, 36, 2, 1)]
+    stone.quad(deck, swatch(9))
+    rear = [(x, -z, ROOF+.08) for x, z in pts[2:36]]
+    stone.tile(rear[::-1], swatch(10))
+    # The slab keeps its own rear parapet where the lower annex begins.
+    case(-24.4, -23.9, -54.6, 43.7, ROOF, ROOF+1.1, swatch(5), swatch(2))
+
+    # Open plant enclosure. Outside tiled, two rows of small openings.
+    x0, x1, z0, z1, top, floor, t = -50, -35.5, -45.5, 33, ROOF+8.6, ROOF+6.6, .5
+    c, k = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)], [(x0+t, z1-t), (x1-t, z1-t), (x1-t, z0+t), (x0+t, z0+t)]
+    for i in range(4):
+        (a, b), (d, e), (f, g), (l, m) = c[i], c[(i+1) % 4], k[i], k[(i+1) % 4]
+        parts = 4 if i % 2 else 1
+        for j in range(parts):
+            p = [a+(d-a)*j/parts, b+(e-b)*j/parts]
+            q = [a+(d-a)*(j+1)/parts, b+(e-b)*(j+1)/parts]
+            for y in (ROOF, ROOF+4.3):
+                glass.quad([(p[0], -p[1], y), (q[0], -q[1], y), (q[0], -q[1], y+4.3), (p[0], -p[1], y+4.3)],
+                           (0, 282, 256 if parts > 1 else 192, 348))
+        stone.quad([(a, -b, top), (d, -e, top), (l, -m, top), (f, -g, top)], swatch(2))
+        stone.quad([(l, -m, floor), (f, -g, floor), (f, -g, top), (l, -m, top)], swatch(5))
+    stone.quad([(x, -z, floor) for x, z in k], swatch(11))
+    # Chillers fill the north end. Pipes and small condensers follow the west wall.
+    for i in range(4):
+        z = -42.5+i*6
+        case(-48.2, -37.4, z-2.5, z+2.5, floor, floor+2.5, CASE, swatch(10))
+        for x in (-45.4, -40.2):
+            case(x-2.2, x+2.2, z-2.2, z+2.2, floor+2.5, floor+3, swatch(10), FAN)
+    for i in range(9):
+        z = -17+i*2.9
+        case(-49.1, -46.9, z, z+1.7, floor, floor+1.5, CASE, FAN)
+    case(-43.5, -39, -2.5, 2, floor, floor+2.2, CASE, swatch(9))
+    # Dark panels tilt to the south in the open corner behind the west parapet.
+    for i in range(3):
+        z = 34.6+i*3.1
+        glass.quad([(-60, -z-2.5, ROOF+.35), (-45.5, -z-2.5, ROOF+.35), (-45.5, -z, ROOF+1.2), (-60, -z, ROOF+1.2)], PANELS)
+        stone.quad([(-45.5, -z, ROOF), (-60, -z, ROOF), (-60, -z, ROOF+1.2), (-45.5, -z, ROOF+1.2)], swatch(3))
+    case(-32, -28.4, -52.5, -48, ROOF, ROOF+2.8, swatch(5), swatch(4))
+
+
 def build():
+    global glass, stone
     pts, grade = map(json.loads, sys.argv[sys.argv.index('--')+1:])
     assert len(pts) == 37 and pts[0][1] - pts[1][1] > 100
     assert len(grade) == 51 and -10 < min(grade) <= max(grade) < -5
     bpy.ops.wm.read_factory_settings(use_empty=True)
     glass, stone = Batch(), Batch()
-    for i in [0, 1, 36]:
-        elevation(pts[(i+1) % len(pts)], pts[i], 19 if i else BAYS, glass, stone, None if i else grade)
+    for i in range(len(pts)):
+        a, b = pts[(i+1) % len(pts)], pts[i]
+        bays = BAYS if i == 0 else 19 if i in (1, 36) else max(1, round((math.dist(a, b)-1.68)/2))
+        elevation(a, b, bays, glass, stone, None if i else grade)
+    band(pts, FOOT, FOOT+.14, .23, .07, 2)
+    band(pts, 9.53, BELT, .44, .1, 5)
+    band(pts, TOP, 82.95, .4, .1, 5, top=False)
+    band(pts, 82.95, COPING, .5, -.6, 4, inner=ROOF)
+    roof(pts)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         atlases(folder)
+        ceramic().save(folder/'ceramic.png', optimize=True)
         glass.create('Seoul Square | glass', folder, True)
         stone.create('Seoul Square | clay', folder, False)
         raw = folder/'square.glb'
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format='GLB', export_yup=True,
                                   export_extras=True, export_image_format='AUTO')
-        subprocess.run(['node_modules/.bin/gltfpack', '-i', raw, '-o', OUT, '-cc', '-vp', '15', '-vt', '11', '-ke'], check=True)
+        subprocess.run(['node_modules/.bin/gltfpack', '-i', raw, '-o', OUT, '-cc', '-vp', '15', '-vt', '14', '-ke'], check=True)
         print('Seoul Square', OUT.stat().st_size, 'bytes,', (len(stone.xyz)+len(glass.xyz))//2, 'triangles')
 
 

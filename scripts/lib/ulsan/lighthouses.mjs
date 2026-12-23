@@ -1,6 +1,7 @@
 // Ganjeolgot and Ulgi lighthouses.
-import { lathe, slab, tube, walls, addBox, addPolyFrustum, edge, GLASS, GLOW } from '../leveled-kit.mjs';
+import { lathe, ribbon, slab, tube, walls, addBox, addPolyFrustum, edge, GLASS, GLOW } from '../leveled-kit.mjs';
 import { circle, grow, ringWall, ringRail, facet, opening, prism, TAU } from './shared.mjs';
+import { lettering } from '../r8-busan-b/jamo.mjs';
 
 const WHITE = 0xd8d6d0, OFF = 0xc9c7c0, GREY = 0x7d8488, GL = 0x7f9aa6, TILE = 0x5a6064, OFFS = Math.PI / 8;
 const oct = (r, cx = 0, cz = 0) => circle(cx, cz, r, 8, OFFS);
@@ -22,6 +23,12 @@ function lantern(L, cx, cz, y, r, h, { roof = WHITE, dome = null, bars = 8, lens
   lathe(b, cx, cz, [[.12 * r, top - .02], [.2 * r, top + .12 * r], [.2 * r, top + .24 * r], [0, top + .38 * r]], roof, { sides: 8 });
   tube(b, [[cx, top + .3 * r, cz], [cx, top + 1.05 * r, cz]], .03, GREY, { sides: 4 });
   return top + 1.05 * r;
+}
+
+/** Run fn, then move everything it added. */
+function moved(L, [dx, dy, dz], fn) {
+  const all = [...L.b.buckets, ...L.d.buckets], from = all.map(k => k.pos.length); fn();
+  all.forEach((k, n) => { for (let i = from[n]; i < k.pos.length; i += 3) { k.pos[i] += dx; k.pos[i + 1] += dy; k.pos[i + 2] += dz; } });
 }
 
 /** Gallery slab with moulded underside and rail. */
@@ -56,8 +63,9 @@ function hipRoof(L, q, y, h, o, hex = TILE) {
 
 export function ganjeolgot(L) {
   const { b, d } = L;
-  // The keepers' hall is one bent block (OSM outline); the tower stands in its elbow.
-  // Local metres from the tower foot.
+  // The keepers' hall is one bent block (OSM outline); the tower stands free on a
+  // round white base at its east end, the old lantern at the south end of the yard (seen in public aerial views).
+  // Local metres from the inner corner of the hall.
   const cor = [[-13.7, 1.3], [2, -12.1], [.4, -2.4], [-7.2, 1.9]];
   const E2 = [[2, -12.1], [17.6, -7.0], [13.4, .7], [.4, -2.4]];
   const west = [[-13.7, 1.3], [-7.2, 1.9], [-7.4, 13.6], [-14.7, 11.4]];
@@ -73,17 +81,24 @@ export function ganjeolgot(L) {
       }
       e.bar(d, 0, e.len, h - .35, h - .2, 0, .06, OFF);
     });
+    if (q === E2) { // flat roof garden behind a white parapet
+      const e = grow(q, .35), n = grow(q, -.5); ringWall(b, e, h, h + .75, WHITE); ringWall(b, n.slice().reverse(), h, h + .75, WHITE); slab(b, e, h, OFF, { down: true }); slab(b, e, h + .75, 0xe0ded8, { holes: [n] }); slab(b, n, h + .15, 0xa69b8a);
+      const c = [8.3, -5.6], g = grow(q, -.9).map(([x, z]) => [c[0] + (x - c[0]) * .72 - 1, c[1] + (z - c[1]) * .7 + .4]); prism(b, g, h + .15, h + .45, 0x8f8b80, { top: 0x6f7a47 }); continue;
+    }
     hipRoof(L, q, h, q === cor ? 2.3 : 1.7, .75);
   }
   // Tower: tapered octagon, 17 m to the lantern top.
+  moved(L, [20.8, -1.5, -1.3], () => {
   const tx = 0, tz = 0, prof = [[2.55, -4], [2.5, .6], [2.3, .9], [1.75, 11.2]];
   for (let k = 0; k + 1 < prof.length; k++) addPolyFrustum(b, { cx: tx, cz: tz, y0: prof[k][1], y1: prof[k + 1][1], r0: prof[k][0], r1: prof[k + 1][0], sides: 8, hex: k ? WHITE : 0xb9b6ad, capTop: false });
   for (const y of [4.6, 8]) { const r = 2.3 - (y - .9) / 10.3 * .55 + .05; addPolyFrustum(d, { cx: tx, cz: tz, y0: y, y1: y + .14, r0: r, r1: r - .01, sides: 8, hex: OFF }); }
+  lathe(b, tx, tz, [[5.6, -4], [5.6, .45], [5.4, .5], [4.3, .5], [4.3, 1], [4.15, 1.05], [2.4, 1.05]], 0xd2cfc7, { sides: 24 });
+  ringRail(d, tx, tz, 5.35, .5, 1, { n: 20, bars: 2, hex: WHITE });
   // Door to the south and small windows up the shaft.
   const south = facet(oct(2.32, tx, tz), 1);
-  opening(L, south, .42, south.len - .42, .55, 2.7, { hex: 0x55707e, bucket: 0, bars: 1 });
-  addBox(b, -1.1, 1.1, 2.95, 3.1, 1.9, 3.1, WHITE, 0, { bottom: true });
-  addBox(b, -1.3, 1.3, -3, .3, 1.9, 3.4, 0xa9a59b); addBox(b, -1.6, 1.6, -3, .15, 3.4, 3.8, 0xa9a59b);
+  opening(L, south, .42, south.len - .42, 1.08, 3, { hex: 0x55707e, bucket: 0, bars: 1 });
+  addBox(b, tx - 1.1, tx + 1.1, 3.25, 3.4, tz + 1.9, tz + 3.1, WHITE, 0, { bottom: true });
+  for (let i = 0; i < 3; i++) addBox(b, tx - 1.4, tx + 1.4, -3, .85 - i * .28, tz + 4 + i * .7, tz + 4.9 + i * .7, 0xb9b5ab);
   for (const [i, y] of [[1, 5.6], [5, 7.2], [1, 9], [7, 6.4], [3, 6.4]]) { const r = 2.3 - (y + .5 - .9) / 10.3 * .55 + .04, e = facet(oct(r, tx, tz), i); opening(L, e, e.len / 2 - .28, e.len / 2 + .28, y, y + 1.1, { bars: 0, cross: 1 }); }
   gallery(L, tx, tz, 11.6, 1.75, 2.7);
   addPolyFrustum(b, { cx: tx, cz: tz, y0: 11.62, y1: 12.9, r0: 1.5, r1: 1.5, sides: 8, hex: WHITE });
@@ -92,8 +107,10 @@ export function ganjeolgot(L) {
   lantern(L, tx, tz, 13.16, 1.12, 1.75, { roof: 0x6d7478, dome: [[1.5, .04], [1.56, .12], [1.12, .34], [.72, .62], [.38, .95], [.14, 1.18]] });
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; tube(d, [[1.56, .13], [1.12, .36], [.72, .64], [.38, .97], [.14, 1.2]].map(([k, v]) => at(tx, tz, k * 1.12, a, 14.93 + v * 1.12)), .04, 0x545a5e, { sides: 4 }); }
 
+  });
+
   // Old lantern of 1920, set down on an octagonal base south of the tower.
-  const ox = 13.5, oz = 15.5, oy = -.9;
+  const ox = -1.1, oz = 35.8, oy = 0;
   const base = oct(2.9, ox, oz);
   ringWall(b, grow(base, .2), oy - 3, oy + .3, 0xa29e94); slab(b, grow(base, .2), oy + .3, 0xb3afa5);
   ringWall(b, base, oy + .3, oy + 1.9, WHITE);
@@ -104,28 +121,32 @@ export function ganjeolgot(L) {
   for (let i = 0; i < 6; i++) addBox(b, ox - .8, ox + .8, oy - 2, oy + 2 - i * .32, oz + 2.95 + i * .3, oz + 3.25 + i * .3, 0xb3afa5);
   for (const s of [-.8, .8]) tube(d, [[ox + s, oy + 3, oz + 2.95], [ox + s, oy + 1.4, oz + 4.75]], .035, WHITE, { sides: 4 });
 
-  postbox(L, 54, 15, -11.1);
+  postbox(L, 59.7, 11.3, -11.8);
 }
 
-/** Wish postbox: 5 m high, 2.4 by 2 m, after an old street postbox. */
+/** Wish postbox: 5 m high, 2.4 by 2 m. Green body with a red barrel top, red letter recess and white lettering toward the land,
+ * by eye after https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7f26ffeb-6f49-449f-b4ad-18fee17be1eb (nothing stored, postal emblem left out). */
 function postbox(L, x, z, y) {
-  const { b, d } = L, RED = 0xa03a30, GREEN = 0x2f5b45, H = 5;
-  const R = (hx, hz, c) => [[x - hx + c, z - hz], [x + hx - c, z - hz], [x + hx, z - hz + c], [x + hx, z + hz - c], [x + hx - c, z + hz], [x - hx + c, z + hz], [x - hx, z + hz - c], [x - hx, z - hz + c]];
-  prism(b, R(2.6, 2.4, .3), y - 5, y + .25, 0x9f9b91); prism(b, R(1.35, 1.15, .12), y + .25, y + .6, 0x6d6d68);
-  prism(b, R(1.1, .9, .2), y + .6, y + 1.75, GREEN, { top: null });
-  prism(b, R(1.12, .92, .2), y + 1.75, y + H - .75, RED, { top: null });
-  prism(b, R(1.2, 1, .2), y + H - .75, y + H - .55, RED, { under: true });
-  // Rounded cap.
-  for (const [a, c, u, v] of [[1.2, 1, 0, .22], [1.02, .82, .22, .42], [.62, .42, .42, .55]]) {
-    const p = R(a, c, .2), q = R(a === 1.2 ? 1.02 : a === 1.02 ? .62 : .01, c === 1 ? .82 : c === .82 ? .42 : .01, a === .62 ? 0 : .2);
-    p.forEach((_, i) => { const j = (i + 1) % 8; b.pushQuad(0, [p[i][0], y + H - .55 + u, p[i][1]], [q[i][0], y + H - .55 + v, q[i][1]], [q[j][0], y + H - .55 + v, q[j][1]], [p[j][0], y + H - .55 + u, p[j][1]], RED); });
-  }
-  // Slot with a hood facing the sea, a door on the land side, blank plates.
-  const sea = edge([x + 1.12, z - .7], [x + 1.12, z + .7], 1), land = edge([x - 1.12, z - .7], [x - 1.12, z + .7], -1);
-  sea.quad(b, .2, 1.2, y + 3.25, y + 3.5, .02, 0x22201e); sea.bar(b, .1, 1.3, y + 3.5, y + 3.62, 0, .22, RED);
-  sea.quad(b, .25, 1.15, y + 2.1, y + 2.9, .03, 0xd4d0c4); sea.bar(d, .2, 1.2, y + 2.05, y + 2.1, 0, .07, 0x8b332b);
-  land.quad(b, .2, 1.2, y + .7, y + 2.6, .03, 0x7c5a43); land.quad(b, .25, 1.15, y + 2.95, y + 3.6, .03, 0xd4d0c4);
-  tube(d, [land.p(1.05, y + 1.5, .03), land.p(1.05, y + 1.5, .12), land.p(1.05, y + 1.8, .12)], .03, 0xb9b2a2, { sides: 4 });
+  const { b, d } = L, RED = 0x93262c, GREEN = 0x1f4a3a, H = 5, Y = y + .25, SP = Y + 3.72, INK = 0xdedcd2;
+  prism(b, [[x - 2.6, z - 2.6], [x + 2.6, z - 2.6], [x + 2.6, z + 2.6], [x - 2.6, z + 2.6]], y - 5, Y, 0x8f5a50);
+  // Local: u to the right seen from the land, o out of the front, so the front looks along -x.
+  const h = v => 1.2 + (SP - v) * .02, k = v => 1 + (SP - v) * .03, P = (u, v, o = 0) => [x - k(v) - o, v, z + u], S = (s, u, v, o = 0) => [x + u, v, z + s * (h(v) + o)];
+  const front = (B, u0, u1, v0, v1, o, hex) => B.pushQuad(0, P(u0, v0, o), P(u1, v0, o), P(u1, v1, o), P(u0, v1, o), hex, [-1, 0, 0]);
+  const a0 = Y + 2.62, a1 = Y + 3.38, W = .88;
+  b.pushQuad(0, P(-h(Y), Y), P(h(Y), Y), P(h(a0), a0), P(-h(a0), a0), GREEN, [-1, 0, 0]); front(b, -1.2, 1.2, a1, SP, 0, GREEN); for (const s of [-1, 1]) front(b, s * W, s * h(a0), a0, a1, 0, GREEN);
+  // Letter recess: sloping red back, sides, hood.
+  b.pushQuad(0, P(-W, a0), P(W, a0), P(W, a1, -.5), P(-W, a1, -.5), 0xa92b2e, [-1, .5, 0]); for (const s of [-1, 1]) b.pushTri(0, P(s * W, a0), P(s * W, a1), P(s * W, a1, -.5), RED); b.pushQuad(0, P(-W, a1), P(W, a1), P(W, a1, -.5), P(-W, a1, -.5), RED, [0, -1, 0]);
+  front(b, -1.24, 1.24, a1, a1 + .36, .12, GREEN); b.pushQuad(0, P(-1.24, a1, .12), P(1.24, a1, .12), P(1.24, a1), P(-1.24, a1), GREEN, [0, -1, 0]); b.pushQuad(0, P(-1.24, a1 + .36, .12), P(1.24, a1 + .36, .12), P(1.24, a1 + .36), P(-1.24, a1 + .36), GREEN, [0, 1, 0]);
+  b.pushQuad(0, [x + k(Y), Y, z - h(Y)], [x + k(Y), Y, z + h(Y)], [x + 1, SP, z + 1.2], [x + 1, SP, z - 1.2], GREEN, [1, 0, 0]);
+  for (const s of [-1, 1]) b.pushQuad(0, S(s, -k(Y), Y), S(s, k(Y), Y), S(s, 1, SP), S(s, -1, SP), GREEN, [0, 0, s]);
+  // Barrel top.
+  const n = 10, arc = i => { const a = i / n * Math.PI; return [x - Math.cos(a), SP + Math.sin(a) * (H + y - SP)]; };
+  for (let i = 0; i < n; i++) { const [p, v] = arc(i), [q, w] = arc(i + 1), m = (i + .5) / n * Math.PI; b.pushQuad(0, [p, v, z - 1.2], [p, v, z + 1.2], [q, w, z + 1.2], [q, w, z - 1.2], RED, [-Math.cos(m), Math.sin(m), 0]); for (const s of [-1, 1]) b.pushTri(0, [p, v, z + s * 1.2], [q, w, z + s * 1.2], [x, SP, z + s * 1.2], 0xa92b2e, [0, 0, s]); }
+  lettering(d, '간절곶 소망우체통', .19, (u, v) => P(u, a1 + .08 + v, .14), INK, { weight: .15 }); lettering(b, '우', .26, (u, v) => P(u - .62, Y + 1.5 + v, .02), INK); lettering(b, '편', .26, (u, v) => P(u + .62, Y + 1.5 + v, .02), INK);
+  for (const s of [-1, 1]) [...'간절곶소망우체통'].forEach((c, i) => lettering(d, c, .2, (u, v) => S(s, u * s, SP - .55 - i * .27 + v, .02), INK, { weight: .15 }));
+  // The word POST on the barrel front.
+  const T = [[[0, 0], [0, 1], [.6, 1], [.6, .5], [0, .5]], [[.1, 0], [0, .5], [.1, 1], [.55, 1], [.65, .5], [.55, 0], [.1, 0]], [[0, 0], [.6, 0], [.6, .5], [0, .5], [0, 1], [.6, 1]], [[0, 1], [.7, 1], [.35, 1], [.35, 0]]];
+  T.forEach((l, i) => { const at = ([u, v]) => { const g = (v * .28 + .2) / 1.28 * .9; return [x - Math.cos(g) - .02, SP + Math.sin(g) * (H + y - SP), z - .82 + i * .46 + u * .36]; }; for (let q = 0; q + 1 < l.length; q++) { const e = l[q], f = l[q + 1], up = Math.abs(e[0] - f[0]) < .2; ribbon(d, [at(e), at(f)], .04, INK, { across: up ? [0, 0, 1] : [.4, .9, 0] }); } });
 }
 
 export function ulgi(L) {
@@ -144,39 +165,74 @@ export function ulgi(L) {
   // Raised ribs on the eight corners carry the candlestick lines.
   for (let i = 0; i < 8; i++) { const a = OFFS + i / 8 * TAU; tube(b, prof.map(([r, y]) => at(0, 0, r + .02, a, y)), .11, 0xe0ded8, { sides: 5 }); }
   for (const [i, y, r] of [[5, 6.6, 2.1], [1, 6.6, 2.1], [5, 9.6, 1.86], [1, 9.6, 1.86], [3, 12.2, 1.74], [7, 12.2, 1.74]]) { const e = facet(ring(r + .04), i); opening(L, e, e.len / 2 - .26, e.len / 2 + .26, y, y + 1.2, { bars: 0, cross: 1 }); }
-  gallery(L, 0, 0, 17.4, 2.5, 3.1);
+  gallery(L, 0, 0, 17.4, 2.5, 3.1, { rail: 0x3a3f42 });
   addPolyFrustum(b, { y0: 17.4, y1: 19, r0: 1.7, r1: 1.7, sides: 8, hex: WHITE });
   const door = facet(ring(1.72), 5); opening(L, door, .3, door.len - .3, 17.5, 18.85, { hex: 0x5b6b72, bucket: 0, bars: 0 });
-  gallery(L, 0, 0, 19.15, 1.7, 2.25, { h: .9, posts: 8 });
+  gallery(L, 0, 0, 19.15, 1.7, 2.25, { h: .9, posts: 8, rail: 0x3a3f42 });
   lantern(L, 0, 0, 19.2, 1.3, 2.05, { roof: WHITE });
   ringRail(d, 0, 0, 5.05, 4.25, 1, { n: 20, bars: 2, hex: WHITE });
 
-  // Old tower of 1906: porch, two stage octagon, double gallery and a dome.
-  const cx = -45.3, cz = 0, y = 4.8;
-  prism(b, oct(2.75, cx, cz), y - 5, y + .3, 0xa39e93);
-  const q = oct(2.1, cx, cz);
-  addPolyFrustum(b, { cx, cz, y0: y + .3, y1: y + .62, r0: 2.32, r1: 2.32, sides: 8, hex: OFF });
-  addPolyFrustum(b, { cx, cz, y0: y + .62, y1: y + 3, r0: 2.1, r1: 1.95, sides: 8, hex: WHITE, capTop: false });
-  for (const i of [1, 3, 7]) { const e = facet(q, i); opening(L, e, e.len / 2 - .33, e.len / 2 + .33, y + 1.1, y + 2.3, { bars: 1, cross: 1 }); }
-  for (let i = 0; i < 8; i++) { const a = OFFS + i / 8 * TAU; tube(d, [at(cx, cz, 2.1, a, y + .62), at(cx, cz, 1.95, a, y + 3)], .07, 0xe0ded8, { sides: 4 }); }
-  gallery(L, cx, cz, y + 3.3, 1.95, 2.4, { h: .8 });
-  addPolyFrustum(b, { cx, cz, y0: y + 3.3, y1: y + 4.5, r0: 1.4, r1: 1.32, sides: 8, hex: WHITE, capTop: false });
-  gallery(L, cx, cz, y + 4.7, 1.32, 1.75, { h: .7, posts: 8 });
-  lantern(L, cx, cz, y + 4.75, .92, 1.15, { roof: WHITE });
-  // Entrance porch on the south, the downhill side, with a small gable and steps.
-  const px = 1.15, z0 = cz + 3.4, z1 = cz + 1.8;
-  addBox(b, cx - px, cx + px, y - 3, y + .3, z1, z0 + .2, 0xa39e93); addBox(b, cx - px, cx + px, y + .3, y + 2.6, z1, z0, WHITE, 0, { top: false });
-  b.pushTri(0, [cx - px, y + 2.6, z0], [cx + px, y + 2.6, z0], [cx, y + 3.25, z0], WHITE);
-  for (const s of [-1, 1]) b.pushQuad(0, [cx + s * (px + .15), y + 2.52, z0 + .18], [cx, y + 3.3, z0 + .18], [cx, y + 3.3, z1], [cx + s * (px + .15), y + 2.52, z1], 0xc4c2ba, [s * .5, .85, 0]);
-  opening(L, edge([cx - px, z0], [cx + px, z0], -1), .62, 1.68, y + .35, y + 2.2, { hex: 0x4d5a50, bucket: 0, bars: 1 });
-  for (let i = 0; i < 6; i++) addBox(b, cx - 1, cx + 1, y - 3, y + .15 - i * .17, z0 + .2 + i * .3, z0 + .5 + i * .3, 0xb0aca2);
-  // Low white yard wall around the old tower, gate gap to the south.
-  // Each side follows the slope of the hill top.
-  const seg = (p, q, h) => {
-    const P = v => [cx + v[0], cz + v[1]], e = edge(P(p), P(q), 1), top = y + 1 + h;
-    for (const w of [e, edge(P(p), P(q), -1)]) w.quad(b, 0, w.len, y - 5, top, .12, 0xcbc8c0);
-    e.bar(b, -.2, e.len + .2, top, top + .14, -.2, .2, 0x8e8f8c); e.quad(b, -.2, e.len + .2, top, top + .14, -.2, 0x8e8f8c);
+  oldTower(L, -45.3, 0, 4.8);
+}
+
+/** Old tower of 1906, raised in 1972: battered octagon, moulded gallery, slimmer upper stage, dark rails and a
+ * barrel roofed porch to the south-west. Proportions from a visitor photo (Korea Tourism Organization, not stored):
+ * https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=3a402a2b-0784-4804-84f4-21d4dd7218c2 */
+function oldTower(L, cx, cz, y) {
+  const { b, d } = L, RAIL = 0x2b2e30, SHADE = 0xcdcac2, DOOR = 0xc3c1b9;
+  const ring = r => oct(r, cx, cz), tier = (y0, y1, r0, r1, hex = WHITE) => addPolyFrustum(b, { cx, cz, y0: y + y0, y1: y + y1, r0, r1, sides: 8, hex, capTop: false });
+  // Round lawn with a brick edge and a grass bank that meets the slope.
+  lathe(b, cx, cz, [[7.4, y - 2.2], [4.75, y + .06]], 0x7f7d57, { sides: 32 }); lathe(b, cx, cz, [[4.75, y + .06], [4.3, y + .08]], 0x9c6a5b, { sides: 32 }); slab(b, circle(cx, cz, 4.3, 32), y + .08, 0x7c7c55);
+  tier(-3, .42, 1.9, 1.88); tier(.42, .5, 1.88, 1.74); tier(.5, 3.62, 1.74, 1.56); tier(3.62, 3.7, 1.62, 1.62, SHADE); tier(3.7, 3.98, 1.62, 1.8); tier(3.98, 4.04, 1.85, 1.85, SHADE);
+  const deck = (h, r0, r1, posts) => {
+    tier(h - .42, h - .16, r0, r1 - .03); tier(h - .16, h, r1, r1); slab(b, ring(r1), y + h, 0xb7b5ad);
+    const q = ring(r1 - .1);
+    for (let i = 0; i < 8; i++) {
+      const p = q[i], c = q[(i + 1) % 8], on = (t, u) => [p[0] + (c[0] - p[0]) * t, y + h + u, p[1] + (c[1] - p[1]) * t], side = [(c[0] - p[0]), 0, (c[1] - p[1])].map(v => v / Math.hypot(c[0] - p[0], c[1] - p[1]));
+      tube(b, [on(0, .95), on(1, .95)], .022, RAIL, { sides: 4 }); tube(d, [on(0, .1), on(1, .1)], .014, RAIL, { sides: 4 });
+      for (let k = 0; k < posts; k++) { const main = k % (posts / 2) === 0; if (main) tube(b, [on(k / posts, 0), on(k / posts, 1)], .024, RAIL, { sides: 4 }); else d.pushQuad(0, ...[[-1, 0], [-1, .95], [1, .95], [1, 0]].map(([m, u]) => on(k / posts, u).map((v, n) => v + side[n] * m * .011)), RAIL); }
+    }
   };
-  seg([-6.6, -6.6], [6.6, -6.6], 1.4); seg([6.6, -6.6], [6.6, 6.6], .6); seg([6.6, 6.6], [1.6, 6.6], -.4); seg([-1.6, 6.6], [-6.6, 6.6], 0); seg([-6.6, 6.6], [-6.6, -6.6], 1.2);
-  for (const s of [-1.6, 1.6]) addBox(b, cx + s - .28, cx + s + .28, y - 4, y + 1.3, cz + 6.32, cz + 6.88, WHITE);
+  deck(4.45, 1.8, 2.12, 8); tier(4.45, 6.37, 1.24, 1.2); deck(6.78, 1.2, 1.62, 6);
+  for (const [i, u0, u1, h0, h1] of [[3, .32, .75, 4.5, 5.35], [3, .5, .66, 5.75, 6], [6, .4, .56, 5.75, 6]]) { const e = facet(ring(1.225), i); opening(L, e, u0 * e.len, u1 * e.len, y + h0, y + h1, { hex: 0x33393c, bucket: 0, frame: WHITE, t: .04, o: .03, bars: 0 }); }
+  // Lantern: low white wall, tall dark panes, a deep plain cornice, shallow dome, pierced ball and a wind vane.
+  lathe(b, cx, cz, [[.76, y + 6.78], [.76, y + 7.14]], WHITE, { sides: 16 }); lathe(b, cx, cz, [[.74, y + 7.14], [.74, y + 7.86]], 0x55666e, { sides: 16, bucket: GLASS });
+  lathe(b, cx, cz, [[.46, y + 7.2], [.46, y + 7.72]], 0xf0dda8, { sides: 12, bucket: GLOW });
+  for (let i = 0; i < 8; i++) tube(b, [at(cx, cz, .75, i / 8 * TAU, y + 7.14), at(cx, cz, .75, i / 8 * TAU, y + 7.86)], .022, WHITE, { sides: 4 });
+  { const q = circle(cx, cz, .775, 16); b.pushQuad(0, ...[[9, 6.82], [9, 7.42], [10, 7.42], [10, 6.82]].map(([i, h]) => [q[i][0], y + h, q[i][1]]), 0x2f3537); }
+  lathe(b, cx, cz, [[.78, y + 7.84], [.86, y + 7.88], [.86, y + 8.06], [.82, y + 8.1], [.7, y + 8.24], [.44, y + 8.38], [.19, y + 8.45], [.17, y + 8.56]], WHITE, { sides: 20 });
+  lathe(b, cx, cz, [[.17, y + 8.56], [.205, y + 8.66], [.17, y + 8.79], [.06, y + 8.86], [0, y + 8.87]], OFF, { sides: 10 });
+  for (let i = 0; i < 10; i++) { const p = at(cx, cz, .2, i / 10 * TAU, y + 8.62), k = .02, t = [-Math.sin(i / 10 * TAU) * k, 0, Math.cos(i / 10 * TAU) * k]; d.pushQuad(0, ...[[-1, -k], [-1, k], [1, k], [1, -k]].map(([m, h]) => [p[0] + t[0] * m, p[1] + h, p[2] + t[2] * m]), 0x3a3f41); }
+  tube(b, [[cx, y + 8.8, cz], [cx, y + 9.5, cz]], .018, GREY, { sides: 4 }); for (const a of [0, Math.PI / 2]) tube(d, [at(cx, cz, .26, a, y + 9.1), at(cx, cz, -.26, a, y + 9.1)], .012, GREY, { sides: 4 });
+
+  // Porch. u runs outward to the south-west, v to the side.
+  const c = Math.SQRT1_2, P = (u, h, v) => [cx + (-u - v) * c, y + h, cz + (u - v) * c], box = (B, u0, u1, h0, h1, v0, v1, hex) => {
+    for (const [v, n] of [[v0, -1], [v1, 1]]) B.pushQuad(0, P(u0, h0, v), P(u0, h1, v), P(u1, h1, v), P(u1, h0, v), hex, [-n * c, 0, -n * c]);
+    B.pushQuad(0, P(u1, h0, v0), P(u1, h1, v0), P(u1, h1, v1), P(u1, h0, v1), hex, [-c, 0, c]); B.pushQuad(0, P(u0, h1, v0), P(u1, h1, v0), P(u1, h1, v1), P(u0, h1, v1), hex, [0, 1, 0]);
+  };
+  const U = 3.05, W = .84, S = 2.02, face = (B, u, h0, h1, v0, v1, hex) => B.pushQuad(0, P(u, h0, v0), P(u, h1, v0), P(u, h1, v1), P(u, h0, v1), hex, [-c, 0, c]);
+  box(b, 1.4, U + .06, -2, .3, -W - .06, W + .06, WHITE); box(b, 1.4, U - .16, .3, S, -W, W, WHITE);
+  box(b, 1.4, U + .05, S - .1, S, -W - .05, W + .05, WHITE); for (const s of [-1, 1]) box(b, U - .16, U, .3, S - .1, s > 0 ? W - .27 : -W, s > 0 ? W : -W + .27, WHITE);
+  // Doorway: two leaves, frieze over it, then the recessed arch with a dark plate.
+  face(b, U - .13, .14, 1.72, -W + .27, W - .27, DOOR); face(b, U - .1, 1.72, S - .1, -W + .27, W - .27, OFF); face(b, U - .12, .3, 1.72, -.012, .012, 0x8f8d86);
+  for (const s of [-1, 1]) { face(d, U - .115, .4, .9, s * .3 - .19, s * .3 + .19, WHITE); face(d, U - .115, 1, 1.64, s * .3 - .19, s * .3 + .19, WHITE); face(d, U + .012, .45, 1.78, s * (W - .135) - .07, s * (W - .135) + .07, 0xc9c6be); }
+  face(b, U - .13, S, S + .04, -.6, .6, SHADE); face(b, U - .09, S + .22, S + .42, -.15, .15, 0x2d3130); face(d, U + .06, 1.66, 1.8, .6, .82, 0x2d3130);
+  const M = 14, arc = (r, k) => { const a = k / M * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r]; };
+  for (let k = 0; k < M; k++) {
+    const q = (u, r, i) => { const [v, h] = arc(r, i); return P(u, S + h, v); }, mid = arc(1, k + .5), n = [-mid[0] * c, mid[1], -mid[0] * c];
+    b.pushQuad(0, q(1.25, W + .02, k), q(U + .05, W + .02, k), q(U + .05, W + .02, k + 1), q(1.25, W + .02, k + 1), WHITE, n);
+    b.pushQuad(0, q(U + .05, .56, k), q(U + .05, W + .02, k), q(U + .05, W + .02, k + 1), q(U + .05, .56, k + 1), WHITE, [-c, 0, c]);
+    b.pushQuad(0, q(U + .05, .56, k), q(U - .12, .56, k), q(U - .12, .56, k + 1), q(U + .05, .56, k + 1), SHADE, n.map(v => -v));
+    b.pushTri(0, P(U - .12, S, 0), q(U - .12, .56, k), q(U - .12, .56, k + 1), OFF, [-c, 0, c]);
+    for (const r of [.61, .79]) if (k > 0 && k < M - 1) d.pushQuad(0, q(U + .062, r, k), q(U + .062, r + .015, k), q(U + .062, r + .015, k + 1), q(U + .062, r, k + 1), 0xaeaba3, [-c, 0, c]);
+  }
+  face(d, U + .08, S + .62, S + .79, -.09, .09, WHITE);
+  // Sash window on each side of the porch.
+  for (const s of [-1, 1]) {
+    const w = (B, u0, u1, h0, h1, o, hex, k = 0) => B.pushQuad(k, P(u0, h0, s * (W + o)), P(u0, h1, s * (W + o)), P(u1, h1, s * (W + o)), P(u1, h0, s * (W + o)), hex, [-s * c, 0, -s * c]);
+    w(b, 2.12, 2.62, .7, 1.68, .008, WHITE); w(b, 2.17, 2.57, .76, 1.62, .015, 0x4b5a60, GLASS); for (const h of [.97, 1.18, 1.4]) w(d, 2.17, 2.57, h, h + .025, .022, WHITE); w(d, 2.36, 2.385, .76, 1.62, .022, WHITE); box(d, 2.08, 2.66, .64, .7, s > 0 ? W : -W - .06, s > 0 ? W + .06 : -W, WHITE);
+  }
+  for (const [u, h] of [[3.2, .16], [3.5, 0]]) box(b, 2.9, u + .3, -.6, h, -W, W, 0xb0aca2);
+  // Red bench on the lawn, as in the photo.
+  { const Q = (u, v) => [u, v]; for (const [u, h0, h1] of [[2.7, .42, .47], [2.66, .55, .95]]) box(b, u, u + (h0 < .5 ? .42 : .04), h0, h1, ...Q(1.55, 2.95), 0x9c4c43); for (const v of [1.6, 2.86]) box(d, 2.7, 3.1, .06, .42, v, v + .05, RAIL); }
 }

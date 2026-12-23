@@ -238,7 +238,7 @@ function createRide(G, toast, traffic, trip) {
     V.set(me.x, foot, me.z).applyMatrix4(group.matrix); st.pos.set(V.x, V.y, V.z); st.yaw = seated ? yaw : st.camYaw + PI;
     trip.spot = { x: me.x, z: me.z, seated: !!seated, door: seated ? null : doorAt(me.x, me.z)?.id || null, out };
 
-    const N = typeof G.npc === 'function' ? G.npc() : G.npc, g = N?.busSeat;
+    const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0, g = N?.busSeat;
     // "자리 양보하기" on the ride card: the passenger takes the seat the player was on
     if (g?.guided && g !== given) { given = g; const s = seated; if (s) { rise(); crew.give(s, { id: g.id, uid: g.id, age: 74 }); } }
     crew.step(dt, doors, inside && !seated ? me : null); people(N, inside);
@@ -261,7 +261,7 @@ function createRide(G, toast, traffic, trip) {
   function end() {
     if (over) return; over = true; if (ride?.trip === trip) ride = null;
     trip.cabin = null; trip.cabinInside = false; globalThis.__keyClaims?.delete(mine); removeEventListener('keydown', press); panel.remove(); D.body.classList.remove('bus-inside');
-    if (st.airView === view) st.airView = null; const N = typeof G.npc === 'function' ? G.npc() : G.npc; if (N && guests && N.guests === guests) N.guests = [];
+    if (st.airView === view) st.airView = null; const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0; if (N && guests && N.guests === guests) N.guests = [];
     scene.remove(group); for (const t of trash) t.dispose?.();
     if (traffic.busTrip !== trip) { const p = G.getPerson?.(); if (p) p.visible = st.mode !== 'drive'; st.camPitch = max(-.6, min(.5, st.camPitch)); }
   }

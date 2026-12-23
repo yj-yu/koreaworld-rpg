@@ -1,0 +1,19 @@
+{
+  "id": "obs-geoje-panorama",
+  "kind": "landmark",
+  "name": "Geoje Panorama Observatory (거제 파노라마 케이블카 전망대)",
+  "files": [
+    "models/heroes/obs-geoje-panorama.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6164,
+    34.7841
+  ],
+  "notes": "Upper station and roof lookout of the 1.56 km cable car on Nojasan, 565 m (https://www.telltrip.com/domestic-travel/geoje-panorama-cable-car/, https://news-wa.com/article/travel/tour-korea/2026/10/26/20261026500014). The building is not in OpenStreetMap: its plan, heights, facade and exact spot on the ridge are estimated. Moved about 970 m from the valley to the ridge top read from the terrain data."
+}

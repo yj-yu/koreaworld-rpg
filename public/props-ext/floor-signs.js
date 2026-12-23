@@ -309,7 +309,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
 
   async function tick() {
     const G = game(), st = G?.streamer, P = G?.camera?.position;
-    if (dead || job || !P || !st?.shopsAt || !st.collider?.byChunk) return;
+    if (dead || job || globalThis.__koopRush || !P || !st?.shopsAt || !st.collider?.byChunk) return;
     // Rebuild after 60 m of travel, or when signs or modelled blocks near the camera change.
     const px = Math.round(P.x / 60) * 60, pz = Math.round(P.z / 60) * 60, near = [];
     for (let tx = Math.floor((px - RANGE) / 500); tx <= Math.floor((px + RANGE) / 500); tx++) for (let tz = Math.floor((pz - RANGE) / 500); tz <= Math.floor((pz + RANGE) / 500); tz++) {

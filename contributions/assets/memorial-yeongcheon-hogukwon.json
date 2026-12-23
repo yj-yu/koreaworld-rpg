@@ -1,0 +1,19 @@
+{
+  "id": "memorial-yeongcheon-hogukwon",
+  "kind": "landmark",
+  "name": "Yeongcheon National Cemetery (국립영천호국원)",
+  "files": [
+    "models/heroes/memorial-yeongcheon-hogukwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.113521,
+    35.981063
+  ],
+  "notes": "Tower height, angel and soldier reliefs and the gate from https://mpva.go.kr/ycnc/contents.do?key=470. Plan of square, gate, paved way, plaza and tower follows aerial views (Esri World Imagery, viewed only). Tower outline, figures, gate details, levels, paving and lamps are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "arts-daegu-culture",
+  "kind": "landmark",
+  "name": "Daegu Culture and Arts Center (대구문화예술회관)",
+  "files": [
+    "models/heroes/arts-daegu-culture.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.55884,
+    35.844477
+  ],
+  "notes": "Rebuilt from an aerial view (Esri World Imagery, looked at only): roof outlines, green flat roofs, glass skylights, solar panels, hexagon rooms and the folded roof planes of the concert hall. Heights, windows and entrances are estimated."
+}

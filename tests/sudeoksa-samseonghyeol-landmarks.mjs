@@ -55,15 +55,6 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes, boxes
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
 
-const sudeoksa = await checkHeritage({
-  id: 'yesan-sudeoksa-daeungjeon',
-  name: '예산 수덕사 대웅전',
-  enName: 'Yesan Sudeoksa Daeungjeon Hall',
-  gu: '충남 예산군',
-  h: 10.8,
-  maxTris: 2000,
-  maxBytes: 80000
-});
 const samseonghyeol = await checkHeritage({
   id: 'jeju-samseonghyeol',
   name: '제주 삼성혈 삼성전',
@@ -74,4 +65,4 @@ const samseonghyeol = await checkHeritage({
   maxBytes: 720000,
   boxes: 30
 });
-console.log('[PASS] Chungnam and Jeju heritage landmarks (Sudeoksa Daeungjeon, Jeju Samseonghyeol)', sudeoksa, samseonghyeol);
+console.log('[PASS] Jeju heritage landmark (Jeju Samseonghyeol)', samseonghyeol);

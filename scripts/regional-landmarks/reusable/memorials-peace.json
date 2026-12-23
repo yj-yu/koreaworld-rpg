@@ -50,7 +50,12 @@
     }
   ],
   "own": {
-    "memorial-busan-un-cemetery": "national-cemetery-gate"
+    "memorial-busan-un-cemetery": "national-cemetery-gate",
+    "memorial-chilgok-dabudong": "history-memorial-hall",
+    "memorial-geoje-pow-park": "history-memorial-hall",
+    "memorial-yeongcheon-hogukwon": "national-cemetery-gate",
+    "memorial-tongyeong-hansan": "history-memorial-hall",
+    "memorial-sancheong-hogukwon": "national-cemetery-gate"
   },
   "landmarks": [
     {
@@ -115,70 +120,6 @@
       "i18n": {
         "국립대전현충원": "Daejeon National Cemetery",
         "대전 유성구": "Yuseong-gu, Daejeon"
-      }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "national-cemetery-gate",
-      "hero": {
-        "id": "memorial-yeongcheon-hogukwon",
-        "name": "국립영천호국원",
-        "gu": "경북 영천시",
-        "lat": 36.01978,
-        "lon": 129.01941,
-        "h": 16,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 177.9,
-      "meta": {
-        "id": "memorial-yeongcheon-hogukwon",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
-        "ry": 0.2,
-        "scale": 1,
-        "coll": [
-          [
-            -19,
-            -4.5,
-            -7.5,
-            2.5,
-            16
-          ],
-          [
-            4.5,
-            19,
-            -7.5,
-            2.5,
-            16
-          ],
-          [
-            -2.2,
-            2.2,
-            6.5,
-            9.5,
-            2.4
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.01978,
-        129.01941,
-        28,
-        "기념공원 평화전망대 국립영천호국원"
-      ],
-      "i18n": {
-        "국립영천호국원": "Yeongcheon National Cemetery",
-        "경북 영천시": "Yeongcheon, Gyeongbuk"
       }
     },
     {
@@ -313,70 +254,6 @@
       "category": "memorials-peace",
       "variant": "national-cemetery-gate",
       "hero": {
-        "id": "memorial-sancheong-hogukwon",
-        "name": "국립산청호국원",
-        "gu": "경남 산청군",
-        "lat": 35.2914,
-        "lon": 127.9497,
-        "h": 15.68,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 60.11,
-      "meta": {
-        "id": "memorial-sancheong-hogukwon",
-        "r": 28,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
-        "ry": -0.3,
-        "scale": 0.98,
-        "coll": [
-          [
-            -18.62,
-            -4.41,
-            -7.35,
-            2.45,
-            15.68
-          ],
-          [
-            4.41,
-            18.62,
-            -7.35,
-            2.45,
-            15.68
-          ],
-          [
-            -2.16,
-            2.16,
-            6.37,
-            9.31,
-            2.35
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.2914,
-        127.9497,
-        28,
-        "기념공원 평화전망대 국립산청호국원"
-      ],
-      "i18n": {
-        "국립산청호국원": "Sancheong National Cemetery",
-        "경남 산청군": "Sancheong, Gyeongnam"
-      }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "national-cemetery-gate",
-      "hero": {
         "id": "memorial-goesan-hogukwon",
         "name": "국립괴산호국원",
         "gu": "충북 괴산군",
@@ -435,120 +312,6 @@
       "i18n": {
         "국립괴산호국원": "Goesan National Cemetery",
         "충북 괴산군": "Goesan, Chungbuk"
-      }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "history-memorial-hall",
-      "hero": {
-        "id": "memorial-geoje-pow-park",
-        "name": "거제 포로수용소 유적공원",
-        "gu": "경남 거제시",
-        "lat": 34.8805,
-        "lon": 128.6272,
-        "h": 17.85,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 17.59,
-      "meta": {
-        "id": "memorial-geoje-pow-park",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
-        "ry": -0.2,
-        "scale": 1.02,
-        "coll": [
-          [
-            -18.36,
-            18.36,
-            -11.22,
-            2.55,
-            15.81
-          ],
-          [
-            -2.86,
-            2.86,
-            8.16,
-            12.75,
-            17.85
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.8805,
-        128.6272,
-        28,
-        "기념공원 평화전망대 거제 포로수용소 유적공원"
-      ],
-      "i18n": {
-        "거제 포로수용소 유적공원": "Geoje POW Camp Historic Park",
-        "경남 거제시": "Geoje, Gyeongnam"
-      }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "history-memorial-hall",
-      "hero": {
-        "id": "memorial-chilgok-dabudong",
-        "name": "칠곡 다부동 전적기념관",
-        "gu": "경북 칠곡군",
-        "lat": 36.02958,
-        "lon": 128.45824,
-        "h": 17.5,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 429.39,
-      "meta": {
-        "id": "memorial-chilgok-dabudong",
-        "r": 28,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
-        "ry": 0.35,
-        "scale": 1,
-        "coll": [
-          [
-            -18,
-            18,
-            -11,
-            2.5,
-            15.5
-          ],
-          [
-            -2.8,
-            2.8,
-            8,
-            12.5,
-            17.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.02958,
-        128.45824,
-        28,
-        "기념공원 평화전망대 칠곡 다부동 전적기념관"
-      ],
-      "i18n": {
-        "칠곡 다부동 전적기념관": "Chilgok Dabudong War Memorial Museum",
-        "경북 칠곡군": "Chilgok, Gyeongbuk"
       }
     },
     {
@@ -948,63 +711,6 @@
       "i18n": {
         "예산 윤봉길의사기념관": "Yesan Yun Bong-gil Memorial Hall",
         "충남 예산군": "Yesan, Chungnam"
-      }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "history-memorial-hall",
-      "hero": {
-        "id": "memorial-tongyeong-hansan",
-        "name": "통영 한산대첩광장",
-        "gu": "경남 통영시",
-        "lat": 34.84294,
-        "lon": 128.44039,
-        "h": 17.85,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 4,
-      "meta": {
-        "id": "memorial-tongyeong-hansan",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
-        "ry": -0.3,
-        "scale": 1.02,
-        "coll": [
-          [
-            -18.36,
-            18.36,
-            -11.22,
-            2.55,
-            15.81
-          ],
-          [
-            -2.86,
-            2.86,
-            8.16,
-            12.75,
-            17.85
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.84294,
-        128.44039,
-        28,
-        "기념공원 평화전망대 통영 한산대첩광장"
-      ],
-      "i18n": {
-        "통영 한산대첩광장": "Tongyeong Hansan Victory Square",
-        "경남 통영시": "Tongyeong, Gyeongnam"
       }
     }
   ]

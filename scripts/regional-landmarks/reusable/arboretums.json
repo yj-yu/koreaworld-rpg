@@ -50,7 +50,10 @@
     }
   ],
   "own": {
-    "arboretum-geoje-jungle": "dome"
+    "arboretum-geoje-jungle": "dome",
+    "arboretum-baekdudaegan": "forest",
+    "arboretum-daegu": "korean",
+    "arboretum-gyeongnam": "korean"
   },
   "landmarks": [
     {
@@ -176,63 +179,6 @@
     },
     {
       "category": "arboretum",
-      "variant": "forest",
-      "hero": {
-        "id": "arboretum-baekdudaegan",
-        "name": "국립백두대간수목원",
-        "gu": "경북 봉화군",
-        "lat": 36.9896,
-        "lon": 128.795,
-        "h": 10.53,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 790.83,
-      "meta": {
-        "id": "arboretum-baekdudaegan",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-arboretum-forest.glb",
-        "ry": 0.72,
-        "scale": 1.05,
-        "coll": [
-          [
-            -16.17,
-            2.31,
-            -11.13,
-            0.42,
-            10.53
-          ],
-          [
-            -10.82,
-            -7.25,
-            9.97,
-            12.29,
-            2.31
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.9896,
-        128.795,
-        26,
-        "수목원 국립백두대간수목원"
-      ],
-      "i18n": {
-        "국립백두대간수목원": "Baekdudaegan National Arboretum",
-        "경북 봉화군": "Bonghwa, Gyeongbuk"
-      }
-    },
-    {
-      "category": "arboretum",
       "variant": "korean",
       "hero": {
         "id": "arboretum-morning-calm",
@@ -350,70 +296,6 @@
       "i18n": {
         "태안 천리포수목원": "Chollipo Arboretum",
         "충남 태안군": "Taean, Chungnam"
-      }
-    },
-    {
-      "category": "arboretum",
-      "variant": "korean",
-      "hero": {
-        "id": "arboretum-daegu",
-        "name": "대구수목원",
-        "gu": "대구 달서구",
-        "lat": 35.8006,
-        "lon": 128.5229,
-        "h": 10.5,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 80.98,
-      "meta": {
-        "id": "arboretum-daegu",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-arboretum-korean.glb",
-        "ry": 0.54,
-        "scale": 1,
-        "coll": [
-          [
-            -13,
-            -0.6,
-            -12.1,
-            -2.5,
-            10.5
-          ],
-          [
-            -20.2,
-            0.5,
-            -14.1,
-            -13.5,
-            1.9
-          ],
-          [
-            4.9,
-            20.2,
-            -14.1,
-            -13.5,
-            1.9
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.8006,
-        128.5229,
-        26,
-        "수목원 대구수목원"
-      ],
-      "i18n": {
-        "대구수목원": "Daegu Arboretum",
-        "대구 달서구": "Dalseo-gu, Daegu"
       }
     },
     {
@@ -599,70 +481,6 @@
       "i18n": {
         "춘천 제이드가든 수목원": "Jade Garden Arboretum",
         "강원 춘천시": "Chuncheon, Gangwon"
-      }
-    },
-    {
-      "category": "arboretum",
-      "variant": "korean",
-      "hero": {
-        "id": "arboretum-gyeongnam",
-        "name": "경상남도수목원",
-        "gu": "경남 진주시",
-        "lat": 35.161,
-        "lon": 128.2921,
-        "h": 10.71,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 33.94,
-      "meta": {
-        "id": "arboretum-gyeongnam",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-arboretum-korean.glb",
-        "ry": -1.45,
-        "scale": 1.02,
-        "coll": [
-          [
-            -13.26,
-            -0.61,
-            -12.34,
-            -2.55,
-            10.71
-          ],
-          [
-            -20.6,
-            0.51,
-            -14.38,
-            -13.77,
-            1.94
-          ],
-          [
-            5,
-            20.6,
-            -14.38,
-            -13.77,
-            1.94
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.161,
-        128.2921,
-        26,
-        "수목원 경상남도수목원"
-      ],
-      "i18n": {
-        "경상남도수목원": "Gyeongsangnam-do Arboretum",
-        "경남 진주시": "Jinju, Gyeongnam"
       }
     },
     {

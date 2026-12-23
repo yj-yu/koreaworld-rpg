@@ -663,7 +663,7 @@ export function createAlleyLife({ THREE }, scene) {
   // continues on the next frame. Recheck ownership before each slice.
   function pump() {
     raf = 0;
-    if (dead) return;
+    if (dead || globalThis.__koopRush) return; // the timer below wakes it again
     const g = G(), P = g?.st?.pos, st = g?.streamer;
     if (!P || !st?.roadsOfChunk || !st.collider?.byChunk || !g.heightAt) return;
     lamp ||= scene.getObjectByName?.('streetlight-pools') || null;

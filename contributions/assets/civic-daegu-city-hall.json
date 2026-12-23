@@ -1,0 +1,19 @@
+{
+  "id": "civic-daegu-city-hall",
+  "kind": "landmark",
+  "name": "Daegu Metropolitan City Hall Sangyeok (대구광역시청 산격청사)",
+  "files": [
+    "models/heroes/civic-daegu-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.60065,
+    35.89249
+  ],
+  "notes": "Plan of the former provincial office from OpenStreetMap contributors (ODbL). Four floors, entrance tower, porch, brick stair bays, colours and window rhythm are estimated from general knowledge of the building. The disc on the tower is blank."
+}

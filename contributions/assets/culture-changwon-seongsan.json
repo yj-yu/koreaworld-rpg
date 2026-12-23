@@ -1,0 +1,19 @@
+{
+  "id": "culture-changwon-seongsan",
+  "kind": "landmark",
+  "name": "Changwon Seongsan Art Hall (창원 성산아트홀)",
+  "files": [
+    "models/heroes/culture-changwon-seongsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.68362,
+    35.23005
+  ],
+  "notes": "Position from https://info.koreacharts.com/tour/130244/contents.html, outline and top height from the map footprint (ODbL). The stage tower, roof slope, glass lobby front, materials, colours and lights are estimated."
+}

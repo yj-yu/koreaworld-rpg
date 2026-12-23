@@ -1,0 +1,19 @@
+{
+  "id": "toll-busan-nopo",
+  "kind": "landmark",
+  "name": "Busan Tollgate (부산요금소)",
+  "files": [
+    "models/heroes/toll-busan-nopo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.106311,
+    35.278981
+  ],
+  "notes": "Original geometry by scripts/gen-r5-tollgates-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Canopy outline from OpenStreetMap contributors (ODbL). Estimated: heights, edge profile, islands, gantries."
+}

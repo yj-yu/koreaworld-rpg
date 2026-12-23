@@ -96,118 +96,6 @@
     {
       "variant": "arcade",
       "hero": {
-        "id": "busan-bujeon-market",
-        "name": "부산 부전마켓타운",
-        "gu": "부산 부산진구",
-        "lat": 35.1631,
-        "lon": 129.06165,
-        "h": 10.61,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 23.05,
-      "meta": {
-        "id": "busan-bujeon-market",
-        "r": 14,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-arcade.glb",
-        "ry": 1.52,
-        "scale": 1.04,
-        "coll": [
-          [
-            -9.05,
-            -3.9,
-            -7.59,
-            5.3,
-            9.57
-          ],
-          [
-            3.9,
-            9.05,
-            -7.59,
-            5.3,
-            9.57
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.1631,
-        129.06165,
-        14,
-        "전통시장 부산 부전마켓타운"
-      ],
-      "i18n": {
-        "부산 부전마켓타운": "Busan Bujeon Market",
-        "부산 부산진구": "Busanjin-gu, Busan"
-      }
-    },
-    {
-      "variant": "hanok-gate",
-      "hero": {
-        "id": "daegu-chilseong-market",
-        "name": "대구 칠성종합시장",
-        "gu": "대구 북구",
-        "lat": 35.87685,
-        "lon": 128.6012,
-        "h": 9.69,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 41.8,
-      "meta": {
-        "id": "daegu-chilseong-market",
-        "r": 13,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-hanok-gate.glb",
-        "ry": -1.48,
-        "scale": 1.02,
-        "coll": [
-          [
-            -8.77,
-            -3.62,
-            -6.32,
-            4.18,
-            8.67
-          ],
-          [
-            3.62,
-            8.77,
-            -6.32,
-            4.18,
-            8.67
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.87685,
-        128.6012,
-        13,
-        "전통시장 대구 칠성종합시장"
-      ],
-      "i18n": {
-        "대구 칠성종합시장": "Daegu Chilseong Market",
-        "대구 북구": "Buk-gu, Daegu"
-      }
-    },
-    {
-      "variant": "arcade",
-      "hero": {
         "id": "incheon-sinpo-market",
         "name": "인천 신포국제시장",
         "gu": "인천 중구",
@@ -371,62 +259,6 @@
       "i18n": {
         "대전 중앙시장": "Daejeon Jungang Market",
         "대전 동구": "Dong-gu, Daejeon"
-      }
-    },
-    {
-      "variant": "arcade",
-      "hero": {
-        "id": "ulsan-sinjeong-market",
-        "name": "울산 신정시장",
-        "gu": "울산 남구",
-        "lat": 35.5419,
-        "lon": 129.3106,
-        "h": 9.79,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 16.61,
-      "meta": {
-        "id": "ulsan-sinjeong-market",
-        "r": 13,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-arcade.glb",
-        "ry": -1.12,
-        "scale": 0.96,
-        "coll": [
-          [
-            -8.35,
-            -3.6,
-            -7.01,
-            4.9,
-            8.83
-          ],
-          [
-            3.6,
-            8.35,
-            -7.01,
-            4.9,
-            8.83
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.5419,
-        129.3106,
-        13,
-        "전통시장 울산 신정시장"
-      ],
-      "i18n": {
-        "울산 신정시장": "Ulsan Sinjeong Market",
-        "울산 남구": "Nam-gu, Ulsan"
       }
     },
     {
@@ -708,62 +540,6 @@
         "청주 육거리종합시장": "Cheongju Yukgeori Traditional Market",
         "충북 청주시": "Cheongju, Chungbuk"
       }
-    },
-    {
-      "variant": "hanok-gate",
-      "hero": {
-        "id": "andong-gu-market",
-        "name": "안동 구시장",
-        "gu": "경북 안동시",
-        "lat": 36.56465,
-        "lon": 128.72705,
-        "h": 9.12,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 95.07,
-      "meta": {
-        "id": "andong-gu-market",
-        "r": 12,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-hanok-gate.glb",
-        "ry": 2.84,
-        "scale": 0.96,
-        "coll": [
-          [
-            -8.26,
-            -3.41,
-            -5.95,
-            3.94,
-            8.16
-          ],
-          [
-            3.41,
-            8.26,
-            -5.95,
-            3.94,
-            8.16
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        36.56465,
-        128.72705,
-        13,
-        "전통시장 안동 구시장"
-      ],
-      "i18n": {
-        "안동 구시장": "Andong Gu Traditional Market",
-        "경북 안동시": "Andong, Gyeongbuk"
-      }
     }
   ],
   "own": {
@@ -771,6 +547,10 @@
     "busan-jagalchi-market": "seafood",
     "daegu-seomun-market": "arcade",
     "pohang-jukdo-market": "seafood",
-    "tongyeong-jungang-market": "seafood"
+    "tongyeong-jungang-market": "seafood",
+    "busan-bujeon-market": "arcade",
+    "daegu-chilseong-market": "hanok-gate",
+    "ulsan-sinjeong-market": "arcade",
+    "andong-gu-market": "hanok-gate"
   }
 }

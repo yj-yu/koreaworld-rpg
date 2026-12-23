@@ -1,0 +1,19 @@
+{
+  "id": "civic-cheonan-city-hall",
+  "kind": "landmark",
+  "name": "Cheonan City Hall (천안시청)",
+  "files": [
+    "models/heroes/civic-cheonan-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.11406,
+    36.81496
+  ],
+  "notes": "Outlines of tower, long north range, court block, round hall, west wing and east block come from the mapped buildings (OpenStreetMap via Overture, ODbL), the tower height of about 40 m too. Position and outline compared with satellite imagery: long white range along the north with an open pergola, round hall at the north-west corner, west wing with a lower part on the court, tower with horizontal lines on its court side and a landing circle on the roof, low range with roof gardens to the south, brick paved court. In the oblique picture the tower roof stands about 27 m east of its foot, the model follows the foot. The council building and the auditorium stand beside the main building (https://namu.wiki/w/%EC%B2%9C%EC%95%88%EC%8B%9C%EC%B2%AD). Estimated: heights of the lower parts, number of storeys, all facades that a picture from above does not show, position of the name."
+}

@@ -11,6 +11,7 @@ import { PNG } from 'pngjs';
 
 const ROOT = process.cwd();
 const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const { WORLD_STATIC } = await import('../scripts/lib/world-static.mjs'); // landmark list (towers)
 const KS = await import('../src/korea-stream.js');
 const { decodeTerrainTile } = await import('../src/chunk-decode.js');
 const man = JSON.parse(rd('public/chunks/manifest.json')), O = man.origin, xz = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
@@ -18,7 +19,9 @@ const DS1 = xz(35.8698, 128.5952), YONG = xz(35.1008, 129.0326);
 const tx = Math.floor(DS1[0] / 1000), tz = Math.floor(DS1[1] / 1000);
 // bumps: [x, z, radius m, height m]; a cosine dome, like a dense city block in the radar surface
 const SEAM = [(tx + 1) * 1000, DS1[1] + 150], HILL = [DS1[0] - 450, DS1[1] + 520];
-const bumps = [[...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
+const HALL = xz(36.3504, 127.3845);
+const DURYU = (l => xz(l.lat, l.lon))(WORLD_STATIC.heroLandmarks.find(l => l.id === 'daegu-83-tower'));
+const bumps = [[...HALL, 75, 27], [...DURYU, 75, 60], [...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
 const ground = (x, z) => {
   let h = 50;
   for (const [bx, bz, r, a] of bumps) { const d = Math.hypot(x - bx, z - bz); if (d < r) h += a * .5 * (1 + Math.cos(Math.PI * d / r)); }
@@ -84,6 +87,22 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
   const t = await tile(Math.floor(YONG[0] / 1000), Math.floor(YONG[1] / 1000)), h = hAt(t, ...YONG);
   assert.ok(h > ground(...YONG) - 1, `Yongdusan mound kept: ${h.toFixed(1)} vs ${ground(...YONG).toFixed(1)}`);
   console.log(`[PASS] 4. Busan Yongdusan (hilly overview) keeps the same mound (${h.toFixed(1)} m)`);
+}
+// 4b. Daejeon City Hall: the mound of the tower is cut on the park cells beside it too
+{
+  let left = 0, park = 0;
+  for (let dz = -100; dz <= 100; dz += 10) for (let dx = -100; dx <= 100; dx += 10) {
+    const x = HALL[0] + dx, z = HALL[1] + dz, t = await tile(Math.floor(x / 1000), Math.floor(z / 1000)), c = cAt(t, x, z);
+    if (c === 3) continue; if (!KS.BUMP_COV.has(c)) park++; left = Math.max(left, hAt(t, x, z) - 50);
+  }
+  assert.ok(left < 6, `mound left beside the tower: ${left.toFixed(1)} m of 27 m`);
+  console.log(`[PASS] 4b. Daejeon City Hall mound cut to ${left.toFixed(1)} m, ${park} park cells within 100 m`);
+}
+// 4c. Daegu 83 Tower stands on a real wooded hill (Duryusan): its hill stays
+{
+  const t = await tile(Math.floor(DURYU[0] / 1000), Math.floor(DURYU[1] / 1000)), h = hAt(t, ...DURYU);
+  assert.ok(h > ground(...DURYU) - 5, `Duryusan kept: ${h.toFixed(1)} vs ${ground(...DURYU).toFixed(1)}`);
+  console.log(`[PASS] 4c. Daegu 83 Tower keeps its hill (${h.toFixed(1)} m)`);
 }
 // 5. wiring: the DEM box is widened by BUMP_M, the cut is applied after the OSM land use and water passes, at most BUMP_MAX
 {

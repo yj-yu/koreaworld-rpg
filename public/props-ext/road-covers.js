@@ -350,7 +350,7 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
     const k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + (sr.committedCount >> 3);
-    if (k === key) return;
+    if (k === key || globalThis.__koopRush) return;
     key = k; lastP = { x: P.x, z: P.z };
     if (!rebuild(P.x, P.z)) key = '';
   }, 1000);

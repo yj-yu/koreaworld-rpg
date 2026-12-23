@@ -27,6 +27,7 @@ import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, 
 import { CullGPU } from './gpu.js';
 import { regroup, split } from '../../clusters.js';
 import { asyncPipelines } from './async-pipelines.js';
+import { COVERS, coverOf } from './cover.js';
 
 const ATTRIBUTES = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 // Bytes sent per frame. A tile of a dense district is about 2 MiB.
@@ -65,6 +66,7 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
     enabled: true, occlusion: true,
     tiny: .5,          // pixels: smaller clusters are left out
     bigOccluder: 96,   // pixels: large walls hide things even if they were not seen the frame before
+    cover: true,       // walls and glass write their depth first, so that hidden pixels cost nothing (cover.js)
     depthScale: 1,     // occluder depth size against the picture. Lower it on slow devices.
   };
   const pools = new Map(), pages = [], pending = new Set();
@@ -157,6 +159,24 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
       // The shadow map is drawn in the middle of drawing the first object that receives it. Put its lists back.
       onAfterRender() { geometry.setIndirect(outer.pop()); geometry.setIndex(outer.pop()); },
     });
+    // Told when the wall can really be seen in a picture. One whose shader is still being built must not hide what is behind it.
+    const drawn = new WeakSet();
+    if (COVERS.has(pool.name)) mesh.onReady = context => {
+      drawn.add(context);
+      if (mesh.children.length || pool.cover === null) return;
+      if (!(pool.cover ||= coverOf(pool.name, pool.material, renderer))) return;
+      const cover = new Mesh(geometry, pool.cover), last = [];
+      Object.assign(cover, {
+        name: 'cover ' + pool.name, frustumCulled: false, castShadow: false, receiveShadow: false, renderOrder: -1e6, raycast() {},
+        onBeforeRender(r, s, camera) {
+          const p = options.cover && camera.isPerspectiveCamera && !s.overrideMaterial && drawn.has(r._currentRenderContext) && gpu.views.get(camera)?.pages.get(page);
+          last.push(geometry.index, geometry.indirect);
+          geometry.setIndex(p ? p.indexAttribute : none.index); geometry.setIndirect(p ? p.argsAttribute : none.args);
+        },
+        onAfterRender() { geometry.setIndirect(last.pop()); geometry.setIndex(last.pop()); },
+      });
+      mesh.add(cover);
+    };
     root.add(mesh); pages.push(page); pool.pages.push(page);
     return page;
   }

@@ -1,9 +1,9 @@
-// Geoje Jungle Dome: half an egg of triangular panes on the mapped outline. x east, z south.
+// Geoje Jungle Dome: half an egg of triangular panes on its outline from the air. x east, z south.
 import { createLeveled, addBox, addStrut, tube, slab, surface, walls, hexToLinear, GLASS, GLOW, mulberry32 } from '../leveled-kit.mjs';
 import { placedL, plate, lamp, lampPost } from './kit.mjs';
 
-// Outline from the map (metres from its centre), swept as a radius by angle.
-const OUT = [[35.3, 112.9], [27.3, 112.6], [22.4, 115.2], [11.6, 126.6], [4.8, 147.2], [6.7, 169.8], [9.8, 181.2], [13.1, 190.1], [22.1, 198], [27.6, 198.3], [37.1, 194.5], [44.8, 181.2], [54.1, 150.1], [53.1, 137.7], [46.7, 122.1]].map(([x, z]) => [x - 29.3, z - 155.4]);
+// Outline seen from the air: blunt north end, tapering south, about 60 by 90 m. Metres from its centre.
+const OUT = [[-2.1, -41.3], [11.7, -39.6], [22.0, -32.1], [28.1, -21.2], [29.3, -8.6], [27.8, 4.0], [24.3, 16.6], [18.6, 28.1], [10.6, 39.0], [4.8, 44.2], [-2.1, 45.9], [-9.0, 43.0], [-17.0, 35.0], [-23.3, 24.7], [-27.3, 12.0], [-29.0, -2.9], [-28.5, -16.6], [-23.9, -28.1], [-14.7, -37.9]];
 const TAU = Math.PI * 2, H = 29.6;
 const cast = a => { // ray from the centre to the outline
   const c = Math.cos(a), s = Math.sin(a);
@@ -17,7 +17,7 @@ export const domeRing = (n, k = 1) => Array.from({ length: n }, (_, i) => { cons
 
 export function jungleDome() {
   const L = createLeveled({ seed: 5, glass: { rough: .12, metal: .3 }, emissive: [.8, .95, .62] }), { b, d } = L, rng = mulberry32(9);
-  const y0 = 1.1, F = 26;
+  const y0 = 1.1, F = 23;
   // Direction on the half sphere to the shell: steep near the ground, rounder on top.
   const shell = ([x, y, z], grow = 0) => {
     const a = Math.atan2(z, x), h = Math.min(1, Math.hypot(x, z)), e = Math.asin(Math.min(1, Math.max(0, y)));
@@ -49,7 +49,7 @@ export function jungleDome() {
   }
   // Concrete kerb wall, steel ring beam and a planted gravel strip.
   walls(domeRing(48, 1.045), e => { e.quad(b, 0, e.len, -3, .95, 0, 0xb3aea3); e.bar(b, 0, e.len, .95, 1.2, -.7, .06, 0xd3d6d4); e.quad(d, 0, e.len, .08, .3, .02, 0x7e7a72); });
-  // Entrance hall at the south end, exit lobby on the east side.
+  // Entrance hall on the east side with its pale forecourt, small exit lobby to the south-west.
   const lobby = (a, w, dep, h) => {
     const r = radius(a), P = placedL(L, { x: Math.cos(a) * r, z: Math.sin(a) * r, ry: Math.PI / 2 - a }), hw = w / 2;
     addBox(P.b, -hw, hw, -3, .12, -5, dep + 1.8, 0xb4b0a6);
@@ -64,12 +64,14 @@ export function jungleDome() {
     addBox(P.b, -hw + .5, hw - .5, 2.75, 2.95, dep - .48, dep - .42, 0xf2f0d0, GLOW);
     for (const s of [-1, 0, 1]) lamp(P, s * hw * .6, h - .12, dep + .5, .8, .08, .25, 0xf2f0d0);
   };
-  lobby(Math.PI * .5 + .06, 9, 6.5, 4.4); lobby(-.12, 6, 3.5, 3.6);
+  lobby(-.2, 9, 4.5, 4.4); lobby(2.05, 6, 3, 3.6);
+  const court = [[25.6, -38.4], [32.2, -40.2], [53.4, -23.6], [52.2, -19.5], [45.1, -20.1], [43.3, -6.5], [31, -5.5], [30.2, -20]]; slab(b, court, .1, 0xc4bfb4); walls(court, e => e.quad(b, 0, e.len, -1.5, .1, 0, 0xa7a297));
+  for (let k = 1; k < 7; k++) d.pushQuad(0, [30.5, .11, -38 + k * 4.6], [30.5, .11, -37.9 + k * 4.6], [45, .11, -34.4 + k * 4.6 * .9], [45, .11, -34.5 + k * 4.6 * .9], 0x99948a, [0, 1, 0]);
   // Opening vents near the crown and the lightning rod.
   for (let k = 0; k < 14; k++) { const a = k / 14 * TAU + .1, e = 1.02, v = q => shell([Math.cos(q[0]) * Math.cos(q[1]), Math.sin(q[1]), Math.sin(q[0]) * Math.cos(q[1])], q[2]);
     const p = [[a - .09, e, .35], [a + .09, e, .35], [a + .09, e + .09, .1], [a - .09, e + .09, .1]].map(v); d.pushQuad(GLASS, p[3], p[2], p[1], p[0], 0xa9c9d2); for (let i = 0; i < 4; i++) addStrut(d, p[i], p[(i + 1) % 4], .05, 0xd3d6d4); }
   tube(d, [[0, H - .1, 0], [0, H + 1.2, 0]], .04, 0xaab0b2, { sides: 4 });
   // Path lights around the kerb.
-  domeRing(20, 1.12).forEach(([x, z], i) => { if (i === 5 || i === 0) return; addBox(b, x - .07, x + .07, -.6, .75, z - .07, z + .07, 0x4a5258); addBox(b, x - .08, x + .08, .75, .95, z - .08, z + .08, 0xf2f0d0, GLOW); });
+  domeRing(20, 1.12).forEach(([x, z], i) => { if (i === 6 || i === 7 || i === 19 || i === 0 || (x > 24 && z < -4)) return; addBox(b, x - .07, x + .07, -.6, .75, z - .07, z + .07, 0x4a5258); addBox(b, x - .08, x + .08, .75, .95, z - .08, z + .08, 0xf2f0d0, GLOW); });
   return L;
 }

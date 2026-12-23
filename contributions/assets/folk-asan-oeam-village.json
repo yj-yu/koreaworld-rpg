@@ -1,0 +1,19 @@
+{
+  "id": "folk-asan-oeam-village",
+  "kind": "landmark",
+  "name": "Oeam Folk Village, Asan (아산 외암민속마을)",
+  "files": [
+    "models/heroes/folk-asan-oeam-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.016,
+    36.73055
+  ],
+  "notes": "Geonjae house in the middle of Oeam village stands for the whole village, with field stone walls and one thatched servants house. Published: walled compound with gate range, five by two bay hipped and gabled men's hall with a raised open room at its west end, L-shaped women's hall, storehouses, family shrine, garden with pond, stone bridge and pines, thatched house outside the wall (https://encykorea.aks.ac.kr/Article/E0034329, https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%95%84%EC%82%B0_%EC%99%B8%EC%95%94%EB%A7%88%EC%9D%84_%EA%B1%B4%EC%9E%AC%EA%B3%A0%ED%83%9D). The L plan and main wing bays of 2.45, 2.25, 2.32 and 2.32 m of the thatched house are measured in https://koreascience.kr/article/JAKO201809258121170.pdf. The village has about 60 old houses and 5.3 km of stone walls (https://brunch.co.kr/@6fe5671e95844e0/596). The house faces south-west and closes a square court (E0034329). Position and outline compared with satellite imagery: men's hall range, side wing, north-west range, L-shaped women's hall, storehouse beside the way in, small shrine at the rear, thatched L-shaped house to the north and the lane in the east and south. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=84b9830c-9145-48ed-b9ec-37036b98874a): ochre clay walls between dark timber, dark lattice doors, white lime plugs in the tile ends, low field stone base. Which roof is which hall is inferred from the published description. The gate range under the trees could not be seen and is left out, a gap in the wall stands for it. Walls under the trees, garden, inner plans and heights are estimates."
+}

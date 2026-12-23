@@ -1,0 +1,19 @@
+{
+  "id": "fort-pohang-janggi-eupseong",
+  "kind": "landmark",
+  "name": "Pohang Janggi Eupseong Fortress (포항 장기읍성)",
+  "files": [
+    "models/heroes/fort-pohang-janggi-eupseong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.488821,
+    35.896304
+  ],
+  "notes": "East gate stretch of the Janggi walled town. Line of the wall, the two bastions, the remains of the half round outer wall and the road gap follow aerial imagery (viewed only); wall height of about 3.5 m: Encyclopedia of Korean Culture. Ground from the public DEM. Stone courses, bank, stairs and the outer wall height are estimated."
+}

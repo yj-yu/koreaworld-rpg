@@ -178,7 +178,9 @@ assert.equal(catalog.catalog, 'reusable-kr-resorts-forests');
 assert.equal(catalog.batch, 'reusable-kr-resorts-forests');
 assert.equal(catalog.testFile, 'tests/reusable-kr-resorts-forests.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'resorts-forests.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `resorts-forests.json: expected 18 sites, got ${catalog.landmarks.length}`);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.equal(catalog.landmarks.length + own.length, 18, `resorts-forests.json: expected 18 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -287,6 +289,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
+for (const variant of own) variantCounts[variant]++;
 assert.equal(variantCounts.ski, 8, `expected 8 ski resorts, got ${variantCounts.ski}`);
 assert.equal(variantCounts.forest, 5, `expected 5 recreation forests, got ${variantCounts.forest}`);
 assert.equal(variantCounts.hotspring, 5, `expected 5 hot spring parks, got ${variantCounts.hotspring}`);

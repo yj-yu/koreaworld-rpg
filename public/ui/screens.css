@@ -18,6 +18,10 @@ body.explore .world .world-head {
   display: flex; align-items: center; border-bottom: var(--rule); z-index: 2; color: #f5f9ff;
 }
 .world-head strong { font-size: clamp(20px,2vw,30px); font-weight: 820; letter-spacing: -.04em; display: flex; align-items: center; gap: 14px; }
+.world-head .wh-here { min-width: 0; max-width: min(calc(50% - 300px), 260px); margin-left: 12px; font: 650 12px/1.2 system-ui, sans-serif; color: #d6e6f5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.world-head .wh-here:empty { display: none; }
+#ui-menu .world-head .wh-here { margin-right: 48px; }
+@media (max-width: 760px) { html body .world .world-head .wh-here { max-width: none; flex: 1; text-align: left; } }
 .world-head strong:before { content: ''; width: 6px; height: .85em; background: var(--gold); transform: skew(-22deg); box-shadow: 9px 0 var(--gold); margin: 0 3px; }
 .world-head [role=navigation] { position: absolute; left: 50%; transform: translateX(-50%); height: 100%; display: flex; gap: clamp(6px,1.4vw,24px); }
 html body .world .world-head [role=navigation] button {

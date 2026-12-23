@@ -1,0 +1,19 @@
+{
+  "id": "miryang-police-station",
+  "kind": "landmark",
+  "name": "Miryang Police Station (밀양경찰서)",
+  "files": [
+    "models/heroes/miryang-police-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.76093218,
+    35.46917135
+  ],
+  "notes": "Plan, angle and place from the OpenStreetMap outline (ODbL): 40.5 by 17.9 m. Four storeys, heights, strip windows, glass stair corner, blue entrance frame, canopy, roof and lettering are estimated."
+}

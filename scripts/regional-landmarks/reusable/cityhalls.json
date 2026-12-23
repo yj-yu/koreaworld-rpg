@@ -54,73 +54,11 @@
     "civic-changwon-city-hall": "municipal",
     "civic-gyeongbuk-office": "province",
     "civic-gyeongnam-office": "province",
-    "civic-ulsan-city-hall": "metro"
+    "civic-ulsan-city-hall": "metro",
+    "civic-daegu-city-hall": "metro",
+    "civic-pohang-city-hall": "municipal"
   },
   "landmarks": [
-    {
-      "category": "cityhall",
-      "variant": "metro",
-      "hero": {
-        "id": "civic-daegu-city-hall",
-        "name": "대구광역시청 산격청사",
-        "gu": "대구 북구",
-        "lat": 35.8924,
-        "lon": 128.6015,
-        "h": 38,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 54.03,
-      "meta": {
-        "id": "civic-daegu-city-hall",
-        "r": 34,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-metro.glb",
-        "ry": -0.22,
-        "scale": 1,
-        "coll": [
-          [
-            -17.15,
-            17.15,
-            -15,
-            -0.75,
-            38
-          ],
-          [
-            17,
-            25,
-            -12.8,
-            2.8,
-            13.1
-          ],
-          [
-            -25,
-            -17,
-            -13.2,
-            -1.4,
-            10.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.8924,
-        128.6015,
-        28,
-        "청사 대구광역시청 산격청사"
-      ],
-      "i18n": {
-        "대구광역시청 산격청사": "Daegu Metropolitan City Hall Sangyeok",
-        "대구 북구": "Buk-gu, Daegu"
-      }
-    },
     {
       "category": "cityhall",
       "variant": "metro",
@@ -681,63 +619,6 @@
       "i18n": {
         "천안시청": "Cheonan City Hall",
         "충남 천안시": "Cheonan, Chungnam"
-      }
-    },
-    {
-      "category": "cityhall",
-      "variant": "municipal",
-      "hero": {
-        "id": "civic-pohang-city-hall",
-        "name": "포항시청",
-        "gu": "경북 포항시",
-        "lat": 36.019,
-        "lon": 129.3435,
-        "h": 20,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 23.44,
-      "meta": {
-        "id": "civic-pohang-city-hall",
-        "r": 28,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-municipal.glb",
-        "ry": 0.32,
-        "scale": 1,
-        "coll": [
-          [
-            -17.85,
-            17.85,
-            -12.8,
-            -1.6,
-            20
-          ],
-          [
-            -8.8,
-            8.8,
-            -1.6,
-            2.3,
-            5.8
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.019,
-        129.3435,
-        28,
-        "청사 포항시청"
-      ],
-      "i18n": {
-        "포항시청": "Pohang City Hall",
-        "경북 포항시": "Pohang, Gyeongbuk"
       }
     }
   ]

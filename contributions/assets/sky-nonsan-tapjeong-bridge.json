@@ -1,0 +1,19 @@
+{
+  "id": "sky-nonsan-tapjeong-bridge",
+  "kind": "landmark",
+  "name": "Nonsan Tapjeong Lake Suspension Bridge (논산 탑정호 출렁다리)",
+  "files": [
+    "models/heroes/sky-nonsan-tapjeong-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1589,
+    36.1817
+  ],
+  "notes": "Own hand-made model at full length. Fronts compared with a public photograph, which confirms two slim A shaped pylons on paired concrete columns in the water, well inside the shores (about 190 m either side of the middle, read from the perspective), cables that also carry the outer spans, and one platform with a canopy on its own two piers in mid lake. Documented: 600 m lake footbridge, midpoint 36.1817, 127.1589, media facade lights (https://www.ktriptips.com/kor/tourspot/2714510), glass floor parts (https://www.telltrip.com/domestic-travel/nonsan-tapjeongho-suspension-bridge/). The heading joins the mapped north shore road at Sinpung-ri and the tip of the south peninsula, 600 m apart on either side of that midpoint. Estimated: pylon height 46.5 m, 2.2 m width, size and canopy of the platform, cable sag, landings. The south landing agrees with the headland in satellite imagery; the imagery is older than the bridge, so the line itself stays an estimate. The short deck on piers from the north landing to the slope below the road is an estimate; the path from there to the road is not part of the model."
+}

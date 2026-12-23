@@ -16,6 +16,7 @@
 import { kstMD, inWindow } from './winter-festa.js';
 import { holidayOf } from '../lib/kr-holidays.js';
 import { styPose, STY } from '../npc/walk-style.js';
+import { every } from './season-tick.js';
 
 export const SPOT = { x: -1, z: 97.5, near: 600 };
 export const SEASON = ['1219', '0208'];
@@ -237,7 +238,7 @@ function partMaterial(THREE, signs) {
 }
 
 export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
-  let D = null, built = null, dead = 0, lit = -1, timer = 0, raf = 0, checkAt = 0, skAt = 0;
+  let D = null, built = null, dead = 0, lit = -1, timer = null, raf = 0, checkAt = 0, skAt = 0;
   const G = () => globalThis.__game;
   const ground = (x, z) => { const s = G()?.surfaceAt; const v = s ? s(x, z, heightAt(x, z) + 1.5) : heightAt(x, z); return Number.isFinite(v) ? v : heightAt(x, z); };
   fetch(new URL('../data/news/events.json', import.meta.url)).then(r => r.json()).then(j => { D = (j?.fest || []).find(f => f.id === 'plaza-rink') || null; }, () => {});
@@ -348,8 +349,8 @@ export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
       if (built.sk && !raf) raf = requestAnimationFrame(frame);
       scene.userData.plazaRink = { open: op, lit: !!l, skaters: built.sk ? built.sk.reduce((n, s) => n + s.who.length, 0) : 0, cabins: built.cabins };
     },
-    dispose() { dead = 1; clearInterval(timer); cancelAnimationFrame(raf); clear(); },
+    dispose() { dead = 1; timer?.(); cancelAnimationFrame(raf); clear(); },
   };
-  timer = setInterval(() => { const p = G()?.st?.pos; if (p) api.update(p.x, p.z); }, 500);
+  timer = every(500, () => { const p = G()?.st?.pos; if (p) api.update(p.x, p.z); });
   return api;
 }

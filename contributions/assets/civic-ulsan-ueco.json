@@ -1,0 +1,19 @@
+{
+  "id": "civic-ulsan-ueco",
+  "kind": "landmark",
+  "name": "Ulsan Exhibition and Convention Center (울산 전시컨벤션센터)",
+  "files": [
+    "models/heroes/civic-ulsan-ueco.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.13166,
+    35.5555
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). Address and position: https://www.ktriptips.com/kor/culture/2714152 . Heights, the roof curve, facade, parking level, entrance place and colours are estimated."
+}

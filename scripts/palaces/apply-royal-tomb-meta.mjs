@@ -109,8 +109,8 @@ if (lmOut.includes('\n')) {
   throw new Error('landmarks-meta.json serialization unexpectedly contained a newline');
 }
 const negZeroCount = (lmOut.match(/(?<=[:,\[])-0(?=[,\]\}])/g) || []).length;
-if (negZeroCount !== 7) {
-  throw new Error(`landmarks-meta.json expected 7 -0 tokens, got ${negZeroCount}`);
+if (negZeroCount !== 8) {
+  throw new Error(`landmarks-meta.json expected 8 -0 tokens, got ${negZeroCount}`);
 }
 fs.writeFileSync(LM_PATH, lmOut, 'utf8');
 console.log(`[apply-royal-tomb-meta] OK (${pids.length} tombs updated, landmarks-meta 1-line with ${negZeroCount} -0 tokens preserved)`);

@@ -1,7 +1,9 @@
 // Gameunsaji: two equal three-storey granite pagodas (13.4 m with the 3.5 m iron rod,
 // five-step eave corbels, base struts 3 + 2) and the main hall foundation with its
-// raised stone floor. Pagoda spacing (38 m), widths and hall size are estimated.
+// raised stone floor. Spacing (36.4 m), the 36 degree turn of the
+// temple axis and the hall foundation (16 m by 12 m) follow aerial imagery (viewed only).
 import { addBox, addTaperedBox, addStrut, tube, lathe, GLOW } from '../leveled-kit.mjs';
+import { turnModel } from '../r7-a9/turn.mjs';
 import { block, ball, both, kit, shades } from './parts.mjs';
 
 function roofStone(L, y, w, e, top, S, tall) {
@@ -57,30 +59,27 @@ function pagoda(L, S) {
 
 export function build() {
   const L = kit({ matte: { rough: .92, metal: 0 }, emissive: [1, .85, .6], seed: 4 }), { b, d } = L, S = shades(44);
-  for (const x of [-19, 19]) {
-    pagoda(both(L, { x, y: -.45 }), S);
-    for (const [u, v] of [[-5.6, 5.6], [5.6, 5.6], [-5.6, -5.6], [5.6, -5.6]]) { block(d, x + u, -.7, v, .3, .92, .24, 0x4d5052); block(b, x + u, .22, v, .26, .07, .2, 0xe9d9b0); const s = v > 0 ? -1 : 1; b.pushQuad(GLOW, [x + u - .12, .12, v + s * .125], [x + u + .12, .12, v + s * .125], [x + u + .12, .2, v + s * .125], [x + u - .12, .2, v + s * .125], 0xcfc9b8, [0, 0, s]); }
+  for (const x of [-18.2, 18.2]) {
+    const y = x < 0 ? -.1 : -1.25; // the ground falls to the south east
+    pagoda(both(L, { x, y }), S);
+    for (const [u, v] of [[-5.6, 5.6], [5.6, 5.6], [-5.6, -5.6], [5.6, -5.6]]) { block(d, x + u, -.7 + y, v, .3, 1.32, .24, 0x4d5052); block(b, x + u, .22, v, .26, .07, .2, 0xe9d9b0); const s = v > 0 ? -1 : 1; b.pushQuad(GLOW, [x + u - .12, .12, v + s * .125], [x + u + .12, .12, v + s * .125], [x + u + .12, .2, v + s * .125], [x + u - .12, .2, v + s * .125], 0xcfc9b8, [0, 0, s]); }
   }
   // Main hall terrace: edge stones, stairs on four sides, raised floor on stub stones.
-  const hy = 1.9, hz = -21.5, X = 13, Z = 9.6, G = both(L, { z: hz, y: hy });
-  addBox(G.b, -X + .02, X - .02, -4.5, .62, -Z + .02, Z - .02, 0x858a62);
-  for (const [w, y0, y1] of [[0, -1.05, -.3], [.06, -4.5, -1.05]]) addBox(G.b, -X - w, X + w, y0, y1, -Z - w, Z + w, w ? 0x8f897b : 0x9a9486);
-  for (const s of [-1, 1]) for (let i = 0; i < 13; i++) { const x = -X + i * 2; addBox(G.b, x + .02, x + 1.98, -.3, .84, s * Z - (s > 0 ? .5 : 0), s * Z + (s > 0 ? 0 : .5), S.stone()); }
-  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const z = -Z + .5 + i * 2.06; addBox(G.b, s * X - (s > 0 ? .5 : 0), s * X + (s > 0 ? 0 : .5), -.3, .84, z + .02, z + 2.03, S.stone()); }
-  for (let s = 0; s < 4; s++) { const R = both(G, { ry: s * Math.PI / 2 }), o = s % 2 ? X : Z; for (let i = 0; i < 4; i++) block(R.b, 0, -1.6, o + .2 + i * .36, 3.2, 2.2 - i * .24, .36, S.stone()); for (const k of [-1, 1]) block(R.b, k * 1.78, -1.6, o + .75, .3, 2.1, 1.5, S.stone()); }
-  // stub stones and the long floor slabs laid over them (some are lost)
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 9; c++) {
-    const x = -9.6 + c * 2.4, z = -6.6 + r * 2.2;
-    block(G.b, x, .6, z, .5, .42, .46, S.stone());
-    if (c < 8 && !((r * 5 + c * 3) % 7 === 0)) { const w = 2.36, a = .6 + S.r() * .28; block(G.b, x + 1.2, 1.02, z, w, .26, a, S.stone(), { bottom: true }); }
-    if (r < 6 && (c * 2 + r) % 3 === 0) block(G.d, x + .9, 1.0, z + 1.1, .56, .24, 1.8, S.stone(), { bottom: true });
+  const hy = .55, hz = -16.3, X = 8, Z = 6, G = both(L, { x: .8, z: hz, y: hy });
+  addBox(G.b, -X + .02, X - .02, -3.5, .62, -Z + .02, Z - .02, 0x858a62);
+  for (const [w, y0, y1] of [[0, -.6, -.1], [.06, -3.5, -.6]]) addBox(G.b, -X - w, X + w, y0, y1, -Z - w, Z + w, w ? 0x8f897b : 0x9a9486);
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const w = 2 * X / 9, x = -X + i * w; addBox(G.b, x + .02, x + w - .02, -.1, .84, s * Z - (s > 0 ? .5 : 0), s * Z + (s > 0 ? 0 : .5), S.stone()); }
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const w = (2 * Z - 1) / 6, z = -Z + .5 + i * w; addBox(G.b, s * X - (s > 0 ? .5 : 0), s * X + (s > 0 ? 0 : .5), -.1, .84, z + .02, z + w - .02, S.stone()); }
+  for (let s = 0; s < 4; s++) { const R = both(G, { ry: s * Math.PI / 2 }), o = s % 2 ? X : Z; for (let i = 0; i < 3; i++) block(R.b, 0, -1.4, o + .2 + i * .34, 2.4, 2 - i * .26, .34, S.stone()); for (const k of [-1, 1]) block(R.b, k * 1.34, -1.4, o + .55, .26, 1.9, 1.1, S.stone()); }
+  // Long floor stones in rows on stub stones, close set only at the west end.
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+    const x = -6.6 + c * 1.55, z = -4.6 + r * 1.15;
+    if (c % 2 === 0 && r % 2 === 0) block(G.b, x, .6, z, .42, .3, .4, S.stone());
+    if (c < 8 && (c < 3 || r % 2 === 0) && !((r * 5 + c * 3) % 11 === 0)) block(G.b, x + .77, .88, z, 1.52, .2, (c < 3 ? .98 : .42) + S.r() * .12, S.stone(), { bottom: true });
   }
-  for (let c = 0; c < 6; c++) for (const z of [-8, -2.7, 2.7, 8]) { const x = -11.2 + c * 4.48; if (Math.abs(z) < 4 && c > 0 && c < 5) continue; block(G.b, x, .5, z, 1.25, .42, 1.25, S.stone()); lathe(G.d, x, z, [[.46, .92], [.42, 1.0], [.01, 1.0]], 0xb8b0a0, { sides: 12 }); }
+  for (let c = 0; c < 6; c++) for (const z of [-5, 5]) { const x = -6.9 + c * 2.76; block(G.b, x, .5, z, .95, .38, .95, S.stone()); lathe(G.d, x, z, [[.36, .88], [.33, .96], [.01, .96]], 0xb8b0a0, { sides: 12 }); }
   // Lantern base between the pagodas and fallen carved stones.
-  block(b, 0, -.7, -6.4, 1.5, 1.25, 1.5, S.stone()); lathe(b, 0, -6.4, [[.62, .55], [.6, .7], [.34, .8], [.01, .81]], S.stone(), { sides: 12 });
-  for (let i = 0; i < 9; i++) { const x = -8 + i * 2, z = -6.8 - (i % 3) * .5; if (Math.abs(x) > 1.5) block(both(L, { x, z, ry: S.r() * 3 }).b, 0, -.4, 0, 1.2 + S.r() * .5, 1.25, .45, S.stone()); }
-  // Middle gate and corridor footings on the falling ground to the south.
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) { const x = -5.7 + c * 3.8, z = 15.5 + r * 3; block(b, x, -4.5, z, 1.05, 2.6 - r * .28, 1.05, S.stone()); lathe(d, x, z, [[.38, -1.9 - r * .28], [.36, -1.82 - r * .28], [.01, -1.82 - r * .28]], 0xb8b0a0, { sides: 10 }); }
-  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) block(b, s * (9.5 + i * 3.4), -4.6, 17, .7, 2.35, .7, S.stone());
-  return L;
+  block(b, 0, -.9, -5.4, 1.5, 1.25, 1.5, S.stone()); lathe(b, 0, -5.4, [[.62, .35], [.6, .5], [.34, .6], [.01, .61]], S.stone(), { sides: 12 });
+  for (let i = 0; i < 7; i++) { const x = -6.5 + i * 2.1, z = -4.6 - (i % 3) * .5; if (Math.abs(x) > 1.5) block(both(L, { x, z, ry: S.r() * 3 }).b, 0, -.6, 0, 1.1 + S.r() * .5, 1.05, .45, S.stone()); }
+  return turnModel(L, -.585, .81);
 }

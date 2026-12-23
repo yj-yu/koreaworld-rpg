@@ -15,7 +15,7 @@ const KEY = 'seoulworld-rpg.life.v1', PKEY = 'seoulworld-rpg.phone.v1', UKEY = '
 const ldJ = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
 const kstDay = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 const kstClock = () => { const h = window.__game?.clockH?.(), m = Math.floor(h * 60) % 1440; return h >= 0 ? String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') : new Date(Date.now() + 9 * 36e5).toISOString().slice(11, 16); }; // 일기 시각 = 게임 시계
-const PILL_CSS = ".life-meters{display:contents}#life-pill { position: fixed; left: 12px; bottom: 132px; z-index: 31; display: flex; align-items: flex-end; gap: 3px; padding: 5px 9px 6px 6px; border: 0; border-radius: 99px; background: #111827cc; box-shadow: 0 4px 14px #0004; cursor: pointer; backdrop-filter: blur(6px); } #life-pill:hover { background: #1f2937ee; } #life-pill .lp-m { font-size: 20px; line-height: 22px; margin-right: 3px; } #life-pill i { width: 5px; height: 20px; border-radius: 3px; background: linear-gradient(to top, var(--c) var(--v), #ffffff26 var(--v)); } body.photo-mode #life-pill { display: none; } body.mb-touch #life-pill { left: 8px; bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 104px); padding: 4px 7px 5px 5px; } body.mb-touch:has(#toast[style*='opacity: 1']) #life-pill { visibility: hidden; }";
+const PILL_CSS = ".life-meters{display:contents}#life-pill { position: fixed; left: 12px; bottom: 132px; z-index: 31; display: flex; align-items: flex-end; gap: 3px; padding: 5px 9px 6px 6px; border: 0; border-radius: 99px; background: #111827cc; box-shadow: 0 4px 14px #0004; cursor: pointer; backdrop-filter: blur(6px); } #life-pill:hover { background: #1f2937ee; } #life-pill .lp-m { font-size: 20px; line-height: 22px; margin-right: 3px; } #life-pill .lp-n { align-self: center; margin-left: 2px; font-size: 11px; font-weight: 800; color: #fca5a5; } #life-pill i { width: 5px; height: 20px; border-radius: 3px; background: linear-gradient(to top, var(--c) var(--v), #ffffff26 var(--v)); } body.photo-mode #life-pill { display: none; } body.mb-touch #life-pill { left: 8px; bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 104px); padding: 4px 7px 5px 5px; } body.mb-touch:has(#toast[style*='opacity: 1']) #life-pill { visibility: hidden; }";
 export const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = s => cl(round(((n >> s) & 255) * f), 0, 255); return `rgb(${c(16)},${c(8)},${c(0)})`; };
 
 // 같은 예정 식사는 직접 귀가하든 시간을 넘기든 한 끼다. 허기만 한 끼로 채우고
@@ -120,7 +120,7 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   addEventListener('koop:act', e => act(e.detail?.fx, e.detail || {}));
 
   // 실제 시간 흐름: 1초마다 욕구 감소와 주변 상황
-  const lastWarn = {}, P0 = { x: 0, z: 0 }; let lastSh = NaN, hpT = 0, lastMood = null, moodT = 0, gT = 0, saveT = 0;
+  const lastWarn = {}, P0 = { x: 0, z: 0 }; let nagT = -1e9, lowMore = 0, lastSh = NaN, hpT = 0, lastMood = null, moodT = 0, gT = 0, saveT = 0;
   const RATE = { hun: has => has('belly') ? 0.7 : 1, ene: has => has('iron') ? 0.6 : 1, hyg: has => has('clean') ? 0.6 : 1 };
   // 21차 비평: 빨리 감기(npc-ui skipBand)가 한 칸(15분)마다 불러 욕구가 일과 사이사이 줄고 찬다 (한꺼번에 6시간을 빼면 식사로 채운 몫이 100에서 잘렸다)
   const needStep = (moving = false) => {
@@ -147,11 +147,15 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     if (here) { sv.n.ene = cl(sv.n.ene + 0.05); if ((sv.dec || 0) >= 40) addMl('cozy'); }
     if (weather?.mode === 'rain' && st.mode === 'walk' && !here && !G.interact?.open) addMl('rain');
     // 18차 비평: 빨리 감기(배속 + 일정 따라가기)에서는 욕구가 60배로 줄어 3분마다 배고픔, 졸림 알림이 쌓였다. 그동안은 알리지 않는다 (일정이 먹고 쉰다)
-    if (!globalThis.__ffQuiet && !(globalThis.__needQuietTo > performance.now())) for (const [k, i, , , tip] of J.needs) if (sv.n[k] < 20 && !(lastWarn[k] > performance.now() - 18e4)) { lastWarn[k] = performance.now(); toast(fill(T.lowWarn, { i, t: tip })); }
+    // 23차 비평: 1분 만에 욕구 알림 3~5장이 몰려왔다. 가장 급한 욕구 하나만, 욕구,기분 알림은 90초에 한 장. 나머지는 기분 알약의 '+N'으로 남긴다
+    const now = performance.now(), low = J.needs.filter(([k]) => sv.n[k] < 20).sort((a, b) => sv.n[a[0]] - sv.n[b[0]]);
+    lowMore = Math.max(0, low.length - 1);
+    const quiet = globalThis.__ffQuiet || globalThis.__needQuietTo > now || nagT > now - 9e4;
+    if (!quiet && low.length) { const [k, i, , , tip] = low[0]; if (!(lastWarn[k] > now - 18e4)) { lastWarn[k] = nagT = now; toast(fill(T.lowWarn, { i, t: tip })); } }
     const s = moodScore(), m = moodOf(s);
     if ((hpT += 1) >= 60) { hpT = 0; sv.hp += s >= 80 ? 3 : s >= 60 ? 2 : s >= 40 ? 1 : 0; }
     // 기분 알림은 기분이 나빠질 때만 (지쳤어요 이하, 나머지는 알약에만)
-    if (lastMood && m[0] < lastMood[0] && m[0] < 40 && performance.now() - moodT > 6e4 && !globalThis.__ffQuiet && !(globalThis.__needQuietTo > performance.now())) { moodT = performance.now(); toast(`${m[1]} ${fill(T.moodUp, { m: m[2] })}`); }
+    if (lastMood && m[0] < lastMood[0] && m[0] < 40 && performance.now() - moodT > 6e4 && !globalThis.__ffQuiet && !(globalThis.__needQuietTo > performance.now()) && !(nagT > now - 9e4)) { moodT = nagT = performance.now(); toast(`${m[1]} ${fill(T.moodUp, { m: m[2] })}`); }
     lastMood = m;
     if ((gT -= 1) <= 0) { gT = 20; refreshGu(); checkGoal(); }
     if ((saveT -= 1) <= 0) { saveT = 10; save(); }
@@ -168,7 +172,8 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   let pillH = '';
   function pill() {
     const m = moodOf(moodScore());
-    const h = `<span class=lp-m>${m[1]}</span>` + J.needs.map(([k, i]) => `<i title="${i}" style="--v:${sv.n[k].toFixed(0)}%;--c:${sv.n[k] < 20 ? '#ef4444' : sv.n[k] < 45 ? '#f59e0b' : '#22c55e'}"></i>`).join('');
+    const h = `<span class=lp-m>${m[1]}</span>` + J.needs.map(([k, i]) => `<i title="${i}" style="--v:${sv.n[k].toFixed(0)}%;--c:${sv.n[k] < 20 ? '#ef4444' : sv.n[k] < 45 ? '#f59e0b' : '#22c55e'}"></i>`).join('')
+      + (lowMore ? `<b class=lp-n title="${T.lowMore || ''}">+${lowMore}</b>` : ''); // 알림으로 알리지 않은 다른 낮은 욕구 수
     if (h !== pillH) meters.innerHTML = pillH = h; // 바뀔 때만 DOM을 건드린다
   }
   pill();

@@ -24,6 +24,13 @@ The chunk retains its opaque 71.9 m mass, shop doors, all 11 signs, roof
 and collisions. Fit 16 office ribbons and a gable relief beneath the rooftop
 reserve. The roof voids and recessed shop threshold are shallow. East end,
 hidden bays, module dimensions, reflected light and occupancy are estimates.
+
+Esri World Imagery (for the eye only) shows the roof: a long dark glazed
+ridge beside Yanghwa-ro, a green landing mark in a white frame, trellises over
+the SE terrace, and stone courses that stand proud of the ribbon windows with
+one break near the middle of the wall. The landing mark sits about 8 m further
+NE than in the picture to clear the plant box of the chunk. Roof parts have no
+collision of their own. Their heights are estimates.
 """
 import json
 import math
@@ -42,6 +49,10 @@ from gen_seoul_city_hall import Batch, TILES, UV, UP  # noqa: E402
 
 
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
+BUNDLED = not Path(FONT).exists()
+if BUNDLED:
+    # The regular weight of the same family ships with Blender itself.
+    FONT = str(Path(bpy.utils.resource_path('LOCAL'))/'datafiles/fonts/Noto Sans CJK Regular.woff2')
 DOWN = (0, -1, 0)
 EXTENTS = {}
 BASE, OFFICE, STEP, TOP = 4.68, 12.59, 3.065, 69.64
@@ -232,7 +243,7 @@ def maps():
     d.line((127, 38, 161, 38), '#2b4d56')
     d.fontmode = '1'
     d.text((144, 66), 'LG 팰리스', '#99594e', anchor='mm',
-           font=ImageFont.truetype(FONT, 15))
+           font=ImageFont.truetype(FONT, 15), stroke_width=.4 if BUNDLED else 0)
     for a, b in [(10, 103), (111, 134), (154, 177), (185, 277)]:
         d.rectangle((a, 77, b, 91), '#486876' if b-a > 30 else '#263944')
     paste(pair, 4, 412)
@@ -268,6 +279,19 @@ def maps():
         n.ellipse((x-6, 12, x+6, 24), '#9c8262')
         n.ellipse((x-3, 15, x+3, 21), '#fff4d7')
     paste(pair, 300, 412)
+
+    pair = layout('padmark', 304, 456, 24, 24)
+    pair[0].paste('#6f9a86', (0, 0, 24, 24))
+    paste(pair, 304, 456)
+    pair = layout('vault', 340, 456, 128, 44)
+    d = ImageDraw.Draw(pair[0])
+    d.rectangle((0, 0, 127, 43), '#314954')
+    for x in range(0, 128, 8):
+        d.rectangle((x+1, 1, x+7, 42), ['#314954', '#263944', '#3f5c6b'][(x//8*5) % 3])
+        d.line((x, 0, x, 43), '#627986')
+    for y in (0, 21, 43):
+        d.line((0, y, 127, y), '#627986')
+    paste(pair, 340, 456)
 
     colours = [('shade', '#817f79'), ('flank', '#aaa89f'), ('trim', '#e8e3d8'),
                ('metal', '#727678'), ('joint', '#263944'), ('back', '#455563'),
@@ -354,6 +378,96 @@ def rooms(f, on):
         f.face(f.width*.267, f.width*.733, y, y+.11, .135, 'joint')
 
 
+def courses(f, i, crops):
+    """Stone sill courses stand proud of the glass, with metal posts between."""
+    w, d, e = f.width, .074, .26
+    left, cols = crops
+    parts = [(0., .5-.35/w), (.5+.35/w, 1.)] if i == 2 else [(0., 1.)]
+    for j in range(16):
+        y, h = OFFICE+(15-j)*STEP, (5 if j == 0 or j > 10 else 7)/16*STEP
+        (l0, r0), (l1, r1) = f.span(d), f.span(e)
+        for p, q in parts:
+            a, b = l1+(r1-l1)*p, l1+(r1-l1)*q
+            a0, b0 = l0+(r0-l0)*p, l0+(r0-l0)*q
+            f.face(a, b, y, y+h, e, 'floors', steel,
+                   crop((left+cols*p)/30, (15-j)/16, cols*(q-p)/30, h/STEP/16))
+            for z, normal, key in ((y+h, UP, 'trim'), (y, DOWN, 'shade')):
+                steel.panel([f.p(a0, z, d), f.p(b0, z, d), f.p(b, z, e), f.p(a, z, e)], normal, key)
+    for k in range(1, cols):
+        if i == 2 and k == 15:
+            f.rib(w/2, OFFICE, EAVES, .7, d, .3, 'pier')
+        else:
+            f.rib(w*k/cols, OFFICE, EAVES, .07, d, .17, 'metal')
+
+
+def solid(f, a, b, y, h, d, e, key, top=None):
+    """Closed box without an underside in wall coordinates, d < e."""
+    f.face(a, b, y, h, e, key)
+    steel.panel([f.p(b, y, d), f.p(a, y, d), f.p(a, h, d), f.p(b, h, d)],
+                tuple(-n for n in f.normal), key)
+    f.cheek(a, y, h, d, e, -1, key)
+    f.cheek(b, y, h, d, e, 1, key)
+    f.flat(a, b, h, d, e, UP, top or key)
+
+
+def roofscape(f):
+    """Roof parts laid out from the Yanghwa-ro wall. Depth runs inwards."""
+    deck, w = 71.88, f.width
+    # Long glazed ridge with low side walls and closed ends.
+    a, b, near, far, mid = 1., w-1., -1.5, -7., -4.25
+    eave, ridge = deck+1.15, deck+2.75
+    solid(f, a, b, deck, eave, far, near, 'joint')
+    for d, sign in ((near, 1), (far, -1)):
+        n = (f.normal[0]*sign, 1.5, f.normal[2]*sign)
+        for k in range(3):
+            u, v = a+(b-a)*k/3, a+(b-a)*(k+1)/3
+            steel.panel([f.p(u, eave, d), f.p(v, eave, d), f.p(v, ridge, mid), f.p(u, ridge, mid)], n, 'vault')
+    for u, sign in ((a, -1), (b, 1)):
+        steel.panel([f.p(u, eave, near), f.p(u, eave, far), f.p(u, ridge, mid)],
+                    (f.c*sign, 0, f.s*sign), 'joint', UV[:3])
+    solid(f, a, b, ridge-.04, ridge+.1, mid-.2, mid+.2, 'metal', 'rim')
+    # Plant court round the stock machine room.
+    l, r, top = 16.9, 37.3, deck+3.5
+    for x, y, d, e in ((l, r, -7.75, -7.4), (l, r, -27.6, -27.25),
+                       (l, l+.35, -27.25, -7.75), (r-.35, r, -27.25, -7.75)):
+        solid(f, x, y, deck, top, d, e, 'apron', 'rim')
+    for k in range(6):
+        solid(f, l+1.+k*3.2, l+3.2+k*3.2, deck, deck+3.1, -26.9, -24.9, 'metal', 'back')
+    # Landing mark: paint on a slab one step high, in a white frame.
+    x, z, half = 9., -21.5, 5.2
+    solid(f, x-half-.9, x+half+.9, deck, deck+.14, z-half-.9, z+half+.9, 'rim')
+    f.flat(x-half, x+half, deck+.2, z-half, z+half, UP, 'padmark')
+    y = deck+.26
+    f.flat(x-1.75, x-1.15, y, z-2., z+2., UP, 'rim')
+    f.flat(x+1.15, x+1.75, y, z-2., z+2., UP, 'rim')
+    f.flat(x-1.15, x+1.15, y, z-.3, z+.3, UP, 'rim')
+    for k in range(20):
+        t, v = math.tau*k/20, math.tau*(k+1)/20
+        steel.panel([f.p(x+q*math.cos(g), y, z+q*math.sin(g))
+                     for q, g in ((3.7, t), (4.05, t), (4.05, v), (3.7, v))], UP, 'rim')
+    # Trellis over the terrace on the quiet side.
+    for u in (2., 8., 14., 20., 26., 32., 38.):
+        for d in (-32.8, -28.6):
+            solid(f, u-.11, u+.11, deck, deck+2.5, d-.11, d+.11, 'flank')
+        solid(f, u-.11, u+.11, deck+2.5, deck+2.72, -33.2, -28.2, 'trim')
+        f.flat(u-.11, u+.11, deck+2.5, -33.2, -28.2, DOWN, 'shade')
+    for d in (-32.8, -30.7, -28.6):
+        solid(f, 1.5, 38.5, deck+2.72, deck+2.86, d-.08, d+.08, 'trim')
+        f.flat(1.5, 38.5, deck+2.72, d-.08, d+.08, DOWN, 'shade')
+
+
+def cornice(f, i):
+    """Stone cap over the plain parapet strip left by the chunk."""
+    w, top = f.width, 72.05
+    (a, b), (l, r) = f.span(.34), f.span(-.45)
+    f.face(a, b, TOP, top, .34, 'apron')
+    if w > 3:
+        f.face(a, b, TOP+.75, TOP+.95, .36, 'shade')
+    steel.panel([f.p(a, top, .34), f.p(b, top, .34), f.p(r, top, -.45), f.p(l, top, -.45)], UP, 'trim')
+    a0, b0 = f.span(.076)
+    steel.panel([f.p(a, TOP, .34), f.p(b, TOP, .34), f.p(b0, TOP, .076), f.p(a0, TOP, .076)], DOWN, 'shade')
+
+
 def gallery(f, i):
     w = f.width
     if i in (2, 16):
@@ -361,12 +475,16 @@ def gallery(f, i):
         for a, b, n in [(l, w*3/7, 3), (w*3/7, r, 4)]:
             f.face(a, b, EAVES, TOP, .076, 'roof', steel, crop(0, 0, n/7))
         for k in range(1, 7):
-            f.face(k*w/7-.32, k*w/7+.32, EAVES+1.4, TOP-.73, .19, 'apron')
+            f.rib(k*w/7, EAVES+1.4, TOP-.7, .64, .076, .32, 'apron')
         f.band(0, w, TOP-.71, TOP, .02, .34, 'trim')
     elif i == 9:
         gable(f)
     elif w > 3:
-        f.face(*f.span(.076), EAVES, TOP, .076, 'roof', steel, crop(0, 0, max(1, round(w/6))/7))
+        n = max(1, round(w/6))
+        f.face(*f.span(.076), EAVES, TOP, .076, 'roof', steel, crop(0, 0, n/7))
+        for k in range(n+1):
+            f.rib(min(w-.3, max(.3, k*w/n)), EAVES+1.4, TOP, .6, .076, .3, 'apron')
+        f.band(0, w, EAVES-.1, EAVES+1.4, .076, .32, 'apron')
     else:
         f.face(*f.span(.076), EAVES, TOP, .076, 'flank')
 
@@ -480,6 +598,7 @@ def facade(ring, on):
         frontage(f, i)
         if i == 2:
             rooms(f, on)
+            courses(f, i, (0, 30))
         else:
             cols = min(30, max(1, round(w/1.44)))
             # Cut side panels directly from the common 16-storey elevation.
@@ -488,6 +607,8 @@ def facade(ring, on):
             offset = min(30-cols, (i*5) % 21)
             f.face(*f.span(.074), OFFICE, EAVES, .074, 'floors', batch,
                    crop(offset/30, 0, cols/30))
+            if w >= 3:
+                courses(f, i, (offset, cols))
             if i in (0, 4):
                 # A few lights in each short corner bay, using the same
                 # cropped course and sill height as the long elevation.
@@ -498,6 +619,9 @@ def facade(ring, on):
                     f.face(0, w, y+.08, y+STEP-.08, .099, 'floors', glass,
                            crop(offset/30, (15.026-j)/16, cols/30, .948/16))
         gallery(f, i)
+        cornice(f, i)
+        if i == 2:
+            roofscape(f)
 
 
 def build(out):

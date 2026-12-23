@@ -18,3 +18,5 @@ palace-sajikdan
 palace-sayuksinmyo
 palace-tapgol
 palace-ujeongchongguk
+palace-uireung
+palace-taereung

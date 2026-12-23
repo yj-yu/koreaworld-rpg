@@ -18,8 +18,10 @@ const manifest = read('public/chunks/manifest.json'), o = manifest.origin;
 const { meta } = read('public/data/landmarks-meta.json'), en = read('public/i18n/en.json');
 const { circles } = read('public/data/landmark-tree-clear.json');
 const xOf = lon => (lon - o.lon) * o.kx, zOf = lat => (o.lat - lat) * o.kz;
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 const ids = new Set(catalog.landmarks.map(e => e.hero.id));
-assert.equal(ids.size, 7);
+assert.equal(ids.size + own.length, 7);
 assert.equal(catalog.landmarks.length, ids.size);
 assert.equal(catalog.archetypes.length, 2);
 const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
@@ -27,7 +29,7 @@ const bounds = new Map();
 for (const [type, count] of [['police', 4], ['fire', 3]]) {
   const a = catalog.archetypes.find(m => m.id === 'shared-kr-' + type + '-station');
   assert.ok(a, type);
-  assert.equal(catalog.landmarks.filter(e => e.meta.glb === a.glb).length, count);
+  assert.equal(catalog.landmarks.filter(e => e.meta.glb === a.glb).length + own.filter(v => v === type).length, count);
   const data = fs.readFileSync('public/' + a.glb);
   const root = (await io.readBinary(data)).getRoot();
   const prims = root.listNodes().flatMap(n => n.getMesh()?.listPrimitives() || []);
@@ -155,7 +157,7 @@ try {
     const id = e.hero.id;
     verify(e, before.get(id), after.get(id), lm.entries.find(l => l.id === id));
   }
-  console.log('Regional services: 2 shared models, 7 single-building replacements, 28 walking directions OK');
+  console.log('Regional services: 2 shared models, ' + catalog.landmarks.length + ' single-building replacements, ' + catalog.landmarks.length * 4 + ' walking directions OK');
 } finally {
   setSeoulHeroLandmarks(world.heroLandmarks);
   globalThis.document = priorDocument;

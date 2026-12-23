@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-whale-museum",
+  "kind": "landmark",
+  "name": "Jangsaengpo Whale Museum (장생포 고래박물관)",
+  "files": [
+    "models/heroes/ulsan-whale-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.38085,
+    35.50275
+  ],
+  "notes": "Opened in 2005 as Korea's whale museum: https://koreatriptips.com/en/cultural-facilities/1343427.html . Curved panel wall, brick arcade, ring door, glass end, flared box, canopy on struts and the whale catcher boat compared by eye with visitor photos of that page (Korea Tourism Organization). Outline, roofs and boat place compared with aerial views; the OpenStreetMap box (ODbL) is coarser. Heights, the south and west sides, low blocks and boat size are estimated."
+}

@@ -457,10 +457,12 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // 시민은 Nemotron-Personas-Korea 합성 페르소나라 실존 인물이 아니다.
   const npcR = () => need('npc', () => G.ensureNpc().then(n => n.readyPromise.then(() => n)));
   const people = new Map();
+  // 25차 비평: 얼굴 칸의 성 한 글자가 영어 화면에서 낱말로 옮겨져 '구'가 'District', '김'이 'Gim (김)'이었다. 영어면 이름의 로마자 첫 글자 (Kim > K)
+  const initial = s => { const I = globalThis.__i18n, t = String(s || ''); return (I?.on && I.person ? String(I.person(t) || '').trim()[0] : '') || t[0] || ''; };
   const face = n => {
     if (!n?.uuid) return glyph('citizens');
     people.set(n.uuid, n);
-    return `<span class=portrait style="--h:${hash(n.uuid) % 360}">${esc(n.displayName?.[0])}<canvas data-face="${esc(n.uuid)}"></canvas></span>`;
+    return `<span class=portrait translate="no" style="--h:${hash(n.uuid) % 360}">${esc(initial(n.displayName))}<canvas data-face="${esc(n.uuid)}"></canvas></span>`;
   };
   const ago = t => { const s = (Date.now() - t) / 1e3; return s < 60 ? T.now : s < 3600 ? F(s / 60) + T.minAgo : s < 86400 ? F(s / 3600) + T.hrAgo : F(s / 86400) + T.dayAgo; };
   sv.ct ||= [];
@@ -786,7 +788,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const OB = served?.length ? null : osmStops();
       if (OB === undefined) return wait;
       const lv = G.traffic.nearestBus?.(P, 700), now = F(((gameHour() ?? (TC?.seoulMin() ?? 0) / 60) % 24) * 60), h = F(now / 60), seen = new Set();
-      const live = lv ? card(`<img class=job-car alt="" src="${U('ui/vehicles/shuttle.webp')}">` + f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }), m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) +
+      const live = lv ? card(`<img class=job-car alt="" src="${U('ui/vehicles/shuttle.webp')}">` + (String(lv.showNo ?? lv.lineNo ?? '').trim() ? f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }) : f('liveBusAny')) /* 25차 비평: 번호 없는 버스가 'Bus (운행 중인 번 버스)' */, m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) +
         (lv.wave ? btn(T.busWave, shut(lv.wave)) : btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist >= 16)) +
         (lv.dist >= 16 ? note(lv.wave ? T.busWaveHint : T.busNear) : ''), 'live-bus') : '';
       const badge = (no, c) => `<span class=ln style="background:${J.busC[c] || '#64748b'}">${esc(no)}</span>`;

@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.2892937,
-    35.8314193
+    129.289305,
+    35.8314608
   ],
-  "notes": "Position and 47 m square base from OpenStreetMap way 566064609 (ODbL); height 82 m and the Hwangnyongsa pagoda cut-out from https://www.gqkorea.co.kr/?p=91209 and https://mapcarta.com/W566064609. Slab width, depth, facing, steps of the cut and window grid are estimated."
+  "notes": "Own model of the 82 m glass tower whose void shows the nine-storey wooden pagoda of Hwangnyongsa (https://mapcarta.com/W566064609). Square plan, open roof centre and the braced bay on the east side were read off an aerial view, which was only looked at and is not stored. The west side repeats the east one. Void steps, glazing, wall depth, colours and entrances are estimated."
 }

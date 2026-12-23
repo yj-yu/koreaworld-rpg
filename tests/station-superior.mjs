@@ -52,7 +52,7 @@ const meshes = await landmarkMeshes(site);
 assert.equal(meshes.length,1);
 const [mesh] = meshes;
 const tris = mesh.geometry.index.count/3;
-assert.ok(tris<=2000 && glb.length<=80*1024);
+assert.ok(tris<=6800 && glb.length<=130*1024);
 const box = new Box3().setFromObject(mesh);
 assert.ok(box.min.y>=6.91 && Math.abs(box.max.y-lot.h)<.008,'shop and roof clearance');
 assert.ok(mesh.material.userData.receiveShadow && mesh.material.emissiveMap.channel===1);

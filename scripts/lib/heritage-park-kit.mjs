@@ -311,10 +311,66 @@ export function createHeritageBuilder({
   return builder;
 }
 
+// A second index named `far` for the same vertices, which the game uses from detailRange metres on. It leaves out separate
+// thin or small pieces (mullions, rails, bollards) and merges what moves by less than `error` metres. Viewers that do not
+// know the name draw the full model. A piece is what shares corners, so curved surfaces stay whole.
+export async function farIndex(doc, node, unit, range, error = .1) {
+  const { MeshoptSimplifier } = await import('meshoptimizer');
+  await MeshoptSimplifier.ready;
+  const prim = node.getMesh().listPrimitives()[0], P = Float32Array.from(prim.getAttribute('POSITION').getArray(), v => v * unit), I = prim.getIndices().getArray(), n = P.length / 3;
+  const seen = new Map(), at = new Int32Array(n), up = [], point = i => P.subarray(i * 3, i * 3 + 3);
+  for (let i = 0; i < n; i++) { const k = point(i).join(); if (!seen.has(k)) { seen.set(k, up.length); up.push(up.length); } at[i] = seen.get(k); }
+  const top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let t = 0; t < I.length; t += 3) for (const j of [1, 2]) up[top(at[I[t + j]])] = top(at[I[t]]);
+  const pieces = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    const root = top(at[I[t]]), q = pieces.get(root) ?? pieces.set(root, { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], area: 0, idx: [] }).get(root), abc = [I[t], I[t + 1], I[t + 2]];
+    for (const p of abc.map(point)) for (let k = 0; k < 3; k++) { q.lo[k] = Math.min(q.lo[k], p[k]); q.hi[k] = Math.max(q.hi[k], p[k]); }
+    q.area += triCross(...abc.map(point)).len / 2; q.idx.push(...abc);
+  }
+  const main = [...pieces.values()].filter(q => { const long = Math.hypot(...q.hi.map((v, k) => v - q.lo[k])); return long >= .5 && q.area / long >= .25; }).flatMap(q => q.idx);
+  const tint = prim.getAttribute('COLOR_0'), part = prim.getAttribute('TEXCOORD_0'), A = new Float32Array(n * 4), e = [];
+  for (let i = 0; i < n; i++) { A.set(tint.getElement(i, e), i * 4); A[i * 4 + 3] = part ? part.getElement(i, e)[0] : 0; }
+  const [far] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(main), P, 3, A, 4, [1, 1, 1, 3], null, 0, error, ['ErrorAbsolute', 'Prune', 'Permissive']);
+  if (!far.length || far.length > I.length * .9) return I.length;
+  doc.createAccessor('far').setBuffer(doc.getRoot().listBuffers()[0]).setType('SCALAR').setArray(I.constructor.from(far));
+  node.setExtras({ detailRange: range });
+  return far.length;
+}
+
+// Three materials that differ only in gloss, metalness and night glow become one draw: a strip of one texel for each.
+async function joinBuckets(doc, scene, buffer, prefix) {
+  const { default: sharp } = await import('sharp');
+  const nodes = scene.listChildren(), prims = nodes.map(n => n.getMesh().listPrimitives()[0]), mats = prims.map(p => p.getMaterial()), n = prims.length > 2 ? 4 : 2;
+  const png = px => sharp(Buffer.from(Array.from({ length: n }, (_, i) => px[i] ?? px[0]).flat()), { raw: { width: n, height: 1, channels: 3 } }).png().toBuffer();
+  const image = async (name, px) => doc.createTexture(name).setMimeType('image/png').setImage(new Uint8Array(await png(px)));
+  const glow = mats.map(m => m.getEmissiveFactor()).find(e => e.some(v => v > 0));
+  const mat = doc.createMaterial(`${prefix}_panel`).setDoubleSided(true).setRoughnessFactor(1).setMetallicFactor(1)
+    .setMetallicRoughnessTexture(await image('gloss', mats.map(m => [0, Math.round(m.getRoughnessFactor() * 255), Math.round(m.getMetallicFactor() * 255)])));
+  const infos = [mat.getMetallicRoughnessTextureInfo()];
+  if (glow) { mat.setEmissiveFactor(glow).setEmissiveTexture(await image('glow', mats.map(m => Array(3).fill(m.getEmissiveFactor().some(v => v > 0) ? 255 : 0)))); infos.push(mat.getEmissiveTextureInfo()); }
+  for (const i of infos) i.setMagFilter(9728).setMinFilter(9728).setWrapS(33071).setWrapT(33071);
+  const all = name => Float32Array.from(prims.flatMap(p => [...p.getAttribute(name).getArray()]));
+  const count = prims.map(p => p.getAttribute('POSITION').getCount()), idx = [], uv = [];
+  prims.forEach((p, k) => {
+    const base = uv.length / 2;
+    for (const i of p.getIndices().getArray()) idx.push(base + i);
+    for (let i = 0; i < count[k]; i++) uv.push(Math.round((k + .5) / n * 255), 128);
+  });
+  const attr = (type, array) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
+  const prim = doc.createPrimitive().setMaterial(mat).setIndices(attr('SCALAR', uv.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx)))
+    .setAttribute('TEXCOORD_0', attr('VEC2', new Uint8Array(uv)).setNormalized(true));
+  for (const name of ['POSITION', 'NORMAL', 'COLOR_0']) prim.setAttribute(name, attr('VEC3', all(name)));
+  for (const node of nodes) node.dispose();
+  for (const p of prims) { for (const a of [p.getIndices(), ...p.listAttributes()]) a.dispose(); p.dispose(); }
+  for (const m of [...doc.getRoot().listMeshes(), ...mats]) if (m !== mat) m.dispose();
+  scene.addChild(doc.createNode(`${prefix}_panel`).setMesh(doc.createMesh(`${prefix}_panel`).addPrimitive(prim)));
+}
+
 /**
  * Export builder geometry to an uncompressed glTF 2.0 binary (.glb).
  */
-export async function exportHeritageGlb(b, { prefix, outPath, millimetres = false, quantum = millimetres ? .001 : 0 }) {
+export async function exportHeritageGlb(b, { prefix, outPath, millimetres = false, quantum = millimetres ? .001 : 0, oneDraw = false, detailRange = 0 }) {
   if (!prefix || typeof prefix !== 'string') throw new Error('exportHeritageGlb: prefix is required');
   if (!outPath || typeof outPath !== 'string') throw new Error('exportHeritageGlb: outPath is required');
 
@@ -402,6 +458,8 @@ export async function exportHeritageGlb(b, { prefix, outPath, millimetres = fals
     drawCalls++;
   }
 
+  if (oneDraw && drawCalls > 1) { await joinBuckets(doc, scene, buffer, prefix); drawCalls = 1; }
+
   if (drawCalls === 0 || totalTris === 0) {
     throw new Error(`exportHeritageGlb(${prefix}): builder has 0 valid triangles`);
   }
@@ -429,6 +487,7 @@ export async function exportHeritageGlb(b, { prefix, outPath, millimetres = fals
       node.setScale([quantum, quantum, quantum]);
     }
   }
+  const farCount = detailRange ? await farIndex(doc, scene.listChildren()[0], quantum || 1, detailRange) : totalTris * 3;
   await io.write(outPath, doc);
   const bytes = fs.statSync(outPath).size;
 
@@ -437,6 +496,7 @@ export async function exportHeritageGlb(b, { prefix, outPath, millimetres = fals
     bytes,
     triangles: totalTris,
     drawCalls,
+    farTriangles: farCount / 3,
     minY,
     maxY,
     spanX: maxX - minX,

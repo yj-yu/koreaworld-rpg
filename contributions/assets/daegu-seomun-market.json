@@ -13,7 +13,7 @@
   "aiAssisted": true,
   "origin": [
     128.580741,
-    35.869131
+    35.869095
   ],
-  "notes": "Street line, width and bearing from OpenStreetMap (ODbL); movable night stalls on the main market street from https://www.imaeil.com/page/view/2016061220152284536. Arcade section, gates, stall design and cloth tables are estimated. The market name is our own stroke drawing."
+  "notes": "Moved 4 m south so the arcade stands in the middle of the market street between the two blocks, read from an aerial view (Esri World Imagery, looked at only)."
 }

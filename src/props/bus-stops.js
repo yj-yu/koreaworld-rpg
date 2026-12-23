@@ -74,6 +74,20 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   // 다시 놓기는 정류장 닻 하나씩 여러 프레임(프레임당 3 ms)에 나눠 계산하고, 다 되면 한 프레임에 바꿔 단다.
   // 차 속도로 달리면 0.5 초마다 다시 놓아 한 번에 50 ~ 90 ms씩 멈췄다. requestAnimationFrame이 없으면(node 시험) 바로 끝낸다
   let job = null;
+  // What a layout reads: the roads, buildings and ground of the tiles in reach. A tile that arrives farther away changes none of them,
+  // yet every arrival used to lay out all stops again (4 MB of garbage a second on a run through Gangnam).
+  let around = [];
+  function sameAround(x, z, r) {
+    const now = [streamer.rail?.version || 0];
+    if (!streamer.roadsOfChunk) return false;
+    for (let tz = Math.floor((z - r) / 500); tz <= Math.floor((z + r) / 500); tz++) for (let tx = Math.floor((x - r) / 500); tx <= Math.floor((x + r) / 500); tx++) {
+      const R = streamer.roadsOfChunk(tx, tz);
+      now.push(tx * 1e5 + tz, R[0], R.length, coll?.byChunk?.get(tx + ',' + tz), streamer.hasTerrainAt(tx * 500 + 250, tz * 500 + 250));
+    }
+    const same = now.length === around.length && now.every((v, i) => v === around[i]);
+    around = now;
+    return same;
+  }
   function rebuild(x, z, lowSpec, sync) {
     const roads = Array.from(streamer.roadWaysAround(x, z, radius + 60));
     const g = placeBusStopsSteps({ anchors, roads, cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
@@ -139,8 +153,10 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     if ((graph?.busStopsVersion || 0) !== anchorVersion || xv !== xsV) { anchorVersion = graph?.busStopsVersion || 0; xsV = xv; anchors = stopAnchors(graph); fixed = ud.xs || []; bx = Infinity; job = null; }
     if (job) stepJob(3);
     else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
+      const only = nextRadius === radius && Math.hypot(p.x - bx, p.z - bz) < 110 && lampVersion === lastLampVersion;
       lastCommit = commit; lastLampVersion = lampVersion; sinceRebuild = 0; radius = nextRadius;
-      rebuild(p.x, p.z, lowSpec, typeof requestAnimationFrame === 'undefined');
+      // The circle of the layout that stands, not of the player: walking on must not look like a change.
+      if (!(sameAround(only ? bx : p.x, only ? bz : p.z, radius + 110) && only)) rebuild(p.x, p.z, lowSpec, typeof requestAnimationFrame === 'undefined');
     }
     stepTodGlow(uGlow, tod, dt);
     shelters.visible = shelters.count > 0;

@@ -164,7 +164,9 @@ assert.equal(catalog.catalog, 'reusable-kr-observatories-astronomy');
 assert.equal(catalog.batch, 'reusable-kr-observatories-astronomy');
 assert.equal(catalog.testFile, 'tests/reusable-kr-observatories-astronomy.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'observatories-astronomy.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 16, `observatories-astronomy.json: expected 16 sites, got ${catalog.landmarks.length}`);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.equal(catalog.landmarks.length + own.length, 16, `observatories-astronomy.json: expected 16 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -279,6 +281,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
+for (const variant of own) variantCounts[variant]++;
 assert.equal(variantCounts.summit, 6, `expected 6 summit observatory domes, got ${variantCounts.summit}`);
 assert.equal(variantCounts.planetarium, 6, `expected 6 citizen planetarium observatories, got ${variantCounts.planetarium}`);
 assert.equal(variantCounts.starlight, 4, `expected 4 dark-sky starlight parks, got ${variantCounts.starlight}`);

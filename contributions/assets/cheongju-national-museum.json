@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-national-museum",
+  "kind": "landmark",
+  "name": "Cheongju National Museum (국립청주박물관)",
+  "files": [
+    "models/heroes/cheongju-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.51195,
+    36.6493
+  ],
+  "notes": "Kim Swoo-geun building on the foot of Uamsan: separate halls that follow the slope and are linked by passages, roof ribs, horizontal joints in the long walls (https://www.segye.com/newsView/20231120512746). Position, number, size and direction of the thirteen gabled halls, the ribs across the roofs and the paved courts compared with satellite imagery; the mapped outline of the upper group is only a rough hull. Entrance front compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ee2ed063-ec93-40c8-9e63-b659d32df637): pale granite panels over recessed glass, canopy with cut corners and the name, six steps, bronze coloured bowls, brick paving; its place on the paved court is read from the flat white roof in the imagery. Heights, roof pitch, windows and wall colours of the gabled halls, links, name wall and trees are estimates. No imagery or logos."
+}

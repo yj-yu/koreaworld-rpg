@@ -1,0 +1,119 @@
+{
+ "hero": {
+  "id": "gongju-gongsanseong-gongbungnu",
+  "name": "공주 공산성 공북루",
+  "gu": "충남 공주시",
+  "lat": 36.464661,
+  "lon": 127.12667,
+  "h": 11.93,
+  "exclusionRadius": 25,
+  "exclusionOutline": [
+   [
+    20.66,
+    12.35
+   ],
+   [
+    8.89,
+    4.06
+   ],
+   [
+    3.82,
+    11.25
+   ],
+   [
+    -11.88,
+    0.2
+   ],
+   [
+    -6.93,
+    -6.84
+   ],
+   [
+    -19.97,
+    -13.33
+   ],
+   [
+    -17.55,
+    -16.76
+   ],
+   [
+    -4.39,
+    -10.43
+   ],
+   [
+    23.08,
+    8.91
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 18.51,
+ "meta": {
+  "id": "gongju-gongsanseong-gongbungnu",
+  "r": 25,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/gongju-gongsanseong-gongbungnu.glb",
+  "ry": 2.528,
+  "coll": [
+   [
+    -7.4,
+    -4.26,
+    -2.2,
+    2.2,
+    4.1
+   ],
+   [
+    4.26,
+    7.4,
+    -2.2,
+    2.2,
+    4.1
+   ],
+   [
+    -23.5,
+    -7.4,
+    2.2,
+    5.3,
+    5
+   ],
+   {
+    "pts": [
+     [
+      7.4,
+      2.9
+     ],
+     [
+      24,
+      0.1
+     ],
+     [
+      24,
+      3.2
+     ],
+     [
+      7.8,
+      6
+     ]
+    ],
+    "h": 4.2
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.464661,
+  127.12667,
+  28,
+  "실제 건물 공주 공산성 공북루"
+ ],
+ "i18n": {
+  "공주 공산성 공북루": "Gongju Gongsanseong Fortress, Gongbungnu North Gate",
+  "충남 공주시": "Gongju, Chungnam"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fort-boeun-samnyeon",
+  "kind": "landmark",
+  "name": "Boeun Samnyeonsanseong Mountain Fortress (보은 삼년산성)",
+  "files": [
+    "models/heroes/fort-boeun-samnyeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.740638,
+    36.487915
+  ],
+  "notes": "Documented: Silla fortress of 470 to 474, circumference about 1,680 m, walls up to 22 m high and 8 to 10 m wide of flat stones laid in courses, leaning 80 to 87 degrees, about ten half round bastions, gates on four sides with the west gate at the mouth of the valley, https://encykorea.aks.ac.kr/Article/E0026508 and https://dh.aks.ac.kr/~heritage/wiki/index.php/보은_삼년산성 . Position, course, width, the gap of the west gate and the two bastions compared with satellite imagery: the restored west side from the bastion north of the gate to the ridge in the south, about 240 m, not the whole circuit. Fronts compared with public photographs ( https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=22c2df55-7eb8-4e8b-821c-8caef293c0df ), which confirm the broad flat topped wall without battlements, courses that follow the slope, warm pale brown blocks, the round bastion at the end of the north run and the paler paving on top. Heights follow the terrain model and are estimates, as are the single stones and the threshold stones. Modelled by hand, no imagery used in the model."
+}

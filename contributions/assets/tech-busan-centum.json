@@ -1,0 +1,19 @@
+{
+  "id": "tech-busan-centum",
+  "kind": "landmark",
+  "name": "Busan Centum Technopark (부산 센텀테크노파크)",
+  "files": [
+    "models/heroes/tech-busan-centum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.12537,
+    35.1766622
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Outline and 95 m height from OpenStreetMap contributors (ODbL). Estimated: facades, storey count, roof heights, lit rooms."
+}

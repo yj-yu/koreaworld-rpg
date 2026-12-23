@@ -98,6 +98,143 @@ function letters(face,point,run,uv){
   }
 }
 
+// The rest of the roof. An aerial picture taken before the refit (Esri World
+// Imagery, looked at, not copied) shows a green coated deck in the north west
+// corner, a long blue grey slab beside it, lawn with trees behind the bend and
+// a pale gravelled square to the south. All of it stays below the 1 m parapet,
+// since nothing here carries collision. Kerb and plant heights, shrubs, seats
+// and the condensers on the unseen west side are estimates.
+function roofGarden({face,strip,point,cap,uv,floor,north,x,z}){
+  const flat=(pts,y,c)=>{
+    for(const t of ShapeUtils.triangulateShape(pts.map(p=>new Vector2(...p)),[]))
+      face([t[0],t[2],t[1]].map(i=>[x+pts[i][0],y,z+pts[i][1]]),c);
+  };
+  // Corners run clockwise on the map.
+  const box=(pts,y,Y,c,top=c)=>{
+    pts.forEach((p,i)=>{
+      const [a,b]=[p,pts[(i+1)%pts.length]].map(([u,v])=>[x+u,z+v]);
+      const side=strip(a,b);
+      side.surface(0,side.length,y,Y,0,c);
+    });
+    flat(pts,Y,top);
+  };
+  const rect=([u,v],[a,b],l,w)=>{
+    const k=hypot(a,b),c=a/k*l/2,d=b/k*l/2,e=-b/k*w/2,g=a/k*w/2;
+    return [[u-c-e,v-d-g],[u+c-e,v+d-g],[u+c+e,v+d+g],[u-c+e,v-d+g]];
+  };
+  const local=(t,d)=>{const [u,,v]=point(t,0,d);return [u-x,v-z];};
+  const west=[-.276,.961],south=[.945,.327];
+  // Grey membrane of the working half, then the green coat with its kerbs.
+  const [g0,g1]=[local(.7,-2.95),local(9.5,-2.95)],g2=[-21.4,-9.6],g3=[-30.6,-12.4];
+  flat([g3,g2,g1,local(17.4,-2.95),[-12.7,-13.2],[-18.6,2.5],[-18.8,5.9],[-13,7.7],[-12.7,14.7],[-11.9,17.1],[-15.7,27.7],[-17.9,30.6],[-20.8,35.4],[-41.9,27.05]],floor,0x6b6964);
+  flat([g0,g1,g2,g3],floor,0x476b57);
+  for(const [a,b] of [[g1,g2],[g2,g3]]){
+    const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],d=[b[0]-a[0],b[1]-a[1]];
+    box(rect(m,d,hypot(...d)+.4,.4),floor,floor+.38,0xb9b3a4,0xd0cabb);
+  }
+  // The long slab, with a pale lit end and three flush hatches.
+  const slab=[[-12.6,-13.2],[-6.8,-11.3],[-12.8,4.4],[-18.5,2.5]];
+  box(slab,floor,floor+.8,0x8a9392,0x73848a);
+  box(rect([-15.9,4.5],south,5.8,3),floor,floor+.55,0xa9a69c,0xc9c6ba);
+  for(const k of [-7,-2.5,2]){
+    const c=[-12.6+k*west[0],-3.6+k*west[1]];
+    box(rect(c,south,1.8,1.4),floor+.8,floor+.93,0xa4aaa8,0x5c676b);
+  }
+  // Lawn and shrubs on both sides of the plant room, inside the bend.
+  const bend=[];
+  for(let t=26;t<=40.5;t+=t<north?5:2.5)bend.push(local(t,-2.9));
+  flat([[-6.2,-11.4],...bend,[5.7,-6.1],[-6.1,-6.1],[-8.2,-6.3]],floor,0x4d5936);
+  flat([[-11.6,4.9],[-10.2,6.2],[-5.6,6.2],[-5.6,16],[-12.6,14.6],[-12.9,7.2]],floor,0x56583a);
+  const green=[0x3c4b2a,0x48582f,0x566236,0x5e5534];
+  const shrub=([u,v],w,h,k)=>{
+    const ring=(q,y,o)=>Array.from({length:6},(_,i)=>{
+      const a=-i*PI/3+o,g=q*(1+.16*sin(i*2.4+k*1.7));
+      return [x+u+cos(a)*g,y,z+v+sin(a)*g];
+    });
+    const lo=ring(w,floor,k),mid=ring(w*.72,floor+h*.72,k),tip=[x+u,floor+h,z+v];
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6,c=green[(k+(i>2))%4];
+      face([lo[i],lo[j],mid[j],mid[i]],green[k%4]);
+      face([mid[i],mid[j],tip],c);
+    }
+  };
+  [[-4.6,-10.4],[-1.8,-9],[1.4,-9.4],[2.2,-7.2],[-6.4,-7.4],[-.2,-7.2],[-3.3,-7.6],[-6.6,-9.2],[-2.5,-10.7],
+    [-11.6,6.9],[-9.3,7.2],[-7,7.3],[-11.4,9.8],[-8.8,10.4],[-11,12.9],[-7.4,13.4]]
+    .forEach((q,i)=>shrub(q,.72+.34*abs(sin(i*2.1)),.62+.3*abs(cos(i*1.3)),i));
+  // Gravelled square with a stone edge, and seats along the walk.
+  const court=[[-11.8,17.2],[-3.6,20],[-7.6,30.6],[-15.6,27.6]];
+  flat(court,floor,0xb4aa98);
+  court.forEach((a,i)=>{
+    const b=court[(i+1)%4],d=[b[0]-a[0],b[1]-a[1]];
+    box(rect([(a[0]+b[0])/2,(a[1]+b[1])/2],d,hypot(...d)+.24,.24),floor,floor+.14,0xc9c2b2,0xd6d0c2);
+  });
+  const seat=(c,d,l)=>{
+    box(rect(c,d,l,.52),floor+.36,floor+.45,0x6d4c36,0x9a6d4b);
+    for(const e of [-.36,.36]){
+      const k=hypot(...d);
+      box(rect([c[0]+d[0]/k*l*e,c[1]+d[1]/k*l*e],d,.1,.44),floor,floor+.36,0x46484a);
+    }
+  };
+  for(const [t,d] of [[13,-3.3],[19,-3.3],[69.5,-4.7],[74.5,-4.7],[79.5,-4.7]]){
+    const a=local(t-.5,d),b=local(t+.5,d);
+    seat(local(t,d),[b[0]-a[0],b[1]-a[1]],2.4);
+  }
+  for(const q of [[-10.8,20.4],[-9.8,24.2]])seat(q,south,2.4);
+  // Condensers in two rows on sleepers, a cable tray and a pipe run.
+  for(let j=0;j<2;j++)for(let i=0;i<5;i++){
+    const c=[-30.2+j*4.2+i*2.9*west[0],1.4+j*1.4+i*2.9*west[1]],q=rect(c,west,1.9,1.05);
+    box(q,floor+.1,floor+.92,0xb4b6b1,0xc6c8c2);
+    const fan=Array.from({length:8},(_,k)=>[c[0]+.4*cos(k*PI/4),c[1]+.4*sin(k*PI/4)]);
+    flat(fan,floor+.935,0x35393b);
+  }
+  box(rect([-29.9,8.2],west,17,.34),floor+.08,floor+.2,0x8b8f8e,0xa7aaa7);
+  box(rect([-25.2,18],south,14,.3),floor+.08,floor+.24,0x84594a,0x91675a);
+}
+
+// The two plain rear walls: shallow piers on the panel joints, framed vents,
+// rain pipes and a cornice return. No picture of them was found, so the
+// layout is an estimate; it keeps to the panel grid already on the wall.
+function rearWalls({strip,p,uv}){
+  for(const [i,n] of [[2,4],[3,10]]){
+    const {length:w,surface,end,cap,extrusion}=strip(p[i],p[i+1]),pitch=w/n;
+    for(let j=0;j<=n;j++){
+      const t=max(.3,min(w-.3,j*pitch));
+      for(const [y,Y] of [[4.81,16.45],[16.59,crown-.07]]){
+        surface(t-.19,t+.19,y,Y,.19,plate);
+        end(t-.19,y,Y,.087,.19,pewter);
+        end(t+.19,y,Y,.19,.087,pewter);
+      }
+    }
+    for(let j=0;j<n;j++){
+      const t=(j+.5)*pitch;
+      if(i===3 && j%3===1){
+        // Tall intake louvres of the plant risers.
+        for(const [y,Y] of [[6.2,14.9],[18,25.6]]){
+          surface(t-1.1,t+1.1,y,Y,.12,uv('slots',0,.6));
+          for(const e of [-1.2,1.1])extrusion(t+e,t+e+.1,y-.1,Y+.1,.087,.2,steel);
+          extrusion(t-1.1,t+1.1,y-.1,y,.087,.2,steel);
+          extrusion(t-1.1,t+1.1,Y,Y+.1,.087,.2,steel);
+        }
+      }else for(let y=7.1;y<25;y+=4.7){
+        // Stair and store windows, dark glass set in a slim frame.
+        if(abs(y-16.5)<1.3)continue;
+        surface(t-.62,t+.62,y,y+1.35,.10,0x2c343a);
+        surface(t-.03,t+.03,y,y+1.35,.115,steel);
+        extrusion(t-.74,t+.74,y-.1,y,.087,.22,plate);
+        cap(t-.7,t+.7,y+1.35,.2,.087,reveal);
+        surface(t-.7,t+.7,y+1.35,y+1.43,.2,steel);
+        cap(t-.7,t+.7,y+1.43,.087,.2,steel);
+      }
+    }
+    for(const j of i===3?[2,6]:[2]){
+      const t=j*pitch+.5;
+      surface(t-.08,t+.08,4.8,crown,.24,0x7c7a74);
+      end(t-.08,4.8,crown,.087,.24,0x7c7a74);
+      end(t+.08,4.8,crown,.24,.087,0x7c7a74);
+    }
+  }
+}
+
 export async function makePlaza(site){
   const {x,z,p,point,dist,run,start,end,north,east,sill,lip,high}=site;
   const {uv,png}=youngLight();
@@ -263,7 +400,7 @@ export async function makePlaza(site){
   // mechanical room untouched. The pavilion's present state is unknown.
   // https://commons.wikimedia.org/wiki/File:Namdaemun-ro,_Seoul_at_night.jpg
   // https://blog.naver.com/yuine15/223407690021
-  const floor=high+.034;
+  const floor=high+.034,trough=0x5b554e;
   // Pull in the ends at both splayed corners. The path narrows beside the
   // worker's mechanical room and opens out again at the round platform.
   const garden=[
@@ -279,7 +416,13 @@ export async function makePlaza(site){
         const u=j/n,v=(j+1)/n;
         const a=from+(to-from)*(i+u)/count,b=from+(to-from)*(i+v)/count;
         cap(a,b,floor,inner,rim,uv('paving',0,1,u,v));
-        cap(a,b,floor,rim,d,uv('planter',0,1,u,v));
+        // Clipped shrubs in a metal trough, with the lights set among them.
+        const bed=floor+.46;
+        cap(a,b,bed+.03,rim,d-.08,uv('planter',0,1,u,v));
+        face([point(b,floor,rim),point(b,bed,rim),point(a,bed,rim),point(a,floor,rim)],trough);
+        cap(a,b,bed,rim,rim+.07,pewter);
+        if(i===0&&j===0)jamb(a,floor,bed,d-.08,rim,trough);
+        if(i===count-1&&j===n-1)jamb(b,floor,bed,rim,d-.08,trough);
       }
     }
   }
@@ -300,6 +443,8 @@ export async function makePlaza(site){
     cap(t,t+5,floor,-5.08,-2.68,uv('paving'));
     cap(t,t+5,floor,-6.28,-5.08,uv('planter'));
   }
+  roofGarden({face,strip,point,cap,uv,floor,north,x,z});
+  rearWalls({strip,p,uv});
   const result=await finish(await png());
   assert.ok(result.tris<6700 && result.buffer.length<=182*1024,'Young Plaza finish budget');
   return result;

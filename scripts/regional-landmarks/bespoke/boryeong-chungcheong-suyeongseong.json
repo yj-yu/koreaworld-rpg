@@ -1,0 +1,107 @@
+{
+ "hero": {
+  "id": "boryeong-chungcheong-suyeongseong",
+  "name": "보령 충청수영성 영보정",
+  "gu": "충남 보령시",
+  "lat": 36.439855,
+  "lon": 126.523025,
+  "h": 10.08,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    7.2,
+    -9.4
+   ],
+   [
+    7.2,
+    9.4
+   ],
+   [
+    -7.2,
+    9.4
+   ],
+   [
+    -7.2,
+    -9.4
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 21.05,
+ "meta": {
+  "id": "boryeong-chungcheong-suyeongseong",
+  "r": 50,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.1,
+  "glb": "models/heroes/boryeong-chungcheong-suyeongseong.glb",
+  "ry": -1.5708,
+  "coll": [
+   [
+    -8.4,
+    8.4,
+    -5.7,
+    5.7,
+    0.8
+   ],
+   [
+    -8,
+    -7.8,
+    -5.3,
+    5.3,
+    2.5
+   ],
+   [
+    7.8,
+    8,
+    -5.3,
+    5.3,
+    2.5
+   ],
+   [
+    -7.9,
+    -1.4,
+    -5.3,
+    -5.1,
+    2.5
+   ],
+   [
+    1.4,
+    7.9,
+    -5.3,
+    -5.1,
+    2.5
+   ],
+   [
+    -7.9,
+    -1.4,
+    5.1,
+    5.3,
+    2.5
+   ],
+   [
+    1.4,
+    7.9,
+    5.1,
+    5.3,
+    2.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.439855,
+  126.523025,
+  15,
+  "실제 건물 보령 충청수영성 영보정"
+ ],
+ "i18n": {
+  "보령 충청수영성 영보정": "Yeongbojeong Pavilion, Chungcheong Naval Fortress, Boryeong",
+  "충남 보령시": "Boryeong, Chungnam"
+ }
+}

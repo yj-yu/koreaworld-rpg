@@ -164,7 +164,9 @@ assert.equal(catalog.catalog, 'reusable-kr-caves-waterfalls');
 assert.equal(catalog.batch, 'reusable-kr-caves-waterfalls');
 assert.equal(catalog.testFile, 'tests/reusable-kr-caves-waterfalls.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'caves-waterfalls.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 15, `caves-waterfalls.json: expected 15 sites, got ${catalog.landmarks.length}`);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
+assert.equal(catalog.landmarks.length + own.length, 15, `caves-waterfalls.json: expected 15 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -279,6 +281,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
+for (const variant of own) variantCounts[variant]++;
 assert.equal(variantCounts['natural-cave-entry'], 7, `expected 7 natural cave entries, got ${variantCounts['natural-cave-entry']}`);
 assert.equal(variantCounts['waterfall-deck'], 5, `expected 5 waterfall viewing decks, got ${variantCounts['waterfall-deck']}`);
 assert.equal(variantCounts['columnar-cliff-deck'], 3, `expected 3 columnar cliff observatories, got ${variantCounts['columnar-cliff-deck']}`);

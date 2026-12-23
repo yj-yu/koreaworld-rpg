@@ -1,0 +1,19 @@
+{
+  "id": "hospital-dankook-cheonan",
+  "kind": "landmark",
+  "name": "Dankook University Hospital (단국대학교병원)",
+  "files": [
+    "models/heroes/hospital-dankook-cheonan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.172551,
+    36.841832
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. The older main building on its mapped outline of 7,375 m2. The three ward wings with light courts, green roofs, brick coloured plant roofs, the square front block with a dark roof, the stepped front on the left and the long wing on the right follow the imagery. The number of floors (seven in the wings) is estimated from shadows, facades, windows, the canopy and the lettering are estimates. The footbridge and the other buildings of the campus are left out or stay as mapped buildings. No logo."
+}

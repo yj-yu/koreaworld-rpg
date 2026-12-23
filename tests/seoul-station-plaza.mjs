@@ -175,7 +175,7 @@ const testedFloors = await checkedSquareFloors(chunk.buildings[97], meta.find(e 
   worldStatic.landmarkDemY['seoul-square']);
 const sq = checkLandmark({
   id: 'seoul-square', name: '서울스퀘어', enName: 'Seoul Square',
-  h: 81.9, ptsLen: 74, maxTris: 2000, maxBytes: 28000, minTopMargin: 2.0
+  h: 81.9, ptsLen: 74, maxTris: 4800, maxBytes: 100000, minTopMargin: -9.5
 });
 const ys = checkLandmark({
   id: 'yonsei-severance', name: '연세세브란스빌딩', enName: 'Yonsei Severance Building',

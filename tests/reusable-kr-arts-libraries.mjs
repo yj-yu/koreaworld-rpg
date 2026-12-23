@@ -155,8 +155,10 @@ const catalog = readJsonClean('scripts/regional-landmarks/reusable/arts-librarie
 assert.equal(catalog.catalog, 'reusable-kr-arts-libraries');
 assert.equal(catalog.batch, 'reusable-kr-arts-libraries');
 assert.equal(catalog.testFile, 'tests/reusable-kr-arts-libraries.mjs');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.ok(Array.isArray(catalog.landmarks), 'arts-libraries.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `arts-libraries.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 18, `arts-libraries.json: expected 18 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -253,17 +255,16 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
     assert.ok(d >= 250, `${id} vs ${other.hero.id}: distance ${d.toFixed(1)} m < 250 m`);
   }
 
-  // Clearance >= 250 m vs all other landmarks in world-static.json. The UN
-  // Memorial Cemetery follows its mapped outline and really is next door.
+  // Clearance >= 250 m vs all other landmarks in world-static.json
   for (const h of existingHeroes) {
     if (catalogIdSet.has(h.id) || !sharedOnly([{ hero: h }]).length) continue;
     const d = distM(hero.lat, hero.lon, h.lat, h.lon);
     if (d < minHeroClearance) minHeroClearance = d;
-    const least = id === 'arts-busan-cultural' && h.id === 'memorial-busan-un-cemetery' ? 120 : 250;
-    assert.ok(d >= least, `${id} vs existing ${h.id}: distance ${d.toFixed(1)} m < ${least} m`);
+    assert.ok(d >= 250, `${id} vs existing ${h.id}: distance ${d.toFixed(1)} m < 250 m`);
   }
 }
 
+for (const variant of own) variantCounts[variant]++;
 assert.equal(variantCounts['arts-center'], 7, `expected 7 arts centers, got ${variantCounts['arts-center']}`);
 assert.equal(variantCounts.library, 5, `expected 5 public libraries, got ${variantCounts.library}`);
 assert.equal(variantCounts['culture-hall'], 6, `expected 6 culture halls, got ${variantCounts['culture-hall']}`);

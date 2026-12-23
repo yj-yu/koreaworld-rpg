@@ -1,0 +1,19 @@
+{
+  "id": "county-cheongsong-farm-market",
+  "kind": "landmark",
+  "name": "Cheongsong Apple Direct Market (청송 사과 직거래장터)",
+  "files": [
+    "models/heroes/county-cheongsong-farm-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.059487,
+    36.420149
+  ],
+  "notes": "Farmers' market with 17 county sellers at 220 Juwangsan-ro from https://www.idaegu.co.kr/news/articleView.html?idxno=561738. Moved about 1.8 km from an empty hillside to the level orchard field beside that road, read from the road number and land cover (ESA WorldCover, CC BY 4.0; OpenStreetMap, ODbL). That reading, canopies, arch, apple figures and orchard rows are estimated."
+}

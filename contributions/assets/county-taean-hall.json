@@ -1,0 +1,19 @@
+{
+  "id": "county-taean-hall",
+  "kind": "landmark",
+  "name": "Taean County Hall (태안군청)",
+  "files": [
+    "models/heroes/county-taean-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.2981,
+    36.7456
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. On the two mapped buildings (1,689 and 915 m2). The two dark flat roofs with projecting eaves and pale rims, the roof plant in the middle of the long block, the link and the green porch roof follow the imagery; the roofs in the picture lie about 8 m east of the mapped feet because tall buildings lean there. Five and three floors, heights, the glass and stone facades, columns, entrances, flags and lettering are estimates. No county emblem."
+}

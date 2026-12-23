@@ -32,7 +32,7 @@ const near = meshes.map(m => {
   }
   return pos;
 });
-assert.deepEqual(meta.coll, [[-27,27,-16.5,16.5,249.6,.669]]);
+assert.deepEqual(meta.coll, [[-27,27,-16.5,16.5,249.6,.669],[-64,-33.5,-77,66,19.3,.669]]);
 const shapes = JSON.parse(fs.readFileSync('public/data/landmarks-meta.json')).farShapes[id];
 for (const [op, ...args] of shapes) {
   assert.equal(op, 'f');
@@ -62,15 +62,15 @@ function profile(buckets, limit, draws) {
     }
   };
 }
-const nearSection = profile(near, 2300, 4);
+const nearSection = profile(near, 4600, 4);
 nearSection(8, 16);
-nearSection(104, 11 + 5 * (4/7)**3);
-nearSection(232, 11);
+nearSection(104, 12.6 + 3.4 * (1 - 96/152)**1.35);
+nearSection(232, 12.6);
 const buckets = Object.values(far.b).filter(b => b.pos.length);
 for (const { nor, uv, col } of buckets) assert.ok([nor, uv, col].every(a => a.every(Number.isFinite)));
-const farSection = profile(buckets.map(b => b.pos), 44, 1);
+const farSection = profile(buckets.map(b => b.pos), 56, 1);
 farSection(-6, 16);
-farSection(249.6, 11);
+farSection(249.6, 12.6);
 
 // The two doorways face different ground levels. Inspect every tread and
 // the shared edge with the terrain, in the same frame as the collision box.

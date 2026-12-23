@@ -1,0 +1,103 @@
+{
+ "hero": {
+  "id": "aqua-seocheon-mabik",
+  "name": "서천 국립해양생물자원관",
+  "gu": "충남 서천군",
+  "lat": 36.018175,
+  "lon": 126.669922,
+  "h": 27.5,
+  "exclusionRadius": 63,
+  "exclusionOutline": [
+   [
+    -53,
+    27
+   ],
+   [
+    -53,
+    21
+   ],
+   [
+    0,
+    -38
+   ],
+   [
+    46,
+    -42
+   ],
+   [
+    50,
+    -36
+   ],
+   [
+    15,
+    42
+   ],
+   [
+    3,
+    43
+   ],
+   [
+    -14,
+    34
+   ],
+   [
+    -20,
+    27
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 4.99,
+ "meta": {
+  "id": "aqua-seocheon-mabik",
+  "r": 63,
+  "far": false,
+  "near": 1600,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/aqua-seocheon-mabik.glb",
+  "ry": 0,
+  "coll": [
+   {
+    "pts": [
+     [
+      -44,
+      21
+     ],
+     [
+      2,
+      -30
+     ],
+     [
+      40,
+      -34
+     ],
+     [
+      11,
+      34
+     ],
+     [
+      -3,
+      17
+     ]
+    ],
+    "h": 21
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.018175,
+  126.669922,
+  66,
+  "실제 건물 서천 국립해양생물자원관"
+ ],
+ "i18n": {
+  "서천 국립해양생물자원관": "National Marine Biodiversity Institute of Korea",
+  "충남 서천군": "Seocheon, Chungnam"
+ }
+}

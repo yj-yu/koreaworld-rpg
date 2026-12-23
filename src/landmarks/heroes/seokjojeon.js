@@ -1,5 +1,6 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, seokjojeon ([JS-DIET-8] 스펙 테이블,공용 헬퍼 활용)
-import { UV_METRIC, orientedQuad, SEOKJOJEON_SPEC, localFrame, gridGround, WATER_UV, LandmarkAssembler, poolRim, flatPoly } from '../index.js';
+import { UV_METRIC, SEOKJOJEON_SPEC, localFrame, WATER_UV, LandmarkAssembler } from '../index.js';
+import { orientedQuad, gridGround, poolRim, flatPoly } from '../shapes.js';
 export { poolRim, flatPoly };
 
 export function buildSeokjojeon(A) {

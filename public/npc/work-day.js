@@ -204,12 +204,31 @@ function addDinner(out, after) {
   out.splice(k, 1, [r[0], a, ...r.slice(2)], [a, a + .5, 'dinner_local', 'home', 1, 1, 'meal_home'], [a + .5, r[1], ...r.slice(2)]);
 }
 
-// plan: 구운 평일 일과 [시작, 끝, 활동, 앵커, 속도, 실내, 이유]. 일이 없으면 그대로 돌려준다
+// 23차 비평: 일하지 않는 사람은 모두 9:00 수다, 10:30 장보기로 같은 시각에 나갔다(시민 셋이 모두 '10시 반쯤 볼일 보러').
+//   낮(8 ~ 21시)의 바깥 일과를 사람마다 -1 ~ +1.5시간(15분 단위) 옮기고 빈 시간은 집에서 쉬기로 채운다 (단순화, 추정: 순서와 길이는 구운 일과 그대로)
+export function idleShift(plan, n) {
+  const id = String(n?.uuid || n?.displayName || ''), d = Math.round((u01(id, 'i') * 2.5 - 1) * 4) / 4;
+  const mv = r => r[2] !== 'home_rest' && r[0] >= 8 && r[1] <= 21;
+  if (!d || !plan.some(mv)) return plan;
+  const moved = plan.filter(mv).map(r => [r[0] + d, r[1] + d, ...r.slice(2)]), rest = plan.filter(r => !mv(r));
+  if (rest.some(r => r[2] !== 'home_rest' && moved.some(m => m[0] < r[1] && r[0] < m[1]))) return plan;
+  const out = [];
+  for (const r of rest) {
+    if (r[2] !== 'home_rest') { out.push([...r]); continue; }
+    let cut = [[r[0], r[1]]];
+    for (const m of moved) cut = cut.flatMap(([a, b]) => (m[1] <= a || m[0] >= b ? [[a, b]] : [[a, m[0]], [m[1], b]].filter(([x, y]) => y - x > .01)));
+    for (const [a, b] of cut) out.push([a, b, ...r.slice(2)]);
+  }
+  const all = [...out, ...moved].sort((a, b) => a[0] - b[0]), res = [];
+  for (const r of all) { const t = res.at(-1)?.[1] ?? 0; if (r[0] > t + .01) res.push([t, r[0], 'home_rest', 'home', 1, 1, 'home_rest']); res.push(r); }
+  return tidy(res);
+}
+// plan: 구운 평일 일과 [시작, 끝, 활동, 앵커, 속도, 실내, 이유]. 일이 없으면 낮 외출 시각만 사람마다 옮긴다
 export function varyDay(plan, n) {
   if (!Array.isArray(plan) || !plan.length) return plan;
   plan = roleDay(plan, n);
   const iw = plan.findIndex(r => r[2] === 'work_focus');
-  if (iw < 0) return plan;
+  if (iw < 0) return idleShift(plan, n);
   let jw = iw; for (let j = iw; j < plan.length; j++) if (plan[j][2] === 'work_focus') jw = j;
   const w0 = plan[iw][0], w1 = plan[jw][1];
   if (w0 >= 14 || iw === 0) return plan; // 이미 저녁, 밤 근무(바텐더 등)는 그대로

@@ -1,0 +1,19 @@
+{
+  "id": "folk-asan-maengssi-haengdan",
+  "kind": "landmark",
+  "name": "Asan Maengssi Haengdan Scholar House (아산 맹씨행단)",
+  "files": [
+    "models/heroes/folk-asan-maengssi-haengdan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.041977,
+    36.746432
+  ],
+  "notes": "House of four by three bays, an open boarded hall in the two middle bays, heated rooms at both ends, single eaves and a main ridge meeting a cross gable at each end with gables to the front and back, big ginkgo tree in the front yard (https://encykorea.aks.ac.kr/Article/E0034334). Position, heading and size from the mapped outline of 13 x 9.5 m, 25 m from the listed point (OpenStreetMap via Overture, ODbL), taken as the eaves. The front faces down the slope to the north, which is an assumption from the terrain. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7ac7625e-77aa-4014-8a44-81e72c7a025e), which show the entrance only: a small timber gate under a short tiled roof between low walls of dry field stones without tiles. Estimated: bay widths, heights and doors of the house, height of the walls. Position and outline of house, yard walls and the big trees west of it compared with satellite imagery, the gate stands where the path meets the lower wall."
+}

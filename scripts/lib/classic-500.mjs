@@ -42,7 +42,7 @@ const towers=[{
 
 export async function classic500() {
   const {uv,png}=classicSkin();
-  const {face,strip,roof,finish}=retailMesh(classicSite.id,0,0,{
+  const {face,strip,roof,block,detail,finish}=retailMesh(classicSite.id,0,0,{
     unitsPerMetre:180,meshopt:false,roughness:.28,metallic:.19,receiveShadow:true,
   });
   const coll=[],far=[[-29,27,-42,44,5,deck,cladding]],walls=[5];
@@ -131,11 +131,7 @@ export async function classic500() {
   }
 
   function podium(){
-    const plan=[[-28.7,-41.67],[-3.2,-41.67],[-3.2,-46.24],[29.99,-46.71],
-      [29.86,-12.73],[23.09,-12.73],[23.09,-9.12],[21.14,-9.12],[21.14,9.11],
-      [22.8,9.11],[22.8,12.81],[29.52,12.81],[29.31,46.42],[-12.66,46.72],
-      [-12.66,44.15],[-19.88,44.15],[-29.49,41.8],[-29.1,26.5],[-29.01,6.5],
-      [-28.98,-9.25],[-28.9,-22.7]];
+    const plan=podiumPlan;
     streetGlazing(classicSite,plan,{strip,face,uv});
     roof(plan,deck,0x968d7d);
     // The 25 m outdoor pool runs across the shared level between the wings.
@@ -191,8 +187,124 @@ export async function classic500() {
     entrance(0);
     entrance(1);
   }
+  // Real depth in front of the painted elevations. Low quality stops drawing
+  // before these indices, so the flat model below stays complete on its own.
+  // Belt levels, mullion spacing, plant and planting are estimates.
+  function towerRelief({plan,h,core,slot,fins,tips,plant},lift){
+    const y=h-5.4,top=y-6.5;
+    for(const [i,wall] of sides(plan).entries()){
+      const {length:w,surface,cap,end,p}=wall;
+      const mullion=(a,b,low,high,d,c)=>{
+        surface(a,b,low,high,d,c);
+        end(a,low,high,0,d,ink);
+        end(b,low,high,d,0,ink);
+      };
+      if(slot.includes(i)||w<4){
+        // Dark recessed spines keep only a pair of slim guide rails.
+        if(w>4)for(const t of [.33,.67])mullion(w*t-.06,w*t+.06,deck,y-.2,.14,steel);
+      }else if(core.includes(i)){
+        const n=Math.max(1,Math.round(w/3.4));
+        for(let k=1;k<n;k++)mullion(w*k/n-.17,w*k/n+.17,deck,top,.16,ivory);
+      }else{
+        // The suite glass is painted on a 1.44 m module. Every second joint
+        // is a projecting mullion that runs on into the tall roof screen.
+        const n=Math.max(1,Math.round(w/1.44));
+        for(let k=2;k<n;k+=2)mullion(w*k/n-.05,w*k/n+.05,deck,y-.3,.2,steel);
+      }
+      if(w<2.6)continue;
+      // Projecting belts every five floors and a deeper one below the crown.
+      const a=fins.includes(i)?.33:0;
+      const step=(top-deck)/9;
+      // The wing above the arrival canopy stays flush: its edge is the plumb
+      // line of the lift stop tested in konkuk-complex.
+      const flush=!lift&&i===5;
+      for(let k=slot.includes(i)?9:1;k<=9&&!flush;k++){
+        const last=k===9,b=deck+k*step,t=last?.62:.34,d=last?.42:.27;
+        surface(a,w,b-t,b,d,last?bright:0x8e9ca6);
+        cap(a,w,b,0,d,bright);
+        cap(a,w,b-t,d,0,ink);
+      }
+      // Give the roof screen its missing thickness and an inner face.
+      const aY=(tips.includes(i)?3.35:0)+y,bY=(tips.includes((i+1)%plan.length)?3.35:0)+y;
+      if(aY===y&&bY===y){
+        const d=flush?.01:.12;
+        surface(a,w,y-.3,y+.55,d,bright);
+        cap(a,w,y+.55,-.18,d,ivory);
+        face([p(w,y,-.18),p(w,y+.55,-.18),p(0,y+.55,-.18),p(0,y,-.18)],steel);
+      }
+    }
+    // Fan cowls on the plant room, louvred boxes, pipes and planting beds
+    // stay clear of the landing deck and its approach.
+    const [l,r,n,s]=plant,lid=y+2.78;
+    for(let k=0;k<3;k++){
+      const x=l+(r-l)*(k+.5)/3;
+      for(const z of [n+(s-n)*.3,n+(s-n)*.7])block(x-1.05,x+1.05,z-1.05,z+1.05,lid,lid+.5,steel,0x3a444b);
+    }
+    const pad=classicSite.landings[lift];
+    for(const sx of [-1,1])for(const sz of [-1,1])
+      block(pad[0]+sx*10-.18,pad[0]+sx*10+.18,pad[1]+sz*10-.18,pad[1]+sz*10+.18,y,h-.5,bright);
+    // Safety shelf around the landing deck, just below its painted edge.
+    for(const e of sides(box(pad[0]-10.56,pad[0]+10.56,pad[1]-10.56,pad[1]+10.56))){
+      e.cap(-1.2,e.length+1.2,h-.62,0,1.2,0x9aa3a6);
+      e.cap(-1.2,e.length+1.2,h-.64,1.2,0,ink);
+      e.surface(-1.2,e.length+1.2,h-.72,h-.56,1.2,bright);
+    }
+  }
+
+  function podiumRelief(){
+    const green=0x55693f,hedge=0x6d8250,joint=0xa99a7d;
+    for(const [i,wall] of sides(podiumPlan).entries()){
+      const {surface,cap,end,p,length:w}=wall;
+      const stone=!(i===16||i===4||i===10||i===17||i===18||i===19);
+      // A real parapet round the walkable terrace, with a stone coping.
+      const inner=(y,Y,d,c)=>face([p(w,y,d),p(w,Y,d),p(0,Y,d),p(0,y,d)],c);
+      surface(0,w,deck-.52,deck+.95,.2,cladding);
+      cap(0,w,deck-.52,.2,0,dark);
+      cap(-.2,w+.2,deck+.95,-.3,.2,ivory);
+      inner(deck,deck+.95,-.3,joint);
+      if(!stone||w<2.6)continue;
+      // The painted openings are 5.2 m apart and four storeys high. Place
+      // sills below them so the wall has some thickness.
+      const m=Math.max(1,Math.round(w/5.2)),spans=Math.ceil(m/6);
+      const n=spans*Math.ceil(m/spans),bay=w/n,storey=(deck-4.8)/4;
+      for(let k=0;k<=4;k++){
+        if(k===4||i===8&&k<2)continue;
+        const y=4.8+k*storey;
+        surface(0,w,y-(k?.16:.02),y+(k?.16:.42),.2,k?ivory:cladding);
+        cap(0,w,y+(k?.16:.42),0,.2,ivory);
+        if(k)cap(0,w,y-.16,.2,0,dark);
+      }
+      for(let k=1;k<n;k++){
+        const low=i===8?12.4:4.8;
+        surface(k*bay-.24,k*bay+.24,low,deck-.52,.15,cladding);
+        end(k*bay-.24,low,deck-.52,0,.15,joint);
+        end(k*bay+.24,low,deck-.52,.15,0,joint);
+      }
+      for(let k=0;k<n;k++)for(let j=0;j<4;j++){
+        if(i===8&&j<2)continue; // the arrival hall is glass up to 12.4 m
+        // Cell of 24 x 24 texels: opening from 6 to 18 across, 6 to 17 down.
+        const l=(k+.24)*bay,r=(k+.75)*bay,b=4.8+(j+.29)*storey;
+        surface(l-.12,r+.12,b-.17,b,.3,ivory);
+        cap(l-.12,r+.12,b,0,.3,white);
+      }
+    }
+    // Clipped hedges in stone planters by the towers and along the south
+    // terrace. They hold back from the pool, loungers and lift landings.
+    for(const [l,r,n,s] of [[-26.5,-24.6,14.5,24.5],[-26.5,-23.4,28.5,39],[-10,-6.5,41,43.8],
+      [-26.8,-23.6,-39.5,-24],[-20,-7,-40,-37.6],[14.5,27.5,-44.6,-41.4],[24.5,27.2,31,43.5]]){
+      block(l,r,n,s,deck,deck+.42,0xb3a78f,green);
+      block(l+.4,r-.4,n+.4,s-.4,deck+.42,deck+1.05,green,hedge);
+    }
+  }
+
+  const podiumPlan=[[-28.7,-41.67],[-3.2,-41.67],[-3.2,-46.24],[29.99,-46.71],
+    [29.86,-12.73],[23.09,-12.73],[23.09,-9.12],[21.14,-9.12],[21.14,9.11],
+    [22.8,9.11],[22.8,12.81],[29.52,12.81],[29.31,46.42],[-12.66,46.72],
+    [-12.66,44.15],[-19.88,44.15],[-29.49,41.8],[-29.1,26.5],[-29.01,6.5],
+    [-28.98,-9.25],[-28.9,-22.7]];
   podium();
   towers.forEach(tower);
+  detail(()=>{podiumRelief();towers.forEach(towerRelief);});
   const asset=await finish(await png());
   return {asset,coll,far,walls};
 }

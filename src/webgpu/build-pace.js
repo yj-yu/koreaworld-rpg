@@ -4,24 +4,27 @@
 const BUDGET = 6; // ms a frame. One shader always gets through, however long it takes.
 
 export function paceBuilds(renderer, budget = BUDGET) {
-  const { _nodes: nodes, _objects: objects, backend } = renderer;
+  const { _nodes: nodes, _objects: objects, _geometries: geometries, backend } = renderer;
   // Objects left out so far. Three named each kind of shader when it first met the object. A mesh that got its colours
   // while it waited would store the coloured shader under the plain name, and the next plain mesh would fail with it.
-  const waiting = new Set(), light = new WeakSet();
+  const waiting = new Set();
   const built = o => !!(o._nodeBuilderState || nodes.get(o).nodeBuilderState);
   // Without a shader an object holds nothing on the graphics card. Three would make its bindings only to free them,
-  // and with them the camera and the lights that all others share. So it is just forgotten.
-  function wait(o, pass) {
-    waiting.add(o);
-    if (light.has(o)) return;
-    light.add(o);
-    const free = o.onDispose;
+  // and with them the camera and the lights that all others share. An object or a shape thrown away while its shader was
+  // compiled ahead was built once more on the spot, without the outputs of the world. So such an object is just forgotten.
+  const create = objects.createRenderObject;
+  objects.createRenderObject = function (...args) {
+    const o = create.apply(this, args), free = o.onDispose, pass = args[10];
     o.onDispose = () => {
       if (built(o)) return free();
       objects.getChainMap(pass).delete(o.getChainArray());
       objects._renderObjects.delete(o);
     };
-  }
+    return o;
+  };
+  // The same for its shape: the lists a shader makes for itself cannot be there yet.
+  const strip = geometries.deleteNodeAttributes;
+  geometries.deleteNodeAttributes = function (o) { if (built(o)) strip.call(this, o); };
   let spent = 0;
   const timed = (host, name) => {
     const make = host[name];
@@ -45,7 +48,7 @@ export function paceBuilds(renderer, budget = BUDGET) {
       if (!this.on || spent < budget || !this.scenes.includes(scene)) return false;
       const o = objects.get(object, material, scene, camera, lights, renderer._currentRenderContext, clipping, pass);
       if (built(o) || nodes.nodeBuilderCache.has(o.initialCacheKey)) return false;
-      wait(o, pass);
+      waiting.add(o);
       this.skipped++;
       return true;
     },

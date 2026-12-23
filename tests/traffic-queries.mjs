@@ -26,6 +26,25 @@ for (let k = 0; k < 3; k++) {
   for (const [i, j] of [[-1, 0], [127, 0], [-1, -128], [0, 0]]) assert.equal(grid.at(i, j), undefined);
 }
 
+// People on foot enter in one loop: place, speed since the last call, pavement or not.
+{
+  const { createObstacleGrid } = await import('../src/traffic/obstacles.js');
+  const grid = createObstacleGrid(), a = { x: 10, y: 2, z: 5 }, away = { x: 900, z: 0 }, off = { x: 1, z: 1, ab: true };
+  let asked = 0;
+  const coll = { sidewalkAt: x => { asked++; return x < 10.2 ? 3 : -1e9; } };
+  const step = t => { grid.clear(); grid.walkers([a, null, away, off], 0, 1, 0, t, .1, coll); const out = []; grid.visit(0, 0, 40, o => out.push({ ...o })); return out; };
+  let [o, ...rest] = step(1);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([o.x, o.y, o.z, o.r, o.kind, o.vx, o.vz], [10, 2, 5, .45, 4, 0, 0]);
+  a.x = 10.1; [o] = step(1.1);
+  assert.ok(Math.abs(o.vx - 1) < 1e-9 && o.kind === 4 && o.ref === a);
+  assert.equal(asked, 1, 'the pavement is not asked for each step');
+  a.x = 10.3; [o] = step(1.2);
+  assert.equal(o.kind, 1); assert.equal(asked, 2);
+  [o] = step(9);
+  assert.equal(o.vx, 0, 'an old place gives no speed'); assert.equal(asked, 3);
+}
+
 // The first and last surveyed centres are also the limits used to fit a lane.
 const reads = [];
 const edge = { w: 12, L: 50, ow: true, hd: { ln: {

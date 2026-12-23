@@ -35,6 +35,8 @@
     for (const k of Object.keys(d)) {
       const key = sq(k), v = d[k];
       if (!/\{\w+\}/.test(key)) { exact.set(key, v); continue; }
+      // 24차: 틀 글 그대로('선택지 {n}개')를 먼저 옮긴 뒤 자리를 채우는 곳(vignette fill)은 숫자 자리 패턴에 안 맞아 'Seontaekji {n}Gae'가 됐다. 틀 자체는 값 틀로
+      exact.set(key, v);
       const names = [], lits = [], mult = {};
       const bits = key.split(/(\{\w+\})/);
       // 세 자리 이상에 한글 한 글자만 붙은 키(택시 번호판 '{r} {a}사 {b}'): 한글 앞 자리는 숫자만. 아니면 '점심 식사 외출 동료'가 'Lunch Siksa Out Coworker'로 (10차 비평)
@@ -52,7 +54,9 @@
       // '{3}명{4}': 숫자 단위 바로 뒤 자리가 한글로 시작하면 단위가 아니라 낱말의 첫 글자다 ('07:28 명동'이 'peopleDong', 22차 비평)
       const gi = bits.findIndex((b, i) => i >= 2 && /^\{\w+\}$/.test(b) && bits[i - 1].length === 1 && NUMU.includes(bits[i - 1]) && /^\{\w+\}$/.test(bits[i - 2] || ''));
       const glue = gi >= 0 ? names.indexOf(bits[gi].slice(1, -1)) : -1;
-      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, glue, n: lits.join('').length, h: (lits.join('').match(/[가-힣]/g) || []).length });
+      // 23차: '{f} 씨', '{0}님'처럼 호칭이 붙은 자리는 사람 이름 ('최유리'가 'Choeyuri'가 아니라 'Choi Yuri')
+      const who = new Set(bits.flatMap((b, i) => /^\{\w+\}$/.test(b) && /^(?:\s씨|\s?님)/.test(bits[i + 1] || '') ? [b.slice(1, -1)] : []));
+      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, glue, who, n: lits.join('').length, h: (lits.join('').match(/[가-힣]/g) || []).length });
     }
     pats.sort((a, b) => b.n - a.n);
   }
@@ -80,7 +84,7 @@
       if (m.slice(1).some((c, i) => (p.mult[p.names[i]] && !NUM.test(c)) || (p.strict && /\S\s+\S/.test(c.trim()) && !NUM.test(c)))) continue;
       let v = p.v;
       // 직업({o})이 문장 가운데 오면 소문자로 ('Can I finish the small shop owner work today?', 11차 비평). 고유명사처럼 보이는 것(대문자 둘 이상)은 그대로
-      p.names.forEach((n, i) => { const c = m[i + 1]; let x = p.mult[n] > 0 ? big(c, p.mult[n]) : part(c); if ((n === 'o' && v.indexOf('{o}') > 0 || (n === 'hh' || n === 'mode' || n === 'x' || n === 'ind' || /^r\d$/.test(n) || v === 'with my {0}') && v.indexOf('{' + n + '}') > 0 || n === 'a' && /\bI(?:'m| was) \{a\}/.test(v)) && exact.has(sq(c)) && /^[A-Z][a-z]+(?: [a-z&]+)*$/.test(x)) x = x[0].toLowerCase() + x.slice(1); v = v.split('{' + n + '}').join(x); });
+      p.names.forEach((n, i) => { const c = m[i + 1]; let x = p.mult[n] > 0 ? big(c, p.mult[n]) : p.who.has(n) && /^[가-힣]{2,4}$/.test(sq(c)) && !exact.has(sq(c)) ? personEn(c) : part(c); if ((n === 'o' && v.indexOf('{o}') > 0 || (n === 'hh' || n === 'mode' || n === 'x' || n === 'ind' || /^r\d$/.test(n) || v === 'with my {0}') && v.indexOf('{' + n + '}') > 0 || n === 'a' && /\bI(?:'m| was) \{a\}/.test(v)) && exact.has(sq(c)) && /^[A-Z][a-z]+(?: [a-z&]+)*$/.test(x)) x = x[0].toLowerCase() + x.slice(1); else if ((n === 'hb' || n === 'pj') && v.indexOf('{' + n + '}') > 0 && /^[A-Z][a-z]+(?: |$)/.test(x) && !/^[A-Z][a-z]+ [A-Z]/.test(x)) x = x[0].toLowerCase() + x.slice(1); /* 23차: 취미, 전 직업은 문장 가운데서 소문자 ('busy with hiking mountains') */ v = v.split('{' + n + '}').join(x); });
       lastP = p; // 자리 채우기(part)가 안에서 look을 다시 불러 lastP를 바꾸므로 끝에 둔다 ('🌇 해넘이 도장: {0}..'가 그림 글자 떼기로 빠지던 것)
       return v.replace(/ {2,}/g, ' ').replace(/\ba (?=[aeio]|u(?!ni|s[aeu]))/g, 'an ').replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/ ([,.)])/g, '$1').replace(/\s?\(\)/g, '').replace(/^[:,]\s*/, '').trim();
     }

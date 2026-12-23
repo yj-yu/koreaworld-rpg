@@ -1,76 +1,50 @@
-// Ulsan City Hall, main building: wide slab over a lower south block with an entrance hall.
-import { slab, tube, addStrut, walls, railing, edge, GLASS, GLOW } from '../leveled-kit.mjs';
-import { grow, ringWall, prism, parapet } from './shared.mjs';
+// Ulsan City Hall, main building. Outline and 47.5 m from OpenStreetMap (ODbL). Read off an aerial
+// view (viewed only): two high blocks on one base, the west one with a white roof round an open
+// plant court, the east one glazed with a gridded glass roof, a lower planted gap between them, a low
+// south strip, and open concrete frames at the east end and before the entrance. Estimated: which
+// parts reach full height, floors, facades, colours, doors, frame heights.
+import { slab, walls, edge, tube, ribbon, ringWall, prism, grow, roof, panels, curtain, plant, shade, GLASS, GLOW } from '../r7-a8/blocks.mjs';
 
-const STONE = 0xc3bbac, STONE2 = 0xa79f91, WHITE = 0xd2d1cc, GL = 0x55748a, DARK = 0x464d53, FRAME = 0xaab1b5, ROOF = 0x8f9089;
+const STONE = 0xc6c0b2, STONE2 = 0xa59d90, WHITE = 0xd6d5cf, GL = 0x486a80, GL2 = 0x3f627b, CONC = 0xbcb4a3, GARDEN = 0x6f7a55, RED = 0x8c4a44;
 // Outline axes: u runs along the front, v to the south. Taken from the OSM outline.
-const U = [.953, -.3016], V = [.3016, .953], at = ([u, v]) => [U[0] * u + V[0] * v, U[1] * u + V[1] * v];
-const box = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(at);
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const U = [.953, -.3016], V = [.3016, .953], at = (u, v) => [U[0] * u + V[0] * v, U[1] * u + V[1] * v];
+const box = (u0, u1, v0, v1) => [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], P3 = (u, y, v) => { const [x, z] = at(u, v); return [x, y, z]; };
+export const BASE = box(-25.7, 35.6, -13.4, 21.8), WEST = box(-25.7, -1.6, -13.4, 13), EAST = box(9, 35.6, -13.4, 15), H = 47.5, HE = 44.6, P = 12.6;
 
-/** Curtain wall: glass, floor bands, piers; panes and thin bars close up. */
-function curtain(L, e, y0, y1, floors, bay, { s0 = 0, s1 = e.len, pier = .5, band = .9, lit = .1, out = .3, hex = STONE, fine = 2 } = {}) {
-  const { b, d } = L, h = (y1 - y0) / floors, n = Math.max(1, Math.round((s1 - s0) / bay)), w = (s1 - s0) / n;
-  e.quad(b, s0, s1, y0, y1, 0, GL, GLASS);
-  for (let f = 0; f <= floors; f++) { const y = y0 + f * h; e.bar(b, s0, s1, Math.max(y0, y - band / 2), Math.min(y1, y + band / 2), 0, out * .6, hex === STONE ? WHITE : hex); }
-  for (let k = 0; k <= n; k++) { const s = Math.min(s1 - pier / 2, Math.max(s0 + pier / 2, s0 + k * w)); e.bar(b, s - pier / 2, s + pier / 2, y0, y1, 0, out, hex); }
-  for (let f = 0; f < floors; f++) {
-    const a = y0 + f * h + band / 2, c = y0 + (f + 1) * h - band / 2;
-    for (let k = 0; k < n; k++) if (rnd() < lit) e.quad(b, s0 + k * w + pier / 2, s0 + (k + 1) * w - pier / 2, a, c, .03, 0xc9c4b2, GLOW);
-    e.quad(d, s0, s1, a + (c - a) * .3 - .03, a + (c - a) * .3 + .03, .07, FRAME);
+/** Open concrete frame: columns, beams both ways, thin slats up close. */
+function frameGrid({ b, d }, u0, u1, v0, v1, nu, nv, y, tiers = [y]) {
+  for (const t of tiers) {
+    for (let i = 0; i <= nu; i++) { const u = u0 + (u1 - u0) * i / nu; prism(b, box(u - .3, u + .3, v0 - .3, v1 + .3), t - .9, t, CONC, { under: true }); }
+    for (let j = 0; j <= nv; j++) { const v = v0 + (v1 - v0) * j / nv; prism(b, box(u0 - .3, u1 + .3, v - .3, v + .3), t - .86, t + .03, shade(CONC, 1.04), { under: true }); }
   }
-  for (let k = 0; k < n; k++) for (let m = 1; m < fine; m++) { const s = s0 + (k + m / fine) * w; e.quad(d, s - .035, s + .035, y0, y1, .08, FRAME); }
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (i % nu && j % nv && (i + j) % 2) continue; const u = u0 + (u1 - u0) * i / nu, v = v0 + (v1 - v0) * j / nv; ringWall(b, box(u - .42, u + .42, v - .42, v + .42), -3, y - .86, shade(CONC, .97)); }
 }
 
 export function cityHall(L) {
-  const { b, d } = L; seed = 7;
-  const C = 11.9, low = box(-25.7, 49.8, -13.4, 21.8), H = 47.5, P = 13.2, T = box(-25.7, 49.8, -13.4, 8.6);
-  ringWall(b, grow(low, .35), -4, .6, STONE2); slab(b, grow(low, .35), .6, 0xaaa69b);
-  // South block, three floors, with a roof garden.
-  walls(low, (e, i) => {
-    if (i === 2) { curtain(L, e, .6, P, 3, 4.2, { s1: 24.6, pier: .9 }); curtain(L, e, .6, P, 3, 4.2, { s0: e.len - 24.6, pier: .9 }); e.quad(b, 24.6, e.len - 24.6, .6, P, 0, GL, GLASS); }
-    else if (i === 0) curtain(L, e, .6, P, 3, 5, { pier: 1, lit: .05 });
-    else { e.quad(b, 0, e.len, .6, P, 0, STONE); for (let k = 0; k < 6; k++) for (const y of [1.9, 5.9, 9.9]) { const s = 3.2 + k * 5.4; e.quad(b, s, s + 2.4, y, y + 2.2, .05, GL, GLASS); e.bar(d, s - .1, s + 2.5, y - .12, y, 0, .14, WHITE); e.bar(d, s + 1.15, s + 1.25, y, y + 2.2, .05, .1, FRAME); } }
-  });
-  const garden = box(-25.7, 49.8, 8.6, 21.8); parapet(b, garden, P, 1.1, .4, WHITE, 0x8d8a7d);
-  for (const [u, v, l] of [[-18, 15, 9], [-4, 15, 6], [27, 15, 6], [40, 15, 9]]) { prism(b, box(u - l / 2, u + l / 2, v - 2, v + 2), P, P + .55, STONE2, { top: 0x64754f }); }
-  // Tower slab: twelve floors over the south block, glass centre between stone wings.
-  const y0 = P, fl = 9, front = edge(at([-25.7, 8.6]), at([49.8, 8.6]), -1), back = edge(at([-25.7, -13.4]), at([49.8, -13.4]), 1);
-  for (const e of [front, back]) {
-    curtain(L, e, y0, H - 3.4, fl, 4, { s0: 3.2, s1: 25.6, pier: .75 }); curtain(L, e, y0, H - 3.4, fl, 4, { s0: e.len - 25.6, s1: e.len - 3.2, pier: .75 });
-    e.quad(b, 0, 3.2, y0, H - 3.4, .45, STONE); e.quad(b, e.len - 3.2, e.len, y0, H - 3.4, .45, STONE);
-    for (const [s, k] of [[3.2, 1], [e.len - 3.2, -1]]) b.pushQuad(0, e.p(s, y0, 0), e.p(s, H - 3.4, 0), e.p(s, H - 3.4, .45), e.p(s, y0, .45), STONE, [e.dx * k, 0, e.dz * k]);
-    for (const [s, k] of [[0, -1], [e.len, 1]]) b.pushQuad(0, e.p(s, y0, 0), e.p(s, H - 3.4, 0), e.p(s, H - 3.4, .45), e.p(s, y0, .45), STONE, [e.dx * k, 0, e.dz * k]);
-    // Taller centre bay stands proud of the slab.
-    for (const s of [25.6, e.len - 25.6]) e.bar(b, s - .6, s + .6, y0, H + 1.6, 0, 2.2, WHITE);
-    e.quad(b, 26.2, e.len - 26.2, y0, H - .8, 1.5, 0x4d6d85, GLASS);
-    for (let f = 1; f <= fl; f++) { const y = y0 + f * (H - 3.4 - y0) / fl; e.bar(b, 26.2, e.len - 26.2, y - .14, y + .14, 1.5, 1.78, FRAME); }
-    for (let k = 1; k < 12; k++) { const s = 26.2 + (e.len - 52.4) * k / 12; e.bar(k % 3 ? d : b, s - .05, s + .05, y0, H - .8, 1.5, 1.72, FRAME); }
-    e.bar(b, 25, e.len - 25, y0 - .1, y0 + .7, 0, 2.2, WHITE);
-    e.bar(b, 25, e.len - 25, H - .8, H + 1.6, 0, 2.2, WHITE);
-    for (const y of Array.from({ length: fl }, (_, i) => y0 + (i + .97) * (H - 3.4 - y0) / fl)) { e.quad(d, 0, 3.2, y - .03, y + .03, .47, STONE2); e.quad(d, e.len - 3.2, e.len, y - .03, y + .03, .47, STONE2); }
-  }
-  for (const i of [1, 3]) { const e = edge(T[i], T[(i + 1) % 4], 1); e.quad(b, 0, e.len, y0, H - 3.4, 0, STONE); curtain(L, { ...e, quad: e.quad, bar: e.bar }, y0, H - 3.4, fl, 3, { s0: 8.6, s1: 13.4, pier: .4, out: .25 });
-    for (let f = 1; f < fl; f++) { const y = y0 + f * (H - 3.4 - y0) / fl; for (const [p, q] of [[0, 8.4], [13.6, e.len]]) e.quad(d, p, q, y - .03, y + .03, .03, STONE2); } }
-  // Top floor set back under a thin flying roof.
-  slab(b, T, H - 3.4, ROOF); ringWall(b, box(-23.2, 47.3, -11, 6.2), H - 3.4, H - .5, GL, GLASS);
-  for (const u of [-23, -16.5, -10, -3.4, 27.2, 33.8, 40.4, 47.1]) for (const v of [-13, 8.2]) { const [x, z] = at([u, v]); tube(b, [[x, H - 3.4, z], [x, H - .5, z]], .2, WHITE, { sides: 6 }); }
-  prism(b, box(-26.6, 50.7, -14.4, 9.6), H - .5, H, WHITE, { under: true, top: ROOF });
-  // Plant rooms, lift head and antenna on the roof.
-  prism(b, box(3, 21, -9, 4.4), H, H + 3.4, 0xb3b0a7, { top: ROOF });
-  for (const u of [-16, -9, 32, 39]) { prism(b, box(u - 2.2, u + 2.2, -6, -2), H, H + 1.8, 0x9ba1a3); for (const k of [-1.1, 1.1]) prism(d, box(u + k - .7, u + k + .7, -4.7, -3.3), H + 1.8, H + 2.1, DARK); }
-  { const [x, z] = at([C, -2]); tube(b, [[x, H + 3.4, z], [x, H + 11, z]], t => .16 - t * .1, 0xb5b8b8, { sides: 6 }); for (const y of [6, 8]) addStrut(d, [x - .8, H + y, z], [x + .8, H + y, z], .04, 0xb5b8b8); }
-  // Entrance hall on the front, columns two floors tall.
-  const hall = box(0, 23.8, 21.8, 28.7), py = 9.4; slab(b, box(-1.2, 25, 21.8, 31.4), .6, 0xb1ada2); ringWall(b, box(-1.2, 25, 21.8, 31.4), -4, .6, STONE2);
-  for (let k = 0; k < 4; k++) prism(b, box(1, 22.8, 31.4 + k * .4, 31.8 + k * .4), -4, .48 - k * .13, 0xb7b3a8);
-  walls(box(.9, 22.9, 21.8, 26.6), (e, i) => { if (i === 0) return; e.quad(b, 0, e.len, .6, py, 0, 0x5f8196, GLASS); const n = Math.round(e.len / 1.9); for (let k = 0; k <= n; k++) e.bar(k % 3 ? d : b, Math.max(0, e.len * k / n - .06), Math.min(e.len, e.len * k / n + .06), .6, py, 0, .14, FRAME); e.bar(b, 0, e.len, 3.3, 3.5, 0, .2, FRAME); e.quad(b, .5, e.len - .5, py - .55, py - .35, .05, 0xe2dcc4, GLOW); });
-  prism(b, grow(hall, .9), py, py + 1.5, WHITE, { under: true, top: ROOF });
-  for (let k = 0; k < 6; k++) { const [x, z] = at([.9 + 22 * k / 5, 28.6]); tube(b, [[x, .6, z], [x, py, z]], .38, STONE, { sides: 10 }); }
-  { const e = edge(at([.9, 26.6]), at([22.9, 26.6]), -1); for (const s of [8, 11, 14]) { e.quad(b, s - 1.2, s + 1.2, .62, 3.1, .08, 0x33434e, GLASS); e.bar(d, s - .04, s + .04, .62, 3.1, .08, .16, WHITE); for (const k of [-.25, .25]) e.bar(d, s + k - .03, s + k + .03, 1.3, 2.2, .12, .2, 0xc7cbcb); } }
-  // Blank name panel over the entrance.
-  { const e = edge(at([-.9, 29.6]), at([24.7, 29.6]), -1); e.bar(b, 6, 19.6, py + .28, py + 1.22, 0, .12, 0x6e7478); }
-  // Stair tower on the north east corner.
-  const st = box(36.6, 50.1, -17.1, -12.8); ringWall(b, st, -4, H - 4.2, STONE); slab(b, st, H - 4.2, ROOF);
-  { const e = edge(st[0], st[1], 1); for (let f = 0; f < 11; f++) { e.quad(b, 5.4, 8.2, 2.2 + f * 3.75, 4.6 + f * 3.75, .05, GL, GLASS); e.bar(d, 5.3, 8.3, 2.08 + f * 3.75, 2.2 + f * 3.75, 0, .14, WHITE); e.quad(d, 0, e.len, 5.4 + f * 3.4, 5.46 + f * 3.4, .02, STONE2); } }
-  railing(d, [[-1.1, 31.2], [-1.1, 22]].map(p => { const [x, z] = at(p); return [x, .6, z]; }), { h: 1, bars: 2 }); railing(d, [[24.9, 31.2], [24.9, 22]].map(p => { const [x, z] = at(p); return [x, .6, z]; }), { h: 1, bars: 2 });
+  const { b, d } = L, F0 = .6;
+  ringWall(b, grow(BASE, .35), -4, F0, STONE2); slab(b, grow(BASE, .35), F0, 0xaaa69b);
+  // Low south strip, three floors, with a planted roof edge.
+  const strip = [at(-25.7, 13), at(-1.6, 13), at(9, 13), at(9, 15), at(35.6, 15), at(35.6, 21.8), at(-25.7, 21.8)];
+  walls(strip, (e, i) => { if (i < 4) return; curtain(L, e, F0, P, { floors: 3, bay: 4.4, band: 1, pier: .8, out: .4, hex: STONE, glass: GL, lit: .14, fine: 3 }); });
+  roof(L, strip, P, { h: 1, cap: WHITE, hex: 0xc6c5bd });
+  for (const [u, v, l] of [[-19, 18.6, 8], [-8, 18.6, 8], [16, 19, 9], [28, 19, 9]]) { prism(b, box(u - l / 2, u + l / 2, v - 1.1, v + 1.1), P, P + .7, STONE2, { top: GARDEN }); }
+  // West block: stone piers, twelve floors, white flat roof round a sunk court.
+  walls(WEST, (e, i) => { const s = i === 2 ? P + .6 : F0, n = i === 2 ? 9 : 12; if (i === 1) { panels(L, e, H - 9, H, { hex: STONE, w: 4, h: 4 }); e.quad(b, 0, e.len, F0, H - 9, 0, GL2, GLASS); return; }
+    curtain(L, e, s, H, { floors: n, bay: i % 2 ? 4.4 : 4, band: 1.35, pier: .85, out: .42, hex: STONE, glass: GL, lit: .12, top: 2.4 }); for (const q of [0, e.len - 2.4]) panels(L, e, s, H, { hex: STONE, s0: q, s1: q + 2.4, w: 2.4, h: 3.9, o: .44, foot: false }); });
+  { const hole = box(-18.8, -8.4, -5.4, 4.6), inner = grow(WEST, -.5); ringWall(b, WEST, H, H + 1.2, WHITE); ringWall(b, inner.slice().reverse(), H + .6, H + 1.2, WHITE); slab(b, WEST, H + 1.2, WHITE, { holes: [inner] }); slab(b, inner, H + .6, 0xd2d0c8, { holes: [hole] }); slab(b, hole, H - 3.2, 0x8d8b84); walls(hole, e => { e.quad(b, 0, e.len, H - 3.2, H + 1.3, 0, 0xb5b2a9); for (let y = H - 2.8; y < H + .8; y += .4) e.quad(d, 0, e.len, y, y + .12, -.02, 0x8a8880); });
+    for (const [u, v, w, l, h] of [[-16.6, -2.6, 3, 3.4, 2.6], [-12.2, -2.8, 3.6, 2.6, 2], [-15.8, 2, 4, 2.6, 2.2], [-10.8, 1.6, 2.4, 3.6, 2.8]]) plant(L, at, u, v, w, l, H - 3.2, h); const [x, z] = at(-3.4, -11); tube(b, [[x, H + .6, z], [x, H + 9, z]], t => .14 - .09 * t, 0xb5b8b8, { sides: 5 });
+    for (let k = 1; k < 6; k++) { const u = -25.7 + k * 4; for (const v of [[-12.8, -5.4], [4.6, 12.4]]) ribbon(d, [P3(u, H + .62, v[0]), P3(u, H + .62, v[1])], .05, 0xa3a198, { across: [U[0], 0, U[1]] }); } }
+  // East block: blue glass on all sides, floor lines, white end blade, gridded glass roof.
+  walls(EAST, (e, i) => { const s = i === 2 ? P + .6 : F0, n = i === 2 ? 8 : 11; curtain(L, e, s, HE, { floors: n, bay: 2.7, band: .42, pier: .14, out: .2, hex: 0xc3cbcd, glass: GL2, lit: .12, fine: 2, top: 1.1 }); if (i === 2) { e.bar(b, 0, 1, s, HE + 2, 0, 1.6, WHITE); e.bar(b, e.len - 1, e.len, s, HE + 2, 0, 1.6, WHITE); e.bar(b, 1, e.len - 1, HE + .6, HE + 2, .9, 1.6, WHITE); } });
+  { const top = v => HE + 1.6 - (v + 13.4) * .035, a = grow(EAST, 0); void a; b.pushQuad(GLASS, P3(9, top(-13.4), -13.4), P3(35.6, top(-13.4), -13.4), P3(35.6, top(15), 15), P3(9, top(15), 15), 0x2f4757, [0, 1, 0]); walls(EAST, (e, i) => { const v = [[-13.4, -13.4], [-13.4, 15], [15, 15], [15, -13.4]][i]; b.pushQuad(0, e.p(0, HE), e.p(0, top(v[0]) + .3), e.p(e.len, top(v[1]) + .3), e.p(e.len, HE), WHITE); });
+    for (let k = 1; k < 13; k++) { const u = 9 + 26.6 * k / 13; for (const o of [0]) b.pushQuad(0, P3(u - .12, top(-13.4) + .14, -13.4 + o), P3(u + .12, top(-13.4) + .14, -13.4), P3(u + .12, top(15) + .14, 15), P3(u - .12, top(15) + .14, 15), 0x9fb0b6, [0, 1, 0]); } for (let k = 1; k < 13; k++) { const v = -13.4 + 28.4 * k / 13; b.pushQuad(0, P3(9, top(v) + .16, v - .12), P3(35.6, top(v) + .16, v - .12), P3(35.6, top(v) + .16, v + .12), P3(9, top(v) + .16, v + .12), 0x9fb0b6, [0, 1, 0]); } }
+  // Gap between the blocks: glazed atrium front, planted terrace, red curved wall.
+  { const y = 36; const g = box(-1.6, 9, -11.5, 10), e = edge(g[3], g[2], -1), n = edge(g[0], g[1], 1); for (const [k, q] of [[e, P + .6], [n, F0]]) curtain(L, k, q, y, { floors: 6, bay: 2.65, band: .35, pier: .16, out: .2, hex: 0xc3cbcd, glass: 0x55788d, lit: .25 }); roof(L, g, y, { h: 1, cap: WHITE, hex: GARDEN }); const [cx, cz] = at(3.6, -1); let q = null; for (let i = 0; i <= 10; i++) { const a = -.4 + i * .29, r = [cx + Math.cos(a) * 4.2, cz + Math.sin(a) * 4.2]; if (q) for (const [m, h] of [[0, RED]]) b.pushQuad(m, [q[0], y, q[1]], [q[0], y + 2.6, q[1]], [r[0], y + 2.6, r[1]], [r[0], y, r[1]], h); q = r; } prism(b, box(1, 6, -9.6, -6), y, y + 3, WHITE); }
+  // Open frame at the east end over the forecourt side, and the entrance frame.
+  frameGrid(L, 36.6, 49.4, -20.6, 21, 3, 8, 13.4, [4.9, 9.2, 13.4].slice(2)); { for (let j = 0; j <= 8; j++) { const v = -20.6 + 41.6 * j / 8; for (const y of [4.6, 9]) ribbon(b, [P3(36.6, y, v), P3(49.4, y, v)], .6, CONC); } for (const u of [36.6, 49.4]) for (const y of [4.6, 9]) ribbon(b, [P3(u, y, -20.6), P3(u, y, 21)], .6, CONC); }
+  frameGrid(L, 3, 23, 22.6, 31, 5, 2, 7.6);
+  slab(b, box(1.6, 24.4, 21.8, 33), .5, 0xb3aea2); ringWall(b, box(1.6, 24.4, 21.8, 33), -4, .5, STONE2); for (let k = 0; k < 3; k++) prism(b, box(2.4, 23.6, 33 + k * .4, 33.4 + k * .4), -4, .36 - k * .14, 0xb7b3a8);
+  { const e = edge(at(-25.7, 21.8), at(35.6, 21.8), -1), s0 = 30, s1 = 47; e.quad(b, s0, s1, F0, 5.2, .42, 0xb0ae9e, GLOW); for (let s = s0; s <= s1 + .01; s += 1.7) e.bar(b, s - .06, s + .06, F0, 5.2, .42, .56, 0x5b6468); for (const y of [3, 5.2]) e.bar(b, s0, s1, y - .07, y + .07, .42, .58, 0x5b6468); for (const s of [36.7, 38.4, 40.1]) for (const k of [-.12, .12]) e.bar(d, s + k - .02, s + k + .02, 1.3, 2.2, .56, .64, WHITE); }
+  // Paving joints of the porch.
+  for (let u = 3; u < 24; u += 2) ribbon(d, [P3(u, .515, 21.9), P3(u, .515, 33)], .05, 0x8f8b80, { across: [U[0], 0, U[1]] });
 }

@@ -1,0 +1,19 @@
+{
+  "id": "ferry-geoje-jangseungpo",
+  "kind": "landmark",
+  "name": "Geoje Jangseungpo Excursion Pier (거제 장승포 유람선선착장)",
+  "files": [
+    "models/heroes/ferry-geoje-jangseungpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.727654,
+    34.867337
+  ],
+  "notes": "Terminal of the excursion boats at 56-22 Jangseungpo-ro, Geoje: https://info.koreacharts.com/tour/2756617/contents.html . Plan 8 x 23 m from OpenStreetMap (ODbL), taken to be the terminal. Facade and storeys are estimated. Moved 375 m from open water to the published position on the north quay. One flat green roof over the whole plan and the place follow public aerial imagery (viewed only)."
+}

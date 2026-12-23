@@ -49,6 +49,13 @@
       ]
     }
   ],
+  "own": {
+    "toll-andong-ic": "hanok",
+    "toll-gyeongju-ic": "hanok",
+    "toll-ulsan-main": "mainline",
+    "toll-daegu-buk": "mainline",
+    "toll-busan-nopo": "mainline"
+  },
   "landmarks": [
     {
       "category": "tollgate",
@@ -225,120 +232,6 @@
       "category": "tollgate",
       "variant": "mainline",
       "hero": {
-        "id": "toll-busan-nopo",
-        "name": "부산요금소",
-        "gu": "부산 금정구",
-        "lat": 35.2809,
-        "lon": 129.1045,
-        "h": 12.99,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 53.01,
-      "meta": {
-        "id": "toll-busan-nopo",
-        "r": 28,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-mainline.glb",
-        "ry": -0.28,
-        "scale": 1.04,
-        "coll": [
-          [
-            -24.54,
-            -15.18,
-            -7.9,
-            7.9,
-            8.53
-          ],
-          [
-            15.18,
-            24.96,
-            -7.9,
-            7.9,
-            9.98
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        35.2809,
-        129.1045,
-        20,
-        "톨게이트 부산요금소"
-      ],
-      "i18n": {
-        "부산요금소": "Busan Tollgate",
-        "부산 금정구": "Geumjeong-gu, Busan"
-      }
-    },
-    {
-      "category": "tollgate",
-      "variant": "mainline",
-      "hero": {
-        "id": "toll-daegu-buk",
-        "name": "북대구영업소",
-        "gu": "대구 북구",
-        "lat": 35.9154,
-        "lon": 128.5673,
-        "h": 12.49,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 128.44,
-      "meta": {
-        "id": "toll-daegu-buk",
-        "r": 27,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-mainline.glb",
-        "ry": 1.18,
-        "scale": 1,
-        "coll": [
-          [
-            -23.6,
-            -14.6,
-            -7.6,
-            7.6,
-            8.2
-          ],
-          [
-            14.6,
-            24,
-            -7.6,
-            7.6,
-            9.6
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        35.9154,
-        128.5673,
-        20,
-        "톨게이트 북대구영업소"
-      ],
-      "i18n": {
-        "북대구영업소": "Bukdaegu Tollgate",
-        "대구 북구": "Buk-gu, Daegu"
-      }
-    },
-    {
-      "category": "tollgate",
-      "variant": "mainline",
-      "hero": {
         "id": "toll-incheon-main",
         "name": "인천영업소",
         "gu": "인천 부평구",
@@ -508,120 +401,6 @@
     },
     {
       "category": "tollgate",
-      "variant": "mainline",
-      "hero": {
-        "id": "toll-ulsan-main",
-        "name": "울산영업소",
-        "gu": "울산 남구",
-        "lat": 35.5453,
-        "lon": 129.2471,
-        "h": 12.49,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 86.54,
-      "meta": {
-        "id": "toll-ulsan-main",
-        "r": 27,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-mainline.glb",
-        "ry": 1.48,
-        "scale": 1,
-        "coll": [
-          [
-            -23.6,
-            -14.6,
-            -7.6,
-            7.6,
-            8.2
-          ],
-          [
-            14.6,
-            24,
-            -7.6,
-            7.6,
-            9.6
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        35.5453,
-        129.2471,
-        20,
-        "톨게이트 울산영업소"
-      ],
-      "i18n": {
-        "울산영업소": "Ulsan Tollgate",
-        "울산 남구": "Nam-gu, Ulsan"
-      }
-    },
-    {
-      "category": "tollgate",
-      "variant": "hanok",
-      "hero": {
-        "id": "toll-gyeongju-ic",
-        "name": "경주영업소",
-        "gu": "경북 경주시",
-        "lat": 35.8147,
-        "lon": 129.1886,
-        "h": 14.04,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 39.26,
-      "meta": {
-        "id": "toll-gyeongju-ic",
-        "r": 26,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-hanok.glb",
-        "ry": -0.45,
-        "scale": 1.04,
-        "coll": [
-          [
-            -22.26,
-            -15.08,
-            -7.9,
-            7.9,
-            7.49
-          ],
-          [
-            15.08,
-            22.88,
-            -7.9,
-            7.9,
-            7.49
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        35.8147,
-        129.1886,
-        20,
-        "톨게이트 경주영업소"
-      ],
-      "i18n": {
-        "경주영업소": "Gyeongju Tollgate",
-        "경북 경주시": "Gyeongju, Gyeongbuk"
-      }
-    },
-    {
-      "category": "tollgate",
       "variant": "hanok",
       "hero": {
         "id": "toll-jeonju-ic",
@@ -675,63 +454,6 @@
       "i18n": {
         "전주영업소": "Jeonju Tollgate",
         "전북 전주시": "Jeonju, Jeonbuk"
-      }
-    },
-    {
-      "category": "tollgate",
-      "variant": "hanok",
-      "hero": {
-        "id": "toll-andong-ic",
-        "name": "서안동영업소",
-        "gu": "경북 안동시",
-        "lat": 36.5829,
-        "lon": 128.6134,
-        "h": 13.5,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 161.97,
-      "meta": {
-        "id": "toll-andong-ic",
-        "r": 25,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-hanok.glb",
-        "ry": 0.52,
-        "scale": 1,
-        "coll": [
-          [
-            -21.4,
-            -14.5,
-            -7.6,
-            7.6,
-            7.2
-          ],
-          [
-            14.5,
-            22,
-            -7.6,
-            7.6,
-            7.2
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        36.5829,
-        128.6134,
-        20,
-        "톨게이트 서안동영업소"
-      ],
-      "i18n": {
-        "서안동영업소": "Seoandong Tollgate",
-        "경북 안동시": "Andong, Gyeongbuk"
       }
     },
     {

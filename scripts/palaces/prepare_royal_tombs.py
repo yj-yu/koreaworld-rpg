@@ -25,6 +25,7 @@ ROYAL_TOMB_PIDS = (
     'jeongneung',
 )
 
+VIA_R = 4.0  # 참도 모서리 둥글기 (m)
 MODERN_CLS = (
     'school', 'university', 'apartments', 'commercial', 'office',
     'hotel', 'retail', 'kindergarten', 'hospital', 'parking',
@@ -688,7 +689,8 @@ def build_tomb(pid, src, reg_map, sites, ws, cache, origin, out_dir):
             a = float(f['a'])
             ca, sa = math.cos(a), math.sin(a)
             rec = {**{k: v for k, v in f.items() if k not in ('lat', 'lon')}, 'x': round(fx - cx, 2), 'z': round(fz - cz, 2)}
-            mounds_info.append((fx - cx, fz - cz, a))
+            # hallAxis: 정자각 축이 봉분 방향과 다른 능 (헌릉)
+            mounds_info.append((fx - cx, fz - cz, float(f.get('hallAxis', a))))
             ctr_idx = add_dem(('feat_ctr', fi), fx, fz)
             # DEM (u, v) grid: u in [-32, +44] step 4 m (20), v in [-28, +28] step 4 m (15)
             u0, u_step, nu = -32.0, 4.0, 20
@@ -734,7 +736,8 @@ def build_tomb(pid, src, reg_map, sites, ws, cache, origin, out_dir):
             feat_jobs.append(('bigak', len(feats), ctr_idx, corner_idxs))
             feats.append(rec)
         elif t == 'chamdo':
-            la0, lo0 = f['from']
+            # via: ㄱ자로 꺾이는 참도의 모서리 (정릉). 마지막 구간은 모서리에서 정자각까지로 계산한다
+            la0, lo0 = f.get('via') or f['from']
             la1, lo1 = f['to']
             x0, z0 = toX(lo0), toZ(la0)
             x1, z1 = toX(lo1), toZ(la1)
@@ -904,7 +907,7 @@ def build_tomb(pid, src, reg_map, sites, ws, cache, origin, out_dir):
             L_tot = math.hypot(dx, dz) or 1.0
             ux, uz = dx / L_tot, dz / L_tot
             vx, vz = -uz, ux
-            start_off = float(f.get('startAfter', 1.6))
+            start_off = VIA_R if f.get('via') else float(f.get('startAfter', 1.6))
             sx0, sz0 = x0 - cx, z0 - cz
             sx1, sz1 = x1 - cx, z1 - cz
 
@@ -926,10 +929,24 @@ def build_tomb(pid, src, reg_map, sites, ws, cache, origin, out_dir):
                 L_walk = max(6.0, L_tot - start_off - float(f.get('stopBefore', 12.5)))
 
             n_seg = max(4, int(math.ceil(L_walk / 2.5)))
+            path = []
+            if f.get('via'):
+                gx, gz = toX(f['from'][1]), toZ(f['from'][0])
+                L0 = math.hypot(x0 - gx, z0 - gz)
+                wx, wz = (x0 - gx) / L0, (z0 - gz) / L0
+                s0, s1 = float(f.get('startAfter', 1.6)), L0 - VIA_R
+                n0 = max(2, int(math.ceil((s1 - s0) / 2.5)))
+                path += [(gx + wx * (s0 + (s1 - s0) * k / n0), gz + wz * (s0 + (s1 - s0) * k / n0)) for k in range(n0 + 1)]
+                for k in range(1, 5):
+                    t = k / 5.0
+                    p, q = VIA_R * (1 - t) ** 2, VIA_R * t * t
+                    path.append((x0 - wx * p + ux * q, z0 - wz * p + uz * q))
+            path += [(x0 + ux * (start_off + L_walk * k / n_seg), z0 + uz * (start_off + L_walk * k / n_seg)) for k in range(n_seg + 1)]
             stations = []
-            for k in range(n_seg + 1):
-                s = start_off + L_walk * k / n_seg
-                px, pz = x0 + ux * s, z0 + uz * s
+            for k, (px, pz) in enumerate(path):
+                pa, pb = path[max(0, k - 1)], path[min(len(path) - 1, k + 1)]
+                tL = math.hypot(pb[0] - pa[0], pb[1] - pa[1]) or 1.0
+                vx, vz = -(pb[1] - pa[1]) / tL, (pb[0] - pa[0]) / tL
                 c_i = add_ch_dem(px, pz)
                 l_i = add_ch_dem(px - vx * 1.8, pz - vz * 1.8)
                 r_i = add_ch_dem(px + vx * 1.8, pz + vz * 1.8)

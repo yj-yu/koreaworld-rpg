@@ -1,0 +1,19 @@
+{
+  "id": "memorial-daejeon-national-cemetery",
+  "kind": "landmark",
+  "name": "Daejeon National Cemetery (국립대전현충원)",
+  "files": [
+    "models/heroes/memorial-daejeon-national-cemetery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.295695,
+    36.369072
+  ],
+  "notes": "Daejeon National Cemetery. No written source with sizes could be read. The gate stands on the mapped outline of 32.5 by 20.5 m, taken to be Hyeonchungmun from its size, its symmetry and its axis up the hill; the map does not name it. Position and outline compared with satellite imagery: the gate roof with its two small side roofs, the white path, the court about 100 m up the axis, the memorial tower whose plan is a star of three low walls, the bronze group and altar in front of it and the two halls with green roofs behind. The height of 38 m is estimated from the length of the shadow. The curve of the shaft, figures, lettering, wall heights and the bays, brackets and colours of the gate are estimates. Outlines from OpenStreetMap contributors (ODbL)."
+}

@@ -11,7 +11,16 @@ The west view suggests 14 major bays, with the screens occupying about
 5 bays either side of 4 glazed bays. Dimensions within that grid, the
 other elevations, material colours and office lights are estimates. Both
 scenes on the screens are original, procedural landscapes. No imported
-imagery, signs, logos or extra collision. Run from the repository root:
+imagery, signs, logos or extra collision.
+
+Aerial imagery (Esri World Imagery, looked at only, nothing copied) shows
+the east side as closely spaced pale blades with one dark recess in each of
+14 bays, running up to a zone of unbroken blades below the roof, and the
+south end as plain dark green glass. The raised eaves over the two screens
+are described by Segye Ilbo (2026-11-24) and Asia Business Daily
+(2025-09-09). Blade spacing and depth, floor heights, the curve of the eaves
+(kept within 0.6 m of the wall) and the whole north end are estimates.
+Pass -- <path.glb> to export elsewhere. Run from the repository root:
 
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender/gen_hero_kt_gwanghwamun_west.py
 node scripts/compress-heroes.mjs public/models/heroes/kt-gwanghwamun-west.glb
@@ -20,6 +29,7 @@ node scripts/watermark-assets.mjs --file public/models/heroes/kt-gwanghwamun-wes
 from math import hypot
 from pathlib import Path
 from random import Random
+import sys
 
 import bpy
 import numpy as np
@@ -37,6 +47,8 @@ PLAIN = (252 / WIDTH, .5)
 SILL, STEP = 10.8, 4.08
 ATTIC = SILL + 14 * STEP
 ROOF = 70.65
+GLASS = .13      # face of the panes, behind every band and blade
+SLOTS = 11        # floors with a dark recess in each bay on the east side
 
 
 def art_grid():
@@ -119,16 +131,16 @@ def office(day, glow):
             # Different heights of cool interior blinds behind dark window heads.
             glass = p[1:11, 1:]
             shade = [2, 7, 11, 11, 8, 11, 3, 11, 11, 9, 5, 8, 2][(r*5 + col//3) % 13]
-            glass[:] = [114, 149, 166]
+            glass[:] = [82, 112, 128]
             if shade < 11:
-                p[shade:11, 1:] = [178, 215, 216]
-                p[shade, 1:] = [144, 181, 192]
+                p[shade:11, 1:] = [121, 147, 151]
+                p[shade, 1:] = [92, 118, 128]
             glass *= np.linspace(1.06, .81, 10)[:, None, None]
             glass *= rng.choice([.87, .96, 1., 1.09])
             if (col + r) % 7 == 1:
                 p[2:5, 3:8] *= .7
             if shade > 8:
-                p[8:9, 3:8] = [157, 179, 191]
+                p[8:9, 3:8] = [112, 134, 145]
 
             # Broken lines of sight to the ceiling, a soft reflection of
             # neighbouring glass and occasional silhouettes below the lights.
@@ -386,9 +398,9 @@ class Run:
         pts = [self.xyz(u, v, depth) for u, v in [(a, y), (b, y), (b, h), (a, h)]]
         self.model.panel(pts, (self.n.x, 0, self.n.y), colour, coords, fade)
 
-    def lip(self, a, b, y, d, end, colour, up=True):
+    def lip(self, a, b, y, d, end, colour, up=True, coords=None):
         pts = [self.xyz(u, y, v) for u, v in [(a, d), (b, d), (b, end), (a, end)]]
-        self.model.panel(pts, (0, 1 if up else -1, 0), colour)
+        self.model.panel(pts, (0, 1 if up else -1, 0), colour, coords)
 
     def side(self, u, y, h, d, end, colour, right=True):
         pts = [self.xyz(u, v, dep) for dep, v in [(d, y), (end, y), (end, h), (d, h)]]
@@ -400,6 +412,14 @@ class Run:
         self.pane(a, b, y, h, end, colour, coords, (.78, .94, 1., .96))
         self.side(a, y, h, d, end, 0x566268, False)
         self.side(b, y, h, d, end, 0x87929a)
+
+    def band(self, a, b, y, h, d, end, colour, under=0x39444a, ends=False):
+        self.pane(a, b, y, h, end, colour, fade=(.86, .86, 1., 1.))
+        self.lip(a, b, y, d, end, under, False)
+        self.lip(a, b, h, d, end, colour)
+        if ends:
+            self.side(a, y, h, d, end, colour, False)
+            self.side(b, y, h, d, end, colour)
 
     def street(self):
         # Worker #93 has two shop runs at each end, but only bare wall
@@ -461,20 +481,37 @@ class Run:
                 self.pane(a, b, y, h, .18, 0xffffff, uv(184.5, 43.5, 247.5, 50.5),
                           (.87, .87, .72, .72))
         self.pane(0, w, 4.97, 5.075, .202, 0xb9a98c)
+        if self.id == 0:
+            # A shallow metal canopy over the lobby and its three entrances,
+            # washed by the lights below, and piers which carry the main grid.
+            a, b = 3*w/14, 11*w/14
+            self.lip(a, b, 5.12, .18, .52, 0xa08a6c, False, spill(39, 27))
+            self.pane(a, b, 5.12, 5.36, .52, 0xd9d6cd)
+            self.lip(a, b, 5.36, .18, .52, 0xa9aeb0)
+            self.side(a, 5.12, 5.36, .18, .52, 0xb5b5b0, False)
+            self.side(b, 5.12, 5.36, .18, .52, 0xb5b5b0)
+            for i in range(14):
+                self.post((i+.5)*w/14 - w/28 + .145, .3, 5.36, SILL, .113, .34, 0xc9cccb)
         self.pane(0, w, 9.26, 9.34, .189, 0x7b8185)
         self.lip(0, w, 6.71, .113, .18, 0x878e92)
         self.lip(0, w, 9.34, .113, .18, 0x333d42, False)
         self.lip(0, w, SILL, .18, .205, 0x313940, False)
 
+    def spandrel(self, f):
+        """Bottom and top of the opaque band which closes floor f."""
+        h = SILL + STEP*f
+        return h + STEP*.7, h + STEP*.985
+
     def glazing(self):
         w = self.width
-        square = self.id == 0
+        square, east = self.id == 0, self.id == 5
         rng = Random(487+self.id)
+        pitch = w/self.bays
         for i in range(self.bays):
-            a, b = i*w/self.bays, (i+1)*w/self.bays
+            a, b = i*pitch, (i+1)*pitch
             # A darker bend towards the service lane and broad sky reflections.
             sheen = (.97, .91, .82, .8, .92, 1., .94, .96, 1., .94, .91, .83, .93, .96)
-            shade = sheen[i] if square else .32 if 1 <= self.id <= 4 else .69
+            shade = sheen[i] if square else .84 if east else .62
             for f in range(0, 14, 2):
                 if (square and not 5 <= i < 9 or self.id == 1) and f in (2, 4):
                     continue  # Opaque screens fully cover these floors.
@@ -491,23 +528,76 @@ class Run:
                 coords = uv(first, y+.28, last, y+31.72)
                 k = shade * (.86 + .032*f)
                 h = SILL + STEP*f
-                self.pane(a, b, h, h+STEP*2, .205, 0xfcffff, coords, (k, k, k+.074, k+.074))
-
-            # Aluminium blades are more pronounced on the front. Their
-            # sides are visible against the glass from either approach.
-            d0 = SILL if self.id != 1 and (not square or 5 < i < 9) else SILL+6*STEP
-            self.post(a+.145, .245, d0, ROOF-.24, .205, .3, 0xf0f1ef)
+                self.pane(a, b, h, h+STEP*2, GLASS, 0xfcffff if square or east else 0xb9e0d2,
+                          coords, (k, k, k+.074, k+.074))
             if square:
-                for k in (1, 2, 3, 4):
-                    start = SILL if 5 <= i < 9 else SILL+6*STEP
-                    self.post(a+(b-a)*k/5, .046, start, ATTIC, .205, .256, 0x78868e)
-
-            # The rim caps the existing worker crown, 1.35 m above the slab.
-            self.pane(a, b, ATTIC, ROOF-.24, .205, 0xffffff, uv(120.5, 43.5, 183.5, 50.5),
+                self.front_bay(i, a, b)
+            elif east:
+                self.lane_bay(i, a, b, rng)
+            else:
+                self.end_bay(a, b)
+            self.pane(a, b, ATTIC, ROOF-.24, GLASS+.02, 0xffffff, uv(120.5, 43.5, 183.5, 50.5),
                       (.65, .65, 1., 1.))
-        self.pane(0, w, ROOF-.24, ROOF, .315, 0xc9d3d6)
-        self.lip(0, w, ROOF-.24, .205, .315, 0x414d57, False)
-        self.lip(0, w, ROOF, 0, .315, 0x9aa5ab)
+
+        # Floor bands continue past the bays wherever nothing interrupts them.
+        for f in range(14):
+            y, h = self.spandrel(f)
+            if square:
+                if 1 <= f < 6:
+                    self.band(w*5/14, w*9/14, y, h, GLASS, .29, 0xc3cccf)
+                else:
+                    self.band(0, w, y, h, GLASS, .29, 0xc3cccf)
+            elif east:
+                if f >= SLOTS:
+                    self.band(0, w, y, h, GLASS, .3, 0xd3d5d0)
+            elif self.id != 1 or not 1 <= f < 6:
+                self.band(0, w, y+.35, h, GLASS, .19, 0x54706b, 0x1f2b2b)
+        self.lip(0, w, SILL, GLASS, .205, 0x8d979b)
+        self.band(0, w, ATTIC-.06, ATTIC+.3, GLASS, .36, 0xd2d7d7)
+        # The rim caps the existing worker crown, 1.35 m above the slab.
+        self.pane(0, w, ROOF-.34, ROOF, .48, 0xdde0de)
+        self.lip(0, w, ROOF-.34, .15, .48, 0x59646a, False)
+        self.lip(0, w, ROOF, 0, .48, 0xc6cccb)
+
+    def front_bay(self, i, a, b):
+        """Bright main blades on the grid, slim caps on the panes between."""
+        centre = 5 <= i < 9
+        start = SILL if centre else SILL+6*STEP
+        self.post(a+.145, .24, SILL if 5 < i < 9 else start, ROOF-.34, GLASS, .5, 0xf0f1ef)
+        for k in (1, 2, 3, 4):
+            self.post(a+(b-a)*k/5, .055, start, ATTIC, GLASS, .335, 0x8c999f)
+        if not centre:
+            # The office floor under the screens keeps the same grid.
+            for k in (0, 1, 2, 3, 4):
+                self.post(a+(b-a)*k/5+(.145 if not k else 0), .055 if k else .2,
+                          SILL, SILL+STEP-.38, GLASS, .335, 0x8c999f if k else 0xe6e8e6)
+
+    def lane_bay(self, i, a, b, rng):
+        """Four pale blades to a bay. One is left out beside the recess."""
+        step = (b-a)/4
+        top = SILL + STEP*SLOTS
+        s0, s1 = a+1.5*step+.16, a+3.5*step-.16
+        for k in range(4):
+            self.post(a+(k+.5)*step, .32, top if k == 2 else SILL, ROOF-.34, GLASS, .5, 0xe9e7e0)
+        # Recess: untouched dark glass between two deep blades.
+        for f in range(0, SLOTS, 2):
+            n = min(2, SLOTS-f)
+            x, y = rng.randrange(9)*10, rng.randrange(7)*16
+            self.pane(s0, s1, SILL+STEP*f, SILL+STEP*(f+n), GLASS+.02, 0x55626a,
+                      uv(x+.32, y+.28, x+29.68, y+16*n-.28))
+        for f in range(SLOTS):
+            y, h = self.spandrel(f)
+            self.band(s1, b+1.5*step+.16 if i < 13 else b, y, h, GLASS, .3, 0xd3d5d0)
+            if not i:
+                self.band(0, s0, y, h, GLASS, .3, 0xd3d5d0)
+
+    def end_bay(self, a, b):
+        """Flat green glass with narrow vertical joints."""
+        n = max(3, round((b-a)/1.45))
+        lower = SILL+6*STEP if self.id == 1 else SILL
+        for k in range(n):
+            u = a+(k+.5)*(b-a)/n
+            self.post(u, .06, lower, ATTIC, GLASS, .25, 0x7d938d)
 
     def media(self):
         # Frame, recess, display and upper service slot. The right-hand
@@ -527,22 +617,49 @@ class Run:
             stop = 104 if i else 80
             self.pane(a, b, y, y+.21, .514, 0x202732, spill(stop+7, stop+15))
             self.pane(a, b, h-1.29, h, .514, 0x27323b, spill(stop+12, stop))
-            self.lip(a, b, y, .205, .514, 0x151e26, False)
-            self.lip(a, b, h, .205, .514, 0x7f919e)
+            self.lip(a, b, y, GLASS, .514, 0x151e26, False)
+            self.lip(a, b, h, GLASS, .514, 0x7f919e)
             if left:
                 self.pane(a, u0, y+.21, h-1.29, .514, 0x171d24)
-                self.side(a, y, h, .205, .514, 0x46545c, False)
+                self.side(a, y, h, GLASS, .514, 0x46545c, False)
             if right:
                 self.pane(u1, b, y+.21, h-1.29, .514, 0x182029)
-                self.side(b, y, h, .205, .514, 0x586775)
-            self.pane(a, b, h-.25, h, .555, 0xb6b5a9)
-            for j in range(5 if i == 2 else 25):
-                self.pane(a+.17+j*(b-a)/(5 if i == 2 else 25),
-                          a+.24+j*(b-a)/(5 if i == 2 else 25),
+                self.side(b, y, h, GLASS, .514, 0x586775)
+            self.eaves(a, b, h, i)
+            for j in range(3 if i == 2 else 14):
+                self.pane(a+.17+j*(b-a)/(3 if i == 2 else 14),
+                          a+.24+j*(b-a)/(3 if i == 2 else 14),
                           h-1.15, h-.25, .538, 0x69777e)
 
+    def eaves(self, a, b, h, i):
+        """A thin raised roof over each screen, lifting towards the corners."""
+        n = 1 if i == 2 else 8
+        out = .59
+        def lift(k):
+            t = k/n if i == 1 else 1-k/n
+            # The southern roof goes on level around the oblique wall.
+            return .12 + (1.05 if i == 2 else 1.05*abs(t)**2.2)
+        for k in range(n):
+            u, v = a+(b-a)*k/n, a+(b-a)*(k+1)/n
+            y0, y1 = h+lift(k), h+lift(k+1)
+            for d0, e0, d1, e1, n0, colour in (
+                    (out, 0, out, .34, None, 0xe4e2da),
+                    (GLASS, -.1, out, 0, -1, 0x8d7a62),
+                    (GLASS, .62, out, .34, 1, 0xaeb4b3)):
+                pts = [self.xyz(u, y0+e0, d0), self.xyz(v, y1+e0, d0),
+                       self.xyz(v, y1+e1, d1), self.xyz(u, y0+e1, d1)]
+                self.model.panel(pts, (self.n.x, 0, self.n.y) if n0 is None else (0, n0, 0), colour)
+        for u, k, right in ((a, 0, False), (b, n, True)):
+            if i == 1 and right or i == 2 and not right:
+                continue  # the two runs meet at this corner
+            y = h+lift(k)
+            pts = [self.xyz(u, y-.1, GLASS), self.xyz(u, y, out),
+                   self.xyz(u, y+.34, out), self.xyz(u, y+.62, GLASS)]
+            t = self.t if right else -self.t
+            self.model.panel(pts, (t.x, 0, t.y), 0xc9c8c1)
 
-def build():
+
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     model = Facade()
     for i in range(len(OUTLINE)):
@@ -552,7 +669,6 @@ def build():
         wall.media()
     model.export()
     print(len(model.faces)*2, 'triangles')
-    out = Path('public/models/heroes/kt-gwanghwamun-west.glb').resolve()
     bpy.ops.export_scene.gltf(
         filepath=str(out), export_format='GLB', export_yup=True,
         export_apply=True, export_texcoords=True, export_normals=True,
@@ -563,4 +679,5 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    at = sys.argv.index('--') + 1 if '--' in sys.argv else 0
+    build(Path(sys.argv[at] if at else 'public/models/heroes/kt-gwanghwamun-west.glb').resolve())

@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    128.7605427,
-    36.5761594
+    128.761001,
+    36.576574
   ],
-  "notes": "Footbridge 387 m long and 3.6 m wide on fifteen piers with arched timber trusses, fretwork railings and an octagonal pavilion mid-span, after https://www.cerik.re.kr/board/debate/1432. The bridge line is estimated from the mapped river banks and east path (OpenStreetMap, ODbL). Deck height, truss and pavilion sizes are estimated, and the last 70 m at the east end are left out because the terrain data puts a hillside there."
+  "notes": "Footbridge with a published length of 387 m and width of 3.6 m, after https://www.cerik.re.kr/board/debate/1432. The kinked line, the two side lookouts and the pavilion position were read from an Esri World Imagery aerial view (looked at only). Deck height, truss and pavilion sizes are estimated, and the last 60 m at the east end are left out because the terrain data puts a hillside there."
 }

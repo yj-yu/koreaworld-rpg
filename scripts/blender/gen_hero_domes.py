@@ -6,6 +6,8 @@ Plan: the mapped outline in src/districts.js for Gocheok with its white roof fie
 842076947, and way 75956855 for the KSPO Dome (ODbL). Heights follow GOCHEOK_SPEC and
 KSPO_DOME_SPEC in landmarks-meta.json, 67.5 m being the published height of Gocheok.
 Panel joints, glazing, folds of the fabric, steps and night light are estimates. No lettering or logos.
+Gocheok: the membrane oval, the three overlapping edges of the skin, the white strips and the swell of the shell
+were fitted by eye to a satellite view that leans 34 degrees. The curve of the section and the doors are estimates.
 """
 import json
 import math
@@ -93,49 +95,222 @@ def paint(gocheok):
     return a
 
 
-def gocheok(m):
-    spec = json.loads((ROOT/'public/data/landmarks-meta.json').read_text())['specs']['GOCHEOK_SPEC']
+def smooth(values, order):
+    """Low-pass a closed sequence, keeping `order` harmonics."""
+    f = np.fft.rfft(values)
+    f[order+1:] = 0
+    return np.fft.irfft(f, len(values))
+
+
+def around(knots, n):
+    """Closed smooth curve through (degrees, value) knots, sampled at n directions."""
+    a, v = np.array(knots, float).T
+    a, v = np.r_[a-360, a, a+360], np.tile(v, 3)
+    return smooth(np.interp(np.arange(n)*360/n, a, v), 9)
+
+
+def gocheok_shell():
+    """Directions run clockwise seen from above: 0 east, 90 south, 180 west, 270 north."""
     src = (ROOT/'src/districts.js').read_text()
     src = src[src.index('GOCHEOK_DOME_FOOTPRINT'):]
     outline = [(37.49+float(a), 126.86+float(b)) for a, b in re.findall(r'\[(0\.\d+), (0\.\d+)\]', src[:src.index('.map(')])]
     pts = [((lo-126.867048)*88237.38, -(la-37.498196)*110950) for la, lo in outline]
-    P = Plan(np.arange(96)*TAU/96, (0., 5.), 0.)
-    full, field = P.polygon(pts), P.polygon(FIELD)
+    n = 96
+    P = Plan(np.arange(n)*TAU/n, (0., 5.), 0.)
+    full = P.polygon(pts)
+    reach = lambda loop: np.hypot(*(loop-P.c).T)
+    # Widest line of the shell: the outline without its kinks, swelling over the stream side.
+    swell = around(SWELL, n)
+    wide = P.c+P.dirs*(smooth(reach(full), 4)+swell)[:, None]
+    # The membrane is a clean ellipse, 126 by 103 m, its long axis 8 degrees off north.
+    axis = math.radians(8)
+    along, across = np.array([math.sin(axis), -math.cos(axis)]), np.array([math.cos(axis), math.sin(axis)])
+    centre = np.array([-2., 13.])
+    ring = []
+    for d in P.dirs:
+        e = np.linspace(0, TAU, 1441)
+        p = centre+np.cos(e)[:, None]*63*along+np.sin(e)[:, None]*51.5*across-P.c
+        ring.append(P.c+p[np.argmax(p@d/np.hypot(*p.T))])
+    ring = np.array(ring)
+    square = around(SQUARE, n)
+
+    def surf(t):
+        """t 0 at the widest line, 1 at the membrane ring."""
+        a = np.asarray(t)*math.radians(83)
+        c, s = np.cos(a)**square, np.sin(a)**square
+        c0, s0 = math.cos(math.radians(83))**square, math.sin(math.radians(83))**square
+        k = (c-c0)/(1-c0)
+        return ring+(wide-ring)*k[:, None], WAIST+(RIM-WAIST)*s/s0
+    return dict(P=P, full=full, wide=wide, ring=ring, surf=surf, lines=[around(k, n) for k in STEPS], centre=centre, along=along, across=across)
+
+
+# Read from the satellite view by projecting the shell with its lean, .68 m east and .13 m north per metre of height.
+WAIST, RIM = 24., 58.
+SWELL = [(0, 7), (25, 8), (45, 6), (65, 2), (90, 0), (135, 0), (180, 0), (225, 1), (270, 4), (300, 8), (325, 10), (345, 9)]
+SQUARE = [(0, .8), (90, .9), (180, .95), (270, .9)]
+# The three overlapping edges of the skin, as degrees and distance from the widest line (0) to the membrane (1).
+STEPS = [[(0, .16), (25, .16), (48, .28), (71, .43), (90, .55), (105, .5), (116, .44), (128, .32), (150, .18), (180, .13), (205, .18),
+          (225, .3), (244, .41), (259, .47), (270, .48), (285, .45), (304, .42), (315, .39), (335, .26)],
+         [(0, .38), (25, .4), (48, .54), (71, .66), (90, .74), (112, .66), (135, .44), (155, .3), (180, .27), (200, .32),
+          (221, .46), (236, .62), (248, .67), (270, .70), (289, .69), (311, .62), (322, .58), (338, .47)],
+         [(0, .75), (11, .74), (26, .76), (45, .84), (60, .89), (90, .9), (115, .82), (135, .68), (146, .56), (161, .45), (172, .4), (184, .4),
+          (195, .48), (210, .62), (229, .81), (244, .87), (266, .9), (292, .9), (307, .88), (326, .85), (341, .82)]]
+# How far each edge stands out, m, and where it carries a white strip.
+PROUD = [[(0, .3), (60, .7), (100, 1.), (130, .7), (170, .3), (225, .6), (270, 1.1), (315, .9), (340, .4)],
+         [(0, .6), (45, .3), (90, .3), (180, .3), (221, .9), (270, .9), (311, 1.), (338, 1.)],
+         [(0, 1.), (45, .9), (80, .4), (120, .5), (160, 1.), (215, 1.), (270, .8), (300, .5), (326, .9)]]
+STRIP = [[(244, 315)], [(219, 250), (312, 342)], [(132, 232), (326, 412)]]
+
+
+def drape(m, rows, region, vs, width=24, shade=1., colour=None):
+    """Closed bands through rows of (points, normals) with shading that stays smooth across the rows."""
+    n = len(rows[0][0])
+    outer = rows[0][0]
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.roll(outer, -1, 0)-outer, axis=1))]
+    along *= max(1, round(along[-1]/width))/along[-1]
+    for (p, a), (q, b), v0, v1 in zip(rows, rows[1:], vs, vs[1:]):
+        for i in range(n):
+            k = (i+1) % n
+            u0, u1 = along[i], along[i+1]
+            cuts = [u0]+list(range(math.ceil(u0+1e-6), math.ceil(u1-1e-6)))+[u1]
+            for c, d in zip(cuts, cuts[1:]):
+                f, g, base = (c-u0)/(u1-u0), (d-u0)/(u1-u0), math.floor((c+d)/2)
+                quad = [mix(p[i], p[k], g), mix(p[i], p[k], f), mix(q[i], q[k], f), mix(q[i], q[k], g)]
+                nn = [mix(a[i], a[k], g), mix(a[i], a[k], f), mix(b[i], b[k], f), mix(b[i], b[k], g)]
+                m.face(quad, colour(i) if colour else region, [(d-base, v0), (c-base, v0), (c-base, v1), (d-base, v1)],
+                       [x/np.linalg.norm(x) for x in nn], shade)
+
+
+def gocheok(m):
+    G = gocheok_shell()
+    P, full, surf = G['P'], G['full'], G['surf']
+    n = P.n
     at = lambda k: mix(P.c, full, k)
     g = 1.
+
+    def xyz(t, off=0.):
+        flat, y = surf(t)
+        p = np.stack([flat[:, 0], y, flat[:, 1]], 1)
+        up, y1 = surf(np.minimum(t+.01, 1.01))
+        q = np.stack([up[:, 0], y1, up[:, 1]], 1)-p
+        side = np.roll(p, -1, 0)-np.roll(p, 1, 0)
+        nn = np.cross(q, side)
+        nn /= np.linalg.norm(nn, axis=1, keepdims=True)
+        nn *= np.sign((nn*(p-[P.c[0], 0, P.c[1]])).sum(1))[:, None]
+        return p+nn*np.asarray(off).reshape(-1, 1), nn
+
+    # Plinth and deck with a railing, lobby glass with fins.
     sweep(m, [(full, -9), (full, -1)], 'wall', 'out', 24)
     sweep(m, [(full, -1), (full, g)], 'wall', 'out', 24, (0, .25))
     sweep(m, [(at(.93), g), (full, g)], 'paving', 'up', 12, (0, .45), shade=(.6, 1))
     sweep(m, [(at(.94), g), (at(.945), 11.)], 'glass', 'out', 24, shade=(1, .55))
-    # The skin overhangs the lobby, swells and closes over in one curve.
-    sweep(m, [(at(.94), 11.), (at(.975), 10.2)], 'soffit', 'down', 12, (0, 1), shade=(.6, .95))
-    sweep(m, [(at(.975), 10.2), (at(.977), 10.8)], 'lamp', 'out', 8)
-    wall = [(.977, 10.8), (.985, 16.), (.988, 22.), (.982, 28.), (.965, 34.), (.935, 39.)]
-    sweep(m, [(at(k), y) for k, y in wall], 'skin', 'out', 24, shade=(.92, 1, 1, 1, 1, 1))
-    ring = mix(P.c, field, 1.)
-    apex = np.array([-1., 15.9])
-    edge = at(.935)
-    # Flattening crown towards the white field and its shallow apex.
-    roof = [(mix(ring, edge, k), 57.5-18.5*k**2.1) for k in (1., .82, .62, .42, .2, .03)]
-    sweep(m, roof, 'roof', 'up', 24, shade=1.)
-    sweep(m, [(mix(ring, edge, .03), 57.5), (ring, 58.0), (mix(ring, edge, -.03), 57.9)], 'steel', 'up', 8)
-    crown = [(mix(apex, mix(ring, edge, -.03), k), 67.5-9.6*k**1.9) for k in (1., .8, .6, .4, .2, .02)]
-    sweep(m, crown, 'fabric', 'up', 12, shade=1.)
-    # Radial ribs on the fabric and the two pairs of gantries along the wall head.
-    for i in range(0, 96, 6):
-        for (a, y0), (b, y1) in zip(crown, crown[1:]):
-            m.rod((a[i][0], y0+.15, a[i][1]), (b[i][0], y1+.15, b[i][1]), .22, 'steel')
-    # Entrance canopies towards the station and the stream side.
-    for i in (8, 40, 64, 88):
+    doors = {23: 8., 36: 6., 70: 7., 84: 12.}  # half width; walk from the south, south-west deck, main road, stream plaza
+    near = lambda i, more=0: any(min((i-k) % n, (k-i) % n)*TAU/n*95 < w+more for k, w in doors.items())
+    out = [np.r_[d[0], 0, d[1]] for d in P.dirs]
+    for i in range(n):
+        if near(i, -1):
+            continue
+        a, b = at(.957)[i], at(.948)[i]
+        m.rod((a[0], g, a[1]), (b[0], 10.6, b[1]), .16, 'steel', shade=.8)
+    rail = at(.992)
+    for i in range(n):
+        k = (i+1) % n
+        a, b = rail[i], rail[k]
+        if near(i, 1) or near(k, 1):
+            continue
+        for h, r in ((g+1.08, .06), (g+.6, .03)):
+            m.rod((a[0], h, a[1]), (b[0], h, b[1]), r, 'steel', sides=3, shade=.75)
+        m.rod((a[0], g, a[1]), (a[0], g+1.08, a[1]), .05, 'steel', sides=3, shade=.7)
+    # The skin overhangs the lobby, leans out to its widest line and closes over in one curve.
+    wide = G['wide']
+    lip = mix(at(.975), wide, .35)
+    sweep(m, [(at(.94), 11.), (lip, 10.2)], 'soffit', 'down', 12, (0, 1), shade=(.6, .95))
+    sweep(m, [(lip, 10.2), (mix(lip, wide, .04), 10.8)], 'lamp', 'out', 8)
+    lines3 = G['lines']
+    proud = [around(k, n) for k in PROUD]
+    zero = np.zeros(n)
+    p0, n0 = xyz(zero)
+    low = []
+    for f, y in ((.04, 10.8), (.55, 15.5), (.88, 19.8)):
+        flat = mix(lip, wide, f)
+        q = np.stack([flat[:, 0], np.full(n, y), flat[:, 1]], 1)
+        nn = n0*[1, 0, 1]+[0, -.42*(WAIST-y)/(WAIST-10.8), 0]
+        low.append((q, nn/np.linalg.norm(nn, axis=1, keepdims=True)))
+    drape(m, low+[(p0, n0), xyz(lines3[0]*.55), xyz(lines3[0])], 'skin', (0, .16, .30, .44, .70, .98))
+    for j, (t, e) in enumerate(zip(lines3, proud)):
+        base, top = xyz(t), xyz(np.minimum(t+.004, 1), e)
+        lit = lambda i, j=j: 'steel' if any(a <= x <= b for a, b in STRIP[j] for x in (i*360/n, i*360/n+360)) else 'roof'
+        edge = [(base[0], base[1]*.2+np.array(out)), (top[0], base[1]*.2+np.array(out))]
+        drape(m, edge, 'roof', (.02, .05), colour=lit, shade=.86)
+        stop = lines3[j+1] if j < 2 else np.ones(n)
+        drape(m, [top, xyz(t+(stop-t)*.3, e*.62), xyz(t+(stop-t)*.65, e*.25), xyz(stop)], 'roof', (.03, .28, .6, .95), shade=(1., .985, .965)[j])
+    # The membrane stands on a kerb and folds into strips that run across the oval.
+    ring, c0 = G['ring'], G['centre']
+    big = lambda k: c0+(ring-c0)*k
+    sweep(m, [(big(1.004), RIM-.3), (big(.996), 60.9)], 'roof', 'out', 24, (0, .06), shade=(.55, .78))
+    sweep(m, [(big(.996), 60.9), (big(.972), 60.95)], 'steel', 'up', 8)
+    for i in range(0, n, 3):
+        a, b = big(1.012)[i], big(.99)[i]
+        m.rod((a[0], 60.4, a[1]), (b[0], 61.3, b[1]), .3, 'dark', sides=3)
+    A, B, folds = 62.4, 50.9, 17
+    us = np.array([-1, -.95, -.72, -.36, 0, .36, .72, .95, 1])
+    pitch = 2*A/folds
+
+    def point(s, u, ridge):
+        w = B*math.sqrt(max(0., 1-(s/A)**2))
+        rho = math.hypot(s/A, u*w/B)
+        q = c0+G['along']*s+G['across']*u*w
+        return np.array([q[0], 60.7+5.6*(1-rho**2.2)+ridge*1.2*min(1., (1-rho)*9), q[1]])
+    cells = []
+    for f in range(folds):
+        s0 = -A+f*pitch
+        cells += [(s0, 0, 1.), (s0+pitch*.56, 1, 1.)]
+    cells.append((A, 0, 1.))
+    # The two ends of the oval curve quickly: an extra line there keeps the edge under the kerb.
+    fine = []
+    for (s0, r0, _), (s1, r1, _) in zip(cells, cells[1:]):
+        parts = 4 if min(abs(s0), abs(s1)) > A-pitch*1.1 else 1
+        fine += [(mix(s0, s1, k/parts), mix(r0, r1, k/parts), r1 > r0) for k in range(parts)]
+    fine.append((A, 0, True))
+    for (s0, r0, rise), (s1, r1, _) in zip(fine, fine[1:]):
+        for u0, u1 in zip(us, us[1:]):
+            q = np.array([point(s0, u0, r0), point(s1, u0, r1), point(s1, u1, r1), point(s0, u1, r0)])
+            nn = np.cross(q[2]-q[0], q[3]-q[1])
+            v = [(.02, .1+.4*(u0+1)), (.24, .1+.4*(u0+1)), (.24, .1+.4*(u1+1)), (.02, .1+.4*(u1+1))]
+            if nn[1] < 0:
+                q, v = q[::-1], v[::-1]
+            tone = (1., 1., 1.) if rise else (.80, .765, .70)
+            if np.linalg.norm(q[0]-q[1]) < 1e-3 or np.linalg.norm(q[2]-q[3]) < 1e-3:
+                keep = [k for k in range(4) if np.linalg.norm(q[k]-q[k-1]) > 1e-3]
+                q, v = q[keep], [v[k] for k in keep]
+            if len(q) > 2:
+                m.face(q, 'fabric', v, shade=[tone]*len(q))
+    # Entrances: steps up the plinth, a recessed dark front with door frames, and a canopy.
+    for i, hw in doors.items():
         d = P.dirs[i]
         s = np.array([-d[1], d[0]])
-        c = mix(P.c, full, .965)[i]
-        f = lambda u, v, c=c, d=d, s=s: (c[0]+s[0]*u+d[0]*v, c[1]+s[1]*u+d[1]*v)
-        frame = lambda u, v, f=f: f(-u, v)
-        m.box(frame, 0, 1.2, 15., 5.2, 5.8, 6., 'steel', bottom=True, u=(0, .9))
-        for u in (-6.6, -2.2, 2.2, 6.6):
-            x, z = f(u, 3.4)
-            m.rod((x, g, z), (x, 5.2, z), .2, 'steel', sides=8)
+        c = full[i]
+        depth = np.linalg.norm(full[i]-at(.945)[i])
+        frame = lambda u, v, c=c, d=d, s=s: (c[0]-s[0]*u+d[0]*v, c[1]-s[1]*u+d[1]*v)
+        for j in range(5):
+            v0, v1 = (-1.1 if j == 0 else .36*j-.02), .36*(j+1)
+            m.box(frame, 0, (v0+v1)/2, 2*hw, g+.01-.2*j-(.2 if j < 4 else 1.8), g+.01-.2*j, v1-v0, 'step', sides='s', v=(0, .06), shade=1. if j % 2 else .95)
+        for sg in (-1, 1):
+            m.box(frame, sg*(hw+.2), 0.6, .4, -1.6, g+.35, 2.6, 'wall', u=(0, .1), v=(0, .4))
+        f0 = -depth
+        m.box(frame, 0, f0+.9, 2*hw-1, g, 4.5, 1.8, 'dark', sides='sew', top=False)
+        lamps = int(hw//1.5)*2
+        for k in range(lamps+1):
+            u = -hw+.7+(2*hw-1.4)*k/lamps
+            m.box(frame, u, f0+1.85, .14, g, 4.5, .12, 'steel', sides='sew', top=False)
+            if k < lamps:
+                w = (2*hw-1.4)/lamps
+                m.box(frame, u+w/2, f0+1.83, w-.3, g, 3.4, .04, 'glass', sides='s', top=False, u=(.13, .24), v=(0, .24))
+        m.box(frame, 0, f0+1.86, 2*hw-1, 3.45, 3.7, .16, 'steel', sides='s', top=False)
+        m.box(frame, 0, f0+1.0+depth*.45, 2*hw+1.6, 4.5, 5.05, 2.+depth*.9, 'steel', bottom=True, u=(0, .9))
+        for u in np.linspace(-hw, hw, 4 if hw < 10 else 6):
+            x, z = frame(-u, -.7)
+            m.rod((x, g, z), (x, 4.5, z), .17, 'steel', sides=6)
 
 
 def kspo(m):

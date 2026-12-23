@@ -1,0 +1,19 @@
+{
+  "id": "daegu-art-museum",
+  "kind": "landmark",
+  "name": "Daegu Art Museum (대구미술관)",
+  "files": [
+    "models/heroes/daegu-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6742,
+    35.82687
+  ],
+  "notes": "Daegu Art Museum: two raised white bars over a sunken roof, a south gallery bar on the slope and a low north wing under a grass roof. Plan, roof layout and position drawn after aerial views, which were only looked at. Heights, fronts, entrance and lights are estimated."
+}

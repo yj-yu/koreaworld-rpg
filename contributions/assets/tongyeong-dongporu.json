@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-dongporu",
+  "kind": "landmark",
+  "name": "Dongporu Pavilion, Dongpirang (통영 동피랑 동포루)",
+  "files": [
+    "models/heroes/tongyeong-dongporu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4277327,
+    34.8458001
+  ],
+  "notes": "East watch post of the Tongyeong naval headquarters, rebuilt on the summit of Dongpirang (https://knnews.co.kr/news/articleView.php?idxno=1106008 , https://www.famtimes.co.kr/news/articleView.html?idxno=705342 ). Place, ridge direction and roof size follow the aerial view (viewed only). Bays, heights, colours, railing, stone base and which side is the front are estimated."
+}

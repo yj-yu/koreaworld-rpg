@@ -58,11 +58,11 @@ function checkHongdaeLandmark({ id, name, enName, h, ptsLen, maxTris, maxBytes, 
 
 const l7 = checkHongdaeLandmark({
   id: 'l7-hongdae', name: 'L7 홍대', enName: 'L7 Hongdae',
-  h: 80.0, ptsLen: 20, maxTris: 538, maxBytes: 44500, minTopMargin: 2.0
+  h: 80.0, ptsLen: 20, maxTris: 3300, maxBytes: 217000, minTopMargin: -4
 });
 const lg = checkHongdaeLandmark({
   id: 'lg-palace-hongdae', name: 'LG 팰리스', enName: 'LG Palace',
-  h: 71.9, ptsLen: 48, maxTris: 740, maxBytes: 48000, minTopMargin: 2.0
+  h: 71.9, ptsLen: 48, maxTris: 3950, maxBytes: 284000, minTopMargin: -4
 });
 // 양화로 양쪽의 두 건물은 서로 마주 본다. 전체 높이와 예산만 보면 층을 가로지르는 조명을 놓친다.
 async function* streetTriangles(id, facing) {

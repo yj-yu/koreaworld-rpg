@@ -1,0 +1,19 @@
+{
+  "id": "npark-gyeongju-namsan-samneung",
+  "kind": "landmark",
+  "name": "Gyeongju National Park Namsan Samneung Trailhead (경주 국립공원 남산 삼릉 탐방입구)",
+  "files": [
+    "models/heroes/npark-gyeongju-namsan-samneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.209134,
+    35.79744
+  ],
+  "notes": "Three round grass mounds in one line without guard stones, each with a later stone table, from https://encykorea.aks.ac.kr/Article/E0021864; middles and widths of the mounds from OpenStreetMap footprints (ODbL). Moved about 1.1 km to the real tombs. Estimated: mound heights, tables, trail deck, gate, boards and every pine."
+}

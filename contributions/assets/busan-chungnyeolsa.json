@@ -1,0 +1,19 @@
+{
+  "id": "busan-chungnyeolsa",
+  "kind": "landmark",
+  "name": "Chungnyeolsa Shrine (부산 충렬사)",
+  "files": [
+    "models/heroes/busan-chungnyeolsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0959777,
+    35.2015466
+  ],
+  "notes": "Plan from six OpenStreetMap roof outlines (ODbL) on one axis. Which outline is which hall follows the visit at https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0002228857 and the site list at https://www.busan.go.kr/cys_eng/visit. Estimated: heights, bays, roof forms, colours, terraces, stairs and walls."
+}

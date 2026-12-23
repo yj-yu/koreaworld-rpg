@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "beach-taean-mallipo",
+  "name": "태안 만리포 전망타워",
+  "gu": "충남 태안군",
+  "lat": 36.78342,
+  "lon": 126.14111,
+  "h": 42.8,
+  "exclusionRadius": 19,
+  "exclusionOutline": [
+   [
+    12.98,
+    3.53
+   ],
+   [
+    -10.23,
+    15.25
+   ],
+   [
+    -18.34,
+    -0.82
+   ],
+   [
+    7.31,
+    -16.58
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 32.77,
+ "meta": {
+  "id": "beach-taean-mallipo",
+  "r": 20,
+  "far": false,
+  "near": 2000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.5,
+  "glb": "models/heroes/beach-taean-mallipo.glb",
+  "ry": -2.674,
+  "coll": [
+   [
+    -6.2,
+    4.6,
+    -7.4,
+    0.8,
+    4.2
+   ],
+   [
+    -2.4,
+    2.4,
+    1.5,
+    3.6,
+    30
+   ],
+   [
+    -4,
+    1.9,
+    -3.5,
+    1.3,
+    30
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.78342,
+  126.14111,
+  33,
+  "실제 건물 태안 만리포 전망타워"
+ ],
+ "i18n": {
+  "태안 만리포 전망타워": "Mallipo Observation Tower, Taean",
+  "충남 태안군": "Taean, Chungnam"
+ }
+}

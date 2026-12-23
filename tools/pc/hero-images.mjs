@@ -1,6 +1,6 @@
 // Only these public images can be referenced by an external hero GLB.
 // Asset inventory, model import and incremental reuse share the same list.
-export const heroImages = Object.freeze(['tex/bukchon-atlas.jpg','tex/church-atlas.jpg','tex/hanyang-wall-stone.jpg',
+export const heroImages = Object.freeze(['tex/bukchon-atlas.jpg','tex/church-atlas.jpg','tex/hanyang-wall-courses.jpg','tex/hanyang-wall-stone.jpg',
   'tex/palace-atlas.jpg','tex/palace-giwa-n.jpg','tex/palace-giwa.jpg',
   'tex/palace-royal-glow.jpg','tex/palace-royal.jpg','tex/plaza-granite.png']);
 

@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-sinjeong-market",
+  "kind": "landmark",
+  "name": "Ulsan Sinjeong Market (울산 신정시장)",
+  "files": [
+    "models/heroes/ulsan-sinjeong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.310543,
+    35.542188
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). A market that grew from a two storey shop building in the early 1970s: https://www.ulsannamgu.go.kr/fieldInfo/traditionalMarket02.jsp . A 170 m arcade was added in 2010: https://en.wikipedia.org/wiki/Sinjeong_Market . The arcade is modelled over one 89 m stretch of street; which street it covers, which block is the shop building, the vault, gates and shop fronts are estimated."
+}

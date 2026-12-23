@@ -1,0 +1,19 @@
+{
+  "id": "beach-namhae-sangju",
+  "kind": "landmark",
+  "name": "Namhae Sangju Silver Sand Beach Plaza (남해 상주 은모래비치 광장)",
+  "files": [
+    "models/heroes/beach-namhae-sangju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.9880647,
+    34.7208348
+  ],
+  "notes": "Sangju Silver Sand Beach, a half-moon beach about 2 km long backed by dense pines: https://www.telltrip.com/domestic-travel/namhae-sangju-silver-sand-beach-travel-guide/ . The plaza sits on the sand edge south of the shore road mapped in OpenStreetMap (ODbL). Plaza, stage shell, moon sculpture, fittings and tree sizes are estimated. Moved about 60 m inland from the wet sand to the foot of the pine belt seen in an aerial view. Position and outline checked against an aerial view (2026-12, viewed only, nothing stored)."
+}

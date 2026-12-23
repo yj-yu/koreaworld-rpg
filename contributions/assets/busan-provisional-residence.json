@@ -1,0 +1,19 @@
+{
+  "id": "busan-provisional-residence",
+  "kind": "landmark",
+  "name": "Busan Provisional Capital Memorial Hall (부산 임시수도기념관)",
+  "files": [
+    "models/heroes/busan-provisional-residence.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0173941,
+    35.103498
+  ],
+  "notes": "Former provincial governor's house of 1926, presidential residence in 1950 to 1953. Plan and angle from the OpenStreetMap footprint (ODbL); two storeys, brick walls, L-shaped plan and hip and gable tile roofs from https://encykorea.aks.ac.kr/Article/E0077059. Heights, window layout, porch and which parts have two storeys, and the stone terrace on the slope are estimated."
+}

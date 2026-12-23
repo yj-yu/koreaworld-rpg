@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.123932,
-    35.1007639
+    129.12441,
+    35.100593
   ],
-  "notes": "U shaped glass deck reaching out from a cliff of about 30 m, opened in 2013 ( https://www.busan.go.kr/eng/bsnews01/798767 ). No map footprint exists: the spot on the headland, 24 panels, length, widths, beams, rails, rock and entrance are estimated, and the game terrain is about 24 m here instead of the published 30 m."
+  "notes": "Original geometry by scripts/gen-seomyeon-details.mjs. U shaped glass floor over the cliff, opened October 2013, from https://www.busan.go.kr/eng/bsnews01/798767. Place (moved about 50 m), plaza and direction read by eye from an aerial view; blue girders, rails, kiosk and benches from the photo at https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=220533 (reference only). Estimated: heights, sections, rock surface."
 }

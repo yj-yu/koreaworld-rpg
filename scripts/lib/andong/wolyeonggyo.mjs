@@ -1,79 +1,103 @@
-// Wolyeonggyo: level timber footbridge on fifteen piers, octagonal pavilion mid-span.
-// The model is level like the bridge; its east tail runs into the hillside of the terrain data.
+// Wolyeonggyo: level timber footbridge, octagonal pavilion mid-span.
+// The bridge is level; its east tail stops where the terrain data puts a hillside.
 import { createLeveled, addBox, addStrut, addPolyFrustum, surface, tube, slab, GLOW, lathe } from '../leveled-kit.mjs';
 import { C, place, strip, tone } from './hanok.mjs';
 
-export const SPEC = { ry: -.791, deck: 8.1, half: 1.8, west: -193.5, east: 121, span: 24.2, px: 6.6, pz: 6.2 };
+// Plan from an aerial view: three straight runs that meet at two kinks, each kink
+// with a side spur and a round lookout, and the pavilion at the middle.
+export const SPEC = { ry: -.636, deck: 8.6, half: 1.8, kink: 89.7, west: { x: -72.7, z: -53.7, ry: -.2097, a: -104, e: 0 }, east: { x: 71.6, z: 52.9, ry: -.1775, a: 0, e: 40 } };
+const Y = SPEC.deck, H = SPEC.half, W = 0x80604a, WD = 0x604736, WL = 0x927455;
+
+/** Railing from P to Q: posts, rails and a fret panel in the old lattice manner. */
+function rail({ b, d }, P, Q, far = false) {
+  const l = Math.hypot(Q[0] - P[0], Q[1] - P[1]), n = Math.max(1, Math.round(l / 2.42)), q = t => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
+  const nx = -(Q[1] - P[1]) / l, nz = (Q[0] - P[0]) / l;
+  const flat = (B, t0, t1, y0, y1, w, c) => { const [u, v] = [q(t0), q(t1)]; for (const o of w ? [-w, w] : [0]) B.pushQuad(0, [u[0] + nx * o, y0, u[1] + nz * o], [v[0] + nx * o, y0, v[1] + nz * o], [v[0] + nx * o, y1, v[1] + nz * o], [u[0] + nx * o, y1, u[1] + nz * o], c);
+    if (w) B.pushQuad(0, [u[0] - nx * w, y1, u[1] - nz * w], [v[0] - nx * w, y1, v[1] - nz * w], [v[0] + nx * w, y1, v[1] + nz * w], [u[0] + nx * w, y1, u[1] + nz * w], c, [0, 1, 0]); };
+  flat(b, 0, 1, Y + 1.08, Y + 1.2, .08, W); flat(b, 0, 1, Y + .16, Y + .27, .045, W); flat(b, 0, 1, Y + .78, Y + .85, 0, W);
+  for (let i = 0; i < n; i++) {
+    const [x, z] = q(i / n), B = i % 2 ? d : b, f = [[-.075, -.075], [.075, -.075], [.075, .075], [-.075, .075]];
+    f.forEach((p, k) => { const r = f[(k + 1) % 4]; B.pushQuad(0, [x + p[0], Y, z + p[1]], [x + r[0], Y, z + r[1]], [x + r[0], Y + 1.27, z + r[1]], [x + p[0], Y + 1.27, z + p[1]], WD); });
+    if (far) continue;
+    const u = 1 / n, a = i * u, w = .035 / l, y0 = Y + .27, y1 = Y + .78, h = y1 - y0;
+    for (const k of [.35, .65]) flat(d, a + u * k - w, a + u * k + w, y0, y1, 0, W);
+    flat(d, a + u * .1, a + u * .9, y0 + h * .45, y0 + h * .57, 0, W);
+  }
+}
+
+/** Pier: two round shafts, a wall between them, cap beam and footing. */
+function pier({ b }, x, z = 0, big = false) {
+  const wide = big ? 4.6 : 2.3, len = big ? 2.2 : 1, out = big ? 12 : 8;
+  for (const s of [-1, 1]) lathe(b, x, z + s * (wide - .3), [[len * .95, -6], [len * .95, Y - 3.1]], 0xa9a69e, { sides: out });
+  for (const s of [-1, 1]) b.pushQuad(0, [x + s * len * .8, -6, z - wide + .3], [x + s * len * .8, -6, z + wide - .3], [x + s * len * .8, Y - 3.1, z + wide - .3], [x + s * len * .8, Y - 3.1, z - wide + .3], 0xa19e96);
+  addBox(b, x - len - .25, x + len + .25, Y - 3.1, Y - 2.6, z - wide - .9, z + wide + .9, 0xb3b0a8, 0, { bottom: true });
+  lathe(b, x, z, [[len + 1.5, -6], [len + 1.3, .9], [len + .9, 1.1]], 0x8f8c84, { sides: 10 });
+}
+
+/** One straight run along x with deck, trusses, rails, lamps and piers. */
+function run(L, a, e, piers, { r0 = 0, r1 = 0, far = false } = {}) {
+  const { b, d } = L, n = Math.round((e - a) / 2.4);
+  for (let i = 0; i < n; i++) { const x0 = a + (e - a) * i / n, x1 = a + (e - a) * (i + 1) / n;
+    b.pushQuad(0, [x0, Y, -H], [x0, Y, H], [x1, Y, H], [x1, Y, -H], tone(WL, .92 + (i * 7 % 5) * .035));
+    d.pushQuad(0, [x1 - .02, Y + .008, -H], [x1 - .02, Y + .008, H], [x1 + .02, Y + .008, H], [x1 + .02, Y + .008, -H], WD); }
+  for (const s of [-1, 1]) { b.pushQuad(0, [a, Y - .5, s * (H + .1)], [e, Y - .5, s * (H + .1)], [e, Y + .08, s * (H + .1)], [a, Y + .08, s * (H + .1)], W, [0, 0, s]);
+    b.pushQuad(0, [a, Y + .08, s * (H + .1)], [e, Y + .08, s * (H + .1)], [e, Y + .08, s * (H - .1)], [a, Y + .08, s * (H - .1)], W, [0, 1, 0]);
+    b.pushQuad(GLOW, [a, Y - .56, s * (H + .12)], [e, Y - .56, s * (H + .12)], [e, Y - .5, s * (H + .12)], [a, Y - .5, s * (H + .12)], 0xf2c981, [0, 0, s]); }
+  b.pushQuad(0, [a, Y - .5, -H - .1], [e, Y - .5, -H - .1], [e, Y - .5, H + .1], [a, Y - .5, H + .1], WD, [0, -1, 0]);
+  const ends = [a, ...piers.filter(x => x > a + 2 && x < e - 2), e];
+  // Arched timber trusses between the piers, both faces.
+  for (let i = 0; i + 1 < ends.length; i++) {
+    const u = ends[i] + .9, v = ends[i + 1] - .9; if (v - u < 5) continue;
+    const N = v - u > 16 ? 8 : 6, at = k => { const t = k / N; return [u + (v - u) * t, Y - 2.75 + (1 - (2 * t - 1) ** 2) * 1.7]; };
+    for (const s of [-1, 1]) {
+      const z = s * (H - .05), pts = Array.from({ length: N + 1 }, (_, k) => at(k));
+      const bar = (x0, y0, x1, y1, w, o, c, B) => { const l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * w, ny = (x1 - x0) / l * w; if (l > .15) B.pushQuad(0, [x0 - nx, y0 - ny, z + s * o], [x1 - nx, y1 - ny, z + s * o], [x1 + nx, y1 + ny, z + s * o], [x0 + nx, y0 + ny, z + s * o], c); };
+      for (let k = 0; k < N; k++) { const [p, q] = [pts[k], pts[k + 1]];
+        b.pushQuad(0, [p[0], p[1] - .2, z + s * .12], [q[0], q[1] - .2, z + s * .12], [q[0], q[1] + .2, z + s * .12], [p[0], p[1] + .2, z + s * .12], W);
+        b.pushQuad(0, [p[0], p[1] - .2, z - s * .12], [q[0], q[1] - .2, z - s * .12], [q[0], q[1] - .2, z + s * .12], [p[0], p[1] - .2, z + s * .12], WD);
+        d.pushQuad(0, [p[0], p[1] + .2, z - s * .12], [q[0], q[1] + .2, z - s * .12], [q[0], q[1] + .2, z + s * .12], [p[0], p[1] + .2, z + s * .12], W);
+        bar(p[0], p[1] + .15, p[0], Y - .45, .11, .06, WD, b);
+        if (Math.abs(k - N / 2 + .5) > 1.1) { bar(p[0], p[1] + .15, q[0], Y - .5, .07, .02, W, b); bar(p[0], Y - .5, q[0], q[1] + .15, .07, -.01, WD, d); }
+      }
+    }
+    for (let k = 1; k < N; k += 2) { const p = at(k); addBox(d, p[0] - .08, p[0] + .08, p[1] - .1, p[1] + .1, -H, H, WD); }
+  }
+  for (const s of [-1, 1]) rail(L, [a + r0, s * 1.7], [e - r1, s * 1.7], far);
+  // Lamps set on the railing posts.
+  const step = 12.1; for (let x = a + step / 2; x < e - 3; x += step) for (const s of [-1, 1]) { const z = s * 1.7;
+    addBox(b, x - .06, x + .06, Y + 1.2, Y + 1.62, z - .06, z + .06, WD, 0, { top: false }); addBox(b, x - .13, x + .13, Y + 1.62, Y + 1.95, z - .13, z + .13, 0xf3dca6, GLOW, { top: false }); addPolyFrustum(b, { cx: x, cz: z, y0: Y + 1.95, y1: Y + 2.14, r0: .27, r1: 0, sides: 4, hex: C.tileDark, capBot: true }); }
+}
+
+/** Kink of the bridge: joint platform, side spur along local z and round lookout. */
+export const kinkRing = [[-2.4, -2.1], [2.4, -2.1], [3, 0], [2.4, 2.1], [-2.4, 2.1], [-3, 0]];
+function kink(L, s) {
+  const { b } = L, side = (p, q) => b.pushQuad(0, [p[0], Y - .5, p[1]], [q[0], Y - .5, q[1]], [q[0], Y + .06, q[1]], [p[0], Y + .06, p[1]], W);
+  slab(b, kinkRing, Y + .012, WL); slab(b, kinkRing, Y - .52, WD, { down: true }); kinkRing.forEach((p, i) => side(p, kinkRing[(i + 1) % 6]));
+  rail(L, [-2.2, -s * 2], [2.2, -s * 2]);
+  const z0 = s * 2, z1 = s * 9.4;
+  b.pushQuad(0, [-1.2, Y + .006, z0], [1.2, Y + .006, z0], [1.2, Y + .006, z1], [-1.2, Y + .006, z1], WL, [0, 1, 0]); b.pushQuad(0, [-1.2, Y - .5, z0], [1.2, Y - .5, z0], [1.2, Y - .5, z1], [-1.2, Y - .5, z1], WD, [0, -1, 0]);
+  for (const x of [-1.2, 1.2]) { side([x, z0], [x, z1]); rail(L, [x * .93, z0 + s * .2], [x * .93, z1]); }
+  const cz = s * 11.3, ring = Array.from({ length: 10 }, (_, i) => { const t = (i + .5) * Math.PI / 5 - s * Math.PI / 2; return [Math.cos(t) * 2.4, cz + Math.sin(t) * 2.4]; });
+  slab(b, ring, Y + .01, tone(WL, 1.04)); slab(b, ring, Y - .5, WD, { down: true }); ring.forEach((p, i) => { const q = ring[(i + 1) % 10]; side(p, q); if (i !== 9) rail(L, p, q, true); });
+  lathe(b, 0, cz, [[1.1, -6], [1.1, Y - 1.2], [1.9, Y - .5]], 0xa9a69e, { sides: 10 });
+  pier(L, 0);
+}
+
 export function wolyeonggyo() {
   const L = createLeveled({ matte: { rough: .78, metal: 0 }, emissive: [1, .74, .38], seed: 4 });
-  const { deck: Y, half: H, west, east, span } = SPEC, W = 0x80604a, WD = 0x604736, WL = 0x927455;
-  place(L, SPEC, ({ b, d }) => {
-    const outline = [[-6.6, -2.6], [-3.4, -6.2], [3.4, -6.2], [6.6, -2.6], [6.6, 2.6], [3.4, 6.2], [-3.4, 6.2], [-6.6, 2.6]];
-    // Deck boards in shifting tones, one band per metre and a half.
-    const runs = [[west, -6.6], [6.6, east]];
-    for (const [a, e] of runs) {
-      const n = Math.round((e - a) / 1.6);
-      for (let i = 0; i < n; i++) { const x0 = a + (e - a) * i / n, x1 = a + (e - a) * (i + 1) / n;
-        b.pushQuad(0, [x0, Y, -H], [x0, Y, H], [x1, Y, H], [x1, Y, -H], tone(WL, .92 + (i * 7 % 5) * .035));
-        if (x1 > -130 && x0 < 100) d.pushQuad(0, [x1 - .02, Y + .008, -H], [x1 - .02, Y + .008, H], [x1 + .02, Y + .008, H], [x1 + .02, Y + .008, -H], WD); }
-      for (const s of [-1, 1]) { b.pushQuad(0, [a, Y - .5, s * (H + .1)], [e, Y - .5, s * (H + .1)], [e, Y + .08, s * (H + .1)], [a, Y + .08, s * (H + .1)], W, [0, 0, s]);
-        b.pushQuad(0, [a, Y + .08, s * (H + .1)], [e, Y + .08, s * (H + .1)], [e, Y + .08, s * (H - .1)], [a, Y + .08, s * (H - .1)], W, [0, 1, 0]);
-        b.pushQuad(GLOW, [a, Y - .56, s * (H + .12)], [e, Y - .56, s * (H + .12)], [e, Y - .5, s * (H + .12)], [a, Y - .5, s * (H + .12)], 0xf2c981, [0, 0, s]); }
-      b.pushQuad(0, [a, Y - .5, -H - .1], [e, Y - .5, -H - .1], [e, Y - .5, H + .1], [a, Y - .5, H + .1], WD, [0, -1, 0]);
-    }
-    // Piers at the ends of sixteen spans; piers under the hillside are left out.
-    const piers = []; for (let i = -8; i <= 8; i++) { const x = i * span; if (x > west + 2 && x < east - 1) piers.push(x); }
-    for (const x of piers) {
-      const wide = x === 0 ? 4.6 : 2.3, len = x === 0 ? 2.2 : 1;
-      for (const z of [-1, 1]) lathe(b, x, z * (wide - .3), [[len * .95, -6], [len * .95, Y - 3.1]], 0xa9a69e, { sides: 10 });
-      addBox(b, x - len * .8, x + len * .8, -6, Y - 3.1, -wide + .3, wide - .3, 0xa19e96);
-      addBox(b, x - len - .25, x + len + .25, Y - 3.1, Y - 2.6, -wide - .9, wide + .9, 0xb3b0a8, 0, { bottom: true });
-      lathe(b, x, 0, [[len + 1.5, -6], [len + 1.3, .9], [len + .9, 1.1]], 0x8f8c84, { sides: 12 });
-    }
-    // Arched timber trusses between the piers, both faces.
-    const ends = [west + .01, ...piers, east];
-    for (let i = 0; i + 1 < ends.length; i++) {
-      const a = ends[i] + .9, e = ends[i + 1] - .9; if (e - a < 5) continue;
-      const full = e - a > 20, N = full ? 10 : 6, at = k => { const t = k / N, x = a + (e - a) * t, up = 1 - (2 * t - 1) ** 2; return [x, Y - 2.75 + up * 1.7]; };
-      for (const s of [-1, 1]) {
-        const z = s * (H - .05), pts = Array.from({ length: N + 1 }, (_, k) => at(k));
-        for (let k = 0; k < N; k++) { const [p, q] = [pts[k], pts[k + 1]];
-          b.pushQuad(0, [p[0], p[1] - .2, z + s * .12], [q[0], q[1] - .2, z + s * .12], [q[0], q[1] + .2, z + s * .12], [p[0], p[1] + .2, z + s * .12], W);
-          b.pushQuad(0, [p[0], p[1] - .2, z - s * .12], [q[0], q[1] - .2, z - s * .12], [q[0], q[1] - .2, z + s * .12], [p[0], p[1] - .2, z + s * .12], WD);
-          b.pushQuad(0, [p[0], p[1] + .2, z - s * .12], [q[0], q[1] + .2, z - s * .12], [q[0], q[1] + .2, z + s * .12], [p[0], p[1] + .2, z + s * .12], W);
-          const bar = (x0, y0, x1, y1, w, o, c, B) => { const l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * w, ny = (x1 - x0) / l * w; if (l > .15) B.pushQuad(0, [x0 - nx, y0 - ny, z + s * o], [x1 - nx, y1 - ny, z + s * o], [x1 + nx, y1 + ny, z + s * o], [x0 + nx, y0 + ny, z + s * o], c); };
-          bar(p[0], p[1] + .15, p[0], Y - .45, .11, .06, WD, b);
-          if (Math.abs(k - N / 2 + .5) > 1.6) { bar(p[0], p[1] + .15, q[0], Y - .5, .07, .02, W, b); bar(p[0], Y - .5, q[0], q[1] + .15, .07, -.01, WD, d); }
-        }
-        addStrut(d, [a, Y - 2.7, z], [a - .8, Y - 2.7, z], .16, WD); addStrut(d, [e, Y - 2.7, z], [e + .8, Y - 2.7, z], .16, WD);
-      }
-      for (let k = 1; k < N; k += 2) { const p = at(k); addBox(d, p[0] - .08, p[0] + .08, p[1] - .1, p[1] + .1, -H, H, WD); }
-    }
-    // Railing: posts, two rails and a fret panel in the old lattice manner.
-    const rail = (P, Q, far) => {
-      const l = Math.hypot(Q[0] - P[0], Q[1] - P[1]), n = Math.max(1, Math.round(l / 2.42)), q = t => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
-      const nx = -(Q[1] - P[1]) / l, nz = (Q[0] - P[0]) / l;
-      const flat = (B, t0, t1, y0, y1, w, c) => { const [u, v] = [q(t0), q(t1)]; for (const o of w ? [-w, w] : [0]) B.pushQuad(0, [u[0] + nx * o, y0, u[1] + nz * o], [v[0] + nx * o, y0, v[1] + nz * o], [v[0] + nx * o, y1, v[1] + nz * o], [u[0] + nx * o, y1, u[1] + nz * o], c);
-        if (w) b.pushQuad(0, [u[0] - nx * w, y1, u[1] - nz * w], [v[0] - nx * w, y1, v[1] - nz * w], [v[0] + nx * w, y1, v[1] + nz * w], [u[0] + nx * w, y1, u[1] + nz * w], c, [0, 1, 0]); };
-      flat(b, 0, 1, Y + 1.08, Y + 1.2, .08, W); flat(b, 0, 1, Y + .16, Y + .27, .045, W); flat(b, 0, 1, Y + .78, Y + .85, 0, W);
-      for (let i = 0; i < n; i++) {
-        const [x, z] = q(i / n); addBox(i % 2 ? d : b, x - .075, x + .075, Y, Y + 1.27, z - .075, z + .075, WD, 0, { top: false });
-        if (far) continue;
-        const u = 1 / n, a = i * u, w = .035 / l, y0 = Y + .27, y1 = Y + .78, h = y1 - y0;
-        for (const k of [.2, .5, .8]) flat(d, a + u * k - w, a + u * k + w, y0, y1, 0, W);
-        flat(d, a + u * .2, a + u * .5, y0 + h * .62, y0 + h * .75, 0, W); flat(d, a + u * .5, a + u * .8, y0 + h * .25, y0 + h * .38, 0, W);
-      }
-    };
-    for (const s of [-1, 1]) { rail([west + 4, s * 1.7], [-120, s * 1.7], true); rail([-120, s * 1.7], [-6.6, s * 1.7]); rail([6.6, s * 1.7], [100, s * 1.7]); rail([100, s * 1.7], [east - 14, s * 1.7], true); }
-    // Lamps set on the railing posts.
-    for (const x of piers) for (const o of [0, span / 2]) for (const s of [-1, 1]) { const X = x + o; if (Math.abs(X) < 9 || X > 100) continue; const z = s * 1.7;
-      addBox(b, X - .06, X + .06, Y + 1.2, Y + 1.62, z - .06, z + .06, WD); addBox(b, X - .13, X + .13, Y + 1.62, Y + 1.95, z - .13, z + .13, 0xf3dca6, GLOW, { top: false }); addPolyFrustum(b, { cx: X, cz: z, y0: Y + 1.95, y1: Y + 2.14, r0: .27, r1: 0, sides: 4, hex: C.tileDark, capBot: true }); }
-
+  const { kink: K, west, east } = SPEC;
+  place(L, west, L => { const p = [-73, -48.7, -24.3]; for (const x of p) pier(L, x); run(L, west.a, west.e, p, { r0: 1, r1: 3 }); });
+  place(L, east, L => { pier(L, 24.3); run(L, east.a, east.e, [24.3], { r0: 3, r1: 8 }); });
+  for (const [q, s] of [[west, -1], [east, 1]]) place(L, { x: q.x, z: q.z, ry: s < 0 ? -.31 : -.35 }, L => kink(L, s));
+  place(L, SPEC, L => {
+    const { b, d } = L, outline = [[-6.6, -2.6], [-3.4, -6.2], [3.4, -6.2], [6.6, -2.6], [6.6, 2.6], [3.4, 6.2], [-3.4, 6.2], [-6.6, 2.6]];
+    const P = [-67.2, -44.8, -22.4, 22.4, 44.8, 67.2]; pier(L, 0, 0, true); for (const x of P) pier(L, x);
+    run(L, -K, -6.6, P, { r0: 3 }); run(L, 6.6, K, P, { r1: 3 });
     // Mid-span platform.
     slab(b, outline, Y + .005, WL); slab(b, outline, Y - .55, WD, { down: true });
     outline.forEach((p, i) => { const q = outline[(i + 1) % 8]; b.pushQuad(0, [p[0], Y - .55, p[1]], [q[0], Y - .55, q[1]], [q[0], Y + .1, q[1]], [p[0], Y + .1, p[1]], W);
-      if (i !== 3 && i !== 7) rail(p, q); });
-    for (const s of [-1, 1]) { rail([s * 6.55, -2.6], [s * 6.55, -1.7]); rail([s * 6.55, 1.7], [s * 6.55, 2.6]); }
+      if (i !== 3 && i !== 7) rail(L, p, q); });
+    for (const s of [-1, 1]) { rail(L, [s * 6.55, -2.6], [s * 6.55, -1.7]); rail(L, [s * 6.55, 1.7], [s * 6.55, 2.6]); }
     for (const x of [-4.4, 4.4]) for (const s of [-1, 1]) addStrut(b, [x * .3, Y - 2.8, s * 4.6], [x, Y - .5, s * 5], .18, WD);
     // Octagonal pavilion.
     const V = (r, i, y) => { const a = (i + .5) * Math.PI / 4; return [Math.cos(a) * r, y, Math.sin(a) * r]; }, RED = 0x7d4032, R = 4.1, fl = Y + .25, top = Y + 3.75;

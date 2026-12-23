@@ -1,0 +1,19 @@
+{
+  "id": "hospital-cnuh-daejeon",
+  "kind": "landmark",
+  "name": "Chungnam National University Hospital (충남대학교병원)",
+  "files": [
+    "models/heroes/hospital-cnuh-daejeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.415395,
+    36.316853
+  ],
+  "notes": "Stands on the mapped outline. Position and outline of the ward slab, the block on it, the south tower, the clinics and the coloured roofs compared with satellite imagery, the lean of the picture removed by estimate. The north clinics reach about 10 m further than the older map outline. The hospital magazine gives eight floors above two basements and 46,643 m2 for the main building: https://plus.cnu.ac.kr/Upl/kr/70y/20.pdf. Heights and the nine floors of the tower are estimates from the lean, facade, wall colour, entrance and roof sign are estimates. The other hospital buildings stay as mapped blocks. Hand-drawn lettering, no emblem."
+}

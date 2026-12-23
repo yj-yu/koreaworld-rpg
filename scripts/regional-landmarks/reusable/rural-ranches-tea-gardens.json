@@ -282,63 +282,6 @@
       "category": "rural-ranch-tea-garden",
       "variant": "tea-terrace",
       "hero": {
-        "id": "tea-hadong-wild-tea",
-        "name": "하동 야생차밭 다원",
-        "gu": "경남 하동군",
-        "lat": 35.214,
-        "lon": 127.639,
-        "h": 11,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 49.45,
-      "meta": {
-        "id": "tea-hadong-wild-tea",
-        "r": 24,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-tea-terrace-pavilion.glb",
-        "ry": -0.5,
-        "scale": 1,
-        "coll": [
-          [
-            -14.5,
-            -4.5,
-            -8.5,
-            1.5,
-            8.5
-          ],
-          [
-            6.5,
-            14,
-            -7.5,
-            0.5,
-            11
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.214,
-        127.639,
-        25,
-        "녹차다원 하동 야생차밭 다원"
-      ],
-      "i18n": {
-        "하동 야생차밭 다원": "Hadong Wild Tea Field Garden",
-        "경남 하동군": "Hadong, Gyeongnam"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "tea-terrace",
-      "hero": {
         "id": "tea-jeju-seogwang",
         "name": "제주 서광 녹차밭 다원",
         "gu": "제주 서귀포시",
@@ -447,63 +390,6 @@
       "i18n": {
         "영동 와인터널 광장": "Yeongdong Wine Tunnel Plaza",
         "충북 영동군": "Yeongdong, Chungbuk"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "rural-eco-park",
-      "hero": {
-        "id": "rural-sangju-gyeongcheonseom",
-        "name": "상주 경천섬 수변공원",
-        "gu": "경북 상주시",
-        "lat": 36.4472,
-        "lon": 128.2582,
-        "h": 13.77,
-        "exclusionRadius": 23,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 49.31,
-      "meta": {
-        "id": "rural-sangju-gyeongcheonseom",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
-        "ry": -0.25,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.83,
-            5.61,
-            -9.69,
-            2.55,
-            13.77
-          ],
-          [
-            8.67,
-            16.83,
-            -8.67,
-            3.06,
-            9.18
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.4472,
-        128.2582,
-        26,
-        "농촌공원 상주 경천섬 수변공원"
-      ],
-      "i18n": {
-        "상주 경천섬 수변공원": "Sangju Gyeongcheonseom Waterside Park",
-        "경북 상주시": "Sangju, Gyeongbuk"
       }
     },
     {
@@ -736,63 +622,6 @@
     },
     {
       "category": "rural-ranch-tea-garden",
-      "variant": "tea-terrace",
-      "hero": {
-        "id": "rural-ulleung-nari",
-        "name": "울릉 나리분지 쉼터",
-        "gu": "경북 울릉군",
-        "lat": 37.52053,
-        "lon": 130.87126,
-        "h": 10.56,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 356.98,
-      "meta": {
-        "id": "rural-ulleung-nari",
-        "r": 23,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-tea-terrace-pavilion.glb",
-        "ry": 0.55,
-        "scale": 0.96,
-        "coll": [
-          [
-            -13.92,
-            -4.32,
-            -8.16,
-            1.44,
-            8.16
-          ],
-          [
-            6.24,
-            13.44,
-            -7.2,
-            0.48,
-            10.56
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        37.52053,
-        130.87126,
-        25,
-        "녹차다원 울릉 나리분지 쉼터"
-      ],
-      "i18n": {
-        "울릉 나리분지 쉼터": "Ulleung Nari Basin Rest Pavilion",
-        "경북 울릉군": "Ulleung, Gyeongbuk"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
       "variant": "highland-ranch",
       "hero": {
         "id": "ranch-jeju-songdang",
@@ -848,5 +677,10 @@
         "제주 제주시": "Jeju City, Jeju"
       }
     }
-  ]
+  ],
+  "own": {
+    "rural-ulleung-nari": "tea-terrace",
+    "tea-hadong-wild-tea": "tea-terrace",
+    "rural-sangju-gyeongcheonseom": "rural-eco-park"
+  }
 }

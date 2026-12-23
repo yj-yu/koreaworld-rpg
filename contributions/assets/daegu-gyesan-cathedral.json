@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    128.587465,
-    35.868852
+    128.58776,
+    35.867925
   ],
-  "notes": "Position, bearing and size follow the OpenStreetMap outline (ODbL). Latin cross plan with nave and two aisles, granite footing, red and black brick, transept arms and twin octagonal spires from https://encykorea.aks.ac.kr/Article/E0014060. Heights, bay count, window patterns, colours and apse form are estimated."
+  "notes": "Moved about 100 m onto the real church and lengthened from 35 m to 59 m. Plan of nave, transept and apse from the mapped outline (OpenStreetMap, ODbL); single green copper roof and its colour read from an aerial view (Esri World Imagery, looked at only). Wall and tower heights, windows and brickwork are estimated."
 }

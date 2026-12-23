@@ -97,7 +97,7 @@ const dept = checkSinchonLandmark({
 });
 const uplex = checkSinchonLandmark({
   id: 'uplex-sinchon', name: '유플렉스 신촌점', enName: 'U-PLEX Sinchon',
-  h: 59.7, ptsLen: 24, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
+  h: 59.7, ptsLen: 24, maxTris: 3500, maxBytes: 131000, minTopMargin: -8
 });
 await checkSinchonCorner(dept.id);
 console.log('[PASS] Sinchon Station facades (Sinchon Dept Store, U-PLEX Sinchon)', dept, uplex);

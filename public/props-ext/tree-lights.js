@@ -7,6 +7,7 @@
 //   Drawing: one Points mesh (+1 draw call, only on lit evenings within 300 m; not on the phone low tier). Strings: a spiral up the
 //   trunk, eight main branches with a fork each, and twig tips over the crown (220 lights a tree). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { kstMD } from './winter-festa.js';
+import { every } from './season-tick.js';
 
 const R = 300, MAXT = 160, PER = 220;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
@@ -106,7 +107,7 @@ export function createTreeLights({ THREE }, scene) {
     if (n && !pts.parent) scene.add(pts); else if (!n && pts.parent) pts.removeFromParent();
     scene.userData.treeLights = { on: true, trees: lit, points: n };
   }
-  const tick = setInterval(() => {
+  const tick = every(1000, () => {
     if (dead || busy) return;
     const g = G(), Pp = g?.st?.pos, sr = g?.streamer;
     if (!Pp || !sr?.boulevardTrees) return;
@@ -114,9 +115,9 @@ export function createTreeLights({ THREE }, scene) {
     if (k === key) return;
     key = k; busy = 1;
     rebuild(Pp.x, Pp.z).finally(() => { busy = 0; });
-  }, 1000);
+  });
   return {
     get count() { return pts?.geometry.drawRange.count || 0; },
-    dispose() { dead = 1; clearInterval(tick); if (pts) { pts.removeFromParent(); pts.geometry.dispose(); pts.material.map?.dispose(); pts.material.dispose(); } },
+    dispose() { dead = 1; tick(); if (pts) { pts.removeFromParent(); pts.geometry.dispose(); pts.material.map?.dispose(); pts.material.dispose(); } },
   };
 }

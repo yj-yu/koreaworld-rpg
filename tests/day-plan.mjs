@@ -119,20 +119,26 @@ assert.ok(one >= 1 && one < seven, `six day workers ${one} of ${seven}`);
 assert.equal(SUN_WORK, .4); assert.ok(sunOff >= seven * .35 && sunOff <= seven * .85, `Sunday off ${sunOff} of ${seven}`); assert.equal(offCount({ uuid: 'x', planR: [[0, 24, 'home_rest', 'home', 1, 1, 'sleep']] }), 0);
 // 삼성역에서 같은 시간에 다른 활동을 하던 구버전 일과를 그대로 재생한다.
 {
-  const c = { uuid:'samseong-return',
-    anchors:{home:{label:'집',lat:37.51,lon:127.06},shelter:{label:'삼성역',lat:37.5088,lon:127.0631}},
-    planW:[[10.5,12,'errand_shop','home',1,0,'errand_shop']],
-    planR:[[10.5,12,'cafe_break','shelter',1,0,'cafe_break']] };
-  const inside = new Map();
-  startDay([c], inside, false, '2027-01-08', false);
-  assert.equal(planAt(c, 10.75)[2], 'errand_shop');
-  for (const key of ['2027-01-09', '2027-01-10']) {
-    inside.set(c.uuid, planAt(c, 10.75)[0]);
-    startDay([c], inside, true, key, false);
-    assert.equal(planAt(c, 10.75)[0], 10.5);
-    assert.ok(!inside.has(c.uuid));
-    const {target, activity} = computeSpawnWeight(c, {todHour:10.75,weather:'clear'});
-    assert.deepEqual([target.label,activity], ['삼성역','cafe_break']);
+  const sample = { uuid: 'friday-shopper',
+    anchors: { home: { label: '집', lat: 37.51, lon: 127.06 }, shelter: { label: '삼성역', lat: 37.5088, lon: 127.0631 } },
+    planR: [[10.5, 12, 'cafe_break', 'shelter', 1, 0, 'cafe_break']] };
+  const plan = [[10.5, 12, 'errand_shop', 'home', 1, 0, 'errand_shop']];
+  // The baked time and a personal Friday offset must both clear the
+  // previous entrance when the Saturday activity changes at the station.
+  for (const [planW, start] of [[plan, 10.5], [varyDay(plan, sample), 11]]) {
+    const c = { ...sample, planW };
+    const inside = new Map(), todHour = start + .25;
+    startDay([c], inside, false, '2027-01-08', false);
+    assert.equal(planAt(c, todHour)[0], start);
+    assert.equal(planAt(c, todHour)[2], 'errand_shop');
+    for (const key of ['2027-01-09', '2027-01-10']) {
+      inside.set(c.uuid, planAt(c, todHour)[0]);
+      startDay([c], inside, true, key, false);
+      assert.equal(planAt(c, todHour)[0], 10.5);
+      assert.ok(!inside.has(c.uuid));
+      const { target, activity } = computeSpawnWeight(c, { todHour, weather: 'clear' });
+      assert.deepEqual([target.label, activity], ['삼성역', 'cafe_break']);
+    }
   }
 }
 // 금요일에 일터에 들어간 뒤 주말 같은 시각에 모임에 나가면 전날의 입장 기록으로 숨지 않는다.

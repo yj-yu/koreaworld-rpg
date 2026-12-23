@@ -1,0 +1,19 @@
+{
+  "id": "marina-busan-suyeongman",
+  "kind": "landmark",
+  "name": "Busan Suyeongman Yacht Marina (부산 수영만 요트마리나)",
+  "files": [
+    "models/heroes/marina-busan-suyeongman.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.13966,
+    35.1591253
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Quay edge, eight floating jetties, the club house plan with its low hipped teal roof, dark ridge lantern, white frame on the city side and awnings, the round pavilion and the two brown boat sheds are read by eye from an aerial view (reference only); club house and shed outlines agree with OpenStreetMap contributors (ODbL). Opened 1986; shown before the rebuild that began in November 2025: https://www.khan.co.kr/article/202511241550011/. The origin is on open water between the jetties. Estimated: all facades, floor split, heights, and the number, types and exact berths of the boats."
+}

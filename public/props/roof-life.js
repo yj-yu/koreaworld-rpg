@@ -80,7 +80,13 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       const own = parts.get(b.x0 + ',' + b.z0) || [];
       if (kr && metalRoof(b, P, n, s, h, top, hr, own, bAt)) continue; // 지방 강판 박공지붕 집(public/props/metal-roofs.js가 그림)엔 옥상 살림 없음
       if (villa ? h < 3 || h >= 20 || A < 40 : com ? h < 5 || h >= 40 || A < 30 : pub ? h < 5 || h >= 40 || A < 60 : !apt || h < 6 || h >= 15 || A < 40) continue;
-      const inR = (x, z, r) => [-r, 0, r].some(a => [-r, 0, r].some(c => bAt(x + a, z + c).some(o => o !== b && o.pts !== P && pip(x + a, z + c, o.pts))));
+      const inR = (x, z, r) => {
+        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+          const X = x + i * r, Z = z + j * r, L = bAt(X, Z);
+          for (let q = 0; q < L.length; q++) { const o = L[q]; if (o !== b && o.pts !== P && pip(X, Z, o.pts)) return true; }
+        }
+        return false;
+      };
       const inside = (x, z, m) => insideWithMargin(P, n, x, z, m);
       // 점유 원 [x, z, r]
       const core = bw * bd > 250 && h >= 12 && n >= 4; // 워커 코어 조건 근사(채움 플래그 없음 → 있다고 봄)

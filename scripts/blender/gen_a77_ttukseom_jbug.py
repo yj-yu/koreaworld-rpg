@@ -1,56 +1,29 @@
 """
-scripts/blender/gen_a77_ttukseom_jbug.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+scripts/blender/gen_a77_ttukseom_jbug.py -- Blender headless hero generator (MIT License)
 
-A77 Gwangjin-gu Ttukseom J-Bug / Seoul Thinking Floor (뚝섬 자벌레 / 서울생각마루, 2009)
-(37.530331, 127.065396, ry = 0.0000 rad, demY = 13.23 m, h = 15.2 m,
- replacing the exact 60-vertex surveyed J-shaped footprint c_15_8 #38 along Ttukseom Hangang Park
- waterfront; 100% clear of Cheongdam Bridge, Gangbyeonbuk-ro r#112/#113, and bridge ramp 15,8 r#11!)
-Zero-JS GLB Hero Asset (`public/models/heroes/ttukseom-jbug.glb`, +0 B JS), paired with
-`farShapes["ttukseom-jbug"]` in `public/data/landmarks-meta.json`.
+Ttukseom J-Bug (뚝섬 자벌레, Seoul Saenggak Maru, 2009), Gwangjin-gu, 37.530331, 127.065396, ry = 0.
+A white caterpillar shaped tube of about 240 m: a narrow footbridge from the station that swells
+into the hook shaped pavilion by the river.
 
-Architecture (Seoul's futuristic silver-ribbed caterpillar pavilion on the Han River):
-  - Exact 1:1 GPS-matched 242 m J-Shaped Spine (traced directly inside the 60 surveyed vertices):
-    * Segment 1 (Elevated Tubular Walkway Corridor, NNE -> SSW from Jayang Station Exit 3 portal
-      (lx=+69.0, lz=-102.0) to SE elbow (lx=+24.2, lz=+22.0), clearing r#112/#113 by >8 m):
-      - Raised cleanly at y_bot = +4.4 m above the flat Han River park on 10 pairs of sculptural
-        angled concrete/steel V-piers plunging to y = -3.0 m.
-      - Undulating organic ovoid cyan-blue reflective glass skin (pulsing rhythmically in radius
-        like a real caterpillar!) ringed by 28 brushed-silver aluminum exoskeleton ribs & 3 sleek
-        longitudinal steel spine rails.
-    * Segment 2 (Sweeping Semicircular Han River Waterfront Cultural Pavilion & Viewing Head,
-      centered at (-4.5, +14.5), R = 29.6 m, sweeping from SE elbow (+24.2, +22.0) around South
-      waterfront (-4.5, +44.1) and West (-34.1, +14.5) to the bulbous viewing head (-31.5, -2.5)):
-      - Descends gracefully into a sweeping 2-story curved waterfront glass pavilion resting on a
-        pale-granite Han River terrace deck (y = +1.8 m, cleanly clearing the +1.4 m elbow hump,
-        with deep -3.0 m stone skirt and welcoming park steps!).
-      - Swells dramatically into the iconic rounded cylindrical caterpillar "head" / Han River
-        observatory bulge (radius up to 7.0 m, crest y = 14.8 m) with panoramic curved cyan glazing
-        and radial silver exoskeleton arch ribs!
-  - Vibrant Nighttime Han River Lighting:
-    * Crisp sky-blue/cyan exterior LED rib rings & longitudinal spine stripes tracing the entire
-      242 m undulating caterpillar silhouette against the Han River night sky.
-    * Warm golden-amber interior exhibition & café glow shining through the curved glass pavilion.
+Sources: footprint c_15_8 #38 of the city data (plan and place); Esri satellite pictures (view only):
+white panelled shell, plan widths, two large oval windows on the river side, the small oval near the
+ridge, the long recess by the head, the slanted glazed head, the curved stair in the court. Tall
+things lean about 12 m to the west in that picture, so the footprint keeps its place.
+Estimates: every height, cross section, panel grid, side windows of the footbridge, legs,
+glazed ground floor and stair details.
 
-6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. JBUG_Silver_Exoskeleton (roughness 0.24, metallic 0.84, non-emissive)
-  2. JBUG_Cyan_Glass_Skin    (roughness 0.08, metallic 0.72, non-emissive)
-  3. JBUG_Concrete_Piers     (roughness 0.72, metallic 0.06, non-emissive)
-  4. JBUG_Park_Deck_Stone    (roughness 0.64, metallic 0.05, non-emissive)
-  5. JBUG_Cyan_Rib_Glow      (roughness 0.16, metallic 0.12, vibrant sky-blue exterior LED rib glow)
-  6. JBUG_Warm_Interior_Glow (roughness 0.18, metallic 0.08, warm amber interior exhibition/cafe glow)
-
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a77_ttukseom_jbug.py
+Six vertex coloured primitives, no textures.
+Usage: python scripts/blender/gen_a77_ttukseom_jbug.py -- /tmp/out/ttukseom-jbug.glb
+Without a path it writes and compresses public/models/heroes/ttukseom-jbug.glb.
 """
 import math
 import os
+import sys
 import bpy
 import bmesh
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "ttukseom-jbug.glb")
-
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hero_output import export_hero  # noqa: E402
 
 def srgb_to_linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
@@ -71,24 +44,14 @@ def to_b(lx, ly, lz):
     return (lx, -lz, ly)
 
 
-# Authentic Ttukseom J-Bug (Seoul Thinking Floor) futuristic palette
-SILVER_BRIGHT  = 0xdce4ec
-SILVER_RIB     = 0xc2ccd6
-SILVER_DARK    = 0x626d78
-
-GLASS_CYAN     = 0x2f6b8e
-GLASS_DEEP     = 0x245574
-GLASS_HEAD     = 0x3b80a6
-
-CONC_PIER      = 0xb8b5ae
-CONC_FOOT      = 0x767470
-
-DECK_GRANITE   = 0xd5cfc4
-DECK_STEP      = 0xe2ddd4
-DECK_SKIRT     = 0x5c5b58
-
-DAY_CYAN_LED   = 0x4ca6d4
-DAY_WARM_INT   = 0x466d86
+# Colours
+SKIN_WHITE = 0xdedcd3
+JOINT = 0x8f9190
+WINDOW = 0x33474f
+CONC_FOOT = 0x8a8882
+DECK_GRANITE = 0xb5b0a5
+DECK_STEP = 0xcac6bc
+DAY_CYAN_LED = 0x7f979f
 
 
 class BucketBuilder:
@@ -181,7 +144,7 @@ class BucketBuilder:
                 except ValueError:
                     pass
 
-    def angled_strut(self, p0, p1, radius, hex_c, shade=1.0, segs=6):
+    def angled_strut(self, p0, p1, radius, hex_c, shade=1.0, segs=6, caps=True):
         """Cylindrical angled structural pier / V-strut connecting 3D points p0 -> p1."""
         dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
         L = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -208,7 +171,7 @@ class BucketBuilder:
             oz = uz * ca + vz * sa
             ring0.append((p0[0] + ox, p0[1] + oy, p0[2] + oz))
             ring1.append((p1[0] + ox, p1[1] + oy, p1[2] + oz))
-        self.tube_loft([ring0, ring1], hex_c, shade, cap_start=True, cap_end=True, smooth=True)
+        self.tube_loft([ring0, ring1], hex_c, shade, cap_start=caps, cap_end=caps, smooth=True)
 
     def to_object(self):
         bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
@@ -249,234 +212,240 @@ class BucketBuilder:
         return obj
 
 
-def sample_jbug_spine():
-    """
-    Exact surveyed J-Bug caterpillar spine inside c_15_8 #38:
-      - Straight elevated walkway from Jayang Station Exit 3 portal (+69.0, -101.0) to SE elbow (+23.4, +23.0)
-      - Sweeping semicircular J-hook arc centered at (-1.5, +15.0), R = 26.2 m,
-        sweeping from theta = 0.305 rad (+23.4, +23.0) through South (+pi/2) & West (+pi)
-        to the iconic viewing head at theta = 3.44 rad (-26.5, +7.2) -- giving >8 m clean daylight
-        clearance from elevated Cheongdam Bridge ramp 15,8 r#11 at (-44.3, 13.5)!
-    """
-    pts = []
-    x0, z0 = 69.0, -101.0
-    cx_arc, cz_arc, r_arc = -1.5, 15.0, 26.2
-    th_start = 0.305
-    x1 = cx_arc + r_arc * math.cos(th_start)
-    z1 = cz_arc + r_arc * math.sin(th_start)
-    dx_s, dz_s = x1 - x0, z1 - z0
-    len_s = math.hypot(dx_s, dz_s)
-    tx_s, tz_s = dx_s / len_s, dz_s / len_s
-
-    n_straight = 12
-    for i in range(n_straight):
-        u = i / float(n_straight)
-        x = x0 + dx_s * u
-        z = z0 + dz_s * u
-        wave = 0.45 * math.sin(u * math.pi * 5.0)
-        drop = max(0.0, (u - 0.72) / 0.28) ** 1.6
-        y_bot = 4.6 * (1.0 - drop) + 1.8 * drop
-        rx = 4.5 + 0.55 * wave + 1.2 * drop
-        ry = 3.8 + 0.40 * wave + 1.3 * drop
-        pts.append({
-            "x": x, "z": z, "tx": tx_s, "tz": tz_s,
-            "y_bot": y_bot, "y_c": y_bot + ry, "rx": rx, "ry": ry,
-            "s": u * len_s, "is_arc": False, "u_arc": 0.0,
-        })
-
-    # Sweeping semicircular J-hook waterfront cultural pavilion & viewing head (17 samples)
-    th_end = 3.44
-    n_arc = 17
-    for i in range(n_arc):
-        v = i / float(n_arc - 1)
-        th = th_start + (th_end - th_start) * v
-        x = cx_arc + r_arc * math.cos(th)
-        z = cz_arc + r_arc * math.sin(th)
-        tx = -math.sin(th)
-        tz = math.cos(th)
-        mid_bulge = 1.45 * math.exp(-((v - 0.44) / 0.25) ** 2)
-        head_bulge = 1.30 * math.exp(-((v - 0.85) / 0.14) ** 2)
-        tip_taper = 1.0 - 0.28 * max(0.0, (v - 0.90) / 0.10) ** 2
-        rx = (5.4 + mid_bulge + head_bulge) * tip_taper
-        ry = (4.8 + 0.90 * mid_bulge + 1.00 * head_bulge) * tip_taper
-        y_bot = 1.8 + 0.60 * max(0.0, (v - 0.65) / 0.35)
-        pts.append({
-            "x": x, "z": z, "tx": tx, "tz": tz,
-            "y_bot": y_bot, "y_c": y_bot + ry * 0.94, "rx": rx, "ry": ry,
-            "s": len_s + v * r_arc * (th_end - th_start), "is_arc": True, "u_arc": v,
-        })
-    return pts
+# Plan of the body: x, z, half width. Middle line of the surveyed footprint c_15_8 #38;
+# widths checked against the satellite picture.
+PLAN = [(70.5, -105, 4.5), (56.6, -66, 4.5), (42.7, -27, 4.6), (33.2, 0, 4.8), (28.6, 13, 5.2), (24.6, 24, 6.0),
+        (18.4, 33.6, 7.2), (9.6, 40.6, 8.4), (-1.5, 43.9, 9.1), (-13.6, 42.4, 9.4), (-24.4, 35.6, 9.4), (-31.8, 25, 9.2),
+        (-34.6, 12, 8.4), (-33.8, 1, 7.2), (-31.6, -8.2, 6.0)]
+SEGS = 14
 
 
-def make_ovoid_ring(pt, scale_x=1.0, scale_y=1.0, segs=10, flat_bottom=True):
-    """
-    Create a sleek organic caterpillar ovoid cross-section perpendicular to spine tangent (tx, tz).
-    Right-hand side vector in XZ: nx = -tz, nz = +tx.
-    """
-    nx, nz = -pt["tz"], pt["tx"]
-    rx = pt["rx"] * scale_x
-    ry = pt["ry"] * scale_y
-    yc = pt["y_c"]
-    yb = pt["y_bot"]
-    ring = []
-    for j in range(segs):
-        phi = (2.0 * math.pi * j) / segs
-        cp, sp = math.cos(phi), math.sin(phi)
-        rad_mod = 1.0 + 0.08 * math.sin(phi)
-        lx = cp * rx * rad_mod
-        ly = sp * ry
-        y_val = yc + ly
-        if flat_bottom and y_val < yb:
-            y_val = yb + (y_val - yb) * 0.25
-        ring.append((pt["x"] + nx * lx, y_val, pt["z"] + nz * lx))
-    return ring
+def body_at(u):
+    """Catmull-Rom sample of PLAN, u in 0..len-1."""
+    i = min(int(u), len(PLAN) - 2)
+    t = u - i
+    p = [PLAN[max(0, min(len(PLAN) - 1, i + k))] for k in (-1, 0, 1, 2)]
+
+    def cr(k, d=False):
+        a, b, c, e = (q[k] for q in p)
+        if d:
+            return .5 * ((c - a) + 2 * (2 * a - 5 * b + 4 * c - e) * t + 3 * (3 * b - a - 3 * c + e) * t * t)
+        return .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t * t + (3 * b - a - 3 * c + e) * t ** 3)
+    x, z, rx = cr(0), cr(1), cr(2)
+    tx, tz = cr(0, True), cr(1, True)
+    n = math.hypot(tx, tz)
+    fat = max(0., min(1., (rx - 4.6) / 4.6))
+    ry = 3.5 + 2.5 * fat
+    # the underside comes down from the station level to the pavilion and lifts again at the head
+    low = 5.0 - 2.4 * min(1., fat * 1.4) + 1.3 * max(0., (u - 12) / 2) ** 2
+    return {"x": x, "z": z, "tx": tx / n, "tz": tz / n, "rx": rx, "ry": ry, "yc": low + ry}
+
+
+def skin(p, phi, off=0.):
+    """Point on the body. phi 0 = outer side of the curve, 90 degrees = ridge. Slightly squared oval."""
+    c, s = math.cos(phi), math.sin(phi)
+    e = .86
+    lx = math.copysign(abs(c) ** e, c) * (p["rx"] + off)
+    ly = math.copysign(abs(s) ** e, s) * (p["ry"] + off)
+    if s < 0:
+        ly *= .9
+    nx, nz = p["tz"], -p["tx"]
+    return (p["x"] + nx * lx, p["yc"] + ly, p["z"] + nz * lx)
+
+
+def strip(b, a, c, hex_c, shade=1.):
+    """Quads between two point rows; the winding gives the outward side."""
+    col = (*hex_rgb(hex_c, shade), 1.)
+    va, vc = [b._v(p, col) for p in a], [b._v(p, col) for p in c]
+    for i in range(len(a) - 1):
+        b.bm.faces.new((va[i], va[i + 1], vc[i + 1], vc[i])).smooth = True
+
+
+def oval_window(silver, warm, u, phi, length, high, n=14):
+    """Oval window following the skin: proud white rim, dark glass that lights up after sunset."""
+    p0 = body_at(u)
+    q = body_at(min(u + .05, len(PLAN) - 1.001))
+    per = math.hypot(q["x"] - p0["x"], q["z"] - p0["z"]) / (min(u + .05, len(PLAN) - 1.001) - u)
+    # stretch along the line for the outer and inner side of the bend
+    a, b = skin(p0, phi), skin(q, phi)
+    per = max(per * .4, math.dist(a, b) / .05)
+    r = (p0["rx"] + p0["ry"]) / 2
+
+    def ring(k, off):
+        out = []
+        for i in range(n):
+            t = -i * math.tau / n
+            out.append(skin(body_at(min(len(PLAN) - 1.001, u + math.cos(t) * length / 2 * k / per)), phi + math.sin(t) * high / 2 * k / r, off))
+        return out
+    o0, o1, o2, g = ring(1.0, -.02), ring(.98, .22), ring(.86, .22), ring(.86, .07)
+    for k, (r0, r1, sh) in enumerate(((o0, o1, .86), (o1, o2, 1.05), (o2, g, .6))):
+        if k == 2 and high < 2.4:
+            continue
+        strip(silver, r0 + r0[:1], r1 + r1[:1], SKIN_WHITE, sh)
+    if high < 2.4:
+        g = ring(.88, .1)
+    rows = [g, ring(.45, .09)] if high >= 2.4 else [g]
+    dark = (*hex_rgb(WINDOW, .85), 1.)
+    lite = (*hex_rgb(WINDOW, 1.3), 1.)
+    if len(rows) == 2:
+        strip(warm, rows[0] + rows[0][:1], rows[1] + rows[1][:1], WINDOW, 1.)
+    vs = [warm._v(p, lite if p[1] > p0["yc"] else dark) for p in rows[-1]]
+    vc = warm._v(skin(p0, phi, .1), lite)
+    for i in range(n):
+        warm.bm.faces.new((vs[i], vs[(i + 1) % n], vc)).smooth = True
 
 
 def build_ttukseom_jbug(silver, glass, conc, deck, cyan_glow, warm_glow):
-    spine = sample_jbug_spine()
-    segs = 10
+    last = len(PLAN) - 1.001
+    # 1. Shell: white metal panels, one smooth tube
+    us = [0, .42, .84, 1.26, 1.68, 2.1, 2.6, 3.1, 3.55] + [4 + i / 3 for i in range(30)] + [last]
+    body = [body_at(u) for u in us]
+    phis = [math.tau * k / SEGS + math.pi / SEGS for k in range(SEGS)]
+    tone = [1.0 + .1 * math.sin(f) if math.sin(f) > 0 else 1.0 + .3 * math.sin(f) for f in phis]
+    rows = []
+    for i, p in enumerate(body):
+        lean = 0. if i < len(body) - 1 else 1.
+        ring = []
+        for f, sh in zip(phis, tone):
+            x, y, z = skin(p, f)
+            k = lean * 2.6 * math.sin(f)  # the head is cut at a slant, the brow reaches out over the glass
+            ring.append(silver._v((x + p["tx"] * k, y, z + p["tz"] * k), (*hex_rgb(SKIN_WHITE, sh), 1.)))
+        rows.append(ring)
+    for a, b in zip(rows, rows[1:]):
+        for k in range(SEGS):
+            j = (k + 1) % SEGS
+            silver.bm.faces.new((a[k], a[j], b[j], b[k])).smooth = True
 
-    # =========================================================================
-    # 1. MAIN UNDULATING REFLECTIVE CYAN-BLUE GLASS CATERPILLAR SKIN
-    # =========================================================================
-    glass_rings = [make_ovoid_ring(p, 1.00, 1.00, segs=segs, flat_bottom=True) for p in spine]
-    glass.tube_loft(glass_rings, GLASS_CYAN, 1.02, cap_start=True, cap_end=True, smooth=True)
+    # 2. Panel joints around the body, two long joints beside the ridge
+    #    They follow the facets of the shell exactly, so that no part sinks into it.
+    def facet(i, k, along=0., across=0.):
+        a, b = body[i], body[min(i + 1, len(body) - 1)]
+        q = [[skin(p, phis[m % SEGS], .03) for m in (k, k + 1)] for p in (a, b)]
+        lo = [q[0][0][c] + (q[1][0][c] - q[0][0][c]) * along for c in range(3)]
+        hi = [q[0][1][c] + (q[1][1][c] - q[0][1][c]) * along for c in range(3)]
+        return tuple(lo[c] + (hi[c] - lo[c]) * across for c in range(3))
 
-    # Warm glowing interior pavilion floor & window band shining cleanly inside the cyan glass!
-    warm_rings = []
-    for p in spine:
-        r_w = make_ovoid_ring(p, 1.016, 0.54, segs=8, flat_bottom=False)
-        y_shift = p["y_bot"] + p["ry"] * 0.62 - p["y_c"]
-        warm_rings.append([(q[0], q[1] + y_shift, q[2]) for q in r_w])
-    warm_glow.tube_loft(warm_rings, DAY_WARM_INT, 1.04, cap_start=False, cap_end=False, smooth=True)
+    def span(i):
+        return math.dist(skin(body[i], phis[3]), skin(body[min(i + 1, len(body) - 1)], phis[3]))
+    for i in range(1, len(body) - 2):
+        ks = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+        strip(silver, [facet(i, k) for k in ks], [facet(i, k, .13 / span(i)) for k in ks], JOINT, .9)
+    for k in (0, 2, 4, 6):
+        a = [facet(i, k) for i in range(len(body) - 1)]
+        b = [facet(i, k, 0, .035) for i in range(len(body) - 1)]
+        strip(silver, b, a, JOINT, .9)
 
-    # =========================================================================
-    # 2. ICONIC BRUSHED-SILVER ALUMINUM EXOSKELETON RIBS & LONGITUDINAL SPINE RAILS
-    # =========================================================================
-    for idx, p in enumerate(spine):
-        tx, tz = p["tx"], p["tz"]
-        half_t = 0.40 if idx % 2 == 0 else 0.28
-        r_scale = 1.058 if idx % 2 == 0 else 1.045
-        base_ring = make_ovoid_ring(p, r_scale, r_scale, segs=segs, flat_bottom=True)
-        r_back = [(q[0] - tx * half_t, q[1], q[2] - tz * half_t) for q in base_ring]
-        r_fwd  = [(q[0] + tx * half_t, q[1], q[2] + tz * half_t) for q in base_ring]
-        silver.tube_loft([r_back, r_fwd], SILVER_BRIGHT if idx % 2 == 0 else SILVER_RIB, 1.04,
-                         cap_start=False, cap_end=False, smooth=True)
+    # 3. Head: slanted glazed end with a white rim and mullions
+    p = body[-1]
+    cut = lambda f, k, back: tuple(c + t * (2.6 * k * math.sin(f) - back) for c, t in zip(
+        (p["x"] + (skin(p, f)[0] - p["x"]) * k, p["yc"] + (skin(p, f)[1] - p["yc"]) * k, p["z"] + (skin(p, f)[2] - p["z"]) * k), (p["tx"], 0, p["tz"])))
+    outer, lip, inn = [cut(f, 1, 0) for f in phis], [cut(f, .92, 0) for f in phis], [cut(f, .92, .8) for f in phis]
+    strip(silver, outer + outer[:1], lip + lip[:1], SKIN_WHITE, 1.05)
+    strip(silver, lip + lip[:1], inn + inn[:1], SKIN_WHITE, .7)
+    v = [glass._v(q, (*hex_rgb(WINDOW, .9 if q[1] < p["yc"] else 1.5), 1.)) for q in inn]
+    glass.bm.faces.new(v)
+    for i, j in ((2, 11), (4, 9)):  # uprights and one transom
+        silver.angled_strut(inn[i], inn[j], .11, SKIN_WHITE, .9, segs=4)
+    silver.angled_strut(inn[0], inn[6], .11, SKIN_WHITE, .9, segs=4)
 
-        # Vibrant sky-cyan LED accent ring tracing every 2nd exoskeleton rib at night!
-        if idx % 2 == 0:
-            led_ring = make_ovoid_ring(p, r_scale + 0.020, r_scale + 0.020, segs=segs, flat_bottom=False)
-            l_back = [(q[0] - tx * 0.16, q[1], q[2] - tz * 0.16) for q in led_ring]
-            l_fwd  = [(q[0] + tx * 0.16, q[1], q[2] + tz * 0.16) for q in led_ring]
-            cyan_glow.tube_loft([l_back, l_fwd], DAY_CYAN_LED, 1.08, cap_start=False, cap_end=False, smooth=True)
+    # 4. Windows: the two large ovals on the river side and the smaller ones, from the satellite picture;
+    #    the even row along the footbridge is an estimate
+    side = math.radians(38)
+    oval_window(silver, warm_glow, 8.15, side, 12.5, 5.2, 18)
+    oval_window(silver, warm_glow, 10.35, math.radians(30), 13, 4.6, 18)
+    oval_window(silver, warm_glow, 6.5, math.radians(68), 3.4, 2.2, 10)
+    oval_window(silver, warm_glow, 11.7, math.radians(80), 7.5, 3, 12)
+    oval_window(silver, warm_glow, 12.9, math.radians(16), 5.5, 2.8, 12)
+    oval_window(silver, warm_glow, 6.3, math.radians(12), 7, 2.9, 12)
+    for u in (6.2, 8.2, 12.2):
+        oval_window(silver, warm_glow, u, math.radians(170), 5, 2.6, 12)
+    for u in (.2, .57, .93, 1.3, 1.67, 2.05, 2.57, 3.15, 4.2):
+        for f in (12, 168):
+            oval_window(silver, warm_glow, u, math.radians(f), 7.6, 1.9, 10)
 
-    # Continuous sky-blue LED dorsal spine beacon running along the top ridge of J-Bug!
-    dorsal_led = []
-    for p in spine:
+    # 5. Station end collar
+    t0 = body[0]
+    a = [skin(t0, f, .35) for f in phis]
+    r0 = [(x - t0["tx"] * 1.4, y, z - t0["tz"] * 1.4) for x, y, z in a]
+    r1 = [(x + t0["tx"] * .6, y, z + t0["tz"] * .6) for x, y, z in a]
+    strip(silver, r0 + r0[:1], r1 + r1[:1], JOINT, .8)
+    in0 = [tuple(c + (m - c) * .12 for c, m in zip(q, (t0["x"] - t0["tx"] * 1.4, t0["yc"], t0["z"] - t0["tz"] * 1.4))) for q in r0]
+    strip(silver, in0 + in0[:1], r0 + r0[:1], SKIN_WHITE, .9)
+    glass.bm.faces.new([glass._v(q, (*hex_rgb(WINDOW, .8), 1.)) for q in in0][::-1])
+
+    # 6. Legs: pairs of splayed round legs on concrete feet, like the caterpillar's
+    legs = [.06, .385, .75, 1.115, 1.485, 1.86, 2.3, 2.85, 3.6, 4.9, 6.2, 7.5, 8.8, 10.1, 11.4, 12.7]
+    for u in legs:
+        p = body_at(u)
         nx, nz = -p["tz"], p["tx"]
-        cy = p["y_c"] + p["ry"] * 1.078
-        w_l = 0.28
-        dorsal_led.append([
-            (p["x"] + nx * w_l, cy, p["z"] + nz * w_l),
-            (p["x"], cy + 0.28, p["z"]),
-            (p["x"] - nx * w_l, cy, p["z"] - nz * w_l),
-            (p["x"], cy - 0.12, p["z"]),
-        ])
-    cyan_glow.tube_loft(dorsal_led, DAY_CYAN_LED, 1.10, cap_start=True, cap_end=True, smooth=False)
+        bot = p["yc"] - p["ry"] * .72
+        fat = p["rx"] > 6.4
+        rad = .62 if fat else .5
+        for s in (-1, 1):
+            foot, top = p["rx"] * (.78 if fat else .5), p["rx"] * (.52 if fat else .62)
+            silver.angled_strut((p["x"] + nx * s * foot, -.1, p["z"] + nz * s * foot),
+                                (p["x"] + nx * s * top, bot, p["z"] + nz * s * top), rad, SKIN_WHITE, .84, segs=7, caps=False)
+            conc.box(p["x"] + nx * s * foot, -3.0, p["z"] + nz * s * foot, 2.0, 3.25, 2.0, CONC_FOOT, 1.05)
 
-    # =========================================================================
-    # 3. ICONIC ROUNDED CATERPILLAR HEAD VIEWING CAP & JAYANG STATION NORTH PORTAL
-    # =========================================================================
-    head = spine[-1]
-    tx, tz = head["tx"], head["tz"]
-    nose_rings = []
-    for dist, sc in ((0.0, 1.00), (2.2, 0.84), (4.0, 0.42)):
-        p_n = dict(head)
-        p_n["x"] = head["x"] + tx * dist
-        p_n["z"] = head["z"] + tz * dist
-        nose_rings.append(make_ovoid_ring(p_n, sc, sc, segs=segs, flat_bottom=False))
-    glass.tube_loft(nose_rings, GLASS_HEAD, 1.06, cap_start=False, cap_end=True, smooth=True)
-    p_halo = dict(head)
-    p_halo["x"] = head["x"] + tx * 1.6
-    p_halo["z"] = head["z"] + tz * 1.6
-    h_ring = make_ovoid_ring(p_halo, 0.92, 0.92, segs=segs, flat_bottom=False)
-    cyan_glow.tube_loft(
-        [[(q[0] - tx * 0.24, q[1], q[2] - tz * 0.24) for q in h_ring],
-         [(q[0] + tx * 0.24, q[1], q[2] + tz * 0.24) for q in h_ring]],
-        DAY_CYAN_LED, 1.12, cap_start=False, cap_end=False, smooth=True
-    )
+    # 7. Glazed ground floor set back under the pavilion, low kerb around it, stair on the court side
+    cu = [6.4 + i * .5 for i in range(12)]
+    ps = [body_at(u) for u in cu]
+    for sg in (-1, 1):
+        w = 4.6 if sg > 0 else 4.2
+        row = [(p["x"] - p["tz"] * sg * -w, p["z"] + p["tx"] * sg * -w) for p in ps]
+        lo, hi = [(x, .15, z) for x, z in row], [(x, 4.1, z) for x, z in row]
+        strip(glass, lo, hi, WINDOW, 1.1) if sg < 0 else strip(glass, hi, lo, WINDOW, 1.1)
+        for x, z in row:
+            silver.box(x, .15, z, .22, 3.95, .22, SKIN_WHITE, .9, cap_top=False)
+        out = [(p["x"] + p["tz"] * sg * (w + .1), p["z"] - p["tx"] * sg * (w + .1)) for p in ps]
+        a, b = [(x, 2.75, z) for x, z in out], [(x, 3.0, z) for x, z in out]
+        strip(silver, a, b, SKIN_WHITE, .95) if sg < 0 else strip(silver, b, a, SKIN_WHITE, .95)
+    for p, sg in ((ps[0], -1), (ps[-1], 1)):
+        q = [(p["x"] + p["tz"] * s, y, p["z"] - p["tx"] * s) for s, y in ((-4.2, .15), (4.6, .15), (4.6, 4.1), (-4.2, 4.1))]
+        glass.bm.faces.new([glass._v(c, (*hex_rgb(WINDOW, .9), 1.)) for c in (q if sg > 0 else q[::-1])])
+        for s in (-2, 0, 2):
+            silver.box(p["x"] + p["tz"] * s + p["tx"] * sg * .1, .15, p["z"] - p["tx"] * s + p["tz"] * sg * .1, .14, 2.8, .14, SKIN_WHITE, .9, cap_top=False)
+    pave = []
+    for p in ps:
+        n0, n1 = 5.8, 5.4
+        pave.append([(p["x"] - p["tz"] * n1, -3, p["z"] + p["tx"] * n1), (p["x"] + p["tz"] * n0, -3, p["z"] - p["tx"] * n0),
+                     (p["x"] + p["tz"] * n0, .16, p["z"] - p["tx"] * n0), (p["x"] - p["tz"] * n1, .16, p["z"] + p["tx"] * n1)][::-1])
+    deck.tube_loft(pave, DECK_GRANITE, 1, smooth=False)
 
-    # Jayang Station Exit 3 North Elevated Portal Collar (at spine[0])
-    tail = spine[0]
-    t_ring = make_ovoid_ring(tail, 1.12, 1.12, segs=segs, flat_bottom=True)
-    silver.tube_loft(
-        [[(q[0] - tail["tx"] * 1.6, q[1], q[2] - tail["tz"] * 1.6) for q in t_ring],
-         [(q[0] + tail["tx"] * 0.5, q[1], q[2] + tail["tz"] * 0.5) for q in t_ring]],
-        SILVER_DARK, 1.02, cap_start=True, cap_end=False, smooth=True
-    )
+    # curved white stair from the court to the second floor (seen from above, its steps are estimates)
+    n = 14
+    cx, cz = -12.2, 22.5
+    top = []
+    for i in range(n + 1):
+        t = math.radians(95 + i * 170 / n)
+        y = 5.6 * (1 - i / n) + .1
+        top.append((t, y))
+    for (t0_, y0), (t1, _) in zip(top, top[1:]):
+        q = [(cx + r * math.cos(t), cz + r * math.sin(t)) for r, t in ((2.4, t0_), (5.2, t0_), (5.2, t1), (2.4, t1))]
+        for y, up in ((y0, 1), (y0 - .5, -1)):
+            c = [deck._v((x, y, z), (*hex_rgb(DECK_STEP, 1 if up > 0 else .7), 1.)) for x, z in q]
+            deck.bm.faces.new(c[::-1] if up > 0 else c)
+        c = [deck._v((x, y, z), (*hex_rgb(DECK_STEP, .85), 1.)) for (x, z), y in ((q[2], y0), (q[3], y0), (q[3], y0 - .5), (q[2], y0 - .5))]
+        deck.bm.faces.new(c)
+    for r, s in ((2.4, -1), (5.2, 1)):
+        lo = [(cx + r * math.cos(t), y - .6, cz + r * math.sin(t)) for t, y in top]
+        hi = [(x, y + 1.6, z) for x, y, z in lo]
+        strip(silver, lo, hi, SKIN_WHITE, 1)
+        strip(silver, hi, lo, SKIN_WHITE, .92)
+    t, y = top[0]
+    silver.box(cx + 3.8 * math.cos(t), 5.0, cz + 3.8 * math.sin(t) + 2.6, 3.6, .5, 6.0, SKIN_WHITE, .95, cap_bot=True)
 
-    # =========================================================================
-    # 4. SCULPTURAL ELEVATED CONCRETE/STEEL V-PIERS UNDER STRAIGHT CORRIDOR
-    # =========================================================================
-    for idx in range(0, 11, 2):
-        p = spine[idx]
-        nx, nz = -p["tz"], p["tx"]
-        yb = p["y_bot"]
-        if yb < 2.2:
-            continue
-        conc.box(p["x"], -3.0, p["z"], 3.6, 3.8, 3.6, CONC_FOOT, 0.96, cap_top=True)
-        for side in (-1.0, 1.0):
-            p_base = (p["x"] + nx * side * 0.85, 0.6, p["z"] + nz * side * 0.85)
-            p_top  = (p["x"] + nx * side * (p["rx"] * 0.62), yb + 0.55, p["z"] + nz * side * (p["rx"] * 0.62))
-            conc.angled_strut(p_base, p_top, 0.52, CONC_PIER, 1.02, segs=5)
-        silver.angled_strut(
-            (p["x"] - nx * p["rx"] * 0.68, yb + 0.35, p["z"] - nz * p["rx"] * 0.68),
-            (p["x"] + nx * p["rx"] * 0.68, yb + 0.35, p["z"] + nz * p["rx"] * 0.68),
-            0.34, SILVER_DARK, 1.02, segs=4
-        )
-
-    # =========================================================================
-    # 5. SLEEK CURVED HAN RIVER WATERFRONT GRANITE TERRACE DECK & STEP RIM
-    # =========================================================================
-    arc_pts = [p for p in spine if p["is_arc"]]
-    deck_rings = []
-    step_rings = []
-    for p in arc_pts:
-        nx, nz = -p["tz"], p["tx"]
-        w_in = p["rx"] + 1.8
-        w_out = p["rx"] + 2.4
-        deck_rings.append([
-            (p["x"] - nx * w_in,  -3.0, p["z"] - nz * w_in),
-            (p["x"] + nx * w_out, -3.0, p["z"] + nz * w_out),
-            (p["x"] + nx * w_out, 1.85, p["z"] + nz * w_out),
-            (p["x"] - nx * w_in,  1.85, p["z"] - nz * w_in),
-        ])
-        # Smooth continuous outer curved granite amphitheater step ring descending to park grade
-        w_st_in = p["rx"] + 1.8
-        w_st_out = p["rx"] + 4.2
-        step_rings.append([
-            (p["x"] - nx * w_st_out, -3.0, p["z"] - nz * w_st_out),
-            (p["x"] - nx * w_st_in,  -3.0, p["z"] - nz * w_st_in),
-            (p["x"] - nx * w_st_in,  0.95, p["z"] - nz * w_st_in),
-            (p["x"] - nx * w_st_out, 0.95, p["z"] - nz * w_st_out),
-        ])
-    deck.tube_loft(deck_rings, DECK_GRANITE, 1.01, cap_start=True, cap_end=True, smooth=False)
-    deck.tube_loft(step_rings, DECK_STEP, 1.03, cap_start=True, cap_end=True, smooth=False)
-
-    # Subtle glowing cyan park promenade bollards tracing the curved waterfront step rim
-    for idx in (2, 6, 10, 14):
-        p = arc_pts[idx]
-        nx, nz = -p["tz"], p["tx"]
-        ox = p["x"] - nx * (p["rx"] + 3.4)
-        oz = p["z"] - nz * (p["rx"] + 3.4)
-        silver.box(ox, 0.95, oz, 0.42, 0.55, 0.42, SILVER_DARK, 1.02, cap_top=True)
-        cyan_glow.box(ox, 1.50, oz, 0.36, 0.72, 0.36, DAY_CYAN_LED, 1.08, cap_top=True)
+    # 8. Blue light lines under both flanks, night only
+    for k in (-2, 7):
+        a = [facet(i, k, 0, .5) for i in range(len(body) - 1)]
+        b = [facet(i, k, 0, .58) for i in range(len(body) - 1)]
+        strip(cyan_glow, b, a, DAY_CYAN_LED, 1)
 
 
-def main():
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    silver    = BucketBuilder("JBUG_Silver_Exoskeleton", roughness=0.24, metallic=0.84)
+    silver    = BucketBuilder("JBUG_Silver_Exoskeleton", roughness=0.46, metallic=0.25)
     glass     = BucketBuilder("JBUG_Cyan_Glass_Skin",    roughness=0.08, metallic=0.72)
     conc      = BucketBuilder("JBUG_Concrete_Piers",     roughness=0.72, metallic=0.06)
     deck      = BucketBuilder("JBUG_Park_Deck_Stone",    roughness=0.64, metallic=0.05)
@@ -494,7 +463,7 @@ def main():
         print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
 
     bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
+        filepath=str(out),
         export_format="GLB",
         export_yup=True,
         export_apply=True,
@@ -507,9 +476,7 @@ def main():
         export_cameras=False,
         export_animations=False,
     )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[ttukseom-jbug] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
 
 
 if __name__ == "__main__":
-    main()
+    export_hero(build, "ttukseom-jbug")

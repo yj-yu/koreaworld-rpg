@@ -1,0 +1,19 @@
+{
+  "id": "folk-sancheong-namsa-yedamchon",
+  "kind": "landmark",
+  "name": "Sancheong Namsa Yedamchon Folk Village (산청 남사예담촌)",
+  "files": [
+    "models/heroes/folk-sancheong-namsa-yedamchon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.935263,
+    35.2747969
+  ],
+  "notes": "Old house of the Yi family and its lane: women's quarters of seven by three bays, men's quarters of four by three in front of it, wings round a square court (https://dh.aks.ac.kr/~heritage/wiki/index.php/산청_남사리_이씨_고가); village walls 1.2 to 2 m high of river stone and clay with tiled caps (https://dh.aks.ac.kr/~heritage/wiki/index.php/산청_남사마을_옛_담장). The three main buildings follow OSM derived footprints (ODbL) and lie on the roofs seen in an aerial view. Ochre walls and railed bay of the men's quarters, brick chimney, slab path, white plaster of the women's quarters, thatched west wing, flower bed, small hipped gate and juniper follow public tourism photographs listed at https://info.koreacharts.com/tour/128440/contents.html (viewed only). Heights, yard limits on the south, east wing and tree shapes are estimated."
+}

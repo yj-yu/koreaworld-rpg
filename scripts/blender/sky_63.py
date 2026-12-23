@@ -1,6 +1,28 @@
 """Yeouido 63 Building, Seoul. MIT. See sky_63.md for evidence and estimates.
 blender -b -t 1 --python-exit-code 1 -P scripts/blender/sky_63.py
 Requires gltfpack and Pillow.
+
+Third pass. Esri World Imagery (looked at only, nothing stored) shows the
+roof from above, the whole south-west end wall and the long annex beside it.
+A daylight photograph (63_Building.jpg on Wikimedia Commons, looked at only)
+shows the long side as an even peach gold skin: one thin dark joint a floor,
+fine mullions, a blue window band and a dark slot under the crown, dark
+bronze corners, and end walls with dark, copper and blue strips upright in a
+recess. So the joints of the shaft are painted into the glass sheet, where
+the mipmaps blend them with distance. Only the two floors over the
+lobby, which a visitor sees from close by, carry raised mullions and transoms. The broad change
+of tone from storey to storey sits in the vertex colours.
+
+Measured on the satellite picture, scaled to the 52 m of the game: roof
+25.2 m deep, recess about two fifths of the end wall, long sides straight
+from the crown to about half height and flaring from there to the ground.
+The flare reaches 16 m from the axis to stay inside the collider. The real
+base seems about a metre wider on each side.
+Estimates: depth of the recess and troughs, the lowest louvre pair (36 and
+40 m), every roof machine, mullion section, base piers and doors, and of the
+annex its height (17 m above its yard), storeys, windows and roof plant.
+The deck stays flush with the 249.6 m collider. On the real roof it seems to
+stand a few metres above the parapet.
 """
 from pathlib import Path
 import math
@@ -10,6 +32,7 @@ import sys
 import tempfile
 
 import bpy
+from mathutils import Vector
 from PIL import Image, ImageDraw
 
 sys.dont_write_bytecode = True
@@ -18,7 +41,7 @@ from station_coex import Layer, frame, direction, UV, UP
 
 OUT = Path('public/models/heroes/63-building.glb')
 TURN = .669
-GLASS = Layer('Gold reflective glass',.69,.15,1.48)
+GLASS = Layer('Gold reflective glass',.46,.4,1.48)
 METAL = Layer('Champagne anodized fins',.32,.42)
 STONE = Layer('Stone, louvres and machinery',.67,.09)
 ENTRY = Layer('Vestibules and lighting',.28,.04,1.45)
@@ -31,16 +54,15 @@ def dye(rgb,k=1):
 
 def curtain_tiles(d):
     UV.update(glass=(0,0,432,840),office=(432,0,432,840))
-    # The spandrel has two bright beads with a dark joint. The broad glass
-    # tint follows the curved base. Broken, cool city shapes get reflected
-    # below the horizon while live sky reflections move with the player.
-    skyline = [rng.randint(40,166) for _ in range(24)]
+    # The day sheet has its own generator. The unused draws from rng keep
+    # the lit office runs of the first version.
+    day = random.Random(249)
+    for _ in range(24):
+        rng.randint(40,166)
     lamps = [(255,210,150),(164,212,255),(228,238,249),(255,192,110)]
     for row in range(60):
         y = row*14
         v = 1-row/59
-        horizon = math.exp(-((v-.23)/.13)**2)
-        sky = (255,182+13*v-36*horizon,67+21*v-29*horizon)
         # Stretches of the same room share light, separated by unoccupied
         # bays. Keep long dark floors between busier ones. The top dining
         # band has its own amber downlights. Nothing runs per frame.
@@ -50,23 +72,15 @@ def curtain_tiles(d):
         ribbon = row in (16,40)
         for col in range(36):
             x,a = col*12,col*12+432
-            # The broad sheen breaks slightly across the individual sheets.
-            sheen = math.exp(-((col-22+8*v)/6)**2)
-            spread = .99+.07*math.sin(col*.22-1+1.3*v)+rng.randrange(-2,3)*.015
-            h = skyline[x//18] - (840-y)
-            tint = dye((sky[0],sky[1]+15*sheen,sky[2]+33*sheen),spread)
-            if h>0:
-                tint = dye((184,112,59),.97+.115*((x//18)%3))
+            # Coated sheets, nearly even. Thin joints are painted, so they
+            # fade into the pane colour instead of flickering far away.
+            rng.randrange(-2,3)
+            tint = dye((228,176,120),1+day.choice((-.035,-.015,0,0,.015,.03)))
             d.rectangle((x,y,x+11,y+13),fill=tint)
-            if h>0:
-                for j in (5,9,13):
-                    for i in (3,7,10):
-                        d.line((x+i,y+j,x+i+1,y+j),fill='#e2b373')
-            d.line((x+1,y,x+1,y+13),fill=(252,216,145))
-            d.line((x,y+1,x+11,y+1),fill=dye((255,225,164),spread))
-            d.line((x,y+2,x+11,y+2),fill=dye(tint,.79))
-            d.line((x,y,x,y+13),fill=dye(tint,.37 if col%9 else .19))
-            d.line((x,y,x+11,y),fill=dye(tint,.69))
+            d.rectangle((x,y+2,x+11,y+4),fill=dye(tint,.93))
+            d.line((x,y,x,y+13),fill=dye(tint,.66))
+            d.line((x,y,x+11,y),fill=dye(tint,.50))
+            d.line((x,y+1,x+11,y+1),fill=dye(tint,.80))
             # Clear sky blue on the tinted glazing at night. The sill and the
             # ceiling cove span each run, without a checkerboard of lamps.
             d.rectangle((a,y,a+11,y+13),fill='#070e1c')
@@ -100,19 +114,20 @@ def curtain_tiles(d):
 
 def hardware_tiles(d):
     # Ribbed vertical service core and mechanical grilles on both ends.
-    UV['core'] = 865,1,90,597
-    for i in range(92):
-        u = abs(i-46)
-        c = '#292c3a' if u>31 else ('#855e44' if u>7 else '#42404b')
-        if u in (4,21,24,32,43):
-            c = '#e2c08d'
-        d.line((864+i,0,864+i,599),fill=c)
+    UV['core'] = 865,1,58,597
+    UV['blue'] = 928,1,26,597
     for i in range(60):
-        d.line((878,10*i,940,10*i),fill='#51423e')
+        u = abs(i-30)
+        d.line((864+i,0,864+i,599),fill='#8d6a50' if u in (10,24) else '#4a3a38' if u>10 else '#33303a')
+    d.rectangle((926,0,955,599),fill='#6d8ba2')
+    for i in range(60):
+        d.line((864,10*i,923,10*i),fill='#594740')
+        d.rectangle((926,10*i,955,10*i+1),fill='#4c6477')
+    d.line((941,0,941,599),fill='#5d788d')
     UV['grille'] = 957,2,65,70
     for j in range(17):
-        d.line((956,4*j,1023,4*j),fill='#8b7361')
-        d.line((956,4*j+1,1023,4*j+1),fill='#191f28',width=3)
+        d.line((956,4*j,1023,4*j),fill='#d9c8a2',width=2)
+        d.line((956,4*j+2,1023,4*j+2),fill='#7d6a4c',width=2)
     UV['fans'] = 958,80,64,128
     d.rectangle((956,78,1023,210),fill='#bbb9b1')
     for y in (112,176):
@@ -141,11 +156,13 @@ def hardware_tiles(d):
         'bronze':'#7b5134','copper':'#bd8659','silver':'#c0b8aa','dark':'#252331',
         'gold':'#ffd288','white':'#f6f1df','red':'#a4352e','lamp':'#ff3b23',
         'stone':'#c4b5a1','black':'#121829','duct':'#7f838c','frame':'#46332d',
-        'lining':'#f9d899','floor':'#716b62','steel':'#6c6061','slate':'#415269',
+        'lining':'#f9d899','floor':'#716b62','steel':'#6c6061','slate':'#50697d',
+        'fin':'#cfa27a','finShade':'#9a7355','sill':'#a27c5e','soffit':'#a98364',
+        'roofing':'#8f908b','wall':'#c9c7bf','pipe':'#a9adac','yellow':'#d8a62c','corner':'#4d3d38','violet':'#7f72a6','rib':'#b0845c',
     }.items()):
-        x,y = 958+(i%2)*33,292+(i//2)*38
-        d.rectangle((x,y,x+31,y+37),fill=col)
-        UV[key] = x+16,y+19,0,0
+        x,y = 956+(i%3)*22,292+(i//3)*34
+        d.rectangle((x,y,x+21,y+33),fill=col)
+        UV[key] = x+11,y+17,0,0
 
 
 def entrance_tiles(im,d):
@@ -250,28 +267,24 @@ def entrance_tiles(im,d):
 
 
 def roof_tiles(d):
-    # The roof uses the footprint in plan, six texels per metre. Bake
-    # contact falloff under the fan boxes, trunking and aerial feet.
-    UV['roof'] = 708,846,312,132
-    d.rectangle((704,844,1023,981),fill='#949192')
-    for x in range(708,1020,12):
-        for y in range(846,978,12):
+    # The landing deck in plan, ten texels per metre, with worn paint.
+    UV['deck'] = 708,846,312,110
+    d.rectangle((704,844,1023,981),fill='#8f908b')
+    d.rectangle((704,844,1023,958),fill='#dcdcd6')
+    for x in range(708,1020,30):
+        for y in range(846,956,22):
             b = rng.randrange(-4,5)
-            d.rectangle((x+1,y+1,x+11,y+11),fill=(154+b,153+b,157+b))
-    for p in (0,1,2,3):
-        shade = ['#939194','#81818a','#62626b','#444551'][p]
-        d.rectangle((974+p,897+p,1006-p,927-p),fill=shade)
-        for side in (-1,1):
-            y = 912-36*side
-            for j in range(-2,3):
-                x = 864+j*48
-                d.rectangle((x-16+p,y-10+p,x+16-p,y+10-p),fill=shade)
-            y += 10*side
-            d.rectangle((755+p,y-5+p,973-p,y+5-p),fill=shade)
-    for y in (845,976):
-        d.rectangle((707,y,1020,y+2),fill='#555765')
-    for x in (709,1017):
-        d.rectangle((x,846,x+2,977),fill='#555765')
+            d.rectangle((x+1,y+1,x+29,y+21),fill=(205+b,206+b,202+b))
+    for _ in range(26):
+        x,y = rng.randrange(710,990),rng.randrange(848,950)
+        d.line((x,y,x+rng.randrange(8,30),y),fill='#cfcfc9')
+    d.rectangle((710,848,1017,953),outline='#d8a62c',width=2)
+    cx,cy = 925,901
+    d.ellipse((cx-50,cy-50,cx+50,cy+50),fill='#a9afab',outline='#fbfaf3',width=5)
+    d.rounded_rectangle((cx-31,cy-31,cx+31,cy+31),9,outline='#f7f6ee',width=4)
+    d.rectangle((cx-19,cy-19,cx+19,cy-14),fill='#f7f6ee')
+    d.rectangle((cx-19,cy+14,cx+19,cy+19),fill='#f7f6ee')
+    d.rectangle((cx-3,cy-19,cx+3,cy+19),fill='#f7f6ee')
     UV['dome'] = 707,986,314,34
     d.rectangle((704,983,1023,1023),fill='#101420')
     for x in range(706,1010,20):
@@ -303,27 +316,55 @@ def face(layer,p,a,b,y,h,r,key,lit=None):
     layer.panel([p(a,y,r),p(b,y,r),p(b,y+h,r),p(a,y+h,r)],direction(p),key,lit=lit)
 
 
+# Half depth of the straight upper shaft.
+TOP = 12.6
+
+
 def depth(y):
-    return 11 + 5 * max(0,1-(y-8)/224)**3
+    return TOP + 3.4 * max(0,1-(y-8)/152)**1.35
 
 
 def rect(xa,xb,y0,y1):
     return [(xa,y0),(xb,y0),(xb,y1),(xa,y1)]
 
 
-def vertical(s,u,base,top):
-    """Two angled returns catch the sun on the raised main mullions."""
-    for t,col in ((-1,'copper'),(1,'gold')):
+def rect3(xa,xb,za,zb,y):
+    return [(xa,y,zb),(xb,y,zb),(xb,y,za),(xa,y,za)]
+
+
+def vertical(s,u,base,top,wide=.05,proud=.05):
+    """Two angled returns catch the sun on every raised mullion."""
+    for t in (-1,1):
         def edge(y,d):
-            return (u+d*t*.083,y,s*(depth(y)+.122-d*.22))
-        METAL.panel([edge(base,0),edge(base,1),edge(top,1),edge(top,0)],(t,0,s),col)
+            return (u+d*t*wide,y,s*(depth(y)+proud-d*(proud+.02)))
+        METAL.panel([edge(base,0),edge(base,1),edge(top,1),edge(top,0)],(t,0,s),'rib')
+
+
+# Half width and depth of the upright recess in both end walls.
+SLOT,BACK = 5.2,1.4
+
+
+def relief():
+    """Raised mullions and transoms for the two floors above the lobby.
+    Higher up the painted joints take over."""
+    for s in (-1,1):
+        for i in range(1,36):
+            vertical(s,-26+52*i/36,8,16)
+    for y in (12,16):
+        low,top = y-.09,y+.03
+        q = depth(y)
+        for s in (-1,1):
+            z = s*(q+.07)
+            METAL.panel([(-25.7,low,z),(25.7,low,z),(25.7,top,z),(-25.7,top,z)],(0,0,s),'sill')
+            METAL.panel([(-25.7,low,z),(25.7,low,z),(25.7,low,s*(q-.04)),(-25.7,low,s*(q-.04))],
+                        (0,-1,0),'soffit')
 
 
 def main_glazing():
     # Split the glass, side grilles and observation slot along their real
     # edges. Stacked planes flicker at the river viewing distance.
-    service = (80,84,152,156)
-    levels = {8+i*16 for i in range(15)} | {236,238.25,249.2}
+    service = (36,40,80,84,152,156)
+    levels = {8+i*16 for i in range(15)} | {235.2,249.2}
     levels = sorted(levels | set(service) | {y+2 for y in service})
     for s in (-1,1):
         def curtain(a,b,y,h):
@@ -334,16 +375,20 @@ def main_glazing():
             GLASS.panel(points,(0,0,s),'glass',rect(u,r,v,w),'office',
                         rect(u,r,v,w) if s>0 else rect(1-u,1-r,v,w))
 
+        def wide(y,h):
+            for i in range(4):
+                curtain(-26+13*i,-13+13*i,y,h)
+
         for y,h in zip(levels,levels[1:]):
             if y<232:
-                curtain(-26,26,y,h)
+                wide(y,h)
             # The ends curve away from a deep upright bronze spine.
             for t in (-1,1):
                 def section(k):
-                    return [(s*26,k,t*2.18),(s*26,k,t*depth(k))]
+                    return [(s*26,k,t*SLOT),(s*26,k,t*depth(k))]
                 pts = section(y)+section(h)[::-1]
-                if y in service or y==236:
-                    STONE.panel(pts,(s,0,0),'slate' if y==236 else 'grille')
+                if y in service or y==232:
+                    STONE.panel(pts,(s,0,0),'slate' if y==232 else 'grille')
                     continue
                 start = (.0 if s>0 else .5)+(.25 if t>0 else .0)
                 finish = start+8/36
@@ -351,31 +396,43 @@ def main_glazing():
                 GLASS.panel(pts,(s,0,0),'glass',rect(start,finish,v,w),'office',
                             rect(1-start,1-finish,v,w))
 
-        for y,h in ((232,236),(238.25,241),(243,249.2)):
-            curtain(-26,26,y,h)
-        curtain(-26,-20.5,241,243)
-        curtain(20.5,26,241,243)
-        p = frame(0,s*11,0 if s>0 else math.pi)
-        face(METAL,p,-26,26,236,2.25,0,'slate')
-        face(ENTRY,p,-20.5,20.5,241,2,-.24,'dome')
+        for y,h in ((235.2,238.5),(240.5,249.2)):
+            wide(y,h)
+        curtain(-26,-20.5,238.5,240.5)
+        curtain(20.5,26,238.5,240.5)
+        p = frame(0,s*TOP,0 if s>0 else math.pi)
+        face(METAL,p,-26,26,232,3.2,0,'slate')
+        face(ENTRY,p,-20.5,20.5,238.5,2,-.24,'dome')
         for t in (-1,1):
             x = t*20.5
-            y = 242-t
+            y = 239.5-t
             METAL.panel([p(-20.5,y),p(20.5,y),p(20.5,y,-.24),p(-20.5,y,-.24)],
                         (0,t,0),'dark')
-            METAL.panel([p(x,241),p(x,243),p(x,243,-.24),p(x,241,-.24)],
+            METAL.panel([p(x,238.5),p(x,240.5),p(x,240.5,-.24),p(x,238.5,-.24)],
                         (-t*s,0,0),'dark')
 
         p = frame(26*s,0,math.pi*.5*s)
-        # Two deep jambs leave the service core set back between the two
-        # ranks of windows. Fold both edges back so it reads in silhouette.
-        face(STONE,p,-2.18,2.18,8,241.2,0,'core')
+        # The end wall is two glazed leaves with a broad glazed recess in
+        # between. A second, narrow service groove runs up its middle.
+        face(STONE,p,-1.3,1.3,8,241.2,-BACK-.8,'core')
+        face(METAL,p,-SLOT,SLOT,246.2,3,-.42,'finShade')
+        METAL.panel([p(-SLOT,246.2,-.42),p(SLOT,246.2,-.42),p(SLOT,246.2,-2.2),p(-SLOT,246.2,-2.2)],
+                    (0,-1,0),'soffit')
         for t in (-1,1):
-            for a,b,u,v,key in ((1.21,1.48,0,.74,'slate'),(1.48,1.68,.74,.82,'gold'),
-                                (1.68,2.1,.82,.7,'copper'),(2.1,2.18,.7,0,'frame')):
-                METAL.panel([p(t*a,8,u),p(t*b,8,v),p(t*b,249.2,v),p(t*a,249.2,u)],
-                            direction(p),key)
-            face(METAL,p,t*.69-.075,t*.69+.075,8,241.2,.049,'silver')
+            start = .25+.3*(s>0)+.12*(t>0)
+            for y,h in ((8,128),(128,248)):
+                v,w = (y-8)/240,(h-8)/240
+                for m,n,key,c in ((1.3,2.9,'glass',1),(2.9,SLOT,'blue',2)):
+                    GLASS.panel([p(t*m,y,-BACK),p(t*n,y,-BACK),p(t*n,h,-BACK),p(t*m,h,-BACK)],
+                                direction(p),key,rect(start,start+c/36,v,w) if c==1 else rect(0,1,v,w),
+                                'office',rect(start,start+c/36,v,w))
+            # Bright metal lines on the lips, dark returns inside them.
+            METAL.panel([p(t*SLOT,8,.05),p(t*SLOT,8,-BACK),p(t*SLOT,249.2,-BACK),p(t*SLOT,249.2,.05)],
+                        (0,0,-t),'finShade')
+            face(METAL,p,t*(SLOT+.1)-.1,t*(SLOT+.1)+.1,8,249.2,.06,'fin')
+            METAL.panel([p(t*1.3,8,-BACK),p(t*1.3,8,-BACK-.8),p(t*1.3,249.2,-BACK-.8),
+                         p(t*1.3,249.2,-BACK)],(0,0,-t),'frame')
+            face(METAL,p,t*2.9-.09,t*2.9+.09,8,246.2,-BACK+.06,'finShade')
             # Small red markers sit on the outer corners in the night
             # views at five elevations.
             for y in (30,75,120,165,210):
@@ -384,23 +441,33 @@ def main_glazing():
                              (s*25.79,y+.28,z+t*.16),(s*26.01,y+.28,z-t*.22)],
                             (s,0,t),'lamp')
 
+        STONE.panel([p(-SLOT,8,-2.3),p(SLOT,8,-2.3),p(SLOT,TROUGH,-2.3),p(-SLOT,TROUGH,-2.3)],
+                    (-s,0,0),'black')
     # The renderer excludes emissive glazing from shadow maps. Keep the
     # opaque shell inward facing so the depth buffer sees the opposite
     # wall instead of a second, nearly coplanar surface behind the glass.
-    # A 32 m chord near the base and a 48 m chord above y=136 each
-    # deviate from the profile by under 8 cm. The shell stays inside the
-    # glass and the ribs reach through it without gaps.
-    shell = [8,40,72,104,136,184,232,249.2]
+    # It uses the storeys of the glass, so that it stays inside the flare.
+    shell = [8,24,40,56,72,88,104,120,136,160,TROUGH-.1]
     for y,h in zip(shell,shell[1:]):
         for s in (-1,1):
-            if y<232:
-                for u in (-25.9,-13,0,13,25.9):
-                    vertical(s,u,y,h)
-            def edge(k):
-                return [(s*25.89,k,-depth(k)+.09),(s*25.89,k,depth(k)-.09)]
-            STONE.panel(edge(y)+edge(h)[::-1],(-s,0,0),'black')
+            # A folded dark bronze cover closes each corner of the tower. Both
+            # edges touch the glass, or the shell shows as black flecks.
+            for t in (-1,1):
+                def corner(k,m):
+                    e = depth(k)
+                    return ((s*25.66,k,t*(e+.01)),(s*26.1,k,t*(e+.1)),(s*26.01,k,t*(e-.62)))[m]
+                METAL.panel([corner(y,0),corner(y,1),corner(h,1),corner(h,0)],(0,0,t),'finShade')
+                METAL.panel([corner(y,1),corner(y,2),corner(h,2),corner(h,1)],(s,0,0),'corner')
+                def edge(k):
+                    return [(s*25.2,k,t*SLOT),(s*25.2,k,t*(depth(k)-2.6))]
+                STONE.panel(edge(y)+edge(h)[::-1],(-s,0,0),'black')
+                # Cut the corner. A wall meeting the glass there would
+                # fight with it for depth along the outline of the tower.
+                def cut(k):
+                    return [(s*25.2,k,t*(depth(k)-2.6)),(s*23.4,k,t*(depth(k)-.6))]
+                STONE.panel(cut(y)+cut(h)[::-1],(-s,0,-t),'black')
             def span(k):
-                return [(-25.89,k,s*(depth(k)-.09)),(25.89,k,s*(depth(k)-.09))]
+                return [(-23.4,k,s*(depth(k)-.6)),(23.4,k,s*(depth(k)-.6))]
             STONE.panel(span(y)+span(h)[::-1],(0,0,-s),'black')
 
 
@@ -471,6 +538,22 @@ def lobby():
         for i in (-4,-3,-2,1,2,3):
             face(ENTRY,p,i*6.45,(i+1)*6.45,.35,7.38,0,'side','sideLit')
             face(METAL,p,i*6.45,(i+1)*6.45,4.12,.18,.08,'copper')
+        # Stone clad piers carry the flared wall. The shop glass sits half
+        # a metre behind them, in a real reveal under the lintel.
+        for i in (-4,-3,-2,2,3,4):
+            x = i*6.45-(.32 if i==4 else -.32 if i==-4 else 0)
+            METAL.panel([p(x-.44,.35,.02),p(x-.32,.35,.5),p(x-.32,7.65,.5),p(x-.44,7.65,.02)],
+                        (-s,0,0),'finShade')
+            METAL.panel([p(x+.44,.35,.02),p(x+.32,.35,.5),p(x+.32,7.65,.5),p(x+.44,7.65,.02)],
+                        (s,0,0),'finShade')
+            for y,h in ((.35,1.1),(1.49,2.6),(4.13,3.5)):
+                face(STONE,p,x-.32,x+.32,y,h,.5,'stone')
+            face(METAL,p,x-.32,x+.32,1.45,.04,.49,'frame')
+            face(METAL,p,x-.32,x+.32,4.09,.04,.49,'frame')
+        for t in (-1,1):
+            # Low stone stall riser and head rail of the shop windows.
+            METAL.box(t*16.1,.35,.17,18.9,.42,.3,'stone',p,ends=True)
+            METAL.box(t*16.1,7.1,.14,18.9,.5,.24,'frame',p,ends=True)
         for i in range(-8,9):
             x = i*3.225
             z = inset+.12 if abs(i)<2 else .11
@@ -498,9 +581,15 @@ def lobby():
             face(METAL,p,post-.106,post+.106,foot,4.27-foot,.51,'silver')
             face(METAL,p,post-.076,post+.076,foot,4.27-foot,.52,'frame')
             METAL.box(post,4.16,-.1,.35,.2,1.97,'gold',p)
-            for x in (1.55,4.81):
-                face(METAL,p,t*x-.06,t*x+.06,threshold,4.11-threshold,inset+.2,'bronze')
-                METAL.box(t*x+.15,threshold+.82,inset+.34,.05,.74,.08,'gold',p)
+            # Paired leaves with stiles, kick plates and long pull handles.
+            for x in (.12,1.56,1.66,3.10,3.36,4.80,4.90,6.22):
+                face(METAL,p,t*x-.05,t*x+.05,threshold,2.62,inset+.16,'bronze')
+            for a,b in ((.12,1.56),(1.66,3.10),(3.36,4.80),(4.90,6.22)):
+                q0,q1 = min(t*a,t*b),max(t*a,t*b)
+                face(METAL,p,q0,q1,threshold,.26,inset+.15,'steel')
+                face(METAL,p,q0,q1,threshold+2.52,.1,inset+.15,'bronze')
+            for x in (1.42,1.80,4.66,5.04):
+                METAL.box(t*x,threshold+.75,inset+.26,.045,1.05,.07,'gold',p,ends=False)
         METAL.box(0,4.28,(1+inset)*.5,15.32,.5,1.07-inset,'steel',p)
         ENTRY.panel([p(-6.25,4.27,.975),p(6.25,4.27,.975),p(6.25,4.27,inset),p(-6.25,4.27,inset)],
                     (0,-1,0),'riser',lit='spill',uv2=rect(0,1,.04,.63))
@@ -517,35 +606,85 @@ def lobby():
         face(METAL,q,-15.4,15.4,4.12,.18,.11,'gold')
 
 
+TROUGH = 246.4
+DECK = (-20,11.2,-4.4,6.6)
+
+
+def machine(x,z,w,d,h,side='grille',top='pipe',y=TROUGH):
+    """Louvred plant box without its hidden underside."""
+    for t in (-1,1):
+        face(STONE,frame(x,z+t*d/2,0 if t>0 else math.pi),-w/2,w/2,y,h,0,side)
+        face(STONE,frame(x+t*w/2,z,t*math.pi/2),-d/2,d/2,y,h,0,side)
+    STONE.panel([(x-w/2,y+h,z-d/2),(x-w/2,y+h,z+d/2),(x+w/2,y+h,z+d/2),(x+w/2,y+h,z-d/2)],UP,top)
+
+
 def roof():
+    # Parapet with a real thickness around a sunken plant level.
     for s in (-1,1):
-        face(METAL,frame(0,11.1*s,0 if s>0 else math.pi),-26.1,26.1,249.2,.4,0,'copper')
-        face(METAL,frame(26.1*s,0,s*math.pi*.5),-11.1,11.1,249.2,.4,0,'copper')
-    STONE.panel([(-26.1,249.6,-11.1),(26.1,249.6,-11.1),
-                 (26.1,249.6,11.1),(-26.1,249.6,11.1)],UP,'roof')
-    # Plant sits on the opaque roof. Map both fan guards onto each top
-    # instead of stacking two additional planes above a sealed box.
+        for p,half,q in ((frame(0,(TOP+.1)*s,0 if s>0 else math.pi),26.1,25.55),
+                         (frame(26.1*s,0,s*math.pi*.5),TOP+.1,TOP-.45)):
+            face(METAL,p,-half,half,249.2,.4,0,'fin')
+            STONE.panel([p(-half,249.6),p(half,249.6),p(q,249.6,-.55),p(-q,249.6,-.55)],UP,'wall')
+            STONE.panel([p(-q,TROUGH,-.55),p(q,TROUGH,-.55),p(q,249.6,-.55),p(-q,249.6,-.55)],
+                        direction(p)*-1,'wall')
+    STONE.panel(rect3(-25.55,25.55,.45-TOP,TOP-.45,TROUGH),UP,'roofing')
+
+    # Landing deck on a louvred plant room, slab edge proud all round.
+    a,b,c,e = DECK
+    STONE.panel(rect3(a,b,c,e,249.6),UP,'deck')
+    for p,lo,hi in ((frame(0,e,0),a,b),(frame(0,c,math.pi),-b,-a),
+                    (frame(b,0,math.pi/2),-e,-c),(frame(a,0,-math.pi/2),c,e)):
+        face(STONE,p,lo,hi,249.18,.42,0,'wall')
+        STONE.panel([p(lo,249.18,0),p(hi,249.18,0),p(hi,249.18,-.9),p(lo,249.18,-.9)],
+                    (0,-1,0),'steel')
+        n = max(1,round((hi-lo)/3.9))
+        for i in range(n):
+            u,v = lo+.9+(hi-lo-1.8)*i/n,lo+.9+(hi-lo-1.8)*(i+1)/n
+            face(STONE,p,u,v,TROUGH,2.78,-.9,'grille')
+            METAL.panel([p(u-.09,249.2,-.05),p(u+.09,249.2,-.05),p(u+.09,247.3,-.86),p(u-.09,247.3,-.86)],
+                        direction(p),'steel')
+
+    # North-west trough: pipe runs, a tank and the stair up to the deck.
+    for z,y in ((-11.1,247.0),(-10.55,247.0),(-10,247.25)):
+        METAL.box(-2.5,y,z,42,.3,.32,'pipe',ends=True)
+    for x in (-22,-15,-8,-1,6,13):
+        METAL.box(x,TROUGH,-10.55,.16,.6,1.7,'steel')
+    machine(-23.4,-9,3,4.6,2.6,'wall')
+    for j in range(8):
+        y = TROUGH+.4*(j+1)
+        METAL.panel([(1.2+.42*j,y,-6.5),(1.2+.42*j,y,-5.2),(1.66+.42*j,y,-5.2),(1.66+.42*j,y,-6.5)],UP,'pipe')
+        METAL.panel([(1.2+.42*j,y-.4,-6.5),(1.2+.42*j,y-.4,-5.2),(1.2+.42*j,y,-5.2),(1.2+.42*j,y,-6.5)],
+                    (-1,0,0),'steel')
+    STONE.panel(rect3(4.56,6.6,-6.5,-4.4,249.6),UP,'pipe')
+    machine(5.4,-8.2,3.6,3,3.1,'wall','wall')
+
+    # South-east trough: cooling units in line, trunking and header pipe.
+    for x in (-20.4,-15.4,-10.4,-5.4,2,7,12):
+        machine(x,9.1,4,2,2.45,'grille','fans')
+    machine(17.2,9,3.6,3.4,2.9,'wall')
+    METAL.box(-3.2,TROUGH,11.2,43,.55,.6,'duct')
+    for x in (-17.9,-7.9,-1.7,9.5):
+        METAL.box(x,TROUGH,9.1,.5,1.5,1.2,'pipe')
+
+    # East bay beside the mast, with cabins and duct bends.
+    machine(14.4,-2.2,3.4,4,2.9,'duct','fans')
+    machine(14.4,3,3,3.2,2.2,'wall')
+    machine(17.3,-8,5.2,3,2.6,'grille','fans')
+    machine(21,0,3.3,3.3,3.2,'wall','wall')
+
+    # Solid head over each recess carries the cradle rails.
     for s in (-1,1):
-        # Roof edge rail silhouette visible above the elevated services.
-        for p,half,n in ((frame(0,10.3*s,0 if s>0 else math.pi),25,12),
-                         (frame(25*s,0,s*math.pi*.5),10.3,4)):
-            for t in (-1,1):
-                def rail(a,b,y,h):
-                    METAL.panel([p(a,y,t*.024),p(b,y,t*.024),p(b,y+h,t*.024),p(a,y+h,t*.024)],
-                                direction(p)*t,'steel')
-                rail(-half,half,250.5,.08)
-                rail(-half,half,250.08,.041)
-                for j in range(n+1):
-                    x = -half+2*half*j/n
-                    rail(x-.032,x+.032,249.6,.9)
-        METAL.box(0,249.6,s*4.38,35,.4,.58,'steel')
-        for j in range(-2,3):
-            x,z = 8*j,6*s
-            for t in (-1,1):
-                face(STONE,frame(x,z+t,0 if t>0 else math.pi),-2,2,249.6,1.1,0,'grille')
-                face(STONE,frame(x+t*2,z,t*math.pi/2),-1,1,249.6,1.1,0,'duct')
-            STONE.panel([(x-2,250.7,z-1),(x-2,250.7,z+1),
-                         (x+2,250.7,z+1),(x+2,250.7,z-1)],UP,'fans')
+        machine(s*24.4,0,2.3,10.9,3.2,'wall','wall')
+
+    # Window cradles parked over the recess at either end.
+    for s in (-1,1):
+        for z in (-1.7,1.7):
+            METAL.box(s*26.2,250.35,z,5.6,.26,.24,'pipe')
+            METAL.box(s*24,249.6,z,.26,.8,.26,'steel')
+            METAL.box(s*25.85,249.6,z,.3,.8,.3,'steel')
+            METAL.box(s*28.3,248.1,z,.05,2.3,.05,'dark')
+        METAL.box(s*28.9,250.35,0,.22,.26,3.64,'pipe')
+        METAL.box(s*28.3,247.1,0,.9,1.05,4.2,'yellow')
 
     # Four open faces of the mast. The last sections taper to a whip.
     for i in range(8):
@@ -568,6 +707,108 @@ def roof():
     ENTRY.box(21,273.6,0,.4,.4,.4,'lamp')
 
 
+# The long annex beyond the south-west end, in the same turned frame.
+ANNEX = (-64,-33.5,-77,66)
+
+
+def annex():
+    a,b,c,e = ANNEX
+    mid,cen = (a+b)/2,(c+e)/2
+    roof,wall = 18.4,19.3
+    for x,z,turn,half,n in ((b,cen,math.pi/2,(e-c)/2,12),(a,cen,-math.pi/2,(e-c)/2,12),
+                            (mid,e,0,(b-a)/2,3),(mid,c,math.pi,(b-a)/2,3)):
+        p = frame(x,z,turn)
+        side = Vector(p(1,0,0))-Vector(p(0,0,0))
+        face(STONE,p,-half,half,-4,7.4,0,'stone')
+        for y,h in ((7.4,1.6),(11.4,2.0),(15.6,wall-15.6)):
+            face(STONE,p,-half,half,y,h,0,'wall')
+        # Ribbon windows sit behind the wall face, closed above and below.
+        for y,h in ((3.4,7.4),(9,11.4),(13.4,15.6)):
+            for i in range(n):
+                u,v = -half+2*half*i/n,-half+2*half*(i+1)/n
+                k = (i*5%28)/36
+                GLASS.panel([p(u,y,-.4),p(v,y,-.4),p(v,h,-.4),p(u,h,-.4)],direction(p),'blue',
+                            rect(0,1,.2,.2+(h-y)/240),'office',rect(k,k+8/36,.45,.45+4/240))
+            for k,t in ((y,1),(h,-1)):
+                STONE.panel([p(-half,k,0),p(half,k,0),p(half,k,-.4),p(-half,k,-.4)],(0,t,0),'steel')
+        for i in range(n+1):
+            u = -half+2*half*i/n
+            u += .45 if i==0 else -.45 if i==n else 0
+            face(STONE,p,u-.45,u+.45,3.4,wall-3.4,.18,'wall')
+            for t in (-1,1):
+                STONE.panel([p(u+t*.45,3.4,.18),p(u+t*.45,3.4,-.4),p(u+t*.45,wall,-.4),p(u+t*.45,wall,.18)],
+                            side*t,'wall')
+        STONE.panel([p(-half,wall,.18),p(half,wall,.18),p(half,wall,-.5),p(-half,wall,-.5)],UP,'wall')
+        STONE.panel([p(-half,roof,-.5),p(half,roof,-.5),p(half,wall,-.5),p(-half,wall,-.5)],
+                    direction(p)*-1,'wall')
+    # Dark plant yard on the north-west, pale membrane on the south-east.
+    STONE.panel(rect3(a+.5,b-.5,c+.5,-6,roof),UP,'roofing')
+    STONE.panel(rect3(a+.5,b-.5,-6,e-.5,roof),UP,'wall')
+    for x,z,w,d,h in ((-57,-66,6,8,2.6),(-46,-68,9,5,2.2),(-56,-50,8,6,3),(-45,-52,5,9,2.4),
+                      (-57,-32,5,10,2.4),(-46,-33,8,6,2.8),(-54,-15,9,5,2.2)):
+        machine(x,z,w,d,h,'grille','fans' if w>d else 'pipe',roof)
+    # Glazed gallery along the edge that faces the tower.
+    lo,hi = b-4.3,b-.8
+    GLASS.panel([(lo,roof+2,-4),(lo,roof+2,e-2),(hi,roof+.5,e-2),(hi,roof+.5,-4)],(1,2,0),'blue',
+                rect(0,1,.2,.9),'office',rect(0,1,.45,.45+4/240))
+    STONE.panel([(lo,roof,-4),(lo,roof,e-2),(lo,roof+2,e-2),(lo,roof+2,-4)],(-1,0,0),'wall')
+    STONE.panel([(hi,roof,-4),(hi,roof,e-2),(hi,roof+.5,e-2),(hi,roof+.5,-4)],(1,0,0),'wall')
+    for z,t in ((-4,-1),(e-2,1)):
+        STONE.panel([(lo,roof,z),(hi,roof,z),(hi,roof+.5,z),(lo,roof+2,z)],(0,0,t),'wall')
+    for i in range(12):
+        z = -3.7+(e-2-.3+3.7)*i/11
+        STONE.panel([(lo,roof+2.05,z-.3),(lo,roof+2.05,z+.3),(hi,roof+.55,z+.3),(hi,roof+.55,z-.3)],(1,2,0),'white')
+    for i in range(6):
+        machine(-41.5,14+5*i,3.2,2.6,1.3,'violet','violet',roof)
+    machine(-55,40,10,14,2.6,'wall','wall',roof)
+    # Light canopy over the way between the annex and the tower.
+    STONE.box(-30.2,6.6,0,6.6,.4,9,'white')
+
+
+# Eight bit normals, float positions and texture coordinates on fine grids,
+# meshopt streams without filters (the watermark tool rewrites them in place).
+PACK = '''
+import {NodeIO} from '@gltf-transform/core';
+import {ALL_EXTENSIONS,EXTMeshoptCompression} from '@gltf-transform/extensions';
+import {quantize,reorder} from '@gltf-transform/functions';
+import {MeshoptEncoder} from 'meshoptimizer';
+await MeshoptEncoder.ready;
+const [from,to] = process.argv.slice(-2);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
+  .registerDependencies({'meshopt.encoder':MeshoptEncoder});
+const doc = await io.read(from);
+const snap = (a,n,keep=[]) => {
+  const v = a.getArray();
+  for (let i=0;i<v.length;i++)
+    if (!keep.some(k => Math.abs(v[i]-k)<1e-3)) v[i] = Math.round(v[i]*n)/n;
+};
+for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives())
+  for (const key of p.listSemantics())
+    if (key==='POSITION') snap(p.getAttribute(key),512,[249.6]);
+    else if (key.startsWith('TEXCOORD')) snap(p.getAttribute(key),8192);
+await doc.transform(quantize({pattern:/^(NORMAL|COLOR_0)$/,quantizeNormal:8,quantizeColor:8}),
+                    reorder({encoder:MeshoptEncoder,target:'size'}));
+doc.createExtension(EXTMeshoptCompression).setRequired(true)
+  .setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.QUANTIZE});
+await io.write(to,doc);
+'''
+
+
+def shade(mesh):
+    """Broad tones on the glass: a darker, browner foot where the coating
+    mirrors the town, a paler crown, and soft bands several storeys high."""
+    layer = mesh.color_attributes.new('Color','FLOAT_COLOR','POINT')
+    for vert,out in zip(mesh.vertices,layer.data):
+        x,z,y = vert.co.x,-vert.co.y,vert.co.z
+        if x<-30 or y<8:
+            out.color = (1,1,1,1)
+            continue
+        v = (y-8)/241
+        k = .80+.15*min(1,v*2.4)+.022*math.sin(y*.105+.6)+.025*math.sin(x*.085+(1.2 if z>0 else 3.4)-v)
+        out.color = (min(1,k*1.02),min(1,k*(.955+.045*v)),min(1,k*(.88+.12*v)),1)
+    mesh.color_attributes.active_color = layer
+
+
 def export(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -576,7 +817,9 @@ def export(out):
         image = bpy.data.images.load(str(tex))
         lobby()
         main_glazing()
+        relief()
         roof()
+        annex()
         for layer in (METAL,STONE,GLASS,ENTRY):
             print(layer.name,len(layer.faces)*2,'triangles')
             layer.build(image)
@@ -584,6 +827,7 @@ def export(out):
         # skywards as a lighting approximation. Keep the vertical ribs,
         # collisions, sill positions and the physical profile untouched.
         mesh = bpy.data.objects[GLASS.name].data
+        shade(mesh)
         normals = []
         for poly in mesh.polygons:
             n = poly.normal.copy()
@@ -591,9 +835,10 @@ def export(out):
                 point = mesh.vertices[i].co
                 normal = n.copy()
                 if n.y > .9:
-                    # The cool river elevation needs broad returned sky
-                    # light when the sun is low behind the building.
-                    normal.z += 2.22 + .48*point.z/250
+                    # The cool river elevation needs a little returned sky
+                    # light when the sun is low behind the building. Keep it
+                    # small: the coating is glossy now and would glare.
+                    normal.z += .22 + .12*point.z/250
                     normal.x += .004*point.x
                 else:
                     normal.z += .14 + .16*point.z/250
@@ -606,11 +851,14 @@ def export(out):
             obj.rotation_euler.z = TURN
         model = Path(tmp)/'model.glb'
         bpy.ops.export_scene.gltf(filepath=str(model),export_format='GLB',export_yup=True,
+                                  export_vertex_color='ACTIVE',
                                   export_animations=False,export_cameras=False,export_lights=False)
         # The roof, skirt and mast heights must survive together. A single
         # integer position grid across 280 m rounds the 249.6 m deck height.
-        subprocess.run(['node_modules/.bin/gltfpack','-i',model,'-o',out,
-                        '-km','-c','-noq'],check=True)
+        # Keep float positions, snapped to 2 mm so they pack well.
+        flat = Path(tmp)/'flat.glb'
+        subprocess.run(['node_modules/.bin/gltfpack','-i',model,'-o',flat,'-km','-noq'],check=True)
+        subprocess.run(['node','--input-type=module','-e',PACK,flat,Path(out).resolve()],check=True)
 
 
 if __name__=='__main__':

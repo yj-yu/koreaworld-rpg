@@ -1,0 +1,19 @@
+{
+  "id": "lib-national-sejong",
+  "kind": "landmark",
+  "name": "National Library of Korea, Sejong (국립세종도서관)",
+  "files": [
+    "models/heroes/lib-national-sejong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.26835,
+    36.498839
+  ],
+  "notes": "Heading and position from the mapped building. The roof plan with its open court, plant houses, long bar, terrace and skylights was compared with satellite imagery. Documented: a curved form like a page being turned, a glazed curtain wall front with a pedestrian plaza, four storeys above ground (https://www.arch2o.com/?p=62505, https://www.re-thinkingthefuture.com/2023/03/13/a9564-national-library-of-sejong-city-by-samoo-architects-engineers/). The fronts were compared with public photographs, which confirm a sagging roof page and a lower page that nearly touches the ground in the middle and rises at the ends, leaning stone end walls, a tall wall of narrow panes with uneven joints between them, a recessed glazed ground floor with the doors under the raised end and a low granite name wall. The height, how far both pages curve, the rear front, the level of the court, heights of the roof blocks, pane widths, place of the doors and the name wall, planting, colours and night lighting are estimates. Hand-drawn lettering, no imagery or logos."
+}

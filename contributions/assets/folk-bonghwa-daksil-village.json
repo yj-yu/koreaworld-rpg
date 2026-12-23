@@ -1,0 +1,19 @@
+{
+  "id": "folk-bonghwa-daksil-village",
+  "kind": "landmark",
+  "name": "Bonghwa Daksil Village Chungjae Historic House (봉화 닭실마을 충재고택)",
+  "files": [
+    "models/heroes/folk-bonghwa-daksil-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.742029,
+    36.904929
+  ],
+  "notes": "T-shaped pavilion of 1526 on a turtle rock in a pond, hall of two by two bays, room with raised floors front and back, hipped-gable and gable roofs, stone bridge: https://encykorea.aks.ac.kr/Article/E0012484 and https://encykorea.aks.ac.kr/Article/E0069835. Dark red posts and gable, green beams and eaves, slim props under the roof corners, rubble base, mossy rock, stone slabs on the north side and the line of bridge stones follow the photo of the east end on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d05d76c4-ce8d-4497-a9fb-a2a4850a2d78 (looked at only). Place and turn of the pavilion, study and tree ring, and the likely line of the bridge, were read from an Esri World Imagery aerial view (looked at only). Sizes, paint of the lower wing and the back, exact bridge line, study form and pond outline are estimated."
+}

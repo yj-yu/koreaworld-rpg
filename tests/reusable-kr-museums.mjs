@@ -186,6 +186,7 @@ for (const entry of catalog.landmarks) {
   }
 }
 
+for (const variant of own) usedVariants.add(variant);
 assert.equal(usedVariants.size, 3, 'All 3 shared museum variants must be used across the 14 placements');
 
 console.log(

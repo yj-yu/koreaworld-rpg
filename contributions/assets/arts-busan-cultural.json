@@ -1,0 +1,19 @@
+{
+  "id": "arts-busan-cultural",
+  "kind": "landmark",
+  "name": "Busan Cultural Center (부산문화회관)",
+  "files": [
+    "models/heroes/arts-busan-cultural.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0938103,
+    35.1272625
+  ],
+  "notes": "Plan of the three halls from OpenStreetMap (ODbL); tiled concrete eaves on a colonnade, granite walls and the 1988 and 1993 dates from https://www.theapro.kr/eng/korea/directory_view.asp?idx=6398. Estimated: which side hall is which, eave heights, column spacing, steps, colours, lit panes."
+}

@@ -94,7 +94,26 @@ const dropShaderText = code => once(code, SHADERS_AT, "gl.shaderSource( glVertex
 // The sun's shadow is read from the depth picture alone, yet each of its two maps also has a full colour picture nobody reads:
 // 16 MB at 2048. One byte a texel instead of four, a colour picture has to be there.
 const SHADOW_AT = 'shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y );';
-const slimShadow = code => once(code, SHADOW_AT, SHADOW_AT.replace(' );', ', { format: 1028 } );'), 'WebGLShadowMap'); // 1028: RedFormat
+// Three draws every shadow with one depth material. Each switch between plain, instanced, batched and skinned objects then looks like a
+// changed material: 16 times a frame at Gangnam it gathered all shader parameters and joined them into a key, to find the same program again.
+// One copy for each kind of object keeps its program.
+const KIND_AT = '\t\t\tresult = ( light.isPointLight === true ) ? _distanceMaterial : _depthMaterial;\n';
+const KIND_FN = `	const _kinds = { sun: new Map(), point: new Map() };
+	function kindOf( object, point ) {
+
+		const m = object.geometry.morphAttributes, base = point ? _distanceMaterial : _depthMaterial, kinds = point ? _kinds.point : _kinds.sun;
+		const key = ( object.isInstancedMesh === true ? 1 + ( object.instanceColor !== null ? 2 : 0 ) + ( object.morphTexture !== null ? 4 : 0 ) : 0 ) +
+			( object.isBatchedMesh === true ? 8 + ( object._colorsTexture !== null ? 16 : 0 ) : 0 ) + ( object.isSkinnedMesh === true ? 32 : 0 ) +
+			64 * ( ( m.position || m.normal || m.color || [] ).length );
+		let kind = kinds.get( key );
+		if ( kind === undefined ) kinds.set( key, kind = kinds.size === 0 ? base : base.clone() );
+		return kind;
+
+	}
+
+`;
+const slimShadow = code => once(once(once(code, SHADOW_AT, SHADOW_AT.replace(' );', ', { format: 1028 } );'), 'WebGLShadowMap'), // 1028: RedFormat
+  KIND_AT, '\t\t\tresult = kindOf( object, light.isPointLight === true );\n', 'WebGLShadowMap'), '\tfunction getDepthMaterial(', KIND_FN + '\tfunction getDepthMaterial(', 'WebGLShadowMap');
 const INST_FN = `
 	function place( array, from, to ) {
 
@@ -356,6 +375,16 @@ const tightBindings = code => [
   ['const normalized = geometryAttribute.normalized;\n\t\t\t\t\tconst size = geometryAttribute.itemSize;\n', ''],
   ['\t\t\t\t\tconst buffer = attribute.buffer;', '\t\t\t\t\tconst normalized = attribute.tight || geometryAttribute.normalized;\n\t\t\t\t\tconst size = attribute.tight ? 4 : geometryAttribute.itemSize;\n\t\t\t\t\tconst buffer = attribute.buffer;'],
 ].reduce((c, [from, to]) => once(c, from, to, 'WebGLBindingStates'), code);
+// Three remembers the last value of every uniform in a plain array, and each matrix element stored there became an object of its own:
+// about 6 MB of garbage a second at Gangnam. Vectors and matrices of a known size get a fixed row of doubles. It starts at zero,
+// which is what a uniform holds after linking. Single floats keep the plain array, because an undefined value must still be skipped.
+const UNIFORM_AT = '\t\tthis.cache = [];\n\t\tthis.type = activeInfo.type;\n\t\tthis.setValue = getSingularSetter( activeInfo.type );';
+// Comparing through the shared arraysEqual(), which sees every kind of array, read each number into an object as well. A loop of its own does not.
+const matrixRow = (code, n, k) => once(code, `\t\tif ( arraysEqual( cache, elements ) ) return;\n\n\t\tmat${n}array.set( elements );\n\n\t\tgl.uniformMatrix${n}fv( this.addr, false, mat${n}array );\n\n\t\tcopyArray( cache, elements );\n`,
+  `\t\tlet same = true;\n\t\tfor ( let i = 0; i < ${k}; i ++ ) { const e = elements[ i ]; if ( cache[ i ] !== e ) { same = false; cache[ i ] = e; } mat${n}array[ i ] = e; }\n\t\tif ( ! same ) gl.uniformMatrix${n}fv( this.addr, false, mat${n}array );\n`, 'WebGLUniforms');
+const uniformRows = code => matrixRow(matrixRow(uniformRow(code), 3, 9), 4, 16);
+const uniformRow = code => once(once(code, UNIFORM_AT, UNIFORM_AT.replace('[]', 'ROW[ activeInfo.type ] ? new Float64Array( ROW[ activeInfo.type ] ) : []'), 'WebGLUniforms'),
+  'class SingleUniform {', 'const ROW = { 0x8b50: 2, 0x8b51: 3, 0x8b52: 4, 0x8b5a: 4, 0x8b5b: 9, 0x8b5c: 16 };\n\nclass SingleUniform {', 'WebGLUniforms');
 export function threeLeanPlugin() {
   return {
     name: 'seoul-three-lean',
@@ -376,6 +405,7 @@ export function threeLeanPlugin() {
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLAttributes\.js$/.test(id)) return { code: tightAttributes(instanceAttributes(noteShapes(code))), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLGeometries\.js$/.test(id)) return { code: tightGeometries(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLBindingStates\.js$/.test(id)) return { code: tightBindings(code), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLUniforms\.js$/.test(id)) return { code: uniformRows(code), map: null };
       const holder = /three[\\/]src[\\/]core[\\/](BufferAttribute|InterleavedBuffer)\.js$/.exec(id);
       if (holder) code = restingArray(code, holder[1]);
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLShadowMap\.js$/.test(id)) return { code: slimShadow(code), map: null };

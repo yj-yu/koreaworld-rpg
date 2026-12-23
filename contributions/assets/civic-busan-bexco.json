@@ -15,5 +15,5 @@
     129.1361,
     35.1691
   ],
-  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Hall size 243 x 108 m from https://m.etnews.com/200109110157, 27 inclined bowstring trusses, clerestories and the 27-frame curved glass gallery from https://www.aisc.org/globalassets/modern-steel/archives/2002/07/2002v07_pusan.pdf, orientation from OpenStreetMap contributors (ODbL). Estimated: north part of the plan (the map outline is simplified), eave heights, entrances, convention block facade and night lighting."
+  "notes": "Outline from OpenStreetMap (ODbL) and an aerial view, front from a photo at https://english.visitkorea.or.kr (vcontsId=89982), both for reference only. Three halls under arched white roofs with glazed valleys, the curved glass gallery along the square, trellis and loading dock on the east side. Estimated: heights, bay widths, the sides not seen in the photo. No lettering."
 }

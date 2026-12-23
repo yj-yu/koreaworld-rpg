@@ -1,0 +1,19 @@
+{
+  "id": "ancient-changnyeong-seokbinggo",
+  "kind": "landmark",
+  "name": "Changnyeong Stone Icehouse (창녕 석빙고)",
+  "files": [
+    "models/heroes/ancient-changnyeong-seokbinggo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.498441,
+    35.542571
+  ],
+  "notes": "Long axis north to south, south door, inside 11 m long, 3.6 m wide, 3.7 m high, vents through the turf: https://encykorea.aks.ac.kr/Article/E0055358 . The low stepped wall of brown field stones set in the turf, long lintel, barred door, hedges, kerb wall and two steles follow a photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d62ed8d6-d4ee-4985-8590-8c58aa4203bf (viewed only). Mound size and turn follow aerial views (viewed only). Mound height, stone sizes, the three vents and the back are estimated."
+}

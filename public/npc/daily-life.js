@@ -96,10 +96,31 @@ export function syncDay(life, h) {
     life.um?.clear();
     life.fxd?.clear(); // 전날 같은 시각에 받은 효과가 오늘 일과의 보상을 막지 않는다.
   }
+  gameTime(life, h);
   life.online = online;
   life.dayKst = day;
   life.prevH = h;
   return life.done;
+}
+
+// 24차 비평: 밤 넘기기 한 번(18:00 > 07:27)에 주거비가 두 번(하루 몫의 두 배) 빠졌다. 시계가 자정 언저리에서 앞뒤로 흔들리면
+//   syncDay가 날을 두 번 넘긴다.
+// 25차 비평: 24차는 실제 시간 30초로 막았는데, T로 빨리 감으면 하루가 실제 30초 안에 지나 둘째 밤의 주거비가 빠졌다 (3밤에 2번).
+//   이제 게임 시계로 센다: syncDay가 프레임마다 시계가 앞뒤로 움직인 양을 쌓고(life.gt, 게임 시간), 하루 마감은 지난 마감에서
+//   게임 시간 20시간 넘게 지났을 때만. 흔들림(앞뒤 몇 분)은 막고, 실제로 몇 초 만에 지난 게임 하루는 센다.
+const DAY_GAP_H = 20;
+export function gameTime(life, h) {
+  const p = life.gtH;
+  life.gtH = h;
+  // 앞으로 21시간, 뒤로 3시간까지를 움직임으로 본다 (뒤로 크게 가는 시계는 없으므로 그만큼은 앞으로 건너뛴 것)
+  if (Number.isFinite(p) && Number.isFinite(h)) life.gt = (life.gt || 0) + ((((h - p) % 24) + 27) % 24 - 3);
+  return life.gt || 0;
+}
+export function dayTurn(life) {
+  const gt = life.gt || 0;
+  if (life.dayEndGt != null && gt - life.dayEndGt < DAY_GAP_H) return false;
+  life.dayEndGt = gt;
+  return true;
 }
 
 // 시민 일과에서 추정한 욕구. 시간당 변화량과 끼니 시각은 모형 가정이다.

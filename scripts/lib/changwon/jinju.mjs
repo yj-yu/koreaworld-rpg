@@ -19,27 +19,30 @@ function hall(L, x0, x1, z0, z1, top, { bay, front = 'glass', back = 'glass', en
   }
 }
 
+// Plan from an aerial view (viewed only): the hall and both gabled wings share one line turned 19.5 degrees; heights and facades are estimated.
 export function jinju(L) {
   const { b, d } = L;
-  hall(L, -32, 23, -18, 14, 10.6, { bay: 5.5, ends: [1, 1], lit: 1 });
-  paljak(L, { cx: -4.5, cz: -2, ex: 31.6, ez: 19.6, gx: 22.5, vg: .4, y0: 10.5, y1: 20.6, lift: 1.5, bx: 27.9, bz: 16.3, yb: 11.2, nu: 16, step: 1.05, ridgeW: .75, ridgeH: 1.1 });
-  hall(L, -74, -36.4, -3.2, 14.6, 6.6, { bay: 5.4, ends: [1, 0], lit: 1 });
-  paljak(L, { cx: -55.4, cz: 5.7, ex: 21.4, ez: 11.2, gx: 16, vg: .42, y0: 6.6, y1: 12.4, lift: .9, bx: 18.8, bz: 9.1, yb: 7.2, nu: 12, step: 1.15, ridgeW: .55, ridgeH: .75 });
-  hall(L, 27.4, 64.6, -6.8, 14.6, 6.6, { bay: 5.35, ends: [0, 1], lit: 1 });
-  paljak(L, { cx: 45.8, cz: 3.9, ex: 21.2, ez: 13, gx: 15.4, vg: .42, y0: 6.6, y1: 13, lift: .9, bx: 18.6, bz: 10.9, yb: 7.2, nu: 12, step: 1.15, ridgeW: .55, ridgeH: .75 });
+  hall(L, -41, 14.5, -19.8, 8.2, 10.6, { bay: 5.55, ends: [1, 1], lit: 1 });
+  paljak(L, { cx: -13.3, cz: -5.8, ex: 30.5, ez: 17, gx: 24.6, vg: .4, y0: 10.5, y1: 20.2, lift: 1.4, bx: 27.9, bz: 14.3, yb: 11.2, nu: 16, step: 1.05, ridgeW: .75, ridgeH: 1.1 });
+  hall(L, -82.7, -44.9, -10.3, 5.9, 6.6, { bay: 5.4, ends: [1, 0], lit: 1 });
+  paljak(L, { cx: -63.8, cz: -2.2, ex: 20.8, ez: 10.2, gx: 20.3, vg: .06, y0: 6.6, y1: 12.4, lift: .35, bx: 18.9, bz: 8.2, yb: 7.2, nu: 12, step: 1.15, ridgeW: .55, ridgeH: .75 });
+  hall(L, 19.8, 57.2, -9.4, 6.7, 6.6, { bay: 5.35, ends: [0, 1], lit: 1 });
+  paljak(L, { cx: 38.6, cz: -1.35, ex: 20.8, ez: 10.1, gx: 20.3, vg: .06, y0: 6.6, y1: 12.4, lift: .35, bx: 18.6, bz: 8.1, yb: 7.2, nu: 12, step: 1.15, ridgeW: .55, ridgeH: .75 });
   // Way in: blank name board, low glazed porch, stair and ramp toward the station square.
-  addBox(b, -10.5, 1.5, 7.55, 9.35, -19.5, -19.3, 0xc9bd9c); addBox(b, -10.2, 1.2, 7.8, 9.1, -19.56, -19.4, 0x34383a); addBox(b, -9.8, .8, 7.62, 7.72, -19.66, -19.56, 0xe9e2ce, GLOW, { bottom: true });
-  addBox(b, -14, 5, 4.2, 4.6, -23.6, -18.2, 0xc6c4bd, 0, { bottom: true }); for (const x of [-13.4, -7.6, -1.4, 4.4]) addBox(b, x - .2, x + .2, -1, 4.2, -23.2, -22.8, 0x7b7f80); addBox(b, -13.5, 4.5, 4.14, 4.19, -22.9, -22.7, 0xe9e2ce, GLOW, { bottom: true });
-  addBox(b, -12.5, 3.5, .7, 3.9, -20.4, -18.2, 0x6f878f, GLASS); for (let i = 0; i <= 8; i++) addBox(d, -12.55 + i * 2, -12.45 + i * 2, .7, 3.9, -20.5, -20.35, 0xb5b9b9);
-  steps(b, -16, 7, -23.8, .68, 4, -1, GRAN, .4, .17); addBox(b, -16, 7, -2, .68, -23.8, -19.2, GRAN);
-  addBox(b, 8, 21, -2, .35, -21.4, -19.4, 0xa9a399); for (const z of [-21.3, -19.5]) { addBox(d, 8, 21, 1.1, 1.16, z, z + .05, 0xb9bdbd); for (let i = 0; i < 8; i++) addBox(d, 8.2 + i * 1.8, 8.25 + i * 1.8, .35, 1.1, z, z + .05, 0xb9bdbd); }
-  // Glazed way to the platforms.
-  const X0 = -14.6, X1 = 1.7; addBox(b, X0, X1, -12, .7, 14, 28, GRAN);
-  for (const e of [edge([X0, 14], [X0, 28], -1), edge([X0, 28], [X1, 28], -1), edge([X1, 28], [X1, 14], -1)]) curtain(L, e, 0, e.len, .7, 6, { step: 2, rows: 2, depth: 0, major: 2, frame: 0x8b7464, lit: (c, r) => !r && c % 3 === 1 });
-  addBox(b, X0 - 1, X1 + 1, 6, 6.5, 14.6, 29, 0xb8bab7, 0, { bottom: true });
+  const C = -13.25, F = -19.8;
+  addBox(b, C - 6, C + 6, 7.55, 9.35, F - 1.5, F - 1.3, 0xc9bd9c); addBox(b, C - 5.7, C + 5.7, 7.8, 9.1, F - 1.56, F - 1.4, 0x34383a); addBox(b, C - 5.3, C + 5.3, 7.62, 7.72, F - 1.66, F - 1.56, 0xe9e2ce, GLOW, { bottom: true });
+  addBox(b, C - 9.5, C + 9.5, 4.2, 4.6, F - 5.6, F - .2, 0xc6c4bd, 0, { bottom: true }); for (const x of [-8.9, -3, 3, 8.9]) addBox(b, C + x - .2, C + x + .2, -1, 4.2, F - 5.2, F - 4.8, 0x7b7f80); addBox(b, C - 9, C + 9, 4.14, 4.19, F - 4.9, F - 4.7, 0xe9e2ce, GLOW, { bottom: true });
+  addBox(b, C - 8, C + 8, .7, 3.9, F - 2.4, F - .2, 0x6f878f, GLASS); for (let i = 0; i <= 8; i++) addBox(d, C - 8.05 + i * 2, C - 7.95 + i * 2, .7, 3.9, F - 2.5, F - 2.35, 0xb5b9b9);
+  steps(b, C - 11.5, C + 11.5, F - 5.8, .68, 4, -1, GRAN, .4, .17); addBox(b, C - 11.5, C + 11.5, -2, .68, F - 5.8, F - 1.2, GRAN);
+  addBox(b, C + 12.5, C + 25.5, -2, .35, F - 3.4, F - 1.4, 0xa9a399); for (const z of [F - 3.3, F - 1.5]) { addBox(d, C + 12.5, C + 25.5, 1.1, 1.16, z, z + .05, 0xb9bdbd); for (let i = 0; i < 8; i++) addBox(d, C + 12.7 + i * 1.8, C + 12.75 + i * 1.8, .35, 1.1, z, z + .05, 0xb9bdbd); }
+  // Glazed way to the platforms and the pale canopies along the track side.
+  const X0 = -17.4, X1 = -6.6; addBox(b, X0, X1, -12, .7, 8.2, 21, GRAN);
+  for (const e of [edge([X0, 8.2], [X0, 21], -1), edge([X0, 21], [X1, 21], -1), edge([X1, 21], [X1, 8.2], -1)]) curtain(L, e, 0, e.len, .7, 6, { step: 2, rows: 2, depth: 0, major: 2, frame: 0x8b7464, lit: (c, r) => !r && c % 3 === 1 });
+  addBox(b, X0 - .6, X1 + .6, 6, 6.4, 8.6, 21.8, 0x6c7678, 0, { bottom: true });
+  for (const [x0, x1, n] of [[-41, -21, 7], [-3.6, 16.6, 7]]) { const w = (x1 - x0) / n; for (let i = 0; i < n; i++) { addBox(b, x0 + i * w + .15, x0 + (i + 1) * w - .15, 4.3, 4.5, 10.6, 14, 0xd6d6d0, 0, { bottom: true }); addBox(b, x0 + i * w - .1, x0 + i * w + .1, -1, 4.3, 13.4, 13.6, 0x7b7f80); } addBox(b, x0, x1, 4.1, 4.3, 13.3, 13.7, 0x8d9292); }
   // Low links that close the gaps between the three halls.
-  for (const [x0, x1] of [[-36.4, -32], [23, 27.4]]) { addBox(b, x0, x1, -12, 6.2, 0, 11, PLASTER); addBox(b, x0 + 1.2, x1 - 1.2, .7, 3.4, -.08, .1, 0x6f878f, GLASS); }
-  for (const x of [-66, -50, 34, 56]) { addBox(b, x - .12, x + .12, -1, 5.2, -23.12, -22.88, 0x5c6062); addBox(b, x - .5, x + .5, 5.2, 5.4, -23.3, -22.7, 0xe9e2ce, GLOW, { bottom: true }); }
-  poles(L, [14, 17, 20], -26, 10);
-  turn(L, -20.4);
+  for (const [x0, x1] of [[-44.9, -41], [14.5, 19.8]]) { addBox(b, x0, x1, -12, 6.2, -7, 4, PLASTER); addBox(b, x0 + 1, x1 - 1, .7, 3.4, -7.08, -6.9, 0x6f878f, GLASS); }
+  for (const x of [-72, -56, 28, 48]) { addBox(b, x - .12, x + .12, -1, 5.2, -23.12, -22.88, 0x5c6062); addBox(b, x - .5, x + .5, 5.2, 5.4, -23.3, -22.7, 0xe9e2ce, GLOW, { bottom: true }); }
+  poles(L, [6, 9, 12], -28, 10);
+  turn(L, -19.5);
 }

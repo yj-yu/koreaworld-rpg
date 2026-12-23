@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-concert-hall",
+  "kind": "landmark",
+  "name": "Tongyeong International Concert Hall (통영국제음악당)",
+  "files": [
+    "models/heroes/tongyeong-concert-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4402,
+    34.826
+  ],
+  "notes": "Roof corners, fold lines, decks and wall lines follow an aerial view corrected for its lean; prows, glass end, ribbon windows and the glazed link were compared with public tourism photographs. Heights, the sea side and rear openings are estimated."
+}

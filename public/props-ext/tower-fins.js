@@ -112,7 +112,7 @@ export function createTowerFins({ THREE }, scene) {
   }
   function tick(budget = stats.budget) {
     const g = game(), st = g?.streamer;
-    if (dead || !st?.relief || !g.camera) return;
+    if (dead || !st?.relief || !g.camera || globalThis.__koopRush) return;
     const tiles = st.relief.tiles;
     if (partsOff(g, asked)) {
       set.hide(); key = ''; job = null;

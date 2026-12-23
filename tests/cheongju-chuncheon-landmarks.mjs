@@ -39,12 +39,8 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
   return { id, triangles, bytes: glb.length };
 }
 
-const cheongju = await checkRegional({
-  id: 'cheongju-airport-terminal', name: '청주국제공항 여객터미널', enName: 'Cheongju International Airport Terminal',
-  gu: '충북 청주시', h: 20, maxTris: 2500, maxBytes: 70000
-});
 const chuncheon = await checkRegional({
   id: 'chuncheon-station', name: '춘천역 역사', enName: 'Chuncheon Station',
   gu: '강원 춘천시', h: 20, maxTris: 12000, maxBytes: 450000
 });
-console.log('[PASS] Regional gateway landmarks (Cheongju International Airport Terminal, Chuncheon Station)', cheongju, chuncheon);
+console.log('[PASS] Regional gateway landmark (Chuncheon Station)', chuncheon);

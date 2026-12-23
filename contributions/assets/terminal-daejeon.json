@@ -1,0 +1,19 @@
+{
+  "id": "terminal-daejeon",
+  "kind": "landmark",
+  "name": "Daejeon Complex Bus Terminal (대전 복합터미널)",
+  "files": [
+    "models/heroes/terminal-daejeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4372,
+    36.3509
+  ],
+  "notes": "Two terminal buildings on their mapped outlines, west and east of a lane, completed in December 2011 (headline of https://m.go.seoul.co.kr/news/2011/12/17/20111217011001, article text not read). Page titles of a building register mirror name a west and an east building (https://safehomes.kr/risk-map/대전광역시/동구/용전동/기타/building/대전복합터미널(서관)/10711100197654). Position and outline compared with satellite imagery: the solar field and terraces of the west roof, the rounded north hall with open beams, the leaning south front, the dark glass block at the corner, the parking deck, the white spiral ramp, the low east wing and the bridge. Heights, storeys, facades, bay doors, window rhythm, lettering and the cars are estimates. No operator or shop logos. Outlines from OpenStreetMap contributors (ODbL)."
+}

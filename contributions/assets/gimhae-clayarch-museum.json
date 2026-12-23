@@ -1,0 +1,19 @@
+{
+  "id": "gimhae-clayarch-museum",
+  "kind": "landmark",
+  "name": "Clayarch Gimhae Museum (클레이아크 김해미술관)",
+  "files": [
+    "models/heroes/gimhae-clayarch-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7447705,
+    35.2509329
+  ],
+  "notes": "Round OpenStreetMap outline (ODbL) moved about 4 m onto the roof seen from the air; roof opening, wide glass dome and east terrace follow the same view (viewed only). Painted 48 cm tiles and ring hall from https://knnews.co.kr/news/articleView.php?idxno=595350, glass dome over a round court from https://koreascience.kr/article/JAKO200674553288396.pdf. Wall height, tile colours, dome height, entrance side and canopy are estimated."
+}

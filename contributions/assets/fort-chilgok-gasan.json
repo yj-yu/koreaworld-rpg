@@ -1,0 +1,19 @@
+{
+  "id": "fort-chilgok-gasan",
+  "kind": "landmark",
+  "name": "Chilgok Gasansanseong Mountain Fortress (칠곡 가산산성)",
+  "files": [
+    "models/heroes/fort-chilgok-gasan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.589536,
+    36.019817
+  ],
+  "notes": "Place and bearing of the gate and its wall read from an aerial view (Esri World Imagery, looked at only). South gate Jinnammun with a rainbow arch, finished in 1701, lost in the 1954 flood and rebuilt with its wall and parapet in 1977: http://smart80.kr/cultural-inheritance/stronghold4.php. Pavilion with a wide name board on walls of large stones: https://www.kyongbuk.co.kr/news/articleView.html?idxno=1045362. All sizes, the one storey pavilion of three by two bays, stairs and the length of wall shown are estimated."
+}

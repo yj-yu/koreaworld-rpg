@@ -1,0 +1,19 @@
+{
+  "id": "beach-busan-gwangalli",
+  "kind": "landmark",
+  "name": "Busan Gwangalli Beach Plaza (부산 광안리 해수욕장 광장)",
+  "files": [
+    "models/heroes/beach-busan-gwangalli.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1201187,
+    35.153903
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. The red lit greeting on the sand is traced by eye from a visitor photo at https://english.visitkorea.or.kr and its place and length, like the row of straw parasols, from an aerial view (all reference only). The sign stands about 13 m along the beach from the spot in the aerial view, where the terrain model is level; only the four parasols at the west end are shown, since the terrain model has a false mound under the rest. Estimated: letter depth, parasol height and straw."
+}

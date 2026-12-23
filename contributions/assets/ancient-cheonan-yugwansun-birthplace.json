@@ -1,0 +1,19 @@
+{
+  "id": "ancient-cheonan-yugwansun-birthplace",
+  "kind": "landmark",
+  "name": "Yu Gwan-sun Birthplace Historic Site, Cheonan (천안 아우내 유관순 열사 생가 유적)",
+  "files": [
+    "models/heroes/ancient-cheonan-yugwansun-birthplace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.31687,
+    36.7574
+  ],
+  "notes": "Rebuilt thatched birthplace of Yu Gwan-sun in Yongdu-ri. Documented by the City of Cheonan (https://www.cheonan.go.kr/yugwansun/sub03_02_01.do): only an empty plot was left, the thatched house was rebuilt in 1991, and a monument with a poem stands beside it. The national tourist office describes a thatched main house with an annex, a tiled caretaker house and a church beside it (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=5411d413-a9c7-48b7-ac63-e949ee962615). Position and outline compared with satellite imagery: the only two thatched roofs of the hamlet, one of about 11 x 7 m and a smaller one square to it, stand north of the lane, 25 m from the outline that was used before, with the large dark roofs of the church on the other side of the lane. That they are the main house and the annex is inferred from this. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=5411d413-a9c7-48b7-ac63-e949ee962615): grey straw roofs without a plaited ridge, ochre clay walls between dark posts, a main house on an angled plan whose wing end looks to the lane, the annex left of the entrance, a clay wall set with field stones under a straw cover and a brushwood gate leaf. The number and kind of rooms, wall and roof heights, the step in the yard, jars, firewood and the shape of the monument are estimates."
+}

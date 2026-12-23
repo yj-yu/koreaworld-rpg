@@ -1,0 +1,19 @@
+{
+  "id": "dam-namgang",
+  "kind": "landmark",
+  "name": "Namgang Dam Water Culture Hall (남강댐 물문화관)",
+  "files": [
+    "models/heroes/dam-namgang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.030315,
+    35.162521
+  ],
+  "notes": "Rebuilt on the smaller plan seen in an aerial view (viewed only, nothing stored): a hipped blue grey roof with white rims, a brown terrace on the lower storey toward the lake and a white strip on the east. Two floors and a terrace: ktriptips.com 2554550. Heights, facade, relief, canopy and fittings are estimated."
+}

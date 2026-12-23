@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-chungnyeolsa",
+  "kind": "landmark",
+  "name": "Chungnyeolsa Shrine, Tongyeong (통영 충렬사)",
+  "files": [
+    "models/heroes/tongyeong-chungnyeolsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.417449,
+    34.846827
+  ],
+  "notes": "Chungnyeolsa shrine of 1606 with the halls named in https://encykorea.aks.ac.kr/Article/E0058141 on OpenStreetMap footprints (ODbL). Which outline is which hall, bay counts, heights, colours, the inner and middle gates and the walls are estimated."
+}

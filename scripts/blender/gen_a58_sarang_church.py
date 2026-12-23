@@ -1,372 +1,559 @@
 """
-scripts/blender/gen_a58_sarang_church.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+Sarang Church, Seocho (서초 사랑의교회), Banpo-daero 121, completed 2013.
 
-A58 Seocho-gu Banpo-daero 121 Sarang Church Seocho Sanctuary (서초 사랑의교회)
-(37.491043, 127.007551, ry = +0.379 rad, demY = 32.37 m, h = 75.0 m)
-Directly closes the SV-SEOCHO street view check where 8 pre-2013 low-rise footprints
-(c_5_16 #9..#15 & #262) occupied the 2013 Sarang Church site (OSM way/614152891, 75 m / 14F).
-Zero-JS GLB Hero Asset (`public/models/heroes/sarang-church.glb`, +0 B JS), paired with
-`farShapes["sarang-church"]` in `public/data/landmarks-meta.json`.
+  /tmp/bv/bin/python scripts/blender/gen_a58_sarang_church.py -- out.glb   (raw file to inspect)
+  /tmp/bv/bin/python scripts/blender/gen_a58_sarang_church.py              (compressed, in place)
 
-Architecture (strictly within the Banpo-daero x Seocho-daero block parcel between road #59 west,
-road #62 Banpo-daero east, and road #57 Seocho-daero north; preserving all roads, subway exits,
-south block #16..#22, Hyundai ESA 2nd #25, and Dongil Highvill #23 100% untouched):
-  - Deep -4.00 m dark granite foundation skirt absorbing the 30.3..34.0 m site grade seamlessly.
-  - Sunken civic granite atrium plaza & stepped amphitheater facing Banpo-daero (+X) with a
-    monumental cantilevered silver-steel & glass entry canopy uniting both mission centers.
-  - North Mission Center (48.5 m) & South Mission Center (75.0 m): signature sweeping organic
-    curved twin glass & white-steel sail towers with sloping parabolic crowns, continuous curved
-    horizontal white aluminum louvers, faceted blue-silver curtainwall glass, elevated central
-    glass skybridge, and warm illuminated glazed atrium + radiant night sanctuary cross!
-
-6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. White_Steel_Louvers_Sail (roughness 0.42, metallic 0.25, non-emissive)
-  2. Blue_Silver_Curtainwall  (roughness 0.12, metallic 0.72, non-emissive)
-  3. Dark_Granite_Plaza_Skirt (roughness 0.80, metallic 0.04, non-emissive)
-  4. Silver_Structural_Steel  (roughness 0.32, metallic 0.78, non-emissive)
-  5. Warm_Atrium_Glow         (roughness 0.22, metallic 0.06, warm golden atrium & window night glow)
-  6. Night_Cross_Crown_Glow   (roughness 0.18, metallic 0.08, radiant sanctuary cross & crown night glow)
-
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a58_sarang_church.py
+Facts and where they come from
+  - North mission centre with 8 storeys, south building with 14 storeys, sanctuary underground:
+    opening reports of Nov 2013 (nocutnews.co.kr 1138369, newsnnet.com 1368).
+  - The building above ground wraps a central plaza; a separate slender bell and clock tower in red
+    clay brick and travertine carries the cross, with aluminium gates at its foot: SEGD project text
+    (segd.org, SaRang Global Mission Center Clock Tower).
+  - Seen in a satellite picture (Esri World Imagery, looked at, not stored): straight service spine
+    on the west side of both buildings, round court bitten out of the facing ends, white roof plate
+    with an oval opening on the north building, deck terrace, crescent glass penthouse, chillers and
+    stepped rim bands on the south building, rounded south east corner with cream horizontal bands,
+    teal glass in the court, a low curved link on the west side, the tower at the court mouth.
+Estimates: every height (75 m and 48.5 m kept from the map data, storey heights divided from them,
+  tower about 62 m from its lean in the picture), glass module, colours, entrances, planting, clock.
+Plan: outlines measured from the same picture. Roof points were shifted back to the ground by the
+  lean of the walls (0.4 m a metre of height, checked with the bell tower, whose foot is visible).
+  The two buildings stand 60 m apart around a long court, 150 m from end to end. The south
+  building came out 5 m further west than the lane behind it in the map data, so its west side is
+  held at the lane. The low link on the west side is mostly in shadow there: its height is a guess.
+Ground: the game terrain falls about 7 m from north west to south, relative to the model origin.
+  The court lies at 0.8, rises to 2.35 along the link, and a lower forecourt at -1.6 serves the
+  south building. Broad steps join them and the pavement (estimates). PLAT holds the walking
+  surfaces and COLL the walls for landmarks-meta.json (run with --meta to print them).
 """
+import json
 import math
-import os
+import random
+import sys
+from pathlib import Path
+
 import bpy
-import bmesh
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "sarang-church.glb")
+sys.path.insert(0, str(Path(__file__).parent))
+from hero_output import export_hero
 
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+CREAM, WHITE, STONE = 0xcfc6b2, 0xe3e4e2, 0xa9a59b
+TEAL, SLATE, DARK = 0x527371, 0x4a6068, 0x1c2a30
+SKIRT, PAVE, PAVE2 = 0x3b3d40, 0x98958d, 0x7d7b75
+BRICK, TRAV = 0x86594a, 0xc9bda5
+STEEL, ALU, PLANT = 0x6d757c, 0xaab0b4, 0x565b5e
+DECK, GREEN, ROOF = 0x7a6455, 0x46573a, 0x8b8b86
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def lin(h, s=1.0):
+    out = []
+    for k in (16, 8, 0):
+        c = ((h >> k) & 255) / 255
+        out.append(min(1, (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) * s))
+    return (*out, 1)
 
 
-WHITE_SAIL      = 0xf1f3f6
-WHITE_LOUVER    = 0xe4e8ee
-WHITE_PARAPET   = 0xffffff
+class Bucket:
+    """One material, one primitive. Points are (x east, y up, z south) in metres."""
 
-GLASS_BLUE      = 0x2e4e6e
-GLASS_SILVER    = 0x45698a
-GLASS_DEEP      = 0x1e354d
+    def __init__(self, name, rough, metal, glow=None, power=0):
+        self.name, self.rough, self.metal, self.glow, self.power = name, rough, metal, glow, power
+        self.v, self.f, self.c = [], [], []
 
-GRANITE_SKIRT   = 0x303338
-GRANITE_STEP    = 0x52565d
-GRANITE_PLAZA   = 0x8d9096
+    def poly(self, pts, col, s=1.0):
+        i = len(self.v)
+        self.v += [(x, -z, y) for x, y, z in pts]
+        self.f.append(tuple(range(i, i + len(pts))))
+        self.c.append(lin(col, s))
 
-STEEL_SILVER    = 0x9aa4b2
-STEEL_MID       = 0x626c7a
+    def box(self, x0, x1, y0, y1, z0, z1, col, s=1.0, skip=''):
+        """skip: any of n s e w t b, faces nobody sees."""
+        F = {'s': ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)),
+             'n': ((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)),
+             'e': ((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)),
+             'w': ((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)),
+             't': ((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)),
+             'b': ((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1))}
+        for k, q in F.items():
+            if k not in skip:
+                self.poly(q, col, s)
 
-DAY_GLOW_GLASS  = 0x354d63
-DAY_CROSS_WHITE = 0xe8edf2
+    def cap(self, loops, y, col, s=1.0, up=True):
+        """Flat polygon with holes at height y."""
+        flat = [p for l in loops for p in l]
+        for t in tessellate_polygon([[Vector((x, z, 0)) for x, z in l] for l in loops]):
+            a, b, c = (flat[i] for i in t)
+            cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(cr) < 1e-6:
+                continue
+            if (cr > 0) == up:
+                b, c = c, b
+            self.poly([(p[0], y, p[1]) for p in (a, b, c)], col, s)
 
-SKIRT_Y = -4.00
-
-
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
-
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
-
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False, yaw=0.0):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        c0 = hex_rgb(hex_c, shade * 0.94)
-        c1 = hex_rgb(hex_c, shade * 1.04)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        cs, sn = math.cos(yaw), math.sin(yaw)
-
-        def rot(dx, dz):
-            return (cx + dx * cs + dz * sn, cz - dx * sn + dz * cs)
-
-        p00 = rot(-hx, -hz); p10 = rot(hx, -hz); p11 = rot(hx, hz); p01 = rot(-hx, hz)
-        b00 = self._v((p00[0], y0, p00[1]), r0); b10 = self._v((p10[0], y0, p10[1]), r0)
-        b11 = self._v((p11[0], y0, p11[1]), r0); b01 = self._v((p01[0], y0, p01[1]), r0)
-        t00 = self._v((p00[0], y1, p00[1]), r1); t10 = self._v((p10[0], y1, p10[1]), r1)
-        t11 = self._v((p11[0], y1, p11[1]), r1); t01 = self._v((p01[0], y1, p01[1]), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
-
-    def loft_rings(self, rings_xyz, hex_c, shade=1.0, cap_top=True, cap_bot=False, smooth=False):
-        """Loft a sequence of closed rings (each ring = list of (x, y, z) of same length N).
-        Automatically ensures outward-facing normals (CCW in Blender XY when viewed from +Z)."""
-        if len(rings_xyz) < 2:
-            return
-        n = len(rings_xyz[0])
-        # Check winding on first ring
-        r_chk = rings_xyz[0]
-        area2 = sum(r_chk[i][0] * r_chk[(i + 1) % n][2] - r_chk[(i + 1) % n][0] * r_chk[i][2] for i in range(n))
-        flip = area2 > 0
-        v_rings = []
-        nr = len(rings_xyz)
-        for ri, ring in enumerate(rings_xyz):
-            t = ri / max(1, nr - 1)
-            c = hex_rgb(hex_c, shade * (0.93 + 0.11 * t))
-            rgba = (c[0], c[1], c[2], 1.0)
-            pts = list(reversed(ring)) if flip else ring
-            v_rings.append([self._v(pt, rgba) for pt in pts])
-        for ri in range(nr - 1):
-            a, b = v_rings[ri], v_rings[ri + 1]
-            for i in range(n):
-                j = (i + 1) % n
-                try:
-                    self.bm.faces.new((a[i], a[j], b[j], b[i])).smooth = smooth
-                except ValueError:
-                    pass
-        if cap_top:
-            try:
-                self.bm.faces.new(v_rings[-1]).smooth = False
-            except ValueError:
-                pass
-        if cap_bot:
-            try:
-                self.bm.faces.new(list(reversed(v_rings[0]))).smooth = False
-            except ValueError:
-                pass
-
-    def poly_prism(self, pts_xz, y0, h, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        r0 = [(x, y0, z) for (x, z) in pts_xz]
-        r1 = [(x, y0 + h, z) for (x, z) in pts_xz]
-        self.loft_rings([r0, r1], hex_c, shade, cap_top=cap_top, cap_bot=cap_bot)
-
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        color_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-        vert_cols = [None] * len(self.bm.verts)
-        self.bm.verts.ensure_lookup_table()
-        for idx, v in enumerate(self.bm.verts):
-            vert_cols[idx] = self.vcols.get(v, (1.0, 1.0, 1.0, 1.0))
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                vi = mesh.loops[li].vertex_index
-                color_attr.data[li].color = vert_cols[vi]
-        self.bm.free()
-
-        mat = bpy.data.materials.new(self.name)
-        mat.use_nodes = True
-        nt = mat.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        vcol = nt.nodes.new("ShaderNodeVertexColor")
-        vcol.layer_name = "Color"
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        if self.emissive_rgb and self.emissive_strength > 0.0:
-            bsdf.inputs["Emission Color"].default_value = (*self.emissive_rgb, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-        mesh.materials.append(mat)
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
+    def object(self):
+        m = bpy.data.meshes.new(self.name)
+        m.from_pydata(self.v, [], self.f)
+        a = m.color_attributes.new(name='Color', type='BYTE_COLOR', domain='CORNER')
+        for p, c in zip(m.polygons, self.c):
+            for l in p.loop_indices:
+                a.data[l].color = c
+        t = bpy.data.materials.new(self.name)
+        t.use_nodes = True
+        t.use_backface_culling = True
+        n = t.node_tree
+        b = n.nodes['Principled BSDF']
+        b.inputs['Roughness'].default_value = self.rough
+        b.inputs['Metallic'].default_value = self.metal
+        if self.glow:
+            b.inputs['Emission Color'].default_value = (*self.glow, 1)
+            b.inputs['Emission Strength'].default_value = self.power
+        k = n.nodes.new('ShaderNodeVertexColor')
+        k.layer_name = 'Color'
+        n.links.new(k.outputs['Color'], b.inputs['Base Color'])
+        m.materials.append(t)
+        o = bpy.data.objects.new(self.name, m)
+        bpy.context.collection.objects.link(o)
+        return o
 
 
-def organic_sail_ring(cx, cz, rx, rz, y_base, slope_x, slope_z, twist, n_seg=18, pinch=0.0):
-    """Organic Sarang Church lens/teardrop curved ring in (x, y, z)."""
-    ring = []
-    for i in range(n_seg):
-        a = 2.0 * math.pi * i / n_seg
-        ca, sa = math.cos(a), math.sin(a)
-        # Subtle organic almond/sail shaping (pinch widens Banpo-daero +X curve & streamlines ends)
-        ex = rx * ca * (1.0 + pinch * sa)
-        ez = rz * sa * (1.0 + 0.08 * ca)
-        # Slight organic twist with height
-        ct, st = math.cos(twist), math.sin(twist)
-        lx = cx + ex * ct - ez * st
-        lz = cz + ex * st + ez * ct
-        ly = y_base + slope_x * ca + slope_z * sa
-        ring.append((lx, ly, lz))
-    return ring
-
-
-def build_sail_tower(white, glass, steel, glow, cross_glow, cx, cz, rx, rz, y0, h_max, slope_x, slope_z, n_louvers, is_south=False):
-    """Build one sweeping curved organic glass & white-steel Sarang Church sail tower."""
-    n_seg = 14
-    glass_rings = []
-    n_v = 5
-    for vi in range(n_v):
-        t = vi / (n_v - 1)
-        s = 0.96 + 0.06 * math.sin(t * math.pi) - 0.08 * (t ** 1.8)
-        yb = y0 + t * h_max
-        sx_t = slope_x * (t ** 1.35)
-        sz_t = slope_z * (t ** 1.35)
-        tw = (0.06 if is_south else -0.05) * math.sin(t * math.pi)
-        glass_rings.append(organic_sail_ring(cx, cz, rx * s, rz * s, yb, sx_t, sz_t, tw, n_seg=n_seg, pinch=0.06))
-    glass.loft_rings(glass_rings, GLASS_BLUE if is_south else GLASS_SILVER, 1.02, cap_top=True, cap_bot=False)
-
-    for li in range(n_louvers):
-        t = (li + 0.5) / n_louvers
-        if t > 0.94:
-            continue
-        s = 0.96 + 0.06 * math.sin(t * math.pi) - 0.08 * (t ** 1.8)
-        yb = y0 + t * h_max
-        sx_t = slope_x * (t ** 1.35)
-        sz_t = slope_z * (t ** 1.35)
-        tw = (0.06 if is_south else -0.05) * math.sin(t * math.pi)
-        r_bot = organic_sail_ring(cx, cz, rx * s + 0.65, rz * s + 0.65, yb - 0.55, sx_t, sz_t, tw, n_seg=n_seg, pinch=0.06)
-        r_top = organic_sail_ring(cx, cz, rx * s + 0.72, rz * s + 0.72, yb + 0.55, sx_t, sz_t, tw, n_seg=n_seg, pinch=0.06)
-        white.loft_rings([r_bot, r_top], WHITE_LOUVER if li % 2 == 0 else WHITE_SAIL, 1.02, cap_top=False, cap_bot=False)
-        if li % 2 == 0 or (is_south and li in (1, 5, 9)):
-            g_bot = organic_sail_ring(cx, cz, rx * s + 0.18, rz * s + 0.18, yb + 0.75, sx_t, sz_t, tw, n_seg=n_seg, pinch=0.06)
-            g_top = organic_sail_ring(cx, cz, rx * s + 0.18, rz * s + 0.18, yb + 2.55, sx_t, sz_t, tw, n_seg=n_seg, pinch=0.06)
-            glow.loft_rings([g_bot, g_top], DAY_GLOW_GLASS, 0.98 + 0.05 * (li % 2), cap_top=False, cap_bot=False)
-
-    c_bot = organic_sail_ring(cx, cz, rx * 0.90 + 0.85, rz * 0.90 + 0.85, y0 + h_max - 2.6, slope_x, slope_z, 0.0, n_seg=n_seg, pinch=0.06)
-    c_top = organic_sail_ring(cx, cz, rx * 0.88 + 0.95, rz * 0.88 + 0.95, y0 + h_max + 1.4, slope_x * 1.06, slope_z * 1.06, 0.0, n_seg=n_seg, pinch=0.06)
-    white.loft_rings([c_bot, c_top], WHITE_PARAPET, 1.06, cap_top=True, cap_bot=False)
-    cg_bot = organic_sail_ring(cx, cz, rx * 0.90 + 1.02, rz * 0.90 + 1.02, y0 + h_max - 1.2, slope_x, slope_z, 0.0, n_seg=n_seg, pinch=0.06)
-    cg_top = organic_sail_ring(cx, cz, rx * 0.90 + 1.02, rz * 0.90 + 1.02, y0 + h_max - 0.35, slope_x, slope_z, 0.0, n_seg=n_seg, pinch=0.06)
-    cross_glow.loft_rings([cg_bot, cg_top], DAY_CROSS_WHITE, 1.02, cap_top=False, cap_bot=False)
-
-    for rib_i in range(0, n_seg, 3):
-        pts_bot = glass_rings[0][rib_i]
-        pts_top = glass_rings[-1][rib_i]
-        mx = (pts_bot[0] + pts_top[0]) * 0.5
-        mz = (pts_bot[2] + pts_top[2]) * 0.5
-        dx, dz = mx - cx, mz - cz
-        dl = math.hypot(dx, dz) or 1.0
-        ox, oz = dx / dl * 0.55, dz / dl * 0.55
-        steel.box(mx + ox, y0, mz + oz, 0.85, pts_top[1] - y0, 0.85, STEEL_SILVER, 1.04, cap_top=False)
-
-
-def build_sarang_church(white, glass, granite, steel, glow, cross_glow):
-    site_poly = [
-        (-21.6, -44.5),
-        (8.0, -44.5),
-        (21.6, -34.0),
-        (21.6, 46.0),
-        (-21.6, 46.0),
-    ]
-    granite.poly_prism(site_poly, SKIRT_Y, 0.8 - SKIRT_Y, GRANITE_SKIRT, 0.98)
-
-    granite.box(0.0, 0.8, 0.0, 42.4, 0.35, 24.0, GRANITE_PLAZA, 1.02, cap_top=True)
-    for si in range(4):
-        step_x = 12.2 + si * 2.2
-        step_y = 0.85 + (3 - si) * 0.38
-        granite.box(step_x, step_y, -1.5, 2.3, 0.40, 21.0 - si * 1.4, GRANITE_STEP if si % 2 == 0 else GRANITE_PLAZA, 1.02)
-
-    glass.box(-4.0, 1.1, -1.5, 28.0, 17.5, 24.0, GLASS_DEEP, 1.04, cap_top=True)
-    glow.box(-3.6, 2.0, -1.5, 28.4, 15.2, 21.6, DAY_GLOW_GLASS, 1.08, cap_top=False)
-    white.box(7.0, 15.6, -1.5, 25.0, 1.35, 20.5, WHITE_PARAPET, 1.06, cap_top=True, cap_bot=True)
-    steel.box(7.5, 14.8, -1.5, 24.2, 0.85, 19.6, STEEL_SILVER, 1.04, cap_top=False, cap_bot=True)
-    glow.box(8.5, 14.55, -1.5, 20.5, 0.25, 16.5, DAY_CROSS_WHITE, 1.04, cap_top=False)
-    for cz_col in (-9.5, -1.5, 6.5):
-        steel.box(17.6, 1.1, cz_col, 1.25, 14.2, 1.25, STEEL_SILVER, 1.05, cap_top=False)
-
-    steel.box(-5.5, 24.2, -1.5, 16.0, 0.95, 20.0, STEEL_MID, 1.04, cap_top=True, cap_bot=True)
-    steel.box(-5.5, 32.6, -1.5, 16.4, 0.95, 20.4, STEEL_MID, 1.05, cap_top=True, cap_bot=True)
-    glass.box(-5.5, 25.1, -1.5, 14.8, 7.5, 19.6, GLASS_SILVER, 1.08, cap_top=False)
-    glow.box(-5.5, 25.8, -1.5, 15.2, 6.0, 18.8, DAY_GLOW_GLASS, 1.06, cap_top=False)
-    white.box(2.0, 24.5, -1.5, 0.8, 8.8, 20.6, WHITE_LOUVER, 1.04, cap_top=False)
-
-    build_sail_tower(
-        white, glass, steel, glow, cross_glow,
-        cx=-2.2, cz=-26.5, rx=17.4, rz=15.0,
-        y0=1.0, h_max=44.0, slope_x=-2.4, slope_z=2.8,
-        n_louvers=8, is_south=False,
-    )
-
-    build_sail_tower(
-        white, glass, steel, glow, cross_glow,
-        cx=-1.2, cz=26.5, rx=19.2, rz=17.6,
-        y0=1.0, h_max=68.5, slope_x=3.8, slope_z=-2.2,
-        n_louvers=11, is_south=True,
-    )
-
-    cross_x = 17.6
-    cross_z = 26.5
-    steel.box(cross_x - 0.5, 53.5, cross_z, 0.8, 21.0, 1.6, STEEL_SILVER, 1.04, cap_top=True)
-    steel.box(cross_x - 0.5, 66.2, cross_z, 0.8, 1.6, 10.6, STEEL_SILVER, 1.04, cap_top=True)
-    cross_glow.box(cross_x + 0.1, 54.0, cross_z, 0.65, 20.5, 1.25, DAY_CROSS_WHITE, 1.12, cap_top=True)
-    cross_glow.box(cross_x + 0.1, 66.4, cross_z, 0.65, 1.25, 10.2, DAY_CROSS_WHITE, 1.12, cap_top=True)
-
-    nc_x, nc_z = 7.5, -39.2
-    steel.box(nc_x, 31.5, nc_z + 0.4, 1.2, 11.2, 0.6, STEEL_SILVER, 1.04, cap_top=True)
-    cross_glow.box(nc_x, 32.0, nc_z - 0.1, 0.95, 10.6, 0.55, DAY_CROSS_WHITE, 1.10, cap_top=True)
-    cross_glow.box(nc_x, 38.6, nc_z - 0.1, 5.8, 0.95, 0.55, DAY_CROSS_WHITE, 1.10, cap_top=True)
-
-
-def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    white      = BucketBuilder("White_Steel_Louvers_Sail", roughness=0.42, metallic=0.25)
-    glass      = BucketBuilder("Blue_Silver_Curtainwall",  roughness=0.12, metallic=0.72)
-    granite    = BucketBuilder("Dark_Granite_Plaza_Skirt", roughness=0.80, metallic=0.04)
-    steel      = BucketBuilder("Silver_Structural_Steel",  roughness=0.32, metallic=0.78)
-    glow       = BucketBuilder("Warm_Atrium_Glow",         roughness=0.22, metallic=0.06,
-                               emissive_rgb=(1.00, 0.84, 0.54), emissive_strength=2.20)
-    cross_glow = BucketBuilder("Night_Cross_Crown_Glow",   roughness=0.18, metallic=0.08,
-                               emissive_rgb=(1.00, 0.96, 0.86), emissive_strength=3.00)
-
-    build_sarang_church(white, glass, granite, steel, glow, cross_glow)
-
-    objs = [b.to_object() for b in (white, glass, granite, steel, glow, cross_glow)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[sarang-church] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
+def export(buckets, out):
+    n = sum(len(b.object().data.loop_triangles) or sum(len(f) - 2 for f in b.f) for b in buckets)
+    print(out, n, 'triangles', {b.name: sum(len(f) - 2 for f in b.f) for b in buckets})
     bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[sarang-church] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+        filepath=str(out), export_format='GLB', export_yup=True, export_normals=True,
+        export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+        export_texcoords=False, export_tangents=False, export_animations=False)
 
 
-if __name__ == "__main__":
-    main()
+def bez(a, c, b, n):
+    """Quadratic curve without its first point."""
+    return [tuple((1 - t) ** 2 * a[i] + 2 * t * (1 - t) * c[i] + t * t * b[i] for i in (0, 1))
+            for t in (k / n for k in range(1, n + 1))]
+
+
+def offset(P, d, closed=True):
+    """Move a line outwards by d (inwards if negative). Outlines run west side first, southwards."""
+    n, out = len(P), []
+    for i, p in enumerate(P):
+        N = []
+        for a, b in ((i - 1, i), (i, i + 1)):
+            if not closed and (a < 0 or b >= n):
+                continue
+            q, r = P[a % n], P[b % n]
+            L = math.dist(q, r)
+            N.append(((q[1] - r[1]) / L, (r[0] - q[0]) / L))
+        x, z = sum(k[0] for k in N), sum(k[1] for k in N)
+        L = math.hypot(x, z)
+        k = d / max(.45, (x * N[0][0] + z * N[0][1]) / L) / L
+        out.append((p[0] + x * k, p[1] + z * k))
+    return out
+
+
+def wall(B, P, y0, y1, col, s=1.0, closed=True, inside=False):
+    n = len(P)
+    for i in range(n if closed else n - 1):
+        a, b = P[i], P[(i + 1) % n]
+        q = [(a[0], y0, a[1]), (a[0], y1, a[1]), (b[0], y1, b[1]), (b[0], y0, b[1])]
+        B.poly(q[::-1] if not inside else q, col, s)
+
+
+def ledge(B, P, Q, y, col, up, s=1.0, closed=True):
+    """Flat strip between the line P and the line Q outside it."""
+    n = len(P)
+    for i in range(n if closed else n - 1):
+        j = (i + 1) % n
+        q = [(P[i][0], y, P[i][1]), (Q[i][0], y, Q[i][1]), (Q[j][0], y, Q[j][1]), (P[j][0], y, P[j][1])]
+        B.poly(q if up else q[::-1], col, s)
+
+
+def rim(B, P, y0, y1, thick, col, s=1.0, closed=True):
+    """Parapet with real thickness, standing on the line."""
+    Q = offset(P, -thick, closed)
+    wall(B, P, y0, y1, col, s, closed)
+    wall(B, Q, y0, y1, col, s * .9, closed, inside=True)
+    ledge(B, Q, P, y1, col, True, s * 1.04, closed)
+
+
+def along(P, step, closed=True):
+    """Points with outward normals every step metres, corners left free."""
+    n = len(P)
+    for i in range(n if closed else n - 1):
+        a, b = P[i], P[(i + 1) % n]
+        L = math.dist(a, b)
+        k = max(1, round(L / step))
+        ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        for j in range(k):
+            yield i, a[0] + ux * L * j / k, a[1] + uz * L * j / k, ux, uz, L / k
+
+
+def fin(B, x, z, ux, uz, y0, y1, w, d, col, s=1.0):
+    """Upright mullion: a face and two cheeks."""
+    nx, nz = -uz, ux
+    p = lambda a, o, y: (x + ux * a + nx * o, y, z + uz * a + nz * o)
+    h = w / 2
+    B.poly([p(h, d, y0), p(-h, d, y0), p(-h, d, y1), p(h, d, y1)][::-1], col, s)
+    B.poly([p(-h, 0, y0), p(-h, d, y0), p(-h, d, y1), p(-h, 0, y1)][::1], col, s * .8)
+    B.poly([p(h, d, y0), p(h, 0, y0), p(h, 0, y1), p(h, d, y1)][::1], col, s * .8)
+
+
+def tower(M, P, y0, floors, h, glass, band, shades, solid, rnd, base=5.6):
+    """Glass skin with a projecting band at every floor, mullions and lit rooms.
+    shades: sides with an extra sun blade. solid: sides with stone spandrels."""
+    skin, metal, glow = M['glass'], M['white'], M['glow']
+    n = len(P)
+    out, thin = offset(P, .55), offset(P, .4)
+    top = y0 + floors * h
+    for f in range(floors):
+        a = y0 + f * h
+        b = a + h
+        for i in range(n):
+            j = (i + 1) % n
+            if f % 2 == 0:
+                wall(skin, [P[i], P[j]], a, min(a + 2 * h, top), glass, .85 + .3 * rnd.random(), False)
+            e = [P[i], P[j]]
+            if i in solid:
+                wall(M['stone'], offset(e, .12, False), b - 2.3, b + .6 if f < floors - 1 else b, STONE, 1, False)
+                continue
+            o = [out[i], out[j]]
+            hi, lo = b + .25, b - .6
+            wall(metal, o, lo, hi, band, 1, False)
+            ledge(metal, e, o, lo, band, False, .72, False)
+            ledge(metal, e, o, hi, band, True, 1, False)
+            if i in shades and f:
+                t = [thin[i], thin[j]]
+                m = a + h * .53
+                wall(metal, t, m, m + .16, band, .94, False)
+    for i, x, z, ux, uz, step in along(P, 2.25):
+        if i in solid:
+            continue
+        fin(M['steel'], x, z, ux, uz, y0, top, .09, .2, STEEL)
+        for f in range(1, floors):
+            if rnd.random() < .17:
+                a = y0 + f * h
+                q = [(x + ux * .1, z + uz * .1), (x + ux * (step - .1), z + uz * (step - .1))]
+                wall(glow, offset(q, .04, False), a + .3, a + h - .65, glass, 1.05, False)
+    return top
+
+
+def doors(M, x, z, ux, uz, pairs, y, h=2.6):
+    """Row of double glass doors in a steel frame standing in front of the skin, with a canopy."""
+    w = 2.1 * pairs
+    st, gl = M['steel'], M['glow']
+    nx, nz = -uz, ux
+    P = lambda a, o: (x + ux * a + nx * o, z + uz * a + nz * o)
+    L = [P(-w / 2, .5), P(w / 2, .5)]
+    wall(gl, L, y, y + h, 0x4d6468, 1, False)
+    wall(st, [P(-w / 2, .56), P(w / 2, .56)], y + h, y + h + .35, DARK, 1, False)
+    for k in range(pairs * 2 + 1):
+        a = -w / 2 + k * 1.05
+        q = P(a, .5)
+        fin(st, q[0], q[1], ux, uz, y, y + h, .12 if k % 2 == 0 else .06, .1, DARK)
+        if k % 2:
+            for s in (-.13, .13):
+                q = P(a + s, .52)
+                fin(st, q[0], q[1], ux, uz, y + .75, y + 1.65, .04, .08, ALU, 1.2)
+    c = [P(-w / 2 - .9, .3), P(w / 2 + .9, .3), P(w / 2 + .9, 3.2), P(-w / 2 - .9, 3.2)]
+    y1 = y + h + .75
+    wall(M['white'], c[::-1], y1, y1 + .32, WHITE, .95)
+    M['white'].cap([c], y1 + .32, WHITE)
+    M['white'].cap([c], y1, WHITE, .7, up=False)
+    e = [P(-w / 2 - .4, 1.9), P(w / 2 + .4, 1.9), P(w / 2 + .4, 2.15), P(-w / 2 - .4, 2.15)]
+    gl.cap([e], y1 - .02, 0xb9b2a2, 1, up=False)
+    for a in (-w / 2 - .6, w / 2 + .6):
+        q = P(a, 2.9)
+        st.box(q[0] - .09, q[0] + .09, y, y1, q[1] - .09, q[1] + .09, STEEL, 1, 'tb')
+
+
+def bell_tower(M, cx, cz, y0):
+    """Brick and travertine clock tower with the cross. Height and clock are estimates."""
+    st, sl, lt = M['stone'], M['steel'], M['glow']
+    r, p, top = 1.75, .62, 55.0
+    st.box(cx - 2.3, cx + 2.3, y0, y0 + .5, cz - 2.3, cz + 2.3, TRAV, .8, 'b')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = cx + sx * (r - p / 2), cz + sz * (r - p / 2)
+            for k in range(5):
+                a = y0 + .5 + k * 10.8
+                st.box(x - p / 2, x + p / 2, a, a + 10.8, z - p / 2, z + p / 2, BRICK, .9 + .12 * ((k * 7 + sx + 2 * sz) % 3) / 2, 'tb')
+    i = r - .3
+    st.box(cx - i, cx + i, y0 + .5, 49, cz - i, cz + i, TRAV, .95, 'b')
+    for k in range(1, 10):
+        a = y0 + .5 + k * 5.4 - .2
+        st.box(cx - r - .06, cx + r + .06, a, a + .4, cz - r - .06, cz + r + .06, TRAV, 1.08)
+    # slots, clock faces and gate panels on four sides
+    for q in range(4):
+        c, s = ((1, 0), (0, 1), (-1, 0), (0, -1))[q]
+        def pt(a, o, y):
+            return (cx + c * o - s * a, y, cz + s * o + c * a)
+        def face(B, a0, a1, b0, b1, o, col, sh=1.0):
+            B.poly([pt(a1, o, b0), pt(a0, o, b0), pt(a0, o, b1), pt(a1, o, b1)], col, sh)
+        for k in range(1, 8):
+            face(M['glass'], -.28, .28, y0 + 1.3 + k * 5.4, y0 + 4.9 + k * 5.4, i + .02, DARK)
+        face(sl, -1.0, 1.0, y0 + .5, y0 + 4.6, i + .06, ALU, .8)
+        for k in range(5):
+            face(sl, -.88, .88, y0 + .8 + k * .75, y0 + 1.3 + k * .75, i + .09, ALU, 1.15 if k % 2 else .95)
+        face(sl, -.03, .03, y0 + .5, y0 + 4.6, i + .12, DARK)
+        yc, R = 46.3, 1.35
+        ring = [(R * math.sin(t * math.pi / 8), R * math.cos(t * math.pi / 8)) for t in range(16)]
+        lt.poly([pt(-a, r + .1, yc + b) for a, b in ring][::-1], 0xd6d1c4)
+        st.poly([pt(-a * 1.13, r + .08, yc + b * 1.13) for a, b in ring][::-1], DARK)
+        for t in range(12):
+            a, b = math.sin(t * math.pi / 6), math.cos(t * math.pi / 6)
+            u, v = b * .05, -a * .05
+            st.poly([pt(-(a * f + g * u), r + .12, yc + b * f + g * v) for f, g in ((1.0, 1), (1.0, -1), (1.25, -1), (1.25, 1))][::-1], DARK)
+        for a, b, L in ((-.87, .5, .75), (.5, .87, 1.0)):
+            u, v = b * .06, -a * .06
+            st.poly([pt(-(a * f + g * u), r + .14, yc + b * f + g * v) for f, g in ((-.15, 1), (-.15, -1), (L, -1), (L, 1))][::-1], DARK)
+    # open belfry, cap, cross
+    st.box(cx - .75, cx + .75, 49.8, 51.0, cz - .75, cz + .75, 0x7a6233, .9)
+    st.box(cx - r - .15, cx + r + .15, top, top + .5, cz - r - .15, cz + r + .15, TRAV, 1.05)
+    sl.box(cx - .16, cx + .16, top + .5, top + 6.6, cz - .16, cz + .16, ALU, 1.1, 'b')
+    sl.box(cx - .14, cx + .14, top + 4.0, top + 4.32, cz - 1.5, cz + 1.5, ALU, 1.1)
+    for s in (-1, 1):
+        x = cx + s * .19
+        for z0, z1, a, b in ((-.1, .1, .6, 6.5), (-1.42, 1.42, 4.06, 4.26)):
+            q = [(x, top + a, cz + z1), (x, top + a, cz + z0), (x, top + b, cz + z0), (x, top + b, cz + z1)]
+            M['cross'].poly(q if s > 0 else q[::-1], 0xdadcda)
+
+
+def door(M, P, near, pairs, y):
+    """Doors on the side of the outline P that passes closest to a point."""
+    a, b = min(zip(P, P[1:]), key=lambda e: math.dist(((e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2), near))
+    L = math.dist(a, b)
+    doors(M, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / L, (b[1] - a[1]) / L, pairs, y)
+
+
+def tree_ring(S, x, z, y):
+    """Stone ring for a street tree. The game plants its own trees there (treePts)."""
+    S.box(x - .9, x + .9, y, y + .35, z - .9, z + .9, TRAV, .85, 'bt')
+    S.cap([[(x - .9, z - .9), (x - .9, z + .9), (x + .9, z + .9), (x + .9, z - .9)]], y + .35, 0x54493c)
+
+
+Y0, YW, YS = .8, 2.35, -1.6         # court, court along the link, forecourt of the south building
+SITE = [(-22.3, -48), (-22.3, 50.4), (5, 50.4), (5, 40), (19.5, 40), (19.5, -39), (8, -52)]
+APRON = [(2, 44), (2, 99.4), (13, 99.4), (21.8, 93), (21.8, 44)]
+# outlines, west side first and southwards
+NO = [(-22.2, -47.3), (-22.2, -17.6), (-13.4, -16.8)] + bez((-13.4, -16.8), (-8.5, -27.5), (1, -22.2), 5)
+NO += bez((1, -22.2), (8.6, -29), (6.2, -39), 4) + bez((6.2, -39), (1.5, -51.6), (-11, -51.6), 4)
+SO = [(-22.8, 42.2), (-22.8, 84.6), (-2.7, 96.8)] + bez((-2.7, 96.8), (19.5, 100), (18.4, 82), 6)
+SO += bez((18.4, 82), (16.8, 63), (6.3, 40.2), 4) + bez((6.3, 40.2), (-8.5, 57.5), (-19.5, 42.2), 6)
+LINK = [(-21.4, -17.2), (-21.4, 42.2), (-14.6, 45)] + bez((-14.6, 45), (-11, 14), (-13.4, -16.8), 6)
+RY = .379
+TREES = [(16.2, 14.5), (16.2, 21), (16.2, 27.5), (16.2, 34), (19.8, 54), (20.3, 62), (20.6, 88), (13, -30), (14.5, -23)]
+
+HEIGHTS = (8.2, 8.8, 8.4, 9.2, 6.8, 7.4, 7.2, 7.6, 7.2)     # they stand on the terrain, up to 2 m below the paving
+
+
+def level(z):
+    return YS if z > 44 else Y0
+
+
+def collisions():
+    tidy = lambda P: [[round(x, 2), round(z, 2)] for x, z in P]
+    out = [{'pts': tidy(NO), 'h': 48.5}, {'pts': tidy(SO), 'h': 75}, {'pts': tidy(LINK), 'h': 20}]
+    out += [[13.1, 17.7, -8.6, -4, 62]]
+    out += [[16.7, 18.1, a, b, 1.8] for a, b in PLANTERS]
+    out += [[19.5, 19.9, 39.6, 45, 1.3], [19.3, 22.6, -20.4, -20, 1.25], [19.3, 22.6, -10, -9.6, 1.25]]
+    out += [[x - .3, x + .3, z - .3, z + .3, round(level(z) + 4, 2)] for x, z in TREES]
+    return out
+
+
+def world(P):
+    c, s = math.cos(RY), math.sin(RY)
+    return [[round(x * c + z * s, 2), round(-x * s + z * c, 2)] for x, z in P]
+
+
+def surfaces():
+    """Walking surfaces: polygons turned to world axes, height as a plane where they slope."""
+    flat = lambda P, y: {'pts': world(P), 'h': y, 'slope': [y, 0, 0]}
+
+    def ramp(P, p0, y, gx, gz):
+        """y at p0, gx and gz the rise a metre along the local axes."""
+        c, s = math.cos(RY), math.sin(RY)
+        x0, z0 = world([p0])[0]
+        return {'pts': world(P), 'slope': [y, round(gz * c - gx * s, 5), -z0, round(gx * c + gz * s, 5), -x0]}
+    r = lambda a, b, c, d: [(a, c), (b, c), (b, d), (a, d)]
+    return [flat(SITE, Y0), flat(r(-16, -9, -24, 48), YW), flat(APRON, YS),
+            ramp(r(-9, 0, -24, 48), (0, 0), Y0, (Y0 - YW) / 9, 0),
+            ramp(r(6, 19.5, 39.9, 44.8), (0, 40), Y0, 0, (YS - Y0) / 4.8),
+            ramp(r(19.4, 22.45, -20, -10), (19.5, 0), Y0, -.2 / .42, 0)]
+
+
+PLANTERS = ((-2.6, 2.4), (4.6, 9.6), (13, 22.5), (26, 35.5))
+
+
+def build(out):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    rnd = random.Random(58)
+    warm = (1, .84, .54)
+    M = {'white': Bucket('White_Steel_Louvers_Sail', .5, .12),
+         'glass': Bucket('Blue_Silver_Curtainwall', .14, .45),
+         'stone': Bucket('Dark_Granite_Plaza_Skirt', .85, .02),
+         'steel': Bucket('Silver_Structural_Steel', .42, .55),
+         'glow': Bucket('Warm_Atrium_Glow', .16, .4, warm, 2.2),
+         'cross': Bucket('Night_Cross_Crown_Glow', .3, .1, (1, .96, .86), 3)}
+    W, G, S, T, L = (M[k] for k in ('white', 'glass', 'stone', 'steel', 'glow'))
+
+    # ground: paving with joints on deep skirts, because the site slopes
+    wall(S, SITE, -4, Y0, SKIRT)
+    S.cap([SITE], Y0, PAVE)
+    y0 = Y0
+    for z in range(-20, 48, 4):
+        S.box(.1, 19.5, y0, y0 + .015, z - .12, z + .12, PAVE2, .8, 'nsewb')
+    # the court rises towards the link
+    for i, z in enumerate(range(-24, 48, 4)):
+        s = 1 if i % 2 else .95
+        S.poly([(-16, YW, z), (-16, YW, z + 4), (-9, YW, z + 4), (-9, YW, z)], PAVE, s)
+        S.poly([(-9, YW, z), (-9, YW, z + 4), (0, y0, z + 4), (0, y0, z)], PAVE, s)
+    # lower forecourt of the south building, with steps up to the court
+    wall(S, APRON, -6, YS, SKIRT)
+    S.cap([APRON], YS, PAVE, .97)
+    for z in range(50, 98, 4):
+        S.box(16, 21.8, YS, YS + .015, z - .12, z + .12, PAVE2, .8, 'nsewb')
+    n = 14
+    for k in range(n):
+        z, y = 40 + 4.8 * k / n, y0 - (y0 - YS) * (k + 1) / n
+        S.box(6, 19.5, YS - .2 if k == n - 1 else y - .2, y, z, z + 4.8 / n, TRAV, .9 + .06 * (k % 2), 'nwb')
+    S.box(19.5, 19.9, YS - .5, y0 + .5, 39.6, 45, TRAV, .9, 'b')
+    for k in range(7):
+        y = y0 - .2 * (k + 1)
+        S.box(19.5, 19.5 + .42 * (k + 1), y - .2, y, -20, -10, TRAV, .9 + .06 * (k % 2), 'wb')
+    for z in (-20.4, -10):
+        S.box(19.3, 22.6, -2.5, y0 + .45, z, z + .4, TRAV, .9, 'b')
+
+    no, so = NO, SO
+    no_top = tower(M, no, y0, 8, 5.25, TEAL, WHITE, (), (0, 1), rnd)
+    so_top = tower(M, so, y0, 14, 4.5, SLATE, CREAM, range(1, 11), (0,), rnd)
+
+    # stone foot below the court level
+    wall(S, offset(so, .06), -7.5, y0, STONE, .8)
+    wall(S, offset(no, .06), -2, y0, STONE, .8)
+
+    # low curved link on the west side of the court
+    lk = LINK
+    lt = 19.0
+    Lk = lk[2:]
+    wall(G, lk, y0, lt, TEAL, .9)
+    for y in (5.6, 10.1, 14.6, lt):
+        o = offset(Lk, .5, False)
+        wall(W, o, y - .5, y + .3, WHITE, .97, False)
+        ledge(W, Lk, o, y - .5, WHITE, False, .7, False)
+        ledge(W, Lk, o, y + .3, WHITE, True, 1, False)
+    for i, x, z, ux, uz, step in along(Lk, 1.9, False):
+        fin(T, x, z, ux, uz, y0, lt, .09, .2, STEEL)
+        for a in (5.9, 10.4):
+            if rnd.random() < .3:
+                q = [(x + ux * .1, z + uz * .1), (x + ux * (step - .1), z + uz * (step - .1))]
+                wall(L, offset(q, .04, False), a, a + 3.6, TEAL, 1.05, False)
+    wall(S, offset(lk[:2], .06, False), 5, lt + .9, STONE, 1, False)
+    for z in (-13, -7.5, -2, 3.5, 9, 14.5, 20, 25.5, 31, 36.5):
+        for a in (6.2, 10.7, 15.2):
+            G.box(-21.5, -21.4, a, a + 2.4, z, z + 2.4, DARK, 1.2, 'nsetb')
+    S.box(-21.46, -21.1, lt, lt + .9, -17.2, 42.2, STONE, 1, 'nswb')
+    S.cap([lk], lt, DECK)
+    for x, za, zb in ((-22.8, 42.2, 84.6), (-22.2, -47.3, -17.6)):
+        for k in range(1, 5):
+            z = za + (zb - za) * k / 5
+            fin(S, x - .12, z, 0, 1, y0, so_top if x < -22.5 else no_top, .7, .3, STONE, .95)
+    rim(T, offset(Lk, .4, False), lt + .3, lt + 1.1, .06, 0x7f9a98, 1, False)
+
+    # north roof: white plate with an oval opening above a planted terrace
+    S.cap([no], no_top, ROOF)
+    pent = offset(no, -2.6)
+    wall(G, pent, no_top, 46.9, TEAL, .8)
+    for i, x, z, ux, uz, step in along(pent, 4):
+        fin(T, x, z, ux, uz, no_top, 46.9, .14, .2, ALU)
+    oval = [(-1 + 5.6 * math.cos(t * math.pi / 8) + .6 * math.sin(t * math.pi / 8),
+             -37.4 + 8.2 * math.sin(t * math.pi / 8)) for t in range(16)]
+    pl = offset(no, .5)
+    slot = [(-21.4, -45.6), (-21.4, -20), (-16.2, -20), (-16.2, -45.6)]
+    W.cap([pl, oval, slot], 48.2, WHITE, 1.02)
+    W.cap([pl, oval], 46.9, WHITE, .7, up=False)
+    wall(W, pl, 46.9, 48.2, WHITE)
+    a = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(oval, oval[1:] + oval[:1]))
+    b = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pl, pl[1:] + pl[:1]))
+    ov = oval if a * b > 0 else oval[::-1]
+    wall(W, ov, 44.8, 48.2, WHITE, .9, inside=True)
+    W.cap([oval], 44.8, GREEN, 1.0)
+    wall(S, slot, 47.4, 48.2, PLANT, .8, inside=True)
+    S.cap([slot], 47.4, PLANT, .75)
+    for k in range(4):
+        z = -42.4 + k * 6.4
+        T.box(-20.6, -17, 47.4, 48.1, z - 2.4, z + 2.4, PLANT, 1.25, 'b')
+    for z in (-41.5, -33, -25):
+        W.box(-16.2, -8.2, 48.2, 48.5, z - .2, z + .2, WHITE, .9, 'b')
+
+    # south roof: deck terrace, crescent glass penthouse, rim bands, chillers
+    S.cap([so], so_top, DECK, .95)
+    edge = so[2:12 + 1]
+    for y in (so_top + .9, so_top + 2.9, so_top + 4.9):
+        o = offset(edge, .45, False)
+        wall(W, o, y, y + .7, CREAM, 1, False)
+        ledge(W, edge, o, y + .7, CREAM, True, 1, False)
+        wall(W, edge, y, y + .7, CREAM, .85, False, inside=True)
+    for i, x, z, ux, uz, step in along(edge, 3.5, False):
+        fin(T, x, z, ux, uz, so_top, so_top + 5.55, .16, .12, STEEL)
+    rim(T, so[12:] + [so[0]], so_top, so_top + 1.15, .08, 0x7f9a98, 1, False)
+    rim(S, so[0:3], so_top, so_top + 1.3, .35, STONE, 1, False)
+    cres = [(-8.2, 89)] + bez((-8.2, 89), (14.4, 95.5), (13.4, 77), 6) + bez((13.4, 77), (12, 66), (8, 58.6), 3)
+    cres += bez((8, 58.6), (-9.5, 70), (-8.2, 89), 6)[:-1]
+    wall(G, cres, so_top, 71.6, TEAL, 1.05)
+    for i, x, z, ux, uz, step in along(cres, 2.4):
+        fin(T, x, z, ux, uz, so_top, 71.6, .1, .18, ALU)
+    rim(W, offset(cres, .35), 71.4, 75, .5, WHITE)
+    W.cap([offset(cres, .35)], 71.4, WHITE, .6, up=False)
+    S.cap([cres], 72.0, ROOF)
+    W.box(-3.4, 6.4, 72, 74.8, 77.5, 87, 0x9d9f9c, 1, 'b')
+    for k in range(4):
+        T.box(-2.7 + k * 2.2, -1 + k * 2.2, 74.8, 74.95, 78.3, 82, PLANT, .8, 'b')
+    for k in range(7):
+        t = .12 + k * .125
+        x, z = (-1 * (1 - t) ** 2 + 2 * t * (1 - t) * 17 + t * t * 16.2, 94.2 * (1 - t) ** 2 + 2 * t * (1 - t) * 96.6 + t * t * 80)
+        T.box(x - .75, x + .75, so_top + .3, so_top + 2.6, z - .7, z + .7, 0xd5d7d5, 1, 'b')
+    T.box(-22, -14.4, so_top, so_top + 3.2, 59.6, 82.6, PLANT, 1, 'b')
+    for k in range(3):
+        T.box(-21.4, -15, so_top + 3.2, so_top + 3.35, 60.4 + k * 7.4, 67 + k * 7.4, 0x30363a, 1, 'b')
+    S.box(-22, -15.4, so_top, so_top + 4.4, 46, 53, STONE, 1, 'b')
+
+    # court: rooflight over the sanctuary below, planters and rail toward Banpo-daero, entrances
+    ell = lambda r1, r2: [(3.4 + r1 * math.cos(-t * math.pi / 10), 1.2 + r2 * math.sin(-t * math.pi / 10)) for t in range(20)]
+    rim(S, ell(6.2, 4.4), y0, y0 + .55, .55, TRAV)
+    L.cap([ell(5.65, 3.86)], y0 + .4, 0x4d6468)
+    for k in range(-2, 3):
+        d = 3.86 * math.sqrt(1 - (k * 1.9 / 5.65) ** 2)
+        T.box(3.4 + k * 1.9 - .06, 3.4 + k * 1.9 + .06, y0 + .4, y0 + .5, 1.2 - d, 1.2 + d, ALU, 1, 'nsb')
+    for z0, z1 in PLANTERS:
+        S.box(16.7, 18.1, y0, y0 + .6, z0, z1, TRAV, .95, 'b')
+        x = z0 + .3
+        while x < z1 - .4:
+            h = .55 + .35 * rnd.random()
+            S.box(16.9, 17.9, y0 + .6, y0 + .6 + h, x, x + .92, GREEN, .8 + .4 * rnd.random(), 'b')
+            x += .92
+    # glass rail along the street, open at the steps
+    for za, zb in ((-9.6, 39.6), (-38.6, -20.4)):
+        wall(G, [(19.4, zb), (19.4, za)], y0, y0 + 1.1, 0x6f8c8b, 1, False)
+        wall(G, [(19.3, za), (19.3, zb)], y0, y0 + 1.1, 0x6f8c8b, 1, False)
+        T.box(19.27, 19.43, y0 + 1.1, y0 + 1.18, za, zb, ALU, 1.1, 'ns')
+    for x, z in TREES:
+        tree_ring(S, x, z, level(z))
+    for z in (15, 24, 33):
+        S.box(5, 5.6, y0, y0 + .45, z, z + 4, TRAV, .95, 'b')
+    bell_tower(M, 15.4, -6.3, y0)
+    door(M, no, (1, -23), 1, y0)
+    door(M, no, (8, -33), 1, y0)
+    door(M, LINK[2:], (-12, 14), 2, YW)
+    door(M, so, (2, 45), 1, y0)
+    door(M, so, (15, 62), 2, YS)
+    door(M, so, (17.6, 86), 1, YS)
+    export(M.values(), out)
+
+
+if __name__ == '__main__':
+    if '--meta' in sys.argv:
+        print(json.dumps({'coll': collisions(), 'plat': surfaces(), 'trees': 'zelk',
+                          'treePts': [[*world([p])[0], h] for p, h in zip(TREES, HEIGHTS)]}))
+        sys.exit()
+    export_hero(build, 'sarang-church')

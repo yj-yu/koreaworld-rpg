@@ -1,0 +1,19 @@
+{
+  "id": "dangjin-sapgyoho-wheel",
+  "kind": "landmark",
+  "name": "Sapgyoho Ferris Wheel (삽교호 대관람차)",
+  "files": [
+    "models/heroes/dangjin-sapgyoho-wheel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.822192,
+    36.889616
+  ],
+  "notes": "Static wheel. Position, heading and span compared with satellite imagery: the stand has its feet about 27 m apart at the southern edge of the amusement park, 40 m south of the earlier guess, the rim measures about 55 to 59 m across and lies nearly east to west, with coloured spokes and a white fan round the hub. Documented: large wheel of the amusement park at Sapgyocheon 3-gil 15, retro and many coloured (https://www.ktriptips.com/kor/tourspot/2718545), LED lights that change colour, rice fields on one side and the sea with Seohae Bridge on the other (https://brunch.co.kr/@qrssa/5050). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=eca19f4e-c68f-479b-8c07-4a5a443736c0, a night view), which confirm four stout round legs painted green, red and yellow from the foot up with ties and bracing, several rings with lattice between the spokes, a pointed truss over every box cabin, coloured lamps on the spokes with a white glow at the hub, and a yellow ticket sign with red letters. No published height or cabin count was found, so the 60 m height, 36 cabins, sizes of the members, boarding deck, booth and exact colours are estimates. The changing light is shown as one steady glow."
+}
