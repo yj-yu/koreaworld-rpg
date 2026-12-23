@@ -124,6 +124,7 @@ for (const path of ['public/npc/npc.js','public/npc/npc-places.js','public/npc/i
 }
 assert.ok(names(['src/traffic/index.js']).includes('traffic-snu.mjs'));
 assert.ok(names(['src/traffic/index.js']).includes('traffic-fork-clearance.mjs'));
+assert.ok(names(['public/npc/commute-worker.js']).includes('commute-transit.mjs'));
 for (const source of ['src/traffic/index.js', 'src/traffic/bus-display.js'])
   assert.ok(names([source]).includes('bus-display.mjs'));
 for (const path of ['src/street-props.js', 'src/instance-prefix.js', 'public/props/ktx-forecourts.js', 'public/props/shop-fronts.js']) {

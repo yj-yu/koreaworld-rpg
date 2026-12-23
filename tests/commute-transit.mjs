@@ -201,6 +201,36 @@ for (const {ends, b} of rider) {
 }
 assert.ok(modes.some(v => v.includes('rail')), 'bus to metro connection');
 
+// Exercise the worker entry point with the same messages as the game. At
+// 00:10 on Saturday the last trains still use Friday's timetable. At 08:00
+// on that same date they use Saturday's. A bus request reuses the indexes.
+{
+  const fetch = globalThis.fetch, self = globalThis.self, replies = [], requests = [];
+  try {
+    globalThis.self = { postMessage: trip => replies.push(structuredClone(trip)) };
+    globalThis.fetch = async url => {
+      requests.push(url.href);
+      return { ok: true, json: async () => JSON.parse(readFileSync(url, 'utf8')) };
+    };
+    await import('../public/npc/commute-worker.js');
+    const date = Date.parse('2026-11-28T08:00:00+09:00');
+    const route = { from: stop(a), to: stop(z) };
+    for (const [pair, minute, day, mode] of [[route, 10, 1, 'rail'], [route, 480, 2, 'rail'], [rider[1].ends, 480, 2, 'bus']]) {
+      const data = { ...pair, minute, rain: false, date };
+      await globalThis.self.onmessage({ data });
+      const expected = plan({ ...data, day });
+      assert.ok(expected.legs.some(l => l.mode === mode));
+      assert.deepEqual(replies.splice(0), [expected]);
+    }
+    const files = ['subway-stations', 'seoul-bus-real', 'seoul-subway-real'];
+    assert.deepEqual(requests.sort(), files.map(f => new URL('../public/data/' + f + '.json', import.meta.url).href).sort());
+  } finally {
+    globalThis.fetch = fetch;
+    if (self === undefined) delete globalThis.self;
+    else globalThis.self = self;
+  }
+}
+
 // A trip can outlast the allotted commute. Follow its actual stop sequence
 // across later activities without shifting those activities or inventing a
 // trip on a cold start. Another departure supersedes the cached one.
