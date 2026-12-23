@@ -51,20 +51,25 @@ export function admit(pr, runs, labelled) {
 }
 
 // Until the game holds an even 60 fps, a change to what players run says what it adds, and may add only a little.
-const most = { draws: 2, triangles: 20e3, ms: 0.1, MB: 2 };
+// What is drawn only for a player inside a vehicle or room, or right beside it, has its own `Inside cost:` line and limit.
+const most = { draws: 2, triangles: 20e3, ms: 0.1, MB: 2 }, mostInside = { draws: 15, triangles: 200e3, ms: 0.1, MB: 6 };
 export function tooCostly(body, files) {
   if (!files.some(f => /^(?:src|public|data\/shaders)\//.test(f) && !f.startsWith('public/i18n/'))) return null;
-  const line = /^[\s>*_-]*(?:cost|비용)[*_]*[ \t]*:[*_]*[ \t]*(\S.*)$/im.exec((body || '').replace(/<!--.*?-->/gs, ''))?.[1];
+  const text = (body || '').replace(/<!--.*?-->/gs, ''), line = /^[\s>*_-]*(?:cost|비용)[*_]*[ \t]*:[*_]*[ \t]*(\S.*)$/im.exec(text)?.[1];
+  const inside = /^[\s>*_-]*(?:inside cost|내부 비용)[*_]*[ \t]*:[*_]*[ \t]*(\S.*)$/im.exec(text)?.[1];
   if (!line) return 'Its description has no `Cost:` line. Write `Cost: none`, or what you measured, such as `Cost: +1 draw, +5k triangles, +0.05 ms, +1 MB`.';
+  return overLimit(line, most, 'Cost') || (inside ? overLimit(inside, mostInside, 'Inside cost') : null);
+}
+function overLimit(line, most, name) {
   const found = [...line.matchAll(/([+-]?)\s*(\d[\d,]*(?:\.\d+)?)\s*([kM]?)\s*(draws?|triangles?|tris?|ms|MB)\b/gi)].map(([, sign, n, scale, unit]) => ({
     unit: /^d/i.test(unit) ? 'draws' : /^t/i.test(unit) ? 'triangles' : /^ms$/i.test(unit) ? 'ms' : 'MB',
     n: (sign === '-' ? -1 : 1) * +n.replace(/,/g, '') * (scale === 'k' ? 1e3 : scale === 'M' ? 1e6 : 1) }));
-  if (!found.length) return /^(?:none|no |negligible|less|lower|없음|줄어)/i.test(line) ? null : 'Its `Cost:` line has neither `none` nor a number with draws, triangles, ms or MB.';
+  if (!found.length) return /^(?:none|no |negligible|less|lower|없음|줄어)/i.test(line) ? null : `Its \`${name}:\` line has neither \`none\` nor a number with draws, triangles, ms or MB.`;
   // What is saved here, or in a merged PR that the line names, counts against what is added.
   const sum = {};
   for (const { unit, n } of found) sum[unit] = (sum[unit] || 0) + n;
   const over = Object.entries(sum).filter(([unit, n]) => n > most[unit] + 1e-9);
-  return over.length ? `It adds ${over.map(([unit, n]) => +n.toFixed(3) + ' ' + unit).join(', ')}. Until the game runs at an even 60 fps the limit is ${Object.entries(most).map(e => e[1] + ' ' + e[0]).join(', ')}. Save as much here or name a merged PR that did, such as \`Cost: +5 draws, -6 draws (PR 749)\`.` : null;
+  return over.length ? `It adds ${name === 'Cost' ? '' : 'inside '}${over.map(([unit, n]) => +n.toFixed(3) + ' ' + unit).join(', ')}. Until the game runs at an even 60 fps the limit is ${Object.entries(most).map(e => e[1] + ' ' + e[0]).join(', ')}. Save as much here or name a merged PR that did, such as \`${name}: +5 draws, -6 draws (PR 749)\`.` : null;
 }
 
 // Urgent fixes join first, then what saves cost, so that a conflict sends back the others.

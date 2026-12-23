@@ -158,6 +158,12 @@ assert.match(tooCostly('Cost: +9 draws, -4 draws', page), /adds 5 draws\./);
 assert.match(tooCostly('Cost: +1.2M triangles', page), /1200000 triangles/);
 assert.match(tooCostly(readFileSync('.github/PULL_REQUEST_TEMPLATE.md', 'utf8'), page), /no `Cost:` line/, 'an unfilled template states nothing');
 assert.match(tooCostly('Cost: not measured', page), /neither/);
+// Rooms, cabins and the people in them have their own line. It never replaces the ordinary one or loosens it.
+for (const ok of ['Cost: none\nInside cost: +15 draws, +200k triangles, +0.1 ms, +6 MB', 'Cost: +2 draws\n**Inside cost:** none', '비용: 없음\n- 내부 비용: +13 draws, +160k triangles, +5.3 MB', 'Inside cost: +4 draws\nCost: +2 draws']) assert.equal(tooCostly(ok, page), null, ok);
+assert.match(tooCostly('Inside cost: +4 draws', page), /no `Cost:` line/);
+assert.match(tooCostly('Cost: +4 draws\nInside cost: +4 draws', page), /adds 4 draws\./);
+assert.match(tooCostly('Cost: none\nInside cost: +16 draws, +7 MB', page), /adds inside 16 draws, 7 MB\..*15 draws/);
+assert.match(tooCostly('Cost: none\nInside cost: not measured', page), /`Inside cost:` line has neither/);
 // PR 774 landed although its label was taken off during the checks. The train looks again right before it lands a group.
 {
   const L = (...names) => names.map(name => ({ name })), ready = 'ready to merge', now = o => ({ state: 'open', labels: L(ready), body: 'Cost: none', ...o });

@@ -5,6 +5,7 @@
 <!-- A place, building color, campus, asset or code change. Coordinates or a screenshot help review. -->
 
 Cost: <!-- What it adds for players: `none`, or measured draws, triangles, ms and MB, such as `+1 draw, +0.05 ms`. / 플레이어에게 더하는 비용: 없음 또는 잰 값 -->
+<!-- Only for vehicle interiors, rooms and people in them, drawn just inside or right beside: add a line `Inside cost: +13 draws, +5.3 MB`. / 안에 있거나 바로 옆일 때만 그리는 것은 `Inside cost:` 줄을 더하세요. -->
 
 ## Checks
 - [ ] 작업을 마쳤고 이 PR은 일반 PR 상태입니다. / Work is complete and this PR is ready for review.
