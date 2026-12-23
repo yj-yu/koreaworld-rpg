@@ -163,13 +163,17 @@ const {flightView}=await import('../public/airports/flight-view.js');
 const jet=fleet.model('airliner');
 jet.position.set(-46500,450,9100);
 jet.rotation.set(-.22,1.2,.45,'YXZ');
+const {seatPlan}=await import('../public/airports/seats.js');
+const plan=seatPlan(st,'jet1',{at:0},{now:()=>60000});
+st.airRide={stage:'climb',route:{duration:200},elapsed:60,spot:{x:.4,z:16},seats:plan};
+plan.depart(st.airRide.spot);
 const seat=flightView(T,st,jet,false);
 const view=()=>{
   seat.apply(camera,target,.1);
   assert.ok(camera.up.distanceTo(new T.Vector3(0,1,0).applyQuaternion(jet.quaternion))<1e-6);
   return jet.worldToLocal(camera.position.clone());
 };
-st.airRide={stage:'climb',route:{duration:200},elapsed:60,spot:{x:.4,z:16}};
+assert.ok(plan.net.x>0);
 const seated=view(), body=jet.getObjectByName('body'), wings=()=>jet.getObjectByName('outer-parts');
 assert.ok(seated.y>4.5 && seat.at==='seat' && seat.seat.cls.id==='economy');
 assert.ok(!body.visible && wings().visible && !jet.getObjectByName('glass').visible);
@@ -178,10 +182,12 @@ seat.step(.1,new Set(['KeyW']));assert.equal(seat.at,'seat','stay seated during 
 st.airRide.stage='cruise';
 const pace=(s,...keys)=>{for(let i=0;i<s*30;i++)seat.step(1/30,new Set(keys));};
 pace(.1,'KeyW');assert.equal(seat.at,'up','moving gets the passenger up');
+assert.equal(plan.net.x,0,'walking releases the seat for peers');
 pace(40,'KeyW');assert.ok(seat.place.z<0 && seat.place.z>-1.45,'along the aisle to the locked flight deck door, '+seat.place.z);
 pace(60,'KeyS');assert.ok(seat.place.z>28.5,'and back to the rear galley, '+seat.place.z);
 assert.ok(Math.abs(view().x)<.5);
 st.airRide.stage='approach';seat.step(.1,new Set());assert.equal(seat.at,'seat','belted in before the approach');
+assert.equal(plan.mine,seat.seat,'approach publishes the belted seat');
 st.airRide.stage='cruise';pace(.1,'KeyW');assert.equal(seat.at,'up');
 seat.place.x=0;seat.place.z=2.7;
 assert.ok(seat.act());assert.equal(seat.at,'seat');assert.equal(seat.seat.cls.id,'first');
@@ -204,6 +210,10 @@ assert.ok(body.visible && body.material===skin && !jet.getObjectByName('flight-i
   for(let i=0;i<60;i++){run(1);least=Math.min(least,car.pos.y-land(car.pos.x,car.pos.z));}
   assert.ok(least>150 && car.pos.y>1200,'clearance over the ridge '+least);
   land=()=>0;
+  crew.place.x=0;crew.place.z=2.7;crew.act();
+  assert.ok(crew.at==='seat' && crew.away && car.auto);
+  crew.act();
+  assert.ok(crew.at==='up' && crew.place.z>2 && car.auto,'pilot stands beside the passenger seat');
   crew.place.x=0;crew.place.z=-1.8;crew.act();
   assert.ok(crew.at==='deck' && !crew.away && !car.auto);
   crew.act();car.fuel=0;run(.1);assert.equal(crew.at,'deck','an alarm calls the pilot back');

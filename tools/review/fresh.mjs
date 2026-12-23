@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan } from '../../scripts/ci-tests.mjs';
+import { tooCostly } from '../../scripts/merge-train.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { checkout, oid } from './checkout.mjs';
 
@@ -56,6 +57,19 @@ function api(path) {
   return execFileSync('gh', ['api', repo + path], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+// Descriptions and labels can change without a push. Read them again before merging.
+export function requireCost({ body, labels }, files) {
+  if (labels.some(l => l.name === 'urgent')) return;
+  const reason = tooCostly(body, files);
+  if (reason) throw new Error(reason);
+}
+
+export function requireCurrent(pr, { head, base, files }) {
+  if (pr.state !== 'open' || pr.draft !== false || pr.base.ref !== 'main' ||
+      pr.base.sha !== base || pr.head.sha !== head) throw new Error('PR or main changed while checking');
+  requireCost(pr, files);
+}
+
 export function inspect(number) {
   const pr = JSON.parse(api('pulls/' + number));
   if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'main') throw new Error('Not an open, ready PR to main');
@@ -71,7 +85,9 @@ export function inspect(number) {
   fetchPair(number);
   const base = git('ls-remote', 'origin', 'refs/heads/main').slice(0, 40);
   const at = { number, head, base, tested: passed(number, head, base) || parents[0], finished: run.updated_at };
-  return { ...at, ...freshness(at) };
+  const files = git('diff', '--name-only', '--no-renames', '-z', base + '...' + head).split('\0').filter(Boolean);
+  requireCurrent(pr, { head, base, files });
+  return { ...at, files, ...freshness(at) };
 }
 
 // The main commit of the last repeat that passed for this head.
@@ -143,6 +159,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log('#' + number, text[r.state] + ':', r.why, { head: r.head, tested: r.tested, main: r.base });
     if (r.state !== 'merge') process.exitCode = 1;
     else if (flag === '--merge') {
+      requireCurrent(JSON.parse(api('pulls/' + number)), r);
       const done = JSON.parse(execFileSync('gh', ['api', '-X', 'PUT', repo + 'pulls/' + number + '/merge', '-f', 'merge_method=merge', '-f', 'sha=' + r.head], { encoding: 'utf8' }));
       console.log('병합함 / Merged', done.sha);
     }

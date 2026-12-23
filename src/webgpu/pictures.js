@@ -1,3 +1,5 @@
+import { LinearFilter, RGBAFormat, UnsignedByteType } from 'three/webgpu';
+
 // One picture on the graphics card for all textures that show the same image.
 // The parts of one model often hold clones of one picture, one for each material and slot. WebGLRenderer uploads the
 // image once for all of them. The node renderer uploads it once for each: at Gangnam that was 20 copies of three
@@ -6,10 +8,35 @@ const plain = t => !!t.source && !t.isRenderTargetTexture && !t.isDepthTexture &
   && !t.isExternalTexture && !t.isVideoTexture && !t.isHTMLTexture && !t.isCubeTexture && !t.isData3DTexture;
 const keyOf = (t, o) => [o.width, o.height, o.depth, o.levels, t.format, t.type, t.internalFormat, t.colorSpace, t.flipY, t.premultiplyAlpha, t.unpackAlignment, !!t.isArrayTexture, !!t.isDataArrayTexture].join();
 
+// Finished colour pictures, the same ones as in scripts/vite-three-lean.mjs. A picture painted in parts is never finished.
+const packs = (t, o) => t.source.dataReady && t.format === RGBAFormat && t.type === UnsignedByteType && t.magFilter === LinearFilter && !t.internalFormat && !t.mipmaps.length
+  && !t.isArrayTexture && !t.isDataArrayTexture && !(o.depth > 1) && o.width * o.height >= 32768 && o.width % 4 === 0 && o.height % 4 === 0;
+
 export function sharePictures(backend) {
   const { createTexture, updateTexture, generateMipmaps, destroyTexture } = backend;
   const sources = new WeakMap(), used = new WeakMap(); // source -> key -> picture, texture -> picture
-  const stats = { saved: 0 };
+  // done: called with a picture that was just sent, for pack.js.
+  const stats = { saved: 0, sent: null };
+  // Puts another texture of the card in the place of a picture, for every texture that shows it.
+  stats.swap = (renderer, picture, texture, format) => {
+    const old = picture.data.texture;
+    picture.data.texture = texture; picture.data.format = format;
+    const { _textures: textures } = renderer, { bindingUtils: bind } = backend;
+    for (const t of picture.textures) {
+      const data = backend.get(t);
+      for (const k in data) if (k.startsWith('view-')) delete data[k];
+      data.texture = texture; data.format = format;
+      // Three only makes a bind group again when it is asked to draw something that changed. Here it is made at once.
+      for (const group of textures.get(t).bindGroups || []) {
+        const kept = backend.get(group); if (!kept.group) continue;
+        kept.groups = {}; kept.versions = {}; kept.group = null;
+        kept.group = bind.createBindGroup(group, bind.createBindingsLayout(group));
+      }
+    }
+    // Something drawn earlier in this frame may still show the old one.
+    setTimeout(() => old.destroy(), 1000);
+  };
+  stats.pictureOf = texture => used.get(texture);
   backend.createTexture = function (texture, options) {
     if (!plain(texture)) return createTexture.call(this, texture, options);
     let keys = sources.get(texture.source);
@@ -21,17 +48,20 @@ export function sharePictures(backend) {
       // Without a descriptor Three fell back to a shared stand-in, which must not be counted or destroyed here.
       if (!data.textureDescriptorGPU) return;
     }
-    const picture = known || { keys, key, users: 0, version: NaN, fresh: false, data: { texture: data.texture, textureDescriptorGPU: data.textureDescriptorGPU, format: data.format, initialized: true } };
+    const picture = known || { keys, key, users: 0, textures: new Set(), packed: null, version: NaN, fresh: false, data: { texture: data.texture, textureDescriptorGPU: data.textureDescriptorGPU, format: data.format, initialized: true } };
     if (!known) keys.set(key, picture);
-    picture.users++; used.set(texture, picture);
+    picture.users++; picture.textures.add(texture); used.set(texture, picture);
   };
   backend.updateTexture = function (texture, options) {
     const picture = used.get(texture);
     if (picture) {
       if (picture.version === texture.source.version) return;
       picture.version = texture.source.version; picture.fresh = true;
+      // Blocks cannot be drawn into, so the picture gets its full form back first.
+      if (picture.packed) { const full = picture.packed; picture.packed = null; stats.swap(full.renderer, picture, backend.device.createTexture(picture.data.textureDescriptorGPU), full.format); }
     }
     updateTexture.call(this, texture, options);
+    if (picture && stats.sent && packs(texture, options)) stats.sent(picture, texture);
   };
   backend.generateMipmaps = function (texture) {
     const picture = used.get(texture);
@@ -41,7 +71,7 @@ export function sharePictures(backend) {
   backend.destroyTexture = function (texture, standIn) {
     const picture = used.get(texture);
     if (picture && !standIn) {
-      used.delete(texture);
+      used.delete(texture); picture.textures.delete(texture);
       if (--picture.users) { this.delete(texture); return; }
       picture.keys.delete(picture.key);
     }

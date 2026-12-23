@@ -32,6 +32,7 @@ const sites=[
     key:'66c0dc75094ed4ca64273181de2a7a307a6bf3f40778187b5e660a4b1d98604a'},
   {id:'boramae-construction-hall',name:'전문건설회관',english:'Specialty Construction Hall',wing:'C',
     tile:'-10_16',index:67,previous:126,x:-4742,z:8256,flags:16,kind:3,
+    signMountCm:{0:[0,10],1:[0,20],2:[0,26]},
     ry:-100.19*Math.PI/180,r:47,floors:30,h:126,base:8.92,roof:119.46,
     entrance:[0,21.63],landing:[0.62,2.16],labelOrigin:[-4741.5,8255.6],
     key:'1791fff06bfe4ae1b296a7bc5e034dea2014b8b2d745e551e2a549e0a960f834'},

@@ -1,5 +1,6 @@
 // Controlled synthetic geometry on both graph builders, followed by a
 // regression on real Seoul road and crossing data.
+import { copyEdge } from '../src/traffic/edge.js';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -145,7 +146,7 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
     }
     // A large surveyed median can press the inside car onto a
     // narrower painted divider. Keep the opposing clearance as well.
-    const wide = {...a,hdDivider:3.25,hd:{ln:{...a.hd.ln,aligned:(_,i)=>i?5.4:2.3}}};
+    const wide = copyEdge(a,{hdDivider:3.25,hd:{ln:{...a.hd.ln,aligned:(_,i)=>i?5.4:2.3}}});
     close(laneOffset(wide,0,1.825,50),1.85);
     close(laneOffset(wide,1,1.825,50),5.4);
     a.hdDivider=0;
@@ -462,7 +463,7 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
       [-1505,7960,-1300,8217,6.75,7.25,2,2]
     ]) {
       await hd.update((x+X)/2,(z+Z)/2,0);
-      const f = {...edge(x,z,X,Z),cr,cl}, r = {...edge(X,Z,x,z),cr:cl,cl:cr};
+      const f = copyEdge(edge(x,z,X,Z),{cr,cl}), r = copyEdge(edge(X,Z,x,z),{cr:cl,cl:cr});
       assert.equal(f.hd?.ln?.n, n);
       assert.equal(r.hd?.ln?.n, m);
       if (x === -2089) assert.ok(f.hd.ln.at(209,0) + r.hd.ln.at(f.L-209,0) < 1);
@@ -494,8 +495,8 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
     // At a short link only one side has both bins. Its survey centre
     // used to pass within 0.63 m of the other direction's estimate.
     await hd.update(-1510,7960,0);
-    const f = {...edge(-1513,7958,-1505,7960),cr:7.25,cl:11.75};
-    const r = {...edge(-1505,7960,-1513,7958),cr:11.75,cl:7.25};
+    const f = copyEdge(edge(-1513,7958,-1505,7960),{cr:7.25,cl:11.75});
+    const r = copyEdge(edge(-1505,7960,-1513,7958),{cr:11.75,cl:7.25});
     for (let s=0; s<f.L; s+=.25)
       assert.ok(laneOffset(f,0,1.9,s)+laneOffset(r,0,1.9,r.L-s)>=2.4);
     // Express Bus Terminal. The viaduct in c_4_13 and c_3_13 used to
@@ -605,7 +606,7 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
       assert.ok(i>=0);
       const L=Object.assign([xs[i],zs[i],Math.sin(yaws[i]),Math.cos(yaws[i]),0,null,
         flags[i]&15,6+2*(flags[i]>>4)],{real:1});
-      const a={...directed(12639),el:0}, b={...directed(12647),el:-1};
+      const a=copyEdge(directed(12639),{el:0}), b=copyEdge(directed(12647),{el:-1});
       const old=[[352.7804454540169,1,0]];
       a.ms=old;
       const lights=[[7467,6345,0,1,0,null,8,12],L];

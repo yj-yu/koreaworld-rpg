@@ -13,6 +13,7 @@ const towers=[
 const site={
   id:'jungnim-brownstone',name:'브라운스톤 서울',english:'Brownstone Seoul',
   gu:'중구',tile:'-2_1',index:255,lobby:255,flags:40,previous:136.5,
+    signMountCm:{19:[0,17]},
   key:'1aec38f8ec843a5a22f38d1d9993babeaf8f681e173526b5a8c87cdebed8137a',
   x:-859,z:638,ry:20.8*Math.PI/180,r:74,h:towers[0].h,unitsPerMetre:180,
   ground:heightAt,towers,base:29.6,deck:11.8,

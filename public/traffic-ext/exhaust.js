@@ -50,7 +50,7 @@ export function exhaust(T, root, low, uNight) {
       let n = 0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;
-        if (!a.active || a.wid < .6 || electric(a)) continue; // 125cc 스쿠터(폭 .74)도
+        if (!a.active || a.condition === 0 || a.wid < .6 || electric(a)) continue; // 125cc 스쿠터(폭 .74)도
         const d = (m[4] - x) ** 2 + (m[6] - z) ** 2;
         if (d >= range2 || n === cars && d >= dist[n - 1]) continue;
         let j = Math.min(n, cars - 1);

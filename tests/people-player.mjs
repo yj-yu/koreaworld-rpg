@@ -6,7 +6,7 @@ import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, gesture, at } from '../public/people/gestures.js';
 import { prop } from '../public/people/props.js';
-import { unveil } from '../public/ui/people-photo.js';
+import { holdStill, unveil } from '../public/ui/people-photo.js';
 import { MOVES, HOME, STROKE, createStroke } from '../public/people/player-moves.js';
 
 const text = f => readFileSync(new URL(f, import.meta.url), 'utf8'), file = readFileSync(new URL('../public/avatar-assets/motion.bin', import.meta.url));
@@ -35,6 +35,9 @@ each((p, pose) => { for (const [n, depth, top] of [['breaststroke_swim', sink[1]
   assert.ok(hip < depth + .02 && hip > depth - .75, `${n}: the hips of the ${p.name} are ${(hip - depth).toFixed(2)} m from the surface`);
   assert.ok(head < depth + top && head > depth - .55, `${n}: the head of the ${p.name} is ${(head - depth).toFixed(2)} m from the surface`);
 } });
+
+// The profile picture is not taken in the middle of a blink, and afterwards the person blinks again
+{ const life = [.1, 0, .5, 1], face = { uniforms: { uLife: { value: life } }, lively(k) { life[3] = k; } }, wake = holdStill(face); assert.equal(life[3], 0); wake(); assert.deepEqual(life, [.1, 0, .5, 1]); holdStill(undefined)(); }
 
 // 3. a stroke never jumps back when swim.js starts its phase over
 { const s = createStroke(); let last = 0, ph = 0; for (let i = 0; i < 400; i++) { ph = (ph + .017) % 1; const n = s(ph); assert.ok(n >= last && n - last < .03, 'the stroke jumps'); last = n; } assert.ok(Math.abs(last - 6.8) < .1); assert.ok(STROKE.crawl > 1 && STROKE.breaststroke > 1); }

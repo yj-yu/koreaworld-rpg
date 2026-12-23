@@ -345,6 +345,33 @@ console.log('[PASS] Cinematic shader warm-up keeps drawing and respects mode cha
 }
 console.log('[PASS] Temporal reprojection, history rejection, draw recovery and memory cap');
 
+// renderer.viewScale shrinks the world targets, not the canvas, and asks the driver only about sizes it has not accepted yet.
+{
+  renderer.domElement.width = 1280; renderer.domElement.height = 720;
+  const effect = createStreetAO(THREE, renderer, camera);
+  assert.equal(effect.render(() => {}), true);
+  assert.equal(renderer.worldPass, true);
+  let size; const see = () => { size = [bound.width, bound.height]; };
+  let asked = 0;
+  const status = gl.checkFramebufferStatus;
+  gl.checkFramebufferStatus = () => { asked++; return 1; };
+  for (const [k, w, h] of [[.88, 1126, 633], [.7744, 991, 557], [1, 1280, 720]]) {
+    renderer.viewScale = k;
+    assert.equal(effect.render(see), true);
+    assert.deepEqual(size, [w, h]);
+    assert.deepEqual([renderer.domElement.width, renderer.domElement.height], [1280, 720]);
+    assert.equal(frames.at(-1)[0], null, 'the last pass fills the canvas');
+  }
+  assert.equal(asked, 0, 'a size inside an accepted one is not asked again');
+  renderer.domElement.width = 1400;
+  assert.equal(effect.render(see), true);
+  assert.ok(asked > 0, 'a larger one is');
+  gl.checkFramebufferStatus = status;
+  effect.dispose();
+  assert.equal(renderer.worldPass, false);
+}
+console.log('[PASS] A smaller world picture keeps the canvas');
+
 // A slow computer gets a smaller picture while the street capture may read the depth before the target is bound.
 // The depth texture must have the new size by then, otherwise it keeps storage of the old size and the picture stays black.
 {

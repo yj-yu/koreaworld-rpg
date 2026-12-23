@@ -27,15 +27,19 @@ const LEAF = { zelk: [[0, 3], [3, 3]], plan: [[0, 1], [1, 1], [2, 1]] }, WINTER 
 // Strokes are wider than a needle: they stand for a pair, and keep the brush spiky in the smaller mips.
 function pineSpray() {
   const back = [], front = [], twigs = [], S = 512, UP = -Math.PI / 2;
-  const needle = (x, y, a, len, shade) => {
-    const droop = (chance() - .5) * .3, mx = x + Math.cos(a) * len * .55, my = y + Math.sin(a) * len * .55;
-    const g = 38 + shade * 52 + chance() * 16, tone = [g * (.64 + chance() * .17), g, g * (.47 + chance() * .16)].map(Math.round);
-    return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${(mx + Math.cos(a + droop) * len * .45).toFixed(1)} ${(my + Math.sin(a + droop) * len * .45).toFixed(1)}" stroke="rgb(${tone})" stroke-width="${(1.7 + chance() * .9).toFixed(2)}"/>`;
+  // A needle is dark and wide at its foot and fades to a thin, light tip. warm turns a brush towards last year's brown.
+  const needle = (x, y, a, len, shade, warm) => {
+    const droop = (chance() - .5) * .3, mx = x + Math.cos(a) * len * .5, my = y + Math.sin(a) * len * .5;
+    const g = 34 + shade * 48 + chance() * 16, rgb = k => `rgb(${[g * k * (.62 + warm * .34 + chance() * .16), g * k, g * k * (.46 - warm * .12 + chance() * .14)].map(Math.round)})`;
+    const line = (x0, y0, x1, y1, width, k) => `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${rgb(k)}" stroke-width="${width.toFixed(2)}"/>`;
+    return line(mx, my, mx + Math.cos(a + droop) * len * .5, my + Math.sin(a + droop) * len * .5, 1.15 + chance() * .5, 1.75) + line(x, y, mx, my, 1.9 + chance() * .6, .95);
   };
+  // Needles sweep forward along the last hand's breadth of the twig, so that brushes run into each other instead of ending as round leaves.
   const brush = (x, y, a, big) => {
-    for (let i = 0; i < 58; i++) {
-      const off = (chance() + chance() - 1) * 1.75, along = chance() * 34 * big, shade = chance();
-      (shade < .45 ? back : front).push(needle(x - Math.cos(a) * along, y - Math.sin(a) * along, a + off, (74 + chance() * 36) * big * (1 - .22 * Math.abs(off)), shade));
+    const warm = chance() ** 2;
+    for (let i = 0; i < 84; i++) {
+      const along = chance() ** 1.3 * 88 * big, off = (chance() < .5 ? -1 : 1) * (.12 + chance() * (.75 + along / 110)), shade = chance();
+      (shade < .45 ? back : front).push(needle(x - Math.cos(a) * along, y - Math.sin(a) * along, a + off, (62 + chance() * 46) * big, shade, along > 55 ? Math.min(1, warm + .45) : warm * .6));
     }
   };
   const twig = (x, y, x1, y1, width) => twigs.push(`<path d="M${x} ${y}Q${(x + x1) / 2} ${(y + y1) / 2 + 9} ${x1} ${y1}" stroke="rgb(116,80,52)" stroke-width="${width}"/>`);

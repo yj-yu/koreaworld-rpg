@@ -1,3 +1,4 @@
+import { restCanvas, redraw } from '../lib/canvas-rest.js';
 // Station nameplates, directional light boxes and LED displays are different
 // objects. Paint each at its physical aspect ratio. Shrink type uniformly
 // for long destinations and never use fillText's width scaling.
@@ -19,8 +20,6 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
   parent.add(panel);
   panel.position.set(x,y,z);
   panel.rotation.y=angle;
-  c.textBaseline='middle';
-  c.textAlign='center';
   function text(value,cx,cy,width,height,colour,weight=700) {
     if (!value) return;
     const font=' "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
@@ -73,6 +72,14 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
     if (previous && previous.main===main && previous.sub===sub &&
         previous.line===line && previous.code===code) return;
     previous={main,sub,line,code};
+    redraw(texture);
+    draw(previous);
+    texture.needsUpdate=true;
+  }
+  function draw({main,sub,line,code}) {
+    // A canvas that was let go has forgotten these two.
+    c.textBaseline='middle';
+    c.textAlign='center';
     const col=line?.color || grey;
     c.clearRect(0,0,W,H);
     if(kind==='banner') {
@@ -307,17 +314,15 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
       text(main,.5,.357,.89,.366,paper);
       text(sub,.5,.721,.9,.211,'#b8c9cc',500);
     }
-    if(['boarding','caution','speed','cabRoute','coachScreen','safety','priority','crew'].includes(kind)) {
-      texture.needsUpdate=true;
-      return;
-    }
+    if(['boarding','caution','speed','cabRoute','coachScreen','safety','priority','crew'].includes(kind)) return;
     // A broad highlight under the diffuser lip and a shaded bottom seam.
     for(let i=0;i<8;i++) {
       const pad=kind==='station'?.5*H/W:.012;
       box(pad,.03+i*.015,1-2*pad,.016,'rgba(255,255,255,'+(.155-.018*i)+')');
       box(pad,.968-i*.01,1-2*pad,.011,'rgba(0,0,0,'+(.18-.02*i)+')');
     }
-    texture.needsUpdate=true;
   }
+  // One station and its train have more than a hundred plates, about 100 MB of canvases.
+  restCanvas(texture,{paint:()=>{ if(previous) draw(previous); }});
   return {panel,paint};
 }

@@ -40,6 +40,23 @@ function fitPin(manifest,site){
   pin.splice(2,4,Math.round(site.h),site.name,porch[0],porch[1]);
 }
 
+// Wall keys follow planChunkSigns. Both rows share a wall, but the
+// ground-floor frame and the window above it can differ in depth.
+function mountSigns(tile, host, offsets, manifest) {
+  const sectors=manifest.signMountCm??={};
+  const rows=sectors[tile.replace('_',',')]??={};
+  const used=new Set();
+  for(const [corner,cm] of Object.entries(offsets)){
+    const i=Number(corner)*2;
+    assert.ok(Number.isInteger(+corner) && i>=0 && i+1<host.pts.length);
+    const key=Math.round(host.pts[i]*10)+','+Math.round(host.pts[i+1]*10);
+    assert.ok(!used.has(key),'duplicate sign anchor '+key);
+    used.add(key);
+    assert.ok((cm.length===2 || cm.length===3) && cm.every(n=>Number.isInteger(n) && n>=0));
+    rows[key]=cm;
+  }
+}
+
 function street(site,manifest,updates) {
   const {tile,index,previous,flags,key}=site;
   const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file;
@@ -63,6 +80,7 @@ function street(site,manifest,updates) {
   const fitted=manifest.roofParts[tile.replace('_',',')]??={};
   const host=buildings[lobby];
   assert.equal(host.h,podium);
+  if(site.signMountCm)mountSigns(tile,host,site.signMountCm,manifest);
   for(const k of new Set([index,lobby])){
     const part={height:podium,fitted:true};
     if(k===lobby)Object.assign(part,{porch,glassLobby:true});

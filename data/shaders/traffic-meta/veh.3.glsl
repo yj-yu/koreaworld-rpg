@@ -224,6 +224,7 @@ totalEmissiveRadiance+=vec3(.1)*n;
 }
 }
 #endif
+if(vC.r<0.){float bs=.5+.25*sin(vP.x*3.1+vP.z*1.7)+.25*sin(vP.z*4.3-vP.y*5.2+1.3);diffuseColor.rgb=vec3(.024+.03*bs)*vec3(1.2-.2*bs,1.,.9);totalEmissiveRadiance=vec3(0.);}
 /* cabin and street */
 #ifdef CAR_CABIN
 {

@@ -66,6 +66,8 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
   let old = [],
     cur = [],
     worker,
+    can = typeof OffscreenCanvas === 'function' && typeof Worker === 'function',
+    nap,
     active,
     ready,
     image,
@@ -74,11 +76,19 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     extraList,
     extraN;
   const stop = () => {
+    can = false;
+    clearTimeout(nap);
     worker?.terminate();
     worker = active = null;
     old.length = 0;
   };
-  if (typeof OffscreenCanvas === 'function' && typeof Worker === 'function')
+  // The painter leaves after 10 s without a new area. The next area starts it again while the last picture stays on the map.
+  const rest = () => {
+    if (active) return;
+    worker?.terminate();
+    worker = null;
+  };
+  const start = () => {
     try {
       worker = new Worker(new URL('./map-worker.js', import.meta.url), { type: 'module' });
       worker.onerror = stop;
@@ -87,11 +97,16 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
         image = data;
         ready = active;
         active = null;
+        clearTimeout(nap);
+        nap = setTimeout(rest, 1e4);
+        nap.unref?.();
         refresh();
       };
     } catch {
       stop();
     }
+  };
+  if (can) start();
 
   // Keep separate networks so national-scale straight lines never replace
   // Seoul geometry when the peninsula atlas finishes loading.
@@ -191,6 +206,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
         [old, cur] = [cur, old];
         const state = { x: cx, z: cz, half, ppm },
           data = { ...state, tiles, holes, fly, roads: cfg.road, ...network(cx, cz, r, holes.length) };
+        if (can && !worker) start();
         if (worker) {
           active = { ...state, extra };
           worker.postMessage(data);

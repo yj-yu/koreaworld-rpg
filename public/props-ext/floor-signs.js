@@ -27,6 +27,9 @@ export function inside(x, z, p) {
   return hit;
 }
 
+// Metres to lift a board from y0 to y1 so that a ledge with its top at this height does not hide it. A coping at the roof is no reason to lift.
+export const clearOf = (top, y0, y1, roof) => { const lift = Math.max(0, top + .35 - y0); return y1 + lift <= roof - .8 ? lift : 0; };
+
 // The wall with the most street signs: start, direction along it (left to right seen from the street), outward, length.
 export function streetWall(b, signs) {
   const p = b.pts, n = p.length;
@@ -178,12 +181,27 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * 4, y, wall.az + wall.rz * t + wall.nz * 4);
     ray.ray.direction.set(-wall.nx, 0, -wall.nz);
     for (const o of models) {
+      while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; // the block's numbers may rest on disk (lib/geometry-rest.js)
       ray.far = far;
       const hit = ray.intersectObject(o, false)[0];
       if (hit) far = hit.distance;
       yield;
     }
     return models.length && far < 8 ? 4 - far : 0;
+  }
+
+  // A ledge between two floors can stand half a metre out and hide a flat board from the pavement: metres to lift the board clear of it.
+  function* overLedge(frames, wall, t, off, y0, y1, roof) {
+    let top = -Infinity;
+    ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * (off + .35), y1 + .4, wall.az + wall.rz * t + wall.nz * (off + .35));
+    ray.ray.direction.set(0, -1, 0);
+    ray.far = y1 - y0 + 1.2;
+    for (const o of frames) {
+      const hit = ray.intersectObject(o, false)[0];
+      if (hit) top = Math.max(top, hit.point.y);
+      yield;
+    }
+    return clearOf(top, y0, y1, roof);
   }
 
   // Finished signs of a building stay as they are until its street signs or the modelled blocks change.
@@ -207,7 +225,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const x = wall.ax + wall.rx * (t + side) + wall.nx * depth, z = wall.az + wall.rz * (t + side) + wall.nz * depth;
       return others.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inside(x, z, o.pts));
     });
-    const near = models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r).flatMap(m => m.walls), probed = new Map();
+    const close = models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r), near = close.flatMap(m => m.walls), frames = close.flatMap(m => m.frames), probed = new Map();
     for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open)) {
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
@@ -215,7 +233,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const off = probed.get(at);
       // No wall within reach here: a step back, a recess or open air.
       if (Math.abs(off) > 1.6) continue;
-      sign(B, wall, base, off, s); count++;
+      const lift = s.side ? 0 : yield* overLedge(frames, wall, s.t, off, base + s.y, base + s.y + s.h, base + height);
+      sign(B, wall, base, off, lift ? { ...s, y: s.y + lift } : s); count++;
       yield;
     }
     return [B, count];
@@ -301,9 +320,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         box.setFromObject(o);
         const x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2, r = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
         if (Math.hypot(x - px, z - pz) < RANGE + r) {
-          const walls = [];
-          o.traverse(m => { if (m.isMesh && /^(Masonry|Sky glazing)$/.test(m.material?.name)) walls.push(m); });
-          models.push({ walls, x, z, r });
+          const walls = [], frames = [];
+          o.traverse(m => { if (m.isMesh && /^(Masonry|Sky glazing)$/.test(m.material?.name)) walls.push(m); else if (m.isMesh && m.material?.name === 'Window frames') frames.push(m); });
+          models.push({ walls, frames, x, z, r });
         }
       }
       const g = build(px, pz, tiles, models, heroes.map(o => o.id).join()), material = near[0]?.[2].signMesh?.material;

@@ -52,7 +52,7 @@ export function castLooks(archs, share = 1, when = { season: 'm' }, dress) {
 export async function createWalkers({ archs, look: colours, dress }) {
   const stage = await getStage(), { levels, bank } = stage, { walks } = levels, cast = castLooks(archs, levels.room > 1000 ? 1 : .6, air(), dress);
   const byArch = archs.map(a => cast.filter(m => m.arch === a.id)), shapes = cast.map(m => (m.shape = levels.cast(m.look))); cast.forEach((m, i) => { m.at = i; });
-  const flock = createFlock({ place: levels.place, first: levels.firstFree, room: levels.room, members: cast.length }), list = [], close = new Set(); let used = 0, clock = 0, baked = 0, fit = 1, wantClose = 0, hidden = true, gone = false;
+  const flock = createFlock({ place: levels.place, first: levels.firstFree, room: levels.room, members: cast.length }), list = [], close = new Set(); let used = 0, clock = 0, fit = 1, wantClose = 0, hidden = true, gone = false;
   const turned = new stage.THREE.Quaternion(), eye = { x: 0, y: 0, z: 0 }; let focal = 900; const drawn = { seen: 0 };
 
   // ---- things done on top of a walk: an umbrella, an arm up for a taxi
@@ -75,8 +75,9 @@ export async function createWalkers({ archs, look: colours, dress }) {
   function choose(w, gait, style, waiting, held, tipsy) {
     let name; if (gait > 0) name = walkOf(w, style, tipsy).name; else if (gait === -1) name = 'standScreen'; else { const slot = Math.floor(clock / 14 + w.own.phase); if (w.slot !== slot || w.stillFor !== style * 2 + waiting) { w.slot = slot; w.stillFor = style * 2 + waiting; w.still = standClip(held ? 'plain' : STYLES[style & 15]?.[0], { seed: w.seed, slot, waiting: !!waiting }); } name = w.still; }
     const act = gait === -3 ? ACTS.hail : held ? ACTS.umbrella : null; if (w.name === name && w.act === act && w.e) return;
-    const rig = w.m.shape.info.rig; if (!walks.has(rig, name, act)) { if (baked > 1 && w.e) return; baked++; } // a new clip takes a millisecond or two
-    if (w.e) { w.was = w.row; w.since = clock; } w.name = name; w.act = act; w.e = walks.bake(rig, name, 9, act);
+    const rig = w.m.shape.info.rig; let e = walks.soon(rig, name, act, false);
+    if (!e) { if (w.e && !!w.e.clip.stride === gait > 0) return; name = ''; e = walks.soon(rig, gait > 0 ? 'plain' : 'stand', act); } // moves plainly until the new clip is baked
+    if (w.e) { w.was = w.row; w.since = clock; } w.name = name; w.act = act; w.e = e;
   }
   function rowsOf(w, out) {
     const e = w.e, p = e.clip.stride ? w.phase : clock * w.own.tempo / e.clip.T + w.own.phase, f = (e.once ? Math.min(.9999, p) : p - Math.floor(p)) * e.n, a = Math.floor(f), k = (clock - w.since) / BLEND; w.row = e.row + Math.round(f);
@@ -95,7 +96,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
 
   const walkers = {
     person, phase, cast, levels, thing: stage.far.put, get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
-    begin(dt, camera, height) { clock += dt; used = baked = 0; hidden = false; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
+    begin(dt, camera, height) { clock += dt; used = 0; hidden = false; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
     add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0 } = {}) {
       if (!w?.m.shape.mesh) return null; if (w.born < 0) w.born = clock; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.show = show * Math.min(1, (clock - w.born) / FADE); w.fall = fall; w.seenAt = clock; list[used++] = w;

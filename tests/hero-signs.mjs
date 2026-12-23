@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { LABELS, bareWindows, bars, labelAt, plates, soilWalls } from '../public/props-ext/hero-signs.js';
+import { LABELS, bareWindows, bars, labelAt, litBays, plates, shopBays, soilWalls } from '../public/props-ext/hero-signs.js';
 import { measurePanes, prepareLandmarkMaterial } from '../src/surface-highlights.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -76,6 +76,27 @@ const base = new THREE.Mesh(quad([[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]], U
 base.position.set(10, 20, 0); base.updateMatrixWorld(true);
 soilWalls(base, x => 20 + (x - 10) * .1, THREE);
 [100, 100.4, 97.4, 97].forEach((want, i) => near(base.geometry.attributes.aSoil.getX(i), want));
+
+// Shop windows at the pavement light it, room by room as the shader has them, higher floors do not.
+{
+  const front = (y, w, v = .8) => {
+    const m = new THREE.Mesh(quad([[0, y, 0], [w, y, 0], [w, y + 2.6, 0], [0, y + 2.6, 0]], [[.13, v + .05], [.24, v + .05], [.24, v], [.13, v]]));
+    m.material.map = new THREE.Texture(); m.position.set(50, 20, 0); m.updateMatrixWorld(true); measurePanes(m);
+    return m;
+  };
+  const ground = () => 20, bays = shopBays(front(.1, 10), ground, THREE);
+  assert.equal(shopBays(front(4, 10), ground, THREE).length, 0, 'an upper floor');
+  assert.deepEqual(bays.map(b => [b.x, b.rate]), [[52.5, 3], [57.5, 3]]);
+  assert.equal(shopBays(front(.1, 4, .65), ground, THREE)[0].rate, 2, 'an office on the ground floor');
+  const room = Math.floor(front(.1, 10).geometry.attributes.aPane.getZ(0) / 100);
+  near(bays[0].lamp, (room * .618 + .21) % 1);
+  assert.equal(litBays(bays, [0, 0, 0, bays[0].lamp - .01]).length, 0, 'closed');
+  const rows = litBays([...bays, ...bays], [0, 0, 0, 1]);
+  assert.equal(rows.length, 2, 'neighbouring panes share a row');
+  const [x, z, y, , , nx, nz, floor, share, , own] = rows[0];
+  near(x, 52.5); near(z, 0); near(y, 22.9); near(nz, 1); near(nx, 0);
+  assert.ok(floor === 1 && share === 1 && own === true);
+}
 
 const compiled = name => {
   const m = new THREE.MeshStandardMaterial({ name, map: new THREE.Texture() });

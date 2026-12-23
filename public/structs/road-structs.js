@@ -57,9 +57,14 @@ function overOpening(x,z,pad) {
 }
 // 교각 거부 목록(scripts/build-pier-veto.mjs): 기둥 자리가 이웃 청크에만 있는 지상 차도 위인 상판 꼭짓점. 워커는 자기 청크 도로만 알아서 따로 굽는다
 // 램프 끝 높이 상한(scripts/build-deck-ends.mjs): 워커 sk 키(4 m 칸) -> 높이. 땅 끝에서 다리 줄기를 따라 잰 거리 x 기울기라 램프가 한 조각 안에서 급히 솟지 않는다
-const DECK = await fetch(new URL('../data/deck-ends.json', import.meta.url)).then(r => r.ok ? r.json() : {})
+// The city waits for these two tables. A request without an answer must not hold it for good: 12 s, then one fresh try.
+const ask = async url => {
+  const get = () => fetch(url, { signal: AbortSignal.timeout(12000) }).then(async r => r.ok ? r.json() : {});
+  try { return await get(); } catch (e) { if (url.protocol === 'file:') throw e; return get(); }
+};
+const DECK = await ask(new URL('../data/deck-ends.json', import.meta.url))
   .catch(() => import('node:fs').then(fs => JSON.parse(fs.readFileSync(new URL('../data/deck-ends.json', import.meta.url), 'utf8')))).catch(() => ({}));
-const VETO = await fetch(new URL('../data/pier-veto.json', import.meta.url)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const VETO = await ask(new URL('../data/pier-veto.json', import.meta.url)).catch(() => ({}));
 // I: 워커 init 자료(structs, tables), box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
 // An urban footway (OSM footway or path, class 7) running beside a street within its pavement or forecourt is
 // block paving in Seoul, not asphalt: the worker drew it as a dark alley-asphalt strip down the middle of wide

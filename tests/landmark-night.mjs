@@ -91,6 +91,8 @@ for (const [id, file, n] of [['myeongdong-cathedral', 'myeongdong-cathedral', 2]
     o.material.onBeforeCompile(s);
     if (o.material.name !== 'Stone_Lead_and_Joinery') assert.match(s.fragmentShader, /totalEmissiveRadiance \*= [^;]*diffuseColor/, id + ' light must show the masonry');
   });
+  // One light for brick and stone: painted lamp pools made the cathedral buttresses shine like metal.
+  if (id === 'myeongdong-cathedral') scene.traverse(o => { if (o.material?.name === 'Night_Glow_Brick_Wash') assert.equal(o.material.emissiveMap, null, 'painted pools on the buttresses'); });
   // The walls light the pavement in front of them through the street light map.
   globalThis.__game = { streetlights: {} };
   scene.traverse(o => { if (o.isMesh) o.onBeforeRender(); });

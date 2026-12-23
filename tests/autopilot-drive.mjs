@@ -1,3 +1,4 @@
+import { copyEdge } from '../src/traffic/edge.js';
 import { stepCar as stepOnRoad } from './helpers/autopilot-car.mjs';
 import { sampled } from './helpers/coverage.mjs';
 // 자동 주행(Z) 점검: 플레이어 차가 실제 청크 차도 안에서, 차로 가운데로, 신호를 지키고, 다른 차와 겹치지 않고 목적지까지 간다.
@@ -194,7 +195,7 @@ try {
       const exit = G.edges.find(e => e.u === entry?.v && e.pts[2] === 4977 && e.pts[3] === 9091);
       assert.ok(entry?.ow && exit?.sep, '강남역 일방 진입로와 분리 진출로');
       const inner = (edge, s, car) => {
-        const p = [], e = { ...edge, cr: edge.w / 2, cl: edge.w / 2, crA: null, clA: null };
+        const p = [], e = copyEdge(edge, { cr: edge.w / 2, cl: edge.w / 2, crA: null, clA: null });
         X.sample(e, [s], p);
         const lo = X.laneOff(e, 0, car.width, s);
         return [p[0] - p[3] * lo, p[1] + p[2] * lo, p[2], p[3], car.length, car.width];

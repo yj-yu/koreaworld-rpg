@@ -76,7 +76,7 @@ export function createCarDraw({ THREE, scene, renderer }) {
   const texture = (data, w, h) => { const t = new THREE.DataTexture(data, w, h, 1023, 1015); t.needsUpdate = true; return t; };
   // Once per shape: looking at .array unfolds the packed numbers (src/fleet/packed-shape.js), and this runs twice a second
   const shapes = new WeakMap(), shape = g => shapes.get(g) || (shapes.set(g, layout(g)), shapes.get(g));
-  const layout = g => ['position', 'normal', 'color', 'aCoat'].map(k => { const a = g.attributes[k]; return a ? k + a.itemSize + a.array.constructor.name + a.normalized : ''; }).join();
+  const layout = g => ['position', 'normal', 'color', 'aCoat'].map(k => { const a = g.attributes[k]; return a ? k + a.itemSize + (globalThis.__koopRest?.type(a) ?? a.array.constructor).name + a.normalized : ''; }).join();
   // Kinds that share a shader and the layout of their shapes. The largest such group is drawn together (all cars and lorries); city
   // buses and two-wheelers, each with a shader of their own, stay as they are.
   function family() {
@@ -205,6 +205,7 @@ export function createCarDraw({ THREE, scene, renderer }) {
     for (const m of all) if (m.count) seen.add(m);
     const now = performance.now(), list = all.filter(m => seen.has(m));
     if (list.length < 2 || now < next || page && list.every(m => page.meshes.includes(m))) return;
+    if (globalThis.__koopRest && !list.every(m => globalThis.__koopRest.whole(m.geometry))) return; // numbers are read back after a lost context
     next = now + 20000; // kinds that turn up later draw themselves until then
     run(build(list));
   }

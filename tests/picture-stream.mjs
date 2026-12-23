@@ -64,5 +64,25 @@ assert.equal(M.stats.bytes, 2 * M.bytesAt(2048, 1024, big.first) / 2 + M.bytesAt
 // Little room: everything gets coarser instead of growing past it.
 M.limits.bytes = 1e6; await look(2, () => big.have > 0 && small.have > 0); assert.ok(M.stats.bytes <= 1e6);
 wall.material.map.dispose(); assert.equal(M.stats.models.size, 0, 'a hall that left asks for nothing');
+// The phone can overlap four small decodes, but only two 2K images.
+globalThis.matchMedia = () => ({ matches: true });
+const mobile = await import('../public/lib/picture-stream.js?phone');
+for (const [uri, expected] of [['a', 2], ['b', 4]]) {
+  const batch = { json: { images: Array.from({ length: 8 }, () => ({ uri })) }, options: parser.options };
+  mobile.streamPictures(batch);
+  const room = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const map = await batch.loadImageSource(i);
+    room.add(new THREE.Mesh(wall.geometry, new THREE.MeshBasicMaterial({ map })));
+  }
+  most = 0;
+  mobile.show(room, batch.pictures);
+  const stream = mobile.streamOf(room);
+  await stream.ready;
+  assert.equal(most, expected);
+  assert.equal(open, 0);
+  assert.ok(stream.pictures.every(p => p.have === p.first));
+  stream.stop();
+}
 console.log('palace pictures ok, ' + sent.length + ' sent');
 process.exit(0);

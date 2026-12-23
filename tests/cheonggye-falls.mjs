@@ -72,11 +72,11 @@ try {
     lm.update(start);
     const group = e.nearGroup;
     group.updateMatrixWorld(true);
-    assert.ok(group.visible && group.children.length === 5);
+    assert.ok(group.visible && group.children.length === 6);
     assert.ok(Math.abs(e.y-39.7)<.002 && Math.abs(e.z+300)<.005);
     const bounds = new Box3().setFromObject(group, true);
     assert.ok(bounds.max.x <= 56.001, 'do not enter Mojeongyo');
-    const meshes = group.children;
+    const meshes = group.children.filter(o => o.name !== 'fountain-jets');
     const liquid = meshes.find(o => o.material.name === 'Plaza_Water');
     const granite = meshes.find(o => o.material.name === 'Plaza_Stone');
     assert.ok(granite.receiveShadow && granite.castShadow && !liquid.castShadow);
@@ -182,4 +182,4 @@ try {
   restore();
   setCheonggyeData(null);
 }
-console.log('Cheonggye Plaza', buf.length, 'bytes,', tris, 'triangles, five draws, both promenade widths and distance scales');
+console.log('Cheonggye Plaza', buf.length, 'bytes,', tris, 'triangles, five draws plus the jets, both promenade widths and distance scales');

@@ -71,11 +71,11 @@ export function createContacts(coll) {
     const h = coll.push(q, pt[3], y, max(y, c.pos.y));
     if (pt[4]) coll.propObstacles = props;
     if (!h) return null;
-    hit.nx = h.nx; hit.nz = h.nz; hit.dx = q.x - x; hit.dz = q.z - z;
+    hit.b = h.b; hit.nx = h.nx; hit.nz = h.nz; hit.dx = q.x - x; hit.dz = q.z - z;
     return hit;
   }
   /**
-   * 수평으로 dt초 움직이며 부딪힌다. c.speed 와 c.kickX, c.kickZ, c.spin 을 고치고, 가장 세게 부딪힌 { closing m/s, nx, nz } 또는 null 을 돌려준다.
+   * 수평으로 dt초 움직이며 부딪힌다. c.speed 와 c.kickX, c.kickZ, c.spin 을 고치고, 가장 세게 부딪힌 { closing m/s, nx, nz, b 부딪힌 것 } 또는 null 을 돌려준다.
    * 부르거나 순간이동한 자리에서 이미 벽과 겹친 날개는 한 번 빠져나올 때까지 보지 않는다(좁은 길에 불러도 갇히지 않게)
    */
   function move(c, id, dt, roll, ground) {
@@ -95,14 +95,14 @@ export function createContacts(coll) {
         const p = H.points[j], o = probe(c, p, roll);
         if (!clear[j]) { clear[j] = !o; continue; }
         if (!o) continue;
-        const { nx, nz, dx, dz } = o, arm = at[2] * nx - at[0] * nz, closing = -(vx * nx + vz * nz + spin * arm);
+        const { nx, nz, dx, dz, b } = o, arm = at[2] * nx - at[0] * nz, closing = -(vx * nx + vz * nz + spin * arm);
         // 얇은 벽 너머나 큰 구조물 한가운데로 밀려나지 않고 부딪히기 전 자리로 돌아간다
         if (hypot(dx, dz) > p[3] * 2 + 1) { c.pos.x = ox; c.pos.z = oz; } else { c.pos.x += dx; c.pos.z += dz; }
         if (closing <= 0) continue;
         const push = (closing > 1 ? 1.2 : 1) * closing / (1 + arm * arm / k2);
         vx += nx * push; vz += nz * push; spin = max(-2.5, min(2.5, spin + push * arm / k2)); struck = true;
         const force = closing * (p[4] ? .6 : 1);
-        if (!best || force > best.closing) best = { closing: force, nx, nz };
+        if (!best || force > best.closing) best = { closing: force, nx, nz, b };
       }
     }
     if (struck) {

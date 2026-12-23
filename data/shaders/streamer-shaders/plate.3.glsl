@@ -1,5 +1,6 @@
 #ifdef CAR_COAT
 vec3 ctP=vCar;float ctSeed=.3,ctArch=0.,ctKind=vCoat<.5?0.:min(vCoat,3.);
+float ctWhole=1.;
 vec4 ctBox=vec4(.95,1.4,-1.7,1.3);float ctCab=1.,ctPark=0.,ctLat=0.;
 float ctPale=0.,ctInk=0.,ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
 vec3 ctNm=normal,ctUp=viewMatrix[1].xyz;
@@ -61,7 +62,7 @@ ctNm=normalize(normal+d.x*T+d.y*cross(normal,T));
 }
 }
 }
-if(uVSnow>0.){
+if(uVSnow*ctWhole>0.){
 float up=dot(normal,ctUp),c=uVSnow,y=ctP.y,h=ctBox.y-ctBox.x;
 float roof=ctCab>0.?smoothstep(ctBox.x+.62*h,ctBox.x+.85*h,y):smoothstep(1.,1.5,y);
 float tail=ctCab>0.?1.-smoothstep(ctBox.z-.1,ctBox.z+.25,ctP.z):0.,glass=ctKind>1.5&&ctKind<2.5?1.:0.;

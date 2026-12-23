@@ -88,7 +88,7 @@ function createChain(renderer, scene, camera, tier) {
       glow?.setResolutionScale(tier.bloom); finish.sharpen.value = tier.sharpen;
       return true;
     },
-    render(scale, sun, draw = null) {
+    render(scale, sun, draw = null, spare = true) {
       layers = draw;
       exposure.use(!!sun && !draw);
       const { width, height } = renderer.domElement;
@@ -99,10 +99,11 @@ function createChain(renderer, scene, camera, tier) {
       // Two pictures in one browser frame, as in photo mode, both need fresh passes.
       renderer._nodes.nodeFrame.update();
       motion.begin(camera);
-      reflections?.next();
+      // Fades over half a second. At 0 the rays are not sent at all.
+      if (reflections) { const { room } = reflections; room.value = Math.min(1, Math.max(0, room.value + (spare ? .03 : -.03))); reflections.next(); }
       haze.aim(draw ? null : scene); // a room or a train in front has no open air
       try { pipeline.render(); } finally { layers = null; }
-      mirror.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); mirror.ready = true;
+      mirror.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); mirror.near = camera.near; mirror.ready = true;
       exposure.measure();
       contact?.aim(sun);
       occlusion?.render(tier, scale);
@@ -128,7 +129,7 @@ export function createPicture(renderer) {
   let uncovered = false;
   const handheld = isHandheld(), webgpu = renderer.backend.isWebGPUBackend === true;
   const pacer = handheld ? createPacer(1000 / 60, 1000 / 30) : createPacer(1000 / 60);
-  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0;
+  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0, spare = true;
   // Storage buffers in the vertex stage need WebGPU. The WebGL 2 backend keeps the rain and snow of the game.
   const weather = webgpu ? createWeather(renderer) : null;
   const chains = new Map();
@@ -190,6 +191,8 @@ export function createPicture(renderer) {
       const now = performance.now();
       const before = scale;
       if (!pinnedTier) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs);
+      // Mirror images go when not even the lowest resolution holds the rhythm, and return with the full one.
+      if (scale >= tier.scale) spare = true; else if (scale <= tier.minScale) spare = false;
       renew = scale !== before || frames < 4 ? 3 : renew - 1;
       last = now;
       // The phone code and the low setting switch shadows off. Here the tier decides how much they cost.
@@ -207,7 +210,7 @@ export function createPicture(renderer) {
         if (lit) { if (lit !== scene) lit.updateMatrixWorld(); cascades.follow(camera, tier); cascades.draw(renderer, lit); }
         if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
         if (draw) scene.matrixWorldAutoUpdate = auto;
-        chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null, draw);
+        chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null, draw, spare);
       }
       catch (e) {
         // Never leave the player with a frozen picture. Draw plainly from now on.

@@ -1,3 +1,4 @@
+import {cabinPrompt,seatPlan,targetSeat} from './seats.js';
 import {scanSeconds,beltSeconds} from './checkpoint.js';
 import {cabinLength,aisle} from './cabin.js';
 import {clock,schedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
@@ -68,7 +69,44 @@ export function boarding(field,stands,ready,detach,time=clock) {
     pilot?.crew?.cancel();
     pilot=null;
   }
+  function leaveCabin(){
+    passenger?.airCabin?.close();
+    if(passenger)passenger.airCabin=null;
+  }
+  function enterCabin(st,t,toast){
+    const plan=seatPlan(st,flightRoom(field,t,run),run,time,toast);
+    let near;
+    plan.act=choice=>{
+      if(st.airCabin!==plan || pilot || !cabin(st))return false;
+      if(plan.mine)plan.release();
+      else if(near){
+        if(choice&&(choice.row!==near.row||choice.side!==near.side))return false;
+        if(plan.choose(choice||near))toast(plan.mine.label+' '+sign(plan.mine.cls.name));
+      }else return false;
+      return true;
+    };
+    const prompt=cabinPrompt(plan.act,plan);
+    plan.offer=(x,z)=>{
+      near=pilot||plan.mine?null:targetSeat(x,z,st.camYaw-t.ry-Math.PI,plan);
+      prompt?.offer(plan.mine?'일어나기':near?.cls.sit,!plan.mine,near);
+    };
+    plan.dock({
+      dispose(){prompt?.dispose();},
+      position(seat){
+        const [x,z]=point(t,inside.d+seat.x,elbow-seat.z);
+        return {x,y:field.y+sill,z,yaw:t.ry};
+      },
+      place(seat,prev){
+        [st.pos.x,st.pos.z]=point(t,inside.d+(seat?.x||0),elbow-(seat||prev).z);
+        st.camPitch=.12;st.camYaw=t.ry+Math.PI;
+        st.yaw=t.ry;st.vy=0;st.walkPhase=0;
+      }
+    });
+    st.airCabin=plan;
+    plan.refresh();
+  }
   function clear() {
+    leaveCabin();
     cancelPilot();
     if(passenger)passenger.hallEye=false;
     inside=ticket=passenger=run=undefined;
@@ -80,7 +118,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       if(!st.onGround || st.bike || Math.abs(p.y-field.y)>.65)return;
       for(const stand of stands) {
         const {t}=stand, [d,k]=local(t,oldX,oldZ);
-        if(Math.abs(d-t.door)>2.35 || k<19 || k>25)continue;
+        if(stand.wrecked || Math.abs(d-t.door)>2.35 || k<19 || k>25)continue;
         inside=stand; passenger=st; ticket=st.tpFrom;
         break;
       }
@@ -98,15 +136,20 @@ export function boarding(field,stands,ready,detach,time=clock) {
           manual.crew?.depart();
           pilot=null;
         }
+        const seats=st.airCabin;
+        st.airCabin=null;
         clear();
         stand.taken=booking.slot;
         detach(stand,true);
         stand.sleeve.visible=true;
         stand.extend(1);
-        if(manual)manual.start(booking,stand);
+        if(manual){
+          seats?.depart();
+          manual.start(booking,stand,seats);
+        }
         else {
           // Take the seat nearest to where the passenger is standing.
-          st.airRide=passengerTrip(st,field,t,booking,toast,time,{x:d-stand.d,z:elbow-k});
+          st.airRide=passengerTrip(st,field,t,booking,toast,time,{x:d-stand.d,z:elbow-k},seats);
           st.hallEye=true;
           toast(sign('탑승교를 분리합니다. 곧 출발합니다.'));
         }
@@ -116,6 +159,12 @@ export function boarding(field,stands,ready,detach,time=clock) {
       cancelPilot();run=undefined;
       [p.x,p.z]=point(t,t.door,-11);
       toast(sign('탑승이 마감되어 대기실로 돌아왔습니다.'));
+      return field.y+sill;
+    }
+    if(st.airCabin?.mine){
+      p.x=oldX;p.z=oldZ;st.vy=0;st.walkPhase=0;
+      if(Math.hypot(nx-d,nz-k)>.001)st.airCabin.release();
+      st.airCabin.offer(0,elbow-k);
       return field.y+sill;
     }
     const open=ready()&&!inside.away&&(arrival||!!run||screened&&service.open);
@@ -160,6 +209,10 @@ export function boarding(field,stands,ready,detach,time=clock) {
       toast(sign('탑승 완료. 기다리면 자동으로 출발합니다.'));
     if(!open && Math.abs(x)<1.05 && k>-16.7 && z<=-16.7)toast(sign('탑승 준비 중'));
     st.hallEye=true;
+    if(run&&!arrival&&Math.abs(x-jetX)<=1&&z<=elbow+.5){
+      if(!st.airCabin)enterCabin(st,t,toast);
+      st.airCabin.offer(x-jetX,elbow-z);
+    }else leaveCabin();
     st.vy=0;
     return field.y+floorAt(z,x);
   }
@@ -167,7 +220,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(arrival || !run || !inside || !ready() || inside.away || passenger!==st || ticket!==st.tpFrom ||
        !st.hallEye || st.mode!=='walk')return;
     const [d,k]=local(inside.t,st.pos.x,st.pos.z);
-    if(Math.abs(d-inside.d)<=1 && k<=elbow+.5 && k>=elbow-cabinLength &&
+    if(Math.abs(d-inside.d)<=(st.airCabin?.mine?1.5:1) && k<=elbow+.5 && k>=elbow-cabinLength &&
        Math.abs(st.pos.y-field.y-sill)<.2)return inside;
   }
   function block(st,id,toast) {
@@ -199,8 +252,9 @@ export function boarding(field,stands,ready,detach,time=clock) {
       toast(sign('조종사가 있습니다. 기내에서 기다리면 함께 출발합니다.'));
       return true;
     }
+    st.airCabin?.release();
     const crew=st.airCrew;
-    pilot={crew,ready:!crew,start(booking,stand){
+    pilot={crew,ready:!crew,start(booking,stand,seats){
       const car=st.car,t=stand.t;
       const [x,z]=point(t,stand.d,jetZ);
       car.pos.set(x,field.y,z);car.yaw=t.ry+Math.PI;
@@ -209,7 +263,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       st.camYaw=car.yaw;st.camPitch=.28;
       st.pos.copy(car.pos);
       setMode('drive');
-      if(crew)st.airPilot={run:booking,net:{room:flightRoom(field,t,booking)},ticket:st.tpFrom,gear:2};
+      if(crew)st.airPilot={run:booking,seats,net:{room:flightRoom(field,t,booking)},ticket:st.tpFrom,gear:2};
     }};
     if(!crew)toast(sign('활주로에서 직접 조종합니다.'));
     else crew.reserve(terminalSlot(field,inside.t),ok=>{
@@ -262,6 +316,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(inside && (passenger.mode!=='walk'||ticket!==passenger.tpFrom||!passenger.hallEye))clear();
     const now=time.now();
     for(const s of stands) {
+      s.wrecked; // paints a burnt jet
       const active=s===inside, booking=schedule(field,s.t,now);
       const incoming=reservation?.stand===s;
       const exit=arrival&&active, moving=flight?.stand===s;

@@ -311,6 +311,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     patch.rotateX(-PI / 2);
     const shade = mk(patch, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 1800, 'hill-contact');
+    // nothing grows through the quays of the passenger harbours: their ground counts as water
+    let quays = null; import('../harbours/ports.js').then(m => { quays = Object.values(m.PORTS).map(p => [...p.at, p.ship ? 110 : 34]); }).catch(() => { quays = []; });
     let all;
     const api = createStreetProps({
       ...o, geometry: fan(9, false),
@@ -319,7 +321,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       // Not 'coll': deep forest tiles hold no building, and need their floor most.
       compute: function* (ctx) {
         if (!ctx.ter((ctx.tx + .5) * C0, (ctx.tz + .5) * C0)) return null;
-        return yield* placeGen({ ...ctx, campuses, cover: o.coverAt, seoul: inSeoul(o, ctx.tx, ctx.tz) });
+        while (!quays) yield 'wait';
+        const near = quays.filter(q => Mhypot(q[0] - (ctx.tx + .5) * C0, q[1] - (ctx.tz + .5) * C0) < C0), cover = near.length ? (x, z) => (near.some(q => Mhypot(q[0] - x, q[1] - z) < q[2]) ? 3 : o.coverAt(x, z)) : o.coverAt;
+        return yield* placeGen({ ...ctx, campuses, cover, seoul: inSeoul(o, ctx.tx, ctx.tz) });
       }, write: () => {},
       onRebuild: (placed, px, pz) => {
         let patches = 0;

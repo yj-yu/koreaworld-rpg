@@ -62,7 +62,7 @@ export function workshop(T,height=256,blank=[477,35,0,0]) {
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
     return geometry;
   }
-  return {place,face,front,box,barrel,finish};
+  return {place,face,front,box,barrel,finish,get count(){return pos.length/3;}};
 }
 
 export function footprint({x,z,y,angle},halfWidth,back,front,top) {

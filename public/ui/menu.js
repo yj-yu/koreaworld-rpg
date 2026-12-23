@@ -43,6 +43,12 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const guard = frameGuard({ aim, grace: 20, actions: {
     dpr(f) {
       const r = G()?.renderer; if (s.q || !r) return null;
+      // With the world drawn into its own targets only those shrink (app-ext/street-ao.js). Changing the canvas itself stops the Mac for 300 ms.
+      if (r.worldPass) {
+        const full = r.getPixelRatio(), was = r.viewScale || 1, now = Math.max(.75 / full, was * f); if (now >= was - .01) return null;
+        r.viewScale = now;
+        return () => { if (Math.abs(r.viewScale - now) < .001) r.viewScale = was; };
+      }
       const was = r.getPixelRatio(), now = Math.max(.75, was * f); if (now >= was - .01) return null;
       r.setPixelRatio(now);
       return () => { if (Math.abs(r.getPixelRatio() - now) < .01) r.setPixelRatio(was); };

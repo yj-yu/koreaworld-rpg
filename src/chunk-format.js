@@ -348,7 +348,7 @@ export function decodeMapRoads(u8) {
     // A negative count selects decimetres only for this road.
     const r = [v(), v() / 10], n = v(), scale = n < 0 ? 10 : 1;
     for (let i = 0, x = 0, z = 0; i < Math.abs(n); i++) r.push((x += v()) / scale, (z += v()) / scale);
-    out[k] = r;
+    out[k] = r.slice(); // the real length: a list that grew by push keeps spare room, and there are 14,600 of them
   }
   return out;
 }

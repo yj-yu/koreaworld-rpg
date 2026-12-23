@@ -26,13 +26,18 @@ export function simplifyStroke(points,span=5) {
 }
 
 const white=[.67,.66,.62],blue=[.055,.28,.65];
+// The road shader widens lines that are thinner than a pixel (data/shaders/streamer-shaders/misc.gl.5.glsl). A thin line tells it
+// the way across, x and z of unit length, and how many metres the vertex lies off its middle. Kept in the normal, whose tilt of
+// 0.2 degrees no light shows, so that roads need no further vertex data. Every number survives 16 bits an axis between -1 and 1
+// (src/shell-pool.js).
+export const lineNormal=(x,z,u)=>[x*.004,.98+u*.1,z*.004];
 export function paintStroke(out,base,kept,width,code,rgb=white,guide) {
   for(let i=0;i<kept.length;i++) {
     const {x,y,z,s}=kept[i],a=kept[max(i-1,0)],b=kept[min(i+1,kept.length-1)];
     const scale=width/max(.01,hypot(b.x-a.x,b.z-a.z)),dx=(b.z-a.z)*scale,dz=(a.x-b.x)*scale;
     const n=base+out.detail.length;
     out.pos.push(x-dx,y,z-dz,x+dx,y,z+dz);
-    out.norm.push(0,1,0,0,1,0);
+    out.norm.push(...lineNormal(dx/width,dz/width,-width),...lineNormal(dx/width,dz/width,width));
     out.col.push(...rgb,...rgb);
     out.detail.push(code,code);
     if(guide)out.uv.push(2,s*4,3,s*4);

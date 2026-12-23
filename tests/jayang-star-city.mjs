@@ -5,6 +5,7 @@ import { Raycaster, Scene, Vector3 } from 'three';
 import '../scripts/lib/world-static.mjs';
 import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 import { clearDoors } from './helpers/clear-doors.mjs';
+import { checkShopSigns } from './helpers/fitted-towers.mjs';
 import { decodeChunk, decodeHLOD, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { ChunkCollider, pointInPoly } from '../src/streamer.js';
 import { loadWorkerData } from '../src/worker-init-data.js';
@@ -36,7 +37,7 @@ const savedFetch = globalThis.fetch, savedSelf = globalThis.self;
 try {
   globalThis.fetch = async p => p.endsWith('.json') ? Response.json(JSON.parse(read(p))) :
     new Response(null,{status:404});
-  const {tables,bldgColors} = await loadWorkerData(p=>p);
+  const {tables,bldgColors,signFaces} = await loadWorkerData(p=>p);
   let tile;
   globalThis.self = {postMessage(m) { tile=m; }};
   await import('../src/chunk-worker.js');
@@ -51,7 +52,8 @@ try {
   assert.equal(tile.type,'built',tile.message);
   coll.setChunk(key,tile.coll);
   const rows=JSON.parse(read('chunks/s_16_6.json'));
-  const slots=planChunkSigns(rows,{blds:tile.coll,shop:tile.shop,pip:pointInPoly,heightAt});
+  const slots=planChunkSigns(rows,{blds:tile.coll,shop:tile.shop,pip:pointInPoly,heightAt,
+    signFaces:signFaces.get(key),signMountCm:map.signMountCm?.[key]});
   const pins=[],doors=[];
   for(const {id,name,h} of meta){
     const site=sites.get(id);
@@ -75,11 +77,11 @@ try {
     const entry=tile.coll.filter(b=>b.fittedRoof && b.porch && b.porch[0]===x && b.porch[1]===z);
     assert.equal(entry.length,1);
     const [door]=entry;
+    site.signs=slots.filter(([face])=>face[11]===door);
     doors.push(door);
     pins.push(pin);
     const tenants=new Set();
-    for(const [f,t,hw,,,,level,,label] of slots){
-      if(f[11]!==door)continue;
+    for(const [f,t,hw,,,,level,,label] of site.signs){
       const u=(x-f[0])*f[8]+(z-f[1])*f[9];
       const d=Math.min(t+hw,Math.max(t-hw,u));
       const near=Math.hypot(f[0]+f[8]*d-x,f[1]+f[9]*d-z);
@@ -120,6 +122,7 @@ try {
     const meshes=[];
     e.nearGroup.traverse(o=>{if(o.isMesh)meshes.push(o);});
     assert.equal(meshes.length,2);
+    checkShopSigns(id,meshes,site.signs);
     const tris=meshes.reduce((sum,m)=>sum+m.geometry.index.count/3,0);
     assert.ok(tris<11500,id+' triangle budget');
     assert.ok(read('models/heroes/'+id+'.glb').length<450*1024);

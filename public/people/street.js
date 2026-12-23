@@ -31,7 +31,7 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
     const raw = a.avatar ?? citizenAvatar(a.npc, a.arch, a.hs0, a.hM), look = lookFrom(a.duty ? work(raw) : raw, { id, age: +a.npc.age || undefined, ...dressFor(a) });
     if (a.inside === 'home') look.shoes = piece('slides', SLIPPERS[seedOf(id) % SLIPPERS.length]); // no street shoes in a Korean home
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
-    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, born: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false };
+    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, born: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0 };
     e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) }); const list = () => body.info.bones;
     body.onPose = bones => {
       e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked;
@@ -51,9 +51,14 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
   function leave(id, e) { rest(e); e.hands?.dispose(); levels.remove(id); cast.delete(id); }
   function rest(e) { if (e.a) { e.a._av = e.a._held = 0; e.a = null; } e.body.visible = false; }
 
+  // Somebody behind the player's back or beyond the edge of the picture, too far for their shadow's step to be watched: their
+  // clip and habits are worked out on every fourth frame, for all the time in between. Where they stand is right on every frame.
+  const REST = 4, ASIDE = 25; let turn = 0;
+  const aside = (e, a) => e.body.ready && !e.body.seen && e.body.row < 0 && e.body.distance > ASIDE && !e.deep && !a.deep && a.activity !== 'dog_walk' && (turn + e.turn) % REST !== 0;
+
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
   function step(dt, all, px, pz, selected, lowNow, speaker) {
-    if (off || !levels) return; clock += dt; stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
+    if (off || !levels) return; clock += dt; turn++; stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
       if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id);
@@ -62,7 +67,9 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
       if (e && (e.duty !== a.duty || e.inside !== (a.inside || false))) { leave(id, e); e = null; }          // changed clothes: work, indoors
       e ||= enter(id, a); if (!e) continue;
       if (e.a !== a) { if (e.a) e.a._av = e.a._held = 0; e.a = a; } e.listed = true; e.at = clock; e.dt = Math.min(.25, e.dt + dt);
-      const { body, driver } = e; body.visible = true; const line = a === speaker ? a._bt || '' : ''; driver.think(dt, a.gaitSpeed || 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, dt, driver.mind.clip, line);
+      const { body, driver } = e; body.visible = true;
+      if (aside(e, a)) { e.owed += dt; body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
+      const since = dt + e.owed; e.owed = 0; const line = a === speaker ? a._bt || '' : ''; driver.think(since, a.gaitSpeed || 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw;
       // Back into the sofa, as far as the thighs reach: a child stays at the front edge.
       const deep = a.deep ? Math.max(0, Math.min(a.deep, .43 * body.leg * e.size - .2)) : 0; if (a.st) a.st.back = deep > .15; e.deep = deep ? Math.min(deep, e.deep + dt) : Math.max(0, e.deep - dt);

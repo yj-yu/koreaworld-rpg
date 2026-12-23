@@ -193,7 +193,7 @@ export function createFountains(T,group,site){
     mist.name='KP maternity fountains';
     mist.position.set(site.x,site.y,site.z);
     mist.rotation.y=-site.angle*Math.PI/180;
-    mist.onBeforeRender=renderer=>{pixels.value=renderer.getDrawingBufferSize(size).y*.5;};
+    mist.onBeforeRender=renderer=>{pixels.value=(renderer.getRenderTarget()?.height || renderer.getDrawingBufferSize(size).y)*.5;};
     group.add(mist);
     return mist;
   }

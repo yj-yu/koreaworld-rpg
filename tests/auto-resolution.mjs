@@ -131,6 +131,19 @@ assert.deepEqual(presets, []);
 assert.equal(+ratio.toFixed(3), 1.5);
 assert.equal(globalThis.__koopReflectSlow, 1);
 assert.equal(window.__game.frameGuard.steps.length, 0);
+// Drawing into its own targets, the world gets smaller and the canvas stays: resizing it stops the graphics process.
+{
+  const R = window.__game.renderer, before = sizes.length;
+  R.worldPass = true; window.__fps = 20; window.__game.workMs = 6;
+  for (let n = 0; n < 60; n++) second();
+  assert.equal(+R.viewScale.toFixed(4), .7744);
+  window.__fps = 60; window.__game.workMs = 4;
+  for (let n = 0; n < 900; n++) second();
+  assert.equal(R.viewScale, 1);
+  assert.equal(sizes.length, before, 'the canvas was resized');
+  assert.equal(window.__game.frameGuard.steps.length, 0);
+  R.worldPass = false;
+}
 // A few long loading or streaming hitches in otherwise smooth seconds are not a slow device.
 for (let n = 0; n < 60; n++) second(n % 2 ? 4 : 0);
 assert.equal(window.__game.frameGuard.steps.length, 0);

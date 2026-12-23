@@ -19,6 +19,9 @@ export function createCarjack(g) {
   // 차와 사람이 닿는 계산(traffic-ext/street-contact.js): 거리 보행자, 경찰관과 같은 식으로 내린 사람도 치인다. 못 받으면 치이지 않을 뿐
   let sc = null;
   import(new URL('../traffic-ext/street-contact.js', import.meta.url).href).then(m => { sc = m; }).catch(() => {});
+  // 차 안의 사람과 유리(occupants.js). 못 받으면 예전처럼 빈 차로 보일 뿐
+  let oc = null, panes = null;
+  import(new URL('./occupants.js', import.meta.url).href).then(m => { panes = m.createPanes(THREE); oc = m; }).catch(() => {});
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
   // ---- 문구 ----
@@ -404,6 +407,7 @@ export function createCarjack(g) {
     const n = { o };
     loadCitizen(n, role + '-' + Math.round(x) + '-' + Math.round(z));
     o.userData.release = () => releaseCitizen(n);
+    o.userData.body = n;
     o.userData.wave = dt => n.d?.step(dt, 0, 'Wave');
     return o;
   }
@@ -523,6 +527,7 @@ export function createCarjack(g) {
   const ground = p => g.surfaceAt(p.x, p.z, P.y + 1);
 
   function begin(ag) {
+    panes?.hide();
     const m = ag.motion, [hl, hw, h] = agDims(ag), moto = specOf(ag.model)?.kind === 'moto';
     m[2] = 30; m[1] = 0;
     const j = { ag, cx: m[4], cy: m[5], cz: m[6], yaw: m[9], fx: sin(m[9]), fz: cos(m[9]), hl, hw, h, moto, bus: ag.isBus, cop: ag.police, ph: 'approach', t: 0, swapped: false };
@@ -561,6 +566,8 @@ export function createCarjack(g) {
     C.pos.set(j.cx, j.cy, j.cz); C.yaw = j.yaw + PI; C.speed = 0; C.pitch = C.roll = 0;
     undress();
     F.selectVehicle(id, true); dressAs(j.ag);
+    const worn = j.parked ? j.ag.parked : j.ag; // 상한 차를 빼앗으면 상한 그대로다(traffic-ext/vehicle-wear.js)
+    C.hp = worn.condition ?? 100; globalThis.__koopWear?.drop(worn);
     if (j.parked) takeParked(j.ag.parked);
     else { j.ag.respawn = 3; j.ag.motion[2] = 0; }
     j.swapped = true; j.spec = curSpec();
@@ -574,6 +581,7 @@ export function createCarjack(g) {
   let skin = null;
   function undress() {
     if (!skin) return;
+    panes?.hide();
     if (door?.skin === skin.m) hideDoor();
     const { m, hid, visible } = skin;
     m.removeFromParent(); m.geometry.dispose(); m.dispose();
@@ -766,6 +774,7 @@ export function createCarjack(g) {
     const F = fl(), sp = curSpec();
     if (!sp || sp.kind === 'plane' || sp.kind === 'heli' || sp.kind === 'boat' || C.raceLock || C.raceMode) return false;
     const v = C.speed, yaw = C.yaw, root = F.root;
+    panes?.hide();
     const seat = root.localToWorld(new THREE.Vector3(-sp.width * 0.21, 0.35, sp.kind === 'bus' ? -sp.length * 0.38 : 0));
     g.setMode('walk'); radioOn(-1);
     const out = { x: P.x, z: P.z }, person = g.getPerson();
@@ -1148,10 +1157,11 @@ export function createCarjack(g) {
     });
     return { w, scale, joints };
   }
-  let riding = false, pose;
+  let riding = false, pose, seated = null;
   const isRider = o => o.visible && o.name === 'seoul-quaternius-avatar';
   const rv = new THREE.Vector3(), rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), PI);
   function clearRider() {
+    if (seated) { seated.clear(); seated = null; }
     if (!pose) return;
     for (const { b, q0, p0 } of pose.joints) { b.quaternion.copy(q0); b.position.copy(p0); }
     pose = null;
@@ -1163,12 +1173,45 @@ export function createCarjack(g) {
     const bus = sp.kind === 'bus', eye = bus ? 1.78 : sp.height * .78, sit = bus ? .42 : clamp(eye - .98, .2, .42);
     return { x: -.21 * sp.width, y: eye - .74 - sit, z: bus ? -.4 * sp.length : -.02 * sp.length, sit };
   }
+  // 차 안이 보이는 동안의 좌석표. 1인칭이거나, 60 m(여객기는 길이의 2.5배) 밖이거나, 부서졌으면 null
+  const CABIN_FAR = 60;
+  function cabinNow(F) {
+    const sp = curSpec();
+    if (!oc || st.mode !== 'drive' || jack || exitA || fp || st.airView?.inside || C.wrecked || !sp || camera.position.distanceTo(C.pos) > max(CABIN_FAR, sp.length * 2.5) * camera.projectionMatrix.elements[5] / 1.732) return null;
+    const model = F.root.children.find(seatModel);
+    return model && !model.userData.ph && oc.cabinOf(F.currentId, model, sp);
+  }
+  // 나 말고 탄 사람: 택시 손님, 부른 택시의 기사
+  let chauffeur = null;
+  function ride(n, F, cabin, i, drives, dt) {
+    if (cabin && n.d && !n.o.parent) G().scene?.add(n.o);
+    n.o.visible = !!cabin && oc.sitIn(THREE, n, F.root.children.find(seatModel), cabin, i, drives, dt);
+  }
+  function stepCrew(F, cabin, dt) {
+    const phone = st.mode === 'drive' && F.phoneTaxi;
+    if (phone && !chauffeur) loadCitizen(chauffeur = { o: new THREE.Group() }, 'phone-taxi-' + Math.round(C.pos.x) + '-' + Math.round(C.pos.z), '#597996');
+    else if (!phone && chauffeur) { releaseCitizen(chauffeur); chauffeur = null; }
+    if (chauffeur) ride(chauffeur, F, cabin, 0, true, dt);
+    if (taxi?.onboard) ride(taxi.pax.userData.body, F, cabin, cabin ? oc.guestSeat(cabin) : -1, false, dt);
+  }
   function stepRider() {
     const p = g.getPerson(), F = fl(); if (!p || !F?.root) return;
+    const cabin = cabinNow(F);
+    if (cabin) panes.show(skin?.m || F.root.children.find(seatModel), F.currentId); else panes?.hide();
+    stepCrew(F, cabin, lastDt);
     const on = st.mode === 'drive' && !jack && !exitA && !fp && curSpec()?.kind === 'moto';
-    const u = p.userData, car = !on && seatInCar(p);
+    const u = p.userData, car = !on && seatInCar(p), w0 = !on && !car && cabin && p.children.find(isRider);
     if (!car && st.doing === AT_WHEEL) st.doing = null;
-    if (car) {
+    if (w0) {
+      const i = F.phoneTaxi ? oc.guestSeat(cabin) : 0;
+      if (seated && (seated.w !== w0 || seated.i !== i || seated.id !== F.currentId || !seated.scale.equals(w0.scale))) clearRider();
+      seated ||= oc.fitSeat(THREE, w0, cabin, i, !F.phoneTaxi);
+      if (seated) {
+        seated.id = F.currentId; seated.apply(); w0.userData.settle?.(); seated.pack();
+        oc.placeAt(THREE, p, F.root.children.find(seatModel), cabin.seats[i][0]);
+        p.position.sub(rv.copy(w0.position).applyQuaternion(p.quaternion)); p.visible = riding = true;
+      }
+    } else if (car) {
       clearRider(); st.doing = AT_WHEEL; AT_WHEEL.sit = car.sit; F.root.localToWorld(rv.set(car.x, car.y, car.z));
       p.position.copy(rv); F.root.getWorldQuaternion(p.quaternion).multiply(rq); p.visible = true; riding = true;
     } else if (on) {
@@ -1330,7 +1373,7 @@ export function createCarjack(g) {
         let r = null;
         for (let k = 0; k < 6 && !r; k++) { const a = random() * PI * 2, L = 350 + random() * 650; r = roadNear(C.pos.x + sin(a) * L, C.pos.z + cos(a) * L, 120); }
         if (!r) { taxiEnd('🚕 손님이 갈 곳을 못 정했습니다'); return; }
-        taxi.pax.userData.release(); taxi.onboard = true; taxi.t = 0; taxi.gx = r.x; taxi.gz = r.z;
+        taxi.onboard = true; taxi.t = 0; taxi.gx = r.x; taxi.gz = r.z;
         taxi.dist = hypot(r.x - C.pos.x, r.z - C.pos.z); taxi.limit = 25 + taxi.dist / 9;
         beacon.position.set(r.x, g.surfaceAt(r.x, r.z, C.pos.y + 50) + 30, r.z);
         if (G().map) G().map.dest = taxi.dest = { x: r.x, z: r.z, label: '택시 목적지' };
@@ -1619,7 +1662,7 @@ export function createCarjack(g) {
   let street = null; import('./street-traffic.js').then(m => { street = m.createStreetTraffic(); }).catch(() => {});
   return {
     f,
-    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
+    get busy() { return !!(jack || exitA); }, fitRider, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
     get nearCar() { return near; },
     nearest, pushProps, avoid, get obstacles() { return obs; },
     update(dt) {

@@ -51,6 +51,30 @@ lists = [[block(0, -30, 20, 10, 0, 20)]];
 look(0, -8, 0); settle();
 assert.ok(!horizon.box(-3, -12, -60, 3, -8, -50), 'metro halls run under the buildings');
 
+// The eye comes straight down, as at the start or after a landing: the walls it could not see over from above count again.
+lists = [[block(0, -30, 20, 10, 0, 20)]];
+look(0, 300, 0); settle();
+assert.equal(horizon.walls, 0, 'from high up nothing reaches above the eye');
+look(0, 1.7, 0); settle();
+assert.ok(horizon.box(-3, 0, -60, 3, 5, -50), 'after coming down in one spot');
+
+// Driving through a large town: the walls are chosen while the eye moves on and tiles keep arriving, not only after a stop.
+{
+  const town = Array.from({ length: 20 }, (_, t) => Array.from({ length: 1000 }, (_, i) => block(-1500 + t * 160 + i % 40 * 4, 30 + (i / 40 | 0) * 120, 1.8, 8, 0, 15)));
+  lists = [...town];
+  let without = 0;
+  for (let i = 0; i < 600; i++) {
+    look(-300 + i * .25, 1.7, 0); // 54 km/h at 60 pictures a second
+    if (i % 40 === 39) lists = [...town, [block(900, -30 - i, 20, 10, 0, 20)]];
+    horizon.update(camera);
+    if (i > 200 && !horizon.walls) without++;
+  }
+  assert.equal(without, 0, 'walls while driving');
+  const gone = town[8]; lists = town.filter(l => l !== gone); horizon.update(camera);
+  look(-140, 1.7, 0); settle();
+  assert.ok(horizon.walls > 0);
+}
+
 // Random towns: every box called hidden must be hidden along every ray to its surface.
 const crosses = (b, ex, ey, ez, px, py, pz) => { // does the segment pass through the block below its roof?
   let t0 = 0, t1 = 1;

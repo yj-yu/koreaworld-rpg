@@ -13,6 +13,18 @@ if(vRdLine.w>.5)gl_Position+=projectionMatrix*viewMatrix*vec4(0.,-.025,0.,0.);\
 vRdDash=vec4(mod(floor((color.b+.5)*vec2(.015625,.0078125)),2.),mod(floor(color.b/256.),256.)-128.,floor(color.b/65536.)-64.);\
 vHdPaint=mod(floor((color.b+.5)*vec4(.03125,.25,.125,.0625)),2.);\
 vHdPaint.x+=.25*mod(floor((color.b+.5)*.5),2.);
+// From the air a painted lane line is thinner than a pixel and broke into specks that twinkled in flight. Its vertices carry the way
+// across the line and their metres off its middle in the normal (public/traffic-ext/guide-curves.js). Widen it to about a pixel and let the colour fade by as much.
+if(surfaceDetail>2.5&&surfaceDetail<4.5){
+  vec2 rdSide=normal.xz*250.;
+  if(normal.y<.995&&abs(dot(rdSide,rdSide)-1.)<.1){
+    vec4 rdStep=projectionMatrix*viewMatrix*vec4(rdSide.x,0.,rdSide.y,0.);
+    vec2 rdSeen=(rdStep.xy-gl_Position.xy/gl_Position.w*rdStep.w)/gl_Position.w*vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.);
+    float rdWide=clamp(.0127/max(length(rdSeen),.0001),1.,12.);
+    gl_Position+=rdStep*(normal.y-.98)*10.*(rdWide-1.);
+    vRdControl.z=rdWide;
+  }
+}
 #ifdef USE_MAP
 float stScale=abs(surfaceDetail-1.)<.5?.5:(surfaceDetail<-.5?1.25:.25);
 vMapUv=vR01L.xz*vec2(stScale,-stScale);

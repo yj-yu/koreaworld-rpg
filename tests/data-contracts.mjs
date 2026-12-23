@@ -121,6 +121,7 @@ const consumers = {
   'stars-bsc5.json': ['src/environment.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'han-river.json': ['public/props-ext/sign-extras.js', 'src/seoul-boot.js'],
+  'hangang-lanes.json': ['public/hanriver/han-water.js'],
   'hangang-water.json': ['public/hanriver/han-water.js'],
   'hangang-pools.json': ['public/hanriver/han-water.js'],
   'korea-atlas.json': ['public/app-ext/korea-stream.js'],
@@ -197,7 +198,7 @@ for (const [, source] of sources) {
 }
 const observed = new Map();
 for (const [path, source] of sources) {
-  const calls = /\b(?:fetch|getJ|assetUrl|fetchWorkerJson)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)?data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
+  const calls = /\b(?:fetch|ask|getJ|assetUrl|fetchWorkerJson)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)?data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
   for (const [, direct, symbol] of source.matchAll(calls)) {
     const file = direct || urls.get(symbol);
     if (!file) continue;

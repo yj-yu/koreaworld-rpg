@@ -160,9 +160,9 @@ export function ferryCabin(make) {
   shade(R); const n0 = G.p.length / 3; for (const k of ['p', 'n', 'c', 's']) for (const v of R[k]) G[k].push(v); for (const i of R.i) G.i.push(i + n0);
   return { G, glass, parts: S };
 }
-/** the model as plain arrays, built off the main thread (./coastal-ferry-worker.js) so that walking up to the ship does not stall a frame */
-export function packed(make) {
-  const { G, glass, parts } = ferryCabin(make), p = [], n = [], c = [], s = [], seen = new Map(), map = new Uint32Array(G.p.length / 3), r = (v, k) => Math.round(Math.max(-1, Math.min(1, v)) * k);
+/** a kit as small typed arrays for the graphics card */
+export function pack(G) {
+  const p = [], n = [], c = [], s = [], seen = new Map(), map = new Uint32Array(G.p.length / 3), r = (v, k) => Math.round(Math.max(-1, Math.min(1, v)) * k);
   // one vertex for each different corner, in small whole numbers: about 2 MB instead of 3.5. Glow beyond 1 is cut to 1
   for (let i = 0; i < map.length; i++) {
     const N = [0, 1, 2].map(k => r(G.n[3 * i + k], 127)), C = [0, 1, 2].map(k => r(G.c[3 * i + k], 255)), U = [r(G.s[2 * i], 32767), r(G.s[2 * i + 1], 32767)], P = G.p.slice(3 * i, 3 * i + 3), key = P.map(v => Math.round(v * 2000)).join() + ',' + N + ',' + C + ',' + U;
@@ -170,8 +170,10 @@ export function packed(make) {
     map[i] = k;
   }
   const I = G.i.map(i => map[i]);
-  return { p: new Float32Array(p), n: new Int8Array(n), c: new Uint8Array(c), s: new Int16Array(s), i: seen.size < 65536 ? new Uint16Array(I) : new Uint32Array(I), glass: new Float32Array(glass), parts };
+  return { p: new Float32Array(p), n: new Int8Array(n), c: new Uint8Array(c), s: new Int16Array(s), i: seen.size < 65536 ? new Uint16Array(I) : new Uint32Array(I) };
 }
+/** the model as plain arrays, built off the main thread (./coastal-ferry-worker.js) so that walking up to the ship does not stall a frame */
+export function packed(make) { const { G, glass, parts } = ferryCabin(make); return { ...pack(G), glass: new Float32Array(glass), parts }; }
 export function loadCabin(fine) {
   return new Promise((ok, no) => {
     const w = new Worker(new URL('./coastal-ferry-worker.js', import.meta.url), { type: 'module' });

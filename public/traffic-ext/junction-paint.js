@@ -3,7 +3,7 @@
 // Work on the same triangle grid as the national road markings.
 import {corners,noses} from './traffic-islands.js';
 import {streetLines} from './street-lines.js';
-import {guideCurves} from './guide-curves.js';
+import {guideCurves,lineNormal} from './guide-curves.js';
 import {paintCaps} from './turn-caps.js';
 const {abs, floor, hypot, max, min}=Math;
 
@@ -245,7 +245,7 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
       for(let j=0;j<4;j++) {
         if(bus)out.col.push(.055,.28,.65);
         else out.col.push(.67,.66,.62);
-        out.norm.push(0,1,0);
+        out.norm.push(...lineNormal(uz,-ux,j%2?.1:-.1));
         out.detail.push(3);
         out.uv.push(j%2,j>>1);
       }

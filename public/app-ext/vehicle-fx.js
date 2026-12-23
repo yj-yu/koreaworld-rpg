@@ -107,7 +107,7 @@ export function createVehicleFx(THREE, scene, src = movers()) {
   wake.name = 'boat-wakes';
   // 물(1 ~ 2)보다 뒤에 그린다. 물살이 먼저, 알갱이가 그 위
   for (const [o, k] of [[wake, 3], [puffs, 4]]) { o.frustumCulled = false; o.visible = false; o.renderOrder = k; scene.add(o); }
-  puffs.onBeforeRender = (r, s, c) => { px.value = r.domElement.height * .5 * c.projectionMatrix.elements[5]; };
+  puffs.onBeforeRender = (r, s, c) => { px.value = (r.getRenderTarget()?.height || r.domElement.height) * .5 * c.projectionMatrix.elements[5]; };
 
   let next = 0, alive = 0, low = false;
   const col = {}, tint = hex => (col[hex] ||= new THREE.Color(hex));

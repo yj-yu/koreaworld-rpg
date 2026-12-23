@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
+import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, repeatTests, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -74,6 +74,29 @@ assert.deepEqual(nextTrials([1, 2, 3, 4], [], 2, [2, 4]), { trials: [[2, 4], [1,
 assert.deepEqual(nextTrials([1, 2, 3, 4, 5], [[3], [5]], 2, [2]), { trials: [[2], [3]], later: [[5]] }, 'the rest comes back by itself');
 assert.deepEqual(nextTrials([1, 2], [], 1, [2]), { trials: [[2]], later: [] });
 assert.deepEqual(nextTrials([2], [], 2, [2]).trials, [[2]]);
+
+// A missing or stale dist used to make both the PR and main fail scene-cost before any measurement.
+{
+  const scene = 'tests/scene-cost.mjs', other = 'tests/module-versions.mjs', plain = 'tests/a.mjs --webgpu';
+  const calls = [], all = () => true;
+  const run = (cmd, args, options) => {
+    assert.equal(options.stdio, 'ignore');
+    calls.push([cmd, ...args].join(' '));
+    return { status: Number(args[0] === scene) };
+  };
+  assert.deepEqual(repeatTests([scene, other, plain], run, all), [scene]);
+  assert.deepEqual(calls, ['node scripts/shaders.mjs', 'npm run build', 'node ' + scene, 'node ' + scene, 'node ' + other, 'node ' + plain]);
+  calls.length = 0;
+  assert.deepEqual(repeatTests([scene], run, all), [scene]);
+  assert.equal(calls[1], 'npm run build', 'main must also build when the PR left dist behind');
+  calls.length = 0;
+  assert.deepEqual(repeatTests([scene, plain], run, f => f !== scene), []);
+  assert.deepEqual(calls, ['node scripts/shaders.mjs', 'node ' + plain]);
+  assert.throws(() => repeatTests([scene], run, f => f !== 'dist/index.html'), /build/);
+  assert.throws(() => repeatTests([scene], cmd => ({ status: Number(cmd === 'npm') }), all), /build/);
+  assert.throws(() => repeatTests([plain], () => ({ status: 1 }), all), /shader/);
+  assert.throws(() => repeatTests([plain], (_, args) => ({ status: args[0].startsWith('tests/') ? null : 0 }), all), /finish/);
+}
 
 // Tests name every bad PR in one go, including one that only clashes with an earlier one.
 const breaks = (set, bad) => bad.some(b => b.every(n => set.includes(n))) ? ['tests/x.mjs'] : [];
@@ -158,6 +181,28 @@ assert.match(tooCostly('Cost: +9 draws, -4 draws', page), /adds 5 draws\./);
 assert.match(tooCostly('Cost: +1.2M triangles', page), /1200000 triangles/);
 assert.match(tooCostly(readFileSync('.github/PULL_REQUEST_TEMPLATE.md', 'utf8'), page), /no `Cost:` line/, 'an unfilled template states nothing');
 assert.match(tooCostly('Cost: not measured', page), /neither/);
+// PR 915 cited the spread across quality tiers in PR 785 after stating its actual credit.
+const credit = '-32 MB (PR 785, which took a colour picture of 16 to 64 MB out of the shadow maps)';
+assert.equal(tooCostly('Cost: -17 draws, +32 MB on High, ' + credit, page), null);
+assert.match(tooCostly('Cost: +35 MB, ' + credit, page), /adds 3 MB/);
+assert.match(tooCostly('Cost: +32 MB, ' + credit + ', +3 MB', page), /adds 3 MB/);
+for (const line of [
+  'Cost: 16-64 MB', '비용: 16~64 MB', 'Cost: 16 MB - 64 MB', 'Cost: 16 MB to 64 MB', 'Cost: +16 MB-64 MB', 'Cost: 64 to 16 MB', 'Cost: +32 MB, -32 MB (16 to 64 MB)',
+  'Cost: +32 MB, -32 MB (PR 785, +16 to 64 MB)', 'Cost: +3 MB, -3 MB (PR 785, 16 to 64 MB)',
+  'Cost: -32 draws (PR 785, 16 to 64 MB)', 'Cost: 16 to 64 MB (PR 785)'
+]) assert.match(tooCostly(line, page), /adds 64 MB/, line);
+assert.match(tooCostly('Cost: 8-16 draws', page), /adds 16 draws/);
+assert.match(tooCostly('Cost: 19-21k triangles', page), /adds 21000 triangles/);
+assert.equal(tooCostly('Cost: 0.05-0.1 ms, 1-2 draws, 1-2 MB', page), null);
+for (const bound of ['20-21K', '20k-21k', '19.5k to 21k', '21,000-12,000']) {
+  assert.match(tooCostly('Cost: ' + bound + ' triangles', page), /adds 21000 triangles/, bound);
+}
+assert.match(tooCostly('Cost: .05-.15 ms', page), /adds 0\.15 ms/);
+assert.match(tooCostly('Cost: -' + '9'.repeat(350) + ' MB', page), /finite/);
+assert.equal(tooCostly('Cost: 1 MB to 2 MB', page), null);
+assert.equal(tooCostly('Cost: +32 MB -32 MB (PR 785)', page), null);
+assert.equal(rank({ labels: [], body: 'Cost: 1-2 draws' }), 2);
+assert.equal(rank({ labels: [], body: 'Cost: about -4.6% of script time, 0 MB' }), 1);
 // PR 774 landed although its label was taken off during the checks. The train looks again right before it lands a group.
 {
   const L = (...names) => names.map(name => ({ name })), ready = 'ready to merge', now = o => ({ state: 'open', labels: L(ready), body: 'Cost: none', ...o });
@@ -166,6 +211,7 @@ assert.match(tooCostly('Cost: not measured', page), /neither/);
   assert.deepEqual(out({ labels: [] }), [7]);
   assert.deepEqual(out({ state: 'closed' }), [7]);
   assert.deepEqual(out({ body: 'Cost: +9 draws' }), [7]);
+  assert.deepEqual(out({ body: 'Cost: 1-9 draws' }), [7]);
   assert.deepEqual(out({ body: '', labels: L(ready, 'urgent') }), []);
   assert.deepEqual(withdrawn([{ number: 1 }, { number: 2 }], [now(), now({ labels: [] })], [page, page]), [2]);
 }

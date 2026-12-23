@@ -1,7 +1,7 @@
 // Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createStreetGlow, falloff, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
+import { createStreetGlow, falloff, frontLight, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
 import { patchChunks } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -33,6 +33,8 @@ const list = glowSources([lamp, { ...lamp, tee: true }], [[{ hx: 9, hz: 9, y: 5,
 assert.deepEqual(list.map(s => [s.x, s.w]), [[3, 0], [0, 0], [9, 0], [1, 1]], 'only ground floor signs light the pavement');
 
 assert.deepEqual(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1], [0, 0, 3, '', 0, 0, 1, 1, .5]]).map(s => +s.k.toFixed(2)), [.42, .21], 'a row can scale its light');
+assert.equal(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1, 1, 1, true]], .2)[0].k, .42, 'a list with its own hours is not dimmed again');
+assert.notEqual(frontLight([[0, 0, 3, '', 0, 0, 1, 1, .5]]), frontLight([[0, 0, 3, '', 0, 0, 1, 1]]), 'other shops lit, other sum');
 
 const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
 sun.castShadow = true;

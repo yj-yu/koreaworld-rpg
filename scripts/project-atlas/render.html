@@ -15,6 +15,9 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'seoul-forest-sharp-101':[0.63,0.62,-1.1],
+ 'seoul-forest-sharp-102':[0.92,0.41,0.78],
+ 'seoul-forest-sharp-103':[-0.67,0.58,1.11],
  'seocho-kukje-electronics':[0.73,0.46,-0.97],
  'seocho-univill':[0.82,0.53,0.81],
  'seocho-platinum':[0.64,0.52,1.07],
@@ -162,6 +165,9 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'seoul-forest-sharp-101':{chunk:'10_2',x:5490,z:1035,parts:[[333,5462.4,1043.3,6.5,6.582,-2.31]]},
+ 'seoul-forest-sharp-102':{chunk:'10_2',x:5498,z:1108,parts:[[334,5474.1,1115.5,6.5,6.467,-1.375]]},
+ 'seoul-forest-sharp-103':{chunk:'10_2',x:5504,z:1182,parts:[[338,5478.8,1189.4,6.5,6.02,-1.68]]},
  'seocho-kukje-electronics':{chunk:'7_18',x:3516,z:9049,parts:[[165,3535.8,9035,6.5,4.178,-5.034]]},
  'seocho-univill':{chunk:'6_18',x:3442,z:9067,parts:[[1,3451.1,9045.5,6.5,5.388,-3.193]]},
  'seocho-platinum':{chunk:'6_18',x:3466,z:9141,parts:[[2,3475.3,9116.3,6.5,5.756,-3.47]]},

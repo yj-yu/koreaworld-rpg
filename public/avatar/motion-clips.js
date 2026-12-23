@@ -32,7 +32,7 @@ export function samplePose(clip, phase, out) {
   }
   return out;
 }
-function put(q, o, x, y, z, w) { const l = 1 / (Math.hypot(x, y, z, w) || 1); q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = w * l; }
+function put(q, o, x, y, z, w) { const l = 1 / (Math.sqrt(x * x + y * y + z * z + w * w) || 1); q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = w * l; }
 
 // Mixes pose b into a by k (0..1). `mask` holds one weight per bone, for upper-body layers.
 export function mixPose(a, b, k, mask) {

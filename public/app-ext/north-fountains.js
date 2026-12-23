@@ -362,7 +362,7 @@ export function createFountains(T,group,site){
     particles.name=tall?'KP river spray':'KP garden spray';
     ripples.name=tall?'KP river ripples':'KP garden ripples';
     particles.onBeforeRender=renderer=>{
-      u.pixels.value=.5*renderer.getDrawingBufferSize(v).y;
+      u.pixels.value=.5*(renderer.getRenderTarget()?.height || renderer.getDrawingBufferSize(v).y);
     };
     particles.position.set(-89.08,0,33.6);
     ripples.position.copy(particles.position);

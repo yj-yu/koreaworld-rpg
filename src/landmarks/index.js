@@ -996,7 +996,7 @@ const FIT_TILT = new Set(['palace-kr-hwaseong-haenggung']);
 let groundFitP = null, groundFitErr = '';
 // 받기 실패는 기억하지 않음(다음 시도 때 다시 받음), 까닭은 groundFitErr(항목 e.fitErr로 보임)
 const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(err => { groundFitErr = String(err?.message || err); return (groundFitP = null); }));
-const pictures = modelModule('lib/picture-release.js');
+const pictures = modelModule('lib/picture-release.js'), fountains = modelModule('app-ext/fountains.js');
 export const getGltfLoader = modelTask(() => Promise.all([import('../gltf-lazy.js'), meshoptModule()]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   beforeRoot() { schedulePalaceTextures(p); },
@@ -1344,6 +1344,18 @@ export function* landmarkSteps({
   let SR = new Float64Array(0), SX = SR, SZ = SR, sK = 0;
   const footprints = [], viewWalls = [];
 
+  // 1,700 landmarks stand in the list and a few dozen are ever near: the group of one is made when something first asks for it.
+  // It is added to the scene once loaded. Three updates even invisible object matrices.
+  const withGroup = {
+    get nearGroup() {
+      if (this.nearObj) return this.nearObj;
+      const g = this.nearObj = new THREE.Group();
+      g.name = `lm-near-${this.id}`;
+      g.position.set(this.x, this.y + (this.yOff || 0), this.z);
+      g.visible = false;
+      return g;
+    },
+  };
   let nMade = 0;
   for (const meta of SEOUL_TOP15_META) {
     if (!(++nMade & 7)) yield;
@@ -1355,12 +1367,6 @@ export function* landmarkSteps({
     const yOff = meta.yOff || 0;
 
     // Near 메시는 근접 시 loadNear()가 채운다 (그룹,좌표,충돌 풋프린트는 즉시 확정)
-    const nearGroup = new THREE.Group();
-    nearGroup.name = `lm-near-${meta.id}`;
-    nearGroup.position.set(x, demY + yOff, z);
-    nearGroup.visible = false;
-    // Keep unloaded groups out of the scene. Three updates even invisible object matrices.
-
     if (meta.far) yield;
     const farMesh = meta.far ? buildFarSilhouette(meta.id, farMat) : null;
     if (farMesh) {
@@ -1370,6 +1376,7 @@ export function* landmarkSteps({
     }
 
     const entry = {
+      __proto__: withGroup,
       ...meta,
       x,
       z,
@@ -1380,7 +1387,7 @@ export function* landmarkSteps({
       pre: COVERS.test(meta.id) ? 0 : meta.pre ?? 700, ev: meta.ev ?? 1500, // 거리 소품 히어로는 짧게 미리 받고 빨리 비운다 (메모리, 로드 몰림 완화)
       farRadius: 24000,
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
-      nearGroup,
+      nearObj: null, // the group, see withGroup
       farMesh,
       heritageMaterial: meta.id === 'cheongwadae' ? blueRoofMaterial : /^(bosingak|daehanmun)$/.test(meta.id) ? bellPaint : mats.heritage,
       loadRegion,
@@ -1543,8 +1550,9 @@ export function* landmarkSteps({
     e.nearGroup.clear();
     e.detailParts = null;
     e.viewBox = null;
+    e.jets = null;
     if (e.ride) e.carriage = null;
-    e.pics = null;
+    e.pics = e.laid = null;
     e.fit = null;
     e.fitMs = null;
     e.nearGroup.visible = false;
@@ -1601,6 +1609,7 @@ export function* landmarkSteps({
             }
           });
           if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene)).catch(console.warn);
+          if (/^(gwanghwamun-(square|statues)|cheonggye-plaza)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
           const mg = (globalThis.__koopLmMerge ?? (mergeParts?.() ? 1 : 0)) && !e.ride && !/street$/.test(e.id) && !gltf.animations.length && !(FIT_ID.test(e.id) || e.id.startsWith('palace-hanok-bukchon-') || FIT_TILT.has(e.id) || e.fitProps);
@@ -1715,7 +1724,7 @@ export function* landmarkSteps({
   }
 
   function showTrim() {
-    if (trimMesh) trimMesh.visible=!cutaway && farMat.emissive.r>0 && sources.some(e=>e.nearGroup.visible || e.farMesh.visible);
+    if (trimMesh) trimMesh.visible=!cutaway && farMat.emissive.r>0 && sources.some(e=>e.nearObj?.visible || e.farMesh.visible);
   }
 
   function setTod(preset) {
@@ -1843,14 +1852,23 @@ export function* landmarkSteps({
       }
 
       // 비워 둔 그림을 다시 푸는 몇 프레임은 먼 모습으로 둔다 (public/lib/picture-release.js)
-      const wait = !!(showNear && inView && e.pics && !e.pics());
-      e.nearGroup.visible = showNear && inView && !wait;
+      // 카드에 아직 안 간 모양의 숫자도 화면 밖에서는 디스크에서 쉰다. 그림과 같은 때에 함께 되읽는다 (public/lib/geometry-rest.js, 그림자를 따로 그리는 PC는 제외)
+      if (!e.laid && e.nearLoaded && !e.fit && !e.fitMs && !shadowMap?.enabled) e.laid = globalThis.__koopRest?.lay?.(e.nearGroup);
+      let wait = !!(showNear && inView && e.pics && !e.pics());
+      // 고개를 돌리는 동안 늦지 않게, 화면 가장자리에서 30도쯤 앞서 부른다
+      if (showNear && e.laid) {
+        const m = camera?.matrixWorld.elements, ahead = inView || !m || -m[8] * dx - m[10] * dz > .17 * Math.sqrt(distanceSquared) - e.boundR;
+        if (ahead && !e.laid() && inView) wait = true;
+      }
+      const shown = showNear && inView && !wait;
+      if (shown || e.nearObj) e.nearGroup.visible = shown;
       // Keep street trees at either end of a long avenue when the player is
       // close to that end. Trees have their own bounds, outside the GLB box.
       if (e.groves) for (const {free,bs} of e.groves) if (free.group)
         free.group.visible = e.groves.length === 1 ? showNear
           : (px-bs[0])**2+(pz-bs[2])**2 < (nr+bs[3])**2;
-      if (e.nearGroup.visible && e.carriage) parkRide?.(e.carriage, e.ride, elapsed);
+      if (shown && e.carriage) parkRide?.(e.carriage, e.ride, elapsed);
+      if (shown && e.jets) e.jets.mesh.visible = Math.hypot(pos.x - e.x - e.jets.x, pos.z - e.z - e.jets.z) < e.jets.reach;
       if (e.farMesh) {
         e.farMesh.visible = (isFar || wait) && inView;
       }
@@ -1861,9 +1879,9 @@ export function* landmarkSteps({
   function stats() {
     let nearVis = 0, farVis = 0, nearResident = 0, evictions = 0;
     for (let i = 0; i < entries.length; i++) {
-      if (entries[i].nearGroup.visible) nearVis++;
+      if (entries[i].nearObj?.visible) nearVis++;
       if (entries[i].farMesh?.visible) farVis++;
-      if (entries[i].nearGroup.children.length) nearResident++;
+      if (entries[i].nearObj?.children.length) nearResident++;
       evictions += entries[i].evictions;
     }
     return { total: entries.length, nearVis, farVis, nearResident, evictions, cutaway, tod: lastTodId };
@@ -1875,7 +1893,7 @@ export function* landmarkSteps({
     khs?.dispose();
     scene.remove(root);
     for (const e of entries) {
-      clearNear(e);
+      if (e.nearObj || e.nearPromise) clearNear(e);
       if (e.farMesh) e.farMesh.geometry?.dispose?.();
     }
     if (trimMesh) { trimMesh.geometry.dispose(); trimMesh.material.dispose(); }

@@ -54,12 +54,12 @@ export function push(pipe, o, camera, order, items, clipping) {
 }
 
 export function quicken(renderer, still, again) {
-  const { _nodes: nodes, _objects: objects, _bindings: bindings, _pipelines: pipelines, _geometries: geometries, _attributes: attributes, backend } = renderer, pipe = renderer.drawingPipeline, quick = { off: false, drawn: 0, written: 0 }, { FULL, SHARED } = RenderObjectRefreshType;
+  const { _nodes: nodes, _objects: objects, _bindings: bindings, _pipelines: pipelines, _geometries: geometries, _attributes: attributes, _textures: textures, backend } = renderer, pipe = renderer.drawingPipeline, quick = { off: false, drawn: 0, written: 0 }, { FULL, SHARED } = RenderObjectRefreshType;
   latest = quick;
   const chains = {}, { info } = renderer;
   // A second picture on the same renderer, as in the tests, starts from Three's own functions again.
   const kept = [[nodes, 'updateForRender'], [objects, 'getChainMap'], [objects, 'createRenderObject'], [objects, 'dispose'], [bindings, 'updateForRender'], [bindings, 'updateSharedForRender'],
-    [pipelines, 'updateForRender'], [pipelines, 'isReady'], [pipe, 'project'], [renderer, '_renderObjectDirect']].map(([on, name]) => [on, name, Object.getOwnPropertyDescriptor(on, name)]);
+    [pipelines, 'updateForRender'], [pipelines, 'isReady'], [pipe, 'project'], [textures, '_destroyTexture'], [renderer, '_renderObjectDirect']].map(([on, name]) => [on, name, Object.getOwnPropertyDescriptor(on, name)]);
   quick.undo = () => { for (const [on, name, was] of kept) if (was) Object.defineProperty(on, name, was); else delete on[name]; };
   objects.getChainMap = (pass = 'default') => chains[pass] ||= new ShortMap();
   // Whether an object has other points now than the ones it was built with. The names are the same each time.
@@ -187,6 +187,17 @@ export function quicken(renderer, still, again) {
     return true;
   }
 
+  // A picture may be thrown away and sent again in another size between two draws (lib/picture-stream.js). The groups that
+  // held it are noted, since a calm material is not looked at in every picture.
+  let gone = 0;
+  const lost = new WeakMap(), destroy = textures._destroyTexture;
+  textures._destroyTexture = function (texture) {
+    const groups = this.has(texture) && this.get(texture).bindGroups;
+    if (groups && groups.size) { gone++; for (const g of groups) lost.set(g, gone); }
+    destroy.call(this, texture);
+  };
+  const lostOne = (o, since) => { for (const g of o.getBindings()) if (lost.get(g) > since) return true; return false; };
+
   // What an object needs is known before pictures inside of it are drawn, so the answer stays with the object.
   const needs = nodes.needsRefresh;
   nodes.needsRefresh = o => { const type = needs.call(nodes, o); o.koopShared = type === SHARED; o.koopStill = type !== FULL; keep(o); return type; };
@@ -238,11 +249,11 @@ export function quicken(renderer, still, again) {
       const state = o.getNodeBuilderState(), s = still.studyOf(o);
       const odd = !state.observer || object.center || state.updateAfterNodes.length;
       o.koopKeep = k = odd ? null : { study: s, entry: s.why ? { stamp: 0 } : still.entryOf(s, material), plan: planOf(state), data: state.observer.getMaterialData(material), world: new Float64Array(16), names: null, list: [], versions: [],
-        data2: 0, stamp: -1, setting: null, settingStamp: -1, thrown: 0, passed: [], geometry: null, index: null, indexVersion: 0, version: 0, source: null, copies: null, copiesVersion: 0, tints: null, tintsVersion: 0, tables: [0, 0, 0], shape: false };
+        data2: 0, stamp: -1, setting: null, settingStamp: -1, thrown: 0, gone: 0, passed: [], geometry: null, index: null, indexVersion: 0, version: 0, source: null, copies: null, copiesVersion: 0, tints: null, tintsVersion: 0, tables: [0, 0, 0], shape: false };
     }
     if (k === null) return;
     if (o.lightsNode === null || o.context === null) { k.geometry = null; return; }
-    k.setting = settingOf(o); k.settingStamp = k.setting.stamp; k.thrown = k.setting.thrown;
+    k.setting = settingOf(o); k.settingStamp = k.setting.stamp; k.thrown = k.setting.thrown; k.gone = gone;
     k.data2 = k.data._version; k.stamp = k.entry.stamp; k.version = material.version;
     const source = renderer._currentSourceMaterial; k.source = source === null ? 0 : source.version;
     if (source !== null) for (let i = 0; i < PASSED.length; i++) k.passed[i] = material[PASSED[i]];
@@ -326,6 +337,7 @@ export function quicken(renderer, still, again) {
     if (otherShader(o)) return false;
     if (setting !== k.setting) { if (!alike(k, setting)) return false; what = VALUES; } else if (setting.stamp !== k.settingStamp) return false;
     if (k.thrown !== setting.thrown) { if (onCard(o, k)) k.thrown = setting.thrown; else { what = VALUES; k.shape = true; } }
+    if (k.gone !== gone) { if (lostOne(o, k.gone)) what = VALUES; else k.gone = gone; }
     if (k.study.why || what === SAME && again.one(o)) what = VALUES;
     if (!k.study.why && !sameLook(o, k, material)) what = VALUES;
     o.drawRange = object.geometry.drawRange; o.group = group;

@@ -135,6 +135,12 @@ try {
   // The cloud takes its share from the direct light. People and cars keep a readable shadow.
   assert.ok(sun.shadow.intensity > .7 * clear[2] && sun.intensity < .65 * noon[0]);
   assert.deepEqual(light().slice(1), noon.slice(1));
+  // Climbing sets the light anew. The cloud stays in front of the sun: no frame of full sun in between.
+  for (let h = 35, last = sun.intensity; h < 200; h += 5) {
+    env.setAltitude(h); const now = sun.intensity;
+    assert.ok(Math.abs(now / last - 1) < .06, `no flash under a cloud at ${h} m`); last = now;
+  }
+  env.setAltitude(0);
   u.cloudCoverage.value = 0;
   for (let i = 0; i < 120; i++) env.recordFrame(1 / 30);
   assert.ok(env.sunShade < .01 && sun.intensity > noon[0] * .99);

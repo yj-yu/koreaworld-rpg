@@ -17,8 +17,15 @@ export async function modelBytes(response,signal){
   return new Response(stream).arrayBuffer();
 }
 
+// Download the main hall while the gate still owns the decode slot. Keep
+// only the transport blob until dispatch, never two decoded halls on mobile.
+const incoming=new WeakMap();
+const mainHall='models/khs/geunjeongjeon.glb';
 export async function fetchModel(loader,url,signal){
-  const [l,bytes]=await Promise.all([loader(),fetch(url,{signal}).then(r=>modelBytes(r,signal))]);
+  const pending=url===mainHall&&incoming.get(signal);
+  if(pending)incoming.delete(signal);
+  const response=pending?pending.then(blob=>blob?new Response(blob):fetch(url,{signal})):fetch(url,{signal});
+  const [l,bytes]=await Promise.all([loader(),response.then(r=>modelBytes(r,signal))]);
   signal?.throwIfAborted();
   const model=await l.parseAsync(bytes,url.slice(0,url.lastIndexOf('/')+1));
   if(model.parser?.pictures?.length)show(model.scene,model.parser.pictures);
@@ -170,4 +177,10 @@ export function modelQueue(limit){
   });
 }
 export const mobile=globalThis.matchMedia?.('(pointer: coarse)').matches||globalThis.navigator?.deviceMemory<=4;
-export const enqueue=modelQueue(mobile?1:2);
+const dispatch=modelQueue(mobile?1:2);
+export function enqueue(slot,signal,run){
+  if(slot.spec?.[0]==='geunjeongjeon'&&!signal.aborted){
+    incoming.set(signal,fetch(mainHall,{signal,priority:'high'}).then(r=>r.ok?r.blob():null).catch(()=>null));
+  }
+  return dispatch(slot,signal,run).finally(()=>incoming.delete(signal));
+}

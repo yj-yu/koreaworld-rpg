@@ -1,4 +1,5 @@
-// Block compression of finished textures on the graphics card itself (ASTC 4x4, one byte a texel instead of four).
+// Block compression of finished textures on the graphics card itself, one byte a texel instead of four: ASTC 4x4 on phones,
+// BC7 on computers, whose cards rarely read ASTC. Both use 128 bits for 4x4 texels, so everything but the block itself is shared.
 // Phones close the page when memory runs out, and most of the game's graphics memory is pictures. The download stays as it is:
 // after three has uploaded a picture and made its mip levels, a fragment shader encodes every level into 128 bit blocks,
 // the blocks go through a pixel buffer (they never reach the CPU) and replace the levels of the same texture object.
@@ -6,6 +7,8 @@
 // lose more than LIMIT keeps its full form. The first one on a device is also decoded by the card and compared with the picture.
 // three must allocate these textures with texImage2D (scripts/vite-three-lean.mjs), or their format could not change.
 const FMT = 0x93B0, FMT_S = 0x93D0; // COMPRESSED_RGBA_ASTC_4x4_KHR and its sRGB form
+const BC7 = 0x8E8C, BC7_S = 0x8E8D; // COMPRESSED_RGBA_BPTC_UNORM_EXT and its sRGB form
+const TURN = 65536; // blocks encoded in one go (a 1024x1024 picture): larger pictures take several, so that no frame waits long
 export const LIMIT = 1e-3; // mean squared error of a channel, 0 to 1. At 7e-4, the worst packed picture, a street view stays within 45 to 55 dB
 const VS = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;
@@ -49,9 +52,11 @@ export function tables() {
   }
   return out;
 }
-const FS = `#version 300 es
+const FS = bc7 => `#version 300 es
+${bc7 ? '#define BC7' : ''}
 precision highp float; precision highp int; precision highp usampler2D;
 uniform sampler2D src; uniform usampler2D lut; uniform ivec2 size; uniform int level; uniform bool srgb;
+uniform ivec4 run; // blocks across and down, the first block's place, blocks in a row of the target
 layout(location=0) out uvec4 block; layout(location=1) out vec4 miss;
 vec4 p[16];
 float top; // highest alpha of the block: colour nobody sees does not count as an error
@@ -65,9 +70,18 @@ vec3 enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.
 uvec3 q192(float v) { return texelFetch(lut, ivec2(int(clamp(v + .5, 0., 255.)), 0), 0).rgb; }
 uvec3 q160(float v) { return texelFetch(lut, ivec2(int(clamp(v + .5, 0., 255.)), 2), 0).rgb; }
 float weight(float t, float n) { // the 0 to 64 value the decoder gives a stored weight
+#ifdef BC7
+  return floor(t * 64. / (n - 1.) + .5);
+#endif
   float w = n > 8. ? t * 4. + floor(t / 4.) : n > 4. ? t * 9. : t * 21.;
   return w > 32. ? w + 1. : w;
 }
+// Ends a BC7 block can hold: seven bits and a last bit that all four channels share, or seven bits with the first one repeated.
+vec4 shared7(vec4 v) {
+  vec4 e = min(floor(v / 2. + .5) * 2., 254.), o = clamp(floor((v - 1.) / 2. + .5) * 2. + 1., 1., 255.);
+  return dot(e - v, e - v) < dot(o - v, o - v) ? e : o;
+}
+float own7(float v) { float c = floor(v * 127. / 255. + .5); return c * 2. + step(64., c); }
 int W[16], V[16];
 // Two sets of weights: channel c has its own, the other two share theirs. For maps whose channels hold unrelated things.
 float assign2(vec4 a, vec4 b, int c) {
@@ -112,7 +126,9 @@ void fit(inout vec4 a, inout vec4 b, float n) { // least squares ends for the we
   a = clamp((x * bb - y * ab) / D, 0., 255.); b = clamp((y * aa - x * ab) / D, 0., 255.);
 }
 void main() {
-  ivec2 o = ivec2(gl_FragCoord.xy) * 4;
+  int at0 = int(gl_FragCoord.y) * run.w + int(gl_FragCoord.x) - run.z;
+  if (at0 < 0 || at0 >= run.x * run.y) discard;
+  ivec2 o = ivec2(at0 % run.x, at0 / run.x) * 4;
   vec4 m = vec4(0.), lo = vec4(255.); top = 0.;
   for (int i = 0; i < 16; i++) {
     vec4 c = texelFetch(src, min(o + ivec2(i & 3, i >> 2), size - 1), level);
@@ -133,6 +149,18 @@ void main() {
   bool solid = lo.a > 254.5;
   // Opaque: 16 weights and 192 ends, or 8 weights and all 256 ends. With alpha: 8 weights and 192 ends.
   float best = 1e9; vec4 ba = A, bb = B; bool fine = false; int bw[16];
+#ifdef BC7
+  { // mode 6: 16 weights, with or without alpha
+    vec4 a = A, b = B;
+    for (int r = 0; r < 3; r++) {
+      if (solid) a.a = b.a = 255.;
+      vec4 x = solid ? vec4(clamp(floor((a.rgb - 1.) / 2. + .5) * 2. + 1., 1., 255.), 255.) : shared7(a), y = solid ? vec4(clamp(floor((b.rgb - 1.) / 2. + .5) * 2. + 1., 1., 255.), 255.) : shared7(b);
+      float e = assign(x, y, 16.);
+      if (e < best) { best = e; ba = x; bb = y; bw = W; }
+      a = x; b = y; fit(a, b, 16.);
+    }
+  }
+#else
   for (int mode = 0; mode < 2; mode++) {
     if (mode == 0 && !solid) continue;
     float n = mode == 0 ? 16. : 8.; bool q = mode == 0 || !solid;
@@ -147,6 +175,7 @@ void main() {
       a = x; b = y; fit(a, b, n);
     }
   }
+#endif
   int two = -1, bv[16];
   if (solid && best > 64.) for (int c = 0; c < 3; c++) {
     int g = c == 0 ? 1 : 0, h = c == 2 ? 1 : 2; // the pair that shares weights
@@ -157,7 +186,11 @@ void main() {
     a[g] = e0.x; a[h] = e0.y; b[g] = e1.x; b[h] = e1.y; a[c] = lh.x; b[c] = lh.y;
     for (int r = 0; r < 3; r++) {
       vec4 x = vec4(255.), y = x;
+#ifdef BC7
+      for (int j = 0; j < 3; j++) { x[j] = j == c ? floor(a[j] + .5) : own7(a[j]); y[j] = j == c ? floor(b[j] + .5) : own7(b[j]); }
+#else
       for (int j = 0; j < 3; j++) { x[j] = float(q160(a[j]).b); y[j] = float(q160(b[j]).b); }
+#endif
       if (dot(x.rgb, vec3(1.)) > dot(y.rgb, vec3(1.))) { vec4 s = x; x = y; y = s; }
       float e = assign2(x, y, c);
       if (e < best) { best = e; ba = x; bb = y; bw = W; bv = V; two = c; }
@@ -165,6 +198,27 @@ void main() {
     }
   }
   bits = uvec4(0u);
+#ifdef BC7
+  // The first weight of a block is stored without its top bit: where it is set, the ends change places.
+  if (two >= 0) { // mode 5: the separate channel travels as alpha
+    if (bw[0] > 1) { for (int j = 0; j < 3; j++) if (j != two) { float t = ba[j]; ba[j] = bb[j]; bb[j] = t; } for (int i = 0; i < 16; i++) bw[i] = 3 - bw[i]; }
+    if (bv[0] > 1) { float t = ba[two]; ba[two] = bb[two]; bb[two] = t; for (int i = 0; i < 16; i++) bv[i] = 3 - bv[i]; }
+    put(32u, 0, 6); put(uint(two + 1), 6, 2);
+    for (int j = 0; j < 3; j++) { put(j == two ? 127u : uint(ba[j]) >> 1, 8 + j * 14, 7); put(j == two ? 127u : uint(bb[j]) >> 1, 15 + j * 14, 7); }
+    put(uint(ba[two]), 50, 8); put(uint(bb[two]), 58, 8);
+    put(uint(bw[0]), 66, 1); put(uint(bv[0]), 97, 1);
+    for (int i = 1; i < 16; i++) { put(uint(bw[i]), 65 + i * 2, 2); put(uint(bv[i]), 96 + i * 2, 2); }
+    miss = vec4(best / (64. * 65025.) * 256.);
+  } else {
+    if (bw[0] > 7) { vec4 t = ba; ba = bb; bb = t; for (int i = 0; i < 16; i++) bw[i] = 15 - bw[i]; }
+    put(64u, 0, 7);
+    for (int j = 0; j < 4; j++) { put(uint(ba[j]) >> 1, 7 + j * 14, 7); put(uint(bb[j]) >> 1, 14 + j * 14, 7); }
+    put(uint(ba.a) & 1u, 63, 1); put(uint(bb.a) & 1u, 64, 1); put(uint(bw[0]), 65, 3);
+    for (int i = 1; i < 16; i++) put(uint(bw[i]), 64 + i * 4, 4);
+    miss = vec4(best * top / 255. / (64. * 65025.) * 256.);
+  }
+  block = bits;
+#else
   if (two >= 0) {
     put(0x442u, 0, 11); put(8u, 13, 4); put(uint(two), 62, 2);
     int at = 17; float ends[6] = float[6](ba.r, bb.r, ba.g, bb.g, ba.b, bb.b);
@@ -195,6 +249,7 @@ void main() {
   int wb = fine ? 4 : 3;
   for (int i = 0; i < 16; i++) for (int j = 0; j < wb; j++) put(uint(bw[i] >> j & 1), 127 - i * wb - j, 1);
   block = bits; miss = vec4(best * top / 255. / (64. * 65025.) * 256.);
+#endif
 }`;
 // Compares what the card decodes with the picture: only ever run once.
 const CHECK = `#version 300 es
@@ -203,8 +258,11 @@ uniform sampler2D src, dec; uniform ivec2 size; uniform int level;
 out vec4 miss;
 void main() { ivec2 at = ivec2(gl_FragCoord.xy) * size / 64; vec4 d = texelFetch(src, at, level) - texelFetch(dec, at, 0); miss = vec4(dot(d, d) / 4. * 256.); }`;
 
-export function createEncoder(gl) {
-  if (!gl.getExtension('WEBGL_compressed_texture_astc') || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null;
+// bc7: prefer BC7 where the card has both. clean: called after work between two calls has changed the graphics state.
+export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
+  const astc = gl.getExtension('WEBGL_compressed_texture_astc'), bptc = (bc7 || !astc) && gl.getExtension('EXT_texture_compression_bptc');
+  if (!astc && !bptc || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null;
+  const FORM = bptc ? BC7 : FMT, FORM_S = bptc ? BC7_S : FMT_S;
   const program = fs => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); }
@@ -212,13 +270,13 @@ export function createEncoder(gl) {
   };
   const uni = (p, n) => gl.getUniformLocation(p, n);
   const T2 = gl.TEXTURE_2D, near = () => { gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(T2, gl.TEXTURE_MAG_FILTER, gl.NEAREST); };
-  const main = program(FS), parallel = gl.getExtension('KHR_parallel_shader_compile');
+  const main = program(FS(!!bptc)), parallel = gl.getExtension('KHR_parallel_shader_compile');
   let U, lut, vao, check, trusted = false;
   const ready = () => !parallel || gl.getProgramParameter(main, parallel.COMPLETION_STATUS_KHR);
   const setup = () => {
     if (U) return;
     if (!gl.getProgramParameter(main, gl.LINK_STATUS)) throw new Error('texture encoder: ' + gl.getAttachedShaders(main).map(s => gl.getShaderInfoLog(s)).join(' '));
-    U = Object.fromEntries(['src', 'lut', 'size', 'level', 'srgb'].map(n => [n, uni(main, n)]));
+    U = Object.fromEntries(['src', 'lut', 'size', 'level', 'srgb', 'run'].map(n => [n, uni(main, n)]));
     vao = gl.createVertexArray();
     lut = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, lut);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -249,58 +307,89 @@ export function createEncoder(gl) {
     };
   };
   // Encodes every level of a finished texture. Returns { done, finish }: call finish(limit) once done() is true.
+  // A large picture is encoded in turns, one at each call of done().
   // into: [array texture, layer] takes the blocks there and leaves the texture itself as it is.
   // or [texture, x, y]: takes them there at that place, for as many levels as the place is a whole number of blocks.
   // or 'new': puts them into a texture of their own, for a texture whose storage cannot change.
+  // or 'bytes': leaves them in .levels as [{ width, height, data }], for a renderer with a card context of its own (WebGPU).
   // skip: so many of the finest levels are left out, and the texture gets the size of the next one.
   function encode(tex, w, h, levels, srgb, into, skip = 0) {
     setup(); state();
-    const dims = []; let bytes = 0;
-    const whole = levels; w = Math.max(1, w >> skip); h = Math.max(1, h >> skip); levels -= skip;
-    for (let l = 0; l < levels; l++) { const a = Math.max(1, w >> l), b = Math.max(1, h >> l), bw = a + 3 >> 2, bh = b + 3 >> 2; dims.push([a, b, bw, bh, bytes]); bytes += bw * bh * 16; }
-    const buf = gl.createBuffer(), fb = gl.createFramebuffer(), [, , W, H] = dims[0], made = [];
-    gl.activeTexture(gl.TEXTURE2);
-    const out = target(gl.RGBA32UI, W, H), miss = target(gl.R16F, W, H, Math.floor(Math.log2(Math.max(W, H))) + 1); made.push(out, miss);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, out, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, T2, miss, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.useProgram(main); gl.uniform1i(U.src, 0); gl.uniform1i(U.lut, 1); gl.uniform1i(U.srgb, srgb ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, lut); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STATIC_COPY);
-    for (let l = 0; l < levels; l++) {
-      const [a, b, bw, bh, at] = dims[l];
-      if (l === 1) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); // the error of level 0 decides
-      gl.viewport(0, 0, bw, bh); gl.uniform2i(U.size, a, b); gl.uniform1i(U.level, l + skip);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.readPixels(0, 0, bw, bh, gl.RGBA_INTEGER, gl.UNSIGNED_INT, at);
-    }
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
-    const m = mean(miss, W, H);
-    for (const t of made) gl.deleteTexture(t);
+    const dims = [], whole = levels; w = Math.max(1, w >> skip); h = Math.max(1, h >> skip); levels -= skip;
+    const W = w + 3 >> 2, H = h + 3 >> 2; let rest = 0; // blocks: level 0 as a picture of its own, all smaller levels in one row after another
+    for (let l = 0; l < levels; l++) { const a = Math.max(1, w >> l), b = Math.max(1, h >> l), bw = a + 3 >> 2, bh = b + 3 >> 2; dims.push([a, b, bw, bh, l && rest]); if (l) rest += bw * bh; }
+    const bytes = (W * H + rest) * 16;
+    if (bptc && (w & 3 || h & 3)) return { bytes, done: () => true, finish() { this.error = 1; return false; } }; // some drivers take whole blocks only
+    // Each part is read into its buffer once and as a whole: Windows waits for the card at every further read into the same buffer.
+    const part = (rows, mips) => {
+      gl.activeTexture(gl.TEXTURE2);
+      const out = target(gl.RGBA32UI, W, rows), fb = gl.createFramebuffer(), buf = gl.createBuffer(), miss = mips && target(gl.R16F, W, rows, mips);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, out, 0);
+      if (miss) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, T2, miss, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } // the error of level 0 decides
+      return { rows, out, fb, buf, miss };
+    };
+    const parts = [part(H, Math.floor(Math.log2(Math.max(W, H))) + 1)]; if (rest) parts.push(part(Math.ceil(rest / W)));
+    let level = 0, row = 0, m = null;
+    // The next rows of blocks, no more than TURN of them.
+    const turn = () => {
+      gl.useProgram(main); gl.uniform1i(U.src, 0); gl.uniform1i(U.lut, 1); gl.uniform1i(U.srgb, srgb ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, lut); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
+      gl.enable(gl.SCISSOR_TEST);
+      for (let room = TURN; level < levels && room > 0;) {
+        const [a, b, bw, bh, first] = dims[level], { fb, rows } = parts[level ? 1 : 0];
+        const y0 = Math.floor(first / W), y1 = Math.ceil((first + bw * bh) / W), n = Math.min(y1 - y0 - row, Math.max(1, Math.floor(room / W)));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, W, rows); gl.scissor(0, y0 + row, W, n);
+        gl.uniform2i(U.size, a, b); gl.uniform1i(U.level, level + skip); gl.uniform4i(U.run, bw, bh, first, W);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        room -= n * W; row += n;
+        if (y0 + row === y1) { level++; row = 0; }
+      }
+      gl.disable(gl.SCISSOR_TEST);
+      if (level === levels) {
+        for (const { fb, buf, rows } of parts) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, W * rows * 16, gl.STATIC_COPY); gl.readPixels(0, 0, W, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
+        }
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        m = mean(parts[0].miss, W, H); drop();
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+    const drop = () => { for (const { fb, out, miss } of parts) { gl.deleteFramebuffer(fb); gl.deleteTexture(out); if (miss) gl.deleteTexture(miss); } };
+    const free = () => { for (const { buf } of parts) gl.deleteBuffer(buf); };
+    const blocks = l => { gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, parts[l ? 1 : 0].buf); return dims[l][4] * 16; }; // where a level is
+    turn();
     const put = t => {
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, t); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      for (let l = 0; l < levels; l++) { const [a, b, bw, bh, at] = dims[l]; gl.compressedTexImage2D(T2, l, srgb ? FMT_S : FMT, a, b, 0, bw * bh * 16, at); }
+      for (let l = 0; l < levels; l++) { const [a, b, bw, bh] = dims[l], at = blocks(l); gl.compressedTexImage2D(T2, l, srgb ? FORM_S : FORM, a, b, 0, bw * bh * 16, at); }
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
       if (t === tex) for (let l = levels; l < whole; l++) gl.texImage2D(T2, l, gl.RGBA8, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     };
     const place = ([t, x, y, to]) => {
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, t); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
-      for (let l = 0; l < levels; l++) { const [a, b, bw, bh, at] = dims[l]; gl.compressedTexSubImage2D(T2, to ? to[l] : l, x >> l, y >> l, a, b, srgb ? FMT_S : FMT, bw * bh * 16, at); }
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, t);
+      for (let l = 0; l < levels; l++) { const [a, b, bw, bh] = dims[l], at = blocks(l); gl.compressedTexSubImage2D(T2, to ? to[l] : l, x >> l, y >> l, a, b, srgb ? FORM_S : FORM, bw * bh * 16, at); }
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    };
+    const bytesOf = () => {
+      const all = parts.map(({ buf, rows }) => { const d = new Uint8Array(W * rows * 16); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, d); return d; });
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      return dims.map(([width, height, bw, bh, first], l) => ({ width, height, data: all[l ? 1 : 0].subarray(first * 16, (first + bw * bh) * 16) }));
     };
     const layer = () => {
       const T = gl.TEXTURE_2D_ARRAY;
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, into[0]); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, into[0]);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      for (let l = 0; l < levels; l++) { const [a, b, bw, bh, at] = dims[l]; gl.compressedTexSubImage3D(T, l, 0, 0, into[1], a, b, 1, srgb ? FMT_S : FMT, bw * bh * 16, at); }
+      for (let l = 0; l < levels; l++) { const [a, b, bw, bh] = dims[l], at = blocks(l); gl.compressedTexSubImage3D(T, l, 0, 0, into[1], a, b, 1, srgb ? FORM_S : FORM, bw * bh * 16, at); }
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.bindTexture(T, null);
     };
     return {
-      bytes, done: m.done,
+      bytes,
+      done() { if (m) return m.done(); state(); turn(); clean(); return false; },
       // true: the texture now holds blocks. false: it kept its picture.
       finish(limit = LIMIT) {
+        while (!m && limit === Infinity) { state(); turn(); }
+        if (!m) { drop(); free(); this.error = 1; return false; } // given up half way: the picture has changed
         const blind = limit === Infinity && trusted, error = blind ? 0 : m.value(); let ok = error <= limit; // blind: this frame does not wait for the card
         if (blind) m.drop();
         if (ok && !trusted) {
@@ -311,35 +400,35 @@ export function createEncoder(gl) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, r, 0); gl.viewport(0, 0, 64, 64); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.deleteFramebuffer(f);
           const e = mean(r, 64, 64).value(); gl.deleteTexture(r); gl.deleteTexture(t); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           trusted = e < Math.min(limit, 1) * 8 + 1e-3; this.check = e;
-          if (!trusted) { gl.deleteBuffer(buf); throw new Error('texture encoder: this card reads the blocks differently (' + e.toExponential(1) + ')'); }
+          if (!trusted) { free(); throw new Error('texture encoder: this card reads the blocks differently (' + e.toExponential(1) + ')'); }
         }
-        if (ok) into === 'new' ? put(this.tex = gl.createTexture()) : !into ? put(tex) : into.length > 2 ? place(into) : layer();
-        gl.deleteBuffer(buf); this.error = error;
+        if (ok) into === 'bytes' ? this.levels = bytesOf() : into === 'new' ? put(this.tex = gl.createTexture()) : !into ? put(tex) : into.length > 2 ? place(into) : layer();
+        free(); this.error = error;
         return ok;
       },
     };
   }
-  return { encode, ready };
+  return { encode, ready, name: bptc ? 'bc7-rgba' : 'astc-4x4', format: srgb => srgb ? FORM_S : FORM };
 }
 
 // Follows three's uploads (globalThis.__koopTexUp, filled by the build patch) and packs each texture once it has been left
 // alone for a while. A canvas that is drawn again goes back to its full form by itself, and is packed again after a longer rest.
-export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () => performance.now() } = {}) {
-  const gl = renderer.getContext(), T2 = gl.TEXTURE_2D, stats = { packed: 0, kept: 0, saved: 0, list: [], limit, rest, paused: false };
-  const encoder = createEncoder(gl), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0;
+export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () => performance.now(), bc7 = false } = {}) {
+  const gl = renderer.getContext(), T2 = gl.TEXTURE_2D, clean = () => { renderer.resetState(); renderer.setRenderTarget(renderer.getRenderTarget()); }, stats = { packed: 0, kept: 0, saved: 0, list: [], limit, rest, paused: false };
+  const encoder = createEncoder(gl, { bc7, clean }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0;
   const stop = () => { clearInterval(timer); globalThis.__koopTexUp = undefined; wait.clear(); job = null; stats.now = null; for (const a of asked.splice(0)) a.done(false); };
   if (!encoder) { stop(); return stats; }
   const handle = t => renderer.properties.has(t) && renderer.properties.get(t).__webglTexture;
-  const clean = () => { renderer.resetState(); renderer.setRenderTarget(renderer.getRenderTarget()); };
   // For pictures that are sent once and never drawn again (lib/picture-stream.js): packed at once, without the first levels.
   // Resolves to false when the texture kept its picture.
   function first() {
     for (const a of [...asked]) try {
       if (gl.isContextLost()) { asked.splice(asked.indexOf(a), 1); a.done(false); continue; }
-      if (!encoder.ready()) return;
+      if (!encoder.ready()) break; // Keep polling while the shader compiles.
       if (!a.e) { a.tex = handle(a.t); a.e = encoder.encode(a.tex, a.w, a.h, a.levels, a.t.colorSpace === 'srgb', undefined, a.skip); clean(); continue; }
-      if (!a.e.done()) continue;
-      const same = handle(a.t) === a.tex, ok = a.e.finish(same ? stats.limit : -1) && same;
+      const same = handle(a.t) === a.tex;
+      if (same && !a.e.done()) continue;
+      const ok = a.e.finish(same ? stats.limit : -1) && same;
       clean(); asked.splice(asked.indexOf(a), 1); a.done(ok);
       if (ok) { held.set(a.tex, a.t.source?.version); stats.packed++; stats.saved += a.w * a.h * 4 * 4 / 3 - a.e.bytes; } else stats.kept++;
     } catch (e) { console.warn(e.message); stop(); try { clean(); } catch {} return; }
@@ -361,7 +450,8 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     if (stats.paused || gl.isContextLost() || !encoder.ready()) return;
     try {
       if (job) {
-        if (!job.e.done()) return;
+        if (handle(job.t) !== job.tex) job.stale = true;
+        if (!job.stale && !job.e.done()) return;
         const { t, tex, w, h, levels, e } = job, ok = e.finish(job.stale || handle(t) !== tex ? -1 : stats.limit);
         clean();
         if (!job.stale) {
@@ -385,13 +475,13 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
   // three uploads everything again after a lost context, and the encoder's own objects are gone with it: start afresh.
   gl.canvas.addEventListener?.('webglcontextlost', () => {
     stop();
-    gl.canvas.addEventListener('webglcontextrestored', () => { renderer.texPack = start(renderer, globalThis.__koopTexUp = [], { limit: stats.limit, rest, now }); }, { once: true });
+    gl.canvas.addEventListener('webglcontextrestored', () => { renderer.texPack = start(renderer, globalThis.__koopTexUp = [], { limit: stats.limit, rest, now, bc7 }); }, { once: true });
   }, { once: true });
   // Sheets of equal size as the layers of one packed array texture (app-ext/block-draw.js).
   stats.array = (size, depth, srgb) => {
     if (gl.isContextLost() || !encoder.ready() || globalThis.__koopTexUp === undefined) return null;
     const T = gl.TEXTURE_2D_ARRAY, levels = Math.log2(size) + 1, tex = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, tex); gl.texStorage3D(T, levels, srgb ? FMT_S : FMT, size, size, depth); clean();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, tex); gl.texStorage3D(T, levels, encoder.format(srgb), size, size, depth); clean();
     return {
       tex,
       // Starts one sheet. Ask finish() once done() is true: false when the sheet would lose too much.

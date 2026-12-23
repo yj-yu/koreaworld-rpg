@@ -106,10 +106,12 @@ export function createDriver(bank, look, seed) {
   return driver;
 }
 
+const rest = () => typeof document === 'undefined' ? null : new Promise(r => setTimeout(r, 17));
 // One person with all their detail and a scene of their own choice: the player, a portrait, a fitting room.
 export async function createSolo({ THREE, people, props, bank }, look, id = '') {
   const person = await people.make(look), obj = new THREE.Group(), kit = props.attach(person), driver = createDriver(bank, look, hash(id)), size = look.scale || 1, leg = person.leg * size; let gone = false;
-  kit.wear(look.props || []); props.patterns(person, look.wear); person.bind = jointsOf(person);
+  // Fitting what they carry and laying the pattern on the cloth take a while each: one per frame, before anyone sees them.
+  await rest(); kit.wear(look.props || []); await rest(); props.patterns(person, look.wear); await rest(); person.bind = jointsOf(person);
   const list = Object.entries(person.bind).map(([name, b]) => ({ name, parent: b.parent, bindP: b.p, bindQ: b.q }));
   obj.add(skeletonView(THREE, person.group, person.bones, list), person.group); obj.scale.setScalar(size);
   return {

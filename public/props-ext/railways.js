@@ -481,6 +481,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
           northRail()?.tramGrade?.(S,px,pz,low?220:500,window.__game?.streamer?.collider);
           newTrams.push(S);
         }
+        p.kpTrack?.crossing?.(S,newCross,px,pz);
         for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
         if (p.kpTrack) (northTracks ||= []).push([p.kpTrack, S]);
         else if (cls === 0) newTrk.push(airportRun(S).map(s => [s[0], s[1], s[2]]));
@@ -502,15 +503,16 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         }
         if (a[3] == 3 || b[3] == 3) continue; // 차량기지,역 구내처럼 여러 선로가 한 차도를 함께 건너는 곳: 실제론 지하,고가차도라 차도 위엔 그리지 않음
         const O = (s, o, dy) => [s[0] + nx * o, s[2] + dy, s[1] + nz * o];
-        const detail=p.kpTram && a[8]!==undefined ? a[8]||b[8] : near;
-        const paved=p.kpTram && (a[8]===2||b[8]===2) && a[3]!==1 && b[3]!==1;
+        const detail=p.kpTram && a[8]!==undefined ? a[8]||b[8] : near || p.kpTrack && (a[8]||b[8]);
+        const paved=p.kpTram ? (a[8]===2||b[8]===2) && a[3]!==1 && b[3]!==1 :
+          p.kpTrack && a[8]===2 && b[8]===2;
         const road = a[3] == 2 && b[3] == 2, br = a[3] == 1 || b[3] == 1, top = road ? .05 : .3;
         if (!road && !paved) {
           // 자갈 노반: 윗면(침목 무늬) + 양쪽 비탈
           // [BLDG-A] V72 regional segment with real sleepers along all of it: no painted sleeper pattern (aR.y 9 is outside the shader band)
           const ry = p.kr && detail && (a[0] - px) ** 2 + (a[1] - pz) ** 2 < slR * slR && (b[0] - px) ** 2 + (b[1] - pz) ** 2 < slR * slR ? 9 : 0;
           quad(O(a, -CL - .1, top), O(a, CL + .1, top), O(b, CL + .1, top), O(b, -CL - .1, top), C_BAL, [a[4], ry || -CL - .1], [a[4], ry || CL + .1], [b[4], ry || CL + .1], [b[4], ry || -CL - .1]);
-          if (slope) for (const sd of [-1, 1]) {
+          if (slope || p.kpTrack && detail) for (const sd of [-1, 1]) {
             // [BLDG-A] V72 regional ground track: each slope reaches 0.1 m under that side's ground (stored with the raised base)
             const lo = br ? 0 : p.kr && a[6] !== undefined ? Math.min(-.6, (sd < 0 ? a[6] : a[7]) - a[2] - .1) : -.6;
             if (sd < 0) quad(O(a, -2.3, lo), O(a, -CL - .1, top), O(b, -CL - .1, top), O(b, -2.3, lo), C_BAL);

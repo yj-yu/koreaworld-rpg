@@ -42,14 +42,19 @@ const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (
 // Layout only (no THREE): boxes [x, y0, z, yaw, sx, sy, sz, rgb, roll, aK], bulbs [x, y, z, s, rgb, sx, sy, sz] (box of 1.4 m x scale), colliders. ground(x, z) = walking surface.
 export function layout(ground) {
   const boxes = [], bulbs = [], colls = [], huts = [];
+  let prev = -1;
   for (const row of ROWS) for (let z = Z0 + HUT.w / 2, k = 0; z <= Z1 - HUT.w / 2; z += PITCH, k++) {
+    if (k === 0) prev = -1;
     const x = row.x, y = ground(x, z);
     if (!Number.isFinite(y)) continue;
     // the hut stands level: skip a spot whose four corners differ by more than 0.35 m (steps, planters, the edge of the deck)
     const hx = HUT.d / 2, hz = HUT.w / 2, ys = [ground(x - hx, z - hz), ground(x + hx, z - hz), ground(x - hx, z + hz), ground(x + hx, z + hz)];
     if (ys.some(v => !Number.isFinite(v)) || Math.max(...ys) - Math.min(...ys) > 0.35) continue;
     const y0 = Math.min(...ys), r = hash(Math.round(z * 3), Math.round(x)), wood = WOOD[Math.floor(r * 3) % 3], aw = AWN[Math.floor(r * 7) % 3];
-    const kind = Math.floor(hash(Math.round(z * 7), Math.round(x * 3) + 11) * KINDS.length) % KINDS.length, so = SIGN_OF[kind];
+    // what is sold: random, but never the same as the booth next door in the row
+    const kr = Math.floor(hash(Math.round(z * 7), Math.round(x * 3) + 11) * (KINDS.length - 1)) % (KINDS.length - 1);
+    const kind = prev < 0 ? kr : (prev + 1 + kr) % KINDS.length, so = SIGN_OF[kind];
+    prev = kind;
     huts.push({ x, z, y0, face: row.face, kind });
     // back wall + two side walls + floor block, open front with a counter
     const bx = x - row.face * (HUT.d / 2 - 0.06), f = row.face;
@@ -71,11 +76,14 @@ export function layout(ground) {
         if (kind === 0) { if (top && i % 3 === 1) { gw = gd = 0.26; gh = 0.42; } else { gw = gd = 0.08; gh = 0.1 + (i % 2) * 0.1; } } // urns and cup stacks
         else if (kind === 1) { gw = 0.3; gd = 0.26; gh = 0.06 + q * 0.12; } // folded knits
         else if (kind === 2) { gw = gd = 0.07 + q * 0.05; gh = 0.08 + q * 0.1; } // candle jars
-        else if (kind === 3) { gw = 0.22; gd = 0.18; gh = 0.18 + q * 0.08; } // paper bags and a roaster drum
+        else if (kind === 3) { if (top && i === 0) { gw = 0.5; gd = 0.36; gh = 0.36; } else if (top && i % 2) { gw = 0.34; gd = 0.26; gh = 0.05; } else { gw = 0.13; gd = 0.09; gh = 0.17 + q * 0.05; } } // roaster drum, trays, paper bags
         else { gw = gd = 0.09; gh = 0.09; } // ornament boxes
-        const col = gc[Math.floor(q * gc.length * 7) % gc.length];
-        boxes.push([px + (q - 0.5) * 0.06, py, zz, (q - 0.5) * 0.5, gw, gh, gd, col, 0, K_GOODS]);
-        if (kind === 4 || kind === 2) boxes.push([px + (q - 0.5) * 0.06 - f * 0.1, py, zz + 0.12, q, gw * 0.8, gh * 0.8, gd * 0.8, gc[(Math.floor(q * 31) + 1) % gc.length], 0, K_GOODS]);
+        // goods surface: 16 * kind + K_GOODS, the shader draws cups, knit ribs, jars, chestnuts, bag folds or baubles on the faces;
+        //   the roaster drum and the trays get their own codes (5 and 6)
+        const sub = kind === 3 && top && i === 0 ? 5 : kind === 3 && top && i % 2 ? 6 : kind;
+        const col = sub === 5 ? lin([0.14, 0.13, 0.12]) : sub === 6 ? lin([0.5, 0.4, 0.3]) : gc[Math.floor(q * gc.length * 7) % gc.length];
+        boxes.push([px + (q - 0.5) * 0.06, py, zz, (q - 0.5) * (sub >= 5 ? 0.1 : 0.5), gw, gh, gd, col, 0, K_GOODS + 16 * sub]);
+        if (kind === 4 || kind === 2) boxes.push([px + (q - 0.5) * 0.06 - f * 0.1, py, zz + 0.12, q, gw * 0.8, gh * 0.8, gd * 0.8, gc[(Math.floor(q * 31) + 1) % gc.length], 0, K_GOODS + 16 * kind]);
       }
     };
     put(cx, y0 + 1.0, HUT.w - 0.24, kind === 1 ? 6 : 8, 1);
@@ -139,7 +147,42 @@ export const LAMP_GLSL = `
     vec3 L = vec3(rx - vFW.x, uFY + 2.15 - vFW.y, -dz);
     float d2 = dot(L, L), inRow = step(abs(vFW.x - rx), 1.3) * step(${Z0.toFixed(1)}, vFW.z) * step(vFW.z, ${Z1.toFixed(1)});
     float lam = max(dot(normalize(vFN), L * inversesqrt(d2)), 0.) * .35 + .1;
-    totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .34) * uFN * inRow * lam * 7. / (1. + d2 * .6);
+    float kk2 = mod(vK, 16.);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .34) * uFN * inRow * (lam * 14. / (1. + d2 * .6) + (kk2 > 1.5 && kk2 < 2.5 ? .9 : 0.));
+  }`;
+// pictures on the goods (no extra triangles): vFO is the unit box position (x, z -0.5..0.5, y 0..1), vFW world, vFN world normal
+const GOODS_GLSL = `
+  float gk = floor(vK / 16.); vec3 gn = normalize(vFN); float side = 1. - step(.5, abs(gn.y));
+  float ga = abs(gn.x) > .5 ? vFO.z : vFO.x, gy = vFO.y;
+  if (gk < .5) {
+    // paper cups and urns: a darker sleeve band, a lid rim, a lid disc on top
+    diffuseColor.rgb *= side > .5 ? mix(1., .55, step(.35, gy) * step(gy, .62)) * mix(1., .7, step(.9, gy)) : mix(.75, 1.05, step(.2, length(vFO.xz)));
+  } else if (gk < 1.5) {
+    // knits: ribs down the sides, a fold line, a cable on top
+    float rib = sin(ga * 60.) * .5 + .5;
+    diffuseColor.rgb *= side > .5 ? (.8 + rib * .3) * mix(1., .7, smoothstep(.04, 0., abs(gy - .5))) : .85 + .25 * sin(vFO.x * 40. + sin(vFO.z * 30.) * 2.);
+  } else if (gk < 2.5) {
+    // candle jars: glass rim, a cream label band, wax and a dark wick on top
+    diffuseColor.rgb = side > .5 ? mix(diffuseColor.rgb * .8, vec3(.75, .7, .6), step(.3, gy) * step(gy, .6)) * mix(1., 1.3, step(.85, gy)) : mix(diffuseColor.rgb * 1.1, vec3(.02), step(length(vFO.xz), .07));
+  } else if (gk < 3.5) {
+    // paper bags: vertical folds and a rolled top
+    diffuseColor.rgb *= side > .5 ? (.85 + .2 * abs(sin(ga * 12.))) * mix(1., .75, step(.85, gy)) : .7;
+  } else if (gk < 4.5) {
+    // ornaments in a box: rows of baubles on top, a printed side
+    vec2 c = fract(vFW.xz / .045) - .5; vec2 id = floor(vFW.xz / .045);
+    float r = length(c), hs = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5);
+    vec3 bc = hs < .33 ? vec3(.6, .03, .03) : hs < .66 ? vec3(.7, .5, .1) : vec3(.05, .25, .12);
+    diffuseColor.rgb = side > .5 ? diffuseColor.rgb * (.8 + .3 * step(.5, fract(ga * 6.))) : mix(diffuseColor.rgb * .5, bc * (1.3 - r * 1.6) + step(r, .12) * step(.05, c.x - c.y) * .5, step(r, .42));
+  } else if (gk < 5.5) {
+    // chestnut roaster drum: dark metal with ribs and a glowing coal slot
+    diffuseColor.rgb *= .8 + .4 * step(.5, fract(ga * 8.));
+    if (side > .5 && gy < .25 && gy > .12) totalEmissiveRadiance += vec3(.9, .25, .05) * .6;
+  } else {
+    // a tray of chestnuts: rounded dark brown nuts on the top, a pale cut on each
+    vec2 c = fract(vFW.xz / .035) - .5; vec2 id = floor(vFW.xz / .035);
+    float r = length(c * vec2(1., 1.3)), hs = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5);
+    vec3 nut = vec3(.16, .07, .03) * (.8 + hs * .5) * (1.25 - r * 1.4) + step(abs(c.x + c.y), .06) * step(r, .3) * vec3(.35, .28, .15);
+    if (side < .5) diffuseColor.rgb = mix(diffuseColor.rgb * .6, nut, step(r, .45));
   }`;
 const uFN = { value: 0 }, uFY = { value: 0 }; // night amount, floor height of the booths (the square is level within 0.35 m)
 function patchBoxes(mat, atlas, uN) {
@@ -163,11 +206,15 @@ function patchBoxes(mat, atlas, uN) {
           float cell = floor(vK / 16.);
           vec2 uv = vec2(vFU.x, 1. - (cell + 1. - vFU.y) / 8.);
           vec4 t = texture2D(uFA, uv);
-          diffuseColor.rgb = mix(diffuseColor.rgb, t.rgb, t.a);
+          // pale boards get dark letters, dark boards light ones
+          float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11));
+          diffuseColor.rgb = mix(diffuseColor.rgb, lum > .35 ? vec3(.025, .03, .05) : t.rgb, t.a);
+        } else if (kk > 2.5 && kk < 3.5) {
+          ${GOODS_GLSL}
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_GLSL);
   };
-  mat.customProgramCacheKey = () => 'winter-festa-v2';
+  mat.customProgramCacheKey = () => 'winter-festa-v3';
 }
 
 export function createWinterFesta({ THREE: T0 }, scene, heightAt) {
@@ -227,10 +274,13 @@ export function createWinterFesta({ THREE: T0 }, scene, heightAt) {
         if (want && !built) { try { build(); } catch (e) { checkAt = now + 60000; console.warn('[winter-festa] build failed', e?.message || e); } } else if (!want && built) clear();
       }
       if (built) {
-        const g = glow(), l = g > 0.3 ? 1 : 0;
+        // night: the shop glow of the environment, its darkness, or the clock (any one is enough, so the lamps follow a set sky or hour)
+        const gg = G(), h = +gg?.hour >= 0 ? +gg.hour % 24 : +gg?.clockH?.(), dk = +gg?.env?.dark;
+        const n = Math.max(Math.min(1, Math.max(0, (glow() - 0.2) / 0.6)), Number.isFinite(dk) ? Math.min(1, dk) : 0, Number.isFinite(h) ? (h >= 18 || h < 6.5 ? 1 : h >= 17.5 ? (h - 17.5) * 2 : 0) : 0);
+        const l = n > 0.3 ? 1 : 0;
         if (l !== lit) { built.lm.visible = !!l; lit = l; }
-        if (l) built.lm.material.color.setScalar(Math.min(1.6, 0.6 + g * 0.5));
-        uFN.value = Math.min(1, Math.max(0, (g - 0.2) / 0.6));
+        if (l) built.lm.material.color.setScalar(0.9 + n * 0.7);
+        uFN.value = n;
       }
     },
     dispose() { dead = 1; clearInterval(timer); clear(); atlas?.dispose(); atlas = null; },

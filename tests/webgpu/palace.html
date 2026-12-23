@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/src/webgpu/three.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<canvas id=c width=480 height=270></canvas>
+<script type=module>
+// A surveyed palace model on the game's WebGPU renderer, its pictures whole and as sharp as needed. Checked by tests/webgpu-palace.mjs.
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RenderTarget } from 'three/webgpu';
+import { rendererReady } from '/src/webgpu/renderer.js';
+import * as S from '/public/lib/picture-stream.js';
+const W = 480, H = 270, canvas = document.getElementById('c'), errors = [], old = [console.error, console.warn];
+['error', 'warn'].forEach((k, i) => { console[k] = (...a) => { errors.push(a.join(' ').slice(0, 600)); old[i](...a); }; });
+const R = new T.WebGLRenderer({ canvas }); R.setPixelRatio(1); R.setSize(W, H, false);
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, W / H, .1, 500), sun = new T.DirectionalLight(0xfff0dd, 3);
+scene.background = new T.Color(.45, .55, .65); sun.position.set(14, 26, 17); scene.add(new T.HemisphereLight(0xbfd4ff, 0x7a6a55, 1.4), sun, sun.target);
+await rendererReady(); R.setSun(sun); R.setOutputRenderTarget(new RenderTarget(W, H));
+R.backend.device?.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 600)));
+globalThis.__game = { THREE: T, renderer: R, camera, scene, env: { quality: 'high' } };
+errors.length = 0;
+const pause = ms => new Promise(ok => setTimeout(ok, ms)), root = new T.Group(); scene.add(root);
+async function load(stream) {
+  root.clear();
+  const l = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({ name: 'pictures', beforeRoot() { if (stream) S.streamPictures(p); } }));
+  const g = await l.loadAsync('/public/models/khs/fence.glb');
+  const box = new T.Box3().setFromObject(g.scene), mid = box.getCenter(new T.Vector3()); g.scene.position.sub(mid);
+  if (stream) { S.show(g.scene, g.parser.pictures); await S.streamOf(g.scene).ready; }
+  root.add(g.scene); scene.updateMatrixWorld(true);
+  return g.parser.pictures?.length || 0;
+}
+async function shot(z) {
+  camera.position.set(z * .3, .5, z); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  // Quiet for a second and a half: the stream looks at the camera about three times a second, less often on a busy machine.
+  for (let i = 0, calm = 0; i < 200 && calm < 15; i++) { R.render(scene, camera); await pause(100); calm = [...S.stats.models].some(m => m.pictures.some(p => p.busy || p.have > p.want)) ? 0 : calm + 1; }
+  for (let i = 0; i < 12; i++) { R.render(scene, camera); await pause(5); }
+  let s = ''; for (const v of (await R.readOutput()).data) s += String.fromCharCode(v); return btoa(s);
+}
+window.api = { load, shot, errors, webgpu: R.backend.isWebGPUBackend === true, state: () => ({ bytes: S.stats.bytes, packed: [...S.stats.models].flatMap(m => m.pictures.flatMap(p => [...p.textures].map(t => !!t.isCompressedTexture))), have: [...S.stats.models].flatMap(m => m.pictures.map(p => p.have)) }) };
+window.ready = true;
+</script>

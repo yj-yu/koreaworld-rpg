@@ -14,7 +14,7 @@
 두 단의 비율, 팔석담 판석 배치, 분수 노즐의 수와 색, 난간과 석재 마감은 추정했다.
 기존 광장 보행면과 충돌을 유지하므로 분수와 낙수부 사이에는 걸을 수 있는 공간이 남는다.
 낮의 역광에는 물방울에 흩어지는 빛을 근사하도록 낙수면의 법선을 하늘 쪽으로 기울였다.
-폭포의 물줄기와 포말, 반사는 정적으로 구웠다. 수면 아래로 끝을 낮춰 움직이는 기존 하천과 이었다.
+모형에는 폭포와 포말, 분수 물줄기가 멈춘 모습으로 구워져 있다. 게임에서는 `public/app-ext/fountains.js`가 `Plaza_Water` 재질과 조각 모양을 읽어 낙수면과 포말을 흘리고, 캔들분수 물줄기를 움직이는 띠로 바꾸고, 낙수 자리에 물보라를 더한다. 광화문광장의 명량분수, 터널분수, 역사물길과 동상 연못도 같은 파일이 움직인다. 물줄기의 높낮이 순서와 조명색은 추정이다. 실제 분수는 겨울에 쉬지만 게임에서는 늘 흐른다. 수면 아래로 끝을 낮춰 움직이는 기존 하천과 이었다.
 
 ## Evidence and estimates
 
@@ -28,7 +28,7 @@ The game channel is deeper than the published drop. Its model uses an upper fall
 The relative heights, Palseokdam paving arrangement, nozzle count, hues, rails and stone finishes are estimates.
 The original walkable space between the fountain and the lip remains open.
 The sheet normals tilt skyward to approximate daylight scattering by backlit droplets.
-The falling sheets, foam and reflected light are static. Their edges taper below the animated stream.
+The model holds the falls, foam and jets as they stood still. In the game `public/app-ext/fountains.js` reads the `Plaza_Water` material and the shape of its pieces. It lets the sheets and foam flow, swaps the candle jets for moving strips and adds mist at the foot. The same file moves the Myeongnyang and tunnel fountains, the history channel and the statue basin at Gwanghwamun. The order of the show and the lamp colours are estimates. The real fountains rest in winter, the game keeps them running. The edges of the sheets taper below the animated stream.
 
 ## 청계광장만 다시 굽기 / Rebuild this plaza
 

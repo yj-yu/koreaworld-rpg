@@ -263,6 +263,9 @@ map.dispose();
 // Record messages before acknowledging them. Driving out of the current
 // image, loading a national atlas and evicting a lot must be independent.
 const pending = [];
+let nap;
+const { setTimeout: wait } = globalThis;
+globalThis.setTimeout = (f, ms) => (ms === 1e4 ? ((nap = f), 0) : wait(f, ms));
 let killed = 0,
   closed = 0;
 globalThis.Worker = class {
@@ -382,9 +385,18 @@ const overview = pending[0].data.overview;
 assert.ok(overview.has(local) && !overview.has(national));
 assert.ok(pending[0].data.holes.length);
 pending.shift().finish();
-base.dispose();
+// The painter leaves when no area is asked for, keeps the last picture on the map, and comes back for the next area.
+nap();
 assert.equal(killed, 1);
-assert.equal(closed, 5);
+draw();
+assert.equal(pending.length, 0, 'the last picture is still there');
+draw(-4200, 4400);
+nap();
+assert.equal(killed, 1, 'never while an area is being painted');
+pending.shift().finish();
+base.dispose();
+assert.equal(killed, 2);
+assert.equal(closed, 6);
 console.log(
   '[PASS] Minimap terrain samples, world anchors, 24 camera poses, exits, streets, eviction and worker hand-off'
 );

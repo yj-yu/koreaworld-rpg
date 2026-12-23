@@ -1,5 +1,6 @@
 import { decodeRoadStructures } from '../public/lib/road-structures.js';
 import { SEOUL_ORIGIN } from './districts.js';
+import { startBuffer, startJson } from './steady-fetch.js';
 import { decodeEraTable } from './building-era.js';
 import { CHUNK_SIZE, chunkKey } from './chunk-format.js';
 
@@ -15,16 +16,16 @@ export function shopRows(community, rows) {
 }
 
 export function loadWorkerData(assetUrl) {
-  const fetchWorkerJson = path => fetch(assetUrl(path)).then(r => r.ok ? r.json() : null).catch(() => null);
+  const fetchWorkerJson = path => startJson(assetUrl(path)).catch(() => null);
   return Promise.all([
     fetchWorkerJson('data/building-colors.json'),
     fetchWorkerJson('data/landmark-tree-clear.json'),
     fetchWorkerJson('data/worker-tables.json'),
     fetchWorkerJson('data/community.json'),
-    fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && decodeRoadStructures(b)).catch(() => null),
+    startBuffer(assetUrl('data/road-structures.bin')).then(decodeRoadStructures).catch(() => null),
     // 준공연도 연대,구조 사이드카(src/building-era.js, scripts/bake-building-eras.mjs). 없으면 null → 용도별 팔레트
     typeof __HAS_BUILDING_ERA__ !== 'undefined' && __HAS_BUILDING_ERA__
-      ? fetch(assetUrl('data/bldg-era.bin')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)
+      ? startBuffer(assetUrl('data/bldg-era.bin')).catch(() => null)
       : null,
   ]).then(([bc, tc, tables, cm, structs, bldgEra]) => {
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);

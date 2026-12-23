@@ -32,7 +32,6 @@ import {
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
-import { restGeometry } from '../public/lib/geometry-rest.js';
 import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearDeckWalls } from './han-geo.js';
 import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
 import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
@@ -307,7 +306,7 @@ export function buildOvMesh(scene, ov, o = {}) {
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
   const iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
-  geo.setIndex(iA); geo.setAttribute('normal', new THREE.BufferAttribute(gridNormals(pos, idx), 3)); restGeometry(geo, false); // 원거리 판 정점 CPU 사본(서울 약 8 MB)은 업로드 뒤 페이지 밖에 둔다, 가림은 인덱스로만
+  geo.setIndex(iA); geo.setAttribute('normal', new THREE.BufferAttribute(gridNormals(pos, idx), 3));
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
   // One row-major draw for the overview. Bound the *whole* field across
   // X and height, then reject only complete rows outside a camera plane.
@@ -958,10 +957,10 @@ export function triHitY(P, a, b, c, x, z) {
 // 삼각형마다 x, z 범위(x0, x1, z0, z1)를 칸에 한 번 만들어 둔다. triHitY는 무게중심 좌표를 -0.001 ~ 1.001까지 받으므로
 // 삼각형 밖으로 변 길이의 0.2%까지 맞는다: 범위를 0.25% + 1 mm 넓혀 두면 범위 밖 점은 triHitY가 반드시 NaN이라 건너뛰어도 결과가 같다.
 export function triBounds(P, S) {
-  const B = new Float64Array(S.length / 3 * 4);
+  const B = new Float32Array(S.length / 3 * 4); // corners are 32 bit already, and rounding never moves a bound past one
   for (let i = 0, j = 0; i < S.length; i += 3, j += 4) {
     const a = S[i], b = S[i + 1], c = S[i + 2], x0 = Mn(P[a], P[b], P[c]), x1 = Mx(P[a], P[b], P[c]), z0 = Mn(P[a + 2], P[b + 2], P[c + 2]), z1 = Mx(P[a + 2], P[b + 2], P[c + 2]);
-    const mx = (x1 - x0) * .0025 + .001, mz = (z1 - z0) * .0025 + .001;
+    const mx = (x1 - x0) * .0025 + .002, mz = (z1 - z0) * .0025 + .002;
     B[j] = x0 - mx; B[j + 1] = x1 + mx; B[j + 2] = z0 - mz; B[j + 3] = z1 + mz;
   }
   return B;
@@ -1119,6 +1118,10 @@ export class ChunkCollider {
           if (surf) cl.s.push(a, b, c); else cl.w.push(P[e[0]], P[e[0] + 2], P[e[1]], P[e[1] + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
         }
     }
+    // The finished cells of a chunk share one packed list of corners. As plain arrays they took two to four times the room.
+    let n = 0; for (const cl of g.values()) n += cl.s.length;
+    const S = new Uint32Array(n); n = 0;
+    for (const cl of g.values()) { S.set(cl.s, n); cl.s = S.subarray(n, n += cl.s.length); cl.w = cl.w.slice(); }
     this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
@@ -1391,6 +1394,16 @@ export class ChunkCollider {
             w.z0 <= p.z + r && w.z1 >= p.z - r) return true;
     }
     return false;
+  }
+  // Metres of open air around a camera up to 8: the nearest building box, with 6 m above each roof for masts and tanks.
+  viewRoom(p) {
+    const lists = this._buildingLists(Mf(p.x / CHUNK_SIZE), Mf(p.z / CHUNK_SIZE));
+    let d = 64;
+    for (let i = 0; i <= lists.length; i++) for (const b of this._bc(this._contactList(i, null, lists), p, 0)) {
+      const x = Mx(b.x0 - p.x, p.x - b.x1, 0), z = Mx(b.z0 - p.z, p.z - b.z1, 0), y = Mx(p.y - b.top - 6, 0);
+      d = Mn(d, x * x + y * y + z * z);
+    }
+    return Math.sqrt(d);
   }
   // The suit travels up to 14 m at 20 Hz near the ground.
   // Check the intervening wall contacts at less than a body radius.
@@ -1840,7 +1853,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }).catch(() => { tGlbDone = true; tSwap.length = 0; });
 
   const hlod = hlodBuf ? buildHLODMesh(scene, hlodBuf) : null;
-  // Two city builders on phones. Four finished the first tiles no sooner, since the page adds them one by one, and took 300 MB more while loading.
+  // Two city builders on phones for the first tiles, then builder-rest.js decides. Four finished no sooner and took 300 MB more while loading.
   const poolSize = SMALL || globalThis.__koopLean ? 2 : Mx(2, Mn(4, navigator.hardwareConcurrency || 2)), workers = [], pendingJobs = new Map(); let nextJobId = 1;
 
   const initDataP = loadWorkerData(assetUrl);
@@ -2366,7 +2379,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   });
   const drainDisposals = () => { while (pDisp.length) disp1(pDisp.pop()); };
   const cancelSign = k => { const j = signQ.get(k); if (!j) return; if (j.pm) { j.pm.geometry?.dispose?.(); if (j.pm.userData.ownMat) { j.pm.material?.map?.dispose?.(); j.pm.material?.dispose?.(); } } j.task?.dispose?.(); signQ.delete(k); };
-  fetch(assetUrl('data/sign-brands.json')).then(r => r.ok && r.json()).then(j => j && setSignBrands(j.brands)).catch(() => 0);
+  // A different sign width can move several tenants to other walls. Keep
+  // their rows pending while the widths load, without holding up the street.
+  let signWidthsReady = false;
+  fetch(assetUrl('data/sign-brands.json'), { signal: globalThis.AbortSignal?.timeout?.(8000) })
+    .then(r => r.ok && r.json()).then(j => j && setSignBrands(j.brands))
+    .catch(() => {}).finally(() => { signWidthsReady = true; });
   const sCtx = (g, b, k) => {
     const shop = g.userData.shopGeo;
     return { shop, blds: b, pip: pointInPoly, signFaces: signFaces?.get(k),
@@ -2381,7 +2399,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     } };
   };
   const enqSign = (k, tx, tz, sg) => {
-    if (signQ.has(k)) return;
+    if (!signWidthsReady || signQ.has(k)) return;
     const e = loaded.get(k); if (!e || e.lod !== 'near' || e.signMesh || e.ps === null) return;
     const task = createSignChunkTask(sg, heightAt, sgI, sCtx(e.group, collider.byChunk.get(k), k));
     if (!task) { e.ps = null; return; }
@@ -2425,7 +2443,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (lod === 'near') {
       if ((m.sFile || commSignsMap.has(k)) && sg === null) ps = undefined;
       else if (sg?.length || group.userData.shopGeo) {
-        if (i) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { initialAtlas = signMesh.material.map; group.add(signMesh); } }
+        if (i && signWidthsReady) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { initialAtlas = signMesh.material.map; group.add(signMesh); } }
         else ps = sg || [];
       }
     }
@@ -2824,7 +2842,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           // already visible chunk during the terrain pass that follows.
           if (cur.ground) cJ.push({ k, m, lod: 'near', check: cur, d: Mh(dx, dz) });
           if (inFl.get(k)?.lod === 'mid') inFl.delete(k);
-          if (!cur.signMesh && cur.ps !== null) sH.push((async () => {
+          if (signWidthsReady && !cur.signMesh && cur.ps !== null) sH.push((async () => {
             const sg = cur.ps ?? await fetchSigns(k, m, false);
             if (sg && loaded.get(k) === cur && !cur.signMesh && cur.ps !== null) {
               cancelSign(k); const sm = buildSignChunkMesh(sg, heightAt, sgI, sCtx(cur.group, collider.byChunk.get(k), k));
@@ -2939,7 +2957,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (p?.fogNear != null) u.uFogNear.value = p.fogNear;
       if (p?.fogFar != null) u.uFogFar.value = p.fogFar;
     },
-    setWeatherPbr, ensurePbrTextures: () => Promise.all([pbrP, tGlbP]).then(() => pbrTexs), getPbrTextures: () => pbrTexs,
+    setWeatherPbr, ensurePbrTextures: () => Promise.race([Promise.all([pbrP, tGlbP]), new Promise(r => setTimeout(r, 25000))]).then(() => pbrTexs) /* late pictures and trees take their place by themselves */, getPbrTextures: () => pbrTexs,
     resetPerfCounters: () => P.fill(0),
     stats() {
       let near = 0, mid = 0, sf = 0; for (const e of loaded.values()) { e.lod === 'near' ? near++ : mid++; if (e.sf) sf++; }

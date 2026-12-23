@@ -1,6 +1,6 @@
 float lanePaint=0.;\
 float pathEdge=1.;\
-float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdSn=0.,rdGrime=0.,rdLie=0.,rdShade=1.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.16),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
+float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdSn=0.,rdGrime=0.,rdLie=0.,rdShade=1.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.9),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
 vec3 rdStud=vec3(0.),rdSpill=vec3(0.);
 vec2 uvDx=dFdx(vRdUv)*5.,uvDy=dFdy(vRdUv)*5.;
 float isWalk=step(.5,rdDet)*(1.-step(1.5,rdDet));
@@ -150,7 +150,10 @@ float q=abs(vColor.g-64.)-vColor.b;\
 pnt=q<.08?step(-.08,q):pnt*step(.3,q);\
 }\
 if(vColor.g<-.5&&abs(vColor.b-4.)>1.)discard;\
-if(pnt<.48)discard;\
+// Bars narrower than a pixel cannot be cut out one by one: they would come and go as the view moves. Show their share instead.
+float zFar=S(.6,1.5,rdAx);
+if(al<=3.6)pnt=mix(pnt,.5*S(-.05,.05,al)*(1.-S(3.55,3.65,al))*step(abs(ac),hw-.52),S(1.75,4.,rdAx));
+if(pnt<mix(.48,.03,zFar))discard;
 float wr=.84+.12*trN(r03(vR01L.xz,1.3,1024.))+.06*trN(r03(vR01L.xz,6.5,1024.));\
 diffuseColor.rgb=vec3(.67,.66,.62)*wr;\
 rdRough=.77+.05*(1.-wr);
@@ -158,12 +161,19 @@ if(uRoadAge>.5){
   float tread=1.-S(.05,.52,abs(abs(fract(ac/3.2)-.5)*3.2-.75));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097)*(1.+1.2*stGrain),zebraLoss(vec2(ac,al)/5.1,uvDx/5.1,uvDy/5.1,tread,stGrain));
 }
+diffuseColor.rgb=mix(vec3(.105,.102,.097),diffuseColor.rgb,mix(1.,clamp(pnt,0.,1.),zFar));
 rdSn=S(hw-1.35,hw-.55,abs(ac))*(1.-S(hw-.4,hw-.2,abs(ac)));}
 else if(rdDet>2.5&&rdDet<5.5){
-if(rdDet>3.5&&rdDet<4.5&&mod(vRdUv.y,8.)>(vRdUv.x>1.?4.:3.))discard;
+float dFar=0.;
+if(rdDet>3.5&&rdDet<4.5){
+  dFar=S(7.5,20.,rdAz);
+  if(dFar<.5&&mod(vRdUv.y,8.)>(vRdUv.x>1.?4.:3.))discard;
+}
 diffuseColor.rgb=rdDet>4.5?mix(vec3(.78,.47,.03),vec3(.68,.67,.63),step(.5,fract((vRdUv.x+vRdUv.y)*.82))):vColor.rgb;
 rdRough=.74;
 if(uRoadAge>.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097),paintLoss(stPos/5.12,stDx/5.12,stDy/5.12,.10-1.1*stGrain));
+// A line drawn wider than it is, because a pixel is (misc.gl.5), covers only its share.
+diffuseColor.rgb=mix(vec3(.105,.102,.097),diffuseColor.rgb,(dFar<.5?1.:.4)/max(1.,vRdControl.z));
 }
 else if(abs(rdDet-9.)<.5){
   // Across from the left and up the lane, as the driver sees it. Four rows of letters fill 9.6 m.
@@ -264,7 +274,7 @@ if(inRoad>.5&&jDist>3.){\
 float mhN=floor(al/23.),mhL=floor(laneF),mhI=isOne<.5&&ac<0.?-mhL-1.:mhL,mhH=trH(vec2(mhN,mhI)+floor(vR01W.xz/400.));\
 if(mhH<.2){\
 float mhD=length(vec2(laneF-mhL-.5-.9*(mhH-.1),(al-(mhN+.3+.4*trH(vec2(mhI,mhN)))*23.)/lw)*lw);\
-float mhM=1.-S(.31-aa,.31+aa,mhD);\
+float mhA=min(aa,.16),mhM=1.-S(.31-mhA,.31+mhA,mhD);\
 if(mhM>.001){\
 col=mix(col,mix(vec3(.105,.1,.095)*(.8+.35*trN(r03(vR01L.xz,11.,1024.))),vec3(.19,.18,.17),S(.23,.27,mhD)),mhM);\
 rdRough=mix(rdRough,.84,mhM);\
@@ -313,7 +323,7 @@ if(isOne<.5&&vRdLine.w<-.5&&vHdPaint.x<.5){\
 yMask=0.;\
 dCStud=abs(absA-.52);\
 wMask=max(wMask,(1.-S(.08-aa,.08+aa,dCStud))*yF);\
-float m=1.-S(.3-aa,.3+aa,absA);\
+float mA=min(aa,.16),m=1.-S(.3-mA,.3+mA,absA);\
 col=mix(col,vec3(.21,.17,.12)*(.82+.28*S(.14,.29,absA)),m*yF);\
 }
 float nr=floor(laneF+.5),slot=mod((isOne>.5||ac<0.)?nr-1.:-nr,3.),hdW=slot<.5?vHdPaint.y:slot<1.5?vHdPaint.z:vHdPaint.w;\
@@ -322,7 +332,9 @@ float style=slot<.5?vRdLine.x:slot<1.5?vRdLine.y:vRdLine.z,isIn=step(.5,nr)*step
 wMask=max(wMask,isIn*(1.-skipB)*max(rdDash(al,pt,du,rdAz),style>.5?1.:style<-.5?0.:(1.-isRbt)*(1.-S(11.5,13.5,jDist)))*dashF*(1.-S(.075-aa,.075+aa,dLn)));\
 if(isIn>.5&&skipB<.5)dLnStud=dLn;\
 }
-float pChip=.86+.14*grit-.11*wt,pAlpha=.90+.10*S(.25,.72,grit);
+// Spread over a pixel wider than itself, a 16 cm line keeps the amount of paint, not its strength.
+float pThin=max(0.,.5-.04/aa);
+float pChip=.86+.14*grit-.11*wt,pAlpha=(.90+.10*S(.25,.72,grit))*(aa>.08?.04/(aa*(.5-pThin+pThin*pThin*pThin*(1.-.5*pThin))):1.);
 if(uRoadAge>.5){
   // Every dash has its own age. Paint goes first where tyres cross it.
   float own=trH(vec2(mod(floor(al/8.),512.),floor(laneF+.5)+40.));
@@ -401,8 +413,8 @@ if(uSnow>.001){
   depth+=grit*.34;
   rdSn=S(.22+.05*near,.46-.05*near,depth)*S(0.,.06,uSnow*rdSn);
   // Covered paint gives way to the snow on the asphalt below it, so both show the same tracks.
-  // Its own rim breaks into grains, so no line of paint ends as if cut.
-  if(paint&&rdSn+grit*1.1+(crumb-.5)*.5>.45)discard;
+  // Its own rim breaks into grains, so no line of paint ends as if cut. Too far for grains, only paint swept bare stays.
+  if(paint&&rdSn+grit*1.1+(crumb-.5)*.5>mix(.12,.45,near))discard;
   rdGrime=clamp(rdGrime*(.55+.9*lump)*(1.25-.6*rdSn),0.,1.);
   // Feet press the pavement snow flat and grey along the middle.
   if(isWalk>.5)rdGrime=.55*S(.42,.7,lump*.6+crumb*.4)*S(.3,1.,uSnow);

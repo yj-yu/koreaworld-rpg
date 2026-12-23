@@ -263,7 +263,9 @@ export async function createCityInteract(g) {
         const dx = s[0] - x, dz = s[1] - z;
         if (dx > R1 || dx < -R1 || dz > R1 || dz < -R1) continue; // far signs only (a box 1 m wider than the circle), the distance test below decides
         const d = hypot(dx, dz);
-        if (d > R || s[2] > g.st.pos.y + 7 || stroll && s[7] !== 1) continue;
+        // Ground signs can sit directly below a roof stop. Meal searches use the walker's location.
+        const dy = s[2] - st.pos.y;
+        if (d > R || dy > 7 || (stroll ? s[7] !== 1 : dy < -7)) continue;
         let [kind, re, icon, verb] = shopRe.find(([, re]) => !re || re.test(s[3]));
         if (s[4] === 0 && J.notFood?.includes(kind)) [kind, re, icon, verb] = shopRe.at(-1); // 음식점 간판(cat 0)인데 이름만 갤러리 같은 곳은 식당
         if (!re) { const bc = catRe.find(([w, c]) => c === s[4] && w.test(s[3])); if (bc) [kind, re, icon, verb] = shopRe.find(r => r[0] === bc[2]); } // 생활 서비스 'OO스튜디오'는 사진관, 교육 분류의 이름 모를 간판은 대개 학원
@@ -275,7 +277,7 @@ export async function createCityInteract(g) {
             out.push({name:s[3],sk:k,x:s[0],z:s[1],d,nx:s[5],nz:s[6]});
           continue;
         }
-        out.push({ kind: 'shop', sk: k, x: s[0], z: s[1], d, r: drive ? 14 : 5, name: s[3], cat: s[4], icon: k === 'info' ? '🏬' : icon, label: s[3] + ' ' + (k === 'info' ? T.info : verb) });
+        out.push({ kind: 'shop', sk: k, x: s[0], z: s[1], d, r: drive ? 14 : 5, name: s[3], cat: s[4], signY: s[2], icon: k === 'info' ? '🏬' : icon, label: s[3] + ' ' + (k === 'info' ? T.info : verb) });
       }
     }
   };
@@ -425,7 +427,8 @@ export async function createCityInteract(g) {
     if (ng && !gs && lg.sx != null) { const o2 = []; shopNear(lg.sx, lg.sz, o2); gs = o2.find(c => c.name === lg.name && hypot(c.x - lg.sx, c.z - lg.sz) < .5); if (gs) { gs.d = hypot(gs.x - p.x, gs.z - p.z); gs.r = 9; if (gs.d > 9) gs = null; else out.push(gs); } }
     // 15차 비평: 순간이동 직후처럼 목표 가게 간판 메시가 아직 없으면(느린 기기는 20초 넘게 걸림) 목표가 기억하는 간판 자리(간판 전이면 가게 목록 자리)로 E를 받는다
     const gx = lg?.sx ?? lg?.x, gz = lg?.sz ?? lg?.z;
-    if (ng && !gs && lg.cat != null && hypot(gx - p.x, gz - p.z) <= gR) {
+    // A remembered street goal has no elevation and cannot establish a shop on a roof.
+    if (ng && !gs && lg.cat != null && hypot(gx - p.x, gz - p.z) <= gR && !out.some(c => c.kind === 'down')) {
       const e = shopRe.find(r => r[0] === lg.shop) || shopRe.at(-1);
       out.push(gs = { kind: 'shop', sk: lg.shop, x: gx, z: gz, d: hypot(gx - p.x, gz - p.z), r: gR, name: lg.name, cat: lg.cat, icon: e[2], label: lg.name + ' ' + e[3] });
     }
@@ -442,7 +445,25 @@ export async function createCityInteract(g) {
       : (keep.kind === 'shop' || keep.kind === 'street') && (cur.kind === 'shop' || cur.kind === 'street') &&
         cur.d + Math.min(.55, .2*hypot(cur.x-keep.x,cur.z-keep.z)) < keep.d);
     if (gs) {} else if (keep && !nearer && (keep.low || 0) <= (cur?.low || 0)) cur = keep;
-    else if (held && !keep && !inside && (cur?.low || !cur) && held.c.kind === 'shop' && now - held.t < 1500 && hypot(p.x - held.x, p.z - held.z) < 1.5) cur = held.c;
+    else if (held && !keep && !inside && (cur?.low || !cur) && held.c.kind === 'shop' && now - held.t < 1500 && hypot(p.x - held.x, p.y - held.y, p.z - held.z) < 1.5) cur = held.c;
+    // Some upper floors have the very same point on the map. At the wall
+    // take the lower door. Stepping back reaches the higher signs in order.
+    // Keep the original anchors for goals, companions and receipts.
+    if (!inside && !gs && st.mode === 'walk' && cur?.kind === 'shop' && cur.signY != null && out.length > 1) {
+      let stack;
+      for (const c of out) {
+        if (c.kind === 'shop' && c.x === cur.x && c.z === cur.z && c.signY != null && c.signY !== cur.signY)
+          (stack ??= [cur]).push(c);
+      }
+      if (stack) {
+        stack.sort((a, b) => a.signY - b.signY);
+        // Leave the first metre at the doorway. Split the remaining
+        // reach evenly, with 15 cm of hysteresis at each boundary.
+        const step = (cur.r - 1) / stack.length, d = cur.d - 1, i = stack.indexOf(keep);
+        if (i >= 0 && d >= i * step - .15 && d <= (i + 1) * step + .15) cur = keep;
+        else cur = stack[Math.max(0, Math.min(stack.length - 1, Math.floor(d / step)))];
+      }
+    }
     // An upstairs sign can be nearer than the ground-floor door. A
     // walking pair only takes priority when both are safely at that door.
     const walker = !inside && cur?.kind === 'shop' && g.npc()?.life?.lastWalk;
@@ -450,7 +471,7 @@ export async function createCityInteract(g) {
     const pair = doorStop && out.find(c => c.kind === 'shop' && c.name === doorStop.name &&
       c.x === doorStop.x && c.z === doorStop.z && c.d <= c.r && g.npc()?.takeCompanion?.(c,true));
     if (pair) cur = pair;
-    if (cur && (!held || held.c !== cur || keep)) held = { c: cur, t: cur === held?.c ? held.t : now, x: p.x, z: p.z }; else if (!cur) held = null;
+    if (cur && (!held || held.c !== cur || keep)) held = { c: cur, t: cur === held?.c ? held.t : now, x: p.x, y: p.y, z: p.z }; else if (!cur) held = null;
     if (keep) held.t = now;
     // 걷는 NPC가 바로 옆이면 낮은 우선순위(택시,보행자 버튼)는 NPC 대화에 양보
     const n = g.npc()?.nearest;

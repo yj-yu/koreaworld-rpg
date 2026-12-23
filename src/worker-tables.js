@@ -1,6 +1,7 @@
 // chunk-worker 상수 표 단일 출처, 메인(streamer.js)이 워커 init 메시지 `tables`(WORKER_TABLES 순서)로 전달해
 // 워커 번들에서 제외한다. 값,주석은 원래 src/chunk-worker.js 그대로(색은 sRGB, lin()은 선형 변환 v^2.2, 워커와 같은 식).
 // ⚠ GLASS,WALL을 바꾸면 scripts/recolor-hlod.mjs를 다시 실행(원거리 HLOD 외벽색 동기화).
+import FACTORY_SHOPS from '../data/factory-shops.json' with { type: 'json' };
 const lin = c => c.map(v => v ** 2.2);
 export const GLASS = [[0.62, 0.74, 0.86], [0.55, 0.70, 0.74], [0.50, 0.54, 0.60], [0.78, 0.82, 0.86], [0.42, 0.56, 0.72]];
 export const SIGN = [[0.85, 0.18, 0.16], [0.16, 0.38, 0.78], [0.12, 0.58, 0.32], [0.95, 0.72, 0.10], [0.95, 0.93, 0.86], [0.92, 0.92, 0.92], [0.32, 0.33, 0.36]]; // 주황 → 아이보리,보라 → 짙은 회색(상수만, 절차적 추정): 서울 간판,창 시트는 흰,아이보리,짙은 바탕이 많음, 중성색 1/7 → 3/7, 붉은 계열 2/7 → 1/7(띠,창 시트,돌출 간판이 같은 색을 써 건물 하나가 한 원색으로 덮이던 인상 완화)
@@ -279,4 +280,4 @@ export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, C
   1: dansungEntry(),
   2: { 0: jewelFront(9.02, 4), 1: jewelFront(14.076, 6), 2: jewelFront(8.405, 0) },
   3: severanceEntry(),
-}];
+}, FACTORY_SHOPS]; // scripts/bake-factory-shops.mjs

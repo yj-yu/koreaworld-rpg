@@ -77,7 +77,8 @@ const CLOUDS = /* glsl */ `
       float rim = 1. - smoothstep(-.04, .16, depth);
       float side = dot(slope, direction.xz * (.62 + .6 * vSunDirection.y) - .68 * vSunDirection.xz);
       float light = smoothstep(-.67, .77, .59 * side + .104 - .97 * depth - .22 * base);
-      vec3 tint = mix(vec3(1.83,.97,.49), vec3(1.,1.,1.04), day) * (.72 + .28 * Fex);
+      // Clouds stay white longer than the sky stays bright: at 15 degrees only a trace of cream, full colour from 7.
+      vec3 tint = mix(vec3(1.83,.97,.49), vec3(1.,1.,1.04), smoothstep(.12, .29, vSunDirection.y)) * (.72 + .28 * Fex);
       vec3 ambient = mix(vec3(.095,.108,.145), vec3(.20,.31,.53), day) * (1.1 - .46 * base);
       float veil = max(0., 2. * uOvc - 1.);
       float glow = (.038 + .0045 * vSunE) * (.475 + .152 * day + forwardLobe * .54)

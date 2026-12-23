@@ -3420,10 +3420,11 @@ export function createNpcManager(
     drawNear(dt, all, playerPos, low, bubA);
     finishDraw(low);
     ambFrame(dt, px, pz, h, wKey, low);
-    if (!flyH && !nearAv?.ownShade) {
-      const feetDown = walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
-      (shade ||= footShade(THREE,scene,fittedWalk,true)).update(all,playerPos,feetDown,tod === 'night',
-        isR || wxm === 'snow' ? 1 : weather?.cloudO || 0,globalThis.__game,ambGh);
+    if (!flyH) {
+      // The realistic people bring their own ground shade. Vehicles still need this one.
+      const own = nearAv?.ownShade, feetDown = !own && walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
+      (shade ||= footShade(THREE,scene,fittedWalk,true)).update(own ? [] : all,playerPos,feetDown,tod === 'night',
+        isR || wxm === 'snow' ? 1 : weather?.cloudO || 0,globalThis.__game,own ? null : ambGh);
     } else shade?.hide();
 
     if (song) {

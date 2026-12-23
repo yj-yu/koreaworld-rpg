@@ -1,0 +1,80 @@
+// Passenger harbours (public/harbours): the timetable and the ways out, the quay a ship lies at, walking from the land to the ship's door,
+// the car ferry booths' texts and the Han river piers. The ways out are checked against the drawn sea by scripts/bake-harbours.mjs --check.
+// Run: node tests/harbours.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PORTS, LINES } from '../public/harbours/ports.js';
+import { LANES } from '../public/harbours/lanes.js';
+import { lines, stateAt, poseAt, STAY, OUT, IN, hhmm } from '../public/harbours/service.js';
+import { plan, solids, build, boardMesh, places, world, inside, SIZE } from '../public/harbours/quay.js';
+import { link, onward, pierSolids } from '../public/harbours/river.js';
+import { SHAPES, createSolids } from '../public/traffic-ext/moving-solids.js';
+const { hypot, sin, cos, atan2, abs, PI, max } = Math, wrap = a => abs(atan2(sin(a), cos(a)));
+const DOOR = { ferry: SHAPES.coastalFerry.doors[0], cruise: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 } };
+
+// 1. data: every harbour is on one line, has a way out, and a berth of port-boats.bin unless it is the cruise ship's
+const b = fs.readFileSync('public/data/port-boats.bin'), ferries = []; for (let i = 0, n = b.readUInt32LE(8); i < n; i++) { const o = 12 + i * 10; if (b[o + 9]) ferries.push([b.readInt32LE(o) / 10, b.readInt32LE(o + 4) / 10]); }
+assert.deepEqual(LINES.flatMap(l => [l.a, l.b]).sort(), Object.keys(PORTS).sort());
+assert.equal(lines.length, LINES.length, 'every line has both ways out');
+for (const [id, p] of Object.entries(PORTS)) { assert.ok(LANES[id], id); if (!p.ship) assert.ok(ferries.some(q => hypot(q[0] - p.at[0], q[1] - p.at[1]) < 1), `${id}: a ferry berth`); }
+for (const l of LINES) assert.equal(PORTS[l.a].ship, PORTS[l.b].ship, `${l.id}: the same ship at both ends`);
+console.log(`[PASS] 1. ${Object.keys(PORTS).length} harbours, ${LINES.length} lines`);
+
+// 2. timetable: a cycle is quay, out, in; the ship moves without jumps, turns no faster than it can, and is back at the same berth
+for (const l of lines) {
+  const s0 = l.shift + 5 * l.P;
+  assert.equal(stateAt(l, s0 + 1).stage, 'quay'); assert.ok(!stateAt(l, s0 + 1).open && stateAt(l, s0 + OUT + 1).open && !stateAt(l, s0 + STAY - IN + 1).open);
+  assert.equal(stateAt(l, s0 + STAY + 1).stage, 'out'); assert.equal(stateAt(l, s0 + STAY + l.T + 1).stage, 'in'); assert.equal(stateAt(l, s0 + l.P + 1).n, stateAt(l, s0 + 1).n + 1);
+  const big = l.ship === 'cruise';
+  for (const e of [0, 1]) {
+    let q = null; const at = PORTS[e ? l.b : l.a].at;
+    for (let u = 0.01; u <= l.P + 1; u += 0.5) {
+      const st = stateAt(l, s0 + u), p = poseAt(l, e, st);
+      if (q && st.stage === q.stage) { const d = hypot(p.x - q.x, p.z - q.z), t = wrap(p.yaw - q.yaw); assert.ok(d < 14.5 * 0.5, `${l.id}${e}: ${d} m at ${u}`); assert.ok(t < (big ? 0.035 : 0.12), `${l.id}${e}: turns ${t} at ${u}`); }
+      if (st.stage === 'quay') assert.ok(hypot(p.x - at[0], p.z - at[1]) < 0.2);
+      q = { ...p, stage: st.stage };
+    }
+  }
+}
+assert.equal(hhmm(0), '09:00');
+console.log('[PASS] 2. timetable and movement');
+
+// 3. quays: for both ships, both headings, low and high land, a walk from the land over ramp, deck and gangway to the ship's door
+const RISE = 0.45; let walks = 0;
+for (const ship of ['ferry', 'cruise']) for (const flip of [0, PI]) for (const land of [0.6, 2.6, 5.4]) for (const yaw of [0.4, -2]) {
+  const at = [1000, 2000], q0 = { x: at[0], z: at[1], s: sin(yaw), c: cos(yaw) }, shore = SIZE[ship].edge + 9;
+  const H = (X, Z) => (inside(q0, X, Z)[0] > shore ? land : 0), C = (X, Z) => (inside(q0, X, Z)[0] > shore ? 0 : 3), door = DOOR[ship];
+  const p = plan({ at, f: yaw + flip, yaw, door, ship }, H, C), tag = `${ship} ${land} ${flip ? 'turned' : ''}`; assert.ok(p && p.ramp, tag);
+  // the end of the gangway is at the door of the ship as it lies there
+  const s = sin(yaw + flip), c = cos(yaw + flip), side = flip ? -1 : 1, D = [at[0] + s * door.z + c * door.x * side, at[1] + c * door.z - s * door.x * side], E = world(p, p.gang.x0, p.gang.z);
+  assert.ok(hypot(D[0] - E[0], D[1] - E[1]) < 0.01, `${tag}: door ${D} gangway ${E}`); assert.equal(p.gang.y0, door.y);
+  assert.ok(p.hall.x1 < p.back - 2 && p.hall.x0 > p.gang.x1 && abs(p.hall.z0) < p.half && abs(p.hall.z1) < p.half, `${tag}: hall on the deck`);
+  const S = createSolids(), B = solids(p), put = (list, X, Z) => { if (list.length) { const o = S.add(list); S.move(o, p.x, 0, p.z, X, Z); return o; } };
+  put(B.main, p.s, p.c); put(B.cross, p.c, -p.s); const gang = put(B.gang, p.c, -p.s), gate = put(B.gate, p.s, p.c), out = {};
+  const zm = (p.hall.z0 + p.hall.z1) / 2, ends = p.hall.z0 < 0 ? p.hall.z1 + 2 : p.hall.z0 - 2;
+  const walk = way => { // along the points; the foot steps up at most RISE, walls push back
+    let [x, z] = way[0], y = max(H(...world(p, x, z)), S.top(...world(p, x, z), p.y + 0.5) ?? -99);
+    for (const [tx, tz] of way.slice(1)) for (let k = 0; k < 4000 && hypot(tx - x, tz - z) > 0.08; k++) {
+      const d = hypot(tx - x, tz - z), P = { x: 0, z: 0 }; [P.x, P.z] = world(p, x + (tx - x) / d * 0.06, z + (tz - z) / d * 0.06);
+      S.push(P, 0.3, y + RISE, y + RISE, out); [x, z] = inside(p, P.x, P.z); const f = max(H(P.x, P.z), S.top(P.x, P.z, y + RISE) ?? -99); if (f < y - 1.2) return { x, z, y: f, fell: true }; y = f;
+      if (k > 3900) return { x, z, y };
+    }
+    return { x, z, y };
+  };
+  const way = [[p.back + p.ramp.run + 2, p.ramp.z], [p.back - 1.5, p.ramp.z], [p.back - 1.2, ends], [p.gang.x1 + 2.4, ends], [p.gang.x1 + 2.4, p.gang.z], [p.gang.x0 + 0.5, p.gang.z]];
+  const shut = walk(way); assert.ok(!shut.fell && shut.x > p.gang.x1, `${tag}: a shut gate stops at ${JSON.stringify(shut)}`);
+  gate.on = false; const r = walk(way); assert.ok(!r.fell && abs(r.x - p.gang.x0 - 0.5) < 0.2 && abs(r.y - door.y) < 0.4, `${tag}: aboard ${JSON.stringify(r)}`); walks++;
+  const t = places(p).counter, w = walk([[p.hall.x0 - 0.6, zm], [p.hall.x0 + (p.big ? 9 : 4.9), zm], [p.hall.x0 + (p.big ? 9 : 4.9), t[2]], [t[0], t[2]]]); assert.ok(!w.fell && hypot(w.x - t[0], w.z - t[2]) < 2, `${tag}: counter ${JSON.stringify(w)}`);
+  const G = build(p), n = G.G.i.length / 3; assert.ok(n < 9000, `${tag}: ${n} triangles`); for (const v of G.G.p) assert.ok(Number.isFinite(v)); assert.equal(boardMesh(G.board).ix.length, 24);
+}
+assert.equal(plan({ at: [0, 0], f: 0, yaw: 0, door: DOOR.ferry }, () => 0, () => 3), null, 'no quay without a shore');
+console.log(`[PASS] 3. ${walks} quays walked from the land to the ship`);
+
+// 4. Han river piers: the bridge starts on the pontoon's edge, reaches the shore, and goes on down to the ground where the bank is lower
+const W = JSON.parse(fs.readFileSync('public/data/hangang-water.json', 'utf8')), key = Object.keys(W).find(k => Array.isArray(W[k]) && W[k][0]?.shore !== undefined), piers = W[key] ?? []; assert.ok(piers.length >= 7, 'piers of hangang-water.json');
+for (const q of piers) {
+  const l = link(q, 17, 6, 1); if (!l) continue; assert.ok(abs(abs(l.es) - 17) < 1e-6 || abs(abs(l.et) - 6) < 1e-6, 'bridge at the edge'); assert.ok(hypot(l.x + l.fx * l.L - q.shore[0], l.z + l.fz * l.L - q.shore[1]) < 0.01);
+  assert.equal(onward(l, () => l.y1), null); const on = onward(l, () => l.y1 - 1.5); assert.ok(on && on.k >= 0 && on.k <= 30);
+  for (const side of [1, -1]) for (const g of [null, { s: 6, t: side * 6, w: 2.4 }]) for (const list of Object.values(pierSolids({ a: 17, b: 6, side, l, g }))) if (Array.isArray(list)) for (const r of list) { assert.ok(r.top >= r.low && r.pts.length === 4); for (const v of r.pts.flat()) assert.ok(Number.isFinite(v)); }
+}
+console.log(`[PASS] 4. ${piers.length} Han river piers`);

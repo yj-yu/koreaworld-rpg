@@ -109,7 +109,7 @@ export function headlamps(T, root, low, uNight, lenses, Attribute) {
       let n = 0, lights = 0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;
-        if (!a.active) continue;
+        if (!a.active || a.condition === 0) continue; // burnt out
         const d = (m[4] - x) ** 2 + (m[6] - z) ** 2;
         const im = a.im, j = a.slot;
         if (lenses && im) {

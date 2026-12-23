@@ -11,7 +11,7 @@ import { DECK_Y } from '../public/traffic-ext/ferries.js';
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b}`);
 const inside = (pts, x, z, pad) => pts.every(([x1, z1], i) => { const [x0, z0] = pts.at(i - 1), ex = x1 - x0, ez = z1 - z0; return ((x - x0) * ez - (z - z0) * ex) / Math.hypot(ex, ez) <= pad; });
 for (const name of ['fishingBoat', 'coastalFerry', 'carFerry', 'riverBus', 'riverCruiser']) {
-  const G = M[name](name === 'fishingBoat' ? 0 : 1), P = [], add = p => { for (let i = 0; i < p.length; i += 3) P.push(p.slice(i, i + 3)); }; add(G.p); if (name === 'fishingBoat') add(fishingCabin().p);
+  const G = M[name](name === 'fishingBoat' || name === 'carFerry' ? 0 : 1), P = [], add = p => { for (let i = 0; i < p.length; i += 3) P.push(p.slice(i, i + 3)); }; add(G.p); if (name === 'fishingBoat') add(fishingCabin().p);
   const parts = SHAPES[name], all = parts.flatMap(p => p.pts);
   for (const [k, q] of [[0, 0], [2, 1]]) for (const f of [Math.min, Math.max]) near(f(...all.map(p => p[q])), f(...P.map(p => p[k])), .45, `${name} axis ${k}`);
   // 수면 위 모든 꼭짓점이 어느 층의 윤곽 안(0.75 m 여유)이고, 층마다 그 높이에 실제 면이 있다

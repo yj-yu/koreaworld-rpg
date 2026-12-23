@@ -2,7 +2,7 @@
 // npm run build && npm run build:webgpu, then npm run preview:webgpu.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { skipStillMatrices } from './vite-three-lean.mjs';
+import { lazyRooms, restingCore, skipStillMatrices } from './vite-three-lean.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const own = f => path.join(root, 'src/webgpu', f);
@@ -54,13 +54,34 @@ export const THREE_EDITS = [
   ['const lightData = renderObjectData.lights[ i ];', 'const lightData = renderObjectData.lights[ i ] ||= {};'],
 ];
 
+// Shapes rest outside the page's memory (public/lib/geometry-rest.js). Questions about the type of their numbers must not wake them.
+const KINDS = [
+  // A model may call plain floats normalized. WebGL pays no attention, WebGPU would have no format and leave the object out.
+  ['const { itemSize, normalized } = geometryAttribute;', 'const { itemSize } = geometryAttribute, normalized = geometryAttribute.normalized && ! ( geometryAttribute.kind instanceof Float32Array );', 1],
+  ['const array = dataAttribute.array;', 'const array = dataAttribute.kind;', 2],
+  ['geometry.index.array instanceof Uint16Array', 'geometry.index.kind instanceof Uint16Array', 1],
+  ['const indexFormat = ( index.array instanceof Uint16Array )', 'const indexFormat = ( index.kind instanceof Uint16Array )', 1],
+  ['const bytesPerElement = geometryAttribute.array.BYTES_PER_ELEMENT;', 'const bytesPerElement = geometryAttribute.kind.BYTES_PER_ELEMENT;', 1],
+  ['const ArrayType = geometryAttribute.array.constructor;', 'const ArrayType = geometryAttribute.kind.constructor;', 1],
+  ['		if ( attribute.array ) {\n\n			return attribute.array.byteLength;', '		if ( attribute._r?.asleep ) return attribute._r.bytes;\n		if ( attribute.array ) {\n\n			return attribute.array.byteLength;', 1],
+];
+export const askKinds = code => {
+  for (const [from, to, n] of KINDS) {
+    if (code.split(from).length !== n + 1) throw new Error('WebGPU build: Three changed, recheck the resting shapes: ' + from);
+    code = code.replaceAll(from, to);
+  }
+  return code;
+};
+
 export function webgpuPlugin() {
   return {
     name: 'koop-webgpu',
     enforce: 'pre',
     transform(code, id) {
-      // Objects that stand still keep their matrices, as in the normal build.
-      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: skipStillMatrices(code), map: null };
+      // Objects that stand still keep their matrices, and large rooms for copies stay untouched, as in the normal build. Up to
+      // 1,024 copies Three reads the matrices as a block of values, which src/webgpu/memory.js does not see.
+      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: restingCore(lazyRooms(skipStillMatrices(code), 1025)), map: null };
+      if (/three[\\/]build[\\/]three\.webgpu\.js$/.test(id)) return { code: askKinds(code), map: null };
       const three = /three[\\/]build[\\/]three\.tsl\.js$/.test(id);
       if (three) {
         for (const [from, to] of THREE_EDITS) {

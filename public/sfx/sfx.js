@@ -344,6 +344,13 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     shot(s.name, s.gain * k, kind === 'person' ? (o, t) => synthStep(o, t, true) : (o, t) => synthCrash(o, t, s.name === 'crash_big' || s.name.endsWith('_fall')));
   }
 
+  // 내가 몰지 않는 탈것이 터지는 소리(traffic-ext/vehicle-wear.js). 배는 물이 차며 가라앉으므로 물소리
+  function blast(x, z, boat) {
+    if (!on) return;
+    const st = G()?.st, L = st?.mode === 'drive' && st.car?.pos ? st.car.pos : st?.pos, k = L ? distGain(Math.hypot(x - L.x, z - L.z), 12, 400) : 0;
+    if (k > .01) shot(boat ? 'splash' : 'explosion', k, (o, t) => synthCrash(o, t, !boat));
+  }
+
   // 다른 모듈이 부르는 한 번 나는 소리. 자리(x, z)를 주면 거리만큼 작게. o: { delay 초, rate 재생 속도, dur 초(그동안 되풀이), lp 낮은 통과 Hz, pan -1..1, own }
   // own 이면 부른 쪽에 자기 합성음이 있다: 표본이 없거나(효과음 꺼짐, 아직 못 받음) 소리를 낼 수 없으면 false 를 돌려 그쪽이 합성음을 내게 한다.
   // 표본으로 냈으면 true. own 이 아니면 표본이 없을 때 여기서 합성한다
@@ -395,6 +402,6 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       setTimeout(() => { if (on) return; for (const L of Object.values(loops)) { try { L.src?.stop(); } catch {} L.src?.disconnect(); L.g.disconnect(); } for (const k in loops) delete loops[k]; }, 600);
     }
   }
-  const api = { set, hit, impact, cue, tick, announce, get on() { return on; }, get loops() { return loops; }, get street() { return street; } };
+  const api = { set, hit, impact, blast, cue, tick, announce, get on() { return on; }, get loops() { return loops; }, get street() { return street; } };
   return api;
 }

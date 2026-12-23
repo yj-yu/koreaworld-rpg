@@ -27,6 +27,21 @@ export const inSphere = (P, x, y, z, r) => {
   for (const p of P) if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false;
   return true;
 };
+// Normals go to the card in 8 bytes instead of 12, 16 bits an axis. Uploads count in 32-bit words, so the numbers travel as such.
+const WORDS = { normal: 2 };
+function* packNormals(norm, sliced) {
+  const n = norm.length / 3, out = new Int16Array(n * 4), step = sliced ? 4096 : Math.max(1, n);
+  for (let k = 0; k < n; k += step) {
+    packRange(out, norm, k, Math.min(n, k + step));
+    if (k + step < n) yield;
+  }
+  return new Uint32Array(out.buffer);
+}
+function packRange(out, src, k, end) {
+  for (let i = k * 3, j = k * 4; k < end; k++, i += 3, j += 4) {
+    out[j] = Math.max(-1, Math.min(1, src[i])) * 32767; out[j + 1] = Math.max(-1, Math.min(1, src[i + 1])) * 32767; out[j + 2] = Math.max(-1, Math.min(1, src[i + 2])) * 32767;
+  }
+}
 // Large packs are cut into runs of neighbouring triangles, so a tile you stand in does not also draw what is behind you.
 // A run ends at RUN triangles, or earlier when it would stretch past SPAN metres. The drawing order never changes.
 const RUN = 512, FEW = 96, SPAN = 60;
@@ -259,23 +274,23 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
         gl.bindBuffer(E, spare); gl.bindBuffer(E, e);
       }
       for (const [at, buffer] of page.buf) if ((at === page.m.geometry.index) === (kind === 'icap')) {
-        const bytes = from * at.itemSize * 4;
+        const bytes = from * at.words * 4;
         gl.bindBuffer(R, buffer); gl.bindBuffer(W, spare);
         gl.bufferData(W, bytes, gl.STREAM_COPY); gl.copyBufferSubData(R, W, 0, 0, bytes);
-        gl.bufferData(R, n * at.itemSize * 4, gl.STATIC_DRAW); gl.copyBufferSubData(W, R, 0, 0, bytes);
+        gl.bufferData(R, n * at.words * 4, gl.STATIC_DRAW); gl.copyBufferSubData(W, R, 0, 0, bytes);
       }
       gl.bindBuffer(R, null); gl.bindBuffer(W, null); gl.deleteBuffer(spare);
     }
     page[kind] = n;
     give(kind === 'icap' ? page.xf : page.vf, from, n - from);
   }
-  // First fit, else more room at the end of the page up to its limit.
+  // First fit, else more room at the end of the page up to its limit. Phones keep less in reserve and grow more often.
   function room(page, kind, n) {
     const F = kind === 'icap' ? page.xf : page.vf, at = take(F, n), cap = page[kind], max = page.max[kind];
     if (at >= 0 || page.buf.size && page.buf.size !== page.n) return at;
     const last = F[F.length - 1], need = cap + n - (last && last[0] + last[1] === cap ? last[1] : 0);
     if (need > max) return -1;
-    grow(page, kind, Math.min(max, Math.max(need, Math.ceil(cap * 1.5))));
+    grow(page, kind, Math.min(max, Math.max(need, Math.ceil(cap * (SMALL ? 1.2 : 1.5)))));
     return take(F, n);
   }
   const makePage = (pool, vcap, icap, max) => {
@@ -283,11 +298,12 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     const g = new THREE.BufferGeometry(), buf = new Map();
     let page;
     const mk = (A, sz, kind, el) => { // 작은 배열로 생성 → three가 버퍼를 만들고 바인딩한 직후 전체 용량으로 재할당
-      const at = new THREE.BufferAttribute(new A(sz), sz), T = el ? 34963 : 34962; // ELEMENT_ARRAY_BUFFER : ARRAY_BUFFER
-      at.onUploadCallback = () => { buf.set(at, gl.getParameter(T + 2)); gl.bufferData(T, page[kind] * sz * 4, 35044); }; // *_BINDING, STATIC_DRAW
+      const words = A === Int16Array ? sz / 2 : sz, at = new THREE.BufferAttribute(new A(sz), sz, A === Int16Array), T = el ? 34963 : 34962; // ELEMENT_ARRAY_BUFFER : ARRAY_BUFFER
+      at.onUploadCallback = () => { buf.set(at, gl.getParameter(T + 2)); gl.bufferData(T, page[kind] * words * 4, 35044); }; // *_BINDING, STATIC_DRAW
+      at.words = words;
       return at;
     };
-    for (const [name, , sz] of pool.attrs) g.setAttribute(name, mk(Float32Array, sz, 'vcap'));
+    for (const [name, , sz] of pool.attrs) g.setAttribute(name, WORDS[name] ? mk(Int16Array, 4, 'vcap') : mk(Float32Array, sz, 'vcap'));
     g.setIndex(mk(Uint32Array, 1, 'icap', 1));
     const m = new THREE.Mesh(g, pool.mat);
     page = { m, buf, vcap, icap, max, n: pool.attrs.length + 1, vf: [[0, vcap]], xf: [[0, icap]], ranges: new Set() };
@@ -397,7 +413,8 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
           if (j + step < ni) yield;
         }
       }
-      r.q = attrs.map(([an, f, sz]) => [G.attributes[an], vs * sz * 4, pack[f]]);
+      const norm = pack.norm && (yield* packNormals(pack.norm, sliced));
+      r.q = attrs.map(([an, f, sz]) => [G.attributes[an], vs * (WORDS[an] || sz) * 4, WORDS[an] ? norm : pack[f]]);
       r.q.push([G.index, is * 4, indices, rebase]);
       pending.add(r);
       done = true;
@@ -429,7 +446,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
           if (!buffer) return;
           gl.bindBuffer(idx ? E : A, buffer);
           at.onUploadCallback();
-          Object.assign(at, { isGLBufferAttribute: true, buffer, type: idx ? gl.UNSIGNED_INT : gl.FLOAT, elementSize: 4 });
+          Object.assign(at, { isGLBufferAttribute: true, buffer, type: idx ? gl.UNSIGNED_INT : at.normalized ? gl.SHORT : gl.FLOAT, elementSize: at.normalized ? 2 : 4 });
         }
       }
     } finally {

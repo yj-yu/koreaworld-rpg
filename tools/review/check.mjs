@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkout, linesOf, oid } from './checkout.mjs';
-import { freshness, fetchPair } from './fresh.mjs';
+import { freshness, fetchPair, requireCost } from './fresh.mjs';
 
 export { checkout };
 
@@ -15,6 +15,7 @@ const query = `query Review($number: Int!) {
     ref(qualifiedName: "refs/heads/main") { target { oid } }
     pullRequest(number: $number) {
       number state isDraft baseRefName headRefOid mergeable mergeStateStatus reviewDecision
+      body changedFiles labels(first: 100) { nodes { name } }
       potentialMergeCommit { oid parents(first: 3) { nodes { oid } } }
       reviews(last: 100) { pageInfo { hasPreviousPage } nodes { author { login } state commit { oid } } }
       reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
@@ -114,7 +115,15 @@ function validateJobs({ total_count, jobs }, readLog) {
 
 export function inspect(number, api) {
   requireCheck(Number.isSafeInteger(number) && number > 0, 'Expected a positive PR number');
-  const before = snapshot(api.pr(number), number);
+  const first = api.pr(number), before = snapshot(first, number);
+  // The files endpoint caps large diffs. Count both sides of a rename for cost, but only one file in the API total.
+  const pairs = api.files(number);
+  const checkCost = pr => {
+    requireCheck(pairs.length === pr.changedFiles && pairs.every(([path]) => typeof path === 'string' && path),
+      'Incomplete list of changed files');
+    requireCost({ body: pr.body, labels: pr.labels.nodes }, pairs.flat().filter(Boolean));
+  };
+  checkCost(first.pullRequest);
   const latest = () => {
     const run = api.runs(before.head).workflow_runs.find(r =>
       r.event === 'pull_request' && r.conclusion !== 'skipped' && r.path === '.github/workflows/ci.yml' &&
@@ -132,10 +141,11 @@ export function inspect(number, api) {
     const { state, why } = api.fresh({ number, tested: parents[0], base: before.base, head: before.head, finished: run.updated_at });
     requireCheck(state === 'merge', (state === 'repeat' ? 'Repeat the shared checks (fresh.mjs --run): ' : 'Update the branch: ') + why);
   }
-  const end = latest(), after = snapshot(api.pr(number), number);
+  const end = latest(), last = api.pr(number), after = snapshot(last, number);
   requireCheck(end.id === run.id && end.run_attempt === run.run_attempt &&
     after.merge === before.merge && after.base === before.base && after.head === before.head,
     'Run or revisions changed while checking');
+  checkCost(last.pullRequest);
   return { number, ...before, tested, run: run.id, attempt: run.run_attempt };
 }
 
@@ -160,6 +170,8 @@ function github(logs, fresh) {
       return r.data.repository;
     },
     runs: head => get('actions/workflows/ci.yml/runs?event=pull_request&head_sha=' + head + '&per_page=100'),
+    files: number => gh(repo + 'pulls/' + number + '/files?per_page=100', '--paginate', '--jq',
+      '.[] | [.filename,.previous_filename] | @json').split('\n').filter(Boolean).map(line => JSON.parse(line)),
     jobs: id => get('actions/runs/' + id + '/jobs?filter=latest&per_page=100'),
     parents: sha => get('commits/' + sha).parents.map(p => p.sha),
     fresh,

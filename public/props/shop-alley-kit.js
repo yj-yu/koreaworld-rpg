@@ -145,11 +145,14 @@ export function bush(k, x, y, z, rx, ry, rz, n, m, col, seed) {
     if (!j) k.face([a, e, d], c); else if (j === m - 1) k.face([a, b, d], c); else if (j & 1) { k.face([a, b, d], c); k.face([b, e, d], c); } else { k.face([a, b, e], c); k.face([a, e, d], c); }
   }
 }
-/** Kit → THREE 지오메트리. scale: 축마다 나눌 값(폭 1, 층고 1 단위 소품), flip: z를 뒤집어 벽 뒤에 접음(거울 인스턴스용), extra: ex를 담을 속성 이름 */
+/** Kit → THREE 지오메트리. scale: 축마다 나눌 값(폭 1, 층고 1 단위 소품), flip: z를 뒤집어 벽 뒤에 접음(거울 인스턴스용), extra: ex를 담을 속성 이름.
+ *  A front part and a flipped one make a pair: userData.pair is where the flipped one starts, so prop-levels.js draws only the half in front of the wall. */
 export function toGeometry(THREE, kits, { extra } = {}) {
   const P = [], N = [], C = [], X = [], I = [];
+  let pair = 0;
   for (const { k, scale: [a, b, c] = [1, 1, 1], flip } of [kits].flat().map(e => e.k ? e : { k: e })) {
     const g = k.pack(), o = P.length / 3, f = flip ? -1 : 1;
+    if (flip) pair ||= I.length;
     for (let i = 0; i < g.P.length; i += 3) {
       P.push(g.P[i] / a, g.P[i + 1] / b, g.P[i + 2] / c * f);
       const n = unit([g.N[i] * a, g.N[i + 1] * b, g.N[i + 2] * c * f]); N.push(...n);
@@ -158,5 +161,6 @@ export function toGeometry(THREE, kits, { extra } = {}) {
   }
   const g = new THREE.BufferGeometry(), A = (v, n) => new THREE.BufferAttribute(new Float32Array(v), n);
   g.setAttribute('position', A(P, 3)); g.setAttribute('normal', A(N, 3)); g.setAttribute('color', A(C, 3)); if (extra) g.setAttribute(extra, A(X, 1));
-  g.setIndex(I); return g;
+  g.setIndex(I); if (pair) g.userData.pair = pair;
+  return g;
 }

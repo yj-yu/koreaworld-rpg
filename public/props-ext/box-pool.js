@@ -13,7 +13,7 @@ export function boxPool(THREE, scene) {
   mesh.setColorAt(0, new THREE.Color(1, 1, 1));
   // Writes can be coalesced before a draw. Keep the previous dirty span
   // until Three has actually uploaded it, including the first allocation.
-  for (const a of [mesh.instanceMatrix, mesh.instanceColor]) a.onUpload(() => a.clearUpdateRanges());
+  for (const a of [mesh.instanceMatrix, mesh.instanceColor]) { a.onUpload(() => a.clearUpdateRanges()); a.keepsArray = true; }
   const parts = new Map();
   let raf = 0;
   const flush = () => {

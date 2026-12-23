@@ -4,10 +4,20 @@
 //   높이 LEVEL m 등고선(칸 변 직선 보간, 교차 2점일 때만, 선분 가운데에서 법선 ±6 m 안 실제 LEVEL 자리로 옮김)이 벽 면 선. 땅 쪽 법선 n(높은 쪽), 위 높이 top = 땅 꼭짓점 최고, 깊이 D = 면에서 n 따라 0.5 m씩 높이 ≥ top − 0.08인 곳(≤ DMAX)
 //   앞치마 상자: 면 ~ 면 + D, 위 = top + 0.06(비탈을 덮음), 밑 = −1.5(물 쪽 면이 수직 벽). 길이 = 선분 + 0.3(이웃 선분과 겹침)
 //   땅 꼭짓점 = 포장 덮개이고 높이 ≥ LAND, 또는 모래 덮개(8, 바다 가까운 낮은 땅에서 바뀐 칸)인데 높이 ≥ HSAND(호안 위, 모래 해변은 이보다 낮음)
-//   생략: 상자 가운데,뒤 두 모서리가 건물 안이거나 길(등급 ≤ 9) 0.5 m 안, 앞치마 가운데가 갯벌(9), 산책로,바닷가 선(promenades.js 선 표본) 8 m 안, 항만 안벽(ports.json) 120 m 안
+//   생략: 상자 가운데,뒤 두 모서리가 건물 안이거나 길(등급 ≤ 9) 0.5 m 안, 앞치마 가운데가 갯벌(9), 산책로,바닷가 선(promenades.js 선 표본)과 카페리 경사로(SLIPS) 8 m 안, 항만 안벽(ports.json) 120 m 안
 //   난간: 면 + 0.25 m에 기둥(0.07 × 1.05) 2.5 m마다 + 가로대 둘(0.5, 1.0 m). 가로등: 칸 번호 해시 < LAMP_P(0.4), 면 + min(D − 0.6, 3) m, 기둥 5 m + 팔 + 머리(lh)
 // 밤: 머리 Lambert 발광(GLOW × 길 가로등 streetlight-pools uGlow) + 빛 웅덩이(같은 재질). 메시는 첫 호안이 생길 때 장면에 넣음(sea-walls, 밤 sea-wall-lamp-heads, sea-wall-light-pools)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/promenades.js create가 같이 만듦(번들 그대로). o.coverAt 없으면 빈 층
+import { FERRIES } from '../traffic-ext/ferries-data.js';
+// 카페리 경사로(traffic-ext/ferries.js 폭 8 m) 자리: 차가 오르내리는 길에는 호안과 난간을 세우지 않음. 배 쪽 끝 ~ 부두 점 ~ 줄 맨 앞, 가운데와 양옆 6 m 표본
+export const SLIPS = FERRIES.routes.flatMap(r => [r.a, r.b]).flatMap(({ c, land, q }) => {
+  const L = Math.hypot(land[0] - c[0], land[1] - c[1]), out = [];
+  for (const [a, b] of [[[c[0] + (land[0] - c[0]) * 20 / L, c[1] + (land[1] - c[1]) * 20 / L], land], [land, q[0]]]) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, n = Math.ceil(l / 3);
+    for (let k = 0; k <= n; k++) for (const w of [-6, 0, 6]) out.push([a[0] + dx * k / n - dz / l * w, a[1] + dz * k / n + dx / l * w]);
+  }
+  return out;
+});
 export const LEVEL = 0.15, LAND = 1.2, HSAND = 1.5, DMAX = 14, SEA = 0.3, GRID = 10, LAMP_P = 0.4;
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
@@ -20,7 +30,7 @@ export function make(L) {
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
   // 반환 [{ x, y, z, yaw, s, col, lh? }], 기록 placeSteps.last = { walls, posts, lamps, skip: { bldg, road, sand, prom, port, deep } }
-  //   avoid = [[x, z]...](산책로 선 표본), quays = [[ax, az, bx, bz]...](항만 안벽)
+  //   avoid = [[x, z]...](산책로 선 표본), quays = [[ax, az, bx, bz, 거리 = 120]...](항만 안벽, 여객 항구 부두 34 m)
   function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], quays = [] }) {
     const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0 } };
     placeSteps.last = rec;
@@ -61,7 +71,7 @@ export function make(L) {
         const cc = cover(px, pz);
         if (cc === 9) { rec.skip.sand++; continue; }
         if (near.some(([x, z]) => Mhypot(x - mx, z - mz) < 8)) { rec.skip.prom++; continue; }
-        if (quays.some(([qa, qb, qc, qd]) => segD(mx, mz, qa, qb, qc, qd) < 120)) { rec.skip.port++; continue; }
+        if (quays.some(([qa, qb, qc, qd, r = 120]) => segD(mx, mz, qa, qb, qc, qd) < r)) { rec.skip.port++; continue; }
         // 로컬 x = 선분(u), 로컬 z = 법선(n): yaw = atan2(nx, nz)일 때 로컬 z → (sin yaw, cos yaw) = n, 로컬 x → (cos yaw, −sin yaw) = (nz, −nx) = ±u
         const yaw = Matan2(nx, nz), y0 = -1.5, y1 = top + 0.06;
         out.push({ x: px, y: (y0 + y1) / 2, z: pz, yaw, s: [l + 0.3, y1 - y0, D + 0.1], col: STONE });
@@ -92,12 +102,15 @@ export function make(L) {
     const { scene } = o, Hh = o.heightAt;
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
     let Qs = quays, inner = null, dead = false;
-    if (!Qs) fetch(new URL('./ports.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)).then(j => { Qs = (j?.quays || []).map(q => q.p); }).catch(() => { Qs = []; });
+    if (!Qs) Promise.all([
+      fetch(new URL('./ports.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)).then(j => (j?.quays || []).map(q => q.p.slice(0, 4))).catch(() => []),
+      import('../harbours/ports.js').then(m => Object.values(m.PORTS).map(({ at: [x, z], ship }) => [x, z, x, z, ship ? 125 : 34])).catch(() => []),
+    ]).then(l => { Qs = l.flat(); });
     let heads = null, hm = null, hg = null, pools = null, pg = null, src = null, lit = [], dirty = false;
     const build = () => {
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; return yield* placeSteps({ ...ctx, cover: o.coverAt, avoid, quays: Qs }); },
+        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; return yield* placeSteps({ ...ctx, cover: o.coverAt, avoid: [...avoid, ...SLIPS], quays: Qs }); },
         // 가로등 머리(lh)는 상자 메시에선 0 크기(밤 층이 그림)
         write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
         onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },

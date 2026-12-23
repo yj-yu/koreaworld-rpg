@@ -98,6 +98,18 @@ export function riser(P, g, top, cls, inOther, seed) {
   return null;
 }
 
+// The boxes of a tile in one list: per building its centre, the number of boxes and nine numbers a box. A tile has up to 7,000 boxes,
+// which as arrays in arrays took about 2 MB around Gangnam Station.
+export function packBoxes(rows) {
+  const out = new Float32Array(rows.reduce((n, r) => n + 3 + r[2].length * 9, 0));
+  let o = 0;
+  for (const [cx, cz, B] of rows) {
+    out[o] = cx; out[o + 1] = cz; out[o + 2] = B.length; o += 3;
+    for (const b of B) { out.set(b, o); o += 9; }
+  }
+  return out;
+}
+
 // rain downpipe and air conditioner outdoor units on the same kind of wall (villa or small house facing an alley): one downpipe by a
 //   wall end (85 %), and on each upper floor a 40 % chance of an outdoor unit hung on a steel bracket at floor level (below the windows)
 //   with its refrigerant pipe into the wall. Boxes as riser(): [x, y above ground, z, sx, sy, sz, colour, ux, uz]; avoid: [[x, z]] riser spots
@@ -405,7 +417,7 @@ export function createAlleyLife({ THREE }, scene) {
         if (dense(q[0], q[1]) && !B0.some(b => (b[0] - q[0]) ** 2 + (b[1] - q[1]) ** 2 < 9)) K0.push(q);
       }
     }
-    return { boxes: R0, mirrors: M0, cameras: C0, bins: B0, markers: K0 };
+    return { boxes: packBoxes(R0), mirrors: M0, cameras: C0, bins: B0, markers: K0 };
   }
   function clearPosts() {
     if (colls.length) owner.removeExtra(colls);
@@ -444,9 +456,14 @@ export function createAlleyLife({ THREE }, scene) {
     for (let tx = Math.floor((px - RM) / 500); tx <= Math.floor((px + RM) / 500); tx++) for (let tz = Math.floor((pz - RM) / 500); tz <= Math.floor((pz + RM) / 500); tz++) {
       const items = tiles.get(chunkKey(tx, tz))?.items;
       if (!items) continue;
-      for (const [cx, cz, B] of items.boxes) {
-        if ((cx - px) ** 2 + (cz - pz) ** 2 > RR * RR || n + B.length > MAXB) continue;
-        for (const [x, y, z, sx, sy, sz, c, ux, uz] of B) {
+      const Q = items.boxes;
+      for (let i = 0; i < Q.length;) {
+        const cx = Q[i], cz = Q[i + 1], count = Q[i + 2], end = i + 3 + count * 9;
+        let q = i + 3;
+        i = end;
+        if ((cx - px) ** 2 + (cz - pz) ** 2 > RR * RR || n + count > MAXB) continue;
+        for (; q < end; q += 9) {
+          const x = Q[q], y = Q[q + 1], z = Q[q + 2], sx = Q[q + 3], sy = Q[q + 4], sz = Q[q + 5], c = Q[q + 6], ux = Q[q + 7], uz = Q[q + 8];
           // local x along the wall, z out of it (basis kept right handed so faces stay outward)
           Z.set(-uz, 0, ux); X.crossVectors(Y, Z);
           m4.makeBasis(X, Y, Z).scale(o3.scale.set(sx, sy, sz)).setPosition(x, y, z);

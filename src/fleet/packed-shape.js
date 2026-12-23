@@ -37,5 +37,6 @@ export function packShape(geometry, lut) {
       get() { let a = ref?.deref(); if (!a) ref = new WeakRef(a = unfold()); return a; },
       set(value) { Object.defineProperty(at, 'array', { configurable: true, enumerable: true, writable: true, value }); },
     });
+    if (at._a) at._a = null; // the game's build of three keeps the numbers there (scripts/vite-three-lean.mjs)
   }
 }

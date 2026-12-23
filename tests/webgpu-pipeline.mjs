@@ -94,7 +94,11 @@ try {
         const { each, left } = await page.evaluate(() => api.arrive()), sum = each.reduce((x, y) => x + y);
         assert.ok(sum >= 10 && left === 0, `${mode}: ${sum} shaders built, ${left} objects still waiting`);
         assert.ok(each.filter(Boolean).length > 2, `${mode}: shaders of ten new objects came in ${each}`);
+        // So little time that all but one wait in every picture.
+        const tight = await page.evaluate(() => api.arrive(.001));
+        assert.ok(tight.left === 0 && tight.each.filter(Boolean).length >= 10, `${mode}: one shader a picture, built ${tight.each}, ${tight.left} still waiting`);
         assert.equal(await page.evaluate(() => api.picture.failed), false);
+        assert.equal(await page.evaluate(() => api.errors.length), 0, mode + ': errors while shaders waited');
       }
       // Values that change while everything stands still have to arrive all the same. One tier is enough.
       // The eye getting used to a new picture would change it as well.

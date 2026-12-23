@@ -9,7 +9,7 @@ const CELL = 3;               // parts of a wall within this many metres are jud
 const OPTIONS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }; // the same as GLTFLoader
 const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
 const phone = globalThis.matchMedia?.('(pointer: coarse)').matches || globalThis.navigator?.deviceMemory <= 4;
-export const limits = { bytes: (phone ? 64 : 320) * 2 ** 20, jobs: phone ? 2 : 4 };
+export const limits = { bytes: (phone ? 64 : 320) * 2 ** 20, jobs: 4 };
 const game = () => globalThis.__game;
 
 export function webpSize(b) {
@@ -58,14 +58,18 @@ export function density(mesh, toRoot, most = 6000) {
 export const levelsToSkip = (w, h, dense, f) => Math.min(Math.max(0, Math.floor(Math.log2(Math.sqrt(w * h) * dense / f))), chain(w, h));
 
 const models = new Set(), streams = new WeakMap(); // not in userData, which three copies as JSON
-let running = 0, timer = 0, wake = null;
+let running = 0, pixels = 0, timer = 0, plannedUntil = 0, queue = [], next = 0;
+function wake() {
+  clearTimeout(timer);
+  timer = setTimeout(step, 0);
+}
 export const stats = { models, get bytes() { let s = 0; for (const m of models) for (const p of m.pictures) s += p.bytes; return s; }, sent: 0, bias: 0 };
 globalThis.__koopPictures = stats;
 
 // Called with the parser of a hall before it reads its pictures (public/palaces/delivery.js).
 export function streamPictures(parser) {
   const renderer = game()?.renderer, Texture = game()?.THREE?.Texture;
-  if (!renderer?.isWebGLRenderer || !Texture || typeof createImageBitmap === 'undefined' || new URLSearchParams(globalThis.location?.search).get('picstream') === '0') return;
+  if (!(renderer?.isWebGLRenderer || renderer?.isWebGPURenderer) || !Texture || typeof createImageBitmap === 'undefined' || new URLSearchParams(globalThis.location?.search).get('picstream') === '0') return;
   const images = parser.json.images || [], cache = [], pictures = parser.pictures = [];
   parser.loadImageSource = i => (cache[i] ||= (async () => {
     const def = images[i], type = def.mimeType || 'image/webp';
@@ -97,7 +101,7 @@ function create(blob, w, h) {
 export function show(scene, pictures) {
   const model = { scene, pictures: [], parts: [], losses, alive: true };
   const ready = new Promise(f => { model.done = f; });
-  model.stop = () => { model.alive = false; models.delete(model); model.done(); };
+  model.stop = () => { model.alive = false; models.delete(model); plannedUntil = 0; queue = []; model.done(); };
   streams.set(scene, model); model.ready = ready;
   setTimeout(() => prepare(model, pictures).catch(e => { console.warn('Palace pictures', e); model.done(); }));
 }
@@ -128,6 +132,7 @@ async function prepare(model, pictures) {
   for (const p of pictures) for (const t of p.textures) t.addEventListener('dispose', () => { if (!p.own) model.stop(); });
   model.pictures = pictures.filter(p => p.textures.size);
   if (!model.pictures.length) return model.done();
+  for (const p of model.pictures) p.owner = model;
   models.add(model); run();
   const most = Math.max(200, Math.min(6000, 90000 / meshes.length | 0)); let from = performance.now();
   for (const [o, part, to] of meshes) {
@@ -136,6 +141,7 @@ async function prepare(model, pictures) {
     if (!model.alive) return;
   }
   model.parts = [...parts.values()].filter(p => p.cells.length);
+  plannedUntil = 0;
 }
 
 let inverse = null, eye = null;
@@ -150,7 +156,8 @@ function judge(model, camera, f, ahead) {
     for (const part of model.parts) {
       const c = part.cells; let least = Infinity;
       for (let i = 0; i < c.length; i += 4) {
-        const d = Math.max(.5, Math.hypot(c[i] - x, c[i + 1] - y, c[i + 2] - z) - lead) * c[i + 3];
+        const dx = c[i] - x, dy = c[i + 1] - y, dz = c[i + 2] - z;
+        const d = Math.max(.5, Math.sqrt(dx * dx + dy * dy + dz * dz) - lead) * c[i + 3];
         if (d < least) least = d;
       }
       least *= part.scale;
@@ -189,10 +196,10 @@ function lacking() {
 let losses = 0, watched;
 async function load(p) {
   const r = game().renderer, skip = p.want, at = losses;
-  p.busy = true; running++;
+  p.busy = true; running++; pixels += p.w * p.h;
   try {
     const pack = packer(), w = Math.max(1, p.w >> skip), h = Math.max(1, p.h >> skip);
-    const live = () => at === losses && [...models].some(m => m.pictures.includes(p));
+    const live = () => at === losses && p.owner.alive;
     // With a packer the card makes the levels itself, the same ones it would use from the whole picture. Without, the browser scales it.
     const small = o => createImageBitmap(p.blob, o ? { ...OPTIONS, resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : OPTIONS);
     p.bitmap = await small(!pack && skip);
@@ -206,33 +213,49 @@ async function load(p) {
     }
     p.have = skip; p.bytes = bytesAt(p.w, p.h, skip, packed) * own.length; stats.sent++;
   } catch (e) { p.have = p.have === Infinity ? p.first : p.have; console.warn('Palace picture', e); }
-  finally { p.bitmap?.close(); p.bitmap = null; p.busy = false; running--; wake?.(); }
+  finally { p.bitmap?.close(); p.bitmap = null; p.busy = false; running--; pixels -= p.w * p.h; wake(); }
 }
 // Storage of a fixed size cannot shrink or grow, so the textures start afresh, between two frames. Two maps with the same
 // settings share one texture on the card. Returns one map for each texture there.
+const onCard = (r, t) => { if (r.isWebGLRenderer) return r.properties.get(t).__webglTexture; const d = r.backend.get(t); return d.texture || d.textureGPU; }; // WebGPU, and its fallback to WebGL 2
 function send(p, r) {
   const own = new Map(); let sent = false;
   p.own = true; for (const t of p.textures) t.dispose(); p.own = false;
   for (const t of p.textures) {
     if (sent) t.version++; else sent = t.needsUpdate = true; // only the first counts as a new picture
     r.initTexture(t);
-    const at = r.properties.get(t).__webglTexture; if (!own.has(at)) own.set(at, t);
+    const at = onCard(r, t); if (!own.has(at)) own.set(at, t);
   }
   return [...own.values()];
 }
 
 function run() {
   const canvas = game()?.renderer?.domElement;
-  if (canvas && canvas !== watched) (watched = canvas).addEventListener?.('webglcontextlost', () => { losses++; });
-  if (timer) return;
-  wake = () => { clearTimeout(timer); timer = setTimeout(step, 0); };
-  timer = setTimeout(step, 0);
+  if (canvas && canvas !== watched) (watched = canvas).addEventListener?.('webglcontextlost', () => { losses++; plannedUntil = 0; });
+  plannedUntil = 0;
+  wake();
 }
 function step() {
   timer = 0;
   if (!models.size) return;
-  let some = false;
-  if (!game()?.renderer?.getContext().isContextLost()) for (const p of lacking()) { if (running >= limits.jobs) break; some = true; load(p); }
-  for (const m of models) if (m.pictures.every(p => p.have < Infinity)) m.done();
-  if (!timer) timer = setTimeout(step, some ? 100 : 300);
+  // Completion frees a slot. Reuse the camera plan across a burst of decodes
+  // instead of scanning and sorting every hall once per finished picture.
+  if (running < limits.jobs && !game()?.renderer?.getContext().isContextLost()) {
+    const now = performance.now();
+    if (now >= plannedUntil) {
+      queue = lacking(); next = 0;
+      plannedUntil = now + 64;
+    }
+    while (next < queue.length && running < limits.jobs) {
+      const p = queue[next];
+      // Overlap small decodes on phones, but never add a third large bitmap.
+      if (phone && running >= 2 && pixels + p.w * p.h > 4 * 1024 * 1024) break;
+      next++;
+      if (p.owner.alive && !p.busy) load(p);
+    }
+  }
+  for (const m of models) if (!m.resolved && m.pictures.every(p => p.have < Infinity)) {
+    m.resolved = true; m.done(); plannedUntil = 0;
+  }
+  timer = setTimeout(step, running || next < queue.length ? 64 : 300);
 }

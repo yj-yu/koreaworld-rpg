@@ -24,7 +24,7 @@ export const LABELS = {
   'gangnam-yuhwa': ['강남대로 433', '주류성빌딩', '대원빌딩', '유화빌딩', '서산빌딩'],
 };
 const CELL_W = 512, CELL_H = 96, COLS = 2, ROWS = 21, W = CELL_W * COLS;
-export const RANGE = 260, BOX = .07;
+export const RANGE = 260, BOX = .07, FRONTS = 'gangnam-blocks';
 const FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 // Index of the painted name under an atlas coordinate, or -1. Two columns of 22 px plates from (512, 768).
@@ -85,6 +85,39 @@ function* windowSteps(mesh, frames, THREE) {
   return list.filter(q => !q.barred);
 }
 
+// Shop windows and lobbies at the pavement, cut into bays of about 5 m that each light the ground in front of them.
+// rate: which row of windowRates decides about the room (3 shops, 2 offices, 0 a lobby that stays lit), lamp: its turn,
+// as in the shader of src/surface-highlights.js. Glass of a full bay counts as one shop front, less glass as less (estimate).
+export const shopBays = (...a) => finish(baySteps(...a));
+function* baySteps(mesh, heightAt, THREE) {
+  const out = [], pane = mesh.geometry.attributes.aPane;
+  for (const q of yield* quads(mesh, (u, v) => v > .625 && (u < .5 ? 'room' : v < .75 && u < .73 && 'lobby'), THREE)) {
+    const n = Math.max(1, Math.round(q.w / 5)), room = pane ? Math.floor(pane.getZ(q.at) * .01) : 0;
+    const rate = q.text === 'lobby' ? 0 : q.v < .75 || q.v > .876 && q.u < .124 ? 2 : 3;
+    for (let i = 0; i < n; i++) {
+      const t = ((i + .5) / n - .5) * q.w, x = q.c.x + q.right.x * t, z = q.c.z + q.right.z * t, y = heightAt(x + q.out.x, z + q.out.z);
+      const low = Math.max(0, q.c.y - q.h / 2 - y), tall = Math.min(4, q.c.y + q.h / 2 - y) - low;
+      if (low < 2 && tall > .8) out.push({ x, z, y, nx: q.out.x, nz: q.out.z, area: q.w / n * tall, rate, lamp: (room * .618 + .21) % 1 });
+    }
+    yield;
+  }
+  return out;
+}
+
+// The bays with their light on, as rows for the ground light map (public/app-ext/street-glow.js) and the single lamps of
+// the WebGPU renderer. Neighbouring panes share one row. The last entry says that these keep their own hours.
+export function litBays(bays, rates) {
+  const cells = new Map();
+  for (const b of bays) {
+    if (b.rate && b.lamp > rates[b.rate] * (b.rate === 2 ? 1.1 : 1)) continue;
+    const k = [b.x / 5, b.z / 5, b.nx * 2, b.nz * 2].map(Math.round).join(), c = cells.get(k);
+    if (!c) { cells.set(k, { ...b }); continue; }
+    const t = b.area / (c.area += b.area);
+    for (const a of ['x', 'y', 'z']) c[a] += (b[a] - c[a]) * t;
+  }
+  return [...cells.values()].map(c => [c.x, c.z, c.y + 2.9, '', 0, c.nx, c.nz, 1, Math.min(1, c.area / 12), 1, true]);
+}
+
 // Upright and level bars of one bare window: offsets from its centre, half sizes, in metres.
 export function bars(q) {
   const out = [], B = .035, n = Math.max(2, Math.round(q.w / 1.7));
@@ -101,7 +134,7 @@ function* soilSteps(mesh, heightAt, THREE) {
   const g = mesh.geometry, p = g.attributes.position, m = mesh.matrixWorld, v = new THREE.Vector3(), seen = new Map();
   const out = g.attributes.aSoil || new THREE.BufferAttribute(new Float32Array(p.count), 1);
   for (let i = 0; i < p.count; i++) {
-    if (i % 32 === 0) yield;
+    if (i % 32 === 0) do yield; while (!(globalThis.__koopRest?.whole(g) ?? true)); // its numbers may rest on disk
     v.fromBufferAttribute(p, i).applyMatrix4(m);
     const k = Math.round(v.x * 4) + ',' + Math.round(v.z * 4);
     if (!seen.has(k)) seen.set(k, heightAt(v.x, v.z));
@@ -136,7 +169,7 @@ function* quads(mesh, pick, THREE) {
     // Some rooms are painted mirrored, so the side they face comes from the triangle itself.
     const [A, B, C] = [0, 1, 2].map(k => P[v.indexOf(ix.getX(i - 3 + k))]), n = B.clone().sub(A).cross(C.clone().sub(A));
     if (n.x * -right.z + n.z * right.x < 0) right.negate();
-    out.push({ c, right, out: new THREE.Vector3(-right.z, 0, right.x), w, h, text });
+    out.push({ c, right, out: new THREE.Vector3(-right.z, 0, right.x), w, h, text, at: v[0], u: mean(0), v: mean(1) });
   }
   return out;
 }
@@ -181,7 +214,7 @@ const BOARD = `#include <map_fragment>
 
 export function createHeroSigns(scene, THREE) {
   let mesh = null, ctx = null, key = '', dead = false, lamp = null, job = null, raf = 0;
-  const soiled = new WeakMap(), found = new WeakMap(), names = { value: null };
+  const soiled = new WeakMap(), found = new WeakMap(), bays = new WeakMap(), names = { value: null };
   // budget: milliseconds of work per frame. longest and total: what the last job took.
   const stats = globalThis.__heroSigns = { signs: 0, windows: 0, budget: 1, longest: 0, total: 0, busy: false };
   const material = new THREE.MeshStandardMaterial({ roughness: .42, metalness: .1, emissive: 0xffffff });
@@ -288,9 +321,13 @@ export function createHeroSigns(scene, THREE) {
   }
 
   // A block is measured once and again only after it has moved.
-  function* measured(mesh, steps) {
-    const at = mesh.matrixWorld.elements.join();
-    if (found.get(mesh)?.at !== at) found.set(mesh, { at, list: yield* steps() });
+  function* measured(mesh, steps, frames) {
+    const at = mesh.matrixWorld.elements.join(), rest = globalThis.__koopRest, whole = () => !rest || rest.whole(mesh.geometry) && (!frames || rest.whole(frames.geometry));
+    if (found.get(mesh)?.at !== at) {
+      let list;
+      do { while (!whole()) yield; list = yield* steps(); } while (!whole()); // the numbers are away for a moment after a lost graphics context
+      found.set(mesh, { at, list });
+    }
     return found.get(mesh).list;
   }
 
@@ -298,10 +335,32 @@ export function createHeroSigns(scene, THREE) {
     const list = [], open = [];
     for (const [o, labels, glass, frames] of near) {
       list.push(...yield* measured(o, () => plateSteps(o, labels, THREE)));
-      if (glass) open.push(...yield* measured(glass, () => windowSteps(glass, frames, THREE)));
+      if (glass) open.push(...yield* measured(glass, () => windowSteps(glass, frames, THREE), frames));
     }
     if (list.length || open.length) yield* draw(list, open); else clear();
     stats.signs = list.length; stats.windows = open.length;
+  }
+
+  // Everything that needs the ground below a block, once that lies still.
+  function* settle([, , glass, , wall], ground) {
+    yield* soilSteps(wall, ground, THREE);
+    if (!glass) return;
+    const rest = globalThis.__koopRest, whole = () => !rest || rest.whole(glass.geometry);
+    let list;
+    do { while (!whole()) yield; list = yield* baySteps(glass, ground, THREE); } while (!whole());
+    list.stamp = ++stamp;
+    bays.set(glass, list);
+  }
+
+  // Hands the lit bays to the lamps, again only when a block, its ground or the hour changed something.
+  let shining = null, last = '', stamp = 0;
+  function shine(near) {
+    const lights = globalThis.__game?.streetlights, rates = globalThis.__game?.streamer?.windowRates;
+    if (!lights || !rates) return;
+    const lists = near.map(q => bays.get(q[2])).filter(Boolean), now = rates.join() + lists.map(l => l.stamp).join();
+    if (lights === shining && now === last) return;
+    shining = lights; last = now;
+    (lights.areaFronts ||= new Map()).set(FRONTS, litBays(lists.flat(), rates));
   }
 
   // Runs a job for a short time in every frame.
@@ -331,12 +390,13 @@ export function createHeroSigns(scene, THREE) {
       return !cam || Math.hypot(c.x - cam.x, c.z - cam.z) < RANGE;
     });
     // One block at a time, and again when its ground tile settles at another height.
-    const ground = globalThis.__game?.heightAt, wall = ground && near.map(q => q[4]).find(o => o && soiled.get(o) !== o.matrixWorld.elements[13]);
+    const ground = globalThis.__game?.heightAt, block = ground && near.find(q => q[4] && soiled.get(q[4]) !== q[4].matrixWorld.elements[13]);
     lamp = near[0]?.[0].material || null;
     const next = near.map(([o]) => o.uuid).sort().join();
     if (next !== key) start(build(near), () => { key = next; });
-    else if (wall) { const y = wall.matrixWorld.elements[13]; start(soilSteps(wall, ground, THREE), () => { soiled.set(wall, y); }); }
+    else if (block) { const y = block[4].matrixWorld.elements[13]; start(settle(block, ground), () => { soiled.set(block[4], y); }); }
+    else shine(near);
   };
   const timer = setInterval(tick, 1000);
-  return { tick, dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); clear(); material.dispose(); } };
+  return { tick, dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); shining?.areaFronts?.delete(FRONTS); clear(); material.dispose(); } };
 }

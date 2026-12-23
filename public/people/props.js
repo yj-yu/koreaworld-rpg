@@ -83,10 +83,10 @@ function study({ names, J, marks, layers }) {
   let body = [];
   const worn = [...(layers.skin || []), ...(layers.cloth || [])], lead = l => l.lead ||= Array.from({ length: l.n }, (_, i) => { let b = 0; for (let k = 1; k < 4; k++) if (l.w[i * 4 + k] > l.w[i * 4 + b]) b = k; return names[l.j[i * 4 + b]]; });
   const torso = () => { if (!body.length) for (const l of worn) { const b = lead(l); for (let i = 0; i < l.n; i++) if (!ARM.test(b[i]) && !/Head|Foot|Toe|LowerLeg/.test(b[i])) body.push([l.p[i * 3], l.p[i * 3 + 1], l.p[i * 3 + 2]]); } return body; };
-  const grid = new Map(), cell = .03; let filled = false; // nearest dressed point, for its joints
+  const grid = new Map(), cell = .03, cube = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512; let filled = false; // nearest dressed point, for its joints
   const nearest = p => {
-    if (!filled) { filled = true; for (const l of worn) { const b = lead(l); for (let i = 0; i < l.n; i++) { if (ARM.test(b[i])) continue; const k = `${floor(l.p[i * 3] / cell)},${floor(l.p[i * 3 + 1] / cell)},${floor(l.p[i * 3 + 2] / cell)}`; grid.has(k) ? grid.get(k).push(l, i) : grid.set(k, [l, i]); } } }
-    const c = p.map(x => floor(x / cell)); let best = null, d = 1e9; for (let r = 0; r < 6 && !(best && r > 1); r++) for (let x = -r; x <= r; x++) for (let y = -r; y <= r; y++) for (let z = -r; z <= r; z++) { if (max(abs(x), abs(y), abs(z)) !== r) continue; const g = grid.get(`${c[0] + x},${c[1] + y},${c[2] + z}`); if (g) for (let k = 0; k < g.length; k += 2) { const l = g[k], i = g[k + 1], e = (l.p[i * 3] - p[0]) ** 2 + (l.p[i * 3 + 1] - p[1]) ** 2 + (l.p[i * 3 + 2] - p[2]) ** 2; if (e < d) { d = e; best = [l, i]; } } }
+    if (!filled) { filled = true; for (const l of worn) { const b = lead(l); for (let i = 0; i < l.n; i++) { if (ARM.test(b[i])) continue; const k = cube(floor(l.p[i * 3] / cell), floor(l.p[i * 3 + 1] / cell), floor(l.p[i * 3 + 2] / cell)); grid.has(k) ? grid.get(k).push(l, i) : grid.set(k, [l, i]); } } }
+    const c = p.map(x => floor(x / cell)); let best = null, d = 1e9; for (let r = 0; r < 6 && !(best && r > 1); r++) for (let x = -r; x <= r; x++) for (let y = -r; y <= r; y++) for (let z = -r; z <= r; z++) { if (max(abs(x), abs(y), abs(z)) !== r) continue; const g = grid.get(cube(c[0] + x, c[1] + y, c[2] + z)); if (g) for (let k = 0; k < g.length; k += 2) { const l = g[k], i = g[k + 1], e = (l.p[i * 3] - p[0]) ** 2 + (l.p[i * 3 + 1] - p[1]) ** 2 + (l.p[i * 3 + 2] - p[2]) ** 2; if (e < d) { d = e; best = [l, i]; } } }
     return best;
   };
   const spot = n => { const m = marks[n], b = J[m.bone]; return plus(b.p, turn(b.q, m.p)); }, H = J.Head.p, k = marks.size, h = spot('crown')[1] - H[1];

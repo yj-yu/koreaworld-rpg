@@ -51,6 +51,8 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       const nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
       const mx = xi + dx / 2, mz = zi + dz / 2;
       const facing = [4, 8].some(e => roadAt(mx + nx * e, mz + nz * e, 0, 6));
+      // The worker paints shop fronts on these uses as far as 16 m from a street: the same test, so no unit hangs over their boards.
+      const shops = facing || b.k > 2 && (b.k & 3) > 1 && [4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4));
       const p = facing ? 0.55 : 0.2, bays = Mmax(1, Mround(L / W));
       // 워커 면 역할과 같은 판정: 다세대 면 25,75% 두 점 바깥 2m 또는 4m가 건물 안이면 워커가 무창 측벽으로 그림 → 그 면엔 방범창 생략(빈 벽에 뜬 창살 방지). 실외기는 측벽에도 흔해 그대로. 이 판정은 청크 경계 너머 이웃도 봐 워커(같은 청크 건물만)보다 넓음, 창 있는 면에서 방범창이 빠질 수는 있어도 빈 벽에 남지는 않음
       const pw = Q && [2, 4].some(o => [.25, .75].every(t => inAny(xi + dx * t + nx * o, zi + dz * t + nz * o)));
@@ -60,7 +62,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       const sw = b.sg?.includes(i) && Mmin(6, L / 2 - 1.6) + 0.45;
       for (let f = 1; f < rows; f++) {
         const y = gc + f * fh + 0.05; // 본체 0.05~0.65m: 창 아래를 거의 가리지 않음
-        if (facing && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠,차양 높이 피함
+        if (shops && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠,차양 높이 피함
         for (let k = 0; k < bays && out.length < maxCount; k++) {
           const t = (k + 0.5) / bays * L, x = xi + ux * t, z = zi + uz * t;
           // 2층(f=1) 창마다 세로 창살 판, 실외기 해시,검사 전에(실외기 유무와 무관). 조건:

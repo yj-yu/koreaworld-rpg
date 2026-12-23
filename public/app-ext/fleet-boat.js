@@ -90,11 +90,11 @@ export function createBoats({ THREE, scene, coll, st, heightAt, tell }) {
     const n = min(24, max(1, ceil((hypot(vx, vz) + abs(spin) * 6) * dt / .4))), h = dt / n, k2 = 11;
     const own = body?.on; if (own) body.on = false;
     // 부딪힌 자리(배 가운데에서 ax, az)의 속도를 바깥 방향(nx, nz)으로 막고 팔 길이만큼 돌린다
-    function hitAt(ax, az, nx, nz, what) {
+    function hitAt(ax, az, nx, nz, what, b) {
       const arm = az * nx - ax * nz, closing = -(vx * nx + vz * nz + (spin + turn) * arm); if (closing <= 0) return;
       const push = (closing > 1 ? 1.15 : 1) * closing / (1 + arm * arm / k2);
       vx += nx * push; vz += nz * push; spin = max(-1.5, min(1.5, spin + push * arm / k2));
-      if (!best || closing > best.closing) best = { closing, nx, nz, what };
+      if (!best || closing > best.closing) best = { closing, nx, nz, what, b };
     }
     for (let i = 0; i < n; i++) {
       const ox = c.pos.x, oz = c.pos.z, oy = c.yaw;
@@ -122,7 +122,7 @@ export function createBoats({ THREE, scene, coll, st, heightAt, tell }) {
       for (const p of RIM) {
         const [ax, az] = rim(c, p), x = c.pos.x + ax, z = c.pos.z + az, q = { x, z }, hit = coll?.push?.(q, .3, c.pos.y + .7); if (!hit) continue;
         const dx = q.x - x, dz = q.z - z; if (hypot(dx, dz) > 4) { c.pos.x = ox; c.pos.z = oz; c.yaw = oy; } else { c.pos.x += dx; c.pos.z += dz; }
-        hitAt(ax, az, hit.nx, hit.nz, 'wall');
+        hitAt(ax, az, hit.nx, hit.nz, 'wall', hit.b);
       }
     }
     if (own) body.on = true;
@@ -134,7 +134,7 @@ export function createBoats({ THREE, scene, coll, st, heightAt, tell }) {
     // 한 번 부딪혀 여러 자리가 잇달아 닿는 동안(0.8초)은 가장 센 한 번만 친다
     c.hitFor = max(0, (c.hitFor || 0) - dt); if (!c.hitFor) c.hitMax = 0;
     const hurt = best && best.closing > 1.2 ? (best.closing - 1) * (best.what === 'wall' ? 4 : 6) : 0;
-    if (hurt > (c.hitMax || 0)) { const first = !c.hitMax; c.onHit?.(first ? best.closing : 0, -best.nx, -best.nz, hurt - (c.hitMax || 0)); c.hitMax = hurt; c.hitFor = .8; if (first && best.closing > 2) tell?.(best.what); }
+    if (hurt > (c.hitMax || 0)) { const first = !c.hitMax; c.struck = best.b; c.onHit?.(first ? best.closing : 0, -best.nx, -best.nz, hurt - (c.hitMax || 0)); c.hitMax = hurt; c.hitFor = .8; if (first && best.closing > 2) tell?.(best.what); }
     return best;
   }
 

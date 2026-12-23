@@ -2,7 +2,7 @@
 <script type=importmap>{"imports":{"three":"/three/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
 <script type=module>
 import { installVaryings } from '/src/webgpu/varyings.js';
-  import { forgetBuilders } from '/src/webgpu/memory.js';
+  import { snugInstances, forgetBuilders } from '/src/webgpu/memory.js';
   import * as T from 'three/webgpu';
 import { Discard, Fn, If, color, modelViewProjection, output, positionLocal, vec3, vec4 } from 'three/tsl';
 import { createPicture } from '/src/webgpu/pipeline.js';
@@ -28,7 +28,7 @@ window.start = async mode => {
   const r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
   useCityLights();
   r.setSize(W, H, false);
-  await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes);
+  await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes); if (r.backend.isWebGPUBackend) snugInstances(r);
   if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
   r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .56; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
   r.applyPixelRatio = v => r.setPixelRatio(Math.min(1, v));
@@ -73,14 +73,26 @@ window.start = async mode => {
       _nodes._createNodeBuilder = function (o, ...a) { if (o.scene === scene) api.built++; return make.call(this, o, ...a); };
     },
     // Ten new kinds of object at once, as on arrival in a new street. Returns the shaders built in each picture.
-    arrive() {
+    arrive(budget) {
       const cover = Object.assign(document.createElement('div'), { id: 'loading' }); cover.style.display = 'none'; document.body.append(cover);
-      r.builds = paceBuilds(r); const draw = r._renderObjectDirect;
+      r.builds = paceBuilds(r, budget); const draw = r._renderObjectDirect;
       r._renderObjectDirect = function (...a) { if (!r.builds.waits(...a)) draw.apply(this, a); };
       api.draw(31); api.count();
       const made = Array.from({ length: 10 }, (_, i) => { const k = new T.MeshStandardNodeMaterial(); k.colorNode = vec3(.1 * i, .5, .2).mul(i + 1); return box(-4 + i, 4, -8, .5, .5, .5, k); }); scene.add(...made);
-      const each = Array.from({ length: 40 }, () => { const was = api.built; api.draw(1); return api.built - was; }), left = r.builds.skipped;
-      scene.remove(...made); cover.remove(); delete r.builds; r._renderObjectDirect = draw;
+      // Two meshes share a material. The first gets colours while it waits for its shader, the second stays plain.
+      const k = new T.MeshStandardNodeMaterial(); k.colorNode = vec3(.3, .1, .2).mul(1.5);
+      const pair = [0, 1].map(i => { const m = new T.InstancedMesh(new T.BoxGeometry(.4, .4, .4), k, 2); for (let j = 0; j < 2; j++) m.setMatrixAt(j, new T.Matrix4().makeTranslation(-3 + i * 3 + j, 6, -12)); m.frustumCulled = false; return m; });
+      const gone = new T.MeshStandardNodeMaterial(); gone.colorNode = vec3(.2, .6, .1).mul(1.3);
+      const leaves = box(0, 7, -14, .5, .5, .5, gone);
+      scene.add(pair[0], leaves);
+      const each = Array.from({ length: 80 }, (_, i) => {
+        if (i === 1) for (let j = 0; j < 2; j++) pair[0].setColorAt(j, new T.Color(1, .5, .5));
+        // One that goes while it waits.
+        if (i === 1) scene.remove(leaves); if (i === 2) { leaves.geometry.dispose(); leaves.material.dispose(); }
+        if (i === 60) scene.add(pair[1]);
+        const was = api.built; api.draw(1); return api.built - was;
+      }), left = r.builds.skipped;
+      scene.remove(...made, ...pair); cover.remove(); delete r.builds; r._renderObjectDirect = draw;
       return { each, left };
     },
     // Two copies in one mesh that fills its own list, and only its shadow changes that list. A draw may not start before

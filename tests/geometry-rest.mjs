@@ -1,10 +1,9 @@
-// public/lib/geometry-rest.js with the real three: a still shape leaves memory after its upload and is drawn again, the same,
-// after each lost graphics context.
+// public/lib/geometry-rest.js with three as the build ships it: a still shape leaves memory after its upload, code that reads its
+// numbers later still gets them, and it is drawn again, the same, after each lost graphics context.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-const { restGeometry } = await import('../public/lib/geometry-rest.js');
-assert.equal(restGeometry(null), null); assert.deepEqual(restGeometry({}), {});
+import { threeLeanPlugin } from '../scripts/vite-three-lean.mjs';
 
 const chrome = [process.env.CHROMIUM_PATH, '/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find(p => p && existsSync(p));
 let chromium; try { ({ chromium } = await import('playwright')); } catch {}
@@ -13,38 +12,65 @@ const server = createServer((q, r) => {
   if (q.url === '/') return r.end('<!doctype html>');
   if (!q.url.endsWith('.js')) return r.writeHead(404).end();
   r.setHeader('content-type', 'text/javascript');
-  r.end(readFileSync(q.url === '/geometry-rest.js' ? 'public/lib/geometry-rest.js' : 'node_modules/three/build' + q.url));
+  const id = q.url === '/geometry-rest.js' ? 'public/lib/geometry-rest.js' : 'node_modules/three' + q.url;
+  if (!existsSync(id)) return r.writeHead(404).end();
+  const code = readFileSync(id, 'utf8');
+  r.end(threeLeanPlugin().transform(code, id)?.code ?? code);
 }).listen(0);
-const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--js-flags=--expose-gc'] });
 try {
   const page = await browser.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const out = await page.evaluate(async () => {
-    const T = await import('/three.module.js'), { restGeometry, restPixels } = await import('/geometry-rest.js');
+    const T = await import('/src/Three.js'), { restPixels } = await import('/geometry-rest.js');
     const renderer = new T.WebGLRenderer({ preserveDrawingBuffer: true }), gl = renderer.getContext(); renderer.setSize(64, 64, false);
     globalThis.__game = { renderer };
     const camera = new T.PerspectiveCamera(50, 1, .1, 10), scene = new T.Scene(); camera.position.set(1, 1, 3); camera.lookAt(0, 0, 0);
-    const g = restGeometry(new T.TorusKnotGeometry(.6, .2, 60, 8)), h = restGeometry(new T.BoxGeometry(.5, .5, .5), false), mat = new T.MeshNormalMaterial();
-    const box = new T.Mesh(h, mat); box.position.set(-.9, .8, 0); scene.add(new T.Mesh(g, mat), box);
+    const g = new T.TorusKnotGeometry(.6, .2, 90, 12), h = new T.BoxGeometry(.5, .5, .5, 14, 14, 14), small = new T.BoxGeometry(.2, .2, .2), mat = new T.MeshNormalMaterial();
+    h.setAttribute('color', new T.BufferAttribute(Float32Array.from({ length: h.attributes.position.count * 3 }, (_, i) => i * 29 % 97 / 96), 3));
+    const box = new T.Mesh(h, new T.MeshBasicMaterial({ vertexColors: true })); box.position.set(-.9, .8, 0); scene.add(new T.Mesh(g, mat), box, new T.Mesh(small, mat));
+    const packed = new T.BufferGeometry(), ib = new T.InterleavedBuffer(new Float32Array(1200).map((_, i) => Math.sin(i * 7) * .4), 3);
+    packed.setAttribute('position', new T.InterleavedBufferAttribute(ib, 3, 0)); const cloud = new T.Points(packed, new T.PointsMaterial({ size: .1 })); cloud.position.set(-.8, -.8, 0); scene.add(cloud);
     const bytes = (n, k) => Uint8Array.from({ length: n * 4 }, (_, i) => i % 4 === 3 ? 255 : i * k % 251), flat = new T.DataTexture(bytes(64, 37), 8, 8), deep = new T.DataArrayTexture(bytes(128, 53), 8, 8, 2);
     for (const t of [flat, deep]) { t.needsUpdate = true; restPixels(t); }
     const wall = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: { a: { value: flat }, b: { value: deep } }, vertexShader: 'out vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: 'precision highp sampler2DArray;in vec2 v;out vec4 o;uniform sampler2D a;uniform sampler2DArray b;void main(){o=vec4(texture(a,v).rgb*.5+texture(b,vec3(v,1.)).gbr*.5,1.);}' }));
     wall.position.set(.9, -.4, .5); scene.add(wall);
     const shot = () => { renderer.render(scene, camera); const d = new Uint8Array(64 * 64 * 4); gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, d); return d.join(); };
-    const until = async f => { const t = performance.now(); while (!f()) { if (performance.now() - t > 8000) return false; await new Promise(r => setTimeout(r, 15)); } return true; };
-    const all = x => [...Object.values(x.attributes), x.index], rests = () => until(() => [...all(g), ...Object.values(h.attributes)].every(a => !a.array.length) && !flat.image.data && !deep.image.data);
-    const want = shot(), res = { rests: await rests(), index: h.index.array.length, same: shot() === want, back: [] };
+    const until = async f => { const t = performance.now(); while (!f()) { if (performance.now() - t > 20000) return false; await new Promise(r => setTimeout(r, 15)); } return true; };
+    const parts = [...[g, h].flatMap(x => [...Object.values(x.attributes), x.index]), ib];
+    const rests = () => until(() => parts.every(a => a._a === null) && !flat.image.data && !deep.image.data);
+    const normals = new Set([g.attributes.normal, h.attributes.normal]); // the card holds normals and colours rounded (vite-three-lean.mjs)
+    const copy = parts.map(a => a.array.slice()), equal = () => parts.every((a, i) => { const x = a.array; return x.constructor === copy[i].constructor && x.length === copy[i].length && x.every((v, k) => Math.abs(v - copy[i][k]) <= (normals.has(a) ? .001 : a === h.attributes.color ? 8e-6 : 0)); });
+    const want = shot(), res = { rests: await rests(), small: small.attributes.position._a !== null, same: shot() === want, back: [] };
+    await new Promise(r => setTimeout(r, 50)); gc(); // nobody holds the arrays any more, the card has to give them back
+    res.read = equal() && shot() === want && await rests(); // everyone gets the numbers, then they rest again
+    // Someone who kept the array writes into it while the attribute rests: the same array comes back, and the change arrives.
+    const p = h.attributes.position, held = p.array, kept = held.slice();
+    p._r.wakes = 0; await until(() => p._a === null); held.forEach((v, i) => { held[i] = v * 1.5; }); p.needsUpdate = true;
+    res.held = shot() !== want && p.array === held; held.set(kept); p.needsUpdate = true; res.undone = shot() === want;
+    p._r.ups = p._r.wakes = 0; p._r.keep = false; globalThis.__koopRest.queue.add(p); await rests();
     const ext = gl.getExtension('WEBGL_lose_context');
+    const stats = globalThis.__koopRest.stats; let loads = 0;
     for (let i = 0; i < 2; i++) {
+      gc(); loads = stats.loads; // nothing in memory, so the file on disk has to do
       ext.loseContext(); await new Promise(r => setTimeout(r, 200)); ext.restoreContext(); await until(() => !gl.isContextLost());
       if (i) shot(); // a frame before the numbers are back
-      res.back.push(await until(() => shot() === want) && await rests() && shot() === want);
+      res.back.push(await until(() => shot() === want) && await rests() && shot() === want && stats.loads > loads);
     }
+    g.dispose(); res.disposed = await until(() => shot() === want) && await rests() && equal(); // used again after dispose()
+    // A model that has never been in view rests too. Nobody may see it empty: the check says when it can be drawn.
+    const far = new T.Group(), k = new T.TorusKnotGeometry(.5, .2, 80, 10), knot = new T.Mesh(k, mat), full = [...Object.values(k.attributes), k.index], were = full.map(x => x.array.slice());
+    k.boundingSphere = null; far.add(knot); far.visible = false; scene.add(far);
+    const check = globalThis.__koopRest.lay(far), blind = stats.blind;
+    res.laid = check() && await until(() => full.every(x => x._a === null)) && !!k.boundingSphere;
+    gc(); res.asked = !check() && await until(check) && full.every((x, i) => x.array.every((v, j) => v === were[i][j])) && stats.blind === blind;
+    far.visible = true; res.seen = shot() !== want; far.visible = false;
+    res.box = (await caches.keys()).length;
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { rests: true, index: 36, same: true, back: [true, true] });
+  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, disposed: true, laid: true, asked: true, seen: true, box: 1 });
   console.log('geometry rest ok');
 } finally { await browser.close(); server.close(); }

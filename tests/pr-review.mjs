@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect, checkout } from '../tools/review/check.mjs';
-import { decide, passed } from '../tools/review/fresh.mjs';
+import { decide, passed, requireCurrent } from '../tools/review/fresh.mjs';
 
 // Importing inspect() misses cycles that only occur in the executable entry point.
 // A valid invocation with no GitHub CLI must reach the API and hold the PR.
@@ -35,6 +35,7 @@ const flight = job(16, 'checks (flight)');
 const listed = jobs => '2026-03-12T03:05:17.001Z   JOBS: ' + JSON.stringify(jobs) + '\r\n';
 const pr = {
   state: 'OPEN', number: 42, baseRefName: 'main', headRefOid: head, isDraft: false,
+  body: '', labels: { nodes: [] }, changedFiles: 1,
   mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: null,
   potentialMergeCommit: { oid: merge, parents: { nodes: [{oid: main}, {oid: head}] } },
   reviews: { pageInfo: { hasPreviousPage: false }, nodes: [] },
@@ -42,13 +43,14 @@ const pr = {
 };
 
 function check({ change = {}, jobs = [planJob, build, verify, skipped], runs = [run], log, current = main,
-  second, again, count = jobs.length, gate = listed([]), parents = [main, head], fresh } = {}) {
+  second, again, count = jobs.length, gate = listed([]), parents = [main, head], fresh, files = [['docs/PR-REVIEW.md', null]] } = {}) {
   let reads = 0, calls = 0;
   return inspect(42, {
     pr: () => ({ ref: { target: { oid: current } },
       pullRequest: { ...pr, ...change, ...(++reads === 2 && second) } }),
     runs: () => ({ workflow_runs: ++calls === 2 && again ? again : runs }),
     jobs: () => ({ total_count: count, jobs }),
+    files: () => files,
     log(id) {
       if (id === verify.id) return gate;
       assert.ok([planJob.id, build.id, ui.id, flight.id].includes(id));
@@ -59,6 +61,28 @@ function check({ change = {}, jobs = [planJob, build, verify, skipped], runs = [
   });
 }
 assert.equal(check().merge, merge);
+
+// Both review commands must hold an otherwise green PR above the train's budget.
+const files = [['src/ship.js', null]];
+const costly = { body: 'Cost: 8-16 draws' }, urgent = { labels: { nodes: [{ name: 'urgent' }] } };
+assert.throws(() => check({ files }), /Cost:/);
+assert.throws(() => check({ files, change: costly }), /16 draws/);
+assert.throws(() => check({ files: [['docs/a', 'public/a.js']] }), /Cost:/);
+assert.throws(() => check({ change: { changedFiles: 101 } }), /Incomplete list/);
+assert.equal(check({ files, change: { body: 'Cost: +3 draws, -1 draw (PR 42)' } }).head, head);
+assert.equal(check({ files, change: { ...urgent, ...costly } }).head, head);
+assert.throws(() => check({ files, change: { body: 'Cost: none' }, second: costly }), /16 draws/);
+assert.throws(() => check({ files, change: urgent, second: { labels: pr.labels } }), /Cost:/);
+
+const ready = { state: 'open', draft: false, head: { sha: head }, base: { ref: 'main', sha: main }, labels: [], body: 'Cost: none' };
+const reviewed = { head, base: main, files: ['.github/workflows/ci.yml', 'data/shaders/scene.glsl'] };
+requireCurrent(ready, reviewed);
+requireCurrent({ ...ready, ...costly, labels: urgent.labels.nodes }, reviewed);
+assert.throws(() => requireCurrent({ ...ready, ...costly }, reviewed), /16 draws/);
+for (const update of [{ state: 'closed' }, { draft: true }, { head: { sha: merge } },
+  { base: { ref: 'main', sha: head } }, { base: { ref: 'other', sha: main } }]) {
+  assert.throws(() => requireCurrent({ ...ready, ...update }, reviewed), /changed/);
+}
 const pair = [planJob, ui, build, verify, flight], both = listed(['flight', 'ui']);
 assert.equal(check({ jobs: pair, gate: both }).run, 77);
 for (const gate of ['', 'JOBS: null', 'JOBS: [', both + both, listed([]), listed(['ui']),

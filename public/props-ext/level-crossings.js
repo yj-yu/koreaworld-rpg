@@ -80,7 +80,16 @@ export function createCrossings({ THREE, scene }) {
         for (const t of trains) {
           const k = runs.indexOf(t.r); let s = k < 0 ? c.old?.get(t.r) : c.runS[k];
           if (s === undefined) (c.old ||= new WeakMap()).set(t.r, s = sOnRun(t.r, c.x, c.z));
-          if (s >= 0 && shutBy(aheadOf(t, s), t.v, t.len)) { c.on = true; break; }
+          if (s < 0) continue;
+          const d = aheadOf(t, s);
+          if (!shutBy(d, t.v, t.len)) continue;
+          c.on = true;
+          if (!c.resumeApproach) break;
+          // A streamed train can first appear on the crossing, or less
+          // than a full arm movement away. Catch up before the next draw.
+          // With several trains the nearest arrival sets the minimum.
+          if (d <= 0) { c.a = 1; break; }
+          if (t.v > 0) c.a = max(c.a, 1 - d / (t.v * BOOM_T));
         }
         c.a = max(0, min(1, c.a + (c.on ? dt : -dt) / BOOM_T)); if (c.on || c.a > 0) n++;
       }

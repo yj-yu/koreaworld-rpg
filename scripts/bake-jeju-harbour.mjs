@@ -147,6 +147,9 @@ if (!pick.length) throw new Error('[jeju-harbour] no berth fits');
 const open = (B, s) => { let n = 0; for (let a = Lh + 10; a <= Lh + 300; a += 10) if (wet(...at(B, 0, s * a))) n++; return n; };
 const berths = pick.map(f => { let [cx, cz, yaw] = f.B, side = f.side; if (open(f.B, -1) > open(f.B, 1)) { yaw += Math.PI; side = -side; } yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); return [r1(cx), r1(cz), Math.round(yaw * 1e4) / 1e4, side, r1(f.e)]; });
 berths.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+// the quay of the cruise ship (public/harbours/ports.js cjeju) takes the place of a car ferry berth
+const { PORTS } = await import('../public/harbours/ports.js'), [qx, qz] = PORTS.cjeju.at;
+for (let i = berths.length; i--;) if (Math.hypot(berths[i][0] - qx, berths[i][1] - qz) < 120) berths.splice(i, 1);
 // truck lanes
 const lanes = [];
 berths.forEach((B, bi) => {

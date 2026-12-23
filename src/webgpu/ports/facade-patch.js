@@ -166,7 +166,7 @@ export function portPatched(node, shader, material, each = false) {
     if (builder.renderer.backend.isWebGLBackend) {
       const typeOf = builder.getTypeFromAttribute;
       builder.getTypeFromAttribute = function (a) {
-        const small = !a.normalized && /^(Ui|I)nt(8|16)/.test(a.array?.constructor.name);
+        const small = !a.normalized && /^(Ui|I)nt(8|16)/.test((a.kind || a.array)?.constructor.name);
         return small ? this.getTypeFromLength(a.itemSize) : typeOf.call(this, a);
       };
     }

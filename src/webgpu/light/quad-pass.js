@@ -24,9 +24,9 @@ export class QuadPass extends Node {
     this.material.needsUpdate = true;
     return this.textureNode;
   }
+  sizeOf(from) { return [Math.max(1, Math.round(from.width * this.scale)), Math.max(1, Math.round(from.height * this.scale))]; }
   updateBefore({ renderer }) {
-    const from = this.scenePass.renderTarget;
-    this.renderTarget.setSize(Math.max(1, Math.round(from.width * this.scale)), Math.max(1, Math.round(from.height * this.scale)));
+    this.renderTarget.setSize(...this.sizeOf(this.scenePass.renderTarget));
     this.saved = RendererUtils.resetRendererState(renderer, this.saved);
     renderer.setRenderTarget(this.renderTarget);
     quad.material = this.material;

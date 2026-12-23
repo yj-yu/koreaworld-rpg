@@ -98,11 +98,11 @@ export function stillLamps(grid, { lamps = [], low = [[], []], signs = [], poles
   // Tall as they are, they count as large, or their own steel frame would glare.
   for (const p of poles) if (near(p.x, p.z)) grid.add(PANEL, p.x, (p.low + p.high) / 2, p.z, 16, 7, 7.6, 9, 0, 9, 0, 1);
   const faces = [], far = (x, z) => (x - cx) ** 2 + (z - cz) ** 2;
-  // Light falling out of the shop window under the sign
+  // Light falling out of the shop window under the sign. Rows as in glowSources of street-glow.js
   for (const { info = [] } of signs) {
     for (const s of info) if (s[7] === 1 && near(s[0], s[1])) {
-      const k = 2.8 * open;
-      faces.push([far(s[0], s[1]), s[0] + s[5] * .25, s[2] - 1.1, s[1] + s[6] * .25, 8, k * SHOP[0], k * SHOP[1], k * SHOP[2], s[5], 1, s[6], 0]);
+      const k = 2.8 * (s[10] ? 1 : open) * (s[8] ?? 1);
+      faces.push([far(s[0], s[1]), s[0] + s[5] * .25, s[2] - 1.1, s[1] + s[6] * .25, 8 * (s[9] ?? 1), k * SHOP[0], k * SHOP[1], k * SHOP[2], s[5], 1, s[6], 0]);
     }
   }
   const k = CANDELA * LUX * open;

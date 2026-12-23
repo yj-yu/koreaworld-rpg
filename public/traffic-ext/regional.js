@@ -1073,7 +1073,7 @@ export const rampEnd = e => {
   const n = P.length, ex = P[n - 2], ez = P[n - 1]; let k = n - 4;
   while (k > 0 && Math.hypot(P[k] - ex, P[k + 1] - ez) < RAMP_TAN) k -= 2;
   const dx = ex - P[k], dz = ez - P[k + 1], l = Math.hypot(dx, dz);
-  return l > 1 ? { ...e, dx1: dx / l, dz1: dz / l } : e;
+  return l > 1 ? Object.assign(Object.create(Object.getPrototypeOf(e)), e, { dx1: dx / l, dz1: dz / l }) : e;
 };
 export const isOnRamp = (e, f) => e.c === 1 && e.w <= RAMP_W && e.L >= RAMP_MIN_L && f.c === 1 && f.w >= RAMP_MAIN_W && f.u === e.v && f.v !== e.u && e.dx1 * f.dx0 + e.dz1 * f.dz0 > RAMP_DOT;
 // seconds between two cars let onto the expressway from one on-ramp at congestion level L (0: no hold)

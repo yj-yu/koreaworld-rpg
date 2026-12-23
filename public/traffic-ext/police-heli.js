@@ -10,6 +10,7 @@
 // 플레이어가 터널, 고가나 다리 아래에 있거나 수평으로 heliLose m 넘게 떨어지면 보지 못한다(시야 판정은 단순화: 건물에 가리는 것은 보지 않음).
 
 import { SHAPES, solidsOf } from './moving-solids.js';
+import { wear } from './vehicle-wear.js';
 
 export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {}, lowSpec = false }) {
   const ALT = spec.heliAlt ?? 45, ORB = spec.heliOrbit ?? 40, AHEAD = spec.heliAhead ?? 140, VMAX = spec.heliSpeed ?? 62, LOSE = spec.heliLose ?? 340;
@@ -18,7 +19,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
   root.name = 'police-heli'; root.visible = false;
   const own = [];
   let solid = null, model = null, rotorM = null, rotorT = null, beam = null, spot = null, asked = false, roofT = 0, roof = -Infinity, cfx = 0, cfz = 1, clk = 0;
-  const navs = [];
+  const navs = [], ID = 'police-heli';
   let on = false, x = 0, y = 0, z = 0, vx = 0, vz = 0, vy = 0, yaw = 0, pitch = 0, roll = 0, orb = random() * PI * 2, lpx = NaN, lpz = NaN, pvx = 0, pvz = 0;
 
   // 경찰 도색 모형. 형상은 받는 대로 묶음 안에 채워진다
@@ -65,10 +66,36 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     scene.add(beam, spot);
   }
 
+  // 내구도가 다하면(vehicle-wear.js) 돌며 떨어져 타고, 한참 뒤 아무도 보지 않을 때 치운다. 그 뒤에야 다른 헬기가 온다
+  let soot = null, sootT = 0;
+  function clear() {
+    root.visible = on = false; if (solid) solid.on = false; if (beam) beam.visible = spot.visible = false;
+    wear().drop(ID); soot?.restore(); soot = null; pitch = roll = 0;
+  }
+  function crash(dt, w, px, pz) {
+    const floor = max(heightAt(x, z), coll?.roofAt?.(x, z, y, 0.6) ?? -Infinity), air = y > floor;
+    if (air) {
+      vy = max(-60, vy - 9.81 * dt); x += vx * dt; z += vz * dt; y = max(floor, y + vy * dt);
+      yaw += min(3, w.t * 2) * dt; pitch = max(-0.5, pitch - 0.3 * dt); roll = min(0.6, roll + 0.35 * dt);
+      if (y <= floor) { vx = vz = vy = 0; pitch = 0; roll = 0.12; wear().fx?.blast(w); globalThis.__koopSfx?.blast?.(x, z); }
+    }
+    root.position.set(x, y, z); root.rotation.set(0, 0, 0); root.rotateY(yaw); root.rotateX(pitch); root.rotateZ(roll);
+    solidsOf(coll)?.move(solid, x, y, z, sin(yaw), cos(yaw));
+    if (rotorM && air) rotorM.rotation.y += 12 * dt;
+    for (const n of navs) n.visible = false;
+    if (beam) beam.visible = spot.visible = false;
+    if ((sootT -= dt) <= 0 && wear().fx && model) { sootT = 0.4; soot ||= wear().fx.charring(); soot.char(model); }
+    const far = hypot(x - px, z - pz);
+    if (far > 1400 || w.t > 240 && (!wear().fx || wear().fx.unseen(w))) clear();
+    return false;
+  }
+
   const _q = new THREE.Quaternion(), _d = new THREE.Vector3(), _dn = new THREE.Vector3(0, -1, 0);
   // 반환: 헬기가 지금 플레이어를 보고 있는가
   function update(dt, px, py, pz, want, night, hidden) {
     if (!dt) return false;
+    const w = wear().of(ID);
+    if (w?.wrecked && root.visible) return crash(dt, w, px, pz);
     if (want && !on) {
       on = true;
       if (!root.visible) {
@@ -102,13 +129,13 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
       // 수배가 내려가면 멀리 떠난다
       const a = atan2(x - px, z - pz);
       tx = x + sin(a) * 400; tz = z + cos(a) * 400; ty = y + 30;
-      if (hypot(x - px, z - pz) > 1400) { root.visible = false; if (solid) solid.on = false; if (beam) beam.visible = spot.visible = false; return false; }
+      if (hypot(x - px, z - pz) > 1400) { clear(); return false; }
     }
     ty = max(ty, heightAt(x, z) + ALT * 0.8);
     // 원하는 속도로 가속 한도(약 6 m/s², 추정) 안에서 맞춘다
     // 플레이어 속도에 자리 차이를 더한 속도(앞먹임, 예전처럼 자리 차이만 보면 지나쳐 출렁였다)
     let dvx = (on ? pvx : 0) + (tx - x) * 0.35, dvz = (on ? pvz : 0) + (tz - z) * 0.35;
-    const dv = hypot(dvx, dvz), cap = on ? VMAX : VMAX * 0.7;
+    const dv = hypot(dvx, dvz), cap = (on ? VMAX : VMAX * 0.7) * wear().pace(ID);
     if (dv > cap) { dvx *= cap / dv; dvz *= cap / dv; }
     const ax = dvx - vx, az = dvz - vz, aa = hypot(ax, az), lim = 7 * dt;
     const s = aa > lim ? lim / aa : 1;
@@ -123,7 +150,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     pitch += (min(0.28, max(-0.2, fw / VMAX * 0.26)) - pitch) * min(1, dt * 2);
     roll += (min(0.35, max(-0.35, -lat * 0.04)) - roll) * min(1, dt * 2);
     root.position.set(x, y, z);
-    const solids = solidsOf(coll); if (solids) solids.move(solid ||= solids.add(SHAPES.helicopter), x, y, z, sin(yaw), cos(yaw));
+    const solids = solidsOf(coll); if (solids) solids.move(solid ||= solids.add(SHAPES.helicopter, 'policeHeli', ID), x, y, z, sin(yaw), cos(yaw));
     // 모형의 앞은 +z(fleet-aircraft 로프트 앞 z 2.62)
     root.rotation.set(0, 0, 0); root.rotateY(yaw); root.rotateX(pitch); root.rotateZ(roll);
     rig();
@@ -157,6 +184,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     get active() { return root.visible; },
     get pos() { return root.visible ? { x, y, z } : null; },
     dispose() {
+      soot?.restore(); wear().drop(ID);
       if (solid) solidsOf(coll)?.remove(solid);
       root.removeFromParent(); beam?.removeFromParent(); spot?.removeFromParent();
       for (const o of own) o.dispose?.();

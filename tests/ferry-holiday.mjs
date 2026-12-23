@@ -1,7 +1,7 @@
-// 명절 특별수송(public/traffic-ext/ferries.js holRush, carsPerTrip hol): 설, 추석 연휴와 앞 사흘은 연안여객선 갑판이 시각, 섬 쪽 없이 가득.
+// 명절 특별수송(public/traffic-ext/ferries.js holRush, carsPerTrip hol): 설, 추석 연휴와 앞 사흘은 연안여객선 갑판이 시각, 섬 쪽 없이 가득(플레이어 차 두 자리는 비움).
 // 보통 날과 요일을 고정한 점검은 그대로. Run: node tests/ferry-holiday.mjs
 import assert from 'node:assert/strict';
-import { carsPerTrip, holRush, DECK } from '../public/traffic-ext/ferries.js';
+import { carsPerTrip, holRush, LOAD as DECK } from '../public/traffic-ext/ferries.js';
 
 assert.equal(carsPerTrip(12, true, true), DECK); assert.equal(carsPerTrip(21.5, false, true), DECK);
 assert.ok(carsPerTrip(12, true) < DECK && carsPerTrip(21.5) < DECK, 'ordinary day');

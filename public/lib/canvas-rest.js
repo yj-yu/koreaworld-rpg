@@ -2,10 +2,11 @@
 // If three asks for the picture again (lost graphics context, a changed texture setting), the canvas is filled again
 // from the file and sent on a following frame. The pixels are the same, so nothing on screen changes.
 // Only for canvases that are drawn once. Code that draws again must redraw everything and call redraw(texture) first.
+// paint: draws the whole picture again on the emptied canvas. Then no file is made and the canvas is back at once.
 const controls = new WeakMap();
 let packing = false; // one picture at a time
 
-export function restCanvas(texture, { after = 5000, renderer = () => globalThis.__game?.renderer } = {}) {
+export function restCanvas(texture, { paint = null, after = 5000, renderer = () => globalThis.__game?.renderer } = {}) {
   const canvas = texture?.image, source = texture?.source;
   if (!canvas?.toBlob || !source || controls.has(texture)) return texture;
   const size = { width: canvas.width, height: canvas.height, complete: false }; // three waits for a picture that is not complete
@@ -32,6 +33,7 @@ export function restCanvas(texture, { after = 5000, renderer = () => globalThis.
     if (!r?.initTexture || packing || r.getContext?.()?.isContextLost?.()) return arm(packing ? 200 : after);
     try { r.initTexture(texture); } catch { return arm(); } // nothing to do when the card has it already
     if (file) return sleep();
+    if (paint) { packing = true; setTimeout(() => { packing = false; }, 30); return sleep(); } // one upload at a time here too
     const mine = turn;
     packing = true;
     canvas.toBlob(b => {
@@ -41,6 +43,7 @@ export function restCanvas(texture, { after = 5000, renderer = () => globalThis.
     });
   }
   Object.defineProperty(source, 'data', { configurable: true, get() {
+    if (resting && paint) { open(); paint(); arm(); }
     if (resting) { wake(); return size; }
     last = performance.now();
     return canvas;

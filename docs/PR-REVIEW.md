@@ -6,6 +6,8 @@
 
 검토를 맡은 동안에는 열린 PR을 주기적으로 확인합니다. 푸시나 재검사가 끝나면 해당 PR을, 한 건을 병합한 직후에는 남은 PR의 기준 커밋을 다시 확인합니다. 한 번에 한 건만 병합합니다.
 
+`check.mjs`와 `ci:fresh`도 병합 열차와 같은 비용 기준을 씁니다. 게임 파일을 변경하면 PR 설명에 `Cost:`로 측정값을 적습니다. 긴급 수정용 `urgent` 라벨은 비용 검사만 면제합니다. `npm run ci:fresh -- PR번호 --merge`는 병합 직전에 두 커밋과 PR 상태, 비용을 다시 확인합니다. GitHub 웹에서 직접 병합하면 이 검사가 실행되지 않습니다.
+
 | 판단 | 조건과 조치 |
 | --- | --- |
 | 초안 | 검토 대기열에서 제외합니다. 다른 사람의 초안을 바꾸거나 병합할 때는 [작성자 허락 규칙](../AGENTS.md#6-작업-흐름)을 따릅니다. |
@@ -22,6 +24,8 @@
 ## English
 
 While responsible for the queue, revisit open PRs periodically, after pushes or retries, and after each merge. Send approved PRs to the [merge train](../.github/workflows/README.md#merge-train) with `node scripts/merge-train.mjs add PR_NUMBER...`. For a PR from a fork, add the label after reading its last commit. A later push needs a new look. PRs that change `.github/` are merged by hand after [`ci:fresh`](../.github/workflows/README.md#when-main-moves).
+
+`check.mjs` and `ci:fresh` apply the merge train's cost limits. Report measured changes on a `Cost:` line for game files. The `urgent` label exempts an emergency fix from the cost check only. Before merging, `npm run ci:fresh -- PR_NUMBER --merge` checks both commits, PR state and cost again. The GitHub web merge button does not run these checks.
 
 | Decision | Evidence and action |
 | --- | --- |

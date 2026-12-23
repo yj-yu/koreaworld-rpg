@@ -3,6 +3,9 @@ import { get } from './fetch.js';
 
 const KIND = { i1: Int8Array, u1: Uint8Array, i2: Int16Array, u2: Uint16Array, u4: Uint32Array, f4: Float32Array }, WHOLE = { 1: Uint8Array, 2: Uint16Array, 4: Uint32Array };
 
+// Empties a buffer nobody needs any more. Otherwise megabytes of finished steps wait in a worker until its next big clean up.
+export const free = b => { if (b.byteLength) b.transfer?.(0); };
+
 export async function openPack(buf) {
   const u = new Uint8Array(buf);
   if (String.fromCharCode(u[0], u[1], u[2], u[3]) !== 'KPL1') throw new Error('not a people pack');
@@ -18,8 +21,9 @@ export async function openPack(buf) {
     at += len * size;
     if (fold) { const w = new WHOLE[size](out.buffer); for (let i = 0; i < len; i++) w[i] = (w[i] >>> 1) ^ -(w[i] & 1); }          // small steps up and down lie next to each other
     if (delta) for (let d = cols * delta, i = d; i < len; i++) out[i] += out[i - d];
-    if (step) { const f = new Float32Array(len); for (let i = 0; i < len; i++) f[i] = out[i] * step; arrays[name] = f; } else arrays[name] = out;
+    if (step) { const f = new Float32Array(len); for (let i = 0; i < len; i++) f[i] = out[i] * step; arrays[name] = f; free(out.buffer); } else arrays[name] = out;
   }
+  free(raw.buffer);
   delete head.arrays;
   return { ...head, a: arrays };
 }
@@ -46,7 +50,7 @@ export function createStore(base, fetcher = get, { shelf = null, room = 64e6, id
     const key = (small ? 'small/' : '') + name; let e = kept.get(key); if (e) { e.last = Date.now(); kept.delete(key); kept.set(key, e); return e.pack; } // now the latest
     e = { size: 0, last: Date.now() }; kept.set(key, e); const mine = e; later();
     e.pack = (async () => {
-      const list = await shelf?.ready, p = await open(await fetcher(base + (list?.path(name, 'kpl', small) ?? `${name}.kpl`))); if (p.with) p.a = { ...(await load(p.with)).a, ...p.a };
+      const list = await shelf?.ready, file = await fetcher(base + (list?.path(name, 'kpl', small) ?? `${name}.kpl`)), p = await open(file); free(file); if (p.with) p.a = { ...(await load(p.with)).a, ...p.a };
       if (kept.get(key) === mine) { held += mine.size = sizeOf(p); for (const [k, x] of kept) { if (held <= room) break; if (x === mine || !x.size || /^(body|faces|swap)/.test(k)) continue; held -= x.size; kept.delete(k); } } return p;
     })().catch(x => { if (kept.get(key) === mine) kept.delete(key); throw x; });
     return e.pack;
