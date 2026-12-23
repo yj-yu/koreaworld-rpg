@@ -115,7 +115,7 @@ const catalog = readJsonClean('scripts/regional-landmarks/reusable/markets.json'
 const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-markets');
 assert.equal(catalog.testFile, 'tests/reusable-kr-markets.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 22, `expected >= 22 sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 12, `expected >= 12 sites, got ${catalog.landmarks?.length}`);
 
 const manifestOrigin = JSON.parse(readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 const distM = (la1, lo1, la2, lo2) => Math.hypot((lo1 - lo2) * manifestOrigin.kx, (la2 - la1) * manifestOrigin.kz);

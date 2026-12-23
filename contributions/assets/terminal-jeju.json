@@ -1,0 +1,19 @@
+{
+  "id": "terminal-jeju",
+  "kind": "landmark",
+  "name": "Jeju Intercity Bus Terminal (제주 시외버스터미널)",
+  "files": [
+    "models/heroes/terminal-jeju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.514881,
+    33.499732
+  ],
+  "notes": "Jeju Bus Terminal at 174 Seogwang-ro, modelled at real scale on the mapped 63 by 25.4 m building (OpenStreetMap and Overture outline in the project tiles, recorded height 7.5 m). Namuwiki (https://namu.wiki/w/%EC%A0%9C%EC%A3%BC%EB%B2%84%EC%8A%A4%ED%84%B0%EB%AF%B8%EB%84%90) gives the second floor (a former wedding hall and photo studio), the sign that lost one syllable when intercity services ended in 2017, a restaurant and small shop inside, and 14 numbered boarding places. A period photograph is dated 1981 at https://www.jnuri.net/mobile/article.html?no=57810. No photograph could be opened, so bay widths, wall finishes and colours, the glazed middle block, sign panel, front walk, ramp, steps and platform canopy are estimated. The order of places on the stand plates and the shop trades are illustrative, not the real timetable or tenants."
+}

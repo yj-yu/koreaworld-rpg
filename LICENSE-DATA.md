@@ -58,8 +58,8 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   `scripts/gen-*.mjs`) are licensed under `AGPL-3.0-or-later`, same as the source code.
 - Own synthesized sound effects (`public/sfx/own/*.mp3`, generator `scripts/sfx-synth.mjs`): **CC-BY-SA-4.0**,
   attribution `KO-OP (yj-yu/koreaworld-rpg)`.
-- Street sounds (`public/sfx/street/*.mp3`): cut from Freesound recordings, **CC0** or **CC BY 3.0** per file,
-  authors in `public/sfx/street/LICENSE.txt`.
+- Street and recorded sounds (`public/sfx/street/*.mp3`, `public/sfx/recorded/*.mp3`): cut from Freesound recordings,
+  **CC0** or **CC BY 3.0** per file, authors in the `LICENSE.txt` of each folder.
 - Sound effects (`public/sfx/*.mp3`): generated with ElevenLabs on a paid plan. **Not** licensed under
   CC-BY-SA-4.0 or AGPL; they may be used only as part of KO-OP and must not be extracted or redistributed
   as standalone audio, samples or a sound library. Without them `public/sfx/sfx.js` synthesizes each sound.

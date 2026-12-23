@@ -130,12 +130,12 @@ export function* drawAtlas(cv) {
 
 // ---- mesh parts: arrays of position, normal, colour, uv and aG = (kind, left edge, right edge, distance to the nearest driveway), aL = (letter start, cell, half width, facing)
 //   kind 0 paving, 1 plain colour, 2 atlas face, 3 plain colour hidden when the shops are shut, 4 painted alley ground
-const newPart = () => ({ P: [], N: [], C: [], U: [], G: [], L: [], I: [] });
-const vert = (o, x, y, z, nx, ny, nz, c, u, v, g, l) => { o.P.push(x, y, z); o.N.push(nx, ny, nz); o.C.push(c[0], c[1], c[2]); o.U.push(u, v); o.G.push(...g); o.L.push(...l); return o.P.length / 3 - 1; };
+export const newPart = () => ({ P: [], N: [], C: [], U: [], G: [], L: [], I: [] });
+export const vert = (o, x, y, z, nx, ny, nz, c, u, v, g, l) => { o.P.push(x, y, z); o.N.push(nx, ny, nz); o.C.push(c[0], c[1], c[2]); o.U.push(u, v); o.G.push(...g); o.L.push(...l); return o.P.length / 3 - 1; };
 const NOL = [0, -1, 1, 1];
-const lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => (v / 255) ** 2.2);
+export const lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => (v / 255) ** 2.2);
 // a tool that adds shapes in a local frame (x right, z forward after yaw) standing at (px, py, pz)
-function shaper(o, px, py, pz, yaw) {
+export function shaper(o, px, py, pz, yaw) {
   const c = Math.cos(yaw), s = Math.sin(yaw), W = (x, z) => [px + c * x + s * z, pz - s * x + c * z];
   const quad = (p, n, col, kind = 1, uv) => { const b = p.map(([x, y, z], i) => { const [wx, wz] = W(x, z); return vert(o, wx, py + y, wz, c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2], col, uv ? uv[i][0] : 0, uv ? uv[i][1] : 0, [kind, y, 0, 9], NOL); }); o.I.push(b[0], b[1], b[2], b[0], b[2], b[3]); };
   const box = (x, y, z, w, h, d, col, kind = 1) => { // y is the bottom

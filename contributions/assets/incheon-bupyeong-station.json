@@ -1,0 +1,19 @@
+{
+  "id": "incheon-bupyeong-station",
+  "kind": "landmark",
+  "name": "Bupyeong Station (부평역)",
+  "files": [
+    "models/heroes/incheon-bupyeong-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.723813,
+    37.4896
+  ],
+  "notes": "Original Blender model of the station and shopping building, the halls above the tracks, the south block and the two island platforms of the surface line. Roof plan, blue ridge roof with white rim, round east end, roof plant, pale blue concourse roof, south terrace and platform covers follow Esri World Imagery (viewed only, no pixels copied), checked against the older outline in Overture Maps (ODbL). Two islands and four tracks and the shopping building above the station: https://itwiki.kr/w/%EB%B6%80%ED%8F%89%EC%97%AD. Heights are estimates from roof shadows. Facade panels, glass bays, shop front, doors, columns, platform width and lighting are estimates; no facade photograph could be opened. No shop name, sign or logo."
+}

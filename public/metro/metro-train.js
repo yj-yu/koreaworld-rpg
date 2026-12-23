@@ -15,14 +15,15 @@ function signs(T,parent,kind,w,h,list) {
   const copies=new T.InstancedMesh(panel.geometry,panel.material,list.length);
   copies.name=panel.name;
   panel.removeFromParent();
-  list.forEach(([x,y,z,angle],i)=>{
+  list.forEach(([x,y,z,angle,size=1],i)=>{
     panel.position.set(x,y,z);
     panel.rotation.y=angle;
+    panel.scale.setScalar(size);
     panel.updateMatrix();
     copies.setMatrixAt(i,panel.matrix);
   });
   parent.add(copies);
-  if(kind!=='rail-entry') (parent.userData.saloon??=[]).push(copies);
+  if(kind!=='rail-entry' && kind!=='headcode') (parent.userData.saloon??=[]).push(copies);
   return paint;
 }
 
@@ -115,13 +116,27 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
       const u=x+end*1.21;
       tube([[u,2.092,rail],[u,2.212,rail],[u,2.315,z(.56)],[u,2.393,z(.49)]],.018,steel);
     }
-    for(let i=-2;i<=2;i++) {
-      const u=x+.52*i, y=1.903-(i%2===0?.073:0);
-      body.push([.042,2.092-y,.016,u,(2.092+y)/2,rail,0xd8d6c8],
-        [.082,.054,.051,u,2.09,rail,steel],[.058,.049,.036,u,y,rail,0xe6e4d8]);
-      const loop=[[0,0],[-.024,-.013],[-.08,-.113],[-.08,-.135],[-.067,-.146],
-        [.067,-.146],[.08,-.135],[.08,-.113],[.024,-.013],[0,0]];
-      tube(loop.map(([a,b])=>[u+a,y+b,rail]),.016,Math.abs(x)>10 && i*x>=0?priority:strap,2,0,6);
+    for(let i=-2;i<=2;i++) handle(x+.52*i,1.903-(i%2===0?.073:0),rail,
+      Math.abs(x)>10 && i*x>=0?priority:strap);
+  }
+  function handle(u,y,rail,colour) {
+    body.push([.042,2.092-y,.016,u,(2.092+y)/2,rail,0xd8d6c8],
+      [.082,.054,.051,u,2.09,rail,steel],[.058,.049,.036,u,y,rail,0xe6e4d8]);
+    const loop=[[0,0],[-.024,-.013],[-.08,-.113],[-.08,-.135],[-.067,-.146],
+      [.067,-.146],[.08,-.135],[.08,-.113],[.024,-.013],[0,0]];
+    tube(loop.map(([a,b])=>[u+a,y+b,rail]),.016,colour,2,0,6);
+  }
+  // Passengers standing at the doors hold on too. The rail runs on across
+  // the doorway between two bench rails, or ends in a hanger beyond it.
+  if(!line.brand) for(const side of sides) {
+    const rail=1.7+side*.612;
+    for(const x of [-9.6,-4.8,0,4.8,9.6]) {
+      const to=u=>benches.some(b=>Math.abs(Math.abs(u-b)-1.36)<.3);
+      const ends=sides.map(k=>k*(to(x+k*1.04)?1.04:.92));
+      tube(ends.map(d=>[x+d,2.092,rail]),.021,steel,2);
+      for(const d of ends) if(Math.abs(d)<1) tube([[x+d,2.092,rail],[x+d,2.212,rail],[x+d,2.315,1.7+side*.56],[x+d,2.393,1.7+side*.49]],.018,steel);
+      // Clear of the middle, where the display over the door has its text.
+      for(const d of [-.62,.62]) handle(x+d,1.83,rail,strap);
     }
   }
   for(const side of sides) {
@@ -245,7 +260,12 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     const label=express?line.brand.toUpperCase():'무궁화호';
     signs(T,cabin,'rail-entry',1.15,.31,sides.flatMap(k=>[-6.32,6.32].map(x=>[x,1.4,1.7+k*1.503,k>0?0:Math.PI])))(label,line.id,line);
   }
-  const destination=makePlate(T,cabin,'headcode',1.759,.249,17.681,2.235,2.061,Math.PI/2);
+  // Both ends name the terminal. So do small panels over the windows, where
+  // the newer city trains show it to people on the platform.
+  const outside=line.brand?[]:[-12,2.4,12].flatMap(x=>sides.map(s=>[x,2.137,1.7+s*1.506,s>0?0:Math.PI,.7]));
+  const destination=signs(T,cabin,'headcode',1.759,.249,
+    [...sides.map(s=>[s*17.681,2.235,2.061,s*Math.PI/2]),...outside]);
+  for(const [x,y,z] of outside) body.push([1.3,.204,.03,x,y,z-Math.sign(z-1.7)*.017,rubber]);
   // The desk is visible from the front camera as well as through the glass.
   const before=cabin.children.length, cab=drivingCab(T,cabin,metal,{express});
   const instruments=cab.plates.map(([x,y,z],i)=>{
@@ -316,7 +336,7 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     if(key===stop) return;
     stop=key;
     const terminal=run.lap?'순환':run.order.at(-1).labelName+'행';
-    destination.paint(terminal,line.name,line);
+    destination(terminal,line.name,line);
     const from=Math.max(0,Math.min(index-2,run.order.length-6));
     const names=run.order.slice(from,from+6).map(st=>st.labelName);
     for(const write of maps) write(names,index-from,line);

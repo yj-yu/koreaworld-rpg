@@ -349,7 +349,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         };
         run();
       });
-    } finally { job = null; stats.busy = false; rays.forget(); }
+    } finally { job = null; stats.busy = false; rays.endBatch(1024 * 1024); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn('floor signs', e); }), 1000);
   return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };

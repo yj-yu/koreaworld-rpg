@@ -41,18 +41,41 @@ const toLine = (x, z, p, last = 0) => {
   return best;
 };
 
+// A point outside the expanded bounds cannot meet the distance test.
+// Only narrow the candidates here. The original polygon and line tests
+// below still decide, including on the boundaries of cells.
+const bounds = pts => pts.reduce((b, v, i) => { const a = i & 1; b[a] = Math.min(b[a], v); b[a + 2] = Math.max(b[a + 2], v); return b; }, [Infinity, Infinity, -Infinity, -Infinity]);
+function grid() {
+  const cells = new Map(), cell = x => Math.floor(x / 32), empty = [];
+  function add([x0, z0, x1, z1], pad, item) {
+    for (let x = cell(x0 - pad); x <= cell(x1 + pad); x++) {
+      for (let z = cell(z0 - pad); z <= cell(z1 + pad); z++) {
+        const key = x + ',' + z;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(item);
+      }
+    }
+  }
+  return { add, at: (x, z) => cells.get(cell(x) + ',' + cell(z)) || empty };
+}
+
 // Private academies are registered as schools (4): a small footprint tells them from real ones. Flats (1) are often a registered address only,
 // so just the mixed towers with several places to eat or services open.
 const enough = { 1: ({ n }) => n > 3, 4: ({ box }) => (box[2] - box[0]) * (box[3] - box[1]) < 900,
   // Shops (3) open onto roads anyway. The list adds those that only a footpath reaches.
-  3: ({ pts, roads }) => !walls(pts).some(([x, z]) => roads.some(r => r.c < 7 && toLine(x, z, r.pts) < r.w / 2 + 12)) };
+  3: ({ pts, roads }) => !walls(pts).some(([x, z]) => roads.at(x, z).some(r => toLine(x, z, r.pts) < r.w / 2 + 12)) };
 const walls = p => { const out = []; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; if (Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]) >= 3) out.push([(p[i] + p[j]) / 2, (p[i + 1] + p[j + 1]) / 2]); } return out; };
 
 // Buildings under a model of their own already have their entrances and shop fronts.
 const data = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', f), 'utf8'));
 const { meta } = data('landmarks-meta.json'), places = new Map([...data('world-static.json').heroLandmarks, ...meta].filter(m => m.lat).map(m => [m.id, m]));
 const models = meta.filter(m => m.glb && places.has(m.id)).map(({ id, r }) => [(places.get(id).lon - origin.lon) * origin.kx, (origin.lat - places.get(id).lat) * origin.kz, Math.min(r || 20, 60)]);
-const modelled = (key, i, [x0, z0, x1, z1]) => !!roofParts[key]?.[i] || models.some(([x, z, r]) => Math.hypot((x0 + x1) / 2 - x, (z0 + z1) / 2 - z) < r);
+const landmarks = grid();
+for (const m of models) landmarks.add([m[0], m[1], m[0], m[1]], m[2], m);
+function modelled(key, i, [x0, z0, x1, z1]) {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  return !!roofParts[key]?.[i] || landmarks.at(cx, cz).some(([x, z, r]) => Math.hypot(cx - x, cz - z) < r);
+}
 
 const table = {};
 const found = {}, total = {};
@@ -61,11 +84,16 @@ for (const [key, c] of Object.entries(chunks)) {
   const { buildings } = decode(key);
   // A building may reach over the edge of its chunk.
   const near = [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => shops(`${c.tx + i},${c.tz + j}`)));
-  const boxes = buildings.map(({ pts }) => pts.reduce((b, v, i) => { const a = i & 1; b[a] = Math.min(b[a], v); b[a + 2] = Math.max(b[a + 2], v); return b; }, [Infinity, Infinity, -Infinity, -Infinity]));
+  const boxes = buildings.map(({ pts }) => bounds(pts));
+  // Shops in the eight neighbouring chunks are candidates too. Index
+  // every footprint, even those that cannot host a shop: a closer wall
+  // must still win. Insert in building order to preserve distance ties.
+  const plots = grid();
+  boxes.forEach((box, i) => plots.add(box, 2, i));
   const holds = new Map();
   for (const [x, z, , kind] of near) {
     let best = -1, reach = 2;
-    for (let i = 0; i < buildings.length; i++) {
+    for (const i of plots.at(x, z)) {
       const b = boxes[i];
       if (x < b[0] - 2 || x > b[2] + 2 || z < b[1] - 2 || z > b[3] + 2) continue;
       const d = inside(x, z, buildings[i].pts) ? 0 : toWall(x, z, buildings[i].pts);
@@ -73,7 +101,12 @@ for (const [key, c] of Object.entries(chunks)) {
     }
     if (best >= 0 && KINDS[buildings[best].k]?.includes(kind)) holds.set(best, (holds.get(best) || 0) + 1);
   }
-  const roads = [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => chunks[`${c.tx + i},${c.tz + j}`]?.file ? decode(`${c.tx + i},${c.tz + j}`).roads : []));
+  const roads = grid();
+  for (let x = c.tx - 1; x <= c.tx + 1; x++) for (let z = c.tz - 1; z <= c.tz + 1; z++) {
+    const neighbour = x + ',' + z;
+    if (!chunks[neighbour]?.file) continue;
+    for (const r of decode(neighbour).roads) if (r.c < 7) roads.add(bounds(r.pts), r.w / 2 + 12, r);
+  }
   const row = [];
   let last = -1;
   buildings.forEach(({ k }, i) => {

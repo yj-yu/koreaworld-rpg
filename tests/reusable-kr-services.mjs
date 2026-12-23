@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { Scene } from 'three';
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { sharedOnly } from '../scripts/lib/bespoke-sites.mjs';
 import { WORLD_STATIC as world } from '../scripts/lib/world-static.mjs';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
@@ -150,7 +151,7 @@ try {
     fillRect() {}, createLinearGradient: () => ({ addColorStop() {} })
   }) }) };
   const lm = createLandmarkManager({ scene: new Scene(), nearScale: () => .5 });
-  for (const e of catalog.landmarks) {
+  for (const e of sharedOnly(catalog.landmarks)) {
     const id = e.hero.id;
     verify(e, before.get(id), after.get(id), lm.entries.find(l => l.id === id));
   }

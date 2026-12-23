@@ -957,18 +957,6 @@ const TERMINAL_SITES = [
     scale: 1.02,
   },
   {
-    id: 'terminal-jeonju',
-    variant: 'city',
-    name: '전주 고속버스터미널',
-    enName: 'Jeonju Express Bus Terminal',
-    gu: '전북 전주시',
-    enGu: 'Jeonju, Jeonbuk',
-    lat: 35.8351,
-    lon: 127.1292,
-    ry: -0.28,
-    scale: 1.00,
-  },
-  {
     id: 'terminal-suncheon',
     variant: 'town',
     name: '순천 종합버스터미널',
@@ -1015,18 +1003,6 @@ const TERMINAL_SITES = [
     lon: 128.6366,
     ry: -0.95,
     scale: 1.02,
-  },
-  {
-    id: 'terminal-jeju',
-    variant: 'town',
-    name: '제주 시외버스터미널',
-    enName: 'Jeju Intercity Bus Terminal',
-    gu: '제주 제주시',
-    enGu: 'Jeju City, Jeju',
-    lat: 33.4996,
-    lon: 126.5147,
-    ry: 3.02,
-    scale: 1.04,
   },
 ];
 

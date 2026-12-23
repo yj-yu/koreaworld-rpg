@@ -1,0 +1,19 @@
+{
+  "id": "astro-jeju-starlight",
+  "kind": "landmark",
+  "name": "Jeju Starlight World Park (제주 별빛누리공원)",
+  "files": [
+    "models/heroes/astro-jeju-starlight.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.549179,
+    33.444553
+  ],
+  "notes": "Jeju Starlight World Park (제주별빛누리공원), Seondolmokdong-gil 60, Jeju. The curved plan follows the 104 x 36 m outline of the map tiles (2,150 m2) next to the bus stop named after the park. Published: one basement and three floors, 4,329 m2, a planetarium with a hemispherical dome screen on the second floor, a main observing room with a 600 mm reflector and an auxiliary room on the third floor, and an outdoor plaza with solar-system planet models and a sundial (https://xn--ok0b236bp0a.com/place/11777); site area 33,637 m2 (https://ca.trip.com/travel-guide/attraction/jeju/jeju-starlight-world-park-and-planetarium-55875050). Estimated: which part of the outline carries which dome, dome sizes, all heights, the facade and materials, the sliding-roof room, the canopy, and the size and place of the plaza, planets and sundial. Planet sizes are not to scale."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "lib-jeju-halla",
+  "kind": "landmark",
+  "name": "Jeju Halla Library (제주 한라도서관)",
+  "files": [
+    "models/heroes/lib-jeju-halla.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.516246,
+    33.476261
+  ],
+  "notes": "Halla Library, Onam-ro 221, Jeju, opened 13 November 2008. The plan follows the 67 x 34 m building outline of the map tiles (1,832 m2), 130 m east of the bus stop named after the library. One basement and three floors above ground are published (https://ko.wikipedia.org/wiki/제주특별자치도한라도서관, https://www.trazy.com/ko/spot/2186/halla-library-한라도서관). No photograph or drawing could be opened, so the facade is an estimate: storey heights, light stone and basalt cladding, timber fins, window pattern, canopy, roof light, sign position and forecourt. The entrance side (north) is inferred from a 7 m recess in the outline. The model does not claim to copy the real elevations."
+}

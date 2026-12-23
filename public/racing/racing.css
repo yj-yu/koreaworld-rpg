@@ -124,6 +124,7 @@ body.mb-land #rc-hud #rc-ban { top:48%; }
 #rc-dlt.bad{color:#fb7185;border-color:rgba(251,113,133,.45);background:rgba(48,12,22,.86)}
 
 /* Finish sheet */
+body.explore #rc-fin .rc-card { max-height:86dvh; overflow-y:auto; overscroll-behavior:contain; }
 body.explore #rc-fin { z-index:74; background:#06101eb8; font:500 var(--body-type)/1.5 var(--task-font); }
 #rc-fin .rc-card { box-sizing:border-box; width:min(570px,100vw - 24px); padding:20px; background:var(--task-bg); color:var(--task-text); }
 #rc-fin .rc-hdr { align-items:start; }
@@ -141,6 +142,30 @@ body.explore #rc-fin .pri { flex:auto; gap:6px; min-height:var(--primary-size); 
   #rc-fin .rc-stat { display:block; }
   #rc-fin .rc-stat div { display:flex; align-items:baseline; gap:6px; padding:7px 0; }
   #rc-fin .rc-stat b { margin:0 0 0 auto; font-size:16px; }
-  #rc-fin .rc-fbtn .pri { order:-1; flex-basis:100%; flex-wrap:wrap; }
-  #rc-fin .rc-fbtn button { flex:1; }
+  #rc-fin .rc-fbtn { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #rc-fin .rc-fbtn .pri { order:-1; grid-column:1/-1; flex-wrap:wrap; }
+  #rc-fin .rc-fbtn button { min-height:44px; box-sizing:border-box; word-break:keep-all; }
+}
+
+#rc-options .rc-ghost:not([hidden]) {
+  grid-column:1/-1; display:flex; align-items:center; gap:10px; min-height:44px;
+  cursor:pointer; font-size:var(--body-type); color:var(--task-text);
+}
+.rc-ghost input { width:20px; height:20px; accent-color:var(--task-sky); }
+.rc-review {
+  display:grid; grid-template-columns:auto minmax(60px,1fr) auto; align-items:center;
+  gap:6px 12px; margin:8px 0 14px; line-height:1.4; font-size:var(--detail-type);
+  font-variant-numeric:tabular-nums; color:var(--task-soft);
+}
+.rc-review :is(small,canvas,details) { grid-column:1/-1; }
+.rc-review canvas { width:100%; height:auto; background:#0b1929; border-radius:10px; }
+.rc-review input { min-width:0; width:100%; accent-color:var(--task-sky); margin:0; height:44px; }
+.rc-review span { white-space:pre; }
+.rc-review summary { cursor:pointer; padding:10px 0; color:var(--task-sky); }
+.rc-review details div { white-space:pre; padding:2px 0; }
+#rc-fin .rc-review button { min-height:44px; min-width:82px; box-sizing:border-box; }
+@media(max-width:460px) {
+  .rc-review { grid-template-columns:auto 1fr; }
+  .rc-review input { grid-column:1/-1; grid-row:2; }
+  .rc-review span { text-align:right; }
 }

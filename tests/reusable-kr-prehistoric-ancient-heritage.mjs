@@ -166,7 +166,7 @@ assert.equal(catalog.catalog, 'reusable-kr-prehistoric-ancient-heritage');
 assert.equal(catalog.batch, 'reusable-kr-prehistoric-ancient-heritage');
 assert.equal(catalog.testFile, 'tests/reusable-kr-prehistoric-ancient-heritage.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'prehistoric-ancient-heritage.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 17, `prehistoric-ancient-heritage.json: expected 17 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 13, `prehistoric-ancient-heritage.json: expected 13 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -287,9 +287,9 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts['ancient-reservoir-dyke'], 5, `expected 5 ancient reservoir dykes, got ${variantCounts['ancient-reservoir-dyke']}`);
+assert.equal(variantCounts['ancient-reservoir-dyke'], 2, `expected 2 ancient reservoir dykes, got ${variantCounts['ancient-reservoir-dyke']}`);
 assert.equal(variantCounts['prehistoric-hut-site'], 4, `expected 4 prehistoric hut sites, got ${variantCounts['prehistoric-hut-site']}`);
-assert.equal(variantCounts['stone-icehouse-monument'], 8, `expected 8 stone icehouse monuments, got ${variantCounts['stone-icehouse-monument']}`);
+assert.equal(variantCounts['stone-icehouse-monument'], 7, `expected 7 stone icehouse monuments, got ${variantCounts['stone-icehouse-monument']}`);
 assert.equal(seenI18n.get('경기 연천군'), 'Yeoncheon, Gyeonggi', 'missing expected new gu translation for 경기 연천군');
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.

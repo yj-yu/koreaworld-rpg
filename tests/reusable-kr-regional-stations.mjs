@@ -158,7 +158,7 @@ assert.equal(catalog.catalog, 'reusable-kr-regional-stations');
 assert.equal(catalog.batch, 'reusable-kr-regional-stations');
 assert.equal(catalog.testFile, 'tests/reusable-kr-regional-stations.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'regional-stations.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 18, `regional-stations.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 15, `regional-stations.json: expected 15 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -277,8 +277,8 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 }
 
 assert.equal(variantCounts.ktx, 7, `expected 7 KTX stations, got ${variantCounts.ktx}`);
-assert.equal(variantCounts.city, 7, `expected 7 regional city stations, got ${variantCounts.city}`);
-assert.equal(variantCounts.branch, 4, `expected 4 branch stations, got ${variantCounts.branch}`);
+assert.equal(variantCounts.city, 5, `expected 5 regional city stations, got ${variantCounts.city}`);
+assert.equal(variantCounts.branch, 3, `expected 3 branch stations, got ${variantCounts.branch}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

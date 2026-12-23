@@ -166,7 +166,7 @@ assert.equal(catalog.catalog, 'reusable-kr-eco-aquariums-zoos');
 assert.equal(catalog.batch, 'reusable-kr-eco-aquariums-zoos');
 assert.equal(catalog.testFile, 'tests/reusable-kr-eco-aquariums-zoos.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'eco-aquariums-zoos.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 18, `eco-aquariums-zoos.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 13, `eco-aquariums-zoos.json: expected 13 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -282,9 +282,9 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts['eco-dome'], 7, `expected 7 eco-dome sites, got ${variantCounts['eco-dome']}`);
-assert.equal(variantCounts['marine-aquarium'], 5, `expected 5 marine-aquarium sites, got ${variantCounts['marine-aquarium']}`);
-assert.equal(variantCounts['regional-zoo-gate'], 6, `expected 6 regional-zoo-gate sites, got ${variantCounts['regional-zoo-gate']}`);
+assert.equal(variantCounts['eco-dome'], 5, `expected 5 eco-dome sites, got ${variantCounts['eco-dome']}`);
+assert.equal(variantCounts['marine-aquarium'], 4, `expected 4 marine-aquarium sites, got ${variantCounts['marine-aquarium']}`);
+assert.equal(variantCounts['regional-zoo-gate'], 4, `expected 4 regional-zoo-gate sites, got ${variantCounts['regional-zoo-gate']}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

@@ -13,12 +13,13 @@ const CON = [.50, .50, .48], CAP = [.45, .45, .435], PIER = [.45, .45, .435], ST
 export const conc = (s, h) => [s, -5.4 - Math.min(6.5, h)];
 
 // 고가 선로 선분 색인: lateral()은 (x, z)를 지나는 수직선이 나란한 고가 선로와 만나는 자리의 가로 거리들(n 쪽이 +)
-export function laneIndex() {
+// ground = true면 지상 구간만(railways.js의 노반 잇기와 울타리)
+export function laneIndex(ground = false) {
   const G = new Map(); let mark = 0;
   return {
     add(p) {
       for (let i = 1; i < p.length; i++) {
-        const a = p[i - 1], b = p[i]; if (a[3] === 3 || b[3] === 3 || (a[3] !== 1 && b[3] !== 1)) continue;
+        const a = p[i - 1], b = p[i]; if (a[3] === 3 || b[3] === 3 || (a[3] !== 1 && b[3] !== 1) !== ground) continue;
         const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < .05) continue;
         const s = { x: a[0], z: a[1], dx, dz, L, y: p.kr ? NaN : a[2], dy: b[2] - a[2], m: 0 }, n = Math.ceil(L / 10); let prev = '';
         for (let k = 0; k <= n; k++) {

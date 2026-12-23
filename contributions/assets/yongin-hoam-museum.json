@@ -1,0 +1,19 @@
+{
+  "id": "yongin-hoam-museum",
+  "kind": "landmark",
+  "name": "Hoam Museum of Art, Yongin (용인 호암미술관)",
+  "files": [
+    "models/heroes/yongin-hoam-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.191608,
+    37.294542
+  ],
+  "notes": "Original Blender model of the main museum hall. Outline and position follow the mapped building in Overture Maps and OpenStreetMap (ODbL). The axis, the ring of tiled ranges round a sunken roof court with plant, the small gablets, the higher roof over the middle, the long balustrade in front and the grey tile colour follow Esri World Imagery, viewed only. The Encyclopedia of Korean Culture gives a building in traditional Korean form with two floors above ground and one below (https://encykorea.aks.ac.kr/Article/E0063810). Heypop describes a concrete, strictly symmetrical building with a one floor hall under tiles on a stone base with a giant arch and arched steps after the Bulguksa stone bridges (https://heypop.kr/n/56164). No facade photograph could be viewed, so heights, number of arches and bays, the side flights (one is partly visible from above), window lattice, roof pitch, lamps and all back and side faces are estimates. The front garden, the stone figures and the interiors are not modelled. Three vertex-coloured finishes, no copied imagery or logos."
+}

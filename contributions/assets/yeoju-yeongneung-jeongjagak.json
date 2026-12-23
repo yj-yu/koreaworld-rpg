@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    127.60277,
-    37.30728
+    127.6028539,
+    37.3073296
   ],
-  "notes": "Original Blender model of the T-shaped shrine, the red gate and the stone path. Position, turn and plan from the outline named for the royal tomb shrine in Overture Maps (OpenStreetMap contributors, ODbL), 13.2 m by 9.2 m hall with a 7.7 m porch. Bays and details follow the usual form of Joseon royal tomb shrines from general knowledge. Heights, path levels and length, the distance of the gate (61 m) and the ground lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_yeoju_yeongneung_jeongjagak.py with three vertex-coloured finishes, no copied imagery or logos."
+  "notes": "Original Blender model of the tomb precinct of King Sejong and Queen Soheon: T-shaped shrine, one wide mound with railing in a walled court with two offering tables and rows of stones, a side house on each side, stele house, broad slanting stone path, paved square and red gate. The T plan follows the map outline (OpenStreetMap and Overture Maps, ODbL). In Esri World Imagery, viewed only, all parts stand about 9 m north east of the mapped outlines, so the group was moved there; the mound, the many sided wall, the stones, side houses, stele house, path direction and square follow the same picture. Ground heights come from the elevation tiles of the game. Heights, bays, door lattice, the gate, path levels, ground lights and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces, not copies. Vertex colours only, no copied imagery, lettering or logos."
 }

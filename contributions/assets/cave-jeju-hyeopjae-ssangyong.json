@@ -1,0 +1,19 @@
+{
+  "id": "cave-jeju-hyeopjae-ssangyong",
+  "kind": "landmark",
+  "name": "Jeju Hyeopjae and Ssangyong Caves (제주 협재쌍용굴)",
+  "files": [
+    "models/heroes/cave-jeju-hyeopjae-ssangyong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.2395,
+    33.3894
+  ],
+  "notes": "Original procedural model of the entrances of Hyeopjaegul and Ssangyonggul, neighbouring lava tubes shown together in Hallim Park, Jeju (Natural Monument 236). The Jeju tourism office gives Hyeopjaegul a length of about 100 m, a width of 10 m and a height of 5 m, a cover of sand and shell fragments, and stalactites and lime coatings in a lava tube (https://www.visitjeju.net/kr/detail/view?contentsid=CONT_000000000500696); it also says the two caves are visited together. No source with the form of the entrances could be read, so both portals, their bearing, the stairs, terrace, stone guardians, signs, palms and cycads are plausible estimates. Only the first 9 m of each tube is modelled and it ends in darkness. The rise follows the slope of the game's terrain (AWS Terrain Tiles), with about 4 to 5 m of rock added because the ground cannot be cut."
+}

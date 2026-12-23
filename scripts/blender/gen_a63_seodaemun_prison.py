@@ -1,573 +1,993 @@
-"""
-scripts/blender/gen_a63_seodaemun_prison.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+"""Seodaemun Prison History Hall (서대문형무소역사관, Historic Site 324): the memorial's red brick
+exhibition hall, central guard hall, cell blocks, gate, watchtower and perimeter wall.
 
-A63 Seodaemun-gu Seodaemun Prison History Hall (서대문형무소역사관, Historic Site No. 324, 1908)
-(37.574540, 126.955991, ry = +0.677 rad, demY = 60.54 m, h = 16.5 m, replacing c_-4_-2 #254, #255, #257, #260)
-Zero-JS GLB Hero Asset (`public/models/heroes/seodaemun-prison.glb`, +0 B JS), paired with
-`farShapes["seodaemun-prison"]` in `public/data/landmarks-meta.json`.
+Usage: /tmp/bv/bin/python scripts/blender/gen_a63_seodaemun_prison.py [-- out.glb]
+Font for the name plate: PLATE_FONT (default WenQuanYi Zen Hei, any font with Hangul works).
 
-Architecture (strictly within surveyed footprints of c_-4_-2 #260, #255, #254, #257; +X faces NE
-toward the main visitor park walkway r#70 and Independence Gate dokripmun; preserves Independence Gate,
-Dongnimmun Station roads, r#70/r#77 park paths, #253, #261, #308, #259 100% untouched):
-  - Deep -4.00 m dark stone/brick foundation skirts terraced cleanly to exact surveyed Ansan DEM slopes
-    (Security Hall +0.4 m, Central Watch Hall +0.5 m, Wing 10 +0.2 m, Wing 11 terraced +1.4..+6.6 m,
-    Wing 12 terraced +1.8..+3.9 m, Workhouse #257 +2.8 m).
-  - Iconic 1908 red-brick heritage complex:
-    1. Central 2-story red-brick Security Hall (보안과 청사) with classical white-granite corner quoins,
-       horizontal granite stringcourses, rhythmic arched brick windows with granite keystones, hipped
-       charcoal-slate roof with dormers & brick chimneys, and projecting central gable portico facing +X.
-    2. Central Watch Hall (중앙사) & radiating red-brick panopticon Prison Cellblock Wings (제10, 11, 12옥사)
-       plus parallel Workhouse (제9옥사/공작사), with brick buttress pilasters, barred cell windows,
-       pitched charcoal-slate roofs, and continuous ventilated clerestory monitor ridges.
-    3. Signature red-brick perimeter wall with granite coping, brick piers, monumental arched main gate
-       aligned with r#70, and octagonal red-brick corner watchtower (망루) with cantilevered granite
-       gallery, glazed observation cupola & peaked octagonal slate spire roof.
-  - Warm solemn memorial floodlighting, glowing arched museum windows & watchtower lantern at night.
+Axes: x east, y up, z south in metres, rotated in the game by ry 0.677. The buildings keep the
+footprints c_-4_-2 #254 #255 #257 #260, the terraces and the skirt depth of the earlier model, so
+the entry in public/data/landmarks-meta.json (colliders, far shapes) still fits.
 
-6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. Red_Brick_Heritage          (roughness 0.80, metallic 0.03, non-emissive)
-  2. White_Granite_Quoins_Plinth (roughness 0.74, metallic 0.04, non-emissive)
-  3. Charcoal_Slate_Roofs        (roughness 0.62, metallic 0.14, non-emissive)
-  4. Dark_Iron_Frames_Bars       (roughness 0.34, metallic 0.68, non-emissive)
-  5. Dark_Stone_Brick_Skirt      (roughness 0.86, metallic 0.03, non-emissive)
-  6. Memorial_Floodlight_Glow    (roughness 0.24, metallic 0.06, warm memorial amber night glow)
+Sources (text only, no photograph was sampled or traced):
+  - Encyclopedia of Korean Culture E0005840: opened 1908; blocks 9 to 13 and the central hall
+    kept; security office 1923, now the exhibition hall; block 9 said to be of brick, 1929.
+  - Academy of Korean Studies wiki (dh.aks.ac.kr, 서대문형무소): security office two storeys and a
+    basement, front roof built high and imposing; central hall and cell blocks two storeys,
+    central hall joined to blocks 10, 11 and 12, block 9 standing alone.
+  - Seoul media hub 176416 and 2003879: red brick wall of 1923, 4 to 4.5 m high, two of six
+    watchtowers left, 10 m high; a large Taegukgi hangs on the outer wall of block 9.
+Estimates (no measured drawing was available): every storey height, window size, bay count and
+spacing, roof pitch and covering, the ridge monitors, stone quoins, dormers, chimneys, brick bond,
+the plan of the watchtower, the gate leaves, the lesser corner turret and which wall of block 9
+carries the flag.
 
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a63_seodaemun_prison.py
+Six materials, six draws. Red_Brick_Heritage, Charcoal_Slate_Roofs and Dark_Stone_Brick_Skirt
+carry small repeating procedural pictures; all else is vertex colour. *_Glow lights after sunset.
 """
 import math
 import os
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import bpy
-import bmesh
+import numpy as np
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
+from PIL import Image
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "seodaemun-prison.glb")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hero_output import export_hero  # noqa: E402
 
+BRICK_TILE = (1.76, 1.68)   # eight stretchers by 24 courses
+SLATE_TILE = (1.92, 1.92)   # eight tiles by eight courses
+STONE_TILE = (2.40, 1.60)   # four courses of rough ashlar
 
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+BRICK, WARM, DARK, ARCH = (.96, .95, .94), (1., 1., 1.), (.80, .77, .77), (1.0, .86, .80)
+STONE, STONE_LT, STONE_DK = '#a8a295', '#b7b1a4', '#858076'
+FRAME = '#cfc9ba'
+IRON, IRON_LT, PANE = '#25282b', '#41464a', '#1c242b'
+ROOF, ROOF_DK, RIDGE = (1., 1., 1.), (.80, .80, .82), (1.1, 1.1, 1.12)
+LIT, LAMP = '#2c343e', '#d6cdb8'
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def linear(c):
+    if isinstance(c, str):
+        c = [int(c[i:i+2], 16) / 255 for i in (1, 3, 5)]
+        return tuple(v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in c)
+    return tuple(min(1., v) for v in c)
 
 
-# Authentic 1908 Seodaemun Prison red-brick, Korean white granite & charcoal-slate palette
-BRICK_MAIN    = 0x9b4335
-BRICK_WARM    = 0xad4e3e
-BRICK_DARK    = 0x7d3428
-BRICK_WALL    = 0x8e3e32
+# ---------------------------------------------------------------- pictures
 
-GRANITE_WHITE = 0xded9cf
-GRANITE_LIGHT = 0xeae5dc
-GRANITE_BASE  = 0xb4afa5
-
-SLATE_DARK    = 0x2e343c
-SLATE_MID     = 0x3e4650
-SLATE_RIDGE   = 0x525a64
-
-IRON_DARK     = 0x22252a
-GLASS_DARK    = 0x1d252e
-
-SKIRT_STONE   = 0x4b4844
-SKIRT_BRICK   = 0x58332b
-
-DAY_WIN_GLOW  = 0x2c343e
-DAY_LAMP_GLOW = 0xd6cdb8
+def grain(rng, h, w, n):
+    """Tiling smooth noise around 0."""
+    g = rng.random((n, n))
+    g = np.pad(g, 2, mode='wrap')
+    im = Image.fromarray(g.astype(np.float32))
+    s = np.asarray(im.resize((w*(n+4)//n, h*(n+4)//n), Image.Resampling.BICUBIC))
+    a, b = 2*h//n, 2*w//n
+    return s[a:a+h, b:b+w] - .5
 
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
+def brick_picture(path):
+    """English bond: a course of stretchers over a course of headers, 70 mm a course."""
+    n, rng = 512, np.random.default_rng(1908)
+    img = np.zeros((n, n, 3))
+    img[:] = np.array([.60, .56, .50])
+    img += rng.normal(0, .02, (n, n, 1))
+    edge = np.round(np.linspace(0, n, 25)).astype(int)
+    for c in range(24):
+        stretch = c % 2 == 0
+        count = 8 if stretch else 16
+        off = 0 if stretch else n/32
+        for k in range(count):
+            a, b = round(k*n/count+off)+1, round((k+1)*n/count+off)-1
+            tone = 1 + rng.normal(0, .07)
+            col = np.array([.490, .285, .232])*tone
+            if rng.random() < .07:
+                col = np.array([.415, .255, .220])*tone
+            if rng.random() < .05:
+                col = np.array([.535, .325, .265])*tone
+            xs = np.arange(a, b) % n
+            ys = np.arange(edge[c]+2, edge[c+1]-1)
+            img[np.ix_(ys, xs)] = col + rng.normal(0, .018, (len(ys), len(xs), 1))
+            img[np.ix_(ys[:1], xs)] *= 1.10
+            img[np.ix_(ys[-1:], xs)] *= .82
+    img *= (1 + .16*grain(rng, n, n, 4) + .10*grain(rng, n, n, 16))[..., None]
+    save(img, path)
 
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
 
-    def _xf(self, lx, ly, lz, cx, cz, cos_a, sin_a):
-        return (cx + lx * cos_a - lz * sin_a, ly, cz + lx * sin_a + lz * cos_a)
+def slate_picture(path):
+    n, rng = 256, np.random.default_rng(1923)
+    img = np.zeros((n, n, 3))
+    s = n//8
+    for r in range(8):
+        for k in range(8):
+            xs = (np.arange(k*s, (k+1)*s) + (s//2 if r % 2 else 0)) % n
+            col = np.array([.285, .300, .318])*(1+rng.normal(0, .075))
+            cell = np.ones((s, s, 1))*col
+            cell *= np.linspace(.90, 1.06, s)[:, None, None]
+            cell[-2:] *= .52
+            cell[:, 0] *= .66
+            img[np.ix_(np.arange(r*s, (r+1)*s), xs)] = cell
+    img *= (1 + .18*grain(rng, n, n, 4))[..., None] + rng.normal(0, .012, (n, n, 1))
+    save(img, path)
 
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False, yaw=0.0):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        c0 = hex_rgb(hex_c, shade * 0.94)
-        c1 = hex_rgb(hex_c, shade * 1.04)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        ca, sa = math.cos(yaw), math.sin(yaw)
 
-        def pt(x, y, z):
-            return self._xf(x, y, z, cx, cz, ca, sa) if yaw != 0.0 else (cx + x, y, cz + z)
+def stone_picture(path):
+    n, rng = 256, np.random.default_rng(1907)
+    img = np.zeros((n, n, 3))
+    s = n//4
+    for r in range(4):
+        cuts = [0, 78, 170, 256] if r % 2 else [0, 100, 186, 256]
+        off = 38*r
+        for a, b in zip(cuts, cuts[1:]):
+            xs = (np.arange(a, b)+off) % n
+            cell = np.ones((s, b-a, 1))*np.array([.44, .425, .395])*(1+rng.normal(0, .07))
+            cell[:2] *= .62
+            cell[2:4] *= 1.1
+            cell[:, :2] *= .62
+            img[np.ix_(np.arange(r*s, (r+1)*s), xs)] = cell
+    img *= (1 + .2*grain(rng, n, n, 8))[..., None] + rng.normal(0, .02, (n, n, 1))
+    save(img, path)
 
-        b00 = self._v(pt(-hx, y0, -hz), r0); b10 = self._v(pt(hx, y0, -hz), r0)
-        b11 = self._v(pt(hx, y0, hz), r0);   b01 = self._v(pt(-hx, y0, hz), r0)
-        t00 = self._v(pt(-hx, y1, -hz), r1); t10 = self._v(pt(hx, y1, -hz), r1)
-        t11 = self._v(pt(hx, y1, hz), r1);   t01 = self._v(pt(-hx, y1, hz), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
 
-    def hip_roof(self, cx, y0, cz, w, d, ridge_w, ridge_d, h, hex_c, shade=1.0, yaw=0.0):
-        """Outward-normal hipped or gabled slate roof prism."""
-        hx0, hz0 = w * 0.5, d * 0.5
-        hx1, hz1 = max(0.05, ridge_w * 0.5), max(0.05, ridge_d * 0.5)
-        y1 = y0 + h
-        c0 = hex_rgb(hex_c, shade * 0.90)
-        c1 = hex_rgb(hex_c, shade * 1.08)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        ca, sa = math.cos(yaw), math.sin(yaw)
+def save(img, path):
+    Image.fromarray((np.clip(img, 0, 1)*255).astype(np.uint8)).save(path, quality=88)
 
-        def pt(x, y, z):
-            return self._xf(x, y, z, cx, cz, ca, sa) if yaw != 0.0 else (cx + x, y, cz + z)
 
-        b00 = self._v(pt(-hx0, y0, -hz0), r0); b10 = self._v(pt(hx0, y0, -hz0), r0)
-        b11 = self._v(pt(hx0, y0, hz0), r0);   b01 = self._v(pt(-hx0, y0, hz0), r0)
-        t00 = self._v(pt(-hx1, y1, -hz1), r1); t10 = self._v(pt(hx1, y1, -hz1), r1)
-        t11 = self._v(pt(hx1, y1, hz1), r1);   t01 = self._v(pt(-hx1, y1, hz1), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-            (t01, t11, t10, t00),
-            (b00, b10, b11, b01),
-        ]
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
+# ---------------------------------------------------------------- mesh building
 
-    def gable_x(self, x0, x1, y0, cz, width_z, peak_h, hex_c, shade=1.0):
-        """Classical triangular gable extruded along X (+X front face)."""
-        hw = width_z * 0.5
-        c0 = hex_rgb(hex_c, shade * 0.95)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        fl = self._v((x1, y0, cz + hw), r0)
-        fr = self._v((x1, y0, cz - hw), r0)
-        fp = self._v((x1, y0 + peak_h, cz), r1)
-        bl = self._v((x0, y0, cz + hw), r0)
-        br = self._v((x0, y0, cz - hw), r0)
-        bp = self._v((x0, y0 + peak_h, cz), r1)
-        faces = [
-            (fl, fr, fp),
-            (br, bl, bp),
-            (bl, fl, fp, bp),
-            (fr, br, bp, fp),
-            (bl, br, fr, fl),
-        ]
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
+class Mesh:
+    def __init__(self, name, rough, metal, picture=None, tile=None, glow=None):
+        self.name, self.rough, self.metal = name, rough, metal
+        self.picture, self.tile, self.glow = picture, tile, glow
+        self.v, self.f, self.c, self.uv = [], [], [], []
 
-    def cylinder(self, cx, y0, cz, r_bot, r_top, h, n_seg, hex_c, shade=1.0, cap_top=True, cap_bot=False, smooth=False):
-        y1 = y0 + h
-        c0 = hex_rgb(hex_c, shade * 0.93)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        bot, top = [], []
-        for i in range(n_seg):
-            a = 2.0 * math.pi * i / n_seg + (math.pi / n_seg)
-            ca, sa = math.cos(a), math.sin(a)
-            bot.append(self._v((cx + r_bot * ca, y0, cz + r_bot * sa), r0))
-            top.append(self._v((cx + r_top * ca, y1, cz + r_top * sa), r1))
-        for i in range(n_seg):
-            j = (i + 1) % n_seg
-            try:
-                f = self.bm.faces.new((bot[j], bot[i], top[i], top[j]))
-                f.smooth = smooth
-            except ValueError:
-                pass
-        if cap_top and r_top > 0.02:
-            try:
-                self.bm.faces.new(list(reversed(top))).smooth = False
-            except ValueError:
-                pass
-        if cap_bot and r_bot > 0.02:
-            try:
-                self.bm.faces.new(bot).smooth = False
-            except ValueError:
-                pass
+    def poly(self, pts, col=(1, 1, 1), uv=None, order=None):
+        """Flat convex polygon, counter clockwise from outside. col is one colour or one a corner."""
+        col = [linear(col)]*len(pts) if isinstance(col, str) or np.ndim(col) == 1 else [linear(c) for c in col]
+        if self.tile and uv is None:
+            p = [Vector(q) for q in pts]
+            n = Vector((0, 0, 0))
+            for i in range(1, len(p)-1):
+                n += (p[i]-p[0]).cross(p[i+1]-p[0])
+            n.normalize()
+            h = Vector((n.z, 0, -n.x))
+            h = h.normalized() if h.length > 1e-4 else Vector((1, 0, 0))
+            up = n.cross(h)
+            uv = [(q.dot(h)/self.tile[0], q.dot(up)/self.tile[1]) for q in p]
+        b = len(self.v)
+        self.v += [(x, -z, y) for x, y, z in pts]
+        self.c += col
+        self.uv += uv or [(0, 0)]*len(pts)
+        for t in order or [(0, i, i+1) for i in range(1, len(pts)-1)]:
+            self.f.append(tuple(b+i for i in t))
 
-    def quad_rot(self, cx, y0, cz, w, h, side, hex_c, shade=1.0, yaw=0.0):
-        """Single outward-facing vertical quad (2 tris instead of 10) for recessed window panes & bars."""
-        hw = w * 0.5
-        y1 = y0 + h
-        c0 = hex_rgb(hex_c, shade * 0.96)
-        c1 = hex_rgb(hex_c, shade * 1.04)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        ca, sa = math.cos(yaw), math.sin(yaw)
-
-        def pt(lx, ly, lz):
-            return self._xf(lx, ly, lz, cx, cz, ca, sa) if yaw != 0.0 else (cx + lx, ly, cz + lz)
-
-        if side > 0:
-            pts = (pt(-hw, y0, 0.0), pt(hw, y0, 0.0), pt(hw, y1, 0.0), pt(-hw, y1, 0.0))
-        else:
-            pts = (pt(hw, y0, 0.0), pt(-hw, y0, 0.0), pt(-hw, y1, 0.0), pt(hw, y1, 0.0))
-        v0 = self._v(pts[0], r0); v1 = self._v(pts[1], r0)
-        v2 = self._v(pts[2], r1); v3 = self._v(pts[3], r1)
-        try:
-            self.bm.faces.new((v0, v1, v2, v3)).smooth = False
-        except ValueError:
-            pass
-
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        color_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-        vert_cols = [None] * len(self.bm.verts)
-        self.bm.verts.ensure_lookup_table()
-        for idx, v in enumerate(self.bm.verts):
-            vert_cols[idx] = self.vcols.get(v, (1.0, 1.0, 1.0, 1.0))
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                vi = mesh.loops[li].vertex_index
-                color_attr.data[li].color = vert_cols[vi]
-        self.bm.free()
-
-        mat = bpy.data.materials.new(name=self.name)
+    def build(self, folder):
+        me = bpy.data.meshes.new(self.name)
+        me.from_pydata(self.v, [], self.f)
+        ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
+        ca.data.foreach_set('color', np.c_[np.array(self.c), np.ones(len(self.c))].astype(np.float32).ravel())
+        me.color_attributes.active_color = ca
+        if self.tile:
+            layer = me.uv_layers.new(name='UVMap')
+            idx = np.array(self.f).ravel()
+            layer.data.foreach_set('uv', np.array(self.uv, np.float32)[idx].ravel())
+        mat = bpy.data.materials.new(self.name)
         mat.use_nodes = True
         nt = mat.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        vcol = nt.nodes.new("ShaderNodeVertexColor")
-        vcol.layer_name = "Color"
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        if self.emissive_rgb is not None and self.emissive_strength > 0.0:
-            bsdf.inputs["Emission Color"].default_value = (
-                self.emissive_rgb[0], self.emissive_rgb[1], self.emissive_rgb[2], 1.0
-            )
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-        mesh.materials.append(mat)
-
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
-
-
-def add_security_hall_window(granite, iron, glow, face_x, y0, cz, w=1.45, h=2.55, lit=True, with_header=True):
-    """Arched 1908 red-brick window with white-granite keystone lintel, iron mullions & warm glow."""
-    sign = 1.0 if face_x > 21.0 else -1.0
-    if with_header:
-        granite.box(face_x + sign * 0.14, y0 + h - 0.02, cz, 0.28, 0.28, w + 0.24, GRANITE_WHITE, 1.04, cap_top=False)
-    target = glow if lit else iron
-    col = DAY_WIN_GLOW if lit else GLASS_DARK
-    target.quad_rot(face_x + sign * 0.10, y0 + 0.02, cz, w - 0.10, h - 0.06, -sign, col, 1.00, yaw=math.pi * 0.5)
-    iron.quad_rot(face_x + sign * 0.14, y0 + h * 0.48, cz, w - 0.08, 0.12, -sign, IRON_DARK, 1.00, yaw=math.pi * 0.5)
+        bs = nt.nodes['Principled BSDF']
+        bs.inputs['Roughness'].default_value, bs.inputs['Metallic'].default_value = self.rough, self.metal
+        vc = nt.nodes.new('ShaderNodeVertexColor')
+        vc.layer_name = 'Color'
+        src = vc.outputs['Color']
+        if self.picture:
+            path = Path(folder)/(self.name+'.jpg')
+            self.picture(path)
+            tex = nt.nodes.new('ShaderNodeTexImage')
+            tex.image = bpy.data.images.load(str(path))
+            tex.image.pack()
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+            mix.inputs[0].default_value = 1
+            nt.links.new(tex.outputs['Color'], mix.inputs[6])
+            nt.links.new(src, mix.inputs[7])
+            src = mix.outputs[2]
+        nt.links.new(src, bs.inputs['Base Color'])
+        if self.glow:
+            bs.inputs['Emission Color'].default_value = (*self.glow[0], 1)
+            bs.inputs['Emission Strength'].default_value = self.glow[1]
+        me.materials.append(mat)
+        bpy.context.collection.objects.link(bpy.data.objects.new(self.name, me))
+        print(f'  {self.name}: {len(self.f)} triangles')
+        return len(self.f)
 
 
-def build_cellblock_wing(brick, granite, slate, iron, skirt, glow, cx, cz, length, width, y_base, yaw, n_bays, skirt_depth=4.6, with_clerestory=True):
-    """Build a red-brick 1908 prison cellblock wing with brick buttresses, barred cell windows & pitched slate roof."""
-    wall_h = 7.40
-    # Deep foundation skirt & granite plinth water-table
-    skirt.box(cx, y_base - skirt_depth, cz, length + 0.4, skirt_depth + 0.35, width + 0.4, SKIRT_STONE, 0.96, cap_top=False, yaw=yaw)
-    granite.box(cx, y_base + 0.25, cz, length + 0.35, 0.65, width + 0.35, GRANITE_BASE, 1.00, cap_top=False, yaw=yaw)
-    # Red-brick main cellblock volume + continuous granite sill & eave cornice bands
-    brick.box(cx, y_base + 0.90, cz, length, wall_h, width, BRICK_MAIN, 1.00, cap_top=False, yaw=yaw)
-    granite.box(cx, y_base + 5.02, cz, length + 0.18, 0.18, width + 0.22, GRANITE_WHITE, 1.01, cap_top=False, yaw=yaw)
-    granite.box(cx, y_base + 0.90 + wall_h - 0.36, cz, length + 0.30, 0.36, width + 0.30, GRANITE_WHITE, 1.02, cap_top=False, yaw=yaw)
-    # Pitched charcoal-slate roof
-    roof_y = y_base + 0.90 + wall_h
-    slate.hip_roof(cx, roof_y, cz, length + 1.1, width + 1.2, length - 2.2, 0.32, 3.05, SLATE_DARK, 1.00, yaw=yaw)
-    # Continuous raised clerestory monitor ridge (iconic Seodaemun cellblock skyline)
-    if with_clerestory:
-        brick.box(cx, roof_y + 2.35, cz, length - 4.8, 1.05, 2.30, BRICK_DARK, 0.98, cap_top=False, yaw=yaw)
-        glow.box(cx, roof_y + 2.58, cz, length - 5.4, 0.56, 2.42, DAY_WIN_GLOW, 0.98, cap_top=False, yaw=yaw)
-        slate.hip_roof(cx, roof_y + 3.40, cz, length - 4.0, 2.95, length - 5.4, 0.18, 0.92, SLATE_MID, 1.04, yaw=yaw)
+class Face:
+    """A vertical plane. u runs right seen from outside, v is height, d is out of the wall."""
 
-    # Rhythmic brick pilasters & double-tier barred cell windows (ultra-lean outward quads!)
-    ca, sa = math.cos(yaw), math.sin(yaw)
-    bay_span = (length - 2.4) / max(1, n_bays)
-    for i in range(n_bays + 1):
-        lx = -length * 0.5 + 1.2 + i * bay_span
-        if i == 0 or i == n_bays or (i % 3 == 0):
-            for side in (-1.0, 1.0):
-                lz = side * (width * 0.5 + 0.12)
-                wx = cx + lx * ca - lz * sa
-                wz = cz + lx * sa + lz * ca
-                brick.box(wx, y_base + 0.90, wz, 0.54, wall_h - 0.30, 0.32, BRICK_DARK, 0.95, cap_top=False, yaw=yaw)
-        if i < n_bays:
-            mx = lx + bay_span * 0.5
-            for side in (-1.0, 1.0):
-                lz = side * (width * 0.5 + 0.08)
-                wx = cx + mx * ca - lz * sa
-                wz = cz + mx * sa + lz * ca
-                lit_lo = ((i + (0 if side > 0 else 1)) % 3) != 0
-                lit_hi = ((i + (1 if side > 0 else 0)) % 2) == 0
-                for wy, lit in ((y_base + 2.30, lit_lo), (y_base + 5.20, lit_hi)):
-                    (glow if lit else iron).quad_rot(wx, wy, wz, 1.55, 1.55, side, DAY_WIN_GLOW if lit else GLASS_DARK, 1.00, yaw=yaw)
+    def __init__(self, x, z, ux, uz):
+        self.o, self.u, self.n = (x, z), (ux, uz), (-uz, ux)
+
+    def __call__(self, u, v, d=0.):
+        return (self.o[0]+u*self.u[0]+d*self.n[0], v, self.o[1]+u*self.u[1]+d*self.n[1])
+
+    def rect(self, m, u0, v0, u1, v1, d=0., col=(1, 1, 1)):
+        m.poly([self(u0, v0, d), self(u1, v0, d), self(u1, v1, d), self(u0, v1, d)], col)
+
+    def box(self, m, u0, u1, v0, v1, d0, d1, col=(1, 1, 1), sides='ftlr'):
+        p = self
+        quads = {'f': ((u0, v0, d1), (u1, v0, d1), (u1, v1, d1), (u0, v1, d1)),
+                 'k': ((u1, v0, d0), (u0, v0, d0), (u0, v1, d0), (u1, v1, d0)),
+                 't': ((u0, v1, d1), (u1, v1, d1), (u1, v1, d0), (u0, v1, d0)),
+                 'b': ((u0, v0, d0), (u1, v0, d0), (u1, v0, d1), (u0, v0, d1)),
+                 'l': ((u0, v0, d0), (u0, v0, d1), (u0, v1, d1), (u0, v1, d0)),
+                 'r': ((u1, v0, d1), (u1, v0, d0), (u1, v1, d0), (u1, v1, d1))}
+        for s in sides:
+            m.poly([p(*q) for q in quads[s]], col)
 
 
-def build_seodaemun_prison(brick, granite, slate, iron, skirt, glow):
-    # =========================================================================
-    # 1. SECURITY HALL (보안과 청사, #260 + #255 portico): X = 12.2..30.2, Z = 8.0..38.0
-    # =========================================================================
-    sh_cx, sh_cz = 21.2, 23.0
-    sh_w, sh_d = 18.0, 30.0
-    sh_y = 0.40
-    # Deep foundation skirt (-4.0m below min grade -0.64 m -> -4.64 m)
-    skirt.box(sh_cx, -4.65, sh_cz, sh_w + 0.5, 5.05, sh_d + 0.5, SKIRT_STONE, 0.96, cap_top=False)
-    # Rusticated granite water-table plinth
-    granite.box(sh_cx, sh_y, sh_cz, sh_w + 0.40, 1.15, sh_d + 0.40, GRANITE_BASE, 1.02, cap_top=False)
-    # 2-story historic red-brick masonry body (y = 1.55..10.15)
-    brick.box(sh_cx, sh_y + 1.15, sh_cz, sh_w, 8.60, sh_d, BRICK_WARM, 1.02, cap_top=False)
-    # White granite sill bands, mid-floor stringcourse & top bracketed cornice
-    granite.box(sh_cx, sh_y + 1.78, sh_cz, sh_w + 0.24, 0.18, sh_d + 0.24, GRANITE_LIGHT, 1.02, cap_top=False)
-    granite.box(sh_cx, sh_y + 5.25, sh_cz, sh_w + 0.36, 0.34, sh_d + 0.36, GRANITE_WHITE, 1.03, cap_top=False)
-    granite.box(sh_cx, sh_y + 5.88, sh_cz, sh_w + 0.24, 0.18, sh_d + 0.24, GRANITE_LIGHT, 1.02, cap_top=False)
-    granite.box(sh_cx, sh_y + 9.45, sh_cz, sh_w + 0.56, 0.44, sh_d + 0.56, GRANITE_LIGHT, 1.05)
+class Block:
+    """A rectangular building: length L along its own x axis, width W along z."""
 
-    # Signature classical white-granite corner quoins on all 4 corners of Security Hall
-    for sx in (-1.0, 1.0):
-        for sz in (-1.0, 1.0):
-            qx = sh_cx + sx * (sh_w * 0.5 - 0.35)
-            qz = sh_cz + sz * (sh_d * 0.5 - 0.35)
-            for qi in range(4):
-                qy = sh_y + 1.55 + qi * 2.02
-                q_long = 1.40 if (qi % 2 == 0) else 0.92
-                q_short = 0.92 if (qi % 2 == 0) else 1.40
-                granite.box(qx + sx * 0.16, qy, qz + sz * 0.16, q_long, 0.95, q_short, GRANITE_LIGHT, 1.04, cap_top=False)
+    def __init__(self, cx, cz, L, W, yaw=0.):
+        self.cx, self.cz, self.L, self.W = cx, cz, L, W
+        self.a = a = (math.cos(yaw), math.sin(yaw))
+        mk = lambda lx, lz, ux, uz: Face(*self.at(lx, lz), ux*a[0]-uz*a[1], ux*a[1]+uz*a[0])
+        self.S, self.N = mk(0, W/2, 1, 0), mk(0, -W/2, -1, 0)
+        self.E, self.Wt = mk(L/2, 0, 0, -1), mk(-L/2, 0, 0, 1)
+        self.sides = [(self.S, L), (self.E, W), (self.N, L), (self.Wt, W)]
 
-    # Steep hipped charcoal-slate roof + roof dormers + twin red-brick chimneys
-    sh_roof_y = sh_y + 9.88
-    slate.hip_roof(sh_cx, sh_roof_y, sh_cz, sh_w + 1.4, sh_d + 1.4, 0.8, sh_d - 10.5, 4.35, SLATE_DARK, 1.00)
-    granite.box(sh_cx, sh_roof_y + 4.30, sh_cz, 0.55, 0.32, sh_d - 10.0, SLATE_RIDGE, 1.05)
-    for dz in (-7.5, 7.5):
-        # Historic roof dormers facing +X main plaza
-        brick.box(sh_cx + 6.4, sh_roof_y + 0.55, sh_cz + dz, 2.2, 2.15, 2.5, BRICK_MAIN, 1.00)
-        granite.box(sh_cx + 7.55, sh_roof_y + 0.55, sh_cz + dz, 0.18, 2.15, 2.65, GRANITE_LIGHT, 1.04)
-        glow.quad_rot(sh_cx + 7.70, sh_roof_y + 0.85, sh_cz + dz, 1.35, 1.45, -1.0, DAY_WIN_GLOW, 1.00, yaw=math.pi * 0.5)
-        slate.gable_x(sh_cx + 5.2, sh_cx + 7.85, sh_roof_y + 2.65, sh_cz + dz, 2.95, 1.10, SLATE_MID, 1.02)
-        # Tall red-brick heritage chimneys
-        brick.box(sh_cx - 3.6, sh_roof_y + 1.2, sh_cz + dz * 1.15, 1.45, 4.6, 1.45, BRICK_DARK, 0.96)
-        granite.box(sh_cx - 3.6, sh_roof_y + 5.7, sh_cz + dz * 1.15, 1.75, 0.36, 1.75, GRANITE_WHITE, 1.04)
+    def at(self, lx, lz):
+        return self.cx+lx*self.a[0]-lz*self.a[1], self.cz+lx*self.a[1]+lz*self.a[0]
 
-    # Projecting Central Classical Gable Portico facing +X (visitor entrance toward r#70 & dokripmun)
-    port_x = sh_cx + sh_w * 0.5
-    skirt.box(port_x + 1.6, -4.65, sh_cz, 4.4, 5.05, 9.4, SKIRT_STONE, 0.96, cap_top=False)
-    granite.box(port_x + 1.6, sh_y, sh_cz, 4.3, 1.15, 9.2, GRANITE_BASE, 1.03)
-    for st in range(3):
-        granite.box(port_x + 3.6 + st * 0.55, sh_y + 0.85 - st * 0.35, sh_cz, 0.70, 0.38, 6.4 + st * 0.6, GRANITE_LIGHT, 1.04)
-    brick.box(port_x + 1.2, sh_y + 1.15, sh_cz, 3.0, 8.65, 8.6, BRICK_WARM, 1.04, cap_top=False)
-    for pz in (-3.95, -2.15, 2.15, 3.95):
-        granite.box(port_x + 2.75, sh_y + 1.15, sh_cz + pz, 0.56, 8.55, 0.68, GRANITE_LIGHT, 1.05, cap_top=False)
-    granite.box(port_x + 2.78, sh_y + 1.15, sh_cz, 0.52, 4.15, 3.40, GRANITE_WHITE, 1.04)
-    glow.quad_rot(port_x + 3.08, sh_y + 1.25, sh_cz, 2.55, 3.45, -1.0, DAY_WIN_GLOW, 1.04, yaw=math.pi * 0.5)
-    iron.quad_rot(port_x + 3.12, sh_y + 1.25, sh_cz, 0.14, 3.45, -1.0, IRON_DARK, 1.00, yaw=math.pi * 0.5)
-    add_security_hall_window(granite, iron, glow, port_x + 2.70, sh_y + 6.05, sh_cz, w=2.25, h=2.65, lit=True)
-    granite.box(port_x + 1.4, sh_roof_y - 0.40, sh_cz, 3.6, 0.52, 9.3, GRANITE_LIGHT, 1.06)
-    brick.gable_x(port_x - 1.5, port_x + 2.85, sh_roof_y + 0.10, sh_cz, 8.7, 3.35, BRICK_WARM, 1.04)
-    slate.gable_x(port_x - 3.8, port_x + 3.25, sh_roof_y + 0.28, sh_cz, 9.5, 3.65, SLATE_MID, 1.02)
-    granite.box(port_x + 2.92, sh_roof_y + 1.10, sh_cz, 0.24, 1.25, 2.40, GRANITE_LIGHT, 1.06)
-    glow.box(port_x + 2.92, sh_y + 5.18, sh_cz, 0.20, 0.24, 7.6, DAY_LAMP_GLOW, 1.04)
+    def p(self, lx, y, lz):
+        x, z = self.at(lx, lz)
+        return (x, y, z)
 
-    # Rhythmic arched windows on Security Hall +X (front) and -X (courtyard) facades
-    for wz in (-11.6, -7.8, 7.8, 11.6):
-        add_security_hall_window(granite, iron, glow, port_x, sh_y + 1.95, sh_cz + wz, w=1.55, h=2.65, lit=True)
-        add_security_hall_window(granite, iron, glow, port_x, sh_y + 6.05, sh_cz + wz, w=1.55, h=2.65, lit=True)
-    for wz in (-10.5, -3.5, 3.5, 10.5):
-        add_security_hall_window(granite, iron, glow, sh_cx - sh_w * 0.5, sh_y + 1.95, sh_cz + wz, w=1.55, h=2.55, lit=(abs(wz) < 8), with_header=False)
-        add_security_hall_window(granite, iron, glow, sh_cx - sh_w * 0.5, sh_y + 6.05, sh_cz + wz, w=1.55, h=2.55, lit=True, with_header=False)
-    for wz in (-9.6, 9.6):
-        glow.box(port_x + 0.32, sh_y + 0.96, sh_cz + wz, 0.22, 0.24, 5.2, DAY_LAMP_GLOW, 1.00)
-
-    # Historic connecting red-brick link corridor between Security Hall & Central Watch Hall
-    skirt.box(8.0, -4.4, 8.5, 9.2, 4.9, 5.2, SKIRT_STONE, 0.96, cap_top=False)
-    brick.box(8.0, 0.5, 8.5, 9.0, 5.8, 4.8, BRICK_MAIN, 0.98, cap_top=False)
-    slate.hip_roof(8.0, 6.3, 8.5, 9.6, 5.5, 8.2, 0.25, 1.85, SLATE_DARK, 1.00)
-
-    # =========================================================================
-    # 2. CENTRAL WATCH HALL (중앙사, hub of #254): X = -11.0..+4.2, Z = -15.2..+11.0
-    # =========================================================================
-    cw_cx, cw_cz, cw_y = -3.4, -2.1, 0.55
-    skirt.box(cw_cx, -4.5, cw_cz, 15.6, 5.1, 26.2, SKIRT_STONE, 0.96, cap_top=False)
-    granite.box(cw_cx, cw_y, cw_cz, 15.5, 0.85, 26.0, GRANITE_BASE, 1.00, cap_top=False)
-    brick.box(cw_cx, cw_y + 0.85, cw_cz, 15.0, 8.40, 25.4, BRICK_MAIN, 1.00, cap_top=False)
-    granite.box(cw_cx, cw_y + 4.90, cw_cz, 15.35, 0.30, 25.75, GRANITE_WHITE, 1.02, cap_top=False)
-    granite.box(cw_cx, cw_y + 8.95, cw_cz, 15.55, 0.38, 25.95, GRANITE_LIGHT, 1.04)
-    slate.hip_roof(cw_cx, cw_y + 9.32, cw_cz, 16.4, 26.8, 1.0, 14.5, 3.85, SLATE_DARK, 1.00)
-    brick.box(cw_cx, cw_y + 12.2, cw_cz - 4.0, 5.8, 1.85, 5.8, BRICK_DARK, 0.98, cap_top=False)
-    glow.box(cw_cx, cw_y + 12.55, cw_cz - 4.0, 5.95, 1.05, 5.95, DAY_WIN_GLOW, 1.02, cap_top=False)
-    slate.hip_roof(cw_cx, cw_y + 14.05, cw_cz - 4.0, 6.8, 6.8, 0.3, 0.3, 1.95, SLATE_MID, 1.04)
-    for wz in (-8.5, -2.8, 2.8, 8.5):
-        glow.quad_rot(cw_cx + 7.58, cw_y + 5.75, cw_cz + wz, 1.55, 2.25, -1.0, DAY_WIN_GLOW, 1.00, yaw=math.pi * 0.5)
-
-    # =========================================================================
-    # 3. RADIATING PRISON CELLBLOCK WINGS (제10, 11, 12옥사) + WORKHOUSE (제9옥사/공작사)
-    # =========================================================================
-    build_cellblock_wing(
-        brick, granite, slate, iron, skirt, glow,
-        cx=-3.9, cz=-40.5, length=50.0, width=10.8, y_base=0.25, yaw=math.pi * 0.5,
-        n_bays=7, skirt_depth=4.7, with_clerestory=True
-    )
-
-    w11_yaw = math.atan2(38.0, 38.0)
-    for scx, scz, slen, sy in (
-        (-20.2, -26.5, 19.5, 1.45),
-        (-33.5, -39.5, 19.5, 3.85),
-        (-46.8, -52.5, 19.5, 6.35),
-    ):
-        build_cellblock_wing(
-            brick, granite, slate, iron, skirt, glow,
-            cx=scx, cz=scz, length=slen, width=10.6, y_base=sy, yaw=w11_yaw,
-            n_bays=3, skirt_depth=5.2, with_clerestory=True
-        )
-
-    build_cellblock_wing(
-        brick, granite, slate, iron, skirt, glow,
-        cx=-27.2, cz=-7.6, length=19.2, width=9.8, y_base=1.80, yaw=0.0,
-        n_bays=3, skirt_depth=4.8, with_clerestory=True
-    )
-    build_cellblock_wing(
-        brick, granite, slate, iron, skirt, glow,
-        cx=-45.6, cz=-7.6, length=19.2, width=9.8, y_base=3.75, yaw=0.0,
-        n_bays=3, skirt_depth=5.0, with_clerestory=True
-    )
-
-    build_cellblock_wing(
-        brick, granite, slate, iron, skirt, glow,
-        cx=-37.4, cz=26.4, length=38.8, width=9.5, y_base=2.85, yaw=0.0,
-        n_bays=6, skirt_depth=5.2, with_clerestory=True
-    )
-
-    # =========================================================================
-    # 4. RED-BRICK PERIMETER WALL, MAIN GATE & OCTAGONAL WATCHTOWER (망루)
-    # =========================================================================
-    wall_h = 4.20
-    for z0, z1 in ((-7.5, 18.8), (27.2, 40.5)):
-        wlen = z1 - z0
-        wcz = 0.5 * (z0 + z1)
-        skirt.box(34.6, -4.5, wcz, 1.05, 4.9, wlen + 0.2, SKIRT_BRICK, 0.94, cap_top=False)
-        granite.box(34.6, 0.20, wcz, 0.96, 0.65, wlen + 0.1, GRANITE_BASE, 0.98, cap_top=False)
-        brick.box(34.6, 0.85, wcz, 0.72, wall_h, wlen, BRICK_WALL, 0.98, cap_top=False)
-        granite.box(34.6, 0.85 + wall_h, wcz, 0.96, 0.28, wlen + 0.15, GRANITE_WHITE, 1.04)
-        n_p = max(2, int(wlen / 7.5))
-        for pi in range(1, n_p):
-            pz = z0 + pi * (wlen / n_p)
-            brick.box(34.6, 0.85, pz, 1.12, wall_h + 0.18, 0.75, BRICK_DARK, 0.95)
-
-    for gz in (18.8, 27.2):
-        brick.box(34.6, 0.60, gz, 1.85, 5.40, 1.85, BRICK_WARM, 1.02)
-        granite.box(34.6, 0.40, gz, 2.05, 0.75, 2.05, GRANITE_BASE, 1.02)
-        granite.box(34.6, 5.85, gz, 2.15, 0.48, 2.15, GRANITE_LIGHT, 1.06)
-        glow.box(34.6, 6.33, gz, 0.72, 0.82, 0.72, DAY_LAMP_GLOW, 1.05)
-        iron.box(34.6, 7.15, gz, 0.92, 0.18, 0.92, IRON_DARK, 1.00)
-    for gz in (19.9, 26.1):
-        iron.box(34.2, 0.75, gz, 0.14, 3.30, 1.45, IRON_DARK, 1.00)
-
-    s_len = 49.5
-    s_cx = 9.6
-    skirt.box(s_cx, -4.2, 40.5, s_len, 4.9, 1.05, SKIRT_BRICK, 0.94, cap_top=False)
-    granite.box(s_cx, 0.45, 40.5, s_len, 0.75, 0.96, GRANITE_BASE, 0.98, cap_top=False)
-    brick.box(s_cx, 1.20, 40.5, s_len, wall_h, 0.72, BRICK_WALL, 0.98, cap_top=False)
-    granite.box(s_cx, 1.20 + wall_h, 40.5, s_len, 0.28, 0.96, GRANITE_WHITE, 1.04)
-    for pi in range(6):
-        px = -12.0 + pi * 8.2
-        brick.box(px, 1.20, 40.5, 0.75, wall_h + 0.18, 1.12, BRICK_DARK, 0.95)
-
-    # Signature Octagonal Red-Brick Corner Watchtower (망루) at front-south corner (34.6, 40.5)
-    wt_x, wt_z, wt_y = 34.6, 40.5, 0.35
-    skirt.cylinder(wt_x, -4.6, wt_z, 3.05, 2.85, 5.0, 8, SKIRT_STONE, 0.95, cap_top=False)
-    granite.cylinder(wt_x, wt_y, wt_z, 2.85, 2.68, 1.20, 8, GRANITE_BASE, 1.02, cap_top=False)
-    brick.cylinder(wt_x, wt_y + 1.20, wt_z, 2.62, 2.22, 6.45, 8, BRICK_WARM, 1.02, cap_top=False)
-    granite.cylinder(wt_x, wt_y + 7.65, wt_z, 2.38, 2.72, 0.58, 8, GRANITE_LIGHT, 1.05, cap_top=True)
-    brick.cylinder(wt_x, wt_y + 8.22, wt_z, 2.48, 2.48, 0.88, 8, BRICK_DARK, 0.98, cap_top=False)
-    glow.cylinder(wt_x, wt_y + 9.10, wt_z, 2.34, 2.34, 1.65, 8, DAY_WIN_GLOW, 1.05, cap_top=False)
-    for k in range(8):
-        a = 2.0 * math.pi * k / 8.0 + math.pi / 8.0
-        iron.box(wt_x + math.cos(a) * 2.38, wt_y + 9.08, wt_z + math.sin(a) * 2.38, 0.20, 1.72, 0.20, IRON_DARK, 1.00)
-    granite.cylinder(wt_x, wt_y + 10.75, wt_z, 2.66, 2.72, 0.34, 8, GRANITE_WHITE, 1.05, cap_top=True)
-    slate.cylinder(wt_x, wt_y + 11.08, wt_z, 2.95, 0.16, 3.15, 8, SLATE_DARK, 1.02, cap_top=True, cap_bot=True)
-    iron.cylinder(wt_x, wt_y + 14.15, wt_z, 0.12, 0.04, 1.35, 6, IRON_DARK, 1.05, cap_top=True)
-
-    # Compact matching NE corner guard turret at (34.6, -7.5)
-    nt_x, nt_z = 34.6, -7.5
-    skirt.cylinder(nt_x, -4.6, nt_z, 2.15, 2.05, 4.9, 8, SKIRT_STONE, 0.95, cap_top=False)
-    brick.cylinder(nt_x, 0.30, nt_z, 2.00, 1.78, 5.20, 8, BRICK_MAIN, 1.00, cap_top=False)
-    granite.cylinder(nt_x, 5.50, nt_z, 1.96, 2.12, 0.42, 8, GRANITE_LIGHT, 1.04, cap_top=True)
-    glow.cylinder(nt_x, 5.92, nt_z, 1.82, 1.82, 1.25, 8, DAY_WIN_GLOW, 1.04, cap_top=False)
-    slate.cylinder(nt_x, 7.17, nt_z, 2.28, 0.14, 2.35, 8, SLATE_DARK, 1.02, cap_top=True, cap_bot=True)
-
-    # Front courtyard heritage brick paving apron between Security Hall & Main Gate
-    skirt.box(32.5, -4.4, 23.0, 4.6, 4.78, 30.0, SKIRT_STONE, 0.96, cap_top=True)
-    granite.box(32.5, 0.38, 23.0, 4.2, 0.10, 11.0, GRANITE_BASE, 1.02, cap_top=True)
+    def band(self, m, v0, v1, out, col=(1, 1, 1), only='SENW', top=True, bottom=True, slope=0.):
+        """A projecting course with mitred ledges. slope lowers its outer top edge (weathering)."""
+        for key, (f, w) in zip('SENW', self.sides):
+            if key not in only:
+                continue
+            h, o = w/2, w/2+out
+            m.poly([f(-o, v0, out), f(o, v0, out), f(o, v1-slope, out), f(-o, v1-slope, out)], col)
+            if top:
+                m.poly([f(-o, v1-slope, out), f(o, v1-slope, out), f(h, v1, 0), f(-h, v1, 0)], col)
+            if bottom:
+                m.poly([f(-h, v0, 0), f(h, v0, 0), f(o, v0, out), f(-o, v0, out)], col)
 
 
-def main():
+class Site:
+    def __init__(self):
+        self.brick = Mesh('Red_Brick_Heritage', .88, 0., brick_picture, BRICK_TILE)
+        self.stone = Mesh('White_Granite_Quoins_Plinth', .82, 0.)
+        self.slate = Mesh('Charcoal_Slate_Roofs', .74, .04, slate_picture, SLATE_TILE)
+        self.iron = Mesh('Dark_Iron_Frames_Bars', .50, .45)
+        self.skirt = Mesh('Dark_Stone_Brick_Skirt', .90, 0., stone_picture, STONE_TILE)
+        self.glow = Mesh('Memorial_Floodlight_Glow', .30, .05, glow=((1., .72, .34), 1.75))
+
+    # ------------------------------------------------------------ openings
+    def arc(self, u, w, top, rise, n):
+        """Points of a circular head from right to left; the ends lie rise below the crown."""
+        if rise <= 0:
+            return [(u+w/2, top), (u-w/2, top)]
+        r = (w*w/4+rise*rise)/(2*rise)
+        a = math.asin(min(1, w/2/r))
+        return [(u+r*math.sin(a-2*a*i/n), top-r+r*math.cos(a-2*a*i/n)) for i in range(n+1)]
+
+    def wall(self, f, half, v0, v1, holes, col=BRICK, tops=None):
+        """Brick wall from -half to half with real openings. holes with one centre stack in a column.
+
+        A hole: u, w, v (sill), h, rise, n segments, dep (reveal), kind.
+        """
+        cols = {}
+        for h in holes:
+            cols.setdefault((h['u'], h['w']), []).append(h)
+        at = -half
+        foot = tuple(c*.84 for c in col)
+        def part(u0, a, u1, b):
+            c0, c1 = (foot if a == v0 else col), col
+            self.brick.poly([f(u0, a), f(u1, a), f(u1, b), f(u0, b)], [c0, c0, c1, c1])
+        # A regular cell wall needs only piers beside the windows and whole courses between them.
+        rows = sorted({(h['v'], h['v']+h['h']+h['ring']) for h in holes})
+        even = all(h['kind'] == 'cell' for h in holes) and len(holes) == len(rows)*len(cols)
+        for (u, w), stack in sorted(cols.items()):
+            for a, b in rows if even else [(v0, v1)]:
+                part(at, a, u-w/2, b)
+            at = u+w/2
+            base = [(u+w/2, v0), (u-w/2, v0)]          # right to left
+            for h in sorted(stack, key=lambda h: h['v']):
+                sill = h['v']
+                if not even:
+                    self.cap(f, base, [(u+w/2, sill), (u-w/2, sill)], col, foot if base[0][1] == v0 else col)
+                head = self.arc(u, w, sill+h['h'], h['rise'], h['n'])
+                ring = [(a, b+h['ring']) for a, b in head]
+                if h['kind'] == 'cell':                 # level top, as a gauged segmental arch is cut
+                    ring = [(a, sill+h['h']+h['ring']) for a, _ in head]
+                for (a, b), (c, d), (c2, d2), (a2, b2) in zip(head, head[1:], ring[1:], ring):
+                    # Soldier bricks: the picture turned a quarter so the joints radiate.
+                    uv = [(q/BRICK_TILE[0], p/BRICK_TILE[1]) for p, q in ((a, b), (a, b2), (c, d2), (c, d))]
+                    self.brick.poly([f(a, b), f(a2, b2), f(c2, d2), f(c, d)], ARCH, uv)
+                base = [ring[0], ring[-1]] if h['kind'] == 'cell' else ring
+                self.fit(f, h, head)
+            if not even:
+                self.cap(f, base, [(u+w/2, v1), (u-w/2, v1)], col, col)
+        for a, b in rows if even else [(v0, v1)]:
+            part(at, a, half, b)
+        if even:
+            for a, b in zip([v0]+[r[1] for r in rows], [r[0] for r in rows]+[v1]):
+                part(-half, a, half, b)
+
+    def cap(self, f, low, high, col, colow):
+        """Wall between a (curved) lower line and a straight upper line, both right to left."""
+        v = high[0][1]
+        if max(p[1] for p in low) > v-.005:
+            return
+        for (a, b), (c, d) in zip(low, low[1:]):
+            self.brick.poly([f(c, d), f(a, b), f(a, v), f(c, v)], [colow, colow, col, col])
+
+    def fit(self, f, h, head):
+        """Reveal, sill, pane, sash and bars of one opening."""
+        u, w, v, dep, kind = h['u'], h['w'], h['v'], h['dep'], h['kind']
+        line = [(u+w/2, v)] + head + [(u-w/2, v)]
+        shade = tuple(c*.72 for c in BRICK)
+        for (a, b), (c, d) in zip(line, line[1:]):
+            self.brick.poly([f(a, b, 0), f(a, b, -dep), f(c, d, -dep), f(c, d, 0)][::-1], shade)
+        if kind == 'open':
+            return
+        mesh, col = (self.glow, LIT) if h.get('lit') else (self.iron, PANE)
+        if kind == 'door':
+            mesh, col = self.iron, '#343a3c'
+        f.rect(mesh, u-w/2, v, u+w/2, v+h['h'], -dep, col)          # corners hide behind the arch
+        if kind == 'door':
+            self.door(f, h)
+            return
+        spring = head[0][1]
+        a, b = u-w/2-.09, u+w/2+.09                    # weathered sill, undercut back to the wall
+        self.stone.poly([f(a, v-.02, .085), f(b, v-.02, .085), f(u+w/2, v+.05, -dep), f(u-w/2, v+.05, -dep)], STONE_LT)
+        self.stone.poly([f(a, v-.16, .012), f(b, v-.16, .012), f(b, v-.02, .085), f(a, v-.02, .085)], STONE)
+        if kind == 'cell':
+            n = 3
+            for i in range(n):
+                x = u-w/2+w*(i+1)/(n+1)
+                f.rect(self.iron, x-.014, v, x+.014, v+h['h']-h['rise']*(.02 if i == 1 else .3), -.09, IRON_LT)
+            f.rect(self.iron, u-w/2, v+.52*h['h'], u+w/2, v+.52*h['h']+.035, -.10, IRON_LT)
+        else:
+            e, d = .065, -dep+.05                      # painted sash proud of the pane
+            f.rect(self.stone, u-.035, v, u+.035, v+h['h']-.02, d, FRAME)
+            for y in (v+(spring-v)*.34, v+(spring-v)*.68, spring-e):
+                f.rect(self.stone, u-w/2, y, u+w/2, y+e, d+.004, FRAME)
+
+    def door(self, f, h):
+        """Panelled iron leaves with strap rails and a wicket pull."""
+        u, w, v, d = h['u'], h['w'], h['v'], -h['dep']
+        spring = v+h['h']-h['rise']
+        f.rect(self.iron, u-.015, v, u+.015, spring, d+.03, '#111315')
+        for s in (-1, 1):
+            c = u+s*w/4
+            for y0, y1 in ((.12, .44), (.52, .94)):
+                f.box(self.iron, c-w*.17, c+w*.17, v+(spring-v)*y0, v+(spring-v)*y1, d, d+.035, '#4a5152')
+            f.box(self.iron, u+s*.10-.02, u+s*.10+.02, v+1., v+1.3, d+.035, d+.09, '#8a8878')
+        f.rect(self.iron, u-w/2, spring-.03, u+w/2, spring+.05, d+.045, IRON_LT)
+        f.box(self.stone, u-w/2-.15, u+w/2+.15, v-.16, v, d, .16, STONE)
+
+    @staticmethod
+    def hole(u, w, v, h, rise=.14, n=3, dep=.24, kind='cell', ring=.22, **kw):
+        return dict(u=u, w=w, v=v, h=h, rise=rise, n=n, dep=dep, kind=kind, ring=ring, **kw)
+
+    # ------------------------------------------------------------ roofs and trim
+    def gutter(self, f, half, v, d, drops=(), foot=0., back=0.):
+        """Half-round read as three planes, and square downpipes with an offset under the eaves."""
+        a = [(d, v-.02), (d+.03, v-.13), (d+.12, v-.13), (d+.15, v)]
+        for (d0, y0), (d1, y1) in zip(a, a[1:]):
+            self.iron.poly([f(-half, y0, d0), f(half, y0, d0), f(half, y1, d1), f(-half, y1, d1)], IRON_LT)
+        for u in drops:
+            e = back+.12
+            self.iron.poly([f(u-.05, v-.55, e), f(u+.05, v-.55, e), f(u+.05, v-.12, d+.12), f(u-.05, v-.12, d+.12)], IRON_LT)
+            f.box(self.iron, u-.05, u+.05, foot, v-.55, back+.02, e, IRON_LT, 'flr')
+
+    def gable(self, b, y, rise, eave, verge=(.45, .45), ridge=True):
+        """Pitched roof along the block's length with thickness, soffits and verges."""
+        hw, L, t = b.W/2, b.L/2, .13
+        m = rise/hw
+        x0, x1 = -L-verge[0], L+verge[1]
+        lo = y-m*eave
+        for s in (1, -1):
+            e = s*(hw+eave)
+            P = lambda x, yy, z: b.p(x, yy, z)
+            o = 1 if s > 0 else -1
+            q = [P(x0, lo+t, e), P(x1, lo+t, e), P(x1, y+rise+t, 0), P(x0, y+rise+t, 0)]
+            self.slate.poly(q[::o], [ROOF_DK, ROOF_DK, ROOF, ROOF][::o])
+            q = [P(x0, lo, e), P(x1, lo, e), P(x1, lo+t, e), P(x0, lo+t, e)]
+            self.iron.poly(q[::o], '#3a3a38')
+            zi = s*(hw-.02)
+            q = [P(x0, y, zi), P(x1, y, zi), P(x1, lo, e), P(x0, lo, e)]
+            self.stone.poly(q[::o], '#77716a')
+            for x, k in ((x0, -1), (x1, 1)):
+                q = [P(x, lo, e), P(x, y+rise, 0), P(x, y+rise+t, 0), P(x, lo+t, e)]
+                self.iron.poly(q[::-1] if o*k > 0 else q, '#4a4843')
+                # underside of the verge
+                xi = x-k*(verge[0] if k < 0 else verge[1])
+                if abs(xi-x) > .02:
+                    q = [P(xi, lo, e), P(x, lo, e), P(x, y+rise, 0), P(xi, y+rise, 0)]
+                    self.stone.poly(q[::-1] if o*k > 0 else q, '#77716a')
+        if ridge:
+            for s in (1, -1):
+                q = [b.p(x0, y+rise+t-.02, s*.2), b.p(x1, y+rise+t-.02, s*.2), b.p(x1, y+rise+t+.13, 0), b.p(x0, y+rise+t+.13, 0)]
+                self.slate.poly(q[::s], RIDGE)
+
+    def hip(self, b, y, rise, eave, ridge, t=.16):
+        """Hipped roof; ridge is the half length of the ridge along the longer axis of the block."""
+        X, Z = b.L/2+eave, b.W/2+eave
+        rx, rz = (ridge, 0.) if b.L > b.W else (0., ridge)
+        c = [(-X, Z), (X, Z), (X, -Z), (-X, -Z)]
+        r = [(-rx, rz), (rx, rz), (rx, -rz), (-rx, -rz)]
+        for i in range(4):
+            a, d = c[i], c[(i+1) % 4]
+            a1, d1 = r[i], r[(i+1) % 4]
+            pts = [b.p(a[0], y+t, a[1]), b.p(d[0], y+t, d[1]), b.p(d1[0], y+t+rise, d1[1])]
+            cols = [ROOF_DK, ROOF_DK, ROOF]
+            if math.dist(a1, d1) > .02:
+                pts.append(b.p(a1[0], y+t+rise, a1[1]))
+                cols.append(ROOF)
+            self.slate.poly(pts, cols)
+            self.iron.poly([b.p(a[0], y, a[1]), b.p(d[0], y, d[1]), b.p(d[0], y+t, d[1]), b.p(a[0], y+t, a[1])], '#3a3a38')
+            # hip cap
+            hx, hz = a[0]-a1[0], a[1]-a1[1]
+            n = math.hypot(hx, hz)
+            px, pz = -hz/n*.13, hx/n*.13
+            for s in (1, -1):
+                q = [b.p(a[0]+s*px, y+t+.0, a[1]+s*pz), b.p(a1[0]+s*px, y+t+rise, a1[1]+s*pz),
+                     b.p(a1[0], y+t+rise+.12, a1[1]), b.p(a[0], y+t+.12, a[1])]
+                self.slate.poly(q[::-s], RIDGE)
+        self.stone.poly([b.p(x, y, z) for x, z in c][::-1], '#77716a')
+        if ridge:
+            for s in (1, -1):
+                q = [(-rx, -rz), (rx, rz)]
+                off = (0, s*.18) if rx else (s*.18, 0)
+                p = [b.p(q[0][0]+off[0], y+t+rise-.03, q[0][1]+off[1]), b.p(q[1][0]+off[0], y+t+rise-.03, q[1][1]+off[1]),
+                     b.p(q[1][0], y+t+rise+.13, q[1][1]), b.p(q[0][0], y+t+rise+.13, q[0][1])]
+                self.slate.poly(p[::s if rx else -s], RIDGE)
+
+    def triangle(self, f, half, y, rise, d=0.):
+        self.brick.poly([f(-half, y, d), f(half, y, d), f(0, y+rise, d)], BRICK)
+
+    def chimney(self, x, z, y0, y1, w=1.):
+        b = Block(x, z, w, w)
+        for f, _ in b.sides:
+            f.rect(self.brick, -w/2, y0, w/2, y1, 0, DARK)
+        b.band(self.brick, y1-.75, y1-.55, .07, DARK)
+        b.band(self.stone, y1-.02, y1+.18, .13, STONE_DK, top=False)
+        cap = Block(x, z, w+.26, w+.26)
+        self.stone.poly([cap.p(-w/2-.13, y1+.18, w/2+.13), cap.p(w/2+.13, y1+.18, w/2+.13),
+                         cap.p(w/2+.13, y1+.18, -w/2-.13), cap.p(-w/2-.13, y1+.18, -w/2-.13)], STONE_DK)
+        pot = Block(x, z, w*.5, w*.5)
+        for f, _ in pot.sides:
+            f.rect(self.iron, -w*.25, y1+.18, w*.25, y1+.50, 0, '#17191a')
+        self.iron.poly([pot.p(-w/4, y1+.5, w/4), pot.p(w/4, y1+.5, w/4), pot.p(w/4, y1+.5, -w/4), pot.p(-w/4, y1+.5, -w/4)], '#0c0d0e')
+
+    def base(self, b, y, bottom, plinth, only='SENW'):
+        """Coursed stone skirt down into the slope, then a dressed plinth with a weathered top."""
+        for key, (f, w) in zip('SENW', b.sides):
+            if key in only:
+                f.rect(self.skirt, -w/2-.2, bottom, w/2+.2, y+.02, .2, (.92, .92, .92))
+        b.band(self.stone, y, y+plinth, .20, STONE_DK, only=only, bottom=False, slope=.07)
+
+    # ------------------------------------------------------------ cell blocks
+    def cells(self, ends, W, y, bays, skirt, open_ends=(True, True), flag=False, chimneys=()):
+        """One terrace of a two storey cell block between two ground points."""
+        (x0, z0), (x1, z1) = ends
+        L = math.hypot(x1-x0, z1-z0)
+        b = Block((x0+x1)/2, (z0+z1)/2, L, W, math.atan2(z1-z0, x1-x0))
+        only = 'SN'+('W' if open_ends[0] else '')+('E' if open_ends[1] else '')
+        w0, w1 = y+.55, y+8.30
+        rise = 3.05
+        self.base(b, y, y-skirt, .55, only)
+        step = L/bays
+        for k, (f, _) in enumerate((b.sides[0], b.sides[2])):
+            holes = []
+            for i in range(bays):
+                u = -L/2+(i+.5)*step
+                holes += [self.hole(u, 1.02, y+2.15, 1.20, lit=(i*2+k) % 5 == 1),
+                          self.hole(u, 1.02, y+5.70, 1.20, lit=(i*3+k) % 7 == 2)]
+            self.wall(f, L/2, w0, w1, holes)
+            posts = [-L/2+.30]+[-L/2+i*step for i in range(3, bays-1, 3)]+[L/2-.30]
+            for u in posts:                            # buttress strips with a sloped head
+                f.box(self.brick, u-.28, u+.28, w0, w1-.62, 0, .17, DARK, 'flr')
+                self.brick.poly([f(u-.28, w1-.62, .17), f(u+.28, w1-.62, .17), f(u+.28, w1-.44, 0), f(u-.28, w1-.44, 0)], DARK)
+            self.gutter(f, L/2+(.3 if L > 30 else 0), w1-.33, .56, [posts[0]+.42]+([posts[-1]-.42] if L > 25 else []), y+.5)
+        b.band(self.brick, y+4.62, y+4.76, .055, DARK, only=only)
+        b.band(self.brick, w1-.30, w1-.16, .06, DARK, only=only, top=False)
+        b.band(self.brick, w1-.16, w1, .12, DARK, only=only, top=False)
+        for k, f in enumerate((b.Wt, b.E)):
+            if open_ends[k]:
+                holes = [self.hole(0, 1.75, y+.60, 2.75, .30, 4, .34, 'door')]
+                if not (flag and k == 1):
+                    holes += [self.hole(0, 1.75, y+5.20, 2.05, .30, 3, .28, 'sash', lit=True)]
+                    holes += [self.hole(s*W*.30, 1.02, v, 1.20) for s in (-1, 1) for v in (y+2.15, y+5.70)]
+                else:
+                    holes += [self.hole(s*W*.30, 1.02, y+2.15, 1.20) for s in (-1, 1)]
+                self.wall(f, W/2, w0, w1, holes)
+                for u in (-W/2+.28, W/2-.28):
+                    f.box(self.brick, u-.28, u+.28, w0, w1-.62, 0, .17, DARK, 'flr')
+            else:
+                f.rect(self.brick, -W/2, w0, W/2, w1, 0, BRICK)
+            self.triangle(f, W/2, w1, rise)
+            if open_ends[k]:                            # louvred vent in the gable
+                f.box(self.stone, -.52, .52, w1+.55, w1+1.65, 0, .07, STONE, 'ftlr')
+                for i in range(4):
+                    v = w1+.68+i*.22
+                    self.iron.poly([f(-.40, v, .13), f(.40, v, .13), f(.40, v+.18, .075), f(-.40, v+.18, .075)], IRON_LT)
+            if flag and k == 1:
+                self.taegukgi(f, 0, y+6.12, .14, 3.9)
+        self.gable(b, w1, rise, .50, [.45 if o else .06 for o in open_ends], ridge=False)
+        # Ridge monitor that lights the corridor: brick curb, glazing between posts, own roof.
+        m = Block(b.cx, b.cz, L-3.4, 2.1, math.atan2(z1-z0, x1-x0))
+        y0, y1, y2 = w1+2.45, w1+2.78, w1+3.42
+        for f, w in m.sides:
+            f.rect(self.brick, -w/2, y0, w/2, y1, 0, DARK)
+            f.rect(self.glow, -w/2, y1, w/2, y2, -.05, LIT)
+            f.box(self.stone, -w/2, w/2, y1-.05, y1+.04, -.05, .05, STONE_DK, 'ft')
+            n = max(2, round(w/1.9))
+            for i in range(n+1):
+                u = -w/2+.05+i*(w-.1)/n
+                f.rect(self.stone, u-.05, y1, u+.05, y2, 0, FRAME)
+            if w > 3:
+                f.rect(self.stone, -w/2, y1+.30, w/2, y1+.345, -.02, FRAME)
+        self.gable(m, y2, .72, .34, (.30, .30))
+        for f in (m.E, m.Wt):
+            self.triangle(f, 1.05, y2, .72)
+        n = max(1, round(L/13))
+        for i in range(n):                              # turbine-free sheet ventilators on the ridge
+            lx = (i+.5)*(L-3.4)/n-(L-3.4)/2
+            v = Block(*m.at(lx, 0), .5, .5, math.atan2(z1-z0, x1-x0))
+            for f, w in v.sides:
+                f.rect(self.iron, -.25, y2+.55, .25, y2+1.20, 0, IRON_LT)
+                self.iron.poly([f(-.42, y2+1.16, .17), f(.42, y2+1.16, .17), f(0, y2+1.42, -.25)], IRON)
+                self.iron.poly([f(.42, y2+1.16, .17), f(-.42, y2+1.16, .17), f(-.25, y2+1.16, 0), f(.25, y2+1.16, 0)], IRON)
+        for lx in chimneys:
+            x, z = b.at(lx, 3.2)
+            self.chimney(x, z, w1+.8, w1+3.5, .72)
+
+    def taegukgi(self, f, u, v, d, w):
+        """The national flag, laid out by its legal construction (3:2, disc half the height)."""
+        s = w/72
+        f.box(self.stone, u-w/2, u+w/2, v-w/3, v+w/3, d-.04, d, '#e4e1d8', 'ftblr')
+        def pts(p, ang, dd):
+            c, k = math.cos(ang), math.sin(ang)
+            return [f(u+(a*c-b*k)*s, v+(a*k+b*c)*s, d+dd) for a, b in p]
+        lean = math.radians(56.31)
+        half = [(12*math.cos(t), 12*math.sin(t)) for t in np.linspace(math.pi/2, 3*math.pi/2, 13)]
+        half += [(6*math.cos(t), -6+6*math.sin(t)) for t in np.linspace(-math.pi/2, math.pi/2, 8)[1:]]
+        half += [(6*math.cos(t), 6+6*math.sin(t)) for t in np.linspace(-math.pi/2, -3*math.pi/2, 8)[1:-1]]
+        tri = tessellate_polygon([[Vector((a, b, 0)) for a, b in half]])
+        def ccw(t):
+            (ax, ay), (bx, by), (cx, cy) = (half[i] for i in t)
+            return t if (bx-ax)*(cy-ay)-(by-ay)*(cx-ax) > 0 else t[::-1]
+        tri = [ccw(t) for t in tri]
+        self.stone.poly(pts(half, lean, .012), '#2b4a86', order=tri)
+        self.stone.poly(pts([(-a, -b) for a, b in half], lean, .012), '#b23a3c', order=tri)
+        for ang, up, down in ((lean, '111', '000'), (-lean, '010', '101')):
+            for side, code in ((1, up), (-1, down)):
+                for i, solid in enumerate(code):
+                    b0 = side*(20+3*i)
+                    for a0, a1 in (((-6, 6),) if solid == '1' else ((-6, -.5), (.5, 6))):
+                        self.stone.poly(pts([(a0, b0-1), (a1, b0-1), (a1, b0+1), (a0, b0+1)], ang, .012), '#26262a')
+
+    # ------------------------------------------------------------ exhibition hall
+    def hall(self):
+        b = Block(21.2, 23., 18., 30.)
+        y, w0, w1 = .40, 1.55, 9.85
+        self.base(b, y, -4.65, 1.15)
+        W = lambda u, v, h=2.35, **k: self.hole(u, 1.22, v, h, .20, 3, .26, 'sash', ring=.26, lit=True, **k)
+        front = [s*(6.1+i*3.1) for i in range(3) for s in (-1, 1)]
+        self.wall(b.E, 15, w0, w1, [W(u, v) for u in front for v in (2.35, 6.35)], WARM)
+        self.wall(b.Wt, 15, w0, w1, [W(-9.2+i*3.7, v) for i in range(7) for v in (2.35, 6.35)], WARM)
+        for f in (b.S, b.N):
+            self.wall(f, 9, w0, w1, [W(-6.3+i*4.2, v) for i in range(4) for v in (2.35, 6.35)], WARM)
+        for f, us in ((b.E, front), (b.S, [-6.3, -2.1, 2.1, 6.3]), (b.Wt, [-9.2+i*3.7 for i in range(7)])):
+            for u in us:                                 # basement lights behind iron grilles
+                f.box(self.stone, u-.55, u+.55, .62, 1.24, .20, .25, STONE, 'ftlr')
+                f.rect(self.iron, u-.45, .70, u+.45, 1.16, .255, '#14181b')
+                for i in range(4):
+                    f.rect(self.iron, u-.30+i*.2-.012, .70, u-.30+i*.2+.012, 1.16, .27, IRON_LT)
+        b.band(self.stone, 5.30, 5.56, .10, STONE_LT, slope=.05)
+        b.band(self.brick, 9.02, 9.16, .05, DARK)
+        for f, w in b.sides[:2]:                         # brick dentils under the cornice
+            n = int(w/.80)
+            for i in range(n):
+                u = -w/2+.31+i*(w-.62)/(n-1)
+                if not (f is b.E and abs(u) < 4.3):
+                    f.box(self.brick, u-.12, u+.12, 9.36, 9.56, 0, .13, DARK, 'flr')
+        b.band(self.stone, 9.56, 9.85, .26, STONE_LT, top=False)
+        for f, w in b.sides:                             # quoins, long and short in turn
+            for s in (-1, 1):
+                for i in range(9):
+                    v = 1.62+i*.85
+                    if 5.2 < v+.4 < 5.7:
+                        continue
+                    ln = .78 if (i+(f in (b.E, b.Wt))) % 2 else .46
+                    u0, u1 = sorted((s*(w/2+.035), s*(w/2-ln)))
+                    f.box(self.stone, u0, u1, v, v+.42, 0, .035, STONE, 'f'+('r' if s < 0 else 'l'))
+        self.hip(b, w1, 4.25, .75, 8.2)
+        for f, w in b.sides:
+            self.gutter(f, w/2+.72, w1+.12, .75, () if f is b.E else (-w/2+1.0, w/2-1.0), y+.3)
+        self.gutter(b.E, 0, w1, .75, (-13.9, 13.9), y+.3)
+        for z in (15.0, 31.0):                           # roof dormers with louvres
+            d = Block(26.6, z, 2.8, 1.9)
+            for f in (d.S, d.N):
+                f.rect(self.brick, -1.4, 10.2, 1.4, 12.25, 0, DARK)
+            self.wall(d.E, .95, 10.2, 12.25, [self.hole(0, .95, 11.0, 1.0, .12, 3, .10, 'sash', ring=.14, lit=True)], WARM)
+            self.triangle(d.E, .95, 12.25, .62)
+            r = Block(25.8, z, 4.4, 1.9)
+            self.gable(r, 12.25, .62, .28, (0, .28))
+        for z in (12.8, 33.2):
+            self.chimney(17.6, z, 11.5, 15.3, 1.15)
+
+        # Entrance bay: open arched porch, three lights above, and the tall front gable.
+        x0, x1, hw = 30.2, 32.5, 4.3
+        p = Block((x0+x1)/2, 23., x1-x0, hw*2)
+        self.base(p, y, -4.65, 1.15, 'SN')
+        for s in (-1, 1):
+            u0, u1 = sorted((s*1.7, s*(hw+.2)))
+            p.E.box(self.stone, u0, u1, y, w0, 0, .20, STONE_DK)
+            p.E.rect(self.skirt, u0, -4.65, u1, y+.02, .20)
+        p.E.rect(self.skirt, -1.7, -4.65, 1.7, y+.02, .20)
+        arch = self.hole(0, 3.0, 1.55, 3.45, 1.5, 8, .55, 'open', ring=.0001)
+        trio = [self.hole(s*1.75, 1.12, 6.35, 2.35, .30, 4, .26, 'sash', ring=.26, lit=True) for s in (-1, 0, 1)]
+        # Two storeys built as two sheets, because the arch spans more than one column.
+        self.wall(p.E, hw, w0, 5.43, [arch], WARM)
+        self.wall(p.E, hw, 5.43, w1, trio, WARM)
+        for f in (p.S, p.N):
+            self.wall(f, (x1-x0)/2, w0, w1, [self.hole(0, 1.0, v, 2.35, .20, 3, .26, 'sash', ring=.24, lit=True) for v in (2.35, 6.35)], WARM)
+        ins = self.arc(0, 3.0, 5.0, 1.5, 8)              # stone archivolt with a keystone
+        r = 1.5
+        out = [(a+(a/r)*.34, b+((b-(5.0-r))/r)*.34) for a, b in ins]
+        for i in range(8):
+            q = [ins[i], out[i], out[i+1], ins[i+1]]
+            self.stone.poly([p.E(a, b2, .08) for a, b2 in q], STONE_LT if i % 2 else STONE)
+            self.stone.poly([p.E(*out[i], .08), p.E(*out[i], 0), p.E(*out[i+1], 0), p.E(*out[i+1], .08)], STONE)
+            self.stone.poly([p.E(*ins[i], 0), p.E(*ins[i], .08), p.E(*ins[i+1], .08), p.E(*ins[i+1], 0)], STONE)
+        p.E.box(self.stone, -.2, .2, 4.92, 5.42, .08, .16, STONE_LT, 'ftblr')
+        for s in (-1, 1):
+            p.E.box(self.stone, s*1.68-.19, s*1.68+.19, 1.55, 3.40, 0, .08, STONE, 'ftlr')
+            p.E.box(self.stone, s*1.68-.25, s*1.68+.25, 3.32, 3.50, 0, .13, STONE_LT, 'ftblr')
+        # Porch interior: floor, side walls, ceiling, back wall and the inner doors.
+        E, k = p.E, -2.24
+        E.rect(self.brick, -2.9, w0, 2.9, 5.2, k, DARK)
+        for s in (-1, 1):
+            q = [E(s*2.9, w0, k), E(s*2.9, w0, -.55), E(s*2.9, 5.2, -.55), E(s*2.9, 5.2, k)]
+            self.brick.poly(q[::-1] if s > 0 else q, DARK)
+            u0, u1 = sorted((s*1.5, s*2.9))
+            q = [E(u0, w0, -.55), E(u1, w0, -.55), E(u1, 5.2, -.55), E(u0, 5.2, -.55)]
+            self.brick.poly(q[::-1], DARK)
+        self.brick.poly([E(a, b2, -.55) for a, b2 in ins]+[E(-1.5, 5.2, -.55), E(1.5, 5.2, -.55)], DARK,
+                        order=[(i, i+1, 10) if i < 4 else (i, i+1, 9) for i in range(8)]+[(4, 9, 10)])
+        self.stone.poly([E(-2.9, w0, 0), E(2.9, w0, 0), E(2.9, w0, k), E(-2.9, w0, k)], STONE)
+        self.stone.poly([E(-2.9, 5.2, k), E(2.9, 5.2, k), E(2.9, 5.2, -.55), E(-2.9, 5.2, -.55)], '#a8a294')
+        E.box(self.stone, -1.45, 1.45, w0, 4.75, k, k+.10, FRAME, 'ftlr')
+        E.rect(self.glow, -1.27, w0+.75, 1.27, 4.57, k+.105, LIT)
+        for s in (-1, 1):
+            E.box(self.iron, s*.64-.60, s*.64+.60, w0+.02, w0+.80, k+.10, k+.14, '#4b3a2c')
+            E.box(self.stone, s*.64-.62, s*.64-.54, w0+.8, 3.95, k+.10, k+.15, FRAME, 'flr')
+            E.box(self.stone, s*.64+.54, s*.64+.62, w0+.8, 3.95, k+.10, k+.15, FRAME, 'flr')
+            E.box(self.iron, s*.10-.02, s*.10+.02, w0+.75, w0+1.45, k+.15, k+.21, '#9a907a')
+        E.box(self.stone, -1.45, 1.45, 3.90, 4.02, k+.10, k+.16, FRAME, 'ftb')
+        E.box(self.stone, -.04, .04, 4.02, 4.6, k+.10, k+.15, FRAME, 'flr')
+        lamp = Block(31.3, 23., .34, .34)
+        for f, _ in lamp.sides:
+            f.rect(self.glow, -.17, 4.55, .17, 4.92, 0, LAMP)
+        self.glow.poly([lamp.p(-.17, 4.55, -.17), lamp.p(.17, 4.55, -.17), lamp.p(.17, 4.55, .17), lamp.p(-.17, 4.55, .17)], LAMP)
+        E.box(self.iron, -.21, .21, 4.92, 5.2, -1.41, -.99, IRON, 'fblrk')
+        # Six risers down to the forecourt, cheek walls either side.
+        for i in range(6):
+            top = w0-i*.178
+            E.box(self.stone, -1.9, 1.9, .30, top, i*.28-.05, .22+(i)*.28, STONE_LT if i % 2 else STONE, 'ft')
+        for s in (-1, 1):
+            u0, u1 = sorted((s*1.9, s*2.35))
+            E.box(self.stone, u0, u1, .25, 1.75, .2, .75, STONE, 'ftlr')
+            E.box(self.stone, u0, u1, .25, 1.10, .75, 1.75, STONE, 'ftlr')
+            E.box(self.stone, u0-.05, u1+.05, 1.75, 1.87, .15, .80, STONE_LT, 'ftblr')
+            E.box(self.stone, u0-.05, u1+.05, 1.10, 1.22, .75, 1.80, STONE_LT, 'ftblr')
+        p.band(self.stone, 5.43, 5.66, .10, STONE_LT, 'SEN', slope=.05)
+        for u in (-hw+.32, hw-.32):                      # giant brick pilasters with stone caps
+            E.box(self.brick, u-.32, u+.32, w0, 5.43, 0, .10, DARK, 'flr')
+            E.box(self.brick, u-.32, u+.32, 5.66, 9.2, 0, .10, DARK, 'flr')
+            E.box(self.stone, u-.38, u+.38, 9.2, 9.5, 0, .17, STONE_LT, 'ftblr')
+        p.band(self.stone, 9.62, 9.88, .22, STONE_LT, 'SEN', slope=.06)
+        r = Block(26.9, 23., 11.2, hw*2)
+        rise = 3.75
+        self.triangle(E, hw, w1, rise)
+        self.gable(r, w1, rise, .45, (0, .55))
+        for s in (-1, 1):                                # stone raking course below the verge
+            q = [(s*hw, w1-.02), (0, w1+rise-.02), (0, w1+rise-.42), (s*(hw-.46), w1-.02)]
+            self.stone.poly([E(a, c, .06) for a, c in q][::s], STONE)
+        for i in range(12):                              # round louvred light in the gable
+            a, c = i*math.tau/12, (i+1)*math.tau/12
+            q = lambda ang, rad, d: E(math.cos(ang)*rad, 11.35+math.sin(ang)*rad, d)
+            self.stone.poly([q(a, .55, .07), q(a, .78, .07), q(c, .78, .07), q(c, .55, .07)], STONE_LT)
+            self.stone.poly([q(a, .78, .07), q(a, .78, 0), q(c, .78, 0), q(c, .78, .07)], STONE)
+        self.iron.poly([E(math.cos(i*math.tau/12)*.56, 11.35+math.sin(i*math.tau/12)*.56, .055) for i in range(12)], PANE)
+        for i in range(5):
+            v = 10.99+i*.18
+            h = math.sqrt(.55**2-(v-11.35)**2)
+            E.rect(self.iron, -h, v-.035, h, v+.035, .064, IRON_LT)
+
+        # Low corridor to the central hall.
+        c = Block(8.0, 8.5, 9.0, 4.8)
+        self.base(c, .30, -4.4, .5, 'SN')
+        for f in (c.S, c.N):
+            self.wall(f, 4.5, .80, 5.2, [self.hole(-2.4+i*2.4, 1.1, 2.0, 1.75, .16, 3, .22, 'sash', lit=i != 1) for i in range(3)])
+            self.gutter(f, 4.4, 4.95, .42)
+        c.band(self.brick, 4.92, 5.20, .09, DARK, 'SN', top=False)
+        self.gable(c, 5.2, 1.7, .38, (0, 0))
+
+    # ------------------------------------------------------------ central guard hall
+    def guard(self):
+        b = Block(-3.4, -2.1, 15., 25.4)
+        y, w0, w1 = .55, 1.40, 9.55
+        self.base(b, y, -4.5, .85)
+        lo, hi = 2.55, 6.35
+        W = lambda u, v, **k: self.hole(u, 1.15, v, 2.05, .19, 3, .26, 'sash', ring=.24, lit=True, **k)
+        us = [-4.4, -1.1, 2.2, 5.5, 8.8]
+        self.wall(b.E, 12.7, w0, w1, [W(u, v) for u in us for v in (lo, hi)])
+        self.wall(b.Wt, 12.7, w0, w1, [W(-u, v) for u in (8.8, 5.5, 2.2, -1.1, -4.4, -7.7, -11.) for v in (lo, hi)])
+        door = self.hole(0, 1.9, 1.45, 3.0, .40, 6, .40, 'door', ring=.26)
+        self.wall(b.S, 7.5, w0, w1, [W(s*4.6, v) for s in (-1, 1) for v in (lo, hi)]+[door, self.hole(0, 1.9, hi, 2.05, .3, 6, .26, 'sash', ring=.24, lit=True)])
+        b.N.rect(self.brick, -7.5, w0, 7.5, w1, 0, BRICK)
+        for i in range(3):
+            b.S.box(self.stone, -1.5, 1.5, .1, 1.40-i*.30, .16+i*.32-.02, .5+i*.32, STONE)
+        b.band(self.stone, 5.45, 5.66, .08, STONE, slope=.04)
+        b.band(self.brick, 9.02, 9.20, .07, DARK, top=False)
+        b.band(self.brick, 9.20, 9.38, .14, DARK, top=False)
+        b.band(self.stone, 9.38, 9.55, .22, STONE, top=False)
+        for f, w, posts in ((b.E, 25.4, (-12.35, -6.1, .55, 7.15, 12.35)), (b.Wt, 25.4, (-12.35, 12.35)), (b.S, 15, (-7.15, 7.15))):
+            for u in posts:
+                f.box(self.brick, u-.33, u+.33, w0, 5.45, 0, .15, DARK, 'flr')
+                f.box(self.brick, u-.33, u+.33, 5.66, 9.02, 0, .15, DARK, 'flrt')
+        self.hip(b, w1, 3.85, .70, 7.2)
+        self.gutter(b.E, 13.4, w1+.12, .70, (-11.7, 11.7), y+.3)
+        self.gutter(b.S, 8.2, w1+.12, .70)
+        self.gutter(b.Wt, 13.4, w1+.12, .70, (-11.7, 11.7), y+.3)
+        # Watch lantern over the crossing of the three corridors.
+        c = Block(-3.4, -6.1, 5.4, 5.4)
+        y0, y1, y2 = 11.0, 13.05, 14.25
+        for f, w in c.sides:
+            f.rect(self.brick, -2.7, y0, 2.7, y1, 0, DARK)
+            f.rect(self.glow, -2.7, y1, 2.7, y2, -.06, LIT)
+            for i in range(7):
+                u = -2.62+i*5.24/6
+                f.box(self.stone, u-.08, u+.08, y1, y2, -.06, .02, FRAME, 'flr')
+            f.rect(self.stone, -2.7, y1+.66, 2.7, y1+.73, -.03, FRAME)
+        c.band(self.stone, y1-.12, y1+.03, .10, STONE)
+        c.band(self.stone, y2, y2+.16, .10, FRAME, top=False)
+        self.hip(c, y2+.14, 1.65, .55, 0)
+        self.chimney(-8.0, -11.2, 10.4, 14.0, .95)
+        self.chimney(1.2, 4.6, 10.4, 14.0, .95)
+
+    # ------------------------------------------------------------ perimeter
+    def rampart(self, ax, az, bx, bz, y, ends=(0, 0)):
+        """Brick wall: stone foot, buttresses with weathered heads on both faces, corbels, coping."""
+        L = math.hypot(bx-ax, bz-az)
+        b = Block((ax+bx)/2, (az+bz)/2, L, .62, math.atan2(bz-az, bx-ax))
+        t0, t1 = y+.55, y+4.75
+        n = max(3, round(L/3.6))
+        for f in (b.S, b.N):
+            f.rect(self.skirt, -L/2, -4.5, L/2, y+.02, .20, (.80, .70, .66))
+            f.box(self.stone, -L/2, L/2, y, t0, 0, .14, STONE_DK, 'ft')
+            for i in range(n):                          # one sheet a bay, so weathering can vary
+                a, c = -L/2+i*L/n, -L/2+(i+1)*L/n
+                g = [.80, .88, .84, .92][(i*7+3) % 4]
+                g2 = [.80, .88, .84, .92][(i*7+10) % 4]
+                self.brick.poly([f(a, t0), f(c, t0), f(c, t0+1.1), f(a, t0+1.1)],
+                                [(g*.80,)*3, (g2*.80,)*3, (g2,)*3, (g,)*3])
+                self.brick.poly([f(a, t0+1.1), f(c, t0+1.1), f(c, t1), f(a, t1)],
+                                [(g,)*3, (g2,)*3, (.96, .94, .93), (.96, .94, .93)])
+                if 0 < i:
+                    f.box(self.brick, a-.28, a+.28, t0-.1, t1-1.05, 0, .36, DARK, 'flr')
+                    self.brick.poly([f(a-.28, t1-1.05, .36), f(a+.28, t1-1.05, .36), f(a+.28, t1-.55, 0), f(a-.28, t1-.55, 0)], DARK)
+                    for s in (-1, 1):
+                        q = [f(a+s*.28, t1-1.05, 0), f(a+s*.28, t1-1.05, .36), f(a+s*.28, t1-.55, 0)]
+                        self.brick.poly(q[::-s], DARK)
+            f.box(self.brick, -L/2, L/2, t1-.28, t1-.14, 0, .06, DARK, 'fb')
+            f.box(self.brick, -L/2, L/2, t1-.14, t1, 0, .12, DARK, 'fb')
+            f.box(self.stone, -L/2, L/2, t1, t1+.11, 0, .19, STONE, 'fb')
+            self.stone.poly([f(-L/2, t1+.11, .19), f(L/2, t1+.11, .19), f(L/2, t1+.34, -.31), f(-L/2, t1+.34, -.31)], STONE_DK)
+        for f, e in ((b.Wt, ends[0]), (b.E, ends[1])):
+            if e:
+                f.rect(self.brick, -.31, t0, .31, t1, 0, DARK)
+                f.rect(self.skirt, -.51, -4.5, .51, t0, .01)
+                self.stone.poly([f(-.5, t1, 0), f(.5, t1, 0), f(.5, t1+.11, 0), f(0, t1+.34, 0), f(-.5, t1+.11, 0)], STONE)
+
+    def gate(self):
+        for gz, s in ((18.8, 1), (27.2, -1)):
+            b = Block(34.6, gz, 1.55, 1.55)
+            for f, _ in b.sides:
+                f.rect(self.skirt, -.98, -4.5, .98, .42, .20)
+                f.rect(self.brick, -.775, 1.1, .775, 5.55, 0, WARM)
+                f.box(self.brick, -.45, .45, 1.65, 4.75, 0, .05, DARK, 'ftlr')
+            b.band(self.stone, .40, 1.10, .20, STONE_DK, slope=.08, bottom=False)
+            b.band(self.brick, 5.12, 5.28, .06, DARK)
+            b.band(self.brick, 5.40, 5.55, .10, DARK, top=False)
+            b.band(self.stone, 5.55, 5.80, .24, STONE_LT, top=False)
+            c = Block(34.6, gz, 2.03, 2.03)
+            for f, _ in c.sides:
+                self.stone.poly([f(-1.015, 5.80, 0), f(1.015, 5.80, 0), f(.30, 6.14, -.715), f(-.30, 6.14, -.715)], STONE)
+            q = Block(34.6, gz, .52, .52)               # lantern
+            for f, _ in q.sides:
+                f.rect(self.glow, -.26, 6.22, .26, 6.86, 0, LAMP)
+                for u in (-.26, .22):
+                    f.rect(self.iron, u, 6.14, u+.04, 6.9, .012, IRON)
+                f.rect(self.iron, -.30, 6.10, .30, 6.22, .03, IRON)
+                self.iron.poly([f(-.38, 6.86, .12), f(.38, 6.86, .12), f(0, 7.22, -.26)], IRON)
+                self.iron.poly([f(.38, 6.86, .12), f(-.38, 6.86, .12), f(-.26, 6.86, 0), f(.26, 6.86, 0)], IRON)
+            # Leaf folded back flat against the inner face of the wall.
+            z = gz-s*2.65
+            f = Block(33.86, z, .07, 3.1)
+            for g in (f.Wt, f.E):
+                g.rect(self.iron, -1.55, .62, 1.55, 1.75, 0, '#39424a')
+                for v in (.62, 1.75, 3.35):
+                    g.rect(self.iron, -1.55, v, 1.55, v+.09, .02, '#4a545c')
+                for i in range(12):
+                    u = -1.5+i*3.0/11
+                    g.rect(self.iron, u-.018, 1.75, u+.018, 3.62, .004, '#39424a')
+            for v in (1.1, 3.3):
+                Face(34.6-.775, gz-s*.95, 0, 1).box(self.iron, -.18, .18, v, v+.10, -.1, .08, IRON)
+        # Name plate on the pier to the left of the entrance.
+        E = Block(34.6, 27.2, 1.55, 1.55).E
+        E.box(self.stone, -.25, .25, 1.95, 4.55, .05, .10, '#d9d5ca', 'ftblr')
+        self.letters(E, '서대문형무소역사관', 0, 4.36, .265, .235, .108)
+
+    def letters(self, f, text, u, v, step, size, d):
+        font = os.environ.get('PLATE_FONT', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc')
+        if not os.path.exists(font):
+            raise SystemExit('Set PLATE_FONT to a font with Hangul for the gate name plate.')
+        fnt = bpy.data.fonts.load(font)
+        for i, ch in enumerate(text):
+            cu = bpy.data.curves.new('t', 'FONT')
+            cu.body, cu.font, cu.size, cu.resolution_u = ch, fnt, 1, 1
+            ob = bpy.data.objects.new('t', cu)
+            bpy.context.collection.objects.link(ob)
+            bpy.context.view_layer.update()
+            me = ob.to_mesh()
+            me.calc_loop_triangles()
+            co = np.array([(p.co.x, p.co.y) for p in me.vertices])
+            lo, hi = co.min(0), co.max(0)
+            co = (co-(lo+hi)/2)*size/max(hi-lo)
+            for t in me.loop_triangles:
+                a, b, c = (co[k] for k in t.vertices)
+                if (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]) < 0:
+                    b, c = c, b
+                self.iron.poly([f(u+q[0], v-i*step+q[1], d) for q in (a, b, c)], '#17181a')
+            ob.to_mesh_clear()
+            bpy.data.objects.remove(ob)
+
+    def tower(self, x, z, y, R, shaft, room, gallery):
+        """Octagonal brick lookout: battered stone foot, corbelled head, glazed watch room."""
+        n, ap = 8, math.cos(math.pi/8)
+        def faces(r):
+            for i in range(n):
+                a = i*math.tau/n
+                yield i, Face(x+math.cos(a)*r*ap, z+math.sin(a)*r*ap, math.sin(a), -math.cos(a)), r*math.sin(math.pi/8)
+        def ring(m, r0, v0, r1, v1, col):
+            for i in range(n):
+                a, b = (i-.5)*math.tau/n, (i+.5)*math.tau/n
+                P = lambda t, r, v: (x+math.cos(t)*r, v, z+math.sin(t)*r)
+                if r0 < .01 or r1 < .01:
+                    pts = [P(b, r0, v0), P(a, r0, v0), (x, v1, z)] if r1 < .01 else [(x, v0, z), P(a, r1, v1), P(b, r1, v1)]
+                else:
+                    pts = [P(b, r0, v0), P(a, r0, v0), P(a, r1, v1), P(b, r1, v1)]
+                m.poly(pts, col)
+        ring(self.skirt, R+.42, -4.6, R+.32, y+.25, (.92, .92, .92))
+        ring(self.stone, R+.32, y+.25, R+.12, y+1.15, STONE_DK)
+        ring(self.stone, R+.12, y+1.15, R, y+1.22, STONE)
+        top = y+shaft
+        big = R > 2
+        for i, f, h in faces(R):
+            holes = []
+            if big and i % 2 == 0:
+                holes = [self.hole(0, .55, y+3.0, 1.1, .10, 3, .24), self.hole(0, .55, y+5.4, 1.1, .10, 3, .24)]
+            if i == 4:
+                holes = [self.hole(0, .95, y+1.24, 2.1, .16, 4, .22, 'door', ring=.2)]
+            self.wall(f, h, y+1.2, top, holes, WARM)
+        ring(self.brick, R, y+shaft*.60, R+.06, y+shaft*.60+.03, DARK)
+        ring(self.brick, R+.06, y+shaft*.60+.03, R+.06, y+shaft*.60+.17, DARK)
+        ring(self.brick, R+.06, y+shaft*.60+.17, R, y+shaft*.60+.2, DARK)
+        r, v = R, top-.55
+        for i in range(3):                              # three corbel courses
+            ring(self.brick, r, v, r+.10, v, DARK)
+            r += .10
+            ring(self.brick, r, v, r, v+.185, DARK)
+            v += .185
+        G = R+gallery
+        ring(self.stone, r, top, G, top+.06, STONE)
+        ring(self.stone, G, top+.06, G, top+.24, STONE_LT)
+        ring(self.stone, G, top+.24, 0, top+.241, STONE)
+        fl, q = top+.24, R-(.30 if gallery > .5 else .05)
+        if gallery > .5:                                # iron railing round the walk
+            for i, f, h in faces(G-.10):
+                for v0 in (fl+.12, fl+.55, fl+1.0):
+                    f.box(self.iron, -h, h, v0, v0+.045, -.045, 0, IRON_LT, 'fk')
+                for k in range(4):
+                    u = -h+.02+k*2*h/4
+                    f.box(self.iron, u-.018, u+.018, fl, fl+1.0, -.04, -.004, IRON_LT, 'fk')
+        dado = fl+(.85 if big else .35)
+        ring(self.brick, q, fl, q, dado, DARK)
+        ring(self.stone, q+.07, dado-.06, q+.07, dado+.04, STONE)
+        ring(self.stone, q+.07, dado+.04, q-.1, dado+.05, STONE)
+        rt = fl+room
+        ring(self.glow, q-.07, dado, q-.07, rt, LIT)
+        for i, f, h in faces(q):
+            f.box(self.stone, -h, -h+.10, dado+.03, rt, -.08, 0, FRAME, 'fr')
+            f.box(self.stone, h-.10, h, dado+.03, rt, -.08, 0, FRAME, 'fl')
+            f.rect(self.stone, -.03, dado, .03, rt, -.03, FRAME)
+            f.rect(self.stone, -h, dado+(rt-dado)*.6, h, dado+(rt-dado)*.6+.05, -.025, FRAME)
+            f.rect(self.stone, -h, rt-.14, h, rt, .005, FRAME)
+        e = max(q+.62, G-.05) if big else q+.35
+        ring(self.stone, q, rt-.001, e, rt, '#77716a')
+        ring(self.iron, e, rt, e, rt+.15, '#3a3a38')
+        rise = 1.75 if big else 1.15
+        for i in range(n):
+            a, b = (i-.5)*math.tau/n, (i+.5)*math.tau/n
+            P = lambda t, rr, v: (x+math.cos(t)*rr, v, z+math.sin(t)*rr)
+            self.slate.poly([P(b, e, rt+.15), P(a, e, rt+.15), (x, rt+.15+rise, z)], [ROOF_DK, ROOF_DK, ROOF])
+            w = .05
+            for s in (1, -1):
+                g = [P(a+s*w, e, rt+.15), (x, rt+.17+rise, z), P(a, e+.01, rt+.25)]
+                self.slate.poly(g[::s], RIDGE)
+        ring(self.iron, .16, rt+rise+.05, .12, rt+rise+.42, IRON_LT)
+        ring(self.iron, .12, rt+rise+.42, 0, rt+rise+(1.05 if big else .7), IRON_LT)
+
+    # ------------------------------------------------------------ everything
+    def site(self):
+        self.hall()
+        self.guard()
+        # Block 10 on the long axis, 11 on the diagonal in three terraces, 12 in two; 9 stands alone.
+        self.cells(((-3.9, -14.8), (-3.9, -65.5)), 10.8, .25, 13, 4.7, (False, True), chimneys=(-8, 14))
+        c = math.sqrt(.5)
+        P = lambda s: (-20.2-s*c, -26.5-s*c)
+        for s0, s1, y, e, ch in ((-9.75, 9.3, 1.45, (True, False), (2,)), (9.3, 28.0, 3.85, (False, False), ()), (28.0, 47.1, 6.35, (False, True), (2,))):
+            self.cells((P(s0), P(s1)), 10.6, y, 5, 5.2, e, chimneys=ch)
+        self.cells(((-17.6, -7.6), (-36.4, -7.6)), 9.8, 1.80, 5, 4.8, (True, False))
+        self.cells(((-36.4, -7.6), (-55.2, -7.6)), 9.8, 3.75, 5, 5.0, (False, True), chimneys=(3,))
+        self.cells(((-56.8, 26.4), (-18.0, 26.4)), 9.5, 2.85, 10, 5.2, flag=True, chimneys=(-10, 8))
+
+        self.rampart(34.6, -6.2, 34.6, 18.03, .30)
+        self.rampart(34.6, 27.97, 34.6, 38.6, .30)
+        self.rampart(-15.15, 40.5, 32.6, 40.5, .55, (1, 0))
+        self.gate()
+        self.tower(34.6, 40.5, .35, 2.30, 7.25, 2.75, .72)
+        self.tower(34.6, -7.5, .30, 1.72, 5.10, 1.45, .28)
+        # Forecourt between the exhibition hall and the gate.
+        b = Block(32.5, 23., 4.6, 30.)
+        for f, w in b.sides:
+            f.rect(self.skirt, -w/2, -4.4, w/2, .38)
+        self.skirt.poly([b.p(-2.3, .38, 15), b.p(2.3, .38, 15), b.p(2.3, .38, -15), b.p(-2.3, .38, -15)], (1., 1., 1.))
+        b = Block(33.5, 23., 2.2, 6.6)
+        for f, w in b.sides:
+            f.rect(self.stone, -w/2, .38, w/2, .46, 0, STONE)
+        for i in range(4):
+            for k in range(2):
+                a, d = -3.3+i*1.65, -1.1+k*1.1
+                self.stone.poly([b.p(d, .46, a+1.65), b.p(d+1.1, .46, a+1.65), b.p(d+1.1, .46, a), b.p(d, .46, a)], (STONE, STONE_LT, '#b0aa9d')[(i*2+k) % 3])
+
+
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    brick   = BucketBuilder("Red_Brick_Heritage",          roughness=0.80, metallic=0.03)
-    granite = BucketBuilder("White_Granite_Quoins_Plinth", roughness=0.74, metallic=0.04)
-    slate   = BucketBuilder("Charcoal_Slate_Roofs",        roughness=0.62, metallic=0.14)
-    iron    = BucketBuilder("Dark_Iron_Frames_Bars",       roughness=0.34, metallic=0.68)
-    skirt   = BucketBuilder("Dark_Stone_Brick_Skirt",      roughness=0.86, metallic=0.03)
-    glow    = BucketBuilder("Memorial_Floodlight_Glow",    roughness=0.24, metallic=0.06,
-                            emissive_rgb=(1.00, 0.72, 0.34), emissive_strength=1.75)
-
-    build_seodaemun_prison(brick, granite, slate, iron, skirt, glow)
-
-    objs = [b.to_object() for b in (brick, granite, slate, iron, skirt, glow)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[seodaemun-prison] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[seodaemun-prison] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+    s = Site()
+    s.site()
+    with TemporaryDirectory() as tmp:
+        total = sum(m.build(tmp) for m in (s.brick, s.stone, s.slate, s.iron, s.skirt, s.glow))
+        print(f'seodaemun-prison: {total} triangles')
+        bpy.ops.export_scene.gltf(
+            filepath=str(out), export_format='GLB', export_yup=True, export_apply=True, export_normals=True,
+            export_materials='EXPORT', export_texcoords=True, export_tangents=False, export_image_format='JPEG',
+            export_jpeg_quality=85, export_vertex_color='MATERIAL', export_animations=False,
+            export_cameras=False, export_lights=False)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    export_hero(build, 'seodaemun-prison')

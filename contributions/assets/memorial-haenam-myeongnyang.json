@@ -1,0 +1,19 @@
+{
+  "id": "memorial-haenam-myeongnyang",
+  "kind": "landmark",
+  "name": "Haenam Usuyeong Myeongnyang Victory Memorial Park (해남 우수영 명량대첩기념공원)",
+  "files": [
+    "models/heroes/memorial-haenam-myeongnyang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.310135,
+    34.571867
+  ],
+  "notes": "Myeongnyang victory memorial park, Usuyeong, 12 Gwangwangrejeo-ro, Munnae-myeon. The tourism listing (https://www.ktriptips.com/kor/tourspot/126313) names the victory tower, statues of militia and government soldiers, the tablet rubbing, the stone with the admiral's words, an exhibition hall and a deck over the strait. The name of the battle exhibition hall and its opening in March 2017 come from the headline of https://www.hankookilbo.com/news/article/201703161575868208 (the article body was not read). The hall uses a mapped 26 by 20.5 m outline above the strait; that this is the exhibition hall is an inference. Estimated: the hull-like timber form and roof pavilion, all heights, the design of the three-blade tower, the four generic figures, the two stones and their places on one terrace. No photograph could be compared, so this is a plausible composition of documented parts, not a survey."
+}

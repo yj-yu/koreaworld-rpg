@@ -37,11 +37,15 @@ export function footShade(T, scene, fitted, street = false) {
   geo.setAttribute('uv',new T.BufferAttribute(uv,2).setUsage(T.DynamicDrawUsage));
   const mat = new T.MeshBasicMaterial({map,color:0x10162a,vertexColors:true,transparent:true,
     depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
+  mat.userData.shade = true; // src/webgpu/light/display.js
   const mesh = new T.Mesh(geo,mat);
   mesh.name = 'pedestrian-contact';
   mesh.visible = mesh.frustumCulled = false;
   scene.add(mesh);
   let count, ux, uz, reach, strength;
+  // Shadows cast by street lamps are a separate night batch (lamp-shade.js), fetched once lamps are lit.
+  // Low quality, which runs without shadow maps, goes without it.
+  let lamp, lampP, gone = false;
   // A quad changes its picture and tint only when it changes its job.
   function dress(i,cell) {
     if (uv[i*8] === Math.fround(cell[0])) return;
@@ -148,7 +152,9 @@ export function footShade(T, scene, fitted, street = false) {
       chassis(car.im.instanceMatrix.array,car.slot*16,car.wid,car.len,player);
     }
   }
-  function update(actors, player, showPlayer, night, overcast, game, crowd) {
+  // real: for the lamp shadows of the realistic people, who bring their own contact shade and so are absent from
+  // actors and crowd: { people (people/levels.js), crowd, onFoot (the player is on their feet in the street) }.
+  function update(actors, player, showPlayer, night, overcast, game, crowd, real) {
     count = 0;
     if (!sun) return hide();
     const p = sun.position, t = sun.target.position;
@@ -156,6 +162,11 @@ export function footShade(T, scene, fitted, street = false) {
     ux = len ? dx/len : 0; uz = len ? dz/len : 1;
     reach = len ? Math.min(.52,.42*len/Math.max(1,p.y-t.y)) : 0;
     strength = !sun.castShadow && !night && len && p.y > t.y ? .34 * (1-Math.min(1,overcast)) : 0;
+    const lights = street && sun.castShadow && game?.streetlights;
+    if (lights?.glow > .01) {
+      lampP ||= import('./lamp-shade.js').then(m => { if (!gone) lamp = m.lampShade(T,scene); }, () => {});
+      lamp?.update(lights,actors,player,real ? real.onFoot : showPlayer,night,game,real ? real.crowd : crowd,real?.people);
+    } else lamp?.hide();
     // Reserve the soft footprint first, then spend the remaining quads
     // on close shoe contacts and short casts. Never grow the batch.
     spare = LIMIT * 2 - Math.min(LIMIT, actors.length + (showPlayer ? 1 : 0));
@@ -203,6 +214,6 @@ export function footShade(T, scene, fitted, street = false) {
     mesh.visible = true;
   }
   function hide() { mesh.visible = false; }
-  function dispose() { scene.remove(mesh); geo.dispose(); map.dispose(); mat.dispose(); }
-  return {update,hide,dispose};
+  function dispose() { gone = true; lamp?.dispose(); scene.remove(mesh); geo.dispose(); map.dispose(); mat.dispose(); }
+  return {update,hide() { hide(); lamp?.hide(); },dispose};
 }

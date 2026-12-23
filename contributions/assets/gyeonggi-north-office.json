@@ -1,0 +1,19 @@
+{
+  "id": "gyeonggi-north-office",
+  "kind": "landmark",
+  "name": "Gyeonggi Provincial Government Northern Office (경기도청 북부청사)",
+  "files": [
+    "models/heroes/gyeonggi-north-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0712,
+    37.7474
+  ],
+  "notes": "Original Blender model of the main building and its annex to the southwest. Plan outlines, wing heights (24 m, 27 m and 33 m stair towers with sloping tops), the curved canopy at 14 to 16 m, the low door hoods and the positions of the round columns follow the building parts of Overture Maps and OpenStreetMap (ODbL). Beamed roof terraces with round openings, glazed roof strips, the roof court of the annex, the covered bridge and the half round south steps follow satellite pictures (Esri World Imagery, viewed only); their heights are estimates. No drawing or photograph was available, so window bays, storey count, cladding, lobby glazing, roof plant, flagpoles, annex facade and lighting are estimates. No seal, name or sign is included."
+}

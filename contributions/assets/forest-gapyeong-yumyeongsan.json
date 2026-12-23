@@ -1,0 +1,19 @@
+{
+  "id": "forest-gapyeong-yumyeongsan",
+  "kind": "landmark",
+  "name": "Guest lodge, Yumyeongsan National Recreation Forest (유명산자연휴양림)",
+  "files": [
+    "models/heroes/forest-gapyeong-yumyeongsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4911795,
+    37.5932345
+  ],
+  "notes": "Original Blender model of the guest lodge block in Yumyeongsan National Recreation Forest, Yumyeongsan-gil 79-53, Seorak-myeon. Position from the visitor map point (https://www.ktriptips.com/kor/tourspot/125409), which names log cabins and other lodging; the block is the mapped 23.5 by 15.6 m building next to that point (ODbL), 0.4 km from the earlier position on the mountain side. A satellite picture (Esri World Imagery, viewed only) shows the plain olive brown gable roof and one pale flat roofed part at the west eave. No description of this building was found, so two storeys, log siding, stone base, balconies, entrance and picnic deck follow the usual look of national forest lodges and are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_forest_gapyeong_yumyeongsan.py with vertex colours, no copied imagery or logos."
+}

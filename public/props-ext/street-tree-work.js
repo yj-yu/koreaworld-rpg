@@ -38,6 +38,15 @@ export function paintLeaves(data, width, season) {
   }
 }
 
+// The canvas forgets the colour of clear texels and hands them back black. The small mips mix them into the leaves, so a crown in leaf turned
+// darker with every step away. Give the clear part of each cell the mean colour of what is drawn in it.
+export function fillClear(data, width) {
+  const cell = width / 4, sums = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
+  const each = f => { for (let i = 0, n = 0; i < data.length; i += 4, n++) f(i, sums[(n % width / cell | 0) + 4 * ((n / width | 0) / cell | 0)]); };
+  each((i, s) => { if (data[i + 3] > 200) { for (let k = 0; k < 3; k++) s[k] += data[i + k]; s[3]++; } });
+  each((i, s) => { if (data[i + 3] < 8 && s[3]) for (let k = 0; k < 3; k++) data[i + k] = s[k] / s[3]; });
+}
+
 const PLAIN = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, FLIPPED = { ...PLAIN, imageOrientation: 'flipY' };
 let trees = null;
 const blobOf = async url => {
@@ -59,6 +68,7 @@ const JOBS = {
       sheet = x.getImageData(0, 0, width, height);
       c.width = c.height = 0;
       paintLeaves(sheet.data, width, season);
+      fillClear(sheet.data, width);
     }
     const cells = await Promise.all(Array.from({ length: 16 }, (_, i) => createImageBitmap(sheet, i % 4 * w, (i >> 2) * h, w, h, FLIPPED)));
     sheet.close?.();

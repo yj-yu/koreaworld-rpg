@@ -19,8 +19,10 @@ export function createWalks({ THREE, bank, rigs, rows = 4096, first = rows / 8 }
   const W = FAR_BONES * 3; let data = new Uint16Array(W * 4 * first);
   const texture = dataTexture(THREE, data, W, first, { type: 1016 }), bodies = rigs.map(r => createBody(THREE, bank, { ...r, skirt: .08 })), made = new Map(), jobs = new Map(), line = new Float32Array(W * 4); let next = 0, sent = 0;
   texture.onUpdate = () => { sent = texture.image.height; };
-  // steps, 24 a stride and four a second for slow standing; the last row repeats the first
-  const count = c => (c.stride ? 24 : c.once ? Math.ceil(c.T * 12) : Math.max(8, Math.ceil(c.T * 4)));
+  // steps, 24 a stride and four a second for slow standing; the last row repeats the first. Standing with an act on it gets one a
+  // second, because walkers.js bakes that for every rig at the start: mixed between such rows no joint of the plain stand is a
+  // centimetre from the recording (measured on the four rigs of tests/fixtures), half a pixel where a far walker is largest.
+  const count = (c, act) => (c.stride ? 24 : c.once ? Math.ceil(c.T * 12) : Math.max(8, Math.ceil(c.T * (act ? 1 : 4))));
   // knees: how far apart a seated person's clothes let them be. It only matters for sitting.
   const others = new Map(), body = (rig, knees, seats = {}) => { const key = `${rig} ${knees} ${JSON.stringify(seats)}`; if (!others.has(key)) others.set(key, createBody(THREE, bank, { ...rigs[rig], skirt: .08, knees, seats })); return others.get(key); }, folds = new Map();
   // act: something the body does on top of the clip, { key, pose(rig, body) }. Then the entry also keeps where the hollow of the
@@ -30,7 +32,7 @@ export function createWalks({ THREE, bank, rigs, rows = 4096, first = rows / 8 }
   // full: the nearest thing there is, and nobody glides along standing
   const nearest = (rig, name, c) => made.get(rig + name) || made.get(rig + (c.stride ? 'plain' : 'stand')) || made.get(rig + 'stand') || made.values().next().value;
   function open(rig, name, knees, act, key) {
-    const c = clipOf(name), n = count(c); if (next + n + 1 > rows) return null;
+    const c = clipOf(name), n = count(c, act); if (next + n + 1 > rows) return null;
     if (next + n + 1 > texture.image.height) { const h = Math.min(rows, Math.max(next + n + 1, texture.image.height * 2)), d = new Uint16Array(W * 4 * h); d.set(data); data = d; texture.dispose(); texture.image = { data, width: W, height: h }; whole(); } // the same texture, made anew at its next use
     const e = { row: next, n, once: !!c.once, clip: c, step: c.stride * rigs[rig].leg, grip: act && new Float32Array((n + 1) * 3) }; next += n + 1;
     return { key, e, act, rig, b: knees < 9 ? body(rig, knees) : bodies[rig], palm: act && gripOf(rigs[rig].bones), k: 0 };

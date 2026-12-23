@@ -32,6 +32,17 @@ export function schedule(code, day, weekend, vacation) {
   return [[t, HOME], [t + 5, OUT], [evening, HOME], [evening + 4, OUT], [96, HOME]];
 }
 
+// One resident's day as routine rows: [from h, to h, activity, place, crowd, indoors, activity]
+export function dayRows(steps) {
+  let start = 0;
+  return steps.map(([end,a]) => {
+    const moving = a >= LEAVE && a <= BACK;
+    const row = [start, end/4, actions[a], (moving ? a <= ARRIVE : atDestination[a]) ? 'work' : 'home', moving ? 1.3 : 1, +!visible[a], actions[a]];
+    start = end/4;
+    return row;
+  });
+}
+
 export function clock(bytes) {
   const total = 400000;
   if (bytes.length !== 2 * total) throw Error('Invalid census length');
@@ -64,15 +75,7 @@ export function clock(bytes) {
       work: counts[WORK], outside: counts[OUT]+counts[LUNCH], transit: counts[4]+counts[5]+counts[6]+counts[7] };
     return stats;
   }
-  function plan(index) {
-    let start = 0;
-    return plans[codes[index]].map(([end,a]) => {
-      const moving = a >= LEAVE && a <= BACK;
-      const row = [start, end/4, actions[a], (moving ? a <= ARRIVE : atDestination[a]) ? 'work' : 'home', moving ? 1.3 : 1, +!visible[a], actions[a]];
-      start = end/4;
-      return row;
-    });
-  }
+  const plan = index => dayRows(plans[codes[index]]);
   return { stateAt: index => lookup[codes[index]], advance, plan };
 }
 

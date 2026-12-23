@@ -156,7 +156,7 @@ assert.equal(catalog.catalog, 'reusable-kr-arts-libraries');
 assert.equal(catalog.batch, 'reusable-kr-arts-libraries');
 assert.equal(catalog.testFile, 'tests/reusable-kr-arts-libraries.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'arts-libraries.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 20, `arts-libraries.json: expected 20 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length, 18, `arts-libraries.json: expected 18 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -265,7 +265,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 }
 
 assert.equal(variantCounts['arts-center'], 7, `expected 7 arts centers, got ${variantCounts['arts-center']}`);
-assert.equal(variantCounts.library, 7, `expected 7 public libraries, got ${variantCounts.library}`);
+assert.equal(variantCounts.library, 5, `expected 5 public libraries, got ${variantCounts.library}`);
 assert.equal(variantCounts['culture-hall'], 6, `expected 6 culture halls, got ${variantCounts['culture-hall']}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.

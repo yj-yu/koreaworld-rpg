@@ -1160,18 +1160,6 @@ const MEMORIAL_PEACE_SITES = [
     scale: 1.02,
     ry: -0.3,
   },
-  {
-    id: 'memorial-haenam-myeongnyang',
-    variant: 'history-memorial-hall',
-    name: '해남 우수영 명량대첩기념공원',
-    enName: 'Haenam Usuyeong Myeongnyang Victory Memorial Park',
-    gu: '전남 해남군',
-    enGu: 'Haenam, Jeonnam',
-    lat: 34.5736,
-    lon: 126.30725,
-    scale: 1.04,
-    ry: 0.45,
-  },
 ];
 
 function scaleColl(baseColl, scale) {

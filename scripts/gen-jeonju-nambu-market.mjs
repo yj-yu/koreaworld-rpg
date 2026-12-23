@@ -4,6 +4,7 @@
 // opened in 2011 on the empty upper floor. Lane width follows the gap between
 // market blocks in OpenStreetMap; facades and heights are estimated.
 import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, bar, finishModel, jitter, panel, paving, shade, startModel, stoneBase, wallFrame } from './lib/honam-kit.mjs';
+import { signText } from './lib/hangul-mesh.mjs';
 
 const b = startModel(2011), id = 'jeonju-nambu-market';
 const G = 1, A = 3, OUT = 8.8, ZF = 10, ZB = -10.2, F2 = G + 3.5, TOP = G + 6.7;
@@ -212,7 +213,7 @@ for (const s of BOTH) {
 addBox(b, -.75, .75, S0 + RISE + .32, S0 + RISE + .4, ZB + .6, ZF + .2, 0x8b9694, 0, { bottom: true });
 for (let i = 0; i < 9; i++) for (const s of BOTH) addStrut(b, [s * .55, S0 + RISE - .12, ZB + .8 + i * 2.4], [s * .55, S0 + RISE + .34, ZB + .8 + i * 2.4], .03, steel);
 
-// Gateway at the lane mouth: posts, arch and an unlettered lit board.
+// Gateway at the lane mouth: posts, arch and a lit name board.
 for (const s of BOTH) {
   addBox(b, s * 3.25 - .2, s * 3.25 + .2, G - .3, S0 + .2, ZF + .35, ZF + .75, 0x5c4a3d);
   addBox(b, s * 3.25 - .3, s * 3.25 + .3, G - .3, G + .55, ZF + .25, ZF + .85, HUE.granite);
@@ -221,6 +222,7 @@ for (const s of BOTH) {
   const f = wallFrame('front', ZF + .75);
   bar(b, f, -3.45, 3.45, S0 - 1, S0 + .22, -.4, .08, 0x5c4a3d);
   panel(b, f, -2.75, 2.75, S0 - .82, S0 + .04, .095, 0xcdbb91, GLOW);
+  signText(b, f, '전주남부시장', 0, S0 - .69, .6, { d: .115, hex: 0x33261d });
   for (const s of BOTH) { addPolyFrustum(b, { cx: s * 3.1, cz: ZF + .95, y0: S0 - 1.65, y1: S0 - 1.1, r0: .2, r1: .2, sides: 8, hex: 0xb5533c, bucket: GLOW }); addStrut(b, [s * 3.1, S0 - 1.1, ZF + .95], [s * 3.1, S0 - .9, ZF + .95], .02, dark); }
   for (let i = 0; i < 7; i++) { const x = -2.4 + i * .8, h = RISE * Math.sqrt(1 - (x / HW) ** 2) * .9; addStrut(b, [x, S0 + .2, ZF + .55], [x, S0 + h, ZF + .55], .035, 0x5c4a3d); }
 }

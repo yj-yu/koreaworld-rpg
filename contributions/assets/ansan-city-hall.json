@@ -1,0 +1,19 @@
+{
+  "id": "ansan-city-hall",
+  "kind": "landmark",
+  "name": "Ansan City Hall (안산시청)",
+  "files": [
+    "models/heroes/ansan-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8308,
+    37.322
+  ],
+  "notes": "Original Blender model of the main building. U shaped plan from public map outlines (OpenStreetMap and Overture Maps, ODbL). The long shed roof with its dark band above the front, the two stair heads, the blue metal roof in the court, the wide glass canopy, and the gables with windows only in their rear part follow Esri World Imagery, viewed only. No photo of the front could be viewed: storeys, heights, window rhythm of the other walls, doors, wall colour and lighting are estimates. The council building and the parking deck are not part of the model. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_ansan_city_hall.py."
+}

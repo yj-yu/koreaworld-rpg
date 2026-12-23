@@ -246,7 +246,7 @@ const gAt = (E, c, x, z) => c && c.low && E.groundLow ? E.groundLow(x, z) : E.gr
 export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const ch = new Array(N).fill(null), pv = new Array(N).fill(null), path = new Array(N).fill(null), nx = new Array(N).fill(null), px = new Array(N).fill(null);
   const F = () => new Float32Array(N);
-  const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F();
+  const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F(), hold = F(), tried = F(), wayT = F(), wayX = F(), wayZ = F();
   const hl = new Uint8Array(N), tp = new Uint8Array(N), hlT = new Float32Array(N), dr = new Uint8Array(N), drX = new Float32Array(N), drZ = new Float32Array(N), d = new Int8Array(N), st = new Uint8Array(N), sg = new Int16Array(N), fdir = new Int8Array(N), mate = new Int16Array(N).fill(-1), g3 = new Int16Array(N).fill(-1), gait = new Int8Array(N), sd = new Int8Array(N);
   const seed = new Uint32Array(N), arch = new Uint8Array(N), order = new Int32Array(N), okey = new Float64Array(N), inO = new Uint8Array(N), far = new Uint8Array(N), red = new Uint8Array(N), hur = new Uint8Array(N), vxS = new Float32Array(N), vzS = new Float32Array(N);
   // the comparator returns small integers only (a double result is boxed on every call)
@@ -320,7 +320,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     const g = gAt(E, c, x[i], z[i]); y[i] = yG[i] = Number.isFinite(g) ? g : (dir > 0 ? c.y0 : c.y1) ?? 0;
     yT[i] = rand() * (c.groundDelay ?? .35); st[i] = WALK; v[i] = v0[i];
     ev[i] = 5 + rand() * 40; hd[i] = hdA[i] = 0; hdT[i] = 2 + rand() * 6; sd[i] = 0; sdT[i] = 0;
-    if (px[i]) { const o = px[i]; o._cx = o._cz = o._sd = o._sdT = o._st = o._esc = undefined; }
+    if (px[i]) { const o = px[i]; o._cx = o._cz = o._sd = o._sdT = o._avT = o._avX = o._avZ = o._esc = undefined; }
   }
 
   // direction along the chain: the commute flow of the area at rush hours (E.flow(c) -> [ux, uz, bias] or null)
@@ -340,7 +340,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     // late at night in nightlife districts some people have had a few drinks: slower, a gentle sway (E.tipsy share, estimated)
     tp[i] = E.tipsy > 0 && !old && rand() < E.tipsy ? 1 : 0; if (tp[i]) v0[i] *= .8; hl[i] = 0;
     rr[i] = rand() < AMB.keepRight ? .1 + rand() * .9 : (rand() * 2 - 1) * .8;
-    mate[i] = -1; g3[i] = -1; stk[i] = lrT[i] = scT[i] = red[i] = hur[i] = 0; ph[i] = rand(); gait[i] = 1; cap[i] = 9;
+    mate[i] = -1; g3[i] = -1; stk[i] = lrT[i] = scT[i] = hold[i] = tried[i] = wayT[i] = red[i] = hur[i] = 0; ph[i] = rand(); gait[i] = 1; cap[i] = 9;
     place(i, c, t, dir, E);
     fade[i] = fadeIn && !(newView && c.kp) ? 0 : 1; fdir[i] = 1;
     arch[i] = look ? look(i, seed[i], old) : 0;
@@ -408,6 +408,10 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   }
 
   // Next way at a chain end: on along a linked chain, across a marked crossing, a hop at a dead end, or into a doorway.
+  // A pavement piece that leads back the way somebody came is only taken when there is no other (cosine of about 130 degrees).
+  const BACK = -.64;
+  // which way along a piece they come upon: on in their own direction, either way when it lies across
+  const onward = (i, B, t) => { at(B, t, 0); const a = sin(yaw[i]) * P.tx + cos(yaw[i]) * P.tz; return abs(a) > .3 ? (a > 0 ? 1 : -1) : seed[i] >>> 3 & 1 ? 1 : -1; };
   function chooseNext(i, E) {
     const c = ch[i], end = d[i] > 0 ? 1 : 0, links = (end ? c.n1 : c.n0) || [];
     let best = null, bw = 0, any = null;
@@ -424,7 +428,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       // Mostly straight on, but turns are common: weight by heading change, random per person. A busier street draws more.
       const p = B.p, j = l[1] ? p.length - 2 : 0, k = l[1] ? p.length - 4 : 2;
       const bx = p[k] - p[j], bz = p[k + 1] - p[j + 1], bl = hypot(bx, bz) || 1, dot = (tx * bx + tz * bz) / (tl * bl);
-      const w = (.35 + max(0, dot)) * (.5 + rand()) * (.6 + .4 * min(1, (B.v || .5) * classWeight(B.c)));
+      const w = (dot < BACK ? .01 : .35 + max(0, dot)) * (.5 + rand()) * (.6 + .4 * min(1, (B.v || .5) * classWeight(B.c)));
       if (w > bw) { bw = w; best = l; }
     }
     best ||= any;
@@ -433,15 +437,27 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     if (hop && hop[0]?.u && chainOk(E, hop[0])) return [hop[0], -1, !!hop[2], null, hop[1], hop[3]];
     return null;
   }
+  // Neighbouring pieces of pavement overlap at their ends by up to some metres. Somebody joins the next one beside where they are
+  // (JOIN: metres from its end that are looked at), not at its first point, which can lie behind them. e: 1 for its far end.
+  const JOIN = 9;
+  function joinAt(B, e, X, Z) {
+    const p = B.p, u = B.u, n = u.length - 1; let best = 1e9, t = e ? B.l : 0;
+    for (let k = e ? n - 1 : 0; e ? k >= 0 && B.l - u[k + 1] < JOIN : k < n && u[k] < JOIN; k += e ? -1 : 1) {
+      const ax = p[2 * k], az = p[2 * k + 1], bx = p[2 * k + 2] - ax, bz = p[2 * k + 3] - az, L2 = bx * bx + bz * bz || 1, f = max(0, min(1, ((X - ax) * bx + (Z - az) * bz) / L2));
+      const q = (ax + bx * f - X) ** 2 + (az + bz * f - Z) ** 2; if (q < best - 1e-6) { best = q; t = u[k] + (u[k + 1] - u[k]) * f; }
+    }
+    return max(0, min(B.l, e ? max(B.l - JOIN, t) : min(JOIN, t)));
+  }
   function enterChain(i, B, e, vi, sA) {
     pv[i] = ch[i]; ch[i] = B; id(B); room(B);
     if (e === -1 && sA != null) { // a square path ends on this chain at arc sA: either way along it
-      d[i] = seed[i] >>> 3 & 1 ? 1 : -1; s[i] = max(0, min(B.l, sA));
+      s[i] = max(0, min(B.l, sA)); d[i] = onward(i, B, s[i]);
     } else if (e === -1) { // hop onto vertex vi, either way
       const n = B.u.length - 1;
-      d[i] = vi <= 0 ? 1 : vi >= n ? -1 : (seed[i] & 1 ? 1 : -1); s[i] = B.u[min(n, max(0, vi))];
-    } else { d[i] = e ? -1 : 1; s[i] = e ? B.l : 0; }
+      s[i] = B.u[min(n, max(0, vi))]; d[i] = vi <= 0 ? 1 : vi >= n ? -1 : onward(i, B, s[i]);
+    } else { d[i] = e ? -1 : 1; s[i] = joinAt(B, e, x[i], z[i]); }
     sg[i] = at(B, s[i], d[i] > 0 ? 0 : B.u.length - 2);
+    lat[i] = clampLat(B, (x[i] - P.x) * -P.tz + (z[i] - P.z) * P.tx); // the same spot, counted from the new line
     latT[i] = d[i] * rr[i] * latMax(B, d[i] * rr[i]);
   }
   function startCross(i, l, E) {
@@ -564,10 +580,14 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       const l = chooseNext(i, E);
       if (!l) {
         // Dead end: a doorway or a shop when nobody watches; in view, turn back (vanishing in front of the camera looks wrong).
-        if (rand() < .6 && !seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(c, d[i] * rr[i]); stats.turned++; }
+        if (rand() < .6 && !seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(c, d[i] * rr[i]); hold[i] = 1 + rand() * 1.5; stats.turned++; }
       } else if (l[2]) {
         nx[i] = l; st[i] = WAIT; tm[i] = 0; cap[i] = 0; waitAt(i); gait[i] = 0;
-      } else enterChain(i, l[0], l[1], l[4], l[5]);
+      } else {
+        at(c, s[i], sg[i]); const hx = P.tx * d[i], hz = P.tz * d[i]; enterChain(i, l[0], l[1], l[4], l[5]);
+        // no other way than back: they stop and think first
+        at(ch[i], s[i], sg[i]); if ((P.tx * hx + P.tz * hz) * d[i] < BACK) { hold[i] = 1 + rand() * 1.5; stats.back = (stats.back || 0) + 1; }
+      }
     }
     // events: a stop by the building side on a busy street, a doorway out of sight
     if ((ev[i] -= dt) <= 0 && st[i] === WALK && mate[i] < 0) {
@@ -763,11 +783,11 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       const B = l[0]; if (l[2] || l[1] === -1 || !B?.u || !chainOk(E, B) || (B === tpv[b] && links.length > 1)) continue;
       const p = B.p, j = l[1] ? p.length - 2 : 0, k = l[1] ? p.length - 4 : 2;
       const bx = p[k] - p[j], bz = p[k + 1] - p[j + 1], bl = hypot(bx, bz) || 1, dot = (tx0 * bx + tz0 * bz) / (tl0 * bl);
-      const w = (.35 + max(0, dot)) * (.5 + rand()) * (.6 + .4 * min(1, (B.v || .5) * classWeight(B.c)));
+      const w = (dot < BACK ? .01 : .35 + max(0, dot)) * (.5 + rand()) * (.6 + .4 * min(1, (B.v || .5) * classWeight(B.c)));
       if (w > bw) { bw = w; best = l; }
     }
     if (!best) return false;
-    const B = best[0], q = tl[b] * td[b]; id(B); EE = E; room(B); tpv[b] = c; tc[b] = B; td[b] = best[1] ? -1 : 1; tsB[b] = best[1] ? B.l : 0; tg[b] = best[1] ? B.u.length - 2 : 0;
+    const B = best[0], q = tl[b] * td[b]; id(B); EE = E; room(B); tpv[b] = c; tc[b] = B; td[b] = best[1] ? -1 : 1; tsB[b] = joinAt(B, best[1], tx[b], tz[b]); tg[b] = best[1] ? B.u.length - 2 : 0; at(B, tsB[b], tg[b]);
     tl[b] = clampLat(B, q * td[b]); // the same side of travel (keeping right)
     return true;
   }
@@ -905,9 +925,20 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   // Return the time represented by this visible step for extrapolation.
   function moveOnPath(i, dl, rate, gain, dt, frames) {
     const dx = P.x - P.tz * lat[i] - x[i], dz = P.z + P.tx * lat[i] - z[i];
-    const k = gain ? gain(dt, frames, v[i], dx, dz) : min(1, dl * rate);
-    x[i] += dx * k; z[i] += dz * k;
-    return gain ? dt || 1 : dl;
+    if (gain) { const k = gain(dt, frames, v[i], dx, dz); x[i] += dx * k; z[i] += dz * k; return dt || 1; }
+    walkTo(i, dx, dz, dl, min(1, dl * rate)); return dl;
+  }
+  // A step can be no longer than legs allow: a new lane, a push by a post or the end of a slow frame is walked, not jumped.
+  // A third over the own pace plus a sidestep (estimated).
+  function walkTo(i, dx, dz, dl, k = 1) { const L = hypot(dx, dz) * k, most = (max(v[i], .3) * 1.3 + .4) * dl; if (L > most) k *= most / L; x[i] += dx * k; z[i] += dz * k; }
+  // Whoever gets nowhere (a post against their way, a knot of people) does not tremble on the spot: they stand for a moment, then
+  // go on, and if that does not help either they turn back. True while they stand.
+  function stuck(i, dl) {
+    if (hold[i] > 0) { hold[i] -= dl; if (hold[i] <= 0) { wayT[i] = 0; if (tried[i] > 0) { tried[i] = 0; d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(ch[i], d[i] * rr[i]); } else tried[i] = 5; } return hold[i] > 0; }
+    if (tried[i] > 0) tried[i] -= dl;
+    if (!wayT[i]) { wayX[i] = x[i]; wayZ[i] = z[i]; }
+    if ((wayT[i] += dl) > .7) { const got = hypot(x[i] - wayX[i], z[i] - wayZ[i]); if (v[i] > .3 && got < v[i] * wayT[i] * .35) { hold[i] = .8 + rand() * .9; stats.held = (stats.held || 0) + 1; } wayT[i] = 0; }
+    return false;
   }
   function fillWalkers(dt, E, first, fresh) {
     // spawn toward the target: everyone at the first fill, the whole cap within about 2.5 s while the place is fresh (so a slow
@@ -1007,7 +1038,14 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       fade[i] += fdir[i] * dl / (fdir[i] > 0 ? 1.4 : .9);
       if (fade[i] <= 0 && fdir[i] < 0) { free(i); continue; }
       if (fade[i] > 1) fade[i] = 1;
-      const m = mate[i];
+      const m = mate[i], alone = !(m >= 0 && mate[m] === i) && g3[i] < 0;
+      // Standing a moment (blocked, or about to turn back): alone, or with the one who leads the group.
+      const L0 = m >= 0 && m < i ? m : g3[i] >= 0 ? g3[i] : i;
+      if (st[i] === WALK && !ch[i].strideGain && (hold[i] > 0 || alone && !lod ? stuck(i, dl) : L0 !== i && hold[L0] > 0)) {
+        gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5);
+        if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
+        continue;
+      }
       if (m >= 0 && m < i && mate[m] === i && ch[m] === ch[i] && st[m] === WALK && st[i] === WALK) {
         // follower keeps beside the leader, unless stepping around somebody (sdT)
         s[i] = s[m]; d[i] = d[m]; v[i] = v[m];
@@ -1040,16 +1078,16 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
           av(o, dl * 3);
           if (o.x !== x[i] || o.z !== z[i]) {
             const mx = o.x - x[i], mz = o.z - z[i];
-            x[i] = o.x; z[i] = o.z;
             const dl = -mx * P.tz + mz * P.tx, c2 = ch[i];
-            const mg = o._pk ? 2.3 : .4; // 주차된 차를 돌아갈 때는 차 폭만큼 더 벗어날 수 있다 (carjack avoid가 표시)
+            const mg = o._pk ? 2.3 : .9; // 주차된 차를 돌아갈 때는 차 폭만큼 더 벗어날 수 있다 (carjack avoid가 표시)
             lat[i] = max(-latMax(c2, -1) - mg, min(latMax(c2, 1) + mg, lat[i] + dl)); latT[i] = clampLat(c2, lat[i]);
+            if (c2.strideGain) { x[i] = o.x; z[i] = o.z; } // elsewhere the lane has moved over and they walk there
           }
         }
         const mx = x[i] - ox, mz = z[i] - oz, ml = hypot(mx, mz);
         vxS[i] = mx / interval; vzS[i] = mz / interval;
         if (ml > 1e-4) { const ty = atan2(mx, mz), dy = turnDelta(ty - yaw[i]); yaw[i] += dy * min(1, dl * 6); }
-        gait[i] = v[i] > .12 ? 1 : 0;
+        gait[i] = v[i] > (gait[i] === 1 ? .1 : .3) ? 1 : 0; // a band between, or a pace near the limit flickers
         ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
       } else if (S === WAIT) {
         stats.wait++;

@@ -25,3 +25,15 @@ Run from the repository root with Python 3.12, DuckDB 2.0.1 and NumPy.
 python scripts/bake-population.py
 node tests/population-stream.mjs
 ```
+
+## 시작 화면의 후보 / Start screen deck
+
+시작 화면은 이 표본에서 지역과 나이의 비율대로 뽑은 성인 2,400명을 12명씩 묶은 `public/who`를 쓴다. 이름 있는 서울 시민도 서울 몫에 들어 있다. 얼굴은 게임 속 그 사람을 미리 찍은 사진이며 증명사진처럼 모자와 마스크만 벗었다. 인구 표본, 이름 있는 시민, 직업 이름이 바뀌면 묶음을, 얼굴, 머리, 옷이 바뀌면 사진을 다시 만든다.
+
+The start screen draws from 2,400 adults picked from this sample in proportion to region and age, in packs of 12 (`public/who`). The named Seoul citizens fill part of Seoul's share. Faces are photographs of the same person as in the game, without hat and mask as on an ID card. Rebuild the packs when the sample, the named citizens or job names change, and the photographs when faces, hair or clothes change.
+
+```sh
+node scripts/build-who-deck.mjs            # packs, seconds
+node scripts/build-who-deck.mjs --faces    # missing photographs, add --all for every one (run --part=0/3, 1/3 and 2/3 side by side: about 18 minutes on four cores)
+node tests/who-deck.mjs
+```

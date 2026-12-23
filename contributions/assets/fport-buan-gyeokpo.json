@@ -1,0 +1,19 @@
+{
+  "id": "fport-buan-gyeokpo",
+  "kind": "landmark",
+  "name": "Buan Gyeokpo Port (부안 격포항)",
+  "files": [
+    "models/heroes/fport-buan-gyeokpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.470552,
+    35.620917
+  ],
+  "notes": "The harbour fish market of Gyeokpo Port, Buan. Listings confirm the port, its national status since 1986, its fish market, cooperative and ferry terminal, and local catches such as webfoot octopus, cuttlefish and blue crab (https://www.ktriptips.com/kor/tourspot/128980, https://info.koreacharts.com/shiptime/64/contents.html); visitors describe a raw fish centre with many stalls and tanks (https://ph.trip.com/moments/poi-gyeokpohang-fish-market-61761400). The model stands on the largest mapped quayside hall, 72.2 by 23 m; that this hall is the market is inferred, no source gives its position. Two storeys, heights, metal gable roof, portal, awnings, colours, stall trades and the yard are estimated. The words on the signs are plain trade words and the name of the port, not real shops."
+}

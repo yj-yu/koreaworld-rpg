@@ -5,8 +5,8 @@ import { AdditiveBlending, Matrix3, NormalBlending } from 'three/webgpu';
 import { Fn, clamp, dot, max, mat3, mix, output, sRGBTransferEOTF, toneMappingExposure, vec3, vec4 } from 'three/tsl';
 
 const back = rows => { const m = new Matrix3().set(...rows).invert(); return mat3(m); };
-const fromScreen = back([1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605, -.00327, -.07276, 1.07602]);
-const toLight = back([.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777]);
+export const BACK = [[1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605, -.00327, -.07276, 1.07602], [.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777]];
+const [fromScreen, toLight] = BACK.map(back);
 
 // The curve never quite reaches white. Above .82 the light would grow without end and set off the glow around it.
 const beforeCurve = Fn(([shown]) => {
@@ -30,6 +30,8 @@ export const displayColour = (from, material) => Fn(builder => {
   const c = vec4(from || output).toVar();
   // Only the world picture gets the curve. A still in a scene of its own is already in screen colours.
   if (!builder.renderer.getMRT()) return c;
+  // A shade only takes light away. With a colour of its own it would shine on asphalt that is darker than that colour.
+  if (material.userData.shade) return vec4(0, 0, 0, cover(c, material));
   return lightOf(c.rgb, c, material);
 })();
 

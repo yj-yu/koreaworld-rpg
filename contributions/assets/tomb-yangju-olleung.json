@@ -1,0 +1,19 @@
+{
+  "id": "tomb-yangju-olleung",
+  "kind": "landmark",
+  "name": "Yangju Olleung Royal Tomb (양주 온릉)",
+  "files": [
+    "models/heroes/tomb-yangju-olleung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9513698,
+    37.719507
+  ],
+  "notes": "Original Blender model of the precinct: hall, path, stele house, bare footings of the lost guard's room and the narrow walled court at the top of the slope. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. A single mound without screen slabs or railing, sheep, tigers, table, lantern, pillars, civil guards and horses follow https://encykorea.aks.ac.kr/Article/E0038843; one pair of each beast and the red gate are estimates. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_yangju_olleung.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

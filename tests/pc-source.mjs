@@ -156,10 +156,12 @@ try {
     {sha256:'123'}].map(change=>[{...a.sites[0],...change}])]) {
     assert.throws(()=>siteChanges({...a,sites:values},d),/Invalid landmark/);
   }
-  // Same GLB bytes, changed stone. Only the two users of this image need replay.
+  // Same GLB bytes. Replacing either shared texture affects only the two users of the model.
   mkdirSync(fixture('public/models/heroes/tex'),{recursive:true});
   const name='models/heroes/wall.glb',stone='models/heroes/tex/hanyang-wall-stone.jpg';
-  const body=Buffer.from(JSON.stringify({pad:' '.repeat(512*1024),images:[{uri:'tex/hanyang-wall-stone.jpg'}]}));
+  const atlas='models/heroes/tex/bukchon-atlas.jpg';
+  const images=[{uri:'tex/hanyang-wall-stone.jpg'},{uri:'tex/bukchon-atlas.jpg'}];
+  const body=Buffer.from(JSON.stringify({pad:' '.repeat(512*1024),images}));
   const head=Buffer.alloc(20);
   head.write('glTF');head.writeUInt32LE(2,4);head.writeUInt32LE(20+body.length,8);
   head.writeUInt32LE(body.length,12);head.write('JSON',16);
@@ -169,11 +171,14 @@ try {
   place.landmarkDemY.other=7;
   write('data/world-static.json',place);
   write(stone,1);
+  write(atlas,1);
   const original=scan();
   write(stone,2);
   const revised=scan();
-  for (const before of [original,{...original,sites:undefined}])
-    assert.deepEqual(siteChanges(before,revised).rows.map(r=>[r.id,r.change]),[['north','model'],['south','model']]);
+  write(atlas,2);
+  const repainted=scan();
+  for (const [before,after] of [[original,revised],[{...original,sites:undefined},revised],[revised,repainted]])
+    assert.deepEqual(siteChanges(before,after).rows.map(r=>[r.id,r.change]),[['north','model'],['south','model']]);
   assert.throws(()=>siteChanges({...original,sites:[{...original.sites[0],images:['../x']}]},revised),/Invalid landmark/);
   // A local entrance changed elevation, but the fixed wall next to it did not.
   const terrain={template:'chunks/height_{tx}_{tz}.bin',tileSize:1000,tiles:['0,0','1,0']};

@@ -1,0 +1,19 @@
+{
+  "id": "bucheon-arts-center",
+  "kind": "landmark",
+  "name": "Bucheon Arts Center (부천아트센터)",
+  "files": [
+    "models/heroes/bucheon-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.766528,
+    37.502216
+  ],
+  "notes": "Original Blender model. Position, rotation, roof frame, the two warm coloured boxes, ribbed hall roof, rooftop plant and the grouping of the west front (wide fins, dark bay, large screen, close fins, clear corner) follow Esri World Imagery, viewed only; no map outline of the building exists yet. The outline allows for the lean of the roof in that picture. The 28.8 m height was supplied without a source and not confirmed. The hall sizes (1,445 and 304 seats) and the rectangular volume are described at https://namu.wiki/w/%EB%B6%80%EC%B2%9C%EC%95%84%ED%8A%B8%EC%84%BC%ED%84%B0. Estimated: south, east and north fronts, storeys, doors, canopy, materials and lighting. The screen is left blank. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_bucheon_arts_center.py."
+}

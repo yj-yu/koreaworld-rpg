@@ -3,6 +3,7 @@
 // composition: gate, bays, storeys and stall layout are estimates. Signs are
 // blank on purpose. Real ground is y = 1; the 6.6 m aisle stays walkable.
 import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, bar, finishModel, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+import { signText } from './lib/hangul-mesh.mjs';
 import { addBlob } from './lib/heritage-park-kit.mjs';
 import { hareubang, lavaFace } from './lib/jeju-kit.mjs';
 
@@ -85,7 +86,7 @@ for (let j = 0; j <= cells; j++) { const z = Z0 + j * (Zf - Z0) / cells;
 for (const t of [.1, .3, .5, .7, .9]) addStrut(b, pt(t, Z0, .03), pt(t, Zf, .03), .035, steel);
 for (let i = 0; i < 6; i++) { const z = Z0 + 1.4 + i * 2.5; addStrut(b, [0, E, z], [0, E - .75, z], .015, dark); addPolyFrustum(b, { cx: 0, cz: z, y0: E - 1.05, y1: E - .75, r0: .3, r1: .1, sides: 8, hex: 0x5b6163 }); addPolyFrustum(b, { cx: 0, cz: z, y0: E - 1.08, y1: E - 1.05, r0: .24, r1: .24, sides: 8, hex: 0xffe7b4, bucket: GLOW, capBot: true }); }
 
-// Entrance gate: basalt piers, a bowed steel truss and a blank illuminated sign.
+// Entrance gate: basalt piers, a bowed steel truss and an illuminated name sign.
 const gz = Z1 + 1.1, pier = wallFrame('front', gz + .62);
 for (const s of BOTH) {
   const c = s * 4.45, w = .72;
@@ -115,12 +116,12 @@ for (let i = 0; i < seg; i++) {
   if (i > 1 && i < seg - 2) addStrut(b, [u0 + .3, bow(u0, 6.45), z - .25], [u0 + .3, bow(u0, 6.2), z - .1], .02, dark);
 }
 for (const s of BOTH) { const y0 = bow(L, 6.5), y1 = bow(L, 8.05); const q = [[s * L, y0, gz + .5], [s * L, y0, gz], [s * L, y1, gz], [s * L, y1, gz + .5]]; addQuad(b, ...(s > 0 ? q : q.reverse()), 0x59646a); }
-// Pale abstract stripes stand in for lettering; three tangerines crown the sign.
-for (let i = 0; i < 6; i++) { const u = -2.55 + i * 1.02, y = bow(u, 7.02); addBox(b, u - .36, u + .36, y, y + .52, gz + .53, gz + .56, 0xd9d2bd, GLOW); }
-for (const [u, y, r] of [[-.62, 8.72, .5], [.62, 8.7, .48], [0, 8.98, .56]]) {
-  const z = gz + .3 + (u ? 0 : .2);
-  addBlob(b, { x: u, y: Math.min(y, 9.28 - r), z, rx: r, ry: r * .88, rz: r, hex: 0xc47a26, sub: 2, jit: .02, flattenBottom: 1, seed: 5 });
-  const top = Math.min(y, 9.28 - r) + r * .86;
+// The name follows the bow of the board; three tangerines crown the sign.
+signText(b, (u, y, d) => [u, bow(u, y), gz + .53 + d], '제주동문시장', 0, 6.72, .84, { bucket: GLOW });
+for (const [u, y, r] of [[-.66, 9.06, .5], [.66, 9.04, .48], [0, 9.04, .56]]) {
+  const z = gz - .12 + (u ? 0 : .2);
+  addBlob(b, { x: u, y: Math.min(y, 9.6 - r), z, rx: r, ry: r * .88, rz: r, hex: 0xc47a26, sub: 2, jit: .02, flattenBottom: 1, seed: 5 });
+  const top = Math.min(y, 9.6 - r) + r * .86;
   addStrut(b, [u, top - .03, z], [u + .03, top + .09, z], .03, 0x5b5a38);
   for (const k of BOTH) addQuad(b, [u, top + .02, z - .03], [u + k * .16, top + .05, z + .1], [u + k * .36, top + .02, z + .04], [u + k * .18, top + .06, z - .08], 0x4d6b38);
 }

@@ -193,19 +193,23 @@ export function createCarjack(g) {
   // 인스턴스 행렬을 읽어 원기둥(c)과 선분 벽(s)으로 4m 칸 색인에 넣고, 매 프레임 플레이어와 NPC를 밀어낸다.
   const SHELTER = [[-3.68, 0.68, 3.55, 0.68, 0.1], [3.55, -0.42, 3.55, 0.68, 0.08], [-3.68, -0.6, -3.68, 0.7, 0.12], [4.65, -0.45, 4.65, -0.45, 0.15]];
   const CANOPY = [[-2, -2.9, -2, 2.9, 0.1], [2, -2.9, 2, 2.9, 0.1], [-2, 2.9, 2, 2.9, 0.1]];
-  const kindOf = o => {
-    if (o.userData.cjK !== undefined) return o.userData.cjK;
-    let k = 0;
-    const n = o.name, pn = o.parent?.name || '', g = o.geometry; g.computeBoundingBox?.(); const b = g.boundingBox;
-    if (!b) k = 0;
-    else if (n === 'streetlights' || n === 'streetlights-tee' || n === 'traffic-light-poles') k = 1;
-    else if (n === 'bus-stops') k = 2;
-    else if (pn === 'chunk-streamer' && !n && b.min.y < 0 && b.max.y < 0.9 && b.max.x < 0.36 && b.max.x - b.min.x < 0.7) k = 3; // 가로수 줄기
-    else if (pn === 'seoul-metro-network' && b.max.x - b.min.x > 3.5 && b.max.z - b.min.z > 5 && b.min.y < 0) k = 4; // 출입구 캐노피
-    else if (pn === 'seoul-metro-network' && b.max.y > 3.5 && b.max.x - b.min.x < 1) k = 5; // 출입구 기둥 안내판
-    else if (!n && !pn && o.material?.type === 'MeshLambertMaterial' && b.max.y > 8 && b.max.z - b.min.z < 1.4 && b.min.y < 0) k = 1; // 전신주
-    o.userData.cjK = k; return k;
-  };
+  function classify(o) {
+    const n = o.name, pn = o.parent?.name || '';
+    if (n === 'streetlights' || n === 'streetlights-tee' || n === 'traffic-light-poles') return 1;
+    if (n === 'bus-stops') return 2;
+    // Ignore unrelated instances before reading their vertices back from the GPU.
+    const tree = !n && pn === 'chunk-streamer', metro = pn === 'seoul-metro-network';
+    const pole = !n && !pn && o.material?.type === 'MeshLambertMaterial';
+    if (!tree && !metro && !pole) return 0;
+    const g = o.geometry; g.computeBoundingBox?.(); const b = g.boundingBox;
+    if (!b) return 0;
+    if (tree && b.min.y < 0 && b.max.y < 0.9 && b.max.x < 0.36 && b.max.x - b.min.x < 0.7) return 3; // 가로수 줄기
+    if (metro && b.max.x - b.min.x > 3.5 && b.max.z - b.min.z > 5 && b.min.y < 0) return 4; // 출입구 캐노피
+    if (metro && b.max.y > 3.5 && b.max.x - b.min.x < 1) return 5; // 출입구 기둥 안내판
+    if (pole && b.max.y > 8 && b.max.z - b.min.z < 1.4 && b.min.y < 0) return 1; // 전신주
+    return 0;
+  }
+  const kindOf = o => o.userData.cjK ??= classify(o);
   const CELL = 4, grid = new Map(), obs = [];
   let obsT = 0, obsX = 1e9, obsZ = 1e9;
   const cellK = (x, z) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
@@ -282,9 +286,9 @@ export function createCarjack(g) {
         // 고른 쪽을 잠시 기억해 좌우로 흔들리지 않게 한다
         if (side) { if (a._sdT > 0) side = a._sd; else { a._sd = side; } a._sdT = 1.2; }
         else a._sdT = (a._sdT || 0) - dt;
-        if (side) { const k = (1.6 - best) * 1.3 * dt + 0.6 * dt; a.x += -fz * side * k * 2; a.z += fx * side * k * 2; }
-        // 막힘 탈출: 1초 동안 0.35m도 못 나가면 1.5초 동안 옆으로 크게 돌아간다
-        if ((a._st = (a._st || 0) + dt) > 1) { if (hypot(a.x - (a._sx ?? a.x + 9), a.z - (a._sz ?? 0)) < 0.35 && !a._esc) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._st = 0; a._sx = a.x; a._sz = a.z; }
+        if (side && !(a._esc > 0)) { const k = min(1.3, (1.6 - best) * 2.6 + 0.6) * dt; a.x += -fz * side * k; a.z += fx * side * k; }
+        // 막힘 탈출: 1초 동안 0.35m도 못 나가면 1.5초 동안 옆으로 크게 돌아간다. 필드 이름은 npc.js의 것(_st, _sx, _sz)과 겹치면 안 된다: 겹치면 잘 걷던 시민이 막힌 줄 알고 돌아선다
+        if ((a._avT = (a._avT || 0) + dt) > 1) { if (hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35 && !a._esc) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
         if (a._esc > 0) { a._esc -= dt; const k = 1.3 * dt; a.x += a._ex * a._ed * k - fx * 0.4 * k; a.z += a._ez * a._ed * k - fz * 0.4 * k; if (a._esc <= 0) a._esc = 0; }
       }
       pushProps(a, 0.3, a.y ?? P.y, 1); a._pk = _pkHit;

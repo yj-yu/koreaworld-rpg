@@ -1,0 +1,47 @@
+Recorded sounds of KO-OP (yj-yu/koreaworld-rpg): weather, water, steps, wings, vehicles
+
+These files are cut from recordings that their authors published on Freesound
+and that the FSD50K dataset (https://zenodo.org/records/4060432) redistributes.
+Each file keeps the licence of its source:
+  CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+  CC BY 3.0    https://creativecommons.org/licenses/by/3.0/
+The ElevenLabs terms in ../LICENSE.txt do not apply to this folder.
+
+File           Source on Freesound (freesound.org/s/ID)                            Author               Licence
+rain           395937  rain01.wav                                                  BlindRainGames       CC0
+wind           51033   20080322.gust.2.wav                                         dobroide             CC BY 3.0
+               392663  Ambience EXT night beach waves strong wind distant.flac     corkob               CC0
+thunder        432163  June Thunder 180601_1418 (2).wav                            toiletrolltube       CC0
+               155833  thunderclap.wav                                             heptor               CC BY 3.0
+               426860  20180422.thunder.rain.41.wav                                dobroide             CC BY 3.0
+splash         61015   Splash.wav                                                  Kayyy                CC BY 3.0
+pond_splash    404829  Water splash                                                nilbul               CC0
+puddle         249911  footsteps in a water puddle                                 hintringer           CC0
+swim           398699  Water Swirl, Small, 12.wav                                  InspectorJ           CC BY 3.0
+               398708  Water Swirl, Small, 17.wav                                  InspectorJ           CC BY 3.0
+               398712  Water Swirl, Small, 6.wav                                   InspectorJ           CC BY 3.0
+               398716  Water Swirl, Small, 2.wav                                   InspectorJ           CC BY 3.0
+fountain       168030  City Fountain 2                                             ultradust            CC BY 3.0
+water_jet      352961  WaterRunning01.wav                                          Shain_T              CC0
+shower         119145  Shower.wav                                                  esperri              CC0
+fire           394754  Fireplace.wav                                               jovanovich           CC0
+step_snow      215137  Snow Footsteps Foley 1222014.flac                           THEWULFMAN           CC BY 3.0
+step_grass     429802  Pasos Tierra.wav                                            Camilo_Vargas13      CC0
+step_wet       404472  walking on wet road.wav                                     Ethanred1            CC0
+step_walk      431902  Footsteps on concrete                                       callumgrgbrrgbrvb    CC0
+step_run       430708  Running                                                     Juandamb             CC0
+wings          7156    pigeon.wings.00.WAV                                         dobroide             CC BY 3.0
+train_electric 155113  0142 Metro_passing_through_station.wav                      bmoreno              CC BY 3.0
+train_diesel   277011  Diesel Train Pass by                                        kwahmah_02           CC BY 3.0
+jet_roar       140582  A320 engines running 111228.wav                             LG                   CC BY 3.0
+jet_idle       324311  Plane_Engine_Loop.wav                                       kgunessee            CC BY 3.0
+boat_engine    55050   ferry_boat_engine_loop.wav                                  suonidigenova        CC0
+boat_wash      76007   capemay_delawarebay_loop.wav                                NoiseCollector       CC BY 3.0
+boat_horn      261847  Staten Island Ferry Horn (Close).mp3                        nathanvladimirovich  CC0
+fan            219489  Extractor Fan 03.wav                                        JarredGibb           CC0
+
+Several sources of one sound are its numbered files in order, except "wind",
+which lays its two recordings over each other.
+Changes: mixed to mono, cut to a few seconds, high or low passed, levelled,
+faded or crossfaded into loops and encoded as MP3.
+Script: scripts/sfx/build_recorded_sounds.py

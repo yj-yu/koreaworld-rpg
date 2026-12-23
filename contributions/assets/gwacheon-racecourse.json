@@ -1,0 +1,19 @@
+{
+  "id": "gwacheon-racecourse",
+  "kind": "landmark",
+  "name": "Seoul Racecourse grandstands, Gwacheon (렛츠런파크 서울 관람대)",
+  "files": [
+    "models/heroes/gwacheon-racecourse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.013,
+    37.44744
+  ],
+  "notes": "Original Blender model of the two joined grandstands. Ground plans, position and six storeys follow the open building outlines (Overture Maps and OpenStreetMap contributors, ODbL). Namuwiki describes one connected structure of six storeys, the southern part as old as the racecourse and the northern part opened in 2002 with about 1,000 reserved seats on its top floor (https://namu.wiki/w/%EB%A0%9B%EC%B8%A0%EB%9F%B0%ED%8C%8C%ED%81%AC%20%EC%84%9C%EC%9A%B8). A visitor report gives 35,000 and 42,000 places and a fifth floor lounge with a panoramic view of the track (https://thesoulofseoul.net/?p=16001). The roofs follow a satellite picture (Esri World Imagery, viewed only): the long white ridge roof and plant deck of the south stand, the blue grey eaves, flat brown roof, green stair heads, louvres and plant decks of the north stand and the stepped white hall between them. No photograph was available: heights, sections, number of tiers and rows, glazing, entrances, facade colours and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gwacheon_racecourse.py, no copied imagery, signs or logos."
+}

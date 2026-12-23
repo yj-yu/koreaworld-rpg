@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-seongsan-lighthouse",
+  "kind": "landmark",
+  "name": "Seongsanpo Breakwater Lights (성산포항 방파제등대)",
+  "files": [
+    "models/heroes/seogwipo-seongsan-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.930664,
+    33.477007
+  ],
+  "notes": "The detached main breakwater of Seongsanpo harbour with the lights on its two heads: a red tower at the east head and a yellow one at the west head, about 582 m apart. Positions, tower height (15 m), round concrete form and colours follow the list of lights of Korea (https://ibiblio.org/lighthouse/krseog.htm). Breakwater width, height above the sea, wave wall, armour units, landing steps, gallery and lantern details are estimated."
+}

@@ -33,7 +33,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'scripts/blender'))
-from gen_ddp import Batch
+from facade_batch import Batch
 
 
 def footprint():

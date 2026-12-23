@@ -30,6 +30,7 @@ const krSigns = a => (a || []).filter(s => !NO_SEOUL_SIGN.test(s?.[4] || ''));
 //   data tests (tests/korea-stream.mjs pins the count). tests/regional-no-seoul-anywhere.mjs scans the readers and the sign word lists.
 // [BLDG-D 92] NO_GLASS [id, lat, lon, r m]: no glass curtain-wall flag inside (gpu-a shots-1215-k Daegu Seomun: the market hall at 83 m read as a glass
 //   office tower over the stalls). The flag is a bake-time hash pick (scripts/patch-korea-buildings-overture.mjs pickRoofAndGlass), not data.
+const PRECINCT_A = 1700, PRECINCT_H = 60, THATCH_A = 260;
 const NO_GLASS = [['daegu-seomun', 35.86943, 128.57991, 230], ['jeju-old', ...JEJU_OLD]];
 const krPublic = k => k && new Proxy(k, { get: (t, p) => p === 'buildChunk' ? (...a) => Promise.resolve(t.buildChunk(...a)).then(r => (r && Array.isArray(r.signs) ? { ...r, signs: krSigns(r.signs) } : r)) : t[p] });
 
@@ -623,7 +624,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   const O = manifest.origin, KB = KOREA_WORLD_BOUNDS;
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, gHex = 0, sCtx = null;
-  let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
+  let hanokXZ = [], precinctXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
   const demC = new Map(), demI = new Map(), chC = new Map(), chI = new Map(), mSet = new Set(), rSet = new Set(), xwSet = new Set(), xwSlotC = new Map(), xwSlotI = new Map(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), sgSet = new Set();
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
@@ -738,10 +739,11 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     });
     const C = at.cfg;
     if (C) {
-      const hanok = C.hanok.map(([la, lo, r]) => [...toXZ(la, lo), r * r]);
+      const hanok = C.hanok.filter(c => !c[3]).map(([la, lo, r]) => [...toXZ(la, lo), r * r]);
+      const precinct = C.hanok.filter(c => c[3]).map(([la, lo, r, kind]) => [...toXZ(la, lo), r, kind]);
       const roads = C.road.map(([re, ...a]) => [new RegExp(re), ...a]);
       const pois = C.poi.map(re => new RegExp(re)), land = C.lu.map(([re, k]) => [new RegExp(re), k]);
-      hanokXZ = hanok; urls = C.urls; roofP = C.roof;
+      hanokXZ = hanok; precinctXZ = precinct; urls = C.urls; roofP = C.roof;
       roadR = roads; poiR = pois; luR = land;
     }
     for (const region of regions) regXZ.push(region);
@@ -1810,6 +1812,20 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
           const ri = JEJU_ROOF[Mf(rnd(Mr(mx * 7), Mr(mz * 3)) * JEJU_ROOF.length) % JEJU_ROOF.length];
           b.flags = packRoofFlags(b.flags & 3, ri);
         }
+      }
+    }
+    // 절, 서원, 고택 경내(korea-atlas.json cfg.hanok 원 중 넷째 값 1, 위성사진의 기와지붕을 보고 고른 추정 구역): 전국 건물 자료엔 전각이 빌라나 상가 높이로 들어 있어
+    //   대웅전 옆에 벽돌집이 섰다. 자료의 높이도 절차적으로 고른 값(금산사 전각이 20.5 m)이라 바닥 넓이 PRECINCT_A m² 아래 건물은 단층 기와집(k 2, 먹기와 8)으로. 높이는 처마 높이를 넓이로 어림한 추정치(100 m²면 3.8 m, 900 m²면 5 m)
+    //   넷째 값 3 = 초가 마을(낙안읍성, 성읍민속마을): 넓이 THATCH_A m² 아래는 처마 2.7 ~ 3 m 초가(지붕은 public/props/hanok-roofs.js), 그보다 크면 관아 기와집
+    for (const [gx, gz, r, kind] of precinctXZ) {
+      if (Math.max(Ma(cx0 + 250 - gx), Ma(cz0 + 250 - gz)) > r + 280) continue;
+      for (const b of bCands) {
+        const P = b.pts, n = P.length; let mx = 0, mz = 0, A = 0;
+        for (let k = 0; k < n; k += 2) { mx += P[k]; mz += P[k + 1]; A += P[k] * P[(k + 3) % n] - P[(k + 2) % n] * P[k + 1]; }
+        mx /= n / 2; mz /= n / 2; A = Ma(A) / 2;
+        if ((mx - gx) ** 2 + (mz - gz) ** 2 > r * r || A > PRECINCT_A || b.h > PRECINCT_H) continue;
+        b.k = 2; b.h = Mr(Mn(b.h, 3.2 + Math.sqrt(A) * .06) * 10) * .1; b.hEst = 1; b.flags = packRoofFlags(0, 8);
+        if (kind === 3 && A < THATCH_A) { b.h = Mr((2.7 + Mn(.3, A * .003)) * 10) * .1; b.flags = packRoofFlags(0, 7); }
       }
     }
     // OSM 기독교 예배소(교회,성당) 점이 든 주거,공공 건물(전국 자료엔 종교시설이 k 4)은 종교 k 5로: 옥상 첨탑,십자가(civic-props)와 종교 외벽색. 상가(k 3) 안 교회는 상가 그대로

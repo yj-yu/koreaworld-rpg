@@ -1,377 +1,503 @@
+"""National Palace Museum of Korea (국립고궁박물관), Gyeongbokgung, Jongno-gu, Seoul.
+
+Output: public/models/heroes/national-palace-museum.glb (origin 37.576591, 126.974975, ry +0.022 rad).
+Usage (repository root):
+  python scripts/blender/gen_a71_national_palace_museum.py                  build, compress and install
+  python scripts/blender/gen_a71_national_palace_museum.py -- /tmp/x.glb    raw file for inspection
+
+Known facts
+  - The museum uses the former building of the National Museum inside Gyeongbokgung. It opened on
+    15 August 2005 and all three floors on 28 November 2007: basement, first and second floor
+    (encykorea.aks.ac.kr/Article/E0069253, mediahub.seoul.go.kr/archives/2012932).
+  - Outline: the 42-point building outline used by the earlier model (main block, north-east wing,
+    south-east entrance hall, east portico). Ground: the game height model, falling from +2.5 m in
+    the north-west to -4 m in the east. The lower floor therefore shows on the east side.
+
+Estimates (no drawing or measured photograph was available): every height, the number of bays and
+columns, window pattern, the tiled roof band round a flat roof, the raised hall in the middle, the
+stairs and the place of the sign. The outer heights follow the colliders in landmarks-meta.json.
+The sign carries the name of the museum only.
+
+Meshes: NPM_Pale_Granite (stone, metal and trim), NPM_Giwa_Dark_Slate, NPM_Bronze_Glass,
+NPM_Heritage_Warm_Glow and NPM_Gallery_Clerestory_Glow (window panes, lit after sunset).
+Textures: only the shared pictures tex/palace-atlas.jpg and tex/palace-giwa.jpg, by external uri.
 """
-scripts/blender/gen_a71_national_palace_museum.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
-
-A71 Jongno-gu National Palace Museum of Korea (국립고궁박물관, Gyeongbokgung SW Precinct, 1992 / 2005)
-(37.576591, 126.974975, ry = +0.022 rad, demY = 38.00 m, h = 23.0 m,
- replacing c_-1_-3 #249; preserves Gyeongbokgung Heungnyemun/Yeongchumun/Gwanghwamun,
- Hyoja-ro r#65, Sajik-ro, Gyeongbokgung Station, and adjacent kiosks #244/#245/#246 100%)
-Zero-JS GLB Hero Asset (`public/models/heroes/national-palace-museum.glb`, +0 B JS), paired with
-`farShapes["national-palace-museum"]` in `public/data/landmarks-meta.json`.
-
-Architecture (strictly matching the exact surveyed 42-vertex footprint of c_-1_-3 #249):
-  - Deep -4.6 m Korean dark-granite retaining skirt & monumental podium terrace (y = -4.6..+2.8 m)
-    absorbing the exact 6.4 m west-to-east grade drop (40.5 m NW to 34.1 m East) seamlessly,
-    with formal ceremonial granite front steps & stone plaza descending south toward Sajik-ro /
-    Gyeongbokgung Station (+Z = +43.0..+47.6) and east toward Heungnyemun (+X = +42.4..+44.8).
-  - Monumental Neo-Traditional Korean Royal Museum Facade (y = 2.8..16.8 m):
-    * Main exhibition hall (lx = -46.2..+38.4, lz = -36.8..+29.4), NE curatorial wing
-      (lx = +9.0..+47.2, lz = -41.8..-21.0), East ceremonial palace portico (lx = +38.4..+42.6,
-      lz = -13.6..+6.8), and projecting South-East monumental main entrance hall
-      (lx = -2.0..+30.8, lz = +29.4..+42.8), strictly preserving SW kiosks #244-#246.
-    * Tall rhythmic pale-granite colonnade porticos along the South main entrance hall, South
-      courtyard facade, and East Gyeongbokgung-facing ceremonial portico, backed by recessed
-      dark-bronze museum lobby glazing and warm heritage column uplighting.
-    * Articulated 2F pale-granite ashlar bays, carved horizontal stone stringcourses, dark-slate
-      vertical pilasters, and upper museum gallery clerestory ribbon glazing.
-  - Wide Overhanging Stepped Giwa-Inspired Cornice Roofs (y = 16.4..23.0 m):
-    * Deep charcoal-slate stepped overhanging eaves (+2.8 m projection) with crisp layered
-      cornice tiers, central raised exhibition hall hipped royal roof crown & glowing gallery
-      clerestory lantern (y = 18.8..23.0 m), plus matching stepped hipped roof crowns over the
-      projecting South-East entrance pavilion & East palace portico.
-    * Warm heritage uplighting beneath the overhanging giwa eaves & museum gallery clerestory
-      glow at night.
-
-6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. NPM_Pale_Granite            (roughness 0.62, metallic 0.06, non-emissive)
-  2. NPM_Giwa_Dark_Slate         (roughness 0.46, metallic 0.24, non-emissive)
-  3. NPM_Granite_Skirt           (roughness 0.74, metallic 0.05, non-emissive)
-  4. NPM_Bronze_Glass            (roughness 0.14, metallic 0.66, non-emissive)
-  5. NPM_Heritage_Warm_Glow      (roughness 0.20, metallic 0.08, warm heritage eave, portico & lobby glow)
-  6. NPM_Gallery_Clerestory_Glow (roughness 0.18, metallic 0.10, warm ivory museum gallery clerestory glow)
-
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a71_national_palace_museum.py
-"""
+import math
 import os
-import bpy
-import bmesh
+import sys
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "national-palace-museum.glb")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy  # noqa: E402
+import gen_palaces as gp  # noqa: E402
+from gen_hero_bugak_palgakjeong import bar, reset, rib, ridge, write_glb  # noqa: E402
+from hero_output import export_hero  # noqa: E402
 
+# Factors on the shared ashlar picture (warm grey) and plain colours of the same stone
+ASH, ASH_B, ASH_LOW = 0xd6dadf, 0xccd0d5, 0xa9afb6
+STONE, STONE_T, STONE_D = 0xbfbab0, 0xcac6bd, 0x9f9a90
+PLASTER, BRONZE, STEEL, ROOFING = 0xb3aea4, 0x2b2d2f, 0x83888b, 0x7d7c78
+PANE, PANE_UP, GLASS_C = 0x38434b, 0x414c54, 0x27323b
 
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+DECK, ROW, WALL0 = 2.8, 1.2, 3.8          # terrace level, height of two stone courses, foot of the walls
+HALL, PORCH = .4, .2                      # floors of the entrance hall and of the east portico
+SOFFIT, EAVE, OVER, RUN, RISE, FLAT = 15.6, 16.0, 2.6, 7.6, 2.9, 17.9
+PITCH = .88                               # tile rows are drawn about twice as wide as real ones to save triangles
+F0 = gp.Frame(0, 0, 0)
 
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
-
-
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
-
-
-# Authentic National Palace Museum of Korea palette: pale Korean granite + dark royal giwa slate + bronze glass
-GRANITE_PALE    = 0xdad5ca
-GRANITE_TRIM    = 0xe7e2d7
-GRANITE_WARM    = 0xc9c3b8
-GRANITE_SKIRT   = 0x67635c
-GRANITE_PLAZA   = 0xb8b2a6
-
-SLATE_GIWA      = 0x333942
-SLATE_DARK      = 0x262b33
-SLATE_RIDGE     = 0x4b535f
-
-GLASS_BRONZE    = 0x2a3a48
-GLASS_CLERE     = 0x456075
-
-DAY_HERIT_GLOW  = 0x876c4e
-DAY_CLERE_GLOW  = 0x7a766c
+WALLS = [(-45.6, 28.9), (38, 28.9), (38, -21.2), (47, -21.2), (47, -41.8), (9.2, -41.8), (9.2, -36.3), (-45.6, -36.3)]
+ROOF = [(-1.6, 42.7), (30.4, 42.7), (30.4, 28.9), (38, 28.9), (38, 6.8), (42.6, 6.8), (42.6, -13.6), (38, -13.6),
+        (38, -21.2), (47, -21.2), (47, -41.8), (9.2, -41.8), (9.2, -36.3), (-45.6, -36.3), (-45.6, 28.9), (-1.6, 28.9)]
+CROWN = (-3.8, -3.7, 26., 10.)            # raised hall in the middle: centre and half sizes
+GLASS, CLERE = gp.Acc(), gp.Acc()
 
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
+class Edge:
+    """Wall line seen from outside: s along it, d outwards."""
 
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
+    def __init__(self, a, b):
+        self.a, self.L = a, math.dist(a, b)
+        self.t = ((b[0] - a[0]) / self.L, (b[1] - a[1]) / self.L)
+        self.n = (-self.t[1], self.t[0])
 
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        x0, x1, z0, z1 = cx - hx, cx + hx, cz - hz, cz + hz
-        c0 = hex_rgb(hex_c, shade * 0.94)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        b00 = self._v((x0, y0, z0), r0); b10 = self._v((x1, y0, z0), r0)
-        b11 = self._v((x1, y0, z1), r0); b01 = self._v((x0, y0, z1), r0)
-        t00 = self._v((x0, y1, z0), r1); t10 = self._v((x1, y1, z0), r1)
-        t11 = self._v((x1, y1, z1), r1); t01 = self._v((x0, y1, z1), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
+    def p(self, s, y, d=0.):
+        return (self.a[0] + self.t[0] * s + self.n[0] * d, y, self.a[1] + self.t[1] * s + self.n[1] * d)
 
-    def hipped_roof(self, cx, cz, w_bot, d_bot, w_top, d_top, y0, y1, hex_c, shade=1.0, cap_top=True, cap_bot=True):
-        """Stepped neo-traditional hipped giwa cornice frustum with guaranteed outward normals."""
-        hxb, hzb = w_bot * 0.5, d_bot * 0.5
-        hxt, hzt = w_top * 0.5, d_top * 0.5
-        c0 = hex_rgb(hex_c, shade * 0.92)
-        c1 = hex_rgb(hex_c, shade * 1.07)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        b00 = self._v((cx - hxb, y0, cz - hzb), r0)
-        b10 = self._v((cx + hxb, y0, cz - hzb), r0)
-        b11 = self._v((cx + hxb, y0, cz + hzb), r0)
-        b01 = self._v((cx - hxb, y0, cz + hzb), r0)
-        t00 = self._v((cx - hxt, y1, cz - hzt), r1)
-        t10 = self._v((cx + hxt, y1, cz - hzt), r1)
-        t11 = self._v((cx + hxt, y1, cz + hzt), r1)
-        t01 = self._v((cx - hxt, y1, cz + hzt), r1)
-        faces = [
-            (b01, b11, t11, t01),  # south (+Z)
-            (b10, b00, t00, t10),  # north (-Z)
-            (b00, b01, t01, t00),  # west (-X)
-            (b11, b10, t10, t11),  # east (+X)
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
+    def v(self, dt=0., up=0., dn=0.):
+        return (self.t[0] * dt + self.n[0] * dn, up, self.t[1] * dt + self.n[1] * dn)
 
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        color_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-        vert_cols = [None] * len(self.bm.verts)
-        self.bm.verts.ensure_lookup_table()
-        for idx, v in enumerate(self.bm.verts):
-            vert_cols[idx] = self.vcols.get(v, (1.0, 1.0, 1.0, 1.0))
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                vi = mesh.loops[li].vertex_index
-                color_attr.data[li].color = vert_cols[vi]
-        self.bm.free()
+    def quad(self, s0, s1, y0, y1, d, col, reg=None, acc=None):
+        q = [self.p(s0, y0, d), self.p(s1, y0, d), self.p(s1, y1, d), self.p(s0, y1, d)]
+        if reg: gp.ATL.poly(q, col, reg, self.v(dn=1))
+        else: gp._wpoly(acc or gp.ATL, q, col, self.v(dn=1))
 
-        mat = bpy.data.materials.new(name=self.name)
-        mat.use_nodes = True
-        nt = mat.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        vcol = nt.nodes.new("ShaderNodeVertexColor")
-        vcol.layer_name = "Color"
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        if self.emissive_rgb is not None and self.emissive_strength > 0.0:
-            bsdf.inputs["Emission Color"].default_value = (
-                self.emissive_rgb[0], self.emissive_rgb[1], self.emissive_rgb[2], 1.0
-            )
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-        mesh.materials.append(mat)
+    def flat(self, s0, s1, d0, d1, y, col, up=1):
+        gp._wpoly(gp.ATL, [self.p(s0, y, d0), self.p(s1, y, d0), self.p(s1, y, d1), self.p(s0, y, d1)], col, (0, up, 0))
 
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
+    def side(self, s, d0, d1, y0, y1, col, g, reg=None):
+        q = [self.p(s, y0, d0), self.p(s, y0, d1), self.p(s, y1, d1), self.p(s, y1, d0)]
+        if reg: gp.ATL.poly(q, col, reg, self.v(dt=g))
+        else: gp._wpoly(gp.ATL, q, col, self.v(dt=g))
+
+    def block(self, s0, s1, y0, y1, d0, d1, col, parts='fstb'):
+        if 'f' in parts: self.quad(s0, s1, y0, y1, d1, col)
+        if 's' in parts: self.side(s0, d0, d1, y0, y1, col, -1); self.side(s1, d0, d1, y0, y1, col, 1)
+        if 't' in parts: self.flat(s0, s1, d0, d1, y1, col)
+        if 'b' in parts: self.flat(s0, s1, d0, d1, y0, col, -1)
 
 
-def build_national_palace_museum(granite, slate, skirt, glass, herit_glow, clere_glow):
-    # =========================================================================
-    # 1. DEEP -4.6 m GRANITE RETAINING SKIRT & CEREMONIAL PODIUM (y = -4.6..+2.8 m)
-    #    Absorbs the 6.4 m west-to-east grade drop (40.5 m NW -> 34.1 m East) cleanly!
-    #    Strictly preserves SW kiosks #244-#246 (lx = -40.7..-8.1, lz = +32.3..+40.5)!
-    # =========================================================================
-    y_deck = 2.8
-    # Main exhibition block skirt (lx = -46.6..+39.0, lz = -37.2..+29.8)
-    skirt.box(-3.8, -4.6, -3.7, 85.6, y_deck + 4.6, 67.0, GRANITE_SKIRT, 0.96, cap_top=True)
-    # NE curatorial wing skirt (lx = +8.8..+47.4, lz = -42.2..-20.8)
-    skirt.box(28.1, -4.6, -31.5, 38.6, y_deck + 4.6, 21.4, GRANITE_SKIRT, 0.96, cap_top=True)
-    # East ceremonial portico terrace skirt (lx = +38.4..+43.4, lz = -14.2..+7.4)
-    skirt.box(40.9, -4.6, -3.4, 5.2, y_deck + 4.6, 21.6, GRANITE_SKIRT, 0.98, cap_top=True)
-    # South-East monumental main entrance hall podium skirt (lx = -2.4..+31.2, lz = +29.4..+43.2)
-    skirt.box(14.4, -4.6, 36.3, 33.6, y_deck + 4.6, 13.8, GRANITE_SKIRT, 0.98, cap_top=True)
-
-    # Formal ceremonial stone plaza & broad descending steps on SOUTH entrance (+Z = +43.2..+47.6)
-    # (Sajik-ro / Gyeongbokgung Station Exit 5 approach; clears r#74 at lz = +51!)
-    granite.box(14.4, -4.4, 45.4, 34.8, 4.2, 4.8, GRANITE_PLAZA, 1.00, cap_top=True)
-    for si in range(6):
-        sy = y_deck - (si + 1) * 0.44
-        sz = 43.3 + si * 0.72
-        granite.box(14.4, -4.2, sz, 26.0 + si * 0.8, sy + 4.2, 0.76, GRANITE_PALE, 1.03 - si * 0.015, cap_top=True)
-    # Flanking royal granite cheek-walls / balustrades framing the ceremonial front steps
-    for sx in (-1.0, 1.0):
-        bx = 14.4 + sx * 14.8
-        granite.box(bx, -0.4, 45.2, 1.4, 3.6, 4.4, GRANITE_TRIM, 1.04, cap_top=True)
-        # Ceremonial stone lantern pedestals on the front plaza
-        granite.box(bx, -0.2, 47.2, 1.5, 1.6, 1.5, GRANITE_PALE, 1.02, cap_top=True)
-        herit_glow.box(bx, 1.4, 47.2, 0.78, 0.95, 0.78, DAY_HERIT_GLOW, 1.06, cap_top=True)
-        slate.hipped_roof(bx, 47.2, 1.45, 1.45, 0.30, 0.30, 2.35, 2.90, SLATE_GIWA, 1.04)
-
-    # Broad ceremonial east steps descending from East palace portico toward Heungnyemun (+X = +42.8..+44.8)
-    for si in range(4):
-        sy = y_deck - (si + 1) * 0.85
-        sx = 43.0 + si * 0.55
-        granite.box(sx, -4.4, -3.4, 0.60, sy + 4.4, 16.0, GRANITE_PALE, 1.02 - si * 0.02, cap_top=True)
-
-    # =========================================================================
-    # 2. MAIN NEO-TRADITIONAL EXHIBITION HALL (lx = -45.8..+38.2, lz = -36.6..+29.2)
-    # =========================================================================
-    # Carved pale-granite plinth water-table band (y = 2.8..3.8 m)
-    granite.box(-3.8, y_deck, -3.7, 84.8, 1.0, 66.4, GRANITE_TRIM, 1.04, cap_top=True)
-    # Main monumental pale-granite exhibition volume (y = 3.8..15.6 m)
-    granite.box(-3.8, 3.8, -3.7, 83.6, 11.8, 65.2, GRANITE_PALE, 1.00, cap_top=True)
-
-    # Horizontal carved granite stringcourse & dark-slate royal frieze band
-    granite.box(-3.8, 9.2, -3.7, 84.6, 0.75, 66.2, GRANITE_TRIM, 1.05, cap_top=True)
-    slate.box(-3.8, 14.8, -3.7, 84.8, 1.15, 66.4, SLATE_DARK, 0.98, cap_top=True)
-
-    # Recessed museum gallery clerestory ribbon glazing around upper wall (y = 11.4..14.2 m)
-    for sz in (-1.0, 1.0):
-        fz = -3.7 + sz * 32.68
-        glass.box(-3.8, 11.4, fz, 74.0, 2.8, 0.28, GLASS_CLERE, 1.00)
-        clere_glow.box(-3.8, 11.65, fz + sz * 0.14, 71.0, 2.2, 0.20, DAY_CLERE_GLOW, 1.04)
-    for sx in (-1.0, 1.0):
-        fx = -3.8 + sx * 41.88
-        glass.box(fx, 11.4, -3.7, 0.28, 2.8, 56.0, GLASS_CLERE, 1.00)
-        clere_glow.box(fx + sx * 0.14, 11.65, -3.7, 0.20, 2.2, 53.0, DAY_CLERE_GLOW, 1.04)
-
-    # Rhythmic tall pale-granite exterior pilasters & colonnade piers articulating West, North & South walls
-    for px in (-41.0, -32.0, -23.0, -14.0, -5.0, 4.0, 13.0, 22.0, 31.0):
-        granite.box(px, 3.8, -36.55, 1.55, 11.8, 0.85, GRANITE_TRIM, 1.03, cap_top=False)
-    for px in (-41.0, -32.0, -23.0, -14.0, -5.0):
-        granite.box(px, 3.8, 29.15, 1.65, 11.8, 1.15, GRANITE_TRIM, 1.04, cap_top=False)
-    for pz in (-30.0, -20.0, -10.0, 0.0, 10.0, 20.0):
-        granite.box(-45.85, 3.8, pz, 0.95, 11.8, 1.65, GRANITE_TRIM, 1.03, cap_top=False)
-
-    # NE Curatorial Annex Wing (lx = +9.2..+47.0, lz = -41.8..-21.2, y = 2.8..15.2 m)
-    granite.box(28.1, y_deck, -31.5, 37.8, 12.2, 20.6, GRANITE_WARM, 1.00, cap_top=True)
-    slate.hipped_roof(28.1, -31.5, 42.2, 24.8, 35.4, 18.0, 15.0, 17.6, SLATE_GIWA, 1.02)
-
-    # =========================================================================
-    # 3. PROJECTING SOUTH-EAST MONUMENTAL COLONNADE PORTICO & MAIN ENTRANCE HALL
-    #    (lx = -2.0..+30.8, lz = +29.2..+42.8, facing Sajik-ro & Gyeongbokgung Station)
-    # =========================================================================
-    # Recessed bronze-glazed grand royal museum lobby behind the tall granite colonnade
-    glass.box(14.4, y_deck, 34.4, 30.2, 11.8, 10.6, GLASS_BRONZE, 1.00, cap_top=True)
-    herit_glow.box(14.4, 3.4, 39.82, 26.8, 8.8, 0.28, DAY_HERIT_GLOW, 1.06)
-    herit_glow.box(29.62, 3.4, 34.4, 0.28, 8.8, 8.8, DAY_HERIT_GLOW, 1.04)
-    herit_glow.box(-0.82, 3.4, 34.4, 0.28, 8.8, 8.8, DAY_HERIT_GLOW, 1.04)
-
-    # Tall rhythmic monumental granite colonnade portico (8 front piers + 3 side piers each flank!)
-    for i in range(8):
-        px = -0.8 + i * (30.4 / 7.0)
-        granite.box(px, y_deck, 42.1, 1.45, 11.8, 1.55, GRANITE_TRIM, 1.05, cap_top=False)
-        granite.box(px, y_deck, 42.1, 1.95, 0.85, 2.05, GRANITE_PALE, 1.02, cap_top=True)
-    for pz in (33.5, 37.8):
-        granite.box(-0.8, y_deck, pz, 1.45, 11.8, 1.45, GRANITE_TRIM, 1.04, cap_top=False)
-        granite.box(29.6, y_deck, pz, 1.45, 11.8, 1.45, GRANITE_TRIM, 1.04, cap_top=False)
-
-    # Deep overhanging stepped giwa-inspired portico roof crowning the South-East entrance hall!
-    granite.box(14.4, 14.4, 36.0, 34.2, 1.15, 14.6, GRANITE_TRIM, 1.06, cap_top=True, cap_bot=True)
-    herit_glow.box(14.4, 14.15, 42.95, 32.8, 0.32, 0.42, DAY_HERIT_GLOW, 1.08)
-    slate.hipped_roof(14.4, 36.0, 38.6, 18.8, 32.2, 12.6, 15.5, 17.6, SLATE_GIWA, 1.03)
-    slate.hipped_roof(14.4, 36.0, 31.8, 12.2, 24.4, 6.2, 17.6, 19.6, SLATE_DARK, 1.05)
-    slate.box(14.4, 19.55, 36.0, 24.8, 0.55, 1.4, SLATE_RIDGE, 1.06, cap_top=True)
-
-    # =========================================================================
-    # 4. EAST GYEONGBOKGUNG-FACING CEREMONIAL PORTICO (lx = +38.2..+42.6, lz = -13.6..+6.8)
-    # =========================================================================
-    glass.box(38.8, y_deck, -3.4, 1.4, 11.4, 17.6, GLASS_BRONZE, 1.02, cap_top=True)
-    herit_glow.box(39.62, 3.6, -3.4, 0.28, 8.2, 15.6, DAY_HERIT_GLOW, 1.06)
-    for i in range(6):
-        pz = -12.4 + i * (18.0 / 5.0)
-        granite.box(42.0, y_deck, pz, 1.35, 11.6, 1.35, GRANITE_TRIM, 1.05, cap_top=False)
-    granite.box(40.4, 14.2, -3.4, 5.4, 1.1, 21.4, GRANITE_TRIM, 1.06, cap_top=True, cap_bot=True)
-    herit_glow.box(42.85, 13.95, -3.4, 0.36, 0.32, 20.2, DAY_HERIT_GLOW, 1.08)
-    slate.hipped_roof(40.4, -3.4, 7.6, 24.8, 4.6, 19.2, 15.3, 17.4, SLATE_GIWA, 1.04)
-
-    # =========================================================================
-    # 5. WIDE OVERHANGING STEPPED GIWA-INSPIRED MAIN ROOF & CLERESTORY LANTERN
-    #    (y = 15.9 .. 23.0 m)
-    # =========================================================================
-    # Warm heritage eave uplighting tucked cleanly under the wide overhanging giwa eaves
-    herit_glow.box(-3.8, 15.72, 29.55, 84.0, 0.32, 0.42, DAY_HERIT_GLOW, 1.06)
-    herit_glow.box(-3.8, 15.72, -36.95, 84.0, 0.32, 0.42, DAY_HERIT_GLOW, 1.04)
-    herit_glow.box(-46.15, 15.72, -3.7, 0.42, 0.32, 66.0, DAY_HERIT_GLOW, 1.04)
-    herit_glow.box(38.55, 15.72, -3.7, 0.42, 0.32, 66.0, DAY_HERIT_GLOW, 1.06)
-
-    # Tier 1 wide overhanging stepped giwa cornice roof (+3.0 m eaves!)
-    slate.hipped_roof(-3.8, -3.7, 90.4, 72.0, 81.0, 62.6, 15.95, 18.2, SLATE_GIWA, 1.02)
-    # Stepped granite roof parapet collar
-    granite.box(-3.8, 18.2, -3.7, 74.0, 0.75, 55.6, GRANITE_TRIM, 1.04, cap_top=True)
-
-    # Raised central museum gallery clerestory lantern (y = 18.95..20.7 m) glowing warmly at night!
-    glass.box(-3.8, 18.95, -3.7, 56.0, 1.75, 38.0, GLASS_CLERE, 1.04, cap_top=True)
-    clere_glow.box(-3.8, 19.15, -3.7, 56.28, 1.35, 38.28, DAY_CLERE_GLOW, 1.06, cap_top=False)
-
-    # Tier 2 upper royal hipped giwa cornice roof crowning the clerestory lantern (y = 20.6..23.0 m)
-    slate.hipped_roof(-3.8, -3.7, 61.6, 43.6, 48.0, 26.0, 20.6, 22.65, SLATE_DARK, 1.05)
-    # Monumental dark-slate Korean palace roof ridge spine (용마루, y = 22.65..23.1 m)
-    slate.box(-3.8, 22.6, -3.7, 48.8, 0.55, 2.2, SLATE_RIDGE, 1.08, cap_top=True)
+def edges(poly): return [Edge(a, b) for a, b in zip(poly, poly[1:] + poly[:1])]
 
 
-def main():
+def grown(poly, d):
+    """The same outline moved outwards by d (right angles only)."""
+    e = edges(poly)
+    return [(p[0] + d * (e[i - 1].n[0] + e[i].n[0]), p[1] + d * (e[i - 1].n[1] + e[i].n[1])) for i, p in enumerate(poly)]
+
+
+def ashlar(s0, s1, k): return [gp.uvr('ashlar', s / 4.6 + k * .37, v) for s, v in ((s0, .06), (s1, .06), (s1, .97), (s0, .97))]
+def shaft(y0, y1, k=0.): return [gp.uvr('ashlar', y / 4.6 + k, v) for y, v in ((y0, .58), (y0, .96), (y1, .96), (y1, .58))]
+
+
+def masonry(e, y0, rows, holes=(), s0=0., s1=None, cols=(ASH, ASH_B)):
+    """Coursed granite with openings (s0, s1, row0, row1)."""
+    s1 = e.L if s1 is None else s1
+    for r in range(rows):
+        cuts, s = [], s0
+        for h in sorted(holes):
+            if h[2] <= r < h[3]:
+                cuts.append((s, h[0]))
+                s = h[1]
+        for a, b in cuts + [(s, s1)]:
+            if b - a > .01: e.quad(a, b, y0 + ROW * r, y0 + ROW * (r + 1), 0, cols[r % 2], ashlar(a, b, r))
+
+
+def window(e, s0, s1, y0, y1, acc, col, deep=.38, bays=3, bars=(.7,), sill=True):
+    """Pane set back in the stone, with frame, mullions and transoms."""
+    for s, g in ((s0, 1), (s1, -1)): e.side(s, -deep, 0, y0, y1, STONE_D, g)
+    e.flat(s0, s1, -deep, 0, y1, STONE_D, -1)
+    if sill: e.block(s0 - .1, s1 + .1, y0 - .16, y0 + .02, -deep, .1, STONE_T, 'ft')
+    else: e.flat(s0, s1, -deep, 0, y0, STONE_D)
+    e.quad(s0, s1, y0, y1, -deep, col, acc=acc)
+    for i in range(bays + 1):
+        s, w = s0 + (s1 - s0) * i / bays, .05
+        a, b = max(s0, s - w), min(s1, s + w)
+        e.quad(a, b, y0, y1, .09 - deep, BRONZE)
+        if i: e.side(a, -deep, .09 - deep, y0, y1, BRONZE, -1)
+        if i < bays: e.side(b, -deep, .09 - deep, y0, y1, BRONZE, 1)
+    for y in [y0 + .05, y1 - .05] + [y0 + (y1 - y0) * f for f in bars]:
+        e.block(s0, s1, y - .05, y + .05, -deep, .08 - deep, BRONZE, 'ft')
+
+
+def facade(a, b, bays, lower):
+    """One wall between two corners: piers, panels or windows below, gallery windows above."""
+    e, holes = Edge(a, b), []
+    w = e.L / bays
+    half = min(1.6, w / 2 - .85)
+    for i in range(bays):
+        c = w * (i + .5)
+        holes += [(c - half, c + half, 1, 4), (c - half, c + half, 6, 8)]
+    masonry(e, WALL0, 9, holes)
+    for s0, s1, r0, r1 in holes:
+        y0, y1 = WALL0 + ROW * r0, WALL0 + ROW * r1
+        if r0 == 6: window(e, s0, s1, y0, y1, CLERE, PANE_UP, bays=2, bars=())
+        elif lower: window(e, s0, s1, y0, y1, GLASS, GLASS_C, bars=(.72,))
+        else:                                                    # sunk stone panel
+            for s, g in ((s0, 1), (s1, -1)): e.side(s, -.16, 0, y0, y1, STONE_D, g)
+            e.flat(s0, s1, -.16, 0, y1, STONE_D, -1)
+            e.flat(s0, s1, -.16, 0, y0, STONE_T)
+            for r in range(r0, r1): e.quad(s0, s1, WALL0 + ROW * r, WALL0 + ROW * (r + 1), -.16, 0xc4c6c8, ashlar(s0, s1, r + .4))
+    for i in range(bays + 1):                                    # piers
+        c = min(e.L - .45, max(.45, w * i))
+        e.quad(c - .45, c + .45, DECK + .9, 14.7, .42, ASH, shaft(DECK + .9, 14.7, i * .3))
+        for s, g in ((c - .45, -1), (c + .45, 1)): e.side(s, 0, .42, DECK + .9, 14.7, ASH_B, g, shaft(DECK + .9, 14.7, i * .3))
+        e.block(c - .55, c + .55, DECK, DECK + .9, 0, .54, STONE_T, 'fst')
+        e.block(c - .55, c + .55, 14.3, 14.7, 0, .54, STONE_T, 'fsb')
+
+
+def course(poly, y0, y1, d0, d1, col, parts='ftb'):
+    """Moulding all round an outline."""
+    a, b = grown(poly, d0), grown(poly, d1)
+    for i, e in enumerate(edges(b)):
+        j = (i + 1) % len(b)
+        if 'f' in parts: e.quad(0, e.L, y0, y1, 0, col)
+        for on, y, up in (('t', y1, 1), ('b', y0, -1)):
+            if on in parts: gp._wpoly(gp.ATL, [(p[0], y, p[1]) for p in (a[i], a[j], b[j], b[i])], col, (0, up, 0))
+
+
+# ------------------------------------------------------------------------------------------- roofs
+def tiled_band(poly, over, run, rise, y0, up, soffit, wall_y, rafters, segs=2, span=None, tile_ends=True):
+    """Tiled slope round an outline, with hips, valleys, curved eaves, soffit and rows of convex tiles."""
+    span = span or run
+    eave = grown(poly, over)
+    E = edges(eave)
+    n = len(E)
+    convex = [E[i - 1].t[0] * E[i].t[1] - E[i - 1].t[1] * E[i].t[0] < 0 for i in range(n)]
+    prof = lambda d: rise * (.6 * d / span + .4 * (d / span) ** 2)
+
+    def P(i, s, d):
+        e = E[i]
+        a, b = (d if convex[i] else -d), e.L - (d if convex[(i + 1) % n] else -d)
+        y, reach = y0 + prof(d), min(9., e.L / 2)
+        for on, dist in ((convex[i], s - a), (convex[(i + 1) % n], b - s)):
+            if on: y += up * max(0., 1 - max(0., dist) / reach) ** 2.4 * max(0., 1 - d / run) ** 2
+        return e.p(s, y, -d)
+
+    for i, e in enumerate(E):
+        k = (i + 1) % n
+        lo, hi = (lambda d: d if convex[i] else -d), (lambda d: e.L - (d if convex[k] else -d))
+        cut = sorted(set([0., 1.] + ([min(.45, q / e.L) for q in (1.6, 4.2, 9.)] if convex[i] else []) + ([1 - min(.45, q / e.L) for q in (1.6, 4.2, 9.)] if convex[k] else [])))
+        for j in range(segs):
+            d0, d1 = run * j / segs, run * (j + 1) / segs
+            for f, g in zip(cut, cut[1:]):
+                q = [(lo(d) + (hi(d) - lo(d)) * h, d) for h, d in ((f, d0), (g, d0), (g, d1), (f, d1))]
+                gp.GIWA.poly([P(i, *c) for c in q], gp.C_GIWA, [(s / (4 * PITCH), d * 1.08 / 2.1) for s, d in q], e.v(up=3, dn=1), smooth=True)
+        # eave edge and soffit
+        wall = edges(poly)[i]
+        for f, g in zip(cut, cut[1:]):
+            A, B = P(i, f * e.L, 0), P(i, g * e.L, 0)
+            down = lambda p, h: (p[0], p[1] - h, p[2])
+            u = [(h * e.L / (PITCH / 2) - .5) / 16 for h in (f, g)]
+            if tile_ends:
+                gp.ATL.poly([down(A, .22), down(B, .22), down(B, -.05), down(A, -.05)], gp.C_WHITE,
+                            [gp.uvr('tileend', u[0], 0), gp.uvr('tileend', u[1], 0), gp.uvr('tileend', u[1], 1), gp.uvr('tileend', u[0], 1)], e.v(dn=1))
+            back = lambda h, y: (lambda p: (p[0], P(i, h * e.L, 0)[1] - y, p[2]))(e.p(h * e.L, 0, -.16))
+            gp._wpoly(gp.ATL, [down(A, .22), down(B, .22), back(g, .22), back(f, .22)], STONE_D, (0, -1, 0))
+            gp._wpoly(gp.ATL, [back(f, .42), back(g, .42), back(g, .22), back(f, .22)], STONE_T, e.v(dn=1))
+            a, b = wall.p(f * wall.L, wall_y), wall.p(g * wall.L, wall_y)
+            gp._wpoly(gp.ATL, [back(f, .42), back(g, .42), b, a], PLASTER, (0, -1, 0))
+        m = round(wall.L / rafters)
+        for j in range(m):                                       # concrete rafters under the eave
+            s = wall.L * (j + .5) / m
+            f = s / wall.L * e.L
+            o = P(i, f, 0)
+            q = e.p(f, 0, -.2)
+            bar(wall.p(s, wall_y + .02), (q[0], o[1] - .4, q[2]), .24, .2, STONE_T, 'bse')
+        # rows of convex tiles between the hips and valleys
+        q = 0 if convex[i] else -int(run / PITCH)
+        while True:
+            s = (q + .5) * PITCH
+            q += 1
+            if s > e.L + (0 if convex[k] else run): break
+            d0 = max(0., 0. if convex[i] else -s, 0. if convex[k] else s - e.L)
+            d1 = min(run, s if convex[i] else run, e.L - s if convex[k] else run)
+            if d1 - d0 < .5: continue
+            steps = 2 if d1 - d0 > run * .45 else 1
+            rib([P(i, s, d0 + (d1 - d0) * j / steps) for j in range(steps + 1)], (e.t[0], 0, e.t[1]), .38, .17)
+    for i in range(n):                                           # hips, and trough tiles in the valleys
+        path = [P(i, run * j / segs if convex[i] else -run * j / segs, run * j / segs) for j in range(segs + 1)]
+        if convex[i]: ridge(path, .2, .42)
+        else: ridge([(p[0], p[1] - .02, p[2]) for p in path], .22, .07, 0x4a4e52, 0x4a4e52)
+    return grown(eave, -run), y0 + prof(run)
+
+
+def roofs():
+    inner, y = tiled_band(ROOF, OVER, RUN, RISE, EAVE, .5, SOFFIT, SOFFIT + .02, 2.9)
+    for e in edges(inner):
+        ridge([e.p(-.1, y), e.p(e.L / 2, y), e.p(e.L + .1, y)], .26, .55)
+        gp._wpoly(gp.ATL, [e.p(0, FLAT, -.2), e.p(e.L, FLAT, -.2), e.p(e.L, y, -.2), e.p(0, y, -.2)], PLASTER, e.v(dn=-1))
+    gp._wpoly(gp.ATL, [(x, FLAT, z) for x, z in grown(inner, -.1)], ROOFING, (0, 1, 0))
+    # raised hall with a band of windows and a hipped and gabled roof
+    cx, cz, a, b = CROWN
+    box = [(cx - a, cz + b), (cx + a, cz + b), (cx + a, cz - b), (cx - a, cz - b)]
+    for e in edges(box):
+        e.quad(0, e.L, FLAT, 18.25, .1, STONE)
+        e.flat(0, e.L, 0, .1, 18.25, STONE_T)
+        e.quad(0, e.L, 18.25, 19.1, 0, PANE_UP, acc=CLERE)
+        e.quad(0, e.L, 19.1, 19.3, .08, STONE_T)
+        m = round(e.L / 3.4)
+        for i in range(m + 1): e.block(e.L * i / m - .09, e.L * i / m + .09, 18.25, 19.1, 0, .08, BRONZE if 0 < i < m else STONE, 'fs')
+    half = b + 2.5
+    y0 = 19.6
+    inner, y = tiled_band(box, 2.5, 8.6, 3.6, y0, .45, 19.3, 19.3, 3.4, span=half)
+    peak = y0 + 3.6
+    gx = a + 2.5 - 8.6
+    for sg in (1, -1):                                           # upper slopes above the gables
+        z0 = half - 8.6
+        q = [(cx - gx * sg, y, cz + sg * z0), (cx + gx * sg, y, cz + sg * z0), (cx + gx * sg, peak, cz), (cx - gx * sg, peak, cz)]
+        gp.GIWA.poly(q, gp.C_GIWA, [(0, 4.4), (2 * gx / (4 * PITCH), 4.4), (2 * gx / (4 * PITCH), 6.4), (0, 6.4)], (0, 3, sg))
+        for j in range(int(2 * gx / PITCH)):
+            x = cx - gx + (j + .5) * PITCH
+            rib([(x, y, cz + sg * z0), (x, peak, cz)], (1, 0, 0), .38, .17)
+        g = sg * (gx - .5)
+        gp.ATL.poly([(cx + g, y - .3, cz - z0), (cx + g, y - .3, cz + z0), (cx + g, peak - .05, cz)], ASH_B,
+                    [gp.uvr('ashlar', 0, .06), gp.uvr('ashlar', 1.6, .06), gp.uvr('ashlar', .8, .97)], (sg, 0, 0))
+        for s in (1, -1): ridge([(cx + sg * gx, y, cz + s * z0), (cx + sg * gx, (y + peak) / 2, cz + s * z0 / 2), (cx + sg * gx, peak, cz)], .2, .4)
+    ridge([(cx - gx - .3, peak + .12, cz), (cx - gx + 2, peak, cz), (cx + gx - 2, peak, cz), (cx + gx + .3, peak + .12, cz)], .32, .6)
+    # plant on the flat roof
+    for x, z, w, d, h in ((-32, 20, 5, 3, 1.3), (-32, -26, 6, 3, 1.2), (28, -28, 5, 3.4, 1.2), (24, 18, 3, 3, 1.1)):
+        gp.box(F0, x - w / 2, x + w / 2, z - d / 2, z + d / 2, FLAT, FLAT + h, STEEL, topcol=0x6d7173)
+        for i in range(4): gp.box(F0, x - w / 2 + .4, x + w / 2 - .4, z + d / 2, z + d / 2 + .05, FLAT + .25 + .22 * i, FLAT + .35 + .22 * i, BRONZE)
+    for x in (-24, -8, 8):
+        gp.box(F0, x - 3, x + 3, 13, 16, FLAT, FLAT + .4, STONE, topcol=GLASS_C)
+
+
+# ------------------------------------------------------------------------------------- base and walls
+def terrace():
+    low = -4.6
+    for i, e in enumerate(edges(grown(WALLS, .4))):
+        holes = []
+        if i == 1:                                               # the lower floor looks out where the ground falls away
+            holes = [(2.6 + 4.4 * j, 4.9 + 4.4 * j, 2, 4) for j in range(4)]
+        masonry(e, low, 6, holes, cols=(ASH_LOW, 0xa1a7ae))
+        for s0, s1, r0, r1 in holes: window(e, s0, s1, low + ROW * r0, low + ROW * r1, GLASS, GLASS_C, bays=2, bars=())
+    course(WALLS, 2.6, DECK, 0, .5, STONE_T)
+    course(WALLS, DECK, WALL0, 0, .2, STONE, 'ft')
+    course(WALLS, 9.0, 9.45, 0, .24, STONE_T)
+    course(WALLS, 14.6, 15.1, 0, .16, STONE_T)
+    course(WALLS, 15.1, SOFFIT + .1, 0, .3, STONE, 'fb')
+
+
+def walls():
+    for a, b, bays, lower in (
+            ((-45.6, 28.9), (-1.6, 28.9), 10, True), ((30.4, 28.9), (38, 28.9), 2, True), ((38, 28.9), (38, 6.8), 5, True),
+            ((38, -13.6), (38, -21.2), 2, False), ((38, -21.2), (47, -21.2), 2, True), ((47, -21.2), (47, -41.8), 5, False),
+            ((47, -41.8), (9.2, -41.8), 9, False), ((9.2, -41.8), (9.2, -36.3), 1, False), ((9.2, -36.3), (-45.6, -36.3), 12, False),
+            ((-45.6, -36.3), (-45.6, 28.9), 14, False)):
+        facade(a, b, bays, lower)
+    for a, b in (((-1.6, 28.9), (1.2, 28.9)), ((27.6, 28.9), (30.4, 28.9)), ((38, 6.8), (38, 5.6)), ((38, -12.4), (38, -13.6))):
+        masonry(Edge(a, b), WALL0, 9)
+
+
+def pier(x, z, y0, y1, r):
+    """Square granite column with a base, joints and a stepped capital."""
+    gp.box(F0, x - r - .22, x + r + .22, z - r - .22, z + r + .22, y0, y0 + .35, STONE_T)
+    gp.box(F0, x - r - .1, x + r + .1, z - r - .1, z + r + .1, y0 + .35, y0 + .6, STONE)
+    for e in edges([(x - r, z + r), (x + r, z + r), (x + r, z - r), (x - r, z - r)]):
+        e.quad(0, e.L, y0 + .6, y1 - .6, 0, ASH, shaft(y0 + .6, y1 - .6, x * .13 + z * .07))
+    for a, b, k in ((.6, .32, .1), (.32, 0, .24)):
+        gp.box(F0, x - r - k, x + r + k, z - r - k, z + r + k, y1 - a, y1 - b, STONE_T, top=False, bottom=True)
+
+
+def curtain(e, y0, y1, bays, doors=()):
+    """Glazed front in storeys: lit panes at the floors people use, dark glass and a spandrel between."""
+    lv = [y0, y0 + 3., y0 + 3.7, y0 + 7.2, y0 + 8.1, y0 + 11.4, y1]
+    for k, (a, b) in enumerate(zip(lv, lv[1:])):
+        if k == 3: e.block(0, e.L, a, b, 0, .06, 0x4a4d4e, 'ft')
+        elif k in (1, 5): e.quad(0, e.L, a, b, 0, GLASS_C, acc=GLASS)
+        else: e.quad(0, e.L, a, b, 0, PANE, acc=gp.GLOW)
+    for i in range(bays + 1):
+        s = e.L * i / bays
+        e.block(s - .09, s + .09, y0, y1, 0, .24, BRONZE, 'fs')
+        if i < bays:
+            for f in ((1 / 3, 2 / 3) if i not in doors else ()):
+                e.block(s + e.L / bays * f - .035, s + e.L / bays * f + .035, y0, y1, 0, .12, BRONZE, 'fs')
+    for y in lv[1:-1] + [y0 + 5.4, y0 + 9.7]: e.block(0, e.L, y - .06, y + .06, 0, .14, BRONZE, 'ftb')
+    e.block(0, e.L, y0, y0 + .14, 0, .14, BRONZE, 'ft')
+    for i in doors:                                              # pairs of glass doors with pull handles
+        a, b = e.L * i / bays + .09, e.L * (i + 1) / bays - .09
+        c = (a + b) / 2
+        e.block(c - .03, c + .03, y0 + 3, y1, 0, .12, BRONZE, 'fs')
+        for s in (a + .7, c, b - .7): e.block(s - .05, s + .05, y0, y0 + 2.94, 0, .13, STEEL, 'fs')
+        e.block(a + .7, b - .7, y0 + 2.3, y0 + 2.4, 0, .12, STEEL, 'ftb')
+        for s in (c - .2, c + .2): e.block(s - .025, s + .025, y0 + .85, y0 + 1.6, .1, .2, 0xaab0b2, 'fstb')
+
+
+def lintel(poly_edge, s0, s1, y0, y1, thick):
+    """Stone beam over a colonnade, with an inner face."""
+    e = poly_edge
+    for k in range(2):
+        a, b = y0 + (y1 - y0) * k / 2, y0 + (y1 - y0) * (k + 1) / 2
+        e.quad(s0, s1, a, b, 0, STONE_T if k else STONE)
+    e.block(s0, s1, y0 + .62, y0 + .74, 0, .06, STONE_T, 'ftb')
+    gp._wpoly(gp.ATL, [e.p(s0, y0, -thick), e.p(s1, y0, -thick), e.p(s1, y1, -thick), e.p(s0, y1, -thick)], STONE, e.v(dn=-1))
+    e.flat(s0, s1, -thick, 0, y0, STONE_D, -1)
+
+
+def railing(a, b, step=1.5):
+    """Steel railing between two points on the ground."""
+    up = lambda p, h: (p[0], p[1] + h, p[2])
+    for h in (1.05, .7, .38): bar(up(a, h), up(b, h), .05, .05, STEEL, 'tbs')
+    n = max(1, round(math.dist(a, b) / step))
+    for i in range(n + 1):
+        x, y, z = (p + (q - p) * i / n for p, q in zip(a, b))
+        gp.box(F0, x - .03, x + .03, z - .03, z + .03, y, y + 1.02, STEEL, top=False)
+
+
+def lettering(text, x, y, z, size):
+    curve = bpy.data.curves.new('Name', 'FONT')                  # the built-in font falls back to a Korean face
+    curve.body, curve.size, curve.align_x, curve.resolution_u, curve.offset = text, size, 'CENTER', 1, .018 * size
+    curve.space_character = 1.08
+    ob = bpy.data.objects.new('Name', curve)
+    bpy.context.scene.collection.objects.link(ob)
+    me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    me.calc_loop_triangles()
+    P = [v.co for v in me.vertices]
+    for t in me.loop_triangles: gp._wpoly(gp.ATL, [(x + P[i][0], y + P[i][1], z) for i in t.vertices], 0x35322e, (0, 0, 1))
+    print('lettering', len(me.loop_triangles))
+    bpy.data.objects.remove(ob)
+
+
+def paving(x0, x1, z0, z1, y, step):
+    nx, nz = max(1, round((x1 - x0) / step)), max(1, round((z1 - z0) / step))
+    for i in range(nx):
+        for j in range(nz):
+            gp._wpoly(gp.ATL, [(x0 + (x1 - x0) * a / nx, y, z0 + (z1 - z0) * b / nz) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))],
+                      (0xa9a59c, 0xb1ada4)[(i + j) % 2], (0, 1, 0))
+
+
+def entrance_hall():
+    y = HALL
+    base = [(-2.2, 43.2), (31, 43.2), (31, 29.2), (-2.2, 29.2)]
+    for i, e in enumerate(edges(base)):
+        if i == 2: continue
+        masonry(e, y - .2 - 4 * ROW, 4, cols=(ASH_LOW, 0xa1a7ae))
+        e.block(0, e.L, y - .2, y, -.3, .06, STONE_T, 'fb')
+    paving(-2.26, 31.06, 29.2, 43.26, y, 4.2)
+    for i in range(8): pier(-.75 + 4.329 * i, 41.9, y, 14.2, .62)
+    for z in (37.6, 33.3):
+        for x in (-.75, 29.55): pier(x, z, y, 14.2, .62)
+    for a, b in (((-1.6, 28.9), (-1.6, 42.7)), ((-1.6, 42.7), (30.4, 42.7)), ((30.4, 42.7), (30.4, 28.9))):
+        e = Edge(a, b)
+        lintel(e, 0, e.L, 14.2, SOFFIT + .1, 1.6)
+    gp._wpoly(gp.ATL, [(-1.6, 14.9, 28.9), (30.4, 14.9, 28.9), (30.4, 14.9, 42.7), (-1.6, 14.9, 42.7)], PLASTER, (0, -1, 0))
+    curtain(Edge((1.2, 39.2), (27.6, 39.2)), y, 14.9, 7, doors=(2, 3, 4))
+    for a, b in (((1.2, 28.9), (1.2, 39.2)), ((27.6, 39.2), (27.6, 28.9))): curtain(Edge(a, b), y, 14.9, 3)
+    e = Edge((8.6, 39.2), (20.2, 39.2))                          # canopy over the doors
+    e.block(0, e.L, y + 3.2, y + 3.5, 0, 1.9, 0x54585a)
+    gp.GLOW.poly([e.p(.4, y + 3.19, .3), e.p(e.L - .4, y + 3.19, .3), e.p(e.L - .4, y + 3.19, .5), e.p(.4, y + 3.19, .5)], 0xb9ad96, None, (0, -1, 0))
+    lettering('국립고궁박물관', 14.4, 14.98, 42.79, .62)
+    # wide steps down to the south court, cheek walls with lanterns, two hand rails
+    n, rise, go = 15, .16, .315
+    for i in range(n):
+        z, h = 43.26 + go * i, y - rise * i
+        gp._wpoly(gp.ATL, [(0, h - rise, z), (28.8, h - rise, z), (28.8, h, z), (0, h, z)], STONE_D, (0, 0, 1))
+        if i < n - 1: gp._wpoly(gp.ATL, [(0, h - rise, z), (28.8, h - rise, z), (28.8, h - rise, z + go), (0, h - rise, z + go)], STONE_T, (0, 1, 0))
+    for x0, x1 in ((-1.4, 0), (28.8, 30.2)):
+        prof = [(43.2, y + .5), (43.8, y + .5), (46.6, -.85), (47.9, -.85), (47.9, -4.2), (43.2, -4.2)]
+        for x, g in ((x0, -1), (x1, 1)): gp._wpoly(gp.ATL, [(x, h, z) for z, h in prof], STONE, (g, 0, 0))
+        for (za, ya), (zb, yb) in zip(prof[:4], prof[1:5]):
+            gp._wpoly(gp.ATL, [(x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb)], STONE_T if yb > -2 else STONE, (0, zb - za + .001, ya - yb))
+        F = gp.Frame((x0 + x1) / 2, 47.25, 0)
+        gp.taper(F, 0, 0, -.85, -.6, .5, .5, .42, .42, STONE_T)
+        gp.taper(F, 0, 0, -.6, .35, .2, .2, .16, .16, STONE, top=False)
+        gp.taper(F, 0, 0, .35, .5, .2, .2, .42, .42, STONE_T)
+        for i, e in enumerate(edges([(-.27, .27), (.27, .27), (.27, -.27), (-.27, -.27)])):
+            gp.GLOW.poly([F.p(p[0], p[1], p[2]) for p in (e.p(0, .5), e.p(e.L, .5), e.p(e.L, 1.05), e.p(0, 1.05))], 0xb9ad96, None, e.v(dn=1))
+            for s in (0, e.L): gp.box(F, e.p(s, 0)[0] - .04, e.p(s, 0)[0] + .04, e.p(s, 0)[2] - .04, e.p(s, 0)[2] + .04, .5, 1.05, STONE_D, top=False)
+        gp.taper(F, 0, 0, 1.05, 1.15, .4, .4, .55, .55, STONE_T, top=False)
+        gp.taper(F, 0, 0, 1.15, 1.5, .55, .55, .1, .1, 0x565b5f)
+    for x in (9.6, 19.2): railing((x, y - rise, 43.4), (x, y - rise * n + .05, 43.2 + go * n), 1.6)
+
+
+def east_portico():
+    y = PORCH
+    base = [(38.4, 7.4), (43.2, 7.4), (43.2, -14.2), (38.4, -14.2)]
+    for i, e in enumerate(edges(base)[:3]):
+        masonry(e, y - .2 - 4 * ROW, 4, cols=(ASH_LOW, 0xa1a7ae))
+        e.block(0, e.L, y - .2, y, -.3, .06, STONE_T, 'fb')
+    paving(38.4, 43.26, -14.26, 7.46, y, 2.7)
+    for i in range(6): pier(41.9, -12.85 + 3.78 * i, y, 14.2, .56)
+    for a, b in (((38, 6.8), (42.6, 6.8)), ((42.6, 6.8), (42.6, -13.6)), ((42.6, -13.6), (38, -13.6))):
+        e = Edge(a, b)
+        lintel(e, 0, e.L, 14.2, SOFFIT + .1, 1.4)
+    gp._wpoly(gp.ATL, [(38, 14.9, -13.6), (42.6, 14.9, -13.6), (42.6, 14.9, 6.8), (38, 14.9, 6.8)], PLASTER, (0, -1, 0))
+    curtain(Edge((39.4, 5.6), (39.4, -12.4)), y, 14.9, 5, doors=(2,))
+    for a, b in (((38, 5.6), (39.4, 5.6)), ((39.4, -12.4), (38, -12.4))): curtain(Edge(a, b), y, 14.9, 1)
+    # double flight along the terrace down to the palace side
+    x0, x1, mid, land, n, go = 43.26, 45.1, -3.4, 1.4, 24, .29
+    rise = 3.95 / n
+    gp.box(F0, x0, x1, mid - land, mid + land, -4.6, y, STONE, topcol=STONE_T, sides=(0, 0, 0, 0))
+    for sg in (1, -1):
+        for i in range(n):
+            z, h = mid + sg * (land + go * i), y - rise * i
+            gp._wpoly(gp.ATL, [(x0, h - rise, z), (x1, h - rise, z), (x1, h, z), (x0, h, z)], STONE_D, (0, 0, sg))
+            gp._wpoly(gp.ATL, [(x0, h - rise, z), (x1, h - rise, z), (x1, h - rise, z + sg * go), (x0, h - rise, z + sg * go)], STONE_T, (0, 1, 0))
+        end = mid + sg * (land + go * n)
+        run = [(mid, y + 1.), (mid + sg * land, y + 1.), (end, y - rise * n + 1.)]
+        for k in range(5):                                       # outer parapet in level courses
+            lo, hi = -4.6 + ROW * k, min(y + 1, -4.6 + ROW * (k + 1))
+            q = [(mid, -4.6), (end, -4.6)] + [run[2], run[1], run[0]]
+            for lim, g in ((lo, 1), (hi, -1)):
+                keep = []
+                for a, b in zip(q, q[1:] + q[:1]):
+                    ia, ib = (a[1] - lim) * g >= 0, (b[1] - lim) * g >= 0
+                    if ia: keep.append(a)
+                    if ia != ib: keep.append((a[0] + (b[0] - a[0]) * (lim - a[1]) / (b[1] - a[1]), lim))
+                q = keep
+            if len(q) < 3: continue
+            uv = [gp.uvr('ashlar', z / 4.6 + k * .37, .06 + .91 * (h - lo) / ROW) for z, h in q]
+            for x, g in ((x1, -1), (x1 + .22, 1)): gp.ATL.poly([(x, h, z) for z, h in q], (ASH, ASH_B)[k % 2], uv, (g, 0, 0))
+        for (za, ya), (zb, yb) in zip(run, run[1:]):
+            bar((x1 + .11, ya + .12, za), (x1 + .11, yb + .12, zb), .34, .14, STONE_T, 'tbs')
+        gp._wpoly(gp.ATL, [(x1, -4.6, end), (x1 + .22, -4.6, end), (x1 + .22, y - rise * n + 1, end), (x1, y - rise * n + 1, end)], STONE, (0, 0, sg))
+        railing((43.1, y, mid + sg * land), (43.1, y, 7.3 if sg > 0 else -14.1), 2.2)
+    railing((43.1, y, 7.3), (39.9, y, 7.3), 1.6)
+    railing((43.1, y, -14.1), (39.9, y, -14.1), 1.6)
+
+
+def uplights():
+    """Slim light strips on top of the upper moulding, hidden from below by day."""
+    for e in edges(grown(WALLS, .32)):
+        for i in range(round(e.L / 9.2)):
+            c = (i + .5) * e.L / round(e.L / 9.2)
+            gp.GLOW.poly([e.p(c - 1.1, 15.2, .01), e.p(c + 1.1, 15.2, .01), e.p(c + 1.1, 15.32, .01), e.p(c - 1.1, 15.32, .01)], 0xb9ad96, None, e.v(dn=1))
+
+
+def build(out):
+    global GLASS, CLERE
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    reset()
+    GLASS, CLERE = gp.Acc(), gp.Acc()
+    parts = lambda: sum(sum(len(f) - 2 for f in a.f) for a in (gp.ATL, gp.GIWA, gp.GLOW, GLASS, CLERE))
+    for step in (terrace, walls, entrance_hall, east_portico, uplights, roofs):
+        n = parts()
+        step()
+        print(step.__name__, parts() - n)
+    tex = lambda n: gp.load_canonical_tex(n, None)[0]
 
-    granite    = BucketBuilder("NPM_Pale_Granite",            roughness=0.62, metallic=0.06)
-    slate      = BucketBuilder("NPM_Giwa_Dark_Slate",         roughness=0.46, metallic=0.24)
-    skirt      = BucketBuilder("NPM_Granite_Skirt",           roughness=0.74, metallic=0.05)
-    glass      = BucketBuilder("NPM_Bronze_Glass",            roughness=0.14, metallic=0.66)
-    herit_glow = BucketBuilder("NPM_Heritage_Warm_Glow",      roughness=0.20, metallic=0.08,
-                               emissive_rgb=(1.00, 0.78, 0.42), emissive_strength=1.78)
-    clere_glow = BucketBuilder("NPM_Gallery_Clerestory_Glow", roughness=0.18, metallic=0.10,
-                               emissive_rgb=(0.98, 0.94, 0.84), emissive_strength=1.65)
-
-    build_national_palace_museum(granite, slate, skirt, glass, herit_glow, clere_glow)
-
-    objs = [b.to_object() for b in (granite, slate, skirt, glass, herit_glow, clere_glow)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[national-palace-museum] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[national-palace-museum] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+    def plain(name, rough, metal, light=None, power=0.):
+        m = gp.material(name, None, rough)
+        b = m.node_tree.nodes['Principled BSDF']
+        b.inputs['Metallic'].default_value = metal
+        if light and not os.environ.get('DAY'):
+            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*light, 1), power
+        return m
+    write_glb([gp.make_obj('NPM_Pale_Granite', gp.ATL, gp.material('NPM_Pale_Granite', tex('palace-atlas'), .74)),
+               gp.make_obj('NPM_Giwa_Dark_Slate', gp.GIWA, gp.material('NPM_Giwa_Dark_Slate', tex('palace-giwa'), .72)),
+               gp.make_obj('NPM_Bronze_Glass', GLASS, plain('NPM_Bronze_Glass', .14, .5)),
+               gp.make_obj('NPM_Heritage_Warm_Glow', gp.GLOW, plain('NPM_Heritage_Warm_Glow', .2, .1, (1., .78, .42), 1.78)),
+               gp.make_obj('NPM_Gallery_Clerestory_Glow', CLERE, plain('NPM_Gallery_Clerestory_Glow', .18, .1, (.98, .94, .84), 1.65))], out)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    export_hero(build, 'national-palace-museum')

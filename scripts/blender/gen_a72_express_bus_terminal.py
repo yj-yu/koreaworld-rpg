@@ -29,6 +29,7 @@ import bmesh
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import terminal_letters
+import terminal_street
 import terminal_west
 
 OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
@@ -222,14 +223,7 @@ def build_express_bus_terminal(lime, glass, skirt, conc, warm_glow, transit_glow
         lime.box(px, 4.6, -97.6, 2.2, 35.2, 1.4, LIME_CREAM, 1.04, cap_top=False)
         lime.box(px, 4.6, 103.1, 2.2, 35.2, 1.4, LIME_WARM, 1.00, cap_top=False)
 
-    # Recessed dark-bronze luxury storefront mullions & golden window glow bays on East & North facades
-    warm_glow.box(-23.58, 5.2, 2.0, 0.28, 12.5, 25.0, DAY_WARM_GLOW, 1.08)   # Grand central entry atrium glow
-    for gz in (-68.0, -38.0, 42.0, 74.0):
-        warm_glow.box(-23.62, 5.4, gz, 0.24, 5.4, 21.0, DAY_WARM_GLOW, 1.04)  # Ground luxury boutique showcases
-        warm_glow.box(-23.62, 23.2, gz, 0.24, 6.2, 21.0, DAY_HOTEL_GLOW, 1.02)  # Mid-level retail gallery glow
-    # North Sinbanpo-ro flagship showcase glow & warm architectural cornice uplight strips
-    warm_glow.box(w_cx, 5.4, -97.82, 46.0, 5.6, 0.26, DAY_WARM_GLOW, 1.05)
-    warm_glow.box(w_cx, 23.2, -97.82, 44.0, 6.0, 0.26, DAY_HOTEL_GLOW, 1.03)
+    # Warm architectural cornice uplight strips
     warm_glow.box(-22.75, 39.25, w_cz, 0.36, 0.42, 194.0, DAY_WARM_GLOW, 1.07)
     warm_glow.box(-82.85, 39.25, w_cz, 0.36, 0.42, 194.0, DAY_WARM_GLOW, 1.03)
     warm_glow.box(w_cx, 39.25, -98.35, 56.0, 0.42, 0.36, DAY_WARM_GLOW, 1.07)
@@ -303,10 +297,6 @@ def build_express_bus_terminal(lime, glass, skirt, conc, warm_glow, transit_glow
 
     # 1. Modernist Express Bus Terminal Colonnade & Boarding Concourse Base (y = 2.5..14.2 m)
     glass.box(e_cx, 2.5, e_cz, e_w - 3.6, 11.4, e_d - 3.6, GLASS_BRONZE, 1.00, cap_top=True)
-    # Warm terminal ticket-hall & bus-boarding concourse glow behind the colonnade
-    warm_glow.box(40.92, 3.4, e_cz, 0.28, 7.6, 146.0, DAY_WARM_GLOW, 1.05)
-    warm_glow.box(85.08, 3.4, e_cz, 0.28, 7.6, 146.0, DAY_WARM_GLOW, 1.02)
-    warm_glow.box(e_cx, 3.4, -92.62, 38.0, 7.6, 0.28, DAY_WARM_GLOW, 1.05)
 
     # Rhythmic modernist concrete colonnade piers along West (Central Ave) & East (bus bays) elevations
     for i in range(12):
@@ -332,6 +322,11 @@ def build_express_bus_terminal(lime, glass, skirt, conc, warm_glow, transit_glow
     terminal_hall(lime, glass, skirt, conc, warm_glow, transit_glow)
     terminal_west.detail(lime, glass, skirt, conc, warm_glow, transit_glow)
     terminal_letters.detail(lime, glass, skirt, conc, warm_glow, transit_glow)
+    terminal_street.honam_concourse(lime, glass, skirt, warm_glow, transit_glow, terminal_letters)
+    terminal_street.curtain_walls(lime, glass, skirt, warm_glow)
+    terminal_street.terminal_ends(lime, glass, skirt, conc, warm_glow, transit_glow)
+    terminal_street.roofs(lime, glass, skirt, conc, warm_glow)
+    terminal_street.cull((lime, glass, skirt, conc, warm_glow, transit_glow))
 
 
 def terminal_hall(lime, glass, metal, stone, warm, blue):
@@ -379,7 +374,7 @@ def terminal_hall(lime, glass, metal, stone, warm, blue):
                           'acdefg','abc','abcdefg','abcdfg')[int(c)]:
                     u,v = dict(a=(0,1), b=(1,.5), c=(1,-.5), d=(0,-1),
                                e=(-1,-.5), f=(-1,.5), g=(0,0))[n]
-                    side(blue, 23.025, 4.54+v*.34, z-sign*((k-.5)*.66+u*.22),
+                    side(blue, 23.025, 4.57+v*.34-(.04 if not u else .165), z-sign*((k-.5)*.66+u*.22),
                          .06, .08 if not u else .33, .46 if not u else .08, 0xd3f2ff)
         for i in range(12):
             z = -90 + i*150/11

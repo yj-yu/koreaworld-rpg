@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Raycaster, Vector3 } from 'three';
+import { landmarkMeshes } from './helpers/landmark-meshes.mjs';
 import { decodeChunk } from '../src/chunk-decode.js';
 
 const bytes = path => readFileSync('public/' + path);
@@ -54,6 +56,41 @@ function checkSinchonLandmark({ id, name, enName, h, ptsLen, maxTris, maxBytes, 
   return { id, triangles, bytes: glb.length };
 }
 
+// The rounded glass lift faces both Sinchon-ro and the lane. Its lower
+// ring must meet the building and both jambs, even from directly below.
+async function checkSinchonCorner(id) {
+  const asset = meta.find(b => b.id === id);
+  const { pts } = chunk.buildings.find(b => b.h === 57 && b.pts.length === 54);
+  const x = (asset.lon - origin.lon) * origin.kx, z = (origin.lat - asset.lat) * origin.kz;
+  const vertices = Array.from({ length: pts.length / 2 }, (_, i) =>
+    new Vector3(pts[2*i] - x, 0, pts[2*i+1] - z));
+  const turn = vertices.reduce((a, b) => a.z > b.z ? a : b);
+  const i = vertices.indexOf(turn);
+  const left = [vertices.at(i - 1), vertices[(i + 1) % vertices.length]].find(p => p.x < turn.x);
+  const along = turn.clone().sub(left).normalize();
+  const out = new Vector3(-along.z, 0, along.x);
+  const meshes = await landmarkMeshes(asset);
+  function check(point, y, direction, expected, label) {
+    const ray = new Raycaster(point.clone().setY(y), new Vector3(0, direction, 0), 0, 4);
+    const first = ray.intersectObjects(meshes, false)[0];
+    assert.ok(first && Math.abs(first.point.y - expected) < .01, label);
+  }
+  for (const east of [false, true]) {
+    const under = (u, d) => turn.clone().addScaledVector(along, east ? d : -u)
+      .addScaledVector(out, east ? -u : d);
+    for (const [u, d] of [[1.72, .58], [2.13, .53], [4.39, .97], [7.06, .78]]) {
+      check(under(u, d), 2, 1, 4.9, 'open lift soffit');
+    }
+    check(under(1.74, 1.37), 6, -1, 5.33, 'open lift rim');
+  }
+  // The two jambs and the inscription sit above the existing shop row.
+  for (const u of [15, 23.55, 31]) {
+    const p = left.clone().addScaledVector(along, u).addScaledVector(out, 1.23);
+    check(p, 2, 1, u === 23.55 ? 3.46 : 3.44, 'entrance soffit');
+    check(p, 8.5, -1, 7.97, 'entrance sill');
+  }
+}
+
 const dept = checkSinchonLandmark({
   id: 'sinchon-dept-store', name: '신촌 백화점 본관', enName: 'Sinchon Department Store',
   h: 57.0, ptsLen: 54, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
@@ -62,4 +99,5 @@ const uplex = checkSinchonLandmark({
   id: 'uplex-sinchon', name: '유플렉스 신촌점', enName: 'U-PLEX Sinchon',
   h: 59.7, ptsLen: 24, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
 });
+await checkSinchonCorner(dept.id);
 console.log('[PASS] Sinchon Station facades (Sinchon Dept Store, U-PLEX Sinchon)', dept, uplex);

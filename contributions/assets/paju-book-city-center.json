@@ -1,0 +1,19 @@
+{
+  "id": "paju-book-city-center",
+  "kind": "landmark",
+  "name": "Asia Publication Culture and Information Center (아시아출판문화정보센터)",
+  "files": [
+    "models/heroes/paju-book-city-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.686755,
+    37.708585
+  ],
+  "notes": "Original Blender model of the whole center. The Gyeonggi architecture map (https://ggarchimap.gg.go.kr/archives/gg_building-presentday/07/58/2668/) gives five storeys above ground, 22.4 m, a footprint of about 8,089 square metres, weathering steel and exposed concrete outside, and the address Hoedong-gil 145. The order, size and turn of the bars, the white roofed guest house with its two slots and framed terrace, the timber roof court, pods over the wetland, planked hall roof and the long entrance bar follow the satellite picture (Esri World Imagery, viewed only); the northern block agrees with the map outline (OpenStreetMap contributors, ODbL) within a metre, the southern half is missing from the map. Bar heights below the published 22.4 m are read from the visible wall height in the picture. No facade photograph could be checked: window rhythm, guest room fronts, doors, planters and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_paju_book_city_center.py with vertex colours only, no copied imagery, lettering or logos."
+}

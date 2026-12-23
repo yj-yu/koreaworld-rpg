@@ -319,6 +319,8 @@ function skyWalk(ch,cr,prev,px,pz,h,low,rain,entry,hidden,toLL,now) {
       break;
     }
   }
+  // A busy street may not yet have two free walkers out of sight.
+  return taken.length < Math.min(2,cap);
 }
 
 function skyTurn(a) {

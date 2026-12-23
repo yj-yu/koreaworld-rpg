@@ -151,7 +151,7 @@ assert.equal(catalog.catalog, 'reusable-kr-ferry-piers');
 assert.equal(catalog.batch, 'reusable-kr-ferry-piers');
 assert.equal(catalog.testFile, 'tests/reusable-kr-ferry-piers.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'ferry-piers.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 18, `ferry-piers.json: expected 18 ferry piers, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 14, `ferry-piers.json: expected 14 ferry piers, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -258,9 +258,9 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts.terminal, 7, `expected 7 coastal terminals, got ${variantCounts.terminal}`);
+assert.equal(variantCounts.terminal, 4, `expected 4 coastal terminals, got ${variantCounts.terminal}`);
 assert.equal(variantCounts.island, 6, `expected 6 island piers, got ${variantCounts.island}`);
-assert.equal(variantCounts.excursion, 5, `expected 5 excursion piers, got ${variantCounts.excursion}`);
+assert.equal(variantCounts.excursion, 4, `expected 4 excursion piers, got ${variantCounts.excursion}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

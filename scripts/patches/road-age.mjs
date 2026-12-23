@@ -82,7 +82,7 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
     float near=1.-S(.25,.5,coarse);
     b=near*(surfaceRead(tRoadAge,p*turn+.37,dx*turn,dy*turn).b-.502);
     // Damp and oil-soaked ground with a ragged edge.
-    if(coarse<.45)damp=S(.10,.17,.502-surfaceRead(tRoadAge,p/17.3+.61,dx/17.3,dy/17.3).b+.25*b)*near;
+    damp=S(.10,.17,.35*b-wide.b+.502)*near;
   }
   // Something was spilled or a pipe leaked: a few metres of dark ground with a torn outline.
   if(coarse<1.){
@@ -146,9 +146,11 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
 }
 ${blocks}// Pigment lost from a painted shape, 0 to .8. The photograph decides where the stone shows through.
 float paintLoss(vec2 uv,vec2 dx,vec2 dy,float wear){
+  // Broad wear decides where the film is thin. There it breaks into specks the size of the stones, not into blots.
   vec3 z=surfaceRead(tRoadAge,uv+.37,dx,dy).rgb-.502,w=z;
-  if(uTrace>.5)w=surfaceRead(tRoadAge,uv*2.6,dx*2.6,dy*2.6).rgb-.502;
-  return clamp(wear+.68*S(.06,.27,z.b*.7-z.r*.5-w.r*.55+w.b*.5),0.,.8);
+  if(uTrace>.5)w=surfaceRead(tRoadAge,uv*vec2(11.,9.),dx*vec2(11.,9.),dy*vec2(11.,9.)).rgb-.502;
+  float thin=z.b*.8-z.r*.6,speck=w.b*.9-w.r*.7;
+  return clamp(wear+.1*S(-.15,.3,thin)+.66*S(.05,.34,thin*.9+speck),0.,.8);
 }
 // Tyres rub a crossing thin in two tracks per lane. The film goes from the tops of the stones first, so it
 // breaks into fine specks and streaks along the road, with few whole chips.
@@ -309,7 +311,7 @@ diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);rdRough=.88`);
 
 // Forecourts and squares between the pavement and the buildings are part of the terrain.
 const ground = `/* road age */
-uniform sampler2D tRoadAge;uniform float uRoadAge;
+uniform sampler2D tRoadAge,tLots;uniform float uRoadAge;
 ${cover}${blocks}/* /road age */`;
 
 export function installGround(terrain) {
@@ -320,23 +322,54 @@ export function installGround(terrain) {
   // vegetation.mjs owns everything after this marker.
   terrain[0] = once(terrain[0], '/* surface scans */', ground + '\n/* surface scans */');
   let c = terrain[1];
+  c = once(c, 'lotAsphalt=tAs;\n', `lotAsphalt=tAs;
+// Land without houses, such as depots and storage yards: old asphalt and gravel in ragged fields, with the
+// tracks of lorries and dry weeds. What really lies there is not known, so this is an estimate.
+float bare=0.,far=distance(vTrW,cameraPosition);
+if(uRoadAge>.5&&far<900.&&tU>.01&&tAs<.5){
+  bare=S(.12,.5,surfaceRead(tLots,vTrW.xz/4000.,vec2(0.),vec2(0.)).b)*tU*(1.-S(550.,900.,far));
+  if(bare>.001){
+    float old=S(.40,.45,tMc+.2*(tMs-.5)+.07*(tMi-.5));
+    float way=abs(trN(r03(vTrL.xz,.023,1024.))-.5),ruts=(1.-S(.004,.012+.02*uFw,abs(way-.017)))*(1.-S(1.,4.,uFw));
+    vec3 yard=mix(vec3(.80,.77,.71)*(.78+.44*tMi),vec3(.42,.43,.45)*(.84+.32*tMs),old);
+    yard*=1.-.24*ruts*(.4+tMi);
+    tB=mix(tB,tB*yard,bare);
+    float weeds=S(.52,.64,tMs+.25*(tMi-.5))*(1.-.75*old);
+    tB=mix(tB,vec3(.19,.165,.095)*(.7+.6*tMi),.7*weeds*bare);
+    lotAsphalt=max(tAs,bare*old);
+  }
+}
+`);
+  c = once(c, 'S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));', 'S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));\nlotStone*=1.-bare;');
   // One grid of stones at a time: the enlarged photograph of pavers stays for devices without the map.
   c = once(c, 'float paving=uStreetGrain*uF*(1.-tAs);', 'float aged=step(.5,uRoadAge),paving=uStreetGrain*uF*(1.-tAs)*(1.-aged);');
   c = once(c, `  tB*=mix(vec3(1.),stone,lotStone);
   lotGroove=max(lotGroove,lotStone*mortar);`, `  if(aged>.5){
-    // Granite 600 x 300 mm, or 300 mm squares, one kind for a few blocks, with a dark course every 6 m.
-    float kind=1.+step(.36,trH(floor(vTrW.xz/430.)+vec2(17.,3.)));
-    vec2 at=r03(vTrL.xz,5./3.,1024.)*.6,slab=pavers(at,kind,lotFoot);
-    mortar=slab.y;
-    float row=abs(fract(at.y/6.)-.5)*6.;
-    border=clamp((.15+.5*lotFoot.y-row)/lotFoot.y,0.,1.)*min(.3/lotFoot.y,1.);
+    // Laid along the walls around it (src/lot-grid.js), so the joints meet the buildings squarely.
+    vec2 lot=surfaceRead(tLots,(floor(vTrW.xz/125.)+.5)/32.,vec2(0.),vec2(0.)).rg*255.;
+    float turn=lot.x*.00616;
+    mat2 lay=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+    vec2 at=lay*(r03(vTrL.xz,5./3.,1024.)*.6),gx=lay*(stDx*vec2(2.,-2.)),gy=lay*(stDy*vec2(2.,-2.)),foot=max(abs(gx)+abs(gy),vec2(.0001));
     vec3 dirt=surfaceRead(tRoadAge,stUv*.25,stDx*.25,stDy*.25).rgb-.502;
     float grey=dot(tB,vec3(.3,.59,.11));
     tB=mix(tB,vec3(grey)*vec3(1.01,1.,.975),.55*lotStone);
-    // Crystals of flamed granite, a few centimetres down to millimetres.
-    float fleck=uTrace<.5?0.:(trN(r03(vTrL.xz,71.,1024.))-.5)*(1.-S(.006,.02,uFw))+(trN(r03(vTrL.xz,190.,1024.))-.5)*(1.-S(.002,.007,uFw));
-    fleck+=uTrace<.5?0.:.9*step(.74,trH(floor(r03(vTrL.xz,150.,1024.))))*(1.-S(.002,.008,uFw));
-    stone=vec3(slab.x*(1.+.42*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b)*(1.-.36*border));
+    // Crystals of flamed granite and the sand in concrete, a few centimetres down to millimetres.
+    float fleck=uTrace<.5||uFw>.02?0.:(trN(r03(vTrL.xz,71.,1024.))-.5)*(1.-S(.006,.02,uFw))+(trN(r03(vTrL.xz,190.,1024.))-.5)*(1.-S(.002,.007,uFw));
+    if(lot.y>.5&&lot.y<1.5){
+      // Concrete poured in bays of 3 m with sawn joints. It cracks from the corners and stays dark where water sits.
+      vec2 gap=(.5-abs(fract(at/3.)-.5))*3.;
+      mortar=.8*max(ageLine(gap.x,.008,foot.x),ageLine(gap.y,.008,foot.y));
+      float split=uFw<.12?surfaceRead(tRoadAge,at/3.7,gx/3.7,gy/3.7).g*S(.44,.62,tMs):0.;
+      float sat=S(-.04,.3,-dirt.b-.5*dirt.r+.3*(tMi-.5));
+      stone=vec3(1.05,1.03,.985)*(1.+.26*fleck)*(1.-.5*mortar)*(1.+.5*dirt.r+.25*dirt.b)*(1.-.16*sat)*(1.-.6*split);
+    }else{
+      if(uTrace>.5&&uFw<.008)fleck+=.9*step(.74,trH(floor(r03(vTrL.xz,150.,1024.))))*(1.-S(.002,.008,uFw));
+      // Blocks around houses. Granite 600 x 300 mm, or 300 mm squares, one kind for a few streets of offices.
+      float kind=lot.y>1.5?0.:1.+step(.36,trH(floor(vTrW.xz/430.)+vec2(17.,3.)));
+      vec2 slab=pavers(at,kind,foot);
+      mortar=slab.y;
+      stone=vec3(slab.x*(1.+.42*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b));
+    }
   }
   tB*=mix(vec3(1.),stone,lotStone);
   lotGroove=max(lotGroove,lotStone*mortar);`);

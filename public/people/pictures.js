@@ -4,16 +4,48 @@
 import { kindOf, FORMAT } from './squeeze.js';
 
 const LARGE = /^(close|marks|skin-[fm]|.+-[cn])$/; // on a phone these come at half their width, as sharp as the closest people of its street
-const REST = 1e4; // ms after which workers without work are let go, each holds several megabytes
 const PAIR = /^(strand|hairline)$/, PLAIN = /^(weave-.+)$/, SPARE = 16, HANDS = 2; // cloth pictures kept after nobody wears them, workers
 export const useOf = name => (PAIR.test(name) ? 'pair' : PLAIN.test(name) ? 'mask' : /-n$/.test(name) ? 'slope' : 'colour');
 
 // later: resolves when the first rush of loading is over. Until then single bodies wear the small pictures.
 export function createPictures({ THREE, renderer, base, shelf, later = Promise.resolve(), phone = false, worker = () => new Worker(new URL('./pictures-worker.js', import.meta.url), { type: 'module' }) }) {
-  const kind = renderer.writeLayer ? renderer.packing : kindOf(renderer.getContext()), asked = new Map(), kept = new Map(), root = new URL(base, globalThis.document?.baseURI).href; const helpers = []; let resting = 0; let count = 0, turn = 0, bytes = 0;
+  const kind = renderer.writeLayer ? renderer.packing : kindOf(renderer.getContext()), asked = new Map(), kept = new Map(), root = new URL(base, globalThis.document?.baseURI).href;
+  const helpers = [], page = globalThis.document;
+  let count = 0, turn = 0, bytes = 0;
+  // Terminating an idle pair on a timer can block the main thread in
+  // Chrome as new people arrive. Keep at most two while playing, then
+  // give them back when the page is hidden and their last reply is in.
+  function release() {
+    for (const w of helpers) { w.onmessage = w.onerror = null; w.terminate(); }
+    helpers.length = 0;
+  }
+  function rest() {
+    if (page?.hidden && !asked.size) release();
+  }
+  page?.addEventListener?.('visibilitychange', rest);
+  function receive({ data }) {
+    const a = asked.get(data.id);
+    asked.delete(data.id);
+    rest();
+    if (data.error) a?.no(new Error(data.error)); else a?.ok(data.out);
+  }
+  function failed(e) {
+    const error = new Error('PackError worker ' + (e.message || ''));
+    for (const a of asked.values()) a.no(error);
+    asked.clear();
+    release();
+  }
   const ask = m => new Promise((ok, no) => {
-    if (helpers.length < HANDS && helpers.length <= asked.size) { const w = worker(); w.onmessage = ({ data }) => { const a = asked.get(data.id); asked.delete(data.id); if (!asked.size) { clearTimeout(resting); resting = setTimeout(() => { if (!asked.size) helpers.splice(0).forEach(w => w.terminate()); }, REST); resting.unref?.(); } if (data.error) a?.no(new Error(data.error)); else a?.ok(data.out); }; w.onerror = e => { const x = new Error('PackError worker ' + (e.message || '')); for (const a of asked.values()) a.no(x); asked.clear(); }; helpers.push(w); }
-    const id = ++count; asked.set(id, { ok, no }); helpers[id % helpers.length].postMessage({ ...m, id }, m.pack ? [m.pack] : []);
+    if (helpers.length < HANDS && helpers.length <= asked.size) {
+      const w = worker();
+      w.onmessage = receive;
+      w.onerror = failed;
+      helpers.push(w);
+    }
+    const id = ++count;
+    asked.set(id, { ok, no });
+    try { helpers[id % helpers.length].postMessage({ ...m, id }, m.pack ? [m.pack] : []); }
+    catch (e) { asked.delete(id); rest(); no(e); }
   });
   // all steps of one picture, ready for the chip. small: the version for people further away, where there is one
   async function levels(name, { w, h, half = false, small = false } = {}) { const use = useOf(name), list = await shelf?.ready; return ask({ url: root + (list?.path(name, 'webp', small) ?? `${name}.webp`), w, h, half, use, kind: use === 'mask' ? null : kind }); }
@@ -49,5 +81,5 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
   }
   // a lost graphics context comes back empty. Until a picture is here again three makes room for it but has nothing to send.
   const again = () => { for (const [n, e] of kept) { e.t.source.dataReady = false; sized(n).then(l => { if (!e.gone) fill(e, l); }, () => {}); } }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
-  return { kind, levels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); clearTimeout(resting); helpers.forEach(w => w.terminate()); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
+  return { kind, levels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); page?.removeEventListener?.('visibilitychange', rest); release(); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
 }

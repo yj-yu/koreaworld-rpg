@@ -1,0 +1,19 @@
+{
+  "id": "toll-seoseoul",
+  "kind": "landmark",
+  "name": "Seoseoul Toll Plaza, Ansan (서서울요금소)",
+  "files": [
+    "models/heroes/toll-seoseoul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.863512,
+    37.355812
+  ],
+  "notes": "Original Blender model of the toll plaza at its mapped place. Position and orientation come from Overture Maps / OpenStreetMap (ODbL). The 180 by 13 m roof with its deeper west end is also mapped; the flat pale sheet in three strips, the white tube along the south edge, the green strip at the east end, the 31 m name board on the north side of the middle and the rounded camera frames over the fast roadways were read off Esri World Imagery, viewed only. Sixteen lanes towards Seoul and fifteen towards Mokpo, opened 1997 (read at https://namu.moe/w/%EC%84%9C%EC%84%9C%EC%9A%B8TG). No ground photograph was found, so columns with arms, edge colours, heights, lettering, booths and lane signs are estimates (est 1, approxDims, approxFacade). The roof line follows the terrain data. Islands stand only between the roadways of the game map. Generated via scripts/blender/gen_hero_toll_seoseoul.py, vertex colours only, no copied imagery or logos."
+}

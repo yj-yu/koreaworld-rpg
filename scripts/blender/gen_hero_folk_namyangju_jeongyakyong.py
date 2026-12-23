@@ -3,7 +3,8 @@
 Run node scripts/regional-landmarks/build-bespoke.mjs folk-namyangju-jeongyakyong.
 Metres, Blender -Y is the garden side in the south. Two L-shaped tiled ranges
 stand around one yard: the inner quarters to the north and west, the men's
-quarters to the south and east. Roof outlines come from map data. Heights,
+quarters to the south and east. Roof outlines come from map data, their exact
+places and the yard edge from a satellite picture. Heights,
 bay division, doors and the yard walls are estimates.
 """
 from math import pi
@@ -119,10 +120,10 @@ def inner_quarters(wood, stone, paper):
 
 def mens_quarters(wood, stone, paper):
     ground, z, top = .1, .65, 3.1
-    terrace(stone, -7.5, 11.4, -13.1, -5.8, -1.9, ground)
-    terrace(stone, 6.5, 11.4, -6.0, 1.0, -1.7, ground-.004)
-    x0, x1, y0, y1 = -7.2+OUT, 11.1-OUT, -12.7+OUT, -6.0-OUT
-    ex, ey = 6.7+OUT, .75-OUT
+    terrace(stone, -8.5, 10.4, -11.6, -4.3, -1.9, ground)
+    terrace(stone, 4.7, 10.4, -4.5, 2.5, -1.7, ground-.004)
+    x0, x1, y0, y1 = -8.2+OUT, 10.1-OUT, -11.2+OUT, -4.5-OUT
+    ex, ey = 4.9+OUT, 2.25-OUT
     floors(wood, x0, x1, y0, y1, z, top)
     floors(wood, ex, x1, y1, ey, z, top)
     # Garden front, with the open floor in the middle and a narrow porch.
@@ -132,16 +133,16 @@ def mens_quarters(wood, stone, paper):
     wall(wood, stone, paper, (ex, ey), (ex, y1), z, top, 'dkd')
     wall(wood, stone, paper, (ex, y1), (x0, y1), z, top, 'wdoodp')
     wall(wood, stone, paper, (x0, y1), (x0, y0), z, top, 'wf')
-    wood.box(FLOOR, -3.6, y0-.45, 5.0, .7, z-.08, z+.01)
-    for x in (-6, -3.6, -1.2):
+    wood.box(FLOOR, -4.6, y0-.45, 5.0, .7, z-.08, z+.01)
+    for x in (-7, -4.6, -2.2):
         wood.box(WOOD_DARK, x, y0-.72, .12, .12, ground, z-.08)
-    for x, y in ((0, y0-1.0), (-3.6, y0-1.1), (0, y1+.6)):
+    for x, y in ((-1, y0-1.0), (-4.6, y0-1.1), (-1, y1+.6)):
         stone.box(shade(GRANITE), x, y, 1.5, .5, ground-.4, ground+.27)
-    tiled(wood, -7.2, 11.1, -12.7, -6.0, top+.05, 1.9, 1.6)
-    tiled(wood, 6.7, 11.05, -9.3, .75, top-.08, 1.25, 1.1)
+    tiled(wood, -8.2, 10.1, -11.2, -4.5, top+.05, 1.9, 1.6)
+    tiled(wood, 4.9, 10.05, -7.8, 2.25, top-.08, 1.25, 1.1)
     # Plain name board under the eaves, without lettering.
-    wood.box('2f2b27', 1.0, y0-.2, 1.5, .08, top-.5, top-.02)
-    chimney(stone, 12.0, -3.4, -.5)
+    wood.box('2f2b27', 0, y0-.2, 1.5, .08, top-.5, top-.02)
+    chimney(stone, 11.0, -1.9, -.5)
 
 
 def chimney(stone, x, y, z):
@@ -153,8 +154,8 @@ def chimney(stone, x, y, z):
 
 def yard_walls(wood, stone):
     """Stone and clay walls with a tiled coping, stepped down the slope."""
-    runs = [((-13.6, -13), (-13.6, 16.8), -.05, 1.78), ((-13.6, 16.8), (15.6, 16.8), 1.78, .17),
-            ((15.6, 16.8), (15.6, 4), .17, -.4)]
+    runs = [((-13.6, -13), (-13.6, 16.8), -.05, 1.78), ((-13.6, 16.8), (12.8, 16.8), 1.78, .33),
+            ((12.8, 16.8), (12.8, 5.2), .33, -.2)]
     for (xa, ya), (xb, yb), ha, hb in runs:
         n = max(2, round((abs(xb-xa)+abs(yb-ya))/3.6))
         for i in range(n):

@@ -74,7 +74,15 @@ try {
     const both = shot(), early = w.attributes.position.array; // read between the upload and the rest: from now on somebody holds it
     const near = (x, a, i) => x.length === truth[i].length && x.constructor === truth[i].constructor && x.every((v, k) => Math.abs(v - truth[i][k]) <= (a === u.attributes.normal ? .001 : 0));
     res.given = both !== want && await until(() => [...all(u), ...all(w)].every(a => a._r.asleep)) && raws.every(x => x.length === 0) && shot() === both && all(u).every((a, i) => near(a.array, a, i));
-    res.early = early === wraw && early.length === truth[0].length && early.every((v, i) => v === truth[0][i]);
+    // Copy a resting model without a synchronous GPU read. Keep arrays still held by the caller, down to the original object.
+    const pending = [], read = gl.getBufferSubData;
+    let reads = 0;
+    gl.getBufferSubData = function (...args) { reads++; return read.apply(this, args); };
+    const waiting = !globalThis.__koopRest.whole(w, pending);
+    await Promise.all(pending);
+    res.prepared = waiting && pending.length > 0 && all(w).every((a, i) => near(a.array, a, i)) && !reads && shot() === both;
+    gl.getBufferSubData = read;
+    res.early = w.attributes.position.array === early && early === wraw && early.length === truth[0].length && early.every((v, i) => v === truth[0][i]);
     await until(() => all(u).every(a => a._r.asleep)); gc(); loads = stats.loads;
     ext.loseContext(); await new Promise(r => setTimeout(r, 200)); ext.restoreContext(); await until(() => !gl.isContextLost());
     const hole = u.attributes.normal.array; res.unit = Math.abs(Math.hypot(hole[0], hole[1], hole[2]) - 1) < 1e-6; // never a zero direction while the disk is read
@@ -84,6 +92,6 @@ try {
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, disposed: true, laid: true, asked: true, seen: true, given: true, early: true, unit: true, returned: true, box: 1 });
+  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, disposed: true, laid: true, asked: true, seen: true, given: true, prepared: true, early: true, unit: true, returned: true, box: 1 });
   console.log('geometry rest ok');
 } finally { await browser.close(); server.close(); }

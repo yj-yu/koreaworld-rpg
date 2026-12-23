@@ -8,30 +8,34 @@ import { inset } from './hanok-roof.mjs';
 import { arc, hash, pack } from './namsan-hotels.mjs';
 
 const {min,max,floor,round,hypot}=Math;
-const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+export const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const ink=c=>c.map(v=>min(255,max(0,round(v))));
-const pair=(day,night)=>[ink(day),ink(night)];
+export const pair=(day,night)=>[ink(day),ink(night)];
 
 // Neutral block letters on a 16 unit grid: [advance, strokes]. No emblem is copied.
 const glyphs={
+  한:[15,'21 61/03 83/34 54 65 56 36 25 34/b0 b7/b3 d3/28 2b bb'],국:[14,'21 a1 a4/06 c6/66 68/29 a9 ac'],거:[15,'11 71 64 2a/d0 db/94 d4'],래:[16,'11 61 65 15 1a 6a/90 9b/d0 db/95 d5'],소:[14,'61 16/61 b6/67 6a/0a ca'],
+  서:[15,'41 17/41 77/d0 db/94 d4'],울:[14,'50 70 81 82 73 53 42 41 50/05 c5/65 67/18 a8 aa 1a 1c ac'],성:[15,'41 06/41 76/94 c4/c0 c6/57 87 99 8b 5b 49 57'],
+  모:[14,'21 a1 a6 26 21/0a ca/66 6a'],대:[16,'71 11 19 79/a1 ab/d0 db/a5 d5'],학:[15,'21 61/03 83/34 54 65 56 36 25 34/b0 b6/b3 d3/18 b8 bb'],
+  교:[14,'21 a1 a5/0a ca/46 4a/86 8a'],가:[15,'11 71 64 2a/b0 bb/b5 d5'],톨:[14,'90 20 24 94/22 92/64 66/06 c6/18 a8 aa 1a 1c ac'],릭:[14,'11 71 74 14 17 77/c0 c7/29 c9 cc'],
   세:[15,'41 08/41 79/57 97/a1 ab/d0 db'],브:[14,'21 26 a6 a1/24 a4/0a ca'],란:[15,'11 71 73 13 16 76/a0 a7/a3 d3/28 2b bb'],
   스:[14,'61 17/61 b7/0a ca'],병:[14,'11 15 65 61/13 63/b0 b6/82 b2/84 b4/67 97 a8 aa 9b 6b 5a 58 67'],
   원:[14,'31 51 62 63 54 34 23 22 31/06 86/46 48/c0 c9/97 c7/29 2b bb'],연:[14,'31 51 62 65 56 36 25 22 31/b0 b7/82 b2/84 b4/28 2b bb'],
   암:[15,'31 51 62 65 56 36 25 22 31/a0 a6/a3 d3/37 b7 bb 3b 37'],
   S:[11,'81 21 12 14 25 75 86 89 7a 1a'],E:[10,'91 11 1a 9a/15 75'],V:[11,'11 5a 91'],R:[11,'1a 11 71 82 84 75 15/55 9a'],
   A:[11,'1a 51 9a/27 77'],N:[11,'1a 11 9a 91'],C:[11,'81 21 12 19 2a 8a'],H:[11,'11 1a/91 9a/15 95'],O:[11,'21 71 82 89 7a 2a 19 12 21'],
-  P:[11,'1a 11 71 82 84 75 15'],I:[5,'21 2a'],T:[11,'11 91/51 5a'],L:[10,'11 1a 9a'],Y:[11,'11 55 91/55 5a'],' ':[7,''],
+  U:[11,'11 18 2a 7a 88 81'],P:[11,'1a 11 71 82 84 75 15'],I:[5,'21 2a'],T:[11,'11 91/51 5a'],L:[10,'11 1a 9a'],Y:[11,'11 55 91/55 5a'],' ':[7,''],
 };
-const width=(text,k)=>[...text].reduce((s,c)=>s+glyphs[c][0],0)*k;
+export const width=(text,k)=>[...text].reduce((s,c)=>s+glyphs[c][0],0)*k;
 
-export function kit(site,extra=[]) {
+export function kit(site,extra=[],roughness=.42) {
   const {x,z}=site, atlas=displayAtlas(512,512), {cell,uv}=atlas;
   const plain=(name,i,day,night=[3,3,4])=>cell(name,496-i*16,496,14,14,()=>pair(day,night));
   plain('light',0,[214,218,222],[150,140,120]); plain('ink',1,[38,52,84],[190,206,240]);
   plain('soffit',2,[126,128,130],[20,18,15]); plain('pale',3,[214,216,214]); plain('grey',4,[132,138,144]);
   plain('dark',5,[44,48,54]); plain('hedge',6,[62,84,44]); plain('bloom',7,[122,74,48]); plain('line',8,[196,208,214],[8,9,12]);
-  extra.forEach(([name,day],i)=>plain(name,9+i,day));
-  const mesh=retailMesh(site.id,x,z,{unitsPerMetre:170,roughness:.42,metallic:.06,receiveShadow:true,meshopt:false,single:true});
+  extra.forEach(([name,day,night],i)=>plain(name,9+i,day,night));
+  const mesh=retailMesh(site.id,x,z,{unitsPerMetre:170,roughness,metallic:.06,receiveShadow:true,meshopt:false,single:true});
   // Viewers read a wall from its far end to its start, so u runs backwards.
   const put=(side,l,r,y,Y,d,name,u=0,U=1,v=0,V=1)=>side.surface(l,r,y,Y,d,uv(name,U,u,1-v,1-V));
   const box=(side,l,r,y,Y,d,D,c)=>side.extrusion(l,r,y,Y,d,D,uv(c));
@@ -48,7 +52,7 @@ export function kit(site,extra=[]) {
     for(const c of text){
       const [step,lines]=glyphs[c];
       if(lines)for(const line of lines.split('/'))for(const quad of signStrips(line,.72))
-        mesh.face(quad.map(([a,b])=>at((u+a)*k,y+(11+b)*k)),uv(ink));
+        mesh.face(quad.map(([a,b])=>at((u+a)*k,y+(11+b)*k)),Array.isArray(ink)?ink:uv(ink));
       u+=step;
     }
   };
@@ -56,7 +60,7 @@ export function kit(site,extra=[]) {
 }
 
 // White metal panels, 12 m by 4.4 m.
-const panels=(tone=[222,224,222])=>(u,v,i,j)=>{
+export const panels=(tone=[222,224,222])=>(u,v,i,j)=>{
   const joint=i%20===0||j%12===0;
   return pair(tone.map(c=>c*(.965+.05*hash(floor(i/20),floor(j/12)))*(joint?.8:1)),[5,5,6]);
 };

@@ -134,7 +134,7 @@ const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-arboretums');
 assert.equal(catalog.testFile, 'tests/reusable-kr-arboretums.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'arboretums.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 16, `arboretums.json: expected 16 arboretums, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 13, `arboretums.json: expected 13 arboretums, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -238,8 +238,8 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts.dome, 5, `expected 5 dome conservatories, got ${variantCounts.dome}`);
-assert.equal(variantCounts.korean, 6, `expected 6 korean arboretums, got ${variantCounts.korean}`);
+assert.equal(variantCounts.dome, 3, `expected 3 dome conservatories, got ${variantCounts.dome}`);
+assert.equal(variantCounts.korean, 5, `expected 5 korean arboretums, got ${variantCounts.korean}`);
 assert.equal(variantCounts.forest, 5, `expected 5 forest arboretums, got ${variantCounts.forest}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.

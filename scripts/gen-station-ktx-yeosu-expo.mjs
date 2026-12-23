@@ -4,6 +4,7 @@
 // the mapped length to keep clear of the Expo tower. A 2009 report gives three
 // storeys; roof profile, glazing, columns and colours are estimated.
 import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, bar, finishModel, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+import { signText } from './lib/hangul-mesh.mjs';
 
 const b = startModel(2009), id = 'station-ktx-yeosu-expo';
 const G = 1.5, F = 1.62, WHITE = 0xc3c6c5, STEEL = 0x959da1, DARK = 0x3a4348, STONE = 0x9f9a90, WARM = 0xe6d8b6;
@@ -118,7 +119,7 @@ for (const [x, z] of [[-27.5, 9.6], [-19.5, 14.6], [-12.8, 9.4]]) for (const s o
 for (let x = -4; x < 31; x += 5.6) post(x, front(x) - 1.1, x, front(x) - .7, .19);
 post(-33.2, .4, -33.4, .2, .2);
 
-// Entrance canopies and an unlettered sign beam with a clock.
+// Entrance canopies and a name beam with a clock.
 for (const [x0, x1] of [[-22.4, -12.6], [3, 10.4]]) {
   const z = Math.max(wall(x0), wall(x1));
   addBox(b, x0, x1, 4.62, 4.9, z - .4, z + 2.3, WHITE, 0, { bottom: true });
@@ -130,6 +131,7 @@ for (const [x0, x1] of [[-22.4, -12.6], [3, 10.4]]) {
   const f = wallFrame('front', 6.34);
   bar(b, f, -22, -13, 8.35, 9.75, 0, .22, 0x3f5866);
   panel(b, f, -21.7, -13.3, 8.45, 8.56, .235, 0xc4d0d0, GLOW);
+  signText(b, f, '여수엑스포역', -17.5, 8.68, .92, { d: .25, bucket: GLOW, gap: .22 });
   // Clock post on the square.
   const X = 13.6, Z = 6.2;
   addBox(b, X - .45, X + .45, G - .4, G + .35, Z - .45, Z + .45, 0x7b7a74);

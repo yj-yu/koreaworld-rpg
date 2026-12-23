@@ -1,6 +1,13 @@
 #if NUM_HEMI_LIGHTS>0
 reflectedLight.indirectDiffuse+=BRDF_Lambert(diffuseColor.rgb)*dot(hemisphereLights[0].skyColor,vec3(.8,1.1,.8))*clamp(-vR01N.y,0.,1.);
 #endif
+/* dry sheen */
+{
+  float graze=1.-clamp(dot(normalize(mat3(viewMatrix)*vR01N),normalize(vViewPosition)),0.,1.);
+  float hide=.7*graze*graze*graze*clamp(stRoad,0.,1.)*(1.-coat)*(1.-max(max(uWet,uSnow),uNight));
+  reflectedLight.directSpecular*=1.-hide;
+  reflectedLight.indirectSpecular*=1.-hide;
+}
 /* rain film */
 if(rdWater>.001){
   vec3 v=normalize(cameraPosition-vR01W);

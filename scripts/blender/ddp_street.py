@@ -14,7 +14,7 @@ import tempfile
 import bpy
 from PIL import Image, ImageDraw
 
-from gen_ddp import Batch, rgb
+from facade_batch import Batch, rgb
 from sky_hyperion import Plane, Surface
 
 ROOT = Path(__file__).resolve().parents[2]

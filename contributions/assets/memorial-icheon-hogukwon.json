@@ -1,0 +1,19 @@
+{
+  "id": "memorial-icheon-hogukwon",
+  "kind": "landmark",
+  "name": "Memorial tower and gate, Icheon National Cemetery (국립이천호국원)",
+  "files": [
+    "models/heroes/memorial-icheon-hogukwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.487923,
+    37.126363
+  ],
+  "notes": "Original Blender model of the axis from the round plaza to the memorial tower. The cemetery outline, the gate outline (현충문), the paths and the plaza are from OpenStreetMap contributors via Overture Maps (ODbL). The satellite picture (Esri World Imagery, viewed only) gives the brick square with its dark middle strip, the place of gate, stair and tower, and the half round terrace with its curved wall. The cemetery page gives a 26 m tower body with a sphere held by two hands and a gate with a multi-bracket tiled roof (https://www.mpva.go.kr/icnc/contents.do?key=683). The hands are drawn as two plain curved shafts, not as a copy of the artwork, and the soldier statues are reduced to plinths with plain blocks. No photo of the tower was seen. Terrace levels follow the terrain data. Tower outline, bays, roof, walls and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_memorial_icheon_hogukwon.py with vertex-coloured finishes, no copied imagery or logos."
+}

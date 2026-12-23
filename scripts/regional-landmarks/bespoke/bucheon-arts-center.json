@@ -1,0 +1,94 @@
+{
+ "hero": {
+  "id": "bucheon-arts-center",
+  "name": "부천아트센터",
+  "gu": "경기 부천시",
+  "lat": 37.502216,
+  "lon": 126.766528,
+  "h": 28.8,
+  "exclusionRadius": 64.1,
+  "exclusionOutline": [
+   [
+    -20.0,
+    -59.4
+   ],
+   [
+    40.3,
+    -49.8
+   ],
+   [
+    34.9,
+    -15.7
+   ],
+   [
+    30.3,
+    -16.5
+   ],
+   [
+    18.3,
+    59.6
+   ],
+   [
+    -37.4,
+    50.8
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 16,
+ "meta": {
+  "id": "bucheon-arts-center",
+  "r": 56,
+  "far": false,
+  "near": 1500,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.15,
+  "glb": "models/heroes/bucheon-arts-center.glb",
+  "ry": -0.157,
+  "coll": [
+   [
+    -24,
+    25.4,
+    -53.5,
+    52.5,
+    25
+   ],
+   [
+    25.4,
+    29.6,
+    -50,
+    -23,
+    21.5
+   ],
+   [
+    -25.4,
+    -24,
+    -53.5,
+    -2.4,
+    25
+   ],
+   [
+    -25.4,
+    -24,
+    8.4,
+    34,
+    25
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.502216,
+  126.766528,
+  65,
+  "부천아트센터"
+ ],
+ "i18n": {
+  "부천아트센터": "Bucheon Arts Center",
+  "경기 부천시": "Bucheon, Gyeonggi"
+ }
+}

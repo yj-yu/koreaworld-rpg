@@ -4,7 +4,7 @@
 // 소리의 자리는 모두 화면에 보이는 것에서 얻는다. 가까운 것부터 정해진 수만 울려 휴대폰에서도 가볍다.
 import { distGain, groundSurface, passBy } from './sfx-core.js';
 import { vehicleMix, doppler, airCut, panOf, pickVehicles, beds, signalWave, chimeWave, SIGNAL, pressShare, parseSignals, wildlife, GREEN, findWater } from './street-core.js';
-import { blocked, behind, surround, echoWave, marketLevel, playTime, zoneDist, metroOpen, fanWave, fanShare, hasSignal, GREEN_SAY, nearestJets } from './street-places.js';
+import { blocked, behind, surround, echoWave, marketLevel, playTime, zoneDist, metroOpen, fanShare, hasSignal, GREEN_SAY, nearestJets } from './street-places.js';
 
 const { hypot, abs, min, max, floor } = Math;
 const ENGINE = { car: 'engine_car', diesel: 'engine_diesel', moto: 'engine_moto', ev: 'ev_avas' };
@@ -18,7 +18,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
   const set = new WeakMap(), ramp = (p, v, tau = .1) => { const o = set.get(p); if (o !== undefined && abs(o - v) <= abs(v) * .004) return; p.setTargetAtTime(v, ctx.currentTime, tau); set.set(p, v); };
   const MAX = touch ? 4 : 6, voices = new Map(), loops = {}, ears = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };
   let rankAt = 0, voiceAt = 0, bedAt = 0, waterAt = 0, shopAt = 0, wildAt = 0, green = 0, water = null, walkers = [], signals = null, askedSignals = false, lights = [], lightAt = 0, stepped = 0;
-  let coll = null, room = { echo: 0, alley: 0, side: null, deck: false }, roomAt = 0, shade = 0, places = null, placeAt = 0, dogAt = 0, fan = null, probeAt = 0, spokeAt = -1e9;
+  let coll = null, room = { echo: 0, alley: 0, side: null, deck: false }, roomAt = 0, shade = 0, places = null, placeAt = 0, dogAt = 0, probeAt = 0, spokeAt = -1e9;
   const heard = new Map(), busWait = new WeakMap(), gait = new WeakMap();
   let sig = null, chime = null;
 
@@ -52,12 +52,12 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     return true;
   }
   // 이어지는 바탕음. 크기가 0 이면 잠시 뒤 고리를 멈춘다
-  function bed(name, gain, { lp = 18000, at = null, tau = 1.2, rate = 1, buf = null } = {}) {
+  function bed(name, gain, { lp = 18000, at = null, tau = 1.2, rate = 1 } = {}) {
     let L = loops[name];
     if (!(gain > .004)) { if (L) { ramp(L.g.gain, 0, tau * .6); if (!L.end) L.end = ctx.currentTime + tau * 4; else if (ctx.currentTime > L.end) { stop(L.s); L.p.disconnect(); delete loops[name]; } } return; }
     if (!L) {
-      const b = buf || sample(name); if (!b) return;
-      L = loops[name] = { s: source(b, !buf), f: ctx.createBiquadFilter(), g: ctx.createGain(), p: panner(), end: 0 }; if (buf) { L.s.loop = true; L.s.loopStart = 0; L.s.loopEnd = b.duration; }
+      const b = sample(name); if (!b) return;
+      L = loops[name] = { s: source(b, true), f: ctx.createBiquadFilter(), g: ctx.createGain(), p: panner(), end: 0 };
       L.f.type = 'lowpass'; L.f.frequency.value = lp; L.g.gain.value = 0; L.s.connect(L.f); L.f.connect(L.g); L.g.connect(L.p); L.p.connect(bus);
       L.s.start(0, L.s.loopStart + rnd() * max(0, L.s.loopEnd - L.s.loopStart - .1));
     }
@@ -147,8 +147,8 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     const sf = S && behind(hidden(S.x, ears.y, S.z), airCut(S.d)); bed('children', S ? play * distGain(max(S.d, 6), 16, 140) * sf.gain * low * calm * .22 : 0, { at: S?.d > 8 ? S : null, tau: 1.5, lp: sf?.lp });
     let E = metroOpen(hour) && height < 4 ? places && near(places.exits, 22) : null; if (metroOpen(hour) && height < 4) for (const m of g.scene?.userData?.mx || []) { const d = hypot(m.mx - P.x, m.mz - P.z); if (d < (E?.d ?? 22)) E = { x: m.mx, z: m.mz, d }; }
     bed('metro_gate', E ? distGain(max(E.d, 2), 4, 22) * .13 : 0, { at: E?.d > 1.5 ? E : null, lp: 2600, tau: .8 });
-    const f = height < 6 ? room.alley * fanShare(month, hour, tempC) * (1 - min(1, voices.size / 5)) : 0; if (f > .02 && !fan) { const w = fanWave(ctx.sampleRate); fan = ctx.createBuffer(1, w.length, ctx.sampleRate); fan.getChannelData(0).set(w); }
-    bed('fan', f * .08, { at: room.side, buf: fan, tau: 1.5, lp: 3200 });
+    const f = height < 6 ? room.alley * fanShare(month, hour, tempC) * (1 - min(1, voices.size / 5)) : 0;
+    bed('fan', f * .15, { at: room.side, tau: 1.5, lp: 3200 });
     // 주택가 골목: 이따금 멀리서 개 짖는 소리
     if (now >= dogAt) { if (dogAt && room.alley > .3 && height < 6) { const a = rnd() * 6.283, r = 25 + rnd() * 30; sample('dog'); if (shot('dog', .5, P.x + r * Math.cos(a), P.z + r * Math.sin(a), { ref: 7, reach: 90 })) stats.dogs++; } dogAt = now + 40000 + rnd() * 80000; }
   }

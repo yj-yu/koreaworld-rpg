@@ -65,7 +65,8 @@ for (const sec of ['wall', 'road', 'plaza', 'shop', 'terrain', 'ground']) assert
 const terrain = SH.terrain.join('\n'), road = secText('road'), wall = secText('wall'), shop = secText('shop');
 const absXZ = (t, v) => [...t.matchAll(new RegExp(`[^;]{0,24}${v}\\.xz[^;]{0,16}`, 'g'))].map(m => m[0]);
 // The Inwangsan zone of woodLow fades over 300 m, so float steps far from Seoul cannot show.
-const coarseOk = s => /floor\(v\w+W\.xz(\*\.0[0-9]+|\*\.24|\/\d{3}\.)\)|rdSZ\(|-a\.xy|-uPlazaOrigin|length\(vTrW\.xz\+vec2\(1800\./.test(s);
+// tLots holds one texel per 125 m (src/lot-grid.js) and is blended between them.
+const coarseOk = s => /floor\(v\w+W\.xz(\*\.0[0-9]+|\*\.24|\/\d{3}\.)\)|rdSZ\(|-a\.xy|-uPlazaOrigin|tLots,vTrW\.xz\/4000\.|length\(vTrW\.xz\+vec2\(1800\./.test(s);
 for (const [t, v] of [[terrain, 'vTrW'], [road, 'vR01W'], [wall, 'vR01W'], [shop, 'vShW']]) for (const s of absXZ(t, v)) assert.ok(coarseOk(s), `${v} absolute x/z only in coarse or zone lookups: ${s}`);
 assert.ok(!/vGdW=\(modelMatrix\*vec4/.test(SH.misc.gl[3]) && /uR01O/.test(SH.misc.gl[3]), 'ground vertex writes the local position');
 assert.match(SH.ground[0], /float gdH\(vec2 p\)\{p=fract\(mod\(p,1024\.\)/, 'ground hash is 1024 periodic like trH');
@@ -125,17 +126,15 @@ let maxExact = 0, maxWv = 0;
 for (const [, [cx, cz]] of Object.entries(CITIES)) for (let i = 0; i < 400; i++) {
   const Ax = anchor(cx) + 8192 * Math.round((rnd() - .5) * 4), Az = anchor(cz) + 8192 * Math.round((rnd() - .5) * 4); // anchors near and after moves
   const wx = cx + (rnd() - .5) * 9000, wz = cz + (rnd() - .5) * 9000, lx = wx - Ax, lz = wz - Az, t = rnd() * 100;
-  for (const f of [.06, .14, .22, .45, .52, 1.3, 1.45, 3, 4.2, 4.8, 6.5, 7.3, 13.5, 23.1, 1 / 1.4, 1 / 2.6, 1 / 6, 1 / 15]) maxExact = Math.max(maxExact, Math.abs(trN(r03(lx, f, 1024, Ax), r03(lz, f, 1024, Az)) - trN(wx * f, wz * f)));
+  for (const f of [.06, .14, .22, .45, .52, 1.3, 1.35, 1.45, 2.6, 3, 4.2, 4.8, 6.5, 7.3, 13.5, 23.1, 1 / 1.4, 1 / 2.6, 1 / 6, 1 / 15]) maxExact = Math.max(maxExact, Math.abs(trN(r03(lx, f, 1024, Ax), r03(lz, f, 1024, Az)) - trN(wx * f, wz * f)));
   for (const k of [1 / 3, 1 / 2.3]) maxExact = Math.max(maxExact, Math.abs(mod(r03(lx, k, 1, Ax) - wx * k + .5, 1) - .5)); // texture phase: whole periods apart
   maxWv = Math.max(maxWv, Math.abs(trWvL(lx, lz, t, Ax, Az) - trWv(wx, wz, t)));
 }
-// puddle reflection cells (road emissive): cell index on the 1024 phase, colour hash index corrected to the 10240 phase
-assert.ok(road.includes('gv=r03(wP+off,1./sp,1024.)') && road.includes('float ch=trH((c0+1024.*floor(cK/1024.+.5))*1.7+off+7.3)') && road.includes('vec2 dL=(gv-lp)*sp'));
-for (let i = 0; i < 2000; i++) {
-  const sp = i % 2 ? 14.5 : 9.2, off = i % 2 ? 0 : 4.7, A = 8192 * Math.round((rnd() - .5) * 120), w = A + (rnd() - .5) * 12000;
-  const c0abs = Math.floor((w + off) / sp), c0 = Math.floor(r03(w - A + off, 1 / sp, 1024, A)), cK = r03(0, 1 / sp, 10240, A) - r03(0, 1 / sp, 1024, A), c0h = c0 + 1024 * Math.floor(cK / 1024 + .5);
-  assert.equal(mod(c0abs - c0, 1024), 0, 'puddle cell hash index'); assert.ok(Math.abs(mod(c0abs * 1.7 - c0h * 1.7 + 512, 1024) - 512) < 1e-6, 'puddle colour hash index');
-}
+// wet night streaks (road emissive): the lights are picked by bearing from the eye, so no world cell index needs the anchor phase.
+// Only the ripple and shimmer noise read world position, through r03 on the 1024 phase (1.35, 4.2 and 2.6 are in the list above).
+{ const wet = road.slice(road.indexOf('for(int ly=0;ly<2;ly++)'), road.indexOf('nRef+=mix('));
+  assert.ok(wet.length > 200 && road.includes('az=atan(vd.y,vd.x)') && wet.includes('trH(vec2(c0,') && !/wP|vR01W|vR01L/.test(wet), 'streak lights hash the bearing only');
+  assert.ok(road.includes('trN(r03(wP,1.35,1024.))') && road.includes('trN(r03(wP,4.2,1024.))') && road.includes('trN(r03(wP,2.6,1024.)+11.)'), 'streak noise on the anchor phase'); }
 assert.ok(maxExact < 2e-6, `local + phase reproduces the absolute pattern (double): ${maxExact}`);
 assert.ok(maxWv < 2e-6, `water octaves with rotated phase reproduce trWv (double): ${maxWv}`);
 // float32: position resolution, worst error of a fine noise lookup (road grit 13.5 /m) and the pixel to pixel jitter of the giwa uv

@@ -1,9 +1,12 @@
 """Gwanggyo Hongjae Library, Suwon. Metres, +X east, Blender -Y south, ry 0.
 
-Four sided plan from the map on a slope that falls to the east. A glazed
-reading level sits under a pale panel volume with book spine windows, a corner
-terrace and a wooden soffit. Facade, storeys and lights are estimates.
+Four sided block on a slope that falls to the east. The roof follows the
+satellite picture: dark seamed deck, trapezoid skylight over the atrium, sunk
+lawn, three brown roof houses, cooling plant and a strip of small rooflights.
+The east wall is pale and nearly blank above a round white terrace with a tree
+opening. Window rhythm, storeys and lights are estimates.
 """
+from math import cos, pi, sin
 from pathlib import Path
 from random import Random
 import sys
@@ -14,8 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_skybay import Bay, Finish, solid
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/lib-suwon-gwanggyo-hongjae.glb'
-PLAN = [(-13.4, 29.1), (-33, -7.2), (18.3, -22.4), (26.5, 3.9)]
-BASE, FLOOR, TOP, PARAPET = -6.0, 4.5, 18.4, 19.6
+# True plan of the tall volume: mapped west side, roof size from the picture.
+PLAN = [(-13.4, 29.1), (-33, -7.2), (11.8, -20.4), (19.2, 6.9)]
+BASE, STREET, FLOOR, TOP, PARAPET = -6.0, 2.5, 6.4, 18.4, 19.5
 PANEL = ['d8d6cd', 'cfccc2', 'e0ded6', 'c6c3b8']
 SPINE = ['a4714f', '8f8a7c', 'b69a72', '6f7a78', 'c4b89c']
 GLASS = ['5e7c88', '6d8a94', '506c78', '7a959c']
@@ -37,7 +41,7 @@ def inset(plan, d):
 
 def ground():
     rng = Random(4)
-    plan = inset(PLAN, 1.8)
+    plan = inset(PLAN, 1.2)
     solid(shell, 'a29d92', PLAN, BASE, .02)
     for i, wall in enumerate(walls(PLAN)):
         # Basement windows show where the ground drops away.
@@ -53,8 +57,8 @@ def ground():
             wall.panel(glow if on else glass, 'b8aa8c' if on else rng.choice(GLASS), k*m, m, .3, FLOOR)
             wall.ledge(shell, '5a5f5e', k*m, .1, 0, FLOOR, .14)
         wall.panel(shell, '777a76', 0, wall.width, 0, .3)
-        wall.panel(shell, '5a5f5e', 0, wall.width, 3.1, 3.2, .05)
-    for wall in walls(inset(PLAN, .7)):
+        wall.panel(shell, '5a5f5e', 0, wall.width, 3.3, 3.45, .05)
+    for wall in walls(inset(PLAN, .5)):
         n = max(2, round(wall.width/7))
         for k in range(1, n):
             x, y, _ = wall.at(k*wall.width/n, 0)
@@ -62,7 +66,7 @@ def ground():
     # Wooden soffit with recessed lights.
     wood = PLAN[::-1]
     shell.face('a47c55', [(*p, FLOOR) for p in wood])
-    for wall in walls(inset(PLAN, 1.2)):
+    for wall in walls(inset(PLAN, .6)):
         for k in range(round(wall.width/3)):
             x, y, _ = wall.at(1.5+3*k, 0)
             glow.box('f0dfb8', x, y, .35, .35, FLOOR-.07, FLOOR-.01)
@@ -100,77 +104,138 @@ def spines(wall, lo, hi, rng):
 
 def volume():
     rng = Random(12)
-    levels = [FLOOR, 9.1, 13.7, TOP]
+    levels = [FLOOR, 10.4, 14.4, TOP]
     for i, wall in enumerate(walls(PLAN)):
-        for lo, hi in zip(levels, levels[1:]):
-            if i == 1 and lo == levels[1]:
-                # Long reading room window toward the valley.
-                spine = Bay(wall.at(0, 0)[:2], wall.at(12, 0)[:2])
-                spines(spine, lo, hi, rng)
-                rest = Bay(wall.at(40, 0)[:2], wall.at(wall.width, 0)[:2])
-                spines(rest, lo, hi, rng)
-                for k in range(14):
-                    on = k % 5 in (1, 2)
-                    wall.panel(glow if on else glass, 'b1a68b' if on else GLASS[k % 4], 12+2*k, 2, lo+.4, hi-.4, .25)
-                    wall.ledge(shell, '596060', 12+2*k, .1, lo+.4, hi-.4, .42)
-                wall.ledge(shell, 'eceae3', 11.6, 28.8, lo, lo+.4, .8)
-                wall.ledge(shell, 'eceae3', 11.6, 28.8, hi-.4, hi, .8)
-                for x in (11.6, 40):
-                    wall.ledge(shell, 'eceae3', x, .4, lo+.4, hi-.4, .8)
-            else:
+        if i == 2:
+            east(wall)
+        else:
+            for lo, hi in zip(levels, levels[1:]):
                 spines(wall, lo, hi, rng)
-            wall.panel(shell, '9a968b', 0, wall.width, lo-.02, lo+.12, .03)
+                wall.panel(shell, '9a968b', 0, wall.width, lo-.02, lo+.12, .03)
         wall.panel(shell, 'e2e0d8', 0, wall.width, TOP, PARAPET)
         wall.ledge(shell, 'b9b6ac', 0, wall.width, PARAPET-.15, PARAPET, .12)
-    inner = inset(PLAN, .4)
+    inner = inset(PLAN, .5)
     for i in range(4):
         a, b, c, d = PLAN[i], PLAN[(i+1) % 4], inner[(i+1) % 4], inner[i]
         shell.face('d3d1c8', [(*p, PARAPET) for p in (a, b, c, d)])
         shell.face('aaa79d', [(*p, z) for p, z in ((d, PARAPET), (c, PARAPET), (c, TOP), (d, TOP))])
-    shell.face('9b9a92', [(*p, TOP) for p in inner])
+    shell.face('4e4c50', [(*p, TOP) for p in inner])
+
+
+def east(wall):
+    """Pale blank wall with panel joints, one tall glazed slot at its south end."""
+    w = wall.width
+    a, b = 2.2, 6.4
+    wall.panel(shell, 'd6d1c6', 0, a, FLOOR, TOP)
+    wall.panel(shell, 'd6d1c6', a, b-a, 17.2, TOP)
+    wall.panel(shell, 'd0cbc0', b, w-b, FLOOR, TOP)
+    for x, y in ((a, 0), (b, 1)):
+        p, q = wall.at(x, 0)[:2], wall.at(x, 0, -.6)[:2]
+        if y:
+            p, q = q, p
+        shell.face('b9b3a6', [(*p, FLOOR), (*q, FLOOR), (*q, 17.2), (*p, 17.2)])
+    for k in range(9):
+        lo = FLOOR+k*1.2
+        for j in range(3):
+            wall.panel(glow if (k, j) in ((1, 0), (4, 2), (5, 2)) else glass, GLASS[(k+j) % 4], a+1.4*j, 1.4, lo, lo+1.2, -.6)
+        wall.panel(shell, '5a5f5e', a, b-a, lo, lo+.07, -.55)
+    for x in (a+1.37, a+2.77):
+        wall.panel(shell, '5a5f5e', x, .07, FLOOR, 17.2, -.55)
+    for h in (9.4, 12.4, 15.4):
+        wall.panel(shell, 'a9a497', b, w-b, h, h+.05, .012)
+    for k in range(1, 6):
+        wall.panel(shell, 'a9a497', b+k*(w-b)/6, .05, FLOOR, TOP, .012)
+
+
+def raised(color, top, plan, h, cap):
+    """Low roof house with a light coping."""
+    solid(shell, color, plan, TOP, TOP+h)
+    for wall in walls(plan):
+        wall.ledge(shell, cap, 0, wall.width, TOP+h-.18, TOP+h+.12, .15)
+    shell.face(top, [(*p, TOP+h+.02) for p in inset(plan, .25)])
 
 
 def roof():
-    # Rooftop garden, stair house, solar array and plant.
-    solid(shell, 'cbc8be', [(-14, 12), (-14, 4), (-3, 4), (-3, 12)], TOP, 21.9)
-    glass.box('66828c', -8.5, 3.95, 8, .1, TOP+.2, TOP+2.8)
-    solid(shell, 'b69468', [(-24, -1), (-24, -7), (-8, -11.5), (-8, -1)], TOP, TOP+.12)
-    for x, y, w, d in ((-20, 4, 7, 5), (-10, 18, 7, 7), (-3, -12, 8, 4)):
-        shell.box('b8b3a6', x, y, w, d, TOP, TOP+.5)
-        shell.box('687a4f', x, y, w-.5, d-.5, TOP+.5, TOP+.85)
-    for k in range(4):
-        for j in range(3):
-            x, y = 4+k*4.2, -11+j*4.6+k*.6
-            p = [(x, y), (x+3.6, y), (x+3.6, y+2.4), (x, y+2.4)]
-            z = [TOP+.5, TOP+.5, TOP+1.5, TOP+1.5]
-            glass.face('2c3e50', [(*q, h) for q, h in zip(p, z)])
-            shell.face('8b9090', [(*q, h) for q, h in zip(p, z)][::-1])
-    shell.box('9ba1a0', 6, 6.5, 6, 4, TOP, TOP+1.9)
-    shell.box('596062', 6, 6.5, 4.8, 3, TOP+1.9, TOP+2.02)
+    # Seams of the dark deck run parallel to the south wall.
+    s = walls(PLAN)[1]
+    for k, w in ((2.6, 41), (5.4, 41), (8.2, 40), (11, 39)):
+        p = [s.at(x, 0, -y)[:2] for x, y in ((3, k), (3+w, k), (3+w, k+.12), (3, k+.12))]
+        shell.face('77747a', [(*q, TOP+.03) for q in p])
+    for k in range(22):
+        p = [s.at(x, 0, -y)[:2] for x, y in ((3+k, 1.1), (3.75+k, 1.1), (3.75+k, 1.9), (3+k, 1.9))]
+        solid(shell, '8f8d92', p, TOP, TOP+.16)
+        glass.face('9aa3a8', [(*q, TOP+.17) for q in p])
+    # Atrium skylight: a glazed trapezoid that rises towards the roof houses.
+    sky = [(-9.1, 13), (-16.2, 1.7), (3.3, -4.3), (4.4, 4)]
+    high = [TOP+2.2, TOP+1.1, TOP+1.1, TOP+2.2]
+    for i in range(4):
+        j = (i+1) % 4
+        shell.face('8d9194', [(*sky[i], TOP), (*sky[j], TOP), (*sky[j], high[j]), (*sky[i], high[i])])
+    n, m = 13, 8
+    at = lambda u, v: [(sky[1][k]*(1-u)+sky[2][k]*u)*(1-v)+(sky[0][k]*(1-u)+sky[3][k]*u)*v for k in (0, 1)]+[TOP+1.1+1.1*v]
+    rng = Random(8)
+    for i in range(n):
+        for j in range(m):
+            q = [at(u, v) for u, v in ((i/n, j/m), ((i+.9)/n, j/m), ((i+.9)/n, (j+.92)/m), (i/n, (j+.92)/m))]
+            shell.face('cdd2d2', [at(u, v) for u, v in ((i/n, j/m), ((i+1)/n, j/m), ((i+1)/n, (j+1)/m), (i/n, (j+1)/m))])
+            (glow if rng.random() < .3 else glass).face(rng.choice(['8ca3ad', '7f98a3', '99aeb6', '86a0a8']), [(x, y, z+.05) for x, y, z in q])
+    # Sunk lawn beside the street.
+    lawn = [(-15.6, 19.8), (-22.4, 10.8), (-15.7, 5.4), (-9.4, 14.6)]
+    solid(shell, 'b4b0a4', lawn, TOP, TOP+.35)
+    shell.face('6f7f45', [(*p, TOP+.37) for p in inset(lawn, .3)])
+    raised('b3a18a', '97836d', [(-8.4, 23.6), (-11.9, 17.2), (2.2, 7.3), (7, 14.6)], 2.9, 'c6bbaa')
+    raised('a99a86', '8f7d69', [(7.4, 14.2), (3.6, 7.5), (7, 5.8), (11.2, 12)], 1.7, 'c6bbaa')
+    raised('b3a18a', '97836d', [(-26.6, 2.9), (-29.6, -2.6), (-21.6, -4.9), (-19.6, 1)], 2.6, 'c6bbaa')
+    door = Bay((-21.6, -4.9), (-19.6, 1))
+    door.panel(shell, '5a5f5e', 2.5, 1.1, TOP+.05, TOP+2.1, .03)
+    # Cooling plant and ducts in the north corners.
+    for x, y in ((11.2, 7.2), (12.6, 4.6), (9.4, 4.4)):
+        shell.box('c9cdcc', x, y, 1.9, 1.9, TOP+.25, TOP+2)
+        shell.box('4c5254', x, y, 1.3, 1.3, TOP+2, TOP+2.12)
+        shell.box('7a8082', x, y, 1.6, 1.6, TOP, TOP+.25)
+    for x, y in ((-13, 25.8), (-14.6, 22.8), (-11.6, 23.4)):
+        shell.box('c3c8c8', x, y, 1.6, 1.1, TOP, TOP+1.5)
+        shell.box('676e70', x, y, 1.1, .7, TOP+1.5, TOP+1.6)
+    shell.box('aeb4b4', -10.4, 25.6, 3.6, .5, TOP+.3, TOP+.8)
+
+
+def terrace():
+    """Round white deck at the foot of the east wall, open around a tree."""
+    cx, cy, r, n = 18, -6.6, 7.3, 28
+    ring = [(cx+r*cos(k*2*pi/n), cy+r*sin(k*2*pi/n)) for k in range(n)]
+    hole = [(cx-1.6+1.7*cos(k*2*pi/n), cy-1.2+1.7*sin(k*2*pi/n)) for k in range(n)]
+    for k in range(n):
+        j = (k+1) % n
+        shell.face('efeee9', [(*p, .5) for p in (ring[k], ring[j], hole[j], hole[k])])
+        shell.face('c9c7bf', [(*ring[k], -5), (*ring[j], -5), (*ring[j], .5), (*ring[k], .5)])
+        shell.face('b8b4a8', [(*hole[j], 0), (*hole[k], 0), (*hole[k], .5), (*hole[j], .5)])
+        if cos(k*2*pi/n) > -.45:
+            q = [(cx+(r-.15)*cos(t*2*pi/n), cy+(r-.15)*sin(t*2*pi/n)) for t in (k, k+1)]
+            shell.face('7d8482', [(*q[0], 1.52), (*q[1], 1.52), (*q[1], 1.6), (*q[0], 1.6)])
+            shell.face('7d8482', [(*q[1], 1.52), (*q[0], 1.52), (*q[0], 1.6), (*q[1], 1.6)])
+            shell.box('7d8482', *q[0], .06, .06, .5, 1.55)
+    shell.face('6b5a44', [(*p, .05) for p in hole])
 
 
 def entrance():
-    """South door where the street level meets the ground floor."""
-    wall = Bay(PLAN[1], PLAN[2])
-    c = 27
-    wall.ledge(shell, 'eceae3', c-7, 14, 3.9, 4.4, 3.4)
-    p = [wall.at(x, 0, y)[:2] for x, y in ((c-6.8, .1), (c+6.8, .1), (c+6.8, 3.2), (c-6.8, 3.2))]
-    shell.face('a47c55', [(*q, 3.88) for q in p])
-    for x in (c-4.5, c, c+4.5):
-        q = wall.at(x, 0, 1.7)
-        glow.box('f0dfb8', q[0], q[1], 1.2, .3, 3.76, 3.84)
-    for x in (c-6.6, c+6.3):
-        wall.panel(shell, 'd8d6cd', x, .3, BASE, 3.9, 3.2)
-        q = wall.at(x+.15, 0, 3)
-        shell.box('d8d6cd', q[0], q[1], .3, .3, BASE, 3.9)
-    door = Bay(wall.at(c-3, 0, -1.6)[:2], wall.at(c+3, 0, -1.6)[:2])
-    door.panel(glow, 'c4b48f', 0, 6, .05, 3)
+    """Door on the street side, where the ground is one storey higher."""
+    wall = walls(PLAN)[0]
+    c, z = 21, STREET
+    wall.ledge(shell, 'eceae3', c-6, 12, 5.7, 6.1, 3)
+    wall.ledge(shell, 'b1ada2', c-6.5, 13, BASE, z, 4)
+    for x in (c-4, c, c+4):
+        q = wall.at(x, 0, 1.5)
+        glow.box('f0dfb8', q[0], q[1], .5, .5, 5.62, 5.72)
+    for x in (c-5.6, c+5.6):
+        q = wall.at(x, 0, 2.7)
+        shell.box('c9c6bc', q[0], q[1], .3, .3, z, 5.7)
+    wall.panel(glow, 'c4b48f', c-3, 6, z+.05, 5.5, -1.1)
     for k in range(5):
-        door.ledge(shell, '4f5656', 1.5*k-.05, .1, 0, 3.1, .1)
+        wall.ledge(shell, '4f5656', c-3+1.5*k-.05, .1, z, 5.6, .02)
         if k % 2:
             for x in (-.2, .2):
-                door.ledge(shell, 'cfc9b6', 1.5*k+x, .05, .9, 1.8, .14)
-    solid(shell, 'b1ada2', [wall.at(x, 0, y)[:2] for x, y in ((c-7, 4.6), (c+7, 4.6), (c+7, 0), (c-7, 0))], BASE, .03)
+                wall.ledge(shell, 'cfc9b6', c-3+1.5*k+x, .05, z+.9, z+1.8, .06)
+    wall.ledge(shell, '4f5656', c-3, 6, z+2.4, z+2.5, .04)
 
 
 if __name__ == '__main__':
@@ -181,6 +246,7 @@ if __name__ == '__main__':
     ground()
     volume()
     entrance()
+    terrace()
     roof()
     for finish in (shell, glass, glow):
         finish.build()

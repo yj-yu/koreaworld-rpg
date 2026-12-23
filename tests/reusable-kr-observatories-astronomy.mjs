@@ -164,7 +164,7 @@ assert.equal(catalog.catalog, 'reusable-kr-observatories-astronomy');
 assert.equal(catalog.batch, 'reusable-kr-observatories-astronomy');
 assert.equal(catalog.testFile, 'tests/reusable-kr-observatories-astronomy.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'observatories-astronomy.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `observatories-astronomy.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length, 16, `observatories-astronomy.json: expected 16 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -281,7 +281,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 
 assert.equal(variantCounts.summit, 6, `expected 6 summit observatory domes, got ${variantCounts.summit}`);
 assert.equal(variantCounts.planetarium, 6, `expected 6 citizen planetarium observatories, got ${variantCounts.planetarium}`);
-assert.equal(variantCounts.starlight, 6, `expected 6 dark-sky starlight parks, got ${variantCounts.starlight}`);
+assert.equal(variantCounts.starlight, 4, `expected 4 dark-sky starlight parks, got ${variantCounts.starlight}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

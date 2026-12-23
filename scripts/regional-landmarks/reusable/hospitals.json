@@ -372,63 +372,6 @@
       "category": "hospital",
       "variant": "univ",
       "hero": {
-        "id": "hospital-cnuh-gwangju",
-        "name": "전남대학교병원",
-        "gu": "광주 동구",
-        "lat": 35.1419,
-        "lon": 126.9221,
-        "h": 37.44,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 58.15,
-      "meta": {
-        "id": "hospital-cnuh-gwangju",
-        "r": 36,
-        "far": false,
-        "near": 1800,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.5,
-        "glb": "models/heroes/shared-kr-hospital-univ.glb",
-        "ry": 0.78,
-        "scale": 1.04,
-        "coll": [
-          [
-            -24.13,
-            24.75,
-            -13.31,
-            5.82,
-            37.44
-          ],
-          [
-            -13.1,
-            -1.46,
-            5.62,
-            7.9,
-            13.1
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.1419,
-        126.9221,
-        28,
-        "병원 전남대학교병원"
-      ],
-      "i18n": {
-        "전남대학교병원": "Chonnam National University Hospital",
-        "광주 동구": "Dong-gu, Gwangju"
-      }
-    },
-    {
-      "category": "hospital",
-      "variant": "univ",
-      "hero": {
         "id": "hospital-cnuh-daejeon",
         "name": "충남대학교병원",
         "gu": "대전 중구",
@@ -883,63 +826,6 @@
     },
     {
       "category": "hospital",
-      "variant": "univ",
-      "hero": {
-        "id": "hospital-jbuh-jeonju",
-        "name": "전북대학교병원",
-        "gu": "전북 전주시",
-        "lat": 35.847,
-        "lon": 127.1412,
-        "h": 36.72,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 56.93,
-      "meta": {
-        "id": "hospital-jbuh-jeonju",
-        "r": 35,
-        "far": false,
-        "near": 1800,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.5,
-        "glb": "models/heroes/shared-kr-hospital-univ.glb",
-        "ry": -0.52,
-        "scale": 1.02,
-        "coll": [
-          [
-            -23.66,
-            24.28,
-            -13.06,
-            5.71,
-            36.72
-          ],
-          [
-            -12.85,
-            -1.43,
-            5.51,
-            7.75,
-            12.85
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.847,
-        127.1412,
-        28,
-        "병원 전북대학교병원"
-      ],
-      "i18n": {
-        "전북대학교병원": "Jeonbuk National University Hospital",
-        "전북 전주시": "Jeonju, Jeonbuk"
-      }
-    },
-    {
-      "category": "hospital",
       "variant": "regional",
       "hero": {
         "id": "hospital-gnuh-jinju",
@@ -993,63 +879,6 @@
       "i18n": {
         "경상국립대학교병원": "Gyeongsang National University Hospital",
         "경남 진주시": "Jinju, Gyeongnam"
-      }
-    },
-    {
-      "category": "hospital",
-      "variant": "regional",
-      "hero": {
-        "id": "hospital-jeju-univ",
-        "name": "제주대학교병원",
-        "gu": "제주 제주시",
-        "lat": 33.4671,
-        "lon": 126.5453,
-        "h": 24,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 202.94,
-      "meta": {
-        "id": "hospital-jeju-univ",
-        "r": 30,
-        "far": false,
-        "near": 1800,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.5,
-        "glb": "models/heroes/shared-kr-hospital-regional.glb",
-        "ry": 2.75,
-        "scale": 1,
-        "coll": [
-          [
-            -19.4,
-            19.8,
-            -11.6,
-            3.8,
-            24
-          ],
-          [
-            -9.4,
-            5.4,
-            2,
-            7.4,
-            11.8
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.4671,
-        126.5453,
-        28,
-        "병원 제주대학교병원"
-      ],
-      "i18n": {
-        "제주대학교병원": "Jeju National University Hospital",
-        "제주 제주시": "Jeju City, Jeju"
       }
     },
     {

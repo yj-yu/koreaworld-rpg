@@ -1,8 +1,10 @@
 """Ansan Wa Stadium: one lower bowl, two roofed upper stands, athletics track.
 
-Metres, Blender -Y toward the south gate. The circle of 113.5 m radius and the
-straight inner edge of the main stand come from the map outline; the east stand
-mirrors it. Tier heights, roof curve, arch truss, facade and lights are estimates.
+Metres, Blender -Y toward south. The circle of 113.5 m radius comes from the
+map outline. The satellite picture gives the two crescent roofs, the free arch
+trusses that stand on the ground at both ends, the closed bowl with its seat
+colours, the walkway round the stadium and the bridges to it. Tier heights,
+roof curve, arch height, facade and lights are estimates.
 """
 from math import cos, pi, sin, sqrt
 from pathlib import Path
@@ -16,10 +18,11 @@ from gen_hero_gangneung_skybay import Finish, rect, solid
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/ansan-wa-stadium.glb'
 P = 3.7          # Pitch above the ground at the centre.
+DECK, OUTER = 2.0, 130.5  # Walkway round the stadium.
 R, V = 113.5, 83.0  # Outer circle and half length of the upper stands.
 FOOT = -7.0
-BLUE, ORANGE, WHITE, CONC = '6fa3c4', 'd08a4e', 'e2e4e2', 'b7b8b3'
-N = 72
+BLUE, LIGHT, RED, WHITE, CONC = '456f9c', '78a5c6', 'a05d49', 'e2e4e2', 'b7b8b3'
+N = 60
 rng = Random(2006)
 
 
@@ -48,23 +51,25 @@ def strip(mat, colors, a, za, b, zb, skip=()):
         mat.face(c, [(*a[i], za), (*b[i], zb), (*b[j], zb), (*a[j], za)])
 
 
-GATE = {i for i in range(N) if abs(curve(76, 110.5, 2.3, i)[0]) < 9 and i > N/2 and abs(curve(76, 110.5, 2.3, (i+1) % N)[0]) < 9}
 
 
 def field():
-    lawn.face('8f8f88', [(*p, P-.12) for p in ring(0)])
+    edge = ring(0)
+    for i in range(N):
+        lawn.face('6b8f6c', [(0, 0, P-.12), (*edge[i], P-.12), (*edge[(i+1) % N], P-.12)])
     # Track: two straights and two bends of eight lanes round the pitch.
     def oval(r, n=20):
         return [(r*cos(-pi/2+pi*k/n+q), s*42.2+r*sin(-pi/2+pi*k/n+q)) for q, s in ((pi/2, 1), (3*pi/2, -1)) for k in range(n+1)]
     a, b = oval(36.6), oval(46.4)
     for i in range(len(a)):
-        lawn.face('9d5445', [(*a[i-1], P-.06), (*b[i-1], P-.06), (*b[i], P-.06), (*a[i], P-.06)])
+        lawn.face('a98078', [(*a[i-1], P-.06), (*b[i-1], P-.06), (*b[i], P-.06), (*a[i], P-.06)])
     for k in range(1, 8):
         u, v = oval(36.6+1.22*k), oval(36.66+1.22*k)
-        if k in (1, 3, 5, 7):
+        if k in (1, 4, 7):
             for i in range(len(u)):
                 lawn.face('dad5cc', [(*u[i-1], P-.03), (*v[i-1], P-.03), (*v[i], P-.03), (*u[i], P-.03)])
-    lawn.face('86604f', [(*p, P-.05) for p in a])
+    for p, q in zip(a, a[1:]+a[:1]):
+        lawn.face('ad6249', [(0, 0, P-.05), (*p, P-.05), (*q, P-.05)])
     for k in range(14):
         y0, y1 = -54+108*k/14, -54+108*(k+1)/14
         lawn.face('5f8049' if k % 2 else '6a8c50', [(-35.5, y0, P), (35.5, y0, P), (35.5, y1, P), (-35.5, y1, P)])
@@ -89,36 +94,42 @@ def field():
 
 def bowl():
     """Nine seat rows in blue with orange blocks, aisles, wall and promenade."""
-    rows, lo, hi = 9, P+1.4, P+9.6
-    seat, back = [], []
-    for i in range(N):
-        block = (i*31//N) % 4
-        c = ORANGE if block == 1 else BLUE
-        if i % 5 == 2:
-            c = 'a9aaa5'
-        seat.append(c)
+    rows, lo, hi = 7, P+1.4, P+9.6
+
+    def seats(k):
+        # Brick red at the north end and in the back rows, light blue in the
+        # northeast, blue along the sides and round the south end.
+        out = []
+        for i in range(N):
+            d = 360*(i+.5)/N
+            c = (LIGHT if k < 4 else RED) if 48 < d < 80 else RED if 80 <= d < 125 else RED if k > 3 and 205 < d < 335 else BLUE
+            out.append('a9aaa5' if i % 4 == 2 else c)
+        return out
     wall = ring(0)
     inner = ring(.03)
     for i in range(N):
-        if i not in GATE:
-            j = (i+1) % N
-            trim.face('4d7391', [(*wall[j], P-.2), (*wall[i], P-.2), (*wall[i], lo), (*wall[j], lo)])
-    strip(trim, CONC, wall, lo, inner, lo, GATE)
+        j = (i+1) % N
+        trim.face('c6c8c3', [(*wall[j], P-.2), (*wall[i], P-.2), (*wall[i], lo), (*wall[j], lo)])
+        if i % 7 == 4:                      # stair mouths half way up
+            x, y = [(p+q)/2 for p, q in zip(ring(.5)[i], ring(.5)[j])]
+            pillar(x, y, 2.6, lo+3, lo+5.6, 'dcddd8')
+            pillar(x, y, 1.8, lo+5.6, lo+5.64, '3a4145')
+    strip(trim, CONC, wall, lo, inner, lo)
     for k in range(rows):
         s, t = .03+.86*k/rows, .03+.86*(k+1)/rows
         z0, z1 = lo+(hi-lo)*k/rows, lo+(hi-lo)*(k+1)/rows
         a, b = ring(s), ring(t)
         m = ring(s+(t-s)*.45)
-        strip(lawn, seat, a, z0, a, z0+.42, GATE)
-        strip(lawn, seat, a, z0+.42, m, z0+.45, GATE)
-        strip(trim, '8f918d', m, z0+.45, b, z1, GATE)
+        strip(lawn, seats(k), a, z0, a, z0+.42)
+        strip(lawn, seats(k), a, z0+.42, m, z0+.45)
+        strip(trim, '8f918d', m, z0+.45, b, z1)
     a, b = ring(.89), ring(1)
-    strip(trim, CONC, a, hi, b, hi, GATE)
+    strip(trim, CONC, a, hi, b, hi)
     out = [(x*(1+3/sqrt(x*x+y*y)), y*(1+3/sqrt(x*x+y*y))) for x, y in b]
-    strip(trim, 'c6c7c2', b, hi, out, hi, GATE)
+    strip(trim, 'c6c7c2', b, hi, out, hi)
     for i in range(N):
         j = (i+1) % N
-        if i in GATE or abs(out[i][0]) > 72:
+        if abs(out[i][0]) > 72:
             continue
         # End facade: plinth, glazed openings, white parapet with a rail.
         p, q = out[i], out[j]
@@ -132,22 +143,37 @@ def bowl():
         w = [(q[k]-p[k])*.36 for k in (0, 1)]
         if i % 2:
             glow.face('d8cfae', [(m[0]-w[0], m[1]-w[1], P+4.6), (m[0]+w[0], m[1]+w[1], P+4.6), (m[0]+w[0], m[1]+w[1], P+5.9), (m[0]-w[0], m[1]-w[1], P+5.9)])
-    # Side walls of the open south gate and a stepped approach ramp.
-    for i, s in ((min(GATE), -1), ((max(GATE)+1) % N, 1)):
-        pts = [(ring(0)[i], lo), (ring(.89)[i], hi), (out[i], hi+.9)]
-        for (p, z), (q, w) in zip(pts, pts[1:]):
-            f = [(*p, FOOT), (*q, FOOT), (*q, w), (*p, z)]
-            trim.face(CONC, f if s < 0 else f[::-1])
-    g = 7.9
-    trim.face('a5a49c', [(-g, -132, -2.1), (g, -132, -2.1), (g, -96, P-.05), (-g, -96, P-.05)])
-    trim.face('a5a49c', [(-g, -96, P-.05), (g, -96, P-.05), (g, -90, P-.05), (-g, -90, P-.05)])
-    for s in (1, -1):
-        f = [(s*g, -132, FOOT), (s*g, -96, FOOT), (s*g, -96, P-.05), (s*g, -132, -2.1)]
-        trim.face('8f8f88', f if s > 0 else f[::-1])
-        for k in range(9):
-            y = -98-4*k
-            z = P-.05-(96+y)*-1*(P+2.05)/36
-            trim.box('c9cac5', s*(g-.1), y, .12, .12, z, z+1.1)
+
+
+def deck():
+    """Paved walkway on a retaining wall, with bridges on three sides."""
+    n, foot = N, [(x*.985, y*.985) for x, y in ring(1)]
+
+    def at(r, k):
+        x, y = foot[k % n]
+        return (x*r/sqrt(x*x+y*y), y*r/sqrt(x*x+y*y))
+    for k in range(n):
+        a, b, c, d = foot[k], at(OUTER, k), at(OUTER, k+1), foot[(k+1) % n]
+        trim.face('c9c1b1' if k % 6 else 'b3ab9c', [(*a, DECK), (*b, DECK), (*c, DECK), (*d, DECK)])
+        trim.face('a8a294', [(*b, FOOT), (*c, FOOT), (*c, DECK+.5), (*b, DECK+.5)])
+        if abs(b[0]+c[0]) < 18 and b[1] < 0:      # opening for the stairs
+            continue
+        e, g = at(OUTER-.45, k), at(OUTER-.45, k+1)
+        trim.face('d6d1c4', [(*b, DECK+.5), (*c, DECK+.5), (*g, DECK+.5), (*e, DECK+.5)])
+        trim.face('bdb7a9', [(*g, DECK), (*e, DECK), (*e, DECK+.5), (*g, DECK+.5)])
+        if k % 3 == 0:
+            x, y = at(OUTER-4, k)
+            trim.box('6a7174', x, y, .14, .14, DECK, DECK+4.2)
+            glow.box('f0e6c8', x, y, .5, .5, DECK+4.2, DECK+4.5)
+    for x0, x1, y0, y1 in ((-12, 12, 129, 145), (-146, -129, -9, 9), (129, 144, -9, 9)):
+        solid(trim, 'c9c1b1', [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], FOOT, DECK+.01)
+    # Service tunnel under the south stand, open at the walkway and the track.
+    for y, d in ((-113.75, -1), (-95.05, 1)):
+        trim.box('d8d9d4', 0, y+d*.15, 9.4, .5, DECK-.5, P+3.4)
+        trim.box('23292c', 0, y+d*.25, 8, .5, DECK-.5, P+2.7 if d < 0 else P+1.3)
+    # Stairs down on the south side.
+    for k in range(20):
+        trim.box('bab3a4' if k % 2 else 'aaa395', 0, -OUTER-.4-.4*k, 18, .42, FOOT, DECK-.17*(k+1))
 
 
 def pillar(x, y, w, lo, hi, c, d=None):
@@ -168,7 +194,7 @@ def rise(v):
 
 
 def upper(s):
-    n, rows = 30, 9
+    n, rows = 26, 6
     front = 77.0
     vs = [-V+2*V*i/n for i in range(n+1)]
     base = P+12.2
@@ -184,7 +210,7 @@ def upper(s):
             f = [(s*at(a, p)[0], a, at(a, p)[1]+h0), (s*at(a, q)[0], a, at(a, q)[1]+h1),
                  (s*at(b, q)[0], b, at(b, q)[1]+h1), (s*at(b, p)[0], b, at(b, p)[1]+h0)]
             mat.face(c, f if s > 0 else f[::-1])
-        c = ORANGE if i % 8 in (3, 4) else BLUE
+        c = 'a9aaa5' if i % 5 == 2 else BLUE
         for k in range(rows):
             p, m, q = k/rows, (k+.5)/rows, (k+1)/rows
             quad(lawn, c, p, p, 0, .5)
@@ -241,10 +267,10 @@ def facade(s, a, b, ta, tb, i):
 
 def roof(s, vs, at):
     """Crescent shell, lifted at the pitch side, below a white arch truss."""
-    m = 6
+    m = 5
 
     def top(v, t):
-        inner, outer = 63-3*(v/V)**2, max(arc(v, R+2.5), 78)
+        inner, outer = 72.5-3.5*(v/V)**2, max(arc(v, R+2.5), 80)
         h = rise(v)
         back = at(v, 1)[1]+3.2
         x = inner+(outer-inner)*(1-t)
@@ -257,7 +283,7 @@ def roof(s, vs, at):
             t0, t1 = k/m, (k+1)/m
             q = [top(a, t0), top(b, t0), top(b, t1), top(a, t1)]
             up = q if s > 0 else q[::-1]
-            shell = 'e9ebea' if i % 4 else 'd3d8d9'
+            shell = ('e9ebea', 'e3e6e6')[i % 2]
             trim.face(shell, up)
             trim.face('b3babc', [(x, y, z-.5) for x, y, z in up[::-1]])
         for t, d in ((0, 1), (1, -1)):
@@ -267,28 +293,39 @@ def roof(s, vs, at):
         # Ribs below the shell and floodlights at the front edge.
         for k in range(3 if i % 2 else 0):
             p, q = top(a, k/3), top(a, (k+1)/3)
-            tube([(p[0], p[1], p[2]-.8), (q[0], q[1], q[2]-.8)], .2, 'd9dcda', 4)
+            tube([(p[0], p[1], p[2]-.8), (q[0], q[1], q[2]-.8)], .2, 'd9dcda', 3)
         # Props from the back row to the shell.
         if i % 2 == 0:
             p = at(a, .97)
             e = top(a, .3)
-            tube([(s*p[0], a, p[1]), (e[0], e[1], e[2]-.6)], .24, 'dfe1df', 6)
+            tube([(s*p[0], a, p[1]), (e[0], e[1], e[2]-.6)], .24, 'dfe1df', 4)
         if 3 < i < n-3:
             p = top((a+b)/2, 1)
             glow.box('f2f1e6', p[0]+s*.3, p[1], .7, 3.0, p[2]-1.35, p[2]-.98)
-    # Arch truss: two chords over the front edge with zigzag bracing.
-    k = 28
-    low = [top(-V+2*V*i/k, .9) for i in range(k+1)]
-    low = [(x, y, z+.7) for x, y, z in low]
-    high = [(x+s*1.2, y, z+.4+4.2*cos(pi/2*y/V)) for x, y, z in low]
-    tube(low, .3, 'eef0ee', 5)
-    tube(high, .38, 'f3f4f2', 6)
-    for i in range(1, k):
-        tube([low[i], high[i]], .13, 'e4e6e4', 4)
-        tube([low[i], high[i+(1 if i < k/2 else -1)]], .12, 'e4e6e4', 4)
-    for e in (0, -1):
-        x, y, z = low[e]
-        trim.box('b7b8b3', x+s*3, y, 4, 4, FOOT, z-1.2)
+    # Free arch that stands on the ground north and south of the roof and
+    # carries its front edge. A box of four chords with lattice faces.
+    k, span, crown = 26, 127, 50
+    def rib(i, dx, dz):
+        v = -span+2*span*i/k
+        c = 1-(v/span)**2
+        return s*(68+5.5*c+dx), v, FOOT+4+(crown-FOOT-4)*c**.92+dz
+    corners = ((-1.7, 0), (1.7, 0), (1.7, 3.4), (-1.7, 3.4))
+    chords = [[rib(i, *c) for i in range(k+1)] for c in corners]
+    for c in chords:
+        tube(c, .3, 'eef0ee', 3)
+    for i in range(k):
+        for e, f in ((1, 2), (2, 3), (3, 0)):
+            p, q = (chords[e][i], chords[f][i+1]) if i % 2 else (chords[f][i], chords[e][i+1])
+            tube([p, q], .11, 'dfe2e0', 3)
+    for i in range(5, k-4):              # hangers to the roof edge
+        x, y, z = rib(i, 0, 0)
+        if abs(y) < V-3:
+            e = top(y, .97)
+            if z > e[2]+.6:
+                tube([(x, y, z), e], .13, 'e4e6e4', 3)
+    for i in (0, k):
+        x, y, z = rib(i, 0, 0)
+        trim.box('b7b8b3', x, y, 6.5, 6, FOOT, z+1)
 
 
 def tube(path, r, c, n=6):
@@ -311,21 +348,20 @@ def tube(path, r, c, n=6):
 
 
 def board():
-    """Large screen above the north end, and lamp posts on the promenade."""
-    y, z = 106.5, P+11.5
+    """Large screen above the south end, a small stage and the dugouts."""
+    y, z = -106.5, P+11.5
     for x in (-9, -3, 3, 9):
-        trim.box('8d9499', x, y+.6, .7, .7, P+9.4, z+9.6)
+        trim.box('8d9499', x, y-.6, .7, .7, P+9.4, z+9.6)
     trim.box('4b555b', 0, y, 24, 1.1, z, z+9.8)
-    trim.box('20262a', 0, y-.6, 22.6, .1, z+.7, z+9.1)
-    glow.face('7fa9bd', [(-10.6, y-.7, z+1.2), (10.6, y-.7, z+1.2), (10.6, y-.7, z+8.6), (-10.6, y-.7, z+8.6)])
+    trim.box('20262a', 0, y+.6, 22.6, .1, z+.7, z+9.1)
+    glow.face('7fa9bd', [(10.6, y+.7, z+1.2), (-10.6, y+.7, z+1.2), (-10.6, y+.7, z+8.6), (10.6, y+.7, z+8.6)])
     # Dugouts on the west side of the track, and gate posts.
     for v in (-14, 14):
         trim.box('c3cbce', -47.6, v, 1.5, 9, P+2.0, P+2.15)
         trim.box('6f8a96', -48.3, v, .1, 9, P-.1, P+2.0)
         lawn.box(BLUE, -47.8, v, .6, 8.4, P-.1, P+.5)
-    for s in (1, -1):
-        trim.box(WHITE, s*8.6, -114.2, 1.3, 1.3, FOOT, P+13)
-    trim.box('6fa3c4', 0, -114.2, 18.5, 1.0, P+10.9, P+12.7)
+    for k in range(5):                      # temporary stand behind the north goal
+        trim.box(('c9d3da', 'aebcc6')[k % 2], -1, 63+1.5*k, 30, 1.5, P-.1, P+.6+.45*k)
 
 
 if __name__ == '__main__':
@@ -336,6 +372,7 @@ if __name__ == '__main__':
     glow = Finish('Floodlight and concourse glow', .4, 0, (.85, .8, .66))
     field()
     bowl()
+    deck()
     upper(1)
     upper(-1)
     board()

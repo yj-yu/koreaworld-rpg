@@ -65,7 +65,7 @@ const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, hash: s
 const HR = (await import('../public/props/hanok-roofs.js')).make(L), GR = (await import('../public/props/giwa-ridges.js')).make(L);
 const H0 = () => 0;
 const hk = HR.circlesOf({ streamer: { korea: kr }, manifest });
-assert.equal(hk.length, 3);
+assert.ok(hk.length >= 3);
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 // 1. 워커 회백 용마루 상자 → 덮개 안

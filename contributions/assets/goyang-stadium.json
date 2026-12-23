@@ -2,13 +2,18 @@
   "id": "goyang-stadium",
   "kind": "landmark",
   "name": "Goyang Stadium (고양종합운동장)",
-  "files": ["models/heroes/goyang-stadium.glb"],
+  "files": [
+    "models/heroes/goyang-stadium.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.743163, 37.676436],
-  "notes": "Original Blender model. Capacity of 41,311, coordinates and the opening in 2003 from an encyclopedia page (https://wikiwand.com/EN/Goyang_Stadium). Outer edge, track, pitch and turn from the mapped outlines (OpenStreetMap contributors via Overture Maps, ODbL). The stadium was not compared with photographs. Roofs over the two long stands, trusses, tier heights, facade, seat colours, gates, score board, lighting and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_goyang_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+  "origin": [
+    126.743163,
+    37.676436
+  ],
+  "notes": "Original Blender model. Capacity of 41,311, coordinates and the opening in 2003 from an encyclopedia page (https://wikiwand.com/EN/Goyang_Stadium). Outer edge, track, pitch and turn from the mapped outlines (OpenStreetMap contributors via Overture Maps, ODbL). The plan of the two white tent roofs with twelve bays each, their masts, the green and sand coloured seats and the score board place follow the satellite picture (Esri World Imagery, viewed only). The stadium was not compared with ground photographs. Roof heights and cables, tier heights, facade, gates, lighting and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_goyang_stadium.py with vertex-coloured finishes, no copied imagery or logos."
 }

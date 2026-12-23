@@ -1,0 +1,19 @@
+{
+  "id": "songdo-global-campus",
+  "kind": "landmark",
+  "name": "Incheon Global Campus (인천글로벌캠퍼스)",
+  "files": [
+    "models/heroes/songdo-global-campus.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.667917,
+    37.375375
+  ],
+  "notes": "Original Blender model of the shared core of the campus: ring building with roof gardens and solar canopy, capsule auditorium with one glass band, hall and gym with white arched roof, garden wing, housing tower and open air seats. Plan from Overture Maps outlines (ODbL); roofs, solar rows, planting bands, the shell and tower position follow Esri World Imagery (viewed only, no pixels copied), corrected for the lean of tall roofs. Overture lists 104 m and 21 floors for the joined outline; the picture shows that only the tower at the north-east end is that tall, the ring height of 20 m is estimated from its lean. Wall bays, glazing, arcade, end cap of the shell, interior levels and lighting are estimates. The seven separate university blocks nearby are not included. No sign, seal or logo."
+}

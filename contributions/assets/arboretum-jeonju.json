@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-jeonju",
+  "kind": "landmark",
+  "name": "Jeonju Arboretum (전주수목원)",
+  "files": [
+    "models/heroes/arboretum-jeonju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.054499,
+    35.869373
+  ],
+  "notes": "Glasshouse garden of the Korea Expressway Corporation's Jeonju Arboretum, begun as a nursery in 1974 and collecting plants since 1983; the encyclopedia lists a glasshouse among its twelve themed gardens (https://encykorea.aks.ac.kr/Article/E0075266, https://www.koreatriptips.com/tourist-attractions/127045.html). No source gives its size, form or place. The model stands on the largest building mapped in the grounds, an L of 49 by 26 m, which is taken to be the glasshouse. The steel frame, three pitched roofs, palm hall (11 m), brick sill, plants, porch, terrace and beds are estimated. The palms and leaf plants behind the front glazing are simple shapes and not a survey of the collection."
+}

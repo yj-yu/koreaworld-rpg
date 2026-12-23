@@ -1,0 +1,19 @@
+{
+  "id": "folk-yeongam-gurim-village",
+  "kind": "landmark",
+  "name": "Yeongam Gurim Traditional Village (영암 구림전통마을)",
+  "files": [
+    "models/heroes/folk-yeongam-gurim-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6276,
+    34.7608
+  ],
+  "notes": "A representative group from Gurim village, known for tiled houses, old pavilions and earthen walls (https://www.ktriptips.com/kor/tourspot/894204) and for Hoesajeong, meeting place of the village compact Daedonggye (https://bizhankook.com/articles/24770.html). A U-shaped house and a store stand on their mapped outlines (OpenStreetMap) at the published address point, 43-14 Gurim-ro. The pavilion with the Hoesajeong name board is not at its real position, which could not be found, and its three by three bays and open floor are estimates. The yard walls, gate, jar stand, name stone, bays, joinery and heights are estimates too."
+}

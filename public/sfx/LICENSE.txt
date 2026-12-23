@@ -1,4 +1,5 @@
-The MP3 files directly in this folder (not own/) were generated with ElevenLabs sound effects
+The MP3 files directly in this folder (not own/, recorded/
+or street/) were generated with ElevenLabs sound effects
 (eleven_text_to_sound_v2, paid plan) for KO-OP (yj-yu/koreaworld-rpg).
 
 They are NOT licensed under CC-BY-SA-4.0, AGPL-3.0-or-later or any other
@@ -15,5 +16,5 @@ Details and generation prompts: docs/ASSETS.md, "Sound effects".
 The MP3 files in own/ are KO-OP's own work, computed by scripts/sfx-synth.mjs
 without recordings or outside samples. They are CC-BY-SA-4.0.
 
-The files in street/ are cut from CC0 and CC BY 3.0 field recordings, see
-street/LICENSE.txt.
+The files in recorded/ and street/ are cut from CC0 and CC BY 3.0 recordings,
+see recorded/LICENSE.txt and street/LICENSE.txt.

@@ -82,7 +82,7 @@ export const HONAM_PLACEMENTS = [
 ];
 
 // Corrections to landmarks that were already placed, with the evidence in `why`:
-// { id: { why, meta, hero, demY } }. null removes the key. demY sets landmarkDemY.
+// { id: { why, meta, hero, demY, treeClear } }. null removes the key. demY sets landmarkDemY.
 export const HONAM_OVERRIDES = JSON.parse(fs.readFileSync(new URL('./honam-overrides.json', import.meta.url), 'utf8'));
 
 const REGION_EN = { 곡성: 'Gokseong' };
@@ -114,21 +114,24 @@ export function buildHonamPatch(placements = HONAM_PLACEMENTS, overrides = HONAM
     en[p.gu] ??= REGION_EN[p.gu];
     if (!en[p.gu]) throw new Error('No English name for ' + p.gu);
   }
-  for (const [id, { meta, hero, demY }] of Object.entries(overrides)) {
+  for (const [id, { meta, hero, demY, treeClear }] of Object.entries(overrides)) {
     const m = catalog.meta.find(v => v.id === id), h = world.heroLandmarks.find(v => v.id === id);
     if (!m || !h) throw new Error('Override for a landmark that is not placed: ' + id);
+    const was = h.name;
     patch(m, meta);
     patch(h, hero);
     if (demY != null) world.landmarkDemY[id] = demY;
     // The clearing for street trees follows a landmark that moved or grew.
-    const at = trees.circles.findIndex(c => c[3].endsWith(' ' + h.name)), tag = trees.circles[at]?.[3] ?? '지방 랜드마크 ' + h.name;
-    const circle = [+h.lat.toFixed(6), +h.lon.toFixed(6), Math.ceil(m.r) + 3, tag];
+    // treeClear (metres) opens a wider forecourt where the forest would hide the front.
+    const at = trees.circles.findIndex(c => c[3].endsWith(' ' + was) || c[3].endsWith(' ' + h.name));
+    const tag = trees.circles[at]?.[3].replace(was, h.name) ?? '지방 랜드마크 ' + h.name;
+    const circle = [+h.lat.toFixed(6), +h.lon.toFixed(6), treeClear ?? Math.ceil(m.r) + 3, tag];
     if (at < 0) trees.circles.push(circle); else trees.circles[at] = circle;
   }
   return {
     'public/data/world-static.json': text(world, 2, '\n'),
     'public/data/landmarks-meta.json': text(catalog, undefined, ''),
-    'public/data/landmark-tree-clear.json': text(trees, 2, ''),
+    'public/data/landmark-tree-clear.json': text(trees, 2, '\n'),
     'public/i18n/en.json': text(en, 2, '\n'),
   };
 }

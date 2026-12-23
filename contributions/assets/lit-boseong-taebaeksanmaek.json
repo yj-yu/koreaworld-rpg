@@ -1,0 +1,19 @@
+{
+  "id": "lit-boseong-taebaeksanmaek",
+  "kind": "landmark",
+  "name": "Boseong Taebaeksanmaek Literature Museum (보성 태백산맥문학관)",
+  "files": [
+    "models/heroes/lit-boseong-taebaeksanmaek.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.3522,
+    34.84916
+  ],
+  "notes": "Taebaeksanmaek Literature Museum in Beolgyo, Boseong, dedicated model at real scale. Plan and bearing follow the 719 m2 stepped outline in the repository's OpenStreetMap/Overture tiles, which matches the coordinates listed for the museum at https://www.ktriptips.com/kor/culture/654770. Architect Kim Won's two-storey building and the 81 m by 8 m stone mural are reported at https://www.hankookilbo.com/news/article/200811240151805848; the glass over both storeys on the north side, without columns and facing the mural on its concrete retaining wall, at https://www.asiatoday.co.kr/kn/view.php?key=488222. A visitor account calls the second hall a volume that seems to hang in the air (https://brunch.co.kr/@njs/351), shown here as a projecting upper floor. The mural is a generic pattern of ridges in natural stone colours, not a copy of the artwork. South facade, storey heights, entrance porch, terrace, colours and the glass stair tower with its height are estimated; no source checked here confirms the tower."
+}

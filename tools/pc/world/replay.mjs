@@ -7,8 +7,8 @@ import { snapshot } from '../bridge.mjs';
 import { regions, nation, residents, lifeAt } from './nation.mjs';
 import { shift } from './shift.mjs';
 import { accrue, paidIv, noteAdvance, workPay, minWageAt } from '../../../public/npc/life-pay.js';
-import { earns } from '../../../public/lib/kr-occupation.js';
-import { FARM_J, dayPlan } from '../../../public/npc/work-day.js';
+import { earns, SENIOR_JOB, SENIOR_JOB_H, SENIOR_JOB_PAY } from '../../../public/lib/kr-occupation.js';
+import { FARM_J, dayPlan, restPlan, sunRests } from '../../../public/npc/work-day.js';
 import { SELF } from '../../../public/god/body.js';
 
 const root = new URL('../../../public/', import.meta.url);
@@ -140,26 +140,38 @@ export async function compareShifts(browser, url) {
 
 export function replayAll() {
   const east = regions.find(r => r.sido === '경북');
-  // Run the same residents on a busy Saturday, a winter Sunday and
-  // Chuseok itself, even if the host is playing a different month.
+  // A busy farm Saturday takes priority over the weekend roster. In winter
+  // the same weekend workers can work Saturday but have Sunday and Chuseok off.
   let farmers;
-  for (const [day,work] of [['2026-05-09',true],['2026-12-20',false],['2026-09-25',false]]) {
-    const sample = residents(east.key, Date.parse(day+'T03:00:00Z'))
-      .filter(n=>FARM_J.test(n.occupation) && n.planR && n.planW);
+  for (const [day,busy,sundayRule] of [
+    ['2026-05-09',true,false], ['2026-12-19',false,false],
+    ['2026-12-20',false,true], ['2026-09-25',false,true]
+  ]) {
+    const t = Date.parse(day+'T03:00:00Z');
+    const sample = residents(east.key,t).filter(n=>FARM_J.test(n.occupation) && n.planR && n.planW);
     assert.ok(sample.length);
     const ids=sample.map(n=>n.uuid);
     farmers??=ids;
     assert.deepEqual(ids,farmers);
+    let off = 0, working = 0;
     for (const n of sample) {
-      const expected = work ? n.planW : dayPlan(n.planR,n,day);
-      if (expected === n.planR || work) assert.equal(n.plan,expected,day+' farm schedule');
-      else assert.deepEqual(n.plan,expected,day+' winter or holiday hike');
+      const weekend = dayPlan(n.planR,n,day);
+      const rests = sundayRule && sunRests(n);
+      const expected = busy ? n.planW : rests ? restPlan(n,day,t) : weekend;
+      if (expected === n.planR || busy) assert.equal(n.plan,expected,day+' farm schedule');
+      else assert.deepEqual(n.plan,expected,day+' winter or holiday schedule');
+      if (rests) {
+        off++;
+        assert.ok(!n.plan.some(r=>r[2]==='work_focus' || r[2]==='commute_transit' || r[3]==='work'),day);
+        assert.deepEqual(n.plan.filter(r=>r[2]==='hike'),weekend.filter(r=>r[2]==='hike'),day);
+      } else if (n.plan.some(r=>r[2]==='work_focus')) working++;
     }
+    assert.ok(working > 0 && (!sundayRule || off > 0),day+' farm roster');
   }
-  console.log('[PASS] Farm calendar, spring, winter and Chuseok',farmers.length);
+  console.log('[PASS] Farm calendar, spring, winter weekend and Chuseok',farmers.length);
   const seen = new Set();
   const midnight = Date.parse('2027-01-01T00:00:00+09:00');
-  let worked = 0, changed = 0, unpaid = 0;
+  let worked = 0, changed = 0, unpaid = 0, allowances = 0;
   for (const region of regions) for (const n of residents(region.key, now)) {
     assert.ok(!seen.has(n.uuid), 'citizen shared across areas');
     seen.add(n.uuid);
@@ -172,8 +184,15 @@ export function replayAll() {
       unpaid++;
       continue;
     }
-    assert.equal(next.hourlyWon, Math.max(past.hourlyWon, minWageAt(midnight)));
-    const factor=SELF.test(n.occupation||'')?1:1.5;
+    // The monthly public service allowance has neither a wage floor nor a holiday premium.
+    const allowance = n.occupation === SENIOR_JOB;
+    if (allowance) {
+      const rate = Math.round(SENIOR_JOB_PAY * 1e4 / SENIOR_JOB_H / 10) * 10;
+      assert.equal(past.hourlyWon,rate);
+      assert.equal(next.hourlyWon,rate);
+      allowances++;
+    } else assert.equal(next.hourlyWon, Math.max(past.hourlyWon, minWageAt(midnight)));
+    const factor = allowance || SELF.test(n.occupation||'') ? 1 : 1.5;
     if (next.firstHourEstimate != null)
       assert.equal(next.firstHourEstimate, Math.round(next.hourlyWon * factor / 10)*10);
     if (next.hourlyWon !== past.hourlyWon) changed++;
@@ -191,7 +210,7 @@ export function replayAll() {
   }
   const full = nation(sample);
   assert.equal(full.count, seen.size);
-  assert.ok(worked > 0 && unpaid > 0);
+  assert.ok(worked > 0 && unpaid > 0 && allowances > 0);
   assert.ok(changed > 0 && changed < seen.size, 'hourly estimates follow the replay date');
   assert.equal(provinces.length, 17);
   assert.deepEqual(new Set(full.economy.map(r => r.sido)), new Set(provinces));
@@ -209,6 +228,7 @@ export function replayAll() {
   assert.equal(weekEnd.kst.rest, true);
   assert.equal(weekEnd.kst.hour, 0);
   console.log('[PASS]', regions.length, 'areas,', seen.size, 'synthetic roles,', worked, 'wage replays per ledger format');
+  console.log('[PASS]', allowances, 'monthly allowances at the same rate across midnight KST');
   console.log('[PASS]', changed, 'hourly estimates changed at midnight KST');
   console.log('[PASS]', unpaid, 'residents without a wage stay at zero on both dates');
 }

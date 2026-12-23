@@ -4,6 +4,9 @@
 // Spots: public/data/nature/han-park.json (scripts/nature/han-park.mjs), worked out from the waterline, paths, roads and buildings of the game
 //   (OpenStreetMap, ODbL). They are estimates, not a survey. So are all sizes, colours and the kilometres on the direction posts
 //   (straight line to the middle of the next park, times 1.1, to half a kilometre).
+// Courts and fields (kinds 10 to 14): places, sizes and turns are the OpenStreetMap outlines of public/data/han-parks.json; what each one is, how many
+//   courts lie on it, their colours, lamps and the ramps of the Ttukseom skate yard were read off a satellite picture. Heights of fences, nets, lamps
+//   and ramps, the mesh, and the gates where no path leads in are estimates; line sizes follow the rules of each sport.
 // Facts: the city asks cyclists in the Hangang parks to keep to 20 km/h (서울시, 2021-11-22, mediahub.seoul.go.kr/archives/2003277).
 // Not drawn here: benches, pergolas, ramen kiosks, lamps and bins (drawn by the game), any brand or phone number except 119.
 import { hash, tint, mix } from './kit.js';
@@ -11,7 +14,7 @@ export const id = 'han-park', R = 170, FINE = 50;
 const { sin, cos, PI, max, min, floor, round, hypot, abs } = Math;
 const ORANGE = [.83, .31, .12], WHITE = [.84, .84, .81], RED = [.68, .15, .13], YELLOW = [.86, .69, .16], BLUE = [.13, .29, .55], NAVY = [.13, .19, .29], INK = [.1, .1, .11];
 const STEEL = [.55, .57, .57], ZINC = [.63, .65, .65], IRON = [.23, .24, .25], CONC = [.58, .57, .54], WOOD = [.52, .39, .27], DIRT = [.42, .36, .27], GREEN = [.16, .33, .27];
-const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
+const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack', 'field', 'tennis', 'basket', 'turf', 'skate'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
 const TW = [1, 0, 0, 0, 0, 1, 1, 1, 0, 1]; // seats and rescue gear may move a little further to find room
 
 export async function load(env) {
@@ -20,10 +23,14 @@ export async function load(env) {
     x /= 10; z /= 10; const k = floor(x / CELL) + ',' + floor(z / CELL);
     (grid.get(k) || grid.set(k, []).get(k)).push({ k: KEYS[kind] + i, x, z, r: 2, kind, p, yaw: yaw / 100, seed, a, b, parks });
   });
+  D.courts.forEach(([kind, p, x, z, yaw, L, W, a, b, c, look], i) => {
+    x /= 10; z /= 10; L /= 10; W /= 10; const k = floor(x / CELL) + ',' + floor(z / CELL);
+    (grid.get(k) || grid.set(k, []).get(k)).push({ k: KEYS[kind] + 'C' + i, x, z, r: hypot(L, W) / 2, kind, p, yaw: yaw / 1000, L, W, a, b, c, look, yard: D.yard });
+  });
   return grid;
 }
 export function sites(grid, x, z, r) {
-  const out = []; for (let i = floor((x - r) / CELL); i <= floor((x + r) / CELL); i++) for (let j = floor((z - r) / CELL); j <= floor((z + r) / CELL); j++) for (const s of grid.get(i + ',' + j) || []) if (hypot(s.x - x, s.z - z) < r) out.push(s);
+  const out = []; for (let i = floor((x - r - 80) / CELL); i <= floor((x + r + 80) / CELL); i++) for (let j = floor((z - r - 80) / CELL); j <= floor((z + r + 80) / CELL); j++) for (const s of grid.get(i + ',' + j) || []) if (hypot(s.x - x, s.z - z) - s.r < r) out.push(s);
   return out;
 }
 
@@ -45,7 +52,108 @@ const cyclePic = (S, x, y, k, z, c) => { // side view of a bicycle, 1.7 k wide
 };
 const walkPic = (S, x, y, k, z, c) => { const L = (a, b, d, e, w) => stroke(S, x + a * k, y + b * k, x + d * k, y + e * k, w * k, z, c); plate(S, disc(x + .03 * k, y + 1.16 * k, .12 * k, 7), z, 0, c); L(0, .46, .02, 1, .24); L(0, .5, .22, 0, .11); L(-.02, .5, -.24, 0, .11); L(.04, .94, .27, .6, .08); L(0, .94, -.24, .62, .08); };
 
+// ---- courts and fields, in world metres: flat colour laid on the triangles of the ground (cells of 10 m, one diagonal each)
+const SAND = [.71, .62, .48], CLAY = [.69, .52, .36], LINE = [.86, .86, .82], MESH = [.13, .2, .17], GRID = 10;
+const LOOKS = [[[.16, .43, .29], [.2, .35, .62]], [[.36, .45, .22], [.2, .31, .6]], [[.5, .6, .44], [.44, .55, .4]], [[.36, .36, .36], [.36, .36, .36]], [[.15, .43, .3], [.13, .39, .27]]]; // court, border
+const up = (S, P, col) => { const [a, b] = P, d = P[2], back = (b[2] - a[2]) * (d[0] - a[0]) < (b[0] - a[0]) * (d[2] - a[2]); for (let i = 1; i + 1 < P.length; i++) back ? S.tri(a, P[i + 1], P[i], col) : S.tri(a, P[i], P[i + 1], col); };
+const cut = (P, a, b, d) => { const o = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], u = a * p[0] + b * p[1] - d, v = a * q[0] + b * q[1] - d; if (u >= 0) o.push(p); if (u * v < 0) { const t = u / (u - v); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return o; };
+function* lay(S, H, P, off, col) { // P: convex outline [[x, z], ...]
+  const xs = P.map(p => p[0]), zs = P.map(p => p[1]), g = GRID;
+  for (let i = floor(min(...xs) / g); i * g < max(...xs); i++) for (let j = floor(min(...zs) / g); j * g < max(...zs); j++) {
+    const x = i * g, z = j * g, Q = [[1, 0, x], [-1, 0, -x - g], [0, 1, z], [0, -1, -z - g]].reduce((q, c) => q.length > 2 ? cut(q, ...c) : q, P); if (Q.length < 3) continue;
+    const e = .01, a = H(x + e, z + e) + H(x + g - e, z + g - e), b = H(x + g - e, z + e) + H(x + e, z + g - e), m = 2 * H(x + g / 2, z + g / 2), T = q => q.length > 2 && up(S, q.map(([u, v]) => [u, H(u, v) + off, v]), col);
+    if (abs(a - b) < .012) T(Q); else { const [u, v, d] = abs(m - a) < abs(m - b) ? [1, -1, x - z] : [1, 1, x + z + g]; T(cut(Q, u, v, d)); T(cut(Q, -u, -v, -d)); } yield;
+  }
+}
+function* court(s, env, out) {
+  const F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0), H = env.H, { L, W, kind } = s, c = cos(s.yaw), q = sin(s.yaw), h = i => hash(round(s.x), round(s.z), i);
+  const m = (t, u) => [s.x + q * t + c * u, s.z + c * t - q * u], P = (t, u, y = 0) => { const [x, z] = m(t, u); return [x, H(x, z) + y, z]; }; // t along the long side, u across
+  const rect4 = (t0, t1, u0, u1) => [m(t0, u0), m(t1, u0), m(t1, u1), m(t0, u1)];
+  const line = (S, a, b, w, off, col, n = 0) => { // broken where the ground bends
+    const A = H(...a), B = H(...b), M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = hypot(b[0] - a[0], b[1] - a[1]); if (l > 1.2 && n < 5 && (l > 14 || abs(H(...M) - (A + B) / 2) > .012)) { line(S, a, M, w, off, col, n + 1); line(S, M, b, w, off, col, n + 1); return; }
+    const u = -(b[1] - a[1]) / l * w / 2, v = (b[0] - a[0]) / l * w / 2; up(S, [[a[0] - u, A + off, a[1] - v], [b[0] - u, B + off, b[1] - v], [b[0] + u, B + off, b[1] + v], [a[0] + u, A + off, a[1] + v]], col);
+  };
+  const post = (S, t, u, y, r, col, n = 5) => { const a = P(t, u, -.1); S.bar(a, [a[0], a[1] + y + .1, a[2]], r, r * .85, n, col); };
+  // see through mesh: posts, rails and a few wires, cloth: height of a wind screen. Open where a path or anything else is in the way, and at one more place
+  function* fence(a, b, ht, cloth, gate, tone = MESH) {
+    const A = m(...a), B = m(...b), l = hypot(B[0] - A[0], B[1] - A[1]), n = max(2, round(l / 4.5)), at = i => [A[0] + (B[0] - A[0]) * i / n, A[1] + (B[1] - A[1]) * i / n], shut = [];
+    for (let i = 0; i < n; i++) { const p = at(i + .5); shut.push(i !== gate && !env.road(p[0], p[1], 1.6) && !env.road(...at(i + .1), .5) && !env.road(...at(i + .9), .5) && env.cover(...p) !== 3); yield; }
+    const strip = (S, p, r, y0, y1, col) => { const g = H(...p), k = H(...r), Q = [[p[0], g + y0, p[1]], [r[0], k + y0, r[1]], [r[0], k + y1, r[1]], [p[0], g + y1, p[1]]]; S.quad(...Q, col); S.quad(Q[3], Q[2], Q[1], Q[0], col); };
+    for (let i = 0; i <= n; i++) if (shut[i] || shut[i - 1]) { const p = at(i), y = H(...p); F.bar([p[0], y - .1, p[1]], [p[0], y + ht, p[1]], .035, .035, 4, tone); }
+    for (let i = 0; i < n; i++) {
+      if (!shut[i]) continue; let j = i; while (j + 1 < n && shut[j + 1] && j - i < 2) j++; const p = at(i), r = at(j + 1); // runs of up to three bays
+      for (const y of [ht - .03, ht / 2]) strip(F, p, r, y - .025, y + .025, tone); for (let y = .25; y < ht - .2; y += .42) if (y > cloth && abs(y - ht / 2) > .1) strip(N, p, r, y - .007, y + .007, tone);
+      if (cloth) strip(F, p, r, .08, cloth, (s.look & 15) === 5 ? [.2, .38, .55] : [.13, .33, .24]);
+      const u = (r[1] - p[1]) / hypot(r[0] - p[0], r[1] - p[1]) * .05, v = -(r[0] - p[0]) / hypot(r[0] - p[0], r[1] - p[1]) * .05, X = [p[0] - u, p[0] + u, r[0] + u, r[0] - u], Z = [p[1] - v, p[1] + v, r[1] + v, r[1] - v];
+      out.coll?.push({ pts: new Float32Array(X.flatMap((x, k) => [x, Z[k]])), x0: min(...X), z0: min(...Z), x1: max(...X), z1: max(...Z), top: min(H(...p), H(...r)) + ht }); i = j; yield;
+    }
+  }
+  const lamp = (t, u, ht) => { const a = P(t, u), Y = a[1] + ht; F.bar([a[0], a[1] - .1, a[2]], [a[0], Y, a[2]], .09, .055, 6, ZINC); F.box(a[0], Y - .1, a[2], 1.7, .07, .07, ZINC, { yaw: s.yaw, bottom: true }); for (const k of [-.7, 0, .7]) { const [x, z] = [a[0] + c * k, a[2] - q * k]; F.box(x, Y - .08, z, .4, .34, .3, IRON, { yaw: s.yaw, bottom: true }); } out.solid(a[0], a[2], .15, Y); };
+  const goal = (t, u, w, ht, dir, r, S = F) => { // mouth at t, looks along dir
+    const a = P(t, u - w / 2), b = P(t, u + w / 2), A = P(t - dir * ht * .55, u - w / 2, .03), B = P(t - dir * ht * .55, u + w / 2, .03), y = max(a[1], b[1]) + ht, T = [a[0], y, a[2]], V = [b[0], y, b[2]];
+    S.bar(a, T, r, r, 5, WHITE).bar(b, V, r, r, 5, WHITE).bar(T, V, r, r, 5, WHITE, 2).bar(T, A, r * .5, r * .5, 4, WHITE).bar(V, B, r * .5, r * .5, 4, WHITE).bar(A, B, r * .5, r * .5, 4, WHITE);
+    for (let i = 1; i < 9; i++) { const f = i / 9, g = (p, v) => p.map((x, k) => x + (v[k] - x) * f); N.bar(g(T, V), g(A, B), .012, .012, 3, tint(WHITE, .85)); if (i < 7) N.bar(T.map((x, k) => x + (A[k] - x) * i / 7), V.map((x, k) => x + (B[k] - x) * i / 7), .012, .012, 3, tint(WHITE, .85)); }
+    for (const p of [a, b]) out.solid(p[0], p[2], .12, y);
+  };
+  const O = .05, OL = .075; // metres above the ground
+  if (kind === 10) { // sand field: a: goals, b: tall ball net at the ends (1 both, 2 the far one), c: caged for baseball practice
+    yield* lay(F, H, rect4(-L / 2, L / 2, -W / 2, W / 2), O, SAND);
+    for (const k of [-1, 1]) if (s.a) { // worn hollow in front of the goal
+      const t = k * (L / 2 - 4); yield* lay(F, H, Array.from({ length: 9 }, (_, i) => m(t - k * 2.6 + (3.4 + .8 * h(i)) * cos(i / 9 * 2 * PI), (4.6 + h(i + 9)) * sin(i / 9 * 2 * PI))), O + .02, tint(SAND, .9)); goal(t, 0, 7.32, 2.44, -k, .06); yield;
+    }
+    if (s.b) for (const k of s.b === 1 ? [-1, 1] : [1]) yield* fence([k * L / 2, -W / 2], [k * L / 2, W / 2], 6, 0, -1, tint(ZINC, .75));
+    if (s.c) { const a = L / 2, b = W / 2; yield* fence([-a, -b], [a, -b], 7, 0, 2); yield* fence([a, -b], [a, b], 7, 0, -1); yield* fence([a, b], [-a, b], 7, 0, 2); yield* fence([-a, b], [-a, -b], 7, 0, -1); for (const [t, u] of [[a - 9, b - 9]]) { yield* lay(F, H, Array.from({ length: 10 }, (_, i) => m(t + 4 * cos(i / 5 * PI), u + 4 * sin(i / 5 * PI))), O + .02, tint(CLAY, .92)); up(N, [[t - .22, u - .22], [t + .22, u - .22], [t + .22, u + .22], [t - .22, u + .22]].map(v => P(...v, OL + .02)), WHITE); } }
+  } else if (kind === 11) { // clay tennis courts side by side: a: how many, b: decimetres from one to the next, c: lamps on the middle line, look: sides with a wind screen in bits 4 to 7, 5 below: blue
+    yield* lay(F, H, rect4(-L / 2, L / 2, -W / 2, W / 2), O, tint(CLAY, .93)); const e = s.b / 10;
+    for (let i = 0; i < s.a; i++) {
+      const t = (i - (s.a - 1) / 2) * e, D = 11.885, w = .07, l = (t0, u0, t1, u1, k = w) => line(N, m(t + t0, u0), m(t + t1, u1), k, OL, LINE); 
+      for (const k of [-1, 1]) { for (const x of [5.485, 4.115]) l(k * x, -D, k * x, D); l(-5.485, k * D, 5.485, k * D, .1); l(-4.115, k * 6.4, 4.115, k * 6.4); yield; if (D + 3 < W / 2 + 2) yield* lay(F, H, rect4(t - 4.9, t + 4.9, k * 5 - (k < 0 ? 6.5 : 4), k * 5 + (k < 0 ? 4 : 6.5)), O + .012, tint(mix(CLAY, SAND, .55), 1 + .06 * h(i * 2 + k))); } l(0, -6.4, 0, 6.4);
+      const y = .95, a = P(t - 6.4, 0), b = P(t + 6.4, 0), g = (f, v) => a.map((x, k) => x + (b[k] - x) * f + (k === 1 ? v : 0)), two = (f0, f1, y0, y1, col, S) => { const Q = [g(f0, y0), g(f1, y0), g(f1, y1), g(f0, y1)]; S.quad(...Q, col).quad(Q[3], Q[2], Q[1], Q[0], col); };
+      for (const p of [a, b]) { F.bar([p[0], p[1] - .05, p[2]], [p[0], p[1] + 1.07, p[2]], .045, .045, 5, IRON, 1); out.solid(p[0], p[2], .12, p[1] + 1.05); } two(0, 1, y - .03, y + .03, WHITE, F); two(0, 1, .03, .05, INK, N); for (let j = 1; j < 7; j++) two(0, 1, .05 + j * .125, .056 + j * .125, INK, N); for (let j = 0; j <= 32; j++) two(j / 32, j / 32 + .0008, .05, y, INK, N);
+      for (let j = 0; j < 8; j++) { const f = p => p / 8 * .86 + .07, p = g(f(j), 0), r = g(f(j + .9), 0); out.solid((p[0] + r[0]) / 2, (p[2] + r[2]) / 2, .3, p[1] + .9); } yield;
+    }
+    for (let i = 0; i < s.c; i++) lamp((i - (s.c - 1) / 2) * e * (s.a > 5 ? 3 : 2), i % 2 ? 1.3 : -1.3, 9.5);
+    const a = L / 2, b = W / 2, Q = [[-a, -b], [a, -b], [a, b], [-a, b]]; for (let i = 0; i < 4; i++) yield* fence(Q[i], Q[(i + 1) % 4], 3.6, s.look >> 4 & 1 << i ? 1.9 : 0, i % 2 ? -1 : 1);
+  } else if (kind === 12) { // hard courts for basketball: a along, b across the slab, c: 1 the courts run along it, 0 across it
+    const [on, off] = LOOKS[s.look], A = L / s.a, B = W / s.b, l0 = s.c ? A : B, w0 = s.c ? B : A, k = min(1, (l0 - 1.6) / 28, (w0 - 1.2) / 15); yield* lay(F, H, rect4(-L / 2, L / 2, -W / 2, W / 2), O, off);
+    for (let i = 0; i < s.a; i++) for (let j = 0; j < s.b; j++) {
+      const t0 = (i - (s.a - 1) / 2) * A, u0 = (j - (s.b - 1) / 2) * B, M = (x, y) => s.c ? m(t0 + x * k, u0 + y * k) : m(t0 + y * k, u0 + x * k), l = (x0, y0, x1, y1) => line(N, M(x0, y0), M(x1, y1), .08, OL + .012, LINE), arc = (x, y, r, a0, a1, n) => { for (let v = 0; v < n; v++) { const f = w => a0 + (a1 - a0) * w / n; l(x + r * cos(f(v)), y + r * sin(f(v)), x + r * cos(f(v + 1)), y + r * sin(f(v + 1))); } };
+      yield* lay(F, H, [M(-14.4, -7.9), M(14.4, -7.9), M(14.4, 7.9), M(-14.4, 7.9)], O + .015, on); l(0, -7.5, 0, 7.5); arc(0, 0, 1.8, 0, 2 * PI, 14);
+      for (const d of [-1, 1]) {
+        l(-14, d * 7.5, 14, d * 7.5); l(d * 14, -7.5, d * 14, 7.5); yield; yield* lay(F, H, [M(d * 14, -2.45), M(d * 8.2, -2.45), M(d * 8.2, 2.45), M(d * 14, 2.45)], O + .025, tint(on, .82)); for (const e of [-1, 1]) l(d * 14, e * 2.45, d * 8.2, e * 2.45); l(d * 8.2, -2.45, d * 8.2, 2.45); arc(d * 8.2, 0, 1.8, d > 0 ? PI / 2 : -PI / 2, d > 0 ? PI * 1.5 : PI / 2, 7);
+        for (const e of [-1, 1]) l(d * 14, e * 6.6, d * 11, e * 6.6); const z = Math.asin(6.6 / 6.75); arc(d * 12.43, 0, 6.75, d > 0 ? PI - z : z, d > 0 ? PI + z : -z, 14); yield;
+        const V = (x, y, v) => { const [X, Z] = M(x, y); return [X, H(...M(d * 14.6, 0)) + v, Z]; }, p = V(d * 14.9, 0, 0); // stand, arm, board, ring
+        F.bar(V(d * 14.9, 0, -.1), V(d * 14.8, 0, 2.75), .08, .07, 7, tint(off, .8)).bar(V(d * 14.8, 0, 2.7), V(d * 13, 0, 3.25), .05, .045, 5, tint(off, .8)).bar(V(d * 14.82, 0, 2), V(d * 13.2, 0, 3.15), .03, .03, 4, tint(off, .8)); out.solid(p[0], p[2], .2, p[1] + 2.8);
+        const Q = [V(d * 12.8, -.9 / k, 2.9), V(d * 12.8, .9 / k, 2.9), V(d * 12.8, .9 / k, 3.95), V(d * 12.8, -.9 / k, 3.95)], R = [Q[3], Q[2], Q[1], Q[0]]; F.quad(...Q, WHITE).quad(...R, WHITE); const q4 = [V(d * 12.76, -.3 / k, 3.05), V(d * 12.76, .3 / k, 3.05), V(d * 12.76, .3 / k, 3.5), V(d * 12.76, -.3 / k, 3.5)]; N.quad(...q4, tint(ORANGE, .9)).quad(q4[3], q4[2], q4[1], q4[0], tint(ORANGE, .9));
+        for (let v = 0; v < 10; v++) { const f = w => V(d * 12.4 + .24 / k * cos(w / 5 * PI), .24 / k * sin(w / 5 * PI), 3.05), g = w => V(d * 12.4 + .14 / k * cos(w / 5 * PI), .14 / k * sin(w / 5 * PI), 2.62); N.bar(f(v), f(v + 1), .012, .012, 4, ORANGE).bar(f(v), g(v + 1), .006, .006, 3, WHITE).bar(f(v), g(v - 1), .006, .006, 3, WHITE); } yield;
+      }
+    }
+  } else if (kind === 13) { // small pitches of artificial turf in cages: a x b of them. look 2: the pale old one at Gwangnaru
+    const T = s.look === 2 ? [.47, .58, .4] : [.2, .43, .16], A = L / s.a, B = W / s.b, a = L / 2, b = W / 2; yield* lay(F, H, rect4(-a, a, -b, b), O, T);
+    for (let i = 0; i < s.a; i++) for (let j = 0; j < s.b; j++) {
+      const t = (i - (s.a - 1) / 2) * A, u = (j - (s.b - 1) / 2) * B, x = A / 2 - .9, y = B / 2 - .9, l = (p, r, v, w) => line(N, m(t + p, u + r), m(t + v, u + w), .08, OL, LINE), n = 12, R = min(3, y * .35);
+      const lng = x >= y; for (const k of [-1, 1]) { l(-x, k * y, x, k * y); l(k * x, -y, k * x, y); if (lng) { l(k * x, -y * .5, k * (x - 4), -y * .5); l(k * x, y * .5, k * (x - 4), y * .5); l(k * (x - 4), -y * .5, k * (x - 4), y * .5); goal(t + k * x, u, 3, 2, -k, .045); } yield; } l(0, -y, 0, y);
+      for (let v = 0; v < n; v++) l(R * cos(v / n * 2 * PI), R * sin(v / n * 2 * PI), R * cos((v + 1) / n * 2 * PI), R * sin((v + 1) / n * 2 * PI)); yield;
+    }
+    const Q = [[-a, -b], [a, -b], [a, b], [-a, b]]; for (let i = 0; i < 4; i++) yield* fence(Q[i], Q[(i + 1) % 4], 4, 0, i % 2 ? -1 : 1);
+    if (s.a > 1) yield* fence([0, -b], [0, b], 2.2, 0, 2); if (s.b > 1) yield* fence([-a, 0], [a, 0], 2.2, 0, 2);
+  } else { // the skate and inline yard at Ttukseom: outline from the map, ramps where the satellite picture shows them
+    const TEAL = [.2, .5, .52], RIM = [.58, .27, .22], Y = s.yard, mid = Y.o.reduce((a, p) => [a[0] + p[0] / Y.o.length, a[1] + p[1] / Y.o.length], [0, 0]), G = [.66, .65, .61]; yield* lay(F, H, Y.o, O, RIM);
+    yield* lay(F, H, Y.o.map(([x, z]) => { const l = hypot(x - mid[0], z - mid[1]); return [x + (mid[0] - x) / l * min(5, l * .08), z + (mid[1] - z) * .17]; }), O + .02, TEAL);
+    for (const [x, z, w, d, ht, sort] of Y.r) { // w across, d along the ramp axis
+      const cy = cos(s.yaw), sy = sin(s.yaw), g = H(x, z), p = (u, y, v) => [x + cy * u + sy * v, g + y, z - sy * u + cy * v], a = w / 2, b = d / 2, col = tint(G, .92 + .14 * hash(round(x), round(z)));
+      // sort 0: banks both ways with a flat top, 1: curved ramp up to a platform with a rail, 2: low box
+      const K = sort === 1 ? [[-a, .05], [-a * .45, ht * .12], [-a * .05, ht * .38], [a * .2, ht], [a, ht], [a, -.05]] : sort === 2 ? [[-a, -.05], [-a, ht], [a, ht], [a, -.05]] : [[-a, .05], [-a * .25, ht], [a * .25, ht], [a, .05]];
+      for (let i = 0; i + 1 < K.length; i++) F.quad(p(K[i][0], K[i][1], b), p(K[i + 1][0], K[i + 1][1], b), p(K[i + 1][0], K[i + 1][1], -b), p(K[i][0], K[i][1], -b), tint(col, i % 2 ? 1.06 : .9));
+      for (let i = 1; i + 1 < K.length; i++) { F.tri(p(...K[0], b), p(...K[i + 1], b), p(...K[i], b), tint(col, .62)); F.tri(p(...K[0], -b), p(...K[i], -b), p(...K[i + 1], -b), tint(col, .62)); }
+      if (sort === 1) for (let v = -b; v <= b + .01; v += d / 5) { N.bar(p(a - .05, ht, v), p(a - .05, ht + 1, v), .025, .025, 4, ZINC); } if (sort === 1) F.bar(p(a - .05, ht + 1, -b), p(a - .05, ht + 1, b), .025, .025, 4, ZINC); else for (const k of [-1, 1]) N.bar(p(k * a * (sort ? 1 : .25), ht, -b), p(k * a * (sort ? 1 : .25), ht, b), .03, .03, 4, tint(ZINC, 1.1));
+      for (let v = -b + 1; v < b; v += 1.8) for (let u = sort === 2 ? -a + .8 : sort ? a * .1 : -a * .45; u <= a * (sort ? 1 : .45); u += 1.6) { const e = p(u, 0, v); out.solid(e[0], e[2], .8, g + ht); } yield;
+    }
+  }
+}
+
 export function* build(s, env, out) {
+  if (s.kind > 9) return yield* court(s, env, out);
   const F = out.far, N = out.near, { kind, seed } = s, h = i => hash(seed, i, s.p), rad = RAD[kind], c = cos(s.yaw), q = sin(s.yaw);
   // the spot, or the nearest place along the bank or path with room on fairly level ground
   let X = 0, Z = 0, ok = false; const lim = kind === 7 ? .24 : kind > 4 ? .42 : .5;

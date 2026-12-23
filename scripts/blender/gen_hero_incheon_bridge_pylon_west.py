@@ -3,10 +3,9 @@
 Run node scripts/regional-landmarks/build-bespoke.mjs incheon-bridge-pylon-west.
 Metres in true orientation, origin on the middle of the road deck at the pylon.
 a runs along the deck toward Songdo, d is across it (north positive).
-DECK is the height of the road in the game, far lower than the real deck. The
-pylon keeps its real height, so the legs run straight from the pile cap and the
-crossbeam sits just under that road. Raise DECK when the road is raised.
-Leg sections, merge height, stay count and anchor steps are estimates.
+Site.deck(a) is the road of the game: keep it equal to public/structs/sea-decks.js.
+The legs lean in slightly up to the road, pass outside it and then close to one shaft.
+Deck level, leg sections, merge height, stay count and anchor steps are estimates.
 """
 from math import cos, hypot, pi, sin
 from pathlib import Path
@@ -21,16 +20,24 @@ from gen_hero_gangneung_skybay import Finish
 
 
 HEROES = Path(__file__).resolve().parents[2] / 'public/models/heroes'
-DECK, HALF_ROAD = 7.9, 11.9
+HALF_ROAD = 11.9
+GRADE = .03
 MERGE, TOP, SEA_BED = 154, 238.5, -4
 STAY_EDGE = 16.2
+BEND = 82
 
 
 class Site:
     """Turns (along, across, height) into the frame of the model."""
-    def __init__(self, ux, uz):
+    def __init__(self, ux, uz, top, crest, middle=0):
         n = hypot(ux, uz)
         self.ux, self.uz = ux/n, uz/n
+        self.top, self.crest, self.middle = top, crest, middle
+
+    def deck(self, a):
+        """Just under the asphalt, on the crest curve over the middle of the main span."""
+        d = abs(a-self.middle)
+        return self.top-.15-GRADE*(d*d/(2*self.crest) if d < self.crest else d-self.crest/2)
 
     def at(self, a, d, h):
         return Vector((a*self.ux + d*self.uz, -a*self.uz + d*self.ux, h))
@@ -90,22 +97,28 @@ def fender(s, concrete, steel, glow, a, d, r, top=4.6, sides=14):
 def edge_girder(s, steel, a0, a1, inner, outer, step):
     """Streamlined edge of the steel box, outside the road the game draws."""
     n = round((a1-a0)/step)
+    edge = [(inner, -.45), (inner, -2.3), (outer-1.7, -1.9), (outer, -.8), (outer, -.35)]
+    shade = ['737c80', '848d90', 'a9b1b2', 'c5cbca', 'aeb4b3']
+    ends = [a0+(a1-a0)*i/n for i in range(n+1)]
     for side in (1, -1):
-        cut = [(inner, DECK-.45), (inner, DECK-2.3), (outer-1.7, DECK-1.9), (outer, DECK-.8), (outer, DECK-.35)]
-        shade = ['737c80', '848d90', 'a9b1b2', 'c5cbca', 'aeb4b3']
-        for i in range(n):
-            a, b = a0+(a1-a0)*i/n, a0+(a1-a0)*(i+1)/n
+        for a, b in zip(ends, ends[1:]):
+            y, z = s.deck(a), s.deck(b)
             for k in range(5):
-                (d, h), (e, g) = cut[k], cut[(k+1) % 5]
-                pts = [s.at(a, side*d, h), s.at(a, side*e, g), s.at(b, side*e, g), s.at(b, side*d, h)]
+                (d, h), (e, g) = edge[k], edge[(k+1) % 5]
+                pts = [s.at(a, side*d, y+h), s.at(a, side*e, y+g), s.at(b, side*e, z+g), s.at(b, side*d, z+h)]
                 steel.face(shade[k], pts if side == 1 else pts[::-1])
             # Inspection rail posts and the seam between deck units.
-            brick(steel, '8f989b', s, a+.1, side*(outer-.2), .12, .12, DECK-.38, DECK+.72)
-        for h in (DECK+.25, DECK+.7):
-            rod(steel, 'a4adaf', s.at(a0, side*(outer-.2), h), s.at(a1, side*(outer-.2), h), .05)
+            brick(steel, '8f989b', s, a+.1, side*(outer-.2), .12, .12, y-.38, y+.72)
+            for h in (.25, .7):
+                rod(steel, 'a4adaf', s.at(a, side*(outer-.2), y+h), s.at(b, side*(outer-.2), z+h), .05, 4)
         for a, flip in ((a0, side == 1), (a1, side == -1)):
-            cap = [s.at(a, side*d, h) for d, h in cut]
+            cap = [s.at(a, side*d, s.deck(a)+h) for d, h in edge]
             steel.face('848d90', cap[::-1] if flip else cap)
+    # Belly of the box between the two edges, seen from the water.
+    for a, b in zip(ends, ends[1:]):
+        y, z = s.deck(a), s.deck(b)
+        for (d, h), (e, g) in (((-inner, -2.3), (-inner+4, -3)), ((-inner+4, -3), (inner-4, -3)), ((inner-4, -3), (inner, -2.3))):
+            steel.face('8d9699', [s.at(a, d, y+h), s.at(b, d, z+h), s.at(b, e, z+g), s.at(a, e, y+g)])
 
 
 def finish_file(name, finishes):
@@ -124,7 +137,7 @@ def start(metal):
 
 
 def leg_centre(h):
-    return 27 + (3.1-27)*h/MERGE
+    return 26+(21.8-26)*h/BEND if h < BEND else 21.8+(3.1-21.8)*(h-BEND)/(MERGE-BEND)
 
 
 def pylon(s, concrete, steel, glow, rng):
@@ -155,7 +168,7 @@ def pylon(s, concrete, steel, glow, rng):
                        s.at(f*(w[1]/2+.03), side*leg_centre(q)+.35*f, q), s.at(f*(w[1]/2+.03), side*leg_centre(q)-.35*f, q)]
                 concrete.face('9b9a93', pts)
     # Crossbeam under the road.
-    brick(concrete, 'b5b3ab', s, 0, 0, 7, 2*leg_centre(4)-5, 2.9, DECK-2.4)
+    brick(concrete, 'b5b3ab', s, 0, 0, 6.5, 2*leg_centre(74)-5, s.deck(0)-9, s.deck(0)-3.1)
     # Single shaft above the legs, stepped in the anchor zone.
     levels = [(MERGE-9, 8.6, 11.6), (MERGE, 8.5, 12.3), (MERGE+6, 8.4, 10.2), (MERGE+15, 8.3, 8), (TOP-3, 7.4, 7), (TOP-1.2, 7.4, 7)]
     rings = []
@@ -168,7 +181,7 @@ def pylon(s, concrete, steel, glow, rng):
     for x, y in ((3.2, 3), (-3.2, 3), (3.2, -3), (-3.2, -3)):
         brick(steel, '8f989b', s, x, y, .14, .14, TOP-1.2, TOP-.35)
         brick(glow, 'ff8060', s, x, y, .5, .5, TOP-.5, TOP)
-    for h in (80, MERGE):
+    for h in (BEND, MERGE):
         for side in (1, -1):
             d = side*(leg_centre(h)+(4.2 if h < MERGE else 3.3))
             brick(glow, 'ff8060', s, 0, d, .7, .5, h, h+.6)
@@ -182,7 +195,7 @@ def stays(s, steel, concrete, main, side_reach):
             a = way*(20+(reach-20)*i/(count-1))
             h = MERGE+12+(TOP-9-MERGE-12)*i/(count-1)
             for side in (1, -1):
-                low, high = s.at(a, side*STAY_EDGE, DECK-.2), s.at(way*4.05, side*1.9, h)
+                low, high = s.at(a, side*STAY_EDGE, s.deck(a)-.2), s.at(way*4.05, side*1.9, h)
                 rod(steel, 'dcdedb', low, high, .15)
                 axis = (high-low).normalized()
                 rod(steel, '59646a', low-axis*.4, low+axis*3.2, .27, 5)
@@ -191,7 +204,7 @@ def stays(s, steel, concrete, main, side_reach):
 
 def build(name, axis, main, marks):
     """main is +1 when the 800 m span lies toward +a, seen from this pylon."""
-    s = Site(*axis)
+    s = Site(*axis, top=80, crest=740, middle=main*399.5)
     concrete, steel, glow = start(.25)
     rng = Random(238)
     pylon(s, concrete, steel, glow, rng)

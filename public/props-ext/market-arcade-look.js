@@ -11,12 +11,13 @@
 //     'market-arcades'), on during the market's evening hours (hour rule as winter-stalls.js)
 //   Which triangle is what comes from its vertex colour and shape, found once per model load in slices of a few ms. Per-vertex data
 //   rides in two new attributes; the model's material is cloned once with the extra shader (one more program, no draw call).
-//   WebGL only: the WebGPU renderer draws the plain model. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+//   Both renderers draw it, the WebGPU one through its general port. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 const NAME = /^lm-near-(mangwon|gwangjang)-street$/;
 // arcade_col of each street (data/gwanghwamun/streets.json) and the stall body and top colours of gen_streets.py stall()
 const ARCADE = { mangwon: 0xd8dcd8, gwangjang: 0xc8cbc4 }, BODY = [0xb8bcc0, 0x9aa0a6, 0xc9cdd1], PLATE = 0x6b6e72, UNDER = [204, 219, 224], LAMP = 0xfff2d8;
 const lin = hex => [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map(v => Math.round(((v / 255) ** 2.2) * 255));
-const same = (c, t) => Math.abs(c[0] - t[0]) < 3 && Math.abs(c[1] - t[1]) < 3 && Math.abs(c[2] - t[2]) < 3;
+// within 4 of 255: the stored colours round differently from this conversion (0xb8bcc0 is 122,128,134 in the file, 124,130,137 here)
+const same = (c, t) => Math.abs(c[0] - t[0]) < 4 && Math.abs(c[1] - t[1]) < 4 && Math.abs(c[2] - t[2]) < 4;
 
 export const ARCADE_GLSL = `
 float mkH(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}

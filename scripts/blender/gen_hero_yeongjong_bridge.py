@@ -3,9 +3,9 @@
 Run node scripts/regional-landmarks/build-bespoke.mjs yeongjong-bridge.
 Metres in true orientation, origin on the middle of the road deck at midspan.
 a runs along the deck toward Seoul, d is across it (north positive).
-The cables lean in from the deck edges to the tops of the steel towers. The
-road in the game lies on the water side of the real lower deck, so the hangers
-are longer than the real ones. Leg sections, hanger spacing and lights are estimates.
+The cables lean in from the edges of the upper deck to the tops of the steel
+towers. Site.deck(a) is the upper road of the game (public/structs/sea-decks.js),
+which also draws the trusses and the lower deck. Deck level, leg sections, hanger spacing and lights are estimates.
 """
 from pathlib import Path
 from random import Random
@@ -13,18 +13,19 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_incheon_bridge_pylon_west import (
-    DECK, SEA_BED, Site, brick, edge_girder, fender, finish_file, loft, rod, start)
+    SEA_BED, Site, brick, edge_girder, fender, finish_file, loft, rod, start)
 
 
 AXIS = (.9269558, -.3751704)
 SPAN, SIDE, TOP = 150, 125, 107
-HALF_ROAD, CABLE_EDGE = 17.5, 19.9
+HALF_ROAD, CABLE_EDGE = 11.5, 19.9
 JOIN = 97
-SADDLE, LOW = 103.6, DECK+3.2
+BEND, GAP = 48, 7.5
+SADDLE = 103.6
 
 
 def leg(h):
-    return 25.6 + (2.7-25.6)*h/JOIN
+    return 26.4+(24-26.4)*h/BEND if h < BEND else 24+(2.7-24)*(h-BEND)/(JOIN-BEND)
 
 
 def tower(s, a, concrete, steel, glow, rng):
@@ -49,7 +50,7 @@ def tower(s, a, concrete, steel, glow, rng):
                 d = [side*leg(h) for h in (p, q)]
                 steel.face('aab2b4', [s.at(a+x[0], d[0]-.2*f, p), s.at(a+x[0], d[0]+.2*f, p),
                                       s.at(a+x[1], d[1]+.2*f, q), s.at(a+x[1], d[1]-.2*f, q)])
-    brick(steel, 'b9c0c0', s, a, 0, 4.6, 2*leg(4)-3.6, 2.7, DECK-2.4)
+    brick(steel, 'b9c0c0', s, a, 0, 4.6, 2*leg(32)-3.6, s.deck(a)-GAP-7, s.deck(a)-GAP-1.6)
     # Joined head with the two cable saddles.
     loft(steel, ['cfd3d2', 'c3c9c9', 'cfd3d2'], [s.ring(a, 0, 4.8, 9.6, JOIN-6, .5), s.ring(a, 0, 4.7, 8.6, JOIN, .5),
          s.ring(a, 0, 4.9, 7.2, SADDLE-2.2, .5), s.ring(a, 0, 5.2, 7.2, SADDLE-1.1, .5)], bottom=True)
@@ -63,16 +64,16 @@ def tower(s, a, concrete, steel, glow, rng):
             fender(s, concrete, steel, glow, a+f*9, side*42.5, 7, top=4.2, sides=16)
 
 
-def cable(a):
+def cable(s, a):
     """Distance from the axis and height of a main cable."""
     x = abs(a)
     if x <= SPAN:
         k = (x/SPAN)**2
-        low = LOW
+        low = s.deck(0)+3.2
     else:
         k = 1-(x-SPAN)/SIDE
         k = k-.32*k*(1-k)
-        low = DECK
+        low = s.deck(a)
     return CABLE_EDGE+(2.2-CABLE_EDGE)*k, low+(SADDLE-low)*k
 
 
@@ -80,30 +81,31 @@ def main_cables(s, steel, glow):
     stations = [-SPAN-SIDE+12.5*i for i in range(45)]
     for side in (1, -1):
         for a, b in zip(stations, stations[1:]):
-            (d, h), (e, g) = cable(a), cable(b)
+            (d, h), (e, g) = cable(s, a), cable(s, b)
             rod(steel, 'e0e2df', s.at(a, side*d, h), s.at(b, side*e, g), .32, 6)
         for a in stations[1:-1]:
-            d, h = cable(a)
+            d, h = cable(s, a)
             if abs(abs(a)-SPAN) < 1:
                 continue
-            rod(steel, 'd3d7d6', s.at(a, side*CABLE_EDGE, DECK-.5), s.at(a, side*d, h), .08)
+            rod(steel, 'd3d7d6', s.at(a, side*CABLE_EDGE, s.deck(a)-.5), s.at(a, side*d, h), .08)
             brick(steel, 'a4acad', s, a, side*d, .9, .8, h-.45, h+.4)
             brick(glow, 'ffe9c0', s, a, side*d, .36, .36, h+.4, h+.7)
-            brick(steel, '8b9497', s, a, side*CABLE_EDGE, .8, .5, DECK-.6, DECK+.5)
+            brick(steel, '8b9497', s, a, side*CABLE_EDGE, .8, .5, s.deck(a)-.6, s.deck(a)+.5)
         # Anchorage at the end of the stiffening girder.
         for f in (1, -1):
-            loft(steel, 'aab2b2', [s.ring(f*(SPAN+SIDE-2), side*(CABLE_EDGE-.6), 9, 3, DECK-2.4, .5),
-                                   s.ring(f*(SPAN+SIDE-1), side*(CABLE_EDGE-.6), 6, 2.2, DECK+.9, .5)], bottom=True)
+            a = f*(SPAN+SIDE)
+            loft(steel, 'aab2b2', [s.ring(f*(SPAN+SIDE-2), side*(CABLE_EDGE-.6), 9, 3, s.deck(a)-2.4, .5),
+                                   s.ring(f*(SPAN+SIDE-1), side*(CABLE_EDGE-.6), 6, 2.2, s.deck(a)+.9, .5)], bottom=True)
 
 
 def end_pier(s, a, concrete):
     loft(concrete, ['55564e', '7c7c73', 'b0afa7'], [s.ring(a, 0, 9, 50, h, 2) for h in (SEA_BED, .7, 1.4, 1.9)])
     for d in (-15, 0, 15):
-        loft(concrete, 'bdbbb3', [s.ring(a, d, 4, 7, 1.9, 1), s.ring(a, d, 4, 8, DECK-2.6, 1)])
+        loft(concrete, 'bdbbb3', [s.ring(a, d, 4, 7, 1.9, 1), s.ring(a, d, 4, 8, s.deck(a)-GAP-2, 1)])
 
 
 def build():
-    s = Site(*AXIS)
+    s = Site(*AXIS, top=46, crest=275)
     concrete, steel, glow = start(.2)
     rng = Random(300)
     for a in (-SPAN, SPAN):

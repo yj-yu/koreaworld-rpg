@@ -110,27 +110,32 @@ try {
   };
   // rIM은 디테일, 일반, 멀리 세 배치로 나뉜다. 셋을 합쳐 본다
   const rows = mesh => [mesh, mesh.std, mesh.far].filter(Boolean).flatMap(m => [...m.sigA.slice(0, m.count)]).map(s => (s - 4.25) / 32).sort((a, b) => a - b);
-  for (const a of low.agents) if (a.isBus) a.active = true;
-  for (const im of [blue, green]) im.instanceMatrix.array.fill(0);
-  place(blue, 0, -38); place(blue, 1, 18); place(blue, 4, -30);
-  place(green, 2, -19); place(green, 5, -60);
-  render();
+  // Traffic continues while flying. Hold the camera's five test buses at the same
+  // distances for each render, even after the simulation writes fresh matrices.
+  function drawBuses(blue0, blue4, green2) {
+    for (const a of low.agents) if (a.isBus) a.active = true;
+    for (const im of [blue, green]) im.instanceMatrix.array.fill(0);
+    place(blue, 0, blue0); place(blue, 1, 18); place(blue, 4, blue4);
+    place(green, 2, green2); place(green, 5, -60);
+    render();
+  }
+  drawBuses(-38, -30, -19);
   assert.deepEqual(rows(high), [4, 8]);
   assert.deepEqual(rows(blue.rIM), [0]);
   assert.deepEqual(rows(green.rIM), [5]);
   assert.deepEqual(high.instanceColor.array.slice(3, 6), green.instanceColor.array.slice(6, 9));
-  place(blue, 0, -12); place(green, 2, -56);
-  render();
+  drawBuses(-12, -30, -56);
   assert.deepEqual(rows(high), [0, 4]);
-  place(blue, 4, -55);
-  render();
+  drawBuses(-12, -55, -56);
   assert.deepEqual(rows(high), [0]);
   st.mode = 'fly'; st.pos.y = 61; st.flyVel = new THREE.Vector3(0, 0, 50);
-  // Traffic keeps driving in flight (feac83329), so the update moves the buses: put the two back before the frame.
-  low.update(.016, st.pos, null); for (const a of low.agents) if (a.isBus) a.active = true; for (const im of [blue, green]) im.instanceMatrix.array.fill(0); place(blue, 0, -12); place(blue, 4, -55); render();
+  low.update(.016, st.pos, null);
+  assert.notEqual(blue.instanceMatrix.array[12], 200, 'traffic keeps updating during flight');
+  drawBuses(-12, -55, -56);
   assert.equal(high.count, 0);
   assert.deepEqual(rows(blue.rIM), [0, 4]);
-  st.pos.y = 0; low.update(.016, st.pos, null); for (const a of low.agents) if (a.isBus) a.active = true; for (const im of [blue, green]) im.instanceMatrix.array.fill(0); place(blue, 0, -12); place(blue, 4, -55); render();
+  assert.deepEqual(rows(green.rIM), [2, 5]);
+  st.pos.y = 0; low.update(.016, st.pos, null); drawBuses(-12, -55, -56);
   assert.deepEqual(rows(high), [0]);
   let freed = 0;
   high.geometry.addEventListener('dispose', () => freed++);

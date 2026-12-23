@@ -6,6 +6,35 @@
 const controls = new WeakMap();
 let packing = false; // one picture at a time
 
+// Reading a GPU-backed canvas into a PNG can stall the main thread even with a toBlob callback.
+// Hand the snapshot to a worker instead. packing keeps only one bitmap in flight.
+let encoder, idle;
+async function snapshot(canvas) {
+  if (encoder !== false && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
+    clearTimeout(idle);
+    let picture, timer;
+    try {
+      picture = await createImageBitmap(canvas);
+      const worker = encoder ||= new Worker(new URL('./canvas-encode.js', import.meta.url), { type: 'module' });
+      const file = await new Promise((resolve, reject) => {
+        timer = setTimeout(reject, 10000);
+        worker.onmessage = e => resolve(e.data);
+        worker.onmessageerror = worker.onerror = e => { e.preventDefault(); reject(); };
+        worker.postMessage(picture, [picture]);
+      });
+      if (file) {
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
+        idle = setTimeout(() => { worker.terminate(); encoder = null; }, 5000);
+        return file;
+      }
+    } catch { /* keep the original canvas available for toBlob */ }
+    finally { clearTimeout(timer); picture?.close(); }
+    encoder?.terminate();
+    encoder = false;
+  }
+  return new Promise(resolve => canvas.toBlob(resolve)).catch(() => null);
+}
+
 export function restCanvas(texture, { paint = null, after = 5000, renderer = () => globalThis.__game?.renderer } = {}) {
   const canvas = texture?.image, source = texture?.source;
   if (!canvas?.toBlob || !source || controls.has(texture)) return texture;
@@ -36,7 +65,7 @@ export function restCanvas(texture, { paint = null, after = 5000, renderer = () 
     if (paint) { packing = true; setTimeout(() => { packing = false; }, 30); return sleep(); } // one upload at a time here too
     const mine = turn;
     packing = true;
-    canvas.toBlob(b => {
+    snapshot(canvas).then(b => {
       packing = false;
       if (mine !== turn || gone) return arm();
       if (b) { file = b; sleep(); }

@@ -98,6 +98,20 @@ for (const st of SITES) {
   // 차양: 그 자리 틀에서 건물 앞면 앞(도로 쪽)
   for (const c of canopy) { const s = st.s, n = (c.x - s.ox) * s.nx + (c.z - s.oz) * s.nz; assert.ok(n > s.hw + 12, 'canopy beyond the lot start'); }
 }
+// 비탈(동서 6 %, 남북 4 %, 잔물결): 아스팔트 판이 지반에 묻히거나 뜨지 않고, 칸 선과 차가 판 위에 있음
+{
+  const st = SITES[0], x0 = st.TX * 500, z0 = st.TZ * 500, hill = (x, z) => 30 + (x - x0) * .06 - (z - z0) * .04 + Math.sin(x / 40) * .3;
+  const blds = st.built.flatMap(c => c.coll.filter(b => sp.isBldg(b) && b.pts)), rd = sp.run(sp.roadIndex(st.built.flatMap(c => c.roads), 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
+  const items = RA.place({ tx: st.TX, tz: st.TZ, bAt, rd, H: hill, ter, cover: coverAt, chunks });
+  const T = items.filter(i => i.s[0] === 10 && i.s[2] === 6), topAt = (it, x, z) => it.y + it.s[1] / 2 + (x - it.x) * it.g[0] + (z - it.z) * it.g[1];
+  assert.ok(T.length > 20);
+  for (const it of T) for (const [x, z] of corners(it)) { const d = topAt(it, x, z) - hill(x, z); assert.ok(d > .05 && d < .35, `slab ${d.toFixed(2)} m over the ground`); }
+  for (const it of items.filter(i => i.s[0] === .12 || i.s[0] === 4.5)) {
+    const t = T.find(t => inside(t, it.x, it.z, -.01)); if (!t) continue;
+    const d = it.y - it.s[1] / 2 - topAt(t, it.x, it.z), low = it.s[0] === .12 ? 0 : .3;
+    assert.ok(d > low - .03 && d < low + .2, `${it.s} ${d.toFixed(3)} m over the slab`);
+  }
+}
 for (const st of SITES) assert.ok(st.stt.sites >= 1 && st.stt.tiles > 20 && st.stt.cars > 5, `${st.id}: rest area drawn ${JSON.stringify(st.stt)}`);
 assert.ok(tot.canopies >= 2 && tot.buses >= 2, `totals ${JSON.stringify(tot)}`);
 // 3

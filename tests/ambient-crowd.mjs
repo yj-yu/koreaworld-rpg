@@ -381,6 +381,35 @@ console.log('[ambient] ok');
   assert.ok(down > 100, 'the street is full again after landing');
 }
 
+// Nobody jumps, walks back over the seam of two pavements, or trembles on the spot.
+// Two pieces of pavement overlap by 4 m, as the city's data does at corners. A post stands on the way; the push of
+// carjack.js away from posts comes in from outside on every third frame.
+{
+  const a = chain([0, 0, 60, 0]), b = chain([56, .4, 120, .4]);
+  a.n1.push([b, 0, false]); b.n0.push([a, 1, false]);
+  let seed = 77; const rng = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const s = createAmbientSim(24, rng), post = { x: 30, z: 0, r: .3 };
+  const away = o => { const dx = o.x - post.x, dz = o.z - post.z, d = Math.hypot(dx, dz) || 1; if (d < .8) { o.x += dx / d * (.8 - d); o.z += dz / d * (.8 - d); } };
+  const env = { ...E, nets: [{ chs: [a, b] }], px: 58, pz: 0, avoid: away };
+  const was = []; let far = 0, back = 0, over = 0;
+  for (let f = 0; f < 5400; f++) {
+    s.frame(dt, env);
+    for (let i = 0; i < s.N; i++) {
+      const p = was[i];
+      if (s.st[i] === s.STATES.FREE || !s.ch[i]) { was[i] = null; continue; }
+      if (p && p.seed === s.seed[i]) {
+        if (Math.abs(s.x[i] - env.px) < 45) far = Math.max(far, Math.hypot(s.x[i] - p.x, s.z[i] - p.z)); // further off every second frame is guessed
+        if (p.ch !== s.ch[i] && p.d * s.d[i] > 0) { over++; p.far = s.x[i]; }
+        if (p.far != null && Math.abs(s.x[i] - p.far) < 6) back = Math.max(back, (p.far - s.x[i]) * p.d);
+      }
+      was[i] = { x: s.x[i], z: s.z[i], ch: s.ch[i], d: s.d[i], seed: s.seed[i], far: p?.seed === s.seed[i] && p.d === s.d[i] ? p.far : null };
+    }
+  }
+  assert.ok(over > 5, `walkers pass the seam (${over})`);
+  assert.ok(far < .12, `nobody moves further in one frame than legs carry them (${far.toFixed(3)} m)`);
+  assert.ok(back < .3, `nobody walks back at a seam (${back.toFixed(2)} m)`);
+}
+
 // Traffic estimates velocity from the previous position on each obstacle.
 // A walker entering the list must not inherit somebody else's last frame.
 {

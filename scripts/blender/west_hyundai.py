@@ -415,14 +415,15 @@ class Edge:
     def shelf(self,l,r,y,d,e,up,key,night=None,uv=None):
         self.panel([(l,y,d),(r,y,d),(r,y,e),(l,y,e)],(0,up,0),key,night,uv)
 
-    def frame(self,l,r,b,t,d,e,key,night=None,uv=None):
+    def frame(self,l,r,b,t,d,e,key,night=None,uv=None,*,lid=True):
         self.wall(l,r,b,t,e,key,night,uv)
         if e-d<.19:
             return
         self.side(l,b,t,d,e,-1,'reveal')
         self.side(r,b,t,d,e,1,'reveal')
         self.shelf(l,r,b,d,e,-1,'black')
-        self.shelf(l,r,t,d,e,1,'nickel')
+        if lid:
+            self.shelf(l,r,t,d,e,1,'nickel')
 
     def curve(self,start,end,b,t,key,night=None,uv=None):
         a,d=start
@@ -598,19 +599,22 @@ def portal(f):
         f.wall(x-.052,x+.052,b,9.95,.96,'rail')
     # The square inner lintel projects over the existing row of shop doors.
     # Keep the whole shop canvas visible up to 3.36 m above the landmark origin.
+    # Both jambs meet the lighted soffit below and one sill above.
     for x in (13.79,29.36):
-        f.frame(x,x+3.95,b,7.97,.87,1.72,'entry',uv=uvrect(0,.5,0,.58))
+        f.wall(x,x+3.95,b-.03,7.97,1.72,'entry',uv=uvrect(0,.5,0,.58))
+        f.side(x,b-.03,7.97,.84,1.72,-1,'reveal')
+        f.side(x+3.95,b-.03,7.97,.84,1.72,1,'reveal')
     for i in range(2):
         x=17.74+i*5.81
         f.wall(x,x+5.81,4.51,7.97,1.72,'entry',uv=uvrect(0,.75,.5,1))
         f.shelf(x,x+5.81,4.51,.03,1.72,-1,'soffit','spots')
-    f.shelf(17.74,29.36,7.97,.86,1.72,1,'nickel')
+    f.shelf(13.79,33.31,7.97,.84,1.72,1,'nickel')
     f.wall(17.74,29.36,3.46,4.51,1.48,'deep')
     for x in (17.74,23.55):
         f.shelf(x,x+5.81,3.46,.06,1.49,-1,'soffit','spots')
     for x in (13.79,29.36):
         f.wall(x,x+3.95,b+.01,b+.17,1.75,'bronze')
-        f.shelf(x,x+3.95,b-.03,.09,1.74,-1,'soffit','spots')
+        f.shelf(x,x+3.95,b-.03,.09,1.72,-1,'soffit','spots')
     f.wall(17.92,29.18,3.54,3.62,1.51,'lamp','amber')
     f.wall(21.88,25.22,3.66,4.42,1.53,'branch','branch')
     for x in (17.79,29.14):
@@ -646,7 +650,11 @@ def corner(f,east):
         section=(p,q,a) if a==b else (p,q,b,a)
         for y,k in [(LIFT,-1),(TOP,1)]:
             f.panel([(x,y,d) for x,d in section],(0,k,0),'reveal' if k<0 else 'shade')
+    # Join the soffit to the two walls, following the curved bronze jambs.
+    # A fixed inner radius leaves a view up to the roof on either side.
+    wings=[]
     for side in (False,True):
+        wing=[]
         def pair(x,d):
             return (R+d,-x) if side else (R-x,d)
 
@@ -659,13 +667,13 @@ def corner(f,east):
         # Narrow vertical glass behind a rounded, cream-clad jamb.
         section((3.52,.42),(7.24,.42),4.9,LIFT,'drum','cab',uvrect(0,.15))
         for x,r,depth in [(4.39,.74,.69),(7.06,.46,.50)]:
-            for i in range(5):
-                a=pi*i/5
-                b=pi*(i+1)/5
-                p=(x-r*cos(a),.43+depth*sin(a))
-                q=(x-r*cos(b),.43+depth*sin(b))
-                section(p,q,4.89,6.36,'bronze')
+            curve=[(x-r*cos(i*pi/5),.43+depth*sin(i*pi/5)) for i in range(6)]
+            wing.append((pair(x,.34),[pair(*p) for p in curve]))
+            for p,q in zip(curve,curve[1:]):
+                section(p,q,4.90,6.36,'bronze')
                 section(p,q,6.36,LIFT,'tile',uv=uvrect(.003,.011,0,.70))
+
+        wings.append((*wing,pair(curve[-1][0],.34)))
 
     # The solid game shell passes behind the 45 degree point of the arc.
     # Keep radial clearance above the quantization tolerance.
@@ -680,11 +688,23 @@ def corner(f,east):
         f.curve(p,q,4.90,LIFT,'drum','cab',uvrect(i/steps,(i+1)/steps))
         u,v=drum(a,3.13),drum(b,3.13)
         f.curve(u,v,4.90,5.33,'bronze')
-        f.panel([(x,4.90,d) for x,d in (u,v,drum(b,2.50),drum(a,2.50))],(0,-1,0),'reveal')
+        f.panel([(x,5.33,d) for x,d in (u,v,q,p)],(0,1,0),'reveal')
+    arc=[drum(-.70+(pi/2+1.4)*i/steps,3.13) for i in range(steps+1)]
+    # Fan each round end from its own rear point, avoiding long slivers
+    # between the collinear backs when positions are quantized.
+    def soffit(center,chain):
+        for p,q in zip(chain,chain[1:]):
+            f.panel([(x,4.90,d) for x,d in (center,p,q)],(0,-1,0),'reveal')
+    inner=(R+.34,.34)
+    soffit(inner,arc)
+    for end,((a,first),(b,last),tip) in zip((arc[0],arc[-1]),wings):
+        # The first short facet begins behind the drum rim.
+        soffit(a,[inner,end,*first[1:],last[0],b])
+        soffit(b,[*last,tip])
     # One pier aligned to the first division of the eight live shop cells.
     east.frame(4.38,4.60,0,4.92,.01,.24,'bronze')
-    f.frame(R-4.66,R-4.12,3.47,4.90,.36,.84,'bronze')
-    f.frame(R-7.23,R-6.90,3.47,4.90,.36,.77,'bronze')
+    f.frame(R-4.66,R-4.12,3.47,4.90,.36,.84,'bronze',lid=False)
+    f.frame(R-7.23,R-6.90,3.47,4.90,.36,.77,'bronze',lid=False)
     f.frame(R-6.89,R-4.67,3.47,4.90,.36,.53,'rail')
     east.wall(4.40,4.45,.24,4.81,.259,'nickel')
     east.wall(.81,7.15,53.13,54.57,1.61,'name','nameLit')

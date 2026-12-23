@@ -225,63 +225,6 @@
       "category": "rural-ranch-tea-garden",
       "variant": "highland-ranch",
       "hero": {
-        "id": "ranch-imsil-cheese",
-        "name": "임실 치즈테마파크",
-        "gu": "전북 임실군",
-        "lat": 35.631,
-        "lon": 127.304,
-        "h": 16.12,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 230.02,
-      "meta": {
-        "id": "ranch-imsil-cheese",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-highland-ranch.glb",
-        "ry": 0.15,
-        "scale": 1.04,
-        "coll": [
-          [
-            -15.6,
-            -4.16,
-            -8.84,
-            2.6,
-            11.44
-          ],
-          [
-            7.8,
-            15.08,
-            -8.84,
-            -1.56,
-            16.12
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.631,
-        127.304,
-        26,
-        "고원목장 임실 치즈테마파크"
-      ],
-      "i18n": {
-        "임실 치즈테마파크": "Imsil Cheese Theme Park",
-        "전북 임실군": "Imsil, Jeonbuk"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "highland-ranch",
-      "hero": {
         "id": "ranch-gochang-farm",
         "name": "고창 농촌테마목장",
         "gu": "전북 고창군",
@@ -333,63 +276,6 @@
       "i18n": {
         "고창 농촌테마목장": "Gochang Rural Theme Ranch",
         "전북 고창군": "Gochang, Jeonbuk"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "tea-terrace",
-      "hero": {
-        "id": "tea-boseong-green-tea",
-        "name": "보성 녹차밭 다원 전망대",
-        "gu": "전남 보성군",
-        "lat": 34.71585,
-        "lon": 127.07796,
-        "h": 11.55,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 256.77,
-      "meta": {
-        "id": "tea-boseong-green-tea",
-        "r": 25,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-tea-terrace-pavilion.glb",
-        "ry": 0.2,
-        "scale": 1.05,
-        "coll": [
-          [
-            -15.23,
-            -4.73,
-            -8.93,
-            1.58,
-            8.93
-          ],
-          [
-            6.83,
-            14.7,
-            -7.88,
-            0.53,
-            11.55
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.71585,
-        127.07796,
-        25,
-        "녹차다원 보성 녹차밭 다원 전망대"
-      ],
-      "i18n": {
-        "보성 녹차밭 다원 전망대": "Boseong Green Tea Field Observatory",
-        "전남 보성군": "Boseong, Jeonnam"
       }
     },
     {
@@ -738,63 +624,6 @@
       "category": "rural-ranch-tea-garden",
       "variant": "rural-eco-park",
       "hero": {
-        "id": "rural-gokseong-train-village",
-        "name": "곡성 섬진강 기차마을 광장",
-        "gu": "전남 곡성군",
-        "lat": 35.27182,
-        "lon": 127.31923,
-        "h": 13.77,
-        "exclusionRadius": 23,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 53.48,
-      "meta": {
-        "id": "rural-gokseong-train-village",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
-        "ry": 0.3,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.83,
-            5.61,
-            -9.69,
-            2.55,
-            13.77
-          ],
-          [
-            8.67,
-            16.83,
-            -8.67,
-            3.06,
-            9.18
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.27182,
-        127.31923,
-        26,
-        "농촌공원 곡성 섬진강 기차마을 광장"
-      ],
-      "i18n": {
-        "곡성 섬진강 기차마을 광장": "Gokseong Seomjingang Train Village Plaza",
-        "전남 곡성군": "Gokseong, Jeonnam"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "rural-eco-park",
-      "hero": {
         "id": "rural-hampyeong-eco-park",
         "name": "함평 자연생태공원",
         "gu": "전남 함평군",
@@ -903,63 +732,6 @@
       "i18n": {
         "태안 허브농원": "Taean Herb Garden",
         "충남 태안군": "Taean, Chungnam"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "rural-eco-park",
-      "hero": {
-        "id": "rural-buan-saemangeum",
-        "name": "부안 새만금전망대",
-        "gu": "전북 부안군",
-        "lat": 35.6885,
-        "lon": 126.539,
-        "h": 13.77,
-        "exclusionRadius": 23,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 15,
-      "meta": {
-        "id": "rural-buan-saemangeum",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
-        "ry": -0.6,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.83,
-            5.61,
-            -9.69,
-            2.55,
-            13.77
-          ],
-          [
-            8.67,
-            16.83,
-            -8.67,
-            3.06,
-            9.18
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.6885,
-        126.539,
-        26,
-        "농촌공원 부안 새만금전망대"
-      ],
-      "i18n": {
-        "부안 새만금전망대": "Buan Saemangeum Observatory",
-        "전북 부안군": "Buan, Jeonbuk"
       }
     },
     {

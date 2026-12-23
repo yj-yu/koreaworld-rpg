@@ -1,0 +1,19 @@
+{
+  "id": "yongin-gyeonggi-museum",
+  "kind": "landmark",
+  "name": "Gyeonggi Provincial Museum, Yongin (경기도박물관)",
+  "files": [
+    "models/heroes/yongin-gyeonggi-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1091,
+    37.26835
+  ],
+  "notes": "Original Blender model. Position and first outline from open building data (Overture Maps and OpenStreetMap contributors, ODbL). The crescent, its stepped green roofs, the straight wing with lattice roofs, the north fan, the patterned square, round bays and the white tent follow Esri World Imagery, viewed only. The Encyclopedia of Korean Culture gives three storeys above ground and one below and says the building takes its form from the Suwon fortress (https://encykorea.aks.ac.kr/Article/E0002320). No facade photograph could be viewed, so heights, stone colour and courses, windows, doors, canopy and lights are estimates (est 1, approxDims, approxFacade). Three vertex-coloured finishes, no copied imagery or logos."
+}

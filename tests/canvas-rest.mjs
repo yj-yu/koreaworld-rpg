@@ -11,9 +11,14 @@ let chromium; try { ({ chromium } = await import('playwright')); } catch {}
 if (!chrome || !chromium) { console.log('[SKIP] canvas rest: no browser'); process.exit(0); }
 const server = createServer((q, r) => {
   if (q.url === '/') return r.end('<!doctype html>');
+  if (q.url === '/fallback.js') {
+    r.setHeader('content-type', 'text/javascript');
+    return r.end(readFileSync('public/lib/canvas-rest.js', 'utf8').replace('./canvas-encode.js', './bad.js'));
+  }
+  if (q.url === '/bad.js') { r.setHeader('content-type', 'text/javascript'); return r.end('onmessage = () => postMessage(null)'); }
   if (!q.url.endsWith('.js')) return r.writeHead(404).end();
   r.setHeader('content-type', 'text/javascript');
-  r.end(readFileSync(q.url === '/canvas-rest.js' ? 'public/lib/canvas-rest.js' : 'node_modules/three/build' + q.url));
+  r.end(readFileSync(['/canvas-rest.js', '/canvas-encode.js'].includes(q.url) ? 'public/lib' + q.url : 'node_modules/three/build' + q.url));
 }).listen(0);
 const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
 try {
@@ -27,6 +32,9 @@ try {
     const paint = hue => { const c = cv.getContext('2d'); c.clearRect(0, 0, 64, 64); for (let i = 0; i < 8; i++) { c.fillStyle = `hsla(${hue + i * 40},80%,50%,${(i + 1) / 8})`; c.fillRect(i * 8, i * 3, 9, 40); } };
     paint(0);
     const plain = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }); plain.getContext('2d').drawImage(cv, 0, 0);
+    let direct = 0;
+    const toBlob = cv.toBlob;
+    cv.toBlob = function (...args) { direct++; return toBlob.apply(this, args); };
     const map = M.restCanvas(new T.CanvasTexture(cv), { after: 60, renderer: () => renderer }), camera = new T.OrthographicCamera(-1, 1, 1, -1, -1, 1);
     const view = m => { const s = new T.Scene(); s.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({ map: m, transparent: true, blending: T.NoBlending }))); return s; };
     const shot = s => { renderer.render(s, camera); const d = new Uint8Array(64 * 64 * 4); gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, d); return d.join(); };
@@ -45,9 +53,14 @@ try {
     const next = shot(view(new T.CanvasTexture(plain)));
     res.redrawn = shot(scene) === next && next !== want && await rests() && shot(scene) === next;
     map.needsUpdate = true; res.latest = await until(() => shot(scene) === next) && await rests() && shot(scene) === next; // the new file, not the first
+    res.direct = direct;
+    // A worker that cannot read back an image must release the slot and leave the same fallback file.
+    const F = await import('/fallback.js');
+    const fallback = F.restCanvas(new T.CanvasTexture(plain), { after: 60, renderer: () => renderer });
+    res.fallback = await until(() => plain.width === 1) && shot(view(fallback)) === next;
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { unseen: true, same: true, stays: true, copy: true, back: true, size: 64, redrawn: true, latest: true });
+  assert.deepEqual(out, { unseen: true, same: true, stays: true, copy: true, back: true, size: 64, redrawn: true, latest: true, direct: 0, fallback: true });
   console.log('canvas rest ok');
 } finally { await browser.close(); server.close(); }

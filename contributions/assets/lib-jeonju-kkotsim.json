@@ -1,0 +1,19 @@
+{
+  "id": "lib-jeonju-kkotsim",
+  "kind": "landmark",
+  "name": "Jeonju Kkotsim Municipal Library (전주시립 꽃심도서관)",
+  "files": [
+    "models/heroes/lib-jeonju-kkotsim.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.12374,
+    35.82034
+  ],
+  "notes": "Jeonju Municipal Library Kkotsim, Baekje-daero 306, opened in December 2019 with one basement and four floors (https://koreatriptips.com/cultural-facilities/3547241.html, https://www.yugacrew.com/crewletter/jeonju-kkotsim). The plan follows the bent building of 1,010 m2 mapped at the published coordinates, with an arm of 50 by 13.5 m and a wing of 29 by 15 m. The basement stands open on the south-east because the elevation model falls 5 m there. No description or photograph of the outside could be read, so the pale brick, the timber fins of the reading room, the window pattern, the entrance court in the elbow, the canopy, the storey heights (16.8 m to the parapet) and the roof plant are all estimated. The signs carry only the public name."
+}

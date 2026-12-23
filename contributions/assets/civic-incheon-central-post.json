@@ -1,0 +1,19 @@
+{
+  "id": "civic-incheon-central-post",
+  "kind": "landmark",
+  "name": "Former Incheon Post Office of 1923 (인천우체국)",
+  "files": [
+    "models/heroes/civic-incheon-central-post.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6233406,
+    37.4700782
+  ],
+  "notes": "Original Blender model of the 1923 post office at Jemullyang-ro 183, later the Incheon Jungdong Post Office (address, position and two storeys from https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%9D%B8%EC%B2%9C%EC%9A%B0%EC%B2%B4%EA%B5%AD). The earlier shared model stood about 940 m to the northeast. The Encyclopedia of Korean Culture describes brick walls under artificial stone render, two courses of granite, square pilasters, a level cornice, narrow tall windows and two square roof blocks beside the main entrance (https://encykorea.aks.ac.kr/Article/E0047097). The Jeonbuk Ilbo describes the rounded raised corner, five circular columns on the upper floor, the projecting stone portal with two circular columns and level relief, and the yard closed in 1954 (https://www.jjan.kr/articleAmp/20240429580213). Position and turn from the game's open building outlines (OpenStreetMap contributors and Overture Maps, ODbL). The 24.5 by 38 m plan, the green deck, the light hipped roof against the east wall, the hatch and tank follow Esri World Imagery, viewed only. Heights, bay count, roof block shapes, wall colours, doors and the rear are estimates, no measured drawing was available (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_civic_incheon_central_post.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

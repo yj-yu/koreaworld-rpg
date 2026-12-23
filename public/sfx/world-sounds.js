@@ -1,5 +1,5 @@
 // 둘레의 탈것과 시설 소리: 여객기 제트 엔진과 착륙, 열차와 기적, 건널목 종, 배 엔진과 물살과 기적, 트랙터와 부두 장비, 분수.
-// sfx.js 가 화면마다 부른다. 자리와 속도는 app-ext/scene-movers.js 에서 읽고, 표본은 sfx/own (자체 합성, scripts/sfx-synth.mjs)이다.
+// sfx.js 가 화면마다 부른다. 자리와 속도는 app-ext/scene-movers.js 에서 읽고, 표본은 sfx/recorded (공개 녹음)와 sfx/own (자체 합성)이다.
 // 종류마다 고리는 하나: 가장 크게 들리는 것의 세기를 쓴다. 들리는 거리와 세기는 추정.
 import { distGain } from './sfx-core.js';
 import { movers } from '../app-ext/scene-movers.js';

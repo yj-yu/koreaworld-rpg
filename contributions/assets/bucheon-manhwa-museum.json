@@ -1,0 +1,19 @@
+{
+  "id": "bucheon-manhwa-museum",
+  "kind": "landmark",
+  "name": "Korea Manhwa Museum (한국만화박물관)",
+  "files": [
+    "models/heroes/bucheon-manhwa-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.742451,
+    37.50849
+  ],
+  "notes": "Original Blender model of the museum and the studio building beside it. An article of the American Institute of Architects describes the design by NBBJ: two sliver shaped buildings that fit together, four and six levels, south tips that float over glass lobbies, a sky bridge, an arcing plaza, a terraced roof garden that ends at a large observation window, opaque facades with horizontal window bands, metal and glass with stone added later (https://info.aia.org/aiarchitect/thisweek09/0501/0501d_korean.htm). Stone skin, bridge and rooftop terraces also from BD+C (https://www.bdcnetwork.com/nbbj-designed-korean-animation-museum-complex-under-construction-bucheon). Four floors above ground and one below from a newspaper (https://m.go.seoul.co.kr/news/2017/03/14/20170314014001). Outlines and floor counts from OpenStreetMap contributors via Overture Maps (ODbL). The white museum roof with its leaf shaped garden cut and corner joint, the slate long side of the studio with thin slit windows, its roof line rising to the south, the crescent glass roof, the slatted east terrace and the sunken plant court follow a satellite picture (Esri World Imagery, viewed only). Facade photographs could not be opened. Heights, storey levels, wall tones away from the slate side, window bands, terrace steps, bridge position, columns, entrances and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_bucheon_manhwa_museum.py with vertex-coloured finishes, no copied imagery or logos."
+}

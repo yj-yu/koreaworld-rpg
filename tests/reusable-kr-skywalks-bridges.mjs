@@ -166,7 +166,7 @@ assert.equal(catalog.catalog, 'reusable-kr-skywalks-bridges');
 assert.equal(catalog.batch, 'reusable-kr-skywalks-bridges');
 assert.equal(catalog.testFile, 'tests/reusable-kr-skywalks-bridges.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'skywalks-bridges.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 18, `skywalks-bridges.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 17, `skywalks-bridges.json: expected 17 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -282,7 +282,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts.suspension, 6, `expected 6 suspension bridges, got ${variantCounts.suspension}`);
+assert.equal(variantCounts.suspension, 5, `expected 5 suspension bridges, got ${variantCounts.suspension}`);
 assert.equal(variantCounts.coastal, 6, `expected 6 coastal skywalks, got ${variantCounts.coastal}`);
 assert.equal(variantCounts.mountain, 6, `expected 6 mountain cloud bridges, got ${variantCounts.mountain}`);
 

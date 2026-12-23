@@ -149,6 +149,8 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   const PL = JSON.parse(fs.readFileSync('public/data/npc/places.json', 'utf8'));
   assert.equal(PL.schemaVersion, 'seoulsim.npc-places.v1'); assert.ok(PL.estimated && PL.st.length >= 300 && PL.sc.length > 1000);
   const { create } = await import('../public/npc/npc-places.js');
+  // 오늘이 방학이거나 졸업식 날이어도 평소 수업일로 잰다 (1월과 2월에 등하교와 운동장 시험이 깨졌다). 방학 시험은 저마다 켠다
+  globalThis.__game = { ...(globalThis.__game || {}), schoolBreak: false, ceremony: null };
   const toX = lo => (lo - 126.978) * 88200, toZ = la => -(la - 37.5665) * 111000, AR = T.ar;
   const mk = (cnt, m) => { const a = new Float32Array(cnt * 16); m.forEach(([x, z], i) => { a.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1], i * 16); }); return { visible: true, count: cnt, instanceMatrix: { array: a } }; };
   let day = new Date(2026, 11, 10), wxv = '';
@@ -270,6 +272,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   }
   {
     // 운동장 축구: 평일 방과 후, 주말 낮, 비 오면 없음. 뛰는 사람은 2점 경로, 골키퍼 2명
+    globalThis.__game = { ...(globalThis.__game || {}), schoolBreak: false };
     const fb = (h, we, rain = false) => pl.ex(250, 250, h, rain, we).filter(x => x.i.startsWith('fb:'));
     const f16 = fb(16, false), run = f16.filter(x => x.pts);
     assert.ok(run.length >= 6 && run.every(x => x.ac === 'exercise_run' && x.pts.length === 4 && x.pts.every(Number.isFinite) && Math.hypot(x.pts[0] - 250, x.pts[1] - 250) < 46) && f16.filter(x => !x.pts).length % 2 === 0 && f16.some(x => !x.pts), 'school field football after class: ' + f16.length);

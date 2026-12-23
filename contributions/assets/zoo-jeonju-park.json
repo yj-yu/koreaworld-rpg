@@ -1,0 +1,19 @@
+{
+  "id": "zoo-jeonju-park",
+  "kind": "landmark",
+  "name": "Jeonju Zoo (전주 동물원)",
+  "files": [
+    "models/heroes/zoo-jeonju-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1436,
+    35.8548
+  ],
+  "notes": "Main gate of Jeonju Zoo, Sori-ro 68, opened in 1978. A newspaper column says that the gate was built in hanok style and that its first board in Chinese characters was replaced by a Hangul board reading 전주동물원 (https://www.jjan.kr/article/20220516580179). The three bays, the hipped-gable roof, colours, sizes (about 10 m high, 41 m wide with walls), the ticket office, guide office, turnstiles and terrace are estimated, because no photograph or drawing could be read. The position inside the zoo is kept from the earlier entry and is not confirmed. The bearing faces down the slope towards Sori-ro, from the elevation model and the street layout."
+}

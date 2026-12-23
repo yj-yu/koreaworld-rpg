@@ -19,12 +19,17 @@ export const STRAW = {
   lawn: [2.45, 1.12, 2.5], // Plaza_Lawn 재질 색 (잔디 텍스처에 곱함)
   grass: [1.7, .76, 1.4], // 광화문광장: 돌 재질 안에 정점색으로 칠한 잔디
   turf: [1.55, 1.16, 1.75], // DDP 지붕 정원: 구조 텍스처의 잔디 띠
+  mound: [1.8, 1.12, 1.4], // 왕릉 봉분과 사초지: 둘레 겨울 풀밭 색에 맞춘 눈대중 값
 };
 /** 광화문광장 정점색(선형 0~1) 가운데 위를 보는 잔디와 화단 바닥. 솔잎과 관목의 짙은 초록(g .13 아래)은 늘푸른나무라 뺀다 */
 export const isGrass = (r, g, b, up) => up > .7 && g > .13 && g < .4 && g > r * 1.25 && g > b * 2.2;
 /** DDP 구조 텍스처의 잔디 띠 (scripts/blender/gen_ddp.py BANDS.turf = 744~992 / 1024). 같은 띠를 색을 입혀 쓰는 시설물은 뺀다 */
 export const inTurf = (v, r = 1, g = 1, b = 1) => v > 744 / 1024 && v < 992 / 1024 && Math.abs(r - g) < .03 && Math.abs(b - g) < .03;
 const turf = (a, i) => inTurf(a.uv.getY(i), a.color.getX(i), a.color.getY(i), a.color.getZ(i));
+/** 왕릉 봉분은 옆이 가파르므로 면의 방향을 보지 않는다. 단청의 녹색은 푸른 기가 많아 걸리지 않는다 */
+export const isMound = (r, g, b) => g > .13 && g < .4 && g > r * 1.12 && g > b * 2.2;
+const MOUND = { tone: STRAW.mound, pick: a => i => isMound(a.color.getX(i), a.color.getY(i), a.color.getZ(i)) };
+export const isTomb = name => /^lm-near-(tomb-|yeoju-yeongneung)/.test(name);
 const FIELDS = {
   'lm-near-gwanghwamun-square': { tone: STRAW.grass, pick: a => i => isGrass(a.color.getX(i), a.color.getY(i), a.color.getZ(i), a.normal.getY(i)) },
   // 합친 메쉬라 lmI가 재질 번호(0 유리, 1 구조)다. 합치기 전이면 재질 이름으로 고른다
@@ -141,7 +146,8 @@ export function createPlazaSeason({ THREE }, scene) {
     if (!root) return;
     const bare = bareAt(), season = bare ? 'bare' : (typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null) === 'autumn' || foliageAt(Date.now()) > .3 ? 'autumn' : 'summer', dry = Math.round(lawnDry() * 20) / 20;
     for (const g of root.children) {
-      if (FIELDS[g.name]) for (const m of g.children) dryField(m, FIELDS[g.name], dry);
+      const F = FIELDS[g.name] || (isTomb(g.name) ? MOUND : null);
+      if (F) for (const m of g.children) dryField(m, F, dry);
       if (!NAMES.includes(g.name)) continue;
       for (const m of g.children) {
         if (m.isMesh && /Lawn/.test(m.material?.name || '')) { const c = m.material.color, u = m.material.userData, k = STRAW.lawn; u.turf ||= c.clone(); c.setRGB(u.turf.r * (1 + (k[0] - 1) * dry), u.turf.g * (1 + (k[1] - 1) * dry), u.turf.b * (1 + (k[2] - 1) * dry)); }

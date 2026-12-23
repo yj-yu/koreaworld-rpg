@@ -80,6 +80,62 @@ try {
   const distant = new Box3().setFromObject(farMesh,true);
   assert.ok(Math.abs(bounds.max.y-e.y-130)<.025 && Math.abs(bounds.max.y-distant.max.y)<.025);
   assert.ok(bounds.min.y>e.y+3.32,'retain the street shops');
+  // Short outside facets, including the 94 cm turn toward Seocho-daero,
+  // carry the same glazing and continuous top rail as their neighbours.
+  const edgePoint = (i,along,h,depth) => {
+    const p = buildings[23].pts, j = 2*i, k = (j+2)%p.length;
+    const dir = new Vector3(p[k]-p[j],0,p[k+1]-p[j+1]);
+    const len = dir.length();
+    dir.normalize();
+    const out = new Vector3(dir.z,0,-dir.x);
+    const a = new Vector3(p[j],e.y+h,p[j+1]).addScaledVector(out,depth);
+    return [a.addScaledVector(dir,along ?? len/2),out.negate()];
+  };
+  function face(i,at,h,list=meshes) {
+    const [origin,dir] = edgePoint(i,at,h,3);
+    return 3 - new Raycaster(origin,dir,0,3).intersectObjects(list,false)[0]?.distance;
+  }
+  for (const i of [7,10]) {
+    assert.ok(Math.abs(face(i,null,9,lamps)-.118)<.004,'missing corner pane '+i);
+    assert.ok(Math.abs(face(i,null,12.57)-.292)<.004,'missing corner cap '+i);
+  }
+  // The projecting restaurant board on edge 8 starts at 12 cm, just
+  // below the sill. Leave its full 17 cm thickness clear of the trim.
+  for (const at of [12.041,12.126,12.211]) for (const y of [3.42,4.4,5.65,6.29]) {
+    const d = face(8,at,y);
+    assert.ok(d>.08 && d<.11,'blade must clear sill, canopy and glazing');
+  }
+  for (const at of [4,24]) {
+    const [a] = edgePoint(8,at,5,2.24);
+    const down = new Raycaster(a,new Vector3(0,-1,0),0,.6);
+    assert.equal(down.intersectObjects(meshes,false).length,1,'no overlapping canopy trim');
+  }
+
+  const C = Math.cos(.35227542131), S = Math.sin(.35227542131);
+  const tower = (u,h,v) => new Vector3(x+C*u+S*v,e.y+h,z-S*u+C*v);
+  for (const [a,b,n,L,r] of [[1,0,24,33.8,20.4],[0,-1,28,40.8,16.9],
+                             [-1,0,24,33.8,20.4],[0,1,28,40.8,16.9]]) {
+    const pos = (s,h,d) => tower(-1+a*s-b*d,h,1.95+b*s+a*d);
+    for (let j=0; j<=n; j++) {
+      const at = pos(L*(j/n-.5),131,r+.22);
+      const top = new Raycaster(at,new Vector3(0,-1,0),0,1.01);
+      assert.equal(top.intersectObjects(meshes,false).length,1,'single upward fin cap');
+    }
+    const across = h => {
+      const from = pos(.68,h,r+4);
+      return new Raycaster(from,pos(.68,h,r).sub(from).normalize(),0,8);
+    };
+    assert.ok(across(128.92).intersectObjects(meshes,false).length,'crown rail');
+    assert.equal(across(129.3).intersectObjects(meshes,false).length,0,'open crown slot');
+    for (let floor=1; floor<24; floor++) {
+      const y = 12.86+(129.72-12.86)*floor/24;
+      const panes = [-.03,.034,.1].map(d=>across(y+d).intersectObjects(lamps,false)[0]);
+      assert.ok(panes.every(Boolean),'no slit beside floor joint');
+      const [lo,joint,hi] = panes;
+      assert.ok(lo.uv.distanceTo(hi.uv)<.01 && joint.uv.distanceTo(lo.uv)>.03,'narrow floor joint');
+    }
+  }
+
   // The original stair lies below the west return. There must be no supports
   // or replacement ground floor in its walk-up area.
   for (const [a,b] of [[4229.8,7615],[4228.3,7615.4],[4227.1,7615.8]]) {

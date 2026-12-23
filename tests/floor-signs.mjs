@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { createRays } from '../public/props-ext/ray-cells.js';
+import { cellsOf, createRays } from '../public/props-ext/ray-cells.js';
 import { clearOf, inside, isTenant, layout, lines, streetWall } from '../public/props-ext/floor-signs.js';
 
 const shop = (cat, name) => [0, 0, 0, cat, name];
@@ -39,6 +39,58 @@ assert.ok(Math.abs(clearOf(10.2, 10, 10.95, 40) - .55) < 1e-9);
 assert.equal(clearOf(-Infinity, 10, 10.95, 40), 0);
 assert.equal(clearOf(9.5, 10, 10.95, 40), 0);
 assert.equal(clearOf(39.9, 38, 38.95, 40), 0);
+
+// A miss should not walk a large mesh just to discover it lies outside
+// the ray. Two first hits can share scratch space while a grid is built.
+{
+  const rays = createRays(THREE), g = new THREE.BoxGeometry(2, 2, 2, 32, 32, 32);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+  g.computeBoundingBox();
+  const ray = x => new THREE.Raycaster(new THREE.Vector3(x, 0, 3), new THREE.Vector3(0, 0, -1), 0, 5);
+  assert.deepEqual(rays.first(ray(4), m).next(), { done: true, value: null });
+  const first = rays.first(ray(.25), m);
+  assert.equal(first.next().done, false);
+  assert.equal(rays.first(ray(5), m).next().value, null);
+  let result;
+  do result = first.next(); while (!result.done);
+  assert.equal(result.value.distance, 2);
+  assert.ok(result.value.point.distanceTo(new THREE.Vector3(.25, 0, 1)) < 1e-7);
+  assert.equal(rays.first(ray(-.25), m).next().value.distance, 2);
+  const survey = (reuse, budget = 1024 * 1024) => {
+    rays.endBatch(budget);
+    const gen = rays.first(ray(.25), m);
+    let hit = gen.next();
+    assert.equal(hit.done, reuse);
+    while (!hit.done) hit = gen.next();
+    assert.equal(hit.value.distance, 2 - m.position.z);
+  };
+  m.position.z = 1; m.updateMatrixWorld();
+  survey(true);
+  g.attributes.position.needsUpdate = true;
+  survey(false);
+  g.index.needsUpdate = true;
+  survey(false);
+  g.setIndex(g.index.clone());
+  survey(false);
+  survey(false, 1);
+  survey(true);
+  rays.endBatch();
+  survey(false);
+}
+
+// A large mesh must keep triangle numbers greater than 65535.
+{
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, .1, 0, .1, .1, 0, 0, 10, 0, 10]), 3));
+  const indices = new Uint32Array(65538 * 3);
+  indices.set([0, 1, 2, 0, 2, 3], indices.length - 6);
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  const cells = cellsOf(g);
+  let step;
+  do step = cells.next(); while (!step.done);
+  assert.equal(step.value.list.at(-1), 65536);
+  assert.equal(step.value.wide[0], 65537);
+}
 
 // Rays that ask only the triangles near them find what THREE.Raycaster finds: turned, scaled and mirrored meshes, all sides, with and without an index.
 {

@@ -663,13 +663,22 @@ def arcade():
     # The southeast portal has a lower projecting three-step surround.
     for half,d,y,H in [(15.5,.75,.33,13.6),(5.58,1.24,13.6,17.52)]:
         e=Run((C-half,11.76+d),(C+half,11.76+d),(0,1))
-        e.wall(0,2*half,y,H,0,('glass',0),clear)
+        # The lower skin terminates inside the portal jambs and lintel.
+        # Preserve its continuous UV ramp on the two sides and above the head.
+        left,right,head=half-4.81,half+4.81,10.85
+        split=y<head
+        bands=[(0,left,y,head),(right,2*half,y,head),(0,2*half,head,H)] if split else [(0,2*half,y,H)]
+        for a,b,lo,hi in bands:
+            coords=uv(a/(2*half),b/(2*half),(lo-y)/(H-y),(hi-y)/(H-y))
+            e.wall(a,b,lo,hi,0,('glass',0),clear,coords=coords)
         for k in range(round(2*half/3.1)+1):
             u=k*2*half/round(2*half/3.1)
-            e.wall(u-.04,u+.04,y,H,.034,'graphite',metal)
+            lo=head if split and left<u<right else y
+            e.wall(u-.04,u+.04,lo,H,.034,'graphite',metal)
         for k in [4.2,6,6.62,H-1.58,H-.78,H-.14]:
             if k>=y and k<H:
-                e.wall(0,2*half,k,k+.09,.055,'graphite',metal)
+                for a,b in ([(0,left),(right,2*half)] if k<head else [(0,2*half)]):
+                    e.wall(a,b,k,k+.09,.055,'graphite',metal)
         e.top(0,2*half,H, -d,.07,'roofglass',False,metal)
         for a,s in [(0,-1),(2*half,1)]:
             e.side(a,y,H,-d,.07,s,'steel',metal)
@@ -677,17 +686,63 @@ def arcade():
 
 def revolving(e,u,y):
     r,H=1.19,3.24
-    for k in range(10):
-        a,b=k*pi/10,(k+1)*pi/10
+    south=e.n[2]>0
+    steps=20 if south else 10
+    rim=y+H-.24
+    lid=rim if south else rim-.02
+    bands=[(y,y+.18,'steel',metal),(y+.18,rim,('glass',3),clear),(rim,y+H,'satin',metal)]
+    for k in range(steps):
+        a,b=k*pi/steps,(k+1)*pi/steps
         x1,d1=u+cos(a)*r,.875+sin(a)*r
         x2,d2=u+cos(b)*r,.875+sin(b)*r
-        for lo,hi,key,layer in [(y,y+.18,'steel',metal),(y+.18,y+H-.24,('glass',3),clear),
-                                 (y+H-.24,y+H,'satin',metal)]:
+        # Two stationary wings with a clear passage below a continuous hood.
+        # The 72 degree aperture and fittings are inferred from the existing drum.
+        for lo,hi,key,layer in bands:
+            if south and 6<=k<14 and lo<rim:
+                if layer is not clear:
+                    continue
+                # Keep the continuous glass head and the original outer radius.
+                lo=rim-.18
             e.wall(x1,x2,lo,hi,d1,key,layer,end=d2)
-        if k%2==0:
+        if not south and k%2==0:
             e.wall(x1-.042,x1+.042,y+.18,y+H-.24,d1+.046,'steel',metal)
         metal.panel([e.p(u,y+H,.875),e.p(x1,y+H,d1),e.p(x2,y+H,d2)],UP,'steel')
-        metal.panel([e.p(u,y+H-.26,.875),e.p(x1,y+H-.26,d1),e.p(x2,y+H-.26,d2)],DOWN,'chrome')
+        metal.panel([e.p(u,lid,.875),e.p(x1,lid,d1),e.p(x2,lid,d2)],DOWN,'chrome')
+    if south:
+        # Return the drum to the luminous backing and seat the ribs in the rim.
+        for a in (-1,1):
+            x=u+a*r
+            for lo,hi,key,layer in bands:
+                if layer is clear:
+                    # The glazing seats inside both rails, including after compression.
+                    e.side(x-a*.016,lo-.018,hi+.018,.395,.875,a,key,layer)
+                else:
+                    e.side(x,lo,hi,.395,.875,a,key,layer)
+            l,h=sorted((x,x-a*.026))
+            e.top(l,h,y+.18,.395,.875,'steel',False,metal)
+        e.top(u-r,u+r,y+H,.395,.875,'steel',False,metal)
+        e.top(u-r,u+r,rim,.395,.875,'chrome',True,metal)
+
+        def post(x,d,width,lo,key):
+            metal.box(x,lo,d,width,rim-lo,width,key,frame=e.p,ends=False)
+
+        for k in (0,3,6,14,17,20):
+            theta=k*pi/steps
+            post(u+cos(theta)*r,.875+sin(theta)*r,.078,y if k in (6,14) else y+.18,'steel')
+        # The shallow lobby clips the far leaf at its backplate.
+        post(u,.875,.132,y,'chrome')
+        for k,length in enumerate((1.1,1.1,1.1,.53)):
+            a=pi/8+k*pi/2
+            x,d=u+length*cos(a),.875+length*sin(a)
+            e.wall(u,x,y+.1,rim,.875,('glass',1),clear,end=d)
+            if k!=3:
+                post(x,d,.067,y,'chrome')
+                # A shallow shoe seats the moving glass and makes the turn legible.
+                def frame(dx,h,dz):
+                    return e.p(u+cos(a)*dx-sin(a)*dz,h,.875+sin(a)*dx+cos(a)*dz)
+
+                metal.box((length+.055)/2,y+.043,0,length-.055,.084,.047,'steel',frame=frame)
+        return
     e.wall(u-.076,u+.076,y,y+H-.25,1.02,'chrome',metal)
     for s in (-1,1):
         x=u+s*.91
@@ -736,14 +791,24 @@ def vestibule(s):
         e.wall(a,a+1.514,floor,5.34,.395,('entry',0,k%4),lit,('entry',1,k%4))
         e.wall(a-.044,a+.044,floor,5.35,.462,'graphite',metal)
     for y in (floor+.24,floor+3.28,floor+3.57,4.88):
-        e.rail(-4.56,4.56,y,y+.11,.42,.63,'chrome',metal)
+        width=1.435 if not north and y==floor+.24 else 4.56
+        e.rail(-width,width,y,y+.11,.42 if north else .375,.63,'chrome',metal)
+    back,front,top=(.43,.762,3.48) if north else (.375,.58,floor+3.31)
     for u in (-1.43,0,1.43):
-        span(u-.052,u+.052,.43,.762,floor,3.48,'satin',metal)
+        span(u-.052,u+.052,back,front,floor,top,'satin',metal)
     for side in (-1,1):
         revolving(e,side*2.87,floor)
         x=side*.196
-        span(x-.031,x+.031,.57,.81,floor+.74,floor+1.53,'brass',metal)
-        e.wall(side*.1,side*1.28,floor+1.23,floor+1.30,.775,'steel',metal)
+        if north:
+            span(x-.031,x+.031,.57,.81,floor+.74,floor+1.53,'brass',metal)
+            e.wall(side*.1,side*1.28,floor+1.23,floor+1.30,.775,'steel',metal)
+        else:
+            # Two fixings meet the glass. Allow a 72 mm grip behind each pull.
+            for y in (floor+.805,floor+1.465):
+                span(x-.021,x+.021,.38,.582,y-.022,y+.022,'brass',metal)
+            span(x-.031,x+.031,.56,.618,floor+.74,floor+1.53,'brass',metal)
+            a,b=sorted((side*.03,side*1.43))
+            span(a,b,.445,.488,floor+1.23,floor+1.30,'steel',metal)
     if north:
         # All four risers are within the stopped threshold.
         for i in range(4):

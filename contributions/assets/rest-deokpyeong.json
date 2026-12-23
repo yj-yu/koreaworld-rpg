@@ -1,0 +1,19 @@
+{
+  "id": "rest-deokpyeong",
+  "kind": "landmark",
+  "name": "Deokpyeong Eco Service Area (덕평자연휴게소)",
+  "files": [
+    "models/heroes/rest-deokpyeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.389787,
+    37.241727
+  ],
+  "notes": "Original Blender model. Position from the mapped building (OpenStreetMap contributors, ODbL), whose outline is wrong here. Plan and roofs follow the satellite picture (Esri World Imagery, viewed only, about half a metre per pixel): front bar with a sunk roof terrace, a second bar turned 45 degrees up the slope, a deck with a white canopy between them, court block, west terraces and comb-shaped east end, grey-green roofs and blue glass canopies. Concrete, dark glass and timber louvres are the reported character of the place. The side of the shops, storey rhythm, cladding, doors, blank sign panels, furniture and all heights are estimates. Generated via scripts/blender/gen_hero_rest_deokpyeong.py and rest_area_kit.py with vertex-coloured finishes, no copied imagery, logos or shop brands."
+}

@@ -78,7 +78,9 @@ if(isWalk>.5&&vRdUv.x< -8.){
     float r=length(fract(g)-.2-.6*vec2(trH(gi+5.),trH(gi+13.)))/2.3;
     block*=1.-.46*step(.45,trH(gi+29.))*(1.-S(.011,.017+rdFw,r))*(1.-S(.012,.03,rdFw));
   }
-  vec3 wCol=vColor.rgb*(.91+.18*mac)*block;
+  // Trodden concrete block is grey, not cream: aged concrete reflects .20 to .30 of sunlight
+  // (https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands). Granite slab is paler. Both tints are estimates (추정).
+  vec3 wCol=vColor.rgb*(kind<1.5?vec3(.65,.685,.735):vec3(.76,.80,.86))*(.91+.18*mac)*block;
   float isEdge=1.-S(.22-ax,.22+ax,cw);
   float isTac=1.-S(.15-ax,.15+ax,abs(cw-2.35));
   walkHeight=-.11*slab.y;
@@ -319,9 +321,17 @@ yMask=0.;\
 dCStud=99.;\
 wMask=yF*(1.-S(.08-aa,.08+aa,sharedRoad?abs(ac+hw-med):absA))*rdDash(al-.5,4.,.5,rdAz);\
 }
-if((hw>=3.||hw>=2.65&&ow>.5)&&(ow<.5||vRdDash.x+2.*vRdDash.y<1.25)){\
-wMask=max(wMask,(1.-S(.085-aa,.085+aa,abs(ac-(hw-.52))))*edgeF);\
-if(isOne<.5||isRbt>.5||hw<6.5&&!sharedRoad)wMask=max(wMask,(1.-S(.085-aa,.085+aa,abs(ac+(hw-.52))))*edgeF);\
+// The line along the kerb. On a city street of four lanes or more it is the yellow no stopping or parking line (marking 516
+// in attached table 6 of the Enforcement Rule of the Road Traffic Act, https://www.law.go.kr), on expressways, bridges and
+// roundabouts the white edge line (505). Estimates: no survey of kerb lines is packed, so the rule is the width (13 m)
+// inside the Seoul survey box (traffic-ext/hd-roads.js cityLines), always one solid line of the old 17 cm, never double or dashed.
+float kMask=0.;
+if((hw>=3.||hw>=2.65&&ow>.5)&&(ow<.5||vRdDash.x+2.*vRdDash.y<1.25)){
+  float kerbLine=1.-S(.085-aa,.085+aa,abs(ac-(hw-.52)));
+  if(isOne<.5||isRbt>.5||hw<6.5&&!sharedRoad)kerbLine=max(kerbLine,1.-S(.085-aa,.085+aa,abs(ac+(hw-.52))));
+  kerbLine*=edgeF;
+  if(hw>=6.5&&isExp+isRbt<.5&&abs(vR01W.x)<20100.&&abs(vR01W.z)<16100.)kMask=kerbLine;
+  else wMask=max(wMask,kerbLine);
 }
 if(isOne<.5&&vRdLine.w<-.5&&vHdPaint.x<.5){\
 yMask=0.;\
@@ -346,7 +356,7 @@ if(uRoadAge>.5){
   pAlpha*=1.-.55*age.seam;
 }
 col=mix(col,vec3(.66,.65,.61)*pChip,wMask*pAlpha);
-col=mix(col,vec3(.70,.44,.03)*pChip,yMask*pAlpha);
+col=mix(col,vec3(.70,.44,.03)*pChip,max(yMask,kMask)*pAlpha);
 col=mix(col,vec3(.055,.22,.62)*pChip,blueLine*pAlpha);
 if(hw>=5.5||isExp>.5){\
 float sFw=clamp(max(rdAz,rdAx),.03,.24),alA=abs(fract(al/8.)-.5)*8.,alW=abs(fract(al/8.-.6875)-.5)*8.,dEd=(isExp>.5||hw>=8.5)?abs(absA-(hw-.52)):99.;\
@@ -354,7 +364,7 @@ float sR=.06,sK=sR*sR/((sR+sFw)*(sR+sFw)),cS=(1.-S(.03,sR+sFw,length(vec2(dCStud
 col=mix(col,vec3(.22,.23,.25),max(cS,wS)*.4);\
 rdStud=vec3(1.6,.75,.08)*cS+vec3(1.,1.25,1.6)*wS;\
 }
-float anyP=clamp(max(max(wMask,yMask),blueLine),0.,1.);
+float anyP=clamp(max(max(wMask,max(yMask,kMask)),blueLine),0.,1.);
 lanePaint=anyP;\
 stRoad*=1.-anyP;\
 stOil*=1.-anyP;\
@@ -414,7 +424,10 @@ if(uSnowAge<0.){
   // rim of thin cover into patches. Amounts are estimates from winter photographs.
   float snFar=S(.03,.3,rdFw),lump=mix(trN(r03(vR01L.xz,1.9,1024.)),.5,snFar);
   float crumb=mix(trN(r03(vR01L.xz,11.,1024.)),.5,S(.012,.06,rdFw));
-  float depth=mix(uSnow,.3+.7*uSnow,max(uSnowAge,0.))*rdSn+(mac-.5)*.22+(lump-.5)*.26+(crumb-.5)*.2;
+  // Feet pack the pavement snow from about a metre off the kerb: thinner and greyer, the blocks showing through in places,
+  // while the strip by the kerb and quiet stretches stay white. Widths and amounts are estimates by eye.
+  float tread=isWalk*S(.7,1.5,vRdUv.x+.6*(lump-.5))*(.5+.5*S(.3,.7,mac)),calm=S(.84,.98,rdSn);
+  float depth=mix(uSnow,.3+.7*uSnow,max(uSnowAge,0.))*rdSn*(1.-.38*tread)+(mac-.5)*.22+(lump-.5)*.26+(crumb-.5)*.2;
   // Two sizes of grain, each gone before it is smaller than a pixel.
   float grit=.55*(trN(r03(vR01L.xz,43.,1024.))-.5)*(1.-S(.007,.022,rdFw))+.45*(trN(r03(vR01L.xz+vR01L.zx*vec2(.37,-.37),89.,1024.))-.5)*(1.-S(.003,.011,rdFw));
   // Up close a rim is crumbs and grains, not a soft shadow.
@@ -426,9 +439,16 @@ if(uSnowAge<0.){
   if(paint&&rdSn+grit*1.1+(crumb-.5)*.5>mix(.12,.45,near))discard;
   rdGrime=clamp(rdGrime*(.55+.9*lump)*(1.25-.6*rdSn),0.,1.);
   // Feet press the pavement snow flat and grey along the middle.
-  if(isWalk>.5)rdGrime=max(.55*S(.42,.7,lump*.6+crumb*.4)*S(.3,1.,uSnow),uSnowAge*S(.35,.7,lump*.5+crumb*.5)*.8);
+  if(isWalk>.5)rdGrime=max(max(.55*S(.42,.7,lump*.6+crumb*.4),tread*(.75+.25*crumb))*S(.3,1.,uSnow),uSnowAge*S(.35,.7,lump*.5+crumb*.5)*.8);
   rdShade=mix(1.,.74+.26*lump+.26*crumb+.24*grit,rdSn);
   rdLie=rdSn*(.035+.03*lump+.014*crumb);
+  // Wheels churn carriageway snow into grey slush, lane lines included, so only deep snow nobody drives on (calm: the band
+  // by the kerb) stays white. The bare tracks run with melt water and are darker than dry asphalt. Frost is dry and keeps out of both.
+  // Tones are estimates: wet asphalt reflects about half of dry, slush lies between it and clean snow.
+  float thaw=S(.25,.6,uSnow)*step(.65,rdAsp),slush=thaw*S(.62,1.,rdAsp)*(1.-mix(.3,1.,calm)*S(.55,.95,depth));
+  rdGrime=mix(rdGrime,1.,slush);
+  rdShade*=1.-max(.3*slush,.22*tread*S(.3,1.,uSnow));
+  diffuseColor.rgb*=1.-.4*thaw*(1.-rdSn);
 }else rdSn=0.;
 // A road dries in patches: wheel tracks first, hollows last. Fully wet and fully dry stay as they are.
 float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.55+3.2*(mac-.5)-.35*rdWt,0.,1.));

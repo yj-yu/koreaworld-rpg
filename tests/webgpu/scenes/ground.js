@@ -15,6 +15,11 @@ const noiseTexture = (T, seed, srgb, contrast = 1) => {
 };
 // A normal map needs a real normal: averaged noise has none.
 const upright = t => { const d = t.image.data; for (let i = 2; i < d.length; i += 4) d[i] = 250; return t; };
+// Stone, concrete and blocks, each turned another way (src/lot-grid.js).
+const lots = T => {
+  const d = new Uint8Array(4096); for (let i = 0; i < 1024; i++) { d[i * 4] = i * 37 % 256; d[i * 4 + 1] = i % 3; d[i * 4 + 2] = i % 5 ? 0 : 255; }
+  const t = new T.DataTexture(d, 32, 32); t.magFilter = t.minFilter = T.LinearFilter; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true; return t;
+};
 const camera = (T, a, b, fov = 60) => { const c = new T.PerspectiveCamera(fov, W / H, .3, 20000); c.position.set(...a); c.lookAt(...b); c.updateMatrixWorld(); return c; };
 
 const sky = T => {
@@ -31,7 +36,7 @@ async function kit(T, gl) {
   edge.set([-6.5, 1, 0, 5, 1, 0, 1, 4 | 1 << 4 | 2 << 6 | 3 << 8], 0);
   const u = {
     uTrace: n(0), uFrontage: n(null), uRain: n(0), tScanTint: n(noiseTexture(T, 1)), tScanRelief: n(noiseTexture(T, 2)), uScans: n(0),
-    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0),
+    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)),
     tSeoulNight: n(noiseTexture(T, 6)), uTime: n(12.34), uNight: n(0), uSkyTint: n(new T.Color(.45, .66, .85)), uWindowRates: n([.3, .4, .5, .6]), uWet: n(0), uSnow: n(0), uSnowAge: n(0),
     uHo: n(new Float32Array(128)), uSZ: n(new Float32Array(96)), uR01O: n(new T.Vector3(0, 0, 8192)), uShopEdge: n(edge), uMetroOpening: n(new Float32Array(8)),
     uSgT: n(new T.Vector3(2.3, 1.75, .85)), uSgA: n(.5), uSnowL: n(new T.Vector2(9999, 0)), uR01Walk: n(0), tR01WalkA: n(noiseTexture(T, 7, true)), tR01WalkN: n(upright(noiseTexture(T, 8))), uPlazaOrigin: n(new T.Vector2(-60, 0)),
@@ -128,6 +133,7 @@ async function terrain(T, gl) {
   return { scene, views: [
     ['day above', above, lit(0, 0)], ['day before the scans arrive', near, lit(0, 0, { uScans: 0, uTurf: 0, uStreetGrain: 0 })], ['day near', near, lit(0, 0)], ['day', eye, lit(0, 0)], ['rain', near, lit(0, 1)], ['snow', eye, lit(0, 0, { uSnow: 1 })], ['old snow', eye, lit(0, .1, { uSnow: .7, uSnowAge: 1 })], ['frost', near, lit(0, 0, { uSnow: .2, uSnowAge: -1 })], ['drying', near, lit(0, .5)],
     ['night', above, lit(1, 0)], ['wet night', near, lit(1, 1)], ['cinematic', near, lit(0, .3, { uTrace: 2 })], ['opening', above, () => { lit(0, 0, { uTrace: 0 })(); u.uHo.value.set([3, 4, .8, .6, 6, 3, 0, 0]); }],
+    ['worn lots', near, lit(0, 0, { uRoadAge: 1, uTrace: 1 })], ['worn lots from above', above, lit(0, 0, { uRoadAge: 1, uTrace: 0 })],
   ] };
 }
 async function mountains(T, gl) {

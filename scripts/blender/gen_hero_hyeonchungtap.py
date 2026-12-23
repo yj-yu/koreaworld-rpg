@@ -1,567 +1,542 @@
-"""
-scripts/blender/gen_hero_hyeonchungtap.py, Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+"""Memorial Tower of the Seoul National Cemetery (국립서울현충원 현충탑), Dongjak-gu, 37.500865, 126.972732.
 
-A36 Seoul National Cemetery Memorial Tower & Memorial Arcade (국립서울현충원 현충탑 & 충혼당,
-Dongjak-gu Dongjak-dong, 37.500865, 126.972732)
-Dongjak-gu's FIRST Zero-JS GLB Hero Asset (`public/models/heroes/hyeonchungtap.glb`) loaded via A25 GLTFLoader,
-paired with `farShapes["hyeonchungtap"]` in `public/data/landmarks-meta.json` (`far: true`) for Han River south-bank LOD.
+Run: python scripts/blender/gen_hero_hyeonchungtap.py -- /tmp/out/hyeonchungtap.glb   (without -- : compress and replace)
 
-Architecture (local Three.js frame rotated by ry = -0.640 rad matching exact 55-vertex OSM footprint c_-1_14 #18;
-local -Z faces NNE along the real ceremonial axis toward Hyeonchungmun Gate #19 & the Han River;
-local +Z faces SSW rear hillside clearing road R#45 at z = +20.4 m; local +-X spans the symmetrical 54 m crescent wings):
-  - Deep -5.5 m Granite Retaining Plinth Skirt & Stepped Axial Ceremonial Plaza (참배광장, y = -5.5..+2.4 m):
-      Cleanly grounds the full memorial sanctuary and stepped 3-tier granite approach plaza across the
-      [-1.50..+1.30] m hillside slope with zero floating edges, broad central ceremonial stairs, respectful low
-      granite balustrades (난간), and flanking dark-granite & bronze memorial inscription tablet walls.
-  - Iconic 43 m Sweeping White-Granite Memorial Tower (현충탑, y = +2.4..+43.0 m):
-      Elevated octagonal/cruciform sanctuary drum podium (with 4-direction recessed guardian portals) crowned by
-      soaring concave-curved twin white-granite wing pylons sweeping gracefully skyward to 43.0 m, perpendicular
-      cruciform stabilizer fins, and a fluted central obelisk spire bearing a sculpted gilded-bronze national crest.
-  - Bronze Ceremonial Incense Altar & Eternal Flame (오석 제단, 청동 향로, 성화대, Z = -12.6 m):
-      Polished black-granite (오석) altar dais on the upper ceremonial terrace, flanked by twin bronze tripod
-      incense burners and a central sculpted bronze cauldron holding a warm eternal flame.
-  - Symmetric Embracing Granite Colonnade Arc & Wing Pavilions (충혼당 / 위패봉안관, Z = -16.5..+17.2 m):
-      Sweeping semicircular white-granite colonnade wrapping behind the tower (matching OSM #18's exact 55-vertex
-      horseshoe plan!) with 14 monumental square granite piers, cantilevered flat stone cornice overhang, dark
-      recessed memorial-tablet gallery wall, and twin forward-facing granite wing pavilions at X = +-23.2 m.
-  - Dignified Architectural Night Illumination (modulated by A25 TOD: 0 at noon, 0.55x sunset, 1.0x night):
-      Warm-white monumental uplighting along the soaring concave twin wing pylons, central obelisk ribs, and
-      colonnade gallery soffits (`Night_Glow_Uplight`), paired with a warm amber eternal flame & low ceremonial
-      plaza balustrade lanterns (`Night_Glow_Flame`). Zero daytime glow leak.
+What is known, and from where
+  - Height 31 m, completed 30 September 1967; in front of it an altar of polished black stone (오석) slabs with
+    an incense burner (향로) and an incense-box stand (향합대):  Seoul National Cemetery, mpva.go.kr/snmb (key=2169).
+  - It guards the dead "in the four directions, east, west, south and north" (mediahub.seoul.go.kr/archives/2011373),
+    the reason given for its cross-shaped (十) plan.
+  - Patriots' statue (애국투사상) on the left and heroes' statue (호국영웅상) on the right; a hall of tablets
+    inside the tower:  Encyclopedia of Korean Culture, E0006262.
+  - Three-line dedication 여기는 민족의 얼이 서린 곳 ...: general knowledge, also repeated on the Seongnam
+    memorial tower (ktriptips.com/kor/tourspot/3032801). That it sits on the front of the altar is an estimate.
+  - Horseshoe plan of the walls: OpenStreetMap footprint, as in the first version of this model.
+ESTIMATES (no drawing or free photograph was available): curve and thickness of the four fins, all wall heights and
+  panel divisions, five figures to a group and their poses, position of the bronze door, steps, lanterns, planting.
+The former 43 m height, central obelisk, eternal flame, crest and roofed colonnade had no source and are gone.
 
-5 merged PBR meshes (5 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. Granite_White      (roughness 0.74, metallic 0.04, non-emissive)
-  2. Granite_Plinth     (roughness 0.84, metallic 0.03, non-emissive)
-  3. Bronze_Memorial    (roughness 0.32, metallic 0.78, non-emissive)
-  4. Night_Glow_Uplight (roughness 0.30, metallic 0.06, dignified warm-white tower/colonnade uplighting, TOD-modulated)
-  5. Night_Glow_Flame   (roughness 0.22, metallic 0.10, warm amber altar eternal flame & plaza lanterns, TOD-modulated)
-
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_hero_hyeonchungtap.py
+Frame: local -Z is the ceremonial front (landmarks-meta ry = -0.64), terrace y = 3.25, skirt to y = -5.5.
+Five meshes, one 512 px granite picture painted below; colours are vertex colours.
 """
 import math
 import os
+import sys
+import tempfile
+
 import bpy
-import bmesh
+import numpy as np
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "hyeonchungtap.glb")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hero_output import export_hero  # noqa: E402
 
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+FONT = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
+Y0 = 3.25                       # memorial terrace
+TOP = Y0 + 31.0
+PURE, WARM, CORN = 0xe9e7e0, 0xdedad2, 0xe8e5de
+PAVE, STEP, MID, SKIRT = 0xb9b5ac, 0xc9c5bc, 0xa39f96, 0x85837e
+BLACK, HEDGE, SOIL = 0x24262a, 0x3d5636, 0x5c5243
+BRONZE, BRONZE_D, INLAY = 0x7d765b, 0x5f5a46, 0xc9bd9c
+LAMP = 0xd9c7a0
+TU, TV = 4.8, 2.4               # metres covered by the granite picture
+PLAIN = (.125, .125)            # middle of a block
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def lin(h, k=1.0):
+    c = [((h >> s) & 255) / 255 for s in (16, 8, 0)]
+    return tuple(min(1., k * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)) for v in c) + (1.,)
 
 
-# ── Curated Seoul National Cemetery Memorial Palette ─────────────────────────
-GRANITE_PURE   = 0xebe9e3  # Gleaming honed Korean white granite (43m tower wings)
-GRANITE_WARM   = 0xdedad1  # Warm pale granite sanctuary drum & colonnade piers
-GRANITE_CORN   = 0xf1efe9  # Crisp pale granite cornice & balustrade capstones
-GRANITE_PLAZA  = 0xc7c3ba  # Ceremonial granite plaza pavers & axial staircases
-GRANITE_MID    = 0xa8a59d  # Sub-terrace retaining granite walls
-GRANITE_SKIRT  = 0x717274  # Deep -5.5m rusticated hillside retaining plinth skirt
-OSEOK_BLACK    = 0x2b2d31  # Polished Korean black granite (오석) altar & tablet panels
-SANCTUARY_DARK = 0x3b3e44  # Recessed memorial gallery shadow backing wall
-GARDEN_PINE    = 0x2f5338  # Flanking evergreen ceremonial lawn/hedge border
+def granite():
+    """512 x 512: four courses of eight-block ashlar, thin joints, faint speckle. Light, so vertex colours rule."""
+    rng = np.random.default_rng(1967)
+    S = 512
+    a = np.zeros((S, S)) + .93
+    for r in range(4):
+        y0, y1 = r * 128, (r + 1) * 128
+        off = 64 * (r % 2)
+        for b in range(4):
+            xs = (np.arange(128) + b * 128 + off) % S
+            a[y0:y1, xs] *= 1 + rng.uniform(-.03, .03)
+        a[y0:y0 + 3] *= .72; a[y0 + 3:y0 + 5] *= 1.03
+        for b in range(4):
+            x = b * 128 + off
+            a[y0:y1, x % S] *= .74
+    n = rng.normal(0, 1, (S, S)); n = (n + np.roll(n, 1, 0) + np.roll(n, 1, 1)) / 3
+    a *= 1 + .022 * n
+    big = rng.normal(0, 1, (8, 8)); big = np.kron(big, np.ones((64, 64)))
+    for _ in range(3):
+        for ax in (0, 1): big = sum(np.roll(big, k, ax) for k in range(-24, 25, 4)) / 13
+    a *= 1 + .022 * big
+    px = np.ones((S, S, 4), np.float32)
+    for k, t in enumerate((1., .995, .98)): px[..., k] = np.clip(a * t, 0, 1)
+    im = bpy.data.images.new('memorial-granite', S, S, alpha=False)
+    im.pixels.foreach_set(px.ravel())
+    im.scale(360, 360)   # shipped smaller: with Sayuksinmyo next door the pair stays under 2 MB of video memory
+    im.filepath_raw = os.path.join(tempfile.mkdtemp(), 'memorial-granite.png'); im.file_format = 'PNG'; im.save()
+    return im
 
-BRONZE_PATINA  = 0x6b563c  # Dignified aged architectural bronze (incense burners, trim)
-BRONZE_GOLD    = 0xb89652  # Burnished gilded bronze (national crest & flame vessel)
-FLAME_DAY      = 0xc98a42  # Subtle warm bronze-amber flame core (blends cleanly at noon)
 
+class Part:
+    def __init__(self, name, rough, metal, tex=False, glow=None, power=0.):
+        self.name, self.rough, self.metal, self.tex, self.glow, self.power = name, rough, metal, tex, glow, power
+        self.v, self.f, self.c, self.uv, self.sm = [], [], [], [], []
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
+    def poly(self, pts, col, hint, uv=None, k=1.0, smooth=False):
+        pts = [tuple(map(float, p)) for p in pts]
+        n = np.zeros(3)
+        for i in range(1, len(pts) - 1):
+            n += np.cross(np.subtract(pts[i], pts[0]), np.subtract(pts[i + 1], pts[0]))
+        if np.linalg.norm(n) < 1e-9: return
+        if np.dot(n, hint) < 0:
+            pts = pts[::-1]; n = -n
+            if isinstance(uv, list): uv = uv[::-1]
+        if uv is None:                                        # world-scale masonry, by dominant direction
+            if abs(n[1]) > .75 * np.linalg.norm(n): uv = [(p[0] / TU, p[2] / TV) for p in pts]
+            else:
+                h = math.hypot(n[0], n[2]); t = (n[2] / h, -n[0] / h)
+                uv = [((p[0] * t[0] + p[2] * t[1]) / TU, (p[1] - Y0) / TV) for p in pts]
+        elif uv == 'plain': uv = [PLAIN] * len(pts)
+        b = len(self.v)
+        self.v += pts; self.f.append(tuple(range(b, b + len(pts)))); self.sm.append(smooth)
+        self.c += [lin(col, k)] * len(pts); self.uv += uv
 
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
+    def box(self, x0, x1, y0, y1, z0, z1, col, uv=None, top=True, bot=False, skip='', topcol=None):
+        P = lambda x, y, z: (x, y, z)
+        for key, q, h in (('s', [(x0, z1), (x1, z1)], (0, 0, 1)), ('n', [(x0, z0), (x1, z0)], (0, 0, -1)),
+                          ('e', [(x1, z0), (x1, z1)], (1, 0, 0)), ('w', [(x0, z0), (x0, z1)], (-1, 0, 0))):
+            if key in skip: continue
+            (a, b), (c, d) = q
+            self.poly([P(a, y0, b), P(c, y0, d), P(c, y1, d), P(a, y1, b)], col, h, uv)
+        if top: self.poly([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], topcol or col, (0, 1, 0), uv)
+        if bot: self.poly([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], col, (0, -1, 0), uv, .8)
 
-    def quad(self, p0, p1, p2, p3, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2, p3)]
-        try:
-            f = self.bm.faces.new(vs)
-            f.smooth = smooth
-        except ValueError:
-            pass
-
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        x0, x1, z0, z1 = cx - hx, cx + hx, cz - hz, cz + hz
-        self.quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), hex_c, shade * 1.00)
-        self.quad((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0), hex_c, shade * 0.94)
-        self.quad((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0), hex_c, shade * 0.89)
-        self.quad((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1), hex_c, shade * 0.96)
-        if cap_top:
-            self.quad((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0), hex_c, shade * 1.06)
-        if cap_bot:
-            self.quad((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1), hex_c, shade * 0.78)
-
-    def rot_box(self, cx, y0, cz, w, h, d, ang, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        """Box rotated around local Y by ang (rad)."""
-        ca, sa = math.cos(ang), math.sin(ang)
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        corners = [(-hx, hz), (hx, hz), (hx, -hz), (-hx, -hz)]
-        b_ring = [(cx + u * ca - v * sa, y0, cz + u * sa + v * ca) for u, v in corners]
-        t_ring = [(cx + u * ca - v * sa, y1, cz + u * sa + v * ca) for u, v in corners]
-        shades = (1.00, 0.95, 0.91, 0.93)
-        for i in range(4):
-            j = (i + 1) % 4
-            self.quad(b_ring[i], b_ring[j], t_ring[j], t_ring[i], hex_c, shade * shades[i])
-        if cap_top:
-            self.quad(t_ring[0], t_ring[1], t_ring[2], t_ring[3], hex_c, shade * 1.06)
-        if cap_bot:
-            self.quad(b_ring[3], b_ring[2], b_ring[1], b_ring[0], hex_c, shade * 0.78)
-
-    def loft_rings(self, rings, hex_c, shade=1.0, cap_top=True, cap_bot=False, smooth=False):
-        """Loft a sequence of equal-length 3D rings (CCW viewed from above)."""
-        n = len(rings[0])
-        for k in range(len(rings) - 1):
-            r0, r1 = rings[k], rings[k + 1]
-            t_sh = 0.94 + 0.12 * (k / max(1, len(rings) - 1))
+    def ring(self, cx, cz, prof, n, col, a0=0., a1=math.tau, uv=None, cap=True, smooth=False, inward=False):
+        """Turned wall from (radius, y) pairs over an angle range."""
+        s = -1 if inward else 1
+        for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
             for i in range(n):
-                j = (i + 1) % n
-                f_sh = 0.90 + 0.12 * math.cos((i / n) * math.tau - 0.5)
-                self.quad(r0[i], r0[j], r1[j], r1[i], hex_c, shade * t_sh * f_sh, smooth=smooth)
-        if cap_top:
-            top = rings[-1]
-            cx = sum(p[0] for p in top) / n
-            cy = sum(p[1] for p in top) / n
-            cz = sum(p[2] for p in top) / n
-            c = hex_rgb(hex_c, shade * 1.08)
-            ct = self._v((cx, cy, cz), (c[0], c[1], c[2], 1.0))
-            vs = [self._v(p, (c[0], c[1], c[2], 1.0)) for p in top]
-            for i in range(n):
-                j = (i + 1) % n
-                try:
-                    self.bm.faces.new((ct, vs[i], vs[j]))
-                except ValueError:
-                    pass
-        if cap_bot:
-            bot = rings[0]
-            cx = sum(p[0] for p in bot) / n
-            cy = sum(p[1] for p in bot) / n
-            cz = sum(p[2] for p in bot) / n
-            c = hex_rgb(hex_c, shade * 0.78)
-            ct = self._v((cx, cy, cz), (c[0], c[1], c[2], 1.0))
-            vs = [self._v(p, (c[0], c[1], c[2], 1.0)) for p in bot]
-            for i in range(n):
-                j = (i + 1) % n
-                try:
-                    self.bm.faces.new((ct, vs[j], vs[i]))
-                except ValueError:
-                    pass
+                p, q = a0 + (a1 - a0) * i / n, a0 + (a1 - a0) * (i + 1) / n
+                m = (p + q) / 2
+                pt = lambda r, y, a: (cx + r * math.cos(a), y, cz + r * math.sin(a))
+                w = uv
+                if uv is None and abs(y1 - y0) > .01:
+                    R = max(r0, r1); w = [(p * R / TU, (y0 - Y0) / TV), (q * R / TU, (y0 - Y0) / TV), (q * R / TU, (y1 - Y0) / TV), (p * R / TU, (y1 - Y0) / TV)]
+                flat = r1 - r0
+                hint = (s * math.cos(m) * abs(y1 - y0), -flat * (1 if y1 >= y0 else -1) * s, s * math.sin(m) * abs(y1 - y0))
+                if abs(y1 - y0) < 1e-6: hint = (0, 1 if (flat < 0) != inward else -1, 0)
+                self.poly([pt(r0, y0, p), pt(r0, y0, q), pt(r1, y1, q), pt(r1, y1, p)], col, hint, w, smooth=smooth)
+        if cap:
+            r, y = prof[-1]
+            self.poly([(cx + r * math.cos(a0 + (a1 - a0) * i / n), y, cz + r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + (a1 - a0 < 6.28))],
+                      col, (0, 1, 0), uv)
 
-    def cylinder(self, cx, cz, r0, r1, y0, y1, segs, hex_c, shade=1.0, cap_top=True, smooth=True):
-        ring0, ring1 = [], []
-        for i in range(segs):
-            a = (i / segs) * math.tau
-            ca, sa = math.cos(a), math.sin(a)
-            ring0.append((cx + ca * r0, y0, cz + sa * r0))
-            ring1.append((cx + ca * r1, y1, cz + sa * r1))
-        self.loft_rings([ring0, ring1], hex_c, shade, cap_top=cap_top, smooth=smooth)
+    def tube(self, path, radii, col, n=6, caps=True, flat=1.0):
+        """Swept limb. radii: per point; flat squeezes the section front to back."""
+        P = [np.array(p, float) for p in path]; rings = []
+        for i, p in enumerate(P):
+            d = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]; d /= np.linalg.norm(d) + 1e-9
+            if i == 0: a = np.cross((0, 0, 1.) if abs(d[2]) < .9 else (0, 1., 0), d)
+            else: a = a - d * np.dot(a, d)                    # carry the frame along, so the limb never twists
+            a = a / np.linalg.norm(a); b = np.cross(d, a)
+            rings.append([p + radii[i] * (math.cos(math.tau * k / n) * a + flat * math.sin(math.tau * k / n) * b) for k in range(n)])
+        for i in range(len(P) - 1):
+            mid = (P[i] + P[i + 1]) / 2
+            for k in range(n):
+                q = [rings[i][k], rings[i][(k + 1) % n], rings[i + 1][(k + 1) % n], rings[i + 1][k]]
+                self.poly(q, col, sum(q) / 4 - mid, 'plain', smooth=True)
+        if caps:
+            self.poly(rings[0], col, P[0] - P[1], 'plain'); self.poly(rings[-1], col, P[-1] - P[-2], 'plain')
 
-    def arc_wall(self, cx, cz, r_in, r_out, a0, a1, y0, y1, segs, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        """Build a clean curved granite/cornice arc segment sweeping angle a0 -> a1 (rad, 0=+X, pi/2=+Z)."""
-        for i in range(segs):
-            t0 = a0 + (a1 - a0) * (i / segs)
-            t1 = a0 + (a1 - a0) * ((i + 1) / segs)
-            c0, s0 = math.cos(t0), math.sin(t0)
-            c1, s1 = math.cos(t1), math.sin(t1)
-            # Outer arc face
-            po0 = (cx + c0 * r_out, y0, cz + s0 * r_out)
-            po1 = (cx + c1 * r_out, y0, cz + s1 * r_out)
-            po2 = (cx + c1 * r_out, y1, cz + s1 * r_out)
-            po3 = (cx + c0 * r_out, y1, cz + s0 * r_out)
-            # Inner arc face
-            pi0 = (cx + c0 * r_in, y0, cz + s0 * r_in)
-            pi1 = (cx + c1 * r_in, y0, cz + s1 * r_in)
-            pi2 = (cx + c1 * r_in, y1, cz + s1 * r_in)
-            pi3 = (cx + c0 * r_in, y1, cz + s0 * r_in)
-            sh = 0.92 + 0.10 * math.sin((t0 + t1) * 0.5)
-            # Note winding for outward normals when a1 > a0 (CCW in (x,z)? No: +X to +Z is CW in standard XZ,
-            # wait: cross((po1-po0), (po2-po1)): (dx,0,dz) x (0,dy,0) = (-dz*dy, 0, dx*dy).
-            # For t0->t1 increasing, dx=-sin, dz=+cos -> cross = (-cos, 0, -sin) which points INWARD!
-            # So outward normal uses (po1, po0, po3, po2) when a1 > a0!
-            self.quad(po1, po0, po3, po2, hex_c, shade * sh, smooth=True)
-            self.quad(pi0, pi1, pi2, pi3, hex_c, shade * (sh * 0.92), smooth=True)
-            if cap_top:
-                self.quad(pi3, pi2, po2, po3, hex_c, shade * 1.06)
-            if cap_bot:
-                self.quad(po0, po1, pi1, pi0, hex_c, shade * 0.78)
-            if i == 0:
-                self.quad(po0, pi0, pi3, po3, hex_c, shade * 0.94)
-            if i == segs - 1:
-                self.quad(pi1, po1, po2, pi2, hex_c, shade * 0.94)
-
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces)
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.verts.ensure_lookup_table()
-        cols = [self.vcols.get(v, (0.5, 0.5, 0.5, 1.0)) for v in self.bm.verts]
-        self.bm.to_mesh(mesh)
-        self.bm.free()
-
-        col_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
-        for vi, rgba in enumerate(cols):
-            col_attr.data[vi].color = rgba
-        mesh.color_attributes.active_color = col_attr
-
-        mat = bpy.data.materials.new(name=self.name)
-        mat.use_nodes = True
-        nt = mat.node_tree
-        bsdf = nt.nodes.get("Principled BSDF")
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        vc = nt.nodes.new("ShaderNodeVertexColor")
-        vc.layer_name = "Color"
-        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
-        if self.emissive_rgb is not None:
-            bsdf.inputs["Emission Color"].default_value = (*self.emissive_rgb, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        mesh.materials.append(mat)
-
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
+    def emit(self, img):
+        me = bpy.data.meshes.new(self.name)
+        me.from_pydata([(x, -z, y) for x, y, z in self.v], [], self.f); me.update()
+        li = np.zeros(len(me.loops), np.int64); me.loops.foreach_get('vertex_index', li)
+        me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER').data.foreach_set('color', np.array(self.c, np.float32)[li].ravel())
+        if self.tex: me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.array(self.uv, np.float32)[li].ravel())
+        me.polygons.foreach_set('use_smooth', self.sm)
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0015)
+        bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+        m = bpy.data.materials.new(self.name); m.use_nodes = True; m.use_backface_culling = True
+        nt = m.node_tree; b = nt.nodes['Principled BSDF']
+        b.inputs['Roughness'].default_value = self.rough; b.inputs['Metallic'].default_value = self.metal
+        vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Color'
+        if self.tex:
+            tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img
+            mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 1.
+            nt.links.new(tx.outputs['Color'], mx.inputs[6]); nt.links.new(vc.outputs['Color'], mx.inputs[7])
+            nt.links.new(mx.outputs[2], b.inputs['Base Color'])
+        else: nt.links.new(vc.outputs['Color'], b.inputs['Base Color'])
+        if self.glow:
+            b.inputs['Emission Color'].default_value = (*self.glow, 1.); b.inputs['Emission Strength'].default_value = self.power
+        me.materials.append(m)
+        ob = bpy.data.objects.new(self.name, me); bpy.context.collection.objects.link(ob)
+        print(f'  {self.name}: {len(me.polygons)} tris')
+        return len(me.polygons)
 
 
-def build_plaza_and_plinth(white, plinth, bronze, em_flame):
-    """Deep -5.5m hillside granite retaining skirt & 3-tier axial ceremonial plaza (참배광장)."""
-    # ── 1. UPPER SANCTUARY SEMICIRCULAR GRANITE TERRACE & -5.5m SKIRT (matching OSM #18) ──
-    # Semicircular rear terrace under tower & colonnade (radius 22.8m, centered at (0, -4.5) -> Z up to +18.3m)
-    plinth.arc_wall(0.0, -4.5, 0.2, 22.8, -0.25, math.pi + 0.25, -5.50, 2.95, 16, GRANITE_SKIRT, 0.94, cap_top=False)
-    plinth.arc_wall(0.0, -4.5, 0.2, 22.6, -0.25, math.pi + 0.25,  2.95, 3.25, 16, GRANITE_PLAZA, 1.03, cap_top=True)
-
-    # Central sanctuary terrace slab & flanking forward wing plinths (X[-27.2..27.2], Z[-18.0..-2.0])
-    plinth.box(0.0, -5.50, -9.5, 48.0, 8.45, 16.5, GRANITE_SKIRT, 0.93, cap_top=False)
-    plinth.box(0.0,  2.95, -9.5, 47.6, 0.30, 16.2, GRANITE_PLAZA, 1.04)
-
-    # ── 2. STEPPED AXIAL CEREMONIAL PLAZA (참배광장, Z = -17.5..-37.2 m, facing NNE Hyeonchungmun) ──
-    # Raised cleanly above the [-1.50..+1.30]m NW->SE hillside grade so zero terrain ever bleeds through!
-    # Tier 2 Mid-Ceremonial Terrace (Z = -17.5..-27.5m, y = -5.5..+2.35m)
-    plinth.box(0.0, -5.50, -22.5, 41.0, 7.60, 10.2, GRANITE_SKIRT, 0.94, cap_top=False)
-    plinth.box(0.0,  2.10, -22.5, 40.6, 0.25, 10.0, GRANITE_PLAZA, 1.02)
-    # Tier 1 Lower Approach Forecourt (Z = -27.5..-37.2m, y = -5.5..+1.55m, clears +1.30m NW grade!)
-    plinth.box(0.0, -5.50, -32.4, 34.0, 6.85, 9.8, GRANITE_SKIRT, 0.93, cap_top=False)
-    plinth.box(0.0,  1.35, -32.4, 33.6, 0.20, 9.6, GRANITE_PLAZA, 1.01)
-
-    # Broad axial ceremonial granite staircases connecting the 3 plaza tiers & stepping into forecourt grade
-    for s in range(4):
-        plinth.box(0.0, 2.35 + s * 0.225, -18.6 + s * 0.48, 16.4, 0.23, 0.54, GRANITE_CORN, 1.03)
-    for s in range(4):
-        plinth.box(0.0, 1.55 + s * 0.20,  -28.6 + s * 0.48, 18.0, 0.21, 0.54, GRANITE_CORN, 1.02)
-    for s in range(6):
-        plinth.box(0.0, -0.25 + s * 0.30, -39.6 + s * 0.46, 18.6, 0.31, 0.52, GRANITE_PLAZA, 1.00)
-
-    # Respectful low stepped granite balustrades & bronze/amber plaza approach lanterns
-    for sx in (-1.0, 1.0):
-        # Upper terrace side balustrades
-        white.box(sx * 19.6, 2.35, -22.5, 0.95, 1.05, 9.4, GRANITE_WARM, 1.00)
-        white.box(sx * 19.6, 3.40, -22.5, 1.15, 0.22, 9.6, GRANITE_CORN, 1.06)
-        # Lower forecourt side balustrades
-        white.box(sx * 16.2, 1.55, -32.4, 0.90, 1.00, 9.0, GRANITE_WARM, 0.99)
-        white.box(sx * 16.2, 2.55, -32.4, 1.10, 0.20, 9.2, GRANITE_CORN, 1.05)
-
-        # Flanking ceremonial memorial inscription tablet walls (헌시비 / 추모 부조벽) at Z = -21.2m
-        white.box(sx * 14.5, 2.35, -21.2, 6.2, 3.60, 1.35, GRANITE_WARM, 1.01)
-        white.box(sx * 14.5, 5.95, -21.2, 6.6, 0.32, 1.60, GRANITE_CORN, 1.06)
-        plinth.box(sx * 14.5, 2.95, -21.92, 5.0, 2.50, 0.14, OSEOK_BLACK, 0.96)
-        bronze.box(sx * 14.5, 2.80, -21.96, 5.2, 0.18, 0.18, BRONZE_GOLD, 1.04)
-        bronze.box(sx * 14.5, 5.45, -21.96, 5.2, 0.18, 0.18, BRONZE_GOLD, 1.04)
-
-        # Low stone pedestal ceremonial bollard lanterns flanking the axial stairs (day bronze -> warm amber night)
-        for lx, ly, lz in ((9.8, 3.25, -16.8), (10.6, 2.35, -26.8), (10.8, 1.55, -36.5)):
-            white.box(sx * lx, ly, lz, 0.88, 1.15, 0.88, GRANITE_WARM, 1.00)
-            bronze.box(sx * lx, ly + 1.15, lz, 0.72, 0.20, 0.72, BRONZE_PATINA, 0.98)
-            em_flame.box(sx * lx, ly + 1.35, lz, 0.50, 0.56, 0.50, FLAME_DAY, 1.04)
-            bronze.box(sx * lx, ly + 1.91, lz, 0.76, 0.22, 0.76, BRONZE_PATINA, 1.02)
-
-        # Flanking evergreen memorial border hedges beside lower forecourt
-        plinth.box(sx * 18.8, 1.35, -32.4, 3.4, 0.90, 9.2, GARDEN_PINE, 0.98)
+def lettering(part, lines, cx, y_top, z, size, lead, col):
+    """Flat inlaid letters on a face that looks to -Z."""
+    for i, t in enumerate(lines):
+        cu = bpy.data.curves.new('t', 'FONT'); cu.body = t; cu.size = size; cu.align_x = 'CENTER'; cu.resolution_u = 1
+        cu.font = bpy.data.fonts.load(FONT, check_existing=True)
+        ob = bpy.data.objects.new('t', cu); bpy.context.collection.objects.link(ob)
+        bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        for f in me.polygons:
+            part.poly([(cx - me.vertices[k].co.x, y_top - lead * i + me.vertices[k].co.y, z) for k in f.vertices], col, (0, 0, -1), 'plain')
+        bpy.data.objects.remove(ob)
 
 
-def build_ceremonial_altar(white, plinth, bronze, em_flame):
-    """Polished black-granite (오석) altar dais, twin bronze incense burners & eternal flame cauldron (Z = -12.6m)."""
-    zc = -12.6
-    # 2-step white-granite ceremonial altar dais
-    white.box(0.0, 3.25, zc, 11.4, 0.32, 5.8, GRANITE_CORN, 1.04)
-    white.box(0.0, 3.57, zc,  9.4, 0.30, 4.4, GRANITE_PURE, 1.06)
-    # Polished black-granite (오석) ceremonial altar slab
-    plinth.box(0.0, 3.87, zc, 5.6, 0.96, 1.9, OSEOK_BLACK, 0.98)
-    bronze.box(0.0, 4.83, zc, 5.8, 0.14, 2.0, BRONZE_GOLD, 1.04)
-
-    # Central raised bronze eternal-flame cauldron (성화대) directly behind altar slab (Z = -10.2m)
-    white.cylinder(0.0, -10.2, 1.65, 1.40, 3.25, 4.10, 8, GRANITE_WARM, 1.02)
-    bronze.cylinder(0.0, -10.2, 0.95, 1.35, 4.10, 5.00, 10, BRONZE_PATINA, 1.02)
-    bronze.cylinder(0.0, -10.2, 1.42, 1.32, 5.00, 5.27, 10, BRONZE_GOLD, 1.08)
-    # Sculpted tapering eternal flame (burnished amber-gold by day -> radiant warm flame at night)
-    flame_rings = []
-    for k in range(5):
-        t = k / 4.0
-        r = 0.76 * math.sin(math.pi * (0.18 + 0.72 * (1.0 - t))) * (1.0 - 0.85 * t) + 0.08
-        y = 5.23 + t * 2.25
-        ring = [(math.cos(i / 6 * math.tau) * r, y, -10.2 + math.sin(i / 6 * math.tau) * r) for i in range(6)]
-        flame_rings.append(ring)
-    em_flame.loft_rings(flame_rings, FLAME_DAY, 1.12, cap_top=True, smooth=True)
-
-    # Twin flanking bronze tripod incense burners (청동 향로)
-    for sx in (-3.6, 3.6):
-        plinth.box(sx, 3.57, zc - 0.1, 1.25, 0.55, 1.25, OSEOK_BLACK, 0.96)
-        bronze.cylinder(sx, zc - 0.1, 0.36, 0.62, 4.12, 5.00, 8, BRONZE_PATINA, 1.00)
-        bronze.cylinder(sx, zc - 0.1, 0.66, 0.56, 5.00, 5.21, 8, BRONZE_GOLD, 1.06)
+# ── terraces ────────────────────────────────────────────────────────────────
+def balustrade(st, x, z0, z1, y):
+    n = round((z1 - z0) / 2.3)
+    st.box(x - .3, x + .3, y, y + .22, z0, z1, MID)
+    for i in range(n + 1):
+        z = z0 + (z1 - z0) * i / n
+        st.box(x - .27, x + .27, y + .22, y + 1.12, z - .27, z + .27, WARM, 'plain', top=False)
+        st.box(x - .33, x + .33, y + 1.12, y + 1.26, z - .33, z + .33, CORN, 'plain', bot=True)
+        if i < n:
+            a, b = z + .27, z + (z1 - z0) / n - .27
+            st.box(x - .1, x + .1, y + .22, y + .72, a, b, WARM, 'plain', skip='ns')
+            st.box(x - .2, x + .2, y + .82, y + 1.02, a, b, CORN, 'plain', skip='ns', bot=True)
+            m = (a + b) / 2
+            st.box(x - .12, x + .12, y + .72, y + .82, m - .16, m + .16, WARM, 'plain', top=False)
 
 
-def build_memorial_tower(white, plinth, bronze, em_up):
-    """
-    Iconic 43.0 m tall sweeping white-granite Memorial Tower (현충탑, centered at X = 0, Z = 0.0 m):
-      - Battered octagonal/cruciform granite sanctuary drum podium (y = 2.5..8.4 m) with 4-direction portals
-      - Twin soaring concave-curved white-granite wing pylons sweeping gracefully from x = +-10.0m -> +-3.6m up to y = 43.0m
-      - Perpendicular N/S cruciform stabilizer granite fins (y = 8.0..37.5 m) honoring Hyeonchungtap's 十-plan
-      - Fluted central obelisk core with gilded-bronze crest medallion & dignified warm-white night uplighting
-    """
-    zc = 0.0
-
-    # ── 1. SANCTUARY DRUM PODIUM & CRUCIFORM GUARDIAN PORTALS (y = 3.25..9.4 m) ──
-    white.cylinder(0.0, zc, 11.4, 10.6, 3.25, 4.65, 12, GRANITE_WARM, 1.02)
-    white.cylinder(0.0, zc, 10.2,  9.4, 4.65, 8.70, 12, GRANITE_PURE, 1.04)
-    white.cylinder(0.0, zc,  9.8,  9.6, 8.70, 9.45, 12, GRANITE_CORN, 1.08)
-    # Recessed dark sanctuary portal facing NNE (-Z toward altar) with bronze threshold frame
-    plinth.box(0.0, 3.55, zc - 9.45, 5.4, 4.80, 1.2, SANCTUARY_DARK, 0.90)
-    bronze.box(0.0, 3.55, zc - 9.95, 5.8, 0.35, 0.45, BRONZE_GOLD, 1.04)
-    bronze.box(0.0, 8.10, zc - 9.95, 5.8, 0.45, 0.45, BRONZE_GOLD, 1.06)
-    for sx in (-2.75, 2.75):
-        bronze.box(sx, 3.55, zc - 9.95, 0.36, 4.80, 0.45, BRONZE_PATINA, 1.00)
-    # Warm portal lintel uplight inside recessed sanctuary niche
-    em_up.box(0.0, 7.70, zc - 9.75, 4.6, 0.38, 0.30, GRANITE_CORN, 1.04)
-
-    # ── 2. TWIN SOARING CONCAVE-CURVED WHITE-GRANITE WING PYLONS (y = 8.2..43.0 m) ──
-    # Smooth 11-segment concave parabolic sweep: wide grounded haunches curving gracefully skyward!
-    n_seg = 11
-    for side in (-1.0, 1.0):
-        rings = []
-        for k in range(n_seg + 1):
-            t = k / n_seg
-            y = 8.2 + t * (43.0 - 8.2)  # 8.2 m -> 43.0 m pinnacle!
-            # Concave parabolic inward sweep: starts wide at base, sweeps sharply inward then soars vertically
-            curve = (1.0 - t) ** 1.85
-            x_in  = side * (2.65 + 3.20 * curve)
-            x_out = side * (3.70 + 6.90 * curve)
-            # Sweeping chord depth tapers cleanly from 7.6m at base -> 2.1m at pinnacle
-            hz_out = 1.05 + 2.75 * ((1.0 - t) ** 1.35)
-            hz_in  = 0.85 + 2.10 * ((1.0 - t) ** 1.35)
-            # Subtle backward rake toward +Z for sculpted dynamism
-            z_off = zc + 0.55 * (t ** 1.3)
-            # 6-point beveled airfoil cross-section (CCW from above)
-            xa, xb = (x_in, x_out) if side > 0 else (x_out, x_in)
-            ha, hb = (hz_in, hz_out) if side > 0 else (hz_out, hz_in)
-            xm = (xa + xb) * 0.5
-            hm = max(ha, hb) * 1.08
-            ring = [
-                (xa, y, z_off + ha),
-                (xm, y, z_off + hm),
-                (xb, y, z_off + hb),
-                (xb, y, z_off - hb),
-                (xm, y, z_off - hm),
-                (xa, y, z_off - ha),
-            ]
-            rings.append(ring)
-        white.loft_rings(rings, GRANITE_PURE, 1.05, cap_top=True, smooth=True)
-
-        # Symmetric front-facing (-Z) & inner concave warm-white architectural uplight ribbons on BOTH wings!
-        # Positioned cleanly proud of the front bevel so both wings gleam symmetrically from the plaza & Han River!
-        up_rings = []
-        for k in range(9):
-            t = 0.03 + (k / 8.0) * 0.90
-            y = 8.2 + t * (43.0 - 8.2)
-            curve = (1.0 - t) ** 1.85
-            x_in  = side * (2.65 + 3.20 * curve)
-            x_out = side * (3.70 + 6.90 * curve)
-            xm = (x_in + x_out) * 0.5
-            hz_in = 0.85 + 2.10 * ((1.0 - t) ** 1.35)
-            hz_out = 1.05 + 2.75 * ((1.0 - t) ** 1.35)
-            hm = max(hz_in, hz_out) * 1.08
-            z_off = zc + 0.55 * (t ** 1.3)
-            # Front-inner diagonal glowing strip flush with the front-facing NNE wing edge
-            zf = z_off - hm - 0.08
-            hw = 0.46 + 0.54 * ((1.0 - t) ** 1.4)
-            ring = [
-                (xm - hw, y, zf + 0.14),
-                (xm + hw, y, zf + 0.14),
-                (xm + hw, y, zf - 0.08),
-                (xm - hw, y, zf - 0.08),
-            ]
-            up_rings.append(ring)
-        em_up.loft_rings(up_rings, GRANITE_PURE, 1.02, cap_top=False, smooth=True)
-
-    # ── 3. PERPENDICULAR N/S CRUCIFORM STABILIZER FINS (十-plan silhouette from Han River & sides!) ──
-    for z_side in (-1.0, 1.0):
-        rings = []
-        for k in range(8):
-            t = k / 7.0
-            y = 8.8 + t * (36.8 - 8.8)
-            curve = (1.0 - t) ** 1.75
-            z_in  = zc + z_side * (1.85 + 1.40 * curve)
-            z_out = zc + z_side * (2.65 + 4.40 * curve)
-            hx = 0.72 + 1.35 * ((1.0 - t) ** 1.35)
-            za, zb = (z_in, z_out) if z_side > 0 else (z_out, z_in)
-            ring = [
-                (-hx, y, zb),
-                ( hx, y, zb),
-                ( hx, y, za),
-                (-hx, y, za),
-            ]
-            rings.append(ring)
-        white.loft_rings(rings, GRANITE_WARM, 1.02, cap_top=True, smooth=True)
-
-    # ── 4. CENTRAL OBELISK CORE & GILDED-BRONZE NATIONAL CREST MEDALLION (y = 8.8..39.2 m) ──
-    # Fluted central shaft framed between the soaring twin wings
-    ob_rings = []
-    for k in range(6):
-        t = k / 5.0
-        y = 8.8 + t * (39.2 - 8.8)
-        r = 2.60 - 1.35 * t
-        ring = []
-        for i in range(8):
-            a = (i / 8.0) * math.tau + math.pi / 8.0
-            ring.append((math.cos(a) * r, y, zc + math.sin(a) * r))
-        ob_rings.append(ring)
-    white.loft_rings(ob_rings, GRANITE_CORN, 1.04, cap_top=True, smooth=False)
-
-    # Gilded-bronze horizontal collar rings tying the central obelisk & wings at 17m, 26.5m, 35.8m
-    for ry, rr in ((17.0, 2.35), (26.5, 1.95), (35.8, 1.55)):
-        bronze.cylinder(0.0, zc, rr, rr, ry, ry + 0.55, 8, BRONZE_GOLD, 1.06)
-
-    # Sculpted Gilded-Bronze National Memorial Crest Medallion mounted cleanly proud on the front NNE fin (y=12.0..16.2m)!
-    # At y=13.5m (t=0.17), front fin outer face is at z = -5.85m -> place crest cleanly proud at z = -6.15m!
-    bronze.box(0.0, 12.2, zc - 6.12, 2.5, 3.8, 0.45, BRONZE_PATINA, 1.02)
-    bronze.box(0.0, 12.8, zc - 6.38, 1.7, 2.6, 0.28, BRONZE_GOLD, 1.12)
-    # Warm gentle uplight halo behind the bronze crest & crown obelisk lantern
-    em_up.box(0.0, 12.0, zc - 5.95, 2.9, 4.2, 0.22, GRANITE_CORN, 1.04)
-    em_up.cylinder(0.0, zc, 1.36, 0.90, 36.4, 39.4, 8, GRANITE_PURE, 1.06, cap_top=True)
+def lantern(st, br, fl, x, y, z):
+    st.box(x - .5, x + .5, y, y + .18, z - .5, z + .5, MID, 'plain')
+    st.box(x - .3, x + .3, y + .18, y + 1.2, z - .3, z + .3, WARM, 'plain', top=False)
+    st.box(x - .42, x + .42, y + 1.2, y + 1.36, z - .42, z + .42, CORN, 'plain', bot=True)
+    fl.box(x - .24, x + .24, y + 1.36, y + 1.9, z - .24, z + .24, LAMP, 'plain', top=False)
+    for a in (-1, 1):
+        for b in (-1, 1): br.box(x + a * .28 - .04, x + a * .28 + .04, y + 1.36, y + 1.9, z + b * .28 - .04, z + b * .28 + .04, BRONZE_D, top=False)
+    st.box(x - .46, x + .46, y + 1.9, y + 2.0, z - .46, z + .46, CORN, 'plain', top=False, bot=True)
+    h = [(-.46, -.46), (.46, -.46), (.46, .46), (-.46, .46)]
+    for i in range(4):
+        a, b = h[i], h[(i + 1) % 4]
+        st.poly([(x + a[0], y + 2., z + a[1]), (x + b[0], y + 2., z + b[1]), (x, y + 2.3, z)], CORN, (a[0] + b[0], .8, a[1] + b[1]), 'plain')
 
 
-def build_memorial_colonnade(white, plinth, bronze, em_up):
-    """
-    Symmetric Embracing Granite Colonnade Arc & Wing Pavilions (충혼당 / 위패봉안관)
-    matching OSM c_-1_14 #18's exact 55-vertex horseshoe footprint (X[-27.2..27.2], Z[-17.2..+17.2])!
-    """
-    cz = -4.5  # Arc center matching rear semicircle (radius 21.4 m -> max Z = +16.9 m, clearing R#45 at +20.4 m!)
-    r_in, r_out = 16.6, 21.4
-    y_floor = 3.25
-    y_eave  = 11.35
-    y_roof  = 12.85
-
-    # Curved dark-granite memorial tablet gallery backing wall (outer arc r = 20.1..21.4m)
-    white.arc_wall(0.0, cz, 20.1, r_out, 0.08, math.pi - 0.08, y_floor, y_eave, 16, GRANITE_WARM, 0.99, cap_top=False)
-    # Recessed dark bronze/oseok memorial tablet frieze inside the colonnade (r = 19.75..20.1m)
-    plinth.arc_wall(0.0, cz, 19.75, 20.10, 0.14, math.pi - 0.14, y_floor + 1.0, y_eave - 1.2, 14, SANCTUARY_DARK, 0.92, cap_top=False)
-    bronze.arc_wall(0.0, cz, 19.65, 19.78, 0.18, math.pi - 0.18, y_floor + 1.4, y_floor + 1.72, 12, BRONZE_GOLD, 1.04, cap_top=False)
-    bronze.arc_wall(0.0, cz, 19.65, 19.78, 0.18, math.pi - 0.18, y_eave - 1.6, y_eave - 1.28, 12, BRONZE_GOLD, 1.04, cap_top=False)
-    # Dignified warm colonnade gallery wall cove uplight frieze (pale stone by day -> soft warm wash behind piers at night!)
-    em_up.arc_wall(0.0, cz, 19.62, 19.75, 0.16, math.pi - 0.16, y_eave - 1.20, y_eave - 0.45, 14, GRANITE_CORN, 1.00, cap_top=False)
-
-    # Sweeping cantilevered white-granite colonnade entablature & flat overhanging roof cornice
-    white.arc_wall(0.0, cz, r_in - 0.7, r_out + 0.6, 0.02, math.pi - 0.02, y_eave, y_roof, 16, GRANITE_CORN, 1.06, cap_top=True, cap_bot=True)
-    # Subtle warm architectural soffit cove light inside colonnade ceiling
-    em_up.arc_wall(0.0, cz, r_in + 0.9, r_in + 2.1, 0.12, math.pi - 0.12, y_eave - 0.18, y_eave + 0.02, 12, GRANITE_CORN, 1.00, cap_top=False, cap_bot=True)
-
-    # 13 Monumental Square Granite Colonnade Piers along the inner semicircular arc (r = 17.2m)
-    n_piers = 13
-    for i in range(n_piers):
-        a = 0.10 + (math.pi - 0.20) * (i / (n_piers - 1))
-        px = math.cos(a) * (r_in + 0.55)
-        pz = cz + math.sin(a) * (r_in + 0.55)
-        white.rot_box(px, y_floor, pz, 1.25, y_eave - y_floor, 1.25, -a, GRANITE_PURE, 1.03, cap_top=False)
-        white.rot_box(px, y_floor, pz, 1.55, 0.65, 1.55, -a, GRANITE_MID, 0.98)
-        white.rot_box(px, y_eave - 0.55, pz, 1.55, 0.55, 1.55, -a, GRANITE_CORN, 1.06)
-
-    # ── TWIN SYMMETRICAL FORWARD-FACING MEMORIAL WING PAVILIONS (matching OSM #18's forward arms!) ──
-    # Located at X = +-22.4 m, Z = -10.6 m (total outer span X[-27.2..+27.2], Z[-16.8..-4.5])
-    for sx in (-1.0, 1.0):
-        px = sx * 22.4
-        pz = -10.6
-        # Deep granite skirt & plinth
-        plinth.box(px, -5.50, pz, 9.4, 8.75, 12.6, GRANITE_SKIRT, 0.94, cap_top=False)
-        # Main memorial wing pavilion walls (recessed inner bronze/oseok sanctuary facade)
-        white.box(px, y_floor, pz, 8.8, y_eave - y_floor, 11.8, GRANITE_WARM, 1.01, cap_top=False)
-        plinth.box(px - sx * 4.35, y_floor + 1.0, pz, 0.35, y_eave - y_floor - 2.0, 8.2, SANCTUARY_DARK, 0.92)
-        bronze.box(px - sx * 4.48, y_floor + 1.4, pz, 0.16, 0.32, 7.6, BRONZE_GOLD, 1.04)
-        # Front NNE (-Z) recessed entrance colonnade bay (3 piers per wing!)
-        for dx in (-2.8, 0.0, 2.8):
-            white.box(px + dx, y_floor, pz - 6.1, 1.15, y_eave - y_floor, 1.15, GRANITE_PURE, 1.04, cap_top=False)
-        # Bold overhanging cantilevered cornice roof matching the semicircular arcade
-        white.box(px, y_eave, pz - 0.3, 10.2, 1.65, 13.6, GRANITE_CORN, 1.07, cap_top=True, cap_bot=True)
-        # Restrained warm night uplight frieze under wing cornice (front & inner gallery edge)
-        em_up.box(px, y_eave - 0.55, pz - 5.95, 7.6, 0.42, 0.35, GRANITE_CORN, 1.02, cap_top=False, cap_bot=True)
-        em_up.box(px - sx * 4.46, y_eave - 0.72, pz, 0.20, 0.48, 8.2, GRANITE_CORN, 1.00, cap_top=False)
+def flight(pl, st, w, z_front, z_back, y0, y1, n, foot):
+    """Steps climbing toward +Z between solid cheek walls."""
+    t, r = (z_back - z_front) / n, (y1 - y0) / n
+    for i in range(n):
+        z = z_front + i * t; y = y0 + (i + 1) * r
+        pl.poly([(-w, y - r, z), (w, y - r, z), (w, y, z), (-w, y, z)], STEP, (0, 0, -1), 'plain', .82)
+        pl.poly([(-w, y, z), (w, y, z), (w, y, z + t), (-w, y, z + t)], STEP, (0, 1, 0), [(-w / 2.4, .02), (w / 2.4, .02), (w / 2.4, .235), (-w / 2.4, .235)])
+    for s in (-1, 1):
+        a, b = sorted((s * w, s * (w + .7)))
+        side = [(z_front - .25, foot), (z_back + .3, foot), (z_back + .3, y1 + .28), (z_front + .5, y0 + .5), (z_front - .25, y0 + .5)]
+        for x, h in ((a, -1), (b, 1)): st.poly([(x, y, z) for z, y in side], WARM, (h, 0, 0), k=.95)
+        for (z, y), (Z, Y), h in ((side[2], side[3], (0, 1, -.3)), (side[3], side[4], (0, 1, 0)), (side[4], side[0], (0, 0, -1)), (side[1], side[2], (0, 0, 1))):
+            st.poly([(a, y, z), (b, y, z), (b, Y, Z), (a, Y, Z)], CORN, h, 'plain')
 
 
-def main():
+def terraces(st, pl, br, fl):
+    # memorial terrace: rear half round, middle, two wings; then the two front courts
+    c = -4.5
+    pl.ring(0, c, [(22.8, -5.5), (22.8, 2.95)], 40, SKIRT, -.25, math.pi + .25, cap=False)
+    pl.ring(0, c, [(22.95, 2.95), (22.95, Y0)], 40, STEP, -.25, math.pi + .25, 'plain', cap=False)
+    pl.ring(0, c, [(22.8, 2.95), (22.95, 2.95)], 40, STEP, -.25, math.pi + .25, 'plain', cap=False)
+    n = 40; arc = [(22.95 * math.cos(math.pi * i / n), Y0, c + 22.95 * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    pl.poly(arc, PAVE, (0, 1, 0))
+    pl.box(-24, 24, -5.5, 2.95, -17.6, c, SKIRT, top=False, skip='s')
+    pl.box(-24.1, 24.1, 2.95, Y0, -17.75, c, STEP, 'plain', top=False, skip='s', bot=True)
+    pl.poly([(-24.1, Y0, -17.75), (24.1, Y0, -17.75), (24.1, Y0, c), (-24.1, Y0, c)], PAVE, (0, 1, 0))
+    for s in (-1, 1):
+        a, b = sorted((s * 17.55, s * 27.3))
+        pl.box(a, b, -5.5, 3.0, -17.35, 2.15, SKIRT, top=False)
+        pl.box(a, b, 3.0, Y0 + .16, -17.35, 2.15, STEP, 'plain')
+    for w, y, z0, z1 in ((20.4, 2.35, -27.5, -17.6), (16.9, 1.55, -37.2, -27.5)):
+        pl.box(-w, w, -5.5, y - .22, z0 + .1, z1, SKIRT, top=False, skip='s')
+        pl.box(-w - .1, w + .1, y - .22, y, z0, z1, STEP, 'plain', top=False, skip='s', bot=True)
+        pl.poly([(-w - .1, y, z0), (w + .1, y, z0), (w + .1, y, z1), (-w - .1, y, z1)], PAVE, (0, 1, 0))
+        # darker granite bands frame the ceremonial axis
+        for x in (-7.2, 7.2): pl.box(x - .3, x + .3, y, y + .012, z0 + .05, z1 - .1, MID, 'plain', skip='nsew')
+    flight(pl, st, 8.2, -19.2, -17.75, 2.35, Y0, 5, 2.2)
+    flight(pl, st, 9.0, -28.95, -27.5, 1.55, 2.35, 5, 1.3)
+    flight(pl, st, 9.3, -39.6, -37.2, -.25, 1.55, 10, -2.)
+    for s in (-1, 1):
+        balustrade(st, s * 19.9, -27.1, -18.0, 2.35)
+        balustrade(st, s * 16.4, -36.8, -27.9, 1.55)
+        for x, y, z in ((10.6, 2.35, -20.4), (11.4, 1.55, -30.2), (11.4, 1.55, -36.2)): lantern(st, br, fl, s * x, y, z)
+        # clipped yew behind the lower balustrade, in a stone kerb
+        a, b = sorted((s * 13.4, s * 15.9))
+        pl.box(a, b, 1.55, 1.8, -36.4, -28.6, MID, 'plain', topcol=SOIL)
+        hedge(pl, a + .2, b - .2, 1.8, 2.45, -36.2, -28.8)
+
+
+def hedge(pl, x0, x1, y0, y1, z0, z1):
+    n = max(1, round(max(z1 - z0, x1 - x0) / 1.3)); rng = np.random.default_rng(int(abs(x0 * 10)))
+    along_z = z1 - z0 >= x1 - x0; b = .14
+    for i in range(n):
+        k = rng.uniform(.82, 1.12); t0, t1 = i / n, (i + 1) / n; h = y1 + rng.uniform(-.03, .03)
+        if along_z: X0, X1, Z0, Z1 = x0, x1, z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1
+        else: X0, X1, Z0, Z1 = x0 + (x1 - x0) * t0, x0 + (x1 - x0) * t1, z0, z1
+        lo = [(X0, Z0), (X1, Z0), (X1, Z1), (X0, Z1)]; hi = [(X0 + b, Z0 + b), (X1 - b, Z0 + b), (X1 - b, Z1 - b), (X0 + b, Z1 - b)]
+        cx, cz = (X0 + X1) / 2, (Z0 + Z1) / 2
+        for j in range(4):
+            p, q, P, Q = lo[j], lo[(j + 1) % 4], hi[j], hi[(j + 1) % 4]
+            o = ((p[0] + q[0]) / 2 - cx, 0, (p[1] + q[1]) / 2 - cz)
+            pl.poly([(p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], h - .15, q[1]), (p[0], h - .15, p[1])], HEDGE, o, 'plain', k)
+            pl.poly([(p[0], h - .15, p[1]), (q[0], h - .15, q[1]), (Q[0], h, Q[1]), (P[0], h, P[1])], HEDGE, (o[0], .6, o[2]), 'plain', k * 1.15)
+        pl.poly([(p[0], h, p[1]) for p in hi], HEDGE, (0, 1, 0), 'plain', k * 1.3)
+
+
+# ── tower ───────────────────────────────────────────────────────────────────
+def tower(st, pl, br, up):
+    # two shallow steps carry the cross; they fill the collider of the landmark
+    pl.box(-11.2, 11.2, Y0, Y0 + .16, -10.4, 11.2, STEP)
+    pl.box(-10.85, 10.85, Y0 + .16, Y0 + .32, -10.15, 10.85, STEP)
+    y0 = Y0 + .32
+    # tablet hall between the fins
+    a8 = [math.radians(22.5 + 45 * i) for i in range(8)]
+    st.ring(0, .2, [(7.3, y0), (7.3, y0 + .7), (7.1, y0 + .8), (6.95, 6.5)], 32, WARM, cap=False)
+    st.ring(0, .2, [(6.95, 6.5), (7.15, 6.5), (7.15, 6.9), (6.8, 7.02), (2.6, 7.3)], 32, CORN, uv='plain', cap=False)
+    # four fins: hollow-curved outer edges, each split by a deep groove
+    ts = [0, .025, .05, .08, .115, .155, .2, .26, .33, .42, .52, .64, .78, .9, 1.]
+    H = TOP - y0
+    for q in range(4):
+        d = (math.cos(q * math.pi / 2), math.sin(q * math.pi / 2)); e = (-d[1], d[0])
+        d, e = tuple(map(round, d)), tuple(map(round, e))
+        wide, c = ((7.3, 3.3) if q % 2 == 0 else (6.7, 3.1))
+        zoff = .3 if q == 1 else 0
+
+        def sec(t):
+            R = c + (wide + zoff) * (1 - t) ** 2.7; h = 1.3 + 1.05 * (1 - t) ** 1.8; g = .3 + .2 * (1 - t); dp = .5 + .25 * (1 - t)
+            return [(1.3 + 1.05 * (1 - t) ** 1.8, h), (R, h), (R, g), (R - dp, g), (R - dp, -g), (R, -g), (R, -h), (h, -h)]
+        P = lambda r, s, y: (d[0] * r + e[0] * s, y, d[1] * r + e[1] * s)
+        run = 0.
+        for t0, t1 in zip(ts, ts[1:]):
+            A, B = sec(t0), sec(t1); ya, yb = y0 + H * t0, y0 + H * t1
+            step = math.hypot(yb - ya, A[1][0] - B[1][0])
+            for i, h in enumerate(((0, 1), (1, 0), (0, -1), (1, 0), (0, 1), (1, 0), (0, -1))):
+                (r0, s0), (r1, s1), (R1, S1), (R0, S0) = A[i], A[i + 1], B[i + 1], B[i]
+                hint = (d[0] * h[0] + e[0] * h[1], .02, d[1] * h[0] + e[1] * h[1])
+                if h[0]:
+                    uv = [(s0 / TU, run / TV), (s1 / TU, run / TV), (S1 / TU, (run + step) / TV), (S0 / TU, (run + step) / TV)]
+                    col, part = PURE, st
+                    if i == 3: col = CORN; uv = 'plain'; part = up if t0 >= .025 else st
+                else:
+                    uv = [(r0 / TU, (ya - Y0) / TV), (r1 / TU, (ya - Y0) / TV), (R1 / TU, (yb - Y0) / TV), (R0 / TU, (yb - Y0) / TV)]
+                    col, part = PURE, st
+                    if i in (2, 4): col = MID; uv = 'plain'
+                part.poly([P(r0, s0, ya), P(r1, s1, ya), P(R1, S1, yb), P(R0, S0, yb)], col, hint, uv)
+            run += step
+        T = sec(1)
+        st.poly([P(r, s, TOP) for r, s in (T[0], T[1], T[2], T[3], T[4], T[5], T[6], T[7])], CORN, (0, 1, 0), 'plain')
+        # socle of the fin
+        for a, b in ((2.6, 10.45 + (0 if q % 2 == 0 else -.35 + zoff)),):
+            x0, z0 = min(P(a, -2.6, 0)[0], P(b, 2.6, 0)[0]), min(P(a, -2.6, 0)[2], P(b, 2.6, 0)[2])
+            x1, z1 = max(P(a, -2.6, 0)[0], P(b, 2.6, 0)[0]), max(P(a, -2.6, 0)[2], P(b, 2.6, 0)[2])
+            foot = sec(.025)[1][0]
+            # low blocks either side of the groove stop short of the curve, so nothing pokes through it
+            st.box(x0, x1, y0, y0 + .28, z0, z1, MID, 'plain')
+    st.poly([(-1.3, TOP, -1.3), (1.3, TOP, -1.3), (1.3, TOP, 1.3), (-1.3, TOP, 1.3)], CORN, (0, 1, 0), 'plain')
+    # planting in the four corners
+    for q in range(4):
+        a0 = q * math.pi / 2 + .36; a1 = a0 + math.pi / 2 - .72
+        pl.ring(0, .2, [(10.35, y0), (10.35, y0 + .3), (10.1, y0 + .3), (10.1, y0 + .2)], 8, MID, a0, a1, 'plain', cap=False)
+        pl.ring(0, .2, [(10.05, y0 + .1), (10.05, y0 + .8), (9.9, y0 + .95), (7.15, y0 + 1.0)], 8, HEDGE, a0, a1, 'plain', cap=False)
+        for a in (a0, a1):
+            u = (math.cos(a), math.sin(a)); s = 1 if a == a1 else -1
+            pl.poly([(u[0] * r, y, .2 + u[1] * r) for r, y in ((7.15, y0), (10.05, y0), (10.05, y0 + .8), (9.9, y0 + .95), (7.15, y0 + 1.0))], HEDGE, (-u[1] * s, 0, u[0] * s), 'plain')
+    # door to the tablet hall, on the rear fin
+    zf = 10.9
+    for a, b in ((-2.35, -1.35), (1.35, 2.35)): st.box(a, b, y0, y0 + 3.3, 6.5, zf, WARM, top=False)
+    st.box(-1.35, 1.35, y0 + 2.75, y0 + 3.3, 6.5, zf, WARM, top=False, skip='ew', bot=True)
+    st.box(-2.55, 2.55, y0 + 3.3, y0 + 3.62, 6.3, zf + .2, CORN, 'plain', bot=True)
+    zd = zf - .55
+    br.poly([(-1.35, y0, zd), (1.35, y0, zd), (1.35, y0 + 2.75, zd), (-1.35, y0 + 2.75, zd)], BRONZE_D, (0, 0, 1))
+    for s in (-1, 1):
+        x0, x1 = sorted((s * .03, s * 1.31))
+        for a, b in ((.12, .95), (1.07, 1.75), (1.87, 2.6)):
+            br.box(x0 + .12, x1 - .1, y0 + a, y0 + b, zd, zd + .06, BRONZE, skip='n')
+        br.tube([(s * .1, y0 + 1.0, zd + .14), (s * .1, y0 + 1.6, zd + .14)], [.03, .03], INLAY)
+    up.box(-1.2, 1.2, y0 + 2.66, y0 + 2.75, zd + .05, zd + .3, CORN, 'plain', top=False, bot=True)
+
+
+# ── altar ───────────────────────────────────────────────────────────────────
+def altar(st, pl, br, fl):
+    for w, z0, z1, y in ((5.9, -16.3, -10.4, .15), (5.4, -15.9, -10.4, .30)):
+        pl.box(-w, w, Y0 + y - .15, Y0 + y, z0, z1, STEP, skip='s')
+    y = Y0 + .3; z0, z1 = -13.5, -11.7
+    pl.box(-3.1, 3.1, y, y + .18, z0 - .12, z1 + .12, MID, 'plain')
+    st_ = pl
+    st_.box(-2.85, 2.85, y + .18, y + 1.12, z0, z1, BLACK, 'plain', top=False)
+    st_.box(-3.05, 3.05, y + 1.12, y + 1.3, z0 - .16, z1 + .16, BLACK, 'plain', bot=True)
+    lettering(st, ['여기는 민족의 얼이 서린 곳', '조국과 함께 영원히 가는 이들', '해와 달이 이 언덕을 보호하리라'], 0, y + .87, z0 - .008, .245, .285, INLAY)
+    # incense burner on its stand, box stand beside it
+    zc = -14.75
+    pl.box(-.5, .5, y, y + .5, zc - .42, zc + .42, BLACK, 'plain')
+    b = y + .5
+    for i in range(3):
+        a = math.tau * i / 3 - math.pi / 2
+        br.tube([(.2 * math.cos(a), b + .26, zc + .2 * math.sin(a)), (.3 * math.cos(a), b + .14, zc + .3 * math.sin(a)), (.26 * math.cos(a), b, zc + .26 * math.sin(a))], [.07, .055, .05], BRONZE)
+    prof = [(.12, b + .18), (.3, b + .25), (.38, b + .4), (.33, b + .54), (.38, b + .6), (.33, b + .6)]
+    br.ring(0, zc, prof, 14, BRONZE, cap=False, smooth=True)
+    pl.ring(0, zc, [(.33, b + .56)], 14, 0x8f8a80, uv='plain')
+    fl.ring(0, zc, [(.08, b + .562), (.05, b + .59)], 6, 0x9a7a5a, uv='plain')
+    for s in (-1, 1):
+        br.tube([(s * .36, b + .5, zc), (s * .5, b + .6, zc), (s * .46, b + .78, zc)], [.035, .035, .03], BRONZE, 5)
+    pl.box(.95, 1.6, y, y + .72, zc - .3, zc + .3, BLACK, 'plain')
+    br.box(1.12, 1.43, y + .72, y + .86, zc - .13, zc + .13, BRONZE)
+
+
+# ── walls ───────────────────────────────────────────────────────────────────
+def panel_run(st, a, b, y0, y1, out, bays, recess=.12):
+    """Ashlar wall face from a to b (x, z) with sunk panels between piers."""
+    L = math.dist(a, b); d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); n = (out[0], out[1])
+    P = lambda s, y, k=0.: (a[0] + d[0] * s - n[0] * k, y, a[1] + d[1] * s - n[1] * k)
+    o = (n[0], 0, n[1]); w = L / bays; p = min(.34, w * .13); ya, yb = y0 + .75, y1 - .55
+    st.poly([P(0, y0), P(L, y0), P(L, ya), P(0, ya)], WARM, o, k=.93)
+    st.poly([P(0, yb), P(L, yb), P(L, y1), P(0, y1)], PURE, o)
+    for i in range(bays):
+        s0, s1 = i * w + p, (i + 1) * w - p
+        for u, v in ((i * w, s0), (s1, (i + 1) * w)): st.poly([P(u, ya), P(v, ya), P(v, yb), P(u, yb)], PURE, o)
+        st.poly([P(s0, ya, recess), P(s1, ya, recess), P(s1, yb, recess), P(s0, yb, recess)], WARM, o, k=.9)
+        for s, h in ((s0, 1), (s1, -1)):
+            st.poly([P(s, ya), P(s, ya, recess), P(s, yb, recess), P(s, yb)], MID, (d[0] * h, 0, d[1] * h), 'plain')
+        st.poly([P(s0, ya), P(s1, ya), P(s1, ya, recess), P(s0, ya, recess)], CORN, (0, 1, 0), 'plain')
+        st.poly([P(s0, yb), P(s1, yb), P(s1, yb, recess), P(s0, yb, recess)], MID, (0, -1, 0), 'plain')
+
+
+def walls(st, pl, br, up):
+    y0, y1 = Y0 + .16, 8.8
+    for s in (-1, 1):
+        xi, xo, zf, zb = s * 18.0, s * 26.8, -13.4, 1.7
+        panel_run(st, (xi, zf), (xo, zf), y0, y1, (0, -1), 3)
+        panel_run(st, (xi, zb), (xo, zb), y0, y1, (0, 1), 3)
+        panel_run(st, (xi, zf), (xi, zb), y0, y1, (-s, 0), 5)
+        panel_run(st, (xo, zf), (xo, zb), y0, y1, (s, 0), 5)
+        a, b = sorted((xi, xo))
+        st.box(a - .32, b + .32, y1, y1 + .38, zf - .32, zb + .32, CORN, 'plain', bot=True)
+        st.box(a + .1, b - .1, y1 + .38, y1 + .62, zf + .1, zb - .1, WARM, 'plain')
+        # base for the bronze group, black stone band, lamp strip behind the figures
+        pl.box(a, b, y0, y0 + .3, -17.1, zf, MID, 'plain')
+        pl.box(a + .3, b - .3, y0 + .3, y0 + 1.25, -16.8, zf, BLACK, 'plain', top=False)
+        pl.box(a + .2, b - .2, y0 + 1.25, y0 + 1.45, -16.9, zf, STEP, 'plain', bot=True)
+        up.box(a + .9, b - .9, y0 + 1.45, y0 + 1.55, zf - .32, zf - .14, CORN, 'plain')
+    # curved rear wall in flat bays, hedge in front of it
+    c, n = -4.5, 20; g0 = math.asin((1.7 - c) / 20.6); g1 = math.pi - g0; yt = 8.3
+    pt = lambda r, i: (r * math.cos(g0 + (g1 - g0) * i / n), c + r * math.sin(g0 + (g1 - g0) * i / n))
+    for i in range(n):
+        m = g0 + (g1 - g0) * (i + .5) / n; o = (math.cos(m), math.sin(m))
+        panel_run(st, pt(21.4, i), pt(21.4, i + 1), Y0, yt, o, 1)
+        panel_run(st, pt(19.6, i), pt(19.6, i + 1), Y0, yt, (-o[0], -o[1]), 1)
+        q = [pt(19.3, i), pt(19.3, i + 1), pt(21.7, i + 1), pt(21.7, i)]
+        st.poly([(x, yt + .34, z) for x, z in q], CORN, (0, 1, 0), 'plain')
+        st.poly([(x, yt, z) for x, z in q], CORN, (0, -1, 0), 'plain', .8)
+        for (p0, p1, k) in ((q[0], q[1], -1), (q[2], q[3], 1)):
+            st.poly([(p0[0], yt, p0[1]), (p1[0], yt, p1[1]), (p1[0], yt + .34, p1[1]), (p0[0], yt + .34, p0[1])], CORN, (k * o[0], 0, k * o[1]), 'plain')
+        # lamp line tucked under the coping
+        u, v, U, V = pt(19.42, i), pt(19.42, i + 1), pt(19.55, i), pt(19.55, i + 1)
+        up.poly([(u[0], yt - .13, u[1]), (v[0], yt - .13, v[1]), (V[0], yt - .13, V[1]), (U[0], yt - .13, U[1])], CORN, (0, -1, 0), 'plain')
+        up.poly([(u[0], yt - .13, u[1]), (v[0], yt - .13, v[1]), (v[0], yt, v[1]), (u[0], yt, u[1])], CORN, (-o[0], 0, -o[1]), 'plain')
+    h0, h1 = .42, math.pi - .42
+    pl.ring(0, c, [(16.7, Y0 + .3), (16.7, Y0)], 24, MID, h0, h1, 'plain', cap=False, inward=True)
+    pl.ring(0, c, [(17.0, Y0 + .3), (16.7, Y0 + .3)], 24, MID, h0, h1, 'plain', cap=False)
+    pl.ring(0, c, [(17.0, Y0 + 1.0), (17.0, Y0 + .3)], 24, HEDGE, h0, h1, 'plain', cap=False, inward=True)
+    pl.ring(0, c, [(18.9, Y0 + 1.2), (17.2, Y0 + 1.17), (17.0, Y0 + 1.0)], 24, HEDGE, h0, h1, 'plain', cap=False)
+    pl.ring(0, c, [(18.9, Y0), (18.9, Y0 + 1.2)], 24, HEDGE, h0, h1, 'plain', cap=False)
+    for a, s in ((h0, 1), (h1, -1)):
+        u = (math.cos(a), math.sin(a))
+        pl.poly([(u[0] * r, y, c + u[1] * r) for r, y in ((16.7, Y0), (18.9, Y0), (18.9, Y0 + 1.2), (17.2, Y0 + 1.17), (16.7, Y0 + .3))], HEDGE, (u[1] * s, 0, -u[0] * s), 'plain')
+
+
+# ── bronze groups ───────────────────────────────────────────────────────────
+def figure(br, x, y, z, k, kind, turn=0., lean=0., stride=.18, arms=((.3, -.1, .05), (.3, -.1, .05)), prop=None):
+    """Standing figure 1.75 m x k, facing -Z. arms: hand position (out, up from the shoulder, forward)."""
+    c, s = math.cos(turn), math.sin(turn)
+
+    def W(p):
+        a, h, f = p; f += lean * max(0, h - .9)
+        a, f = a * c - f * s, a * s + f * c
+        return (x + a * k, y + h * k, z - f * k)
+    T = lambda pts, rad, col=BRONZE, n=6, flat=1.0: br.tube([W(p) for p in pts], [r * k for r in rad], col, n, flat=flat)
+    coat = kind in ('coat', 'woman')
+    for q, f in ((-1, stride), (1, -stride)):
+        T([(q * .1, .92, 0), (q * .115, .5, f * .55 + .03), (q * .12, .09, f)], [.105, .08, .055 if coat else .066])
+        T([(q * .12, .05, f - .09), (q * .125, .05, f + .18)], [.055, .04], BRONZE, 6)
+    if coat:
+        r = .33 if kind == 'woman' else .27
+        T([(0, .28 if kind == 'coat' else .1, 0), (0, .62, .0), (0, .98, 0), (0, 1.12, 0)], [r, r * .88, .19, .175], n=9, flat=.8)
+        T([(0, 1.08, 0), (0, 1.22, .02), (0, 1.34, .015), (0, 1.42, 0), (0, 1.49, 0)], [.175, .2, .205, .165, .07], n=11, flat=.78)
+        for q in (-1, 1): T([(q * .06, 1.2, .14), (q * .16, .82, .2)], [.022, .03], BRONZE_D, 4)
+    else:
+        T([(0, .7, 0), (0, .86, 0), (0, 1.0, 0), (0, 1.2, .02), (0, 1.33, .015), (0, 1.42, 0), (0, 1.49, 0)], [.24, .205, .172, .2, .205, .165, .07], n=11, flat=.78)
+        T([(0, .97, 0), (0, 1.03, 0)], [.186, .186], BRONZE_D, 11, .82)
+        T([(0, 1.05, -.13), (0, 1.38, -.15)], [.13, .14], BRONZE_D, 6, .7)       # pack
+    T([(0, 1.44, .01), (0, 1.55, .02)], [.055, .052])
+    T([(0, 1.5, .03), (0, 1.555, .035), (0, 1.63, .03), (0, 1.7, .02), (0, 1.745, .01)], [.045, .078, .094, .083, .03], n=8, flat=1.1)
+    T([(0, 1.62, .12), (0, 1.59, .145)], [.012, .02], n=4)
+    if kind == 'soldier': T([(0, 1.655, .02), (0, 1.68, .02), (0, 1.76, .015), (0, 1.81, .01)], [.15, .122, .1, .03], BRONZE_D, 9, 1.12)
+    elif kind == 'woman': T([(0, 1.6, -.09), (0, 1.55, -.13)], [.05, .035], BRONZE_D, 5)
+    else: T([(0, 1.66, -.005), (0, 1.76, -.005)], [.102, .05], BRONZE_D, 8, 1.1)
+    hands = []
+    for q, (o, u, f) in zip((-1, 1), arms):
+        sh = np.array((q * .215, 1.385, 0.)); hd = np.array((q * o, 1.385 + u, f))
+        d = hd - sh; L = np.linalg.norm(d); reach = .56
+        if L > reach: hd = sh + d * reach / L; L = reach
+        bend = math.sqrt(max(0, (reach / 2) ** 2 - (L / 2) ** 2))
+        el = (sh + hd) / 2 + bend * np.array((q * .55, -.6, -.5)) / 1.0
+        r = (.08, .088, .07, .058, .046) if coat else (.075, .082, .062, .05, .043)
+        T([(q * .1, 1.365, 0), (q * .19, 1.375, 0), tuple((sh + el) / 2), tuple(el), tuple(hd)], r)
+        T([tuple(hd), tuple(hd + (hd - el) * .28)], [.045, .025], n=5)
+        hands.append(hd)
+    if prop == 'rifle':
+        a, b = hands[0], hands[1]; d = (b - a) / (np.linalg.norm(b - a) + 1e-9)
+        T([tuple(a - d * .42), tuple(a - d * .12)], [.05, .035], BRONZE_D, 4, .5); T([tuple(a - d * .12), tuple(b + d * .5)], [.028, .016], BRONZE_D, 5)
+    if prop == 'flag':
+        h = hands[1]; p0, p1 = h + np.array((0, -.75, .02)), h + np.array((.05, 1.0, -.1))
+        T([tuple(p0), tuple(p1)], [.022, .018], BRONZE_D, 5)
+        n = 6; top = p1 - np.array((0, .03, 0)); W2 = lambda i, v: W(tuple(top + np.array((1.0 * i / n, -.68 * v - .1 * (i / n) ** 1.5, .07 * math.sin(i * 1.5)))))
+        for i in range(n):
+            q = [W2(i, 0), W2(i + 1, 0), W2(i + 1, 1), W2(i, 1)]
+            for h_ in ((0, 0, 1), (0, 0, -1)):
+                br.poly([(a, b, c_ + h_[2] * .015) for a, b, c_ in q], BRONZE, h_, smooth=True)
+    if prop == 'book': T([tuple(hands[0] + np.array((.02, -.02, .03))), tuple(hands[0] + np.array((.02, .2, .06)))], [.1, .1], BRONZE_D, 4, .35)
+
+
+def groups(br):
+    y = Y0 + .16 + 1.45
+    for s in (-1, 1):
+        cx = s * 22.4
+        br.box(cx - 3.7, cx + 3.7, y, y + .16, -16.65, -14.2, BRONZE_D)
+    y += .16
+    # left as one faces the tower (+X): patriots
+    X = 22.4
+    figure(br, X, y, -15.7, 1.85, 'coat', 0, .08, .22, ((.3, .0, .4), (.3, .5, .1)), 'flag')
+    figure(br, X + 1.35, y, -15.3, 1.72, 'woman', -.2, .03, .1, ((.25, .45, .2), (.3, -.35, .2)))
+    figure(br, X - 1.4, y, -15.3, 1.76, 'coat', .25, .04, .16, ((.2, -.15, .4), (.3, -.45, .1)), 'book')
+    figure(br, X + 2.6, y, -14.95, 1.74, 'coat', -.35, .02, .14, ((.35, -.5, .05), (.12, -.1, .35)))
+    figure(br, X - 2.65, y, -14.95, 1.72, 'coat', .4, .05, .18, ((.35, .4, .15), (.3, -.45, .1)))
+    # right: soldiers
+    X = -22.4
+    figure(br, X, y, -15.75, 1.85, 'soldier', .1, .12, .3, ((.32, .5, .15), (.34, -.45, .2)))
+    figure(br, X + 1.4, y, -15.3, 1.74, 'soldier', -.25, .1, .24, ((.02, -.4, .3), (.12, -.1, .42)), 'rifle')
+    figure(br, X - 1.4, y, -15.3, 1.76, 'soldier', .25, .1, .24, ((.05, -.42, .28), (.14, -.12, .42)), 'rifle')
+    figure(br, X + 2.7, y, -14.95, 1.72, 'soldier', -.4, .04, .16, ((.1, -.38, .3), (.02, -.02, .36)), 'rifle')
+    figure(br, X - 2.7, y, -14.95, 1.72, 'soldier', .4, .04, .16, ((.33, -.45, .1), (.3, -.2, .35)))
+
+
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    white    = BucketBuilder("Granite_White",      roughness=0.74, metallic=0.04)
-    plinth   = BucketBuilder("Granite_Plinth",     roughness=0.84, metallic=0.03)
-    bronze   = BucketBuilder("Bronze_Memorial",    roughness=0.32, metallic=0.78)
-    em_up    = BucketBuilder("Night_Glow_Uplight", roughness=0.30, metallic=0.06,
-                             emissive_rgb=(1.00, 0.94, 0.80), emissive_strength=1.28)
-    em_flame = BucketBuilder("Night_Glow_Flame",   roughness=0.22, metallic=0.10,
-                             emissive_rgb=(1.00, 0.60, 0.20), emissive_strength=2.15)
-
-    build_plaza_and_plinth(white, plinth, bronze, em_flame)
-    build_ceremonial_altar(white, plinth, bronze, em_flame)
-    build_memorial_tower(white, plinth, bronze, em_up)
-    build_memorial_colonnade(white, plinth, bronze, em_up)
-
-    objs = [b.to_object() for b in (white, plinth, bronze, em_up, em_flame)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[hyeonchungtap] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[hyeonchungtap] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+    img = granite()
+    st = Part('Granite_White', .78, 0., True)
+    pl = Part('Granite_Plinth', .84, 0., True)
+    br = Part('Bronze_Memorial', .55, .45)
+    up = Part('Night_Glow_Uplight', .6, 0., glow=(1., .94, .8), power=1.1)
+    fl = Part('Night_Glow_Flame', .4, 0., glow=(1., .6, .2), power=2.15)
+    terraces(st, pl, br, fl); tower(st, pl, br, up); altar(st, pl, br, fl); walls(st, pl, br, up); groups(br)
+    print('[hyeonchungtap]', sum(p.emit(img) for p in (st, pl, br, up, fl)), 'triangles')
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_yup=True, export_apply=True, export_normals=True,
+                              export_materials='EXPORT', export_texcoords=True, export_image_format='JPEG', export_jpeg_quality=85,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    export_hero(build, 'hyeonchungtap')

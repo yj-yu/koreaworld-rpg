@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    127.1772468,
-    37.7522524
+    127.1772087,
+    37.7522814
   ],
-  "notes": "Original Blender model of the T-shaped ritual hall and the red gate. Position, outline and direction of the hall from Overture Maps (ODbL). The three bay hall with a two bay porch follows the Academy of Korean Studies (https://encykorea.aks.ac.kr/Article/E0005099), which also describes the two tomb mounds on separate ridges; the mounds and stele pavilion are not modelled because their exact places are not in the map data. Heights, gable roofs, timber sizes and gate distance are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_tomb_namyangju_gwangneung.py with vertex colours only, no copied imagery, lettering or logos."
+  "notes": "Original Blender model of the precinct: ritual hall, a small house, the red gate and both walled courts, the king's on the west ridge and the queen's on the east ridge. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. Mounds with a railing and no screen slabs, the V shaped layout and the three bay hall with a two bay porch follow https://encykorea.aks.ac.kr/Article/E0005099. Trees hide the stele house in the picture, so it is left out. The distance of the red gate is an estimate. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_namyangju_gwangneung.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
 }

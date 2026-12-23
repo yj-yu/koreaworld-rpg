@@ -166,7 +166,7 @@ assert.equal(catalog.catalog, 'reusable-kr-public-civic-halls');
 assert.equal(catalog.batch, 'reusable-kr-public-civic-halls');
 assert.equal(catalog.testFile, 'tests/reusable-kr-public-civic-halls.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'public-civic-halls.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 18, `public-civic-halls.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 14, `public-civic-halls.json: expected 14 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -282,9 +282,9 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts.convention, 8, `expected 8 regional convention centers, got ${variantCounts.convention}`);
-assert.equal(variantCounts.court, 6, `expected 6 regional district courts, got ${variantCounts.court}`);
-assert.equal(variantCounts.post, 4, `expected 4 regional central post offices, got ${variantCounts.post}`);
+assert.equal(variantCounts.convention, 6, `expected 6 regional convention centers, got ${variantCounts.convention}`);
+assert.equal(variantCounts.court, 5, `expected 5 regional district courts, got ${variantCounts.court}`);
+assert.equal(variantCounts.post, 3, `expected 3 regional central post offices, got ${variantCounts.post}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

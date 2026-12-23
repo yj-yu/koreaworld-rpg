@@ -1,0 +1,19 @@
+{
+  "id": "gapyeong-petite-france",
+  "kind": "landmark",
+  "name": "Petite France (가평 쁘띠프랑스)",
+  "files": [
+    "models/heroes/gapyeong-petite-france.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4906,
+    37.715
+  ],
+  "notes": "Original Blender model of twenty houses on the slope above Cheongpyeong Lake. House positions and footprints follow the building outlines of the national map used by the game, floor levels follow its terrain model. A visitor review (https://hello-world-log.com/gapyeong-petite-france-review/) describes pastel yellow, pink and light green houses with orange tiled roofs climbing the hill and a yellow model of an iron lattice tower in the middle of the village. The satellite picture (Esri World Imagery, viewed only) adds six houses of the northern row, the plain gabled house by the road and the round pleated canopy with the small stage; the tower model does not show there, so its place is a guess. The satellite picture (Esri World Imagery, viewed only) adds six houses of the northern row, the plain gabled house by the road and the round pleated canopy with the small stage; the tower model does not show there, so its place is a guess. Which house has which colour, roof forms, storeys, windows, shutters, timber frames, doors, the exact place and size of the tower model, the small square and lighting are estimates. No sign, character or statue is included."
+}

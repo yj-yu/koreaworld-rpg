@@ -1,0 +1,19 @@
+{
+  "id": "county-haenam-hall",
+  "kind": "landmark",
+  "name": "Haenam County Office (해남군청)",
+  "files": [
+    "models/heroes/county-haenam-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.599546,
+    34.573893
+  ],
+  "notes": "Haenam County Hall: one basement and seven storeys, 18,597 m2, designed by Haema Architects, built June 2019 to September 2021 (https://www.wikitree.co.kr/articles/1010598). The same article describes Haenamnu, a structure that restores the Haenam town wall and joins the entrance, and stairs from a citizens' plaza to the building; https://www.wikitree.co.kr/articles/670864 gives a five-storey council building and the restored outer wall. The plan follows the mapped OpenStreetMap/Overture outline (70 m bar with a bent west wing and two rear cores). Estimated: facade pattern and colours, storey heights, which wing is the council, the size, position and joinery of Haenamnu, the deck, stairs, lamps and all signs. No photograph could be compared."
+}

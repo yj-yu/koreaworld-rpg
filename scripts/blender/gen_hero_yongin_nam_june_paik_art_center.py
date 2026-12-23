@@ -1,10 +1,11 @@
 """Nam June Paik Art Center, Yongin.
 
 Run build-bespoke.mjs yongin-nam-june-paik-art-center. Metres, +X east,
-Blender +Y north toward the road. The plan is the mapped outline: a straight
-bar whose south side swells into a round lobe, like a grand piano. Dark
+Blender +Y north toward the road. The plan follows satellite pictures: a bar
+with a gently waved north side whose south side swells into a round lobe, like
+a grand piano, under one white roof with plant at its west end. Dark
 reflective and printed glass hangs in several layers in front of the walls.
-Height, pane module, print pattern, entrance and roof are estimates.
+Height, pane module, print pattern and entrance are estimates.
 """
 from math import hypot, pi, sin
 from pathlib import Path
@@ -14,15 +15,16 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_gangneung_skybay import Bay, Finish, bays, rect, solid
+from gen_hero_gangneung_skybay import Bay, Finish, bays, solid
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/yongin-nam-june-paik-art-center.glb'
 BASE, TOP = -4, 14.2
-CORNERS = [(36.8, 10.2), (-37.4, 28.9), (-41.5, 13.9)]
-SWELL = [(-8.6, 6.8), (-4.7, 3.7), (-1.9, -.6), (-.5, -6.9), (-.5, -15), (2.1, -24.1), (8.1, -29.3),
-         (17.8, -30.2), (26.1, -25.5), (30.4, -20.3), (33.8, -6.4)]
-INK = ['1f2b2e', '26363a', '2c3e41', '1b2528', '33474a', '22333a']
-EDGE, STEEL, CONCRETE = '5d7472', '8b9393', '9b9b96'
+EAST, SOUTHWEST = (36.4, 3.9), (-38.3, 8.3)
+NORTH = [EAST, (25, 6.9), (13.3, 10), (3.3, 12.6), (-6.7, 13.9), (-15, 15.4), (-25, 18.4), (-35.2, 21.1)]
+SWELL = [(-25, 5.4), (-14.2, 2.5), (-7.5, .8), (-3.3, -2.1), (-.4, -6.7), (.8, -13.3), (2.1, -21.7), (4.6, -26.7),
+         (8.3, -29.4), (13.3, -30.4), (19.2, -29.2), (25, -25.4), (29.6, -19.6), (32.1, -12.5), (34.2, -4.2), EAST]
+INK = ['26343a', '2b3b41', '30424a', '29383d', '35484f', '2c3d45']
+EDGE, STEEL = '5d7472', '8b9393'
 TIERS = [(.55, 4.75), (4.85, 9.35), (9.45, TOP)]
 ENTRY = (-17, -4)
 rng = Random(1932)
@@ -55,15 +57,14 @@ def walk(line, step):
 
 
 def plan():
-    a, b, c = CORNERS
-    curve = spline(SWELL)
-    return (walk([a, b], 1.9)[:-1] + walk([b, c], 1.9)[:-1] + walk([c, SWELL[0]], 1.9)[:-1]
-            + walk(curve, 1.9)[:-1] + walk([SWELL[-1], a], 1.9)[:-1])
+    north, swell = spline(NORTH), spline(SWELL)
+    return (walk(north, 1.9)[:-1] + walk([NORTH[-1], SOUTHWEST], 1.9)[:-1]
+            + walk([SOUTHWEST]+swell, 1.9)[:-1])
 
 
 def entry(bay):
     x, y = bay.at(bay.width/2, 0)[:2]
-    return ENTRY[0] < x < ENTRY[1] and y > 15
+    return ENTRY[0] < x < ENTRY[1] and y > 11
 
 
 def skin(shape):
@@ -79,7 +80,7 @@ def skin(shape):
             # Rooms behind the glass glow through the thin layer only.
             thin = wave < -.35
             lit = thin and rng.random() < .62
-            bay.panel(lamp if lit else glass, '55645f' if lit else '182022', 0, w, lo-.1, hi+.05)
+            bay.panel(lamp if lit else glass, '3c4c51' if lit else '1f2a2e', 0, w, lo-.1, hi+.05)
             layers = 1 if thin else 2 if wave < .7 else 3
             depth = .2
             for k in range(layers):
@@ -89,7 +90,7 @@ def skin(shape):
                     # Clear strip between two printed strips.
                     a, b = lo, lo+(hi-lo)*.38
                 c = rng.choice(INK)
-                top = c if k else '3f5557'
+                top = '40545b' if k else '536a73'
                 bay.panel(glass, [c, c, top, top], .04, w-.08, a, b, depth)
                 for u in (.04, w-.04):
                     p, q = bay.at(u, 0, 0)[:2], bay.at(u, 0, depth)[:2]
@@ -148,29 +149,40 @@ def entrance(shape):
 
 
 def roof(shape):
-    frame.face('6d716d', [(*p, TOP+.1) for p in shape])
+    frame.face('cfd2ce', [(*p, TOP+.1) for p in shape])
     for bay in bays(shape):
         bay.panel(frame, '39474a', 0, bay.width, TOP+.1, TOP+.55, -.35)
         a, b = bay.at(0, 0, -.35)[:2], bay.at(bay.width, 0, -.35)[:2]
         frame.wall(b, a, TOP+.1, TOP+.55, '4b5455', '586262')
         frame.face('4e5b5c', [bay.at(0, TOP+.55), bay.at(bay.width, TOP+.55), (*b, TOP+.55), (*a, TOP+.55)])
-    # Gravel beds, gallery rooflights and plant follow the long bar.
-    ux, uy = -.9697, .2443
-    def slab(mat, c, along, back, w, d, lo, hi):
-        ox, oy = 36.8+ux*along-uy*back, 10.2+uy*along+ux*back
-        pts = [(ox+ux*s*w/2-uy*t*d/2, oy+uy*s*w/2+ux*t*d/2) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        solid(mat, c, pts, lo, hi)
-        return pts
+    # Plant on a low frame at the west end, then a few vents and hatches.
+    ux, uy = .966, -.258
+
+    def unit(c, x, y, w, d, lo, hi):
+        pts = [(x+ux*s*w/2-uy*t*d/2, y+uy*s*w/2+ux*t*d/2) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        solid(frame, c, pts, TOP+lo, TOP+hi)
+    unit('8a9190', -26, 14.4, 8.6, 6.4, .3, .42)
+    for x, y, w, d, h, c in ((-26.4, 16.6, 2.4, 1.8, 2, 'b6bbb9'), (-23.4, 15.2, 1.3, 3, 1.7, '9aa1a1'), (-28.8, 13.6, 1.6, 2.2, 1.6, 'a9afad'),
+                             (-26.6, 13, 2, 1.4, 1.3, 'c1c5c2'), (-31.2, 10.6, 2.6, 1.4, 1.2, '868d8d'), (-24.6, 17.6, 4.2, .5, 1.2, '8f9797'),
+                             (-12, 9.2, 1.6, 1, 1.1, '7b8283'), (6.3, 6.4, .9, 1.5, 1.2, '7f8686'), (25.4, 1.2, .7, 3, .9, '868d8d'),
+                             (25.6, -1.6, 1.3, 1.1, 1, 'd9dad6'), (16.4, -.6, 1.4, 1.2, .8, 'e0e1dd'), (11.6, -16.2, 1.5, 1, .8, 'e0e1dd'),
+                             (20, -18, 1.2, .8, .7, '8d9493'), (24.6, -20.6, .9, .9, .7, '8d9493')):
+        unit(c, x, y, w, d, .1, h)
+        unit('5f6869', x, y, w*.7, d*.7, h, h+.12)
     for i in range(6):
-        slab(frame, STEEL, 15+i*10, 7.6, 6.4, 3.4, TOP+.1, TOP+.75)
-        slab(lamp if i % 2 else glass, '8fa6a6', 15+i*10, 7.6, 5.8, 2.8, TOP+.75, TOP+.95)
-    for i, (x, y) in enumerate(((13, -21), (20, -21), (10, -12), (18, -12), (26, -12))):
-        frame.box(STEEL, x, y, 4.4, 4.4, TOP+.1, TOP+.75)
-        (glass if i % 2 else lamp).box('8fa6a6', x, y, 3.8, 3.8, TOP+.75, TOP+.95)
-    frame.box('7d8483', 20, 0, 12, 7, TOP+.1, TOP+2.2)
-    for k in range(5):
-        frame.box('626a6a', 20, 0, 12.2, 7.2, TOP+.4+.36*k, TOP+.52+.36*k)
-    frame.box(CONCRETE, 5, 4, 5, 4, TOP+.1, TOP+2.1)
+        unit('6f7777', -30+i*1.7, 14.6-i*.45, .14, .14, .1, 1.5)
+    unit('a9ada9', -18.6, 11.8, 7, .3, .1, .4)
+    # Welded seams of the white membrane.
+    for i in range(24):
+        x = -34+i*3
+        edge = [p for p in zip(shape, shape[1:]+shape[:1])]
+        ys = []
+        for a, b in edge:
+            if (a[0] < x) != (b[0] < x):
+                ys.append(a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]))
+        if len(ys) == 2:
+            lo, hi = min(ys)+.5, max(ys)-.5
+            frame.face('bcc0bc', [(x, lo, TOP+.115), (x+.07, lo, TOP+.115), (x+.07, hi, TOP+.115), (x, hi, TOP+.115)])
 
 
 def build():

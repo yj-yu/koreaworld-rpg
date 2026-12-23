@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judge, lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, repeatTests, settled, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
+import { admit, assemble, blame, failedTests, left, missing, nextTrials, onward, publishing, rank, repeatTests, settled, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -129,7 +129,8 @@ assert.deepEqual(left([{ number: 1 }, { number: 2 }], [{ number: 1 }, { number: 
 assert.deepEqual(left([{ number: 1 }], [{ number: 1 }]), []);
 const jobs1 = [{ id: 1, name: 'checks (tests-1)', conclusion: 'failure' }, { id: 2, name: 'checks (ui)', conclusion: 'success' }, { id: 3, name: 'verify', conclusion: 'failure' }];
 assert.deepEqual(failedTests(jobs1, () => 'z Failed tests: tests/a.mjs, tests/b-c.mjs\n'), ['tests/a.mjs', 'tests/b-c.mjs']);
-assert.equal(failedTests([...jobs1, { id: 4, name: 'checks (render)', conclusion: 'failure' }], id => id === 1 ? 'Failed tests: tests/a.mjs\n' : 'too many draw calls'), null);
+assert.deepEqual(failedTests([...jobs1, { id: 4, name: 'checks (render)', conclusion: 'failure' }], id => id === 1 ? 'Failed tests: tests/a.mjs\n' : 'too many draw calls'), ['tests/a.mjs'], 'a named test counts beside a failure without a name');
+assert.equal(failedTests([{ id: 4, name: 'checks (render)', conclusion: 'failure' }], () => 'too many draw calls'), null);
 assert.deepEqual(failedTests(jobs1, () => 'Failed tests: tests/a.mjs --webgpu\n'), ['tests/a.mjs --webgpu'], 'only the mode that failed runs again');
 assert.equal(failedTests(jobs1, () => 'Failed tests: tests/a.mjs; rm x\n'), null);
 
@@ -188,6 +189,16 @@ try {
   assert.equal(at(meta), '{"version":1,"meta":[{"id":"a","y":-0},{"id":"b","r":1},{"id":"c"}]}', 'both entries, digits as written');
   for (const [file, text] of Object.entries(made(['a', 'b'], 2, 'bb', 'by hand')))
     assert.equal(at(file), file.endsWith('atlas.js') ? sheet(['a', 'b'], 2, 'new') : text, file + ' is the first PR\'s, with what the others wrote by hand');
+
+  // Main moved under a group that passed: it rides on from the new main at once, and only when nobody aboard conflicts.
+  const d1 = branch(5, { 'x.md': '1' }), d2 = branch(6, { 'y.md': '1' }), docs = assemble(old, [d1, d2]);
+  git('checkout', '-q', '--detach', old);
+  const moved = commit({ 'z.md': '1' }), clash = commit({ 'y.md': '2' });
+  const next = onward({ ...docs, base: old }, moved);
+  assert.deepEqual([next.base, next.aboard.map(p => p.number), next.only.done], [moved, [5, 6], true]);
+  assert.equal(git('rev-parse', next.tip + '~2'), moved);
+  assert.equal(onward({ ...docs, base: old }, clash), undefined, 'a conflict waits for the next train');
+  assert.equal(onward({ ...docs, base: old }, old), undefined, 'somebody was withdrawn, main is the same');
 } finally {
   process.chdir(start);
   rmSync(dir, { recursive: true, force: true });

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { winterParts, conePoint, hueOf, lawnDry, isGrass, inTurf, STRAW } from '../public/props-ext/plaza-season.js';
+import { winterParts, conePoint, hueOf, lawnDry, isGrass, isMound, isTomb, inTurf, STRAW } from '../public/props-ext/plaza-season.js';
 
 // 색 분류: 꽃, 붉은 잎, 연두 잎은 잡고 솔잎, 목재, 화강석은 건드리지 않는다 (선형 0~255, gen_city_plazas.py 팔레트)
 assert.equal(hueOf(0x86, 0x0d, 0x1a), 'f'); assert.equal(hueOf(0xbe, 0x6f, 0x0d), 'f'); assert.equal(hueOf(0xde, 0xde, 0xce), 'f'); assert.equal(hueOf(0x52, 0x1a, 0x6f), 'f');
@@ -56,6 +56,9 @@ const field = async (f, pick) => {
 const gw = await field('gwanghwamun-square', (c, n) => isGrass(c[0], c[1], c[2], n[1])), dd = await field('ddp', (c, n, u, m) => m === 'DDP_Structure' && inTurf(u[1], c[0], c[1], c[2]));
 assert.ok(gw.n > 500 && gw.n < gw.all / 8, 'gwanghwamun lawn ' + JSON.stringify(gw)); assert.ok(dd.n > 1000 && dd.n < dd.all / 8, 'ddp roof ' + JSON.stringify(dd));
 assert.ok(!isGrass(.03, .09, .04, 1) && !isGrass(.16, .27, .07, 0) && !isGrass(.5, .5, .45, 1), 'pines, shrub sides and stone stay'); assert.ok(!inTurf(.8, .2, .19, .3) && !inTurf(.5) && inTurf(.8, .7, .7, .7), 'painted beams stay');
+
+const tomb = await field('tomb-namyangju-gwangneung', c => isMound(c[0], c[1], c[2]));
+assert.ok(tomb.n > 500 && tomb.n < tomb.all / 4 && isTomb('lm-near-tomb-namyangju-gwangneung') && !isTomb('lm-near-ddp') && !isMound(.1, .2, .12), 'royal tomb turf ' + JSON.stringify(tomb));
 
 const src = fs.readFileSync('public/props-ext/plaza-season.js', 'utf8'), ext = fs.readFileSync('public/props-ext/sign-extras.js', 'utf8');
 assert.ok(src.includes("import { bareAt, foliageAt } from '../lib/tree-season.js'") && src.includes('s.on === season') && ext.includes("import('./plaza-season.js')") && ext.includes('pzs?.dispose()'), 'season rule and wiring');

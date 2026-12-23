@@ -35,6 +35,27 @@ function rig({ ext = true, gl = null } = {}) {
 let n = 0;
 const test = async (name, fn) => { skew = 0; await fn(); n++; console.log('[PASS]', name); };
 
+await test('ordinary, shadow and proven vehicle draws preserve the renderer and all six arguments', () => {
+  const scene = new THREE.Scene(), camera = new THREE.Camera(), geo = {}, group = {}, obj = { visible: true };
+  const surface = {}, car = { plain: {} }, program = {}, draws = [];
+  const gl = { ANY_SAMPLES_PASSED: 1, createQuery: () => ({}), deleteQuery() {}, beginQuery() {}, endQuery() {}, getQueryParameter: () => true };
+  const renderer = {
+    getContext: () => gl, properties: { get: () => ({ currentProgram: program }) },
+    renderBufferDirect(...args) { assert.equal(this, renderer); draws.push(args); },
+  };
+  const zh = createZeroHitch({ renderer, scene, camera });
+  const draw = (sc, mat) => renderer.renderBufferDirect(camera, sc, geo, mat, obj, group);
+  draw(scene, surface); draw(null, surface);
+  draw(scene, car); draw(scene, car); draw(scene, car);
+  const materials = [surface, surface, car.plain, car, car, car];
+  assert.equal(draws.length, materials.length);
+  for (const [i, mat] of materials.entries()) {
+    assert.equal(draws[i].length, 6);
+    [camera, i === 1 ? null : scene, geo, mat, obj, group].forEach((v, j) => assert.equal(draws[i][j], v));
+  }
+  zh.dispose();
+});
+
 // A reflection must neither promote an unseen avatar nor force a new reflection
 // shader to block just because the same mesh was already drawn on screen.
 await test('a reflection does not mark a mesh as seen in the main view', () => {

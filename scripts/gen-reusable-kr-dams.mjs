@@ -1054,18 +1054,6 @@ const DAM_SITES = [
     scale: 1.00,
   },
   {
-    id: 'dam-juam',
-    variant: 'observatory',
-    name: '주암댐 물문화관',
-    enName: 'Juam Dam Water Culture Hall',
-    gu: '전남 순천시',
-    enGu: 'Suncheon, Jeonnam',
-    lat: 35.0609,
-    lon: 127.2413,
-    ry: 1.72,
-    scale: 0.98,
-  },
-  {
     id: 'dam-yongdam',
     variant: 'observatory',
     name: '용담댐 물문화관',

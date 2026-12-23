@@ -35,6 +35,30 @@ assert.ok(Math.abs(st.pos.z) >= 0.92 + 0.35 || Math.abs(st.pos.x - 3) >= 2.3, `w
 st.pos.x = NaN; st.onWalk(person, false);
 assert.ok(Number.isFinite(st.pos.x), 'NaN guard must restore position');
 assert.ok(cj.obstacles.length >= 1, 'streetlight obstacle indexed');
+// A new group of instanced props arrives after the first scan. Only shape-based classifications need vertex data.
+{
+  const fixtures = new THREE.Group(), observed = [];
+  const add = (parentName, name, size, tag, shape, lambert = false) => {
+    const group = new THREE.Group(); group.name = parentName; fixtures.add(group);
+    const g = new THREE.BoxGeometry(...size);
+    const obj = new THREE.InstancedMesh(g, lambert ? new THREE.MeshLambertMaterial() : new THREE.MeshBasicMaterial(), 1);
+    obj.name = name;
+    if (!shape) g.computeBoundingBox = () => assert.fail('unnecessary vertex read for ' + name);
+    obj.setMatrixAt(0, new THREE.Matrix4().makeTranslation(35, 0, 35));
+    group.add(obj); observed.push([obj, tag]);
+  };
+  add('chunk-streamer', '', [.3, 1, .3], 3, true);
+  add('chunk-streamer', 'wall', [.3, 1, .3], 0, false);
+  add('seoul-metro-network', 'entry', [4, 3, 6], 4, true);
+  add('seoul-metro-network', 'wayfinding', [.4, 9, .4], 5, true);
+  add('', '', [.4, 17, .4], 1, true, true);
+  add('', '', [.4, 17, .4], 0, false);
+  add('', 'bus-stops', [4, 4, 2], 2, false);
+  add('', 'traffic-light-poles', [.4, 9, .4], 1, false);
+  scene.add(fixtures); st.pos.set(16, 0, 5); cj.update(.5);
+  for (const [o, tag] of observed) assert.equal(o.userData.cjK, tag, o.parent.name + '/' + o.name);
+  scene.remove(fixtures);
+}
 // 주차된 차는 행인이 돌아가는 물체다 (거리 사실감 19차): 차 몸 안으로 걸어 들어가지 않고, 플레이어 밀어내기(pushProps 기본)는 그대로다
 {
   const m = new Float64Array(14); m[4] = 20; m[6] = 20; m[7] = 0; m[8] = 1; m[9] = 0;

@@ -1,646 +1,542 @@
 """
-scripts/blender/gen_a52_bongeunsa.py -- Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
+scripts/blender/gen_a52_bongeunsa.py (MIT License)
 
-A52 Gangnam-gu Samseong-dong Bongeunsa Temple: Daeungjeon Main Hall & 23 m Mireukdaebul (Great Maitreya Buddha)
-(강남구 봉은사로 531 봉은사 대웅전 및 미륵대불, 37.51570, 127.05732, ry = +0.458 rad, demY = 39.86 m)
-Zero-JS GLB Hero Asset (`public/models/heroes/bongeunsa.glb`) loaded via A25 GLTFLoader (`+0 B JS`),
-paired with `farShapes["bongeunsa"]` in `public/data/landmarks-meta.json` (`far: true`, `+0` DC).
+Bongeunsa landmark set (봉은사, Samseong-dong): Daeungjeon with the court pagoda, and the 23 m Mireuk Daebul.
+Zero-JS hero GLB public/models/heroes/bongeunsa.glb, local frame rotated by ry = 0.458 (+Z looks SSE to COEX).
+The other halls of the temple are palace-bongeunsa.glb (gen_palaces.py) and are not touched here.
 
-Layout (local Three.js frame rotated by ry = +0.458 rad matching exact Bongeunsa hillside axis, +Z faces SSE toward COEX):
-  - Replaces generic boxes c_13_11 #100 (Daeungjeon) & c_14_11 #18 (Mireukdaebul) while staying strictly clear
-    of surrounding temple halls (#96, #97, #105, #108, #3, #5, #11).
-  - Daeungjeon Main Hall at (lx = -4.4, lz = +12.6): elevated granite Woldae terrace (-4.0 m hillside retaining
-    skirt), ceremonial stone stairs, 5-bay x 3-bay crimson Baeheullim wooden colonnade, warm Changhoji lattice
-    doors, golden Hyeonpan signboard, Dancheong Dapo brackets, and concave curved dark-charcoal Paljak giwa roof.
-  - Front Courtyard 3-Story Granite Stone Pagoda (Samcheung Seoktap) & flanking stone lanterns at (lx = -4.4, lz = +29.0).
-  - 23 m Mireukdaebul (Great Granite Maitreya Buddha) at (lx = +9.2, lz = -15.8): tiered granite prayer plaza
-    (-4.0 m retaining skirt), double-ring sculpted Lotus Pedestal (Yeonhwadae), towering draped granite Buddha
-    with hands in chest mudra and Bongeunsa's iconic flat square Bogwan canopy crown, twin stone lanterns,
-    brass incense burner, and warm Buddhist lotus lantern strings + uplighting at night.
+Sources: the standing Maitreya is about 23 m tall and overlooks the precinct (bizhankook.com 21924); most halls
+burned in 1939 and were rebuilt later, only Panjeon survived (en.wikipedia.org Bongeunsa); the main hall is
+Daeungjeon, so its board reads 大雄殿. Positions, footprints and heights follow the previous model and
+the colliders in landmarks-meta.json.
+Estimates, not measured: bay count (5 x 3), member sizes, bracket sets, roof curve, the pagoda's proportions, the
+statue's modelling (robe folds, hands, square canopy hat), the pedestal, and the walled court with two short
+galleries around the statue, which stands in for the real surroundings.
 
-6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
-  1. Granite_Terrace_Buddha     (roughness 0.78, metallic 0.04, non-emissive)
-  2. Giwa_Curved_Roof           (roughness 0.68, metallic 0.08, non-emissive)
-  3. Crimson_Timber_Columns     (roughness 0.62, metallic 0.04, non-emissive)
-  4. Dancheong_Eaves_Brackets   (roughness 0.58, metallic 0.05, non-emissive)
-  5. Gilt_Bronze_Accents        (roughness 0.30, metallic 0.85, non-emissive)
-  6. Night_Glow_Temple_Lanterns (roughness 0.24, metallic 0.05, warm lantern, door & Buddha uplights)
+Five meshes: Granite_Terrace_Buddha (vertex colours), Palace_Atlas and Palace_Giwa (shared pictures tex/palace-*.jpg,
+referenced by uri), Gilt_Bronze_Accents, Night_Glow_Temple_Lanterns.
 
-Usage:
-  /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a52_bongeunsa.py
+Usage: python scripts/blender/gen_a52_bongeunsa.py [-- out.glb]   (bpy as a module or blender --python)
 """
+import json
 import math
 import os
+import struct
+import sys
+
 import bpy
-import bmesh
+import numpy as np
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
-os.makedirs(OUT_DIR, exist_ok=True)
-OUT_GLB = os.path.join(OUT_DIR, "bongeunsa.glb")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_palaces as P
+from gen_hero_seoul_mosque import Bucket, Wall, bx, coursed, flat, lathe, moulding, paving, rect, rnd
+from hero_output import export_hero
 
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_rgb(h, shade=1.0):
-    r = ((h >> 16) & 255) / 255.0
-    g = ((h >> 8) & 255) / 255.0
-    b = (h & 255) / 255.0
-    return (
-        min(1.0, srgb_to_linear(r) * shade),
-        min(1.0, srgb_to_linear(g) * shade),
-        min(1.0, srgb_to_linear(b) * shade),
-    )
+G_SKIRT, G_MID, G_LIGHT, G_DARK = 0x7c786f, 0xa39e93, 0xb9b3a8, 0x8f8a81
+BUDDHA, BUDDHA_D = 0xc0bcb1, 0xa19d93
+TIMBER, TIMBER_D, JADE = 0x84392a, 0x532a20, 0x4d7a66
+RIDGE, GOLD, BRASS, PAPER = 0x565b60, 0xb8924a, 0x7d6338, 0xe4d9bd
+SKIRT_Y = -4.0
 
 
-def to_b(lx, ly, lz):
-    return (lx, -lz, ly)
+def stairs(S, x0, x1, z, y0, y1, n, run, foot, cheek=.36):
+    """Granite flight towards +z with sloping cheek stones (somaetdol)."""
+    F, h = Wall(0, z), (y1 - y0) / n
+    for i in range(1, n + 1):
+        y = y1 - h * i; d = run * (i - 1)
+        rect(S, F, x0, x1, y, y + h, G_MID, d, .9 + .1 * rnd(i, x0))
+        if i < n: S.face([F.p(x0, y, d), F.p(x1, y, d), F.p(x1, y, d + run), F.p(x0, y, d + run)], G_LIGHT, .95 + .08 * rnd(i, x1), (0, 1, 0))
+    d = run * (n - 1)
+    for a, b in ((x0 - cheek, x0), (x1, x1 + cheek)):
+        q = [(0, y1 + .04), (d * .92, y0 + .5), (d + .12, y0 + .32), (d + .12, foot)]
+        for (e, u), (f, v) in zip(q, q[1:]):
+            S.face([F.p(a, u, e), F.p(b, u, e), F.p(b, v, f), F.p(a, v, f)], G_LIGHT, 1, (0, 1, .4))
+        for x, s in ((a, -1), (b, 1)): S.face([F.p(x, foot, 0), *[F.p(x, v, e) for e, v in q]], G_DARK, 1, (s, 0, 0))
 
 
-# Curated Joseon Temple & Korean Granite Palette
-SKIRT_STONE     = 0x6b675f  # Deep -4.0 m hillside retaining stone skirt
-GRANITE_MAIN    = 0xdad5ca  # Korean pale granite Buddha & Woldae masonry
-GRANITE_LIGHT   = 0xe8e4da  # Sun-catching carved Buddha face, robe folds & pagoda eaves
-GRANITE_SHADOW  = 0xb8b2a6  # Recessed drapery creases, stone stair risers & plinth shadow
-GRANITE_DARK    = 0x8d887e  # Retaining wall mortar reveals
-
-GIWA_MAIN       = 0x35393f  # Authentic Joseon dark-charcoal clay roof tiles
-GIWA_RIDGE      = 0x4b515a  # Raised Yongmaru & hip ridges catching sky light
-GIWA_SHADOW     = 0x24272c  # Deep underside of curved Paljak eave overhang
-
-TIMBER_CRIMSON  = 0x8e3024  # Iconic Joseon temple crimson lacquered Baeheullim columns
-TIMBER_DARK     = 0x5c231a  # Shaded inner timber framing, lintels & veranda deck
-TIMBER_WALL     = 0xd6cab4  # Traditional white-ochre plastered temple wall panels
-TIMBER_DOOR     = 0x7e4d2e  # Carved wooden Kkot-salmun door frame
-
-DANCHEONG_JADE  = 0x2e7560  # Traditional emerald-jade Dancheong eaves & brackets
-DANCHEONG_TEAL  = 0x24584c  # Deep turquoise bracket soffit
-DANCHEONG_RED   = 0xb34332  # Vermilion Dancheong fascia & rafter accents
-DANCHEONG_OCHRE = 0xd4a448  # Golden ochre painted trim bands
-
-GOLD_MAIN       = 0xd4a53d  # Gilt temple signboard frame, Urna jewel & roof ornaments
-GOLD_BRONZE     = 0x9c7b38  # Burnished temple brass incense burner
-
-DAY_LANTERN_GL  = 0xeed9b0  # Warm lotus lanterns & Changhoji lattice paper by day
-DAY_UPLIGHT     = 0xdccaa4  # Recessed Buddha & eave uplight strips by day
-
-SKIRT_Y = -4.00
+def terrace(S, x0, x1, z0, z1, top, h=.62, w=1.9, slab=1.5):
+    X, Z, a, b = (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2
+    for F, r in ((Wall(X, z1), a), (Wall(X, z0, 180), a), (Wall(x1, Z, 90), b), (Wall(x0, Z, 270), b)):
+        coursed(S, F, -r, r, SKIRT_Y, -.35, 1.2, 4.2, G_SKIRT); coursed(S, F, -r, r, -.35, top - .24, h, w, G_MID)
+        moulding(S, F, -r - .12, r + .12, [(top - .24, 0), (top - .24, .12), (top - .03, .12), (top, .09), (top, 0)], G_LIGHT, ends=False)
+    paving(S, x0 - .1, x1 + .1, z0 - .1, z1 + .1, top, slab, G_LIGHT)
 
 
-class BucketBuilder:
-    def __init__(self, name, roughness, metallic, emissive_rgb=None, emissive_strength=0.0):
-        self.name = name
-        self.roughness = roughness
-        self.metallic = metallic
-        self.emissive_rgb = emissive_rgb
-        self.emissive_strength = emissive_strength
-        self.bm = bmesh.new()
-        self.vcols = {}
-
-    def _v(self, pt, rgba):
-        v = self.bm.verts.new(to_b(*pt))
-        self.vcols[v] = rgba
-        return v
-
-    def quad(self, p0, p1, p2, p3, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2, p3)]
-        try:
-            self.bm.faces.new(vs).smooth = smooth
-        except ValueError:
-            pass
-
-    def tri(self, p0, p1, p2, hex_c, shade=1.0, smooth=False):
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        vs = [self._v(p, rgba) for p in (p0, p1, p2)]
-        try:
-            self.bm.faces.new(vs).smooth = smooth
-        except ValueError:
-            pass
-
-    def box(self, cx, y0, cz, w, h, d, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        hx, hz = w * 0.5, d * 0.5
-        y1 = y0 + h
-        x0, x1, z0, z1 = cx - hx, cx + hx, cz - hz, cz + hz
-        c0 = hex_rgb(hex_c, shade * 0.92)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        b00 = self._v((x0, y0, z0), r0); b10 = self._v((x1, y0, z0), r0)
-        b11 = self._v((x1, y0, z1), r0); b01 = self._v((x0, y0, z1), r0)
-        t00 = self._v((x0, y1, z0), r1); t10 = self._v((x1, y1, z0), r1)
-        t11 = self._v((x1, y1, z1), r1); t01 = self._v((x0, y1, z1), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
-
-    def frustum_box(self, cx, y0, cz, w0, d0, w1, d1, h, hex_c, shade=1.0, cap_top=True, cap_bot=False):
-        y1 = y0 + h
-        hx0, hz0 = w0 * 0.5, d0 * 0.5
-        hx1, hz1 = w1 * 0.5, d1 * 0.5
-        c0 = hex_rgb(hex_c, shade * 0.92)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        b00 = self._v((cx - hx0, y0, cz - hz0), r0)
-        b10 = self._v((cx + hx0, y0, cz - hz0), r0)
-        b11 = self._v((cx + hx0, y0, cz + hz0), r0)
-        b01 = self._v((cx - hx0, y0, cz + hz0), r0)
-        t00 = self._v((cx - hx1, y1, cz - hz1), r1)
-        t10 = self._v((cx + hx1, y1, cz - hz1), r1)
-        t11 = self._v((cx + hx1, y1, cz + hz1), r1)
-        t01 = self._v((cx - hx1, y1, cz + hz1), r1)
-        faces = [
-            (b01, b11, t11, t01),
-            (b10, b00, t00, t10),
-            (b00, b01, t01, t00),
-            (b11, b10, t10, t11),
-        ]
-        if cap_top:
-            faces.append((t01, t11, t10, t00))
-        if cap_bot:
-            faces.append((b00, b10, b11, b01))
-        for vs in faces:
-            try:
-                self.bm.faces.new(vs).smooth = False
-            except ValueError:
-                pass
-
-    def cyl(self, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, hex_c, shade=1.0, cap_top=True, cap_bot=False, smooth=True, rot=0.0):
-        y1 = y0 + h
-        c0 = hex_rgb(hex_c, shade * 0.93)
-        c1 = hex_rgb(hex_c, shade * 1.05)
-        r0, r1 = (c0[0], c0[1], c0[2], 1.0), (c1[0], c1[1], c1[2], 1.0)
-        vb, vt = [], []
-        for i in range(segs):
-            a = rot + (i / segs) * math.tau
-            ca, sa = math.cos(a), math.sin(a)
-            vb.append(self._v((cx + ca * rx0, y0, cz + sa * rz0), r0))
-            vt.append(self._v((cx + ca * rx1, y1, cz + sa * rz1), r1))
-        for i in range(segs):
-            j = (i + 1) % segs
-            try:
-                self.bm.faces.new((vb[j], vb[i], vt[i], vt[j])).smooth = smooth
-            except ValueError:
-                pass
-        if cap_top and rx1 > 1e-4:
-            ct = self._v((cx, y1, cz), r1)
-            for i in range(segs):
-                j = (i + 1) % segs
-                try:
-                    self.bm.faces.new((ct, vt[j], vt[i])).smooth = False
-                except ValueError:
-                    pass
-        if cap_bot and rx0 > 1e-4:
-            cb = self._v((cx, y0, cz), r0)
-            for i in range(segs):
-                j = (i + 1) % segs
-                try:
-                    self.bm.faces.new((cb, vb[i], vb[j])).smooth = False
-                except ValueError:
-                    pass
-
-    def ellipsoid(self, cx, cy, cz, rx, ry, rz, segs, rings, hex_c, shade=1.0, smooth=True):
-        c_bot = hex_rgb(hex_c, shade * 0.86)
-        c_top = hex_rgb(hex_c, shade * 1.08)
-        v_bot = self._v((cx, cy - ry, cz), (*c_bot, 1.0))
-        v_top = self._v((cx, cy + ry, cz), (*c_top, 1.0))
-        grid = []
-        for r in range(1, rings):
-            phi = -math.pi * 0.5 + (r / rings) * math.pi
-            cp, sp = math.cos(phi), math.sin(phi)
-            sh = shade * (0.86 + 0.22 * (sp * 0.5 + 0.5))
-            c = hex_rgb(hex_c, sh)
-            rgba = (c[0], c[1], c[2], 1.0)
-            row = []
-            for s in range(segs):
-                th = (s / segs) * math.tau
-                row.append(self._v((cx + rx * cp * math.cos(th), cy + ry * sp, cz + rz * cp * math.sin(th)), rgba))
-            grid.append(row)
-        for s in range(segs):
-            sn = (s + 1) % segs
-            try:
-                self.bm.faces.new((v_bot, grid[0][s], grid[0][sn])).smooth = smooth
-                self.bm.faces.new((v_top, grid[-1][sn], grid[-1][s])).smooth = smooth
-            except ValueError:
-                pass
-        for r in range(len(grid) - 1):
-            for s in range(segs):
-                sn = (s + 1) % segs
-                try:
-                    self.bm.faces.new((grid[r][sn], grid[r][s], grid[r + 1][s], grid[r + 1][sn])).smooth = smooth
-                except ValueError:
-                    pass
-
-    def tube_path(self, pts, rad, segs, hex_c, shade=1.0, smooth=True):
-        n = len(pts)
-        if n < 2:
-            return
-        c = hex_rgb(hex_c, shade)
-        rgba = (c[0], c[1], c[2], 1.0)
-        rings_v = []
-        for i in range(n):
-            p = pts[i]
-            if i == 0:
-                tx, ty, tz = pts[1][0] - p[0], pts[1][1] - p[1], pts[1][2] - p[2]
-            elif i == n - 1:
-                tx, ty, tz = p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]
-            else:
-                tx, ty, tz = pts[i + 1][0] - pts[i - 1][0], pts[i + 1][1] - pts[i - 1][1], pts[i + 1][2] - pts[i - 1][2]
-            tl = math.hypot(tx, ty, tz) or 1.0
-            tx, ty, tz = tx / tl, ty / tl, tz / tl
-            ux, uy, uz = (0.0, 1.0, 0.0) if abs(ty) < 0.92 else (1.0, 0.0, 0.0)
-            sx = ty * uz - tz * uy
-            sy = tz * ux - tx * uz
-            sz = tx * uy - ty * ux
-            sl = math.hypot(sx, sy, sz) or 1.0
-            sx, sy, sz = sx / sl, sy / sl, sz / sl
-            bx = sy * tz - sz * ty
-            by = sz * tx - sx * tz
-            bz = sx * ty - sy * tx
-            r_here = rad[i] if isinstance(rad, (list, tuple)) else rad
-            ring = []
-            for k in range(segs):
-                a = (k / segs) * math.tau
-                ca, sa = math.cos(a), math.sin(a)
-                ring.append(self._v((p[0] + (sx * ca + bx * sa) * r_here,
-                                     p[1] + (sy * ca + by * sa) * r_here,
-                                     p[2] + (sz * ca + bz * sa) * r_here), rgba))
-            rings_v.append(ring)
-        for i in range(n - 1):
-            for k in range(segs):
-                kn = (k + 1) % segs
-                try:
-                    self.bm.faces.new((rings_v[i][k], rings_v[i][kn], rings_v[i + 1][kn], rings_v[i + 1][k])).smooth = smooth
-                except ValueError:
-                    pass
-
-    def to_object(self):
-        bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        color_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-        vert_cols = [None] * len(self.bm.verts)
-        self.bm.verts.ensure_lookup_table()
-        for idx, v in enumerate(self.bm.verts):
-            vert_cols[idx] = self.vcols.get(v, (1.0, 1.0, 1.0, 1.0))
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                vi = mesh.loops[li].vertex_index
-                color_attr.data[li].color = vert_cols[vi]
-        self.bm.free()
-
-        mat = bpy.data.materials.new(self.name)
-        mat.use_nodes = True
-        nt = mat.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        vcol = nt.nodes.new("ShaderNodeVertexColor")
-        vcol.layer_name = "Color"
-        bsdf.inputs["Roughness"].default_value = self.roughness
-        bsdf.inputs["Metallic"].default_value = self.metallic
-        if self.emissive_rgb and self.emissive_strength > 0.0:
-            bsdf.inputs["Emission Color"].default_value = (*self.emissive_rgb, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = self.emissive_strength
-        nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-        mesh.materials.append(mat)
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
-
-
-def build_paljak_roof(giwa, dancheong, gold, cx, y_eave, cz, hw, hd, ridge_hw, roof_h, lift_corner=1.15):
-    """
-    Authentic concave curved Korean Paljak (hip-and-gable) giwa roof with upturned corner eaves (Chunyeo),
-    curved Yongmaru main ridge with golden Chimi finials, hip ridges, and jade-green Dancheong soffit!
-    """
-    nx, nz = 8, 5
-    # Generate front (+Z) and back (-Z) concave curved roof slopes
-    for sz in (-1.0, 1.0):
-        grid = []
-        for iz in range(nz + 1):
-            v = iz / nz  # 0 at ridge, 1 at outer eave
-            row = []
-            # Width expands linearly from ridge_hw at v=0 to hw at v=1 (hipped corners!)
-            cur_hw = ridge_hw + (hw - ridge_hw) * (v ** 0.85)
-            # Concave catenary droop along slope
-            y_base = y_eave + roof_h * ((1.0 - v) ** 1.48)
-            z_pos = cz + sz * (hd * v)
-            for ix in range(nx + 1):
-                u = (ix / nx) * 2.0 - 1.0  # -1..+1
-                x_pos = cx + u * cur_hw
-                # Signature upturned Korean eave curl near corners (u -> +/-1, v -> 1)
-                corner_lift = lift_corner * (abs(u) ** 3.2) * (v ** 1.8) + 0.35 * (u * u) * (1.0 - v)
-                row.append((x_pos, y_base + corner_lift, z_pos))
-            grid.append(row)
-        for iz in range(nz):
-            for ix in range(nx):
-                p00 = grid[iz][ix]
-                p10 = grid[iz][ix + 1]
-                p11 = grid[iz + 1][ix + 1]
-                p01 = grid[iz + 1][ix]
-                col = GIWA_MAIN if (ix % 2 == 0) else 0x2c3036
-                sh = 1.03 - 0.06 * (iz / max(1, nz - 1))
-                if sz > 0:
-                    giwa.quad(p00, p01, p11, p10, col, sh, smooth=True)
-                    # Underside Dancheong eave soffit on outer 2 bands
-                    if iz >= nz - 2:
-                        dancheong.quad(
-                            (p00[0], p00[1] - 0.24, p00[2]),
-                            (p10[0], p10[1] - 0.24, p10[2]),
-                            (p11[0], p11[1] - 0.24, p11[2]),
-                            (p01[0], p01[1] - 0.24, p01[2]),
-                            DANCHEONG_JADE, 0.94,
-                        )
-                else:
-                    giwa.quad(p00, p10, p11, p01, col, sh, smooth=True)
-                    if iz >= nz - 2:
-                        dancheong.quad(
-                            (p00[0], p00[1] - 0.24, p00[2]),
-                            (p01[0], p01[1] - 0.24, p01[2]),
-                            (p11[0], p11[1] - 0.24, p11[2]),
-                            (p10[0], p10[1] - 0.24, p10[2]),
-                            DANCHEONG_JADE, 0.94,
-                        )
-        # Sculpted thick front/back eave fascia lip
-        for ix in range(nx):
-            pa, pb = grid[nz][ix], grid[nz][ix + 1]
-            pa_d = (pa[0], pa[1] - 0.30, pa[2])
-            pb_d = (pb[0], pb[1] - 0.30, pb[2])
-            if sz > 0:
-                giwa.quad(pa_d, pb_d, pb, pa, GIWA_RIDGE, 1.04)
-            else:
-                giwa.quad(pb_d, pa_d, pa, pb, GIWA_RIDGE, 1.00)
-
-    # Side hip slopes (+X and -X) + recessed Paljak triangular gable (Hapgak)
-    for sx in (-1.0, 1.0):
-        # Upper triangular Dancheong gable board (Hapgak) at x = cx + sx * ridge_hw
-        gx = cx + sx * (ridge_hw - 0.15)
-        y_top_g = y_eave + roof_h + 0.35
-        y_mid_g = y_eave + roof_h * 0.42
-        g_hd = hd * 0.48
-        if sx > 0:
-            dancheong.tri((gx, y_mid_g, cz + g_hd), (gx, y_mid_g, cz - g_hd), (gx, y_top_g, cz), DANCHEONG_RED, 1.02)
-            # Lower hip skirt sweeping from gable base out to side eave x = cx + sx * hw
-            giwa.quad((gx, y_mid_g, cz + g_hd), (cx + sx * hw, y_eave + lift_corner, cz + hd),
-                      (cx + sx * hw, y_eave + lift_corner, cz - hd), (gx, y_mid_g, cz - g_hd), GIWA_MAIN, 0.98)
-            # Side eave fascia
-            giwa.quad((cx + sx * hw, y_eave + lift_corner - 0.30, cz + hd),
-                      (cx + sx * hw, y_eave + lift_corner - 0.30, cz - hd),
-                      (cx + sx * hw, y_eave + lift_corner, cz - hd),
-                      (cx + sx * hw, y_eave + lift_corner, cz + hd), GIWA_RIDGE, 1.02)
-        else:
-            dancheong.tri((gx, y_mid_g, cz - g_hd), (gx, y_mid_g, cz + g_hd), (gx, y_top_g, cz), DANCHEONG_RED, 1.02)
-            giwa.quad((gx, y_mid_g, cz - g_hd), (cx + sx * hw, y_eave + lift_corner, cz - hd),
-                      (cx + sx * hw, y_eave + lift_corner, cz + hd), (gx, y_mid_g, cz + g_hd), GIWA_MAIN, 0.98)
-            giwa.quad((cx + sx * hw, y_eave + lift_corner - 0.30, cz - hd),
-                      (cx + sx * hw, y_eave + lift_corner - 0.30, cz + hd),
-                      (cx + sx * hw, y_eave + lift_corner, cz + hd),
-                      (cx + sx * hw, y_eave + lift_corner, cz - hd), GIWA_RIDGE, 1.02)
-
-    # Raised curved main ridge (Yongmaru) + golden Chimi ridge finials
-    ridge_pts = []
-    for ix in range(nx + 1):
-        u = (ix / nx) * 2.0 - 1.0
-        ridge_pts.append((cx + u * ridge_hw, y_eave + roof_h + 0.35 * (u * u) + 0.24, cz))
-    giwa.tube_path(ridge_pts, 0.32, 6, GIWA_RIDGE, 1.08, smooth=False)
-    for sx in (-1.0, 1.0):
-        gold.box(cx + sx * ridge_hw, y_eave + roof_h + 0.62, cz, 0.44, 0.68, 0.36, GOLD_MAIN, 1.08, cap_top=True)
-
-
-def build_stone_lantern(granite, em_warm, cx, y0, cz, scale=1.0):
-    """Traditional hexagonal Korean granite temple lantern (Seokdeung) with glowing firebox at night."""
-    s = scale
-    granite.cyl(cx, y0, cz, 0.62 * s, 0.62 * s, 0.56 * s, 0.56 * s, 0.32 * s, 6, GRANITE_SHADOW, 0.98, smooth=True)
-    granite.cyl(cx, y0 + 0.32 * s, cz, 0.24 * s, 0.24 * s, 0.21 * s, 0.21 * s, 1.15 * s, 6, GRANITE_MAIN, 1.02, smooth=True)
-    granite.cyl(cx, y0 + 1.47 * s, cz, 0.32 * s, 0.32 * s, 0.52 * s, 0.52 * s, 0.26 * s, 6, GRANITE_LIGHT, 1.05, smooth=True)
-    em_warm.cyl(cx, y0 + 1.73 * s, cz, 0.36 * s, 0.36 * s, 0.36 * s, 0.36 * s, 0.54 * s, 6, DAY_LANTERN_GL, 1.04, smooth=True)
-    granite.cyl(cx, y0 + 2.27 * s, cz, 0.72 * s, 0.72 * s, 0.18 * s, 0.18 * s, 0.42 * s, 6, GRANITE_LIGHT, 1.06, smooth=True)
-    granite.ellipsoid(cx, y0 + 2.80 * s, cz, 0.16 * s, 0.20 * s, 0.16 * s, 6, 3, GRANITE_LIGHT, 1.08)
-
-
-def build_daeungjeon_and_courtyard(granite, giwa, timber, dancheong, gold, em_warm):
-    """
-    Daeungjeon Main Temple Hall centered at (lx = -4.4, lz = +12.6), facing South-Southeast (+Z),
-    plus 3-Story Granite Stone Pagoda & flanking stone lanterns in the front courtyard (lz = +29.0).
-    """
-    cx = -4.4
-    cz = 12.6
-    y_deck = 1.55
-
-    # 1. Deep -4.0 m Hillside Stone Retaining Skirt & Elevated Granite Woldae Platform (24.4 m x 19.6 m)
-    granite.box(cx, SKIRT_Y, cz, 24.4, y_deck - SKIRT_Y - 0.18, 19.6, SKIRT_STONE, 0.94, cap_top=True)
-    granite.box(cx, y_deck - 0.18, cz, 24.8, 0.20, 20.0, GRANITE_MAIN, 1.02, cap_top=True)
-
-    # Ceremonial Central & Side Front Granite Staircases descending from Woldae (+Z) to courtyard
-    for sx_st in (-6.2, 0.0, 6.2):
-        sw = 4.6 if sx_st == 0.0 else 2.6
-        n_steps = 4
-        for i in range(n_steps):
-            sy = y_deck - (i + 1) * (2.2 / n_steps)
-            sz_s = cz + 10.0 + (i + 1) * 0.70
-            granite.box(cx + sx_st, sy - 0.55, sz_s, sw, 0.55, 0.78, GRANITE_LIGHT if i % 2 == 0 else GRANITE_MAIN, 1.02, cap_top=True)
-        for side in (-1.0, 1.0):
-            granite.box(cx + sx_st + side * (sw * 0.5 + 0.22), -0.65, cz + 11.4, 0.42, 2.45, 3.0, GRANITE_SHADOW, 0.98, cap_top=True)
-
-    # 2. 5-Bay x 3-Bay Joseon Timber Hall Core (18.6 m x 12.4 m, y = y_deck .. y_deck + 5.6 m)
-    hall_w, hall_d = 18.6, 12.4
-    col_h = 5.45
-    timber.box(cx, y_deck + 0.02, cz, hall_w + 1.2, 0.34, hall_d + 1.2, TIMBER_DARK, 0.98, cap_top=True)
-    timber.box(cx, y_deck + 0.36, cz, hall_w - 0.9, col_h - 0.4, hall_d - 0.9, TIMBER_WALL, 1.00, cap_top=True)
-
-    # 16 stout crimson Baeheullim cylindrical columns along perimeter
-    col_xs = [cx - 9.0 + i * 3.6 for i in range(6)]
-    col_zs = [cz - 6.0, cz - 2.0, cz + 2.0, cz + 6.0]
-    for x_c in col_xs:
-        for z_c in (col_zs[0], col_zs[-1]):
-            granite.cyl(x_c, y_deck + 0.02, z_c, 0.46, 0.46, 0.42, 0.42, 0.36, 6, GRANITE_LIGHT, 1.04, cap_top=False)
-            timber.cyl(x_c, y_deck + 0.38, z_c, 0.34, 0.34, 0.30, 0.30, col_h - 0.38, 8, TIMBER_CRIMSON, 1.04, cap_top=False)
-    for z_c in (col_zs[1], col_zs[2]):
-        for x_c in (col_xs[0], col_xs[-1]):
-            granite.cyl(x_c, y_deck + 0.02, z_c, 0.46, 0.46, 0.42, 0.42, 0.36, 6, GRANITE_LIGHT, 1.04, cap_top=False)
-            timber.cyl(x_c, y_deck + 0.38, z_c, 0.34, 0.34, 0.30, 0.30, col_h - 0.38, 8, TIMBER_CRIMSON, 1.04, cap_top=False)
-
-    # Front Kkot-salmun wooden lattice doors with warm sanctuary Changhoji glow at night!
-    for i in range(5):
-        bx = cx - 7.2 + i * 3.6
-        timber.box(bx, y_deck + 0.36, cz + 5.72, 2.75, 3.65, 0.22, TIMBER_DOOR, 1.02, cap_top=True)
-        em_warm.box(bx, y_deck + 0.88, cz + 5.84, 2.25, 2.85, 0.08, DAY_LANTERN_GL, 1.04, cap_top=True)
-
-    # Iconic Daeungjeon Signboard Plaque (Hyeonpan) centered under front eaves
-    timber.box(cx, y_deck + 4.35, cz + 6.18, 3.2, 1.05, 0.18, TIMBER_DARK, 0.96, cap_top=True)
-    gold.box(cx, y_deck + 4.42, cz + 6.26, 2.95, 0.90, 0.08, GOLD_MAIN, 1.08, cap_top=True)
-
-    # 3. Richly Painted Dancheong Dapo Bracket Frieze & Eave Beams (y = y_deck+5.2 .. y_deck+6.4 m)
-    dancheong.box(cx, y_deck + 5.20, cz, hall_w + 1.0, 0.52, hall_d + 1.0, DANCHEONG_JADE, 1.04, cap_top=True, cap_bot=True)
-    dancheong.box(cx, y_deck + 5.72, cz, hall_w + 1.8, 0.42, hall_d + 1.8, DANCHEONG_RED, 1.02, cap_top=True, cap_bot=True)
-    dancheong.box(cx, y_deck + 6.14, cz, hall_w + 2.4, 0.32, hall_d + 2.4, DANCHEONG_OCHRE, 1.04, cap_top=True, cap_bot=True)
-    for i in range(9):
-        bx = cx - 8.4 + i * 2.1
-        for sz in (-1.0, 1.0):
-            dancheong.box(bx, y_deck + 5.55, cz + sz * 6.45, 0.58, 0.72, 0.85, DANCHEONG_TEAL, 1.05, cap_top=True)
-
-    em_warm.box(cx, y_deck + 5.28, cz + 6.32, hall_w - 1.5, 0.10, 0.14, DAY_UPLIGHT, 1.05, cap_top=True)
-
-    # 4. Sweeping Concave Curved Paljak Giwa Roof (hw = 12.6 m -> 25.2 m wide, hd = 9.4 m -> 18.8 m deep, peak = 13.9 m!)
-    build_paljak_roof(giwa, dancheong, gold, cx, y_deck + 6.30, cz, hw=12.6, hd=9.4, ridge_hw=7.8, roof_h=5.65, lift_corner=1.25)
-
-    # 5. Front Courtyard 3-Story Granite Stone Pagoda (Samcheung Seoktap) & Lanterns at (lx = -4.4, lz = +29.0)
-    pz = 29.0
-    yp = -0.35
-    granite.box(cx, SKIRT_Y, pz, 5.2, yp - SKIRT_Y + 0.55, 5.2, SKIRT_STONE, 0.95, cap_top=True)
-    granite.box(cx, yp + 0.55, pz, 4.4, 0.52, 4.4, GRANITE_MAIN, 1.02, cap_top=True)
-    granite.box(cx, yp + 1.07, pz, 3.2, 0.85, 3.2, GRANITE_LIGHT, 1.04, cap_top=True)
-    cur_y = yp + 1.92
-    for bw, ew, bh in [(2.15, 3.30, 0.92), (1.75, 2.75, 0.78), (1.38, 2.22, 0.66)]:
-        granite.box(cx, cur_y, pz, bw, bh, bw, GRANITE_MAIN, 1.01, cap_top=True)
-        cur_y += bh
-        granite.frustum_box(cx, cur_y, pz, bw + 0.25, bw + 0.25, ew, ew, 0.22, GRANITE_SHADOW, 0.98, cap_top=True)
-        cur_y += 0.22
-        granite.frustum_box(cx, cur_y, pz, ew, ew, bw - 0.15, bw - 0.15, 0.28, GRANITE_LIGHT, 1.06, cap_top=True)
-        cur_y += 0.28
-    gold.cyl(cx, cur_y, pz, 0.22, 0.22, 0.06, 0.06, 0.95, 6, GOLD_MAIN, 1.08)
-
-    build_stone_lantern(granite, em_warm, cx - 5.2, yp + 0.40, pz - 2.6, scale=1.05)
-    build_stone_lantern(granite, em_warm, cx + 5.2, yp + 0.40, pz - 2.6, scale=1.05)
-    for ix in range(-3, 4):
-        lx_l = cx + ix * 2.4
-        em_warm.ellipsoid(lx_l, y_deck + 3.85, cz + 8.6, 0.24, 0.28, 0.24, 6, 3, DAY_LANTERN_GL, 1.06)
-
-
-def build_mireukdaebul(granite, gold, em_warm):
-    """
-    23 m Mireukdaebul (Great Granite Maitreya Buddha Statue) at (lx = +9.2, lz = -15.8), facing SSE (+Z),
-    rising majestically from its tiered granite prayer plaza & sculpted double-ring Lotus Pedestal!
-    Total height above terrace = 23.0 m (y = +1.75 .. +24.75 m).
-    """
-    cx = 9.2
-    cz = -15.8
-    y_plaza = 1.65
-
-    # 1. Tiered Granite Prayer Courtyard & -4.0 m Hillside Stone Retaining Skirt
-    granite.box(cx, SKIRT_Y, cz + 3.0, 16.0, y_plaza - SKIRT_Y - 0.15, 16.0, SKIRT_STONE, 0.94, cap_top=True)
-    granite.box(cx, y_plaza - 0.15, cz + 3.0, 16.4, 0.20, 16.4, GRANITE_MAIN, 1.02, cap_top=True)
-    for sx in (-1.0, 1.0):
-        granite.box(cx + sx * 7.8, y_plaza + 0.05, cz + 3.0, 0.55, 0.82, 15.6, GRANITE_LIGHT, 1.03, cap_top=True)
-    granite.box(cx, y_plaza + 0.05, cz - 4.8, 16.0, 1.10, 0.72, GRANITE_SHADOW, 0.98, cap_top=True)
-    for i in range(4):
-        sy = y_plaza - (i + 1) * 0.42
-        granite.box(cx, sy - 0.42, cz + 11.2 + i * 0.65, 6.4, 0.42, 0.72, GRANITE_LIGHT if i % 2 == 0 else GRANITE_MAIN, 1.02, cap_top=True)
-
-    # 2. Carved Octagonal Altar & Double-Ring Sculpted Lotus Pedestal (Yeonhwadae, y = y_plaza .. y_plaza + 4.3 m)
-    granite.box(cx, y_plaza + 0.05, cz, 9.2, 1.15, 8.2, GRANITE_MAIN, 1.00, cap_top=True)
-    granite.box(cx, y_plaza + 1.20, cz, 7.6, 0.75, 6.8, GRANITE_LIGHT, 1.04, cap_top=True)
-    granite.cyl(cx, y_plaza + 1.95, cz, 3.65, 3.35, 3.10, 2.85, 1.05, 10, GRANITE_SHADOW, 0.98, smooth=True)
-    granite.cyl(cx, y_plaza + 3.00, cz, 3.05, 2.80, 3.85, 3.55, 1.25, 10, GRANITE_LIGHT, 1.06, smooth=True)
+def lantern(S, E, x, z, y, s=1.):
+    """Octagonal stone lantern: lotus base, shaft, lotus support, open fire chamber, roof stone, jewel."""
+    L = lambda B, p, c, n=8, rot=math.pi / 8, **k: lathe(B, x, z, [(r * s, y + h * s) for r, h in p], n, c, rot, **k)
+    F = Wall(x, z); bx(S, F, -.62 * s, .62 * s, y, y + .22 * s, -.62 * s, .62 * s, G_DARK, back=True, bot=False)
+    L(S, [(.56, .22), (.5, .36), (.27, .5), (.22, .56), (.2, 1.0), (.25, 1.06), (.25, 1.12), (.2, 1.18), (.21, 1.68), (.3, 1.76), (.52, 1.94), (.54, 2.06)], G_LIGHT)
+    L(E, [(.27, 2.06), (.27, 2.6)], PAPER, cap=False)
     for k in range(8):
-        a = (k / 8.0) * math.tau
-        granite.ellipsoid(cx + math.cos(a) * 3.42, y_plaza + 3.55, cz + math.sin(a) * 3.15,
-                          0.82, 0.72, 0.60, 6, 3, GRANITE_LIGHT, 1.07)
-
-    em_warm.cyl(cx, y_plaza + 1.96, cz, 3.92, 3.62, 3.92, 3.62, 0.14, 10, DAY_UPLIGHT, 1.06, cap_top=False)
-    em_warm.box(cx, y_plaza + 0.06, cz + 4.25, 7.8, 0.10, 0.22, DAY_UPLIGHT, 1.05, cap_top=True)
-
-    # 3. Towering 23 m Standing Granite Maitreya Buddha (y = y_plaza+4.25 .. y_plaza+23.10 m, peak = 24.75 m!)
-    yb = y_plaza + 4.25
-    granite.cyl(cx, yb, cz, 2.75, 2.30, 2.52, 2.08, 4.40, 10, GRANITE_MAIN, 1.01)
-    granite.cyl(cx, yb + 4.40, cz, 2.52, 2.08, 2.38, 1.94, 4.10, 10, GRANITE_MAIN, 1.03)
-    for ry_f, rw_f in [(yb + 2.0, 2.15), (yb + 4.6, 2.02), (yb + 7.2, 1.90)]:
-        arc = []
-        for s in range(6):
-            t = (s / 5.0) * 2.0 - 1.0
-            px = cx + t * rw_f
-            py = ry_f - 0.58 * (1.0 - t * t)
-            pz = cz + 1.96 + 0.26 * (1.0 - t * t)
-            arc.append((px, py, pz))
-        granite.tube_path(arc, 0.17, 4, GRANITE_LIGHT, 1.06)
-
-    granite.cyl(cx, yb + 8.50, cz, 2.40, 1.92, 2.78, 2.02, 4.45, 10, GRANITE_MAIN, 1.04)
-    for sx in (-1.0, 1.0):
-        granite.ellipsoid(cx + sx * 2.42, yb + 12.45, cz - 0.05, 1.05, 0.92, 1.25, 6, 4, GRANITE_LIGHT, 1.06)
-
-    for sx in (-1.0, 1.0):
-        granite.tube_path([
-            (cx + sx * 2.45, yb + 12.10, cz + 0.10),
-            (cx + sx * 2.55, yb + 9.45, cz + 0.95),
-            (cx + sx * 0.95, yb + 9.65, cz + 2.15),
-        ], [0.85, 0.78, 0.52], 5, GRANITE_LIGHT, 1.05)
-    granite.ellipsoid(cx, yb + 9.72, cz + 2.30, 0.95, 0.58, 0.52, 6, 4, GRANITE_LIGHT, 1.08)
-    gold.ellipsoid(cx, yb + 10.12, cz + 2.52, 0.36, 0.42, 0.32, 6, 3, GOLD_MAIN, 1.10)
-
-    granite.cyl(cx, yb + 12.85, cz + 0.12, 1.08, 1.02, 0.98, 0.95, 0.88, 8, GRANITE_SHADOW, 1.00)
-    granite.ellipsoid(cx, yb + 15.10, cz + 0.25, 1.48, 1.72, 1.56, 8, 5, GRANITE_LIGHT, 1.08)
-    for sx in (-1.0, 1.0):
-        granite.ellipsoid(cx + sx * 1.50, yb + 14.75, cz + 0.15, 0.28, 0.85, 0.38, 6, 3, GRANITE_MAIN, 1.03)
-    gold.ellipsoid(cx, yb + 15.55, cz + 1.78, 0.18, 0.18, 0.12, 5, 3, GOLD_MAIN, 1.12)
-
-    granite.cyl(cx, yb + 16.45, cz + 0.20, 1.46, 1.48, 1.56, 1.56, 0.85, 8, GRANITE_MAIN, 1.04)
-    gold.box(cx, yb + 16.72, cz + 1.72, 0.95, 0.62, 0.16, GOLD_MAIN, 1.08, cap_top=True)
-    granite.frustum_box(cx, yb + 17.28, cz + 0.20, 3.85, 3.55, 4.35, 4.00, 0.52, GRANITE_LIGHT, 1.08, cap_top=True, cap_bot=True)
-    granite.frustum_box(cx, yb + 17.80, cz + 0.20, 3.40, 3.10, 2.20, 2.00, 0.45, GRANITE_MAIN, 1.04, cap_top=True)
-    granite.cyl(cx, yb + 18.25, cz + 0.20, 0.85, 0.85, 0.35, 0.35, 0.60, 8, GRANITE_LIGHT, 1.08)
-
-    gold.cyl(cx, y_plaza + 0.05, cz + 6.4, 0.72, 0.72, 0.82, 0.82, 1.15, 8, GOLD_BRONZE, 1.02)
-    gold.cyl(cx, y_plaza + 1.20, cz + 6.4, 0.92, 0.92, 0.78, 0.78, 0.32, 8, GOLD_MAIN, 1.06)
-    build_stone_lantern(granite, em_warm, cx - 5.2, y_plaza + 0.05, cz + 7.2, scale=1.18)
-    build_stone_lantern(granite, em_warm, cx + 5.2, y_plaza + 0.05, cz + 7.2, scale=1.18)
+        a = k * 45 + 22.5; r = .36 * s; W = Wall(x + r * math.sin(math.radians(a)), z + r * math.cos(math.radians(a)), a)
+        bx(S, W, -.07 * s, .07 * s, y + 2.06 * s, y + 2.6 * s, -.08 * s, .02 * s, G_LIGHT, top=False, bot=False)
+    L(S, [(.44, 2.58), (.78, 2.62), (.8, 2.72), (.5, 2.86), (.2, 3.0), (.12, 3.02), (.2, 3.12), (.17, 3.24), (.02, 3.38)], G_MID, base=True)
 
 
-def main():
+# ── Daeungjeon ───────────────────────────────────────────────────────────────
+
+GLYPHS = {  # stroke skeletons in a unit square
+    '大': [[(.08, .62), (.92, .66)], [(.5, .97), (.49, .62), (.1, .05)], [(.52, .62), (.92, .05)]],
+    '雄': [[(.04, .75), (.46, .78)], [(.26, .97), (.2, .6), (.03, .25)], [(.27, .5), (.16, .15), (.42, .2)], [(.36, .36), (.46, .08)],
+          [(.62, .97), (.5, .62)], [(.58, .8), (.58, .03)], [(.74, .97), (.79, .84)], [(.58, .8), (.96, .8)], [(.58, .56), (.93, .56)],
+          [(.58, .32), (.93, .32)], [(.58, .07), (.98, .07)], [(.77, .8), (.77, .07)]],
+    '殿': [[(.1, .93), (.5, .93), (.5, .76), (.1, .76)], [(.1, .93), (.1, .5), (.02, .05)], [(.16, .58), (.54, .58)], [(.26, .68), (.26, .3)],
+          [(.43, .68), (.43, .3)], [(.12, .3), (.56, .3)], [(.26, .22), (.14, .05)], [(.42, .22), (.54, .07)],
+          [(.66, .93), (.65, .7), (.58, .58)], [(.66, .93), (.88, .93), (.88, .66), (.97, .66)], [(.6, .46), (.92, .46), (.78, .22), (.56, .03)],
+          [(.66, .38), (.78, .2), (.98, .03)]],
+}
+
+
+def board(A, F, text, w, y0, y1, v, lean):
+    """Name board leaning out under the eave, old right-to-left reading, brush strokes as thin quads."""
+    q = lambda u, t, o=0: F.p(u, y0 + (y1 - y0) * t, v + lean * t + o)
+    a = w / 2
+    A.poly([q(-a, 0), q(a, 0), q(a, 1), q(-a, 1)], 0x26221f, None, (0, 0, 1))
+    b = .13; e = b / (y1 - y0)
+    for u0, u1, t0, t1 in ((-a - b, a + b, -e, 0), (-a - b, a + b, 1, 1 + e), (-a - b, -a, 0, 1), (a, a + b, 0, 1)):
+        A.poly([q(u0, t0, .07), q(u1, t0, .07), q(u1, t1, .07), q(u0, t1, .07)], JADE, None, (0, 0, 1))
+    A.poly([q(-a - b, -e, .07), q(a + b, -e, .07), q(a + b, -e, -.1), q(-a - b, -e, -.1)], JADE, None, (0, -1, 0))
+    A.poly([q(-a - b, 1 + e, .07), q(a + b, 1 + e, .07), q(a + b, 1 + e, -.1), q(-a - b, 1 + e, -.1)], JADE, None, (0, 1, 0))
+    for u, n in ((-a - b, -1), (a + b, 1)): A.poly([q(u, -e, .07), q(u, 1 + e, .07), q(u, 1 + e, -.1), q(u, -e, -.1)], JADE, None, (n, 0, 0))
+    size = (y1 - y0) * .78; step = w / len(text); t = .042
+    for i, ch in enumerate(reversed(text)):
+        ox = -a + step * (i + .5) - size / 2
+        for st in GLYPHS[ch]:
+            for (x0, z0), (x1, z1) in zip(st, st[1:]):
+                L = math.hypot(x1 - x0, z1 - z0); dx, dz = (x1 - x0) / L, (z1 - z0) / L
+                nx, nz = -dz * t, dx * t; x0, z0, x1, z1 = x0 - dx * t * .7, z0 - dz * t * .7, x1 + dx * t * .7, z1 + dz * t * .7
+                A.poly([q(ox + size * x, .11 + .78 * z, .015) for x, z in ((x0 + nx, z0 + nz), (x0 - nx, z0 - nz), (x1 - nx * .7, z1 - nz * .7), (x1 + nx * .7, z1 + nz * .7))],
+                       0xd8cfb6, None, (0, 0, 1))
+
+
+def bar(A, F, path, w, h, col, top=None):
+    """Tile ridge along (u, y, v) points: a box section with a rounded cap line."""
+    for (u0, y0, v0), (u1, y1, v1) in zip(path, path[1:]):
+        L = math.hypot(u1 - u0, v1 - v0) or 1; nu, nv = -(v1 - v0) / L * w, (u1 - u0) / L * w
+        for s in (1, -1):
+            A.poly([F.p(u0 + s * nu, y0, v0 + s * nv), F.p(u1 + s * nu, y1, v1 + s * nv), F.p(u1 + s * nu, y1 + h, v1 + s * nv), F.p(u0 + s * nu, y0 + h, v0 + s * nv)], col, None, F.d(s * nu, s * nv))
+            A.poly([F.p(u0 + s * nu, y0 + h, v0 + s * nv), F.p(u1 + s * nu, y1 + h, v1 + s * nv), F.p(u1, y1 + h + w * .7, v1), F.p(u0, y0 + h + w * .7, v0)], top or col, None, (s * nu, 1, s * nv))
+    for (u, y, v), (a, b, c) in ((path[0], path[1]), (path[-1], path[-2])):
+        L = math.hypot(u - a, v - c) or 1; nu, nv = -(v - c) / L * w, (u - a) / L * w
+        A.poly([F.p(u - nu, y, v - nv), F.p(u + nu, y, v + nv), F.p(u + nu, y + h, v + nv), F.p(u, y + h + w * .7, v), F.p(u - nu, y + h, v - nv)], col, None, F.d(u - a, v - c))
+
+
+def leaves(A, F, u0, u1, v, y0, y1, n, out=1):
+    """One bay of lattice doors: the painted leaves, their stiles and rails standing proud, a threshold."""
+    A.poly([F.p(u0, y0, v), F.p(u1, y0, v), F.p(u1, y1, v), F.p(u0, y1, v)], P.C_WHITE, P.quad_uv('doors', 0, n / 4), F.d(0, out))
+    s = (1, 0, 1, 1) if out > 0 else (0, 1, 1, 1); d = lambda t: (v, v + t) if out > 0 else (v - t, v)
+    for i in range(n + 1):
+        u = u0 + (u1 - u0) * i / n; w = .055 if i % 2 else .075
+        P.box(F, max(u0, u - w), min(u1, u + w), *d(.08), y0, y1, TIMBER, top=False, sides=s)
+    for a, b, t in ((0, .18, .14), (y1 - y0 - .16, y1 - y0, .12)):
+        P.box(F, u0, u1, *d(t), y0 + a, y0 + b, TIMBER_D, sides=(out > 0, out < 0, 0, 0), bottom=a > 0)
+
+
+def daeungjeon(S, T, E):
+    cx, cz, deck = -4.4, 12.6, 1.55
+    terrace(S, cx - 12.2, cx + 12.2, cz - 9.8, cz + 9.8, deck)
+    for dx, w in ((-6.2, 1.3), (0, 2.3), (6.2, 1.3)): stairs(S, cx + dx - w, cx + dx + w, cz + 9.86, -.65, deck, 9, .33, -1.2)
+    F = P.Frame(cx, cz, 0)
+    us, vs = [-9, -5.5, -1.95, 1.95, 5.5, 9], [-6, -2, 2, 6]
+    fl = deck + .42
+    for f, r in ((Wall(cx, cz + 7.0), 10), (Wall(cx, cz - 7.0, 180), 10), (Wall(cx + 10, cz, 90), 7), (Wall(cx - 10, cz, 270), 7)):   # stylobate
+        coursed(S, f, -r, r, deck, fl - .12, .3, 2.2, G_MID); moulding(S, f, -r - .06, r + .06, [(fl - .12, 0), (fl - .12, .06), (fl, .06), (fl, 0)], G_LIGHT, ends=False)
+    flat(S, cx - 10, cx + 10, cz - 7, cz + 7, fl, G_LIGHT)
+    bx(S, Wall(cx, cz + 7.0), -1.7, 1.7, deck, deck + .21, 0, .42, G_LIGHT, bot=False)
+    yb, yl, yt = fl + 3.95, fl + 4.55, fl + 5.62                       # column head, lintel top, bracket top
+    for u in us:
+        for v in vs:
+            if u not in (us[0], us[-1]) and v not in (vs[0], vs[-1]): continue
+            lathe(S, cx + u, cz + v, [(.5, fl), (.5, fl + .08), (.4, fl + .24)], 10, G_LIGHT)
+            P.column(F, u, v, fl + .24, yb, .31, P.C_COLUMN, 10)
+    for i, (a, b) in enumerate(zip(us, us[1:])):
+        leaves(P.ATL, F, a + .28, b - .28, vs[-1] - .1, fl + .02, yb - .02, 4)
+        P.ATL.poly([F.p(a, fl, vs[0] + .1), F.p(b, fl, vs[0] + .1), F.p(b, yb, vs[0] + .1), F.p(a, yb, vs[0] + .1)], P.C_WHITE, P.quad_uv('wall', 0, 1), F.d(0, -1))
+        if i in (1, 3): leaves(P.ATL, F, a + 1.0, b - 1.0, vs[0] + .06, fl + .02, fl + 2.7, 2, -1)
+    for sg in (-1, 1):
+        for i, (a, b) in enumerate(zip(vs, vs[1:])):
+            u = sg * (us[-1] - .1)
+            P.ATL.poly([F.p(u, fl, a), F.p(u, fl, b), F.p(u, yb, b), F.p(u, yb, a)], P.C_WHITE, P.quad_uv('wall', 0, 1), F.d(sg, 0))
+        G = P.Frame(cx + sg * 8.94, cz + 4, -sg * math.pi / 2)         # side door of the front bay
+        leaves(P.ATL, G, -.85, .85, 0, fl + .02, fl + 2.7, 2)
+    P.band(F, us, vs, yb, yl, 'band', .24)
+    P.box(F, us[0] - .5, us[-1] + .5, vs[0] - .5, vs[-1] + .5, yl, yl + .14, 0x3f5f52, bottom=True)   # pyeongbang
+    P.brackets(F, 18, 12, yl + .14, yt, 1.55, 5, 3, relief=True)
+    W, D, eave, ridge = 24.4, 18.3, 7.1, 12.75
+    P.ridge_strip = lambda *a: None                                 # temple hips are drawn below, curved and unplastered
+    lift = 1.05
+    xg, tg = P.roof(F, W, D, eave, ridge, 'paljak', ridge=False, thick=.34, soffit_to=.34, lift=lift, fascia=yt, gable_inset=.5)
+    P.box(F, -10.5, 10.5, -7.4, 7.4, yt + .0, yt + .02, 0x2f463d, top=False, bottom=True, sides=(0, 0, 0, 0))
+    # Main ridge: two courses, the ends sweeping up into owl-tail tiles
+    R = [(xg * s, ridge - .1 + .42 * abs(s) ** 2.4, 0) for s in (-1, -.75, -.4, 0, .4, .75, 1)]
+    bar(P.ATL, F, R, .3, .5, RIDGE); bar(P.ATL, F, [(u, y + .5, v) for u, y, v in R], .21, .2, 0x6a6f74)
+    for s in (-1, 1):
+        u = s * xg; y = ridge + .3
+        prof = [(-.1, 0), (.42, 0), (.5, .5), (.34, 1.02), (.5, 1.2), (.14, 1.18), (-.02, .82), (-.2, .62)]
+        for v in (-.17, .17): P.ATL.poly([F.p(u + s * a, y + b * .62, v) for a, b in prof], RIDGE, None, (0, 0, v))
+        for (a, b), (c, d) in zip(prof, prof[1:] + prof[:1]):
+            P.ATL.poly([F.p(u + s * a, y + b * .62, -.17), F.p(u + s * c, y + d * .62, -.17), F.p(u + s * c, y + d * .62, .17), F.p(u + s * a, y + b * .62, .17)], 0x6a6f74, None, (s * ((a + c) / 2 - .15), (b + d) / 2 - .6, 0))
+    # Raised tile rolls running straight down the slopes on the ribs of the tile picture, hip and gable
+    # ridges on the curve of the roof, square flying rafters under the eaves
+    zg = D / 2 * (1 - tg); pitch = 1.35 / 3
+    Y = lambda s, t: eave + (ridge - eave) * P.g_prof(t) + lift * abs(s) ** 2.6 * max(0, 1 - t / tg) ** 2
+    for i, poly in enumerate(P.GIWA.f):                              # planar u, so ribs do not fan out
+        c = [P.GIWA.v[k] for k in poly]; m = np.cross(np.subtract(c[1], c[0]), np.subtract(c[2], c[0])) + np.cross(np.subtract(c[2], c[0]), np.subtract(c[3], c[0]))
+        for k in poly:
+            x, _, z = P.GIWA.v[k]; P.GIWA.uv[k] = ((x - cx if abs(m[2]) > abs(m[0]) else z - cz) / (4 * pitch) + .136, P.GIWA.uv[k][1])
+
+    def slope(q, half, inner, bow, out, put, over):
+        """Tile line at distance q along the eave: out, inner = depth of eave and of the upper line."""
+        end = 1 if abs(q) <= inner else (half - abs(q)) / (half - inner)
+        if end < .06: return
+        pts = []
+        for k in ([0, end * .5, end] if end > .3 else [0, end]):
+            s = q / (half + (inner - half) * k); e = out - bow * (1 - s * s); pts.append(put(q, Y(s, tg * k) + .015, e + (over - e) * k))
+        roll(F, pts + ([put(q, Y(0, (tg + 1) / 2) + .015, over / 2), put(q, ridge, 0)] if end == 1 and half > 10 else []))
+    for sg in (1, -1):
+        for i in range(-26, 27): slope(i * pitch, W / 2, xg, .02 * D, D / 2, lambda q, y, d: (q, y, sg * d), zg)
+        for i in range(-19, 20): slope(i * pitch, D / 2, zg, .02 * D, W / 2, lambda q, y, d: (sg * d, y, q), xg)
+        for sv in (1, -1):
+            bar(P.ATL, F, [(sg * (W / 2 + (xg - W / 2) * k) * (1 if k else .985), Y(1, tg * k) + .02, sv * (D / 2 + (zg - D / 2) * k) * (1 if k else .985)) for k in (0, .16, .36, .66, 1)], .15, .26, RIDGE)
+            bar(P.ATL, F, [(sg * xg, Y(0, tg + (1 - tg) * k) - .08, sv * zg * (1 - k)) for k in (0, .25, .5, .75, 1)], .16, .4, RIDGE)
+            verge(F, sg, sg * xg, sg * (xg - .52), [(Y(0, tg + (1 - tg) * j / 4), sv * zg * (1 - j / 4)) for j in range(5)], .42)
+        P.ATL.poly([F.p(sg * xg, Y(0, tg) - .02, -zg), F.p(sg * xg, Y(0, tg) - .02, zg), F.p(sg * (xg - .55), Y(0, tg) - .02, zg), F.p(sg * (xg - .55), Y(0, tg) - .02, -zg)], RIDGE, None, (0, 1, 0))
+        for i in range(24):
+            s = -1 + 2 * (i + .5) / 24; e = D / 2 - .02 * D * (1 - s * s); y = Y(s, 0) - .36; u = s * W / 2
+            rafter(F, (u, y, sg * (e - .12)), (u * .93, y + .34, sg * (e - 1.9)), .075)
+        for i in range(18):
+            s = -1 + 2 * (i + .5) / 18; e = W / 2 - .02 * D * (1 - s * s); y = Y(s, 0) - .36; v = s * D / 2
+            rafter(F, (sg * (e - .12), y, v), (sg * (e - 1.9), y + .34, v * .92), .075)
+    board(P.ATL, P.Frame(cx, cz, 0), '大雄殿', 3.0, 5.98, 6.86, 7.0, .42)
+    P.box(F, us[0] + .6, us[-1] - .6, 6.42, 6.5, yb - .14, yb - .06, TIMBER_D, bottom=True)
+    f = Wall(cx, cz + 6.5); bx(E, f, -8.4, 8.4, yb - .13, yb - .07, 0, .03, TIMBER_D)
+    # Paper lotus lanterns on a cord under the front eave
+    y = 5.9; z = cz + 8.1
+    for a, b in ((-9.6, -2.2), (2.2, 9.6)): bx(T, Wall(cx, z), a, b, y + .42, y + .44, -.01, .01, 0x3a332a, back=True)
+    for u in (-9.6, -5.9, -2.2, 2.2, 5.9, 9.6): bx(T, Wall(cx + u, z), -.012, .012, y + .43, 7.0, -.012, .012, 0x3a332a, back=True)
+    for i in range(10):                                             # the board over the middle bay stays clear
+        x = cx + (-1 if i < 5 else 1) * (2.9 + 1.5 * (i % 5))
+        lathe(E, x, z, [(.1, y - .24), (.27, y - .1), (.3, y + .06), (.2, y + .24), (.09, y + .3)], 8, (0xe8c7a0, 0xe3b9b0, 0xdfe0b8)[i % 3], base=True)
+        bx(T, Wall(x, z), -.01, .01, y + .3, y + .43, -.01, .01, 0x3a332a, back=True)
+
+
+def verge(F, sg, u, wall, line, h):
+    """Barge board along a gable edge and the soffit back to the gable wall. line: (y, v) points."""
+    i = u - sg * .05
+    for (y0, v0), (y1, v1) in zip(line, line[1:]):
+        for w, col, n in ((u, TIMBER, sg), (i, TIMBER_D, -sg)):
+            P.ATL.poly([F.p(w, y0, v0), F.p(w, y1, v1), F.p(w, y1 - h, v1), F.p(w, y0 - h, v0)], col, None, F.d(n, 0))
+        P.ATL.poly([F.p(u, y0 - h, v0), F.p(u, y1 - h, v1), F.p(i, y1 - h, v1), F.p(i, y0 - h, v0)], TIMBER_D, None, (0, -1, 0))
+        P.ATL.poly([F.p(u, y0 - .1, v0), F.p(u, y1 - .1, v1), F.p(wall, y1 - .19, v1), F.p(wall, y0 - .19, v0)], JADE, None, (0, -1, 0))
+
+
+def roll(F, pts):
+    """One line of convex tiles down the slope."""
+    w, h = .085, .085; u = P.ATL
+    for a, b in zip(pts, pts[1:]):
+        L = math.hypot(b[0] - a[0], b[2] - a[2]) or 1; nu, nv = -(b[2] - a[2]) / L * w, (b[0] - a[0]) / L * w
+        for s in (1, -1):
+            u.poly([F.p(a[0] + s * nu, a[1], a[2] + s * nv), F.p(b[0] + s * nu, b[1], b[2] + s * nv), F.p(b[0], b[1] + h, b[2]), F.p(a[0], a[1] + h, a[2])],
+                   0x4a4f54, None, (s * nu * 8, .5, s * nv * 8), smooth=True)
+
+
+def rafter(F, a, b, r):
+    """Square-cut rafter from the eave end a to the wall end b: end face, two sides, underside."""
+    L = math.hypot(b[0] - a[0], b[2] - a[2]); nu, nv = -(b[2] - a[2]) / L * r, (b[0] - a[0]) / L * r
+    p = lambda q, s, h: F.p(q[0] + s * nu, q[1] + h, q[2] + s * nv)
+    P.ATL.poly([p(a, -1, -r), p(a, 1, -r), p(a, 1, r), p(a, -1, r)], 0x9fb5a0, None, F.d(a[0] - b[0], a[2] - b[2]))
+    P.ATL.poly([p(a, -1, -r), p(a, 1, -r), p(b, 1, -r), p(b, -1, -r)], 0x3f6d58, None, (0, -1, 0))
+    for s in (1, -1): P.ATL.poly([p(a, s, -r), p(a, s, r), p(b, s, r), p(b, s, -r)], 0x4c7c66, None, F.d(s * nu, s * nv))
+
+
+def pagoda(S, T, x, z):
+    f = Wall(x, z); y = .2
+    terrace(S, x - 2.6, x + 2.6, z - 2.6, z + 2.6, y, slab=1.3)
+
+    def block(w, y0, y1, col, post=0):
+        bx(S, f, -w, w, y0, y1, -w, w, col, back=True, bot=False)
+        if post:
+            for a in range(4):
+                g = Wall(x + w * math.sin(a * math.pi / 2), z + w * math.cos(a * math.pi / 2), a * 90)
+                for c in ((-w + post / 2, w - post / 2) + ((0,) if w > 1.2 else ())): bx(S, g, c - post / 2, c + post / 2, y0, y1, 0, .035, G_LIGHT, top=False, bot=False)
+    block(1.95, y, y + .2, G_MID); block(1.7, y + .2, y + .72, G_MID, .2); block(1.9, y + .72, y + .86, G_LIGHT)
+    block(1.4, y + .86, y + 1.82, G_MID, .2); block(1.62, y + 1.82, y + 1.98, G_LIGHT); y += 1.98
+    for w, e, h in ((1.02, 1.62, 1.02), (.84, 1.36, .5), (.7, 1.12, .42)):
+        block(w, y, y + h, G_MID, .17); y += h
+        for i in range(4):                                         # stepped underside of the roof stone
+            q = w + .06 + (e - w - .16) * (i + .3) / 4; bx(S, f, -q, q, y + .05 * i, y + .05 * i + .05, -q, q, G_LIGHT, back=True, top=False)
+        y += .2; N = 6
+        for a in range(4):
+            c, s = math.cos(a * math.pi / 2), math.sin(a * math.pi / 2)
+            g = lambda u, v, yy: (x + u * c + v * s, yy, z - u * s + v * c)
+            up = lambda t: .12 * abs(t) ** 3
+            for i in range(N):
+                t0, t1 = -1 + 2 * i / N, -1 + 2 * (i + 1) / N
+                S.face([g(e * t0, e, y), g(e * t1, e, y), g(e * t1, e, y + .13 + up(t1)), g(e * t0, e, y + .13 + up(t0))], G_LIGHT)
+                m = (w + e) / 2 * .92
+                S.face([g(e * t0, e, y + .13 + up(t0)), g(e * t1, e, y + .13 + up(t1)), g(m * t1, m, y + .27), g(m * t0, m, y + .27)], G_MID)
+                k = w * .82; S.face([g(m * t0, m, y + .27), g(m * t1, m, y + .27), g(k * t1, k, y + .46), g(k * t0, k, y + .46)], G_MID)
+            S.face([g(-e, e, y), g(e, e, y), g(0, 0, y)], G_DARK, 1, (0, -1, 0))
+        flat(S, x - w * .82, x + w * .82, z - w * .82, z + w * .82, y + .46, G_LIGHT); y += .46
+    bx(S, f, -.3, .3, y, y + .2, -.3, .3, G_LIGHT, back=True, bot=False)
+    lathe(S, x, z, [(.27, y + .2), (.3, y + .34), (.12, y + .42), (.3, y + .56), (.12, y + .62), (.05, y + .68)], 8, G_LIGHT)
+    lathe(T, x, z, [(.035, y + .66), (.035, y + 1.35), (.09, y + 1.42), (.01, y + 1.6)], 6, BRASS)
+
+
+# ── Mireuk Daebul ─────────────────────────────────────────────────────────────
+
+def lerp(tab, y):
+    for a, b in zip(tab, tab[1:]):
+        if y <= b[0]:
+            k = max(0, (y - a[0]) / (b[0] - a[0])); k = k * k * (3 - 2 * k) if len(a) > 4 else k
+            return [p + (q - p) * k for p, q in zip(a[1:], b[1:])]
+    return list(tab[-1][1:])
+
+
+def skin(S, rows, col, caps=(False, False), shade=None):
+    """Closed rings of equal length, bottom to top (counter-clockwise seen from above)."""
+    n = len(rows[0])
+    for k, (A, B) in enumerate(zip(rows, rows[1:])):
+        for i in range(n):
+            j = (i + 1) % n; S.face([A[i], A[j], B[j], B[i]], col, shade(k, i) if shade else 1)
+    if caps[0]: S.face(rows[0][::-1], col, .85)
+    if caps[1]: S.face(rows[-1], col)
+
+
+def smooth(path, sub):
+    """Catmull-Rom through the points."""
+    out = []; q = [path[0], *path, path[-1]]
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        for i in range(sub):
+            t = i / sub; out.append(tuple(.5 * (2 * B + (C - A) * t + (2 * A - 5 * B + 4 * C - D) * t * t + (3 * B - A - 3 * C + D) * t ** 3) for A, B, C, D in zip(a, b, c, d)))
+    return out + [tuple(path[-1])]
+
+
+def limb(S, path, n, col):
+    """Tube through (x, y, z, r across, r along) points, flat caps."""
+    rows = []
+    for i, p in enumerate(path):
+        a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        t = [b[k] - a[k] for k in range(3)]; L = math.sqrt(sum(q * q for q in t)); t = [q / L for q in t]
+        h = (0, 0, 1) if abs(t[2]) < .8 else (0, 1, 0)
+        u = (h[1] * t[2] - h[2] * t[1], h[2] * t[0] - h[0] * t[2], h[0] * t[1] - h[1] * t[0]); L = math.sqrt(sum(q * q for q in u)); u = [q / L for q in u]
+        v = (t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0])
+        rows.append([tuple(p[k] + u[k] * p[3] * math.cos(q) + v[k] * p[4] * math.sin(q) for k in range(3)) for q in (math.tau * j / n for j in range(n))])
+    skin(S, rows, col, (True, True))
+
+
+def petals(S, x, z, n, r0, r1, r2, y0, y1, y2, col, off=0.):
+    """Ring of lotus petals: foot radius r0 at y0, belly r1 at y1, tip r2 at y2, each petal cupped."""
+    for i in range(n):
+        a = math.tau * (i + off) / n; w = math.pi / n * .97
+        p = lambda r, y, t: (x + r * math.sin(a + t), y, z + r * math.cos(a + t))
+        c = [p(r0, y0, 0), p(r1 * 1.045, y1, 0), p(r2, y2, 0)]
+        for s in (-1, 1):
+            e = [p(r0 * .97, y0, s * w), p(r1 * .97, y1, s * w), p((r1 + r2) / 2 * .985, (y1 + y2) / 2 + (y2 - y1) * .18, s * w * .74)]
+            out = (math.sin(a + s * w / 2), .2 if y2 > y0 else -.1, math.cos(a + s * w / 2))
+            S.face([c[0], e[0], e[1], c[1]], col, .93, out); S.face([c[1], e[1], e[2]], col, 1, out); S.face([c[1], e[2], c[2]], col, 1.04, out)
+
+
+def buddha(S, T, cx, cz):
+    N = 32
+    prof = [(5.9, 2.5, 1.85, 0.), (6.6, 2.28, 1.72, 0.), (9.5, 2.2, 1.62, .02), (12.4, 2.12, 1.6, .05), (14.6, 2.3, 1.62, .05), (16.4, 2.62, 1.62, 0.),
+            (17.5, 2.72, 1.42, -.05), (18.1, 2.42, 1.2, -.08), (18.5, 1.75, 1.02, -.06), (18.8, 1.16, .92, 0.), (19.05, .98, .88, .04), (19.7, .95, .88, .08)]
+
+    def ring(y, sag=0., d=0., pleat=0.):
+        rx, rz, zo = lerp(prof, y); out = []
+        for i in range(N):
+            a = math.tau * i / N; s, c = math.sin(a), math.cos(a); f = max(0, c) ** 1.5
+            e = .86; X, Z = rx * math.copysign(abs(s) ** e, s), rz * math.copysign(abs(c) ** e, c)
+            k = 1 + pleat * math.cos(10 * a + .4) * .045 + d * (.07 + .93 * f) / 1.9
+            out.append((cx + X * k, y - sag * f, cz + zo + Z * k))
+        return out
+    rows, tone = [], []
+    for y, p in ((5.9, 1.4), (6.25, 1.2), (6.9, 1.), (7.7, .8)): rows.append(ring(y, 0, 0, p)); tone.append(.92)
+    folds = 10
+    for i in range(folds):                                          # robe falling in U-shaped folds from the forearms
+        y = 8.6 + i * .82; g = 1.15 * math.sin(math.pi * min(1, (i + 1.2) / 8)) ** .8 if i < 8 else .75
+        q = .5 if i > 7 else 1
+        for dy, d, t in ((0, -.09, .84), (.16, .13, 1.0), (.5, .05, 1.02)): rows.append(ring(y + dy, g, d * q, .5 if i < 3 else 0)); tone.append(t)
+    for y in (17.0, 17.5, 17.9, 18.2, 18.5, 18.8, 19.05, 19.7): rows.append(ring(y)); tone.append(1)
+    skin(S, rows, BUDDHA, (True, False), lambda k, i: tone[k])
+    # Neckline: the robe over both shoulders opens in a deep U with a rolled edge; undergarment band across the chest
+    def front(x, y):
+        rx, rz, zo = lerp(prof, y); s = min(1, abs(x) / rx) ** (1 / .86); return cz + zo + rz * max(0, 1 - s * s) ** .43
+    edge = [(1.15, 18.72), (1.3, 17.9), (1.22, 17.0), (.95, 16.1), (.5, 15.4), (0, 15.15)]
+    edge = edge + [(-x, y) for x, y in edge[-2::-1]]
+    limb(S, [(cx + x, y, front(x, y) + .02, .13, .12) for x, y in edge], 6, BUDDHA)
+    for k in (.42, .84):                                            # folds of the upper robe following the neckline
+        limb(S, [(cx + x * (1 + k * .75), y - k * (.2 + .9 * (1 - abs(x) / 1.3)), front(x * (1 + k * .75), y - k * (.2 + .9 * (1 - abs(x) / 1.3))) + .0, .08, .07) for x, y in edge[2:-2]], 4, BUDDHA)
+    limb(S, [(cx + x, 16.0 - .1 * (1 - (x / .9) ** 2), front(x, 16) + .0, .1, .09) for x in (-.9, -.45, 0, .45, .9)], 4, BUDDHA)
+    for y in (19.0, 19.22): limb(S, [(cx + .97 * math.sin(a), y, cz + .06 + .9 * math.cos(a), .05, .05) for a in (-1.4, -.7, 0, .7, 1.4)], 4, BUDDHA_D)
+    # Arms, long sleeves and hands: right hand raised at the chest, left hand held before the belly
+    for s, el, wr in ((-1, (-3.0, 14.3, .5), (-1.72, 15.35, 2.15)), (1, (3.05, 14.1, .5), (1.25, 13.35, 2.3))):
+        limb(S, smooth([(cx + s * 1.45, 18.05, cz - .08, .3, .3), (cx + s * 2.15, 17.72, cz - .08, .8, .8), (cx + s * 2.68, 16.85, cz - .02, .98, .92), (cx + (s * 2.75 + el[0]) / 2, 15.6, cz + .15, .98, .92),
+                 (cx + el[0], el[1], cz + el[2], .98, .95), (cx + (el[0] + wr[0]) / 2, (el[1] + wr[1]) / 2 - .05, cz + (el[2] + wr[2]) / 2 + .1, .82, .82),
+                 (cx + wr[0], wr[1], cz + wr[2], .55, .58)], 2), 14, BUDDHA)
+        # hanging sleeve: a flat drape with three vertical folds
+        R = []
+        for y, x, z, a, b in ((8.7, 2.72, .62, .42, .62), (9.3, 2.78, .68, .56, .86), (11.0, 2.8, .82, .62, 1.0), (13.0, 2.72, 1.0, .72, 1.12), (14.5, 2.75, .8, .8, 1.05)):
+            R.append([(cx + s * x + a * math.sin(t) * (1 + .14 * math.cos(6 * t)), y + (.55 * math.sin(t * 1) * s * -1 if y < 9 else 0), cz + z + b * math.cos(t) * (1 + .1 * math.cos(6 * t))) for t in (math.tau * i / 18 for i in range(18))])
+        skin(S, R, BUDDHA, (True, True), lambda k, i: .9 if i % 3 == 0 else 1)
+    hx, hy, hz = cx - 1.62, 15.75, cz + 2.42                       # raised hand, palm to the front
+    limb(S, [(hx - .05, hy - .5, hz - .22, .36, .26), (hx, hy, hz, .5, .24), (hx, hy + .5, hz + .02, .52, .2), (hx, hy + .68, hz + .02, .46, .17)], 8, BUDDHA)
+    for i, (dx, l) in enumerate(((-.36, .78), (-.12, .95), (.12, .9), (.36, .68))):
+        limb(S, [(hx + dx, hy + .6, hz + .02, .115, .115), (hx + dx * 1.05, hy + .6 + l * .6, hz + .06, .11, .11), (hx + dx * 1.05, hy + .6 + l, hz + .1, .06, .06)], 6, BUDDHA)
+    limb(S, [(hx + .4, hy - .15, hz + .06, .14, .14), (hx + .68, hy + .3, hz + .16, .12, .12), (hx + .66, hy + .62, hz + .2, .06, .06)], 6, BUDDHA)
+    hx, hy, hz = cx + .72, 13.3, cz + 2.62                         # lower hand, palm up before the belly
+    limb(S, [(hx + .5, hy, hz - .22, .3, .34), (hx + .1, hy, hz, .24, .46), (hx - .42, hy, hz + .1, .17, .46)], 8, BUDDHA)
+    for i, dz in enumerate((-.3, -.1, .1, .3)):
+        limb(S, [(hx - .4, hy, hz + .1 + dz, .1, .1), (hx - .95, hy + .03, hz + .12 + dz, .1, .1), (hx - 1.18, hy + .12, hz + .1 + dz, .05, .05)], 5, BUDDHA)
+    limb(S, [(hx + .15, hy + .15, hz + .3, .12, .12), (hx - .2, hy + .38, hz + .34, .11, .11), (hx - .5, hy + .42, hz + .3, .05, .05)], 5, BUDDHA)
+    # Head: full cheeks, long ears, downcast eyes
+    hd = [(19.25, .55, .5, .3), (19.42, .92, .92, .28), (19.75, 1.2, 1.22, .22), (20.2, 1.36, 1.36, .16), (20.8, 1.43, 1.42, .1), (21.4, 1.42, 1.4, .06), (22.0, 1.36, 1.34, .04), (22.4, 1.3, 1.28, .04)]
+    R = []
+    for y, rx, rz, zo in hd:
+        ring_ = []
+        for i in range(24):
+            a = math.tau * i / 24; s, c = math.sin(a), math.cos(a); d = 0
+            if c > .5 and 20.7 < y < 20.9: d = -.07 if abs(s) > .15 else 0     # eye hollows
+            ring_.append((cx + rx * s, y, cz + zo + (rz + d) * c))
+        R.append(ring_)
+    skin(S, R, BUDDHA, (True, False))
+    fz = lambda x, y: cz + lerp(hd, y)[2] + lerp(hd, y)[1] * math.sqrt(max(0, 1 - (x / lerp(hd, y)[0]) ** 2))
+    q = [(cx, 21.18, fz(0, 21.18) - .02), (cx, 20.42, fz(0, 20.42) + .3), (cx, 20.28, fz(0, 20.28) + .02)]      # nose
+    for s in (-1, 1):
+        w = [(cx + s * .1, 21.18, fz(.1, 21.18) - .05), (cx + s * .27, 20.38, fz(.27, 20.38) - .03)]
+        S.face([q[0], q[1], w[1], w[0]], BUDDHA, 1, (s, .1, .6)); S.face([q[1], q[2], w[1]], BUDDHA, .85, (s * .2, -1, .3))
+        limb(S, [(cx + s * x, y, fz(x, y) - .03, .05, .07) for x, y in ((.12, 21.12), (.45, 21.32), (.82, 21.26), (1.05, 21.02))], 4, BUDDHA)   # brow
+        limb(S, [(cx + s * x, y, fz(x, y) - .05, r, .1) for x, y, r in ((.22, 20.86, .03), (.4, 20.9, .1), (.64, 20.9, .1), (.88, 20.84, .03))], 6, BUDDHA)   # lid
+        limb(S, [(cx + s * x, y, fz(x, y) + .035, .014, .014) for x, y in ((.2, 20.82), (.42, 20.79), (.64, 20.79), (.9, 20.82))], 3, 0x6d6a62)        # eye line
+        limb(S, [(cx + s * 1.42, 21.35, cz + .1, .16, .3), (cx + s * 1.52, 21.0, cz + .12, .15, .34), (cx + s * 1.46, 20.4, cz + .12, .12, .2), (cx + s * 1.42, 19.6, cz + .14, .15, .22), (cx + s * 1.38, 19.35, cz + .14, .06, .1)], 8, BUDDHA)
+    for y, w, r in ((20.03, .36, .075), (19.9, .3, .085)):
+        limb(S, [(cx + x * w, y + .035 * abs(x), fz(x * w, y) + .0, r * (1 - .7 * abs(x)), .07) for x in (-1, -.5, 0, .5, 1)], 5, BUDDHA_D if y > 20 else BUDDHA)
+    lathe(T, cx, fz(0, 21.5) - .02, [(.02, 21.42), (.1, 21.46), (.1, 21.56), (.02, 21.6)], 8, GOLD)
+    # Jewelled crown and the flat square canopy stone (gat) with a second small tier
+    lathe(S, cx, cz + .05, [(1.42, 22.1), (1.5, 22.18), (1.5, 22.36), (1.42, 22.42), (1.46, 23.12), (1.54, 23.2), (1.54, 23.32)], 24, BUDDHA)
+    for k in range(-3, 4):
+        a = k * 24; f = Wall(cx + 1.43 * math.sin(math.radians(a)), cz + .05 + 1.43 * math.cos(math.radians(a)), a); h = .62 - .05 * abs(k)
+        S.face([f.p(-.24, 22.42, .05), f.p(.24, 22.42, .05), f.p(.26, 22.42 + h * .6, .1), f.p(0, 22.42 + h, .06), f.p(-.26, 22.42 + h * .6, .1)], BUDDHA_D if k % 2 else G_LIGHT)
+    lathe(T, cx, cz + 1.56, [(.02, 22.55), (.15, 22.66), (.15, 22.8), (.02, 22.92)], 8, GOLD)
+
+    def slab(a, y0, y1, up, col, up0=0):
+        n = 6; K = []
+        for q in range(4):
+            for i in range(n):
+                t = -1 + 2 * i / n; c, s = math.cos(q * math.pi / 2), math.sin(q * math.pi / 2); r = 1 - .035 * (1 - t * t)
+                u, v = a * t, a * r; K.append((cx + u * c + v * s, abs(t) ** 3, cz + .05 - u * s + v * c))
+        lo = [(x, y0 + up * k, z) for x, k, z in K]; hi = [(x, y1 + up * k, z) for x, k, z in K]
+        m = [(cx + (x - cx) * .55, y1 + .2, cz + .05 + (z - cz - .05) * .55) for x, k, z in K]
+        skin(S, [lo, hi, m], col, (False, True)); c = (cx, y0, cz + .05)
+        for i in range(len(lo)): S.face([lo[i], lo[(i + 1) % len(lo)], c], BUDDHA_D, .95, (0, -1, 0))
+    slab(2.2, 23.32, 23.6, .14, BUDDHA); slab(1.25, 23.8, 24.0, .08, BUDDHA)
+    lathe(S, cx, cz + .05, [(.5, 24.18), (.34, 24.24), (.44, 24.4), (.34, 24.58), (.02, 24.75)], 12, BUDDHA)
+    # Feet under the hem
+    for s in (-1, 1): limb(S, [(cx + s * .8, 6.1, cz + 1.2, .5, .28), (cx + s * .85, 6.07, cz + 2.0, .5, .2), (cx + s * .88, 6.0, cz + 2.35, .4, .1)], 8, BUDDHA)
+
+
+def mireuk(S, T, E):
+    cx, cz, y = 9.2, -15.8, 1.65
+    x0, x1, z0, z1 = cx - 8, cx + 8, cz - 5, cz + 11
+    terrace(S, x0, x1, z0, z1, y, slab=1.6)
+    stairs(S, cx - 3.2, cx + 3.2, z1 + .06, -.03, y, 8, .33, -.8)
+    buddha(S, T, cx, cz)
+    f = Wall(cx, cz)
+    # Pedestal: two stepped plinths, an octagonal waist with sunk panels between rings of lotus petals
+    for a, b, h0, h1, c in ((4.5, 4.05, 0, .5, G_MID), (4.2, 3.75, .5, .95, G_LIGHT)):
+        for g, r in ((Wall(cx, cz + b), a), (Wall(cx, cz - b, 180), a), (Wall(cx + a, cz, 90), b), (Wall(cx - a, cz, 270), b)):
+            coursed(S, g, -r, r, y + h0, y + h1 - .1, .5, 1.6, c); moulding(S, g, -r - .05, r + .05, [(y + h1 - .1, 0), (y + h1 - .1, .05), (y + h1, .05), (y + h1, 0)], G_LIGHT, ends=False)
+        flat(S, cx - a, cx + a, cz - b, cz + b, y + h1, G_LIGHT)
+    q = math.pi / 8
+    lathe(S, cx, cz, [(3.7, y + .95), (3.7, y + 1.2), (3.55, y + 1.26)], 8, G_MID, q)
+    petals(S, cx, cz, 16, 2.75, 3.3, 3.5, y + 1.95, y + 1.75, y + 1.28, G_LIGHT)
+    lathe(S, cx, cz, [(2.95, y + 1.2), (2.7, y + 1.98), (2.62, y + 2.06), (2.42, y + 2.12), (2.42, y + 2.85), (2.62, y + 2.92), (2.7, y + 3.02), (2.8, y + 3.05), (3.3, y + 4.1), (3.0, y + 4.25)], 8, G_MID, q)
+    for k in range(8):
+        r = 2.42 * math.cos(q); g = Wall(cx + r * math.sin(k * math.pi / 4), cz + r * math.cos(k * math.pi / 4), k * 45)
+        bx(S, g, -.62, .62, y + 2.24, y + 2.74, 0, .05, G_LIGHT); lathe_flower(S, g, 0, y + 2.49, .2)
+    petals(S, cx, cz, 16, 2.75, 3.35, 3.72, y + 2.98, y + 3.5, y + 4.12, G_LIGHT, .5); petals(S, cx, cz, 16, 2.7, 3.2, 3.6, y + 3.05, y + 3.65, y + 4.24, G_LIGHT)
+    lathe(E, cx, cz, [(3.62, y + .97), (3.62, y + 1.02)], 8, PAPER, q, cap=False); bx(E, Wall(cx, cz + 4.12), -3.6, 3.6, y + .5, y + .56, .0, .1, PAPER)
+    # Offering table, incense burner with three legs and lugs, two lanterns, stone kerbs
+    g = Wall(cx, cz + 5.3); bx(S, g, -1.7, 1.7, y + .82, y + 1.0, -.45, .45, G_LIGHT, back=True)
+    for u in (-1.3, 1.3): bx(S, g, u - .16, u + .16, y, y + .82, -.32, .32, G_MID, back=True, top=False, bot=False)
+    z = cz + 7.0
+    lathe(T, cx, z, [(.3, y + .34), (.58, y + .52), (.64, y + .8), (.55, y + 1.0), (.66, y + 1.06), (.66, y + 1.14), (.54, y + 1.14), (.5, y + 1.02)], 14, BRASS, base=True, cap=True)
+    for k in range(3):
+        a = k * math.tau / 3; limb(T, [(cx + .4 * math.sin(a), y + .5, z + .4 * math.cos(a), .1, .1), (cx + .52 * math.sin(a), y + .2, z + .52 * math.cos(a), .06, .06), (cx + .5 * math.sin(a), y, z + .5 * math.cos(a), .08, .08)], 6, BRASS)
+    for s in (-1, 1): limb(T, [(cx + s * .6, y + .95, z, .05, .05), (cx + s * .78, y + 1.15, z, .05, .05), (cx + s * .74, y + 1.45, z, .05, .05), (cx + s * .56, y + 1.5, z, .04, .04)], 5, BRASS)
+    for s in (-1, 1): lantern(S, E, cx + s * 4.9, cz + 7.3, y, 1.12)
+    # Walled court: tiled stone screen behind, a short open gallery on each side, kerb in front
+    hw = 2.7; F = P.Frame(cx, z0 + .5, 0)
+    for g, r in ((Wall(cx, z0 + .75), 7.7), (Wall(cx, z0 + .25, 180), 7.7)): coursed(S, g, -r, r, y, y + hw, .55, 1.7, G_MID)
+    for s in (-1, 1): coursed(S, Wall(cx + s * 7.7, z0 + .5, s * 90), -.25, .25, y, y + hw, .55, .6, G_MID)
+    P.roof(F, 15.8, 1.3, y + hw, y + hw + .42, 'matbae', ridge=False, thick=.12, soffit_to=.5, plain=True, lift=0)
+    bar(P.ATL, F, [(u, y + hw + .36, 0) for u in (-7.9, 0, 7.9)], .1, .14, RIDGE)
+    for s in (-1, 1):
+        gz = z0 + 6.4; F = P.Frame(cx + s * 6.85, gz, -s * math.pi / 2)           # local +v looks at the statue
+        L, dv = 4.6, .8
+        F2 = P.Frame(cx + s * 6.85, gz, s * math.pi / 2)
+        P.box(F2, -L - .25, L + .25, -dv - .25, dv + .25, y, y + .26, P.C_STONE, 'ashlar', tile=4, topcol=P.C_STONE_TOP)
+        side = 1 if F2.d(0, 1)[0] * s < 0 else -1
+        us = [-L + 2 * L * i / 4 for i in range(5)]; ye = y + 3.0
+        for u in us:
+            for v in (-dv, dv): P.column(F2, u, v, y + .26, ye, .13, P.C_COLUMN, 8)
+        for k in (.09, -.09):
+            P.ATL.poly([F2.p(-L, y + .26, -side * dv + k), F2.p(L, y + .26, -side * dv + k), F2.p(L, ye, -side * dv + k), F2.p(-L, ye, -side * dv + k)], P.C_WHITE, P.quad_uv('wall', 0, 4), F2.d(0, k))
+        P.band(F2, us, [-dv, dv], ye, ye + .3, 'band', .08)
+        xg, _ = P.roof(F2, 2 * L + 1.3, 2.75, ye + .28, ye + 1.25, 'matbae', ridge=False, thick=.16, soffit_to=.45)
+        bar(P.ATL, F2, [(u, ye + 1.18 + .1 * (u / 5) ** 2, 0) for u in (-L - .6, -2.6, 0, 2.6, L + .6)], .13, .22, RIDGE)
+        for a in (-1, 1):
+            for b in (-1, 1): verge(F2, a, a * (L + .65), a * (L + .1), [(ye + .28 + .97 * P.g_prof(t), b * 1.375 * (1 - t)) for t in (0, .5, 1)], .2)
+        for i in range(25):
+            u = -L - .5 + (2 * L + 1.0) * i / 24
+            for q in (1, -1): roll(F2, [(u, ye + .3, q * 1.36), (u, ye + .28 + .97 * P.g_prof(.5) + .02, q * .69), (u, ye + 1.25, 0)])
+    for s in (-1, 1):
+        for a, b, g in ((-2.2, 2.2, Wall(cx + s * 7.7, z0 + 13.6, s * 90)), (-7.9, -3.75, Wall(cx, z1 - .3)) if s < 0 else (3.75, 7.9, Wall(cx, z1 - .3))):
+            bx(S, g, a, b, y, y + .5, -.16, .16, G_MID, back=True, bot=False); bx(S, g, a - .03, b + .03, y + .5, y + .64, -.22, .22, G_LIGHT, back=True)
+
+
+def lathe_flower(S, g, u, y, r):
+    """Eight-petalled boss carved on a panel."""
+    for k in range(8):
+        a, b = math.tau * k / 8, math.tau * (k + 1) / 8; m = (a + b) / 2
+        S.face([g.p(u, y, .1), g.p(u + r * .7 * math.cos(a), y + r * .7 * math.sin(a), .055), g.p(u + r * math.cos(m), y + r * math.sin(m), .07), g.p(u + r * .7 * math.cos(b), y + r * .7 * math.sin(b), .055)], G_MID, 1, g.d(d=1))
+
+
+def share(path):
+    """Point the embedded atlas pictures at the shared files in tex/ and drop their bytes."""
+    b = open(path, 'rb').read(); n = struct.unpack_from('<I', b, 12)[0]; j = json.loads(b[20:20 + n]); raw = b[28 + n:]
+    drop = {im.pop('bufferView') for im in j['images']}
+    for im in j['images']: im.pop('mimeType', None); im['uri'] = f"tex/{im['name']}.jpg"
+    out, views, at = b'', [], {}
+    for i, v in enumerate(j['bufferViews']):
+        if i in drop: continue
+        at[i] = len(views); s = v.get('byteOffset', 0); v['byteOffset'] = len(out); views.append(v); out += raw[s:s + v['byteLength']]; out += b'\0' * (-len(out) % 4)
+    j['bufferViews'] = views; j['buffers'] = [{'byteLength': len(out)}]
+    for a in j['accessors']: a['bufferView'] = at[a['bufferView']]
+    js = json.dumps(j, ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4)
+    open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(out)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(out), b'BIN\0') + out)
+
+
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    granite   = BucketBuilder("Granite_Terrace_Buddha",     roughness=0.78, metallic=0.04,
-                              emissive_rgb=(0.58, 0.48, 0.34), emissive_strength=0.38)
-    giwa      = BucketBuilder("Giwa_Curved_Roof",           roughness=0.68, metallic=0.08)
-    timber    = BucketBuilder("Crimson_Timber_Columns",     roughness=0.62, metallic=0.04)
-    dancheong = BucketBuilder("Dancheong_Eaves_Brackets",   roughness=0.58, metallic=0.05,
-                              emissive_rgb=(0.45, 0.38, 0.24), emissive_strength=0.25)
-    gold      = BucketBuilder("Gilt_Bronze_Accents",        roughness=0.30, metallic=0.85,
-                              emissive_rgb=(0.88, 0.70, 0.30), emissive_strength=0.35)
-    em_warm   = BucketBuilder("Night_Glow_Temple_Lanterns", roughness=0.24, metallic=0.05,
-                              emissive_rgb=(1.00, 0.78, 0.40), emissive_strength=2.15)
-
-    build_daeungjeon_and_courtyard(granite, giwa, timber, dancheong, gold, em_warm)
-    build_mireukdaebul(granite, gold, em_warm)
-
-    objs = [b.to_object() for b in (granite, giwa, timber, dancheong, gold, em_warm)]
-    total_tris = sum(len(o.data.polygons) for o in objs)
-    print(f"[bongeunsa] Built {len(objs)} meshes, {total_tris} tris:")
-    for o in objs:
-        print(f"  - {o.name}: {len(o.data.polygons)} tris, {len(o.data.vertices)} verts")
-
-    bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_normals=True,
-        export_attributes=True,
-        export_materials="EXPORT",
-        export_texcoords=False,
-        export_tangents=False,
-        export_lights=False,
-        export_cameras=False,
-        export_animations=False,
-    )
-    size = os.path.getsize(OUT_GLB)
-    print(f"[bongeunsa] Exported {OUT_GLB} ({size:,} B / {size/1024:.1f} KiB)")
+    P.ATL, P.GIWA, P.GLOW = P.Acc(), P.Acc(), P.Acc()
+    S = Bucket('Granite_Terrace_Buddha', .84, 0, (.58, .48, .34), .38)
+    T = Bucket('Gilt_Bronze_Accents', .4, .7, (.88, .70, .30), .35)
+    E = Bucket('Night_Glow_Temple_Lanterns', .5, 0, (1, .78, .40), 2.15)
+    daeungjeon(S, T, E); mireuk(S, T, E)
+    pagoda(S, T, -4.4, 29.0)
+    for s in (-1, 1): lantern(S, E, -4.4 + s * 5.2, 26.4, .05, 1.0)
+    img = lambda n: P.load_canonical_tex(n, None)[0]
+    obs = [S.obj(48), P.make_obj('Palace_Atlas', P.ATL, P.material('Palace_Atlas', img('palace-atlas'), .8)),
+           P.make_obj('Palace_Giwa', P.GIWA, P.material('Palace_Giwa', img('palace-giwa'), .74), smooth=True), T.obj(), E.obj()]
+    print('[bongeunsa]', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in obs})
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_yup=True, export_apply=True, export_normals=True, export_texcoords=True,
+                              export_materials='EXPORT', export_image_format='AUTO', export_vertex_color='ACTIVE', export_animations=False)
+    share(out)
+    tex = os.path.join(os.path.dirname(str(out)), 'tex')             # the compressor opens the shared pictures beside the file
+    if not os.path.exists(tex): os.symlink(os.path.join(P.OUT, 'tex'), tex)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    export_hero(build, 'bongeunsa')

@@ -75,7 +75,7 @@ export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, 
     flap(-4.9, -3.95, .56, 1.16); for (let i = 0; i < 6; i++) line(s, tone(raw(30), 1), on, [[-4.72, .68 + i * .07], [-4.05, .68 + i * .07]], .03, .004);
     for (const z of [-4.98, -1.6, .15, 2.3]) if (!G.some(([a, b]) => z > a - .1 && z < b + .1)) marker(s, S, W, .40 + .02, z);
     for (const a of [FA, RA]) archLip(s, S, W - .002, R, a, .546, raw(28), 3, 177, .032, .010);
-    wheel(s, S * 1.04, R, FA, .28, S, 'front', { rim: raw(186), n: fine ? 28 : 16 }); wheel(s, S * .99, R, RA, .50, S, 'rear', { rim: raw(186), n: fine ? 28 : 16 }); mudflap(s, S, .98, .36, RA - .62, .48, .34);
+    wheel(s, S * 1.04, R, FA, .28, S, 'front', { rim: raw(186), n: fine ? 20 : 16 }); wheel(s, S * .99, R, RA, .50, S, 'rear', { rim: raw(186), n: fine ? 20 : 16 }); mudflap(s, S, .98, .36, RA - .62, .48, .34);
     // 큰 거울: 지붕 앞 모서리에서 앞으로 내민 팔
     tube(s, C.black, [[S * 1.06, 2.78, F - .22], [S * 1.24, 2.80, F + .06], [S * 1.36, 2.76, F + .24], [S * 1.36, 2.62, F + .28]], .02, 8, .1); prism(s, C.black, rect(1.255, 1.465, 2.17, 2.59, .06).map(([a, b]) => [S * a, b]), 'z', F + .235, F + .335, .035); for (const f of city ? [() => box(s, C.black, S * 1.36, 2.38, F + .285, .19, .38, .07, 0), () => bar(s, C.black, [S * 1.07, 2.775, F - .20], [S * 1.35, 2.755, F + .235], .024, .024, [0, 1, 0], 0), () => bar(s, C.black, [S * 1.36, 2.76, F + .235], [S * 1.36, 2.56, F + .28], .024, .024, [0, 0, 1], 0)] : []) { f(); s.must.add(s.id); } // 먼 버전의 거울과 팔(가까이서는 안에 숨는다)
     box(s, raw(170), S * 1.36, 2.40, F + .232, .165, .34, .012, .01); box(s, C.black, S * 1.36, 2.12, F + .28, .17, .12, .09, .03);
@@ -212,7 +212,7 @@ export function coach(g, { part }) {
     if (S > 0) { bead(s, raw(20), on, rect(4.74, 5.02, .98, 1.22, .03), .010, .004); box(s, raw(120), S * (W + .006), 1.10, 4.77, .010, .05, .018, .002); }
     s.next(60); s.fine.add(s.id); letters(s, raw(214), '비상구', .085, (u, v) => ({ p: on(a + 1.5 * k - S * u, 2.90 + v, .012), n: [S, 0, 0] }), { w: .012 });
     for (const z of [-4.7, -1.55, -.1, 1.3, 2.7]) marker(s, S, W, .43, z); for (const z of [FA, RA]) archLip(s, S, W - .004, R, z, r, raw(30), 0, 180, .03, .008);
-    wheel(s, S * 1.02, R, FA, .30, S, 'front', { rim: raw(206), n: 22 }); wheel(s, S * .92, R, RA, .50, S, 'rear', { rim: raw(206), n: 22 }); mudflap(s, S, .92, .36, RA - .66, .46, .34);
+    wheel(s, S * 1.02, R, FA, .30, S, 'front', { rim: raw(206), n: 18 }); wheel(s, S * .92, R, RA, .50, S, 'rear', { rim: raw(206), n: 18 }); mudflap(s, S, .92, .36, RA - .66, .46, .34);
     // 앞으로 늘어진 큰 거울과 그 아래 광각 거울
     tube(s, raw(24), [[S * .94, 3.12, F - .62], [S * 1.22, 3.13, F - .22], [S * 1.37, 2.98, F + .10], [S * 1.38, 2.74, F + .13]], .034, 8, .20); s.must.add(s.id); s.fine.delete(s.id);
     s.at([S * 1.385, 2.46, F + .13], [0, S * .10, 0], m => { const O = (w, h, z) => roundPoly([[-w * .82, -h], [w * .82, -h], [w, h], [-w, h]], .06, 3).map(([u, v]) => [u, v, z]); loft(m, P, [O(.07, .26, .10), O(.115, .31, .045), O(.12, .32, -.04)], true, 50); loft(m, raw(24), [O(.12, .32, -.04), O(.12, .32, -.056), O(.105, .30, -.064)], true, 30); box(m, raw(170), 0, .07, -.066, .17, .40, .008, 0); box(m, raw(170), 0, -.21, -.066, .15, .11, .008, 0); });

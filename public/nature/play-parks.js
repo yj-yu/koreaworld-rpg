@@ -1,13 +1,22 @@
-// Children's playgrounds (어린이공원) in the small parks of Seoul: a poured rubber floor in two colours with a kerb, a combination play structure
-//   (five layouts, six colour sets), swings behind a guard rail, seesaw, spring riders, sand pit, monkey bars, a low fence, the park's name board and the playground notice.
-//   Parks and names: public/data/seoul-small-parks.json (Overture land use). Every park named 어린이공원, 놀이터 or 놀이공원, a third of the 근린공원 up to 8,000 m2,
-//   a fifth of the unnamed ones of 600 to 3,000 m2. In 41 parks the spot is the surveyed leisure=playground rectangle (OpenStreetMap, ODbL).
-//   Everywhere else spot, layout, equipment and colours are ESTIMATES drawn from a hash of the place.
+// The small parks of Seoul (public/data/seoul-small-parks.json, Overture land use): a playground in the children's parks, a place of its own in the others.
+//   PLAYGROUNDS (어린이공원): a poured rubber floor in two colours with a kerb, a combination play structure (five layouts, six colour sets), swings behind a
+//   guard rail, seesaw, spring riders, sand pit, monkey bars, a low fence, the park's name board and the playground notice, and where room is left a grown-ups'
+//   corner. Every park named 어린이공원, 놀이터 or 놀이공원, a third of the 근린공원 up to 8,000 m2, a fifth of the unnamed ones of 600 to 3,000 m2. In 41 parks the spot is
+//   the surveyed leisure=playground rectangle (OpenStreetMap, ODbL). Sizes from the usual catalogue: decks 1.2 to 1.8 m, posts 114 mm, swing beam 2.3 m.
+//   THE OTHERS (근린공원, 소공원, 쌈지공원, 마을마당, 쉼터), 300 m2 and more, were lawn with a few benches: one to four places by size, drawn from timber pavilion (정자, 4, 6 or
+//   8 sides), exercise machines, janggi tables, barefoot pebble path, stone bed with seats, badminton court (from 2,400 m2), half court (from 3,000 m2), toilet
+//   block (from 5,000 m2). Both kinds get a paved path from the street, a camera pole with emergency bell, lamps, drinking water; the others a park board and seats
+//   round trees. Open squares, courts, roofs, nature reserves and historic places are left alone (NOT).
+//   No survey of the furniture of these parks exists here: which park holds what, spots, layouts and colours are ESTIMATES drawn from its size, its name and a
+//   hash of its place. Sizes with a source: exercise machines 1.3 to 2.9 m wide and 1.86 m high (maker's catalogue, cwfuns.com/fitness-equipment), badminton court 13.4
+//   by 6.1 m with posts of 1.55 m, basketball ring at 3.05 m and board of 1.8 by 1.05 m (rules of play). All other sizes are estimates.
 //   Parks that already hold the baked apt-playground model or a school yard get nothing (public/data/nature/play-parks.json, scripts/nature/play-parks.mjs).
 //   Placement: only after props-ext/small-parks-seoul.js has planned the park (scene.userData.smallParkTaken): clear of its yard, pergola, benches and trees, of
-//   baked models, ways, buildings, and 2.6 m inside the outline (planting belt). Ground at most 8 % steep. The floor follows the ground, posts reach down into it.
-//   Sizes from the usual catalogue: decks 1.2 to 1.8 m, posts 114 mm, swing beam 2.3 m, guard rail 0.6 m, tyre buffers at the seesaw ends.
+//   baked models, ways, buildings, and 1.4 m or more inside the outline. Ground at most 8 % steep. Floors follow the ground, posts reach down into it. Paths come in
+//   through the openings that props-ext/park-planting.js leaves in the planted edge. Triangles: a playground at most 5,600, another park about 3,000.
 import { hash, tint, mix } from './kit.js';
+import { edgeWalk } from '../props-ext/small-parks-seoul.js';
+import { stretches } from '../props-ext/park-planting.js';
 export const id = 'play-parks', R = 110, FINE = 40;
 const { PI, sin, cos, hypot, max, min, abs, floor, round, atan2 } = Math;
 
@@ -15,6 +24,8 @@ const { PI, sin, cos, hypot, max, min, abs, floor, round, atan2 } = Math;
 const pip = (x, z, P) => { let c = false; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) if ((P[i * 2 + 1] > z) !== (P[j * 2 + 1] > z) && x < (P[j * 2] - P[i * 2]) * (z - P[i * 2 + 1]) / (P[j * 2 + 1] - P[i * 2 + 1]) + P[i * 2]) c = !c; return c; };
 const edgeD = (x, z, P) => { let d = 1e9; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) { const ax = P[j * 2], az = P[j * 2 + 1], dx = P[i * 2] - ax, dz = P[i * 2 + 1] - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = min(d, hypot(ax + dx * t - x, az + dz * t - z)); } return d; };
 const longAxis = P => { let b = 0, a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) { const dx = P[i * 2] - P[j * 2], dz = P[i * 2 + 1] - P[j * 2 + 1], L = dx * dx + dz * dz; if (L > b) { b = L; a = atan2(-dz, dx); } } return a; };
+// open squares, courts, roofs, nature reserves and historic places: their own look is not known here, so nothing is made up for them
+const NOT = /옥상|층|테니스|배드민턴|게이트볼|야구|축구|족구|운동장|경기장|레포츠|스포츠|인라인|자전거|암벽|아래|한강|광장|궁|왕묘|릉|고분|고인돌|유적|요지|환구단|중명전|총국|종로공원|탑골|마로니에|흥인지문|독립문|독립공원|숲길|숲체험|숲속|유아|자연학습|생태|저수지|유수지|저류지|배수지|계곡|수목원|보루|팔각정|정상|폭포|주차|정비|관리|녹지|초록길|골프|필드|비오톱|대학|기념|서울함|가든|정원|초화원|묘|무대|성무정|피크닉|각심재|도산공원|훈련원|몽마르뜨|안중근|손기정|송현|세종|잔디|주시경|예장|화단|다산원|하늘공원|서울대|과학관|문학|파크밴드|사이|바람길|임시|Rose|Hana|Forest/;
 const CELL = 250, key = (x, z) => floor(x / CELL) + ',' + floor(z / CELL);
 export async function load(env) {
   const [a, b] = await Promise.all([env.json('seoul-small-parks.json'), env.json('nature/play-parks.json')]), skip = new Set(b.skip), grid = new Map();
@@ -22,8 +33,9 @@ export async function load(env) {
     if (skip.has(i)) return;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < P.length; k += 2) { x0 = min(x0, P[k]); x1 = max(x1, P[k]); z0 = min(z0, P[k + 1]); z1 = max(z1, P[k + 1]); }
     const x = (x0 + x1) / 2, z = (z0 + z1) / 2, h = hash(round(x), round(z), 3), o = b.osm[i];
-    if (!(o || /어린이|놀이/.test(nm) && A < 12000 || /근린공원|소공원/.test(nm) && A > 700 && A < 8000 && h < .34 || !nm && A > 600 && A < 3000 && h < .2)) return;
-    const s = { k: 'p' + i, i, nm, A, P, x, z, r: hypot(x1 - x0, z1 - z0) / 2, x0, z0, x1, z1, osm: o, by: b.by[i] || [] }, k = key(x, z);
+    const play = o || /어린이|놀이/.test(nm) && A < 12000 || /근린공원|소공원/.test(nm) && A > 700 && A < 8000 && h < .34 || !nm && A > 600 && A < 3000 && h < .2;
+    if (!play && (NOT.test(nm) || A < 300 || !nm && A > 12000)) return;
+    const s = { k: 'p' + i, rest: !play, i, nm, A, P, x, z, r: hypot(x1 - x0, z1 - z0) / 2, x0, z0, x1, z1, osm: o, by: b.by[i] || [] }, k = key(x, z);
     grid.has(k) ? grid.get(k).push(s) : grid.set(k, [s]);
   });
   return grid;
@@ -272,25 +284,280 @@ function* findPad(s, env, busy) {
       if (tries > 15) break; if (!(++n % 12)) yield;
       if (!pip(c[0], c[1], P) || edgeD(c[0], c[1], P) < b + 1 || bad.some(q => hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
       for (const yaw of c[3] !== undefined ? [c[3]] : [ax, ax + PI / 2]) {
-        const u = cos(yaw), v = sin(yaw), at = (p, q) => [c[0] + u * p + v * q, c[1] - v * p + u * q];
-        if (busy.some(([x, z, r]) => { const dx = x - c[0], dz = z - c[1], p = max(0, abs(u * dx - v * dz) - a), q = max(0, abs(v * dx + u * dz) - b); return hypot(p, q) < r; })) continue;
-        const E = [[1, .55], [1, -.55], [-1, .55], [-1, -.55], [.6, 1], [-.6, 1], [.6, -1], [-.6, -1], [0, 1], [0, -1], [.9, .9], [-.9, .9], [.9, -.9], [-.9, -.9]].map(([p, q]) => at(p * a, q * b));
-        if (!E.every(([x, z]) => pip(x, z, P) && edgeD(x, z, P) > 1.4)) continue;
-        yield;
-        const h0 = env.H(...c), hs = E.map(e => env.H(...e)); if (hs.some((h, i) => abs(h - h0) > .08 * hypot(E[i][0] - c[0], E[i][1] - c[1]) + .04)) continue;
-        let ok = true; for (const [p, q] of [[0, 0], [.85, .8], [-.85, .8], [.85, -.8], [-.85, -.8], [0, .9], [0, -.9], [.95, 0], [-.95, 0], [.5, 0], [-.5, 0]]) { if (!env.free(...at(p * a, q * b), .8)) { ok = false; break; } yield; }
-        tries++; if (!ok) { bad.push(c); continue; }
+        const r = yield* roomy(s, env, busy, c, yaw, a, b); if (!r) continue;
+        tries++; if (r < 2) { bad.push(c); continue; }
         return { x: c[0], z: c[1], yaw, a, b, k };
       }
     }
   }
   return null;
 }
+// is a rectangle (half sizes a, b) at c inside the park, clear, even and free? 0 no, 1 something stands in it, 2 yes
+function* roomy({ P }, env, busy, c, yaw, a, b) {
+  const u = cos(yaw), v = sin(yaw), at = (p, q) => [c[0] + u * p + v * q, c[1] - v * p + u * q];
+  if (busy.some(([x, z, r]) => { const dx = x - c[0], dz = z - c[1], p = max(0, abs(u * dx - v * dz) - a), q = max(0, abs(v * dx + u * dz) - b); return hypot(p, q) < r; })) return 0;
+  const E = [[1, .55], [1, -.55], [-1, .55], [-1, -.55], [.6, 1], [-.6, 1], [.6, -1], [-.6, -1], [0, 1], [0, -1], [.9, .9], [-.9, .9], [.9, -.9], [-.9, -.9]].map(([p, q]) => at(p * a, q * b));
+  if (!E.every(([x, z]) => pip(x, z, P) && edgeD(x, z, P) > 1.4)) return 0;
+  yield;
+  const h0 = env.H(...c), hs = E.map(e => env.H(...e)); if (hs.some((h, i) => abs(h - h0) > .08 * hypot(E[i][0] - c[0], E[i][1] - c[1]) + .04)) return 0;
+  for (const [p, q] of [[0, 0], [.85, .8], [-.85, .8], [.85, -.8], [-.85, -.8], [0, .9], [0, -.9], [.95, 0], [-.95, 0], [.5, 0], [-.5, 0]]) { if (!env.free(...at(p * a, q * b), .8)) return 1; yield; }
+  return 2;
+}
+// ==== the other small parks and what stands round a playground: paved ground, paths, pavilions, exercise machines, tables, pebble path, courts, small fittings ====
+// paving: [block, second block, border]; roofs and timber of pavilions; colours of the exercise machines [post, moving parts, seat]
+const PAVE = [[[.53, .39, .34], [.50, .48, .46], [.42, .41, .40]], [[.60, .59, .57], [.55, .54, .52], [.40, .40, .40]], [[.63, .55, .43], [.55, .46, .36], [.47, .44, .40]], [[.50, .50, .49], [.56, .47, .41], [.62, .61, .58]], [[.58, .47, .35], [.60, .49, .37], [.57, .56, .53]]];
+const TILES = [[.26, .27, .28], [.42, .27, .22], [.27, .35, .30], [.36, .29, .23]], TIMB = [[.50, .35, .23], [.41, .29, .20], [.55, .42, .29], [.44, .21, .17]];
+const GYM = [[[.17, .31, .24], [.72, .60, .24], [.20, .20, .21]], [[.22, .29, .42], [.62, .63, .63], [.55, .24, .19]], [[.44, .44, .44], [.72, .42, .20], [.19, .20, .22]], [[.33, .25, .19], [.60, .53, .42], [.24, .23, .22]], [[.56, .57, .56], [.25, .43, .55], [.20, .21, .22]]];
+const STONE = [.61, .60, .57], LINE = [.86, .86, .83], DARK = [.13, .13, .14];
+const words = (K, out, t, x, y, z, h, hw, c) => { const [p, q] = K.w(x, z); out.text(t, p, q, sin(K.yaw), cos(K.yaw), hw, K.y + y, h, c); };
+const flat = (S, a, b, c, d, col) => S.quad(a, b, c, d, col, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]); // counter clockwise from above
+// ground of blocks with a kerb: tones differ block by block, some places are worn or were laid anew
+function* paved(K, a, b, c, seed, cell = .83) {
+  const { f, n } = K.use(), nx = round(2 * a / cell), nz = round(2 * b / cell), Y = (p, q, u = .045) => [p, K.g(p, q) + u, q], way = floor(hash(seed, 1, 81) * 3), G = []; c = [c[0], mix(c[0], c[1], .7), mix(c[0], c[2], .75)];
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) G.push(Y((i / nx * 2 - 1) * a, (j / nz * 2 - 1) * b));
+  f.mark(1); n.mark(1); const at = (i, j) => G[i * (nz + 1) + j];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const e = !i || !j || i === nx - 1 || j === nz - 1, h = hash(seed + i, j, 82), w = hash(seed + (i >> 1), j >> 1, 83);
+    let k = e ? c[2] : way === 0 ? (h < .3 ? c[1] : c[0]) : way === 1 ? (j % 4 === 2 ? c[1] : c[0]) : (i + j) % 4 === 0 || (i - j + 40) % 4 === 0 ? c[1] : c[0];
+    k = w < .07 ? mix(k, [.36, .33, .29], .4) : w > .95 ? mix(k, [.70, .69, .66], .35) : k; flat(f, at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), tint(k, .93 + .14 * h));
+  }
+  yield; const J = .008, line = (p, q, r, t) => { const m = max(1, round(hypot(r - p, t - q) / 2)), dx = (r - p) / m, dz = (t - q) / m, l = hypot(dx, dz), ux = dz / l * J, uz = -dx / l * J; for (let i = 0; i < m; i++) { const x = p + dx * i, z = q + dz * i; flat(n, Y(x + ux, z + uz, .05), Y(x - ux, z - uz, .05), Y(x + dx - ux, z + dz - uz, .05), Y(x + dx + ux, z + dz + uz, .05), tint(c[2], .74)); } };
+  for (let i = 1; i < nx; i++) line((i / nx * 2 - 1) * a, -b, (i / nx * 2 - 1) * a, b); for (let j = 1; j < nz; j++) line(-a, (j / nz * 2 - 1) * b, a, (j / nz * 2 - 1) * b); // joints
+  yield;
+  for (const [p, q, r, t] of [[-a, b, a, b], [a, b, a, -b], [a, -b, -a, -b], [-a, -b, -a, b]]) { const l = hypot(r - p, t - q), ox = -(q - t) / l * .12, oz = (p - r) / l * .12, m = round(l / 1.45), X = (i, o) => [p + (r - p) * i / m + ox * o * (o > 0 ? -1 : 0), q + (t - q) * i / m + oz * o * (o > 0 ? -1 : 0)]; for (let i = 0; i < m; i++) { const A = X(i, 0), B = X(i + 1, 0), C = X(i + 1, 1), D = X(i, 1), k = tint(KERB, .95 + .1 * hash(seed + i, round(p + t), 84)); f.quad(Y(...A, .065), Y(...D, .065), Y(...C, .065), Y(...B, .065), k); f.quad(Y(...D, .065), Y(...D, -.1), Y(...C, -.1), Y(...C, .065), tint(k, .85)); } }
+  f.mark(); n.mark();
+}
+// garden path along points [[x, z], ...] of the world, 0.7 m apart
+function paveWay(W, L, hw, c, seed) {
+  const { f } = W; f.at(0, 0, 0); f.mark(1); const N = L.map((p, i) => { const a = L[max(0, i - 1)], b = L[min(L.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, (a[0] - b[0]) / l]; }), P = (i, o, u = .04) => { const x = L[i][0] + N[i][0] * o, z = L[i][1] + N[i][1] * o; return [x, W.ground(x, z) + u, z]; };
+  for (let i = 0; i + 1 < L.length; i++) {
+    const A = [-hw, -hw / 3, hw / 3, hw], p = A.map(o => P(i, o)), q = A.map(o => P(i + 1, o));
+    for (let j = 0; j < 3; j++) { const h = hash(seed + i, j, 85); flat(f, p[j], p[j + 1], q[j + 1], q[j], tint(h < .3 ? c[1] : h > .96 ? mix(c[0], DARK, .25) : c[0], .93 + .14 * h)); }
+    if (!(i % 2) && i + 2 < L.length) for (const s of [-1, 1]) { const o = [P(i, s * hw, .06), P(i, s * (hw + .1), .06), P(i + 2, s * (hw + .1), .06), P(i + 2, s * hw, .06)], g = [P(i, s * (hw + .1), -.08), P(i + 2, s * (hw + .1), -.08)]; if (s > 0) f.quad(o[0], o[1], o[2], o[3], KERB), f.quad(g[0], g[1], o[2], o[1], tint(KERB, .85)); else f.quad(o[3], o[2], o[1], o[0], KERB), f.quad(g[1], g[0], o[1], o[2], tint(KERB, .85)); }
+  }
+  f.mark();
+}
+// timber pavilion (정자): m sides, corner radius R, raised floor with a seat and rail all round but the way in (+z), or a low platform to sit on; tiled or shingled roof
+function* pavilion(K, out, m, R, v, roof, wood) {
+  const { f, n } = K.use(), ap = cos(PI / m), hex = r => Array.from({ length: m }, (_, i) => { const a = (i + .5) / m * 2 * PI; return [sin(a) * r, cos(a) * r]; }), low = m === 4 || v < .3, fy = low ? .46 : .44, top = 2.5, side = 2 * R * sin(PI / m), dk = tint(wood, .78);
+  let g = 0; for (const [x, z] of hex(R + .3)) g = min(g, K.g(x, z));
+  f.slab(hex(R + .42), g - .1, .17, STONE, { top: tint(STONE, 1.06) }); f.slab(hex(R + .12), fy - .12, fy, dk, { top: tint(wood, 1.08) });
+  for (let k = 1; k < 9; k++) { const z = (k / 9 * 2 - 1) * R * ap, h = m === 4 ? R * ap : min(R * ap, (R - abs(z)) * 1.35); flat(n, [-h, fy + .006, z + .008], [h, fy + .006, z + .008], [h, fy + .006, z - .008], [-h, fy + .006, z - .008], tint(wood, .5)); } // gaps between the floor boards
+  const C = hex(R); for (const [x, z] of C) { f.bar([x, .17, z], [x, top, z], .085, .08, m === 4 ? 8 : 6, wood); n.box(x, .12, z, .3, .12, .3, tint(STONE, .9), { taper: .85 }); K.block(x, z, .1, 2.4); }
+  yield;
+  for (let i = 0; i < m; i++) {
+    if (i % 2) yield; K.use(); const a = i / m * 2 * PI, q = (u, y, o) => [sin(a) * (R * ap + o) + cos(a) * u, y, cos(a) * (R * ap + o) - sin(a) * u], bx = (u, y, o, sx, sy, sz, c, S = f) => { const [x, , z] = q(u, y, o); S.box(x, y, z, sx, sy, sz, c, { yaw: a, bottom: true }); };
+    bx(0, top - .3, 0, side, .15, .1, dk); bx(0, top - .04, 0, side + .1, .13, .14, wood);
+    if (!low && i) { bx(0, fy + .34, -.17, side - .1, .05, .34, tint(wood, 1.06)); bx(0, fy, -.03, side - .12, .34, .03, dk); bx(0, fy + .78, .06, side - .14, .06, .06, wood); for (let k = 1; k < 4; k++) bx((k / 4 - .5) * side, fy + .34, .05, .04, .45, .03, dk, n); K.block(...q(0, 0, -.1).filter((_, j) => j !== 1), .3, 1.1); }
+    for (const u of m === 4 ? [-.33 * side, 0, .33 * side] : [-.2 * side, .2 * side]) { n.bar(q(u * .3, top + .52, -R * ap * .55), q(u * 1.25, top + .13, .52), .03, .03, 4, dk); } // rafters
+  }
+  // roof: eaves lifted at the corners, a hollow slope, ridges and a finial
+  const e = hex(R + .72).map(([x, z]) => [x, top + .24, z]), mid = hex((R + .72) * .52).map(([x, z]) => [x, top + .68, z]), y1 = top + (m === 4 ? 1.35 : 1.62), tip = hex(.1).map(([x, z]) => [x, y1, z]), u = [0, top + .42, 0], rt = tint(roof, .8);
+  for (let i = 0; i < m; i++) {
+    const j = (i + 1) % m, A = e[i], B = e[j], E = [(A[0] + B[0]) / 2, top + .12, (A[2] + B[2]) / 2], k = [1, .95, 1.03, .92][i % 4], c = tint(roof, k), dn = p => [p[0], p[1] - .08, p[2]];
+    if (i % 2) yield; f.tri(A, E, mid[i], c); f.tri(E, mid[j], mid[i], tint(c, 1.04)); f.tri(E, B, mid[j], c); f.quad(mid[i], mid[j], tip[j], tip[i], tint(c, 1.02));
+    f.quad(dn(A), dn(E), E, A, rt); f.quad(dn(E), dn(B), B, E, rt); f.tri(u, dn(E), dn(A), dk); f.tri(u, dn(B), dn(E), dk);
+    const rg = p => [p[0] * .985, p[1] + .03, p[2] * .985]; f.bar(rg(A), rg(mid[i]), .06, .055, 4, rt, 2); f.bar(rg(mid[i]), rg(tip[i]), .055, .05, 3, rt);
+    for (let r = 1; r <= (m === 4 ? 6 : 3); r++) { const t = r / (m === 4 ? 7 : 4), L = (p, q) => p.map((x, o) => x + (q[o] - x) * t), a0 = L(A, B), b0 = L(mid[i], mid[j]); a0[1] = t < .5 ? A[1] + (E[1] - A[1]) * t * 2 : E[1] + (B[1] - E[1]) * (t * 2 - 1); n.bar([a0[0], a0[1] + .015, a0[2]], [b0[0], b0[1] + .015, b0[2]], .022, .022, 3, tint(roof, 1.12)); } // rows of tiles
+  }
+  f.bar([0, y1 - .05, 0], [0, y1 + .12, 0], .15, .1, 6, rt, 1); f.rock(0, y1 + .12, 0, .1, .15, .1, rt, { rough: 0, sunk: 0, sides: 6, rows: 2, smooth: true });
+  // the way in: one stone step, then the floor
+  const h = R * ap, y = K.yaw - PI / 2, hw = min(1.1, side * .36); f.box(0, g - .1, h + .72, hw * 2, .27 - g, .5, tint(STONE, .94)); out.path(K.x, K.z, K.y, y, [[-h + .4, fy], [h - .02, fy]], R * .62); out.path(K.x, K.z, K.y, y, [[h, .17], [h + .95, .17]], hw);
+}
+// ---- outdoor exercise machines (공원 운동기구): twin machines round a post 1.86 m high, 1.3 to 2.9 m wide (sizes of the usual catalogue)
+const mast = (K, c, x = 0, z = 0) => { const { f, n } = K; f.bar([x, K.g(x, z) - .05, z], [x, 1.8, z], .06, .06, 7, c); n.bar([x, 1.8, z], [x, 1.86, z], .066, .03, 7, tint(c, .8), 1); n.box(x, K.g(x, z) - .02, z, .24, .045, .24, GALV); n.box(x, 1.36, z + .066, .19, .27, .012, WHITE, { bottom: true }); n.box(x, 1.54, z + .0735, .19, .09, .003, tint(c, .9)); K.block(x, z, .12, 1.86); };
+const GYMS = [
+  function twist(K, [p, s]) { const { f, n } = K; mast(K, p); for (const a of [.4, 2.5, 4.6]) { const x = .5 * sin(a), z = .5 * cos(a); f.bar([x, -.05, z], [x, .17, z], .05, .05, 4, p); f.bar([x, .17, z], [x, .215, z], .17, .17, 8, s, 1); K.block(x, z, .15, .3); } const R = RND(8).map(([a, b]) => [a * .3, 1.12, b * .3]); n.bar([0, 1.12, 0], [.3, 1.12, 0], .016, .016, 4, STEEL); n.bar([0, 1.12, 0], [-.3, 1.12, 0], .016, .016, 4, STEEL); for (let i = 0; i < 8; i++) n.bar(R[i], R[(i + 1) % 8], .018, .018, 3, STEEL); },
+  function surf(K, [p, s]) { const { f, n } = K; mast(K, p); f.bar([-.85, 1.62, 0], [.85, 1.62, 0], .035, .035, 4, p, 2); for (const e of [-1, 1]) { const w = e * .1; f.bar([e * .72, 1.6, 0], [e * .72 + w, .3, 0], .028, .028, 4, s); f.box(e * .72 + w * 1.05, .24, 0, .42, .05, .32, s, { bottom: true }); n.bar([e * .4, 1.12, .22], [e * 1.04, 1.12, .22], .017, .017, 4, STEEL, 2); for (const q of [.44, 1.0]) n.bar([e * q, 1.12, .22], [e * q, 1.6, .02], .015, .015, 4, STEEL); K.block(e * .75, 0, .22, 1.6); } },
+  function walker(K, [p, s]) { const { f, n } = K; mast(K, p); for (const e of [-1, 1]) { f.bar([0, 1.02, 0], [e * 1.0, 1.02, 0], .035, .035, 4, p, 1); n.bar([e * .3, 1.32, .16], [e * .95, 1.32, .16], .017, .017, 4, STEEL, 2); n.bar([e * .62, 1.02, .02], [e * .62, 1.32, .16], .02, .02, 4, STEEL); for (const q of [-1, 1]) { const x = e * .62 + q * .24, z = q * e * .27; f.bar([x, 1.02, 0], [x, .3, z], .026, .026, 4, s); f.box(x, .24, z, .15, .05, .33, s, { bottom: true }); } K.block(e * .62, 0, .3, 1.2); } },
+  function pull(K, [p, s, t]) { const { f, n } = K; mast(K, p); for (const e of [-1, 1]) { f.bar([0, 1.72, 0], [e * .95, 1.84, 0], .03, .025, 4, p, 1); n.bar([e * .9, 1.83, 0], [e * .9, 1.5, 0], .012, .012, 4, STEEL); for (const q of [-.25, .25]) n.bar([e * .9, 1.5, 0], [e * .9, 1.36, q], .014, .014, 4, STEEL); n.bar([e * .9, 1.36, -.3], [e * .9, 1.36, .3], .016, .016, 4, RUB, 2); f.bar([e * .78, -.05, 0], [e * .78, .42, 0], .045, .045, 4, p); f.box(e * .78, .42, 0, .36, .05, .38, t, { bottom: true }); f.bar([e * .45, .5, 0], [e * .45, .98, 0], .02, .02, 4, p); f.box(e * .55, .56, 0, .05, .42, .36, t, { bottom: true }); f.bar([0, .46, 0], [e * .78, .4, 0], .03, .03, 4, p); K.block(e * .75, 0, .25, .9); } },
+  function press(K, [p, s, t]) { const { f, n } = K; mast(K, p); for (const e of [-1, 1]) { f.bar([0, .3, 0], [e * .95, .3, 0], .035, .035, 4, p, 1); f.bar([e * .92, -.05, 0], [e * .92, .42, 0], .04, .04, 4, p); f.box(e * .92, .42, 0, .38, .05, .36, t, { bottom: true }); f.box(e * 1.12, .5, 0, .05, .4, .36, t, { bottom: true }); f.bar([e * 1.1, .3, 0], [e * 1.14, .8, 0], .022, .022, 4, p); for (const q of [-.2, .2]) { f.bar([e * .12, .95, q * .4], [e * .42, .55, q], .02, .02, 4, s); f.bar([e * .42, .55, q], [e * .5, 1.05, q], .02, .02, 4, s); n.bar([e * .5, 1.05, q - .08], [e * .5, 1.05, q + .08], .02, .02, 4, RUB, 2); } K.block(e * .95, 0, .25, .9); } },
+  function back(K, [p, s, t]) { const { f, n } = K; mast(K, p); for (const e of [-1, 1]) { for (const q of [-.2, .2]) f.bar([e * .5 + q, -.05, 0], [e * .5 + q, 1.62, 0], .024, .024, 4, p, 1); n.bar([0, 1.6, 0], [e * .72, 1.6, 0], .024, .024, 4, p); for (let i = 0; i < 5; i++) { const y = e > 0 ? .6 + i * .2 : .85 + i * .13; f.bar([e * .5 - .17, y, .02], [e * .5 + .17, y, .02], .055, .055, 6, i % 2 ? t : s); } K.block(e * .5, 0, .25, 1.6); } },
+  function legs(K, [p, s, t]) { const { f, n } = K; mast(K, p); for (const e of [-1, 1]) { f.bar([0, 1.0, 0], [e * .78, 1.0, 0], .03, .03, 4, p); f.bar([e * .78, 1.0, 0], [e * 1.0, .42, 0], .03, .03, 4, p); f.box(e * 1.0, .4, 0, .36, .05, .36, t, { bottom: true }); f.box(e * 1.2, .47, 0, .05, .42, .34, t, { bottom: true, yaw: 0 }); f.bar([e * .1, .34, 0], [e * .42, .34, 0], .022, .022, 4, p); for (const q of [-.13, .13]) n.box(e * .42, .22, q, .04, .28, .13, s, { bottom: true }); for (const q of [-.22, .22]) n.bar([e * 1.18, .62, q], [e * .85, .62, q], .016, .016, 4, STEEL, 1); K.block(e * 1.0, 0, .25, .9); } },
+  function wheels(K, [p, s]) { const { f, n } = K; mast(K, p); for (const e of [-1, 1]) { const x = e * .12, c = [x, 1.2, 0]; f.bar([0, 1.2, 0], [x + e * .05, 1.2, 0], .03, .03, 6, STEEL, 1); const R = RND(10).map(([a, b]) => [x, 1.2 + a * .38, b * .38]); for (let i = 0; i < 10; i++) f.bar(R[i], R[(i + 1) % 10], .022, .022, 3, s); for (const i of [0, 3, 7]) { n.bar(c, R[i], .014, .014, 4, s); } n.bar(R[2], [x + e * .16, R[2][1], R[2][2]], .017, .017, 4, RUB, 1); n.bar(R[7], [x + e * .16, R[7][1], R[7][2]], .017, .017, 4, RUB, 1); } },
+  function situp(K, [p, s, t]) { const { f, n } = K; for (const e of [-1, 1]) { const x = e * .42, P = [[x, .36, -.72], [x, .5, -.3], [x, .52, .1], [x, .4, .52]]; sweep(f, P, [[-.17, -.025], [.17, -.025], [.17, .025], [-.17, .025]], t, { caps: 1 }); for (const z of [-.5, .4]) { f.bar([x, K.g(x, z) - .05, z], [x, .45, z], .035, .035, 4, p); } n.bar([x - .2, .62, .62], [x + .2, .62, .62], .04, .04, 6, s, 2); f.bar([x, .3, .46], [x, .62, .62], .02, .02, 4, p); K.block(x, -.3, .24, .5); K.block(x, .3, .24, .5); } },
+  function bars3(K, [p]) { const { f } = K, X = [-1.15, -.05, 1.15]; X.forEach((x, i) => { const h = [2.05, 2.05, 1.7][i]; f.bar([x, K.g(x, 0) - .05, 0], [x, h + .05, 0], .045, .045, 6, p, 1); K.block(x, 0, .1, h); }); f.bar([X[0], 2.0, 0], [X[1], 2.0, 0], .017, .017, 5, STEEL); f.bar([X[1], 1.62, 0], [X[2], 1.62, 0], .017, .017, 5, STEEL); },
+];
+function* machines(K, nx, nz, seed, dx = 2.7, dz = 2.3) {
+  const c = GYM[floor(hash(seed, 2, 91) * 5)], from = floor(hash(seed, 3, 91) * GYMS.length), by = [1, 3, 7][floor(hash(seed, 4, 91) * 3)];
+  for (let i = 0; i < nx * nz; i++) { const x = (i % nx - (nx - 1) / 2) * dx, z = (floor(i / nx) - (nz - 1) / 2) * dz; GYMS[(from + i * by) % GYMS.length](frame(K, x, z, (hash(seed, i, 92) - .5) * .12), c); yield; }
+}
+// stone table with a janggi board (9 by 10 lines) and four seats; men left on it
+function board(K, x, z, yaw, v) {
+  const T = frame(K, x, z, yaw), { f, n } = T, y = .72, c = v < .5 ? STONE : [.52, .49, .46], w = tint([.74, .60, .39], .9 + .15 * v);
+  f.box(0, T.g(0, 0) - .05, 0, .34, .7, .34, tint(c, .86), { taper: .8 }); f.box(0, .64, 0, .86, .08, .86, c, { bottom: true }); f.box(0, y, 0, .5, .012, .54, w); T.block(0, 0, .4, .75);
+  for (let i = 0; i < 9; i++) { const p = -.216 + i * .054; flat(n, [p - .002, y + .015, .243], [p + .002, y + .015, .243], [p + .002, y + .015, -.243], [p - .002, y + .015, -.243], DARK); } for (let i = 0; i < 10; i++) { const q = -.243 + i * .054; flat(n, [-.216, y + .015, q + .002], [.216, y + .015, q + .002], [.216, y + .015, q - .002], [-.216, y + .015, q - .002], DARK); }
+  if (v > .35) for (let i = 0; i < 13; i++) { const p = -.216 + .054 * floor(hash(i, round(v * 999), 5) * 9), q = -.243 + .054 * floor(hash(i, round(v * 999), 6) * 10); n.bar([p, y + .012, q], [p, y + .034, q], .02, .02, 6, i % 2 ? [.58, .22, .16] : [.24, .36, .28], 1); }
+  for (const [a, b] of [[.72, 0], [-.72, 0], [0, .74], [0, -.74]]) { f.bar([a, T.g(a, b) - .05, b], [a, .42, b], .15, .17, 8, tint(c, .95), 1); T.block(a, b, .16, .45); }
+}
+// seat without a back: timber slats on two stone feet
+function seat(K, x, z, yaw, wood) { const T = frame(K, x, z, yaw), { f, n } = T; for (const s of [-.6, .6]) f.box(s, T.g(s, 0) - .05, 0, .12, .43, .38, tint(STONE, .9)); f.box(0, .38, 0, 1.7, .05, .42, wood, { bottom: true }); for (const q of [-.07, .07]) n.box(0, .431, q, 1.7, .002, .012, tint(wood, .45)); for (const s of [-.5, .5]) T.block(s, 0, .28, .45); }
+// barefoot path (지압로): an oval of set pebbles in changing patterns, with a steel hand rail
+function* pebbles(K, out, a, b, seed) {
+  const { f, n } = K.use(), N = 30, A = RND(N), p = (i, k, u) => { const [c, s] = A[(i + N) % N], x = c * (a - k), z = s * (b - k); return [x, K.g(x, z) + u, z]; }, TON = [[.56, .53, .48], [.40, .39, .37], [.60, .48, .36], [.66, .65, .62], [.47, .42, .36]]; f.mark(1); n.mark(1);
+  for (let i = 0; i < N; i++) {
+    if (i % 6 === 5) yield; const t = floor(i / 5) % 5, c = tint(mix(TON[(t + seed % 5 + 5) % 5], [.5, .48, .45], .3), .9 + .12 * hash(seed, i, 71)); f.quad(p(i + 1, .12, .05), p(i, .12, .05), p(i, 1.02, .05), p(i + 1, 1.02, .05), c, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+    for (const [k0, k1] of [[0, .12], [1.02, 1.14]]) { f.quad(p(i + 1, k0, .1), p(i, k0, .1), p(i, k1, .1), p(i + 1, k1, .1), KERB); if (!k0) f.quad(p(i, k0, -.08), p(i, k0, .1), p(i + 1, k0, .1), p(i + 1, k0, -.08), tint(KERB, .85)); else f.quad(p(i, k1, .1), p(i, k1, .04), p(i + 1, k1, -.04), p(i + 1, k1, .1), tint(KERB, .85)); }
+    for (let j = 0; j < 5; j++) { const h = hash(seed + i, j, 72), o = p(i + (j % 2) * .5 | 0, .25 + j * .155, .05), q = p(i + 1, .25 + j * .155, .05), e = .15 + (j % 2) * .4 + h * .2, x = o[0] + (q[0] - o[0]) * e, z = o[2] + (q[2] - o[2]) * e, r = .065 + .05 * h, y = o[1] + (q[1] - o[1]) * e, L = RND(4).map(([c2, s2]) => [x + c2 * r, y, z + s2 * r * .8]), top = [x, y + .028, z], cc = tint(TON[(t + j) % 5], .8 + .4 * h); for (let k = 0; k < 4; k++) { const g = L[k], w = L[(k + 1) % 4], up = [0, 1, 0], nn = ([X, , Z]) => norm([X - x, .05, Z - z]); n.tri(w, g, top, cc, [nn(w), nn(g), up]); } }
+  }
+  f.mark(); n.mark(); yield;
+  for (let i = 0; i < 12; i++) { const q = p(i, 1.3, .84), w = p(i + 1, 1.3, .84); f.bar(q, w, .022, .022, 3, STEEL); if (i % 2) { n.bar([q[0], q[1] - .95, q[2]], q, .018, .018, 5, STEEL); K.block(q[0], q[2], .1, .9); } }
+  f.box(0, K.g(0, 0) - .05, 0, .5, .45, .4, tint(STONE, .85), { taper: .7, yaw: .5 }); f.rock(.5, K.g(.5, .2), .15, .38, .3, .32, [.52, .51, .48], { seed, rough: .3 }); K.block(.2, 0, .4, .4);
+  const T = frame(K, -1.05, .15, 0); for (const s of [-.28, .28]) T.f.bar([s, T.g(s, 0) - .05, 0], [s, 1.25, 0], .025, .025, 5, tint([.38, .28, .20], .9), 1); T.f.box(0, .82, 0, .7, .4, .04, [.38, .28, .20], { bottom: true }); words(T, out, '맨발 지압길', 0, .98, .03, .13, .3, [.90, .88, .82]); T.block(0, 0, .3, 1.2);
+}
+// painted floor of a court with lines at t: [x0, z0, x1, z1]
+function* court(K, a, b, inn, outc, inside, lines, seed) {
+  const { f, n } = K.use(), nx = round(2 * a / 1.5), nz = round(2 * b / 1.5), Y = (p, q, u = .045) => [p, K.g(p, q) + u, q]; f.mark(1);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const X = k => (k / nx * 2 - 1) * a, Z = k => (k / nz * 2 - 1) * b, h = hash(seed + i, j, 73); flat(f, Y(X(i), Z(j)), Y(X(i), Z(j + 1)), Y(X(i + 1), Z(j + 1)), Y(X(i + 1), Z(j)), tint(mix(inside(X(i + .5), Z(j + .5)) ? inn : outc, [.5, .5, .48], h > .9 ? .19 : .12), .98 + .04 * h)); }
+  yield; for (const [p, q, r, t] of lines) { const l = hypot(r - p, t - q), m = max(1, round(l / 1.6)), dx = (r - p) / m, dz = (t - q) / m, ux = dz / l * m * .028, uz = -dx / l * m * .028; for (let i = 0; i < m; i++) { const x = p + dx * i, z = q + dz * i; flat(f, Y(x + ux, z + uz, .058), Y(x - ux, z - uz, .058), Y(x + dx - ux, z + dz - uz, .058), Y(x + dx + ux, z + dz + uz, .058), LINE); } }
+  for (const [p, q, r, t] of [[-a, b, a, b], [a, b, a, -b], [a, -b, -a, -b], [-a, -b, -a, b]]) { const l = hypot(r - p, t - q), m = round(l / 2), ox = (t - q) / l * -.1, oz = (r - p) / l * .1; for (let i = 0; i < m; i++) { const x = p + (r - p) * i / m, z = q + (t - q) * i / m, X = p + (r - p) * (i + 1) / m, Z = q + (t - q) * (i + 1) / m; f.quad(Y(x, z, .06), Y(x + ox, z + oz, .06), Y(X + ox, Z + oz, .06), Y(X, Z, .06), KERB); f.quad(Y(x + ox, z + oz, .06), Y(x + ox, z + oz, -.1), Y(X + ox, Z + oz, -.1), Y(X + ox, Z + oz, .06), tint(KERB, .85)); } }
+  f.mark();
+}
+function* badminton(K, seed) { // 13.4 by 6.1 m, posts 1.55 m
+  const c = hash(seed, 5, 74) < .5 ? [[.26, .42, .34], [.47, .29, .25]] : [[.25, .37, .47], [.30, .42, .34]], X = [6.7, 5.94, 1.98], L = [[0, 0, 0, 0]]; L.pop();
+  for (const s of [-1, 1]) { for (const x of X) L.push([s * x, -3.05, s * x, 3.05]); L.push([-6.7, s * 3.05, 6.7, s * 3.05], [-6.7, s * 2.59, 6.7, s * 2.59], [s * 1.98, 0, s * 6.7, 0]); } yield* court(K, 7.6, 3.8, ...c, (x, z) => abs(x) < 6.7 && abs(z) < 3.05, L, seed);
+  const { f, n } = K; for (const s of [-1, 1]) { f.bar([0, K.g(0, s * 3.2) - .05, s * 3.2], [0, 1.55, s * 3.2], .04, .035, 7, [.24, .36, .44], 1); f.box(0, K.g(0, s * 3.2), s * 3.2, .5, .06, .3, [.3, .3, .31]); K.block(0, s * 3.2, .15, 1.55); }
+  f.box(0, 1.47, 0, .02, .06, 6.36, WHITE, { bottom: true }); for (const y of [.8, .97, 1.14, 1.31]) f.box(0, y, 0, .008, .01, 6.36, [.2, .22, .2]); for (let i = 1; i < 16; i++) n.box(0, .8, (i / 8 - 1) * 3.18, .007, .67, .009, [.2, .22, .2]); for (let i = -4; i <= 4; i++) K.block(0, i * .7, .1, 1.5);
+}
+function* hoop(K, a, b, seed) { // half court: ring at 3.05 m, board 1.8 by 1.05 m, a smaller key than in a hall
+  const z0 = -b + 1.4, c = hash(seed, 6, 74) < .5 ? [[.29, .42, .52], [.36, .47, .38]] : [[.52, .30, .24], [.30, .42, .35]], L = [[-a + .3, z0, a - .3, z0], [-a + .3, z0, -a + .3, b - .2], [a - .3, z0, a - .3, b - .2], [-1.8, z0, -1.8, z0 + 4.6], [1.8, z0, 1.8, z0 + 4.6], [-1.8, z0 + 4.6, 1.8, z0 + 4.6]], arc = (r, zc, m, from, to) => { for (let i = 0; i < m; i++) { const p = from + (to - from) * i / m, q = from + (to - from) * (i + 1) / m; L.push([r * cos(p), zc + r * sin(p), r * cos(q), zc + r * sin(q)]); } };
+  arc(1.5, z0 + 4.6, 9, 0, PI); arc(a - .8, z0 + 1.57, 14, .02, PI - .02); yield* court(K, a, b, ...c, (x, z) => abs(x) < 1.8 && z > z0 && z < z0 + 4.6, L.map(l => l.map((q, i) => i % 2 ? min(q, b - .1) : q)).filter(l => hypot(l[2] - l[0], l[3] - l[1]) > .1), seed);
+  const { f, n } = K, zp = -b + .45, zb = z0 + 1.2, p = [.27, .33, .40]; f.box(0, K.g(0, zp) - .1, zp, .5, .3, .5, KERB); f.bar([0, .1, zp], [0, 3.1, zp], .1, .085, 8, p, 1); f.bar([0, 3.0, zp], [0, 3.35, zb - .05], .06, .06, 6, p); f.bar([0, 2.4, zp], [0, 3.0, zb - .05], .04, .04, 6, p); n.box(0, .3, zp, .3, 1.5, .3, c[0], { bottom: true }); K.block(0, zp, .25, 3);
+  f.box(0, 2.9, zb, 1.8, 1.05, .05, [.84, .84, .82], { bottom: true }); const r = (x, y, w, h, k) => n.box(x, y, zb + .026, w, h, .004, k, { bottom: true }), red = [.66, .25, .19]; for (const s of [-1, 1]) { r(s * .295, 3.05, .04, .45, red); r(s * .875, 2.92, .04, 1.0, red); } r(0, 3.47, .63, .04, red); r(0, 3.05, .63, .04, red); r(0, 2.9, 1.8, .04, red); r(0, 3.91, 1.8, .04, red);
+  const R = RND(12).map(([x, z]) => [x * .225, 3.05, zb + .4 + z * .225]), D = R.map(([x, , z]) => [x * .6, 2.65, zb + .4 + (z - zb - .4) * .6]); for (let i = 0; i < 12; i++) { f.bar(R[i], R[(i + 1) % 12], .012, .012, 4, [.72, .32, .16]); n.bar(R[i], D[(i + 1) % 12], .006, .006, 3, WHITE); n.bar(R[(i + 1) % 12], D[i], .006, .006, 3, WHITE); } n.box(0, 3.0, zb + .1, .16, .06, .2, [.72, .32, .16], { bottom: true });
+}
+// eight sided bench round a tree
+function ringSeat(W, x, z, wood) {
+  const K = frame(W, x, z, .3), { f, n } = K, P = r => Array.from({ length: 8 }, (_, i) => [sin(i / 8 * 2 * PI) * r, cos(i / 8 * 2 * PI) * r]), a = P(.62), b = P(.8), c = P(.83), d = P(1.02), y = .43, dk = tint(wood, .8); let g = 0; for (const p of d) g = max(g, K.g(...p)); const t = y + max(0, g - .05);
+  for (let i = 0; i < 8; i++) { const j = (i + 1) % 8, V = ([p, q], h) => [p, h, q], w = tint(wood, .94 + .12 * hash(i, round(x), 75)); f.quad(V(a[i], t), V(b[i], t), V(b[j], t), V(a[j], t), w); f.quad(V(c[i], t), V(d[i], t), V(d[j], t), V(c[j], t), w); f.quad(V(d[i], t - .1), V(d[j], t - .1), V(d[j], t), V(d[i], t), dk); f.quad(V(a[j], t - .1), V(a[i], t - .1), V(a[i], t), V(a[j], t), dk); const m = .82 / .8, l = b[i].map(q => q * m); f.box(l[0], K.g(...l) - .06, l[1], .07, t - .05 - K.g(...l), .34, tint(GALV, .7), { yaw: i / 8 * 2 * PI }); }
+  for (const [p, q] of P(.82)) K.block(p, q, .2, .5);
+}
+// raised stone bed with a seat edge: grass like evergreen (맥문동) and a stone or two
+function* bed(K, x, z, a, b, yaw, wood, seed, env) {
+  const T = frame(K, x, z, yaw), { f, n } = T, g = min(T.g(-a, -b), T.g(a, -b), T.g(-a, b), T.g(a, b)) - .1, c = hash(seed, 1, 76) < .5 ? STONE : [.51, .37, .31]; for (const s of [-1, 1]) { f.box(0, g, s * (b - .1), 2 * a, .42 - g, .2, c); f.box(s * (a - .1), g, 0, .2, .42 - g, 2 * b - .4, tint(c, .95)); f.box(0, .42, s * (b - .2), 2 * a, .05, .4, wood, { bottom: true }); n.box(0, .471, s * (b - .2), 2 * a, .002, .012, tint(wood, .45)); }
+  flat(f, [-a + .2, .36, b - .2], [a - .2, .36, b - .2], [a - .2, .36, -b + .2], [-a + .2, .36, -b + .2], [.27, .23, .19]); f.rock(a * .35, .36, 0, .32, .26, .24, [.55, .54, .51], { seed, rough: .3 });
+  for (let i = 0; i < 90; i++) { const p = (hash(seed, i, 77) * 2 - 1) * (a - .35), q = (hash(seed, i, 78) * 2 - 1) * (b - .45), h = hash(seed, i, 79); if (hypot(p - a * .35, q) > .3) (i % 3 ? n : f).blade(p, .35, q, .2 + .16 * h, i % 3 ? .06 : .12, h * 7, .1 + .1 * h, tint(env.winter ? [.30, .35, .19] : [.25, .39, .17], .75 + .5 * h)); }
+  for (const s of [-.6, .6]) T.block(s * a, 0, b, .5);
+}
+// ---- small fittings
+function lamp(W, x, z, yaw, v, c) {
+  const K = frame(W, x, z, yaw), { f, n } = K, p = v < .5 ? [.20, .22, .22] : c, g = K.g(0, 0); f.bar([0, g - .1, 0], [0, 3.6, 0], .06, .045, 7, p); n.bar([0, g, 0], [0, g + .3, 0], .1, .08, 7, tint(p, .85), 1); K.block(0, 0, .12, 3.6);
+  if (v < .35) { f.bar([0, 3.6, 0], [0, 3.66, 0], .1, .1, 8, p, 1); f.mark(0, .9); f.rock(0, 3.66, 0, .19, .19, .19, [.88, .87, .82], { rough: 0, sunk: 0, sides: 9, rows: 4, smooth: true }); f.mark(); }
+  else if (v < .7) { for (const a of [0, 2.1, 4.2]) f.bar([.05 * sin(a), 3.55, .05 * cos(a)], [.2 * sin(a), 3.95, .2 * cos(a)], .012, .012, 4, p); f.bar([0, 3.95, 0], [0, 4.0, 0], .34, .3, 10, p, 2); f.mark(0, .9); f.bar([0, 3.62, 0], [0, 3.86, 0], .09, .11, 8, [.88, .87, .82], 1); f.mark(); }
+  else { f.box(0, 3.58, .24, .22, .06, .62, p); f.mark(0, .9); flat(f, [-.08, 3.575, .05], [-.08, 3.575, .5], [.08, 3.575, .5], [.08, 3.575, .05], [.9, .89, .84]); f.quad([-.08, 3.572, .5], [-.08, 3.572, .05], [.08, 3.572, .05], [.08, 3.572, .5], [.9, .89, .84]); f.mark(); }
+}
+// camera pole with the emergency bell
+function watch(W, out, x, z, yaw, v) {
+  const K = frame(W, x, z, yaw), { f, n } = K, g = K.g(0, 0), Y = [.83, .66, .16]; f.bar([0, g - .1, 0], [0, 4.6, 0], .07, .055, 8, [.60, .62, .62], 1); f.bar([0, 4.35, 0], [.75, 4.5, .1], .03, .025, 5, [.60, .62, .62], 1); n.box(0, g, 0, .28, .08, .28, GALV); K.block(0, 0, .14, 4.5);
+  f.box(.62, 4.22, .16, .12, .13, .3, WHITE, { bottom: true, yaw: .5 }); n.box(.69, 4.25, .3, .09, .08, .03, DARK, { yaw: .5, bottom: true }); n.bar([.62, 4.35, .14], [.62, 4.48, .1], .02, .02, 4, GALV); f.rock(-.02, 4.7, 0, .1, .12, .1, WHITE, { rough: 0, sunk: .2, sides: 7, rows: 3, smooth: true });
+  f.box(-.02, 2.5, .08, .52, .5, .03, [.20, .33, .56], { bottom: true }); words(K, out, 'CCTV 작동 중', -.02, 2.76, .1, .1, .22, [.92, .92, .90]); words(K, out, '방범용', -.02, 2.6, .1, .08, .12, [.92, .86, .55]);
+  f.box(0, 1.0, .11, .24, .52, .14, Y, { bottom: true }); n.bar([0, 1.18, .18], [0, 1.18, .2], .055, .05, 9, [.70, .14, .11], 1); n.box(0, 1.31, .182, .16, .06, .004, [.30, .31, .32]); words(K, out, '비상벨', 0, 1.41, .19, .07, .1, [.1, .1, .1]); f.mark(0, .7); f.bar([0, 1.56, .1], [0, 1.68, .1], .045, .04, 7, v < .5 ? [.72, .20, .14] : [.24, .42, .74], 1); f.mark();
+}
+// drinking water (음수대)
+function tap(W, x, z, yaw, v) {
+  const K = frame(W, x, z, yaw), { f, n } = K, c = v < .5 ? STONE : [.50, .47, .44], g = K.g(0, 0); f.box(0, g - .08, .05, 1.1, .1, 1.1, tint(STONE, .88)); n.box(0, g + .02, .42, .5, .012, .22, [.28, .29, .29]); for (let i = 0; i < 5; i++) n.box(-.2 + i * .1, g + .033, .42, .03, .004, .2, GALV);
+  f.box(0, g, 0, .42, .84 - g, .42, c, { taper: .88 }); f.box(0, .84, 0, .52, .07, .52, tint(c, 1.08), { bottom: true }); f.box(.36, g, .02, .28, .55 - g, .32, tint(c, .96)); n.bar([0, .905, 0], [0, .915, 0], .17, .17, 9, [.45, .47, .48], 1); n.bar([.36, .555, .02], [.36, .562, .02], .1, .1, 8, [.45, .47, .48], 1);
+  n.bar([0, .9, -.16], [0, 1.03, -.13], .014, .014, 5, STEEL); n.bar([0, 1.03, -.13], [0, 1.0, -.02], .013, .011, 5, STEEL, 1); n.bar([.36, .55, -.09], [.36, .66, -.02], .012, .012, 4, STEEL, 1); n.bar([-.07, .92, -.17], [.07, .92, -.17], .015, .015, 4, STEEL, 2); K.block(0, 0, .28, .95); K.block(.36, 0, .18, .6);
+}
+// park board under a small roof: a plan of the park and the rules
+function guide(W, out, x, z, yaw, wood, seed) {
+  const K = frame(W, x, z, yaw), { f, n } = K; for (const s of [-.72, .72]) f.box(s, K.g(s, 0) - .1, 0, .1, 2.05 - K.g(s, 0), .1, tint(wood, .8)); f.box(0, .75, 0, 1.36, 1.0, .06, wood, { bottom: true }); for (const [s, c] of [[1, 1], [-1, .85]]) f.quad(...(s > 0 ? [[-.95, 1.95, .3], [.95, 1.95, .3], [.95, 2.14, 0], [-.95, 2.14, 0]] : [[.95, 1.95, -.3], [-.95, 1.95, -.3], [-.95, 2.14, 0], [.95, 2.14, 0]]), tint(wood, .62 * c)); f.quad([-.95, 1.94, -.3], [.95, 1.94, -.3], [.95, 1.94, .3], [-.95, 1.94, .3], tint(wood, .55)); K.block(-.45, 0, .32, 1.9); K.block(.45, 0, .32, 1.9);
+  n.box(0, .8, .032, 1.26, .9, .008, [.84, .84, .80], { bottom: true }); n.box(-.27, .86, .041, .6, .6, .004, [.62, .70, .52], { bottom: true }); for (let i = 0; i < 6; i++) n.box(-.47 + .2 * (i % 3), .92 + .27 * (i >> 1) * .7, .046, .08 + .1 * hash(seed, i, 86), .07 + .06 * hash(seed, i, 87), .003, [[.70, .45, .34], [.48, .58, .68], [.74, .70, .60]][i % 3], { bottom: true }); n.box(-.27, 1.1, .046, .56, .035, .003, [.80, .76, .66]);
+  for (let i = 0; i < 7; i++) n.box(.3 - .02 * (i % 3), 1.34 - i * .055, .041, .42 - .04 * (i % 3), .014, .003, [.45, .46, .47]); words(K, out, '공원 이용 안내', 0, 1.53, .046, .11, .4, [.16, .25, .20]); words(K, out, '반려견은 목줄을 해 주세요', .3, .86, .046, .045, .26, [.2, .2, .2]);
+}
+// public toilet: small block with a jutting flat roof, two doorways behind screens
+function toilet(K, out, seed) {
+  const { f, n } = K.use(), v = hash(seed, 1, 88), c = v < .4 ? [.51, .34, .28] : v < .7 ? [.66, .63, .57] : [.50, .39, .28], d = tint(c, .7), a = 2.7, b = 1.7; let g = 0; for (const p of [[-a, -b], [a, -b], [a, b], [-a, b]]) g = min(g, K.g(...p));
+  f.box(0, g - .1, .5, 2 * a + .5, .16 - g, 2 * b + 1.3, KERB); f.box(0, .06, -.15, 2 * a, 2.6, 2 * b - .3, c); f.box(0, 2.62, .1, 2 * a + .6, .16, 2 * b + .9, [.34, .35, .35], { bottom: true }); f.box(0, .06, -.15, 2 * a + .04, .35, 2 * b - .26, d);
+  const z = b - .3; for (const s of [-1, 1]) { f.box(s * 1.5, .06, z + .012, .95, 2.1, .02, [.16, .17, .18]); f.box(s * 1.5, .3, z + .62, 1.3, 1.7, .07, tint(c, 1.12), { bottom: true }); for (const e of [-.6, .6]) f.bar([s * 1.5 + e, .05, z + .62], [s * 1.5 + e, 2.62, z + .62], .035, .035, 6, GALV); const q = s < 0 ? [.24, .38, .60] : [.68, .28, .26]; n.box(s * 1.5, 1.35, z + .66, .4, .5, .01, q, { bottom: true }); n.rock(s * 1.5, 1.72, z + .672, .045, .045, .01, WHITE, { rough: 0, sunk: 0, sides: 7, rows: 2 }); n.box(s * 1.5, 1.42, z + .67, s < 0 ? .1 : .18, .22, .008, WHITE, { taper: s < 0 ? 1 : .4, bottom: true }); K.block(s * 1.5, z + .62, .6, 2); }
+  f.box(0, .8, z + .012, .85, 1.5, .02, [.72, .72, .70], { bottom: true }); words(K, out, '화장실', 0, 2.2, z + .04, .26, .5, [.9, .9, .88]); for (const s of [-1, 1]) for (const e of [-.7, .7]) { const x = s * (a + .008); n.quad(...(s > 0 ? [[x, 1.9, e - .15 + .4], [x, 1.9, e - .15 - .4], [x, 2.3, e - .15 - .4], [x, 2.3, e - .15 + .4]] : [[x, 1.9, e - .15 - .4], [x, 1.9, e - .15 + .4], [x, 2.3, e - .15 + .4], [x, 2.3, e - .15 - .4]]), [.42, .50, .54]); }
+  for (let i = 0; i < 5; i++) K.block(-2.1 + i * 1.05, -.45, 1.0, 2.7);
+}
+
+// ---- laying a park out
+// ways in: the openings that park-planting.js leaves in the planted edge, [x, z, inward x, inward z], nearest to a street first
+function* gates(s, env) {
+  const { P } = s, L = [], seed = round(P[0]) * 31 ^ round(P[1]), W = edgeWalk(P, 1, .1), parts = []; let g = [], i = 0;
+  for (const q of W) { const l = g.at(-1); if (l && (abs(q[2] - l[2]) > 1e-6 || hypot(q[0] - l[0], q[1] - l[1]) > 1.3)) { parts.push(g); g = []; } g.push(q); } if (g.length) parts.push(g);
+  for (const E of parts) if (E.length >= 5) { const l = E.length - 1, R = stretches(l + 3, seed + ++i * 71); for (let k = 1; k < R.length; k++) { const t = (R[k - 1][1] + R[k][0]) / 2 - 1.5, a = E[max(0, min(l, floor(t)))], b = E[l], e = t - max(0, min(l, floor(t))), d = E.length - 1; if (t > 1 && t < l - 1) L.push([a[0] + (b[0] - E[0][0]) / d * e, a[1] + (b[1] - E[0][1]) / d * e, sin(a[2]), cos(a[2])]); } }
+  if (!L.length) for (const E of parts) if (E.length >= 3) { const a = E[E.length >> 1]; L.push([a[0], a[1], sin(a[2]), cos(a[2])]); }
+  for (const q of L.slice(0, 24)) { q.d = env.road(q[0], q[1], 9)?.d ?? 20; yield; } return L.slice(0, 24).sort((a, b) => a.d - b.d);
+}
+// a gently bent path from a way in to the rim of a room, clear of what stands there; null when nothing fits
+function* wayTo(s, env, busy, G, r) {
+  const cs = cos(r.yaw), sn = sin(r.yaw);
+  for (const g of G.slice(0, 9)) {
+    const dx = g[0] - r.x, dz = g[1] - r.z, u = cs * dx - sn * dz, w = sn * dx + cs * dz, e = min(1, max(0, 1 / max(abs(u) / r.a, abs(w) / r.b, 1e-6))), ex = r.x + dx * e, ez = r.z + dz * e, l = hypot(g[0] - ex, g[1] - ez); if (l < 2.5 || l > 45) continue;
+    for (const bow of [.09, -.09, 0, .2, -.2]) {
+      const N = round(l / .7), L = Array.from({ length: N + 1 }, (_, i) => { const t = i / N, o = bow * l * sin(t * PI); return [g[0] + (ex - g[0]) * t - (ez - g[1]) / l * o, g[1] + (ez - g[1]) * t + (ex - g[0]) / l * o]; }); let ok = true, from = 0;
+      for (let i = 0; i < N * .5 && i < from + 3; i++) { if (env.road(...L[i], .3)) from = i + 1; if (i % 2) yield; } // the outline often reaches into the street: the path begins at its edge
+      if (N - from < 3) continue;
+      for (let i = from; i <= N && ok; i++) { const [x, z] = L[i]; ok = pip(x + (i ? 0 : g[2] * .3), z + (i ? 0 : g[3] * .3), s.P) && !busy.some(q => q[3] !== r && hypot(q[0] - x, q[1] - z) < (q[2] === 1.7 ? .45 : q[2]) + .8); if (ok && i > from + 1 && (i - from) % 2) { ok = env.free(x, z, .55) && abs(env.H(x, z) - env.H(...L[i - 2])) < .16; yield; } }
+      if (ok) return L.slice(from);
+    }
+  }
+  return null;
+}
+// a level place of half sizes a, b, nearest to (mx, mz), not further than lim
+function* place(s, env, busy, a, b, mx, mz, lim) {
+  const C = [], st = s.A > 5000 ? 3 : 2, ax = longAxis(s.P), bad = []; let tries = 0, n = 0;
+  for (let x = s.x0 + st; x < s.x1; x += st) for (let z = s.z0 + st; z < s.z1; z += st) { const d = hypot(x - mx, z - mz); if (d < lim) C.push([x, z, d]); } C.sort((p, q) => p[2] - q[2]);
+  for (const c of C) {
+    if (tries > 9) return null; if (!(++n % 6)) yield; if (!pip(c[0], c[1], s.P) || edgeD(c[0], c[1], s.P) < b + 1 || bad.some(q => hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
+    for (const yaw of [ax, ax + PI / 2]) { const r = yield* roomy(s, env, busy, c, yaw, a, b); if (!r) continue; tries++; if (r < 2) { bad.push(c); continue; } return { x: c[0], z: c[1], yaw, a, b }; }
+  }
+  return null;
+}
+const claim = (busy, r, more = .9) => { const n = max(1, Math.ceil(r.a / r.b)), k = r.a - r.b; for (let i = 0; i < n; i++) { const e = n > 1 ? (i / (n - 1) * 2 - 1) * k : 0, h = hypot(r.b, n > 1 ? k / (n - 1) : 0); busy.push([r.x + cos(r.yaw) * e, r.z - sin(r.yaw) * e, min(h, r.b * 1.2) + more, r]); } };
+// lamp, camera and bell, water, board: beside the rim of room r or along the path
+function* fittings(s, env, out, busy, W, r, L, seed, wood, c) {
+  const v = i => hash(seed, i, 95), put = function* (list, rad) { for (const [x, z, y] of list) { if (!pip(x, z, s.P) || edgeD(x, z, s.P) < .8 || busy.some(q => q[3] !== r && hypot(q[0] - x, q[1] - z) < q[2] + rad - .3)) continue; yield; if (abs(env.H(x + .4, z) - env.H(x, z)) > .1 || !env.free(x, z, rad)) continue; busy.push([x, z, rad]); return [x, z, y]; } return null; };
+  const rim = (d, k) => Array.from({ length: 12 }, (_, i) => { const t = (i * 5 + floor(v(k) * 12)) % 12 / 12 * 2 * PI + .2, u = cos(t), w = sin(t), e = 1 / max(abs(u) / (r.a + d), abs(w) / (r.b + d)), cs = cos(r.yaw), sn = sin(r.yaw), x = r.x + cs * u * e + sn * w * e, z = r.z - sn * u * e + cs * w * e; return [x, z, atan2(r.x - x, r.z - z)]; });
+  const side = (t, d) => { if (!L) return []; const i = min(L.length - 2, max(1, round(t * (L.length - 1)))), a = L[i - 1], b = L[i + 1], l = hypot(b[0] - a[0], b[1] - a[1]); return [1, -1].map(e => [L[i][0] - (b[1] - a[1]) / l * d * e, L[i][1] + (b[0] - a[0]) / l * d * e, atan2((b[1] - a[1]) * e, -(b[0] - a[0]) * e)]); };
+  let q = yield* put([...side(.25, 1.15), ...rim(.55, 1)], .3); if (q) watch(W, out, ...q, v(2)); yield;
+  q = yield* put([...side(.75, 1.05), ...rim(.5, 3)], .2); if (q) lamp(W, ...q, v(4), c); const l1 = q; q = yield* put(rim(.5, 5).filter(e => !l1 || hypot(e[0] - l1[0], e[1] - l1[1]) > 5), .2); if (q) lamp(W, ...q, v(4), c); yield;
+  if (v(6) < .6) { q = yield* put(rim(.8, 7), .6); if (q) tap(W, ...q, v(8)); }
+  if (s.rest && v(9) < .75) { q = yield* put([...side(.1, 1.5), ...side(.4, 1.5), ...rim(.6, 10)], .8); if (q) guide(W, out, ...q, wood, seed); } yield;
+}
+const COST = { hall: 1200, gym: 1300, tables: 900, pebble: 1100, beds: 600, net: 650, hoop: 750, block: 260 }; // triangles, about
+// a park without a playground: one main place, one or two more beside it, a path in from the street, seats round a tree
+function* rest(s, env, out, busy) {
+  const { far: f, near: n } = out, seed = round(s.x * 3) ^ round(s.z * 7), v = i => hash(seed, i, 19), W = { x: 0, z: 0, yaw: 0, y: 0, f, n, w: (x, z) => [x, z], ground: env.H, solid: out.solid };
+  const pv = PAVE[floor(v(1) * 5)], wood = TIMB[floor(v(2) * 4)], roof = TILES[floor(v(3) * 4)], yard = s.taken.some(t => t[2] === 6), perg = s.taken.some(t => t[2] === 5), A = s.A, up = K => ({ ...K, ground: (x, z) => K.ground(x, z) + .05, y: K.y + .05 }), hasCourt = s.by.some((_, i) => i % 3 === 2 && s.by[i] >= 8), pole = mix(GYM[floor(v(4) * 5)][0], [.27, .28, .28], .6);
+  // [weight, half sizes, draw]
+  const wide = A > 1100, KIND = {
+    hall: [perg ? .8 : 1.5, 2.9, 2.9, function* (K) { yield* paved(K, 2.9, 2.9, pv, seed); const m = v(20) < .45 ? 6 : v(20) < .75 ? 4 : 8; yield* pavilion(up(K), out, m, m === 8 ? 1.95 : m === 4 ? 2.0 : 1.8, v(21), roof, wood); }, 1],
+    gym: [yard ? .35 : 1.5, wide ? 4.3 : 2.9, wide ? 2.7 : 2.1, function* (K) { if (v(22) < .5) pad(K, K.a, K.b, { fl: [.46, .33, .29], f2: [.38, .42, .38] }, seed); else yield* paved(K, K.a, K.b, pv, seed + 1, .9); yield; yield* machines(up(K), wide ? 3 : 2, wide ? 2 : 1, seed); }],
+    tables: [.9, wide ? 3.2 : 2.2, 1.8, function* (K) { yield* paved(K, K.a, K.b, pv, seed + 2); const U = up(K); if (wide) for (const e of [-1.45, 1.45]) board(U, e, 0, (v(23) - .5) * .4, v(24 + round(e))); else { board(U, -.7, 0, .1, v(24)); seat(U, 1.5, 0, PI / 2, wood); } }],
+    pebble: [wide ? .75 : .2, 3.4, 2.5, function* (K) { yield* pebbles(K, out, 3.3, 2.1, seed); }],
+    beds: [.8, 3.0, 2.2, function* (K) { yield* paved(K, 3.0, 2.2, pv, seed + 3); const U = up(K); yield* bed(U, 0, 0, 1.5, .85, 0, wood, seed, env); for (const e of v(26) < .5 ? [-1] : [-1, 1]) seat(U, e * 2.45, 0, PI / 2, wood); }],
+    net: [A > 2400 && !hasCourt ? .8 : 0, 7.8, 4.0, function* (K) { yield* badminton(K, seed); }],
+    hoop: [A > 3000 && !hasCourt ? .7 : 0, 5.8, 5.0, function* (K) { yield* hoop(K, 5.6, 5.0, seed); }],
+    block: [A > 5000 && !s.by.some((q, i) => i % 3 === 2 && q === 5) ? .5 : 0, 3.3, 2.7, K => toilet(K, out, seed)],
+  };
+  const names = Object.keys(KIND).filter(k => KIND[k][0]).map(k => [k, (hash(seed, k.length * 31 + k.charCodeAt(1), 29) + 1e-6) ** (1 / KIND[k][0])]).sort((a, b) => b[1] - a[1]).map(q => q[0]), want = A < 600 ? 1 : A < 1500 ? 2 : A < 5000 ? 3 : 4, rooms = [];
+  if (names[0] === 'block') names.push(names.shift()); const G = yield* gates(s, env); let big = 0, sum = 0;
+  for (const k of names) {
+    if (rooms.length >= want) break; if (sum && sum + COST[k] > 2400) continue; const [, a, b, , round1] = KIND[k]; if ((k === 'net' || k === 'hoop') && big++) continue;
+    const m = rooms[0], r = yield* place(s, env, busy, a, b, m ? m.x : s.x, m ? m.z : s.z, m ? 34 : 1e9); if (!r) continue;
+    const g = G[0]; if (g) { const h = q => sin(r.yaw + q) * (g[0] - r.x) + cos(r.yaw + q) * (g[1] - r.z); if (round1) r.yaw += [0, 1, 2, 3].map(q => q * PI / 2).sort((p, q) => h(q) - h(p))[0]; else if (h(PI) > h(0)) r.yaw += PI; } // front to the way in
+    r.k = k; sum += COST[k]; rooms.push(r); claim(busy, r);
+  }
+  if (!rooms.length) return false;
+  const M = rooms[0]; let L = null, first = null;
+  for (const r of rooms.slice(0, 3)) { const l = yield* wayTo(s, env, busy, G, r); if (!l) continue; paveWay(W, l, .75, pv, seed); for (const q of l) busy.push([...q, 1.1]); if (!L) { L = l; first = r; } if (rooms.length < 3 || A < 2500) break; yield; }
+  for (const r of rooms) { const K = Object.assign(frame(W, r.x, r.z, r.yaw), { a: r.a, b: r.b }), g = KIND[r.k][3](K); if (g?.next) yield* g; yield; }
+  yield* fittings(s, env, out, busy, W, first || M, L, seed, wood, pole);
+  // seats round up to two trees that stand well inside
+  let nt = 0; for (const [x, z, r] of [...s.taken, ...(globalThis.__game?.streamer?.boulevardTrees || []).filter(t => t.x > s.x0 && t.x < s.x1 && t.z > s.z0 && t.z < s.z1).map(t => [t.x, t.z, 3])]) { if (r !== 3 || nt > 1 || hypot(x - M.x, z - M.z) > 28 || !pip(x, z, s.P) || edgeD(x, z, s.P) < 3.4 || busy.some(q => { const d = hypot(q[0] - x, q[1] - z); return d > .6 && d < q[2] + 1.1; })) continue; yield; if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([p, q]) => abs(env.H(x + p, z + q) - env.H(x, z)) > .12 || !env.free(x + p, z + q, .3))) continue; ringSeat(W, x, z, wood); busy.push([x, z, 1.1]); nt++; }
+  if (/공원|쉼터|마당/.test(s.nm)) board: for (const g of G.slice(0, 5)) for (const e of [1.7, -1.7]) { const x = g[0] + g[2] * 1.2 - g[3] * e, z = g[1] + g[3] * 1.2 + g[2] * e; if (!pip(x, z, s.P) || busy.some(q => hypot(q[0] - x, q[1] - z) < q[2] + .7)) continue; yield; if (!env.free(x, z, .7)) continue; nameBoard(frame(W, x, z, atan2(-g[2], -g[3])), out, s.nm.replace(/\s+/g, ' ').trim(), null, v(30)); break board; }
+  s.way = L; s.kinds = rooms.map(r => r.k); s.x = M.x; s.z = M.z; s.r = max(...rooms.map(r => hypot(r.x - M.x, r.z - M.z) + r.b)); return true;
+}
 export function* build(s, env, out) {
   const { far: f, near: n } = out, seed = round(s.x * 3) ^ round(s.z * 7), v = i => hash(seed, i, 9), tr = globalThis.__game?.streamer?.boulevardTrees || [];
   const busy = s.taken.map(([x, z, r]) => [x, z, REACH[r] || r]); for (let i = 0; i < s.by.length; i += 3) busy.push([s.by[i], s.by[i + 1], s.by[i + 2] + .3]);
   for (const t of tr) if (t.x > s.x0 && t.x < s.x1 && t.z > s.z0 && t.z < s.z1) busy.push([t.x, t.z, 1.7]);
-  const p = yield* findPad(s, env, busy); if (!p) return;
+  const p = s.rest ? null : yield* findPad(s, env, busy); if (!p) return void (yield* rest(s, env, out, busy));
   const old = v(1) < .24, base = old ? OLD : SETS[1 + floor(v(2) * 5)], fade = .16 + .2 * v(3), C = {}; for (const k in base) C[k] = mix(tint(base[k], .97 + .08 * hash(seed, k.length * 7 + k.charCodeAt(0), 4)), [.62, .61, .58], k === 'net' || k === 'deck' ? .1 : fade); C.old = old;
   const W = { x: 0, z: 0, yaw: 0, y: 0, f, n, w: (x, z) => [x, z], ground: env.H, solid: out.solid }, K = frame(W, p.x, p.z, p.yaw), fl = K.ground, up = { ...K, ground: (x, z) => fl(x, z) + .045 }; up.y = K.y + .045; const { a, b, k } = p;
   const rim = pad(K, a, b, C, seed); yield;
@@ -306,13 +573,16 @@ export function* build(s, env, out) {
     for (const [i, x, z, y] of [[0, 4.1, 1.6, -.5], [1, 4.3, -1.3, .6]]) { spot(K, ...at(x, z).slice(0, 2), .75, .75, 0, tint(C.f2, 1.08)); rider(up, ...at(x, z, y), C, v(12 + i)); }
   } else { yield* structure(up, ...at(-.9, -.3), lay, C, seed); rider(up, ...at(2.7, 1.7, .5), C, v(12)); }
   yield;
+  // the path in from the street, then the lamp, the camera with its bell and the water beside it
+  const room = { x: p.x, z: p.z, yaw: p.yaw, a: a + .1, b: b + .1 }, pv = PAVE[floor(v(40) * 5)], wood = TIMB[floor(v(41) * 4)], G = yield* gates(s, env), way = yield* wayTo(s, env, busy, G, room), end = way?.at(-1); s.way = way; s.kinds = ['play']; if (way) paveWay(W, way, .75, pv, seed);
   // low fence round part of the floor, open on the side away from the structure
   if (v(14) < .5) {
     const L = 36, from = floor(v(15) * L), len = 15 + floor(v(16) * 6), c = v(17) < .5 ? tint(C.post, .95) : [.72, .72, .69]; let last = null; f.at(0, 0, 0); n.at(0, 0, 0);
-    for (let i = 0; i <= len; i++) { const { xy } = rim[(from + i) % L], e = hypot(...xy), m = 1 + .42 / e, [x, z] = K.w(xy[0] * m, xy[1] * m), y = env.H(x, z); if (!env.free(x, z, .25)) { last = null; continue; } n.box(x, y - .1, z, .06, .82, .06, c, { yaw: p.yaw }); if (last) { for (const h of [.24, .64]) n.bar([last[0], last[1] + h, last[2]], [x, y + h, z], .02, .02, 4, c); out.solid((x + last[0]) / 2, (z + last[2]) / 2, .2, y + .7); } last = [x, y, z]; if (i % 3 === 2) yield; }
+    for (let i = 0; i <= len; i++) { const { xy } = rim[(from + i) % L], e = hypot(...xy), m = 1 + .42 / e, [x, z] = K.w(xy[0] * m, xy[1] * m), y = env.H(x, z); if (!env.free(x, z, .25) || end && hypot(end[0] - x, end[1] - z) < 1.5) { last = null; continue; } n.box(x, y - .1, z, .06, .82, .06, c, { yaw: p.yaw }); if (last) { for (const h of [.24, .64]) n.bar([last[0], last[1] + h, last[2]], [x, y + h, z], .02, .02, 4, c); out.solid((x + last[0]) / 2, (z + last[2]) / 2, .2, y + .7); } last = [x, y, z]; if (i % 3 === 2) yield; }
   }
   // beside the floor: sand pit or monkey bars, notice, name board
   busy.push(...[-.6, 0, .6].map(e => [...K.w(e * a, 0), b + .7]), [...K.w(a * .75, 0), b + .4], [...K.w(-a * .75, 0), b + .4]);
+  for (const q of busy.slice(-5)) q[3] = room; for (const q of way || []) busy.push([...q, 1.1]);
   const beside = function* (r, edge, list) { for (const [x, z, y] of list) { if (!pip(x, z, s.P) || edgeD(x, z, s.P) < edge || busy.some(q => hypot(q[0] - x, q[1] - z) < q[2] + r)) continue; yield; const h = env.H(x, z); if ([[r, 0], [-r, 0], [0, r], [0, -r]].some(([p, q]) => abs(env.H(x + p, z + q) - h) > .09 * r + .03) || !env.free(x, z, r)) continue; busy.push([x, z, r]); return [x, z, y]; } return null; };
   const round2 = d => Array.from({ length: 16 }, (_, i) => { const t = (i + floor(v(20) * 16)) / 16 * 2 * PI, u = cos(t), w = sin(t), e = 1 / max(abs(u) / (a + d), abs(w) / (b + d)); return [...K.w(u * e, w * e), atan2(sin(p.yaw) * w + cos(p.yaw) * u, cos(p.yaw) * w - sin(p.yaw) * u)]; });
   if (s.A > 1100) {
@@ -324,6 +594,12 @@ export function* build(s, env, out) {
   if (/어린이|놀이|공원/.test(s.nm)) { // the name faces the nearest street, 1.2 m inside the outline
     const P = s.P, L = []; for (let i = 0, m = P.length / 2, j = m - 1; i < m; j = i++) { const dx = P[i * 2] - P[j * 2], dz = P[i * 2 + 1] - P[j * 2 + 1], l = hypot(dx, dz); if (l < 4) continue; for (const t of l > 14 ? [.25, .75] : [.5]) for (const e of [1, -1]) { const nx = -dz / l * e, nz = dx / l * e, x = P[j * 2] + dx * t, z = P[j * 2 + 1] + dz * t; if (pip(x - nx, z - nz, P)) { L.push([x - nx * 1.3, z - nz * 1.3, atan2(nx, nz), x, z]); break; } } }
     for (const q of L.slice(0, 14)) { q.d = env.road(q[3], q[4], 9)?.d ?? 20; yield; } const q = yield* beside(.75, .9, L.slice(0, 14).sort((a, b) => a.d - b.d)); if (q) nameBoard(frame(W, q[0], q[1], q[2]), out, s.nm.replace(/\s+/g, ' ').trim(), C, v(24));
+  }
+  yield* fittings(s, env, out, busy, W, room, way, seed, wood, C.post);
+  // the grown-ups' corner beside the playground: machines, a pavilion or a janggi table, where triangles are left for it
+  if (s.A > 1300 && f.tris + n.tris < 4300) {
+    const t = v(42), gym = !s.taken.some(q => q[2] === 6), k = t < .45 && gym ? 0 : t < .8 && f.tris + n.tris < 3900 ? 1 : 2, r = yield* place(s, env, busy, [4.3, 2.6, 2.2][k], [1.5, 2.6, 1.8][k], p.x, p.z, 34);
+    if (r) { const Q = frame(W, r.x, r.z, r.yaw), U = { ...Q, ground: (x, z) => Q.ground(x, z) + .05, y: Q.y + .05 }; yield* paved(Q, r.a, r.b, pv, seed, .9); yield; if (k === 0) yield* machines(U, 3, 1, seed); else if (k === 1) yield* pavilion(U, out, v(43) < .6 ? 4 : 6, 1.75, v(44), TILES[floor(v(45) * 4)], wood); else { board(U, -.7, 0, .1, v(46)); seat(U, 1.5, 0, PI / 2, wood); } }
   }
   s.x = p.x; s.z = p.z; s.r = a; // the drawing distance counts from the floor
 }

@@ -188,7 +188,7 @@ def main():
         for y in (YS[0], YS[-1]):
             figure(wood, x, y)
     roof = Roof(7.55, 7.05, 4.75, .5, PLATE+.12, 9.7, 1.05, .5, 1.5)
-    roof.build(wood, (XS[-1]+.95, YS[-1]+.95, PLATE), spacing=.52, rafters=.66)
+    roof.build(wood, (XS[-1]+.95, YS[-1]+.95, PLATE), spacing=.56, rafters=.9)
     # Deep corner rafters end below the lifted tile corners.
     for sx in (-1, 1):
         for sy in (-1, 1):

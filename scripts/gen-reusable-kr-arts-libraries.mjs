@@ -1147,30 +1147,6 @@ const ARTS_LIBRARY_SITES = [
     ry: -0.45,
     scale: 1.00,
   },
-  {
-    id: 'lib-jeonju-kkotsim',
-    variant: 'library',
-    name: '전주시립 꽃심도서관',
-    enName: 'Jeonju Kkotsim Municipal Library',
-    gu: '전북 전주시',
-    enGu: 'Jeonju, Jeonbuk',
-    lat: 35.8165,
-    lon: 127.1165,
-    ry: 0.10,
-    scale: 1.00,
-  },
-  {
-    id: 'lib-jeju-halla',
-    variant: 'library',
-    name: '제주 한라도서관',
-    enName: 'Jeju Halla Library',
-    gu: '제주 제주시',
-    enGu: 'Jeju City, Jeju',
-    lat: 33.4796,
-    lon: 126.5177,
-    ry: -0.25,
-    scale: 1.00,
-  },
 
   // 6 Regional Culture Halls (culture-hall)
   {

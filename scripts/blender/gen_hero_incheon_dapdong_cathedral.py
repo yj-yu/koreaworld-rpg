@@ -2,7 +2,9 @@
 
 Metres. The apse points along +X, the three towers stand at -X and
 Blender +Y is the north side. The ground plan follows the mapped outline.
-Heights, bay spacing, tower stages and stone trim are estimates.
+A satellite picture shows one unbroken roof whose ridge runs to the end of
+the apse, with two rows of small vents and no cross roof over the side arms.
+Heights, bay spacing, tower stages, side arms and stone trim are estimates.
 The arch, dome and roof helpers are shared by the other old port models.
 """
 from math import cos, pi, sin
@@ -19,7 +21,7 @@ from gen_hero_gangneung_skybay import Bay, Finish, rect, solid
 HEROES = Path(__file__).resolve().parents[2] / 'public/models/heroes'
 BRICK, DEEP, GRANITE, PALE = '96513f', '7d4236', 'b9b3a6', 'cdc8bb'
 COPPER, TILE, DARK = '6f8d80', '4b4f52', '23282c'
-EAVE, RIDGE = 8.8, 13.9
+EAVE, RIDGE, ARM = 8.8, 13.9, 6.1
 PANES = ['4d6f86', '7d5f6d', '8a7a4e', '4f7766', '5e6687', '86604f']
 
 
@@ -163,37 +165,45 @@ def nave():
             for i in range(int(bay.width/.55)):
                 bay.ledge(brick, DEEP, .1+i*.55, .27, EAVE-.5, EAVE-.22, .2)
             band(bay, EAVE-.22, .22, .28, PALE)
-    # Main roof and the transept roof meet at one ridge height.
+    # One roof from the front to the end of the apse.
     for s in (-1, 1):
-        for x0, x1 in ((-22.5, 13.35), (13.35, 17.6)):
-            a, b, c, d = (x0, s*7.75, EAVE), (x1, s*7.75, EAVE), (x1, 0, RIDGE), (x0, 0, RIDGE)
-            slab(sheen, TILE, [a, b, c, d] if s < 0 else [b, a, d, c])
-        for i in range(42):
-            x = -22.2+i*.95
-            q = [(x, s*7.75, EAVE+.03), (x+.07, s*7.75, EAVE+.03), (x+.07, 0, RIDGE+.03), (x, 0, RIDGE+.03)]
+        q = [(x, s*y, rake(y)) for x, y in ((-22.5, 7.75), (17.9, 7.75), (22.2, 6.6), (25, 3.9), (25, 0), (-22.5, 0))]
+        slab(sheen, TILE, q if s < 0 else q[::-1])
+        for i in range(30):
+            x = -22.2+i*1.6
+            low = 7.75 if x < 17.8 else 7.75-(x-17.9)*.27 if x < 22.1 else 6.6-(x-22.2)*.96
+            q = [(x, s*low, rake(low)+.03), (x+.07, s*low, rake(low)+.03), (x+.07, 0, RIDGE+.03), (x, 0, RIDGE+.03)]
             sheen.face('5b6063', q if s < 0 else q[::-1])
-    sheen.box('5f6466', -2.4, 0, 40, .34, RIDGE-.05, RIDGE+.14)
+        for y, xs in ((2.4, (-15.5, -8.5, -1.5, 5.5, 12.5, 20.5)), (6.1, (-15.5, -8, 12.5))):
+            for x in xs:
+                sheen.box('3c4043', x, s*y, .55, .5, rake(y)-.2, rake(y)+.55)
+    sheen.box('5f6466', 1.2, 0, 47.4, .34, RIDGE-.05, RIDGE+.14)
+    cross(brick, PALE, 24.8, 0, RIDGE, 1.3)
+
+
+def rake(y):
+    """Height of the roof plane at the distance y from the ridge."""
+    return RIDGE-(RIDGE-EAVE)*y/7.75
 
 
 def transept():
     for s in (-1, 1):
         a, b = ((9.1, -10), (17.6, -10)) if s < 0 else ((17.6, 10), (9.1, 10))
         end = Bay(a, b)
-        hole = [(2.3, 1.15, 3, 6.2, 1), (end.width/2, 1.5, 3, 7.3, 1), (end.width-2.3, 1.15, 3, 6.2, 1)]
-        pierced(brick, BRICK, end, .9, EAVE, hole)
+        # Low arms with lean-to roofs, below the eaves of the nave.
+        hole = [(2.3, 1.15, 2, 4.1, 1), (end.width/2, 1.5, 2, 4.2, 1), (end.width-2.3, 1.15, 2, 4.1, 1)]
+        pierced(brick, BRICK, end, .9, ARM, hole)
         end.ledge(brick, GRANITE, 0, end.width, -2.5, .9, .16)
         for h in hole:
             stained(end, *h[:4], rng.random() < .6)
             surround(brick, PALE, end, *h, .2)
-        brick.face([BRICK, BRICK, DEEP], [end.at(0, EAVE), end.at(end.width, EAVE), end.at(end.width/2, RIDGE-.5)])
-        disc = [(end.width/2+.75*cos(2*pi*i/14), 10.6+.75*sin(2*pi*i/14)) for i in range(14)]
-        big = [(end.width/2+.98*cos(2*pi*i/14), 10.6+.98*sin(2*pi*i/14)) for i in range(14)]
-        pane(brick, PALE, end, big, .06)
-        pane(lamps, '8a6a58', end, disc, .1)
-        band(end, EAVE-.2, .2, .14, PALE)
+        band(end, ARM-.2, .2, .14, PALE)
         for u in (0, end.width-.7):
-            end.ledge(brick, DEEP, u, .7, .9, 8.1, .42)
-            end.ledge(brick, PALE, u-.05, .8, 8.1, 8.28, .5)
+            end.ledge(brick, DEEP, u, .7, .9, 5.2, .42)
+            end.ledge(brick, PALE, u-.05, .8, 5.2, 5.38, .5)
+        # Nave wall above the arm.
+        wall = [(9.1, s*7.1), (17.6, s*7.1)][::-s]
+        Bay(*wall).panel(brick, BRICK, 0, 8.5, 6, 9.2)
         # Return walls from the arm to the nave.
         for x in (9.1, 17.6):
             p, q = ((x, s*7.1), (x, s*10))
@@ -202,20 +212,11 @@ def transept():
                 ret = Bay((x, 10), (x, 7.1)) if s > 0 else Bay((x, -7.1), (x, -10))
             else:
                 ret = Bay((x, 7.1), (x, 10)) if s > 0 else Bay((x, -10), (x, -7.1))
-            ret.panel(brick, BRICK, 0, ret.width, -2.5, EAVE)
-        mid = 13.35
-        for x0, x1 in ((8.8, mid), (mid, 17.9)):
-            left = x1 == mid
-            low, top = (x0, x1) if left else (x1, x0)
-            q = [(low, s*10.35, EAVE), (top, s*10.35, RIDGE-.4), (top, 0, RIDGE-.4), (low, 0, EAVE)]
-            flip = (s < 0) == left
-            slab(sheen, shade(TILE, .96), q if flip else q[::-1])
-        # Granite coping on the arm gable.
-        for x0, x1 in ((8.75, mid), (17.95, mid)):
-            y0, y1 = (s*10.42, s*10.02)
-            q = [(x0, y0, EAVE+.1), (x1, y0, RIDGE-.2), (x1, y1, RIDGE-.2), (x0, y1, EAVE+.1)]
-            slab(brick, PALE, q if (s < 0) == (x0 < mid) else q[::-1], .22)
-        cross(brick, PALE, mid, s*10.2, RIDGE-.25, 1.3, 'x')
+            ret.panel(brick, BRICK, 0, ret.width, -2.5, ARM)
+            inner = 0 if (x < 10) != (s > 0) else ret.width
+            brick.face(BRICK, [ret.at(0, ARM), ret.at(ret.width, ARM), ret.at(inner, 7.7)])
+        q = [(8.8, s*10.35, ARM), (17.9, s*10.35, ARM), (17.9, s*7.1, 7.75), (8.8, s*7.1, 7.75)]
+        slab(sheen, COPPER, q if s < 0 else q[::-1])
 
 
 def apse():
@@ -229,7 +230,11 @@ def apse():
         surround(brick, PALE, bay, *hole[0], .18)
         band(bay, 7.75, .25, .2, PALE)
         bay.ledge(brick, DEEP, 0, .5, .9, 7.3, .3)
-        sheen.face([shade(TILE, .85)]*2+[TILE], [bay.at(-.15, 7.98, .3), bay.at(bay.width+.15, 7.98, .3), (17.5, 0, RIDGE-.4)])
+        # The wall climbs to the slopes of the main roof.
+        top = [bay.at(0, rake(abs(a[1]))-.1), bay.at(bay.width, rake(abs(b[1]))-.1)]
+        if a[1]*b[1] < 0:
+            top.insert(1, bay.at(bay.width/2, RIDGE-.1))
+        brick.face([BRICK, BRICK]+[DEEP]*len(top), [bay.at(0, 8), bay.at(bay.width, 8)]+top[::-1])
 
 
 def annexes():

@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-morning-calm",
+  "kind": "landmark",
+  "name": "Seohwayeon pond pavilion, The Garden of Morning Calm (아침고요수목원 서화연)",
+  "files": [
+    "models/heroes/arboretum-morning-calm.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.352873,
+    37.74211
+  ],
+  "notes": "Original Blender model of Seohwayeon, the pond with an eight sided pavilion in The Garden of Morning Calm, Sumogwon-ro 432, Sang-myeon. A newspaper article describes the octagonal pavilion blending with the pond called Seohwayeon (https://kyeonggi.com/article/201607130865322). The published map point of the garden (https://xn--ok0b236bp0a.com/place/12396) gives the garden, not the pond. The model stands on a dark open patch about 24 m across between two mapped buildings that reads as water in a satellite picture; that this patch is Seohwayeon is an estimate, no photograph was reachable. Pond outline, place and size of the pavilion, roof, bridge, boulders, cascade and lantern are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arboretum_morning_calm.py with vertex colours, no copied imagery or logos."
+}

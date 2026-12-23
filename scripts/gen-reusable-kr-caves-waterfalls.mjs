@@ -1113,19 +1113,6 @@ const CAVES_WATERFALLS_SITES = [
     tcLabel: '동굴 폭포 평창 백룡동굴',
   },
   // cave-jeju-manjanggul has its own model: scripts/gen-cave-jeju-manjanggul.mjs
-  {
-    id: 'cave-jeju-hyeopjae-ssangyong',
-    variant: 'natural-cave-entry',
-    name: '제주 협재쌍용굴',
-    enName: 'Jeju Hyeopjae and Ssangyong Caves',
-    gu: '제주 제주시',
-    enGu: 'Jeju City, Jeju',
-    lat: 33.3894,
-    lon: 126.2395,
-    scale: 0.98,
-    ry: 0.35,
-    tcLabel: '동굴 폭포 제주 협재쌍용굴',
-  },
   // waterfall-seogwipo-cheonjiyeon has its own model: scripts/gen-waterfall-seogwipo-cheonjiyeon.mjs
   {
     id: 'waterfall-seogwipo-jeongbang',

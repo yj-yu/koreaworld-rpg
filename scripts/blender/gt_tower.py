@@ -3,7 +3,7 @@
 Local Y up, Z south. See gt_tower.md for sources, dimensions and fit.
 Run Blender from the project root, followed by compress-heroes.mjs.
 """
-from math import pi, sin, cos, hypot
+from math import pi, sin, cos
 from pathlib import Path
 import sys
 
@@ -13,7 +13,7 @@ from mathutils import Vector, geometry
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'scripts/blender'))
 from sky_hyperion import Plane, Surface, linear
-from gt_tower_glass import BAYS, Glass, face_uv
+from gt_tower_glass import BAYS, ROWS, Glass, face_uv, tile_uv
 from gt_tower_plan import D, W, TOP, ID, START, U, V, project, ring
 
 OUTPUT = ROOT/'public/models/heroes'/(ID+'.glb')
@@ -55,6 +55,7 @@ PALE, CEILING, CEDAR = 0xc2c6bf, 0x827966, 0x8c6447
 AXES = (1,0), (0,-1), (-1,0), (0,1)
 SLICES = 26
 EAVE = TOP-.28
+RIM = .986
 
 
 def world(u,y,v):
@@ -86,6 +87,24 @@ def wall(k, along, t, depth=0, rise=0):
     return world(x-b*depth,START+(EAVE-START)*t+rise,z+a*depth)
 
 
+def mix(a, b, t):
+    return tuple(x+(y-x)*t for x,y in zip(a,b))
+
+
+def band(at, low, high, outer, inner, face, back, ends=()):
+    # Four sides of a continuous belt. Adjacent walls share the mitres.
+    a,b = at(low,outer)
+    c,d = at(high,outer)
+    e,f = at(low,inner)
+    g,h = at(high,inner)
+    bronze.add([a,b,d,c],face)
+    bronze.add([f,e,g,h],back)
+    bronze.add([c,d,h,g],face)
+    bronze.add([e,f,b,a],back)
+    for i in ends:
+        bronze.add(([e,a,c,g],[b,f,h,d])[i],face)
+
+
 def curtain(k):
     count = BAYS[k]
     length = D if k%2 else W
@@ -95,12 +114,25 @@ def curtain(k):
     for j in range(SLICES):
         t,r = j/SLICES, (j+1)/SLICES
         if j == SLICES-1:
-            r = .986
-        for i in range(4):
-            u,v = i/4,(i+1)/4
-            coords = ((u,t),(v,t),(v,r),(u,r))
-            glass.add([wall(k,length*(a-.5),h) for a,h in coords],
-                      [face_uv(k,a,h) for a,h in coords])
+            r = RIM
+        # A texel is about 54 cm tall. Split the glass at each estimated
+        # 68 mm floor joint, preserving the ruling between the fins.
+        def on_glass(u,h):
+            a = length*(u-.5)
+            return mix(wall(k,a,t),wall(k,a,r),(h-t)/(r-t))
+        step = .068/(EAVE-START)
+        lines = sorted([t,r]+[h for n in range(1,ROWS)
+                              for h in (n/ROWS,n/ROWS+step) if t<h<r])
+        for lo,hi in zip(lines,lines[1:]):
+            for i in range(4):
+                u,v = i/4,(i+1)/4
+                coords = ((u,lo),(v,lo),(v,hi),(u,hi))
+                pts = [on_glass(a,h) for a,h in coords]
+                # Use the dark edge of the soffit swatch. Sharing the
+                # glass positions keeps both sides on the same GLB grid.
+                joint = ((lo+hi)*ROWS/2) % 1 < step*ROWS
+                uv = [tile_uv(3,.06,.06)]*4 if joint else [face_uv(k,a,h) for a,h in coords]
+                glass.add(pts,uv)
         # An opaque backing casts the silhouette and hides the upper slab
         # from below. The garden remains open to the sky through the top rim.
         l,r0 = -length/2,length/2
@@ -120,20 +152,35 @@ def curtain(k):
         left = SHADE if k%2==0 else 0x263545
         right = 0x687175 if k%2 else 0x435366
         section = ((-w,-.052),(-w,depth),(w,depth),(w,-.052))
-        def row(j):
-            return [wall(k,a+dx,j/SLICES,d,.28 if j==SLICES else 0)
-                    for dx,d in section]
-        rows = [row(j) for j in range(SLICES+1)]
+        # Meet the final course of glass before turning in to the roof.
+        def row(t,profile=section):
+            return [wall(k,a+dx,t,d,.28 if t==1 else 0) for dx,d in profile]
+        rows = [row(j/SLICES) for j in range(SLICES)] + [row(RIM),row(1)]
         for side,shade in enumerate((left,GRAPHITE,right)):
             bronze.strip(rows,side,shade)
-        bronze.add(rows[-1][::-1], LINTEL)
-    # The ventilated crown has an open horizontal slot, like the bands
-    # visible behind the roof garden in the owner's photographs.
-    for t,dy,h in ((.986,-.12,.24),(1,-.87,.145),(1,-.14,.14)):
-        for d in (.095,-.21):
-            l,r = (-length/2,length/2) if d>0 else (length/2,-length/2)
-            bronze.add([wall(k,l,t,d,dy),wall(k,r,t,d,dy),
-                        wall(k,r,t,d,dy+h),wall(k,l,t,d,dy+h)], ALLOY if d<0 else SLATE)
+        # The two fins at a corner share a diagonal across their caps.
+        cap = section
+        if i==0:
+            cap = ((.052,-.052),(-w,w))+section[1:]
+        elif i==count:
+            cap = section[:3]+((w,w),(-.052,-.052))
+        bronze.add(row(0,cap)[::-1], SHADE)
+        bronze.add(row(1,cap), LINTEL)
+        bronze.add([rows[-2][3],rows[-2][0],rows[-1][0],rows[-1][3]], GRAPHITE)
+    # The owner's photos show slotted rails above the roof garden. Fit
+    # the inside and outside of each band to the actual bend of the fins.
+    rim = START+(EAVE-START)*RIM
+    def rail(y,d):
+        def end(side):
+            s = side*length/2
+            a = wall(k,s,RIM,d)
+            b = wall(k,s,1,d,.28) if y>=rim else wall(k,s,1-1/SLICES,d)
+            x,_,z = mix(a,b,(y-rim)/(b[1]-rim))
+            dx,dz = project(*(side*d*v for v in AXES[k]))
+            return x+dx,y,z+dz
+        return end(-1),end(1)
+    for y,h in ((rim-.12,.24),(EAVE-.87,.145),(EAVE-.14,.14)):
+        band(rail,y,y+h,.095,-.21,SLATE,ALLOY)
 
 
 def dome(x,y,z,rx,h,rz,color,seed):
@@ -193,43 +240,82 @@ def garden():
 
 
 def edges():
-    p = ring(23)
-    for j,(a,b) in enumerate(p):
-        x,z = p[(j+1)%len(p)]
-        length = hypot(x-a,z-b)
-        if length>1:
-            yield j,Plane(world,x,z,(a-x)/length,(b-z)/length),length
+    # The 10 cm inside return at #12 disappears behind the glass offset.
+    # Meet its two neighbours on their existing lines. Keep the short
+    # outside facets at #7 (toward the avenue) and #10 (the stair).
+    p = [Vector(q) for q in ring(23)]
+    v = p[1]-p[0]
+    w = p[12]-p[11]
+    p[0] += v*((p[11]-p[0]).cross(w)/v.cross(w))
+    p.pop()
+    tangents = [(p[(i+1)%len(p)]-a).normalized() for i,a in enumerate(p)]
+    turn = [tangents[i-1].cross(t)/(1+tangents[i-1].dot(t))
+            for i,t in enumerate(tangents)]
+    for j,a in enumerate(p):
+        b = p[(j+1)%len(p)]
+        plane = Plane(world,*b,*(-tangents[j]))
+        yield j,plane,(a-b).length,turn[(j+1)%len(p)],turn[j]
 
 
 def podium():
     # The south wall descends towards the street. Start its upper glazing
     # above the actual shop windows. On the other sides wait until all of
     # the existing perpendicular signs have cleared the fascia.
-    for j,p,L in edges():
+    for j,p,L,left_slope,right_slope in edges():
         lower = 3.52 if j==8 else 7.54
+        def limits(d):
+            return -left_slope*d,L+right_slope*d
+        def section(y,d):
+            return [p(x,y,d) for x in limits(d)]
+        left,right = limits(.118)
         cols = max(1,round(L/2.12))
+        gap = (20.6,23.7)
         for i in range(cols):
-            a,b = i*L/cols,(i+1)*L/cols
+            a = i*L/cols if i else left
+            b = (i+1)*L/cols if i+1<cols else right
             tile = (1,0,2,1,2,0,0)[(2*j+i//2)%7] if j in (0,8,9) else 1
-            p.panel(glass,a,b,lower,12.39,.118,tile)
-            p.box(bronze,a+.045,lower,.164,.085,12.39-lower,.155,GRAPHITE)
+            # Recess the pane between the two canopy sections. The sign
+            # case starts at 12 cm, its mounting arms reach 13 cm.
+            deep = j==8 and gap[0]<a and b<gap[1]
+            p.panel(glass,a,b,lower,12.39,.098 if deep else .118,tile)
+            p.box(bronze,a+.04,lower,.164,.085,12.39-lower,.155,GRAPHITE)
         for y,thick,color in ((lower-.15,.15,GRAPHITE),(10.68,.105,SHADE),
                               (12.32,.19,SLATE),(12.51,.11,SILL)):
-            p.box(bronze,L/2,y,.137,L+.10,thick,.31,color)
+            if j==8 and y<lower:
+                # Set the sill back too. Otherwise it cuts across the
+                # bottom of the blade in both viewing directions.
+                for n in range(3):
+                    def run(y,d):
+                        lo,hi = limits(d)
+                        xs = (lo,*gap,hi)
+                        return [p(x,y,d) for x in xs[n:n+2]]
+                    ends = ((0,),(),(1,))[n]
+                    band(run,y,y+thick,.102,-.018,color,color,ends)
+                    if n!=1:
+                        band(run,y,y+thick,.292,.102,color,color,(0,1))
+            else:
+                ends = (int(j==9),) if j in (7,9) and y<lower else ()
+                band(section,y,y+thick,.292,-.018,color,color,ends)
+        if j==8:
+            # Turn the clerestory back onto the shop wall at both ends.
+            for n in (0,1):
+                face = [section(t,d)[n] for t,d in
+                        ((lower,-.018),(lower,.118),(7.39,.118),(7.39,-.018))]
+                bronze.add(face[::-1] if n else face,GRAPHITE)
         if j in (0,8,9):
-            p.panel(glass,.08,L-.08,12.346,12.385,.315,6)
+            p.box(glass,L/2,12.346,.3005,L-.16,.039,.029,6)
         if j==8:
             # A slim dark canopy like the entrance photograph. The wall's
             # projecting restaurant sign sits just beyond its right edge.
-            for left,right in ((.36,20.6),(23.7,L-.31)):
+            for left,right in ((.36,gap[0]),(gap[1],L-.31)):
                 w = right-left
                 p.box(bronze,(left+right)/2,4.28,1.10,w,.31,2.31,GRAPHITE)
-                p.box(bronze,(left+right)/2,4.50,2.254,w,.09,.055,ALLOY)
+                p.box(bronze,(left+right)/2,4.50,2.26825,w,.09,.0265,ALLOY)
                 n = max(1, round(w/2.2))
                 for i in range(n):
                     u = left+w*(i+.5)/n
                     p.box(glass,u,4.245,1.41,.12,.045,.12,4)
-                p.panel(glass,left+.11,right-.11,4.334,4.367,2.268,6)
+                p.box(glass,(left+right)/2,4.334,2.256,w-.22,.033,.024,6)
             for y in (6.75,9.33):
                 p.box(bronze,L/2,y,.20,L,.072,.168,SLATE)
     # Cover the actual stepped map roof rather than replacing it with the

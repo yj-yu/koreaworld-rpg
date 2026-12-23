@@ -1,0 +1,19 @@
+{
+  "id": "hwaseong-jebudo-cablecar",
+  "kind": "landmark",
+  "name": "Seohaerang Cable Car, Jebu Station (서해랑 제부도 해상케이블카 제부 정류장)",
+  "files": [
+    "models/heroes/hwaseong-jebudo-cablecar.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6295,
+    37.1742
+  ],
+  "notes": "Original Blender model of the Jebu side station of the sea cable car between Jeongok port and Jebudo. The outline is the mapped one of Overture Maps, its cable end faces the Jeongok station. The sea front with its leaning metal frame, open hall, column and beige block with the blue window, the forecourt wall with slanted metal sheets and tall slits, the roof with solar panels and the blue glass wing follow two Korea Tourism Organization photographs (viewed only; numbers 3548735 and 3548743 on tong.visitkorea.or.kr, listed at https://info.koreacharts.com/tour/2945376/contents.html). The photographs do not name the station, the open sea side, causeway and wing match only the Jebu outline. The height of about 16 m is scaled from the mapped front width in the photograph. North, west and south walls, the roof deck layout, inner hall, cabin details, ground levels and night lamps are estimates (est 1, approxDims, approxFacade). Cables and the other station are not included. No lettering or logos. Generated via scripts/blender/gen_hero_hwaseong_jebudo_cablecar.py."
+}

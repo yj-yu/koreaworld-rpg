@@ -1,0 +1,19 @@
+{
+  "id": "incheon-national-maritime-museum",
+  "kind": "landmark",
+  "name": "National Maritime Museum Incheon (국립인천해양박물관)",
+  "files": [
+    "models/heroes/incheon-national-maritime-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5961,
+    37.4702
+  ],
+  "notes": "Original Blender model. The curved roof edge, flared ribbed shell on the seaward side, low entrance wing with planted beds, solar rows, plant screens and pale roof deck follow Esri World Imagery (viewed only, no pixels copied). Overture Maps (ODbL) gives the name, four floors and an older partial outline that lacks the west wing. Four floors and 17,318 m2 are stated by Incheon city (https://www.incheon.go.kr/goodmorning/GOOD010601/view?nttNo=2042249). The Korea Tourism article describes the outline as a wave and windows of the upper floors toward the sea (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=f1a6481b-887e-4d20-983f-4874b2e94df8). Height of 26 m is estimated from the roof shadow. Window bays, glazing, rib depth, entrance doors, materials and lighting are estimates. No sign or logo."
+}

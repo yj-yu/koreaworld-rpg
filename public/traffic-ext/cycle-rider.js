@@ -10,6 +10,22 @@ export const SHOW = 340, MOVE = 110, NEAR = 45, CLOSE = 14;
 // Common frame colours, no green (it reads as a public bike).
 export const FRAMES = [0x23272c, 0xd9dde0, 0x8e2323, 0x21406e, 0x6c7780, 0xc8622a, 0x15181b, 0x3e7fa8];
 
+// A hidden rider stays in the scene for shader warm-up and can be seated
+// again at any time. Defer walks of its skeleton until it is drawn again.
+// Explicit world updates (including reparenting) must still reach the bones.
+export function riderGroup(THREE, name) {
+  const group = new THREE.Group(), update = group.updateMatrixWorld;
+  group.name = name;
+  group.visible = false;
+  let deferred = false;
+  group.updateMatrixWorld = function (force) {
+    if (!this.visible && !force) { deferred = true; return; }
+    update.call(this, force || deferred);
+    deferred = false;
+  };
+  return group;
+}
+
 // w: avatar root (its skinned meshes share one skeleton). Returns pose(crank angle), or undefined for another kind of body.
 export function fitCyclist(THREE, w, F) {
   const sk = w.getObjectByProperty('isSkinnedMesh', true)?.skeleton, root = sk?.bones.findIndex(o => o.name === 'Root');
@@ -121,8 +137,7 @@ export function createCycleFleet(THREE, scene, name, riders) {
   scene?.add(mesh);
   const manager = () => globalThis.__game?.avatar?.makeDouble || globalThis.__game?.ensureAvatar;
   function person(r) {
-    const n = r.person = { o: new THREE.Group() };
-    n.o.name = 'cyclist'; n.o.visible = false;
+    const n = r.person = { o: riderGroup(THREE, 'cyclist') };
     scene?.add(n.o);
     loadCitizen(n, name + '-' + r.i).then(() => {
       if (n.closed || !n.d) return;

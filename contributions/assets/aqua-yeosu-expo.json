@@ -1,0 +1,19 @@
+{
+  "id": "aqua-yeosu-expo",
+  "kind": "landmark",
+  "name": "Yeosu Expo Marine Aquarium (여수 엑스포 해양아쿠아리움)",
+  "files": [
+    "models/heroes/aqua-yeosu-expo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.748559,
+    34.746294
+  ],
+  "notes": "Aquarium on the 2012 Expo site in Yeosu, modelled at real scale. A tour listing (https://www.ktriptips.com/kor/tourspot/2037230) gives Odongdo-ro 61-11, a four-storey scale above ground and the point 34.74626, 127.74871. The regional building tiles hold three joined blocks there, 33, 26 and 15 m high with an 8.5 m link, and the outlines and heights follow them; the 33 m record is high for four storeys and has not been checked against another source. No source describing or picturing the exterior could be opened, so the blue to white cladding, wave ledges, windows, rooftop plant, entrance canopy and forecourt are estimated. That the entrance faces south-west to Odongdo-ro is an inference. The sign carries the game's public name for the place, not the operator's brand."
+}

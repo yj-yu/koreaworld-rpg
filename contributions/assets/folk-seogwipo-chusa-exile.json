@@ -1,0 +1,19 @@
+{
+  "id": "folk-seogwipo-chusa-exile",
+  "kind": "landmark",
+  "name": "Jeju Daejeong Chusa Exile Site (제주 대정 추사유배지)",
+  "files": [
+    "models/heroes/folk-seogwipo-chusa-exile.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.278356,
+    33.250146
+  ],
+  "notes": "Chusa's place of exile in Daejeong, Jeju: the Jeju Chusa Memorial Hall and the rebuilt thatched farmstead. The architect gives a 236 m2 footprint, a simple timber gable building with most rooms below ground (https://iroje.com/?p=5325); a review describes the wooden gable roof and walls and the band windows along the bottom of the ground floor (https://c3globe.com/chusa-memorial-museum-by-iroje-architects-and-planners). The three thatched houses were rebuilt in 1984, with low stone walls round the yard (https://brunch.co.kr/@cometyou/641). Plans and bearings follow the OpenStreetMap outlines. The hall height, the round gable window (after the house in the Sehando drawing), the entry block, the bays and openings of the thatched houses, the gatehouse and the yard wall line are estimates. The sunken court and the stairs down to the exhibition rooms are not modelled."
+}

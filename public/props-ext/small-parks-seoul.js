@@ -1,22 +1,23 @@
 // Seoul small parks (어린이공원, 근린공원, 쉼터): what most of the 2,500 small parks in Seoul hold, which the chunks drew as bare ground.
 //   Outlines: public/data/seoul-small-parks.json (Overture land use park, 300 to 30,000 m2, scripts/fetch-overture-small-parks.py).
 //   What stands inside is not surveyed; types and sizes follow the regional small parks (public/props/small-parks.js), spots are estimates:
-//   - exercise yard (7 x 4.5 m dirt pad + pull-up bar, waist twister, sit-up board, air walker) in parks of 1,000 m2 and more (75 %),
+//   - a 7 x 4.5 m yard with a poured floor and kerb in parks of 1,000 m2 and more (75 %): exercise machines, or a small combination play structure or a
+//     swing set (small-park-sets.js). Exercise machines only, where public/nature/play-parks.js or a baked model already gives the park its playground,
+//     and in squares, historic places, hill tops and the like,
 //   - wooden pergola (파고라, 4.4 m square, slatted roof, two benches under it) in parks of 600 m2 and more (70 %),
 //   - benches 2.2 m in from the edge facing in, 2 + 1 per 1,500 m2 (at most 8), 8 m apart,
 //   - trees along the edge every 7 m, 1.8 m in (zelkova 70 %, pine 30 %), a few inside on a 9 m grid, on the shared street tree pools.
 //   A spot is used only if it is inside the outline, off roads, buildings and baked solid furniture, and nearly flat (0.3 m under a yard, 0.4 m under a pergola).
-//   Drawing: the shared street box pool (box-pool.js, no draw call of its own), trees on the street tree pools (none either). Posts are solid.
+//   Drawing: the shared street box pool (box-pool.js, no draw call of its own), trees on the street tree pools (none either). Posts, machines, slides and benches are solid, floors lift the feet.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
 import { bench } from './park-furniture.js';
+import { kindOf, levelOf, maker, pergola, yard } from './small-park-sets.js';
+import { hash as hash3 } from '../nature/kit.js';
 // not neighbourhood parks: an open lawn with its own plaza model (no trees, pergola or exercise yard on it)
 export const OPEN_LAWN = new Set(['서울광장']);
 const R = 380, MAXB = 9000;
-const lin = c => c.map(v => v ** 2.2);
-const TIMBER = lin([.44, .34, .25]), DIRT = lin([.56, .47, .36]);
-const YEL = lin([.92, .76, .2]), GRN = lin([.25, .6, .35]), BLU = lin([.2, .42, .78]), STEEL = lin([.6, .6, .62]);
 export const area = P => { let a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) a += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; return Math.abs(a) / 2; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
 export const edgeD = (x, z, P) => { let d = Infinity; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) d = Math.min(d, segD(x, z, P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1])); return d; };
@@ -27,6 +28,10 @@ export function plan(P, seed) {
   const A = area(P);
   return { A, yard: A >= 1000 && hash(seed, 11) < .75, pergola: A >= 600 && hash(seed, 12) < .7, benches: Math.min(8, 2 + Math.floor(A / 1500)) };
 }
+// may the yard hold a play structure? Not where a playground is known (listed) or will be drawn (the rule of public/nature/play-parks.js, a little
+// wider), and only in a plain park by its name
+const PLAIN = /공원|쉼터|마당|동산/, OTHER = /어린이|여린이|놀이|역사|문화재|기념|추모|독립|궁|릉|묘|고분|유적|광장|정상|암벽|체험|학습|생태|교통|경찰|체육|운동|테니스|배드민턴|축구|야구|족구|옥상|한강|숲|습지|저수지|유수지|철도|GTX|탑/;
+export const playable = (nm, cx, cz, listed) => !listed && hash3(Math.round(cx), Math.round(cz), 3) >= .34 && (!nm || PLAIN.test(nm) && !OTHER.test(nm));
 // points along the outline every step metres, moved in by d along the inward normal: [x, z, yaw facing in]
 export function edgeWalk(P, step, d) {
   const n = P.length / 2, out = [];
@@ -48,8 +53,10 @@ export function createSmallParksSeoul({ THREE }, scene) {
   const BM = new Float32Array(MAXB * 16), BC = new Float32Array(MAXB * 3);
   const takenBy = scene.userData.smallParkTaken = new Map();
   const stats = scene.userData.smallParks = { parks: 0, yards: 0, pergolas: 0, benches: 0, trees: 0, last: [], maxMs: 0 };
-  fetch(new URL('data/seoul-small-parks.json', document.baseURI)).then(r => r.json()).then(j => {
-    PK = (j.p || []).map(([nm, a, P], i) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { i, nm, P, x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; });
+  const json = r => r.json(), known = 'nature/play-parks.json';
+  // without the list of known playgrounds every yard keeps to exercise machines
+  Promise.all([fetch(new URL('data/seoul-small-parks.json', document.baseURI)).then(json), fetch(new URL('data/' + known, document.baseURI)).then(json).then(q => new Set([...q.skip, ...Object.keys(q.osm).map(Number)]), () => null)]).then(([j, grounds]) => {
+    PK = (j.p || []).map(([nm, a, P], i) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { i, nm, P, play: !!grounds && playable(nm, (x0 + x1) / 2, (z0 + z1) / 2, grounds.has(i)), x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; });
     key = '';
   }, () => {});
   // one park's boxes, trees and posts once its chunks are in: { boxes: [[x, y, z, yaw, sx, sy, sz, col, pitch]], trees: [[x, y, z, kind, h, rot]], coll } or null
@@ -91,10 +98,9 @@ export function createSmallParksSeoul({ THREE }, scene) {
     const ok = (x, z, edge = .8) => pip(x, z, P) && edgeD(x, z, P) >= edge && coll.kindAt(x, z) !== 1 && !inB(x, z) && !coll.hits?.({ x, z }, .3) && !taken.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r);
     const H = (x, z) => g.heightAt(x, z);
     const boxes = [], trees = [], cl = [];
-    const put = (px, pz, yaw) => {
-      const c = Math.cos(yaw), s = Math.sin(yaw), at = (lx, lz) => [px + c * lx + s * lz, pz - s * lx + c * lz];
-      return { at, box: (lx, y, lz, sz, col, p) => { const [x, z] = at(lx, lz); boxes.push([x, y, z, yaw, ...sz, col, p || 0]); }, post: (lx, lz, r, top) => { const [x, z] = at(lx, lz); cl.push({ pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top, spark: 1 }); } };
-    };
+    const put = (px, pz, yaw, gy = 0) => maker(px, pz, yaw, gy, boxes, cl);
+    // a bench of park-furniture.js in the frame of a piece, turned round for side -1
+    const seat = (m, y, z, side, half) => { bench((lx, ly, lz, sz, col, p) => { m.lod = sz[0] < .06 ? .5 : 0 /* the thin iron frames */; m.box(side * lx, y + ly, z + side * lz, sz, col, side * (p || 0)); }, half); m.lod = 0; m.solid(0, z, half, .3, y + .8); };
     // a hx x hz half size footprint at (px, pz, yaw): [low, high] ground if every 3 x 3 sample is free
     const floor = (px, pz, yaw, hx, hz, tol) => { const { at } = put(px, pz, yaw); let lo = Infinity, hi = -Infinity; for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const [x, z] = at(i * hx, j * hz); if (!ok(x, z, 1)) return null; const y = H(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo > tol ? null : [lo, hi]; };
     // candidate centres: 2 m grid inside, nearest to the middle first
@@ -105,28 +111,18 @@ export function createSmallParksSeoul({ THREE }, scene) {
     if (pl.yard) {
       const sp = yield* findSpot(3.5, 2.25, 0, .3);
       if (sp) {
-        const [px, pz, yaw, [lo, hi]] = sp, { box, post } = put(px, pz, yaw), gy = hi + .08;
-        box(0, (gy + lo - .1) / 2, 0, [7, gy - lo + .1, 4.5], DIRT);
-        for (const b of [-.55, .55]) { box(-2.4 + b, gy + 1.15, 0, [.1, 2.3, .1], YEL); post(-2.4 + b, 0, .08, gy + 2.3); }
-        box(-2.4, gy + 2.25, 0, [1.3, .06, .06], STEEL);
-        box(-.8, gy + .65, .3, [.12, 1.3, .12], GRN); box(-.8, gy + 1.25, .3, [.8, .06, .06], STEEL); box(-.8, gy + .15, -.25, [.6, .06, .6], GRN); post(-.8, .3, .1, gy + 1.3);
-        box(.8, gy + .45, 0, [.45, .06, 1.6], BLU, .35); box(.8, gy + .38, -.65, [.1, .76, .1], BLU);
-        for (const b of [-.6, .6]) { box(2.4 + b, gy + .85, 0, [.1, 1.7, .1], YEL); post(2.4 + b, 0, .08, gy + 1.7); }
-        box(2.4, gy + 1.7, 0, [1.3, .1, .1], YEL);
-        for (const b of [-.25, .25]) { box(2.4 + b, gy + 1.1, 0, [.05, 1.1, .05], STEEL); box(2.4 + b, gy + .5, .08, [.2, .04, .3], GRN); }
-        taken.push([px, pz, 6]); stats.yards++; stats.last = [['yard', px, pz, yaw], ...stats.last].slice(0, 8);
+        // the floor lies level just above the highest ground, its sides reach down to the lowest
+        const [px, pz, yaw, [lo, hi]] = sp, gy = hi + .05, m = put(px, pz, yaw, gy), kind = kindOf(hash(seed, 13), !pk.play);
+        m.ground(3.5, 2.25); yard(m, kind, gy - lo + .15, i => hash(seed, 40 + i));
+        taken.push([px, pz, 6]); stats.yards++; stats.last = [['yard', px, pz, yaw, kind], ...stats.last].slice(0, 8);
       }
     }
     if (pl.pergola) {
       const sp = yield* findSpot(2.2, 2.2, 3, .4);
       if (sp) {
-        const [px, pz, yaw, [lo]] = sp, { box, post } = put(px, pz, yaw), gy = lo;
-        box(0, gy + .05, 0, [4.4, .1, 4.4], lin([.62, .6, .56]));
-        for (const a of [-1.95, 1.95]) for (const b of [-1.95, 1.95]) { box(a, gy + 1.35, b, [.2, 2.6, .2], TIMBER); post(a, b, .12, gy + 2.6); }
-        for (const a of [-1.95, 1.95]) box(a, gy + 2.7, 0, [.18, .22, 4.8], TIMBER);
-        for (let k = 0; k < 11; k++) box(0, gy + 2.88, -2.2 + k * .44, [4.8, .12, .1], TIMBER);
-        // two benches under it facing each other
-        for (const sd of [-1, 1]) bench((lx, y, lz, sz, col, p) => box(-sd * lx, gy + .1 + y, sd * (1.35 - lz), sz, col, -sd * (p || 0)), 1.3);
+        const [px, pz, yaw, [lo, hi]] = sp, gy = hi + .05, m = put(px, pz, yaw, gy);
+        m.ground(2.2, 2.2); pergola(m, gy - lo + .15, i => hash(seed, 60 + i));
+        for (const sd of [-1, 1]) seat(m, 0, sd * 1.35, -sd, 1.3); // facing each other
         taken.push([px, pz, 5]); stats.pergolas++; stats.last = [['pergola', px, pz, yaw], ...stats.last].slice(0, 8);
       }
     }
@@ -135,10 +131,9 @@ export function createSmallParksSeoul({ THREE }, scene) {
       if (nb >= pl.benches) break;
       yield;
       if (hash(Math.round(x * 5), Math.round(z * 5)) > .45) continue;
-      const { at, box } = put(x, z, yaw);
+      const m = put(x, z, yaw, H(x, z)), { at } = m;
       if (![[-.8, 0], [.8, 0], [0, -.3], [0, .3]].every(([a, b]) => ok(...at(a, b), 1.2))) continue;
-      const gy = H(x, z);
-      bench((lx, y, lz, sz, col, p) => box(lx, gy + y, lz, sz, col, p));
+      seat(m, 0, 0, 1, .85);
       taken.push([x, z, 8]); nb++; stats.benches++;
     }
     // trees: edge row, then a sparse inner grid
@@ -172,21 +167,27 @@ export function createSmallParksSeoul({ THREE }, scene) {
     colls = [];
     mesh ||= boxPool(THREE, scene);
     let cold = false, n = 0;
-    const T = [], ids = [];
+    const T = [], ids = [], near = [];
     for (const pk of PK) {
       if (OPEN_LAWN.has(pk.nm)) continue;
-      if (Math.max(pk.x0 - px, px - pk.x1, 0) ** 2 + Math.max(pk.z0 - pz, pz - pk.z1, 0) ** 2 > R * R) continue;
+      const d2 = Math.max(pk.x0 - px, px - pk.x1, 0) ** 2 + Math.max(pk.z0 - pz, pz - pk.z1, 0) ** 2;
+      if (d2 > R * R) continue;
       const it = items(pk);
       if (!it) { cold = true; continue; }
       ids.push(pk.i);
-      for (const b of it.boxes) {
+      if (it.boxes.length) near.push([d2, it.boxes]);
+      T.push(...it.trees); colls.push(...it.coll);
+    }
+    near.sort((a, b) => a[0] - b[0]).forEach(([d2, boxes], rank) => {
+      const level = levelOf(rank, Math.sqrt(d2));
+      for (const b of boxes) {
         if (n >= MAXB) break;
+        if (b[9] > level) continue;
         Q.setFromAxisAngle(UP, b[3]); if (b[8]) Q.multiply(QP.setFromAxisAngle(RX, b[8]));
         M4.compose(V.set(b[0], b[1], b[2]), Q, S.set(b[4], b[5], b[6])).toArray(BM, n * 16);
         BC.set(b[7], n * 3); n++;
       }
-      T.push(...it.trees); colls.push(...it.coll);
-    }
+    });
     if (colls.length) ex.push(...colls);
     mesh.set('small-parks', BM, BC, n);
     const tk = ids.join(',');

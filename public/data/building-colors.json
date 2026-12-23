@@ -383,6 +383,19 @@
       "style": "panel",
       "detail": [],
       "estimated": ["wall", "roof", "accent", "style"]
-    }
+    },
+    {"n":"관악위버폴리스 (관악로 195), 앞동","lat":37.4826029,"lon":126.9531533,"r":2,"wall":"#cdccc7","roof":"#a4a7a8","accent":"#5f94b8","style":"stone","detail":[],"floors":22,"bayWidth":3.4,"estimated":["floors","bayWidth","roof"],"area":"snu-station/north"},
+    {"n":"관악위버폴리스 (관악로 195), 뒷동","lat":37.4828285,"lon":126.9533415,"r":2,"wall":"#cdccc7","roof":"#a4a7a8","accent":"#5f94b8","style":"stone","detail":[],"floors":18,"bayWidth":3.4,"estimated":["floors","bayWidth","roof"],"area":"snu-station/north"},
+    {"n":"관악로 서쪽 검은 유리 건물","lat":37.4831103,"lon":126.9535553,"r":2,"wall":"#33433f","roof":"#8f9290","accent":"#bdbbb4","style":"glass","detail":["crown"],"floors":7,"bayWidth":3,"estimated":["floors","bayWidth","roof"],"area":"snu-station/north"},
+    {"n":"관악로 서쪽 흰 패널 건물","lat":37.4832922,"lon":126.9537958,"r":2,"wall":"#c6c8c9","roof":"#9b9fa1","accent":"#4d80b0","style":"panel","detail":[],"floors":11,"bayWidth":3.2,"estimated":["floors","bayWidth","roof"],"area":"snu-station/north"},
+    {"n":"봉천로와 남부순환로 사이 베이지 타일 건물","lat":37.4815164,"lon":126.9539371,"r":2,"wall":"#b5a995","roof":"#8f8d86","accent":"#57757a","style":"stone","detail":[],"floors":10,"bayWidth":3,"estimated":["floors","bayWidth","roof"],"area":"snu-station/north"},
+    {"n":"봉천로 북쪽 청회색 건물","lat":37.4821132,"lon":126.9539145,"r":2,"wall":"#5e6d70","roof":"#5f7f73","accent":"#3a464a","style":"stone","detail":[],"floors":7,"bayWidth":3,"estimated":["floors","bayWidth","accent"],"area":"snu-station/north"},
+    {"n":"봉천로 북쪽 밝은 회색 6층 건물","lat":37.4820302,"lon":126.954102,"r":2,"wall":"#b7b1a6","roof":"#8b8d8a","accent":"#6b6a66","style":"stone","detail":[],"floors":6,"bayWidth":3.4,"estimated":["bayWidth","accent","roof"],"area":"snu-station/north"},
+    {"n":"봉천로 북쪽 붉은 벽돌 교회","lat":37.4827277,"lon":126.9552592,"r":2,"wall":"#6b5046","roof":"#6a4a40","accent":"#55372e","style":"brick","detail":[],"estimated":["accent","roof"],"area":"snu-station/north"},
+    {"n":"관악로 동쪽 둥근 지붕 상가","lat":37.48361,"lon":126.9551807,"r":2,"wall":"#b3a994","roof":"#a5aaa8","accent":"#7f8583","style":"stone","detail":[],"floors":5,"bayWidth":4,"estimated":["floors","bayWidth","accent"],"area":"snu-station/north"},
+    {"n":"관악로 동쪽 검은 유리 건물","lat":37.4830928,"lon":126.9545989,"r":2,"wall":"#262f36","roof":"#6d7274","accent":"#1b2126","style":"glass","detail":[],"floors":4,"bayWidth":2.4,"estimated":["floors","bayWidth","accent"],"area":"snu-station/north"},
+    {"n":"남부순환로 북쪽 베이지 타일 고층","lat":37.4819135,"lon":126.952359,"r":2,"wall":"#968d7e","roof":"#8d816a","accent":"#6f6248","style":"stone","detail":[],"floors":16,"bayWidth":3,"estimated":["floors","bayWidth","accent","roof"],"area":"snu-station/north"},
+    {"n":"봉천로 모퉁이 회색 칠 벽돌 상가","lat":37.481795,"lon":126.9526785,"r":2,"wall":"#8b8986","roof":"#77797b","accent":"#27384f","style":"brick","detail":[],"floors":6,"bayWidth":3.4,"estimated":["bayWidth","roof"],"area":"snu-station/north"},
+    {"n":"행운동 주민센터","lat":37.4806785,"lon":126.9570751,"r":2,"wall":"#579a84","roof":"#a3a39d","accent":"#d8d6cf","style":"glass","detail":["crown"],"floors":4,"bayWidth":1.2,"estimated":["bayWidth","roof"],"area":"snu-station/north"}
   ]
 }

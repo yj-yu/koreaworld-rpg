@@ -41,7 +41,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/blender'))
-from gen_ddp import Batch, beam, rgb, shade
+from facade_batch import Batch, beam, rgb, shade
 
 ID = 'lotte-world-mall'
 OUT = ROOT / f'public/models/heroes/{ID}.glb'

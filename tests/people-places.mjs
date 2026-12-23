@@ -35,6 +35,29 @@ assert.ok(back > 20 && back < 60);
 const scene = new THREE.Scene(), riders = new THREE.Group(), bike = new THREE.Object3D(); riders.name = 'scooter-riders'; bike.name = 'scooter'; scene.add(riders);
 const all = createScooterPeople({ THREE, scene }); all.step(); assert.equal(typeof riders.seat, 'function');
 assert.equal(riders.seat(bike, 0, new THREE.Matrix4()), false); assert.equal(riders.seat(bike, 0, new THREE.Matrix4()), false); assert.equal(all.count, 1); assert.equal(bike.people(0), null);
+{
+  const rider = scene.getObjectByName('scooter-rider'), bone = new THREE.Bone();
+  rider.add(bone);
+  // As in the game's renderer, a stationary parent need not force descendants.
+  scene.matrixAutoUpdate = false;
+  let visits = 0;
+  bone.updateMatrixWorld = function (force) { visits++; THREE.Bone.prototype.updateMatrixWorld.call(this, force); };
+  scene.updateMatrixWorld();
+  assert.equal(visits, 0);
+  scene.updateMatrixWorld(true);
+  assert.equal(visits, 1, 'forced updates reach a hidden rider');
+  rider.position.x = 7; bone.position.set(1, 3, 5);
+  scene.updateMatrixWorld();
+  assert.equal(visits, 1);
+  rider.visible = true;
+  scene.updateMatrixWorld();
+  assert.equal(visits, 2);
+  assert.deepEqual(bone.matrixWorld.elements.slice(12, 15), [8, 3, 5]);
+  bone.position.x = 4; scene.updateMatrixWorld();
+  assert.equal(visits, 3);
+  assert.equal(bone.matrixWorld.elements[12], 11, 'visible rider poses update every frame');
+  scene.matrixAutoUpdate = true;
+}
 all.dispose(); assert.equal(riders.seat, null); assert.equal(bike.people, null); assert.equal(all.count, 0);
 
 // 5. police: what an officer's hands do starts, follows and ends with its reason; the earlier avatars answer false

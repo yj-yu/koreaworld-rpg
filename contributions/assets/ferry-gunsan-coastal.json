@@ -1,0 +1,19 @@
+{
+  "id": "ferry-gunsan-coastal",
+  "kind": "landmark",
+  "name": "Gunsan Coastal Ferry and Excursion Pier (군산항 연안여객유람선터미널)",
+  "files": [
+    "models/heroes/ferry-gunsan-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.630577,
+    35.978034
+  ],
+  "notes": "Gunsan Port coastal passenger terminal, Soryong-dong, Gunsan. The 54.4 by 19.8 m plan with a porch on the land side follows the map outline directly east of the international passenger terminal, whose address and position are published (https://info.koreacharts.com/tour/988466/contents.html); that this neighbour is the coastal terminal is inferred from its position and size. No drawing, floor area or description of the building was found. The two storeys, 12 m height, arched metal roof, white panels, blue band, glazing, gates, canopy, forecourt fittings and sign lettering are all estimated. Island names on the gates are ports of the area, not a published gate plan. No photo, logo or operator name was used."
+}

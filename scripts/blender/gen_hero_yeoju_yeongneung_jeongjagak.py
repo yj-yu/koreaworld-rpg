@@ -1,22 +1,25 @@
-"""T-shaped shrine of King Sejong's tomb, Yeoju, with its red gate and stone path.
+"""King Sejong's tomb, Yeoju: shrine, mound in its walled court, side houses,
+long stone path and red gate.
 
-Metres, +X east, Blender -Y south toward the gate. The T plan follows the map
-outline (13.2 m hall, 7.7 m porch). Heights, bays, path levels, the distance of
-the gate and the small ground lights are estimates.
+Metres, +X east, Blender -Y south. The mound with its many sided wall and rows
+of stones, both side houses, the stele house, the slanting broad path and the
+paved square at its lower end follow satellite pictures. The T plan follows the
+map outline. Heights, bays, path levels, the gate itself and the small ground
+lights are estimates.
 """
-from math import cos, pi, sin
+from math import atan2, cos, pi, sin
 from pathlib import Path
 from random import Random
 import sys
 
-import bpy
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_gangneung_skybay import Finish, rect, solid
+from gen_hero_gangneung_skybay import rect, solid
+from gen_hero_tomb_namyangju_hongyureung import finish, start
+from gen_hero_tomb_yeoju_nyeongneung import RING, back_wall
+from joseon_tomb_kit import COLL, PLAT, Court, Ground, at, keepers_house, solid_at, stele_house, walk
 
-GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/yeoju-yeongneung-jeongjagak.glb'
 RED, GREEN, TILE, STONE = '8f3a2c', '3f6f5a', '4a5054', 'b3aa9a'
-DECK, EAVE, HX, HY, HC, PX, PY = 1.0, 4.75, 6.6, 4.7, 1.4, 3.85, -7.9
+DECK, EAVE, HX, HY, HC, PX, PY = 1.0, 4.75, 6.6, 4.7, 1.4, 3.85, -9.0
 rng = Random(1469)
 
 
@@ -25,7 +28,7 @@ def shade(color, amount=.07):
     return bytes(max(0, min(255, round(c*t))) for c in bytes.fromhex(color)).hex()
 
 
-def post(mat, color, x, y, r0, r1, lo, hi, n=10):
+def post(mat, color, x, y, r0, r1, lo, hi, n=6):
     a, b = [[(x+r*cos(2*pi*i/n), y+r*sin(2*pi*i/n)) for i in range(n)] for r in (r0, r1)]
     for i in range(n):
         mat.face(color, [(*a[i-1], lo), (*a[i], lo), (*b[i], hi), (*b[i-1], hi)])
@@ -37,20 +40,20 @@ def hall_z(x, y):
 
 
 def porch_z(x, y):
-    return EAVE-.12+2.75*(1-abs(x)/PX)**1.38+.24*(max(0, HC-y)/9.3)**5
+    return EAVE-.12+2.75*(1-abs(x)/PX)**1.38+.24*(max(0, HC-y)/10.4)**5
 
 
 def slope(point, along, down, z, width, thick=.16):
     """One roof slope. Round tile rows run down it on a dark pan surface."""
     a0, a1 = along
-    rows = round(abs(a1-a0)/.37)
-    steps = 5
+    rows = round(abs(a1-a0)/.45)
+    steps = 4
 
     def p(a, t, lift=0):
         x, y = point(a, t)
         return (x, y, z(x, y)+lift)
-    for i in range(8):
-        u, v = [a0+(a1-a0)*k/8 for k in (i, i+1)]
+    for i in range(6):
+        u, v = [a0+(a1-a0)*k/6 for k in (i, i+1)]
         for j in range(steps):
             s, t = [down(u, k/steps) for k in (j, j+1)]
             s1, t1 = [down(v, k/steps) for k in (j, j+1)]
@@ -63,10 +66,10 @@ def slope(point, along, down, z, width, thick=.16):
         c = shade(TILE, .1)
         if down(a, 1)-down(a, 0) < .03:
             continue
-        cut = [(a-side*.085, 0), (a-side*.05, .085), (a+side*.05, .085), (a+side*.085, 0)]
-        for j in range(steps):
-            s, t = [down(a, k/steps) for k in (j, j+1)]
-            for (u, h), (v, k) in zip(cut, cut[1:]):
+        cut = [(a-side*.1, 0), (a, .11), (a+side*.1, 0)]
+        for j in range(3):
+            s, t = [down(a, k/3) for k in (j, j+1)]
+            for (u, h), (v, k), c in zip(cut, cut[1:], (c, '474d50')):
                 timber.face(c, [p(u, s, h), p(u, t, h), p(v, t, k), p(v, s, k)])
         timber.face('8b8f90', [p(u, 1, h) for u, h in cut])
 
@@ -90,7 +93,7 @@ def ridge(path, w, h):
 
 def gable(point, half, z, low, out):
     """Red weather boards under the verge, with battens."""
-    n = 14
+    n = 10
     for i in range(n):
         a, b = -half+2*half*i/n, -half+2*half*(i+1)/n
         c = shade(RED, .09)
@@ -115,20 +118,20 @@ def roofs():
             return t
         # Porch rows start on the hall roof and end at the side eaves.
         slope(lambda a, t, s=s: (s*PX*t, a), (PY, HC-.6) if s > 0 else (HC-.6, PY), meet, porch_z, PX)
-    xs = [HX*i/8 for i in range(-8, 9)]
+    xs = [HX*i/5 for i in range(-5, 6)]
     ridge([(x, HC, hall_z(x, HC)) for x in xs], .34, .5)
     ys = [PY+i*(HC-.4-PY)/6 for i in range(7)]
     ridge([(0, y, porch_z(0, y)) for y in ys], .32, .42)
     for s in (1, -1):
         for e in (1, -1):
-            pts = [(s*(HX-.17), HC+e*HY*t, hall_z(HX, HC+e*HY*t)) for t in [i/7 for i in range(8)]]
+            pts = [(s*(HX-.17), HC+e*HY*t, hall_z(HX, HC+e*HY*t)) for t in [i/4 for i in range(5)]]
             ridge(pts if s*e < 0 else pts[::-1], .26, .24)
             # A row of small guardian figures, kept as plain clay cones.
             for k in range(3):
                 y = HC+e*HY*(.93-.075*k)
                 z = hall_z(HX, y)+.22
                 post(timber, '6d6a63', s*(HX-.17), y, .1, .035, z, z+.3, 6)
-        pts = [(s*PX*t, PY+.17, porch_z(PX*t, PY)) for t in [i/7 for i in range(8)]]
+        pts = [(s*PX*t, PY+.17, porch_z(PX*t, PY)) for t in [i/4 for i in range(5)]]
         ridge(pts, .26, .24)
         gable(lambda a, s=s: (s*(HX-.42), HC+a), HY, hall_z, lambda a: 4.05+.034*a*a, (s, 0))
         timber.box('5b6063', s*(HX-.12), HC, .34, .5, hall_z(HX, HC)+.4, hall_z(HX, HC)+.95)
@@ -136,13 +139,13 @@ def roofs():
     timber.box('5b6063', 0, PY+.12, .46, .34, porch_z(0, PY)+.34, porch_z(0, PY)+.8)
     # Rafters below the four eaves, dark red with green ends.
     for s in (1, -1):
-        for i in range(24):
-            x = -HX+.5+i*(2*HX-1)/23
+        for i in range(12):
+            x = -HX+.5+i*(2*HX-1)/11
             if s < 0 and abs(x) < PX-.3:
                 continue
             beam((x, HC+s*3.1), (x, HC+s*(HY-.12)), hall_z)
-        for i in range(12):
-            y = PY+.6+i*.42
+        for i in range(8):
+            y = PY+.6+i*.8
             beam((s*2.6, y), (s*(PX-.12), y), porch_z)
 
 
@@ -165,25 +168,26 @@ def column(x, y, r=.2):
     post(timber, 'd9d4c6', x, y, r, r, DECK+.12, DECK+.62)
     post(timber, RED, x, y, r, r*.9, DECK+.62, 4.35)
     # Simple winged brackets.
-    timber.box(GREEN, x, y, .5, .5, 4.2, 4.38)
     timber.box('4f7f69', x, y, .95, .2, 4.38, 4.52)
     timber.box('4f7f69', x, y, .2, .95, 4.38, 4.52)
-    timber.box('b0693f', x, y, .24, .24, 4.52, 4.66)
 
 
 def doors(x0, x1, y, s):
     """Four lattice leaves over solid green lower boards."""
+    def plate(c, x, w, lo, hi, out):
+        f = y+s*(.045+out)
+        q = [(x-w/2, f, lo), (x+w/2, f, lo), (x+w/2, f, hi), (x-w/2, f, hi)]
+        timber.face(c, q if s < 0 else q[::-1])
     w = (x1-x0)/4
     for i in range(4):
         x = x0+w*(i+.5)
         timber.box(shade('37604f'), x, y, w-.03, .09, DECK+.24, 4.02)
-        f = y+s*.05
-        timber.box('4b7a66', x, f, w-.16, .03, DECK+.36, DECK+.95)
-        timber.box('c9bfa4', x, f, w-.16, .02, DECK+1.1, 3.9)
+        plate('4b7a66', x, w-.16, DECK+.36, DECK+.95, .012)
+        plate('c9bfa4', x, w-.16, DECK+1.1, 3.9, .012)
         for k in range(6):
-            timber.box(GREEN, x-w/2+.1+k*(w-.2)/5, f+s*.015, .035, .03, DECK+1.1, 3.9)
+            plate(GREEN, x-w/2+.1+k*(w-.2)/5, .04, DECK+1.1, 3.9, .028)
         for h in (1.35, 1.95, 2.55):
-            timber.box(GREEN, x, f+s*.015, w-.16, .035, DECK+h, DECK+h+.04)
+            plate(GREEN, x, w-.16, DECK+h, DECK+h+.04, .034)
 
 
 def frame():
@@ -203,10 +207,10 @@ def frame():
             timber.box('ddd5c1', s*5.4, m, .2, d, DECK+1.25, 4.0)
             timber.box(RED, s*5.4, m, .26, d, 2.95, 3.12)
             timber.box(RED, s*5.4, m, .26, .16, DECK+1.25, 4.0)
-        for y in (PY+.95, -4.35):
+        for y in (PY+.95, -4.7):
             column(s*2.75, y)
-        timber.box(RED, s*2.75, -4.2, .2, 5.6, 3.95, 4.2)
-        timber.box(GREEN, s*2.75, -4.2, .26, 5.9, 4.38, 4.62)
+        timber.box(RED, s*2.75, -4.7, .2, 6.6, 3.95, 4.2)
+        timber.box(GREEN, s*2.75, -4.7, .26, 6.9, 4.38, 4.62)
         timber.box(GREEN, s*5.4, HC, .26, 6.6, 4.38, 4.62)
     for y, s in ((y0, -1), (y1, 1)):
         timber.box(RED, 0, y, 10.8, .2, 4.02, 4.22)
@@ -235,12 +239,12 @@ def masonry(x0, x1, y0, y1, lo, hi):
     for row in range(2):
         z0, z1 = lo+(hi-.16-lo)*row/2, lo+(hi-.16-lo)*(row+1)/2-.015
         for a, b, horizontal, at in ((x0, x1, 1, y0), (x0, x1, 1, y1), (y0, y1, 0, x0), (y0, y1, 0, x1)):
-            n = max(2, round((b-a)/1.3))
+            n = max(2, round((b-a)/2.2))
             for k in range(n):
                 m, l = a+(b-a)*(k+.5)/n, (b-a)/n-.015
                 stone.box(shade(STONE), *((m, at, l, .1) if horizontal else (at, m, .1, l)), z0, z1)
     stone.box('bdb5a6', (x0+x1)/2, (y0+y1)/2, w+.16, d+.16, hi-.16, hi)
-    nx, ny = round(w/.95), round(d/.95)
+    nx, ny = round(w/1.5), round(d/1.5)
     for i in range(nx):
         for j in range(ny):
             a, b = x0+w*i/nx, y0+d*j/ny
@@ -268,57 +272,76 @@ def stairs():
                 stone.face('b0a797', [(x, t+.15, z) for x, z in reversed(ring)])
 
 
-# Ground along the path, metres from the shrine against metres above its level.
-GROUND = [(-7, 0), (-10, -.02), (-20, -.45), (-30, -.8), (-40, -.55), (-50, -.36), (-60, -.12), (-68, .12)]
+GROUND = Ground(-40, -140, [
+    [8.7, 7.1, 5.1, 2.6, 0.8, -0.6, -2, -2.7, -3.2, -3.4, -3.9, -4.4, -4.5], [8.2, 6.8, 5.1, 3, 1.1, -0.6, -1.9, -2.5, -2.8, -3.1, -3.5, -3.9, -4.1],
+    [7.6, 6.3, 4.8, 3.1, 1.2, -0.6, -1.9, -2.2, -2.4, -2.9, -3.2, -3.5, -3.9], [6.8, 5.5, 4.2, 2.8, 1, -0.7, -1.9, -2.2, -2.3, -2.5, -2.9, -3.3, -3.5],
+    [6, 4.8, 3.5, 2.2, 0.7, -0.8, -1.9, -2.2, -2.1, -2, -2.4, -2.9, -3.1], [4.8, 3.7, 2.6, 1.5, 0.4, -0.8, -1.7, -2, -1.8, -1.4, -1.8, -2.4, -2.8],
+    [3.6, 2.4, 1.5, 0.8, 0.1, -0.6, -1.2, -1.4, -1.2, -0.8, -1.2, -1.7, -1.9], [2.8, 1.6, 0.7, 0.1, -0.5, -0.9, -1, -0.9, -0.5, -0.1, -0.6, -0.9, -0.9],
+    [2.1, 1.1, 0.3, -0.4, -1, -1.1, -0.9, -0.3, 0.2, 0.5, 0, -0.3, -0.3], [1.5, 0.9, 0.2, -0.5, -1, -0.8, -0.3, 0.3, 0.6, 0.7, 0.5, 0.2, -0.1],
+    [0.9, 0.3, -0.3, -0.8, -1, -0.7, 0, 0.6, 0.8, 0.8, 0.8, 0.4, 0], [0.2, -0.4, -0.7, -0.9, -0.9, -0.5, 0, 0.6, 0.8, 0.8, 0.8, 0.7, 0.5],
+    [-0.5, -0.8, -0.6, -0.4, -0.4, -0.3, 0.1, 0.7, 0.8, 0.8, 0.8, 0.8, 0.5], [-1, -1, -0.5, -0.2, -0.2, -0.2, 0, 0.4, 0.6, 0.8, 0.8, 0.6, 0.3],
+    [-1.3, -0.9, -0.4, -0.1, 0, 0, 0, 0, 0.4, 0.7, 0.6, 0.3, 0], [-1.1, -0.4, -0.2, 0.2, 0.6, 0.6, 0.3, 0, 0, 0.1, 0.1, 0, -0.2],
+    [-0.2, 0.3, 0.4, 0.7, 1.2, 1.3, 0.8, 0.2, -0.1, -0.2, -0.2, -0.2, -0.2], [0.9, 1.3, 1.3, 1.6, 1.9, 2.1, 1.6, 0.9, 0.2, -0.1, -0.1, -0.2, -0.2],
+    [2.2, 2.6, 2.6, 2.6, 2.8, 3.2, 2.8, 1.9, 0.8, 0.5, 0.3, 0, -0.2], [3.4, 3.9, 3.9, 4.1, 4.3, 4.5, 4.1, 3.1, 1.8, 1.2, 0.8, 0.2, -0.1],
+    [4.3, 5.2, 5.5, 6, 6.2, 6.1, 5.5, 4.5, 3.1, 2.2, 1.5, 0.8, 0.2], [5.1, 6.3, 7.2, 7.9, 8.2, 8, 7.3, 6.2, 4.8, 3.6, 2.3, 1.1, 0.5],
+    [5.8, 7.3, 8.7, 9.5, 9.7, 9.5, 9.1, 8.1, 6.4, 4.9, 3.1, 1.5, 1], [6.6, 8.1, 9.7, 10.7, 11.1, 11, 10.7, 9.5, 7.5, 5.6, 3.6, 2, 1.6],
+    [7.5, 8.7, 10.2, 11.7, 12.6, 12.7, 11.8, 10.2, 8.2, 6.2, 4.4, 2.9, 2.4], [8.7, 9.9, 11.1, 12.4, 13.3, 13.4, 12.5, 10.8, 8.7, 6.7, 5.1, 4, 3.3]])
+TOP, GATE = (13.7, -17.2), (51.2, -120.9)
+LONG = ((TOP[0]-GATE[0])**2+(TOP[1]-GATE[1])**2)**.5
+TURN = atan2(GATE[0]-TOP[0], TOP[1]-GATE[1])
 
 
-def ground(y):
-    for (a, h), (b, k) in zip(GROUND, GROUND[1:]):
-        if b <= y <= a:
-            return h+(k-h)*(y-a)/(b-a)
-    return GROUND[0][1] if y > -7 else GROUND[-1][1]
+def along(x, d):
+    """Plan point x right of the path line and d metres up from its lower end."""
+    c, q = cos(TURN), sin(TURN)
+    return GATE[0]+x*c-d*q, GATE[1]+x*q+d*c
 
 
 def path():
-    """Raised spirit way on the west, lower king's way on the east, thin flags."""
-    lanes = ((-1.0, 2.0, .3, 3), (.72, 1.36, .16, 2))
-    y = -9.0
-    while y > -62:
-        d = rng.uniform(1.0, 1.45)
+    """Broad slanting way: raised spirit lane on the west, king's lane east of it."""
+    lanes = ((-1.35, 3.2, .3, 2), (1.55, 2.4, .16, 2))
+    d = 7.6
+    while d < LONG-.3:
+        e = min(LONG, d+rng.uniform(3.2, 4.2))
         for cx, w, up, n in lanes:
-            zs = [ground(y-e)+up for e in (0, d)]
             x0, x1 = cx-w/2, cx+w/2
-            for x, s in ((x0, -1), (x1, 1)):
-                q = [(x, y, zs[0]-1), (x, y-d, zs[1]-1), (x, y-d, zs[1]), (x, y, zs[0])]
-                stone.face('a39b8b', q if s < 0 else q[::-1])
-            cuts = sorted([0, 1]+[(k+rng.uniform(-.14, .14))/n for k in range(1, n)])
-            for a, b in zip(cuts, cuts[1:]):
-                u, v = x0+w*a, x0+w*b-(.025 if b < 1 else 0)
-                stone.face(shade('aaa394', .11), [(u, y-d+.025, zs[1]), (v, y-d+.025, zs[1]), (v, y, zs[0]), (u, y, zs[0])])
-            stone.face('6f6a5f', [(x0, y-d, zs[1]-.03), (x1, y-d, zs[1]-.03), (x1, y, zs[0]-.03), (x0, y, zs[0]-.03)])
-        y -= d
-    # Turn east in front of the porch, then north to the two east stairs.
-    for x, yy, w, d in ((1.9, -8.7, 7.8, .9), (1.9, -9.45, 7.8, .6), (5.35, -5.35, 1.1, 5.8)):
-        nx, ny = max(1, round(w/1.1)), max(1, round(d/1.1))
-        stone.box('8b8578', x, yy, w, d, -1, .1)
+            z = lambda x, t, k=0: (*along(x, t), GROUND(*along(x, t))+up-k)
+            stone.face('a39b8b', [z(x0, e, .9), z(x0, d, .9), z(x0, d), z(x0, e)])
+            stone.face('a39b8b', [z(x1, d, .9), z(x1, e, .9), z(x1, e), z(x1, d)])
+            m = x0+w*rng.uniform(.36, .64)
+            for a, b in ((x0, m-.02), (m+.02, x1)):
+                stone.face(shade('b5b0a4', .08), [z(a, d+.03), z(b, d+.03), z(b, e), z(a, e)])
+        d = e
+    for a, b in ((7.6, LONG/3), (LONG/3, LONG*2/3), (LONG*2/3, LONG)):
+        pts = [along(-2.95, a), along(2.75, a), along(2.75, b), along(-2.95, b)]
+        PLAT.append(([(x, -y) for x, y in pts], None, 0, 0, 0, 0))
+    # Paving round the shrine.
+    for x0, x1, y0, y1 in ((-9.4, 16.4, -17.4, -9.6), (-9.4, -7.4, -9.6, 1), (7.3, 9.2, -9.6, 1)):
+        nx, ny = max(1, round((x1-x0)/2.5)), max(1, round((y1-y0)/2.2))
         for i in range(nx):
             for j in range(ny):
-                stone.box(shade('aaa394', .1), x-w/2+w*(i+.5)/nx, yy-d/2+d*(j+.5)/ny, w/nx-.03, d/ny-.03, .08, .13)
-    # Square kneeling place beside the gate.
-    g = ground(-57)
-    stone.box('a39b8b', 3.2, -57, 2.6, 2.6, g-1, g+.17)
+                a, b = x0+(x1-x0)*i/nx, y0+(y1-y0)*j/ny
+                u, v = x0+(x1-x0)*(i+1)/nx-.03, y0+(y1-y0)*(j+1)/ny-.03
+                stone.face(shade('b0ab9f', .08), [(px, py, GROUND(px, py)+.1) for px, py in ((a, b), (u, b), (u, v), (a, v))])
+    # Paved square at the lower end, five and a half by eight metres.
     for i in range(3):
-        for j in range(3):
-            stone.box(shade('aaa394', .1), 2.34+.86*i, -57.86+.86*j, .83, .83, g+.1, g+.2)
+        for j in range(4):
+            x, d = -1.87+1.87*i, 1+2*j
+            px, py = along(x, d)
+            at(px, py, GROUND(px, py), TURN)
+            stone.box(shade('bdb8ac', .06), 0, 0, 1.84, 1.97, -.7, .2)
+    at()
 
 
 def gate():
     """Two red posts, twin rails, a row of pointed bars and the taegeuk disc."""
-    y, g, span, top = -61, ground(-61), 2.75, 7.6
+    x, y = along(.2, -.6)
+    at(x, y, GROUND(x, y), TURN)
+    y, g, span, top = 0, 0, 2.75, 7.6
     for s in (1, -1):
         stone.box('b9b1a2', s*span-.2, y, .95, .95, g-1.4, g+.3)
-        post(timber, RED, s*span-.2, y, .21, .17, g+.3, g+top, 12)
-        post(timber, '6f2c22', s*span-.2, y, .19, .03, g+top, g+top+.22, 12)
+        post(timber, RED, s*span-.2, y, .21, .17, g+.3, g+top, 8)
+        post(timber, '6f2c22', s*span-.2, y, .19, .03, g+top, g+top+.22, 8)
         for e in (1, -1):
             stone.box('b0a797', s*span-.2, y+e*.42, .34, .24, g+.3, g+1.35)
     for z in (5.75, 6.65):
@@ -340,32 +363,69 @@ def gate():
 
 
 def lights():
-    for x, y in [(-6.9, -3.6), (6.9, -2.9), (-6.9, 6), (6.9, 6), (-4.6, -8.4), (4.9, -10.4)]:
-        timber.box('3c4144', x, y, .26, .26, -.6, .22)
-        glow.box('e8d2a4', x, y, .2, .2, .22, .27)
-    for k in range(5):
-        y = -16-10*k
-        for x in (-2.6, 2.0):
-            g = ground(y)
-            timber.box('55504a', x, y, .16, .16, g-.6, g+.5)
-            glow.box('e8d2a4', x, y, .13, .13, g+.5, g+.62)
+    spots = [(-7.6, -3.6), (-6.9, 6), (6.9, 6)]
+    spots += [along(side, 20+40*k) for k in range(3) for side in (-3.5, 3.3)]
+    for x, y in spots:
+        z = GROUND(x, y)
+        timber.box('3c4144', x, y, .2, .2, z-.6, z+.5)
+        glow.box('e8d2a4', x, y, .16, .16, z+.5, z+.62)
 
 
-if __name__ == '__main__':
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.unit_settings.system = 'METRIC'
-    timber = Finish('Painted timber and roof tile', .82, 0)
-    stone = Finish('Granite and flagstones', .9, 0)
-    glow = Finish('Ground light glow', .4, 0, (.8, .58, .32))
+def burial():
+    """One wide mound for king and queen behind two offering tables."""
+    court = Court(GROUND, 4.3, 75.5, 5.6, back=15, edges=(11.4,), front=20.4, half=13.6)
+    court.build(stone)
+    court.mound(stone, 3.6, 15)
+    court.railing(stone, 6.4)
+    for x in (-2.7, .5):
+        court.table(stone, x, -10.7, 2.7, 1.5)
+    court.lantern(stone, -1.1, -12.9, 1.0)
+    for x in (-7.6, 6.6):
+        court.pillar(stone, x, -9, 2.6)
+    court.ring_beasts(stone, [b for b in RING if b[1] < 200 or b[1] > 330], 9.3, .8)
+    court.guards(stone, -14, 7.6, 2.3, y_armed=-20.6, k=.9)
+    back_wall(court, stone, timber, [(-12.9, -12), (-11.6, 5.3), (-3.2, 13.3), (4, 12.6), (10.8, 3.5), (10.6, -12.6)])
+
+
+def footprint():
+    """Solid and walkable parts of the shrine and the gate."""
+    for x0, x1, y0, y1, h, low in ((-5.55, -1.05, -1.3, 4.4, 7.9, None), (1.05, 5.55, -1.3, 4.4, 7.9, None), (-1.05, 1.05, 1.3, 4.4, 7.9, None),
+                                   (-3.85, 3.85, -9, -2.4, 7.4, 3.9)):
+        solid_at(x0, x1, y0, y1, h, low)
+    for x in (-2.75, 2.75):
+        for y in (PY+.95, -4.7):
+            solid_at(x-.3, x+.3, y-.3, y+.3, 4.5)
+    walk(rect(0, 1.5, 12.3, 7.8), DECK)
+    walk(rect(0, -5.52, 6.7, 6.3), DECK)
+    for s, y, w in ((1, -3.2, 1.7), (1, -5.6, 1.2), (-1, -4.6, 1.2)):
+        walk([(s*3.35, y-w/2), (s*4.85, y-w/2), (s*4.85, y+w/2), (s*3.35, y+w/2)], DECK, 0, 0, -s*.62, s*3.35)
+    for x in (-2.75, 2.35):
+        px, py = along(.2+x, -.6)
+        solid_at(px-.6, px+.6, py-.6, py+.6, GROUND(px, py)+7.6)
+
+
+def main():
+    global timber, stone, glow
+    COLL.clear()
+    PLAT.clear()
+    timber, stone, glow = start((.8, .58, .32))
+    stone.box = lambda c, x, y, w, d, lo, hi: solid(stone, c, rect(x, y, w, d), lo, hi, bottom=False)
     masonry(-6.15, 6.15, -2.4, 5.4, 0, DECK)
-    masonry(-3.35, 3.35, -7.55, -2.4, 0, DECK)
+    masonry(-3.35, 3.35, -8.65, -2.4, 0, DECK)
     stairs()
     frame()
     roofs()
+    footprint()
     path()
     gate()
+    at()
     lights()
-    for m in (timber, stone, glow):
-        m.build()
-    bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', export_yup=True, export_texcoords=False,
-                              export_animations=False, export_vertex_color='MATERIAL')
+    burial()
+    keepers_house(timber, stone, glow, GROUND, -17, -3.7, 10.6, 3, pi/2)
+    keepers_house(timber, stone, glow, GROUND, 11.7, -.6, 11, 2.8, -pi/2)
+    stele_house(timber, stone, GROUND, 33.4, 16.6, 3.6, 3.6, rise=1.5)
+    finish('yeoju-yeongneung-jeongjagak', timber, stone, glow)
+
+
+if __name__ == '__main__':
+    main()

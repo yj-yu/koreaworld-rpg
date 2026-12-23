@@ -1,0 +1,19 @@
+{
+  "id": "hospital-jeju-univ",
+  "kind": "landmark",
+  "name": "Jeju National University Hospital (제주대학교병원)",
+  "files": [
+    "models/heroes/hospital-jeju-univ.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5453,
+    33.4671
+  ],
+  "notes": "Jeju National University Hospital, Ara-dong, Jeju, modelled at real size for this project. The outline (10,778 square metres, with a long pointed north arm and a slanted east front) is the building record in the regional building tiles at 33.4671 N, 126.5453 E. The designer's page (https://www.samoo.com/kr/project/9) gives five storeys over three basements and 81,602 square metres, a main entrance on the first basement level because of the slope, a long clinic mass, an inner street running north to south, a three-storey lobby, an outer yard open to the sea and a healing garden between the wards; the model follows each of these. How the volumes divide the outline, the roof light that marks the inner street, basalt and light panel cladding, sun fins, field walls, storey heights, windows, signs and roof plant are estimates. The dental clinic of 2018 beside it (https://junglim.com/en/?p=5212) is not modelled. No photograph was used."
+}

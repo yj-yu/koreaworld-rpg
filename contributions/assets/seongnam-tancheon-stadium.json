@@ -1,0 +1,19 @@
+{
+  "id": "seongnam-tancheon-stadium",
+  "kind": "landmark",
+  "name": "Tancheon Sports Complex (탄천종합운동장)",
+  "files": [
+    "models/heroes/seongnam-tancheon-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.12069,
+    37.40993
+  ],
+  "notes": "Original Blender model of the main stadium with pitch and track, the saw-tooth wing behind the main stand, the two green roofed sports halls and the tent hall. Plan, membrane roof with one raised cone per bay, open scoreboard end, seat block at the north goal, light masts, wing, hall roofs and tent follow Esri World Imagery (viewed only, no pixels copied); the outline of the sports halls is also in Overture Maps (ODbL). Heights, number of roof bays, stand section, seat colours, facades, supports, tent ribs and lighting are estimates; no ground photograph could be opened. No club name, sign or advertising."
+}

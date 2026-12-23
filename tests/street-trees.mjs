@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import sharp from 'sharp';
 import { growTree, readTrees, LEVELS } from '../public/props-ext/tree-grow.js';
 import { createStreetTrees, sprayCell } from '../public/props-ext/street-trees.js';
-import { leafTone, paintLeaves } from '../public/props-ext/street-tree-work.js';
+import { fillClear, leafTone, paintLeaves } from '../public/props-ext/street-tree-work.js';
 import { parseStreetTrees } from '../src/street-trees.js';
 import { markCherry } from '../src/tree-wind.js';
 import { CHERRY_SHARE } from '../src/season.js';
@@ -60,6 +60,11 @@ assert.deepEqual(mean(summer, 11), mean(data, 11), 'pine needles stay as photogr
 assert.equal(share({ k: 'bare' }, 'pine'), 1);
 for (let c = 3; c < 11; c++) { const [r, g, b] = mean(summer, c); assert.ok(g > r * 1.1 && r > b, 'green leaves in cell ' + c); }
 assert.deepEqual(mean(summer, 1), twig);
+// Clear texels take the colour of their cell, or the small mips darken the crown with distance.
+for (let i = 0; i < summer.length; i += 4) if (!summer[i + 3]) summer[i] = summer[i + 1] = summer[i + 2] = 0; // as a canvas returns them
+const drawn = mean(summer, 5); fillClear(summer, 2048);
+assert.deepEqual(mean(summer, 5), drawn, 'the leaves themselves keep their colour');
+{ const o = (512 * 2048 + 512 + 2) * 4; assert.equal(summer[o + 3], 0); for (let k = 0; k < 3; k++) assert.ok(Math.abs(summer[o + k] - drawn[k]) < 4, 'clear texel ' + summer.slice(o, o + 3)); }
 
 // 4. In the scene: near trees move to the detailed meshes, and the shader circle covers exactly those.
 let run;
@@ -80,12 +85,24 @@ for (const slot of ['ginkC', 'ginkT']) {
   at.forEach(([x, z], i) => im.setMatrixAt(i, new THREE.Matrix4().makeScale(8, 9, 8).setPosition(x, 0, z)));
   root.add(im);
 }
+// The pooled pines read a sharper mip, or every card of needles becomes one round pad.
+const pines = new THREE.MeshStandardMaterial({ vertexColors: true, map: new THREE.Texture() });
+pines.onBeforeCompile = s => { s.hooked = true; s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + fol); };
+pines.customProgramCacheKey = () => 'pine';
+const fol = JSON.parse(readFileSync('public/data/streamer-shaders.json')).misc.fol.map(v => v[1]).join('\n');
+{ const im = new THREE.InstancedMesh(new THREE.BufferGeometry(), pines, 1); im.treeSlot = 'pineC'; im.count = 0; root.add(im); } // without trunks it is never grown
 globalThis.__game = { camera };
 const trees3d = createStreetTrees({ THREE }, scene);
 run();
 for (let i = 0; i < 200 && !scene.getObjectByName('street-trees'); i++) await new Promise(r => setTimeout(r, 10));
 const render = () => scene.onBeforeRender(null, null, camera);
 render();
+{
+  const s = { uniforms: {}, vertexShader: '', fragmentShader: '#include <map_fragment>\n#include <color_fragment>\n#include <aomap_fragment>' };
+  pines.onBeforeCompile(s); const f = s.fragmentShader;
+  assert.ok(s.hooked && f.includes('texture2D(map,vMapUv,-1.5)') && f.includes('float thin=.2*') && f.includes('*=1.+smoothstep(.012,.05,shrunk)') && !f.includes('.42*smoothstep'), f);
+  assert.equal(pines.customProgramCacheKey(), 'pine-pool-needles');
+}
 assert.ok(root.children[0].geometry.attributes.aNear.array.every(v => v === 0), 'the pool draws the tree until its twigs are here');
 for (let i = 0; i < 300 && !trees3d.stats.gink; i++) await new Promise(r => setTimeout(r, 10));
 render();
@@ -99,7 +116,7 @@ close.onBeforeShadow(); const cast = close.geometry.drawRange.count; close.onAft
 assert.ok(cast > 0 && cast < close.geometry.index.count && close.geometry.drawRange.count === Infinity);
 assert.ok(close.geometry.index.array.subarray(0, cast).every(i => close.geometry.attributes.aBark.array[i]));
 assert.ok(!close.geometry.attributes.aNear);
-// Only trees in view are drawn, all of them cast a shadow, and other cameras get every tree.
+// Only trees in view are drawn, the casters come next, and other cameras get every tree.
 {
   const far = scene.getObjectByName('street-tree-gink-street'), look = (x, z) => { camera.lookAt(x, 0, z); camera.updateMatrixWorld(); render(); return [close.count, far.count]; };
   camera.position.set(15, 1.7, 0);
@@ -121,6 +138,35 @@ assert.ok(!close.geometry.attributes.aNear);
   scene.onBeforeRender(null, null, new THREE.PerspectiveCamera()); assert.equal(twin.visible, false);
   pool.onBeforeRender(); assert.equal(pool.count, rows, 'another camera draws the pool itself'); pool.onAfterRender();
   scene.onBeforeRender({ drawsLists: true }, null, camera); assert.equal(twin.visible, false, 'WebGPU draws the pool itself');
+  // Casters: a tree behind the viewer still casts when the sun is behind it too, and not when its shadow falls away from the picture.
+  const sun = new THREE.DirectionalLight(), cone = new THREE.PerspectiveCamera(), shine = (x, y, z) => { sun.position.set(x, y, z); look(60, 0); };
+  sun.castShadow = true; sun.shadow.camera.layers.mask = 1 | 1 << 29; scene.add(sun);
+  let drop = () => 0; globalThis.__game.heightAt = (x, z) => drop(x, z);
+  const cast = m => { m.onBeforeShadow(); const n = m.count; m.onAfterShadow(); return n; };
+  for (const im of root.children) { let full; im.castShadow = true; im.onBeforeShadow = () => { full = im.count; im.count = 4; }; im.onAfterShadow = () => { im.count = full; }; }
+  camera.position.set(15, 1.7, 0);
+  shine(100, 100, 0); const shade = slot => scene.getObjectByName('street-tree-shade-' + slot);
+  assert.deepEqual([cast(close), cast(far)], [1, 2], 'shadows of the trees behind fall away from the picture');
+  assert.deepEqual([shade('ginkC').count, shade('ginkT').count, cast(pool), pool.count], [3, 3, 0, 6], 'the pool casts through its twin');
+  assert.equal(shade('ginkC').layers.mask, 1 << 29, 'on the layer of the sun alone');
+  assert.deepEqual([...Array(3)].map((_, i) => shade('ginkC').instanceMatrix.array[i * 16 + 12]), [30, 59, 61]);
+  shine(-100, 100, 0); assert.deepEqual([close.count, cast(close), shade('ginkC').count], [1, 3, 4], 'they fall into it');
+  assert.deepEqual(held(), both, 'no tree lost or doubled');
+  // A tree 17 m behind the viewer: its shadow ends short of the picture at a high sun, on a hillside that drops away it runs on.
+  camera.position.set(47, 1.7, 0); shine(-10, 100, 0); assert.equal(shade('ginkC').count, 2);
+  drop = x => -2 * x; shine(-10, 100, 1); assert.equal(shade('ginkC').count, 3);
+  drop = () => 0; camera.position.set(15, 1.7, 0); shine(-100, 100, 0);
+  // A low sun reaches further than the ground is followed: everything on its side stays.
+  shine(-100, 5, 0); assert.deepEqual([cast(close), shade('ginkC').count], [3, 4]);
+  // At rest nothing is written; a turned sun is followed.
+  shine(100, 100, 0); const sent = shade('ginkC').instanceMatrix.version; render(); assert.equal(shade('ginkC').instanceMatrix.version, sent);
+  // A mirror that borrows the map of the last picture gets it with every tree, and so do other cameras and WebGPU.
+  scene.onBeforeRender({ shadowMap: { autoUpdate: false } }, null, cone); render(); assert.deepEqual([cast(close), cast(pool), shade('ginkC').visible], [3, 4, false]);
+  const clock = performance.now; performance.now = () => clock.call(performance) + 5000; render(); assert.deepEqual([cast(close), cast(pool)], [1, 0]);
+  scene.onBeforeRender(null, null, cone); assert.deepEqual([cast(close), cast(pool)], [3, 4]);
+  scene.onBeforeRender({ drawsLists: true }, null, camera); assert.deepEqual([cast(close), cast(pool)], [3, 4]);
+  sun.shadow.camera.layers.mask = 1; render(); assert.deepEqual([cast(close), cast(pool)], [3, 4], 'no layer for the twin, so the pool casts');
+  sun.shadow.camera.layers.mask = 1 | 1 << 29; delete performance.now;
   camera.position.set(0, 0, 0); look(60, 0);
 }
 // A knocked-down tree: the pool rewrites its row, the detailed tree follows in the same frame.

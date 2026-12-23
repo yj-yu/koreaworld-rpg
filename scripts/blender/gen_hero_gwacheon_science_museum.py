@@ -1,9 +1,10 @@
 """Gwacheon National Science Museum. Run build-bespoke.mjs gwacheon-science-museum.
 
-Metres, +X east, Blender +Y north. The plan is the mapped outline: a crescent
-wing 325 m long that bulges to the south, and the round planetarium north of it.
-The metal shell is one swept section, low at the tips and high at the hall.
-Section, eaves, bays, entrance frame and dome skirt are estimates.
+Metres, +X east, Blender +Y north. Plan points were read by eye from a satellite
+picture and moved onto the mapped outline: two tapering wings under flat blue
+grey roofs, a silver hall that flares to the plaza, a lower tier along the
+north side and the round dome of the planetarium in its sunken looking court.
+Heights, sections, window bays, doors and the hall front are estimates.
 """
 from math import cos, hypot, pi, sin
 from pathlib import Path
@@ -11,21 +12,36 @@ from random import Random
 import sys
 
 import bpy
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_skybay import Bay, Finish, bays, rect, solid
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/gwacheon-science-museum.glb'
-BASE, TOP, N = -4, 33, 66
-FRONT = [(-153, -11.5), (-108.6, -33), (-58.3, -49.7), (-6.6, -59.9), (15.1, -62.5), (40.1, -60.5),
-         (56.3, -45.9), (74.5, -29.8), (99.2, -6), (123.4, 21), (152.5, 59.1), (169.6, 97)]
-BACK = [(-153, -5.6), (-111.9, 4.3), (-97, 19), (-66, 19.3), (-36.7, 16.1), (-5, 18), (16.3, 23.2),
-        (39, 32), (67, 51.1), (88, 72), (110, 90), (137, 88.4), (166, 101.5)]
-SILVER, PALE, SEAM, WHITE, INK = 'b4babd', 'cdd1d2', '868e93', 'e9eae7', '2f3a42'
+BASE = -4
+DX, DY = 2, -5          # tall roofs lean in the picture
+ROOF, ROOF2, SILVER, PALE, WHITE, INK = '737d8a', '6b7582', 'a3a7a9', 'c6cacc', 'eceeed', '2f3a42'
+
+WEST_F = [(-159, -8), (-150, -16), (-120, -29), (-75, -42), (-20, -50), (12, -52.5)]
+WEST_B = [(-159, -4.5), (-130, 2), (-106, 7.5), (-92, 1), (-70, -3), (-45, -5), (-20, -2), (6, 2)]
+EAST_F = [(60, -37), (80, -17), (100, 3), (120, 26), (140, 52), (155, 77), (172, 102)]
+EAST_B = [(31, 11), (50, 20), (62, 27), (75, 35), (90, 48), (105, 62), (111, 71), (114, 79), (131, 89), (169, 106)]
+TIER_W = ([(-119, 5), (-106, 7.5), (-92, 1), (-70, -3), (-45, -5), (-20, -2), (6, 2), (17, 14)],
+          [(-118, 17), (-100, 15), (-70, 12), (-42, 8.5), (-30, 7.5), (-10, 14), (0, 18), (15, 25)])
+TIER_E = ([(17, 14), (31, 11), (50, 20), (62, 27), (75, 35), (90, 48), (105, 62), (114, 79), (131, 89)],
+          [(15, 25), (30, 28), (45, 34), (59, 37), (70, 45), (85, 60), (100, 75), (112, 87), (123, 97)])
+LOW = [([(-103, 14.4), (-42, 8.6), (-42, 16), (-101, 24)], 9.5), ([(-40, 8.5), (-30, 7.5), (-5, 16.5), (-10, 27), (-40, 15)], 8.5),
+       ([(34, 29.6), (59, 37), (68, 45), (61, 52), (30, 42)], 9.5), ([(68, 45), (111, 87), (107, 94), (62, 50.5)], 7.5)]
+
+
+def at(p):
+    return p[0]+DX, p[1]+DY
 
 
 def resample(line, n):
-    """Points at equal arc length, with rounded corners from a short average."""
+    """Points at equal arc length, with corners rounded a little."""
+    line = [at(p) for p in line]
     run = [0]
     for a, b in zip(line, line[1:]):
         run.append(run[-1] + hypot(b[0]-a[0], b[1]-a[1]))
@@ -36,199 +52,292 @@ def resample(line, n):
             k += 1
         t = (s-run[k]) / (run[k+1]-run[k])
         out.append(tuple(a+(b-a)*t for a, b in zip(line[k], line[k+1])))
-    for _ in range(3):
-        out = [out[0]] + [tuple((a+2*b+c)/4 for a, b, c in zip(*out[i-1:i+2]))
-                          for i in range(1, n)] + [out[-1]]
+    for _ in range(2):
+        out = [out[0]] + [tuple((a+2*b+c)/4 for a, b, c in zip(*out[i-1:i+2])) for i in range(1, n)] + [out[-1]]
     return out
 
 
-def crest(t):
-    """Roof height along the wing. The peak sits over the central hall."""
-    s = (t/.52 if t < .52 else (1-t)/.48)
-    return 9.5 + 16.5*(1-cos(pi*min(1, s)))/2
+def height(x):
+    """Main roof: low at both tips, highest beside the hall."""
+    t = min(1, max(0, (x+158)/150 if x < 20 else (174-x)/125))
+    return 9 + 13*(1-(1-t)**1.7)
 
 
-def section(f, b, t):
-    """Shell points from the head of the front glass over the roof to the back wall."""
-    h, d = crest(t), hypot(b[0]-f[0], b[1]-f[1])
-    ux, uy = (b[0]-f[0])/d, (b[1]-f[1])/d
-    lip = min(6.5, .13*d+1.2)
-    pts = [(0, .56*h), (-.8*lip, .60*h), (-lip, .655*h), (-.86*lip, .72*h), (-.25*lip, .80*h),
-           (.1*d, .885*h), (.24*d, .965*h), (.42*d, h), (.64*d, .955*h), (.84*d, .85*h),
-           (d+.7, .72*h), (d+.7, .66*h), (d, .65*h)]
-    return [(f[0]+ux*u, f[1]+uy*u, z) for u, z in pts]
+def flat(mat, color, pts, z):
+    """Level or gently sloping sheet. z is a number or a function of x."""
+    h = z if callable(z) else lambda _: z
+    for t in tessellate_polygon([[Vector((*p, 0)) for p in pts]]):
+        q = [pts[i] for i in t]
+        turn = (q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0])
+        mat.face(color, [(*c, h(c[0])) for c in (q if turn > 0 else q[::-1])])
 
 
-def wing():
-    rng = Random(38)
-    front, back = resample(FRONT, N), resample(BACK, N)
-    rings = [section(front[i], back[i], i/N) for i in range(N+1)]
-    shade = ['5e666b', '878f94', 'a5acb0', PALE, PALE, SILVER, PALE, SILVER, 'aab1b4', SILVER, '8c9498', '6c7479']
-    for i in range(N):
-        p, q = rings[i], rings[i+1]
-        for k, c in enumerate(shade):
-            tone = c if k < 3 or rng.random() < .72 else 'bcc2c4'
-            skin.face(tone, [p[k], q[k], q[k+1], p[k+1]])
-        # Standing seams over the shell, one per station.
-        for k in range(2, 10):
-            lift = lambda v, dx: (v[0]+dx, v[1], v[2]+.13)
-            skin.face(SEAM, [lift(p[k], 0), lift(p[k], .32), lift(p[k+1], .32), lift(p[k+1], 0)])
-        # A long slot of light follows the nose of the wing.
-        a, b = [tuple(u+(v-u)*.30 for u, v in zip(r[4], r[5])) for r in (p, q)]
-        c, d = [tuple(u+(v-u)*.62 for u, v in zip(r[4], r[5])) for r in (q, p)]
-        up = lambda v: (v[0], v[1]-.05, v[2]+.12)
-        (lamp if i % 5 in (1, 2) else glass).face('516674', [up(v) for v in (a, b, c, d)])
-        h0, h1 = p[0][2], q[0][2]
-        wall = Bay(front[i], front[i+1])
-        w = wall.width
-        skin.wall(front[i], front[i+1], BASE, .5, '6f7173', '8d8f90')
-        for lo, hi, mat in ((0, .34, glass), (.34, .42, skin), (.42, .8, glass), (.8, 1, glass)):
-            lit = mat is glass and lo < .5 and rng.random() < .34
-            tint = '9aa0a3' if mat is skin else rng.choice(['4d6675', '56707f', '47606f', '5c7785'])
-            (lamp if lit else mat).face([tint, tint, '30434f', '30434f'] if mat is glass else tint, [
-                wall.at(0, .5+lo*(h0-.5)), wall.at(w, .5+lo*(h1-.5)),
-                wall.at(w, .5+hi*(h1-.5)), wall.at(0, .5+hi*(h0-.5))])
+def kerb(pts, z, w=.35, h=.55, color='9aa2ab'):
+    """Raised edge round a roof opening, following the roof."""
+    for a, b in zip(pts, pts[1:]+pts[:1]):
+        side = Bay(a, b)
+        for d0, d1 in ((0, -w),):
+            p, q, r, s = [side.at(u, 0, d)[:2] for u, d in ((0, d0), (side.width, d0), (side.width, d1), (0, d1))]
+            up = lambda v: (*v, z(v[0])+h)
+            skin.face(color, [up(p), up(q), up(r), up(s)])
+            for e, f in ((p, q), (r, s)):
+                skin.face('7f8791', [(*e, z(e[0])), (*f, z(f[0])), up(f), up(e)])
+
+
+def wing(front, back, n, seed):
+    """One wing: flat roof, rounded pale nose, glass wall with slim fins."""
+    rng = Random(seed)
+    f, b = resample(front, n), resample(back, n)
+    nose = [(0, 0, 'c9cdd0'), (.9, -.35, 'e6e8e7'), (1.7, -1.5, 'eceeec'), (1.6, -2.9, 'c3c8ca'), (.3, -4, '8d9499'), (-1.2, -4.2, None)]
+    for i in range(n):
+        h0, h1 = height(f[i][0]), height(f[i+1][0])
+        g0, g1 = height(b[i][0]), height(b[i+1][0])
+        skin.face(ROOF if i % 2 else '757f8c', [(*f[i], h0), (*f[i+1], h1), (*b[i+1], g1), (*b[i], g0)])
+        wall = Bay(f[i], f[i+1])
+        w, k = wall.width, min(1, h0/18)
+        for (d0, z0, c), (d1, z1, _) in zip(nose, nose[1:]):
+            skin.face(c, [wall.at(0, h0+z1*k, d1*k), wall.at(w, h1+z1*k, d1*k), wall.at(w, h1+z0*k, d0*k), wall.at(0, h0+z0*k, d0*k)])
+        top0, top1 = h0-4.2*k, h1-4.2*k
+        wall.panel(skin, '8d8f90', 0, w, BASE, .5, -1.2)
+        for lo, hi in ((0, .34), (.42, .7), (.7, 1)):
+            for j in range(2):
+                u0, u1 = w*j/2, w*(j+1)/2
+                lit = rng.random() < (.4 if lo < .1 else .15)
+                tint = rng.choice(['4d6675', '56707f', '47606f', '5c7785'])
+                (lamp if lit else glass).face([tint, tint, '30434f', '30434f'], [
+                    wall.at(u, .5+t*(a-.5), -1.2) for u, t, a in ((u0, lo, top0), (u1, lo, top1), (u1, hi, top1), (u0, hi, top0))])
+        skin.face('a9afb2', [wall.at(0, .5+.34*(top0-.5), -1.1), wall.at(w, .5+.34*(top1-.5), -1.1), wall.at(w, .5+.42*(top1-.5), -1.1), wall.at(0, .5+.42*(top0-.5), -1.1)])
         for j in range(3):
-            wall.ledge(skin, 'c5cacc' if j == 0 else '7d878d', w*j/3, .22 if j == 0 else .1, .5,
-                       h0+(h1-h0)*j/3-.02, .4 if j == 0 else .14)
-        wall.panel(skin, 'aeb4b7', 0, w, 3.3, 3.55, .16)
-        # Back wall in ribbed metal with one strip window.
-        rear = Bay(back[i+1], back[i])
-        h0, h1 = q[-1][2], p[-1][2]
-        rear.panel(skin, '8b9296', 0, rear.width, BASE, 1.2)
-        skin.face(['9ba2a6']*2+['828a8f']*2, [rear.at(0, 1.2), rear.at(rear.width, 1.2),
-                                          rear.at(rear.width, h1), rear.at(0, h0)])
-        rear.panel(lamp if rng.random() < .25 else glass, '455b69', 0, rear.width, 3.2, 5, .06)
-        rear.panel(skin, '737c81', 0, .22, 1.2, h0, .1)
-    for ring, f, b, flip in ((rings[0], front[0], back[0], False), (rings[-1], front[-1], back[-1], True)):
-        cap = [(*f, BASE), *ring, (*b, BASE)]
-        skin.face('a2a9ad', cap if flip else cap[::-1])
-    return front, back
+            wall.ledge(skin, 'c5cacc' if j == 0 else '7d878d', w*j/3, .3 if j == 0 else .12, .5, top0+(top1-top0)*j/3, -.5 if j == 0 else -1)
+        rear = Bay(b[i+1], b[i])
+        skin.face(['8b9296']*2+['a0a7ab']*2, [rear.at(0, BASE), rear.at(rear.width, BASE), rear.at(rear.width, g0), rear.at(0, g1)])
+        rear.panel(glass, '455b69', .3, rear.width-.6, g1-3.4, g1-1.6, .06)
+        skin.face('d2d5d6', [(*b[i+1], g1), (*b[i], g0), (*b[i], g0+.7), (*b[i+1], g1+.7)])
+        skin.face('b3b9bd', [(*b[i], g0), (*b[i+1], g1), (*b[i+1], g1+.7), (*b[i], g0+.7)])
+    for i, s in ((0, 1), (n, -1)):                   # closing walls
+        q = [(*b[i], BASE), (*f[i], BASE), (*f[i], height(f[i][0])), (*b[i], height(b[i][0]))]
+        skin.face('a9afb3', q[::s])
+        end = Bay(f[0], f[1]) if s > 0 else Bay(f[-2], f[-1])
+        k = min(1, height(f[i][0])/18)
+        skin.face('b7bcbf', [end.at(0 if s > 0 else end.width, height(f[i][0])+z*k, d*k) for d, z, _ in nose][::-s])
+    return f, b
+
+
+def tier(lines, n):
+    """Lower roof strip along the north side."""
+    a, b = resample(lines[0], n), resample(lines[1], n)
+    z = lambda x: height(x)-4.6
+    for i in range(n):
+        q = [(*a[i], z(a[i][0])), (*a[i+1], z(a[i+1][0])), (*b[i+1], z(b[i+1][0])), (*b[i], z(b[i][0]))]
+        skin.face(ROOF2, q)
+        rear = Bay(b[i+1], b[i])
+        h0, h1 = q[2][2], q[3][2]
+        skin.face(['8b9296']*2+['a3aaae']*2, [rear.at(0, BASE), rear.at(rear.width, BASE), rear.at(rear.width, h1), rear.at(0, h0)])
+        rear.panel(lamp if i % 5 == 2 else glass, '4a606d', 0, rear.width, 10.4 if min(h0, h1) > 14 else 3, 12.4 if min(h0, h1) > 14 else 5, .06)
+        rear.panel(skin, '737c81', 0, .2, .2, h0, .12)
+        skin.face('c3c8cb', [rear.at(0, h0-.7, .15), rear.at(rear.width, h1-.7, .15), rear.at(rear.width, h1+.3, .15), rear.at(0, h0+.3, .15)])
+        skin.face('b3b9bd', [rear.at(rear.width, h1, .15), rear.at(0, h0, .15), rear.at(0, h0+.3, .15), rear.at(rear.width, h1+.3, .15)])
+    skin.face('9ba2a6', [(*b[0], BASE), (*a[0], BASE), (*a[0], z(a[0][0])), (*b[0], z(b[0][0]))])
+    e = Bay(a[-1], b[-1])
+    skin.face('9ba2a6', [e.at(0, BASE), e.at(e.width, BASE), e.at(e.width, z(b[-1][0])), e.at(0, z(a[-1][0]))])
+
+
+def openings():
+    """Roof wells, plant slots, slatted tips and the white terrace."""
+    on = lambda x: height(x)+.06
+    for pts, c in (([(-36, -33), (-9, -35.4), (-8, -25), (-35, -22.5)], '46503f'), ([(65, -10), (85, 9), (78, 16), (58, -4)], '4b5542'),
+                   ([(-17.5, -9), (8, -11), (5, .4), (-16, -3)], '55605c'), ([(35, -3.5), (56.5, 17), (53, 20.4), (31, 10)], '5a605e')):
+        p = [at(q) for q in pts]
+        flat(skin, c, p, on)
+        kerb(p, height)
+        cx, cy = [sum(q[k] for q in p)/4 for k in (0, 1)]
+        ux, uy = p[1][0]-p[0][0], p[1][1]-p[0][1]
+        m = hypot(ux, uy)
+        for i in range(5):                           # planting or fans in the well
+            t = (i-2)*m*.16
+            x, y = cx+ux/m*t, cy+uy/m*t
+            skin.box(['6d7f52', 'b7b9b2', '7d8a5c'][i % 3] if c[0] == '4' else 'c4c8c8', x, y, 2.2, 2.2, height(x), height(x)+.8+.3*(i % 2))
+            (lamp if i == 2 else glass).box('8fa9b1', x+uy/m*2.4, y-ux/m*2.4, 1.8, 1.8, height(x), height(x)+.35)
+    terrace = [at(p) for p in [(118, 80), (139, 59), (150, 70), (133, 88)]]
+    flat(skin, 'd3d6d5', terrace, on)
+    strip = [at(p) for p in [(127, 71), (143, 69), (143.5, 73), (127.5, 75)]]
+    flat(skin, '4c5458', strip, lambda x: height(x)+.12)
+    for pts, n in (([(-144.5, -5), (-125, -18.5), (-123, -1), (-143, -4)], 7), ([(137, 87), (147, 74), (160, 91), (155, 96)], 8)):
+        p = [at(q) for q in pts]
+        flat(skin, '4a3f3b', p, on)
+        kerb(p, height, .5, .5, 'b9bec1')
+        for i in range(1, n):
+            t = i/n
+            a, b = [tuple(u+(v-u)*t for u, v in zip(*e)) for e in ((p[0], p[1]), (p[3], p[2]))]
+            d = hypot(b[0]-a[0], b[1]-a[1]) or 1
+            nx, ny = -(b[1]-a[1])/d*.35, (b[0]-a[0])/d*.35
+            for h in (.45,):
+                skin.face('b4babd', [(a[0]+nx, a[1]+ny, height(a[0])+h), (a[0]-nx, a[1]-ny, height(a[0])+h),
+                                     (b[0]-nx, b[1]-ny, height(b[0])+h), (b[0]+nx, b[1]+ny, height(b[0])+h)])
+    for plan, h in LOW:
+        p = [at(q) for q in plan]
+        for bay in bays(p):
+            bay.panel(skin, ['858c90']*2+['a3aaae']*2, 0, bay.width, BASE, h+.4)
+            if bay.width > 9:
+                m = round(bay.width/4)
+                for j in range(m):
+                    bay.panel(lamp if j % 6 == 2 else glass, '4c626f', bay.width*(j+.12)/m, bay.width*.76/m, 1.2, 4, .05)
+        flat(skin, ROOF2, p, h)
+        kerb(p, lambda x, h=h: h, .4, .4, 'c3c8cb')
 
 
 def hall():
-    """Glazed central hall behind a white frame that leans over the plaza."""
-    x0, x1, yf, yb = -4, 46, -68, -22
-    # Raked glass, 50 m wide.
-    cols, rows = 20, 9
-    zs = [.4+(26.6-.4)*k/rows for k in range(rows+1)]
-    face = lambda x, z, d=0: (x, yf-.13*z-d, z)
+    """Silver shell that rises and widens from the ridge to the pointed front."""
+    left = [(5.5, 2.5, 20.5), (10.5, -11, 22.4), (13, -28, 22.8), (12, -54, 23)]
+    right = [(30.5, 10.5, 20.5), (35, -4, 22.4), (42, -19, 22.8), (60.5, -37.5, 23)]
+    back = [(5.5, 2.5, 20.5), (11, 9.5, 22.6), (17, 14.5, 23.6), (24, 13, 22.6), (30.5, 10.5, 20.5)]
+    front = [(12, -54, 23), (25, -56.2, 28.6), (39, -57.8, 33), (50.5, -48, 29), (60.5, -37.5, 23)]
+
+    def line(pts, t):
+        s = t*(len(pts)-1)
+        i = min(len(pts)-2, int(s))
+        a, b = pts[max(0, i-1)], pts[min(len(pts)-1, i+2)]
+        p, q, u = pts[i], pts[i+1], s-i
+        return [.5*(2*p[k]+(q[k]-a[k])*u+(2*a[k]-5*p[k]+4*q[k]-b[k])*u*u+(3*p[k]-a[k]-3*q[k]+b[k])*u**3) for k in range(3)]
+    n, m = 12, 10
+    grid = []
+    for i in range(m+1):
+        v = i/m
+        l, r = line(left, v), line(right, v)
+        row = []
+        for j in range(n+1):
+            u = j/n
+            b0, f0 = line(back, u), line(front, u)
+            c = [(1-u)*((1-v)*back[0][k]+v*front[0][k])+u*((1-v)*back[-1][k]+v*front[-1][k]) for k in range(3)]
+            p = [(1-u)*l[k]+u*r[k]+(1-v)*b0[k]+v*f0[k]-c[k] for k in range(3)]
+            row.append((p[0]+DX, p[1]+DY, p[2]+.4))
+        grid.append(row)
+    for i in range(m):
+        for j in range(n):
+            white = i >= m-2 and j >= n/2+(m-1-i)*1.5
+            c = 'f4f5f3' if white else ['a9adae', 'a2a6a8', 'b0b3b4'][(i+j//3) % 3]
+            skin.face(c, [grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1]])
+    # Narrow gutters close the roof beside the shell.
+    for gap in ([(4, 2.4), (12, -53), (14, -28), (11.5, -11)], [(32.5, 11.5), (33.5, -4), (40.5, -19), (62, -37)]):
+        flat(skin, '565f6a', [at(p) for p in gap], lambda x: height(x)-.25)
+    for j in range(0, n+1, 2):                        # seams that fan out with the shell
+        for i in range(m):
+            a, b = grid[i][j], grid[i+1][j]
+            skin.face('8b9093', [(a[0]-.1, a[1], a[2]+.06), (b[0]-.1, b[1], b[2]+.06), (b[0]+.1, b[1], b[2]+.06), (a[0]+.1, a[1], a[2]+.06)])
+    for side, order in ((0, 1), (-1, -1)):            # skirts down to the wing roofs
+        for i in range(m):
+            a, b = grid[i][side], grid[i+1][side]
+            skin.face('8f9599', [(a[0], a[1], 9), (b[0], b[1], 9), b, a][::order])
+            skin.face('8f9599', [(a[0], a[1], 9), (b[0], b[1], 9), b, a][::-order])
+    for j in range(n):
+        a, b = grid[0][j], grid[0][j+1]
+        skin.face('90969a', [(b[0], b[1], 9), (a[0], a[1], 9), a, b])
+    # Thick white rim and the glass wall that leans out below it.
+    rim = grid[-1]
+    inner = [(p[0]-.29*2.4, p[1]+.96*2.4, p[2]-1.7) for p in rim]
+    foot = [(15+DX+42*j/n, -49.5+DY+14*j/n) for j in range(n+1)]
     rng = Random(9)
-    for i in range(cols):
-        a, b = [x0+(x1-x0)*(i+k)/cols for k in (0, 1)]
-        for k in range(rows):
-            lit = rng.random() < (.55 if k < 3 else .2)
+    rows = [.0, .13, .26, .4, .55, .7, .85, 1]
+    pt = lambda j, t, d=0: (foot[j][0]+(inner[j][0]-foot[j][0])*t+.29*d, foot[j][1]+(inner[j][1]-foot[j][1])*t-.96*d, .4+(inner[j][2]-.4)*t)
+    for j in range(n):
+        a, b, c, d = rim[j], rim[j+1], inner[j+1], inner[j]
+        low = lambda p: (p[0], p[1], p[2]-1.5)
+        skin.face(WHITE, [low(a), low(b), b, a])
+        skin.face('b9bebf', [d, c, low(b), low(a)])
+        for k in range(len(rows)-1):
+            lit = rng.random() < (.6 if k < 2 else .25)
             tint = rng.choice(['587586', '4c6878', '63808f', '6d8b99'])
-            (lamp if lit else glass).face([tint]*2+['415967']*2, [face(a, zs[k]), face(b, zs[k]), face(b, zs[k+1]), face(a, zs[k+1])])
-        skin.face('d6d9d8', [face(a, .4, .16), face(a+.2, .4, .16), face(a+.2, 26.6, .16), face(a, 26.6, .16)])
-    for z in zs[1:]:
-        skin.face('aab2b5', [face(x0, z-.13, .2), face(x1, z-.13, .2), face(x1, z+.05, .2), face(x0, z+.05, .2)])
-    skin.wall((x0, yf), (x1, yf), BASE, .4, '7a7c7d', '97999a')
-    top = [face(x0, 26.6), face(x1, 26.6), (x1, yb, 26.6), (x0, yb, 26.6)]
-    skin.face(PALE, top)
-    for x, order in ((x0, 1), (x1, -1)):
-        side = [(x, yb, 0), (x, yf, 0), face(x, 26.6), (x, yb, 26.6)]
-        skin.face('b9bfc1', side[::order])
-    # The leaning frame: two raked legs, a deep head beam and a lower tie.
-    foot, head, rise = -72.5, -82, TOP-2
-    lean = lambda x, z: (x, foot+(head-foot)*z/rise, z)
-    sections = ((x0-8, x0-3), (x1+9, x1+2))
-    for lo, hi in sections:
-        for k in range(8):
-            za, zb = BASE+(rise-BASE)*k/8, BASE+(rise-BASE)*(k+1)/8
-            pt = lambda z: lean(lo+(hi-lo)*max(0, z)/rise, z)
-            a, b = pt(za), pt(zb)
-            q = [[(p[0]+sx*1.5, p[1]+sy, p[2]) for sx, sy in ((-1, 0), (1, 0), (1, 4.2), (-1, 4.2))] for p in (a, b)]
-            for m in range(4):
-                n = (m+1) % 4
-                skin.face(WHITE if m != 2 else 'c4c6c4', [q[0][m], q[0][n], q[1][n], q[1][m]])
-    a, b = lean(x0-4.6, rise), lean(x1+3.7, rise)
-    beam = [(a[0], a[1]), (b[0], b[1]), (b[0], b[1]+9), (a[0], a[1]+9)]
-    solid(skin, WHITE, beam, rise-3.2, TOP, bottom=True)
-    for j in range(1, 12):
-        x = a[0]+(b[0]-a[0])*j/12
-        skin.box('c9ccca', x, a[1]+4.5, .1, 9.06, rise-3.24, TOP+.02)
-        lamp.box('e8dcc0', x-2, a[1]+4.5, .5, .5, rise-3.3, rise-3.19)
-    # Roof plane from the head beam back to the shell, in white panels.
-    for j in range(10):
-        xa, xb = [a[0]+(b[0]-a[0])*(j+k)/10 for k in (.04, .96)]
-        pa, pb = (a[1]+9, TOP-.5), (yb, 26.9)
-        skin.face(WHITE, [(xa, *pa), (xb, *pa), (xb, *pb), (xa, *pb)])
-        skin.face('b3b8b9', [(xa, pb[0], pb[1]-.5), (xb, pb[0], pb[1]-.5), (xb, pa[0], pa[1]-.6), (xa, pa[0], pa[1]-.6)])
+            (lamp if lit else glass).face([tint]*2+['415967']*2, [pt(j, rows[k]), pt(j+1, rows[k]), pt(j+1, rows[k+1]), pt(j, rows[k+1])])
+            if k:
+                p, q = pt(j, rows[k], .15), pt(j+1, rows[k], .15)
+                skin.face('aab2b5', [p, q, (*q[:2], q[2]+.16), (*p[:2], p[2]+.16)])
+        for half in (0, .5):
+            p = [tuple(u+(v-u)*half for u, v in zip(pt(j, t, .22), pt(j+1, t, .22))) for t in (0, 1)]
+            w = .26 if half == 0 else .12
+            skin.face('dadddc', [p[0], (p[0][0]+w, p[0][1]+w*.33, p[0][2]), (p[1][0]+w, p[1][1]+w*.33, p[1][2]), p[1]])
+    base = Bay(foot[0], foot[-1])
+    base.panel(skin, '97999a', 0, base.width, BASE, .4)
+    for j, s in ((0, 1), (n, -1)):                    # side cheeks of the porch
+        skin.face('a9afb2', [(*foot[j], BASE), (rim[j][0], rim[j][1]+.5, BASE), (rim[j][0], rim[j][1], rim[j][2]), inner[j]][::-s])
+        skin.face('a9afb2', [(*foot[j], BASE), (rim[j][0], rim[j][1]+.5, BASE), (rim[j][0], rim[j][1], rim[j][2]), inner[j]][::s])
     # Doors below a thin canopy on slender columns.
-    skin.box('d9dbd9', 21, -74.5, 34, 9, 4.6, 5)
-    lamp.box('efe2c4', 21, -74.5, 32, .3, 4.52, 4.6)
-    for x in (6, 16, 26, 36):
-        skin.box('e1e2e0', x, -78, .34, .34, BASE, 4.6)
+    base.ledge(skin, 'd9dbd9', 6, 32, 4.6, 5, 7)
+    base.ledge(lamp, 'efe2c4', 7, 30, 4.52, 4.6, 6.4)
+    for u in (8, 17, 27, 36):
+        x, y, _ = base.at(u, 0, 6.2)
+        skin.box('e1e2e0', x, y, .34, .34, BASE, 4.6)
     for j in range(8):
-        x = 7+j*4
-        skin.box(INK, x, -68.7, 3.2, 1.2, 0, 3.4)
-        for s in (-.76, .76):
-            glass.box('6f8d9b', x+s, -69.3, 1.36, .12, .1, 2.9)
-            skin.box('c9ced0', x+s*.2, -69.42, .06, .1, .8, 1.9)
+        u = 8+j*3.6
+        base.ledge(skin, INK, u, 2.9, 0, 3.4, 1.3)
+        for s in (0, 1):
+            base.panel(lamp, 'a3a08c', u+.12+1.36*s, 1.28, .1, 2.9, 1.36)
+            base.panel(skin, 'c9ced0', u+1.26+.3*s, .06, .8, 1.9, 1.42)
     for k in range(3):
-        skin.box('a4a29d', 21, -76.6-.4*k, 42-1.5*k, 16+.8*k, BASE, .32-.13*k)
+        base.ledge(skin, 'a4a29d', 0, base.width, BASE, .32-.13*k, 8+.4*k)
 
 
 def planetarium():
-    """Elliptical skirt of 63 by 48 m around the metal dome of the 25 m screen."""
-    cx, cy, n, tilt = -10.5, 97.3, 48, -.10
-    def ring(rx, ry):
-        return [(cx+rx*cos(a)*cos(tilt)-ry*sin(a)*sin(tilt), cy+rx*cos(a)*sin(tilt)+ry*sin(a)*cos(tilt))
-                for a in (2*pi*i/n for i in range(n))]
-    def band(c0, c1, a, b, za, zb, mat=None):
+    """Steel dome over the 25 m screen, standing in a ringed oval court."""
+    cx, cy, n = -9.5, 94, 36
+    def ring(rx, ry, x=cx, y=cy):
+        return [(x+rx*cos(2*pi*i/n), y+ry*sin(2*pi*i/n)) for i in range(n)]
+    def band(color, a, b, za, zb, mat=None):
         for i in range(n):
             j = (i+1) % n
-            c = (c0, c1) if i % 2 else (c1, c0)
-            (mat or skin).face([c[0]]*2+[c[1]]*2, [(*a[i], za), (*a[j], za), (*b[j], zb), (*b[i], zb)])
-    outer = ring(31.3, 23.6)
-    band('77797a', '8b8d8e', outer, outer, BASE, .5)
+            (mat or skin).face(color, [(*a[i], za), (*a[j], za), (*b[j], zb), (*b[i], zb)])
+    skin.face('4b4846', [(*p, .06) for p in ring(31, 23.4)])
+    o, q = ring(31.6, 24), ring(31, 23.4)
+    band('d3ccbf', o, o, BASE, 1)
+    band('e2dccf', o, q, 1, 1)
+    band('b9b2a5', q[::-1], q[::-1], .06, 1)
+    # Paved bridge from the museum side to the dome doors.
+    solid(skin, 'd6cdbf', [(-1, 67), (7, 70), (2.5, 80.5), (-5, 78)], BASE, 1.05)
+    radius, mid, m = 18.4, 7.6, 11
+    lo = -.3
+    drum = ring(16.4, 16.4)
+    band('5f6d74', drum, drum, .06, 3, glass)
+    for i in range(0, n, 2):
+        x, y = drum[i]
+        skin.box('c9cdce', x, y, .4, .4, 0, 3)
+    prev = None
     rng = Random(4)
-    for i, bay in enumerate(bays(outer)):
-        lit = rng.random() < .35
-        (lamp if lit else glass).face(['5a7482']*2+['34474f']*2, [bay.at(0, .5), bay.at(bay.width, .5), bay.at(bay.width, 4.4), bay.at(0, 4.4)])
-        bay.ledge(skin, 'c5cacc', 0, .28, .5, 4.4, .3)
-    band('9aa1a4', '9aa1a4', outer, ring(32.5, 24.8), 4.4, 4.4)
-    band(PALE, SILVER, ring(32.5, 24.8), ring(32.7, 25), 4.4, 5.3)
-    band(SILVER, PALE, ring(32.7, 25), ring(24, 19.6), 5.3, 8.4)
-    band('aeb5b8', 'bfc5c7', ring(24, 19.6), ring(16.2, 16.2), 8.4, 9.6)
-    band('56646c', '56646c', ring(15.6, 15.6), ring(15.6, 15.6), 9, 10.6, lamp)
-    m = 9
-    radius = lambda k: 15.9*cos(k*pi/2/m)
-    level = lambda k: 10.4+11.2*sin(k*pi/2/m)
-    band('8d9599', '8d9599', ring(15.4, 15.4), ring(15.9, 15.9), 10.3, 10.4)
-    for k in range(m-1):
-        band('c9cdce' if k % 2 else 'b9bfc2', 'd5d8d8', ring(radius(k), radius(k)), ring(radius(k+1), radius(k+1)), level(k), level(k+1))
-    skin.face(PALE, [(*p, level(m-1)) for p in ring(radius(m-1), radius(m-1))])
-    # Entrance on the museum side.
-    skin.box('dddfdd', -12, 70.5, 14, 7, 3.7, 4.2)
-    for x in (-18, -6):
-        skin.box('dddfdd', x, 67.6, .4, .4, BASE, 3.7)
-    lamp.box('d9cbb0', -12, 73.2, 8, .5, .2, 3.1)
-    for x in (-16, -14, -12, -10, -8):
-        skin.box(INK, x, 72.8, .16, .5, 0, 3.2)
-
-
-def plant(front, back):
-    # Smoke vents and service boxes sit on the falling half of the roof.
-    for i in range(8, N-6, 5):
-        t = i/N
-        f, b, h = front[i], back[i], crest(t)
-        x, y = [f[k]+(b[k]-f[k])*.72 for k in (0, 1)]
-        skin.box('8f989d', x, y, 4.2, 2.6, .86*h, .93*h+1.3)
-        skin.box('6d777d', x, y, 3.8, 2.2, .93*h+1.3, .93*h+1.42)
+    for k in range(m+1):
+        a = lo+(pi/2-lo)*k/m
+        r, z = radius*cos(a), mid+radius*sin(a)
+        if k == m:
+            r = .4
+        cur = ring(r, r)
+        if prev:
+            for i in range(n):
+                j = (i+1) % n
+                c = rng.choice(['b0b2b1', 'b9bbba', 'a6a9a9'])
+                skin.face(c, [(*prev[0][i], prev[1]), (*prev[0][j], prev[1]), (*cur[j], z), (*cur[i], z)])
+            seam = ring(r+.05, r+.05)
+            if k < m-3:
+                band('8f9393', seam, seam, z-.09, z+.09)
+        prev = (cur, z)
+    skin.face('b9bbba', [(*p, prev[1]) for p in prev[0]])
+    low = ring(radius*cos(lo)+.15, radius*cos(lo)+.15)
+    band('d9dbd9', low, low, mid+radius*sin(lo)-.5, mid+radius*sin(lo)+.1)
+    band('6d7477', drum[::-1], low[::-1], 3, mid+radius*sin(lo)-.5)
+    band('e0d3b4', ring(17, 17), ring(17, 17), 2.7, 2.85, lamp)
+    skin.box('dddfdd', 0, 78, 7, 5, 3.6, 4.1)
+    lamp.box('d9cbb0', -1.4, 79.6, 4.4, .5, 1.05, 3.5)
 
 
 def build():
     global glass, skin, lamp
     bpy.ops.wm.read_factory_settings(use_empty=True)
     glass = Finish('Museum glazing', .25, .3)
-    skin = Finish('Metal shell and white frame', .46, .3)
+    skin = Finish('Metal roofs and shell', .5, .22)
     lamp = Finish('Hall window glow', .33, .15, (.62, .5, .32))
-    front, back = wing()
+    wing(WEST_F, WEST_B, 26, 38)
+    wing(EAST_F, EAST_B, 24, 39)
+    tier(TIER_W, 16)
+    tier(TIER_E, 18)
+    openings()
     hall()
     planetarium()
-    plant(front, back)
     for finish in (glass, skin, lamp):
         finish.build()
 
