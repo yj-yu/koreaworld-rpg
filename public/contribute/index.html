@@ -55,7 +55,7 @@ ol.steps{margin:6px 0 0;padding-left:20px}
   <div>
     <section>
       <h2>1. Model <small>GLB, glTF (embedded), OBJ (+ MTL and textures), FBX, or a PNG/JPEG/WebP texture</small></h2>
-      <div id="drop">Drop files here or click to choose<br><span class="hint">For OBJ, drop the .obj together with its .mtl and texture images.</span></div>
+      <div id="drop" role="button" tabindex="0">Drop files here or click to choose<br><span class="hint">For OBJ, drop the .obj together with its .mtl and texture images.</span></div>
       <input id="pick" type="file" multiple class="hidden" accept=".glb,.gltf,.obj,.mtl,.fbx,.png,.jpg,.jpeg,.webp">
       <div class="row" style="margin-top:10px">
         <div><label for="units">Source units</label>
@@ -69,7 +69,7 @@ ol.steps{margin:6px 0 0;padding-left:20px}
       <label class="inline"><input id="turn" type="checkbox"> Turn 180 degrees</label>
     </section>
     <section style="padding:10px">
-      <div id="view"><div id="viewbar"><button id="night">Night</button><button id="wire">Wire</button></div></div>
+      <div id="view"><div id="viewbar"><button id="resetView">Fit</button><button id="night">Night</button><button id="wire">Wire</button></div></div>
       <p class="hint" style="margin:6px 4px 0">1 m grid, 10 m lines. Grey figure: a 1.75 m person. The front of a prop should face you at the start (+Z).</p>
     </section>
   </div>
@@ -77,10 +77,16 @@ ol.steps{margin:6px 0 0;padding-left:20px}
     <section>
       <h2>2. Budget check</h2>
       <table id="stats"><tr><td>No model yet</td><td></td></tr></table>
-      <ul class="msgs" id="msgs"></ul>
+      <ul class="msgs" id="msgs" aria-live="polite"></ul>
     </section>
     <section>
       <h2>3. Details <small>shown in credits</small></h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button id="saveDraft">Save draft</button>
+        <button id="loadDraft">Restore draft</button>
+        <button id="clearDraft">Delete draft</button>
+      </div>
+      <p id="draftStatus" class="hint" role="status">One draft on this device. Details only, no model files or consent.</p>
       <div class="row">
         <div><label for="name">Name</label><input id="name" type="text" placeholder="Bus stop bench, metal slats"></div>
         <div><label for="id">File id</label><input id="id" type="text" placeholder="seoul-bus-stop-bench"></div>
@@ -117,6 +123,7 @@ ol.steps{margin:6px 0 0;padding-left:20px}
   </div>
 </main>
 <script type="module">
+import { parseLoc, bindDraft, releaseModel } from './submission.mjs';
 import { THREE, GLTFLoader, GLTFExporter, OBJLoader, MTLLoader, FBXLoader, OrbitControls, mergeGeometries } from './vendor/three-tools.js';
 import { KINDS, ALLOWED_EXT, BROKEN_EXT, NAME_RE, checkPackage, makeZip } from './asset-checks.mjs';
 
@@ -153,31 +160,66 @@ $('wire').onclick = () => { wire = !wire; shown?.traverse(o => { if (o.isMesh) f
 
 // ---------- load ----------
 const byExt = (files, re) => files.find(f => re.test(f.name));
+let selection = 0;
 async function loadFiles(list) {
   const files = [...list]; if (!files.length) return;
-  const urls = new Map(files.map(f => [f.name.toLowerCase(), URL.createObjectURL(f)]));
-  const manager = new THREE.LoadingManager(); manager.setURLModifier(u => urls.get(decodeURIComponent(u.split(/[\\/]/).pop()).toLowerCase()) || u);
-  const main = byExt(files, /\.(glb|gltf|fbx|obj)$/i), img = byExt(files, /\.(png|jpe?g|webp)$/i);
+  const request = ++selection;
+  ++busy;
+  invalidate();
+  removePreview();
+  releaseModel(src);
+  src = texFile = null;
+  $('rights').checked = false;
+  $('locout').textContent = '';
+  $('stats').textContent = '';
+  $('unitsout').textContent = '';
+  msg([['warn', 'Reading file...']]);
+  const urls = new Map();
+  let candidate;
   try {
-    texFile = null;
-    if (!main && img) { texFile = img; srcName = img.name; $('kind').value = 'texture'; src = await texturePlane(img); }
+    for (const file of files) {
+      const name = file.name.toLowerCase();
+      if (urls.has(name)) throw Error('Duplicate filename: ' + file.name);
+      urls.set(name, URL.createObjectURL(file));
+    }
+    const manager = new THREE.LoadingManager(); manager.setURLModifier(u => urls.get(decodeURIComponent(u.split(/[\\/]/).pop()).toLowerCase()) || u);
+    const main = byExt(files, /\.(glb|gltf|fbx|obj)$/i), img = byExt(files, /\.(png|jpe?g|webp)$/i);
+    if (files.filter(f => /\.(glb|gltf|fbx|obj)$/i.test(f.name)).length > 1) throw Error("Choose one model at a time.");
+    if (!main && files.filter(f => /\.(png|jpe?g|webp)$/i.test(f.name)).length > 1) throw Error('Choose one texture at a time.');
+    if (!main && img) { candidate = await texturePlane(img); }
     else if (!main) throw new Error('No .glb, .gltf, .obj, .fbx or image in the dropped files');
     else {
-      srcName = main.name;
       const buf = await main.arrayBuffer(), ext = main.name.split('.').pop().toLowerCase();
-      if (ext === 'glb' || ext === 'gltf') src = (await new GLTFLoader(manager).parseAsync(buf, '')).scene;
-      else if (ext === 'fbx') src = new FBXLoader(manager).parse(buf, '');
+      if (ext === 'glb' || ext === 'gltf') candidate = (await new GLTFLoader(manager).parseAsync(buf, '')).scene;
+      else if (ext === 'fbx') candidate = new FBXLoader(manager).parse(buf, '');
       else {
         const loader = new OBJLoader(manager), mtl = byExt(files, /\.mtl$/i);
         if (mtl) { const m = new MTLLoader(manager).parse(await mtl.text(), ''); m.preload(); loader.setMaterials(m); }
-        src = loader.parse(new TextDecoder().decode(buf));
+        candidate = loader.parse(new TextDecoder().decode(buf));
       }
-      if ($('kind').value === 'texture') $('kind').value = 'prop';
+
+    }
+    if (request !== selection) return;
+    src = candidate;
+    candidate = null;
+    texFile = main ? null : img;
+    const previous = srcName;
+    srcName = (main || img).name;
+    if (!main) $('kind').value = 'texture';
+    else if ($('kind').value === 'texture') $('kind').value = 'prop';
+    if (previous && previous !== srcName) {
+      if ($('id').value === slug(previous.replace(/\.[^.]+$/, ''))) $('id').value = '';
+      if ($('name').value === previous.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')) $('name').value = '';
     }
     if (!$('id').value) $('id').value = slug(srcName.replace(/\.[^.]+$/, ''));
     if (!$('name').value) $('name').value = srcName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     await rebuild(true);
-  } catch (e) { msg([['bad', 'Could not read the file: ' + e.message]]); }
+  } catch (e) {
+    if (request === selection) msg([['bad', 'Could not read the file: ' + e.message]]);
+  } finally {
+    releaseModel(candidate);
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+  }
 }
 function slug(s) { return s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'my-asset'; }
 async function texturePlane(file) {
@@ -186,7 +228,11 @@ async function texturePlane(file) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.01; g.add(m); g.userData.isTexture = { w: bmp.width, h: bmp.height }; return g;
 }
 const pick = $('pick'), drop = $('drop');
-drop.onclick = () => pick.click(); pick.onchange = () => loadFiles(pick.files);
+drop.onclick = () => pick.click();
+drop.onkeydown = e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); }
+};
+pick.onchange = () => { loadFiles(pick.files); pick.value = ''; };
 for (const t of [drop, view]) {
   t.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   t.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -262,49 +308,85 @@ function manifest() {
   const d = { id, kind, name: $('name').value.trim(), files: [file], license: $('license').value, author: $('author').value.trim(), ownWork: own };
   if (!own) d.sourceUrl = $('source').value.trim();
   if ($('attribution').value.trim()) d.attribution = $('attribution').value.trim();
-  const ll = parseLoc($('loc').value); if (ll) d.origin = [ll[1], ll[0]];
+  const ll = ['zone', 'landmark'].includes(kind) && parseLoc($('loc').value); if (ll) d.origin = [ll[1], ll[0]];
   d.noBrands = $('nobrand').checked; d.aiAssisted = $('ai').checked;
   if ($('notes').value.trim()) d.notes = $('notes').value.trim();
   d.submittedWith = 'contribute page';
   return d;
 }
-function parseLoc(s) {
-  s = String(s || '');
-  let m = s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || s.match(/[?&](?:lat|y)=(-?\d+\.\d+).*?[?&](?:lng|lon|x)=(-?\d+\.\d+)/) || s.match(/(-?\d{2}\.\d{3,})\s*[, ]\s*(-?\d{3}\.\d{3,})/);
-  if (!m) return null; const lat = +m[1], lon = +m[2];
-  return lat > 33 && lat < 39 && lon > 124 && lon < 132 ? [lat, lon] : null;
-}
 let timer = 0;
+function invalidate(clearBytes = true) {
+  clearTimeout(timer);
+  pkg = null;
+  if (clearBytes) pkgBytes = null;
+  $('dl').disabled = $('issue').disabled = true;
+}
+function removePreview() {
+  if (!shown) return;
+  scene.remove(shown);
+  if (shown !== src) releaseModel(shown);
+  shown = null;
+}
+function fitView() {
+  if (!shown) return;
+  const box = new THREE.Box3().setFromObject(shown);
+  if (box.isEmpty()) return;
+  const c = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(.1, box.getSize(new THREE.Vector3()).length() / 2);
+  const angle = camera.fov * Math.PI / 360;
+  const distance = 1.1 * radius / Math.sin(Math.min(angle, Math.atan(Math.tan(angle) * camera.aspect)));
+  controls.target.copy(c);
+  camera.position.set(.65, .45, 1).normalize().multiplyScalar(distance).add(c);
+  camera.far = Math.max(100, distance * 6);
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+$('resetView').onclick = fitView;
+bindDraft($);
+
 async function rebuild(frame = false) {
-  if (!src) return;
+  invalidate();
   const my = ++busy;
   const kind = $('kind').value;
   $('locbox').style.display = kind === 'landmark' || kind === 'zone' ? '' : 'none';
-  if (shown) scene.remove(shown);
-  let data, root = src;
-  if (kind === 'texture' && texFile) { data = new Uint8Array(await texFile.arrayBuffer()); shown = src; }
-  else if (kind === 'texture') { msg([['bad', 'Texture kind needs an image file']]); return; }
-  else {
-    const f = fixed(); root = f.root;
-    data = new Uint8Array(await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: KINDS[kind].maxTexPx }));
+  if (!src) return;
+  removePreview();
+  $('stats').textContent = '';
+  msg([['warn', 'Preparing preview...']]);
+  try {
+    let data, root = src;
+    if (kind === 'texture' && texFile) { data = new Uint8Array(await texFile.arrayBuffer()); if (my !== busy) return; shown = src; }
+    else if (kind === 'texture') { msg([['bad', 'Texture kind needs an image file']]); return; }
+    else {
+      const f = fixed(); root = f.root;
+      data = new Uint8Array(await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: KINDS[kind].maxTexPx }));
+      if (my !== busy) return;
+      const preview = (await new GLTFLoader().parseAsync(data.buffer.slice(0), '')).scene; // preview exactly what will be shipped
+      if (my !== busy) { releaseModel(preview); return; }
+      shown = preview;
+      shown.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
+        for (const m of [].concat(o.material)) if (/glow|emissive/i.test(o.name + (m.name || '')) || (m.emissive && m.emissive.getHex() > 0)) { m.userData.glow = true; if (!m.emissive.getHex()) m.emissive.setHex(0xffd28a); } });
+    }
     if (my !== busy) return;
-    shown = (await new GLTFLoader().parseAsync(data.buffer.slice(0), '')).scene; // preview exactly what will be shipped
-    shown.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
-      for (const m of [].concat(o.material)) if (/glow|emissive/i.test(o.name + (m.name || '')) || (m.emissive && m.emissive.getHex() > 0)) { m.userData.glow = true; if (!m.emissive.getHex()) m.emissive.setHex(0xffd28a); } });
+    scene.add(shown); lights();
+    shown.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) m.wireframe = wire; });
+    if (frame) {
+      const box = new THREE.Box3().setFromObject(shown), c = box.getCenter(new THREE.Vector3()), r = Math.max(...box.getSize(new THREE.Vector3()).toArray(), 2);
+      Object.assign(sun.shadow.camera, { left: -r, bottom: -r, right: r, top: r, far: r * 6 + 100 }); sun.shadow.camera.updateProjectionMatrix();
+      sun.position.set(c.x + r, r * 2 + 20, c.z + r * 0.6); sun.target.position.copy(c);
+      person.position.x = box.min.x - 0.8;
+    }
+    if (frame) fitView();
+    pkgBytes = data; check();
+  } catch (e) {
+    if (my === busy) {
+      invalidate();
+      msg([['bad', 'Preview failed: ' + e.message]]);
+    }
   }
-  if (my !== busy) return;
-  scene.add(shown); lights();
-  if (frame) {
-    const box = new THREE.Box3().setFromObject(shown), c = box.getCenter(new THREE.Vector3()), r = Math.max(...box.getSize(new THREE.Vector3()).toArray(), 2);
-    controls.target.set(c.x, Math.max(c.y, 0.5), c.z); camera.position.set(c.x + r * 0.9, c.y + r * 0.6, c.z + r * 1.3);
-    camera.far = r * 40; camera.updateProjectionMatrix();
-    Object.assign(sun.shadow.camera, { left: -r, bottom: -r, right: r, top: r, far: r * 6 + 100 }); sun.shadow.camera.updateProjectionMatrix();
-    sun.position.set(c.x + r, r * 2 + 20, c.z + r * 0.6); sun.target.position.copy(c);
-    person.position.x = box.min.x - 0.8;
-  }
-  pkgBytes = data; check();
 }
 function check() {
+  invalidate(false);
   if (!pkgBytes) return;
   const d = manifest(), entries = [{ name: `contributions/assets/${d.id}.json`, data: new TextEncoder().encode(JSON.stringify(d)) }, { name: 'public/' + d.files[0], data: pkgBytes }];
   const r = checkPackage(entries).report, kind = d.kind, K = KINDS[kind], res = r.results[0] || {};
@@ -317,7 +399,7 @@ function check() {
     if (res.textures?.length) h += row('Textures', res.textures.join(', '), null, false);
   } else h += row('Image', `${res.w}x${res.h} ${res.fmt}`, K.maxTexPx + ' px', Math.max(res.w, res.h) > K.maxTexPx);
   $('stats').innerHTML = h;
-  const ll = parseLoc($('loc').value); $('locout').innerHTML = ll ? `Using ${ll[0].toFixed(6)}, ${ll[1].toFixed(6)} (<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${ll[0]}&mlon=${ll[1]}#map=18/${ll[0]}/${ll[1]}">check on OpenStreetMap</a>)` : '';
+  const ll = d.origin && [d.origin[1], d.origin[0]]; $('locout').innerHTML = ll ? `Using ${ll[0].toFixed(6)}, ${ll[1].toFixed(6)} (<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${ll[0]}&mlon=${ll[1]}#map=18/${ll[0]}/${ll[1]}">check on OpenStreetMap</a>)` : '';
   const out = [];
   for (const e of r.errors) out.push(['bad', e.replace(/^[^:]*: /, '')]);
   for (const w of r.warnings) out.push(['warn', w.replace(/^[^:]*: /, '')]);
@@ -330,7 +412,7 @@ function check() {
 }
 function msg(list) { $('msgs').innerHTML = list.map(([c, t]) => `<li class="${c}">${t.replace(/[<>&]/g, x => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[x]))}</li>`).join(''); }
 for (const id of ['units', 'kind', 'zup', 'center', 'merge', 'turn']) $(id).addEventListener('change', () => rebuild(true));
-for (const id of ['name', 'id', 'loc', 'author', 'license', 'source', 'attribution', 'notes', 'ai', 'nobrand', 'rights']) $(id).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(id === 'id' ? () => rebuild(false) : check, 250); });
+for (const id of ['name', 'id', 'loc', 'author', 'license', 'source', 'attribution', 'notes', 'ai', 'nobrand', 'rights']) $(id).addEventListener('input', () => { invalidate(false); timer = setTimeout(check, 250); });
 for (const r of document.querySelectorAll('input[name=own]')) r.addEventListener('change', check);
 $('id').addEventListener('change', () => { $('id').value = slug($('id').value); rebuild(false); });
 
@@ -349,7 +431,7 @@ $('issue').onclick = () => {
 };
 const q = new URLSearchParams(location.search);
 if (q.get('kind') && KINDS[q.get('kind')]) $('kind').value = q.get('kind');
-if (q.get('file')) fetch(q.get('file')).then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status))).then(b => loadFiles([new File([b], q.get('file').split('/').pop())])).catch(e => msg([['bad', 'Could not fetch ' + q.get('file') + ': ' + e.message]]));
+if (q.get('file')) fetch(q.get('file')).then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status))).then(b => selection === 0 && loadFiles([new File([b], q.get('file').split('/').pop())])).catch(e => selection === 0 && msg([['bad', 'Could not fetch ' + q.get('file') + ': ' + e.message]]));
 window.__contribute = { loadFiles, state: () => ({ pkg, pkgBytes, manifest: manifest() }) };
 </script>
 </body>

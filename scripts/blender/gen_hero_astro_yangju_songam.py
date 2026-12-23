@@ -1,10 +1,10 @@
 """Songam observatory on the ridge above Songam Space Center, Yangju.
 
 Run node scripts/regional-landmarks/build-bespoke.mjs astro-yangju-songam.
-Metres, +X east, Blender -Y toward the valley. The 40.5 by 19.5 m outline is
-from map data. Reports name a main dome with a 600 mm telescope, a second
-observing room, an open terrace and the upper cable car stop. How these sit
-in the building, all heights and the facades are estimates.
+Metres, +X east, Blender -Y toward the valley. The roof plan follows the
+satellite picture: dome in the northwest, ribbed barrel roof beside it, an
+L-shaped terrace behind broad walls and a turned block in the east, taken as
+the upper cable car stop. Heights, facades and the walkway are estimates.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -18,7 +18,9 @@ from gen_hero_gangneung_skybay import Bay, Finish, rect, solid
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/astro-yangju-songam.glb'
 WHITE, GREY, DARK, STEEL = 'd6d7d3', 'a5a9aa', '3b4347', '8d9599'
-W, D, FOOT, DECK, ROOF = 40.4, 19.4, -10, 0, 4.5
+FOOT, STOP_FOOT, FLOOR, ROOF = -10, -15.5, 3, 6.7
+TERRACE = [(-12.5, -8.2), (22.7, -9.8), (21.1, 10), (8.4, 10), (8.4, -3), (-12.5, -3)]
+STOREY = [(-20, -3), (9, -3), (9, 10), (-20, 10)]
 rng = Random(600)
 
 
@@ -63,85 +65,158 @@ def rail(points, z):
         bay.ledge(metal, 'c3c7c8', 0, bay.width, z+1.1, z+1.17, .07)
 
 
+def parapet(plan, z, lo, width, color='c9cac3'):
+    """Broad flat wall top of even width, as seen from above."""
+    n, inner = len(plan), []
+    for i in range(n):
+        (ax, ay), (bx, by), (cx, cy) = plan[i-1], plan[i], plan[(i+1) % n]
+        l1, l2 = ((bx-ax)**2+(by-ay)**2)**.5, ((cx-bx)**2+(cy-by)**2)**.5
+        n1, n2 = (-(by-ay)/l1, (bx-ax)/l1), (-(cy-by)/l2, (cx-bx)/l2)
+        q = width/max(.3, 1+n1[0]*n2[0]+n1[1]*n2[1])
+        inner.append((bx+q*(n1[0]+n2[0]), by+q*(n1[1]+n2[1])))
+    for i in range(n):
+        a, b, c, d = plan[i], plan[(i+1) % n], inner[(i+1) % n], inner[i]
+        solid_mat.face(color, [(*a, z), (*b, z), (*c, z), (*d, z)])
+        solid_mat.face('9b9d97', [(*d, z), (*c, z), (*c, lo), (*d, lo)])
+        solid_mat.face(color, [(*a, lo), (*b, lo), (*b, z), (*a, z)])
+    return inner
+
+
 def lower():
-    """Entrance storey cut into the slope, with the cable car stop at the west."""
-    plan = rect(0, 0, W, D)
-    south, east, north, west = bays(plan)
-    solid(solid_mat, '7d7b75', plan, FOOT, -5.4)
-    solid(solid_mat, GREY, plan, -5.4, DECK-.02)
-    for bay in (east, west):
-        cladding(bay, 0, bay.width, -5.3, -.5, 'b8bab6', 2.2)
-        glazing(bay, 2.5, 5.4, -3.6, -1.2, .4)
-    # Dock in the west part, a dark bay the cabins swing into.
-    south.panel(solid_mat, '20262a', 1.2, 10.6, -5.2, -.6, .02)
-    glazing(south, 13, 26.4, -5.1, -.9, .45)
-    for i in range(6):
-        south.ledge(solid_mat, WHITE, 12.6+5.4*i, .5, FOOT, DECK, .34)
-    south.ledge(solid_mat, WHITE, 0, W, -.62, DECK, .5)
-    south.ledge(solid_mat, 'c4c5c0', 0, W, -5.7, -5.3, 1.6)
-    # Main doors, a slim canopy and steps down the slope.
-    x = 6.0
-    for i in range(4):
-        metal.box('9fa8ab', x-2.1+1.4*i, -D/2-.18, .07, .1, -5.2, -2.6)
-    solid_mat.box(WHITE, x, -D/2-1.9, 8, 3.4, -2.45, -2.15)
-    glow.box('d8c9a4', x, -D/2-1.9, 6.6, .16, -2.5, -2.44)
-    for s in (-1, 1):
-        metal.box(STEEL, x+3.6*s, -D/2-3.3, .16, .16, -9, -2.45)
-    solid_mat.box('9b988f', x, -D/2-2.6, 9, 3.2, -9, -5.35)
-    for i in range(13):
-        solid_mat.box('aaa69c', x, -D/2-4.35-.3*i, 6, .3, -13, -5.5-.18*i)
-
-
-def cable_car():
-    x = -14
-    for s in (-1, 1):
-        metal.box(STEEL, x+4.2*s, -D/2-2.3, .3, 4.6, -1.15, -.75)
-        metal.box(STEEL, x+4.2*s, -D/2-4.4, .3, .3, -11, -1.1)
-        # Support ropes sag gently toward the valley.
-        metal.box('4d5458', x+1.7*s, -D/2-3, .06, 6.5, -1.5, -1.44)
-    metal.box(STEEL, x, -D/2-4.4, 8.7, .3, -1.15, -.75)
-    solid_mat.box('9b988f', x, -D/2-1.4, 9.4, 2.8, FOOT, -5.3)
-    # One plain cabin at the platform.
-    cx, cy = x+1.7, -D/2-2.6
-    metal.box('4d5458', cx, cy, .12, .12, -2.4, -1.46)
-    plan = rect(cx, cy, 1.9, 2.5, .3)
-    solid(metal, 'c7cbca', plan, -5.0, -4.15, bottom=True)
-    solid(metal, '4a5b64', plan, -4.15, -2.95)
-    solid(metal, 'c7cbca', plan, -2.95, -2.5)
+    """Two storeys under the open terrace, stepping down with the slope."""
+    solid(solid_mat, '8c8c84', TERRACE, FOOT, FLOOR)
+    inner = parapet(TERRACE, FLOOR+1.15, FLOOR, 1.3)
+    for k, bay in enumerate(bays(TERRACE)):
+        cladding(bay, 0, bay.width, FOOT if k in (0, 1) else -4, FLOOR+1.1, 'c5c6bf', 2.6)
+        if k == 0:                                  # valley side
+            for lo, hi in ((-3.9, -1.1), (-.3, 2.2)):
+                glazing(bay, 3, bay.width-8, lo, hi, .35, 1.7)
+                bay.ledge(solid_mat, 'd3d4cd', 2.6, bay.width-7.2, hi, hi+.3, .7)
+            for i in range(6):
+                bay.ledge(solid_mat, 'c9cac3', 2.6+(bay.width-7.7)*i/5, .5, FOOT, 2.6, .8)
+        elif k == 1:
+            glazing(bay, 9, 6, -.3, 2.2, .3, 1.5)
+    for a, b in zip(inner[:2], inner[1:3]):         # thin rail on the broad wall
+        rail([a, b], FLOOR+1.15-.75)
+    # Low frame in the southwest corner of the terrace.
+    for x, y, w, d in ((-7, -4.2, 8, .4), (-7, -7.1, 8, .4), (-10.8, -5.6, .4, 2.6), (-3.2, -5.6, .4, 2.6)):
+        solid_mat.box('c3c8c0', x, y, w, d, FLOOR, FLOOR+.7)
+    solid_mat.box('5f7a72', -7, -5.6, 7.2, 2.5, FLOOR, FLOOR+.5)
+    # Paving joints, benches, plain mounts and tubes for looking at the sky.
+    for i in range(16):
+        solid_mat.box('74756e', -1+1.4*i, -5.7, .05, 4.6, FLOOR, FLOOR+.015)
+    for x in (2, 8, 14):
+        solid_mat.box('7a5e45', x, -4.2, 2.2, .5, FLOOR+.4, FLOOR+.5)
+        for t in (-.8, .8):
+            solid_mat.box('7a7c7a', x+t, -4.2, .12, .4, FLOOR, FLOOR+.4)
+    for x in (5, 11, 17):
+        metal.box(DARK, x, -6.3, .16, .16, FLOOR, FLOOR+1.2)
+        metal.box('c9ccca', x, -6.3, .26, .9, FLOOR+1.2, FLOOR+1.46)
+    for x in (-1, 6, 13, 19):
+        metal.box(DARK, x, -7.5, .1, .1, FLOOR, FLOOR+.7)
+        glow.box('e4cfa0', x, -7.5, .14, .14, FLOOR+.7, FLOOR+.84)
+    # Raised planting box and a small plant unit on the east terrace.
+    solid_mat.box('b9bab2', 14.6, -.2, 9.2, 4.6, FLOOR, FLOOR+.9)
+    solid_mat.box('4f5245', 14.6, -.2, 8.6, 4, FLOOR+.9, FLOOR+.95)
+    for i in range(26):
+        x, y, w = rng.uniform(10.9, 18.3), rng.uniform(-1.8, 1.4), rng.uniform(.4, .9)
+        solid(solid_mat, rng.choice(('7f8672', '99a08c', '6a7360', 'b4b8aa')), circle(x, y, w, 5), FLOOR+.9, FLOOR+1.2+w)
+    metal.box('e4e6e3', 16.4, 7.8, 2.6, 1.5, FLOOR+.2, FLOOR+1.7)
+    metal.box(DARK, 16.4, 7.8, 1.9, .9, FLOOR+1.7, FLOOR+1.73)
 
 
 def upper():
-    plan = rect(0, 4.9, W-.6, 9.4)
+    """Long observing storey behind the terrace."""
+    solid(solid_mat, 'b9bab2', STOREY, FOOT, ROOF)
+    south, east, north, west = bays(STOREY)
+    glazing(south, 8.6, 19.6, FLOOR+.15, FLOOR+2.9, .4)
+    glazing(east, 2, 8, FLOOR+.15, FLOOR+2.9, .4)
+    cladding(south, 0, 8, FOOT, ROOF)
+    cladding(south, 8, south.width-8, FLOOR+2.95, ROOF)
+    for bay in (north, west):
+        cladding(bay, 0, bay.width, FOOT if bay is west else -1, ROOF)
+    for u in (3, 8, 13, 19, 25):
+        glazing(north, u, 2.7, 4.6, 6.0, .3)
+    glazing(west, 2.4, 4.6, 3.6, 5.8, .4)
+    for bay in (south, east, north, west):
+        bay.ledge(solid_mat, 'cfd0c9', 0, bay.width, ROOF-.35, ROOF+.12, .35)
+    # Doors to the terrace.
+    for u in (15.2, 24.2):
+        glow.box('c2ac80', -20+u, -3.1, 1.9, .14, FLOOR+.1, FLOOR+2.4)
+        metal.box('59656a', -20+u, -3.14, .08, .16, FLOOR+.1, FLOOR+2.4)
+
+
+def vault():
+    """Barrel roof of ribbed metal over the second observing room."""
+    x0, x1, y0, half, n, m = -7.4, 6.5, 6, 4.1, 14, 20
+    arc = [(y0-half*cos(pi*i/n), ROOF+.5+3.3*sin(pi*i/n)) for i in range(n+1)]
+    for s in (-1, 1):
+        solid_mat.box('a9aca7', (x0+x1)/2, y0+s*(half-.05), x1-x0+.4, .4, ROOF, ROOF+.55)
+        metal.box(STEEL, (x0+x1)/2, y0+s*(half+.3), x1-x0+3, .1, ROOF+.12, ROOF+.3)
+    for (a, za), (b, zb) in zip(arc, arc[1:]):
+        for i in range(m):
+            u, v = x0+(x1-x0)*i/m, x0+(x1-x0)*(i+1)/m
+            metal.face(('b7bfc0', 'c3cac9')[i % 2], [(u, a, za), (v, a, za), (v, b, zb), (u, b, zb)])
+            if i % 4 == 0:
+                w = .1
+                metal.face('d3d8d6', [(u, a, za+.05), (u+w, a, za+.05), (u+w, b, zb+.05), (u, b, zb+.05)])
+    for x, flip in ((x0, True), (x1, False)):
+        p = [(x, y, z) for y, z in arc]
+        metal.face('a4acad', p[::-1] if flip else p)
+        for y in (-2, 0, 2):
+            metal.box('8b9496', x, y0+y, .12, .08, ROOF+.5, ROOF+.5+3.3*(1-(y/half)**2)**.5)
+
+
+def stop():
+    """Upper cable car stop: turned block with a walled flat roof."""
+    plan = [(31.5, -9), (46.4, -5.4), (40, 13.4), (27, 10.8)]
+    top = 4
+    solid(solid_mat, '8b8d84', plan, STOP_FOOT, top-.9)
+    parapet(plan, top, top-.9, 1.1)
     south, east, north, west = bays(plan)
-    solid(solid_mat, GREY, plan, DECK, ROOF)
-    glazing(south, 2, 23.5, .15, 3.3, .35)
-    cladding(south, 0, W-.6, 3.35, ROOF)
+    cladding(south, 0, south.width, -3.2, top, 'bfc1ba', 2.2)
     for bay in (east, north, west):
-        cladding(bay, 0, bay.width, .1, ROOF)
-    for u in (4, 10, 16, 28, 34):
-        glazing(north, u, 2.7, 1.3, 2.9, .3)
-    glazing(west, 2.4, 4.6, 1.0, 3.2, .4)
-    glazing(east, 2.4, 4.6, 1.0, 3.2, .4)
-    for bay in bays(plan):
-        bay.ledge(solid_mat, 'e2e2dd', 0, bay.width, ROOF, ROOF+.45, .22)
-    south.ledge(solid_mat, 'e2e2dd', 0, 26.5, 3.4, 3.6, 1.5)
-    # Timber terrace over the entrance storey.
-    for i in range(34):
-        x = -W/2+(i+.5)*W/34
-        solid_mat.box(rng.choice(('8d6f52', '957758', '84684c')), x, -4.8, W/34-.03, 9.5, DECK-.02, DECK+.06)
-    e = D/2-.12
-    rail([(-W/2+.12, -2.2), (-W/2+.12, -e), (W/2-.12, -e), (W/2-.12, -2.2)], DECK+.06)
-    for x in (-15, -9, -3, 3):
-        solid_mat.box('7a5e45', x, -3.2, 2.2, .5, .46, .56)
-        for s in (-.8, .8):
-            solid_mat.box('7a7c7a', x+s, -3.2, .12, .4, .06, .46)
-    for x in (-17, -7, 1):
-        # Plain mounts and tubes for looking at the sky from the terrace.
-        metal.box(DARK, x, -7.4, .16, .16, .06, 1.2)
-        metal.box('c9ccca', x, -7.4, .26, .9, 1.2, 1.46)
-    for x in (-18, -10, -2, 6, 18):
-        metal.box(DARK, x, -9.2, .1, .1, .06, .7)
-        glow.box('e4cfa0', x, -9.2, .14, .14, .7, .84)
+        cladding(bay, 0, bay.width, -8, top, 'bfc1ba', 2.6)
+    for bay in (east, west):
+        glazing(bay, 5, 10, -1.6, 1.4, .35, 1.7)
+    # Dark dock that the cabins swing into, with slab edge and steel frame.
+    south.panel(solid_mat, '1c2225', 2.6, south.width-5.2, -3.1, 1.9, .05)
+    south.ledge(solid_mat, 'a5a69f', 1.6, south.width-3.2, -3.7, -3.1, 2.4)
+    for u in (1.9, south.width-2.2):
+        south.ledge(metal, STEEL, u, .3, -3.1, 2.4, 2.3)
+    south.ledge(metal, STEEL, 1.9, south.width-3.8, 2.1, 2.5, 2.3)
+    glow.face('d8c9a4', [south.at(a, h, .08) for a, h in ((4, 1.3), (south.width-4, 1.3), (south.width-4, 1.45), (4, 1.45))])
+    # Ropes and one plain cabin at the platform.
+    o, u = south.out, south.u
+    for t in (4.7, south.width-4.7):
+        a = south.at(t, 1.75, 0)
+        b = (a[0]+o.x*9, a[1]+o.y*9, -.6)
+        for s in (-1, 1):
+            q = [(a[0]+u.x*.04, a[1]+u.y*.04, a[2]), (b[0]+u.x*.04, b[1]+u.y*.04, b[2]), (b[0]+u.x*.04, b[1]+u.y*.04, b[2]+.08), (a[0]+u.x*.04, a[1]+u.y*.04, a[2]+.08)]
+            metal.face('4d5458', q if s > 0 else q[::-1])
+    cx, cy, _ = south.at(4.7, 0, 1.2)
+    metal.box('4d5458', cx, cy, .12, .12, -.4, 1.6)
+    cab = rect(cx, cy, 1.9, 2.3, .3)
+    solid(metal, 'c7cbca', cab, -3, -2.15, bottom=True)
+    solid(metal, '4a5b64', cab, -2.15, -.95)
+    solid(metal, 'c7cbca', cab, -.95, -.5)
+    # Low angled wall on the roof.
+    for a, b in (((31.3, 10.6), (36.2, -.9)), ((36.2, -.9), (38.8, -.5))):
+        bay = Bay(a, b)
+        for q in (bay, Bay(b, a)):
+            q.ledge(solid_mat, 'c4c6be', 0, q.width, top-.9, top-.1, .3)
+    solid_mat.box('b9bcb5', 37.2, -2, 1.1, .8, top-.9, top-.2)
+
+
+def bridge():
+    """Open walkway between the terrace and the stop."""
+    deck = [(22.3, -9), (31.4, -8.6), (30.6, -4.4), (21.8, -4.8)]
+    solid(solid_mat, 'a7a59b', deck, FLOOR-.35, FLOOR, bottom=True)
+    rail(deck[:2], FLOOR)
+    rail(deck[2:], FLOOR)
+    for x in (24.5, 28.5):
+        metal.box(STEEL, x, -6.7, .35, .35, STOP_FOOT, FLOOR-.35)
+        metal.box(STEEL, x, -6.7, .3, 4, FLOOR-.7, FLOOR-.35)
 
 
 def dome(x, y, r, base, top):
@@ -150,7 +225,7 @@ def dome(x, y, r, base, top):
     for i, bay in enumerate(bays(drum)):
         solid_mat.face('cfd1cd' if i % 2 else 'd9dad6', [(*p, h) for p, h in
                        ((drum[i], base), (drum[(i+1) % 36], base), (drum[(i+1) % 36], top), (drum[i], top))])
-        if i % 3 == 0 and base == DECK:
+        if i % 3 == 0 and base < ROOF:
             bay.panel(glow if i % 2 else metal, '536a75', .15, bay.width-.3, 1.0, 3.0, .04)
     ring = circle(x, y, r+.6, 36)
     solid(metal, 'b3b8b9', ring, top-.5, top, bottom=True)
@@ -181,36 +256,6 @@ def dome(x, y, r, base, top):
     return top+.25+r
 
 
-def second_room():
-    """Observing room under a roof that rolls west on two rails."""
-    plan = rect(-10, 5, 9.5, 7)
-    for bay in bays(plan):
-        cladding(bay, 0, bay.width, ROOF, ROOF+2.3, 'c3c6c3', 1.6)
-    for s in (-1, 1):
-        metal.box(STEEL, -13.4, 5+3.3*s, 13, .18, ROOF+2.3, ROOF+2.46)
-        for x in (-19.2, -17):
-            metal.box(STEEL, x, 5+3.3*s, .16, .16, ROOF, ROOF+2.3)
-    y0, y1, x0, x1 = 1.3, 8.7, -15.1, -5.1
-    lo, mid = ROOF+2.5, ROOF+3.6
-    section = [(y0, lo), (y0, lo+.5), (3.2, mid), (6.8, mid), (y1, lo+.5), (y1, lo)]
-    n = 12
-    for (a, za), (b, zb) in zip(section, section[1:]):
-        for i in range(n):
-            u, v = x0+(x1-x0)*i/n, x0+(x1-x0)*(i+1)/n-.03
-            metal.face(('d9dbd8', 'cdd0ce')[i % 2], [(v, a, za), (v, b, zb), (u, b, zb), (u, a, za)][::-1])
-    metal.face('bfc3c2', [(x1, *p) for p in section[::-1]])
-    metal.face('bfc3c2', [(x0, *p) for p in section])
-
-
-def roof_plant():
-    for x in (-1.5, 1.5):
-        metal.box('8f9698', x, 6.5, 2.2, 1.6, ROOF+.05, ROOF+1.3)
-        for i in range(4):
-            metal.box(DARK, x, 5.68, 1.9, .04, ROOF+.25+.25*i, ROOF+.35+.25*i)
-    metal.box(STEEL, -2, 8.6, .09, .09, ROOF, ROOF+5.2)
-    metal.box(STEEL, -2, 8.6, .9, .05, ROOF+4.4, ROOF+4.46)
-
-
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = 'METRIC'
@@ -218,11 +263,11 @@ if __name__ == '__main__':
     metal = Finish('Dome, rails and glazing', .4, .35)
     glow = Finish('Room and terrace glow', .35, .1, (.7, .52, .3))
     lower()
-    cable_car()
     upper()
-    print('top', dome(12.2, 3.2, 5.2, DECK, 6.9))
-    second_room()
-    roof_plant()
+    vault()
+    print('top', dome(-14.5, 6, 4.4, ROOF, 7.9))
+    stop()
+    bridge()
     for material in (solid_mat, metal, glow):
         material.build()
     bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', export_yup=True,

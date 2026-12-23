@@ -1,0 +1,19 @@
+{
+  "id": "county-gapyeong-hall",
+  "kind": "landmark",
+  "name": "Gapyeong County Office, first building (가평군청)",
+  "files": [
+    "models/heroes/county-gapyeong-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5097733,
+    37.8312155
+  ],
+  "notes": "Original Blender model of the first building in Gapyeong-eup. Position and the bent C-shaped plan come from Overture Maps and OpenStreetMap (ODbL), where it is named the first building of the county office, and the height of about 20 m from the game's open building outlines. The south end is 4 m shorter than mapped and one corner in the southwest is cut back, so the mapped lanes stay clear. The two round-ended stair cores that rise above the roof, the raised white middle roof, the planted roof terraces with their path, the round turret, the dark roof light, the ribbed metal roof in the south, the white north roof and the curved canopy in the yard follow Esri World Imagery, viewed only. No photograph or drawing was available: five storeys, brick ground floor, window bands, glazed joints, porch and all roof heights are estimates, the main door is placed in the hollow that opens to the road in the east (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_county_gapyeong_hall.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

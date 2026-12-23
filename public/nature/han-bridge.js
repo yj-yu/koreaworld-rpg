@@ -1,14 +1,21 @@
 // Close up fittings of the road bridges over the Han: kerb, gutter and drain grates of the footways, the lower rails of the parapet, the raised railing
 //   of Mapo Bridge, SOS lifeline telephones and life rings, joint cover plates, and on the river piers inspection platforms, ladders, number plates,
-//   foot fenders, water gauges and the navigation boards over one span.
+//   foot fenders, water gauges and the navigation boards over one span. What tells single bridges apart: the fountain pipe of Banpo, the glass
+//   lounge under Gwangjin, and shelters at the bus stops that lie on a bridge.
 // Bridge axes, widths, heights: data/han-river.json (packed). GRADE, BEND, EXIT and stations() repeat src/han-geo.js and src/hanriver.js for the stretch over
-//   the water: when those change, change them here (public files cannot import src). Nothing is built outside that stretch or on the railway bridges.
+//   the water: when those change, change them here (public files cannot import src). Only bus shelters stand outside that stretch,
+//   and nothing on the railway bridges. The stones with the bridge names are in public/props-ext/sign-extras.js.
 // Facts: bridges with lifeline telephones: Lifeline Korea, lifeline.or.kr/business/sos.php (Haengju and Soyang 1 lie outside this map, the Jamsil railway
 //   bridge has no footway here). About four a bridge, two a side, green and white, near a third and two thirds of Mapo, wording of its board: Hankyung
 //   2025-03-17. Mapo railing: one metre added on the old one, bent inwards, wires 20 cm apart, rollers on top: Safe Times 2016-09.
+// Banpo fountain: 380 nozzles over 570 m on each side (ko.wikipedia.org/wiki/반포대교): one every 3 m. The place of the 570 m is an estimate, so are pipe and
+//   brackets. The water of the game (src/hanriver.js) comes out over a longer stretch.
+// Gwangjin Bridge 8th Street: glazed on all sides, glass floor, 365.75 m2, under the eighth pier (hangang.seoul.go.kr), oval (jnnews.co.kr 6435), just above
+//   the water (mediahub.seoul.go.kr/archives/2013817). Spot and outline follow its mapped footprint, which it hides. Heights, stairs and frame estimated.
+// Bus stops on the bridges: OpenStreetMap via Overture (scripts/nature/han-bridge.mjs); the shelter is a plain design of our own.
 // Estimated: every other size, colour and spot, the shape of the telephone, the kerb, pier numbers, the choice of the navigation span and its boards.
 export const id = 'han-bridge', R = 200, FINE = 40;
-import { hash, tint } from './kit.js';
+import { hash, mix, tint } from './kit.js';
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
@@ -17,7 +24,7 @@ const GAUGE = [11, 18, 23, 26]; // bridges at or beside a gauging station of the
 const GRADE = {
   8: [[35, 18.85], [65, 20.05], [90, 20.6], [400, 21.53], [600, 21.77], [750, 21.66], [980, 21.02], [1110, 20.82], [1210, 20.8]],
   9: [[80, 23.9], [300, 24], [1100, 24], [1150, 24.6], [1240, 28.2], [1260, 28.6]],
-  11: [[31, 19.3], [76, 19.3], [200, 19.45], [300, 19.35], [330, 19.08], [393, 17.81], [416, 17.6], [550, 17.6], [570, 17.72], [640, 18.65], [670, 18.8], [900, 18.8]],
+  11: [[-5, 17.1], [21, 18.94], [26, 19.2], [31, 19.3], [76, 19.3], [200, 19.45], [300, 19.35], [330, 19.08], [393, 17.81], [416, 17.6], [550, 17.6], [570, 17.72], [640, 18.65], [670, 18.8], [900, 18.8], [976, 19.4], [1013, 19.4], [1025, 19.05], [1040, 18.2], [1071, 16]],
   23: [[310, 17.6], [800, 17.6], [980, 24.5], [1025, 24.5]],
 };
 const BEND = {
@@ -26,6 +33,8 @@ const BEND = {
   23: [[195, 5], [453, 4], [538, -1], [602, -3], [666, -2], [729, 1], [870, 2], [918, 2], [1043, 0], [1071, -1]],
 };
 const EXIT = { 3: [[1160, 1175], [1037, 1193]], 15: [[156, 191], [51, 82]], 17: [[751, 790], [724, 783]], 11: [[410, 560], [410, 560]] }; // ramps [side -1, side +1], and the turns on Nodeul
+const JET = [350, 920]; // stations of the fountain on Banpo Bridge
+const POD = { bi: 23, s: 564.7, l: 3.15, a: 8.9, c: 11.2 }; // lounge under Gwangjin Bridge: middle of its footprint, half sizes along and across the bridge
 const along = (c, s) => { for (let i = 1; i < c.length; i++) if (s <= c[i][0]) { const [a, p] = c[i - 1], [b, q] = c[i]; return p + (q - p) * max(0, (s - a) / (b - a)); } return c.at(-1)[1]; };
 const run = (a, z, d, o = []) => { for (let s = a; s < z; s += d) o.push(s); return o; };
 
@@ -42,21 +51,24 @@ export function bridges(J) {
     let ship = -1, bd = 1e9; for (let i = 0; i + 1 < piers.length; i++) { const d = abs((piers[i] + piers[i + 1]) / 2 - (w0 + w1) / 2); if (d < bd) { bd = d; ship = i; } }
     // stations of the arch hangers and stays that come down through the footway, to keep telephones and rings clear of them
     const m = (U.sa + U.sb) / 2, arcs = bi === 5 ? [[m - 122, m], [m, m + 122]] : bi === 7 ? [[m - 78, m + 78]] : bi === 11 ? run(16, 400, 64).map(s => [s, s + 64]) : bi === 12 ? run(U.sa + 60, U.sb - 172, 132).map(s => [s, s + 132]) : [];
-    const busy = s => arcs.some(([p, q]) => { const d = (q - p) / max(4, floor((q - p) / 12)); return s > p - 1 && s < q + 1 && (s < p + 8 || s > q - 8 || abs(s - p - d * round((s - p) / d)) < .75); })
+    const busy = s => bi === POD.bi && abs(s - POD.s + 4.7) < 2 || arcs.some(([p, q]) => { const d = (q - p) / max(4, floor((q - p) / 12)); return s > p - 1 && s < q + 1 && (s < p + 8 || s > q - 8 || abs(s - p - d * round((s - p) / d)) < .75); })
       || bi === 21 && run(0, 12, 1).some(k => abs(abs(s - m) - 24 - k * 136 / 11) < .75) || bi === 3 && abs(s - U.sa - (U.sb - U.sa) * .57) < 215 && run(0, 14, 1).some(k => abs(U.sa + (U.sb - U.sa) * .57 - s - 26 - k * 188 / 13) < .75 || k < 10 && abs(s - U.sa - (U.sb - U.sa) * .57 - 26 - k * 102 / 9) < .75);
     const clear = (s, parts) => { for (let i = 0; i < 60 && parts.some(o => busy(s + o)); i++) s += .5; return s; };
     const brk = [...(GRADE[bi] || []), ...(BEND[bi] || []), [U.sa], [U.sb]].map(p => p[0]);
-    return { bi, clear, busy, hw: w / 2, ux, uz, w0, w1, y, off, pt, pw, under, road, piers, ship, joints: at.filter((s, i) => i % 3 === 0), brk, twin: w >= 26 || bi === 11 || low, sA: U.sA };
+    return { bi, clear, busy, hw: w / 2, ux, uz, w0, w1, y, off, pt, pw, under, road, piers, ship, joints: at.filter((s, i) => i % 3 === 0), brk, twin: w >= 26 || bi === 11 || low, sA: U.sA, sB: U.sB };
   });
 }
 
 export async function load(env) {
-  const B = bridges(await env.json('han-river.json')), all = [];
+  const J = await env.json('han-river.json'), { stops, pod } = await env.json('nature/han-bridge.json'), B = bridges(J), all = [], bay = run(-2.4, 2.5, .6);
+  for (const [bi, s0, e, name] of stops) { const b = B[bi], s = b.clear(s0 + .3, bay), [x, z] = b.pt(s, e * b.hw); all.push({ k: `s${bi}-${s0}${e > 0 ? 'b' : 'a'}`, x, z, r: 4, b, s, e, name }); }
+  { const b = B[POD.bi], [x, z] = b.pt(POD.s, POD.l); all.push({ k: 'g', x, z, r: 14, b, s: POD.s, name: pod }); }
   for (const b of B) {
+    if (b.bi === 13) for (const e of [1, -1]) for (let i = 0, n = round((JET[1] - JET[0]) / 30); i < n; i++) { const s = JET[0] + 30 * (i + .5), [x, z] = b.pt(s, e * b.hw); all.push({ k: `f${e > 0 ? 'b' : 'a'}${i}`, x, z, r: 15, b, s, e }); }
     if (WALK.includes(b.bi)) {
       const n = floor((b.w1 - b.w0) / SEG), T = b.w1 - b.w0, spots = e => [.34, .68].map((f, i) => b.clear(round(b.w0 + T * (f + .03 * (hash(b.bi, i, e + 2) - .5))) + .3, [0, -.95 * e, 3.2]));
       for (const e of [1, -1]) {
-        const tel = LINE.includes(b.bi) ? spots(e) : [], ring = [...tel.map(s => s + 3.2), b.clear(round(b.w0 + T * .51), [0])];
+        const tel = LINE.includes(b.bi) ? spots(e) : [], bus = stops.filter(q => q[0] === b.bi && q[2] === e).map(q => q[1]), ring = [...tel.map(s => s + 3.2), b.clear(round(b.w0 + T * .51), [0])].filter(s => bus.every(q => abs(s - q) > 9));
         for (let i = 0; i < n; i++) { const s = b.w0 + SEG * (i + .5), own = v => floor((v - b.w0) / SEG) === i, [x, z] = b.pt(s, e * b.hw); all.push({ k: `w${b.bi}-${e > 0 ? 'b' : 'a'}${i}`, x, z, r: SEG / 2, b, s, e, tel: tel.filter(own), ring: ring.filter(own) }); }
       }
     }
@@ -83,6 +95,9 @@ function beam(S, a, b, dy, dz, col, { back = true, under = false, top = true } =
 }
 const flat = (S, x, y, z, w, d, col) => S.quad([x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2], col);
 const face = (S, x, y, z, w, h, col) => S.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], col);
+
+// Something a walker on the footway bumps into: a square post of half width r from the deck y up. Whoever passes below the bridge is not stopped.
+function block(out, x, y, z, r, h) { out.solid(x, z, r, y + h); const b = out.coll?.at(-1); if (b) b.low = y - .6; }
 
 // Upright of the lifeline telephone: green cabinet, white hooded head with handset and two buttons, lit sign on top. Foot at 0, faces +z.
 function phone(F, N) {
@@ -150,14 +165,16 @@ function* footway({ b, s: s0, e, tel, ring }, out) {
   yield;
   const txt = (str, s, v, dz, half, h, th, col) => { const l = e * (hw - v - dz), [x, zz] = b.pt(s, l); out.text(str, x, zz, nx, nz, half, y(s) + h, th, col); };
   const put = (s, v) => { const [x, zz] = b.pt(s, e * (hw - v)); F.at(x, y(s), zz, yaw); N.at(x, y(s), zz, yaw); };
+  const stop = (s, v, r, h) => { const [x, zz] = b.pt(s, e * (hw - v)); block(out, x, y(s), zz, r, h); };
   for (const s of tel) {
+    stop(s, .72, .24, 2.1); for (const q of [-.37, 0, .37]) stop(s - e * .95 + q, .62, .08, 1.9);
     put(s, .72); phone(F, N); txt('SOS 생명의전화', s, .72, .066, .23, 1.99, .11, [.03, .36, .2]); txt('긴급상담', s, .72, .126, .12, .66, .08, [.03, .36, .2]); txt('119', s, .72, .126, .08, .48, .09, [.7, .08, .05]);
     // board beside it, wording as on Mapo Bridge
     put(s - e * .95, .62); for (const q of [-1, 1]) F.box(q * .42, 0, -.02, .045, 1.9, .045, ZINC); F.box(0, 1.12, .015, .98, .7, .03, GREEN, { bottom: true }); N.box(0, 1.15, .025, .92, .64, .022, WHITE);
     txt('지금 힘드신가요?', s - e * .95, .62, .044, .4, 1.55, .13, [.05, .35, .22]); txt('들어줄게요, 당신의 이야기를', s - e * .95, .62, .044, .42, 1.3, .1, [.2, .22, .22]);
     yield;
   }
-  for (const s of ring) { put(s, .66); lifeRing(F, N); txt('구명환', s, .66, .012, .2, 1.605, .05, [.95, .95, .93]); yield; }
+  for (const s of ring) { for (const q of [-.37, 0, .37]) stop(s + q, .66, .08, 1.7); put(s, .66); lifeRing(F, N); txt('구명환', s, .66, .012, .2, 1.605, .05, [.95, .95, .93]); yield; }
 }
 
 function* pier({ b, s, i }, out) {
@@ -222,4 +239,74 @@ function* marks({ b, s: s0, half }, out) {
     yield;
   }
 }
-export function build(s, env, out) { return (s.k[0] === 'w' ? footway : s.k[0] === 'p' ? pier : marks)(s, out); }
+
+// Shelter at a bus stop on the bridge: roof carried from the back so the footway below stays open, bench, map case, and the pole at the kerb.
+function* shelter({ b, s, e, name }, out) {
+  const F = out.far, N = out.near, y = b.y(s), nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz), W = b.hw - b.road, at = (v, q = 0) => b.pt(s + q, e * (b.hw - v)), D = min(1.25, W - .75), [x, z] = at(.62);
+  const c = [.3, .33, .35], frost = [.78, .84, .85]; F.at(x, y, z, yaw); N.at(x, y, z, yaw);
+  for (const q of [-2, -.68, .68, 2]) F.box(q, 0, 0, .08, 2.42, .08, c);
+  F.box(0, 2.42, D / 2 - .08, 4.5, .07, D, tint(c, 1.15), { bottom: true }); F.box(0, 2.34, D - .1, 4.5, .24, .06, [.16, .3, .5], { bottom: true });
+  for (const q of [-2, -.68, .68, 2]) N.bar([q, 2.05, .04], [q, 2.4, D * .7], .025, .02, 4, c); // struts under the roof
+  for (const h of [.18, 2.2]) beam(F, [-2, h, 0], [2, h, 0], .05, .04, c, { under: true });
+  for (const h of [1.02, 1.2, 1.38]) beam(N, [-2, h, 0], [.66, h, 0], .07, .012, frost, { under: true }); // frosted bands on the glass
+  yield;
+  for (let i = 0; i < 3; i++) F.box(-.7, .43, .17 + i * .13, 2.5, .035, .11, tint([.56, .4, .26], .92 + .08 * i), { bottom: true });
+  for (const q of [-1.75, .35]) F.box(q, 0, .3, .06, .43, .34, c);
+  F.box(1.34, .55, .02, 1.12, 1.5, .1, c, { bottom: true }); F.mark(0, .4); face(F, 1.34, .62, .075, 1, 1.36, WHITE); F.mark();
+  face(N, 1.34, 1.72, .08, 1, .26, [.16, .3, .5]); for (let i = 0; i < 5; i++) face(N, 1.34, 1.55 - i * .17, .08, .84, .03, [[.2, .4, .75], [.25, .6, .3], [.8, .25, .2]][i % 3]); // route lines
+  const wx = .62 + D - .066, [tx, tz] = at(wx); out.text(name, tx + nx * .002, tz + nz * .002, nx, nz, 1.3, y + 2.375, .17, [.95, .96, .96]);
+  const [mx, mz] = at(.62 + .083, -e * 1.34); out.text(name, mx, mz, nx, nz, .44, y + 1.79, .12, [.95, .96, .96]);
+  // pole with the round stop sign, seen by the driver
+  const [px, pz] = at(W - .32, e * 2.9), ry = atan2(b.ux, b.uz); F.at(px, y, pz, ry); N.at(px, y, pz, ry); F.bar([0, 0, 0], [0, 2.75, 0], .035, .035, 6, ZINC, 1); F.box(0, 0, 0, .3, .04, .3, DARK);
+  F.bar([0, 2.42, -.05], [0, 2.42, .05], .27, .27, 14, [.1, .3, .62], 2); for (const k of [-1, 1]) { N.at(px, y, pz, ry + (k < 0 ? PI : 0)); face(N, 0, 2.3, .054, .3, .24, WHITE); face(N, 0, 2.39, .058, .24, .1, [.1, .3, .62]); for (const q of [-.09, .09]) face(N, q, 2.26, .054, .06, .05, WHITE); } // bus front
+  block(out, px, y, pz, .05, 2.7); for (const q of [-2, -.68, .68, 2]) block(out, ...((p => [p[0], y, p[1]])(at(.62, q))), .06, 2.4);
+  for (const q of [-1.7, -1.2, -.7, -.2, .3]) { const [ax, az] = at(.86, -e * q); block(out, ax, y, az, .18, .5); }
+}
+
+// Main of the rainbow fountain along the deck edge of Banpo Bridge, on brackets, with a nozzle every three metres.
+function* fountain({ b, s: s0, e }, out) {
+  const y = b.y(s0), [x, z] = b.pt(s0, e * b.hw), yaw = atan2(-b.uz * e, b.ux * e), F = out.far.at(x, y, z, yaw), N = out.near.at(x, y, z, yaw), c = [.63, .67, .69];
+  F.bar([-15, -1.02, .52], [15, -1.02, .52], .23, .23, 7, c);
+  for (let q = -13.5; q < 15; q += 3) {
+    F.bar([q, -.86, .6], [q, -.5, .98], .075, .05, 4, tint(c, .8)); N.bar([q, -.5, .98], [q, -.36, 1.13], .085, .05, 6, tint(DARK, 1.6), 1); // nozzle
+    N.box(q + 1.5, -1.36, .3, .12, .12, .62, ZINC, { bottom: true }); N.bar([q + 1.42, -1.02, .52], [q + 1.58, -1.02, .52], .27, .27, 7, tint(c, .72)); // bracket and pipe joint
+    N.box(q + .55, -.76, .56, .3, .2, .22, tint(DARK, 1.4)); N.mark(0, .7); face(N, q + .55, -.73, .675, .24, .14, [.75, .85, .95]); N.mark(); // flood light
+    yield;
+  }
+}
+
+// Oval glass lounge just above the water below Gwangjin Bridge, carried by struts from the girders, with a stair down from the footway.
+function* pod({ b, s: s0, name }, out) {
+  const F = out.far, N = out.near, [ox, oz] = b.pt(s0, POD.l), yaw = atan2(b.ux, b.uz), n = 24, under = b.under(s0) + .1; F.at(ox, 0, oz, yaw); N.at(ox, 0, oz, yaw); // x = -(l - POD.l), z along the bridge
+  const p = (i, k, y) => { const t = (i + .5) / n * 2 * PI, u = cos(t), v = sin(t), r = (abs(u) ** 3 + abs(v) ** 3) ** (-1 / 3); return [u * r * POD.c * k, y, v * r * POD.a * k]; };
+  const ringQ = (S, k0, y0, k1, y1, c, f) => { for (let i = 0; i < n; i++) S.quad(p(i + 1, k0, y0), p(i, k0, y0), p(i, k1, y1), p(i + 1, k1, y1), f ? f(i) : c); };
+  const Y0 = WATER + .75, Y1 = Y0 + .4, Y2 = 7.35, Y3 = 7.8, lid = (k, y, c) => { for (let i = 1; i < n - 1; i++) F.tri(p(0, k, y), p(i + 1, k, y), p(i, k, y), c); }, rim = [.84, .86, .86];
+  ringQ(F, .95, WATER - .6, .95, Y0, tint(DARK, 1.3)); ringQ(F, .95, Y0, 1.04, Y0, tint(ZINC, .6)); ringQ(F, 1.04, Y0, 1.04, Y1, rim); ringQ(F, 1.04, Y1, .99, Y1, tint(rim, .8));
+  yield; F.mark(0, .3); ringQ(F, .99, Y1, .99, Y2, null, i => mix([.13, .22, .26], [.3, .42, .47], hash(i, 5))); F.mark(); // glazing, warm at night
+  ringQ(F, .99, Y2, 1.08, Y2, tint(rim, .55)); ringQ(F, 1.08, Y2, 1.06, Y3, rim); lid(1.06, Y3, [.55, .57, .57]);
+  yield;
+  for (let i = 0; i < n; i++) { const a = p(i, 1, Y1), c = p(i, 1, Y2); N.bar(a, c, .04, .04, 4, rim); const d = p(i + 1, 1, 0); for (const y of [Y1 + .95, Y2 - .55]) N.bar([a[0], y, a[2]], [d[0], y, d[2]], .022, .022, 3, rim); if (i % 6 === 5) yield; }
+  for (const q of [-1, 1]) for (const v of [-1, 1]) for (const k of [-1, 1]) F.bar([q * 4.2, Y3, v * 4.4], [q * 4.2 + k * 2.1 + POD.l * .6, under, v * 4.4 + v * 1.2], .16, .16, 6, STEEL); // struts to the girders
+  yield;
+  // stair outside the deck edge on the wide side of the lounge: two flights with a landing, l: metres from the axis of the bridge
+  const T = b.y(s0) - .02, X = l => POD.l - l, l0 = b.hw + .75, l1 = l0 + 1.5, m = (T + Y3) / 2, z0 = -4.1, z1 = 3.7, w = 1.15, g = tint(ZINC, .82);
+  const flight = function* (l, za, ya, zb, yb) {
+    const x = X(l), H = w / 2, st = 26, q = (u, h, t) => [x + u, ya + (yb - ya) * t + h, za + (zb - za) * t];
+    for (const u of [-H, H]) for (const f of [1, -1]) { const a = q(u + f * .03, -.3, 0), c = q(u + f * .03, -.3, 1), d = q(u + f * .03, .05, 1), i = q(u + f * .03, .05, 0); (za < zb ? f > 0 : f < 0) ? F.quad(c, a, i, d, g) : F.quad(a, c, d, i, g); }
+    for (const u of [-H, H]) { F.bar(q(u, 1.05, 0), q(u, 1.05, 1), .03, .03, 4, ZINC); N.bar(q(u, .55, 0), q(u, .55, 1), .018, .018, 3, ZINC); for (let i = 0; i <= 6; i++) N.bar(q(u, 0, i / 6), q(u, 1.05, i / 6), .022, .022, 4, ZINC); yield; }
+    for (let i = 0; i < st; i++) { if (i % 8 === 7) yield; const [, y, z] = q(0, 0, (i + .5) / st); F.quad([x - H, y, z + .15], [x + H, y, z + .15], [x + H, y, z - .15], [x - H, y, z - .15], g); F.quad([x - H, y - .03, z - .15], [x + H, y - .03, z - .15], [x + H, y - .03, z + .15], [x - H, y - .03, z + .15], tint(g, .7)); }
+  };
+  const slab = (la, lb, za, zb, y) => { F.box((X(la) + X(lb)) / 2, y - .14, (za + zb) / 2, abs(lb - la), .14, zb - za, g, { bottom: true }); };
+  slab(b.hw, l0 + w / 2, z0 - 1.3, z0, T); yield* flight(l0, z0, T, z1, m); slab(l0 - w / 2, l1 + w / 2, z1, z1 + 1.3, m); yield* flight(l1, z1, m, z0, Y3); yield;
+  const rail = (la, za, lb, zb, y) => { for (const h of [.55, 1.05]) F.bar([X(la), y + h, za], [X(lb), y + h, zb], .028, .028, 4, ZINC); for (const [l, z] of [[la, za], [lb, zb]]) F.bar([X(l), y, z], [X(l), y + 1.05, z], .028, .028, 4, ZINC); };
+  rail(b.hw, z0 - 1.3, l0 + w / 2, z0 - 1.3, T); rail(l0 + w / 2, z0 - 1.3, l0 + w / 2, z0, T); rail(l0 - w / 2, z1 + 1.3, l1 + w / 2, z1 + 1.3, m); rail(l1 + w / 2, z1, l1 + w / 2, z1 + 1.3, m); rail(l0 - w / 2, z1, l0 - w / 2, z1 + 1.3, m);
+  for (const l of [l0 - w / 2, l1 + w / 2]) F.bar([X(l), Y3, z1 + .65], [X(l), m - .1, z1 + .65], .09, .09, 6, STEEL); F.bar([X(l0), Y3, z0 - .65], [X(l0), T - .14, z0 - .65], .1, .1, 6, STEEL);
+  F.box(X(l1), Y3, z0 - 1.25, 1.7, 2.35, 1.9, [.2, .3, .34], { top: rim }); F.box(X(l1), Y3 + 2.35, z0 - 1.25, 2, .14, 2.2, rim, { bottom: true }); F.box(X(l1), Y3, z0 - .29, 1, 2.1, .03, tint(DARK, 1.4)); // way in from the roof
+  // gate at the footway with the name, and the name on the rim towards the river
+  const zg = z0 - .65, s = s0 + zg, k = l => b.pt(s, l), [gx, gz] = k(b.hw + .1), nx = b.uz, nz = -b.ux; for (const q of [-.72, .72]) F.box(X(b.hw + .1), T, zg + q, .1, 2.5, .1, tint(DARK, 1.6)); F.box(X(b.hw + .1), T + 2.42, zg, .14, .42, 1.7, [.1, .28, .3], { bottom: true });
+  for (const f of [1, -1]) out.text(name, gx + nx * f * .075, gz + nz * f * .075, nx * f, nz * f, .74, T + 2.52, .22, [.95, .96, .94]);
+  for (const h of [.5, .8, 1.1, 1.4, 1.7]) N.bar([X(b.hw + .1), T + h, zg - .7], [X(b.hw + .1), T + h, zg + .7], .018, .018, 3, ZINC); // closed gate
+  yield;
+}
+const KIND = { w: footway, p: pier, n: marks, s: shelter, f: fountain, g: pod };
+export function build(s, env, out) { return KIND[s.k[0]](s, out); }

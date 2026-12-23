@@ -2,6 +2,7 @@
 // the shipped text stays the only one and this file walks its syntax tree.
 import * as TSL from 'three/tsl';
 import { DataArrayTexture, DataTexture, Matrix3, Matrix4, UniformArrayNode, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { pixelStep } from '../light/pixel.js';
 import { walk } from './facade-glsl-parse.js';
 import { asksMaterial } from '../still.js';
 
@@ -46,6 +47,8 @@ function binary(op, a, b) {
 
 const LIKE_FIRST = new Set('radians degrees sin cos tan asin acos atan sinh cosh tanh exp log exp2 log2 sqrt abs sign floor ceil round trunc fract normalize dFdx dFdy fwidth min max clamp mix step smoothstep pow mod reflect refract cross'.split(' '));
 const RENAME = { inversesqrt: 'inverseSqrt', dFdxCoarse: 'dFdx', texture2D: 'texture', textureLodEXT: 'textureLod', texture2DLodEXT: 'textureLod', textureGradEXT: 'textureGrad', texture2DGradEXT: 'textureGrad' };
+// Steps from pixel to pixel are measured in finished pixels, see light/pixel.js. The name cannot stand in GLSL text.
+const SLOPE = /^(dFd[xy]|fwidth)/, STEP = 'pixel step';
 const COMPARE = new Set(['lessThan', 'lessThanEqual', 'greaterThan', 'greaterThanEqual', 'equal', 'notEqual']);
 const TEXTURE = new Set(['texture', 'textureLod', 'textureGrad', 'textureSize', 'texelFetch']);
 
@@ -182,7 +185,7 @@ export class Program {
   constructor(tree, names) {
     this.tree = tree;
     this.names = names;
-    this.root = new Map();
+    this.root = new Map([[STEP, { t: 'float', n: pixelStep }]]);
     this.vars = new Map(tree.globals.map(g => [g.n, g]));
     this.functions = new Map(); // compiled ones
   }
@@ -325,6 +328,7 @@ export class Program {
     walk(f.body, x => { if (x.k === 'let') for (const v of x.vars) own.add(v.n); });
     walk(f.body, x => {
       if (x.k === 'id' && !own.has(x.n)) { const v = this.global(x.n); if (v.lit === undefined && this.vars.get(x.n)?.kind !== 'const') found.set(x.n, { n: x.n, v, size: v.size }); }
+      if (x.k === 'call' && SLOPE.test(x.n)) found.set(STEP, { n: STEP, v: this.root.get(STEP) });
       if (x.k === 'call') for (const g of this.tree.functions.get(x.n) || []) if (g !== f) for (const u of this.uses(g)) found.set(u.n, u);
     });
     return f.uses = [...found.values()];
@@ -334,7 +338,7 @@ export class Program {
     if (this.tree.structs.has(e.n)) return { t: e.n, f: Object.fromEntries(this.tree.structs.get(e.n).map(([n, t], i) => [n, wide(as2(args[i], t), t)])) };
     if (SIZE[e.n]) return construct(e.n, args);
     const all = this.tree.functions.get(e.n);
-    if (!all) { const v = builtin(e.n, args) || this.names(e.n + '()', null, args); if (v) return v; throw new Error('GLSL: unknown function ' + e.n); }
+    if (!all) { const v = builtin(e.n, args) || this.names(e.n + '()', null, args); if (v) return SLOPE.test(e.n) ? { t: v.t, n: v.n.mul(N(this.find(scope, STEP))) } : v; throw new Error('GLSL: unknown function ' + e.n); }
     const f = all.find(g => g.params.length === args.length && g.params.every((p, i) => p.t === args[i].t)) || all.find(g => g.params.length === args.length);
     if (this.inlined(e.n)) return this.expand(f, args);
     const make = f.made ||= this.compile(f);

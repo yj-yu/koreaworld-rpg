@@ -2,14 +2,17 @@
 
 One triangulated skin covers the whole block. Cells inside a rising band turn
 into faceted glass that swells out of the stone and winds round the walls
-from the street to the roof garden. Band heights, swell and colours are estimates.
+from the street to the roof garden. The roof park, plant yards, folded glass
+hall and sunken east court follow a satellite picture. Band heights, swell and colours are estimates.
 """
-from math import cos, exp, hypot, pi, sin
+from math import atan2, cos, hypot, pi, sin
 from pathlib import Path
 from random import Random
 import sys
 
 import bpy
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_skybay import Bay, Finish, rect, solid
@@ -159,43 +162,193 @@ def shopfronts():
                                                          ((c0, 3.2), (c1, 2.7), (c1, 2.4), (c0, 2.9))])])
 
 
+DECK = ROOF-1.6
+DX, DY = 13.6, 15.6     # tall roofs lean in the picture that the plan was read from
+AXIS = 46.9             # degrees, direction of the northwest wall
+
+
+def at(x, y):
+    return x+DX, y+DY
+
+
+def pieces(pts, size):
+    """Triangles of a flat outline, halved until no edge is longer than size.
+    Small pieces stay when most of a large sheet is covered by other parts."""
+    todo = [[pts[i] for i in t] for t in tessellate_polygon([[Vector((*p, 0)) for p in pts]])]
+    out = []
+    while todo:
+        t = todo.pop()
+        k = max(range(3), key=lambda i: hypot(t[i][0]-t[i-1][0], t[i][1]-t[i-1][1]))
+        a, b, c = t[k-1], t[k], t[k-2]
+        if hypot(a[0]-b[0], a[1]-b[1]) <= size:
+            turn = (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+            out.append([a, b, c] if turn > 0 else [a, c, b])
+            continue
+        m = ((a[0]+b[0])/2, (a[1]+b[1])/2)
+        todo += [[a, m, c], [m, b, c]]
+    return out
+
+
+def flat(color, pts, z, mat=None):
+    """Level sheet, any winding. Concave outlines are cut into triangles."""
+    pts = [at(*p) for p in pts]
+    tris = tessellate_polygon([[Vector((*p, 0)) for p in pts]])
+    for t in tris:
+        q = [pts[i] for i in t]
+        turn = (q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0])
+        (mat or stone).face(color, [(*c, z) for c in (q if turn > 0 else q[::-1])])
+
+
+def smooth(pts, n=3):
+    """Closed curve through hand read points."""
+    r = []
+    for i in range(len(pts)):
+        a, b, c, d = [pts[(i+k-1) % len(pts)] for k in range(4)]
+        for j in range(n):
+            t = j/n
+            r.append(tuple(.5*(2*q+(e-o)*t+(2*o-5*q+4*e-f)*t*t+(3*q-o-3*e+f)*t**3) for o, q, e, f in zip(a, b, c, d)))
+    return r
+
+
+def disc(x, y, r, n=14):
+    return [(x+r*cos(2*pi*i/n), y+r*sin(2*pi*i/n)) for i in range(n)]
+
+
+def tilted(x, y, w, d, turn=AXIS):
+    c, s = cos(turn*pi/180), sin(turn*pi/180)
+    return [(x+u*c-v*s, y+u*s+v*c) for u, v in ((-w/2, -d/2), (w/2, -d/2), (w/2, d/2), (-w/2, d/2))]
+
+
+def block(mat, color, x, y, w, d, lo, hi, turn=AXIS):
+    solid(mat, color, [at(*p) for p in tilted(x, y, w, d, turn)], lo, hi)
+
+
+def tree(x, y, h, rng):
+    """Small clipped conifer."""
+    x, y = at(x, y)
+    r, t = h*.32, rng.choice(['47593a', '51653f', '3f5135'])
+    for k in range(4):
+        p, q = [(x+r*cos(i*pi/2), y+r*sin(i*pi/2), DECK+.5) for i in (k, k+1)]
+        stone.face(t, [p, q, (x, y, DECK+.4+h)])
+
+
+def fans(x, y, turn=AXIS):
+    """Four cooling towers in a square, with round fan cowls."""
+    block(stone, '9da09c', x, y, 11.5, 11.5, DECK, DECK+3.2, turn)
+    c, s = cos(turn*pi/180), sin(turn*pi/180)
+    for u in (-2.8, 2.8):
+        for v in (-2.8, 2.8):
+            ring = [at(*p) for p in disc(x+u*c-v*s, y+u*s+v*c, 1.75, 8)]
+            solid(stone, 'dcdcd6', ring, DECK+3.2, DECK+4.3)
+            stone.face('4a4f50', [(*p, DECK+4.32) for p in [((q[0]-ring[0][0]-(ring[4][0]-ring[0][0])/2)*.78+(ring[0][0]+ring[4][0])/2,
+                                                            (q[1]-ring[0][1]-(ring[4][1]-ring[0][1])/2)*.78+(ring[0][1]+ring[4][1])/2) for q in ring]])
+
+
+def louvres(x, y, w, d, z, n, turn=AXIS):
+    """Open steel grille over a plant trench."""
+    block(steel, '43494a', x, y, w, d, DECK, z-.5, turn)
+    c, s = cos(turn*pi/180), sin(turn*pi/180)
+    for i in range(n):
+        u = -w/2+w*(i+.5)/n
+        block(stone, 'c9cac4', x+u*c, y+u*s, .35, d, z-.5, z, turn)
+    for v in (-d/2, d/2):
+        block(stone, 'd8d8d2', x-v*s, y+v*c, w, .3, DECK, z+.1, turn)
+
+
 def roof():
-    """Parapet, planted terrace, glass pavilions and the plant yard."""
-    inner = [(x*.965, y*.965) for x, y in PLAN]
-    stone.face('a79d8c', [(*p, ROOF-1.6) for p in inner])
+    """Park on the roof: lawns, winding path, plant yards and a folded glass hall."""
+    inner = [(x*.972, y*.972) for x, y in PLAN]
+    # The deck leaves out the sunken glass court at the east corner.
+    well = [(47, -17), (20.3, 6.4), (18, -12.4), (28.6, -27.6)]
+    core = [p for i, p in enumerate(inner) if i != 3]
+    a, b, c, d = inner[3], *[at(*p) for p in well[1:]]
+    deck = [core[0], core[1], core[2], a, d, c, b, core[3]]
+    for t in pieces(deck, 15):
+        stone.face('bfb39c', [(*p, DECK) for p in t])
     for i in range(5):
-        a, b, c, d = PLAN[i], PLAN[(i+1) % 5], inner[(i+1) % 5], inner[i]
-        stone.face('cbbda4', [(*a, ROOF), (*b, ROOF), (*c, ROOF), (*d, ROOF)])
-        stone.face('9a8c76', [(*d, ROOF), (*c, ROOF), (*c, ROOF-1.6), (*d, ROOF-1.6)])
+        p, q, r, t = PLAN[i], PLAN[(i+1) % 5], inner[(i+1) % 5], inner[i]
+        stone.face('e4e0d6', [(*p, ROOF), (*q, ROOF), (*r, ROOF), (*t, ROOF)])
+        stone.face('b5ab98', [(*t, ROOF), (*r, ROOF), (*r, ROOF-1.6), (*t, ROOF-1.6)])
+    pit = DECK-7.5
+    flat('4c5254', [(x-DX, y-DY) for x, y in (a, b, c, d)], pit, steel)
+    ring = [a, b, c, d]
+    for p, q in zip(ring, ring[1:]+ring[:1]):
+        w = Bay(q, p)
+        for f in range(2):
+            lo = pit+f*4.5
+            n = max(2, round(w.width/3))
+            for i in range(n):
+                w.panel(glow if (i+f) % 3 == 0 else steel, ['4c6c79', '5f828d', 'a99c80'][0 if (i+f) % 3 else 2], i*w.width/n, w.width/n, lo, lo+4.1)
+            w.panel(stone, 'd9d5ca', 0, w.width, lo+4.1, lo+4.6, .05)
+    for p, q in ((b, c), (c, d), (d, a), (a, b)):
+        w = Bay(p, q)
+        w.ledge(stone, 'e4e0d6', 0, w.width, DECK, ROOF, .3)
     rng = Random(8)
-    z = ROOF-1.6
-    # Garden on the north half, around the head of the loop.
-    for x, y, w, d in ((-2, 30, 20, 12), (-20, 16, 18, 14), (22, 20, 14, 10), (4, 12, 16, 9), (-38, 0, 10, 9)):
-        stone.box('b9ae9a', x, y, w, d, z, z+.5)
-        stone.face('66754c', [(*p, z+.52) for p in rect(x, y, w-.6, d-.6)])
-        for _ in range(4):
-            u, v, r = x+rng.uniform(-.38, .38)*w, y+rng.uniform(-.35, .35)*d, rng.uniform(1, 1.8)
-            ring = [(u+r*cos(k*pi/3), v+r*sin(k*pi/3)) for k in range(6)]
-            t = rng.choice(['55683f', '61744a', '4b5e3a'])
-            for k in range(6):
-                p, q = ring[k-1], ring[k]
-                stone.face(t, [(u, v, z+.5), (*q, z+1.9), (*p, z+1.9)][::-1])
-                stone.face(t, [(*p, z+1.9), (*q, z+1.9), (u, v, z+3.8)])
-    # Pavilions with folded glass roofs.
-    for x, y, w, d, h in ((22, 2, 22, 13, 2.8), (-14, -4, 16, 12, 2.4)):
-        plan = rect(x, y, w, d)
-        solid(steel, '6f929c', plan, z, z+h)
-        glow.box('b9ac8c', x, y, w+.05, d+.05, z+.4, z+1.0)
-        for k in range(4):
-            a = x-w/2+k*w/4
-            for p, q, c in ((0, .5, '9ab5b8'), (.5, 1, '7895a0')):
-                e = [z+h+(.3 if t == .5 else 0) for t in (p, q)]
-                steel.face(c, [(a+p*w/4, y-d/2, e[0]), (a+q*w/4, y-d/2, e[1]),
-                               (a+q*w/4, y+d/2, e[1]), (a+p*w/4, y+d/2, e[0])])
-    for k in range(6):
-        steel.box('8a8f90', -20+k*7, -32, 5, 8, z, z+2.3)
-        steel.box('555c5f', -20+k*7, -32, 4, 6, z+2.3, z+2.5)
-    stone.box('c3b59c', 0, -22, 46, 2, z, ROOF+1.5)
+    lawn = [(-29, -2), (-24, 6), (-16, 10), (-7, 7), (4, -3), (10, -12), (17, -16), (20.5, -25), (17, -36), (9, -40.5),
+            (2, -37), (-5, -31.5), (-13, -32.5), (-20, -35), (-26, -28), (-25.5, -20), (-24, -14), (-29.5, -8)]
+    flat('d6cbb2', smooth([(x*1.1+.6, y*1.09+1) for x, y in lawn], 2), DECK+.03)
+    flat('8c9a5c', smooth(lawn), DECK+.12)
+    flat('97a566', smooth([(x*.55-3, y*.6-7) for x, y in lawn], 2), DECK+.14)
+    flat('86965a', disc(-29, -18, 4.1), DECK+.1)
+    flat('86965a', smooth([(-49.5, -36), (-42, -27.5), (-33, -30), (-34, -37), (-42, -44)]), DECK+.1)
+    flat('8c9a5c', disc(8.5, -9.5, 5.6), DECK+.16)
+    flat('9c9484', disc(-38, -27, 5.4, 18), DECK+.11)
+    flat('e7e3d8', disc(-38, -27, 3.7, 18), DECK+.13)
+    flat('a58a70', [(-13.5, -34), (-5, -31.5), (2, -37.5), (9.5, -41.5), (7, -50), (-6, -51), (-16, -41)], DECK+.15)
+    # Raised beds of low planting in three round lobes.
+    for x, y, r in ((-11, 16.5, 5.6), (-9.5, 7, 6.6), (0, 3.5, 7.8)):
+        solid(stone, '5f7444', [at(*p) for p in disc(x, y, r, 18)], DECK, DECK+.9+.02*r)
+        for _ in range(6):
+            a, q = rng.uniform(0, 2*pi), r*rng.uniform(.15, .8)
+            u, v = at(x+q*cos(a), y+q*sin(a))
+            solid(stone, rng.choice(['566c3e', '697e4b', '4d6238']), [(u+t[0], v+t[1]) for t in disc(0, 0, rng.uniform(.8, 1.4), 6)], DECK+.9, DECK+1.5+rng.random()*.4)
+    # Shrub borders and conifers inside the parapet.
+    border = [((-28, 21), (-15, 32.5), 3), ((-13, 32), (8, 13), 3.6), ((14, -7), (28, -29), 4), ((26, -31), (13, -43), 3), ((-57, -37), (-46, -47), 3.4)]
+    for (x0, y0), (x1, y1), w in border:
+        m = hypot(x1-x0, y1-y0)
+        nx, ny = -(y1-y0)/m, (x1-x0)/m
+        s = -1 if (x0+x1)/2*nx+(y0+y1+20)/2*ny > 0 else 1
+        flat('66774a', [(x0, y0), (x1, y1), (x1+s*w*nx, y1+s*w*ny), (x0+s*w*nx, y0+s*w*ny)], DECK+.2)
+        for i in range(round(m/2.4)):
+            t = (i+.5)*2.4/m
+            k = rng.uniform(.4, w)
+            tree(x0+(x1-x0)*t+s*k*nx, y0+(y1-y0)*t+s*k*ny, rng.uniform(1.8, 3.6), rng)
+    for x, y in ((-26, 14), (-24, 11), (-41, 3), (-38, 1), (-36, -3), (-43, -42), (-46, -39), (-33, -33), (-36, -34), (-25, -35), (-21, -38), (15, -34), (17, -40)):
+        tree(x, y, rng.uniform(2, 4), rng)
+    # West plant yard with cooling towers behind a screen wall.
+    solid(steel, '4e5354', [at(*p) for p in [(-71, -26), (-59, -36.5), (-36, -8), (-48, -2.5)]], DECK, DECK+.6)
+    fans(-61.5, -24)
+    fans(-54.5, -15.5)
+    for x0, y0, x1, y1 in ((-59, -36.5, -53, -29.5), (-54.5, -28.5, -35.5, -7.5), (-35.5, -7.5, -41, -3.5), (-41, -3.5, -48, -2)):
+        m = hypot(x1-x0, y1-y0)
+        block(stone, 'ddd9ce', (x0+x1)/2, (y0+y1)/2, m, .6, DECK, DECK+3.4, atan2(y1-y0, x1-x0)*180/pi)
+    louvres(-60.2, -11.6, 31, 2.6, DECK+2.6, 12)
+    louvres(-38.5, 10.8, 29, 4, DECK+2.2, 10)
+    # South plant yard.
+    fans(-27.5, -43.5)
+    fans(-20.5, -54)
+    louvres(-37, -52, 9, 13, DECK+3, 8)
+    block(stone, 'b9beba', -49.5, -45.5, 6, 9, DECK, DECK+2.8)
+    louvres(-17, -64.3, 21, 3.2, DECK+3, 9, 0)
+    block(stone, 'd8d5ca', -31, -61.5, 9, 1, DECK, DECK+3.4, -36)
+    # Small shelters by the path.
+    for x, y, w, d in ((-33, 5, 6, 5.5), (17, 2, 7, 8)):
+        block(steel, '5b7680', x, y, w-1, d-1, DECK, DECK+2.6)
+        top = [at(*p) for p in tilted(x, y, w, d)]
+        mid = (*at(x, y), DECK+4)
+        for p, q in zip(top, top[1:]+top[:1]):
+            steel.face('aab4b6', [(*p, DECK+2.6), (*q, DECK+2.6), mid])
+    # Folded roof of the glass hall where the public passage arrives.
+    peak = (*at(-8, -60), DECK+4.6)
+    rim = [(-20.5, -45.5), (-15.2, -36), (-9.5, -41.5), (-4, -47), (0, -43.5), (4.5, -47.5), (10.8, -40), (14, -44.5), (3, -55.5), (-3.5, -61.5), (-8.5, -62), (-14.5, -53)]
+    lift = [4.4, 6.6, 5.2, 4.2, 6.2, 4.2, 6.4, 4.8, 4.2, 4.2, 4.2, 4.2]
+    pts = [(*at(*p), DECK+h) for p, h in zip(rim, lift)]
+    for i, (p, q) in enumerate(zip(pts, pts[1:]+pts[:1])):
+        steel.face(['93a4ab', 'b4c0c4', 'a3b2b7'][i % 3], [q, p, peak])
+        steel.face('5d7f8b' if i % 2 else '6d8e98', [q[:2]+(DECK,), p[:2]+(DECK,), p, q])
+        w = Bay(q[:2], p[:2])
+        if w.width > 2 and i < 7:
+            w.panel(glow, 'cbbd98', .3, w.width-.6, DECK+.2, DECK+2.9, .06)
 
 
 if __name__ == '__main__':

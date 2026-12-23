@@ -3,6 +3,7 @@
 // characters can still draw it. Everything today's wardrobe can choose is in one of the tables below; tests/people-wardrobe.mjs
 // holds them against the wardrobe itself.
 import { faceFor, readFaceCode, skinTone, PRESETS } from './faces.js';
+import { beanieShare, maskShare, scarfShare } from '../npc/walk-style.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), step = x => (Number.isInteger(x) ? clamp(x, -2, 2) : 0), round = x => Math.round(x * 1000) / 1000;
 const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c), number = c => parseInt(c.slice(1), 16);
@@ -152,6 +153,26 @@ function ownLook(look, props, { id, sex, years, job, bw }) {
   const worn = props.get('glasses'); if (worn && worn.name !== 'sunglasses') { const [name, colours] = pick(r, GLASSES(years)); props.set('glasses', { name, colour: FRAMES[colours[Math.floor(any[5] * colours.length)]] }); }
   if (adult && !props.has('ear') && any[6] < (m ? (years < 32 ? .10 : 0) : years < 40 ? .38 : years < 65 ? .3 : .1)) props.set('ear', { name: any[7] < (m || years > 50 ? .1 : .35) ? 'ear-hoops' : 'ear-studs', colour: any[5] < .5 ? '#d9b45a' : any[5] < .85 ? '#c9ccd0' : '#efe8df' });
 }
+// ---- what the cold puts on a head, a neck and a face, and what hangs from a shoulder: only for people of the street, out of doors.
+// How many wear a scarf, a knitted hat or a mask is what npc/walk-style.js says for the day (scarfShare, beanieShare, maskShare:
+// 12%, 8% and 10% near freezing). Who wears them, in which colours, and the bags are estimates (추정), nobody has counted them:
+// a scarf goes with a coat far more often than with the high collar of a padded jacket, knitted hats sit mostly on the young,
+// masks are white, black or grey, and a young man has a backpack about every second time. Simplified: the dust of the day is
+// not known here, so the extra masks of a bad air day (maskShare's third argument) are left out.
+const SCARVES = ['#3b3f47', '#8a8d92', '#c9b79a', '#7a2a2e', '#22304a', '#1b1c20', '#5b6b4a', '#b9a48a', '#d9d4c8', '#6b5a49'], BEANIES = ['#1b1c20', '#1b1c20', '#2a2d36', '#3b3f47', '#22304a', '#6b6f76', '#5a2a2e', '#d8d2c4', '#8a7358', '#3f4d43'];
+const SLINGS = ['#1c1d20', '#1c1d20', '#2a2c31', '#3a2c22', '#55585e', '#6b4a30', '#d8cfbd', '#23304a'];
+function outdoors(look, props, { id, sex, years, job, temp }) {
+  const r = random(hash('cold:' + id)), u = [r(), r(), r(), r(), r(), r(), r(), r()], one = (a, x) => a[Math.floor(x * a.length)], kid = years < 13, young = !kid && years < 35, over = look.wear.at(-1)?.name || '';
+  if (job !== 'worker') {          // a work vest and a hard hat or cap stay as they are
+    if (!props.has('scarf') && u[0] < scarfShare(temp, 0) * (/^coat/.test(over) ? 1.8 : /^puffer(-long)?$/.test(over) ? .35 : .8) * (kid ? .7 : 1)) props.set('scarf', { name: 'scarf', colour: one(SCARVES, u[1]) });
+    if (!props.has('hat') && u[2] < beanieShare(temp, 0) * (kid ? 1.4 : young ? 1.5 : years < 65 ? .6 : .9) * (job === 'office' ? .5 : 1)) props.set('hat', { name: 'beanie', colour: one(BEANIES, u[3]) });
+  }
+  if (!props.has('mask') && u[4] < maskShare(temp, 0)) props.set('mask', { name: 'mask', colour: u[5] < .68 ? '#eef0f1' : u[5] < .92 ? '#1c1d20' : '#9aa0a6' });
+  // bags: the pack that every young man's profile brings stays on half of them, a quarter wear a small bag across the chest instead
+  const back = props.get('back'), sling = () => props.set('back', { name: 'crossbody', colour: one(SLINGS, u[7]) });
+  if (back?.name === 'backpack' && job === 'youth') { if (u[6] >= .5) { props.delete('back'); if (u[6] < .76) sling(); } }
+  else if (!back && years >= 15 && job !== 'worker' && u[6] < (sex === 'm' ? (years >= 60 ? .25 : .12) : .1)) sling();
+}
 const named = s => { const [name, colour] = s.split(' '); return { name, colour }; };
 
 // Things a role wears on top (role-people.js, police): hat, chest list, sleeve colour, colours of cloth.
@@ -295,6 +316,7 @@ export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye }
   if (!street && !p.hair && head[2]?.hat) props.set('hat', named(head[2].hat));
   for (const [k, v] of Object.entries(p.acc)) { const name = Array.isArray(v) && accessory(k, v[0]); if (name) props.set(k, { name, colour: isHex(v[1]) ? v[1] : EXTRA_COLOUR[k] }); }
   if (street) ownLook(look, props, { id, sex, years, job, bw: p.bw });
+  if (street && season && !gear) outdoors(look, props, { id, sex, years, job, temp: Number.isFinite(temp) ? temp : USUAL[season] });
   if (gear) roleProps(gear, props);
   look.props = [...props.values()];
   return look;

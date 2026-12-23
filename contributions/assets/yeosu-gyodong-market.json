@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-gyodong-market",
+  "kind": "landmark",
+  "name": "Yeosu Gyodong Seafood Market (여수 교동시장)",
+  "files": [
+    "models/heroes/yeosu-gyodong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.729899,
+    34.739094
+  ],
+  "notes": "One corner house of Gyodong Market in Yeosu with the covered walk in front of it. Published: about 4,540 m2 of land and 3,800 m2 of shops with an arcade, raw and dried fish, vegetables, fruit and herbs by day and cart bars in the evening (https://www.yeosu.go.kr/yseng/local/market), more open pitches than shops (https://www.ktriptips.com/kor/shopping/2612849), and marked pitches for 34 street vendors along a 68 m stretch of road (https://view.asiae.co.kr/en/article/2024052711551395054). Plan and bearing follow the mapped house at the published address point. No photograph could be opened, so the three storeys, facade, arcade roof, sign design, stall layout and colours are estimates. The real arcade covers a longer stretch than this one house front. Signs carry the market name and plain trade words."
+}

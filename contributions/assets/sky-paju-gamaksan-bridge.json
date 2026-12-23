@@ -1,0 +1,19 @@
+{
+  "id": "sky-paju-gamaksan-bridge",
+  "kind": "landmark",
+  "name": "Gamaksan suspension footbridge, Paju (파주 감악산 출렁다리)",
+  "files": [
+    "models/heroes/sky-paju-gamaksan-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.946776,
+    37.937842
+  ],
+  "notes": "Original Blender model. Both ends, the 146 m mapped span and the paths at each end are from OpenStreetMap contributors via Overture Maps (ODbL). A travel article gives 150 m by 1.5 m, about 45 m above the valley, red ropes and rails and no towers (https://thetravelnews.co.kr/2026/12/paju-gamaksan-bridge-winter-waterfall-trail/). The terrain data of the game is smoother than the real cut, so the bridge hangs lower over the road here. Deep red rails and posts, low saddles, grey anchor ropes, netting and the dark deck follow a photo on korean.visitkorea.or.kr, and the line was checked against a satellite picture (Esri World Imagery), both viewed only. Sag, saddles, wind ropes, deck boards, rails, landings and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_sky_paju_gamaksan_bridge.py with vertex-coloured finishes, no copied imagery or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ancient-naju-bannam-tumuli",
+  "kind": "landmark",
+  "name": "Naju Bannam Ancient Tombs (나주 반남 고분군)",
+  "files": [
+    "models/heroes/ancient-naju-bannam-tumuli.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.656309,
+    34.911609
+  ],
+  "notes": "Two jar-coffin mounds of the Bannam tombs in Naju, in short winter turf. The large one has the flat-topped square shape and size of Sinchon-ri No. 9 (base 30.5 by 27.5 m, 5.46 m high), the round one the size of Sinchon-ri No. 5 (20.8 m across, 4.04 m high), both after https://encykorea.aks.ac.kr/Article/E0011490 . Neighbouring groups are described at https://encykorea.aks.ac.kr/Article/E0011469 and https://encykorea.aks.ac.kr/Article/E0011466 . The two stand together here as examples of the group: their distance and bearing are not surveyed, and the segmented ditch round No. 9 is not modelled. Surface shape, turf colours, path, rope fence, lamps, benches, name stone and boards are estimates."
+}

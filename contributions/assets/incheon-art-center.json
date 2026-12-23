@@ -1,0 +1,19 @@
+{
+  "id": "incheon-art-center",
+  "kind": "landmark",
+  "name": "Art Center Incheon concert hall (아트센터인천)",
+  "files": [
+    "models/heroes/incheon-art-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6262,
+    37.39314
+  ],
+  "notes": "Original Blender model of the concert hall. Seven sided roof, the sharp cut at the south west corner, the long slot and the cleft in the west wall, the sunken plant court, the foyer skylight between two plant pits, the three louvre hoods, the roof terrace in the south edge and the grey roof with ochre concrete follow satellite pictures (Esri World Imagery, viewed only). Ground outline from Overture Maps and OpenStreetMap (ODbL). VMSPACE gives 42.8 m, 7 floors above ground, coloured exposed concrete and glass, and a solid mass beside a transparent glass part (https://vmspace.com/eng/project/project_view.html?base_seq=MTQ0). No photo of the facades could be opened: the glazed openings of the north, east and south fronts, the entrance, canopy, seams, window layout, plant and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_art_center.py, no copied imagery or logos."
+}

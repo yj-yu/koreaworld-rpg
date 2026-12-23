@@ -22,14 +22,15 @@ const smooth = v => v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v);
 export const shutShare = rate => .22 - .17 * smooth((rate - .8) / .12);
 
 // The same rule as shOcc and closed in the shader. rate = share of shops that are lit late.
-export function shuttered(seed, bay, row, night, rate) {
+export function shuttered(seed, bay, row, night, rate, open = false) {
+  if (open) return false; // a convenience store
   const h = sample(seed, bay, 29);
   if (!(night > .85)) return h <= SHUT_DAY && h >= 0;
   const dusk = smooth((night - .2) / .72);
   return h <= shutShare(rate) || sample(seed, bay, row) > rate * (.26 + .74 * dusk * dusk);
 }
 
-// Shop quads of one chunk: [x, z, rx, rz, nx, nz, y0, height, bay width, first bay, bay step, bays, seed, row]
+// Shop quads of one chunk: [x, z, rx, rz, nx, nz, y0, height, bay width, first bay, bay step, bays, seed, row, place of the quad in the geometry]
 //   r points to the right as seen from the street. Four vertices per quad: two at the bottom, two at the top.
 export function shopFronts(position, normal, uv, px, pz, range = RANGE) {
   const out = [];
@@ -42,7 +43,7 @@ export function shopFronts(position, normal, uv, px, pz, range = RANGE) {
     const nx = normal[i] / k, nz = normal[i + 2] / k, rx = nz, rz = -nx;
     const forward = (bx - ax) * rx + (bz - az) * rz > 0, u = Math.round(uv[j]), v = Math.round(uv[j + 2]);
     out.push([forward ? ax : bx, forward ? az : bz, rx, rz, nx, nz, position[i + 1], height, len / n,
-      forward ? Math.min(u, v) === u ? u : u - 1 : Math.min(u, v) === v ? v : v - 1, (forward ? v > u : u > v) ? 1 : -1, n, (block - 1) >> 1, 0]);
+      forward ? Math.min(u, v) === u ? u : u - 1 : Math.min(u, v) === v ? v : v - 1, (forward ? v > u : u > v) ? 1 : -1, n, (block - 1) >> 1, 0, i / 3]);
   }
   return out;
 }
@@ -155,14 +156,14 @@ export function createShopFrames({ THREE }, scene) {
       yield;
     }
     for (const g of geos) {
-      const { position, normal, uv } = g.attributes;
+      const { position, normal, uv } = g.attributes, open = g.userData?.open; // convenience stores, see putRoom in src/signs.js
       if (!position?.array?.length || !normal?.array?.length || !uv?.array?.length) continue;
       for (const f of shopFronts(position.array, normal.array, uv.array, px, pz)) {
         // fronts that face away are hidden by their own building
         if ((px - f[0]) * f[4] + (pz - f[1]) * f[5] < -STEP) continue;
         for (let i = 0; i < f[11]; i++) {
           const mid = (i + .5) * f[8], d = Math.hypot(f[0] + f[2] * mid - px, f[1] + f[3] * mid - pz);
-          if (d < RANGE) bays.push([d, f, i]);
+          if (d < RANGE) bays.push([d, f, i, open]);
         }
       }
       yield;
@@ -170,8 +171,8 @@ export function createShopFrames({ THREE }, scene) {
     bays.sort((a, b) => a[0] - b[0]);
     const list = boxList();
     let count = 0, boards = 0;
-    for (const [d, f, i] of bays) {
-      const [x, z, rx, rz, nx, nz, y, height, width, first, dir, , seed, row] = f, bay = first + i * dir;
+    for (const [d, f, i, open] of bays) {
+      const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays0, seed, row, quad] = f, bay = first + i * dir;
       const ky = height / HEIGHT, light = sample(seed, bay, 31) >= .61, s = i * width, own = [];
       for (const r of signs) {
         const dx = r[0] - x, dz = r[1] - z, t = dx * rx + dz * rz - s;
@@ -187,7 +188,7 @@ export function createShopFrames({ THREE }, scene) {
         list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2 * ky, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, (y1 - y0) * ky, depth, r, g, b);
       }
       boards++;
-      if (shuttered(seed, bay, row, night, rate)) continue;
+      if (shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)))) continue;
       const bars = bayBars(width, ((bay % 2) + 2) % 2 === 1);
       if (list.count + bars.length > MAX) break;
       for (const [x0, x1, y0, y1, depth, tone] of bars) {

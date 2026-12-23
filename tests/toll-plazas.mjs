@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import {createTollPlazas} from '../public/traffic-ext/toll-plazas.js';
+import {createTollPlazas,TOLL_OWN} from '../public/traffic-ext/toll-plazas.js';
 const data=JSON.parse(fs.readFileSync('public/data/korea-highway.json','utf8'));
 assert.ok(data.est && data.tolls.length>100 && data.cities.length===8);
 for(const [,x,z,a,b,c,k,posts] of data.tolls){
@@ -12,6 +12,7 @@ for(const [,x,z,curve] of data.cities){
   assert.ok(Number.isFinite(x)&&Number.isFinite(z)&&curve.length===24);
   assert.ok(curve.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
 }
+for(const k of TOLL_OWN)assert.ok(data.tolls.some(t=>t[1]+','+t[2]===k));
 for(const lowSpec of [true,false]){
   const scene=new THREE.Scene();
   const t=createTollPlazas({THREE,scene,heightAt:()=>10,coll:{roadAt:()=>11},lowSpec},data);
@@ -19,11 +20,12 @@ for(const lowSpec of [true,false]){
   for(const [,x,z,a] of data.tolls){
     t.update(true,x,z,++time);
     assert.ok(t.active);
-    assert.ok(scene.children.length>0&&scene.children.length<=(lowSpec?1:3));
+    const own=TOLL_OWN.has(x+','+z);
+    assert.ok((own||scene.children.length>0)&&scene.children.length<=(lowSpec?1:3));
     peak=Math.max(peak,scene.children.length);
     const group=scene.children.find(g=>g.position.x===x&&g.position.z===z);
-    assert.ok(group&&group.position.y===11);
-    assert.ok(group.children[0].isInstancedMesh);
+    if(own)assert.ok(!group);
+    else{assert.ok(group&&group.position.y===11);assert.ok(group.children[0].isInstancedMesh);}
     assert.ok(Math.abs(t.limit(26,[0,0,0,0,x,0,z,Math.sin(a),Math.cos(a)])-Math.sqrt(69))<1e-6);
   }
   t.update(false,0,0,++time);

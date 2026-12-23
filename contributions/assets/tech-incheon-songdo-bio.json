@@ -1,0 +1,19 @@
+{
+  "id": "tech-incheon-songdo-bio",
+  "kind": "landmark",
+  "name": "Incheon Songdo Bio Cluster Plaza (인천 송도 바이오단지 광장)",
+  "files": [
+    "models/heroes/tech-incheon-songdo-bio.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6524103,
+    37.3829438
+  ],
+  "notes": "Original Blender model of the Bioindustry commercialisation centre (생물산업실용화센터), the public pilot plant on Gaetbeol-ro. Position, turn, plan (127 m bar with a 41 m wing) and five storeys follow Overture Maps (OpenStreetMap contributors, ODbL), the height of 25.5 m the regional building data; the rear wall is drawn 0.7 m in, clear of the road. Esri World Imagery, viewed only, shows that only the middle 75 m and the wing are high, that both ends are low with open plant and ducts on the roof, a cream roof on the bar, a white roof on the wing and a framed entrance house with planted roof in the corner; the model follows it. The spread of the bio cluster over Songdo districts 4, 5, 7 and 11 is described in https://www.mt.co.kr/thebio/2025/01/07/2025010209451392173. No ground photograph was found: the heights of the two ends and the entrance, cladding, windows, doors and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_tech_incheon_songdo_bio.py, no copied imagery or logos."
+}

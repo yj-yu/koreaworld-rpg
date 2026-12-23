@@ -3,9 +3,12 @@
 // Forest floor (cover 1): multi-stem shrubs and thin saplings under the canopy,
 // rounded granite boulders in groups, fallen boughs, only a little grass. Species
 // and counts are estimates for a Seoul oak and pine wood, not a survey.
-// One instanced batch per kind, without colliders.
+// Fallen oak leaves lie round the player under the trees: flat patches with a few curled leaves on top. Leaf size, colour and
+// density are estimates. They end 38 m from the camera, where the ground texture alone carries the look.
+// One instanced batch per kind, without colliders or shadows. Only the instances in view are drawn (hill-view.js).
 import { restCanvas } from '../lib/canvas-rest.js';
-export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO = 260, ROCK_R = 380, TUFT_R = 200, C0 = 500, SAP_R = 170, LOG_R = 120;
+import { onlyInView } from './hill-view.js';
+export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO = 260, ROCK_R = 380, TUFT_R = 200, C0 = 500, SAP_R = 170, LOG_R = 120, PATCHES = 1800, LITTER = 2600, LITTER_R = 56, LITTER_FADE = [28, 38];
 export const MAX = [10000, 4000, 14000, 5000, 1200];
 // 덮개별 [덤불, 바위 바탕, 풀 포기] 밀도(STEP 칸 하나에 나올 확률, 무리 잡음,기울기 곱하기 전)
 export const DENS = { 1: [0.55, 0.03, 0.35], 2: [0.08, 0.02, 0.55], 6: [0.05, 0.22, 0.15], 12: [0.06, 0.12, 0.3] };
@@ -154,19 +157,15 @@ export function make(L) {
     function shoot(x, y, angle, length, depth) {
       c.save();
       c.translate(x, y); c.rotate(angle);
-      c.strokeStyle = bare ? '#c2b3a6' : '#b69b86'; c.lineWidth = bare ? 2 + depth * depth * 2.6 : 1.4 + depth * depth * 1.4;
+      c.strokeStyle = '#b69b86'; c.lineWidth = 1.4 + depth * depth * 1.4;
       c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -length); c.stroke();
       for (let i = 0; i < 9; i++) {
         const f = .24 + .09 * i, dir = i % 2 ? -1 : 1;
         if (depth) shoot(0, -length * f, dir * (.45 + rand() * .72), length * (.25 + .25 * (1 - f)), depth - 1);
-        else if (bare && i % 3 === 2) continue; // open twigs
-        else if (bare && rand() > .07) {
-          const a = dir * (.4 + rand() * .5), l = length * (.5 - .3 * f);
-          c.lineWidth = 1.7; c.beginPath(); c.moveTo(0, -length * f); c.lineTo(Math.sin(a) * l, -length * f - Math.cos(a) * l); c.stroke();
-        } else { // young oaks hold a few dry leaves all winter
+        else {
           c.save(); c.translate(0, -length * f); c.rotate(dir * (.45 + rand()));
           const shade = 125 + Math.floor(130 * rand()), l = 13 + 17 * rand();
-          c.fillStyle = bare ? 'rgb(' + shade + ',' + (shade * .68 | 0) + ',' + (shade * .42 | 0) + ')' : 'rgb(' + shade + ',' + shade + ',' + shade + ')';
+          c.fillStyle = 'rgb(' + shade + ',' + shade + ',' + shade + ')';
           c.beginPath(); c.moveTo(0, 0);
           c.quadraticCurveTo(-l * .49, -l * .57, 0, -l);
           c.quadraticCurveTo(l * .46, -l * .38, 0, 0); c.fill(); c.restore();
@@ -174,8 +173,91 @@ export function make(L) {
       }
       c.restore();
     }
-    shoot(256, 512, 0, 423, 2);
+    // A bare twig bends at every bud, forks at uneven distances and ends in thin shoots that turn up to the light.
+    function twig(x, y, angle, length, width, depth) {
+      const steps = depth ? 11 : 4, l = length / steps;
+      let side = rand() > .5 ? 1 : -1;
+      for (let i = 0; i < steps; i++) {
+        const f = (i + 1) / steps;
+        angle += (rand() - .5) * .3 - angle * (depth === 2 ? .12 : .07);
+        const u = x + Math.sin(angle) * l, v = y - Math.cos(angle) * l;
+        c.strokeStyle = depth === 2 ? '#c2b3a6' : depth ? '#b8a596' : '#ad9684';
+        c.lineWidth = Mmax(1.5, width * (1 - .75 * f)); c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke();
+        x = u; y = v;
+        if (depth && f > .14 && rand() > .06) { twig(x, y, angle + side * (.55 + .5 * rand()), length * (.24 + .3 * rand()) * (1.15 - .5 * f), width * .42, depth - 1); side = rand() > .2 ? -side : side; }
+        if (depth < 2 && rand() > .93) { // young oaks hold a few dry leaves all winter
+          const shade = 150 + 90 * rand() | 0, m = 15 + 12 * rand();
+          c.save(); c.translate(x, y); c.rotate(angle + (rand() - .5) * 2.6 + PI * .8); c.fillStyle = `rgb(${shade},${shade * .68 | 0},${shade * .42 | 0})`;
+          c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-m * .5, -m * .6, 0, -m); c.quadraticCurveTo(m * .46, -m * .4, 0, 0); c.fill(); c.restore();
+        }
+      }
+    }
+    if (bare) { c.lineCap = 'round'; twig(256, 512, 0, 455, 9, 2); twig(256, 470, -.75, 300, 6, 1); twig(256, 455, .8, 290, 6, 1); }
+    else shoot(256, 512, 0, 423, 2);
     return restCanvas(new THREE.CanvasTexture(canvas));
+  }
+
+  // Leaves of Mongolian and sawtooth oak on the ground, the size of a hand. The disc of the picture is the flat layer of a patch,
+  // its four corners hold one large leaf each for the curled ones.
+  function litterMap() {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const c = canvas.getContext('2d');
+    let seed = 0;
+    const rand = () => hash(++seed, 77);
+    const TONES = [[158, 132, 104], [138, 111, 85], [176, 152, 122], [117, 91, 70], [150, 115, 82], [101, 80, 64]];
+    function leaf(x, y, angle, l, wide, waves, tone, shade) {
+      const edge = [];
+      for (let i = 0; i <= 16; i++) {
+        const f = i / 16, w = wide * l * Math.sin(PI * f ** (waves > 6 ? .9 : 1.35)) ** .8 * (1 + (waves > 6 ? .05 : .17) * Math.sin(f * waves * 2 * PI));
+        edge.push([w, (f - .5) * -l]);
+      }
+      const path = () => { c.beginPath(); c.moveTo(0, l * .5); for (const [w, h] of edge) c.lineTo(w, h); for (const [w, h] of edge.toReversed()) c.lineTo(-w * .92, h); c.closePath(); };
+      c.save(); c.translate(x, y); c.rotate(angle);
+      c.save(); c.translate(shade, shade * 1.2); c.fillStyle = '#2b1d13'; path(); c.fill(); c.restore();
+      const css = k => `rgb(${tone.map(v => Mmin(255, v * k) | 0)})`;
+      const g = c.createLinearGradient(-wide * l, 0, wide * l, 0);
+      g.addColorStop(0, css(1.1)); g.addColorStop(.48, css(.9)); g.addColorStop(.52, css(.78)); g.addColorStop(1, css(1));
+      c.fillStyle = g; path(); c.fill();
+      c.strokeStyle = css(1.32); c.lineWidth = Mmax(.8, l * .025); c.beginPath(); c.moveTo(0, l * .64); c.lineTo(0, -l * .44); c.stroke();
+      c.lineWidth *= .5; c.beginPath();
+      for (let i = 2; i < 10; i++) for (const side of [-1, 1]) { const y = l * (.5 - i * .095), w = wide * l * .75 * Math.sin(PI * i / 10.5); c.moveTo(0, y); c.lineTo(side * w, y - w * .7); }
+      c.stroke(); c.restore();
+    }
+    // Pine needles in pairs, then the leaves: close together in the middle, single ones at the rim.
+    c.strokeStyle = 'rgb(112,80,54)'; c.lineWidth = 1.2;
+    for (let i = 0; i < 160; i++) { const a = rand() * 7, d = 235 * rand() ** .6, x = 256 + Math.cos(a) * d, y = 256 + Math.sin(a) * d, b = rand() * 7; c.beginPath(); for (const t of [b, b + .25]) { c.moveTo(x, y); c.lineTo(x + 13 * Math.cos(t), y + 13 * Math.sin(t)); } c.stroke(); }
+    for (let i = 0; i < 620; i++) {
+      const a = rand() * 2 * PI, d = 240 * rand() ** .72, oak = rand() > .4, l = 15 + 11 * rand(), tone = TONES[Mfloor(rand() * 6)], k = .7 + .4 * rand();
+      leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, rand() * 7, l, oak ? .3 : .17, oak ? 4 : 7, tone.map(v => v * k), 1.4);
+    }
+    [[33, 33], [479, 33], [33, 479], [479, 479]].forEach(([x, y], i) => leaf(x, y, 0, 56, i % 2 ? .19 : .33, i % 2 ? 9 : 5, TONES[i], 0));
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = 'srgb'; map.anisotropy = 4;
+    return restCanvas(map);
+  }
+  // Radius 1 before scaling: an octagon on the ground and 11 leaves of two halves folded at the midrib.
+  function litterGeo() {
+    const o = { p: [], uv: [], colors: [], ix: [] };
+    for (let i = 0; i < 8; i++) { const a = i / 4 * PI, x = Math.cos(a), z = Math.sin(a); o.p.push(x, 0, z); o.uv.push(.5 + x / 2, .5 + z / 2); o.colors.push(1, 1, 1); if (i > 1) o.ix.push(0, i, i - 1); }
+    for (let i = 0; i < 11; i++) {
+      const a = i * 2.4, d = .9 * ((i + .5) / 11) ** .5, x = Math.cos(a) * d, z = Math.sin(a) * d, turn = hash(i, 4) * 7, u = Math.cos(turn), v = Math.sin(turn), j = o.p.length / 3;
+      const l = .03 + .012 * hash(i, 9), curl = .01 + .02 * hash(i, 6), lift = .005 + .008 * hash(i, 7), b = .8 + .4 * hash(i, 2), cx = i & 1 ? .936 : .064, cy = i & 2 ? .936 : .064;
+      for (const [s, t, h] of [[-1, -1, curl], [-1, 1, curl * .5], [0, -1, 0], [0, 1, curl * .6], [1, -1, curl * .7], [1, 1, curl]]) {
+        const e = s * l * .8, f = t * l;
+        o.p.push(x + u * e - v * f, lift + h, z + v * e + u * f); o.uv.push(cx + s * .055, cy + t * .06); o.colors.push(b, b, b);
+      }
+      o.ix.push(j, j + 1, j + 2, j + 2, j + 1, j + 3, j + 2, j + 3, j + 4, j + 4, j + 3, j + 5);
+    }
+    return finish(o.p, o.uv, o.colors, o.ix);
+  }
+  function litterMat() {
+    const map = litterMap(), mat = new THREE.MeshLambertMaterial({ map, alphaTest: map ? .4 : 0, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    // A patch shrinks into the ground before the end of the list, so none appears at once.
+    mat.onBeforeCompile = shader => { shader.vertexShader = shader.vertexShader?.replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed*=1.-smoothstep(${LITTER_FADE.map(v => v.toFixed(1))},distance((modelMatrix*instanceMatrix[3]).xyz,cameraPosition));`); };
+    return mat;
   }
 
   // Weathered granite: a rounded, half buried block. Seoul's hills are massive
@@ -276,6 +358,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       } else if (t === 0) out.push({ t, x, y: y - 0.1, z, yaw, s: [big * (1.1 + 0.4 * k), big, big * (0.9 + 0.3 * r)], col: SHRUB[c] });
       else if (t === 1) out.push({ t, x, y: y - big * 0.21, z, yaw, tilt: (k - 0.5) * 0.6 + steep * 0.3, s: [big * (1 + 0.5 * r), big * (0.55 + 0.25 * k), big * (0.8 + 0.4 * n)], col: ROCK[c], r: ROCK_R });
       else out.push({ t, x, y, z, yaw, s: [big * 1.2, big, big * 1.2], col: TUFT[c], r: TUFT_R });
+      if (cv === 1) out[out.length - 1].wood = true;
       rec[['shrub', 'rock', 'tuft', 'sapling', 'log'][t]]++;
       if (seoul) {
         // Cache only five clearance bits per clump. Expand individual grass
@@ -312,10 +395,12 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     patch.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rgba), 4));
     patch.rotateX(-PI / 2);
     const shade = mk(patch, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 1800, 'hill-contact');
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), PATCHES, 'hill-contact');
+    const litter = mk(litterGeo(), litterMat(), LITTER, 'hill-litter');
+    litter.receiveShadow = true;
     // nothing grows through the quays of the passenger harbours: their ground counts as water
     let quays = null; import('../harbours/ports.js').then(m => { quays = Object.values(m.PORTS).map(p => [...p.at, p.ship ? 110 : 34]); }).catch(() => { quays = []; });
-    let all;
+    let view;
     const api = createStreetProps({
       ...o, geometry: fan(9, false),
       material: leaves,
@@ -328,13 +413,22 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
         return yield* placeGen({ ...ctx, campuses, clear: o.streamer.treeClear, cover, seoul: inSeoul(o, ctx.tx, ctx.tz) });
       }, write: () => {},
       onRebuild: (placed, px, pz) => {
-        let patches = 0;
+        let patches = 0, leaves = 0;
         const H = o.heightAt;
         const tint = o.streamer.mats?.tree1?.color;
         if (tint) {
           api.mesh.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .68);
           tuft.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .32);
         }
+        view.begin();
+        // Pale and thick in winter, half rotted under green trees
+        const age = bare || tint && tint.r > tint.g ? 1 : .62;
+        const strew = (x, z, yaw, big) => {
+          if (leaves >= LITTER || (x - px) ** 2 + (z - pz) ** 2 > LITTER_R ** 2) return;
+          leaves++;
+          const gx = (H(x + 1, z) - H(x - 1, z)) / 2, gz = (H(x, z + 1) - H(x, z - 1)) / 2, u = Math.cos(yaw) * big, v = Math.sin(yaw) * big, up = big / Mhypot(gx, 1, gz), k = age * (.72 + .4 * hash(x * 1.9, z * .8));
+          view.push(6, M4.set(u, -gx * up, v, x, gx * u - gz * v, up, gx * v + gz * u, H(x, z) + .025, -v, -gz * up, u, z, 0, 0, 0, 1), C.setRGB(k, k * (.95 + .08 * hash(z, x * .6)), k * .97), 1.1 * big * (1 + Math.abs(gx) + Math.abs(gz)));
+        };
         const n = [0, 0, 0, 0, 0], dense = !o.isLowSpec(), reach = dense ? 1e9 : 120;
         const fill = it => {
           if (n[it.t] >= MAX[it.t]) return;
@@ -342,19 +436,21 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
           if ((it.x - px) ** 2 + (it.z - pz) ** 2 > reach * reach && it.s[1] < 1.6) return;
           // Knee-high stones and scrub are lost among the trunks from afar.
           if (it.s[1] < (it.t === 1 ? .7 : it.t ? 0 : .95) && (it.x - px) ** 2 + (it.z - pz) ** 2 > 130 ** 2) return;
-          const m = all[it.t], i = n[it.t]++;
+          n[it.t]++;
           Q.setFromAxisAngle(UP, it.yaw); if (it.tilt) Q.multiply(Q2.setFromAxisAngle(AX, it.tilt)); if (it.pitch) Q.multiply(Q2.setFromAxisAngle(AZ, it.pitch));
-          m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
-          m.setColorAt(i, C.setRGB(...(bare && (it.t === 0 || it.t > 1 && it.t < 4) ? (it.t === 2 ? STRAW : TWIG)[Mfloor(it.yaw * 9) % 4] : it.col)));
+          view.push(it.t, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)), C.setRGB(...(bare && (it.t === 0 || it.t > 1 && it.t < 4) ? (it.t === 2 ? STRAW : TWIG)[Mfloor(it.yaw * 9) % 4] : it.col)));
           const { x, z } = it;
-          if (it.t < 3 && patches < shade.instanceMatrix.count && (x-px)**2 + (z-pz)**2 < (it.t === 2 ? 36 : 85)**2) {
+          if (it.t < 3 && patches < PATCHES && (x-px)**2 + (z-pz)**2 < (it.t === 2 ? 36 : 85)**2) {
             const w = it.s[0] * (it.t === 2 ? .82 : 1.03), d = it.s[2];
             const dx = (H(x+w,z) - H(x-w,z)) * .5, dz = (H(x,z+d) - H(x,z-d)) * .5;
-            shade.setMatrixAt(patches++, M4.set(w,0,0,x, dx,1,dz,H(x,z)+.029, 0,0,d,z, 0,0,0,1));
+            patches++;
+            view.push(5, M4.set(w,0,0,x, dx,1,dz,H(x,z)+.029, 0,0,d,z, 0,0,0,1), null, Mhypot(w, d, Math.abs(dx) + Math.abs(dz)));
           }
         };
         for (const it of placed) {
           fill(it);
+          if (it.wood) strew(it.x, it.z, it.yaw * 3, 1.9);
+          if (it.grass) for (let j = 0; j < 4; j++) if (it.grass & (1 << j)) { const [x, z, yaw] = offset(it.x, it.z, it.yaw, j); strew(x, z, yaw * 5, 1.5 + .7 * hash(x, z * 2.1)); }
           if (!dense || !it.grass || (it.x - px) ** 2 + (it.z - pz) ** 2 > 74 ** 2) continue;
           for (let j = 0; j < 5; j++) {
             if (!(it.grass & (1 << j))) continue;
@@ -368,17 +464,14 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
             else if (q < .9) { const h = .16 + .3 * k; fill({ t: 2, x, y, z, yaw, s: [h * 1.45, h, h * 1.45], col: TUFT[c] }); }
           }
         }
-        shade.count = patches;
-        shade.visible = patches > 0;
-        shade.instanceMatrix.needsUpdate = true;
-        if (patches) shade.computeBoundingSphere();
-        all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0; });
+        view.end();
       },
-      onDispose: () => { for (const m of extra) { scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); } },
+      onDispose: () => { view?.dispose(); for (const m of extra) { scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } },
     });
     api.mesh.name = 'hill-shrubs';
-    api.meshes = all = [api.mesh, rock, tuft, sapling, log];
+    api.meshes = [api.mesh, rock, tuft, sapling, log];
+    view = api.mesh.userData.view = onlyInView(scene, [...api.meshes, shade, litter], { [litter.name]: LITTER_FADE[1] });
     return api;
   };
-  return { noise, leafMap, placeSteps, place: o => placeSteps(o), create };
+  return { noise, leafMap, litterMap, placeSteps, place: o => placeSteps(o), create };
 }

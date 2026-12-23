@@ -1,0 +1,19 @@
+{
+  "id": "toll-suwon-singal",
+  "kind": "landmark",
+  "name": "Suwon Singal Toll Gate, Yongin (수원신갈영업소)",
+  "files": [
+    "models/heroes/toll-suwon-singal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.100843,
+    37.268919
+  ],
+  "notes": "Original Blender model of the interchange toll gate. Position, orientation and the 44.5 by 18 m roof outline come from the unnamed building that straddles the entry road of the interchange in the game map (OpenStreetMap contributors, ODbL). That it is the toll gate roof is inferred from this place. Entry and exit have been separate at this interchange since 2010 (read at https://namu.moe/w/%EC%88%98%EC%9B%90%EC%8B%A0%EA%B0%88IC), so only the gate at this roof is modelled. The raised white middle roof with its low ridge, the lower grey strips with a white rim, the frames north of it and the open exit road beside it follow Esri World Imagery, viewed only; that picture lies about 3 m off the map outline. No ground photograph could be viewed, so columns, booths, heights, colours below the roof and sign layout are estimates (est 1, approxDims, approxFacade). Islands stand between the mapped roads, so their spacing differs a little from the picture. Generated via scripts/blender/gen_hero_toll_suwon_singal.py, vertex colours only, no copied imagery or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "eco-suncheonman-nature",
+  "kind": "landmark",
+  "name": "Suncheon Bay Eco Museum (순천만 자연생태관)",
+  "files": [
+    "models/heroes/eco-suncheonman-nature.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.509671,
+    34.885532
+  ],
+  "notes": "Nature and ecology hall at the Suncheon Bay wetland, modelled at real scale. The regional building tiles hold a block of about 59 by 18 m, 16.5 m high, with bevelled ends and two sharp prows towards the access road, and the plan and total height follow that record. That this block is the ecology hall is inferred from its size and place. A paper (https://koreascience.or.kr/article/CFKO200824733174323.pdf) mentions a civic observatory built near the hall but gives no building details; the dome on this roof is therefore an estimate, and the real observatory may stand apart. The shell roof, boarded walls, stone base, glazed prows, entrance side, timber deck and winter reed beds are estimated. No photograph was available for comparison."
+}

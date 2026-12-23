@@ -11,7 +11,7 @@
 //     'market-arcades'), on during the market's evening hours (hour rule as winter-stalls.js)
 //   Which triangle is what comes from its vertex colour and shape, found once per model load in slices of a few ms. Per-vertex data
 //   rides in two new attributes; the model's material is cloned once with the extra shader (one more program, no draw call).
-//   WebGL only: the WebGPU renderer draws the plain model. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+//   Both renderers draw it, the WebGPU one through its general port. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 const NAME = /^lm-near-(mangwon|gwangjang)-street$/;
 // arcade_col of each street (data/gwanghwamun/streets.json) and the stall body and top colours of gen_streets.py stall()
 const ARCADE = { mangwon: 0xd8dcd8, gwangjang: 0xc8cbc4 }, BODY = [0xb8bcc0, 0x9aa0a6, 0xc9cdd1], PLATE = 0x6b6e72, UNDER = [204, 219, 224], LAMP = 0xfff2d8;

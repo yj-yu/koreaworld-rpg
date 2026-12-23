@@ -2,13 +2,18 @@
   "id": "lake-ilsan-goyang",
   "kind": "landmark",
   "name": "Wolpajeong pavilion, Ilsan Lake Park (일산호수공원 월파정)",
-  "files": ["models/heroes/lake-ilsan-goyang.glb"],
+  "files": [
+    "models/heroes/lake-ilsan-goyang.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.762456, 37.658805],
-  "notes": "Original Blender model of the octagonal two-storey pavilion on Dalmaji island. Position and the octagon of about 12 m from the mapped outline on the island (OpenStreetMap contributors via Overture Maps, ODbL). The pavilion was not compared with photographs. Heights, column spacing, balcony, roof curve, paint colours and lamps are estimates in the manner of Korean timber pavilions (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_lake_ilsan_goyang.py with vertex-coloured finishes, no copied imagery or logos."
+  "origin": [
+    126.762552,
+    37.658796
+  ],
+  "notes": "Original Blender model of the octagonal pavilion on Dalmaji island. The form follows a Korea Tourism Organization photo of the park (tong.visitkorea.or.kr 3553096, viewed only): stone posts, a wide raised deck with a red skirt and railing, eight red columns with painted brackets, one broad tiled roof and a white finial with a rod. That the photo shows this pavilion follows from its shape and the satellite picture (Esri World Imagery, viewed only), which gives the roof width of about 13 m, the stair on the west and a place about 8 m east of the earlier one; the map has a plain square there (OpenStreetMap contributors via Overture Maps, ODbL). Heights, the painted parts, which are plain colour blocks without a copied pattern, and the lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_lake_ilsan_goyang.py with vertex colours, no copied imagery or logos."
 }

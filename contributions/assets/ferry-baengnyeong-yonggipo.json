@@ -1,0 +1,19 @@
+{
+  "id": "ferry-baengnyeong-yonggipo",
+  "kind": "landmark",
+  "name": "Baengnyeongdo Yonggipo Ferry Pier (백령도 용기포항 여객선선착장)",
+  "files": [
+    "models/heroes/ferry-baengnyeong-yonggipo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    124.73786,
+    37.95539
+  ],
+  "notes": "Original Blender model. The present terminal opened with the new port in 2012: one basement and two upper floors, 1,664 m2 in all, with a 460 m berth (https://m.go.seoul.co.kr/news/2012/06/14/20120614015013). It stands on the 57 x 19 m building of the regional map data at the new port, which has no name there; the match rests on the size and the harbour road. No description of the facade was found. The split into a two storey hall and a low wing with a roof terrace, the tilted roof, stone, colours, canopy, covered way and lights are estimates (est 1, approxDims, approxFacade). The sign gives only the public name. Generated via scripts/blender/gen_hero_ferry_baengnyeong_yonggipo.py, no copied imagery or logos."
+}

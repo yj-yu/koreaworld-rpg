@@ -1,9 +1,10 @@
 """Seongnam City Hall. Run build-bespoke.mjs seongnam-city-hall.
 
 Metres, +X east, Blender -Y toward the south plaza. A long faceted glass body
-on piers, two triangular louvred sunscreens on the south face, the raised
-council building in front of it and the tall steel portal between them.
-Bays, fold lines, louvres, piers, portal section and rooftop are estimates.
+on piers, cut on the skew by a glass-roofed atrium. Louvred wings fly out over
+the raised council block, which ends in a leaning blue glass hall. The roof
+follows a satellite picture. Bays, fold lines, piers, posts, heights of the
+council block and the north hall, and lights are estimates.
 """
 from pathlib import Path
 from random import Random
@@ -69,7 +70,7 @@ def body(low, high, z0, z1, cols, rows, lit, soffit='c3c7c6', lip=.7):
     trim.face('b9bdbd', [(*p, z1) for p in reversed(grow)])
     for bay in bays(grow):
         bay.panel(trim, WHITE, 0, bay.width, z1, z1+1.4)
-    trim.face('a3a6a4', [(*p, z1+.7) for p in grow])
+    trim.face('e2e4e3', [(*p, z1+.7) for p in grow])
     inner = [(x+(-.7 if x > cx else .7), y+(-.7 if y > cy else .7)) for x, y in grow]
     for k in range(n):
         j = (k+1) % n
@@ -113,9 +114,45 @@ def lobby(plan, z, module, doors=()):
                 bay.panel(trim, 'd3d7d6', u+2*i+1.7, .07, .9, 2, .42)
 
 
+ROOF = [(-86, -7.4), (82.7, -7.8), (85.6, 8), (85.6, 29.4), (-84, 30), (-86.6, 11)]
+SLOT = [(-23, -7.6), (3, -7.6), (20, 29.4), (-5, 29.6)]
+FLAT = TOP-.5
+
+
+def kerb(plan, color=WHITE, w=.45, z=FLAT, h=.6):
+    """Low upstand around a roof opening."""
+    for p, q in zip(plan, plan[1:]+plan[:1]):
+        p, q = Vector(p), Vector(q)
+        u = (q-p).normalized()
+        v = Vector((u.y, -u.x))*w
+        solid(trim, color, [tuple(t) for t in (p-u*w+v, q+u*w+v, q+u*w, p-u*w)], z, z+h)
+
+
+def well(plan, z=FLAT, fans=0):
+    """Sunk plant court. The dark floor reads as depth from the air."""
+    trim.face('3a3f42', [(*p, z+.03) for p in plan])
+    kerb(plan, 'eceded', .35, z)
+    x0, x1 = min(p[0] for p in plan), max(p[0] for p in plan)
+    y0, y1 = min(p[1] for p in plan), max(p[1] for p in plan)
+    for i in range(fans):
+        x = x0+2+i*2.9
+        trim.box('b3a996', x, (y0+y1)/2+1.6, 2.1, 2.6, z+.03, z+.5)
+        trim.box('8d8678', x, (y0+y1)/2-1.7, 2.1, 2.6, z+.03, z+.5)
+
+
+def rooflight(x0, x1, y0, y1):
+    solid(trim, SILVER, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], FLAT, FLAT+.45)
+    n = round((x1-x0)/2)
+    for i in range(n):
+        u, v = x0+(x1-x0)*i/n, x0+(x1-x0)*(i+1)/n
+        (lamp if i % 4 == 1 else glass).face('9fb3b0', [(u+.08, y0+.2, FLAT+.48), (v-.08, y0+.2, FLAT+.48),
+                                                       (v-.08, y1-.2, FLAT+.48), (u+.08, y1-.2, FLAT+.48)])
+
+
 def main_hall():
-    low, high = rect(0, 10.8, 157, 32.6), rect(0, 10.8, 171, 37.2)
-    waist = [(x*1.0+(5 if x > 0 else -5), y) for x, y in rect(0, 10.8, 157, 35.4)]
+    low = rect(0, 10.8, 157, 32.6)
+    high = [(-85.3, -6.7), (82.1, -7), (85, 28.8), (-83.6, 29.3)]
+    waist = [(x*1.0+(5 if x > 0 else -5), y) for x, y in rect(0, 10.8, 157, 34.2)]
     # Two facets per side meet at a fold above the fifth floor.
     fold = LOBBY+3*4.2
     for (p, q, z0, z1, rows) in ((low, waist, LOBBY, fold, 3), (waist, high, fold, EAVE, 4)):
@@ -128,29 +165,48 @@ def main_hall():
     for y in (0, 6, 12, 18):
         for i in range(12):
             lamp.box('dfe0d2', -66+i*12, -3.2+y*1.55, 4, .3, LOBBY-.08, LOBBY-.02)
-    grow = rect(0, 10.8, 173.4, 39.6)
-    trim.face('b9bdbd', [(*p, EAVE) for p in reversed(grow)])
-    solid(trim, WHITE, grow, EAVE, TOP-.5)
-    for x0, x1 in ((-84.5, -6), (6, 84.5)):
-        solid(trim, '9da2a1', rect((x0+x1)/2, 10.8, x1-x0, 36), TOP-.5, TOP-.3)
-    # Rooflights over the garden atria, and screened plant.
-    for x, w in ((-48, 40), (0, 26), (48, 40)):
-        x0, x1, n = x-w/2, x+w/2, round(w/3.2)
-        solid(trim, SILVER, rect(x, 10.8, w, 11), TOP-.5, TOP+.2)
-        for i in range(n):
-            u, v = x0+w*i/n, x0+w*(i+1)/n
-            mat = lamp if i % 4 == 1 else glass
-            mat.face(['7fa0aa']*2+['a3bcc2']*2, [(u, 5.5, TOP+.2), (v, 5.5, TOP+.2), (v, 10.8, TOP+2), (u, 10.8, TOP+2)])
-            mat.face(['6f919d']*2+['8fadb5']*2, [(v, 16.1, TOP+.2), (u, 16.1, TOP+.2), (u, 10.8, TOP+2), (v, 10.8, TOP+2)])
-            beam((u, 5.45, TOP+.25), (u, 10.8, TOP+2.05), .12)
-            beam((u, 16.15, TOP+.25), (u, 10.8, TOP+2.05), .12)
-        for u, s in ((x0, -1), (x1, 1)):
-            tri = [(u, 5.5, TOP+.2), (u, 16.1, TOP+.2), (u, 10.8, TOP+2)]
-            glass.face('7192a0', tri[::s])
-    for x in (-20.5, 20.5):
-        solid(trim, '8f979a', rect(x, 14, 11, 12), TOP-.4, TOP+1.7)
-        for k in range(4):
-            trim.box('757e82', x, 14, 11.2, 12.2, TOP+.05+.4*k, TOP+.17+.4*k)
+    for part in ((0, 1, 2, 5), (5, 2, 3, 4)):
+        solid(trim, 'dfe1df', [ROOF[i] for i in part], EAVE, FLAT, bottom=True)
+    inner = [(x*.995, 10.8+(y-10.8)*.975) for x, y in ROOF]
+    kerb(inner)
+    # Weathered and newer roof fields.
+    for color, x0, x1, y0, y1 in (('cdc7b8', 21, 53, -3, 26), ('d9dfe2', 53.5, 83, -5, 27),
+                                  ('c6c6c0', -67, -49.5, 17, 27), ('d8d1c0', -67, -49.5, -5, 3)):
+        trim.face(color, [(x0, y0, FLAT+.015), (x1, y0, FLAT+.015), (x1, y1, FLAT+.015), (x0, y1, FLAT+.015)])
+    well([(-48.5, 16), (-17, 16), (-13, 24.5), (-48.5, 24.5)], fans=10)
+    well([(-48.5, -3), (-25, -3), (-21.5, 5.4), (-48.5, 5.4)], fans=7)
+    rooflight(-65, -50, 7.5, 13.8)
+    rooflight(40.5, 64, 7.5, 13.8)
+    for x0, x1 in ((-73.5, -66), (-48.5, -41.5), (15.5, 20.5), (33, 39.5), (65, 69.5)):
+        solid(trim, 'b9bcb9', [(x0, 7.5), (x1, 7.5), (x1, 13.8), (x0, 13.8)], FLAT, FLAT+.5)
+        trim.box('5d6265', (x0+x1)/2, 9.2, x1-x0-1.2, 2, FLAT+.5, FLAT+.9)
+        trim.box('8d9294', (x0+x1)/2, 12, x1-x0-2, 2, FLAT+.5, FLAT+1.1)
+    trim.box('aeb1ae', -28.5, 11.5, 6, 3, FLAT, FLAT+1.2)
+    # Glass roof of the atrium that cuts across the hall on the skew.
+    a, b, c, d = map(Vector, SLOT)
+    z = FLAT+.05
+    for j in range(13):
+        p, q = lerp(a, d, j/13), lerp(b, c, j/13)
+        r, t = lerp(b, c, (j+1)/13), lerp(a, d, (j+1)/13)
+        for i in range(5):
+            mat = lamp if (i+j*2) % 9 == 4 else glass
+            quad = [lerp(p, q, i/5), lerp(p, q, (i+1)/5), lerp(t, r, (i+1)/5), lerp(t, r, i/5)]
+            mat.face(['8fa9a4', '9ab2ac', '86a19d'][(i*2+j) % 3], [(v.x, v.y, z) for v in quad])
+        if j:
+            v = Vector((0, .1))
+            trim.face('b9c4c0', [(w.x, w.y, z+.04) for w in (p-v, q-v, q+v, p+v)])
+    for i in range(1, 5):
+        p, q = lerp(a, b, i/5), lerp(d, c, i/5)
+        v = Vector((.09, 0))
+        trim.face('b9c4c0', [(w.x, w.y, z+.04) for w in (p-v, p+v, q+v, q-v)])
+    for p, q, s in ((a, d, -1), (b, c, 1)):
+        o = Vector((s*1.1, 0))
+        edge = [p, p+o, q+o, q] if s > 0 else [p+o, p, q, q+o]
+        solid(trim, WHITE, [tuple(v) for v in edge], FLAT, FLAT+.7)
+        # The same line runs down both glazed fronts.
+        for m, y0, y1, y2 in ((p, -5.8, -6.6, -7.3), (q, 27.4, 28.2, 29.6)):
+            beam((m.x, y0, LOBBY), (m.x, y1, fold), .7)
+            beam((m.x, y1, fold), (m.x, y2, EAVE), .7)
     lobby(rect(0, 11, 140, 25), LOBBY, 3.9, ((54, 6), (70, 5), (84, 6)))
     for i in range(3):
         trim.box(['b5b3ad', 'a5a39d'][i % 2], 6, -4-.2*i, 52+.8*i, 5+.4*i, BASE, .24-.12*i)
@@ -162,82 +218,92 @@ def main_hall():
 
 
 def sunscreens():
-    """Two louvred triangles rise from the centre of the south face to its ends."""
-    for s in (-1, 1):
-        a, b, c = Vector((s*3, -13.8, LOBBY+1.8)), Vector((s*3, -12.6, 32.5)), Vector((s*86.4, -9.9, EAVE-.4))
-        for p, q in ((a, b), (b, c), (a, c)):
-            beam(p, q, .85)
-        n = 24
-        # Slats stay level. Each one ends on the rising lower edge.
-        for i in range(1, n+4):
-            z = a.z+(c.z-a.z)*i/(n+4)
-            low = lerp(a, c, (z-a.z)/(c.z-a.z))
-            up = lerp(a, b, (z-a.z)/(b.z-a.z)) if z < b.z else lerp(b, c, (z-b.z)/(c.z-b.z))
-            p, q = (low, up) if s < 0 else (up, low)
-            if (q-p).length < 1.5:
+    """Louvred wings fly out from the south eave, with a solid band between."""
+    hi, lo = EAVE+.3, EAVE-1.2
+    west = [Vector((-86, -7.6, hi)), Vector((-23, -7.8, hi)), Vector((-41, -21, lo))]
+    east = [Vector((3, -7.8, hi)), Vector((82.7, -8, hi)), Vector((-16, -20.6, lo))]
+    band = [west[2], east[2], east[0], west[1]]
+    for dz, color in ((0, 'd3cfc5'), (-.7, 'b9b9b4')):
+        face = [(v.x, v.y, v.z+dz) for v in band]
+        trim.face(color, face if not dz else face[::-1])
+    for a, b, c in (west, east):
+        for p, q in ((a, b), (b, c), (c, a)):
+            beam(p, q, .6)
+        for t in (.36, .68):
+            beam(lerp(a, c, t), lerp(b, c, t), .26)
+        # Photovoltaic slats run out from the building.
+        x0, x1 = min(a.x, c.x), max(b.x, c.x)
+        n = int((x1-x0)/1.75)
+        for i in range(1, n):
+            x = x0+(x1-x0)*i/n
+            cut = []
+            for p, q in ((a, b), (b, c), (c, a)):
+                if (p.x-x)*(q.x-x) < 0:
+                    cut.append(lerp(p, q, (x-p.x)/(q.x-p.x)))
+            if len(cut) < 2:
                 continue
-            # Photovoltaic slat, tilted to the sun, with a pale lower lip.
-            t, o = Vector((0, .62, .34)), Vector((0, 0, -.13))
-            glass.face(['2f4560']*2+['41597a']*2, [tuple(v) for v in (p, q, q+t, p+t)])
-            trim.face('cfd3d3', [tuple(v) for v in (p+o, q+o, q, p)])
-            trim.face('7e878b', [tuple(v) for v in (p+t, q+t, q+o, p+o)])
-        for i in range(1, 9):
-            t = i/9
-            p, q = lerp(a, c, t), lerp(b, c, t)
-            beam(p+Vector((0, .5, 0)), q+Vector((0, .5, 0)), .28, SILVER)
-            for v in (p, q):
-                if i % 2:
-                    beam(v, (v.x, -7.2, v.z), .22, SILVER)
+            near, far = sorted(cut, key=lambda v: -v.y)
+            if near.y-far.y < .8:
+                continue
+            w, h = Vector((.62, 0, .2)), Vector((0, 0, .1))
+            top = [far+h, far+w+h, near+w+h, near+h]
+            trim.face('e3e5e3', [tuple(v) for v in top])
+            glass.face('41566f', [tuple(v-h*.5) for v in reversed(top)])
+    beam(band[0], band[1], .7)
+    # Two steel posts, as tall as the main building, hold the outer edge.
+    for v in (west[2], east[2]):
+        beam((v.x+1, v.y+2, BASE), (v.x+1, v.y+2, lo), 1.1)
 
 
 def council():
-    """The council building is raised one storey and cantilevers to the plaza."""
-    low = [(-57, -48.5), (-44, -52.5), (-23, -53), (-22.8, -24), (-57, -24)]
-    high = [(-61.5, -50), (-45, -55), (-19.4, -55.4), (-19.2, -21), (-61.6, -21)]
+    """Raised council block, with a leaning glass hall on its plaza side."""
+    low = [(-53, -45), (-38.5, -50), (-14, -50.5), (-14, -23), (-53, -23)]
+    high = [(-56, -46.6), (-39.3, -52), (-14.7, -52.4), (-14.7, -23), (-56, -23)]
     body(low, high, 6.6, 27, (5, 7, 10, 12, 7), 5, .24)
     for bay in bays(low):
         bay.panel(trim, WHITE, 0, bay.width, 6.55, 7.2, .3)
-    lobby([(-52, -42), (-27, -42), (-27, -26), (-52, -26)], 6.6, 3.2, ((7, 5),))
-    for x, y in ((-54, -46), (-42, -49.5), (-27, -50), (-26, -36), (-55, -34)):
+    lobby([(-48, -42), (-27, -42), (-27, -26), (-48, -26)], 6.6, 3.2, ((7, 5),))
+    for x, y in ((-50, -43), (-38, -47), (-24, -47.5), (-50, -30)):
         beam((x, y, BASE), (x, y, 6.62), 1.1, 'd5d7d5')
-    # Glazed drum of the chamber breaks through the roof.
-    ring = [(-40+9*c, -37+9*s) for c, s in
-            ((1, 0), (.81, .59), (.31, .95), (-.31, .95), (-.81, .59), (-1, 0), (-.81, -.59), (-.31, -.95), (.31, -.95), (.81, -.59))]
-    for bay in bays(ring):
-        curtain([bay.at(0, 27.6), bay.at(bay.width, 27.6), bay.at(bay.width, 30.4), bay.at(0, 30.4)], 3, 1, .3, .15)
-    solid(trim, WHITE, [(-40+(x+40)*1.06, -37+(y+37)*1.06) for x, y in ring], 30.4, 31, bottom=True)
+    top = 27.7
+    # Paving joints and the sunk court on the white roof.
+    for x in range(-52, -15, 5):
+        trim.face('c9cccb', [(x, -45.5, top+.02), (x+.12, -45.5, top+.02), (x+.12, -24, top+.02), (x, -24, top+.02)])
+    for y in range(-44, -24, 5):
+        trim.face('c9cccb', [(-55.5, y, top+.02), (-15.5, y, top+.02), (-15.5, y+.12, top+.02), (-55.5, y+.12, top+.02)])
+    well([(-42, -39), (-20, -39), (-20, -31), (-42, -31)], top+.03)
+    for x in (-39.8, -31.6, -23.6):
+        trim.box(WHITE, x, -35, .4, 8, top, top+.5)
+    trim.box('aeb1b0', -36, -41, 6.5, 1.8, top, top+.7)
+    # Blue glass slope from the council roof down to the plaza.
+    x0, x1, z0, z1 = -14, 6.5, 4.6, 28.2
+    blue = ['3f6f8f', '467797', '3b6885', '4c7d9b']
+    a, b = (x1, -49), (x1, -23)
+    c, d = (x0, -23), (x0, -52.4)
+    curtain([(*a, z0), (*b, z0), (*c, z1), (*d, z1)], 16, 7, .12, .14, blue)
+    curtain([(*d, BASE), (*a, BASE), (*a, z0), (*d, z1)], 9, 6, .2, .14, blue)
+    curtain([(*b, BASE), (*c, BASE), (*c, z1), (*b, z0)], 9, 6, .2, .14, blue)
+    solid(trim, WHITE, [(x0-.7, -52.9), (x0+.5, -52.9), (x0+.5, -22.6), (x0-.7, -22.6)], 26, 29, bottom=True)
+    beam((x0, -52.7, z1+.2), (x1, -49.2, z0+.1), .5)
+    beam((x0, -22.8, z1+.2), (x1, -22.8, z0+.1), .5)
+    # Low glazed entrance strip along the foot of the slope.
+    strip = [(x1, -48.5), (11.4, -48.5), (11.4, -23), (x1, -23)]
+    solid(trim, '7b7e7d', strip, BASE, .2)
+    for bay in bays(strip)[:3]:
+        curtain([bay.at(0, .2), bay.at(bay.width, .2), bay.at(bay.width, 4.2), bay.at(0, 4.2)],
+                max(2, round(bay.width/3)), 1, .5, .2)
+    solid(trim, 'cbc6ba', [(x1, -49.2), (12, -49.2), (12, -22.4), (x1, -22.4)], 4.2, 4.7, bottom=True)
     # Two glazed bridges to the main building.
-    for x, z in ((-53, 13), (-28, 17.2)):
-        solid(trim, SILVER, rect(x, -14.5, 5, 13.4), z-.4, z, bottom=True)
-        solid(glass, '6b8f9d', rect(x, -14.5, 4.6, 13.4), z, z+3)
-        trim.box(WHITE, x, -14.5, 5, 13.4, z+3, z+3.4)
+    for x, z in ((-50, 13), (-28, 17.2)):
+        solid(trim, SILVER, rect(x, -14.5, 5, 17.4), z-.4, z, bottom=True)
+        solid(glass, '6b8f9d', rect(x, -14.5, 4.6, 17.4), z, z+3)
+        trim.box(WHITE, x, -14.5, 5, 17.4, z+3, z+3.4)
         for k in range(5):
-            trim.box(WHITE, x, -20.4+k*3, 4.8, .14, z, z+3)
+            trim.box(WHITE, x, -21+k*3.2, 4.8, .14, z, z+3)
 
 
-def portal():
-    """Steel bar as tall as the main building, linking it to the council."""
-    x, z = -14.6, 38.6
-    for p, q in (((x, -54, BASE), (x, -54, z)), ((x, -54.75, z), (x, -8, z)), ((x, -30, BASE), (x, -30, z))):
-        beam(p, q, 1.5)
-    for k in range(1, 12):
-        y = -54+k*4
-        if y != -30:
-            beam((x, y, z), (x, y, z-3), .26, SILVER)
-    beam((x, -54, z-3), (x, -8, z-3), .7)
-    for k in range(6):
-        beam((x, -54, 9+5*k), (x, -30, 9+5*k), .34, SILVER)
-
-
-def forecourt():
-    # Low glazed pavilion east of the council and the hall on the north side.
-    plan = rect(1.8, -37.6, 14.5, 34)
-    solid(trim, '7b7e7d', plan, BASE, .2)
-    for bay in bays(plan):
-        curtain([bay.at(0, .2), bay.at(bay.width, .2), bay.at(bay.width, 4.6), bay.at(0, 4.6)], max(4, round(bay.width/3)), 1, .5, .2)
-    solid(trim, WHITE, rect(1.8, -37.6, 16.4, 36), 4.6, 5.1, bottom=True)
-    trim.box('6f8250', 1.8, -37.6, 14.6, 34, 5.1, 5.24)
-    north = rect(39.8, 46.6, 34.8, 34)
+def north_hall():
+    north = [(22.4, 29.6), (56, 29.6), (56, 50), (51.5, 63.6), (22.4, 63.6)]
     solid(trim, STONE, north, BASE, 16)
     for k, bay in enumerate(bays(north)):
         n = round(bay.width/4.2)
@@ -246,8 +312,10 @@ def forecourt():
             bay.panel(lamp if rng.random() < .3 else glass, '58727e', i*bay.width/n+.6, bay.width/n-1.2, 9.6, 12, .09)
         bay.panel(trim, WHITE, 0, bay.width, 15.2, 16, .2)
         bay.panel(glass if k else trim, '4f6975', 2, bay.width-4, .6, 4.2, .08)
-    for x in (30, 40, 50):
-        trim.box('878f92', x, 48, 6, 9, 16, 17.6)
+    trim.face('dfe3e4', [(*p, 16.02) for p in north])
+    kerb([(x+(.5 if x < 40 else -.5), y+(.5 if y < 40 else -.5)) for x, y in north], z=16)
+    for y in (39, 50.5):
+        trim.face('b7bfc3', [(23, y, 16.04), (55.4, y, 16.04), (55.4, y+.15, 16.04), (23, y+.15, 16.04)])
 
 
 def build():
@@ -259,8 +327,7 @@ def build():
     main_hall()
     sunscreens()
     council()
-    portal()
-    forecourt()
+    north_hall()
     for finish in (glass, trim, lamp):
         finish.build()
 

@@ -68,7 +68,7 @@ export function initState(B) {
 const cpiYoY = st => (st.cpi / st.hist[(st.week) % 52] - 1) * 100;
 
 // One simulated week. `pol` is the policy in force this week, `seed` keys the shared random shocks.
-export function step(B, st, pol, seed = 'seoul') {
+export function step(B, st, pol, seed = 'seoul', stress = null) {
   const P = PARAM, G = B.gus.length, S = B.sectors.length, GS = G * S, wk = st.week, dt = 1 / 52, sepW = P.sepMonth * 12 * dt;
   const prev = { E: Float64Array.from(st.E), p: Float64Array.from(st.p), w: Float64Array.from(st.w), cpi: st.cpi, O: Float64Array.from(st.O), Rres: Float64Array.from(st.Rres), Rcom: Float64Array.from(st.Rcom), U: st.U, rate: st.rate };
   // Policy: base rate (fixed or Taylor rule) and minimum wage pass through
@@ -98,9 +98,12 @@ export function step(B, st, pol, seed = 'seoul') {
   for (let g = 0; g < G; g++) for (let s = 0; s < S; s++) {
     const i = g * S + s, h = B.hhShare[i], px = st.p[s] / st.cpi * (B.shopSector[s] ? vatF : 1);
     st.shock[i] = P.shockRho * st.shock[i] + P.shockSigma * gauss(seed, wk, g, s);
-    const hh = h * Math.pow(yReal, P.demandElasticity) * rateF * Math.pow(px, -P.priceElasticity);
+    let hh = h * Math.pow(yReal, P.demandElasticity) * rateF * Math.pow(px, -P.priceElasticity);
+    if (stress) hh *= 1 - stress.consumption;
     const wf = pol.wfh && B.commuteIn && (s === B.foodS || s === B.tradeS) ? 1 - pol.wfh * 0.35 * (B.commuteIn[g] - B.commuteAvg) * 2 : 1;
     real[i] = Math.max(0.05, (hh + (1 - h) * (1 - 0.5 * P.rateDemand * dr)) * wf * (1 + st.shock[i] + st.agg + (rg ? rg[g] : 0)));
+    // Temporary experiment only. Apply before trade so destination demand flows to producers.
+    if (stress && s === stress.sector) real[i] *= 1 - stress.drop;
   }
   // Inter-regional trade (national base only): a tradable sector in region g sells to every region h by trade[g][h]
   if (B.trade) {

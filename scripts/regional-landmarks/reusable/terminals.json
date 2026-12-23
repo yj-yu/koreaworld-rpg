@@ -785,63 +785,6 @@
     },
     {
       "category": "terminal",
-      "variant": "city",
-      "hero": {
-        "id": "terminal-jeonju",
-        "name": "전주 고속버스터미널",
-        "gu": "전북 전주시",
-        "lat": 35.8351,
-        "lon": 127.1292,
-        "h": 11.5,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 32.44,
-      "meta": {
-        "id": "terminal-jeonju",
-        "r": 26,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-terminal-city.glb",
-        "ry": -0.28,
-        "scale": 1,
-        "coll": [
-          [
-            -16.75,
-            16.75,
-            -2.2,
-            6.68,
-            11.5
-          ],
-          [
-            8.2,
-            15.4,
-            9.4,
-            9.9,
-            3.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.8351,
-        127.1292,
-        25,
-        "버스터미널 전주 고속버스터미널"
-      ],
-      "i18n": {
-        "전주 고속버스터미널": "Jeonju Express Bus Terminal",
-        "전북 전주시": "Jeonju, Jeonbuk"
-      }
-    },
-    {
-      "category": "terminal",
       "variant": "town",
       "hero": {
         "id": "terminal-suncheon",
@@ -1066,63 +1009,6 @@
       "i18n": {
         "창원 종합버스터미널": "Changwon Bus Terminal",
         "경남 창원시": "Changwon, Gyeongnam"
-      }
-    },
-    {
-      "category": "terminal",
-      "variant": "town",
-      "hero": {
-        "id": "terminal-jeju",
-        "name": "제주 시외버스터미널",
-        "gu": "제주 제주시",
-        "lat": 33.4996,
-        "lon": 126.5147,
-        "h": 8.84,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 54.67,
-      "meta": {
-        "id": "terminal-jeju",
-        "r": 22,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-terminal-town.glb",
-        "ry": 3.02,
-        "scale": 1.04,
-        "coll": [
-          [
-            -12.58,
-            12.58,
-            -1.82,
-            5.25,
-            8.84
-          ],
-          [
-            -13.83,
-            -8.42,
-            7.9,
-            8.37,
-            3.22
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.4996,
-        126.5147,
-        25,
-        "버스터미널 제주 시외버스터미널"
-      ],
-      "i18n": {
-        "제주 시외버스터미널": "Jeju Intercity Bus Terminal",
-        "제주 제주시": "Jeju City, Jeju"
       }
     }
   ]

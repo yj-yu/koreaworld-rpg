@@ -1,0 +1,19 @@
+{
+  "id": "rest-gapyeong",
+  "kind": "landmark",
+  "name": "Gapyeong Service Area (가평휴게소)",
+  "files": [
+    "models/heroes/rest-gapyeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.546741,
+    37.701939
+  ],
+  "notes": "Original Blender model. Position from the mapped building (OpenStreetMap contributors, ODbL). Plan and roofs follow the satellite picture (Esri World Imagery, viewed only): two green roof decks with white rails in the north, pale panels with a barrel vault in the south, a white flat strip along the front, a low grey hall and a skewed kiosk at the south end. The side of the shops, storey rhythm, cladding, doors, blank sign panels, furniture and all heights (judged from shadow lengths) are estimates. Generated via scripts/blender/gen_hero_rest_gapyeong.py and rest_area_kit.py with vertex-coloured finishes, no copied imagery, logos or shop brands."
+}

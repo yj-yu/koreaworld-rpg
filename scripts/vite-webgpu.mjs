@@ -35,8 +35,9 @@ const EDITS = {
   // The shell pool writes GL buffers. The cluster store answers the same calls on WebGPU. It returns
   // null on the WebGL 2 backend, where the game uses its path with one mesh per material and tile.
   'src/streamer.js': [["import { createShellPool, SMALL, planes } from './shell-pool.js';", "import { SMALL, planes } from './shell-pool.js'; import { createClusterPool as createShellPool } from './webgpu/cull/pool.js';"],
-    // Boulevard trees are drawn from their own instances, with or without the cluster store.
-    ["if (!shell || !bvFn ||", "if (!bvFn ||"]],
+    // Trees are drawn from their own instances, with or without the cluster store. One mesh per tile would keep the
+    // crown it was made with, while street-trees.js gives the shared ones another crown and another picture.
+    ["if (!shell || !bvFn ||", "if (!bvFn ||"], ["if (shell) {\n            const crown = near", "{\n            const crown = near"]],
 };
 
 export const THREE_EDITS = [

@@ -105,7 +105,7 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
     float near=1.-S(.25,.5,coarse);
     b=near*(surfaceRead(tRoadAge,p*turn+.37,dx*turn,dy*turn).b-.502);
     // Damp and oil-soaked ground with a ragged edge.
-    if(coarse<.45)damp=S(.10,.17,.502-surfaceRead(tRoadAge,p/17.3+.61,dx/17.3,dy/17.3).b+.25*b)*near;
+    damp=S(.10,.17,.35*b-wide.b+.502)*near;
   }
   // Something was spilled or a pipe leaked: a few metres of dark ground with a torn outline.
   if(coarse<1.){
@@ -199,9 +199,11 @@ vec2 pavers(vec2 p,float kind,vec2 f){
 }
 // Pigment lost from a painted shape, 0 to .8. The photograph decides where the stone shows through.
 float paintLoss(vec2 uv,vec2 dx,vec2 dy,float wear){
+  // Broad wear decides where the film is thin. There it breaks into specks the size of the stones, not into blots.
   vec3 z=surfaceRead(tRoadAge,uv+.37,dx,dy).rgb-.502,w=z;
-  if(uTrace>.5)w=surfaceRead(tRoadAge,uv*2.6,dx*2.6,dy*2.6).rgb-.502;
-  return clamp(wear+.68*S(.06,.27,z.b*.7-z.r*.5-w.r*.55+w.b*.5),0.,.8);
+  if(uTrace>.5)w=surfaceRead(tRoadAge,uv*vec2(11.,9.),dx*vec2(11.,9.),dy*vec2(11.,9.)).rgb-.502;
+  float thin=z.b*.8-z.r*.6,speck=w.b*.9-w.r*.7;
+  return clamp(wear+.1*S(-.15,.3,thin)+.66*S(.05,.34,thin*.9+speck),0.,.8);
 }
 // Tyres rub a crossing thin in two tracks per lane. The film goes from the tops of the stones first, so it
 // breaks into fine specks and streaks along the road, with few whole chips.
@@ -340,9 +342,10 @@ SurfaceSample groundScan(vec2 tile,vec2 uv,vec2 dx,vec2 dy,vec2 viewSlope,float 
     // Sample within the wrapped 32 px guard band at all mip levels.
     vec2 a=vec2(3./2048.,0.);
     vec2 gx=dx*.46875, gy=dy*.46875;
-    vec2 sx=reliefSlopes(p+a,gx,gy)-reliefSlopes(p-a,gx,gy);
-    vec2 sy=reliefSlopes(p+a.yx,gx,gy)-reliefSlopes(p-a.yx,gx,gy);
-    h=clamp((sx.x+sy.y)*1.35,-.76,.76)*nearField;
+    // Three reads around the point tell how hollow it is as well as four did.
+    vec2 b=vec2(-.5,.8660254)*a.x;
+    vec2 s0=reliefSlopes(p+a,gx,gy),s1=reliefSlopes(p+b,gx,gy),s2=reliefSlopes(p+vec2(b.x,-b.y),gx,gy);
+    h=clamp((s0.x-.5*(s1.x+s2.x)+.8660254*(s1.y-s2.y))*1.8,-.76,.76)*nearField;
     // Bound the lateral offset even on the horizon.
     uv+=viewSlope*(scale*h/960.);
   }

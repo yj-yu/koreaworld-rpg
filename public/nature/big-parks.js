@@ -4,10 +4,14 @@
 //   wells, the metasequoia path sign. Olympic Park: the log palisade below the wall of Mongchontoseong, the lone tree on its lawn (나홀로나무), the
 //   thatched hut on the wildflower hill (들꽃마루). Seoul Forest: the sika deer run with its fence and feed machine. Seonyudo: the garden of ivy grown
 //   concrete columns. Name stones at park entrances and shade huts on Noeul Park.
+//   Boramae Park: the air park with eight retired aircraft (C-123K, F-4D, F-86F, F-5B, T-33A, T-37C, O-2A, UH-1B). Yeouido Park: the C-47 on the plaza.
 //   Facts: stairs, paths and the ring round the lookout follow OpenStreetMap ways (ODbL) of the road chunks. Seoul city news (mediahub.seoul.go.kr):
 //   291 steps, lookout 13.5 m wide and 4.6 m high, a name stone near the top of the stairs, gas wells all over the hill;
 //   post holes every 1.8 m, 30 to 40 cm wide, palisade 2 m or more, on the north west and north east outer slopes; an oriental
 //   arborvitae of about 10 m; a thatched hut on top of 들꽃마루; a feed machine beside the deer run of the eco forest; columns kept from the clear water tank.
+//   mediahub.seoul.go.kr names the eight types; aviationmuseum.eu their serial numbers; places and headings were read off a satellite picture
+//   (looked at, not stored): sure for the C-123K, F-4D, T-33A, T-37C, O-2A and C-47, a best guess for the F-86F, F-5B (half under trees) and UH-1B.
+//   Length, span and height are those of the types; paint, wheel pads, cockpit steps and boards are estimates.
 //   Korea JoongAng Daily: five windmills of 30 m with 8 m rotors on the ridge of the hill.
 //   ESTIMATES: every other size, colour and construction detail, and the exact spots of turbines, wells, palisade, lone tree, deer run, columns, huts,
 //   signs and name stones (of the stones only the one of Haneul Park is reported by a source; the others stand for the entrance signs there).
@@ -30,6 +34,9 @@ const FIXED = [
   ['stone', -7995, -304, 2.2, 0, '하늘공원', 1], ['stone', -8752, -902, 1.6, 0, '노을공원', 1], ['stone', -4968, 4632, .9, 0, '여의도공원', 0], ['stone', -5226, 8026, 2.9, 0, '보라매공원', 0], ['stone', 5240, 10752, .3, 0, '매헌시민의숲', 0],
   ['stone', 410, 5092, .1, 0, '용산가족공원', 0], ['stone', 5663, 2588, 1.7, 0, '서울숲', 1], ['stone', 5858, -5903, 1.5, 0, '북서울꿈의숲', 0], ['stone', -6672, 2680, 1.9, 0, '선유도공원', 1],
   ['sign', -7913, 397, .9, 0], ['sign', -8690, -98, -.7, 0], ['deer', 5022, 2549, 2.7, -100, 4], ['deer', 4984, 2524, 1, -100, 3], ['feed', 5011, 2566.5, -.41, 0],
+  // retired aircraft of the Boramae air park: places and headings as they stand from above; the two of the north row between trees and the noses of the small ones are the best guess
+  ['craft', -5158, 8006.2, 2.09, 0, 'c123'], ['craft', -5076.5, 8018.3, .8, 0, 'f4', 1], ['craft', -5071.5, 8000, -2.99, 0, 'f86', 1], ['craft', -5110.8, 8001.2, .37, 0, 'f5'], ['craft', -5137.3, 8020, 2.85, 0, 't33', 1], ['craft', -5121.5, 8023, 2.94, 0, 't37'], ['craft', -5107, 8025.5, 2.92, 0, 'o2'], ['craft', -5127.3, 7997, 1.37, 0, 'uh1'],
+  ['craft', -5016.5, 4559, -.68, 40, 'c47'],
 ];
 const RUN = [[4968, 2516], [4988, 2508.5], [5007, 2505], [5030, 2507.8], [5047, 2513.5], [5058, 2521.5], [5070, 2534], [5040, 2549.5], [5006, 2564.5], [4995, 2568], [4982, 2543.5]]; // deer fence, 4 m inside the paths round it
 
@@ -262,6 +269,133 @@ function deer(S, F, x, y, z, yaw, graze, k, winter) {
   }
   for (const s of [-1, 1]) quad(S, P(0, .82, -.545), P(s * .1, .72, -.525), P(s * .07, .58, -.535), P(0, .56, -.55), [0, 0, -1], [.85, .83, .78]); S.bar(P(0, .81, -.55), P(0, .64, -.6), .028 * k, .012 * k, 5, [.80, .77, .71]);
 }
+
+// ---- retired aircraft: +z is the nose, y up from the ground, metres; both sides are mirrored. Lengths, spans and heights are those of the types
+const [SILVER, OLIVE, TAN, SEA, SOOT, GLASS, TYRE, BELLY] = [[.66, .67, .68], [.29, .31, .23], [.55, .47, .35], [.30, .37, .26], [.13, .13, .13], [.17, .22, .25], [.12, .12, .12], [.60, .61, .60]];
+const WHITE = [.80, .80, .77], ORANGE = [.74, .33, .16], camo = (i, j, s = 0) => { const h = hash(i, j, s); return tint(h < .4 ? TAN : h < .72 ? SEA : OLIVE, .93 + h * .14); };
+// hull through sections [z, y, half width, half height]; col(ring, side) or a colour, end colours for tail and nose; sq < 1: squarer section
+function hull(S, Q, col, { n = 10, x = 0, tail = SOOT, nose = null, sq = 1, T = p => p } = {}) {
+  const c = typeof col === 'function' ? col : () => col, G = Q.map(([z, y, a, b]) => Array.from({ length: n }, (_, i) => { const t = (i + .5) / n * 2 * PI, u = sin(t), v = cos(t); return [T([x + Math.sign(u) * Math.abs(u) ** sq * a, y + Math.sign(v) * Math.abs(v) ** sq * b, z]), [u, v, 0]]; }));
+  for (let r = 0; r + 1 < G.length; r++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = G[r][i], b = G[r][j], d = G[r + 1][j], e = G[r + 1][i]; S.quad(a[0], e[0], d[0], b[0], c(r, i, n), [a[1], e[1], d[1], b[1]]); }
+  for (const [t, o, k] of [[G[0], 0, tail], [G[G.length - 1], 1, nose]]) if (k) for (let i = 1; i + 1 < n; i++) o ? S.tri(t[0][0], t[i + 1][0], t[i][0], k) : S.tri(t[0][0], t[i][0], t[i + 1][0], k);
+}
+// lifting surface from [x, y, front z, back z] to the same at its tip, m pieces, th: thickness at both ends; side 0: both, 1 or -1: one
+function wing(S, a, b, th, tp, top, bot, { m = 1, T = p => p } = {}) {
+  const at = (t, s) => { const q = mix(a, b, t), h = (th + (tp - th) * t) / 2, M = q[2] + (q[3] - q[2]) * .35; return [[q[0] * s, q[1], q[2]], [q[0] * s, q[1] + h, M], [q[0] * s, q[1], q[3]], [q[0] * s, q[1] - h, M]].map(T); };
+  for (const s of [-1, 1]) for (let i = 0; i < m; i++) { const A = at(i / m, s), B = at((i + 1) / m, s), t = typeof top === 'function' ? k => top(i * 2 + k, s) : () => top; quad(S, A[0], B[0], B[1], A[1], [0, 1, 0], t(0)); quad(S, A[1], B[1], B[2], A[2], [0, 1, 0], t(1)); quad(S, A[0], B[0], B[3], A[3], [0, -1, 0], bot); quad(S, A[3], B[3], B[2], A[2], [0, -1, 0], bot); if (i === m - 1) quad(S, B[0], B[1], B[2], B[3], [s, 0, 0], bot); }
+}
+// upright fin: foot [y, front z, back z], top the same, at x
+function fin(S, a, b, th, col, { x = 0, T = p => p } = {}) {
+  const P = (q, w) => [[x, q[0], q[1]], [x + w / 2, q[0], q[1] + (q[2] - q[1]) * .4], [x, q[0], q[2]], [x - w / 2, q[0], q[1] + (q[2] - q[1]) * .4]].map(T), A = P(a, th), B = P(b, th * .6), c = typeof col === 'function' ? col : () => col;
+  quad(S, A[0], A[1], B[1], B[0], [1, 0, 0], c(0, 7)); quad(S, A[1], A[2], B[2], B[1], [1, 0, 0], c(1, 7)); quad(S, A[0], A[3], B[3], B[0], [-1, 0, 0], c(0, 8)); quad(S, A[3], A[2], B[2], B[3], [-1, 0, 0], c(1, 8)); quad(S, B[0], B[1], B[2], B[3], [0, 1, 0], c(2, 7));
+}
+const wheel = (S, x, z, r, w, y) => { S.bar([x - w / 2, r, z], [x + w / 2, r, z], r, r, 10, TYRE, 2); S.bar([x - w / 2 - .01, r, z], [x + w / 2 + .01, r, z], r * .5, r * .5, 7, [.62, .62, .60], 2); if (y) S.bar([x * .97, r, z], [x * .9, y, z + .05], .055, .07, 5, [.70, .70, .68]); };
+const legs = (S, x, z, r, y, nz, nr, ny) => { for (const s of [-1, 1]) wheel(S, s * x, z, r, r * .55, y); if (nr) wheel(S, 0, nz, nr, nr * .6, ny); };
+// propeller seen from the front: blades with yellow tips on a boss
+function prop(S, x, y, z, r, n, turn, T = p => p) { for (let b = 0; b < n; b++) { const t = turn + b * 2 * PI / n, u = [sin(t), cos(t)], v = [cos(t), -sin(t)], P = (l, w) => T([x + u[0] * l + v[0] * w, y + u[1] * l + v[1] * w, z + w * .35]), w = r * .075; for (const o of [1, -1]) { quad(S, P(r * .1, -w * .6), P(r * .1, w * .6), P(r * .92, w), P(r * .92, -w), [0, 0, o], SOOT); quad(S, P(r * .92, -w), P(r * .92, w), P(r, w * .8), P(r, -w * .8), [0, 0, o], [.75, .62, .18]); } } S.bar(T([x, y, z - .15]), T([x, y, z + .3]), r * .1, r * .04, 7, [.45, .45, .44], 1); }
+// national roundel on a face that looks along +x or -x (s), or up (s 0)
+function roundel(S, x, y, z, r, s, T = p => p) {
+  const P = (u, v, d) => T(s ? [x + s * d, y + v, z - s * u] : [x + u, y + d, z - v]), N = s ? [s, 0, 0] : [0, 1, 0], R = [.70, .16, .17], B = [.13, .22, .46];
+  for (const k of [-1, 1]) quad(S, P(k * r * .9, -r * .32, .012), P(k * r * 2.1, -r * .32, .012), P(k * r * 2.1, r * .32, .012), P(k * r * .9, r * .32, .012), N, WHITE);
+  for (let i = 0; i < 12; i++) { const a = i * PI / 6, b = a + PI / 6, A = P(cos(a) * r, sin(a) * r, .02), C = P(cos(b) * r, sin(b) * r, .02); quad(S, P(0, 0, .02), A, C, C, N, i < 6 ? R : B); }
+}
+// steel steps up to a cockpit or door: foot at x, z, climbing h towards +z or, turned, along dir
+function steps(S, x, z, h, yaw) {
+  const n = round(h / .24), c = cos(yaw), s = sin(yaw), P = (u, y, v) => [x + c * u + s * v, y, z - s * u + c * v], run = n * .26, Y = [.70, .60, .22];
+  for (let i = 0; i < n; i++) { const p = P(0, (i + 1) * h / n - .04, i * .26); S.box(...p, .7, .04, .25, STEEL, { yaw, bottom: true }); }
+  const d = P(0, h - .04, run + .3); S.box(...d, .8, .05, .8, STEEL, { yaw, bottom: true });
+  for (const u of [-.38, .38]) { S.bar(P(u, 0, -.05), P(u, h - .08, run), .035, .035, 4, STEEL); S.bar(P(u, .9, 0), P(u, h + .9, run), .022, .022, 4, Y); S.bar(P(u, h + .9, run), P(u, h + .9, run + .7), .022, .022, 4, Y); for (const q of [[0, 0], [h, run], [h, run + .7]]) S.bar(P(u, q[1] > run ? 0 : q[0], q[1]), P(u, q[0] + .9, q[1]), .022, .022, 4, q[1] > run ? STEEL : Y); }
+}
+const slate = (f = .55) => (r, i, n) => { const v = cos((i + .5) / n * 2 * PI); return v < -f ? BELLY : camo(r * 3 + (i > n / 2 ? 1 : 0), i >> 1, n); };
+
+const CRAFT = {
+  // F-86F: 11.4 m long, 11.3 m span, bare metal, swept wing, open nose
+  f86(F, N) {
+    hull(F, [[-6, 2.1, .36, .38], [-3.6, 1.98, .62, .66], [-1, 1.83, .72, .84], [1.6, 1.72, .72, .86], [3.6, 1.62, .6, .7], [4.9, 1.5, .44, .43], [5.35, 1.46, .33, .29]], SILVER, { nose: SOOT, n: 12 });
+    wing(F, [.5, 1.35, 1.9, -1.1], [5.65, 1.62, -2.1, -3.45], .32, .12, tint(SILVER, 1.03), tint(SILVER, .85)); wing(F, [.2, 2.6, -4, -5.3], [1.95, 2.9, -5.2, -5.95], .14, .07, SILVER, tint(SILVER, .85)); fin(F, [2.45, -2.8, -5.5], [4.45, -5.1, -6.1], .2, SILVER);
+    hull(F, [[-.3, 2.45, .12, .1], [.8, 2.55, .36, .5], [1.8, 2.52, .38, .5], [2.75, 2.24, .2, .2]], GLASS, { n: 8 }); legs(F, 1.25, -.4, .34, 1.4, 3.3, .25, 1.2);
+    for (const z of [.75, 1.85]) N.bar([-.4, 2.5, z], [0, 3.07, z - .02], .03, .03, 4, SILVER).bar([0, 3.07, z - .02], [.4, 2.5, z], .03, .03, 4, SILVER);
+    for (const s of [-1, 1]) { roundel(N, s * .7, 1.95, -1.6, .3, s); N.box(s * .58, 1.52, 4.2, .02, .06, .55, SOOT); } roundel(N, 3.4, 1.62, -1.75, .42, 0); fin(N, [3.72, -4.4, -5.75], [3.9, -4.6, -5.8], .23, [.75, .62, .18]); return [.115, 3.2, -5, '525483'];
+  },
+  // F-4D: 17.8 m long, 11.7 m span, 5 m high; folded up wing tips, drooping tailplane, side intakes, two seats
+  f4(F, N) {
+    hull(F, [[-8.4, 2.75, .12, .16], [-5.6, 2.55, .55, .6], [-3, 2.3, 1.05, .85], [2.4, 2.15, .95, .95], [5, 2.1, .7, .85], [7.4, 1.95, .48, .52], [8.9, 1.86, .14, .14], [9.2, 1.85, .02, .02]], (r, i, n) => r > 5 ? SOOT : slate()(r, i, n), { n: 12 });
+    for (const s of [-1, 1]) { hull(F, [[-5.4, 1.75, .42, .42], [-3.6, 1.8, .6, .6], [1.5, 1.95, .55, .75], [3.5, 2.1, .34, .72]], slate(.5), { x: s * .85, nose: SOOT, n: 8 }); hull(N, [[-6.1, 1.72, .3, .3], [-5.4, 1.74, .4, .4]], [.36, .33, .30], { x: s * .85, n: 8 }); }
+    wing(F, [.9, 1.55, 2.6, -3.9], [4.2, 1.6, -1.5, -4.2], .34, .2, camo, BELLY, { m: 2 }); wing(F, [4.2, 1.6, -1.3, -4.3], [5.85, 2.05, -3.2, -4.75], .18, .08, (i, s) => camo(i, s, 5), BELLY); wing(F, [.45, 2.5, -5.4, -7.7], [2.75, 1.75, -7.3, -8.45], .18, .08, (i, s) => camo(i, s, 6), [.55, .54, .51]); fin(F, [2.7, -3.4, -8.3], [5, -7.1, -8.7], .28, (i, j) => camo(i, j, 7));
+    hull(F, [[.6, 2.95, .1, .06], [1.6, 3.05, .4, .5], [4.6, 2.95, .42, .55], [5.9, 2.55, .24, .2]], GLASS, { n: 8 }); legs(F, 2.7, -1.6, .4, 1.6, 5.6, .24, 1.4);
+    for (const z of [2.9, 3.2, 4.7]) N.bar([-.44, 2.9, z], [0, 3.53 - (z > 4 ? .06 : 0), z], .035, .035, 4, SEA).bar([0, 3.53 - (z > 4 ? .06 : 0), z], [.44, 2.9, z], .035, .035, 4, SEA);
+    for (const s of [-1, 1]) roundel(N, s * 1.4, 2.05, -1.4, .3, s); roundel(N, 4.9, 1.88, -2.9, .4, 0); return [.17, 3.5, -7.2, '40-948'];
+  },
+  // F-5B: 14 m long, 7.7 m span, 4 m high, needle nose, tip tanks, two seats
+  f5(F, N) {
+    const G = [.63, .65, .67];
+    hull(F, [[-6.3, 1.72, .5, .36], [-3.6, 1.8, .72, .55], [.4, 1.85, .62, .72], [3.4, 1.8, .5, .62], [5.6, 1.62, .32, .36], [7.4, 1.5, .08, .1], [7.8, 1.5, .02, .02]], (r, i) => r > 4 ? [.30, .31, .32] : tint(G, .96 + hash(r, i) * .06), { n: 12 }); for (const s of [-1, 1]) hull(F, [[-3, 1.72, .3, .42], [-.4, 1.75, .3, .5], [1.4, 1.8, .2, .44]], G, { x: s * .62, nose: SOOT, n: 8 });
+    wing(F, [.7, 1.42, .9, -2.5], [3.75, 1.4, -1.5, -2.6], .2, .1, tint(G, 1.03), tint(G, .85)); wing(F, [.6, 1.5, -4.3, -6], [2.1, 1.4, -5.6, -6.3], .1, .05, G, tint(G, .85)); fin(F, [2.15, -3, -5.7], [4.05, -5.1, -6.1], .16, G);
+    for (const s of [-1, 1]) hull(F, [[-3.4, 1.4, .05, .05], [-2.2, 1.4, .22, .22], [-.4, 1.4, .22, .22], [.9, 1.4, .02, .02]], ORANGE, { x: s * 3.86, n: 7 });
+    hull(F, [[.7, 2.45, .1, .06], [1.7, 2.5, .34, .48], [3.7, 2.3, .34, .5], [5, 1.92, .16, .18]], GLASS, { n: 8 }); legs(F, 1.7, -.9, .3, 1.35, 4, .22, 1.3);
+    for (const z of [2.6, 2.8]) N.bar([-.36, 2.4, z], [0, 2.93, z], .03, .03, 4, G).bar([0, 2.93, z], [.36, 2.4, z], .03, .03, 4, G); for (const s of [-1, 1]) roundel(N, s * .73, 1.95, -2.3, .24, s); roundel(N, 2.5, 1.48, -1.6, .34, 0); return [.095, 2.9, -5, '42-117'];
+  },
+  // T-33A: 11.5 m long, 11.9 m span with tip tanks, bare metal
+  t33(F, N) {
+    hull(F, [[-5.2, 1.85, .28, .3], [-3, 1.75, .52, .58], [0, 1.6, .7, .78], [2.4, 1.55, .6, .72], [4.4, 1.45, .42, .48], [5.7, 1.38, .12, .14]], (r, i, n) => r > 2 && (i < 2 || i > n - 3) ? [.25, .27, .24] : SILVER, { n: 12, nose: SILVER }); for (const s of [-1, 1]) hull(F, [[-1.4, 1.5, .2, .3], [.4, 1.5, .25, .42], [1.5, 1.5, .2, .38]], SILVER, { x: s * .72, nose: SOOT, n: 8 });
+    wing(F, [.6, 1.3, 1.2, -1.6], [5.6, 1.62, .3, -.9], .34, .16, tint(SILVER, 1.03), tint(SILVER, .85)); wing(F, [.2, 1.98, -3.7, -4.9], [2.35, 2, -4.2, -4.9], .12, .07, SILVER, tint(SILVER, .85)); fin(F, [2, -3.1, -4.9], [3.55, -4.4, -5.2], .18, SILVER);
+    for (const s of [-1, 1]) hull(F, [[-2.1, 1.62, .04, .04], [-.9, 1.62, .32, .32], [.9, 1.62, .32, .32], [1.9, 1.62, .06, .06]], ORANGE, { x: s * 5.75, n: 8 });
+    hull(F, [[-1.4, 2.2, .1, .06], [-.4, 2.3, .36, .46], [1.9, 2.25, .37, .5], [3, 2, .2, .16]], GLASS, { n: 8 }); legs(F, 1.4, -.3, .32, 1.3, 3.6, .22, 1.1);
+    for (const z of [.7, 1.9]) N.bar([-.38, 2.2, z], [0, 2.79, z], .03, .03, 4, SILVER).bar([0, 2.79, z], [.38, 2.2, z], .03, .03, 4, SILVER); for (const s of [-1, 1]) roundel(N, s * .58, 1.8, -2.4, .26, s); roundel(N, 3.7, 1.63, -.2, .4, 0); return [.105, 2.75, -4.3, '70606'];
+  },
+  // T-37C: 8.9 m long, 10.3 m span, low, two seats side by side, engines in the wing roots
+  t37(F, N) {
+    hull(F, [[-4.5, 1.45, .14, .2], [-2.4, 1.3, .45, .5], [0, 1.15, .82, .66], [1.9, 1.1, .8, .62], [3.4, 1.02, .5, .42], [4.2, .98, .14, .14]], (r, i, n) => r === 4 ? ORANGE : WHITE, { n: 12, nose: ORANGE }); for (const s of [-1, 1]) hull(F, [[-1.9, 1.05, .22, .22], [-.6, .98, .36, .36], [1.3, .98, .32, .32]], WHITE, { x: s * .95, nose: SOOT, n: 8 });
+    wing(F, [1, .95, .95, -1.1], [5.1, 1.25, .6, -.75], .3, .14, (i, s) => WHITE, tint(WHITE, .85)); wing(F, [4.2, 1.19, .7, -.85], [5.12, 1.26, .62, -.77], .19, .16, ORANGE, ORANGE); wing(F, [.1, 2.2, -3.2, -4.4], [2.1, 2.25, -3.6, -4.4], .1, .06, WHITE, tint(WHITE, .85)); fin(F, [1.6, -2.4, -4.5], [2.85, -3.9, -4.7], .16, (i, j) => i === 2 ? ORANGE : WHITE);
+    hull(F, [[-.9, 1.7, .3, .08], [.1, 1.78, .66, .46], [1.3, 1.72, .68, .46], [2.5, 1.42, .5, .14]], GLASS, { n: 8 }); legs(F, 1.9, -.4, .24, 1, 2.9, .2, .9); N.box(0, 1.95, .7, .05, .26, 2.2, WHITE); for (const s of [-1, 1]) roundel(N, s * .47, 1.32, -2.4, .2, s); roundel(N, 3, 1.17, .05, .34, 0); return [.09, 2.15, -3.9, '73-1687'];
+  },
+  // O-2A: 9.1 m long, 11.6 m span, engines at both ends of the cabin, twin booms
+  o2(F, N) {
+    const G = [.56, .58, .56]; hull(F, [[-1.7, 1.75, .42, .45], [-.8, 1.68, .62, .72], [1.2, 1.6, .64, .78], [2, 1.42, .55, .55], [3.1, 1.35, .42, .42]], (r, i, n) => r < 2 && (i === 2 || i === n - 3) ? GLASS : G, { n: 12, tail: SOOT, nose: SOOT, sq: .8 }); quad(F, [-.5, 1.95, 2], [.5, 1.95, 2], [.46, 2.38, 1.25], [-.46, 2.38, 1.25], [0, .5, 1], GLASS);
+    wing(F, [0, 2.42, .85, -.75], [2.5, 2.46, .85, -.75], .24, .22, G, BELLY); wing(F, [2.5, 2.46, .85, -.75], [5.8, 2.62, .6, -.5], .22, .12, G, BELLY); for (const s of [-1, 1]) { hull(F, [[-5.6, 1.95, .06, .1], [-.7, 2.28, .13, .16], [.3, 2.4, .06, .06]], G, { x: s * 1.65, n: 6 }); fin(F, [1.6, -4.6, -5.8], [3, -5.2, -5.95], .1, G, { x: s * 1.65 }); F.bar([s * .6, 1.1, .4], [s * 2.4, 2.4, .3], .04, .04, 5, G); }
+    wing(F, [0, 2.05, -4.9, -5.8], [1.62, 2.05, -4.9, -5.8], .1, .1, G, BELLY); prop(F, 0, 1.35, 3.2, 1, 2, .5); prop(F, 0, 1.75, -1.95, 1, 2, 1.2); legs(F, 1.1, -.5, .24, 1.05, 2.3, .2, .95); roundel(N, 4.1, 2.62, .15, .32, 0); for (const s of [-1, 1]) roundel(N, s * 1.74, 2.12, -3, .13, s); return [1.71, 2.25, -5.3, '10-834', .5];
+  },
+  // UH-1B: olive helicopter, two rotor blades of 6.7 m, skids
+  uh1(F, N) {
+    hull(F, [[-1.7, 1.6, .45, .55], [-.9, 1.45, 1.12, .95], [1.5, 1.4, 1.2, .98], [2.6, 1.25, 1.02, .78], [3.5, 1, .5, .4]], (r, i, n) => r === 2 && (i < 3 || i > n - 4) || r === 3 && (i < 3 || i > n - 4) || r === 1 && (i === 2 || i === n - 3) ? GLASS : OLIVE, { n: 12, sq: .7, nose: OLIVE }); hull(F, [[-7.3, 2.1, .12, .2], [-1.6, 1.7, .36, .48]], OLIVE, { n: 8, tail: OLIVE }); hull(F, [[-2.3, 2.45, .16, .2], [-1.4, 2.55, .42, .34], [.5, 2.55, .45, .36], [1.1, 2.4, .2, .1]], tint(OLIVE, .92), { n: 8 });
+    fin(F, [2.1, -6.6, -7.4], [3.5, -7.6, -8.2], .14, OLIVE); wing(F, [.1, 1.95, -5.3, -5.9], [1.2, 1.95, -5.4, -5.9], .06, .04, OLIVE, OLIVE); F.bar([0, 2.8, -.1], [0, 3.72, -.1], .08, .07, 6, [.42, .42, .40], 1); F.box(0, 3.62, -.1, .22, .12, 1.7, SOOT, { bottom: true }); for (const s of [-1, 1]) { beam(F, [0, 3.66, -.1 + s * .3], [0, 3.6 - .28, -.1 + s * 6.7], .5, .05, SOOT, true); F.bar([s * 1.15, .08, -1.6], [s * 1.15, .08, 2], .05, .05, 6, SOOT, 2); F.bar([s * 1.15, .08, 2], [s * 1.15, .3, 2.35], .05, .04, 6, SOOT, 1); for (const z of [-.8, 1.3]) F.bar([s * 1.15, .1, z], [s * .5, .7, z], .05, .05, 5, SOOT); }
+    N.bar([.1, 3.1, -7.55], [.3, 3.1, -7.55], .05, .05, 6, SOOT); beam(N, [.3, 3.06, -8.1], [.3, 3.06, -6.95], .03, .1, SOOT, true); for (const s of [-1, 1]) { N.box(s * 1.21, .75, .1, .02, 1.3, .03, tint(OLIVE, .6)); N.box(s * 1.21, .75, 1.4, .02, 1.3, .03, tint(OLIVE, .6)); roundel(N, s * .42, 1.85, -3, .2, s); } return [.23, 1.85, -4.7, '38734', .6];
+  },
+  // C-123K: 23.1 m long, 33.5 m span, 10.4 m high; high wing, two radial engines and two jet pods, upswept tail
+  c123(F, N) {
+    hull(F, [[-12.6, 4.1, .2, .4], [-9, 3.75, .85, 1], [-5, 2.95, 1.5, 1.6], [-1, 2.35, 1.72, 1.9], [5.6, 2.35, 1.72, 1.9], [8, 2.2, 1.55, 1.62], [9.7, 1.85, .95, 1], [10.4, 1.7, .3, .35]], (r, i, n) => r === 5 && (i < 2 || i > n - 3) ? GLASS : slate(.6)(r, i, n), { n: 14, sq: .75, nose: SEA, tail: OLIVE });
+    wing(F, [0, 4.35, 2.5, -1.7], [4.6, 4.4, 2.5, -1.7], .56, .54, camo, BELLY); wing(F, [4.6, 4.4, 2.5, -1.7], [16.7, 5, 1.3, -.6], .54, .2, (i, s) => camo(i, s, 9), BELLY, { m: 3 }); fin(F, [4.3, -5.4, -12.2], [6.2, -8.8, -12.6], .4, (i, j) => camo(i, j, 3)); fin(F, [6.2, -8.8, -12.6], [10.35, -10.7, -12.8], .3, (i, j) => camo(i, j, 4)); wing(F, [.4, 4.75, -9.6, -12.2], [6.1, 4.8, -10.5, -12.2], .26, .12, (i, s) => camo(i, s, 2), BELLY);
+    for (const s of [-1, 1]) {
+      hull(F, [[-1.9, 4.1, .1, .15], [.6, 3.9, .62, .66], [3.2, 3.95, .76, .76], [4.6, 3.95, .72, .72]], (r, i, n) => r === 2 ? OLIVE : slate(.3)(r, i, n), { x: s * 4.6, n: 10, nose: SOOT }); prop(F, s * 4.6, 3.95, 4.8, 2.28, 3, .3 + s); hull(F, [[-1, 3.3, .24, .24], [.2, 3.3, .42, .42], [2.4, 3.3, .4, .4]], BELLY, { x: s * 7.7, n: 8, nose: SOOT }); F.box(s * 7.7, 3.65, .7, .16, .8, 1.5, BELLY);
+      hull(F, [[-1.8, 1, .1, .2], [-.4, .95, .5, .55], [1.8, .95, .5, .55], [3, 1, .1, .2]], SEA, { x: s * 1.75, n: 7 }); for (const z of [0, 1.35]) wheel(F, s * 2, z, .6, .4, 0);
+      for (let i = 0; i < 5; i++) N.box(s * 1.7, 2.75, -2 + i * 1.6, .06, .36, .32, GLASS); N.box(s * 1.72, 1.2, -4, .05, 1.8, .9, tint(OLIVE, .7)); roundel(N, s * 1.74, 2.35, 4.6, .42, s); roundel(N, s * 11.2, 4.92, .35, .75, 0);
+    } for (const s of [-.25, .25]) wheel(F, s, 7.6, .36, .22, .9); return [.2, 7.3, -10.9, '40622', 1.5];
+  },
+  // C-47: 19.4 m long, 28.9 m span, 5.2 m high, sits on its tail wheel
+  c47(F, N) {
+    const a = 11 * PI / 180, c = cos(a), k = sin(a), T = p => [p[0], p[1] * c + (p[2] - 1.5) * k + .02, (p[2] - 1.5) * c - p[1] * k + 1.5], G = [.35, .36, .28], B = [.50, .52, .53];
+    hull(F, [[-12.6, 3.3, .1, .15], [-9, 3, .55, .75], [-5, 2.75, 1.05, 1.2], [-1, 2.65, 1.22, 1.32], [2.8, 2.65, 1.2, 1.3], [4.6, 2.6, 1.02, 1.12], [5.9, 2.4, .72, .72], [6.7, 2.25, .2, .25]], (r, i, n) => r === 5 && (i < 2 || i > n - 3) ? GLASS : i > 4 && i < n - 5 ? B : tint(G, .97 + hash(r, i, 3) * .06), { n: 14, nose: G, T });
+    wing(F, [.2, 1.75, 2.3, -2.2], [3.6, 1.75, 2.3, -2.2], .6, .56, G, B, { T }); wing(F, [3.6, 1.75, 2.3, -2.2], [14.2, 2.75, -.5, -2.1], .56, .16, G, B, { m: 2, T }); wing(F, [.2, 3.45, -9.1, -11.7], [3.9, 3.5, -10.2, -11.7], .22, .1, G, B, { T }); fin(F, [3.5, -7.6, -12], [5.3, -10.2, -12.6], .3, G, { T }); fin(F, [5.3, -10.2, -12.6], [6.3, -11.2, -12.4], .2, G, { T });
+    for (const s of [-1, 1]) { hull(F, [[-1.8, 1.9, .1, .12], [.5, 1.9, .6, .62], [2.9, 1.95, .74, .74], [3.9, 1.95, .7, .7]], (r, i) => r === 2 ? tint(G, .9) : G, { x: s * 2.9, n: 10, nose: SOOT, T }); prop(F, s * 2.9, 1.95, 4.1, 1.75, 3, .5 + s, T); wheel(F, s * 2.9, 1.75, .57, .34, 1.3);
+      for (let i = 0; i < 7; i++) { const z = 3.1 - i * 1.02; quad(N, ...[[2.85, z], [2.85, z - .42], [3.2, z - .42], [3.2, z]].map(([y, q]) => T([s * (1.225 - Math.abs(q) * .008), y, q])), [s, 0, 0], GLASS); } roundel(N, s * 1.02, 2.85, -5.9, .42, s, T); roundel(N, s * 9.6, 2.42, -1.2, .7, 0, T); }
+    quad(N, ...[[1.75, -3.9], [1.75, -5.2], [3.35, -5.2], [3.35, -3.9]].map(([y, q]) => T([1.17 + (q + 3.9) * .06, y, q])), [1, 0, 0], tint(G, .55)); const t = T([0, 2.6, -10.4]); wheel(F, 0, t[2], .22, .14, 0); F.bar([0, .22, t[2]], [0, t[1], t[2] + .3], .06, .07, 5, STEEL); steps(N, 2.95, -4.3, .95, -PI / 2);
+  },
+};
+
+// [half track, main wheel z, nose or tail wheel z, half length, height] of each type: pads under the wheels, solids along the hull
+const GEAR = { f86: [1.25, -.4, 3.3, 5, 3], f4: [2.7, -1.6, 5.6, 8, 3.4], f5: [1.7, -.9, 4, 6, 2.8], t33: [1.4, -.3, 3.6, 5, 2.7], t37: [1.9, -.4, 2.9, 4, 2.2], o2: [1.1, -.5, 2.3, 2, 2.4], uh1: [1.15, .1, 0, 3, 3.6], c123: [2, .7, 7.6, 10, 4.4], c47: [2.9, 1.75, 0, 6, 4] };
+Object.assign(make, {
+  // retired aircraft on concrete pads, its serial on the fin, a type board in front, steps at some
+  * craft({ x, z, yaw, a, b }, env, out) {
+    const { far, near } = out, [t, g, nz, L, top] = GEAR[a], c = cos(yaw), s = sin(yaw), W = (u, v) => [x + c * u + s * v, z - s * u + c * v], foot = [[-t, g], [t, g], ...(nz ? [[0, nz]] : a === 'c47' ? [[0, -10.4]] : [])], y = max(...foot.map(p => env.H(...W(...p)))) + .06, pad = (u, v, w, d) => far.box(u, y0, v, w, .7, d, [.55, .54, .51]), y0 = -.7;
+    far.at(x, y, z, yaw); near.at(x, y, z, yaw); for (const u of a === 'uh1' ? [0] : [-t, t]) pad(u, g, a === 'uh1' ? 3.4 : a === 'c123' ? 1.6 : 1.3, a === 'uh1' ? 5 : a === 'c123' ? 3 : 1.4); if (nz) pad(0, nz, 1.3, 1.4); if (a === 'c47') pad(0, -10.4, 1.1, 1.1); yield;
+    const r = CRAFT[a](far, near); yield;
+    if (r) { const [w, h, v, str, k = .85] = r, u = w === 1.71 ? w : 0; for (const q of [-1, 1]) { const p = W(q * (w + .02), v); out.text(str, ...p, q * c, -q * s, k, y + h, a === 'c123' ? .8 : .42, a === 'f4' || a === 'c123' || a === 'uh1' ? [.82, .82, .78] : [.12, .13, .15]); } }
+    if (b) steps(near, -(a === 'f4' ? 1.6 : 1.15), (a === 'f4' ? 3.2 : 1) - 2.6, a === 'f4' ? 2.2 : 1.75, 0);
+    if (a !== 'c47') { const v = (nz || 3) + 3.6, B = W(1.4, v), f = env.H(...B) - y; near.box(1.4, f - .2, v, .07, 1.05, .07, STEEL); near.quad([.95, f + .72, v + .22], [1.85, f + .72, v + .22], [1.85, f + 1.12, v - .1], [.95, f + 1.12, v - .1], [.25, .30, .36]); near.quad([1.85, f + .72, v + .21], [.95, f + .72, v + .21], [.95, f + 1.12, v - .11], [1.85, f + 1.12, v - .11], STEEL); }
+    for (let v = -L; v <= L; v += 1.4) out.solid(...W(0, v), a === 'c123' ? 1.6 : .8, y + top); if (a === 'c123' || a === 'c47') for (const u of [-t, t]) out.solid(...W(u, g), .8, y + 3);
+  },
+});
 
 export function* build(s, env, out) {
   if (!SPLIT[s.kind]) return yield* make[s.kind](s, env, out);

@@ -73,7 +73,7 @@ export function createMotion() {
     node: Fn((_, builder) => {
       const [now, last] = clips(builder);
       // A surface that was behind the last camera has no place in that picture. A point off screen says so.
-      // Neither has a leaf in the air, which the GPU moves and turns by itself: its material says where.
+      // Neither has a leaf in the air or a car lamp, which the GPU moves by itself: its material says where.
       const free = builder.material.airborneNode, kept = last.w.greaterThan(1e-4).and(now.w.greaterThan(1e-4));
       return (free ? kept.and(free.lessThan(.5)) : kept).select(vec2(now.xy.div(now.w.max(1e-4)).sub(last.xy.div(last.w.max(1e-4)))), vec2(4));
     })(),

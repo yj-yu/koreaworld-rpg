@@ -49,6 +49,9 @@ export function applyShopRooms({ shop, ui }) {
     if(k>=0&&k<10)kind=(int(round(k<5?vColor.g:vColor.b))>>((k%5)*4))&15;
     }
     #endif
+    // Convenience stores (14) look like small supermarkets (3), but hardly ever close.
+    bool allNight=kind==14;
+    if(allNight){kind=3;shOcc=1.;}
     // Tenant unknown: a rough mix of what Seoul street floors hold (estimate: food and cafes,
     // shops, clinics and offices, then lobbies), not one lobby repeated down the street.
     // Step through the list along the wall, so shops next to each other never match.
@@ -103,7 +106,7 @@ export function applyShopRooms({ shop, ui }) {
     // Open late: about one shop in twenty stays shut in the evening, one in five towards
     // midnight (estimate). uWindowRates.w falls from .93 at 20:00 to .78 at 23:00.
     float shut=mix(.22,.05,S(.80,.92,uWindowRates.w));
-    float closed=uNight>.85?max(1.-shOcc,step(h7,shut)):step(h7,.05);
+    float closed=allNight?0.:uNight>.85?max(1.-shOcc,step(h7,shut)):step(h7,.05);
     shLedOn=1.-closed*.96;
     vec3 eye=normalize(cameraPosition-vShW);
     float nz=clamp(dot(sN0,eye),0.,1.),face=1.-nz;

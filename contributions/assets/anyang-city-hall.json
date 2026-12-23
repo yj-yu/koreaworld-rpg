@@ -1,0 +1,19 @@
+{
+  "id": "anyang-city-hall",
+  "kind": "landmark",
+  "name": "Anyang City Hall (안양시청)",
+  "files": [
+    "models/heroes/anyang-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.957097,
+    37.394363
+  ],
+  "notes": "Original Blender model of the main slab and the council wing. Outlines from public maps (OpenStreetMap and Overture Maps, ODbL), eight storeys from the floor guide of the city (https://www.anyang.go.kr/main/contents.do?key=307). The stepped council wing with green roofs and glazed terrace, the metal roof slope with its dark band, the plant storey, the punched gable windows, the porch position and the link follow Esri World Imagery, viewed only. Estimated: overall height 41.5 m from Overture, heights of the council steps from the lean of the walls in that picture, window detail of the long fronts, stone colour, porch, doors and lighting. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_anyang_city_hall.py."
+}

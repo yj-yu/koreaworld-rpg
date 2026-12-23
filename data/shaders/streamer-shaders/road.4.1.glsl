@@ -1,4 +1,8 @@
 
+/* Wet asphalt is as dark by lamp light as by day: road.1 eases the wet darkening by .35 at night, which left a rained-on road pale grey under the lamps. Restore the day ratio (.78 film, .66 puddle) before the night light reads the colour. */
+diffuseColor.rgb*=1.-uNight*uWet*rdAsp*(1.-rdSn)*mix(.09,.15,rdPud);
+/* Rained-on paving blocks and kerbs: porous concrete soaks water and reads about a third darker (road.1 alone took off 13 %, so the pavement looked dry beside a wet road). .26 film to .32 pooled is an estimate; with road.1 the wet block is about .64 of dry. */
+if(isWalk>.5)diffuseColor.rgb*=1.-uWet*(1.-rdSn)*mix(.26,.32,rdPud);
 if(uNight>.3){
   float wash=S(.30,.93,uNight);
   float rdFill=rdDet>=9.5?1.:0.;
@@ -18,22 +22,23 @@ vec3 rdV=vR01W-cameraPosition;\
 float rdL=max(length(rdV),1e-3),rdH=max(length(rdV.xz),1e-3),rdFr=rdFresnel,aaS=1.-S(.14,.75,rdFw);\
 vec3 nRef=vec3(0.);\
 if(uNight>.15){\
-vec2 vd=rdV.xz/rdH,vp=vec2(-vd.y,vd.x),wP=vR01L.xz;\
+vec2 vd=rdV.xz/rdH,wP=vR01L.xz;\
+/* wet night streaks: each far light is mirrored at its own bearing from the eye, so the streak is a column on screen that runs toward the viewer and moves with the viewer, not a patch fixed to the road.\
+   Slope s of the wet surface spreads the mirror image by 2s up and down but only 2s*sin(elevation) sideways (glitter path geometry), which is why low far lights give long thin streaks and near high lamps short wide ones.\
+   Bearings, elevations and colours of the lights are a hash (estimate), not the real lamps; the stones of the road break the streak up close; lights differ in strength (.25 to 1, estimate) so the streaks do not read as an even comb; slope spread .10 in a puddle to .19 on a thin film over the stones is an estimate. */\
 float rip=(trN(r03(wP,1.35,1024.))-.5)*.72+(trN(r03(wP,4.2,1024.))-.5)*.26*aaS;\
+float az=atan(vd.y,vd.x)*.159155,el=clamp(-rdV.y/rdL,0.,1.),sd=mix(.19,.10,rdPud),sh=mix(.88,(.64+.52*trN(r03(wP,2.6,1024.)+11.))*clamp(1.+2.6*stGrain,.4,1.8),aaS);\
 for(int ly=0;ly<2;ly++){\
-  float sp=ly==0?14.5:9.2;\
-vec2 off=ly==0?vec2(0.):vec2(4.7,3.1),gv=r03(wP+off,1./sp,1024.);\
-  vec2 c0=floor(gv),cf=fract(gv),lp=(c0+.32+.36*vec2(trH(c0+off),trH(c0+off+19.7)));\
-  float ce=S(0.,.18,min(min(cf.x,1.-cf.x),min(cf.y,1.-cf.y)));\
-  vec2 dL=(gv-lp)*sp;\
-float dP=dot(dL,vp)+rip*(ly==0?.82:.58),dG=dot(dL,vd);\
-  float st=exp(-dP*dP/(ly==0?.78:.40)-dG*dG/(ly==0?18.:9.))*ce;\
+  float nc=ly==0?52.:88.,u=az*nc,cf=fract(u),c0=(u-cf)*.731+float(ly)*17.3;\
+  float h1=trH(vec2(c0,3.7)),h3=trH(vec2(c0,21.4)),ch=trH(vec2(c0,33.3));\
+  if(trH(vec2(c0,9.1))>(ly==0?.72:.58))continue;\
+  float b=ly==0?.045/(1.-.85*h3):.012/(1.-.85*h3),w=sd*b+(ly==0?.006:.009);\
+  float dA=(cf-.25-.5*h1)*(6.28318/nc)+rip*w*(ly==0?1.5:1.1),dE=(el-b)/sd;\
+  float st=exp(-dA*dA/(w*w)-dE*dE)*S(0.,.1,min(cf,1.-cf));\
   if(st<.001)continue;\
-float sh=mix(.88,.64+.52*trN(vec2(dP*2.2,dG*2.8+mac*3.)),aaS);\
-  vec2 cK=r03(vec2(0.),1./sp,10240.)-r03(vec2(0.),1./sp,1024.);\
-float ch=trH((c0+1024.*floor(cK/1024.+.5))*1.7+off+7.3);\
-  vec3 lc=ly==0?mix(vec3(1.,.68,.26),vec3(.82,.90,1.),S(.52,.78,ch)):mix(vec3(1.,.48,.18),vec3(1.,.78,.40),S(.35,.75,ch));\
-  nRef+=lc*st*sh*(ly==0?1.45:.96);\
+  vec3 lc=ly==0?mix(vec3(1.,.68,.26),vec3(.82,.90,1.),S(.52,.78,ch)):ch<.22?vec3(1.,.10,.06):ch<.62?mix(vec3(1.,.48,.18),vec3(1.,.78,.40),ch*2.5-.55):ch<.96?vec3(.80,.90,1.):vec3(.15,1.,.55);\
+  float pw=fract(h1*13.7+ch*7.1);\
+  nRef+=lc*st*sh*(.25+.75*pw*pw)*(ly==0?2.7:1.9);\
 }\
 nRef+=mix(vec3(1.,.68,.30),vec3(.55,.72,.92),trN(r03(wP,.06,1024.)))*.09*rdPud;\
 }\

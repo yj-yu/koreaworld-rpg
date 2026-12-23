@@ -34,9 +34,10 @@ SurfaceSample groundScan(vec2 tile,vec2 uv,vec2 dx,vec2 dy,vec2 viewSlope,float 
     // Sample within the wrapped 32 px guard band at all mip levels.
     vec2 a=vec2(3./2048.,0.);
     vec2 gx=dx*.46875, gy=dy*.46875;
-    vec2 sx=reliefSlopes(p+a,gx,gy)-reliefSlopes(p-a,gx,gy);
-    vec2 sy=reliefSlopes(p+a.yx,gx,gy)-reliefSlopes(p-a.yx,gx,gy);
-    h=clamp((sx.x+sy.y)*1.35,-.76,.76)*nearField;
+    // Three reads around the point tell how hollow it is as well as four did.
+    vec2 b=vec2(-.5,.8660254)*a.x;
+    vec2 s0=reliefSlopes(p+a,gx,gy),s1=reliefSlopes(p+b,gx,gy),s2=reliefSlopes(p+vec2(b.x,-b.y),gx,gy);
+    h=clamp((s0.x-.5*(s1.x+s2.x)+.8660254*(s1.y-s2.y))*1.8,-.76,.76)*nearField;
     // Bound the lateral offset even on the horizon.
     uv+=viewSlope*(scale*h/960.);
   }

@@ -1,0 +1,19 @@
+{
+  "id": "ferry-mokpo-coastal",
+  "kind": "landmark",
+  "name": "Mokpo Coastal Passenger Terminal (목포항 연안여객터미널)",
+  "files": [
+    "models/heroes/ferry-mokpo-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.3845,
+    34.782
+  ],
+  "notes": "Mokpo coastal passenger terminal at 182 Haean-ro, a dedicated model that replaces the shared generic terminal. The plan, bearing and overall height follow the 6,472 m2, 22 m building record in public/korea/m_-4_19.bin (OpenStreetMap / Overture, ODbL), which contains the address point given by the Korea Tourism Organization data (https://info.koreacharts.com/tour/en/4237667/contents.html, https://www.ktriptips.com/kor/tourspot/2707901). The same entries give a waiting hall for 1,738 people, an exhibition hall on the second floor, and a gallery with an outdoor garden on the fourth; the garden is placed on the roof of the three-storey wing. No photograph could be opened, so the curved metal roof, glass front, stair tower, canopies, cladding, colours, storey heights and bay widths are estimates. The sign uses the public name of the place; there are no company names."
+}

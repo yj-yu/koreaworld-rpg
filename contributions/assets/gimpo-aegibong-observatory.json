@@ -1,0 +1,19 @@
+{
+  "id": "gimpo-aegibong-observatory",
+  "kind": "landmark",
+  "name": "Aegibong Jogang Observatory (애기봉 조강전망대)",
+  "files": [
+    "models/heroes/gimpo-aegibong-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.595353,
+    37.755416
+  ],
+  "notes": "Original Blender model of the summit observatory. Outline and position from the Overture Maps building 조강 전망대 (OpenStreetMap contributors, ODbL). IROJE describes the competition scheme (https://iroje.com/?p=2654): exhibition rooms, a video room and a restaurant opening towards the views near the entrance, and a summit building of an entrance level, a basement and an upper level whose roof deck is reached by gentle outside steps from the southeast hill. A visitor report calls the exhibition hall a low building of board-marked concrete set into the slope and describes floor-to-ceiling windows with an open-air deck above in the observatory (https://www.thediscoveriesof.com/aegibong-peace-ecopark/). Reading the tapering southeast tail of the outline as those steps, the concrete finish, storey heights, windows, entrance side, deck seats and lighting are estimates. The rows of terraces on the roof, the pale roof room with its sunken top, the folded slab and ramp, the stair house with a dark roof and the roof light follow the satellite picture (Esri World Imagery, viewed only, taken while the park was being finished); the fall of the rows towards the river and all heights are estimates (est 1, approxDims, approxFacade). The bell, marker stone and altar on the plaza are not modelled. Generated via scripts/blender/gen_hero_gimpo_aegibong_observatory.py with three vertex-coloured finishes, no copied imagery or lettering."
+}

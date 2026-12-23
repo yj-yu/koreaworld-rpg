@@ -1,0 +1,19 @@
+{
+  "id": "goyang-haengju-monument",
+  "kind": "landmark",
+  "name": "Haengju Battle Monument and Deogyangjeong (고양 행주대첩비와 덕양정)",
+  "files": [
+    "models/heroes/goyang-haengju-monument.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.829,
+    37.5956
+  ],
+  "notes": "Original Blender model of the summit of Haengju Fortress: battle monument on its terrace, eight sided pavilion Deogyangjeong, visitor hall Chunguijeong with crossed gables, and the tiled shelter of the older stele. Outlines of pavilion and hall come from Overture Maps, the terrace and shelter from Esri World Imagery (viewed only). Pavilion and hall facades follow Korea Tourism Organization photographs listed at https://info.koreacharts.com/tour/125562/contents.html (viewed only). No photograph of the monument itself could be opened: its sweeping shaft, width and height of about 15 m follow the aerial view and the length of its winter shadow, its sides, tablets and flanking walls are estimates, and the inscription is a blank panel. The shelter elevation, sizes, ground levels and night lamps are estimates (est 1, approxDims, approxFacade). No lettering or logos. Generated via scripts/blender/gen_hero_goyang_haengju_monument.py."
+}

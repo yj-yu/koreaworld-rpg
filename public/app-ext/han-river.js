@@ -9,6 +9,20 @@ const { FloatType, FramebufferTexture, OneMinusSrcAlphaFactor, SrcAlphaFactor, V
 // 교량 인덱스별 야간 경관 조명 색 (상,하위 12-bit RGB 쌍, 철교 1,10,20 제외, 13 반포=무지개)
 const BL = { 0: 0xf846df, 2: 0x39f7cf, 3: 0xfff8cf, 4: 0xb97654, 7: 0xf55fba, 8: 0xeff9cf, 11: 0xfc6fea, 12: 0xfb5fd9, 13: 1, 15: 0xfa4feb, 16: 0xb6f3df, 17: 0xf6afcd, 18: 0x5eacfe, 19: 0xf85fda, 21: 0xfd7ffd, 24: 0xdeffff };
 const c12 = h => ((h & 0xf00) * 0x1100) | ((h & 0xf0) * 0x110) | ((h & 0xf) * 0x11);
+// River piers by bridge, metres along its axis.
+const seq = (a, d, n) => Array.from({ length: n }, (_, i) => a + d * i);
+const SPANS = {
+  0: [184, 244, 332, 420, 600, 780, 960, 1048, 1136], // Banghwa: three 180 m bays below the 540 m arch truss (bays estimated)
+  3: [78, 111, 191, 285, 632, 735, 820], // World Cup: 225 m main span north of the pylon at 413
+  4: seq(64, 120, 8), // Seongsan, 120 m spans. The real piers stand 58 m further north, the water shader still expects these
+  5: [64, 152, 240, 328, 416, 504, 587, 699], // Yanghwa: 112 m arch opening, the others estimated
+  7: seq(45, 60.3, 11), // Seogang, 60 m spans, the arch is further north
+  9: [-26, 62, ...seq(168, 100.3, 11), 1324], // Wonhyo, 100 m spans
+  12: seq(117, 80, 12), // Dongjak, twelve 80 m arches
+  15: seq(147, 80, 11), // Dongho, six 80 m trusses from 387
+  21: [...seq(72, 85, 5), ...seq(712, 85, 5)], // Olympic: 300 m cable stayed section, the approach spans estimated
+  24: [...seq(250, 82, 5), 762, 844, 926], // Guri Amsa: 180 m arch, the others estimated
+};
 const S = [1, -1], _lc = new THREE.Color(), _lc2 = new THREE.Color();
 const brCol = (bi, s, l) => {
   const p = BL[bi];
@@ -397,7 +411,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     if (rail && lines) return;
     const railBed = (K, bw, bh, tr) => { if (bw) st(Dp, K, bw, bh, 0, DK, bh); if (lines) return; [-tr, -tr * 0.5, tr * 0.5, tr].forEach(l => st(Ap, K, 0.12, 0.16, l, DK, bh + 0.16)); };
 
-    const arch = (s0, s1, hA, col, segs = 12, lean = 0, niel, midLane = 0) => {
+    const arch = (s0, s1, hA, col, segs = 12, lean = 0, niel, midLane = 0, ties) => {
       const l0 = hw - 0.7 - Math.abs(midLane), rW = lean ? 1.5 : 1.2, rH = lean ? 1.8 : 1.4, mid = (s0 + s1) * 0.5;
       const ap = (sg, t) => { const p = 4 * t * (1 - t); return pt(s0 + (s1 - s0) * t, midLane + sg * (l0 - lean * p), deckYAt(U,s0+(s1-s0)*t) + hA * p); };
       for (const sg of S) {
@@ -412,12 +426,27 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
           else as(top, pt(s, midLane + sg * l0, deckYAt(U,s)), 0.2, W);
         }
       }
-      for (let i = 2; i <= segs - 2; i += 2) {
+      if (ties) for (const i of ties) as(ap(1, i / segs), ap(-1, i / segs), 1, col);
+      else for (let i = 2; i <= segs - 2; i += 2) {
         const Lp = ap(1, i / segs), Rp = ap(-1, i / segs);
         if (Lp[1] > deckY + 8.5) {
           as(Lp, Rp, 0.7, col);
           if (i + 2 <= segs - 2) { const Lp2 = ap(1, (i + 2) / segs), Rp2 = ap(-1, (i + 2) / segs); if (Lp2[1] > deckY + 8.5) { as(Lp, Rp2, 0.35, col); as(Rp, Lp2, 0.35, col); } }
         }
+      }
+    };
+
+    // Two ribs over one lane or track, leaning in, with crossed bracing between them from bay `from` on.
+    const basket = (s0, s1, lane, half, rise, lean, col, segs, from, rib, y = s => deckYAt(U, s)) => {
+      const at = (sg, i) => { const t = i / segs, p = 4 * t * (1 - t), s = s0 + (s1 - s0) * t; return pt(s, lane + sg * (half - lean * p), y(s) + rise * p); };
+      for (let i = 0; i < segs; i++) {
+        const P = S.map(sg => at(sg, i)), R = S.map(sg => at(sg, i + 1)), s = s0 + (s1 - s0) * i / segs;
+        for (const k of [0, 1]) {
+          Ap(P[k], R[k], rib, rib * 1.25, col);
+          if (lights && i % 2 && i < segs - 1) gl(P[k], at(S[k], i + 2), rib * .8, lc(s));
+          if (i) as(P[k], pt(s, lane + S[k] * half, y(s)), .18, W);
+        }
+        if (i >= from && i < segs - from) { as(P[0], R[1], rib * .42, col); as(P[1], R[0], rib * .42, col); }
       }
     };
 
@@ -458,12 +487,13 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     };
     b.decks.forEach((d, di) => {
       const K = dk(d), dhw = d.w * 0.5, road = !rail && !(bi === 18 && di), twin = d.w >= 26 || bi === 11, at = [];
-      // Pier stations of the river spans. Estimated, except where a bridge names its own.
+      // Pier stations of the river spans. SPANS were read off satellite pictures (about 2 m), the rest are estimates.
       if (bi === 11) at.push(80,144,208,272,336,400,568,640,712,784,856,928);
       // Leave both lower expressway carriageways open.
-      else if (bi===8 || bi===9) { run(-26,1100,88,s => at.push(s)); at.push(...(bi===8 ? [1110,1208,1320,1390] : [1110,1195,1324])); }
+      else if (SPANS[bi]) at.push(...SPANS[bi]);
+      else if (bi===8) { run(-26,1100,88,s => at.push(s)); at.push(1110,1208,1320,1390); }
       else if (bi===16) run(d.sa + 40, d.sb - 70, 120, s => at.push(s));
-      else if (!di && !L) run(d.sa + 24, d.sb - 16, bi === 4 ? 120 : 88, s => at.push(s));
+      else if (!di && !L) run(d.sa + 24, d.sb - 16, 88, s => at.push(s));
       // 양 끝 8 m를 연장해 지상 도로와 상판 사이의 틈을 덮는다. 한강대교 남단은 주행면과 같은 경사를 쓴다.
       const KR = road ? [d.apron ?? [d.sA - 8, d.yA - 0.06], ...K, [d.sB + 8, d.yB - 0.06]] : K;
       for (let i = 0; i + 1 < KR.length; i++) {
@@ -543,21 +573,25 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     }
 
     // 27개 교량 고유 상징 구조물
-    if (bi === 3) { // 월드컵대교: 78° 경사 96m 단일 주탑 + 비대칭 사장 케이블
-      const sp = U.sa + span * 0.57, H = 96, lS = -H / Math.tan(1.361), wp = (t, l = 0, dy = 0) => pt(sp + lS * t, l, deckY + H * t + dy);
-      vp(Dp, sp, 0, waterY - 4, waterY + 2.4, 12, 10, WD, 10, 8.5);
-      vp(Dp, sp, 0, waterY + 2.4, dBot, 9.5, 8, cS, 8, 7);
+    if (bi === 3) {
+      // World Cup Bridge: one 100 m pylon tilted to 78 degrees (mediahub.seoul.go.kr/archives/2002118) in the median.
+      // Station, footing and both cable rows from satellite pictures: one plane of cables, 12 close together behind
+      // the pylon and 12 far apart over the 225 m main span. The side it leans to and its section are estimates.
+      const sp = 413, H = 96, lS = -H / Math.tan(1.361), wp = (t, l = 0, dy = 0) => pt(sp + lS * t, l, deckY + H * t + dy);
+      oct(Dp, ...(([x, , z]) => [x, z])(pt(sp, 0, 0)), waterY - 4, waterY + 2.2, 15, WD);
+      vp(Dp, sp, 0, waterY + 2.2, dBot, 15, 10, cS, 11, 9);
       for (let i = 0; i < 6; i++) {
         const t0 = i / 6, t1 = (i + 1) / 6;
-        Ap(wp(t0, 0, -1), wp(t1, 0, -1), 3.5 - 1.2 * t0, 5.8 - 2.8 * t0, W, 1, ax, 3.5 - 1.2 * t1, 5.8 - 2.8 * t1);
-        for (const sg of S) gs(wp(t0, sg * (1.8 - 0.5 * t0)), wp(t1, sg * (1.8 - 0.5 * t1)), 0.25, lc(sp));
+        Ap(wp(t0, 0, -1), wp(t1, 0, -1), 3.6 - 1.2 * t0, 8.4 - 4.4 * t0, W, 1, ax, 3.6 - 1.2 * t1, 8.4 - 4.4 * t1);
+        for (const sg of S) gs(wp(t0, sg * (1.85 - 0.6 * t0)), wp(t1, sg * (1.85 - 0.6 * t1)), 0.25, lc(sp));
       }
       gs(wp(1, 0, -1), pt(sp + lS - 0.6, 0, deckY + H + 3), 1.4, 0xffffff);
-      for (const [cnt, dir, sL, t0, tS] of [[14, -1, 188, 0.42, 0.52], [10, 1, 102, 0.46, 0.46]]) for (let k = 0; k < cnt; k++) {
-        const f = k / (cnt - 1), anc = wp(t0 + f * tS);
-        for (const sg of S) as(anc, pt(sp + dir * (26 + f * sL), sg * (hw - 0.8), deckY + 0.5), 0.25, W);
+      for (const [d0, d1] of [[-51, -105], [27, 196]]) for (let k = 0; k < 12; k++) {
+        const f = k / 11;
+        as(wp(.4 + f * .54), pt(sp + d0 + (d1 - d0) * f, 0, deckY + 0.9), 0.3, W);
       }
-    } else if (bi === 21) { // 올림픽대교: 88m 4각 성화 주탑 + 대칭 방사형 사장 케이블
+    } else if (bi === 21) { // 올림픽대교: 88m 4각 성화 주탑. 케이블은 중앙 한 줄, 양쪽 12개씩 (encykorea.aks.ac.kr/Article/E0038883), 주탑 위치는 위성 사진
+      const sm = 552;
       vp(Dp, sm, 0, waterY - 4, waterY + 2.6, U.w + 9, 25, WD, U.w + 7, 22);
       vp(Dp, sm, 0, waterY + 2.6, dBot, U.w + 6, 20, cS, U.w + 7, 22);
       for (const sx of S) for (const sl of S) {
@@ -568,17 +602,18 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       vp(Ap, sm, 0, deckY + 79, deckY + 89, 6.2, 6.2, GD, 1.4, 1.4);
       vp(Gp, sm, 0, deckY + 79.5, deckY + 90, 5.6, 5.6, 0xffe073, 1.6, 1.6);
       for (const dir of S) for (let k = 0; k < 12; k++) {
-        const f = k / 11; for (const sg of S) as(pt(sm + dir * 2.2, sg * 2.6, deckY + 52 + f * 20), pt(sm + dir * (24 + f * 136), sg * (hw - 0.8), deckY + 0.5), 0.25, W);
+        const f = k / 11; as(pt(sm + dir * 2.2, 0, deckY + 48 + f * 25), pt(sm + dir * (20 + f * 112), 0, deckY + 0.9), 0.32, W);
       }
     } else if (bi === 0) { // 방화대교: 540m 오렌지레드 3경간 연속 아치 트러스
       truss(sm - 270, sm + 270, deckY + 0.3, s => { const d = Math.abs(s - sm); return d <= 90 ? deckY + 16 + 32 * Math.cos(d / 90 * 1.57) : deckY + 6 + 10 * (0.5 + 0.5 * Math.cos(Math.min(1, (d - 90) / 180) * 3.14)); }, hw - 0.7, 0xa02a10, 15, 1, 1);
-    } else if (bi === 4) { // 성산대교: 다경간 반달(초승달) 강철 아치 리브 + 방사형 브레이싱
+    } else if (bi === 4) { // 성산대교: 다경간 반달(초승달) 강철 아치 리브 + 방사형 브레이싱. 위성 사진에서 교각 쪽으로 벌어진 리브는 붉은색 (색조는 추정)
+      const RD = 0x5c1810;
       const cl = dBot - waterY - 2, yl = p => waterY + 1.4 + cl * (p ** 0.72), yu = p => dBot - 4.2 + 3.2 * p;
       run(U.sa + 24, U.sb - 132, 120, s0 => {
         for (const sg of S) for (let i = 0; i < 12; i++) {
           const t0 = i / 12, t1 = (i + 1) / 12, sa = s0 + 120 * t0, sb = s0 + 120 * t1, lt = sg * (hw - 1.2), p0 = 4 * t0 * (1 - t0), p1 = 4 * t1 * (1 - t1);
           const L0 = pt(sa, lt, yl(p0)), L1 = pt(sb, lt, yl(p1)), U0 = pt(sa, lt, yu(p0)), U1 = pt(sb, lt, yu(p1));
-          Ap(L0, L1, 1, 1.1, W); Ap(U0, U1, 0.65, 0.7, W); as(L0, pt(sa, lt, dBot), 0.4, W); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, W);
+          Ap(L0, L1, 1, 1.1, RD); Ap(U0, U1, 0.65, 0.7, RD); as(L0, pt(sa, lt, dBot), 0.4, RD); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, RD);
           // Estimated amber wash on the ribs and their adjoining braces.
           const edge = lt + sg * .56, l = pt(sa,edge,yl(p0)), r = pt(sb,edge,yl(p1));
           const u = pt(sa,edge,yu(p0)), v = pt(sb,edge,yu(p1));
@@ -591,14 +626,34 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
           if (i === 2 || i === 10) vp(Gp, sa, edge, yu(p0)-.23, yu(p0)+.23, .42, .42, 0xffd389);
         }
       });
-    } else if (bi === 7) arch(sm - 78, sm + 78, 34, 0x9a0f12, 16, 2.8, 1);
-    else if (bi === 5) { arch(sm - 122, sm, 24, W); arch(sm, sm + 122, 24, W); }
-    else if (bi === 24) arch(sm - 90, sm + 90, 36, W, 16, 3.4);
+    } else if (bi === 7) {
+      // Seogang: the red 150 m arch stands over the north channel past Bamseom, on the approach road's own deck (satellite).
+      // Its ribs nearly meet at the crown. Rise, deck height there and the tie girder are estimates.
+      const y = 13.4, c = 0x9a0f12, rib = (g, i) => { const t = i / 16, p = 4 * t * (1 - t); return pt(945 + 150 * t, 8 + g * (14 - 11.6 * p), y + 34 * p); };
+      for (const g of S) {
+        Ap(pt(945, 8 + g * 14, y - .5), pt(1095, 8 + g * 14, y - .5), 1, 2.2, c);
+        for (let i = 0; i < 16; i++) {
+          Ap(rib(g, i), rib(g, i + 1), 1.5, 1.8, c);
+          for (const o of i > 1 && i < 15 ? S : []) as(rib(g, i), pt(945 + 150 * i / 16 + o * 8, 8 + g * 14, y), .16, W);
+        }
+      }
+      for (const i of [4, 6, 10, 12]) as(rib(1, i), rib(-1, i), 1.1, c);
+    }
+    // Yanghwa: one white lattice arch over each carriageway, north of Seonyudo where 112 m of the old bridge and two piers
+    // were taken out in 2010 and 2011 (encykorea.aks.ac.kr/Article/E0035875). Place and lattice from satellite pictures, rise estimated.
+    else if (bi === 5) for (const sg of S) basket(565, 720, sg * 6.9, 6.5, 17, 1.6, W, 20, 4, 1.1);
+    // Guri Amsa: two white ribs leaning far in over the road with five cross beams (satellite). Rise estimated.
+    else if (bi === 24) arch(580, 760, 34, W, 16, 8, 0, 0, [4, 6, 8, 10, 12]);
     // 노들섬 남쪽 수로에만 백색 아치. 공식 전경 nodeul.org/about/ 및 지형 기준, 간격과 높이는 추정.
     else if (bi === 11) { for (const sg of S) run(16, 400, 64, s => arch(s, s + 64, 12, W, 10, 0, false, sg*13.6)); }
-    else if (bi === 12) { // 동작대교: 6연속 아치 + 4호선 중앙트러스 + 남단 노을,구름카페
-      run(U.sa + 60, U.sb - 172, 132, s0 => arch(s0, s0 + 132, 20, ST));
-      railBed(dk(U), 4.4, 0.85, 2.4); truss(U.sa + 40, U.sb - 40, deckY + 0.9, () => deckY + 4.2, 4.4, ST, 14);
+    else if (bi === 12) { // 동작대교: 4호선 위 하늘색 80 m 아치 12개 (위치, 폭, 색은 위성 사진, 높이는 추정) + 남단 노을,구름카페
+      const rail = s => 18.2 + Math.max(0, s - 1045) * .053, sky = 0x5b90ba;
+      railBed(dk(U), 4.4, 0.85, 2.4);
+      for (let k = 0; k < 12; k++) {
+        const a = 117 + 80 * k, z = a + 80;
+        basket(a + 1, z - 1, 0, 5.2, 13, .5, sky, 10, 1, .8, rail);
+        for (const sg of S) Ap(pt(a, sg * 5.2, rail(a) - .1), pt(z, sg * 5.2, rail(z) - .1), .6, 1.3, sky);
+      }
       const sC = U.sa + 44;
       for (const sg of S) {
         const [cx, , cz] = pt(sC, sg * (hw + 5.2), 0);
@@ -613,7 +668,13 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       for (let s = a; s <= z; s += 12) as(pt(s, hw - .7, y(s)), pt(s, .7 - hw, y(s)), .4, 0x6e2210);
       for (let s = a; s < z; s += 24) for (const e of S) as(pt(s, e * (hw - .7), y(s) - 5), pt(s + 24, -e * (hw - .7), y(s) - 5), .28, 0x6e2210);
     }
-    else if (bi === 15) { railBed(dk(U), 5.4, 0.45, 2.8); truss(U.sa + 36, U.sb - 36, deckY + 0.5, () => deckY + 10.5, 5.5, ST, 15, 1, 1); }
+    else if (bi === 15) { // 동호대교: 3호선 위 주황색 80 m 트러스 6개 (위치와 색은 위성 사진, 높이는 추정)
+      railBed(dk(U), 5.4, 0.45, 2.8);
+      for (let k = 0; k < 6; k++) {
+        const a = 387.5 + 80 * k, z = a + 79; // Slanted end posts, one bay long.
+        truss(a, z, deckY + 0.5, s => Math.min(s - a, z - s) < 1 ? deckY + 0.6 : deckY + 10.5, 5.5, 0x9b4310, 13.2, 1, 1);
+      }
+    }
     else if (bi === 10) run(U.sa + 30, U.sb - 132, 112, s0 => truss(s0, s0 + 112, deckY + 0.2, s => deckY + 7.5 + 6.5 * Math.cos((s - s0 - 56) / 56 * 1.45), hw - 0.6, WD, 14, 1));
     else if (bi === 6 || bi === 1) truss(U.sa + 26, U.sb - 26, deckY + 0.2, () => deckY + 10, hw - 0.6, bi === 6 ? ST : C, 15, 1);
     else if (bi === 23) for (const sg of S) vp(Dp, sm, sg * (hw + 2.2), deckY - 1.2, deckY, 5, 26, cS, 5.2, 26);

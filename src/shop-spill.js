@@ -14,7 +14,7 @@ function lighting(f, rate, shutter) {
   if (rate < 0) return bits;
   for (let j = 0; j < f.n; j++) {
     const bay = f.bay + j * f.dir;
-    if (sample(f.seed, bay, 29) <= shutter || sample(f.seed, bay, 0) > rate) continue;
+    if (!(f.open >> j & 1) && (sample(f.seed, bay, 29) <= shutter || sample(f.seed, bay, 0) > rate)) continue;
     const ct = sample(f.seed, bay, 31);
     bits |= (ct < .38 ? 1 : ct < .70 ? 2 : 3) << (4 + 2 * j);
   }
@@ -36,7 +36,7 @@ function bounds(p) {
   return { l, h, b, t };
 }
 function gather(geo, x, z, out, seen, cache, r = RADIUS + 12) {
-  const { position, normal, uv } = geo.attributes;
+  const { position, normal, uv } = geo.attributes, open = geo.userData?.open;
   if (!uv || !normal) return;
   const p = position.array, n = normal.array, t = uv.array;
   // The broad phase is refreshed after 10 m. Its margin of 12 m exceeds the
@@ -66,6 +66,8 @@ function gather(geo, x, z, out, seen, cache, r = RADIUS + 12) {
       out.n++;
       f.next = prev; seen.set(id, f);
       f.x = cx; f.z = cz; f.y = y; f.h = h; f.nx = nx; f.nz = nz; f.n = bays;
+      f.open = 0;
+      if (open?.size && !k) for (let j = 0; j < bays; j++) if (open.has(i/3*4 + (dir < 0 ? bays - 1 - j : j))) f.open |= 1 << j;
       f.seed = (block-1)>>1; f.dir = dir; f.bay = round(t[j]) + k + (dir < 0 ? bays - 1 : 0);
     }
   }
@@ -89,7 +91,7 @@ export function litFronts(faces, n, rate, shutter) {
 
 export function createShopSpill(loaded) {
   const value = new Float32Array(SHOP_EDGES * 8);
-  const keys = [], refs = [], faces = [], picks = [], seen = new Map(), cache = new WeakMap();
+  const keys = [], refs = [], opens = [], faces = [], picks = [], seen = new Map(), cache = new WeakMap();
   let lastLimit, px = Infinity, pz = Infinity, tx, tz, oldY, oldX, oldZ, lf, lg, lr, ls;
   function update(cam, night, retail, limit = SHOP_EDGES) {
     const m = cam.matrixWorld.elements, x = m[12], y = m[13], z = m[14], fx = -m[8], fz = -m[10];
@@ -105,7 +107,8 @@ export function createShopSpill(loaded) {
     for (let i = 0; i < keys.length; i++) {
       const e = loaded.get(keys[i]);
       const g = (e?.waiting ? e.back : e)?.group?.userData.shopGeo;
-      if (g !== refs[i]) { refs[i] = g; dirty = true; }
+      const o = g?.userData?.open;
+      if (g !== refs[i] || o !== opens[i]) { refs[i] = g; opens[i] = o; dirty = true; }
     }
     if (dirty) {
       px = x; pz = z;
@@ -159,7 +162,7 @@ export function createShopSpill(loaded) {
       const e = loaded.get((floor(cx/TILE)+i)+','+(floor(cz/TILE)+j)), g = (e?.waiting ? e.back : e)?.group?.userData.shopGeo;
       if (g) tiles.push(g);
     }
-    const key = [cx, cz, lr.toFixed(2), ls.toFixed(2)].join();
+    const key = [cx, cz, lr.toFixed(2), ls.toFixed(2), ...tiles.map(g => g.userData?.open?.size || 0)].join();
     if (key === was && tiles.length === old.length && tiles.every((g, i) => g === old[i])) return rows;
     was = key; old = tiles;
     const all = [], met = new Map();

@@ -1,0 +1,19 @@
+{
+  "id": "craft-yeoju-ceramic",
+  "kind": "landmark",
+  "name": "Bandal Museum, Yeoju Ceramic World (여주 도자세상 반달미술관)",
+  "files": [
+    "models/heroes/craft-yeoju-ceramic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.65699,
+    37.300754
+  ],
+  "notes": "Original Blender model of the round Bandal Museum of the ceramic park. Two floors, with a shop and halls below and two halls above, from http://www.sctoday.co.kr/news/articleView.html?idxno=44518 and https://english.gg.go.kr/?p=3358. Position and outline start from OpenStreetMap and Overture Maps (ODbL). The drum cut by two chords, its small turn from north, the glass roofed crescent on the south, the white curved roofs, the two timber roof decks with the gabled skylight between them, the open court with cross deck and the bridge on the north follow Esri World Imagery, viewed only. No drawing or photograph of the building was found, so all heights, walls, glass bays, entrance and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_craft_yeoju_ceramic.py with vertex colours only, without emblem or lettering."
+}

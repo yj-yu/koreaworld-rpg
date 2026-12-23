@@ -88,7 +88,9 @@ assert.ok(near(corner, 0.14) && near(mid, 0), `eave corners lifted (${corner.toF
 
 // 3. 전주 한옥마을
 const hk = HR.circlesOf({ streamer: { korea: kr }, manifest });
-assert.equal(hk.length, 3, 'three hanok areas from korea-atlas.json cfg.hanok');
+const areas = kr.atlas.cfg.hanok;
+assert.equal(areas.filter(c => !c[3]).length, 3, 'three hanok villages in korea-atlas.json cfg.hanok');
+assert.equal(hk.length, areas.length, 'temple precincts (fourth value 1) take the same curved roofs');
 assert.ok(HR.inHanok(hk, wx, wz), 'Jeonju Hanok Village centre inside');
 const H0 = () => 0;
 let tg = 0, roofs = 0, multi = 0, gwN = 0;

@@ -12,9 +12,9 @@ import { hash, isBldg, pip } from './alley-life.js';
 import { toGeometry } from '../props/shop-alley-kit.js';
 import { levels, patch, tint } from '../props/prop-dress.js';
 import { parasolSet, shape } from '../props/shop-alley-shapes.js';
-import { atPorch, frontFace, trackShopFurniture } from './shop-ac.js';
+import { atPorch, frontFace, isConv, trackShopFurniture } from './shop-ac.js';
+export { isConv };
 const R = 180, MAX = 240;
-export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
 const lin = c => c.map(v => v ** 2.2);
 export const CANOPY = [lin([.16, .45, .3]), lin([.16, .32, .62]), lin([.72, .16, .14]), lin([.9, .9, .88])];
 // Table, four chairs and parasol (shop-alley-shapes.js); aTint 1 and 2 mark the canopy, the only part the instance colour

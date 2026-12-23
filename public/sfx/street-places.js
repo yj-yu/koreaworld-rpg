@@ -60,13 +60,7 @@ export function zoneDist(q, x, z) {
 export const metroOpen = h => h >= 5.5 || h < .5;
 
 // ---- 골목 실외기 ----
-// 60 Hz 전동기의 웅웅거림(118 Hz 와 배음)과 날개 바람. 여름 냉방에 가장 많이, 겨울 난방에 다음으로 돈다(추정)
-export function fanWave(rate) {
-  const n = rate * 2, d = new Float32Array(n); let s = 0x51f15e, low = 0, b = 0;
-  for (let i = 0; i < n; i++) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; low += ((s >>> 0) / 2 ** 31 - 1 - low) * .09; b += (low - b) * .012; const t = i / rate; d[i] = (low - b) * .75 * (1 + .12 * sin(2 * PI * 9 * t)) + .05 * sin(2 * PI * 118 * t) + .026 * sin(2 * PI * 236 * t) + .012 * sin(2 * PI * 354 * t); }
-  const f = floor(rate * .15), a = d.slice(0, f); for (let i = 0; i < f; i++) d[n - f + i] = d[n - f + i] * cos(i / f * PI / 2) + a[i] * sin(i / f * PI / 2); // 끝이 머리로 이어지게
-  return d.slice(f);
-}
+// 여름 냉방에 가장 많이, 겨울 난방에 다음으로 돈다(추정). 소리는 환풍기 녹음
 export const fanShare = (month, hour, tempC) => (Number.isFinite(tempC) ? clamp((tempC - 23) / 5) + .5 * clamp((8 - tempC) / 8) : month >= 6 && month <= 9 ? .9 : month === 12 || month <= 2 ? .45 : .1) * (hour >= 8 && hour < 23 ? 1 : .4);
 
 // ---- 서울 밖 음향신호기 ----

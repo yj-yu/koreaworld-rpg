@@ -1,0 +1,19 @@
+{
+  "id": "lib-suwon-gwanggyo-hongjae",
+  "kind": "landmark",
+  "name": "Gwanggyo Hongjae Library, Suwon (광교홍재도서관)",
+  "files": [
+    "models/heroes/lib-suwon-gwanggyo-hongjae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.047479,
+    37.302928
+  ],
+  "notes": "Original Blender model. West side and position from the Overture Maps building named after the library (ODbL), at the street address given by https://www.yugacrew.com/gyeonggi/suwon/museum/gwatgyohotjaedoseogwan. Size of the tall block, dark seamed roof, trapezoid skylight, lawn, brown roof houses, plant, strip of small rooflights, pale blank east wall with one glazed slot and the round white terrace with a tree opening follow the satellite picture (Esri World Imagery, viewed only). No photograph of the street sides was found: storeys, narrow window rhythm, entrance, colours at eye level and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_lib_suwon_gwanggyo_hongjae.py, vertex colours only, no copied imagery, lettering or logos."
+}

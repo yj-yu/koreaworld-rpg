@@ -1,3 +1,5 @@
+import { recorder, loadReplay, saveReplay, poseAt } from './replay.js';
+import { ghostSwitch, review } from './review.js';
 import { racePicker } from '../ui/transport.js';
 // 서울 리얼로드 스트리트 레이싱 (Push 13~100% 지연 로드, 레이스 외 0 DC, 0 GPU 누수)
 // 원래 src/racing/index.js
@@ -9,7 +11,7 @@ let RM, rmP, PB_KEY;
 const { max: Mx, min: Mn, abs: Ma, round: Mr, floor: Mf, ceil: Mc, hypot: Mh, sin: Ms, cos: Mco, atan2: Mat, random: Mrnd, sqrt: Msq, PI } = Math, D = document, $ = id => D.getElementById(id);
 export const loadRacingMeta = () => (rmP ||= fetch('data/racing-meta.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => ((RM = d, PB_KEY = d.pbKey), d)));
 const fmtT = s => { const m = Mx(0, Mr(s * 1e3)), p = (v, n = 2) => String(v).padStart(n, '0'); return `${p(Mf(m / 6e4))}:${p(Mf(m % 6e4 / 1e3))}.${p(m % 1e3, 3)}`; };
-const ldPB = () => { const v = ldJ(PB_KEY); return v && typeof v === 'object' ? v : {}; };
+const ldPB = () => { const v = ldJ(PB_KEY); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 const basis = y => [-Ms(y), -Mco(y), Mco(y), -Ms(y)];
 const mkQuads = qs => {
   const pos = new Float32Array(qs.length * 12), uv = new Float32Array(qs.length * 8), idx = [];
@@ -35,6 +37,48 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   const modalEl = mkEl('div', { id: RI[0], innerHTML: RM.modalHtml }, D.body), hudEl = mkEl('div', { id: RI[1], innerHTML: RM.hudHtml }, D.body), finEl = mkEl('div', { id: RI[2] }, D.body);
   const [listEl, fxEl, nkEl, tmEl, cnEl, cdEl, arrEl, dltEl, drfEl, daEl, dsEl, banEl] = RM.elIds.split(',').map($);
   const raceMenu = $('rc-act');
+  const showGhost = ghostSwitch($('rc-options'));
+  let ghost, recording, best, stopReview;
+  const pose = {};
+  function clearReplay() {
+    stopReview?.();
+    stopReview = recording = best = ghost = null;
+    finEl.querySelector('.rc-review')?.remove();
+  }
+
+  // One translucent shell in the race prop group. It has no collision, lights or physics.
+  function makeGhost(spec) {
+    const w = (spec?.width || 1.85)/2, h = spec?.height || 1.4, l = (spec?.length || 4.7)/2;
+    const ring = (z,width,low,high) => [
+      [-width,low,z],[width,low,z],[width*.9,high,z],[-width*.9,high,z],
+    ];
+    const rings = [ring(-l,.8*w,.19,.38*h),ring(-.5*l,w,.14,.53*h),
+      ring(-.12*l,w,.14,.95*h),ring(.36*l,w,.14,h),ring(.72*l,w,.14,.65*h),ring(l,.88*w,.22,.56*h)];
+    const faces = [rings[0],rings.at(-1)];
+    for (let i=1; i<rings.length; i++) for (let j=0; j<4; j++) {
+      const a = rings[i-1], b = rings[i], k = (j+1)%4;
+      faces.push([a[j],a[k],b[k],b[j]]);
+    }
+    for (const side of [-1,1]) for (const z of [-.65*l,.65*l]) {
+      const rim = a => [side*w*1.02,.33+.33*Mco(a),z+.33*Ms(a)];
+      for (let i=0; i<10; i++) faces.push([rim(i*PI/5),rim((i+1)*PI/5),[side*w*1.02,.33,z],[side*w*1.02,.33,z]]);
+    }
+    const geom = mkQuads(faces), mat = mkMat(0x56dfff,.32);
+    geos.push(geom); mats.push(mat);
+    ghost = new THREE.Mesh(geom,mat);
+    ghost.name = 'personal-best-ghost';
+    ghost.visible = false;
+    root.add(ghost);
+  }
+  function moveGhost(ms,car) {
+    if (!ghost) return;
+    ghost.visible = showGhost.checked && ms < best.duration;
+    if (!ghost.visible) return;
+    poseAt(best,ms,pose);
+    ghost.position.set(pose.x,pose.y,pose.z);
+    ghost.rotation.set(pose.pitch,pose.yaw,pose.roll,'YXZ');
+    ghost.material.opacity = Mn(.34,.07 + .05*ghost.position.distanceTo(car.pos));
+  }
   const closeMenu = e => { if (!raceMenu.contains(e.target)) raceMenu.open = false; };
   raceMenu.ontoggle = () => {
     if (raceMenu.open) D.addEventListener('click', closeMenu);
@@ -175,6 +219,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   }
 
   async function startRace(id = RI[12], opts = {}) {
+    if (act) stopRace(true);
     raceMenu.open = false;
     const seq = ++raceSeq; clearTimers();
     await getCircuits(); if (seq !== raceSeq) return null;
@@ -190,6 +235,11 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     setMode('drive'); st.pos.copy(c.pos); Object.assign(st, { yaw: c.yaw + PI, camYaw: c.yaw, camPitch: .2, camDist: 10.8, lastMouse: 0 });
     fl.root.position.copy(c.pos); fl.root.rotation.set(0, c.yaw, 0);
     if (!(await spawnProps(circuit, fl, seq))) return null;
+    best = loadReplay(circuit,ldPB()[circuit.id]);
+    showGhost.parentElement.hidden = !best;
+    if (best) makeGhost(fl.currentSpec);
+    recording = recorder();
+    recording.sample(0,c);
     act = { circuit, phase: opts.skipCountdown ? RI[22] : RI[14], cd: opts.skipCountdown ? 0 : 3, lcd: 4, elapsed: 0, lcp: 0, cpIdx: 1, pk: 0, dp: 0, px: c.pos.x, pz: c.pos.z, ps: 0, bt: 0, dt: 0, gf: opts.skipCountdown ? 1.5 : 0 };
     lastCm = streamer.committedCount; updateGates(); setPods(opts.skipCountdown ? 5 : 2, !!opts.skipCountdown);
     nkEl.textContent = circuit.nameKo; tmEl.textContent = '00:00.0'; cnEl.textContent = `1/${circuit.checkpoints.length - 1}`;
@@ -201,12 +251,20 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
   function finishRace() {
     if (!act) return; act.phase = RI[23]; st.car.raceLock = true;
-    const c = act.circuit, tot = act.elapsed, pbs = ldPB(), prev = pbs[c.id], isNew = prev == null || tot < prev;
-    if (isNew) { pbs[c.id] = +tot.toFixed(3); svJ(PB_KEY, pbs); }
+    const c = act.circuit, tot = act.elapsed, pbs = ldPB(), prev = Number.isFinite(pbs[c.id]) && pbs[c.id] > 0 ? pbs[c.id] : null;
+    const time = +tot.toFixed(3), isNew = prev == null || time < prev;
+    const run = recording.finish();
+    if (ghost) ghost.visible = false;
+    let saved;
+    if (isNew || (!best && time === prev)) {
+      pbs[c.id] = time;
+      saved = svJ(PB_KEY, pbs) && saveReplay(c,run);
+    }
     if (!globalThis.__koopSfx?.cue?.('race_fanfare', .55, undefined, undefined, { own: true })) RM.fanfare.forEach((f, i) => sched(() => beep(f, i === 3 ? .28 : .12), i * 110));
     const delta = prev != null ? fmt(RC.pbT, { c: RI[tot <= prev ? 24 : 25], s: tot <= prev ? '-' : '+', d: Ma(tot - prev).toFixed(3) }) : `<span>Par ${fmtT(c.parSec || 55)}</span>`;
     const nx = circuits[(circuits.findIndex(x => x.id === c.id) + 1) % circuits.length];
     finEl.innerHTML = fmt(RM.finTpl, { nameKo: c.nameKo, nameEn: c.nameEn, rec: isNew ? RM.newPb : '', time: fmtT(tot), delta, top: Mr(act.pk), drift: Mr(act.dp), nextKo: nx.nameKo });
+    stopReview = review(finEl.querySelector('.rc-card'),run,best,saved,fmtT);
     raceMenu.open = false;
     vis(hudEl); vis(finEl, 'flex'); D.pointerLockElement && D.exitPointerLock?.();
     $(RI[7]).onclick = () => void startRace(c.id); $(RI[8]).onclick = () => void startRace(nx.id); $(RI[9]).onclick = () => stopRace();
@@ -214,7 +272,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
   function stopRace(silent = false) {
     raceMenu.open = false;
-    raceSeq++; clearTimers();
+    raceSeq++; clearTimers(); clearReplay();
     const was = !!act; act = null; modalOpen = false;
     [modalEl, finEl, hudEl, fxEl].forEach(e => vis(e));
     op(dltEl, '0'); op(fxEl, '0'); fxEl.className = '';
@@ -243,11 +301,14 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
       if (kmh > act.pk) act.pk = kmh;
       const dd = Mr(drf * 105); if (dd >= 8 && kmh > 35) act.dp += dd * dt * 4.5;
       const wp = cps[act.cpIdx];
-      if (wp && Msq(segProj(wp.x, wp.z, act.px, act.pz, c.pos.x, c.pos.z)[3]) <= Mx(12, wp.w * .72)) {
+      const crossed = wp && Msq(segProj(wp.x, wp.z, act.px, act.pz, c.pos.x, c.pos.z)[3]) <= Mx(12, wp.w * .72);
+      recording.sample(act.elapsed,c,crossed);
+      moveGhost(act.elapsed*1000,c);
+      if (crossed) {
         const p = act.cpIdx, secT = act.elapsed - act.lcp; act.lcp = act.elapsed;
-        const pbs = ldPB(), sk = `${act.circuit.id}_s`, arr = Array.isArray(pbs[sk]) ? pbs[sk] : [], prev = arr[p - 1], d = secT - (prev ?? (act.circuit.parSec || 55) / last);
+        const pbs = ldPB(), sk = `${act.circuit.id}_s`, arr = Array.isArray(pbs[sk]) ? pbs[sk] : [], prev = arr[p - 1], d = best ? act.elapsed - best.splits[p - 1]/1000 : secT - (prev ?? (act.circuit.parSec || 55) / last);
         if (prev == null || secT < prev) { arr[p - 1] = +secT.toFixed(3); pbs[sk] = arr; svJ(PB_KEY, pbs); }
-        dltEl.textContent = `S${p} ${d <= 0 ? '-' : '+'}${Ma(d).toFixed(2)}s`; dltEl.className = RI[d <= 0 ? 26 : 27]; op(dltEl, '1'); act.dt = 2.4;
+        dltEl.textContent = (best ? 'PB CP' : 'S') + `${p} ${d <= 0 ? '-' : '+'}${Ma(d).toFixed(2)}s`; dltEl.className = RI[d <= 0 ? 26 : 27]; op(dltEl, '1'); act.dt = 2.4;
         if (p >= last) finishRace();
         else { act.cpIdx++; cnEl.textContent = `${act.cpIdx}/${last}`; updateGates(); beep(660, .08); sched(() => beep(990, .12), 75); }
       }

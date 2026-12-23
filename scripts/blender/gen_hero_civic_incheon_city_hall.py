@@ -1,8 +1,9 @@
 """Incheon Metropolitan City Hall, Guwol-dong. Metres, front toward -Y.
 
 A four-storey concrete office block of 1985 on a square plan, with a set-back
-fifth floor added on the roof in 2006. Wings close two light wells around a
-low central hall. Storey heights, bays, wells and porch are estimates.
+fifth floor added on the roof in 2006. The added floor carries a U of hipped
+roofs around a wide gable, with lower roofs, plant and a green coated walkway
+behind, all as seen from above. Storey heights, bays and porch are estimates.
 """
 from pathlib import Path
 from random import Random
@@ -89,68 +90,108 @@ def shell():
         # Deep crowning band with a shadow joint.
         bay.ledge(stone, PIER, -.6, w+1.2, top+.1, TOP, .95)
         bay.panel(stone, SHADE, -.3, w+.6, top+.7, top+.8, .97)
-    # Roof ring around the light wells.
-    wells = [(-24.4, -11, -21, 22), (11, 24.4, -21, 22)]
+    # Green coated walkway behind the parapet, all round the added storey.
     e = H-.6
-    roofs = [(-e, e, -e, -21), (-e, e, 22, e), (-e, -24.4, -21, 22), (24.4, e, -21, 22)]
-    for x0, x1, y0, y1 in roofs:
-        stone.face('8a8b86', [(x0, y0, top+.5), (x1, y0, top+.5), (x1, y1, top+.5), (x0, y1, top+.5)])
+    lines = (-e, -36, -22.4, 22.2, e)
+    for x0, x1 in zip(lines, lines[1:]):
+        for y0, y1 in zip(lines, lines[1:]):
+            for k in range(4):
+                a, b = x0+(x1-x0)*k/4, x0+(x1-x0)*(k+1)/4
+                stone.face('7fa48e', [(a, y0, top+.5), (b, y0, top+.5), (b, y1, top+.5), (a, y1, top+.5)])
     for s in (-1, 1):
-        stone.box(WALL, 0, s*(e-.3), 2*e-.2, .4, top+.4, TOP+.12)
-        stone.box(WALL, s*(e-.3), 0, .4, 2*e-.2, top+.4, TOP+.12)
-    # Walls of the wells look inward.
-    for x0, x1, y0, y1 in wells:
-        ring = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
-        for k, bay in enumerate(walls(ring, 0, TOP-.4, 'bdb9ad')):
-            hall = (k == 2 and x0 < 0) or (k == 0 and x0 > 0)
-            for f in range(FLOORS):
-                if hall and f > 2:
-                    continue
-                bay.panel(glass, '4a5f69', 1, bay.width-2, f*STEP+1.1, f*STEP+3.3, .03)
-                n = round(bay.width/3.6)
-                for i in range(1, n):
-                    bay.panel(stone, 'bdb9ad', i*bay.width/n-.2, .4, f*STEP+1.1, f*STEP+3.3, .06)
-        stone.face('77806c', [(x0, y0, .05), (x1, y0, .05), (x1, y1, .05), (x0, y1, .05)])
-    # Central hall with a ridged skylight.
-    stone.face('8a8b86', [(-11, -21, TOP-.4), (11, -21, TOP-.4), (11, 22, TOP-.4), (-11, 22, TOP-.4)])
-    for i in range(8):
-        y = -17+4.6*i
-        for s in (-1, 1):
-            q = [(-7*s, y+(0 if s > 0 else 4.6), TOP-.35), (7*s, y+(0 if s > 0 else 4.6), TOP-.35),
-                 (7*s, y+2.3, TOP+1.3), (-7*s, y+2.3, TOP+1.3)]
-            glass.face(['5c7a88', '5c7a88', '8ea6af', '8ea6af'], q)
-            stone.face(PIER, [(7*s, y, TOP-.35), (7*s, y+4.6, TOP-.35), (7*s, y+2.3, TOP+1.3)] if s > 0 else
-                       [(-7, y+4.6, TOP-.35), (-7, y, TOP-.35), (-7, y+2.3, TOP+1.3)])
+        stone.box('a9b5a6', 0, s*(e-.3), 2*e-.2, .4, top+.4, TOP+.12)
+        stone.box('a9b5a6', s*(e-.3), 0, .4, 2*e-.2, top+.4, TOP+.12)
+
+
+def slope(color, *pts):
+    stone.face(color, list(pts))
+
+
+def storey(plan, lo, hi, module=3.3, color='cdcac0'):
+    """Light walls with a window in each bay."""
+    solid(stone, color, plan, lo, hi)
+    for a, b in zip(plan, plan[1:]+plan[:1]):
+        bay = Bay(a, b)
+        n = round((bay.width-1)/module)
+        for i in range(n):
+            u = .5+i*(bay.width-1)/n
+            m = glow if rng.random() < .12 else glass
+            bay.panel(m, rng.choice(TINTS), u+.3, (bay.width-1)/n-.6, lo+1.1, hi-.55, .04)
+        if n:
+            bay.panel(stone, 'a7a79f', 0, bay.width, lo+.9, lo+1.02, .06)
 
 
 def fifth_floor():
-    # Light panel storey of 2006, behind the parapet of the front and wings.
-    lo = FLOORS*STEP+.5
-    for x, y, w, d in [(0, -31, 60, 12.6), (-32.4, 2, 9.6, 40), (32.4, 2, 9.6, 40)]:
-        plan = rect(x, y, w, d)
-        solid(stone, 'cdd0ce', plan, lo, UPPER-.35)
-        for a, b in zip(plan, plan[1:]+plan[:1]):
-            bay = Bay(a, b)
-            n = max(1, round(bay.width/3.2))
-            for i in range(n):
-                u = i*bay.width/n
-                m = glow if rng.random() < .15 else glass
-                bay.panel(m, rng.choice(TINTS), u+.25, bay.width/n-.5, lo+1.2, lo+2.9, .04)
-            bay.panel(stone, '8f979b', 0, bay.width, lo+.9, lo+1, .06)
-        solid(stone, 'dcdedb', rect(x, y, w+1.4, d+1.4), UPPER-.35, UPPER, bottom=True)
-    # Lift heads, cooling units and an aerial mast.
-    for x in (-15, 15):
-        stone.box(PIER, x, -30.5, 7.5, 6.5, UPPER, UPPER+2.9)
-        stone.box(SHADE, x, -30.5, 7.9, 6.9, UPPER+2.9, UPPER+3.15)
-        Bay((x-3.75, -33.75), (x+3.75, -33.75)).panel(glass, '4b5a61', 1, 5.5, UPPER+.8, UPPER+2.1, .04)
-    for i in range(5):
-        stone.box('9da4a6', -24+i*4.6, 30.5, 3.4, 5, FLOORS*STEP+.5, FLOORS*STEP+2.9)
-        glass.box('3e484d', -24+i*4.6, 30.5, 2.4, 3.6, FLOORS*STEP+2.9, FLOORS*STEP+3)
-    for x in (14, 24):
-        stone.box('c0beb5', x, 31, 6, 6, FLOORS*STEP+.5, FLOORS*STEP+3.6)
-    stone.box('b9bfc1', 15, -30.5, .22, .22, UPPER+3.1, UPPER+9.5)
-    for h in (5, 6.6, 8.2):
-        stone.box('b9bfc1', 15, -30.5, 1.8, .1, UPPER+h, UPPER+h+.1)
+    """Storey of 2006: a U of hipped roofs, a wide gable inside, lower rear roofs."""
+    lo, eave, ridge = FLOORS*STEP+.5, UPPER-.5, UPPER+2.1
+    a, b, c = 37, 30, 23             # outer eave, ridge and inner eave from the middle
+    n = 21.5                         # north end of both wings
+    PALE, DIM, EDGE = 'cdc4ba', 'b9b1a8', 'dcd6cc'
+    storey([(-a+.7, -a+.7), (a-.7, -a+.7), (a-.7, n-.7), (c+.7, n-.7), (c+.7, -c-.7), (-c-.7, -c-.7), (-c-.7, n-.7), (-a+.7, n-.7)], lo, eave)
+    for s in (1, -1):
+        p = lambda x, y, z: (s*x, y, z)
+        turn = lambda q: q if s > 0 else q[::-1]
+        slope(PALE if s < 0 else DIM, *turn([p(a, -a, eave), p(a, n, eave), p(b, n-7, ridge), p(b, -b, ridge)]))
+        slope(DIM if s < 0 else PALE, *turn([p(b, -b, ridge), p(b, n-7, ridge), p(c, n, eave), p(c, -c, eave)]))
+        slope(DIM, *turn([p(a, n, eave), p(c, n, eave), p(b, n-7, ridge)]))
+        # Ridge caps and seams.
+        for y in range(-26, 14, 5):
+            stone.face('a79f96', turn([p(a, y, eave+.03), p(a, y+.12, eave+.03), p(b, y+.12, ridge+.03), p(b, y, ridge+.03)]))
+        stone.box(EDGE, s*b, (-b+n-7)/2, .5, n-7+b, ridge-.1, ridge+.12)
+    slope(PALE, (-a, -a, eave), (a, -a, eave), (b, -b, ridge), (-b, -b, ridge))
+    slope(DIM, (-b, -b, ridge), (b, -b, ridge), (c, -c, eave), (-c, -c, eave))
+    for x in range(-26, 27, 5):
+        stone.face('a79f96', [(x, -a, eave+.03), (x+.12, -a, eave+.03), (x+.12, -b, ridge+.03), (x, -b, ridge+.03)])
+    stone.box(EDGE, 0, -b, 2*b, .5, ridge-.1, ridge+.12)
+    # Eave boards and soffits.
+    ring = [(-a, -a), (a, -a), (a, n), (c, n), (c, -c), (-c, -c), (-c, n), (-a, n)]
+    for p, q in zip(ring, ring[1:]+ring[:1]):
+        bay = Bay(p, q)
+        bay.panel(stone, EDGE, 0, bay.width, eave-.35, eave)
+        stone.face('8d877f', [bay.at(0, eave-.35, -.72), bay.at(bay.width, eave-.35, -.72), bay.at(bay.width, eave-.35), bay.at(0, eave-.35)])
+    # Wide gable over the former court, a head higher than the U.
+    w, y0, y1, ym, z = 21.4, -20.8, 10.8, -5.2, UPPER+1.2
+    storey([(-w+.5, y0), (w-.5, y0), (w-.5, y1), (-w+.5, y1)], lo, z, 4.2)
+    slope('d6cdc3', (-w, y0-.4, z), (w, y0-.4, z), (w, ym, z+2.6), (-w, ym, z+2.6))
+    slope(DIM, (-w, ym, z+2.6), (w, ym, z+2.6), (w, y1+.4, z), (-w, y1+.4, z))
+    for s in (-1, 1):
+        g = [(s*(w-.5), y0, z), (s*(w-.5), y1, z), (s*(w-.5), ym, z+2.6)]
+        slope('cdcac0', *(g if s > 0 else g[::-1]))
+    for y, h in ((y0-.4, z), (y1+.4, z)):
+        stone.box(EDGE, 0, y, 2*w, .3, h-.4, h+.04)
+    stone.box(EDGE, 0, ym, 2*w, .45, z+2.5, z+2.72)
+    # Two groups of roof ventilators on each slope.
+    for x in (-6.2, 5.8):
+        for i in range(2):
+            for y, k in ((2.6, -1), (-1, -1), (-11.6, 1), (-15, 1)):
+                h = z+2.6*(1-abs(y-ym)/16)
+                stone.box('d9d8d2', x-1.4+2.8*i, y, 1.3, 1.3, h-.3, h+.75)
+                stone.box('6b6a66', x-1.4+2.8*i, y, 1.6, 1.6, h+.75, h+.95)
+    # Rear block, flat and pale, then a low gable toward the court.
+    storey([(-21, 31.4), (21, 31.4), (21, 39.4), (-21, 39.4)], lo, UPPER+.6)
+    stone.box(PALE, 0, 35.4, 43, 9, UPPER+.6, UPPER+.95)
+    storey([(-15.6, 15.4), (13, 15.4), (13, 31), (-15.6, 31)], lo, UPPER-1.2)
+    q = UPPER-1.2
+    slope('d6cdc3', (-16, 15, q), (13.4, 15, q), (13.4, 22, q+1.9), (-16, 22, q+1.9))
+    slope(DIM, (-16, 22, q+1.9), (13.4, 22, q+1.9), (13.4, 31.4, q+.4), (-16, 31.4, q+.4))
+    for s, x in ((-1, -16), (1, 13.4)):
+        g = [(x, 15, q), (x, 31.4, q), (x, 31.4, q+.4), (x, 22, q+1.9)]
+        slope('cdcac0', *(g if s > 0 else g[::-1]))
+    for x in (-19, 18.5):
+        stone.box('b8bfbd', x, 22, 3, 15, lo, lo+2.4)
+    # Cooling plant on the north west corner, store and aerials north east.
+    for x, y, u, v, h in ((-34, 36, 6, 3.4, 2.6), (-27, 36.5, 5, 3.6, 2.2), (-33.5, 30, 4.4, 5, 2.9), (-27, 30.5, 5.2, 3.6, 2.4), (-27, 25, 5.4, 3.4, 2)):
+        stone.box('a9b0ad', x, y, u, v, lo, lo+h)
+        glass.box('465055', x, y, u-.9, v-.9, lo+h, lo+h+.12)
+    for x in (-30.5, -30):
+        stone.box('8c9594', x, 33, .25, 11, lo+.4, lo+.65)
+    stone.box('8bab96', 32, 38, 13, 3, lo, lo+2.6)
+    stone.box('7fa48e', 31, 30, 9.6, 8, lo, lo+.5)
+    for x, y, h in ((27, 27, 9), (-15.4, 12.8, 6), (21, 12.4, 5)):
+        stone.box('c4c9c8', x, y, .2, .2, lo, UPPER+h)
+        for k in (.6, .8):
+            stone.box('c4c9c8', x, y, 1.7, .1, lo+(UPPER+h-lo)*k, lo+(UPPER+h-lo)*k+.1)
+        stone.box('dfe2df', x, y-.5, .9, .2, UPPER+h*.45, UPPER+h*.45+.9)
 
 
 def portico():

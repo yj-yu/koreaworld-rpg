@@ -1,4 +1,5 @@
-// Zero-Hitch Engine 코어: 프러스텀, 셰이더 예열, 아틀라스 라벨, 거리 컬링, 무누수 GPU 해제
+// Zero-Hitch Engine 코어: 프러스텀, 셰이더 예열, 장소 라벨, 거리 컬링, 무누수 GPU 해제
+import { createPlaceLabels as makeLabels } from './place-labels.js';
 import { spent } from './spent.js';
 import * as THREE from './three-ns.js';
 import { CHUNK_SIZE } from './chunk-format.js';
@@ -59,8 +60,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // On Low the sun never casts (environment.js sets shadowMap.never): the other variant would be built for nothing, about a fifth of
   // all shaders at the start (cloud count, Gangnam). It is built on first use if the preset goes up later.
   warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); if (sm.never && !e) return a; sm.enabled = !e; const b = cA(o); sm.enabled = e; return Promise.all([a, b]); };
-  const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _cp = new THREE.Vector3();
-  const MAXL = 10, _tl = new Array(MAXL).fill(null), _td = new Float32Array(MAXL);
+  const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum();
   let frOk = false, prewarmMs = 0, prewarmed = false;
 
   // 비동기 셰이더 컴파일: 새 셰이더 조합을 쓰는 물체가 장면에 붙으면 KHR_parallel_shader_compile로 백그라운드 컴파일이
@@ -281,7 +281,6 @@ export function createZeroHitch({ renderer, scene, camera }) {
     cam.updateMatrixWorld();
     _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     if (!frOk || !_lpm.equals(_pm)) { _fr.setFromProjectionMatrix(_pm); _lpm.copy(_pm); frOk = true; }
-    _cp.copy(cam.position);
     return _fr;
   }
 
@@ -324,65 +323,27 @@ export function createZeroHitch({ renderer, scene, camera }) {
     return (prewarmMs = +(performance.now() - t0).toFixed(1));
   }
 
-  const BG = { station: 'rgba(30,90,200,.85)', peak: 'rgba(40,90,50,.85)', gu: 'rgba(30,41,59,.82)' };
-  const MAXD = { place: 2200, peak: 1800, campus: 2000 }, LF = 'bold 28px Pretendard Variable, sans-serif';
-  function createPlaceLabels(places, hAt) {
-    const items = [], labels = [], atlasTextures = [], W = 1024, CH = 44, MH = 1024, pages = [];
-    for (const p of places || []) {
-      if (p.kind === 'place' && !/동$/.test(p.name)) continue;
-      items.push({ p, txt: p.kind === 'station' ? '🚇 ' + p.name + '역' : p.kind === 'peak' ? '⛰ ' + p.name + (p.ele ? ` ${Math.round(p.ele)}m` : '') : p.name });
-    }
-    const mc = document.createElement('canvas').getContext('2d'); mc.font = LF;
-    let cur = { rows: 1, x: 2, y: 2, rects: [] };
-    for (const { p, txt } of items) {
-      const tw = Math.min(W - 8, Math.ceil(mc.measureText(txt).width) + 24);
-      if (cur.x + tw + 4 > W) { cur.x = 2; cur.y += CH; cur.rows++; }
-      if (cur.y + CH > MH) { pages.push(cur); cur = { rows: 1, x: 2, y: 2, rects: [] }; }
-      cur.rects.push({ ox: cur.x, oy: cur.y, w: tw, h: CH - 4, p, txt }); cur.x += tw + 4;
-    }
-    if (cur.rects.length) pages.push(cur);
-    for (const pg of pages) {
-      const H = Math.min(MH, pg.rows * CH + 4), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      const g = cv.getContext('2d'); g.font = LF; g.textBaseline = 'middle';
-      for (const r of pg.rects) { g.fillStyle = BG[r.p.kind] || 'rgba(20,24,30,.7)'; g.beginPath(); g.roundRect(r.ox, r.oy, r.w, r.h, 12); g.fill(); g.fillStyle = '#fff'; g.fillText(r.txt, r.ox + 12, r.oy + r.h * .52, r.w - 24); }
-      const at = new THREE.CanvasTexture(cv);
-      at.colorSpace = THREE.SRGBColorSpace; at.minFilter = at.magFilter = THREE.LinearFilter; at.generateMipmaps = false;
-      atlasTextures.push(at);
-      for (const r of pg.rects) {
-        const t = at.clone(); t.repeat.set(r.w / W, r.h / H); t.offset.set(r.ox / W, 1 - (r.oy + r.h) / H);
-        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, fog: false }));
-        s.scale.set(r.w * 52e-5, r.h * 52e-5, 1);
-        s.position.set(r.p.x, hAt(r.p.x, r.p.z) + (r.p.kind === 'place' ? 60 : r.p.kind === 'peak' ? 25 : 30), r.p.z);
-        // display-only: no raycast (a ray without a camera, e.g. a console probe with Raycaster.set, throws on any Sprite, hidden ones too)
-        s.renderOrder = 5; s.userData = r.p; s.visible = false; s.raycast = () => {};
-        // Fixed at boot. prewarmShaders compiles the scene including hidden
-        // sprites, so do not trigger a scene light scan for every label.
-        s.updateMatrix();
-        s.matrixAutoUpdate = false;
-        add0.call(scene, s);
-        labels.push(s);
-      }
-    }
-    return { labels, atlasTextures };
+  function createPlaceLabels(places, heightAt, buildings = [], heroes = [], toXZ, regional = () => []) {
+    return makeLabels(places, heightAt, buildings, heroes, toXZ, regional, scene, s => add0.call(scene, s));
   }
 
-  function updateLabels(labels, cam = camera, hideAll = false, maxVis = 8) {
+  function updateLabels(labels, cam = camera, hideAll = false, maxVis = 8, fly = false) {
     if (_wq.length || todo.length || sweepIn) warmStep();
     if (!labels?.length) return 0;
-    const cap = Math.max(0, Math.min(MAXL, Number.isFinite(maxVis) ? Math.floor(maxVis) : 8));
-    if (hideAll || !cap) { for (const s of labels) s.visible = false; return 0; }
-    updateFrustum(cam);
-    _tl.fill(null, 0, cap); _td.fill(Infinity, 0, cap);
-    for (const s of labels) {
-      s.visible = false;
-      const d2 = s.position.distanceToSquared(_cp), md = MAXD[s.userData?.kind] || 1200;
-      if (d2 > md * md || d2 < 900 || !_fr.containsPoint(s.position) || d2 >= _td[cap - 1]) continue;
-      let p = cap - 1;
-      while (p > 0 && d2 < _td[p - 1]) { _td[p] = _td[p - 1]; _tl[p] = _tl[p - 1]; p--; }
-      _td[p] = d2; _tl[p] = s;
+    const cap = hideAll ? 0 : Number.isFinite(maxVis) ? Math.max(0, Math.floor(maxVis)) : 8;
+    if (!cap) { for (const s of labels) s.visible = false; return 0; }
+    // Standalone sprite lists are also used by renderer clients without a place index.
+    if (!labels.update) {
+      const frustum = updateFrustum(cam);
+      let count = 0;
+      for (const s of labels) {
+        s.visible = count < cap && frustum.containsPoint(s.position);
+        if (s.visible) count++;
+      }
+      return count;
     }
-    let n = 0; for (let i = 0; i < cap; i++) if (_tl[i]) { _tl[i].visible = true; n++; }
-    return n;
+    cam.updateMatrixWorld();
+    return labels.update(cam, cap, fly);
   }
 
   function cullChunkDetails(loadedMap, cam = camera, maxD = 520, fast = false) {

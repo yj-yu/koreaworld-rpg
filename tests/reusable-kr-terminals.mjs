@@ -133,7 +133,7 @@ const catalog = readJsonClean('scripts/regional-landmarks/reusable/terminals.jso
 assert.equal(catalog.catalog, 'reusable-kr-terminals');
 assert.equal(catalog.testFile, 'tests/reusable-kr-terminals.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'terminals.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `terminals.json: expected 18 terminals, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length, 16, `terminals.json: expected 16 terminals, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -248,8 +248,8 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 }
 
 assert.equal(variantCounts.hub, 7, `expected 7 hub terminals, got ${variantCounts.hub}`);
-assert.equal(variantCounts.city, 8, `expected 8 city terminals, got ${variantCounts.city}`);
-assert.equal(variantCounts.town, 3, `expected 3 town terminals, got ${variantCounts.town}`);
+assert.equal(variantCounts.city, 7, `expected 7 city terminals, got ${variantCounts.city}`);
+assert.equal(variantCounts.town, 2, `expected 2 town terminals, got ${variantCounts.town}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

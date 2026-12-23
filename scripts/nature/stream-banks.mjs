@@ -11,8 +11,9 @@
  *   runs, little endian: i16 x, i16 z (half metres), i16 water level (cm), u8 stream, u8 sites, then per site of 4 chords of 9.6 m:
  *   u8 (bits 0..2 clear width behind the line in metres, 3 under a bridge, 4..7 rise of the ground at 3 m in 0.1 m) and 4 x (u8 heading / 256 of a turn
  *   from +x to +z, i8 change of the water level in 0.04 m). Land is on the left hand side (tz, -tx) of the direction of travel.
- *   spots: per kind o outfall, s steps, w warning post, n name board, m level mark, g gate a flat list of x, z (half metres), yaw (0.01), stream and
- *   one size: o distance to the water, s length up the slope, g width of the path in 0.1 m, below 0 when the path is on the other side.
+ *   spots: per kind o outfall, s steps, w warning post, n name board, m level mark, g gate, k distance post, x corner a flat list of x, z (half metres), yaw (0.01), stream and
+ *   one size: o distance to the water, s length up the slope, g width of the path in 0.1 m, below 0 when the path is on the other side,
+ *   k distance post: 0.1 km to the mouth, x corner beside the path: 0 exercise machines, 1 pergola.
  * Usage: node scripts/nature/stream-banks.mjs
  */
 import fs from 'node:fs';
@@ -35,10 +36,14 @@ const COURSE = {
   탄천: [[37.516, 127.068], [37.504, 127.07], [37.497, 127.074], [37.494, 127.095], [37.488, 127.108], [37.48, 127.114], [37.472, 127.12], [37.462, 127.1205]],
   '': [[37.569, 127.02], [37.571, 127.036], [37.56, 127.0505], [37.554, 127.0475]], // lower Cheonggyecheon, left out
 };
+// the river each one flows into, and true where the course above is typed from the mouth up
+const INTO = { 중랑천: ['한강'], 안양천: ['한강', 1], 홍제천: ['한강', 1], 불광천: ['홍제천', 1], 양재천: ['탄천', 1], 탄천: ['한강', 1] };
 const names = Object.keys(COURSE), segs = [], segD = (x, z, a, b, c, d) => { const dx = c - a, dz = d - b, t = max(0, min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1))); return hypot(x - a - dx * t, z - b - dz * t); };
 names.forEach((n, k) => COURSE[n].slice(1).forEach((p, i) => { const q = COURSE[n][i]; segs.push([k, X(q[1]), Z(q[0]), X(p[1]), Z(p[0])]); }));
-const river = J('data/social/overture-waterways.json').rows.filter(r => r[2] === 'r').map(([la, lo]) => [X(lo), Z(la)]).filter(([x, z]) => segs.some(s => segD(x, z, ...s.slice(1)) < 900));
 const nameAt = (x, z) => { let b = 900, k = -1; for (const s of segs) { const d = segD(x, z, ...s.slice(1)); if (d < b) { b = d; k = s[0]; } } return k; };
+const river = J('data/social/overture-waterways.json').rows.filter(r => r[2] === 'r').map(([la, lo]) => [X(lo), Z(la)]).filter(([x, z]) => segs.some(s => segD(x, z, ...s.slice(1)) < 900));
+// kilometres to the mouth along the rough course
+const toMouth = (k, x, z) => { let P = COURSE[names[k]].map(([a, b]) => [X(b), Z(a)]); if (INTO[names[k]][1]) P = P.reverse(); let l = 0, bd = 1e9, bl = 0, t = 0; for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], [c, d] = P[i], q = segD(x, z, a, b, c, d), n = hypot(c - a, d - b); if (q < bd) { bd = q; bl = l + max(0, min(n, ((x - a) * (c - a) + (z - b) * (d - b)) / n)); } l += n; } return (l - bl) / 1000; };
 setHanRiverData(J('public/data/han-river.json'));
 
 // contour of (water surface - ground) = 0 over the triangles of the two meshes, which share their grid
@@ -132,10 +137,19 @@ for (const r of paths) {
     spots.push(['g', bs, +(x + dz / l * e * s).toFixed(1), +(z - dx / l * e * s).toFixed(1), yawTo(-dx / l, -dz / l), round(r.w * 10) * s]); break;
   }
 }
+// distance posts and small corners (exercise machines, pergolas) beside the paths, after everything else so nothing above moves
+const FALLS = [X(126.93771), Z(37.58112)]; for (let i = spots.length; i--;) if (hypot(spots[i][2] - FALLS[0], spots[i][3] - FALLS[1]) < 42 && spots[i][2] > FALLS[0] - 14) spots.splice(i, 1); // the waterfall of stream-stones.js
+let turn = 0;
+for (const r of runs) { const P = [...r.p].reverse(); for (let i = 6; i + 6 < P.length; i += 4) {
+  const [x, z, y] = P[i], tx = P[i + 4][0] - P[i - 4][0], tz = P[i + 4][1] - P[i - 4][1], l = hypot(tx, tz) || 1, nx = tz / l, nz = -tx / l, at = d => [x + nx * d, z + nz * d], away = (a, b, R) => deck(a, b) > R && street(a, b) > R + 1 && prop(a, b) > R + 3 && hypot(a - FALLS[0], b - FALLS[1]) > 60;
+  const face = (px, pz, R) => { let b = 9, f = null; for (let k = 0; k < 32; k++) { const a = k / 16 * Math.PI; for (let q = .5; q < R; q += .5) if (q < b && clear(px + Math.sin(a) * q, pz + Math.cos(a) * q) < 0) { b = q; f = a; } } return f; };
+  if (far('k', x, z, 500)) for (let d = 3; d < 30; d += .5) { const [a, b] = at(d), c = clear(a, b); if (c > .45 && c < .9 && away(a, b, 3) && far('', a, b, 9)) { spots.push(['k', r.s, a, b, +(face(a, b, 4) + Math.PI / 2).toFixed(2), round(toMouth(r.s, a, b) * 10)]); break; } }
+  if (far('x', x, z, 620)) for (let d = 5; d < 34; d += .5) { const [a, b] = at(d), c = clear(a, b); if (c < 3.9 || c > 5.4 || !away(a, b, 5) || street(a, b) < 11 || !far('', a, b, 14)) continue; const g = [[0, 0], [3.3, 0], [-3.3, 0], [0, 3.3], [0, -3.3]].map(([u, v]) => ground(a + u, b + v)); if (max(...g) - min(...g) > .2 || min(...g) < y + .25) continue; const f = face(a, b, 7); if (f === null) continue; spots.push(['x', r.s, a, b, +f.toFixed(2), turn++ % 3 === 2 ? 1 : 0]); break; }
+} }
 const B = Buffer.alloc(out.reduce((s, o) => s + 8 + o[3].length, 0)); let o = 0;
 for (const [[x, z, y], s, n, d] of out) { B.writeInt16LE(x * 2, o); B.writeInt16LE(z * 2, o + 2); B.writeInt16LE(round(y * 100), o + 4); B[o + 6] = s; B[o + 7] = n; o += 8; for (const v of d) B[o++] = v & 255; }
 const flat = {}; for (const [k, s, x, z, a, e] of spots) (flat[k] ||= []).push(round(x * 2), round(z * 2), round(a * 100), s, e ?? 0);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-fs.writeFileSync(OUT, `{"source":"terrain and roads of public/chunks, stream lines from Overture Maps / OpenStreetMap contributors (ODbL). Spots are estimates.","names":${JSON.stringify(names.slice(0, 6))},\n"runs":"${B.toString('base64')}",\n"spots":${JSON.stringify(flat)}}\n`);
+fs.writeFileSync(OUT, `{"source":"terrain and roads of public/chunks, stream lines from Overture Maps / OpenStreetMap contributors (ODbL). Spots are estimates.","names":${JSON.stringify(names.filter(Boolean))},"into":${JSON.stringify(names.filter(Boolean).map(n => INTO[n][0]))},\n"runs":"${B.toString('base64')}",\n"spots":${JSON.stringify(flat)}}\n`);
 const cnt = {}; for (const s of spots) cnt[s[0] + ' ' + names[s[1]]] = (cnt[s[0] + ' ' + names[s[1]]] || 0) + 1; err.sort((a, b) => a - b);
 console.log(runs.length, 'runs', stat, cnt, fs.statSync(OUT).size, 'bytes, rise at 3 m', [.02, .1, .5, .9, .98].map(q => err[floor(q * err.length)].toFixed(2)).join());

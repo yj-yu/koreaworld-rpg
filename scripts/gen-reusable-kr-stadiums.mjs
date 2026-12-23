@@ -1004,13 +1004,11 @@ const STADIUM_PLACEMENTS = [
   { id: 'busan-asiad-stadium', variant: 'worldcup', name: '부산 아시아드주경기장', enName: 'Busan Asiad Main Stadium', gu: '부산 연제구', enGu: 'Yeonje-gu, Busan', lat: 35.1901, lon: 129.0583, ry: 0.28, scale: 1.08 },
   { id: 'daegu-suseong-baseball', variant: 'baseball', name: '대구 야구장', enName: 'Daegu Baseball Stadium', gu: '대구 수성구', enGu: 'Suseong-gu, Daegu', lat: 35.8411, lon: 128.6815, ry: 0.65, scale: 1.02 },
   { id: 'daegu-stadium', variant: 'worldcup', name: '대구 스타디움', enName: 'Daegu Stadium', gu: '대구 수성구', enGu: 'Suseong-gu, Daegu', lat: 35.8297, lon: 128.6902, ry: -1.18, scale: 1.09 },
-  { id: 'gwangju-bukgu-baseball', variant: 'baseball', name: '광주 야구장', enName: 'Gwangju Baseball Stadium', gu: '광주 북구', enGu: 'Buk-gu, Gwangju', lat: 35.1682, lon: 126.8891, ry: 0.34, scale: 0.98 },
   { id: 'daejeon-worldcup-stadium', variant: 'worldcup', name: '대전 월드컵경기장', enName: 'Daejeon World Cup Stadium', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.3653, lon: 127.3248, ry: 1.52, scale: 1.03 },
   { id: 'incheon-munhak-stadium', variant: 'worldcup', name: '인천 문학경기장', enName: 'Incheon Munhak Stadium', gu: '인천 미추홀구', enGu: 'Michuhol-gu, Incheon', lat: 37.4351, lon: 126.6907, ry: 0.08, scale: 1.06 },
   { id: 'suwon-baseball-stadium', variant: 'baseball', name: '수원 야구장', enName: 'Suwon Baseball Stadium', gu: '경기 수원시', enGu: 'Suwon, Gyeonggi', lat: 37.2997, lon: 127.0097, ry: -0.78, scale: 0.96 },
   { id: 'changwon-masan-baseball', variant: 'baseball', name: '창원 마산야구장', enName: 'Changwon Masan Baseball Stadium', gu: '경남 창원시', enGu: 'Changwon, Gyeongnam', lat: 35.2226, lon: 128.5823, ry: 0.52, scale: 0.94 },
   { id: 'ulsan-munsu-stadium', variant: 'worldcup', name: '울산 문수축구경기장', enName: 'Ulsan Munsu Football Stadium', gu: '울산 남구', enGu: 'Nam-gu, Ulsan', lat: 35.5352, lon: 129.2595, ry: -0.64, scale: 1.00 },
-  { id: 'jeonju-worldcup-stadium', variant: 'worldcup', name: '전주 월드컵경기장', enName: 'Jeonju World Cup Stadium', gu: '전북 전주시', enGu: 'Jeonju, Jeonbuk', lat: 35.8681, lon: 127.0644, ry: 1.36, scale: 0.98 },
   // jeju-worldcup-stadium has its own model: scripts/gen-jeju-worldcup-stadium.mjs
   { id: 'cheongju-athletic-stadium', variant: 'athletic', name: '청주 종합운동장', enName: 'Cheongju Sports Complex Stadium', gu: '충북 청주시', enGu: 'Cheongju, Chungbuk', lat: 36.6395, lon: 127.4727, ry: -0.35, scale: 0.96 },
   { id: 'gangneung-athletic-stadium', variant: 'athletic', name: '강릉 종합운동장', enName: 'Gangneung Sports Complex Stadium', gu: '강원 강릉시', enGu: 'Gangneung, Gangwon', lat: 37.7736, lon: 128.8975, ry: 1.12, scale: 0.90 },

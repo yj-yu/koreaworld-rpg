@@ -1,0 +1,19 @@
+{
+  "id": "peace-ganghwa-observatory",
+  "kind": "landmark",
+  "name": "Ganghwa Peace Observatory (강화 제적봉 평화전망대)",
+  "files": [
+    "models/heroes/peace-ganghwa-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.432967,
+    37.826421
+  ],
+  "notes": "Original Blender model. The map holds no outline of the building, so its place, plan and roof colours follow the satellite picture (Esri World Imagery, viewed only) after taking out the lean of the picture: a round drum in the north, the stair tower, a deck under a thin green roof plate, lower halls with a flat roof in the south east, brick terraces and a barrel shaped glass house. The west side (open ground storey, two bowed blue glass storeys, set back top storey, tall glass strip of the stair tower, green plate, outside stairs, brick terrace on white walls) follows a Korea Tourism Organization photo (tong.visitkorea.or.kr 1577261, viewed only). Published figures give one basement and four storeys. Storey heights, the east side, plant and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_peace_ganghwa_observatory.py with vertex-coloured finishes, no copied imagery or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ranch-imsil-cheese",
+  "kind": "landmark",
+  "name": "Imsil Cheese Theme Park (임실 치즈테마파크)",
+  "files": [
+    "models/heroes/ranch-imsil-cheese.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.3014,
+    35.63317
+  ],
+  "notes": "Cheese Castle of Imsil Cheese Theme Park, at real scale on a mapped 58.5 by 19 m building on top of a knoll, with its tower on a 7.5 by 4 m outline recorded inside it (OpenStreetMap and Overture outlines in the project tiles). A listing gives a point on this building and describes European-style buildings that recall Appenzell (https://xn--ok0b236bp0a.com/place/29452); an encyclopedia page gives a point 45 m away and a castle in a European style with a cheese museum and restaurant (https://wikiwand.com/en/Imsil_Cheese_Theme_Park). That this outline is the castle is an inference from those points. No photograph could be opened, so the look is a clearly estimated reconstruction: two storeys, tiled roof, dormers, round corner towers, clock tower, framed gables, colours, terrace, parasols and the cheese ornament are not measured. The tile records a height of 7.5 m; the model's ridge and tower are higher and estimated."
+}

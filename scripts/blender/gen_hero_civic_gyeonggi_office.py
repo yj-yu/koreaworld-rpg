@@ -2,7 +2,9 @@
 
 A curved 25 storey office slab to the north, the lower curved council wing to
 the east and a glazed four storey link between them that opens to the plaza.
-Outlines follow the map. Storey heights, fins, crown and lights are estimates.
+Outlines follow the map. White floor blades all round, the solar roofs, the
+helipad, the sunken roof garden and the paved link terrace with its stepped
+oval light follow a satellite view. Storey heights and lights are estimates.
 """
 from pathlib import Path
 from random import Random
@@ -18,7 +20,7 @@ OX, OZ, BASE = 17, -12, -9.0
 GLASS = ['5f7f8f', '6b8b99', '54727f', '7896a1', '4c6675']
 
 
-def curve(pts, n=3):
+def curve(pts, n=2):
     """Smooth arc through surveyed points, given as x east and z south."""
     q = [(x-OX, OZ-z) for x, z in pts]
     q = [q[0]]+q+[q[-1]]
@@ -32,8 +34,8 @@ def curve(pts, n=3):
 
 
 NORTH = curve([(48.3, -63.6), (36.1, -69), (20.7, -72.1), (3.9, -73.5), (-13.3, -72.6), (-31.1, -67.5), (-46.3, -60.1)])
-SOUTH = curve([(-30, -24.9), (-14.1, -30.9), (1.4, -34.4), (19.3, -34.3), (31.7, -30.6)], 4)
-OFFICE = NORTH+SOUTH+[(39.1-OX, OZ+43.6)]
+SOUTH = curve([(-30, -24.9), (-14.1, -30.9), (1.4, -34.8), (19.3, -35.6), (41.5, -34.5)], 3)
+OFFICE = NORTH+SOUTH
 EAST = curve([(89.1, 26.2), (87.8, 9), (81.7, -6.1), (71.1, -22.1), (60.1, -31.5), (48.2, -39)])
 WEST = curve([(31.8, -9.1), (41, -3.3), (47.9, 4), (54.8, 16.2), (57.5, 25.8), (59.3, 36), (59.6, 47.3)], 2)
 COUNCIL = EAST+WEST
@@ -46,63 +48,127 @@ def walls(plan):
     return [Bay(a, b) for a, b in zip(plan, plan[1:]+plan[:1])]
 
 
+def blade(wall, z, depth, h=.24, back=0, color='eceeea'):
+    """Thin white shelf along a floor line: top, edge and shaded soffit."""
+    w = wall.width
+    at = lambda u, k, d: wall.at(u, k, d)
+    shell.face(color, [at(0, z+h, depth), at(w, z+h, depth), at(w, z+h, back), at(0, z+h, back)])
+    shell.face(color, [at(0, z, depth), at(w, z, depth), at(w, z+h, depth), at(0, z+h, depth)])
+    shell.face('8e9592', [at(0, z, back), at(w, z, back), at(w, z, depth), at(0, z, depth)])
+
+
 def offices(plan, levels, crown, lit, rng, ends=()):
-    """Floor belts, varied panes and tall white fins that shift every four floors."""
+    """Continuous glazing behind white blades at every floor, pale end walls."""
     top = levels[-1]
     solid(shell, 'b8bcba', plan, BASE, .02)
-    # Roof deck behind an open screen.
-    shell.face('9da2a0', [(*p, top) for p in plan])
+    shell.face('aeb1ac', [(*p, top) for p in plan])
     for wi, wall in enumerate(walls(plan)):
         w = wall.width
+        for lo in levels[1:]:
+            blade(wall, lo-.12, .95)
+        blade(wall, crown-.35, .6, .35)
+        Bay(wall.at(w, 0, -.4)[:2], wall.at(0, 0, -.4)[:2]).panel(shell, 'c4c7c2', 0, w, top, crown)
+        shell.face('eff0ec', [wall.at(0, crown, 0), wall.at(w, crown, 0), wall.at(w, crown, -.4), wall.at(0, crown, -.4)])
+        wall.panel(shell, 'dcdeda', 0, w, top, crown)
         if wi in ends:
-            # Light stone end wall with a single glazed slot over its height.
-            wall.panel(shell, ['cbcbc4']*2+['dcdcd6']*2, 0, w, 0, crown)
-            wall.panel(glass, '4f6b79', w*.42, w*.16, 6, top, .05)
-            for lo in levels[1:-1]:
-                wall.panel(shell, 'd8d9d4', w*.42, w*.16, lo-.35, lo+.35, .09)
-                wall.panel(shell, 'b3b5b0', 0, w*.42, lo-.05, lo+.05, .03)
-                wall.panel(shell, 'b3b5b0', w*.58, w*.42, lo-.05, lo+.05, .03)
+            # Pale end wall ruled by the same floor blades, one window strip.
+            wall.panel(shell, ['cbcbc4']*2+['e2e2dc']*2, 0, w, 0, top)
+            wall.panel(glass, '4f6b79', w*.44, w*.12, 6, top, .05)
+            for lo, hi in zip(levels[1:], levels[2:]):
+                wall.panel(shell, 'a9aca7', 0, w, (lo+hi)/2-.05, (lo+hi)/2+.06, .07)
             continue
         n = max(1, round(w/3))
         m = w/n
         for f, (lo, hi) in enumerate(zip(levels, levels[1:])):
             wall.panel(shell, ['8c969a', '8c969a', 'c9ceca', 'c9ceca'], 0, w, lo, lo+.95)
-            run = 0
-            while run < n:
-                step = min(n-run, 2)
+            wide = 2 if f < 8 else n     # one pane per facet far above the street
+            for k in range(0, n, wide):
+                step = min(n-k, wide)
                 on = rng.random() < lit and f
-                if on:
-                    wall.panel(glow, rng.choice(['9fa49a', 'a8a593', '8f9c9c']), run*m, step*m, lo+.95, hi)
-                else:
-                    c = rng.choice(GLASS)
-                    wall.panel(glass, [c, c, '405763', '405763'], run*m, step*m, lo+.95, hi)
-                run += step
-        for g in range(0, len(levels)-1, 4):
-            lo, hi = levels[g], levels[min(g+4, len(levels)-1)]
-            shift = (g//4 % 2)*.5
-            for k in range(n):
-                x = (k+shift+.02)*m
-                if g == 0:
-                    continue
-                a, b = wall.at(x, 0), wall.at(x, 0, .75)
-                c, d = wall.at(x+.28, 0, .75), wall.at(x+.28, 0)
-                for p, q, col in ((a, b, 'cfd2ce'), (b, c, 'f0f1ed'), (c, d, 'cfd2ce')):
-                    shell.face(col, [(*p[:2], lo), (*q[:2], lo), (*q[:2], hi), (*p[:2], hi)])
-            wall.ledge(shell, 'e8e9e4', 0, w, hi-.2, hi+.25, .85)
-        # Slatted crown hides the plant.
-        for z in range(int((crown-top)/1.1)):
-            wall.panel(shell, 'e1e3df', 0, w, top+.4+1.1*z, top+.95+1.1*z, .12)
-        wall.ledge(shell, 'f0f0ec', 0, w, crown-.6, crown, .5)
-        wall.panel(shell, '8d9596', 0, w, top, crown)
-        # Inside face of the screen, seen from above.
-        Bay(wall.at(w, 0, -.3)[:2], wall.at(0, 0, -.3)[:2]).panel(shell, 'a9aeac', 0, w, top, crown)
+                c = rng.choice(['8c9a9b', '969b93', '84959a'] if on else GLASS)
+                wall.panel(glow if on else glass, [c, c]+[c if on else '405763']*2, k*m, step*m, lo+.95, hi)
+        # Mullions only where people pass close by.
+        for k in range(n):
+            wall.panel(shell, 'd9dcd8', k*m, .12, .1, levels[2], .1)
+
+
+def roof_field(north, south, z, cells, cut, keep):
+    """Deck between two facades with solar tables. cut gives the south edge of the deck."""
+    def on(line, t):
+        k = min(int(t*(len(line)-1)), len(line)-2)
+        f = t*(len(line)-1)-k
+        return [line[k][i]+(line[k+1][i]-line[k][i])*f for i in (0, 1)]
+
+    def at(s, t, h):
+        a, b = on(north, s), on(south, s)
+        return (a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, h)
+    ns, nt = cells
+    for i in range(ns):
+        a, b = .02+.96*i/ns, .02+.96*(i+1)/ns
+        e, f = cut(a), cut(b)
+        shell.face('c3c6c1', [at(a, .05, z), at(a, e, z), at(b, f, z), at(b, .05, z)])
+        shell.face('d6d8d3', [at(a, e, z-2.1), at(b, f, z-2.1), at(b, f, z), at(a, e, z)])
+        for j in range(nt):
+            c, d = .09+.86*j/nt, .09+.86*(j+1)/nt
+            if d > min(e, f)-.02 or not keep(i, j):
+                continue
+            g, h = (b-a)*.05, (d-c)*.06
+            glass.face('3c434a' if (i+j) % 3 else '444c53', [at(a+g, c+h, z+.5), at(a+g, d-h, z+.75), at(b-g, d-h, z+.75), at(b-g, c+h, z+.5)])
+            for u in (.5,):
+                glass.face('7a8083', [at(a+(b-a)*(u-.012), c+h, z+.53), at(a+(b-a)*(u-.012), d-h, z+.78),
+                                      at(a+(b-a)*(u+.012), d-h, z+.78), at(a+(b-a)*(u+.012), c+h, z+.53)])
+    return at
+
+
+def oval(cx, cy, a, b, z0, z1, mat, color, inner=0, turn=0, n=28):
+    """Low oval drum, or a rim when inner is set."""
+    from math import cos, pi, sin
+    c, s = cos(turn), sin(turn)
+    at = lambda k, r, z: (cx+a*r*cos(2*pi*k/n)*c-b*r*sin(2*pi*k/n)*s, cy+a*r*cos(2*pi*k/n)*s+b*r*sin(2*pi*k/n)*c, z)
+    for k in range(n):
+        mat.face(color, [at(k, 1, z0), at(k+1, 1, z0), at(k+1, 1, z1), at(k, 1, z1)])
+        if inner:
+            mat.face(color, [at(k, inner, z1), at(k, 1, z1), at(k+1, 1, z1), at(k+1, inner, z1)])
+            mat.face('8b908d', [at(k+1, inner, z0), at(k, inner, z0), at(k, inner, z1), at(k+1, inner, z1)])
+    if not inner:
+        mat.face(color, [at(k, 1, z1) for k in range(n)])
+
+
+def roofs():
+    from math import pi, sin
+    z = 110.2-.2
+    lens = lambda s: .95 if s < .34 else .95-.5*sin(pi*(s-.34)/.66)
+    hub = ((5, 0), (5, 1), (6, 0), (6, 1), (2, 1), (9, 2), (12, 1))
+    at = roof_field(NORTH[::-1], SOUTH, z-.4, (16, 6), lens, lambda i, j: (i, j) not in hub and not (j == 0 and i % 5 == 4))
+    # Helipad between the solar tables.
+    x, y = -9.4, 48.5
+    shell.box('e9ebe7', x, y, 11, 11, z-.4, z+.6)
+    oval(x, y, 4.4, 4.4, z+.6, z+.66, shell, 'b9bdba', .9)
+    for dx, dy, w, d in ((-1.3, 0, .5, 3.4), (1.3, 0, .5, 3.4), (0, 0, 2.2, .5)):
+        shell.box('9da2a0', x+dx, y+dy, w, d, z+.6, z+.65)
+    for s, t in ((.17, .2), (.74, .24), (.9, .2)):
+        p = at(s, t, 0)
+        shell.box('bfc2bc', p[0], p[1], 5, 4, z-.4, z+1.1)
+        shell.box('6c7476', p[0], p[1], 4, 3, z+1.1, z+1.3)
+    oval(-18.4, 30.5, 4.8, 3.9, z-2.4, z+.4, shell, 'dfe2de', .88, .1)
+    # Sunken garden along the plaza side.
+    for i in range(10):
+        a, b = .36+.6*i/10, .36+.6*(i+1)/10
+        shell.face('b3a78f' if i % 2 else 'aa9e87', [at(a, lens(a), 108.15), at(a, .97, 108.15), at(b, .97, 108.15), at(b, lens(b), 108.15)])
+        if 0 < i < 9:
+            e, f = lens(a), lens(b)
+            shell.face('66774c', [at(a, .84, 108.6), at(a, .92, 108.6), at(b, .92, 108.6), at(b, .84, 108.6)])
+            shell.face('8f9a72' if i % 3 else '66774c', [at(a, e+.03, 108.5), at(a, e+.08, 108.5), at(b, f+.08, 108.5), at(b, f+.03, 108.5)])
+    # Council wing: one solar field from end to end.
+    line = EAST[::-1]
+    roof_field(line, WEST, 54.6, (12, 7), lambda s: .95, lambda i, j: True)
 
 
 def link():
     """Glazed hall over the plaza with slender columns and a planted roof."""
     top = 19.4
     solid(shell, 'b0b2ad', PLAZA+[(35-OX, OZ+15)], BASE, .02)
-    shell.face('7d8a63', [(*p, top) for p in LINK])
+    shell.face('cbc5b8', [(*p, top) for p in LINK])
     front = [Bay(a, b) for a, b in zip(PLAZA, PLAZA[1:])]
     rng = Random(5)
     for i, wall in enumerate(front):
@@ -111,7 +177,7 @@ def link():
         entry = 7 <= i <= 12
         for k in range(n):
             for lo, hi in ((.2, 5.2), (5.8, 10), (10.4, 14.6), (15, 18.3)):
-                on = rng.random() < (.6 if lo < 1 else .28)
+                on = rng.random() < (.45 if lo < 1 else .14)
                 if on:
                     wall.panel(glow, 'b0a78f' if lo < 1 else '9ea59c', k*w/n, w/n, lo, hi, -.3)
                 else:
@@ -161,25 +227,53 @@ def link():
     gap.panel(shell, 'c9ccc7', 0, gap.width, BASE, top)
     for z in (1, 5.8, 10.4, 15):
         gap.panel(glass, '5f7f8f', .6, gap.width-1.2, z, z+3.4, .05)
-    # Round skylight over the council chamber side of the link.
-    from math import cos, pi, sin
-    cx, cy, r = 38-OX, OZ-28, 9
-    ring = [(cos(k*pi/12), sin(k*pi/12)) for k in range(24)]
-    for k in range(24):
-        (a, b), (c, d) = ring[k-1], ring[k]
-        shell.face('dfe1dc', [(cx+r*a, cy+r*b, top), (cx+r*c, cy+r*d, top), (cx+r*c, cy+r*d, top+1.2), (cx+r*a, cy+r*b, top+1.2)])
-        for s0, s1, z0, z1 in ((1, .6, 1.2, 2.6), (.6, 0, 2.6, 3.1)):
-            quad = [(cx+r*a*s0, cy+r*b*s0, top+z0), (cx+r*c*s0, cy+r*d*s0, top+z0),
-                    (cx+r*c*s1, cy+r*d*s1, top+z1), (cx+r*a*s1, cy+r*b*s1, top+z1)]
-            (glow if k % 3 == 0 else glass).face('9db4ba' if k % 2 else '88a4ad', quad if s1 else quad[:3])
-    for x, y, w, d in ((8, 0, 9, 7), (-14, 5, 10, 6), (25, -5, 5, 10)):
-        shell.box('6c7d55', x, y+3, w, d, top, top+.7)
+    # Stepped oval light over the lobby beside the council wing.
+    x, y = 31.4, -37.6
+    for k in range(5):
+        oval(x, y, 6.6-1.0*k, 5.2-.8*k, top, top+.5+.42*k, shell, ('dcdcd4', 'b7b9b2')[k % 2], .82, 1.9, 24)
+    oval(x, y, 1.9, 1.5, top, top+1.6, glow, '8ea1a6', 0, 1.9, 20)
+    # Joints fan out from the plaza front, planted strips curve between them.
+    p, q = LINK_AXIS
+    for k in range(9):
+        t = k/8
+        a, b = mix(PLAZA, .12+.62*t), mix(q, t)
+        shell.face('a29c90', band(a, b, .12, top+.03))
+    for lane, (t0, t1) in enumerate(((.02, .34), (.0, .3), (.08, .42))):
+        side = []
+        for w in (0, 1):
+            side.append([lerp(mix(PLAZA, .14+.16*lane+.62*t), mix(q, .1+.3*lane+.3*t), .25+.5*t+.09*w) for t in [t0+(t1-t0)*k/6 for k in range(7)]])
+        for k in range(6):
+            quad = [side[0][k], side[0][k+1], side[1][k+1], side[1][k]]
+            area = sum(quad[i-1][0]*quad[i][1]-quad[i][0]*quad[i-1][1] for i in range(4))
+            quad = quad if area > 0 else quad[::-1]
+            solid(shell, ('6f7f4f', '7d8b58', '66774c')[k % 3], quad, top, top+.55)
+    for k in range(5):
+        x, y = 20.6+1.0*k, -40-2.9*k
+        solid(shell, ('6f7f4f', '7d8b58')[k % 2], [(x-1.8, y-1.6), (x+1.8, y-1.6), (x+1.8, y+1.4), (x-1.8, y+1.4)], top, top+.6)
+    # Glass balustrade behind the eave.
+    for a, b in zip(PLAZA[1:], PLAZA[2:-1]):
+        wall = Bay(a, b)
+        wall.panel(glass, '9db4ba', 0, wall.width, top+.8, top+1.9, -1.1)
+        Bay(b, a).panel(glass, '9db4ba', 0, wall.width, top+.8, top+1.9, 1.12)
 
 
-def plant(spots, z, h):
-    for x, y, w, d in spots:
-        shell.box('9aa1a1', x-OX, OZ-y, w, d, z, z+h)
-        shell.box('5b6366', x-OX, OZ-y, w-1.4, d-1.4, z+h, z+h+.15)
+def lerp(a, b, t):
+    return tuple(a[i]+(b[i]-a[i])*t for i in (0, 1))
+
+
+def mix(line, t):
+    t = min(max(t, 0), 1)*(len(line)-1)
+    k = min(int(t), len(line)-2)
+    return lerp(line[k], line[k+1], t-k)
+
+
+def band(a, b, w, z):
+    d = ((b[0]-a[0])**2+(b[1]-a[1])**2)**.5
+    n = (-(b[1]-a[1])/d*w, (b[0]-a[0])/d*w)
+    return [(a[0]-n[0], a[1]-n[1], z), (b[0]-n[0], b[1]-n[1], z), (b[0]+n[0], b[1]+n[1], z), (a[0]+n[0], a[1]+n[1], z)]
+
+
+LINK_AXIS = PLAZA, SOUTH[3:]+WEST[:-3]
 
 
 if __name__ == '__main__':
@@ -188,11 +282,10 @@ if __name__ == '__main__':
     glass = Finish('Office glazing', .25, .3)
     glow = Finish('Office glow', .32, .12, (.5, .43, .31))
     rng = Random(25)
-    offices(OFFICE, [0, 6]+[6+4.1*k for k in range(1, 25)], 110, .16, rng, (18, 35))
-    offices(COUNCIL, [0, 6]+[6+4.3*k for k in range(1, 12)], 57.4, .2, rng, (15, 28))
+    offices(OFFICE, [0, 6]+[6+4.25*k for k in range(1, 25)], 110, .1, rng, (12, 25))
+    offices(COUNCIL, [0, 6]+[6+4.25*k for k in range(1, 12)], 55, .12, rng, (10, 23))
     link()
-    plant([(-22, -50, 14, 13), (2, -54, 20, 14), (26, -52, 13, 13)], 104.4, 3.6)
-    plant([(56, -20, 9, 9), (68, 2, 10, 13), (74, 22, 9, 10)], 53.3, 2.6)
+    roofs()
     for finish in (shell, glass, glow):
         finish.build()
     bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', export_yup=True,

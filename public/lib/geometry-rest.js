@@ -215,14 +215,16 @@ async function restoreShapes() {
 }
 
 // For code that copies numbers right after a lost context: true when all of them can be read now, else they are on their way.
-function whole(g) {
+// A caller about to copy on the CPU can collect the reads and wait for them. Even a live GPU buffer would stall that copy.
+function whole(g, pending) {
   let all = true;
   const look = a => {
     if (a?.isInterleavedBufferAttribute) a = a.data;
     const r = a?._r;
-    if (!r || onCard(r) && !r.hole) return;
+    if (!r || !pending && onCard(r) && !r.hole) return;
+    if (pending && r.asleep && r.weak?.deref()) { wake(a); return; } // keep a live, possibly edited array
     r.at = performance.now(); r.laid = false;
-    if (r.hole || r.asleep) { load(a); all = false; }
+    if (r.hole || r.asleep) { const ready = load(a); pending?.push(ready); all = false; }
   };
   for (const k in g.attributes) look(g.attributes[k]);
   look(g.index);

@@ -1,0 +1,19 @@
+{
+  "id": "marina-hwaseong-jeongok",
+  "kind": "landmark",
+  "name": "Jeongok harbour marina clubhouse and boat yard, Hwaseong (화성 전곡항 요트마리나)",
+  "files": [
+    "models/heroes/marina-hwaseong-jeongok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6511174,
+    37.1854545
+  ],
+  "notes": "Original Blender model of the marina clubhouse. Plan from the mapped outline (OpenStreetMap contributors via Overture Maps, ODbL), roofs from the satellite picture (Esri World Imagery, viewed only). The seaward front follows two Korea Tourism Organization photos (tong.visitkorea.or.kr 4059255 and 4059254, viewed only): two bronze coloured metal tubes with deep open ends, balconies with green panels, the tall window, white leaning columns, the glazed link, the sail shaped roof light with its white blade, the two window bands and the wing that slopes to the ground. Storey heights, the land side and lamps are estimates (est 1, approxDims, approxFacade). The name on the front is left out, and no yachts are part of the model. Generated via scripts/blender/gen_hero_marina_hwaseong_jeongok.py with vertex-coloured finishes, no copied imagery or logos."
+}

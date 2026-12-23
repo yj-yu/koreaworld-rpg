@@ -2,6 +2,7 @@
 // Macro: district by industry weekly loop (econ-core.js) started from the baked base (research/seoulsim/economy.mjs),
 // advanced by the real calendar week so every player sees the same economy. Micro: revenue of each real storefront
 // from the baked chunk table, busy-ness by hour, day and weather. All shop figures are simulation estimates.
+import { createRecovery } from './recovery.js';
 import * as C from './econ-core.js';
 import { earns } from '../lib/kr-occupation.js';
 import { bokOf, isRestDay, lunarPhase } from '../lib/kr-holidays.js';
@@ -365,12 +366,15 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
       + card('🚇 통근', `<small>들어오는 통근 ${(v.commuteIn / 1e4).toFixed(1)}만명: ${fl(v.inFrom, n => (n / 1e4).toFixed(1) + '만')}<br>나가는 통근 ${(v.commuteOut / 1e4).toFixed(1)}만명: ${fl(v.outTo, n => (n / 1e4).toFixed(1) + '만')}</small>`)
       + card('🚚 교역 (제조, 에너지, IT, 금융, 전문서비스)', `<small>주요 판매 지역: ${v.tradeTo.map(([id, n]) => `${id} 연 ${(n / 1e4).toFixed(1)}조원`).join(', ')} (거리 기반 추정)</small>`);
   }
+  const recovery = createRecovery(controller.signal);
   function viewKorea(u) {
     if (!NB) { loadNat(); return '<div class=card><small>전국 경제 자료를 불러오는 중...</small></div>'; }
     syncNat(); const A = u.A || (f => f), n = C.indicators(NB, nst), H = nhist, P = G.st.pos;
     if (nSel < 0) { const id = regionOf(P.x, P.z) || (guOf(P.x, P.z) >= 0 ? '서울' : null); nSel = id ? rIx(id) : 0; }
+    const { panel, entry = '' } = u.A ? recovery(u, NB, nst, sv.tl) : {};
+    if (panel) return panel;
     const rows = NB.gus.map((id, r) => [id, regionView(r)]).sort((a, b) => b[1].pcIncomeMonth - a[1].pcIncomeMonth), mx = rows[0][1].pcIncomeMonth;
-    return grid([
+    return entry + grid([
       kpi('전국 소비자물가', pct(n.cpiYoY), spark(H.map(x => x.cpiYoY), 110, 22, '#ef4444')),
       kpi('전국 실업률', n.unemployment.toFixed(1) + '%', spark(H.map(x => x.unemployment), 110, 22, '#0ea5e9')),
       kpi('일자리', (n.employment / 1e4).toFixed(0) + '만개', '사업체 종사자 기준'),

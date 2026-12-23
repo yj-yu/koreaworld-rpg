@@ -1,0 +1,19 @@
+{
+  "id": "tech-suwon-gwanggyo",
+  "kind": "landmark",
+  "name": "Gwanggyo Business Center, Gwanggyo Techno Valley (수원 광교비즈니스센터)",
+  "files": [
+    "models/heroes/tech-suwon-gwanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0494165,
+    37.2938269
+  ],
+  "notes": "Original Blender model of the public office tower of the techno valley, chosen as its landmark because its size is documented and it stands on level ground. 15 floors above and 2 below ground and 28,728 square metres from https://gnews.gg.go.kr/briefing/brief_gongbo_view.do?BS_CODE=S017&number=25524. Outline, rotation and height of 66 m from Overture Maps Foundation buildings (OpenStreetMap contributors, ODbL). Esri World Imagery, viewed only, shows that the high slab fills only the southeast 24 m of the outline and that the rest is a low front part; this also fits the floor area. The grey northeast end wall, the white bands along the southeast side, the cream roof with a long pale plant room, a row of four fan units and pipe frames follow the same picture. No ground photograph was found: the height and front of the low wing, the northwest side, ground floor, porch, window tints and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_tech_suwon_gwanggyo.py with vertex colours only, no copied imagery or logos."
+}

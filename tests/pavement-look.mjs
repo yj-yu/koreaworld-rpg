@@ -1,0 +1,33 @@
+// Seoul pavements by day (data/shaders/streamer-shaders/road.1.1.glsl, the walk branch):
+// 1. Trodden block paving is grey, not cream. With the pavement vertex colour (SIDE in src/worker-tables.js) the albedo of concrete
+//    block lands in the .20 to .30 range of aged concrete, close to neutral, and granite slab stays paler than block.
+// The look itself is checked by before and after shots, not here.
+// Run: node tests/pavement-look.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { SIDE } from '../src/worker-tables.js';
+
+const J = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url), 'utf8'));
+const walk = Object.fromEntries(J.road).color_fragment;
+const fail = [];
+const check = (ok, text) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${text}`); if (!ok) fail.push(text); };
+const nums = s => s.split(',').map(Number);
+
+// 1. tone
+const tint = walk.match(/vec3 wCol=vColor\.rgb\*\(kind<1\.5\?vec3\(([\d.,]+)\):vec3\(([\d.,]+)\)\)\*\(\.91\+\.18\*mac\)\*block;/);
+assert.ok(tint, 'pavement tint by kind of paving');
+const lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2], spread = c => (Math.max(...c) - Math.min(...c)) / lum(c);
+const block = nums(tint[1]).map((t, i) => t * SIDE[i]), stone = nums(tint[2]).map((t, i) => t * SIDE[i]);
+check(lum(block) >= .2 && lum(block) <= .3, `concrete block albedo ${lum(block).toFixed(3)} is that of aged concrete (.20 to .30), was ${lum(SIDE).toFixed(3)}`);
+check(lum(stone) > lum(block) * 1.08 && lum(stone) < lum(SIDE), `granite slab ${lum(stone).toFixed(3)} is paler than block and darker than before`);
+check(spread(block) < .12 && spread(block) < spread(SIDE) * .6 && block[0] >= block[2], `block is near neutral, still slightly warm: spread ${spread(block).toFixed(3)}, was ${spread(SIDE).toFixed(3)}`);
+// The kerb stone is pale granite: lighter than the block behind it, as in the photograph.
+const kerb = nums(walk.match(/vec3 kerb=vec3\(([\d.,]+)\)/)[1]);
+check(lum(kerb) * .93 * .92 > lum(block), `kerb stone ${(lum(kerb) * .93 * .92).toFixed(3)} (mean of its own variation) is paler than block ${lum(block).toFixed(3)}`);
+
+// 2. Nothing else moves: no rectangular repair patches (tests/street-surfaces.mjs forbids them), no extra texture read.
+check(walk.split('vec3 wCol=').length === 2, 'one tint on the one pavement colour line');
+check(!/relaid|stRepair/.test(JSON.stringify(J.road)), 'no rectangular repairs');
+
+if (fail.length) { console.log(`[FAIL] pavement look: ${fail.length} failed`); process.exit(1); }
+console.log('[PASS] pavement look: grey block, paler granite kerb and slab');

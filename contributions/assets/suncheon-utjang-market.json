@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-utjang-market",
+  "kind": "landmark",
+  "name": "Suncheon Utjang Traditional Market (순천 웃장 전통시장)",
+  "files": [
+    "models/heroes/suncheon-utjang-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.48502,
+    34.958682
+  ],
+  "notes": "Two storey market hall for Utjang, the upper market of Suncheon, with a covered shop front, pork soup houses, earthenware, fish, fruit and pitches for the fair. Published: a permanent market with a fair on days ending in 5 and 10, toilets on the first and second floors, and a designated street of pork soup houses beside it (https://www.ktriptips.com/kor/shopping/3505810), and trade in seafood, food, clothes and earthenware (https://www.sidae.com/article/2013112114088095295). Position and address come from the first source. No photograph, plan or description of the building was found, and the map data has no outline on this block. The whole building, its size, height, facade, canopy and entrance arch are therefore an estimated market hall of a usual kind, not a survey of the real one."
+}

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
-import { createConvTables } from '../public/props-ext/conv-tables.js';
-import { createShopAc, FAR, frontFace, share, UNIT } from '../public/props-ext/shop-ac.js';
+import { createConvTables, isConv } from '../public/props-ext/conv-tables.js';
+import { shopFronts } from '../public/props-ext/shop-frames.js';
+import { createShopAc, FAR, frontFace, piers, share, UNIT } from '../public/props-ext/shop-ac.js';
 
 // a 12 x 10 m shop building; street (road) along its south side at z = 14 to 20 with a 4 m pavement, a 1 m gap to a neighbour on the east
 const P = [0, 0, 12, 0, 12, 10, 0, 10];
@@ -24,6 +25,16 @@ assert.ok(back && back[5] > .99, 'back yard is not a front');
 assert.equal(frontFace(P, 6, 5, free, () => false), null);
 // the street face blocked by a neighbour right against it: none
 assert.equal(frontFace(P, 6, 5, (x, z) => free(x, z) && !(z > 10 && z < 12), road), null);
+// Painted fronts: a unit stands at a pier with glass on both sides, never before a door or the middle of a window.
+{
+  const y = [0, 0, 4.2, 4.2], quad = (xs, us) => shopFronts(xs.flatMap((x, i) => [x, y[i], 10]), xs.flatMap(() => [0, 0, 1]), us.flatMap((u, i) => [u, 7 * 512 + (i > 1 ? 1 : 0)]), 0, 0, Infinity);
+  const face = [0, 10, 1, 0, 0, 1, 5, 12];
+  for (const fronts of [quad([0, 12, 12, 0], [0, 4, 4, 0]), quad([12, 0, 0, 12], [4, 0, 0, 4])]) assert.deepEqual(piers(fronts, face), [6]);
+  assert.deepEqual(piers(quad([0, 12, 12, 0], [1, 5, 5, 1]), face), [3, 9]);
+  assert.deepEqual(piers(quad([12, 0, 0, 12], [1, 5, 5, 1]), face), [6], 'bays counted the other way');
+  assert.deepEqual(piers(quad([0, 12, 12, 0], [0, 1, 1, 0]), face), [], 'one window: no room');
+  assert.equal(piers(quad([0, 12, 12, 0], [0, 4, 4, 0]), [0, 0, 1, 0, 0, -1, 5, 12]), null, 'another wall');
+}
 assert.equal(share(0), .45); assert.equal(share(2), .3); assert.equal(share(6), 0);
 assert.ok(fs.readFileSync(new URL('../public/props-ext/sign-extras.js', import.meta.url), 'utf8').includes('acu?.dispose()'));
 
@@ -40,7 +51,7 @@ collider.warmAt = () => true;
 const shops = [], buildings = [];
 for (let x = 80; x < 416; x += 12) {
   buildings.push({ x0: x, x1: x + 10, z0: 250, z1: 260, top: 10, pts: [x, 250, x + 10, 250, x + 10, 260, x, 260] });
-  shops.push([x + 5, 259, 0, 0, '동네편의점']);
+  shops.push([x + 5, 259, 0, 0, '동네식당']);
 }
 let tick, flush, loaded = true, calls = 0, result = shops;
 const streamer = { collider, isChunkLoaded: () => loaded, shopsAt() { calls++; return result; } };
@@ -138,6 +149,8 @@ try {
     assert.equal(flush, null);
   }
   await exercise(createShopAc, 'shopAc', 8);
+  for (const s of shops) s[4] = '동네편의점';
+  assert.equal(isConv(shops[0][4]), true); // no units before convenience stores, only their tables
   await exercise(createConvTables, 'convTable', 48);
 } finally {
   for (const [k, v] of Object.entries(saved)) {

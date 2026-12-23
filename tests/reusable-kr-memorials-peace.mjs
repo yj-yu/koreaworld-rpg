@@ -166,7 +166,7 @@ assert.equal(catalog.catalog, 'reusable-kr-memorials-peace');
 assert.equal(catalog.batch, 'reusable-kr-memorials-peace');
 assert.equal(catalog.testFile, 'tests/reusable-kr-memorials-peace.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'memorials-peace.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 18, `memorials-peace.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 17, `memorials-peace.json: expected 17 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -288,7 +288,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 
 assert.equal(variantCounts['national-cemetery-gate'], 7, `expected 7 national cemetery gates, got ${variantCounts['national-cemetery-gate']}`);
 assert.equal(variantCounts['peace-observatory'], 5, `expected 5 peace observatories, got ${variantCounts['peace-observatory']}`);
-assert.equal(variantCounts['history-memorial-hall'], 6, `expected 6 history memorial halls, got ${variantCounts['history-memorial-hall']}`);
+assert.equal(variantCounts['history-memorial-hall'], 5, `expected 5 history memorial halls, got ${variantCounts['history-memorial-hall']}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

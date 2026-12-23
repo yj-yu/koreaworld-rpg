@@ -1,4 +1,4 @@
-// Shopping streets with walls full of signs, one entry of AREAS each: Myeongdong (Seoul Jung-gu) and Hongdae (Seoul Mapo-gu).
+// Shopping streets with walls full of signs, one entry of AREAS each: Myeongdong (Seoul Jung-gu), Hongdae (Mapo-gu), Sharosu-gil (Gwanak-gu).
 //   Hongdae: signs only, along the Red Road north of Jandari-ro and Hongik-ro 2, 3, 5, 5an and 6-gil. Tenants come from the data, the
 //   look of the signs is an estimate (STYLES in myeongdong-signs.js), film posters are made up. Never near Myeongdong, so one mesh at a time.
 // Myeongdong: the layer over the modelled stalls, paving and shop fronts that makes the place readable.
@@ -22,12 +22,15 @@ import { drawPoster } from './red-road.js';
 const RANGE = 480, FAR = 620, STEP = 4;
 // reach: how far from a street line a wall may stand (18 m).
 // turn: how squarely a far wall must face the street, walls: how many walls of a building carry signs, longest first (all).
+// plain: name signs only. No posters and no picture sheet for them (5.6 MB).
 // at: middle of the area, box: x0, x1, z0, z1 of the buildings, tiles: 500 m chunks it needs, art: own drawings over some poster cells.
 export const AREAS = [
   { id: 'myeongdong', load: () => fetch(new URL('data/myeongdong-street.json', document.baseURI)), at: [545, 450], box: [445, 690, 262, 632], tiles: [[0, 0], [1, 0], [0, 1], [1, 1]], style: STYLES.myeongdong },
   { id: 'hongdae', load: () => fetch(new URL('data/hongdae-street.json', document.baseURI)), turn: .9, each: true, walls: 3, at: [-4870, 1390], box: [-5110, -4590, 1080, 1745], tiles: [[-11, 2], [-10, 2], [-11, 3], [-10, 3]], reach: 22, style: STYLES.hongdae,
     // Gig posters pasted side by side, two by three.
     art: (g, cell) => { for (const [n, c] of [3, 6, 7].entries()) cell(c, '#3a3632', () => { for (let i = 0; i < 6; i++) drawPoster(g, (i * 3 + n * 5) % 8, (i & 1) * 128 + 1, (i >> 1) * 170 + 1, 126, 168); }); } },
+  // Sharosu-gil by Seoul Nat'l Univ. station: signs only, over the paving of sharosu-gil.js.
+  { id: 'sharosu', load: () => fetch(new URL('data/sharosu-street.json', document.baseURI)), turn: .9, walls: 2, at: [-1975, 9760], box: [-2255, -1700, 9670, 9865], tiles: [[-5, 19], [-4, 19]], reach: 12, style: STYLES.sharosu, plain: true },
 ];
 
 // Distance from a point to the nearest street line: lines are [name, x, z, x, z, ...].
@@ -140,7 +143,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
   function makeMaterial(shop) {
     base = shop; material = shop.clone();
     const cv = document.createElement('canvas');
-    drawArt(cv, data.lines, area.art);
+    if (area.plain) cv.width = cv.height = 1; else drawArt(cv, data.lines, area.art);
     artMap = new THREE.CanvasTexture(cv); artMap.colorSpace = THREE.SRGBColorSpace; artMap.anisotropy = 4;
     const uT = { value: 0 };
     material.onBeforeCompile = (s, r) => {
@@ -209,7 +212,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       // A modelled front has its own windows and boards.
       const mid = hero.length ? yield* wallOffset(hero, wall, wall.len / 2, ground + 2) : 0, plain = Math.abs(mid) < .03;
       const front = hasShopfront(wall, roads);
-      const plan = wallPlan(wall.len, height, [...names.slice(rot), ...names.slice(0, rot)], taken, { open, glass: plain && !front && b.fl === false, seed, low, front: plain && front, trade: !wall.side && more, style });
+      const plan = wallPlan(wall.len, height, [...names.slice(rot), ...names.slice(0, rot)], taken, { open, glass: !area.plain && plain && !front && b.fl === false, seed, low, front: plain && front, trade: !wall.side && more, style });
       const probed = new Map();
       let lamps = 0;
       for (const s of plan) {
@@ -346,8 +349,17 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     mesh?.removeFromParent(); mesh?.geometry.dispose();
     atlas.flush();
     const g = new THREE.BufferGeometry(), names = { pos: 'position', nor: 'normal', uv: 'uv', col: 'color', em: 'aSgEm', art: 'aArt' };
-    for (const f of FIELDS) g.setAttribute(names[f], new THREE.BufferAttribute(R.out[f], R.size[f]));
-    g.setIndex(new THREE.BufferAttribute(R.idx, 1)); g.computeBoundingSphere();
+    // plain: the numbers in smaller types (36 bytes a corner instead of 60)
+    const small = { nor: [Int8Array, 127], col: [Uint16Array, 65535] };
+    for (const f of FIELDS) {
+      if (area.plain && f === 'art') { g.setAttribute(names[f], new THREE.BufferAttribute(new Int8Array(R.out.em.length * 4), 4)); continue; }
+      const [T, k] = area.plain && small[f] || [];
+      if (!T) { g.setAttribute(names[f], new THREE.BufferAttribute(R.out[f], R.size[f])); continue; }
+      const four = f === 'nor', n = R.out.em.length, w = four ? 4 : 3, a = new T(n * w);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) a[i * w + j] = Math.round(Math.max(four ? -1 : 0, Math.min(1, R.out[f][i * 3 + j])) * k);
+      g.setAttribute(names[f], new THREE.BufferAttribute(a, w, true));
+    }
+    g.setIndex(new THREE.BufferAttribute(area.plain && R.out.em.length < 65536 ? new Uint16Array(R.idx) : R.idx, 1)); g.computeBoundingSphere();
     mesh = new THREE.Mesh(g, material); mesh.name = KEY + '-street';
     scene.add(mesh);
     if (R.F.boxes.length) fillPool(R.F.boxes);
@@ -371,9 +383,9 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       const e = st.relief?.tiles.get(tx + ',' + tz);
       if (e?.signMesh) near.push([tx, tz, e]);
     }
-    // Start when the four chunks and the floor signs stand (or after a few seconds without them).
+    // Start when all chunks of the area and the floor signs stand (or after a few seconds without them).
     const floor = scene.getObjectByName('floor-signs'), quiet = !globalThis.__floorSigns?.busy && (floor || ++waited > 8);
-    if (near.length < 4 || !quiet) return;
+    if (near.length < area.tiles.length || !quiet) return;
     const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
     const box = new THREE.Box3(), models = [];
     for (const o of heroes) {

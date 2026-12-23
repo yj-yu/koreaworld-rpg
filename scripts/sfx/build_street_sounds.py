@@ -19,8 +19,8 @@ SOURCES = {  # clip: FSD50K split
 }
 
 
-def load(clip, lo=None, hi=None):
-    path = fetch(SOURCES[clip], clip, RAW)
+def load(clip, lo=None, hi=None, split=None):
+    path = fetch(split or SOURCES[clip], clip, RAW)
     af = ','.join(f for f in (lo and f'highpass=f={lo}:p=2,highpass=f={lo}:p=2', hi and f'lowpass=f={hi}:p=2') if f) or 'anull'
     pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-af', af, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
     return np.frombuffer(pcm, np.float32).astype(np.float64)
@@ -52,7 +52,7 @@ def fold(x, sec=.5):
     return y
 
 
-def save(name, x, rms_db=None, peak_db=-1.0, rate=64, fade=0.0):
+def save(name, x, rms_db=None, peak_db=-1.0, rate=64, fade=0.0, out=OUT):
     x = x - x.mean()
     if fade:
         k = int(fade * SR)
@@ -64,7 +64,7 @@ def save(name, x, rms_db=None, peak_db=-1.0, rate=64, fade=0.0):
         x = np.where(np.abs(x) > peak * .7, np.sign(x) * (peak * .7 + peak * .3 * np.tanh((np.abs(x) - peak * .7) / (peak * .3))), x)
     else:
         x = x * peak / np.abs(x).max()
-    path = os.path.join(OUT, name + '.mp3')
+    path = os.path.join(out, name + '.mp3')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', f'{rate}k', path],
                    input=x.astype(np.float32).tobytes(), check=True)
     print(f'{name:12} {len(x) / SR:5.1f} s  rms {20 * np.log10(np.sqrt(np.mean(x * x))):6.1f} dB  {os.path.getsize(path) / 1024:5.0f} KB')

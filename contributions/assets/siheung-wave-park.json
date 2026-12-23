@@ -1,0 +1,19 @@
+{
+  "id": "siheung-wave-park",
+  "kind": "landmark",
+  "name": "Siheung Wave Park (시흥 웨이브파크)",
+  "files": [
+    "models/heroes/siheung-wave-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.680427,
+    37.32268
+  ],
+  "notes": "Original Blender model of the surf cove with its pier, the lagoon and two round pools. The cove outline is the map outline of 215 by 224 m, which the game drew as a 22 m tall block. The lagoon shape with its deep trough, the pier with a roofed machine deck in the south and a narrow causeway that forks at the beach, sand, boulders, turf, masts and rows of parasols follow the satellite picture (Esri World Imagery, viewed only). The curved machine roof, the blue louvred screens and the colour of the water follow a tourism photo (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7e4d421b-ddfd-4a3e-b0b1-813edf51d19d, viewed only). The Seoul Shinmun gives a cove of 24,789 square metres and 240 m length with waves to both sides (https://m.go.seoul.co.kr/news/2020/09/22/20200922014002). Wave Pool Magazine describes the diamond plan, the pier through the centre, lefts and rights on its two sides and 56 wave modules here (https://wavepoolmag.com/?p=7869). Pier section, heights, rails, beach furniture, palms, splash frame, wave chamber and swells are estimates (est 1, approxDims, approxFacade). The surrounding buildings stay as mapped. Generated via scripts/blender/gen_hero_siheung_wave_park.py with vertex-coloured finishes, no copied imagery or logos."
+}

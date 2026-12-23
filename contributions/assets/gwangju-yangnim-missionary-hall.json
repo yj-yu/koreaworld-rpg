@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-yangnim-missionary-hall",
+  "kind": "landmark",
+  "name": "Owen Memorial Hall (오웬기념각)",
+  "files": [
+    "models/heroes/gwangju-yangnim-missionary-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.91583,
+    35.138309
+  ],
+  "notes": "Owen Memorial Hall (1914) in Yangnim-dong, 6 Baekseo-ro 70beon-gil, modelled at real scale. The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0067276) gives two storeys, 275.3 m2 of building area, 434 m2 of floor space, grey brick and a hipped roof. A tourism listing (https://www.koreatriptips.com/tourist-attractions/127074.html) gives the coordinate, the square plan set on the diagonal, Dutch bond, the granite plinth and sills, flat-arched openings, equal main porches on the north and west sides with round brick arches and granite keystones, small doors at the east and south corners, and a sheet metal roof on mansard trusses with a chimney. The position and bearing follow the mapped 19.4 by 20 m building in the project tiles; the hall body is drawn at 16.6 m square to match the published area, with the porches filling the rest. Heights, five bays a side, roof pitches, porch size and roof, downpipes, steps, door joinery, name board and marker stone are estimated. Bricks are drawn as larger panels, and the encyclopedia's remark on Islamic-style entrance ornament is not modelled because its form is not described."
+}

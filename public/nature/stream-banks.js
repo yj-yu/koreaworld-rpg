@@ -1,13 +1,15 @@
-// The banks of the side streams of Seoul (Jungnangcheon, Anyangcheon, Hongjecheon, Bulgwangcheon, Yangjaecheon, Tancheon): a ragged wet toe with
-//   riprap, boulders or gabion mattresses, winter reed and silvergrass, willow shrubs, and behind it storm water outfalls with a flap gate,
-//   wooden steps, flood warning posts, level gauges, stream name boards and barrier gates where a path goes down.
+// The banks of the side streams of Seoul (Jungnangcheon, Anyangcheon, Hongjecheon, Bulgwangcheon, Yangjaecheon, Tancheon): a ragged wet toe with riprap, boulders, gabion mattresses or concrete revetment blocks with grass in the joints, winter reed and
+//   silvergrass, willow shrubs, and behind it storm water outfalls with a flap gate, steps of timber or concrete, flood warning posts, level gauges,
+//   stream name boards, distance posts, corners with exercise machines or a pergola, barrier gates where a path goes down.
 // Data: public/data/nature/stream-banks.json (scripts/nature/stream-banks.mjs). The waterline is where the game's own water meets its ground, course
-//   from Overture Maps / OpenStreetMap contributors (ODbL). The stream names are real and all six are tributaries of the Han.
-// Estimates, not a survey: which stretch has which kind of toe, every size, the plants, and where each outfall, stair, post, gate and board stands.
+//   from Overture Maps / OpenStreetMap contributors (ODbL). The stream names are real, all belong to the Han river system.
+//   A distance post counts along a rough course of the stream from its mouth, so it is good to about 0.2 km.
+// Estimates, not a survey: which stretch has which kind of toe, every size, the plants, where each outfall, stair, post, gate, board and
+//   corner stands.
 import { hash, tint, mix } from './kit.js';
 export const id = 'stream-banks', R = 80, FINE = 22;
 const { hypot, sin, cos, PI, max, min, floor, atan2, round, abs } = Math;
-const S = 4, D = 9.6, LEN = S * D, CELL = 200, SR = { o: 5, s: 6, w: 1.5, n: 1.5, m: 1, g: 3 };
+const S = 4, D = 9.6, LEN = S * D, CELL = 200, SR = { o: 5, s: 6, w: 1.5, n: 1.5, m: 1, g: 3, k: .5, x: 4 };
 
 export async function load(env) {
   const j = await env.json('nature/stream-banks.json'), B = Uint8Array.from(atob(j.runs), c => c.charCodeAt(0)), v = new DataView(B.buffer), grid = new Map();
@@ -18,7 +20,7 @@ export async function load(env) {
     const N = P.map((_, i) => { const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }); // towards the land
     F.forEach((f, i) => { if (f & 7) { const m = P[i * S + 2]; add({ k: `t${r}.${i}`, x: m[0], z: m[1], r: LEN / 2, t: 't', P, N, i, run: r, s, w: f & 7, deck: f >> 3 & 1, rise: (f >> 4) / 10 }); } });
   }
-  for (const t in j.spots) { const L = j.spots[t]; for (let i = 0; i < L.length; i += 5) add({ k: t + i / 5, x: L[i] / 2, z: L[i + 1] / 2, r: SR[t], t, yaw: L[i + 2] / 100, s: L[i + 3], e: L[i + 4], name: j.names[L[i + 3]] }); }
+  for (const t in j.spots) { const L = j.spots[t]; for (let i = 0; i < L.length; i += 5) add({ k: t + i / 5, x: L[i] / 2, z: L[i + 1] / 2, r: SR[t], t, yaw: L[i + 2] / 100, s: L[i + 3], e: L[i + 4], name: t === 'k' ? [j.names[L[i + 3]], j.into[L[i + 3]]] : j.names[L[i + 3]] }); }
   // where many banks lie close together (mouths, both sides of a narrow stream) every stretch gets fewer pieces, so the sum stays in bounds
   for (const L of grid.values()) for (const s of L) if (s.t === 't') { let n = 0; for (const q of sites(grid, s.x, s.z, R)) if (q.t === 't') n++; s.k2 = min(1, 7 / n); }
   return grid;
@@ -72,13 +74,27 @@ function* toe(s, env, { far, near }) {
   // the drawn ground behind the line: the baked rise to 3 m, then into the running terrain, which is exact 10 m from the line
   const gnd = (u, d) => { const p = at(u, d); return d < 0 ? p[1] + d * .12 : d <= 3 ? p[1] + rise * d / 3 : p[1] + rise + (max(p[1], env.H(p[0], p[2])) - p[1] - rise) * min(1, (d - 3) / 6); };
   // kind of the toe, the same over a stretch of 4 to 6 sites. The two small streams in dense blocks are mostly lined with boulders
-  const small = s.s === 2 || s.s === 3, z = hash(run, floor(I / 5), 71), kind = deck ? (z < .7 ? 0 : 1) : z < (small ? .55 : .38) ? 0 : z < (small ? .68 : .56) ? k2 < .6 ? 0 : 1 : 2; // 0 stones, 1 gabions, 2 natural
+  const small = s.s === 2 || s.s === 3, z = hash(run, floor(I / 5), 71), even = P.slice(max(0, o - 1), o + S + 2).every((a, i, L) => !L[i + 2] || hypot(L[i + 2][0] - a[0], L[i + 2][1] - a[1]) > 18.2), kind = !deck && w > 4 && even && hash(run, floor(I / 5), 72) < .3 ? 3 : deck ? (z < .7 ? 0 : 1) : z < (small ? .55 : .38) ? 0 : z < (small ? .68 : .56) ? k2 < .6 ? 0 : 1 : 2; // 0 stones, 1 gabions, 2 natural, 3 concrete blocks
   // wet mud and gravel in two bands with ragged edges: hides the ruled line where flat water meets the lawn
   const K = 12, st = k => { const e = I * K + k, u = k / K * LEN, a = hash(run, e, 1), b = hash(run, e, 2), c = min(w, .5 + b * b * 2.3 + (kind === 2 ? .4 : 0)), p = at(u, -.35 - a * 1.25), m = at(u, .15 + a * .35), q = at(u, c); p[1] -= .1; m[1] += .1; q[1] = gnd(u, c) - .03; m[1] = max(m[1], gnd(u, .3) + .07); return [p, m, q]; };
   let A = st(0); far.at(0, 0, 0).mark(1); const up = [0, 1, 0], nn = [up, up, up, up];
   for (let k = 0; k < K; k++) { const B = st(k + 1), t = .92 + hash(run, I * K + k, 4) * .16; far.quad(A[0], B[0], B[1], A[1], tint(MUD, t), nn).quad(A[1], B[1], B[2], A[2], tint(mix(MUD, GRAVEL, .55), t), nn); A = B; }
   far.mark(); yield;
-  if (kind === 1) { // gabion mattresses: 2 x 1 x 0.5 m baskets of fist to head sized stones, settled unevenly, some gone
+  if (kind === 3) { // revetment blocks of about 1.2 x 0.9 m on a skirt of soil, a concrete beam at the water, grass where the joints are open
+    const M = 30, V = 12, E = min(w - .2, 2.75), n = max(1, floor((E + .35) / .9)), top = (u, d, h) => { const p = at(u, d); p[1] = max(gnd(u, d), p[1] + .05) + h; return p; }, q = (i, j) => hash(seed * 40 + i, j, 31), S = d => d * .9 - .35, base = env.bare ? [.33, .285, .18] : [.23, .31, .13];
+    far.at(0, 0, 0).mark(1); near.at(0, 0, 0);
+    for (let i = 0; i < V; i++) { const a = i / V * LEN, b = (i + 1) / V * LEN, c = tint(base, .85 + q(i, 1) * .3); far.quad(top(a, -.4, .045), top(b, -.4, .045), top(b, 0, .045), top(a, 0, .045), c, nn).quad(top(a, 0, .045), top(b, 0, .045), top(b, S(n) + .1, .045), top(a, S(n) + .1, .045), c, nn); }
+    for (let i = 0; i < V; i++) { const a = i / V * LEN, b = (i + 1) / V * LEN - .04, c = tint(CONC, .72 + q(i, 2) * .12), A = [top(a, -.62, .13), top(b, -.62, .13), top(b, -.36, .13), top(a, -.36, .13)], f = A.slice(0, 2).map(p => [p[0], p[1] - .6, p[2]]); far.quad(A[0], A[1], A[2], A[3], c, nn).quad(f[0], f[1], A[1], A[0], tint([.27, .27, .21], .9 + q(i, 3) * .2)); }
+    yield;
+    for (let j = 0; j < n; j++) for (let i = 0; i < M; i++) {
+      const e = i + j * M, o = j & 1 ? .5 : 0, a = (i + o) / M * LEN + .05, b = min(LEN, (i + 1 + o) / M * LEN) - .05, d0 = S(j) + .05, d1 = S(j + 1) - .05, l = .1 + (q(e, 4) - .5) * .035; if (q(e, 5) < .04 || b - a < .3) continue;
+      const c = tint(mix(CONC, j ? [.44, .43, .36] : [.31, .32, .24], q(e, 6) * (j ? .5 : .9)), .8 + q(e, 7) * .2), A = [top(a, d0, l), top(b, d0, l), top(b, d1, l), top(a, d1, l)]; far.quad(...A, c, nn);
+      const k = p => [p[0], p[1] - .09, p[2]]; near.quad(k(A[0]), k(A[1]), A[1], A[0], tint(c, .62)).quad(k(A[1]), k(A[2]), A[2], A[1], tint(c, .7));
+      if (q(e, 8) < (env.bare ? .5 : .8)) { const p = top(b + .05, d0 + q(e, 9) * .8, .03), c = env.bare ? tint([.6, .5, .31], .75 + q(e, 10) * .4) : tint([.29, .42, .15], .75 + q(e, 10) * .5); for (let t = 0; t < 2; t++) near.blade(p[0], p[1], p[2], .16 + q(e, 11 + t) * .24, .1, q(e, 13 + t) * 6.3, .1, c); }
+      if (!(e % 9)) yield;
+    }
+    far.mark();
+  } else if (kind === 1) { // gabion mattresses: 2 x 1 x 0.5 m baskets of fist to head sized stones, settled unevenly, some gone
     for (let k = 0; k < 19; k++) {
       const e = seed * 40 + k, q = i => hash(e, i, 23); if (q(1) < .06) continue;
       const u = (k + .5) / 19 * LEN, d = .08 + (q(2) - .5) * .2, p = at(u, d), v = at(u + .3, d), top = .24 + (q(3) - .5) * .12, yaw = atan2(-(v[2] - p[2]), v[0] - p[0]) + (q(4) - .5) * .06, c = tint(mix(GREY, TAN, .15), .72 + q(5) * .22), X = .95, Y = .5;
@@ -100,11 +116,11 @@ function* toe(s, env, { far, near }) {
     const m = round((kind ? 10 : 14) * k2); for (let k = 0; k < m; k++) { const e = seed * 40 + 100 + k, u = U(e, k, m), d = min(w - .2, -.8 + hash(e, 2) * 2), p = at(u, d), r = .12 + hash(e, 3) ** 2 * .3; stone(near, p[0], d < 0 ? p[1] - .02 : gnd(u, d) + .02, p[2], r, .06 + r * .4, e, tint(stoneCol(e), .95), 4); if (!(k % 8)) yield; }
   }
   yield;
-  if (deck || w < 2) return;
+  if (deck || w < 2 || kind === 3 && w < 5) return;
   // reed at the water and silvergrass behind it, in separate stands with open bank between them
-  const foot = (u, d) => { d = max(-.25, min(w - .3, d)); const p = at(u, d); p[1] = gnd(u, d) - .05; return p; };
+  const foot = (u, d) => { d = max(kind === 3 ? 3 : -.25, min(w - .3, d)); const p = at(u, d); p[1] = gnd(u, d) - .05; return p; };
   for (let k = 0; k < (kind === 2 ? 3 : 1); k++) { const e = seed * 40 + 200 + k * 7; if (hash(e, 1) > (kind === 2 ? .85 : .6)) continue; const b = hash(e, 2) < .45 ? 1 : 0, L = 2.6 + hash(e, 3) ** 2 * 2.8; yield* stand(far, near, foot, (k + .2 + hash(e, 4) * .6) / (kind === 2 ? 3 : 1) * LEN, b || kind !== 2 ? 2 + hash(e, 5) : .7, L, 1.3 + hash(e, 6) * .8, e, b, bare, k2); }
-  if (w > 3 && hash(seed, 5) < (kind === 2 ? .55 : .2)) { const u = 4 + hash(seed, 6) * 30, p = at(u, 1.6); willow(far, near, p[0], gnd(u, 1.6) - .06, p[2], seed, bare); }
+  if (w > 3 && kind !== 3 && hash(seed, 5) < (kind === 2 ? .55 : .2)) { const u = 4 + hash(seed, 6) * 30, p = at(u, 1.6); willow(far, near, p[0], gnd(u, 1.6) - .06, p[2], seed, bare); }
 }
 
 // ---- single objects: local +z looks at the stream (gates: at the people who come from the levee)
@@ -146,13 +162,14 @@ function* outfall(s, env, out) {
   for (const x of [-1, 0, 1]) { const p = W(x, -.15); out.solid(p[0], p[1], .5, y0 + top); }
 }
 
-// wooden steps (침목 계단) up the levee with a low post and rail on one side; local -z goes up
+// steps up the levee: timber (침목 계단) with a low post and rail on one side, or concrete with steel tube rails on both; local -z goes up
 function* steps(s, env, { far, near }) {
-  const W = place(s), H = (x, z) => env.H(...W(x, z)), y0 = H(0, 0), L = s.e, rise = H(0, -L) - y0, n = max(6, min(46, round(rise / .17))), run = L / n, c = i => tint(WOOD, .8 + hash(round(s.x), i, round(s.z)) * .45), p0 = W(0, 0); let y = -.02, tops = [];
+  const W = place(s), H = (x, z) => env.H(...W(x, z)), y0 = H(0, 0), L = s.e, rise = H(0, -L) - y0, con = hash(round(s.x), round(s.z), 9) < .55, n = max(6, min(46, round(rise / .17))), run = L / n, c = i => tint(con ? CONC : WOOD, .8 + hash(round(s.x), i, round(s.z)) * (con ? .15 : .45)), p0 = W(0, 0); let y = -.02, tops = [];
   far.at(p0[0], y0, p0[1], s.yaw); near.at(p0[0], y0, p0[1], s.yaw);
-  for (let i = 0; i < n; i++) { const z = -(i + .5) * run, b = z - run * .5, g = max(H(-.7, b), H(.7, b), H(0, b)) - y0; y = min(max(y + .08, g + .06), y + .26); const j = (hash(i, round(s.x), 3) - .5) * .05; far.box(j, y - .2, z + run / 2 - .08, 1.5, .2, .16, c(i)); far.mark(1).quad([-.72, y - .035, z + run / 2 - .15], [.72, y - .035, z + run / 2 - .15], [.72, y - .02, z - run / 2 - .1], [-.72, y - .02, z - run / 2 - .1], tint(GRAVEL, .85 + hash(i, 4) * .15)).mark(); tops.push([z + run / 2 - .08, y]); if (!(i % 6)) yield; }
+  for (let i = 0; i < n; i++) { const z = -(i + .5) * run, b = z - run * .5, g = max(H(-.7, b), H(.7, b), H(0, b)) - y0; y = min(max(y + .08, g + .06), y + .26); const j = (hash(i, round(s.x), 3) - .5) * .05; far.box(j, y - .2, z + run / 2 - .08, 1.5, .2, .16, c(i)); far.mark(1).quad([-.72, y - .035, z + run / 2 - .15], [.72, y - .035, z + run / 2 - .15], [.72, y - .02, z - run / 2 - .1], [-.72, y - .02, z - run / 2 - .1], con ? tint(c(i), .9) : tint(GRAVEL, .85 + hash(i, 4) * .15)).mark(); tops.push([z + run / 2 - .08, y]); if (!(i % 6)) yield; }
   for (const k of [-1, 1]) for (let i = 0; i < n; i += 4) { const a = tops[i], b = tops[min(n - 1, i + 4)]; if (a === b) continue; const x = k * .8; far.quad([x - .05, a[1] + .03, a[0]], [x + .05, a[1] + .03, a[0]], [x + .05, b[1] + .03, b[0]], [x - .05, b[1] + .03, b[0]], c(i + 90)); const l = [[x - .05, a[1] - .2, a[0]], [x - .05, b[1] - .2, b[0]], [x - .05, b[1] + .03, b[0]], [x - .05, a[1] + .03, a[0]]], r = l.map(p => [x + .05, p[1], p[2]]); far.quad(l[1], l[0], l[3], l[2], c(i + 50)).quad(r[0], r[1], r[2], r[3], c(i + 50)); }
   yield;
+  if (con) { for (const k of [-1, 1]) { let a = null; for (let i = 0; i < n + 3; i += 4) { const [z, h] = tops[min(n - 1, i)], x = k * .9, t = [x, h + .95, z]; if (a && a[2] === z) break; far.bar([x, h - .3, z], t, .024, .024, 5, STEEL, 1); if (a) { far.bar(a, t, .024, .024, 5, STEEL); for (const d of [.32, .62]) near.bar([x, a[1] - d, a[2]], [x, t[1] - d, z], .014, .014, 4, STEEL); } a = t; } } return; }
   let last = null; for (let i = 0; i < n; i += 5) { const [z, h] = tops[min(n - 1, i)], x = .95, t = [x, h + .92, z]; far.bar([x, h - .4, z], [x, h + 1, z], .055, .05, 6, c(i + 20), 1); if (last) far.bar(last, t, .035, .035, 5, c(i + 30)), near.bar([x, last[1] - .42, last[2]], [x, t[1] - .42, z], .028, .028, 4, c(i + 40)); last = t; }
 }
 
@@ -207,5 +224,35 @@ function* gate(s, env, out) {
   const n2 = -.42 * k; text(out, s, W, y, '하천 출입통제', n2, 1.96, .062, .26, .1, [.08, .08, .08]); text(out, s, W, y, '호우 시 차단기가', n2, 1.8, .062, .25, .07, [.08, .08, .08]); text(out, s, W, y, '내려옵니다', n2, 1.68, .062, .16, .07, [.08, .08, .08]);
   out.solid(s.x, s.z, .32, y + 1.2);
 }
-const MAKE = { t: toe, o: outfall, s: steps, w: post, n: board, m: gauge, g: gate };
+// distance post of the riverside path: a square post with the kilometres to the mouth of the stream on both sides
+function* mark(s, env, out) {
+  const y = env.H(s.x, s.z), W = place(s), g = [.13, .30, .42]; out.far.at(s.x, y, s.z, s.yaw).box(0, -.3, 0, .2, 1.5, .14, tint(CONC, 1.08)).box(0, 1.2, 0, .24, .06, .18, tint(CONC, .8)).box(0, .62, 0, .205, .5, .146, g);
+  yield; const a = s.name[1] + ' 합류부', b = (s.e / 10).toFixed(1) + ' km'; for (const k of [1, -1]) { const p = W(0, .078 * k), f = [sin(s.yaw) * k, cos(s.yaw) * k]; out.text(b, p[0], p[1], f[0], f[1], .085, y + .76, .075, [.97, .97, .95]); out.text(a, p[0], p[1], f[0], f[1], .09, y + .94, .05, [.97, .97, .95]); }
+  out.solid(s.x, s.z, .13, y + 1.2);
+}
+
+// corner beside the path (+z): e 0 exercise machines on a rubber floor, 1 pergola with benches
+function* corner(s, env, out) {
+  const { far, near } = out, W = place(s), h = (x, z) => env.H(...W(x, z)), y = max(h(-3, -1.6), h(3, -1.6), h(-3, 1.6), h(3, 1.6), h(0, 0)), F = g => g.at(s.x, y, s.z, s.yaw), q = i => hash(round(s.x), round(s.z), 50 + i), BL = [.15, .33, .52], YL = [.86, .62, .12], DK = [.2, .2, .21], WD = [.47, .33, .22]; F(far); F(near);
+  const bench = (x, z, a) => { for (let i = 0; i < 4; i++) far.box(x + sin(a) * (i - 1.5) * .115, .42, z + cos(a) * (i - 1.5) * .115, 1.5, .045, .095, tint(WD, .9 + q(i) * .25), { yaw: a, bottom: true }); for (const k of [-.55, .55]) far.box(x + cos(a) * k, 0, z - sin(a) * k, .07, .42, .4, tint(STEEL, .6), { yaw: a }); const p = W(x, z); out.solid(p[0], p[1], .4, y + .45); };
+  if (s.e) {
+    far.mark(1).box(0, -.7, 0, 4.6, .76, 3.4, tint(CONC, .93)).mark();
+    for (const x of [-1.8, 1.8]) for (const z of [-1.2, 1.2]) { far.box(x, .06, z, .16, 2.4, .16, WD); near.box(x, .06, z, .24, .14, .24, tint(STEEL, .7)); const p = W(x, z); out.solid(p[0], p[1], .15, y + 2.5); }
+    for (const z of [-1.2, 1.2]) far.box(0, 2.42, z, 4.7, .18, .1, tint(WD, .9), { bottom: true }); yield;
+    for (let i = 0; i < 12; i++) far.box(-2.2 + i * .4, 2.6, 0, .07, .14, 3.4, tint(WD, .92 + q(10 + i) * .2), { bottom: true });
+    for (const z of [-.85, -.5, .5, .85]) near.box(0, 2.74, z, 4.5, .04, .05, tint(WD, .8), { bottom: true });
+    bench(0, -.95, 0); bench(-1.45, .15, PI / 2); return;
+  }
+  far.mark(1).box(0, -.7, 0, 6.6, .75, 3.4, tint(CONC, .8), { top: [.42, .24, .19] }).mark(); near.mark(1); for (const x of [-1.1, 1.1]) near.quad([x - .012, .054, 1.7], [x + .012, .054, 1.7], [x + .012, .054, -1.7], [x - .012, .054, -1.7], [.22, .13, .1]); near.mark();
+  // air walker: gantry with two swinging foot plates
+  for (const x of [-2.75, -1.75]) far.bar([x, 0, -.55], [x, 1.3, 0], .035, .035, 6, BL).bar([x, 0, .55], [x, 1.3, 0], .035, .035, 6, BL); far.bar([-2.8, 1.3, 0], [-1.7, 1.3, 0], .04, .04, 6, BL, 2);
+  for (const [x, a] of [[-2.45, .28], [-2.05, -.28]]) { far.bar([x, 1.3, 0], [x, .32, a], .025, .025, 5, YL).box(x, .28, a, .15, .05, .36, DK, { bottom: true }); near.bar([x, 1.3, 0], [x, 1.62, .18], .018, .018, 5, STEEL, 1); }
+  yield; // waist twister: post with a ring to hold and three turning plates
+  far.bar([0, 0, 0], [0, 1.25, 0], .06, .05, 8, BL, 1); for (let i = 0; i < 10; i++) { const a = i / 10 * 2 * PI, b = (i + 1) / 10 * 2 * PI; far.bar([cos(a) * .3, 1.25, sin(a) * .3], [cos(b) * .3, 1.25, sin(b) * .3], .018, .018, 4, YL); }
+  for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5, c = cos(a), d = sin(a); far.bar([0, .16, 0], [c * .62, .12, d * .62], .03, .03, 5, BL).bar([c * .62, .05, d * .62], [c * .62, .2, d * .62], .17, .17, 10, DK, 1); near.bar([0, 1.25, 0], [c * .3, 1.25, d * .3], .014, .014, 4, YL); }
+  yield; // arm wheels on a post
+  far.bar([2.3, 0, 0], [2.3, 1.7, 0], .055, .045, 7, BL, 1); for (const z of [-.12, .12]) { const n = 12, r = .33, p = i => [2.3 + cos(i / n * 2 * PI) * r, 1.35 + sin(i / n * 2 * PI) * r, z]; for (let i = 0; i < n; i++) far.bar(p(i), p(i + 1), .016, .016, 4, YL); for (let i = 0; i < 3; i++) { const a = p(i * 4 + 1); near.bar([2.3, 1.35, z], a, .012, .012, 4, STEEL).bar(a, [a[0], a[1], z * 2], .016, .016, 5, DK, 1); } }
+  bench(1.2, -1.35, 0); for (const x of [-2.25, 0, 2.3]) { const p = W(x, 0); out.solid(p[0], p[1], x ? .35 : .5, y + 1.4); }
+}
+const MAKE = { k: mark, x: corner, t: toe, o: outfall, s: steps, w: post, n: board, m: gauge, g: gate };
 export const build = (s, env, out) => MAKE[s.t](s, env, out);

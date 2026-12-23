@@ -1,0 +1,19 @@
+{
+  "id": "hospital-cnuh-gwangju",
+  "kind": "landmark",
+  "name": "Chonnam National University Hospital (전남대학교병원)",
+  "files": [
+    "models/heroes/hospital-cnuh-gwangju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92156,
+    35.14187
+  ],
+  "notes": "Chonnam National University Hospital, Building 1, at Hak-dong, Gwangju, modelled at real size for this project. The outline (52 x 60 m with a block 2.8 m forward), its bearing and a height of 49 m are the building record in the regional building tiles at 35.1419 N, 126.9216 E. The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0049319) gives an 11-storey ward block among the hospital buildings of 1982, and a hospital architecture survey (https://koreascience.kr/article/JAKO201436351075316.pdf) dates the hospital to 1979 and describes a ward tower on a clinic podium with double corridors. That this ward block is the mapped 49 m building is inferred from its height. Split into three podium and eight ward storeys, tower position, cladding colours, window rhythm, lift shaft, entrance, canopy, roof sign and roof plant are estimates. No photograph was used."
+}

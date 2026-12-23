@@ -1,0 +1,19 @@
+{
+  "id": "astro-yangpyeong-jungmisan",
+  "kind": "landmark",
+  "name": "Jungmisan Observatory, Yangpyeong (양평 중미산천문대)",
+  "files": [
+    "models/heroes/astro-yangpyeong-jungmisan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.459391,
+    37.5817891
+  ],
+  "notes": "Original Blender model of the small observatory on the slope of Jungmisan at Jungmisan-ro 1268, Okcheon-myeon. Position from the visitor map entry (https://www.ktriptips.com/kor/tourspot/127961) and the single mapped building there (map outline 20.4 by 9.6 m, ODbL). Published descriptions name one large and several auxiliary telescopes and a lesson before observing (https://www.gg.go.kr/myggd/vol206/2_2.php) but do not show the building. One large dome at one end, the pale flat roof and the row of white uprights on its front half follow a look at a satellite picture, nothing was copied from it. No photograph was reachable, so the storeys, facing, round tower under the dome, windows, landing, heights and wall colours are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_astro_yangpyeong_jungmisan.py with vertex colours, no copied imagery or logos."
+}

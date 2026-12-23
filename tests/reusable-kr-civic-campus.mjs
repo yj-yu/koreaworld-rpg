@@ -134,7 +134,7 @@ const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-civic-campus');
 assert.equal(catalog.testFile, 'tests/reusable-kr-civic-campus.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'civic-campus.json: landmarks must be an array');
-assert.ok(catalog.landmarks.length + own.length >= 16, `civic-campus.json: expected at least 16 sites, got ${catalog.landmarks.length}`);
+assert.ok(catalog.landmarks.length + own.length >= 13, `civic-campus.json: expected at least 13 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -238,8 +238,8 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 }
 
 assert.equal(variantCounts.cathedral, 4, `expected 4 historic cathedrals, got ${variantCounts.cathedral}`);
-assert.equal(variantCounts.brick_hall, 4, `expected 4 open-port brick halls, got ${variantCounts.brick_hall}`);
-assert.equal(variantCounts.univ_gate, 8, `expected 8 regional university gate plazas, got ${variantCounts.univ_gate}`);
+assert.equal(variantCounts.brick_hall, 3, `expected 3 open-port brick halls, got ${variantCounts.brick_hall}`);
+assert.equal(variantCounts.univ_gate, 7, `expected 7 regional university gate plazas, got ${variantCounts.univ_gate}`);
 
 // 3) Post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

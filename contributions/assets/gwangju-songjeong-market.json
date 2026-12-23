@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-songjeong-market",
+  "kind": "landmark",
+  "name": "Gwangju 1913 Songjeong Station Market (광주 1913송정역시장)",
+  "files": [
+    "models/heroes/gwangju-songjeong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.791723,
+    35.135305
+  ],
+  "notes": "Four old shops of the 1913 Songjeong Station Market in Gwangju, set on a mapped house plot at the market lane. Published accounts describe an outdoor lane of about 170 m near the KTX station, most shops over 40 years old with individual signs that kept parts of the old ones, plaques in the paving with the opening year of each shop, and a large clock in front of the main entrance (https://www.koreatimes.co.kr/amp/lifestyle/travel-food/20160526/103-year-old-market-gets-rejuvenated, https://gwangjunewsgic.com/travel/lost-in-gwangju/songjeong-market/). The trades follow the soup, dried croaker, bread and egg rice shops named by OhmyNews (https://m.ohmynews.com/NWS_Web/Mobile/at_pg.aspx?CNTN_CD=A0002358681). Position and address come from https://www.ktriptips.com/kor/shopping/2488192. No photograph or drawing could be opened, so the four facades, heights, colours, the shape and place of the clock, the string lights and the years on the plaques are estimates. The signs carry the market name and plain food words, not real shop names."
+}

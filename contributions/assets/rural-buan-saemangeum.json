@@ -1,0 +1,19 @@
+{
+  "id": "rural-buan-saemangeum",
+  "kind": "landmark",
+  "name": "Buan Saemangeum Observatory (부안 새만금전망대)",
+  "files": [
+    "models/heroes/rural-buan-saemangeum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.55855,
+    35.69723
+  ],
+  "notes": "Saemangeum Promotion Hall in Byeonsan-myeon, Buan, whose observatory deck is on the third floor and has telescopes (https://info.koreacharts.com/tour/2946239/contents.html, https://info.koreacharts.com/tour/776934/contents.html). The three-armed plan, 92 m from tip to tip, follows the 2,328 m2 map outline 46 to 80 m from the published pin. Everything above the plan is estimated: 14 m parapets rising to the two tips, glass facade with white fins on the forecourt side, metal panels and window bands on the other sides, and the round glazed lookout with its deck. The height of the lookout, 21.3 m in the model including a 4.7 m buried base, is an estimate. The forecourt, planters, lamps and name stone are estimated too. No photo or sculpture was copied."
+}

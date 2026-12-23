@@ -1,0 +1,19 @@
+{
+  "id": "fort-namwon-gyoryong",
+  "kind": "landmark",
+  "name": "Namwon Gyoryongsanseong Mountain Fortress (남원 교룡산성)",
+  "files": [
+    "models/heroes/fort-namwon-gyoryong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.356596,
+    35.429305
+  ],
+  "notes": "East gate of Gyoryongsanseong, the mountain fortress of Namwon: an arch without a gate pavilion in a rubble stone wall. The three courses of long dressed stone on each side, the nine arch stones, the half-round outer wall that guards the gate and its place at the eastern water gap follow https://dh.aks.ac.kr/sillokwiki/index.php/%EA%B5%90%EB%A3%A1%EC%82%B0%EC%84%B1(%E8%9B%9F%E9%BE%8D%E5%B1%B1%E5%9F%8E) . The missing pavilion and the steps that turn on the way up follow https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0003099217 . Only 52 m of the 3,120 m wall is modelled. Opening size (2.4 m wide, 2.45 m high), wall height and thickness, the outline of the outer wall, stone sizes, the name board and the lamps are estimates. The bearing is taken from the slope of the public elevation tiles."
+}

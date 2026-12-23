@@ -334,6 +334,10 @@ function nearbyBuildings(real, grid) {
   return nearB;
 }
 
+// Convenience stores: the room of a supermarket, but open all night (kind 14 in shop.1.1.glsl). Some do close
+// after midnight, which no public list shows by store.
+const ALL_NIGHT = /편의점|세븐일레븐|미니스톱|^이마트24|^CU([^a-z]|$)|^GS25/i;
+
 // Match the actual props in the baked rooms: grill vents, bookshelves and
 // clothes rails are too specific for generic restaurants, schools or retailers.
 function roomKind(cat, name) {
@@ -351,7 +355,8 @@ function roomKind(cat, name) {
     if (/꽃집|꽃방|화원|플라워|꽃가게|화훼/.test(name)) return 6;
     if (/의류|옷가게|양복|한복|[여남]성복|드레스|유니클로|에잇세컨즈|지오다노|무신사(스토어|스탠다드)/.test(name)
       || (/패션/.test(name) && !/안경|잡화|신발|가방|화장품|시계|주얼리/.test(name))) return 7;
-    if (/편의점|[슈수]퍼(마켓|$)|세븐일레븐|미니스톱|^이마트|하나로마트|식자재마트|홈플러스|GS더프레시|^CU([^a-z]|$)|^GS25/i.test(name)) return 3;
+    if (ALL_NIGHT.test(name)) return 14;
+    if (/[슈수]퍼(마켓|$)|^이마트|하나로마트|식자재마트|홈플러스|GS더프레시/i.test(name)) return 3;
     if (/안경|잡화|문구|화장품|신발|올리브영|다이소|ABC마트/.test(name)) return 10;
   } else if (cat === 2) {
     if (/약국/.test(name)) return 10;
@@ -371,7 +376,7 @@ function roomKind(cat, name) {
 // final sign centre into that UV interval, including any shift to avoid a neighbour.
 // Two five-nibble words fit exactly in float32. The earlier sign has priority
 // if two narrow signs land on one window. An unassigned nibble stays zero.
-function putRoom(packed, size, uv, f, t, cat, name) {
+function putRoom(packed, size, uv, f, t, cat, name, open) {
   const v = f[18], u = Mrd(uv[v * 2]), n = Mrd(uv[v * 2 + 2]) - u;
   const bay = Mfl(t * n / f[10]);
   if (!(u >= 0 && n > 0 && bay >= 0 && bay < 10)) return packed;
@@ -380,6 +385,7 @@ function putRoom(packed, size, uv, f, t, cat, name) {
   if (bits & (15 << shift)) return packed;
   const kind = roomKind(cat, name);
   if (!kind) return packed;
+  if (kind === 14) open.add(v * 4 + bay);
   packed ||= new Float32Array(size);
   for (let i = a; i < a + 12; i += 3) {
     packed[i] = -1 - u;
@@ -406,6 +412,7 @@ export function* planSignsGen(shops, ctx) {
   };
 
   const uv = ctx.rooms && (ctx.shop?.uv || ctx.shop?.attributes?.uv?.array);
+  const open = new Set();
   let hasFaces = false, packed, lobbyWalls;
   const pushF = (ax, az, bx, bz, y0, st, nx, nz, own, isShop, v, fallbackOnly) => {
     const dx = bx - ax, dz = bz - az, L = Mhy(dx, dz), eT = own.top - (own.ridge ? own.ridge[4] : 0), yT = Mmin(st - .08, eT - .45);
@@ -632,11 +639,21 @@ export function* planSignsGen(shops, ctx) {
     if (sl) {
       sl.push(cat, name, 1);
       placed.push(sl);
-      if (uv && sl[6] === 1 && sl[0][12]) packed = putRoom(packed, posA.length, uv, sl[0], sl[1], cat, name);
+      if (uv && sl[6] === 1 && sl[0][12]) packed = putRoom(packed, posA.length, uv, sl[0], sl[1], cat, name, open);
     }
   }
 
-  if (packed) ctx.rooms(packed);
+  // A convenience store is often wider than one window: it also takes the free window under the rest of its board.
+  if (open.size) for (const [f, t, hw, , , , fl, cat, name] of placed) {
+    if (fl !== 1 || !f[12] || !ALL_NIGHT.test(name)) continue;
+    const width = f[10] / Mrd(uv[f[18] * 2 + 2] - uv[f[18] * 2]);
+    for (const side of [-1, 1]) {
+      const next = (Mfl(t / width) + side + .5) * width;
+      const taken = placed.some(o => o[0] === f && o[6] === 1 && Mabs(o[1] - next) < width / 2);
+      if (!taken && Mabs(next - t) < hw + width * .1) packed = putRoom(packed, posA.length, uv, f, next, cat, name, open);
+    }
+  }
+  if (packed) ctx.rooms(packed, open);
   return yield* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed);
 }
 

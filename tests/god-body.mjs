@@ -453,3 +453,24 @@ console.log('god-body family and wallet: ok');
   const t = Date.UTC(2027, 4, 12), share = age => { let w = 0; for (let i = 0; i < 2000; i++) w += spouseOf({ uuid: 'dual-' + i, age, sex: '남자', occupation: '사무원', family_type: '배우자와 거주', district: '서울-마포구' }, undefined, t).work ? 1 : 0; return w / 2000; };
   assert.ok(Math.abs(share(35) - .633) < .035 && Math.abs(share(62) - .322) < .035, 'working spouses of workers: ' + share(35) + ' at 35, ' + share(62) + ' at 62');
 }
+
+// 일하는 60세 이상은 월급과 따로 연금을 받는다 (2024년 연금통계: 60 ~ 64세 취업자 47.0%, 101.8만 원; 65세 이상 82.7만 원)
+{
+  const { workPension } = await import('../public/lib/kr-paycheck.js'), { monthOf, settleWallet } = await import('../public/god/body.js');
+  const t = Date.parse('2026-12-24T12:00:00+09:00'), one = (age, i, occupation = '사무원') => ({ uuid: 'wp' + i, age, sex: '남자', occupation, family_type: '1인 가구' });
+  assert.equal(workPension(59, 0), 0); assert.equal(workPension(62, .46), 1018000); assert.equal(workPension(62, .48), 0); assert.equal(workPension(70, .9), 827000);
+  for (const [age, share, won] of [[55, 0, 0], [62, .47, 1018000], [67, .912, 827000]]) {
+    let k = 0;
+    for (let i = 0; i < 2000; i++) {
+      const m = monthOf(one(age, i), t), y = monthOf(one(age, i), Date.parse('2027-02-10T12:00:00+09:00'));
+      assert.ok(m.pen === 0 || m.pen === won); if (m.pen) k++;
+      assert.ok(Math.abs(m.net + m.pen - m.C - m.save) < 1, 'wages and pension are spent or saved');
+      assert.ok(m.C <= (m.net + m.pen) * .69 + 1 && y.gross === m.gross, 'the pension is not part of the wage');
+    }
+    assert.ok(Math.abs(k / 2000 - share) < .03, `working at ${age}: ${k / 20}% draw a pension`);
+  }
+  const p = Array.from({ length: 50 }, (_, i) => one(67, i)).find(n => monthOf(n, t).pen), m = monthOf(p, t), s = settleWallet(p, 0, 24, t);
+  assert.ok(s.pay === 1 && Math.abs(s.inc - m.net - m.pen - (m.ye + m.hi + m.hb + m.ei + m.pt + m.rt + m.ca)) < 200, 'payday brings both: ' + JSON.stringify(s));
+  assert.equal(monthOf(one(67, 1, '은퇴'), t).pen, 0, 'people without a job keep the old rule');
+  console.log('god-body pension while working: ok');
+}

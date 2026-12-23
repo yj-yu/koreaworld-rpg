@@ -55,7 +55,9 @@ async function weatherLight(T, gl) {
   const pillar = new T.Mesh(new T.CylinderGeometry(2, 1, 6, 24, 1, true), await material(T, gl, pillarOptions));
   const all = [bow, exhaust, breath, pillar]; scene.add(...all);
   const face = camera(T, [0, 0, 4], [0, 0, 0]), show = o => () => all.forEach(x => { x.visible = x === o; });
-  return { scene, views: [['rainbow', face, show(bow)], ['exhaust', face, show(exhaust)], ['breath', face, show(breath)], ['pillar', camera(T, [0, .5, 6], [0, 0, 0]), show(pillar)]] };
+  // From the side too: a normal left in world space looks right only when the camera looks along an axis.
+  const side = camera(T, [3.2, .8, 2.4], [0, 0, 0]);
+  return { scene, views: [['rainbow', face, show(bow)], ['exhaust', face, show(exhaust)], ['breath', face, show(breath)], ['exhaust from the side', side, show(exhaust)], ['breath from the side', side, show(breath)], ['pillar', camera(T, [0, .5, 6], [0, 0, 0]), show(pillar)]] };
 }
 
 async function lightPools(T, gl) {

@@ -1,0 +1,19 @@
+{
+  "id": "beach-incheon-eurwangni",
+  "kind": "landmark",
+  "name": "Incheon Eurwangni Beach Plaza (인천 을왕리 해수욕장 광장)",
+  "files": [
+    "models/heroes/beach-incheon-eurwangni.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.372777,
+    37.44702
+  ],
+  "notes": "Original Blender model of the waterfront of Eurwangni Beach: the round lookout on the sea wall, the walk that follows the sand in a curve and the planted strip with pines north of it. Position and plans follow a look at a satellite picture, nothing was copied from it. The earlier terrace with seat steps, bath house, sails, name wall, lifeguard tower and deck was invented and lay across the open sand, so it was dropped. Eurwangni is a crescent beach of about 700 m with pines behind it (https://xn--ok0b236bp0a.com/place/12752). The stair between the two levels follows the game ground, not the real place. No photograph was reachable, so walls, rails, paving, lamps, benches, shade roof, planting and heights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_beach_incheon_eurwangni.py, no copied imagery or logos."
+}

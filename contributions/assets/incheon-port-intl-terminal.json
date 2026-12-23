@@ -1,0 +1,19 @@
+{
+  "id": "incheon-port-intl-terminal",
+  "kind": "landmark",
+  "name": "Incheon Port International Passenger Terminal (인천항국제여객터미널)",
+  "files": [
+    "models/heroes/incheon-port-intl-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.60575,
+    37.423855
+  ],
+  "notes": "Original Blender model. Roof ribbons, their fork around the roof garden, the terrace and canopy on the quay side, the bus loop and the striped parking cover follow Esri World Imagery (viewed only, no pixels copied). Outline of the ground floor from Overture Maps (ODbL). Junglim Architecture gives five floors, 65,715 m2 of floor area and completion in 2020 (https://junglim.com/en/?p=2143). Heights of the ribbons (21 to 35 m), their rise and fall, ramp heights, glazing bays, doors, columns and lighting are estimates. No sign, logo or ship company mark."
+}

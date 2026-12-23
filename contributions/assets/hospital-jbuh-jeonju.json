@@ -1,0 +1,19 @@
+{
+  "id": "hospital-jbuh-jeonju",
+  "kind": "landmark",
+  "name": "Jeonbuk National University Hospital (전북대학교병원)",
+  "files": [
+    "models/heroes/hospital-jbuh-jeonju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1412,
+    35.847
+  ],
+  "notes": "Jeonbuk National University Hospital, main building, Geumam-dong, Jeonju, modelled at real size for this project. The plan (ward bars round a court open to the east, a lower block to the south-west), its bearing and the heights of 33 m and 11 m are the building records in the regional building tiles round 35.8470 N, 127.1412 E. A hospital architecture survey (https://koreascience.kr/article/JAKO201436351075316.pdf) dates the hospital to 1987, with 670 beds and 45,000 square metres, and groups it with hospitals that put clinics in a low podium below the wards. The storey count (eight above the entrance floor, one lower floor exposed by the slope), storey heights, cladding, colours, window rhythm, both entrances, signs and roof plant are estimates, and the south front is an assumption. No photograph was used."
+}

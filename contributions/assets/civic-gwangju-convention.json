@@ -1,0 +1,19 @@
+{
+  "id": "civic-gwangju-convention",
+  "kind": "landmark",
+  "name": "Gwangju Convention Center (광주 컨벤션센터)",
+  "files": [
+    "models/heroes/civic-gwangju-convention.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.840413,
+    35.1467
+  ],
+  "notes": "Gwangju convention centre at 30 Sangmunuri-ro, Seo-gu, modelled at real scale. The Gwangju story wiki of the Academy of Korean Studies (https://dh.aks.ac.kr/~gwangju/wiki/index.php/%EA%B9%80%EB%8C%80%EC%A4%91%EC%BB%A8%EB%B2%A4%EC%85%98%EC%84%BC%ED%84%B0) gives the 2005 opening, four floors above ground and one below, and a concourse hall whose front is finished in glass. The plan (21,814 m2, with a wing bent back along the road corner) and the height of about 30 m follow the mapped building record in the project tiles. No photograph or drawing could be opened: the arched roof blade, raking columns, stone wing, window layout, hall size, roof trusses, loading doors, terrace, steps and which facade carries the glass front are estimated. The sign uses the neutral public name already used in the game, and the banners carry plain words."
+}

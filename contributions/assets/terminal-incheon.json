@@ -1,0 +1,19 @@
+{
+  "id": "terminal-incheon",
+  "kind": "landmark",
+  "name": "Incheon Bus Terminal (인천 종합버스터미널)",
+  "files": [
+    "models/heroes/terminal-incheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7012847,
+    37.4423564
+  ],
+  "notes": "Original Blender model of the passenger terminal together with the attached department store and its annex, shown as unbranded volumes. The 1997 opening report gives six storeys above ground and two below on the terminal site (https://www.seoul.co.kr/news/1997/10/15/19971015031001). The move to this site and the joined store are described at https://en.wikipedia.org/wiki/Incheon_Bus_Terminal. Centre, plans and rotation from open map data (OpenStreetMap contributors, ODbL). Esri World Imagery, viewed only, gives the roofs: car park with the long blue barrel roof light, ribbed grey hall roof, brown terrace with tan and green courts, annex roof sheets and round stair towers, the terminal with green court and eight cooling units, the blue grey west walls and the 87 m green ribbed bus canopy on the south. No ground photograph was available: heights, window pattern, bus bays, doors and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_terminal_incheon.py with three vertex-coloured finishes and no copied imagery, lettering or logos."
+}

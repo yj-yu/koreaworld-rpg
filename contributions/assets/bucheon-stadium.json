@@ -1,0 +1,19 @@
+{
+  "id": "bucheon-stadium",
+  "kind": "landmark",
+  "name": "Bucheon Stadium (부천종합운동장)",
+  "files": [
+    "models/heroes/bucheon-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.799,
+    37.502576
+  ],
+  "notes": "Original Blender model. Outer outline, track and pitch from OpenStreetMap contributors via Overture Maps (ODbL). The roof ring and its width, ribs and purlins, the bowl, the blue apron, red track ends, covered track strip, seat tones and the red temporary stands east and north of the pitch follow a satellite picture (Esri World Imagery, viewed only). Capacity of 34,456 and opening in 2001 from an encyclopedia page (https://www.wikiwand.com/en/articles/Bucheon_Stadium). 2,916 solar modules on 5,600 square metres of the roof from a newspaper (https://m.go.seoul.co.kr/news/2018/07/24/20180724500077), their place on the long sides follows the darker panels in the picture. Temporary stands of about 3,000 seats on the north and east from https://osen.co.kr/article/G1111334419. Not compared with ground photographs. Tier and roof heights, trusses, facade, stairs, score board, lighting and the raised field level are estimates (est 1, approxDims, approxFacade). Track and pitch are drawn by the generator of the Goyang Stadium model. Generated via scripts/blender/gen_hero_bucheon_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+}

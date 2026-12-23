@@ -255,6 +255,18 @@ try {
       assert.ok(full > 8 && full <= 12, `${mode} ${tier}: a car passes too many values to its pixels, ${full}`);
       console.log(`[PASS] ${mode} ${tier}: shadow, no trail (${trail} px, mirror ${ghost.toFixed(1)}), still view changes by ${still.toFixed(2)} of 255, mirror image ${image.toFixed(0)}, contact ${touch.toFixed(2)}%`);
     }
+    if (!part || part === 'first') {
+      const small = await browser.newPage();
+      await small.goto(`http://127.0.0.1:${server.address().port}/tests/webgpu/pipeline.html?touch=0`); await small.waitForFunction('window.ready');
+      await small.evaluate(m => window.start(m), mode);
+      const [whole, less] = await small.evaluate(() => api.steps()), [rest, moving, silent] = await small.evaluate(() => api.lens());
+      assert.ok(Math.abs(whole - less) < 25, `${mode}: a world drawn at half the size reads blurred textures, ${less} against ${whole}`);
+      // One picture alone shows a lamp of two pixels softer than many together do. Without its word there is almost nothing left.
+      assert.ok(moving > .3 * rest && moving > 2 * silent, `${mode}: a moving lamp is wiped out, ${moving} against ${rest} at rest and ${silent} without its word`);
+      assert.deepEqual(await small.evaluate(() => api.errors), [], mode + ': small picture');
+      await small.close();
+      console.log(`[PASS] ${mode}: textures stay sharp in a small world (${whole.toFixed(0)}, ${less.toFixed(0)}), a small moving lamp keeps its light (${rest}, ${moving}, else ${silent})`);
+    }
     if (part && part !== 'top') continue;
     // What players get today: contact shadows, but no mirror and none of its work.
     const plain = await browser.newPage();

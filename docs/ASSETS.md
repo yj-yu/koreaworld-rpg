@@ -271,20 +271,17 @@ The original MP3 files were loudness normalized with FFmpeg in two passes (`loud
 
 ## Sound effects / 효과음
 
-The files directly in `public/sfx/` come from ElevenLabs and have their own terms, described below. The files in `public/sfx/own/` (jet engine, touchdown, landing gear, trains, train horn, crossing bell, boats, tractor, air brake, wings) are KO-OP's own work: [`scripts/sfx-synth.mjs`](../scripts/sfx-synth.mjs) computes them from formulas without recordings or outside samples. They are CC-BY-SA-4.0. Engine speeds and pitches are estimates for each type of machine. Run `node scripts/sfx-synth.mjs` to rebuild them (needs FFmpeg). `public/sfx/street/` holds free-licence field recordings, see [Street sounds](#street-sounds--거리-소리).
+The files directly in `public/sfx/` come from ElevenLabs and have their own terms, described below. The files in `public/sfx/own/` (touchdown, landing gear, train horn, crossing bell, tractor, air brake) are KO-OP's own work: [`scripts/sfx-synth.mjs`](../scripts/sfx-synth.mjs) computes them from formulas without recordings or outside samples. They are CC-BY-SA-4.0. Engine speeds and pitches are estimates for each type of machine. Run `node scripts/sfx-synth.mjs` to rebuild them (needs FFmpeg). `public/sfx/recorded/` and `public/sfx/street/` hold free-licence recordings, see [Recorded sounds](#recorded-sounds--녹음한-소리) and [Street sounds](#street-sounds--거리-소리). **For a new sound, look for a free-licence recording first**; generate or compute one only when no usable recording is found.
 
-`public/sfx/` 바로 아래 파일은 ElevenLabs로 만든 것이고 아래의 별도 조건을 따릅니다. `public/sfx/own/`의 파일(제트 엔진, 바퀴 닿는 소리, 착륙 장치, 열차, 기적, 건널목 종, 배, 트랙터, 공기 브레이크, 날갯짓)은 녹음이나 외부 표본 없이 [`scripts/sfx-synth.mjs`](../scripts/sfx-synth.mjs)가 수식으로 만든 자체 에셋이며 CC-BY-SA-4.0입니다. 회전수와 음높이는 같은 급 기계의 추정값입니다. `node scripts/sfx-synth.mjs`로 다시 만듭니다(FFmpeg 필요). `public/sfx/street/`는 공개 라이선스 현장 녹음입니다([거리 소리](#street-sounds--거리-소리)).
+`public/sfx/` 바로 아래 파일은 ElevenLabs로 만든 것이고 아래의 별도 조건을 따릅니다. `public/sfx/own/`의 파일(바퀴 닿는 소리, 착륙 장치, 기적, 건널목 종, 트랙터, 공기 브레이크)은 녹음이나 외부 표본 없이 [`scripts/sfx-synth.mjs`](../scripts/sfx-synth.mjs)가 수식으로 만든 자체 에셋이며 CC-BY-SA-4.0입니다. 회전수와 음높이는 같은 급 기계의 추정값입니다. `node scripts/sfx-synth.mjs`로 다시 만듭니다(FFmpeg 필요). `public/sfx/recorded/`와 `public/sfx/street/`는 공개 라이선스 녹음입니다([녹음한 소리](#recorded-sounds--녹음한-소리), [거리 소리](#street-sounds--거리-소리)). **새 소리는 공개 라이선스 녹음을 먼저 찾고**, 쓸 만한 녹음이 없을 때만 만들거나 계산합니다.
 
-The MP3 files directly in `public/sfx/` were generated on 2026-12-19 with the ElevenLabs sound effects model (`eleven_text_to_sound_v2`) on a paid plan, then trimmed, level matched and folded into seamless loops with FFmpeg and NumPy. Single footsteps and swimming strokes were cut from one take each (walking, jogging, snow, wet pavement, grass, indoor tiles, swimming). **These files are not covered by CC-BY-SA-4.0 or any other license in this repository.** The ElevenLabs terms allow their use only as part of a combined work, here the KO-OP game. Do not extract, redistribute or relicense them as standalone audio, samples or a sound library. A fork that wants its own sounds should generate its own or keep the synthesized fallback: when a file listed in `public/sfx/manifest.json` is missing, `public/sfx/sfx.js` synthesizes that sound in the browser.
+The MP3 files directly in `public/sfx/` were generated on 2026-12-19 with the ElevenLabs sound effects model (`eleven_text_to_sound_v2`) on a paid plan, then trimmed, level matched and folded into seamless loops with FFmpeg and NumPy. Indoor footsteps were cut from one take. **These files are not covered by CC-BY-SA-4.0 or any other license in this repository.** The ElevenLabs terms allow their use only as part of a combined work, here the KO-OP game. Do not extract, redistribute or relicense them as standalone audio, samples or a sound library. A fork that wants its own sounds should generate its own or keep the synthesized fallback: when a file listed in `public/sfx/manifest.json` is missing, `public/sfx/sfx.js` synthesizes that sound in the browser.
 
-`public/sfx/` 바로 아래의 MP3는 2026-12-19에 ElevenLabs 효과음 모델(`eleven_text_to_sound_v2`, 유료 요금제)로 만든 뒤 FFmpeg와 NumPy로 앞뒤를 자르고 음량을 맞추고 이음매 없는 고리로 접었습니다. 발소리와 헤엄 소리는 걷기, 뛰기, 눈, 젖은 길, 풀밭, 실내 타일, 헤엄 녹음을 하나씩 만들어 한 번씩 잘라 냈습니다. **이 파일들은 CC-BY-SA-4.0을 비롯한 이 저장소의 어떤 라이선스에도 포함되지 않습니다.** ElevenLabs 약관은 다른 것과 합쳐진 작품(여기서는 KO-OP 게임) 안에서만 쓰도록 허용하므로, 따로 떼어 오디오 파일, 표본, 효과음 모음으로 배포하거나 다시 라이선스하지 마세요. 포크에서 소리가 필요하면 직접 만들거나 합성 소리를 쓰면 됩니다. `public/sfx/manifest.json`에 적힌 파일이 없으면 `public/sfx/sfx.js`가 그 소리를 브라우저에서 합성합니다.
+`public/sfx/` 바로 아래의 MP3는 2026-12-19에 ElevenLabs 효과음 모델(`eleven_text_to_sound_v2`, 유료 요금제)로 만든 뒤 FFmpeg와 NumPy로 앞뒤를 자르고 음량을 맞추고 이음매 없는 고리로 접었습니다. 실내 발소리는 하나로 만들어 한 번씩 잘라 냈습니다. **이 파일들은 CC-BY-SA-4.0을 비롯한 이 저장소의 어떤 라이선스에도 포함되지 않습니다.** ElevenLabs 약관은 다른 것과 합쳐진 작품(여기서는 KO-OP 게임) 안에서만 쓰도록 허용하므로, 따로 떼어 오디오 파일, 표본, 효과음 모음으로 배포하거나 다시 라이선스하지 마세요. 포크에서 소리가 필요하면 직접 만들거나 합성 소리를 쓰면 됩니다. `public/sfx/manifest.json`에 적힌 파일이 없으면 `public/sfx/sfx.js`가 그 소리를 브라우저에서 합성합니다.
 
 | Files / 파일 | Prompt / 생성 문장 |
 | --- | --- |
-| `step_walk_1..4.mp3` | footsteps of one person walking at a normal pace on a dry concrete city sidewalk, sneakers, close and clear, evenly spaced steps, no voices, no traffic, no music |
-| `step_run_1..4.mp3` | footsteps of one person jogging on a dry concrete city sidewalk, sneakers, close and clear, quick evenly spaced steps, no breathing, no voices, no music |
 | `step_land_1.mp3` | person landing on concrete pavement after a small jump, both sneakers thud, close, no voice |
-| `rain.mp3` | steady moderate rain falling on a city street and pavement, continuous, no thunder, no traffic, no music |
 | `road.mp3` | steady tyre rolling noise of a car on dry asphalt heard from inside the cabin, constant speed, no engine, no music |
 | `engine_car.mp3` | steady idling four-cylinder gasoline car engine, constant rpm, close to the engine bay, no revving, no music |
 | `engine_moto.mp3` | steady idling 125cc single-cylinder scooter engine, constant rpm, close, no revving, no music |
@@ -293,20 +290,11 @@ The MP3 files directly in `public/sfx/` were generated on 2026-12-19 with the El
 | `skid.mp3` | loud continuous tyre squeal of a car drifting on asphalt, sustained steady screech from start to end, no crash, no engine |
 | `crash_small.mp3` | a car hitting a concrete wall at low speed, solid loud metal thud and plastic crunch right at the start, short, no voice, no glass |
 | `crash_big.mp3` | a car crashing hard into a wall, loud metal crunch and some breaking plastic and glass, no voice, no music |
-| `step_snow_1..4.mp3` | footsteps of one person walking at a normal pace on fresh packed snow, crunching steps, sneakers, close and clear, evenly spaced, no wind, no voices, no music |
-| `step_wet_1..4.mp3` | footsteps of one person walking at a normal pace on a wet rain-soaked concrete sidewalk, light splashy steps, sneakers, close, evenly spaced, no rain sound, no voices, no music |
-| `step_grass_1..4.mp3` | footsteps of one person walking at a normal pace on grass and soft dirt in a park, sneakers, close and clear, evenly spaced, no birds, no voices, no music |
 | `step_indoor_1..4.mp3` | footsteps of one person walking at a normal pace on a hard tiled indoor floor in a shop, sneakers, close, slight room tone, evenly spaced, no voices, no music |
-| `swim_1..4.mp3` | a person swimming freestyle in calm water, rhythmic arm strokes splashing, close, evenly spaced strokes, no voices, no music |
-| `splash.mp3` | a person jumping into a river and splashing into the water, one big splash, outdoors, no voice |
-| `wind.mp3` | steady strong wind blowing through a city street, gusty whooshing, continuous, no rain, no traffic, no music |
-| `thunder_1.mp3` | distant thunder rumble rolling across a city, low and long, no rain, no music |
-| `thunder_2.mp3` | thunder clap fairly close followed by a long rolling rumble, no rain, no music |
 | `door_close.mp3` | a car door being shut firmly, single solid thunk, close, outdoors, no engine, no voice |
 | `engine_start.mp3` | a modern four-cylinder gasoline car engine starting, short starter crank then the engine catches and settles to idle, close |
 | `moto_start.mp3` | a 125cc scooter engine starting with an electric starter then idling briefly, close |
 | `explosion.mp3` | a car exploding, loud boom with a burst of flames and debris falling, outdoors, no voice, no music |
-| `fire.mp3` | a burning car engine fire, steady crackling and roaring flames, continuous, no explosion, no sirens, no music |
 | `heli.mp3` | steady helicopter rotor blades and turbine engine heard from inside the cabin, constant speed, continuous, no radio, no music |
 | `plane.mp3` | steady small single-engine propeller airplane engine heard from inside the cockpit, constant rpm, continuous, no radio, no music |
 | `bike.mp3` | a bicycle being ridden at moderate speed, chain and gears ticking and tyres rolling on asphalt, continuous, no bell, no voice |
@@ -320,7 +308,6 @@ The MP3 files directly in `public/sfx/` were generated on 2026-12-19 with the El
 | `hit_tree.mp3` | a car hitting a tree trunk, heavy dull wooden thump and leaves rustling, no glass, no voice |
 | `tree_fall.mp3` | loud crack of a tree trunk snapping, then the tree falls with branches and leaves crashing onto the road, continuous, no voice |
 | `hydrant.mp3` | one heavy metal clank of a car breaking a fire hydrant immediately followed by a loud burst of water spraying out under high pressure, no voice |
-| `water_jet.mp3` | water gushing continuously from a broken fire hydrant onto a street, steady high pressure spray splashing on asphalt, no voice, no music |
 | `door_open.mp3` | a car door handle pulled and the car door opening with a click, close, outdoors, no engine, no voice |
 | `bus_door.mp3` | a city bus pneumatic door opening with an air hiss and folding door clatter, close, no voice, no beeps |
 | `subway_arrive.mp3` | a subway train arriving and braking at an underground platform, then the doors sliding open with a short two-tone door chime, no voice announcement |
@@ -338,7 +325,6 @@ The MP3 files directly in `public/sfx/` were generated on 2026-12-19 with the El
 | `lift_ding.mp3` | an elevator arrival ding, single clean bell tone, indoors, no voice |
 | `shop_door.mp3` | a glass shop door being pushed open and swinging shut, light rattle, indoors, no bell, no voice |
 | `home_door.mp3` | an apartment front door opening and closing with a metal latch click, indoors, no voice |
-| `shower.mp3` | a bathroom shower running steadily, water spraying on tiles, continuous, indoors, no voice |
 | `sizzle.mp3` | food sizzling and frying in a hot pan with oil, continuous crackle, kitchen, no voice |
 | `suit_clink.mp3` | a single metallic armor plate snapping and locking into place, short mechanical clink, no voice |
 | `sonic_boom.mp3` | a sonic boom from a jet flying past overhead, deep double boom, outdoors, no voice |
@@ -350,18 +336,56 @@ The MP3 files directly in `public/sfx/` were generated on 2026-12-19 with the El
 | `race_fanfare.mp3` | a short triumphant four-note brass fanfare for winning a race, no voice, no drums |
 | `phone_ring.mp3` | a generic smartphone alarm ringtone, simple repeating electronic beeps, two seconds, no melody from any brand, no voice |
 | `firework.mp3` | a single firework shell bursting in the night sky, loud boom followed by crackling sparkles, distant, no crowd, no music |
-| `pond_splash.mp3` | a small stone dropping into a calm pond with a short splash and plop, close, outdoors, no voice |
 | `temple_bell.mp3` | a large Korean bronze Buddhist temple bell struck once with a wooden log, deep long humming resonance with slow beating, outdoors, no voice |
 | `yaho.mp3` | a man shouting yahoo loudly from a mountain top, single shout, outdoors, dry, no echo |
 | `laugh_m.mp3` | a short friendly chuckle of an adult man, two or three soft ha ha syllables, close, no words |
 | `laugh_f.mp3` | a short friendly giggle of an adult woman, two or three soft ha ha syllables, close, no words |
-| `puddle.mp3` | a sneaker stomping into a shallow rain puddle on pavement, one wet splash, close, no voice |
 | `switch.mp3` | a wall light switch being flipped, single plastic click, indoors, quiet room, no voice |
 | `note.mp3` | a single soft kalimba note at middle C, clean pluck with a short ring, no other notes, no reverb |
 
-Loops were normalized to -20 dBFS RMS with peaks under -1 dBFS and crossfaded over 0.3 s; one-shots were peak normalized to -3 dBFS (steps -4 dBFS). All are mono, 44.1 kHz, libmp3lame at 96 kb/s (loops) or 80 kb/s, about 2 MB in total. They load only after the Sound effects setting is on and each sound is first heard, so the first load does not grow. The engine is a single idle loop pitched by an estimated five-gear model, not a recording of a particular car, and the electric car warning tone is a generic sound, not a manufacturer's. Thunder arrives after each lightning flash with a delay for an estimated strike 0.7 to 4 km away at 343 m/s. Sand, gravel, mudflat and bare ground use the grass and soft ground steps (a simplification). Sounds that other parts of the game used to synthesize (horn, shop and kiosk tones, the elevator, home, suit, flight boom, god powers, racing, the phone alarm, fireworks, puddles, the temple bell, the echo shout, laughter and the busker and karaoke notes, the last pitched from one kalimba note at 262 Hz) now play these recordings and fall back to their synthesis when sound effects are off or a file is missing. Sirens play for the nearest ambulance or fire engine on a call and police car in pursuit within 500 m. Passing traffic uses these engine loops together with the street sounds below.
+Loops were normalized to -20 dBFS RMS with peaks under -1 dBFS and crossfaded over 0.3 s; one-shots were peak normalized to -3 dBFS (steps -4 dBFS). All are mono, 44.1 kHz, libmp3lame at 96 kb/s (loops) or 80 kb/s, about 1.4 MB in total. They load only after the Sound effects setting is on and each sound is first heard, so the first load does not grow. The engine is a single idle loop pitched by an estimated five-gear model, not a recording of a particular car, and the electric car warning tone is a generic sound, not a manufacturer's. Thunder arrives after each lightning flash with a delay for an estimated strike 0.7 to 4 km away at 343 m/s. Sand, gravel, mudflat and bare ground use the grass and soft ground steps (a simplification). Sounds that other parts of the game used to synthesize (horn, shop and kiosk tones, the elevator, home, suit, flight boom, god powers, racing, the phone alarm, fireworks, puddles, the temple bell, the echo shout, laughter and the busker and karaoke notes, the last pitched from one kalimba note at 262 Hz) now play these files or the recorded ones below and fall back to their synthesis when sound effects are off or a file is missing. Sirens play for the nearest ambulance or fire engine on a call and police car in pursuit within 500 m. Passing traffic uses these engine loops together with the street sounds below.
 
-고리는 RMS -20 dBFS(피크 -1 dBFS 이하)로 맞추고 0.3초 겹쳐 이었고, 한 번 나는 소리는 피크 -3 dBFS(발소리 -4 dBFS)로 맞췄습니다. 모두 모노 44.1 kHz MP3(고리 96 kb/s, 나머지 80 kb/s)이고 합계 약 2 MB입니다. 효과음 설정이 켜져 있고 그 소리가 처음 들릴 때만 받으므로 첫 로딩 용량은 늘지 않습니다. 엔진은 특정 차의 녹음이 아니라 공회전 고리 하나를 다섯 단 기어 추정 모형으로 높낮이만 바꾼 것이고, 전기차 경고음도 특정 제조사 소리가 아닌 일반 소리입니다. 천둥은 번개가 친 뒤 0.7 ~ 4 km 밖(추정)에서 초속 343 m로 오는 만큼 늦게 들립니다. 모래, 자갈, 갯벌, 맨땅은 풀밭과 같은 무른 땅 발소리로 둡니다(단순화). 전에 다른 곳에서 합성하던 소리(경적, 가게와 키오스크, 엘리베이터, 집, 슈트, 비행 붐, 신의 능력, 레이스, 휴대폰 알람, 불꽃, 웅덩이, 범종, 야호, 웃음, 노래 음은 262 Hz 칼림바 한 음을 높낮이만 바꿈)는 이 녹음을 쓰고, 효과음이 꺼져 있거나 파일이 없으면 예전 합성음을 냅니다. 사이렌은 500 m 안에서 출동 중인 구급차, 소방차와 쫓는 순찰차 가운데 가장 가까운 것 하나로 냅니다. 지나가는 차 소리는 이 엔진 고리와 아래 거리 소리를 함께 씁니다.
+고리는 RMS -20 dBFS(피크 -1 dBFS 이하)로 맞추고 0.3초 겹쳐 이었고, 한 번 나는 소리는 피크 -3 dBFS(발소리 -4 dBFS)로 맞췄습니다. 모두 모노 44.1 kHz MP3(고리 96 kb/s, 나머지 80 kb/s)이고 합계 약 1.4 MB입니다. 효과음 설정이 켜져 있고 그 소리가 처음 들릴 때만 받으므로 첫 로딩 용량은 늘지 않습니다. 엔진은 특정 차의 녹음이 아니라 공회전 고리 하나를 다섯 단 기어 추정 모형으로 높낮이만 바꾼 것이고, 전기차 경고음도 특정 제조사 소리가 아닌 일반 소리입니다. 천둥은 번개가 친 뒤 0.7 ~ 4 km 밖(추정)에서 초속 343 m로 오는 만큼 늦게 들립니다. 모래, 자갈, 갯벌, 맨땅은 풀밭과 같은 무른 땅 발소리로 둡니다(단순화). 전에 다른 곳에서 합성하던 소리(경적, 가게와 키오스크, 엘리베이터, 집, 슈트, 비행 붐, 신의 능력, 레이스, 휴대폰 알람, 불꽃, 웅덩이, 범종, 야호, 웃음, 노래 음은 262 Hz 칼림바 한 음을 높낮이만 바꿈)는 이 파일이나 아래 녹음을 쓰고, 효과음이 꺼져 있거나 파일이 없으면 예전 합성음을 냅니다. 사이렌은 500 m 안에서 출동 중인 구급차, 소방차와 쫓는 순찰차 가운데 가장 가까운 것 하나로 냅니다. 지나가는 차 소리는 이 엔진 고리와 아래 거리 소리를 함께 씁니다.
+
+## Recorded sounds / 녹음한 소리
+
+`public/sfx/recorded/` replaced the generated and computed weather, water, footstep, wing, train, airliner and boat sounds on 2026-12-24 with recordings published on Freesound under CC0 or CC BY and redistributed in the [FSD50K dataset](https://zenodo.org/records/4060432). Each file keeps the licence of its source (also in `public/sfx/recorded/LICENSE.txt`). `scripts/sfx/build_recorded_sounds.py` mixes them to mono, cuts, filters and loops them, and sets each about as loud as the sound it replaced. About 1 MB in all, the same as before, and each is requested only when it is first needed. The recordings come from different places: only the fountain (Dongtan) and the metro train (Seoul) are known to be Korean, and the airliner, diesel train and boats stand in for other types (an estimate).
+
+`public/sfx/recorded/`는 만들거나 계산했던 날씨, 물, 발소리, 날갯짓, 열차, 여객기, 배 소리를 2026-12-24에 실제 녹음으로 바꾼 것입니다. Freesound에 CC0 또는 CC BY로 공개되고 [FSD50K 데이터셋](https://zenodo.org/records/4060432)이 다시 배포하는 녹음이며, 파일마다 원본의 라이선스를 그대로 따릅니다(`public/sfx/recorded/LICENSE.txt`에도 적음). `scripts/sfx/build_recorded_sounds.py`로 모노로 섞고 자르고 거르고 고리로 이은 뒤, 전에 쓰던 소리와 비슷한 크기로 맞췄습니다. 모두 약 1 MB로 전과 같고 처음 필요한 순간에만 받습니다. 녹음한 곳은 저마다 다릅니다. 한국에서 녹음한 것으로 확인된 것은 분수(동탄)와 지하철(서울)뿐이고, 여객기, 디젤 열차, 배는 다른 기종의 소리를 대신 쓴 것입니다(추정).
+
+| File / 파일 | Source / 원본 | Author / 만든 이 | License / 라이선스 | Use / 쓰임 |
+| --- | --- | --- | --- | --- |
+| `rain.mp3` | [rain01.wav](https://freesound.org/s/395937/) | BlindRainGames | CC0 | rain in a city / 도시에 내리는 비 |
+| `wind.mp3` | [20080322.gust.2.wav](https://freesound.org/s/51033/) | dobroide | CC BY 3.0 | wind in leaves and on an open shore / 나뭇잎과 트인 물가의 바람 |
+| `wind.mp3` | [Ambience EXT night beach waves strong wind distant.flac](https://freesound.org/s/392663/) | corkob | CC0 | wind in leaves and on an open shore / 나뭇잎과 트인 물가의 바람 |
+| `thunder_1..3.mp3` | [June Thunder 180601_1418 (2).wav](https://freesound.org/s/432163/) | toiletrolltube | CC0 | thunder, in this order / 천둥, 번호 순서대로 |
+| `thunder_1..3.mp3` | [thunderclap.wav](https://freesound.org/s/155833/) | heptor | CC BY 3.0 | thunder, in this order / 천둥, 번호 순서대로 |
+| `thunder_1..3.mp3` | [20180422.thunder.rain.41.wav](https://freesound.org/s/426860/) | dobroide | CC BY 3.0 | thunder, in this order / 천둥, 번호 순서대로 |
+| `splash.mp3` | [Splash.wav](https://freesound.org/s/61015/) | Kayyy | CC BY 3.0 | jumping into water / 물에 뛰어들 때 |
+| `pond_splash.mp3` | [Water splash](https://freesound.org/s/404829/) | nilbul | CC0 | a stone thrown into a pond / 연못에 던진 돌 |
+| `puddle.mp3` | [footsteps in a water puddle](https://freesound.org/s/249911/) | hintringer | CC0 | stepping into a puddle / 웅덩이 밟기 |
+| `swim_1..4.mp3` | [Water Swirl, Small, 12.wav](https://freesound.org/s/398699/) | InspectorJ | CC BY 3.0 | swimming strokes, in this order / 헤엄, 번호 순서대로 |
+| `swim_1..4.mp3` | [Water Swirl, Small, 17.wav](https://freesound.org/s/398708/) | InspectorJ | CC BY 3.0 | swimming strokes, in this order / 헤엄, 번호 순서대로 |
+| `swim_1..4.mp3` | [Water Swirl, Small, 6.wav](https://freesound.org/s/398712/) | InspectorJ | CC BY 3.0 | swimming strokes, in this order / 헤엄, 번호 순서대로 |
+| `swim_1..4.mp3` | [Water Swirl, Small, 2.wav](https://freesound.org/s/398716/) | InspectorJ | CC BY 3.0 | swimming strokes, in this order / 헤엄, 번호 순서대로 |
+| `fountain.mp3` | [City Fountain 2](https://freesound.org/s/168030/) | ultradust | CC BY 3.0 | Banpo bridge fountain, recorded in Dongtan / 반포대교 분수, 동탄에서 녹음 |
+| `water_jet.mp3` | [WaterRunning01.wav](https://freesound.org/s/352961/) | Shain_T | CC0 | fountains, broken hydrants / 분수, 터진 소화전 |
+| `shower.mp3` | [Shower.wav](https://freesound.org/s/119145/) | esperri | CC0 | shower / 샤워 |
+| `fire.mp3` | [Fireplace.wav](https://freesound.org/s/394754/) | jovanovich | CC0 | burning cars / 차에 붙은 불 |
+| `step_snow_1..4.mp3` | [Snow Footsteps Foley 1222014.flac](https://freesound.org/s/215137/) | THEWULFMAN | CC BY 3.0 | steps on snow / 눈길 발소리 |
+| `step_grass_1..4.mp3` | [Pasos Tierra.wav](https://freesound.org/s/429802/) | Camilo_Vargas13 | CC0 | steps on grass and soft ground / 풀밭과 무른 땅 발소리 |
+| `step_wet_1..4.mp3` | [walking on wet road.wav](https://freesound.org/s/404472/) | Ethanred1 | CC0 | steps on a wet road / 젖은 길 발소리 |
+| `step_walk_1..4.mp3` | [Footsteps on concrete](https://freesound.org/s/431902/) | callumgrgbrrgbrvb | CC0 | steps on concrete / 콘크리트 발소리 |
+| `step_run_1..4.mp3` | [Running](https://freesound.org/s/430708/) | Juandamb | CC0 | running / 달리기 |
+| `wings.mp3` | [pigeon.wings.00.WAV](https://freesound.org/s/7156/) | dobroide | CC BY 3.0 | pigeons taking off / 비둘기가 날아오를 때 |
+| `train_electric.mp3` | [0142 Metro_passing_through_station.wav](https://freesound.org/s/155113/) | bmoreno | CC BY 3.0 | electric trains, a metro train passing a station / 전기 열차, 역을 지나는 지하철 |
+| `train_diesel.mp3` | [Diesel Train Pass by](https://freesound.org/s/277011/) | kwahmah_02 | CC BY 3.0 | diesel trains / 디젤 열차 |
+| `jet_roar.mp3` | [A320 engines running 111228.wav](https://freesound.org/s/140582/) | LG | CC BY 3.0 | airliner at take-off power / 여객기 이륙 추력 |
+| `jet_idle.mp3` | [Plane_Engine_Loop.wav](https://freesound.org/s/324311/) | kgunessee | CC BY 3.0 | airliner idling / 여객기 공회전 |
+| `boat_engine.mp3` | [ferry_boat_engine_loop.wav](https://freesound.org/s/55050/) | suonidigenova | CC0 | boat engine / 배 엔진 |
+| `boat_wash.mp3` | [capemay_delawarebay_loop.wav](https://freesound.org/s/76007/) | NoiseCollector | CC BY 3.0 | water along a moving boat / 달리는 배의 물살 |
+| `boat_horn.mp3` | [Staten Island Ferry Horn (Close).mp3](https://freesound.org/s/261847/) | nathanvladimirovich | CC0 | boat horn / 배 기적 |
+| `fan.mp3` | [Extractor Fan 03.wav](https://freesound.org/s/219489/) | JarredGibb | CC0 | extractor fans in alleys / 골목 환풍기 |
 
 ## Street sounds / 거리 소리
 

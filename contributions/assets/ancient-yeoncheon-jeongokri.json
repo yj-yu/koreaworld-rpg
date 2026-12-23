@@ -1,0 +1,19 @@
+{
+  "id": "ancient-yeoncheon-jeongokri",
+  "kind": "landmark",
+  "name": "Soil layer hall of the Jeongok-ri Palaeolithic site, Yeoncheon (연천 전곡리 유적 토층전시관)",
+  "files": [
+    "models/heroes/ancient-yeoncheon-jeongokri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.059129,
+    38.013188
+  ],
+  "notes": "Original Blender model of the soil layer exhibition hall (토층 전시관) inside the historic site. Name and position are from OpenStreetMap contributors via Overture Maps (ODbL). The plan and roof colours (round slate-grey roof, green flat roof in two steps, dark curved wing, pale court on the north) follow a look at a satellite picture, nothing was copied from it. The basalt, sand and clay layers shown as bands on the round hall follow the geopark page (https://hantangeopark.kr/en/bbs/content.php?co_id=sight_01_15). No photograph or description of the hall itself was found, so walls, bands, heights, entrance, windows, planting and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_ancient_yeoncheon_jeongokri.py with vertex-coloured finishes, no copied imagery or logos."
+}

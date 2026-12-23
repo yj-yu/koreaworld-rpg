@@ -5,9 +5,12 @@
 //   Everything lies on the drawn path (rows() repeats the 3 m rows and the 0.065 m lift of src/chunk-worker.js), so pieces follow the slope.
 //   ESTIMATES: which path has which steps, all sizes and looks, the spots of benches, plates, dust guns and signposts (no survey is in the repo).
 //   Facts: summit names and spots are the manifest `places` of kind "peak"; the distance on a board is the straight line and says so (직선).
+//   Signposts stand first of all at the 886 mapped guide posts of the hills (public/data/nature/hill-walks.json), then at other forks.
 //   A national point number (국가지점번호) is worked out for the very spot of the plate: Korea 2000 unified TM (EPSG:5179), a letter for each 100 km
 //   (다사 is Seoul), four digits each of 10 m. The plate itself is an estimate, the number is not a survey reading.
 import { hash, tint, mix } from './kit.js';
+import * as walks from './hill-walks.js'; // deck walks, pavilions, springs, lookouts: drawn by this module's sites
+export const load = env => walks.load(env); // c 7 ways carry a bridge flag also where only a few metres are one, so it is not asked here: walks.deckNear() knows the decks and the boardwalks of the chunk
 export const id = 'hill-trails', R = 42, FINE = 3;
 const { hypot, abs, max, min, floor, ceil, sin, cos, PI, atan2, sign, round } = Math;
 const RUN = 12, HALF = 1.3, LIFT = .065;
@@ -45,18 +48,20 @@ function lineOf(pts, H) {
 
 // ---- sites -------------------------------------------------------------------------------------------------------------------------------------
 const cache = new WeakMap(), G = () => globalThis.__game, cell = (x, z) => round(x * 2) + ',' + round(z * 2);
-const wood = (env, x, z) => { const c = env.cover(x, z); return c % 6 === 1 || ((c === 0 || c === 6) && env.H(x, z) > 180); };
+// wood; bare ground of the high ridges; grass and scrub of a low hill with wood close by (Baebongsan, Eungbongsan, Ujangsan)
+const wood = (env, x, z) => { const c = env.cover(x, z); return c % 6 === 1 || ((c === 0 || c === 6) && env.H(x, z) > 180) || c === 2 && env.H(x, z) > 40 && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => env.cover(x + a, z + b) % 6 === 1); };
 const wayPick = (pts, k) => hash(round(pts[0][0] * 4), round(pts[0][1] * 4), k);
-function plan(ways, tx, tz, env) {
+function plan(ways, tx, tz, env, guide) {
   const out = [], heads = [], posts = [], K = `${tx}_${tz}_`, { H } = env, node = new Map(), done = [];
+  walks.lay(ways, tx, tz);
   ways.forEach((w, wi) => {
-    if (w.c !== 7 || w.bridge || w.ys) return;
+    if (w.c !== 7 || w.ys) return;
     const { pts } = w, len = lengthOf(pts); if (len < 5) return;
     pts.forEach((p, i) => { const k = cell(...p), a = node.get(k) || node.set(k, { x: p[0], z: p[1], arms: [], first: wi, at: i }).get(k); for (const j of [i - 1, i + 1]) if (pts[j]) { const l = hypot(pts[j][0] - p[0], pts[j][1] - p[1]) || 1; a.arms.push([(pts[j][0] - p[0]) / l, (pts[j][1] - p[1]) / l]); } });
     if (len < 9) return;
     const L = lineOf(pts, H), n = max(1, round(len / RUN)), st = len / n;
     for (let k = 0; k < n; k++) {
-      const a = k * st, m = L.at(a + st / 2), [x, y, z, ux, uz] = m; if (y < 35 || !wood(env, x, z)) continue;
+      const a = k * st, m = L.at(a + st / 2), [x, y, z, ux, uz] = m; if (y < 35 || !wood(env, x, z) || walks.deckNear(x, z, 4) < 1.7) continue;
       const near = done.some(o => o[2] !== wi && abs(o[0] - x) < 11 && abs(o[1] - z) < 11); if (near || done.filter(o => hypot(o[0] - x, o[1] - z) < 27).length > 3) continue; // a knot of paths stays partly bare; paths drawn twice side by side are dressed once
       const a0 = max(0, a - 5), a1 = min(len, a + st + 5); let g = 0; for (let q = 0; q < 4; q++) g += abs(L.at(a0 + (a1 - a0) * (q + 1) / 4)[1] - L.at(a0 + (a1 - a0) * q / 4)[1]) / (a1 - a0);
       const cr = (H(x - uz * 5, z + ux * 5) - H(x + uz * 5, z - ux * 5)) / 10; if (g < .05 && abs(cr) < .07) continue;
@@ -66,9 +71,10 @@ function plan(ways, tx, tz, env) {
     }
   });
   const peaks = G()?.manifest?.places?.filter(p => p.kind === 'peak') || [];
-  for (const n of node.values()) {
+  const G0 = guide.filter(g => floor(g[0] / 500) === tx && floor(g[1] / 500) === tz); for (const n of node.values()) n.real = n.arms.length > 1 && G0.some(g => hypot(g[0] - n.x, g[1] - n.z) < 9);
+  for (const n of [...node.values()].sort((a, b) => b.real - a.real)) {
     if (H(n.x, n.z) < 40 || !wood(env, n.x, n.z)) continue;
-    if (n.arms.length >= 3 && !posts.some(p => hypot(p.x - n.x, p.z - n.z) < 110)) {
+    if ((n.real || n.arms.length >= 3) && !posts.some(p => hypot(p.x - n.x, p.z - n.z) < (n.real ? 30 : 110))) {
       const boards = []; for (const p of peaks.map(p => ({ p, d: hypot(p.x - n.x, p.z - n.z) })).sort((a, b) => a.d - b.d)) {
         if (p.d < 120 || p.d > 2600 || boards.length > 1 || (p.p.ele || 1e9) < H(n.x, n.z)) continue;
         const f = q => (q[0] * (p.p.x - n.x) + q[1] * (p.p.z - n.z)) / p.d, arm = n.arms.filter(q => !boards.some(b => b.arm[0] * q[0] + b.arm[1] * q[1] > .5)).sort((a, b) => f(b) - f(a))[0];
@@ -79,7 +85,7 @@ function plan(ways, tx, tz, env) {
   }
   // trail heads: a path end that touches a street, with woods 30 m up the path
   ways.forEach((w, wi) => {
-    if (w.c !== 7 || w.bridge || w.ys) return; const len = lengthOf(w.pts); if (len < 34) return;
+    if (w.c !== 7 || w.ys) return; const len = lengthOf(w.pts); if (len < 34) return;
     for (const e of [0, 1]) {
       const [x, z] = e ? w.pts.at(-1) : w.pts[0]; if (heads.some(p => hypot(p.x - x, p.z - z) < 90) || H(x, z) < 30 || wayPick(w.pts, 5 + e) < .35 || !ways.some(r => r.c <= 5 && r.pts.some((p, i) => i && segD(x, z, r.pts[i - 1], p) < r.w / 2 + 3))) continue;
       const L = lineOf(w.pts, H), q = L.at(e ? len - 32 : 32); if (!wood(env, q[0], q[2]) || q[1] < H(x, z) + 1) continue;
@@ -91,12 +97,12 @@ function plan(ways, tx, tz, env) {
 const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
 // outside the game (tests, the stand) one run of each kind, 40 m apart
 const SAMPLE = [...'gstmrjh'].map((t, i) => { const x = i * 40, w = { c: 7, w: 2.6, pts: [[x, 14], [x + 1, 2], [x, -12]] }; return { k: t + 'sample', t, x, z: 1, r: 14, ways: [w], wi: 0, a: 1, b: 25, g: .3, cr: 0, seed: 77 + i, bench: t === 'm', plate: t === 'r', end: 0, arms: [[0, 1], [0, -1], [1, 0]], boards: [{ arm: [0, -1], name: '관악산', d: 1234 }, { arm: [1, 0], name: '삼성산', d: 2210 }] }; });
-export function sites(_, x, z, r, env) {
-  const st = G()?.streamer, out = []; let fresh = 0;
+export function sites(D, x, z, r, env) {
+  const st = G()?.streamer, out = walks.sites(D, x, z, r, env); let fresh = 0;
   if (!st) return SAMPLE.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
   for (let tx = floor((x - r) / 500); tx <= floor((x + r) / 500); tx++) for (let tz = floor((z - r) / 500); tz <= floor((z + r) / 500); tz++) {
     const ways = st.roadsOfChunk(tx, tz, true); if (!ways?.length) continue;
-    let L = cache.get(ways); if (!L) { if (fresh++) continue; cache.set(ways, L = plan(ways, tx, tz, env)); }
+    let L = cache.get(ways); if (!L) { if (fresh++) continue; cache.set(ways, L = plan(ways, tx, tz, env, D.guide)); }
     for (const s of L) if (hypot(s.x - x, s.z - z) < r + s.r) out.push(s);
   }
   return out;
@@ -104,6 +110,7 @@ export function sites(_, x, z, r, env) {
 
 // ---- building ----------------------------------------------------------------------------------------------------------------------------------
 export function* build(site, env, out) {
+  if ('defknpqywvbc'.includes(site.t)) return yield* walks.build(site, env, out);
   const { H } = env, by = H(site.x, site.z), rel = p => [p[0] - site.x, p[1] - by, p[2] - site.z], coll = G()?.streamer?.collider;
   const { far, near } = out; far.at(site.x, by, site.z); near.at(site.x, by, site.z);
   const blocked = (x, z, r) => env.cover(x, z) === 3 || !!coll?.hits({ x, z }, r);
@@ -123,7 +130,7 @@ export function* build(site, env, out) {
   if (site.t === 'h') return yield* dustGun();
   // other ways that were there first keep the ground where two cross
   const others = site.ways.filter((w, i) => w !== way && (w.c < 7 || i < site.wi) && w.c < 8 && w.pts.some((p, j) => j && segD(site.x, site.z, w.pts[j - 1], p) < site.r + w.w));
-  const clear = s => { const [x, , z] = L.at(s); for (const w of others) for (let j = 1; j < w.pts.length; j++) if (segD(x, z, w.pts[j - 1], w.pts[j]) < w.w / 2 + .75) return false; return !blocked(x, z, .5); };
+  const clear = s => { const [x, , z] = L.at(s); if (walks.deckNear(x, z, 3) < 1.7) return false; for (const w of others) for (let j = 1; j < w.pts.length; j++) if (segD(x, z, w.pts[j - 1], w.pts[j]) < w.w / 2 + .75) return false; return !blocked(x, z, .5); };
   const ok = []; for (let s = site.a; s < site.b + 1; s++) { ok.push(clear(min(s, site.b))); yield; }
   const free = s => ok[max(0, min(ok.length - 1, floor(s - site.a)))] && ok[max(0, min(ok.length - 1, ceil(s - site.a)))];
   const grade = s => { const a = max(0, s - .7), b = min(L.len, s + .7); return (L.at(b)[1] - L.at(a)[1]) / (b - a || 1); }, crossAt = s => (L.at(s, .8)[1] - L.at(s, -.8)[1]) / 1.6;
@@ -216,7 +223,7 @@ export function* build(site, env, out) {
       for (let k = 1; k <= N; k++) { a += (rnd(i * 81 + j * 9 + k, 78) - .5) * 1; s += sin(a) * .3; d -= m * cos(a) * .3; if (s < 0 || s > L.len) break; const q = P(s, d, k === N ? -.03 : -.012 + .022 * rnd(i * 81 + j * 9 + k, 79)); near.bar(p, q, r, r *= .8, 5, c); p = q; }
     }
   }
-  const spot = (s, d, r) => { const p = L.at(s, d); return !blocked(p[0], p[2], r) && !others.some(w => w.pts.some((q, j) => j && segD(p[0], p[2], w.pts[j - 1], q) < w.w / 2 + r)) && env.free(p[0], p[2], .15); };
+  const spot = (s, d, r) => { const p = L.at(s, d); return walks.deckNear(p[0], p[2], 3) > 1.05 + r && !blocked(p[0], p[2], r) && !others.some(w => w.pts.some((q, j) => j && segD(p[0], p[2], w.pts[j - 1], q) < w.w / 2 + r)) && env.free(p[0], p[2], .15); };
   yield; if (site.bench) splitBench(); yield; if (site.plate) plate();
 
   // half a trunk, flat side up, on two short stubs
@@ -249,7 +256,7 @@ export function* build(site, env, out) {
   // square timber post with pointed boards; each board lies along the arm of the path it names
   function* signpost() {
     const an = site.arms.map(a => atan2(a[1], a[0])).sort((a, b) => a - b); let best = 0, dir = 0; an.forEach((a, i) => { const g = (i + 1 < an.length ? an[i + 1] : an[0] + 2 * PI) - a; if (g > best) { best = g; dir = a + g / 2; } });
-    let x, z, hit = true; for (const [r, t] of [[1.8, 0], [2.3, 0], [2, .4], [2, -.4], [2.9, 0]]) { yield; x = site.x + cos(dir + t) * r; z = site.z + sin(dir + t) * r; if (!site.ways.some(w => w.c < 8 && w.pts.some((q, j) => j && segD(x, z, w.pts[j - 1], q) < w.w / 2 + .15)) && !blocked(x, z, .15) && env.free(x, z, .05)) { hit = false; break; } }
+    let x, z, hit = true; for (const [r, t] of [[1.8, 0], [2.3, 0], [2, .4], [2, -.4], [2.9, 0]]) { yield; x = site.x + cos(dir + t) * r; z = site.z + sin(dir + t) * r; if (!site.ways.some(w => w.c < 8 && w.pts.some((q, j) => j && segD(x, z, w.pts[j - 1], q) < w.w / 2 + .15)) && !blocked(x, z, .15) && walks.deckNear(x, z, 3) > 1.25 && env.free(x, z, .05)) { hit = false; break; } }
     if (hit) return; const y = H(x, z), w = tint(BROWN, 1.05), yaw = atan2(site.boards[0].arm[0], site.boards[0].arm[1]) + PI / 2;
     far.at(x, y, z, yaw).box(0, -.3, 0, .125, 2.62, .125, w).box(0, 2.32, 0, .15, .07, .15, tint(w, .8), { taper: .35, bottom: true });
     near.at(x, y, z, yaw); for (const [a, b] of [[-.03, .9], [.025, 1.2]]) for (const m of [1, -1]) near.box(a * m, .15, m * .0625, .005, b, .002, tint(w, .6)); near.box(0, -.35, 0, .3, .37, .27, [.52, .51, .49], { taper: .8 });

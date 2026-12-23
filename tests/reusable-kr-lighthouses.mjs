@@ -81,7 +81,7 @@ const own = Object.values(catalog.own || {});
 assert.equal(catalog.batch, 'reusable-kr-lighthouses');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-lighthouses.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 23, `Expected >= 23 sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 13, `Expected >= 13 sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));

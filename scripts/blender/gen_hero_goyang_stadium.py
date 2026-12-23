@@ -1,11 +1,12 @@
-"""Goyang Stadium: athletics bowl with crescent roofs over the two long sides.
+"""Goyang Stadium: athletics bowl with white tent roofs over the two long sides.
 
 Metres, local z along the pitch (Blender -y), turned by ry in the placement
-file. Pitch, track and outer edge follow the map. Tier heights, roof shape,
-trusses, facade and seat colours are estimates. The field sits above level 0
+file. Pitch, track and outer edge follow the map. The plan of both roofs,
+their bays, masts and the seat colours follow a satellite picture. Tier
+heights, roof heights, cables and the facade are estimates. The field sits above level 0
 because the surveyed ground around the bowl is uneven.
 """
-from math import cos, pi, sin
+from math import atan2, cos, pi, sin
 from pathlib import Path
 from random import Random
 import sys
@@ -17,8 +18,8 @@ from gen_hero_lake_ilsan_goyang import beam
 from gen_hero_peace_paju_odusan import export, start
 
 FIELD, BASE, GATE = 5.4, -10, .04
-CONCRETE, PALE, STEEL, DARK, MEMBRANE = 'bab7ae', 'd2d0c8', 'c6cbcd', '3b464e', 'e6e7e3'
-SEATS = [['3f6489', '46709a', '3a5c7e'], ['4f8a78', '478070', '59937f'], ['c9b266', 'bfa85e', 'd1bb74']]
+CONCRETE, PALE, STEEL, DARK, MEMBRANE = 'bab7ae', 'd2d0c8', 'c6cbcd', '3b464e', 'f1f2ef'
+SEATS = [['5d8f79', '68997f', '548470'], ['a8a08e', 'b1a996', '9f9786'], ['98968c', 'a19f95', '8f8d84']]
 
 
 def stations():
@@ -64,15 +65,16 @@ def tiers(rng):
     for i, (angle, kind) in enumerate(ANGLES):
         gate = kind == 2
         # Seat colours change in broad waves round the bowl.
-        tone = SEATS[0] if (i//3) % 4 in (0, 1) else SEATS[1] if (i//3) % 4 == 2 else SEATS[2]
+        turn = angle % (2*pi)
+        tone = SEATS[0] if 1.45 < turn < 2.5 or (i//3) % 7 == 3 else SEATS[1] if (i//3) % 3 else SEATS[2]
         seat = lambda: rng.choice(tone) if kind == 1 else 'aeaca5'
         if not gate:
             strip(stone, PALE, i, 0, FIELD-.4, 0, FIELD+1.5)
-        rows = 7
-        for k in range(3 if gate else 0, rows):
+        rows = 5
+        for k in range(2 if gate else 0, rows):
             f, g = .02+.4*k/rows, .02+.4*(k+1)/rows
             lo, hi = FIELD+1.5+6.3*k/rows, FIELD+1.5+6.3*(k+1)/rows
-            if k == (3 if gate else 0):
+            if k == (2 if gate else 0):
                 strip(stone, PALE, i, f, FIELD+4.5 if gate else lo-.2, f, lo)
             strip(stone, seat(), i, f, lo, g-.014, lo+.25)
             strip(stone, '8f8f8b', i, g-.014, lo+.25, g, hi)
@@ -125,7 +127,7 @@ def facade(rng):
                 p, q = at(m-.0012, f, 0), at(m+.0012, f, 0)
                 steel.face('aab3b7', [(*p[:2], h0), (*q[:2], h0), (*q[:2], h1), (*p[:2], h1)])
         # Gallery rail.
-        for h in (.55, 1.05):
+        for h in (1.05,):
             beam(steel, STEEL, at(angle, .995, lo+h), at(b, .995, lo+h), .07, .07, (0, 1, 3), False)
         if kind != 0:
             # Raking concrete fins carry the upper tier.
@@ -169,54 +171,65 @@ def gates():
 
 
 def roofs():
-    """Two crescents of tensioned membrane between a rear beam and a front arch."""
-    bays, reach = 16, 1.02
-    for turn in (0, pi):
-        def rear(t):
-            return at(turn+reach*t, 1.03, crest(reach*t)+4.5+2*cos(t*pi/2))
+    """Tent roofs on raking masts: a deep one in the west, a slimmer one east.
 
-        def front(t):
-            wide = max(0, cos(t*pi/2))**.8
-            return at(turn+reach*t, 1.03-.8*wide-.02, crest(reach*t)+4.8+6*wide)
+    Ribs run from the rim towards the pitch. Between two ribs the membrane
+    rises to a crown and bulges out at the front edge.
+    """
+    bays, end = 12, 101
+    for side in (-1, 1):
+        def rear(y, side=side):
+            x = side*110*(1-(abs(y)/128.5)**2.05)**(1/2.05)
+            return x, y, 18.6+8.4*x*x/(x*x+y*y)+4.4
+
+        def front(y, side=side):
+            k = (y/end)**2
+            x = side*(47+6*k if side < 0 else 75-9*k)
+            return x, y*.965, rear(y)[2]+(8.6-6.2*k if side < 0 else 6.6-4.6*k)
 
         def lerp(p, q, k, up=0):
             return tuple(a+(b-a)*k for a, b in zip(p, q))[:2]+(p[2]+(q[2]-p[2])*k+up,)
 
-        ts = [2*i/bays-1 for i in range(bays+1)]
+        ys = [end*(2*i/bays-1) for i in range(bays+1)]
+        rows = [0, .22, .5, .78, 1]
         for i in range(bays):
-            t0, t1 = ts[i], ts[i+1]
-            tm = (t0+t1)/2
-            for u, v, hu, hv in ((t0, tm, 0, 1), (tm, t1, 1, 0)):
-                for k in range(4):
-                    a, b = k/4, (k+1)/4
-                    # The cloth rises between the ribs.
-                    p = [lerp(rear(u), front(u), a, .9*hu), lerp(rear(u), front(u), b, .9*hu),
-                         lerp(rear(v), front(v), b, .9*hv), lerp(rear(v), front(v), a, .9*hv)]
-                    steel.face(MEMBRANE if (i+k) % 2 else 'dfe1dd', p[::-1])
-                    steel.face('c3c6c3', [(x, y, z-.12) for x, y, z in p])
-            r0, r1, f0, f1 = rear(t0), rear(t1), front(t0), front(t1)
-            beam(steel, STEEL, r0, r1, .7, .8)
-            # Front truss, two chords and a zigzag web.
-            low = lambda p: (p[0], p[1], p[2]-2.4)
-            beam(steel, STEEL, (*f0[:2], f0[2]+.25), (*f1[:2], f1[2]+.25), .55, .55)
-            beam(steel, STEEL, low(f0), low(f1), .45, .45)
-            m = lerp(f0, f1, .5)
-            beam(steel, STEEL, low(f0), m, .2, .2, ends=False)
-            beam(steel, STEEL, m, low(f1), .2, .2, ends=False)
-            if 2 <= i < bays-2:
-                q = lerp(low(f0), low(f1), .5)
-                glow.box('f4f0e2', q[0], q[1], 1.3, 2.6, q[2]-.95, q[2]-.45)
-        for t in ts[1:-1]:
-            # Cantilever rib with raking props to the rim of the bowl.
-            r, f = rear(t), front(t)
-            beam(steel, 'b3babd', (r[0], r[1], r[2]-.1), (f[0], f[1], f[2]-.1), .35, .7)
-            foot = at(turn+reach*t, .965, crest(reach*t)-.2)
-            beam(steel, STEEL, foot, (*r[:2], r[2]-.6), .5, .5)
-            tip = lerp(r, f, .42, -.6)
-            beam(steel, STEEL, foot, tip, .4, .4)
-        for t in (-1, 1):
-            p = rear(t)
-            solid(stone, PALE, rect(p[0]*.99, p[1]*.99, 2.2, 2.2, .5), BASE, p[2]-.6)
+            y0, y1 = ys[i], ys[i+1]
+            ym = (y0+y1)/2
+            # Rear and front edges of the bay, five stations across it.
+            line = []
+            for k in range(5):
+                y, hump = y0+(y1-y0)*k/4, (0, .72, 1, .72, 0)[k]
+                r, f = rear(y), front(y)
+                f = (f[0]-side*2.3*hump, f[1], f[2]-.5*hump)
+                line.append([lerp(r, f, a, hump*(1.1+1.6*sin(pi*min(1, a*1.05)))) for a in rows])
+            for k in range(4):
+                for a in range(4):
+                    q = [line[k][a], line[k][a+1], line[k+1][a+1], line[k+1][a]]
+                    q = q if side < 0 else q[::-1]
+                    tone = MEMBRANE if k in (1, 2) else 'e2e5e4'
+                    steel.face(tone, q)
+                for a in (0, 2):
+                    q = [line[k][a], line[k][a+2], line[k+1][a+2], line[k+1][a]]
+                    steel.face('cfd3d1', [(x, y, z-.25) for x, y, z in (q[::-1] if side < 0 else q)])
+                # Edge cable tube at the front.
+                beam(steel, STEEL, line[k][4], line[k+1][4], .22, .22, ends=False)
+            beam(steel, STEEL, rear(y0), rear(y1), .55, .6)
+            if 1 <= i < bays-1:
+                q = lerp(rear(ym), front(ym), .86, -.9)
+                glow.box('f4f0e2', q[0], q[1], 1.2, 2.4, q[2]-.45, q[2])
+        for n, y in enumerate(ys):
+            r, f = rear(y), front(y)
+            # Rib, raking mast behind the rim and the stay over the membrane.
+            beam(steel, 'dfe3e2', (*r[:2], r[2]+.1), (*f[:2], f[2]+.1), .4, .75)
+            foot = at(atan2(y/127, r[0]/109), .97, crest(atan2(y, r[0]))-.4)
+            out = (r[0]*1.075, r[1]*1.075, r[2]+6.5)
+            if 0 < n < bays:
+                beam(steel, 'e6e9e8', foot, out, .6, .6)
+                beam(steel, STEEL, foot, lerp(r, f, .4, -.5), .4, .4)
+                beam(steel, 'dfe3e2', out, lerp(r, f, .62, .4), .14, .14, ends=False)
+                beam(steel, STEEL, out, (r[0]*1.06, r[1]*1.06, .4), .12, .12, ends=False)
+            else:
+                solid(stone, PALE, rect(r[0]*.99, r[1]*.99, 2, 2, .5), BASE, r[2]-.4)
 
 
 def field():
@@ -224,8 +237,8 @@ def field():
         # Straights of 84.4 m joined by half circles.
         return [(r*cos(pi*i/n), 42.2+r*sin(pi*i/n)) for i in range(n+1)]+[(-r*cos(pi*i/n), -42.2-r*sin(pi*i/n)) for i in range(n+1)]
 
-    solid(stone, '7f8d74', [at(a, 0, 0)[:2] for a, _ in ANGLES], FIELD-.6, FIELD)
-    for r0, r1, c, h in ((37.2, 47.6, '9a5545', .03),):
+    solid(stone, '6f9562', [at(a, 0, 0)[:2] for a, _ in ANGLES], FIELD-.6, FIELD)
+    for r0, r1, c, h in ((37.2, 47.6, 'b05c48', .03),):
         a, b = track(r0), track(r1)
         for i in range(len(a)):
             stone.face(c, [(*b[i-1], FIELD+h), (*b[i], FIELD+h), (*a[i], FIELD+h), (*a[i-1], FIELD+h)])
@@ -276,10 +289,10 @@ def extras():
         for k in range(9):
             steel.box(DARK, x-s*1.4, (k-4)*(w-2)/8, .2, .16, .3, 5)
     # Score board over the north end.
-    steel.box(DARK, 0, 121, 26, 1.6, 21.6, 31)
-    glow.box('55646b', 0, 120.1, 24.4, .2, 22.4, 30.2)
-    for x in (-9, 9):
-        steel.box(STEEL, x, 122, .8, .8, 17, 30)
+    steel.box(DARK, 13, 120.5, 24, 1.6, 21.6, 30)
+    glow.box('55646b', 13, 119.6, 22.4, .2, 22.4, 29.2)
+    for x in (4, 22):
+        steel.box(STEEL, x, 121.5, .8, .8, 17, 30)
 
 
 if __name__ == '__main__':

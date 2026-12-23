@@ -6,6 +6,7 @@
 //   any are emitted as real functions. The others are expanded where they are called.
 // - An early return cannot be expanded in place, so the rest of the body moves into the other branch.
 // - Every local and every argument becomes a variable of its own, because a node is evaluated where it is first used.
+import { pixelStep } from '../light/pixel.js';
 import * as TSL from 'three/tsl';
 import { Color, DataArrayTexture, DataTexture, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
 
@@ -400,7 +401,8 @@ export class Shader {
     }
     if (f in SAME) {
       if (f === 'atan' && args.length === 2) return val(TSL.atan(n[0], n[1]), args[0].t);
-      return val(TSL[f](...n), wide(args));
+      const out = TSL[f](...n);
+      return val(/^(dFd|fwidth)/.test(f) ? out.mul(pixelStep) : out, wide(args));
     }
     if (f in COMPARE) return val(n[0][COMPARE[f]](n[1]), vecOf('bool', size(args[0].t)));
     switch (f) {

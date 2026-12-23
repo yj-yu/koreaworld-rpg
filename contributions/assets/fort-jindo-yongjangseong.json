@@ -1,0 +1,19 @@
+{
+  "id": "fort-jindo-yongjangseong",
+  "kind": "landmark",
+  "name": "Jindo Yongjangseong Fortress (진도 용장성)",
+  "files": [
+    "models/heroes/fort-jindo-yongjangseong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.337497,
+    34.514316
+  ],
+  "notes": "Terraced palace site of Yongjangseong, Jindo, base of the Sambyeolcho in 1270 and 1271. The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0039655) describes flat ground in tiers behind retaining walls on a north-facing slope, and more than twenty buildings found in the 2009 to 2010 survey; https://m.seoul.co.kr/news/2017/09/02/20170902016003 also describes the stepped site. The terrace edges follow the mapped site outlines, which step nine times over 137 m, and the ground comes from public elevation tiles. Estimated: the number of tiers as read from the outline, wall heights (about 1.5 to 3.5 m), stonework, stairs, the plans of the eighteen building bases and their column stones, lamps, board and name stone. No buildings are shown because only foundations remain."
+}

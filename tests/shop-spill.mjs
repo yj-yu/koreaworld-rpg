@@ -83,6 +83,16 @@ for (const nz of [-1,1]) {
   }
   assert.ok(on && dark && shuttered);
 }
+// Convenience stores (open bays, src/signs.js) are lit at any hour of the night, in either winding order.
+for (const nz of [-1,1]) {
+  const tile = block({z:-6*nz,nz,bays:6});
+  loaded.clear(); loaded.set('0,0', tile);
+  assert.equal(read(1,.001)[0].bits>>4, 0);
+  tile.group.userData.shopGeo.userData = { open: new Set([1]) };
+  const [{x,w,bits}] = read(1,.001), lit = [0,1,2,3,4,5].filter(j=>bits>>(4+2*j)&3);
+  assert.deepEqual(lit.map(j=>x-nz*(4*j+2-w)), [-6], 'only the second window');
+  assert.equal(fronts(0,0).length, 1);
+}
 loaded.clear();
 const front = block({z:-5});
 const replacement = block({z:-9});

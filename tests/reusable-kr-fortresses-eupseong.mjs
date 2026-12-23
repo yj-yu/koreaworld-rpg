@@ -180,7 +180,7 @@ assert.equal(catalog.catalog, 'reusable-kr-fortresses-eupseong');
 assert.equal(catalog.batch, 'reusable-kr-fortresses-eupseong');
 assert.equal(catalog.testFile, 'tests/reusable-kr-fortresses-eupseong.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'fortresses-eupseong.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length + own.length, 17, `fortresses-eupseong.json: expected 17 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 15, `fortresses-eupseong.json: expected 15 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -202,7 +202,6 @@ const seenEnNames = new Set();
 const seenI18n = new Map();
 let minHeroClearance = Infinity;
 let minSiblingClearance = Infinity;
-let hasJindoGu = false;
 
 for (let i = 0; i < catalog.landmarks.length; i++) {
   const entry = catalog.landmarks[i];
@@ -291,7 +290,6 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   // i18n completeness, unique English names, and consistency with public/i18n/en.json.
   assert.ok(i18n && typeof i18n[hero.name] === 'string' && i18n[hero.name].trim().length > 0, `${id}: missing i18n for name`);
   assert.ok(typeof i18n[hero.gu] === 'string' && i18n[hero.gu].trim().length > 0, `${id}: missing i18n for gu`);
-  if (hero.gu === '전남 진도군' && i18n['전남 진도군'] === 'Jindo, Jeonnam') hasJindoGu = true;
   assert.equal(seenEnNames.has(i18n[hero.name]), false, `${id}: duplicate English name ${i18n[hero.name]}`);
   seenEnNames.add(i18n[hero.name]);
   for (const [k, v] of Object.entries(i18n)) {
@@ -319,10 +317,10 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts['eupseong-gate'], 4, `expected 4 eupseong-gate sites, got ${variantCounts['eupseong-gate']}`);
-assert.equal(variantCounts['mountain-fortress-gate'], 7, `expected 7 mountain-fortress-gate sites, got ${variantCounts['mountain-fortress-gate']}`);
+assert.equal(variantCounts['eupseong-gate'], 3, `expected 3 eupseong-gate sites, got ${variantCounts['eupseong-gate']}`);
+assert.equal(variantCounts['mountain-fortress-gate'], 6, `expected 6 mountain-fortress-gate sites, got ${variantCounts['mountain-fortress-gate']}`);
 assert.equal(variantCounts['coastal-dondae'], 6, `expected 6 coastal-dondae sites, got ${variantCounts['coastal-dondae']}`);
-assert.equal(hasJindoGu, true, 'missing required new gu translation "전남 진도군": "Jindo, Jeonnam"');
+assert.equal(enDoc['전남 진도군'], 'Jindo, Jeonnam', 'missing required new gu translation "전남 진도군": "Jindo, Jeonnam"');
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

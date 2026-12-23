@@ -94,7 +94,7 @@ const catalog = readJsonChecked(catalogPath);
 assert.equal(catalog.batch, 'reusable-kr-hospitals');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-hospitals.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length === 18, `Expected 18 regional hospital sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length === 15, `Expected 15 regional hospital sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));

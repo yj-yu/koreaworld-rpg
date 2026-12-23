@@ -1,0 +1,19 @@
+{
+  "id": "art-jeju-jeoji",
+  "kind": "landmark",
+  "name": "Jeju Jeoji Cultural Artists Village (제주 저지문화예술인마을)",
+  "files": [
+    "models/heroes/art-jeju-jeoji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.265541,
+    33.33967
+  ],
+  "notes": "Original procedural model of the Jeju Museum of Contemporary Art, the public museum of the Jeoji culture and arts village, designed by Kim Seok-yoon. Press articles describe several low halls round a central yard on a gentle slope, low flat roofs with deep eaves, and local basalt cut into slabs and laid flat with open joints over concrete, with dry-stone walls around the site (https://www.mediajeju.com/news/articleView.html?idxno=134689, https://www.seoul.co.kr/news/newsView.php?id=20251028500018). The plan follows the 1,637 square metre outline in the game's building tiles (OpenStreetMap or Overture, ODbL) and a small neighbouring outline. Hall heights (6 to 9 m), window positions, lobby, canopy, skylights, entrance side and yard are estimates. The ring and stacked stones in the yard are generic shapes made for this model, not copies of artworks."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "namyangju-sujongsa",
+  "kind": "landmark",
+  "name": "Sujongsa Temple, Namyangju (남양주 수종사)",
+  "files": [
+    "models/heroes/namyangju-sujongsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.30255,
+    37.57105
+  ],
+  "notes": "Original Blender model of Sujongsa on Ungilsan: main hall, living quarters, tea house, gate, retaining walls, the eight sided five storey pagoda, the round stupa and the small stone between them, and the white arch with its altar. Positions, turns and roof sizes follow Esri World Imagery (viewed only). The main hall, the three old stones with their fence, the white arch, wall colours and the tea house follow Korea Tourism Organization photographs listed at https://info.koreacharts.com/tour/129516/contents.html (viewed only). The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0031688) names the main hall of 1974 and the other buildings. The seated figure of the altar is a plain mass. Heights, terrace levels, bay widths, the buildings below the path, the gate passage and night lamps are estimates (est 1, approxDims, approxFacade). No lettering or logos. Generated via scripts/blender/gen_hero_namyangju_sujongsa.py."
+}

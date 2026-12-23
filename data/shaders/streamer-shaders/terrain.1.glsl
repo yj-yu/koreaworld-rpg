@@ -114,6 +114,22 @@ float uFw=length(lotFoot);
 tB*=mix(1.,(.9+.2*uG)*(1.-.12*uSt)*(1.-tAs*.14*S(.62,.9,uG)),uF);
 vec2 stUv=vTrL.xz*vec2(.5,-.5),stDx=dFdx(stUv),stDy=dFdy(stUv);
 lotAsphalt=tAs;
+// Land without houses, such as depots and storage yards: old asphalt and gravel in ragged fields, with the
+// tracks of lorries and dry weeds. What really lies there is not known, so this is an estimate.
+float bare=0.,far=distance(vTrW,cameraPosition);
+if(uRoadAge>.5&&far<900.&&tU>.01&&tAs<.5){
+  bare=S(.12,.5,surfaceRead(tLots,vTrW.xz/4000.,vec2(0.),vec2(0.)).b)*tU*(1.-S(550.,900.,far));
+  if(bare>.001){
+    float old=S(.40,.45,tMc+.2*(tMs-.5)+.07*(tMi-.5));
+    float way=abs(trN(r03(vTrL.xz,.023,1024.))-.5),ruts=(1.-S(.004,.012+.02*uFw,abs(way-.017)))*(1.-S(1.,4.,uFw));
+    vec3 yard=mix(vec3(.80,.77,.71)*(.78+.44*tMi),vec3(.42,.43,.45)*(.84+.32*tMs),old);
+    yard*=1.-.24*ruts*(.4+tMi);
+    tB=mix(tB,tB*yard,bare);
+    float weeds=S(.52,.64,tMs+.25*(tMi-.5))*(1.-.75*old);
+    tB=mix(tB,vec3(.19,.165,.095)*(.7+.6*tMi),.7*weeds*bare);
+    lotAsphalt=max(tAs,bare*old);
+  }
+}
 float aged=step(.5,uRoadAge),paving=uStreetGrain*uF*(1.-tAs)*(1.-aged);
 if(paving>.001){
   float paver=textureGrad(tStreetGrain,stUv,stDx,stDy).g-.502;
@@ -123,41 +139,61 @@ if(paving>.001){
 // Illustrative 750 x 375 mm stone courses on hard forecourts.
 // Keep the road ribbon, parking lines and tactile guidance independent.
 float lotStone=tU*(1.-tAs)*S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));
+lotStone*=1.-bare;
 if(lotStone>.001){
-  vec2 tile=uQ*4.;
-  tile.x+=.5*mod(floor(tile.y),2.);
-  vec2 face=vec2(.75,.375);
-  vec2 gap=(.5-abs(fract(tile)-.5))*face;
-  vec2 seam=clamp((.005+.5*lotFoot-gap)/lotFoot,0.,1.)*min(.014/lotFoot,vec2(1.));
-  float mortar=max(seam.x,seam.y);
-  float detail=1.-S(.075,.44,uFw);
-  float flake=trH(floor(tile))-.5;
-  float course=abs(fract(uQ.y*.25)-.5)*6.;
-  float border=clamp((.1875+.5*lotFoot.y-course)/lotFoot.y,0.,1.)*min(.375/lotFoot.y,1.);
-  vec3 stone=vec3(1.,.983,.958)+vec3(.31,.245,.176)*flake*detail;
-  stone*=1.-.39*mortar;
-  stone=mix(stone,stone*vec3(.68,.72,.79),border);
-  if(aged>.5){
-    // Granite 600 x 300 mm, or 300 mm squares, one kind for a few blocks, with a dark course every 6 m.
-    float kind=1.+step(.36,trH(floor(vTrW.xz/430.)+vec2(17.,3.)));
-    vec2 at=r03(vTrL.xz,5./3.,1024.)*.6,slab=pavers(at,kind,lotFoot);
-    mortar=slab.y;
-    float row=abs(fract(at.y/6.)-.5)*6.;
-    border=clamp((.15+.5*lotFoot.y-row)/lotFoot.y,0.,1.)*min(.3/lotFoot.y,1.);
+  float mortar;
+  vec3 stone;
+  if(aged<.5){
+    vec2 tile=uQ*4.;
+    tile.x+=.5*mod(floor(tile.y),2.);
+    vec2 face=vec2(.75,.375);
+    vec2 gap=(.5-abs(fract(tile)-.5))*face;
+    vec2 seam=clamp((.005+.5*lotFoot-gap)/lotFoot,0.,1.)*min(.014/lotFoot,vec2(1.));
+    mortar=max(seam.x,seam.y);
+    float detail=1.-S(.075,.44,uFw);
+    float flake=trH(floor(tile))-.5;
+    float course=abs(fract(uQ.y*.25)-.5)*6.;
+    float border=clamp((.1875+.5*lotFoot.y-course)/lotFoot.y,0.,1.)*min(.375/lotFoot.y,1.);
+    stone=vec3(1.,.983,.958)+vec3(.31,.245,.176)*flake*detail;
+    stone*=1.-.39*mortar;
+    stone=mix(stone,stone*vec3(.68,.72,.79),border);
+  }else{
+    // Laid along the walls around it (src/lot-grid.js), so the joints meet the buildings squarely.
+    vec2 lot=surfaceRead(tLots,(floor(vTrW.xz/125.)+.5)/32.,vec2(0.),vec2(0.)).rg*255.;
+    float turn=lot.x*.00616;
+    mat2 lay=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+    vec2 at=lay*(r03(vTrL.xz,5./3.,1024.)*.6),gx=lay*(stDx*vec2(2.,-2.)),gy=lay*(stDy*vec2(2.,-2.)),foot=max(abs(gx)+abs(gy),vec2(.0001));
     vec3 dirt=surfaceRead(tRoadAge,stUv*.25,stDx*.25,stDy*.25).rgb-.502;
     float grey=dot(tB,vec3(.3,.59,.11));
     tB=mix(tB,vec3(grey)*vec3(1.01,1.,.975),.55*lotStone);
-    // Crystals of flamed granite, a few centimetres down to millimetres.
-    float fleck=uTrace<.5?0.:(trN(r03(vTrL.xz,71.,1024.))-.5)*(1.-S(.006,.02,uFw))+(trN(r03(vTrL.xz,190.,1024.))-.5)*(1.-S(.002,.007,uFw));
-    fleck+=uTrace<.5?0.:.9*step(.74,trH(floor(r03(vTrL.xz,150.,1024.))))*(1.-S(.002,.008,uFw));
-    stone=vec3(slab.x*(1.+.42*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b)*(1.-.36*border));
+    // Crystals of flamed granite and the sand in concrete, a few centimetres down to millimetres.
+    float fleck=uTrace<.5||uFw>.02?0.:(trN(r03(vTrL.xz,71.,1024.))-.5)*(1.-S(.006,.02,uFw))+(trN(r03(vTrL.xz,190.,1024.))-.5)*(1.-S(.002,.007,uFw));
+    if(lot.y>.5&&lot.y<1.5){
+      // Concrete poured in bays of 3 m with sawn joints. It cracks from the corners and stays dark where water sits.
+      vec2 gap=(.5-abs(fract(at/3.)-.5))*3.;
+      mortar=.8*max(ageLine(gap.x,.008,foot.x),ageLine(gap.y,.008,foot.y));
+      float split=uFw<.12?surfaceRead(tRoadAge,at/3.7,gx/3.7,gy/3.7).g*S(.44,.62,tMs):0.;
+      float sat=S(-.04,.3,-dirt.b-.5*dirt.r+.3*(tMi-.5));
+      stone=vec3(1.05,1.03,.985)*(1.+.26*fleck)*(1.-.5*mortar)*(1.+.5*dirt.r+.25*dirt.b)*(1.-.16*sat)*(1.-.6*split);
+    }else{
+      if(uTrace>.5&&uFw<.008)fleck+=.9*step(.74,trH(floor(r03(vTrL.xz,150.,1024.))))*(1.-S(.002,.008,uFw));
+      // Blocks around houses. Granite 600 x 300 mm, or 300 mm squares, one kind for a few streets of offices.
+      float kind=lot.y>1.5?0.:1.+step(.36,trH(floor(vTrW.xz/430.)+vec2(17.,3.)));
+      vec2 slab=pavers(at,kind,foot);
+      mortar=slab.y;
+      stone=vec3(slab.x*(1.+.42*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b));
+    }
   }
   tB*=mix(vec3(1.),stone,lotStone);
   lotGroove=max(lotGroove,lotStone*mortar);
 }
+float pL=0.;
+if(tAs>.001){
 float pR=vColor.b/max(vColor.r,1e-3),pT=clamp((pR-1.001)/.02,0.,1.)*1.5707963;\
 vec2 pD=vec2(cos(pT),sin(pT)),pP=r03(vTrL.xz,vec2(1.),1024.);\
-float pU=dot(pP,pD),pW=mod(dot(pP,vec2(-pD.y,pD.x)),16.),pDu=(.5-abs(fract(pU/2.5)-.5))*2.5,pL=max(clamp((.06+uFw*.5-pDu)/uFw,0.,1.)*step(pW,10.),clamp((.06+uFw*.5-abs(pW-5.))/uFw,0.,1.))*min(.12/uFw,1.)*tAs*step(1.0005,pR)*uF;\
+float pU=dot(pP,pD),pW=mod(dot(pP,vec2(-pD.y,pD.x)),16.),pDu=(.5-abs(fract(pU/2.5)-.5))*2.5;
+pL=max(clamp((.06+uFw*.5-pDu)/uFw,0.,1.)*step(pW,10.),clamp((.06+uFw*.5-abs(pW-5.))/uFw,0.,1.))*min(.12/uFw,1.)*tAs*step(1.0005,pR)*uF;
+}
 tB=mix(tB,vec3(.6,.6,.56),pL);\
 }\
 {\

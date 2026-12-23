@@ -18,6 +18,7 @@ import '/src/webgpu/draw-lists.js';
 import life from '/tests/webgpu/scenes/life.js';
 import { converted } from '/tests/webgpu/scenes/facade-kit.js';
 import { cellPicture, paintCells } from '/src/webgpu/cells.js';
+import { GlslMaterial } from '/src/webgpu/glsl-material.js';
 const W = +new URLSearchParams(location.search).get('w') || 480, H = W * 9 / 16;
 const box = (x, y, z, w, h, d, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
 const half = v => { const e = v >> 10 & 31, f = v & 1023; return (v & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * f / 1024); };
@@ -153,6 +154,35 @@ window.start = async mode => {
       const still = count(), creeping = count(() => { sun.intensity += 1e-5; });
       sun.intensity = was; scene.remove(row); api.draw(2);
       return { still, creeping };
+    },
+    // How red a board is whose texture is blue in full detail and red in every smaller step, with the world drawn at two sizes.
+    async steps() {
+      const paint = (n, c) => new Uint8Array(Array.from({ length: n * n }, () => c).flat()), sizes = [256, 128, 64, 32, 16, 8, 4, 2, 1], t = new T.DataTexture(null, 256, 256);
+      t.image = { data: paint(256, [0, 0, 255, 255]), width: 256, height: 256 }; t.mipmaps = sizes.map((n, i) => ({ data: paint(n, i ? [255, 0, 0, 255] : [0, 0, 255, 255]), width: n, height: n }));
+      Object.assign(t, { generateMipmaps: false, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, needsUpdate: true });
+      const wide = new T.Mesh(new T.PlaneGeometry(2.2, 2.2), new T.MeshBasicMaterial({ map: t })), { high } = TIERS, was = { ...high }, red = [];
+      wide.position.set(0, 1.7, -1.4); scene.add(wide); camera.lookAt(0, 1.7, -8);
+      for (const scale of [1, .5]) {
+        Object.assign(high, { scale, minScale: scale }); api.use('high'); api.draw(34);
+        const row = (await api.read())[H >> 1].slice((W >> 1) * 4 - 40, (W >> 1) * 4 + 40); let s = 0;
+        for (let i = 0; i < 80; i += 4) s += row[i] - row[i + 2]; red.push(s / 20);
+      }
+      Object.assign(high, was); scene.remove(wide); camera.lookAt(0, 1, -8); api.use('high');
+      return red;
+    },
+    // Brightest pixel of a small lamp in front of the wall: at rest, on its way, and on its way without a word about it.
+    async lens() {
+      const quad = userData => new GlslMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, userData, uniforms: { uAt: { value: 0 } },
+        vertexShader: 'uniform float uAt; void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position+vec3(uAt,0.,0.),1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.,.9,.7,1.); }' });
+      const air = scene.children.find(o => o.isHemisphereLight), level = [sun.intensity, air.intensity], sky = scene.background, got = []; sun.intensity = air.intensity = 0; scene.background = new T.Color(0, 0, 0); api.use('high');
+      for (const [lone, step] of [[true, 0], [true, .22], [false, .22]]) {
+        const m = quad(lone ? { lone: 'void main(){ gl_FragColor=vec4(1.); }' } : {}), dot = new T.Mesh(new T.PlaneGeometry(.06, .06), m); dot.position.set(-6, 1.2, -6); dot.frustumCulled = false; scene.add(dot);
+        api.draw(40, i => { m.uniforms.uAt.value = i * step; });
+        const rows = await api.read(), x = Math.round((.5 + (-6 + 39 * step) * .974 / 8 / 2) * W); let top = 0;
+        for (let y = H * .46 | 0; y < H * .54; y++) for (let i = Math.max(0, x - 9); i < x + 9; i++) top = Math.max(top, rows[y][i * 4 + 1]);
+        got.push(top); scene.remove(dot);
+      }
+      [sun.intensity, air.intensity] = level; scene.background = sky; return got;
     },
     errors, scene, camera, leaf, twin, second, mover, veil, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
     use(quality) { globalThis.__game = { env: { quality } }; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },

@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    126.700083,
-    37.447865
+    126.700026,
+    37.447444
   ],
-  "notes": "Original Blender model. The center's own history page gives construction from 1990, completion in January 1994, opening on 8 April 1994, a large hall, a small hall and an exhibition hall, and the renovation finished in October 2025 (https://www.incheon.go.kr/art/ART060101). Centre, plan of about 64 by 94 m and rotation from open map data (OpenStreetMap contributors, ODbL). The page describes no exterior and no photograph could be read, so the hall positions, wedge roofs, stage towers, colonnade, stairs, granite, floor datums and lighting are estimates fitted to the sloping site (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arts_incheon_culture.py with three vertex-coloured finishes and no copied imagery, lettering or logos."
+  "notes": "Original Blender model. Roof plan from Esri World Imagery (viewed only, moved back by its lean of about 9 m at the main roof): pale patina roof edge, 8.5 m grid of coffered roof lights, sloped skylight behind the south edge, auditorium with a bowed south end, stage tower with a lift house, beam rows along the long sides and the fan shaped small hall southwest of the plaza. Outlines agree with open map data (OpenStreetMap contributors, ODbL, Overture). Opened on 8 April 1994 per the center's history page (https://www.incheon.go.kr/art/ART060101). No photograph could be read: facades, columns, doors, heights, floor level and lighting are estimates, and the raised plaza deck south of the steps is left to the game terrain (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arts_incheon_culture.py with vertex colours only and no copied imagery, lettering or logos."
 }

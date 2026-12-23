@@ -30,6 +30,7 @@ import { createAutoFly, FLY_MAX, createFlightStep } from './autofly.js';
 import { createSuitUp } from './suit-up.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import { claimed } from './key-claims.js';
+import { weakChip } from '../public/lib/weak-chip.js';
 import './ui/ui.css';
 import './ui/exploration.css';
 import './ui/panels.css';
@@ -146,10 +147,8 @@ try {
   else { // The menu (public/ui/menu.js) loads only after Start. Make its choice of a saved preset, or Low on touch screens and weak Intel
     // chips, here, so the shaders built while loading already have its lights and shadows; otherwise Low built them all twice.
     let q = ''; try { q = JSON.parse(localStorage.getItem('seoulworld.ui.v1') || '{}').q || ''; } catch {}
-    const touch = qP.get('touch') === '1' || qP.get('touch') !== '0' && matchMedia?.('(pointer: coarse)').matches, gl = renderer.getContext();
-    let chip = ''; try { const e = gl.getExtension('WEBGL_debug_renderer_info'); chip = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch {}
-    const weak = !touch && /intel/i.test(chip) && /\bU?HD Graphics/i.test(chip) && !/iris|arc/i.test(chip);
-    if (['high', 'med', 'low'].includes(q)) env.setQuality(q); else if (!q && (touch || weak)) env.setQuality('low');
+    const touch = qP.get('touch') === '1' || qP.get('touch') !== '0' && matchMedia?.('(pointer: coarse)').matches;
+    if (['high', 'med', 'low'].includes(q)) env.setQuality(q); else if (!q && (touch || weakChip(renderer, D))) env.setQuality('low');
   }
 } catch (e) { $('ld-status').open = true; $('ld-scene').textContent = '불러오지 못했습니다'; $('lmsg').textContent = (boot.ui?.st[8] || '') + e.message; console.error(e); throw e; }
 
@@ -175,7 +174,9 @@ function makePerson() {
   g.userData = ud; return g;
 }
 
-const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(map.places, heightAt);
+const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(
+  map.places, streamer.terrainHeightAt, manifest.namedBuildings || [], SEOUL_HERO_LANDMARKS, toXZ, () => streamer.korea?.places,
+);
 const skins = { suit: makeSuit(), casual: makePerson() }; skins.suit.name = skins.casual.name = 'player';
 let person = skins.casual, avatar = null, photo = null; scene.add(person);
 const getPerson = () => person;
@@ -678,7 +679,7 @@ function updateFly(dt) {
 }
 
 const shot = (...a) => getLazy().then(L => L.shot(...a));
-function endShot() { photo = null; if (Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); } person.visible = st.mode !== 'drive'; zeroHitch.updateLabels(labels, camera, false, 8); }
+function endShot() { photo = null; if (Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); } person.visible = st.mode !== 'drive'; zeroHitch.updateLabels(labels, camera, false, 10, st.mode === 'fly'); }
 
 // 그림자 상자: 카메라가 보는 앞쪽으로 당기고(뒤쪽 그림자는 안 보임), 높이 오를수록 넓혀 상공에서도 건물 그림자가 땅에 떨어지게.
 // 크기는 40m 단위로만 바뀌고 위치는 텍셀 단위로 맞춰 떨림을 막는다.
@@ -790,7 +791,7 @@ const stations = map.places.filter(p => p.kind === 'station'), stSeen = new Set(
 const mergeSubwayStations = list => {
   for (const { name, labelName: n = name, x, z } of list || []) if (!stSeen.has(n)) {
     const p = { name:n, kind:'station', x, z };
-    stSeen.add(n); stations.push(p); map.addStation(p);
+    stSeen.add(n); stations.push(p); map.addStation(p); labels.addPlace(p);
   }
 };
 const namedB = manifest.namedBuildings || [];
@@ -826,7 +827,7 @@ function updateHud(dt) {
   const nL = ns ? `${ns.regional ? HP[3] + ns.name : ns.name + '역'} ${nd < 1e3 ? Mr(nd) + 'm' : (nd / 1e3).toFixed(1) + 'km'}` : '';
   const nr = $(HP[13]), nk = shel + bn + nL; if (nr.k !== nk) { nr.k = nk; nr.classList.toggle('station', !!ns && !ns.regional && !shel && !bn); nr.replaceChildren(shel, bn ? HP[5] + bn + ', ' : '', nL); } // 조각마다 따로 번역
   $(HP[14]).textContent = `${HP[2]}${Mr(P.y)}m`;
-  zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, vistaT > 0 ? 10 : 8);
+  zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, vistaT > 0 || st.mode === 'fly' ? 10 : 8, st.mode === 'fly');
 }
 
 {
@@ -834,7 +835,7 @@ function updateHud(dt) {
   if (r) { C.pos.set(r.x + r.dx * 12, 0, r.z + r.dz * 12); C.yaw = Mat(-r.dx, -r.dz); }
   coll.push(C.pos, 1.7); C.pos.y = heightAt(C.pos.x, C.pos.z); fleet.root.position.copy(C.pos); fleet.root.rotation.y = C.yaw;
   coll.push(P, .4); P.y = heightAt(P.x, P.z); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
-  updateCamera(1 / 60); zeroHitch.updateLabels(labels, camera, false, 8);
+  updateCamera(1 / 60); zeroHitch.updateLabels(labels, camera, false, 10, st.mode === 'fly');
 }
 
 await step(UI.st[4], .96);
@@ -1088,7 +1089,7 @@ function loop(now) {
   frameWork.pump(work);
 }
 
-const tick = (n = 1, dt = 1 / 60) => { throwFaults(true); try { for (let i = 0; i < n; i++) stepWorld(dt, dt, 0); } finally { throwFaults(false); } zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, 8); };
+const tick = (n = 1, dt = 1 / 60) => { throwFaults(true); try { for (let i = 0; i < n; i++) stepWorld(dt, dt, 0); } finally { throwFaults(false); } zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, 10, st.mode === 'fly'); };
 const G = {
   get worldFrames() { return worldFrames; }, get faults() { return faults(); },
   settleScene: timeout => getLazy().then(lazy => lazy.settle(timeout)),

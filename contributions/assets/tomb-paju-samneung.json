@@ -1,0 +1,19 @@
+{
+  "id": "tomb-paju-samneung",
+  "kind": "landmark",
+  "name": "Paju Samneung Royal Tombs (파주 삼릉)",
+  "files": [
+    "models/heroes/tomb-paju-samneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8329299,
+    37.7425805
+  ],
+  "notes": "Original Blender model of Yeongneung, one of the three tombs of Paju Samneung: the satellite picture shows its twin mounds in one court east of the hall, so the earlier reading of this site as Sulleung was wrong. Gongneung and Sulleung are not modelled. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. Two stele houses, the second with two steles, a mound without railing or screen slabs, two stone tables, one lantern and one pair each of civil guards, horses, sheep and tigers follow https://encykorea.aks.ac.kr/Article/E0037364. The right half of the court lies in shade in the picture and mirrors the left half. The red gate is an estimate. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_paju_samneung.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

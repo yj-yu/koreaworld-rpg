@@ -1,0 +1,19 @@
+{
+  "id": "seongnam-arts-center",
+  "kind": "landmark",
+  "name": "Seongnam Arts Center (성남아트센터)",
+  "files": [
+    "models/heroes/seongnam-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.131157,
+    37.402874
+  ],
+  "notes": "Original Blender model of the opera house, ensemble theatre, concert hall, rehearsal block and pergolas. Outlines from Overture Maps (ODbL). Stone roof frames, swelling hall roofs, stage towers, roof houses, stair drum, bowed lobby roof, solar rows and lattice canopies follow Esri World Imagery (viewed only, no pixels copied). Seat counts of 1,808, 1,102 and 378 describe the three halls (https://www.itwiki.kr/w/%EC%84%B1%EB%82%A8%EC%95%84%ED%8A%B8%EC%84%BC%ED%84%B0). Heights, base levels on the slope, stone joints, glass walls, piers, doors and lighting are estimates; no facade photograph could be opened. The museum building and school buildings nearby are not included. No sign or logo."
+}

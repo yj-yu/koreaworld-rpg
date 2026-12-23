@@ -91,11 +91,28 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     if (batch) batch.geometry = page;
   }
   // A detailed version that came later: into the space kept for it, or a new layout.
-  function arrive(e, g) {
+  async function arrive(e, g) {
     if (!alive || !fits(g)) return;
+    const r = e.range[HI], rebuild = !r || vertices(g) > r.room[0] || elements(g) > r.room[1];
+    // Keep drawing the standard model while the CPU copies come back. Only a new layout reads the other sources.
+    const ready = globalThis.__koopRest?.whole;
+    if (ready) {
+      const pending = [];
+      ready(g, pending);
+      if (rebuild) for (const s of sources) {
+        ready(s.mesh.geometry, pending);
+        if (s.hi) ready(s.hi, pending);
+        if (s.far) ready(s.far, pending);
+      } else ready(page, pending);
+      if (pending.length) {
+        const target = page;
+        await Promise.all(pending);
+        if (!alive) return;
+        if (page !== target) return arrive(e, g); // another arrival rebuilt the page
+      }
+    }
     e.hi = g;
-    const r = e.range[HI];
-    if (!r || vertices(g) > r.room[0] || elements(g) > r.room[1]) return layout();
+    if (rebuild) return layout();
     put(e, HI, g);
     for (const k of names) { page.attributes[k].addUpdateRange(r.base * size[k], vertices(g) * size[k]); page.attributes[k].needsUpdate = true; }
     page.index.addUpdateRange(r.first, r.count); page.index.needsUpdate = true;

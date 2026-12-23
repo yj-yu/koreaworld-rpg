@@ -1,0 +1,19 @@
+{
+  "id": "ferry-wando-coastal",
+  "kind": "landmark",
+  "name": "Wando Coastal Ferry Terminal (완도항 연안여객터미널)",
+  "files": [
+    "models/heroes/ferry-wando-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.761437,
+    34.316662
+  ],
+  "notes": "Wando port passenger terminal, 339 Jangbogo-daero, finished in January 2018 with 4,785 m2 of floor space; ticket hall, cafe and shops on the first floor and offices of port agencies on the second (https://www.ktriptips.com/kor/tourspot/2703403). The plan follows the mapped outline (OpenStreetMap) that contains the published map point: a boat-shaped building of about 3,280 m2 with its bow to the north east. No drawing or photograph could be opened, so the rising roof, the raking columns, the glazing, stone panels, canopy, gate positions, sign places and all heights are estimates made to suit that plan and use."
+}

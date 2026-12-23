@@ -1,0 +1,19 @@
+{
+  "id": "incheon-asiad-stadium",
+  "kind": "landmark",
+  "name": "Incheon Asiad Main Stadium (인천아시아드주경기장)",
+  "files": [
+    "models/heroes/incheon-asiad-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6666,
+    37.5477
+  ],
+  "notes": "Main stadium of the 2014 Asian Games. The ground line follows the named building outline of Overture Maps (OpenStreetMap contributors, ODbL). Satellite pictures give the roofs: a wide beige blade over the west stand with stepped louvres outside and two rows of dark roof panels, a glazed lattice strip that curls over both ends of the bowl, and a narrower east ribbon with a bright inner band and short masts. The blade runs on to the south and the ribbon to the north as long roofed tails, both cut about 75 m short. The pitch is shown as grass. Heights, trusses, columns, tail supports, entrance level, seat colours and night lights are estimates. No names, logos or signs in the model."
+}

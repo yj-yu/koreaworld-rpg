@@ -28,6 +28,8 @@ export function tollCrossed(t, x0, z0, x1, z1) {
   if ((a0 < 0) === (a1 < 0) || Math.abs(a0) > 60 || Math.abs(a1) > 60) return false;
   const f = a0 / (a0 - a1), s = s0 + (s1 - s0) * f; return s > t.lo - 2 && s < t.hi + 2;
 }
+// Plazas with their own landmark model (Dongseoul, Incheon, Seoseoul, Seoul): fees and approach speeds stay, the estimated canopy is not drawn.
+export const TOLL_OWN = new Set(['21452.2,5466.4', '-20260.4,4709.6', '-10128.5,23364.8', '11074.6,22327.3']);
 // Estimated toll canopies and approach speeds from mapped OSM booth clusters.
 // One instanced draw per nearby plaza. Distant sites have no scene objects.
 export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data) {
@@ -129,7 +131,7 @@ export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data
       }
     }
     near.sort((p,q)=>p.d-q.d);
-    const visible=near.filter(t=>t.d<(lowSpec?450:900)**2).slice(0,lowSpec?1:3);
+    const visible=near.filter(t=>t.d<(lowSpec?450:900)**2&&!TOLL_OWN.has(t.x+','+t.z)).slice(0,lowSpec?1:3);
     for (const [t,g] of rendered) if (!visible.includes(t)) remove(t,g);
     if (!scene?.add) return;
     for (const t of visible) {

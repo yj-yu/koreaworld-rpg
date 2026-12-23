@@ -1,0 +1,19 @@
+{
+  "id": "toll-dongseoul",
+  "kind": "landmark",
+  "name": "Dongseoul Toll Plaza, Hanam (동서울요금소)",
+  "files": [
+    "models/heroes/toll-dongseoul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.22108,
+    37.517224
+  ],
+  "notes": "Original Blender model of the toll plaza at its mapped place. Position and orientation come from Overture Maps / OpenStreetMap (ODbL). The single unbroken blue roof of 182 by 20 m, its joints and rust-toned bands, the 47 m sign frame, the low roof boards on the sides of arriving traffic, the green strip at the east end and the three camera frames over each fast roadway were read off Esri World Imagery, viewed only; the picture puts the west end about 18 m short of the mapped outline. The plaza has 34 lanes in total, about 15 of them unused since the fast non-stop lanes opened (read at https://namu.moe/w/%EB%8F%99%EC%84%9C%EC%9A%B8TG). No ground photograph was found, so heights, truss, columns, edge colours, booths, lettering and lane signs are estimates (est 1, approxDims, approxFacade). Islands stand only between the roadways of the game map. The terrain data falls 27 m along the roof, so the roof line is eased down with it, which is an adaptation and not a survey. Generated via scripts/blender/gen_hero_toll_dongseoul.py, vertex colours only, no copied imagery or logos."
+}

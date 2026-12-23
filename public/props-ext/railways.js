@@ -11,6 +11,7 @@ import { thinLine } from '../lib/thin-line.js';
 import { streetFloors, platformFloors } from './metro-grades.js';
 import { pierSite } from '../metro/metro-clearance.js';
 import { airportRun, approachPier, approachY, keepMast, tileApproach } from './han-tracks.js';
+import { seaRailLevel } from '../structs/sea-decks.js';
 import { RAIL_STATIONS } from './rail-corridors.js';
 import { VIADUCT_FINISH, conc, deckSpan, laneIndex, pierMarks, platformKit, setPier, sideGaps } from './rail-viaduct.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
@@ -632,7 +633,7 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
         for (let i = 0; i < S.length; i++) if (S[i][3] == 1) {
           let j = i; while (j + 1 < S.length && S[j + 1][3] == 1) j++;
           const ya = i ? S[i - 1][2] : g[i], yb = j + 1 < S.length ? S[j + 1][2] : g[j], d0 = S[i][4], d1 = S[j][4] || d0 + 1;
-          for (let k = i; k <= j; k++) S[k][2] = Math.max(ya + (yb - ya) * (S[k][4] - d0) / (d1 - d0 || 1), g[k] + S[k][5]);
+          for (let k = i; k <= j; k++) S[k][2] = Math.max(ya + (yb - ya) * (S[k][4] - d0) / (d1 - d0 || 1), g[k] + S[k][5], seaRailLevel(S[k][0], S[k][1]));
           i = j;
         }
         if (p.kpTram) {
@@ -753,7 +754,7 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
           // 역 구간: 선로 어느 쪽이든 승강장이 붙어 있으면 바깥쪽은 방호벽 위 가림벽
           deckSpan(quad, a, b, ga, gb, near, side, stop && (side[0] || side[1]));
           const solo = !!p.approach;
-          for (const f of solo ? a[4] - lastPier >= 25 && approachPier(a[0], a[1]) ? [0] : [] : pierMarks(a, b)) {
+          for (const f of solo ? a[4] - lastPier >= 25 && approachPier(a[0], a[1]) ? [0] : [] : seaRailLevel(a[0], a[1]) > 9 ? [] : pierMarks(a, b)) {
             const x = a[0] + dx * f, z = a[1] + dz * f, y = a[2] + (b[2] - a[2]) * f;
             const feet = setPier(quad, { x, z, y, ux: dx / L, uz: dz / L, slope: (b[2] - a[2]) / L, lanes, near, ok: pierOk, floor: pierFloor, placed, onDeck, solo, ways, free: pierFree });
             if (feet?.length) lastPier = a[4];

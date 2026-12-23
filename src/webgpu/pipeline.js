@@ -8,6 +8,8 @@ import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
 import { createMotion } from './light/motion.js';
+import { withAirLight } from './light/air.js';
+import { drawnAt } from './light/pixel.js';
 import { createOcclusion, occlusionContext } from './light/ambient-occlusion.js';
 import { createContact } from './light/contact.js';
 import { createReflections, surfaceOutput } from './light/reflections.js';
@@ -93,7 +95,7 @@ function createChain(renderer, scene, camera, tier) {
       exposure.use(!!sun && !draw);
       const { width, height } = renderer.domElement;
       world.setResolutionScale(scale);
-      pointScale.value = scale;
+      pointScale.value = scale; drawnAt(scale);
       finish.texel.value.set(1 / width, 1 / height);
       threshold.value = 1.25 / Math.max(.05, renderer.toneMappingExposure);
       // Two pictures in one browser frame, as in photo mode, both need fresh passes.
@@ -216,7 +218,7 @@ export function createPicture(renderer) {
         if (lit) { if (lit !== scene) lit.updateMatrixWorld(); cascades.follow(camera, tier); cascades.draw(renderer, lit); }
         if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
         if (draw) scene.matrixWorldAutoUpdate = auto;
-        chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null, draw, spare);
+        withAirLight(scene, renderer.toneMappingExposure, () => chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null, draw, spare));
       }
       catch (e) {
         // Never leave the player with a frozen picture. Draw plainly from now on.

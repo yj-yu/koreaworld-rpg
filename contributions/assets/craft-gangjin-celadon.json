@@ -1,0 +1,19 @@
+{
+  "id": "craft-gangjin-celadon",
+  "kind": "landmark",
+  "name": "Gangjin Goryeo Celadon Museum (강진 고려청자박물관)",
+  "files": [
+    "models/heroes/craft-gangjin-celadon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.80086,
+    34.50861
+  ],
+  "notes": "Goryeo Celadon Museum in Sadang-ri, Gangjin, opened in 1997 with exhibition rooms on two floors (https://encykorea.aks.ac.kr/Article/E0069228, https://en.wikipedia.org/wiki/Goryeo_Celadon_Museum). The 45.5 m by 37 m outline, the bearing and the 13.5 m height follow the mapped building. No published elevation, description of the look or licensed photograph was found. The two tiers of tiled roof, the stone facing, the band of glazed tiles, the porch, the windows and doors, the south entrance and the pair of plain jars are therefore an estimated design of the right size and kind, not a record of the real facade. The jars are generic shapes, not copies of any piece or sculpture. The sign reads the public name of the museum."
+}

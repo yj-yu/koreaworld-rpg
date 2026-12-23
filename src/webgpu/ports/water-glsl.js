@@ -84,7 +84,8 @@ export function portText(material, { vertex, prepare, light = false, onError = e
     if (vertex) return vertex(builder);
     const point = builder.hasGeometryAttribute('pointAt'), position = vec4(2, 2, 2, 1).toVar(), size = float(1).toVar();
     const { shader, main } = stage(material, builder, material.vertexShader, macrosOf(material, builder), {
-      ...camera(), modelMatrix: val(TSL.modelWorldMatrix, 'mat4'), modelViewMatrix: val(TSL.modelViewMatrix, 'mat4'), normalMatrix: val(TSL.modelNormalMatrix, 'mat3'),
+      ...camera(), modelMatrix: val(TSL.modelWorldMatrix, 'mat4'), modelViewMatrix: val(TSL.modelViewMatrix, 'mat4'), 
+      normalMatrix: val(TSL.mat3(TSL.cameraViewMatrix).mul(TSL.modelNormalMatrix), 'mat3'), // into the camera's view, as in GLSL
       position: point ? attributeOf('pointAt', 'vec3', builder) : val(TSL.positionGeometry, 'vec3'),
       normal: () => attributeOf('normal', 'vec3', builder), uv: () => attributeOf('uv', 'vec2', builder), color: () => attributeOf('color', 'vec3', builder),
       instanceMatrix: () => val(referenceAttribute('instanceMatrix', 'mat4'), 'mat4'), instanceColor: () => val(referenceAttribute('instanceColor', 'vec3'), 'vec3'),
@@ -94,6 +95,14 @@ export function portText(material, { vertex, prepare, light = false, onError = e
     if (point) position.assign(vec4(position.xy.add(TSL.positionGeometry.xy.mul(size).mul(pointScale).mul(2).div(TSL.viewportSize).mul(position.w)), position.zw));
     return position;
   }, () => vec4(2, 2, 2, 1));
+  // userData.lone: GLSL that is above .5 where the shader draws something that moves by itself, such as the lens of a car lamp.
+  // The step that joins several frames would take it for a fault of one frame and wipe it out (light/motion.js).
+  const { lone } = material.userData;
+  if (lone) material.airborneNode = guard(builder => {
+    const said = vec4(0).toVar(), { shader, main } = stage(material, builder, lone, macrosOf(material, builder), { gl_FragColor: val(said, 'vec4') });
+    shader.body(main.body, shader.scope(), null);
+    return said.x;
+  }, () => float(0));
   material.fragmentNode = guard(builder => {
     const colour = vec4(0, 0, 0, 1).toVar();
     const { shader, main } = stage(material, builder, material.fragmentShader, macrosOf(material, builder), {

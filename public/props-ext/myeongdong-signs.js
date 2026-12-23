@@ -51,6 +51,8 @@ export const STYLES = {
     fill: false, pair: 9, most: 2, size: .88, small: [[.22, 4], [.74, 9]], band: .34, film: 7, films: [4, 5], neon: 4, paint: 3,
   },
 };
+// Sharosu-gil: small eating places with modest boards, no film posters (photographs: muted, few bright colours, some signs on a painted board).
+STYLES.sharosu = { ...STYLES.hongdae, cut: ['서울대', '샤로수', '관악', '낙성대', '봉천'], trade: [['커피', 'cafe'], ['생맥주', 'pub'], ['파스타', 'food'], ['이자카야', 'pub'], ['헤어', 'hair'], ['꽃집', 'shop'], ['디저트', 'cafe'], ['사진관', 'photo'], ['네일', 'beauty'], ['국수', 'food']], pair: 9, small: [[.24, 5]], films: null, film: 0, neon: 3, paint: 4 };
 const NEON = ['#ff4f6d', '#ffd9a0', '#58e6ff', '#ff8a3c', '#f6f3ea', '#b88cff', '#7dffb0', '#ffe45e'];
 const PAINT = [['#23352f', '#efe6d0'], ['#e9dfc8', '#3a2b20'], ['#7c2f22', '#f3e6cf'], ['#26364a', '#efe9dc'], ['#d3a13a', '#2a2118'], ['#6b4a2e', '#f4e8d2'], ['#efece4', '#1f2a44'], ['#5d6b4e', '#f3efe2']];
 

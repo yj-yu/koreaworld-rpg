@@ -1,107 +1,65 @@
-"""Gwangneung, the T-shaped ritual hall of King Sejo's tomb in Namyangju.
+"""Gwangneung, the tombs of King Sejo and Queen Jeonghui in Namyangju.
 
 Run node scripts/regional-landmarks/build-bespoke.mjs tomb-namyangju-gwangneung.
-Metres, Blender -Y is the porch side. The T outline comes from Overture; the
-three bay hall with a two bay porch follows the Academy of Korean Studies.
-Heights, timber sizes and the distance of the red gate are estimates.
+Two mounds on separate ridges face down into one valley with a single ritual
+hall between them, in the shape of a V. Hall, side house and both walled courts
+stand and turn as the satellite picture shows them. The mounds have a railing
+and no screen slabs (Academy of Korean Studies). The stele house hides under
+trees and is left out. Heights, timber sizes and the red gate are estimates.
 """
 from math import pi
-from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_gangneung_skybay import Bay
-from gen_hero_tomb_namyangju_hongyureung import (
-    GRANITE, GRANITE_DARK, GREEN, OCHRE, RED, at, door, finish, post, red_gate, roof,
-    shade, start, steps, terrace)
+from joseon_precinct_kit import Site, gate
+from joseon_tomb_kit import Ground, hall, keepers_house, make, small_stones
 
-DECK, TOP = 1.55, 4.75
-HALL, XS, YS = 3.0, (-5.5, -2.0, 2.0, 5.5), (-.6, 3.0, 6.6)
-PORCH_X, PORCH_Y = 2.75, (-7.9, -4.4)
-
-
-def beams(wood, x0, y0, x1, y1):
-    cx, cy = (x0+x1)/2, (y0+y1)/2
-    along = abs(x1-x0) > abs(y1-y0)
-    for color, d, lo, hi in ((RED, .24, -.72, -.42), (GREEN, .3, -.38, 0), (OCHRE, .38, 0, .18)):
-        w, k = (abs(x1-x0)+.4, d) if along else (d, abs(y1-y0)+.4)
-        wood.box(color, cx, cy, w, k, TOP+lo, TOP+hi)
-
-
-def hall(wood, stone, paper):
-    terrace(stone, 0, HALL, 13.2, 10.2, -2.2, DECK)
-    # The porch deck keeps its own paving and meets the hall terrace flush.
-    terrace(stone, 0, -5.7, 7.8, 7.0, -3.2, DECK)
-    for y, w in ((-7.4, 1.5), (-4.6, 1.3)):
-        at(3.98, y, 0, pi/2)
-        steps(stone, 0, 0, w, DECK, -.6)
-    at(-3.98, -5.6, 0, -pi/2)
-    steps(stone, 0, 0, 1.4, DECK, -.6)
-    at()
-    for x in XS:
-        for y in YS:
-            if abs(x) > 5 or y != HALL:
-                post(wood, stone, x, y, DECK, TOP, .21)
-    for x in (-PORCH_X, PORCH_X):
-        for y in PORCH_Y:
-            post(wood, stone, x, y, DECK, TOP, .21)
-            wood.box(GREEN, x, y, .5, .5, TOP-.22, TOP)
-            wood.box(OCHRE, x, y, 1.0, .3, TOP, TOP+.16)
-            wood.box(OCHRE, x, y, .3, 1.0, TOP, TOP+.16)
-        beams(wood, x, PORCH_Y[0], x, YS[0])
-    beams(wood, -PORCH_X, PORCH_Y[0], PORCH_X, PORCH_Y[0])
-    for y in (YS[0], YS[-1]):
-        beams(wood, XS[0], y, XS[-1], y)
-    for x in (XS[0], XS[-1]):
-        beams(wood, x, YS[0], x, YS[-1])
-    for a, b in zip(XS, XS[1:]):
-        door(wood, paper, (a+.2, YS[0]), (b-.2, YS[0]), DECK+.12, TOP-.72, 4)
-    # Three closed sides: stone fire wall, then lime plaster in a timber frame.
-    sides = [((XS[-1], a), (XS[-1], b)) for a, b in zip(YS, YS[1:])]
-    sides += [((b, YS[-1]), (a, YS[-1])) for a, b in zip(XS, XS[1:])]
-    sides += [((XS[0], b), (XS[0], a)) for a, b in zip(YS, YS[1:])]
-    for i, (p, q) in enumerate(sides):
-        bay = Bay(p, q)
-        for r in range(4):
-            for c in range(5):
-                bay.panel(stone, shade('a08c78', .1), bay.width*c/5, bay.width/5-.015,
-                          DECK+.36*r, DECK+.36*(r+1)-.015, .08)
-        bay.panel(stone, '77695b', 0, bay.width, DECK, DECK+1.44, .06)
-        bay.panel(stone, 'c9b79b' if i != 3 else 'c4b194', 0, bay.width, DECK+1.44, TOP-.72, .02)
-        bay.panel(wood, RED, 0, bay.width, DECK+1.44, DECK+1.58, .09)
-        bay.panel(wood, RED, bay.width/2-.07, .14, DECK+1.58, TOP-.72, .07)
-    # Ceilings close the view up into the roof.
-    wood.box('5d4a38', 0, -4.3, 5.4, 7.4, TOP+.1, TOP+.16)
-    for y in (-7.2, -6.1, -5, -3.9, -2.8, -1.7):
-        wood.box(GREEN, 0, y, 5.4, .14, TOP-.02, TOP+.1)
-    wood.box('5d4a38', 0, HALL, 10.8, 7, TOP+.1, TOP+.16)
+GROUND = Ground(-30, -70, [
+    [-3.1, -3, -2.4, -1.8, -1.3, -0.6, 0.2], [-2.6, -2.9, -2.4, -1.7, -1.5, -0.9, 0.1],
+    [-2.2, -2.8, -2.8, -2.3, -2.1, -1.4, -0.3], [-1.3, -2.1, -2.7, -2.8, -2.7, -2.3, -1.4],
+    [-0.1, -1.1, -2.1, -2.8, -3.1, -3, -2.4], [1.1, -0.1, -1.2, -2.2, -2.7, -2.7, -2.3],
+    [3, 1.3, -0.1, -1, -1.4, -1.6, -1.2], [5.2, 3, 1.1, 0, -0.2, 0, 0.7], [7.2, 5.2, 3.3, 1.9, 1.6, 2.2, 3],
+    [9.1, 7.7, 6.4, 5.3, 4.5, 4.5, 4.9], [11.8, 10.7, 9.7, 8.6, 7.3, 6.6, 6.7]])
+WEST = Ground(-150, 80, [
+    [37.3, 36.5, 33.2, 32.7, 31.8, 30.8, 29.5, 28.2], [39.4, 38.6, 37.9, 36.8, 36.3, 32.9, 32.3, 30.7],
+    [42.1, 41.6, 41.1, 40, 39, 38.1, 36.8, 35.4], [45.1, 44.4, 43.9, 43.2, 42.7, 42.3, 41.1, 38.6],
+    [48.9, 47.6, 47, 46.5, 46.2, 46.1, 45, 42.4], [52.5, 51.3, 50.4, 49.9, 49.6, 49.2, 47.7, 45.2],
+    [54.9, 54.3, 53.7, 53.2, 52.7, 51.8, 50.5, 48.2], [58.1, 57.6, 56.8, 56, 55.2, 54.2, 53.4, 52]])
+EAST = Ground(50, 80, [
+    [19.9, 21.5, 23.3, 24.4, 24.8, 25.5, 26.7], [23, 24.8, 26.7, 27.7, 27.9, 28.8, 29.8],
+    [25.8, 27.6, 29.4, 30.2, 30.6, 31.3, 32.3], [28.4, 30.2, 31.8, 32.4, 33.1, 34.1, 35.1],
+    [31.1, 32.9, 34.3, 35.1, 36.1, 37.4, 38.3], [33.7, 35.7, 37.3, 38.3, 39.4, 40.2, 40.8],
+    [35.6, 38.3, 40.2, 41.6, 42.4, 43, 43], [39, 40.9, 43.7, 43.8, 45.5, 45.8, 45.4]])
+BEASTS = (('sheep', 200), ('tiger', 170), ('sheep', 140), ('tiger', 108), ('tiger', 72), ('sheep', 40), ('tiger', 10),
+          ('sheep', -20))
 
 
-def roofs(wood):
-    at(0, HALL)
-    peak = roof(wood, 13.8, 10.0, TOP+.18, 2.9, 0, .35, .42, .3, rows=6)
-    # The porch ridge dies into the front slope of the hall roof.
-    at(0, -3.65, 0, pi/2)
-    roof(wood, 11.9, 7.9, TOP+.1, 2.35, 0, .3, .42, .22, rows=5)
-    at()
-    return peak
+def tomb(wood, stone, court, ring, side, civil, armed, k):
+    """Everything on one court; ring is the radius of the railing."""
+    court.build(stone)
+    court.mound(stone, 3.3, 18)
+    court.railing(stone, ring, h=1.6)
+    court.enclosure(stone, wood, h=1.8)
+    court.ring_beasts(stone, BEASTS, ring+1.9, .8)
+    court.table(stone, 0, -ring-1.8, 2.8, 1.7)
+    for s in (-1, 1):
+        court.pillar(stone, s*side, -ring-1.4, 2.8)
+    court.lantern(stone, 0, -ring-6.0, 1.05)
+    court.guards(stone, civil, side, 2.4, y_armed=armed, k=k)
 
 
-def fire_pit(stone):
-    """Small stone box behind the hall where the prayer text was burned."""
-    at(-4.6, 10.6, 1.7)
-    for x, y, w, d in ((0, -.5, 1.3, .22), (0, .5, 1.3, .22), (-.54, 0, .22, .8), (.54, 0, .22, .8)):
-        stone.box(GRANITE, x, y, w, d, -1.4, .35)
-    stone.box(GRANITE_DARK, 0, 0, .9, .8, -1.2, -.1)
-    at()
+def build(wood, stone, paper):
+    hall(wood, stone, paper, GROUND, (3.5, 4.0, 3.5), 7.2, (5.5, 7.3), 2, deck=1.55, wall_h=3.2, rise=2.9,
+         east=(.3, .75), west=(.55,), rib=1.05, leaves=3)
+    small_stones(stone, GROUND, 5.6, 8)
+    keepers_house(wood, stone, paper, GROUND, -21.9, -16.2, 7.2, 2.9, pi/2)
+    gate(wood, stone, GROUND, 0, -61, 4.2, 7.6)
+    king = Site(WEST, -108.6, 117, 5.2, [(-115.4, 103.3), (-121.8, 123), (-118.6, 127.6), (-111.4, 130.2), (-106.6, 129.8),
+                                         (-102, 127.7), (-96, 110.5)], 21.5, turn=.32, edges=(10.2, 16.0), slope=.13, step=.7,
+                rise=(6.6, .36))
+    tomb(wood, stone, king, 6.4, 6.3, -13.3, -18.8, 1.0)
+    queen = Site(EAST, 80.7, 120, 4.9, [(69.3, 115), (72.2, 124.4), (74.4, 129.8), (78.6, 133), (90.2, 128.6), (91.8, 122),
+                                        (87.9, 108)], 18.5, turn=-.27, edges=(9.0, 13.2), slope=.13, step=.7, rise=(6.2, .36))
+    tomb(wood, stone, queen, 5.9, 5.4, -10.8, -15.4, .92)
 
 
 if __name__ == '__main__':
-    wood, stone, paper = start()
-    hall(wood, stone, paper)
-    print('top', roofs(wood))
-    fire_pit(stone)
-    # The path between gate and hall is left as bare ground.
-    at(0, -58, -1.25)
-    red_gate(wood, stone, 4.2, 7.6)
-    finish('tomb-namyangju-gwangneung', wood, stone, paper)
+    make('tomb-namyangju-gwangneung', build)

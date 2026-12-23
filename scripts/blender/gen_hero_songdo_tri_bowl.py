@@ -1,8 +1,9 @@
 """Tri-Bowl, Songdo. Run node scripts/regional-landmarks/build-bespoke.mjs songdo-tri-bowl.
 
 Metres, +X east, Blender +Y north. Three bowls share one flat roof and stand
-on three small feet in a square pool. The roof outline is the mapped one. The
-bowl profile, height, pool size, bridge line, panels and lights are estimates.
+on three small feet in a shallow pool. The roof outline is the mapped one. Pool
+edge, bridge line, roof joints and skylights follow a satellite picture. The
+bowl profile, height, panel size and lights are estimates.
 """
 from math import cos, hypot, pi, sin
 from pathlib import Path
@@ -34,7 +35,12 @@ RIMS = [  # roof edge of the north, west and south bowls, counterclockwise
      (6.7, 9.5), (6.7, 12.6)]]
 FEET = [(-1, 27, 4.4), (-22, 5, 4.2), (13, -22, 8)]
 HUB = (-6.5, 7.5)
-POOL = (2, -4, 88, 106)
+POOL = [(0, -69), (17, -53), (41, -34), (42, -14), (26, 1), (11, 34), (-4, 51), (-29, 47),
+        (-43, 32), (-43, 17), (-17, -32)]
+SKYLIGHTS = [(1, 35), (-3, 31), (4, 29), (-4, 26.5), (3, 23.5), (-25, 7), (-17.5, 8.5), (-23, 2),
+             (-19, 1.5), (-2, -2), (1, -24.5), (25.5, -25), (23.5, -36)]
+JOINTS = [((-9.8, 33), (9.6, 29)), ((-11.4, 23), (9.4, 20)), ((-17, 13), (7, 8)), ((-17, 1), (26, -8)),
+          ((-6, -11.5), (33, -20)), ((-7, -23), (34, -30)), ((-2.5, -34), (30, -42))]
 EDGE = [p for rim in RIMS for p in rim[:-1]]
 
 
@@ -68,14 +74,14 @@ def under(x, y):
 def shell():
     """Underside of the bowls. Concrete low down, aluminium panels above."""
     rng = Random(2010)
-    concrete = ['a9a8a3', 'a3a29e', 'afaea9']
-    metal = ['c4cacd', 'b9c1c5', 'cdd2d4', 'bfc6ca']
+    concrete = ['a5a49f', 'a3a29d', 'a7a6a1']
+    metal = ['868a8c', '82868a', '8a8e90', '7e8285']
     for (cx, cy, r), rim in zip(FEET, RIMS):
         loop = split(HUB, rim[0], 7)
         for a, b in zip(rim, rim[1:]):
             loop += split(a, b, max(1, round(hypot(a[0]-b[0], a[1]-b[1])/2.2)))
         loop += split(rim[-1], HUB, 7)
-        rows = []
+        rows, last = [], len(loop)-10
         for x, y in loop:
             d = hypot(x-cx, y-cy)
             f = r/d
@@ -90,7 +96,32 @@ def shell():
             for k in range(len(a)-1):
                 z = (a[k][2]+a[k+1][2]+b[k][2]+b[k+1][2])/4
                 quad = [a[k], b[k], b[k+1], a[k+1]]
-                panel.shell(rng.choice(concrete if z < 5.2 else metal), quad)
+                # The saddles between the bowls stay cast concrete up to the roof.
+                tiled = z > 5.2 and 9 <= i < last
+                panel.shell(rng.choice(metal if tiled else concrete), quad)
+                if tiled and k > 2 and k % 2:
+                    joint(a[k], b[k], a[k+1])
+                if tiled and i % 2:
+                    joint(a[k], a[k+1], b[k])
+
+
+def joint(a, b, side, w=.07, lift=.035):
+    """Dark seam from a to b, on the outer face of the shell."""
+    a, b, side = Vector(a), Vector(b), Vector(side)
+    if (b-a).length < .05:
+        return
+    u = (b-a).normalized()
+    v = side-a-u*(side-a).dot(u)
+    if v.length < .02:
+        return
+    v = v.normalized()*w
+    n = u.cross(v).normalized()
+    if n.z > 0:
+        n = -n
+    pts = [a+n*lift, b+n*lift, b+v+n*lift, a+v+n*lift]
+    if (pts[1]-pts[0]).cross(pts[2]-pts[1]).dot(n) < 0:
+        pts.reverse()
+    panel.face('4d5153', [tuple(q) for q in pts])
 
 
 class Shell(Finish):
@@ -137,81 +168,98 @@ def inset(plan, d):
 
 
 def roof():
-    lip, inner = inset(EDGE, -.12), inset(EDGE, .7)
+    lip, inner = inset(EDGE, -.12), inset(EDGE, 1.9)
     n = len(EDGE)
     for i in range(n):
         j = (i+1) % n
         a, b, c, d = EDGE[i], EDGE[j], inner[j], inner[i]
-        glow.face('d8d4c4', [(*a, RIM), (*b, RIM), (*b, RIM+.18), (*a, RIM+.18)])
-        panel.face('8f989c', [(*a, RIM+.18), (*b, RIM+.18), (*lip[j], RIM+.18), (*lip[i], RIM+.18)])
-        panel.face('d3d7d8', [(*lip[i], RIM+.18), (*lip[j], RIM+.18), (*lip[j], TOP), (*lip[i], TOP)])
-        panel.face('dadddd', [(*lip[i], TOP), (*lip[j], TOP), (*c, TOP), (*d, TOP)])
-        panel.face('9aa1a3', [(*c, TOP-.7), (*d, TOP-.7), (*d, TOP), (*c, TOP)])
-    # The deck is one polygon, so roof plant sits on it without overlap.
-    panel.face('9b9d9a', [(*p, TOP-.7) for p in inner])
-    for x, y, w, d, h in ((16, -27, 9, 5, .55), (6, -21, 4, 4, .4), (-23, 6, 5, 4, .4), (-1, 29, 5, 6, .5)):
-        panel.box('b7bcbd', x, y, w, d, TOP-.7, TOP-.7+h)
-        for k in range(3):
-            panel.box('707a7f', x-w/3+k*w/3, y, w/3-.5, d-.8, TOP-.7+h, TOP-.6+h)
+        panel.face('6c7072', [(*a, RIM), (*b, RIM), (*b, RIM+.18), (*a, RIM+.18)])
+        panel.face('a2a39e', [(*lip[i], RIM+.18), (*lip[j], RIM+.18), (*lip[j], TOP), (*lip[i], TOP)])
+        panel.face('6c7072', [(*a, RIM+.18), (*b, RIM+.18), (*lip[j], RIM+.18), (*lip[i], RIM+.18)])
+        panel.face('b9baae', [(*lip[i], TOP), (*lip[j], TOP), (*c, TOP-.12), (*d, TOP-.12)])
+        panel.face('6f716c', [(*c, TOP-.4), (*d, TOP-.4), (*d, TOP-.12), (*c, TOP-.12)])
+    deck = TOP-.4
+    panel.face('b1b2a5', [(*p, deck) for p in inner])
+    for a, b in JOINTS:
+        a, b = Vector(a), Vector(b)
+        v = (b-a).normalized()
+        v = Vector((-v.y, v.x))*.14
+        panel.face('85867d', [(*q, deck+.02) for q in (a-v, b-v, b+v, a+v)])
+    # Prism skylights. The bright slope looks southeast.
+    for x, y in SKYLIGHTS:
+        a, b, c = (x-1.7, y-1.7, deck), (x+2.2, y+.3, deck), (x-1.6, y+2.1, deck)
+        top = (x-1.2, y+1.2, deck+2.1)
+        panel.face('eceae2', [a, b, top])
+        panel.face('8d8f88', [b, c, top])
+        panel.face('8d8f88', [c, a, top])
 
 
 def pool():
-    x, y, w, d = POOL
-    solid(panel, '8e8f8c', rect(x, y, w, d), -1.2, .15)
-    a, b = rect(x, y, w-1.6, d-1.6), rect(x, y, w-1.9, d-1.9)
+    solid(panel, '8e8f8c', POOL, -1.2, .15)
+    a, b = inset(POOL, .8), inset(POOL, .95)
     solid(water, '36474c', b, .1, .17)
-    for i in range(4):
-        j = (i+1) % 4
+    n = len(POOL)
+    for i in range(n):
+        j = (i+1) % n
         panel.face('5d6263', [(*a[i], .155), (*a[j], .155), (*b[j], .155), (*b[i], .155)])
-    # Uplights around the feet.
+    # Rail on the promenade side, open where the walk starts.
+    for a, b in ((POOL[-1], (-10.8, -45.6)), ((-8.4, -50.8), POOL[0]), (POOL[-2], POOL[-1])):
+        a, b = Vector(a), Vector(b)
+        u = (b-a).normalized()
+        v = Vector((-u.y, u.x))
+        at = lambda s, t: tuple(a+u*s+v*t)
+        size = (b-a).length
+        for s in range(1, int(size)-1, 3):
+            solid(panel, '4a4e50', [at(s, .3), at(s+.07, .3), at(s+.07, .37), at(s, .37)], .15, 1.05)
+        for z in (.62, 1.05):
+            solid(panel, '55595b', [at(1, .3), at(size-1, .3), at(size-1, .37), at(1, .37)], z, z+.05, bottom=True)
+    # Small lights around the feet.
     for cx, cy, r in FEET:
-        for k in range(10 if r < 6 else 16):
-            t = 2*pi*k/(10 if r < 6 else 16)
-            glow.box('e6e0cd', cx+(r+1.5)*cos(t), cy+(r+1.5)*sin(t), .34, .34, .17, .27)
+        for k in range(8 if r < 6 else 12):
+            t = 2*pi*k/(8 if r < 6 else 12)
+            glow.box('e6e0cd', cx+(r+1.5)*cos(t), cy+(r+1.5)*sin(t), .3, .3, .17, .22)
+
+
+def walk(a, b, w):
+    """Low concrete walk with a raised kerb. Returns its local frame."""
+    a, b = Vector(a), Vector(b)
+    u = (b-a).normalized()
+    v = Vector((-u.y, u.x))
+    size = (b-a).length
+    at = lambda s, t: tuple(a+u*s+v*t)
+    solid(panel, 'b5ad9d', [at(0, -w), at(size, -w), at(size, w), at(0, w)], .1, .42)
+    for s in range(3, int(size), 3):
+        panel.face('918a7d', [(*at(s, -w), .43), (*at(s+.06, -w), .43), (*at(s+.06, w), .43), (*at(s, w), .43)])
+    return at, size
 
 
 def bridge():
-    """Level walk from the north kerb, below the shells, to the door."""
-    start, door = Vector((-32.6, 48.8)), Vector((7, -12.7))
-    u = (door-start).normalized()
-    v = Vector((-u.y, u.x))
-    length = (door-start).length
-    at = lambda s, t: tuple(start+u*s+v*t)
-    solid(panel, 'a59f94', [at(0, -2), at(length, -2), at(length, 2), at(0, 2)], .1, .24)
-    for s in range(1, int(length), 2):
-        panel.face('8b857b', [(*at(s, -1.9), .25), (*at(s+.06, -1.9), .25), (*at(s+.06, 1.9), .25), (*at(s, 1.9), .25)])
-    for side in (-1.92, 1.92):
-        for a, b in ((side-.03, side+.03),):
-            solid(panel, 'c9cdcd', [at(1, a), at(length-3, a), at(length-3, b), at(1, b)], 1.12, 1.18, bottom=True)
-            solid(water, '9fb4b8', [at(1, a+.02), at(length-3, a+.02), at(length-3, b-.02), at(1, b-.02)], .34, 1.08, bottom=True)
-        for k in range(int((length-4)/2.4)+1):
-            s = 1+k*2.4
-            solid(panel, '8c9698', [at(s, side-.05), at(s+.07, side-.05), at(s+.07, side+.05), at(s, side+.05)], .24, 1.12)
-            if k % 2:
-                w = side*.955
-                solid(glow, 'e2d9bd', [at(s, w-.04), at(s+.6, w-.04), at(s+.6, w+.04), at(s, w+.04)], .25, .33)
+    """Walk from the promenade, below the big bowl's rim, then to the door."""
+    corner, door = (-9, -9.5), (4.6, -17)
+    walk((-9.8, -50), corner, 1.5)
+    at, length = walk(corner, door, 1.5)
     # Glazed porch that grows out of the south bowl.
-    a, b, w = length-2.2, length+4.6, 3.6
+    a, b, w = length-2.2, length+4.6, 3
     plan = [at(a, -w), at(b, -w), at(b, w), at(a, w)]
-    solid(panel, '7d878b', [at(a-.9, -w-.35), at(b, -w-.35), at(b, w+.35), at(a-.9, w+.35)], 3.5, 3.95, bottom=True)
+    solid(panel, '7d8284', [at(a-.9, -w-.35), at(b, -w-.35), at(b, w+.35), at(a-.9, w+.35)], 3.3, 3.7, bottom=True)
     for i, edge in enumerate(Bay(plan[k], plan[(k+1) % 4]) for k in range(4)):
         if i == 1:
             continue
         n = max(1, round(edge.width/1.44))
         for k in range(n):
             x = edge.width*k/n
-            door_leaf = i == 3 and k in (2, 3)
-            edge.panel(water if door_leaf else (glow if k % 2 else water),
-                       'c9c2a8' if k % 2 and not door_leaf else '6d868d', x, edge.width/n, .24, 3.5)
-            edge.panel(panel, '4a5357', x-.05, .1, .24, 3.5, .06)
-        edge.panel(panel, '4a5357', 0, edge.width, 2.6, 2.7, .07)
-    solid(panel, '8e8f8c', plan, .1, .25)
+            leaf = i == 3 and k in (1, 2)
+            edge.panel(water if leaf else (glow if k % 2 else water),
+                       'c9c2a8' if k % 2 and not leaf else '6d868d', x, edge.width/n, .24, 3.3)
+            edge.panel(panel, '4a5357', x-.05, .1, .24, 3.3, .06)
+        edge.panel(panel, '4a5357', 0, edge.width, 2.5, 2.6, .07)
+    solid(panel, '8e8f8c', plan, .1, .43)
 
 
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = 'METRIC'
-    panel = Shell('Aluminium and concrete shell', .42, .2)
+    panel = Shell('Aluminium and concrete shell', .55, .1)
     water = Shell('Pool and glazing', .12, .2)
     glow = Shell('Bowl edge glow', .4, .1, (.72, .66, .5))
     shell()

@@ -1006,63 +1006,6 @@
         "통영 한산대첩광장": "Tongyeong Hansan Victory Square",
         "경남 통영시": "Tongyeong, Gyeongnam"
       }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "history-memorial-hall",
-      "hero": {
-        "id": "memorial-haenam-myeongnyang",
-        "name": "해남 우수영 명량대첩기념공원",
-        "gu": "전남 해남군",
-        "lat": 34.5736,
-        "lon": 126.30725,
-        "h": 18.2,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 2.06,
-      "meta": {
-        "id": "memorial-haenam-myeongnyang",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
-        "ry": 0.45,
-        "scale": 1.04,
-        "coll": [
-          [
-            -18.72,
-            18.72,
-            -11.44,
-            2.6,
-            16.12
-          ],
-          [
-            -2.91,
-            2.91,
-            8.32,
-            13,
-            18.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.5736,
-        126.30725,
-        28,
-        "기념공원 평화전망대 해남 우수영 명량대첩기념공원"
-      ],
-      "i18n": {
-        "해남 우수영 명량대첩기념공원": "Haenam Usuyeong Myeongnyang Victory Memorial Park",
-        "전남 해남군": "Haenam, Jeonnam"
-      }
     }
   ]
 }

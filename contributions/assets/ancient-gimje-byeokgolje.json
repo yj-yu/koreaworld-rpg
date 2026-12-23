@@ -1,0 +1,19 @@
+{
+  "id": "ancient-gimje-byeokgolje",
+  "kind": "landmark",
+  "name": "Gimje Byeokgolje Ancient Reservoir Dyke (김제 벽골제)",
+  "files": [
+    "models/heroes/ancient-gimje-byeokgolje.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.853382,
+    35.754488
+  ],
+  "notes": "Jangsaenggeo, one of the surviving sluices of Byeokgolje, Gimje. The Encyclopedia of Korean Culture gives pillars 5.5 m long set 4.2 m apart, with an inner groove about 20 cm wide and 12 cm deep for sliding boards, an outflow lined with large dressed blocks, a floor of large flat stones, and a dyke 4.3 m high at the north end and 3.3 m at the south end (https://encykorea.aks.ac.kr/Article/E0010447, https://encykorea.aks.ac.kr/Article/E0022816). The model shows a 49 m length of the dyke, which is about 3 km long. The full 5.5 m of the pillars is shown above the channel floor. Pillar thickness, bank profile, splay of the channel, coursing, the four lower boards, steps, rail, lamps and signs are estimated. The position within the park is approximate."
+}

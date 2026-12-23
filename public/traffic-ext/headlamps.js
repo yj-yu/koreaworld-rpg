@@ -101,6 +101,12 @@ const fragment = `
     gl_FragColor=vec4(vec3(.97,.98,1.)*uNight*fade*(.24*beam+.08*spill),0.);
   }`;
 
+// Read by the new renderer (src/webgpu/ports/water-glsl.js): the bright part of a lens moves by itself, a beam on the road does not.
+const lone = `
+  varying vec2 v;
+  varying vec4 tint;
+  void main(){ gl_FragColor=vec4(tint.w>0.&&dot(tint.rgb,vec3(1.))>.05&&dot(v,v)<1.5+tint.w*tint.w?1.:0.); }`;
+
 export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
   const cap = low ? 4 : 12, range2 = low ? 900 : 2500;
   const near = new Array(cap), dist = new Float32Array(cap);
@@ -116,7 +122,7 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
   const head = pair('aHead'), tail = pair('aTail'), uHeight = { value: 1 }, uTime = { value: 0 }, uHaze = { value: new T.Vector2(950, 11500) }, uFar = { value: new T.Vector3() };
   const mat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { uNight, uHeight, uTime, uHaze, uFar },
-    vertexShader: vertex, fragmentShader: fragment,
+    vertexShader: vertex, fragmentShader: fragment, userData: { lone },
   });
   const mesh = new T.InstancedMesh(geo, mat, count), pose = new T.Object3D();
   const size = new T.Vector2();

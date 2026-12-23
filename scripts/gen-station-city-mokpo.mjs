@@ -5,6 +5,7 @@
 // extended in 2004; the extension was added on the plaza side. Facade
 // materials, storey heights and bay widths are estimated.
 import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, curtainWall, finishModel, handrail, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+import { signText } from './lib/hangul-mesh.mjs';
 import { addBlob } from './lib/heritage-park-kit.mjs';
 
 const b = startModel(1913, [.62, .5, .33]), id = 'station-city-mokpo', G = 1.5;
@@ -75,14 +76,14 @@ for (const [side, dist] of [['left', -X0], ['right', X1]]) {
   bar(b, g, -V, V, 0, G + .5, -.02, .1, base); bar(b, g, -V, V, T1 - .9, T1 - .1, -.3, .5, white);
   for (const u of [-V + .12, V - .12]) bar(b, g, u - .14, u + .14, G + .5, T1 - .9, 0, .22, white);
 }
-// Entrance portal: a taller framed bay with a clock and a blank name panel.
+// Entrance portal: a taller framed bay with a clock and a name panel.
 const TP = G + 11.95, D = 1.9;
 for (const s of BOTH) { const p = s * PH; bar(b, f, p - .75, p + .75, 0, TP - 1.5, -4, D, white); bar(b, f, p - .78, p + .78, 0, G + .9, 0, D + .04, base);
   for (let y = G + 2.1; y < TP - 1.6; y += 1.2) panel(b, f, p - .75, p + .75, y, y + .025, D + .01, 0x8d918f); }
 bar(b, f, -PH - .75, PH + .75, TP - 1.5, TP, -4, D, white); bar(b, f, -PH - .95, PH + .95, TP, TP + .28, -4.2, D + .25, pale);
 addQuad(b, f(PH + .75, TP - 1.5, -4), f(-PH - .75, TP - 1.5, -4), f(-PH - .75, TP, -4), f(PH + .75, TP, -4), white);
 addQuad(b, f(-PH - .95, TP + .28, -4.2), f(PH + .95, TP + .28, -4.2), f(PH + .95, T1, -4.2), f(-PH - .95, T1, -4.2), shade(white, .8));
-bar(b, f, -4.7, 4.7, TP - 1.22, TP - .3, D, D + .16, blue); bar(b, f, -4.75, 4.75, TP - 1.34, TP - 1.24, D, D + .22, 0xffe6bd, GLOW);
+bar(b, f, -4.7, 4.7, TP - 1.22, TP - .3, D, D + .16, blue); signText(b, f, '목포역', 0, TP - 1.1, .7, { d: D + .19, bucket: GLOW, gap: .5 }); bar(b, f, -4.75, 4.75, TP - 1.34, TP - 1.24, D, D + .22, 0xffe6bd, GLOW);
 curtainWall(b, f, -PH + .75, PH - .75, G + 4.4, TP - 1.5, { cols: 8, rows: 4, glass, frame, lit: .35, d: .2, bar: .07, depth: .14 });
 bar(b, f, -PH + .7, PH - .7, G + 3.3, G + 4.4, .1, .55, white);
 curtainWall(b, f, -PH + .75, PH - .75, G + .12, G + 3.3, { cols: 8, rows: 1, glass, frame, lit: .8, d: .1, bar: .06, depth: .12 });

@@ -2,13 +2,18 @@
   "id": "peace-paju-imjingak",
   "kind": "landmark",
   "name": "Imjingak viewing building, Paju (임진각)",
-  "files": ["models/heroes/peace-paju-imjingak.glb"],
+  "files": [
+    "models/heroes/peace-paju-imjingak.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.740145, 37.889596],
-  "notes": "Original Blender model of the main Imjingak building. Frommer's describes a three-storey building (https://www.frommers.com/destinations/panmunjeom-and-the-dmz/attractions/imjingak). Position, ground plan and turn from the mapped outline (OpenStreetMap contributors via Overture Maps, ODbL). The building was not compared with photographs. Storey heights, windows, balcony slabs, open stair, roof deck with shade, canopies and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_peace_paju_imjingak.py with vertex-coloured finishes, no copied imagery or logos."
+  "origin": [
+    126.740145,
+    37.889596
+  ],
+  "notes": "Original Blender model of the main Imjingak building. Frommer's describes a three-storey building (https://www.frommers.com/destinations/panmunjeom-and-the-dmz/attractions/imjingak). Position and turn from the mapped outline (OpenStreetMap contributors via Overture Maps, ODbL). The satellite picture (Esri World Imagery, viewed only) gives the single flat beige roof with a rounded north end, the oval roof light, the white roof house, the glass roof light in the south, the edge rail and the long balcony on the west side. The rail and coin telescopes also show in a Korea Tourism Organization photo taken on the roof (tong.visitkorea.or.kr 2654232, viewed only). No photo of the walls was found, so storey heights, windows, balcony fronts, canopies and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_peace_paju_imjingak.py with vertex-coloured finishes, no copied imagery or logos."
 }

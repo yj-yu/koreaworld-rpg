@@ -1,0 +1,19 @@
+{
+  "id": "ferry-yeosu-coastal",
+  "kind": "landmark",
+  "name": "Yeosu Coastal Ferry Terminal (여수항 연안여객선터미널)",
+  "files": [
+    "models/heroes/ferry-yeosu-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.732586,
+    34.738487
+  ],
+  "notes": "Yeosu coastal passenger terminal at 17 Yeogaekseonteomineol-gil, a dedicated model that replaces the shared generic terminal. The Korea Tourism Organization data (https://www.ktriptips.com/kor/tourspot/2752379, https://info.koreacharts.com/tour/en/4247851/contents.html) date it to 1982, with indoor space for about 1,000 people, and give the address point. The plan of 27 by 51 m, the bearing and the 12 m height follow the building record next to that point in public/korea (OpenStreetMap / Overture, ODbL). No photograph could be opened, so the two-storey front with a colonnade, the tiled end blocks, roof lettering, barrel roof, escape stair, quay shelter, colours and bays are estimates in the manner of Korean port buildings of that period."
+}
