@@ -1,0 +1,19 @@
+{
+  "id": "cave-pyeongchang-baengnyong",
+  "kind": "landmark",
+  "name": "Pyeongchang Baengnyong Cave (평창 백룡동굴)",
+  "files": [
+    "models/heroes/cave-pyeongchang-baengnyong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.578499,
+    37.273266
+  ],
+  "notes": "Moved about 130 m downstream to the roofed gallery that hangs on the east bank cliff in the satellite picture (World Imagery, server.arcgisonline.com). The brown roofed gallery with panels, kink and raking struts and the passenger boat with a curved canopy follow the pictures on korean.visitkorea.or.kr. The river bank of the elevation model lies about 40 m west of the one in the satellite picture here, so the site is set on the modelled bank. The entrance 10 to 15 m over the water and the boat trip are from weekly.hankooki.com, the visitor centre at Munhui-gil 63 from ktriptips.com; the centre stands on its mapped 43 x 12 m plan. Estimated: which end of the gallery meets the cave mouth, the mouth, deck, stairs and cliff, and the facade of the centre."
+}

@@ -1,4 +1,4 @@
-"""Gangneung Station: round 2017 hall with a branch-pattern screen and a sunburst roof.
+"""Gangneung Station: round 2017 hall with a branch-pattern screen and a shallow cone roof.
 
 python3 scripts/blender/gen_hero_gangneung_ktx_station.py
 node scripts/regional-landmarks/gangwon/finish.mjs gangneung-ktx-station
@@ -361,30 +361,32 @@ def drum(k):
 
 
 def roof(k):
-    """The hall as a sun: 32 raised rays, stepped rings and a glazed centre."""
+    """Shallow blue-grey metal cone with fine seams and a raised round lantern."""
+    out, inner = 35.6, 12.8
     for i in range(32):
-        a, b = rim(i, 22, R + .46), rim(i + 1, 22, R + .46)
-        k.face([a, b, rim(i + 1, 22, 31), rim(i, 22, 31)], PEARL, (0, 1, 0))
-        k.face([rim(i, 21.4, 31), rim(i + 1, 21.4, 31), rim(i + 1, 22, 31), rim(i, 22, 31)], 'a9b0b2',
-               (-a[0], 0, -a[2]))
-        shades = ['9ba6ab', 'a6b0b3']
-        for r0, y0, r1, y1 in ((31, 21.4, 21, 21.9), (21, 21.9, 10, 22.35)):
-            k.face([rim(i, y0, r0), rim(i + 1, y0, r0), rim(i + 1, y1, r1), rim(i, y1, r1)],
-                   [tint(shades[i % 2], .93)] * 2 + [shades[i % 2]] * 2, (0, 1, 0), vary=.03)
-        k.beam(rim(i, 21.52, 30.6), rim(i, 22.42, 10.4 if i % 2 else 15.5), .3, .34, RIB)
-        if i % 4 == 1:
-            m = i + .5
-            c, d = rim(m, 21.62, 27), rim(m, 21.86, 22.2)
-            k.beam(c, d, 2.2, .24, '37506a')
-            k.beam((c[0], 21.76, c[2]), (d[0], 22, d[2]), .12, .24, PEARL)
-    k.lathe([(10.4, 22.2), (10.4, 22.75), (9.8, 22.75)], RIB, 32)
-    for i in range(24):
-        a, b = tau * i / 24, tau * (i + 1) / 24
-        p = [(9.8 * sin(t), 22.62, 9.8 * cos(t)) for t in (a, b)]
-        q = [(2 * sin(t), 23.1, 2 * cos(t)) for t in (a, b)]
-        k.face([p[0], p[1], q[1], q[0]], ['6f8ea3', '6f8ea3', '9fb8c6', '9fb8c6'], (0, 1, 0), i % 2 == 0)
-        k.beam((p[0][0], 22.7, p[0][2]), (q[0][0], 23.14, q[0][2]), .1, .08, PEARL, ends=False)
-    k.lathe([(2.1, 23), (2.1, 23.2), (0, 23.2)], PEARL, 16)
+        a, b = rim(i, 22, R + .3), rim(i + 1, 22, R + .3)
+        o = (a[0] + b[0], 0, a[2] + b[2])
+        c, d = rim(i, 22.25, out), rim(i + 1, 22.25, out)
+        k.face([a, b, d, c], 'a3abae', (0, -1, 0))
+        e, f = rim(i, 22.6, out), rim(i + 1, 22.6, out)
+        k.face([c, d, f, e], PEARL, o)
+        shades = ['8b9aa5', '94a3ad']
+        for r0, y0, r1, y1, t in ((out, 22.6, 24, 23.35, .95), (24, 23.35, inner, 24, 1)):
+            lo, hi = tint(shades[i % 2], t), tint(shades[i % 2], t + .05)
+            k.face([rim(i, y0, r0), rim(i + 1, y0, r0), rim(i + 1, y1, r1), rim(i, y1, r1)], [lo, lo, hi, hi], (0, 1, 0))
+        for q in (i, i + .5):
+            p0, p1 = rim(q - .012, 22.63, out - .1), rim(q + .012, 22.63, out - .1)
+            q1, q0 = rim(q + .03, 24.03, inner), rim(q - .03, 24.03, inner)
+            k.face([p0, p1, q1, q0], '7a8994', (0, 1, 0))
+        # Lantern: ring of glass, thin brim and its own cone.
+        g0, g1 = rim(i, 24, 12.2), rim(i + 1, 24, 12.2)
+        h0, h1 = rim(i, 25.7, 12.2), rim(i + 1, 25.7, 12.2)
+        k.face([g0, g1, h1, h0], ['5f7884', '5f7884', '9fb6bd', '9fb6bd'], (g0[0] + g1[0], 0, g0[2] + g1[2]), i % 3 != 1)
+        k.box(g0[0] - .07, g0[0] + .07, 24, 25.7, g0[2] - .07, g0[2] + .07, PEARL, 'bt')
+        k.face([rim(i, 25.7, inner), rim(i + 1, 25.7, inner), rim(i + 1, 26.05, inner), rim(i, 26.05, inner)], PEARL, (g0[0] + g1[0], 0, g0[2] + g1[2]))
+        k.face([rim(i, 26.05, inner), rim(i + 1, 26.05, inner), rim(i + 1, 26.9, 2.6), rim(i, 26.9, 2.6)], ['8b9aa5', '93a2ac'][i % 2], (0, 1, 0))
+        k.face([h0, h1, rim(i + 1, 25.7, inner), rim(i, 25.7, inner)], '9aa3a6', (0, -1, 0))
+    k.lathe([(2.6, 26.8), (2.6, 27.5), (0, 27.8)], '9fc0dc', 16, glow=True)
 
 
 def entrance(k):

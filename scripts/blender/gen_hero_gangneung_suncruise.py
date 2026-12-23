@@ -1,304 +1,295 @@
-"""Cliff-top hotel at Jeongdongjin in the shape of a cruise ship, 165 m long and 45 m high.
+"""Cliff-top hotel at Jeongdongjin in the shape of a cruise ship, about 155 m long.
 
 python3 scripts/blender/gen_hero_gangneung_suncruise.py
 node scripts/regional-landmarks/gangwon/finish.mjs gangneung-suncruise
 
-The bow points to +Z and +X is the port side. Deck count, windows and fittings are estimates.
+The bow points to +Z (north-east over the sea) and +X is the port side. The plan follows a
+satellite picture, decks and the round lounge follow photographs. Heights are estimates.
 """
 from math import cos, pi, sin, sqrt, tau
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_gangneung_ktx_station import Kit, mix, tint  # noqa: E402
+from gen_hero_gangneung_ktx_station import Kit, tint  # noqa: E402
 
-WHITE, SHADE, NAVY, TEAK, STEEL = 'eceeec', 'c3cacd', '27477a', 'a57f58', '8d999f'
-MAIN = 14.0     # hull top
-HALF = 10.4
+WHITE, SHADE, NAVY, GREEN, STEEL = 'eeefec', 'c3cacd', '262f58', '4c8f68', '8d999f'
+TOP, HALF, STERN = 14.2, 11.6, -78
+DARK, LIT = ['2c3f4a', '2c3f4a', '6d8a94', '6d8a94'], ['8d8a78', '8d8a78', 'bdb79d', 'bdb79d']
 
 
 def half(z, y):
-    """Half breadth of the hull. The stem rakes forward and the bow flares with height."""
-    u = max(0, min(1, y / MAIN))
-    tip = 71 + 11.5 * u ** 1.3
-    full = 30 + 4 * u
-    if z > full:
-        t = min(1, (z - full) / (tip - full))
-        return HALF * max(0, 1 - t ** (1.55 + .75 * u)) ** (1.12 - .3 * u)
-    if z < -62:
-        t = min(1, (-62 - z) / 20)
-        return HALF * (1 - (.22 + .16 * (1 - u)) * t * t)
+    """Half breadth of the hull: raked flaring bow, round stern."""
+    u = max(0, min(1, y / TOP))
+    tip = 57 + 19.5 * u ** 1.25
+    if z > 22:
+        t = min(1, (z - 22) / (tip - 22))
+        return HALF * (1 - t ** (1.7 + .8 * u))
+    if z < -60:
+        t = min(1, (-60 - z) / 18)
+        return HALF * (sqrt(max(0, 1 - t * t)) * .82 + .18)
     return HALF
 
 
 def zspan(u, y):
-    """Map u in 0..1 to z, so rows meet at the raked stem."""
-    v = max(0, min(1, y / MAIN))
-    return -81 - 1.2 * v + u * (152 + 1.2 * v + 11.5 * v ** 1.3)
+    v = max(0, min(1, y / TOP))
+    return STERN + u * (57 + 19.5 * v ** 1.25 - STERN)
 
 
 def hull(k):
-    rows = [(-1, 'b6bcbd'), (.8, 'c9cfd0'), (3.2, 'dfe3e2'), (3.9, NAVY), (4.5, 'e4e7e6'), (8, WHITE), (11.4, WHITE), (MAIN, 'f4f5f3'), (15.1, 'f6f7f5')]
-    us = [0, .04, .08, .13] + [.13 + .565 * i / 9 for i in range(1, 10)] + [.73, .765, .8, .835, .87, .9, .93, .955, .98, 1]
+    rows = [(-1, NAVY), (1.5, NAVY), (1.5, 'd5d9d8'), (7, 'e8eae7'), (12.7, 'f0f1ee'), (12.7, NAVY), (TOP, NAVY)]
+    us = [0, .02, .05, .085, .125] + [.125 + .53 * i / 4 for i in range(1, 5)] + [.7, .745, .79, .835, .88, .92, .96, .985, 1]
     for s in (1, -1):
         for (y0, c0), (y1, c1) in zip(rows, rows[1:]):
-            if y1 == 15.1:
-                c0 = 'dfe3e2'
-            for a, b in zip(us, us[1:]):
-                if y1 == 15.1 and b < .72:
-                    continue
-                p = [(zspan(a, y0), y0), (zspan(b, y0), y0), (zspan(b, y1), y1), (zspan(a, y1), y1)]
-                pts = [(s * half(z, y), y, z) for z, y in p]
-                band = NAVY if c0 == NAVY else None
-                k.face(pts, [band or c0, band or c0, band or c1, band or c1] if c1 != NAVY else [c0] * 4, (s, 0, .01))
-    # Transom, stern galleries and the inside of the bulwark.
-    for (y0, c0), (y1, c1) in zip(rows[:-1], rows[1:-1]):
-        z0, z1 = zspan(0, y0), zspan(0, y1)
-        a, b = half(z0, y0), half(z1, y1)
-        k.face([(a, y0, z0), (-a, y0, z0), (-b, y1, z1), (b, y1, z1)], NAVY if c0 == NAVY else c0, (0, 0, -1))
-    for s in (1, -1):
-        for a, b in zip(us, us[1:]):
-            if b < .72:
+            if y0 == y1:
                 continue
-            za, zb = zspan(a, 14.5), zspan(b, 14.5)
-            k.face([(s * (half(za, 14) - .25), MAIN, za - .1), (s * (half(zb, 14) - .25), MAIN, zb - .1),
-                    (s * (half(zb, 14) - .25), 15.1, zb - .1), (s * (half(za, 14) - .25), 15.1, za - .1)], SHADE, (-s, 0, 0))
-            k.beam((s * (half(za, 14) - .1), 15.16, za), (s * (half(zb, 14) - .1), 15.16, zb), .4, .14, TEAK, ends=False)
-    # Weather deck in strips.
-    zs = [zspan(u, MAIN) for u in us]
-    for a, b in zip(zs, zs[1:]):
-        w, v = half(a, MAIN), half(b, MAIN)
-        k.face([(-w, MAIN, a), (w, MAIN, a), (v, MAIN, b), (-v, MAIN, b)], 'a88a66' if b > 32 else 'aab0b0', (0, 1, 0), vary=.05)
-
-    # Three rows of cabin windows, real reveals on the lower public deck.
+            for a, b in zip(us, us[1:]):
+                P = [(zspan(a, y0), y0), (zspan(b, y0), y0), (zspan(b, y1), y1), (zspan(a, y1), y1)]
+                k.face([(s * half(z, y), y, z) for z, y in P], [c0, c0, c1, c1], (s, 0, .01))
+        for a, b in zip(us, us[1:]):
+            za, zb = zspan(a, TOP), zspan(b, TOP)
+            k.face([(0, TOP, za), (0, TOP, zb), (s * half(zb, TOP), TOP, zb), (s * half(za, TOP), TOP, za)], '9a8f82' if za > 36 else 'c6c8c2', (0, 1, 0))
+            k.beam((s * (half(za, TOP) + .02), TOP + .1, za), (s * (half(zb, TOP) + .02), TOP + .1, zb), .3, .24, 'f4f5f3', ends=False)
+    for (y0, c0), (y1, c1) in zip(rows, rows[1:]):
+        if y0 != y1:
+            a, b = half(STERN, y0), half(STERN, y1)
+            k.face([(a, y0, STERN), (-a, y0, STERN), (-b, y1, STERN), (b, y1, STERN)], c0, (0, 0, -1))
     for s in (1, -1):
-        for row, (y, h, w, pitch, start, end) in enumerate(((1.0, 1.9, 2.5, 3.9, -72, 36), (5.6, 1.35, 1.5, 2.95, -76, 52), (8.9, 1.35, 1.5, 2.95, -76, 56),
-                                                            (11.7, 1.2, 1.5, 2.95, -76, 60))):
-            n = int((end - start) / pitch)
+        # Recessed cabin balconies amidships in three storeys.
+        for y in (2, 5.6, 9.2):
+            n = 22
+            z0, z1 = -36, 26
+            p = (z1 - z0) / n
             for i in range(n):
-                z = start + i * pitch
-                p, q = half(z, y + h / 2), half(z + w, y + h / 2)
-                off = .07
-                fr = [(s * (p + off), y - .12, z - .12), (s * (q + off), y - .12, z + w + .12), (s * (q + off), y + h + .12, z + w + .12), (s * (p + off), y + h + .12, z - .12)]
-                gl = [(s * (p + off + .03), y, z), (s * (q + off + .03), y, z + w), (s * (q + off + .03), y + h, z + w), (s * (p + off + .03), y + h, z)]
-                k.face(fr, 'aeb8bc' if row else '8a969b', (s, 0, 0))
-                lit = k.rng.random() < (.85 if row == 0 else .42)
-                k.face(gl, ['27394a', '27394a', '5b7a90', '5b7a90'] if not lit else ['7d8b90', '7d8b90', 'a9b6b6', 'a9b6b6'], (s, 0, 0), lit)
-        # Rubbing strakes and the anchor pocket.
-        for y in (4.7, 8.15):
-            for a, b in zip(us[2:-3], us[3:-2]):
-                za, zb = zspan(a, y), zspan(b, y)
-                k.beam((s * (half(za, y) + .04), y, za), (s * (half(zb, y) + .04), y, zb), .16, .14, SHADE, ends=False)
-        z = 65.5
-        w = half(z, 9.4)
-        with k.at(s * w, z, s * (pi / 2 - .52), 0):
-            k.box(-.95, .95, 8.4, 10.3, -.4, .12, '3a4650', '')
-            k.box(-.12, .12, 8.5, 10.1, .12, .3, '20262b', '')
-            k.box(-.7, .7, 8.5, 8.75, .12, .32, '20262b', '')
-        for i in range(5):
-            z = -69 + i * 26
-            k.box(s * HALF - .06, s * HALF + .06, .2, 3, z - .06, z + .06, SHADE, 'b')
+                z = z0 + i * p
+                lit = k.rng.random() < .4
+                x = s * (HALF + .04)
+                k.face([(x, y, z + .3), (x, y, z + p - .3), (x, y + 2.7, z + p - .3), (x, y + 2.7, z + .3)], 'a9b2b4', (s, 0, 0))
+                x += s * .03
+                k.face([(x, y + .1, z + .55), (x, y + .1, z + p - .55), (x, y + 2.4, z + p - .55), (x, y + 2.4, z + .55)], LIT if lit else DARK, (s, 0, 0), lit)
+                k.face([(x + s * .25, y, z + .3), (x + s * .25, y, z + p - .3), (x + s * .25, y + 1, z + p - .3), (x + s * .25, y + 1, z + .3)], ['a9c3c8', 'a9c3c8', 'c4d7da', 'c4d7da'], (s, 0, 0))
+            k.box(min(s * HALF, s * (HALF + .4)), max(s * HALF, s * (HALF + .4)), y - .3, y, z0, z1, 'f4f5f3', 'ns')
+        for i in range(12):
+            z = -36 + i * 62 / 11
+            k.box(min(s * HALF, s * (HALF + .36)), max(s * HALF, s * (HALF + .36)), 1.8, 12.4, z - .14, z + .14, 'f4f5f3', 'bt')
+        # Small hung balconies at the stern, square windows and portholes toward the bow.
+        for y in (2.4, 5.8, 9.4):
+            for i in range(8):
+                z = -72 + i * 4.6
+                a, b = half(z, y), half(z + 1.7, y)
+                lit = (i * 3 + int(y)) % 5 < 2
+                k.face([(s * (a + .06), y, z), (s * (b + .06), y, z + 1.7), (s * (b + .06), y + 2.2, z + 1.7), (s * (a + .06), y + 2.2, z)], LIT if lit else DARK, (s, 0, 0), lit)
+                if y > 3:
+                    w = (a + b) / 2
+                    k.box(min(s * w, s * (w + .8)), max(s * w, s * (w + .8)), y - .25, y - .1, z - .3, z + 2, 'dfe3e2', '')
+                    k.box(min(s * (w + .72), s * (w + .8)), max(s * (w + .72), s * (w + .8)), y - .1, y + .85, z - .3, z + 2, 'b9c2c4', 'bns')
+            for i in range(9):
+                z = 27.5 + i * (3.4 if y > 3 else 2.7)
+                a, b = half(z, y), half(z + 1.5, y)
+                if a < 1:
+                    continue
+                k.face([(s * (a + .07), y + .3, z), (s * (b + .07), y + .3, z + 1.5), (s * (half(z + 1.5, y + 1.7) + .07), y + 1.7, z + 1.5), (s * (half(z, y + 1.7) + .07), y + 1.7, z)],
+                       LIT if i % 3 == 0 else DARK, (s, 0, 0), i % 3 == 0)
 
 
 def pedestal(k):
-    """Stone and concrete base. The ground falls about 35 m under the bow."""
-    zs = [-83, -60, -20, 10, 30, 44, 56, 66, 74]
-    deep = [-9, -9, -11, -14, -20, -26, -30, -33, -34]
+    """Stone and concrete base. The ground falls steeply under the bow."""
+    zs, deep = [-79, -60, -20, 10, 30, 42, 50, 57], [-9, -9, -9, -12, -20, -27, -31, -34]
     for s in (1, -1):
         for (a, da), (b, db) in zip(zip(zs, deep), zip(zs[1:], deep[1:])):
             wa, wb = half(a, 0) + .5, half(b, 0) + .5
-            n = 5
-            for j in range(n):
+            for j in range(4):
                 def at(z, w, d, t):
-                    y = -.95 + (d + .95) * t
-                    return s * (w + 5.5 * t + .5 * sin(z * 1.7 + 9 * t)), y, z + (3 * t if z > 60 else 0)
-                t, u = j / n, (j + 1) / n
+                    return s * (w + 5.5 * t + .5 * sin(z * 1.7 + 9 * t)), -.95 + (d + .95) * t, z + (4 * t if z > 50 else 0)
+                t, u = j / 4, (j + 1) / 4
                 k.face([at(a, wa, da, t), at(b, wb, db, t), at(b, wb, db, u), at(a, wa, da, u)],
-                       ['8f8a7f', '7e7a70', '99948a', '868075'][(j + int(a)) % 4], (s, .3, 0), vary=.08)
-        for a, b in zip(zs, zs[1:]):
-            wa, wb = half(a, 0), half(b, 0)
-            k.face([(s * (wa - .5), -.95, a), (s * (wb - .5), -.95, b), (s * (wb + 1.2), -.95, b), (s * (wa + 1.2), -.95, a)], 'a5a094', (0, 1, 0))
-    k.face([(-3, -.95, 74), (3, -.95, 74), (8.5, -34, 77), (-8.5, -34, 77)], '7e7a70', (0, 0, 1))
-    k.face([(-10, -.95, -83), (10, -.95, -83), (14, -9, -83), (-14, -9, -83)], '8f8a7f', (0, 0, -1))
+                       ['7d7b6a', '6f705f', '88836f', '74745f'][(j + int(a)) % 4], (s, .3, 0), vary=.08)
+            k.face([(s * (wa - .5), -.95, a), (s * (wb - .5), -.95, b), (s * (wb + .1), -.95, b), (s * (wa + .1), -.95, a)], 'a5a094', (0, 1, 0))
+    k.face([(-.6, -.95, 57), (.6, -.95, 57), (6, -34, 61), (-6, -34, 61)], '6f705f', (0, 0, 1))
 
 
-def cabins(k):
-    """Six balcony decks. Each is a slab, dividers, railing, door and room light."""
-    decks = [(14.0, -70, 40), (17.0, -67, 38.5), (20.0, -64, 36), (23.0, -60, 33), (26.0, -56, 30), (29.0, -50, 27)]
-    for level, (y, z0, z1) in enumerate(decks):
-        w = 9.3 - .12 * level
-        inner = w - 1.45
-        h = 3.0
-        n = round((z1 - z0 - 6) / 4.6)
-        a0, step = z0 + 3, (z1 - z0 - 6) / n
-        k.box(-w - .12, w + .12, y + h - .26, y + h, z0 - .5, z1 + .5, 'f3f4f2', '', top='b8bdba')
+def capsule(z0, z1, w, e0, e1, n=9):
+    """Deck plan with rounded ends: e0 aft and e1 forward are the lengths of the curves."""
+    out = []
+    for i in range(n + 1):
+        a = -pi / 2 + pi * i / n
+        out.append((w * sin(a), z1 - e1 + e1 * cos(a)))
+    for i in range(n + 1):
+        a = pi / 2 - pi * i / n
+        out.append((w * sin(a), z0 + e0 - e0 * cos(a)))
+    return out
+
+
+def ring(k, plan, y0, y1, color):
+    """Side faces only, with an outward normal taken from each edge."""
+    for a, b in zip(plan, plan[1:] + plan[:1]):
+        k.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], color, outward(*a, *b))
+
+
+def outward(ax, az, bx, bz):
+    # The plans run clockwise seen from above with +Z up the page.
+    return -(bz - az), 0, bx - ax
+
+
+DECKS = [(TOP, 4.0, -74, 50, 11.3), (18.2, 3, -69, 45, 11), (21.2, 3, -63.5, 41, 10.8), (24.2, 3, -57, 37.5, 10.6)]
+
+
+def decks(k):
+    for d, (y, h, z0, z1, w) in enumerate(DECKS):
+        wall = capsule(z0 + 2.6, z1 - 2, w - .3, 12, 11)
+        lip = capsule(z0, z1, w + .25, 14, 12)
+        ring(k, wall, y, y + h - .5, ['d7dbd9', 'e9ebe8'][d % 2])
+        # Broad white brim: sloping fascia, soffit and deck surface.
+        inner = capsule(z0 + 1.2, z1 - 1, w - .1, 13, 11.5)
+        for a, b, c, e in zip(lip, lip[1:] + lip[:1], inner, inner[1:] + inner[:1]):
+            o = outward(*a, *b)
+            k.face([(c[0], y + h - .55, c[1]), (e[0], y + h - .55, e[1]), (b[0], y + h - .1, b[1]), (a[0], y + h - .1, a[1])], 'bcc3c4', (o[0], -9, o[2]))
+            k.face([(a[0], y + h - .1, a[1]), (b[0], y + h - .1, b[1]), (b[0], y + h + .45, b[1]), (a[0], y + h + .45, a[1])], 'f6f7f4', o)
+        k.face([(x, y + h, z) for x, z in lip], 'cfd0ca' if d < 3 else GREEN, (0, 1, 0))
+        # Rounded end glazing.
+        for q, (a, b) in enumerate(zip(wall, wall[1:] + wall[:1])):
+            if abs(a[0] - b[0]) < .3 and abs(a[1] - b[1]) > 20 or q in (9,):
+                continue
+            o = outward(*a, *b)
+            m = sqrt(o[0] ** 2 + o[2] ** 2) or 1
+            f = [(p[0] + o[0] / m * .05, p[1] + o[2] / m * .05) for p in (a, b)]
+            f = [(f[0][0] + (f[1][0] - f[0][0]) * t, f[0][1] + (f[1][1] - f[0][1]) * t) for t in (.07, .93)]
+            lit = q % 3 == 0
+            k.face([(f[0][0], y + .4, f[0][1]), (f[1][0], y + .4, f[1][1]), (f[1][0], y + h - .8, f[1][1]), (f[0][0], y + h - .8, f[0][1])], LIT if lit else DARK, o, lit)
+        # Sides.
+        a0, a1 = z0 + 15, z1 - 13.5
         for s in (1, -1):
-            k.face([(s * inner, y, a0), (s * inner, y, z1 - 3), (s * inner, y + h - .26, z1 - 3), (s * inner, y + h - .26, a0)],
-                   ['9aa3a6', '9aa3a6', '7e888c', '7e888c'], (s, 0, 0))
-            k.face([(s * inner, y + .02, a0), (s * inner, y + .02, z1 - 3), (s * w, y + .02, z1 - 3), (s * w, y + .02, a0)], '8c8f8a', (0, 1, 0))
+            x = s * (w - .3)
+            if d == 0:
+                k.face([(s * (w + .1), y, a0), (s * (w + .1), y, a1), (s * (w + .1), y + h - .4, a1), (s * (w + .1), y + h - .4, a0)], WHITE, (s, 0, 0))
+                n = round((a1 - a0) / 1.95)
+                for i in range(n):
+                    z = a0 + (i + .5) * (a1 - a0) / n
+                    pts = []
+                    for sy, sg in ((1, 1), (-1, -1)):
+                        for t in (0, pi / 3, 2 * pi / 3, pi):
+                            pts.append((s * (w + .15), y + 1.85 + sy * (.85 + .45 * sin(t)), z + sg * .45 * cos(t)))
+                    k.face(pts, LIT[0] if i % 4 == 1 else '4d6872', (s, 0, 0), i % 4 == 1)
+                continue
+            n = round((a1 - a0) / 3.3)
+            p = (a1 - a0) / n
             for i in range(n + 1):
-                z = a0 + i * step
-                k.face([(s * inner, y, z - .07), (s * w, y, z - .07), (s * w, y + h - .26, z - .07), (s * inner, y + h - .26, z - .07)], 'd3d8d7', (0, 0, -1))
-                k.face([(s * inner, y, z + .07), (s * w, y, z + .07), (s * w, y + h - .26, z + .07), (s * inner, y + h - .26, z + .07)], 'dfe3e1', (0, 0, 1))
-                k.face([(s * w, y, z - .07), (s * w, y, z + .07), (s * w, y + h - .26, z + .07), (s * w, y + h - .26, z - .07)], WHITE, (s, 0, 0))
+                z = a0 + i * p
+                k.face([(x, y, z), (s * (w + .1), y, z), (s * w, y + h - .5, z), (x, y + h - .5, z)], 'dfe3e1')
+                k.face([(s * (w + .1), y, z - .22), (s * (w + .1), y, z + .22), (s * (w + .1), y + h - .5, z + .1), (s * (w + .1), y + h - .5, z - .1)], WHITE, (s, 0, 0))
                 if i == n:
                     break
-                lit = k.rng.random() < .45
-                d = z + .5
-                k.face([(s * (inner + .05), y + .06, d), (s * (inner + .05), y + .06, d + 2.7), (s * (inner + .05), y + 2.4, d + 2.7), (s * (inner + .05), y + 2.4, d)],
-                       ['86908f', '86908f', 'aeb6b2', 'aeb6b2'] if lit else ['2a3a47', '2a3a47', '516a7c', '516a7c'], (s, 0, 0), lit)
-                k.face([(s * (w + .02), y + .1, z + .07), (s * (w + .02), y + .1, z + step - .07), (s * (w + .02), y + .98, z + step - .07), (s * (w + .02), y + .98, z + .07)],
-                       ['7f9cac', '7f9cac', 'a9c0ca', 'a9c0ca'], (s, 0, 0))
-                k.beam((s * w, y + 1.04, z), (s * w, y + 1.04, z + step), .12, .09, 'f4f5f3', ends=False)
-            # Solid ends of each deck with portholes.
-            for a, b in ((z0, a0), (z1 - 3, z1)):
-                k.box(min(s * w, s * (w - 3)), max(s * w, s * (w - 3)), y, y + h - .26, a, b, WHITE, 'bt')
-                k.box(s * w - .05, s * w + .05, y + .9, y + 1.9, (a + b) / 2 - .6, (a + b) / 2 + .6, '3f5669', 'bt')
-        # Front and stern faces with raking glass.
-        for z, s in ((z1, 1), (z0, -1)):
-            k.face([(-w, y, z), (w, y, z), (w, y + h - .26, z), (-w, y + h - .26, z)], WHITE, (0, 0, s))
-            m = 8
-            for i in range(m):
-                a = -w + .5 + i * (2 * w - 1) / m
-                b = a + (2 * w - 1) / m - .3
-                k.face([(a, y + .75, z + s * .05), (b, y + .75, z + s * .05), (b, y + 2.35, z + s * .05), (a, y + 2.35, z + s * .05)],
-                       ['3b5263', '3b5263', '6f8ea1', '6f8ea1'], (0, 0, s), (i + level) % 3 == 0)
-        if level:
-            pz0, pz1 = decks[level - 1][1], decks[level - 1][2]
-            for a, b in ((z1 + .5, pz1 + .3), (pz0 - .3, z0 - .5)):
-                if b - a > .8:
-                    e = b if a > 0 else a
-                    k.rail([(-w, y, e), (w, y, e)], 'eef0ee', 1.05, 2.2, 3, .07)
-    return decks
+                lit = k.rng.random() < .4
+                xx = x + s * .04
+                k.face([(xx, y + .1, z + .4), (xx, y + .1, z + p - .4), (xx, y + 2.3, z + p - .4), (xx, y + 2.3, z + .4)], LIT if lit else DARK, (s, 0, 0), lit)
+                k.face([(s * (w + .05), y + .4, z + .2), (s * (w + .05), y + .4, z + p - .2), (s * (w + .05), y + 1.2, z + p - .2), (s * (w + .05), y + 1.2, z + .2)],
+                       ['a9c3c8', 'a9c3c8', 'c4d7da', 'c4d7da'], (s, 0, 0))
+        # Deck rails on the curved ends.
+        above = y + h + .45
+        for part in (lip[:10], lip[10:]):
+            for a, b in zip(part, part[1:]):
+                k.beam((a[0], above + .95, a[1]), (b[0], above + .95, b[1]), .07, .07, 'f4f5f3', ends=False)
+                k.box(a[0] - .03, a[0] + .03, above, above + .95, a[1] - .03, a[1] + .03, 'f4f5f3', 'bt')
 
 
-def bridge(k):
-    # Wheelhouse with wings and a continuous dark window band.
-    y, z = 32.0, 24
-    plan = [(-11.6, z - 4), (-11.6, z), (-8, z + 1.5), (-4, z + 3.6), (4, z + 3.6), (8, z + 1.5), (11.6, z), (11.6, z - 4)]
-    k.prism(plan, y, y + 3.1, WHITE, top='b8bdba', bottom=SHADE)
-    band = [(a * 1.006, b + .06) for a, b in plan]
-    for (ax, az), (bx, bz) in zip(band[1:-1], band[2:-1]):
-        m = max(2, round(sqrt((ax - bx) ** 2 + (az - bz) ** 2) / 1.5))
-        for i in range(m):
-            t, u = (i + .06) / m, (i + .94) / m
-            p, q = (ax + (bx - ax) * t, az + (bz - az) * t), (ax + (bx - ax) * u, az + (bz - az) * u)
-            k.face([(p[0], y + 1.2, p[1]), (q[0], y + 1.2, q[1]), (q[0], y + 2.6, q[1]), (p[0], y + 2.6, p[1])],
-                   ['20303d', '20303d', '4b667a', '4b667a'], (0, 0, 1), i % 2 == 0)
-    k.prism([(a * 1.03, b + .35 if b > z - 4 else b) for a, b in plan], y + 3.1, y + 3.35, 'f4f5f3', bottom=SHADE)
-    # Sun deck block behind it, pool and glazed wind screens.
-    k.box(-7.6, 7.6, 32, 35, -38, 20, WHITE, 'b', top='a88a66')
-    for s in (1, -1):
-        for i in range(17):
-            a = -36.5 + i * 3.3
-            k.box(s * 7.6 - .05, s * 7.6 + .05, 32.8, 34.3, a, a + 2.5, '5b7688', 'bt', glow=i % 3 == 0)
-        k.rail([(s * 7.5, 35, -24), (s * 7.5, 35, 20)], 'eef0ee', 1.15, 2.6, 3, .07)
-        k.rail([(s * 8.7, 32, -49), (s * 8.7, 32, 20)], 'eef0ee', 1.1, 3, 3, .07)
-    k.box(-4, 4, 35, 35.6, 2, 13, 'e4e4dc', 'b')
-    k.box(-3.4, 3.4, 35.6, 35.64, 2.6, 12.4, '4ba3bd', 'b')
-    for i in range(6):
-        for s in (1, -1):
-            k.box(s * 5.8 - .35, s * 5.8 + .35, 35.25, 35.38, 1.5 + i * 2.1, 3.1 + i * 2.1, 'dfe6ea', '')
-    # Radar mast.
-    k.prism([(-1.1, 17), (1.1, 17), (1.1, 19.4), (-1.1, 19.4)], 35, 37.4, WHITE)
-    for s in (1, -1):
-        k.beam((s * 1.0, 37.3, 18.2), (s * .35, 43.6, 17.3), .3, .4, 'e2e6e5')
-    for y, w in ((39.2, 2.6), (41.2, 2), (43.2, 1.4)):
-        k.box(-w, w, y, y + .16, 17.4, 18.2, 'e2e6e5', '')
-        k.box(-w * .8, w * .8, y + .4, y + .62, 18, 18.25, 'cfd5d6', '')
-    k.beam((0, 43.3, 17.6), (0, 45.5, 17.6), .1, .1, STEEL)
-    k.lathe([(0, 37.4), (.8, 37.6), (1, 38.3), (.8, 39), (0, 39.2)], 'f2f3f1', 10, 0, 20.6)
-
-
-def funnel(k):
-    """Raked funnel with the revolving sky lounge wrapped around it."""
-    zc = -30
-    def sec(y, w, l, shift):
-        return [(w * cos(a) * (1 if abs(cos(a)) < .6 else .95), y, zc + shift + l * sin(a)) for a in [tau * i / 16 for i in range(16)]]
-    prof = [(35, 3.6, 7.6, 0), (37.2, 3.4, 7.2, -.6), (41.6, 3.1, 6.2, -1.9), (42.2, 3.1, 6.1, -2.1), (43.2, 3.0, 5.9, -2.4), (44.6, 2.8, 5.5, -2.8)]
-    cols = [WHITE, WHITE, WHITE, NAVY, NAVY]
-    for p, q, c in zip(prof, prof[1:], cols):
-        a, b = sec(*p), sec(*q)
-        for i in range(16):
-            j = (i + 1) % 16
-            k.face([a[i], a[j], b[j], b[i]], c, (a[i][0] + a[j][0], 0, a[i][2] + a[j][2] - 2 * zc - 2 * p[3]))
-    k.face(sec(44.55, 2.7, 5.3, -2.8), '2b3136', (0, 1, 0))
-    for z in (-36, -33.5, -31):
-        k.post(0, z, .55, 44.4, 45, '3a4146', 8)
-    # Lounge: soffit cone, tilted glass ring, roof brim.
-    n = 32
-    zc2 = zc - 1
-    k.lathe([(4.2, 36.4), (8.3, 38.1), (8.5, 38.5)], 'd5dada', n, 0, zc2)
+def disc(k, z, y, r, n=28):
+    """Round glazed lounge: shallow bowl, leaning glass, thick brim."""
+    k.lathe([(r * .38, y), (r * .8, y + 1.6), (r * .93, y + 3.1), (r * .95, y + 4)], WHITE, n, 0, z)
+    k.lathe([(r * .38, y + .02), (r * .8, y + 1.55)], 'c9cfcf', n, 0, z)
     for i in range(n):
         a, b = tau * (i + .04) / n, tau * (i + .96) / n
-        k.face([(8.35 * sin(a), 38.5, zc2 + 8.35 * cos(a)), (8.35 * sin(b), 38.5, zc2 + 8.35 * cos(b)),
-                (8.85 * sin(b), 40.6, zc2 + 8.85 * cos(b)), (8.85 * sin(a), 40.6, zc2 + 8.85 * cos(a))],
-               ['4a6376', '4a6376', '88a5b4', '88a5b4'], glow=i % 4 != 1)
-    k.lathe([(8.2, 38.5), (8.7, 40.6)], 'e6e9e7', n, 0, zc2)
-    k.lathe([(8.7, 40.6), (9.5, 40.75), (9.5, 41.05), (3, 41.7)], 'f4f5f3', n, 0, zc2)
-    for i in range(8):
-        a = tau * i / 8 + .2
-        k.beam((3.4 * sin(a), 35.1, zc2 + 5 * cos(a)), (7.4 * sin(a), 37.9, zc2 + 7.4 * cos(a)), .25, .3, SHADE)
+        k.face([(r * .93 * sin(a), y + 4, z + r * .93 * cos(a)), (r * .93 * sin(b), y + 4, z + r * .93 * cos(b)),
+                (r * .985 * sin(b), y + 6.1, z + r * .985 * cos(b)), (r * .985 * sin(a), y + 6.1, z + r * .985 * cos(a))],
+               ['4a5f66', '4a5f66', '8ba4a8', '8ba4a8'], glow=i % 3 != 1)
+    k.lathe([(r * .92, y + 4), (r * .97, y + 6.1)], 'e6e9e7', n, 0, z)
+    k.lathe([(r * .97, y + 6.1), (r, y + 6.2), (r, y + 7.5), (r * .94, y + 7.7)], 'f6f7f4', n, 0, z)
+    k.lathe([(r * .94, y + 7.7), (r * .42, y + 8.1), (r * .36, y + 9.2), (0, y + 9.2)], '8c9a74', n, 0, z)
 
 
-def fittings(k):
-    # Boats under davits along the promenade.
+def topside(k):
+    y = 27.2
+    # Bridge deck forward: raised block with a dark window band and the green terrace.
+    k.prism(capsule(4, 34, 9.6, 1, 9), y, y + 3.2, WHITE, top=GREEN)
+    band = capsule(5, 34.15, 9.7, 1, 9)
+    for a, b in zip(band[:10], band[1:10]):
+        k.face([(a[0], y + 1.1, a[1]), (b[0], y + 1.1, b[1]), (b[0], y + 2.5, b[1]), (a[0], y + 2.5, a[1])], DARK, outward(*a, *b), True)
     for s in (1, -1):
-        for i in range(6):
-            z, x, y = -48 + i * 13.5, s * 11.1, 15.6
-            prof = [(-3.6, .1), (-2.9, .85), (-1.2, 1.12), (1.2, 1.12), (2.9, .85), (3.6, .1)]
-            for (a, r), (b, q) in zip(prof, prof[1:]):
-                for t0, t1, c in ((-pi / 2, -pi / 6, 'e0e3e0'), (-pi / 6, pi / 6, 'e9ebe8'), (pi / 6, pi / 2, 'd9692c'), (pi / 2, 5 * pi / 6, 'd9692c'),
-                                  (5 * pi / 6, 7 * pi / 6, 'e9ebe8'), (7 * pi / 6, 3 * pi / 2, 'e0e3e0')):
-                    pts = [(x + r * cos(t0), y + r * sin(t0), z + a), (x + r * cos(t1), y + r * sin(t1), z + a),
-                           (x + q * cos(t1), y + q * sin(t1), z + b), (x + q * cos(t0), y + q * sin(t0), z + b)]
-                    k.face(pts, c, (cos((t0 + t1) / 2), sin((t0 + t1) / 2), 0))
-            for dz in (-2.2, 2.2):
-                k.beam((s * 9.3, 17.5, z + dz), (x, 17.7, z + dz), .2, .26, STEEL)
-                k.beam((x, 17.7, z + dz), (x, 16.6, z + dz), .08, .08, STEEL)
-    # Bow deck: garden beds, winches, flagstaff and bow rail.
-    k.lathe([(4.6, 14.04), (4.6, 14.2), (0, 14.2)], '557a42', 24, 0, 51)
-    k.lathe([(4.9, 14.02), (4.9, 14.3), (4.6, 14.3), (4.6, 14.1)], 'd9d5ca', 24, 0, 51)
+        for i in range(7):
+            k.box(s * 9.6 - .05, s * 9.6 + .05, y + .8, y + 2.4, 6 + i * 2.7, 8.2 + i * 2.7, '4d6872', 'bt', glow=i % 2 == 0)
+    k.rail([(-9, y + 3.2, 6), (-9, y + 3.2, 25), (-5, y + 3.2, 32.5), (5, y + 3.2, 32.5), (9, y + 3.2, 25), (9, y + 3.2, 6)], 'f4f5f3', 1, 3.2, 2, .07)
+    k.box(-2.4, 2.4, y + 3.2, y + 5.6, 15, 20, 'e9ebe8', 'b')
+    k.box(-6, -3.4, y + 3.2, y + 5, 14.4, 18.4, 'd9b98a', 'b')
+    # Leaning mast.
+    for s in (1, -1):
+        k.beam((s * 1.6, y + 5.4, 19), (s * .4, y + 16.5, 11.5), .5, .8, 'e8ebe9')
+    for t, w in ((.35, 2.6), (.6, 3.2), (.85, 2.2)):
+        yy, z = y + 5.4 + 11.1 * t, 19 - 7.5 * t
+        k.box(-w, w, yy, yy + .25, z - .4, z + .4, 'dde2e1', '')
+    k.beam((0, y + 16.3, 11.6), (0, y + 19, 10), .14, .14, STEEL)
+    # Stem of the tall lounge with navy lines and a stair window toward the sides.
+    k.prism([(-5.6, -11), (5.6, -11), (5.6, 5), (-5.6, 5)], y, 34.4, WHITE)
+    k.box(-9, 9, y, y + 3.1, -18, 3, 'e9ebe8', 'b', top='c9cbc6')
+    for s in (1, -1):
+        for yy in (30.9, 32.3, 33.5):
+            k.box(s * 5.6 - .06, s * 5.6 + .06, yy, yy + .45, -9.5, 2.5, NAVY, 'bt')
+        k.box(s * 5.6 - .1, s * 5.6 + .1, 30.6, 34, -6, -.6, '5d7f8c', 'bt', glow=True)
+        for j in range(4):
+            k.box(s * 5.6 - .14, s * 5.6 + .14, 30.6, 34, -6 + j * 1.75, -5.86 + j * 1.75, WHITE, 'bt')
+        for i in range(5):
+            k.box(s * 9 - .05, s * 9 + .05, y + .7, y + 2.5, -17 + i * 3.9, -14.2 + i * 3.9, '4d6872', 'bt', glow=i % 2 == 0)
+    disc(k, -2.6, 34, 12.6)
+    # Wing plate, mast and pipe above the brim.
+    k.box(-1, 1, 43.1, 45.4, -4.8, -2.4, WHITE, 'b')
+    k.box(-6.5, 6.5, 45.4, 45.75, -5, -1.6, 'f4f5f3', '')
+    k.lathe([(.55, 43), (.55, 47.2), (0, 47.2)], STEEL, 8, 2.4, -1)
+    k.beam((0, 45.7, -3), (0, 49, -3), .16, .16, 'e8ebe9')
+    # Lower green helideck-like disc over the aft terraces.
+    k.lathe([(6.4, y), (6.4, y + 2.6)], 'dfe3e1', 20, 0, -37.9)
+    k.lathe([(6.5, y + 2.4), (10.8, y + 2.9), (11, y + 3.1), (11, y + 3.7), (10.6, y + 3.7)], 'f4f5f3', 28, 0, -37.9)
+    k.lathe([(10.6, y + 3.7), (0, y + 3.72)], '3f9a68', 28, 0, -37.9)
+    for i in range(20):
+        a = tau * i / 20
+        k.box(6.45 * sin(a) - .5, 6.45 * sin(a) + .5, y + .6, y + 2.2, -37.9 + 6.45 * cos(a) - .5, -37.9 + 6.45 * cos(a) + .5, '5d7f8c', 'bt', glow=i % 3 == 0)
+    k.box(-4.5, 4.5, y + 3.7, y + 5.7, -42, -35, 'e9ebe8', 'b')
+    k.box(-2.5, 3.5, y + 5.7, y + 6.6, -40.5, -37, 'd3d8d7', 'b')
+    k.rail([(8.9 * sin(tau * i / 14), y + 3.7, -37.9 + 8.9 * cos(tau * i / 14)) for i in range(15)], 'f4f5f3', 1, 4, 2, .07)
+
+
+def bow(k):
+    """Pool terrace: a long slab carries the pool out over the stem."""
+    k.box(-4.9, 4.9, TOP - .7, TOP + .3, 57, 78, 'e9ebe8', '', top='d9dcd8')
+    k.box(-3.6, 3.6, TOP + .3, TOP + .34, 59, 76.4, '3fa3cf', 'b')
+    for x0, x1, z0, z1 in ((-4.9, -3.7, 57, 78), (3.7, 4.9, 57, 78), (-3.7, 3.7, 76.5, 78)):
+        k.box(x0, x1, TOP + .3, TOP + .75, z0, z1, 'f6f7f4', 'b')
     for i in range(6):
-        a = tau * i / 6
-        k.lathe([(0, 14.2), (.55, 14.4), (.5, 14.9), (0, 15.2)], '3f6334', 7, 3.3 * sin(a), 51 + 3.3 * cos(a))
+        for s in (1, -1):
+            k.box(s * 4.3 - .12, s * 4.3 + .12, TOP + .75, TOP + .95, 60 + i * 2.8, 60.24 + i * 2.8, 'fff0cf', 'b', glow=True)
+    for x, z in ((-6, 53.5), (6.2, 51.5), (4.5, 55)):
+        k.lathe([(1.9, TOP), (1.9, TOP + .5), (1.5, TOP + .5), (1.5, TOP + .3), (0, TOP + .3)], 'e3e6e4', 12, x, z)
     for s in (1, -1):
-        k.lathe([(.5, 14), (.5, 14.8), (.75, 14.85), (.75, 15), (0, 15)], '5d686e', 10, s * 2.2, 63)
-        k.box(s * 5.6 - .9, s * 5.6 + .9, 14, 14.45, 42, 46.5, 'dcd8cd', 'b')
-        k.box(s * 5.6 - .75, s * 5.6 + .75, 14.45, 14.75, 42.2, 46.3, '4d7040', 'b')
-    k.beam((0, 14, 77), (0, 19.5, 78.6), .14, .14, 'e9ebe8')
-    k.post(0, 71, .5, 14, 15.3, 'e3e6e3', 8)
-    # String lights from the bow staff to the mast, seen after dark.
-    pts = [(0, 19.4 + (45 - 19.4) * t - 4.6 * sin(pi * t), 78.4 - 60.8 * t) for t in [i / 26 for i in range(27)]]
-    for a, b in zip(pts, pts[1:]):
-        k.beam(a, b, .05, .05, '6f787c', ends=False)
-        k.box(b[0] - .1, b[0] + .1, b[1] - .25, b[1] - .05, b[2] - .1, b[2] + .1, 'fff0cf', '', glow=True)
-    # Stern terrace.
-    k.rail([(-8.6, 14, -71), (-7.8, 14, -80.5), (7.8, 14, -80.5), (8.6, 14, -71)], 'eef0ee', 1.1, 2, 3, .07)
-    for x in (-4.5, 0, 4.5):
-        k.post(x, -76, .05, 14, 16.4, STEEL, 6, False)
-        k.lathe([(1.7, 16.1), (0, 16.9)], ['d8dfe2', '3f6b93', 'd8dfe2'][round(x / 4.5) + 1], 8, x, -76)
-        k.lathe([(0, 14.75), (.7, 14.75), (.7, 14.82), (0, 14.82)], 'e8e8e2', 8, x, -76)
+        for i in range(5):
+            k.box(s * 5.6 - .35, s * 5.6 + .35, TOP + .2, TOP + .5, 41 + i * 2, 42.6 + i * 2, 'dcd6c6', 'b')
+        k.rail([(s * (half(z, TOP) - .1), TOP + .2, z) for z in (40, 48, 56)], 'f4f5f3', 1, 4, 2, .07)
+        # Slender flood light arms reach out from the rail.
+        for z in (18, 52):
+            a = half(z, TOP)
+            k.beam((s * a, TOP - .2, z), (s * (a + 13), TOP + .4, z), .22, .22, 'e3e6e4')
 
 
-def lobby(k):
-    """Arrival hall on the starboard side, with a porte cochere at plaza level."""
-    k.prism([(-10, -18), (-23, -12), (-25, -2), (-23, 8), (-10, 13)], -6, 5.2, 'dfe2df', top='a9aeac', foot='a59f94')
-    face = [(-23.03, -12), (-25.05, -2), (-23.03, 8)]
-    for (ax, az), (bx, bz) in zip(face, face[1:]):
-        for i in range(6):
-            t, u = (i + .05) / 6, (i + .95) / 6
-            p, q = (ax + (bx - ax) * t, az + (bz - az) * t), (ax + (bx - ax) * u, az + (bz - az) * u)
-            k.face([(p[0] - .06, .5, p[1]), (q[0] - .06, .5, q[1]), (q[0] - .06, 3.6, q[1]), (p[0] - .06, 3.6, p[1])],
-                   ['4b6170', '4b6170', '8fa9b4', '8fa9b4'], (-1, 0, 0), i % 3 != 2)
-            k.beam((p[0] - .1, .3, p[1]), (p[0] - .1, 3.9, p[1]), .1, .1, 'f0f2f0', ends=False)
-    k.prism([(-24.4, -9), (-31.5, -8), (-33, -2), (-31.5, 4), (-24.4, 5)], 4.1, 4.6, 'f1f3f1', bottom='c9cecc')
-    for z in (-7, 3):
-        k.post(-31, z, .28, -6, 4.1, 'e8eae8', 10, False)
-        k.lathe([(.5, 0), (.5, .35), (.28, .5)], '8f9a9e', 10, -31, z)
-    for z in (-5, -2, 1):
-        k.box(-29, -28, 4.05, 4.1, z - .3, z + .3, 'fff0cf', 't', glow=True)
-    k.box(-32, -24, -6, .12, -9, 5, 'a39c90', 'b', vary=.03)
+def gangway(k):
+    """Covered bridge over the pond from the garden, landing amidships on the starboard side."""
+    z = -10
+    k.prism([(-11.4, z - 6), (-11.4, z + 6), (-27, z + 1.8), (-27, z - 1.8)], 3.2, 3.8, 'f4f5f3', bottom='c3cacd')
+    k.prism([(-11.6, z - 3.6), (-11.6, z + 3.6), (-18, z + 2.4), (-18, z - 2.4)], -.3, 3.2, WHITE, top='')
+    for s in (1, -1):
+        k.face([(-11.7, .3, z + s * 3.63), (-17.9, .3, z + s * 2.45), (-17.9, 2.8, z + s * 2.45), (-11.7, 2.8, z + s * 3.63)], LIT, (0, 0, s), True)
+        k.rail([(-18, .2, z + s * 1.9), (-46, .2, z + s * 1.9)], 'e3e6e4', 1.05, 4, 2, .07)
+        for x in (-22, -26.6):
+            k.post(x, z + s * 1.6, .16, .1, 3.2, 'e3e6e4', 6, False)
+        for x in (-24, -34, -44):
+            k.box(x - .5, x + .5, -9, -.3, z + s * 1.2 - .4, z + s * 1.2 + .4, '8f8a7f', 'bt')
+    k.box(-46, -11, -.3, .2, z - 2, z + 2, 'cfcac0', '', top='bdb6aa')
+    k.face([(-18.05, .2, z - 1.6), (-18.05, .2, z + 1.6), (-18.05, 2.8, z + 1.6), (-18.05, 2.8, z - 1.6)], ['7d8b90', '7d8b90', 'b9c6c6', 'b9c6c6'], (-1, 0, 0), True)
 
 
 if __name__ == '__main__':
@@ -307,9 +298,8 @@ if __name__ == '__main__':
     with kit.at(0, 0, 0, 14.2):
         hull(kit)
         pedestal(kit)
-        cabins(kit)
-        bridge(kit)
-        funnel(kit)
-        fittings(kit)
-        lobby(kit)
+        decks(kit)
+        topside(kit)
+        bow(kit)
+        gangway(kit)
     kit.save('gangneung-suncruise')

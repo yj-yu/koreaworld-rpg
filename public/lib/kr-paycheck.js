@@ -93,7 +93,16 @@ export const NP_AVG_MAN = 70;
 //   47.0%, 101만 8천 원. 65세 이상 등록 취업자는 82만 7천 원이고, 비율은 취업자 값이 없어 65세 이상 전체 91.2% 를 씀(추정). 149회차
 export const WORK_PEN = [[65, .912, 827000], [60, .47, 1018000]];
 /** 일하는 사람이 월급과 따로 받는 연금(원/월), 없으면 0. u: 사람마다 고정된 0 ~ 1 수 */
-export const workPension = (age, u) => { const r = WORK_PEN.find(p => +age >= p[0]); return r && u < r[1] ? r[2] : 0; };
+export const workPension = (age, u) => { const r = WORK_PEN.find(p => +age >= p[0]); return !r || u >= r[1] ? 0 : r[0] < 65 ? r[2] : oldPension(u / r[1], r[2]); };
+// 65세 이상이 받는 연금은 고르지 않다: 2024년 연금통계 금액 구간 [누적 비율, 아래, 위(만 원)]. 25만 원 미만 3.6, 25 ~ 50 46.7, 50 ~ 100 33.8, 100 ~ 200 9.5,
+//   200만 원 이상 6.3%. 평균 73.7만, 중앙값 49.7만 원. 구간 안은 고르게, 맨 위 구간의 끝은 평균이 맞는 312만 원으로 둠(추정). 150회차
+export const OLD_PEN = [[.036, 5, 25], [.503, 25, 50], [.841, 50, 100], [.936, 100, 200], [1, 200, 312]];
+export const OLD_PEN_MEAN = 737000, OLD_PEN_IDLE = 694000, OLD_PEN_NONE = .088; // 전체 평균, 일하지 않는 사람의 평균(원), 받지 않는 비율
+/** 받는 사람 가운데 u(0 ~ 1) 자리의 연금(원/월). mean: 이 집단의 평균에 맞춰 모든 금액을 같은 비로 늘이고 줄임 (추정) */
+export const oldPension = (u, mean = OLD_PEN_MEAN) => {
+  const i = Math.max(0, OLD_PEN.findIndex(r => u < r[0])), [hi, a, b] = OLD_PEN[i], lo = i ? OLD_PEN[i - 1][0] : 0;
+  return Math.round((a + (b - a) * Math.min(1, Math.max(0, (u - lo) / (hi - lo)))) * mean / OLD_PEN_MEAN * 10) * 1000;
+};
 // 시도별 임금(고용노동부 2026년 4월 시도별 임금, 근로시간 조사, 2026-09-30 발표: 상용근로자 1인당 월 임금총액, 천 원, 특별급여 포함).
 //   연령대 평균 임금(god/body.js PAY, 전국)에 이 시도 값 / 전국 값을 곱한다. 연령과 지역 차이가 서로 겹치지 않는다고 본 단순화(추정).
 //   키는 lib/kr-life-economy.js REGIONS id(강남권은 서울 값). 광주, 전남은 2026-07 통합 전 4월 값을 따로 씀

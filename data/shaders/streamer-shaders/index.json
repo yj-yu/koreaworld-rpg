@@ -750,7 +750,7 @@
   "hk": [
    ["glass","seoul-parallax-glass-v4-t45",0,"Px","begin_vertex","px",1],
    ["wall","r01-wall-detail-v7-t45",1,"r01v","","wall",1],
-   ["shop","shop-rooms-v5-t62",2,"Sh","","shop",1],
+   ["shop","shop-rooms-v6-t62",2,"Sh","","shop",1],
    ["road","push10-road-detail-v3",3,"r01v","rd","road",0]
   ],
   "hk2": ["seoul-foliage-cards-v1","seoul-station-plaza"],

@@ -6,6 +6,7 @@ import { censusTie } from './citizen-ties.js';
 import { planOutings } from './daily-life.js';
 import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
+import { streetWage, shopIncome } from '../lib/kr-wage.js';
 // 시민 일과에 학교 방학 달력 (day = 올해 day-of-year, 아래 prep): 방학인 날 학생과 아이는 등교하지 않는다
 setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day), uni));
 // 가게 쉬는 날에 쓰는 요일 (citizen-sim.js shopOff). 요일을 고정한 점검(__game.weekday)에서는 그 요일을 쓴다
@@ -361,13 +362,15 @@ export function create(capBuf, o = {}) {
   // 자영업은 가게 업종(구별 점포 수)에서, 월급은 업종 평균 × 구 보정(추정). 아직 못 읽었으면 역할 이름만 쓴다.
   let EB = null; o.econ !== false && typeof fetch !== 'undefined' && fetch(new URL('../data/economy/base.json', import.meta.url)).then(r => r.json()).then(b => { EB = b; }, () => {});
   const TAIL = { [ROLE.WORKER]: ' 직장인', [ROLE.SHOPKEEPER]: ' 가게 사장', [ROLE.NIGHT]: ' 야간 근무자' };
-  function industry(ro, wd, r) {
+  const gauss = r => Math.sqrt(-2 * Math.log(((mix(r, 151) >>> 0) + 1) / 4294967297)) * Math.cos((mix(r, 152) >>> 0) / 4294967296 * 2 * Math.PI);
+  function industry(ro, wd, r, age, fem) {
     const B = P.region ? KR?.nat : o.econBase || EB; if (!B || !wd || !TAIL[ro]) return null;
     const g = B.guNames.indexOf(P.region ? wd.prov : wd.gu); if (g < 0) return null;
     const S = B.sectors.length, w = B.sectors.map((_, s) => (ro === ROLE.SHOPKEEPER ? (B.shopSector[s] ? B.O0[g * S + s] : 0) : B.E0[g * S + s]));
     let t = 0; for (const x of w) t += x; if (!(t > 0)) return null;
     let u = ((r >>> 7) % 10007) / 10007 * t, s = 0; while (s < S - 1 && (u -= w[s]) >= 0) s++;
-    return { short: B.short[s], job: B.short[s] + TAIL[ro], wage: Math.round(B.w0[s] / 12 * (B.guWage[g] || 1) / 1e5) * 10 };
+    const mean = B.w0[s] / 12 * (B.guWage[g] || 1) / 1e4;
+    return { short: B.short[s], job: B.short[s] + TAIL[ro], wage: ro === ROLE.SHOPKEEPER ? shopIncome(mean, gauss(r)) : streetWage(mean, age, fem, gauss(r)) };
   }
 
   /**
@@ -415,13 +418,13 @@ export function create(capBuf, o = {}) {
     const id = i * 64 + k, ro = P.role[i], I0 = ident(id, ro, pool), { age, sx, sex, hsz } = I0, home = P.home[i], work = P.work[i];
     const hd = dongOf(home), pk = age >= 19 && hd && personaFor(P.region ? `${hd.gu}-${hd.name}` : `서울-${hd.gu}`, sx, age, I0.r), name = pk ? pk.name : I0.name, v = pk ? { ...I0.v, ...pk.v } : I0.v, wd = work !== NO_CHUNK && dongOf(work), [hla, hlo] = chunkLL(home), [wla, wlo] = work !== NO_CHUNK ? chunkLL(work) : [hla, hlo];
     const kp = !pk ? koOf(P.region ? (hd?.prov || hd?.gu) : '서울', sx, age, I0.r, ro) : null;
-    const ind = industry(ro, wd, mix(id, 2026)), job = ind ? ind.job : (kp?.employed ? kp.occupation : JOB[ro]), hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim();
+    const ind = industry(ro, wd, mix(id, 2026), age, sx === 1), job = ind ? ind.job : (kp?.employed ? kp.occupation : JOB[ro]), hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim();
     const anchors = { ...(v.anchors || {}), home: { lat: hla, lon: hlo, label: `${hl} 집` }, work: { lat: wla, lon: wlo, label: wd ? `${wd.name} ${ro === ROLE.STUDENT || ro === ROLE.CHILD ? '학교' : '일터'}` : `${hl} 동네` } };
     const plan = planOf(i, weekend, I0.r, age, anchors);
     const kid = ro === ROLE.CHILD || ro === ROLE.STUDENT, wks = plan.filter(p => p[2] === 'work_focus' && p[0] < (kid ? 17 : 20)), w0 = wks[0]?.[0], w1 = wks[wks.length - 1]?.[1], out = plan.find(p => p[0] > 4 && p[2] === 'commute_transit' && p[1] <= (w0 ?? 24));
     const story = kid
       ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${hl}에 사는 ${age}살입니다.${wks.length ? ` ${fmtH(w0)}부터 ${fmtH(w1)}까지 ${wd?.name || '동네'} 학교에 다닙니다.` : ''}`
-      : `${name} 씨는 ${hl}에 사는 ${age}세 ${job}입니다.${wks.length ? ` ${out ? fmtH(out[0]) + '에 집을 나서 ' : ''}${wd?.name || '근처'}에서 ${fmtH(w0)}부터 ${fmtH(w1)}까지 일합니다.` : ' 낮에는 주로 동네에서 지냅니다.'}${ind ? ` ${ind.short} 업종 ${wd?.gu || ''} 평균 월급은 약 ${ind.wage}만원입니다(추정).` : ''}`;
+      : `${name} 씨는 ${hl}에 사는 ${age}세 ${job}입니다.${wks.length ? ` ${out ? fmtH(out[0]) + '에 집을 나서 ' : ''}${wd?.name || '근처'}에서 ${fmtH(w0)}부터 ${fmtH(w1)}까지 일합니다.` : ' 낮에는 주로 동네에서 지냅니다.'}${!ind ? '' : ro === ROLE.SHOPKEEPER ? ` ${ind.short} 업종 ${wd?.gu || ''} 가게로 한 달에 약 ${ind.wage}만원을 법니다(추정).` : ` ${ind.short} 업종 ${wd?.gu || ''} 일터에서 월급을 약 ${ind.wage}만원 받습니다(추정).`}`;
     const kpHob = kp?.hobbies?.length ? kp.hobbies.join(' ') : '';
     const npc = Object.assign({}, v, {
       uuid: 'sim:' + (P.tag ? P.tag + ':' : '') + id, displayName: name, age, sex, occupation: job, districtShort: hd?.gu || v.districtShort, family_type: FT[Math.min(4, hsz - 1)],

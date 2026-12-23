@@ -105,10 +105,10 @@ async function roads(T, gl) {
   ] };
 }
 
-const LAND = [[.1, .2, .06], [.2, .5, .1], [.36, .34, .32], [.5, .42, .28], [.1, .15, .3], [.14, .14, .15], [.3, .33, .26]];
+const LAND = [[.1, .2, .06], [.2, .5, .1], [.36, .34, .32], [.5, .42, .28], [.1, .15, .3], [.14, .14, .15], [.3, .33, .26], [.15, .142, .122]];
 function landGeometry(T, wide, n, bump) {
   const g = new T.PlaneGeometry(wide, wide, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / wide, z = p.getZ(i) / wide; p.setY(i, bump * Math.max(0, Math.sin(x * 9) * Math.cos(z * 7) - .25)); c.set(LAND[(Math.floor((x + .5) * 7) + 3 * Math.floor((z + .5) * 7)) % 7], i * 3); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / wide, z = p.getZ(i) / wide; p.setY(i, bump * Math.max(0, Math.sin(x * 9) * Math.cos(z * 7) - .25)); c.set(LAND[(Math.floor((x + .5) * 7) + 3 * Math.floor((z + .5) * 7)) % LAND.length], i * 3); }
   g.setAttribute('color', new T.BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
 }
 const landHook = ({ SH, u }, plaza) => s => {

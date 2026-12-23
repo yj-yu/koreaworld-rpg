@@ -47,10 +47,19 @@ console.log('korea-school-grounds ok', counts, (bytes / 1e6).toFixed(2) + ' MB')
 
 // 주차 칸 방향 색: 물 판정(b - max(r, g) >= 0.004, 지터 1.08배 포함)에 안 걸리고, 아스팔트 표지(어둡고 b >= r)는 유지
 const { COVER_COL } = await import('../src/chunk-format.js');
-assert.equal(COVER_COL.length, 33); assert.deepEqual(COVER_COL[32], COVER_COL[2], "estate lawn (scripts/paint-estate-green.mjs) looks like park lawn");
+assert.equal(COVER_COL.length, 34); assert.deepEqual(COVER_COL[32], COVER_COL[2], "estate lawn (scripts/paint-estate-green.mjs) looks like park lawn");
 for (let c = 14; c < 32; c++) if (c !== 15) {
   const [r, g, b] = COVER_COL[c].map(v => v * 1.08);
   assert.ok(b - Math.max(r, g) < 0.004, `cover ${c} not water`); assert.ok(b >= r && Math.max(r, g, b) < 0.152 * 1.08 + 0.01, `cover ${c} asphalt marker`);
 }
 const sh = fs.readFileSync('public/data/streamer-shaders.json', 'utf8');
-assert.ok(sh.includes('pT=clamp((pR-1.001)/.02,0.,1.)') && sh.includes('step(1.0005,pR)'), 'stall direction decode matches COVER_COL');
+assert.ok(sh.includes('pT=clamp(floor((pR-1.001)*750.+.5)/16.,0.,1.)') && sh.includes('step(1.0005,pR)'), 'stall direction decode matches COVER_COL and the 16 steps of a quarter turn in the data');
+
+// Railway ballast (cover 33) is told apart by r / b in terrain.1.glsl, apart from asphalt (b >= r) and from tidal flats (r / b above 1.36).
+{
+  const [r, g, b] = COVER_COL[33];
+  assert.ok(r / b > 1.18 && r / b < 1.29 && Math.max(r, g, b) < .16 && COVER_COL[9][0] / COVER_COL[9][2] > 1.36, 'ballast marker');
+}
+// Railway yards, car parks and building sites of Seoul stay painted into the terrain tiles.
+const yards = (await import('node:child_process')).spawnSync(process.execPath, ['scripts/paint-yards-seoul.mjs', '--check'], { encoding: 'utf8' });
+assert.equal(yards.status, 0, yards.stdout + yards.stderr);

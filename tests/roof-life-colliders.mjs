@@ -55,7 +55,7 @@ for (const c of built) {
   const layer = rl.createRoofLife({ scene, streamer, coll, isLowSpec: () => false, heightAt: H });
   const p = { x: cx + 250, y: 0, z: cz + 250 };
   for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
-  const solid = layer.items.filter(it => it.t < 2), mine = list.filter(b => b.rl);
+  const solid = layer.items.filter(it => it.t < 2 || it.t === 9), mine = list.filter(b => b.rl);
   assert.ok(solid.length > 0, `${key}: towers or tanks in radius`);
   assert.equal(mine.length, solid.length, `${key}: one collider per drawn tower or tank`);
   assert.ok(solid.every(it => list.includes(it.sc)), `${key}: colliders are the drawn items'`);
@@ -74,6 +74,6 @@ for (const c of built) {
   layer.dispose();
   assert.equal(list.filter(b => b.rl).length, 0, `${key}: dispose removes colliders`);
   assert.equal(list.length, n0, `${key}: list length restored`);
-  stats[key] = { towers: solid.filter(it => it.t === 1).length, tanks: solid.filter(it => it.t === 0).length, colliders: `${n0} + ${mine.length}`, pushRoofAt20k: `${tA.toFixed(1)} -> ${tB.toFixed(1)} ms`, towerTopsMax: Math.max(0, ...tops).toFixed(1) };
+  stats[key] = { rooms: solid.filter(it => it.t === 9).length, towers: solid.filter(it => it.t === 1).length, tanks: solid.filter(it => it.t === 0).length, colliders: `${n0} + ${mine.length}`, pushRoofAt20k: `${tA.toFixed(1)} -> ${tB.toFixed(1)} ms`, towerTopsMax: Math.max(0, ...tops).toFixed(1) };
 }
 console.log('[PASS] roof-life colliders', JSON.stringify(stats));

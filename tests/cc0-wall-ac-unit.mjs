@@ -51,11 +51,22 @@ ok('window bars drawn with the units: 12 bars and 3 rails, one plane each', asyn
   assert.equal(shape(unitBars, 1).tris, 30);
 });
 
-ok('createWallUnits keeps a single InstancedMesh (draw calls flat) and disposes cleanly', () => {
+ok('createWallUnits keeps one page (draw calls flat) and disposes cleanly', () => {
   const scene = new Scene();
   const api = createWallUnits({ scene, heightAt: () => 0, streamer: { root: null, roadWaysAround: () => [], hasTerrainAt: () => false, committedCount: 0 }, coll: { byChunk: new Map() }, isLowSpec: () => false });
   const meshes = scene.children.filter(o => o.isInstancedMesh);
-  assert.equal(meshes.length, 1, 'one InstancedMesh');
+  // pipes and hoses share the units' material, attributes and shadow settings, which is what puts them on the same page (prop-levels.js): one draw
+  assert.deepEqual(meshes.map(m => m.name).slice(1), ['wall-unit-pipes', 'wall-unit-hoses']);
+  for (const m of meshes) {
+    assert.equal(m.material, meshes[0].material, 'one material, one page');
+    assert.deepEqual([m.castShadow, m.receiveShadow, m.renderOrder], [meshes[0].castShadow, meshes[0].receiveShadow, meshes[0].renderOrder]);
+  }
+  for (const m of meshes.slice(1)) {
+    assert.deepEqual(Object.entries(m.geometry.attributes).map(([k, a]) => k + a.itemSize), ['position3', 'normal3', 'color3']);
+    assert.ok(m.geometry.index.count / 3 <= 64, 'a run stays light');
+    m.geometry.computeBoundingBox();
+    assert.ok(m.geometry.boundingBox.min.z > 0, 'in front of the wall');
+  }
   assert.equal(meshes[0].instanceMatrix.count, 4800, 'capacity unchanged');
   api.dispose();
   assert.equal(scene.children.length, 0);

@@ -166,6 +166,18 @@ float j=max(1.-smoothstep(.022,.022+k.x,abs(e.x-.5)),1.-smoothstep(.06,.06+k.y,m
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.225,.18,.15),j*near*.6);
 }}
 `, STAIR_WEAR = { where: '1.-stair-door' };
+  // Goods in the windows and the doorway of a convenience store (seoul-convenience-front, scripts/lib/shop-alley/fronts.mjs conv: the
+  // planes z .2, .24, .25 and, in the doorway, .066 to .069). They hang in front of a lit panel, so without light of their own they were
+  // black shapes at night. The ceiling lamps of the shop light them, and the panel fades toward the foot of each shelf (estimates).
+  // Front faces of this model have a normal of length .25 (CLEAN below), which tells them from other props with faces in these planes.
+  const GOODS = `
+{vec3 q=vColor.rgb;float z=vLP.z,x=abs(vLP.x),front=step(abs(vStair.x-.75),.002),f=fract((vLY-.435)/.46),
+win=step(.97,x)*step(x,2.55)*step(.36,vLY)*step(vLY,2.62)*front,
+item=win*step(.45,vLY)*step(vLY,2.2)*max(step(abs(z-.2),.0015),max(step(abs(z-.241),.0025),step(abs(z-.251),.0025))),
+hall=step(x,.84)*step(.1,vLY)*step(vLY,1.96)*front*max(step(abs(z-.066),.0005),step(abs(z-.069),.0005));
+if(max(item,hall)>.5)totalEmissiveRadiance+=(1.-.4*hall)*q*vec3(1.5,1.44,1.32)*mix(.8,1.,f)*uN;
+if(win*step(abs(z-.19),.0015)>.5&&q.r>.86&&q.b<.7)totalEmissiveRadiance*=mix(.42,.85,f);}
+`;
   // Printed sheet of the rooftop billboards (seoul-rooftop-sign, face colour SHEET in scripts/lib/roof-props/models.mjs). Each board has one of
   // four generic layouts and one of six inks by a whole number from its position, the same number props-ext/sign-extras.js uses to place the
   // name: band below, emblem panel at the left, large discs, dusk hills. Vinyl seams, faded top, dust runs and the light of the five
@@ -231,7 +243,7 @@ diffuseColor.rgb*=.84+.28*n2;
 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.15,2.2,2.)+vec3(.02,0.,0.),.3*smoothstep(.25,.85,vLY));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.055,.05),step(.97,n)*step(.4,n2)*.8);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22,vLY))*(.55+.3*n2));}}`)
-      .replace('#include <emissivemap_fragment>', (meta.frag || '#include <emissivemap_fragment>') + STAIR_GLASS + STAIR_BRICK + BOARD);
+      .replace('#include <emissivemap_fragment>', (meta.frag || '#include <emissivemap_fragment>') + STAIR_GLASS + STAIR_BRICK + GOODS + BOARD);
   };
   wearProp(mat, STAIR_WEAR);
 

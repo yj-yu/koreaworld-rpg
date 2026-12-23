@@ -7,9 +7,9 @@ if (isMain(import.meta.url)) {
   const T = (x, z) => { const X = x * c + z * s, Z = -x * s + z * c; return Math.max(1, 19.7 - .475 * X - .03 * Math.abs(Z) - .004 * X * X * (X > 0 ? -1 : 1)) - base; };
   // The floor of the pavilion is 5.4 m above the model datum, so that the lighthouse rock can reach the sea.
   k.t.y = 5.4;
-  hexPavilion(k, { pr: 3.15, er: 4.6, floor: .42, h: 2.85, roofH: 2.15, plaque: 1.25, open: [1], stoneR: 4 });
+  hexPavilion(k, { pr: 2.8, er: 4.5, floor: 1.6, stilt: 1.12, h: 2.75, roofH: 1.9, plaque: 1.5, open: [1], stoneR: 4, finial: .75 });
   k.skirt(0, 0, a => 6.1 + 1.1 * noise(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 3), T, { out: 8.5, n: 44, rings: 6, seed: 21, jag: 1.7, rockAt: 1.15, deep: 1.3 });
-  for (let i = 0; i < 5; i++) k.box(-.75 + .15 * (i % 2), .7, -.4, .05 + i * .02, 4.3 + i * .62, 4.84 + i * .62, k.v(C.stone, .16), { skip: 'b' });
+  k.rock(4.2, -.3, 4.6, 1.35, 1.9, 1.2, mul(C.rock, 1.05), 41, 5, 10); k.rock(-1.6, -.35, 6.3, 1.5, .6, 1.2, mul(C.rock, 1.15), 43, 3, 9);
   // Granite blocks breaking out of the seaward slope
   [[5.8, -3, 1.6], [7.2, 1, 2.1], [6.2, 4.2, 1.6], [3.4, -6.4, 1.8], [9.6, -3.4, 2.7], [10.4, 2.8, 2.9], [8, 6.8, 2.4], [1.5, 7.4, 1.6], [12.6, .2, 2.6], [5.6, -8.4, 2.4], [14.4, 4.6, 2.5]].forEach(([X, Z, q], i) => { const [x, z] = M(X, Z), d = Math.hypot(X, Z); k.rock(x, Math.min(-.4, T(x, z) * (d > 8.5 ? .72 : .12)) - .4, z, q, q * .95, q * .85, mul(C.rock, .85 + .35 * hash(i, 4)), i * 5 + 2, 4, 9); });
   // The old pine alone on its rock pinnacle, seaward of the pavilion
@@ -18,8 +18,8 @@ if (isMain(import.meta.url)) {
   k.face(Array.from({ length: N }, (_, i) => pt(N - i, 0)), C.grass);
   k.pine(px, -1.7, pz, { h: 5.4, lean: 2.1, dir: -2.4 + 1.2, r: .24, pads: 11, spread: 2.7, seed: 6, sink: .4 });
   [[-6.2, -4.6, 7.6, 3], [-5.6, 5.4, 8.6, 11], [2.6, 7.6, 6.6, 17]].forEach(([X, Z, h, seed]) => { const [x, z] = M(X, Z); k.pine(x, Math.max(-.2, T(x, z)), z, { h, lean: 1.5, dir: seed, r: .24, pads: 9, spread: 2.5, seed, sink: 1 }); });
-  // Rope rail on the cliff side
-  const F = []; for (let a = -1.35; a <= 1.4; a += .3) F.push(M(Math.cos(a) * 5.3, Math.sin(a) * 5.3)); F.forEach(([x, z], i) => { k.post(x, z, [[-.3, .06], [.95, .055]], 6, C.stone, { cap: true }); if (i) for (const y of [.45, .85]) k.beam([F[i - 1][0], y, F[i - 1][1]], [x, y, z], .035, .035, C.woodOld, { end: false }); });
+  // Brown timber rail on the cliff side
+  const F = []; for (let a = -1.35; a <= 1.4; a += .3) F.push(M(Math.cos(a) * 5.3, Math.sin(a) * 5.3)); F.forEach(([x, z], i) => { k.post(x, z, [[-.3, .07], [1.05, .065]], 6, [.13, .06, .04], { cap: true }); if (i) for (const y of [.45, .85]) k.beam([F[i - 1][0], y, F[i - 1][1]], [x, y, z], .07, .06, [.15, .07, .045], { end: false }); });
   // Lighthouse rock, 73 m east and 35 m south
   const [lx, lz] = M(71.4, 35.2);
   k.at(lx, 0, lz, -ry, () => {

@@ -12,6 +12,35 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/wall-units.js가 같은 L로 묶음
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
+// 배관과 배수 호스(추정, 세대별 배관 자료 없음): 테이프를 감은 배관이 창 아래를 지나 창과 창 사이 기둥을 타고 창 머리 옆 구멍으로 들어간다(실외기 열에 여섯쯤).
+//   다세대만: 상가와 사무실은 창 사이 기둥이 좁아 배관이 유리에 걸린다
+//   나머지는 바로 뒷벽으로 들어가는 짧은 배관 그대로. 배수 호스는 열에 넷쯤 기둥을 따라 1.6 m 늘어진다(상가 띠 위에서는 그리지 않음)
+//   같은 재질의 인스턴스 메시 둘이라 실외기와 한 페이지로 묶여 그리기가 늘지 않는다(app-ext/prop-levels.js)
+import { toGeometry } from './shop-alley-kit.js';
+import { levels } from './prop-dress.js';
+import { shape } from './shop-alley-shapes.js';
+export const RUN = 1.5; // 그린 가로 길이. 인스턴스 x 크기로 실제 기둥까지 늘인다
+const TAPE = [.62, .605, .55], HOSE = [.36, .365, .36], dim = (c, f) => c.map(v => v * f);
+// 로컬 원점과 축은 실외기와 같다. 배관은 실외기 모델의 벽 구멍 자리(.045, -.245), 호스는 모델 호스 끝(-.128, -.385)에서 이어진다
+export function pipeRun(k) {
+  const lv = k.lv, n = [3, 4, 5][lv], z = .034, X = RUN, r = .029;
+  const P = lv ? [[.03, -.243, z], [.75, -.266, z], [X - .09, -.245, z], [X, -.15, z], [X + .012, .9, z], [X, 2.02, z], [X - .035, 2.08, .002]] : [[.03, -.25, z], [X, -.25, z], [X, 2.06, z]];
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], m = lv > 1 ? Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / .2)) : 1, at = t => a.map((v, j) => v + (b[j] - v) * t);
+    for (let j = 0; j < m; j++) k.rod(at(j / m), at((j + 1) / m), r, n, dim(TAPE, j & 1 ? .87 : 1)); // 감은 테이프 마디
+  }
+  if (lv > 1) { // 새들(배관 고정쇠)과 구멍을 메운 퍼티
+    for (const y of [.12, 1.02, 1.86]) { k.box(X - .034, X + .044, y - .012, y + .012, .004, z + .032, [.4, .41, .42], 'k'); for (const s of [-1, 1]) k.box(X + .005 + s * .055 - .02, X + .005 + s * .055 + .02, y - .012, y + .012, .002, .006, [.4, .41, .42], 'k'); }
+    k.disc(X - .035, 2.085, .003, .06, 12, [.42, .4, .36]);
+  }
+  for (const v of k.v) v[2] = Math.max(v[2], .001);
+}
+export function hoseRun(k) {
+  const lv = k.lv, X = RUN - .075, z = .016;
+  const P = lv ? [[-.128, -.385, .022], [.3, -.43, z], [.95, -.415, z], [X - .05, -.455, z], [X, -.56, z], [X - .012, -1.3, z], [X + .012, -1.92, .024], [X + .02, -2, .05]] : [[-.128, -.39, z], [X, -.45, z], [X, -2, z]];
+  for (let i = 1; i < P.length; i++) k.rod(P[i - 1], P[i], .011, lv > 1 ? 6 : 3, HOSE);
+  for (const v of k.v) v[2] = Math.max(v[2], .001);
+}
 export const UNIT = { W: 0.8, H: 0.6, D: 0.3, GAP: 0.05, FLOOR: 3.1, BAY: 3.3, COPING: 0.9, SHOP: 4.5, HMIN: 9, HMAX: 20, AMIN: 60, AMAX: 600, P_ROAD: 0.55, P_SIDE: 0.2, MIN_EDGE: 2.5 };
 export function make({ THREE, createStreetProps, pip, hash, run, isBldg: isBuilding, ring, edge, dress, stub, rnd }) {
   const { max: Mmax, round: Mround, abs: Mabs, atan2: Matan2, min: Mmin } = Math;
@@ -42,6 +71,17 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
     if (!(hh >= 9 && hh < 20) || b.fl === false) continue; // fl = 워커가 정한 층 수, 유리 커튼월은 false (벽걸이 실외기 없음)
     const facadeH = b.top - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / FL)), fh = facadeH / rows;
     if (fh < 2.4) continue;
+    // 창 칸 폭을 실측 값이나 유리 면 규칙으로 바꾼 건물은 여기 격자와 창이 어긋난다: 워커가 센 창 수(b.win)와 같을 때만 창 사이로 긴 배관을 올린다
+    let grid;
+    const fits = () => {
+      let c = 0;
+      for (let i = 0; i < n; i++) {
+        const [xi, zi, dx, dz, L] = edge(P, i, n), nx = D * dz / L, nz = -D * dx / L;
+        if (!(L > 0) || L / W < .34 || [2, 4].some(o => [.25, .75].every(t => inAny(xi + dx * t + nx * o, zi + dz * t + nz * o)))) continue;
+        c += Mmax(1, Mround(L / W));
+      }
+      return b.win === undefined || c * rows === b.win;
+    };
     for (let i = 0; i < n && out.length < maxCount; i++) {
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 2.5) continue;
@@ -74,7 +114,9 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
           const fx = x + nx * 0.45, fz = z + nz * 0.45, hw = 0.8 / 2 + 0.05;
           const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);
           if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b)) || [0.02, 0.2].flatMap(d => [0, -hw, hw].map(e => [x + nx * d + ux * e, z + nz * d + uz * e])).concat(pts).some(([qx, qz]) => inRoof(qx, qz, y, b))) continue;
-          out.push({ x, y, z, yaw });
+          // 배관이 타고 오를 기둥: 칸 경계(마지막 칸은 건물 모서리에서 0.2m 안). hose: 늘어진 호스 끝이 상가 띠나 옆집 지붕에 닿지 않음
+          const off = L / bays / 2 - (k > bays - 2 ? .2 : .04), rx = x + ux * off + nx * .06, rz = z + uz * off + nz * .06;
+          out.push({ x, y, z, yaw, off: Q && off > 1 && off < 2.2 && (grid ??= fits()) && !inOther(rx, rz, y - .4, b) ? off : 0, hose: !(shops && y - 2.2 < gc + 4.5) && y - 2.2 > gc && !inOther(rx, rz, y - 2.2, b) });
         }
       }
     }
@@ -89,6 +131,7 @@ const createWallUnits = o => {
   // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기) 판 위에 걸린 실외기는 숨김(크기 0). 간판 메시 userData.rects = [x, z, yB, yT, 반폭, nx, nz] 묶음. 위층 간판과 업종 글씨(floor-signs.js)도 같은 묶음을 __floorSigns로 알려 줌
   const wr = (it, i, m) => {
     if (!i) { G.clear(); for (const g of [...o.streamer.root?.children || [], { children: [{ userData: globalThis.__floorSigns || {} }] }]) for (const c of g.children) { const r = c.userData.rects; if (r) for (let k = 0; k < r.length; k += 7) { const key = (r[k] >> 3) * 65536 + (r[k + 1] >> 3); (G.get(key) || G.set(key, []).get(key)).push(r.slice(k, k + 7)); } } }
+    if (!i) runs.forEach(m => { m.count = 0; });
     let hide = 0;
     for (let dx = -1; dx <= 1 && !hide; dx++) for (let dz = -1; dz <= 1 && !hide; dz++) for (const [x, z, yB, yT, hw, nx, nz] of G.get(((it.x >> 3) + dx) * 65536 + (it.z >> 3) + dz) || []) {
       const ex = it.x - x, ez = it.z - z;
@@ -101,13 +144,23 @@ const createWallUnits = o => {
     else if (s) M4.scale(V3.set(s[0], s[1], s[2]));
     else M4.scale(V3.set(.92 + .14 * q, .94 + .18 * q, .92 + .14 * q));
     m.setMatrixAt(i, M4);
+    // 해시로 고른 배관과 호스. 테이프는 흰색, 누렇게 뜬 것, 때 탄 것
+    if (!s && !hide && it.off) for (const [j, u] of [[0, h * 131 % 1 < .6], [1, it.hose && h * 977 % 1 < .4]]) if (u && runs[j].count < 2400) {
+      const g = runs[j], n = g.count++, v = h * 53 % 1;
+      g.setMatrixAt(n, M4.makeRotationY(it.yaw).setPosition(it.x, it.y - .1, it.z).scale(V3.set(it.off / RUN, 1, 1)));
+      g.setColorAt(n, C0.setRGB(1.12 - .3 * v, 1.11 - .33 * v, 1.12 - .45 * v));
+    }
     m.setColorAt(i, s ? C0.setScalar(1) : C0.fromArray(AGE[h * AGE.length | 0]).multiplyScalar(.9 + .2 * q));
   };
+  const runs = [], flush = () => runs.forEach(m => { m.visible = m.count > 0 || !m.frustumCulled; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (m.count) m.computeBoundingSphere(); });
+  let L = [];
   const api = dress(createStreetProps({ // o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
     ...o, geometry: stub(), maxCount: 4800, // 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow), 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
     col: true, write: wr,
+    onRebuild: placed => { if (!placed.length) runs.forEach(m => { m.count = 0; }); flush(); },
+    onDispose: () => { L.forEach(l => l.dispose()); for (const m of runs) { o.scene.remove(m); m.dispose(); m.geometry.dispose(); } },
   }), 'units', o), up = api.update;
   let rev = 0, w = api.mesh;
   // Unit and window bars share the geometry, one half in front of the wall (z > 0) and one behind it for mirrored instances.
@@ -122,8 +175,15 @@ if (position.z * determinant(mat3(instanceMatrix)) < 0.) transformed = vec3(0.);
   // rain streaks, dust and rust as on the other street props (one shared map); drawn plain where the module cannot load
   const u = globalThis.document?.baseURI;
   if (u) import(/* @vite-ignore */ new URL('app-ext/prop-wear.js', u).href).then(p => p.wearProp(w.material, { foot: false, amount: 1.2 })).catch(() => {});
+  // same material and attributes as the units: prop-levels.js puts all three meshes on one page, one draw
+  L = [pipeRun, hoseRun].map((fn, j) => {
+    const g = lv => toGeometry(THREE, shape(fn, lv)), m = runs[j] = new THREE.InstancedMesh(g(1), w.material, 2400);
+    m.name = ['wall-unit-pipes', 'wall-unit-hoses'][j]; m.count = 0; m.castShadow = w.castShadow; m.receiveShadow = w.receiveShadow; m.renderOrder = w.renderOrder;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C0.setRGB(1, 1, 1)); o.scene.add(m);
+    return levels(o.scene, m, () => g(2), g(0));
+  });
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
-  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); w.instanceMatrix.needsUpdate = w.instanceColor.needsUpdate = true; } };
+  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); flush(); w.instanceMatrix.needsUpdate = w.instanceColor.needsUpdate = true; } };
   return api;
 };
 // body tints (linear, times the model's warm white): new, usual, usual, yellowed, yellowed, grey, grimy, old and dark

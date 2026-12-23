@@ -1,6 +1,7 @@
 """Jukseoru pavilion over natural bedrock, Samcheok. python3 scripts/blender/gen_hero_pavilion_samcheok_jukseoru.py
 
-+Z is the garden front. The long axis and the plan size follow the game's own map footprint.
++Z is the garden front. The plan is drawn on a 15 by 5.4 m module and then widened by WIDEN, so the
+roof covers the 21.5 by 10.5 m seen from above.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -10,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_donghae_mukho_lighthouse import Kit, noise
 from gen_hero_jecheon_cheongpung_hanbyeongnu import PALETTE, bracket, parts
-from gen_hero_namwon_gwanghallu import roof
+from gen_hero_donghae_chuam_haeamjeong import tile_roof
 
 ID = 'pavilion-samcheok-jukseoru'
 XS = [-7.35 + 2.1 * i for i in range(8)]
@@ -19,6 +20,7 @@ FLOOR = 3.05
 HEAD = 5.75
 RED, GREEN, OCHRE, PALE, DECK, INK = '7d3426', '4c7a63', 'b98842', 'd8d0b8', '7a5a3c', '2b2422'
 STONE = '8f897c'
+WIDEN = 1.17
 
 
 def bedrock(x, z):
@@ -28,9 +30,9 @@ def bedrock(x, z):
 
 def rocks(k):
     # The outcrop is one continuous faceted shelf, broken by taller joints at its edges.
-    nx, nz = 26, 13
+    nx, nz = 20, 10
     def at(i, j):
-        x, z = -10.6 + i * .83, -5.9 + j * .97
+        x, z = -10.6 + i * 1.08, -5.9 + j * 1.26
         edge = min(i, nx - i, (j) * 1.3, (nz - j) * 1.3)
         y = bedrock(x, z) + .22 * noise(x * 1.9, z * 1.9, 8)
         y = y if edge > 2.5 else y * edge / 2.5 - (2.5 - edge) * 1.1
@@ -47,12 +49,12 @@ def rocks(k):
     for x, z, r, h, s in ((-9.6, -5.6, 1.7, 1.7, 1), (-6.4, -6.5, 2.0, 1.3, 2), (-2.6, -6.3, 1.6, 1.9, 3), (1.4, -6.7, 2.1, 1.2, 4),
                           (5.2, -6.2, 1.7, 1.7, 5), (8.8, -5.9, 2.0, 2.2, 6), (11.2, -2.8, 1.5, 2.4, 7), (11.4, .9, 1.3, 1.7, 8),
                           (-11.2, 2.9, 1.2, 1.5, 9), (8.8, 5.3, 1.2, 1.2, 10), (-6.2, 5.0, .9, .7, 11), (2.4, 5.5, .8, .6, 12)):
-        k.rock('857f73', x, z, [(-4.5, r * 1.35), (-.4, r * 1.15), (h * .45, r), (h * .85, r * .8), (h, r * .5)], 8, seed=s, rough=.34)
+        k.rock('857f73', x, z, [(-4.5, r * 1.35), (-.4, r * 1.15), (h * .45, r), (h * .85, r * .8), (h, r * .5)], 7, seed=s, rough=.34)
 
 
 def timber(k):
     def post(x, z, y0, y1, r, belly=1.06):
-        k.lathe(RED, x, z, [(y0, r), (y0 + (y1 - y0) * .4, r * belly), (y1, r * .92)], 8, caps=(False, False),
+        k.lathe(RED, x, z, [(y0, r), (y0 + (y1 - y0) * .4, r * belly), (y1, r * .92)], 6, caps=(False, False),
                 shade=lambda a, y, c: .72 + .28 * min(1, (y - y0) * .9))
     # Lower posts of many lengths: bare rock and set stones alternate under them.
     for i, x in enumerate(XS):
@@ -61,7 +63,7 @@ def timber(k):
                 continue
             top = bedrock(x, z)
             if (i + YS.index(z)) % 2:
-                k.lathe('a29b8d', x, z, [(top - .7, .42), (top + .12, .38), (top + .2, .3)], 8, smooth=False, start=i, vary=.1)
+                k.lathe('a29b8d', x, z, [(top - .7, .42), (top + .12, .38), (top + .2, .3)], 6, smooth=False, start=i, vary=.1)
                 top += .16
             post(x, z, top - .75, FLOOR - .3, .2)
     for z in YS:
@@ -75,9 +77,9 @@ def timber(k):
     for i in range(16):
         x = -7.725 + i * 1.03
         k.box('6c4f35', x - .515, FLOOR - .02, 0, .16, .05, 7.0)
-        for j in range(14):
-            z = -3.26 + j * .5
-            k.quad(DECK, [(x + a * .43, FLOOR + .02, z + b * .243) for a, b in ((-1, -1), (-1, 1), (1, 1), (1, -1))],
+        for j in range(7):
+            z = -3 + j * 1.0
+            k.quad(DECK, [(x + a * .43, FLOOR + .02, z + b * .485) for a, b in ((-1, -1), (-1, 1), (1, 1), (1, -1))],
                    vary=.18, shade=lambda a, b, c, z=z: .8 if c < z else 1)
     for s in (-1, 1):
         k.box(RED, 0, FLOOR - .2, s * 3.5, 16.6, .24, .12, bottom=True)
@@ -88,7 +90,6 @@ def timber(k):
             if z == 0 and abs(x) < 7:
                 continue
             post(x, z, FLOOR + .02, HEAD, .18)
-            k.lathe('3a2320', x, z, [(HEAD - .16, .174), (HEAD, .174)], 8, caps=(False, False))
     for z in (-2.7, 2.7):
         s = 1 if z > 0 else -1
         for y, h, c, d in ((HEAD - .34, .3, GREEN, .2), (HEAD - .04, .07, OCHRE, .32), (HEAD + .03, .1, RED, .42),
@@ -115,8 +116,8 @@ def timber(k):
     for z in (-1.3, 1.3):
         k.box(RED, 0, HEAD + 1.68, z, 14.4, .22, .22, bottom=True)
     # Rafters of the open ceiling.
-    for i in range(24):
-        x = -7.1 + i * .617
+    for i in range(13):
+        x = -7.1 + i * 1.18
         for s in (-1, 1):
             k.beam(OCHRE if i % 2 else 'a97a3d', (x, HEAD + 1.95, s * 1.25), (x, HEAD + 1.0, s * 3.2), .1, .1, ends=False)
             k.beam('a97a3d', (x, HEAD + 2.6, s * .06), (x, HEAD + 1.93, s * 1.35), .1, .1, ends=False)
@@ -129,7 +130,7 @@ def railing(k):
         runs += [((s * 8.2, -3.45), (s * 8.2, -1.0), (s, 0)), ((s * 8.2, 1.0), (s * 8.2, 3.45), (s, 0))]
     for a, b, (nx, nz) in runs:
         length = abs(b[0] - a[0]) + abs(b[1] - a[1])
-        n = max(2, round(length / .68))
+        n = max(2, round(length / 1.35))
         for y, out, w, h, c in ((.05, .0, .1, .1, RED), (.3, .015, .05, .06, GREEN), (.62, .1, .12, .06, RED)):
             k.beam(c, (a[0] + nx * out, FLOOR + y, a[1] + nz * out), (b[0] + nx * out, FLOOR + y, b[1] + nz * out), w, h)
         k.beam('8d4a34', (a[0] - .1 * abs(nz) + nx * .17, FLOOR + .8, a[1] - .1 * abs(nx) + nz * .17),
@@ -142,7 +143,7 @@ def railing(k):
         for i in range(n):
             t = (i + .5) / n
             x, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-            k.box(GREEN, x, FLOOR + .1, z, .42 if nz else .03, .19, .03 if nz else .42)
+            k.box(GREEN, x, FLOOR + .1, z, .62 if nz else .03, .19, .03 if nz else .62)
             o = .02
             k.quad(INK, [(x + nx * o + nz * a * .09, FLOOR + .19 + b * .05, z + nz * o - nx * a * .09)
                          for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
@@ -192,19 +193,20 @@ def build():
     plaque(k)
     for x in XS:
         for s in (-1, 1):
-            bracket(ID, x, s * 2.7, HEAD + .1, s, 1, 2)
+            bracket(ID, x, s * 2.7, HEAD + .1, s, 1, 1)
     for s in (-1, 1):
         for z in (-2.7, 0, 2.7):
-            bracket(ID, s * 7.35, z, HEAD + .1, s, 0, 2)
-    roof(ID, (0, 0), 9.15, 4.5, 6.5, 1.85, HEAD + .78, HEAD + 1.95, HEAD + 3.35)
-    print('roof and brackets', sum(len(f) - 2 for f in parts[ID][1]))
+            bracket(ID, s * 7.35, z, HEAD + .1, s, 0, 1)
     absorb(k, ID)
+    tile_roof(k, 9.15, 4.55, 6.6, 1.95, HEAD + .8, HEAD + 3.3, 7.35, 2.7, wood=GREEN, soffit='5d4a39', gable=RED, tip=OCHRE, pitch=.56, lift=.45, tile='5b5e61', rafter=.62)
     # Ridge tiles stand proud of the crest, with end blocks on the ridge and the descending ridges.
     for s in (-1, 1):
-        k.box('45484c', s * 6.6, HEAD + 3.75, 0, .3, .62, .34, top=.8)
+        k.box('5e6164', s * 6.6, HEAD + 3.55, 0, .3, .62, .34, top=.8)
         # Stepping stones from the garden to each open end.
         for i in range(5):
             k.box('a39c8e', s * (8.75 + i * .42), .2 - i * .4 - .5, .1 * s, .5, FLOOR - 1.3 * (i > 9) - .75 - i * .22, 1.9 - .1 * (i % 2), vary=.12)
+    verts = k.layers[False][0]
+    verts[:] = [(x * WIDEN, y, z * WIDEN) for x, y, z in verts]
     return k
 
 

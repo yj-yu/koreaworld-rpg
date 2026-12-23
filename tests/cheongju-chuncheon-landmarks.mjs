@@ -41,6 +41,6 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
 
 const chuncheon = await checkRegional({
   id: 'chuncheon-station', name: '춘천역 역사', enName: 'Chuncheon Station',
-  gu: '강원 춘천시', h: 20, maxTris: 12000, maxBytes: 450000
+  gu: '강원 춘천시', h: 18.55, maxTris: 12000, maxBytes: 450000
 });
 console.log('[PASS] Regional gateway landmark (Chuncheon Station)', chuncheon);

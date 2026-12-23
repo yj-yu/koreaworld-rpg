@@ -41,20 +41,29 @@ if(isR<.5&&wFc>.5&&vR01D>1.&&edgeX>frame&&wFu.y>sill&&wFu.y<lintel&&reliefCell(f
   // Metal floor strips share this path and are darker. They stay dark metal.
   // Cool strips sum to 1.06 at most, cool walls start at 1.10 on their shaded sides.
   insert(wall[1], 'roof edge', 'else{diffuseColor.rgb*=(.95+.1*pxH(wB+3.1))*(.96+.08*pxH(floor(vec2(wU,vR01W.y)*6.)));', `
+#ifdef FACADE_RELIEF
+// Heads and sills of brick windows: one piece of cast stone, no tile or brick pattern.
+if(abs(vColor.r-.27)+abs(vColor.b-.215)<.004)poured=1.;
+#endif
 if(vR01D>9000.){
 vec3 eB=vColor.rgb,eC=eB;
 float eS=eB.r+eB.g+eB.b,eH=(eB.r-eB.b)/max(eS,1e-4);
 wA=eH<-.055?0:eH<.018?5:eH<.048?3:eH<.088?1:eH<.125?2:4;
 if(eS<(wA==0?1.07:1.25))diffuseColor.rgb*=wA==0?.42:1.;
 else if(wA!=4){
-if(wA==0)eC=claddingOf(eB).rgb;
-else if(wA==5)eC=mix(vec3(.33,.35,.38),eB*.75,.25)*1.06;
-else if(wA==2)eC=mix(eB*.78,vec3(.4,.39,.37),.35)*1.04;
-else eC*=wA==3?vec3(.96,.95,.92):vec3(.94,.92,.88);
+float eA=.5;
+// The reveals of the drawn windows already carry the finished colour.
+#ifndef FACADE_RELIEF
+if(wA==3)eC*=vec3(.96,.95,.92);
+else{
+vec4 eF=wA==0?claddingOf(eB):finishOf(eB);
+eC=eF.rgb;
+eA=eF.a;
+}
+#endif
 diffuseColor.rgb=eC*(.94+.08*pxH(vec2(floor(wU*1.4),wB.x)));
-float eA=wA==0?claddingOf(eB).a:0.;
-wRg=wA==0?mix(.74,.42,eA):wA==5?.4:wA==2?.46:wA==3?.84:.74;
-wMt=wA==0?.24*step(.9,eA):wA==5?.36:wA==2?.22:wA==3?.02:.04;
+wRg=wA==3?.84:mix(.74,.42,eA);
+wMt=.24*step(.9,eA);
 }
 }
 `);

@@ -388,10 +388,12 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     const summary = warnings.at(-1), reported = state.won;
     await tick();
     assert.equal(S.simClockH, 7.25);
-    assert.deepEqual(charges, [3000, 10400, 3000]);
+    const dayCost = body.dailyHousing(night, 300000, Date.parse('2027-01-04T12:00:00+09:00'));
+    assert.ok(dayCost > 5000 && dayCost < 20000, 'a day of housing costs: ' + dayCost);
+    assert.deepEqual(charges, [3000, dayCost, 3000]);
     assert.equal(homeMeals.filter(e => e.fullMeal).length, 2, 'both skipped home meals fill hunger without a second effect');
     assert.equal(wages.length, 2);
-    const earned = wages[0] + wages[1], spent = 16400;
+    const earned = wages[0] + wages[1], spent = 6000 + dayCost;
     assert.equal(state.won, 300000 + earned - spent);
     assert.ok(summary.includes('번 돈 +' + earned.toLocaleString() + '원'), summary);
     assert.ok(summary.includes('쓴 돈 ' + spent.toLocaleString() + '원'), summary);
@@ -418,7 +420,7 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     assert.equal(frames.length, 0, 'ignore a second skip while settling the first');
     housing.resolve(wallet);
     await tick();
-    assert.deepEqual(charges, [3000, 3000, 10400]);
+    assert.deepEqual(charges, [3000, 3000, dayCost]);
     assert.equal(summaries().length, before + 1);
     assert.ok(summaries().at(-1).includes('쓴 돈 ' + spent.toLocaleString() + '원'));
     game.ensureQuests = async () => wallet;

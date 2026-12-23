@@ -324,13 +324,24 @@ export function railing(k, a, b, y, { h = .62, step = .62, col = C.red } = {}) {
 }
 
 // Six sided pavilion shared by Uisangdae and Hajodae. pr: post ring, er: eave ring.
-export function hexPavilion(k, { pr = 3.25, er = 4.75, floor = .5, h = 2.95, roofH = 2.05, plaque = 1.3, open = [0], stoneR = 4.1 } = {}) {
+// Projecting balcony rail: a narrow ledge, a slotted red board and pale carved stays leaning outward to the hand rail.
+function flared(k, a, m, y) {
+  const w = z => a * z / m, o = m + .42, e = m + .62;
+  k.face([[-w(m), y, m], [w(m), y, m], [w(o), y, o], [-w(o), y, o]].reverse(), C.wood, { n: [0, 1, 0] });
+  k.box(-w(o), w(o), y - .16, y + .3, o - .04, o, C.red, { lo: .7, skip: 'ew' }); k.face([[-w(m), y - .2, m], [w(m), y - .2, m], [w(o), y - .16, o], [-w(o), y - .16, o]], mul(C.redDark, .8), { n: [0, -1, 0] });
+  for (let i = 0; i < 7; i++) { const u = -1 + 2 * (i + .5) / 7, p = u * w(o), q = u * w(e); k.face([[p - .11, y + .06, o + .005], [p + .11, y + .06, o + .005], [p + .11, y + .17, o + .005], [p - .11, y + .17, o + .005]], C.jade); if (i < 6) { const v = u + 1 / 7, r = v * w(o), t = v * w(e); k.beam([r, y - .2, o + .03], [t, y + .84, e], .1, .09, C.cream, { end: false, top: true }); k.beam([r, y + .1, o + .1], [t * .995, y + .55, e - .04], .055, .1, C.jadeLight, { end: false }); } void p; void q; }
+  k.tube([[-w(e) - .06, y + .9, e], [w(e) + .06, y + .9, e]], .05, 6, C.red);
+}
+export function hexPavilion(k, { pr = 3.25, er = 4.75, floor = .5, h = 2.95, roofH = 2.05, plaque = 1.3, open = [0], stoneR = 4.1, stilt = 0, finial = 1.1 } = {}) {
   const V = (r, i) => [Math.cos(i * Math.PI / 3) * r, Math.sin(i * Math.PI / 3) * r];
   for (let i = 0; i < 6; i++) { const a = V(stoneR, i + 1), b = V(stoneR, i); k.ashlar(a, b, -.9, .16, { rows: 3, len: .95 }); k.face([[0, .16, 0], [a[0], .16, a[1]], [b[0], .16, b[1]]], k.v(C.stone, .1), { n: [0, 1, 0] }); }
   const top = floor + h;
   for (let i = 0; i < 6; i++) {
     const [x, z] = V(pr, i), [x1, z1] = V(pr, i + 1);
-    k.post(x, z, [[.1, .33, .8], [.3, .3], [.36, .22, 1.15]], 8, C.stone, { cap: true }); k.post(x, z, [[.34, .165, .8], [floor + h * .4, .175], [top - .48, .155], [top - .44, .155, .55], [top, .15, .5]], 12, C.red);
+    if (stilt) { // square granite legs under the timber posts, painted collars at their heads
+      k.at(x, 0, z, -(i * Math.PI / 3), () => k.box(-.27, .27, .1, stilt, -.27, .27, k.v(mul(C.stone, 1.05), .06), { lo: .85 }));
+      k.post(x, z, [[stilt, .19, .75], [top - .75, .175]], 10, C.red); k.post(x, z, [[top - .75, .185], [top - .7, .185, 1.6], [top - .4, .185, 2.2], [top - .1, .185, .8], [top, .18, .6]], 10, C.jadeLight);
+    } else { k.post(x, z, [[.1, .33, .8], [.3, .3], [.36, .22, 1.15]], 8, C.stone, { cap: true }); k.post(x, z, [[.34, .165, .8], [floor + h * .4, .175], [top - .48, .155], [top - .44, .155, .55], [top, .15, .5]], 12, C.red); }
     const g = (i + .5) * Math.PI / 3, ry = Math.PI / 2 - g, m = pr * Math.cos(Math.PI / 6), a = pr * .5;
     k.at(0, 0, 0, ry, () => {
       k.box(-a, a, floor - .22, floor - .02, m - .09, m + .09, C.red, { lo: .6, skip: 'nb' });
@@ -343,7 +354,10 @@ export function hexPavilion(k, { pr = 3.25, er = 4.75, floor = .5, h = 2.95, roo
       k.box(-a, a, top + .13, top + .62, m - .05, m + .03, C.lime, { lo: .6, hi: .35, skip: 'btew' });
       // coffered ceiling
       k.face([[-a, top + .5, m], [0, top + .72, 0], [a, top + .5, m]], [C.jade, C.ochre, C.jade], { n: [0, -1, 0] });
-      if (!open.includes(i)) railing(k, [-a + .12, m], [a - .12, m], floor);
+      if (stilt) {
+        k.box(-a, a, stilt + .02, floor - .22, m - .06, m + .06, mul(C.red, .8), { lo: .7, skip: 'ew' });
+        if (open.includes(i)) k.steps(-1.02, 1.02, m + .1, floor, .16, 6, { cheek: 0, tread: .31 }); else flared(k, a, m, floor);
+      } else if (!open.includes(i)) railing(k, [-a + .12, m], [a - .12, m], floor);
       else k.steps(-.75, .75, m + .08, floor, .16, 2, { cheek: 0, tread: .3 });
     });
     k.bracket(x, top + .13, z, ry + Math.PI / 6, 2, .85);
@@ -351,7 +365,7 @@ export function hexPavilion(k, { pr = 3.25, er = 4.75, floor = .5, h = 2.95, roo
   }
   if (plaque) k.at(0, 0, 0, 0, () => k.plaque(0, top + .32, pr * Math.cos(Math.PI / 6) + .42, plaque));
   k.lantern(0, top + .32, 0, 1.2);
-  return k.polyRoof({ n: 6, r: er, y: top + .62, H: roofH, pr: pr + .12, plate: top + .7 });
+  return k.polyRoof({ n: 6, r: er, y: top + .62, H: roofH, pr: pr + .12, plate: top + .7, finial });
 }
 
 // Free standing wall with a small tile roof between two plan points. face: 'rubble' | 'ashlar' | 'wonjang' (tile courses with round stones).

@@ -11,180 +11,224 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_donghae_mukho_lighthouse import GLASS, STEEL, Kit
 
-SHELL, SHADE, DARK = 'eceeeb', 'c3cacb', '3a464c'
-SPAN = 911.0
-DOCK = 12.4
+SILVER, SLATE, WHITE, DARK, GREEN = 'aeb3b6', '7a7f81', 'e9ebe8', '333d42', '2b5752'
+SPAN = 885.0
+LOW, TOP, PODIUM, DOCK = 12.6, 29.0, 8.2, 17.2
+ROPE, TRACK = DOCK + 5.6, 4.4
 
 
-def smooth(t):
-    t = max(0, min(1, t))
-    return t * t * (3 - 2 * t)
+def lean(x, y):
+    """The whole box leans toward the bay."""
+    return x + .19 * (y - LOW)
 
 
-def hull(k, accent):
-    """Swept white shell: a low tail, a swelling body and an open mouth over the platform."""
-    n, m = 30, 22
+def side_glass(k, length, depth):
+    """Slanted band of dark glazing across the panelled flank."""
+    lines = [((-.38, .08), (-.24, .62)), ((.42, .3), (.42, .84))]
+    at = lambda u, t: (lean(u * length, LOW + t * (TOP - LOW)), LOW + t * (TOP - LOW))
+    n, m = 16, 5
 
-    def section(i):
-        t = i / n
-        x = -21.5 + 46.5 * t
-        half = 5.2 + 7.6 * smooth(t / .42) - 3.6 * smooth((t - .72) / .28)
-        top = 13.5 + 9.5 * smooth(t / .62) + 3.2 * smooth((t - .6) / .4)
-        base = 5.4 + 13.2 * smooth((t - .72) / .26)
-        ring = []
-        for j in range(m + 1):
-            a = pi * j / m
-            c, s = cos(a), sin(a)
-            z = half * (abs(c) ** .72) * (1 if c > 0 else -1)
-            y = base + (top - base) * abs(s) ** .62
-            ring.append((x + 1.6 * abs(s) * smooth((t - .7) / .3), y, z))
-        return ring
-    rings = [section(i) for i in range(n + 1)]
-    for i in range(n):
-        for j in range(m):
-            q = [rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]]
-            y = sum(p[1] for p in q) / 4
-            glazed = 8.6 < y < 11.6 and 2 < i < 24 or 14.4 < y < 18.4 and 9 < i < 25 and j in (3, 4, m - 4, m - 5, 2, m - 3)
-            lit = glazed and (i * 7 + j) % 5 == 0
-            color = 'ffdca0' if lit else GLASS if glazed else (SHELL if (i // 2) % 2 else 'e2e6e4')
-            k.quad(color, q, glow=lit, vary=.02 if not glazed else .08)
-            if glazed:
-                k.beam(SHELL, q[0], q[1], .12, .16, ends=False)
-    # Raised ribs every fourth station and an accent keel line from tail to brow.
-    for i in range(0, n + 1, 3):
-        k.tube(SHADE, rings[i][1:-1], .16, 4)
-    for j in (0, m):
-        k.tube(accent, [r[j] for r in rings], .34, 6)
-    for s in (5, m - 5):
-        k.tube(accent, [(r[s][0], r[s][1] + .05, r[s][2]) for r in rings[8:]], .14, 4)
-    # Crest plates growing toward the brow.
-    for i in range(6, n - 1):
-        x, y, z = rings[i][m // 2]
-        h = .5 + 1.5 * smooth((i - 5) / 20)
-        k.add(accent, [(x - .7, y - .1, -.12), (x - .7, y - .1, .12), (x + .8, y - .1, .12), (x + .8, y - .1, -.12), (x + .95, y + h, 0)],
-              [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], convex=True)
-    # Round windows either side of the mouth.
-    r = rings[22]
-    for j in (6, m - 6):
-        x, y, z = r[j]
-        s = 1 if z > 0 else -1
-        z += s * .22
-        disc = [(x + 1.15 * cos(tau * a / 16), y + 1.15 * sin(tau * a / 16), z) for a in range(17)]
-        k.tube(DARK, disc, .2, 6)
-        k.quad('ffdca0', disc[:-1][::-s], glow=True)
-    # Lining under the open brow and the tail bulkhead.
-    k.add('8b9496', rings[0], [tuple(range(m, -1, -1))])
-    for i in range(21, n):
-        for j in range(m):
-            q = [rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]]
-            k.quad('8f8370', [(x, y - .35 if 2 < j < m - 2 else y, z * .97) for x, y, z in q][::-1], shade=lambda *_: .7)
-    k.tube(SHELL, rings[n], .32, 6)
-    return rings
-
-
-def lower_floors(k, accent, skirt, front):
-    """Stone podium, glazed ticket hall, terrace and stairs under the shell."""
-    plan = [(-23, -8), (-17, -12.6), (17, -12.6), (22, -8), (22, 8), (17, 12.6), (-17, 12.6), (-23, 8)]
-    k.prism('8d897f', plan, -skirt, .5, shade=lambda x, y, z: .7 if y < -2 else 1)
-    k.prism('b5b1a6', [(x * .985, z * .98) for x, z in plan], .5, .56)
-    body = [(-19, -6), (-14, -10.6), (13, -10.6), (18, -7), (18, 7), (13, 10.6), (-14, 10.6), (-19, 6)]
-    k.prism('d6d9d6', body, .5, 5.6)
-    for a, b in zip(body, body[1:] + body[:1]):
-        dx, dz = b[0] - a[0], b[1] - a[1]
-        length = (dx * dx + dz * dz) ** .5
-        ux, uz = dx / length, dz / length
-        nx, nz = uz, -ux
-        n = max(1, round(length / 2.2))
+    def spot(i, j):
+        (a, b), (c, d) = lines
+        u, v = i / n, j / m
+        lo, hi = (a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u), (b[0] + (d[0] - b[0]) * u, b[1] + (d[1] - b[1]) * u)
+        return at(lo[0] + (hi[0] - lo[0]) * v, lo[1] + (hi[1] - lo[1]) * v)
+    for s in (-1, 1):
+        z = s * (depth / 2 + .05)
         for i in range(n):
-            t0, t1 = length * i / n + .12, length * (i + 1) / n - .12
-            lit = (i * 3 + int(abs(dx))) % 4 == 0
-            pts = [(a[0] + ux * t + nx * .04, y, a[1] + uz * t + nz * .04) for t, y in ((t0, 1.0), (t0, 4.6), (t1, 4.6), (t1, 1.0))]
-            k.quad('ffdca0' if lit else GLASS, pts, glow=lit)
-            k.beam(SHELL, (a[0] + ux * (t0 - .12) + nx * .1, .5, a[1] + uz * (t0 - .12) + nz * .1), (a[0] + ux * (t0 - .12) + nx * .1, 5.6, a[1] + uz * (t0 - .12) + nz * .1), .2, .2, ends=False)
-            k.beam(SHADE, (pts[0][0], 2.8, pts[0][2]), (pts[3][0], 2.8, pts[3][2]), .08, .08, ends=False)
-    k.prism(SHELL, [(x * 1.12, z * 1.12) for x, z in body], 5.4, 5.8, bottom=True)
-    # Entrance canopy on the approach side (front = 1 or -1), with a broad stair.
-    k.push(0 if front > 0 else -6, 0, 0, 0 if front > 0 else pi)
-    k.box(accent, -3, 4.1, 13.2, 8, .28, 5, bottom=True)
-    for x in (-6.4, .4):
-        k.tube(STEEL, [(x, .5, 15.2), (x, 4.1, 15.2)], .11, 8)
-    k.box(DARK, -3, .5, 10.7, 4.4, 2.9, .14)
-    for x in (-4.6, -3.55, -2.45, -1.4):
-        k.box('ffdca0', x, .7, 10.79, .9, 2.4, .03, glow=True)
-    k.steps('a7a297', (-3, -2.6, 18.6), (-3, .5, 12.8), 8, 16, skirt=3)
-    for x in (-7, 1):
-        k.rail(STEEL, [(x, -2.6, 18.6), (x, .5, 12.8)], 1.05, 1.5)
-    k.pop()
-    rim = [(x * .97, .55, z * .97 * front) for x, z in plan]
-    k.rail(STEEL, rim[:6], 1.15, 2, rows=(1, .66, .33))
-    k.rail(STEEL, [rim[5], (2.2, .55, 12.2 * front)], 1.15, 2, rows=(1, .66, .33))
-    k.rail(STEEL, [(-8.2, .55, 12.2 * front), rim[6], rim[7], rim[0]], 1.15, 2, rows=(1, .66, .33))
-    # Lower jaw: cantilevered departure deck.
-    jaw = [(8, -9), (20, -8), (25, -5), (25, 5), (20, 8), (8, 9)]
-    k.prism(SHELL, jaw, DOCK - .9, DOCK, bottom=True)
-    k.prism('a9a59b', [(x - .2, z * .96) for x, z in jaw], DOCK, DOCK + .04)
-    for z in (-6, 6):
-        k.beam(SHADE, (17.5, 5.4, z), (23.4, DOCK - .9, z * .75), .7, .9)
-        k.beam(SHADE, (13, 5.4, z), (14, DOCK - .9, z), .8, .8)
-    k.rail(STEEL, [(20, DOCK, -7.8), (24.7, DOCK, -4.9), (24.7, DOCK, -4.3)], 1.15, 1.4, infill=.35)
-    k.rail(STEEL, [(24.7, DOCK, 4.3), (24.7, DOCK, 4.9), (20, DOCK, 7.8)], 1.15, 1.4, infill=.35)
-    k.rail(STEEL, [(24.7, DOCK, -.9), (24.7, DOCK, .9)], 1.15, 1.4, infill=.35)
-    k.box('77807f', 11, DOCK, 0, .4, 6, 13)
+            for j in range(m):
+                q = [(*spot(a, b), z) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                lit = (i * 5 + j * 3) % 11 == 0
+                k.quad('ffdca0' if lit else GLASS, q[::s], glow=lit, vary=.1)
+        for i in range(0, n + 1, 2):
+            k.beam(SLATE, (*spot(i, 0), z), (*spot(i, m), z), .12, .16, ends=False)
+        for j in range(m + 1):
+            k.beam(SLATE, (*spot(0, j), z), (*spot(n, j), z), .1 if 0 < j < m else .28, .14, ends=False)
+
+
+def box(k, length, depth):
+    """Leaning metal-clad volume with the deep glazed mouth where the cabins dock."""
+    h, d = length / 2, depth / 2
+    rows, cols = 6, round(length / 3.6)
+    ys = [LOW + (TOP - LOW) * j / rows for j in range(rows + 1)]
+    for s in (-1, 1):
+        for i in range(cols):
+            a, b = -h + length * i / cols, -h + length * (i + 1) / cols
+            for y0, y1 in zip(ys, ys[1:]):
+                k.quad(SILVER, [(lean(a, y0), y0, s * d), (lean(b, y0), y0, s * d), (lean(b, y1), y1, s * d), (lean(a, y1), y1, s * d)][::s], vary=.06)
+    side_glass(k, length, depth)
+    for i in range(6):
+        a, b = -d + depth * i / 6, -d + depth * (i + 1) / 6
+        for y0, y1 in zip(ys, ys[1:]):
+            k.quad(SILVER, [(lean(-h, y0), y0, a), (lean(-h, y0), y0, b), (lean(-h, y1), y1, b), (lean(-h, y1), y1, a)], vary=.06)
+    k.quad('6d7273', [(-h, LOW, -d), (h, LOW, -d), (h, LOW, d), (-h, LOW, d)])
+    k.quad('8d8b84', [(lean(-h, TOP), TOP, d), (lean(h, TOP), TOP, d), (lean(h, TOP), TOP, -d), (lean(-h, TOP), TOP, -d)])
+    # Front frame round the mouth.
+    sill, brow, edge = DOCK, 25.8, d - 1.3
+    face = lambda y, z, out=0: (lean(h, y) + out, y, z)
+    for y0, y1, z0, z1, n in ((LOW, sill, -d, d, 7), (brow, TOP, -d, d, 7), (sill, brow, -d, -edge, 1), (sill, brow, edge, d, 1)):
+        for i in range(n):
+            a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+            k.quad(SLATE, [face(y0, b), face(y0, a), face(y1, a), face(y1, b)], vary=.05)
+    # Mouth lining and platform floor.
+    deep = 9
+    back = lambda y: lean(h, y) - deep
+    k.quad('9b9d99', [(back(sill), sill, -edge), (back(sill), sill, edge), face(sill, edge), face(sill, -edge)])
+    k.quad('5d6364', [face(brow, -edge), face(brow, edge), (back(brow), brow, edge), (back(brow), brow, -edge)])
+    for s in (-1, 1):
+        k.quad('6d7475', [face(sill, s * edge), (back(sill), sill, s * edge), (back(brow), brow, s * edge), face(brow, s * edge)][::-s])
+    k.quad('46605c', [(back(sill), sill, edge), (back(sill), sill, -edge), (back(brow), brow, -edge), (back(brow), brow, edge)])
+    k.quad('ffe2ae', [(back(brow) + 2, brow - .05, -edge + 1), (back(brow) + 2.5, brow - .05, -edge + 1), (back(brow) + 2.5, brow - .05, edge - 1), (back(brow) + 2, brow - .05, edge - 1)], glow=True)
+    # Green glazing between the two docks and beside them.
+    bay = 2.5
+    for z0, z1 in ((-edge, -TRACK - bay), (-TRACK + bay, TRACK - bay), (TRACK + bay, edge)):
+        n = max(1, round((z1 - z0) / 1.3))
+        for i in range(n):
+            for j in range(5):
+                a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+                y0, y1 = sill + (brow - sill) * j / 5, sill + (brow - sill) * (j + 1) / 5
+                k.quad(GREEN, [face(y0, b, -.35), face(y0, a, -.35), face(y1, a, -.35), face(y1, b, -.35)], vary=.16)
+        for i in range(n + 1):
+            z = z0 + (z1 - z0) * i / n
+            k.beam('8fa3a0', face(sill, z, -.3), face(brow, z, -.3), .14, .14, ends=False)
+        for j in range(1, 5):
+            y = sill + (brow - sill) * j / 5
+            k.beam('8fa3a0', face(y, z0, -.3), face(y, z1, -.3), .1, .1, ends=False)
+    for s in (-1, 1):
+        for u in (-bay, bay):
+            z = s * TRACK + u
+            k.beam('5f9488', face(sill, z, -.5), face(brow, z, -.5), .45, .5, ends=False)
+            k.beam(DARK, (lean(h, 24) - 8, 24, z * .98), (lean(h, 24) - .4, 24, z * .98), .3, .4, ends=False)
+
+
+def v_pillars(k, length, depth, rear):
+    """White splayed pillars between the podium roof and the box."""
+    for x in [length / 2 - 4 - i * 9 for i in range(int((length - 6) / 9) + 1)]:
+        for z in (-depth * .33, 0, depth * .33):
+            for s in (-1, 1):
+                k.beam(WHITE, (x, PODIUM - .2, z + s * .3), (x + .6, LOW + .1, z + s * 2.1), 1.0, .75, ends=False)
+    k.box('8c9092', -length * .28, PODIUM - .1, 0, length * .3, LOW - PODIUM + .1, depth * .6)
+
+
+def podium(k, rear, front, depth, skirt, base):
+    """White podium: glazed storey under a deep roof terrace band."""
+    mid, w, d = (rear + front) / 2, front - rear, depth / 2
+    k.box('a9a69d', mid, -skirt, 0, w - 3, skirt + base, depth - 3, shade=lambda x, y, z: .62 if y < -2 else 1)
+    k.box('cfd3d1', mid, base, 0, w - 3.4, 5.4 - base, depth - 3.4)
+    k.box(WHITE, mid, 5.3, 0, w, PODIUM - 5.3, depth, bottom=True)
+    k.box('b3aea3', mid, PODIUM, 0, w - .9, .05, depth - .9)
+    n = round(w / 2.3)
+    for s in (-1, 1):
+        z = s * (d - 1.62)
+        for i in range(n):
+            x0, x1 = rear + 2.2 + (w - 4.4) * i / n, rear + 2.2 + (w - 4.4) * (i + 1) / n
+            lit = (i * 3 + (s > 0)) % 5 == 0
+            k.quad('ffdca0' if lit else GLASS, [(x0, base + .9, z), (x1, base + .9, z), (x1, 5.3, z), (x0, 5.3, z)][::s], glow=lit, vary=.08)
+            k.box(WHITE, x0, base, z, .18, 5.3 - base, .2)
+        for i in range(1, round(w / 4)):
+            x = rear + w * i / round(w / 4)
+            k.box('bfc4c4', x, 5.35, s * d, .06, PODIUM - 5.4, .05)
+    m = round((depth - 4.4) / 2.3)
+    for x, s in ((rear + 1.62, -1), (front - 1.62, 1)):
+        for i in range(m):
+            a, b = -d + 2.2 + (depth - 4.4) * i / m, -d + 2.2 + (depth - 4.4) * (i + 1) / m
+            lit = i % 4 == 1
+            k.quad('ffdca0' if lit else GLASS, [(x, base + .9, a), (x, base + .9, b), (x, 5.3, b), (x, 5.3, a)][::-s], glow=lit, vary=.08)
+    c = [(rear + .3, PODIUM, -d + .3), (front - .3, PODIUM, -d + .3), (front - .3, PODIUM, d - .3), (rear + .3, PODIUM, d - .3)]
+    k.rail(STEEL, c + c[:1], 1.15, 2.4, rows=(1, .55))
 
 
 def cabin(k, x, y, z, color):
-    """32 seat class cabin hanging y metres up from its floor, with a long hanger arm."""
+    """Red cabin hanging from a tall steel frame with a service basket. y is the floor."""
     k.push(x, y, z)
-    k.box(DARK, 0, -.12, 0, 4.0, .3, 2.2, bottom=True)
-    k.box(color, 0, .18, 0, 4.3, .85, 2.5, top=1.02)
-    k.box(GLASS, 0, 1.03, 0, 4.2, 1.1, 2.4)
-    for u in (-2.1, -.75, .75, 2.1):
-        for v in (-1.2, 1.2):
-            k.box(color, u, 1.0, v, .12, 1.2, .1)
-    k.box(color, 0, 2.13, 0, 4.35, .3, 2.55, top=.86, bottom=True)
-    k.box('f2f2ec', 0, .5, 0, 4.36, .12, 2.56)
+    k.box(DARK, 0, -.15, 0, 3.6, .3, 2.3, bottom=True)
+    k.box(color, 0, .15, 0, 4.0, 2.35, 2.6)
+    k.box(color, 0, 2.5, 0, 4.0, .28, 2.6, top=.9)
     for s in (-1, 1):
-        k.box('ffe2ae', s * 2.17, .55, 0, .03, .16, 1.2, glow=True)
-    k.beam(DARK, (0, 2.4, 0), (.35, 4.1, 0), .18, .22)
-    k.beam(DARK, (.35, 4.1, 0), (0, 5.3, 0), .18, .22)
-    k.box(DARK, 0, 5.2, 0, 3.0, .28, .34, bottom=True)
-    for u in (-1.2, -.4, .4, 1.2):
-        k.lathe('7c8587', u, 0, [(5.3, .1), (5.5, .1)], 6)
+        for u, w, tone in ((-1.45, .7, GLASS), (-.45, 1.0, 'c9ced0'), (.55, 1.0, 'c9ced0'), (1.5, .6, GLASS)):
+            k.box(tone, u, .4 if tone != GLASS else .9, s * 1.3, w, 1.9 if tone != GLASS else 1.3, .06)
+            if tone != GLASS:
+                k.box(GLASS, u, 1.1, s * 1.33, .4, .95, .06)
+        k.box('9fc0d2', s * 2.0, .55, 0, .08, 1.75, 1.7)
+        k.beam('a7b0b3', (s * .75, 2.7, 0), (s * .75, 5.0, 0), .26, .3)
+        k.beam('a7b0b3', (s * 1.6, 2.9, 0), (-s * .1, 3.0, 0), .18, .24)
+    k.rail('a7b0b3', [(-1.6, 2.78, -1.0), (1.6, 2.78, -1.0), (1.6, 2.78, 1.0), (-1.6, 2.78, 1.0), (-1.6, 2.78, -1.0)], .6, 1.7, rows=(1,))
+    k.box('5c6568', 0, 4.95, 0, 3.4, .4, .9, bottom=True)
+    for u in (-1.3, -.45, .45, 1.3):
+        k.box('3d474b', u, 5.3, 0, .5, .32, .95)
+    k.box('a7b0b3', 0, 4.3, -1.0, 1.4, .08, .8, bottom=True)
+    k.rail('a7b0b3', [(-.7, 4.38, -1.4), (.7, 4.38, -1.4)], .8, 1.4, rows=(1, .5))
     k.pop()
 
 
-def ropes(k, drop, cars):
-    """Two track ropes and a haul rope a side out to mid span. drop is dock level minus mid level."""
+def ropes(k, start, drop, cars):
+    """Two track ropes and a haul rope a side out to mid span."""
     half = SPAN / 2
 
     def level(x, base):
-        t = min(1, max(0, (x - 14) / (half - 14)))
+        t = min(1, max(0, (x - start) / (half - start)))
         return base - drop * (1 - (1 - t) ** 2)
-    for z in (-2.6, 2.6):
-        for dz, base, r in ((-.35, DOCK + 5.6, .05), (.35, DOCK + 5.6, .05), (0, DOCK + 5.05, .03)):
-            k.tube(DARK, [(x, level(x, base), z + dz) for x in [13, 24] + [24 + (half - 24) * i / 26 for i in range(1, 27)]], r, 4)
-        # Rope saddles and sheaves under the brow.
-        k.box('6f7a7c', 15, DOCK + 5.2, z, 6, .35, 1.1, bottom=True)
-        for x in (12.5, 17.5):
-            k.beam('6f7a7c', (x, DOCK + 5.3, z), (x, DOCK + 8.6, z), .25, .25)
-    k.push(9.4, DOCK + 4.8, 0)
-    k.lathe('d3a53a', 0, 0, [(0, 2.6), (.12, 2.75), (.3, 2.75), (.42, 2.6)], 20, caps=(True, True), smooth=False)
-    k.pop()
+    for z in (-TRACK, TRACK):
+        for dz, base, r in ((-.4, ROPE, .05), (.4, ROPE, .05), (0, ROPE - .55, .03)):
+            k.tube(DARK, [(x, level(x, base), z + dz) for x in [start - 8, start] + [start + (half - start) * i / 24 for i in range(1, 25)]], r, 4)
+        k.box('5f9488', start - 4, ROPE - .5, z, 7, .4, 1.2, bottom=True)
+        for x in (start - 7, start - 2):
+            k.beam('5f9488', (x, ROPE - .4, z), (x, 25.8, z), .3, .3, ends=False)
     for x, z, color in cars:
-        k.push(0, 0, 0)
-        cabin(k, x, level(x, DOCK + 5.6) - 5.5, z, color)
+        cabin(k, x, level(x, ROPE) - 5.5, z, color)
+
+
+def deck_roof(k, a, b, depth, color):
+    """Walkable timber roof with a parapet rail, between a and b along the box."""
+    x0, x1, d = lean(a, TOP), lean(b, TOP), depth / 2
+    k.box(color, (x0 + x1) / 2, TOP, 0, x1 - x0, .12, depth - 1.6)
+    c = [(x0 + .3, TOP, -d + .5), (x1 - .3, TOP, -d + .5), (x1 - .3, TOP, d - .5), (x0 + .3, TOP, d - .5)]
+    k.rail('c9cecf', c + c[:1], 1.2, 2.6, rows=(1, .5), t=.07)
+
+
+def parapet(k, length, depth):
+    h, d = length / 2, depth / 2
+    for s in (-1, 1):
+        k.box(WHITE, lean(0, TOP), TOP - .05, s * (d - .2), length, .5, .4)
+        k.box(WHITE, lean(s * (h - .3), TOP), TOP - .05, 0, .6, .5, depth)
+
+
+def jangho():
+    k = Kit('samcheok-jangho-cablecar', 41)
+    length, depth = 48, 18
+    box(k, length, depth)
+    v_pillars(k, length, depth, -24)
+    podium(k, -54, 28, 24.5, 20, 0)
+    parapet(k, length, depth)
+    deck_roof(k, 0, 19, depth, '7a5b50')
+    # Red and white parasols on the roof deck.
+    for x, z in ((8, -2.5), (8, 1.5), (12, -2.5), (12, 1.5)):
+        k.push(lean(x, TOP), TOP, z)
+        k.tube(STEEL, [(0, .1, 0), (0, 2.4, 0)], .04, 5)
+        for i in range(8):
+            a, b = ((1.4 * cos(tau * n / 8), 2.15, 1.4 * sin(tau * n / 8)) for n in (i, i + 1))
+            k.add('d8432f' if i % 2 else 'f4f1ea', [b, a, (0, 2.65, 0)], [(0, 1, 2), (2, 1, 0)], vary=.02)
         k.pop()
-
-
-def cablecar(asset, accent, skirt, drop, cars, seed, front=1):
-    k = Kit(asset, seed)
-    hull(k, accent)
-    lower_floors(k, accent, skirt, front)
-    ropes(k, drop, cars)
+    # Glazed rear roof in a green frame.
+    x0, x1 = lean(-22, TOP), lean(-1.5, TOP)
+    k.box('4f9a78', (x0 + x1) / 2, TOP, -1, x1 - x0, .7, 13)
+    k.box('24343a', (x0 + x1) / 2, TOP + .7, -1, x1 - x0 - 2, .08, 10.4)
+    for i in range(1, 9):
+        k.box('4f9a78', x0 + 1 + (x1 - x0 - 2) * i / 9, TOP + .74, -1, .12, .1, 10.4)
+    # Rear terrace: stair head with a pale sloping roof, and the entrance toward the road.
+    k.box(WHITE, -40, PODIUM, -6, 20, 2.6, 5.4)
+    k.quad('9a7f6c', [(-49, PODIUM + 2.66, -4), (-31, PODIUM + 2.66, -4), (-31, PODIUM + 2.66, -8), (-49, PODIUM + 2.66, -8)])
+    k.box(WHITE, -46, PODIUM, 8, 10, 3, 5)
+    k.box(GLASS, -46, PODIUM + .5, 5.45, 8.6, 2.1, .1)
+    k.box(WHITE, -54.6, 4.4, -4, 6, .3, 8, bottom=True)
+    for z in (-7.4, -.6):
+        k.box(STEEL, -57, -1, z, .3, 5.4, .3)
+    k.box('ffdca0', -52.6, 0, -4, .3, 3.2, 5, glow=True)
+    ropes(k, lean(24, ROPE), 27, ((30, TRACK, 'c22a33'), (250, -TRACK, 'c22a33')))
     return k
 
 
 if __name__ == '__main__':
-    kit = cablecar('samcheok-jangho-cablecar', '2f7fa8', 14, 26, ((19, 2.6, 'd8543c'), (250, -2.6, 'e6b43c')), 41, front=-1)
+    kit = jangho()
     print(kit.tris())
     kit.export()

@@ -2,7 +2,10 @@
 //   Who: real tenants of the chunk (streamer.shopsAt) inside the building's own outline. Names are data.
 //   Which floor, colour and shape: estimates. The source lists no floor, so tenants fill the floors from the second one up.
 //   Where: the wall that already carries the building's street signs. A stack of boxes stands out from one end of the wall,
-//   wide names lie on the bands between floors. Same material and glyphs as the shop signs, one draw call for all of them.
+//   wide names lie on the bands between floors, either as light boxes or as raised channel letters on a thin panel.
+//   Sizes keep to Seoul's sign rules (easylaw.go.kr, projecting and wall signs): a projecting box ends 1 m from the wall at most,
+//   all outer ends in one line, no longer than 3.5 m, 30 cm thick at most. Boards 80 cm high at most, single letters 45 cm.
+//   Share of channel letters, fading and pipes are estimates. Same material and glyphs as the shop signs, one draw call for all of them.
 import { createRays } from './ray-cells.js';
 import { shopWords, storeFronts } from './shop-words.js';
 
@@ -13,6 +16,8 @@ const KIND = /(소아청소년과의원|이비인후과의원|정신건강의학
 // Board, letters. Typical acrylic colours seen on Korean multi-tenant buildings.
 const COLORS = [['#f4f1e8', '#1b4f9c'], ['#1c5fb8', '#fbf8f2'], ['#f4f1e8', '#b8242a'], ['#1f7a4d', '#fbf8f2'], ['#c2352b', '#fbf8f2'], ['#f4f1e8', '#5a3b8c'], ['#f2c230', '#2a2320'], ['#e07a1f', '#fbf8f2'], ['#f4f1e8', '#1f6b4a'], ['#23303f', '#f6e7bd']];
 
+// Projecting box: gap to the wall, width, half its thickness. Wide names: board and single letters. Metres.
+export const SIDE = { gap: .16, w: .8, half: .125 }, BOARD_H = .8, LETTER = .45;
 export const isTenant = ([, , , cat, name]) => typeof name === 'string' && cat !== 6 && !/약국|동물|약방/.test(name) && TENANT.test(name);
 export const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h ^ (h >>> 13)) >>> 0; };
 
@@ -20,6 +25,15 @@ export const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++
 export function lines(name) {
   const text = name.replace(/\s+/g, ' ').trim(), kind = KIND.exec(text)?.[0], own = kind ? text.slice(0, -kind.length).trim() : text;
   return kind && own ? [own, kind] : [text];
+}
+
+// Raised letters instead of a light box for a wide name. About half of them (estimate).
+export const isChannel = name => (hash(name) >>> 6) % 8 < 4;
+
+// Paint after some years of sun, 0 new to 1 oldest: colours turn pale, white turns yellowish. Takes and returns linear rgb.
+export function faded([r, g, b], age) {
+  const pale = Math.min(r, g, b) > .6, k = age * (pale ? .3 : .2), to = pale ? [.74, .66, .47] : [.46, .43, .38];
+  return [r, g, b].map((v, i) => v + (to[i] - v) * k);
 }
 
 export function inside(x, z, p) {
@@ -56,6 +70,7 @@ export function streetWall(b, signs) {
 }
 
 // Signs of one building: { t, y, w, h, name, side } in metres. side: a box standing out from the wall.
+//   link: top of the box right below on the same stack, which shares its pipe.
 //   taken: [t0, t1, y0, y1] of signs already on the wall. y is the bottom edge, measured from base.
 //   open(t): false where a neighbour stands in front of the wall there.
 //   step, sill: storey height and ground level of the drawn facade, so that wide names centre on its floor lines and not on the windows.
@@ -68,28 +83,31 @@ export function layout(wall, height, tenants, taken, open = () => true, step = 0
     if (t - half < .3 || t + half > wall.len - .3 || y + h > height - .8 || !free(t - half, t + half, y, y + h)) return false;
     taken.push([t - half, t + half, y, y + h]);
     out.push({ t, y, w, h, name, side });
-    return true;
+    return out.at(-1);
   };
   let list = [...tenants];
   const first = hash(list[0] || '') & 1 ? wall.len - .6 : .6, ends = [first, wall.len - first].filter(open);
   // Long walls carry a second stack at the other end.
   for (const t of ends.slice(0, wall.len > 18 ? 2 : 1)) {
+    let below = null;
     for (let floor = 2; floor <= top && list.length > (floor > 2 ? 1 : 0); floor++) {
-      const name = list[0], tall = lines(name)[0].length <= 5 && hash(name) % 3 === 0;
-      const y = GROUND + (floor - 2) * FLOOR + .5;
-      if (add(t, y, tall ? .75 : 1.25, tall ? 2.7 : 1.35, name, true)) list.shift();
+      // Names are written downwards on the narrow box, unless they are too long for it.
+      const name = list[0], own = [...lines(name)[0]].length, tall = own <= 7 && (own > 3 || hash(name) % 3 < 2);
+      const s = add(t, GROUND + (floor - 2) * FLOOR + .4, SIDE.w, tall ? 2.9 : 1.3, name, true);
+      if (s) { if (below) s.link = below.y + below.h; list.shift(); }
+      below = s;
     }
   }
   // Names on the bands between floors, no more than about a third of the wall on each. Tenants without a box go first,
   // then some of the others: a box and a wide name together are common.
   list = [...list, ...out.map(s => s.name).filter(n => hash(n) % 4)];
   for (let floor = 2; floor <= top && list.length; floor++) {
-    const y = step ? sill + floor * step - .475 : GROUND + (floor - 1) * FLOOR - .55;
+    const y = step ? sill + floor * step - BOARD_H / 2 : GROUND + (floor - 1) * FLOOR - .475;
     let used = 0;
     for (const f of [.3, .7, .5]) {
       if (!list.length) break;
-      const name = list[0], w = Math.min(7, [...name].length * .72 + .5);
-      if (used + w > wall.len / 3 + 2 || !open(wall.len * f) || !add(wall.len * f, y, w, .95, name, false)) continue;
+      const name = list[0], w = Math.min(7, [...name].length * (isChannel(name) ? .5 : .62) + .5);
+      if (used + w > wall.len / 3 + 2 || !open(wall.len * f) || !add(wall.len * f, y, w, BOARD_H, name, false)) continue;
       used += w; list.shift();
     }
   }
@@ -126,7 +144,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     }
     B.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
-  function text(B, x, z, nx, nz, d, str, w, y, h, col) {
+  // side: colour of the returns of a raised letter, drawn as a darker copy behind the face.
+  function text(B, x, z, nx, nz, d, str, w, y, h, col, side) {
     const slots = [...str].map(c => [c, atlas.glyph(c)]), adv = slots.reduce((s, [, g]) => s + atlas.adv(g), 0);
     if (!(adv > 0)) return;
     const squeeze = Math.min(1, Math.max(.7, w / (adv * h))), size = Math.min(h, w / (adv * squeeze)), q = size / .78;
@@ -136,18 +155,19 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       pen += a;
       if (!g || c === ' ') continue;
       atlas.uv(g, cell);
-      quad(B, x, z, nx, nz, d, m - q * squeeze / 2, m + q * squeeze / 2, y - q / 2, y + q / 2, cell, col, col[0] + col[1] + col[2] > 1.2 ? 1.5 : .5);
+      quad(B, x, z, nx, nz, d, m - q * squeeze / 2, m + q * squeeze / 2, y - q / 2, y + q / 2, cell, col, side ? 1 : col[0] + col[1] + col[2] > 1.2 ? 1.5 : .5);
+      if (side) quad(B, x, z, nx, nz, d - .035, m - q * squeeze / 2, m + q * squeeze / 2, y - q / 2, y + q / 2, cell, side, 0);
     }
   }
   function sign(B, wall, base, off, s) {
-    const [bg, ink] = COLORS[hash(s.name) % COLORS.length], board = rgb(bg), edge = rgb('#8b9094', .8), arm = rgb('#4c5054'), face = rgb(ink), [own, kind] = lines(s.name);
+    const [bg, ink] = COLORS[hash(s.name) % COLORS.length], age = (hash(s.name) >>> 9) % 100 / 100, board = faded(rgb(bg), age), edge = rgb('#8b9094', .8), arm = rgb('#4c5054'), face = faded(rgb(ink), age * .6), [own, kind] = lines(s.name);
     const y0 = base + s.y, y1 = y0 + s.h, x = wall.ax + wall.rx * s.t + wall.nx * off, z = wall.az + wall.rz * s.t + wall.nz * off;
     B.rects.push(x, z, y0, y1, s.side ? .15 : s.w / 2, wall.nx, wall.nz);
     const write = (cx, cz, nx, nz, d, w) => {
       if (s.side && s.h > 2) {
-        const c = [...own].slice(0, 6), step = Math.min(w * .82, (s.h - .5) / c.length);
+        const c = [...own].slice(0, 7), step = Math.min(w * .82, (s.h - .55) / c.length);
         c.forEach((ch, i) => text(B, cx, cz, nx, nz, d, ch, w, y1 - .2 - step * (i + .5), step * .9, face));
-        if (kind) text(B, cx, cz, nx, nz, d, kind.replace(/의원$/, '') || kind, w * .9, y0 + .18, .2, face);
+        if (kind) text(B, cx, cz, nx, nz, d, kind.replace(/의원$/, '') || kind, w * .88, y0 + .2, .24, face);
       } else if (s.side && kind) {
         text(B, cx, cz, nx, nz, d, own, w * .9, y0 + s.h * .69, s.h * .34, face);
         text(B, cx, cz, nx, nz, d, kind, w * .9, y0 + s.h * .28, s.h * .27, face);
@@ -155,6 +175,14 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     };
     if (!s.side) {
       const hw = s.w / 2;
+      if (isChannel(s.name)) {
+        // A thin unlit panel and lit letters that stand 7 cm off it. A pale panel keeps coloured letters, a dark one bright letters.
+        const pale = Math.min(...board) > .4, c = pale || Math.max(...face) > .6 ? face : board, tray = rgb(pale ? '#cfccc4' : age < .5 ? '#2b2e33' : '#3b332d'), side = tray.map(v => v * .6), y = (y0 + y1) / 2, h = LETTER * .75;
+        quad(B, x, z, wall.nx, wall.nz, .06, -hw, hw, y - h, y + h, white, tray, 0);
+        cap(B, x, z, wall.nx, wall.nz, hw, -.05, .06, y + h, true, side); cap(B, x, z, wall.nx, wall.nz, hw, -.05, .06, y - h, false, side);
+        for (const e of [-1, 1]) quad(B, x + wall.nz * hw * e, z - wall.nx * hw * e, wall.nz * e, -wall.nx * e, 0, -.06, .06, y - h, y + h, white, side, 0);
+        return text(B, x, z, wall.nx, wall.nz, .13, s.name, s.w - .3, y, LETTER, c, c.map(v => v * .3));
+      }
       quad(B, x, z, wall.nx, wall.nz, .2, -hw, hw, y0, y1, frame, board, .95);
       cap(B, x, z, wall.nx, wall.nz, hw, -.05, .2, y1, true, edge); cap(B, x, z, wall.nx, wall.nz, hw, -.05, .2, y0, false, edge);
       for (const e of [-1, 1]) {
@@ -163,14 +191,18 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       }
       return write(x, z, wall.nx, wall.nz, .235, s.w);
     }
-    // Box standing out from the wall on two arms, written on both sides.
-    const cx = x + wall.nx * (.22 + s.w / 2), cz = z + wall.nz * (.22 + s.w / 2), T = .11;
+    // Box standing out from the wall on two arms, written on both sides. In a stack a square pipe on the wall carries them all.
+    const cx = x + wall.nx * (SIDE.gap + s.w / 2), cz = z + wall.nz * (SIDE.gap + s.w / 2), T = SIDE.half, foot = s.link === undefined ? 0 : base + s.link - .3;
     for (const e of [-1, 1]) {
       const fx = wall.rx * e, fz = wall.rz * e;
       quad(B, cx, cz, fx, fz, T, -s.w / 2, s.w / 2, y0, y1, frame, board, .95);
-      write(cx, cz, fx, fz, T + .03, s.w);
-      for (const y of [y0 + .15, y1 - .2]) quad(B, x + wall.nx * .11, z + wall.nz * .11, fx, fz, .03, -.13, .13, y, y + .06, white, arm, 0);
+      write(cx, cz, fx, fz, T + .012, s.w);
+      for (const y of [y0 + .18, y1 - .24]) quad(B, x + wall.nx * .08, z + wall.nz * .08, fx, fz, .03, -.1, .1, y, y + .06, white, arm, 0);
+      if (foot) quad(B, x + wall.nx * .04, z + wall.nz * .04, fx, fz, .03, -.04, .04, foot, y1 - .1, white, arm, 0);
     }
+    if (foot) quad(B, x, z, wall.nx, wall.nz, .08, -.03, .03, foot, y1 - .1, white, arm, 0);
+    // Plates bolted to the wall behind the arms of a single box.
+    else for (const y of [y0 + .1, y1 - .32]) quad(B, x, z, wall.nx, wall.nz, .02, -.1, .1, y, y + .22, white, arm, 0);
     quad(B, cx, cz, wall.nx, wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0);
     quad(B, cx, cz, -wall.nx, -wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0);
     cap(B, cx, cz, wall.nx, wall.nz, T, -s.w / 2, s.w / 2, y1, true, edge); cap(B, cx, cz, wall.nx, wall.nz, T, -s.w / 2, s.w / 2, y0, false, edge);

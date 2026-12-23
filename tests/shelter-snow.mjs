@@ -38,6 +38,12 @@ assert.equal(sh.fragmentShader.split('uSnCov+uSnWet').length, 2); assert.match(s
 // 4-1. 옆을 보는 잎 카드(숲 덤불)만 잎 끝을 읽는 글이 들어가고, 프로그램 열쇠도 따로다
 const lf = new THREE.MeshLambertMaterial(), ls = lit(); coverMaterial(lf, { uSnCov: SNOW_U }, '', true); lf.onBeforeCompile(ls);
 assert.match(ls.fragmentShader, /texture2D\(map,vMapUv\+snY/); assert.ok(!sh.fragmentShader.includes('snEnd')); assert.ok(!sh.fragmentShader.includes('SNLEAF')); assert.ok(!keys.includes(lf.customProgramCacheKey()));
+// 4-2. 광장 포장에만 밟힌 길이 들어가고 프로그램 열쇠도 따로다. 자리표는 어느 쪽에도 남지 않는다
+{
+  const pv = new THREE.MeshStandardMaterial(), ps = { ...lit(), fragmentShader: THREE.ShaderLib.standard.fragmentShader }; coverMaterial(pv, { uSnCov: SNOW_U }, '', false, true); pv.onBeforeCompile(ps);
+  assert.match(ps.fragmentShader, /snM\*=1\.-snT\*/); assert.ok(!sh.fragmentShader.includes('snT')); assert.ok(pv.customProgramCacheKey().endsWith('trod'));
+  for (const f of [ps, sh, ls]) assert.ok(!/SN(TROD|GREY|LEAF|KEEP)/.test(f.fragmentShader));
+}
 // 5. 맑으면 장면을 훑지 않고, 눈이 오면 대신 그릴 재질로 프로그램을 먼저 만든 뒤 바꾼다
 let walks = 0; const mesh = at('alley-pots', new THREE.MeshLambertMaterial()), compiled = [];
 globalThis.__game = { THREE, camera: new THREE.PerspectiveCamera(), scene: { traverseVisible(f) { walks++; f(mesh); } }, renderer: { compile: o => compiled.push(o), properties: { get: () => ({ currentProgram: { isReady: () => true } }) } } };

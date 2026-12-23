@@ -247,7 +247,7 @@ function calibrateSeoulRoofIndex(b, cx, cz, area) {
     // Iconic Seoul residential green urethane waterproofing + terracotta + concrete
     return pickWeighted(r, [
       [1, 0.32],  // Seoul green urethane
-      [2, 0.20],  // Weathered green urethane
+      [2, 0.20],  // Pale grey or white coating
       [6, 0.16],  // Terracotta / reddish waterproof
       [3, 0.14],  // Weathered concrete
       [5, 0.08],  // Dark asphalt/concrete

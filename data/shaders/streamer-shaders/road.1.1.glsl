@@ -537,7 +537,8 @@ if(uTrace>1.5 && stRoad>.001 && rdAsp>.1){
   float exposed=S(-.11,.16,stGrain+.31*roadScan.z);
   float binder=(1.-exposed)*stNear*(1.-.36*rdWt);
   float scrub=rdWt*(.05+.12*exposed)*stNear;
-  vec3 stone=vec3(.64,.704,.795)*(.93+.14*mac+scrub-.24*binder);
+  // Aggregate is close to neutral grey. A cold tint here turned dry asphalt navy in the shade.
+  vec3 stone=vec3(.69,.7,.715)*(.93+.14*mac+scrub-.24*binder);
   // Night pools and wet patches already absorb some of the skylight.
   float dry=1.-max(.58*rdWet,.55*uNight);
   diffuseColor.rgb*=mix(vec3(1.),stone,asphalt*dry);

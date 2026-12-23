@@ -9,7 +9,10 @@ const read = f => fs.readFileSync(new URL('../public/' + f, import.meta.url));
 globalThis.__game = { month: 7, hour: 12.3 };
 const catalog = JSON.parse(read('data/landmarks-meta.json'));
 const want = { 'gwanghwamun-square': [102, 77, 0], 'gwanghwamun-statues': [36, 0, 0], 'cheonggye-plaza': [18, 0, 16] };
-const more = ['seoul-arts-center', 'seoul-plaza', 'seokjojeon', 'civic-gangwon-office'];
+const more = ['seoul-arts-center', 'seoul-plaza', 'seokjojeon'];
+// Offices with a model of their own have no fountain, so take one that still stands on the shared model.
+const office = catalog.meta.find(m => /cityhall-province/.test(m.glb));
+if (office) more.push(office.id);
 catalog.meta = catalog.meta.filter(m => want[m.id] || more.includes(m.id));
 await import('../scripts/lib/world-static.mjs');
 const restore = localLandmarkFiles(), serve = globalThis.fetch;

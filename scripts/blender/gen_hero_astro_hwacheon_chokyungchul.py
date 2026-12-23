@@ -1,226 +1,233 @@
-"""Cho Kyung-chul observatory on the Gwangdeoksan ridge, Hwacheon.
+"""Cho Kyung-chul observatory, Hwacheon: planetarium drum, two telescope towers and a sliding vault on a ridge.
 
 python3 scripts/blender/gen_hero_astro_hwacheon_chokyungchul.py
-+Z is the entrance side. The planetarium drum stands on the round plan at the
-origin. The three storey wing carries the main dome, a smaller dome and a sliding cover.
+Metres, +Y up, +Z front (south). The plan was read from a satellite picture, the fronts from photographs.
 """
-from math import atan2, cos, pi, sin, tau
+from math import cos, pi, sin, sqrt, tau
 from pathlib import Path
 import sys
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_cheorwon_labor_party_hq import Sculpt, mix, noise, tone  # noqa: E402
+from gen_hero_donghae_mukho_lighthouse import Kit  # noqa: E402
+from gen_hero_astro_yanggu_center import letters  # noqa: E402
+from gen_hero_peace_cheorwon_observatory import block, clad  # noqa: E402
 
-m = Sculpt('astro-hwacheon-chokyungchul', 1010, rough=.62)
-WHITE, PANEL, FRAME, GLASS = 'e2e4e2', 'aeb4b6', '474d50', '2a3c46'
-WOOD = '9a7350'
-
-
-def dome(x, z, r, y, slit, segs=36, rows=10, open_to=62, closed=False):
-    """Panelled metal dome with raised ribs, an open shutter and the tube inside."""
-    half = .34 / r * 1.9
-    step = tau / segs
-
-    def p(a, b, rr=r):
-        return x + rr * cos(b) * sin(a), y + rr * sin(b), z + rr * cos(b) * cos(a)
-    for i in range(segs):
-        a, c = slit + half + (tau - 2 * half) * i / segs, slit + half + (tau - 2 * half) * (i + 1) / segs
-        for j in range(rows):
-            b0, b1 = pi / 2 * j / rows, pi / 2 * (j + 1) / rows
-            shade = tone('dfe4e6', .93 + .1 * m.rng.random())
-            pts = [p(a, b0), p(c, b0), p(c, b1), p(a, b1)]
-            if j == rows - 1:
-                m.face(pts[:3], shade)
-            else:
-                m.face(pts, shade)
-        if i % 3 == 0:
-            m.cable([p(a, pi / 2 * k / 6, r + .015) for k in range(7)], .045, 'b9c1c4', 4)
-    # Shutter opening: dark inside, frame rails, the raised door behind.
-    for j in range(rows):
-        b0, b1 = pi / 2 * j / rows, pi / 2 * (j + 1) / rows
-        q = [p(slit - half, b0, r - .02), p(slit + half, b0, r - .02), p(slit + half, b1, r - .02), p(slit - half, b1, r - .02)]
-        deg = 90 * j / rows
-        c = '11181d' if 8 < deg < open_to and not closed else 'd3d9db'
-        if j == rows - 1:
-            m.face(q[:3], c)
-        else:
-            m.face(q, c)
-    for s in (-1, 1):
-        w = half * 1.12
-        rail = [(x + (r + .08) * cos(b) * sin(slit) + s * r * w * cos(slit), y + (r + .08) * sin(b),
-                 z + (r + .08) * cos(b) * cos(slit) - s * r * w * sin(slit)) for b in [pi / 2 * k / 9 for k in range(10)]]
-        m.cable(rail, .1, 'c2cacd', 4)
-    # Telescope tube seen in the slot.
-    a, b = p(slit, .82, r * .35), p(slit, .82, r * 1.0)
-    if not closed:
-        tube(a, b, p, slit, r)
-    # Track ring and skirt.
-    m.lathe(x, z, [(r + .02, y - .5), (r + .2, y - .45), (r + .2, y - .05), (r, y + .04)], 'c4cacc', segs, False, cap=False)
-    for i in range(segs // 2):
-        t = i * tau / (segs // 2)
-        m.box((x + (r + .22) * sin(t), y - .26, z + (r + .22) * cos(t)), (.22, .3, .12), '8d9598', t, bottom=False)
+WALL, CAP, METAL, ROOF, GLASS, LIT = 'dcdad2', 'efeee9', 'aebccb', 'b4b0a6', '26343d', 'ffe0a8'
+DEEP = -13
 
 
-def tube(a, b, p, slit, r):
-    m.cable([a, b], r * .15, 'd8dad6', 10)
-    m.cable([p(slit, .82, r * .93), p(slit, .82, r * 1.02)], r * .17, '3b4145', 10)
-
-
-def drum(r, y0, y1, base):
-    """Curved panel wall with vertical fins and tall slot windows."""
-    n = 40
+def drum(k, x, z, r, y0, y1, n, rows, color=WALL, skip=lambda a, y: False):
+    """Panelled round wall with darker joints below each sheet."""
     for i in range(n):
         a, b = tau * i / n, tau * (i + 1) / n
-        mid = (a + b) / 2
-        window = i % 5 in (1, 2) and not (4 < i < 36 and cos(mid) < -.6)
-
-        def quad(rr, v0, v1, c, glow=False):
-            m.face([(rr * sin(a), v0, rr * cos(a)), (rr * sin(b), v0, rr * cos(b)),
-                    (rr * sin(b), v1, rr * cos(b)), (rr * sin(a), v1, rr * cos(a))], c, glow)
-        levels = [(y0, 1.1), (1.1, 3.3), (3.3, 5.0), (5.0, 7.2), (7.2, y1)]
-        for k, (v0, v1) in enumerate(levels):
-            c = tone(base, .94 + .09 * m.rng.random())
-            if window and k in (1, 3):
-                quad(r - .14, v0, v1, [tone(GLASS, .8)] * 2 + [tone(GLASS, 1.5)] * 2)
-                if (i // 5 + k) % 3:
-                    quad(r - .11, v1 - .62, v1 - .1, 'ffd9a0', True)
-                m.box((r * sin(mid), v0 + .04, r * cos(mid)), (2 * r * sin(tau / n / 2), .08, .3), 'c7cbca', mid)
-                m.box((r * sin(mid), v1 - .04, r * cos(mid)), (2 * r * sin(tau / n / 2), .08, .3), 'c7cbca', mid)
-            else:
-                quad(r, v0, v1, [tone(c, .7 if k == 0 else .93)] * 2 + [c] * 2)
-        m.box((r * sin(a), (y1 + 0) / 2, r * cos(a)), (.09, y1 - .2, .2), 'c3c8c8', a, bottom=False)
-    for y, t in ((3.95, .22), (7.95, .22), (y1, .36)):
-        m.lathe(0, 0, [(r, y - t), (r + .26, y - t), (r + .26, y), (r - .5, y)], 'cfd3d2', 40, False, cap=False)
+        for j in range(rows):
+            c, d = y0 + (y1 - y0) * j / rows, y0 + (y1 - y0) * (j + 1) / rows
+            if skip((a + b) / 2, (c + d) / 2):
+                continue
+            p = [(x + r * sin(t), y, z + r * cos(t)) for t, y in ((a, c), (b, c), (b, d), (a, d))]
+            k.quad(color, p, vary=.045, shade=lambda u, y, w, c=c: .84 if y < c + .01 else 1.03)
 
 
-def windows(x0, x1, z, y0, y1, bays, side=1, axis='x', lit=2):
-    w = (x1 - x0) / bays
-    yaw = {('x', 1): 0, ('x', -1): pi, ('z', 1): pi / 2, ('z', -1): -pi / 2}[(axis, side)]
-    for i in range(bays):
-        u = x0 + w * (i + .5)
-        at = (lambda d: (u, z + side * d)) if axis == 'x' else (lambda d: (z + side * d, u))
-        px, pz = at(.02)
-        m.box((px, (y0 + y1) / 2, pz), (w - .34, y1 - y0, .06), tone(GLASS, .85 + .4 * noise(i, y0)), yaw)
-        if (i + round(y0)) % (lit + 1):
-            px, pz = at(.06)
-            m.box((px, y1 - .42, pz), (w - .5, .5, .03), 'ffd9a0', yaw, True)
-        for q in (-.5, 0, .5):
-            a, b = (u + q * (w - .34), None) if axis == 'x' else (None, u + q * (w - .34))
-            px, pz = (a, z + side * .1) if axis == 'x' else (z + side * .1, b)
-            m.box((px, (y0 + y1) / 2, pz), (.07, y1 - y0, .14), FRAME, yaw)
-        for y in (y0, y0 + (y1 - y0) * .62, y1):
-            px, pz = at(.1)
-            m.box((px, y, pz), (w - .28, .07, .16), FRAME, yaw)
+def dome(k, x, z, r, y, height, n, slit=None):
+    """Ribbed metal dome; slit is the bearing of the shutter, measured from +Z to +X."""
+    rows = 6
+    rr = lambda j: r * cos(pi / 2 * j / rows)
+    yy = lambda j: y + height * sin(pi / 2 * j / rows)
+    for i in range(n):
+        a, b = tau * i / n, tau * (i + 1) / n
+        tone = METAL if i % 2 else 'a2b1c1'
+        pts, faces = [], []
+        for j in range(rows + 1):
+            pts += [(x + rr(j) * sin(t), yy(j), z + rr(j) * cos(t)) for t in (a, b)]
+        faces = [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(rows)]
+        k.add(tone, pts, faces, smooth=True, vary=.02)
+    k.lathe(CAP, x, z, [(y - .25, r + .06), (y - .25, r + .28), (y + .1, r + .28), (y + .1, r - .02)], n, caps=(False, False), smooth=False, vary=.01)
+    if slit is None:
+        k.lathe('8d99a4', x, z, [(y + height - .08, .45), (y + height + .35, .3)], 8)
+        return
+    s, c, w = sin(slit), cos(slit), r * .2
+    line = [(rr(j) + .09, yy(j) + .05) for j in range(1, rows)] + [(-r * .16, y + height + .12)]
+    for (p, u), (q, v) in zip(line, line[1:]):
+        k.quad('7d8a97', [(x + p * s - w * c, u, z + p * c + w * s), (x + p * s + w * c, u, z + p * c - w * s),
+                          (x + q * s + w * c, v, z + q * c - w * s), (x + q * s - w * c, v, z + q * c + w * s)][::-1 if False else 1], vary=.03)
+        for e in (-1, 1):
+            k.beam(CAP, (x + p * s + e * w * c, u, z + p * c - e * w * s), (x + q * s + e * w * c, v, z + q * c - e * w * s), .12, .16, ends=False)
 
 
-def wing():
-    # Two storey wing with a timber clad ground floor and white upper volume.
-    m.box((13.6, .9, -1.2), (17.2, 5.8, 10.8), 'a9a498', vary=0)
-    for i in range(46):
-        m.box((5.6 + .36 * i, 2.0, 4.24), (.3, 3.6, .1), WOOD, vary=.18, bottom=False)
-    m.box((14.2, 5.75, -.6), (18.8, 3.7, 12.4), WHITE, vary=0)
-    for i in range(12):
-        m.box((5.6 + 1.56 * i, 5.75, 5.63), (.05, 3.6, .05), 'b4b9b9', bottom=False)
-    for y in (4.75, 6.75):
-        m.box((14.2, y, 5.63), (18.7, .05, .05), 'b4b9b9')
-    windows(7.2, 22.4, 5.6, 5.0, 6.6, 6)
-    windows(-5.4, 4.2, 23.6, 5.0, 6.6, 4, 1, 'z')
-    windows(6.4, 22.4, -6.8, 5.0, 6.6, 6, -1)
-    windows(13.6, 21.4, 4.3, .5, 2.9, 3)
-    m.box((14.2, 7.72, -.6), (19.2, .26, 12.8), 'c5c9c8')
-    # Entrance glazed between the drum and the wing, with a canopy.
-    m.box((8.6, 1.45, 4.42), (3.9, 2.8, .14), GLASS)
+def win(k, x, y, z, w, h, lit=False, side=1, mull=2):
+    """Window on a wall that looks along +Z (side 1) or -Z (side -1)."""
+    q = [(x - side * w / 2, y, z + side * .03), (x + side * w / 2, y, z + side * .03), (x + side * w / 2, y + h, z + side * .03), (x - side * w / 2, y + h, z + side * .03)]
+    k.quad(LIT if lit else GLASS, q, glow=lit, vary=.08)
+    for i in range(mull + 1):
+        k.box('6f777b', x - w / 2 + w * i / mull, y, z + side * .05, .07, h, .06)
+    for v in (y, y + h - .06):
+        k.box('6f777b', x, v, z + side * .05, w, .07, .06)
+
+
+def planetarium(k):
+    x, z = -17.6, 12.1
+    band = lambda a, y: -.2 < a < 1.25 and y < 4.4
+    drum(k, x, z, 8.3, 0, 6.6, 36, 4, skip=lambda a, y: (0 < a < 1.4) and y < 5)
+    # Long dark window of the lobby on the south east side, with a coloured top row.
+    n = 9
+    for i in range(n):
+        a, b = 1.4 * i / n, 1.4 * (i + 1) / n
+        for y0, y1, r in ((.25, 3.3, 8.1), (3.3, 4.95, 8.1)):
+            p = [(x + r * sin(t), y, z + r * cos(t)) for t, y in ((a, y0), (b, y0), (b, y1), (a, y1))]
+            top = y0 > 3
+            k.quad((['e2a13c', '9db6c4', '6f8fa6', 'cf6f3e'][i % 4] if i % 3 == 0 else '5b6a72') if top else GLASS, p, vary=.06)
+            if top and i in (1, 4, 7):
+                k.quad(LIT, [(u + sin(a) * .03, v, w + cos(a) * .03) for u, v, w in p], glow=True)
+        k.box('7b8488', x + 8.16 * sin(a), .25, z + 8.16 * cos(a), .1, 4.7, .1, yaw=a)
+    for y0, y1 in ((0, .25), (3.24, 3.36), (4.95, 4.95)):
+        k.add(WALL, [(x + r * sin(1.4 * i / n), y, z + r * cos(1.4 * i / n)) for y, r in ((y0, 8.3), (y1, 8.3), (y1, 8.05)) for i in range(n + 1)],
+              [(i, i + 1, i + n + 2, i + n + 1) for i in range(n)] + [(i + n + 1, i + n + 2, i + 2 * n + 3, i + 2 * n + 2) for i in range(n)], vary=0)
+    # Gutter behind the parapet, then the shell of the 12 m projection dome.
+    k.lathe(ROOF, x, z, [(6.6, 8.3), (6.62, 7.85), (5.9, 7.8), (5.9, 7.0)], 36, caps=(False, False), smooth=False, vary=.01)
+    k.lathe(CAP, x, z, [(5.9, 7.05), (6.45, 7.05)], 32, caps=(False, False), smooth=False)
+    dome(k, x, z, 6.95, 6.4, 4.5, 32)
+
+
+def west_tower(k):
+    # The 1 m telescope: an upper drum that oversails an open foot with a stair shaft.
+    x, z, r = -26.2, 5.3, 4.9
+    drum(k, x, z, r, 4.2, 9.4, 28, 3)
+    k.lathe('8d8a82', x, z, [(4.2, r), (4.2, 0.1)], 28, caps=(False, False), smooth=False, vary=0, shade=lambda *p: .6)
+    drum(k, x, z, 3.7, 0, 4.2, 20, 2, 'd0cec6')
+    for a in (-.95, .1, 1.2):
+        k.lathe('d8d6ce', x + 4.4 * sin(a), z + 4.4 * cos(a), [(0, .42), (4.2, .42)], 10, caps=(False, False))
+    dome(k, x, z, 4.75, 9.6, 4.6, 28, -.35)
+    for a in (-1.7, 2.6, 3.6):
+        px, pz = x + (r + .03) * sin(a), z + (r + .03) * cos(a)
+        c, s = cos(a), sin(a)
+        k.quad(GLASS, [(px - .4 * c, 6.4, pz + .4 * s), (px + .4 * c, 6.4, pz - .4 * s), (px + .4 * c, 7.4, pz - .4 * s), (px - .4 * c, 7.4, pz + .4 * s)])
+    # Block that ties the tower to the planetarium, with a small roof terrace.
+    block(k, -22.5, -13.2, -1.6, 6.5, DEEP * .3, 7.9, 'nw', cw=1.8, ch=1.1, color=WALL)
+    k.rail('c9c5bd', [(-22.0, 7.6, -1.3), (-13.5, 7.6, -1.3)], 1.0, 1.6, (1, .5), .05)
+    win(k, -20.8, 5, -1.6, .7, .9, side=-1, mull=1)
+    win(k, -18.6, 5, -1.6, .7, .9, side=-1, mull=1)
+    # Open ground floor below that block.
+    k.quad('3a3f41', [(-14.4, 0, -1.63), (-21.4, 0, -1.63), (-21.4, 3.4, -1.63), (-14.4, 3.4, -1.63)])
+
+
+def main_block(k):
+    P = dict(cw=1.8, ch=1.1, color=WALL)
+    # West part with the entrance, set back behind the forecourt.
+    door = (3.1, 8.0, 0, 4.2)
+    block(k, -13.2, -2.8, -6.0, 3.2, 0, 9.4, 'snw', holes=(door,), **P)
+    x0, x1, z = -10.1, -5.2, 2.2
+    k.quad(LIT, [(x0, .1, z), (x1, .1, z), (x1, 4.1, z), (x0, 4.1, z)], glow=True)
+    for i in range(6):
+        k.box('8f989c', x0 + (x1 - x0) * i / 5, 0, z + .06, .1, 4.2, .1)
+    for y in (0, 2.5, 4.1):
+        k.box('8f989c', (x0 + x1) / 2, y, z + .07, x1 - x0, .12, .1)
+    for x, s in ((x0, 1), (x1, -1)):
+        k.quad('bdbab2', [(x, 0, 3.2), (x, 0, 2.2), (x, 4.2, 2.2), (x, 4.2, 3.2)][::s])
+    k.quad('8a877f', [(x0, 4.2, 2.2), (x1, 4.2, 2.2), (x1, 4.2, 3.2), (x0, 4.2, 3.2)], vary=0)
+    letters(k, '조경철천문대', -7.7, 4.95, 3.32, .72, '59626a', depth=.12, weight=.15)
+    for x in (-11.4, -8.6, -5.4):
+        win(k, x, 6.6, 3.2, 2.0, 1.6, lit=x > -11, mull=3)
+    # Taller east part.
+    block(k, -2.8, 8.2, -6.6, 7.2, 0, 10.2, 'snw', **P)
+    for x, lit in ((.2, False), (3.6, True)):
+        win(k, x, 7.0, 7.2, 1.7, 1.2, lit, mull=2)
+        win(k, x, 3.4, 7.2, 1.7, 1.2, mull=2)
+    win(k, 6.6, .1, 7.2, 1.3, 2.4, mull=1)
+    for x, y in ((-.6, 2.2), (-.6, 5.4), (1.2, 5.4), (6.8, 2.2), (6.8, 5.4), (5.2, 2.2)):
+        win(k, x, y, -6.6, .6, 1.0, side=-1, mull=1)
+    # Stair and lift towers on the north side with the dark gap between them.
+    block(k, -9.9, -6.2, -8.8, -5.8, DEEP * .5, 8.4, 'snew', **P)
+    block(k, -4.6, -2.4, -8.2, -5.8, DEEP * .5, 12.0, 'snew', **P)
+    k.quad(GLASS, [(-4.65, .4, -6.1), (-6.15, .4, -6.1), (-6.15, 9.0, -6.1), (-4.65, 9.0, -6.1)])
+    for y in (1.6, 4.8):
+        win(k, -8, y, -8.8, .8, 1.1, side=-1, mull=1)
+    # Roof plant.
+    k.box('c9c6be', -6.4, 9.0, -2.6, 2.2, 1.5, 1.4)
+    k.box('c9c6be', 5.4, 9.8, -3.6, 1.8, 1.3, 1.3)
+    k.rail('b9bcbc', [(-12.9, 9.1, 2.9), (-3.1, 9.1, 2.9)], .9, 2.4, (1, .5), .05)
+
+
+def vault_block(k):
+    P = dict(cw=1.8, ch=1.1, color=WALL)
+    block(k, 8.2, 20.0, -.4, 14.6, 0, 9.0, 'se', **P)
+    for x, lit in ((10.4, True), (12.8, True), (17.8, False)):
+        win(k, x, 5.9, 14.6, 1.8, 1.3, lit, mull=3)
+        win(k, x, 2.0, 14.6, 1.8, 1.3, mull=3)
+    # East wall windows.
+    for z in (3, 7, 11):
+        k.quad(GLASS, [(20.03, 5.6, z + .8), (20.03, 5.6, z - .8), (20.03, 6.9, z - .8), (20.03, 6.9, z + .8)])
+        for d in (-.8, 0, .8):
+            k.box('6f777b', 20.05, 5.6, z + d, .06, 1.3, .07)
+    # Curved roof over the row of telescopes: it slides north on two rails.
+    x0, x1, z0, z1, n = 11.2, 19.4, .4, 13.6, 10
+    arc = [(x0 + (x1 - x0) * i / n, 9.7 + 2.3 * sqrt(max(0, 1 - (2 * i / n - 1) ** 2)) ** 1.0) for i in range(n + 1)]
+    bays = 6
+    for j in range(bays):
+        a, b = z0 + (z1 - z0) * j / bays, z0 + (z1 - z0) * (j + 1) / bays
+        for (p, u), (q, v) in zip(arc, arc[1:]):
+            k.quad('d3dade' if j % 2 else 'c6ced3', [(p, u, b), (q, v, b), (q, v, a), (p, u, a)], smooth=True, vary=.015)
+    for z, s in ((z1, 1), (z0, -1)):
+        k.quad('c3c6c5', ([(p, y, z) for p, y in arc][::-1])[::s])
+    for x in (x0, x1):
+        k.box('8f8b83', x, 8.6, 6.4, .25, 1.15, 15.0)
+        k.beam('6e4038', (x, 9.65, -6.8), (x, 9.65, z1), .18, .16)
+
+
+def north_tower(k):
+    # Terrace wing towards the car park and the smaller telescope tower on an open foot.
+    P = dict(cw=1.8, ch=1.1, color=WALL)
+    block(k, 8.2, 25.6, -7.4, -.4, DEEP, 8.6, 'e', **P)
+    clad(k, (15.4, -7.4), (8.2, -7.4), -4, 8.6, 1.8, 1.1, WALL)
+    clad(k, (25.6, -7.4), (21.4, -7.4), DEEP * .5, 8.6, 1.8, 1.1, WALL)
+    clad(k, (21.4, -7.4), (15.4, -7.4), 4.4, 8.6, 1.8, 1.1, WALL)
+    clad(k, (20, -.4), (25.6, -.4), 0, 8.6, 1.8, 1.1, WALL)
+    for x in (10, 12.4, 23.6):
+        win(k, x, 5.2, -7.4, .9, 1.2, side=-1, mull=1)
+        win(k, x, 1.6, -7.4, .9, 1.2, side=-1, mull=1)
+    win(k, 22.8, 4.8, -.4, 1.4, 1.2, mull=2)
+    x, z, r = 18.4, -8.6, 3.9
+    drum(k, x, z, r, 4.4, 9.0, 24, 3)
+    k.lathe('8d8a82', x, z, [(4.4, r), (4.4, .1)], 24, caps=(False, False), smooth=False, vary=0, shade=lambda *p: .6)
+    drum(k, x, z, 1.7, -6, 4.4, 12, 3, 'c9c7bf')
+    for a in (2.2, 3.14, 4.1):
+        k.box('d6d4cc', x + 3.3 * sin(a), -6, z + 3.3 * cos(a), .7, 10.4, .5, yaw=a)
+    dome(k, x, z, 3.7, 9.2, 3.5, 24, 2.7)
+    k.quad(GLASS, [(x + .4, 6.2, z - r - .02), (x - .4, 6.2, z - r - .02), (x - .4, 7.1, z - r - .02), (x + .4, 7.1, z - r - .02)])
+    k.rail('c9c5bd', [(8.6, 8.3, -7.1), (14.2, 8.3, -7.1)], 1.0, 1.6, (1, .5), .05)
+    k.rail('c9c5bd', [(22.6, 8.3, -7.1), (25.3, 8.3, -7.1), (25.3, 8.3, -.8)], 1.0, 1.6, (1, .5), .05)
+
+
+YARD = [(-33.6, 1.5), (-31.5, 13), (-25.5, 25), (-17.2, 33.5), (-6.2, 29.5), (8, 25.5), (17.6, 20.6), (27.4, 9),
+        (28.2, -8.6), (20.5, -13.6), (-1, -13.5), (-17, -9), (-28, -4)]
+
+
+def yard(k):
+    def shade(x, y, z):
+        return .55 if y < -1 else 1
+    k.prism('8f8b80', YARD, DEEP, 0, top=False, shade=shade)
+    k.prism('9c968a', YARD, -.4, 0, vary=.02)
+    # Paler paving around the drum, the round plinth and a lawn, as in the satellite picture.
+    k.prism('b7b1a2', [(-17.6 + 10.6 * sin(tau * i / 20), 12.1 + 10.6 * cos(tau * i / 20)) for i in range(20)], 0, .06, vary=.02)
+    k.prism('c0bab0', [(-13.2, 3.2), (-2.8, 3.2), (-2.8, 12), (-9, 14.5)], 0, .1, vary=.02)
+    k.lathe('8d897d', -13.8, 23, [(0, 4.4), (.18, 4.4)], 20, smooth=False)
+    k.lathe('c6c0b3', -13.8, 23, [(.18, 1.7), (.45, 1.6)], 14, smooth=False)
+    k.prism('8a7f5c', [(-7.5, 17), (4, 13.5), (5.6, 21.5), (-4, 25.2)], 0, .07, vary=.03)
+    edge = YARD[1:9]
+    for a, b in zip(edge, edge[1:]):
+        k.beam('c9c4b8', (a[0], .22, a[1]), (b[0], .22, b[1]), .35, .45)
+    # Marked bays east of the vault and low lamps by the path.
     for i in range(5):
-        m.box((6.7 + .95 * i, 1.45, 4.54), (.08, 2.8, .12), FRAME)
-    m.box((8.6, 2.6, 4.52), (3.6, .38, .05), 'ffd9a0', glow=True)
-    m.box((8.6, 3.2, 6.6), (5.4, .24, 4.6), 'cfd3d2')
-    for x in (6.4, 10.8):
-        m.lathe(x, 8.4, [(.12, 0), (.1, .1), (.1, 3.1)], 'b7bcbd', 8, cap=False)
-    for i in range(3):
-        m.box((8.6, .22 - .17 * i, 7.6 + .42 * i), (5.6, .2, .5), 'a59f92', bottom=False)
-    # Roof deck used for naked eye observing, with small instruments under covers.
-    for i in range(20):
-        m.box((5.6 + .92 * i, 7.92, -.6), (.88, .08, 11.8), '8e7455', vary=.14, bottom=False)
-    x0, x1, z0, z1 = 5.0, 23.4, -6.7, 5.5
-    for a, b in (((x0 + 1.2, z1), (x1, z1)), ((x1, z1), (x1, z0)), ((x1, z0), (x0 + 1.2, z0))):
-        L = abs(b[0] - a[0]) + abs(b[1] - a[1])
-        k = round(L / 1.5)
-        for i in range(k + 1):
-            t = i / k
-            m.box((a[0] + (b[0] - a[0]) * t, 8.5, a[1] + (b[1] - a[1]) * t), (.07, 1.15, .07), 'aeb5b7', bottom=False)
-        for y in (8.3, 8.6, 9.07):
-            m.beam((a[0], y, a[1]), (b[0], y, b[1]), .05, .05, 'aeb5b7')
-    # Third floor: telescope rooms under the 8 m main dome and the smaller dome.
-    m.box((15.4, 9.75, -2.6), (15.6, 3.6, 7.4), WHITE, vary=0)
-    m.box((15.4, 11.62, -2.6), (16.0, .24, 7.8), 'c5c9c8')
-    windows(8.2, 22.8, 1.1, 8.7, 10.6, 6)
-    windows(-5.6, .4, 23.2, 8.7, 10.6, 3, 1, 'z')
-    windows(8.2, 22.8, -6.3, 8.7, 10.6, 6, -1)
-    m.lathe(12.3, -2.5, [(4.05, 11.7, rgb_wall), (4.05, 12.5)], WHITE, 32, False, cap=False)
-    dome(12.3, -2.5, 3.95, 12.9, .2, 33, 9)
-    m.lathe(20.1, -2.6, [(2.65, 11.7, rgb_wall), (2.65, 12.2)], WHITE, 24, False, cap=False)
-    dome(20.1, -2.6, 2.55, 12.6, .5, 24, 8)
-    shelter(14.2, 21.8, 3.35, 1.55, 7.96)
+        k.quad('d9d6cc', [(21.2, .02, 13 - 2.6 * i), (25.8, .02, 12.4 - 2.6 * i), (25.8, .02, 12.3 - 2.6 * i), (21.2, .02, 12.9 - 2.6 * i)])
+    for x, z in ((-4, 13), (-1, 24), (-22, 23.5)):
+        k.lathe('5a6165', x, z, [(0, .08), (.8, .07)], 6)
+        k.lathe(LIT, x, z, [(.8, .1), (.98, .1)], 6, glow=True)
 
 
-def shelter(x0, x1, z, r, y):
-    """Sliding barrel cover for the row of smaller telescopes, two halves apart."""
-    mid = (x0 + x1) / 2
-    for a, b, k in ((x0, mid - .55, 1.0), (mid + .55, x1, 1.0)):
-        n = 12
-        for i in range(n):
-            t, u = pi * i / n, pi * (i + 1) / n
-            q = [(z - r * k * cos(v), y + .55 + r * k * sin(v)) for v in (t, u)]
-            m.face([(a, q[0][1], q[0][0]), (a, q[1][1], q[1][0]), (b, q[1][1], q[1][0]), (b, q[0][1], q[0][0])],
-                   tone('dfe4e6', .93 + .08 * (i % 2)), smooth=False)
-        for x, s in ((a, -1), (b, 1)):
-            ring = [(x, y + .55 + r * sin(pi * i / n), z - r * cos(pi * i / n)) for i in range(n + 1)]
-            m.face(ring if s > 0 else ring[::-1], 'b9c1c4')
-        for s in (-1, 1):
-            m.box(((a + b) / 2, y + .28, z + s * r), (b - a, .56, .1), 'c4cacc')
-    for s in (-1, 1):
-        m.box((mid, y + .05, z + s * r), (x1 - x0 + 1.4, .08, .16), '6f7779')
-    m.lathe(mid, z, [(.2, y), (.14, y + .1), (.13, y + .9)], '6f7779', 8)
-    m.cable([(mid, y + 1.0, z - .3), (mid, y + 1.75, z + .7)], .15, 'd9dad5', 9)
-
-
-def grounds():
-    m.box((8, -2.05, 1.5), (42, 4.1, 27), '837d6f', vary=0, bottom=False)
-    for i in range(20):
-        for j in range(5):
-            m.box((-11.9 + 2.1 * i, .03, 6.0 + 2.05 * j), (2.06, .08, 2.01), mix('9c9689', 'b2ac9e', noise(i * .6, j)), vary=.08, bottom=False)
-    # Stone lined edge, rope rail, telescope plinths and lamps.
-    pts = [(-12.8, -11.6), (-12.8, 14.8), (28.8, 14.8), (28.8, -11.6)]
-    for a, b in zip(pts, pts[1:]):
-        L = abs(b[0] - a[0]) + abs(b[1] - a[1])
-        k = round(L / 2)
-        for i in range(k):
-            t, u = i / k, (i + 1) / k
-            x, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-            X, Z = a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u
-            m.box((x, .6, z), (.13, 1.15, .13), '71563c', bottom=False)
-            for y in (.5, 1.08):
-                m.beam((x, y, z), (X, y, Z), .08, .08, '80634a')
-    for x, z in ((-8.5, 11.5), (-3, 12.6), (18, 11.8), (24, 11)):
-        m.lathe(x, z, [(.45, .07), (.4, .3), (.18, .36), (.16, 1.0)], '8f897c', 10)
-        m.cable([(x, 1.15, z), (x + .3, 1.7, z + .9)], .11, 'd6d7d2', 8)
-    for x, z in ((-12, 14), (1.5, 14.2), (15, 14.2), (28, 14)):
-        m.box((x, .5, z), (.2, .9, .2), '4b5153')
-        m.box((x, 1.0, z), (.22, .1, .22), 'd98a52', glow=True)
-    for x, z, h in ((-15, 4, 5), (-15.5, -7, 6), (31, 6, 5.4), (31, -6, 6)):
-        m.pine(x, -1.0, z, h, (.12, .03), 1.1, 6)
-    for i in range(26):
-        z = m.rng.choice([-12.6, 15.8]) + m.rng.uniform(-.5, .8)
-        m.rock((m.rng.uniform(-13, 29), -1.2, z), (2.2, 1.5, 1.6), m.rng.choice(['7d786d', '8f897b', '68645b']), 6, 2, moss='59633f')
-
-
-R = 6.35
-rgb_wall = tone(WHITE, .72)
-drum(R, -.6, 8.6, WHITE)
-# The 12 m planetarium screen sits below a closed dome on the drum.
-m.lathe(0, 0, [(R - .3, 8.55, tone(WHITE, .7)), (6.05, 8.6), (6.05, 9.1)], WHITE, 40, False, cap=False)
-dome(0, 0, 5.95, 9.55, -.35, closed=True)
-wing()
-grounds()
 if __name__ == '__main__':
-    m.save()
+    kit = Kit('astro-hwacheon-chokyungchul', 61)
+    for part in (planetarium, west_tower, main_block, vault_block, north_tower, yard):
+        before = kit.tris()
+        part(kit)
+        print(part.__name__, kit.tris() - before)
+    kit.export()

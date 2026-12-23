@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { cellsOf, createRays } from '../public/props-ext/ray-cells.js';
-import { clearOf, inside, isTenant, layout, lines, streetWall } from '../public/props-ext/floor-signs.js';
+import { BOARD_H, LETTER, SIDE, clearOf, faded, inside, isChannel, isTenant, layout, lines, streetWall } from '../public/props-ext/floor-signs.js';
 
 const shop = (cat, name) => [0, 0, 0, cat, name];
 assert.ok(isTenant(shop(2, '가나성형외과의원')) && isTenant(shop(3, '다라영어학원')));
@@ -30,6 +30,14 @@ taken.forEach((a, i) => taken.forEach((b, j) => {
   if (i < j && j >= start) assert.ok(a[1] <= b[0] || b[1] <= a[0] || a[3] <= b[2] || b[3] <= a[2], `${a} over ${b}`);
 }));
 for (const s of out) assert.ok(s.y >= 4.2 && s.y + s.h <= 39.2, 'above the shops, below the roof');
+// Seoul's sign rules: outer end within 1 m of the wall, 3.5 m long, 30 cm thick, boards 80 cm and letters 45 cm high.
+assert.ok(SIDE.gap + SIDE.w <= 1 && SIDE.gap <= .3 && SIDE.half * 2 <= .3 && BOARD_H <= .8 && LETTER <= .45);
+const boxes = out.filter(s => s.side), stacked = boxes.filter(s => s.link !== undefined);
+assert.ok(boxes.every(s => s.w === SIDE.w && s.h <= 3.5), 'outer ends in one line');
+assert.ok(stacked.length && stacked.every(s => s.link < s.y && boxes.some(o => o.t === s.t && Math.abs(o.y + o.h - s.link) < 1e-9)), 'the pipe joins two boxes of one stack');
+const shares = Array.from({ length: 2000 }, (_, i) => isChannel('가' + i)).filter(Boolean).length / 2000;
+assert.ok(shares > .4 && shares < .6, `channel letters ${shares}`);
+assert.deepEqual(faded([.5, .1, .1], 0), [.5, .1, .1], 'new paint keeps its colour');
 assert.deepEqual(layout(wall, 40, names, []), layout(wall, 40, names, []), 'same signs on every visit');
 assert.equal(layout(wall, 6, names, []).length, 0, 'no upper floor');
 assert.ok(layout(wall, 40, names, [], t => t > 10).every(s => s.t > 10), 'nothing behind a neighbour');

@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    128.5926672,
-    38.2019484
+    128.592717,
+    38.202417
   ],
-  "notes": "Original model by scripts/blender/gen_hero_sokcho_abai_gaetbae.py. An unpowered raft pulled with hooks along an iron cable between the Jungang-dong and Abai landings: https://bravo.etoday.co.kr/view/atc_view/9436 . The city landing coordinate, blue hull, orange life ring and a blue arch by the village follow https://koreaexperience.com/ko/blog/sokcho-market-gaetbae-abai-village-walk . The regional map fills the inner channel with land, so the model brings a 34 m strip of water, about 100 m south of the listed landing on clear ground, and the blue arch spans the mapped harbour road at grade. Raft size, crossing width, arch span and height, landing huts and drying racks are estimated. Terrain heights are Terrarium z14 samples. Dimensions not named here, colours and details are estimates (est, approxFacade, approxDims). No photograph, texture, logo or typeface is embedded; sign letters are original block strokes."
+  "notes": "Original model by scripts/blender/gen_hero_sokcho_abai_gaetbae.py. An unpowered raft pulled with hooks along an iron cable: https://bravo.etoday.co.kr/view/atc_view/9436 . The raft, landings and the blue basket-handle arch were compared with https://tong.visitkorea.or.kr/cms/resource/35/4068735_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the arch stands in its true place about 280 m north of the raft. The game map fills the inner channel with land, so the model brings a strip of water about 63 m south of the real crossing, where the ground is level. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
 }

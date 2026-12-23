@@ -1,4 +1,4 @@
-"""Mukho lighthouse, its plaza and three stair-lane houses. python3 scripts/blender/gen_hero_donghae_mukho_lighthouse.py
+"""Mukho lighthouse, its terrace and the lower square. python3 scripts/blender/gen_hero_donghae_mukho_lighthouse.py
 
 Also the small Y-up modelling kit shared by the other Donghae and Samcheok coast generators.
 Metres, +Y up, +Z front, sRGB hex colours. Evidence and estimates: contributions/assets/<id>.json.
@@ -270,187 +270,259 @@ def window(k, wall, x, y, w, h, lit=False, frame='cfd4d4', normal=(0, 1)):
         k.beam(frame, at(*a, .04), at(*b, .04), .07, .07)
 
 
+def patches():
+    """Terrain round the tower in decimetres, rows of z from -45 and columns of x from -45, 7.5 m apart."""
+    rows = '''31 36 38 33 23 8 -12 -35 -62 -86 -109 -129 -146/29 36 40 39 33 22 7 -14 -38 -62 -85 -107 -127
+24 34 40 42 39 31 18 1 -21 -43 -65 -88 -110/17 28 37 40 39 33 23 8 -11 -30 -51 -73 -97
+8 19 29 33 32 28 20 9 -6 -23 -43 -66 -90/-2 9 19 23 23 18 12 4 -8 -23 -42 -63 -88
+-12 0 9 13 13 8 0 -9 -19 -32 -46 -66 -91/-22 -10 -1 3 3 -3 -13 -22 -33 -44 -55 -74 -98
+-31 -20 -11 -7 -8 -14 -24 -35 -48 -58 -68 -86 -108/-37 -28 -19 -16 -16 -22 -32 -45 -60 -72 -83 -99 -120
+-40 -31 -24 -22 -23 -28 -38 -53 -70 -85 -98 -114 -134/-43 -35 -30 -28 -29 -35 -45 -60 -78 -95 -111 -129 -150
+-46 -40 -38 -37 -37 -44 -54 -68 -85 -104 -124 -145 -168'''
+    return [[int(v) / 10 for v in row.split()] for row in rows.replace('\n', '/').split('/')]
+
+
+LAND, TOP = patches(), 1.75
+
+
+def land(x, z):
+    a, b = (min(11.999, max(0, (v + 45) / 7.5)) for v in (x, z))
+    i, j, s, t = int(a), int(b), a % 1, b % 1
+    return ((LAND[j][i] * (1 - s) + LAND[j][i + 1] * s) * (1 - t) +
+            (LAND[j + 1][i] * (1 - s) + LAND[j + 1][i + 1] * s) * t)
+
+
+def court(x, z):
+    """Level of the lower square; it follows the path to the north and drops a little to the south."""
+    return max(-.9 - 1.9 * min(1, max(0, (z - 10) / 16)), land(x, z) + .12)
+
+
+def ring(k, color, x, z, r0, r1, y, n=32, a=0, b=tau, **kw):
+    """Flat band between two radii; angles run from +X towards +Z."""
+    steps = [a + (b - a) * i / n for i in range(n + 1)]
+    high = y if callable(y) else lambda *_: y
+    pts = [(x + r * cos(t), high(x + r * cos(t), z + r * sin(t)), z + r * sin(t)) for t in steps for r in (r0, r1)]
+    k.add(color, pts, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], **kw)
+
+
+def riser(k, color, x, z, r, y0, y1, n, a, b, **kw):
+    pts = [(x + r * cos(a + (b - a) * i / n), y, z + r * sin(a + (b - a) * i / n)) for i in range(n + 1) for y in (y0, y1)]
+    k.add(color, pts, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n)], **kw)
+
+
 def lighthouse(k):
-    # Round reinforced concrete shaft with raised ribs and stair windows.
-    k.lathe(WHITE, 0, 0, [(-5, 3.5), (.5, 3.5), (.5, 3.15), (4, 2.55), (10, 2.25), (15.2, 2.12)], 32,
-            caps=(False, False), shade=lambda x, y, z: .82 + .18 * min(1, max(0, y) / 5) if y < 13 else .86)
-    for i in range(8):
-        a = tau * (i + .5) / 8
-        k.tube(OFFWHITE, [(cos(a) * r, y, sin(a) * r) for y, r in ((.5, 3.17), (4, 2.6), (10, 2.3), (14.9, 2.16))], .13, 4)
-    for level, a in ((5.1, .25), (7.4, .5), (9.7, .75), (12, 1), (5.1, 1.25), (9.7, 1.75)):
-        r = 2.55 - (level - 4) * .05
-        k.push(yaw=a * pi)
-        window(k, r + .03, 0, level, .62, 1.25, lit=a in (.5, 1))
-        k.box(OFFWHITE, 0, level + 1.33, r, .95, .1, .5, bottom=True)
-        k.pop()
-    for y, r in ((3.9, 2.72), (9.05, 2.42)):
-        k.lathe('c9d0d2', 0, 0, [(y, r - .2), (y, r), (y + .28, r), (y + .28, r - .2)], 32, caps=(False, False), smooth=False)
-    # Flared observation gallery: corbelled underside, glazed drum and overhanging rim.
-    k.lathe(OFFWHITE, 0, 0, [(14.4, 2.12), (15.4, 2.6), (16.1, 3.7), (16.4, 3.95), (16.75, 3.95), (16.75, 0.2)], 32,
-            caps=(False, False), smooth=False, shade=lambda x, y, z: .68 if y < 16 else 1)
-    for i in range(16):
-        a = tau * i / 16
-        k.beam(WHITE, (2.1 * cos(a), 14.7, 2.1 * sin(a)), (3.45 * cos(a), 15.95, 3.45 * sin(a)), .16, .34)
-        k.box(STEEL, 3.8 * cos(a), 16.75, 3.8 * sin(a), .07, 1.12, .07, yaw=-a)
-    for y in (17.05, 17.35, 17.62, 17.87):
-        k.tube(STEEL, [(3.8 * cos(tau * i / 24), y, 3.8 * sin(tau * i / 24)) for i in range(25)], .03, 4)
-    k.lathe(GLASS, 0, 0, [(16.75, 2.32), (19.3, 2.32)], 16, caps=(False, False), smooth=False)
-    for i in range(16):
-        a = tau * i / 16
-        k.box(WHITE, 2.36 * cos(a), 16.75, 2.36 * sin(a), .12, 2.55, .12, yaw=-a)
-        if i % 2:
-            b = tau * (i + .5) / 16
-            u, v = -sin(b) * .36, cos(b) * .36
-            k.quad('ffdca0', [(2.33 * cos(b) + s * u, y, 2.33 * sin(b) + s * v) for s, y in ((1, 17), (-1, 17), (-1, 19), (1, 19))], glow=True)
-    k.lathe(WHITE, 0, 0, [(19.2, 2.3), (19.3, 2.95), (19.55, 2.95), (19.7, 2.2), (19.75, 1.5)], 32, smooth=False, caps=(False, True))
-    k.tube(STEEL, [(2.65 * cos(tau * i / 20), 20.35, 2.65 * sin(tau * i / 20)) for i in range(21)], .03, 4)
-    for i in range(20):
-        a = tau * i / 20
-        k.box(STEEL, 2.65 * cos(a), 19.55, 2.65 * sin(a), .04, .82, .04, yaw=-a)
-    # Lantern room, lens and dome.
-    k.lathe(WHITE, 0, 0, [(19.7, 1.35), (20.3, 1.35), (20.3, 1.28)], 20, caps=(False, True))
-    k.lathe('ffe7b0', 0, 0, [(20.35, .32), (20.6, .55), (21.0, .62), (21.45, .55), (21.7, .3)], 12, glow=True, caps=(False, True))
-    for i in range(10):
-        a = tau * i / 10
-        b = tau * (i + 1) / 10
-        k.box(WHITE, 1.24 * cos(a), 20.3, 1.24 * sin(a), .09, 1.65, .09, yaw=-a)
-        k.beam(WHITE, (1.24 * cos(a), 21.1, 1.24 * sin(a)), (1.24 * cos(b), 21.1, 1.24 * sin(b)), .05, .05)
-    k.lathe(OFFWHITE, 0, 0, [(21.9, 1.2), (21.95, 1.62), (22.12, 1.62), (22.5, 1.35), (22.95, .8), (23.2, .3), (23.55, .16), (23.75, .24), (23.95, .05)], 20)
-    k.tube(STEEL, [(0, 23.9, 0), (0, 25.4, 0)], .035, 5)
-
-
-def annex(k):
-    """Two low white wings hugging the shaft, with the door below the viewing terrace."""
-    plan = [(-7.2, -4.6), (7.4, -4.6), (7.4, 1.0)] + [(5.6 * cos(t * pi / 10) + 1.0, 1.0 + 3.3 * sin(t * pi / 10)) for t in range(1, 10)] + [(-7.2, 1.0)]
-    k.prism(WHITE, plan, -5, 3.5, shade=lambda x, y, z: .8 if y < 0 else 1)
-    k.prism('b7b9b4', [(x * .97, z * .96 - .1) for x, z in plan], 3.5, 3.53)
-    rim = [(x, 3.5, z) for x, z in plan]
-    k.rail(STEEL, rim + rim[:1], 1.1, 1.6, rows=(1, .7, .4))
-    for a, b in zip(plan, plan[1:] + plan[:1]):
-        k.beam('7fb1c4', (a[0], 3.2, a[1]), (b[0], 3.2, b[1]), .16, .22)
-    for x in (-5.9, -4.1):
-        window(k, 1.0, x, 1.1, 1.2, 1.3, lit=x < -5)
-    for t in (2, 3.4, 6.6, 8):
-        a = t * pi / 10
-        x, z = 5.6 * cos(a) + 1.0, 1.0 + 3.3 * sin(a)
-        n = atan2(cos(a) / 5.6, sin(a) / 3.3)
-        k.push(x, 0, z, n)
-        window(k, -.02, 0, .9, 1.1, 1.6, lit=t in (3.4, 8))
-        k.pop()
-    k.box('38474f', 1, .05, 4.25, 1.9, 2.35, .16)
-    for s in (-.45, .45):
-        k.box('ffdca0', 1 + s, .25, 4.34, .74, 1.9, .03, glow=True)
-    k.box(WHITE, 1, 2.5, 4.9, 3, .18, 1.6, bottom=True)
-    for s in (-1.3, 1.3):
-        k.tube(STEEL, [(1 + s, 0, 5.5), (1 + s, 2.5, 5.5)], .06, 6)
-    for i in range(5):
-        window(k, 4.6, -5.6 + i * 2.7, 1.1, 1.2, 1.3, lit=i == 3, normal=(0, -1))
-    k.steps('bdbab0', (-9.9, 0, .2), (-7.3, 3.5, .2), 1.5, 14)
-    k.rail(STEEL, [(-9.9, 0, 1), (-7.3, 3.5, 1)], 1, 1)
-
-
-def plaza(k):
-    outline = [(-12, -8), (11.5, -8), (13, -3), (13, 7), (9, 11), (-5, 12), (-12, 8)]
-    k.prism('8f8a7e', outline, -9, -.02, shade=lambda x, y, z: .62 if y < -2 else .9)
-    k.prism(PAVE, [(x * .985, z * .985) for x, z in outline], -.1, .04)
-    # Radiating paving bands and a circular centre in front of the door.
-    for r in (2.3, 3.6):
-        pts = [(1 + r * cos(tau * i / 24), .05, 8.1 + r * sin(tau * i / 24) * .72) for i in range(24)]
-        inner = [(1 + (r - .32) * cos(tau * i / 24), .05, 8.1 + (r - .32) * sin(tau * i / 24) * .72) for i in range(24)]
-        k.add('7f8c90', pts + inner, [(i, 24 + i, 24 + (i + 1) % 24, (i + 1) % 24) for i in range(24)])
-    for x in range(-11, 13, 2):
-        k.box('97938a', x, .04, 6.1, .06, .012, 1.4)
-    edge = [(13, 0.04, -3), (13, .04, 7), (9, .04, 11), (-5, .04, 12), (-12, .04, 8)]
-    edge = [(x * .97, y, z * .97) for x, y, z in edge]
-    k.rail(WHITE, edge, 1.15, 1.8, rows=(1, .72, .44, .18), post='dfe4e4')
-    # Coping stones over the retaining wall facing the sea.
-    for a, b in zip(edge, edge[1:]):
-        n = ceil(hypot(b[0] - a[0], b[2] - a[2]) / 1.4)
+    # Glazed foot ring with a plain sea-blue panel, then the smooth white shaft.
+    k.lathe('3d5866', 0, 0, [(TOP, 4.7), (TOP + 1.75, 4.5)], 32, caps=(False, False))
+    k.lathe(OFFWHITE, 0, 0, [(TOP + 1.75, 4.62), (TOP + 1.95, 4.62), (TOP + 2, 1.9)], 32, caps=(False, False), smooth=False)
+    for i in range(24):
+        a = tau * i / 24
+        k.beam('a9b8bd', (4.72 * cos(a), TOP, 4.72 * sin(a)), (4.53 * cos(a), TOP + 1.78, 4.53 * sin(a)), .07, .07, ends=False)
+    for i in range(6):
+        a, b = (-.42 + .14 * (i + j) for j in (0, 1))
+        k.quad(('8fc3d6', '6fb0cb')[i % 2], [(4.76 * cos(b), TOP + .25, 4.76 * sin(b)), (4.76 * cos(a), TOP + .25, 4.76 * sin(a)),
+                                            (4.6 * cos(a), TOP + 1.6, 4.6 * sin(a)), (4.6 * cos(b), TOP + 1.6, 4.6 * sin(b))])
+    k.lathe(WHITE, 0, 0, [(TOP + 1.9, 2.3), (TOP + 2.8, 2.05), (TOP + 4, 1.86), (TOP + 6, 1.76), (13, 1.72)], 30, caps=(False, False),
+            shade=lambda x, y, z: .9 + .1 * min(1, max(0, (y - 3) / 4)) if y < 12 else .8)
+    # Three round ports up the seaward side and three behind.
+    for side in (0, pi):
+        for y, r in ((6.1, 1.86), (8.3, 1.79), (10.5, 1.76)):
+            k.push(0, y, 0, side)
+            for color, d, q in (('b8bfc0', .015, .3), ('26343b', .03, .2)):
+                k.add(color, [(r + d, q * sin(tau * i / 12), q * cos(tau * i / 12)) for i in range(12)], [tuple(range(12))])
+            k.pop()
+    # Broad saucer, the sea-green glazed room and the thick rounded parapet.
+    k.lathe(WHITE, 0, 0, [(12.5, 1.72), (13.05, 2.2), (13.4, 3.5), (13.5, 3.72), (13.75, 3.72), (13.85, 3.5)], 30, caps=(False, False),
+            shade=lambda x, y, z: .74 if y < 13.45 else 1)
+    k.lathe('86bdb6', 0, 0, [(13.8, 3.3), (15.75, 3.42)], 30, caps=(False, False), shade=lambda x, y, z: .85 if y < 14 else 1.12)
+    for i in range(18):
+        a = tau * i / 18
+        k.beam('cfdcda', (3.33 * cos(a), 13.8, 3.33 * sin(a)), (3.45 * cos(a), 15.75, 3.45 * sin(a)), .06, .06, ends=False)
+        if i % 3 == 0:
+            b = tau * (i + .5) / 18
+            u, v = -sin(b) * .5, cos(b) * .5
+            k.quad('ffe2b0', [(3.37 * cos(b) + s * u, y, 3.37 * sin(b) + s * v) for s, y in ((1, 15.05), (-1, 15.05), (-1, 15.4), (1, 15.4))], glow=True)
+    k.lathe(WHITE, 0, 0, [(15.7, 3.4), (15.8, 3.66), (16.3, 3.76), (16.75, 3.66), (16.9, 3.4), (16.75, 3.2), (16.3, 3.1), (16.3, 1.7)], 30,
+            caps=(False, False), shade=lambda x, y, z: .85 if y < 15.9 else 1)
+    k.lathe(WHITE, 0, 0, [(16.3, 1.84), (19.1, 1.76), (19.2, 2.2), (19.35, 2.2), (19.35, 1.5)], 28, caps=(False, False), smooth=False)
+    k.box('8c9698', 1.8, 16.3, 0, .12, 1.7, .75)
+    for r, y, h, n in ((3.35, 16.75, .8, 16), (2.12, 19.35, .95, 14)):
+        for q in ((1, .5) if r < 3 else (1,)):
+            k.tube('59656a', [(r * cos(tau * i / 18), y + h * q, r * sin(tau * i / 18)) for i in range(19)], .025, 4)
         for i in range(n):
-            t = (i + .5) / n
-            k.box('c4c0b4', a[0] + (b[0] - a[0]) * t * 1, -.12, a[2] + (b[2] - a[2]) * t, 1.36, .28, .5,
-                  yaw=-atan2(b[2] - a[2], b[0] - a[0]), vary=.09)
-    # Benches, coin telescope, lamp posts and a plain stone plinth.
-    for x, z, a in ((-7, 9.3, .28), (6.2, 10.2, -.5), (11, 2.2, pi / 2)):
-        k.push(x, .04, z, a)
-        for s in (-.7, .7):
-            k.box('8a8e8e', s, 0, 0, .12, .42, .42)
-        for d in (-.15, 0, .15):
-            k.box('9a6a42', 0, .42, d, 1.8, .06, .12)
-        k.pop()
-    k.tube('3b4a50', [(8.7, 0, 9.3), (8.7, 1.25, 9.3)], .07, 6)
-    k.tube('4c6470', [(8.5, 1.3, 9.0), (8.95, 1.42, 9.75)], .13, 8)
-    k.box('8c8980', -9.2, .04, 4.6, 1.8, .4, 1)
-    k.box('6e6d68', -9.2, .44, 4.6, 1.4, 1.35, .35, top=.92)
-    for x, z in ((-11, 7.6), (11.9, 6.3), (11, -6.8)):
-        k.tube('4b555a', [(x, 0, z), (x, 3.7, z)], .05, 6)
-        k.lathe('ffe2ae', x, z, [(3.7, .1), (3.85, .22), (4.05, .22), (4.2, .08)], 8, glow=True)
+            a = tau * i / n
+            k.box('59656a', r * cos(a), y, r * sin(a), .045, h, .045, yaw=-a)
+    # Lantern with raked bars, lamp and dome.
+    k.lathe(WHITE, 0, 0, [(19.35, 1.52), (19.75, 1.52), (19.75, 1.42)], 20, caps=(False, True), smooth=False)
+    k.lathe('ffe7b0', 0, 0, [(19.85, .3), (20.1, .5), (20.5, .56), (20.9, .5), (21.1, .25)], 12, glow=True, caps=(False, True))
+    k.lathe('4a5f69', 0, 0, [(19.75, .62), (21.3, .62)], 10, caps=(False, False), smooth=False)
+    for i in range(12):
+        a, b = tau * i / 12, tau * (i + 1) / 12
+        k.box('6a767a', 1.42 * cos(a), 19.75, 1.42 * sin(a), .07, 1.55, .07, yaw=-a)
+        for y in (20.27, 20.79):
+            k.beam('6a767a', (1.42 * cos(a), y, 1.42 * sin(a)), (1.42 * cos(b), y, 1.42 * sin(b)), .045, .045, ends=False)
+    k.lathe(WHITE, 0, 0, [(21.25, 1.4), (21.3, 1.68), (21.5, 1.68), (21.9, 1.42), (22.25, .95), (22.45, .42), (22.6, .2), (22.9, .26), (23.1, .08)], 18)
+    k.tube(STEEL, [(0, 23, 0), (0, 24.2, 0)], .03, 5)
+    k.beam(STEEL, (-.4, 23.7, 0), (.4, 23.7, 0), .04, .04)
+
+
+STAIR = (.6, 3.6)  # flight through the terrace wall, z from and to
+WALL = 13
+
+
+def terrace(k):
+    """Upper paved terrace with the clad wall towards the square."""
+    for x0, x1 in zip(range(-9, 13, 2), range(-7, 15, 2)):
+        for z0, z1 in ((-6.5, -3), (-3, .6), (.6, 3.6), (3.6, 6.5), (6.5, 9.3)):
+            if x0 >= 9 and z0 == .6:
+                continue
+            c = [(x, max(TOP, land(x, z) + .06), z) for x, z in ((x0, z1), (x1, z1), (x1, z0), (x0, z0))]
+            k.add('c3b096' if x0 % 4 == 1 else 'cdbda6', c, [(0, 1, 2, 3)], vary=.04)
+    k.quad('cdbda6', [(9, TOP, 3.6), (10.3, TOP, 3.6), (10.3, TOP, .6), (9, TOP, .6)])
     for i in range(9):
-        k.lathe('4d6b3b', -11.2 + i * .1, -6.8 + i * 1.2, [(-.1, .5), (.35, .72), (.75, .5), (.95, .15)], 7, smooth=False, vary=.15)
+        k.box('c5c0b4', 10.3 + .3 * (i + .5), -.6, 2.1, .3, .6 + TOP - .17 * (i + 1) + .17, 3, vary=.05)
+    k.prism('b9b2a4', [(-9, 9.3), (13, 9.3), (13, 9.05), (-9, 9.05)], -4.6, TOP + .3)
+    # Wall panels between a black plinth and a black coping; the pictures on it stay blank.
+    for z0, z1 in ((-6.5, STAIR[0]), (STAIR[1], 25)):
+        n = round((z1 - z0) / 2.4)
+        for i in range(n):
+            a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+            mid = (a + b) / 2
+            foot = court(WALL, mid) - .5
+            sea = 10 < mid < 21
+            k.box('9fd0d2' if sea else 'd2cbbd', WALL, foot, mid, .4, TOP - .15 - foot, b - a - (0 if sea else .05), vary=.03)
+            k.box('343a3d', WALL + .03, foot, mid, .44, .85, b - a)
+            if not sea and b < 25:
+                for j in (-.5, .5):
+                    k.box(('5f93bd', 'e6e9e6', '86b6c9')[int(i + j + 1) % 3], WALL + .22, TOP - 1.3 + .22 * j, mid + j, .04, .5, .62)
+        k.box('343a3d', WALL, TOP - .15, (z0 + z1) / 2, .52, .3, z1 - z0)
+        y, z1 = TOP + .15, min(z1, 9)
+        k.rail('6a4836', [(WALL - .05, y, z0), (WALL - .05, y, z1)], .95, 1.5, rows=(1, .7, .4), t=.09)
+    k.prism('b9b2a4', [(13, 25), (6.4, 32.5), (6.1, 32.2), (12.7, 24.8)], -6.5, -1.2)
+    for s in STAIR:
+        k.box('b9b2a4', 11.7, -1.2, s + (.14 if s > 2 else -.14), 2.6, TOP + 1.2, .24)
+    k.pine(10.6, TOP, -2.6, 5.2, 3, .1)
+    k.lathe('8d8a80', 10.6, -2.6, [(TOP - .1, 1.3), (TOP + .35, 1.25)], 10, smooth=False)
+    k.pine(8.2, TOP, -4.6, 4, 5, .1)
 
 
-def lane_house(k, x, y, z, yaw, wall, roof, band, w=7.2, d=5):
-    """Low slate or painted steel roofed house. The wave and gull bands are original motifs."""
-    k.push(x, y, z, yaw)
-    k.box('8b867b', 0, -5, 0, w + .3, 5.25, d + .3)
-    k.box(wall, 0, .25, 0, w, 2.55, d, shade=lambda a, b, c: .84 if b < .5 else 1)
-    k.box(band, 0, .25, 0, w + .04, .75, d + .04)
-    pts = []
-    for i in range(13):
-        a = -w / 2 + w * i / 12
-        pts += [(a, 1.0, d / 2 + .025), (a, 1.22 + .13 * sin(i * 1.4), d / 2 + .025)]
-    k.add('f3f3ec', pts, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(12)])
-    for a, b in ((-2.6, 2.1), (2.95, 2.3)):
-        for s in (-1, 1):
-            k.quad('37535f', [(a, b, d / 2 + .03), (a + s * .32, b + .16, d / 2 + .03), (a + s * .3, b + .07, d / 2 + .03)][::s])
-    window(k, d / 2, -1.5, 1.35, 1.2, .95, lit=True)
-    window(k, w / 2, .3, 1.3, 1.1, .95, normal=(1, 0))
-    window(k, w / 2, -.4, 1.3, 1.1, .95, normal=(-1, 0))
-    k.box('506d78', 1.4, .25, d / 2 + .03, .95, 1.95, .08)
-    k.box('d9d6cc', 1.4, .1, d / 2 + .5, 1.3, .16, .9)
-    # Gabled roof with standing ribs, fascia and a ridge cap.
-    e, r = 2.72, 4.05
-    for s in (-1, 1):
-        z0, z1 = s * (d / 2 + .45), 0
-        slab = [(-w / 2 - .35, e, z0), (w / 2 + .35, e, z0), (w / 2 + .35, r, z1), (-w / 2 - .35, r, z1)]
-        k.add(roof, slab + [(a, b - .14, c) for a, b, c in slab],
-              [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7)], convex=True)
-        for i in range(17):
-            a = -w / 2 - .3 + (w + .6) * i / 16
-            k.beam(roof, (a, e + .03, z0), (a, r + .03, z1), .07, .06, vary=.1)
-    for s in (-1, 1):
-        k.add(wall, [(s * w / 2, 2.8, -d / 2), (s * w / 2, 2.8, d / 2), (s * w / 2, r - .1, 0)],
-              [(0, 1, 2) if s < 0 else (2, 1, 0)])
-    k.beam(roof, (-w / 2 - .4, r + .05, 0), (w / 2 + .4, r + .05, 0), .3, .12)
-    k.lathe('3f7fb3', w / 2 - 1.2, -.9, [(3.4, .5), (4.4, .55), (4.5, .3)], 10)
+def flat_house(k, x0, x1, z0, z1, foot, eave, ridge):
+    """Low white block under a shallow green metal roof."""
+    k.prism('e6e6e0', [(x0, z0), (x1, z0), (x1, z1), (x0, z1)], foot, eave, top=False)
+    zm = (z0 + z1) / 2
+    for s, e in ((-1, z0 - .4), (1, z1 + .4)):
+        slab = [(x0 - .4, eave - .08, e), (x1 + .4, eave - .08, e), (x1 + .4, ridge, zm), (x0 - .4, ridge, zm)]
+        k.add('4f9a63', slab + [(x, y - .14, z) for x, y, z in slab], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7)], convex=True)
+        n = round((x1 - x0) / 2)
+        for i in range(n + 1):
+            x = x0 - .3 + (x1 - x0 + .6) * i / n
+            k.beam('478d5a', (x, eave - .05, e), (x, ridge + .03, zm), .06, .06, ends=False)
+    for x in (x0, x1):
+        k.add('e6e6e0', [(x, eave, z0), (x, eave, z1), (x, ridge - .1, zm)], [(0, 1, 2) if x == x0 else (2, 1, 0)])
+
+
+def houses(k):
+    flat_house(k, -8.4, 6.8, -15, -7.4, .4, 5.4, 6)
+    for i in range(4):
+        window(k, -7.4, 6.2 - 3.7 * i if i else 5.2, 3, 1.4, 1.2, lit=i == 1)
+    for z in (-13, -9.6):
+        window(k, 6.8, -z, 2.9, 1.3, 1.2, lit=z < -10, normal=(1, 0))
+    flat_house(k, -7, 1.6, 10.2, 19.6, -2.6, 2.6, 3.4)
+    for z in (12.5, 15.2, 17.6):
+        window(k, 1.6, -z, .1, 1.3, 1.2, lit=z == 15.2, normal=(1, 0))
+        window(k, 7, z, .2, 1.3, 1.2, normal=(-1, 0))
+    # Open lattice mast with three antenna decks behind the tower.
+    k.push(6.2, 5.9, -11.2)
+    w = 1.15
+    for h in range(4):
+        y0, y1 = 2.6 * h, 2.6 * (h + 1)
+        cs = [(-w, -w), (w, -w), (w, w), (-w, w)]
+        for i, (a, b) in enumerate(zip(cs, cs[1:] + cs[:1])):
+            k.beam('9aa3a5', (a[0], y0, a[1]), (a[0], y1, a[1]), .1, .1, ends=False)
+            k.beam('9aa3a5', (a[0], y0, a[1]), (b[0], y1, b[1]), .06, .06, ends=False)
+            k.beam('9aa3a5', (a[0], y1, a[1]), (b[0], y1, b[1]), .07, .07, ends=False)
+        if h:
+            k.box('8a9396', 0, y1, 0, 3.6, .1, 3.6, bottom=True)
+            k.rail('9aa3a5', [(-1.8, y1, -1.8), (1.8, y1, -1.8), (1.8, y1, 1.8), (-1.8, y1, 1.8), (-1.8, y1, -1.8)], .9, 3.6, rows=(1,), t=.05)
+    k.beam('c8604a', (0, 10.4, 0), (0, 13.2, 0), .07, .07)
     k.pop()
 
 
-TURN = .6  # placement yaw; the lane below follows the slope in map directions
+EDGE = ((-33, 1.5, 12.5), (-28, 6, 14.2), (-22.5, 7.5, 14.8), (-17, 9.5, 16.5), (-12, WALL, 21), (-6.5, WALL, 26), (0, WALL, 28.2),
+        (6, WALL, 27.8), (12, WALL, 24.8), (18, WALL, 22.6), (23, WALL, 22.4), (25, 12.9, 28), (29, 9.4, 27), (33, 6, 25), (39.5, 5, 20.5))
 
 
-def stair_lane(k):
-    k.push(yaw=-TURN)
-    lane = [(3, -.05, 12), (6, -4.1, 20), (10, -5.6, 27.5), (18, -8.3, 36)]
-    for a, b in zip(lane, lane[1:]):
-        k.steps('b3aea2', b, a, 1.9, round((a[1] - b[1]) / .17), skirt=2.5)
-        off = 1.0
-        ux, uz = b[0] - a[0], b[2] - a[2]
-        n = hypot(ux, uz)
-        ox, oz = -uz / n * off, ux / n * off
-        k.rail('dfe4e4', [(a[0] + ox, a[1], a[2] + oz), (b[0] + ox, b[1], b[2] + oz)], 1, 2.2)
-    lane_house(k, -2.2, -2.6, 24.5, 1.25, 'e9e4d4', '3f6f9a', '6fa7bd')
-    lane_house(k, 15.2, -5.3, 22.4, -.35, 'efe9da', 'a5503c', 'e3b45c')
-    lane_house(k, 7.4, -5.6, 36.4, .5, 'dfe7e2', '4f7d6a', 'cf8a78', w=6.6, d=4.6)
-    k.pop()
+def square(k):
+    """Lower square, the half round steps, the plinth ring and the path to the round lookout."""
+    n = 5
+    rows = [[(a + (b - a) * i / n, z) for i in range(n + 1)] for z, a, b in EDGE]
+    for p, q in zip(rows, rows[1:]):
+        for i in range(n):
+            c = [(x, court(x, z), z) for x, z in (q[i], q[i + 1], p[i + 1], p[i])]
+            k.add('c2b8a8', c, [(0, 1, 2, 3)], vary=.05)
+    side = [(b, court(b, z), z) for z, _, b in EDGE]
+    side += [(5, court(5, 39.5), 39.5)]
+    for i, (a, b) in enumerate(zip(side, side[1:])):
+        out = [(p[0] + (3.4 if j < len(side) - 1 else 0), p[2] + (3 if j > len(side) - 3 else 0)) for j, p in ((i, a), (i + 1, b))]
+        low = [(x, min(p[1] - .3, land(x, z) - .5), z) for (x, z), p in zip(out, (a, b))]
+        k.add('5a5f3c' if i % 3 else '625d41', [a, b, low[1], low[0]], [(3, 2, 1), (3, 1, 0)], vary=.1)
+        k.beam('a8a194', (a[0], a[1] + .1, a[2]), (b[0], b[1] + .1, b[2]), .4, .3, ends=False)
+    k.rail('8f999b', [(x - .15, y + .2, z) for x, y, z in side[4:]], 1.05, 2.2, rows=(1, .7, .4), t=.05)
+    west = [(b, court(b, z), z) for z, b, _ in EDGE[11:]]
+    for a, b in zip(west, west[1:]):
+        k.add('9f988b', [a, b, (b[0], b[1] - 4.5, b[2]), (a[0], a[1] - 4.5, a[2])], [(0, 1, 2, 3)])
+    # Half round steps against the wall: a dark band, a pale one, then seven risers.
+    cz, foot = 2.1, -.9
+    ring(k, '66635e', WALL + .2, cz, 9.6, 11.6, court(20, 0) + .02, 30, -1.42, 1.42)
+    ring(k, 'd8cdb6', WALL + .2, cz, 8.4, 9.6, foot + .02, 24, -1.5, 1.5)
+    for i in range(7):
+        r, y = 8.4 - .55 * i, foot + .16 * i
+        top = 3.2 if i < 6 else 0
+        riser(k, 'aaa69b', WALL + .2, cz, r, y, y + .16, 22, -pi / 2, pi / 2)
+        ring(k, 'cfcabd', WALL + .2, cz, r - .57 if i < 6 else top, r, y + .16, 22, -pi / 2, pi / 2, vary=.05)
+    # Low round plinth of the southern square, left empty.
+    px, pz = 15.2, 30
+    y = court(px, pz)
+    k.lathe('3b3f41', px, pz, [(y - .1, 4.7), (y + .38, 4.7), (y + .38, 4.1)], 30, caps=(False, False), smooth=False)
+    k.lathe('b9ad9b', px, pz, [(y + .36, 4.1), (y + .37, 2.6)], 30, caps=(False, False), smooth=False)
+    k.lathe('4a4e50', px, pz, [(y + .36, 2.6), (y + .5, 2.6), (y + .5, 2.2)], 30, caps=(False, False), smooth=False)
+    k.lathe('b9ad9b', px, pz, [(y + .49, 2.2), (y + .5, .1)], 30, caps=(False, True), smooth=False)
+    # Black steel frames along the picture wall, granite seats.
+    for i in range(3):
+        z = 9.2 + 2.5 * i
+        y = court(15, z)
+        for a in (13.9, 17.3):
+            for b in (z, z + 1.7):
+                k.box('23282b', a, y - .2, b, .28, 2.9, .28)
+            k.box('23282b', a, y + 2.6, z + .85, .26, .26, 2)
+        for b in (z, z + 1.7):
+            k.box('23282b', 15.6, y + 2.62, b, 3.7, .24, .26, bottom=True)
+        k.box('7fa3a0', 15.6, y + .3, z + .85, .06, 2, 1.5)
+    for x, z in ((20.6, 21.5), (20.2, 24.5), (25, -3), (25.4, 6)):
+        y = court(x, z)
+        k.box('8b8780', x, y - .1, z, 1, .3, 2)
+        k.box('b8b2a6', x, y + .2, z, 1.1, .22, 2.1)
+    # Round lookout pad north of the building, laid on the slope.
+    lie = lambda x, z: land(x, z) + .14
+    ring(k, '6d675e', 1.2, -23.5, 5.6, 7.4, lie, 32)
+    for r0, r1, color in ((3.7, 5.6, 'c4b9aa'), (1.8, 3.7, 'bdb2a2'), (.05, 1.8, 'c9bfb1')):
+        ring(k, color, 1.2, -23.5, r0, r1, lie, 32)
+    for x, z in ((26, -8), (25.8, 10), (22.6, 36), (13.2, -24)):
+        y = court(x, z)
+        k.tube('4b555a', [(x, y, z), (x, y + 4, z)], .06, 6)
+        k.lathe('ffe2ae', x, z, [(y + 4, .1), (y + 4.15, .24), (y + 4.35, .24), (y + 4.5, .08)], 8, glow=True)
+
+
+TURN = pi / 2  # placement yaw: the front looks east over the square; the parts are laid out in map directions
 
 
 def build():
     k = Kit('donghae-mukho-lighthouse')
-    plaza(k)
+    k.push(yaw=-TURN)
     lighthouse(k)
-    annex(k)
-    stair_lane(k)
+    terrace(k)
+    houses(k)
+    square(k)
+    k.pop()
     return k
 
 

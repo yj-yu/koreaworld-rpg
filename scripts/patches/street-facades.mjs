@@ -132,11 +132,10 @@ export function applyStreetFacades({ wall, px, ui }, section) {
     float yd=wFu.y-sill;
     float salt=fract(float(wCl.x)*.618+.27);
     float clear=1.-S(.06,.2,max(wfw.x,wfw.y));
-    if(wOv<.5&&wA!=4&&wA!=3&&isR<.5){
-      vec3 stone=salt<.36?vec3(1.14,1.035,.89):salt<.68?vec3(1.03,1.025,.99):vec3(.92,.97,.99);
-      wlC*=stone*mix(.86,1.13,fract(salt*4.3));
-    }
+    if(wOv<.5&&wA!=4&&wA!=3&&isR<.5)wlC*=mix(.93,1.07,fract(salt*4.3));
     if(wWm>.5){
+      // Glass has no masonry courses. Without this the frame bars carried the relief of the brick around them.
+      wQb=wQt=0.;
       float y=yd/span;
       float paneY=min(yd,lintel-wFu.y);
       float shade=1.-S(.01,.11,min(paneY,edgeX-frame));
@@ -149,10 +148,9 @@ export function applyStreetFacades({ wall, px, ui }, section) {
       float gap=min(margin.x,margin.y);
       float width=margin.x<margin.y?fw.x:fw.y;
       float jamb=1.-S(.007-width,.007+width,gap);
-      float rim=1.-S(.006,.013+width,abs(gap-.013));
       float resolved=1.-S(.018,.076,max(wfw.x,wfw.y));
-      float face=margin.y<margin.x?(inset.y<.5?1.:.19):.39;
-      float reveal=max(jamb,rim*.86)*resolved;
+      float face=margin.y<margin.x?(inset.y<.5?.90:.42):.72;
+      float reveal=jamb*resolved;
       // Glass colour per building (estimated shares): mostly clear float glass, some
       // bronze, and green reflective coating on a few, as on older office blocks.
       float coat=fract(salt*7.7);
@@ -204,11 +202,42 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         float slats=step(.82,fract(innerY*23.))*(1.-S(.15,.5,wfw.y*23./span));
         float pull=1.-S(.005,.017+aw,abs(innerY-endY)*span);
         vec3 fabric=mix(vec3(.34,.37,.37),vec3(.61,.55,.46),fract(w1*5.3));
+        float shut=blind*height;
+        // What hangs in front of the room lamps after dark. Read by the nightRoom section.
+        vec3 lace=fabric*(1.10-.17*slats-.60*pull);
         view=mix(view,fabric*(1.-.24*slats-.48*pull)*(1.-uNight*.6),
-          blind*height*.74*(1.-.65*wFr)*clear);
+          shut*.74*(1.-.65*wFr)*clear);
+        // Homes: about one window in five has curtains parted by hand, one in four obscured glass, whole or only its
+        // lower half. Shares and colours are estimated.
+        if(wCl.w!=1&&(wA==1||wA==3||wA==4)){
+          float pick=fract(cover*17.3),thin=1.-S(.012,.05,wfw.x),veil=0.;
+          vec3 cloth=vec3(0.);
+          if(cover>.34&&cover<.56){
+            float x=wFu.x-.05*slope.x;
+            float part=(.5-frame)*.75*pick*S(.2,.4,pick);
+            float fold=sin(x*155.+3.*sin(x*21.+w1*9.));
+            veil=S(part-aw,part+.006+aw,abs(x-.5));
+            cloth=mix(pick<.35?vec3(.50,.47,.41):pick<.7?vec3(.57,.56,.53):vec3(.31,.33,.35),vec3(.46,.39,.33),step(.86,w2))*(1.+.16*fold*thin)*(.74+.26*y);
+          }else if(cover>.56&&cover<.80){
+            veil=pick<.62?1.:1.-S(.5-aw,.5+aw,y);
+            cloth=mix(vec3(.30,.345,.335),vec3(.40,.425,.42),w1)*(.80+.28*y);
+          }
+          view=mix(view,cloth*(1.-uNight*.6),veil*.80*(1.-.65*wFr)*clear);
+          wLight*=1.-.45*veil*clear*step(.56,cover);
+          shut=max(shut,veil);
+          if(veil>.0)lace=cloth*mix(vec3(1.2),vec3(2.2,2.02,2.),step(.56,cover));
+          // Small panes face the houses opposite, not the open sky.
+          float grey=.5*clear*(1.-uNight);
+          vec3 lum=vec3(.3,.59,.11);
+          view=mix(view,vec3(dot(view,lum))*vec3(.99,1.01,1.),grey);
+          wLight=mix(wLight,vec3(dot(wLight,lum))*vec3(.99,1.01,1.),grey);
+        }
+        wCov=vec4(lace,shut);
+        wNr=clear*S(.32,.7,uNight);
+        wAa=.004+.6*max(wfw.x,wfw.y);
         float head=S(.62,.95,innerY);
         float corner=S(.32,.48,abs(wFu.x-.5-.09*slope.x));
-        float openRoom=(1.-blind*height)*resolved*(1.-wFr)*(1.-uNight);
+        float openRoom=(1.-shut)*resolved*(1.-wFr)*(1.-uNight);
         view*=1.-.34*shade*clear;
         view*=1.+openRoom*(.53*head-.37*corner-.16);
         if(uTrace>1.5 && openRoom>.01){
@@ -225,16 +254,53 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         float sideShade=S(.34,.49,abs(wFu.x-.5))*resolved;
         float occlusion=(.57*hood+.25*sideShade)*(1.-.74*uNight);
         view*=1.-occlusion;
-        wLight*=(1.-.65*blind*height*clear)*(1.-occlusion);
+        wLight*=(1.-.65*shut*clear)*(1.-occlusion);
         wLight*=mix(.70,1.18,w2);
         view=mix(view,vec3(.026,.032,.037),max(bar,seal*.8)*clear);
         view+=vec3(.12,.128,.125)*light*transom*clear;
         wLight*=1.-.63*max(bar,seal)*clear;
         wLight*=1.-.6*opening*clear;
-        vec3 metal=mix(vec3(.095,.109,.122),wlC*.69,.38);
-        view=mix(view,metal*face,jamb*resolved);
-        view+=vec3(.17,.18,.19)*rim*resolved*min(1.,.011/width);
-        wTrim=max(reveal,max(bar,seal*.77)*clear);
+        // The sides of the opening are the wall itself, in the shades of the drawn reveals (facade-relief.js), so
+        // that windows do not change from black outlines to pale stone where the drawn parts take over.
+        view=mix(view,wlC*face,jamb*resolved);
+        float joined=0.;
+        #ifndef FACADE_RELIEF
+        // The joinery of facade-relief.js in short: frame and sash in metres, with the same finish and the insect
+        // screen on the same side, so a window keeps its look where the drawn parts take over. Thin bars melt into their mean.
+        {
+          vec2 mp=abs(wqX)+abs(wqY),mb=mp/max(wfw,vec2(1e-6)),q=margin*mb,pa=max(mp,vec2(.001));
+          bool sashes=wA!=0&&wA!=5;
+          float pick=t45Sample(wCl.x,-53,-59);
+          vec3 tone=(!sashes?pick>.3:wA==2||wA==6?pick>.6:pick>.9)?vec3(.05,.053,.058)
+          :sashes&&(wA==2||wA==6?pick<.25:pick<.5)?vec3(.7,.69,.66)
+          :sashes&&wA!=2&&wA!=6&&pick>=.68?vec3(.105,.068,.045):vec3(.36,.37,.38);
+          vec2 edge=clamp((vec2(sashes?.094:.045)-q)/pa+.5,0.,1.)*clamp(q/pa+.5,0.,1.)*min(vec2(1.),.13/pa);
+          float at=wA==3?.13:wA==5?.1667:0.,off=(abs(inset.x-.5)-at)*mb.x,d=abs(off);
+          float post=clamp((.028-d)/pa.x+.5,0.,1.)*min(1.,.056/pa.x);
+          if(wA==1)post=max(post,clamp((.026-abs(inset.y-.64)*mb.y)/pa.y+.5,0.,1.)*min(1.,.052/pa.y));
+          float solid=1.-(1.-edge.x)*(1.-edge.y)*(1.-post);
+          float open=clamp(min(q.x/pa.x,q.y/pa.y)+.5,0.,1.);
+          solid*=open;
+          if(sashes){
+            float run=wqX.x*dFdx(vMapUv.x)+wqY.x*dFdy(vMapUv.x),x=run<0.?1.-inset.x:inset.x;
+            float behind=clamp((.5-at-x)*mb.x/pa.x+.5,0.,1.)*open;
+            // the front sash shades the pane behind it
+            view*=1.-.45*behind*(1.-S(.02,.12,(.5-at-x)*mb.x))*clear;
+            float net=w2<.78?behind*clear:0.;
+            view=mix(view,vec3(.075,.08,.085),.45*net);
+            wLight*=1.-.6*net;
+            // groove between the outer frame and the sash
+            float groove=1.-S(.004,.006+pa.x,abs(min(q.x,q.y)-.042));
+            tone*=1.-.55*groove*min(1.,.012/pa.x);
+            tone*=mix(1.,.72,behind*(1.-edge.x)*(1.-edge.y)*S(0.,.02,-off));
+          }
+          view=mix(view,tone*(1.-.4*hood),solid);
+          wRg=mix(wRg,.5,solid);
+          joined=solid;
+          wLight*=1.-solid;
+        }
+        #endif
+        wTrim=max(max(reveal,joined),max(bar,seal*.77)*clear);
         wLight*=1.-reveal;
         wWm*=1.-.985*wTrim;
       }
@@ -259,14 +325,14 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         wTrim=max(wTrim,cap*clear);
         float pocket=max(post*vert,line*within);
         float middle=within*step(0.,yd)*step(wFu.y,lintel);
-        wTrim=max(wTrim,max(middle,pocket*.85)*clear);
+        wTrim=max(wTrim,max(middle*.3,pocket*.5)*clear);
         float relief=1.-.37*pocket;
         wlC=mix(wlC,wlC*relief,clear);
-        wlC=mix(wlC,vec3(.054,.065,.074),middle*clear*.91);
+        wlC=mix(wlC,vec3(.054,.065,.074),middle*clear*.3);
         if(wA==6||wA==5||wA==1){
           float seam=1.-S(.004,.018+fy,abs(wFu.y-.055));
           float lit=1.-S(.006,.022+fx,abs(col+.051));
-          wlC*=1.+(.21*lit-.33*seam)*clear;
+          wlC*=1.+((wA==6?.21:0.)*lit-.33*seam)*clear;
         }
       }
       diffuseColor.rgb=wlC;

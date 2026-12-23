@@ -52,6 +52,18 @@ export function boxPool(THREE, scene) {
     refs: 1, mesh, MAX,
     // m: 16 floats per box, c: 3 floats per box, n boxes (the arrays are read on the next frame, keep them alive)
     set(key, m, c, n) { parts.set(key, { m, c, n }); later(); },
+    // What the other users have on one wall, as [along0, along1, y0, y1] seen from the point x, y, z of the wall with the direction u along it.
+    //   list: such points { x, y, z, ux, uz }; the answer has one array of rectangles for each. Boxes further than r m along or .7 m off the wall are left out.
+    onWalls(key, list, r) {
+      const out = list.map(() => []), X = list.map(q => q.x), Z = list.map(q => q.z), x0 = Math.min(...X) - 9, x1 = Math.max(...X) + 9, z0 = Math.min(...Z) - 9, z1 = Math.max(...Z) + 9;
+      for (const [k, p] of parts) if (k !== key) for (let i = 0, a = p.m; i < p.n * 16; i += 16) if (a[i + 12] > x0 && a[i + 12] < x1 && a[i + 14] > z0 && a[i + 14] < z1) for (let j = 0; j < list.length; j++) {
+        const q = list[j], x = a[i + 12] - q.x, z = a[i + 14] - q.z;
+        if (x > 9 || x < -9 || z > 9 || z < -9 || Math.abs(x * q.uz - z * q.ux) > .7) continue;
+        const w = (Math.abs(a[i] * q.ux + a[i + 2] * q.uz) + Math.abs(a[i + 8] * q.ux + a[i + 10] * q.uz)) / 2, t = x * q.ux + z * q.uz, h = Math.abs(a[i + 5]) / 2, y = a[i + 13] - q.y;
+        if (t - w < r && t + w > -r) out[j].push([t - w, t + w, y - h, y + h]);
+      }
+      return out;
+    },
     clear(key) { if (parts.delete(key)) later(); },
     get count() { return mesh.count; },
     release() {

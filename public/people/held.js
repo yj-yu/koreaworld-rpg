@@ -1,10 +1,21 @@
 // Everything the people of the street hold or have put down beside them, in two draws: one for solid things and one for clear
 // ones (iced cups). Shapes and grips come from props.js; here they are only collected and placed.
 import { propMaterial } from './props.js';
+import { lamps } from './materials.js';
 import { jointsOf, measure } from './poser.js';
 import { Store, dataTexture } from './batch.js';
 
 const KEEP = 20; // seconds a shape nobody holds stays in the store
+
+// At night a bag, a phone or an umbrella takes the street lamps and the light of the city as the coat beside it does (batch.js
+// does the same for what is worn): a canvas tote or a tan handbag stayed a fifth to a third darker than it should beside the sleeve above it and
+// than a bag of the same leather worn across the chest. The lamps are counted where the thing is, and that is in its matrix,
+// not in its points.
+export function lit(m) {
+  const build = m.onBeforeCompile, name = m.name; m.defines = { ...m.defines, GLOW_BODY: '' }; m.customProgramCacheKey = () => 'people-held-' + name;
+  m.onBeforeCompile = (sh, r) => { build?.call(m, sh, r); lamps(sh); sh.vertexShader = sh.vertexShader.replace('vec4 lw=vec4(transformed,1.);', 'vec4 lw=batchingMatrix*vec4(transformed,1.);'); };
+  return m;
+}
 
 export function createHeld({ THREE, props, group, people = 224, vertices = 6e3 }) {
   const owners = new Set(), rel = new THREE.Matrix4(), body = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), box = new THREE.Box3();
@@ -30,7 +41,7 @@ export function createHeld({ THREE, props, group, people = 224, vertices = 6e3 }
       dispose() { store?.mesh.removeFromParent(); store?.dispose(); matrices.dispose(); material.dispose(); },
     };
   }
-  let clock = 0; const solid = sheet(propMaterial(THREE), vertices, 'held'), clear = sheet(Object.assign(propMaterial(THREE, true), { opacity: .2 }), vertices / 8, 'held-clear');
+  let clock = 0; const solid = sheet(lit(propMaterial(THREE)), vertices, 'held'), clear = sheet(Object.assign(lit(propMaterial(THREE, true)), { opacity: .2 }), vertices / 8, 'held-clear');
   const queue = []; let waiting = 0;
   const draw = (object, m) => { solid.put(object.geometry, m); for (const o of object.children) clear.put(o.geometry, m); };
 

@@ -1,86 +1,102 @@
-// Lee Hyo-seok literature hall on its hill, the curved garden wing, buckwheat field, thatched birthplace house and watermill.
+// Lee Hyo-seok literature hall on its hill: low brick hall with shingle roofs, the curved garden wing,
+// the round lawn with its timber deck, the entrance gate on the drive and the open air theatre.
 // node scripts/gen-lit-pyeongchang-leehyoseok.mjs && node scripts/regional-landmarks/gangwon/finish.mjs lit-pyeongchang-leehyoseok
-import { hexToLinear, mulberry32 } from './lib/heritage-park-kit.mjs';
-import { painted, frame, block, bar, lathe, tint, lattice, save, isMain, tris } from './gen-pyeongchang-woljeongsa-pagoda.mjs';
-import { ground, along, path3 } from './gen-ranch-pyeongchang-daegwallyeong.mjs';
-import { wing, pitched, facade } from './gen-obs-pyeongchang-balwangsan.mjs';
+import { mulberry32 } from './lib/heritage-park-kit.mjs';
+import { painted, frame, block, bar, lathe, tint, save, isMain, tris } from './gen-pyeongchang-woljeongsa-pagoda.mjs';
+import { ground } from './gen-ranch-pyeongchang-daegwallyeong.mjs';
 
-const { PI, cos, sin, min, max, abs, hypot } = Math;
-const RY = -.52, BASE = 586;
+const { PI, cos, sin, min, max, abs, hypot, round } = Math;
+const RY = -.52, BASE = 586, YARD = 7;
+const BRICK = ['#a8633f', '#b56d45', '#9c5a3a', '#bb7850'], WOOD = '#4a3a30', TILE = ['#6e685e', '#5d574f', '#7b7468', '#544e47'], TRIM = '#3c3632';
+const lerp = (a, b, t) => a + (b - a) * t, rnd = mulberry32(12);
 
-export function thatch(b, { ex, ez, rh, eave, rise, hex = '#a89160' }) { // rounded straw roof with rope ties
-  const M = 36, R = [1.04, 1, .86, .68, .48, .26, .02], P = [], N = [], C = [], I = [];
-  const pt = (d, i) => { const a = i / M * 2 * PI, c = cos(a), s = sin(a), sx = Math.sign(c) * abs(c) ** .8, sz = Math.sign(s) * abs(s) ** .8; return [sx * (rh * min(1, d * 1.6 + .35) + (ex - rh) * d) * (d < .05 ? rh / ex : 1), sz * ez * d]; };
-  const Y = d => eave + rise * (1 - min(1, d) ** 1.75);
-  R.forEach((d, j) => { for (let i = 0; i < M; i++) { const [x, z] = pt(d, i); P.push([x, j ? Y(d) : eave - .34, z]); const n = [x / ex * rise / ex * d, .75, z / ez * rise / ez * d * 1.6], l = hypot(...n); N.push(j ? n.map(v => v / l) : [x / hypot(x, z), 0, z / hypot(x, z)]);
-    const k = (j ? 1 : .62) * (.8 + .36 * abs(sin(i * 5.7 + j * 2.9))); C.push(hexToLinear(hex).map(v => min(1, v * k))); if (j) { const q = (i + 1) % M, a = (j - 1) * M, c = j * M; I.push(a + q, a + i, c + i, a + q, c + i, c + q); } } });
-  b.pushIndexedMesh(0, P, N, C, I);
-  for (let i = 0; i < M; i++) { const a = pt(1.04, i), c = pt(1.04, i + 1), k = .62; b.pushQuad(0, [a[0], eave - .34, a[1]], [c[0], eave - .34, c[1]], [c[0] * k, eave - .1, c[1] * k], [a[0] * k, eave - .1, a[1] * k], '#6b5434'); }
-  for (let i = 0; i < M / 2; i += 2) for (const s of [1, -1]) for (let j = 1; j < R.length - 1; j++) { const k = s > 0 ? i : M - i, A = pt(R[j], k), B = pt(R[j + 1], k); bar(b, [A[0], Y(R[j]) + .03, A[1]], [B[0], Y(R[j + 1]) + .03, B[1]], .022, '#6d5836'); }
-  bar(b, [-rh * .75, eave + rise + .02, 0], [rh * .75, eave + rise + .02, 0], .2, tint(hex, .85));
+// Brick wall panel with darker joints every few courses, looking to +z of f
+function brick(f, x0, x1, y0, y1, z) {
+  const n = max(1, round((y1 - y0) / .55)); f.pushQuad(0, [x0, y0, z - .02], [x1, y0, z - .02], [x1, y1, z - .02], [x0, y1, z - .02], '#6f452f');
+  for (let i = 0; i < n; i++) { const a = lerp(y0, y1, i / n), c = lerp(y0, y1, (i + 1) / n) - .05, w = x1 - x0, m = max(1, round(w / 1.6)); for (let k = 0; k < m; k++) f.pushQuad(0, [x0 + w * k / m + .02, a, z], [x0 + w * (k + 1) / m - .02, a, z], [x0 + w * (k + 1) / m - .02, c, z], [x0 + w * k / m + .02, c, z], BRICK[(i * 3 + k * 5) % 4]); }
+}
+// Shingled gable roof, ridge along x, gable ends boarded. l x w is the eave size.
+function gable(f, l, w, eave, rise, { ends = [1, 1], wall = 1.1, cols = 9 } = {}) {
+  const R = 6;
+  for (const s of [1, -1]) for (let j = 0; j < R; j++) for (let i = 0; i < cols; i++) { const sh = (j & 1) * .35, X = k => max(-l / 2, min(l / 2, -l / 2 + l * (k - sh) / cols)), z = t => s * w / 2 * (1 - t), y = t => eave + rise * t, a = j / R, c = (j + 1) / R, x0 = X(i), x1 = i === cols - 1 ? l / 2 : X(i + 1);
+    const q = [[x0, y(a) + .07, z(a)], [x1, y(a) + .07, z(a)], [x1, y(c), z(c)], [x0, y(c), z(c)]]; f.pushQuad(0, ...(s > 0 ? q : q.reverse()), tint(TILE[(i * 5 + j * 3) % 4], .9 + rnd() * .2)); }
+  for (const s of [1, -1]) { const A = [-l / 2, eave, s * w / 2], B = [l / 2, eave, s * w / 2], q = [[A[0], eave - .3, A[2]], [B[0], eave - .3, B[2]], [B[0], eave + .07, B[2]], [A[0], eave + .07, A[2]]]; f.pushQuad(0, ...(s > 0 ? q : q.reverse()), TRIM);
+    const u = [[A[0], eave - .3, A[2]], [B[0], eave - .3, B[2]], [B[0], eave - .1, B[2] - s * wall], [A[0], eave - .1, A[2] - s * wall]]; f.pushQuad(0, ...(s > 0 ? u.reverse() : u), '#5a4838'); }
+  [-1, 1].forEach((s, k) => { if (!ends[k]) return; const g = frame(f, s * l / 2, 0, 0, s * PI / 2), h = w / 2, W = h - wall, yb = eave - .1, top = eave + rise * (1 - 0) - .25, at = z => eave + rise * (1 - abs(z) / h) - .22;
+    for (const q of [-1, 1]) { const v = [[q * h, eave - .32, .02], [0, eave + rise - .3, .02], [0, eave + rise + .1, .02], [q * h, eave + .1, .02]]; g.pushQuad(0, ...(q < 0 ? v : v.reverse()), TRIM); const u = [[q * h, eave - .3, 0], [0, eave + rise - .28, 0], [0, eave + rise - .28, -wall], [q * h, eave - .3, -wall]]; g.pushQuad(0, ...(q < 0 ? u.reverse() : u), '#5a4838'); }
+    const n = 8; for (let i = 0; i < n; i++) { const a = -W + 2 * W * i / n, c = a + 2 * W / n - .04, z = -wall; g.pushQuad(0, [a, yb, z], [c, yb, z], [c, at(c), z], [a, at(a), z], tint('#5b483b', .85 + .3 * (i * 7 % 3) / 2)); }
+    void top; });
+  bar(f, [-l / 2, eave + rise + .04, 0], [l / 2, eave + rise + .04, 0], .13, TRIM);
+}
+// Row of brick piers with tall dark framed glazing and a boarded band above
+function front(f, half, h, bays, { pier = .9, door = -1 } = {}) {
+  const w = 2 * half / bays; f.pushQuad(0, [-half, h - 1, .05], [half, h - 1, .05], [half, h, .05], [-half, h, .05], WOOD); for (let k = 1; k < 4; k++) f.pushQuad(0, [-half, h - 1 + k * .25, .07], [half, h - 1 + k * .25, .07], [half, h - .96 + k * .25, .07], [-half, h - .96 + k * .25, .07], '#2f2621');
+  for (let i = 0; i <= bays; i++) { const x = -half + w * i, a = max(-half, x - pier / 2), c = min(half, x + pier / 2); brick(f, a, c, 0, h - 1, .1); }
+  for (let i = 0; i < bays; i++) { const a = -half + w * i + pier / 2, c = a + w - pier, m = (a + c) / 2; f.pushQuad(0, [a, 0, -.12], [c, 0, -.12], [c, h - 1, -.12], [a, h - 1, -.12], '#3a302a'); for (const [u, v] of [[a + .08, m - .04], [m + .04, c - .08]]) for (const [y0, y1] of [[.12, 2.2], [2.3, h - 1.08]]) f.pushQuad(2, [u, y0, -.08], [v, y0, -.08], [v, y1, -.08], [u, y1, -.08], i === door ? '#b9b7a2' : '#6f8186'); }
 }
 
-function choga(b) { // four bay thatched house facing +z
-  const W = 11, D = 4.4, H = 2.35, y = .55, mud = '#b98f62', wood = '#6a4a30';
-  block(b, 0, -2.4, .25, W + 1.8, 2.8, D + 2.3, '#8b8375'); for (let i = 0; i < 17; i++) lathe(b, -W / 2 - .6 + i * .76, D / 2 + 1.35, [[-1, .4], [.3, .36], [.42, .2]], ['#8b8375', '#9b9384', '#7b7467'][i % 3], 6, { smooth: false });
-  const xs = [-5.5, -2.9, 0, 2.7, 5.5]; for (const x of xs) for (const z of [-D / 2, D / 2]) { lathe(b, x, z, [[.38, .2], [.56, .17]], '#99917f', 7, { smooth: false }); block(b, x, y, z, .17, H, .17, wood); }
-  for (const z of [-D / 2, D / 2]) block(b, 0, y + H - .2, z, W + .3, .2, .2, wood, 0, { bottom: true });
-  const wall = (f, w, o) => { f.pushQuad(0, [-w / 2, y, 0], [w / 2, y, 0], [w / 2, y + H, 0], [-w / 2, y + H, 0], mud); block(f, 0, y, 0, w, .12, .12, wood); block(f, 0, y + 1.15, 0, w, .09, .08, wood); if (o) { const g = frame(f, 0, y + .25, .05); lattice(g, o[0], o[1], { leaves: o[2], frameHex: wood, paper: '#ddd0ae', panel: .04, bars: 5 }); block(f, 0, y + .14, .06, o[0] + .2, .12, .12, wood); block(f, 0, y + .25 + o[1], .06, o[0] + .2, .1, .12, wood); } };
-  for (let i = 0; i < 4; i++) { const w = xs[i + 1] - xs[i], m = (xs[i] + xs[i + 1]) / 2; wall(frame(b, m, 0, -D / 2, PI), w, i === 1 ? [.8, 1, 1] : null);
-    if (i === 2) { wall(frame(b, m, 0, D / 2 - 1.5), w, [1.9, 1.7, 2]); } else if (i === 0) { wall(frame(b, m, 0, D / 2), w); for (let k = 0; k < 6; k++) b.pushQuad(0, ...[[k * .24, 0], [k * .24 + .22, 0], [k * .24 + .22, 1.8], [k * .24, 1.8]].map(([u, v]) => [m - .72 + u, y + .1 + v, D / 2 + .05]), k % 2 ? '#7d6243' : '#6d5439'); } else wall(frame(b, m, 0, D / 2), w, [1.3, 1.65, 2]); }
-  for (const s of [-1, 1]) wall(frame(b, s * W / 2, 0, 0, s * PI / 2), D, s > 0 ? [.7, .8, 1] : null);
-  for (let i = 0; i < 9; i++) block(b, .15 + i * .3, y + .28, D / 2 - .4, .285, .1, 2.2, i % 2 ? '#8a6a46' : '#7d5f3f', 0, { bottom: true });
-  thatch(frame(b, 0, 0, 0), { ex: 7.1, ez: 3.7, rh: 3.6, eave: y + H + .05, rise: 1.75 });
-  lathe(b, 7.4, -1.4, [[-1, .42], [1.9, .34], [2.4, .3]], '#a57f58', 8); lathe(b, 7.4, -1.4, [[2.4, .4], [2.55, .4], [2.6, .1]], '#6b5a45', 8, { smooth: false });
-  // Crocks on a stone stand, brushwood fence
-  block(b, -8.6, -2, -1.2, 2.6, 2.3, 2.2, '#8b8375'); for (let i = 0; i < 6; i++) { const s = .8 + (i * 7 % 5) * .09; lathe(b, -9.4 + (i % 3) * .8, -1.7 + (i > 2) * .95, [[.3, .2 * s], [.3 + .4 * s, .37 * s], [.3 + .75 * s, .24 * s], [.3 + .8 * s, .28 * s], [.3 + .88 * s, .05]], i % 2 ? '#5b3a28' : '#6a452e', 9); }
+function yard(b, G) { // levelled hilltop: brick paving, round lawn, grass banks down to the real ground
+  const rim = [[-24, -9], [-31, -3], [-33, 6], [-31.5, 15], [-26, 23], [-18, 28.5], [-8, 31.5], [4, 33], [13, 28], [19, 18], [22, 6], [22, -8], [20, -24], [16, -39], [-4, -39], [-21, -33]], c = [0, 0], Y = YARD;
+  rim.forEach((p, i) => { const q = rim[(i + 1) % rim.length]; b.pushTri(0, [c[0], Y, c[1]], [q[0], Y, q[1]], [p[0], Y, p[1]], ['#9d6350', '#a66a55', '#97604f'][i % 3]);
+    const out = v => { const l = hypot(...v); let k = 3; while (k < 13 && G(v[0] * (1 + k / l), v[1] * (1 + k / l)) < Y - k * .95) k += 1; const u = v[0] * (1 + k / l), w = v[1] * (1 + k / l); return [u, min(Y - .3, G(u, w) - .6), w]; }, P = out(p), Q = out(q), m = (a, d) => [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2 + .5, (a[2] + d[2]) / 2], A = [p[0], Y, p[1]], B = [q[0], Y, q[1]], M = m(A, P), N = m(B, Q);
+    b.pushQuad(0, Q, P, M, N, '#6f7a45'); b.pushQuad(0, N, M, A, B, '#7f8a4e');
+    if (i > 0 && i < 9) { const n = 4; for (let k = 0; k < n; k++) { const t = k / n, x = lerp(p[0], q[0], t) * .985, z = lerp(p[1], q[1], t) * .985; block(b, x, Y, z, .14, 1.05, .14, '#3b2d25'); } for (const y of [.5, .95]) bar(b, [p[0] * .985, Y + y, p[1] * .985], [q[0] * .985, Y + y, q[1] * .985], .05, '#4a392e'); } });
+  const L = [-15.5, 8.5], n = 30; for (let i = 0; i < n; i++) { const P = (k, r) => { const a = k / n * 2 * PI, x = L[0] + cos(a) * r, z = L[1] + sin(a) * r; return [x, Y + .05, max(-3.2, z)]; }; b.pushTri(0, [L[0], Y + .05, L[1]], P(i + 1, 14.6), P(i, 14.6), i % 2 ? '#9a9a5c' : '#a3a263'); b.pushQuad(0, P(i, 14.6), P(i + 1, 14.6), P(i + 1, 15), P(i, 15), '#c4b9a6'); }
+  // Paving bands, bowl planters, timber deck with low posts and a plain writing desk
+  for (let i = 0; i < 6; i++) b.pushQuad(0, [-20 + i * 5, Y + .04, -3.4], [-19.6 + i * 5, Y + .04, -3.4], [-19.6 + i * 5, Y + .04, -6.6], [-20 + i * 5, Y + .04, -6.6], '#5f4a45');
+  for (const [x, z] of [[-24, -4.6], [-18.5, -4.4], [-13, -4.4], [-7.5, -4.4], [-2.4, -4.2], [16.5, -2], [17.5, 4]]) { lathe(b, x, z, [[Y, .3], [Y + .22, .4], [Y + .55, .95], [Y + .62, .95], [Y + .55, .8]], '#6d665d', 10); lathe(b, x, z, [[Y + .55, .8], [Y + .8, .5], [Y + .88, .02]], '#b7a13f', 8); }
+  const d = frame(b, -17.2, Y, 19.8, .5); block(d, 0, .05, 0, 6.4, .3, 6.4, '#43342b'); for (let i = 0; i < 8; i++) d.pushQuad(0, [-3.1 + i * .78, .37, 3.1], [-2.4 + i * .78, .37, 3.1], [-2.4 + i * .78, .37, -3.1], [-3.1 + i * .78, .37, -3.1], i % 2 ? '#5a463a' : '#514034');
+  for (const s of [-1, 1]) for (const [x, z, w, e] of [[0, s * 3.3, 6.8, .2], [s * 3.3, 0, .2, 6.8]]) { block(d, x, .72, z, w, .12, e, '#2f2520', 0, { bottom: true }); for (const k of [-3.3, -1.1, 1.1, 3.3]) block(d, x || k, .35, z || k, .16, .4, .16, '#2f2520'); }
+  block(d, 0, 1.05, .3, 2.2, .1, 1, '#3e4240', 0, { bottom: true }); for (const s of [-1, 1]) block(d, s * .95, .38, .3, .1, .7, .8, '#3e4240');
+  // Clipped pines beside the hall
+  for (const [x, z, s] of [[-14, -5.3, 1], [-9.8, -5.6, .9], [-3.8, -5.4, 1], [11, -7.6, 1.2], [13.6, -6.6, 1]]) { bar(b, [x, Y, z], [x + .1, Y + 1.6 * s, z], .12, '#6b4a33'); lathe(b, x, z, [[Y + 1.3 * s, .3], [Y + 1.6 * s, 1.5 * s], [Y + 2.2 * s, 1.45 * s], [Y + 2.8 * s, .7 * s], [Y + 3 * s, .05]], '#4d6330', 9); }
 }
 
-function mill(b) { // hut on posts with the wheel on its -x side, fed by a flume
-  const W = 5, D = 4, H = 2.5, wood = '#6b5138', b0 = .7;
-  block(b, 0, -2.4, 0, W + .6, 3.1, D + .6, '#857d70');
-  for (const [w, d, r] of [[W, D, 0], [D, W, PI / 2], [W, D, PI], [D, W, -PI / 2]]) { const f = frame(frame(b, 0, b0, 0, r), 0, 0, d / 2), n = 12; for (let i = 0; i < n; i++) { const a = -w / 2 + w * i / n, open = r === 0 && i > 3 && i < 8; f.pushQuad(0, [a, open ? 1.95 : 0, 0], [a + w / n - .02, open ? 1.95 : 0, 0], [a + w / n - .02, H, 0], [a, H, 0], tint(i % 2 ? '#8a6d4c' : '#785c3e', .9 + .2 * abs(sin(i * 3)))); } if (!r) f.pushQuad(0, [-.9, 0, -.8], [.9, 0, -.8], [.9, 2, -.8], [-.9, 2, -.8], '#2a221a'); for (const s of [-1, 1]) block(f, s * w / 2, -.1, 0, .2, H + .1, .2, wood); }
-  thatch(b, { ex: 3.9, ez: 3.3, rh: 1.6, eave: b0 + H + .05, rise: 1.8 });
-  const w = frame(b, -W / 2 - 1.1, 1.75, .2, PI / 2), R = 2.15, n = 16, P = (a, r, z) => [cos(a) * r, sin(a) * r, z];
-  for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = (i + 1) / n * 2 * PI; for (const z of [-.45, .45]) { const q = [P(a, R - .32, z), P(c, R - .32, z), P(c, R, z), P(a, R, z)]; w.pushQuad(0, ...q, i % 2 ? '#6d5339' : '#5d4630'); if (i % 2 === 0) bar(w, P(a, 0, z), P(a, R - .3, z), .06, wood); }
-    w.pushQuad(0, P(c, R - .32, -.45), P(a, R - .32, -.45), P(a, R - .32, .45), P(c, R - .32, .45), '#4b3826'); w.pushQuad(0, P(a, R - .3, -.45), P(a + .14, R + .04, -.45), P(a + .14, R + .04, .45), P(a, R - .3, .45), '#7c6042'); }
-  bar(w, [0, 0, -1.4], [0, 0, 1.6], .15, '#4b3826'); for (const z of [-1, 1]) block(w, 0, -3.6, z, .3, 3.6, .3, wood);
-  const fl = [-W / 2 - 1.1, 4.12, 1.2]; for (const [x, y] of [[-.35, .14], [.35, .14], [0, 0]]) block(b, fl[0] + x, fl[1] + y - .1, -2.6, x ? .08 : .76, x ? .36 : .08, 6.6, '#7c6042', 0, { bottom: true }); block(b, fl[0], fl[1] + .1, -2.6, .6, .04, 6.6, '#6e9196');
-  for (const z of [-2.2, -5.2]) for (const s of [-1, 1]) bar(b, [fl[0] + s * .7, -1.5, z], [fl[0] + s * .3, 4.1, z], .09, wood);
-  b.pushQuad(0, [fl[0] - .28, .1, 1.05], [fl[0] + .28, .1, 1.05], [fl[0] + .28, 4.15, .75], [fl[0] - .28, 4.15, .75], '#a9c0c2');
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, x = -5.2 + cos(a) * 3, z = 1.2 + sin(a) * 4.4; if (x > -W / 2 - .6) continue; lathe(b, x, z, [[-2, .5], [.2, .46], [.34, .2]], i % 2 ? '#8f887b' : '#7d766a', 6, { smooth: false }); }
-  for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, c = (i + 1) / 12 * 2 * PI, p = u => [min(-W / 2 - .3, -5.2 + cos(u) * 2.8), .1, 1.2 + sin(u) * 4.2]; b.pushTri(0, [-5.2, .1, 1.2], p(c), p(a), '#55777b'); }
+function main(b) {
+  const f = frame(b, 0, YARD, 0), H = 3.7;
+  // Main range (ridge along x), with two gabled wings to the lawn and one at the back
+  const R = [-18.2, 14.6, -30, -11], cx = (R[0] + R[1]) / 2, hx = (R[1] - R[0]) / 2, cz = (R[2] + R[3]) / 2, hz = (R[3] - R[2]) / 2, m = frame(f, cx, 0, cz);
+  front(frame(m, 0, 0, hz), hx, H, 9); brick(frame(m, 0, 0, -hz, PI), -hx, hx, -3, H, 0);
+  for (const s of [-1, 1]) { const g = frame(m, s * hx, 0, 0, s * PI / 2); brick(g, -hz, hz, -3, H, 0); for (const x of [-6, -2, 2, 6]) { g.pushQuad(0, [x - .45, .4, .05], [x + .45, .4, .05], [x + .45, H, .05], [x - .45, H, .05], '#2f2823'); g.pushQuad(2, [x - .35, .5, .07], [x + .35, .5, .07], [x + .35, H - .1, .07], [x - .35, H - .1, .07], '#6f8186'); } }
+  gable(m, 2 * hx + 2.4, 2 * hz + 2.4, H, 4.6, { cols: 15 });
+  for (const [x, w, z1, bays] of [[-12.3, 11.6, -7, 4], [3.6, 9, -6.7, 3]]) { const l = z1 + 20, g = frame(f, x, 0, z1), side = frame(f, x, 0, z1 - l / 2, -PI / 2); front(g, w / 2, H, bays, { door: x > 0 ? 1 : -1 }); for (const s of [-1, 1]) brick(frame(f, x + s * w / 2, 0, z1 - 2.2, s * PI / 2), -2.2, 2.2, 0, H, 0); gable(side, l + 2.4, w + 2, H + .02, 3.1, { ends: [0, 1], cols: 7 }); }
+  const B = frame(f, 5.7, 0, -33); for (const [r, w, z] of [[PI / 2, 3.6, 4.9], [PI, 4.9, 3.6], [-PI / 2, 3.6, 4.9]]) brick(frame(frame(B, 0, 0, 0, r), 0, 0, z), -w, w, -3, 3, 0); gable(frame(B, 0, 0, 0, -PI / 2), 12, 11.4, 3.1, 2.6, { ends: [0, 0], cols: 5 });
+  // Sign board of the hall beside the entrance: plain panel without lettering
+  block(f, 9.6, .6, -8.6, 2.2, 1.5, .14, '#dfe0d6', 0, { bottom: true });
+  // White tube and glass link toward the curved wing
+  const g = frame(f, 4.3, 0, -1.6); for (const x of [-2, 2]) for (const z of [-3.6, 0, 3.6]) bar(g, [x, 0, z], [x, 3.4, z], .09, '#e4e5e1'); for (const x of [-2, 2]) for (const y of [3.4, 2.7]) bar(g, [x, y, -4.4], [x, y, 5.2], .07, '#e4e5e1'); g.pushQuad(0, [-2.3, 3.5, 5.4], [2.3, 3.5, 5.4], [2.3, 3.5, -4.6], [-2.3, 3.5, -4.6], '#d3dad6'); g.pushQuad(0, [2.3, 3.42, 5.4], [-2.3, 3.42, 5.4], [-2.3, 3.42, -4.6], [2.3, 3.42, -4.6], '#aeb8b4'); block(g, 0, 3.4, 5.45, 4.8, .5, .12, '#e4e5e1', 0, { bottom: true });
 }
 
-function hall(b) {
-  const o = { wall: '#ddd3c0', trim: '#efe9dc', baseHex: '#8d5f4b', base: 0 }, roof = '#59463f', f = frame(b, -2, 1.5, -19), y = 2.4;
-  block(f, 0, -4, 1, 32, 6.4, 24, '#9d978a');
-  wing(f, { w: 27, d: 11, h: 6.6, y, skirt: 0, ny: 2, nx: 9, nz: 3, size: [1.5, 1.7], ...o, baseHex: '#a0644d', base: 3.4, pick: (k, i, j) => k === 0 && !j && i > 2 && i < 6 ? null : undefined, roof: { rise: 4.2, hex: roof, rows: 7, over: .9, trim: '#efe9dc', wall: '#ddd3c0' } });
-  // Projecting gallery gables on both sides of a glazed entrance
-  for (const s of [-1, 1]) { const g = frame(f, s * 9, y, 8.4); wing(g, { w: 8, d: 7, h: 4.4, skirt: 0, nx: 2, nz: 2, size: [1.7, 2.3], ...o, wall: '#a9684f', pick: (k) => k === 2 ? null : undefined }); pitched(frame(g, 0, 0, -1.2, PI / 2), { w: 9.4, d: 8, y: 4.4, rise: 3.1, rows: 6, hex: roof, over: .6, trim: '#efe9dc', wall: '#ddd3c0' }); const r = frame(g, 0, 5.4, 3.53); r.pushQuad(2, [-.6, 0, .02], [.6, 0, .02], [.6, 1, .02], [-.6, 1, .02], '#cdbb8c'); block(r, 0, -.1, .04, 1.5, .12, .14, '#efe9dc'); block(r, 0, 0, .05, .06, 1, .06, '#efe9dc'); block(r, 0, .45, .05, 1.2, .06, .06, '#efe9dc'); }
-  const e = frame(f, 0, y, 7.4); for (let i = 0; i < 6; i++) { const x = -4.6 + i * 1.6; e.pushQuad(i % 2 ? 2 : 0, [x, .1, 0], [x + 1.5, .1, 0], [x + 1.5, 3.6, 0], [x, 3.6, 0], i % 2 ? '#c4bb9c' : '#63808a'); block(e, x - .05, 0, .02, .1, 3.7, .14, '#5a4a40'); } block(e, 0, 2.3, .03, 9.6, .1, .12, '#5a4a40');
-  block(e, 0, 3.7, .6, 10.6, .35, 5.4, '#6b5247', 0, { bottom: true }); for (const s of [-1, 1]) lathe(e, s * 4.4, 2.8, [[-1, .22], [3.7, .2]], '#efe9dc', 10); block(e, 0, 4.2, 3.32, 5, .75, .12, '#4a3a33'); for (let i = 0; i < 7; i++) { const x = -1.95 + i * .65; block(e, x, 4.34, 3.4, .36, .07, .04, '#eadfc4'); block(e, x + (i % 3 - 1) * .1, 4.34, 3.4, .07, .44, .04, '#eadfc4'); block(e, x, 4.6, 3.4, .34, .06, .04, '#eadfc4'); }
-  for (let i = 0; i < 12; i++) block(b, -2, -3, -5.8 + i * .34, 8, 6.75 - i * .3, .36, i % 2 ? '#aaa395' : '#9d978a');
-  // Curved garden wing: brick back wall, colonnade and low metal roof along an arc
-  const cx = 13, cz = -4, A = i => 1.95 + i * .085 * 1, n = 14, Q = (a, r, h) => [cx + cos(a) * r, h, cz + sin(a) * r];
-  for (let i = 0; i < n; i++) { const a = A(i) - .55, c = A(i + 1) - .55, r0 = 17.5, r1 = 24.5, g = -2.7;
-    b.pushQuad(0, Q(c, r1, g - 3), Q(a, r1, g - 3), Q(a, r1, g + 3.6), Q(c, r1, g + 3.6), i % 2 ? '#a9684f' : '#9c5f48'); b.pushQuad(0, Q(a, r0, g - 3), Q(c, r0, g - 3), Q(c, r0, g + .3), Q(a, r0, g + .3), '#9d978a'); b.pushQuad(0, Q(a, r0, g + .3), Q(c, r0, g + .3), Q(c, r1, g + .3), Q(a, r1, g + .3), '#b0a898');
-    b.pushQuad(i % 3 ? 0 : 2, Q(a, r0 + 2, g + .3), Q(c, r0 + 2, g + .3), Q(c, r0 + 2, g + 3.2), Q(a, r0 + 2, g + 3.2), i % 3 ? '#67838c' : '#c4bb9c'); const p = Q(a, r0 + .5, 0), m = Q(a, r0 + 1.96, 0); lathe(b, p[0], p[2], [[g + .3, .16], [g + 3.3, .14]], '#efe9dc', 8); block(b, m[0], g + .3, m[2], .12, 2.9, .12, '#5a4a40');
-    const T = (u, r, h) => Q(u, r, h); b.pushQuad(0, T(a, r0 - .4, g + 3.3), T(c, r0 - .4, g + 3.3), T(c, r1 + .5, g + 4.5), T(a, r1 + .5, g + 4.5), i % 2 ? '#6b7270' : '#626966'); b.pushQuad(0, T(c, r0 - .4, g + 3.05), T(a, r0 - .4, g + 3.05), T(a, r1 + .5, g + 4.2), T(c, r1 + .5, g + 4.2), '#7a6a58'); b.pushQuad(0, T(a, r0 - .4, g + 3.05), T(c, r0 - .4, g + 3.05), T(c, r0 - .4, g + 3.3), T(a, r0 - .4, g + 3.3), '#efe9dc'); b.pushQuad(0, T(c, r1 + .5, g + 4.2), T(a, r1 + .5, g + 4.2), T(a, r1 + .5, g + 4.5), T(c, r1 + .5, g + 4.5), '#efe9dc'); }
-  for (const i of [0, n]) { const a = A(i) - .55, q = [Q(a, 19.5, -5.7), Q(a, 24.5, -5.7), Q(a, 24.5, 1.5), Q(a, 19.5, .8)]; b.pushQuad(0, ...(i ? q.reverse() : q), '#a9684f'); }
+function curved(b) { // wing on an arc around the lawn: brick colonnade inside, closed wall outside
+  const C = [-15.5, 8], A0 = -.22, A1 = .92, n = 14, H = 3.6, Y = YARD, P = (a, r, y) => [C[0] + cos(a) * r, Y + y, C[1] + sin(a) * r], at = i => lerp(A0, A1, i / n);
+  for (let i = 0; i < n; i++) { const a = at(i), c = at(i + 1), q = (r, y0, y1, col, inn, bk = 0, u = a, v = c) => { const w = [P(u, r, y0), P(v, r, y0), P(v, r, y1), P(u, r, y1)]; b.pushQuad(bk, ...(inn ? w : w.reverse()), col); };
+    q(20.2, 0, H, '#4a3b32', true); for (const [k, y0, y1] of [[.08, .2, 2.4], [.54, .2, 2.4]]) q(20.15, y0, y1, '#73858a', true, 2, lerp(a, c, k), lerp(a, c, k + .38));
+    for (let j = 0; j < 4; j++) q(27.4, -6 + j * 2.4, -6 + (j + 1) * 2.4 - .03, BRICK[(i + j * 3) % 4], false); if (i % 2) q(27.45, 1, 2.6, '#73858a', false, 2, lerp(a, c, .25), lerp(a, c, .75));
+    q(18, H - 1, H, WOOD, true); for (let k = 1; k < 4; k++) q(17.97, H - 1 + k * .25, H - .95 + k * .25, '#2f2621', true); b.pushQuad(0, P(c, 18, H - 1), P(a, 18, H - 1), P(a, 20.2, H - 1), P(c, 20.2, H - 1), '#a08c6c');
+    if (i % 2 === 0) { const g = frame(b, ...P(a + .02, 18.2, 0), PI / 2 - a - .02 + PI); for (let k = 0; k < 4; k++) { const w = frame(g, 0, 0, 0, k * PI / 2); brick(w, -.45, .45, 0, H - 1, .45); } }
+    // Gable roof bent along the arc, highest on the ridge at r = 23
+    for (const [r0, y0, r1, y1, s] of [[16.6, H - .1, 22.8, H + 3, 1], [28.9, H - .1, 22.8, H + 3, -1]]) for (let j = 0; j < 4; j++) { const u = j / 4, v = (j + 1) / 4, k = [P(a, lerp(r0, r1, u), lerp(y0, y1, u) + .07), P(c, lerp(r0, r1, u), lerp(y0, y1, u) + .07), P(c, lerp(r0, r1, v), lerp(y0, y1, v)), P(a, lerp(r0, r1, v), lerp(y0, y1, v))]; b.pushQuad(0, ...(s > 0 ? k : k.reverse()), tint(TILE[(i * 5 + j * 3) % 4], s > 0 ? .9 : 1.15)); }
+    q(16.6, H - .45, H, TRIM, true); q(28.9, H - .45, H, TRIM, false); b.pushQuad(0, P(c, 16.6, H - .45), P(a, 16.6, H - .45), P(a, 18, H), P(c, 18, H), '#c2a984'); b.pushQuad(0, P(a, 28.9, H - .45), P(c, 28.9, H - .45), P(c, 27.4, H), P(a, 27.4, H), '#5a4838'); bar(b, P(a, 22.8, H + 3.05), P(c, 22.8, H + 3.05), .12, TRIM); }
+  for (const [a, s] of [[A0, 1], [A1, -1]]) { const w = [P(a, 20.2, -6), P(a, 27.4, -6), P(a, 27.4, H), P(a, 20.2, H)]; b.pushQuad(0, ...(s > 0 ? w : w.reverse()), BRICK[1]); for (const [r0, r1] of [[17, 22.8], [22.8, 28.5]]) { const t = r => H + 3 * (1 - abs(r - 22.8) / 6.2) - .1, v = [P(a, r0, H - .3), P(a, r1, H - .3), P(a, r1, t(r1)), P(a, r0, t(r0))]; b.pushQuad(0, ...(s > 0 ? v : v.reverse()), WOOD); } }
 }
 
-function field(b, G) { // buckwheat in flower: low rows laid on the slope
-  const rnd = mulberry32(9), dx = 1.7, dz = 1.35, x0 = -30, z0 = 34, nx = 26, nz = 14, P = [], N = [], C = [], I = [], w = hexToLinear('#e9e6da'), g = hexToLinear('#728c4a');
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + i * dx, z = z0 + j * dz, edge = !i || !j || i === nx || j === nz; P.push([x, G(x, z) + (edge ? -.3 : j % 2 ? .82 : .5) + (edge ? 0 : rnd() * .16), z]); const n = [rnd() - .5, 1.4, rnd() - .5 + (j % 2 ? .25 : -.25)], l = hypot(...n); N.push(n.map(v => v / l)); const k = edge ? 0 : j % 2 ? .8 + rnd() * .2 : .35 + rnd() * .3; C.push(w.map((v, q) => v * k + g[q] * (1 - k)));
-    if (i && j) { const a = (j - 1) * (nx + 1) + i, c = a + nx + 1; I.push(a - 1, c - 1, c, a - 1, c, a); } }
-  b.pushIndexedMesh(0, P, N, C, I);
+function gate(b, G) { // two pale pylons with a flat translucent canopy over the drive, dark panels and a timber kiosk
+  const y = G(-20, 72) + .1, f = frame(b, -20, y, 72.4, .12), W = 4.6;
+  for (const s of [-1, 1]) { block(f, s * W, -2, 0, .9, 6.6, 2.4, '#d6d5cc'); for (const z of [-1.21, 1.21]) for (let i = 0; i < 7; i++) f.pushQuad(0, ...((z > 0) ? [0, 1, 2, 3] : [1, 0, 3, 2]).map(k => [[-.16, 0], [.16, 0], [.16, .3], [-.16, .3]][k]).map(([u, v]) => [s * W + u, 3.9 - i * .46 + v, z]), '#7e8a88'); }
+  for (const z of [-1.7, 1.7]) block(f, 0, 4.55, z, 13, .4, .22, '#c9cbc5', 0, { bottom: true }); for (const s of [-1, 1]) block(f, s * 6.4, 4.55, 0, .22, .4, 3.4, '#c9cbc5', 0, { bottom: true });
+  for (let i = 0; i < 9; i++) { const x = -6.3 + i * 1.4; f.pushQuad(2, [x + .05, 4.9, 1.6], [x + 1.35, 4.9, 1.6], [x + 1.35, 4.9, -1.6], [x + .05, 4.9, -1.6], '#c9c6ad'); f.pushQuad(2, [x + 1.35, 4.8, 1.6], [x + .05, 4.8, 1.6], [x + .05, 4.8, -1.6], [x + 1.35, 4.8, -1.6], '#d3ceb2'); bar(f, [x, 4.7, -1.6], [x, 4.7, 1.6], .06, '#8e918b'); }
+  for (let i = 0; i < 4; i++) block(f, -5.8 - i * .75, -1, -.4 - i * .1, .6, 3.6 + (i * 3 % 4) * .25, .12, ['#6e6a62', '#6b4a46', '#5c5a55', '#3f4a4a'][i]);
+  const k = frame(b, -30.4, G(-30.4, 71.7), 71.7); for (let r = 0; r < 4; r++) { const g = frame(k, 0, 0, 0, r * PI / 2); for (let i = 0; i < 7; i++) g.pushQuad(0, [-3, -2 + (i ? i * .45 + 1.7 : 0), 3], [3, -2 + (i ? i * .45 + 1.7 : 0), 3], [3, .12 + i * .45, 3 + .04], [-3, .12 + i * .45, 3 + .04], i % 2 ? '#6e5a49' : '#7a6552'); if (r !== 2) g.pushQuad(2, [-1.2, 1, 3.08], [1.2, 1, 3.08], [1.2, 2.2, 3.08], [-1.2, 2.2, 3.08], '#c0b489'); } gable(k, 8, 7.6, 2.9, 1.8, { cols: 5, wall: .8 });
+}
+
+function theatre(b, G) { // open air theatre: eight curved benches around a sandy floor
+  const C = [-46.5, 70], g = min(G(-46, 66), G(-42, 60)) + .2, n = 12, A0 = -2.45, A1 = -1.05, P = (a, r, y) => [C[0] + cos(a) * r, y, C[1] + sin(a) * r];
+  for (let i = 0; i < n; i++) { const a = lerp(A0, A1, i / n), c = lerp(A0, A1, (i + 1) / n); b.pushTri(0, P(0, 0, g), P(c, 9, g), P(a, 9, g), '#b6a483'); for (let j = 0; j < 8; j++) { const r = 9 + j * 1.25, y = g + (j + 1) * .42; b.pushQuad(0, P(a, r, y - .42 - (j ? 0 : 1)), P(c, r, y - .42 - (j ? 0 : 1)), P(c, r, y), P(a, r, y), '#8b8f8c'); b.pushQuad(0, P(a, r, y), P(c, r, y), P(c, r + 1.27, y), P(a, r + 1.27, y), i % 4 === 0 ? '#b7b5aa' : j % 2 ? '#a9b0ae' : '#bcc2bf'); } b.pushQuad(0, P(c, 19, g - 3), P(a, 19, g - 3), P(a, 19, g + 3.4), P(c, 19, g + 3.4), '#7f8178'); }
+  for (const [a, s] of [[A0, 1], [A1, -1]]) { const w = [P(a, 9, g - 2), P(a, 19, g - 3), P(a, 19, g + 3.4), P(a, 9, g + .4)]; b.pushQuad(0, ...(s > 0 ? w : w.reverse()), '#8a8c84'); }
 }
 
 if (isMain(import.meta.url)) {
-  const g0 = ground(37.613323, 128.370154, 130, BASE), C = cos(RY), S = sin(RY), G = (x, z) => g0(x * C + z * S, -x * S + z * C);
-  const root = painted(51), b = frame(root, 0, 16, 0), at = (x, z, ry, q = 4) => frame(b, x, (max(G(x - q, z), G(x + q, z), G(x, z - q), G(x, z + q)) + G(x, z)) / 2 + .1, z, ry);
-  console.log('ground', G(0, 0) + BASE, G(-2, -19), G(8, 17), G(-3, 65), G(-30, 71));
-  for (const [name, fn] of [['hall', () => hall(b)], ['choga', () => choga(at(4, 66, .25))], ['mill', () => mill(at(-29, 70, .5, 3))], ['field', () => field(b, G)], ['path', () => path3(b, G, along([[-12, -3], [-30, 12], [-38, 34], [-36, 56], [-18, 63], [-6, 72], [8, 74]], 2.5), 2.2, '#b3a486')]]) { const n = tris(root); fn(); console.log(name, tris(root) - n); }
+  const C = cos(RY), S = sin(RY), g0 = ground(37.613323, 128.370154, 125, BASE), G = (x, z) => g0(x * C + z * S, -x * S + z * C), root = painted(29), b = frame(root, 0, 16, 0);
+  for (const part of [yard, main, curved, gate, theatre]) { const n = tris(root); part(b, G); console.log(part.name, tris(root) - n); }
   await save(root, 'lit-pyeongchang-leehyoseok');
 }

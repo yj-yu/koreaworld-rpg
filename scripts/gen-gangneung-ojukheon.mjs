@@ -1,72 +1,84 @@
 // Ojukheon precinct, Gangneung. Sources and estimates: contributions/assets/gangneung-ojukheon.json
-import { C, Site, hall, publish, wallColl } from './gen-gangneung-hanok-kit.mjs';
+import { C, Site, hall, publish, terrace, wallColl } from './gen-gangneung-hanok-kit.mjs';
 
-const s = new Site({ id: 'gangneung-ojukheon', lat: 37.77914, lon: 128.87942, ry: .44, reach: 48 });
+const s = new Site({ id: 'gangneung-ojukheon', lat: 37.7793, lon: 128.8775, ry: -.577, reach: 48 });
+export const parts = {};
+const house = { skirt: '#d8d3c8', plaster: '#dcd7cb', wood: '#5a3f2c', rafter: '#93663f', end: '#b98a58' };
+const paint = { wood: '#8a2f26', beam: C.green, purlin: '#2d7a68', rafter: '#2b7263', end: '#d8cfae', bracket: '#2d7a68', bracket2: '#a85c37', barge: C.red, door: '#2f7566', panel: '#2f7566', sof: '#6f8f7c', fascia: '#2b7263' };
 
-// The annex hall: two boarded bays on the left, the birth room on the right, two-tier bracket arms.
-const main = hall(s, {
-  x: -12.7, z: -20.5, bays: [2.95, 2.95, 2.95], deep: [2.6, 2.6], floor: .55, colH: 2.65, colR: .15, bracket: 2, inner: [[1, 1], [2, 1]],
-  pod: { h: .5, over: 1.35, steps: [['f', -2.9, 1.7], ['f', 2.9, 1.5]] }, roof: { ex: 1.75, ez: 1.75, slope: .6, lift: .55, pitch: .46, n: 3, raft: .58, gable: 2.7 },
-  floors: [[-4.43, 1.48, -2.6, 2.6, 'maru'], [1.48, 4.43, -2.6, 2.6, 'room']], wall: { f: ['open', 'open', '2'], b: ['board', 'board', 'win'], l: ['board', 'board'], r: ['wall', 'win'] },
-  solid: [[1.48, 4.6, -2.75, 2.75]],
-  partitions: [['x', 2, 0, '2', -1], ['x', 2, 1, '2', -1]], plaque: [1, 3, 1.7],
-});
-export const parts = { main };
-
-// Munseongsa, the 1975 portrait shrine, painted green and red on a taller podium
-const shrine = parts.shrine = hall(s, {
-  x: -28.5, z: -21.5, fine: false, podRows: 2, bays: [2.5, 3, 2.5], deep: [2.6, 2.6], floor: 0, colH: 3.1, colR: .17, round: true, bracket: 1, lattice: 'grid',
-  pod: { h: .95, over: 1.5, steps: [['f', 0, 3]] }, roof: { ex: 1.7, ez: 1.7, slope: .62, lift: .6, pitch: .66, raft: .95, gable: 2.5 },
-  wall: { f: ['open'], b: ['wall'], l: ['open', 'wall'], r: ['open', 'wall'] }, partitions: [['z', 0, 1, '4'], ['z', 1, 1, '4'], ['z', 2, 1, '4']], inner: [[1, 1], [2, 1]], solid: [[-4.1, 4.1, -2.7, 0]],
-  pal: { wood: C.red, beam: C.green, purlin: C.blue, rafter: C.green, end: '#c9b58a', bracket: C.green, bracket2: '#a85c37', barge: C.red, door: '#34594a', sof: '#8f5b45', fascia: C.red, panel: C.red },
-  plaque: [1, 3, 1.6],
-});
-
-// Inner gate and the wall around the yard
-const gate = parts.gate = hall(s, {
-  x: -21, z: 6, fine: false, bays: [1.9, 2.5, 1.9], deep: [1.6, 1.6], floor: 0, colH: 2.9, colR: .15, round: true, crossBeams: true,
-  pod: { h: .3, over: .7, steps: [['f', 0, 3.2], ['b', 0, 3.2]] }, roof: { type: 'matbae', ex: .8, ez: 1.15, slope: .62, lift: .22 },
-  wall: { f: ['open'], b: ['wall', 'open', 'wall'], l: ['wall'], r: ['wall'] }, solid: [[-3.25, -1.25, -1.7, 0], [1.25, 3.25, -1.7, 0]], partitions: [['z', 1, 1, 'gate'], ['z', 0, 1, 'wall'], ['z', 2, 1, 'wall']], pal: { wood: C.red, beam: C.green, rafter: C.green, barge: C.red }, plaque: [1, 3, 1.4],
-});
-
-// Main house around its small court: outer quarters in front, inner quarters behind
-const outer = parts.outer = hall(s, {
-  x: 3.6, z: 8.4, fine: false, bays: [2.5, 2.5, 2.5, 2.5], deep: [2.2, 1.4], floor: .5, colH: 2.45, pod: { h: .5, over: .9, steps: [['f', 1.2, 1.5]] },
-  roof: { ex: 1.2, ez: 1.25, lift: .4 }, wall: { f: ['2', '2', '2', 'win'], b: ['wall', 'win', 'wall'], l: ['win', 'wall'], r: ['wall', 'win'] },
-});
-const inner = parts.inner = hall(s, {
-  x: 3.6, z: -4.2, fine: false, bays: [2.6, 2.6, 2.6, 2.6, 2.6], deep: [2.4, 2.4], floor: .5, colH: 2.5, pod: { h: .55, over: .9, steps: [['f', 0, 1.6]] },
-  roof: { ex: 1.2, ez: 1.25, lift: .4 }, floors: [[-6.5, 6.5, -2.4, 2.4, 'maru']], wall: { f: ['2', 'open', 'open', '2', 'board'], b: ['wall', 'board', 'board', 'wall'], l: ['wall', 'win'], r: ['board'] },
-});
-const wing = (x, w) => hall(s, { x, z: 2.1, fine: false, rot: Math.PI / 2, bays: [3.15, 3.15], deep: [2.6], floor: .35, colH: 2.1, colR: .11, pod: { h: .3, over: .4 }, crossBeams: false, roof: { type: 'matbae', ex: .3, ez: .7, slope: .6, lift: .1, raft: 0 }, wall: w });
-parts.wingW = wing(-1.9 - 2.6, { f: ['2', 'board'], b: ['win', 'wall'] }); parts.wingE = wing(9.2, { f: ['wall', 'win'], b: ['board', '2'] });
-
-// Eojegak, the pavilion for the royal preface
-const eoje = parts.eoje = hall(s, {
-  x: 21.5, z: 4.5, fine: false, bays: [2.4, 2.4], deep: [2.1, 1.5], floor: .5, colH: 2.5, colR: .13, round: true, bracket: 1, pod: { h: .6, over: .9, steps: [['f', 0, 1.6]] },
-  roof: { ex: 1.25, ez: 1.25, lift: .45 }, floors: [[-2.4, 2.4, -1.8, 1.8, 'maru']], wall: { f: ['open'], b: ['wall'], l: ['open', 'wall'], r: ['open', 'wall'] }, solid: [[-2.5, 2.5, -1.9, -.2]], partitions: [['z', 0, 1, '2'], ['z', 1, 1, '2']],
-  pal: { wood: C.red, beam: C.green, rafter: C.green, bracket: C.green, barge: C.red },
-});
-
-const W = { h: 1.7, body: C.earth };
-export const walls = [
-  [[-24.9, 6], [-37, 6], [-37, -29.5], [-3.6, -29.5], [-3.6, -14.8]], [[-17.1, 6], [-6.4, 6], [-6.4, -10.5], [-4.8, -11.8]],
-  [[-3.6, -12], [13.5, -12], [13.5, -3]], [[13.5, 0], [13.5, 12.5], [9.8, 12.5]], [[13.5, -3.5], [28.5, -3.5], [28.5, 12.5], [23.3, 12.5]], [[19.7, 12.5], [13.5, 12.5]],
+// Two yards cut into the slope above the brick plaza, and the higher terrace of the shrine
+const Y = .15, decks = [
+  terrace(s, [-1, 26, -.5, 17.6], Y, { sides: 'fr', stoneW: 3.4 }), terrace(s, [-27, -1, -4.6, 17.6], Y, { sides: 'fl', grid: 5, stoneW: 3 }), terrace(s, [10.6, 24.6, -11, -.5], 1.55, { sides: 'flr', stoneW: 3 }),
 ];
-for (const w of walls) s.wall(w, W);
 
-// Black bamboo behind and beside the annex, the old crape myrtle and the plum in the yard
-for (const [i, [x, z, n]] of [[-17, -26.4, 7], [-13.4, -26.8, 7], [-9.6, -26.5, 7]].entries()) s.ojuk(x, z, { n, h: 4.1, seed: i + 1 });
-s.tree(-19.8, -12.2, 5.2, { stems: 5, spread: .62, bark: '#b08a6c', r: .024, pads: 6, shade: '#8a4a63', mid: '#c9688a', sun: '#efa9bf', seed: 8 });
-s.tree(-6.6, -18.2 + 9.5, 4.2, { stems: 3, spread: .5, bark: '#5a4a40', pads: 5, seed: 4 });
-s.pine(-34, -9, 11, 2); s.pine(17.5, -8.5, 10.5, 7);
-for (const [i, [x, z]] of [[-33, -14], [-9.5, 3.6], [-31, 3.5], [26, 10]].entries()) s.shrub(x, z, .65, i + 3);
-s.stones(Array.from({ length: 11 }, (_, i) => [-20.6 + i * .42 + Math.sin(i) * .15, 2.2 - i * 1.5]).filter(p => p[1] > -15), { r: .42, h: .05 });
+s.count('decks');
+// Ojukheon: three by two bays on a low kerb, plastered walls with a doorway and two white leaves in each bay, double bearing brackets
+parts.main = hall(s, {
+  x: 6.4, z: 8.8, rot: 1.663, y: Y, bays: [2.95, 2.95, 2.95], deep: [2.6, 2.6], floor: .42, colH: 2.55, colR: .145, bracket: 1, podRows: 1, stoneW: 2.2, inner: [], pal: { ...house, bracket: '#6b4a32' },
+  pod: { h: .34, over: 1.35, steps: [] }, roof: { ex: 1.8, ez: 1.8, slope: .62, lift: .5, flat: true, pitch: .39, n: 2, raft: 1.05, gable: 2.7 },
+  floors: [[-4.43, 4.43, -2.6, 2.6, 'room']], wall: { f: ['duo'], b: ['duo', 'duo', 'win'], l: ['wall', 'duo'], r: ['wall', 'win'] },
+  plaques: [[1, 3, 1.5, '#d8cfb6', '#1d1a18'], [2, 3, 1, '#241d1a', '#e8e0cb']],
+});
+{ const f = parts.main.f; for (const x of [-2.9, .2]) f.box(x - .5, x + .5, -.34, -.12, 4.1, 4.45, s.tint(C.stone, .05)); f.box(-.9, .1, 0, .1, 2.9, 3.4, s.tint(C.stoneDark, .05)); }
 
+// Munseongsa, the painted portrait shrine of 1975 above two flights of steps
+parts.shrine = hall(s, {
+  x: 17.5, z: -5.7, rot: .03, y: 1.55, fine: false, crossBeams: false, podRows: 1, stoneW: 2.4, bays: [2.4, 3, 2.4], deep: [2.1, 3.1], floor: 0, colH: 2.95, colR: .19, round: true, bracket: 1, lattice: 'grid', leafW: .62, pal: { ...paint, leaf: '#e6e3da' },
+  pod: { h: .75, over: 1.25, steps: [['f', 0, 3.2]], ground: 1.55 }, roof: { ex: 1.6, ez: 1.7, slope: .6, lift: .7, flat: true, pitch: .53, raft: 1.6, gable: 2.4 },
+  wall: { f: ['open'], b: ['wall'], l: ['open', 'wall'], r: ['open', 'wall'] }, partitions: [['z', 0, 1, '4'], ['z', 1, 1, 'duo'], ['z', 2, 1, '4']], solid: [[-4, 4, -2.7, .5]], plaques: [[1, 3, 1.6, '#1c211e', '#efe9da']],
+});
+{ // lower flight down to the yard with sloping cheeks
+  const n = 8, z0 = -.5; for (let i = 0; i < n; i++) s.frame(17.5, 0).box(-1.9, 1.9, Y - .1, 1.55 - .165 * (i + 1), z0 + i * .3, z0 + i * .3 + .34, s.tint('#c4beb2', .06), { skip: [0, -1] });
+  for (const k of [-1, 1]) s.frame(17.5 + k * 2.08, 0).poly([[0, Y - .1, z0], [0, 1.7, z0], [0, Y + .2, z0 + 2.7], [0, Y - .1, z0 + 2.7]], s.tint('#bdb6a9', .04), [k, 0, 0]);
+  for (const k of [-1, 1]) { const f = s.frame(17.5 + k * 2.08, 0); f.quad([-.18, 1.7, z0], [.18, 1.7, z0], [.18, Y + .2, z0 + 2.7], [-.18, Y + .2, z0 + 2.7], s.tint('#cdc6ba', .04), [0, 1, .3]); f.box(-.18, .18, Y - .1, Y + .2, z0 + 2.6, z0 + 2.72, s.tint('#bdb6a9', .04)); }
+}
+
+// The two gates on the plaza side at the head of broad granite stairs
+const gate = (x, z, stairs) => hall(s, {
+  x, z, y: Y - .1, simple: true, fine: false, bays: [1.75, 2.3, 1.75], deep: [1.45, 1.45], floor: 0, colH: 2.8, colR: .17, round: true, crossBeams: false, noPod: true, leafW: .5,
+  pod: { h: .12, over: .8, steps: [['f', 0, stairs]] }, roof: { type: 'matbae', ex: .85, ez: 1.25, slope: .62, lift: .3, flat: true, pitch: .43, n: 1, raft: 1.3 },
+  wall: { f: ['open'], b: ['open'], l: ['wall'], r: ['wall'] }, solid: [[-3.05, -2.7, -1.5, 1.5], [2.7, 3.05, -1.5, 1.5]], partitions: [['z', 1, 1, 'gate']], pal: { ...paint, plaster: '#8a2f26', door: '#8a2f26' }, plaques: x > 0 ? [[1, 3, 1.1, '#1c211e', '#e8e0cb']] : [],
+});
+parts.gateA = gate(-8.9, 18.9, 4); parts.gateB = gate(18, 18.9, 5.6);
+for (const g of [parts.gateA, parts.gateB]) g.f.quad([-3.5, 0, -2], [3.5, 0, -2], [3.5, 0, 2.25], [-3.5, 0, 2.25], s.tint('#bdb6a9', .03), [0, 1, 0]);
+
+// Main house rebuilt in 1995: the outer quarters in front, the inner quarters behind, a wing on the left
+const low = { simple: true, fine: false, pal: house, crossBeams: false, leafW: .5, apron: .3 };
+parts.outer = hall(s, {
+  ...low, x: -16.2, z: 1.2, rot: -.1, y: Y, bays: Array(5).fill(3.3), deep: [1.4, 2.4], floor: .5, inner: [], colH: 2.4, pod: { h: .42, over: .75, steps: [] }, roof: { ex: 1.1, ez: 1.15, lift: .4, flat: true, pitch: .5, n: 1 },
+  wall: { f: ['duo', 'open', 'open', 'duo', 'win'], b: ['wall', 'win'], l: ['wall'], r: ['duo', 'wall'] }, partitions: [['z', 1, 1, 'duo'], ['z', 2, 1, 'wall']],
+});
+parts.inner = hall(s, {
+  ...low, x: -13.6, z: -11.8, rot: -.1, bays: Array(4).fill(3.56), deep: [1.5, 3], floor: .5, colH: 2.45, pod: { h: .5, over: .8, steps: [['f', 0, 1.8]] }, roof: { ex: 1.2, ez: 1.2, lift: .4, flat: true, pitch: .55, n: 1 },
+  wall: { f: ['wall', 'open', 'open', 'win'], b: ['wall'], l: ['wall'], r: ['win'] }, partitions: [['z', 1, 1, '4'], ['z', 2, 1, 'board']],
+});
+parts.wing = hall(s, { ...low, x: -23.7, z: -5.2, rot: Math.PI / 2 - .1, y: .5, bays: [4.05, 4.05], deep: [3], floor: .3, colH: 2.1, colR: .11, pod: { h: .25, over: .4 }, roof: { type: 'matbae', ex: .2, ez: .8, slope: .6, lift: .05 }, wall: { f: ['board', 'win', 'board'], b: ['wall'], l: ['wall'], r: ['wall'] } });
+
+// Side gate between the yards, and the tiled walls of pale granite blocks along the terrace edge
+parts.side = hall(s, { x: -1, z: 0, rot: Math.PI / 2, y: Y - .1, simple: true, noPod: true, bays: [1.7], deep: [.9], floor: 0, colH: 2.3, colR: .11, crossBeams: false, pod: { h: .1, over: .3 }, roof: { type: 'matbae', ex: .4, ez: .8, slope: .66, lift: .1 }, wall: { f: ['open'], b: ['open'], l: ['open'], r: ['open'] }, pal: house, solid: [] });
+const block = { h: 1.45, body: '#b9b2a5', base: '#aca497', block: 2.8, tile: 2.8, seg: 11, level: Y };
+export const walls = [[[-26.7, 17.3], [-12.1, 17.3]], [[-5.7, 17.3], [14.8, 17.3]], [[21.2, 17.3], [25.7, 17.3], [25.7, -.4]], [[-1, 17.1], [-1, 1]], [[-1, -1], [-1, -4.4]], [[-26.7, 17.3], [-26.7, 5]]];
+s.count('halls');
+for (const w of walls) s.wall(w, block);
+export const back = [[[-26.7, 5], [-27.8, -17], [-4, -18.6], [-1, -4.4]], [[25.7, -.4], [25.9, -12.6], [10, -13.6]]];
+for (const w of back) s.wall(w, { ...block, level: null, seg: 11, tile: 5.5, block: 5.5 });
+
+s.count('walls');
+// Black bamboo behind the hall and beside the shrine, crape myrtles on the bank, clipped shrubs by the stairs
+for (const [i, [x, z, n]] of [[.7, 6, 4], [.8, 11.6, 4]].entries()) s.ojuk(x, z, { n, r: .9, h: 3.6, seed: i + 1 });
+s.count('bamboo');
+for (const [i, [x, z]] of [[10.5, 20.8]].entries()) s.tree(x, z, 3.8, { stems: 4, spread: .6, bark: '#a98a70', r: .02, pads: 3, shade: '#8a3a52', mid: '#c2587a', sun: '#e58fa9', seed: 8 + i });
+for (const [i, [x, z, r]] of [[13.2, 23, 1.2], [-5.4, 21, .9]].entries()) s.shrub(x, z, r, i + 3, '#4f6a34');
+s.count('trees'); s.pine(2.5, -6, 11, 7);
+
+s.count('pines');
 if (process.env.PREVIEW) { await s.write(); process.exit(); }
 const r = await s.write(), P = Object.values(parts);
+const stair = [['gateA', 2], ['gateB', 2.8]].flatMap(([k, w]) => Array.from({ length: 5 }, (_, i) => { const g = parts[k], z = 2.25 + i * 1.02; return { pts: [[-w, z], [w, z], [w, z + 1.02], [-w, z + 1.02]].map(q => g.f.xz(...q)), h: +(g.y0 - .3 - i * .575).toFixed(2) }; }));
 publish(s, r, {
-  name: '강릉 오죽헌', en: 'Gangneung Ojukheon', title: 'Ojukheon Precinct, Gangneung (강릉 오죽헌)',
-  outline: [[-40, -32], [30, -32], [30, 16], [-40, 16]], treeR: 40, coll: [...P.flatMap(p => p.solid), ...wallColl(s, walls)], podiums: P.map(p => p.podium),
-  notes: 'Original exterior of the Ojukheon precinct (Treasure) generated by scripts/gen-gangneung-ojukheon.mjs. https://dh.aks.ac.kr/~heritage/wiki/index.php/강릉_오죽헌 gives the three by two bay annex hall with a hip and gable roof, two boarded bays on the left and the heated birth room on the right, the main house of outer and inner quarters around a square court, Eojegak of 1788, the portrait shrine Munseongsa of 1975 sharing the yard of the annex, and the black bamboo. Building positions and the 25 degree turn follow the generic map footprints already in the game: the 15.5 by 9.5 m plot for the annex, the 23 by 16 m plot for the main house and the 7.4 by 6.5 m plot for Eojegak. The places of the shrine, the inner gate, the walls and the trees, all heights, bay widths, colours, door patterns and the lettering strokes on the boards are estimates (est, approxFacade, approxDims). Podiums and walls step with Terrarium z14 terrain, 14.0 m at the origin. No image, texture or outside geometry is embedded.',
+  name: '강릉 오죽헌', title: 'Ojukheon Precinct, Gangneung (강릉 오죽헌)',
+  outline: [[-30, -21], [27, -21], [27, 26], [-30, 26]], treeR: 40, coll: [...P.flatMap(p => p.solid), ...walls.flatMap(w => wallColl(s, [w], 1.45, Y)), ...wallColl(s, back, 1.45)],
+  podiums: [...decks, ...P.filter(p => p !== parts.side).map(p => p.podium), ...stair, ...[0, 1].map(i => ({ pts: [[15.6, -.5 + i * 1.2], [19.4, -.5 + i * 1.2], [19.4, .7 + i * 1.2], [15.6, .7 + i * 1.2]], h: +(1.15 - i * .65).toFixed(2) }))],
+  notes: 'Original exterior of the Ojukheon precinct (Treasure) generated by scripts/gen-gangneung-ojukheon.mjs. Moved about 170 m west of the earlier marker, which stood on another old house: satellite pictures (World Imagery, viewed only) show the walled precinct on the slope above the brick plaza, and the generic map footprints there agree with the roofs to about 1 m. The hall, the shrine Munseongsa, the main house and the two gates stand on those footprints with their bearings. https://encykorea.aks.ac.kr/Article/E0001111 gives three by two bays, a double eave hip and gable roof, a hall facing south east unlike the main house, and the main house rebuilt in 1995. Compared by eye with photographs on korean.visitkorea.or.kr: the low kerb, plastered bays with a doorway and two folded white leaves, the two name boards, the lime dabbed tile ends, the painted shrine above two flights of steps, the red gates over broad stairs and the granite block walls. Heights, bay widths, the rear walls, the side wing, room pattern, planting and the lettering strokes are estimates (est, approxDims). Eojegak is not modelled. The yards are level terraces over Terrarium z14 terrain, 23.1 m at the origin. No image, texture or outside geometry is embedded.',
+  meta: { approxFacade: null },
 });

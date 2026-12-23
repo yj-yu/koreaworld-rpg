@@ -1,81 +1,86 @@
-// Byeongbangchi skywalk: a U shaped glass floored walk held out 11 m from the cliff beside its low visitor hall.
+// Byeongbangchi skywalk: a U shaped glass walk on a white tubular truss, held out from a cliff top deck with frosted
+// glass wind walls, dark pergolas, a lookout stair, the zip line launch and the ticket row.
 // Evidence and estimates: contributions/assets/sky-jeongseon-byeongbangchi.json. Model +Z looks out over the river bend.
-import { mix, range, Site } from './gen-taebaek-kit.mjs';
+import { range, Site } from './gen-taebaek-kit.mjs';
+import { write } from './regional-landmarks/gangwon/hangul-strokes.mjs';
 
-const s = new Site('sky-jeongseon-byeongbangchi', { seed: 583 });
-const C = { white: '#d9dbd8', steel: '#aab1b5', dark: '#3d4447', conc: '#9a968c', conc2: '#837f76', glass: '#23343c', sky: '#8fb3bd', wood: '#7d5a3d', wood2: '#94704d', cedar: '#9a6338', roof: '#565d61', rail: '#c9ced0' };
-const F = 2.4;
-// Plinth on the mapped triangular plan, board marked concrete toward the drop.
-const plan = [[-22.6, -5.8], [-18.4, 8.1], [3, 8.1], [4, 10.6], [13.2, 10.6], [27, 3], [25, -12.4]];
-s.mound(plan, F - .35, 17, .8, C.conc2, { topColor: C.conc });
-for (let i = 0; i < plan.length; i++) {
-  const p = plan[i], q = plan[(i + 1) % plan.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
-  s.at((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, Math.atan2(-(q[1] - p[1]), q[0] - p[0]), () => {
-    s.box(0, F - .4, 0, L + .3, F - .06, .7, C.white, { bottom: true, vary: .03 });
-    if (i >= 1 && i < 5) { range(Math.round(L / 2.4), k => s.box(-L / 2 + 1.2 + k * L / Math.round(L / 2.4), -9, .32, .35, F - .4, .5, C.conc, { lo: .55 })); for (const y of [-6.5, -4.2, -1.9, .3]) s.box(0, y, .1, L, y + .08, .16, C.dark); }
+const s = new Site('sky-jeongseon-byeongbangchi', { seed: 583 }), RY = -1.247, F = 1.6;
+const C = { white: '#e6e9e8', dark: '#3b3f42', dark2: '#4c5154', orange: '#b8672f', glass: '#9fd0cd', glass2: '#b9dedb', floor: '#58aea8', wood: '#5a4a40', wood2: '#695749', conc: '#a29d92', conc2: '#837f76', steel: '#aab1b5', blue: '#1f4f9c', yellow: '#e3b920', red: '#b23326' };
+// Map metres (x east, z south) to the model plan.
+const M = ([x, z]) => [x * Math.cos(RY) - z * Math.sin(RY), x * Math.sin(RY) + z * Math.cos(RY)];
+const plan = [[-18, -25.5], [-7, 4.9], [-9.6, 7.4], [-2.5, 15.1], [6.1, 26.8], [24, 19], [-4, -29]].map(M);
+s.mound(plan, F - .3, 16, .9, C.conc2, { topColor: C.conc });
+plan.forEach((p, i) => {
+  const q = plan[(i + 1) % plan.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = q[0] - p[0], dz = q[1] - p[1];
+  s.at((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, Math.atan2(-dz, dx), () => { s.box(0, F - .5, 0, L + .3, F - .02, .5, C.conc, { bottom: true }); if (i < 4) { const n = Math.max(2, Math.round(L / 3)); range(n, k => s.box(-L / 2 + (k + .5) * L / n, -10, .2, .4, F - .5, .6, C.conc, { lo: .55, skip: 'b' })); } });
+});
+const inside = (x, z) => { let c = false; for (let i = 0, j = plan.length - 1; i < plan.length; j = i++) { const [a, b] = [plan[i], plan[j]]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+// Composite deck boards on the south half, green matting on the zip line apron to the north.
+for (let z = -24; z < 24; z += .62) { let a = null, b = null; for (let x = -34; x <= 34; x += .25) if (inside(x, z)) { a ??= x; b = x; } if (a === null) continue; a += .3; b -= .3; const m = -11.5; if (b > Math.max(a, m)) s.box((Math.max(a, m) + b) / 2, F - .3, z, b - Math.max(a, m), F, .56, (Math.round(z / .62) & 1) ? C.wood : C.wood2, { vary: .1, skip: 'lr' }); if (a < m) s.face([[a, F, z + .31], [Math.min(b, m), F, z + .31], [Math.min(b, m), F, z - .31], [a, F, z - .31]], '#2f8a63', { vary: .05 }); }
+// The skywalk. Two straight legs joined by a half circle.
+const CX = -2.4, R = 3.15, Z0 = 6.4, ZC = 12.9, W = 1.7, seg = 12;
+const side = r => [[CX - r, Z0], [CX - r, 8.4], [CX - r, 10.7], ...range(seg + 1, i => { const a = Math.PI - Math.PI * i / seg; return [CX + Math.cos(a) * r, ZC + Math.sin(a) * r]; }), [CX + r, 10.7], [CX + r, 8.4], [CX + r, Z0]];
+const outer = side(R + W / 2), inner = side(R - W / 2), K = outer.length, up = (p, y) => [p[0], y, p[1]], mid = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+for (let i = 0; i + 1 < K; i++) {
+  const [a, b, c, d] = [outer[i], outer[i + 1], inner[i + 1], inner[i]];
+  for (const [u, v] of [[.1, .49], [.51, .9]]) { const f = [mid(a, d, u), mid(b, c, u), mid(b, c, v), mid(a, d, v)].map(p => up(p, F + .02)); s.face(f, C.floor, { vary: .1 }); }
+  for (const [u, v] of [[0, .1], [.9, 1]]) s.face([mid(a, d, u), mid(b, c, u), mid(b, c, v), mid(a, d, v)].map(p => up(p, F + .06)), '#9aa09f');
+  s.bar(up(a, F - .06), up(d, F - .06), .09, .12, C.steel, { open: true });
+}
+// Truss: chords, a lower ring that rises toward the tip, and round web members.
+const deep = p => F - .55 - 2.5 * Math.max(0, Math.min(1, (ZC + R - p[1]) / 8)) ** .8, low = side(R - .15).map(p => up(p, deep(p)));
+s.tube(outer.map(p => up(p, F - .22)), .2, C.white, { sides: 7 }); s.tube(inner.map(p => up(p, F - .22)), .17, C.white, { sides: 6 }); s.tube(low, .2, C.white, { sides: 7 });
+for (let i = 1; i < K - 1; i++) for (const E of [outer, inner]) { s.tube([up(E[i], F - .25), low[i % 2 ? i : i + (i < K / 2 ? 1 : -1)]], .085, C.white, { sides: 5 }); if (i % 2) s.tube([up(E[i], F - .25), low[Math.max(0, i - 1)]], .085, C.white, { sides: 5 }); }
+for (const x of [CX - R, CX + R]) s.box(x, F - 4.4, 8.1, 2.4, F - .1, .8, C.conc, { lo: .7, bottom: true });
+// Round white handrail on bent posts and glass that stands above it on the outside.
+for (const [E, h, o] of [[outer, 1.55, 1], [inner, 1.2, -1]]) {
+  s.tube(E.map(p => up(p, F + 1.12)), .065, C.white, { sides: 6 });
+  for (let i = 0; i + 1 < K; i++) { s.tube([up(E[i], F), up(E[i], F + 1.1)], .045, C.white, { sides: 4 }); const a = E[i], b = E[i + 1], f = [up(a, F + .12), up(b, F + .12), up(b, F + .32), up(a, F + .32)], g = [up(a, F + h - .1), up(b, F + h - .1), up(b, F + h), up(a, F + h)]; s.face(f, C.glass2); s.face(g, C.glass2); }
+}
+// Frosted wind walls along the cliff, with doors at both ends of the walk.
+function windwall(p, q, doors = []) {
+  const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.round(L / 2);
+  s.at((p[0] + q[0]) / 2, F, (p[1] + q[1]) / 2, Math.atan2(-(q[1] - p[1]), q[0] - p[0]), () => {
+    for (let k = 0; k <= n; k++) s.box(-L / 2 + L * k / n, 0, 0, .12, 2.45, .14, C.steel);
+    for (let k = 0; k < n; k++) { const a = -L / 2 + L * k / n + .07, b = -L / 2 + L * (k + 1) / n - .07, door = doors.includes(k); if (door) { s.box((a + b) / 2, 2.3, 0, b - a, 2.42, .12, C.steel, { bottom: true }); s.at(a, 0, 0, 1.2, () => s.face([[0, .1, 0], [1.1, .1, 0], [1.1, 2.1, 0], [0, 2.1, 0]], C.glass2)); continue; } for (let j = 0; j < 4; j++) s.face([[a, .08 + j * .58, 0], [b, .08 + j * .58, 0], [b, .62 + j * .58, 0], [a, .62 + j * .58, 0]], (j + k) % 3 ? C.glass : C.glass2, { vary: .06, shade: [.92, .92, 1.05, 1.05] }); }
   });
 }
-// Timber terrace.
-const inside = (x, z) => { let c = false; for (let i = 0, j = plan.length - 1; i < plan.length; j = i++) { const [a, b] = [plan[i], plan[j]]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-for (let k = 0; k < 55; k++) { const z = -11.6 + k * .4; let a = null, b = null; for (let x = -22; x <= 27; x += .25) if (inside(x, z)) { a ??= x; b = x; } if (a !== null && b - a > 1) s.box((a + b) / 2, F - .36, z, b - a - .4, F, .36, k % 2 ? C.wood : C.wood2, { vary: .12 }); }
-// Rail of slim posts, wires and a round cap along open edges.
-function rail(path, y, { h = 1.2, gap = 1.35, out = 0 } = {}) {
-  for (let i = 0; i + 1 < path.length; i++) {
-    const [p, q] = [path[i], path[i + 1]], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(L / gap));
-    s.bar([p[0], y + h, p[1]], [q[0], y + h, q[1]], .09, .07, C.rail);
-    for (const w of [.25, .5, .75, 1]) s.bar([p[0], y + w, p[1]], [q[0], y + w, q[1]], .02, .025, C.steel);
-    for (let k = 0; k < n; k++) { const t = k / n, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; s.box(x, y - .1, z, .07, y + h, .07, C.steel, { top: false }); }
-  }
+const w0 = M([-7, 4.9]), w1 = M([-15.6, -19]), T = (x) => mid(w1, w0, (x - w1[0]) / (w0[0] - w1[0]));
+windwall(T(-12), T(8), [2, 5].map(k => k)); windwall(M([-9.2, 7.6]), M([-2.8, 14.6]));
+s.at(CX + 1, F + 1.55, 7.55, Math.PI, () => { s.box(0, 0, 0, 1.6, .75, .08, C.blue); write(s, '스카이워크', 0, .4, .06, .26, '#f2f4f5'); });
+// Dark pergolas with timber lined posts and corner benches.
+function pergola(x, z, r) {
+  s.at(x, F, z, r, () => {
+    for (const [a, b] of [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]) { s.box(a, 0, b, .5, 2.7, .24, C.dark2, { top: false }); s.box(a, .5, b + (b < 0 ? .13 : -.13), .34, 2.3, .04, C.orange, { top: false }); }
+    for (const b of [-1.6, 1.6]) { s.box(0, 2.5, b, 3.7, 2.9, .26, C.dark2, { bottom: true }); s.box(0, 0, b, 3.2, .3, .3, C.dark2); }
+    s.face([[-2.4, 2.9, 2.4], [2.4, 2.9, 2.4], [2.4, 3.2, -2.4], [-2.4, 3.2, -2.4]], C.dark); s.face([[2.4, 2.78, 2.4], [-2.4, 2.78, 2.4], [-2.4, 3.08, -2.4], [2.4, 3.08, -2.4]], C.orange, { shade: [.6, .6, .45, .45] });
+    for (const [a, b] of [[[-2.4, 2.4, 2.78], [2.4, 2.4, 2.78]], [[2.4, -2.4, 3.08], [-2.4, -2.4, 3.08]], [[2.4, 2.4, 2.78], [2.4, -2.4, 3.08]], [[-2.4, -2.4, 3.08], [-2.4, 2.4, 2.78]]]) s.face([[a[0], a[2], a[1]], [b[0], b[2], b[1]], [b[0], b[2] + .12, b[1]], [a[0], a[2] + .12, a[1]]], C.dark);
+    s.box(-.9, 0, .9, 1.6, .42, .6, C.dark2); s.box(-.9, .42, .9, 1.6, .5, .62, C.orange); s.box(.9, 0, -.4, .6, .42, 1.7, C.dark2); s.box(.9, .42, -.4, .62, .5, 1.7, C.orange);
+  });
 }
-// The skywalk. Centre line: two straight legs joined by a half circle.
-const CX = -8, R = 4.7, Z0 = 3.5, ZC = 13.2, W = 2.1, seg = 14;
-const side = o => { const r = R + o; return [[CX - r, Z0], [CX - r, 8.1], [CX - r, ZC - 2.5], ...range(seg + 1, i => { const a = Math.PI - Math.PI * i / seg; return [CX + Math.cos(a) * r, ZC + Math.sin(a) * r]; }), [CX + r, ZC - 2.5], [CX + r, 8.1], [CX + r, Z0]]; };
-const outer = side(W / 2), inner = side(-W / 2), K = outer.length, up = (p, y) => [p[0], y, p[1]];
-for (let i = 1; i + 2 < K; i++) {
-  const n = i < 3 || i > K - 5 ? 3 : 1;
-  for (let k = 0; k < n; k++) {
-    const L = (A, t) => [A[i][0] + (A[i + 1][0] - A[i][0]) * t, A[i][1] + (A[i + 1][1] - A[i][1]) * t], a = L(outer, k / n), b = L(outer, (k + 1) / n), c = L(inner, (k + 1) / n), d = L(inner, k / n);
-    const m = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-    // Laminated panels, two across, between flat steel bars.
-    for (const [u, v] of [[.04, .49], [.51, .96]]) { const f = [m(a, d, u), m(b, c, u), m(b, c, v), m(a, d, v)].map(p => up(p, F)); s.face(f, C.sky, { vary: .08 }); s.face(f.map(p => [p[0], F - .06, p[2]]).reverse(), '#5c7a84'); }
-    s.bar(up(a, F - .06), up(d, F - .06), .1, .16, C.steel);
-    if (k === 0) s.bar(up(a, F - .42), up(d, F - .42), .2, .5, C.white);
-  }
-}
-for (const E of [outer, inner]) for (let i = 1; i + 2 < K; i++) {
-  s.bar(up(E[i], F - .4), up(E[i + 1], F - .4), .26, .78, C.white, { vary: .02 });
-  s.bar(up(E[i], F - .84), up(E[i + 1], F - .84), .42, .08, C.steel); 
-}
-rail(outer.slice(1, -1), F); rail(inner.slice(1, -1), F);
-// Raking struts from the cliff face to the underside, with plates.
-for (const x of [CX - R, CX + R]) for (const o of [-.75, .75]) { s.bar([x + o, F - 6.6, 8.3], [x + o, F - .85, 13.4], .34, .42, C.white); s.box(x + o, F - 7.3, 8.3, .9, F - 6, .3, C.steel); }
-for (const y of [-5.2, -3.4]) { const z = 8.3 + (y + 6.6) / 5.75 * 5.1; for (const x of [CX - R, CX + R]) s.bar([x - .75, F + y, z], [x + .75, F + y, z], .16, .16, C.steel); }
-s.bar([CX - R, F - 3.4, 11.1], [CX + R, F - 3.4, 11.1], .2, .2, C.steel);
-// Terrace rails left and right of the walk.
-rail([[-22.4, -5.6], [-18.3, 7.9], [CX - R - 1.1, 7.9]], F); rail([[CX - R + 1.1, 7.9], [CX + R - 1.1, 7.9]], F); rail([[CX + R + 1.1, 7.9], [3.1, 7.9], [4.1, 10.4], [13.1, 10.4], [26.8, 2.9]], F);
-// Visitor hall: glazed lookout room and ticket counter below one long shed roof.
-s.at(3, F, -3.4, 0, () => {
-  const hx = 15, hz = 3.9, h0 = 4.4, h1 = 3.4;
-  s.box(0, -.4, 0, hx * 2 + .3, .12, hz * 2 + .3, C.conc2);
-  s.face([[hx, 0, -hz], [-hx, 0, -hz], [-hx, h1, -hz], [hx, h1, -hz]], C.white); 
-  range(30, i => s.box(-hx + .5 + i, .1, -hz - .04, .82, h1 - .05, .09, C.cedar, { vary: .16, lo: .8 }));
-  for (const g of [1, -1]) { const f = [[g * hx, 0, hz], [g * hx, 0, -hz], [g * hx, h1, -hz], [g * hx, h0, hz]]; s.face(g > 0 ? f : f.reverse(), C.white); range(8, i => { const z = hz - .5 - i * .97; s.box(g * hx, .1, z, .1, h0 - (hz - z) * (h0 - h1) / (2 * hz) - .08, .8, C.cedar, { vary: .16, lo: .8 }); }); }
-  // Glass front with mullions, a dim interior and lit panels.
-  s.face([[-hx, 0, hz], [hx, 0, hz], [hx, h0, hz], [-hx, h0, hz]], C.dark);
-  range(16, i => { const x = -hx + .94 + i * 1.875, door = i === 5 || i === 10, lit = i % 5 === 2; s.face([[x - .84, .16, hz + .02], [x + .84, .16, hz + .02], [x + .84, 2.6, hz + .02], [x - .84, 2.6, hz + .02]], lit ? '#e9c48a' : C.glass, { vary: .15, glow: lit, shade: [.8, .8, 1.1, 1.1] }); s.face([[x - .84, 2.75, hz + .02], [x + .84, 2.75, hz + .02], [x + .84, h0 - .2, hz + .02], [x - .84, h0 - .2, hz + .02]], mix(C.glass, C.sky, .25), { vary: .1 }); s.box(x - .94, 0, hz + .06, .1, h0, .14, C.white, { top: false }); if (door) for (const d of [-.1, .1]) s.box(x + d, .9, hz + .08, .04, 1.9, .06, C.rail); });
-  for (const y of [.02, 2.6]) s.box(0, y, hz + .06, hx * 2, y + .14, .12, C.white);
-  // Roof slab with ribs, deep eave on timber brackets.
-  const e = 2.3, Y = z => h0 + (z - hz) * (h0 - h1) / (2 * hz), T = [[-hx - .8, hz + e], [hx + .8, hz + e], [hx + .8, -hz - .7], [-hx - .8, -hz - .7]];
-  s.face(T.map(([x, z]) => [x, Y(z) + .34, z]), C.roof); s.face([...T].reverse().map(([x, z]) => [x, Y(z), z]), C.cedar, { shade: [.7, .7, .55, .55] });
-  T.forEach(([x, z], i) => { const [u, v] = T[(i + 1) % 4]; s.face([[x, Y(z) - .02, z], [u, Y(v) - .02, v], [u, Y(v) + .4, v], [x, Y(z) + .4, z]], C.white); });
-  range(25, i => { const x = -hx - .4 + i * 1.283; s.bar([x, Y(hz + e) + .37, hz + e], [x, Y(-hz - .7) + .37, -hz - .7], .05, .09, '#666d71'); });
-  range(9, i => { const x = -hx + .1 + i * 3.73; s.bar([x, Y(hz + e - .2) - .14, hz + e - .2], [x, Y(hz) - .2, hz], .14, .24, C.wood, { ends: true }); if (i % 2 === 0) s.bar([x, 0, hz + e - .4], [x, Y(hz + e - .4) - .2, hz + e - .4], .16, .16, C.white); });
-  range(8, i => s.box(-hx + 2 + i * 3.73, Y(hz + 1) - .1, hz + 1, .3, Y(hz + 1) - .02, .3, '#ffdba6', { glow: true, bottom: true }));
-  // Counter and shoe cover bench by the walk.
-  s.box(-11, 0, hz + 1.4, 3, 1.05, .7, C.cedar); s.box(-11, 1.05, hz + 1.4, 3.2, 1.13, .85, C.white); 
+pergola(3.5, -3.2, .1); pergola(11.6, -4.4, .1); pergola(18.4, -7.2, .12);
+// White steel stair to the raised lookout.
+s.at(10, F, 3.2, .08, () => {
+  s.box(4.6, 2.86, 0, 3, 3, 2.6, C.steel, { bottom: true }); for (const x of [3.4, 5.9]) for (const z of [-1.1, 1.1]) s.box(x, 0, z, .14, 2.86, .14, C.white, { top: false });
+  range(14, i => s.box(-.9 + i * .3, .1 + i * .205, 0, .32, .16 + i * .205, 1.5, '#8d9694', { bottom: true }));
+  for (const z of [-.8, .8]) { s.bar([-1.1, .02, z], [3.2, 2.9, z], .08, .26, C.white); s.bar([-1.1, 1.1, z], [3.2, 4, z], .07, .07, C.wood); s.face([[-1, .3, z], [3.2, 3.15, z], [3.2, 3.9, z], [-1, 1.02, z]], C.glass2, { vary: .04 }); }
+  for (const [x, z, w, d] of [[4.6, 1.3, 3, .05], [4.6, -1.3, 3, .05], [6.1, 0, .05, 2.6]]) { s.box(x, 3.1, z, w, 3.95, d, C.glass2); s.box(x, 3.98, z, w + .06, 4.05, d + .05, C.wood); }
 });
-for (const x of [-15.6, 1.2, 5.6, 8.4]) { s.box(x, F, 5.4, 1.5, F + .46, .5, C.wood2, { vary: .1 }); }
-// Coin telescopes and floor lights.
-for (const [x, z] of [[-17.2, 7.2], [1.6, 7.2], [8, 9.6]]) { s.turn(x, z, [[F, .22], [F + .1, .2], [F + .12, .07], [F + 1.1, .06]], C.dark, { sides: 8 }); s.bar([x, F + 1.18, z - .35], [x, F + 1.3, z + .35], .22, .24, C.steel, { ends: true }); }
-for (let i = 3; i < K - 4; i += 3) { const p = outer[i]; s.box(p[0], F + .02, p[1], .1, F + .12, .1, '#cfe9f2', { glow: true }); }
+// Zip line launch: red raking frame under a sheet roof, seat carriers on the wires.
+s.at(-10.5, F, 1.5, .02, () => {
+  for (const x of [-4, 0, 4]) { s.bar([x, 0, -5.4], [x, 4.6, -2.6], .22, .22, C.red); s.bar([x, 0, 3], [x, 4.4, 1.6], .22, .22, C.red); s.bar([x, 4.6, -3.2], [x, 4.4, 4.6], .22, .28, C.red); s.bar([x, 4.45, 3.4], [x, 1.2, 12.5], .04, .04, C.dark); }
+  s.bar([-4.6, 4.75, -2.8], [4.6, 4.75, -2.8], .18, .2, C.red); s.bar([-4.6, 4.6, 3], [4.6, 4.6, 3], .18, .2, C.red); s.face([[-4.8, 4.8, 1.2], [4.8, 4.8, 1.2], [4.8, 5.1, -3.8], [-4.8, 5.1, -3.8]], '#68716f'); s.face([[4.8, 4.76, 1.2], [-4.8, 4.76, 1.2], [-4.8, 5.06, -3.8], [4.8, 5.06, -3.8]], '#596160', { shade: [.6, .6, .6, .6] });
+  for (const x of [-4, 0]) { s.box(x, 1.6, 4, .8, 2.1, .5, '#c23a2a', { bottom: true }); s.box(x, 2.1, 3.8, .8, 2.9, .12, '#c23a2a'); s.bar([x, 2.9, 3.9], [x, 4.3, 3.8], .05, .05, C.dark); }
+  for (const x of [-6, 6]) for (const y of [.4, .75, 1.1]) s.bar([x, y, -4], [x, y, 5], .05, .05, C.steel);
+});
+// Ticket office and the low shop row on the parking side.
+s.at(-6, F - .1, -9.2, Math.PI - .16, () => {
+  s.box(-9.6, -3, 0, 3.2, 2.7, 3, C.yellow, { lo: .9 }); s.box(-9.6, 2.7, .1, 3.5, 3.3, 3.3, C.blue, { bottom: true }); s.at(-9.6, 0, 1.76, 0, () => write(s, '매표소', 0, 3, 0, .4, '#f2f4f5')); s.face([[-10.6, 1, 1.52], [-8.8, 1, 1.52], [-8.8, 2, 1.52], [-10.6, 2, 1.52]], '#ffdf9a', { glow: true }); s.box(-9.7, .86, 1.7, 2, .96, .4, C.steel, { bottom: true });
+  s.box(-1.2, -3, -1, 13, 3, 3, '#77736b', { skip: 'f' }); s.face([[-7.7, 0, .1], [5.3, 0, .1], [5.3, 2.9, .1], [-7.7, 2.9, .1]], '#2b2a2a'); s.box(-1.2, 2.95, .6, 13.6, 3.12, 4.6, '#5b5f60', { bottom: true }); s.box(-1.2, 3.12, -.6, 13.2, 4.2, .3, '#a8a59b');
+  for (let i = 0; i < 5; i++) s.box(-7.6 + i * 3.2, -.3, 2.6, .12, 2.95, .12, C.red, { top: false }); s.box(-1.2, 2.72, 2.7, 13.4, 2.95, .1, C.red);
+  for (let i = 0; i < 9; i++) { const x = -7 + i * 1.42; s.box(x, 0, .7, 1.05, 1.9 - (i % 3) * .3, .8, ['#33507e', '#8d2f28', '#d8d6cd', '#3a3d40'][i % 4]); s.face([[x - .4, .9, 1.12], [x + .4, .9, 1.12], [x + .4, 1.45, 1.12], [x - .4, 1.45, 1.12]], ['#ffe3a6', '#a8d8f0', '#f2b6a0'][i % 3], { glow: true }); }
+});
+// Steps from the parking apron, and the slim fence round the south corner.
+range(6, i => s.box(9 + i * 0, F - .3 - i * .3 - 3, -13.6 - i * .36 + .9, 8, F - .3 - i * .3, .38, C.conc, { vary: .05 }));
+for (const [p, q] of [[[-2.6, 15], [6, 26.4]], [[6, 26.4], [23.5, 18.8]]]) { const a = M(p), b = M(q), n = 9; for (const y of [.15, 1.1]) s.bar([a[0], F + y, a[1]], [b[0], F + y, b[1]], .06, .06, C.dark); range(n * 3 + 1, i => { const m = mid(a, b, i / n / 3); s.face([[m[0] - .02, F + .15, m[1]], [m[0] + .02, F + .15, m[1]], [m[0] + .02, F + 1.1, m[1]], [m[0] - .02, F + 1.1, m[1]]], C.dark); }); }
 await s.save();

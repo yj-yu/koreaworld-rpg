@@ -1,20 +1,21 @@
-"""Gangneung Jungang Market: two storey market hall, signed entrance and vaulted food arcade.
+"""Gangneung Jungang Market: two storey market hall under purple canopies with a basket sign.
 
 python3 scripts/blender/gen_hero_gangneung_jungang_market.py
 node scripts/regional-landmarks/gangwon/finish.mjs gangneung-jungang-market
 
-+Z faces the main street. The arcade runs along x behind the hall. The plan, 67 x 42 m,
-follows the building footprint, everything above it is an estimate.
++Z faces the main street. Plan and roof follow a satellite picture, the gate a photograph.
+Heights, shop order and the other sides are estimates.
 """
-from math import cos, pi, sin, tau
+from math import cos, pi, sin
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_ktx_station import Kit, letters, mix, tint  # noqa: E402
 
-W, Z0, Z1 = 33, -13.2, 19.6
-TILE, STONE, DARK, STEEL = 'cfc4b0', 'a79d8e', '3c4144', '87929a'
+W, Z0, Z1 = 30, -17.5, 17.5
+TILE, STONE, DARK, STEEL = 'c3c9cb', 'a3a4a2', '3c4144', '87929a'
+PURPLE, LILAC, PIPE = '7d5aa8', 'd3c4da', 'e4e4e2'
 AWN = ['2f7460', 'b5483a', '2f6390', 'c98a2e', '7a4a78', '4c7a3c']
 SHOPS = ['건어물', '수산', '김치', '나물', '반찬', '분식', '정육', '그릇', '젓갈', '의류']
 
@@ -22,10 +23,10 @@ SHOPS = ['건어물', '수산', '김치', '나물', '반찬', '분식', '정육'
 def crate(k, x, z, y, w, d, goods, glow=False):
     k.box(x - w / 2, x + w / 2, y, y + .2, z - d / 2, z + d / 2, 'a98a5c', 'b')
     for i in range(3):
-        for j in range(2):
+        for j in range(1):
             c = goods[(i + j) % len(goods)]
-            a, b = x - w / 2 + .05 + i * (w - .1) / 3, z - d / 2 + .05 + j * (d - .1) / 2
-            u, v = (w - .1) / 3 - .02, (d - .1) / 2 - .02
+            a, b = x - w / 2 + .05 + i * (w - .1) / 3, z - d / 2 + .05
+            u, v = (w - .1) / 3 - .02, d - .12
             k.face([(a, y + .2, b + v), (a + u, y + .2, b + v), (a + u / 2, y + .34, b + v / 2)], c)
             k.face([(a + u, y + .2, b + v), (a + u, y + .2, b), (a + u / 2, y + .34, b + v / 2)], tint(c, .85))
             k.face([(a + u, y + .2, b), (a, y + .2, b), (a + u / 2, y + .34, b + v / 2)], tint(c, .8))
@@ -38,28 +39,20 @@ GOODS = [['c8472f', 'd96a35'], ['e0a83a', 'd8c04a'], ['5f8f3c', '7fa84a'], ['9fb
 def shopfront(k, x, w, i, stall=True):
     """One bay in the local frame, wall plane at z = 0."""
     k.box(x - w / 2, x - w / 2 + .3, 0, 3.9, 0, .28, STONE, 'nb', vary=.04)
-    k.box(x - w / 2 + .3, x + w / 2, 3.0, 3.75, 0, .22, tint(AWN[i % 6], .9), 'n')
+    k.box(x - w / 2 + .3, x + w / 2, 2.95, 3.6, 0, .22, ['e9e6e2', 'e08a2e', 'dfe5e6', 'c94f46', 'efe9d8', '3f7f62'][i % 6], 'n')
     # Recess with shelves and a lit back wall.
     a, b = x - w / 2 + .35, x + w / 2 - .05
     k.face([(a, .1, .02), (b, .1, .02), (b, 2.95, .02), (a, 2.95, .02)], ['6b5a44', '6b5a44', 'c8b187', 'c8b187'], glow=True)
     for q in (.33, .66):
         k.box(a + (b - a) * q - .03, a + (b - a) * q + .03, .1, 2.95, .02, .1, '6f777b', 'nb')
     for y in (1.1, 1.75):
-        k.box(a, b, y, y + .05, .02, .3, '8d7354', 'n')
+        k.box(a, b, y, y + .05, .02, .3, '8d7354', 'nbwe')
         for j in range(4):
             u = a + .2 + j * (b - a - .3) / 4
             c = GOODS[(i + j) % 6][j % 2]
-            k.box(u, u + (b - a) / 7, y + .05, y + .3 + .1 * (j % 2), .05, .25, c, 'nb')
+            k.box(u, u + (b - a) / 7, y + .05, y + .3 + .1 * (j % 2), .05, .25, c, 'nbtwe')
     if not stall:
         return
-    # Awning with stripes and a valance.
-    c, n = AWN[i % 6], 6
-    for j in range(n):
-        u, v = x - w / 2 + .1 + j * (w - .2) / n, x - w / 2 + .1 + (j + 1) * (w - .2) / n
-        d = c if j % 2 else 'e9e4d8'
-        k.face([(u, 2.45, 1.75), (v, 2.45, 1.75), (v, 3.05, .2), (u, 3.05, .2)], [d, d, tint(d, .82), tint(d, .82)], (0, 1, 0))
-        k.face([(u, 2.22, 1.75), (v, 2.22, 1.75), (v, 2.45, 1.75), (u, 2.45, 1.75)], tint(d, .95))
-    k.face([(x - w / 2 + .1, 2.42, 1.74), (x + w / 2 - .1, 2.42, 1.74), (x + w / 2 - .1, 3.0, .2), (x - w / 2 + .1, 3.0, .2)], tint(c, .5), (0, -1, 0))
     for j in range(3):
         u = x - w / 2 + .85 + j * (w - 1.2) / 3
         k.box(u - .5, u + .5, 0, .55 + .12 * (j % 2), .5, 1.25, ['7b8a90', '9a7b52', '5b7f94'][(i + j) % 3], 'b')
@@ -67,170 +60,178 @@ def shopfront(k, x, w, i, stall=True):
 
 
 def window(k, x, y, w, h, lit):
-    k.box(x - w / 2 - .1, x + w / 2 + .1, y - .1, y + h + .1, 0, .09, 'e6e3da', 'nb')
+    k.box(x - w / 2 - .1, x + w / 2 + .1, y - .1, y + h + .1, 0, .09, 'e6e3da', 'nbtwe')
     for j in range(3):
         a, b = x - w / 2 + j * w / 3 + .03, x - w / 2 + (j + 1) * w / 3 - .03
         c = ['4a6270', '4a6270', '86a0a8', '86a0a8'] if not lit else ['8f8a74', '8f8a74', 'cdbf96', 'cdbf96']
         k.face([(a, y, .11), (b, y, .11), (b, y + h, .11), (a, y + h, .11)], c, glow=lit)
-    k.box(x - w / 2 - .2, x + w / 2 + .2, y - .2, y - .1, 0, .22, 'b9b0a0', 'n')
+    k.box(x - w / 2 - .2, x + w / 2 + .2, y - .2, y - .1, 0, .22, 'b9b0a0', 'nwe')
+
+
+def canopy(k, length, gap=None):
+    """Curved purple sheet on white pipes along one side, in the frame of that wall."""
+    n = round(length / 3.2)
+    p = length / n
+
+    def arc(t):
+        return 3.75 + 1.55 * sin(pi / 2 * (1 - t)), .1 + 3.6 * t ** .9
+    for i in range(n):
+        a, b = -length / 2 + i * p, -length / 2 + (i + 1) * p
+        for j in range(3):
+            (y0, z0), (y1, z1) = arc(j / 3), arc((j + 1) / 3)
+            c = tint(PURPLE, 1.12 - .05 * j + .05 * (i % 2))
+            k.face([(a, y1, z1), (b, y1, z1), (b, y0, z0), (a, y0, z0)], c, (0, 1, .3))
+            if i % 2 == 0:
+                k.beam((a, y0 + .04, z0), (a, y1 + .04, z1), .12, .14, PIPE, ends=False)
+        if i % 2 == 0 and not (gap and gap[0] < a < gap[1]):
+            k.box(a - .1, a + .1, -.5, 3.3, 3.4, 3.6, PIPE, 'bt')
+        if i % 2:
+            k.box((a + b) / 2 - .6, (a + b) / 2 + .6, 3.05, 3.12, 1.8, 1.95, 'fff0cf', 't', glow=True)
+    k.box(-length / 2, length / 2, 5.25, 5.45, .05, .25, PIPE, 'n')
+    k.box(-length / 2, length / 2, 3.1, 3.8, 3.55, 3.68, LILAC, '')
 
 
 def hall(k):
-    k.box(-W, W, -3, .06, Z0, Z1, '8f877b', 'b')
-    k.box(-W, W, .06, 9.6, Z0, Z1, TILE, 'bt', foot='b3a894')
-    sides = [(0, 0, Z1, 2 * W, 14), (pi / 2, W, (Z0 + Z1) / 2, Z1 - Z0, 7), (-pi / 2, -W, (Z0 + Z1) / 2, Z1 - Z0, 7), (pi, 0, Z0, 2 * W, 14)]
+    k.box(-W - 3.6, W + 3.6, -3, .06, Z0 - 3.6, Z1 + 3.6, '9d9a94', 'b')
+    k.box(-W, W, .06, 9.2, Z0, Z1, TILE, 'bt', foot='a9adae')
+    sides = [(0, 0, Z1, 2 * W, 13), (pi / 2, W, 0, Z1 - Z0, 7), (-pi / 2, -W, 0, Z1 - Z0, 7), (pi, 0, Z0, 2 * W, 13)]
     for s, (yaw, ox, oz, length, bays) in enumerate(sides):
         with k.at(ox, oz, yaw):
             bw = length / bays
             for i in range(bays):
                 x = -length / 2 + (i + .5) * bw
-                door = (s == 0 and i in (6, 7)) or (s in (1, 2) and i == 3)
-                if not door:
-                    shopfront(k, x, bw, i + s * 3, s != 3)
+                if not ((s in (0, 3) and i == 6) or (s in (1, 2) and i == 3)):
+                    shopfront(k, x, bw, i + s * 3, s == 0 or i % 2 == 0)
                     if s == 0 and i % 2 == 0 or s in (1, 2) and i in (1, 5):
-                        letters(k, SHOPS[(i // 2 + s * 3) % 10], x + .1, 3.12, .24, .5, 'f4efdf', True, .1)
-                window(k, x, 5.7, bw * .62, 1.75, (i * 3 + s) % 5 < 2)
-                k.box(x - bw / 2 - .17, x - bw / 2 + .17, 3.9, 9.6, 0, .24, tint(TILE, .92), 'nb')
+                        letters(k, SHOPS[(i // 2 + s * 3) % 10], x + .1, 3.06, .24, .42, '4a3040', False, .1)
+                if not (s == 0 and 5 <= i <= 7):
+                    window(k, x, 5.9, bw * .62, 1.5, (i * 3 + s) % 5 < 2)
+                k.box(x - bw / 2 - .17, x - bw / 2 + .17, 5.4, 9.2, 0, .2, tint(TILE, .92), 'nb')
                 if (i + s) % 3 == 0:
-                    k.box(x + .5, x + 1.35, 4.45, 5.1, .1, .5, 'dadcd8', 'n')
-                    k.box(x + .6, x + 1.2, 4.55, 5.0, .5, .51, '6d757a', 'nb')
-            # Fascia, tile courses and coping.
-            k.box(-length / 2, length / 2, 3.9, 4.25, 0, .34, STONE, 'n')
-            for y in (5.1, 8.0, 8.6):
+                    k.box(x + .5, x + 1.35, 7.7, 8.3, .1, .5, 'dadcd8', 'n')
+            for y in (7.6, 8.7):
                 k.box(-length / 2, length / 2, y, y + .06, 0, .05, tint(TILE, .8), 'nb')
-            k.box(-length / 2 - .3, length / 2 + .3, 9.6, 10.1, -.4, .3, 'b9ad99', '')
-            k.box(-length / 2 - .1, length / 2 + .1, 10.1, 10.6, -.3, .1, tint(TILE, .95), 'b')
-            if s:
-                k.box(-length / 2 + .4, -length / 2 + .52, .3, 9.6, .3, .42, STEEL, 'nb')
-    k.face([(-W, 10.02, Z1), (W, 10.02, Z1), (W, 10.02, Z0), (-W, 10.02, Z0)], '7f8a80', (0, 1, 0))
+            k.box(-length / 2 - .25, length / 2 + .25, 9.2, 10.1, -.35, .25, 'b7bcbd', '')
+            canopy(k, length + (7.2 if s in (0, 3) else 0), (-4, 4))
+    k.face([(-W, 9.5, Z1), (W, 9.5, Z1), (W, 9.5, Z0), (-W, 9.5, Z0)], '86ab91', (0, 1, 0))
 
 
-def entrance(k):
+def gate(k):
+    """Main gate: gabled block over the canopy with a woven basket sign full of produce."""
     with k.at(0, Z1, 0):
-        # Open lobby with stairs up and down behind four doors.
-        k.face([(-4.5, .1, .03), (4.5, .1, .03), (4.5, 3.9, .03), (-4.5, 3.9, .03)], ['7d7058', '7d7058', 'd9c79c', 'd9c79c'], glow=True)
-        for i in range(5):
-            k.box(-4.5 + i * 2.2, -4.36 + i * 2.2, .06, 3.9, .02, .24, 'c9ced0', 'nb')
-        k.box(-4.5, 4.5, 2.6, 2.72, .02, .22, 'c9ced0', 'n')
-        for i in range(8):
-            k.box(-1.9, 1.9, .06, .14 + i * .22, .04, .5 - i * .05, tint(STONE, .85 + .03 * i), 'nb')
-        # Canopy on round posts with a barrel front.
-        for x in (-5.4, -1.9, 1.9, 5.4):
-            k.lathe([(.32, -.4), (.32, .35), (.17, .42), (.15, 3.8)], 'd7dadb', 12, x, 3.5)
-        k.box(-6, 6, 3.75, 4.1, .1, 4.1, 'e5e6e2', '', top='9aa09c')
+        k.face([(-2.2, .1, .03), (2.2, .1, .03), (2.2, 3.6, .03), (-2.2, 3.6, .03)], ['4b463d', '4b463d', '9a8a68', '9a8a68'], glow=True)
+        for x in (-2.3, -.8, .8, 2.2):
+            k.box(x - .06, x + .06, .06, 3.6, .02, .2, 'c9ced0', 'nb')
+        # Bevelled white block with a louvre.
+        k.prism([(-4.6, -2.5), (4.6, -2.5), (4.6, 1.2), (-4.6, 1.2)], 5.2, 7.6, 'dfe2e2', top='')
+        plan = [(-4.6, 7.6), (4.6, 7.6), (4.6, 9.4), (3.2, 10.9), (-3.2, 10.9), (-4.6, 9.4)]
+        k.face([(x, y, 1.2) for x, y in plan], 'e3e6e6', (0, 0, 1))
+        k.face([(x, y, -2.5) for x, y in plan], 'c9cecf', (0, 0, -1))
+        for (ax, ay), (bx, by) in zip(plan[1:], plan[2:] + plan[:1]):
+            k.face([(ax, ay, 1.2), (bx, by, 1.2), (bx, by, -2.5), (ax, ay, -2.5)], 'd2d7d8', (by - ay, ax - bx, 0))
+        k.box(-4.8, 4.8, 7.5, 7.7, -2.6, 1.35, 'b98f6a', '')
+        k.box(-3.6, 3.6, 5.7, 7.1, 1.2, 1.26, 'f1f2f0', 'nb')
         for i in range(6):
-            k.box(-5.2 + i * 1.9, -4.3 + i * 1.9, 3.7, 3.75, 1.8, 2.1, 'fff0cf', 't', glow=True)
-        n = 16
+            k.box(-3.3, 3.3, 5.85 + i * .19, 5.95 + i * .19, 1.26, 1.32, '4a4f50', 'nb')
+        # Basket: tapered bowl with rounded base, brown binding and an open weave.
+        z = 1.5
+        half = 3.75
+        def bowl(g, n=10):
+            pts = [(-half - g, 13.1 + g * .6), (half + g, 13.1 + g * .6)]
+            for i in range(n + 1):
+                a = pi * i / n
+                c, s = cos(a), sin(a)
+                pts.append(((half - .25 + g) * abs(c) ** .55 * (1 if c > 0 else -1), 11.2 - (2.9 + g) * s ** .8))
+            return pts
+        rim = bowl(.22)
+        k.face([(x, y, z) for x, y in rim], '6e4a3e', (0, 0, 1))
+        k.face([(x, y, z - .3) for x, y in rim], '5b3c33', (0, 0, -1))
+        for (ax, ay), (bx, by) in zip(rim, rim[1:] + rim[:1]):
+            k.face([(ax, ay, z), (bx, by, z), (bx, by, z - .3), (ax, ay, z - .3)], '6e4a3e', (ax + bx, ay + by - 22, 0))
+        k.face([(x, y, z + .03) for x, y in bowl(0)], 'eebf3a', (0, 0, 1), True)
+        for r in range(11):
+            y = 8.75 + r * .4
+            w = half - .3 if y > 11.2 else (half - .35) * max(0, 1 - ((11.2 - y) / 2.9) ** 2.2) ** .45
+            m = int(w / .42)
+            for i in range(-m, m + 1):
+                if 10.1 < y < 12.1 and abs(i) < 7:
+                    continue
+                k.face([(i * .4 - .1, y - .1, z + .05), (i * .4 + .1, y - .1, z + .05), (i * .4 + .1, y + .1, z + .05), (i * .4 - .1, y + .1, z + .05)], '7a5a22', (0, 0, 1))
+        letters(k, '중앙시장', 0, 10.35, z + .09, 1.35, 'c33a5e', True, .17, 1.05)
+        # Handle.
+        for i in range(12):
+            a, b = pi * i / 12, pi * (i + 1) / 12
+            k.beam((-1.95 * cos(a), 12.6 + 2.9 * sin(a) ** .8, z + .2), (-1.95 * cos(b), 12.6 + 2.9 * sin(b) ** .8, z + .2), .22, .36, '7b5346', ends=False)
+        # Cabbage, carrot, radish, greens and a silver fish as flat cut-outs.
+        def cut(pts, c, d):
+            k.face([(x, y, z - d) for x, y in pts], c, (0, 0, 1))
+            k.face([(x, y, z - d - .1) for x, y in pts], tint(c, .8), (0, 0, -1))
+        def blob(x, y, a, b, n=12):
+            return [(x + a * cos(2 * pi * i / n), y + b * sin(2 * pi * i / n)) for i in range(n)]
+        cut(blob(-2.7, 13.4, 1.1, 1.2), '69b04a', .05)
+        for i in range(4):
+            k.beam((-2.7, 13.1, z - .02), (-3.4 + i * .5, 14.2, z - .02), .05, .02, 'c8e3a4', ends=False)
+        cut([(-1.5, 13), (-.2, 13), (.05, 14.2), (-.2, 14.85), (-.7, 14.9), (-1.2, 14.3)], 'ef8a45', .08)
+        cut(blob(.6, 13.2, .85, 1.0), 'd64468', .11)
+        cut([(1.6, 13), (2.3, 13), (3.0, 14.4), (2.7, 15.2), (2.2, 15.7), (1.7, 15.2), (1.3, 14.4)], '4f9a49', .05)
+        cut([(2.2, 13), (3.5, 13), (3.85, 14.2), (3.8, 14.8), (3.2, 14.5), (2.6, 13.8)], 'dfe6ea', .02)
+        k.box(3.5, 3.62, 14.35, 14.47, z - .01, z + .02, '23282b', 'nb')
+        # Gate boards on the canopy fascia.
+        k.box(-5.4, 4.2, 3.05, 3.95, 3.68, 3.76, 'e9e2ef', 'n')
+        letters(k, '강릉중앙시장', -1.6, 3.2, 3.78, .58, '3b4a78', False, .12)
+        k.box(2.3, 3.9, 2.55, 4.35, 3.76, 3.84, '2a63a8', 'n')
+        three(k, 3.1, 2.75, 3.86)
+        # Basement fish market arch beside the gate.
+        k.box(5, 5.3, 0, 2.2, 3.3, 3.6, 'e0b23a', 'b')
+        k.box(9.7, 10, 0, 2.2, 3.3, 3.6, 'e0b23a', 'b')
+        n = 10
         for i in range(n):
             a, b = pi * i / n, pi * (i + 1) / n
-            p, q = (-6 * cos(a), 4.1 + 2.1 * sin(a)), (-6 * cos(b), 4.1 + 2.1 * sin(b))
-            k.face([(p[0], 4.1, 4.02), (q[0], 4.1, 4.02), (q[0], q[1], 4.02), (p[0], p[1], 4.02)], '26506f', (0, 0, 1))
-            k.face([(p[0], p[1], .1), (p[0], p[1], 4.1), (q[0], q[1], 4.1), (q[0], q[1], .1)], '5d86a0', (-cos((a + b) / 2), sin((a + b) / 2), 0))
-            k.beam((p[0], p[1], 4.12), (q[0], q[1], 4.12), .16, .2, 'eef0ee', ends=False)
-        letters(k, '중앙시장', 0, 4.28, 4.05, 1.25, 'f7e9c6', True, .11)
-        # High sign on the parapet, seen from down the street.
-        k.box(-9.6, 9.6, 8.7, 12.4, .3, .62, 'eceae2', '', foot='dedbd0')
-        k.box(-9.6, 9.6, 8.7, 8.95, .62, .66, '2f7460', 'nb')
-        k.box(-9.6, 9.6, 12.15, 12.4, .62, .66, '2f7460', 'nb')
-        letters(k, '강릉중앙시장', 0, 9.35, .68, 2.45, '1f5a80', True, .11)
-        for x in (-7.5, -2.5, 2.5, 7.5):
-            k.beam((x, 10.6, -2.4), (x, 12.1, .3), .1, .12, STEEL)
-            k.beam((x, 12.55, .5), (x, 12.75, 1.5), .06, .06, STEEL)
-            k.box(x - .3, x + .3, 12.62, 12.76, 1.4, 1.7, STEEL, '')
+            P = [(7.5 - r * cos(t), 2.05 + (.95 if r > 2 else .55) * sin(t)) for t, r in ((a, 2.5), (b, 2.5), (b, 2.1), (a, 2.1))]
+            k.face([(x, y, 3.62) for x, y in P], 'e5b52f', (0, 0, 1))
+        k.box(5.6, 9.4, 2.2, 2.85, 3.5, 3.6, 'e5b52f', 'b')
+        letters(k, '지하어시장', 7.5, 2.26, 3.64, .52, '2a2622', False, .13)
 
 
-def arcade(k):
-    """Translucent vault on steel arches, 7.4 m wide, open at both ends."""
-    za, zb = -20.6, Z0 - .25
-    zm, half, n, m = (za + zb) / 2, (zb - za) / 2, 14, 10
-    k.box(-W, W, -3, .05, za - .3, Z0, '9a9388', 'b')
-    for i in range(33):
-        for j in range(3):
-            z = za + .4 + j * 2.2
-            k.face([(-W + 2 * i + .02, .06, z + 2.17), (-W + 2 * i + 1.98, .06, z + 2.17), (-W + 2 * i + 1.98, .06, z), (-W + 2 * i + .02, .06, z)],
-                   ['a89f92', 'b3aa9d', '9b9286', '8f7f72'][(i * 2 + j * 3) % 4], (0, 1, 0), vary=.04)
-
-    def arc(t):
-        return zm - half * cos(pi * t), 5.2 + 2.3 * sin(pi * t)
-    for i in range(n):
-        a, b = -W + 2 * W * i / n, -W + 2 * W * (i + 1) / n
-        for j in range(m):
-            (z, y), (u, v) = arc(j / m), arc((j + 1) / m)
-            o = (0, sin(pi * (j + .5) / m), -cos(pi * (j + .5) / m))
-            c = ['bcd0d6', 'c8dade'][(i + j) % 2] if j not in (0, 9) else '7f9aa6'
-            k.face([(a, y, z), (b, y, z), (b, v, u), (a, v, u)], c, o)
-            k.face([(a, y - .04, z), (b, y - .04, z), (b, v - .04, u), (a, v - .04, u)], tint(c, .92), [-e for e in o])
-    for i in range(n + 1):
-        x = -W + .08 + (2 * W - .16) * i / n
-        for j in range(m):
-            (z, y), (u, v) = arc(j / m), arc((j + 1) / m)
-            k.beam((x, y - .12, z), (x, v - .12, u), .12, .18, 'e3e6e4', ends=False)
-        k.box(x - .1, x + .1, .05, 5.2, za, za + .2, 'dfe2e0', 'bt')
-        k.box(x - .04, x + .04, 5.1, 5.18, za, zb, 'c9cecc', '')
-        if i < n:
-            q = x + 2.35
-            k.box(q - .7, q + .7, 4.78, 4.84, zm - .1, zm + .1, 'fff0cf', '', glow=True)
-            for s in (-.6, .6):
-                k.box(q + s - .015, q + s + .015, 4.84, 7.2, zm - .015, zm + .015, '6c7478', 'bt')
-            # Hanging name boards, alternating colours.
-            if i % 3 == 1:
-                k.box(x + .1, x + .16, 3.7, 4.5, zm - 1.2, zm + 1.2, AWN[i % 6], '')
-    # Food stalls along the outer edge, open to the lane.
-    for i in range(n):
-        x = -W + 2 * W * (i + .5) / n
-        if i in (0, 6, 13):
-            continue
-        with k.at(x, za + .25, 0):
-            c = AWN[(i * 5 + 1) % 6]
-            k.box(-1.9, 1.9, .05, .95, .5, 1.3, ['b9bec0', 'a88762', '6f8f9b'][i % 3], 'b', foot='7e7a72')
-            k.box(-2, 2, .95, 1.02, .4, 1.4, 'd9dcda', '')
-            for j in range(3):
-                crate(k, -1.2 + j * 1.2, .9, 1.02, .95, .6, GOODS[(i + j) % 6])
-            k.box(-2, 2, .05, 3, .02, .08, '8a7357', 'b')
-            k.face([(-1.8, 1.2, .1), (1.8, 1.2, .1), (1.8, 2.8, .1), (-1.8, 2.8, .1)], ['8c7552', '8c7552', 'd8c193', 'd8c193'], glow=True)
-            k.box(-2, 2, 2.75, 3.3, 1.3, 1.42, c, '')
-            k.box(-1.5, 1.5, 2.92, 3.12, 1.42, 1.44, 'f3ead2', 'nb', glow=True)
-            k.face([(-2, 3.3, 1.42), (2, 3.3, 1.42), (2, 3.42, .02), (-2, 3.42, .02)], tint(c, .9), (0, 1, 0))
-    # Portals at both ends.
-    for s in (1, -1):
-        with k.at(s * W, zm, s * pi / 2):
-            for x in (-3.55, 3.55):
-                k.box(x - .3, x + .3, -1, 5.3, .05, .55, '2f6390', 'b', foot='26506f')
-                k.box(x - .38, x + .38, -1, .7, 0, .62, STONE, 'b')
-            for j in range(m):
-                p, q = (-3.85 * cos(pi * j / m), 5.2 + 2.6 * sin(pi * j / m)), (-3.85 * cos(pi * (j + 1) / m), 5.2 + 2.6 * sin(pi * (j + 1) / m))
-                k.beam((p[0], p[1], .3), (q[0], q[1], .3), .5, .3, 'eef0ee', ends=False)
-                k.face([(p[0], 5.2, .2), (q[0], 5.2, .2), (q[0], q[1], .2), (p[0], p[1], .2)], '2f6390', (0, 0, 1))
-                k.face([(p[0], 5.2, .1), (q[0], 5.2, .1), (q[0], q[1], .1), (p[0], p[1], .1)], '26506f', (0, 0, -1))
-            k.box(-3.85, 3.85, 4.7, 5.25, .1, .56, 'eef0ee', '')
-            letters(k, '중앙시장', 0, 5.45, .24, 1.3, 'f7e9c6', True, .11)
+def three(k, x, y, z):
+    pts = [(-.4, 1.3), (.1, 1.45), (.4, 1.15), (.05, .78), (.45, .4), (.1, 0), (-.4, .15)]
+    for a, b in zip(pts, pts[1:]):
+        k.beam((x + a[0], y + a[1], z), (x + b[0], y + b[1], z), .06, .26, 'f4f6f7')
 
 
 def roof(k):
-    y = 10.02
-    k.box(-28, -20, y, y + 3.2, 2, 9, 'c2b8a5', 'b', top='7f8a80')
-    k.box(-28.2, -19.8, y + 3.2, y + 3.4, 1.8, 9.2, 'a89d8a', '')
-    k.box(-24.6, -23.4, y, y + 2.1, 9, 9.06, '5c6b70', 'nb')
-    k.box(16, 22, y, y + 2.8, -6, 1, 'c2b8a5', 'b', top='7f8a80')
-    for x, z in ((-12, -4), (-9, -4), (9, 8)):
-        k.lathe([(1.15, y + .4), (1.2, y + 1.2), (1.15, y + 2.1), (.4, y + 2.5), (0, y + 2.55)], ['d8c24a', '4f82a8', 'd8c24a'][(x + 12) % 3], 14, x, z)
-        k.box(x - 1, x + 1, y, y + .4, z - 1, z + 1, STONE, 'b')
-    for i in range(7):
-        x = -16 + i * 4.6
-        k.box(x, x + 1.5, y + .15, y + 1.5, 13, 13.8, 'd7dad7', '')
-        k.lathe([(.45, y + 1.52), (0, y + 1.53)], '59626a', 10, x + .75, 13.4)
-        k.box(x + .1, x + 1.4, y + .3, y + 1.35, 13.8, 13.82, '8a9296', 'nb')
+    """Green deck with two white barrel vaults, a ribbed green shed and small plant."""
+    for cx in (17.7, -1.9):
+        n, r, h, za, zb = 10, 6.9, 5.4, -14, 8.2
+        for i in range(n):
+            a, b = pi * i / n, pi * (i + 1) / n
+            p, q = (cx - r * cos(a), 9.5 + h * sin(a)), (cx - r * cos(b), 9.5 + h * sin(b))
+            o = (-cos((a + b) / 2), sin((a + b) / 2), 0)
+            for j in range(2):
+                z0, z1 = za + (zb - za) * j / 2, za + (zb - za) * (j + 1) / 2
+                k.face([(*p, z0), (*p, z1), (*q, z1), (*q, z0)], ['e6e5e0', 'dedfdc'][j % 2], o)
+            for z, s, c in ((zb, 1, 'aab4b2'), (za, -1, 'b9c0be')):
+                k.face([(p[0], 9.5, z), (q[0], 9.5, z), (*q, z), (*p, z)], c, (0, 0, s))
+        for z in (za, zb):
+            for i in range(n):
+                a, b = pi * i / n, pi * (i + 1) / n
+                k.beam((cx - r * cos(a), 9.5 + h * sin(a), z), (cx - r * cos(b), 9.5 + h * sin(b), z), .2, .2, 'c7ccca', ends=False)
+        k.box(cx - 1.6, cx + 1.6, 9.5, 12, zb, zb + .06, '5a6a6d', 'nb')
+    k.box(-26, -11.5, 9.5, 11.6, -8.5, 13, 'a9bfb0', 'b', top='6f9c80')
+    for i in range(14):
+        k.box(-25.6 + i * 1.02, -25.45 + i * 1.02, 11.6, 11.72, -8.5, 13, '5d8a6e', 'bns')
+    k.box(6, 9.6, 9.5, 12, -9, 0, '4f74b0', 'b', top='4a6eb2')
+    k.box(26, 28.5, 9.5, 11.2, -13, -4, '7c5a48', 'b')
+    k.box(-28, -23, 9.5, 12.6, -16, -11.5, 'cfd3d2', 'b', top='9fb8a6')
+    for i in range(6):
+        k.box(-9 + i * 5.6, -7.8 + i * 5.6, 9.5, 10.5, 13.4, 14.4, 'cdd2d2', 'b')
     for i in range(5):
-        x = -6 + i * 4
-        k.box(x, x + .5, y, y + .9, -9, -8.5, STEEL, 'b')
-        k.lathe([(.4, y + .9), (.45, y + 1.1), (.3, y + 1.35), (0, y + 1.45)], 'b4bcbf', 10, x + .25, -8.75)
-    k.box(-18, 16, y + .1, y + .4, -1.2, -.8, 'aab2b5', 'b')
+        k.box(-8 + i * 7, -6.8 + i * 7, 9.5, 10.5, -16.6, -15.6, 'cdd2d2', 'b')
 
 
 if __name__ == '__main__':
-    kit = Kit('Jungang Market', (.74, .58, .36), .8, 0, 13)
+    kit = Kit('Gangneung Jungang Market', (.95, .74, .46), .68, .03, 5)
     hall(kit)
-    entrance(kit)
-    arcade(kit)
+    gate(kit)
     roof(kit)
     kit.save('gangneung-jungang-market')

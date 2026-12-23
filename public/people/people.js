@@ -11,9 +11,10 @@ import { createHands } from './hands.js';
 import { createGround } from './ground.js';
 import { createLap, measureLap } from './lap.js';
 import { lengthen, lifting, resting } from './drape.js';
-import { INK, isSkirt, needsShorts, hemOf, shortsFrom, openBelow, covers, sunk, overShirt, tuckedIn } from './shorts.js';
+import { INK, isSkirt, needsShorts, hemOf, shortsFrom, openBelow, covers, sunk, overShirt, tuckedIn, underCoat } from './shorts.js';
 import { shapeBody, follow, normals, fitBones, bareSkin, bareCloth, shadeOf, conj, turn, mulQ, panelsOf } from './shape.js';
 
+const ARMS = body => body.bones.map(n => /Arm|Hand|Wrist|Thumb|Index|Middle|Ring|Pinky|Finger|Shoulder/.test(n)); // sleeves are no part of what hangs around the legs
 const hexLin = c => (typeof c === 'number' ? [c >> 16 & 255, c >> 8 & 255, c & 255].map(x => (x / 255 <= .04045 ? x / 255 / 12.92 : ((x / 255 + .055) / 1.055) ** 2.4)) : c);
 
 // pictures: the shared pictures of the game (pictures.js). image: a loader of one's own, for the worker and the tests
@@ -83,6 +84,7 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
     const worn = [], lapped = pieces.find(p => p.skirt && p.layer < 2 && Object.keys(p.poses || {}).length)?.poses;
     for (const [i, p] of pieces.entries()) {
       await rest(); const q = tucked(follow(p, moved), p, pieces.filter(o => o.a.tuck && o.layer > p.layer), v, bn, body.a), g = new THREE.BufferGeometry(), f = new Float32Array(p.a.fold);
+      if (isSkirt(p)) { const coats = pieces.filter(o => o.legs && o.skirt && o.layer > p.layer); if (coats.length) { const hips = list.find(b => b.name === 'Hips').bindP; underCoat(q, coats.map(o => ({ at: follow(o, moved), joints: o.a.joints })), ARMS(body), [hips[0], hips[2]], deep, body.a.joints); } } // a wide skirt stays inside a long coat
       g.setAttribute('position', attr(q, 3)); g.setAttribute('normal', attr(normals(q, p.a.lod0, p.a.weld), 3)); await rest(); g.setAttribute('uv', attr(p.a.uv, 2)); g.setAttribute('color', attr(f, 3)); g.setAttribute('skinIndex', attr(new Uint16Array(q.joints || p.a.joints), 4)); g.setAttribute('skinWeight', attr(q.weights || p.a.weights, 4, true));
       g.setIndex(Array.from(tuckedIn(bareCloth(p.a.lod0, p, covers(p, pieces)), p, pieces, body)));
       const poses = Object.keys(p.poses || {}); // the same piece draped on a seated person, as differences

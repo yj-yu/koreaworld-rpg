@@ -791,7 +791,7 @@
   "home": "집 {hd} ({ft})",
   "work": "일터 {wkd} (집에서 약 {km}km, {mode})",
   "hours": "일하는 시간 {w0}부터 {w1}",
-  "wage": "{ind} 업종 {wgu} 평균 월급 약 {wage}만원 (추정)",
+  "wage": "{ind} 업종 {wgu}, 한 달에 버는 돈 약 {wage}만원 (추정)",
   "done": "오늘 한 일: {done}",
   "now": "지금: {now}",
   "next": "다음 일정: {nx}",

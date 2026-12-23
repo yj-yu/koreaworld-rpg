@@ -1,7 +1,7 @@
 // Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createStreetGlow, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
+import { createStreetGlow, FRONT, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
 import { patchChunks } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -42,8 +42,8 @@ assert.deepEqual(list.map(s => [s.x, s.w]), [[3, 0], [0, 0], [9, 0], [1, 1]], 'o
   const [s] = glowSources([], [], [], 1, [], screenSpots(at, () => 19));
   assert.ok(s.w === 2 && s.k < 1, 'weaker than a street lamp, in its own colour');
 }
-assert.deepEqual(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1], [0, 0, 3, '', 0, 0, 1, 1, .5]]).map(s => +s.k.toFixed(2)), [.5, .21], 'a row can scale its light');
-assert.equal(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1, 1, 1, true]], .2)[0].k, .42, 'a list with its own hours is not dimmed again');
+assert.deepEqual(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1], [0, 0, 3, '', 0, 0, 1, 1, .5]]).map(s => +s.k.toFixed(2)), [+(FRONT * 1.2).toFixed(2), +(FRONT * .5).toFixed(2)], 'a row can scale its light');
+assert.equal(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1, 1, 1, true]], .2)[0].k, FRONT, 'a list with its own hours is not dimmed again');
 assert.notEqual(frontLight([[0, 0, 3, '', 0, 0, 1, 1, .5]]), frontLight([[0, 0, 3, '', 0, 0, 1, 1]]), 'other shops lit, other sum');
 { // Painted shops count where no sign on the same wall stands for them. A front still lights the kerb 4.5 m away.
   const sign = [0, 0, 3, '', 0, 0, 1, 1], at = (x, z, nz = 1) => [x, z, 3, '', 0, 0, nz, 1];

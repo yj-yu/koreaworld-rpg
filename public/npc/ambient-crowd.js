@@ -410,6 +410,11 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   // Next way at a chain end: on along a linked chain, across a marked crossing, a hop at a dead end, or into a doorway.
   // A pavement piece that leads back the way somebody came is only taken when there is no other (cosine of about 130 degrees).
   const BACK = -.64;
+  // Promenades smooth their own strides and do not tick the street hold timer.
+  // Don't leave a stale pause for a later street or draw a random delay for it.
+  function pauseBeforeTurn(i) {
+    if (!ch[i].strideGain) hold[i] = 1 + rand() * 1.5;
+  }
   // which way along a piece they come upon: on in their own direction, either way when it lies across
   const onward = (i, B, t) => { at(B, t, 0); const a = sin(yaw[i]) * P.tx + cos(yaw[i]) * P.tz; return abs(a) > .3 ? (a > 0 ? 1 : -1) : seed[i] >>> 3 & 1 ? 1 : -1; };
   function chooseNext(i, E) {
@@ -580,13 +585,13 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       const l = chooseNext(i, E);
       if (!l) {
         // Dead end: a doorway or a shop when nobody watches; in view, turn back (vanishing in front of the camera looks wrong).
-        if (rand() < .6 && !seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(c, d[i] * rr[i]); hold[i] = 1 + rand() * 1.5; stats.turned++; }
+        if (rand() < .6 && !seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(c, d[i] * rr[i]); pauseBeforeTurn(i); stats.turned++; }
       } else if (l[2]) {
         nx[i] = l; st[i] = WAIT; tm[i] = 0; cap[i] = 0; waitAt(i); gait[i] = 0;
       } else {
         at(c, s[i], sg[i]); const hx = P.tx * d[i], hz = P.tz * d[i]; enterChain(i, l[0], l[1], l[4], l[5]);
         // no other way than back: they stop and think first
-        at(ch[i], s[i], sg[i]); if ((P.tx * hx + P.tz * hz) * d[i] < BACK) { hold[i] = 1 + rand() * 1.5; stats.back = (stats.back || 0) + 1; }
+        at(ch[i], s[i], sg[i]); if ((P.tx * hx + P.tz * hz) * d[i] < BACK) { pauseBeforeTurn(i); stats.back = (stats.back || 0) + 1; }
       }
     }
     // events: a stop by the building side on a busy street, a doorway out of sight

@@ -14,15 +14,17 @@ export function decodeTerrainOverview(buf) {
 export const HLOD_MAGIC = 0x444f4c48; // 'HLOD'
 
 // 서울 옥상 대표색 팔레트 (sRGB 0..1, index 0 = v1 레거시 기본값)
+// 비율 근거: 항공사진에서 건물 바닥 모양마다 대표색을 눈금으로 나눈 추정(망원, 신림, 창신 약 1000채): 녹색 18 ~ 39%, 흰색과 밝은 회색 24 ~ 42%,
+// 회색 22 ~ 30%, 갈색 7 ~ 12%, 파랑과 빨강 각 0 ~ 4%. 강남 이면도로는 68채에 녹색 13%. 예전 표는 주택가 약 60%, 강남 36%가 녹색이었음.
 export const ROOF_PALETTE = [
   null,                    // 0: legacy default (v1 backward-compatible)
   [0.290, 0.471, 0.400],   // 1: #4a7866 서울 대표 녹색 우레탄 방수 (자외선에 바랜 톤)
-  [0.361, 0.529, 0.459],   // 2: #5c8775 풍화 녹색 우레탄 방수
+  [0.700, 0.705, 0.690],   // 2: #b2b4b0 밝은 회색, 흰색 방수 코팅 (항공사진 비율 대조, 색은 추정)
   [0.541, 0.553, 0.561],   // 3: #8a8d8f 노출 콘크리트 회색
   [0.651, 0.659, 0.667],   // 4: #a6a8aa 밝은 콘크리트 슬래브
   [0.361, 0.376, 0.400],   // 5: #5c6066 짙은 아스팔트,콘크리트 옥상
-  [0.549, 0.333, 0.259],   // 6: #8c5542 적갈색,테라코타 방수
-  [0.659, 0.600, 0.510],   // 7: #a89982 베이지,황토 자갈
+  [0.530, 0.390, 0.320],   // 6: #876352 바랜 적갈색 기와,방수 (추정)
+  [0.620, 0.585, 0.525],   // 7: #9e9586 베이지빛 시멘트,자갈 (추정)
   [0.196, 0.212, 0.235],   // 8: #32363c 한옥 먹기와
   [0.302, 0.376, 0.451],   // 9: #4d6073 청회색 징크,금속 지붕
   [0.604, 0.639, 0.678],   // 10: #9aa3ad 은회색 고층 설비 데크
@@ -234,6 +236,7 @@ export const COVER_COL = [
 //   지형 셰이더(streamer-shaders terrain)가 비를 읽어 2.5 m 칸, 5 m 깊이, 6 m 통로(16 m 주기) 흰 선을 그린다. 칸 배치는 추정.
 for (let k = 0; k < 16; k++) COVER_COL.push([0.13, 0.13, 0.13 * (1.001 + 0.02 * k / 15)]);
 COVER_COL.push([...COVER_COL[2]]); // 32 아파트 단지 잔디: 공원 잔디와 같은 색, 나무는 park-planting.js가 심어 PROFILE 밀도가 없다
+COVER_COL.push([0.15, 0.142, 0.122]); // 33 railway ballast between and beside tracks (scripts/paint-yards-seoul.mjs): dark with r / b = 1.23, terrain.1.glsl reads that ratio
 
 function valueNoise(x, z, cell, s) {
   const fx = x / cell, fz = z / cell, i = Math.floor(fx), j = Math.floor(fz);

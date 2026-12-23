@@ -86,9 +86,9 @@ assert.ok(villa.filter(a => a === 4).length >= 3, `villa palette has photo brick
 assert.ok(villa.some(a => a === 1), `villa palette has tile-eligible beige walls: ${villa}`);
 assert.ok(WALL[1].map(arch).every(a => a !== 4), 'apartment palette never turns to brick');
 const green = c => { const [r, g, b] = lin(c); return S(.012, .035, g - Math.max(r, b)); };
-assert.ok(green(ROOF_PALETTE[1]) > .9 && green(ROOF_PALETTE[2]) > .9, 'urethane green roofs get worn coating patches');
-for (const i of [3, 4, 5, 8, 10, 14]) assert.equal(green(ROOF_PALETTE[i]), 0, `grey/dark roof ${i} keeps plain luminance detail`);
-assert.ok(green(ROOF[1]) > .5 && green(ROOF[0]) === 0, 'legacy roof table: green coat vs grey');
+assert.ok(green(ROOF_PALETTE[1]) > .9, 'urethane green roofs get worn coating patches');
+for (const i of [2, 3, 4, 5, 8, 10, 14]) assert.equal(green(ROOF_PALETTE[i]), 0, `grey/dark roof ${i} keeps plain luminance detail`);
+assert.ok(green(ROOF[2]) > .5 && green(ROOF[1]) === 0 && green(ROOF[0]) === 0, 'low house roofs: green coat, pale coat and grey');
 
 // 7. Licence records
 const manifests = ['facade-villa-brick-polyhaven', 'facade-detail-atlas-polyhaven'].map(id => {

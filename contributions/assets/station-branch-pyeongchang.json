@@ -1,0 +1,19 @@
+{
+  "id": "station-branch-pyeongchang",
+  "kind": "landmark",
+  "name": "KTX Pyeongchang Station (평창역)",
+  "files": [
+    "models/heroes/station-branch-pyeongchang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.429743,
+    37.56239
+  ],
+  "notes": "Rebuilt from the satellite picture (World Imagery, server.arcgisonline.com): the bow shaped brown roof with its pale rim, the two wings with sagging roofs and pale end frames, the bus and taxi canopies and their link are traced from it, with the lean of the roofs taken into account. The stacked rock wall and the three storeys come from a news report of August 2017 (kwnews.co.kr). No photograph of the front could be opened, so the facade, the door positions, the terrace and all heights are estimates; the west wing is set high because the elevation model rises there. Platforms, tracks and the passage to them are drawn by the game."
+}

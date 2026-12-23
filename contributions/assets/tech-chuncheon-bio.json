@@ -1,0 +1,19 @@
+{
+  "id": "tech-chuncheon-bio",
+  "kind": "landmark",
+  "name": "Chuncheon Bioindustry Foundation (춘천 바이오산업진흥원)",
+  "files": [
+    "models/heroes/tech-chuncheon-bio.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.743662,
+    37.892322
+  ],
+  "notes": "Riverside campus on the river road, moved from an unrelated industrial plot. The address (Soyanggang-ro 32, Hupyeong-dong) and the campus of bio centres come from the foundation's public pages. The site is an inference from that address, from the mapped river road and from satellite imagery. Plan, roof colours and roof equipment follow satellite imagery and mapped regional footprints. Storeys, windows, entrances and the name lettering are estimates. No emblem is used."
+}

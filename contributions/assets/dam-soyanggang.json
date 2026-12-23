@@ -1,0 +1,19 @@
+{
+  "id": "dam-soyanggang",
+  "kind": "landmark",
+  "name": "Soyanggang Dam (소양강댐)",
+  "files": [
+    "models/heroes/dam-soyanggang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.81478,
+    37.945569
+  ],
+  "notes": "Original model by scripts/gen-dam-soyanggang.mjs. Height 123 m, crest length 530 m and the rock-fill type are from https://encykorea.aks.ac.kr/Article/E0030190 . The whole plan was laid out again on satellite imagery: slightly bent crest promenade, round plaza with its curved shelter on the right bank, zigzag service road over the brown rock face, five gate bays on a gentle curve at the left bank with the pale steel gallery, straight concrete chute, rock slope beside it and the power station at the toe with its green roofs. The road with hedges and the beige hall with a green roof also follow the Korea Tourism Organization photo https://tong.visitkorea.or.kr/cms/resource/57/1583557_image2_1.jpg . The octagonal pavilion of the earlier version was removed because nothing like it stands at the end of the crest. Terrain is Terrarium z14, so the shell and the chute ride just above the mapped ground. Estimates (est, approxDims): crest level EL 203 m, 1:2.1 slope, gate, hoist, hut, shelter and hall heights, fronts of the power station, switchyard. The monument on the plaza is left out."
+}

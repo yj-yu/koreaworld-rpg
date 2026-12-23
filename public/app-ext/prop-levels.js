@@ -216,9 +216,13 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
       const n = e.mesh.count;
       // Pages with one place per possible instance leave everybody else where they are.
       if (own && fixed) {
-        e.offset = place; place += e.mesh.instanceMatrix.count; e.drawn = true;
+        // Moved along the table, given a new list or grown: both its places and its colours have to be sent again. (A new list
+        // starts at version 0 like the old one, and colours that stayed behind painted rubbish bags with a shop board's tint.)
+        const { instanceMatrix: list, instanceColor: paint } = e.mesh;
+        if (e.count !== n || e.offset !== place || e.list !== list || e.paint !== paint) e.version = e.tint = -1;
+        Object.assign(e, { offset: place, count: n, list, paint, drawn: true });
+        place += list.count;
         if (n) { active.push(e); total += n; }
-        if (e.count !== n) { e.count = n; e.version = -1; }
         continue;
       }
       // Never split or cut a slot. One that does not fit stays on its usual mesh.

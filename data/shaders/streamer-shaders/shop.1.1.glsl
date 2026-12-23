@@ -1,5 +1,5 @@
 vec3 shFc=vec3(.042,.048,.058),shAccC=vec3(.68,.46,.16),shRoom=vec3(0.);
-float shLip=0.,shRef=0.,shLamp=0.,shFilm=0.;
+float shLip=0.,shRef=0.,shLamp=0.,shFilm=0.,shWell=0.;
 vec3 shStreet=vec3(0.);
 float shAcc=0.,shPan=0.,shFrm=0.,shLtP=0.,shLedOn=1.,shSv=.5,shLvN=0.,shOcc=1.,shG=0.,shF=0.,shK=0.,shTemp=.5;
 #ifdef USE_MAP
@@ -17,6 +17,9 @@ int k=shCl.y+int(round(vColor.r))+1;
 if(k>=0&&k<10)kind=(int(round(k<5?vColor.g:vColor.b))>>((k%5)*4))&15;
 }
 #endif
+// 15: a real shop whose trade has no picture. It keeps its own front, so no entrance is put there.
+int signed15=kind==15?1:0;
+if(signed15==1)kind=0;
 // Convenience stores (14) look like small supermarkets (3), but hardly ever close.
 bool allNight=kind==14;
 if(allNight){kind=3;shOcc=1.;}
@@ -26,6 +29,11 @@ if(allNight){kind=3;shOcc=1.;}
 float hR=fract(t45Sample(shCl.x,-23,37)+float(shCl.y)*.618034);
 // A lobby has no shop board: only a plain stone band above its glass.
 float lobby=kind==0&&hR>=.72?1.:0.;
+// Most of those bays are the way up to the other floors: a doorway with stairs in it (estimate). Same rule as stairOf
+// in public/props-ext/shop-frames.js. Low walls belong to one storey houses, which need no stairs.
+float tall=length(vec2(dFdx(vShL.y),dFdy(vShL.y)))/max(.000001,length(vec2(dU.y,dV.y)));
+float stair=lobby>.5&&hR>=.80&&tall>4.1&&signed15==0?1.:0.;
+if(signed15==1)lobby=0.;
 shTemp=h8;
 float bayW=clamp(vShN.y*500.,1.2,40.);
 float fwX=max(.001,fw.x*bayW),fwY=max(.001,fw.y*4.2),fwM=max(fwX,fwY);
@@ -85,15 +93,20 @@ float doorX=mix(bayW-1.275,.325,left);
 float door=step(doorX,px)*step(px,doorX+.95);
 float skirt=mix(.295,.026,door);
 shK=1.-S(skirt-.014,skirt+.014,y);
+// Stair bay: gd = distance from the edge on the side of the door, wellW and wellH = its opening, wallTo = end of the solid wall.
+float gd=mix(bayW-px,px,left),leaf=step(t45Sample(shCl.x,shCl.y,97),.45);
+float wellW=mix(1.3,.95,leaf),wellH=mix(2.42,2.12,leaf),wallTo=bayW<3.8?bayW+1.:2.4;
+if(stair>.5)hR=fract(hR+(left*2.-1.)*(uDir>0.?1.:-1.)*.618034);
 float post=shStrip(abs(px-doorX-.475)-.455,.020,fwX);
-float split=step(3.65,bayW)*shStrip(px-(bayW-1.05)*.5-left*1.05,.024,fwX);
+float split=(1.-stair)*step(3.65,bayW)*shStrip(px-(bayW-1.05)*.5-left*1.05,.024,fwX);
 float transom=shStrip(y-mix(2.355,2.09,door),.03,fwY);
 float frame=max(max(post,split),transom);
 float handle=shStrip(px-doorX-.132,.0135,fwX)*S(.74,.76,y)*(1.-S(1.42,1.44,y));
 float baseRail=shStrip(y-skirt-.024,.026,fwY);
 frame=max(max(frame,handle),baseRail);
+frame=max(frame,stair*shStrip(gd-wallTo-.024,.024,fwX));
 float inside=S(.203,.243,edge);
-shG=(1.-shF)*(1.-shK)*(1.-frame)*inside;
+shG=(1.-shF)*(1.-shK)*(1.-frame)*inside*(1.-stair*step(gd,wallTo));
 vec3 metal=mix(vec3(.046,.053,.058),vec3(.26,.25,.233),step(.61,h8));
 vec3 gc=metal*(.71+.37*S(.13,2.9,y));
 gc+=vec3(.31,.326,.34)*(handle*1.46+.37*(transom+baseRail)+.22*post);
@@ -123,10 +136,13 @@ shG=0.;shK=1.;
 }else if(shG>.001){
 vec2 slope=vec2(eyeX,eye.y)/max(.54,nz);
 float id=kind>0?float(kind-1):hR<.17?8.:hR<.29?0.:hR<.39?9.:hR<.45?2.:hR<.51?6.:hR<.55?4.:hR<.60?7.:hR<.65?10.:hR<.69?11.:hR<.72?5.:hR<.84?13.:14.;
-// Neighbours of the same trade take turns: tables, grill and counter for places to eat,
-// desk and sofas for clinics (estimate).
-if(kind==9){int turn=(shCl.y%3+3)%3;id=turn==0?8.:turn==1?1.:0.;}
-else if(kind==8&&(shCl.y&1)==1)id=13.;
+// A sign shows a room of its own trade, two by turns along the wall so that neighbours of one trade differ (estimate):
+// places to eat tables or grill, clinics and banks desk or sofas, offices desk or work tables.
+// 15, a trade without a picture, shows a bright front desk or waiting room and never the goods of another trade.
+int turn=shCl.y&1;
+if(kind==9)id=turn==1?1.:8.;
+else if(kind==8||signed15==1)id=turn==1?13.:7.;
+else if(kind==11)id=turn==1?10.:7.;
 float fade=1.-S(.055,.18,max(fw.x,fw.y));
 float gain=.69+.37*h1;
 vec3 room=mix(vec3(.145,.118,.087),vec3(.226,.207,.174),h8);
@@ -186,14 +202,14 @@ float recess=px-slope.x*.17;
 float jamb=S(.19,.52,min(recess,bayW-recess));
 float rim=S(.2,.55,edge)*S(.22,.57,y)*(1.-.48*S(2.09,3.09,y));
 float coat=shStrip(y-1.101,.045,fwY);
-float frost=id>12.5?step(.52,h1)*S(-fwY,fwY,1.56-y)*(1.-shStrip(y-1.47,.012,fwY))*(1.-shStrip(y-1.41,.006,fwY))*.62:0.;
+float frost=id>12.5&&signed15==0?step(.52,h1)*S(-fwY,fwY,1.56-y)*(1.-shStrip(y-1.47,.012,fwY))*(1.-shStrip(y-1.41,.006,fwY))*.62:0.;
 // Stuck to the inside of the big pane, clear of door and post: a coloured vinyl band along the bottom
 // and a row of A2 sheets, each a head line, a picture and small print too fine to read (estimate).
 float hV=t45Sample(shCl.x,shCl.y,43),near=1.-S(.05,.11,fwM);
 float gx=mix(px,bayW-px,left),pv=0.;
 vec3 pvC=vec3(0.);
 if(id<12.5&&near>.001){
-float big=S(-fwX,fwX,bayW-1.33-gx);
+float big=S(-fwX,fwX,bayW-mix(1.33,2.47,stair)-gx);
 vec3 ink=h8<.3?vec3(.25,.065,.05):h8<.56?vec3(.05,.10,.19):h8<.78?vec3(.055,.14,.095):vec3(.33,.215,.07);
 float hW=fract(hV*7.13);
 if(hW<.36){
@@ -284,6 +300,71 @@ if(shOcc>.5&&uNight>.24&&shF<1.){
 float sill=1.-S(.0,.13,abs(y-skirt-.014));
 shLip=(1.-shF)*inside*(1.-S(.034,.15,fwM))*
 (.064*sill+.095*baseRail+.114*handle+.047*post+.041*transom);
+}
+}
+if(stair>.5&&gd<wallTo&&shF<1.){
+// Common entrance of a shop building: the clad wall comes down to the ground around a doorway. Inside, one bright landing and
+// a straight flight going up, found by one ray against the steps, side walls and sloping ceiling. Sizes and colours are estimates.
+float bx=gd-.325-wellW-.41,by=y-1.67;
+vec3 wallC=surC*(1.-.16*(1.-S(.0,.5,y)));
+if(max(abs(bx)-.25,abs(by)-.35)<.0){
+// Floor board: numbers and strokes only, no tenant names.
+float dark=step(h5,.55);
+vec3 ink=mix(vec3(.045,.06,.09),vec3(.52,.52,.49),dark),sheet=mix(vec3(.55,.545,.52),vec3(.028,.036,.05),dark);
+float bxv=(left*2.-1.)*bx,ry=(by+.30)/.18,ri=floor(ry),n=ri+1.;
+vec2 q=vec2(bxv+.175,(fract(ry)-.5)*.18);
+float on=step(0.,ri)*step(ri,2.),up=step(0.,q.y),st=.009;
+float hz=S(-fwX,fwX,.026-abs(q.x))*max(shStrip(abs(q.y)-.043,st,fwY),shStrip(q.y,st,fwY))*step(1.5,n);
+float vx=n<2.5&&n>1.5&&up<.5?-1.:1.;
+float num=max(hz,shStrip(q.x-.02*vx,st,fwX)*S(-fwY,fwY,.05-abs(q.y)));
+float hw=t45Sample(shCl.x,shCl.y*4+int(ri),103);
+float cut=shStrip(q.y-.012,.026,fwY)*step(.08,q.x)*step(q.x,.24+.14*hw);
+cut*=mix(.6,step(.18,fract(q.x*21.))*(.65+.35*trH(floor(q*vec2(63.,95.)))),1.-S(.008,.025,fwX));
+wallC=mix(sheet,ink,on*max(num,cut*.9));
+wallC=mix(wallC,shAccC*.8,S(-fwY,fwY,by-.265));
+}
+gc=wallC;shK=1.;shG=0.;shLip=0.;shRef=0.;shFilm=0.;shStreet=vec3(0.);
+float hole=S(-fwX,fwX,min(gd-.325,.325+wellW-gd))*S(-fwY,fwY,min(y-.02,wellH-y));
+if(hole>.001){
+float run=max(.13,nz),s0=eyeX*(left*2.-1.)/run,s1=eye.y/run;
+float cw=wellW+.24,q0=gd-.205,y0=y-.02;
+float dWall=(s0>0.?q0:cw-q0)/max(abs(s0),.0001),dTop=99.,dStep=99.,tread=0.,nose=0.;
+if(s1>-.62){
+// The steps lie just under the line through their edges: find where the ray meets it, then the riser or tread there.
+float at=(y0+.29375)/(.625+s1),n=max(floor((at-.75)/.28),-1.)+1.,front=.75+n*.28;
+dStep=front;
+if(y0-front*s1<=n*.175){dStep=(y0-n*.175)/max(s1,.0001);tread=1.;nose=n>.5?1.-S(.055,.062+fwM,dStep-front+.28):0.;}
+}
+if(s1<0.){
+dTop=(2.62-y0)/-s1;
+if(dTop>1.1)dTop=s1<-.63?(1.9325-y0)/(-s1-.625):99.;
+}
+float d=min(min(dWall,dTop),min(dStep,3.83)),hx=q0-d*s0,hy=y0-d*s1;
+float rise=hy-max(0.,d-.75)*.625;
+vec3 paint=mix(vec3(.60,.58,.52),vec3(.54,.58,.55),step(.5,h3));
+vec3 dado=h1<.4?vec3(.24,.33,.29):h1<.7?vec3(.40,.35,.27):vec3(.36,.38,.40);
+vec3 c=mix(dado,paint,S(-.01-fwM,.01+fwM,rise-1.12))*(1.-.45*(1.-S(.08,.1+fwM,rise)));
+if(d==dWall){
+float rail=S(.55,.7,d)*shStrip(rise-.88,.021,fwM);
+c=mix(c*(1.-.35*S(.55,.7,d)*shStrip(rise-.82,.03,fwM)),vec3(.62,.64,.66),rail)*.86;
+}else if(d==dTop){
+c=paint*.72;
+c+=vec3(2.2)*S(-fwM,fwM,.055-abs(hx-cw*.5))*step(.35,d)*step(d,1.05);
+}else if(d==dStep){
+float speck=mix(.5,trH(floor(vec2(hx,d+hy)*75.)+37.),1.-S(.006,.02,fwM));
+c=vec3(.40,.39,.365)*(.86+.28*speck)*mix(.62,1.,tread);
+c=mix(c,vec3(.13,.11,.075),nose*.85);
+c*=.72+.28*S(.0,.16,min(hx,cw-hx));
+}
+c*=.42+.58*(1.-S(1.,3.9,d))+.22*(1.-uNight)*(1.-S(.0,1.1,d));
+c=mix(vec3(.27,.265,.25),c,1.-S(.05,.16,fwM));
+vec3 inC=c*mix(.42,.09,uNight)+leaf*uSkyTint*(.03+.42*fresnel)*(1.-.8*uNight);
+// Dark steel around an open doorway. A glass door brings its own frame.
+float rim=1.-S(.045-fwX,.045+fwX,min(min(gd-.325,.325+wellW-gd),wellH-y));
+inC=mix(inC,vec3(.07,.075,.08),rim*(1.-leaf));
+gc=mix(gc,inC,hole);
+shRoom=c*(1.-rim*(1.-leaf));shG=hole;shK=1.-hole;shWell=1.-leaf;
+shOcc=1.;shTemp=.9;shLamp=.1;
 }
 }
 diffuseColor.rgb=mix(gc,shFc,shF);

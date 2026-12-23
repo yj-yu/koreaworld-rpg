@@ -1,4 +1,4 @@
-"""Sokcho Eye Ferris wheel, and the small mesh kit shared by the other Sokcho and Goseong sites.
+"""Sokcho Eye Ferris wheel with its finned terminal and the beach stage roof, and the small mesh kit shared by the other Sokcho and Goseong sites.
 
 python3 scripts/blender/gen_hero_sokcho_eye_wheel.py
 Metres, +Y up, +Z front. Evidence and estimates: contributions/assets/sokcho-eye-wheel.json
@@ -286,225 +286,230 @@ class Kit:
 
 
 WHITE, GREY, STEEL, DARK = 'eef1f2', 'b9c2c7', '8c979d', '39444b'
-HUB, RIM, HALF = 36.2, 27.8, 1.55
-
-
-def ring(k, color, r, z, radius, n=72, sides=4):
-    pts, faces = [], []
-    for i in range(n):
-        a = tau*i/n
-        for j in range(sides):
-            b = tau*(j+.5)/sides
-            q = r+radius*cos(b)
-            pts.append((q*sin(a), HUB+q*cos(a), z+radius*sin(b)))
-    for i in range(n):
-        for j in range(sides):
-            a, b = i*sides+j, i*sides+(j+1) % sides
-            c, d = ((i+1) % n)*sides+(j+1) % sides, ((i+1) % n)*sides+j
-            faces.append((a, b, c, d))
-    k.mesh(color, pts, faces, smooth=True)
+HUB, RIM, HALF = 36.0, 26.6, 1.25
+TURN = .588  # the wheel plane runs ENE, read from the satellite picture
 
 
 def polar(r, a, z):
     return (r*sin(a), HUB+r*cos(a), z)
 
 
+def ring(k, color, r, z, radius, n=48, sides=3):
+    pts = [polar(r+radius*cos(tau*(j+.5)/sides), tau*i/n, z+radius*sin(tau*(j+.5)/sides))
+           for i in range(n) for j in range(sides)]
+    faces = [(i*sides+j, i*sides+(j+1) % sides, ((i+1) % n)*sides+(j+1) % sides, ((i+1) % n)*sides+j)
+             for i in range(n) for j in range(sides)]
+    k.mesh(color, pts, faces, smooth=True)
+
+
+def bar(k, color, p, q, w):
+    """Three sided bar for the many thin members."""
+    k.tube(color, [p, q], w*.62, 3, smooth=False)
+
+
 def wheel(k):
-    # Two chord rings on each face, tied into a box truss.
+    # Two outer chords and one inner chord, laced into a triangular open truss.
     for z in (-HALF, HALF):
-        ring(k, WHITE, RIM, z, .17)
-        ring(k, WHITE, RIM-1.75, z*.86, .12, sides=3)
-    for i in range(72):
-        a, b = tau*i/72, tau*(i+1)/72
+        ring(k, WHITE, RIM, z, .20)
+    ring(k, WHITE, RIM-2.2, 0, .20)
+    for i in range(48):
+        a, b = tau*i/48, tau*(i+1)/48
         for s in (-1, 1):
-            p, q = (RIM, RIM-1.75) if i % 2 else (RIM-1.75, RIM)
-            k.beam(GREY, polar(p, a, s*HALF*(1 if p == RIM else .86)),
-                   polar(q, b, s*HALF*(1 if q == RIM else .86)), .10)
-        if i % 2 == 0:
-            k.beam(WHITE, polar(RIM, a, -HALF), polar(RIM, a, HALF), .14)
-            k.beam(GREY, polar(RIM-1.75, a, -HALF*.86), polar(RIM-1.75, a, HALF*.86), .09)
-            k.beam(GREY, polar(RIM, a, -HALF), polar(RIM, a+tau/36, HALF), .07)
-    # Tension spokes: crossed pairs from both hub flanges to the inner ring.
-    for i in range(36):
-        a = tau*i/36
+            p, q = (RIM, RIM-2.2) if i % 2 else (RIM-2.2, RIM)
+            bar(k, WHITE, polar(p, a, s*HALF*(p == RIM)), polar(q, b, s*HALF*(q == RIM)), .13)
+        if i % 2:
+            bar(k, WHITE, polar(RIM, a, -HALF), polar(RIM, a, HALF), .14)
+    # Tension spokes from both hub flanges to the inner chord.
+    for i in range(32):
+        a = tau*i/32
+        s = 1 if i % 2 else -1
+        for lean in (-.05, .05):
+            bar(k, 'c9d0d3', polar(1.3, a+lean*4, s*1.9), polar(RIM-2.3, a+lean*.6, 0), .07)
+    for i in range(16):  # light strips on the spokes and round the rim
+        a = tau*i/16
         for s in (-1, 1):
-            lean = .10*(1 if (i+s) % 2 else -1)
-            k.tube(STEEL, [polar(1.45, a+lean*4, s*2.05), polar(RIM-1.8, a, s*HALF*.86)], .035, 3)
-    # Light strips on every third spoke and round both rims.
-    for i in range(0, 36, 3):
-        a = tau*i/36
+            k.quad(('8fd8ff', 'ffffff')[i % 2], *[polar(r, a+e/r, s*(1.7-r*.05)) for r, e in
+                   ((6, -.07), (23, -.07), (23, .07), (6, .07))], mat='glow')
+    for i in range(48):
+        a, b = tau*(i+.12)/48, tau*(i+.88)/48
         for s in (-1, 1):
-            for t, color in ((4, '8fd8ff'), (12, 'bfe9ff'), (20, 'f7fbff')):
-                k.quad(color, *[polar(r, a+e/r, s*(2.12-r*.022)) for r, e in
-                                ((t, -.06), (t+5.6, -.06), (t+5.6, .06), (t, .06))], mat='glow')
-    for i in range(72):
-        a, b = tau*(i+.12)/72, tau*(i+.88)/72
-        for s in (-1, 1):
-            z = s*(HALF+.19)
-            k.quad(('9adfff', 'd8f3ff', 'ffffff')[i % 3], polar(RIM-.11, a, z), polar(RIM-.11, b, z),
-                   polar(RIM+.11, b, z), polar(RIM+.11, a, z), mat='glow')
-    # Hub drum, flanges and bearing housings.
-    for z0, z1, r, color in ((-2.5, 2.5, .95, GREY), (-2.2, -1.95, 1.7, WHITE), (1.95, 2.2, 1.7, WHITE),
-                             (-4.4, -3.1, 1.15, STEEL), (3.1, 4.4, 1.15, STEEL), (-4.6, 4.6, .55, DARK)):
-        k.tube(color, [(0, HUB, z0), (0, HUB, z1)], r, 18, caps=True, smooth=False)
+            z = s*(HALF+.24)
+            k.quad(('9adfff', 'd8f3ff', 'ffffff')[i % 3], polar(RIM-.12, a, z), polar(RIM-.12, b, z),
+                   polar(RIM+.12, b, z), polar(RIM+.12, a, z), mat='glow')
+    for z0, z1, r, color in ((-2.2, 2.2, .9, WHITE), (-2.05, -1.8, 1.6, WHITE), (1.8, 2.05, 1.6, WHITE),
+                             (-4.1, -2.9, 1.1, GREY), (2.9, 4.1, 1.1, GREY)):
+        k.tube(color, [(0, HUB, z0), (0, HUB, z1)], r, 12, caps=True, smooth=False)
 
 
 def gondola(k, i):
+    """Round cabin hung outside the rim: coloured shell, dark glass all round."""
     a = tau*(i+.5)/36
-    x, y, _ = polar(RIM+.95, a, 0)
-    k.at(x, y-1.75, 0)
-    # The axle stays through the rim while the cabin hangs level beneath it.
-    k.beam(STEEL, (0, 1.75, -HALF-.1), (0, 1.75, HALF+.1), .16)
-    for s in (-1, 1):
-        k.beam(STEEL, (0, 1.75, s*1.05), (-x+RIM*sin(a), HUB+RIM*cos(a)-(y-1.75), s*HALF), .12)
-        k.beam(WHITE, (0, 1.75, s*.92), (0, .95, s*.92), .10)
-    w, d = .80, .88
-    # Rounded cabin: solid tub, tinted band, white lid. Corners are cut.
-    def loop(q, h):
-        c = .28*q
-        return [(-w*q+c, h, d*q), (w*q-c, h, d*q), (w*q, h, d*q-c), (w*q, h, -d*q+c),
-                (w*q-c, h, -d*q), (-w*q+c, h, -d*q), (-w*q, h, -d*q+c), (-w*q, h, d*q-c)]
-    tub = ('2b78b8', 'f2f4f4', 'e3ebef')[i % 3]
-    levels = [(.70, -1.08, tub, .7), (.98, -.82, tub, .9), (1.0, -.25, tub, 1),
-              (1.0, .62, '2d4654', 1.3), (.96, .80, WHITE, 1), (.66, 1.0, WHITE, 1.05)]
-    for (q, h, _, m), (r, g, color, t) in zip(levels, levels[1:]):
-        pts = loop(q, h)+loop(r, g)
-        glass = color == '2d4654'
-        k.mesh(color, pts, [(j, (j+1) % 8, 8+(j+1) % 8, 8+j) for j in range(8)],
-               shade=[.65 if glass else m]*8+[1.5 if glass else t]*8)
-    k.mesh(WHITE, loop(.66, 1.0), [tuple(range(8))])
-    k.mesh(DARK, loop(.70, -1.08), [tuple(reversed(range(8)))])
-    for p, q in zip(loop(1.012, -.27), loop(1.012, .64)):  # Slim corner posts
-        out = Vector((p[0], 0, p[2])).normalized()
-        side = Vector((out.z, 0, -out.x))*.045
-        k.quad(WHITE, Vector(p)-side+out*.01, Vector(p)+side+out*.01, Vector(q)+side+out*.01, Vector(q)-side+out*.01)
-    for s in (-1, 1):  # Door split and grab bar
-        k.box(WHITE, 0, -.8, s*d*1.005, .05, 1.42, .03, skip='btlr'+('k' if s > 0 else 'f'))
-        k.box(STEEL, 0, -.2, s*d*1.03, 1.0, .05, .05, skip='blr'+('k' if s > 0 else 'f'))
-    for s in (-1, 1):  # Cabin light seen through the upper glass
-        k.quad('fff0c8', (-.55, .42, s*(d+.012)), (.55, .42, s*(d+.012)), (.55, .56, s*(d+.012)),
-               (-.55, .56, s*(d+.012)), mat='glow')
+    x, y, _ = polar(RIM+1.75, a, 0)
+    k.at(x, y, 0)
+    shell = 'b5273a' if i % 2 else '1d3f86'
+    bar(k, GREY, (0, 0, -1.15), (polar(RIM, a, 0)[0]-x, polar(RIM, a, 0)[1]-y, -HALF), .2)
+    bar(k, GREY, (0, 0, 1.15), (polar(RIM, a, 0)[0]-x, polar(RIM, a, 0)[1]-y, HALF), .2)
+    levels = [(.42, -1.12, shell, .7), (.98, -.62, shell, 1), (1.12, -.12, '1e2a33', .8), (.98, .55, '1e2a33', 1.9),
+              (.45, 1.05, shell, 1.15)]
+    n = 8
+    for (r, h, c, m), (g, t, _, _) in zip(levels, levels[1:]):
+        pts = [(q*sin(tau*(j+.5)/n), v, q*cos(tau*(j+.5)/n)) for q, v in ((r, h), (g, t)) for j in range(n)]
+        k.mesh(c, pts, [(j, (j+1) % n, n+(j+1) % n, n+j) for j in range(n)], smooth=True,
+               shade=[m]*n+[m*1.25]*n)
+    k.mesh(shell, [(.45*sin(tau*(j+.5)/n), 1.05, .45*cos(tau*(j+.5)/n)) for j in range(n)], [tuple(range(n))])
+    if i % 2:
+        k.quad('bfe6ff', *[(u, v, 1.13-abs(v)*.12) for u, v in ((-.3, .05), (.3, .05), (.3, .2), (-.3, .2))], mat='glow')
     k.at()
 
 
 def legs(k):
-    # Each side: a splayed A frame of tapered tubes with a rear raking strut.
+    """Two laced trestles, each of two raking tubes that meet at the axle."""
     for s in (-1, 1):
-        head = (0, HUB, s*3.8)
-        feet = [(-12.6, 5.3, s*8.2), (12.6, 5.3, s*8.2)]
-        for f in feet:
-            sx = 1 if f[0] > 0 else -1
-            mid = tuple((a+b)/2 for a, b in zip(head, f))
-            k.tube(WHITE, [f, mid, (sx*.5, HUB, s*3.8)], [.62, .60, .46], 12)
-            k.tube(GREY, [(f[0], 4.4, f[2]), (f[0], 5.55, f[2])], .95, 12, caps=True)
-            # Inner companion tube with ladder ties, seen clearly in side views.
-            g = (f[0]*.62, 5.3, s*6.1)
-            k.tube(WHITE, [g, (sx*.35, HUB-2.2, s*3.4)], .30, 8)
-            for t in (.12, .30, .48, .66, .82):
-                p = [a+(b-a)*t for a, b in zip(f, head)]
-                q = [a+(b-a)*t for a, b in zip(g, (sx*.35, HUB-2.2, s*3.4))]
-                k.tube(GREY, [p, q], .13, 5)
-        for t in (.34, .62):
-            p = [a+(b-a)*t for a, b in zip(feet[0], head)]
-            k.tube(WHITE, [p, (-p[0], p[1], p[2])], .26, 8)
-        # Maintenance ladder and cage up the east leg.
-        for off in (-.24, .24):
-            k.beam(STEEL, (12.5+off, 5.6, s*8.9), (.9+off, HUB-.4, s*4.6), .05)
-        for i in range(36):
-            t = (i+.5)/36
-            x, y, z = 12.5-11.6*t, 5.6+(HUB-6)*t, s*(8.9-4.3*t)
-            k.beam(STEEL, (x-.24, y, z), (x+.24, y, z), .035)
-        k.box(GREY, 0, HUB-1.45, s*5.0, 3.0, .12, 1.3)
-        k.rail(WHITE, [(-1.5, HUB-1.33, s*4.5), (-1.5, HUB-1.33, s*5.6), (1.5, HUB-1.33, s*5.6),
-                       (1.5, HUB-1.33, s*4.5)], post=1.1)
-        k.box('9adfff', 0, HUB-.8, s*4.68, .9, 1.6, .06, mat='glow')
+        head = Vector((0, HUB-.6, s*3.5))
+        for sx in (-1, 1):
+            outer, inner = Vector((sx*10.5, .3, s*8.6)), Vector((sx*5.0, .3, s*6.4))
+            k.tube(WHITE, [outer, outer.lerp(head, .5), head], [.55, .5, .42], 8)
+            k.tube(WHITE, [inner, head], .34, 6)
+            for i in range(7):
+                t, u = .06+i*.125, .06+(i+1)*.125
+                bar(k, WHITE, outer.lerp(head, t), inner.lerp(head, u), .2)
+                bar(k, WHITE, inner.lerp(head, t), outer.lerp(head, t), .2)
+            k.lathe('a9aeb0', outer.x, outer.z, [(1.1, -1), (1.1, .55), (.8, .55), (.8, .8)], 8, smooth=False)
+        for t in (.22, .48):
+            p = Vector((5.0, .3, s*6.4)).lerp(head, t)
+            bar(k, WHITE, p, (-p.x, p.y, p.z), .3)
+        k.box(GREY, 0, HUB-1.7, s*4.6, 2.6, .12, 1.2)
+        k.rail(WHITE, [(-1.3, HUB-1.58, s*5.15), (1.3, HUB-1.58, s*5.15)], post=1.3, bars=1)
 
 
-def station(k):
-    # Two-storey boarding hall. The wheel turns through the slot in its deck.
-    k.box('8d8f8c', 0, -4, 0, 35, 4.35, 21, vary=.04)
-    k.box('c3c3bc', 0, .35, 0, 34.2, .10, 20.2)
-    for x in range(-16, 17, 2):  # paving joints
-        k.box('a3a49e', x, .45, 9.2, .05, .006, 1.7, skip='b')
-    hall = 3.45
-    k.box('e6e9e9', 0, .45, 0, 29, hall, 15.4)
-    k.box('f4f6f6', 0, .45+hall, 0, 31.4, .55, 18.2)
-    k.box('39444b', 0, .30+hall, 0, 30.6, .16, 17.4)
-    deck = 4.45
-    k.box('9a8f80', 0, deck, 0, 30.8, .06, 17.6)
-    # Timber boards on both sides of the wheel pit.
-    for i in range(18):
-        for s in (-1, 1):
-            k.box('8f7f6b', 0, deck+.06, s*(3.0+i*.32), 27.5, .035, .30, skip='bklr', vary=.14)
-    k.box('2a3034', 0, deck+.065, 0, 26, .02, 4.6)
+def boarding(k):
+    """Raised loading deck under the lowest cabins, with its shelter and queue rails."""
+    k.box('b9b7ae', 0, -4, 0, 25, 4.35, 19, skip='b')
+    k.box('8d8577', 0, .35, 0, 11, 1.3, 7.4, skip='b')
+    for i in range(9):
+        k.quad('9c9180', *[(x, 1.67, -3.6+i*.8+z) for x, z in ((-5.4, 0), (-5.4, .72), (5.4, .72), (5.4, 0))], vary=.12)
     for s in (-1, 1):
-        k.rail(WHITE, [(-13, deck+.08, s*2.55), (-4.2, deck+.08, s*2.55)], infill=2)
-        k.rail(WHITE, [(4.2, deck+.08, s*2.55), (13, deck+.08, s*2.55)], infill=2)
-        # Boarding canopy over the loading platform.
-        k.box('f7f8f8', 0, deck+3.05, s*4.5, 9.6, .22, 3.4)
-        k.box('2b78b8', 0, deck+3.0, s*6.22, 9.7, .34, .08)
-        for x in (-4.4, 4.4):
-            k.box(WHITE, x, deck, s*5.8, .18, 3.05, .18)
-            k.box(WHITE, x, deck, s*3.2, .18, 3.05, .18)
-        k.box('ffe9b8', 0, deck+3.0, s*4.5, 8.2, .04, .25, mat='glow')
-        for x in (-2.6, -1.3, 1.3, 2.6):  # queue barriers
-            k.rail(STEEL, [(x, deck+.08, s*3.6), (x, deck+.08, s*5.6)], h=1, post=1, bars=1)
-    edge = [(-15.2, 8.6), (15.2, 8.6), (15.2, -8.6), (-15.2, -8.6), (-15.2, 8.6)]
-    k.rail(WHITE, [(-15.2, deck+.05, 8.6), (9.3, deck+.05, 8.6)], infill=2)
-    k.rail(WHITE, [(13.2, deck+.05, 8.6), (15.2, deck+.05, 8.6)], infill=3)
-    for p, q in zip(edge[1:], edge[2:]):
-        k.rail(WHITE, [(p[0], deck+.05, p[1]), (q[0], deck+.05, q[1])], infill=2)
-    # Ticket hall front: glazed bays, doors, counter windows and a plain name sign.
-    for s, yaw in ((1, 0), (-1, pi)):
-        for i in range(9):
-            x = (-12.6+i*3.15)
-            door = s == 1 and i in (3, 5)
-            ticket = s == 1 and i in (0, 1)
-            if ticket:
-                k.box('2b78b8', x, .45, s*7.72, 2.8, 1.0, .10)
-                k.window(x, 1.5, s*7.72, 2.5, 1.35, yaw, lit='ffdca0', bars=(1, 0))
-                k.box('d9dcdc', x, 1.42, s*7.98, 2.6, .07, .50)
-            else:
-                k.window(x, .55 if door else .9, s*7.72, 2.7, 2.65 if door else 2.3, yaw,
-                         lit='ffdca0' if i % 2 else None, bars=(1 if door else 2, 1))
-            if door:
-                for u in (-.14, .14):
-                    k.box(STEEL, x+u, 1.2, s*7.90, .04, 1.0, .06)
-        for i in range(10):
-            k.box('ccd3d6', -14.17+i*3.15, .45, s*7.80, .34, hall, .22, skip='kbt')
-    for s in (-1, 1):
-        for i in range(4):
-            k.window(s*14.51, .9, -5.4+i*3.6, 2.8, 2.3, s*pi/2, lit='ffdca0' if i == 1 else None, bars=(2, 1))
-    k.box('1e5f96', -1.5, 3.97, 9.12, 9.6, .46, .06)
-    k.text('ffffff', '속초아이', -4.0, 4.02, 9.16, .36, mat='glow')
-    k.text('ffffff', '매표소', 1.6, 4.02, 9.16, .36, mat='glow')
-    # Open stair from the promenade up to the deck, on the front right.
-    n = 24
+        k.rail(WHITE, [(-5.4, 1.66, s*3.6), (5.4, 1.66, s*3.6)], post=1.8)
+    for i in range(6):
+        k.box('c9c8c0', 5.65+i*.32, .3, 0, .33, 1.2-i*.2, 3.4, skip='bl')
+    for x in (-4.2, 4.2):
+        k.box(WHITE, x, 1.65, -3.1, .16, 2.9, .16)
+    k.box('f4f6f6', 0, 4.5, -3.0, 9.6, .18, 1.6)
+
+
+def solid_turn(k, first, turn):
+    """Turn everything made since the marks in first."""
+    c, s = cos(turn), sin(turn)
+    for mat, n in first.items():
+        v = k.parts[mat][0]
+        for i in range(n, len(v)):
+            x, y, z = v[i]
+            v[i] = (x*c+z*s, y, -x*s+z*c)
+
+
+# Terminal roof corners relative to the wheel foot, moved from the roof to the ground.
+NW, SW, SE, NE = (-47.9, 20.), (-47.3, 38.5), (5.6, 30.9), (2.8, 13.4)
+TOP = 13.6
+
+
+def terminal(k):
+    """Glass hall wrapped in white upright fins that fold over a creased roof."""
+    k.prism('b5b2a8', [(-50, 18), (-50, 42), (8, 34), (6, 11)], -4, .3)
+    def at(u, v):  # u west to east, v north to south, both 0..1
+        a = [NW[i]+(NE[i]-NW[i])*u for i in (0, 1)]
+        b = [SW[i]+(SE[i]-SW[i])*u for i in (0, 1)]
+        return a[0]+(b[0]-a[0])*v, a[1]+(b[1]-a[1])*v
+
+    def crest(u):  # the ridge wanders from the south edge to the north edge
+        return .78-.50*u
+
+    def eave(u, side):  # zigzag upper line of the long fronts
+        return TOP-1.6+1.2*sin(u*7+side*1.7)
+    n = 22
+    inset = .035
+    for side, v in ((0, inset), (1, 1-inset)):
+        for i in range(n):
+            p, q = at(i/n, v), at((i+1)/n, v)
+            y0, y1 = eave(i/n, side), eave((i+1)/n, side)
+            # Dark glass front with floor lines; the west part of the plaza front is a wall screen.
+            for j, (f0, f1) in enumerate(((.3, 4.0), (4.3, 7.4), (7.7, None))):
+                screen = side == 1 and 1 <= i < 8 and j
+                tint = ('2f8ac4', 'e9b63c', 'd6486c', '46a86b', '6a59b8', 'e8772f', '37b3bd')[(i+3*j) % 7]
+                t0, t1 = f1 or y0, f1 or y1
+                lit = not screen and (i*5+j*3+side) % 6 == 0
+                k.mesh(tint if screen else 'ffe2ae' if lit else '3a4a54',
+                       [(p[0], f0, p[1]), (q[0], f0, q[1]), (q[0], t1, q[1]), (p[0], t0, p[1])], [(0, 1, 2, 3)],
+                       mat='glow' if screen or lit else 'matte', vary=.1, shade=[.75, .75, 1.2, 1.2])
+            for f in (4.0, 7.4):
+                k.quad('cfd4d4', (p[0], f, p[1]), (q[0], f, q[1]), (q[0], f+.3, q[1]), (p[0], f+.3, p[1]))
+    for v0, v1, u in ((0, 1, 0), (0, 1, 1)):
+        for i in range(6):
+            a, b = at(u, inset+(1-2*inset)*i/6), at(u, inset+(1-2*inset)*(i+1)/6)
+            ha, hb = (eave(u, 0)+(eave(u, 1)-eave(u, 0))*t/6 for t in (i, i+1))
+            k.mesh('52646e' if u else 'c4c5c0', [(a[0], .3, a[1]), (b[0], .3, b[1]), (b[0], hb, b[1]), (a[0], ha, a[1])],
+                   [(0, 1, 2, 3)], vary=.08, shade=[.75, .75, 1.15, 1.15])
+            bar(k, WHITE, (a[0], .3, a[1]), (a[0], ha, a[1]), .2)
+        for f in (4.1, 7.6, 10.6):
+            a, b = at(u, inset), at(u, 1-inset)
+            k.beam(WHITE, (a[0], f, a[1]), (b[0], f, b[1]), .18, .3)
+    # Creased roof in two planes, then one frame per bay: post, rafter, rafter, post.
     for i in range(n):
-        h = .45+(i+1)*(deck-.45)/n
-        k.box('b7b9b4', 11.25, h-.17, 8.75+(n-1-i)*.29, 3.6, .17, .31, skip='k', vary=.05)
-    top, bottom = (deck+.05, 8.6), (.45, 8.75+n*.29)
-    for x in (9.4, 13.1):
-        k.beam(WHITE, (x, top[0]-.35, top[1]), (x, bottom[0]-.2, bottom[1]), .14, .45)
-        k.rail(WHITE, [(x, top[0], top[1]), (x, bottom[0], bottom[1])], post=1.5, bars=2)
-    # Landing slab under the stair foot joins the plaza.
-    k.box('8d8f8c', 11.25, -4, 13.5, 5.2, 4.40, 6.4, skip='b')
-    # Seaside fittings: benches, bollard lights and planters by the entrance.
-    for x in (-15.6, -10.2, -5.0, 0.4, 5.6):
-        k.box('9b6f45', x, .85, 9.75, 1.7, .07, .45, vary=.1)
-        for u in (-.65, .65):
-            k.box(DARK, x+u, .45, 9.75, .08, .40, .4)
-        k.box(DARK, x+1.7, .45, 9.9, .14, .75, .14)
-        k.box('fff0c8', x+1.7, 1.2, 9.9, .15, .14, .15, mat='glow')
+        u, w = i/n, (i+1)/n
+        a, b, c, d, e, f = at(u, inset), at(w, inset), at(u, crest(u)), at(w, crest(w)), at(u, 1-inset), at(w, 1-inset)
+        lift = lambda p, y: (p[0], y, p[1])
+        k.quad('b9c0c2', lift(a, eave(u, 0)), lift(c, TOP+.9), lift(d, TOP+.9), lift(b, eave(w, 0)), vary=.05)
+        k.quad('8f999d', lift(c, TOP+.9), lift(e, eave(u, 1)), lift(f, eave(w, 1)), lift(d, TOP+.9), vary=.05)
+    for i in range(n+1):
+        u = i/n
+        a, c, e = at(u, 0), at(u, crest(u)), at(u, 1)
+        y0, y1 = eave(u, 0)+.25, eave(u, 1)+.25
+        path = [(a[0], .3, a[1]), (a[0], y0, a[1]), (c[0], TOP+1.2, c[1]), (e[0], y1, e[1]), (e[0], .3, e[1])]
+        for p, q in zip(path, path[1:]):
+            k.beam(WHITE, p, q, .28, .55, up=(0, 1, 0) if abs(p[1]-q[1]) < 5 else (0, 0, 1))
+    # Entrance shelter on the plaza side and the plain name over it.
+    x, z = at(.62, 1)
+    k.at(x, 0, z, .14)
+    k.box('f4f6f6', 0, 3.7, 1.3, 9, .3, 2.8)
+    for u in (-4.2, 4.2):
+        k.box(WHITE, u, .2, 2.5, .2, 3.5, .2)
+    k.box('1e5f96', 0, 4.0, 2.62, 6.4, .95, .12)
+    k.text('ffffff', '속초아이', 0, 4.12, 2.70, .7, mat='glow')
+    k.at()
+
+
+def stage(k):
+    """White tension roof of the beach stage just north of the wheel."""
+    k.at(14.5, -.6, -34, .5)
+    k.lathe('4a4e50', 0, 0, [(7.8, -2.5), (7.8, .9)], 14, smooth=False)
+    n, rings = 16, [(11.4, 0), (8.2, .33), (4.6, .66), (1.1, 1)]
+    pts = []
+    for r, t in rings:
+        for j in range(n):
+            a = tau*j/n
+            edge = 3.6+1.7*abs(sin(a*2))**2 if t == 0 else 0
+            y = edge if t == 0 else 4.9+4.0*t*t
+            q = r*(1+.12*cos(4*a)*(1-t))
+            pts.append((q*sin(a), y, q*cos(a)))
+    k.mesh('f5f6f4', pts, [(i*n+j, i*n+(j+1) % n, (i+1)*n+(j+1) % n, (i+1)*n+j) for i in range(3) for j in range(n)],
+           smooth=True, shade=[(.82, .95, 1, 1)[i//n] for i in range(len(pts))])
+    k.mesh('f5f6f4', pts[-n:], [tuple(range(n))])
+    for j in range(8):
+        a = tau*j/8
+        q = 11.4*(1+.12*cos(4*a))
+        bar(k, GREY, (q*sin(a), -2, q*cos(a)), (q*sin(a), 3.6+1.7*abs(sin(a*2))**2, q*cos(a)), .3)
+    k.at()
 
 
 if __name__ == '__main__':
     k = Kit(65)
+    marks = {m: len(k.parts[m][0]) for m in k.parts}
     wheel(k)
     for i in range(36):
         gondola(k, i)
     legs(k)
-    station(k)
-    # Shade below the deck canopy and at the foot of the walls.
-    k.darken(lambda x, y, z: .62 if 3.4 < y < 3.92 and abs(z) < 9 else .8 if y < .5 else 1)
+    boarding(k)
+    solid_turn(k, marks, TURN)
+    terminal(k)
+    stage(k)
+    k.darken(lambda x, y, z: .85 if y < .6 else 1)
     k.export('sokcho-eye-wheel', rough=.5)

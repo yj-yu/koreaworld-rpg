@@ -1,7 +1,7 @@
-"""Dojjaebigol Sky Valley skywalk, slide tower and cable cycles. python3 scripts/blender/gen_hero_sky_donghae_dozzaebigol.py
+"""Dojjaebigol Sky Valley skywalk with its four platforms. python3 scripts/blender/gen_hero_sky_donghae_dozzaebigol.py
 
-Local +X runs east from the lighthouse ridge to the sea. Heights in the parts are measured from
-the valley floor at the origin. LIFT raises the model so the lowest footing stays within the skirt limit.
+Map directions: +X east, +Z south, Y above the terrain at the origin. Evidence and estimates are in
+contributions/assets/sky-donghae-dozzaebigol.json. edges() and deck() also serve the other Donghae coast generators.
 """
 from math import atan2, cos, hypot, pi, sin, tau
 from pathlib import Path
@@ -9,10 +9,9 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_donghae_mukho_lighthouse import GLASS, STEEL, WHITE, Kit
+from gen_hero_donghae_mukho_lighthouse import GLASS, STEEL, Kit
 
-LIFT = 8
-FRAME, TEAL, WOOD, DARK = 'e4e8e8', '2f8f9d', '8d6b4a', '46535a'
+FRAME = 'e4e8e8'
 
 
 def edges(path, w):
@@ -50,162 +49,257 @@ def deck(k, path, w, surface, *, depth=.35, side=FRAME, plank=1.0, under=True, v
     return left, right
 
 
-def pylon(k, x, z, foot, head, spread=2.6, r=.42):
-    """Twin raking tubes on a pad, tied by cross braces, under a crosshead."""
-    k.box('9c9a92', x, foot - 3, z, 4.2, 3.7, spread * 2 + 2.4, vary=.08)
-    for s in (-1, 1):
-        k.tube(FRAME, [(x, foot, z + s * spread), (x, head - .9, z + s * 1.0)], r, 10)
-        k.lathe(DARK, x, z + s * spread, [(foot + .6, r * 1.7), (foot + .8, r * 1.7), (foot + 1.3, r * 1.1)], 10)
-    n = max(2, round((head - foot) / 6))
-    for i in range(n):
-        a, b = (i + .15) / n, (i + .95) / n
-        wa, wb = (spread + (1 - spread) * t for t in (a, b))
-        ya, yb = (foot + (head - foot - .9) * t for t in (a, b))
-        k.beam(FRAME, (x, yb, z - wb), (x, yb, z + wb), .22, .26)
-        for s in (-1, 1):
-            k.beam(STEEL, (x, ya, z - s * wa), (x, yb, z + s * wb), .13, .13)
-    k.box(FRAME, x, head - 1.0, z, .7, .65, 3.6, bottom=True)
+def heights():
+    """Terrain in decimetres, rows of z and columns of x from -60 to 60, 10 m apart."""
+    rows = '''81 60 54 55 62 69 76 82 77 63 45 13 -33/73 48 38 37 43 49 55 58 53 42 23 -8 -51/67 39 24 20 25 31 35 37 34 24 6 -26 -72
+67 36 16 9 12 15 17 21 19 10 -8 -44 -93/77 44 22 9 7 6 6 5 1 -9 -30 -69 -121/97 62 37 19 8 3 1 -7 -16 -30 -57 -99 -153
+128 91 61 37 18 8 0 -12 -28 -51 -86 -133 -185/161 126 94 66 42 23 4 -16 -40 -71 -115 -168 -222
+187 158 126 96 68 40 12 -17 -51 -91 -143 -200 -256/201 175 148 119 88 56 23 -14 -59 -110 -167 -226 -281'''
+    return [[int(v) / 10 for v in row.split()] for row in rows.replace('\n', '/').split('/')]
 
 
-def skywalk(k):
-    H = 14.6
-    ground = {-29: 1.6, -10: -.3, 12: -5.5, 34: -16}
-    turn = [(47 + 9.5 * cos(a), H, -4 + 9.5 * sin(a)) for a in [pi + tau * i / 20 for i in range(21)]]
-    path = [(-52, H, 2), (-32, H, 1), (-10, H, -2), (12, H, -4.5), (34, H, -4.4), (36.9, H, -4)]
-    for route, w in ((path, 3.0), (turn, 2.6)):
-        glass = {4} if route is path else set(range(5, 15))
-        left, right = deck(k, route, w, lambda i: '7fa4ac' if i in glass else 'b3b5ae', depth=.42, plank=1.3)
-        for s in (left, right):
-            for a, b in zip(s, s[1:]):
-                if route is turn and hypot(a[0] - 47, a[2] + 4) > 9.5 and max(a[0], b[0]) < 39.6 and abs(a[2] + b[2] + 8) < 3.2:
-                    continue  # the walkway enters the ring here
-                k.rail(FRAME, [a, b], 1.25, 2.2, rows=(1, .12), t=.06)
-                k.quad('9fc3ca', [(a[0], H + .22, a[2]), (b[0], H + .22, b[2]), (b[0], H + 1.12, b[2]), (a[0], H + 1.12, a[2])], vary=.03)
-    # Pratt truss carrying the straight run.
+LAND, H = heights(), 15.2
+PINK, BLUE, PLANK, RAIL = 'dd9a92', '3f8fc0', ('8d5a44', '96624a'), '33383a'
+HUB, TREE, END = (-18.5, -20.7, 7.6), (-2, 15, 5.6), (33.5, 16.5, 5.6)
+WEST = [(-55, 16.1, 16), (-51.6, 15.5, 8.6), (-47.4, H, -1.2)]
+LEGS = [WEST, [(-46, H, -3.4), (-25, H, -17.2)], [(-16.2, H, -14), (-4.8, H, 10.6)], [(3, H, 15.2), (28.4, H, 14.9)], [(-12.4, H, -25), (3.4, H, -42.6)]]
+KNEE = (-47, -2.4, 3.7)
+
+
+def land(x, z):
+    a, b = min(11.999, max(0, (x + 60) / 10)), min(8.999, max(0, (z + 60) / 10))
+    i, j, s, t = int(a), int(b), a % 1, b % 1
+    return ((LAND[j][i] * (1 - s) + LAND[j][i + 1] * s) * (1 - t) +
+            (LAND[j + 1][i] * (1 - s) + LAND[j + 1][i + 1] * s) * t)
+
+
+LIP = ((.02, .12), (.3, .1), (.46, -.22), (.4, -.6), (.12, -.92), (-.5, -1.05))  # rounded white edge girder: outward, up
+
+
+def lip(k, side, out):
+    """Sweep the edge girder along a deck edge; out is +1 when outward is to the right of travel."""
+    pts = []
+    for i, p in enumerate(side):
+        a, b = side[max(0, i - 1)], side[min(len(side) - 1, i + 1)]
+        ux, uz = b[0] - a[0], b[2] - a[2]
+        n = hypot(ux, uz)
+        nx, nz = -uz / n * out, ux / n * out
+        pts += [(p[0] + nx * o, p[1] + u, p[2] + nz * o) for o, u in LIP]
+    m = len(LIP)
+    faces = [(i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1) for i in range(len(side) - 1) for j in range(m - 1)]
+    k.add('eef1f1', pts, [f if out < 0 else f[::-1] for f in faces], smooth=True, vary=.02, shade=lambda x, y, z: 1)
+
+
+def fence(k, path, gap=2.4):
+    """Black rail on flat posts that lean out a little, with a bottom rail."""
     for a, b in zip(path, path[1:]):
-        n = max(1, round((b[0] - a[0]) / 3.6))
+        for r in (1.15, .62, .16):
+            k.beam(RAIL, (a[0], a[1] + r, a[2]), (b[0], b[1] + r, b[2]), .05, .05 if r < 1 else .07, ends=False)
+        n = max(1, round(hypot(b[0] - a[0], b[2] - a[2]) / gap))
         for i in range(n):
-            p, q = ([a[c] + (b[c] - a[c]) * t for c in range(3)] for t in (i / n, (i + 1) / n))
-            for s in (-1.1, 1.1):
-                k.beam(FRAME, (p[0], H - 1.75, p[2] + s), (q[0], H - 1.75, q[2] + s), .2, .2, ends=False)
-                k.beam(FRAME, (p[0], H - .4, p[2] + s), (p[0], H - 1.75, p[2] + s), .13, .13, ends=False)
-                k.beam(STEEL, (p[0], H - 1.75, p[2] + s), (q[0], H - .4, q[2] + s), .11, .11, ends=False)
-            k.beam(STEEL, (p[0], H - 1.75, p[2] - 1.1), (p[0], H - 1.75, p[2] + 1.1), .12, .12, ends=False)
-    # Ring girder, spokes and glowing edge line at the lookout over the sea.
-    ring = [(47 + 9.5 * cos(tau * i / 24), H - .85, -4 + 9.5 * sin(tau * i / 24)) for i in range(25)]
-    k.tube(FRAME, ring, .34, 8)
-    for i in range(0, 24, 2):
-        x, _, z = ring[i]
-        k.beam(STEEL, (x, H - .85, z), (47, H - 3.6, -4), .16, .16)
-    k.tube('ffe3b0', [(47 + 8.1 * cos(tau * i / 24), H - .15, -4 + 8.1 * sin(tau * i / 24)) for i in range(25)], .05, 4, glow=True)
-    for x, z in ((-29, .6), (-10, -2), (12, -4.5)):
-        pylon(k, x, z, ground[x], H - .9)
-    pylon(k, 34, -4.4, ground[34], H - .9, 3.4, .5)
-    # Single mast under the ring, stayed back to the truss.
-    k.lathe(FRAME, 47, -4, [(-24, 1.7), (-20, 1.5), (H - 6, 1.0), (H - 3.3, 1.5), (H - 3.1, 1.5)], 20)
-    k.box('9c9a92', 47, -27.9, -4, 7, 5.6, 7)
-    for a in range(4):
-        t = pi / 4 + a * pi / 2
-        k.beam(FRAME, (47 + cos(t), H - 8, -4 + sin(t)), (47 + 9.3 * cos(t), H - 1, -4 + 9.3 * sin(t)), .3, .3)
-    # Ticket hall and terrace on the ridge.
-    k.push(12, 0, -11.5)
-    k.prism('a7a49a', [(-84, 3), (-64, 3), (-64, 24), (-84, 24)], -2, H - .05, shade=lambda x, y, z: .7 if y < 5 else 1)
-    k.box(WHITE, -76, H, 13.5, 11, 4.0, 12)
-    k.box(TEAL, -76, H + 4, 13.5, 12.4, .35, 13.4, bottom=True)
-    for j in range(5):
-        z = 9.1 + j * 2.2
-        k.quad('ffdca0' if j % 2 else GLASS, [(-70.46, H + .5, z + .95), (-70.46, H + .5, z - .95), (-70.46, H + 3.2, z - .95), (-70.46, H + 3.2, z + .95)], glow=bool(j % 2))
-        k.box(FRAME, -70.42, H, z + 1.1, .16, 3.7, .16)
-    for j in range(4):
-        x = -80 + j * 2.7
-        for s in (-1, 1):
-            k.quad(GLASS, [(x - s * .9, H + 1, 13.5 + s * 6.03), (x + s * .9, H + 1, 13.5 + s * 6.03), (x + s * .9, H + 3, 13.5 + s * 6.03), (x - s * .9, H + 3, 13.5 + s * 6.03)])
-    k.rail(FRAME, [(-67, H, 3.2), (-64.2, H, 3.2), (-64.2, H, 9.6)], 1.2, 1.6, infill=.35)
-    k.rail(FRAME, [(-64.2, H, 14.4), (-64.2, H, 23.8), (-83.8, H, 23.8)], 1.2, 1.6, infill=.35)
+            p = [u + (v - u) * i / n for u, v in zip(a, b)]
+            k.beam(RAIL, (p[0], p[1] - .1, p[2]), (p[0], p[1] + 1.18, p[2]), .05, .13, ends=False)
+
+
+def planks(k, left, right, pitch=1.1):
+    for i in range(len(left) - 1):
+        n = max(1, round(hypot(left[i + 1][0] - left[i][0], left[i + 1][2] - left[i][2]) / pitch))
+        at = lambda s, t: tuple(a + (b - a) * t for a, b in zip(s[i], s[i + 1]))
+        for j in range(n):
+            a, b = j / n, (j + 1) / n
+            k.quad(PLANK[j % 2], [at(left, b), at(right, b), at(right, a), at(left, a)], vary=.06)
+        k.quad('c9cfd0', [(x, y - 1.04, z) for x, y, z in (left[i], right[i], right[i + 1], left[i + 1])], shade=lambda *_: .75)
+
+
+def walks(k):
+    for leg in LEGS:
+        left, right = edges(leg, 3.5)
+        planks(k, left, right)
+        for s, out in ((left, -1), (right, 1)):
+            lip(k, s, out)
+            fence(k, s)
+    k.quad('b9ad9b', [(x, land(x, z) + .22, z) for x, z in ((-58.4, 23), (-54.4, 23), (-53.2, 15.4), (-56.8, 16.6))])
+
+
+def gaps(x, z, r, tip=False):
+    """Angles where a walkway meets a round platform."""
+    out = []
+    for leg in LEGS:
+        for p, q in ((leg[0], leg[1]), (leg[-1], leg[-2])):
+            if hypot(p[0] - x, p[2] - z) < r + 1.2:
+                out.append(atan2(q[2] - z, q[0] - x))
+    return [(a, 1.85 / r) for a in out] + ([(-.02, .72)] if tip else [])
+
+
+def platform(k, x, z, r, n=36, tip=False):
+    closed = gaps(x, z, r, tip)
+    open_ = lambda a: all(abs((a - b + pi) % tau - pi) > w for b, w in closed)
+    ang = [tau * i / n for i in range(n + 1)]
+    at = lambda t, q, y=H: (x + q * cos(t), y, z + q * sin(t))
+    for i in range(n):
+        a, b = ang[i], ang[i + 1]
+        k.quad(PLANK[i % 2], [at(a, .1), at(b, .1), at(b, r), at(a, r)], vary=.06)
+        if open_((a + b) / 2):
+            lip(k, [at(a, r), at(b, r)], -1)
+            fence(k, [at(a, r - .05), at(b, r - .05)])
+    k.lathe('b9c1c3', x, z, [(H - 1.7, r * .45), (H - 1.04, r - .5)], 24, caps=(True, False), smooth=False, shade=lambda *_: .75)
+
+
+def column(k, x, z, r, head=H - 1.1):
+    foot = land(x, z)
+    k.lathe('b5b3ac', x, z, [(foot - 2, r + .9), (foot + .35, r + .9)], 16, smooth=False)
+    k.lathe('eceff0', x, z, [(foot, r), (head - 1.2, r), (head - 1.15, r * 1.12), (head - .8, r * 1.12), (head, r * 1.5)], 16, caps=(False, False))
+
+
+def lift(k):
+    """Glazed lift tower through the hub, its blue disc roof and the tube slide winding down it."""
+    x, z = HUB[0] + 1.8, HUB[1] - .6
+    foot = land(x, z)
+    k.box('b5b3ac', x, foot - 2.5, z, 6, 2.9, 6)
+    k.box('c3cbce', x, foot, z, 4, H - 1 - foot, 4, vary=.02)
+    for s in (-1, 1):
+        k.box('8fb0ba', x + s * 2.0, foot + .4, z, .12, H - 1.6 - foot, 1.5)
+        k.box('8fb0ba', x, foot + .4, z + s * 2.0, 1.5, H - 1.6 - foot, .12)
+    for i in range(1, 6):
+        k.box('eceff0', x, foot + (H - foot) * i / 6 - .5, z, 4.2, .22, 4.2, bottom=True)
+    k.box('eceff0', x, H, z, 4, 3.1, 4)
+    for s in (-1, 1):
+        k.quad('ffdca0', [(x + s * 2.03, H + .3, z + s * 1.4), (x + s * 2.03, H + .3, z - s * 1.4), (x + s * 2.03, H + 2.5, z - s * 1.4), (x + s * 2.03, H + 2.5, z + s * 1.4)], glow=True)
+        k.quad(GLASS, [(x - s * 1.4, H + .3, z + s * 2.03), (x + s * 1.4, H + .3, z + s * 2.03), (x + s * 1.4, H + 2.5, z + s * 2.03), (x - s * 1.4, H + 2.5, z + s * 2.03)])
+    k.lathe('58a5cf', x, z, [(H + 3.05, 3.9), (H + 3.2, 4.3), (H + 3.5, 4.3), (H + 3.75, 3.6), (H + 3.9, 1.2)], 32, caps=(True, True))
+    k.lathe('eceff0', x, z, [(H + 3.88, 1.2), (H + 4.3, 1.1)], 16)
+    top, low, n = H - 2, land(x + 6, z + 4) + 1, 36
+    path = [(x + 4.4 * cos(2.6 * tau * i / n), top - (top - low) * i / n, z + 4.4 * sin(2.6 * tau * i / n)) for i in range(n + 1)]
+    k.tube('9aa4a8', path + [(path[-1][0] - 1.6, low - .3, path[-1][2] + 2.2)], .52, 7, vary=.02)
+    for i in range(5, n, 8):
+        p = path[i]
+        k.beam(STEEL, p, (x + (p[0] - x) * .45, p[1] - .5, z + (p[2] - z) * .45), .14, .14, ends=False)
+
+
+def wire_tree(k):
+    """Funnel of crossing steel tubes over a bundle of upright bars."""
+    x, z, _ = TREE
+    y = H
+    for i in range(14):
+        a = tau * i / 14
+        k.beam('8e999d', (x + .62 * cos(a), y, z + .62 * sin(a)), (x + .62 * cos(a), y + 2.2, z + .62 * sin(a)), .09, .09, ends=False)
+    for turn in (-1, 1):
+        for i in range(13):
+            pts = []
+            for q, r, h in ((0, .62, 2.1), (.25, .8, 3), (.55, 1.55, 3.9), (.85, 2.45, 4.6), (1.1, 2.75, 5.2), (1.35, 2.3, 5.55)):
+                a = tau * i / 13 + turn * q * .85
+                pts.append((x + r * cos(a), y + h, z + r * sin(a)))
+            for a, b in zip(pts, pts[1:]):
+                k.beam('9aa5a9', a, b, .06, .06, ends=False)
+    k.tube('9aa5a9', [(x + 2.3 * cos(tau * i / 20), y + 5.55, z + 2.3 * sin(tau * i / 20)) for i in range(21)], .05, 4)
+    k.lathe('ffe0a8', x, z, [(y + .02, .95), (y + .09, .9)], 16, glow=True)
+
+
+def horn(k, spine):
+    """Flat tapering blade: (along z, up, breadth)."""
+    pts = []
+    for i, (u, v, w) in enumerate(spine):
+        a, b = spine[max(0, i - 1)], spine[min(len(spine) - 1, i + 1)]
+        n = hypot(b[0] - a[0], b[1] - a[1])
+        nu, nv = (b[1] - a[1]) / n * w / 2, -(b[0] - a[0]) / n * w / 2
+        pts += [(-.17, v + nv, u + nu), (.17, v + nv, u + nu), (.17, v - nv, u - nu), (-.17, v - nv, u - nu)]
+    for i in range(len(spine) - 1):
+        k.add(BLUE, pts[4 * i:4 * i + 8], [(j, (j + 1) % 4, 4 + (j + 1) % 4, 4 + j) for j in range(4)], convex=True, vary=.03)
+
+
+def lookout(k):
+    """Pink arches, glass tip and the blue gate over the drop to the sea."""
+    x, z, r = END
+    k.push(x, H, z, -.06)
+    edge = [(3.6, 0, -4.3), (9.6, 0, -2.6), (11.9, 0, -.9), (11.9, 0, 1.7), (9.6, 0, 3.4), (3.6, 0, 4.3)]
+    glass = [(3.7, .03, -4.2), (4.9, .03, -2.7), (5.6, .03, 0), (4.9, .03, 2.7), (3.7, .03, 4.2)] + [(a, .03, b) for a, _, b in edge[::-1][1:-1]]
+    k.add('6fb3bd', glass, [tuple(range(len(glass)))], vary=0)
+    k.quad('c9cfd0', [(a, -1.04, b) for a, _, b in edge], shade=lambda *_: .75)
+    for a in (6.6, 8.6, 10.6):
+        b = 3.75 - (a - 3.6) * .2
+        k.beam('e6eaea', (a, .04, -b), (a, .04, b), .09, .05, ends=False)
+    for s in (-1.1, 1.1):
+        k.beam('e6eaea', (5.4, .04, s), (11.8, .04, s * .9), .09, .05, ends=False)
+    lip(k, edge, 1)
+    fence(k, edge)
+    k.push(9.2, 0, .3)
+    horn(k, [(2.2, 0, .95), (2.45, 1.2, .85), (2.3, 2.6, .62), (1.75, 3.7, .42), (1.25, 4.2, .16)])
+    horn(k, [(-2.2, 0, 1), (-2.45, 1.4, .92), (-2.35, 3, .74), (-1.75, 4.6, .56), (-.95, 5.7, .34), (-.45, 6.4, .06)])
+    k.box('d9c08a', 0, 4, -.05, .14, .3, 3.5, bottom=True)
+    k.box('ffe3b0', 0, 3.95, -.05, .2, .06, 3.4, bottom=True, glow=True)
+    k.pop()
+    for a, b, q, t in ((-.9, .35, 2.5, .2), (-.35, .05, 2.5, .2), (1.1, 0, 1.45, .15)):
+        k.tube(PINK, [(a + b * (1 - sin(pi * i / 12)), q * 1.12 * sin(pi * i / 12) - .1, q * cos(pi * i / 12)) for i in range(13)], t, 7, vary=.02)
+    for a in range(6):
+        t = tau * a / 6
+        k.lathe('ffe2b0', 3.1 * cos(t) - .4, 3.1 * sin(t), [(.02, .13), (.06, .11)], 6, glow=True)
     k.pop()
 
 
-def slide_tower(k):
-    """Open lift and stair frame with two enclosed tube slides winding to the valley floor."""
-    H, x0, z0, foot = 14.6, 22, 14, -13
-    k.box('9c9a92', x0, foot - 4, z0, 9.5, 4.3, 9.5)
-    for sx in (-3, 3):
-        for sz in (-3, 3):
-            k.box(FRAME, x0 + sx, foot, z0 + sz, .5, H + 4.4 - foot, .5)
-    n = 6
-    for i in range(1, n + 1):
-        y = foot + (H - foot) * i / n
-        for s in (-3, 3):
-            k.beam(FRAME, (x0 - 3, y, z0 + s), (x0 + 3, y, z0 + s), .28, .34)
-            k.beam(FRAME, (x0 + s, y, z0 - 3), (x0 + s, y, z0 + 3), .28, .34)
-            y1 = y - (H - foot) / n
-            k.beam(STEEL, (x0 - 3, y1, z0 + s), (x0 + 3, y, z0 + s), .12, .12)
-            k.beam(STEEL, (x0 + s, y1, z0 + 3), (x0 + s, y, z0 - 3), .12, .12)
-    k.box('6f929b', x0 - 1, foot, z0 - 1, 2.2, H + 3.6 - foot, 2.2, shade=lambda x, y, z: .85)
-    for i in range(12):
-        k.box(FRAME, x0 - 1, foot + 1.5 + i * 2.1, z0 - 1, 2.3, .14, 2.3)
-    k.box('b3b5ae', x0, H - .3, z0, 6.8, .3, 6.8, bottom=True)
-    k.rail(FRAME, [(x0 - 3.3, H, z0 - 3.3), (x0 + 3.3, H, z0 - 3.3), (x0 + 3.3, H, z0 + 3.3), (x0 - 3.3, H, z0 + 3.3)], 1.2, 1.3, infill=.4)
-    k.box(TEAL, x0, H + 4.2, z0, 8, .3, 8, bottom=True)
-    for c, off, turns, r in (('e08a2c', 0, 3.1, 5.6), ('3a93b5', pi, 3.1, 6.9)):
-        pts = []
-        for i in range(61):
-            t = i / 60
-            a = off + turns * tau * t
-            rr = 2.8 + (r - 2.8) * min(1, t * 6)
-            pts.append((x0 + rr * cos(a), H + 1 - (H + 1.6 - foot) * t, z0 + rr * sin(a)))
-        k.tube(c, pts, .62, 8, vary=.02)
-        for i in range(6, 60, 9):
-            p, q = pts[i], pts[i + 1]
-            d = [b - a for a, b in zip(p, q)]
-            m = hypot(*d)
-            k.tube('e9ebe8', [p, tuple(a + b / m * .16 for a, b in zip(p, d))], .69, 8)
-            a = atan2(p[2] - z0, p[0] - x0)
-            k.beam(STEEL, p, (x0 + 3.2 * cos(a), p[1] - .7, z0 + 3.2 * sin(a)), .12, .12)
-    # Link bridge back to the skywalk.
-    left, right = deck(k, [(x0, H, z0 - 3.4), (x0, H, -3.0)], 2.2, 'b3b5ae', plank=1.4)
-    for s in (left, right):
-        k.rail(FRAME, s, 1.2, 1.7, rows=(1, .55, .12))
-
-
-def sky_cycle(k):
-    """Portal frames each side of the valley with two cables and hanging bicycles."""
-    a, b = (-44, 7, 25), (-8, 5.5, -44)
-    for x, y, z in (a, b):
-        top = 21.0
-        k.push(x, 0, z, atan2(b[0] - a[0], b[2] - a[2]))
-        for s in (-2.2, 2.2):
-            k.box(FRAME, s, y - 6, 0, .45, top - y + 6, .45)
-        k.box(TEAL, 0, top - .3, 0, 5.4, .5, .7, bottom=True)
-        k.box('b3b5ae', 0, top - 4.2, 0, 4.4, .25, 3.6, bottom=True)
-        for s in (-2.2, 2.2):
-            k.rail(FRAME, [(s, top - 3.95, -1.8), (s, top - 3.95, 1.8)], 1.1, 1.2)
-        k.steps('a7a49a', (3.4, y, 5), (3.4, top - 3.95, -1), 1.2, 24, skirt=.3)
-        k.pop()
+def hillside(k):
+    """Timber frame and stair at the inland end, the brown deck on the slope and two coloured play bridges."""
+    x, z = 3.6, -45.6
+    foot, top = land(x, z), H + 2.8
+    for a in (-2.4, 0, 2.4):
+        for b in (-2.4, 2.4):
+            k.box('6d4636', x + a, foot - 1.2, z + b, .26, top - foot + 1.2, .26)
+    for i in range(5):
+        y = foot + 2.4 + (top - foot - 2.4) * i / 4
+        for b in (-2.4, 2.4):
+            k.beam('6d4636', (x - 2.6, y, z + b), (x + 2.6, y, z + b), .2, .24)
+            k.beam('6d4636', (x + b, y, z - 2.6), (x + b, y, z + 2.6), .2, .24)
+    k.box(PLANK[0], x, H - .22, z, 5, .22, 5.2, bottom=True)
+    a, b, n = (x + 2.5, H, z + .6), (20, land(20, -37) + .5, -37), 38
+    ux, uz = b[0] - a[0], b[2] - a[2]
+    d = hypot(ux, uz)
+    px, pz = -uz / d * .85, ux / d * .85
+    for i in range(n):
+        s, t = i / n, (i + 1) / n
+        y0, y1 = a[1] + (b[1] - a[1]) * s, a[1] + (b[1] - a[1]) * t
+        p, q = (a[0] + ux * s, a[2] + uz * s), (a[0] + ux * t, a[2] + uz * t)
+        k.quad(PLANK[i % 2], [(p[0] - px, y1, p[1] - pz), (p[0] + px, y1, p[1] + pz), (q[0] + px, y1, q[1] + pz), (q[0] - px, y1, q[1] - pz)])
+        k.quad('6d4636', [(p[0] - px, y0, p[1] - pz), (p[0] + px, y0, p[1] + pz), (p[0] + px, y1, p[1] + pz), (p[0] - px, y1, p[1] - pz)])
     for s in (-1, 1):
-        dx = s * .9
-        for y in (20.6, 18.5):
-            k.tube(DARK, [(a[0] + dx + (b[0] - a[0]) * t, y - 1.1 * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t) for t in [i / 12 for i in range(13)]], .035, 3)
-    # Two cycles out on the wire.
-    for t, s, c in ((.16, -1, 'c8452f'), (.72, 1, '2f7fb0')):
-        x, z = a[0] + s * .9 + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t
-        k.push(x, 18.5 - 4.4 * t * (1 - t), z, atan2(b[0] - a[0], b[2] - a[2]))
-        for d in (-.52, .52):
-            k.push(0, .33, d, pi / 2)
-            k.tube(DARK, [(.33 * cos(tau * i / 12), .33 * sin(tau * i / 12), 0) for i in range(13)], .035, 4)
-            k.pop()
-        for p, q in (((0, .33, -.52), (0, .85, -.2)), ((0, .85, -.2), (0, .33, 0)), ((0, .33, 0), (0, .9, .4)), ((0, .85, -.2), (0, .9, .4)), ((0, .33, .52), (0, 1.1, .38)), ((-.3, 1.1, .36), (.3, 1.1, .36)), ((0, .95, -.22), (0, 2.3, -.1))):
-            k.beam(c, p, q, .05, .05)
-        k.box(DARK, 0, .9, -.24, .2, .08, .3)
-        k.pop()
+        p, q = (a[0] + px * s, a[1] - .2, a[2] + pz * s), (b[0] + px * s, b[1] - .2, b[2] + pz * s)
+        k.beam('6d4636', p, q, .12, .4)
+        fence(k, [(p[0], p[1] + .2, p[2]), (q[0], q[1] + .2, q[2])], 2.6)
+    for t in (.35, .68):
+        cx, cz, y = a[0] + ux * t, a[2] + uz * t, a[1] + (b[1] - a[1]) * t
+        for s in (-1, 1):
+            k.box('6d4636', cx + px * s, land(cx, cz) - 1, cz + pz * s, .2, y - land(cx, cz) + .7, .2)
+    path = [(20, -41), (21.5, -35), (24.5, -31), (31, -28.8), (40, -28.4), (50, -28.6)]
+    path = [(u, max(land(u, v), land(u, v - 2.5), land(u, v + 2.5)) + .3, v) for u, v in path]
+    left, right = edges(path, 4.6)
+    for i in range(len(path) - 1):
+        for j in range(4):
+            at = lambda s, t: tuple(p + (q - p) * t for p, q in zip(s[i], s[i + 1]))
+            k.quad(PLANK[j % 2], [at(left, j / 4 + .25), at(right, j / 4 + .25), at(right, j / 4), at(left, j / 4)])
+        for s, turn in ((left, 1), (right, -1)):
+            p, q = s[i], s[i + 1]
+            k.quad('6d4636', [p, q, (q[0], q[1] - 1.6, q[2]), (p[0], p[1] - 1.6, p[2])][::turn])
+    fence(k, right)
+    for a, b, c, up in (((9, -22.6), (25, -22.6), 'c5432f', 3.2), ((4.6, -19), (14.5, -15.8), 'd9a92c', 1.9)):
+        ya = yb = max(land(*a), land(*b)) + up
+        k.beam(c, (a[0], ya, a[1]), (b[0], yb, b[1]), 1.5, .3)
+        for s in (-.7, .7):
+            fence(k, [(a[0], ya + .1, a[1] + s), (b[0], yb + .1, b[1] + s)], 3)
+        for t in (.06, .94):
+            u, v = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            for s in (-.6, .6):
+                k.box(c, u, land(u, v) - 1, v + s, .22, ya - land(u, v) + 1, .22)
 
 
 def build():
     k = Kit('sky-donghae-dozzaebigol', 5)
-    k.push(0, LIFT, 0)
-    for part in (skywalk, slide_tower, sky_cycle):
+    walks(k)
+    platform(k, *KNEE, 14)
+    platform(k, *HUB, 26)
+    platform(k, *TREE, 20)
+    platform(k, *END, 20, True)
+    for x, z, r in ((-47, -2.4, .55), (-2.6, 17.6, .85), (1, 18.6, .5), (32.8, 18.6, .85), (3.4, -39.6, .5)):
+        column(k, x, z, r)
+    for part in (lift, wire_tree, lookout, hillside):
         part(k)
-        print(part.__name__, k.tris())
     return k
 
 

@@ -349,8 +349,8 @@ class Sculpt:
 # The shell.
 
 HALF, FRONT, REAR = 17.75, 5.45, -5.45
-WINGS = [6.55, 9.45, 12.35, 15.35]
-FLOORS = [(.95, 3.15), (4.65, 6.95), (8.2, 10.2)]
+BAY, WINGS = 2.9, [4.32, 7.05, 9.0, 11.6, 13.55, 16.15]
+FLOORS = [(.35, 2.95), (4.85, 6.85), (8.35, 10.35)]
 
 
 def plaster(seed, brick=.80):
@@ -358,7 +358,7 @@ def plaster(seed, brick=.80):
         n = noise(u * .55 + seed, v * .4, seed)
         fine = noise(u * 2.6, v * 1.9 + seed, 3)
         streak = noise(u * 2.4 + seed, v * .16, 9)
-        c = mix('8f8b80', 'bdb8aa', n * .7 + fine * .4)
+        c = mix('948b76', 'c4bba4', n * .7 + fine * .4)
         c = mix(c, '4f4d47', max(0, streak - .52) * 1.7 * min(1, max(.15, v / 9)))
         bare = noise(u * .9 + seed * 3, v * .9, seed + 5) - brick
         if bare > 0:
@@ -399,87 +399,75 @@ def scars(rng, outer, holes, count, seed):
 
 def shell(m):
     rng = m.rng
-    # The two wings of the front, four bays each, pilasters between openings.
+    # Wings: six openings a side, set single, pair, pair, single between flat piers.
     for side in (-1, 1):
         openings = []
         for u in WINGS:
             for k, (y0, y1) in enumerate(FLOORS):
-                w = 1.42 if k < 2 else 1.3
+                w = 1.62 if u > 16 else 1.36
                 openings.append(rect(side * u - w / 2, side * u + w / 2, y0, y1))
-        lo, hi = sorted((side * 4.7, side * HALF))
-        loss = (lambda u: max(0, (u - 13.6) * .32)) if side > 0 else (lambda u: .25 if u < -15 else 0)
-        outer = ruin(11.55, lo, hi, 3 + side, loss)
+        lo, hi = sorted((side * BAY, side * HALF))
+        loss = lambda u: .3 * max(0, noise(u * .4, side) - .55)
+        outer = ruin(11.55, lo, hi, 3 + side, loss, step=1.5)
         shift = lambda loop: [(u - lo, v) for u, v in loop]
         outer, openings = shift(outer), [shift(h) for h in openings]
-        m.wall((lo, FRONT), (hi, FRONT), outer, openings, .48, plaster(4 + side), .95,
-               scars(rng, outer, openings, 54, side), inner=plaster(12 + side, .72))
-        edges = [4.98, 8.0, 10.9, 13.85, 17.4]
-        for i, u in enumerate(edges):
-            w = .62 if i in (0, 4) else .44
-            top = 11.0 - (1.2 if side > 0 and i == 4 else 0)
-            m.box((side * u, (top - 1.0) / 2, FRONT + .13), (w, top + 1.0, .3), 'a7a295', vary=.05)
-            m.box((side * u, top - .18, FRONT + .17), (w + .14, .2, .4), 'b2ad9e')
-        for y, h, d in ((3.92, .2, .24), (7.55, .16, .2), (10.75, .3, .42)):
-            u = 5.35
-            while u < 17.2:
-                w = min(17.3 - u, 1.1 + 1.7 * rng.random())
-                if rng.random() > (.1 if y < 10 else .34 + (.4 if side > 0 and u > 13 else 0)):
-                    m.box((side * (u + w / 2), y, FRONT + d / 2 - .02), (w - .02, h, d), '9f9a8c')
-                u += w
+        m.wall((lo, FRONT), (hi, FRONT), outer, openings, .48, plaster(4 + side), 1.5,
+               scars(rng, outer, openings, 26, side), inner=plaster(12 + side, .72))
+        for u, w in ((5.75, .5), (10.3, .5), (14.9, .5), (17.42, .62)):
+            m.box((side * u, 4.9, FRONT + .13), (w, 12.2, .3), 'b4ab95', vary=.05, bottom=False)
+        u = BAY
+        while u < 17.7:
+            w = min(17.95 - u, 2.4 + 1.7 * rng.random())
+            for y, h, d in ((10.98, .22, .5), (11.3, .16, .36)):
+                m.box((side * (u + w / 2), y, FRONT + d / 2 - .02), (w - .02, h, d), 'a69d88')
+            u += w
         for u in WINGS:
-            for y0, _ in FLOORS:
-                m.box((side * u, y0 - .07, FRONT + .08), (1.62, .13, .26), 'b7b1a2')
+            for y0, _ in FLOORS[1:]:
+                m.box((side * u, y0 - .07, FRONT + .08), (1.62, .13, .26), 'b9b09a', bottom=False)
 
-    # Projecting centre with the tiers of three arched windows and stepped head.
-    z = FRONT + .75
-    openings = [arch(0, 0, 3.35, 2.1, 10)]
-    openings += [rect(s * 3.25 - .5, s * 3.25 + .5, 1.0, 2.95) for s in (-1, 1)]
-    for u in (-2.45, 0, 2.45):
-        openings += [arch(u, 4.75, 7.35, 1.42), arch(u, 8.35, 10.75, 1.42)]
-    crown = [(4.7, 11.75), (3.55, 11.7), (3.5, 12.45), (2.4, 12.5), (2.3, 13.05), (.9, 13.2),
-             (.2, 12.95), (-.7, 13.15), (-2.3, 13.1), (-2.42, 12.42), (-3.5, 12.5), (-3.6, 11.8),
-             (-4.7, 11.6)]
-    shift = lambda loop: [(u + 4.7, v) for u, v in loop]
-    outer = shift([(-4.7, -1.2), (4.7, -1.2)] + crown)
+    # Narrow centre bay: three slim arched lights over square ones, a row of small round heads below.
+    z = FRONT + .42
+    openings = [rect(-1.3, 1.3, 0, 3.0)]
+    for u in (-1.0, 0, 1.0):
+        openings += [arch(u, 8.35, 10.45, .62, 6), rect(u - .31, u + .31, 6.75, 8.0), arch(u, 4.95, 6.05, .72, 6)]
+    shift = lambda loop: [(u + BAY, v) for u, v in loop]
+    outer = shift([(-BAY, -1.2), (BAY, -1.2), (BAY, 12.55), (1.9, 12.6), (1.85, 12.35), (.4, 12.3), (-1.1, 12.4),
+                   (-1.9, 12.35), (-1.95, 12.6), (-BAY, 12.5)])
     openings = [shift(h) for h in openings]
-    m.wall((-4.7, z), (4.7, z), outer, openings, .5, plaster(21, .84), .85,
-           scars(rng, outer, openings, 62, 2), inner=plaster(24, .72))
+    m.wall((-BAY, z), (BAY, z), outer, openings, .5, plaster(21, .9), 1.1,
+           scars(rng, outer, openings, 14, 2), inner=plaster(24, .72))
     for s in (-1, 1):
-        # Short returns joining the projecting bay to the wings.
-        face = [(0, -1.2), (.76, -1.2), (.76, 11.5), (0, 11.5)]
-        a, b = ((4.7, z), (4.7, FRONT - .01)) if s > 0 else ((-4.7, FRONT - .01), (-4.7, z))
-        m.wall(a, b, face, [], .3, plaster(30 + s), 1.2, back=False)
-        for u in (1.225, 3.75, 4.4):
-            m.box((s * u, 7.75, z + .1), (.3 if u < 4 else .5, 7.0, .24), 'aca798', vary=.05)
-    for u in (-2.45, 0, 2.45):
-        for y0, spring in ((4.75, 6.64), (8.35, 10.04)):
-            m.box((u, y0 - .09, z + .1), (1.75, .16, .3), 'b7b1a2')
-            for i in range(9):
-                a = (i + .5) * pi / 9
-                p = [(u + r * cos(t), spring + r * sin(t)) for r, t in
-                     [(.74, a - .165), (.96, a - .165), (.96, a + .165), (.74, a + .165)]]
-                m.face([(x, y, z + .09) for x, y in p], tone('b9b3a3', .85 + .25 * rng.random()))
-                m.face([(p[2][0], p[2][1], z + .09), (p[1][0], p[1][1], z + .09),
-                        (p[1][0], p[1][1], z), (p[2][0], p[2][1], z)], tone('9a9587', .8))
-    for y in (4.15, 7.85, 11.35):
-        m.box((0, y, z + .12), (9.4, .22, .3), 'a39e90')
+        face = [(0, -1.2), (.43, -1.2), (.43, 12.4), (0, 12.4)]
+        a, b = ((BAY, z), (BAY, FRONT - .01)) if s > 0 else ((-BAY, FRONT - .01), (-BAY, z))
+        m.wall(a, b, face, [], .3, plaster(30 + s), 3, back=False)
+        m.box((s * 2.42, 8.4, z + .14), (.72, 8.0, .3), 'c6bda6', vary=.04)
+        m.box((s * 2.42, 12.3, z + .2), (.95, .75, .5), 'c0b7a1')
+        m.box((s * 2.42, 11.6, z + .2), (.86, .2, .44), 'aaa18b')
+    # The large blind arch that frames the slim lights.
+    for i in range(12):
+        t0, t1 = pi * i / 12, pi * (i + 1) / 12
+        q = [(r * cos(t), 9.5 + r * .95 * sin(t), z + d) for r, t, d in ((1.62, t0, .1), (1.86, t0, .1), (1.86, t1, .1), (1.62, t1, .1))]
+        m.face(q, tone('cbc2ab', .92 + .12 * rng.random()))
+        m.face([q[3], q[0], (q[0][0], q[0][1], z), (q[3][0], q[3][1], z)], '8b836f')
+    for s in (-1, 1):
+        m.box((s * 1.74, 8.05, z + .06), (.24, 2.9, .13), 'cbc2ab')
+        m.box((s * .5, 8.0, z + .05), (.2, 2.6, .12), 'bdb49d')
+    for y, w, d in ((8.18, 3.3, .14), (6.55, 3.7, .2), (11.62, 4.3, .24), (12.25, 4.0, .16)):
+        m.box((0, y, z + d / 2), (w, .17, d), 'b3aa94')
+    for i in range(7):
+        m.box((-1.5 + .5 * i, 11.95, z + .06), (.26, .3, .12), 'bdb49d')
 
-    # Porch carried on two round columns, its slab broken on one corner.
+    # Broad porch slab on two stout round columns and square piers at the wall.
+    P = z + 3.55
     for s in (-1, 1):
-        m.box((s * 1.95, .1, z + 2.05), (.98, .3, .98), '9d988b')
-        m.lathe(s * 1.95, z + 2.05, [(.42, .25, rgb('8d897d')), (.40, 1.4, rgb('aaa598')),
-                                     (.36, 3.25, rgb('b5b0a2')), (.47, 3.36, rgb('9d988b')),
-                                     (.47, 3.5, rgb('a7a295'))], 'aaa598', 14)
-        m.box((s * 1.95, 1.65, z + .16), (.6, 3.7, .34), 'a29d8f')
-    slab = [(-2.75, 0), (2.75, 0), (2.75, 1.9), (2.42, 2.35), (2.0, 2.62), (-2.75, 2.62)]
-    m.face([(x, 3.98, z + d) for x, d in slab[::-1]][::1][::-1][::-1], '8b877b')
-    m.face([(x, 3.5, z + d) for x, d in slab], '5c594f')
-    for p, q in zip(slab, slab[1:] + slab[:1]):
-        m.face([(q[0], 3.5, z + q[1]), (p[0], 3.5, z + p[1]), (p[0], 3.98, z + p[1]),
-                (q[0], 3.98, z + q[1])], tone('a5a093', .9 + .15 * rng.random()))
-    for i in range(3):
-        m.cable([(2.3 + .12 * i, 3.75, z + 2.3 - .2 * i), (2.62 + .1 * i, 3.6 - .12 * i, z + 2.75 - .15 * i)],
-                .014, '6e3d28', 4)
+        m.box((s * 2.35, .1, P - .95), (1.15, .3, 1.15), '9d9582')
+        m.lathe(s * 2.35, P - .95, [(.46, .25, rgb('8d8571')), (.44, 1.4, rgb('b3aa94')),
+                                    (.40, 3.2, rgb('bdb49e')), (.56, 3.45, rgb('9d9582')),
+                                    (.56, 3.62, rgb('a79e8a'))], 'b3aa94', 12)
+        m.box((s * 1.9, 1.75, z + .35), (.75, 3.75, .72), 'b3aa94')
+    m.box((0, 3.74, z + 1.78), (7.0, .3, 3.5), '8d8571', under=.5)
+    m.box((0, 4.08, z + 1.86), (7.9, .42, 4.0), 'aaa18c', under=.55)
+    m.box((0, 4.34, z + 1.8), (7.5, .12, 3.7), '9a917c', bottom=False)
 
     # Ends: three bays; rear: two storeys left standing with a deep breach.
     for s in (-1, 1):
@@ -489,11 +477,10 @@ def shell(m):
             for y0, y1 in FLOORS:
                 openings.append(rect(v - .68, v + .68, y0, y1))
         a, b = ((HALF, FRONT), (HALF, REAR)) if s > 0 else ((-HALF, REAR), (-HALF, FRONT))
-        back = (lambda u: max(0, u - 5) * .62) if s > 0 else (lambda u: max(0, 5 - u) * .34)
-        outer = ruin(11.3 - (1.0 if s > 0 else 0), 0, depth, 40 + s, back)
+        outer = ruin(11.4, 0, depth, 40 + s, lambda u: 0, step=1.5)
         openings = [h for h in openings if all(inside((u, v + .25), outer) for u, v in h)]
-        m.wall(a, b, outer, openings, .48, plaster(50 + s, .74), 1.05,
-               scars(rng, outer, openings, 30, 5), inner=plaster(60 + s, .72))
+        m.wall(a, b, outer, openings, .48, plaster(50 + s, .74), 1.7,
+               scars(rng, outer, openings, 12, 5), inner=plaster(60 + s, .72))
         for v in (3.78, 7.12):
             m.box((s * (HALF + .1), 4.2, FRONT - v), (.24, 10.2, .42), 'a19c8f')
     openings = []
@@ -502,10 +489,10 @@ def shell(m):
         for y0, y1 in FLOORS:
             openings.append(rect(u - .7, u + .7, y0, y1))
     openings[15] = rect(1.75 + 16 - 1.0, 1.75 + 16 + 1.0, -.02, 2.7)
-    outer = ruin(10.9, 0, 35.5, 71, lambda u: 5.6 * max(0, 1 - abs(u - 12) / 7) + (2.7 if u > 27 else 0))
+    outer = ruin(11.2, 0, 35.5, 71, lambda u: 2.6 * max(0, 1 - abs(u - 12) / 6), step=1.4)
     openings = [h for h in openings if all(inside((u, v + .2), outer) for u, v in h)]
-    m.wall((HALF, REAR), (-HALF, REAR), outer, openings, .48, plaster(77, .74), 1.1,
-           scars(rng, outer, openings, 40, 1), inner=plaster(80, .68))
+    m.wall((HALF, REAR), (-HALF, REAR), outer, openings, .48, plaster(77, .74), 1.8,
+           scars(rng, outer, openings, 14, 1), inner=plaster(80, .68))
 
 
 def rooms(m):
@@ -515,7 +502,7 @@ def rooms(m):
         n = noise(x * .7, z * .7, 2)
         edge = min(HALF - abs(x), FRONT - abs(z)) < 1.4
         return tone(mix('827c6e', '5f6b3d', (n - .35) * 1.6 + (.35 if edge else 0)), .62 + .3 * noise(x * 2, z * 2))
-    m.ground([-17.3 + 34.6 * i / 26 for i in range(27)], [-5 + 10.7 * i / 9 for i in range(10)],
+    m.ground([-17.3 + 34.6 * i / 14 for i in range(15)], [-5 + 10.7 * i / 6 for i in range(7)],
              lambda x, z: .02 + .16 * noise(x * .9, z * .9, 1) * (0 if abs(x) < 1.4 else 1), floor_paint)
     # Cross walls keep the first storey, stepped down from the outer walls.
     for x, seed in ((-11.2, 3), (-4.7, 5), (4.7, 8), (11.2, 11)):
@@ -546,7 +533,7 @@ def rooms(m):
     m.beam((-2.0, 1.95, -2.35), (-2.0, 3.0, -.4), 1.86, .2, '6d685d')
     for x, z in ((-2.6, -3.8), (2.6, -3.8), (-2.7, 2.9), (2.7, 2.9)):
         m.box((x, 1.95, z), (.4, 3.9, .4), '8f897c')
-    for i in range(70):
+    for i in range(34):
         x, z = rng.uniform(-16.8, 16.8), rng.choice([-1, 1]) * rng.uniform(2.7, 4.7)
         if abs(x) < 3.2 and z > 0:
             continue
@@ -559,20 +546,29 @@ def approach(m):
     rng = m.rng
     # Raised terrace, a retaining wall and the broad flight down to the lane.
     top, edge = -.12, 11.2
-    m.box((0, top - 2.6, 1.4), (38.5, 5.2, 15.6), '77715f', vary=0, bottom=False)
+    m.box((0, top - 2.6, 1.7), (38.5, 5.2, 14.6), '77715f', vary=0, bottom=False)
     def lawn(x, y, z):
         return mix('6d7446', '9a9075', noise(x * .6, z * .6, 4) * .9 if abs(x) > 3.6 else .95)
-    m.ground([-19 + 38 * i / 22 for i in range(23)], [6.35, 7.3, 8.5, 9.8, edge - .05],
+    m.ground([-19 + 38 * i / 12 for i in range(13)], [6.35, 7.3, 8.5, 9.8, edge - .05],
              lambda x, z: top + .04 + .03 * noise(x, z), lawn)
-    for k in range(8):
-        x = -19.3
-        while x < 19.2:
-            w = min(19.3 - x, .55 + .6 * rng.random())
-            if x + w > 4.05 or x < -4.05:
-                if abs(x + w / 2) > 4.05:
-                    m.box((x + w / 2, top - .2 - .46 * k, edge + .1 + .035 * k), (w - .03, .43, .42),
-                          rng.choice(['8d887c', '9b9486', '7e7a70', 'a39b89']), vary=.12, bottom=False)
-            x += w
+    # Grass bank on both sides of the flight, with a few boulders, and the iron fence on its brow.
+    for s in (-1, 1):
+        xs = [s * (4.3 + 15 * i / 7) for i in range(8)]
+        rows = [(edge - .06, top + .03), (13.4, -1.0), (15.6, -2.2), (18.1, -3.9)]
+        for (z0, y0), (z1, y1) in zip(rows, rows[1:]):
+            for x0, x1 in zip(xs, xs[1:]):
+                q = [(x0, y1, z1), (x1, y1, z1), (x1, y0, z0), (x0, y0, z0)]
+                q = q if s > 0 else q[::-1]
+                m.face(q, [mix('66743c', '938a6a', noise(x * .7, z * .9, 4) * .8) for x, _, z in q], smooth=True)
+        for i in range(5):
+            m.rock((s * rng.uniform(5, 18), -1.7 - .3 * i, 14.2 + .6 * i), (1.3, .7, 1.0), '9a9282', 6, 2)
+        for h in (.25, .95):
+            m.beam((s * 4.3, top + h, edge - .5), (s * 19, top + h, edge - .5), .05, .05, '232526')
+        for i in range(46):
+            x = s * (4.4 + .32 * i)
+            q = [(x - .02, top, edge - .5), (x + .02, top, edge - .5), (x + .02, top + 1.12, edge - .5), (x - .02, top + 1.12, edge - .5)]
+            m.face(q, '232526')
+            m.face(q[::-1], '232526')
     n = 20
     for i in range(n):
         m.box((0, top - .1 - .17 * i, edge - .3 + .36 * i), (7.8, .9, .37 + .02), 'a39d90', vary=.1, bottom=False)

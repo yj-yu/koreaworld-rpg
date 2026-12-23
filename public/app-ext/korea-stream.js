@@ -22,7 +22,7 @@ const NO_SEOUL_SIGN = /서울/;
 // [BLDG-D 91] Jeju city base buildings (lead request; estimated, generic). Baked roof colours and the glass flag are hash picks at bake time
 // (scripts/patch-korea-buildings-overture.mjs pickRoofAndGlass), not data, so on Jeju they are re-picked by the same kind of hash:
 //   low houses (k 2, h <= JEJU_LOW_H) inside JEJU_BOX [lat0, lon0, lat1, lon1] take a roof from JEJU_ROOF (ROOF_PALETTE: 11 blue, 6 terracotta,
-//   2 green, 9 slate blue, 15 dark brown), and the old-town circle JEJU_OLD [lat, lon, r m] is a NO_GLASS circle (no glass curtain-wall flag).
+//   2 pale coating, 9 slate blue, 15 dark brown), and the old-town circle JEJU_OLD [lat, lon, r m] is a NO_GLASS circle (no glass curtain-wall flag).
 //   Heights stay: OSM building:levels (2026-12-13) agree with the chunk heights within 4 m for 166 of 177 old-town buildings that have them.
 const JEJU_BOX = [33.10, 126.10, 33.60, 127.00], JEJU_OLD = [33.5130, 126.5270, 900], JEJU_LOW_H = 9, JEJU_ROOF = [11, 6, 2, 9, 11, 6, 15, 2];
 const krSigns = a => (a || []).filter(s => !NO_SEOUL_SIGN.test(s?.[4] || ''));

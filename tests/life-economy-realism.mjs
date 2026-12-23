@@ -63,14 +63,14 @@ const baseCitizen = { uuid: 'c1', age: 38, occupation: '사무원', family_type:
 const jan = Date.UTC(2026, 0, 15, 3);
 const apr = Date.UTC(2026, 4, 15, 3); // 봄(5월): 난방이 끝난 달 (4월은 이제 난방도일만큼 조금)
 const mGangnamJan = monthOf({ ...baseCitizen, districtShort: '강남구' }, jan);
+// 생활비는 달마다 사람마다 다르므로(god/body.js SPEND_SD) 300명의 평균으로 견준다
+const meanC = (districtShort, t) => { let s = 0; for (let i = 0; i < 300; i++) s += monthOf({ ...baseCitizen, uuid: 'c' + i, districtShort }, t).C; return s / 300; };
 const mSeoulApr = monthOf({ ...baseCitizen, districtShort: '마포구' }, apr);
-const mJeonbukApr = monthOf({ ...baseCitizen, districtShort: '전주시' }, apr);
-assert.ok(mGangnamJan.C > mSeoulApr.C && mSeoulApr.C > mJeonbukApr.C, '생활비: 강남 겨울 > 서울 봄 > 전북 봄');
+assert.ok(meanC('강남구', jan) > meanC('마포구', apr) && meanC('마포구', apr) > meanC('전주시', apr), '생활비: 강남 겨울 > 서울 봄 > 전북 봄');
 assert.ok(mGangnamJan.util.extraWon > 0 && mSeoulApr.util.extraWon === 0);
 
-const sGangnam = settleWallet({ ...baseCitizen, districtShort: '강남구', housing_type: '월세' }, 2000000, 24 * 10, jan);
-const sJeonbuk = settleWallet({ ...baseCitizen, districtShort: '전주시', housing_type: '자가' }, 2000000, 24 * 10, apr);
-assert.ok(sGangnam.out > sJeonbuk.out, '강남 월세 겨울 지출이 전북 자가 봄 지출보다 크다');
+const meanOut = (n, t) => { let s = 0; for (let i = 0; i < 300; i++) s += settleWallet({ ...baseCitizen, ...n, uuid: 'c' + i }, 9000000, 24 * 10, t).out; return s / 300; };
+assert.ok(meanOut({ districtShort: '강남구', housing_type: '월세' }, jan) > meanOut({ districtShort: '전주시', housing_type: '자가' }, apr), '강남 월세 겨울 지출이 전북 자가 봄 지출보다 크다');
 
 // 3) 대중교통 지역 요금, 조조할인, 통합환승할인
 const seoulEarly = calcTransitFare({ mode: 'sub', km: 5, region: REGIONS.seoul, hour: 6.0 });

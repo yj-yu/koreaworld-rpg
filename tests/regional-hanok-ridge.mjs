@@ -170,7 +170,7 @@ let poke = 0, scanned = 0;
     const c0 = built.find(c => c.tx === TX && c.tz === TZ), R = roofed(c0), RF = HR.place({ coll: c0.coll, H: H0, hk }).filter(i => i.t === 0);
     const M = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3();
     scene.traverse(o => {
-      if (!o.isInstancedMesh || o.name === 'hanok-roofs' || o.name === 'hanok-roofs-ridge') return;
+      if (!o.isInstancedMesh || o.name === 'hanok-roofs') return;
       o.geometry.computeBoundingBox();
       const top = o.geometry.boundingBox.max.y, bot = o.geometry.boundingBox.min.y;
       for (let i = 0; i < o.count; i++) {

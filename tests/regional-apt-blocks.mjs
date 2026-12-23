@@ -41,6 +41,8 @@ try {
 } finally { globalThis.fetch = origFetch; }
 { const b = fs.readFileSync('public/chunks/c_7_12.bin'); raws.push({ label: 'seoul-c_7_12', tx: 7, tz: 12, kr: false, buf: ab(b) }); }
 
+{ const b = fs.readFileSync('public/chunks/c_20_11.bin'); raws.push({ label: 'seoul-jamsil', slabs: true, tx: 20, tz: 11, kr: false, buf: ab(b) }); }
+
 let last, rr;
 const ready = new Promise(r => { rr = r; });
 globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { last = v; if (v.type === 'ready') rr(); } };
@@ -85,6 +87,7 @@ const H = () => 0; // 워커도 DEM 없이 지반 0으로 빌드
 const stats = {};
 let strips = 0, tanks = 0, newNums = 0;
 for (const c of built) {
+  if (c.slabs) continue; // 3b에서만
   const coll = new ChunkCollider();
   coll.setChunk(`${c.tx},${c.tz}`, c.coll);
   const blds = c.coll.filter(b => sp.isBldg(b)).flatMap(b => coll.quads(b));
@@ -147,6 +150,27 @@ for (const c of built) {
   strips += ns; tanks += nt;
   const slabs = c.coll.filter(b => sp.isBldg(b) && b.k === 1 && b.top >= 12 && b.top < 45).length;
   stats[c.label] = `strips ${ns} tanks ${nt} apt12-45 ${slabs} newNums ${extra.length}`;
+}
+
+// 3b. 서울 판상 동 계단실 탑: 모든 벽 쪽 상자는 북쪽 벽에 붙고 앞은 건물 밖, 탑마다 현관 문 둘과 창틀
+{
+  const c = built.find(q => q.slabs), coll = new ChunkCollider();
+  coll.setChunk(`${c.tx},${c.tz}`, c.coll);
+  const bl = c.coll.filter(b => sp.isBldg(b)).flatMap(b => coll.quads(b)), inB = (x, z) => bl.some(b => sp.pip(x, z, b.pts));
+  const ctx = { coll: c.coll, bAt: sp.gridIndex(bl, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]), H, rd: () => false };
+  const A = sp.run(AB.placeSeoulSteps(ctx));
+  assert.deepEqual(sp.run(AB.placeSeoulSteps(ctx)), A, 'Seoul parts deterministic');
+  assert.ok(A.length, 'Seoul stair towers placed');
+  for (const t of A) {
+    assert.ok(Math.cos(t.yaw) < -0.5, 'stair tower on the north side');
+    assert.ok(!inB(t.x + t.nx * 2.5, t.z + t.nz * 2.5) && inB(t.x - t.nx * 0.5, t.z - t.nz * 0.5), 'tower stands on the outside of a wall');
+    assert.equal(t.seoul.filter(q => q.glow === 0.4).length, 2, 'two lit door leaves');
+    for (const q of t.seoul) {
+      const d = (q.x - t.x) * t.nx + (q.z - t.z) * t.nz;
+      assert.ok(q.s.every(v => v > 0), 'no inverted box');
+      assert.ok(d + q.s[2] / 2 < 2.8, 'nothing reaches past the checked 2.5 m by more than the step edge');
+    }
+  }
 }
 
 // 4. 런타임

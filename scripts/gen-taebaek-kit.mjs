@@ -86,7 +86,7 @@ export class Site {
     }
   }
   // Tiled roof slope. surf(u, t) with u -1..1 along the eave and t 0 eave to 1 ridge.
-  slope(surf, width, { pitch = .42, rows = 5, rib = .07, tile = '#454a51', under = '#5b4030', thick = .16, vary = .16, close = true } = {}) {
+  slope(surf, width, { pitch = .42, rows = 5, rib = .07, tile = '#454a51', under = '#5b4030', thick = .16, vary = .16, close = true, lite = false } = {}) {
     const n = Math.max(3, Math.round(width / pitch)), P = (u, t, dy = 0) => { const p = surf(u, t); return [p[0], p[1] + dy, p[2]]; };
     const a = surf(-1, 0), b = surf(1, 0), c = surf(0, .5), flip = cross(sub(b, a), sub(c, a))[1] < 0, F = (pts, col, o) => { if (flip) { pts = [...pts].reverse(); if (o?.shade) o = { ...o, shade: [...o.shade].reverse() }; } this.face(pts, col, o); };
     for (let i = 0; i < n; i++) {
@@ -99,11 +99,11 @@ export class Site {
       F([P(u0, 0, -thick * .55), P(u1, 0, -thick * .7), P(u1, 0, rib), P(u0, 0)], col, { shade: [.75, .75, 1.35, 1.1] });
       F([P(u1, 0, -thick * .7), P(u2, 0, -thick * .55), P(u2, 0), P(u1, 0, rib)], col, { shade: [.75, .75, 1.1, 1.35] });
     }
-    if (close) { const m = 6; for (let i = 0; i < m; i++) for (let r = 0; r < 2; r++) { const u0 = -1 + 2 * i / m, u1 = u0 + 2 / m, t0 = r / 2, t1 = t0 + .5; F([P(u1, t0, -thick), P(u0, t0, -thick), P(u0, t1, -thick), P(u1, t1, -thick)], under, { shade: [.75, .75, .45, .45] }); } }
+    if (close) { const m = lite ? 4 : 6, h = 2; for (let i = 0; i < m; i++) for (let r = 0; r < h; r++) { const u0 = -1 + 2 * i / m, u1 = u0 + 2 / m, t0 = r / h, t1 = t0 + 1 / h; F([P(u1, t0, -thick), P(u0, t0, -thick), P(u0, t1, -thick), P(u1, t1, -thick)], under, { shade: [.75, .75, .45, .45] }); } }
   }
   /* Korean tiled roof over a plan of half length hx and half depth hz at the eave.
      kind gable (matbae), hipgable (paljak). ridge: half ridge length. */
-  giwa({ hx, hz, eave, crest, ridge, kind = 'hipgable', lift = .35, tile = '#454a51', edge = '#30343a', pitch = .42, rows = 5, gable = '#c9b99a', board = '#6b3a2b', rafters = '#7a4a34', rafterPitch = .5, round = .085, brow = .42 }) {
+  giwa({ hx, hz, eave, crest, ridge, kind = 'hipgable', lift = .35, tile = '#454a51', edge = '#30343a', pitch = .42, rows = 5, gable = '#c9b99a', board = '#6b3a2b', rafters = '#7a4a34', rafterPitch = .5, round = .085, brow = .42, lite = false }) {
     const sag = t => .28 * t + .72 * t ** 1.55, H = crest - eave, hip = kind === 'hipgable', gz = hz * brow, tz = 1 - gz / hz, yS = eave + H * sag(tz), rx = ridge ?? (hip ? hx - hz * .72 : hx);
     const L = u => lift * Math.abs(u) ** 5;
     // Long slopes: below the brow they narrow to the gable plane along the hip.
@@ -111,10 +111,10 @@ export class Site {
       const z = hz * (1 - t), k = hip ? Math.min(1, t / tz) : 0, w = hip ? hx + (rx - hx) * k : hx;
       return [u * w, eave + H * sag(t) + L(u) * (1 - .55 * t), s * z];
     };
-    for (const s of [1, -1]) this.slope(long(s), hx * 2, { pitch, rows: rows + 1, tile });
-    if (hip) for (const s of [1, -1]) this.slope((u, t) => [s * (hx + (rx - hx) * t), eave + (yS - eave) * (sag(t * tz) / sag(tz)) + L(u) * (1 - .55 * t * tz), u * (hz + (gz - hz) * t)], hz * 2, { pitch, rows: 3, tile });
+    for (const s of [1, -1]) this.slope(long(s), hx * 2, { pitch, rows: rows + (lite ? 0 : 1), tile, lite });
+    if (hip) for (const s of [1, -1]) this.slope((u, t) => [s * (hx + (rx - hx) * t), eave + (yS - eave) * (sag(t * tz) / sag(tz)) + L(u) * (1 - .55 * t * tz), u * (hz + (gz - hz) * t)], hz * 2, { pitch, rows: lite ? 1 : 3, tile, lite });
     for (const s of [1, -1]) {
-      const X = s * (hip ? rx : hx), N = 6, lo = hip ? tz : 0, edgePts = [];
+      const X = s * (hip ? rx : hx), N = lite ? 3 : 6, lo = hip ? tz : 0, edgePts = [];
       for (let i = 0; i <= N; i++) edgePts.push(long(1)(s, lo + (1 - lo) * i / N));
       // Gable wall and bargeboards.
       const back = edgePts.map(p => [p[0], p[1], -p[2]]), inX = X - s * (hip ? .34 : .55), base = edgePts[0][1] - (hip ? .1 : 0);
@@ -124,12 +124,12 @@ export class Site {
         this.face(s > 0 ? [...poly].reverse() : poly, gable, { shade: poly.map((p, i) => i < 2 ? 1 : .62) });
       }
       for (const row of [edgePts, back]) for (let i = 0; i < N; i++) this.bar([row[i][0] - s * .06, row[i][1] - .2, row[i][2]], [row[i + 1][0] - s * .06, row[i + 1][1] - .2, row[i + 1][2]], .09, .34, board, { vary: .06 });
-      for (const row of [edgePts, back]) this.tube(row.map(p => [p[0], p[1] + .08, p[2]]), .1, edge, { sides: 5 });
-      if (hip) for (const z of [1, -1]) this.tube([0, .25, .5, .75, 1].map(t => { const p = long(z)(s, t * tz); return [p[0], p[1] + .08, p[2]]; }), .11, edge, { sides: 5 });
+      for (const row of [edgePts, back]) this.tube(row.map(p => [p[0], p[1] + .08, p[2]]), .1, edge, { sides: lite ? 3 : 5 });
+      if (hip) for (const z of [1, -1]) this.tube([0, .25, .5, .75, 1].map(t => { const p = long(z)(s, t * tz); return [p[0], p[1] + .08, p[2]]; }), .11, edge, { sides: lite ? 3 : 5 });
     }
-    const top = Array.from({ length: 9 }, (_, i) => { const u = -1 + i / 4, p = long(1)(u, 1); return [p[0], p[1] + .16, 0]; });
-    for (let i = 0; i < 8; i++) { this.bar(top[i], top[i + 1], .26, .42, edge, { vary: .08, ends: i === 0 || i === 7 }); this.bar(add(top[i], [0, .24, 0]), add(top[i + 1], [0, .24, 0]), .34, .07, '#5a5f65'); }
-    for (const s of [0, 8]) this.box(top[s][0] * .985, top[s][1] + .1, 0, .32, top[s][1] + .62, .24, edge);
+    const R = lite ? 4 : 8, top = Array.from({ length: R + 1 }, (_, i) => { const u = -1 + i * 2 / R, p = long(1)(u, 1); return [p[0], p[1] + .16, 0]; });
+    for (let i = 0; i < R; i++) { this.bar(top[i], top[i + 1], .26, .42, edge, { vary: .08, ends: i === 0 || i === R - 1 }); if (!lite) this.bar(add(top[i], [0, .24, 0]), add(top[i + 1], [0, .24, 0]), .34, .07, '#5a5f65'); }
+    for (const s of [0, R]) this.box(top[s][0] * .985, top[s][1] + .1, 0, .32, top[s][1] + .62, .24, edge);
     if (rafters) {
       const put = (p, q, col) => { this.bar(p, q, round * 2, round * 2, col, { vary: .12, open: true }); this.face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const d = unit(sub(p, q)), sd = unit(cross([0, 1, 0], d)), up = cross(d, sd); return add(add(p, mul(d, .004)), add(mul(sd, i * round), mul(up, j * round))); }), '#c9a36b'); };
       const nx = Math.round(hx * 2 / rafterPitch);

@@ -1,3 +1,5 @@
+import { prepareStands } from './tree-shadows.js';
+
 // CPU road queries must see the new tile immediately. Keep only the last
 // *drawn* generation as a stand-in until all of its replacement is on the GPU.
 export function isTilePresented(tile) {
@@ -19,6 +21,7 @@ export function detachTrees(h) {
 }
 
 export function createTilePresentation(scene, pool, free, dispose, mask) {
+  const staged = [];
   function remove(e) {
     const node = e.group || e.mesh;
     node.removeFromParent();
@@ -60,7 +63,7 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
     e.waiting = true;
     node.visible = false;
     if (e.lakeMesh) e.lakeMesh.visible = false;
-    for (const h of ranges) if (h.p) detachTrees(h);
+    for (const h of ranges) if (h.p) { detachTrees(h); staged.push(e, h); }
     pool.stage(ranges, e.tx, e.tz, size, reveal);
   }
 
@@ -69,5 +72,15 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
     if (e.back) { remove(e.back); e.back = null; }
     mask(e, false);
   }
-  return { replace, evict };
+  // One patch a call at least, then more only inside the given time.
+  function prepare(ms, now = () => performance.now()) {
+    const end = now() + ms;
+    while (staged.length) {
+      const h = staged.pop(), e = staged.pop();
+      if (!e.waiting) continue;
+      prepareStands(h);
+      if (now() >= end) break;
+    }
+  }
+  return { replace, evict, prepare };
 }

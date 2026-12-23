@@ -6,11 +6,12 @@
 //     'koop:body-save' : 몸이 바뀌기 직전. 메모리 상태를 즉시 저장하고, 실패하면 preventDefault()로 전환을 멈춘다.
 //     'koop:body' {id, prev, n, fresh, away, at} : 저장소를 새 몸 것으로 바꾼 뒤. 몸 상태를 localStorage 에서 다시 읽는다.
 //   설계와 불변식: docs/GOD-BODY.md
+import { PAY, PAY_SX, payBand } from '../lib/kr-wage.js';
 import { earns, UNEMPLOYED, SENIOR_JOB, SENIOR_JOB_PAY } from '../lib/kr-occupation.js';
 import { PAY_DOM, isPayDay, daysSincePay, isBenefitDay, daysSinceBenefit } from '../lib/kr-holidays.js';
 import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-economy.js';
 import { tenureOf, publicRent } from '../lib/tenure.js';
-import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
+import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
 export const STORE = 'seoulworld-rpg.body.v1';
 // 몸에 붙는 저장 키: '*' 는 값 전체, 배열은 그 객체의 필드만 (나머지 필드는 신 것)
 export const SCOPE = {
@@ -37,6 +38,8 @@ export const AWAY_H = 6; // 이만큼(실제 시간) 떠나 있던 시민 몸은
 
 const js = s => { try { return s == null ? undefined : JSON.parse(s); } catch { return undefined; } };
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// 0 ~ 1 사이의 고정된 수. h32 는 이어지는 번호(sim:1, sim:2)에서 고르지 않아 분포를 뽑을 때는 한 번 더 섞는다
+const unit = s => { let x = h32(s); x = Math.imul(x ^ x >>> 16, 0x85ebca6b); x = Math.imul(x ^ x >>> 13, 0xc2b2ae35); return ((x ^ x >>> 16) >>> 0) / 2 ** 32; };
 
 /** 저장소(Storage 모양)에서 한 키의 몸 몫을 꺼낸다 */
 function take(raw, sc) {
@@ -141,12 +144,8 @@ export function swap(ls, to, seed, now = Date.now(), settle = null) {
 }
 
 // ===== 처음 깃드는 시민 몸의 시작값 (그 사람의 실제 관계, 집, 지갑, 직업 능력) =====
-// 2024 임금근로 일자리 월평균 소득(만원, 국가데이터처 2026-02 발표): 19세 이하 95, 20대 271, 30대 397, 40대 469, 50대 445, 60대 293, 70대 이상 165
-export const PAY = [[20, 95], [30, 271], [40, 397], [50, 469], [60, 445], [70, 293], [999, 165]];
-// 같은 자료의 성별, 연령대별 평균(만원): [나이 상한, 남자, 여자]. 성별을 아는 시민은 이 표로(남 442, 여 289; 산업 비와 따로 곱하는 단순화, 추정)
-export const PAY_SX = [[20, 103, 88], [30, 286, 255], [40, 428, 354], [50, 544, 363], [60, 548, 306], [70, 362, 200], [999, 234, 95]];
-/** 연령대 평균 임금(만원): 성별을 알면 PAY_SX, 모르면 PAY. fem: true 여자, false 남자, null 모름 */
-export const payBand = (age, fem = null) => { const r = PAY_SX.find(p => age < p[0]); return fem == null ? PAY.find(p => age < p[0])[1] : r[fem ? 2 : 1]; };
+// 연령대, 성별 평균 임금 표는 lib/kr-wage.js
+export { PAY, PAY_SX, payBand };
 const femOf = n => /여/.test(n?.sex || '') ? true : /남/.test(n?.sex || '') ? false : null;
 // 직업에서 오는 생활 능력 (life.json skills: cook sing game fit charm know). 경험치 80 = 3레벨, 320 = 5레벨
 const SKJ = [[/조리|요리|음식|제과|제빵|바리스타/, 'cook', 320], [/운동|체육|건설|배달|운전|택배|경비|청소|농|어업/, 'fit', 180], [/교사|교수|연구|강사|의사|약사|변호|회계|공학|개발|기술자/, 'know', 320],
@@ -204,14 +203,14 @@ const withParents = n => /부모|어머니|아버지/.test(n?.family_type || '')
 export function payOf(n, t = Date.now()) {
   const age = +n.age || 35;
   if (n.sim?.wageMan) return n.sim.wageMan;
-  if (n.occupation === SENIOR_JOB) return Math.round(120 * oldIncK(detectRegion(placeOf(n)).id)) + SENIOR_JOB_PAY; /* 어르신 일자리: 노후 소득에 공익활동 수당을 더함 (추정) */
+  if (n.occupation === SENIOR_JOB) return oldIncome(n) + SENIOR_JOB_PAY; /* 어르신 일자리: 노후 소득에 공익활동 수당을 더함 (추정) */
   if (earns(n)) {
     return Math.round(payBand(age, femOf(n)) * wageK(detectRegion(placeOf(n)).id) * indPayK(n));
   }
   const fam = () => dispK(detectRegion(placeOf(n)).id); /* 가족이 주는 돈은 시도 가계소득 비(kr-paycheck dispK) */
   if (age < 19) return Math.round(KID_ALLOW.find(k => age < k[0])[1] * fam() * 10) / 10;
   if (age < 25) return Math.round(STUDENT_ALLOW * fam());
-  if (age >= 65) return Math.round(120 * oldIncK(detectRegion(placeOf(n)).id)); /* 연금 말고 사적이전, 재산소득 몫만 시도 비(kr-paycheck oldIncK) */
+  if (age >= 65) return oldIncome(n);
   if (npOn(age, t)) return NP_AVG_MAN;
   if (!onLivelihood(n, t)) return Math.round(60 * fam());
   const place = placeOf(n);
@@ -234,6 +233,11 @@ export function oldSrc(n) {
   // 동거 여부와 송금은 별개다. 배우자가 없는데 배우자가 뽑힌 경우만 나머지 비중으로 다시 고른다.
   return src === 'sp' && noSpouse(n) ? drawSource('osrc-alt' + id, OLD_OTHER) : src;
 }
+// 일하지 않는 65세 이상의 월 소득(만원): 평균은 예전과 같은 120 x 시도 비(연금 말고 사적이전, 재산소득 몫만, kr-paycheck oldIncK)이고, 그 가운데 연금 몫은
+//   사람마다 다르다(2024년 연금통계의 금액 구간, 추정). 연금을 받지 않는 8.8% 는 생활비 원천(oldSrc)이 연금이나 정부 보조가 아닌 사람 가운데서 고른다. 150회차
+const NO_PEN_SRC = OLD_PEN_NONE / (OLD_SRC.reduce((a, [k, w]) => a + (k === 'pen' || k === 'gov' ? 0 : w), 0) / OLD_SRC.reduce((a, r) => a + r[1], 0));
+export const oldPensionOf = n => { const id = n?.uuid || n?.name, src = oldSrc(n); if (!id) return (1 - OLD_PEN_NONE) * OLD_PEN_IDLE / 1e4; /* 누구인지 모르면 평균 */ return src !== 'pen' && src !== 'gov' && unit('nopen' + id) < NO_PEN_SRC ? 0 : oldPension(unit('pamt' + id), OLD_PEN_IDLE) / 1e4; };
+export const oldIncome = n => Math.round(120 * oldIncK(detectRegion(placeOf(n)).id) - (1 - OLD_PEN_NONE) * OLD_PEN_IDLE / 1e4 + oldPensionOf(n));
 // ===== 지갑: 월급날과 고정 지출 (단순화, 추정) =====
 // 2024 가계동향: 가구 월평균 소비지출 289만원, 평균소비성향 약 69% (2024 4분기 69.0%). 실수령은 lib/kr-paycheck.js netPay
 // (4대 보험과 간이세액표 소득세, 그 날 요율). TAKE는 예전 평균 어림(0.85), 다른 모듈 호환용
@@ -254,9 +258,9 @@ export function spouseOf(n, fam = familyOf(n), t = Date.now()) {
   const age = +n.age || 35, p = DUAL.find(d => age < d[0])[1], me = payroll(n); /* 어르신 일자리 활동비는 가구의 벌이가 아니다: 배우자 벌이는 일자리가 없을 때와 같다 */
   /* 내가 일하지 않으면 배우자는 거의 일한다(외벌이 가구의 벌이), 내가 일하면 맞벌이 확률 */
   /* 139회차: 일하지 않는 65세 이상의 배우자까지 모두 일한다고 보면 은퇴한 부부가 없다. 65~79세 고용률(SP_OLD)만큼만 일하고 80세부터는 SP_OLD80(추정).
-     일하지 않는 65세 이상 배우자는 노령연금 평균(NP_AVG_MAN)을 받는다고 본다(추정) */
+     일하지 않는 65세 이상 배우자는 이 몸이 일하지 않을 때와 같은 노후 소득(oldIncome)을 자기 몫으로 받는다. 전에는 노령연금 평균 70만원만 받아, 같은 부부라도 누구에게 깃드는지에 따라 벌이가 뒤바뀌었다. 158회차 */
   const u = (h32('dual' + (n.uuid || n.name || age)) % 1000) / 1000, work = me ? u < p : age >= 65 ? u < (age < 80 ? SP_OLD : SP_OLD80) : true;
-  if (!work && age >= 65) return { work, net: NP_AVG_MAN * 1e4 };
+  if (!work && age >= 65) return { work, net: oldIncome({ ...n, uuid: 'sp:' + (n.uuid || n.name || ''), occupation: '' }) * 1e4 };
   return { work, net: work ? netPay((femOf(n) == null ? PAY.find(q => age < q[0])[1] * (me ? 0.8 : 1) : payBand(age, !femOf(n))) * wageK(detectRegion(placeOf(n)).id) * 1e4, t, age) : 0 }; /* 같은 시도 임금 비 */
 }
 /** 이 몸이 생활비를 대는 몫 (추정): 혼자면 다, 부모와 사는 젊은 사람은 조금,
@@ -279,6 +283,28 @@ export function dailyHousing(n, won, now = Date.now()) {
 }
 
 /** 한 달 돈의 흐름(원, 모형 추정): 실수령, 이 몸이 쓰는 생활비(지역 물가, 계절 광열비 반영), 저축. 배우자 벌이(sp)도 함께 */
+// 생활비는 소득을 따라가지만 덜 가파르고(소득 1% 에 0.6%), 달마다 다르다. 그래서 버는 돈보다 많이 쓰는 달이 있다. 152회차.
+//   2026년 3분기 가계동향조사(국가데이터처): 소비지출 / 처분가능소득 70.4%, 적자 가구 24.0%(소득 하위 20% 는 56.6%). 하위 20% 의 소비성향 132%, 상위 20% 59%.
+//   세 값은 서울 거리 시민으로 재어 고른 추정: SPEND_EL 소득 탄력성, SPEND_REF 평균 가구(2.3명)가 hhSpend 만큼 쓰는 소득(만원), SPEND_SD 달마다 다른 정도
+export const SPEND_EL = .55, SPEND_REF = 460, SPEND_SD = .4, SPEND_MAX = 2;
+/** 가구 소득(원)에 따른 생활비 배율 */
+export const spendRate = (income, size) => (Math.max(0, income) / (SPEND_REF * 1e4 * (Math.max(1, size) / 2.3) ** .65)) ** SPEND_EL;
+// 월급날부터 다음 월급날까지 같은 달로 본다 (생활비를 월급날에 그만큼 떼어 두므로, 휴일로 당겨지는 며칠까지 넉넉히)
+const spendCycle = (n, t) => { const k = kd(t - (pays20(n, t) ? 16 : 21) * 864e5); return k.y * 12 + k.m; };
+const spendLuck = (n, cycle) => { const s = 'sp' + (n.uuid || n.name || '') + ':' + cycle, z = Math.sqrt(-2 * Math.log(1 - unit(s))) * Math.cos(2 * Math.PI * unit(s + 'b')); return Math.exp(SPEND_SD * Math.max(-2.5, Math.min(2.5, z)) - SPEND_SD * SPEND_SD / 2); };
+// 가구가 모아 둔 돈(저축액, 만원). 전월세 보증금과 집값은 뺀 값이다. 157회차
+//   2026년 가계금융복지조사(2026년 3월 말, 가구주 나이별 평균): 29세 이하 3,913, 30대 7,715, 40대 12,028, 전체 11,044
+//   50대와 60세 이상은 기사에 없어 평균 자산과 실물자산 비중에서 어림한 추정. STOCK_INC 는 같은 조사의 나이별 가구소득(연, 세전)
+//   같은 나이 안의 차이는 추정: 소득 탄력성 STOCK_EL, 로그 표준편차 STOCK_SD (조사의 순자산 평균 / 중앙값 2.05배에서 어림)
+export const STOCK = [3913, 7715, 12028, 14350, 10260], STOCK_INC = [4715, 7437, 9619, 9852, 5866], STOCK_EL = .7, STOCK_SD = 1.05;
+const STOCK_NET = .7; /* 모형의 실수령을 조사의 세전 가구소득에 맞추는 비율 (서울 거리 시민으로 재어 고른 추정. 모형에는 이자, 임대, 자녀가 주는 돈이 없다) */
+/** 가구가 모아 둔 돈(원, 추정). income 은 가구의 한 달 실수령(원) */
+export function stockOf(n, income) {
+  const i = Math.max(0, Math.min(4, Math.floor((+n.age || 35) / 10) - 2)), s = 'st' + (n.uuid || n.name || '');
+  const z = Math.sqrt(-2 * Math.log(1 - unit(s))) * Math.cos(2 * Math.PI * unit(s + 'b'));
+  const r = Math.max(.05, income * 12 / 1e4 / (STOCK_INC[i] * STOCK_NET)) ** STOCK_EL;
+  return Math.round(STOCK[i] * r * Math.exp(STOCK_SD * Math.max(-2.5, Math.min(2.5, z)) - STOCK_SD * STOCK_SD / 2)) * 1e4;
+}
 export function monthOf(n, now = null) {
   const t = now ?? Date.now();
   const job = payroll(n), gross = payOf(n, t) * 1e4, pc = job ? takeHome(gross, t, n.age, SELF.test(n.occupation || '')) : null /* 자영업자는 지역가입자 보험료 */, net = pc ? pc.net : gross;
@@ -286,12 +312,16 @@ export function monthOf(n, now = null) {
   const reg = detectRegion(placeOf(n));
   const month = now != null ? kd(now).m + 1 : 0;
   const util = month ? seasonalUtility(month, reg.id, fam.length + 1) : { extraWon: 0, season: 'mild', label: '' };
-  const pen = job ? workPension(n.age, h32('wpen' + (n.uuid || n.name || '')) / 2 ** 32) : 0; /* 일하는 60세 이상의 연금: 월급이 아니라 따로 들어오고 보험료, 세금, 장려금 계산에 넣지 않음 (단순화) */
+  const pen = job ? workPension(n.age, unit('wpen' + (n.uuid || n.name || ''))) : 0; /* 일하는 60세 이상의 연금: 월급이 아니라 따로 들어오고 보험료, 세금, 장려금 계산에 넣지 않음 (단순화) */
   const share = shareOf(n, fam, net + pen, t, sp);
   const rawC = (hhSpend(fam.length + 1) * reg.costIdx + util.extraWon) * share;
-  const C = Math.min((net + pen) * (job ? APC : 0.95), rawC);
   const tn = tenureOf(n, reg.id); /* 자가, 전세, 월세, 무상 (시도와 거처 종류로 고정, 추정) */
-  const housingShare = !job && ((+n.age || 35) < 19 || ((+n.age || 35) < 25 && withParents(n))) ? 0 : housingShareOf(reg, tn, publicRent(n, reg.id, tn)); /* 공공임대는 시세보다 싸게(lib/tenure.js PUBLIC_SIDO) */ /* 용돈 받는 아이, 부모와 사는 학생은 주거비를 내지 않음 */
+  const hs = !job && ((+n.age || 35) < 19 || ((+n.age || 35) < 25 && withParents(n))) ? 0 : housingShareOf(reg, tn, publicRent(n, reg.id, tn)); /* 공공임대는 시세보다 싸게(lib/tenure.js PUBLIC_SIDO) */ /* 용돈 받는 아이, 부모와 사는 학생은 주거비를 내지 않음 */
+  // 부모와 살거나 용돈, 생계급여로 지내는 몸은 받은 돈 안에서 쓴다. 그 밖은 가구 소득을 따라 쓰고, 모자라는 달은 모아 둔 돈(stockOf)에서. 다달이 줄고 느는 것은 세지 않는 단순화
+  const kept = (+n.age || 35) < 25 && !job || (+n.age || 35) < 40 && withParents(n) || onLivelihood(n, t), inc = net + pen;
+  const usual = kept ? Math.min(inc * (job ? APC : 0.95), rawC) : (rawC - util.extraWon * share) * spendRate(inc + (sp?.net || 0), fam.length + 1), rent = Math.min(usual * hs, inc);
+  const C = kept ? usual : Math.min(inc * SPEND_MAX, rent + (usual - usual * hs) * (now != null ? spendLuck(n, spendCycle(n, t)) : 1) + util.extraWon * share); /* 집세는 달마다 같고, 나머지와 난방비가 달마다 다르다 */
+  const housingShare = kept ? hs : C > 0 ? rent / C : 0;
   // 2월이면 이번 달 월급날 연말정산(환급 +, 추가 납부 -, 해마다 다른 운). 일하는 사람만
   const wj = wageJob(n); /* 자영업자 빼고 */
   const ye = wj && month === YEAR_END.m ? yearEnd(gross, (n.uuid || n.name || '') + ':' + kd(now).y) : 0;
@@ -301,13 +331,30 @@ export function monthOf(n, now = null) {
   const ei = eitcOf(gross, sp, job, month);
   // 설날, 추석 앞 월급날이면 회사에 따라 명절 상여(kr-paycheck holBonus, 추정)
   const hb = wj && month ? holBonus(gross, n.uuid || n.name || '', kd(now).y, month, CIVIL.test(n.occupation || '')) : { won: 0, kind: '' }; /* 공무원은 명절휴가비 */
-  return { net, pen, C, save: net + pen - C, sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
+  return { net, pen, C, save: net + pen - C, stock: kept ? 0 : stockOf(n, inc + (sp?.net || 0)), sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
 }
-// 아이(familyOf 'ch') 나이 어림: 부모 나이 - 33(2024 출생아 어머니 평균 33.6세 어림) 앞뒤 3살, 아이는 한 명으로 단순화(추정)
+/** 가구의 한 달 소득(만원, 세전 어림): 마음 모형(npc/psyche.js)이 지갑과 같은 소득을 보게 한다. 부모와 살거나 용돈으로 지내면 부모 소득을 모르므로 0.
+ *  마음의 바탕값은 날마다 바뀌지 않고 시작 화면 카드(public/who)에도 구워 두므로, 요율은 정해 둔 날(MIND_T)의 것을 쓴다. 161회차 */
+const MIND_T = Date.UTC(2026, 6, 1);
+export function homeIncome(n) {
+  const age = +n.age || 35, ks = familyOf(n).map(f => f.k);
+  if (age < 25 && !payroll(n) || age < 40 && (ks.includes('mo') || ks.includes('fa'))) return 0;
+  const m = monthOf(n, MIND_T), sp = m.sp ? m.sp.net / (m.sp.work ? .9 : 1) : 0; /* 배우자 세전은 실수령 / 0.9 어림 (eitcOf와 같음) */
+  return Math.round(((m.gross || m.net) + m.pen + sp) / 1e4);
+}
+// 자녀(familyOf 'ch', 한 명으로 단순화) 나이 어림: 부모 나이에서 그 해의 평균 출산 연령(출생통계: 어머니 1995년 27.9세, 2024년 33.7세, 아버지 31.1세, 36.1세. 사이는 직선, 25세 아래로는 내리지 않음)을
+//   빼고 앞뒤 3살(추정). 지갑(아동수당)과 집에 있는 아이(famPerson)가 같은 값을 쓴다. 156회차
+const BIRTH_AGE = { mo: [27.9, 33.7], fa: [31.1, 36.1] }, BIRTH_Y = [1995, 2024], NOW_Y = 2026;
+export function kidAge(n) {
+  const age = +n.age || 35, f = femOf(n), rows = f == null ? [BIRTH_AGE.mo, BIRTH_AGE.fa] : [f ? BIRTH_AGE.mo : BIRTH_AGE.fa], u = unit('kid' + (n.uuid || n.name || ''));
+  const mid = rows.reduce((s, [a, b]) => { const k = (b - a) / (BIRTH_Y[1] - BIRTH_Y[0]); return s + (age - a - k * (NOW_Y - BIRTH_Y[0])) / (1 - k); }, 0) / rows.length;
+  const a = Math.round(Math.min(mid, age - 25) + u * 6 - 3);
+  return a < 0 ? Math.floor(u * 7) % 3 : a; /* 평균보다 일찍 부모가 된 사람: 0 ~ 2살 */
+}
+/** 스무 살 아래 자녀의 나이, 없거나 다 컸으면 -1 */
 export function childAgeOf(n, fam = familyOf(n)) {
-  if (!fam.some(f => f.k === 'ch')) return -1;
-  const a = Math.round((+n.age || 35) - 33 + (h32('ch' + (n.uuid || n.name || '')) % 7) - 3);
-  return a >= 0 && a < 20 ? a : -1;
+  const a = fam.some(f => f.k === 'ch') ? kidAge(n) : -1;
+  return a < 20 ? a : -1;
 }
 const caOf = (n, fam, regId, t) => { const k = kd(t); return childAllow(childAgeOf(n, fam), regId, k.y + '-' + String(k.m + 1).padStart(2, '0'), n.region || n.district || ''); }; /* 시군구로 인구감소지역 우대, 특별 추가분 */
 const eitcOf = (gross, sp, job, month) => job && month === EITC.m ? eitc((gross + (sp?.work ? sp.net / 0.9 : 0)) * 12 / 1e4, sp ? sp.work ? 'dual' : 'one' : 'single') : 0;
@@ -333,8 +380,9 @@ export function settleWallet(n, won, h, now = Date.now(), adv = 0) {
   let month, mo, early;
   for (let t = first; t <= now; t += 864e5) {
     const { y, m, d } = kd(t);
-    if (month !== y * 12 + m) {
-      month = y * 12 + m;
+    const key = y * 12 + m + ':' + spendCycle(n, t);
+    if (month !== key) {
+      month = key;
       mo = monthOf(n, t);
       early = pays20(n, t);
     }
@@ -468,7 +516,7 @@ export const bodies = () => { try { const s = load(globalThis.localStorage); ret
 /** 가족 한 사람의 나이, 성별 (가구원 데이터가 없어 이 몸의 나이와 호칭에서 추정) */
 export function famPerson(n, k, i) {
   const age = +n.age || 40, fem = /여/.test(n.sex || ''), r = h32((n.uuid || '') + k + i);
-  const ag = { sp: age + (r % 5) - 2, mo: age + 27 + r % 6, fa: age + 29 + r % 6, ch: age < 50 ? Math.max(5, Math.min(17, age - 31 - r % 5)) : age - 27 - r % 5, gc: 7 + r % 8, sb: Math.max(15, age - 3 - r % 6), rl: age - 25, gm: age + 50 }[k] || age;
+  const ag = { sp: age + (r % 5) - 2, mo: age + 27 + r % 6, fa: age + 29 + r % 6, ch: Math.max(3, kidAge(n)) /* 몸 모델은 3살부터 */, gc: 7 + r % 8, sb: Math.max(15, age - 3 - r % 6), rl: age - 25, gm: age + 50 }[k] || age;
   const sx = k === 'sp' ? !fem : k === 'mo' || k === 'gm' || k === 'rl' ? true : k === 'fa' ? false : !!(r & 1);
   return { age: ag, sex: sx ? '여자' : '남자', kid: ag < 13 };
 }

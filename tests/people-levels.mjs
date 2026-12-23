@@ -1,5 +1,5 @@
 // Distance levels of the realistic people: the shared stores, the rewritten shaders and, where the built packs are at hand
-// (PEOPLE_PACKS=<folder>), the triangle count of every level and the size of the closest one.
+// (public/people-packs, or PEOPLE_PACKS=<folder>), the triangle count of every level and the size of the closest one.
 import { keepsColour } from '../public/people/wardrobe.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,7 +96,7 @@ for (const l of [2, 3]) assert(Object.values(SHARE[l]).reduce((a, x) => a + x, 0
   for (let i = 1; i < W; i++) for (let j = 0; j < H; j++) { const q = (i * H + j) * 4, gap = at[q] - at[q - H * 4]; assert(Math.abs(gap - .012) < .0012, `lines ${gap} apart`); assert(Math.abs(at[q] - at[i * H * 4]) < 1e-5, 'a line leaves the grain'); }
 }
 
-const packs = process.env.PEOPLE_PACKS;
+const packs = process.env.PEOPLE_PACKS || (fs.existsSync('public/people-packs/skirt-plaid-f.kpl') ? 'public/people-packs' : '');
 if (packs) {
   const [{ createParts }, { createStore, createShelf }, { openMotion }, { MeshoptSimplifier }, { faceFor }] = await Promise.all([import('../public/people/parts.js'), import('../public/people/pack.js'), import('../public/avatar/motion-clips.js'), import('../public/lib/meshopt_simplifier.js'), import('../public/people/faces.js')]);
   await MeshoptSimplifier.ready; const read = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -119,6 +119,12 @@ if (packs) {
   // the stores hold everybody who may be close at once, dressed for winter with everything on
   { const heavy = Math.max, sizes = [0, 1, 2].map(() => ({})); for (const [i, sex] of ['f', 'm'].entries()) { const q = { ...look, sex, ...faceFor(5 + i, { sex, age: 40 }), wear: [{ name: 'slacks-wide' }, { name: 'sweater' }, { name: 'puffer-long' }] }; for (const l of [0, 1, 2]) for (const [k, a] of Object.entries((await P.build(q, l)).kinds)) { const z = sizes[l][k] ||= [0, 0]; z[0] = heavy(z[0], a.position.length / 3); z[1] = heavy(z[1], a.index.length); } }
     for (const [name, q] of Object.entries(QUALITY)) for (const k of ['skin', 'eyes', 'teeth', 'cloth', 'lash', 'hair']) for (const v of [0, 1]) { const need = q.near.reduce((s, n, l) => s + n * (sizes[l][k]?.[v] || 0), 0); assert(need <= q.stores[k][v], `${name}: ${k} needs ${need} ${v ? 'indices' : 'points'}, the store has ${q.stores[k][v]}`); } }
+  // no garment is lost on the way to the coarse shapes: a skirt of tiers or woven pleats once took the top, the tights and the shoes with it
+  { const area = (m, T = m.index) => { const o = new Map(), p = m.position; for (let t = 0; t < T.length; t += 3) { const [a, b, c] = [0, 1, 2].map(k => T[t + k] * 3), [ux, uy, uz, vx, vy, vz] = [b, c].flatMap(q => [0, 1, 2].map(k => p[q + k] - p[a + k])), s = m.slot[T[t]]; o.set(s, (o.get(s) || 0) + Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)); } return o; };
+    const sewn = fs.readdirSync(packs).map(f => f.match(/^([a-z][\w-]*)-f\.kpl$/)?.[1]).filter(n => /^(skirt|dress|chima|coat|puffer|cardigan|jacket|blazer|jeans|slacks|trousers|leggings)/.test(n || '')); assert(sewn.length > 12, 'clothes to check');
+    for (const name of sewn) { const low = /^(skirt|chima|jeans|slacks|trousers|leggings)/.test(name), full = /^dress/.test(name), wear = low ? ['leggings', name, 'knit-fit'] : full ? [name] : ['slacks', 'shirt', name];
+      for (const l of [1, 2, 3]) { const h = await P.harvest({ ...look, wear: [...new Set(wear)].map(name => ({ name })) }, '', l > 1), all = h.kinds.cloth, whole = area(all), left = l < 3 ? area(P.reduce(h, l).cloth) : area(all, P.garments(all, 1000, [.15, .02, .1, ['Prune']]));
+        for (const [s, a] of whole) assert((left.get(s) || 0) > a * .5, `${wear.join(', ')}: piece ${s} keeps ${((left.get(s) || 0) / a * 100).toFixed()}% of its cloth at level ${l}`); } } }
   // stripes and sleeves of another colour reach every shape
   { const plain = { ...look, wear: [{ name: 'jeans' }, { name: 'hoodie', tint: 0x115533 }] }, dyed = { ...plain, wear: [plain.wear[0], { ...plain.wear[1], pattern: 'varsity' }] };
     for (const l of [0, 1, 2]) { const k = (await P.build(dyed, l)).kinds.cloth, n = k.position.length / 3; let sleeve = 0; assert.equal(k.pat.length, n * 4); for (let i = 0; i < n; i++) if (k.color[i * 4 + 3] >= 128 && k.pat[i * 4 + 3]) sleeve++; assert(sleeve > n * .05 && sleeve < n * .6, `level ${l}: ${sleeve} of ${n} points on sleeves`); assert((await P.build(plain, l)).kinds.cloth.pat.every(x => !x)); }

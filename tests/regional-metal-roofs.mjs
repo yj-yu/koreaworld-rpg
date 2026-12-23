@@ -109,7 +109,7 @@ for (const c of built) {
 }
 assert.ok(checked > 0);
 
-assert.equal(rl.buildRoofGeometries().length, 9, 'roof life keeps its nine meshes');
+assert.equal(rl.buildRoofGeometries().length, 12, 'roof life keeps its twelve meshes');
 const RG = rl.buildMetalRoofGeometry();
 const tris = (RG.index ? RG.index.count : RG.attributes.position.count) / 3;
 assert.ok(tris <= 90, `roof triangles ${tris}`);
@@ -125,7 +125,7 @@ async function runtime(chunks) {
   const p = { x: cx + 250, y: 0, z: cz + 250 };
   for (let f = 0; f < 3000 && (!life.items.length || layer.busy); f++) { layer.update(1 / 60, p); life.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
   const n = layer.mesh.count;
-  assert.equal(scene.children.length, 10, 'one roof mesh + nine roof life meshes');
+  assert.equal(scene.children.length, 13, 'one roof mesh + twelve roof life meshes');
   for (const it of layer.items) assert.ok(!life.items.some(q => Math.hypot(q.x - it.x, q.z - it.z) < Math.min(it.s[0], it.s[2]) / 2), 'roof life clears metal-roof houses');
   layer.dispose(); life.dispose();
   assert.equal(scene.children.length, 0, 'dispose');

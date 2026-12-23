@@ -1,6 +1,6 @@
 // 절, 서원, 고택 경내의 전국 건물이 단층 기와집이 되는지 검사 (node tests/regional-temple-precincts.mjs)
 //   원 = public/data/korea-atlas.json cfg.hanok 중 넷째 값 1. 규칙 = public/app-ext/korea-stream.js PRECINCT_A, PRECINCT_H
-//   1. 원은 모두 전라와 제주 안, 반지름 40 ~ 250 m
+//   1. 원은 모두 전라, 제주, 경상 안, 반지름 15 ~ 250 m
 //   2. 구례 화엄사(산), 제주 불탑사(제주 지붕색 규칙보다 뒤에 와야 함) 청크: 원 안 작은 건물은 k 2, 먹기와(8), 5.7 m(단층 처마 높이) 이하, 높이 추정 표시
 //   2b. 낙안읍성과 성읍민속마을(넷째 값 3): 작은 집은 처마 3 m 이하, 기와 번호가 아님(워커 기와 우진각 대신 초가 지붕을 얹음), 초가 지붕 색과 용마름
 //   3. 같은 청크의 원 밖 건물은 규칙을 안 받음(넷째 값을 지운 자료로 만든 것과 같음)
@@ -20,7 +20,7 @@ const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const ATLAS = JSON.parse(fs.readFileSync('public/data/korea-atlas.json', 'utf8'));
 const P = ATLAS.cfg.hanok.filter(c => c[3]);
 assert.ok(P.length >= 20, `precincts ${P.length}`);
-for (const [la, lo, r] of P) assert.ok(la > 33.1 && la < 36.2 && lo > 126 && lo < 127.9 && r >= 40 && r <= 250, `${la},${lo},${r}`);
+for (const [la, lo, r] of P) assert.ok(la > 33.1 && la < 37.1 && lo > 126 && lo < 129.6 && r >= 15 && r <= 250, `${la},${lo},${r}`);
 
 async function build(atlas, spots) {
   const orig = globalThis.fetch;
@@ -43,7 +43,7 @@ async function build(atlas, spots) {
     return out;
   } finally { globalThis.fetch = orig; }
 }
-const spots = [[35.2572, 127.4972], [33.5294, 126.5985], [34.9068, 127.34], [33.3867, 126.8014]].map(([a, b]) => toXZ(a, b));
+const spots = [[35.2572, 127.4972], [36.2522, 129.3184], [35.9298, 128.3274], [33.5294, 126.5985], [34.9068, 127.34], [33.3867, 126.8014]].map(([a, b]) => toXZ(a, b));
 const plain = structuredClone(ATLAS); plain.cfg.hanok = plain.cfg.hanok.filter(c => !c[3]);
 const now = await build(ATLAS, spots), was = await build(plain, spots);
 assert.equal(now.length, was.length);

@@ -79,7 +79,8 @@ for (const c of built) {
   assert.deepEqual(sf.placeShopFronts({ ...ctx, kr: true }), on, 'deterministic');
   const n = k => a => a.filter(it => kindOf(it) === k);
   // 1. 함,문 그대로, 바닥 소품은 줄기만
-  for (const k of ['housing', 'door']) assert.deepEqual(n(k)(on).map(J), n(k)(plain).map(J), `${c.label}: ${k} unchanged`);
+  // shop: the place for a salon pole, which an empty shop does not get
+  for (const k of ['housing', 'door']) assert.deepEqual(n(k)(on).map(o => J({ ...o, shop: 0 })), n(k)(plain).map(o => J({ ...o, shop: 0 })), `${c.label}: ${k} unchanged`);
   // 바닥 소품: 빈 칸이 비운 자리를 이웃 칸이 쓸 수 있어(놓인 원 목록) 같은 집합은 아님 → 수는 늘지 않고, 길,건물 밖 그대로
   const floorOf = a => a.filter(it => ['stand', 'tables', 'bike'].includes(kindOf(it)));
   assert.ok(floorOf(on).length <= floorOf(plain).length, `${c.label}: floor props do not grow`);

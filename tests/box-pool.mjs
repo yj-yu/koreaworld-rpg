@@ -90,3 +90,28 @@ try {
   if (cancel) globalThis.cancelAnimationFrame = cancel; else delete globalThis.cancelAnimationFrame;
 }
 console.log('[PASS] Shared boxes, skipped draws, clipping and release');
+
+// Service drops: every wire ends at a bracket on a wall that faces the pole, and no fitting touches a window or another thing on the wall.
+{
+  const { serviceDrop } = await import('../public/app-ext/service-drops.js');
+  const { dropBoxes } = await import('../public/props-ext/drop-fittings.js');
+  for (const turn of [false, true]) {
+    let pts = [3, -5, 13, -5, 13, 5, 3, 5];
+    if (turn) pts = [3, 5, 13, 5, 13, -5, 3, -5];
+    const b = { x0: 3, x1: 13, z0: -5, z1: 5, top: 10.2, pts }, p = { x: 0, y: 0, z: -4, at: () => [b] }, D = serviceDrop(p);
+    assert.equal(p.ends.length, 1);
+    const e = p.ends[0];
+    assert.ok(e.nx === -1 && e.nz === 0 && e.uz === 1 && Math.abs(e.z + 4.88) < 1e-6, 'the near end of the wall toward the pole');
+    assert.ok(Math.abs(D[21] - 2.7) < 1e-5 && Math.abs(D[22] - e.y - .06) < 1e-5 && Math.abs(D[45] - 2.7) < 1e-5, 'both wires end at the tip of the arm');
+    assert.ok(e.y > 4 && e.y < 7);
+  }
+  const e = { L: 10 }, windows = [[.5, 2, -2.7, -.7], [.5, 2, .5, 2.3]], box = q => [q[0] - q[3] / 2, q[0] + q[3] / 2, q[1] - q[4] / 2, q[1] + q[4] / 2];
+  const hits = (B, W) => B.slice(6).some(q => W.some(w => { const r = box(q); return r[1] > w[0] && r[0] < w[1] && r[3] > w[2] && r[2] < w[3]; }));
+  let most = 0;
+  for (let seed = 1; seed < 40; seed++) { const B = dropBoxes(e, -6, windows, false, seed); most = Math.max(most, B.length); assert.ok(!hits(B, windows)); }
+  assert.ok(most > 14 && most <= 20);
+  assert.equal(dropBoxes(e, -6, windows, true, 1).length, 6);
+  const pipe = [[.7, .8, -6, 3]];
+  assert.ok(!hits(dropBoxes(e, -6, pipe, false, 3), pipe));
+}
+console.log('[PASS] Service drops end at brackets clear of windows');

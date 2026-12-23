@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
-import { STYLES, between, faceFins, towerStyle } from '../public/props-ext/tower-fins.js';
+import { STYLES, between, doorAmong, doorPlace, faceFins, lobbyParts, lobbyWall, stoneSurface, towerStyle } from '../public/props-ext/tower-fins.js';
 
 const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).px[1][1];
 for (const s of ['ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0', 'fract(vMapUv.x*.5)-.5', 'abs(pu.y-.27)', '.055,.195', 'mod(fl,3.)'])
@@ -47,5 +47,31 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   assert.ok(cut.length > plain.length && cut.filter(crosses).length > 0);
   assert.deepEqual(other, plain, 'a board on another wall changes nothing');
   assert.deepEqual(between(0, 10, [[4, 5], [.2, 1]]), [[1, 4], [5, 10]]);
+}
+// The ground storey: foot, band, piers and one entrance, on the same bays.
+{
+  const F = wall(TINT[0]), w = lobbyWall(F, 0, () => 50.1), door = doorPlace(w, true), parts = (d, boards = [], detail = true) => { const out = []; lobbyParts(w, d, boards, detail, (...b) => out.push(b)); return out; };
+  assert.ok(Math.abs(w.top - 53.8) < 1e-3 && Math.abs(w.bay - 1.6) < 1e-6);
+  assert.deepEqual(door.map(v => +v.toFixed(3)), [8, 4]);
+  assert.equal(doorPlace(w, false)[1], 2, 'swing doors away from the road');
+  assert.equal(doorPlace(w, true, s => s > 9)[0].toFixed(1), '12.8', 'moves aside for things in front');
+  assert.equal(doorPlace(w, true, () => false), null);
+  const near = (...f) => doorAmong(w, true, f, () => true)?.map(v => typeof v === 'number' ? +v.toFixed(1) : v);
+  assert.deepEqual(near([5, 7.4, true]), [4.8, 4, true], 'under the canopy that is there');
+  assert.deepEqual(near([4, 7, false], [90, 7, false]), [12.8, 2], 'beside a shop awning');
+  assert.deepEqual(near([8, 30, false]), [8, 4], 'an awning on another wall changes nothing');
+  assert.ok(parts([8, 4, true]).length === parts(door).length - 8, 'no second canopy');
+  assert.equal(lobbyWall(F, 0, () => 40), null, 'a wall high above the street');
+  assert.equal(lobbyWall(F, 0, () => 54), null, 'a lobby storey under the ground');
+  const all = parts(door);
+  assert.ok(all.length > 50 && all.length < 110, 'boxes of an entrance: ' + all.length);
+  assert.ok(all.every(b => b.every(Number.isFinite) && b[7] > 0 && b[8] > 0 && b[9] > 0));
+  for (const [x, y, z, , , , , bw, h, d] of all) assert.ok(x - bw / 2 > -.01 && x + bw / 2 < 16.01 && y + h / 2 < 54.21 && y - h / 2 > 49.6 && z >= 6.99 && z + d < 9.3, 'on its own wall');
+  assert.ok(parts(null).length < 12 && parts(door, [], false).length < 20, 'little without the door or far away');
+  const board = parts(null, [[4, 1, 53.7, 54]]).filter(b => Math.abs(b[8] - .62) < .001);
+  assert.ok(board.length === 2 && board.every(b => Math.abs(b[0] - 4) > b[7] / 2 + .99), 'the band leaves a name board free');
+  const sh = { vertexShader: '#include <beginnormal_vertex>', fragmentShader: '#include <color_fragment>#include <roughnessmap_fragment>#include <metalnessmap_fragment>' };
+  stoneSurface(sh);
+  assert.ok(sh.vertexShader.includes('vStP =') && ['stoneOn = step', 'roughnessFactor = mix', 'metalnessFactor *='].every(s => sh.fragmentShader.includes(s)));
 }
 console.log('tower fins: five styles follow the painted grid');

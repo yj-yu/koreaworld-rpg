@@ -1,268 +1,241 @@
-"""Gangneung Arts Center: the 2017 cube of fritted glass beside the older tiled-roof culture hall.
+"""Gangneung Arts Center: teal glass theatre box, tall stone stage tower and the older tiled-roof hall.
 
 python3 scripts/blender/gen_hero_culture_gangneung_arts.py
 node scripts/regional-landmarks/gangwon/finish.mjs culture-gangneung-arts
 
-+Z faces the entrance court and the road. The architects describe a plain modern volume,
-a cube of light with a stone pattern in fritted glass, next to the traditional hall.
-All dimensions and elevations are estimates.
++Z faces the plaza (east by north), +X is north. The plan follows a satellite picture,
+the fronts follow a photograph. Heights come from shadows and are estimates.
 """
-from math import cos, hypot, pi, sin, tau
+from math import pi
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_gangneung_ktx_station import Kit, letters, mix, tint  # noqa: E402
+from gen_hero_gangneung_ktx_station import Kit, letters, tint  # noqa: E402
 
-FRIT = ['d9dcd9', 'cdd2d1', 'e2e4e0', 'c2c9ca', 'd3d6d0']
-STONE, STEEL, TIMBER = 'b3aca0', '7f8b92', '8a4a35'
+GLASS = ['5f97a0', '6fa7ae', '548a96', '7db3b7', '659da3']
+STONE = ['b7bbbd', 'b0b4b7', 'bfc2c3', 'b3b7ba']
+NAVY, STEEL, FRAME = '2b3547', '7f8b92', 'b8cfd1'
+
+BX0, BX1, BZ0, BZ1, BH = -8.4, 28.6, -7.2, 30.4, 20
+CANOPY = 5
 
 
-def cube(k):
-    x, z, h, base = 23, 22, 21, 5.4
-    k.box(-x, x, -6, .05, -z, z, '8f8a80', 'b', foot='6e6a62')
-    k.box(-x + .2, x - .2, base, h - .1, -z + .2, z - 2.75, '39444c', 'bt')
-    for a, b, lo, hi in ((-x + .2, -11.5, base, h), (11.5, x - .2, base, h), (-11.5, 11.5, base, base + 1.95), (-11.5, 11.5, base + 11.7, h)):
-        k.box(a, b, lo, hi - .1, z - 2.75, z - .2, '39444c', 'bn')
-    faces = [(0, 0, z, 2 * x), (pi / 2, x, 0, 2 * z), (-pi / 2, -x, 0, 2 * z), (pi, 0, -z, 2 * x)]
-    for s, (yaw, ox, oz, length) in enumerate(faces):
-        with k.at(ox, oz, yaw):
-            n = 20
-            w = length / n
-            rows = 8
-            hh = (h - base) / rows
-            for r in range(rows):
-                y = base + r * hh
-                for i in range(n):
-                    a = -length / 2 + i * w
-                    # The front opens in a tall framed window onto the foyer.
-                    if s == 0 and 5 <= i < 15 and 1 <= r < 6:
-                        continue
-                    t = k.rng.random()
-                    c = FRIT[(i * 7 + r * 3 + s) % 5]
-                    lit = t < (.42 if s < 3 else .12)
-                    d = .02 + .03 * ((i + r) % 2)
-                    lo, hi = tint(c, .9 + .012 * r), tint(c, 1.02)
-                    k.face([(a + .035, y + .035, d), (a + w - .035, y + .035, d), (a + w - .035, y + hh - .035, d), (a + .035, y + hh - .035, d)],
-                           [lo, tint(lo, .97), hi, tint(hi, .97)], glow=lit)
-                    # Veins printed across neighbouring panes.
-                    if (i * 5 + r * 11 + s) % 3 != 2:
-                        u0, u1 = k.rng.uniform(.05, .5), k.rng.uniform(.5, .95)
-                        v0, v1 = k.rng.uniform(.05, .45), k.rng.uniform(.5, .95)
-                        if (i + r) % 2:
-                            v0, v1 = v1, v0
-                        p, q = (a + u0 * w, y + v0 * hh), (a + u1 * w, y + v1 * hh)
-                        e = k.rng.uniform(.04, .11)
-                        k.face([(p[0], p[1] - e, d + .012), (q[0], q[1] - e * .4, d + .012), (q[0], q[1] + e * .4, d + .012), (p[0], p[1] + e, d + .012)],
-                               '9aa4a6', (0, 0, 1))
-            for i in range(0, n + 1, 5):
-                a = -length / 2 + i * w
-                k.box(a - .05, a + .05, base, h, 0, .2, 'eef0ee', 'nb')
-            k.box(-length / 2 - .22, length / 2 + .22, h - .12, h + .5, -.6, .24, 'e6e8e5', '')
-            k.box(-length / 2 - .22, length / 2 + .22, base - .5, base, -.2, .24, 'c8ccca', '')
-            # Ground floor behind the overhang.
-            if s == 3:
-                k.box(-length / 2, length / 2, .05, base - .5, -.4, 0, STONE, 'bt')
-                for i in (-12, 0, 12):
-                    k.box(i - 2, i + 2, .05, 3.8, 0, .06, '5c666c', 'nb')
-                continue
-            dz = -3.2 if s == 0 else -1.2
-            k.face([(-length / 2 + 1, .05, dz), (length / 2 - 1, .05, dz), (length / 2 - 1, base - .5, dz), (-length / 2 + 1, base - .5, dz)],
-                   ['6d6a5d', '6d6a5d', 'cfbf98', 'cfbf98'], glow=True)
-            k.face([(-length / 2, base - .5, dz), (length / 2, base - .5, dz), (length / 2, base - .5, 0), (-length / 2, base - .5, 0)], 'bcbdb6', (0, -1, 0))
-            m = 15
-            for i in range(m + 1):
-                a = -length / 2 + 1 + i * (length - 2) / m
-                k.box(a - .05, a + .05, .05, base - .5, dz, dz + .18, STEEL, 'nbt')
-            for y in (.05, 2.7):
-                k.box(-length / 2 + 1, length / 2 - 1, y, y + .14, dz, dz + .16, STEEL, 'nb')
-            for i in range(5):
-                a = -length / 2 + 1.2 + i * (length - 2.4) / 4
-                k.lathe([(.42, .05), (.42, base - .5)], 'd6d7d1', 12, a, -.75)
-    # Foyer window: reveal, galleries, balustrades and hanging lamps.
-    w, y0, y1 = 11.5, base + (h - base) / 8, base + 6 * (h - base) / 8
-    with k.at(0, z, 0):
-        k.face([(-w, y0, -2.6), (w, y0, -2.6), (w, y1, -2.6), (-w, y1, -2.6)], ['8d6f4c', '8d6f4c', 'd7ba86', 'd7ba86'], glow=True)
-        for a, b, o in ((-w, -w, 1), (w, w, -1)):
-            k.face([(a, y0, -2.6), (a, y0, .1), (a, y1, .1), (a, y1, -2.6)], 'e4e2da', (o, 0, 0))
-        k.face([(-w, y1, -2.6), (w, y1, -2.6), (w, y1, .1), (-w, y1, .1)], 'cfcdc4', (0, -1, 0))
-        k.face([(-w, y0, -2.6), (w, y0, -2.6), (w, y0, .1), (-w, y0, .1)], 'a88a66', (0, 1, 0))
-        for y in (y0 + 3.2, y0 + 6.4):
-            k.box(-w, w, y, y + .3, -2.6, -.9, 'e8e6de', '')
-            k.box(-w, w, y + .3, y + 1.25, -.98, -.94, 'a8bcc2', 'b')
-            k.box(-w, w, y + 1.25, y + 1.32, -1.02, -.9, 'd8dcdb', '')
-        for i in range(12):
-            k.box(-9 + i * .8, -8.2 + i * .8, y0 + .27 * i, y0 + .27 * (i + 1), -1.9, -1.1, 'c7b08c', '')
-        for i in range(23):
-            a = -w + i * 2 * w / 22
-            k.box(a - .045, a + .045, y0, y1, -.1, .16, 'eef0ee' if i % 2 == 0 else 'b9c1c3', 'nb')
-        for i in range(9):
-            a = -8 + i * 2
-            y = y1 - 1.2 - .7 * (i % 3)
-            k.box(a - .012, a + .012, y, y1, -1.7, -1.676, '6c7478', 'bt')
-            k.lathe([(0, y - .3), (.3, y - .12), (.22, y + .1), (0, y + .16)], 'fff0cf', 8, a, -1.69, glow=True)
-        for a, b, c, d in ((-w - .3, w + .3, y0 - .3, y0), (-w - .3, w + .3, y1, y1 + .3), (-w - .3, -w, y0, y1), (w, w + .3, y0, y1)):
-            k.box(a, b, c, d, 0, .5, 'f0f1ee', '')
-        letters(k, '강릉아트센터', -8.2, h - 1.62, .1, 1.35, '22323c', True, .14)
-    # Roof: recessed stage house, plant and solar rows.
-    k.face([(-x, h + .3, z), (x, h + .3, z), (x, h + .3, -z), (-x, h + .3, -z)], '9ba19e', (0, 1, 0))
-    k.box(-11, 11, h + .3, h + 4.6, -17, -5, 'c9cdca', 'b', top='8f9693')
-    for i in range(18):
-        k.box(-11 + i * 1.25, -10.9 + i * 1.25, h + .3, h + 4.6, -5, -4.92, 'aab1b1', 'nb')
-    for i in range(6):
-        for j in range(2):
-            a, b = -18 + i * 6, 2 + j * 7
-            k.face([(a, h + .6, b + 3), (a + 5, h + .6, b + 3), (a + 5, h + 1.7, b), (a, h + 1.7, b)], '2f4964', (0, 1, 0))
-            k.face([(a, h + .5, b + 3), (a + 5, h + .5, b + 3), (a + 5, h + 1.6, b), (a, h + 1.6, b)], '6c7478', (0, -1, 0))
-            for q in (a + .3, a + 4.6):
-                k.box(q, q + .1, h + .3, h + 1.6, b + .05, b + .15, STEEL, 'b')
+def glass_wall(k, length, floor, height, cols, rows, frit):
+    """Curtain wall on z = 0, x from -length/2, with a fritted middle zone."""
+    w, h = length / cols, (height - floor) / rows
+    for r in range(rows):
+        for i in range(cols):
+            x, y = -length / 2 + i * w, floor + r * h
+            c = GLASS[(i * 3 + r * 5 + i * r) % 5]
+            inner = frit and 1 <= r <= 5 and 2 <= i < cols - 2
+            lo, hi = tint(c, .86 + .035 * r), tint(c, .94 + .04 * r)
+            if inner:
+                lo, hi = tint(lo, .9), tint(hi, .9)
+            k.face([(x, y, 0), (x + w, y, 0), (x + w, y + h, 0), (x, y + h, 0)], [lo, tint(lo, 1.06), hi, tint(hi, .96)],
+                   glow=(i * 7 + r * 11) % 5 < 2)
+            if inner and (i + r) % 2:
+                for j in range(2):
+                    v = y + h * (.3 + .4 * j)
+                    k.face([(x + .1, v, .02), (x + w - .1, v, .02), (x + w - .1, v + .12, .02), (x + .1, v + .12, .02)], '87b0b1')
+    for i in range(cols + 1):
+        x = -length / 2 + i * w
+        k.box(x - .035, x + .035, floor, height, 0, .12, FRAME, 'nbt')
+    for r in range(rows + 1):
+        y = floor + r * h
+        k.box(-length / 2, length / 2, y - .035, y + .035, 0, .09, FRAME, 'nwe')
+
+
+def ground_floor(k, length, doors=False):
+    """Set-back glazed ground floor below the canopy."""
+    k.face([(-length / 2, .1, 0), (length / 2, .1, 0), (length / 2, CANOPY - .7, 0), (-length / 2, CANOPY - .7, 0)],
+           ['62705f', '62705f', 'bdb28d', 'bdb28d'], glow=True)
+    n = round(length / 1.9)
+    for i in range(n + 1):
+        x = -length / 2 + i * length / n
+        k.box(x - .05, x + .05, .1, CANOPY - .7, 0, .16, 'c6cfcd', 'nbt')
+    k.box(-length / 2, length / 2, 3, 3.12, 0, .14, 'c6cfcd', 'nwe')
+    k.box(-length / 2, length / 2, 0, .25, 0, .18, '4e5456', 'nwe')
+    if doors:
+        k.box(5.4, 14.6, .1, 3.9, .16, 1.6, 'cfd7d6', 'bns')
+        for i in range(6):
+            x = 5.6 + i * 1.5
+            k.face([(x, .1, 1.62), (x + 1.35, .1, 1.62), (x + 1.35, 2.9, 1.62), (x, 2.9, 1.62)], ['3c5054', '3c5054', '7d9390', '7d9390'])
+            k.face([(x, 3, 1.62), (x + 1.35, 3, 1.62), (x + 1.35, 3.8, 1.62), (x, 3.8, 1.62)], '9aaca8', glow=True)
+            k.box(x + .62, x + .7, .1, 2.9, 1.62, 1.68, 'd9dfdd', 'nb')
+
+
+def glass_box(k):
+    cx, cz, lx, lz = (BX0 + BX1) / 2, (BZ0 + BZ1) / 2, BX1 - BX0, BZ1 - BZ0
+    k.box(BX0 - 1, BX1 + 1, -9, 0, BZ0, BZ1 + 1, '8d8c86', 'b', foot='6b6962')
+    # East front and south side are glass, the north side turns to stone half way.
+    for x, z, yaw, length, frit in ((cx, BZ1, 0, lx, True), (BX0, cz, -pi / 2, lz, True)):
+        with k.at(x, z, yaw):
+            glass_wall(k, length, CANOPY, BH, 20, 8, frit)
+        with k.at(x, z, yaw):
+            with k.at(0, -.9):
+                ground_floor(k, length - 1.8, yaw != 0)
+    with k.at(BX1, BZ1 - 9, pi / 2):
+        glass_wall(k, 18, 0, BH, 9, 10, False)
+    stone(k, BX1, BZ0, BZ1 - 18, 'n', 0, BH + 2.6)
+    # Navy canopy round the south-east corner.
+    for a, b, c, d in ((BX0 - 2.4, BX1 + .3, BZ1 - .9, BZ1 + 2.6), (BX0 - 2.4, BX0 + .9, BZ0 + 8, BZ1 - .9)):
+        k.box(a, b, CANOPY - .75, CANOPY + .35, c, d, NAVY, '', top='46505f')
+    for i in range(9):
+        k.box(BX0 + 2 + i * 4, BX0 + 2.5 + i * 4, CANOPY - .8, CANOPY - .75, BZ1 + 1, BZ1 + 1.5, 'fff0cf', 't', glow=True)
+    with k.at(BX0 - 2.42, cz, -pi / 2):
+        letters(k, '강릉아트센터', 9.6, CANOPY - .42, 0, .62, 'e9ecec', True, .12)
+    # Roof with parapets, two set-back planes and a sunken plant yard.
+    k.face([(BX0, BH - .3, BZ1), (BX1, BH - .3, BZ1), (BX1, BH - .3, BZ0), (BX0, BH - .3, BZ0)], 'b4a68f', (0, 1, 0))
+    for a, b, c, d in ((BX0, BX1, BZ1 - .35, BZ1), (BX0, BX0 + .35, BZ0, BZ1), (BX1 - .35, BX1, BZ0, BZ1)):
+        k.box(a, b, BH - .3, BH + .25, c, d, 'd5dcda')
+    k.box(BX0 + 3.2, BX1 - 9.5, BH - .3, BH + 2.4, BZ0, BZ1 - 13, STONE[0], 'bn', top='baab93')
+    k.box(BX1 - 3, BX1, BH - .3, BH + 2.6, BZ0, BZ1 - 18, STONE[1], 'be', top='a9adad')
     for i in range(4):
-        k.box(14, 17, h + .3, h + 2, -16 + i * 4, -13.4 + i * 4, 'b9bfbe', 'b')
+        k.box(BX1 - 8, BX1 - 4.4, BH - .3, BH + 1.5, BZ0 + 1.4 + i * 4.6, BZ0 + 4.6 + i * 4.6, '8f9998', 'b')
+    with k.at(cx, BZ1 + .16, 0):
+        letters(k, '강릉아트센터', -lx / 2 + 6.8, BH - 2.6, 0, 1.7, 'eef1f0', True, .13)
+    for x, z in ((BX0 + .5, BZ1 - .5), (BX1 - .5, BZ1 - .5)):
+        k.box(x - .04, x + .04, BH, BH + 4, z - .04, z + .04, '596166', 'b')
 
 
-def giwa(k, hw, hd, y, rise, ridge, segs=5, pitch=1.6):
-    """Concave hipped tile roof with corrugated courses. Eave corners lift."""
-    def prof(t):
-        return rise * (.55 * t + .45 * t * t)
-    inner = (hw - (hd - 0), 0)
-    for face in range(4):
-        long = face % 2 == 0
-        L, D = (hw, hd) if long else (hd, hw)
-        yaw = face * pi / 2
-        n = round(2 * L / pitch)
-        top = (hw - hd) if hw > hd else 0
-        reach = D if long else hd
-        end = ridge if long else 0
-        with k.at(0, 0, yaw):
-            def pt(i, t, up=0):
-                u = -1 + 2 * i / n
-                edge = L + (end - L) * t
-                lift = .9 * abs(u) ** 4 * (1 - t) ** 2
-                zz = D + ((0 if long else ridge_at) - D) * t
-                return u * edge, y + prof(t) + lift + up, zz
-            ridge_at = 0 if long else ridge_z(hw, hd, ridge)
-            for i in range(n):
-                c = ['3d444b', '454d55', '383f46', '414951'][(i * 3 + face) % 4]
-                for s in range(segs):
-                    a, b = s / segs, (s + 1) / segs
-                    kk = .82 + .3 * b
-                    m = [tuple((p + q) / 2 for p, q in zip(pt(i, t), pt(i + 1, t))) for t in (a, b)]
-                    m = [(p[0], p[1] + .2 * (1 - .4 * t), p[2]) for p, t in zip(m, (a, b))]
-                    k.face([pt(i, a), m[0], m[1], pt(i, b)], tint(c, kk * 1.12), (0, 1, 0))
-                    k.face([m[0], pt(i + 1, a), pt(i + 1, b), m[1]], tint(c, kk * .8), (0, 1, 0))
-                p, q = pt(i, 0), pt(i + 1, 0)
-                k.face([(p[0], p[1] - .42, p[2] - .1), (q[0], q[1] - .42, q[2] - .1), q, p], '6b5548', (0, 0, 1))
-                k.face([(p[0], p[1] - .42, p[2] - .1), (q[0], q[1] - .42, q[2] - .1), (q[0] * .9, y - .1, D - 3), (p[0] * .9, y - .1, D - 3)], '5a3f33', (0, -1, 0))
-                m = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2)
-                k.box(m[0] - .1, m[0] + .1, m[1] - .34, m[1] - .12, m[2] - 2, m[2] - .02, '93705a', 't')
-            # Hip ridge down the right hand corner.
-            pts = [pt(n, s / segs, .22) for s in range(segs + 1)]
-            for p, q in zip(pts, pts[1:]):
-                k.beam(p, q, .5, .5, '2f353b', ends=False)
-            k.beam(pts[0], tuple(v + d for v, d in zip(pts[0], (.35, .4, .35))), .4, .5, 'c9c4b8')
-    return y + rise
+def stone(k, at, a, b, side, y0, y1):
+    """Stone cladding with staggered upright joints. side: n s (x fixed) or e w (z fixed)."""
+    yaw = {'e': 0, 'n': pi / 2, 'w': pi, 's': -pi / 2}[side]
+    mid = (a + b) / 2
+    x, z = (at, mid) if side in 'ns' else (mid, at)
+    with k.at(x, z, yaw):
+        L = b - a
+        rows, cols = max(1, round((y1 - y0) / 3)), max(1, round(L / 2.9))
+        h, w = (y1 - y0) / rows, L / cols
+        for r in range(rows):
+            for i in range(cols):
+                u, v = -L / 2 + i * w, y0 + r * h
+                c = tint(STONE[(i * 5 + r * 3 + i * r) % 4], .86 + .14 * (r + 1) / rows)
+                k.face([(u, v, 0), (u + w, v, 0), (u + w, v + h, 0), (u, v + h, 0)], c, vary=.02)
+                if y1 > 24 or i % 2:
+                    s = u + w * (.33 if r % 2 else .62)
+                    k.box(s - .03, s + .03, v, v + h, 0, .03, tint(c, .78), 'nbtwe')
+            if r:
+                k.box(-L / 2, L / 2, y0 + r * h - .03, y0 + r * h + .03, 0, .035, tint(STONE[0], .76), 'nbtwe')
 
 
-def ridge_z(hw, hd, ridge):
-    return ridge
+def tower(k):
+    x0, x1, z0, z1, h = -15.2, 24.8, -30.8, -10.3, 33
+    stone(k, x0, z0, z1, 's', -8, h)
+    stone(k, x1, z0, z1, 'n', -8, h)
+    stone(k, z1, x0, x1, 'e', -8, h)
+    stone(k, z0, x0, x1, 'w', -8, h)
+    for a, b, c, d in ((x0, x1, z1 - .4, z1), (x0, x1, z0, z0 + .4), (x0, x0 + .4, z0, z1), (x1 - .4, x1, z0, z1)):
+        k.box(a, b, h - .8, h + .05, c, d, 'cdd1d0')
+    k.face([(x0, h - .8, z1), (x1, h - .8, z1), (x1, h - .8, z0), (x0, h - .8, z0)], '8e9391', (0, 1, 0))
+    solar(k, x0 + 1.2, x1 - 1.2, z0 + 1, z1 - 1, h - .8, 13, (4, 15, z0 + 1, z0 + 10))
+    k.box(6, 12, h - .8, h + 1.4, z0 + 2.5, z0 + 7, 'c3c4bd', 'b')
+    # Service riser and ladder on the plaza side.
+    k.box(4.6, 5, BH + 2, h - 2, z1, z1 + .25, '6d7d86', 'nb')
+    k.box(18.2, 19.2, h - 5, h - 1.4, z1, z1 + .4, '84919a', 'n')
+    # Lower west wing with its own panels, and the joint between tower and theatre.
+    k.box(0, 27, -9, 24, -44, z0, 'a2a5a5', 'bs', top='8e9391', foot='85888a')
+    solar(k, 1, 26, -43, z0 - 1, 24, 9)
+    k.box(BX0 + 1.5, 26, -8, 17, z1, BZ0, '9a9fa2', 'bns', top='7d8486')
+
+
+def solar(k, x0, x1, z0, z1, y, n, gap=None):
+    p = (x1 - x0) / n
+    for i in range(n):
+        a = x0 + i * p
+        lo = gap[3] if gap and gap[0] < a + p / 2 < gap[1] else z0
+        k.face([(a, y + .35, lo), (a, y + .35, z1), (a + p * .62, y + 1.15, z1), (a + p * .62, y + 1.15, lo)], '26384c', (-.5, 1, 0))
+        k.face([(a + p * .62, y, lo), (a + p * .62, y, z1), (a + p * .62, y + 1.15, z1), (a + p * .62, y + 1.15, lo)], '6a7276', (1, 0, 0))
 
 
 def old_hall(k):
-    """The former culture hall, a masonry auditorium under one large tiled roof."""
-    with k.at(62, -6, .225):
-        w, d, h = 16.5, 27, 10.4
-        k.box(-w - 1, w + 1, -8, .5, -d - 1, d + 1, '8f897e', 'b', foot='6f6a61')
-        k.box(-w, w, .5, h, -d, d, 'd5cbb8', 'bt', foot='b5aa97')
-        for yaw, length, off, n in ((0, 2 * w, d, 7), (pi / 2, 2 * d, w, 11), (-pi / 2, 2 * d, w, 11), (pi, 2 * w, d, 7)):
-            with k.at(0, 0, yaw):
-                bw = length / n
-                for i in range(n + 1):
-                    a = -length / 2 + i * bw
-                    k.box(a - .38, a + .38, .5, h - .9, off, off + .5, TIMBER, 'nb', foot='6f3b2b')
-                    k.box(a - .55, a + .55, .5, 1.1, off, off + .68, 'a79f92', 'nb')
-                    k.box(a - 1.0, a + 1.0, h - 1.5, h - 1.1, off, off + .7, '3f6a5c', 'n')
-                    k.box(a - .7, a + .7, h - 1.1, h - .7, off, off + 1.0, '8e4534', 'n')
-                k.box(-length / 2, length / 2, h - .9, h - .2, off, off + .45, '3f6a5c', 'n')
-                k.box(-length / 2, length / 2, h - 2.1, h - 1.75, off, off + .3, '8e4534', 'n')
-                for i in range(n):
-                    a = -length / 2 + (i + .5) * bw
-                    door = yaw == 0 and i in (2, 3, 4)
-                    lo, hi = (.6, 4.2) if door else (2.2, 5.0)
-                    lit = door or i % 3 == 0
-                    k.box(a - bw * .33, a + bw * .33, lo - .15, hi + .15, off, off + .12, '5f3a2b', 'nb')
-                    k.face([(a - bw * .3, lo, off + .14), (a + bw * .3, lo, off + .14), (a + bw * .3, hi, off + .14), (a - bw * .3, hi, off + .14)],
-                           ['8d7f60', '8d7f60', 'd9c79b', 'd9c79b'] if lit else ['37474f', '37474f', '6b838c', '6b838c'], glow=lit)
-                    for j in range(1, 4):
-                        q = a - bw * .3 + j * bw * .15
-                        k.box(q - .04, q + .04, lo, hi, off + .14, off + .2, '5f3a2b', 'nbt')
-                    for y in ((lo + hi) / 2, hi - .6):
-                        k.box(a - bw * .3, a + bw * .3, y - .04, y + .04, off + .14, off + .2, '5f3a2b', 'nb')
-                    k.box(a - bw * .33, a + bw * .33, 6, 7.6, off, off + .08, 'c4b8a3', 'nb')
-        # Main roof turned so its ridge follows the long axis.
-        with k.at(0, 0, pi / 2, 0):
-            top = giwa(k, d + 3, w + 3, h + .1, 8.2, 13.5)
-            k.box(-13.9, 13.9, top - .3, top + .75, -.45, .45, '2f353b', 'b')
-            k.box(-13.9, 13.9, top + .1, top + .22, -.5, .5, 'c9c4b8', 'bt')
-            for s in (-1, 1):
-                k.box(s * 13.9 - .4, s * 13.9 + .4, top - .3, top + 1.7, -.5, .5, '2f353b', 'b')
-        # Front terrace and steps.
-        k.box(-9, 9, -6, .45, d + 1, d + 6, 'a49d91', 'b')
-        k.steps(-9, 9, d + 6, d + 9, -1.4, .45, 11, STONE, -6)
-        for s in (-1, 1):
-            k.box(s * 9.4 - .4, s * 9.4 + .4, -6, 1.3, d + 1, d + 9, 'bbb4a7', 'b')
-
-
-def link(k):
-    """Low stone wing between the halls with a gallery window strip."""
-    with k.at(38, 0, .225):
-        k.box(-4.5, 4.5, -7, 8.6, -21, 21, 'bcb6a9', 'b', top='8f9693', foot='99938a')
-        for s in (1, -1):
-            for i in range(14):
-                for y in (1.4, 5.2):
-                    a = -20 + i * 2.95
-                    k.box(s * 4.5 - .05, s * 4.5 + .05, y, y + 2.1, a, a + 2.1, '4c626d', 'bt', glow=(i + int(y)) % 3 == 0)
-        with k.at(0, 21, 0):
-            k.face([(-3.9, .3, .05), (3.9, .3, .05), (3.9, 7.4, .05), (-3.9, 7.4, .05)], ['6d6a5d', '6d6a5d', 'c9ba94', 'c9ba94'], glow=True)
-            for i in range(7):
-                k.box(-3.95 + i * 1.3, -3.85 + i * 1.3, .3, 7.4, .05, .22, STEEL, 'nb')
-            for y in (2.8, 5.1):
-                k.box(-3.9, 3.9, y, y + .12, .05, .2, STEEL, 'nb')
-            k.box(-5, 5, 7.4, 7.8, 0, 2.4, 'e6e8e5', '')
-        k.box(-4.7, 4.7, 8.6, 9.1, -21.2, 21.2, 'd8d6cd', '')
-
-
-def court(k):
-    """Entrance court with broad steps, light posts, benches and pines."""
-    for i in range(-12, 12):
-        for j in range(5):
-            k.box(i * 2 + .02, i * 2 + 1.98, -.3, .04, 22.3 + j * 2, 24.26 + j * 2, ['b9b3a7', 'aba599', 'c3bdb1', 'a09a8f'][(i * 3 + j) % 4], 'bnwes' if j < 4 else 'bnwe', vary=.04)
-    k.box(-24, 24, -6, -.02, 22, 32.3, '8f8a80', 'bt', foot='6e6a62')
-    k.steps(-18, 18, 32.3, 35, -1.5, .04, 9, 'bdb7ab', -6)
-    for s in (-1, 1):
-        k.box(s * 21 - 3, s * 21 + 3, -6, .5, 32.3, 35, 'a7a094', 'b')
-        k.box(s * 21 - 2.7, s * 21 + 2.7, .5, .56, 32.5, 34.8, '5e7a44', 'b')
-        k.pine(s * 21.2, 33.6, 6 + s * .5, (.4 * s, .3), 1, 30 + s, .5)
-    k.beam((0, .3, 32.3), (0, -1.3, 35), .06, .06, STEEL)
+    """The former culture hall: one long tiled slope over a deep colonnade, flat halls behind."""
+    x0, x1, back, eave = -61.5, -20.5, -10.5, 3.2
+    base, y0, y1 = 2.4, 9.1, 14.6
+    k.box(x0, x1, -9, base, back, 4.6, 'a19c92', 'bn', foot='77726a', top='b3aea4')
+    k.box(x0 + 1, x1 - 1, base, y0 - .4, back, -4.4, '4a4744', 'bn')
+    cols = 9
+    pitch = (x1 - x0 - 3) / cols
+    for i in range(cols + 1):
+        x = x0 + 1.5 + i * pitch
+        k.box(x - .55, x + .55, base, y0 - 1.9, -.2, .9, 'b9b6ad', 'b', foot='98958d')
+        k.box(x - .95, x + .95, y0 - 1.9, y0 - 1.4, -.5, 1.2, 'aaa79f', '')
+        k.box(x - .2, x + .2, y0 - 1.4, y0 - .55, -3, 2.6, '6d6862', 'nt')
+        if i < cols:
+            m = x + pitch / 2
+            door = 3 <= i <= 5
+            top = 5.6 if door else 6.4
+            k.face([(m - 1.6, base + (.1 if door else 1), -4.35), (m + 1.6, base + (.1 if door else 1), -4.35), (m + 1.6, top, -4.35), (m - 1.6, top, -4.35)],
+                   ['6f6a55', '6f6a55', 'c2b48d', 'c2b48d'] if door or i % 3 == 1 else ['26323a', '26323a', '51666f', '51666f'], glow=door or i % 3 == 1)
+            for j in range(4):
+                u = m - 1.6 + j * 3.2 / 3
+                k.box(u - .06, u + .06, base, top, -4.35, -4.22, '2d2a28', 'nbt')
+            k.box(m - 1.7, m + 1.7, top, top + .2, -4.35, -4.15, '2d2a28', 'n')
+    k.box(x0 + .6, x1 - .6, y0 - 1.2, y0 - .5, 0, .7, 'b4b1a8', '')
+    # Tile slope: round cover tiles running down over a darker bed.
+    n = 52
+    w = (x1 - x0) / n
+    def at(t):
+        return y0 + (y1 - y0) * (.82 * t + .18 * t * t), eave + (back + 1 - eave) * t
+    for i in range(n):
+        x = x0 + i * w
+        c = ['7b6a69', '87736f', '74666a', '80706c'][(i * 3 + i // 5) % 4]
+        for s in range(3):
+            (ya, za), (yb, zb) = at(s / 3), at((s + 1) / 3)
+            kk = (.95, 1.02, 1.08)[s]
+            q = (x, x + w * .45, x + w)
+            k.face([(q[0], ya, za), (q[1], ya + .2, za), (q[1], yb + .2, zb), (q[0], yb, zb)], tint(c, kk * 1.12), (0, 1, 0))
+            k.face([(q[1], ya + .2, za), (q[2], ya, za), (q[2], yb, zb), (q[1], yb + .2, zb)], tint(c, kk * .66), (0, 1, 0))
+        k.face([(x, y0 - .38, eave), (x + w, y0 - .38, eave), (x + w, y0, eave), (x + w * .45, y0 + .2, eave), (x, y0, eave)], '4a4342', (0, 0, 1))
+        if i % 2:
+            k.box(x, x + .22, y0 - .62, y0 - .36, .8, eave - .1, '57504b', 'nt')
+    k.face([(x0, y0 - .38, eave), (x1, y0 - .38, eave), (x1, y0 - .38, -4.4), (x0, y0 - .38, -4.4)], '59524d', (0, -1, 0))
+    for i in range(3):
+        k.box(x0, x1, y1 - .1 + i * .28, y1 + .16 + i * .28, back + .5 + .1 * i, back + 1.5 - .1 * i, ['383a40', '4b4a4e', '33363c'][i], 'b')
+    for x, s in ((x0, -1), (x1, 1)):
+        k.face([(x, y0 - .4, eave), (x, y0 - .4, back), (x, y1, back), (x, y1, back + 1)], 'a8a59d', (s, 0, 0))
+        k.beam((x, y0 + .25, eave), (x, y1 + .2, back + 1), .5, .4, '3b3c41')
+    k.box(x0 - .3, x1 + .3, -9, y1 + 1.9, back - .5, back, 'bfc6c9', 'b', foot='8d9294')
+    # Auditorium and rear stage, white membrane roofs.
+    k.box(-57, -23.5, -9, 17.5, -31, back - .5, 'b7b7b1', 'bs', top='e2e4e3', foot='8f8f89')
+    k.box(-60, -25, -9, 14.5, -46, -31, 'adaea8', 'bs', top='dcdfde', foot='8a8a84')
+    k.box(-68, -57, -9, 10.5, -40, -13, 'b1b0a9', 'be', top='d5d8d7', foot='8a8a84')
     for i in range(6):
-        for z in (25.2, 30.6):
-            k.box(-15.2 + i * 6, -14.8 + i * 6, .04, .9, z - .2, z + .2, 'd2d5d1', 'b')
-            k.box(-15.22 + i * 6, -14.78 + i * 6, .7, .82, z - .22, z + .22, 'fff0cf', 'bt', glow=True)
-    for x in (-19, 19):
-        k.box(x - 1.6, x + 1.6, .04, .5, 25, 25.7, 'c7c2b6', 'b')
-        k.box(x - 1.55, x + 1.55, .5, .56, 25.02, 25.68, 'a4774f', 'b')
-    # Poster stands with plain colour fields.
-    for i, c in enumerate(('b5533c', '35607e', 'c79a3f')):
-        with k.at(-20.5 + i * 2.4, 29.3, .15):
-            k.box(-.85, .85, .04, 2.6, -.09, .09, '4a5257', 'b')
-            k.box(-.72, .72, .5, 2.45, .09, .11, c, 'nb')
-            k.box(-.5, .2, .8, .95, .11, .12, 'f0ead9', 'nb')
-            k.box(-.5, .4, 1.05, 1.15, .11, .12, 'f0ead9', 'nb')
+        k.box(-59 + i * 5.6, -56 + i * 5.6, 5, 7, -46.05, -46, '37454c', 'sbt')
+    # Two flights of granite steps with sloping cheeks, planted banks and pines.
+    k.steps(-47.5, -34.5, 4.6, 8.4, .9, base, 8, 'b2aea5', -9)
+    k.box(-49, -33, -9, .9, 8.4, 14, 'a7a298', 'bn', top='bab6ac')
+    k.steps(-48, -34, 14, 17, -.1, .9, 6, 'b2aea5', -9)
+    for x in (-49, -33):
+        k.beam((x, 2.4, 4.6), (x, 1.1, 8.4), .8, 1, 'c9c5bb')
+        k.beam((x, 1.1, 14), (x, .1, 17), .8, .8, 'c9c5bb')
+    for a, b in ((-61.5, -49.4), (-32.6, -12.5)):
+        k.box(a, b, -9, .7, 5, 15, '8f8a7f', 'bn', top='6f8b4a')
+        k.box(a, b, .7, 1.5, 4.6, 5.4, 'a19c92', 'b')
+    for x, z, h in ((-56, 10, 8), (-28.5, 11, 9.5), (-22, 8.4, 10.5), (-17, 12, 8.5)):
+        k.pine(x, z, h, (.4, .3), 1.05, int(-x), .6)
+    for x in (-52.5, -30.6):
+        k.box(x - .07, x + .07, .7, 6.3, 15.4, 15.54, '23272c', 'b')
+        k.lathe([(0, 6.2), (.3, 6.35), (.24, 6.9), (0, 7.1)], 'fff0cf', 8, x, 15.47, glow=True)
+        for s in (-1, 1):
+            k.box(x + s * .7 - .5, x + s * .7 + .5, 2.6, 5.6, 15.45, 15.5, '6d4aa0', '')
+
+
+def plaza(k):
+    k.box(-12, 29, -9, -.02, BZ1 + 1, 44, '94938c', 'btn', foot='6e6c66')
+    for i in range(10):
+        for j in range(3):
+            c = ['b9b8b1', 'aeada7', 'c2c1ba'][(i + 2 * j) % 3]
+            k.box(-12 + i * 4.1, -7.95 + i * 4.1, -.02, .02, 31.4 + j * 4.2, 35.55 + j * 4.2, c, 'bnwes', vary=.03)
+    for i in range(3):
+        k.box(-11.5, -9.7, 0, 1, 4 + i * 3, 6.4 + i * 3, 'a9abaa', 'b', top='6d8a45')
 
 
 if __name__ == '__main__':
-    kit = Kit('Gangneung Arts Center', (.6, .54, .42), .6, .03, 17)
-    cube(kit)
-    link(kit)
+    kit = Kit('Gangneung Arts Center', (.5, .56, .5), .55, .05, 17)
+    glass_box(kit)
+    tower(kit)
     old_hall(kit)
-    court(kit)
+    plaza(kit)
     kit.save('culture-gangneung-arts')

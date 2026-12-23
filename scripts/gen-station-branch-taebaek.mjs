@@ -3,7 +3,7 @@
 import { mix, range, Site } from './gen-taebaek-kit.mjs';
 
 const s = new Site('station-branch-taebaek', { seed: 1973, emissive: [.85, .74, .5] });
-const C = { panel: '#d6d4cc', panel2: '#c6c3b9', stone: '#8d877c', granite: '#a09b91', glass: '#25363f', glass2: '#3c5661', frame: '#e4e6e5', dark: '#33383b', roof: '#4c5a66', roof2: '#566572', fascia: '#e9e8e2', blue: '#1d4c86', steel: '#9aa1a4', brick: '#8a5a43', wood: '#7a573c' };
+const C = { panel: '#d6d4cc', panel2: '#c6c3b9', stone: '#8d877c', granite: '#a09b91', glass: '#25363f', glass2: '#3c5661', frame: '#e4e6e5', dark: '#33383b', roof: '#cdd2d2', roof2: '#bcc3c4', fascia: '#e9e8e2', blue: '#1d4c86', steel: '#9aa1a4', brick: '#8a5a43', wood: '#7a573c' };
 const lit = () => s.rng() < .3;
 // Wall in a frame facing +z: 1.1 m panels with open joints and a stone base.
 function wall(x0, x1, y0, y1, base = 1) {
@@ -29,22 +29,18 @@ s.at(0, 0, ZB, Math.PI, () => { wall(-X1, -X0, 0, H); windows(-25, -10, 1.1, 3.3
 s.at(X1, 0, (ZF + ZB) / 2, Math.PI / 2, () => { wall(-5.35, 5.35, 0, H); windows(-3.4, 3.4, 4.9, 7.1, 5); windows(-3.4, .6, 1.1, 3.3, 3); s.box(2.8, 0, .1, 1.2, 2.3, .12, C.wood); });
 s.at(X0, 0, (ZF + ZB) / 2, -Math.PI / 2, () => { wall(-5.35, 5.35, 0, H); windows(-3.4, 3.4, 4.9, 7.1, 5); windows(-3.4, 3.4, 1.1, 3.3, 5); });
 // Standing seam roofs: long hipped roof with a deep eave, then the entrance gable cutting into it.
-function hipRoof(x0, x1, z0, z1, y, rise, o = .9) {
-  const a = x0 - o, b = x1 + o, c = z0 - o, d = z1 + o, m = (c + d) / 2, r = (d - c) / 2, yt = y + rise;
-  s.face([[a, y - .02, d], [a, y - .02, c], [b, y - .02, c], [b, y - .02, d]], C.fascia, { shade: [.62, .62, .62, .62] });
-  for (const [p, q] of [[[a, d], [b, d]], [[b, d], [b, c]], [[b, c], [a, c]], [[a, c], [a, d]]]) s.face([[p[0], y - .02, p[1]], [q[0], y - .02, q[1]], [q[0], y + .42, q[1]], [p[0], y + .42, p[1]]], C.fascia, { shade: [.85, .85, 1, 1] });
-  const L = x => Math.max(0, Math.min(r, Math.min(x - a, b - x)));
-  const n = Math.round((b - a) / .62); for (let i = 0; i < n; i++) { const u = a + (b - a) * i / n, v = a + (b - a) * (i + 1) / n, col = i % 2 ? C.roof : C.roof2; for (const k of [1, -1]) { const E = k > 0 ? d : c, f = [[u, y + .42, E], [v, y + .42, E], [v, y + .42 + rise * L(v) / r, E - k * L(v)], [u, y + .42 + rise * L(u) / r, E - k * L(u)]]; s.face(k > 0 ? f : f.reverse(), col, { vary: .04 }); if (L(u) > 1) s.bar([u, y + .46, E], [u, y + .46 + rise * L(u) / r, E - k * L(u)], .05, .08, '#657481'); } }
-  const w = Math.round((d - c) / .62), M = z => Math.min(z - c, d - z); for (let i = 0; i < w; i++) { const u = c + (d - c) * i / w, v = c + (d - c) * (i + 1) / w; for (const k of [1, -1]) { const E = k > 0 ? b : a, f = [[E, y + .42, v], [E, y + .42, u], [E - k * M(u), y + .42 + rise * M(u) / r, u], [E - k * M(v), y + .42 + rise * M(v) / r, v]]; s.face(k > 0 ? f : f.reverse(), i % 2 ? C.roof : C.roof2, { vary: .04 }); } }
-  s.bar([a + r, yt + .5, m], [b - r, yt + .5, m], .34, .2, C.roof2); for (const [x, k] of [[a, 1], [b, -1]]) for (const z of [c, d]) s.bar([x, y + .47, z], [x + k * r, yt + .48, m], .26, .14, C.roof2);
-}
-hipRoof(X0, X1, ZB, ZF, H, 2.5);
+// Flat pale roof behind a parapet, with felt seams, the stair head and roof fans.
+s.box((X0 + X1) / 2, H - .02, (ZB + ZF) / 2, X1 - X0 + .1, H + .3, ZF - ZB + .1, C.roof, { top: true });
+for (const [x, z, w, d] of [[(X0 + X1) / 2, ZF, X1 - X0 + .5, .4], [(X0 + X1) / 2, ZB, X1 - X0 + .5, .4], [X0, (ZB + ZF) / 2, .4, ZF - ZB - .4], [X1, (ZB + ZF) / 2, .4, ZF - ZB - .4]]) { s.box(x, H, z, w, H + .85, d, C.panel, { bottom: true }); s.box(x, H + .85, z, w + .12, H + .95, d + .12, C.fascia, { bottom: true }); }
+range(22, i => s.box(X0 + 1.4 + i * 2, H + .3, (ZB + ZF) / 2, .1, H + .34, ZF - ZB - .5, C.roof2, { skip: 'fb' }));
+s.box(-7, H + .3, -.4, 6.2, H + 3.1, 5.4, C.panel2, { lo: .85 }); s.box(-7, H + 3.1, -.4, 6.6, H + 3.35, 5.8, C.roof, { bottom: true }); s.box(-3.87, H + .3, -.4, .06, H + 2.4, 1.1, C.dark);
+for (const [x, z] of [[-1, -3], [13, 1.4], [16, 1.4], [21, -2.6]]) { s.box(x, H + .3, z, 1.5, H + 1.3, 1.1, C.steel); s.box(x, H + 1.3, z, .9, H + 1.36, .7, C.dark); }
 // Lower ticket wing beside the hall.
 s.box(-3.45, -4, 6.6, 8.5, .03, 4.1, C.stone, { lo: .5 });
 s.at(0, 0, 8.5, 0, () => { wall(-7.7, .8, 0, 4.1); windows(-6.9, .2, 1.1, 3.1, 5); }); s.at(-7.7, 0, 6.6, -Math.PI / 2, () => { wall(-1.9, 1.9, 0, 4.1); windows(-1.2, 1.2, 1.1, 3.1, 2); });
 s.box(-3.6, 4.05, 6.75, 9, 4.5, 4.5, C.fascia, { bottom: true, hi: 1 }); s.box(-3.6, 4.5, 6.75, 8.6, 4.56, 4.1, '#6c7073');
 // Entrance hall: tall glazed gable.
-const ex = 5.5, ew = 4.7, ez = 11.7, eh = 8.6, er = 4;
+const ex = 5.5, ew = 4.7, ez = 11.7, eh = 10.2, er = .02;
 s.box(ex, -4, 8.2, ew * 2 + .2, .03, 7.2, C.stone, { lo: .5 });
 for (const k of [-1, 1]) s.at(ex + k * ew, 0, 8.2, k * Math.PI / 2, () => { wall(-3.5, 3.5, 0, eh); windows(-2.5, 2.5, k < 0 ? 5 : 1.1, 7.4, 4); });
 s.at(ex, 0, ez, 0, () => {
@@ -67,13 +63,12 @@ s.at(ex, 0, ez, 0, () => {
   s.box(0, 3.1, 1.75, ew * 2 + 1, 3.45, 3.6, C.fascia, { bottom: true }); s.box(0, 3.02, 1.75, ew * 2 - 1, 3.1, 2.6, C.wood, { bottom: true });
   for (const x of [-4.2, -1.4, 1.4, 4.2]) { s.turn(x, 3.1, [[-1.2, .16], [3.1, .16]], C.steel, { sides: 10, cap: false }); s.box(x, 2.99, 1.4, .5, 3.03, .5, '#fff0cc', { glow: true, bottom: true }); }
   // Clock.
-  const P = r => range(20, i => [Math.cos(i / 10 * Math.PI) * r, 9.6 + Math.sin(i / 10 * Math.PI) * r]); s.face(P(.8).map(p => [...p, .2]), C.dark); s.face(P(.7).map(p => [...p, .22]), '#f6f3e6', { glow: true }); s.bar([0, 9.6, .25], [-.28, 9.85, .25], .06, .03, C.dark); s.bar([0, 9.6, .25], [.1, 10.18, .25], .05, .03, C.dark);
+  const P = r => range(20, i => [Math.cos(i / 10 * Math.PI) * r, 9.1 + Math.sin(i / 10 * Math.PI) * r]); s.face(P(.8).map(p => [...p, .2]), C.dark); s.face(P(.7).map(p => [...p, .22]), '#f6f3e6', { glow: true }); s.bar([0, 9.1, .25], [-.28, 9.35, .25], .06, .03, C.dark); s.bar([0, 9.1, .25], [.1, 9.6, .25], .05, .03, C.dark);
 });
-{ // entrance roof
-  const z0 = -.7, z1 = ez + 1.1, o = .9, sl = er / ew, yb = eh - o * sl; for (const k of [-1, 1]) { const n = 22; for (let i = 0; i < n; i++) { const p = z1 + (z0 - z1) * i / n, q = z1 + (z0 - z1) * (i + 1) / n, f = [[ex + k * (ew + o), yb + .3, p], [ex + k * (ew + o), yb + .3, q], [ex, eh + er + .3, q], [ex, eh + er + .3, p]]; s.face(k > 0 ? f : f.reverse(), i % 2 ? C.roof : C.roof2, { vary: .04 }); s.bar([ex + k * (ew + o), yb + .34, p], [ex, eh + er + .34, p], .05, .08, '#657481'); }
-    const g = [[ex + k * (ew + o), yb - .02, z1], [ex, eh + er - .02, z1], [ex, eh + er + .36, z1], [ex + k * (ew + o), yb + .36, z1]]; s.face(k > 0 ? g : g.reverse(), C.fascia); const u = [[ex, eh + er - .02, z1], [ex, eh + er - .02, ez - 1], [ex + k * (ew + o), yb - .02, ez - 1], [ex + k * (ew + o), yb - .02, z1]]; s.face(k > 0 ? u.reverse() : u, C.wood, { shade: [.7, .7, .7, .7] }); s.face(k > 0 ? [[ex + k * (ew + o), yb - .02, z1], [ex + k * (ew + o), yb - .02, z0], [ex + k * (ew + o), yb + .36, z0], [ex + k * (ew + o), yb + .36, z1]] : [[ex + k * (ew + o), yb - .02, z0], [ex + k * (ew + o), yb - .02, z1], [ex + k * (ew + o), yb + .36, z1], [ex + k * (ew + o), yb + .36, z0]], C.fascia); }
-  s.bar([ex, eh + er + .42, z1], [ex, eh + er + .42, z0], .3, .16, C.roof2, { ends: true });
-}
+// Entrance bay: flat deck inside a raised steel rim.
+s.box(ex, eh, 7.6, ew * 2 + .3, eh + .25, 8.6, C.roof, { bottom: true });
+for (const [x, z, w, d] of [[ex, ez + .1, ew * 2 + .7, .35], [ex, 3.4, ew * 2 + .7, .35], [ex - ew - .15, 7.6, .35, 8], [ex + ew + .15, 7.6, .35, 8]]) s.box(x, eh + .1, z, w, eh + .85, d, C.fascia, { bottom: true });
+range(5, i => s.box(ex, eh + .55, 4.6 + i * 1.5, ew * 2, eh + .68, .12, C.steel, { bottom: true }));
 // Steps, ramp, rails, planters, flagpoles and a bench row in front.
 range(8, i => s.box(ex, -3, ez + 3.7 + i * .36, 11.4, -.02 - i * .15, .37, C.granite, { vary: .06 })); s.box(ex, -3, ez + 1.85, 11.4, -.01, 3.5, C.granite);
 for (const x of [ex - 5.4, ex, ex + 5.4]) { s.bar([x, .95, ez + 3.6], [x, -.25, ez + 6.5], .06, .06, C.steel); for (const [z, y] of [[3.7, .95], [6.4, -.2]]) s.box(x, y - 1.2, ez + z, .06, y, .06, C.steel); }

@@ -27,7 +27,8 @@ export function hourly(n, at) {
   /* '음식숙박 서비스'처럼 산업 이름이 앞에 오면 월급에 이미 산업 비가 있어서 직업 비는 뒤의 직업 대분류만 본다(산업 낱말로 두 번 깎지 않게) */
   const o = String(n.occupation || ''), w = o.split(' '), job = IND_PAY[w[0]] && w.length > 1 ? w.slice(1).join(' ') : o;
   const k = OCC.find(([re]) => re.test(job))?.[1] ?? 1;
-  return Math.max(mw, Math.round(payOf(n, at) * 1e4 / MONTH_H * k / 10) * 10);
+  const won = Math.round(payOf(n, at) * 1e4 / MONTH_H * k / 10) * 10;
+  return SELF.test(o) ? won : Math.max(mw, won); /* 가게 사장에게는 최저임금이 없다: 적게 버는 가게는 시간당으로도 적다 */
 }
 // 예전 저장은 시각을 소수 셋째 자리까지 반올림했다. 경계를 가로지를 때만 최대 1.8초의 오차를 허용한다.
 const EDGE = .000500001;

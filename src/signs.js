@@ -348,15 +348,15 @@ function roomKind(cat, name) {
     if (/술집|주점|주막|포차|호프|맥주|이자카야|칵테일|와인바|다이닝바|위스키/.test(name)) return 13;
     if (/갈비|고[기깃]집|생고기|돼지집|삼겹|[곱막]창|양대창|화로|숯불구이|양꼬치|정육점?식당|새마을식당/.test(name)
       && !/찜|탕|전골|국밥|치킨|버거|피자|김밥|족발/.test(name)) return 2;
-    if (/식당|분식|국밥|국수|김밥|비빔밥|치킨|피자|버거|떡볶이|돈[까가]스|초밥|스시|[회횟]집|참치|반점|짜장|짬뽕|마라탕|샤브|냉면|라멘|찌개|보쌈|족발|해장국|삼계탕|곰탕|설렁탕|순대|찜닭|갈비[탕찜]|만두|수제비|우동|파스타|레스토랑|본죽|맘스터치|맥도날드|롯데리아|써브웨이/.test(name)) return 9;
     if (/커피|카페|빽다방|coffee|caf[eé]|스타벅스|이디야|투썸플레이스|할리스|폴바셋|탐앤탐스|공차/i.test(name)) return 1;
+    return 9; // most places to eat only carry a name
   } else if (cat === 1) {
     if (/서점|문고|서적|책방/.test(name)) return 4;
-    if (/꽃집|꽃방|화원|플라워|꽃가게|화훼/.test(name)) return 6;
-    if (/의류|옷가게|양복|한복|[여남]성복|드레스|유니클로|에잇세컨즈|지오다노|무신사(스토어|스탠다드)/.test(name)
+    if (/꽃집|꽃방|화원|플라워|꽃가게|꽃배달|플로리|화훼/.test(name)) return 6;
+    if (/의류|옷|양[복품]|한복|[여남]성복|아동복|보세|빈티지|구제|부티크|드레스|유니클로|에잇세컨즈|지오다노|무신사(스토어|스탠다드)/.test(name)
       || (/패션/.test(name) && !/안경|잡화|신발|가방|화장품|시계|주얼리/.test(name))) return 7;
     if (ALL_NIGHT.test(name)) return 14;
-    if (/[슈수]퍼(마켓|$)|^이마트|하나로마트|식자재마트|홈플러스|GS더프레시/i.test(name)) return 3;
+    if (/[슈수]퍼(마켓|$)|^이마트|하나로마트|식자재|식료품|청과|과일|야채|채소|농산|상회|홈플러스|GS더프레시/i.test(name)) return 3;
     if (/안경|잡화|문구|화장품|신발|올리브영|다이소|ABC마트/.test(name)) return 10;
   } else if (cat === 2) {
     if (/약국/.test(name)) return 10;
@@ -366,7 +366,7 @@ function roomKind(cat, name) {
     if (/학원|교습|교육|수학|영어|논술/.test(name) && !/음악|보컬|연기|체육|미술|발레|댄스|태권도|요가|필라테스/.test(name)) return 11;
   } else if (cat === 4 || cat === 5) {
     if (cat === 4 && /헤어|미용실|이발|이용원|바버|미장원/.test(name) && !/애견|반려|동물|클리닉|이식/.test(name)) return 5;
-    if (/공인중개|부동산|연구소|법무|법률|변호사|세무|회계|사무[소실]|여행사/.test(name)) return 11;
+    if (/공인중개|부동산|연구소|법무|법률|변호사|세무|회계|인쇄|사무[소실]|여행사/.test(name)) return 11;
     if (/금융|증권|은행$|신용금고/.test(name)) return 8;
   }
   return 0;
@@ -383,8 +383,7 @@ function putRoom(packed, size, uv, f, t, cat, name, open) {
   const a = v * 3, channel = bay < 5 ? 1 : 2, shift = (bay % 5) * 4;
   const bits = packed?.[a + channel] || 0;
   if (bits & (15 << shift)) return packed;
-  const kind = roomKind(cat, name);
-  if (!kind) return packed;
+  const kind = roomKind(cat, name) || 15;
   if (kind === 14) open.add(v * 4 + bay);
   packed ||= new Float32Array(size);
   for (let i = a; i < a + 12; i += 3) {

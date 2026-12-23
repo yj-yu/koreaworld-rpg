@@ -17,19 +17,28 @@ vec2 snQ=uSnEye.xz-vec2(dot(viewMatrix[0].xyz,vViewPosition),dot(viewMatrix[2].x
 float snG=.55*snN(snQ*5.,320.)+.29*snN(snQ*17.,1088.)+.16*snN(snQ*61.,3904.),snF=smoothstep(.38,.82,snU);
 SNLEAFfloat snM=smoothstep(0.,.17,1.8*uSnCov*snF-snG*(.3+.95*(1.-uSnCov)));
 snM=max(snM,snF*min(3.*uSnCov,.6)*(.35+.65*snN(snQ*131.,8384.)))SNKEEP;
+SNTROD
 #ifdef PROP_SOAK
 float snW=0.;
 #else
 float snW=uSnWet*(1.-snM)SNKEEP;
 #endif
 diffuseColor.rgb*=1.-snW*(.2+.12*step(.38,snU));
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.835,.89)*(.8+.2*smoothstep(.2,1.,snM))*(.92+.12*snG),snM);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.835,.89)*(.8+.2*smoothstep(.2,1.,snM))*(.92+.12*snG)SNGREY,snM);
 #ifdef STANDARD
 roughnessFactor=mix(mix(roughnessFactor,min(roughnessFactor,mix(.36,.2,snF*smoothstep(.4,.62,snG))),snW),.92,snM);
 metalnessFactor*=1.-snM;
 #endif
 }`;
 export const COVER_GLSL = [NOISE, COVER];
+
+// The paving of a busy square: people cross it on a few lines, which wind a little, cross each other and fray into single steps.
+// There the snow is thin, grey and pressed down to the slabs. Lines run in whole numbers over the 64 m tile, so they meet at its
+// edge. Where they lie is a guess, not a count of people.
+const TROD = `float snB=snN(snQ*.125,8.),snC=snN(snQ*2.,128.);
+vec2 snL=abs(fract(vec2(dot(snQ,vec2(1.,2.)),dot(snQ,vec2(3.,-1.)))/64.+(snB-.5)*vec2(.16,.22))-.5)*vec2(28.6,20.2);
+float snT=snF*(1.-smoothstep(.3,1.9,min(snL.x,snL.y)+1.5*(snC-.5)+.9*(snG-.5)));
+snM*=1.-snT*(.35+.5*smoothstep(.42,.6,snG));`;
 
 // Leaves and twigs drawn on upright cards face sideways, so their normal says nothing. Snow sits on the upper 2 cm of each leaf
 // instead: where the picture ends just above. A leaf thinner than a pixel turns partly white (share by eye).
@@ -68,8 +77,8 @@ export function takesSnow(o, m) {
 // Wet ground seen from far and low: the pools are 20 cm across and would glitter from pixel to pixel, so where a pixel spans
 // more than one they give way to their mean, an even sheen (from 12 cm a pixel, by eye, estimated).
 const POOLS = 'snF*smoothstep(.4,.62,snG)', SHEEN = 'snF*mix(smoothstep(.4,.62,snG),.5,min(1.,8.*length(fwidth(snQ))))';
-export function coverMaterial(m, uniforms, keep = '', leaf = false) {
-  const sky = keep.includes('vSky'), text = COVER.replaceAll('SNKEEP', keep).replace('SNLEAF', () => leaf ? LEAF : '').replace(POOLS, () => sky ? SHEEN : POOLS);
+export function coverMaterial(m, uniforms, keep = '', leaf = false, trod = false) {
+  const sky = keep.includes('vSky'), text = COVER.replaceAll('SNKEEP', keep).replace('SNLEAF', () => leaf ? LEAF : '').replace('SNTROD', () => trod ? TROD : '').replace('SNGREY', () => trod ? '*(1.-.3*snT)' : '').replace(POOLS, () => sky ? SHEEN : POOLS);
   const before = m.onBeforeCompile, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey : () => '' + before;
   m.onBeforeCompile = function (s, r) {
     before.call(this, s, r);
@@ -84,7 +93,7 @@ export function coverMaterial(m, uniforms, keep = '', leaf = false) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', () => '#include <common>\n' + (open ? 'varying float vSky;\n' : sky ? '#define vSky -9.\n' : '') + NOISE + '\n')
       .replace(after || '#include <normal_fragment_maps>', a => after ? text + '\n' + a : a + '\n' + text + '\n');
   };
-  m.customProgramCacheKey = function () { return key.call(this) + '|cover1' + keep + (leaf ? 'leaf' : ''); };
+  m.customProgramCacheKey = function () { return key.call(this) + '|cover1' + keep + (leaf ? 'leaf' : '') + (trod ? 'trod' : ''); };
   return m;
 }
 
@@ -211,7 +220,7 @@ const HIGH = 'smoothstep(0.,1.5,uSnEye.y-dot(viewMatrix[1].xyz,vViewPosition)-uS
 function place(o) {
   const b = building(o), yard = b && ground(o, b) ? b : null;
   if (b) return { keep: yard ? `*snF*max(smoothstep(-.75,.125,vSky),${HIGH})` : '*snF*' + HIGH, foot: yard ? b.getWorldPosition(o.position.clone()).y + FOOT : -1e4, yard };
-  return { keep: /^bus-stops/.test(o.name) ? '*(1.-isKind(1.))' : '', foot: 0, leaf: /^hill-(shrubs|saplings|tufts)$/.test(o.name) };
+  return { keep: /^bus-stops/.test(o.name) ? '*(1.-isKind(1.))' : '', foot: 0, leaf: /^hill-(shrubs|saplings|tufts)$/.test(o.name), trod: onSquare(o) && /pave/i.test(o.material.name) };
 }
 
 export default function start(snow, wet) {
@@ -233,18 +242,18 @@ export default function start(snow, wet) {
     }
     // one material a turn: stand-in, wait for its program, change over
     if (!t) return;
-    const { o, m, keep, leaf } = t, R = G.renderer, own = { ...shared, uSnFoot: { value: t.foot } };
+    const { o, m, keep, leaf, trod } = t, R = G.renderer, own = { ...shared, uSnFoot: { value: t.foot } };
     try {
       if (!t.stand) {
         const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; c.defines = { ...m.defines };
-        coverMaterial(c, own, keep, leaf);
+        coverMaterial(c, own, keep, leaf, trod);
         const s = t.stand = o.isInstancedMesh ? new G.THREE.InstancedMesh(o.geometry, c, 1) : new G.THREE.Mesh(o.geometry, c);
         s.instanceColor = o.instanceColor; s.receiveShadow = o.receiveShadow; t.at = performance.now();
         R.compile(s, G.camera, G.scene);
       }
       const p = R.properties?.get(t.stand.material).currentProgram;
       if (p?.isReady && !p.isReady() && performance.now() - t.at < 4000) { timer = setTimeout(swap, 30); return; }
-      coverMaterial(m, own, keep, leaf); m.needsUpdate = true;
+      coverMaterial(m, own, keep, leaf, trod); m.needsUpdate = true;
       // its program is shared by now: the stand-in lets go of it after the material has been drawn
       const c = t.stand.material; setTimeout(() => c.dispose(), 5000);
     } catch (e) { console.warn('snow cover', o.name, e); }

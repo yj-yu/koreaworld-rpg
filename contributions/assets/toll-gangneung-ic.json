@@ -1,0 +1,19 @@
+{
+  "id": "toll-gangneung-ic",
+  "kind": "landmark",
+  "name": "Gangneung toll plaza (강릉영업소)",
+  "files": [
+    "models/heroes/toll-gangneung-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.847259,
+    37.746731
+  ],
+  "notes": "Later correction: moved about 8 m to the north-west and the roof turned about seven degrees against the lanes after comparison with Esri World Imagery. No photograph of the canopy could be opened."
+}

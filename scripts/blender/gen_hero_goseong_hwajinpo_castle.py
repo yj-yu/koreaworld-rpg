@@ -1,7 +1,8 @@
 """The stone seaside villa known as the Castle at Hwajinpo, rebuilt on its 1938 plan.
 
 python3 scripts/blender/gen_hero_goseong_hwajinpo_castle.py
-Front (+Z) looks over the beach to the north. The hill rises behind.
+Front (+Z) looks over the beach to the north, +X is the west flank with the balcony. The hill rises behind.
+Plan and massing follow satellite pictures and a published aerial photograph; heights are estimates.
 """
 from math import atan2, cos, hypot, pi, sin, tau
 from pathlib import Path
@@ -14,7 +15,7 @@ from gen_hero_sokcho_abai_gaetbae import rock
 
 STONES = ('a39c8f', '8c867b', 'b3a795', '7d7a72', '9a8b76', 'aba59a', '857868')
 MORTAR = '6b665d'
-F1, F2, F3, TOP = 0.0, 3.25, 6.5, 9.7
+F1, F2, F3 = 0.0, 3.25, 6.5
 
 
 def wall(k, p, q, y0, y1, windows=(), course=.46, stone=.86):
@@ -84,92 +85,82 @@ def coping(k, path, y, t=.52, h=.20, color='c2bbac'):
 
 
 def body(k):
-    X0, X1, Z0, Z1 = -5.4, 5.4, -7.4, 4.6
-    bx, r = -1.7, 2.9
-    base = -5.0
-    front = [(X0, Z1), (bx-r, Z1)]
+    X0, X1, Z0, Z1 = -4.1, 3.3, -9.2, 4.8
+    bx, r = -1.2, 2.9
+    base, cap = -5.0, F3+.85
     bay = bay_plan(bx, Z1, r)
-    ridge = [(bx+r, Z1), (X1, Z1)]
-    # Main block, two storeys above a battered basement, bay rising one more.
-    wall(k, *front, base, F3+.9, [(.42, F1+1, .55, 1.5, 0), (.42, F2+.9, .55, 1.5, 0)] if bx-r-X0 > 1.2 else ())
+    # Two storeys over a battered basement: round tower at the front, long narrow block behind it.
     for i, (p, q) in enumerate(zip(bay, bay[1:])):
         w = hypot(q[0]-p[0], q[1]-p[1])
-        wins = [(w/2, F1+.75, .64, 1.95, i in (3, 5)), (w/2, F2+.75, .64, 1.95, i in (2, 4, 6)),
-                (w/2, F3+.75, .64, 1.85, i in (4,))] if 0 < i < 8 else ()
-        wall(k, p, q, base, TOP+.75, wins, stone=.62)
-    wall(k, *ridge, base, F3+.9, [(1.15, F1+.95, 1.1, 1.6, 1), (1.15, F2+.95, 1.1, 1.6, 0), (3.05, F2+.95, 1.1, 1.6, 1),
-                                (3.05, F1+.05, 1.15, 2.25, 0)])
-    side = Z1-Z0
-    wall(k, (X1, Z1), (X1, Z0), base, F3+.9, [(2.0, F1+.95, 1.3, 1.5, 0), (5.2, F1+.95, 1.3, 1.5, 1), (9.2, F1+1.4, .8, 1.1, 0),
-                                            (2.0, F2+.95, 1.3, 1.5, 1), (5.2, F2+.95, 1.3, 1.5, 0), (9.2, F2+.95, 1.3, 1.5, 0)])
-    wall(k, (X1, Z0), (X0, Z0), base, F3+.9, [(2.4, F2+1, 1.1, 1.4, 0), (5.4, F2+.05, 1.1, 2.2, 0), (8.4, F2+1, 1.1, 1.4, 1)])
-    wall(k, (X0, Z0), (X0, Z1), base, F3+.9, [(2.4, F2+.95, 1.3, 1.5, 0), (6.2, F2+.95, 1.3, 1.5, 1), (9.6, F2+.95, 1.3, 1.5, 0),
-                                            (6.2, F1+.95, 1.3, 1.5, 0), (9.6, F1+.95, 1.3, 1.5, 1)])
-    # Third storey set back behind the bay, leaving a roof terrace on two sides.
-    U0, U1, V0 = -4.6, 2.6, -4.6
-    roof = [(X0, Z1), (X1, Z1), (X1, Z0), (X0, Z0)]
-    k.prism('8f8a7e', roof, F3+.05, F3+.10)
-    for i in range(10):  # Terrace paving
-        k.box('9d988b', X0+.6+i*1.08, F3+.10, (Z0+Z1)/2, 1.05, .02, Z1-Z0-.6, vary=.08, skip='bfklr')
-    wall(k, (bx+r, Z1-.35), (U1, Z1-.35), F3, TOP, ()) if U1-bx-r > .3 else None
-    wall(k, (U1, Z1-.4), (U1, V0), F3, TOP, [(1.6, F3+.10, 1.0, 2.2, 1), (4.2, F3+.9, 1.5, 1.4, 0), (7.0, F3+.9, 1.5, 1.4, 1)])
-    wall(k, (U1, V0), (U0, V0), F3, TOP, [(2.0, F3+.9, 1.2, 1.3, 0), (5.2, F3+.9, 1.2, 1.3, 0)])
-    wall(k, (U0, V0), (U0, Z1), F3, TOP, [(2.4, F3+.9, 1.3, 1.4, 0), (6.0, F3+.9, 1.3, 1.4, 1)])
-    k.box('a8a294', (U0+U1)/2, TOP-.06, (V0+Z1)/2, U1-U0+.9, .30, Z1-V0+.7, vary=.03)
-    k.box('8c877b', (U0+U1)/2, TOP+.24, (V0+Z1)/2, U1-U0+.5, .05, Z1-V0+.3)
-    k.prism('8f8a7e', bay, TOP+.24, TOP+.30)
-    coping(k, bay, TOP+.75)
-    # Inner face of the bay parapet and return over the flat roof.
-    inner = bay_plan(bx, Z1, r-.32)
+        wins = [(w/2, F1+.9, .72, 1.6, i in (3, 5)), (w/2, F2+.95, .72, 1.6, i in (2, 4, 6))] if 0 < i < 8 else ()
+        wall(k, p, q, base, cap, wins, stone=.62)
+    wall(k, (bx+r, Z1), (X1, Z1), base, cap, [(.8, F1+.95, .7, 1.5, 0), (.8, F2+.95, .7, 1.5, 1)])
+    wall(k, (X1, Z1), (X1, Z0), base, cap, [(2.0, F1+.05, 1.1, 2.2, 0), (5.4, F1+.95, 1.3, 1.4, 1), (8.4, F1+.95, 1.3, 1.4, 0), (11.6, F1+.95, 1.3, 1.4, 0),
+                                          (2.0, F2+.05, 1.2, 2.2, 1), (5.4, F2+.95, 1.3, 1.4, 0), (8.4, F2+.95, 1.3, 1.4, 1), (11.6, F2+.95, 1.3, 1.4, 0)])
+    wall(k, (X1, Z0), (X0, Z0), base, cap, [(2.2, F2+1, 1.1, 1.4, 0), (5.2, F2+1, 1.1, 1.4, 1)])
+    wall(k, (X0, Z0), (X0, Z1), base, cap, [(3.0, F2+.95, 1.3, 1.4, 0), (6.8, F2+.95, 1.3, 1.4, 1), (10.8, F2+.95, 1.3, 1.4, 0), (10.8, F1+.95, 1.3, 1.4, 1)])
+    # Pale roof deck inside a crenellated parapet
+    k.prism('b9bcbb', [(X0, Z1), (X1, Z1), (X1, Z0), (X0, Z0)], F3+.05, F3+.10)
+    k.prism('b9bcbb', bay, F3+.05, F3+.10)
+    inner = bay_plan(bx, Z1, r-.36)
     for p, q in zip(inner, inner[1:]):
-        k.quad('8c877b', (q[0], TOP+.24, q[1]), (p[0], TOP+.24, p[1]), (p[0], TOP+.8, p[1]), (q[0], TOP+.8, q[1]))
-    # Terrace parapet: inner faces, coping and a slim rail.
-    path = [(bx+r+.05, Z1), (X1, Z1), (X1, Z0), (X0, Z0), (X0, V0-.2)]
-    coping(k, path, F3+.9)
-    for p, q in zip(path, path[1:]):
+        k.quad('8c877b', (q[0], F3+.1, q[1]), (p[0], F3+.1, p[1]), (p[0], cap, p[1]), (q[0], cap, q[1]))
+    rest = [(bx+r, Z1), (X1, Z1), (X1, Z0), (X0, Z0), (X0, Z1)]
+    for p, q in zip(rest, rest[1:]):
+        flat = p[1] == q[1]
         cx, cz = (p[0]+q[0])/2, (p[1]+q[1])/2
-        horizontal = p[1] == q[1]
-        ox = 0 if horizontal else (-.17 if cx > 0 else .17)
-        oz = (-.17 if cz > 0 else .17) if horizontal else 0
-        k.box('8c877b', cx+ox, F3+.08, cz+oz, abs(q[0]-p[0]) if horizontal else .30, .84,
-              .30 if horizontal else abs(q[1]-p[1]), skip='bt')
-        k.rail('43494a', [(p[0], F3+1.1, p[1]), (q[0], F3+1.1, q[1])], h=.34, post=1.8, r=.025, bars=0)
-    # Dressed quoins at the four corners and string courses.
-    for x, z in roof:
-        for i in range(20):
+        k.box('8c877b', cx+(0 if flat else (-.2 if cx > 0 else .2)), F3+.08, cz+((-.2 if cz > 0 else .2) if flat else 0),
+              abs(q[0]-p[0]) if flat else .36, cap-F3-.08, .36 if flat else abs(q[1]-p[1]), skip='bt')
+    for path, step in ((bay, 1), (rest, 0)):
+        coping(k, path, cap, .46, .12)
+        for p, q in zip(path, path[1:]):
+            L = hypot(q[0]-p[0], q[1]-p[1])
+            n = 1 if step else max(1, round(L/1.25))
+            for i in range(n):
+                t = (i+.5)/n
+                k.box(k.rng.choice(STONES), p[0]+(q[0]-p[0])*t, cap+.12, p[1]+(q[1]-p[1])*t, .62, .42, .42,
+                      atan2(-(q[1]-p[1]), q[0]-p[0]), vary=.1, skip='b')
+    # White lantern room at the rear of the deck under a thin slab roof
+    u0, u1, v0, v1, top = -3.4, 2.5, -8.8, -4.6, 9.15
+    k.box('e4e2da', (u0+u1)/2, F3+.1, (v0+v1)/2, u1-u0, top-F3-.1, v1-v0, skip='bt')
+    k.box('9b9d9b', (u0+u1)/2, top, (v0+v1)/2, u1-u0+.7, .26, v1-v0+.8, vary=.03)
+    for u, w, h, y in ((-1.6, 2.2, 2.0, F3+.2), (1.2, 1.4, 1.2, F3+.95)):
+        k.window(u, y, v1+.05, w, h, 0, frame='f4f3ee', glass='2e424a', lit='ffd79a' if w > 2 else None, bars=(2, 1))
+    k.window(u1+.05, F3+.95, -6.7, 1.6, 1.2, pi/2, frame='f4f3ee', glass='2e424a', bars=(2, 1))
+    # Dressed corners and string courses
+    for x, z in ((X1, Z1), (X1, Z0), (X0, Z0)):
+        for i in range(18):
             y = -2.4+i*.49
-            if y > F3+.5:
+            if y > F3+.3:
                 break
             a = .62 if i % 2 else .40
             k.box('b7af9f', x-(a/2-.09)*(1 if x > 0 else -1), y, z-((1.02-a)/2-.09)*(1 if z > 0 else -1), a, .46, 1.02-a,
                   vary=.13, skip='bt')
-    for y in (F2-.12, F3-.12):
-        coping(k, bay_plan(bx, Z1, r+.05), y, .24, .16)
-        for p, q in (((X0-.04, Z1+.04), front[1]), ((bx+r, Z1+.04), (X1+.04, Z1+.04)), ((X1+.04, Z1), (X1+.04, Z0)),
-                     ((X1, Z0-.04), (X0, Z0-.04)), ((X0-.04, Z0), (X0-.04, Z1))):
-            k.beam('b7af9f', (p[0], y+.08, p[1]), (q[0], y+.08, q[1]), .22, .16, caps=True)
-    # Chimney stack at the rear and the lit front door under a slab hood.
-    for s in range(6):
-        k.box(k.rng.choice(STONES), -3.4, TOP-.3+s*.44, -3.7, 1.0, .43, .8, vary=.1, skip='b')
-    k.box('b7af9f', -3.4, TOP+2.34, -3.7, 1.24, .16, 1.04)
-    dx = bx+r+3.05
-    k.box('c2bbac', dx, F1+2.62, Z1+.65, 2.2, .18, 1.5)
-    for u in (-.8, .8):
-        k.beam('6b4a33', (dx+u, F1+1.9, Z1+.08), (dx+u, F1+2.6, Z1+1.1), .12)
-    k.box('5b3c29', dx, F1+.05, Z1-.16, 1.08, 2.18, .08)
-    for u in (-.27, .27):
-        k.box('74503a', dx+u, F1+.2, Z1-.11, .42, .85, .03)
-        k.box('ffd79a', dx+u, F1+1.2, Z1-.115, .36, .85, .02, mat='glow')
-    k.box('ffd79a', dx+.95, F1+1.95, Z1+.2, .18, .28, .18, mat='glow')
+    coping(k, bay_plan(bx, Z1, r+.05), F2-.12, .24, .16)
+    # Stone chimney on the west parapet
+    for i in range(5):
+        k.box(k.rng.choice(STONES), X1-.75, F3+.1+i*.44, -1.6, .95, .43, .8, vary=.1, skip='b')
+    k.box('b7af9f', X1-.75, F3+2.3, -1.6, 1.2, .14, 1.0)
+    # White balcony over the west door, with its stair running down along the wall
+    zb = Z1-2.0
+    k.box('dcdad2', X1+.8, F2-.2, zb, 1.7, .2, 2.4)
+    for z in (zb-1.1, zb+1.1):
+        k.box('dcdad2', X1+1.5, 0, z, .16, F2-.2, .16, skip='bt')
+    k.rail('43494a', [(X1+.05, F2+.05, zb+1.15), (X1+1.6, F2+.05, zb+1.15), (X1+1.6, F2+.05, zb-1.15)], h=.95, post=1.0, r=.03, bars=2)
+    for i in range(12):
+        k.box('cfccc2', X1+.8, F2-.2-(i+1)*.255, zb-1.35-i*.3, 1.3, .16, .34)
+    k.rail('43494a', [(X1+1.5, F2-.1, zb-1.2), (X1+1.5, .1, zb-1.2-12*.3)], h=.9, post=1.2, r=.03, bars=1)
+    k.box('5b3c29', X1-.16, F1+.05, zb, .08, 2.18, 1.04)
+    k.box('ffd79a', X1+.12, F1+2.35, zb, .18, .26, .18, mat='glow')
 
 
 def terrace(k):
     """Retained forecourt and the long stone stair from the beach path."""
     zf = 9.6
-    k.quad('9b9586', (-7.6, -.02, zf), (7.6, -.02, zf), (7.6, -.02, -7.6), (-7.6, -.02, -7.6))
+    k.quad('7a4a3c', (-7.6, -.02, zf), (7.6, -.02, zf), (7.6, -.02, -9.6), (-7.6, -.02, -9.6))
     for i in range(14):
         for j in range(5):
-            k.quad('a9a392', *[(-7.4+i*1.06+u, .0, 4.9+j*.93+v) for u, v in ((.02, .90), (1.03, .90), (1.03, .02), (.02, .02))], vary=.12)
+            k.quad('845142', *[(-7.4+i*1.06+u, .0, 4.9+j*.93+v) for u, v in ((.02, .90), (1.03, .90), (1.03, .02), (.02, .02))], vary=.12)
     wall(k, (-7.6, zf), (2.7, zf), -5, .55, course=.55, stone=1.1)
     wall(k, (5.3, zf), (7.6, zf), -5, .55, course=.55, stone=1.1)
     wall(k, (7.6, zf), (7.6, -2), -5, .55, course=.55, stone=1.3)
@@ -177,13 +168,13 @@ def terrace(k):
     for p, q in (((-7.6, zf-.15), (2.7, zf-.15)), ((5.3, zf-.15), (7.6, zf-.15)), ((7.45, zf), (7.45, -2)), ((-7.45, zf), (-7.45, -2))):
         coping(k, [p, q], .50, .42, .16)
         k.rail('3f4546', [(p[0], .62, p[1]), (q[0], .62, q[1])], h=.55, post=1.7, r=.026, bars=1)
-    n = 24
+    n, rise = 34, .2
     for i in range(n):  # Stair drops with the slope towards the beach
-        y = -(i+1)*.165
+        y = -(i+1)*rise
         k.box('8f887b', 4.0, y-3, zf+.18+i*.36, 2.5, 3, .37, skip='b', vary=.08)
     for x in (2.6, 5.4):
-        k.beam('8d877a', (x, -.15, zf), (x, -n*.165-.15, zf+n*.36), .36, 1.1, caps=True)
-        k.rail('3f4546', [(x, .4, zf), (x, -n*.165+.4, zf+n*.36)], h=.65, post=1.6, r=.026, bars=1)
+        k.beam('8d877a', (x, -.15, zf), (x, -n*rise-.15, zf+n*.36), .36, 1.1, caps=True)
+        k.rail('3f4546', [(x, .4, zf), (x, -n*rise+.4, zf+n*.36)], h=.65, post=1.6, r=.026, bars=1)
     for x, z in ((2.2, 9.2), (5.8, 9.2), (-7.0, 9.1)):
         k.box('4a4f50', x, 0, z, .12, 2.3, .12)
         k.box('4a4f50', x, 2.72, z, .34, .08, .34)

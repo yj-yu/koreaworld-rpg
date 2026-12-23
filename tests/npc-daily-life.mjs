@@ -184,3 +184,33 @@ assert.ok(!lunch(12.8).do.shop, 'avoids a restaurant closing before the meal end
   assert.equal(ROLE.STUDENT, 1); assert.equal(ROLE.CHILD, 2);
   assert.ok(en['등하굣길'], 'English for 등하굣길');
 }
+
+// 거리 직장인의 월급은 사람마다 다르다: 월 250만 원 이상의 구간 비율이 2024년 임금근로 일자리 소득과 비슷하고, 하루를 다 일하므로 최저임금 아래는 없다.
+{
+  const rj = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const E = create(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), { count: 4000, econ: false, econBase: rj('public/data/economy/base.json'), dongs: rj('public/data/seoul-dongs.json'), toLL: (x, z) => [37.5665 - z / 110950, 126.978 + x / 88200] });
+  const LO = [250, 350, 450, 550, 650, 800, 1000, Infinity], REAL = [34.4, 20, 13.3, 9.1, 9.6, 6.3, 7.4], pay = [], age = { 30: [], 40: [], 60: [] };
+  for (let i = 0; i < E.P.N; i++) for (let k = 0; k < 3; k++) {
+    const n = E.person(i, k, 12, false, []).npc; if (E.P.role[i] !== ROLE.WORKER && E.P.role[i] !== ROLE.NIGHT) continue;
+    pay.push(n.sim.wageMan); age[Math.floor(n.age / 10) * 10]?.push(n.sim.wageMan);
+  }
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, top = pay.filter(v => v >= 250), got = REAL.map((_, j) => 100 * top.filter(v => v >= LO[j] && v < LO[j + 1]).length / top.length);
+  const gap = got.reduce((s, v, j) => s + Math.abs(v - REAL[j]), 0), med = pay.sort((a, b) => a - b)[pay.length >> 1];
+  assert.ok(gap < 16, 'wage bands ' + got.map(v => v.toFixed(1)).join(' ') + ' (sum of gaps ' + gap.toFixed(1) + ')');
+  assert.ok(pay[0] >= 216 && med < mean(pay) * .87, `lowest ${pay[0]}, median ${med}, mean ${mean(pay).toFixed(0)}`);
+  assert.ok(mean(age[60]) < mean(age[30]) && mean(age[30]) < mean(age[40]), 'forties earn most, sixties least');
+  assert.equal(E.person(5, 1, 12, false, []).npc.sim.wageMan, E.person(5, 1, 20, true, []).npc.sim.wageMan, 'the same person keeps the same wage');
+  console.log('street wages (%), 2.5 million won and over:', got.map(v => v.toFixed(1)).join(' '), '| sum of gaps', gap.toFixed(1), '| median', med, 'mean', mean(pay).toFixed(0));
+}
+// 가게 사장의 소득: 소상공인연합회 2026년 1월 조사(100만원 미만 17.9%, 200 미만 38.4%, 300 미만 58.2%)와 임차 소상공인 연 4,800만원
+{
+  const { shopIncome } = await import('../public/lib/kr-wage.js'), { hourly } = await import('../public/npc/life-pay.js');
+  const { create } = await import('../public/npc/npc-sim.js'), fs = await import('node:fs'), rd = f => fs.readFileSync(new URL('../public/data/' + f, import.meta.url));
+  const raw = rd('citizens/capacity.bin'), sim = create(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), { count: 30000, econ: false, econBase: JSON.parse(rd('economy/base.json')), dongs: JSON.parse(rd('seoul-dongs.json')), toLL: (x, z) => [37.5665 - z / 110950, 126.978 + x / 88200] });
+  const w = []; for (let i = 0; i < sim.P.N; i++) { const n = sim.person(i, 0, 12, false, []).npc; if (/가게 사장$/.test(n.occupation)) w.push(n.sim.wageMan); }
+  const under = x => w.filter(v => v < x).length / w.length, mean = w.reduce((a, b) => a + b, 0) / w.length;
+  for (const [x, p] of [[100, .179], [200, .384], [300, .582]]) assert.ok(Math.abs(under(x) - p) < .04, `shop owners under ${x}: ${under(x).toFixed(3)} vs ${p}`);
+  assert.ok(Math.abs(mean / 400 - 1) < .08 && Math.min(...w) > 0, 'mean ' + mean);
+  const poor = { uuid: 'own', age: 50, occupation: '음식숙박 가게 사장', sim: { wageMan: shopIncome(220, -1.5) } };
+  assert.ok(hourly(poor) < 5000, 'no minimum wage for an owner: ' + hourly(poor));
+}

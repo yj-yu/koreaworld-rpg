@@ -16,6 +16,16 @@ console.log('[info] 서울', se, '전남', jn);
 assert.ok(Math.abs(se.자가 - .42) < .015 && Math.abs(se.월세 - .337) < .015 && Math.abs(se.전세 - .217) < .015, '서울 42, 22, 34 %');
 assert.ok(Math.abs(jn.자가 - .709) < .015 && Math.abs(jn.월세 - .15) < .015, '전남 자가 71 %, 월세 15 %');
 assert.deepEqual(draw('gangnam', '', 2000), draw('seoul', '', 2000), '강남은 서울 값');
+// 나이와 가구원 수에 따라 다르다: 혼자 사는 20대는 대부분 월세, 나이 든 부부는 대부분 자가 (2025 주택소유통계, 2026년 3분기 가계동향조사)
+{
+  const of = (age, family_type, N = 8000) => { const c = { 자가: 0, 전세: 0, 월세: 0, 무상: 0 }; for (let i = 0; i < N; i++) c[tenureOf({ uuid: 'g' + i, age, family_type }, 'seoul')]++; return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v / N])); };
+  const young = of(25, '1인 가구'), thirty = of(35, '1인 가구'), mid = of(45, '4인 가구'), old = of(67, '부부 가구'), child = of(25, '4인 가구');
+  console.log('[info] 20대 혼자', young, '60대 부부', old);
+  assert.ok(young.자가 < .05 && young.월세 > .7 && thirty.자가 < .16 && thirty.월세 < young.월세, '혼자 사는 청년');
+  assert.ok(old.자가 > .6 && mid.자가 > .45 && mid.자가 < old.자가, '가족과 사는 중년, 노년');
+  assert.ok(child.자가 > .5, '부모와 사는 20대의 집은 부모 집');
+  assert.deepEqual(of(25, '혼자 거주', 500), of(25, '1인 가구', 500), '이름 있는 시민과 거리 시민의 말이 같은 뜻');
+}
 // 아파트는 자가가 많고, 주택 이외의 거처(오피스텔, 고시원)는 월세가 많다
 const apt = tenureMix('seoul', '아파트'), etc = tenureMix('seoul', '주택 이외의 거처');
 assert.ok(apt[0] > .5 && etc[2] > .5 && apt[0] > etc[0], '서울 아파트 자가 > 절반, 주택 이외 월세 > 절반');
@@ -37,10 +47,10 @@ assert.match(src, /propTax\(tn, /);
 assert.match(src, /tenureOf\(n, rid\) === '월세'/);
 const BD = await import('../public/god/body.js');
 if (BD.monthOf) {
-  const jul = Date.UTC(2027, 6, 26, 3), base = { age: 45, occupation: '사무직', family_type: '혼자 사는 1인 가구', district: '종로구', districtShort: '종로', province: '서울' };
+  const jul = Date.UTC(2027, 6, 26, 3), base = { age: 45, occupation: '사무직', family_type: '배우자와 거주', district: '종로구', districtShort: '종로', province: '서울' };
   let own = 0, paid = 0;
   for (let i = 0; i < 200; i++) { const c = { ...base, uuid: 'p' + i, housing_type: '아파트' }, mo = BD.monthOf(c, jul); if (mo.tenure === '자가') { own++; if (mo.pt < 0) paid++; } else assert.equal(mo.pt, 0, '자가 아니면 재산세 없음'); }
-  console.log('[info] 7월 서울 아파트 1인 200명 중 자가', own, '재산세', paid);
+  console.log('[info] 7월 서울 아파트 부부 200명 중 자가', own, '재산세', paid);
   assert.ok(own > 60 && paid === own, '자가 시민은 7월에 재산세');
 }
 // 공공임대(표 45 시도 임대주체): 세입자 가운데 시도 몫만큼, 자가와 무상은 없음. 주거비 몫은 시세 세입자보다 작다

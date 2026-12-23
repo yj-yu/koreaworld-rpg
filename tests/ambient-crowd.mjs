@@ -7,6 +7,22 @@ import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaCh
 let sd = 12345; const rand = () => ((sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296);
 // A 4 x 4 block grid (120 m blocks), pavement both sides of every street, crossings at every corner.
 const chain = (pts, c = 2) => { const u = [0]; for (let i = 2; i < pts.length; i += 2) u.push(u.at(-1) + Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1])); return { p: pts, u, l: u.at(-1), c, v: 1, zn: 'commercial', tx: 0, tz: 0, x: (pts[0] + pts.at(-2)) / 2, z: (pts[1] + pts.at(-1)) / 2, y0: 0, y1: 0, n0: [], n1: [], hp0: null, hp1: null }; };
+// A plaza's custom stride already smooths the turn. When a regular street
+// takes over on the next frame, it must not inherit an unconsumed timer.
+for (const custom of [false, true]) {
+  const path = chain([-4, 0, 4, 0]);
+  if (custom) path.strideGain = (dt, frames) => Math.min(1, dt * frames * 7) / frames;
+  const crowd = createAmbientSim(1, ambRand(87));
+  const env = { nets: [{ chs: [path] }], px: 0, pz: 0, ok: () => true, density: () => .25,
+    pairs: 0, oldShare: 0, seen: () => true, ground: () => 0 };
+  for (let f = 0; !crowd.stats.turned && f < 180; f++) crowd.frame(.05, env);
+  assert.equal(crowd.stats.turned, 1);
+  delete path.strideGain;
+  crowd.frame(.05, env);
+  assert.equal(crowd.stats.walk, custom ? 1 : 0, 'only street turns pause before walking back');
+  assert.equal(crowd.stats.stop, custom ? 0 : 1);
+}
+
 const B = 120, W = 9, chs = [];
 for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) for (const s of [-1, 1]) {
   const x0 = (k - 2) * B + W, x1 = (k - 1) * B - W, zz = (r - 2) * B + s * W;

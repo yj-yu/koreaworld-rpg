@@ -91,7 +91,7 @@ assert.deepEqual(L3.timeline, L4.timeline, 'server failure falls back to the uti
       assert.ok(npc.uuid.startsWith('sim:r') && npc.persona.includes('부산') && npc.anchors.home.label.endsWith('집') && npc.plan.at(-1)[1] === 24, 'home, plan and region in the story');
       assert.ok(!hasAiPunct(npc.persona));
     }
-    assert.ok(Q.some(q => /업종 부산 평균 월급/.test(q.npc.persona)), 'jobs and pay from the national economy');
+    assert.ok(Q.some(q => /업종 부산 (?:일터|가게)/.test(q.npc.persona)), 'jobs and pay from the national economy');
     // homes only where the capacity file has residents
     const P = R.P; for (let i = 0; i < P.N; i += 97) assert.ok(P.cap.res[P.home[i]] > 0);
     // without the capacity index the kernel fallback still gives a population

@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_sokcho_eye_wheel import Kit
 
 # x, z, terrain above the origin, yaw of the front, tiled roof, mirrored wing
-HOUSES = ((-10, -31, -.35, .80, True, False), (-19, 28, 3.75, .78, False, True), (42, 43, -3.0, -.45, True, False),
-          (-67, -48, 3.25, .72, False, False), (-80, -3, 7.6, .10, True, True), (3, 0, -.1, .45, False, False))
+HOUSES = ((-9, -35, -.25, .80, False, False), (-20, 28, 3.75, .78, True, True), (42, 43, -3.0, -.45, True, False),
+          (-67, -48, 3.25, .72, False, False), (-80, -7.5, 7.5, .10, True, True), (-3, 2.5, .1, .45, False, False))
 CLAY, WOOD, STONE = 'c9ab7c', '5d4330', '8d877a'
 
 
@@ -26,7 +26,7 @@ def gable_roof(k, tiled, x0, x1, half, eave, ridge, axis='x', at=(0, 0), hips=(T
     flip = axis != 'x'
     over = .95 if tiled else .80
     X0, X1, H = x0-(.75 if hips[0] else 0), x1+(.75 if hips[1] else 0), half+over
-    rows = 3
+    rows = 2
     inset = 1.25
 
     def slope(u, t, s):
@@ -66,10 +66,10 @@ def gable_roof(k, tiled, x0, x1, half, eave, ridge, axis='x', at=(0, 0), hips=(T
             d = .13 if tiled else .34
             k.quad('5a6066' if tiled else '8a713f', (a[0], a[1]-d, a[2]), (b[0], b[1]-d, b[2]), b, a, vary=.10)
     length = X1-X0
-    n = max(5, round(length/(.74 if tiled else 1.1)))
+    n = max(5, round(length/(1.15 if tiled else 1.5)))
     for s in (-1, 1):
         surface(lambda u, t: slope(u, t, s), n, (s < 0) != flip)
-        for i in range(0, n*2, 3):  # Rafter ends under the eave
+        for i in range(0, n*2, 4):  # Rafter ends under the eave
             p, q = slope((i+.5)/(2*n), 0, s), slope((i+.5)/(2*n), .32, s)
             d = .22 if tiled else .42
             k.beam('6e4f36', (p[0]*.998+q[0]*.002, p[1]-d, p[2]), (q[0], q[1]-d, q[2]), .10, caps=False)
@@ -79,7 +79,7 @@ def gable_roof(k, tiled, x0, x1, half, eave, ridge, axis='x', at=(0, 0), hips=(T
                 slope(.03, t, s), slope(.5, t, s), slope(.5, t+.17, s), slope(.03, t+.17, s))])
             k.quad('6b5138' if tiled else '7d6538', *[(p[0], p[1]-dy, p[2]) for p in (
                 slope(.5, t, s), slope(.97, t, s), slope(.97, t+.17, s), slope(.5, t+.17, s))])
-    m = max(4, round(2*H/(.74 if tiled else 1.1)))
+    m = max(4, round(2*H/(1.15 if tiled else 1.5)))
     for j, s in enumerate((-1, 1)):
         if not hips[j]:
             continue

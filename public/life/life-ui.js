@@ -47,10 +47,22 @@ export async function mountUi(c) {
   /* 이 몸의 한 달 돈 흐름 (public/god/body.js monthOf, 모형 추정): 실수령, 생활비 몫, 저축, 배우자 벌이, 지역 물가와 계절 광열비 */
   function money(n) {
     const m = monthOf(n, Date.now()), w = v => fill(T.manWon, { n: (Math.round(v / 1e4) * 1e4).toLocaleString() });
-    const regNote = m.util?.extraWon > 0
-      ? ' ' + fill(T.bodyRegUtil, { r: m.region, u: m.util.label, v: w(m.util.extraWon) })
-      : (m.region && m.region !== '전국' ? ' ' + fill(T.bodyReg, { r: m.region }) : '');
-    return fill(T.bodyMoney, { i: w(m.net), c: w(m.C), s: w(m.save) }) + (m.gross ? ' ' + fill(T.bodyPay, { g: w(m.gross), a: w(m.ins), t: w(m.tax) }) : '') + (m.ye ? ' ' + fill(m.ye > 0 ? T.bodyYeUp : T.bodyYeDown, { v: w(Math.abs(m.ye)) }) : '') + (m.hi ? ' ' + fill(m.hi > 0 ? T.bodyHiUp : T.bodyHiDown, { v: w(Math.abs(m.hi)) }) : '') + (m.ei ? ' ' + fill(T.bodyEi, { v: w(m.ei) }) : '') + (m.pt ? ' ' + fill(T.bodyPt, { v: w(-m.pt) }) : '') + (m.rt ? ' ' + fill(T.bodyRt, { v: w(-m.rt) }) : '') + (m.ca ? ' ' + fill(T.bodyCa, { v: w(m.ca) }) : '') + (m.pen ? ' ' + fill(T.bodyPen, { v: w(m.pen) }) : '') + (m.hb ? ' ' + fill(m.hbKind === '설날' ? T.bodyHbSeol : T.bodyHbChu, { v: w(m.hb) }) : '') + (m.sp ? ' ' + (m.sp.work ? fill(T.bodyDual, { v: w(m.sp.net) }) : T.bodySingle) : '') + regNote;
+    // 문장마다 따로 span 으로 둔다. 한 덩어리로 이으면 영어 사전(i18n)이 문장을 찾지 못해 낱말만 옮긴다.
+    return [
+      fill(m.save < 0 ? T.bodyMoneyDip : T.bodyMoney, { i: w(m.net), c: w(m.C), s: w(Math.abs(m.save)) }),
+      m.stock && fill(T.bodyStock, { v: w(+m.stock.toPrecision(2)) }),
+      m.gross && fill(T.bodyPay, { g: w(m.gross), a: w(m.ins), t: w(m.tax) }),
+      m.ye && fill(m.ye > 0 ? T.bodyYeUp : T.bodyYeDown, { v: w(Math.abs(m.ye)) }),
+      m.hi && fill(m.hi > 0 ? T.bodyHiUp : T.bodyHiDown, { v: w(Math.abs(m.hi)) }),
+      m.ei && fill(T.bodyEi, { v: w(m.ei) }),
+      m.pt && fill(T.bodyPt, { v: w(-m.pt) }),
+      m.rt && fill(T.bodyRt, { v: w(-m.rt) }),
+      m.ca && fill(T.bodyCa, { v: w(m.ca) }),
+      m.pen && fill(T.bodyPen, { v: w(m.pen) }),
+      m.hb && fill(m.hbKind === '설날' ? T.bodyHbSeol : T.bodyHbChu, { v: w(m.hb) }),
+      m.sp && (m.sp.work ? fill(m.gross ? T.bodyDual : T.bodySpWork, { v: w(m.sp.net) }) : m.sp.net ? fill(T.bodySpOld, { v: w(m.sp.net) }) : T.bodySingle),
+      m.util?.extraWon > 0 ? fill(T.bodyRegUtil, { r: m.region, u: m.util.label, v: w(m.util.extraWon) }) : m.region && m.region !== '전국' && fill(T.bodyReg, { r: m.region }),
+    ].filter(Boolean).map(x => `<span>${x}</span>`).join(' ');
   }
   function body() {
     if (tab === 'me') {

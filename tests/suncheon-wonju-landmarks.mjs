@@ -46,6 +46,6 @@ const suncheon = await checkRegional({
 });
 const wonju = await checkRegional({
   id: 'wonju-sogeumsan-bridge', name: '원주 소금산 출렁다리', enName: 'Wonju Sogeumsan Suspension Bridge',
-  gu: '강원 원주시', h: 9.54, maxTris: 18000, maxBytes: 700 * 1024, yOff: 0.6, colls: 4
+  gu: '강원 원주시', h: 10.75, maxTris: 10000, maxBytes: 420 * 1024, yOff: 0, colls: 4
 });
 console.log('[PASS] Nationwide regional landmarks (Suncheon Dream Bridge, Wonju Sogeumsan Suspension Bridge)', suncheon, wonju);

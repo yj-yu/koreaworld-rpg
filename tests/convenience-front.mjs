@@ -59,5 +59,18 @@ for (let i = 0; i < position.count; i++) {
 assert.ok(glyphs.every(n => n >= 12), 'missing backlit Korean lettering');
 // The lit back of the shelves is one panel a side, from below the lowest shelf to above the top one
 assert.ok(coolers.every(rows => Math.min(...rows) < .45 && Math.max(...rows) > 1.7), 'shelf lighting lost');
+// rooftops.js (GOODS) finds the goods by the planes they stand in and lights them at night: they must stay in front of the lit panel there
+const goods = fs.readFileSync(new URL('../public/app-ext/rooftops.js', import.meta.url), 'utf8').match(/const GOODS = `([^`]*)`/)[1];
+const planes = [...goods.matchAll(/abs\(z-([\d.]+)\),([\d.]+)\)/g)].map(m => [+m[1], +m[2]]);
+// least vertices: the far version has one plate per shelf, 2 windows x 4 shelves x 4 corners
+for (const [v, least] of [['', 500], ['-hi', 1000], ['-far', 32]]) {
+  const { position: p, normal: n } = parseGlbGeometries(Uint8Array.from(read('models/' + name + v + '.glb')).buffer).Asset.attributes;
+  let lit = 0, back = 0;
+  for (let i = 0; i < p.count; i++) if (n.getZ(i) > .999 && Math.abs(p.getX(i)) > .97 && Math.abs(p.getX(i)) < 2.55) {
+    const at = z => Math.abs(p.getZ(i) - z[0]) < z[1];
+    if (at([.19, .0015])) back++; else if (planes.some(at)) lit++;
+  }
+  assert.ok(lit >= least && back >= 8, name + v + ' goods left the planes the night light knows: ' + lit + ', ' + back);
+}
 console.log({ bytes: bytes.length, vertices: position.count, triangles: geo.index.count / 3, glyphs });
 geo.dispose();

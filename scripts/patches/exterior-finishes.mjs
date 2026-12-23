@@ -93,12 +93,21 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
   if(rPl>.5)id=seed<.52?4.:5.;
   else if(wQb>.5)id=seed<.64?0.:1.;
   else if(wQt>.5)id=seed<.48?2.:3.;
+  else if(poured>.5)id=6.;
   else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>.9?8.:a>.4?4.:3.;}
+  else if(wKind>=0.)id=wKind>.7?8.:4.;
   else if(wA==6)id=8.;
-  else if(wA==2||wA==5)id=seed<.32?8.:(seed<.62?4.:7.);
   else id=seed<.33?9.:(seed<.66?6.:3.);
   float k=id==0.?.53125:id==1.?.71875:id==3.?1.09375:id==4.?.84375:id==5.?1.25:(id==6.||id==7.?.25:1.);
   stMix=(1.-S(.012,.052,stFoot*max(1.,k)))*(1.-wWm)*(1.-wS)*(1.-wTrim);
+  // Further away the scan is gone, but the slab joints still draw a faint grid. Their share of a pixel sets how dark they are.
+  if(id==4.&&stMix<.99){
+    vec2 slab=stFacade*vec2(.875,1.75)+vec2(seed,.06),cut=min(fract(slab),1.-fract(slab))/vec2(.875,1.75);
+    vec2 px=max(vec2(length(vec2(stFX.x,stFY.x)),length(vec2(stFX.y,stFY.y))),vec2(.004));
+    vec2 line=(1.-S(px*.4,px,cut))*min(vec2(1.),.011/px);
+    float far=(1.-stMix)*(1.-S(.045,.065,stFoot))*(1.-wWm)*(1.-wTrim)*(1.-wS);
+    diffuseColor.rgb*=1.-far*(.7*max(line.x,line.y)-.14*(trH(mod(floor(slab),vec2(7168.,14336.))+1.3)-.5));
+  }
   if(stMix>.001){
     vec2 finish=exteriorCell(id,stFacade*k,stFX*k,stFY*k);
     float relief=finish.r-.502;
@@ -106,9 +115,9 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
     stRough=finish.g;
     vec3 body=diffuseColor.rgb;
     if(rPl>.5)body=mix(body,mix(vec3(.20,.195,.19),vColor.rgb*.60,.35),.80);
-    else if(wQb>.5)body=mix(body,vColor.rgb*vec3(.91,.79,.73),.84);
-    else if(wQt>.5)body=mix(body,vColor.rgb,.74);
-    vec3 finishColor=body*max(.38,1.+relief*(id<6.?2.75:1.85));
+    else if(wQb>.5)body=mix(body,wBk*vec3(.88,.82,.79),.84);
+    else if(wQt>.5)body=mix(body,wBk,.74);
+    vec3 finishColor=body*max(.38,1.+relief*(wQt>.5?1.:id<6.?2.75:1.85));
     if(id<2.)finishColor=mix(finishColor,vec3(.45,.414,.374),S(.17,.31,relief));
     // Pores, mineral flecks and vertical weathering follow the same
     // scanned coordinates, including the dominant-axis frame on side walls.

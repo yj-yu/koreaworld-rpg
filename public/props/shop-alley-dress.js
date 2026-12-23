@@ -47,11 +47,32 @@ export function boards(T, { mesh }, { scene }, texts) {
 const CANVAS = [0x34503f, 0x6e3432, 0x2f3f58, 0x44474a, 0x9f9279, 0x8a553f, 0xb8b1a1, 0x48605f].map(hex);
 /** 자리마다 늘 같은 천 색. 옆 칸(몇 m 옆)과 겹치지 않게 고루 섞는다 */
 export const canvasAt = (x, z) => CANVAS[((Math.imul(Math.round(x * 2), 73856093) ^ Math.imul(Math.round(z * 2), 19349663)) >>> 7) % CANVAS.length];
+// 자리마다 다르게(추정, 비율은 재지 않은 값): 다 편 것 반, 반쯤 감은 것 셋에 하나, 거의 다 감은 것 여섯에 하나.
+// 무늬는 민무늬 반, 바랜 흰 천과 번갈아 이은 줄무늬 셋에 하나, 같은 색 짙고 옅은 줄무늬 나머지. 드림 끝은 물결이 아니면 곧게 자른다. 팔과 앞 봉은 흰 도장이라 천 색을 안 탄다
+// 감은 만큼 천과 팔은 줄고, 앞 봉과 드림은 모양 그대로 벽 쪽 위로 물러난다
+const AWN_SHADER = [['color_vertex', `${INST}
+#if defined(USE_BATCHING)
+vec2 at = getBatchingMatrix(getIndirectIndex(gl_DrawID))[3].xz;
+#elif defined(USE_INSTANCING)
+vec2 at = instanceMatrix[3].xz;
+#else
+vec2 at = vec2(0.);
+#endif
+float h = fract(dot(floor(at * 4.), vec2(.4219, .7109))), open = fract(h * 11.3), weave = fract(h * 29.7), hang = step(2.5, part), alt = step(1.5, part - 2. * hang);
+open = open < .5 ? 1. : open < .84 ? .42 + open * .4 : .12;
+vColor = vec4(1.);
+#ifdef USE_COLOR
+vColor.rgb = part < .5 ? color : color * (weave < .5 ? iCol * mix(1., 1.5, alt) : weave < .82 ? mix(iCol, vec3(.84, .79, .69), alt) : iCol);
+#endif`], ['begin_vertex', `#include <begin_vertex>
+transformed.y += ${S.AWN.drop} * (1. - open) * clamp((position.z - .06) / .94, 0., 1.);
+transformed.z = position.z > .94 ? position.z - .94 * (1. - open) : position.z > .1 ? .06 + (position.z - .06) * open : position.z;
+if (hang > .5 && fract(h * 53.1) < .55 && position.y < ${(S.AWN.top - S.AWN.drop - S.AWN.hem + .036).toFixed(3)}) transformed.y -= position.y - (${(S.AWN.top - S.AWN.drop - S.AWN.hem + .012).toFixed(3)});`]];
 /** 가게 칸 차양(src/projecting-signs.js 항목 가운데 s[0] = 1.7): 간판 판을 늘여 쓰던 상자 대신 따로 그린다 */
 export function awnings(T, api, { scene, streamer }) {
-  const MAX = 1500, g = lv => geo(T, S.stallAwning, lv), std = g(1), mat = new T.MeshLambertMaterial({ vertexColors: true }), mesh = new T.InstancedMesh(std, mat, MAX);
+  const MAX = 1500, g = lv => geo(T, S.stallAwning, lv, null, { extra: 'part' }), std = g(1), mat = new T.MeshLambertMaterial({ vertexColors: true }), mesh = new T.InstancedMesh(std, mat, MAX);
   // 밤에는 가게 불빛이 천을 비춘다(추정: 상가 앞 소품과 같은 세기, public/props/shop-fronts.js SPILL)
   mat.emissive.setRGB(1, .86, .68); Object.defineProperty(mat, 'emissiveIntensity', { get: () => .045 * Math.min(1, Math.max(0, (streamer?.mats?.shop?.emissiveIntensity || 0) - .1)) });
+  patch(mat, 'stall-awnings', 'attribute float part;', AWN_SHADER);
   const M = new T.Matrix4(), Z = new T.Matrix4().makeScale(0, 0, 0), Q = new T.Quaternion(), UP = new T.Vector3(0, 1, 0), P = new T.Vector3(), V = new T.Vector3(), C = new T.Color();
   mesh.name = 'stall-awnings'; mesh.receiveShadow = true; mesh.setColorAt(0, C.setRGB(1, 1, 1)); mesh.count = 0; scene.add(mesh);
   const draw = api.skin = items => {
@@ -78,5 +99,5 @@ export function units(T, { mesh }, { scene }) {
 function join(T, a, b) {
   const g = new T.BufferGeometry(), n = a.attributes.position.count;
   for (const k of ['position', 'normal', 'color']) { const v = new Float32Array((n + b.attributes.position.count) * 3); for (const [s, o] of [[a.attributes[k], 0], [b.attributes[k], n]]) for (let i = 0; i < s.count; i++) { v[(o + i) * 3] = s.getX(i); v[(o + i) * 3 + 1] = s.getY(i); v[(o + i) * 3 + 2] = s.getZ(i); } g.setAttribute(k, new T.BufferAttribute(v, 3)); }
-  g.setIndex([...a.index ? a.index.array : Array(n).keys(), ...[...b.index.array].map(i => i + n)]); a.dispose(); b.dispose(); return g;
+  g.setIndex([...a.index ? a.index.array : Array(n).keys(), ...[...b.index.array].map(i => i + n)]); g.userData.pair = a.index ? a.index.count : n; /* 실외기는 창살 없이, 창살은 실외기 없이 그린다 */ a.dispose(); b.dispose(); return g;
 }

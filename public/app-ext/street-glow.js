@@ -130,12 +130,17 @@ const levelNow = tod => {
   return lampLevel(tod, game?.clockH?.(), sun?.set, sun?.rise);
 };
 
-// Height of the light, reach in metres, strength, white (0 lamp, 1 shop, 2 screen).
+// Height of the light, reach in metres, strength, white (0 warm lamp to 1 shop or neutral lamp, in eighths; 2 screen).
 // Strengths are relative to a street lamp and estimated, as are the lamp
 // positions themselves. Shop fronts come from the ground floor signs. A ninth
 // entry in a row scales its light, a tenth its reach (floodlit landmark walls). An eleventh
 // says that the list already follows the hour, shop by shop. A front is a large pane, so its light
 // falls off slowly: at 4.5 m still about half of what it gives close to the glass.
+// FRONT: light of a lit shop front on the paving before it, against a street lamp at its foot. On night photographs
+// of Gangnam-daero the paving before lit fronts is two to three times as bright as the carriageway under the lamps
+// (https://commons.wikimedia.org/wiki/File:Gangnam-daero.jpg); at .42 it was no brighter than the road. Estimate
+// (추정) from that picture, not a measured illuminance.
+export const FRONT = .75;
 // Painted shops of ordinary buildings, where no sign on the same wall stands for them already.
 export function unsigned(rows, painted = []) {
   const cells = new Map(), key = (x, z) => Math.floor(x / 5) + ',' + Math.floor(z / 5);
@@ -147,34 +152,49 @@ export function unsigned(rows, painted = []) {
   return painted.filter(p => !signed(p));
 }
 
+// Colour of a mast lamp by the street it stands on: 0 warm white, 1 neutral white. Seoul's colour temperature
+// standard for outdoor lighting sets road lamps by road width: 4,000 to 5,000 K on roads of 25 m and more (gwangno,
+// daero), 3,500 to 5,000 K from 12 m (jungno), 3,000 to 4,000 K under 12 m (soro) and 3,000 to 3,500 K on every road
+// inside the Four Great Gates:
+// https://urban.seoul.go.kr/UpisArchive/DATA/PWEB/STATIC/4_%EC%98%A5%EC%99%B8%EC%A1%B0%EB%AA%85%20%EC%83%81%EA%B4%80%EC%83%89%EC%98%A8%EB%8F%84%20%EA%B8%B0%EC%88%A0%EA%B8%B0%EC%A4%80%20%EC%88%98%EB%A6%BD.pdf
+// The lamp knows the width of its carriageway only (scripts/build-data.mjs WIDTH or OpenStreetMap), not the whole road
+// between the lots. Estimates (추정): 17 m of carriageway stand for a road of 25 m (two pavements of 4 m) and 8.5 m
+// for one of 12 m; the two screen colours (how a camera on automatic white balance shows such lamps, by eye from
+// night photographs of Gangnam-daero) and the middle step; and that every lamp follows the standard.
+export const lampWhite = (carriageway, inner) => inner || !(carriageway >= 8.5) ? 0 : carriageway >= 17 ? 1 : .5;
+// Inside the Four Great Gates, as an ellipse through Donuimun, Heunginjimun, Sukjeongmun and the wall on Namsan
+// (estimate, 추정: the wall is not an ellipse; positions of the gates from OpenStreetMap).
+export const innerCity = (lat, lon) => ((lat - 37.5735) / .0225) ** 2 + ((lon - 126.9885) / .0215) ** 2 < 1;
+
 // What a list of fronts gives off together. A change calls for a new map.
 export const frontLight = fronts => fronts.reduce((sum, s) => sum + (s[7] === 1 ? s[8] ?? 1.2 : 0), fronts.length * 1e3);
-export function glowSources(lamps, low, fronts = [], open = 1, out = [], screens = []) {
+export function glowSources(lamps, low, fronts = [], open = 1, out = [], screens = [], inner = false) {
   out.length = 0;
   // Screens stand upright, so they reach far for their strength. Pale blue is what their changing pictures add up to.
   for (const p of screens) out.push({ x: p.x, z: p.z, y: p.y, h: 5, r: 24, k: .55, w: 2 });
-  for (const p of lamps) out.push({ x: p.tee ? p.x : p.hx, z: p.tee ? p.z : p.hz, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: 0 });
+  for (const p of lamps) out.push({ x: p.tee ? p.x : p.hx, z: p.tee ? p.z : p.hz, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: lampWhite(p.w, inner) });
   for (const list of low) for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * 1.3, w: 0 });
-  for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: .42 * (own ? 1 : open) * share, w: 1 });
+  for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: FRONT * (own ? 1 : open) * share, w: 1 });
   return out;
 }
 
 // The lamps themselves, as points of light. A far lamp is smaller than a pixel
 // but still the brightest thing on the street, so its point keeps a minimum
 // size and dims slowly instead. LED street lamps are shielded from above.
-export function lampHeads(lamps, low, out = []) {
+export function lampHeads(lamps, low, out = [], inner = false) {
   out.length = 0;
-  for (const p of lamps) out.push([p.tee ? p.x : p.hx, p.y + LED, p.tee ? p.z : p.hz, p.tee ? 1.2 : 1]);
-  for (const list of low) for (const p of list) out.push([p.hx, p.y + p.h, p.hz, p.dim * .5]);
+  for (const p of lamps) out.push([p.tee ? p.x : p.hx, p.y + LED, p.tee ? p.z : p.hz, p.tee ? 1.2 : 1, lampWhite(p.w, inner)]);
+  for (const list of low) for (const p of list) out.push([p.hx, p.y + p.h, p.hz, p.dim * .5, 0]);
   return out;
 }
 function createHeads(THREE, renderer) {
-  const geometry = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(MAX * 3), 3), power = new THREE.BufferAttribute(new Float32Array(MAX), 1);
+  const geometry = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(MAX * 3), 3), power = new THREE.BufferAttribute(new Float32Array(MAX * 2), 2);
   geometry.setAttribute('position', at); geometry.setAttribute('aPower', power); geometry.setDrawRange(0, 0);
   const material = new THREE.ShaderMaterial({
     uniforms: { uGlow: { value: 0 }, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute float aPower; uniform float uPx; varying float vK;
+    vertexShader: `attribute vec2 aPower; uniform float uPx; varying float vK; varying float vT;
 void main() {
+  vT = aPower.y;
   vec4 p = modelViewMatrix * vec4(position, 1.);
   float d = max(1., -p.z);
   // Towards the viewer by a hand, clear of the lamp housing.
@@ -182,16 +202,18 @@ void main() {
   float size = 4.2 * projectionMatrix[1][1] * uPx / d;
   gl_PointSize = clamp(size, 15. * uPx / 540., .26 * uPx);
   float above = cameraPosition.y - position.y;
-  vK = aPower * mix(1., .8, smoothstep(60., 420., d)) * smoothstep(2.5, 14., d) * (1. - .8 * smoothstep(0., 25., above));
+  vK = aPower.x * mix(1., .8, smoothstep(60., 420., d)) * smoothstep(2.5, 14., d) * (1. - .8 * smoothstep(0., 25., above));
 }`,
-    fragmentShader: `uniform float uGlow; varying float vK;
+    fragmentShader: `uniform float uGlow; varying float vK; varying float vT;
 void main() {
   vec2 q = gl_PointCoord * 2. - 1.;
   float r2 = dot(q, q);
   if (r2 >= 1.) discard;
   float edge = (1. - r2) * (1. - r2);
   float light = 9. / (1. + 420. * r2) + .30 / (1. + 12. * r2);
-  gl_FragColor = vec4(mix(vec3(1., .74, .46), vec3(1., .92, .80), 1. / (1. + 30. * r2)) * (light * edge * vK * uGlow), 1.);
+  // A neutral white lamp (lampWhite) keeps a paler halo.
+  vec3 tint = mix(vec3(1., .74, .46), vec3(1., .92, .80), 1. / (1. + 30. * r2));
+  gl_FragColor = vec4(mix(tint, vec3(1., .97, .92), .6 * vT) * (light * edge * vK * uGlow), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -202,7 +224,7 @@ void main() {
     points,
     set(heads) {
       const n = Math.min(MAX, heads.length);
-      for (let i = 0; i < n; i++) { at.setXYZ(i, heads[i][0], heads[i][1], heads[i][2]); power.setX(i, heads[i][3]); }
+      for (let i = 0; i < n; i++) { at.setXYZ(i, heads[i][0], heads[i][1], heads[i][2]); power.setXY(i, heads[i][3], heads[i][4] || 0); }
       at.needsUpdate = power.needsUpdate = true; geometry.setDrawRange(0, n);
     },
     show(glow) {
@@ -236,7 +258,7 @@ export function createStreetGlow({ THREE, scene, sun, renderer }) {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: `attribute vec4 aLamp; varying vec2 vP; varying vec4 vL; varying float vW;
 void main() {
-  float v = mod(position.z, 4.) + .01; vW = floor(position.z * .25 + .01); vP = vec2(floor(mod(v, 2.)) * 2. - 1., floor(v * .5) * 2. - 1.) * aLamp.x; vL = aLamp;
+  float v = mod(position.z, 4.) + .01; vW = floor(position.z / 4. + .01) / 8.; vP = vec2(floor(mod(v, 2.)) * 2. - 1., floor(v * .5) * 2. - 1.) * aLamp.x; vL = aLamp;
   gl_Position = vec4((position.xy + vP) / ${HALF}., 0., 1.);
 }`,
     fragmentShader: `varying vec2 vP; varying vec4 vL; varying float vW;
@@ -264,12 +286,12 @@ void main() {
     return near.concat(painted);
   }
 
-  function draw(lamps, lowLamps, fronts, open, x, y, z, screens) {
+  function draw(lamps, lowLamps, fronts, open, x, y, z, screens, inner) {
     let n = 0;
-    for (const s of glowSources(lamps, lowLamps, fronts, open, sources, screens)) {
+    for (const s of glowSources(lamps, lowLamps, fronts, open, sources, screens, inner)) {
       const dx = s.x - x, dz = s.z - z;
       if (n === MAX || Math.abs(dx) > HALF + s.r || Math.abs(dz) > HALF + s.r) continue;
-      for (let v = 0; v < 4; v++) { spot.setXYZ(n * 4 + v, dx, -dz, v + 4 * s.w); lamp.setXYZW(n * 4 + v, s.r, s.h, s.k, s.y - y); }
+      for (let v = 0; v < 4; v++) { spot.setXYZ(n * 4 + v, dx, -dz, v + 4 * Math.round(s.w * 8)); lamp.setXYZW(n * 4 + v, s.r, s.h, s.k, s.y - y); }
       n++;
     }
     spot.needsUpdate = lamp.needsUpdate = true;
@@ -319,9 +341,11 @@ void main() {
       light.target.position.set(cx, cy, cz); light.position.set(cx, cy + UP, cz);
       const k = .5 / HALF;
       light.shadow.matrix.set(k, 0, 0, .5 - cx * k, 0, 0, -k, .5 + cz * k, 0, 0, 0, .5, 0, 0, 0, 1);
-      heads.set(lampHeads(lights.lamps, low));
+      // Where the map lies, not where the sun was last worked out (that follows the player only every 30 km).
+      const o = game.manifest?.origin, inner = !!o && innerCity(o.lat - cz / o.kz, o.lon + cx / o.kx);
+      heads.set(lampHeads(lights.lamps, low, [], inner));
       fronts = shopFronts(cx, cz); shine = frontLight(fronts) + (lights.screens?.length || 0);
-      draw(lights.lamps, low, fronts, open, cx, cy, cz, lights.screens);
+      draw(lights.lamps, low, fronts, open, cx, cy, cz, lights.screens, inner);
       return true;
     },
   };

@@ -10,8 +10,20 @@
 //   middle of the glass. Convenience stores have none on the pavement: theirs are on the roof or behind the building (estimate).
 //   Drawing: 29 boxes per near unit (5 past about 90 m) in the shared street box pool (box-pool.js, no draw call of its own); units are solid (collider extra).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
-import { hash, isBldg, pip } from './alley-life.js';
+//
+// Backs and sides of shop buildings (createShopBacks): the kitchen of an eating place blows out through a galvanised duct. A fan box on two
+//   brackets hangs just above head height, a square duct climbs the wall past the roof and turns outward, held by a steel angle at each floor,
+//   with grease and dirt drawn down from its joints. At another wall end or window pier hang the outdoor units of the floors one
+//   above the other, over the row of electricity meters of the tenants.
+//   Who: buildings with a registered shop (streamer.shopsAt), low and mid rise. DUCT of those with an eating place, STACK of all.
+//   Where: only walls that are not a shop front and do not look out on a main street (signs hang there), seen from a road, on the first .75 m of a wall without windows (sideKit in
+//   alley-life.js keeps its windows further in) or on the pier between two window bays (bays read from facade-relief.js).
+//   Shares, sizes, colours and which wall are estimates (추정): no public data lists them. No gas cylinders: whether a street has a gas main is not known.
+//   Drawing: the shared street box pool, +0 draw calls, at most BACKS boxes (12 triangles each), nearest first. Nothing here is solid.
+import { hash, isBldg, pip, riser, segGrid, wallKit } from './alley-life.js';
 import { boxPool } from './box-pool.js';
+import { FRAME, wallClass } from './facade-relief.js';
+import { wallReader } from './house-gates.js';
 import { shopFronts } from './shop-frames.js';
 const R = 200, MAX = 700;
 // Convenience stores by name.
@@ -234,4 +246,173 @@ export function createShopAc({ THREE }, scene) {
       if (mesh) { mesh.clear('shop-ac'); mesh.release(); }
     },
   });
+}
+
+const DUCT = .62, STACK = .5, BACKS = 165, BACK_R = 90, BACK_NEAR = 26, END_W = .74;
+const ZINC = [.4, .42, .43], ANGLE = [.2, .2, .195], IRON = [.2, .205, .2], CASE = [.72, .71, .66], HOLE = [.012, .012, .013], METER = [.5, .5, .47], GLASS = [.05, .06, .065];
+
+// Free upright strips on the walls of one building: [x, z, nx, nz, width, free depth in front, seen], best seen first.
+//   faceAt, free: wallReader. road(x, z): class of the road there, 9 off the roads. blind: walls without a face really are plain walls
+export function* backStrips(P, faceAt, free, road, blind = true) {
+  const n = P.length >> 1, out = [];
+  let s = 0, drawn = false;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
+  const sg = s < 0 ? -1 : 1;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x = P[i * 2], z = P[i * 2 + 1], dx = P[j * 2] - x, dz = P[j * 2 + 1] - z, L = Math.hypot(dx, dz);
+    if (L < 1) continue;
+    const ux = dx / L, uz = dz / L, nx = sg * uz, nz = -sg * ux, f = faceAt(x + dx / 2, z + dz / 2), at = [];
+    if (f) {
+      const [F, o] = f, lift = F[o + 10];
+      if (lift >= 5000) return []; // a modelled facade
+      drawn = true;
+      if (lift > .8 || L < 3) continue; // a shop front
+      const u0 = F[o + 6], du = F[o + 7] - u0, bay = L / Math.abs(du), back = (F[o + 2] - F[o]) * ux + (F[o + 3] - F[o + 1]) * uz < 0;
+      const w = 2 * FRAME[wallClass(F[o + 17], F[o + 18], F[o + 19], 0, F[o + 20], F[o], F[o + 1], F[o + 4] - lift)[0]] * bay - .1, a = Math.min(u0, u0 + du);
+      if (w < .42) continue;
+      for (let u = Math.ceil(a + .5); u < a + Math.abs(du) - .5; u++) { const t = (u - u0) / du * L; at.push([back ? L - t : t, w]); }
+    } else if (blind && L >= 2.6) at.push([.05 + END_W / 2, END_W], [L - .05 - END_W / 2, END_W]);
+    // a wall on a main street or a neighbourhood through road carries the signs, whatever its ground floor is
+    let front = false;
+    for (let e = .8; e < 16 && !front; e += 1) { const px = x + dx / 2 + nx * e, pz = z + dz / 2 + nz * e; if (!free(px, pz)) break; front = road(px, pz) < 5; }
+    if (front) continue;
+    for (const [t, w] of at) {
+      const cx = x + ux * t, cz = z + uz * t, ok = d => [-.5, 0, .5].every(e => free(cx + nx * d + ux * w * e, cz + nz * d + uz * w * e));
+      let d = 0;
+      for (const e of [.15, .45, .75, 1.1]) { if (!ok(e)) break; d = e; }
+      if (d < .75) continue;
+      // how much of the street sees it: rays to a road within 16 m
+      let seen = 0;
+      for (let k = 0; k < 9; k++) {
+        const a = (k - 4) * .36, c = Math.cos(a), q = Math.sin(a), vx = nx * c + ux * q, vz = nz * c + uz * q;
+        for (let e = .7; e < 16; e += 1.1) { const px = cx + nx * .3 + vx * e, pz = cz + nz * .3 + vz * e; if (!free(px, pz)) break; if (road(px, pz) < 7) { seen++; break; } }
+      }
+      if (seen) out.push([cx, cz, nx, nz, w, d, seen]);
+      yield;
+    }
+  }
+  return drawn ? out.sort((a, b) => b[6] - a[6]) : [];
+}
+
+// Boxes [x along, y, z out, sx, sy, sz, colour, near only] of a duct on a strip w wide and h m of wall. box-surface.js tells sheet metal by
+//   its depth (.3437).
+export function ductBoxes(w, h, seed) {
+  const B = [], r = k => hash(seed, 120 + k), put = (x, y, z, sx, sy, sz, c, near = 0) => B.push([x, y, z, sx, sy, sz, c, near]);
+  const W = Math.min(w - .06, .36 + .14 * r(0)), D = .3437, z = .06 + D / 2, y0 = 2.95, top = h + 1.2 + .5 * r(1), fan = Math.min(w + .04, W + .2);
+  put(0, (y0 + top) / 2, z, W, top - y0, D, ZINC);
+  put(0, 2.6, .3, fan, .74, .5, IRON);                          // fan box
+  put(0, 1.98, .15, W * .85, .5, .3, ZINC.map(v => v * .6));    // out of the kitchen into the fan
+  put(0, top + .16, .06 + .36, W + .02, .34, .72, ZINC);         // elbow, blows away from the wall
+  put(0, top + .16, .785, W - .05, .27, .012, HOLE);
+  const fl = Math.max(1, Math.round((h - 3) / 3.1));
+  for (let f = 0; f < fl; f++) put(0, Math.min(h - .25, 4.3 + f * 3.1), .215, W + .1, .045, .4, ANGLE);
+  put(0, 2.68, .6, fan * .5, .24, .1, ANGLE, 1);               // motor
+  put(0, 3, z, W + .05, .05, D + .05, ZINC, 1);
+  for (const e of [-1, 1]) put(e * (fan / 2 - .05), 2.205, .27, .045, .05, .54, ANGLE, 1);
+  return B;
+}
+
+// Outdoor units one above the other from 2.7 m up and the meters below them.
+export function stackBoxes(w, h, seed) {
+  const B = [], r = k => hash(seed, 140 + k), put = (x, y, z, sx, sy, sz, c, near = 0) => B.push([x, y, z, sx, sy, sz, c, near]);
+  const W = Math.min(.78, w - .02), n = Math.min(4, Math.max(1, Math.floor((h - 2.9) / .95)), 2 + Math.floor(r(0) * 2.6)), s = Math.min(.44, W * .57);
+  for (let i = 0; i < n; i++) {
+    const y = 2.98 + i * .95, c = AGE[Math.floor(r(1 + i) * AGE.length)];
+    put(0, y, .27, W, .56, .29, CASE.map((v, k) => v * c[k]));
+    put(W * .12, y, .421, s, s, .012, HOLE);
+    for (const e of [-1, 1]) put(e * (W / 2 - .06), y - .3, .24, .04, .04, .48, ANGLE, 1);
+  }
+  put(-W / 2 + .02, 2.7 + n * .475, .06, .045, n * .95, .045, CASE); // taped pipes up the side
+  const m = 2 + Math.floor(r(8) * 3), mw = Math.min(.15, (w - .06) / m - .02);
+  if (r(9) < .7) {
+    put(0, 1.72, .02, m * (mw + .02) + .05, .42, .04, IRON);
+    for (let i = 0; i < m; i++) { const x = (i - (m - 1) / 2) * (mw + .02); put(x, 1.74, .09, mw, .24, .1, METER, 1); put(x, 1.79, .143, mw * .7, .075, .008, GLASS, 1); }
+    put(0, 2.3, .03, .035, .78, .035, IRON, 1);
+  }
+  return B;
+}
+
+export function createShopBacks({ THREE }, scene, relief) {
+  const G = () => globalThis.__game, tiles = new Map(), PM = new Float32Array(BACKS * 16), PC = new Float32Array(BACKS * 3);
+  const M = new THREE.Matrix4(), T = new THREE.Matrix4(), stats = scene.userData.shopBacks = { all: [], boxes: 0, ms: 0 };
+  let pool = null, dead = false, raf = 0, key = '';
+  function* compute(tx, tz, F, own, rows) {
+    const st = G().streamer, H = G().heightAt, out = [], { faceAt, free } = yield* wallReader(F, st.collider, tx, tz);
+    yield;
+    const cls = segGrid((a, b) => st.roadsOfChunk(a, b), tx, tz), road = (x, z) => cls(x, z, 0), shops = new Map();
+    for (const q of rows) { const k = Math.floor(q[0] / 20) * 4099 + Math.floor(q[1] / 20); (shops.get(k) || shops.set(k, []).get(k)).push(q); }
+    yield;
+    for (const b of own) {
+      if (!isBldg(b) || b.k === 1 || b.k === 7 || b.gw || b.ridge || b.pil) continue;
+      let shop = false, food = false;
+      for (let x = Math.floor(b.x0 / 20); x <= Math.floor(b.x1 / 20); x++) for (let z = Math.floor(b.z0 / 20); z <= Math.floor(b.z1 / 20); z++)
+        for (const q of shops.get(x * 4099 + z) || []) if (q[0] > b.x0 && q[0] < b.x1 && q[1] > b.z0 && q[1] < b.z1 && pip(q[0], q[1], b.pts)) { shop = true; food ||= q[3] === 0; }
+      if (!shop) continue;
+      const seed = Math.round((b.x0 + b.x1) * 2) * 7919 + Math.round((b.z0 + b.z1) * 2), duct = food && hash(seed, 101) < DUCT, stack = hash(seed, 102) < STACK;
+      if (!duct && !stack) continue;
+      const S = yield* backStrips(b.pts, faceAt, free, road, b.k === 2), used = [];
+      if (!S.length) continue;
+      // the pipes, meters and outdoor units that alley-life.js hangs on the same house, by the same rule
+      const gy = H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), inOther = (x, z) => !free(x, z), pipes = riser(b.pts, gy, b.top, cls, inOther, seed, true) || [];
+      const hung = [...pipes, ...wallKit(b.pts, b.top, gy, cls, inOther, seed, pipes.length ? [[pipes[0][0], pipes[0][2]]] : [], true) || []].filter(q => q[3] < 2);
+      const hang = (make, need) => {
+        const q = S.find(q => q[4] >= need && !hung.some(p => Math.hypot(p[0] - q[0], p[2] - q[1]) < q[4] / 2 + .35) && !used.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.3));
+        if (!q) return;
+        const [x, z, nx, nz, w, , seen] = q, y = H(x + nx * .3, z + nz * .3), h = b.top - y;
+        if (!(h > 4.6 && h < 26)) return;
+        used.push(q); out.push({ x, y, z, nx, nz, h, seen, duct: make === ductBoxes, B: make(w, h, seed) });
+      };
+      if (duct) hang(ductBoxes, .42);
+      if (stack) hang(stackBoxes, .7);
+    }
+    return out;
+  }
+  function draw(px, pz) {
+    const near = [], all = [];
+    for (const t of tiles.values()) for (const q of t.list || []) { all.push(q); const d = Math.hypot(q.x - px, q.z - pz); if (d < BACK_R) near.push([d, q]); }
+    near.sort((a, b) => a[0] - b[0]);
+    let n = 0;
+    for (const [d, q] of near) {
+      const B = d < BACK_NEAR ? q.B : q.B.filter(b => !b[7]);
+      if (n + B.length > BACKS) break;
+      T.makeRotationY(Math.atan2(q.nx, q.nz)).setPosition(q.x, q.y, q.z);
+      for (const [x, y, z, sx, sy, sz, c] of B) { M.makeScale(sx, sy, sz).setPosition(x, y, z).premultiply(T).toArray(PM, n * 16); PC.set(c, n * 3); n++; }
+    }
+    stats.all = all; stats.boxes = n;
+    if (n || pool) (pool ||= boxPool(THREE, scene)).set('shop-backs', PM, PC, n);
+  }
+  function pump() {
+    raf = 0;
+    const st = G()?.streamer, P = G()?.st?.pos;
+    if (dead || !P || !st?.collider?.byChunk || !st.roadsOfChunk || !st.shopsAt || !G().heightAt) return;
+    const t0 = performance.now(), X0 = Math.floor((P.x - BACK_R) / 500), X1 = Math.floor((P.x + BACK_R) / 500), Z0 = Math.floor((P.z - BACK_R) / 500), Z1 = Math.floor((P.z + BACK_R) / 500);
+    let changed = false;
+    for (const [k, t] of tiles) if (t.tx < X0 || t.tx > X1 || t.tz < Z0 || t.tz > Z1 || relief.faces(k) !== t.F || st.collider.byChunk.get(k) !== t.own) { tiles.delete(k); changed = true; }
+    for (let tx = X0; tx <= X1; tx++) for (let tz = Z0; tz <= Z1; tz++) {
+      const k = tx + ',' + tz, F = relief.faces(k), own = st.collider.byChunk.get(k);
+      if (!F || !own || tiles.has(k)) continue;
+      const t = { tx, tz, F, own, job: null, list: null };
+      tiles.set(k, t);
+      Promise.resolve(st.shopsAt(tx, tz)).then(rows => {
+        if (tiles.get(k) !== t) return;
+        if (rows) t.job = compute(tx, tz, F, own, rows); else tiles.delete(k); // not read yet: ask again
+      }, () => {});
+    }
+    work: for (const t of tiles.values()) while (t.job) {
+      const r = t.job.next();
+      if (r.done) { t.job = null; t.list = r.value; changed = true; }
+      if (performance.now() - t0 > 2) { if (t.job) raf = requestAnimationFrame(pump); break work; }
+    }
+    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8);
+    if (changed || next !== key) { key = next; draw(P.x, P.z); }
+    stats.ms = Math.max(stats.ms, performance.now() - t0);
+  }
+  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  return {
+    dispose() {
+      dead = true; clearInterval(timer); cancelAnimationFrame(raf); tiles.clear();
+      if (pool) { pool.clear('shop-backs'); pool.release(); pool = null; }
+      delete scene.userData.shopBacks;
+    },
+  };
 }

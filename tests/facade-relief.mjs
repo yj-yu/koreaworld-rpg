@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
-import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, wallFaces, faceWindows, reach, cladding } from '../public/props-ext/facade-relief.js';
+import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, wallFaces, faceWindows, reach, cladding, finish } from '../public/props-ext/facade-relief.js';
 
 const read = p => readFileSync(new URL('../public/' + p, import.meta.url));
 const { wall } = JSON.parse(read('data/streamer-shaders.json'));
@@ -102,4 +102,12 @@ assert.equal(finishes.length, 8);
 finishes.forEach(([colour, from], i) => {
   const q = (from + (finishes[i + 1]?.[1] ?? 2)) / 2, half = (q + .55) / 20;
   assert.deepEqual(cladding(1 / 3 - half, 1 / 3, 1 / 3 + half), colour, 'finish ' + i);
+});
+// The same for the stone, tile and metal finishes of the other shop buildings.
+const other = fs.readFileSync('data/shaders/streamer-shaders/wall.0.1.glsl', 'utf8').match(/vec4 finishOf[\s\S]*?\n}/)[0];
+const tones = [...other.matchAll(/vec4\(([\d.,]+)\)(?:,S\((-?[\d.]+),(-?[\d.]+),h\))?/g)].map(m => [m[1].split(',').slice(0, 3).map(Number), m[2] ? (+m[2] + +m[3]) / 2 : -.055]);
+assert.equal(tones.length, 10);
+tones.forEach(([colour, from], i) => {
+  const h = (from + (tones[i + 1]?.[1] ?? .125)) / 2, k = 11 / 6;
+  finish(k * (1 / 3 + h / 2), k / 3, k * (1 / 3 - h / 2)).forEach((v, j) => assert.ok(Math.abs(v - colour[j]) < 1e-3, 'tone ' + i));
 });

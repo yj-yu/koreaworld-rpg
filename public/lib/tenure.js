@@ -24,10 +24,29 @@ export const TENURE_TYPE = [
 ];
 const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const sidoOf = regId => TENURE_SIDO[regId === 'gangnam' ? 'seoul' : regId] || TENURE_NAT;
-/** 시도(regId)와 거처 종류(ht)에서 점유 형태 확률 [자가, 전세, 월세, 무상] (합 1) */
-export function tenureMix(regId, ht = '') {
+// 나이와 가구원 수에 따른 차이 (153회차): 위 표만 쓰면 20대 1인 가구도 60대 부부도 자가가 42% 였다.
+//   자가: 2025년 주택소유통계(국가데이터처 2026-11-16) 가구주 30세 미만 9.0%, 50대 65.9, 60대 68.4, 70대 71.2, 1인 가구 32.9, 2인 67.9(소유 449.8만 / 662.4만 가구).
+//     30대 36, 40대 58, 80세 이상 68, 3인 이상 75.3(나머지 가구로 계산)은 추정. 전국 값을 서울 자가 42.0% 로 옮겨 거리 시민의 나이와 가구원 수 분포에서 함께 맞춘 로그 승산
+//   전세 / 월세: 2026년 3분기 가계동향조사 1인 가구(세계일보 2026-11-29 분석) 20대 18.0 / 75.0, 30대 24.1 / 57.7. 나머지는 서울 합계가 그대로이게
+export const OWN_AGE = [-2.25, -.96, -.1, .34, .62, .89, .69], OWN_SIZE = [-1.16, .51, .65], JEONSE_SOLO = [.47, .82], JEONSE_REST = 1.14;
+/** [가구주 나이대(0: 30세 미만 ... 6: 80세 이상), 가구원 수(0: 1인, 1: 2인, 2: 3인 이상)]. 나이나 가구를 모르면 null */
+export function homeGroup(n) {
+  const ft = String(n?.family_type || ''), age = +n?.age;
+  if (!ft || !(age > 0)) return null;
+  const sz = /혼자|1인 가구/.test(ft) ? 0 : /^부부 가구$|^배우자와 거주$|2인 가구|^(어머니|아버지|자녀|손자녀|형제자매)와 (거주|동거)/.test(ft) ? 1 : 2;
+  const parents = sz && (age < 40 && /부모|어머니|아버지/.test(ft) || age < 30 && /^[3-9]인/.test(ft)) || age < 19; /* 부모 집: 집 주인은 한 세대 위 */
+  return [Math.min(6, Math.max(0, Math.floor((age + (parents ? 31 : 0)) / 10) - 2)), sz];
+}
+/** 시도(regId)와 거처 종류(ht), 시민(n)의 나이와 가구에서 점유 형태 확률 [자가, 전세, 월세, 무상] (합 1) */
+export function tenureMix(regId, ht = '', n = null) {
   const S = sidoOf(regId), T = TENURE_TYPE.find(([re]) => re.test(String(ht || '')))?.[1];
   const w = T ? T.map((v, i) => v * S[i] / TENURE_NAT[i]) : S.slice();
+  const g = homeGroup(n);
+  if (g) {
+    const rent = w[1] + w[2], j = w[1] * (g[1] || g[0] > 1 ? JEONSE_REST : JEONSE_SOLO[g[0]]);
+    w[0] *= Math.exp(OWN_AGE[g[0]] + OWN_SIZE[g[1]]);
+    [w[1], w[2]] = [rent * j / (j + w[2]), rent * w[2] / (j + w[2])];
+  }
   const s = w.reduce((a, b) => a + b, 0);
   return w.map(v => v / s);
 }
@@ -35,7 +54,7 @@ export function tenureMix(regId, ht = '') {
 export function tenureOf(n, regId) {
   const own = n?.tenure || (/자가|전세|월세|사글세|무상/.exec(String(n?.housing_type || ''))?.[0]);
   if (own) return own === '사글세' ? '월세' : own;
-  const p = tenureMix(regId, n?.housing_type), u = (fnv('ten' + (n?.uuid || n?.name || '')) % 10007) / 10007;
+  const p = tenureMix(regId, n?.housing_type, n), u = (fnv('ten' + (n?.uuid || n?.name || '')) % 10007) / 10007;
   let c = 0;
   for (let i = 0; i < p.length; i++) { c += p[i]; if (u < c) return TENURE_KINDS[i]; }
   return TENURE_KINDS[0];

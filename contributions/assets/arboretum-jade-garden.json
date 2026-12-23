@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-jade-garden",
+  "kind": "landmark",
+  "name": "Jade Garden Arboretum, Chuncheon (춘천 제이드가든 수목원)",
+  "files": [
+    "models/heroes/arboretum-jade-garden.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.542128,
+    37.832738
+  ],
+  "notes": "Original model by scripts/gen-arboretum-jade-garden.mjs, rebuilt and moved. The earlier Tuscan villa stood 230 m to the west by the car park; satellite imagery shows the red tiled entrance group at the end of the approach road here. Plan and bearing (gabled long house, round tower, gateway, low wings, second house, court, lawn strips, yew walk) follow that picture. The front follows Korea Tourism Organization photos https://tong.visitkorea.or.kr/cms/resource/50/4058650_image2_1.jpg and .../03/3346203_image2_1.jpg , the walk behind .../98/3346198_image2_1.jpg : red brown brick with ivy, terracotta tiles, dark timber gateway, oval lawn with green posts, clipped yew cones and square planters. The statue on the lawn, the name and the emblem on the gable are left out. Heights, backs, glasshouse and planting numbers are estimates (est, approxDims). Paving is laid on the sampled Terrarium z14 terrain, which is steeper than the real terraces. The rest of the valley garden is not modelled."
+}

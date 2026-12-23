@@ -1,4 +1,4 @@
-// Four wind turbines, the gravel service track and the summit stone on the Seonjaryeong ridge.
+// Three wind turbines on their meadow, the service track and the summit stone on the Seonjaryeong ridge.
 // node scripts/gen-pyeongchang-seonjaryeong-wind.mjs && node scripts/regional-landmarks/gangwon/finish.mjs pyeongchang-seonjaryeong-wind
 import { hexToLinear, mulberry32 } from './lib/heritage-park-kit.mjs';
 import { painted, frame, block, bar, lathe, tint, save, isMain } from './gen-pyeongchang-woljeongsa-pagoda.mjs';
@@ -44,18 +44,28 @@ function turbine(b, yaw, phase) { // rotor faces +z
 }
 
 if (isMain(import.meta.url)) {
-  const LIFT = 45, BASE = 1147.32, G = ground(37.7225, 128.7455, 330, BASE), root = painted(17, [.8, .12, .06]), b = frame(root, 0, LIFT, 0), rnd = mulberry32(5);
+  const LIFT = 45, BASE = 1147.32, G = ground(37.7225, 128.7455, 520, BASE), root = painted(17, [.8, .12, .06]), b = frame(root, 0, LIFT, 0), rnd = mulberry32(5);
 
-  const T = [[-40, -250, .1], [-130, -90, .75], [72, 85, .4], [40, 250, 1.02]];
-  const track = [[-60, -300], [-52, -245], [-100, -170], [-118, -92], [-70, -20], [0, 30], [58, 78], [62, 150], [30, 200], [30, 252], [10, 300]], line = along(track, 9);
-  const near = (x, z) => min(...line.map(p => hypot(p[0] - x, p[1] - z)));
-  const base = hexToLinear('#86934f'), dry = hexToLinear('#a99e63');
-  drape(b, G, (x, z) => abs(z) < 285 && near(x, z) < 46, (x, z) => { const a = .5 + .5 * sin(x * .04 + 2 * sin(z * .031)), k = .88 + rnd() * .24; return base.map((v, i) => (v * (1 - .5 * a) + dry[i] * .5 * a) * k); });
-  path3(b, G, line.filter(p => abs(p[1]) < 286), 4.2, '#a79b86');
+  // Standing points of three real machines south of the summit, read from satellite pictures
+  const T = [[20, 226.5, .1], [-60.5, 424, .75], [-307, 317, .4]];
+  const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, d] = P[i], [u, v] = P[j]; if ((d > z) !== (v > z) && x < (u - a) * (z - d) / (v - d) + a) c = !c; } return c; };
+  const meadow = [[78, 97], [68, 180], [58, 240], [36, 316], [18, 370], [-15, 440], [-52, 447], [-108, 388], [-112, 320], [-128, 262], [-118, 216], [-80, 208], [-28, 214], [-24, 160], [8, 108]];
+  const base = hexToLinear('#8c8f55'), dry = hexToLinear('#b39e70');
+  drape(b, G, (x, z) => inside(meadow, x, z), (x, z) => { const a = .5 + .5 * sin(x * .06 + 2 * sin(z * .02)), k = .88 + rnd() * .24; return base.map((v, i) => (v * (1 - .7 * a) + dry[i] * .7 * a) * k); });
+  // Service track down from the western road to the first machine, and the trodden path up to the summit
+  path3(b, G, along([[-255, 178], [-200, 168], [-150, 180], [-122, 166], [-95, 164], [-52, 164], [-34, 178], [-28, 208], [8, 226]], 9), 4, '#b3a68e');
+  path3(b, G, along([[-36, 14], [-34, 32], [-18, 46], [8, 66], [36, 92], [54, 112]], 7), 1.6, '#a8977c');
   for (const [x, z, ph] of T) turbine(frame(b, x, max(G(x, z), G(x + 5, z), G(x - 5, z), G(x, z + 5), G(x, z - 5)) + .25, z), -PI / 2, ph);
-  // Summit stone on its plinth, with plain carved strokes only
-  const s = frame(b, -72, G(-72, -48) + .2, -48, -2.2); block(s, 0, -2, 0, 3.6, 2.5, 2.4, '#8d897e'); block(s, 0, .5, 0, 2.9, .35, 1.8, '#a19c90');
-  const rock = [[.85, 1.15, .62], [2, 1.22, .66], [3.6, 1.05, .56], [4.9, .74, .4], [5.5, .34, .2], [5.6, .02, .02]]; lathe(s, 0, 0, rock, '#a7a59a', 9, { smooth: false, off: .2 });
-  for (let i = 0; i < 3; i++) { const y = 4.1 - i * .95; for (const [x, dy, w, h] of [[0, 0, .5, .07], [0, .25, .4, .06], [0, -.22, .52, .07], [0, 0, .07, .56]]) block(s, x, y + dy, .47 + i * .055, w, h, .1, '#3d3f3c'); }
+  // Summit clearing: flat stone paving with a kerb around the tall stone, the smaller round topped stone beside it
+  const sx = -36, sz = 3, gy = max(...[[0, 0], [6, 0], [-6, 0], [0, 8], [0, -8]].map(([u, v]) => G(sx + u, sz + v))) + .12, stone = ['#c3bba9', '#b2a995', '#a59c88', '#cbc4b4'];
+  const s = frame(b, sx, gy, sz, .1);
+  for (let i = -4; i < 4; i++) for (let j = -5; j < 8; j++) { const w = (u, v) => [u * 1.6 + .32 * sin(u * 5.1 + v * 3.3), .02 * sin(u * 3 + v * 7), v * 1.5 + .3 * sin(u * 2.7 + v * 4.9)], q = [w(i, j + 1), w(i + 1, j + 1), w(i + 1, j), w(i, j)]; const m = [0, 2].map(k => (q[0][k] + q[2][k]) / 2); s.pushQuad(0, ...q.map(p => [m[0] + (p[0] - m[0]) * .94, p[1], m[1] + (p[2] - m[1]) * .94]), stone[(i * 3 + j * 5 + 60) % 4]); }
+  block(s, 0, -3, 2.2, 13, 2.96, 20, '#8f8468');
+  for (const [x, z, w, d] of [[0, 2.7, 5.4, .4], [0, -2.7, 5.4, .4], [2.7, 0, .4, 5], [-2.7, 0, .4, 5]]) block(s, x, 0, z, w, .3, d, '#b9b3a5');
+  lathe(s, 0, 0, [[-.2, 1.75, 1.2], [.5, 1.7, 1.15], [1, 1.45, .95], [1.15, 1, .6]], '#cfcabd', 9, { smooth: false, off: .2 });
+  lathe(s, 0, 0, [[1.05, .82, .4], [2.4, .88, .42], [3.3, .78, .4], [4.4, .84, .4], [5.4, .72, .36], [5.9, .4, .25], [6, .02, .02]], '#d9d5ca', 9, { smooth: false, off: .35 });
+  for (let i = 0; i < 6; i++) { const y = 5 - i * .62; for (const [x, dy, w, h] of [[-.06, 0, .3, .05], [-.06, .16, .26, .05], [-.06, -.16, .34, .05], [.17, 0, .05, .4]]) block(s, x, y + dy, .42, w, h, .06, '#3d3f3c'); }
+  lathe(s, 5, 1.4, [[-.2, .7, .3], [1.6, .72, .3], [2.2, .55, .25], [2.4, .05, .05]], '#c4c0b4', 8, { smooth: false }); for (let i = 0; i < 3; i++) block(s, 5, 1.7 - i * .5, 1.66, .3, .06, .1, '#3d3f3c');
+  for (const [x, w] of [[-4.6, 2.1], [-7, 1.5]]) { for (const q of [-1, 1]) block(s, x + q * w / 2, -1, -4, .12, 3, .12, '#6d4a30'); block(s, x, .75, -4, w, 1.15, .1, '#7f5a3c', 0, { bottom: true }); s.pushQuad(0, [x - w * .42, .85, -3.93], [x + w * .42, .85, -3.93], [x + w * .42, 1.8, -3.93], [x - w * .42, 1.8, -3.93], '#cfd2c6'); }
   await save(root, 'pyeongchang-seonjaryeong-wind');
 }

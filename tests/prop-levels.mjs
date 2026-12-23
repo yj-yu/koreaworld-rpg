@@ -169,4 +169,31 @@ for (const split of [true, false]) {
   levels.dispose(); scene.remove(mesh);
   assert.ok(tiers.every(m => !m.parent) && mesh.layers.test(camera.layers));
 }
+// A page whose lists are replaced (street-clutter.js) sends places and colours again. The card used to keep the old colours: a heap of
+// rubbish bags took over a shop board's tint and turned green.
+{
+  const sources = [0, 1].map(() => { const mesh = new THREE.InstancedMesh(box(2), new THREE.MeshBasicMaterial(), 1); mesh.setColorAt(0, new THREE.Color(0, 0, 0)); mesh.count = 0; new THREE.Group().add(mesh); return { mesh }; });
+  const page = createLevelPage({ THREE, scene, material: sources[0].mesh.material, name: 'lists', cap: 64, own: true, sources });
+  const card = {}, tables = { places: page.mesh._matricesTexture, colours: page.mesh._colorsTexture };
+  const upload = () => { for (const [k, t] of Object.entries(tables)) {
+    const now = t.image.data; if (card[k + 'v'] === t.version) continue;
+    if (t.whole || !card[k]) card[k] = now.slice(); else for (const { start, count } of t.updateRanges) card[k].set(now.subarray(start, start + count), start);
+    card[k + 'v'] = t.version; t.clearUpdateRanges(); t.onUpdate?.();
+  } };
+  const lists = (...rows) => {
+    rows.forEach(([n, tint, z], k) => { const m = sources[k].mesh, M = new THREE.Matrix4().makeTranslation(tint, 0, z);
+      m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(Array(n).fill(M.elements).flat()), 16);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(tint), 3); m.count = n; });
+    page.sync(); page.show(true); draw(page.mesh); upload();
+    let at = 0; for (const [n, tint, z] of rows) for (let i = 0; i < n; i++, at++) {
+      assert.equal(card.colours[at * 4], tint, 'colour of the new list on the card');
+      assert.deepEqual([...card.places.slice(at * 16 + 12, at * 16 + 15)], [tint, 0, z], 'place of the new list on the card');
+    }
+  };
+  lists([3, .25, -4], [2, .5, -4]);
+  lists([6, .25, -4], [2, .5, -4]); // the second list moves along
+  lists([6, .75, -5], [2, .125, -5]); // as many as before, other things
+  lists([1, .25, -4], [9, .5, -4]);
+  page.dispose();
+}
 console.log(`[PASS] prop versions: ${Object.keys(list).length} props listed, distance, quality, zoom, late detail, morphs, split meshes and cleanup`);

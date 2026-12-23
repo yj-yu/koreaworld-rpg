@@ -117,6 +117,25 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     for (let i = 0; i < n; i++) { const o = i * W; at[o] = m.normal[i * 3]; at[o + 1] = m.normal[i * 3 + 1]; at[o + 2] = m.normal[i * 3 + 2]; at[o + 3] = m.uv[i * 2]; at[o + 4] = m.uv[i * 2 + 1]; at[o + 5] = m.color[i * 3]; if (m.lid) { at[o + 5] = m.lid[i * 4 + 3] / 255; at[o + 6] = m.lid[i * 4 + 2] / 255; } }
     return S.simplifyWithAttributes(index, m.position, 3, at, W, [w[0], w[0], w[0], w[1], w[1], w[2], ...(m.lid ? [w[2]] : [])], lock, Math.floor(target) * 3, 1, ['Sparse', ...(w[3] || [])])[0];
   }
+  // Clothes. Cut together they share the triangles where they matter most. But a skirt of tiers or of woven pleats has so many points
+  // that it takes the triangles of sleeves, tights and shoes, or loose bits are dropped until nothing is left. Then each garment gets
+  // a share of its own.
+  function garments(m, total, w) {
+    const T = m.index, whole = simplify(m, T, total, w); if (whole.length === T.length) return whole;
+    const by = new Map(), left = new Map(); for (let t = 0; t < T.length; t += 3) { const q = m.slot[T[t]]; if (!by.has(q)) by.set(q, []); by.get(q).push(T[t], T[t + 1], T[t + 2]); }
+    for (const i of whole) left.set(m.slot[i], (left.get(m.slot[i]) || 0) + 1);
+    let sum = 0, fair = true; for (const g of by.values()) sum += Math.sqrt(g.length); const share = g => Math.round(total * Math.sqrt(g.length) / sum);
+    for (const [q, g] of by) if ((left.get(q) || 0) < .3 * Math.min(g.length, share(g) * 3)) fair = false;
+    if (fair) return whole;
+    const out = [];
+    for (const g of by.values()) {
+      const all = Uint32Array.from(g), many = share(g); let t = simplify(m, all, many, w);
+      if (t.length < Math.min(all.length, many * 3) * .6) t = simplify(m, all, many, w.slice(0, 3)); // no dropping of bits
+      if (t.length > many * 4.5) t = S.simplifySloppy(all, m.position, 3, null, many * 3, 1)[0];
+      for (const x of t) out.push(x);
+    }
+    return Uint32Array.from(out);
+  }
   // The face gets most of the skin's triangles: that is where people look. First the rest shrinks while the face stands
   // still, then the face, always as one sheet, so no crack opens between the two.
   function skinIndex(m, total, face, w) {
@@ -184,7 +203,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     const s = SHARE[level], K = h.kinds, o = {}; if (!level) { for (const k in K) if (!K[k].soft) o[k] = compact(K[k], K[k].index); else { const { index, soft } = K[k], all = new Uint32Array(index.length + soft.length); all.set(index); all.set(soft, index.length); o[k] = compact(K[k], all); o[k].solid = index.length; } return shave(o, h, level); }
     o.skin = compact(K.skin, skinIndex(K.skin, s.skin, .72, level === 1 ? [.4, 1.2, .35] : [.25, .6, .3]));
     for (const k of ['eyes', 'lash', 'teeth']) if (s[k]) o[k] = compact(K[k], simplify(K[k], K[k].index, s[k], [.1, .4, 0]));
-    o.cloth = compact(K.cloth, simplify(K.cloth, K.cloth.index, s.cloth - (K.prop && level > 1 ? PROP[level] / 2 : 0), level === 1 ? [.35, .5, .1] : [.25, .2, .1]));
+    o.cloth = compact(K.cloth, garments(K.cloth, s.cloth - (K.prop && level > 1 ? PROP[level] / 2 : 0), level === 1 ? [.35, .5, .1] : [.25, .2, .1]));
     if (K.prop) o.prop = compact(K.prop, simplify(K.prop, K.prop.index, propRoom(K.prop, level), level === 1 ? [.3, 0, .2] : [.15, 0, .2, ['Prune']]));
     if (K.hair) o.hair = level === 1 ? hairLevel(K.hair, s.hair, 6, .95) : join(hairLevel(K.hair, s.hair - 420, 5, .55), sheet(K.hair, 0));
     if (o.hair && level === 2) o.hair.point.fill(0);          // marks hair that is drawn without its soft edges
@@ -200,7 +219,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   const inward = b => ({ p: b.bindP, q: [-b.bindQ[0], -b.bindQ[1], -b.bindQ[2], b.bindQ[3]] }); // from the body into the space of a joint
   async function far(h, sex) {
     const head = h.bones.find(b => b.name === 'Head').bindP[1]; let rig = 0; rigs.forEach((r, i) => { const d = x => Math.abs(h.leg / head - x.leg / x.head) + (x.sex === sex ? 0 : .02); if (d(r) < d(rigs[rig])) rig = i; }); const ref = rigs[rig], scale = head / ref.head;
-    const K = { ...h.kinds, ...(h.light && { cloth: dense(h.kinds.cloth) }), ...(h.beard && { skin: { ...h.kinds.skin, color: h.beard.tone } }) }, s = SHARE[3], tone = {}, seen = compact(h.kinds.cloth, h.kinds.cloth.index); tuck(seen, h.light ? K.cloth : seen, true, 0); for (const k of ['skin', 'cloth']) tone[k] = compact(k === 'skin' ? K.skin : seen, k === 'skin' ? skinIndex(K.skin, s.skin, .6, [.12, .1, .3]) : simplify(seen, seen.index, s[k], [.15, .02, .1, ['Prune']]));
+    const K = { ...h.kinds, ...(h.light && { cloth: dense(h.kinds.cloth) }), ...(h.beard && { skin: { ...h.kinds.skin, color: h.beard.tone } }) }, s = SHARE[3], tone = {}, seen = compact(h.kinds.cloth, h.kinds.cloth.index); tuck(seen, h.light ? K.cloth : seen, true, 0); for (const k of ['skin', 'cloth']) tone[k] = compact(k === 'skin' ? K.skin : seen, k === 'skin' ? skinIndex(K.skin, s.skin, .6, [.12, .1, .3]) : garments(seen, s[k], [.15, .02, .1, ['Prune']]));
     if (K.prop) tone.prop = compact(K.prop, simplify(K.prop, K.prop.index, propRoom(K.prop, 3), [.1, 0, .2, ['Prune']]));
     if (K.hair) tone.hair = sheet(K.hair, 1); tone.marks = marks(K.lash, h.slots);
     const names = h.bones.map(b => b.name), order = [...bank.bones, ...names.filter(n => n.startsWith(SHELL))], to = new Int8Array(names.length), move = [];
@@ -341,7 +360,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   }
   // the bodies whose walks are baked: two adults, and children, whose legs are shorter for their height
   async function start() { for (const [sex, shape] of [['f', {}], ['m', {}], ['f', { child: .45 }], ['f', { child: .95 }], ['f', { child: 1.2, short: .8 }]]) addRig(await harvest({ sex, shape, wear: [] }, !!pack.small), sex); return rigs; }
-  return { start, harvest, reduce, far, build, rigs, people, strips, shell, unpack };
+  return { start, harvest, reduce, garments, far, build, rigs, people, strips, shell, unpack };
 }
 
 const rotate = (q, v, out = [0, 0, 0]) => { const x = q[0], y = q[1], z = q[2], w = q[3], e = v[0], f = v[1], g = v[2], a = 2 * (y * g - z * f), b = 2 * (z * e - x * g), c = 2 * (x * f - y * e); out[0] = e + w * a + y * c - z * b; out[1] = f + w * b + z * a - x * c; out[2] = g + w * c + x * b - y * a; return out; };

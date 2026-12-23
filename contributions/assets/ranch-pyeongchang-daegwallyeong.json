@@ -15,5 +15,5 @@
     128.7525,
     37.6885
   ],
-  "notes": "Original geometry from scripts/gen-ranch-pyeongchang-daegwallyeong.mjs. The position, the two barns (footprints in the regional building data) and the ground heights (Terrarium z14 elevation) are real. The open pasture circuit with timber fences, the small wooden hut on the slope, the flock and the hay shed are known features of the ranch; their exact position, count, size and construction are estimates (est, approxFacade, approxDims). No image, logo, texture or external model is embedded."
+  "notes": "Walk, farm lanes, meadow outline and all eight buildings traced from the satellite picture (World Imagery, server.arcgisonline.com) and compared with the pictures on korean.visitkorea.or.kr (ms_detail cotid 3cc094b0-7a97-46cd-8649-87378cb24484). The concrete loop, the brick red barns with purple grey metal roofs and the wooden hut follow those pictures. Estimated: building heights, windows, the exact spot of the hut beside the lane junction, number of trees and sheep. The ground follows the public elevation tiles."
 }

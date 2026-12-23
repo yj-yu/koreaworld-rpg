@@ -89,7 +89,7 @@ for (const [ko, en] of [
   ['🏆 해돋이, 해넘이 12곳 모두! +300 XP, 3,000원', '🏆 All 12 sunrise and sunset spots! +300 XP, 3,000 won'],
   ['KTX,SRT 주요 역 16곳 도장 완성 +500 XP, 5,000원', 'All 16 main KTX and SRT stops stamped +500 XP, 5,000 won'],
 ]) assert.equal(tr(ko), en);
-assert.ok(rd('public/i18n/i18n.js').includes('w = hc && look(t, Math.ceil(hc * 0.6));'));
+assert.ok(rd('public/i18n/i18n.js').includes('w = hc && (lookOne(t, Math.ceil(hc * 0.6)) ?? look(t, Math.ceil(hc * 0.8)));'));
 
 // 4. 18차 비평: 시민으로 살아보기 알림(public/npc/npc-ui.js lifeStep)은 틀 + 이미 합친 일과 이름 + 장소라 통째로 옮기면
 //   'Ilgwa: Neighbor chat .. Swineun Jung (Notchin)', 'Missed: Kapeeseo Hyusik', 'Neighborhood Walk Jung done'이 되었다.

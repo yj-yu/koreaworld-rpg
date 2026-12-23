@@ -1,9 +1,10 @@
-"""Daepo harbour seafood market: four linked market halls along the quay.
+"""Daepo port: the ring of curved two-row market buildings, the harbour footbridge and moored boats.
 
 python3 scripts/blender/gen_hero_fport_sokcho_daepo.py
-Front (+Z) opens to the harbour basin.
+Metres, +Y up, x east, z south, origin at the centre of the round basin, y = 0 at 3 m above the sea.
+Plan and bearings are read from a satellite picture; heights, bays and colours are estimates.
 """
-from math import cos, pi, sin, tau
+from math import cos, hypot, pi, radians, sin
 from pathlib import Path
 import sys
 
@@ -11,193 +12,185 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_sokcho_eye_wheel import Kit
 
-HALL, GAP, DEEP, EAVE = 17.0, 2.6, 13.0, 4.6
-WHITE, DARK, STEEL = 'e9ebe8', '333b40', '93a0a5'
-WORDS = (('오징어', '대게', '멍게'), ('생선', '새우', '조개'), ('문어', '오징어', '생선'), ('대게', '멍게', '새우'))
-ROOF = ('2f6f93', '3b7f8f', '2f6f93', '3b7f8f')
+WHITE, GREY, STEEL = 'eceeec', 'b7bcbc', '8c979d'
+DEM = 3.0
+# bearing from, to, ground height, roof colour, wall colour. Bearings run clockwise from north.
+BLOCKS = ((272, 302, 5.9, 'dfe2e0', 'e6dcc6'), (305.5, 320.5, 7.0, 'e4e6e4', 'dfd2bd'),
+          (324, 343, 6.0, 'd3d9da', 'e9e3d2'), (351, 381, 5.1, 'd9dddc', 'e3d5bf'),
+          (384.5, 411.5, 6.0, 'c9cfcf', 'eadfc8'), (418, 437.5, 3.2, 'dcdfdd', 'e2dccb'))
+R0, R1, R2, R3 = 102, 112.6, 116.6, 126.5
+AWN = ('c8463a', '2f7fb5', 'e0a33a', '3a8c62', 'd9683f', '5a6fb0')
 
 
-def quay(k):
-    k.box('8f908a', 0, -4, 2.5, 82, 4.12, 34, skip='b')
-    for i in range(27):  # Slab joints and wet patches on the apron
+def pol(r, b, y=0):
+    a = radians(b)
+    return (r*sin(a), y, -r*cos(a))
+
+
+def block(k, n, spec):
+    b0, b1, ground, roof, wall = spec
+    y = ground-DEM+.1
+    bays = max(3, round(radians(b1-b0)*R0/6.4))
+    step = (b1-b0)/bays
+
+    def strip(color, r, i, lo, hi, u0=0, u1=1, out=0, **kw):
+        """Upright panel on the arc of radius r."""
+        a, b = b0+step*(i+u0), b0+step*(i+u1)
+        q = [pol(r+out, a, y+lo), pol(r+out, b, y+lo), pol(r+out, b, y+hi), pol(r+out, a, y+hi)]
+        k.quad(color, *q, **kw)
+
+    def deck(color, ra, rb, i, ya, yb, u0=0, u1=1, **kw):
+        a, b = b0+step*(i+u0), b0+step*(i+u1)
+        k.quad(color, pol(ra, a, y+ya), pol(ra, b, y+ya), pol(rb, b, y+yb), pol(rb, a, y+yb), **kw)
+
+    for i in range(bays):
+        top = 7.6
+        for r, out in ((R0, -1), (R3, 1)):
+            strip(wall, r, i, -4 if out < 0 else -5, top, vary=.05)
+            lit = (i+n) % 3 != 1
+            # Shop mouth, sign band, two upper windows.
+            strip('ffd79a' if lit and out < 0 else '3c4447', r, i, .1, 2.9, .06, .94, out*.05, mat='glow' if lit and out < 0 else 'matte', vary=.1)
+            strip(AWN[(i*2+n) % 6] if out < 0 else GREY, r, i, 3.15, 3.95, .05, .95, out*.07, vary=.08)
+            for u in (.10, .55):
+                strip('ffe2ae' if (i*3+n+u*10) % 7 < 1 else '46565f', r, i, 4.7, 6.5, u, u+.35, out*.06,
+                      mat='glow' if (i*3+n+u*10) % 7 < 1 else 'matte', vary=.12)
+            strip(WHITE, r, i, top-.35, top+.35, out=out*.1)
+        # Striped awnings and wet trays on the harbour side.
         for j in range(4):
-            k.quad('a2a39c', *[(-40.3+i*3+u, .135, 8.0+j*2.6+v) for u, v in ((.03, 2.57), (2.97, 2.57), (2.97, .03), (.03, .03))],
-                   vary=.10)
-    for i in range(27):
-        k.box('bcbdb5', -40+i*3.08, .12, 19.0, 3.0, .24, .9, vary=.07, skip='b')
-        if i % 2:
-            k.box('d8b02c', -40+i*3.08, .36, 19.0, 1.5, .012, .5, skip='bfklr')
-    for i in range(9):
-        x = -36+i*9
-        k.lathe('2b3338', x, 18.2, [(.28, .12), (.20, .28), (.18, .55), (.30, .64), (.27, .76), (0, .80)], 9, top=False)
-        k.box('26292b', x+3, -.9, 19.5, .5, 1.1, .22, skip='k')  # Rubber fender
+            deck(AWN[(i+n) % 6] if j % 2 else 'f0ece0', R0-.05, R0-2.1, i, 3.15, 2.6, .06+j*.22, .06+(j+1)*.22)
+        deck('9fb7bf' if i % 2 else 'c9ccc6', R0-.9, R0-1.9, i, .95, .8, .12, .88, vary=.12)
+        strip('b9bdb9', R0-1.9, i, -.6, .8, .12, .88, vary=.05)
+        # Flat roofs, and the lower glazed passage between the two rows.
+        deck(roof, R0, R1, i, top, top, vary=.05)
+        deck(roof, R2, R3, i, top, top, vary=.05)
+        rm = (R1+R2)/2
+        deck('7fa9b6', R1, rm, i, top+.2, top+1.5, vary=.08)
+        deck('9cc0ca', rm, R2, i, top+1.5, top+.2, vary=.08)
+        k.beam(WHITE, pol(R1, b0+step*i, y+top+.25), pol(rm, b0+step*i, y+top+1.6), .16)
+        k.beam(WHITE, pol(rm, b0+step*i, y+top+1.6), pol(R2, b0+step*i, y+top+.25), .16)
+        if n == 4:  # the block with orange sun sails on its roof terraces
+            for ra, rb, us in ((R0+1.2, R0+8.6, (.04, .53)), (R2+1.8, R3-1.4, (.04, .53))):
+                for u in us:
+                    a, b, m = (b0+step*(i+v) for v in (u, u+.43, u+.215))
+                    lo, hi, rr = y+top+2.3, y+top+3.1, (ra+rb)/2
+                    k.mesh('e07a35', [pol(ra, a, lo), pol(ra, b, lo), pol(rb, b, lo), pol(rb, a, lo), pol(rr, m, hi)],
+                           [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], vary=.08, shade=[.85]*4+[1.1])
+                    k.beam(WHITE, pol(rr, m, y+top), pol(rr, m, hi), .09)
+        elif i % 2:
+            r, b = (R0+4.5, R2+4)[i//2 % 2], b0+step*(i+.5)
+            k.at(*pol(r, b, 0), -radians(b))
+            k.box(GREY, 0, y+top, 0, 2.2, 1.3, 1.4, skip='b', vary=.1)
+            k.at()
+    for b in (b0, b1):  # end walls and the round vault mouth
+        for ra, rb in ((R0, R1), (R2, R3)):
+            k.quad(wall, pol(ra, b, y-4.5), pol(rb, b, y-4.5), pol(rb, b, y+7.6), pol(ra, b, y+7.6), vary=.05)
+            s = .12 if b == b1 else -.12
+            k.quad('46565f', pol(ra+3, b+s, y+4.6), pol(rb-3, b+s, y+4.6), pol(rb-3, b+s, y+6.4), pol(ra+3, b+s, y+6.4))
+        s = .06 if b == b1 else -.06
+        k.quad('ffdf9f', pol(R1, b+s, y), pol(R2, b+s, y), pol(R2, b+s, y+3.4), pol(R1, b+s, y+3.4), mat='glow')
+        k.quad('2f6f9c', pol(R1, b, y+3.4), pol(R2, b, y+3.4), pol(R2, b, y+7.8), pol(R1, b, y+7.8))
 
 
-def hall(k, n):
-    x0 = (n-1.5)*(HALL+GAP)
-    k.at(x0, .12, -4.5)
-    w, d = HALL, DEEP
-    k.box('c9c8c0', 0, 0, 0, w+.3, .14, d+.3, skip='b')
-    # Rear and side walls, tiled dado inside and out.
-    k.box('dddcd3', 0, .14, -d/2+.12, w, EAVE, .24, skip='b')
-    for s in (-1, 1):
-        k.box('dddcd3', s*(w/2-.12), .14, 0, .24, EAVE, d, skip='b')
-        k.box('5f91a5', s*(w/2+.012), .14, 0, .03, 1.1, d-.1, skip='bk')
-        for i in range(2):
-            k.window(s*(w/2+.02), 1.7, -3+i*5, 2.4, 1.6, s*pi/2, lit='ffe2b0' if i == n % 2 else None, bars=(1, 0))
-        k.quad('b9cfd6', *[(s*(w/2-.25), y, z) for y, z in ((.14, -d/2+.3), (.14, d/2), (1.7, d/2), (1.7, -d/2+.3))])
-    k.quad('b9cfd6', (-w/2+.2, .14, -d/2+.26), (w/2-.2, .14, -d/2+.26), (w/2-.2, 2.2, -d/2+.26), (-w/2+.2, 2.2, -d/2+.26))
-    for i in range(3):
-        k.window(-w/2+3.2+i*5.3, 1.8, -d/2-.02, 2.6, 1.5, pi, lit='ffe2b0' if i % 2 else None, bars=(1, 0))
-    # Portal frames and the shallow barrel roof, ribbed sheet with thickness.
-    rise, over, seg = 2.5, 1.5, 8
+def sails(k):
+    """White tent links that bridge the gaps between neighbouring blocks."""
+    for a, b, ground in ((302, 305.5, 6.4), (320.5, 324, 6.5), (381, 384.5, 5.5), (411.5, 418, 4.5), (268, 272, 5.6)):
+        y = ground-DEM+7.6
+        ra, rb = (R1-3.5, R2+3.5)
+        pts = [pol(ra, a-.4, y+1.7), pol(ra, b+.4, y+1.7), pol(rb, b+.4, y+1.7), pol(rb, a-.4, y+1.7),
+               pol((ra+rb)/2, (a+b)/2, y+3.4)]
+        k.mesh('f7f7f4', pts, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], smooth=True, shade=[.86]*4+[1])
+        for p in pts[:4]:
+            k.tube(WHITE, [(p[0], y-11, p[2]), p], .14, 5)
 
-    def arc(t):
-        a = (t-.5)*1.9
-        z = (d/2+over)*sin(a)/sin(.95)
-        return EAVE+.14+rise*(cos(a)-cos(.95))/(1-cos(.95)), z
-    ribs = 14
-    for r in range(ribs):
-        xa, xb = -w/2-.5+(w+1)*r/ribs, -w/2-.5+(w+1)*(r+1)/ribs
-        pts = [(x, y+(.07 if m else 0), z) for y, z in map(arc, (i/seg for i in range(seg+1))) for x, m in ((xa, 0), ((xa+xb)/2, 1), (xb, 0))]
-        k.mesh(ROOF[n], pts, [(3*i+m+3, 3*i+m+4, 3*i+m+1, 3*i+m) for i in range(seg) for m in (0, 1)], vary=.07, smooth=True)
-    for i in range(seg):
-        (ya, za), (yb, zb) = arc(i/seg), arc((i+1)/seg)
-        k.quad('b7bcb8', (-w/2-.5, ya-.16, za), (w/2+.5, ya-.16, za), (w/2+.5, yb-.16, zb), (-w/2-.5, yb-.16, zb), shade=[.62]*4)
-        for s in (-1, 1):  # Verge trim
-            k.beam(WHITE, (s*(w/2+.5), ya-.06, za), (s*(w/2+.5), yb-.06, zb), .10, .26)
-            if -d/2 < za < d/2 or -d/2 < zb < d/2:
-                k.quad('cfd3cd', (s*(w/2-.05), EAVE, max(za, -d/2)), (s*(w/2-.05), EAVE, min(zb, d/2)),
-                       (s*(w/2-.05), yb-.1, min(zb, d/2)), (s*(w/2-.05), ya-.1, max(za, -d/2)))
-    for z in (-d/2-over+.05, d/2+over-.05):
-        k.box(WHITE, 0, EAVE-.14, z, w+1, .30, .12)
-    for i in range(5):
-        x = -w/2+.3+i*(w-.6)/4
-        k.box(STEEL, x, .14, d/2-.1, .26, EAVE-.1, .26, skip='bt')
-        k.box(STEEL, x, .14, 0, .22, EAVE+1.6, .22, skip='bt')
-        k.beam(STEEL, (x, EAVE-.1, -d/2+.2), (x, EAVE-.1, d/2-.1), .16, .30)
-        k.beam(STEEL, (x, EAVE, d/2-.1), (x, EAVE+2.1, 0), .14)
-        k.beam(STEEL, (x, EAVE, -d/2+.2), (x, EAVE+2.1, 0), .14)
-    # Name fascia over the open front.
-    k.box('1f5678', 0, EAVE-.95, d/2+.12, w, .82, .14)
-    k.text('ffffff', ('대포항', '수산시장', '대포항', '수산시장')[n], -3.6, EAVE-.82, d/2+.20, .56, mat='glow')
-    k.text('ffffff', ('가동', '나동', '다동', '라동')[n], 5.4, EAVE-.82, d/2+.20, .56, mat='glow')
-    # Striped awnings over each stall, then the stalls themselves.
-    cloth = (('c8402f', 'eeeae0'), ('2c6f9e', 'eeeae0'), ('d9962c', 'eeeae0'))
-    for s in range(4):
-        cx = -w/2+.3+(s+.5)*(w-.6)/4
-        sw = (w-.6)/4-.3
-        for i in range(7):
-            u0, u1 = cx-sw/2+sw*i/7, cx-sw/2+sw*(i+1)/7
-            c = cloth[(s+n) % 3][i % 2]
-            k.quad(c, (u0, 2.45, d/2+1.75), (u1, 2.45, d/2+1.75), (u1, 3.45, d/2+.22), (u0, 3.45, d/2+.22))
-            k.mesh(c, [(u0, 2.45, d/2+1.75), (u0, 2.22, d/2+1.76), ((u0+u1)/2, 2.13, d/2+1.76), (u1, 2.22, d/2+1.76),
-                       (u1, 2.45, d/2+1.75)], [(0, 1, 2, 3, 4)], shade=[.88]*5)
-        for u in (-sw/2, sw/2):
-            k.beam(STEEL, (cx+u, 2.42, d/2+1.7), (cx+u, 3.3, d/2+.2), .04)
-        stall(k, cx, d/2+.1, sw, n*4+s)
-        k.box('fff1c8', cx, 3.72, d/2-1.0, 1.5, .08, .16, mat='glow')
-        k.beam(DARK, (cx, 2.1, d/2+.9), (cx, 2.95, d/2+.9), .02)
-        k.lathe('ffe9b0', cx, d/2+.9, [(.04, 2.14), (.12, 2.00), (0, 1.86)], 5, mat='glow', top=False)
-    for i, word in enumerate(WORDS[n]):
-        x = -w/2+2.3+i*(w-4.6)/2
-        k.box(('c8402f', '2c6f9e', '3a7a52')[i], x, 1.35, d/2-3.2, 2.5, .7, .06)
-        k.text('ffffff', word, x, 1.46, d/2-3.16, .46)
+
+def px(x, y):
+    return (x-565)/3.4375, (y-500)/3.4375
+
+
+DECK = [px(*p) for p in ((886, 492), (885, 540), (876, 588), (862, 630), (850, 661), (832, 697), (808, 733), (775, 773), (742, 808))]
+TOP = 4.6
+
+
+def bridge(k):
+    """Curved white footbridge over the harbour mouth, hung from a raking twin mast."""
+    n = len(DECK)
+    side = []
+    for i, p in enumerate(DECK):
+        a, b = DECK[max(0, i-1)], DECK[min(n-1, i+1)]
+        d = hypot(b[0]-a[0], b[1]-a[1])
+        side.append(((b[1]-a[1])/d*1.8, -(b[0]-a[0])/d*1.8))
+    rail = {1: [], -1: []}
+    for i in range(n-1):
+        (a, b), (u, v) = DECK[i:i+2], side[i:i+2]
+        c = [(a[0]+u[0], a[1]+u[1]), (b[0]+v[0], b[1]+v[1]), (b[0]-v[0], b[1]-v[1]), (a[0]-u[0], a[1]-u[1])]
+        k.prism('a7a59c', c, TOP-.35, TOP, side=WHITE, bottom=True)
+        for s in (1, -1):
+            p = (a[0]+s*u[0], TOP, a[1]+s*u[1])
+            q = (b[0]+s*v[0], TOP, b[1]+s*v[1])
+            k.tube(WHITE, [(p[0], TOP-.5, p[2]), (q[0], TOP-.5, q[2])], .34, 6)
+            k.rail(WHITE, [p, q], post=2.4, bars=2)
+            k.quad('bfe4ff', (p[0], TOP-.75, p[2]), (q[0], TOP-.75, q[2]), (q[0], TOP-.62, q[2]), (p[0], TOP-.62, p[2]), mat='glow')
+    x, z = DECK[4]
+    k.lathe('c3c8c6', x, z, [(2.2, TOP-.7), (4.4, TOP-.25), (4.4, TOP+.04)], 16, smooth=False)
+    for x, z in (DECK[2], DECK[4], DECK[6]):  # piers in the water
+        k.lathe('c9cbc7', x, z, [(1.3, -8), (1.3, -2.6), (.7, -2.4), (.55, TOP-.6)], 10)
+    # Mast: two legs astride the south landing lean over the deck and meet.
+    head = (*px(790, 772),)
+    head = (head[0], TOP+21, head[1])
+    for foot in (px(716, 832), px(764, 826)):
+        k.tube(WHITE, [(foot[0], -5, foot[1]), (foot[0], TOP-3, foot[1]), head], [.75, .7, .4], 8)
+    k.lathe(WHITE, head[0], head[2], [(.5, head[1]-.6), (.12, head[1]+1.2)], 8)
+    for i in range(2, 8):
+        for s in (1, -1):
+            for t in (0, .5) if i < 7 else (0,):
+                p = [DECK[i][j]+(DECK[i+1][j]-DECK[i][j])*t+s*(side[i][j]+(side[i+1][j]-side[i][j])*t) for j in (0, 1)]
+                k.tube('dfe4e6', [head, (p[0], TOP+.1, p[1])], .045, 3, smooth=False)
+    # Landings with a lift shaft and a stair that folds back to the quay.
+    for i, away, floor in ((0, -1, -1.8), (n-1, 1, -2.6)):
+        x, z = DECK[i]
+        k.lathe('c9cbc7', x, z+away*2.4, [(3.2, -7), (3.2, TOP-.05)], 14, smooth=False)
+        k.box('8fb4c0', x-1.5, TOP, z+away*3.4, 2.2, 3.1, 2.2, skip='b', vary=.05)
+        k.box(WHITE, x-1.5, TOP+3.1, z+away*3.4, 2.8, .22, 2.8)
+        steps = 15
+        drop = (TOP-floor)/steps
+        for j in range(steps):
+            k.box('bcbab1', x+1.5+(3+j*.42 if away < 0 else -(5+j*.42)), TOP-(j+1)*drop-.3, z+away*3.0, .44, .3, 2.2, skip='l' if away < 0 else 'r')
+        x0 = x+1.5+(2.8 if away < 0 else -4.8)
+        x1 = x0+(6.3 if away < 0 else -6.3)
+        for s in (-1.1, 1.1):
+            k.beam(WHITE, (x0, TOP-.3, z+away*3+s), (x1, floor-.2, z+away*3+s), .12, .4)
+            k.rail(WHITE, [(x0, TOP, z+away*3+s), (x1, floor, z+away*3+s)], post=1.8, bars=2)
+
+
+def boat(k, x, z, yaw, size=1, hull='2f7fb5'):
+    """Small coastal fishing boat, wheelhouse aft."""
+    k.at(x, 0, z, yaw)
+    s, y = size, -3.0
+    ring = lambda w, l, h: [(-w*s, y+h, l*.45*s), (w*s, y+h, l*.45*s), (w*s, y+h, -l*.2*s), (0, y+h+.35*(h > .5), -l*.55*s), (-w*s, y+h, -l*.2*s)]
+    a, b, c = ring(.85, 6.6, -.4), ring(1.35, 8, .75), ring(1.42, 8.2, 1.0)
+    for p, q, col in ((a, b, hull), (b, c, 'eef0ee')):
+        k.mesh(col, p+q, [(i, (i+1) % 5, 5+(i+1) % 5, 5+i) for i in range(5)])
+    k.quad('5b9ec4', *[(p[0]*.94, p[1]-.25, p[2]*.94) for p in c])
+    k.box('f2f3f0', 0, y+.7, 1.7*s, 1.7*s, 1.9, 2.0*s, skip='b')
+    k.box('33434c', 0, y+1.6, 1.7*s, 1.74*s, .55, 2.04*s, skip='tb')
+    k.box(hull, 0, y+2.6, 1.6*s, 2.0*s, .12, 2.6*s)
+    k.beam(STEEL, (0, y+2.7, 1.5*s), (0, y+5.4, 1.5*s), .08)
+    k.beam(STEEL, (0, y+1, -2*s), (0, y+3.4, -2*s), .07)
+    k.box('fff0c8', 0, y+3.3, -2*s, .3, .16, .16, mat='glow')
     k.at()
 
 
-def stall(k, x, z, w, seed):
-    """Stacked live tanks, a sloping ice table and the day's crates."""
-    rng = k.rng
-    # Tanks at the back, water lit from inside.
-    for t in range(2):
-        y = .14+t*.92
-        k.box('55656c', x, y, z-1.15, w, .16, .85, skip='b')
-        k.quad(('5fc4d2', '4fb2c8', '74cdd4')[(seed+t) % 3], (x-w/2+.05, y+.18, z-.72), (x+w/2-.05, y+.18, z-.72),
-               (x+w/2-.05, y+.82, z-.72), (x-w/2+.05, y+.82, z-.72), mat='glow')
-        for i in range(3):
-            k.box(STEEL, x-w/2+.03+i*(w-.06)/2, y+.14, z-.72, .05, .72, .06, skip='bkt')
-        k.box(STEEL, x, y+.82, z-.74, w, .05, .10)
-        k.quad('8fa3a8', (x-w/2, y+.86, z-.72), (x+w/2, y+.86, z-.72), (x+w/2, y+.86, z-1.55), (x-w/2, y+.86, z-1.55))
-        for i in range(5 if t else 0):  # Fish against the glass
-            fx, fy = x-w/2+.4+i*(w-.7)/4, y+.34+rng.uniform(0, .3)
-            q = rng.choice((-1, 1))*.16
-            k.mesh('46555a', [(fx-q, fy, z-.70), (fx, fy-.06, z-.70), (fx+q, fy, z-.70), (fx, fy+.06, z-.70),
-                              (fx-q*1.6, fy+.07, z-.70), (fx-q*1.6, fy-.07, z-.70)], [(0, 1, 2, 3), (0, 4, 5)], vary=.3)
-    # Display table: tubs of shellfish and flat fish on ice.
-    k.mesh('dfe6e8', [(x-w/2, .95, z+.1), (x+w/2, .95, z+.1), (x+w/2, .72, z+1.25), (x-w/2, .72, z+1.25)], [(3, 2, 1, 0)])
-    k.box('7f8f95', x, .14, z+1.2, w, .60, .06, skip='b')
-    for s in (-1, 1):
-        k.quad('7f8f95', (x+s*w/2, .14, z+.1), (x+s*w/2, .14, z+1.25), (x+s*w/2, .74, z+1.25), (x+s*w/2, .95, z+.1))
-    for i in range(5):
-        cx = x-w/2+.38+i*(w-.76)/4
-        color = ('c4502f', '2f77a8', 'b8382c', '3e8f5a', 'd8a43a')[(i+seed) % 5]
-        for j, cz in enumerate((z+.38, z+.92)):
-            y = .88-(cz-z-.1)*.20
-            if (i+j+seed) % 3:
-                k.lathe(color, cx, cz, [(.17, y-.02), (.23, y+.14), (.20, y+.14)], 6, top=False, vary=.08)
-                k.lathe(rng.choice(('8a4a35', 'c98463', '3c3b3a', 'b9b09a')), cx, cz, [(.20, y+.10), (.10, y+.19)], 5,
-                        vary=.2, smooth=False)
-            else:
-                for q in range(2):
-                    fx = cx-.10+q*.20
-                    k.mesh('9aa7ac', [(fx-.05, y+.06, cz), (fx, y+.09, cz-.24), (fx+.05, y+.06, cz), (fx, y+.09, cz+.22),
-                                      (fx-.07, y+.05, cz+.32), (fx+.07, y+.05, cz+.32)], [(0, 3, 2, 1), (3, 4, 5)], vary=.2)
-
-
-def apron(k):
-    # Tables with parasols, styrofoam boxes, nets, floats and hand carts.
-    for i in range(8):
-        x, z = -33+i*9.4, 11.0+(i % 2)*1.3
-        k.lathe(WHITE, x, z, [(.05, .13), (.05, .80)], 6, top=False)
-        k.lathe('d9dcd9', x, z, [(.52, .82), (.52, .87)], 9)
-        for j in range(4):
-            a = j*pi/2+.5
-            sx, sz = x+.95*cos(a), z+.95*sin(a)
-            k.lathe(('c8402f', '2c6f9e')[i % 2], sx, sz, [(.20, .13), (.17, .57)], 5)
-        k.beam(STEEL, (x, .8, z), (x, 2.7, z), .045)
-        for j in range(8):
-            a, b = j*tau/8, (j+1)*tau/8
-            c = (('c8402f', 'eeeae0'), ('2c6f9e', 'eeeae0'))[i % 2][j % 2]
-            k.mesh(c, [(x, 2.75, z), (x+1.5*cos(a), 2.25, z+1.5*sin(a)), (x+1.5*cos(b), 2.25, z+1.5*sin(b))], [(0, 2, 1)])
-    for i in range(12):
-        x, z = k.rng.uniform(-39, 39), k.rng.uniform(15.2, 17.2)
-        for j in range(k.rng.choice((1, 2, 3))):
-            k.box(k.rng.choice(('e9ecec', 'e9ecec', '3b77a6', 'c9642f')), x, .13+j*.33, z, .72, .32, .46, k.rng.uniform(-.15, .15),
-                  vary=.05, skip='b')
-    for i in range(6):  # Heaped nets with floats
-        x, z = -30+i*12.5, 16.4
-        k.lathe(('2f6d5e', '3a5f86', '7a4a33')[i % 3], x, z, [(1.15, .13), (.95, .45), (.45, .76)], 7, smooth=False,
-                vary=.05, shade=[k.rng.uniform(.6, 1.2) for _ in range(21)])
-        for j in range(3):
-            a = j*tau/3
-            k.lathe('e58a2c', x+.95*cos(a), z+.95*sin(a), [(.03, .40), (.12, .48), (.12, .56), (0, .64)], 5, top=False)
-    for i in range(6):  # Lamp columns along the quay
-        x = -37.5+i*15
-        k.lathe('4a565c', x, 17.6, [(.16, .12), (.09, .6), (.06, 6.2)], 8)
-        for s in (-1, 1):
-            k.beam('4a565c', (x, 6.0, 17.6), (x+s*1.2, 6.35, 17.6), .07)
-            k.box('4a565c', x+s*1.35, 6.33, 17.6, .7, .10, .30)
-            k.box('fff0cc', x+s*1.35, 6.28, 17.6, .6, .05, .24, mat='glow')
-
-
-def links(k):
-    # Covered passages between the halls with translucent roofs.
-    for n in range(3):
-        x = (n-1)*(HALL+GAP)
-        k.box('c9d6da', x, 4.35, -4.5, GAP+.2, .10, DEEP-1)
-        for z in (-10, -4.5, 1.0):
-            k.box(STEEL, x, 4.2, z, GAP, .16, .12)
-        k.box('fff0cc', x, 4.12, -4.5, .16, .06, DEEP-3, mat='glow')
-        for s in (-1, 1):  # Roof plant and downpipes
-            k.box('7f8b90', x+s*(GAP/2-.12), .12, 1.7, .12, 4.4, .12, skip='bt')
-
-
 if __name__ == '__main__':
-    k = Kit(27)
-    quay(k)
-    for n in range(4):
-        hall(k, n)
-    links(k)
-    apron(k)
-    k.export('fport-sokcho-daepo', rough=.75, emission=(1, .90, .72))
+    k = Kit(17)
+    for n, spec in enumerate(BLOCKS):
+        block(k, n, spec)
+    sails(k)
+    bridge(k)
+    for i in range(7):  # the row moored side by side in the south west, then a few along the south quay
+        x, z = px(384+i*11.5, 700+i*6.5)
+        boat(k, x, z, radians(208)+pi, 1+.1*(i % 3), ('2f7fb5', '3f93c8', '2b6a9e')[i % 3])
+    for x, y, a, c in ((568, 762, 90, '3a8c62'), (610, 764, 90, '2f7fb5'), (668, 759, 92, 'b5414f'), (330, 632, 150, '3f93c8')):
+        x, z = px(x, y)
+        boat(k, x, z, radians(a), 1.25, c)
+    k.darken(lambda x, y, z: .8 if hypot(x, z) > 99 and y < .6 else 1)
+    k.export('fport-sokcho-daepo', rough=.75)

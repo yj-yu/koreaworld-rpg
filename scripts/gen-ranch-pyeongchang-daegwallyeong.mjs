@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hexToLinear, latLonToXZ, mulberry32 } from './lib/heritage-park-kit.mjs';
-import { painted, frame, block, bar, lathe, giwaRoof, tint, save, isMain } from './gen-pyeongchang-woljeongsa-pagoda.mjs';
+import { painted, frame, block, bar, tint, save, isMain } from './gen-pyeongchang-woljeongsa-pagoda.mjs';
 
 const { PI, cos, sin, min, max, abs, hypot, round, floor, ceil, atan2 } = Math;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,45 +100,57 @@ function hut(b, G, x, z, ry) { // the small wooden hut on the trail
   for (const s of [1, -1]) block(f, s * 1.5, .1, D / 2 + .5, 1, .42, .32, '#8c775a');
 }
 
-function barn(b, G, x, z, ry, W, D, H, pitch, { hay = false, wall = '#94714d', roof = '#6f4335' } = {}) {
-  const g = max(G(x, z), (G(x - 6, z - 5) + G(x + 6, z + 5)) / 2) + .35, f = frame(b, x, g, z, ry), R = H + pitch;
-  block(f, 0, -3.2, 0, W + .5, 3.2, D + .5, '#8f8b82');
-  for (const k of [0, 1]) { const u = frame(f, 0, 0, 0, k * PI), n = round(W / 4);
-    if (hay && !k) f.pushQuad(0, [-W / 2, H - .7, D / 2], [W / 2, H - .7, D / 2], [W / 2, H, D / 2], [-W / 2, H, D / 2], wall);
-    else for (let i = 0; i < n; i++) { const w = W / n, v = frame(u, -W / 2 + w * (i + .5), 0, D / 2), door = !k && i === (n >> 1);
-      if (door) { boards(v, w, H, wall, 10, [-w / 2 + .5, w / 2 - .5, 2.7]); v.pushQuad(0, [-w / 2 + .5, 0, -.6], [w / 2 - .5, 0, -.6], [w / 2 - .5, 2.7, -.6], [-w / 2 + .5, 2.7, -.6], '#2a221b'); }
-      else { boards(v, w, 1.2, wall, 10); boards(frame(v, 0, 2.2), w, H - 2.2, wall, 10, null, 1.05); v.pushQuad(2, [-w / 2, 1.2, -.25], [w / 2, 1.2, -.25], [w / 2, 2.2, -.25], [-w / 2, 2.2, -.25], '#6d6450'); for (const s of [-.25, 0, .25]) block(v, s * w, 1.2, -.02, .08, 1, .08, '#ddd3bd'); } }
-    for (let i = 0; i <= n; i++) block(u, -W / 2 + W * i / n, 0, D / 2 + .04, .22, H, .2, '#5e4531');
-    const e = frame(f, 0, 0, 0, PI / 2 + k * PI); boards(frame(e, 0, 0, W / 2), D, H, wall, 24, k ? null : [-1.7, 1.7, 3]);
-    if (!k) { e.pushQuad(0, [-1.8, 0, W / 2 - .7], [1.8, 0, W / 2 - .7], [1.8, 3, W / 2 - .7], [-1.8, 3, W / 2 - .7], '#2a221b'); }
-    for (let i = 0; i < 12; i++) { const a = -D / 2 + D * i / 12, c = a + D / 12 - .02, h = v => H + pitch * (1 - abs(v) / (D / 2)); e.pushQuad(0, [a, H, W / 2], [c, H, W / 2], [c, h(c), W / 2], [a, h(a), W / 2], tint(wall, .85 + .3 * (i & 1))); }
-    e.pushQuad(2, [-.6, H + .35, W / 2 + .03], [.6, H + .35, W / 2 + .03], [.6, H + 1.15, W / 2 + .03], [-.6, H + 1.15, W / 2 + .03], '#cdbb86'); block(e, 0, H + .3, W / 2 + .03, .07, .9, .05, '#ddd3bd'); }
-  for (const s of [1, -1]) { const n = round(W / .8), o = .7, at = (i, t, k) => [-W / 2 - o + (W + 2 * o) * i / n, R + .1 - (pitch + pitch * o * 2 / D) * t + k, s * (D / 2 + o) * t]; // seamed metal roof
-    for (let i = 0; i < n; i++) { const q = [at(i, 1, 0), at(i + 1, 1, 0), at(i + 1, 0, 0), at(i, 0, 0)]; f.pushQuad(0, ...(s > 0 ? q : q.reverse()), tint(roof, .9 + .16 * (i & 1))); }
-    for (let i = 0; i <= n; i++) bar(f, at(i, 1, .03), at(i, 0, .03), .035, tint(roof, 1.25)); const p = [at(0, 1, -.25), at(n, 1, -.25), at(n, 1, 0), at(0, 1, 0)]; f.pushQuad(0, ...(s > 0 ? p : p.reverse()), '#4b3426'); }
-  bar(f, [-W / 2 - .7, R + .15, 0], [W / 2 + .7, R + .15, 0], .16, tint(roof, .8));
-  if (hay) for (let i = 0; i < 26; i++) { const r = floor(i / 9); lathe(frame(f, -W / 2 + 1.2 + (i % 9) * (W - 2.4) / 8 * (1 - r * .06), .65 + r * 1.12, D / 2 - 1.6 - r * .5, 0), 0, 0, [[-.6, .62], [.55, .62], [.56, .05]], i % 3 ? '#b89a55' : '#a78a4a', 7); }
+const sites = []; // footprint corners and ridge height above the base of each building, for its collider
+
+function shed(b, G, x, z, ry, W, D, H, pitch, { wall = '#8f5d49', roof = '#5d525e', open = false, clear = false, flat = false } = {}) { // brick red farm building with a seamed metal roof
+  const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const p = u * W / 2, q = v * D / 2; return [x + p * cos(ry) + q * sin(ry), z - p * sin(ry) + q * cos(ry)]; });
+  const gs = cs.map(p => G(...p)), g = max(...gs) + .3, dn = g - min(...gs) + 1, f = frame(b, x, g, z, ry), n = max(2, round(W / 4)), w = W / n; sites.push({ pts: cs, h: g + H + pitch + .2 });
+  block(f, 0, -dn, 0, W + .4, dn, D + .4, '#8f8b82');
+  for (const k of [0, 1]) { const u = frame(f, 0, 0, 0, k * PI);
+    if (open && !k) { u.pushQuad(0, [-W / 2, H - .6, D / 2], [W / 2, H - .6, D / 2], [W / 2, H, D / 2], [-W / 2, H, D / 2], wall); u.pushQuad(0, [-W / 2, 0, -D / 2 + .1], [W / 2, 0, -D / 2 + .1], [W / 2, H, -D / 2 + .1], [-W / 2, H, -D / 2 + .1], '#4a372b');
+      block(u, 0, .02, D / 2 - .15, W, .75, .16, '#7d6248'); block(u, 0, .02, D / 2 - 2.2, W * .9, .7, .8, '#a08d62'); }
+    else for (let i = 0; i < n; i++) { const c = -W / 2 + w * (i + .5), q = (a, d, l, h, o, m, hex) => u.pushQuad(m, [c + a, l, D / 2 + o], [c + d, l, D / 2 + o], [c + d, h, D / 2 + o], [c + a, h, D / 2 + o], hex);
+      q(-w / 2, w / 2, 0, H, 0, 0, tint(wall, .94 + .12 * (i & 1))); if (!k && i === (n >> 1)) q(-1.4, 1.4, 0, 2.7, .03, 0, '#d5d1c8'); else { q(-.95, .95, 1.05, 2.25, .03, 0, '#e2dccd'); q(-.8, .8, 1.18, 2.12, .05, 2, '#3a4248'); } }
+    for (let i = 0; i <= n; i += open ? 1 : n) block(u, -W / 2 + w * i, 0, D / 2 + .02, .24, H, .24, '#5e4531');
+    const e = frame(f, 0, 0, 0, PI / 2 + k * PI); e.pushQuad(0, [-D / 2, 0, W / 2], [D / 2, 0, W / 2], [D / 2, H, W / 2], [-D / 2, H, W / 2], wall);
+    if (!flat) e.pushTri(0, [-D / 2, H, W / 2], [D / 2, H, W / 2], [0, H + pitch, W / 2], tint(wall, 1.12));
+    e.pushQuad(0, [-1.5, 0, W / 2 + .03], [1.5, 0, W / 2 + .03], [1.5, 2.8, W / 2 + .03], [-1.5, 2.8, W / 2 + .03], k ? '#cfcbc2' : '#4b382c'); }
+  if (flat) { block(f, 0, H, 0, W + .8, .3, D + .8, roof); return f; }
+  const m = max(4, round(W / 1.6)), o = .75, R = H + pitch; for (const s of [1, -1]) { const at = (i, t, k) => [-W / 2 - o + (W + 2 * o) * i / m, R + .12 - pitch * (1 + 2 * o / D) * t + k, s * (D / 2 + o) * t];
+    const q4 = (h, ...q) => f.pushQuad(0, ...(s > 0 ? q : q.reverse()), h);
+    for (let i = 0; i < m; i++) { const strip = clear && s > 0 && i % 3 === 1; q4(strip ? '#c9cfd0' : tint(roof, .92 + .16 * (i & 1)), at(i, 1, 0), at(i + 1, 1, 0), at(i + 1, 0, 0), at(i, 0, 0)); }
+    q4('#4b3b36', at(0, 1, -.22), at(m, 1, -.22), at(m, 1, 0), at(0, 1, 0)); q4('#4b3b36', at(0, 0, -.12), at(m, 0, -.12), at(m, 1, -.12), at(0, 1, -.12)); }
+  bar(f, [-W / 2 - o, R + .16, 0], [W / 2 + o, R + .16, 0], .14, tint(roof, .8)); return f;
 }
 
 if (isMain(import.meta.url)) {
-  const LAT = 37.6885, LON = 128.7525, BASE = 858.05, LIFT = 5, G = ground(LAT, LON, 215, BASE), root = painted(31), b = frame(root, 0, LIFT, 0), rnd = mulberry32(12);
-  const trail = [[48, 72], [8, 62], [-48, 34], [-108, -8], [-132, -78], [-104, -142], [-38, -164], [34, -152], [102, -124], [150, -66], [152, 6], [118, 62]];
-  const inside = (x, z) => { let c = false; for (let i = 0, j = trail.length - 1; i < trail.length; j = i++) { const [a, d] = trail[i], [e, f] = trail[j]; if (d > z !== f > z && x < (e - a) * (z - d) / (f - d) + a) c = !c; } return c; };
-  const base = hexToLinear('#738a48'), dry = hexToLinear('#969056'), deep = hexToLinear('#566f38');
-  // Pasture stays off the generic farm buildings to the north
-  drape(b, G, (x, z) => hypot(x, z) < 190, (x, z) => { const a = .5 + .5 * sin(x * .031 + 2 * sin(z * .023)), c = .5 + .5 * sin(z * .057 - x * .02), k = .9 + rnd() * .2; return base.map((v, i) => (v * (1 - .35 * a) + dry[i] * .35 * a) * (1 - .3 * c) * k + deep[i] * .3 * c * k); });
-  const loop = along(trail, 7, true); path3(b, G, loop, 2.4, '#b19b78');
-  const offset = d => along(trail, 3.3, true).map(p => [p[0] + cos(p[2]) * d, p[1] - sin(p[2]) * d, p[2]]);
-  const gate = p => hypot(p[0] - 52, p[1] - 78) < 10;
-  fence(b, G, offset(2.2).slice(0, -1), gate); fence(b, G, offset(-2.2).filter((p, i) => i < 42), gate);
-  fence(b, G, along([[-118, -52], [-50, -58], [20, -34], [80, 2], [128, 40]], 3.2));
-  hut(b, G, 96, -108, -2.5);
-  barn(b, G, 50.5, 115.4, -.735, 20, 13, 4.2, 3.2); barn(b, G, 68.4, 99.8, -.76, 19, 8, 3.6, 1.9, { hay: true, wall: '#a08058', roof: '#58645e' });
+  const LAT = 37.6885, LON = 128.7525, BASE = 858.05, LIFT = 5, G = ground(LAT, LON, 345, BASE), root = painted(31), b = frame(root, 0, LIFT, 0), rnd = mulberry32(12);
+  // Concrete walk round the pasture and the farm lanes, traced from the air
+  const loop = [[-11, 27], [-52, -19], [-87, -82], [-83, -135], [-86, -181], [-77, -222], [-58, -263], [-32, -281], [-7, -297], [20, -321], [44, -333], [76, -324], [98, -315], [118, -296], [134, -296], [160, -276], [178, -262], [202, -229], [239, -185], [200, -166], [164, -150], [120, -145], [104, -142], [85, -110], [49, -76], [14, -79], [-1, -66], [-18, -46], [-18, -16], [-11, 27]];
+  const lanes = [[[-11, 27], [10, 38], [33, 66], [38, 84], [27, 94], [19, 115], [21, 150], [28, 180], [33, 192]], [[-83, -134], [-60, -134], [-36, -133]], [[14, -79], [9, -105], [3, -138], [-20, -141]], [[-18, -46], [-26, -62], [-28, -72]]];
+  const poly = [...loop.slice(0, -1)], west = [[-60, -25], [-90, -82], [-86, -181], [-125, -165], [-140, -130], [-130, -110], [-175, -95], [-225, -75], [-205, -25], [-165, 30], [-130, 25], [-105, 10], [-96, 60], [-85, 88], [-52, 95], [-58, 20]];
+  const east = [[49, -76], [104, -140], [164, -148], [239, -183], [255, -130], [240, -60], [195, 60], [130, 45], [110, 20], [95, -60], [60, -40], [40, -15], [50, 45], [33, 62], [-6, 24], [-16, -45]], yard = [[20, 100], [60, 130], [68, 150], [26, 166]];
+  const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, d] = P[i], [e, f] = P[j]; if (d > z !== f > z && x < (e - a) * (z - d) / (f - d) + a) c = !c; } return c; };
+  const woods = [[-34, -200, 20, 46], [62, -250, 14, 34], [80, -228, 18, 14], [34, -183, 26, 32], [147, -166, 34, 13], [88, 5, 18, 46], [-32, -10, 13, 52]], wood = (x, z, k = 1) => woods.some(([a, c, r, q]) => ((x - a) / r) ** 2 + ((z - c) / q) ** 2 < k);
+  const base = hexToLinear('#6f8a44'), dry = hexToLinear('#969056'), deep = hexToLinear('#566f38');
+  drape(b, G, (x, z) => [poly, west, east, yard].some(P => inside(P, x, z)) && !wood(x, z, .8), (x, z) => { const a = .5 + .5 * sin(x * .031 + 2 * sin(z * .023)), c = .5 + .5 * sin(z * .057 - x * .02), k = .9 + rnd() * .2; return base.map((v, i) => (v * (1 - .35 * a) + dry[i] * .35 * a) * (1 - .3 * c) * k + deep[i] * .3 * c * k); });
+  const road = '#c9bfae', runs = along(loop, 9); path3(b, G, runs, 3.6, road); for (const l of lanes) path3(b, G, along(l, 8), 3.4, road, .45);
+  for (const [x, z, w, d] of [[-24, -120, 12, 26], [-1, -88, 12, 16]]) { const e = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([u, v]) => [x + u, G(x + u, z + v) + .4, z + v]); b.pushQuad(0, ...e, road); } // farm yard
+  const side = d => along(loop, 6).map(p => [p[0] + cos(p[2]) * d, p[1] - sin(p[2]) * d, p[2]]), gaps = [[-83, -134], [14, -79], [-18, -46], [-11, 27], [104, -142]], gate = p => gaps.some(([x, z]) => hypot(p[0] - x, p[1] - z) < 6.5);
+  const near = p => p[0] < -50 && p[1] < -80 && p[1] > -225 || p[0] > 45 && p[0] < 110 && p[1] > -150 && p[1] < -70;
+  fence(b, G, side(-2.4), gate); fence(b, G, side(2.4), p => gate(p) || !near(p));
+  hut(b, G, -89, -146, PI / 2);
+  // Lower barns and the upper farm yard
+  shed(b, G, 50.5, 115.4, -.735, 20, 13, 4.2, 3.2, { clear: true }); shed(b, G, 68.4, 99.8, -.76, 19, 9.6, 3.6, 1.9, { open: true, wall: '#a08058' }); shed(b, G, 55, 81, -.74, 11, 9, 3.2, 1.8, { roof: '#8d8a86' });
+  shed(b, G, -13, -81.5, .11, 28, 10.5, 3.6, 2.4, { open: true, clear: true }); shed(b, G, -10.6, -106.3, .1, 19.5, 13, 4, 2.8); shed(b, G, -12.8, -130, .1, 17, 10, 4, 2.4); shed(b, G, -35.8, -98, .1, 7.5, 21, 3.4, .3, { roof: '#cfc6b8', flat: true }); shed(b, G, 18.7, -69.5, .07, 12.5, 7.5, 3.2, 2, { roof: '#8b4f42' });
+  // Thickets left standing between the meadows
+  for (const [a, c, r, q] of woods) for (let i = 0, n = max(3, round(r * q / 210)); i < n; i++) { const t = i * 2.4, d = Math.sqrt((i + .5) / n) * .85, x = a + cos(t) * r * d, z = c + sin(t) * q * d, k = 3.4 + rnd() * 1.8, y = G(x, z); bar(b, [x, y - .5, z], [x, y + k, z], .3, '#5c4c3c'); ellipsoid(b, [x, y + k * 1.25, z], [k, k * .85, k], ['#3f5a2e', '#48652f', '#38502c'][i % 3], 6, 4); }
   // Flock in loose groups inside the fence
-  const herd = [[60, -78, 13, 16], [-20, -100, 11, 15], [-60, -16, 9, 14], [70, 34, 7, 10]];
-  for (const [cx, cz, n, r] of herd) for (let i = 0; i < n; i++) { const a = rnd() * 7, d = r * Math.sqrt(rnd()), x = cx + cos(a) * d * 1.5, z = cz + sin(a) * d; if (!inside(x, z)) continue;
+  const herd = [[125, -90, 11, 15], [70, -300, 7, 12], [-62, -200, 6, 11]];
+  for (const [cx, cz, n, r] of herd) for (let i = 0; i < n; i++) { const a = rnd() * 7, d = r * Math.sqrt(rnd()), x = cx + cos(a) * d * 1.3, z = cz + sin(a) * d; if (wood(x, z, 1.2)) continue;
     sheep(b, x, G(x, z) + .2, z, rnd() * 6.3, .92 + rnd() * .3, rnd() < .65, ['#d9cfb8', '#cfc3a8', '#e2dac7'][i % 3]); }
-  // Signpost and trough by the gate
-  const s = frame(b, 40, G(40, 84) + .2, 84, .5); block(s, 0, -.5, 0, .16, 2.9, .16, '#6d543a'); block(s, .1, 1.7, .1, 1.7, .32, .06, '#c7ab7b'); block(s, -.1, 1.25, .1, 1.5, .32, .06, '#b99b6a');
+  // Signpost at the lower fork
+  const s = frame(b, 27, G(27, 70) + .2, 70, .5); block(s, 0, -.5, 0, .16, 2.9, .16, '#6d543a'); block(s, .1, 1.7, .1, 1.7, .32, .06, '#c7ab7b'); block(s, -.1, 1.25, .1, 1.5, .32, .06, '#b99b6a');
+  if (process.argv.includes('--sites')) console.log(JSON.stringify(sites.map(q => ({ pts: q.pts.map(p => p.map(v => +v.toFixed(1))), h: +q.h.toFixed(1) }))));
   await save(root, 'ranch-pyeongchang-daegwallyeong');
 }

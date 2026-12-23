@@ -1,75 +1,72 @@
-// Gangwon provincial office, Chuncheon: the 1957 main building, its rear wings, the east annex and the forecourt.
-// +Z faces the forecourt. Lengths follow the mapped footprint, the elevation is estimated.
+// Gangwon provincial office, Chuncheon: the long white three-storey main building with projecting end blocks, a
+// raised centre and rear wings, the lower link and the ribbed east annex. +Z faces the forecourt.
 import { createKit, lerp } from './regional-landmarks/gangwon/chuncheon-kit.mjs';
 
-const K = createKit({ seed: 1957, emissive: [.76, .66, .46] });
-const STONE = '#c3bcae', PALE = '#d4cec1', BASE = '#908a80', DARK = '#4b4f50', PAVE = '#a7a197';
-const W = 41.5, F = .9, FH = 3.9, H = FH * 3, ZF = 7.2, ZB = -8;
-const wall = (a, c, o) => K.face(a, c, 0, w => {
-  K.masonry(w, F + 4.5, { base: -4.5, course: .9, len: 2.4, hex: BASE, relief: .06 });
-  K.windows(w, H, { base: F, rows: 3, hex: STONE, winW: .56, sill: .27, head: .16, depth: .34, frame: '#dfe0db', trim: PALE, lit: .26, ...o });
-  for (let r = 1; r < 3; r++) K.box(0, w, F + r * FH - .1, F + r * FH + .1, 0, .1, PALE, 'stb');
-  K.box(-.35, w + .35, F + H, F + H + .32, -.1, .55, PALE, 'stbew'); K.box(-.2, w + .2, F + H + .32, F + H + 1.15, -.3, .2, STONE, 'nstew');
-});
-// main bar, two halves either side of the raised entrance block
-const C = 8.6;
-wall([-W, ZF], [-C, ZF], { cols: 10 }); wall([C, ZF], [W, ZF], { cols: 10 });
-wall([-W, ZB], [-W, ZF], { cols: 4 }); wall([W, ZF], [W, ZB], { cols: 4 });
-wall([-20.7, ZB], [-33.7, ZB], { cols: 1, skip: () => true }); wall([28, ZB], [-20.7, ZB], { cols: 14, mull: 1, bar: false }); wall([-33.7, ZB], [-W, ZB], { cols: 2 });
-K.box(-W, W, F + H + .2, F + H + .36, ZB, ZF, '#8a8c88', 't');
-for (const [x0, x1, z0] of [[-33.7, -20.7, -29], [28, W, -26]]) {
-  wall([x0, z0], [x0, ZB], { cols: 5, bar: false }); wall([x1, ZB], [x1, z0], { cols: 5, bar: false }); wall([x1, z0], [x0, z0], { cols: 4, bar: false });
-  K.box(x0, x1, F + H + .2, F + H + .36, z0, ZB, '#85888a', 't');
+const K = createKit({ seed: 1957, emissive: [.8, .74, .56] });
+const W = '#e4e3dd', W2 = '#cfcfc9', BASE = '#9a968d', GL = '#38464d', GREEN = '#5f9d7a', FR = '#c8ccca', F = .9, FH = 4.1, T = 14.2, PIT = '#6b7f8a';
+
+/**
+ * White wall from a to c with rows of recessed windows. pier > 0 adds ribs between the window columns.
+ * Windows take the share ww of a bay and the band from sill to head of a storey.
+ */
+function wall(a, c, { y = F, cols, rows = 3, rh = FH, top = T, ww = .55, sill = .3, head = .22, e = .6, pier = 0, deep = 8, lit = .22, mull = 1, low = 0 }) {
+  K.face(a, c, 0, w => {
+    const L = w - 2 * e, cw = L / cols, d = -.24, X = i => e + i * cw;
+    K.q([0, y - deep, 0], [w, y - deep, 0], [w, y, 0], [0, y, 0], BASE); K.q([0, y - .16, .07], [w, y - .16, .07], [w, y, .07], [0, y, .07], W2);
+    for (let i = 0; i < low; i++) { const x = lerp(e, w - e, (i + .5) / low); K.q([x - .8, y - 2.6, .02], [x + .8, y - 2.6, .02], [x + .8, y - 1, .02], [x - .8, y - 1, .02], GL); }
+    for (let i = 0; i <= cols; i++) { const l = i ? X(i - 1) + cw * (1 + ww) / 2 : 0, r = i < cols ? X(i) + cw * (1 - ww) / 2 : w; K.q([l, y, 0], [r, y, 0], [r, top, 0], [l, top, 0], W); if (pier) K.box((l + r) / 2 - .2, (l + r) / 2 + .2, y - 1, top, 0, pier, W, 'sewt'); }
+    for (let i = 0; i < cols; i++) {
+      const l = X(i) + cw * (1 - ww) / 2, r = l + cw * ww;
+      for (let k = 0; k <= rows; k++) { const b = k ? y + (k - head) * rh : y, t = k < rows ? y + (k + sill) * rh : top; K.q([l, b, 0], [r, b, 0], [r, t, 0], [l, t, 0], W, .97); }
+      for (let k = 0; k < rows; k++) {
+        const b = y + (k + sill) * rh, t = y + (k + 1 - head) * rh, g = [[l, b, d], [r, b, d], [r, t, d], [l, t, d]];
+        if (K.rng() < lit) K.glow(...g, '#b3a582', .45 + K.rng() * .35); else K.q(...g, GL, .8 + K.rng() * .45);
+        K.q([l, b, d], [r, b, d], [r, b, .06], [l, b, .06], '#bfc2bf'); K.q([l, t, 0], [r, t, 0], [r, t, d], [l, t, d], W, .5); K.q([l, b, 0], [l, b, d], [l, t, d], [l, t, 0], W, .7); K.q([r, b, d], [r, b, 0], [r, t, 0], [r, t, d], W, .7);
+        for (let m = 1; m <= mull; m++) { const x = lerp(l, r, m / (mull + 1)); K.q([x - .04, b, d + .05], [x + .04, b, d + .05], [x + .04, t, d + .05], [x - .04, t, d + .05], FR); }
+      }
+    }
+  });
 }
-// entrance block with full-height piers
-const ZC = ZF + 1.5, TOP = F + H + 2.6;
-for (const s of [-1, 1]) { K.box(s > 0 ? C - .01 : -C, s > 0 ? C : -C + .01, -3, TOP, ZF - 3, ZC, STONE, 'ew'); K.box(s * (C - .9) - .9, s * (C - .9) + .9, -2, TOP, ZC - .3, ZC + .02, STONE, 's'); }
-K.face([-C + 1.8, ZC], [C - 1.8, ZC], 0, w => {
-  const n = 5, cw = w / n;
-  for (let i = 0; i < n; i++) {
-    const a = i * cw + .5, c = (i + 1) * cw - .5;
-    K.q([a, F, -.7], [c, F, -.7], [c, F + H + .3, -.7], [a, F + H + .3, -.7], DARK, .8);
-    K.q([a, F + H + .3, 0], [c, F + H + .3, 0], [c, F + H + .3, -.7], [a, F + H + .3, -.7], STONE, .5);
-    for (let r = 0; r < 3; r++) { const y0 = F + r * FH + (r ? 1.02 : .1), y1 = F + (r + 1) * FH - .35, m = (a + c) / 2; const g = [[a + .05, y0, -.64], [c - .05, y0, -.64], [c - .05, y1, -.64], [a + .05, y1, -.64]]; r === 0 || K.rng() < .5 ? K.glow(...g, '#c4a878', .6) : K.q(...g, '#33434d'); for (const x of [m, a + .05, c - .05]) K.box(x - .04, x + .04, y0, y1, -.64, -.55, '#dfe0db', 'sew'); K.box(a, c, y0 + (y1 - y0) * .66, y0 + (y1 - y0) * .66 + .07, -.64, -.56, '#dfe0db', 'stb'); if (r) K.box(a, c, y0 - 1, y0 - .02, -.66, -.42, PALE, 'st'); }
-  }
-  for (let i = 0; i <= n; i++) { const x = i * cw; K.box(x - .5, x + .5, F, F + H + .3, -.7, .12, PALE, 'sew'); K.box(x - .62, x + .62, F, F + .55, -.7, .22, BASE, 'sewt'); K.box(x - .62, x + .62, F + H - .1, F + H + .3, -.7, .22, PALE, 'sewb'); }
-  K.box(-1.8, w + 1.8, -2, F, -.7, .3, BASE, 'st');
-  K.box(-1.8, w + 1.8, F + H + .3, TOP, -.7, .05, STONE, 's'); K.box(-2.1, w + 2.1, TOP, TOP + .4, -.8, .6, PALE, 'nsewtb'); K.box(-2, w + 2, F + H + .3, F + H + .6, 0, .35, PALE, 'stbew');
-  K.sign('강원특별자치도청', w / 2, F + H + .92, 1.25, .1, '#2c3f55', { gap: .28 });
-});
-K.box(-C, C, TOP - .4, TOP - .3, ZF - 4.5, ZC, '#8a8c88', 't'); K.box(-C, C, F + H, TOP, ZF - 4.6, ZF - 4.5, STONE, 'n');
-// porch on square piers with a drive-under slab
-for (const x of [-6.2, -2.1, 2.1, 6.2]) { K.box(x - .42, x + .42, -2, 3.95, ZC + 4.4, ZC + 5.25, PALE, 'nsew'); K.box(x - .56, x + .56, -2, .75, ZC + 4.26, ZC + 5.4, BASE, 'nsewt'); K.box(x - .54, x + .54, 3.6, 3.95, ZC + 4.28, ZC + 5.38, PALE, 'nsewb'); }
-K.box(-7.4, 7.4, 3.95, 4.75, ZC + .1, ZC + 5.9, PALE, 'nsewtb'); K.box(-7.6, 7.6, 4.75, 4.95, ZC + .1, ZC + 6.1, '#dbd6ca', 'nsewtb');
-for (let i = 0; i < 4; i++) K.glow([-5.2 + i * 2.9, 3.93, ZC + 2.4], [-3.6 + i * 2.9, 3.93, ZC + 2.4], [-3.6 + i * 2.9, 3.93, ZC + 2.8], [-5.2 + i * 2.9, 3.93, ZC + 2.8], '#fff0cf');
-K.box(-7.4, 7.4, -3, F - .02, ZC, ZC + 2.3, PAVE, 'sewt'); K.steps(-6.9, 6.9, .05, F - .02, ZC + 2.3, ZC + 4.3, '#b4aea3', { n: 6, cheek: .5, skirt: 2 });
-// set-back rooftop storey and plant
-K.face([-19, 2.6], [19, 2.6], F + H, w => { K.windows(w, 3.3, { cols: 15, rows: 1, hex: '#b9b9b2', winW: .7, sill: .3, depth: .2, lit: .25 }); });
-for (const [a, c, n] of [[[19, 2.6], [19, -5], 3], [[19, -5], [-19, -5], 13], [[-19, -5], [-19, 2.6], 3]]) K.face(a, c, F + H, w => K.windows(w, 3.3, { cols: n, rows: 1, hex: '#b9b9b2', winW: .6, bar: false, depth: .2 }));
-K.box(-19.6, 19.6, F + H + 3.3, F + H + 3.65, -5.6, 3.2, '#a3a6a4', 'nsewtb');
-for (const [x, z, s] of [[-30, -2, 1.5], [-26, -1, 1.1], [27, -2, 1.6], [33, -15, 1.4], [-27, -18, 1.5]]) { K.box(x - s, x + s, F + H + .3, F + H + 1.7, z - 1, z + 1, '#9ba0a0', 'nsewt'); for (let i = 0; i < 4; i++) K.box(x - s + .1, x + s - .1, F + H + .5 + i * .28, F + H + .6 + i * .28, z + 1, z + 1.06, '#6d7374', 'st'); }
-K.cyl(-22, -3, F + H + .3, F + H + 9.2, .14, .05, 8, '#b6b9b8'); for (let i = 0; i < 4; i++) K.beam([-22.9, F + H + 5 + i, -3], [-21.1, F + H + 5 + i, -3], .05, .05, '#b6b9b8');
-// east annex, four storeys, joined by a glazed link
+const blank = (a, c, y, t, deep = 8) => K.face(a, c, 0, w => { K.q([0, y - deep, 0], [w, y - deep, 0], [w, y, 0], [0, y, 0], BASE); K.q([0, y, 0], [w, y, 0], [w, t, 0], [0, t, 0], W); });
+const roof = (x0, x1, z0, z1, y, edges = 'nsew', hex = GREEN) => { K.box(x0, x1, y - 1, y - .7, z0, z1, hex, 't'); const r = { s: [x0, x1, z1 - .3, z1, 'nt'], n: [x0, x1, z0, z0 + .3, 'st'], w: [x0, x0 + .3, z0, z1, 'et'], e: [x1 - .3, x1, z0, z1, 'wt'] }; for (const k of edges) K.box(r[k][0], r[k][1], y - .7, y + .02, r[k][2], r[k][3], W, r[k][4]); };
+const shed = (x0, x1, z0, z1, y, h, hex = '#b9c3c8') => { const m = (z0 + z1) / 2; K.box(x0, x1, y, y + .8, z0, z1, W2, 'nsew'); K.q([x0, y + .8, z1], [x1, y + .8, z1], [x1, y + h, m], [x0, y + h, m], hex); K.q([x1, y + .8, z0], [x0, y + .8, z0], [x0, y + h, m], [x1, y + h, m], hex, .85); for (const x of [x0, x1]) { K.t([x, y + .8, z0], [x, y + .8, z1], [x, y + h, m], W2); } };
+
+// front: ribbed end blocks, plain bars with small windows, the raised centre
+const Z1 = 10.2, Z2 = 7.4, Z3 = 12, ZB = -10.4, U = [-39, -25, 3.2, 15.4, 42, 57.2];
+for (const [a, c] of [[U[0], U[1]], [U[4], U[5]]]) wall([a, Z1], [c, Z1], { cols: 4, ww: .72, pier: .35, sill: .26, head: .24, mull: 2, low: a > 0 ? 4 : 0 });
+wall([U[1], Z2], [U[2], Z2], { cols: 6, ww: .36, sill: .34, head: .26 }); wall([U[3], Z2], [U[4], Z2], { cols: 6, ww: .36, sill: .34, head: .26 });
+blank([U[1], Z1], [U[1], Z2], F, T); blank([U[4], Z2], [U[4], Z1], F, T);
+const TT = 17.8; wall([U[2], Z3], [U[3], Z3], { cols: 5, rows: 2, y: 5, rh: 5.3, top: TT, ww: .62, sill: .18, head: .16, deep: 1, mull: 1, lit: .35 });
+blank([U[2], Z2 - .1], [U[2], Z3], F, TT); blank([U[3], Z3], [U[3], Z2 - .1], F, TT); blank([U[2], -3], [U[2], Z2 - .1], T - 1, TT, 0); blank([U[3], Z2 - .1], [U[3], -3], T - 1, TT, 0); blank([U[3], -3], [U[2], -3], T - 1, TT, 0); roof(U[2], U[3], -3, Z3, TT);
+K.sign('강원특별자치도청', 9.3, 16.4, .95, Z3 + .05, '#39546a', { weight: .11, gap: .18 });
+// ground floor of the centre: glazed doors under a deep porch with steps
+K.q([U[2], 0, Z3 - .05], [U[3], 0, Z3 - .05], [U[3], 4, Z3 - .05], [U[2], 4, Z3 - .05], W, .9);
+for (let i = 0; i < 8; i++) K.glow([4.4 + i * 1.23, 1, Z3], [5.5 + i * 1.23, 1, Z3], [5.5 + i * 1.23, 3.7, Z3], [4.4 + i * 1.23, 3.7, Z3], '#c4b48e', .5 + K.rng() * .2);
+K.box(2.8, 15.8, 4.3, 5.1, Z3, Z3 + 4.6, W, 'sewtb'); for (const x of [3.6, 7.4, 11.2, 15]) K.box(x - .35, x + .35, .85, 4.3, Z3 + 3.5, Z3 + 4.2, W2, 'nsew');
+K.box(2.8, 15.8, -3, .88, Z3, Z3 + 4.6, '#b3aea4', 'sewt'); K.steps(3.4, 15.2, 0, .88, Z3 + 4.6, Z3 + 6.4, '#b9b4aa', { n: 5, cheek: .4, skirt: 2.5 });
+
+// sides, back and rear wings
+wall([U[0], ZB], [U[0], Z1], { cols: 5, ww: .5 }); wall([U[5], Z1], [U[5], 2], { cols: 2, ww: .5 });
+wall([-9.8, ZB], [-20.6, ZB], { cols: 3 }); wall([38, ZB], [1.4, ZB], { cols: 10, ww: .5 });
+wall([-20.6, ZB], [-20.6, -24.4], { cols: 4 }); wall([-20.6, -24.4], [-40, -20], { cols: 5 }); wall([-40, -20], [U[0], ZB], { cols: 3 });
+wall([1.4, -14], [1.4, -31.6], { cols: 5, rows: 3, rh: 3.7, top: 12.6 }); wall([1.4, -31.6], [-11, -31], { cols: 3, rh: 3.7, top: 12.6 }); wall([-11, -31], [-9.8, -14], { cols: 5, rh: 3.7, top: 12.6 }); blank([-9.8, -14], [-9.8, ZB], F, 12.6); blank([1.4, ZB], [1.4, -14], F, 12.6);
+wall([38, -24], [38, ZB], { cols: 4 }); wall([47.4, -24], [38, -24], { cols: 3 }); wall([56.4, -25.2], [47.4, -25.2], { cols: 3, rh: 3.7, top: 12.6 }); wall([56.8, -7], [56.4, -25.2], { cols: 5, rh: 3.7, top: 12.6 }); blank([57.2, 2], [56.8, -7], F, 12.6);
+roof(U[0], U[5], ZB, Z2, T, 'ew'); K.box(U[0], U[1], T - 1, T - .7, Z2, Z1, GREEN, 't'); K.box(U[4], U[5], T - 1, T - .7, Z2, Z1, GREEN, 't'); for (const [a, c, z] of [[U[0], U[1], Z1], [U[1], U[2], Z2], [U[3], U[4], Z2], [U[4], U[5], Z1]]) K.box(a, c, T - .7, T + .02, z - .3, z, W, 'nt'); for (const [a, c] of [[-20.6, -9.8], [-9.8, 38]]) K.box(a, c, T - .7, T + .02, ZB, ZB + .3, W, 'st');
+K.prism([[-40, -20], [-20.6, -24.4], [-20.6, ZB], [U[0], ZB]], T - 1, T - .7, GREEN, { sides: false }); K.box(-20.9, -20.6, T - .7, T, -24.4, ZB, W, 'wt'); shed(-37, -23, -19, -12, T - .7, 2.4); K.box(-39, -34, T - .7, T + 1.6, -13, -9, W);
+roof(-10.6, 1.4, -31.2, ZB, 12.6); roof(38, 47.4, -24, ZB, T, 'nsw'); for (const x of [40, 43.4]) K.cyl(x, -20, T - .7, T + 1, 1.1, 1.1, 10, '#d5d8d6');
+K.in(51.9, 0, 0, 0, () => { const n = 6, r = 4.7; for (let i = 0; i < n; i++) { const a = i / n * Math.PI, b = (i + 1) / n * Math.PI, p = t => [Math.cos(t) * r, 12.2 + Math.sin(t) * 2.4]; const [x0, y0] = p(a), [x1, y1] = p(b); K.q([x0, y0, -7], [x0, y0, -25.3], [x1, y1, -25.3], [x1, y1, -7], '#aebdc6', .9 + (i % 2) * .12); K.t([0, 12.2, -25.3], [x1, y1, -25.3], [x0, y0, -25.3], W2); K.t([0, 12.2, -7], [x0, y0, -7], [x1, y1, -7], W2); } });
+shed(22, 37, -8.6, -2.2, T - .7, 2.2, '#aeb7ba'); K.box(43, 48, T - .7, T + 1.4, 0, 5, W2);
+
+// low link with a green deck, then the annex with full-height ribs and a planted roof
+wall([57.2, .1], [79.6, .1], { cols: 7, rows: 2, y: 1, rh: 3.7, top: 9.6, ww: .7, e: .3, low: 5 }); wall([79.6, -4.6], [57.2, -4.6], { cols: 7, rows: 2, y: 1, rh: 3.7, top: 9.6, ww: .7, e: .3 }); roof(57.2, 79.6, -4.6, .1, 9.6, 'ns');
 {
-  const A = 45.5, B = 83, z0 = -9, z1 = 4, h = 15.2, y = -.9, o = { rows: 4, base: y, hex: '#bcb8ae', trim: '#cfcbc0', winW: .8, sill: .34, head: .1, depth: .24, lit: .28, bar: false, frame: '#c9ccca' };
-  for (const [a, c, n] of [[[A, z1], [B, z1], 11], [[B, z1], [B, z0], 3], [[B, z0], [A, z0], 11], [[A, z0], [A, z1], 3]]) K.face(a, c, 0, w => { K.windows(w, h, { ...o, cols: n, mull: 2 }); K.masonry(w, 4.4, { base: y - 4.4, course: .9, len: 2.6, hex: BASE }); K.box(-.2, w + .2, y + h, y + h + .9, -.3, .22, '#c9c5ba', 'nstbew'); });
-  K.box(A, B, y + h, y + h + .2, z0, z1, '#85888a', 't'); K.box(A + 14, A + 20, y + h, y + h + 2.8, z0 + 2, z0 + 8, '#b0ada5', 'nsewt');
-  K.face([W, 1.5], [A, 1.5], 0, w => K.curtain(w, 11, { base: 0, cols: 3, rows: 6 })); K.face([A, -5], [W, -5], 0, w => K.curtain(w, 11, { base: 0, cols: 3, rows: 6 })); K.box(W, A, 11, 11.3, -5.2, 1.7, PALE, 'nstb'); K.box(W, A, -4, 0, -5, 1.5, BASE, 'ns');
-  K.box(A + 16, A + 22, 2.1, 2.4, z1, z1 + 2.6, PALE, 'nsewtb'); for (const x of [A + 16.3, A + 21.7]) K.cyl(x, z1 + 2.3, -5, 2.1, .13, .13, 8, '#9a9d9c', { cap: false }); K.box(A + 15.6, A + 22.4, -5.4, -.95, z1, z1 + 3, PAVE, 'sewt');
+  const y = -5.6, H = 10.2, o = { y, top: H, rh: 3.75, rows: 4 }, x0 = 79.6, x1 = 136, z0 = -11.2, z1 = 9.4;
+  wall([x0, z1], [x1, z1], { ...o, cols: 13, ww: .82, pier: .55, sill: .34, head: .2, e: .3, lit: .3 }); wall([x1, z1], [x1, z0], { ...o, cols: 5 }); wall([x1, z0], [x0, z0], { ...o, cols: 13, ww: .6 }); wall([x0, z0], [x0, z1], { ...o, cols: 5 });
+  roof(x0, x1, z0, z1, H, 'nsew', '#a08d78'); for (const [a, b, c, d] of [[81, -4, 90, 7], [93, -10, 104, -5], [92, 1, 103, 7]]) K.box(a, c, H - .7, H - .25, b, d, '#7a7a4c', 'nsewt'); for (const [x, z] of [[95, -3], [86, -7], [101, 3]]) K.cyl(x, z, H - .7, H + 1.3, .9, .3, 6, '#5a7442');
+  for (let i = 0; i < 5; i++) { const a = -10.8 + i * 2.2; K.q([107, H + 1.2, a + 2], [127, H + 1.2, a + 2], [127, H + 2, a], [107, H + 2, a], PIT, 1 + (i % 2) * .1); K.q([127, H + 1.1, a], [107, H + 1.1, a], [107, H + 2, a], [127, H + 2, a], '#8f979a'); } for (const x of [107.4, 126.6]) for (const z of [-10.4, 0]) K.box(x - .1, x + .1, H - .7, H + 1.6, z - .1, z + .1, FR, 'nsew'); for (let i = 0; i < 3; i++) K.box(110 + i * 4, 112.6 + i * 4, H - .7, H + 1, 3, 5.4, '#d4d7d5');
+  K.box(104.5, 116.5, -7, -1.4, z1, 17.2, W2, 'sew'); K.box(104.5, 116.5, -1.5, -1.4, z1, 17.2, GREEN, 't'); K.box(103.6, 117.4, -2.2, -1.5, z1, 18, W, 'sew'); for (let i = 0; i < 6; i++) K.glow([105.4 + i * 1.75, -6.6, 17.24], [107 + i * 1.75, -6.6, 17.24], [107 + i * 1.75, -2.8, 17.24], [105.4 + i * 1.75, -2.8, 17.24], '#bfc3ae', .42);
 }
-// forecourt: paved drive, round lawn, flag masts, hedges and a retained front edge with wide steps
-const G = .02, X0 = -36, X1 = 31, Z1 = 31;
-K.box(X0, X1, G - .3, G, ZF - .2, Z1, PAVE, 't');
-for (const [a, c] of [[[X0, Z1], [-6, Z1]], [[6, Z1], [X1, Z1]], [[X0, ZF], [X0, Z1]], [[X1, Z1], [X1, ZF]]]) K.face(a, c, G, w => { K.masonry(w, 4.6, { base: -4.6, course: .65, len: 1.7, hex: '#99938a' }); K.box(0, w, 0, .5, -.32, .1, '#b3ada2', 'nstew'); });
-K.steps(-6, 6, -3.4, G, Z1, Z1 + 6, '#b1ab9f', { n: 18, cheek: .5, skirt: 2.5 });
-for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) K.box(-5.9 + i * .99, -4.97 + i * .99, G, G + .02, 26.6 + j * 1.08, 27.6 + j * 1.08, '#b7b1a5', 't', .9 + K.rng() * .2);
-K.cyl(0, 21, G - .1, G + .32, 4.9, 4.9, 32, '#b3ada2', { cap: false }); K.cyl(0, 21, G + .1, G + .34, 4.65, 4.55, 32, '#5f7a42'); K.cyl(0, 21, G + .3, G + 1.1, 1.7, 1.4, 12, '#4c6a3a'); K.tree(0, G + .3, 21, 5.6, 1.7, { pine: true, hex: '#3f5f3b' });
-for (const s of [-1, 1]) {
-  const a = s > 0 ? 11 : -33, c = s > 0 ? 28.5 : -11;
-  K.box(a, c, G, G + .22, 14.5, 28.5, '#b3ada2', 'nsew'); K.box(a + .2, c - .2, G, G + .24, 14.7, 28.3, '#64804a', 't');
-  for (let x = a + 1; x < c - 1; x += 1.9) K.cyl(x, 27.4, G, G + 1.05, .85, .6, 7, K.rng() < .5 ? '#4f6d3b' : '#5a7943', { off: x });
-  for (const [f, z, h] of [[.18, 20, 7], [.52, 17.6, 6], [.84, 21, 7.6]]) K.tree(lerp(a, c, f), G, z, h, h * .27, { pine: h > 6.5, hex: h > 6.5 ? '#42613c' : '#587640' });
-  for (let i = 0; i < 3; i++) { const x = s * (13 + i * 1.7); K.cyl(x, 13, G, G + 9.2, .075, .04, 8, '#d3d6d6'); K.cyl(x, 13, G, G + .4, .3, .26, 8, PAVE); }
-  for (const z of [12.6, 25]) { K.cyl(s * 8.4, z, G, G + 4, .09, .06, 8, DARK, { cap: false }); K.box(s * 8.4 - .22, s * 8.4 + .22, G + 4.4, G + 4.5, z - .22, z + .22, DARK, 'nsewtb'); for (const [p, q] of [[[-.17, .17], [.17, .17]], [[.17, .17], [.17, -.17]], [[.17, -.17], [-.17, -.17]], [[-.17, -.17], [-.17, .17]]]) K.glow([s * 8.4 + p[0], G + 4, z + p[1]], [s * 8.4 + q[0], G + 4, z + q[1]], [s * 8.4 + q[0], G + 4.4, z + q[1]], [s * 8.4 + p[0], G + 4.4, z + p[1]], '#ffe9bf'); }
-}
+// planting beds along the front
+for (const [a, c] of [[-37, -26.5], [-24, 1.4], [17, 40.5], [43.5, 55]]) { const z = a < -30 || a > 42 ? Z1 : Z2; K.box(a, c, -4.5, .25, z + .6, z + 3.4, '#8d8576', 'sewt'); K.box(a + .3, c - .3, .25, .95, z + .9, z + 3.1, '#5d7646', 'nsewt'); }
+for (const [x, h] of [[-20, 6], [-9, 5.4], [23, 6.2], [35, 5.6]]) K.tree(x, .2, Z2 + 2, h, 1.5, { pine: true, hex: '#44603c' });
 await K.save('civic-gangwon-office');

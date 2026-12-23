@@ -78,6 +78,24 @@ k=mix(k,vec4(.1,.11,.12,1.),S(.91,.93,q));
 return mix(k,vec4(.09,.112,.144,1.),S(1.14,1.16,q));
 }
 /* /cladding colour */
+/* finish colour */
+// Granite slabs, small tile and sheet metal on ordinary shop buildings. The hue of the base colour picks the finish,
+// so the walls with windows, the roof edge and the reveals agree. Blank side walls stay plain render. Colours and shares are estimates. a: 0 tile, .5 stone, 1 metal.
+vec4 finishOf(vec3 c){
+float s=c.r+c.g+c.b,h=(c.r-c.b)/max(s,1e-4);
+vec4 k=vec4(.43,.45,.47,1.);
+k=mix(k,vec4(.15,.152,.155,.5),S(-.0406,-.0394,h));
+k=mix(k,vec4(.46,.455,.445,.5),S(-.0156,-.0144,h));
+k=mix(k,vec4(.6,.6,.575,0.),S(.0024,.0036,h));
+k=mix(k,vec4(.52,.505,.475,.5),S(.0474,.0486,h));
+k=mix(k,vec4(.58,.555,.495,0.),S(.0614,.0626,h));
+k=mix(k,vec4(.52,.475,.43,.5),S(.0734,.0746,h));
+k=mix(k,vec4(.5,.48,.45,.5),S(.0874,.0886,h));
+k=mix(k,vec4(.26,.165,.125,0.),S(.0994,.1006,h));
+k=mix(k,vec4(.47,.405,.32,0.),S(.1114,.1126,h));
+return vec4(k.rgb*clamp(.45+.3*s,.6,1.1),k.a);
+}
+/* /finish colour */
 /* brick tone */
 // Fired clay is brown-red, not signal red. The hue jitter each building already carries picks how brown,
 // dark and faded its batch is (estimated). Smooth, so the shaded sides of one building agree.
@@ -328,3 +346,48 @@ float l=mix(horizon,mix(tower,horizon,sky),aa);
 return mix(uSkyTint,tint,.54)*(.158+fr*.23)*l*(1.-.98*uNight);
 }
 /* /dayGlass */
+/* nightRoom */
+// A lit room behind a pane, for homes and small offices close to the camera. p: bay and storey fraction, s: view slope.
+// One flat ceiling panel (homes) or strip lights (offices), papered walls with a moulding, a wardrobe or shelf, an indoor unit, and the
+// curtain, blind or obscured glass of the daytime picture lit from behind. tv: only a screen is on. All of it is estimated.
+vec3 nightRoom(vec2 p,vec2 s,float a,float b,float work,float tv,float aa,vec4 cov){
+const float top=.95;
+float deep=.8+.5*a;
+float dc=s.y<0.?(top-p.y)/max(-s.y,.001):9.;
+float df=s.y>0.?p.y/max(s.y,.001):9.;
+float ds=(s.x>0.?p.x+.2:1.2-p.x)/max(abs(s.x),.001);
+float d=min(min(dc,df),min(ds,deep));
+vec3 h=vec3(p-s*d,d);
+vec3 l=mix(vec3(.36+.28*b,top-.03,.45*deep),vec3(b<.5?.05:.95,.34,.62*deep),tv);
+vec3 q=h-l;
+float glow=1.45/(1.+6.*dot(q,q));
+vec3 c;
+if(dc<=d){
+c=vec3(.30+.75*glow)*vec3(1.,.995,.98);
+vec2 m=abs(h.xz-l.xz)-vec2(.13,.12);
+if(work>.5)m=vec2(abs(fract(h.x*1.5+b)-.5)-.29,(abs(fract(d*2.4+.2)-.5)-.09)*.6);
+c+=vec3(2.1)*(1.-tv)*(1.-S(-aa,aa,max(m.x,m.y)));
+}else if(df<=d)c=vec3(.42,.33,.25)*glow;
+else{
+bool side=ds<=d;
+vec3 paper=a<.4?vec3(.86,.85,.81):a<.75?vec3(.80,.76,.68):vec3(.70,.74,.74);
+c=paper*(side?.78:1.)*(.12+.95*glow)*mix(.50,1.05,S(.2,.9,h.y));
+c*=1.-.36*(1.-work)*S(top-.05-aa,top-.05+aa,h.y);
+if(!side){
+vec2 u=vec2(abs(h.x-.12-.76*fract(b*5.3))-.15-.12*a,h.y-.50-.26*fract(b*9.1));
+float box=(1.-S(-aa,aa,max(u.x,u.y)))*step(.3,fract(a*3.7+b));
+float seam=1.-S(.004,.008+aa,abs(fract(h.x*3.7+b)-.5)*.27);
+vec3 wood=work>.5?vec3(.50,.52,.53):fract(b*3.3)<.5?vec3(.40,.27,.17):vec3(.78,.76,.71);
+c=mix(c,wood*(.10+.72*glow)*(1.-.35*seam),box);
+// a wall unit of the air conditioner with its shadow
+vec2 w=vec2(abs(h.x-.28-.44*b)-.11,h.y-.76);
+float unit=(1.-S(-aa,aa,w.x))*(1.-box)*step(.35,fract(a*5.9+b*2.));
+c*=1.-.26*unit*(1.-S(-aa,aa,abs(w.y+.062)-.02));
+c=mix(c,vec3(.90,.91,.90)*(.16+1.05*glow),unit*(1.-S(-aa,aa,abs(w.y)-.045)));
+}
+}
+vec3 k=vec3(p,.02)-l;
+float back=.10+1.75/(1.+8.*dot(k,k));
+return mix(c,cov.rgb*back*mix(.62,1.08,S(.2,.68,p.y)),cov.a*.95);
+}
+/* /nightRoom */

@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    128.6085368,
-    38.1735248
+    128.60705,
+    38.173731
   ],
-  "notes": "Original model by scripts/blender/gen_hero_fport_sokcho_daepo.py. Four market buildings, live-fish tanks and the harbour setting follow https://www.newsis.com/view/NISX20250922_0003338079 . The model stands on the open quay plaza of the regional map, about 120 m south-west of the earlier placement. Hall size, roof shape, awnings, stall layout, hall names and quay furniture are estimated. Terrain heights are Terrarium z14 samples. Dimensions not named here, colours and details are estimates (est, approxFacade, approxDims). No photograph, texture, logo or typeface is embedded; sign letters are original block strokes."
+  "notes": "Original model by scripts/blender/gen_hero_fport_sokcho_daepo.py. The ring of curved market blocks round the inner basin, the tent links and the harbour footbridge with its raking mast were compared with https://tong.visitkorea.or.kr/cms/resource/56/4066656_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the pivot is the middle of the basin. Stall fronts, hall heights and boats are estimated. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
 }

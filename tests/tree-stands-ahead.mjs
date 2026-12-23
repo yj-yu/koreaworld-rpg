@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
+import { createTilePresentation, attachTrees } from '../src/tile-presentation.js';
+import { treeInstances, treePacker, prepareStands } from '../src/tree-shadows.js';
+import { midTreeGeometry } from '../src/tree-distance.js';
+
+// A staged tile partitions its trees while it waits, so the pass that reveals
+// it only packs them. The packed matrices must not depend on who partitioned.
+const camera = new PerspectiveCamera(60, 1, 1, 4000);
+camera.position.set(250, 300, 900);
+camera.lookAt(250, 0, 250);
+camera.updateMatrixWorld();
+camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+
+let seed = 7;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const trees = n => {
+  const a = new Float32Array(n * 16);
+  for (let i = 0; i < n; i++) {
+    const o = i * 16, s = 6 + rnd() * 8;
+    a[o] = a[o + 10] = s * .5; a[o + 5] = s; a[o + 15] = 1;
+    a[o + 12] = rnd() * 500; a[o + 13] = rnd() * 20; a[o + 14] = rnd() * 500;
+  }
+  return a;
+};
+const material = new MeshBasicMaterial();
+const world = prepared => {
+  const pools = new Map();
+  for (const slot of ['farC', 'farZ', 'pineC']) {
+    const im = treeInstances(midTreeGeometry(), material, 4096);
+    im.treeSlot = slot;
+    pools.set(slot, { im, hs: new Set(), d: 1 });
+  }
+  seed = 7;
+  const lod = { pine: true, reach: 130 };
+  const hs = [
+    { p: pools.get('farC'), a: trees(900), b: [250, 0, 250, 400], on: false },
+    { p: pools.get('farZ'), a: trees(40), b: [250, 0, 250, 400], on: false },
+    { p: pools.get('pineC'), a: trees(700), b: [250, 0, 250, 400], on: false, lod },
+  ];
+  hs.push({ p: pools.get('farC'), a: hs[2].a, b: hs[2].b, on: false, lod });
+  if (prepared) hs.forEach(prepareStands);
+  hs.forEach(attachTrees);
+  treePacker(pools)(camera, false);
+  return { pools, hs };
+};
+const lazy = world(false), ahead = world(true);
+let drawn = 0;
+for (const [slot, p] of lazy.pools) {
+  const q = ahead.pools.get(slot);
+  assert.equal(q.im.count, p.im.count, slot);
+  drawn += p.im.count;
+  assert.deepEqual(q.im.instanceMatrix.array.subarray(0, p.im.count * 16), p.im.instanceMatrix.array.subarray(0, p.im.count * 16), slot);
+}
+assert.ok(drawn > 900, 'the camera must see the trees: ' + drawn);
+// Preparing twice, or after the packer, keeps the same partition.
+for (const h of ahead.hs) { const cells = h.lod ? h.lod.cells : h.cells; prepareStands(h); assert.equal(h.lod ? h.lod.cells : h.cells, cells); }
+for (const h of lazy.hs) assert.ok(h.lod ? h.lod.cells : h.cells, 'the packer still partitions an unprepared patch');
+
+// The waiting tile hands its tree patches over, a few a frame, and a tile that
+// was shown or dropped in the meantime is skipped.
+{
+  const stage = [];
+  const pool = { stage: (ranges, tx, tz, size, reveal) => stage.push(reveal) };
+  const view = createTilePresentation(new Scene(), pool, () => {}, () => {}, () => {});
+  const far = () => { const im = treeInstances(midTreeGeometry(), material, 64); im.treeSlot = 'farZ'; return { im, hs: new Set(), d: 0 }; };
+  const tile = n => {
+    const group = new Scene(), p = far();
+    group.userData.shell = [{ q: [1] }, ...Array.from({ length: n }, () => ({ p, a: trees(30), b: [0, 0, 0, 1e9], on: false }))];
+    return { group, tx: 0, tz: 0 };
+  };
+  const a = tile(3), b = tile(2);
+  view.replace(a, null, 500);
+  view.replace(b, null, 500);
+  const done = e => e.group.userData.shell.filter(h => h.cells).length;
+  let t = 0;
+  view.prepare(1, () => t += 2); // out of time after the first patch
+  assert.equal(done(a) + done(b), 1);
+  stage[0](); // tile a is revealed before its turn
+  view.prepare(1e9, () => 0);
+  assert.equal(done(b), 2);
+  assert.equal(done(a), 0, 'a shown tile is left to the packer');
+  view.prepare(1e9, () => 0); // nothing left
+}
+console.log('PASS tree-stands-ahead');

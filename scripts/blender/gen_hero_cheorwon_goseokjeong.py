@@ -1,5 +1,5 @@
 """Goseokjeong, Cheorwon: the lone granite rock in the Hantan gorge and the
-two storey pavilion on the bank above it.
+pavilion on the north bank that looks at it.
 
 python3 scripts/blender/gen_hero_cheorwon_goseokjeong.py
 y = 0 is the water surface. +X is east and +Z is south.
@@ -10,14 +10,29 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_cheorwon_labor_party_hq import Sculpt, mix, noise, tone  # noqa: E402
-from gen_hero_jecheon_cheongpung_hanbyeongnu import PALETTE, box, bracket, mesh, parts, post  # noqa: E402
-from gen_hero_namwon_gwanghallu import roof  # noqa: E402
+from gen_hero_jecheon_cheongpung_hanbyeongnu import PALETTE, box, mesh, parts, post  # noqa: E402
+import gen_hero_namwon_gwanghallu as kit  # noqa: E402
 
 ID = 'cheorwon-goseokjeong'
 m = Sculpt(ID, 77)
 PALETTE.update(wood=(.27, .066, .042), jade=(.05, .24, .17), tile=(.085, .092, .10), ridge=(.15, .155, .16),
                stone=(.44, .41, .36), lime=(.70, .65, .55), deck=(.24, .13, .075), trim=(.19, .37, .30),
                ochre=(.58, .30, .10), base=(.10, .09, .075), block=(.24, .22, .18))
+
+
+# The shared tiled roof with wider courses and only the ridge tubes: this one is seen from the gorge.
+_tube, _slope = kit.tube, kit.tiled_slope
+kit.tube = lambda group, color, line, r, n=5: _tube(group, color, line[::2] if len(line) > 4 and len(line) % 2 else line, r, 5) if color == 'ridge' else None
+kit.tiled_slope = lambda group, surface, width, double: _slope(group, surface, width, False, 1.0)
+roof = kit.roof
+
+
+def bracket(group, x, y, z, side, axis, tiers):
+    for k in range(tiers):
+        reach = .5 + .34 * k
+        size = (.16, reach, .13) if axis else (reach, .16, .13)
+        shift = side * (.1 + .12 * k)
+        box(group, 'jade' if k % 2 else 'ochre', (x, y + shift, z + .07 + .16 * k) if axis else (x + shift, y, z + .07 + .16 * k), size)
 
 
 def crag(cx, cz, height, rx, rz, seed, turn=0, sides=40, rows=20, taper=.45, base=-3, cleft=None):
@@ -31,7 +46,7 @@ def crag(cx, cz, height, rx, rz, seed, turn=0, sides=40, rows=20, taper=.45, bas
 
     def radius(a, t):
         joint = abs(((a * 3.5 / pi + noise(t * 2.2, seed) * .5) % 1) - .5) * 2
-        r = 1 - taper * t ** 4 - .10 * t + .10 * (1 - t)
+        r = 1 - taper * t ** 4 - .06 * t + .06 * (1 - t)
         r *= 1 + .62 * (noise(cos(a) * 1.5 + seed, t * 2.3, sin(a) * 1.5) - .5)
         r *= 1 + .24 * (noise(cos(a) * 4.5 + seed, t * 6.5, sin(a) * 4.5) - .5)
         r -= .15 * max(0, joint - .72) / .28 * (1 - .4 * t)
@@ -76,46 +91,65 @@ def crag(cx, cz, height, rx, rz, seed, turn=0, sides=40, rows=20, taper=.45, bas
     return top
 
 
+def slab(points, height, thick, color):
+    """A smooth sloping granite slab: outline, height of each corner, broken edge."""
+    top = [(x, h + height, z) for x, h, z in points]
+    cx, cy, cz = (sum(p[i] for p in top) / len(top) for i in range(3))
+    mid = (cx, cy + .35, cz)
+    for i, p in enumerate(top):
+        q = top[(i + 1) % len(top)]
+        e, f = [(cx + (v[0] - cx) * .82, v[1] + .3, cz + (v[2] - cz) * .82) for v in (p, q)]
+        shade = lambda v: tone(color, .8 + .4 * noise(v[0] * .5, v[2] * .5, 7))
+        m.face([f, e, mid], [shade(f), shade(e), shade(mid)], smooth=True)
+        m.face([q, p, e, f], [tone(color, .72), tone(color, .72), shade(e), shade(f)], smooth=True)
+        lo = [(v[0] + (v[0] - cx) * .06, v[1] - thick, v[2] + (v[2] - cz) * .06) for v in (p, q)]
+        m.face([lo[1], lo[0], p, q], ['4a4843', '4a4843', tone(color, .62), tone(color, .62)])
+
+
 def rocks():
-    top = crag(18, 19, 11.6, 6.4, 5.2, 5, .3, 42, 17, cleft=pi + .55)
-    side = crag(25.6, 22.7, 7.6, 5.0, 4.4, 19, -.2, 32, 12, .5)
-    crag(11.2, 24.0, 4.4, 4.4, 3.6, 31, .5, 28, 9, .5)
-    crag(19, 27.2, 2.6, 5.8, 3.4, 44, .1, 26, 7, .45)
-    m.pine(top[0] - 1.4, top[1] - .5, top[2] + .3, 6.2, (-.12, .06), 1.15, 8)
-    m.pine(top[0] + 1.6, top[1] - .8, top[2] - .8, 4.8, (.2, -.05), 1.15, 7)
-    m.pine(side[0] + .3, side[1] - .4, side[2], 4.9, (.16, .1), 1.1, 7)
-    for i in range(16):
+    # The tall jointed column stands on the river side, a lower shelf leans on its west.
+    top = crag(-29, 40, 17.5, 8.2, 13.5, 5, 0, 32, 13, taper=.12, cleft=pi + .85)
+    side = crag(-39.5, 41, 12, 6.4, 11, 19, .15, 22, 8, .4, base=1)
+    crag(-33, 57, 8.5, 8, 6.5, 31, .3, 18, 5, .5, base=0)
+    # Smooth slabs falling towards the shore north west of the column.
+    slab([(-37, 1.6, 17), (-29, 0, 19), (-24, 2.4, 27), (-31, 4, 31), (-39, 4.2, 29), (-43, 3, 23)], 6.3, 7, '918c82')
+    slab([(-52, 1.8, 26), (-43.5, 2.8, 24), (-38, 4.4, 31), (-42, 4.2, 40), (-50, 2.8, 38), (-55, 1.2, 32)], 6.4, 7, '9a958a')
+    slab([(-57, .4, 38), (-49, 2, 38), (-45, 2, 47), (-51, 1, 52), (-58, 0, 47)], 6.6, 6, '87837a')
+    for x, z, h in ((-3, -6, 7), (2.5, -7.5, 6), (3.5, 2, 6.6), (-3.4, 6, 6), (0, 11, 5.4)):
+        m.pine(top[0] + x, top[1] - 1.1, top[2] + z, h, (.12 if x > 0 else -.16, .05), 1.35, 5)
+    m.pine(side[0], side[1] - .4, side[2] + 1, 5.2, (.16, .1), 1.2, 5)
+    m.pine(-34, 8, 57, 4.6, (.1, .1), 1.2, 5)
+    for i in range(10):
         a = i * 2.399
-        r = 1.2 + .22 * i
-        x, z = top[0] + r * cos(a) * .9, top[2] + r * sin(a) * .7
-        m.rock((x, 9.9 - .16 * i + (.6 if i % 3 else 0), z), (1.7, .95, 1.5), '4c5c34', 6, 2)
-    for i in range(46):
-        a, r = m.rng.random() * tau, m.rng.uniform(9, 27)
-        x, z = 18 + r * cos(a) * 1.05, 20 + r * sin(a) * .95
-        s = .7 + 2.4 * m.rng.random() ** 2.2
-        m.rock((x, -.7 + max(0, (4 - z) * .12) + max(0, (0 - x) * .12), z), (s * 1.4, s * .95, s),
-               m.rng.choice(['9a9386', '847e74', '6d6961', 'aaa08f', '545149']), 6, 2)
+        r = (i / 10) ** .5
+        m.rock((top[0] + 7 * r * cos(a), top[1] - .9, top[2] + 11 * r * sin(a)), (2, .9, 1.9),
+               m.rng.choice(['5a5f38', '6d6240', '4c5c34']), 6, 2)
+    for i in range(20):
+        a, r = m.rng.random() * 3.6 + 2.6, m.rng.uniform(14, 25)
+        x, z = -34 + r * cos(a), 38 + r * sin(a)
+        s = .6 + 1.7 * m.rng.random() ** 2.2
+        ground = 128 - 128 + max(0, (-20 - x) * .19) + max(0, (30 - z) * .16)
+        m.rock((x, ground - .2, z), (s * 1.4, s * .95, s), m.rng.choice(['9a9386', '847e74', '6d6961', '45433f', '3f3e3b']), 6, 2)
 
 
 def water():
     """River in the bend. The surrounding ground closes the outline."""
     def paint(x, y, z):
-        d = ((x - 18) ** 2 / 1.5 + (z - 22) ** 2) ** .5
+        d = ((x + 29) ** 2 / 2 + (z - 40) ** 2 / 4) ** .5
         c = mix('2f4a47', '223638', noise(x * .16, z * .22, 3))
         c = mix(c, '6d8c80', max(0, noise(x * .7, z * 1.6, 5) - .62) * 1.5)
-        return mix(c, '9fb0a4', max(0, 1 - abs(d - 8.6) / 1.4) * .5 * noise(x, z))
-    m.ground([-14 + 4 * i for i in range(17)], [-9 + 4 * i for i in range(18)],
+        return mix(c, '9fb0a4', max(0, 1 - abs(d - 7.4) / 1.2) * .5 * noise(x, z))
+    m.ground([-24 + 5 * i for i in range(13)], [0 + 5 * i for i in range(14)],
              lambda x, z: .02 * noise(x * .8, z * .8), paint)
 
 
-PLACE, FACE, BASE = (-29.4, -19.3), 1.40, 21.2
-STEPS = [16.7, 15.6, 14.5, 13.3, 11.9, 10.5, 9, 7.6, 6.1, 4.7, 3.4, 2.1, 0.9]
+PLACE, FACE, BASE = (.4, -1.6), -1.235, 7.0
 
 
 def pavilion():
     # Three by two bays on concrete columns, balustraded upper floor.
     xs, ys = (-3.75, -1.3, 1.3, 3.75), (-2.1, 0, 2.1)
-    box(ID, 'base', (0, 0, -3.4), (10.3, 7.1, 6.8))
+    box(ID, 'base', (0, 0, -3.8), (10.3, 7.1, 7.6))
     # Coursed facing on the four sides of the plinth, one quad for each block.
     for k in range(9):
         for side in range(4):
@@ -134,16 +168,16 @@ def pavilion():
     box(ID, 'stone', (0, 0, .09), (9.6, 6.2, .22), .05)
     for x in xs:
         for y in ys:
-            post(ID, 'stone', x, y, [(.15, .33, .33), (.42, .27, .27)], 8)
-            post(ID, 'wood', x, y, [(.40, .19, .19), (2.55, .18, .18)], 10)
+            post(ID, 'stone', x, y, [(.15, .33, .33), (.42, .27, .27)], 6)
+            post(ID, 'wood', x, y, [(.40, .19, .19), (2.55, .18, .18)], 7)
             if y:
-                post(ID, 'wood', x, y, [(2.8, .165, .165), (5.35, .15, .15)], 10)
+                post(ID, 'wood', x, y, [(2.8, .165, .165), (5.35, .15, .15)], 7)
                 bracket(ID, x, y, 5.42, -1 if y < 0 else 1, 1, 2)
             elif abs(x) > 3:
-                post(ID, 'wood', x, y, [(2.8, .165, .165), (5.35, .15, .15)], 10)
+                post(ID, 'wood', x, y, [(2.8, .165, .165), (5.35, .15, .15)], 7)
                 bracket(ID, x, y, 5.42, -1 if x < 0 else 1, 0, 2)
-    for i in range(18):
-        box(ID, 'deck', (-4.25 + .5 * i, 0, 2.78), (.485, 5.5, .07), .14)
+    for i in range(10):
+        box(ID, 'deck', (-4.05 + .9 * i, 0, 2.78), (.885, 5.5, .07), .14)
     for s in (-1, 1):
         box(ID, 'wood', (0, s * 2.1, 2.58), (8.7, .26, .3))
         box(ID, 'wood', (s * 3.75, 0, 2.58), (.26, 5.1, .3))
@@ -162,15 +196,13 @@ def pavilion():
             box(ID, 'jade' if i % 2 else 'wood', (i * .72, s * 2.66, 3.25), (.08, .07, .9))
         for i in range(-3, 4):
             box(ID, 'jade' if i % 2 else 'wood', (s * 4.42, i * .78, 3.25), (.07, .08, .9))
-        for x in xs:
+        for x in ():
             for color, r, d in (('jade', .13, 2.74), ('ochre', .07, 2.755)):
                 ring = [(x + r * cos(i * pi / 4), s * d, 5.78 + r * sin(i * pi / 4)) for i in range(8)]
                 from_mesh(color, ring, s)
         box(ID, 'lime', (s * 2.9, 0, 6.9), (.05, 2.0, .7))
     box(ID, 'plaque', (0, -2.84, 5.62), (1.7, .08, .56))
     box(ID, 'lime', (0, -2.89, 5.62), (1.54, .02, .42))
-    for i in range(13):
-        box(ID, 'stone', (-5.35 - .31 * i, 0, -.35 - .23 * i), (.33, 2.6, .7), .07)
     # Steps between the floors at the rear.
     for i in range(11):
         box(ID, 'deck', (-2.6 + .30 * i, 1.05, .38 + .22 * i), (.32, 1.2, .1))
@@ -197,7 +229,7 @@ def soffit():
         half, deep = ((5.5, 3.9) if side % 2 == 0 else (3.9, 5.5))
         inner, back = ((3.5, 1.9) if side % 2 == 0 else (1.9, 3.5))
         c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][side]
-        n = 22 if half > 4 else 16
+        n = 10 if half > 4 else 8
         for i in range(n):
             a, b = -1 + 2 * i / n, -1 + 2 * (i + 1) / n
             lift = lambda u: 5.93 + .47 * u ** 8
@@ -212,28 +244,21 @@ def from_mesh(color, ring, s):
 
 
 def path():
-    # Stone stair following the bank from the pavilion to the gravel shore.
-    n = len(STEPS) - 1
-    a, b = (-30, -9.5), (4, 10)
+    # Stone stair from the north end of the terrace up to the bank path, with a timber fence.
+    a, b, n = (-1.35, -6.5, 6.7), (-6.4, -21.5, 13.2), 28
     yaw = atan2(b[0] - a[0], b[1] - a[1])
-    for i in range(50):
-        t = i / 49
-        k = min(n - 1, int(t * n))
-        y = STEPS[k] + (STEPS[k + 1] - STEPS[k]) * (t * n - k) + .35
-        x, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-        m.box((x, y - .5, z), (2.3, 1.1, .78), m.rng.choice(['9b9486', '8b857a', 'a8a091']), yaw, vary=.08, bottom=False)
-        if i % 5 == 0:
-            for s in (-1, 1):
-                px, pz = x + s * 1.2 * cos(yaw), z - s * 1.2 * sin(yaw)
-                m.beam((px, y - .3, pz), (px, y + 1.0, pz), .1, .1, '6c5540')
-                if i < 45:
-                    v = (i + 5) / 49
-                    j = min(n - 1, int(v * n))
-                    yy = STEPS[j] + (STEPS[j + 1] - STEPS[j]) * (v * n - j) + .35
-                    qx = a[0] + (b[0] - a[0]) * v + s * 1.2 * cos(yaw)
-                    qz = a[1] + (b[1] - a[1]) * v - s * 1.2 * sin(yaw)
-                    for h in (.5, .95):
-                        m.beam((px, y + h, pz), (qx, yy + h, qz), .07, .07, '7c6349')
+    at = lambda t, s: (a[0] + (b[0] - a[0]) * t + s * 1.15 * cos(yaw), a[2] + (b[2] - a[2]) * t, a[1] + (b[1] - a[1]) * t - s * 1.15 * sin(yaw))
+    for i in range(n):
+        x, y, z = at((i + .5) / n, 0)
+        m.box((x, y - .45, z), (2.2, .9, .6), m.rng.choice(['9b9486', '8b857a', 'a8a091']), yaw, vary=.08, bottom=False)
+    for s in (-1, 1):
+        for i in range(7):
+            x, y, z = at(i / 6, s)
+            m.beam((x, y - .3, z), (x, y + 1.05, z), .1, .1, '6c5540')
+            if i:
+                u, v, w = at((i - 1) / 6, s)
+                for h in (.5, .95):
+                    m.beam((u, v + h, w), (x, y + h, z), .07, .07, '7c6349')
 
 
 rocks()

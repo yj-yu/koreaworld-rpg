@@ -10,7 +10,7 @@
 //   up to 9 more within NEAR. Nothing here is solid: the wall behind it already is.
 import { boxPool } from './box-pool.js';
 import { hash, isBldg, pip } from './alley-life.js';
-import { isWall } from './house-walls.js';
+import { wallRuns, wallStyle } from './house-walls.js';
 import { FACE, FRAME, wallClass } from './facade-relief.js';
 
 const FAR = 75, FAR_LOW = 50, NEAR = 24, END = 1.1, MAX = 2600;
@@ -74,16 +74,16 @@ export function wallGate(run) {
 }
 
 // Boxes [x along, y up, z out, sx, sy, sz, colour, tilt about x, near only] of a gate of clear width w with k leaves.
-//   d: how far the middle of the leaf stands from the wall plane, room: free wall beside the frame, garden: colour of the wall it stands in
-export function gateBoxes(w, k, seed, room = 0, garden = null) {
+//   room: free wall beside the frame, garden: colour of the wall it stands in, smooth: that wall is rendered, so its piers show no bricks
+export function gateBoxes(w, k, seed, room = 0, garden = null, smooth = 0) {
   const B = [], h = 1.98, r = q => hash(seed, 70 + q), paint = PAINT[Math.min(PAINT.length - 1, Math.floor(r(0) * PAINT.length))];
   const put = (x, y, z, sx, sy, sz, c, tilt = 0, near = 0) => B.push([x, y, z, sx, sy, sz, c, tilt, near]);
   // leaf thickness selects the pattern in box-surface.js: .052 and .302 ribs, .056 and .306 pressed panels
   const deep = garden ? .3 : .05, thick = deep + (r(1) < .55 ? .002 : .006), z = garden ? 0 : .032, face = z + thick / 2;
   const trim = paint.map(v => v * .72), lw = w / k - .012;
   for (let i = 0; i < k; i++) put((i - (k - 1) / 2) * w / k, .07 + h / 2, z, lw, h, thick, paint);
-  const pw = garden ? .31 : .07, fw = w + pw * 2;
-  for (const e of [-1, 1]) put(e * (w + pw) / 2, garden ? .95 : h / 2 + .03, garden ? 0 : .045, pw, garden ? 2.5 : h + .16, garden ? .31 : .09, garden || trim);
+  const pw = garden ? smooth ? .3 : .31 : .07, fw = w + pw * 2;
+  for (const e of [-1, 1]) put(e * (w + pw) / 2, garden ? .95 : h / 2 + .03, garden ? 0 : .045, pw, garden ? 2.5 : h + .16, garden ? pw : .09, garden || trim);
   if (!garden) put(0, h + .11, .045, w, .07, .09, trim);
   put(0, -.06, garden ? .02 : .12, w + .1, .24, garden ? .5 : .26, CONCRETE); // step, mostly in the ground
   const top = garden ? 2.2 : h + .16, roof = r(2), eave = garden || room > .32 ? .3 : .1, out = garden ? .34 : .42 + r(3) * .16;
@@ -124,6 +124,37 @@ export function gateBoxes(w, k, seed, room = 0, garden = null) {
   return B;
 }
 
+// The walls of tile tx, tz: faceAt(x, z) gives the lowest wall face of the edge with this middle as [F, offset] or null (F: facade-relief.js),
+//   free(x, z) is true outside every building.
+export function* wallReader(F, coll, tx, tz) {
+  const grid = new Map(), faces = new Map();
+  for (let o = 0; o < F.length; o += FACE) {
+    if (o % (FACE * 2000) === 0) yield;
+    const x = Math.round((F[o] + F[o + 2]) * 2), z = Math.round((F[o + 1] + F[o + 3]) * 2), k = x * 8209 + z, old = faces.get(k);
+    if (old === undefined || F[o + 4] < F[old + 4]) faces.set(k, o); // the lowest face of an edge
+  }
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    for (const q of coll.byChunk.get(tx + a + ',' + (tz + b)) || []) {
+      if (!isBldg(q)) continue;
+      for (let x = Math.floor(q.x0 / 20); x <= Math.floor(q.x1 / 20); x++) for (let z = Math.floor(q.z0 / 20); z <= Math.floor(q.z1 / 20); z++) {
+        const k = x * 4099 + z, c = grid.get(k);
+        if (c) c.push(q); else grid.set(k, [q]);
+      }
+    }
+    yield;
+  }
+  const faceAt = (x, z) => {
+    const X = Math.round(x * 4), Z = Math.round(z * 4);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const q = faces.get((X + a) * 8209 + Z + b);
+      if (q !== undefined && Math.hypot((F[q] + F[q + 2]) / 2 - x, (F[q + 1] + F[q + 3]) / 2 - z) < .2) return [F, q];
+    }
+    return null;
+  };
+  const at = (x, z) => grid.get(Math.floor(x / 20) * 4099 + Math.floor(z / 20)) || [];
+  return { faceAt, free: (x, z) => !at(x, z).some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && pip(x, z, q.pts)) };
+}
+
 export function createHouseGates({ THREE }, scene, relief) {
   const G = () => globalThis.__game, tiles = new Map(), PM = new Float32Array(MAX * 16), PC = new Float32Array(MAX * 3);
   const M = new THREE.Matrix4(), T = new THREE.Matrix4(), S = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -132,32 +163,7 @@ export function createHouseGates({ THREE }, scene, relief) {
   let pool = null, dead = false, raf = 0, key = '', walls = null, inWalls = [];
 
   function* compute(tx, tz, F, own) {
-    const g = G(), coll = g.streamer.collider, H = g.heightAt, grid = new Map(), faces = new Map(), out = [];
-    for (let o = 0; o < F.length; o += FACE) {
-      if (o % (FACE * 2000) === 0) yield;
-      const x = Math.round((F[o] + F[o + 2]) * 2), z = Math.round((F[o + 1] + F[o + 3]) * 2), k = x * 8209 + z, old = faces.get(k);
-      if (old === undefined || F[o + 4] < F[old + 4]) faces.set(k, o); // the lowest face of an edge
-    }
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-      for (const q of coll.byChunk.get(tx + a + ',' + (tz + b)) || []) {
-        if (!isBldg(q)) continue;
-        for (let x = Math.floor(q.x0 / 20); x <= Math.floor(q.x1 / 20); x++) for (let z = Math.floor(q.z0 / 20); z <= Math.floor(q.z1 / 20); z++) {
-          const k = x * 4099 + z, c = grid.get(k);
-          if (c) c.push(q); else grid.set(k, [q]);
-        }
-      }
-      yield;
-    }
-    const faceAt = (x, z) => {
-      const X = Math.round(x * 4), Z = Math.round(z * 4);
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-        const q = faces.get((X + a) * 8209 + Z + b);
-        if (q !== undefined && Math.hypot((F[q] + F[q + 2]) / 2 - x, (F[q + 1] + F[q + 3]) / 2 - z) < .2) return [F, q];
-      }
-      return null;
-    };
-    const at = (x, z) => grid.get(Math.floor(x / 20) * 4099 + Math.floor(z / 20)) || [];
-    const free = (x, z) => !at(x, z).some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && pip(x, z, q.pts));
+    const H = G().heightAt, out = [], { faceAt, free } = yield* wallReader(F, G().streamer.collider, tx, tz);
     let n = 0;
     for (const b of own) {
       if (++n % 4 === 0) yield;
@@ -176,29 +182,20 @@ export function createHouseGates({ THREE }, scene, relief) {
   // gates in the garden walls of houses. Walls of apartment blocks and schools look the same, so the building behind decides.
   function gardens(items) {
     const g = G(), H = g.heightAt, out = [];
-    let run = [];
-    const flush = () => {
+    for (const run of wallRuns(items)) {
       const p = wallGate(run);
-      run = [];
-      if (!p) return;
-      const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+      if (!p) continue;
+      const s = Math.sin(p.yaw), c = Math.cos(p.yaw), { kind, col } = wallStyle(run);
       for (const e of [1, -1]) {
         // the wall stands 1.5 m in front of its house
         const hx = p.x - s * e * 2.1, hz = p.z - c * e * 2.1;
         const home = (g.streamer.collider.byChunk.get(Math.floor(hx / 500) + ',' + Math.floor(hz / 500)) || []).find(q => q.k === 2 && isBldg(q) && hx > q.x0 && hx < q.x1 && hz > q.z0 && hz < q.z1 && pip(hx, hz, q.pts));
         if (!home) continue;
         const seed = Math.round(p.x * 4) * 7919 + Math.round(p.z * 4), w = Math.min(1.7, p.s[0] - .66), y = Math.max(...[-.6, 0, .6].map(t => H(p.x + c * t, p.z - s * t)));
-        out.push({ x: p.x, y, z: p.z, yaw: p.yaw + (e < 0 ? Math.PI : 0), cx: p.x, cz: p.z, home, B: gateBoxes(w, 2, seed, 0, p.col) });
+        out.push({ x: p.x, y, z: p.z, yaw: p.yaw + (e < 0 ? Math.PI : 0), cx: p.x, cz: p.z, home, B: gateBoxes(w, 2, seed, 0, col, kind & 1) });
         break;
       }
-    };
-    for (const it of items) {
-      if (!isWall(it)) continue;
-      const q = run.at(-1);
-      if (q && !(q.yaw === it.yaw && Math.hypot(q.x - it.x, q.z - it.z) < (q.s[0] + it.s[0]) / 2 + .1)) flush();
-      run.push(it);
     }
-    flush();
     return out;
   }
 

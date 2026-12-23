@@ -1,13 +1,14 @@
 // Chuncheon Station: concourse over the tracks, glazed plaza front, covered bridge to the west side.
-// +X runs along the tracks (north), +Z faces the plaza. Plan from the mapped footprint, elevations estimated.
+// +X runs along the tracks (north), +Z faces the plaza. Plan from the mapped footprint, teal L-shaped roof and flat
+// plant deck from satellite imagery, elevations estimated.
 import { createKit, lerp } from './regional-landmarks/gangwon/chuncheon-kit.mjs';
 
 const K = createKit({ seed: 1310, emissive: [.74, .7, .58], rough: .5, metal: .12 });
-const WHITE = '#d3d8da', GREY = '#8d969c', DARK = '#4a5359', PAVE = '#a39d93', STEEL = '#aab2b6';
+const WHITE = '#d3d8da', GREY = '#8d969c', DARK = '#4a5359', PAVE = '#a39d93', STEEL = '#aab2b6', TEAL = '#3f7775', TEAL_D = '#336462';
 const DECK = 8.4, TOP = 15.2, FLOOR = 1.35, BACK = -30, WEST = -19, EAST = 13;
 const front = [[-19, 35.6], [-13.7, 35.8], [-2, 32.7], [5.2, 29], [14.2, 22.6], [21.5, 14.7], [22.8, 10.7]];
 const frontZ = x => { for (let i = 1; i < front.length; i++) if (x <= front[i][0]) return lerp(front[i - 1][1], front[i][1], Math.max(0, x - front[i - 1][0]) / (front[i][0] - front[i - 1][0])); return 10.7; };
-const roofY = (x, t) => TOP + .4 + 3.1 * Math.sin(Math.PI * (.08 + .74 * t)) + .9 * ((x + 19) / 42) ** 2;
+const roofY = (x, t) => TOP + .4 + 1.8 * Math.sin(Math.PI * (.08 + .74 * t)) + .9 * ((x + 19) / 42) ** 2;
 
 // deck over the tracks
 const plan = [[WEST, BACK], [EAST, BACK], [EAST, 10.7], [22.8, 10.7], ...front.slice(0, -1).reverse()];
@@ -63,7 +64,7 @@ const side = (x, z0, z1, flip) => {
     K.windows(w, 5.4, { cols: n, rows: 1, hex: WHITE, winW: .84, sill: .22, head: .1, depth: .2, lit: .35, mull: 2, frame: STEEL });
     K.box(0, w, -.95, .25, 0, .16, '#2c5f94', 'stb');
   });
-  for (let i = 0; i < 10; i++) { const za = lerp(z0, z1, i / 10), zb = lerp(z0, z1, (i + 1) / 10), h = z => roofY(x, (z - BACK) / (frontZ(x) - BACK)) - .3; K.q([x, DECK + 5.4, za], [x, DECK + 5.4, zb], [x, h(zb), zb], [x, h(za), za], WHITE, .95); }
+  for (let i = 0; i < 10; i++) { const za = lerp(z0, z1, i / 10), zb = lerp(z0, z1, (i + 1) / 10), h = z => x < 0 && z > -5.5 ? TOP + 1.1 : roofY(x, (z - BACK) / (frontZ(x) - BACK)) - .3; K.q([x, DECK + 5.4, za], [x, DECK + 5.4, zb], [x, h(zb), zb], [x, h(za), za], WHITE, .95); }
 };
 side(WEST, BACK, 35.6, false); side(EAST, BACK, 10.7, true);
 K.face([EAST, BACK], [WEST, BACK], DECK, w => { K.windows(w, 5.4, { cols: 9, rows: 1, hex: WHITE, winW: .8, sill: .22, depth: .2, lit: .3, mull: 1 }); K.box(0, w, -.95, .25, 0, .16, '#2c5f94', 'stb'); K.box(0, w, 5.4, TOP + 1 - DECK, -.1, 0, WHITE, 's'); });
@@ -71,14 +72,19 @@ K.face([22.8, 10.7], [EAST, 10.7], TOP - 1, w => K.box(0, w, 0, 2.6, -.1, 0, WHI
 // wave roof with standing seams
 {
   const X = Array.from({ length: 22 }, (_, i) => -21 + i * 2.2), N = 12, end = x => frontZ(Math.min(22.8, Math.max(-19, x))) + 4.4, P = (x, t, o = 0) => [x, roofY(x, t) + o, lerp(BACK - 2.4, end(x), t)];
-  const from = x => x > 15.3 ? .58 : 0;
-  const strip = (xa, xb) => { for (let j = 0; j < N; j++) { const s = Math.max(from(xb), 0), ta = lerp(s, 1, j / N), tb = lerp(s, 1, (j + 1) / N); K.q(P(xa, tb), P(xb, tb), P(xb, ta), P(xa, ta), '#a9b3b9', 1.05); K.q(P(xa, ta, -.55), P(xb, ta, -.55), P(xb, tb, -.55), P(xa, tb, -.55), '#d9dbd8', .62); K.beam(P(xa, ta, .05), P(xa, tb, .05), .07, .14, '#8f9aa1'); }
-    const s = from(xb); K.q(P(xa, 1, -.6), P(xb, 1, -.6), P(xb, 1, .08), P(xa, 1, .08), WHITE, 1.08); K.q(P(xb, s, -.6), P(xa, s, -.6), P(xa, s, .08), P(xb, s, .08), WHITE); };
+  const from = x => x > 15.3 ? .58 : 0, cut = -6, to = x => x < 1.2 ? (cut - BACK + 2.4) / (end(x) - BACK + 2.4) : 1;
+  const strip = (xa, xb) => { for (let j = 0; j < N; j++) { const s = from(xb), e = to(xb), M = e < 1 ? 5 : N; if (j >= M) break; const ta = lerp(s, e, j / M), tb = lerp(s, e, (j + 1) / M); K.q(P(xa, tb), P(xb, tb), P(xb, ta), P(xa, ta), TEAL, 1.05); K.q(P(xa, ta, -.55), P(xb, ta, -.55), P(xb, tb, -.55), P(xa, tb, -.55), '#d9dbd8', .62); K.beam(P(xa, ta, .05), P(xa, tb, .05), .07, .14, TEAL_D); }
+    const s = from(xb), e = to(xb), fall = e < 1 ? -3 : -.6; K.q(P(xa, e, fall), P(xb, e, fall), P(xb, e, .08), P(xa, e, .08), WHITE, 1.08); K.q(P(xb, s, -.6), P(xa, s, -.6), P(xa, s, .08), P(xb, s, .08), WHITE); };
   for (let i = 1; i < X.length; i++) strip(X[i - 1], X[i]);
-  for (const x of [X[0], X.at(-1)]) for (let j = 0; j < N; j++) { const s = from(x), a = lerp(s, 1, j / N), c = lerp(s, 1, (j + 1) / N); K.q(P(x, a, -.6), P(x, c, -.6), P(x, c, .1), P(x, a, .1), WHITE, 1.05); }
+  for (let j = 0; j < 6; j++) { const a = lerp(to(0), 1, j / 6), c = lerp(to(0), 1, (j + 1) / 6), x = 1; K.q(P(x, a, -3), P(x, c, -3), P(x, c, .08), P(x, a, .08), WHITE); }
+  // flat plant deck behind a parapet over the south half
+  const yd = TOP + .55, line = [...front.slice(0, 3), [1, frontZ(1)]]; K.prism([[WEST, cut], [1, cut], ...line.slice().reverse()].reverse(), yd - .3, yd, '#b0aca2', { sides: false });
+  for (let i = 1; i < line.length; i++) K.beam([line[i - 1][0], yd + .5, line[i - 1][1]], [line[i][0], yd + .5, line[i][1]], .3, 1.2, WHITE); K.beam([WEST, yd + .5, cut], [WEST, yd + .5, 35.6], .3, 1.2, WHITE);
+  for (const [x, z, w, h] of [[-9, 0, 3.4, 1.8], [-4, 2, 2.6, 1.6], [-9, 6, 3.4, 1.8], [-4, 8, 2.6, 1.6], [-9, 12, 3.4, 1.8]]) K.box(x, x + w, yd, yd + h, z, z + 3.6, '#7f8a8e'); K.box(-15, -8, yd, yd + 2.6, 21, 28, WHITE); K.box(-15.2, -7.8, yd + 2.6, yd + 2.8, 20.8, 28.2, STEEL);
+  for (const x of [X[0], X.at(-1)]) for (let j = 0; j < N; j++) { const s = from(x), e = to(x), a = lerp(s, e, j / N), c = lerp(s, e, (j + 1) / N); K.q(P(x, a, -.6), P(x, c, -.6), P(x, c, .1), P(x, a, .1), WHITE, 1.05); }
 }
 // covered stairs down to the two island platforms
-for (const z of [-12.5, -28.6]) {
+for (const z of [-8.9, -26.5]) {
   const y0 = 1.5, x0 = WEST;
   K.in(x0, 0, z, -Math.PI / 2, () => {
     K.steps(-1.5, 1.5, y0, DECK, 0, 13, '#8f9391', { n: 22 });
@@ -94,7 +100,7 @@ for (const z of [-12.5, -28.6]) {
     const n = Math.round(w / 3); K.box(0, w, 0, .9, -.1, .04, WHITE, 'st'); K.box(0, w, 3.1, 3.5, -.1, .1, WHITE, 'stb');
     for (let i = 0; i < n; i++) { const p = [[i * w / n, .9, 0], [(i + 1) * w / n, .9, 0], [(i + 1) * w / n, 3.1, 0], [i * w / n, 3.1, 0]]; K.rng() < .4 ? K.glow(...p, '#b9c2b6', .35) : K.q(...p, '#56727e'); K.box(i * w / n - .07, i * w / n + .07, 0, 3.5, 0, .14, STEEL, 'sew'); K.beam([i * w / n, i % 2 ? .9 : 3.1, .06], [(i + 1) * w / n, i % 2 ? 3.1 : .9, .06], .08, .1, STEEL); }
   });
-  for (let i = 0; i < 14; i++) { const a = lerp(z0, 10.7, i / 14), c = lerp(z0, 10.7, (i + 1) / 14); K.q([x0 - .35, DECK + 3.5, a], [15.25, DECK + 4, a], [15.25, DECK + 4, c], [x0 - .35, DECK + 3.5, c], '#a3adb3'); K.q([15.25, DECK + 4, a], [x1 + .35, DECK + 3.5, a], [x1 + .35, DECK + 3.5, c], [15.25, DECK + 4, c], '#a3adb3'); }
+  for (let i = 0; i < 14; i++) { const a = lerp(z0, 10.7, i / 14), c = lerp(z0, 10.7, (i + 1) / 14); K.q([x0 - .35, DECK + 3.5, a], [15.25, DECK + 4, a], [15.25, DECK + 4, c], [x0 - .35, DECK + 3.5, c], TEAL); K.q([15.25, DECK + 4, a], [x1 + .35, DECK + 3.5, a], [x1 + .35, DECK + 3.5, c], [15.25, DECK + 4, c], TEAL); }
   for (const z of [-50.7, -66, -80]) for (const x of [x0 + .5, x1 - .5]) K.cyl(x, z, -2, DECK - .8, .4, .4, 10, '#a4a8a6', { cap: false });
   for (const z of [-50.7, -66, -80]) K.box(x0, x1, DECK - 1.3, DECK - .8, z - .5, z + .5, GREY, 'nsb');
   // west stair hall

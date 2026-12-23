@@ -1,43 +1,51 @@
 // Haeunjeong, Gangneung. Sources and estimates: contributions/assets/pavilion-gangneung-haeunjeong.json
-import { C, Site, hall, publish, wallColl } from './gen-gangneung-hanok-kit.mjs';
+import { C, Site, hall, publish, terrace, wallColl } from './gen-gangneung-hanok-kit.mjs';
 
-const s = new Site({ id: 'pavilion-gangneung-haeunjeong', lat: 37.7862, lon: 128.891155, ry: .785, reach: 32 });
-const parts = {}, X = 5.2;
+const s = new Site({ id: 'pavilion-gangneung-haeunjeong', lat: 37.7862, lon: 128.891155, ry: .868, reach: 34 });
+const parts = {}, X = 2.9, Z = -1.4;
+const pal = { wood: '#6e4f36', beam: '#6a4b33', rafter: '#9a7650', end: '#b9936a', bracket: '#7d5c3f', plaster: '#ddd6c6', door: '#4a3324', maru: '#8a6a4c' };
 
-// The detached study: square posts, single-wing brackets with small blocks, a plain unpainted frame and one eave
+// Two planted rubble terraces with the hall kerb on top
+const decks = [terrace(s, [X - 6.5, X + 6.6, -5.6, 5.6], .2, { sides: 'flr', stoneW: .85, hex: '#aa9f8c', top: '#8f8a60' }), terrace(s, [X - 5.9, X + 5.7, -5.4, 4.1], .72, { sides: 'flr', stoneW: 1.2, hex: '#a89e8f', top: '#a99a7e' })];
+
+// The detached study: plastered room bay, hall bay with white leaves folded back, four lattice leaves, plain weathered frame
 const main = parts.main = hall(s, {
-  x: X, z: -1.5, bays: [2.75, 2.75, 2.75], deep: [2.35, 2.35], floor: .62, colH: 2.7, colR: .145, bracket: 1, podRows: 2, relief: .05, stoneW: .8, inner: [[1, 1], [2, 1]],
-  pod: { h: .62, over: 1.25, drop: .6, tiers: [.95, 1.9], steps: [['f', 0, 2]] }, roof: { ex: 1.65, ez: 1.65, slope: .62, lift: .55, pitch: .36, n: 5, raft: .4, gable: 2.6 },
-  floors: [[-4.13, 1.37, -2.35, 2.35, 'maru'], [1.37, 4.13, -2.35, 2.35, 'room']], wall: { f: ['4', '4', '2'], b: ['board', 'board', 'win'], l: ['board', 'board'], r: ['win', 'win'] },
-  partitions: [['x', 2, 0, '2', -1], ['x', 2, 1, '2', -1]], plaque: [1, 3, 1.75],
+  x: X, z: Z, y: .72, bays: [2.75, 2.75, 2.75], deep: [2.35, 2.35], floor: .46, colH: 2.6, colR: .14, bracket: 1, podRows: 1, stoneW: 1.1, pal,
+  pod: { h: .36, over: 1.05, steps: [], }, roof: { ex: 1.75, ez: 1.75, slope: .62, lift: .5, pitch: .37, n: 2, raft: .42, gable: 2.6 },
+  floors: [[-4.13, 4.13, -2.35, 2.35, 'maru']], wall: { f: ['tall', 'duo', '4'], b: ['board', 'win', 'wall'], l: ['wall', 'wall'], r: ['2', 'win'] }, plaques: [[1, 3, 1.75, '#2a2420', '#d9d2bd']], leafW: .6, apron: .36,
 });
-{ // small bearing blocks between the tie beam and the purlin, a narrow porch board along the front and lifted hall doors on iron hooks
+{ // boarded band with pierced lozenges over the doors, verse boards on the posts, the porch board and its stones
   const f = main.f, y = main.ct;
-  for (const k of [-1, 1]) { for (let i = 0; i < 17; i++) { const u = -4 + i * .5; f.box(u - .07, u + .07, y - .02, y + .1, k * 2.35 - .13, k * 2.35 + .13, s.tint(C.woodPale, .08), { top: false }); } for (let i = 0; i < 9; i++) { const u = -2.1 + i * .525; f.box(k * 4.13 - .13, k * 4.13 + .13, y - .02, y + .1, u - .07, u + .07, s.tint(C.woodPale, .08), { top: false }); } }
-  for (let i = 0; i < 9; i++) f.box(-4.1 + i * .911, -4.1 + (i + 1) * .911, .5, .6, 2.5, 3.05, s.tint(C.maru, .12), { ends: false, bottom: true });
-  for (const x of [-4, -1.38, 1.38, 4]) f.box(x - .07, x + .07, 0, .5, 2.86, 3, s.tint(C.wood, .06), { top: false });
-  f.box(-5.05, -4.35, -.02, .24, 1.2, 1.75, s.tint(C.stone, .05)); f.box(-.55, .55, 0, .3, 3.25, 3.75, s.tint(C.stone, .05));
-  for (const x of [-2.75, 0]) for (const d of [-.6, .6]) f.bar([x + d, y - .02, 3.4], [x + d, y - .42, 3.4], .03, .03, s.tint('#2b2b2c', .03));
-  // floor beams and the chimney of the heated room at the back
-  f.box(3.1, 3.8, -.9, 2.1, -4.5, -3.8, s.tint('#a5836a', .06)); f.box(3, 3.9, 2.1, 2.24, -4.6, -3.7, s.tint(C.tile, .06), { bottom: true }); f.box(3.25, 3.65, 2.24, 2.55, -4.35, -3.95, s.tint(C.earth, .06));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const u = -4.13 + 2.75 * i + .55 + j * .55; f.box(u - .24, u + .24, y - .62, y - .33, 2.35, 2.45, s.tint('#7d5c40', .1), { ends: false, top: false }); f.poly([[u - .13, y - .47, 2.46], [u, y - .42, 2.46], [u + .13, y - .47, 2.46], [u, y - .52, 2.46]], s.tint('#c9b792', .05), [0, 0, 1]); }
+  for (const x of [-4.13, -1.38, 1.38, 4.13]) { f.box(x - .1, x + .1, 1.1, 2.75, 2.5, 2.55, s.tint('#2a2623', .05), { top: false }); for (let k = 0; k < 6; k++) f.quad([x - .055, 1.2 + k * .26, 2.556], [x + .055, 1.24 + k * .26, 2.556], [x + .045, 1.35 + k * .26, 2.556], [x - .05, 1.33 + k * .26, 2.556], s.tint('#d5cfc0', .06), [0, 0, 1]); }
+  for (let i = 0; i < 6; i++) f.box(-4.4 + i * 1.467, -4.4 + (i + 1) * 1.467, .3, .42, 2.45, 3.05, s.tint(pal.maru, .12), { ends: false });
+  f.box(-.9, .9, -.02, .24, 3.05, 3.5, s.tint(C.stone, .05)); for (const x of [-3.2, 3]) f.box(x - .55, x + .55, -.02, .16, 3.05, 3.4, s.tint(C.stone, .08));
+  // brick and tile chimney at the back of the room bay
+  f.box(-5.3, -4.6, -.9, 1.3, -3.9, -3.2, s.tint('#a58a6a', .06)); f.box(-5.4, -4.5, 1.3, 1.42, -4, -3.1, s.tint(C.tile, .06)); f.box(-5.1, -4.8, 1.42, 1.7, -3.7, -3.4, s.tint(C.earth, .06));
 }
+const steps = (x, w, y, z, n, rise, rough = 0) => { const f = s.frame(x, 0); for (let i = 0; i < n; i++) f.box(-w / 2 - (rough && i % 2 ? .12 : 0), w / 2 + (rough && i % 3 ? .1 : 0), y - rise * (i + 1) - .5, y - rise * (i + 1), z + i * .32, z + i * .32 + .36, s.tint(C.stone, .1), { skip: [0, -1] }); };
+steps(X, 1.4, .72, 4.1, 3, .17); steps(X, 1.4, .37, 5.06, 8, .17); steps(X + 6, 1.3, .3, 4.4, 7, .2, 1);
 
-const gate = parts.gate = hall(s, {
-  x: X, z: 16.4, fine: false, bays: [2.1, 2.4, 2.1], deep: [1.35, 1.35], floor: 0, colH: 2.35, colR: .12, crossBeams: false, pod: { h: .2, over: .55 }, solid: [[-3.4, -1.2, -1.4, 1.4], [1.2, 3.4, -1.4, 1.4]],
-  roof: { type: 'matbae', ex: .5, ez: .95, slope: .66, lift: .12, pitch: .6, raft: .8 }, wall: { f: ['wall', 'open', 'wall'], b: ['board', 'open', 'board'], l: ['wall'], r: ['wall'] }, partitions: [['z', 1, 1, 'gate'], ['x', 1, 0, 'wall'], ['x', 1, 1, 'wall'], ['x', 2, 0, 'wall'], ['x', 2, 1, 'wall']],
-});
-export const walls = [[[1.9, 16.4], [-2.9, 16.4], [-2.9, -9], [14.6, -9], [14.6, 16.4], [8.5, 16.4]]];
-s.wall(walls[0], { h: 1.6, body: C.earth, seg: 3.2, tile: .8, block: .8 });
-s.stones(Array.from({ length: 9 }, (_, i) => [X + Math.sin(i * 1.9) * .18, 14 - i * .95]), { r: .46, h: .05 });
-for (const [i, [x, z, h]] of [[-.2, -11.5, 12], [6, -12.4, 14], [12.5, -11.6, 13], [17, -4, 12], [17.2, 6, 10.5]].entries()) s.pine(x, z, h, i + 4);
-s.tree(12.1, 10.5, 4.4, { stems: 3, bark: '#6d5b4a', pads: 7, seed: 5 }); s.tree(-.6, 9.5, 3.6, { stems: 4, spread: .6, bark: '#b08a6c', shade: '#8a4a63', mid: '#c9688a', sun: '#efa9bf', pads: 6, seed: 9 });
-for (const [i, [x, z]] of [[-1.7, -6], [12.8, -6.5], [12.9, 3], [-1.6, 4.5]].entries()) s.shrub(x, z, .6, i + 2);
+// Gatehouse: raised passage between two low rooms
+const gz = 26.6, row = { simple: true, z: gz, pal, crossBeams: false, floor: .3, colR: .11, pod: { h: .18, over: .4 }, deep: [2.6] };
+for (const [k, x] of [['gateL', X - 2.35], ['gateR', X + 2.35]]) parts[k] = hall(s, { ...row, x, bays: [2.2], colH: 2, roof: { type: 'matbae', ex: .45, ez: .8, slope: .62, lift: .12, flat: true, pitch: .37, n: 1, raft: 1 }, wall: { f: ['win'], b: ['win'], l: ['wall'], r: ['wall'] } });
+parts.gate = hall(s, { ...row, x: X, bays: [2.5], floor: 0, colH: 2.95, colR: .14, pod: { h: .2, over: .3, steps: [['f', 0, 2]] }, roof: { type: 'matbae', ex: .55, ez: 1, slope: .62, lift: .2, flat: true, pitch: .37, n: 2, raft: .7 }, wall: { f: ['open'], b: ['open'], l: ['wall'], r: ['wall'] }, partitions: [['z', 0, 1, 'gate']], solid: [] });
+
+// Rubble walls with tiled copings, climbing beside the hall on the right
+export const walls = [[[X - 3.5, gz], [X - 7, gz], [X - 7, -5.8]], [[X + 3.5, gz], [X + 7, gz], [X + 7, -7]]];
+for (const w of walls) s.wall(w, { h: 1.55, body: '#b09a7a', base: '#9c8f7b', seg: 3.6, tile: 1.8, block: 3.6, stones: 7 });
+for (const [i, [u, h, w]] of [[1.35, .8, .17], [2.65, .95, .19], [4.5, .7, .18]].entries()) { const x = X + u, z = 6.7, f = s.frame(x, z, 0, s.g(x, z)); f.prism(0, 0, [[-.4, w * 1.25], [h - .08, w * 1.2], [h, w * .85]], i === 1 ? 6 : 4, s.tint('#a79c88', .08), true); }
+
+for (const [i, [x, z, h]] of [[X + 9.4, -5, 14], [X - 4, -9.5, 13], [X + 2.5, -10.5, 14]].entries()) s.pine(x, z, h, i + 4);
+s.tree(X - 5.3, 7.5, 4.6, { stems: 3, bark: '#6d5b4a', pads: 6, seed: 5 });
+for (const [i, [x, z, r]] of [[-4.2, 4.8, .7], [-2.4, 4.8, .55], [1.8, 4.9, .55], [3.4, 4.8, .6]].entries()) s.shrub(X + x, z, r, i + 2, '#5d7038');
 
 if (process.env.PREVIEW) { await s.write(); process.exit(); }
-const r = await s.write(), P = Object.values(parts);
+const r = await s.write(), P = Object.values(parts), g = v => +v.toFixed(2);
+const flight = [[4.1, 5.06, .4], [5.06, 6.1, -.05], [6.1, 7.6, -.6]].map(([a, b, h]) => ({ pts: [[X - .8, a], [X + .8, a], [X + .8, b], [X - .8, b]], h: g(h) }));
 publish(s, r, {
-  treeLabel: '해안정자 강릉 해운정',
-  name: '강릉 해운정', en: 'Gangneung Haeunjeong Pavilion', title: 'Haeunjeong, Gangneung (강릉 해운정)',
-  outline: [[-3.3, -14], [18, -14], [18, 18.5], [-3.3, 18.5]], treeR: 24, coll: [...P.flatMap(p => p.solid), ...wallColl(s, walls, 1.6)], podiums: P.map(p => p.podium),
-  notes: 'Original exterior of Haeunjeong (Treasure, 1530) generated by scripts/gen-pavilion-gangneung-haeunjeong.mjs. https://encykorea.aks.ac.kr/Article/E0001126 gives the detached study of three by two bays, two hall bays and one heated room, square posts on a stepped rubble base with flat plinth stones, single-wing brackets with small bearing blocks, a hip and gable roof with a single eave, lattice front doors over panelled aprons, hall doors that lift onto hooks and an undecorated frame, looking towards Gyeongpo lake. https://www.ktriptips.com/kor/tourspot/129584 places it within 7 m of the marker used here. Bay widths, heights, the three terrace steps of 0.6 m, the front turned 45 degrees to the south east along the neighbouring plots, the gate, walls, chimney, stones, trees, colours and the lettering strokes are estimates (est, approxFacade, approxDims). The walled yard is kept narrow so the neighbouring old house in the map data stays. The base steps with Terrarium z14 terrain. No image, texture or outside geometry is embedded.',
+  treeLabel: '해안정자 강릉 해운정', title: 'Haeunjeong, Gangneung (강릉 해운정)',
+  outline: [[X - 7.4, -7.5], [X + 7.4, -7.5], [X + 7.4, gz + 2], [X - 7.4, gz + 2]], treeR: 30, coll: [...P.flatMap(p => p.solid), ...wallColl(s, walls, 1.55)], podiums: [...decks, ...flight, ...P.map(p => p.podium)],
+  notes: 'Original exterior of Haeunjeong (Treasure, 1530) generated by scripts/gen-pavilion-gangneung-haeunjeong.mjs. https://encykorea.aks.ac.kr/Article/E0001126 gives the detached study of three by two bays, single-wing brackets, a hip and gable roof and an undecorated frame. Compared by eye with twelve photographs on korean.visitkorea.or.kr: a plastered bay with a lattice window, a middle bay with white leaves folded back, four lattice leaves on the right, the boarded band with lozenges, verse boards on the posts, the two rubble terraces with a narrow flight of steps, three small stone markers, the rough steps and climbing wall on the right, the rubble walls with tiled copings and the gatehouse with a raised passage between two plastered rooms. The 50 degree turn, the yard about 14 m wide and 28 m from gate to hall follow satellite pictures (World Imagery, viewed only), shifted to the generic map footprint of the neighbouring house, which lies about 9 m from the same house in the pictures. The roof itself is hidden by trees there, so the place is good to about 3 m. Bay widths, heights, the back walls, chimney, trees and lettering strokes are estimates (est, approxDims). The yard follows Terrarium z14 terrain. No image, texture or outside geometry is embedded.',
+  meta: { approxFacade: null },
 });

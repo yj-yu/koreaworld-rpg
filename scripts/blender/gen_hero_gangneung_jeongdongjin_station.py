@@ -1,4 +1,4 @@
-"""Jeongdongjin Station: small station house, seaside garden strip, lone pine and railings.
+"""Jeongdongjin Station: small orange-roofed house, platform garden, lone pine and the rail bike track.
 
 python3 scripts/blender/gen_hero_gangneung_jeongdongjin_station.py
 node scripts/regional-landmarks/gangwon/finish.mjs gangneung-jeongdongjin-station
@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_ktx_station import Kit, letters, mix, tint  # noqa: E402
 
-CREAM, TRIM, ROOF, WOOD, BLUE = 'e6dfcf', 'f1eee6', '56636f', '8a6242', '1f5688'
+CREAM, TRIM, ROOF, WOOD, BLUE = 'e6dfcf', 'f1eee6', 'd0644a', '8a6242', '1f5688'
 DECK = 1.2
 
 
@@ -28,7 +28,7 @@ def window(k, x, y, w, h, z, lit=True):
     k.box(x - w / 2 - .18, x + w / 2 + .18, y - .2, y - .09, z, z + .2, 'b9b2a4', 'n')
 
 
-def gable(k, x0, x1, zc, half, eave, rise, over=.75, seam=.62):
+def gable(k, x0, x1, zc, half, eave, rise, over=.5, seam=.62, color=ROOF):
     """Standing seam roof, ridge along x, with thickness, soffit and ridge cap."""
     n = round((x1 - x0) / seam)
     for s in (1, -1):
@@ -37,86 +37,71 @@ def gable(k, x0, x1, zc, half, eave, rise, over=.75, seam=.62):
         top = eave + rise
         for i in range(n):
             a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
-            c = tint(ROOF, [.94, 1.03, .98][i % 3])
+            c = tint(color, [.94, 1.03, .98][i % 3])
             k.face([(a, y + .16, z), (b, y + .16, z), (b, top + .16, zc), (a, top + .16, zc)], [tint(c, .86)] * 2 + [c] * 2, (0, 1, 0))
             if i:
-                k.beam((a, y + .2, z), (a, top + .2, zc), .05, .08, tint(ROOF, 1.2), ends=False)
+                k.beam((a, y + .2, z), (a, top + .2, zc), .05, .08, tint(color, 1.2), ends=False)
         k.face([(x0, y - .02, z), (x1, y - .02, z), (x1, y + .16, z), (x0, y + .16, z)], TRIM, (0, 0, s))
         k.face([(x0, y - .02, z), (x1, y - .02, z), (x1, top - .02, zc), (x0, top - .02, zc)], '8d877a', (0, -1, 0))
         k.beam((x0, y - .06, z + s * .06), (x1, y - .06, z + s * .06), .13, .13, 'c9cbc8')
         for x in (x0, x1):
             d = 1 if x == x1 else -1
             k.face([(x, y - .1, z), (x, top - .1, zc), (x, top + .22, zc), (x, y + .22, z)], TRIM, (d, 0, 0))
-    k.beam((x0 - .05, eave + rise + .22, zc), (x1 + .05, eave + rise + .22, zc), .4, .14, tint(ROOF, .8))
+    k.beam((x0 - .05, eave + rise + .22, zc), (x1 + .05, eave + rise + .22, zc), .4, .14, tint(color, .8))
 
 
 def house(k):
-    w, d, h = 10, 4.3, 3.6
-    k.box(-w - .15, w + .15, -4, .45, -d - .15, d + .15, '9a948a', vary=.03)
-    for x0, x1, z0, z1, side in ((-w, w, -d, d, None),):
-        k.box(x0, x1, .45, h, z0, z1, CREAM, 'bt', foot='cfc6b3')
+    """Plan from satellite pictures: 16.3 m of orange roof, with a darker low annex on its west end."""
+    w, d, h = 7.7, 2.75, 3.4
+    k.box(-w - .15, w + .15, -4, .3, -d - .15, d + .15, '9a948a', vary=.03)
+    k.box(-w, w, .3, h, -d, d, CREAM, 'bt', foot='cfc6b3')
     for x in (-w, w):
         s = 1 if x > 0 else -1
-        k.face([(x, h, -d), (x, h, d), (x, h + 2, 0)], CREAM, (s, 0, 0))
-
-        with k.at(x, 0, s * pi / 2):
-            window(k, -1.9, 1.35, 1.5, 1.25, 0)
-            window(k, 1.9, 1.35, 1.5, 1.25, 0)
-            for j in range(5):
-                k.box(-.45, .45, h + .45 + j * .16, h + .53 + j * .16, 0, .07, '9d9788', 'nb')
-    # Stone wainscot in three courses.
+        k.face([(x, h, -d), (x, h, d), (x, h + 1.25, 0)], CREAM, (s, 0, 0))
+        if s > 0:
+            with k.at(x, 0, pi / 2):
+                window(k, 0, 1.2, 1.8, 1.25, 0)
     for s in (1, -1):
         with k.at(0, 0, 0 if s > 0 else pi):
-            for row in range(3):
-                for i in range(20):
-                    a = -w + i + (.5 if row % 2 else 0)
-                    b = min(w, a + .97)
-                    if (abs((a + b) / 2) < 1.6):
-                        continue
-                    k.box(a, b, .45 + row * .27, .7 + row * .27, d, d + .06, ['a59c8c', 'b1a898', '978e80'][(i * 2 + row) % 3], 'nb')
-            for x in (-8, -5.4, -2.9, 2.9, 5.4, 8):
-                window(k, x, 1.42, 1.55, 1.45, d + .02, x not in (-8, 5.4))
+            k.box(-w, w, .3, 1.0, d, d + .05, 'a59c8c', 'nb', vary=.04)
+            for i in range(16):
+                a = -w + (i + .5) * w / 8
+                if abs(a) > 1.8:
+                    k.box(a - .02, a + .02, .3, 1.0, d + .05, d + .06, '8b8376', 'nb')
+            for x in (-6.2, -3.9, 3.9, 6.2):
+                window(k, x, 1.3, 1.6, 1.35, d + .02, x != -6.2)
             # Doors in both fronts, so passengers walk from the street to the platform.
-            k.box(-1.55, 1.55, .45, 3.05, d, d + .08, TRIM, 'nb')
+            k.box(-1.55, 1.55, .3, 2.85, d, d + .08, TRIM, 'nb')
             for a in (-1.42, -.7, .04, .76):
-                k.face([(a, .55, d + .1), (a + .66, .55, d + .1), (a + .66, 2.55, d + .1), (a, 2.55, d + .1)],
+                k.face([(a, .4, d + .1), (a + .66, .4, d + .1), (a + .66, 2.4, d + .1), (a, 2.4, d + .1)],
                        ['465c66', '465c66', '86a0aa', '86a0aa'], glow=True)
-            k.box(-.05, .05, 1.2, 1.8, d + .1, d + .2, 'b7bcbc', 'nb')
-            k.box(-1.42, 1.42, 2.62, 2.95, d + .08, d + .12, 'dce0d6', 'nb', glow=True)
-    gable(k, -w - .7, w + .7, 0, d, h, 2.0)
-    # Street porch: gable on four timber posts, signboard under the pediment.
-    k.box(-3.6, 3.6, -4, .3, d, d + 3.3, 'aaa498', vary=.03)
-    k.steps(-3.6, 3.6, d + 3.3, d + 4.2, -.02, .3, 2, 'b3ada2', -4)
-    for x in (-3.1, 3.1):
-        for z in (d + .35, d + 2.75):
-            k.box(x - .24, x + .24, .3, .75, z - .24, z + .24, 'a59c8c', 'b')
-            k.box(x - .14, x + .14, .75, 3.35, z - .14, z + .14, WOOD, 'bt', foot=tint(WOOD, .8))
-            k.beam((x, 2.7, z), (x * .78, 3.35, z), .1, .12, tint(WOOD, .9))
-    k.box(-3.35, 3.35, 3.35, 3.62, d + .15, d + 2.95, tint(WOOD, 1.05), '')
-    z1 = d + 3.35
+            k.box(-.05, .05, 1.1, 1.7, d + .1, d + .2, 'b7bcbc', 'nb')
+            k.box(-1.42, 1.42, 2.47, 2.78, d + .08, d + .12, 'dce0d6', 'nb', glow=True)
+            k.box(-2.3, 2.3, 2.95, 3.08, d, d + 1.3, 'd9dcd8', '')
+            for x in (-2.2, 2.2):
+                k.beam((x, 2.5, d + .05), (x, 2.95, d + 1.1), .06, .06, '7e8a92', ends=False)
+            k.box(-2.3, 2.3, -4, .2, d, d + 1.7, 'aaa498', vary=.03)
+            k.box(-1.0, 1.0, 2.9, 2.95, d + .5, d + .7, 'f3ead2', 't', glow=True)
+    gable(k, -w - .45, w + .45, 0, d, h, 1.25)
+    # Name board on the street eave.
+    z = d + .62
+    k.box(-2.7, 2.7, 3.12, 4.3, z, z + .16, 'eef1f0', 'n')
+    k.box(-2.7, 2.7, 3.12, 3.27, z + .16, z + .19, BLUE, 'n')
+    letters(k, '정동진역', 0, 3.36, z + .21, .82, '1a4a7c')
+    for x in (-2.4, 2.4):
+        k.beam((x, 4.2, z), (x, 4.2, z - 1.5), .06, .06, '7e8a92', ends=False)
+    # Low annex with a dark red roof.
+    k.box(-13.1, -w - .15, -4, 2.7, -2.4, 2.2, 'd8d0c0', 'bt', foot='bdb4a3')
     for s in (1, -1):
-        for i in range(12):
-            za, zb = z1 - 5.2 * i / 12, z1 - 5.2 * (i + 1) / 12
-            c = tint(ROOF, [.94, 1.03, .98][i % 3])
-            k.face([(s * 4.1, 3.5, za), (s * 4.1, 3.5, zb), (0, 5.72, zb), (0, 5.72, za)], [tint(c, .86)] * 2 + [c] * 2, (0, 1, 0))
-            k.beam((s * 4.1, 3.54, za), (0, 5.76, za), .05, .08, tint(ROOF, 1.2), ends=False)
-        k.face([(s * 4.1, 3.34, z1), (0, 5.54, z1), (0, 5.54, d), (s * 4.1, 3.34, d)], '8d877a', (0, -1, 0))
-        k.face([(s * 4.1, 3.3, z1 + .02), (s * 4.1, 3.56, z1 + .02), (0, 5.8, z1 + .02), (0, 5.5, z1 + .02)], TRIM, (0, 0, 1))
-    k.beam((0, 5.8, z1 + .05), (0, 5.8, z1 - 5.2), .36, .14, tint(ROOF, .8))
-    k.face([(-3.4, 3.62, d + 2.9), (3.4, 3.62, d + 2.9), (0, 5.45, d + 2.9)], CREAM)
-    k.box(-2.35, 2.35, 3.42, 4.5, d + 2.95, d + 3.12, 'eef1f0', 'n')
-    k.box(-2.35, 2.35, 3.42, 3.55, d + 3.12, d + 3.15, BLUE, 'n')
-    letters(k, '정동진역', 0, 3.63, d + 3.17, .78, '1a4a7c')
-    # Platform side awning.
-    k.box(-6, 6, 3.05, 3.2, -d - 2.5, -d, '7c8890', '')
-    for x in (-5.6, -1.9, 1.9, 5.6):
-        k.box(x - .07, x + .07, -4, 3.05, -d - 2.35, -d - 2.21, 'a9b2b6', 'bt')
-    for x in (-4, 0, 4):
-        k.box(x - .6, x + .6, 3, 3.05, -d - 1.4, -d - 1.2, 'f3ead2', 't', glow=True)
-    for x in (-6, 6):
-        bench(k, x, d + .9, .02, 0)
-    k.box(8.7, 9.3, 0, 1.25, d + .5, d + 1, 'b4322b', 'b', top='c94a40')
-    k.box(8.8, 9.2, .92, .98, d + 1, d + 1.02, '2a2220', 'n')
+        k.face([(-13.1, 2.7, -2.4), (-13.1, 2.7, 2.2), (-13.1, 3.5, -.1)], 'd8d0c0', (-1, 0, 0))
+    gable(k, -13.5, -w - .46, -.1, 2.3, 2.7, .8, .35, .62, '9c4a40')
+    with k.at(0, 0, 0):
+        window(k, -11.7, 1.15, 1.4, 1.1, 2.22, False)
+        k.box(-9.7, -8.8, 0, 2.05, 2.2, 2.26, '6d7a80', 'nb')
+    for x in (-5.4, 5.4):
+        bench(k, x, d + .7, .02, 0)
+    k.box(8.5, 9.1, 0, 1.25, d - .1, d + .4, 'b4322b', 'b', top='c94a40')
+    k.box(8.6, 9.0, .92, .98, d + .4, d + .42, '2a2220', 'n')
 
 
 def bench(k, x, z, y, yaw):
@@ -137,49 +122,53 @@ def lamp(k, x, z, y):
 
 
 def seaside(k):
-    """Garden strip between the sea platform and the beach."""
-    x0, x1, z0, z1, y = -84, -6, -43, -33.4, DECK
-    k.box(x0, x1, -5, y, z0, z1, '9c968b', 'bt', foot='6f6a62')
+    """Garden strip on the sea side of the platform, with the rail bike track below it."""
+    x0, x1, z0, z1, y = -84, 42, -39.8, -33.2, DECK
+    k.box(x0, x1, -5, y - .02, z0, z1, '9c968b', 'b', foot='6f6a62')
     k.box(x0 - .1, x1 + .1, y - .12, y + .02, z0 - .14, z0 + .3, 'bab4a9', '')
-    # Block paving by the platform and a lawn band by the rail.
-    for i in range(39):
-        a = x0 + i * 2
-        for j in range(3):
-            c = ['a86f58', 'b27c63', 'a0a097', 'b38a72'][(i * 3 + j * 5) % 4]
-            k.face([(a + .03, y + .005, z1 - 1.7 * j), (a + 1.97, y + .005, z1 - 1.7 * j),
-                    (a + 1.97, y + .005, z1 - 1.7 * j - 1.67), (a + .03, y + .005, z1 - 1.7 * j - 1.67)], c, (0, 1, 0), vary=.05)
-    k.face([(x0, y - .01, z0), (x1, y - .01, z0), (x1, y - .01, z1), (x0, y - .01, z1)], '86806f', (0, 1, 0))
-    for i in range(13):
+    for i in range(42):
+        a = x0 + i * 3
+        for j in range(2):
+            c = ['b9b5ac', 'c2beb4', 'a9a69d', 'b3a698'][(i * 3 + j * 5) % 4]
+            k.face([(a + .03, y + .005, z1 - 1.6 * j), (a + 2.97, y + .005, z1 - 1.6 * j),
+                    (a + 2.97, y + .005, z1 - 1.6 * j - 1.57), (a + .03, y + .005, z1 - 1.6 * j - 1.57)], c, (0, 1, 0), vary=.05)
+    for i in range(21):
         a = x0 + .2 + i * 6
-        k.face([(a, y + .01, -38.7), (a + 5.6, y + .01, -38.7), (a + 5.6, y + .01, -41.4), (a, y + .01, -41.4)],
+        k.face([(a, y + .01, -36.6), (a + 5.6, y + .01, -36.6), (a + 5.6, y + .01, -39.4), (a, y + .01, -39.4)],
                ['5d7a41', '64813f', '557239', '6b8646'], (0, 1, 0), vary=.08)
-    k.box(x0, x1, y, y + .1, -38.72, -38.55, 'b6b0a5', 'b')
-    # Timber railing over the beach: thick posts, two rails and rope.
-    for i in range(27):
-        x = x0 + (x1 - x0) * i / 26
-        k.post(x, z0 + .35, .1, y, y + 1.15, '7c5a40', 6)
-        k.lathe([(.125, y + 1.15), (.06, y + 1.25), (0, y + 1.25)], '5e432f', 6, x, z0 + .35)
-    for h, s in ((1.0, .1), (.55, .08)):
-        k.beam((x0, y + h, z0 + .35), (x1, y + h, z0 + .35), s, s, '8d694b')
-    for x in (x0, x1):
-        k.rail([(x, y, z0 + .4), (x, y, z1 - 1)], '8d694b', 1.1, 1.5, 2, .09)
-    # Stairs to the sand.
-    k.steps(-9.5, -6.8, z0, z0 - 5.4, -2.2, y, 19, 'a8a296', -5)
+    k.box(x0, x1, y, y + .1, -36.6, -36.43, 'b6b0a5', 'b')
+    # Steps along the platform down to the track, then ballast, rails and the fence above the sand.
+    for i in range(3):
+        k.box(x0, x1, -5, y - .32 * (i + 1), z0 - .45 * (i + 1), z0 - .45 * i, ['aaa498', 'a09a8e', 'aaa498'][i], 'b')
+    c, g = -43.1, -.05
+    k.face([(x0, g, c + 1.95), (x1, g, c + 1.95), (x1, g, c - 1.7), (x0, g, c - 1.7)], '8d8983', (0, 1, 0))
+    k.face([(x0, g, c - 1.7), (x1, g, c - 1.7), (x1, -4.4, c - 5.2), (x0, -4.4, c - 5.2)], ['a39a86', 'a39a86', 'c9b892', 'c9b892'], (0, .6, -1))
+    for x, s in ((x0, -1), (x1, 1)):
+        k.face([(x, g, z0 - 1.3), (x, g, c - 1.7), (x, -4.4, c - 5.2), (x, -4.4, z0 - 1.3)], '9a927f', (s, 0, 0))
+    for i in range(84):
+        x = x0 + .75 + i * 1.5
+        k.face([(x - .13, g + .04, c - 1.1), (x + .13, g + .04, c - 1.1), (x + .13, g + .04, c + 1.1), (x - .13, g + .04, c + 1.1)], 'b7b2a6', (0, 1, 0))
+    for s in (-.72, .72):
+        k.box(x0, x1, g, g + .17, c + s - .04, c + s + .04, '7a4f3a', 'b', top='a08d80')
+    for i in range(32):
+        x = x0 + (x1 - x0) * i / 31
+        k.box(x - .06, x + .06, g - .3, g + 1.05, c - 2.02, c - 1.9, '5f4a3b', 'b')
+    for h in (.95, .5):
+        k.beam((x0, g + h, c - 1.96), (x1, g + h, c - 1.96), .07, .07, '6f5645', ends=False)
+    k.rail([(x0, y, z0 + .15), (x1, y, z0 + .15)], '9aa2a5', 1.05, 3.5, 2, .07)
 
     # The lone pine, leaning to the sea, inside a low ring and a rope fence.
-    px, pz = -26, -39.6
+    px, pz = -26, -36.9
     k.lathe([(2.3, y), (2.3, y + .42), (1.95, y + .42), (1.95, y + .3)], 'a59c8c', 20, px, pz, vary=.08)
     k.lathe([(1.95, y + .3), (0, y + .4)], '6b5a45', 14, px, pz)
     k.pine(px, pz, 7.2, (1.1, -.7), 1.12, 5, y + .3)
     for i in range(10):
         a, b = tau * i / 10, tau * (i + 1) / 10
         p, q = ((px + 2.7 * sin(t), pz + 2.7 * cos(t)) for t in (a, b))
-        if abs(p[1]) > 42.4 or abs(q[1]) > 42.4:
-            continue
         k.post(*p, .05, y, y + .75, '6c4c36', 6)
         k.beam((p[0], y + .62, p[1]), (q[0], y + .62, q[1]), .04, .04, 'c7b48e', ends=False)
     # Upright field stone that carries the place name.
-    with k.at(-33.5, -39.6, .12, y):
+    with k.at(-33.5, -37.8, .12, y):
         k.box(-1.5, 1.5, 0, .4, -.75, .75, '8b857a', 'b', vary=.04)
         ring = [(-.85, .4), (.8, .4), (.95, 1.5), (.78, 2.7), (.35, 3.35), (-.3, 3.45), (-.78, 2.9), (-.98, 1.6)]
         for s in (1, -1):
@@ -189,19 +178,19 @@ def seaside(k):
         letters(k, '정동진', 0, 2.35, .37, .72, '23262a', False, vertical=True)
     # Poem slabs without text, benches to the sea, lamps, small pines.
     for i, x in enumerate((-14, -41, -52, -63)):
-        with k.at(x, -39.7, .1 * (i - 1.5), y):
+        with k.at(x, -38, .1 * (i - 1.5), y):
             k.box(-.95, .95, 0, .3, -.4, .4, '817b71', 'b')
             k.prism([(-.8, -.14), (.8, -.14), (.8, .14), (-.8, .14)], .3, 1.55 + .12 * (i % 2), '4a4d50', top='6a6d6f')
             for j in range(5):
                 k.box(-.6, .6 - .12 * ((i + j) % 3), .62 + j * .16, .65 + j * .16, .14, .15, 'a9aaa5', 'nb')
     for x in (-10, -19, -46, -57, -68, -76):
-        bench(k, x, -37.6, y, pi)
+        bench(k, x, -35.6, y, pi)
     for i in range(6):
-        lamp(k, -9 - i * 14, -38.1, y)
-    for i, (x, h) in enumerate(((-47, 4.6), (-58, 5.4), (-70, 4.9), (-80, 5.6))):
-        k.pine(x, -40.3, h, (.5, -.4), .9, 11 + i, y)
+        lamp(k, -9 - i * 14, -36, y)
+    for i, (x, h) in enumerate(((-47, 4.6), (-20, 4.2), (-7, 5.2), (4, 4.6), (14, 5.4), (25, 5.0), (36, 5.6))):
+        k.pine(x, -38.2, h, (.5, -.4), .9, 11 + i, y)
     # Station name board, visible across the tracks with the sea behind it.
-    with k.at(-39, -35.2, 0, y):
+    with k.at(-39, -34.6, 0, y):
         for x in (-1.5, 1.5):
             k.box(x - .06, x + .06, 0, 2.35, -.06, .06, '7e8a92', 'b')
         k.box(-1.75, 1.75, 1.05, 2.3, .06, .14, 'f1f3f2', '')
@@ -212,7 +201,7 @@ def seaside(k):
         with k.at(0, 0, pi):
             letters(k, '정동진', 0, 1.5, -.05, .62, '1d2f42', False)
     # Open timber shelter with a tiled hip roof.
-    with k.at(-72, -36.2, 0, y):
+    with k.at(-72, -35.6, 0, y):
         for x in (-2, 2):
             for z in (-1.1, 1.1):
                 k.box(x - .1, x + .1, 0, 2.5, z - .1, z + .1, WOOD, 'b')
@@ -232,8 +221,6 @@ def seaside(k):
 def forecourt(k):
     for i in range(-7, 7):
         for j in range(3):
-            if abs(i + .5) * 1.7 < 3.7 and j < 2:
-                continue
             k.box(i * 1.7 + .02, i * 1.7 + 1.68, -4 if j == 2 else -.3, .06, 4.5 + j * 1.6, 6.08 + j * 1.6,
                   ['a7a197', 'b0aaa0', '9b958b'][(i + 2 * j) % 3], 'bn', vary=.05)
     lamp(k, -11, 8.2, 0)

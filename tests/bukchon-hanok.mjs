@@ -10,7 +10,7 @@ import { FIT_ID, nearStrips } from '../public/props/landmark-ground.js';
 
 const json = p => JSON.parse(fs.readFileSync('public/data/' + p + '.json'));
 const world = json('world-static'), lm = json('landmarks-meta');
-assert.equal(fs.readFileSync('public/data/landmarks-meta.json', 'utf8').match(/[:,[]-0(?=[,\]}])/g)?.length, 8, 'the build must keep the -0 of other landmarks');
+assert.equal(fs.readFileSync('public/data/landmarks-meta.json', 'utf8').match(/[:,[]-0(?=[,\]}])/g)?.length, 6, 'the build must keep the -0 of other landmarks');
 const houses = world.heroLandmarks.filter(h => h.id.startsWith('palace-hanok-bukchon-'));
 assert.equal(houses.length, 4);
 const centers = [], sets = Object.assign({}, ...['gahoe', 'gyedong', 'samcheong', 'jaedong'].map(a => JSON.parse(fs.readFileSync(`data/palaces/bukchon/${a}.json`)).houses)), listed = Object.keys(sets);

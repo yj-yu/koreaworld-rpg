@@ -33,7 +33,7 @@ def soffit(x0, x1, spring, crown, power):
     return lambda x: spring + (crown - spring) * max(0, 1 - (abs(x - c) / r) ** power) ** (.5 if power == 2 else 1)
 
 
-def span(x0, x1, spring, crown, power, thick, openings, base, seed, n=26):
+def span(x0, x1, spring, crown, power, thick, openings, base, seed, n=18):
     low = soffit(x0, x1, spring, crown, power)
     xs = [x0 + (x1 - x0) * (.5 - .5 * cos(pi * i / n)) for i in range(n + 1)]
     top = lambda x: min(DECK - .75, low(x) + thick)
@@ -58,7 +58,7 @@ def span(x0, x1, spring, crown, power, thick, openings, base, seed, n=26):
         outline = [(flip(x), low(x) + .3) for x in xs] + [(flip(x1), DECK - .55), (flip(x0), DECK - .55)]
         holes = [[(flip(x), y) for x, y in h] for h in openings(top)]
         a, b = ((x0, 3.6), (x1, 3.6)) if s > 0 else ((x1, -3.6), (x0, -3.6))
-        m.wall(a, b, outline, holes, .75, lambda u, v: color(x0 + u if s > 0 else x1 - u, v), 1.9)
+        m.wall(a, b, outline, holes, .75, lambda u, v: color(x0 + u if s > 0 else x1 - u, v), 3.4)
 
 
 def round_bays(x0, x1):
@@ -68,7 +68,7 @@ def round_bays(x0, x1):
             x = x0 + 2.35 + 2.52 * i
             foot = max(top(x - w / 2), top(x + w / 2)) + .28
             if x + 1.2 < x1 and DECK - 1.15 - foot > 1.15:
-                out.append(arch(x, foot, DECK - 1.15, w, 7))
+                out.append(arch(x, foot, DECK - 1.15, w, 5))
         return out
     return make
 
@@ -108,7 +108,7 @@ def bridge():
     for q in (-1, 1):
         m.box((q * 2.1, -1.2, 0), (1.0, 11.6, 7.6), '7d786c')
     # Slab with brackets, kerbs, and a worn roadway now used by walkers.
-    n = 40
+    n = 24
     for i in range(n):
         a, b = -60 + 120 * i / n, -60 + 120 * (i + 1) / n
         base = OLD if a < 0 else NEW
@@ -125,7 +125,7 @@ def bridge():
 
 
 def parapet(x0, x1):
-    bay = 3.0
+    bay = 4.0
     count = round((x1 - x0) / bay)
     for s in (-1, 1):
         for i in range(count + 1):
@@ -137,7 +137,7 @@ def parapet(x0, x1):
                 break
             base = OLD if x + 1 < 0 else NEW
             m.box((x + bay / 2, DECK + 1.08, s * 3.72), (bay - .3, .2, .26), base)
-            bars = 4 if x + 1 < 0 else 2
+            bars = 3 if x + 1 < 0 else 2
             for j in range(bars):
                 u = x + bay * (j + 1) / (bars + 1)
                 if x + 1 < 0:
@@ -147,10 +147,10 @@ def parapet(x0, x1):
 
 
 def approaches():
-    """Walled causeways join the deck to the lower modelled banks."""
-    for x0, x1, y1, base in ((-60, -100, 16.4, OLD), (60, 138, 8.3, NEW)):
-        n, sgn = 18, 1 if x1 > x0 else -1
-        grade = lambda t: DECK + (y1 - DECK) * (t * t * (3 - 2 * t) if sgn > 0 else t)
+    """Walled causeways join the deck to the tracks on both banks."""
+    for x0, x1, y1, base in ((-60, -126, 13.9, OLD), (60, 120, 18.0, NEW)):
+        n, sgn = 10, 1 if x1 > x0 else -1
+        grade = lambda t: DECK + (y1 - DECK) * t
         for i in range(n):
             t, u = i / n, (i + 1) / n
             a, b = x0 + (x1 - x0) * t, x0 + (x1 - x0) * u
@@ -176,7 +176,7 @@ def approaches():
         for z in (-1.8, 0, 1.8):
             m.lathe(x, z, [(.13, DECK - .3), (.13, DECK + .75), (.09, DECK + .82)], '83413a', 8)
     # Basalt shelves where the arches meet the banks.
-    for i in range(34):
+    for i in range(11):
         s = m.rng.choice([-1, 1])
         x = s * m.rng.uniform(14, 44)
         z = m.rng.choice([-1, 1]) * m.rng.uniform(4.8, 9)

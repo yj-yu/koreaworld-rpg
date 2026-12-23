@@ -60,6 +60,13 @@ function stands(a, pine, size = 125) {
   });
 }
 
+// A staged tile shows its trees in the pass that reveals it. Partition them
+// while its buffers upload; the packers build whatever is still missing.
+export function prepareStands(h) {
+  if (h.lod) h.lod.cells ||= stands(h.a, h.lod.pine, FINE);
+  else if (h.p.im.treeSlot?.startsWith('far')) h.cells ||= stands(h.a, h.p.im.treeSlot === 'farC');
+}
+
 // Distance from the camera to the box around a stand, height included, so
 // that a wood seen from the air is not drawn leaf by leaf.
 // open: some lone trees ask for less, such as those of apartment yards.

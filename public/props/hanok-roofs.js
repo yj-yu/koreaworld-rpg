@@ -15,7 +15,7 @@
 // 절, 서원, 고택 경내 기와집 벽(public/props/precinct-walls.js)도 이 층이 같이 만듦(번들 그대로): 구역 원에서 PW_ON m 안일 때만, PW_OFF m 밖이면 해제
 import { make as makePrecinctWalls, ON as PW_ON, OFF as PW_OFF } from './precinct-walls.js';
 export function make(L) {
-  const { THREE, createStreetProps, pip, ring, run, isBldg, warm } = L;
+  const { THREE, createStreetProps, pip, ring, run, isBldg } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, abs: Mabs, round: Mround, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
   // 초가: korea-atlas.json 원의 넷째 값 3 안에서 넓이 THATCH_A m² 아래인 집(public/app-ext/korea-stream.js와 같은 값). 짚 색과 두께는 추정
@@ -99,9 +99,14 @@ export function make(L) {
     }
     return out;
   }
+  const CAP = [
+    [0, 1, 0, [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]]], [0, 0, 1, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]], [0, 0, -1, [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]],
+    [1, 0, 0, [[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]]], [-1, 0, 0, [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]]],
+  ], CAP_C = RIDGE[1] / lin(GIWA)[1];
   // 단위 오목 우진각 지붕(ρ = 1 기본 + morph 0 = ρ 0 상대 이동)
-  function buildRoofGeometry(NU = 12, NV = 6) {
-    const uv = [], pos = [], pos0 = [], col = [], idx = [];
+  // cap = 용마루 단(가로 0.34 m, 높이 0.3 m, 양 끝 0.25 m씩 더 김)을 같은 지오메트리에 넣음: 용마루 선 위에 접어 두고 셰이더가 m 단위로 펼침(그리기 1회 절약)
+  function buildRoofGeometry(NU = 12, NV = 6, cap = true) {
+    const uv = [], pos = [], pos0 = [], col = [], idx = [], nor = [];
     const Y = (u, v) => v ** 1.45 + 0.14 * Mabs(2 * u - 1) ** 3 * (1 - v) ** 2;
     // 면: eave(u) → ridge(u, ρ). 앞(z +1), 뒤(z −1), 끝(x +1), 끝(x −1)
     const faces = [
@@ -121,6 +126,13 @@ export function make(L) {
       }
       for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = b0 + j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     }
+    const nRoof = pos.length / 3;
+    // 밑면은 지붕에 묻혀 안 보임. uv = (위 2 + 앞 1, 4)
+    if (cap) for (const [nx, ny, nz, C4] of CAP) {
+      const b0 = pos.length / 3;
+      for (const [x, y, z] of C4) { pos.push(x, 1, 0); pos0.push(-x, 0, 0); uv.push((y > 0 ? 2 : 0) + (z > 0 ? 1 : 0), 4); col.push(CAP_C, CAP_C, CAP_C); nor.push(nx, ny, nz); }
+      idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+    }
     // 공용 L.THREE에 BufferGeometry가 없음: PlaneGeometry(BufferGeometry 하위)를 그릇으로 쓰고 속성을 갈아 끼움
     const g = new THREE.PlaneGeometry(1, 1);
     g.deleteAttribute('normal');
@@ -130,6 +142,7 @@ export function make(L) {
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
     g.setIndex(idx);
     g.computeVertexNormals();
+    nor.forEach((v, i) => { g.attributes.normal.array[nRoof * 3 + i] = v; });
     g.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(pos0), 3)];
     g.morphTargetsRelative = true;
     return g;
@@ -141,8 +154,13 @@ export function make(L) {
 #ifdef USE_INSTANCING
 vRow = uv.x * length(instanceMatrix[uv.y > 1.5 ? 2 : 0].xyz) / 0.32;
 vUp = uv.y > 1.5 ? uv.y - 2.0 : uv.y;
+if (uv.y > 3.5) {
+  vRow = 0.0;
+  vUp = -1.0;
+  transformed += vec3(sign(position.x) * 0.25, uv.x > 1.5 ? 0.2 : -0.1, mod(uv.x, 2.0) > 0.5 ? 0.17 : -0.17) / vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+}
 #ifdef USE_INSTANCING_COLOR
-if (instanceColor.r > 0.12) transformed.y = 1.0 - pow(1.0 - vUp, 1.8) - 0.1 * step(vUp, 0.01);
+else if (instanceColor.r > 0.12) transformed.y = 1.0 - pow(1.0 - vUp, 1.8) - 0.1 * step(vUp, 0.01);
 #endif
 #else
 vRow = uv.x;
@@ -152,40 +170,39 @@ vUp = 0.0;
 float tile = mix(0.75 + 1.5 * smoothstep(0.15, 0.95, abs(fract(vRow) * 2.0 - 1.0)), 1.45, smoothstep(0.25, 0.7, fwidth(vRow)));
 float a = floor(vRow * 14.0), s = fract(sin(a * 12.9898 + floor(vUp * 7.0) * 78.233) * 43758.5453);
 float straw = (0.8 + 0.4 * mix(s, 0.5, smoothstep(0.03, 0.12, fwidth(vRow)))) * (1.0 - 0.12 * smoothstep(0.6, 1.0, fract(vUp * 5.0)));
-diffuseColor.rgb *= vColor.r > 0.08 ? straw : tile;`);
+diffuseColor.rgb *= vUp < -0.5 ? 1.0 : vColor.r > 0.08 ? straw : tile;`);
   };
-  const MAX = [3000, 3000, 1500];
+  const MAX = [3000, 1500];
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), MO = { morphTargetInfluences: [0] };
-    const cap = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), MAX[1]);
-    cap.name = 'hanok-roofs-ridge'; cap.count = 0; cap.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cap.setColorAt(0, C.set(1, 1, 1)); o.scene.add(cap); warm(cap);
     let all;
     const api = createStreetProps({
       ...o, geometry: buildRoofGeometry(), material: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), maxCount: MAX[0], radius: [520, 320], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, hk: circlesOf(o) }) : []; }, write: () => {},
       onRebuild: placed => {
-        const n = [0, 0, 0];
-        if (!all[2] && placed.some(it => it.t === 2)) all.push(straw());
+        const n = [0, 0];
+        if (!all[1] && placed.some(it => it.t === 2)) all.push(straw());
         for (const it of placed) {
-          if (n[it.t] >= MAX[it.t]) continue;
-          const m = all[it.t], i = n[it.t]++;
+          const k = it.t >> 1; // 용마루 단(t 1)은 지붕 지오메트리에 들어 있음
+          if (it.t === 1 || n[k] >= MAX[k]) continue;
+          const m = all[k], i = n[k]++;
           m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s)));
           m.setColorAt(i, C.setRGB(...it.col));
-          if (it.t !== 1) { MO.morphTargetInfluences[0] = it.m; m.setMorphAt(i, MO); }
+          MO.morphTargetInfluences[0] = it.m; m.setMorphAt(i, MO);
         }
-        all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t || all[2]) m.visible = n[t] > 0 || !m.frustumCulled; });
+        all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (all[1]) m.visible = n[t] > 0 || !m.frustumCulled; });
       },
-      onDispose: () => { if (all[2]) { o.scene.remove(all[2]); all[2].dispose(); all[2].geometry.dispose(); } o.scene.remove(cap); cap.dispose(); cap.geometry.dispose(); cap.material.dispose(); },
+      onDispose: () => { if (all[1]) { o.scene.remove(all[1]); all[1].dispose(); all[1].geometry.dispose(); } },
     });
     // 모프 표는 첫 setMorphAt 때 그때 count 크기로 만들어지므로 용량으로 한 번 만듦(metal-roofs와 같음)
     const m0 = api.mesh, c0 = m0.count;
-    m0.material.onBeforeCompile = tiles; m0.material.customProgramCacheKey = () => 'hanok-roofs-tiles-2';
+    m0.material.onBeforeCompile = tiles; m0.material.customProgramCacheKey = () => 'hanok-roofs-tiles-3';
     m0.setColorAt(0, C.set(1, 1, 1)); m0.count = m0.instanceMatrix.count; m0.setMorphAt(0, MO); m0.count = c0; m0.morphTexture.needsUpdate = true;
     m0.name = 'hanok-roofs';
     // 초가 지붕: 같은 셰이더, 성긴 꼴(삼각형 72개, 성읍민속마을처럼 수백 채가 한눈에 보임). 초가 마을 청크에서 처음 놓일 때 만듦
-    api.meshes = all = [m0, cap];
+    api.meshes = all = [m0];
     const straw = () => {
-      const m = new THREE.InstancedMesh(buildRoofGeometry(3, 3), m0.material, MAX[2]);
+      const m = new THREE.InstancedMesh(buildRoofGeometry(3, 3, false), m0.material, MAX[1]);
       m.name = 'thatch-roofs'; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C.set(1, 1, 1)); m.setMorphAt(0, MO); m.receiveShadow = true; m.count = 0; o.scene.add(m);
       return m;
     };

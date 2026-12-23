@@ -239,6 +239,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       for (const k of ['groundFill', 'vegetationFill']) p[k] = _fg.setHex(dark[k]).multiplyScalar(late).getHex();
       p.facadeFill = dark.facadeFill * late;
     }
+    // Night groundFill (world-static.json) stands for sky glow and stray city light on ground no lamp reaches. It is a
+    // neutral dark grey, not moonlight blue: on night photographs of Seoul streets unlit asphalt has no blue cast.
+    // Colour and level are estimates (추정) by eye; tests/night-street-light.mjs holds them.
     const gf = p.groundFill ?? 0;
     streamer?.setGroundFill?.(gf);
     overviewMaterial?.emissive.setHex(gf);

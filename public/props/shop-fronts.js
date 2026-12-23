@@ -4,8 +4,8 @@ import { levels, patch, tint } from './prop-dress.js';
 import * as S from './shop-alley-shapes.js';
 const GAP = 0.01, DEEP = 50;
 import { sample } from '../props-ext/facade-relief.js';
-import { shuttered } from '../props-ext/shop-frames.js';
-import { roomOf } from '../props-ext/shop-words.js';
+import { shuttered, stairOf, taken } from '../props-ext/shop-frames.js';
+import { roomOf, WORDS } from '../props-ext/shop-words.js';
 import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 // 상가 1층 앞: 셔터(밤에 닫힌 가게), 유리 출입문, 낮 진열대, 밤 플라스틱 탁자,의자(식당,편의점 앞), 배달 오토바이. 절차적 추정(실측 아님: 업종,영업시간,설비 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/shop-fronts.js가 같은 L로 묶음
@@ -17,7 +17,9 @@ import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 //   (낮,밤 모두 셔터, 바랜 색 instanceColor, 진열대,탁자,오토바이 없음). 서울 청크는 그대로
 // 생략: 셔터,문은 띠 밑(지면 ~ st − 1.8)이 1.8~3.2m가 아닐 때(경사,높은 띠), 바닥 소품은 바닥 점(네 모서리,가운데 + 바깥 여유 0.3m)이 길(c ≤ 9, 다리 제외) 위,
 //   건물 안, 경사(바닥 차 > 0.25m, 공용 groundIndex), sidewalk-boards 입간판 1.2m 안. 그릴 때 facade 소품 충돌 영역(coll.propObstacles: 편의점 정면,캐노피 등) 0.5m 안이면 숨김
-// 낮에 내놓는 물건(t 1, ph 2): 슈퍼는 과일 진열대, 꽃집은 양동이 꽃, 옷 가게는 옷걸이 봉, 화장품이나 잡화 가게는 할인 매대. 사무실, 병원, 미용실, 식당, 카페 앞은 비운다.
+// 낮에 내놓는 물건(t 1, ph 2): 슈퍼는 과일 진열대, 꽃집은 양동이 꽃, 옷 가게는 옷걸이 봉, 화장품이나 잡화 가게는 할인 매대. 사무실, 병원, 미용실, 분식집 아닌 식당, 카페 앞은 비운다.
+//   분식집은 떡볶이, 튀김, 어묵 조리대. 분식 간판 약 1천 5백, 미용실과 이용원 간판 약 1만 1천(s_*.json)이 대상
+// 삼색등(POLE): 미용실, 이용원의 문 쪽 벽 기둥. 문과 함께 배치하고 바닥을 차지하지 않는다. 밤에는 연 가게만 켜진다. 다는 몫(poleShare)은 추정
 //   업종 = 그 칸 1층에 붙은 실제 간판 이름(tradeOf), 간판이 없으면 유리 안에 그려진 방(roomOf). 간판은 배치 뒤에 읽히므로 그릴 때 정한다.
 //   내놓는 몫(SHARE)과 물건의 모양, 값은 추정
 // 메시 4개(낮 DC 3, 밤 4): 0 셔터 함 / 문(거울), 1 셔터(밤), 2 탁자 세트(밤만), 3 오토바이, 그 뒤 GOODS(0, 1과 재질이 같아 prop-levels.js가 한 번에 그림: 드로우 그대로). 거울 = 인스턴스 z 크기 −1(wall-units 방범창 방식)
@@ -25,24 +27,33 @@ import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 //   ctx.ped(x, z)가 참인 곳(그 원 안 traffic-ext/car-free.json 보행 길 선 7 m 안, 차 없는 거리)은 길로 치지 않아 바닥 소품이 거리 위에 놓이고,
 //   그 거리의 가게는 지방 규칙(빈 가게, 일찍 닫는 식당, 밤 셔터 95%) 대신 서울 규칙, 낮에 물건을 더 자주 내놓음(추정). ped 없으면(노드 검사) 예전 그대로
 // 닫힌 칸: 상가 벽 셰이더가 셔터를 그린 칸(shop-frames.js shuttered와 같은 규칙, 낮에도 5%)에는 유리문, 진열대, 탁자를 두지 않음
+// 계단 입구 칸(shop-frames.js stairOf, 추정): 셔터 함과 셔터를 달지 않고, 유리문은 셰이더가 문 있는 입구로 그린 칸에만. 실제 간판이 그 칸에 있으면 보통 가게로
 //   문 색: 창틀이 어두운 가게(셰이더 h8 < .61)는 문도 어둡게(DARK)
 // 충돌체 없음(보행 통과). 색은 instanceColor(셔터 함,문 1, 플라스틱 세트,오토바이 색)
-// 물건 모양: 과일 진열대, 양동이 꽃, 옷걸이 봉 둘, 할인 매대 둘
-export const GOODS = [[S.displayStand], [S.flowerBuckets], [S.clothesRail, { seed: 1 }], [S.clothesRail, { seed: 2 }], [S.bargainTable, { seed: 1 }], [S.bargainTable, { seed: 2 }]];
-// 업종 0 슈퍼, 1 꽃집, 2 옷 가게, 3 잡화: [처음 모양, 모양 수, 물건을 내놓는 몫(추정)]
-const SHARE = [[0, 1, .9], [1, 1, .95], [2, 2, .75], [4, 2, .6]];
+// 물건 모양: 과일 진열대, 양동이 꽃, 옷걸이 봉 둘, 할인 매대 둘, 분식 조리대, 삼색등(마지막, POLE)
+export const GOODS = [[S.displayStand], [S.flowerBuckets], [S.clothesRail, { seed: 1 }], [S.clothesRail, { seed: 2 }], [S.bargainTable, { seed: 1 }], [S.bargainTable, { seed: 2 }], [S.snackCounter], [S.salonPole]];
+export const POLE = 4 + GOODS.length - 1;
+// 업종 0 슈퍼, 1 꽃집, 2 옷 가게, 3 잡화, 4 분식: [처음 모양, 모양 수, 물건을 내놓는 몫(추정)]
+const SHARE = [[0, 1, .9], [1, 1, .95], [2, 2, .75], [4, 2, .6], [6, 1, .7]];
 /** 실제 간판 이름과 분류(cat 1 = 소매) → 업종, 물건을 내놓지 않는 가게는 -1. 편의점, 대형 마트, 큰 체인은 밖에 좌판을 두지 않는다 */
 export function tradeOf(name, cat) {
+  if (cat === 0) return /분식|떡볶이|어묵|오뎅|튀김/.test(name) && !/이자카야|주점|포차|뷔페|무인/.test(name) ? 4 : -1;
   if (cat !== 1 || /편의점|이마트|롯데마트|하이마트|홈플러스|스마트|올리브영|다이소|유니클로|에잇세컨즈|안경|렌즈|카센터|타이어|애견|펫/.test(name)) return -1;
   if (/꽃집|꽃방|꽃가게|꽃배달|화원|플라워|플로리|화훼/.test(name)) return 1;
   if (/의류|옷|패션|보세|빈티지|구제|[여남]성복|아동복|부티크|양품/.test(name) && !/수선|잡화|신발|가방/.test(name)) return 2;
   if (/청과|과일|야채|채소|농산|식자재|식료품|[슈수]퍼|마트|마켓|상회/.test(name) && !/플리마켓|마켓팅/.test(name)) return 0;
   return /화장품|코스메틱|잡화|문구|팬시|신발|구두|양말|가방|모자|소품|액세서리|악세사리|생활용품|완구|그릇|침구|이불/.test(name) ? 3 : -1;
 }
+/** 삼색등을 다는 몫(추정): 이용원은 거의 다, 이름이 미용실이면 절반 남짓, 헤어숍은 셋에 하나. 미용이 아니면 0 */
+export function poleShare(name, cat) {
+  if (cat !== 4 || /학원|아카데미|가발|네일|애견|펫|메이크업/.test(name)) return 0;
+  return /이용원|이용소|이발|바버/.test(name) ? .95 : /미용실|미장원/.test(name) ? .6 : /헤어/.test(name) ? .35 : 0;
+}
 const ROOM_TRADE = { 2: 0, 5: 1, 6: 2, 9: 3 };
 /** 간판이 없는 칸: 유리 안의 방으로. 이름만 다른 안경점과 양복점(shop-words.js WORDS 차례)은 비운다 */
 export function roomTrade(seed, bay) {
   const room = roomOf(seed, bay), word = sample(seed, bay, 43);
+  if (room === 8) return word < 1 / WORDS[8].length ? 4 : -1; // 첫 낱말 '분식'
   return room === 9 && Math.floor(word * 5) === 2 || room === 6 && Math.floor(word * 4) === 2 ? -1 : ROOM_TRADE[room] ?? -1;
 }
 
@@ -103,16 +114,18 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         const at = (a, d, y, o) => { const [x, z] = P(t, a, d); out.push({ x, y, z, yaw, ...o }); };
         // 바닥 소품 자리(a, d, 반경 r)가 같은 때(ph: 1 밤, 2 낮) 놓인 소품과 안 겹치면 그 원을 등록하고 참
         const room = (a, d, r, ph) => { const [x, z] = P(t, a, d); for (let i = 0; i < occ.length; i++) { const o = occ[i]; if (!(o[3] && ph && o[3] !== ph || Mhypot(o[0] - x, o[1] - z) > o[2] + r)) return false; } return occ.push([x, z, r, ph]); };
+        const foot = shop.attributes.position.array[(k-1)*12+1], up = bay && stairOf(w, ...bay, f.st - foot);
+        const stair = up ? [cx - nx * .2, cz - nz * .2, w, uv[(k-1)*8+2] > uv[(k-1)*8] ? j : -1, up.leaf] : null;
         if (hh >= 1.8 && hh <= 3.2) {
-          at(0, 0, top, { t: 0, ph: 0, s: [w - 0.4, 1, DEEP], col: ONE });
+          at(0, 0, top, { t: 0, ph: 0, s: [w - 0.4, 1, DEEP], col: ONE, stair });
           if (w >= 2.6) {
             // Match the glass lintel on a sloped street without burying the sill.
-            const foot = shop.attributes.position.array[(k-1)*12+1];
             const doorH = Mmin(2.35, Mmax(1.9, foot-g0+(f.st-foot)*2.12/4.2));
-            at(side * (w / 2 - 0.8), 0, g0, { t: 0, ph: 0, s: [1,doorH/2.12,-1], col: bay && sample(...bay, 31) < .61 ? DARK : ONE, bay });
+            at(side * (w / 2 - 0.8), 0, g0, { t: 0, ph: 0, s: [1,doorH/2.12,-1], col: bay && sample(...bay, 31) < .61 ? DARK : ONE, bay, stair, door: 1,
+              shop: vac ? null : [cx, cz, w, h(19), ...P(t, side * (w / 2 - .11), 0), g0 + Mmin(1.5, hh - .5)] });
           }
-          if (vac) at(0, 0, g0, { t: 1, ph: 0, s: [w - 0.45, hh, 1], col: DULL });
-          else if (!kind && h(2) < (krF ? 0.95 : 0.8) || rc) at(0, 0, g0, { t: 1, ph: 1, s: [w - 0.45, hh, 1], col: ONE });
+          if (vac) at(0, 0, g0, { t: 1, ph: 0, s: [w - 0.45, hh, 1], col: DULL, stair });
+          else if (!kind && h(2) < (krF ? 0.95 : 0.8) || rc) at(0, 0, g0, { t: 1, ph: 1, s: [w - 0.45, hh, 1], col: ONE, stair });
         }
         let y;
         // Leave the 95 cm door and a little elbow room clear up to the kerb.
@@ -166,6 +179,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
   //   켜진 가게 면 앞 검은 덩어리로 보였음(빨간 탁자 약 0.016, 선형). 밤(isNight)엔 메시마다 따뜻한 emissive(선형): 탁자,오토바이(연 가게 바로 앞) 0.055, 셔터 함,문,셔터 0.028.
   //   값만 바뀌어 셰이더 다시 짜기 없음, 낮,노을 0. 값은 추정(가게 안 빛의 실측 아님)
   const SPILL = [0.028, 0.028, 0.055, 0.055, ...GOODS.map(() => 0.028)], SPILL_TINT = [1, 0.86, 0.68];
+  const POLE_LIGHT = 7; // 밤 배율(추정): 등 안의 빛, 조명 계산을 새로 더하지 않는다
   const create = o => {
     const G = [...buildGeometries(), ...GOODS.map((_, i) => goodsGeometry(i))], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color();
     // Doors, shutters and goods take the same light at night (SPILL): one material, drawn in one call by prop-levels.js.
@@ -214,17 +228,38 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       for (const list of signMeshes()) { signs += list.length; for (const s of list) if (s[7] === 1) { const k = cell(s[0], s[1]); at.has(k) ? at.get(k).push(s) : at.set(k, [s]); } }
       return at;
     };
+    // The real sign nearest to the middle of a bay w wide, or undefined.
+    const signOf = (x, z, yaw, w, signs) => {
+      const nx = Math.sin(yaw), nz = Math.cos(yaw);
+      let sign, near = w / 2;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const s of signs.get(cell(x + a * 8, z + b * 8)) || []) {
+        const dx = s[0] - x, dz = s[1] - z, t = Math.abs(dx * nz - dz * nx);
+        if (t < near && Math.abs(dx * nx + dz * nz) < 1.2 && s[5] * nx + s[6] * nz > .9) { near = t; sign = s; }
+      }
+      return sign;
+    };
+    // A hair salon or barber with a striped pole beside its door.
+    const hasPole = (it, signs) => {
+      const [x, z, w, pick] = it.shop, s = signOf(x, z, it.yaw, w, signs);
+      if (s) return pick < poleShare(s[3], s[4]);
+      return !!it.bay && roomOf(...it.bay) === 4 && pick < poleShare(WORDS[4][Math.floor(sample(...it.bay, 43) * WORDS[4].length)], 4);
+    };
     // The mesh of what this bay puts out, or -1.
     const goodsOf = (it, signs) => {
-      const nx = Math.sin(it.yaw), nz = Math.cos(it.yaw);
-      let trade = it.trade, near = it.w / 2;
-      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const s of signs.get(cell(it.x + a * 8, it.z + b * 8)) || []) {
-        const dx = s[0] - it.x, dz = s[1] - it.z, t = Math.abs(dx * nz - dz * nx);
-        if (t < near && Math.abs(dx * nx + dz * nz) < 1.2 && s[5] * nx + s[6] * nz > .9) { near = t; trade = tradeOf(s[3], s[4]); }
-      }
+      const sign = signOf(it.x, it.z, it.yaw, it.w, signs), trade = sign ? tradeOf(sign[3], sign[4]) : it.trade;
       if (trade < 0) return -1;
       const [first, kinds, share] = SHARE[trade];
       return it.pick < share ? 4 + first + Math.floor(it.pick / share * 7919) % kinds : -1;
+    };
+    // The bay is the way up to the other floors, unless a real shop has its sign there.
+    const wayUp = (it, signs) => {
+      if (!it.stair) return false;
+      const [x, z, w, index] = it.stair, nx = Math.sin(it.yaw), nz = Math.cos(it.yaw);
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const s of signs.get(cell(x + a * 8, z + b * 8)) || []) {
+        const dx = s[0] - x, dz = s[1] - z;
+        if (Math.abs(dx * nx + dz * nz) < 1.2 && s[5] * nx + s[6] * nz > .9 && taken(dx * nz - dz * nx + w / 2, w, index)) return false;
+      }
+      return true;
     };
     const draw = placed => {
       const n = MAX.map(() => 0), signs = floorSigns();
@@ -235,7 +270,15 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       for (const it of placed) {
         const open = h === null || !it.ph || isOpen(h, closesAt(shopKey(it), true));
         if (h !== null && it.t === 1 && it.ph === 1 ? open : it.ph && (it.ph !== 2 - night || !open)) continue;
-        if (it.bay && shuttered(...it.bay, 0, dark, rate)) continue;
+        const stairs = wayUp(it, signs);
+        if (it.shop && !stairs && n[POLE] < MAX[POLE] && hasPole(it, signs)) {
+          const [cx, cz, , , x, z, y] = it.shop, at = { x, y, z }, i = n[POLE];
+          // Lit from inside while the shop is open: the instance colour is all it takes.
+          const lit = night && (h === null || isOpen(h, closesAt(shopKey({ x: cx, z: cz, yaw: it.yaw }), true))) && !(it.bay && shuttered(...it.bay, 0, dark, rate)) ? POLE_LIGHT : 1;
+          if (!blocked(at)) { n[POLE]++; all[POLE].setMatrixAt(i, M4.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, it.yaw), SC.set(1, 1, 1))); all[POLE].setColorAt(i, C.setRGB(lit, lit, lit)); }
+        }
+        if (stairs && !(it.door && it.stair[4])) continue;
+        if (it.bay && !stairs && shuttered(...it.bay, 0, dark, rate)) continue;
         const k = it.t === 1 && it.ph === 2 ? goodsOf(it, signs) : it.t;
         if (k < 0 || n[k] >= MAX[k] || blocked(it)) continue;
         const m = all[k], i = n[k]++;

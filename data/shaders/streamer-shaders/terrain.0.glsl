@@ -117,24 +117,28 @@ uniform sampler2D tRoadAge,tLots;uniform float uRoadAge;
 float ageLine(float d,float w,float f){return (1.-S(.5*w,.5*w+f,abs(d)))*min(1.,w/f);}
 // Korean pavements: 200 x 100 mm blocks in herringbone, 300 mm squares, 600 x 300 mm stone.
 // Returns brightness, and joint coverage in y.
+// Seen along the street the joints that run with it stay drawn for 15 to 20 m, because a pixel there is narrow across them: each direction
+// is filtered with its own pixel size, and the tone of single blocks fades only once a pixel is wider than a block. The dark line is the
+// joint with the chamfered edges on both sides, 7 mm (brick) to 10 mm (block and stone): an estimate by eye (추정), as is the pixel share .75.
 vec2 pavers(vec2 p,float kind,vec2 f){
-  float far=S(.05,.21,max(f.x,f.y)),joint,tone;
+  float joint,tone,lot=1.;
+  vec2 size=vec2(.15),g=.75*f;
   if(kind<.5){
     vec2 q=p*10.,c=floor(q),l=q-c;
     float k=mod(c.x-c.y,4.);
-    vec2 size=vec2(2.,1.);
+    vec2 span=vec2(2.,1.);
     if(k<1.5){l.x+=k;c.x-=k;}
-    else{size=size.yx;if(k<2.5){l.y+=1.;c.y-=1.;}}
-    vec2 d=min(l,size-l)*.1;
-    joint=max(ageLine(d.x,.005,f.x),ageLine(d.y,.005,f.y));
+    else{span=span.yx;if(k<2.5){l.y+=1.;c.y-=1.;}}
+    vec2 d=min(l,span-l)*.1;
+    joint=max(ageLine(d.x,.007,g.x),ageLine(d.y,.007,g.y));
     float h=trH(mod(c,512.)+3.);
     tone=h<.2?.76:h<.36?1.13:.96+.08*fract(h*9.);
   }else{
-    vec2 size=kind<1.5?vec2(.3):vec2(.3,.6);
+    size=kind<1.5?vec2(.3):vec2(.3,.6);
     vec2 q=p/size;
     if(kind>1.5)q.y+=.5*mod(floor(q.x),2.);
     vec2 c=floor(q),l=(q-c)*size,d=min(l,size-l);
-    joint=max(ageLine(d.x,.006,f.x),ageLine(d.y,.006,f.y));
+    joint=max(ageLine(d.x,.010,g.x),ageLine(d.y,.010,g.y));
     float h=trH(mod(c,512.)+7.);
     tone=kind<1.5?.92+.16*h:(h<.13?.84:.95+.11*fract(h*7.));
     // Some joints are packed with dirt and others washed out. One stone in thirty is new, one in forty has lost a corner.
@@ -142,8 +146,12 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     joint*=mix(.35,1.3,trN(p*.9+31.));
     if(other<.033)tone*=1.17;
     else if(other<.058)joint=max(joint,.75*(1.-S(.045,.05+max(f.x,f.y),length(d)+.05*(trN(p*31.)-.5)))*step(l.x,.5*size.x)*step(.5*size.y,l.y));
+    // Blocks come by the pallet and pallets differ a little in colour: the laid area changes tone in zones of some metres, longer along the
+    // street, with edges that follow the blocks. Seen from far these zones remain when single blocks no longer show. 12 % range is an estimate (추정).
+    lot=.94+.12*trN(mod(c,512.)*size*vec2(.31,.11)+kind*17.);
   }
-  return vec2(mix(tone,.99,far),joint);
+  vec2 n=f/size;
+  return vec2(mix(tone,.99,S(.35,1.5,max(n.x,n.y)))*lot,joint);
 }
 /* /road age */
 /* wood */

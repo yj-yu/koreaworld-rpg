@@ -109,7 +109,7 @@ assert.equal(SCOPE['seoulsim.nim.key.citizen-memory'], '*');
 // 6) 지갑, 능력 추정의 범위
 // 대학생의 지갑은 용돈 받은 날(24일) 한 달 용돈 51만 원을 넘지 않고, 보름쯤 지나면 절반 아래다. 날짜를 고정하지 않으면 매달 24일부터 13일까지 실패한다
 { const w = d => walletOf({ uuid: 'z', age: 22, occupation: '대학생' }, Date.parse(d + 'T12:00:00+09:00')); assert.ok(w('2026-12-24') <= 510000 && w('2026-12-24') > 4e5); assert.ok(w('2026-12-15') <= 260000 && w('2026-12-23') < w('2026-12-15')); }
-{ const w = walletOf({ uuid: 'z', age: 45, occupation: '사무원', family_type: '혼자 거주' }); assert.ok(w >= 3e5 && w <= 2.2e6, '1인 가구 직장인의 생활비 통장'); }
+{ let s = 0; for (let i = 0; i < 400; i++) { const w = walletOf({ uuid: 'z' + i, age: 45, occupation: '사무원', family_type: '혼자 거주' }); assert.ok(w >= 1e5 && w <= 7e6, '1인 가구 직장인의 생활비 통장 ' + w); s += w; } assert.ok(s / 400 >= 3e5 && s / 400 <= 2.4e6, '평균 ' + s / 400); }
 { const { monthOf, hhSpend } = await import('../public/god/body.js');
   assert.ok(Math.abs(hhSpend(1) / 1e4 - 168) < 3, '1인 가구 소비지출 (2023 163만원을 2024로)');
   const one = monthOf({ age: 41, occupation: '사무원', family_type: '혼자 거주' }), fam = monthOf({ age: 41, occupation: '사무원', family_type: '배우자,자녀와 거주' });
@@ -433,16 +433,18 @@ console.log('god-body family and wallet: ok');
   console.log('god-body checkpoint and resume rollback: ok');
 }
 
-// 일하지 않는 65세 이상의 배우자는 65~79세 고용률만큼만 일하고, 일하지 않으면 노령연금 평균을 받는다 (추정). 65세 아래는 예전대로다.
+// 일하지 않는 65세 이상의 배우자는 65~79세 고용률만큼만 일하고, 일하지 않으면 이 몸과 같은 분포의 노후 소득을 받는다 (추정). 65세 아래는 예전대로다.
 {
-  const { spouseOf, SP_OLD, SP_OLD80 } = await import('../public/god/body.js'), { NP_AVG_MAN } = await import('../public/lib/kr-paycheck.js');
+  const { spouseOf, SP_OLD, SP_OLD80, payOf } = await import('../public/god/body.js');
   const t = Date.UTC(2027, 4, 12), mk = (i, age) => ({ uuid: 'sp-old-' + i, age, sex: i % 2 ? '여자' : '남자', occupation: '무직', family_type: '배우자와 거주', district: '서울-마포구' });
   const share = age => { let w = 0; for (let i = 0; i < 2000; i++) w += spouseOf(mk(i, age), undefined, t).work ? 1 : 0; return w / 2000; };
   assert.ok(Math.abs(share(72) - SP_OLD) < .04, 'spouses of retired people in their seventies working: ' + share(72));
   assert.ok(Math.abs(share(84) - SP_OLD80) < .03, 'spouses at 84 working: ' + share(84));
   assert.equal(share(50), 1, 'a non-working 50 year old keeps a working spouse');
-  const idle = Array.from({ length: 50 }, (_, i) => spouseOf(mk(i, 72), undefined, t)).find(s => !s.work);
-  assert.equal(idle.net, NP_AVG_MAN * 1e4, 'a retired spouse draws the average old age pension');
+  const idle = Array.from({ length: 2000 }, (_, i) => spouseOf(mk(i, 72), undefined, t)).filter(s => !s.work), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const own = mean(Array.from({ length: 2000 }, (_, i) => payOf(mk(i, 72), t) * 1e4));
+  assert.ok(Math.abs(mean(idle.map(s => s.net)) / own - 1) < .06, 'retired couples: the same income on average whichever of the two you live as');
+  assert.ok(new Set(idle.map(s => s.net)).size > 20, 'and it differs from person to person');
   console.log('god-body senior spouses: ok');
 }
 
@@ -458,19 +460,101 @@ console.log('god-body family and wallet: ok');
 {
   const { workPension } = await import('../public/lib/kr-paycheck.js'), { monthOf, settleWallet } = await import('../public/god/body.js');
   const t = Date.parse('2026-12-24T12:00:00+09:00'), one = (age, i, occupation = '사무원') => ({ uuid: 'wp' + i, age, sex: '남자', occupation, family_type: '1인 가구' });
-  assert.equal(workPension(59, 0), 0); assert.equal(workPension(62, .46), 1018000); assert.equal(workPension(62, .48), 0); assert.equal(workPension(70, .9), 827000);
+  assert.equal(workPension(59, 0), 0); assert.equal(workPension(62, .46), 1018000); assert.equal(workPension(62, .48), 0); assert.ok(workPension(70, .9) > 2e6); assert.equal(workPension(70, .95), 0);
   for (const [age, share, won] of [[55, 0, 0], [62, .47, 1018000], [67, .912, 827000]]) {
-    let k = 0;
+    let k = 0, sum = 0;
     for (let i = 0; i < 2000; i++) {
       const m = monthOf(one(age, i), t), y = monthOf(one(age, i), Date.parse('2027-02-10T12:00:00+09:00'));
-      assert.ok(m.pen === 0 || m.pen === won); if (m.pen) k++;
+      assert.ok(age >= 65 || m.pen === 0 || m.pen === won); if (m.pen) { k++; sum += m.pen; }
       assert.ok(Math.abs(m.net + m.pen - m.C - m.save) < 1, 'wages and pension are spent or saved');
-      assert.ok(m.C <= (m.net + m.pen) * .69 + 1 && y.gross === m.gross, 'the pension is not part of the wage');
+      assert.ok(m.C <= (m.net + m.pen) * 2 + 1 && y.gross === m.gross, 'the pension is not part of the wage');
     }
     assert.ok(Math.abs(k / 2000 - share) < .03, `working at ${age}: ${k / 20}% draw a pension`);
+    if (won) assert.ok(Math.abs(sum / k / won - 1) < .06, `mean pension at ${age}: ${sum / k}`);
   }
   const p = Array.from({ length: 50 }, (_, i) => one(67, i)).find(n => monthOf(n, t).pen), m = monthOf(p, t), s = settleWallet(p, 0, 24, t);
   assert.ok(s.pay === 1 && Math.abs(s.inc - m.net - m.pen - (m.ye + m.hi + m.hb + m.ei + m.pt + m.rt + m.ca)) < 200, 'payday brings both: ' + JSON.stringify(s));
   assert.equal(monthOf(one(67, 1, '은퇴'), t).pen, 0, 'people without a job keep the old rule');
   console.log('god-body pension while working: ok');
+}
+
+// 65세 이상의 연금은 사람마다 다르다 (2024년 연금통계: 평균 73.7만, 중앙값 49.7만 원, 200만 원 이상 6.3%, 받지 않는 사람 8.8%)
+{
+  const { oldPensionOf, oldIncome, oldSrc } = await import('../public/god/body.js'), { oldPension } = await import('../public/lib/kr-paycheck.js');
+  const tab = Array.from({ length: 1000 }, (_, i) => oldPension((i + .5) / 1000) / 1e4), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(Math.abs(mean(tab) - 73.7) < .5 && Math.abs(tab[500] - 49.7) < .5, `table mean ${mean(tab)}, median ${tab[500]}`);
+  for (const [lo, hi, share] of [[0, 25, 3.6], [25, 50, 46.7], [50, 100, 33.8], [100, 200, 9.5], [200, 999, 6.3]]) assert.ok(Math.abs(tab.filter(v => v >= lo && v < hi).length / 10 - share) < .3, `${lo} to ${hi}`);
+  const old = Array.from({ length: 4000 }, (_, i) => ({ uuid: 'op' + i, age: 72, occupation: '은퇴' })), p = old.map(oldPensionOf), inc = old.map(oldIncome).sort((a, b) => a - b);
+  assert.ok(Math.abs(p.filter(v => !v).length / 40 - 8.8) < 1.5, 'without a pension ' + p.filter(v => !v).length / 40);
+  assert.ok(old.every((n, i) => p[i] || !['pen', 'gov'].includes(oldSrc(n))), 'people living on a pension draw one');
+  assert.ok(Math.abs(mean(inc) - 120) < 4 && inc[2000] < 105 && inc[0] > 40, `income mean ${mean(inc)}, median ${inc[2000]}`);
+  assert.equal(oldIncome({ age: 72 }), 120, 'an unknown person has the average');
+  console.log('god-body old age income spread: ok');
+}
+
+// 생활비는 소득을 따라가고 달마다 달라서, 버는 돈보다 많이 쓰는 집이 있다 (2026년 3분기 가계동향조사: 적자 가구 24.0%, 소득 하위 20% 는 56.6%, 평균 소비성향 70.4%)
+{
+  const { monthOf, settleWallet } = await import('../public/god/body.js'), t = Date.parse('2026-09-12T12:00:00+09:00');
+  const one = (i, man) => ({ uuid: 'sp' + i, age: 45, occupation: '사무원', family_type: '혼자 거주', districtShort: '마포구', sim: { wageMan: man } });
+  const at = man => { let dip = 0, c = 0, inc = 0; for (let i = 0; i < 1500; i++) { const m = monthOf(one(i, man), t); dip += m.save < 0; c += m.C; inc += m.net; assert.ok(Math.abs(m.net - m.C - m.save) < 1 && m.housingShare >= 0 && m.housingShare <= 1); } return { dip: dip / 1500, apc: c / inc }; };
+  const lo = at(220), mid = at(370), hi = at(900);
+  assert.ok(lo.dip > mid.dip && mid.dip > hi.dip && hi.dip < .1 && lo.dip > .2, JSON.stringify([lo, mid, hi]));
+  assert.ok(lo.apc > mid.apc && mid.apc > hi.apc && hi.apc > .35, 'the share spent falls with income');
+  const p = one(7, 370), a = monthOf(p, t), b = monthOf(p, t + 40 * 864e5);
+  assert.notEqual(a.C, b.C); assert.ok(Math.abs(a.C * a.housingShare - b.C * b.housingShare) < 1, 'rent does not change from month to month');
+  // 월급날에 떼어 둔 생활비로 다음 월급날까지 산다: 적자인 달에도 지갑이 비지 않는다
+  let empty = 0, dips = 0;
+  for (let i = 0; i < 300; i++) { const q = one(i, 300), pay = Date.parse('2026-08-26T12:00:00+09:00'), s = settleWallet(q, 0, 24 * 3, pay), e = settleWallet(q, s.w, 24 * 27, pay + 27 * 864e5); if (s.save < 0) dips++; if (e.w <= 0) empty++; }
+  assert.ok(dips > 30, 'some months draw on savings'); assert.ok(empty < 30, empty + ' of 300 wallets run dry before payday');
+  for (const [age, occupation, family_type] of [[21, '대학생', '부모와 동거'], [10, '초등학생', '부모와 동거']]) { const m = monthOf({ uuid: 'k', age, occupation, family_type }, t); assert.ok(m.save >= 0, 'children and students live within their allowance'); }
+  console.log('months in the red: wage 220', lo.dip.toFixed(2), '370', mid.dip.toFixed(2), '900', hi.dip.toFixed(2), '| dry wallets', empty, 'of 300');
+}
+
+// 식구의 가구 유형은 그 식구 자리의 말이다: 7살 아이가 '배우자, 자녀랑 같이' 산다고 말하지 않는다
+{
+  const F = await import('../public/god/family.js'), an = { home: { lat: 37.55, lon: 126.9, label: '서울 마포구' } };
+  const of = (age, family_type, k, sex = '여자') => F.famCitizens({ uuid: 'kt' + age, displayName: '김하나', sex, age, occupation: '사무원', family_type, anchors: an }, []).find(c => c.fam.k === k)?.family_type;
+  assert.equal(of(42, '배우자,자녀와 거주', 'ch'), '부모와 동거'); assert.equal(of(42, '배우자,자녀와 거주', 'sp'), '배우자,자녀와 거주');
+  assert.equal(of(42, '자녀와 거주 (한부모)', 'ch'), '어머니와 동거'); assert.equal(of(42, '자녀와 거주 (한부모)', 'ch', '남자'), '아버지와 동거');
+  assert.equal(of(24, '부모와 동거', 'mo'), '배우자,자녀와 거주'); assert.equal(of(24, '어머니와 동거', 'mo'), '자녀와 거주 (한부모)');
+  assert.equal(of(70, '손자녀와 거주', 'gc'), '조부모와 동거'); assert.equal(of(24, '4인 가구', 'mo'), '4인 가구');
+}
+
+// 지갑(아동수당)이 아는 아이와 집에 있는 아이는 같은 나이다. 학교에 가기 전 아이는 혼자 학교에 가지 않는다
+{
+  const { childAgeOf, famPerson, kidAge } = await import('../public/god/body.js'), F = await import('../public/god/family.js');
+  const an = { home: { lat: 37.55, lon: 126.9, label: '서울 마포구' }, shelter: { lat: 37.551, lon: 126.9, label: '합정역' } }, by = {};
+  for (let i = 0; i < 1600; i++) {
+    const n = { uuid: 'ka' + i, displayName: '김하나', sex: i % 2 ? '여자' : '남자', age: 30 + i % 40, occupation: '사무원', family_type: '배우자,자녀와 거주', anchors: an }, a = childAgeOf(n), p = famPerson(n, 'ch', 1).age;
+    assert.ok(a < 0 ? p >= 20 : p === Math.max(3, a), `parent ${n.age}: ${a}, at home ${p}`);
+    if (n.sex === '여자') (by[n.age] ||= []).push(n.age - kidAge(n));
+    if (i < 160) { const c = F.famCitizens(n, []).find(c => c.fam.k === 'ch'), out = c.plan?.some(r => r[3] !== 'home'); if (c.age < 7) assert.ok(!out && c.occupation === '어린이'); else if (c.age < 20) assert.ok(c.planW.some(r => r[3] !== 'home') && c.occupation === '학생'); }
+  }
+  const at = g => by[g].reduce((s, v) => s + v, 0) / by[g].length;
+  assert.ok(Math.abs(at(41) - 32.5) < 1.5 && Math.abs(at(59) - 28) < 1.5, `mothers were ${at(41).toFixed(1)} (now 41) and ${at(59).toFixed(1)} (now 59) at birth`);
+}
+// 가구가 모아 둔 돈: 나이별 평균이 조사와 비슷하고, 소득을 따라가고, 달이 바뀌어도 같다. 받은 돈 안에서 사는 사람은 0
+{
+  const { stockOf, STOCK, STOCK_INC, monthOf } = await import('../public/god/body.js');
+  for (let i = 0; i < 5; i++) {
+    const age = 25 + i * 10, pay = STOCK_INC[i] * .7 * 1e4 / 12;
+    let s = 0; for (let k = 0; k < 4000; k++) s += stockOf({ uuid: 'stock' + k, age }, pay) / 1e4;
+    assert.ok(Math.abs(s / 4000 / STOCK[i] - 1) < .1, `savings at ${age}: ${(s / 4000).toFixed(0)} vs ${STOCK[i]}`);
+  }
+  const n = { uuid: 'stock-a', age: 45, occupation: '사무원', family_type: '배우자와 거주' };
+  assert.ok(stockOf(n, 6e6) > stockOf(n, 3e6));
+  const a = monthOf(n, Date.UTC(2026, 6, 12)).stock;
+  assert.ok(a > 0 && a === monthOf(n, Date.UTC(2026, 9, 12)).stock, 'savings do not jump between months');
+  assert.equal(monthOf({ uuid: 'stock-b', age: 15, occupation: '학생', family_type: '부모와 동거' }, Date.UTC(2026, 6, 12)).stock, 0);
+}
+// 마음 모형(psyche.js)은 지갑과 같은 가구 소득을 본다. 부모 소득을 모르는 사람은 0 (연령대 중앙값)
+{
+  const { homeIncome, monthOf } = await import('../public/god/body.js'), { fromNpc } = await import('../public/npc/psyche.js');
+  for (let i = 0; i < 200; i++) {
+    const n = { uuid: 'hi' + i, age: 30 + i % 50, sex: i % 2 ? '여자' : '남자', occupation: i % 3 ? '사무원' : '무직', family_type: i % 4 ? '배우자와 거주' : '혼자 거주', district: '서울-마포구' };
+    const m = monthOf(n, Date.UTC(2026, 6, 1)), h = fromNpc(n).inc;
+    assert.ok(h > 0 && h === homeIncome(n) && h * 1e4 >= m.net + m.pen + (m.sp?.net || 0) - 1e4, 'household income ' + h);
+  }
+  assert.equal(homeIncome({ uuid: 'hi-k', age: 22, occupation: '학생', family_type: '혼자 거주' }), 0);
+  assert.equal(homeIncome({ uuid: 'hi-p', age: 28, occupation: '사무원', family_type: '부모와 동거' }), 0);
 }

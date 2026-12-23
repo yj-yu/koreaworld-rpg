@@ -12,7 +12,7 @@ const HILLS = [
   { x: 5.6, edge: 94, top: 3, length: 98, table: 6.8, lip: 3.1, end: 275, w: 5.6 },
   { x: -20, edge: 119.6, top: -14, length: 89.5, table: 6.4, lip: 2.45, end: 275, w: 5.2 },
 ];
-const FLOOR = -51.2;
+const FLOOR = -48.2;
 
 function inrun(h) { // [z, y] from the take-off edge back to the top start gate
   const out = [[h.edge, h.top]]; let z = h.edge, y = h.top;
@@ -45,27 +45,27 @@ function ramp(b, h, G, startTop) {
   return P;
 }
 
-function tower(b, G, top) { // round base, twin lift shafts, two storey oval lounge
-  const g = G(0, 0), wall = '#d9dddd', glass = '#5d7a88', dark = '#4a565d', [z0, y0] = top, x0 = HILLS[0].x;
-  // Drum with columns and glazing
-  lathe(b, 0, -2, [[g - 6, 16.5], [g + .5, 16.5], [g + .51, 14.4]], '#a5a49d', 32, { smooth: false });
-  lathe(b, 0, -2, [[g + .5, 14], [g + 5.2, 14]], dark, 32, { smooth: false });
-  for (let i = 0; i < 32; i++) { const a = i / 32 * 2 * PI, f = frame(b, sin(a) * 14, g + .5, cos(a) * 14 - 2, a); if (i % 2) block(f, 0, 0, .4, .34, 5, .7, wall); if (i % 4 !== 3) f.pushQuad(i % 3 ? 0 : 2, [-1.15, .5, .06], [1.15, .5, .06], [1.15, 3.6, .06], [-1.15, 3.6, .06], i % 3 ? '#7895a2' : '#c4bd9e'); }
-  lathe(b, 0, -2, [[g + 5.2, 14], [g + 5.3, 16.2], [g + 6.1, 16.2], [g + 6.2, 15.4], [g + 6.25, .05]], wall, 32, { smooth: false });
-  // Main shaft, rounded, with vertical glazing on both sides; second slim stair shaft
-  const X = x0, Z = z0 - 5.2, floor = y0 - 1.2, H = 9.6, ring = (w, d, y) => Array.from({ length: 24 }, (_, i) => { const a = i / 24 * 2 * PI, c = cos(a), s = sin(a), k = 1 / (abs(c) ** 3 + abs(s) ** 3) ** (1 / 3); return [X + c * k * w, y, Z + s * k * d]; });
-  const skin = (A, B, col, bk = 0) => { for (let i = 0; i < 24; i++) { const j = (i + 1) % 24; b.pushQuad(bk, A[j], A[i], B[i], B[j], typeof col === 'function' ? col(i) : col); } };
-  for (let k = 0, y = g; y < floor - .1; k++) { const y1 = min(floor, y + 4); skin(ring(5.2, 3.9, y), ring(5.2, 3.9, y1 - .16), i => [0, 1, 11, 12, 13, 23].includes(i) ? glass : tint(wall, .95 + .05 * (k % 2))); skin(ring(5.12, 3.82, y1 - .16), ring(5.12, 3.82, y1), '#8b9396'); y = y1; }
-  for (const s of [-1, 1]) for (let y = g + 8; y < floor - 3; y += 8) b.pushQuad(2, ...[[X + s * 5.28, y, Z + s * .8], [X + s * 5.28, y, Z - s * .8], [X + s * 5.28, y + 2.4, Z - s * .8], [X + s * 5.28, y + 2.4, Z + s * .8]], '#bfc9c4');
-  // Lounge: spreading soffit, ribbon windows, slab, upper windows, roof brim
-  const L = [[5.2, 3.9, 0], [12.4, 7.6, 2.3], [13, 8, 2.7], [13, 8, 3.3]]; for (let i = 1; i < 4; i++) skin(ring(L[i - 1][0], L[i - 1][1], floor + L[i - 1][2]), ring(L[i][0], L[i][1], floor + L[i][2]), i === 1 ? '#9aa3a6' : wall);
-  const cap = (w, d, y, col, up) => { const r = ring(w, d, y); for (let i = 0; i < 24; i++) { const a = r[i], c = r[(i + 1) % 24]; b.pushTri(0, [X, y, Z], up ? c : a, up ? a : c, col); } };
-  for (const [y, h] of [[3.3, 2.5], [6.5, 2.5]]) { skin(ring(12.5, 7.6, floor + y), ring(12.7, 7.75, floor + y + h), '#9fb7bd', 2); const lo = ring(12.62, 7.7, floor + y), hi = ring(12.85, 7.85, floor + y + h); for (let i = 0; i < 24; i++) { bar(b, lo[i], hi[i], .09, dark); }
-    skin(ring(12.6, 7.7, floor + y + h), ring(13.3, 8.3, floor + y + h), '#b9bfc0'); skin(ring(13.3, 8.3, floor + y + h), ring(13.3, 8.3, floor + y + h + .7), wall); cap(13.3, 8.3, floor + y + h + .7, '#a9afb0', true); }
-  skin(ring(8, 4.6, floor + 9.7), ring(8, 4.6, floor + 11.3), '#c0c6c7'); cap(8, 4.6, floor + 11.3, '#aeb4b5', true);
-  bar(b, [X, floor + 11.3, Z], [X, floor + 16.5, Z], .09, '#b54a35'); lathe(b, X, Z, [[floor + 16.5, .2], [floor + 16.8, .02]], '#d0503a', 6, { bk: 2 });
-  // Covered way from the lounge to the start gate
-  block(b, X, floor - .6, z0 - .9, 7.4, .5, 4.2, wall, 0, { bottom: true }); for (const s of [-1, 1]) block(b, X + s * 3.6, floor - .1, z0 - .9, .12, 1.3, 4.2, wall);
+function tower(b, G, top) { // tapered concrete shaft, flat disc lounge, notched head, blue start house
+  const g = G(0, -4) - 5, wall = '#dfe1de', dark = '#4a565d', [z0, y0] = top, Z = -4, disc = y0 + 13, head = disc + 17;
+  const half = y => { const t = clamp((y - g) / (head - g)); return [6 - 1.5 * t, 3.6 - .9 * t]; };
+  const face = (y, yy, col, k = 1) => { const [w, d] = half(y), [u, e] = half(yy), A = [[-w, d], [w, d], [w, -d], [-w, -d]], B = [[-u, e], [u, e], [u, -e], [-u, -e]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; b.pushQuad(0, [A[i][0], y, Z + A[i][1]], [A[j][0], y, Z + A[j][1]], [B[j][0], yy, Z + B[j][1]], [B[i][0], yy, Z + B[i][1]], tint(col, k * (i % 2 ? .93 : 1))); } };
+  for (let y = g, k = 0; y < head - 5; k++) { const n = min(head - 5, y + 4.5); face(y, n - .1, wall, .96 + .05 * (k % 2)); face(n - .1, n, '#9aa09d'); y = n; }
+  { const [w, d] = half(head - 5); b.pushQuad(0, [-w, head - 5, Z + d], [w, head - 5, Z + d], [w, head - 5, Z - d], [-w, head - 5, Z - d], '#9aa09d');
+    for (const s of [-1, 1]) block(b, s * (w - .7), head - 5, Z, 1.4, 5, 2 * d, wall); block(b, 0, head - 1.2, Z, 2 * w, 1.2, 2 * d, wall, 0, { bottom: true }); }
+  // Slit windows up the front, lit at night
+  for (let y = g + 9; y < disc - 5; y += 6) { const d = half(y)[1]; b.pushQuad(2, [-.45, y, Z + d + .04], [.45, y, Z + d + .04], [.45, y + 2.6, Z + d + .02], [-.45, y + 2.6, Z + d + .02], '#8fa3aa'); }
+  // Disc: shallow dished soffit with ribs, thin rim, glazed ring, low roof
+  const n = 40, cz = -2; lathe(b, 0, cz, [[disc - 4.6, 4.6], [disc - 3.6, 9], [disc - 1.2, 17.6], [disc - .4, 18.4], [disc + .5, 18.4], [disc + .9, 17.6]], '#d3d6d2', n, { smooth: false });
+  for (let i = 0; i < 20; i++) { const a = i / 20 * 2 * PI; bar(b, [cos(a) * 6, disc - 4.3, cz + sin(a) * 6], [cos(a) * 17.4, disc - 1.35, cz + sin(a) * 17.4], .16, '#aeb3b0'); }
+  for (let i = 0; i < n; i++) { const P = (k, r, y) => [cos(k / n * 2 * PI) * r, y, cz + sin(k / n * 2 * PI) * r]; b.pushQuad(i % 5 ? 2 : 0, P(i + 1, 16.4, disc + .9), P(i, 16.4, disc + .9), P(i, 16, disc + 3.5), P(i + 1, 16, disc + 3.5), i % 5 ? '#7f98a0' : dark); }
+  lathe(b, 0, cz, [[disc + .9, 17.6], [disc + .95, 16.4]], '#a4aaa7', n, { smooth: false });
+  lathe(b, 0, cz, [[disc + 3.5, 17.2], [disc + 3.9, 17.2], [disc + 4.7, 9], [disc + 4.8, 4]], '#e6e7e3', n, { smooth: false });
+  lathe(b, 0, Z, [[g - 3, 9], [g + 3.2, 9], [g + 3.5, 8.6], [g + 3.5, 1]], '#b5b4ac', 16, { smooth: false });
+  // Blue start house between the shaft and the top of the inrun, small one on the other side
+  const X = HILLS[0].x; for (const [x, z, w, d] of [[X + 1.5, z0 - 3.4, 8.6, 6.4], [-6.4, Z, 5, 5]]) { const y = y0 - 1.6; block(b, x, y, z, w, 5.2, d, '#2f7ac8', 0, { bottom: true }); block(b, x, y + 5.2, z, w + .5, .3, d + .5, '#d5d9d8', 0, { bottom: true });
+    b.pushQuad(2, [x - w * .38, y + 2.4, z + d / 2 + .04], [x + w * .38, y + 2.4, z + d / 2 + .04], [x + w * .38, y + 4.1, z + d / 2 + .04], [x - w * .38, y + 4.1, z + d / 2 + .04], '#8fb0bd'); }
+  bar(b, [0, head, Z], [0, head + 4, Z], .08, '#b54a35');
 }
 
 function slab(b, x, z, y, w, d, floors, G) { // judges and coaches towers
@@ -78,7 +78,7 @@ function slopes(b, G) {
   const [L, N] = HILLS, out = x => x > 15.5 ? x - 15.5 : x < -33.5 ? -33.5 - x : 0;
   const Y = (x, z) => { const t = clamp((x + 10) / 7), k = t * t * (3 - 2 * t), y = slopeY(N, z) * (1 - k) + slopeY(L, z) * k - out(x) * .62; return max(y, G(x, z) + .45); };
   const inside = (x, z) => x > -33.5 && x < 15.5 && z > (x < -7 ? 119 : 94), P = [], NN = [], C2 = [], I = [];
-  const mat = hexToLinear('#4f7d49'), grass = hexToLinear('#7d9450'), knoll = hexToLinear('#8d9a58');
+  const mat = hexToLinear('#6d9487'), grass = hexToLinear('#7d9450'), knoll = hexToLinear('#8d9a58');
   zs.forEach((z, j) => xs.forEach((x, i) => { P.push([x, Y(x, z), z]); const n = [Y(x - 2, z) - Y(x + 2, z), 4, Y(x, z - 2) - Y(x, z + 2)], l = hypot(...n); NN.push(n.map(v => v / l)); const v = .9 + .2 * abs(sin(i * 5.3 + j * 3.7)); C2.push((inside(x, z) ? (z < 262 ? mat : knoll) : grass).map(c => c * v));
     if (i && j) { const mz = z - 2.5, mx = (x + xs[i - 1]) / 2; if (inside(mx, mz) || Y(mx, mz) > G(mx, mz) + .5 && out(mx) < 34) { const a = (j - 1) * xs.length + i, c = j * xs.length + i; I.push(a - 1, c - 1, c, a - 1, c, a); } } }));
   b.pushIndexedMesh(0, P, NN, C2, I);
@@ -90,24 +90,41 @@ function slopes(b, G) {
   return Y;
 }
 
+// Football pitch on the outrun with three straight stands: a bowed one on the west side, one at the far end,
+// and the main stand on the east side below a leaf shaped roof over a blue two storey building.
 function stadium(b, G) {
-  const cx = -26, cz = 350, y = FLOOR, n = 40, K = .9, P = (a, rx1, rz1, h) => [cx + sin(a) * rx1 * K, h, cz + cos(a) * rz1 * K], TAU = 2 * PI;
-  for (let i = 0; i < n; i++) { const a = i / n * TAU, c = (i + 1) / n * TAU; b.pushTri(0, [cx, y, cz], P(a, 47, 62, y), P(c, 47, 62, y), i % 2 ? '#6f8f46' : '#789a4c'); b.pushQuad(0, P(a, 47, 62, y), P(a, 52, 67, y + .05), P(c, 52, 67, y + .05), P(c, 47, 62, y), '#a9674e');
-    b.pushQuad(0, P(a, 92, 92, y - 22), P(c, 92, 92, y - 22), P(c, 78, 90, y - .1), P(a, 78, 90, y - .1), '#8c8c7c'); b.pushQuad(0, P(a, 52, 67, y), P(a, 78, 90, y - .1), P(c, 78, 90, y - .1), P(c, 52, 67, y), '#a2a19a'); }
-  // Pitch markings
-  for (const [x0, x1, z0, z1] of [[-34, 34, -52, -51.8], [-34, 34, 51.8, 52], [-34, -33.8, -52, 52], [33.8, 34, -52, 52], [-34, 34, -.1, .1]]) b.pushQuad(0, ...[[x0, z1], [x1, z1], [x1, z0], [x0, z0]].map(([u, v]) => [cx + u * K, y + .06, cz + v * K]), '#dfe5da');
-  // Open horseshoe of seating facing the hill, with a roofed main stand on one side
-  const A0 = -2.15, A1 = 2.15, m = 30, rows = 9;
-  for (let i = 0; i < m; i++) { const a = A0 + (A1 - A0) * i / m, c = A0 + (A1 - A0) * (i + 1) / m, aisle = i % 5 === 0, main = i > 19 && i < 28;
-    for (let r = 0; r < rows; r++) { const R = r * .95, h0 = y + .9 + r * .5, seat = aisle ? '#b3b3ac' : ['#4b7ea6', '#5b8db1', '#d7dcdc'][(i * 3 + r) % 7 === 0 ? 2 : (i + r) % 2]; const e = [53 + R, 68 + R];
-      b.pushQuad(0, P(c, ...e, h0 - .5), P(a, ...e, h0 - .5), P(a, ...e, h0), P(c, ...e, h0), '#9b9b95'); b.pushQuad(0, P(c, ...e, h0), P(a, ...e, h0), P(a, e[0] + .95, e[1] + .95, h0), P(c, e[0] + .95, e[1] + .95, h0), seat); }
-    const e = [53 + rows * .95, 68 + rows * .95], h1 = y + .4 + rows * .5; b.pushQuad(0, P(a, ...e, y - .1), P(c, ...e, y - .1), P(c, ...e, h1 + 1.1), P(a, ...e, h1 + 1.1), i % 2 ? '#c5cac9' : '#d3d7d6'); b.pushQuad(0, P(c, ...e, h1), P(a, ...e, h1), P(a, ...e, h1 + 1.1), P(c, ...e, h1 + 1.1), '#b0b6b6');
-    if (main) { const o = [e[0] + 6, e[1] + 6], q = [55, 70], H = y + 12; b.pushQuad(0, P(a, ...o, y - .1), P(c, ...o, y - .1), P(c, ...o, H - 1), P(a, ...o, H - 1), '#d5d9d8'); b.pushQuad(2, P(a, o[0] + .06, o[1] + .06, y + 5), P(c, o[0] + .06, o[1] + .06, y + 5), P(c, o[0] + .06, o[1] + .06, y + 7.4), P(a, o[0] + .06, o[1] + .06, y + 7.4), '#aebfbe');
-      b.pushQuad(0, P(a, ...e, h1), P(a, ...o, h1), P(c, ...o, h1), P(c, ...e, h1), '#a5aaa9'); b.pushQuad(0, P(a, ...q, H + 1.2), P(a, o[0] + 1, o[1] + 1, H - .6), P(c, o[0] + 1, o[1] + 1, H - .6), P(c, ...q, H + 1.2), '#e3e6e5'); b.pushQuad(0, P(c, ...q, H + .8), P(c, o[0] + 1, o[1] + 1, H - 1), P(a, o[0] + 1, o[1] + 1, H - 1), P(a, ...q, H + .8), '#a8aeae'); b.pushQuad(0, P(c, ...q, H + .8), P(a, ...q, H + .8), P(a, ...q, H + 1.2), P(c, ...q, H + 1.2), '#cfd4d3'); bar(b, P(a, ...e, h1), P(a, 58, 73, H + .4), .16, '#8d979a'); } }
-  // Lighting masts
-  const mast = (x, z, g, h, ry) => { lathe(b, x, z, [[g - 3, .55], [g + h, .24]], '#aab1b3', 8); const f = frame(b, x, g + h, z, ry); block(f, 0, -.6, 0, 4.6, 2.8, .3, '#767f83', 0, { bottom: true }); for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) f.pushQuad(2, ...[[0, 0], [.85, 0], [.85, .95], [0, .95]].map(([u, v]) => [-2.05 + i * 1.08 + u, -.35 + k * 1.25 + v, .17]), '#e9e6d6'); };
-  for (const s of [-1, 1]) for (const z of [314, 386]) mast(cx + s * 65, z, y, 30, s > 0 ? -PI / 2 : PI / 2);
-  for (const z of [150, 215]) { mast(27, z, G(27, z), 26, -PI / 2); mast(-46, z, G(-46, z), 26, PI / 2); }
+  const y = FLOOR, quad = (p, q, r, s, col, bk = 0) => { const n = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]); b.pushQuad(bk, ...(n >= 0 ? [p, q, r, s] : [s, r, q, p]), col); };
+  const L2 = (a, c, t) => [lerp(a[0], c[0], t), lerp(a[1], c[1], t)], lerp = (a, c, t) => a + (c - a) * t, V = (p, h) => [p[0], h, p[1]];
+  for (let i = 0; i < 13; i++) { const z = 300 + i * 10; quad([-59, y, z], [43, y, z], [43, y, z + 10], [-59, y, z + 10], i % 2 ? '#6f8f46' : '#7c9c4e'); }
+  for (const [x0, x1, z0, z1] of [[-52, 36, 306, 306.3], [-52, 36, 424, 424.3], [-52, -51.7, 306, 424], [35.7, 36, 306, 424], [-52, 36, 365, 365.3]]) quad([x0, y + .07, z0], [x1, y + .07, z0], [x1, y + .07, z1], [x0, y + .07, z1], '#dfe5da');
+  // Outer ground: retaining bank down to the real terrain
+  const rim = [[52, 296], [62, 328], [68, 365], [65, 400], [55, 436], [44, 452], [-62, 449], [-82, 440], [-104, 404], [-108, 366], [-104, 330], [-88, 310], [-64, 296]], inn = [[43, 299], [43, 330], [44, 365], [44, 400], [43, 430], [42, 431], [-59, 431], [-60, 430], [-60, 404], [-60, 366], [-60, 330], [-60, 312], [-59, 299]];
+  rim.forEach((p, i) => { const q = rim[i + 1], u = inn[i], w = inn[i + 1]; if (!q) return; quad(V(u, y - .05), V(w, y - .05), V(q, y - .05), V(p, y - .05), '#a5a39a'); const o = v => [-8 + (v[0] + 8) * 1.09, 370 + (v[1] - 370) * 1.09], P = o(p), Q = o(q);
+    b.pushQuad(0, V(q, y - .05), V(p, y - .05), V(P, min(y - 1, G(...P) - 2)), V(Q, min(y - 1, G(...Q) - 2)), '#8c8c74'); });
+  // Seating: inner and outer edge lists, rows rise outward
+  const stand = (inner, outer, rows, rise, cols) => { const m = inner.length - 1;
+    for (let i = 0; i < m; i++) { for (let r = 0; r < rows; r++) { const a = L2(inner[i], outer[i], r / rows), c = L2(inner[i + 1], outer[i + 1], r / rows), d = L2(inner[i], outer[i], (r + 1) / rows), e = L2(inner[i + 1], outer[i + 1], (r + 1) / rows), h = y + .6 + r * rise;
+        const col = cols[(i * 5 + r) % 7 === 0 ? 1 : 0]; const f = [V(c, h - rise), V(a, h - rise), V(a, h), V(c, h)]; b.pushQuad(0, ...f, tint(col, .72)); quad(V(a, h), V(c, h), V(e, h), V(d, h), tint(col, .94 + .08 * (r % 2))); }
+      const a = outer[i], c = outer[i + 1], h = y + .6 + rows * rise; b.pushQuad(0, V(a, y - 1), V(c, y - 1), V(c, h + .9), V(a, h + .9), i % 2 ? '#bcc0bd' : '#cbcecb'); b.pushQuad(0, V(c, h - rise), V(a, h - rise), V(a, h + .9), V(c, h + .9), '#aab0b0'); }
+    for (const [i, s] of [[0, 1], [m, -1]]) { const a = inner[i], c = outer[i], h = y + .6 + rows * rise; b.pushTri(0, ...(s > 0 ? [V(a, y - .1), V(c, y - .1), V(c, h)] : [V(c, y - .1), V(a, y - .1), V(c, h)]), '#a9adab'); } };
+  const cut = (P, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n * (P.length - 1), k = min(P.length - 2, Math.floor(t)); return L2(P[k], P[k + 1], t - k); });
+  stand(cut([[42.4, 306], [43.6, 343], [44.5, 367], [43.7, 398], [42.7, 428]], 8), cut([[46.5, 303], [59, 328], [65, 365], [62, 400], [51.5, 431]], 8), 8, .62, ['#a9c3d4', '#c9d8e0']);
+  stand(cut([[40, 431], [-59, 431]], 7), cut([[42, 449], [-60, 447]], 7), 8, .62, ['#c9a8a8', '#dccfcd']);
+  stand(cut([[-59, 428], [-59, 315]], 8), cut([[-72, 428], [-78, 320]], 8), 7, .7, ['#7f97a8', '#c3ccd0']);
+  // Main building: curved, blue shingle floor over a glazed concrete base
+  const N = 14, line = k => Array.from({ length: N + 1 }, (_, i) => { const t = i / N, bow = sin(t * PI); return [-86 - 5 * t - k * bow - 1, 326 + t * 76]; }), front = line(-6), back = line(9), F = y + 5.6, R = y + 13.5;
+  for (let i = 0; i < N; i++) { const a = back[i], c = back[i + 1], p = front[i], q = front[i + 1], w = (h0, h1, col, u, v, bk = 0, o = 0) => b.pushQuad(bk, V([v[0] - o, v[1]], h0), V([u[0] - o, u[1]], h0), V([u[0] - o, u[1]], h1), V([v[0] - o, v[1]], h1), col);
+    w(G(a[0], a[1]) - 2, F, i % 3 ? '#cfcac0' : '#b98a4e', c, a); w(F, R, i % 2 ? '#2f66c4' : '#3872d2', c, a); w(F + 2.6, F + 5, i % 5 ? '#93aab5' : '#2f66c4', c, a, i % 5 ? 2 : 0, .06); w(F - .3, F + .3, '#e4e4de', c, a, 0, .5);
+    b.pushQuad(0, V(p, F), V(q, F), V(q, R), V(p, R), '#c8ccca'); b.pushQuad(2, V([p[0] + .05, p[1]], F + 2), V([q[0] + .05, q[1]], F + 2), V([q[0] + .05, q[1]], F + 4.6), V([p[0] + .05, p[1]], F + 4.6), '#9fb4bc'); }
+  for (const [i, s] of [[0, -1], [N, 1]]) { const a = front[i], c = back[i]; b.pushQuad(0, ...(s < 0 ? [V(c, y - 6), V(a, y - 6), V(a, R), V(c, R)] : [V(a, y - 6), V(c, y - 6), V(c, R), V(a, R)]), '#2f66c4'); }
+  // Leaf roof
+  const T = 16, edge = side => Array.from({ length: T + 1 }, (_, i) => { const t = i / T, k = sin(t * PI) ** .85; return [lerp(-87, -91, t) + side * k * (side > 0 ? 12 : 12.5), 319 + t * 89, R + 2.2 + side * k * 2.2 + 1.4 * k]; }), A = edge(1), B = edge(-1);
+  for (let i = 0; i < T; i++) { const v = (p, k) => [p[0], p[2] + k, p[1]], [a, c, d, e] = [A[i], A[i + 1], B[i + 1], B[i]];
+    b.pushQuad(0, v(e, 0), v(d, 0), v(c, 0), v(a, 0), i % 2 ? '#eceae4' : '#e2e1db'); b.pushQuad(0, v(a, -.9), v(c, -.9), v(d, -.9), v(e, -.9), '#8d9698'); b.pushQuad(0, v(c, -.9), v(a, -.9), v(a, 0), v(c, 0), '#f1f0eb'); b.pushQuad(0, v(e, -.9), v(d, -.9), v(d, 0), v(e, 0), '#f1f0eb');
+    if (i % 3 === 1) bar(b, [a[0] * .5 + d[0] * .5, R, (a[1] + d[1]) / 2], [a[0], a[2] - .9, a[1]], .16, '#7e888b'); }
+  // Lighting masts where the satellite shows them
+  const mast = (x, z, h, ry) => { const g = max(y - 4, G(x, z)); lathe(b, x, z, [[g - 3, .55], [g + h, .24]], '#aab1b3', 6, { smooth: true }); const f = frame(b, x, g + h, z, ry); block(f, 0, -.6, 0, 4.6, 2.8, .3, '#767f83', 0, { bottom: true }); for (let i = 0; i < 4; i++) f.pushQuad(2, ...[[0, 0], [.85, 0], [.85, 2.1], [0, 2.1]].map(([u, v]) => [-2.05 + i * 1.08 + u, -.3 + v, .17]), '#e9e6d6'); };
+  for (const [x, z, s] of [[66, 390, 1], [57, 414, 1], [77, 326, 1], [66, 283, 1], [-66, 228, -1], [-74, 280, -1], [-66, 436, -1]]) mast(x, z, 34, s > 0 ? -PI / 2 : PI / 2);
 }
 
 if (isMain(import.meta.url)) {
@@ -119,7 +136,7 @@ if (isMain(import.meta.url)) {
   const P = ramp(b, HILLS[0], under, true), Q = ramp(b, HILLS[1], under, false);
   tower(b, G, P.at(-1));
   // Small start house of the normal hill
-  const q = Q.at(-1), gx = G(-20, q[0] - 4); block(b, -20, gx - 3, q[0] - 3.4, 6.4, q[1] - gx + 2, 5.4, '#c2c8c8'); block(b, -20, q[1] - 1, q[0] - 3.4, 7.6, 3.6, 6.4, '#d9dddd'); b.pushQuad(2, ...[[-23.2, .3], [-16.8, .3], [-16.8, 1.9], [-23.2, 1.9]].reverse().map(([x, y]) => [x, q[1] + y, q[0] - 6.65]), '#b4c0bf'); block(b, -20, q[1] + 2.6, q[0] - 3.4, 8.6, .4, 7.4, '#7f8a8f', 0, { bottom: true });
+  const q = Q.at(-1), gx = G(-20, q[0] - 4); block(b, -20, gx - 3, q[0] - 3.4, 6.4, q[1] - gx + 2, 5.4, '#c2c8c8'); block(b, -20, q[1] - 1, q[0] - 3.4, 7.6, 3.6, 6.4, '#d9dddd'); block(b, -23.4, gx - 3, q[0] - 3.4, .5, q[1] - gx, 3.4, '#2f7ac8'); b.pushQuad(2, ...[[-23.2, .3], [-16.8, .3], [-16.8, 1.9], [-23.2, 1.9]].reverse().map(([x, y]) => [x, q[1] + y, q[0] - 6.65]), '#b4c0bf'); block(b, -20, q[1] + 2.6, q[0] - 3.4, 8.6, .4, 7.4, '#7f8a8f', 0, { bottom: true });
   slab(b, -54, 177, G(-54, 177), 14, 8, 4); slab(b, 27, 180, G(27, 180), 11, 6, 2);
   stadium(b, G);
   await save(root, 'pyeongchang-alpensia-skijump');

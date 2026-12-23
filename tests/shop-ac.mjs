@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
 import { createConvTables, isConv } from '../public/props-ext/conv-tables.js';
+import { FACE, FRAME, wallClass } from '../public/props-ext/facade-relief.js';
 import { shopFronts } from '../public/props-ext/shop-frames.js';
-import { createShopAc, FAR, frontFace, piers, share, UNIT } from '../public/props-ext/shop-ac.js';
+import { createShopAc, FAR, backStrips, ductBoxes, frontFace, piers, share, stackBoxes, UNIT } from '../public/props-ext/shop-ac.js';
 
 // a 12 x 10 m shop building; street (road) along its south side at z = 14 to 20 with a 4 m pavement, a 1 m gap to a neighbour on the east
 const P = [0, 0, 12, 0, 12, 10, 0, 10];
@@ -155,6 +156,41 @@ try {
 } finally {
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
+  }
+}
+// Kitchen ducts and stacked units on the backs of shop buildings: only on walls that are no shop front, between the windows or by a wall end
+{
+  const all = it => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  const face = (i, bays, lift) => {
+    const j = (i + 1) % 4, F = new Float32Array(FACE);
+    F.set([P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1], lift, 9, 3, 3 + bays, 0, 3, lift, lift, 0, 0, .4, .13, .08, .4, .13, .08, 5, 0]);
+    return [F, 0];
+  };
+  // south wall (z = 10) is the shop front, east wall three bays, the north and west walls have no windows
+  const F = { '6,10': face(2, 4, 4.2), '12,5': face(1, 3, 0) }, faceAt = (x, z) => F[x + ',' + z] || null;
+  const open = (x, z) => !(x > 0 && x < 12 && z > 0 && z < 10), street = (x, z) => z > 13 && z < 20 ? 4 : 9;
+  const S = all(backStrips(P, faceAt, open, street)), strip = FRAME[wallClass(.4, .13, .08, 0, 5, 0, 0, 0)[0]] * 10 / 3;
+  assert.ok(S.length >= 3);
+  for (const [x, z, , nz, w] of S) {
+    assert.ok(nz < .5, 'nothing on the shop front');
+    if (x === 12) assert.ok(Math.abs(z - Math.round(z / (10 / 3)) * 10 / 3) + w / 2 < strip, 'clear of the windows');
+    else assert.ok(Math.min(z, 10 - z, 99) - w / 2 >= 0 && Math.min(z, 10 - z) + w / 2 <= .8, 'by the wall end');
+  }
+  assert.equal(all(backStrips(P, faceAt, open, street, false)).some(q => q[0] === 0), false, 'a wall that was not read may have windows');
+  assert.equal(all(backStrips(P, faceAt, open, () => 9)).length, 0, 'nobody sees it from a street');
+  assert.equal(all(backStrips(P, faceAt, () => false, street)).length, 0, 'the neighbour stands against the wall');
+  assert.equal(all(backStrips(P, faceAt, open, (x, z) => x > 16 ? 3 : street(x, z))).some(q => q[0] === 12), false, 'signs hang on a wall that looks out on a main street');
+  assert.equal(all(backStrips(P, () => null, open, street)).length, 0, 'not an ordinary wall');
+  for (let seed = 0; seed < 300; seed++) for (const w of [.42, .74, 1.4]) for (const h of [4.7, 9, 25]) {
+    const D = ductBoxes(w, h, seed), A = stackBoxes(Math.max(w, .7), h, seed);
+    for (const [B, lim] of [[D, w], [A, Math.max(w, .7)]]) {
+      assert.ok(B.length <= 28 && B.every(b => b[6].length === 3 && b.slice(0, 6).every(Number.isFinite) && b[1] - b[4] / 2 > -.01));
+      assert.ok(B.every(b => Math.abs(b[0]) + b[3] / 2 <= lim / 2 + .051), 'on its strip');
+      assert.ok(B.every(b => b[1] - b[4] / 2 > 2.15 || b[2] + b[5] / 2 < .31), 'nothing sticks out at head height');
+    }
+    assert.ok(Math.max(...D.map(b => b[1] + b[4] / 2)) > h + 1.2, 'the duct ends above the roof');
+    assert.ok(D.some(b => b[5] === .3437), 'drawn as sheet metal by box-surface.js');
+    assert.ok(Math.max(...A.map(b => b[1] + b[4] / 2)) < h + .3);
   }
 }
 console.log('shop-ac: PASS');

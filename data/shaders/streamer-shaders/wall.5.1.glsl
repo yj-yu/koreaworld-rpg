@@ -1,10 +1,15 @@
+vec3 wTone=vec3(0.);
 if(wFc>.01&&wWs>.5){\
 int wSd=wCl.x;\
 float il=r11Lit(wSd,wCl.y,wCl.z,wCl.w),nSc=mix(.38,1.,S(.42,.92,uNight))*step(.16,uNight);\
 vec3 wLt=r11Col(wSd,wCl.y,wCl.z,wCl.w);
+// Most homes here burn daylight-white panels. Half of the amber flats join them, the rest are warm white, not orange (estimated).
+bool homeTv=wCl.w!=1&&wLt.g<.6;
+if(wCl.w!=1&&wLt.b<.7&&!homeTv)wLt=mix(wLt,t45Sample(wSd,wCl.y>>1,wCl.z+307)<.5?vec3(.93,.96,1.):vec3(1.,.78,.51),uNight*(wLt.b<.4?.8:.6));
 /* eveningRoom */
 if(uNight>.5&&il>.01&&wRim>0.)wSpill=wLt*emissive.r*wRim;
 il*=wWm;
+wTone=wLt*il*nSc*(homeTv?2.:1.);
 if(uNight>.5&&il>.01){
   float office=float(wCl.w);
   float phase=float(wSd)*.73+float(wCl.z)*.271;
@@ -43,6 +48,14 @@ float center=1.-S(.04,.32,abs(wFu.x-mix(.28,.72,w1)));
 totalEmissiveRadiance*=1.+(lamp*(.25+.72*center)-.27*(1.-S(.21,.52,wFu.y)))*S(.32,.84,uNight)*(1.-wLod);
 }
 /* /windowLights */
+/* litRoom */
+if(wNr>.001&&wTone.r+wTone.g>.002){
+  vec2 slope=vec2(dot(wEye,wT),wEye.y)/max(.35,dot(wEye,rN));
+  float level=t45Sample(wCl.x,wCl.y>>1,wCl.z+59);
+  vec3 room=nightRoom(wFu,slope,level,t45Sample(wCl.x,wCl.y,wCl.z+401),float(wCl.w),wCl.w!=1&&wTone.b>1.3*wTone.r?1.:0.,wAa,wCov);
+  totalEmissiveRadiance=mix(totalEmissiveRadiance,emissive.r*wTone*room*(1.+.45*level)*(wCl.w==1?.85:1.),wNr*(1.-wLod));
+}
+/* /litRoom */
 if(uNight>.32&&wWs>.5){
   float office=float(wCl.w);
   float duty=mix(uWindowRates.x+.5*uWindowRates.y,uWindowRates.z,office);
