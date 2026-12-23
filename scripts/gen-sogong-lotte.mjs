@@ -1,8 +1,9 @@
+// Run with --write-coll to install the raised retail roof surfaces.
 // Euljiro 1-ga. Work in chunk coordinates until export, with zero yaw.
 // The original two outlines still drive doors, shop fronts and ground collision.
 // Photo and map references, inferred heights: contributions/assets/sogong-lotte.json.
-import { readFileSync } from 'node:fs';
-import { Document, NodeIO } from '@gltf-transform/core';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { Document, NodeIO, VertexLayout } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { Color, Vector3, ShapeUtils, Vector2 } from 'three';
 import { decodeChunk } from '../src/chunk-decode.js';
@@ -110,19 +111,20 @@ function servicePad(l,r,z,h,main){
   roof(inside,h,green,[H]);
   roof(H,h,white);
 }
-function plant(l,z,n){
-  const pitch=4.42, r=l+n*pitch;
-  // The six low grille covers are off the landing and access strips.
+function plant(l,z,n,[dx,dz]=[1,0],width=4.55,pitch=4.42){
+  const radius=width/4.55;
+  const place=([x,y])=>[l+dx*x-dz*y,z+dz*x+dx*y];
+  // The low grille covers are off the landing and access strips.
   return {
-    edge:rectangle(l,r,z,z+4.55),
-    draw(h){
-      const openings=Array.from({length:n},(_,i)=>disk(l+(i+.5)*pitch,z+2.275,1.74,16));
+    edge:rectangle(0,n*pitch,0,width).map(place),
+    draw(h,lip=.14){
+      const centres=Array.from({length:n},(_,i)=>place([(i+.5)*pitch,width*.5]));
+      const openings=centres.map(([x,y])=>disk(x,y,1.74*radius,16));
       roof(this.edge,h,'#bec2bc',openings);
       for(const [i,outer] of openings.entries()){
-        const x=l+(i+.5)*pitch;
-        const slot=disk(x,z+2.275,1.47,16), hub=disk(x,z+2.275,.33,8);
+        const [x,y]=centres[i];
+        const slot=disk(x,y,1.47*radius,16), hub=disk(x,y,.33*radius,8);
         const at=([u,v],rise)=>[u,h+rise,v];
-        const lip=.14;
         for(let j=0;j<16;j++){
           const k=(j+1)%16;
           quad(at(outer[j],0),at(slot[j],lip),at(slot[k],lip),at(outer[k],0),'#929c99');
@@ -261,6 +263,46 @@ function cladding(path,open,draw){
 // The separate southern retail wing retains its chunk roof. Close the top
 // of the northern retail wing over the lower hotel podium only.
 const retail=[[305.7,115.5],...north.slice(35),...north.slice(0,4)];
+const serviceHulls=[];
+// Each fold is a complete, mitred ring. The four corners are shared
+// across adjoining faces even after quantisation and watermarking.
+function cabinet(edge,low,height) {
+  const top=low+height;
+  const pts=edge.map(p=>p.map((v,i)=>Math.round((v-origin[i])*160)/160));
+  serviceHulls.push({pts,h:top,low});
+  const inward=edge.map(([x,z],i)=>{
+    const offsets=[1,3].map(k=>{
+      const [u,v]=edge[(i+k)%4], len=Math.hypot(u-x,v-z);
+      return [(u-x)/len,(v-z)/len];
+    });
+    return offsets[0].map((v,j)=>v+offsets[1][j]);
+  });
+  const ring=(y,inset)=>edge.map(([x,z],i)=>[
+    x+inward[i][0]*inset,y,z+inward[i][1]*inset
+  ]);
+  let previous=ring(low,0);
+  function band(y,inset,colour){
+    const next=ring(y,inset);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      quad(previous[i],next[i],next[j],previous[j],colour);
+    }
+    previous=next;
+  }
+  const sill=low+.1125,step=(top-.1-sill)/3;
+  band(sill,0,'#475659');
+  band(sill+.01875,.06875,'#788887');
+  for(let i=0;i<3;i++){
+    const y=sill+step*i;
+    band(y+step*.50,.06875,'#303f43');
+    band(y+step*.55,.0125,'#38494d');
+    band(y+step*.88,.05,'#758485');
+    band(y+step,.06875,'#879796');
+  }
+  band(top-.0875,0,'#4d6060');
+  band(top,0,'#adb5b3');
+  return top;
+}
 // The glazed roof between the two retail wings follows the southern
 // edge in both aerial views. Keep the glass at the existing 56.5 m datum.
 // The ribs are only 37.5 mm high, below the lift's 50 mm foot offset.
@@ -271,7 +313,44 @@ function arcadeRoof(){
   const xy=(u,v)=>[312.65+(18*u+86*v)/160,163.25+(5*u-308*v)/160];
   const strip=(a,b,c,d)=>[xy(a,c),xy(b,c),xy(b,d),xy(a,d)];
   const count=15, w=count*30;
-  roof(retail,56.5,'#838782',[strip(0,w,0,10)]);
+
+  // On the west end a short line of outlets follows the skew of the glass.
+  // The second group is set back along the straighter east parapet.
+  // Both groups are visible in Wayback 13851 and 51127. Individual vents,
+  // the access walk, heights and louver geometry are estimated. Model each
+  // bank as a landing, with its rim inside the 5 cm foot clearance.
+  // Leave a clear path to the western landing points on the old roof.
+  const west=plant(315.4375,146.7375,3,[-.26764,.96352],3.4);
+  // Keep both northern ends behind the lift arrival strip.
+  const east=plant(360.525,121.2,6,[0,1],4.55,4.2125);
+  const side=plant(366.4,137.7,2,[0,1]);
+  const h=56.5;
+  const deck=rectangle(350.25,369.5,118,148.375);
+  const drain=rectangle(350.5,369.25,118.25,148.125);
+  const field=rectangle(350.875,368.875,118.625,147.75);
+  const curb=rectangle(351.625,354.625,119.375,147);
+  const bay=rectangle(361.85,366.4,121.2,136.375);
+  roof(retail,h,'#898b84',[strip(0,w,0,10),west.edge,deck]);
+  roof(deck,h,'#bac3bd',[drain]);
+  roof(drain,h,'#455757',[field]);
+  roof(field,h,'#577970',[east.edge,side.edge,curb,bay]);
+  // A pale service run alongside the vent covers and narrow slats on
+  // the intake bank. Cut the openings into the roof to avoid decals.
+  const steps=Array.from({length:11},(_,i)=>rectangle(351.75,354.5,119.5+i*2.5,121.875+i*2.5));
+  roof(curb,h,'#475955',steps);
+  steps.forEach((s,i)=>roof(s,h,i%3?'#a0a69f':'#a9aea4'));
+  const intakeTop=cabinet(bay,h,.675);
+  const intakes=Array.from({length:4},(_,i)=>rectangle(362,366.25,121.35+i*3.75,124.975+i*3.75));
+  roof(bay,intakeTop,silver,intakes);
+  for(const [i,r] of intakes.entries()){
+    const a=r[0][1];
+    const slots=Array.from({length:8},(_,j)=>rectangle(362.2,366.05,a+.2+j*.41875,a+.4875+j*.41875));
+    roof(r,intakeTop,i%2?'#939e9a':'#879993',slots);
+    for(const cell of slots)roof(cell,intakeTop,'#314145');
+  }
+  for(const [bank,rise] of [[west,.825],[east,1.05],[side,1.05]]){
+    bank.draw(cabinet(bank.edge,h,rise),.03125);
+  }
   const panes=['#435e62','#39575d','#45636b','#537681','#6a8a90',
     '#74969a','#7c9d9f','#729899','#547b7e','#3e5c63'];
   for (let i=0;i<panes.length;i++) roof(strip(0,w,i,i+1),56.5,panes[i],[],glass);
@@ -285,6 +364,24 @@ function arcadeRoof(){
   }
 }
 arcadeRoof();
+// The contact polygons use exactly the same grid as the signed mesh.
+// Only replace the four service banks when regenerating the retail deck.
+const metaPath='public/data/landmarks-meta.json';
+const source=readFileSync(metaPath,'utf8');
+const sites=JSON.parse(source).meta.filter(m=>m.id===id);
+if(sites.length!==1) throw Error('Expected a single Sogong site');
+const [meta]=sites;
+const hulls=meta.coll.filter(c=>c.low===56.5);
+if(JSON.stringify(hulls)!==JSON.stringify(serviceHulls)){
+  if(!process.argv.includes('--write-coll')) throw Error('Update the retail roof with --write-coll');
+  if(!meta.walkableRoof || meta.coll[0].h!==56.5 || meta.coll.length-hulls.length!==5 ||
+    (hulls.length && (hulls.length!==4 || hulls.some(b=>b.pts?.length!==4 || b.h<57 || b.h>58))))
+    throw Error('Check the existing retail collision surfaces');
+  const before=JSON.stringify(meta);
+  meta.coll=meta.coll.filter(c=>!hulls.includes(c)).concat(serviceHulls);
+  if(source.split(before).length!==2) throw Error('Check the metadata format');
+  writeFileSync(metaPath,source.replace(before,JSON.stringify(meta)));
+}
 function retailFront({w,panel,rib,box,band,coping},i,southWing=false) {
   const top=southWing?storeTop:56.5;
   const curve=!southWing && i>=2 && i<=32;
@@ -540,5 +637,6 @@ for (const [i,{name,pos,normal,color,indices}] of batches.entries()) {
   scene.addChild(doc.createNode(id+'-'+name).setScale([1/scale,1/scale,1/scale])
     .setMesh(doc.createMesh().addPrimitive(primitive)));
 }
-await new NodeIO().registerExtensions([KHRMeshQuantization]).write('public/models/heroes/'+id+'.glb',doc);
+// Consecutive normals, colours and UVs compress well on the repeated bays.
+await new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions([KHRMeshQuantization]).write('public/models/heroes/'+id+'.glb',doc);
 console.log(id,batches.map(b=>b.indices.length/3).join(' + '),'triangles, one dual UV atlas',png.length,'bytes');

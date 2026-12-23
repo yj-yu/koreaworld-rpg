@@ -136,6 +136,29 @@ for(const [u,v] of [[183,99],[248,117],[332,190],[376,130]]){
   assert.equal(heightAt(u,v),-Infinity,'no overhead collider at '+[u,v]);
   assert.equal(down(u,v),undefined,'keep low wing, southern chunk roof and street open');
 }
+// On the shorter retail roof, the tops of the four housings are also
+// walkable. A grille can rise above the contact plane by less than the
+// lift's 5 cm arrival clearance. Keep both exits and the path between
+// the east housings on the original slab.
+const service=m.coll.filter(b=>b.low===56.5);
+assert.equal(service.length,4);
+for(const [u,v,h,count,pitch] of [
+  [313.21,148.41,57.325,1,0],[312.03,152.67,57.325,1,0],[310.84,156.93,57.325,1,0],
+  [358.25,123.31,57.55,6,4.2125],[364.125,139.91,57.55,2,4.42],
+  [364.125,122.75,57.175,4,3.75]
+]){
+  for(let i=0;i<count;i++){
+    const z=v+i*pitch, y=down(u,z);
+    assert.equal(service.filter(b=>contains(b,u,z)).length,1);
+    assert.equal(heightAt(u,z),h,'equipment landing at '+[u,z]);
+    assert.ok(y>=h-.01 && y<h+.05,'equipment surface at '+[u,z]);
+    if(h!==57.175) assert.ok(y>h+.02,'missing fan at '+[u,z]);
+  }
+}
+for(const [u,v] of [[313,144.5],[364,120],[363,137],[352.75,138],[361.2,145]]){
+  assert.equal(heightAt(u,v),56.5,'blocked service walk at '+[u,v]);
+  assert.ok(Math.abs(down(u,v)-56.5)<.01);
+}
 // Cast from the street side through the ribs. Read the image through the
 // actual interpolated UVs, so a backwards face or solid foreground panel
 // cannot pass just because a bright tile happens to exist in the atlas.

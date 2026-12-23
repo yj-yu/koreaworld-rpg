@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 OUT = Path("public/models/heroes/seoul-square.glb")
 BAYS, SIDES = 50, 6
 W, H = (BAYS + SIDES) * 16, 480
+TILE_SIZE = 192, 156
 TOP, BELT, FOOT = 77.5, 10.35, 4.66
 
 
@@ -71,13 +72,15 @@ def office(d, n):
         for j in range(20):
             y = j * 14
             k = (i*13 + j*17 + (i*j % 29)) % 47
-            # Roller blinds, a bronze transom and the dark inner frame.
+            # Roller blinds, the shadowed ceramic spandrel and the inner frame.
             d.rectangle((x, y, x+15, y+13), '#492e24')
             d.rectangle((x+3, y, x+12, y+13), '#202329')
             glass = ['#606862', '#575f5d', '#49585c', '#3c494d'][j//5]
             d.rectangle((x+5, y+1, x+10, y+8), glass)
-            d.rectangle((x+5, y+10, x+10, y+12), '#6e6a5d')
-            d.line((x+5, y+10, x+10, y+10), '#817968')
+            d.rectangle((x+4, y+9, x+11, y+13), '#6b4838')
+            d.line((x+4, y+9, x+11, y+9), '#a87a5c')
+            d.line((x+4, y+11, x+11, y+11), '#583b32')
+            d.line((x+4, y+13, x+11, y+13), '#3e312c')
             d.line((x+10, y+1, x+10, y+8), '#77736a')
             if k < 9:
                 d.rectangle((x+5, y+1, x+9, y+1+k//2), '#9d9887')
@@ -108,14 +111,6 @@ def clay(d, n):
         d.line((x+10, 335, x+20, 335), '#da8956')
         if i in (3, 6):
             n.rectangle((x+13, 310, x+18, 332), '#b19d7c' if i == 3 else '#709695')
-
-    # Extruded ceramic ribs. Fine transverse joints and a folded metal edge.
-    for i, col in enumerate(['#c7885b', '#c08055', '#78442d', '#9b5339']):
-        x = 328+i*24
-        d.rectangle((x, 282, x+23, 479), col)
-        d.line((x+2, 283, x+2, 479), '#e1b289' if i < 2 else '#bd8056')
-        for y in range(285, 479, 3):
-            d.line((x+2, y, x+21, y), '#b97d55' if i < 2 else '#79402e')
 
 
 def lobby(d, n):
@@ -192,6 +187,38 @@ def lobby(d, n):
         rect(0, 125, 71, 129, '544f48', '130f0e')
 
 
+def tiles():
+    # Sixteen courses in an approximately 4.8 m repeat. The long coordinate runs up
+    # the pier. Two subtle clay tones keep the slots distinct from a block
+    # of dark windows. Joint width and ceramic pitch are visual estimates.
+    w, h = TILE_SIZE
+    image = Image.new('RGB', TILE_SIZE)
+    d = ImageDraw.Draw(image)
+    for y, tone in [(0, '#bc7e59'), (40, '#b67954')]:
+        d.rectangle((0, y, w-1, y+39), tone)
+        for x in range(0, w, 12):
+            d.line((x, y, x, y+39), '#8a543d')
+            d.line((x+1, y, x+1, y+39), '#d2976c')
+        d.line((0, y+19, w-1, y+19), '#915a40')
+        d.line((0, y+20, w-1, y+20), '#cb8e65')
+
+    trim = ['#ad6541', '#59372d', '#e0b088', '#352e27', '#cfa37a', '#b77951', '#c4bba7', '#754532']
+    for i, color in enumerate(trim):
+        d.rectangle((24*i, 80, 24*i+23, 99), color)
+    d.rectangle((0, 100, w-1, 119), '#573625')
+    for x in range(0, w, 8):
+        d.line((x, 100, x, 119), '#ce8b60', 4)
+
+    # Six courses of coping wrap the slab above the last office floor.
+    d.rectangle((0, 120, w-1, h-1), '#b97c57')
+    for y in range(120, h, 6):
+        d.line((0, y, w-1, y), '#925e43')
+        d.line((0, y+1, w-1, y+1), '#cf956c')
+    for x in range(0, w, 8):
+        d.line((x, 120, x, h-1), '#925e43')
+    return image
+
+
 def atlases(folder):
     day = Image.new('RGB', (W, H), '#884f32')
     night = Image.new('RGB', (W, H))
@@ -203,30 +230,27 @@ def atlases(folder):
     font = ImageFont.truetype('DejaVuSans-Bold.ttf', 24)
     for brush, color in [(d, '#fff3da'), (n, '#fff2d8')]:
         brush.text((562, 305), 'SEOUL SQUARE', fill=color, font=font, anchor='mm')
-    for i, color in enumerate(['#ad6541', '#59372d', '#e0b088', '#352e27', '#cfa37a', '#c58760', '#c4bba7']):
-        d.rectangle((440+i*24, 335, 463+i*24, 364), color)
+    d.rectangle((536, 335, 559, 364), '#cfa37a')
     n.rectangle((536, 335, 559, 364), '#ffd59a')
-    d.rectangle((440, 370, 580, 466), '#573625')
-    for x in range(440, 581, 8):
-        d.line((x, 370, x, 466), '#ce8b60', 4)
+    tiles().save(folder/'ceramic.png', optimize=True)
     for im, name in [(day, 'panes'), (night, 'crossing')]:
         im.convert('P', palette=Image.Palette.ADAPTIVE, colors=48).save(folder/(name+'.png'), optimize=True)
 
 
 def swatch(i):
-    x = 446 + 24*i
-    # Each sample lies in a uniform patch of both atlases.
-    return x+6, 350, x+6, 350
+    x = 12+24*i
+    return x, 90, x, 90
 
 
 class Batch:
-    def __init__(self):
+    def __init__(self, w=W, h=H):
+        self.w, self.h = w, h
         self.xyz, self.uv = [], []
 
     def quad(self, pts, rect):
         l, top, r, bottom = rect
         self.xyz.extend(pts)
-        self.uv.extend((x/W, 1-y/H) for x, y in [(l,bottom), (r,bottom), (r,top), (l,top)])
+        self.uv.extend((x/self.w, 1-y/self.h) for x, y in [(l,bottom), (r,bottom), (r,top), (l,top)])
 
     def create(self, name, folder, lit):
         mesh = bpy.data.meshes.new(name)
@@ -242,7 +266,7 @@ class Batch:
         layer = mesh.uv_layers.new()
         for uv, item in zip(self.uv, layer.data):
             item.uv = uv
-        for tex, socket in [('panes', 'Base Color'), ('crossing', 'Emission Color')]:
+        for tex, socket in [('panes' if lit else 'ceramic', 'Base Color'), ('crossing', 'Emission Color')]:
             if not lit and tex == 'crossing':
                 continue
             n = nodes.new('ShaderNodeTexImage')
@@ -289,29 +313,55 @@ def elevation(a, b, bays, glass, stone, grade, start, end, side=None):
             return [point(-start*r, v, r), point(w+end*r, v, r)]
 
         low, high = line(y, d), line(h, d)
-        stone.quad(low+high[::-1], swatch(color))
+        stone.quad(low+high[::-1], (0, 121, 16*w, 155) if y == TOP else swatch(color))
         stone.quad(line(y, base)+low[::-1], swatch(1))
         if cap is not None:
             stone.quad(line(h, cap)[::-1]+high, swatch(2))
 
     # Deep ceramic returns, with continuous sill and head flashing closing
-    # the 50 slots. The upper crown remains below the physical roof.
+    # all three elevations. The crown remains below the physical roof.
+    reveals = [[], []]
     for i in range(bays+1):
         u = .84+i*step
         l = u-.25*step if i else -.35*start
         r = u+.25*step if i < bays else w+.35*end
         q, p = panel(l, r, BELT, TOP, .35), panel(l, r, BELT, TOP, .125)
-        u = 329+24*(i % 2)
-        stone.quad(q, (u, 284, u+21, 477))
+        row = 40*(i % 2)
+        stone.quad(q[1:]+q[:1], (0, row+1, 14*TILE_SIZE[0], row+39))
         for j, k in [(1, 2), (3, 0)]:
             if (j == 3 and i == 0 and start) or (j == 1 and i == bays and end):
                 continue
-            stone.quad([p[j], p[k], q[k], q[j]], (389, 295, 389, 295))
-    for first in range(0, bays, BAYS if grade else SIDES):
-        size = min(bays-first, BAYS if grade else SIDES)
-        u = 0 if grade else 16*BAYS
-        l = .84+first*step
-        glass.quad(panel(l, l+size*step, BELT, TOP, .132), (u, .1, u+16*size, 279.8))
+            reveals[j//2].append([p[j], p[k], q[k], q[j]])
+    # Pack adjacent returns of the same orientation together.
+    for run in reveals:
+        for reveal in run:
+            stone.quad(reveal, swatch(7))
+    if grade:
+        # Fold the west media surface at each floor. Each band owns its
+        # image rows, with no second pane behind the recessed spandrel.
+        l, r = .84, w-.84
+        pitch = (TOP-BELT)/20
+        span = 16*BAYS
+        shelves = []
+        for j in range(20):
+            y, sill = TOP-(j+1)*pitch, TOP-(j+9/14)*pitch
+            q = panel(l, r, y, sill, .16)
+            p = panel(l, r, y, sill, .132)
+            shelves.append((q, p, 14*j))
+            glass.quad(q, (0, 14*j+9.1, span, 14*j+13.9))
+        for j in range(20):
+            window = panel(l, r, TOP-(j+9/14)*pitch, TOP-j*pitch, .132)
+            glass.quad(window, (0, 14*j+.1, span, 14*j+9.1))
+        for q, p, t in shelves:
+            glass.quad([q[3], q[2], p[2], p[3]], (0, t+9.1, span, t+9.5))
+        # The last underside is already closed by the continuous belt.
+        for q, p, t in shelves[:-1]:
+            glass.quad([p[0], p[1], q[1], q[0]], (0, t+13.5, span, t+13.9))
+    else:
+        for first in range(0, bays, SIDES):
+            size = min(bays-first, SIDES)
+            l = .84+first*step
+            glass.quad(panel(l, l+size*step, BELT, TOP, .132), (16*BAYS, .1, 16*(BAYS+size), 279.8))
     belt(TOP, 79.42, .36, 5)
     belt(79.42, 79.73, .46, 2, .36, -.008)
     belt(9.53, 10.17, .39, 0)
@@ -348,7 +398,7 @@ def elevation(a, b, bays, glass, stone, grade, start, end, side=None):
     # Central crown louvres and the two word labels on the west face.
     for i in range(2):
         u = w/2+(i-1)*34
-        stone.quad(panel(u, u+34, 77.93, 79.26, .395), (441, 375, 577, 463))
+        stone.quad(panel(u, u+34, 77.93, 79.26, .395), (1, 102, 137, 117))
     for l, r, y, h, depth in [(w-12, w-1, 77.91, 79.40, .42), (w/2-3.5, w/2+3.5, 9.45, 10.31, .46)]:
         glass.quad(panel(l, r, y, h, depth), (451, 291, 673, 318))
 
@@ -398,7 +448,7 @@ def elevation(a, b, bays, glass, stone, grade, start, end, side=None):
     # Folded soffit with a slim line of light on the bronze fascia.
     l, r = w*11.5/25, w*14.5/25
     box(l, r, -.41, -.16, 1.35, 1, .04, (0, 1, 2, 3))
-    glass.quad(panel(l+.12, r-.12, -.34, -.28, 1.362), swatch(4))
+    glass.quad(panel(l+.12, r-.12, -.34, -.28, 1.362), (548, 350, 548, 350))
     for i in range(3):
         a, b = l+(r-l)*i/3, l+(r-l)*(i+1)/3
         glass.quad([point(a, -.42, .09), point(b, -.42, .09), point(b, -.42, 1.31),
@@ -411,7 +461,7 @@ def build():
     assert len(grade) == 51 and -10 < min(grade) <= max(grade) < -5
     assert len(side) == 20 and -7 < min(side) <= max(side[8:]) < -2
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    glass, stone = Batch(), Batch()
+    glass, stone = Batch(), Batch(*TILE_SIZE)
     north, south = joint(pts[2], pts[1], pts[0]), joint(pts[1], pts[0], pts[-1])
     elevation(pts[1], pts[0], BAYS, glass, stone, grade, north, south)
     elevation(pts[2], pts[1], 19, glass, stone, None, 0, north, side)

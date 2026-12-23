@@ -23629,17 +23629,17 @@
     {
       "path": "models/heroes/lotte-hotel-jamsil.glb",
       "watermarkId": "models/heroes/lotte-hotel-jamsil.glb",
-      "sha256": "39cc48977fa80780ed93d390c4d27399d6f9070abc0eb75f38409c29a89cd716",
-      "bytes": 178400,
+      "sha256": "6e62674908facc3ac460986d93b590820a5efab534e367c9b3d9c77761fa6adb",
+      "bytes": 180328,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1986,
-      "matchedBits": 1953,
-      "matchRate": 0.983384,
-      "zScore": 43.0836,
-      "tris": 11870,
+      "geomBits": 2009,
+      "matchedBits": 1976,
+      "matchRate": 0.983574,
+      "zScore": 43.3494,
+      "tris": 11998,
       "quantTransforms": [
         {
           "s": [
@@ -33129,17 +33129,17 @@
     {
       "path": "models/heroes/seoul-square.glb",
       "watermarkId": "models/heroes/seoul-square.glb",
-      "sha256": "4431c15fd87e2dd3cf663984d98eb375eee8d93f2b75db2720580ce3b4805be7",
-      "bytes": 27564,
+      "sha256": "20e316c2a338e9fc5095d822cb1e99f72df792ab26580291749ad1a61742bea4",
+      "bytes": 27932,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 0,
-      "geomBits": 1140,
-      "matchedBits": 1135,
-      "matchRate": 0.995614,
-      "zScore": 33.4677,
-      "tris": 964,
+      "geomBits": 1296,
+      "matchedBits": 1291,
+      "matchRate": 0.996142,
+      "zScore": 35.7222,
+      "tris": 1120,
       "quantTransforms": [
         {
           "s": [
@@ -35660,17 +35660,17 @@
     {
       "path": "models/heroes/sogong-lotte.glb",
       "watermarkId": "models/heroes/sogong-lotte.glb",
-      "sha256": "e87b264baa8701989388675bdbd511e934edab62da7616ff0194bb39f69de151",
-      "bytes": 411840,
+      "sha256": "e973a50c037970970315a8c65b07be89a0ec15839bed0aeb1fd0c6b805b589c0",
+      "bytes": 472148,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1545,
-      "matchedBits": 1452,
-      "matchRate": 0.939806,
-      "zScore": 34.5744,
-      "tris": 10211,
+      "geomBits": 1668,
+      "matchedBits": 1559,
+      "matchRate": 0.934652,
+      "zScore": 35.5034,
+      "tris": 12041,
       "quantTransforms": [
         {
           "s": [
@@ -36973,17 +36973,17 @@
     {
       "path": "models/heroes/the-classic-500.glb",
       "watermarkId": "models/heroes/the-classic-500.glb",
-      "sha256": "8f468b2e26b79bcd55ef0a9100d96941d09d654548c913c20f11bb044bafc6e8",
-      "bytes": 50880,
+      "sha256": "5f492864b480396af21e59ee570501a1253480ec7e1f8a55fbc3f60d52df66c8",
+      "bytes": 51128,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 0,
-      "geomBits": 814,
-      "matchedBits": 799,
-      "matchRate": 0.981572,
-      "zScore": 27.4792,
-      "tris": 859,
+      "geomBits": 707,
+      "matchedBits": 688,
+      "matchRate": 0.973126,
+      "zScore": 25.1603,
+      "tris": 824,
       "quantTransforms": [
         {
           "s": [

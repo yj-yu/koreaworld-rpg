@@ -151,6 +151,28 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
     const road = at(u, 16);
     assert.ok(Number.isFinite(collider.roadAt(road.x, road.z)), 'expected a separate road surface');
   }
+
+  // The 20 upper floors have a small horizontal return inside the
+  // deeper vertical reveals. Cast onto both surfaces from street and sky.
+  const pitch = (77.5-10.35)/20;
+  for (const bay of [0, 12, 25, 37, 49]) {
+    const t = .84+(bay+.5)*(w-1.68)/50;
+    for (let j = 0; j < 20; j++) {
+      const y = 77.5-(j+9/14)*pitch;
+      const window = hit(t, y+.15), sill = hit(t, y-.15);
+      assert.ok(sill?.object.material.emissiveMap && window?.object.material.emissiveMap);
+      const depth = window.distance-sill.distance;
+      assert.ok(depth > .019 && depth < .04, 'missing or oversized spandrel return');
+      const inner = new Raycaster(at(t, 4-sill.distance-.01).sub(center).setY(y-.15),
+        out.clone().negate(), 0, .05).intersectObjects(meshes);
+      assert.equal(inner.length, 0, 'duplicate pane behind the spandrel');
+      const mid = 4-(window.distance+sill.distance)/2;
+      const lip = new Raycaster(at(t, mid).sub(center).setY(y+.09),
+        new Vector3(0,-1,0), 0, .18).intersectObjects(meshes)[0];
+      assert.ok(lip && Math.abs(lip.point.y-y) < .005, 'open ledge in the media facade');
+    }
+  }
+
   for (const t of [50.61, 54.67]) assert.ok(hit(t, -6)?.distance < 3.86, 'curved entrance leaf');
 
   // The two curved door heads meet a glazed transom between the shop signs.

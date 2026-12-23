@@ -53,6 +53,22 @@ near(down(-5, 61, -46), 50.59, .05, 'open court');
 near(down(42, 80, 56), 28.41, .36, 'arched roof');
 near(down(17, 80, 56), 26.37, .24, 'oval skylight');
 
+// A slat and the exposed deck beside it on each run of the roof grille.
+// Cast below the tall ribs of the clock bay, which curve over this level.
+for (const [x, z, u, v] of [
+  [-23.68, -86.58, -22.96, -86.38], [-8.25, -79.73, -7.60, -79.35],
+  [20.02, -53.44, 20.43, -52.81], [29.21, -34.76, 29.46, -34.05],
+  [32.72, -10.90, 32.72, -10.15],
+]) {
+  near(down(x, 51.16, z), 50.775, .03, 'roof grille');
+  near(down(u, 51.16, v), 50.30, .03, 'uncovered deck between slats');
+}
+near(down(31.48, 51.16, 1.63), 50.575, .03, 'folded curb behind the final east slat');
+for (const [x, z] of [[-24, -55.1], [-24, -46.7], [-15.2, -33.5], [5.32, -40.7]]) {
+  const y = down(x, 56, z);
+  assert.ok(y > 52 && y < 53, 'low planting stays on the court beds');
+}
+
 // Recheck the glass and metal thresholds on the sloping approaches. These
 // are architectural doors, not new interactive lifts or shop registrations.
 let maxStep = 0, minStep = Infinity;

@@ -42,7 +42,7 @@ const towers=[{
 
 export async function classic500() {
   const {uv,png}=classicSkin();
-  const {face,strip,roof,finish}=retailMesh(classicSite.id,0,0,{
+  const {face,strip,roof,detail,finish}=retailMesh(classicSite.id,0,0,{
     unitsPerMetre:180,meshopt:false,roughness:.28,metallic:.19,receiveShadow:true,
   });
   const coll=[],far=[[-29,27,-42,44,5,deck,cladding]],walls=[5];
@@ -50,11 +50,19 @@ export async function classic500() {
   function solid(pts,low,h,lift){
     coll.push({pts,low,h,lift});
   }
-  function helipad(x,z,y,h,lift){
+  function helipad(x,z,y,h,lift,plan){
     const l=x-10.56,r=x+10.56,n=z-10.56,s=z+10.56;
     // Both decks share a continuous edge. The paint is flush with the slab.
+    // Shade the support beneath the existing one-metre overhang.
+    const shade=(_,v,z,normal)=>({normal,color:v>y?0x344454:0x879699});
     for(const edge of sides(box(l+1,r-1,n+1,s-1)))
-      edge.surface(0,edge.length,y,h-.5,0,steel);
+      edge.surface(0,edge.length,y,h-.5,0,shade);
+    // One corner of each plinth projects past the kink of the glass
+    // wing. Close just that underside, without covering the existing roof.
+    const [[a,b],[u,v],[c,d]]=plan.slice(1,4);
+    const X=lift?l+1:r-1,Z=lift?s-1:n+1;
+    const foot=u+(Z-v)*(a-u)/(b-v),side=v+(X-u)*(d-v)/(c-u);
+    face([[foot,y,Z],[X,y,Z],[X,y,side],[u,y,v]],steel);
     face([[l,h-.5,n],[r,h-.5,n],[r,h-.5,s],[l,h-.5,s]],steel);
     face([[l,h,n],[l,h,s],[r,h,s],[r,h,n]],uv('pad'+lift));
     solid(box(l,r,n,s),y,h,lift);
@@ -65,7 +73,16 @@ export async function classic500() {
     const [x,z,floors]=classicSite.landings[lift];
     const y=h-5.4,top=y-6.5;
     const tip=i=>tips.includes(i%plan.length)?y+3.35:y;
-    for(const [i,wall] of sides(plan).entries()){
+    // Fold the two sides of each gable into one joint. Taper the cap
+    // to the deck at its ends so it never crosses the walking surface.
+    const edges=sides(plan);
+    function peak(i){
+      const n=plan.length,[x,z]=plan[i%n];
+      const a=edges[(i+n-1)%n],b=edges[i%n];
+      const d=.26/(1+a.dx*b.dx+a.dz*b.dz);
+      return [x-(a.dz+b.dz)*d,tip(i)-.14,z+(a.dx+b.dx)*d];
+    }
+    for(const [i,wall] of edges.entries()){
       const {length:w,surface,p,cap,end}=wall;
       const material=core.includes(i)?'core':slot.includes(i)?'slot':'suite';
       const columns=Math.max(1,Math.round(w/1.44));
@@ -115,12 +132,18 @@ export async function classic500() {
         screen[j][1]=bottom-(h-low)*scale;
       face([p(0,left),p(0,aY-lip),p(w,bY-lip),p(w,right)],screen);
       if(lip) {
-        face([p(w,y-.16),p(w,bY),p(0,aY),p(0,y-.16)],steel);
+        const ridge=peak(aY>y?i:i+1);
+        face([p(w,y),ridge,p(0,y)],steel);
+        face([p(0,aY),ridge,p(w,bY)],bright);
         face([p(0,aY-lip),p(0,aY),p(w,bY),p(w,bY-lip)],uv('tip'));
       }
     }
-    // The north wing overhangs the recessed arrival court.
-    if(!lift)face([[21,deck-.03,-13],[28,deck-.03,-13],[28,deck-.03,-4.5],[21,deck-.03,-4.5]],steel);
+    // The arrival court soffit meets the slightly oblique edge of A.
+    // Use the actual wall endpoints to keep the underside closed.
+    if(!lift){
+      const [[a,b],[u,v]]=plan.slice(5,7),low=deck-.03;
+      face([[u,low,-13],[a,low,-13],[a,low,b],[u,low,v]],steel);
+    }
     roof(plan,y,0x808686);
     solid(plan,deck-.03,y,lift);
     const [l,r,n,s]=plant;
@@ -130,7 +153,7 @@ export async function classic500() {
     solid(room,y,y+2.78,lift);
     for(const q of sides(room))q.surface(0,q.length,y,y+2.78,0,uv('vent'));
     face([0,3,2,1].map(i=>[room[i][0],y+2.78,room[i][1]]),uv('plant'));
-    helipad(x,z,y,h,lift);
+    helipad(x,z,y,h,lift,plan);
     for(const b of boxes){
       far.push([...b,deck-.03,y,0x4c657c]); walls.push(-14);
     }
@@ -183,14 +206,32 @@ export async function classic500() {
   // The south-west lantern flares towards the roof. The glass, mullions
   // and shadows share the folded skin. No bars floating in front of it.
   function lantern({p,length:w}){
-    const a=p(1.02,4.8),b=p(0,deck),c=p(w*.47,deck,.72);
-    const d=p(w,deck),e=p(w-2.62,4.8),f=p(w*.45,4.8);
+    // The visible head rises towards the centre fold in the architect's
+    // south-west view. Keep the crest outside the playable deck.
+    const line=(drop,out)=>[p(0,deck-drop,out),p(w*.47,deck+1.18-drop,.72+out),p(w,deck-drop,out)];
+    const low=line(.15,0),rim=line(.05,.05),high=line(0,0);
+    const [b,c,d]=low,a=p(1.02,4.8),e=p(w-2.62,4.8),f=p(w*.45,4.8);
     const [A,B,C,D]=uv('glass',0,.5),[,G,H,E]=uv('glass',.5,1);
     face([a,b,c],[A,B,C]);
     face([a,c,f],[A,C,D]);
     face([f,c,e],[D,G,E]);
     face([c,d,e],[G,H,E]);
-    face([b,d,c],steel);
+    for(const i of [0,1]){
+      face([low[i],rim[i],rim[i+1],low[i+1]],bright);
+      face([rim[i],high[i],high[i+1],rim[i+1]],white);
+    }
+    face([low[0],high[0],rim[0]],steel);
+    face([low[2],rim[2],high[2]],steel);
+    face([high[0],high[2],high[1]],steel);
+    // At close range the centre mullion stands proud of both panes.
+    // Taper its two returns to the common point under the coping.
+    detail(()=>{
+      const x=w*.45;
+      const l=p(x-.09,4.8),r=p(x+.09,4.8),nose=p(x,4.8,.13);
+      face([l,c,nose],bright);
+      face([nose,c,r],steel);
+      face([l,nose,r],ink);
+    });
     face([p(0,4.8),b,a],ivory);
     face([e,d,p(w,4.8)],ivory);
   }
@@ -236,11 +277,9 @@ export async function classic500() {
       for(let j=0;j<spans;j++){
         surface(j*w/spans,(j+1)*w/spans,4.8,deck,0,uv(mat,0,panes?.5:Math.ceil(n/spans)/6));
       }
-      if(w<2.6||mat==='flank')continue;
-      if(i!==18){
-        surface(0,w,deck-.52,deck,.024,dark);
-        if(i<13||i>16)surface(0,w,4.8,5.12,.024,cladding);
-      }else{
+      // The upper and lower trims are part of the stone and glass
+      // artwork, leaving the lobby and its transoms unobstructed.
+      if(i===18){
         // The two slanted reveals at Neungdong-ro are different widths.
         // Close their side returns and horizontal edges against the stone.
         function blade(l,r,L,R,tint){

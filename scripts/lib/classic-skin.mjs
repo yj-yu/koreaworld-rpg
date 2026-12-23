@@ -17,7 +17,9 @@ export function classicSkin() {
   const lamp=[[232,191,126],[235,215,169],[167,191,209],[135,114,84],[184,143,95]];
   cell('suite',0,0,196,364,(u,v,i,j)=>{
     const x=i%8,y=j%8,pane=i>>3,row=j>>3,bay=Math.floor((pane+row%3)/4);
-    if(y===0||x===0)return [y===0?[40,58,71]:[62,88,105],off];
+    // Alternating bright mullions break up the long reflected bands.
+    if(y===0)return [[40,58,71],off];
+    if(x===0)return [pane%2?[62,88,105]:[124,148,161],off];
     if(y===7)return [[104,126,141],off];
     if(y===6)return [[172,189,194],[9,12,15]];
     const circuit=((bay+9)*(row+3)*67+row*47+bay*9)%103;
@@ -47,27 +49,36 @@ export function classicSkin() {
   cell('slot',272,0,48,364,(_u,_v,i,j)=>[
     j%3===0?[102,119,131]:i%16===0?[55,65,76]:ink,off,
   ]);
-  // Two courses of stone between each floor of the street wing.
+  // Build the stone reveals into the wall. Three texels span the
+  // 52 cm head, keeping the shadow and sill off the lobby glass.
   cell('stone',0,364,148,100,(u,v,i,j)=>{
     const x=i%24,y=j%24;
-    if(y>5 && y<17 && x>6 && x<17) {
+    if(j<3)return [j===0?[211,196,167]:[114,100,79],off];
+    if(j>=94)return [[197,186,167],off];
+    if(y>5 && y<18 && x>6 && x<17) {
+      if(y===17)return [[229,221,202],off];
       if(y===6 || x===7)return [ink,off];
+      if(x===8 || y===7)return [[152,141,123],off];
       if(x===12)return [silver,off];
-      return [[68,84,89],(i>>5)%2===0&&j>30?gold:[21,14,10]];
+      return [y<10?[43,65,75]:[68,84,89],(i>>5)%2===0&&j>30?gold:[21,14,10]];
     }
     const warm=j%12===0 || i%24===0;
     return [warm?[172,157,131]:j%12===1?[211,196,167]:[204,186,156],
       j>75?[74,48,25]:[31,21,13]];
   });
   cell('glass',148,364,100,100,(u,v,i,j)=>{
-    const x=i%12,y=j%12;
-    if(x===0||y===0)return [ink,off];
-    if(x===1||y===1)return [silver,[26,22,16]];
-    if((x===6||x===7)&&y===5&&j<42)return [[206,216,209],gold];
-    const horizon=15+Math.abs(48-i)*.6;
-    const cool=j<horizon?[113,153,168]:j<45?[76,111,130]:
-      j>68&&j<83?[43,65,75]:[142,161,154];
-    return [cool,v<.17?[53,39,21]:y<4?[221,196,139]:[112,85,51]];
+    // Fine horizontal joints, paired ribs and slanted reflections in
+    // the upper panes of the folded corner at Neungdong-ro.
+    const x=i%8,y=j%7;
+    if(y===0||x===0||j===95)return [ink,off];
+    if(y===1||i===47)return [silver,[26,22,16]];
+    if(x===4&&y===4&&j<34&&i%24<16)return [[206,216,209],gold];
+    const left=i<48,ref=left?i+Math.floor(.27*j):i-Math.floor(.31*j);
+    const mullion=j<43&&(ref+16)%16<2;
+    const lit=j<34&&x===5&&y===4;
+    const cool=mullion?[172,189,194]:j<35?(left?[76,111,130]:[113,153,168]):
+      j>60&&j<69?[43,65,75]:j<74?[142,161,154]:[104,126,141];
+    return [cool,lit?gold:v<.17?[53,39,21]:y<4?[221,196,139]:[112,85,51]];
   });
   cell('crown',248,364,72,100,(_u,v,i,j)=>{
     if(v<.083)return [silver,[154,175,245]];
@@ -181,9 +192,15 @@ export function classicSkin() {
   // Paint the 21.12 m pad at full size rather than stacking faces over
   // its surface. The two circles are different sizes in the aerial views.
   cell('spine',268,668,20,32,(u)=>[u>.79?silver:ink,off]);
-  cell('plant',256,700,64,64,(u,v,i)=>[
-    v>.06&&v<.94&&i%15>=5&&i%15<12?ink:silver,off,
-  ]);
+  // Keep six louvred bays flush with the walkable equipment roof.
+  // Number and spacing are estimates from the earlier rooftop model.
+  cell('plant',256,700,64,64,(u,v,i,j)=>{
+    const x=i%20,y=j%30;
+    if(x<3||x>16||y<6||y>23)return [i%10===0||j%10===0?[104,126,141]:silver,off];
+    if(x===3||y===6)return [[201,210,211],off];
+    if(x===16||y===23)return [ink,off];
+    return [y%3===0?[85,97,106]:x===9?[102,119,131]:[42,53,62],off];
+  });
   cell('vent',288,668,32,32,(u,v,i)=>[
     u<.045||u>.955||v<.085||v>.92?silver:i%3===0?[85,97,106]:ink,off,
   ]);

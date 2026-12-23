@@ -918,11 +918,60 @@ def department_upper(mats):
                 w.panel(glow, LIGHT, .12, L - .12, y, y + .134, .295)
 
 
+def roof_grille(plan, trim, cream):
+    # The pale open slats follow the junction frontage in both Wayback
+    # views. Leave the helipad side and the high centre screen clear.
+    # Approximate section and pitch. Each slat sits between the parapet and
+    # a folded metal curb. The inboard edge stays outside the east roof room.
+    def curb(d):
+        points = list(reversed(offset_poly(plan, -d)))
+        # Finish the east run with a square end. A full mitre into the
+        # south return would cut the curb short of the last crosspiece.
+        east = Wall(plan[6], plan[7])
+        x, _, z = east.pt(east.length - .8, 0, -d)
+        points[7] = (x, z)
+        return points
+
+    toe, lip = curb(2.94), curb(2.55)
+    for first, last in ((1, 2), (4, 6)):
+        for i in range(first, last + 1):
+            a, b = toe[i], toe[i + 1]
+            p, q = lip[i], lip[i + 1]
+
+            def at(v, y=50.23):
+                return v[0], y, v[1]
+
+            trim.face([at(a), at(b), at(q, 50.84), at(p, 50.84)], ASHLAR)
+            trim.face([at(p), at(p, 50.84), at(q, 50.84), at(q)], 0x999188)
+            if i == first:
+                trim.face([at(a), at(p, 50.84), at(p)], ASHLAR)
+            if i == last:
+                trim.face([at(b), at(q), at(q, 50.84)], ASHLAR)
+            w = Wall(plan[i], plan[i + 1])
+            count = round(w.length / 3)
+            for k in range(count):
+                m = (k + .5) * w.length / count
+                cream.face([w.pt(m - .17, 50.69, -2.61), w.pt(m + .17, 50.69, -2.61),
+                            w.pt(m + .17, 50.86, -.34), w.pt(m - .17, 50.86, -.34)], IVORY)
+
+
+def garden_cover(granite, x, z, y, w, d, height, color):
+    # Low, grouped planting on the existing beds. The exact shape and
+    # height of the foliage in the shaded centre are not surveyed.
+    outline = [(-1, -.1), (-.62, .83), (.45, .95), (.94, .12), (.62, -.76), (-.36, -.98)]
+    points = [(x + a * w, y - .16, z + b * d) for a, b in outline]
+    points += [(x - w * .36, y + height, z + d * .15), (x + w * .29, y + height * .78, z - d * .1)]
+    for tri in [(0, 1, 6), (1, 2, 6), (2, 7, 6), (2, 3, 7),
+                (3, 4, 7), (4, 5, 7), (5, 6, 7), (5, 0, 6)]:
+        granite.face([points[i] for i in tri], color)
+
+
 def department_roof(cream, granite, trim):
     d = DEPT_POLY
     # The old solid cap hid every sampled part of this 50.30 m deck.
     granite.poly_prism(offset_poly(d, -.06), 49.71, .59, 0x8d8982)
     rim(cream, d, 49.91, 1.02, .56, IVORY, .11)
+    roof_grille(d, trim, cream)
     pad = [(-57.34, -89.42), (-38.11, -89.42), (-36.78, -65.58),
            (-41.43, -65.58), (-41.43, -47.02), (-57.34, -47.02)]
     granite.poly_prism(pad, 50.14, .44, DECK)
@@ -941,6 +990,11 @@ def department_roof(cream, granite, trim):
     for x, z, w, d, h in [(-24, -46, 7, 33, .95), (-10, -60.9, 13, 4, .64),
                           (-9, -33.5, 22, 6, .93), (5.32, -42.69, 6, 12, 1.15)]:
         granite.box(x, 50.43, z, w, h, d, 0x385140)
+
+    garden_cover(granite, -24, -55.1, 51.38, 3.38, 4.62, 1.38, 0x55704a)
+    garden_cover(granite, -24, -46.7, 51.38, 3.12, 3.55, 1.11, 0x415c45)
+    garden_cover(granite, -15.2, -33.5, 51.36, 3.81, 2.93, 1.2, 0x445b3b)
+    garden_cover(granite, 5.32, -40.7, 51.58, 2.92, 3.71, 1.03, 0x596c45)
 
     def stand(x, z, rows, columns, step):
         width = columns * step + 1
