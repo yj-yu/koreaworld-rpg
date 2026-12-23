@@ -81,7 +81,18 @@ float pochaFold(vec3 p) {
   f *= 1. - roof * (.1 * sag * smoothstep(.2, 1.2, abs(p.z)) - .07 * diag);
   f *= mix(.62, 1., smoothstep(.0, .22, p.y)); // a darker, dirtier hem
   f *= 1. - .14 * smoothstep(1.88, 2.03, p.y) * (1. - roof); // shade under the eave bar
+  // sewn panels (about 1 m cloth widths, a dark welt with a lighter stitch line beside it) and the tie rope round the walls at the skirt
+  float side = step(1.96, abs(p.x)), sa = mix(p.x, p.z, side), sq = abs(fract(sa + .5) - .5);
+  f *= 1. - (1. - roof) * (.3 * (1. - smoothstep(.006, .016, sq)) - .1 * (1. - smoothstep(.004, .01, abs(sq - .028))));
+  float ry = .84 + .035 * sin(sa * 3.1 + 1.) - .05 * abs(sin(3.14159 * fract((sa + 2.) / 2.)));
+  float rope = 1. - smoothstep(.009, .019, abs(p.y - ry));
+  f = mix(f, .42 + .18 * step(.5, fract((sa - p.y) * 22.)), rope * (1. - roof));
   return f;
+}
+// clear vinyl window sewn into each end wall (most tents have one to see the street from the table)
+float pochaWin(vec3 p) {
+  // the welted cloth hem round it (3 cm) stays tarp
+  return step(1.96, abs(p.x)) * (1. - smoothstep(.47, .5, abs(p.z + .1))) * (1. - smoothstep(.27, .3, abs(p.y - 1.33)));
 }
 float pochaSil(vec3 q, float seed) {
   vec3 p = vec3(-q.x, q.y, q.z); // the window spans x -2 to 1.05 before the model turns to face the pavement
@@ -131,7 +142,7 @@ export function createWinterStalls({ THREE }, scene) {
       if (!xz || !sr.isChunkLoaded?.(Math.floor(xz[0] / 500), Math.floor(xz[1] / 500))) return null;
       if (coll.warmAt && coll.warmAt(xz[0], xz[1], 2) === false) return null;
       // the stall stands a little further along than a news stand would
-      b = kerbSpot(g, xz, SIZE, { kind: p[1], tag: 'stall', along: [-12, 12, -16, 16, -9, 9, -20, 20] });
+      b = kerbSpot(g, xz, SIZE, { kind: p[1], tag: 'stall', along: [-12, 12, -16, 16, -9, 9, -20, 20], off: .55 });
       if (b === null) return null;
     }
     per.set(st.id, b || false);
@@ -161,7 +172,7 @@ export function createWinterStalls({ THREE }, scene) {
       for (const along of [[16, 22], [-16, -22], [28, 34], [-28, -34]]) {
         if (out.length >= n) break;
         const kind = STALL_KINDS + (out.length + k) % 2;
-        const b = kerbSpot(g, xz, POCHA_SIZE, { kind, tag: 'stall', along });
+        const b = kerbSpot(g, xz, POCHA_SIZE, { kind, tag: 'stall', along, off: 2.8, clear: 1.2 });
         if (b === null) return null;
         if (b && !out.some(q => (q[0] - b[0]) ** 2 + (q[2] - b[2]) ** 2 < 25) && !blocked(b)) out.push(b);
       }
@@ -201,10 +212,10 @@ export function createWinterStalls({ THREE }, scene) {
         .replace('#include <color_vertex>', '#include <color_vertex>\nfloat fA = aFlag - 32. * step(31.5, aFlag);\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color.rgb * (mod(fA, 2.) > .5 ? instanceColor.rgb : vec3(1.));\n#endif\nvFlag = fA; vLP = position; vPT = step(31.5, aFlag);\n#ifdef USE_INSTANCING\nvSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);\n#else\nvSeed = .5;\n#endif')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING)\nfloat kI = floor((length(instanceMatrix[1].xyz) - 1.) * 500. + .5);\nif (uv.x >= 0.) vMapUv = vec2((kI + uv.x) / ' + KINDS.length.toFixed(1) + ', uv.y); else vMapUv = vec2(-1.);\n#endif');
       s.fragmentShader = 'uniform float uNight;\nvarying float vFlag;\nvarying vec3 vLP;\nvarying float vPT;\nvarying float vSeed;\n' + POCHA_GLSL + s.fragmentShader
-        .replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif\nfloat pFl = floor(vFlag + .5), pSil = 0., pFold = 1.;\nif (vPT > .5 && pFl > 8.5 && pFl < 9.5) { pFold = pochaFold(vLP); diffuseColor.rgb *= pFold; }\nif (vPT > .5 && pFl > 7.5 && pFl < 8.5) { pSil = pochaSil(vLP, vSeed); diffuseColor.rgb *= (1. - .5 * pSil) * (1. - .7 * uNight); }')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fl = floor(vFlag + .5);\nif (vPT > .5 && (fl == 8. || fl == 9.)) totalEmissiveRadiance += pochaGlow(vLP, fl, pSil, pFold, diffuseColor.rgb) * uNight;\nelse if (fl >= 16.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .85, .6) * .6 * uNight;\nelse if (fl >= 8.) totalEmissiveRadiance += (diffuseColor.rgb * .5 + vec3(.05, .03, .01)) * uNight;\nelse if (fl >= 4.) totalEmissiveRadiance += vec3(1., .8, .5) * 3. * uNight;');
+        .replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif\nfloat pFl = floor(vFlag + .5), pSil = 0., pFold = 1.;\nfloat pWin = 0.;\nif (vPT > .5 && pFl > 8.5 && pFl < 9.5) { pFold = pochaFold(vLP); pWin = pochaWin(vLP); diffuseColor.rgb = mix(diffuseColor.rgb * pFold, vec3(.27, .29, .28) * (1. - .7 * uNight), pWin); }\nif (vPT > .5 && pFl > 7.5 && pFl < 8.5) { pSil = pochaSil(vLP, vSeed); diffuseColor.rgb *= (1. - .5 * pSil) * (1. - .7 * uNight); }')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fl = floor(vFlag + .5);\nif (vPT > .5 && (fl == 8. || fl == 9.)) totalEmissiveRadiance += mix(pochaGlow(vLP, fl, pSil, pFold, diffuseColor.rgb), pochaGlow(vLP, 8., 0., 1., diffuseColor.rgb) * .4, pWin) * uNight;\nelse if (fl >= 16.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .85, .6) * .6 * uNight;\nelse if (fl >= 8.) totalEmissiveRadiance += (diffuseColor.rgb * .5 + vec3(.05, .03, .01)) * uNight;\nelse if (fl >= 4.) totalEmissiveRadiance += vec3(1., .8, .5) * 3. * uNight;');
     };
-    mat.customProgramCacheKey = () => 'winter-stalls-pocha8';
+    mat.customProgramCacheKey = () => 'winter-stalls-pocha9';
     mesh = new THREE.InstancedMesh(roadModel(THREE, 'stallPocha'), mat, MAX); mesh.name = 'winter-stalls'; mesh.frustumCulled = false; mesh.castShadow = true;
     mesh.setColorAt(0, col.setRGB(1, 1, 1));
     levels = roadLevels(THREE, scene, mesh, 'stallPocha', true);

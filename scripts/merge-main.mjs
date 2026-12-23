@@ -2,28 +2,28 @@
 // Merges main into this branch and settles the conflicts that need no decision:
 // lists where both sides added entries, and files that a script makes from those lists.
 // Anything else is left as a normal git conflict. Nothing is pushed.
-// The landmark sheet of the project page takes some minutes and needs Python with Playwright (PYTHON and CHROMIUM_PATH choose them).
-// Usage: node scripts/merge-main.mjs [ref, default origin/main]
+// The landmark sheet of the project page and the repository context are not made again here: main's copy is kept, and
+// a PR of their own brings them up to date (scripts/generated-files.mjs). --make makes them here as well (the sheet takes
+// some minutes and needs Python with Playwright; PYTHON and CHROMIUM_PATH choose them).
+// Usage: node scripts/merge-main.mjs [ref, default origin/main] [--make]
 // On a branch that does not have it yet:
 // git fetch origin main && mkdir -p /tmp/koop && git archive origin/main scripts/merge-main.mjs scripts/lib/json-merge.mjs | tar -x -C /tmp/koop && node /tmp/koop/scripts/merge-main.mjs
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { mergeJsonText } from './lib/json-merge.mjs';
+import { GENERATED, groupOf, isSharedList as isList, keepParts, mergeJsonText } from './lib/json-merge.mjs';
 
 // The branch you stand in, so that a branch older than this script can run a copy from elsewhere.
-const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(), ref = process.argv[2] || 'origin/main';
-const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
-  'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json'];
-const isList = file => LISTS.includes(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
+const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+const make = process.argv.includes('--make'), ref = process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'origin/main';
 const PYTHON = process.env.PYTHON || 'python3';
 // Each step: the files it writes, the inputs that make it necessary, the commands.
 const STEPS = [
   { writes: ['data/real-shops.json', 'public/data/worker-tables.json'], after: [],
     run: [['node', 'scripts/bake-real-shops.mjs'], ['node', 'scripts/gen-worker-tables.mjs']] },
-  { writes: ['public/project/atlas.js', 'public/project/index.html', 'public/project/tour.html', 'public/project/img/landmarks.webp', 'public/project/img/landmarks-full.webp'],
-    after: ['public/data/landmarks-meta.json'], run: [[PYTHON, 'scripts/project-atlas/render.py']] },
-  { writes: ['public/data/repo-context.json'], after: ['public/data/landmarks-meta.json'], run: [['node', 'scripts/build-repo-context.mjs']] },
+  ...(make ? GENERATED.map(group => ({ writes: [...group.whole, ...Object.keys(group.parts)], after: ['public/data/landmarks-meta.json'],
+    run: group.run.map(([command, ...args]) => [command === 'python3' ? PYTHON : command, ...args]) })) : []),
 ];
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 const lines = out => out.split('\n').filter(Boolean);
@@ -45,6 +45,33 @@ for (const file of [...open].filter(isList)) {
   git('add', file);
   open.delete(file);
   console.log(`${file}: entries of both sides kept`);
+}
+
+// A made group that both sides changed: main's copy, whole. In files that are partly written by hand, only the made parts.
+for (const group of make ? [] : GENERATED.filter(group => [...open].some(file => groupOf(file) === group))) {
+  const left = [];
+  for (const file of group.whole) { git('checkout', main, '--', file); open.delete(file); }
+  for (const [file, patterns] of Object.entries(group.parts)) {
+    const theirs = git('show', `${main}:${file}`), target = path.join(ROOT, file);
+    let text;
+    if (!open.has(file)) text = keepParts(fs.readFileSync(target, 'utf8'), theirs, patterns);
+    else {
+      // With the made parts alike on all three sides, what is left to merge was written by hand.
+      const sides = [keepParts(git('show', `${branch}:${file}`), theirs, patterns), keepParts(git('show', `${base}:${file}`), theirs, patterns), theirs];
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-merge-'));
+      try {
+        if (!sides.includes(null)) {
+          sides.forEach((side, i) => fs.writeFileSync(path.join(dir, String(i)), side));
+          text = execFileSync('git', ['merge-file', '-p', '0', '1', '2'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 });
+        }
+      } catch { /* what was written by hand conflicts too */ } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    }
+    if (text == null) { left.push(file); continue; }
+    fs.writeFileSync(target, text);
+    git('add', file);
+    open.delete(file);
+  }
+  console.log(`${group.name}: main's copy kept${left.length ? ', except in ' + left.join(', ') : ''}. A PR of its own brings it up to date (scripts/generated-files.mjs).`);
 }
 
 const blocked = [...open].filter(file => !STEPS.some(step => step.writes.includes(file)));

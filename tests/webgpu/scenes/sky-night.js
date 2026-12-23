@@ -108,7 +108,7 @@ async function cityLights(T, gl, renderer) {
   if (gl) {
     patchGlow(T.ShaderChunk);
     // The scene has no shadow maps, but the port follows the look with shadows on: keep the gloss that phones leave out.
-    T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace('!defined(USE_SHADOWMAP)', '0');
+    T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replaceAll('!defined(USE_SHADOWMAP)', '0');
   }
   else {
     (await import('/src/webgpu/light/city-lights.js')).useCityLights();

@@ -1,7 +1,7 @@
 // Two branches that each add entries to one list merge without losing or changing anything.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mergeJsonText } from '../scripts/lib/json-merge.mjs';
+import { GENERATED, groupOf, isSharedList, keepParts, mergeJsonText } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -19,4 +19,18 @@ for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-
   const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   assert.ok(mergeJsonText(text, text, text).text === text, `${file} must come back byte for byte`);
 }
+
+// Files that scripts make from the lists: every made part is found in the real files, and only those parts are replaced.
+for (const group of GENERATED) {
+  for (const file of group.whole) assert.equal(groupOf(file), group);
+  for (const [file, patterns] of Object.entries(group.parts)) {
+    const text = readFileSync(file, 'utf8');
+    assert.equal(keepParts(text, text, patterns), text, file);
+    const other = text.replace(/(const cols = )\d+/, (_, a) => a + 7).replace(/( data-atlas-count>)\d+/g, (_, a) => a + 7).replace(/(atlas\.js\?v=)[a-f0-9]+/, (_, a) => a + 'abc').replace('const names = english ? [', 'const names = english ? ["x",');
+    assert.notEqual(other, text, file);
+    assert.equal(keepParts(other + '\nby hand', text, patterns), text + '\nby hand', file);
+    assert.equal(keepParts('nothing made here', text, patterns), null, file);
+  }
+}
+assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('public/chunks/manifest.json') && !groupOf('public/project/img/city-bus.png'));
 console.log('[PASS] json merge');

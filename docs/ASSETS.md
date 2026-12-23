@@ -196,9 +196,9 @@ The detailed sun shadow covers about 210 m ahead at street level. A second 2048 
 
 ### Lamp light / 가로등과 가게 불빛
 
-Where shadows are on, street lamps, alley lights, bus shelters and ground floor shops add their light to one 1024 px map, 880 m wide, around the viewer (`public/app-ext/street-glow.js`). Roads, walls, people, cars and trees read it once, so the cost does not grow with the number of lamps. Lamps reach full output about 15 minutes after the real sunset. Strength, spread, colour and shop closing hours are estimates. Phones and low quality keep the flat light decals.
+Where shadows are on, street lamps, alley lights, bus shelters and ground floor shops add their light to one 1024 px map, 880 m wide, around the viewer (`public/app-ext/street-glow.js`). Roads, walls, people, cars and trees read it once, so the cost does not grow with the number of lamps. Lamps reach full output about 15 minutes after the real sunset. Strength, spread, colour and shop closing hours are estimates. Phones and low quality use a smaller map (448 px). By day, where no shadow map is drawn, the same slot carries the shade of buildings (`public/app-ext/block-shade.js`): the outlines and roof heights of the collision grid, pulled out along the light. Trees, landmarks, bridges and vehicles cast none there.
 
-그림자를 쓰는 화질에서는 가로등, 골목 보안등, 정류장, 1층 가게 불빛을 폭 880 m의 빛 지도 한 장에 모아 도로, 벽, 사람, 차, 나무를 함께 비춥니다. 가로등은 실제 해가 지고 약 15분 뒤에 완전히 켜집니다. 밝기, 퍼짐, 색, 가게가 닫는 시각은 추정입니다. 휴대폰과 저화질은 바닥에 그린 빛을 그대로 씁니다.
+그림자를 쓰는 화질에서는 가로등, 골목 보안등, 정류장, 1층 가게 불빛을 폭 880 m의 빛 지도 한 장에 모아 도로, 벽, 사람, 차, 나무를 함께 비춥니다. 가로등은 실제 해가 지고 약 15분 뒤에 완전히 켜집니다. 밝기, 퍼짐, 색, 가게가 닫는 시각은 추정입니다. 휴대폰과 낮은 화질은 더 작은 지도(448 px)를 씁니다. 그림자 지도를 그리지 않는 기기에서는 낮에 같은 자리가 건물 그늘을 나릅니다(`public/app-ext/block-shade.js`). 충돌 판정에 쓰는 건물 윤곽과 지붕 높이를 빛 방향으로 늘여 만듭니다. 나무, 랜드마크, 다리, 차의 그늘은 없습니다.
 
 ### Cinematic lighting / 시네마틱 조명
 
@@ -640,6 +640,7 @@ Some buildings fit a smaller game parcel. Lighting is approximate.
 | [Hoehyeon underground shopping centre / 회현지하쇼핑센터](../scripts/blender/hoehyeon.md) | `hoehyeon-entrances.glb`. Two street entrances on the original roof outlines. 기존 지붕 윤곽을 유지한 지상 출입구 두 곳입니다. |
 | gen_a56_yongsan_station.py, gen_hero_amorepacific.py | `yongsan-station.glb`, `amorepacific-hq.glb` |
 | [station_yeouido.py and site plans / 여의도 배치와 건물](../scripts/blender/station_yeouido.md) | `ifc-parc1.glb`, `parc1.glb` |
+| [LG Twin Towers / LG트윈타워](../scripts/blender/gen_a66_lg_twin_towers.py) | `lg-twin-towers.glb`. [SOM](https://www.som.com/projects/lg-corporation-headquarters/) shows the stepped wings. The revolving door dimensions are estimates. 설계사 자료에서 두 동의 단차를 확인했습니다. 회전문 치수는 추정했습니다. |
 | gen_a64_samsung_seocho.py, gen_hero_gfc_tower.py, gen_a55_kyobo_tower.py | `samsung-seocho.glb`, `gfc-tower.glb`, `kyobo-tower.glb` |
 | [station_coex.py](../scripts/blender/station_coex.py), [station_jamsil.py](../scripts/blender/station_jamsil.py) | `coex.glb`, `lotte-tower.glb` |
 | [station_jamsil_mall.py](../scripts/blender/station_jamsil_mall.py) | `lotte-world-mall.glb`. The [mall](https://www.kpf.com/project/lotte-world-mall) and [rooftop concert hall](https://www.kpf.com/project/lotte-concert-hall) use the existing east wing. Upper heights, entrances and night lighting are estimates. / 기존 동편 건물에 몰 외벽과 옥상 콘서트홀을 입혔습니다. 상부 높이, 출입문 위치와 조명은 추정했습니다. |
@@ -700,6 +701,24 @@ Elevated railways and stations (`public/props-ext/rail-viaduct.js`, generated at
 두 터미널은 KO-OP가 직접 만든 모델입니다. 건물 외곽과 높이는 지도 자료를, 층수와 보도보다 높은 단층 건물, 출입구 계단은 한국민족문화대백과사전의 설명을 따랐습니다. 외벽 분할과 색, 간판, 승차장 지붕, 홈 번호 배치, 조명과 옥상 설비는 추정입니다. 사진은 넣지 않았고 상가 간판은 비워 두었습니다.
 
 After a rebuild of any of these three models run `node scripts/fold-landmark-draws.mjs <glb>` and then the watermark step: it folds the materials into two draws. 세 모델은 다시 만든 뒤 이 스크립트로 재질을 두 번의 그리기로 접고 워터마크를 넣습니다.
+
+#### Express Bus Terminal street fronts / 고속버스터미널 거리 쪽
+
+서울고속버스터미널과 센트럴시티의 호남선 승차장 쪽 1층, 백화점 저층부 유리벽, 경부선 건물 남북 끝 출입구, 옥상 설비를 `scripts/blender/terminal_street.py`가 만듭니다. 문턱은 게임 지형 높이에 맞췄습니다. 창 나눔, 차양 크기, 문 위치, 옥상 설비는 추정값이고 승차문 번호는 게임용입니다. 어디에서도 보이지 않는 삼각형은 생성 때 뺍니다.
+
+`scripts/blender/terminal_street.py` builds the Honam line coach concourse, the department store curtain walls, the entrances at both ends of the Gyeongbu building and the roof plant. Door sills follow the displayed terrain. Window modules, canopy sizes, door positions and roof equipment are estimates, and gate numbers are a game convention. Triangles that no viewpoint above the street can see are dropped when the model is built.
+
+#### Surface tracks and level crossings / 지상 선로와 건널목
+
+서울 지상 선로(`public/props-ext/railways.js`): 나란한 선로의 자갈을 하나로 잇고, 맨 바깥에 그물 울타리나 방음벽, 건널목에 경보기, 세운 차단봉, 초소와 고무판을 놓는다. 전주는 H형강 기둥과 경사 팔, 애자로 만든다. 치수, 울타리 종류와 구간, 건널목 설비 자리는 추정이다. 서울 건널목의 차단봉은 움직이지 않는다.
+
+Seoul surface railways (`public/props-ext/railways.js`): ballast is continuous between parallel tracks, the outermost side carries a mesh fence or a noise wall, and level crossings have warning posts, raised booms, a keeper's hut and rubber panels. Catenary masts are H-section posts with a sloped cantilever and insulators. Sizes, fence types and extents, and crossing equipment positions are estimates. Booms at Seoul crossings do not move.
+
+#### Elevated metro halls and metro trains / 고가 역 대합실과 전동차
+
+고가 역 대합실(`public/metro/metro-exterior.js`)은 보와 기둥, 중앙분리대 벽 교각, 패널과 창이 번갈아 나오는 외벽, 노선 번호가 든 역명판, 밑면 조명을 가집니다. 전동차(`public/metro/metro-train.js`)는 앞뒤와 옆에 행선지를 띄우고 문 위에도 손잡이가 있습니다. 보 깊이, 기둥 크기, 창 배열, 표시기 자리는 추정입니다.
+
+Elevated metro halls (`public/metro/metro-exterior.js`) have beams, columns, median wall piers, alternating panel and window bays, name boards with the line number and lights below. Metro trains (`public/metro/metro-train.js`) show the destination at both ends and on the sides, with strap handles over the doors. Beam depth, column size, window rhythm and display positions are estimates.
 
 #### 터널과 지하차도 / Road tunnels and underpasses
 
@@ -848,7 +867,7 @@ The same command without `--write` checks them.
 | [Hyundai Department Store / 현대백화점 무역센터점](../scripts/blender/station_hyundai.md) and [Samseong crossroads / 삼성역 사거리](../scripts/samseong-station.md) | Estimated glass and stone finishes, awnings and window light. 유리와 석재 마감, 차양과 창 조명을 추정했습니다. |
 | [Yeongdong-daero works / 영동대로 공사 구간](../scripts/blender/yeongdong_works.md) and [GBC / 옛 한전 부지](../scripts/blender/station_gbc.md) | July and November 2026 views. The excavation and work lights are estimates. 2026년 7월과 11월에 공개된 장면을 참고했습니다. 굴착과 작업등은 추정입니다. |
 | [IPARK Tower / 아이파크타워](../scripts/blender/ipark_tower.md) and [IPARK Samsung / 삼성동 아이파크](../scripts/samseong-ipark.md) | Distinct office and residential sites. Glazing, roof details and lighting are estimates. 사옥과 아파트는 서로 다른 부지입니다. 유리, 옥상 세부와 조명은 추정입니다. |
-| [GT Tower East / 강남역 GT타워](../scripts/blender/gt_tower.md) | The curved facade follows an estimated floor plan. 평면과 외벽 곡률을 추정했습니다. |
+| [GT Tower East / 강남역 GT타워](../scripts/blender/gt_tower.md) `gangnam-gt-tower.glb` | The facade fits over the existing shops. The floor plan, glass curvature and fin spacing are estimates. 기존 상가 위에 외벽을 맞췄습니다. 평면, 유리의 곡률과 세로 창틀 간격은 추정했습니다. |
 | [Parnas Tower and hotel / 삼성역 파르나스타워와 호텔](../scripts/blender/station_parnas.md) | Published office height 183 m. Hotel and podium heights are estimates. 업무동 공개 높이 183m, 호텔과 기단 높이는 추정. |
 | [Superior Tower / 슈페리어타워](../scripts/blender/station_superior.md) | `samseong-superior.glb`. The arched windows and clock sit on the existing map building across from Millennium Plaza. The lighting and window depth are estimated. 밀레니엄 광장 맞은편 기존 건물에 둥근 창과 시계를 더했다. 조명과 창 깊이는 추정했다. |
 | [Seoul Dragon City / 서울드래곤시티](../scripts/blender/gen_seoul_dragon_city.py) `seoul-dragon-city.glb` | [Junglim / 정림건축](https://junglim.com/seoul-dragon-city/), [floor guide / 층별 안내](https://www.seouldragoncity.com/web/kr/floor_guide.asp), [night views / 야경](https://www.seouldragoncity.com/web/kr/aboutus.asp), [site / 부지](https://www.openstreetmap.org/way/454120809). The link spans levels 31 to 34. The 32 m podium and roof heights are estimates. 31층부터 34층까지 두 호텔을 연결합니다. 연회장 지붕 높이 32m와 각 옥상 높이는 추정값입니다. |

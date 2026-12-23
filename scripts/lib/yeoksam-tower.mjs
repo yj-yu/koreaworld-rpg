@@ -13,7 +13,12 @@ const start=y=>left+run*Math.max(0,(y-eaves)/rise);
 const v=y=>(top-y)/(top-base);
 
 export async function gsTower(site) {
-  const {uv,face,strip,block,sides,rect,roof,circle,entry,plant,helipad,nameplate,finish}=officeKit(site);
+  const {uv,face,strip,block,sides,rect,roof,circle,entry,plant,helipad,nameplate,detail,finish}=officeKit({
+    ...site,joinLetters:true,strokeRadius:.5,
+    // Butt the cross strokes against each stem. Keep the lit joins
+    // single-layered on the canopy and on both sides of the drum.
+    letters:{타:'51 11 19 59/25 55/71 7a/85 95',워:'16 56/3a 37/71 7a/58 68/21 41 52 53 44 24 13 12 21'},
+  });
   const ring=rect(left,right,north,south);
   const [front,east,back,west]=sides(ring);
   const coll=[
@@ -44,20 +49,32 @@ export async function gsTower(site) {
     // Six broad white piers continue above the projecting cornice.
     // Dark intermediate fins are set back from their polished edges.
     for(let i=1;i<14;i++) {
-      const x=left+span*i/14, rib=!(i%2),Y=height(x-.13);
-      course(x-.093,x+.093,base,Y,0,.185,satin);
+      const x=left+span*i/14, rib=!(i%2),Y=height(x-.13)-.028;
+      course(x-.093,x+.093,base+.046,Y,0,.185,satin);
       if(!rib)continue;
-      course(x-.56,x+.56,base,eaves+5.1,.12,.665,iron);
+      course(x-.56,x+.56,base-.027,eaves+5.1,.12,.665,iron);
       course(x-.45,x+.45,base,eaves+5.2,.65,.81,pale);
-      course(x-.43,x-.33,base,eaves+5.22,.81,.88,0xe4e6df);
+      course(x-.43,x-.33,base+.027,eaves+5.22,.798,.88,0xe4e6df);
       if(Y>eaves+5.5)course(x-.17,x+.17,eaves+5.2,Y,.02,.261,0x889ba9);
     }
   }
   for(const side of [west,east]) {
     const Y=side===west?eaves:top;
-    side.surface(0,width,base,Y,0,uv('office',.24,.74,1,v(Y)));
+    // Seven equal bays of three panes. Centre the end mullions on seams.
+    side.surface(0,width,base,Y,0,uv('office',10/42,31/42,1,v(Y)));
     for(let y=base;y<Y-.5;y+=4) {
       side.extrusion(0,width,y,y+.14,0,.085,iron,satin);
+      // Nonhyeon-ro sees broad grey spandrels under two fine silver
+      // lines. Cover only the opaque belt, keeping the lit panes clear.
+      if(side===west){
+        side.extrusion(.028,width-.028,y+.124,y+1.087,0,.022,0x3f505b,iron);
+        detail(()=>{
+          for(const [a,b] of [[.66,.76],[1.03,1.16]]){
+            side.cap(0,width,y+a,.035,.018,iron);
+            side.cap(0,width,y+b,.018,.035,satin);
+          }
+        });
+      }
       side.surface(0,width,y+.66,y+.76,.035,satin);
       side.surface(0,width,y+1.03,y+1.16,.035,pale);
     }
@@ -66,38 +83,58 @@ export async function gsTower(site) {
       side.surface(x-.037,x+.037,base,Y,.053,iron);
     }
   }
+  // Close the returns seen through the slots and mitre the corners.
+  // No overlapping caps where the two perpendicular beams meet.
+  function fascia(side,y,Y,d,D,wall,cap) {
+    const {p,surface,length:L}=side;
+    surface(-D,L+D,y,Y,D,wall);
+    if(d)surface(L+d,-d,y,Y,d,ink);
+    for(const h of [y,Y]){
+      const lid=[p(-d,h,d),p(L+d,h,d),p(L+D,h,D),p(-D,h,D)];
+      face(h===Y?lid:lid.reverse(),h===Y?cap:ink);
+    }
+  }
   // Full depth steel eyebrows. Light is visible through the slots
   // between the joists when looking up along the short western wall.
   for(const side of [front,back,west,east]) {
     const L=side.length, n=side===front || side===back?35:19;
-    side.extrusion(-.42,L+.42,eaves-.76,eaves,.01,.41,ink,iron);
-    side.extrusion(-1.72,L+1.72,eaves-.49,eaves+.09,1.47,1.71,iron,pale,ink);
-    side.surface(-1.69,L+1.69,eaves-.12,eaves-.039,1.72,uv('liner'));
+    fascia(side,eaves-.76,eaves,0,.41,ink,iron);
+    fascia(side,eaves-.49,eaves+.09,1.47,1.71,iron,pale);
+    side.surface(-1.68,L+1.68,eaves-.12,eaves-.039,1.725,uv('liner'));
     for(let i=0;i<=n;i++){
       const x=L*i/n;
-      side.extrusion(x-.092,x+.092,eaves-.38,eaves,.36,1.52,iron,satin,ink);
+      side.extrusion(x-.092,x+.092,eaves-.38,eaves-.022,.39,1.49,iron,satin,ink);
     }
   }
 
-  // The west slope and the flat eastern roof share an edge.
-  function rake(a,b,d,D,lift,tint){
-    const p=(x,z)=>[x,height(x)+lift,z];
-    face([p(a,d),p(a,D),p(b,D),p(b,d)],tint);
+  // The pale horizontal courses on the western rake are particularly
+  // clear from the Namsan side. Thirteen divisions are an estimate from
+  // that view. These are folded roof seams, independent of the floors.
+  const rp=(x,z,h=0)=>[x,height(x)+h,z];
+  function seam(a,b,d,D,h,tint) {
+    const tray=[[a,d],[a,D],[b,D],[b,d]];
+    face(tray.map(([x,z])=>rp(x,z,h)),tint);
+    for(let i=0;i<4;i++){
+      const u=tray[i],w=tray[(i+1)%4];
+      face([rp(...u),rp(...w),rp(...w,h),rp(...u,h)],iron);
+    }
   }
-  rake(left,knee,north,south,0,0x647987);
-  for(let i=0;i<18;i++){
-    const x=left+run*i/18;
-    rake(x,x+.062,north,south,.04,0xc1cccf);
-    rake(x+.08,x+.26,north,south,.036,iron);
+  for(let i=0;i<13;i++){
+    const a=left+run*i/13,b=left+run*(i+1)/13;
+    for(let j=0;j<8;j++){
+      const d=north+width*j/8,D=north+width*(j+1)/8;
+      const tint=[0x869da9,0x8ea2ad,0x889faa,0x8ca1ad][(i+3*j)%4];
+      face([rp(a,d),rp(a,D),rp(b,D),rp(b,d)],tint);
+    }
+    if(i)seam(a-.074,a+.074,north+.09,south-.09,.078,pale);
   }
   for(let j=0;j<=8;j++){
     const d=north+j*width/8;
-    rake(left,knee,d-.087,d+.087,.12,satin);
-    rake(left,knee,d+.09,d+.21,.11,iron);
+    seam(left,knee,Math.max(north,d-.09),Math.min(south,d+.09),.117,satin);
   }
   roof(rect(knee,right,north,south),top,0x849298);
   for(const s of sides(rect(knee,right,north,south)))
-    s.extrusion(0,s.length,top-.32,top+.34,-.14,.055,satin,pale);
+    fascia(s,top-.32,top+.34,-.14,.103,satin,pale);
   plant(-39,5,5.5,12,top,3.1);
   plant(-39,20.2,5.5,11,top,3.1);
   for(let i=0;i<4;i++)plant(-32.8+i*5,26.6,4,3,top,1.58);
@@ -112,8 +149,17 @@ export async function gsTower(site) {
   }
   roof(drum,173,0x637381);
   coll.push({pts:circle(x,z,9.76,20).map(p=>p.map(v=>+v.toFixed(3))),low:top-.05,h:173});
-  nameplate(strip([x-6.7,z-9.86],[x+6.7,z-9.86]),6.7,164.25,.19,3.07);
-  nameplate(strip([x+6.7,z+9.86],[x-6.7,z+9.86]),6.7,164.25,.19,3.07);
+  // Fit the original name to both sides of the round plant room.
+  // Each character sits on its own chord with a return into the drum.
+  const letter=3.07, half=letter*5.45/11, arc=Math.asin((half+.018)/10.04);
+  const radius=10.04*Math.cos(arc);
+  for(const sign of [-1,1])for(const [i,label] of [...site.name].entries()){
+    const a=(3-2*i)*arc,u=sign*Math.sin(a),w=sign*Math.cos(a);
+    const at=d=>[x+radius*u+d*w,z-radius*w+d*u];
+    const panel=strip(at(-half),at(half));
+    panel.extrusion(.04,2*half-.04,164.07,167.52,-.37,-.06,iron,satin);
+    nameplate(panel,half,164.25,0,letter,label);
+  }
   coll.push(helipad(x,z,13.8,13.8,173,site.h,0x496b5e));
 
   // Glazed western foyer and the lower return toward Teheran-ro 27-gil.
@@ -129,9 +175,71 @@ export async function gsTower(site) {
   coll.push([-85.14,left,-2.65,28.8,16.35,site.ry,5]);
   for(const s of [ln,ls]){
     s.surface(0,s.length,5.44,16.35,0,uv('lobby',.2,.52));
-    for(let i=0;i<5;i++)s.extrusion(i*1.65,i*1.65+.1,5.44,16.35,0,.14,iron);
+    for(let i=0;i<5;i++)s.extrusion(i*1.65,i*1.65+.1,5.44,16.326,0,.14,iron);
   }
-  coll.push(...entry([-85.17,28.8],[-85.17,-2.65],-1.12,16.35));
+  const A=[-85.17,28.8],B=[-85.17,-2.65],sill=-1.12;
+  coll.push(...entry(A,B,sill,16.35));
+
+  // The glazed west hall uses slim intermediate joints between the
+  // structural posts. Its skirt reaches the low end of the pavement.
+  const foyer=strip(A,B), L=foyer.length, bay=L/12, R=L/2;
+  foyer.extrusion(0,L,-1.72,sill+.13,.065,.165,iron,satin);
+  // The retained street wall is wider than the foyer. Finish its two
+  // exposed cheeks, leaving the shops on the returns unobstructed.
+  for(const [a,b] of [[-2.74,.04],[L-.04,L+2.68]]){
+    foyer.extrusion(a,b,-1.74,6.4,-.188,-.077,iron,satin);
+    for(const [low,high] of [[-.95,1.54],[1.59,3.2],[3.25,4.775],[4.825,6.315]])
+      foyer.extrusion(a+.052,b-.052,low,high,-.089,-.044,0x798c94,satin);
+  }
+  foyer.extrusion(-.12,L+.12,16.06,16.395,-.02,.45,iron,pale);
+  foyer.extrusion(0,L,sill+2.67,sill+2.75,.08,.214,iron,pale);
+  for(let i=0;i<12;i++){
+    const u=(i+.5)*bay;
+    foyer.extrusion(u-.024,u+.024,3.31,16.08,.083,.133,0x788e94);
+  }
+  for(let i=1;i<4;i++){
+    const h=sill+(16.35-sill)*(i+.5)/4;
+    foyer.extrusion(0,L,h-.023,h+.023,.08,.152,0x729199,satin);
+  }
+  // Seat the canopy sign against the fascia. Keep the eaves, lamp
+  // positions and the swept clearance of the six door leaves intact.
+  const cy=sill+3.95, edge=R-3.78*bay;
+  foyer.extrusion(R-1.7,R+1.7,cy-.029,cy+.265,3.607,3.695,iron,pale);
+  // Sleeve the original brass pulls at their twelve fixing points.
+  // Each socket meets the door glass and covers the end of the stud.
+  for(const i of [-1,0,1])for(const j of [-1,1]){
+    const u=R+2*i*bay+j*.195;
+    for(const h of [.86,1.78])
+      foyer.extrusion(u-.033,u+.033,sill+h-.01,sill+h+.064,.287,.368,iron,pale);
+  }
+  detail(()=>{
+    // Narrow pressure caps on the deep posts. Keep these seams
+    // behind the original door plane.
+    for(let i=0;i<=12;i++){
+      const u=i*bay,wide=i%3===0;
+      const r=wide?.089:.022;
+      const foot=i===4||i===6||i===8?3.33:sill+.08;
+      foyer.extrusion(u-r,u+r,foot,16.07,.26,.285,wide?0x90acb4:satin,pale);
+    }
+    for(const i of [-1,0,1]){
+      const u=R+2*i*bay;
+      // The dark inner channel returns along the lintel to meet the
+      // two jambs. Its face remains behind the original brushed frame.
+      for(const j of [-1,1]){
+        const v=u+j*1.12;
+        foyer.extrusion(v-.02,v+.02,sill+.088,sill+2.63,.286,.336,ink);
+      }
+      foyer.extrusion(u-1.14,u+1.14,sill+2.59,sill+2.65,.284,.332,iron);
+    }
+    for(let i=0;i<8;i++){
+      const a=edge+(L-2*edge)*i/8, b=edge+(L-2*edge)*(i+1)/8;
+      foyer.extrusion(a+.04,b-.04,cy+.01,cy+.067,3.395,3.438,satin);
+      for(const d of [1.45,1.71]){
+        const mid=(a+b)/2;
+        foyer.extrusion(mid-.419,mid+.419,cy,cy+.06,d,d+.039,iron);
+      }
+    }
+  });
 
   const wing=rect(-16.54,14.22,-28.95,north);
   const linked=rect(right,14.22,north,29.8);

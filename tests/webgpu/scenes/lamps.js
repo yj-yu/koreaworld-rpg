@@ -8,6 +8,7 @@ async function headlamps(T, gl) {
   const edge = (id, x, dir) => ({ id, c: 2, L: 1400, mx: x, mz: -700, x, dir, ys: null });
   const road = {
     edges: [edge(0, -5, 1), edge(1, 5, -1)], eachNear: (x, z, f) => { if (!x && !z) { f(0); f(1); } }, surfY: () => 0, laneCount: () => 3, laneOffset: (e, l) => l * 3 * -e.dir,
+    signal: e => (e.id ? null : [700, 42, 14.5, 0]), // one road waits at red halfway down
     sampleEdgeAt: (e, [s], out) => { out[0] = e.x; out[1] = e.dir > 0 ? s - 1400 : -s; out[2] = 0; out[3] = e.dir; },
   };
   const set = lib.headlamps(THREE, scene, false, night, lens, T.InstancedBufferAttribute, road), im = { name: 'car', count: 6, sigA: new Float32Array([0, 1, 2, 3, 4, 7]), instanceMatrix: { array: new Float32Array(96) } }, o = new T.Object3D();

@@ -282,6 +282,12 @@ diffuseColor.rgb=tL;
 if(uNight>.3){
   vec2 st=(vTrL.xz+uR01O.xz+vec2(20992.,19968.))/40960.;
   float range=length(cameraPosition-vTrW);
+  // Yards and passages between the houses catch some of the alley lamps, as in the road shader (estimate).
+  float high=S(120.,260.,range)*S(20.,90.,cameraPosition.y-vTrW.y)*tU*(1.-w0)*(1.-max(gM,tRk));
+  if(high>.01){
+    float lane=trN(r03(vTrL.xz,1./19.,1024.)+3.7);
+    reflectedLight.indirectDiffuse+=vec3(1.,.74,.48)*min(tL*4.,vec3(1.))*(S(.30,.92,uNight)*high*(.03+.40*lane*lane));
+  }
   if(range>240.&&all(greaterThan(st,vec2(.001)))&&all(lessThan(st,vec2(.999)))){
     vec3 glow=texture2D(tSeoulNight,vec2(st.x,1.-st.y)).rgb;
     float k=S(.30,.92,uNight)*S(240.,830.,range)*(1.-wM)*S(.55,.96,tN.y);

@@ -71,6 +71,7 @@ const TF = (await import('../public/props/town-fronts.js')).make(L), JB = JD.jej
 const makeGeo = p => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(p.norm, 3)); g.setAttribute('color', new THREE.BufferAttribute(p.col, 3)); if (p.idx) g.setIndex(new THREE.BufferAttribute(p.idx, 1)); return g; };
 const key = it => [it.t, it.x, it.y, it.z, it.yaw, ...it.s].map(v => typeof v === 'number' ? v.toFixed(3) : v).join(',');
 const res = { lanes: 0, walls: 0, gaps: 0, noHouse: 0, plinths: 0, awnJeju: 0, awnOther: 0 };
+let bodies = 0;
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
 for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
   const tx = TX0 + a, tz = TZ0 + b, nb = []; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const c = built.get((tx + dx) + ',' + (tz + dz)); if (c) nb.push(c); }
@@ -85,7 +86,10 @@ for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
   for (const it of out) {
     assert.ok(it.x > tx * 500 - 40 && it.x < tx * 500 + 540 && it.z > tz * 500 - 40 && it.z < tz * 500 + 540 && zones.some(q => Math.hypot(it.x - q.x, it.z - q.z) < q.r + 40), 'wall near its chunk (segment midpoint owns it) and in a Jeju town');
     assert.ok(JD.BASALT.some(col => same(col, it.col)), 'basalt colour');
-    if (it.s[2] === 0.5) {
+    if (it.s[0] === 0.5) {
+      // 담 길이는 골목 방향(로컬 z): 양끝도 길 밖(예전엔 90도 돌아 골목을 가로막음)
+      for (const e of [-0.45, 0.45]) assert.ok(!rd(it.x + Math.sin(it.yaw) * it.s[2] * e, it.z + Math.cos(it.yaw) * it.s[2] * e, 0, 6), 'wall runs along the lane, not across it');
+      bodies++;
       assert.ok(!inB(it.x, it.z), 'wall body off buildings');
       const ex = Math.cos(it.yaw), ez = -Math.sin(it.yaw);
       let ok = false;
@@ -105,6 +109,7 @@ for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     if (t0[i].p) { if (JD.JEJU_AWN.some(col => same(col, t1b[i].col))) res.awnJeju++; else res.awnOther++; }
   }
 }
+assert.equal(bodies, res.walls, 'every wall body checked');
 assert.ok(res.walls >= 150 && res.gaps > 0 && res.plinths > 0 && res.awnJeju > 0 && res.awnOther === 0, `Jeju town ${JSON.stringify(res)}`);
 // 5
 const srcH = fs.readFileSync('public/props/hanok-lanes.js', 'utf8'), srcT = fs.readFileSync('public/props/town-fronts.js', 'utf8');

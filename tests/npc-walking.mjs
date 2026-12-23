@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, crossingPace, onCrossing, fitsKerb, cutAtZebras } from '../public/npc/crosswalk.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
-import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark } from '../public/npc/walking.js';
+import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark, passed } from '../public/npc/walking.js';
 import { cellOf } from '../public/nav/nav.js';
 
 // Moving proxies and parked strollers must give the same steering decisions
@@ -571,4 +571,24 @@ console.log('[PASS] Live zebra, kerbs, height separation, vehicle gaps and cross
     for (let i = 0; i < 180; i++) { fl.frame([w2, parked], dt); if (i === 0) parked._walk.own = parked; const sw = fl.steer(w2, -1, 0, 1.3, dt); w2.x += sw.fx * sw.scale * 1.3 * dt; w2.z += sw.fz * sw.scale * 1.3 * dt; m2 = Math.min(m2, Math.hypot(w2.x, w2.z)); }
     assert.ok(m2 > .4 && w2.x < -1, 'walker passes a parked stroller ' + m2.toFixed(2) + ' ' + w2.x.toFixed(1)); }
   console.log('[PASS] strollers: others pass around, the pusher keeps going (min gap ' + minD.toFixed(2) + ' m)');
+}
+
+// Stepping over to an overlapping piece of pavement: on to the first point still ahead, not back to its end.
+{
+  const p = [0, 0, 2, 0, 5, 0, 30, 0];
+  assert.equal(passed(p, 0, 1, 3, .5), 2);
+  assert.equal(passed(p, 0, 1, -1, .5), 0, 'before its start');
+  assert.equal(passed(p, 0, 1, 3, 8), 0, 'a line somewhere else');
+  assert.equal(passed(p, 3, -1, 28, 0), 2, 'from its far end');
+  assert.equal(passed([0, 0, 2, 0, 3, 0], 0, 1, 9, 0), 2, 'never past the last point');
+}
+
+// carjack.js keeps notes on the citizens it steers round things. npc.js must not use the same names: a shared one made
+// citizens who walked freely believe they were stuck, and turn round every ten seconds.
+{
+  const { readFileSync } = await import('node:fs'), read = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
+  const npc = read('npc/npc.js').replace(/function Citizen\(\) \{[\s\S]*?\n\}/, '');
+  const names = new Set(read('carjack/carjack.js').match(/\ba\._[a-z]\w*/gi));
+  assert.ok(names.size > 8);
+  for (const n of names) assert.ok(!new RegExp(`\\${n.slice(1)}\\b`).test(npc), `${n} is written by carjack.js and used in npc.js`);
 }

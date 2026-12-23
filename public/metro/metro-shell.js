@@ -33,7 +33,7 @@ export function exterior(T,parent,{express,band,keyline,wire=true,number='20124'
     if(capA) k.fan([...place(ring,a),[-HW+.02,EAVE-.1,a],[HW-.02,EAVE-.1,a]].reverse(),capA==='fold'?dark:ivory);
     k.sides(()=>{
       k.tube([[HW+.005,EAVE-.005,a+.02],[HW+.005,EAVE-.005,b-.02]],.022,steel,8);
-      if(!express) k.box(HW+.01,2.33,mid,.03,.12,len-.04,livery,.004);
+      if(!express) k.box(HW+.02,2.33,mid,.03,.12,len-.04,livery,.004);
       k.box(.93,2.785,mid,.05,.05,len-.5,bright,.012);
       k.box(HW-.03,-.13,mid,.05,.24,len-.06,steel,.015);
       k.box(HW-.005,-.02,mid,.03,.035,len-.06,bright,.008);
@@ -101,6 +101,8 @@ export function exterior(T,parent,{express,band,keyline,wire=true,number='20124'
     k.sides(()=>{
       k.grid(zs.map(z=>rear.map((y,j)=>[HW+.002,y+(front[j]-y)*(z-zs[0])/(zs[3]-zs[0]),z])).reverse(),
         (i,j)=>i===1&&j===7?null:paints[j]);
+      // The eave stripe runs on over the crew window to the turned corner.
+      if(!express) k.box(HW+.02,2.33,17.32,.03,.12,.44,livery,.004);
       k.tube([[16.78,y0+.02],[17.45,y0+.02],[17.45,2.03],[16.78,2.03],[16.78,y0+.02]].map(([z,y])=>[HW+.002,y,z]),.024,black,8);
     });
   }
@@ -149,7 +151,7 @@ export function exterior(T,parent,{express,band,keyline,wire=true,number='20124'
     k.grid(rows.reverse(),(i,j)=>j<4||j>17?eave:roof);
     k.sides(()=>{
       const pts=Array.from({length:7},(_,i)=>{const a=i/6*PI/2;return [HW-.2+.2*cos(a),17.54+.2*sin(a)];});
-      const ys=[-.3,.02,.38,.54,.58,.62,.78,2.1,EAVE], paintOf=[steel,ivory,livery,ivory,key,ivory,black,ivory];
+      const ys=[-.3,.02,.38,.54,.58,.62,.78,2.1,2.27,2.39,EAVE], paintOf=[steel,ivory,livery,ivory,key,ivory,black,ivory,livery,ivory];
       k.grid(pts.map(([x,z])=>ys.map(y=>[x,y,z])).reverse(),(i,j)=>paintOf[j],{crease:40});
       k.box(1.39,1.06,17.69,.02,.5,.02,steel,.006);
       // Grab rail, step and outside mirror.

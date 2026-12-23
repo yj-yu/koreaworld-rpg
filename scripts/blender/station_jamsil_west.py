@@ -34,7 +34,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/blender'))
-from gen_ddp import Batch, rgb, shade
+from facade_batch import Batch, rgb, shade
 from station_jamsil_mall import Edge, ground_floor, xz
 
 ID = 'lotte-world-mall-west'

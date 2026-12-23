@@ -289,17 +289,28 @@ export const uniq = a => [...new Set(a.map(v => +v.toFixed(5)))].sort((p, q) => 
 //  style 'front'(볼록한 앞 휠) | 'rear'(깊은 복륜) | 'small'(1톤) | 'yard'
 export function wheel(s, ...a) { s.keep = ++s.wheels; drawWheel(s, ...a); s.keep = 0; }
 function drawWheel(s, x, r, z, thick, side, style = 'front', o = {}) {
-  const n = o.n || 16, T = raw(o.tire || 34), wall = raw(42), rim = o.rim || raw(168), rim2 = shade2(rim, .82), hole = raw(18);
+  // The outline of the tyre has more sides than the rim. The hub, the wheel nuts and the side towards the body pay for it.
+  const n = o.n || 16, M = o.m || (style === 'small' ? 24 : n > 16 ? n * 2 : 28), L = n >> 1, T = raw(o.tire || 34), wall = raw(42), rim = o.rim || raw(168), rim2 = shade2(rim, .82), hole = raw(18);
   const X = d => x + side * d, h = thick / 2, dual = o.dual ?? (style === 'rear' && thick > .45), tw = dual ? thick * .46 : thick;
-  const pt = (d, rr, i) => [X(d), r + rr * sin(i * 2 * PI / n), z + rr * cos(i * 2 * PI / n)];
+  const pt = (d, rr, i, k = n) => [X(d), r + rr * sin(i * 2 * PI / k), z + rr * cos(i * 2 * PI / k)];
   s.next(42);
   { const a = pt(-h, r * .96, 0), d = pt(h + .002 - .025, r, 0); s.quad(T, a, [a[0], a[1] + .001, a[2]], [d[0], d[1] + .001, d[2]], d); }
-  const ringStrip = (prof, col) => { for (let k = 1; k < prof.length; k++) { const [d0, r0] = prof[k - 1], [d1, r1, c] = prof[k]; for (let i = 0; i < n; i++) { const a = pt(d0, r0, i), b = pt(d0, r0, i + 1), e = pt(d1, r1, i + 1), f = pt(d1, r1, i); side > 0 ? s.quad(c ?? col, a, f, e, b) : s.quad(c ?? col, a, b, e, f); } } };
+  // prof: [distance, radius, colour, sides] from ring to ring. Two rings of different sides are sewn together with triangles.
+  const ringStrip = (prof, col) => {
+    for (let k = 1; k < prof.length; k++) {
+      const [d0, r0, , n0 = n] = prof[k - 1], [d1, r1, c = col, n1 = n] = prof[k], at = (i, j) => (j ? pt(d1, r1, i, n1) : pt(d0, r0, i, n0));
+      if (n0 === n1) for (let i = 0; i < n0; i++) { const a = at(i, 0), b = at(i + 1, 0), e = at(i + 1, 1), f = at(i, 1); side > 0 ? s.quad(c, a, f, e, b) : s.quad(c, a, b, e, f); }
+      else for (let i = 0, h = n1 > 1 ? 0 : 1; i < n0 || h < n1;) {
+        const inner = h >= n1 || i < n0 && (i + .5) / n0 < (h + .5) / n1, a = at(i, 0), f = at(h, 1), v = inner ? at(++i, 0) : at(++h, 1);
+        side > 0 ? s.tri(c, a, f, v) : s.tri(c, a, v, f);
+      }
+    }
+  };
   const R1 = r * (style === 'small' ? .66 : .60); // 림 바깥 반지름
   const tyre = (d0, d1) => { const w = d1 - d0;
     // 차체 쪽 옆면과 복륜 안쪽 바퀴는 거의 안 보여 단면을 줄인다
-    const out = [[d1, r * .80, wall], [d1 - tw * .10 + .010, R1 * .97, wall]], face = [[d0 + w * .10, r, T], [d0 + w * .90, r, T], [d0 + w * .98, r * .95, T]];
-    ringStrip(d1 > 0 ? [[d0, r * .62, wall], ...face, ...out] : [[d0, r * .62, wall], [d0 + w * .10, r, T], [d0 + w * .90, r, T], ...out], T); };
+    ringStrip(d1 > 0 ? [[d0, r * .62, wall, L], [d0 + w * .10, r, T, M], [d0 + w * .90, r, T, M], [d0 + w * .98, r * .95, T, M], [d1, r * .80, wall], [d1 - tw * .10 + .010, R1 * .97, wall]]
+      : [[d0, r * .62, wall, L], [d0 + w * .10, r, T], [d1, r * .98, T]], T); };
   if (dual) { tyre(-h, -h + tw); tyre(h - tw, h); } else tyre(-h, h);
   s.next(38);
   // 림 테와 접시. 바깥면 기준 거리 d (음수 = 안쪽)
@@ -313,14 +324,14 @@ function drawWheel(s, x, r, z, thick, side, style = 'front', o = {}) {
     const H = [[.28, .14], [.76, .14], [.76, .86], [.28, .86]].map(([u, a]) => P(u, i + a)), A = [P(0, i), P(1, i), P(1, i + 1), P(0, i + 1)];
     for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; q(rim, A[k], A[j], H[j], H[k]); } q(hole, ...H);
   }
-  ringStrip([[d1, rH], [d1 + .008, rN * 1.02], [h + hub - .010, rN * .88, rim2], [h + hub, rN * .70, rim2], [h + hub, 0, rim2]], rim);
+  ringStrip([[d1, rH], [d1 + .008, rN * 1.02, rim, L], [h + hub - .010, rN * .88, rim2, L], [h + hub, rN * .70, rim2, L], [h + hub, 0, rim2, 1]], rim);
   // 휠 너트: 가운데 축과 얇은 조각으로 이어 한 덩어리로 판별되게 한다
   const N = style === 'small' ? 5 : 8, rn = (rH + rN) / 2, a = r * .026; let prev = null; const c0 = [X(h + hub), r, z];
   for (let i = 0; i <= N; i++) {
-    const an = i * 2 * PI / N, cy = r + rn * sin(an), cz = z + rn * cos(an), ring = d => Array.from({ length: 4 }, (_, k) => [X(d), cy + a * sin(k * PI / 2), cz + a * cos(k * PI / 2)]), G = ring(d1 + .002), F = [X(d1 + .034), cy, cz];
+    const an = i * 2 * PI / N, cy = r + rn * sin(an), cz = z + rn * cos(an), ring = d => Array.from({ length: 3 }, (_, k) => [X(d), cy + a * 1.2 * sin(k * PI / 1.5), cz + a * 1.2 * cos(k * PI / 1.5)]), G = ring(d1 + .002), F = [X(d1 + .034), cy, cz];
     if (prev) t3(rim2, prev, G[0], c0.map((v, k) => k ? v : X(d1 - .01)));
     if (i === N) break; prev = G[0]; const cc = shade2(rim, .7);
-    for (let k = 0; k < 4; k++) t3(cc, G[k], F, G[(k + 1) % 4]);
+    for (let k = 0; k < 3; k++) t3(cc, G[k], F, G[(k + 1) % 3]);
   }
   // 허브 가운데로 이어 주는 숨은 조각의 끝점을 휠과 잇는다
   t3(rim2, [X(d1 - .01), r, z], pt(d1, rH, 0), pt(d1, rH, 1));

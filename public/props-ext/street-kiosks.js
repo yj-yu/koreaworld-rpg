@@ -51,6 +51,9 @@ export function kerbSpot(g, xz, size, opt = {}) {
     // the road surface must already be in the collider (a chunk can be loaded before its road mesh is): else try again later
     if (s && coll.kindAt((s.ax + s.bx) / 2, (s.az + s.bz) / 2) !== 1) return null;
     let best = null;
+    // off: gap from the kerb to the near side of the box (0.7 m; the pocha tents start past the yellow guide strip that the paving shader
+    //   draws 2.2 to 2.5 m from every kerb), clear: free pavement left behind it
+    const off = opt.off ?? .7, clear = opt.clear ?? 2;
     if (s) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, t = (xz[0] - s.ax) * ux + (xz[1] - s.az) * uz;
       const side = (xz[0] - s.ax) * -uz + (xz[1] - s.az) * ux > 0 ? 1 : -1, nx = -uz * side, nz = ux * side;
@@ -60,9 +63,9 @@ export function kerbSpot(g, xz, size, opt = {}) {
         for (let q = Math.max(1, s.w / 2 - 2); q < s.w / 2 + 4; q += .25) if (coll.kindAt(...at(q)) !== 1 && coll.kindAt(...at(q - .25)) === 1) { k = q; break; }
         if (k < 0) continue;
         let ok = true;
-        for (let q = k; q < k + .7 + d + 2 && ok; q += .25) ok = free(...at(q));
+        for (let q = k; q < k + off + d + clear && ok; q += .25) ok = free(...at(q));
         if (!ok) continue;
-        const c = k + .7 + d / 2, [bx, bz] = at(c), ys = [];
+        const c = k + off + d / 2, [bx, bz] = at(c), ys = [];
         for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
           const px = bx + ux * u * (l / 2 + .2) + nx * v * (d / 2 + .2), pz = bz + uz * u * (l / 2 + .2) + nz * v * (d / 2 + .2);
           if (!free(px, pz)) { ok = false; break; }

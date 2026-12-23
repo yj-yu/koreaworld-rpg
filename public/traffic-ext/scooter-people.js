@@ -1,6 +1,6 @@
 // The people on the delivery scooters of the traffic (src/traffic/index.js), drawn with the realistic people. street.js loads this only
 // with them; without it the traffic draws its own plain rider. Saddle, grips and footboard are those of the scooter model.
-import { fitCyclist } from './cycle-rider.js';
+import { fitCyclist, riderGroup } from './cycle-rider.js';
 import { loadPerson, releaseCitizen } from '../npc/citizen-double.js';
 
 export const SCOOTER = { saddle: [.79, -.085], grip: [.275, 1.022, .358], peg: [.19, .393, .30], lean: .75 };
@@ -18,7 +18,7 @@ function dress(id) {
 export function createScooterPeople({ THREE, scene }) {
   const all = new Map(), bikes = new Set(); let riders = null, frame = 0;          // key: kind of scooter and its place in the traffic
   function person(im, i) {
-    const n = { o: new THREE.Group(), at: 0, thrown: false }; n.o.name = 'scooter-rider'; n.o.visible = false; scene.add(n.o); all.set(im.name + i, n);
+    const n = { o: riderGroup(THREE, 'scooter-rider'), at: 0, thrown: false }; scene.add(n.o); all.set(im.name + i, n);
     loadPerson(n, dress(im.name + '-' + i)).then(() => { if (n.closed || !n.d) return; n.d.step(0); n.pose = fitCyclist(THREE, n.d.obj, SCOOTER); n.pose?.(0); n.d.still?.(); if (n.d.away === null) n.d.away = { clip: 'sit', hips: SCOOTER.saddle[0] + .07 }; });
     return n;
   }

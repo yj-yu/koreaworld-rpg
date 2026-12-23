@@ -28,7 +28,7 @@ const wheelIndices = (geometry, contact) => {
   assert.ok(near.every(n => n === near[0]), 'four equal wheels ' + near);
   return near[0];
 };
-const solidWheels = { shuttle: [5808, 2478], truck_1t: [5250, 2196], firetruck: [7602, 2478] };
+const solidWheels = { shuttle: [5664, 2622], truck_1t: [5250, 2532], firetruck: [8034, 2622] };
 // 2026-12-19 실제 타이어 규격으로 맞춤(scripts/lib/fleet-bake/models.js REAL 표, 셔틀은 275/70R22.5)
 const radii = { sedan_c: .318, sedan_l: .358, police_ev: .371, roadster: .355, shuttle: .478, scooter_125: .252,
   sedan_mid: .334, suv_c: .369, suv_mid: .369, kcar_box: .277, truck_1t: .325, suv_ev: .365,

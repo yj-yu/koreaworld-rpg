@@ -41,3 +41,38 @@ export function mergeJsonText(base, main, branch) {
   const merged = mergeJson(parseExact(base), parsed, parseExact(branch), conflicts);
   return { conflicts, text: write(merged) };
 }
+
+// Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeJsonText.
+const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
+  'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json'];
+export const isSharedList = file => LISTS.includes(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
+
+// Files that a script makes from those lists. A PR need not make them again. When a PR and main both changed a group,
+// the copy of main is kept whole, so that pictures, labels and counts always belong together, and a PR of its own
+// brings the group up to date (scripts/generated-files.mjs --make). `whole` files are made entirely. In `parts` files only the
+// matches of the patterns are made, and the rest is written by hand and merges as usual.
+const COUNT = /(?<= data-atlas-count>)\d+/g, STAMP = /atlas\.js\?v=[a-f0-9]+/g;
+export const GENERATED = [
+  { name: 'the landmark sheet of the project page', run: [['python3', 'scripts/project-atlas/render.py']],
+    whole: ['public/project/img/landmarks.webp', 'public/project/img/landmarks-full.webp'],
+    parts: { 'public/project/atlas.js': [/const names = .*?;\n/g, /const cols = \d+;/g], 'public/project/index.html': [COUNT, STAMP], 'public/project/tour.html': [COUNT, STAMP] },
+    // What the pictures are drawn from: scripts/generated-files.mjs draws them again when one of these changed
+    // since the last sheet, or when `check` fails (labels, counts). Without `from` the group is cheap and always made.
+    // tests/phone-ai-oracle.mjs --fresh compares the repository context with what its script builds.
+    from: ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'scripts/project-atlas/', 'public/models/', 'src/landmarks/'],
+    check: ['tests/project-atlas.mjs', '--fresh'] },
+  { name: 'the repository context of the phone', run: [['node', 'scripts/build-repo-context.mjs']],
+    whole: ['public/data/repo-context.json'], parts: {} },
+];
+export const groupOf = file => GENERATED.find(group => group.whole.includes(file) || file in group.parts);
+
+// `text` with every made part replaced by the one that `from` has in the same place. null when the two do not line up.
+export function keepParts(text, from, patterns) {
+  for (const pattern of patterns) {
+    const theirs = from.match(pattern) || [], mine = text.match(pattern) || [];
+    if (!theirs.length || theirs.length !== mine.length) return null;
+    let i = 0;
+    text = text.replace(pattern, () => theirs[i++]);
+  }
+  return text;
+}

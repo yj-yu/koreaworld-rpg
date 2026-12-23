@@ -4,6 +4,11 @@ if(uNight>.3){
   float rdFill=rdDet>=9.5?1.:0.;
   if(rdDet>1.5&&rdDet<5.5)rdFill=mix(.70,.52,rdWet)*(1.-.25*rdSn);
   rdSpill+=vec3(.049,.055,.071)*(.43+.65*mac)*rdFill;
+  // From the air: alleys and pavements beyond the reach of the placed alley lamps (estimate, one weak lamp every 35 m or so).
+  if(rdDet<.5){
+    float away=S(120.,260.,length(vR01W-cameraPosition))*S(20.,90.,cameraPosition.y-vR01W.y),lane=trN(r03(vR01L.xz,1./19.,1024.)+3.7);
+    rdSpill+=vec3(1.,.74,.48)*(away*(.10+.95*lane*lane));
+  }
   vec3 bounce=mix(vec3(.092,.063,.043),vec3(.067,.079,.101),mac)*isWalk;
   totalEmissiveRadiance+=wash*(rdSpill*(.18+diffuseColor.rgb*5.6)+bounce*diffuseColor.rgb*2.);
 }

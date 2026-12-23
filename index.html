@@ -401,12 +401,17 @@
       #loading #ld-lang { top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
       #loading #ld-who { max-width: 100%; }
       #loading #ld-who .wh-hd, #loading #ld-who .wh-t { justify-content: space-between; gap: 4px; }
-      #loading #ld-who .wh-c { min-width: 0; padding: 7px 6px; }
-      #loading #ld-who .wh-c > span { max-width: 100%; }
       #loading #ld-who :is(.wh-hd, .wh-t) button { min-height: 32px; padding: 3px 7px; }
       #loading .ld-pick { gap: 6px; padding: 4px 8px; font-size: 12px; }
       #loading .ld-pick button { min-height: 24px; }
       #loading #kr-svg { max-height: min(340px, 39dvh); }
+    }
+    /* 낮은 노트북 화면: 후보 얼굴과 시작 단추가 스크롤 없이 함께 보이게 소개 문구를 줄인다 */
+    @media (min-width: 761px) and (min-height: 571px) and (max-height: 840px) {
+      #loading { padding-top: 34px; }
+      #loading h1 { font-size: 46px; } #loading .vision, #ld-src { display: none; }
+      .ld-info { gap: 9px; } .ld-prog { margin-top: 2px; }
+      .ld-cta { position: sticky; bottom: 2px; }
     }
     @media (min-width: 650px) and (max-height: 570px) {
       #loading { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
@@ -856,8 +861,8 @@
       const svg = document.getElementById('kr-svg'), pinsG = document.getElementById('kr-pins'), ret = document.getElementById('kr-reticle');
       const locEl = document.getElementById('ld-loc'), rstBtn = document.getElementById('ld-rst'), gpsBtn = document.getElementById('ld-gps'), stBtn = document.getElementById('start');
       let manual = false, bs;
-      // 첫 시작 기본값: 랜덤 시민 빙의. public/data/npc/spawn-pool.json(scripts/build-spawn-pool.mjs)에서 낮 활동 중인 시민 한 명과
-      // 그 장소 가까운 역 출구 앞 보도를 고른다. 자동 테스트(webdriver)와 ?spawn=default, 주소의 lat/lon은 예전처럼 서울대입구역 또는 그 좌표
+      // 첫 시작 기본값: 랜덤 시민 빙의. 전국 인구에서 뽑아 둔 후보 묶음(public/who, scripts/build-who-deck.mjs)에서 낮 활동 중인 서울 시민 한 명과
+      // 그 사람의 일과 자리를 고른다. 자동 테스트(webdriver)와 ?spawn=default, 주소의 lat/lon은 예전처럼 서울대입구역 또는 그 좌표
       const qp0 = new URLSearchParams(location.search);
       // 20차 비평: 다시 불러오면 깃든 사람, 자리, 시각, 지갑을 다 잃었다. 12시간 안에 저장한 깃든 몸(npc-ui.js CONT_KEY, 5초마다)이
       //   지금 몸 저장(body.v1 cur)과 같으면 첫 단추가 '이어서 살기: 이름 (자리, 시각)', 둘째 단추가 '새 사람 선택'
@@ -868,57 +873,49 @@
       const hm = h => Math.floor(h) + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
       // 22차 비평: 영어 화면의 자리는 HUD처럼 작은 단위부터 쉼표로 ('Yeon-dong, Jeju-si'). 한국어는 그대로 '제주시 연동'
       const plH = pl => { const w = String(pl || '').trim().split(/\s+/).filter(Boolean); return (window.__i18n?.on && w.length > 1 && w.every(x => /(?:시|군|구|읍|면|동|리|가)$/.test(x)) ? w.slice().reverse() : [w.join(' ')]).map(x => '<span data-pl>' + esc0(x) + '</span>').join(', '); };
-      const stLabel = () => { if (bs?.cont) stBtn.innerHTML = '<span>이어서 살기:</span> <span data-pn>' + esc0(bs.nm) + '</span> (' + plH(bs.pl) + ', ' + hm(bs.h) + ')'; else stBtn.textContent = '누군가의 하루 살아보기'; ctaEl?.classList.toggle('cont', !!bs?.cont); };
+      const stLabel = () => { if (bs?.cont) stBtn.innerHTML = '<span>이어서 살기:</span> <span data-pn>' + esc0(bs.nm) + '</span> (' + plH(bs.pl) + ', ' + hm(bs.h) + ')'; else if (bs?.nm) stBtn.textContent = bs.nm + ' 씨의 하루 살아보기'; else stBtn.textContent = '누군가의 하루 살아보기'; ctaEl?.classList.toggle('cont', !!bs?.cont); };
       // 로컬 PC 인물 저장을 열 때만 자동 검사 창에서도 원래 이어하기와 시민 선택을 쓴다.
       // The local PC launcher opts into the existing continuation and citizen picker.
       if ((!navigator.webdriver || (location.hostname === '127.0.0.1' && qp0.get('spawn') === 'life')) && qp0.get('spawn') !== 'default' && !qp0.get('lat')) {
-        // 풀 받기가 5초를 넘으면(느린 휴대폰 망) 부팅은 서울대입구역으로 먼저 가고, 풀이 늦게 오면 그때 시민을 골라 고르기 칸을 띄운다
-        // (main.js가 window.__bootSpawn을 시작 버튼 때 다시 읽고, npc-spawn.js가 그 사람의 역 출구로 옮긴다)
-        const poolP = fetch(new URL('data/npc/spawn-pool.json', document.baseURI)).then(r => r.json()).then(P => (window.__spawnPool = P));
-        const pickFrom = P => {
-          const c = P.c[Math.floor(Math.random() * P.c.length)], b = c[1][Math.floor(Math.random() * c[1].length)], e = P.exits[b[2]];
-          return { lat: e[0], lon: e[1], hd: e[2], stn: e[3], u: c[0], h: b[0] + Math.random() * (b[1] - b[0]), d: b[3], bi: c[1].indexOf(b) };
-        };
-        // 누구에게 깃들까 (public/npc/who-pick.js): 운명 카드 3장, 마음 힘든 사람, 찾기, 나와 닮은 사람, 내 이름으로. 고른 시민은 bs를 그 자리에서 바꾼다
+        // 후보 묶음 받기가 5초를 넘으면(느린 휴대폰 망) 부팅은 서울대입구역으로 먼저 가고, 묶음이 늦게 오면 그때 시민을 골라 고르기 칸을 띄운다
+        // (main.js가 window.__bootSpawn을 시작 버튼 때 다시 읽고, npc-spawn.js가 그 사람의 일과 자리로 옮긴다)
+        const load = f => import(new URL(f, document.baseURI).href), pickP = load('npc/who-pick.js');
+        const first = async () => { const D = await load('npc/who-deck.js'), pack = await D.nextPack(); return Object.assign(D.moment(pack[0]), { pack }); };
+        // 누구에게 깃들까 (public/npc/who-pick.js): 얼굴 여섯과 짧은 소개, 이전 인물, 마음 힘든 사람, 찾기, 나와 닮은 사람, 내 이름으로. 고른 시민은 bs를 그 자리에서 바꾼다
         // (main.js가 같은 객체를 window.__bootSpawn으로 들고 있다가 시작할 때 npc-spawn.js에 넘긴다)
         const who = v => {
-          window.__ldWho = { bs: v, pick: o => { manual = true; Object.assign(bs, o); setPick(bs.lat, bs.lon, '', true); }, self: () => { manual = true; window.__spawnPick || setPick(37.4812, 126.9527, '서울대입구역', false); }, lbl: () => { if (!window.__spawnPick) locEl.textContent = defLbl(); } };
-          import(new URL('npc/who-pick.js', document.baseURI).href).then(m => m.mount()).catch(() => {});
+          const pack = v.pack; delete v.pack;
+          if (pack) { const c = pack[0]; v.who = { a: c.a, s: c.s, o: c.o, oe: c.oe, p: c.p, pe: c.pe, f: c.f, deck: 1 }; }
+          window.__ldWho = { bs: v, pack, pick: o => { manual = true; Object.assign(bs, o); setPick(bs.lat, bs.lon, '', true); }, self: () => { manual = true; window.__spawnPick || setPick(37.4812, 126.9527, '서울대입구역', false); }, lbl: () => { if (!window.__spawnPick) locEl.innerHTML = defLbl(); } };
+          pickP.then(m => m.mount()).catch(() => {});
         };
-        window.__bootSpawnP = cont ? Promise.resolve({ lat: cont.lat, lon: cont.lon, hd: 0, stn: '', u: cont.u, h: cont.h, nm: cont.nm, pl: cont.pl, cont: 1 })
-          : Promise.race([poolP.then(pickFrom), new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null);
-        // Return to the same citizen picker as a fresh session, including name search and self play.
+        const late = cont ? null : first(), begin = w => { bs = window.__bootSpawn = w; window.__bootSpawnP = Promise.resolve(w); if (!manual) setPick(w.lat, w.lon, '', true); who(w); };
+        window.__bootSpawnP = cont ? Promise.resolve({ lat: cont.lat, lon: cont.lon, hd: 0, stn: '', u: cont.u, h: cont.h, d: 0, bi: 0, nm: cont.nm, pl: cont.pl, cell: cont.cell, cont: 1 })
+          : Promise.race([late, new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null);
+        // 이어서 살 사람이 있을 때 둘째 단추: 고르기 칸을 새 후보로 바꾼다
         if (newBtn) newBtn.onclick = async () => {
           newBtn.disabled = true;
           try {
-            const w = pickFrom(await poolP);
-            if (stBtn.disabled || window.__spawnPick) return;
-            bs = window.__bootSpawn = w;
-            window.__bootSpawnP = Promise.resolve(w);
-            setPick(w.lat, w.lon, '', true);
-            who(w);
+            if (window.__ldWho?.draw) await window.__ldWho.draw();
+            else { const w = await first(); if (stBtn.disabled || window.__spawnPick) return; manual = false; begin(w); }
             stBtn.focus();
           } catch { locEl.textContent = '잠시 후 다시 시도해 주세요.'; }
           finally { newBtn.disabled = false; }
         };
         window.__bootSpawnP.then(v => {
           bs = v || null; if (!manual) setPick(v ? v.lat : 37.4812, v ? v.lon : 126.9527, '', true);
-          if (v?.cont) return;
           if (v) return who(v);
-          poolP.then(P => {
-            if (document.getElementById('loading')?.style.display === 'none') return;
-            const w = pickFrom(P); window.__bootSpawnP = Promise.resolve(w); bs = window.__bootSpawn = w; if (!manual) setPick(w.lat, w.lon, '', true); who(w);
-          }).catch(() => {});
+          late.catch(first).then(w => { if (document.getElementById('loading')?.style.display !== 'none') begin(w); }).catch(() => {});
         });
       }
-      const defLbl = () => bs?.cont ? '지난 자리에서 이어하기' : bs?.u?.startsWith('national:') ? bs.nm + ' (' + bs.stn + ')' : bs ? (bs.nm ? bs.nm + ' (' + bs.stn + '역 근처)' : '랜덤 시민 (' + bs.stn + '역 근처)') : bs === undefined && window.__bootSpawnP ? '랜덤 시민 고르는 중…' : '서울대입구역 (기본)';
+      const defLbl = () => bs?.cont ? '지난 자리에서 이어하기' : bs?.who ? '<span data-pn>' + esc0(bs.nm) + '</span> (' + (window.__i18n?.on && bs.who.pe ? '<span translate="no">' + esc0(bs.who.pe) + '</span>' : '<span data-pl>' + esc0(bs.who.p) + '</span>') + ')' : bs === undefined && window.__bootSpawnP ? '랜덤 시민 고르는 중…' : '서울대입구역 (기본)';
       const setPick = (lat, lon, label, isDef, north = !isDef && (lat > 38.68 || (lat > 37.86 && lon < 126.69))) => {
         if (north !== northern) setMap(north);
         const [x, y] = toXY(lat, lon);
         ret.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
         if (isDef) {
           window.__spawnPick = null;
-          locEl.textContent = defLbl();
+          locEl.innerHTML = defLbl();
           rstBtn.style.display = 'none';
           stLabel();
         } else {
@@ -991,10 +988,10 @@
           if (silent && manual) return;
           const { latitude: lat, longitude: lon } = pos.coords;
           if (inKR(lat, lon)) setPick(lat, lon, '내 위치(GPS)', false);
-          else if (!silent) { locEl.textContent = '한국 권역 밖'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = defLbl(); }, 2600); }
+          else if (!silent) { locEl.textContent = '한국 권역 밖'; setTimeout(() => { if (!window.__spawnPick) locEl.innerHTML = defLbl(); }, 2600); }
         }, () => {
           gpsBtn.textContent = 'GPS';
-          if (!silent) { locEl.textContent = 'GPS 권한 필요'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = defLbl(); }, 2600); }
+          if (!silent) { locEl.textContent = 'GPS 권한 필요'; setTimeout(() => { if (!window.__spawnPick) locEl.innerHTML = defLbl(); }, 2600); }
         }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
       };
       gpsBtn.addEventListener('click', () => { manual = true; askGps(false); });
@@ -1012,7 +1009,7 @@
       else if (rs && inKR(rs.lat, rs.lon)) { manual = true; setPick(rs.lat, rs.lon, '아까 있던 곳', false); }
       if (rs && rs.go) new MutationObserver((_, o) => { if (stBtn.style.display === 'block') { o.disconnect(); setTimeout(() => stBtn.click(), 50); } }).observe(stBtn, { attributes: true, attributeFilter: ['style'] });
       if (!manual) navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
-      if (window.__bootSpawnP && !manual && !bs) locEl.textContent = defLbl();
+      if (window.__bootSpawnP && !manual && !bs) locEl.innerHTML = defLbl();
     })();
   </script>
   <script data-minify>

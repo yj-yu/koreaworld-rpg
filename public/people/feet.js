@@ -70,14 +70,37 @@ export function createFeet(bones) {
   return legs.every(g => g.u >= 0 && g.l >= 0 && g.f >= 0 && g.t >= 0) ? feet : null;
 }
 
+// The same for a single body made of scene objects (the player): reads its legs, plants the feet, and turns the leg joints to match.
+export function createStance(THREE, bones, list) {
+  const legs = ['UpperLeg', 'LowerLeg', 'Foot', 'Toe'].flatMap(n => list.filter(b => b.name === n + '.L' || b.name === n + '.R')), feet = createFeet(legs); if (!feet) return null;
+  const W = new Float64Array(legs.length * 12), seen = new Float64Array(legs.length * 12), m = new THREE.Matrix4(), above = new THREE.Quaternion(), turned = new THREE.Quaternion(), at = new THREE.Vector3(), scale = new THREE.Vector3(), order = legs.map((b, i) => i).filter(i => !legs[i].name.startsWith('Toe'));
+  const root = bones[list.find(b => b.name === 'UpperLeg.L').parent];
+  return {
+    feet, reset: feet.reset,
+    // after the pose and before cloth and hair. y: height of the ground under the person, size: of the whole person
+    step(dt, x, y, z, size, walking, steady) {
+      root.updateWorldMatrix(true, false);
+      legs.forEach((b, i) => { const o = bones[b.name]; o.updateWorldMatrix(false, false); const e = o.matrixWorld.elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) W[i * 12 + r * 4 + c] = e[c * 4 + r]; });
+      seen.set(W); feet.step(W, dt, x, y, z, 0, 0, size, walking, steady);
+      if (W.every((v, k) => v === seen[k])) return;
+      for (const i of order) {                                 // from the hip down, each in the frame of the joint above
+        const o = i * 12, b = bones[legs[i].name], p = b.parent;
+        m.set(W[o], W[o + 1], W[o + 2], 0, W[o + 4], W[o + 5], W[o + 6], 0, W[o + 8], W[o + 9], W[o + 10], 0, 0, 0, 0, 1).decompose(at, turned, scale);
+        p.updateWorldMatrix(false, false); p.matrixWorld.decompose(at, above, scale); b.quaternion.copy(above.invert().multiply(turned)); b.updateWorldMatrix(false, false);
+      }
+    },
+  };
+}
+
 // A body has weight: it needs a moment to get going, to stop and to come round. Follows a point that starts and stops at once, never
 // further behind than about a third of a second, and never past it.
-export function createWeight() {
+// quick: how fast it follows; 8 for somebody seen from outside, more for the player, whose keys are answered at once.
+export function createWeight(quick = 8) {
   const w = { x: NaN, z: 0, yaw: 0, vx: 0, vz: 0, vyaw: 0, speed: 0,
     set(x, z, yaw) { w.x = x; w.z = z; w.yaw = yaw; w.vx = w.vz = w.vyaw = w.speed = 0; },
     step(dt, x, z, yaw) {
       const gx = x - w.x, gz = z - w.z, gap = hypot(gx, gz); if (!(gap < 1.2) || !(dt > 0)) { if (!(gap < 1.2)) w.set(x, z, yaw); return w; }
-      const q = 8 * max(1, w.speed / 1.6), e = exp(-q * dt), ease = (d, v) => { const j = v + q * d; return [(d + j * dt) * e, (v - q * j * dt) * e]; }; // critically damped, exact for any dt
+      const q = quick * max(1, w.speed / 1.6), e = exp(-q * dt), ease = (d, v) => { const j = v + q * d; return [(d + j * dt) * e, (v - q * j * dt) * e]; }; // critically damped, exact for any dt
       let d, v; [d, v] = ease(-gx, w.vx); w.x = x + d; w.vx = v; [d, v] = ease(-gz, w.vz); w.z = z + d; w.vz = v; [d, v] = ease(-wrap(yaw - w.yaw), w.vyaw); w.yaw = yaw + d; w.vyaw = v; w.speed = hypot(w.vx, w.vz); return w;
     },
   };

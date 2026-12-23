@@ -65,6 +65,9 @@ const copied = [], state = new Map();
 const renderer = { properties: { get: k => state.get(k) || (state.set(k, {}), state.get(k)) }, extensions: { has: () => true }, domElement: new EventTarget(), state: { bindTexture() {}, unbindTexture() {} },
   initTexture: t => { up = t; }, copyTextureToTexture: (a, b, r, at) => { assert.equal(up, a, "on the card before it is copied"); copied.push(at.z); }, compile() {}, getContext: () => ({ generateMipmap() {} }) };
 assert.equal(createBlockDraw({ THREE, scene, renderer: { ...renderer, extensions: { has: () => false } } }), null, 'without multi-draw nothing changes');
+const measured = blocks[0].children[2].geometry;
+const early = new THREE.BufferAttribute(new Float32Array(measured.attributes.position.count).fill(42), 1);
+measured.setAttribute('aSoil', early);
 const draw = createBlockDraw({ THREE, scene, renderer });
 let now = 0; const tick = () => draw.tick(now += 1000);
 tick(); tick(); assert.equal(frames.length, 0, 'waits for a moment without new models'); tick();
@@ -93,7 +96,19 @@ blocks[0].visible = false; assert.equal(show().mesh._multiDrawCount, 1); blocks[
 const stone = blocks[1].children[2], soil = new THREE.BufferAttribute(new Float32Array(stone.geometry.attributes.position.count).fill(99), 1); soil.needsUpdate = true;
 stone.geometry.setAttribute('aSoil', soil); stone.material.transparent = true; tick();
 const stones = draw.pages.find(p => p.kind === 'stone');
-assert.equal(stones.mesh.geometry.attributes.aSoil.array[stones.items[1].base], 99);
+const dirt = stones.mesh.geometry.attributes.aSoil;
+assert.equal(dirt.usage, THREE.DynamicDrawUsage);
+assert.equal(dirt.array[stones.items[0].base], 42);
+assert.equal(dirt.array[stones.items[1].base], 99);
+assert.deepEqual(dirt.updateRanges, [{ start: stones.items[1].base, count: soil.count }], 'already present at assembly, no second copy');
+tick(); assert.equal(dirt.version, 1, 'unchanged blocks do not dirty the page');
+const revised = early.clone();
+revised.array.fill(68);
+measured.setAttribute('aSoil', revised);
+tick(); assert.equal(dirt.array[stones.items[0].base], 68, 'replacement with the same version');
+revised.array.fill(83); revised.needsUpdate = true;
+tick(); assert.equal(dirt.array[stones.items[0].base], 83, 'later measurement');
+assert.equal(dirt.version, 3);
 assert.equal(stone.layers.mask, 1); assert.equal(show(null, 'stone').mesh._multiDrawCount, 1);
 stone.material.transparent = false; tick(); assert.equal(stone.layers.mask, 1 << HIDDEN);
 

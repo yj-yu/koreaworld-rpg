@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { createFeet, createWeight } from '../public/people/feet.js';
-import { createMind } from '../public/people/actor.js';
+import { createFeet, createStance, createWeight } from '../public/people/feet.js';
+import { createDriver, createMind } from '../public/people/actor.js';
 import { createBody } from '../public/people/pose.js';
 import { createParts } from '../public/people/parts.js';
 import { createStore, createShelf } from '../public/people/pack.js';
@@ -55,4 +55,26 @@ for (const [name, options, stop] of [['plain', {}, .15], ['another gait', { seed
   for (let i = 0; i < 30; i++) feet.step(body.world(0, 0, 0, 0, 1), DT, 0, 0, 0, 0, 0, 1, false, false);
   const plain = body.world(5, 0, 0, 0, 1).slice(), W = body.world(5, 0, 0, 0, 1); feet.step(W, DT, 5, 0, 0, 0, 0, 1, false, false); assert.deepEqual(W, plain, 'after a jump the pose is the plain one');
   const w = createWeight(); w.step(DT, 3, 4, 1); assert.deepEqual([w.x, w.z, w.yaw], [3, 4, 1]); w.step(DT, 30, 4, 1); assert.equal(w.x, 30); }
+
+// The player: their place answers the keys at once, only the body settles behind it. Scene objects instead of numbers, the rest is the same.
+const rigs = JSON.parse(fs.readFileSync('tests/fixtures/people-rigs.json'));
+function play(held, rigName, speed, stand = false) {
+  const rig = rigs[rigName], bones = {}, host = new THREE.Group(), obj = new THREE.Group(); host.add(obj); for (const [n, b] of Object.entries(rig.bones)) { const o = new THREE.Bone(); o.position.fromArray(b.at); bones[n] = o; (b.parent ? bones[b.parent] : obj).add(o); }
+  const list = Object.entries(rig.bones).map(([name, b]) => ({ name, parent: b.parent, bindP: b.p, bindQ: b.q })), driver = createDriver(bank, { sex: 'f' }, 3), stance = createStance(THREE, bones, list), weight = createWeight(16), out = []; let last = null, yaw = 0, z = 0, x = 0, late = 0;
+  for (let i = 0; i < 6 / DT; i++) {
+    const t = i * DT, go = !stand && (t < 2 || t > 4.5), want = t < 3 ? 0 : 2.2, d = want - yaw; if (go || stand) yaw += d * Math.min(1, DT * 12); if (go) { x += Math.sin(yaw) * speed * DT; z += Math.cos(yaw) * speed * DT; }
+    host.position.set(x, 0, z); host.rotation.y = yaw; const on = held ? weight.step(DT, x, z, yaw) : { x, z, speed: go ? speed : 0 }, dx = on.x - x, dz = on.z - z, s = Math.sin(yaw), k = Math.cos(yaw); obj.position.set(dx * k - dz * s, 0, dx * s + dz * k); late = Math.max(late, Math.hypot(dx, dz));
+    driver.think(DT, go || held && on.speed > .3 ? Math.max(.05, on.speed) : 0, undefined, { gaitMode: go ? (speed > 2.6 ? 2 : 1) : 0, pace: speed }, '', rig.leg); driver.pose({ bones, list, leg: rig.leg, bodyY: rig.bodyY, look: {}, marks: rig.marks }, DT); if (held) stance.step(DT, on.x, 0, on.z, 1, driver.mind.clip.stride > 0, driver.mind.clip.stride > 0 && driver.steady);
+    host.updateMatrixWorld(true); const now = ['L', 'R'].map(s => new THREE.Vector3().setFromMatrixPosition(bones['Toe.' + s].matrixWorld)), v = last ? now.map((p, j) => Math.hypot(p.x - last[j].x, p.z - last[j].z) / DT) : [0, 0]; last = now;
+    out.push({ t, v, clip: driver.mind.clip.name, y: now.map(p => p.y - rig.bones['Toe.L'].p[1]) }); for (const b of Object.values(bones)) assert.ok(Math.abs(b.quaternion.length() - 1) < .01);
+  }
+  return { out, late };
+}
+for (const name of Object.keys(rigs)) for (const speed of [1.4, 5]) {
+  const now = play(true, name, speed), raw = play(false, name, speed), turn = play(true, name, speed, true), was = play(false, name, speed, true), f = (o, a, b, q) => +carrying(o.out, a, b, q).toFixed(2);
+  assert.ok(f(now, 2, 2.6, .9) < (speed > 2 ? .6 : .12) && (speed > 2 || f(now, 1, 2, .5) < .1), `the feet of the ${name} slide at ${speed} m/s`); assert.ok(f(turn, 3, 3.3, .5) < .06 && f(was, 3, 3.3, .5) > .3, `the ${name} turns on planted feet`);
+  const jump = o => Math.max(...o.out.filter(k => k.t > 2.02 && k.t < 3).flatMap(k => k.v)); assert.ok(jump(now) < speed * 1.6 + 2.5, `the ${name} snaps out of a gait of ${speed} m/s: ${jump(now)}`);
+  assert.ok(now.late < .4 && Math.min(...now.out.flatMap(o => o.y)) > -.03, `the ${name} falls behind the player`); assert.equal(now.out.find(o => o.t > 4.5 && !/^stand/.test(o.clip))?.t.toFixed(2), '4.52', 'the first step comes with the key');
+  console.log('player', name, speed, 'm/s: walk', f(raw, 1, 2, .5), f(now, 1, 2, .5), 'stop', f(raw, 2, 2.6, .9), f(now, 2, 2.6, .9), 'turn', f(was, 3, 3.3, .5), f(turn, 3, 3.3, .5), 'behind', now.late.toFixed(2));
+}
 console.log('people-feet: ok');

@@ -20,7 +20,15 @@ const vertex = `
     // A light of the far traffic (far-lamps.js) runs from one point to another: the first two columns.
     bool stream=aHead.w<0.;
     vec3 from=instanceMatrix[0].xyz,way=instanceMatrix[1].xyz-from;
-    vec3 at=stream?from+way*fract(uTime/aHead.x+aHead.y):instanceMatrix[3].xyz;
+    // Before a signal the last column holds its cycle, offset and green: aHead.x lights cross in one green, and at red all wait
+    // halfway in time, where the exponent aHead.z puts the car in the queue.
+    vec3 sig=instanceMatrix[3].xyz;
+    float go=fract(uTime/aHead.x+aHead.y);
+    if(stream&&sig.x>0.){
+      float u=min(1.,fract((uTime+sig.y)/sig.x)*sig.x/sig.z);
+      go=pow(max(1e-4,fract(.5+aHead.x*mix(u,u*u*(3.-2.*u),.6))),aHead.z);
+    }
+    vec3 at=stream?from+way*go:instanceMatrix[3].xyz;
     vec3 ahead=stream?way/max(.1,length(way)):instanceMatrix[2].xyz;
     vec3 eye=cameraPosition-at;
     float d=length(eye);
@@ -128,7 +136,7 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
       mesh.visible = false;
       if (uNight.value < .05) return;
       const own = globalThis.__game?.streetlights?.own;
-      if (far) { uTime.value += dt; uFar.value.set(x, z, 0); far.step(x, z, share); }
+      if (far) { uTime.value = road.clock?.() ?? uTime.value + dt; uFar.value.set(x, z, 0); far.step(x, z, share); }
       let n = 0, lights = far0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;

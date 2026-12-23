@@ -109,7 +109,7 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
     light, lms,
     get count() { return count; },
     update(x, y, z, altitude, dir, now = performance.now()) {
-      glow?.update?.(x, y, z, now);
+      glow?.update?.(x, y, z, now, undefined, dir);
       lms.update();
       still?.update(version(), now);
       shadow.intensity = sun.shadow.intensity;

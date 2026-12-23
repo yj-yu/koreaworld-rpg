@@ -624,7 +624,7 @@ function pocha(s, pick) {
     });
     // clear vinyl windows over the skirt (the dim inside shows through by day), lit from inside at night, with the welted seams of the panels
     F(8, () => { const y0 = .8, y1 = 1.85, x0 = -l / 2, x1 = l / 2 - .95; s.quad([x0, y0, d / 2 + .005], [x1, y0, d / 2 + .005], [x1, y1, d / 2 + .005], [x0, y1, d / 2 + .005], CLEAR); s.quad([x1, y0, d / 2 - .005], [x0, y0, d / 2 - .005], [x0, y1, d / 2 - .005], [x1, y1, d / 2 - .005], CLEAR); });
-    if (!far) for (const x of [-1.1, 0]) s.box(x, 1.33, d / 2 + .01, .02, 1.05, .01, [.3, .3, .3]);
+    if (!far) for (const x of [-1.1, 0]) s.box(x, .8, d / 2 + .01, .02, 1.05, .01, [.3, .3, .3]); // box() takes the bottom, not the centre
     // the door flap rolled up at the gap
     if (!far) s.tube([[l / 2 - .95, 1.88, d / 2 + .06], [l / 2 - .05, 1.88, d / 2 + .06]], .07, pick(10, 6), [.84, .87, .86]);
     // menu board on the skirt (cell of the instance kind) and the bulb under the ridge

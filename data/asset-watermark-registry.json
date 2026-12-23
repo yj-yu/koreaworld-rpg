@@ -12181,17 +12181,17 @@
     {
       "path": "models/heroes/express-bus-terminal.glb",
       "watermarkId": "models/heroes/express-bus-terminal.glb",
-      "sha256": "dced8a28081b0fa69ffb072c31ac7f85c1712ec635d4fda7eea1d0e7e1235a03",
-      "bytes": 1354548,
+      "sha256": "3bb3a9427e7be245ccdb24c233be710e49c4ce70f95e3ca7d96b9afae603d1da",
+      "bytes": 1465252,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 3977,
-      "matchedBits": 3466,
-      "matchRate": 0.871511,
-      "zScore": 46.8576,
-      "tris": 37480,
+      "geomBits": 5241,
+      "matchedBits": 4812,
+      "matchRate": 0.918145,
+      "zScore": 60.5431,
+      "tris": 41056,
       "quantTransforms": [
         {
           "s": [
@@ -12200,7 +12200,7 @@
             0.00325467298
           ],
           "t": [
-            -84.0049973,
+            -86.7300034,
             -3.5,
             -105.650002
           ]
@@ -13142,17 +13142,17 @@
     {
       "path": "models/heroes/gangnam-gt-tower.glb",
       "watermarkId": "models/heroes/gangnam-gt-tower.glb",
-      "sha256": "5dbc6b7c51c952578af3ff52a3e7e210e2fece0409ecc1e7d4e887efc6717929",
-      "bytes": 392144,
+      "sha256": "4896c50bb01f09ac8da44cf0d26f73ea4bb5697e4d6d9ca86c9bd5d4e793f9f8",
+      "bytes": 425844,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1993,
-      "matchedBits": 1898,
-      "matchRate": 0.952333,
-      "zScore": 40.387,
-      "tris": 22983,
+      "geomBits": 2101,
+      "matchedBits": 2005,
+      "matchRate": 0.954307,
+      "zScore": 41.6479,
+      "tris": 25615,
       "quantTransforms": [
         {
           "s": [
@@ -13161,9 +13161,9 @@
             0.0019322794292190454
           ],
           "t": [
-            0.771092414855957,
+            0.8125371932983398,
             66.68499994277954,
-            1.5783367156982422
+            1.5385379791259766
           ]
         },
         {
@@ -13185,9 +13185,9 @@
             0.0019007531033737503
           ],
           "t": [
-            0.8774271011352539,
+            0.8976421356201172,
             65.8019769191742,
-            1.6433582305908203
+            1.6238689422607422
           ]
         }
       ]
@@ -22174,17 +22174,17 @@
     {
       "path": "models/heroes/lg-twin-towers.glb",
       "watermarkId": "models/heroes/lg-twin-towers.glb",
-      "sha256": "3f70ee65b5c34b608b1b43afc2e5a15b1b791388304d009201c57060de59a500",
-      "bytes": 409804,
+      "sha256": "8bff255d34a1aa402efa0b2074cbb51b40fb43d5cfb02bdb6d102baff4d90cba",
+      "bytes": 415620,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 3101,
-      "matchedBits": 3045,
-      "matchRate": 0.981941,
-      "zScore": 53.6754,
-      "tris": 25818,
+      "geomBits": 3139,
+      "matchedBits": 3070,
+      "matchRate": 0.978018,
+      "zScore": 53.5637,
+      "tris": 26272,
       "quantTransforms": [
         {
           "s": [
@@ -33478,17 +33478,17 @@
     {
       "path": "models/heroes/sinchon-dept-store.glb",
       "watermarkId": "models/heroes/sinchon-dept-store.glb",
-      "sha256": "f275677c1d5ea0419d0835f47c3da3803cb683886aa9c659f10f5df3f8c65c40",
-      "bytes": 50536,
+      "sha256": "b07334a9c36fa4872efff026c1657d1791ff31b4c686d0ff1c8a9667b3affffc",
+      "bytes": 51068,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 0,
-      "geomBits": 1114,
-      "matchedBits": 1114,
+      "geomBits": 1115,
+      "matchedBits": 1115,
       "matchRate": 1,
-      "zScore": 33.3766,
-      "tris": 1190,
+      "zScore": 33.3916,
+      "tris": 1220,
       "quantTransforms": [
         {
           "s": [
@@ -43166,17 +43166,17 @@
     {
       "path": "models/seoul-bus-fine.glb",
       "watermarkId": "models/seoul-bus-fine.glb",
-      "sha256": "4102c251c6cfcc5924079d1a517a500b3f2bb6c113efeae158150d448955f912",
-      "bytes": 214956,
+      "sha256": "69cd8f9d5ac2f6a4e952913c34e8da045e6fff3ad4f80a8df8ea47de4942d306",
+      "bytes": 207956,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1199,
-      "matchedBits": 1178,
-      "matchRate": 0.982485,
-      "zScore": 33.4136,
-      "tris": 14205,
+      "geomBits": 1142,
+      "matchedBits": 1121,
+      "matchRate": 0.981611,
+      "zScore": 32.5506,
+      "tris": 13753,
       "quantTransforms": [
         {
           "s": [
@@ -43210,17 +43210,17 @@
     {
       "path": "models/seoul-bus.glb",
       "watermarkId": "models/seoul-bus.glb",
-      "sha256": "24ad2608628cb0ae2de8993ab1782180929d231421eaef7780df803943d24885",
-      "bytes": 146064,
+      "sha256": "e6a3145b2637872f37fc0d94b897f598d00a4288803d825745f072fd30de1c8b",
+      "bytes": 145264,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 835,
-      "matchedBits": 834,
-      "matchRate": 0.998802,
-      "zScore": 28.8272,
-      "tris": 9811,
+      "geomBits": 814,
+      "matchedBits": 813,
+      "matchRate": 0.998771,
+      "zScore": 28.4606,
+      "tris": 9763,
       "quantTransforms": [
         {
           "s": [

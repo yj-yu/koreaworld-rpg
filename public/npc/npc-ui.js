@@ -795,18 +795,41 @@ export function create(X) {
   // 20차 비평: 다시 불러오면 깃든 사람, 자리, 시각을 다 잃었다. 깃든 동안 5초마다, 탭을 숨기거나 닫을 때 이어하기 칸을 적는다
   //   (index.html이 12시간 안의 칸이면 첫 단추를 '이어서 살기'로 바꾸고 npc-spawn.js가 그 시각, 그 자리로 다시 깃든다)
   const CONT_KEY = 'seoulworld-rpg.cont.v1', NEED_KEY = 'seoulworld-rpg.needs.v1';
+  const hereGu = () => (S.curGu === life.leftGu ? '' : S.curGu); // 옮긴 직후에는 앞 자리의 동네 이름이 남아 있다
   const saveCont = () => { try {
     const p = G()?.st?.pos;
-    if (!life || life.online || !p || S.disposed || !Number.isFinite(p.x)) return;
+    if (!life || life.online || life.moving || !p || S.disposed || !Number.isFinite(p.x)) return; // 옮기는 중의 자리는 이 사람의 자리가 아니다
     // Memory locations default to four decimals. Resuming needs the
     // actual pavement, including when the player returns from a PC trip.
     const [lat, lon] = toLL(p.x, p.z, 6);
-    svJ(CONT_KEY, { u: life.n.uuid, cell: life.cell, nm: life.n.displayName, pl: S.curGu || life.n.districtShort || '', h: storedLifeHour(S.simClockH ?? effH()), t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
+    svJ(CONT_KEY, { u: life.n.uuid, cell: life.cell, nm: life.n.displayName, pl: hereGu() || life.n.districtShort || '', h: storedLifeHour(S.simClockH ?? effH()), t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
   } catch {} };
+  // 시작 화면의 '이전 인물' (who-deck.js): 깃들 때, 떠날 때, 탭을 닫을 때 그 사람을 적는다
+  let deck = null;
+  const deckP = import(/* @vite-ignore */ new URL('npc/who-deck.js', D.baseURI).href).then(m => (deck = m)).catch(() => null);
+  const keepLife = () => { try {
+    const p = G()?.st?.pos, n = life?.n;
+    if (!deck || !n || life.online || life.moving || !p || S.disposed || !Number.isFinite(p.x)) return;
+    const [lat, lon] = toLL(p.x, p.z, 6), bs = globalThis.__bootSpawn, home = n.anchors.home?.label || n.districtShort || n.region || '';
+    deck.remember({ a: n.age, s: +/여/.test(n.sex), o: n.occupation || '', p: [n.province && !home.startsWith(n.province) ? n.province : '', home].filter(Boolean).join(' '), ...(bs?.u === n.uuid && bs.who),
+      u: n.uuid, cell: life.cell, nm: n.displayName, pl: hereGu() || n.districtShort || '', h: storedLifeHour(S.simClockH ?? effH()), t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
+  } catch {} };
+  // 미리 찍어 둔 얼굴이 없는 사람(길에서 깃든 사람, 내 이름의 시민)은 게임이 한가할 때 작은 사진을 한 장 남긴다
+  const keepFace = async mine => {
+    await new Promise(r => setTimeout(r, 12e3)); await deckP;
+    const row = deck?.past().find(p => p.u === mine.n.uuid), a = G()?.avatar;
+    if (life !== mine || !row || row.deck || !mine.n.local && row.img || !a?.realistic || D.hidden) return;
+    const big = mkEl('canvas'), small = mkEl('canvas'); big.width = 240; big.height = 300; big.hidden = true; small.width = 120; small.height = 150;
+    a.drawIdPhoto(big, G().renderer);
+    for (let i = 0; i < 40 && big.hidden; i++) await new Promise(r => setTimeout(r, 250));
+    if (life !== mine || big.hidden) return;
+    small.getContext('2d').drawImage(big, 0, 0, 120, 150); deck.remember({ u: mine.n.uuid, img: small.toDataURL('image/webp', .8) });
+  };
   // T 키, 시계 누르기, 하늘 바꾸기 메뉴는 모두 env.cycleTod 를 부른다: 깃든 동안은 그 사람의 시계를 앞당긴다 (skipBand)
   if (env && !env.__skipT) { const c0 = env.cycleTod; env.__skipT = 1; env.cycleTod = (...a) => skipBand() ?? c0.apply(env, a); }
   let contT = 0; // lifeStep이 5초마다 부른다 (따로 타이머를 두지 않음)
-  globalThis.addEventListener?.('pagehide', saveCont); D.addEventListener?.('visibilitychange', () => { if (D.hidden) saveCont(); });
+  const saveLeave = () => { saveCont(); keepLife(); };
+  globalThis.addEventListener?.('pagehide', saveLeave); D.addEventListener?.('visibilitychange', () => { if (D.hidden) saveLeave(); });
   async function liveAs(n, quiet, hr, arrival) {
     if (arrival) arrival.life = null;
     if (n && !playable(n)) return;
@@ -832,6 +855,7 @@ export function create(X) {
       // 터치에서는 서랍을 닫아야 결제 실패나 서빙 대기 안내가 보인다.
       if (!ready) { if (!quiet && S.open) closeDrawer(); return; }
     }
+    keepLife(); // 몸을 바꾸기 전의 자리와 시각
     // 13차 비평: 근무 중에 몸을 떠나면 그 몫이 나의 지갑과 나의 임금 칸으로 갔다. 저장소가 바뀌기 전에 이전 몸 몫으로 넣는다
     const q0 = life?.wk ? await g?.ensureQuests?.()?.catch?.(() => null) : null;
     if (ticket !== request || S.disposed) return;
@@ -923,11 +947,17 @@ export function create(X) {
     }
     if (!quiet) { if (!sp || sp.b[3] === 'home' && sp.f >= 1 || sp.f === 0 && sp.b[2] === 'commute_transit') onToast?.(goneTo.has(n.uuid) ? trTpl('다시 {0} 씨의 하루로 돌아왔어요.', [pn(n.displayName)]) : trTpl(L.go, [pn(n.displayName), enPlace(hm.label)], [1])); goneTo.add(n.uuid); closeDrawer(); } /* 21차: 같은 사람에게 다시 깃들면 첫 안내를 되풀이하지 않는다 */
     render();
-    if (sp) {
-      try { await placeAt(g, toX(sp.lon), toZ(sp.lat)); } catch {}
+    // 이전 인물을 이어서 살 때: 부팅한 자리와 다르면 떠난 자리로 옮긴다
+    const back = arrival?.keep && Number.isFinite(arrival.keep.lat) && g?.safeTeleport && [toX(arrival.keep.lon), toZ(arrival.keep.lat)];
+    const away = back && Math.hypot(back[0] - g.st.pos.x, back[1] - g.st.pos.z) > 30;
+    if (sp || away) {
+      life.moving = true; const from = { ...g.st.pos }, gu = S.curGu;
+      try { await (sp ? placeAt(g, toX(sp.lon), toZ(sp.lat)) : g.safeTeleport(...back)); } catch {}
+      active.moving = false; if (Math.hypot(g.st.pos.x - from.x, g.st.pos.z - from.z) > 5e3) active.leftGu = gu;
       if (active !== life || S.disposed) return;
       life.nlK = null; // 여가 대체 자리는 옮긴 뒤의 자리로 다시 정한다
     }
+    { const mine = life; void deckP.then(() => { if (life === mine) keepLife(); return keepFace(mine); }).catch(e => console.warn('[citizen photo]', e)); }
     // 첫 등장만 몸과 지갑이 확정된 시점에 연출을 준비한다. 옷이 다 입혀져야
     // 첫 화면을 여는 신호는 그대로이며, 다른 빙의 요청도 여전히 옷을 기다린다.
     if (arrival) { arrival.life = active; arrival.appearance = appearance; return; }

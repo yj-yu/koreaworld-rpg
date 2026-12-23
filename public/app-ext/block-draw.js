@@ -238,7 +238,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       own = own.filter(o => table.at.has(o.material.map.source) && names.map(k => shape(o.geometry.attributes[k])).join() === like && size(o.material.map).width === table.size);
       if (own.length < AT_LEAST) continue;
       let nv = 0, ni = 0;
-      const items = own.map(mesh => { const g = mesh.geometry, e = { mesh, base: nv, first: ni, count: g.index.count, on: false, soil: -1 }; nv += g.attributes.position.count; ni += e.count; return e; });
+      const items = own.map(mesh => { const g = mesh.geometry, e = { mesh, base: nv, first: ni, count: g.index.count, on: false, soil: null, soilVersion: -1 }; nv += g.attributes.position.count; ni += e.count; return e; });
       const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
       for (const k of names) {
         yield* numbers(own[0]);
@@ -248,8 +248,17 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       }
       for (const [k, wide] of Object.entries(extra)) {
         const array = new Float32Array(nv * wide);
-        for (const e of items) if (e.mesh.geometry.attributes[k]) { yield* numbers(e.mesh); yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]); }
-        g.setAttribute(k, new THREE.BufferAttribute(array, wide));
+        for (const e of items) if (e.mesh.geometry.attributes[k]) {
+          yield* numbers(e.mesh);
+          const src = e.mesh.geometry.attributes[k];
+          // A new measurement can arrive while fill is yielding.
+          if (k === 'aSoil') { e.soil = src; e.soilVersion = src.version; }
+          yield* fill(array, e.base, wide, src);
+        }
+        const attr = new THREE.BufferAttribute(array, wide);
+        // Keep the page writable. Otherwise a late block can wake the whole buffer from the GPU.
+        if (k === 'aSoil') attr.setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute(k, attr);
       }
       for (const e of items) { yield* numbers(e.mesh); const src = e.mesh.geometry.index.array; for (let i = 0; i < e.count; i++) { index[e.first + i] = src[i] + e.base; if ((i & 8191) === 8191) yield; } }
       g.setIndex(new THREE.BufferAttribute(index, 1));
@@ -380,7 +389,11 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     for (const p of pages) for (const e of p.items) if (e.mesh.parent) {
       give(e, enabled && p.ready.includes(e) && fits(e.mesh));
       const s = e.mesh.geometry.attributes.aSoil, to = p.mesh.geometry.attributes.aSoil; // measured one block a second (hero-signs.js)
-      if (s && to && e.soil !== s.version) { e.soil = s.version; to.array.set(s.array, e.base); to.addUpdateRange(e.base, s.count); to.needsUpdate = true; }
+      if (s && to && (s !== e.soil || s.version !== e.soilVersion)) {
+        to.array.set(s.array, e.base);
+        to.addUpdateRange(e.base, s.count); to.needsUpdate = true;
+        e.soil = s; e.soilVersion = s.version;
+      }
     }
     if (key !== seen) { seen = key; since = now; return; }
     if (job || !enabled) return;

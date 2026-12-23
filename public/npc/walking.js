@@ -621,6 +621,19 @@ export function pedestrianRoute(pts, grid, cellOf) {
 // Alleys are shared space. Their source lines often run all the way to
 // the centre of a much wider road. Cut the *walk* there without touching
 // the vehicle graph. Keep both sides, and never bridge over the cut.
+// Neighbouring pieces of pavement overlap at their ends by up to some metres. Somebody who steps over to the next piece heads for the first
+// point that still lies before them, not back to its end. vi: the end they come in at, d: the way they go along it.
+export function passed(p, vi, d, x, z, reach = 9) {
+  const end = d > 0 ? (p.length >> 1) - 1 : 0;
+  for (let gone = 0; vi !== end && gone < reach; vi += d) {
+    const ax = p[2 * vi], az = p[2 * vi + 1], dx = p[2 * (vi + d)] - ax, dz = p[2 * (vi + d) + 1] - az, L = Math.hypot(dx, dz) || 1;
+    // before this point, or on another line altogether
+    if ((x - ax) * dx + (z - az) * dz <= 0 || Math.abs((x - ax) * dz - (z - az) * dx) > 5 * L) break;
+    gone += L;
+  }
+  return vi;
+}
+
 export function* trimAlleys(chains, coll, height, cover, buildings, grid) {
   if (!coll.inTrafficLane) return chains;
   const out = [];

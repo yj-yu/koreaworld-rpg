@@ -73,6 +73,12 @@ try {
     assert.equal(zero.low,y);
   };
   check(direct);
+  // The deck crosses the X cell boundary and ends exactly at the Z boundary.
+  for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+    assert.equal(lm.platformAt(x, z), z < 0 ? direct.y + 8 : -Infinity);
+    assert.equal(lm.platformAt(x, z, Infinity, 2.8, true), -Infinity, 'a deck is not paving');
+  }
+  assert.equal(lm.platformAt(-9999, 9999), -Infinity);
   lm.update({x:180,z:0});
   assert.equal(lazy.collF,2);
   assert.equal(hit(180,-3,lazy.y+8.5),undefined,'no placeholder while pending');

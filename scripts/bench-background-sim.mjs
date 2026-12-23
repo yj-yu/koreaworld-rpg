@@ -18,6 +18,7 @@ import { MacroEngine, loadDefaultMacroData } from '../research/seoulsim/macro-se
 import { loadKoreanAnchors } from '../research/seoulsim/korean-calibrator.mjs';
 import { MindService } from '../research/seoulsim/society/mind-service.mjs';
 import { TOPIC_IDS, SON_2025_CONTACT_TARGETS } from '../research/seoulsim/society/social-loop.mjs';
+import { stepCitizenCognitionSync } from '../research/seoulsim/society/cognitive-controller.mjs';
 
 export const BENCHMARK_DISCLAIMER =
   'Benchmark outputs are synthetic simulation model estimates (estimated: true) measured on a reproducible drifted test scenario, not real-world censuses or economic forecasts.';
@@ -116,11 +117,11 @@ function buildDriftedMindService(mindCount, seed) {
 }
 
 export function runBenchmark(opts = {}) {
-  const o = opts && typeof opts === 'object' ? opts : {};
-  const weeks = Math.max(4, Math.min(104, Math.floor(finiteNum(o.weeks, 24))));
-  const mindCount = Math.max(16, Math.min(1000, Math.floor(finiteNum(o.minds, 120))));
-  const seedRaw = finiteNum(o.seed, 2026);
-  const seed = Number.isSafeInteger(seedRaw) ? seedRaw : 2026;
+  const o = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts : {};
+  const weeks = Math.max(4, Math.min(104, Math.floor(finiteNum(Object.hasOwn(o, 'weeks') ? o.weeks : undefined, 24))));
+  const mindCount = Math.max(16, Math.min(1000, Math.floor(finiteNum(Object.hasOwn(o, 'minds') ? o.minds : undefined, 120))));
+  const seedRaw = finiteNum(Object.hasOwn(o, 'seed') ? o.seed : undefined, 2026);
+  const seed = Number.isSafeInteger(seedRaw) ? cleanZero(seedRaw) : 2026;
 
   const tStart = performance.now();
   const sharedData = loadDefaultMacroData();
@@ -155,6 +156,7 @@ export function runBenchmark(opts = {}) {
   let calCpiAbsSum = 0;
   let uncalUnempAbsSum = 0;
   let calUnempAbsSum = 0;
+  const heatBriefWeek = Math.max(2, Math.floor(weeks / 2));
 
   for (let w = 1; w <= weeks; w++) {
     const tm0 = performance.now();
@@ -171,8 +173,14 @@ export function runBenchmark(opts = {}) {
     uncalUnempAbsSum += Math.abs(uNat.unemployment - unempTarget);
     calUnempAbsSum += Math.abs(cNat.unemployment - unempTarget);
 
-    const briefU = macroUncal.getDirectives().worldBrief;
-    const briefC = macroCal.getDirectives().worldBrief;
+    const briefU = { ...macroUncal.getDirectives().worldBrief };
+    const briefC = { ...macroCal.getDirectives().worldBrief };
+    if (w === heatBriefWeek) {
+      briefU.weather = 'heatwave';
+      briefU.heatwave = true;
+      briefC.weather = 'heatwave';
+      briefC.heatwave = true;
+    }
     mindUncal.applyWorldBrief(briefU);
     mindCal.applyWorldBrief(briefC);
 
@@ -183,10 +191,16 @@ export function runBenchmark(opts = {}) {
     const ts2 = performance.now();
     socialTickSamples.push(ts1 - ts0, ts2 - ts1);
 
+    // Synchronous PIANO cognitive controller step across promoted citizens (zero async overhead).
+    for (const m of mindCal.hot.values()) {
+      stepCitizenCognitionSync(m, mindCal.worldBrief, w * 24, {}, { reflectionEnabled: true });
+    }
+
     if (w % 2 === 0) {
       mindCal.applyCalibration({
         gainK: 0.40,
         varianceFloor: 0.45,
+        opinionTopicFloor: 0.18,
         targets: {
           meanLifeSat: anchors.psycheAndSocial.meanLifeSatisfaction10,
           lonelyRate: anchors.psycheAndSocial.lonelinessRate,
@@ -213,6 +227,8 @@ export function runBenchmark(opts = {}) {
   const panelCal = mindCal.runPanelSurvey({ maxSample: mindCount, seed });
   const sentUncal = mindUncal.sentiment();
   const sentCal = mindCal.sentiment();
+  const cogUncal = mindUncal.cognitionSummary();
+  const cogCal = mindCal.cognitionSummary();
 
   const uLifeSatErr = r3(Math.abs(panelUncal.weighted.meanLifeSat - anchors.psycheAndSocial.meanLifeSatisfaction10));
   const cLifeSatErr = r3(Math.abs(panelCal.weighted.meanLifeSat - anchors.psycheAndSocial.meanLifeSatisfaction10));
@@ -223,7 +239,7 @@ export function runBenchmark(opts = {}) {
   const uContactsErr = r3(Math.abs(sentUncal.contacts.totalPerDay - SON_2025_CONTACT_TARGETS.measuredTotalPerDay));
   const cContactsErr = r3(Math.abs(sentCal.contacts.totalPerDay - SON_2025_CONTACT_TARGETS.measuredTotalPerDay));
 
-  // --- Arm C: Balanced Regional Policy Counterfactual via twin-forking experiment-runner ---
+  // --- Arm C: Balanced Regional Policy Counterfactual + Wave 2 Social Problems & Pareto Policy Advisor ---
   const liveForCounterfactual = new MacroEngine({
     seed,
     data: sharedData,
@@ -257,6 +273,14 @@ export function runBenchmark(opts = {}) {
       },
     },
   });
+
+  const advisorWeeks = Math.max(4, Math.min(12, weeks));
+  const advisor = liveForCounterfactual.advisePolicies({
+    objective: 'balanced',
+    weeks: advisorWeeks,
+    seed,
+  });
+  const socialBaseline = liveForCounterfactual.getSocialProblemsSnapshot().measuredBaseline;
 
   const mem = process.memoryUsage();
   const totalDurationMs = r2(performance.now() - tStart);
@@ -325,6 +349,10 @@ export function runBenchmark(opts = {}) {
       seoulTfr2024: liveForCounterfactual.demographyData.measuredBaseline.seoulTfr2024,
       age65SharePct2024: liveForCounterfactual.demographyData.measuredBaseline.age65SharePct2024,
       sigunguExtinctionNov2026: liveForCounterfactual.demographyData.measuredBaseline.sigunguExtinctionNov2026,
+      emsOhca2025: socialBaseline.emsOhca2025,
+      seniorIsolation2023: socialBaseline.seniorIsolation,
+      commuteSurvey2025: socialBaseline.commuteSurvey2025,
+      semiBasementFlood2021: socialBaseline.semiBasementFlood,
     },
     macroComparison: {
       assimilationTargets: {
@@ -376,6 +404,14 @@ export function runBenchmark(opts = {}) {
         contactsByLayer: sentUncal.contacts.byLayer,
         tvdVsTargetShares: sentUncal.contacts.tvdVsTargetShares,
         calibrationCycles: mindUncal.calibration.cycles,
+        cognition: {
+          roleCounts: cogUncal.roles,
+          roleShares: cogUncal.roleShares,
+          replanCount: cogUncal.replanCountTotal,
+          replanRate: cogUncal.replanRate,
+          normSpreadCount: cogUncal.normSpreadCount,
+          civicNorms: cogUncal.civicNorms,
+        },
       },
       calibrated: {
         sdRatioVsRef: panelCal.diversity.sdRatioVsRef,
@@ -395,15 +431,34 @@ export function runBenchmark(opts = {}) {
         contactsByLayer: sentCal.contacts.byLayer,
         tvdVsTargetShares: sentCal.contacts.tvdVsTargetShares,
         calibrationCycles: mindCal.calibration.cycles,
+        cognition: {
+          roleCounts: cogCal.roles,
+          roleShares: cogCal.roleShares,
+          replanCount: cogCal.replanCountTotal,
+          replanRate: cogCal.replanRate,
+          normSpreadCount: cogCal.normSpreadCount,
+          civicNorms: cogCal.civicNorms,
+        },
       },
       improvement: {
         sdRatioGain: r4(panelCal.diversity.sdRatioVsRef - panelUncal.diversity.sdRatioVsRef),
+        minOpinionSdGain: r4(panelCal.diversity.minOpinionSd - panelUncal.diversity.minOpinionSd),
         lifeSatErrReductionPct: pctReduction(uLifeSatErr, cLifeSatErr),
         lonelyErrReductionPct: pctReduction(uLonelyErr, cLonelyErr),
         stressErrReductionPct: pctReduction(uStressErr, cStressErr),
         contactsErrReductionPct: pctReduction(uContactsErr, cContactsErr),
         tvdReduction: r4(sentUncal.contacts.tvdVsTargetShares - sentCal.contacts.tvdVsTargetShares),
       },
+      estimated: true,
+    },
+    cognitionSummary: {
+      roleCounts: cogCal.roles,
+      roleShares: cogCal.roleShares,
+      replanCount: cogCal.replanCountTotal,
+      replanRate: cogCal.replanRate,
+      normSpreadCount: cogCal.normSpreadCount,
+      civicNorms: cogCal.civicNorms,
+      norms: cogCal.norms,
       estimated: true,
     },
     demographyCounterfactual: {
@@ -416,6 +471,36 @@ export function runBenchmark(opts = {}) {
         nationSatDelta: exp.ate.nation.sat,
         seoulSatDelta: exp.ate.seoul.sat,
         nonCapitalVsCapitalSatGap: exp.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta,
+      },
+      estimated: true,
+    },
+    socialProblemsAndAdvisor: {
+      socialProblemsCounterfactual: {
+        experimentId: exp.experimentId,
+        weeks: exp.weeks,
+        control: exp.control.finalSocialProblems,
+        treatment: exp.treatment.finalSocialProblems,
+        ate: exp.ate.socialProblems,
+        estimated: true,
+      },
+      policyAdvisor: {
+        objective: advisor.objective,
+        weeks: advisor.weeks,
+        candidatesEvaluated: advisor.candidateCount,
+        paretoFrontierCount: advisor.paretoCount,
+        topPackageId: advisor.recommended?.id ?? null,
+        topPackageNameKo: advisor.recommended?.nameKo ?? '',
+        topPackageNameEn: advisor.recommended?.nameEn ?? '',
+        paretoPackages: advisor.paretoFrontier.map(p => ({
+          id: p.id,
+          nameKo: p.nameKo,
+          nameEn: p.nameEn,
+          objectiveScore: p.objectiveScore,
+          tradeOffs: p.tradeOffs,
+        })),
+        liveMutated: advisor.liveMutated,
+        durationMs: advisor.durationMs,
+        estimated: true,
       },
       estimated: true,
     },
@@ -436,12 +521,13 @@ export function runBenchmark(opts = {}) {
 
 function parseCliArgs(argv) {
   const out = { weeks: 24, minds: 120, seed: 2026, json: false };
+  const hasVal = i => argv[i + 1] !== undefined && !String(argv[i + 1]).startsWith('--');
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') out.json = true;
-    else if (a === '--weeks' && argv[i + 1]) out.weeks = Number(argv[++i]);
-    else if (a === '--minds' && argv[i + 1]) out.minds = Number(argv[++i]);
-    else if (a === '--seed' && argv[i + 1]) out.seed = Number(argv[++i]);
+    else if (a === '--weeks' && hasVal(i)) out.weeks = argv[++i];
+    else if (a === '--minds' && hasVal(i)) out.minds = argv[++i];
+    else if (a === '--seed' && hasVal(i)) out.seed = argv[++i];
   }
   return out;
 }
@@ -455,14 +541,20 @@ if (isMain) {
   } else {
     const m = res.macroComparison;
     const s = res.mindAndContactsComparison;
+    const c = res.cognitionSummary;
     const d = res.demographyCounterfactual;
+    const sp = res.socialProblemsAndAdvisor.socialProblemsCounterfactual;
+    const pa = res.socialProblemsAndAdvisor.policyAdvisor;
     const p = res.performance;
     console.log(`KO-OP Background Simulation Benchmark [Model Estimate] (weeks=${res.config.weeks}, minds=${res.config.minds}, seed=${res.config.seed})`);
     console.log(`Macro CPI MAE: uncal=${m.uncalibrated.meanCpiMae}pp -> cal=${m.calibrated.meanCpiMae}pp (${m.improvement.cpiMaeReductionPct}% reduction)`);
     console.log(`Macro Unemp MAE: uncal=${m.uncalibrated.meanUnempMae}pp -> cal=${m.calibrated.meanUnempMae}pp (${m.improvement.unempMaeReductionPct}% reduction)`);
-    console.log(`Panel sdRatioVsRef: uncal=${s.uncalibrated.sdRatioVsRef} (${s.uncalibrated.modeCollapseRisk}) -> cal=${s.calibrated.sdRatioVsRef} (${s.calibrated.modeCollapseRisk})`);
+    console.log(`Panel sdRatioVsRef: uncal=${s.uncalibrated.sdRatioVsRef} (minSD=${s.uncalibrated.minOpinionSd}, ${s.uncalibrated.modeCollapseRisk}) -> cal=${s.calibrated.sdRatioVsRef} (minSD=${s.calibrated.minOpinionSd}, ${s.calibrated.modeCollapseRisk})`);
+    console.log(`PIANO Cognition: replans=${c.replanCount} (rate=${c.replanRate}), normSpreads=${c.normSpreadCount}, civicEngagement=${c.civicNorms.civicEngagement}, roles=${JSON.stringify(c.roleCounts)}`);
     console.log(`Daily Contacts (ref 4.81/day): uncal=${s.uncalibrated.dailyContactsPerDay} (TVD ${s.uncalibrated.tvdVsTargetShares}) -> cal=${s.calibrated.dailyContactsPerDay} (TVD ${s.calibrated.tvdVsTargetShares})`);
     console.log(`Demography Counterfactual (Balanced Policy ATE): TFR ${d.ate.nationalTfr}, youthRetention ${d.ate.youthRetentionIndex}, riskUnits ${d.ate.extinctionRiskUnits}, highRiskUnits ${d.ate.highRiskUnits}, nonCapRiskIdx ${d.ate.nonCapitalMeanRiskIndex}`);
+    console.log(`7-Domain Social Problems ATE: vulnerabilityIdx ${sp.ate.vulnerabilityIndex}, emsSurv ${sp.ate.emsSurvivalPct}pp, isoSurveyEq ${sp.ate.isoSurveyEqRate}, commute ${sp.ate.commuteMeanMin}min`);
+    console.log(`Pareto Policy Advisor (objective=${pa.objective}, ${pa.weeks}w, liveMutated=${pa.liveMutated}): evaluated=${pa.candidatesEvaluated}, paretoFrontier=${pa.paretoFrontierCount}, top=${pa.topPackageId}`);
     console.log(`Latency: macro p50=${p.macroTickMs.p50}ms p95=${p.macroTickMs.p95}ms, social p50=${p.socialTickMs.p50}ms p95=${p.socialTickMs.p95}ms, heap=${p.memory.heapUsedMB}MB rss=${p.memory.rssMB}MB`);
   }
 }

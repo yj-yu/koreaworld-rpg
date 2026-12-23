@@ -1,5 +1,5 @@
 // 랜덤 시민 빙의 시작 (번들 밖, 첫 시작 기본값일 때만 src/main.js가 시작 버튼을 누른 뒤 불러온다).
-// index.html이 public/data/npc/spawn-pool.json에서 고른 시민(u)과 그 사람의 낮 일과 한 순간(h)으로
+// index.html이 시작 화면의 시민 묶음(who-deck.js)에서 고른 시민(u)과 그 사람의 낮 일과 한 순간(h)으로
 // 시민으로 살아보기(npc-ui liveAs)를 조용히 시작하고, 누구인지, 지금 무엇을 하러 어디로 가는지 소개 카드를 띄운다.
 // 스폰 자리는 역 출구 앞 보도라서 건물 안, 차도, 물 위에 떨어지지 않는다. 카드의 한 번 누르기로 내 모습으로 돌아간다.
 import { hashString } from './core.js';
@@ -157,7 +157,7 @@ export async function run(G, bs, toast, onReady) {
   // 일정 파일과 시작 명단의 버전이 달라도 다른 사람의 지갑과 기억을 열지 않는다.
   const national = bs.u?.startsWith('national:');
   const remote = national || /^(kr|census):/.test(bs.u);
-  const n = remote ? await npc.resolveCitizen(bs.u) : npc.who(bs.u);
+  const n = remote ? await npc.resolveCitizen(bs.u, bs) : npc.who(bs.u);
   if (npc.life) return;
   if (!bs.u || n?.uuid !== bs.u || !n.plan?.length) {
     toast?.('선택한 시민의 일과를 불러오지 못했어요.');
@@ -167,7 +167,7 @@ export async function run(G, bs, toast, onReady) {
   //   (부팅은 그 자리에서 가까운 역 출구 앞에서 하므로 옮기는 거리는 1.2 km 안팎)
   if (npc.life) return;
   // 20차: 이어서 살기(bs.cont)는 저장한 자리(부팅 자리)와 시각 그대로. 일과 자리로 옮기지 않고 소개 카드와 강림도 건너뛴다
-  const arrival = { keep: !!bs.cont }, st = G.st;
+  const arrival = { keep: bs.cont ? { lat: bs.lat, lon: bs.lon } : null }, st = G.st;
   await npc.liveAs(n, 1, bs.h, arrival);
   const life = 'life' in arrival ? arrival.life : npc.life;
   const current = () => npc.life === life;

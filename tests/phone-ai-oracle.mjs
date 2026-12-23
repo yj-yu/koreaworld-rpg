@@ -43,9 +43,14 @@ function makeMemStorage() {
 const bakedPath = path.join(ROOT, 'public/data/repo-context.json');
 const bakedRaw = fs.readFileSync(bakedPath, 'utf8');
 assert.ok(!/[\u2013\u2014\u00B7]/.test(bakedRaw), 'repo-context.json must not contain forbidden punctuation');
-const baked = JSON.parse(bakedRaw);
+const published = JSON.parse(bakedRaw);
 const fresh = buildRepoContext();
-assert.deepEqual(baked, fresh, 'public/data/repo-context.json must match scripts/build-repo-context.mjs output');
+// A PR need not build the file again: a PR of its own does that (scripts/generated-files.mjs --make) and runs this
+// test with --fresh. Without it, what would be built from this checkout is held to the same checks below.
+if (process.argv.includes('--fresh')) assert.deepEqual(published, fresh, 'public/data/repo-context.json must match scripts/build-repo-context.mjs output');
+assert.equal(published.schema, 'koop.repo-context.v1');
+assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(fresh)), 'the built repo context must not contain forbidden punctuation');
+const baked = fresh;
 assert.equal(baked.schema, 'koop.repo-context.v1');
 assert.equal(baked.koreaIssues.extinctionAndAging.measured.sigunguCount, 228);
 assert.equal(baked.koreaIssues.seoulCityStructure.measured.districtsCount, 25);

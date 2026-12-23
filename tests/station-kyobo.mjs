@@ -41,4 +41,53 @@ assert.ok(lit(east(50,2)).x < 8, 'central slot must remain deeper than the bridg
 assert.ok(!east(111,0), 'clear skyline above the bridge');
 const glass = lit(north(30.57)), masonry = lit(north(31.22));
 assert.ok(glass.z-masonry.z > .3 && glass.z < -30.5, 'ribbon windows should sit behind the brick lintels');
+// The two bookshop signs must sit in front of the central pier.
+// Keep the set-back crown glass in front of the solid backing and the
+// opening above it clear. Both wings share these details.
+for (const s of [-1,1]) {
+  const flank = (x,y) => new Raycaster(new Vector3(x,y,40*s), new Vector3(0,0,-s))
+    .intersectObject(scene,true)[0];
+  for (const x of [-2.94,-.21,.04,.21,2.94]) for (const y of [4.98,5.7,6.4]) {
+    const h = flank(x,y);
+    assert.ok(h?.object.material.name==='Lobby and roof lighting' && h.object.material.emissiveMap && h.point.z*s > 31.02,
+      'bookshop name hidden behind column');
+  }
+  for (const [x,y] of [[-5.4,97.6],[5.4,97.6],[-1.3,105.1],[1.3,105.1]]) {
+    const depth = lit(flank(x,y)).z*s;
+    assert.ok(depth > 27.55 && depth < 28, 'upper glass buried in backing or flush with side bays');
+  }
+  assert.ok(!flank(.81,110.5), 'no infill above crown glazing');
+
+  // The perpendicular wall returns behind the glass, not across it.
+  for (const x of [-22.4,-20.6,20.6,22.4]) {
+    const lobby = flank(x,4.2);
+    assert.ok(lobby?.object.material.name==='Black curtain wall' && Math.abs(lit(lobby).z*s-30.48)<.02,
+      'ground-floor glass covered by the solid end cap');
+  }
+  for (const z of [-28.62,28.62]) {
+    const hits = new Raycaster(new Vector3(32*s,101,z),new Vector3(-s,0,0))
+      .intersectObject(scene,true);
+    const wall = hits.find(h=>h.object.material.name==='Red masonry');
+    assert.ok(wall && hits.filter(h=>h.distance<wall.distance).length===1,
+      'roof jamb projects through the brick behind a screen rib');
+  }
+
+  // The paired handles at the centre of each lobby stand proud of the
+  // new door leaves. The striped pilotis and the old deck stay put.
+  const floor = s>0 ? 1.94 : .52;
+  const front = z => new Raycaster(new Vector3(s*29,floor+1.3,z),new Vector3(-s,0,0))
+    .intersectObject(scene,true)[0];
+  for (const j of [-1,1]) {
+    const x = lit(front(j*.46)).x*s, handle = front(j*.14).point.x*s;
+    assert.ok(Math.abs(x-18.06)<.02 && handle-x>.14 && handle-x<.21, 'lobby door or pull missing');
+  }
+  const name = new Raycaster(new Vector3(s*29,(s>0 ? 1.8 : .25)+3.32,0),new Vector3(-s,0,0))
+    .intersectObject(scene,true)[0];
+  assert.ok(name?.object.material.name==='Lobby and roof lighting' && name.object.material.emissiveMap
+    && Math.abs(name.point.x*s-18.31)<.02,
+    'building name missing from lobby transom');
+  const deck = new Raycaster(new Vector3(s*21.55,floor+1,0),new Vector3(0,-1,0))
+    .intersectObject(scene,true)[0];
+  assert.ok(Math.abs(deck.point.y-floor)<.01, 'preserve platform level');
+}
 console.log('Sinnonhyeon Kyobo Tower', summary(stats));

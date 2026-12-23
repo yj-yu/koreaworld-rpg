@@ -135,6 +135,7 @@ try {
   const flyAt = (y, green2) => {
     st.pos.y = y;
     low.update(.016, st.pos, null);
+    if (y === 61) assert.notEqual(blue.instanceMatrix.array[12], 200, 'traffic keeps updating during flight');
     // Traffic keeps moving in flight. Restore the same scene relative to
     // the detached camera so only the altitude can change the bus detail.
     stageBuses(-12, -55, green2);

@@ -49,6 +49,21 @@ const load = code => import('data:text/javascript,' + encodeURIComponent(code));
   const once = { ...mesh, count: 10, geometry: {}, instanceMatrix: dropped, instanceColor: null };
   objects.update(once); once.count = 50; objects.instances(once, true);
   assert.equal(attributes.get(dropped).buffer.data.length, 800, 'a mesh that drops its own copy is uploaded whole');
+  const full = attr(5000, 16), matrices = full.array;
+  let reads = 0, uploads = 0;
+  full.onUploadCallback = () => { uploads++; };
+  Object.defineProperty(full, 'array', { get() { reads++; return matrices; } });
+  attributes.instances(full, gl.ARRAY_BUFFER, 10, false);
+  assert.equal(attributes.get(full).buffer.data.at(-1), 1);
+  reads = 0;
+  attributes.instances(full, gl.ARRAY_BUFFER, 5000, true);
+  attributes.instances(full, gl.ARRAY_BUFFER, 5000, false);
+  assert.equal(reads, 0, 'a new pass or count does not scan an unchanged full buffer');
+  matrices.fill(0, 0, 16); matrices[28] = 7; full.version++;
+  attributes.instances(full, gl.ARRAY_BUFFER, 5000, false);
+  assert.equal(uploads, 2);
+  assert.equal(attributes.get(full).buffer.data[15], 1, 'empty matrices are still filled on a later upload');
+  assert.equal(attributes.get(full).buffer.data[28], 7);
 }
 { // A large room is not filled at the start. Slots nobody set still read, and arrive, as identity matrices.
   const id = 'node_modules/three/src/objects/InstancedMesh.js', url = f => new URL('../node_modules/three/src/' + f, import.meta.url).href;

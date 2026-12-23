@@ -8,6 +8,7 @@ import { lookFrom } from './wardrobe.js';
 import { gesture } from './gestures.js';
 import { createStroke, STROKE, HOME } from './player-moves.js';
 import { pickCitizenArchetype } from '../npc/core.js';
+import { createWeight } from './feet.js';
 import { current } from '../god/body.js';
 
 const game = () => globalThis.__game, npc = () => { const n = game()?.npc; return typeof n === 'function' ? n() : n; }, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -15,7 +16,7 @@ const PATIENCE = [30000, 8000]; // ms the earlier body may stay: for the first r
 const AIR = 1.6;          // metres above the ground at which nobody shades it any more
 
 export async function createPlayer(host, localSkin) {
-  const stage = await getStage(), stroke = createStroke(); let body = null, turn = 0, worn = '', want = null, cue = '', landed = 0, hit = 0, shade = null, layers = 0, jobs = new Set(), state0 = null, indoors0 = false, citizen = '', first = ''; const held = new Set();
+  const stage = await getStage(), stroke = createStroke(); let body = null, turn = 0, worn = '', want = null, cue = '', landed = 0, hit = 0, shade = null, layers = 0, jobs = new Set(), state0 = null, indoors0 = false, citizen = '', first = ''; const held = new Set(), weight = createWeight(16);
   // gestures that last as long as their reason
   const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
   const c = { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, sit: false, st: { seatHeight: .45 }, talkT: 0, chat: false };
@@ -80,7 +81,11 @@ export async function createPlayer(host, localSkin) {
       const chat = state.lifeChat, calm = mo.idleW > .1 && !busy; c.hdY = (mo.listenYaw || 0) + (calm ? mo.lookC[0] * mo.idleW : 0) + (busy ? 0 : mo.turn * .3); c.chatGaze.head = (mo.listenPitch || 0) + (calm ? mo.lookC[1] * mo.idleW : 0); c.eyeYaw = chat?.yaw || 0; c.chatGaze.eye = chat?.eye || 0; c.chat = !!chat;
       // a lean of the whole person about their toes: this body bends its back instead
       body.obj.rotation.x = job?.upright ? -host.rotation.x : 0; ground(!(swim || fly || air || job?.lie || state.bike || state.mode === 'drive' || job?.off), state);
-      body.step(dt, still || sitting ? 0 : speed, wave ? 'wave' : undefined, c, chat?.line || ''); layer(); return true;
+      // Position and camera answer the keys at once; only the body is up to a hand's breadth or two behind and settles.
+      const afoot = !still && !sitting && !job, at = host.position, yaw = host.rotation.y; if (!afoot) weight.set(at.x, at.z, yaw); else weight.step(dt, at.x, at.z, yaw);
+      const dx = weight.x - at.x, dz = weight.z - at.z, s = Math.sin(yaw), k0 = Math.cos(yaw); body.obj.position.x = dx * k0 - dz * s; body.obj.position.z = dx * s + dz * k0; body.afoot = afoot && !!state.onGround && !falling;
+      const pace = still || sitting ? 0 : !afoot ? speed : gait > 0 || weight.speed > .3 ? Math.max(.05, weight.speed) : 0;
+      c.pace = speed; body.step(dt, pace, wave ? 'wave' : undefined, c, chat?.line || ''); layer(); return true;
     },
     shadow(on) { body?.person.group.traverse(o => { if (o.isMesh && /^(skin|hair|props)$|^cloth-/.test(o.name)) o.castShadow = on; }); },
     dispose() { turn++; body?.dispose(); body = null; worn = ''; },

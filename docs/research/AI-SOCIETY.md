@@ -22,7 +22,7 @@ GPU나 네트워크 없이 결정적으로 돌고, 원하는 부품만 LLM 서�
 | Opinions and news spread | `diffusion.mjs` | bounded confidence (Deffuant et al. 2000), independent cascade (Kempe et al. 2003), biased news agent from the *Silicon Society Cookbook* (Bueck-Kaeffer et al. 2026, arXiv 2605.00197) | three topics, three news items, media pull | through `dialogue` stances |
 | Survey emulation and evaluation | `survey.mjs` | Argyle et al. 2023 silicon samples; normalised accuracy of the 1,000 people study (agreement divided by test retest agreement) | Likert answers from latent state plus response noise; test retest, answer distributions, total variation distance | `survey` |
 | Configuration and reproducibility | `index.mjs` | EASE (Environments, Agents, Simulation engine, Evaluation; Sarangi et al. 2026, arXiv 2605.30258); Li and Tao 2026 position paper (arXiv 2603.00113) | config hashed into every output, environment owns who can meet, seeds, ablations | record and replay JSONL per seed |
-| Many agent civilisation | (roadmap) | Project Sid, PIANO architecture (Altera 2024, arXiv 2411.00114): parallel modules, roles, culture spread | not yet | planned: concurrent modules per agent on the background service |
+| Concurrent cognitive controller (roles, norms, dynamic re-planning) | `cognitive-controller.mjs` (live in `mind-service.mjs`) | Project Sid, PIANO architecture (Altera 2024, arXiv 2411.00114): parallel modules, civic roles, norm spread, cognitive bottleneck | deterministic 4-module rule controller (goal arbitration, 6 civic roles, 5 civic norms diffusing over 5 contact layers, shock/reflection daily re-planning without mutating fixed demographic time blocks, single-focus selector) | optional `PooledBrain` LLM hooks (`cognition_plan`, `cognition_focus`); full open-ended multi-thousand-agent LLM civilization remains future work |
 
 ## How a run works
 
@@ -38,6 +38,8 @@ GPU나 네트워크 없이 결정적으로 돌고, 원하는 부품만 LLM 서�
 `--ablate dialogue,memory,opinions,media,planning` switches components off. With dialogue off, news cannot spread beyond its seeds; the test suite checks this, which guards against outcomes that do not depend on the mechanism they are attributed to (Li and Tao 2026).
 
 Example (15,000 resident agents, 2 days, seeds 1 and 2, society of 60 for 2 days): final news reach 0.34 with dialogue, 0.05 (seed share only) without.
+
+For the live server stack (`macro-service.mjs` + `mind-service.mjs` + `cognitive-controller.mjs`), `npm run bench:ablation` (`scripts/bench-ablation-ease.mjs`) emits a canonical EASE reproducibility manifest (`configHash`), runs a 3-seed 6-arm negative-control ablation matrix (`full_stack`, `no_kalman`, `no_variance_floor`, `no_contact_calib`, `no_dialogue_or_norms`, `no_reflection_tree`), and evaluates zero-leakage rolling 4-week walk-forward out-of-sample calibration skill. Verbatim multi-seed results are recorded in [BACKGROUND-SIM-BENCHMARK.md](BACKGROUND-SIM-BENCHMARK.md).
 
 ## Using a GPU server
 

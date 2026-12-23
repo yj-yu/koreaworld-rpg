@@ -1,4 +1,4 @@
-# KO-OP 백그라운드 시뮬레이션 다주차 보정 벤치마크 보고서 / Background Simulation Multi-Week Calibration Benchmark Report
+# KO-OP 백그라운드 시뮬레이션 다주차 보정 및 메커니즘 제거 벤치마크 보고서 / Background Simulation Calibration, Mechanism Ablation, and Walk-Forward Benchmark Report
 
 [한국어](#한국어-요약-및-벤치마크-결과) | [English](#english-summary-and-benchmark-results)
 
@@ -6,15 +6,16 @@
 
 ## 한국어 요약 및 벤치마크 결과
 
-이 보고서는 브라우저 클라이언트에 부담을 주지 않고(`src/`, `index.html`, `public/economy/` 변경 0) 서버 백그라운드에서 실행되는 KO-OP 3서비스 스택(`macro-service.mjs`, `mind-service.mjs`, `demography-live.mjs`, `experiment-runner.mjs`)의 24주차 보정 효과와 지역 균형 정책 반사실 실험 결과를 기록합니다.
+이 보고서는 브라우저 클라이언트에 부담을 주지 않고(`src/`, `index.html`, `public/economy/`, `public/social/social-model.js` 변경 0) 서버 백그라운드에서 실행되는 KO-OP 3서비스 스택(`macro-service.mjs`, `mind-service.mjs`, `cognitive-controller.mjs`, `demography-live.mjs`, `social-problems-live.mjs`, `experiment-runner.mjs`, `policy-advisor.mjs`)의 24주차 보정 효과, PIANO 인지 제어, 서울 7대 사회문제 반사실 실험, 파레토 정책 자문, EASE 3시드 메커니즘 제거 행렬, 그리고 누수 없는 4주 롤링 표본 외(out-of-sample) 보정 숙련도를 기록합니다.
 
 재현 명령:
 
 ```bash
 node scripts/bench-background-sim.mjs --weeks 24 --minds 120 --seed 2026 --json
+node scripts/bench-ablation-ease.mjs --seeds 2026,2027,2028 --weeks 24 --minds 120 --horizon 4 --json
 ```
 
-중요 고지: 아래 표에서 `[실측 / Measured]`으로 표시된 항목만 한국 공공 통계 및 학술 조사 원자료이며, 모든 시뮬레이션 결과는 `[모형 추정 / Model Estimate]`(`estimated: true`)입니다. 이 수치는 재현 가능한 드리프트 시나리오에서의 모형 진단 결과이며, 실시간 인구 조사나 공식 경제 예측이 아닙니다.
+중요 고지: 아래 표에서 `[실측 / Measured]` (`measured: true`)으로 표시된 항목만 한국 공공 통계 및 학술 조사 원자료이며, 모든 시뮬레이션 궤적, 제거 실험, 반사실 ATE, 파레토 비교, 롤링 표본 외 숙련도 수치는 `[모형 추정 / Model Estimate]` (`estimated: true`)입니다. 이 수치는 재현 가능한 합성 드리프트 시나리오에서의 모형 진단 결과이며, 실시간 인구 조사나 공식 거시경제 예측이 아닙니다.
 
 ### 1. [실측 / Measured] 한국 공공 통계 및 조사 기준치
 
@@ -32,6 +33,10 @@ node scripts/bench-background-sim.mjs --weeks 24 --minds 120 --seed 2026 --json
 | 서울 합계출산율 (TFR) | `0.58` | 2024 확정 | 통계청 2024년 출생통계 (`demography-targets.json`) | `true` |
 | 65세 이상 인구 비중 (2024 코호트 기준) | `20.03%` | 2024-12 | 행정안전부 주민등록인구 (`korea-targets.json`) | `true` |
 | 228개 시군구 소멸위험 기준선 | 인구 `50,642,137명`, 65세 이상 `22.37%`, 소멸위험 `152곳`, 고위험 `70곳` | 2026-11 | 행정안전부, 한국고용정보원 (`korea-social.json`) | `true` |
+| 서울 급성심장정지 생존율 및 목격자 CPR | 생존율 `9.5%`, 목격자 CPR `33.8%`, 연 `4,174건`, 119센터 `120곳` | 2022-2025 | 질병관리청, 소방청, 서울 열린데이터 `OA-21072` | `true` |
+| 사회적 고립도 (60세 이상 / 서울 65세 이상 독거노인) | 60세 이상 `40.7%`, 성인 전체 `33.5%`, 등록 독거노인 `537,710명` | 2023-2025 | 통계청 사회조사 2023, 서울시 `DT_201004_F030013` | `true` |
+| 서울 편도 통근, 통학 시간 | 평균 `32.66분`, 30분 미만 `42.2%`, 60분 초과 `13.8%` | 2025 | 서울서베이 2025 (`DT_201011_I050008`) | `true` |
+| 서울 반지하 주택 및 시간당 100mm 침수 취약 가구 | 반지하 `202,741가구`, 100mm/hr 침수 예측 `15,102가구` | 2021-2023 | 서울연구원 반지하 침수 취약성 연구 | `true` |
 
 ### 2. [모형 추정 / Model Estimate] 거시경제 칼만 이득 보정 (24주, 동일 초기 드리프트 출발)
 
@@ -44,64 +49,124 @@ node scripts/bench-background-sim.mjs --weeks 24 --minds 120 --seed 2026 --json
 | 24주 평균 실업률 MAE | `1.926 pp` | `1.270 pp` | `-34.06%` |
 | 24주차 최종 실업률 (절대오차) | `4.34%` (`0.842 pp`) | `3.37%` (`0.126 pp`) | `-85.04%` |
 
-### 3. [모형 추정 / Model Estimate] Simile 시민 패널 다양성 및 Son et al. (2025) 5개 층위 접촉 보정 (120명, 24주)
+### 3. [모형 추정 / Model Estimate] Simile 시민 패널 다양성, PIANO 인지 제어 및 Son et al. (2025) 5개 층위 접촉 보정 (120명, 24주)
 
-두 실험군 모두 동일한 초기 의견 분산 압축(`0.55x`), 삶의 만족도 및 외로움, 스트레스 편향, 과도한 일일 접촉 배율(`contactScale=1.38`)에서 시작했습니다.
+두 실험군 모두 동일한 초기 의견 분산 압축(`0.55x`), 삶의 만족도 및 외로움, 스트레스 편향, 과도한 일일 접촉 배율(`contactScale=1.38`)에서 시작했습니다. Round 11 Wave 1의 주제별 분산 하한 복원(`opinionTopicFloor=0.18`)과 동기 PIANO 인지 제어기(`stepCitizenCognitionSync`)가 적용되었습니다.
 
 | 지표 (`estimated: true`) | Arm A: 무보정 (`cycles=0`) | Arm B: 보정 적용 (`cycles=12`) | 변화 및 오차 감소 |
 | --- | --- | --- | --- |
-| 패널 분산 비율 (`sdRatioVsRef`) | `0.2389` | `0.8370` | `+0.5981` |
-| 평균 의견 표준편차 (`meanOpinionSd`) | `0.1004` | `0.4036` | `+0.3032` |
-| 최소 주제 표준편차 (`minOpinionSd`) | `0.0186` | `0.1321` | `+0.1135` |
-| 리커트 엔트로피 (`likertEntropyMean`) | `1.3241` | `1.6899` | `+0.3658` |
-| 재검사 일관성 (`testRetestConsistency`) | `0.6208` | `0.6542` | `+0.0334` |
+| 패널 분산 비율 (`sdRatioVsRef`) | `0.2389` | `0.8548` | `+0.6159` |
+| 평균 의견 표준편차 (`meanOpinionSd`) | `0.1004` | `0.4251` | `+0.3247` |
+| 최소 주제 표준편차 (`minOpinionSd`) | `0.0186` | `0.2789` | `+0.2603` |
+| 분산 붕괴 위험 (`modeCollapseRisk`) | `high` | `medium` | `high` 해소 |
+| 리커트 엔트로피 (`likertEntropyMean`) | `1.3241` | `1.7110` | `+0.3869` |
+| 재검사 일관성 (`testRetestConsistency`) | `0.6208` | `0.6656` | `+0.0448` |
 | 삶의 만족도 가중 평균 (오차 vs `6.4`) | `5.737` (`0.663`) | `6.340` (`0.060`) | 오차 `-90.95%` |
 | 외로움 비율 (오차 vs `0.211`) | `0.1400` (`0.0710`) | `0.2000` (`0.0110`) | 오차 `-84.51%` |
 | 스트레스 비율 (오차 vs `0.259`) | `0.4150` (`0.1560`) | `0.2594` (`0.0004`) | 오차 `-99.74%` |
-| 일일 접촉 수 (오차 vs `4.81명/일`) | `7.340` (`2.530`) | `4.812` (`0.002`) | 오차 `-99.92%` |
-| 5개 층위 비중 TVD (vs 보정 기준선) | `0.1362` | `0.0108` | `-0.1254` |
+| 일일 접촉 수 (오차 vs `4.81명/일`) | `7.340` (`2.530`) | `4.813` (`0.003`) | 오차 `-99.88%` |
+| 5개 층위 비중 TVD (vs 보정 기준선) | `0.1362` | `0.0113` | `-0.1249` |
 
-보정 후 Arm B의 5개 층위 일일 접촉 추정치는 가정 `1.704`, 직장 `1.461`, 학교 `0.742`, 지역사회 `1.102`, 교통 `0.153`으로, 기준 분할(`[1.72, 1.50, 0.71, 1.08, 0.15]`)과의 TVD가 `0.0108`까지 줄었습니다. 참고로 `sdRatioVsRef`는 `0.8370`까지 회복되었으나, 초기 분산이 가장 좁은 단일 주제의 `minOpinionSd`가 `0.1321`로 경계치(`0.18`) 아래에 남아 `modeCollapseRisk` 진단은 정직하게 `high`를 유지했습니다.
+보정 후 Arm B의 5개 층위 일일 접촉 추정치는 가정 `1.703`, 직장 `1.460`, 학교 `0.742`, 지역사회 `1.105`, 교통 `0.153` (`TVD = 0.0113`)입니다. 기존 Round 10에서 단일 주제의 `minOpinionSd`가 `0.1321`로 `0.18` 미만이라 `modeCollapseRisk`가 `high`로 남았던 한계가, Wave 1의 평균 보존 2단계 주제별 분산 복원(`restoreTopicDispersion`)을 통해 `minOpinionSd = 0.2789`, `modeCollapseRisk = medium`으로 해소되었습니다.
 
-### 4. [모형 추정 / Model Estimate] 228개 시군구 소멸위험 및 지역 균형 정책 반사실 실험 (24주, `exp-w0-24w-209b4f6e8d79`)
+PIANO 인지 제어기 요약 (`Arm B`, 120명, 24주, 중반 폭염 브리핑 포함):
 
-`experiment-runner.mjs`가 라이브 상태를 건드리지 않고 동일 난수 스트림으로 복제한 쌍둥이 엔진에서, 기본 정책(Control) 대비 지역 균형 정책(Treatment: `nation.balance=0.85`, `nation.local=0.06`, `soc=0.08`, `health=0.08`, `industry=0.14`, `seoul.housing=1`, `seoul.wfh=0.25`)의 24주 인과 효과(ATE)를 측정했습니다.
+- 역할 분포 (`roleCounts` / `roleShares`): `neighbor_helper` `39명` (`0.325`), `senior_care_ally` `32명` (`0.2667`), `merchant_advocate` `25명` (`0.2083`), `quiet_observer` `10명` (`0.0833`), `youth_planner` `9명` (`0.075`), `commuter_voice` `5명` (`0.0417`)
+- 동적 일정 재계획 (`replanCount`): `120회` (`replanRate = 1.0`), 5개 층위 시민 규범 전파 (`normSpreadCount`): `13,671회`
+- 시민 규범 평균 (`civicNorms`): 상호부조 `mutualAid = 0.7408`, 어르신 돌봄 `seniorCare = 0.5817`, 시민 참여 종합 `civicEngagement = 0.5768`
+
+### 4. [모형 추정 / Model Estimate] 228개 시군구 소멸위험, 서울 7대 사회문제 반사실 실험 및 파레토 정책 자문
+
+#### 4.1 228개 시군구 인구 및 서울 7대 사회문제 반사실 실험 (24주, `exp-w0-24w-209b4f6e8d79`)
+
+`experiment-runner.mjs`가 라이브 상태를 변경하지 않고(`liveMutated: false`, `calibrationMode: "off"`) 동일 난수 스트림으로 복제한 쌍둥이 엔진에서 기본 정책(Control) 대비 지역 균형 정책(Treatment: `nation.balance=0.85`, `nation.local=0.06`, `soc=0.08`, `health=0.08`, `welfare=0.34`, `industry=0.14`, `seoul.housing=1`, `seoul.wfh=0.25`)의 24주 인과 효과(ATE)를 측정했습니다.
 
 | 지표 (`estimated: true`) | Control (기본 정책) | Treatment (지역 균형 정책) | 인과 효과 (ATE = Treatment - Control) |
 | --- | --- | --- | --- |
 | 전국 합계출산율 (`nationalTfr`) | `0.744` | `0.792` | `+0.048` |
 | 서울 합계출산율 (`seoulTfr`) | `0.574` | `0.601` | `+0.027` |
-| 65세 이상 비중 (2024 코호트 기준) | `20.31%` | `20.23%` | `-0.08 pp` |
-| 65세 이상 비중 (2026-11 시군구 기준) | `22.68%` | `22.59%` | `-0.09 pp` |
+| 65세 이상 비중 (2024 코호트 / 2026-11 시군구) | `20.31%` / `22.68%` | `20.23%` / `22.59%` | `-0.08 pp` / `-0.09 pp` |
 | 청년 정착 지수 (`youthRetentionIndex`) | `0.9968` | `1.2427` | `+0.2459` |
-| 소멸위험 시군구 수 (`< 0.5`, 228곳 중) | `154곳` | `152곳` | `-2곳` |
-| 소멸고위험 시군구 수 (`< 0.2`, 228곳 중) | `73곳` | `71곳` | `-2곳` |
+| 소멸위험 / 고위험 시군구 수 (228곳 중) | `154곳` / `73곳` | `152곳` / `71곳` | `-2곳` / `-2곳` |
 | 비수도권 평균 소멸위험지수 (`nonCapitalMeanRiskIndex`) | `0.2939` | `0.3072` | `+0.0133` |
-| 전국 행정 만족도 변화 (`nationSatDelta`) | 기준 | 상승 | `+4.5점` |
+| 전국 / 서울 행정 만족도 변화 | 기준 | 상승 | `+4.5점` / `+1.5점` |
+| 서울 7대 사회문제 종합 취약지수 (`vulnerabilityIndex`) | `43.57` | `39.08` | `-4.49` |
+| 119 심정지 생존율 (`emsSurvivalPct`) / 도착 시간 (`emsArrivalMin`) | `9.50%` / `5.10분` | `9.59%` / `5.05분` | `+0.09 pp` / `-0.05분` |
+| 독거노인 사회조사 환산 고립률 (`isoSurveyEqRate`) | `0.4070` (`165,982명`) | `0.4149` (`169,219명`) | `+0.0079` (`+3,237명`) |
+| 소아과 미커버 아동 (`kidsUncovered`) / 보육 부족 아동 (`careShortChildren`) | `251,912명` / `36,032명` | `243,590명` / `34,933명` | `-8,322명` / `-1,099명` |
+| 평균 편도 통근 시간 (`commuteMeanMin`) / 60분 초과 비중 | `34.60분` / `9.40%` | `27.58분` / `5.86%` | `-7.02분` / `-3.54 pp` |
+| 반지하 야간 침수 취약 가구 (`floodWeakFar`) | `25,043가구` | `20,074가구` | `-4,969가구` |
+
+#### 4.2 파레토 반사실 정책 자문 (`policy-advisor.mjs`, `objective=balanced`, 12주, `liveMutated=false`)
+
+5개 한국형 정책 패키지를 동일 CRN 난수 스트림으로 비교 평가한 결과 `4개` 패키지가 7차원 비지배 파레토 프런티어에 위치했습니다 (`durationMs = 1,474.53 ms`, 라이브 상태 무변경).
+
+| 파레토 패키지 (`estimated: true`) | 균형 점수 | CPI YoY (변화) | 실업률 변화 | 순재정비용 (조원/년) | 전국/서울 TFR 변화 | 사회취약지수 변화 | 행정만족 변화 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `balanced_region` (지역균형과 청년정착) | `0.6996` | `2.58%` (`0.00 pp`) | `0.00 pp` | `0.00` | `+0.021` / `-0.001` | `-2.66` | `+2.75` |
+| `commute_and_housing` (출퇴근 혁신과 도심 주거) | `0.6014` | `2.58%` (`0.00 pp`) | `0.00 pp` | `+3.75` | `+0.017` / `+0.021` | `-4.27` | `+1.80` |
+| `care_and_resilience` (돌봄, 안전과 고립 해소) | `0.5605` | `2.49%` (`-0.09 pp`) | `+0.35 pp` | `-13.83` | `+0.009` / `+0.012` | `-7.66` | `+1.60` |
+| `fiscal_stability` (재정 건전성과 물가 안정) | `0.2973` | `2.53%` (`-0.05 pp`) | `+0.21 pp` | `-21.64` | `-0.001` / `-0.001` | `-1.50` | `-0.10` |
 
 ### 5. [실측 실행 성능 / Runtime Performance] 틱 지연 시간과 메모리 사용량
 
-단일 Node.js 프로세스에서 24주 x 2개 거시 실험군, 120명 x 2개 시민 심리 실험군, 24주 쌍둥이 반사실 실험을 모두 순차 실행한 실측 성능입니다.
+단일 Node.js 22 프로세스에서 24주 x 2개 거시 실험군, 120명 x 2개 시민 심리 및 PIANO 인지 실험군, 24주 반사실 실험, 12주 파레토 5패키지 정책 탐색을 순차 실행한 실측 성능입니다.
 
-- 거시 1주 틱 지연: `p50 = 9.105 ms`, `p95 = 21.208 ms`, `max = 45.698 ms`, `mean = 11.176 ms`
-- 사회 라운드 틱 지연 (120명): `p50 = 4.290 ms`, `p95 = 11.483 ms`, `max = 17.349 ms`, `mean = 5.421 ms`
-- 전체 벤치마크 소요 시간: `1,601.13 ms` (약 1.6초)
-- Node.js 메모리 사용량: `heapUsed = 32.76 MB`, `heapTotal = 57.78 MB`, `rss = 104.82 MB`
-- 브라우저 클라이언트 번들 증가량: `0 B` (`src/`, `index.html`, `public/economy/` 무변경)
+- 거시 1주 틱 지연: `p50 = 8.937 ms`, `p95 = 19.436 ms`, `max = 50.524 ms`, `mean = 11.603 ms`
+- 사회 라운드 틱 지연 (120명): `p50 = 6.062 ms`, `p95 = 12.000 ms`, `max = 19.181 ms`, `mean = 6.984 ms`
+- 파레토 정책 자문 (5개 패키지 x 12주): `1,474.53 ms`
+- `bench:bg-sim` 전체 소요 시간: `3,981.06 ms` (`heapUsed = 60.99 MB`, `heapTotal = 80.06 MB`, `rss = 137.10 MB`)
+- `bench:ablation` 전체 소요 시간 (6개 실험군 x 3시드 + 4주 롤링 표본 외 검증): `17,008.55 ms` (`heapUsed = 65.81 MB`, `heapTotal = 111.06 MB`, `rss = 179.96 MB`)
+- 브라우저 클라이언트 번들 증가량: `0 B` (`src/`, `index.html`, `public/economy/`, `public/social/social-model.js` 무변경)
+
+### 6. [모형 추정 / Model Estimate] EASE (Sarangi et al. 2026) 및 Li & Tao (2026) 3시드 메커니즘 제거 행렬
+
+- EASE 매니페스트 스키마: `koop-ease-ablation-manifest/1`, 버전 `1.0.0`, 정규 설정 해시 `configHash = 6300564a2f49dd9e`
+- 시드: `[2026, 2027, 2028]` (3시드), 기간 `24주`, 시민 `120명`, 충격 일정: 6주차 폭염(`durationDays=10`) 및 14주차 대중교통 파업(`durationDays=10`)
+- Li & Tao (2026) 음성 대조군(Negative Control) 통과: **`5 / 5` 통과 (`allNegativeControlsPassed = true`)**
+
+| 실험군 (`estimated: true`, 3시드 평균 +/- SD) | CPI MAE (pp) | 실업률 MAE (pp) | 최소 의견 SD (`minOpinionSd`) | 분산붕괴 고위험률 | 접촉 오차 (`contactsAbsErr`) | 접촉 TVD | 뉴스 전파 | 규범 전파 | PIANO 재계획 | L1 / L2 회고 | 서울 취약지수 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `full_stack` (전체 활성화) | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.2552 +/- 0.0649` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `515.33 +/- 6.55` | `825.33` / `530.67` | `41.47 +/- 0.22` |
+| `no_kalman` (칼만 동화 제거) | `3.1757 +/- 0.1102` | `2.6353 +/- 0.5752` | `0.2797 +/- 0.0533` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `665.33 +/- 55.60` | `13543.33 +/- 154.59` | `513.00 +/- 7.79` | `818.33` / `526.00` | `41.55 +/- 0.21` |
+| `no_variance_floor` (분산 하한 제거) | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.0176 +/- 0.0015` | `1.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `515.33 +/- 6.55` | `825.33` / `530.67` | `41.40 +/- 0.19` |
+| `no_contact_calib` (접촉 보정 제거) | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.2552 +/- 0.0649` | `0.0000` | `2.3547 +/- 0.0785` | `0.1407 +/- 0.0115` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `515.33 +/- 6.55` | `825.33` / `530.67` | `41.47 +/- 0.22` |
+| `no_dialogue_or_norms` (대화, 규범 제거) | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.3239 +/- 0.0148` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `0.00` | `0.00` | `480.00 +/- 0.00` | `720.00` / `460.00` | `41.96 +/- 0.14` |
+| `no_reflection_tree` (L1/L2 회고 제거) | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.2552 +/- 0.0649` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `240.00 +/- 0.00` | `0.00` / `0.00` | `41.47 +/- 0.22` |
+
+음성 대조군 요약:
+- `kalman_reduces_macro_mae`: 통과 (`CPI MAE 3.1757 -> 1.7557 pp`, `Unemp MAE 2.6353 -> 1.7163 pp`)
+- `variance_floor_prevents_mode_collapse`: 통과 (`minOpinionSd 0.0176 -> 0.2552`, 고위험률 `1.0 -> 0.0`)
+- `contact_calib_converges_son2025`: 통과 (`contactsAbsErr 2.3547 -> 0.0053`, `TVD 0.1407 -> 0.0086`)
+- `dialogue_and_norms_drive_spread`: 통과 (대화, 규범 제거 시 뉴스 전파 `0`, 의견 갱신 `0`, 규범 전파 `0`, 반대로 `full_stack`은 각각 `675.67`, `9,149.67`, `13,543.33` 및 취약지수 `-0.49` 개선)
+- `reflection_tree_produces_l1_l2`: 통과 (회고 제거 시 `L1=0`, `L2=0`, 충격 기반 재계획만 `240회` 발생; `full_stack`은 `L1=825.33`, `L2=530.67`과 회고 기반 추가 재계획 `+275.33회` 발생)
+
+### 7. [모형 추정 / Model Estimate] 누수 없는 4주 롤링 표본 외(Walk-Forward Out-of-Sample) 보정 숙련도
+
+시드 `[2026, 2027, 2028]` 각각에서 4, 8, 12, 16, 20주차(시드당 5개 출발점 x 4주 = 20점, 총 60개 표본 외 지점)에 체크포인트로부터 쌍둥이 예측 엔진을 복제한 직후 양쪽 모두 칼만 보정을 강제 비활성화(`forecastTwinCalibrationCycles = 0`, `zeroLeakageVerified = true`)해 표본 외 1~4주 기준치 추적 오차와 숙련도(`skill = 1 - Err_cal / Err_uncal`)를 측정했습니다. 이는 합성 드리프트 조건에서의 모형 기준치 추적 숙련도 진단이며, 실제 거시경제 예측이 아닙니다.
+
+| 지평 (`estimated: true`, 3시드 평균 +/- SD) | CPI 무보정 MAE / RMSE (pp) | CPI 칼만 MAE / RMSE (pp) | CPI MAE / RMSE 숙련도 | 실업률 무보정 MAE / RMSE (pp) | 실업률 칼만 MAE / RMSE (pp) | 실업률 MAE / RMSE 숙련도 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `h = 1주` | `3.2170` / `3.2181` | `1.5804` / `1.6748` | `0.5088` / `0.4794` | `2.8058` / `2.8738` | `1.8610` / `1.9699` | `0.3403` / `0.3109` |
+| `h = 2주` | `3.2166` / `3.2179` | `1.5862` / `1.6772` | `0.5069` / `0.4787` | `2.8550` / `2.9203` | `1.8169` / `1.9466` | `0.3675` / `0.3282` |
+| `h = 3주` | `3.2186` / `3.2199` | `1.5915` / `1.6807` | `0.5056` / `0.4779` | `2.8927` / `2.9547` | `1.7855` / `1.9334` | `0.3878` / `0.3401` |
+| `h = 4주` | `3.2217` / `3.2232` | `1.5955` / `1.6831` | `0.5049` / `0.4777` | `2.9018` / `2.9668` | `1.7692` / `1.9303` | `0.3961` / `0.3435` |
+| **통합 (`Pooled`, 60지점)** | **`3.2185 +/- 0.1248`** / **`3.2198 +/- 0.1250`** | **`1.5884 +/- 0.0699`** / **`1.6790 +/- 0.0545`** | **`0.5066 +/- 0.0028`** / **`0.4784 +/- 0.0036`** | **`2.8638 +/- 0.7176`** / **`2.9296 +/- 0.7106`** | **`1.8082 +/- 0.5136`** / **`1.9454 +/- 0.4192`** | **`0.3730 +/- 0.0235`** / **`0.3308 +/- 0.0319`** |
 
 ---
 
 ## English Summary and Benchmark Results
 
-This report documents a reproducible 24-week benchmark of the KO-OP server-side background simulation stack (`macro-service.mjs`, `mind-service.mjs`, `demography-live.mjs`, and `experiment-runner.mjs`) with zero browser client overhead (`0 B` diff in `src/`, `index.html`, and `public/economy/`).
+This report documents reproducible 24-week calibration, PIANO cognitive control, live 7-domain Seoul social-problems counterfactual, Pareto policy advisor, EASE 3-seed mechanism ablation, and zero-leakage rolling 4-week walk-forward calibration skill benchmarks for the KO-OP server-side background simulation stack (`macro-service.mjs`, `mind-service.mjs`, `cognitive-controller.mjs`, `demography-live.mjs`, `social-problems-live.mjs`, `experiment-runner.mjs`, and `policy-advisor.mjs`) with zero browser client overhead (`0 B` diff in `src/`, `index.html`, `public/economy/`, and `public/social/social-model.js`).
 
-Reproduction command:
+Reproduction commands:
 
 ```bash
 node scripts/bench-background-sim.mjs --weeks 24 --minds 120 --seed 2026 --json
+node scripts/bench-ablation-ease.mjs --seeds 2026,2027,2028 --weeks 24 --minds 120 --horizon 4 --json
 ```
 
-Honest disclosure: Only entries explicitly marked `measured: true` below are published Korean public statistics or survey measurements. Every simulation trajectory, error reduction, and policy counterfactual ATE is a **model estimate (`estimated: true`)** evaluated on a controlled drifted test scenario, never a real-time census or official forecast.
+Honest disclosure: Only entries explicitly marked `[Measured]` (`measured: true`) below are published Korean public statistics or survey measurements. Every simulation trajectory, ablation matrix entry, counterfactual ATE, Pareto policy trade-off, and walk-forward skill score is a **model estimate (`estimated: true`)** evaluated on a controlled synthetic drifted scenario, never a real-time census or real-world macroeconomic forecast.
 
 ### 1. [Measured] Korean Public Statistics and Survey Reference Anchors
 
@@ -119,6 +184,10 @@ Honest disclosure: Only entries explicitly marked `measured: true` below are pub
 | Seoul Total Fertility Rate (TFR) | `0.58` | 2024 final | Statistics Korea 2024 Birth Statistics (`demography-targets.json`) | `true` |
 | Age 65+ Share (2024 Cohort Anchor) | `20.03%` | 2024-12 | MOIS Resident Registration (`korea-targets.json`) | `true` |
 | 228-Sigungu Extinction-Risk Baseline | pop `50,642,137`, age 65+ `22.37%`, at-risk `152`, high-risk `70` | 2026-11 | MOIS and KEIS (`public/data/social/korea-social.json`) | `true` |
+| Seoul OHCA Survival & Bystander CPR | survival `9.5%`, bystander CPR `33.8%`, `4,174` cases/yr, `120` stations | 2022-2025 | KDCA, NFA, Seoul Safety Office (`OA-21072`) | `true` |
+| Social Isolation (Age 60+ / Seoul 65+ Solo Seniors) | age 60+ `40.7%`, adult `33.5%`, registered solo seniors `537,710` | 2023-2025 | Statistics Korea Social Survey 2023, Seoul `DT_201004_F030013` | `true` |
+| Seoul One-Way Commute Time | mean `32.66 min`, under 30 min `42.2%`, over 60 min `13.8%` | 2025 | Seoul Survey 2025 (`DT_201011_I050008`) | `true` |
+| Seoul Semi-Basement Households & 100mm/hr Flood | semi-basement `202,741`, 100mm/hr projected `15,102` | 2021-2023 | Seoul Institute semi-basement flood vulnerability study | `true` |
 
 ### 2. [Model Estimate] Macro Kalman-Gain Assimilation (24 Weeks, Identical Drifted Start)
 
@@ -131,47 +200,105 @@ Both arms start from an identical synthetic drift (`pie +3.2pp`, `agg -0.055`, p
 | 24-Week Mean Unemployment MAE | `1.926 pp` | `1.270 pp` | `-34.06%` |
 | Week 24 Final Unemployment (Abs Err) | `4.34%` (`0.842 pp`) | `3.37%` (`0.126 pp`) | `-85.04%` |
 
-### 3. [Model Estimate] Simile Panel Diversity and Son et al. (2025) 5-Layer Contact Calibration (120 Minds, 24 Weeks)
+### 3. [Model Estimate] Simile Panel Diversity, PIANO Cognition, and Son et al. (2025) 5-Layer Contact Calibration (120 Minds, 24 Weeks)
 
-Both arms begin from identical compressed opinions (`0.55x`), psyche bias offsets, and drifted contact scale (`contactScale = 1.38`).
+Both arms begin from identical compressed opinions (`0.55x`), psyche bias offsets, and drifted contact scale (`contactScale = 1.38`), now running with Round 11 Wave 1 per-topic adaptive variance-floor restoration (`opinionTopicFloor = 0.18`) and synchronous PIANO cognitive control (`stepCitizenCognitionSync`).
 
 | Metric (`estimated: true`) | Arm A: Uncalibrated (`cycles=0`) | Arm B: Calibrated (`cycles=12`) | Shift / Error Reduction |
 | --- | --- | --- | --- |
-| Panel Dispersion Ratio (`sdRatioVsRef`) | `0.2389` | `0.8370` | `+0.5981` |
-| Mean Opinion SD (`meanOpinionSd`) | `0.1004` | `0.4036` | `+0.3032` |
-| Min Topic Opinion SD (`minOpinionSd`) | `0.0186` | `0.1321` | `+0.1135` |
-| Likert Entropy (`likertEntropyMean`) | `1.3241` | `1.6899` | `+0.3658` |
-| Test-Retest Consistency | `0.6208` | `0.6542` | `+0.0334` |
+| Panel Dispersion Ratio (`sdRatioVsRef`) | `0.2389` | `0.8548` | `+0.6159` |
+| Mean Opinion SD (`meanOpinionSd`) | `0.1004` | `0.4251` | `+0.3247` |
+| Min Topic Opinion SD (`minOpinionSd`) | `0.0186` | `0.2789` | `+0.2603` |
+| Mode Collapse Risk (`modeCollapseRisk`) | `high` | `medium` | resolved from `high` |
+| Likert Entropy (`likertEntropyMean`) | `1.3241` | `1.7110` | `+0.3869` |
+| Test-Retest Consistency | `0.6208` | `0.6656` | `+0.0448` |
 | Weighted Life Satisfaction (Err vs `6.4`) | `5.737` (`0.663`) | `6.340` (`0.060`) | `-90.95%` |
 | Loneliness Rate (Err vs `0.211`) | `0.1400` (`0.0710`) | `0.2000` (`0.0110`) | `-84.51%` |
 | Stress Rate (Err vs `0.259`) | `0.4150` (`0.1560`) | `0.2594` (`0.0004`) | `-99.74%` |
-| Daily Contacts / Person (Err vs `4.81`) | `7.340` (`2.530`) | `4.812` (`0.002`) | `-99.92%` |
-| 5-Layer Share TVD (vs Baseline) | `0.1362` | `0.0108` | `-0.1254` |
+| Daily Contacts / Person (Err vs `4.81`) | `7.340` (`2.530`) | `4.813` (`0.003`) | `-99.88%` |
+| 5-Layer Share TVD (vs Baseline) | `0.1362` | `0.0113` | `-0.1249` |
 
-After calibration, Arm B's estimated 5-layer daily contact profile is `household 1.704`, `work 1.461`, `school 0.742`, `community 1.102`, `transit 0.153` (`TVD = 0.0108`). While overall `sdRatioVsRef` recovered strongly to `0.8370`, the narrowest individual topic's `minOpinionSd` (`0.1321`) remained below the strict `0.18` floor after 12 capped `1.15x` restoration steps, so `modeCollapseRisk` honestly remained flagged as `high`.
+After calibration, Arm B's estimated 5-layer daily contact profile is `household 1.703`, `work 1.460`, `school 0.742`, `community 1.105`, `transit 0.153` (`TVD = 0.0113`). Per-topic mean-preserving dispersion recovery (`restoreTopicDispersion`) lifted `minOpinionSd` from `0.1321` in Round 10 to `0.2789` (`>= 0.18` floor), resolving `modeCollapseRisk` from `high` to `medium` while preserving `testRetestConsistency` (`0.6656`).
 
-### 4. [Model Estimate] Live 228-Sigungu Demography and Balanced Regional Policy Counterfactual (24 Weeks, `exp-w0-24w-209b4f6e8d79`)
+PIANO Cognitive Controller summary (`Arm B`, 120 minds, 24 weeks including mid-run heatwave brief):
+- Role distribution (`roleCounts` / `roleShares`): `neighbor_helper` `39` (`0.325`), `senior_care_ally` `32` (`0.2667`), `merchant_advocate` `25` (`0.2083`), `quiet_observer` `10` (`0.0833`), `youth_planner` `9` (`0.075`), `commuter_voice` `5` (`0.0417`)
+- Dynamic re-planning (`replanCount`): `120` (`replanRate = 1.0`), 5-layer civic norm spreads (`normSpreadCount`): `13,671`
+- Mean civic norms (`civicNorms`): `mutualAid = 0.7408`, `seniorCare = 0.5817`, `civicEngagement = 0.5768`
 
-Forking matched deterministic twins via `experiment-runner.mjs` (`liveMutated: false`, `calibrationMode: "off"`) compares default policy (Control) against a balanced regional policy package (Treatment: `nation.balance = 0.85`, `nation.local = 0.06`, `soc = 0.08`, `health = 0.08`, `industry = 0.14`, `seoul.housing = 1`, `seoul.wfh = 0.25`).
+### 4. [Model Estimate] Live 228-Sigungu Demography, 7-Domain Seoul Social Problems Counterfactual, and Pareto Policy Advisor
+
+#### 4.1 228-Sigungu Demography & 7-Domain Social Problems Counterfactual (24 Weeks, `exp-w0-24w-209b4f6e8d79`)
+
+Forking matched deterministic twins via `experiment-runner.mjs` (`liveMutated: false`, `calibrationMode: "off"`) compares default policy (Control) against the balanced regional policy package (Treatment: `nation.balance = 0.85`, `nation.local = 0.06`, `soc = 0.08`, `health = 0.08`, `welfare = 0.34`, `industry = 0.14`, `seoul.housing = 1`, `seoul.wfh = 0.25`).
 
 | Metric (`estimated: true`) | Control (Default Policy) | Treatment (Balanced Regional Policy) | Causal ATE (Treatment - Control) |
 | --- | --- | --- | --- |
 | National TFR (`nationalTfr`) | `0.744` | `0.792` | `+0.048` |
 | Seoul TFR (`seoulTfr`) | `0.574` | `0.601` | `+0.027` |
-| Age 65+ Share (2024-12 Cohort Anchor) | `20.31%` | `20.23%` | `-0.08 pp` |
-| Age 65+ Share (2026-11 Sigungu Anchor) | `22.68%` | `22.59%` | `-0.09 pp` |
+| Age 65+ Share (2024 Cohort / 2026-11 Sigungu) | `20.31%` / `22.68%` | `20.23%` / `22.59%` | `-0.08 pp` / `-0.09 pp` |
 | Youth Retention Index | `0.9968` | `1.2427` | `+0.2459` |
-| At-Risk Sigungu (`< 0.5`, out of 228) | `154` | `152` | `-2` |
-| High-Risk Sigungu (`< 0.2`, out of 228) | `73` | `71` | `-2` |
+| At-Risk / High-Risk Sigungu (out of 228) | `154` / `73` | `152` / `71` | `-2` / `-2` |
 | Non-Capital Mean KEIS Risk Index | `0.2939` | `0.3072` | `+0.0133` |
-| National Governance Satisfaction ATE | baseline | higher | `+4.5` |
+| National / Seoul Governance Satisfaction ATE | baseline | higher | `+4.5` / `+1.5` |
+| Seoul 7-Domain Social Vulnerability Index | `43.57` | `39.08` | `-4.49` |
+| 119 OHCA Survival (`emsSurvivalPct`) / Arrival Min | `9.50%` / `5.10 min` | `9.59%` / `5.05 min` | `+0.09 pp` / `-0.05 min` |
+| Solo-Senior Survey-Equivalent Isolation Rate | `0.4070` (`165,982`) | `0.4149` (`169,219`) | `+0.0079` (`+3,237`) |
+| Uncovered Kids (`kidsUncovered`) / Daycare Shortfall | `251,912` / `36,032` | `243,590` / `34,933` | `-8,322` / `-1,099` |
+| Mean Commute (`commuteMeanMin`) / Over-60m Share | `34.60 min` / `9.40%` | `27.58 min` / `5.86%` | `-7.02 min` / `-3.54 pp` |
+| Semi-Basement Flood Vulnerable (`floodWeakFar`) | `25,043` | `20,074` | `-4,969` |
+
+#### 4.2 Pareto Counterfactual Policy Advisor (`policy-advisor.mjs`, `objective=balanced`, 12 Weeks, `liveMutated=false`)
+
+Evaluating 5 curated Korean policy packages under matched CRN seeds placed `4` packages on the 7-objective non-dominated Pareto frontier (`durationMs = 1,474.53 ms`, zero live engine mutation):
+
+| Pareto Package (`estimated: true`) | Objective Score | CPI YoY (Delta) | Unemp Delta | Net Fiscal Cost (T KRW/yr) | Nat / Seoul TFR Delta | Social Vulnerability Delta | Gov Sat Delta |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `balanced_region` | `0.6996` | `2.58%` (`0.00 pp`) | `0.00 pp` | `0.00` | `+0.021` / `-0.001` | `-2.66` | `+2.75` |
+| `commute_and_housing` | `0.6014` | `2.58%` (`0.00 pp`) | `0.00 pp` | `+3.75` | `+0.017` / `+0.021` | `-4.27` | `+1.80` |
+| `care_and_resilience` | `0.5605` | `2.49%` (`-0.09 pp`) | `+0.35 pp` | `-13.83` | `+0.009` / `+0.012` | `-7.66` | `+1.60` |
+| `fiscal_stability` | `0.2973` | `2.53%` (`-0.05 pp`) | `+0.21 pp` | `-21.64` | `-0.001` / `-0.001` | `-1.50` | `-0.10` |
 
 ### 5. Measured Runtime Latency and Memory Footprint
 
-Observed in a single Node.js 22 process executing all three arms sequentially (48 macro weeks + 48 social rounds across 120 minds + 24-week twin counterfactual):
+Observed in a single Node.js 22 process executing all arms sequentially:
 
-- Macro weekly tick latency: `p50 = 9.105 ms`, `p95 = 21.208 ms`, `max = 45.698 ms`, `mean = 11.176 ms`
-- Social round tick latency (120 minds): `p50 = 4.290 ms`, `p95 = 11.483 ms`, `max = 17.349 ms`, `mean = 5.421 ms`
-- Total benchmark wall time: `1,601.13 ms`
-- Node.js memory footprint: `heapUsed = 32.76 MB`, `heapTotal = 57.78 MB`, `rss = 104.82 MB`
-- Browser client bundle impact: `0 B` (`src/`, `index.html`, and `public/economy/` untouched)
+- Macro weekly tick latency: `p50 = 8.937 ms`, `p95 = 19.436 ms`, `max = 50.524 ms`, `mean = 11.603 ms`
+- Social round tick latency (120 minds): `p50 = 6.062 ms`, `p95 = 12.000 ms`, `max = 19.181 ms`, `mean = 6.984 ms`
+- Pareto policy advisor (5 packages x 12 weeks): `1,474.53 ms`
+- `bench:bg-sim` total wall time: `3,981.06 ms` (`heapUsed = 60.99 MB`, `heapTotal = 80.06 MB`, `rss = 137.10 MB`)
+- `bench:ablation` total wall time (6 arms x 3 seeds + 4-week rolling walk-forward): `17,008.55 ms` (`heapUsed = 65.81 MB`, `heapTotal = 111.06 MB`, `rss = 179.96 MB`)
+- Browser client bundle impact: `0 B` (`src/`, `index.html`, `public/economy/`, and `public/social/social-model.js` untouched)
+
+### 6. [Model Estimate] EASE (Sarangi et al. 2026) and Li & Tao (2026) 3-Seed Mechanism Ablation Matrix
+
+- EASE manifest schema: `koop-ease-ablation-manifest/1`, version `1.0.0`, canonical `configHash = 6300564a2f49dd9e`
+- Seeds: `[2026, 2027, 2028]` (3 seeds), `24` weeks, `120` minds, deterministic shock schedule: week 6 `heatwave` (`durationDays = 10`) and week 14 `transit_strike` (`durationDays = 10`)
+- Li & Tao (2026) negative controls: **`5 / 5` passed (`allNegativeControlsPassed = true`)**
+
+| Arm (`estimated: true`, 3-Seed Mean +/- SD) | CPI MAE (pp) | Unemp MAE (pp) | Min Opinion SD | High Collapse Rate | Contact Abs Err | Contact TVD | News Spreads | Norm Spreads | PIANO Replans | L1 / L2 Reflections | Social Vuln Idx |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `full_stack` | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.2552 +/- 0.0649` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `515.33 +/- 6.55` | `825.33` / `530.67` | `41.47 +/- 0.22` |
+| `no_kalman` | `3.1757 +/- 0.1102` | `2.6353 +/- 0.5752` | `0.2797 +/- 0.0533` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `665.33 +/- 55.60` | `13543.33 +/- 154.59` | `513.00 +/- 7.79` | `818.33` / `526.00` | `41.55 +/- 0.21` |
+| `no_variance_floor` | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.0176 +/- 0.0015` | `1.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `515.33 +/- 6.55` | `825.33` / `530.67` | `41.40 +/- 0.19` |
+| `no_contact_calib` | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.2552 +/- 0.0649` | `0.0000` | `2.3547 +/- 0.0785` | `0.1407 +/- 0.0115` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `515.33 +/- 6.55` | `825.33` / `530.67` | `41.47 +/- 0.22` |
+| `no_dialogue_or_norms` | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.3239 +/- 0.0148` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `0.00` | `0.00` | `480.00 +/- 0.00` | `720.00` / `460.00` | `41.96 +/- 0.14` |
+| `no_reflection_tree` | `1.7557 +/- 0.0596` | `1.7163 +/- 0.3411` | `0.2552 +/- 0.0649` | `0.0000` | `0.0053 +/- 0.0019` | `0.0086 +/- 0.0012` | `675.67 +/- 55.53` | `13543.33 +/- 154.59` | `240.00 +/- 0.00` | `0.00` / `0.00` | `41.47 +/- 0.22` |
+
+Negative-control verification:
+- `kalman_reduces_macro_mae`: PASS (`CPI MAE 3.1757 -> 1.7557 pp`, `Unemp MAE 2.6353 -> 1.7163 pp`)
+- `variance_floor_prevents_mode_collapse`: PASS (`minOpinionSd 0.0176 -> 0.2552`, `modeCollapseHighRate 1.0 -> 0.0`)
+- `contact_calib_converges_son2025`: PASS (`contactsAbsErr 2.3547 -> 0.0053`, `TVD 0.1407 -> 0.0086`)
+- `dialogue_and_norms_drive_spread`: PASS (zero `newsSpreads`, zero `opinionUpdates`, zero `normSpreadCount` when disabled vs `675.67`, `9,149.67`, and `13,543.33` in `full_stack`, alongside `-0.49` social vulnerability reduction)
+- `reflection_tree_produces_l1_l2`: PASS (zero L1/L2 reflections when disabled with `240` shock-only replans vs `825.33` L1, `530.67` L2, and `515.33` total replans in `full_stack`)
+
+### 7. [Model Estimate] Zero-Leakage Rolling 4-Week Walk-Forward Out-of-Sample Calibration Skill
+
+Across seeds `[2026, 2027, 2028]` at rolling origins `t0 = 4, 8, 12, 16, 20` (`5` origins x `4` horizon weeks x `3` seeds = `60` out-of-sample forecast points), twin forecast engines are forked from checkpoints and calibration is explicitly forced off (`calibration.enabled = false`, `autoEveryWeeks = 0`, verified `forecastTwinCalibrationCycles = 0`) before stepping `h = 1..4` weeks. Skill is computed as `1 - Err_cal / Err_uncal`. This measures synthetic drifted out-of-sample anchor tracking skill, not real-world macroeconomic forecasting.
+
+| Horizon (`estimated: true`, 3-Seed Mean +/- SD) | CPI Uncal MAE / RMSE (pp) | CPI Cal MAE / RMSE (pp) | CPI MAE / RMSE Skill | Unemp Uncal MAE / RMSE (pp) | Unemp Cal MAE / RMSE (pp) | Unemp MAE / RMSE Skill |
+| --- | --- | --- | --- | --- | --- | --- |
+| `h = 1w` | `3.2170` / `3.2181` | `1.5804` / `1.6748` | `0.5088` / `0.4794` | `2.8058` / `2.8738` | `1.8610` / `1.9699` | `0.3403` / `0.3109` |
+| `h = 2w` | `3.2166` / `3.2179` | `1.5862` / `1.6772` | `0.5069` / `0.4787` | `2.8550` / `2.9203` | `1.8169` / `1.9466` | `0.3675` / `0.3282` |
+| `h = 3w` | `3.2186` / `3.2199` | `1.5915` / `1.6807` | `0.5056` / `0.4779` | `2.8927` / `2.9547` | `1.7855` / `1.9334` | `0.3878` / `0.3401` |
+| `h = 4w` | `3.2217` / `3.2232` | `1.5955` / `1.6831` | `0.5049` / `0.4777` | `2.9018` / `2.9668` | `1.7692` / `1.9303` | `0.3961` / `0.3435` |
+| **Pooled (60 pts)** | **`3.2185 +/- 0.1248`** / **`3.2198 +/- 0.1250`** | **`1.5884 +/- 0.0699`** / **`1.6790 +/- 0.0545`** | **`0.5066 +/- 0.0028`** / **`0.4784 +/- 0.0036`** | **`2.8638 +/- 0.7176`** / **`2.9296 +/- 0.7106`** | **`1.8082 +/- 0.5136`** / **`1.9454 +/- 0.4192`** | **`0.3730 +/- 0.0235`** / **`0.3308 +/- 0.0319`** |

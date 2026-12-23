@@ -56,7 +56,9 @@ export function createZeroHitch({ renderer, scene, camera }) {
     } catch (e) { console.warn('landmark warmup failed', e); }
     return Promise.resolve();
   };
-  warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); sm.enabled = !e; const b = cA(o); sm.enabled = e; return Promise.all([a, b]); };
+  // On Low the sun never casts (environment.js sets shadowMap.never): the other variant would be built for nothing, about a fifth of
+  // all shaders at the start (cloud count, Gangnam). It is built on first use if the preset goes up later.
+  warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); if (sm.never && !e) return a; sm.enabled = !e; const b = cA(o); sm.enabled = e; return Promise.all([a, b]); };
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _cp = new THREE.Vector3();
   const MAXL = 10, _tl = new Array(MAXL).fill(null), _td = new Float32Array(MAXL);
   let frOk = false, prewarmMs = 0, prewarmed = false;
@@ -166,9 +168,13 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const ANY = gl?.ANY_SAMPLES_PASSED, proofs = new WeakMap();
   const count = (q, args) => { gl.beginQuery(ANY, q); try { rbd0.apply(renderer, args); } finally { gl.endQuery(ANY); } };
   const drawn = (cam, sc, geo, mat, obj, grp) => {
+    // Only a vehicle still proving its shader can need both draws.
+    // Keep the common path free of per-draw argument arrays.
+    if (!mat.plain || !ANY) return rbd0.call(renderer, cam, sc, geo, mat, obj, grp);
+    const p = props?.get(mat).currentProgram;
+    let s = p && proofs.get(p);
+    if (s?.ok) return rbd0.call(renderer, cam, sc, geo, mat, obj, grp);
     const full = [cam, sc, geo, mat, obj, grp], plain = [cam, sc, geo, mat.plain, obj, grp];
-    let p = mat.plain && ANY && props?.get(mat).currentProgram, s = p && proofs.get(p);
-    if (!mat.plain || !ANY || s?.ok) return rbd0.apply(renderer, full);
     if (s?.ok === false || p && catching && p.isReady && !p.isReady()) return rbd0.apply(renderer, plain);
     if (s?.wait && gl.getQueryParameter(s.b, gl.QUERY_RESULT_AVAILABLE)) {
       s.wait = false;

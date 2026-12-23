@@ -11,11 +11,14 @@
 // The map travels in a spot light above the viewer. three then binds it for
 // every material without a new uniform. A negative decay marks the light.
 export const STRENGTH = 18;
+import { createBlockShade } from './block-shade.js';
+
 // Without shadows (phones and Low) the map is 2 m a texel and 1.5 MB instead of 8.
 const LED = 9.7, SIZE = 1024, SMALL = 448, HALF = 440, UP = 1000, MAX = 1500;
 
 const INFO = /getSpotLightInfo\s*\(\s*spotLight\s*,\s*geometryPosition\s*,\s*directLight\s*\)\s*;/;
 const DIRECT = /(getSpotLightInfo\s*\([^;]*;)([\s\S]*?RE_Direct\s*\([^;]*;)/;
+const SUNLIGHT = /getDirectionalLightInfo\s*\([^;]*;/;
 const TAP = /spotColor\s*=\s*(texture2D\s*\(\s*spotLightMap\s*\[[^\]]*\]\s*,\s*spotLightCoord\s*\.\s*xy)\s*\)\s*;/;
 const MIX = /directLight\s*\.\s*color\s*=\s*inSpotLightMap\s*\?[^;]*;/;
 
@@ -37,7 +40,24 @@ export function patchGlow(chunk) {
   ${call}
 #endif
 `;
-  const gated = light.replace(DIRECT, (_, info, rest) => `if (any(greaterThan(spotLight.color, vec3(0.)))) {\n${info}${rest.replace(/RE_Direct\s*\([^;]*;/, matt)}\n}`);
+  // By day the same slot carries the shade of buildings (block-shade.js) where no shadow map is drawn: decay below -1.5.
+  const shade = `
+#if !defined(USE_SHADOWMAP) && NUM_SPOT_LIGHT_MAPS > 0
+if (spotLight.decay < -1.5) {
+  vec2 shadeAt = vSpotLightCoord[ i ].xy / vSpotLightCoord[ i ].w, shadeRim = abs(shadeAt * 2. - 1.);
+  float shadeK = spotLight.distance * (1. - smoothstep(.86, .99, max(shadeRim.x, shadeRim.y)));
+  if (shadeK > 0.) {
+    // Heights jump at the rim of the shade, so compare the four texels around first and blend the answers.
+    vec2 shadeP = shadeAt * vec2(textureSize(spotLightMap[ 0 ], 0)) - .5, shadeF = fract(shadeP);
+    ivec2 shadeI = ivec2(floor(shadeP));
+    vec4 shadeH = vec4(texelFetch(spotLightMap[ 0 ], shadeI, 0).r, texelFetch(spotLightMap[ 0 ], shadeI + ivec2(1, 0), 0).r, texelFetch(spotLightMap[ 0 ], shadeI + ivec2(0, 1), 0).r, texelFetch(spotLightMap[ 0 ], shadeI + ivec2(1), 0).r);
+    shadeH = smoothstep(.1, .8, shadeH + dot(spotLight.position - geometryPosition, spotLight.direction) - ${UP}.);
+    glowShade = 1. - shadeK * mix(mix(shadeH.x, shadeH.y, shadeF.x), mix(shadeH.z, shadeH.w, shadeF.x), shadeF.y);
+  }
+}
+#endif
+`;
+  const gated = ('float glowShade = 1.;\n' + light).replace(DIRECT, (_, info, rest) => `${shade}if (any(greaterThan(spotLight.color, vec3(0.)))) {\n${info}${rest.replace(/RE_Direct\s*\([^;]*;/, matt)}\n}`);
   // People are round and stand upright, so they show where light comes from:
   // compare the light 5 m away on four sides (GLOW_BODY, people/materials.js).
   const step = (5 / HALF / 2).toFixed(6), at = (tap, x, y) => `${tap} + vec2(${x}, ${y})).r`;
@@ -45,7 +65,11 @@ export function patchGlow(chunk) {
 #ifdef GLOW_BODY
   vec2 glowSide = vec2(${at(tap, step, '0.')} - ${at(tap, '-' + step, '0.')}, ${at(tap, '0.', '-' + step)} - ${at(tap, '0.', step)}) / max(2. * spotColor.r, 1e-3);
 #endif`);
-  chunk.lights_fragment_begin = tapped.replace(MIX, call => `
+  chunk.lights_fragment_begin = tapped.replace(SUNLIGHT, info => `${info}
+#if UNROLLED_LOOP_INDEX == 0 && !defined(USE_SHADOWMAP)
+directLight.color *= glowShade;
+#endif
+`).replace(MIX, call => `
 if (spotLight.decay < 0.) {
   // Alpha holds brightness times lamp foot height, so overlapping lamps average.
   float glowSum = max(spotColor.r, 1e-5);
@@ -224,6 +248,7 @@ void main() {
   });
   const mesh = new THREE.Mesh(geometry, material), stage = new THREE.Scene(), camera = new THREE.OrthographicCamera(), sources = [], black = new THREE.Color(0), clear = new THREE.Color();
   mesh.frustumCulled = false; stage.add(mesh);
+  const shade = createBlockShade({ THREE, renderer });
   let cx = 1e9, cz = 1e9, cy = 0, drawn = sun.castShadow, version, low = [], fronts = [], shine = 0, open = 1, looked = -1e9;
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { cx = 1e9; });
 
@@ -260,13 +285,27 @@ void main() {
   }
 
   return {
-    light, target,
-    update(x, y, z, now = performance.now(), game = globalThis.__game) {
+    light, target, shade,
+    update(x, y, z, now = performance.now(), game = globalThis.__game, dir) {
       const lights = game?.streetlights;
-      const glow = lights?.glow || 0, on = light.visible && glow > .01;
+      // Without shadow maps the sun has the slot until it is about 4 degrees high. Lamp heads glow before that, their light hardly shows.
+      const collider = game?.streamer?.collider, high = !sun.castShadow && light.visible && collider?.byChunk && dir ? Math.min(1, Math.max(0, (dir.y - .06) / .08)) : 0;
+      const glow = lights?.glow || 0, on = light.visible && glow > .01 && !high;
       if (lights) { lights.mapped = light.visible; lights.level = levelNow; }
       light.intensity = on ? STRENGTH * glow * glow : 0;
-      heads.show(on ? glow : 0);
+      heads.show(on || high && glow > .01 ? glow : 0);
+      if (high) {
+        if (light.decay > -2) { light.decay = -2; light.map = shade.target.texture; target.dispose(); cx = 1e9; }
+        const drawn = shade.update(x, y, z, dir, collider, now);
+        if (drawn) {
+          const [sx, sy, sz] = shade.at, [nx, ny, nz] = shade.nudge(dir), k = .5 / shade.half;
+          light.target.position.set(sx, sy, sz); light.position.set(sx, sy + UP - ny, sz);
+          light.shadow.matrix.set(k, 0, 0, .5 - (sx - nx) * k, 0, 0, -k, .5 + (sz - nz) * k, 0, 0, 0, .5, 0, 0, 0, 1);
+        }
+        light.distance = high;
+        return drawn;
+      }
+      if (light.decay < -1) { light.decay = -1; light.distance = 0; light.map = target.texture; shade.rest(); }
       if (!on) return false;
       const next = lights.lowLamps;
       let shops = false;
@@ -292,5 +331,5 @@ void main() {
 export function createFarShadow({ THREE, scene, sun, renderer }) {
   let glow;
   try { glow = patchGlow(THREE.ShaderChunk) && createStreetGlow({ THREE, scene, sun, renderer }); } catch (e) { console.warn('Street glow', e); }
-  return glow ? { light: glow.light, count: 0, update: (x, y, z) => glow.update(x, y, z) } : null;
+  return glow ? { light: glow.light, count: 0, update: (x, y, z, altitude, dir) => glow.update(x, y, z, undefined, undefined, dir) } : null;
 }

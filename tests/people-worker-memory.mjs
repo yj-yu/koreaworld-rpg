@@ -38,4 +38,60 @@ freed.length = 0;
 const pack = await createStore('', async () => file)('x');
 assert.ok(freed.includes(length) && freed.length >= 2);
 assert.deepEqual([...Object.values(pack.a)[0]], [1, -2, 300, 4]);
-console.log('[PASS] picture worker lets go of finished steps, results arrive whole');
+
+// Do not close a visible game's idle workers, lose pending pictures when
+// switching tabs, or leave the helpers alive after the stage is gone.
+{
+  const { createPictures } = await import('../public/people/pictures.js');
+  const page = new EventTarget(), all = [], replies = [];
+  const show = visible => { page.hidden = !visible; page.dispatchEvent(new Event('visibilitychange')); };
+  const worker = () => {
+    const w = {
+      stops: 0,
+      postMessage({ id }) { assert.equal(this.stops, 0); replies.push(() => w.onmessage({ data: { id, out: id } })); },
+      terminate() { this.stops++; },
+    };
+    all.push(w);
+    return w;
+  };
+  const original = globalThis.document;
+  globalThis.document = page;
+  const pictures = createPictures({ base: 'https://test.invalid/', renderer: { writeLayer: true }, worker });
+  const ask = () => pictures.open(new ArrayBuffer(4));
+  show(true);
+  const first = [ask(), ask(), ask()];
+  assert.equal(all.length, 2);
+  replies.splice(0).reverse().forEach(f => f());
+  assert.deepEqual(await Promise.all(first), [1, 2, 3]);
+  const next = ask();
+  show(false);
+  assert.ok(all.every(w => !w.stops));
+  replies.shift()();
+  assert.equal(await next, 4);
+  assert.equal(pictures.waiting, 0);
+  assert.ok(all.every(w => w.stops === 1));
+  show(true);
+  const again = ask();
+  replies.shift()();
+  assert.equal(await again, 5);
+  assert.equal(all.length, 3);
+  show(false);
+  assert.equal(all[2].stops, 1, 'idle tab');
+  show(true);
+  const error = ask();
+  replies.length = 0;
+  all.at(-1).onerror({ message: 'broken' });
+  await assert.rejects(error, /PackError worker broken/);
+  const last = ask();
+  replies.shift()();
+  assert.equal(await last, 7);
+  all.at(-1).postMessage = () => { throw Error('no transfer'); };
+  await assert.rejects(ask(), /no transfer/);
+  assert.equal(pictures.waiting, 0);
+  pictures.dispose();
+  show(false);
+  assert.ok(all.every(w => w.stops === 1));
+  if (original === undefined) delete globalThis.document; else globalThis.document = original;
+}
+
+console.log('[PASS] picture worker frees finished steps, delivers whole results and retires between sessions');
