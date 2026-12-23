@@ -41,10 +41,16 @@ assert.deepEqual(splitChecks({ selected: pick('regional-beach-nights') }), ['tes
 const everything = readdirSync('tests').filter(f => f.endsWith('.mjs') && !['asset-audit.mjs', 'perf-budget.mjs'].includes(f));
 for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'), main.selected, new Map(everything.map(n => [n, 1]))]) {
   const jobs = ['build', ...splitChecks({ selected })];
-  assert.deepEqual(jobs.flatMap(job => testsFor(job, { selected })).sort(), [...selected.keys()].sort());
+  const ran = jobs.flatMap(job => testsFor(job, { selected }));
+  assert.equal(new Set(ran).size, ran.length, 'nothing runs twice');
+  assert.deepEqual([...new Set(ran.map(n => n.split(' ')[0]))].sort(), [...selected.keys()].sort());
 }
 const groups = shards(everything);
 assert.equal(groups.length, 3);
+// The WebGPU pictures filled one runner's 15 minutes in a big group of the merge train (2026-12-23).
+const pictures = groups.map(g => executionPlan(g).filter(e => e.name === 'webgpu-pipeline.mjs').map(e => e.args.join(' ')));
+assert.deepEqual(pictures.flat().sort(), executionPlan(['webgpu-pipeline.mjs']).map(e => e.args.join(' ')).sort());
+assert.ok(pictures.every(p => p.length >= 2 && p.length <= 5), 'every runner takes a share: ' + pictures.map(p => p.length));
 assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
 assert.ok(groups.some(g => ['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'].every(n => g.includes(n))));
 for (const name of ['public-loading.mjs', 'public-module-minification.mjs', 'people-fallback.mjs']) assert.ok(!groups.flat().includes(name), name);

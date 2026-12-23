@@ -62,7 +62,12 @@ const seconds = {
   'korea-nightlife': 9, 'seoul-cyclists': 9, 'korea-arterial-rush': 8, 'night-flash': 8, 'regional-ped-streets': 8,
   'webgpu-weather': 60, 'scene-cost': 60, 'memory-growth': 240,
 };
-const cost = name => seconds[name.replace(/\.mjs$/, '')] ?? 1;
+// The WebGPU pictures take 14 to 25 minutes in all (2026-12-23). Each backend and part is a run of its
+// own, so they can go to different runners. On one runner they used up a big group's 15 minutes.
+const partSeconds = { high: 170, still: 90, top: 80, first: 80, cold: 95 };
+const parts = Object.keys(partSeconds).flatMap(part => ['webgpu', 'webgl2'].map(mode => `webgpu-pipeline.mjs --${mode} --${part}`));
+const split = name => name === 'webgpu-pipeline.mjs' ? parts : [name];
+const cost = name => parts.includes(name) ? partSeconds[name.split('--').pop()] : seconds[name.replace(/\.mjs$/, '')] ?? 1;
 
 // Share the selected tests between runners. Frame budgets need an idle CPU and
 // stay together on the first one. The two taxi checks share one process.
@@ -70,7 +75,7 @@ const runnerSeconds = 150;
 const pairs = new Map([['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'],
   ['regional-ktx-taxi-queue.mjs', 'regional-taxi-stands.mjs']]);
 export function shards(selected) {
-  const names = [...selected].filter(n => !needsBuild.has(n));
+  const names = [...selected].filter(n => !needsBuild.has(n)).flatMap(split);
   const isolated = names.filter(n => phaseFor(n) === 'isolated');
   const rest = names.filter(n => phaseFor(n) !== 'isolated').sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
   // Two workers halve the remaining tests. Isolated ones run alone.
@@ -680,10 +685,11 @@ export function executionPlan(names, hosted = false) {
     }
   }
   const paired = files.has('regional-taxi-stands.mjs') && files.delete('regional-ktx-taxi-queue.mjs');
-  // Each backend and part by itself, the long ones first. One backend as a whole takes longer on a runner than one test may.
-  return [...files].flatMap(name => name === 'webgpu-pipeline.mjs' ? ['high', 'still', 'top', 'first', 'cold'].flatMap(part => ['webgpu', 'webgl2'].map(mode => ({ name, args: ['--' + mode, '--' + part] }))) : [{
-    name, args: paired && name === 'regional-taxi-stands.mjs' ? ['--with-queue'] : [],
-  }]);
+  // One WebGPU backend as a whole takes longer on a runner than one test may.
+  return [...files].flatMap(split).map(entry => {
+    const [name, ...args] = entry.split(' ');
+    return { name, args: paired && name === 'regional-taxi-stands.mjs' ? ['--with-queue'] : args };
+  });
 }
 
 export async function run(entries, { retry = false, workers = 1, strict = false, minutes = process.env.KOOP_TEST_SCOPE === 'pr' ? 9 : 20 } = {}) {
