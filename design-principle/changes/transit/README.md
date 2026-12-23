@@ -1,40 +1,28 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `0baf0c6eaa1a9f749483b46a7884ebe8b232325e` (main)
+Before `d326aafdf6ef4386f9e3e28477f0f3e82ce5f274` (main)
 
-After `0c52c5f4d1ee749a43bd20559f5e9920260d15dc` (feature branch)
+After `b9b8e8defa41da3d686a469c9db7f71f4299e40e` (feature branch)
 
 ## 한국어
 
-실제 게임의 배포용 빌드를 두 개의 로컬 주소에서 실행하고 [촬영 절차](../../transit.mjs)와 `npm run ui:visual`을 사용했다. PC는 키보드와 마우스, 모바일은 터치로 조작한다. 위치 카드의 상세 정보는 PC에서 해당 버튼에 초점을 두고 Enter를 누르고 모바일에서 버튼을 터치해 펼친다. 한국어, 저사양 모드, 서울 시간대, 화면 배율 1, 외부 글꼴 없는 새 브라우저에서 촬영했다. 비교 도구는 선택한 화면을 같은 배경에 놓고 RGB 중 한 값이라도 12를 초과해 변한 픽셀을 주황색으로 표시한다.
+위 커밋의 배포용 빌드를 두 로컬 주소에서 열고 [화면 비교 절차](../../transit.mjs)를 실행했다. 한국어, 저사양, 서울 시간대, 배율 1, 외부 글꼴 없는 새 프로필을 썼다. PC는 키보드와 마우스, 휴대폰은 터치로 조작했다. 같은 배경에 놓은 화면에서 RGB 중 한 값이라도 차이가 12를 초과하면 주황색으로 표시했다.
 
-휴대폰 장면은 시작 전에 날짜를 정하고 게임의 이동 기능을 거쳐 위치 표시까지 갱신한다. 정류소와 역은 같은 좌표에서 비교한다. 서울 밖에서 휴대폰 상단은 게임에 등록된 가장 가까운 대표 지역명을 쓴다. 울산역에서는 두 버전 모두 ‘삼산, 남구, 울산’으로 표시되므로 이 줄로 정류소의 행정구역을 판단할 수 없다.
-
-2026년 11월 23일 월요일 오전 8시를 기준으로 서울역, 서울역버스환승센터 02006, 부산 서면역과 울산역을 비교했다. 지도와 휴대폰에서는 게임 시각을 고정하고 주변을 지나는 버스를 제외해 시간표 기반 안내를 확인했다. 기존 버전에는 길찾기 창이 없어 같은 출발지의 노선도를 비교 대상으로 삼았다. 390 × 844 화면에서 사당역이 있는 경로 지도와 안내문이 처음부터 보이고, 시각 입력란은 너비가 116px 이상이며 길안내 버튼의 글자 크기는 14px 이상이어야 한다. 세로 화면에서 경로를 스크롤해도 두 길안내 버튼과 경로 설명을 사용할 수 있는지 확인한다. 휴대폰과 정류장의 02006 번호, 103번 안내와 배차 예상 문구를 확인한다. 정류장 대기와 닫기 버튼이 처음부터 완전히 보이고 닫기를 누르면 창이 닫히는지도 확인한다. 서면의 도착 안내와 배경색 사이 명암비가 4.5 이상인지 검사한다. 승차 중인 차량의 동작이나 실제 도착 시각은 이 비교로 판단할 수 없다.
-
-1280 × 720 PC에서는 두 길안내 버튼이 하단에, 844 × 390 가로 화면에서는 제목 오른쪽에 보인다. 두 화면에서 모든 경로 구간을 펼친 뒤 마지막 정거장까지 스크롤해도 두 버튼을 누를 수 있어야 한다. 390 × 844 세로 화면에서는 버튼을 하단에 고정한다.
-
-도시간 철도는 별도 노선도를 유지한다. 서울역 정문에 들어가 U로 노선도를 열고 KTX 경부선에서 부산을 검색한다. 역을 나와 U를 누르면 수도권 역 661개가 다시 나와야 한다. 지상에서 1호선을 고르고 서울을 검색한 뒤 지도만 닫았다 열면 노선과 검색어를 유지한다. 도시간 역에는 시내 길찾기 버튼을 표시하지 않는다. 태화강역에서 1번 정류소까지는 두 지점 모두 울산으로 표시하고 도보 길안내만 제공한다.
-
-역 입구 보정은 화면만으로 확인하기 어렵다. `node tests/commute-transit.mjs`로 창동과 신도림의 대표 출입구와 소사의 다른 출입구에서 서울역까지 양방향으로 검사한다. 시민이 입구에서 출발하거나 그곳을 목적지로 지정하면 입구와 승하차 지점 사이의 도보 시간은 0분이어야 한다.
-
-시민 카드는 새로 시작한 뒤 광희동에서 가산디지털단지로 출근하는 같은 시민의 아침 일정이 10% 지난 시점에 깃들어 펼쳤다. 새 화면은 역까지의 거리 대신 직장까지의 방향과 거리, 이용할 노선, 예상 시간과 환승 횟수를 보여 준다. 두 버전의 출발 조건은 같지만 화면을 여는 동안 흐른 시각, 보행 위치, 생각 문구가 조금씩 달라질 수 있다.
+- **길찾기**　2026년 11월 23일 월요일 08:00 서울역에서 강남까지 최소 환승은 사당에서 1회, 도착 예정은 08:34다. 기존 화면은 같은 출발지의 노선도다. 경로를 펼치고 스크롤해도 두 안내 버튼을 쓸 수 있다. PC와 세로 화면은 하단, 가로 화면은 제목 오른쪽에 둔다. 세로에서는 처음부터 사당과 설명이 보이고, 시각 입력란 너비는 116px 이상, 안내 버튼 글자는 14px 이상이다.
+- **역과 정류장**　같은 좌표와 시각에 주변 버스를 제외했다. 휴대폰과 서울역버스환승센터의 02006, 103번과 배차 안내를 대조하고 대기와 닫기 버튼의 위치와 닫기 동작을 확인했다. 서면의 도착 안내 명암비는 4.5 이상이다. 울산역의 휴대폰 상단에는 양쪽 모두 게임의 대표 지역인 ‘삼산, 남구, 울산’이 뜬다. 이 줄로 정류소 행정구역을 판별할 수 없다. 차량 주행과 실제 도착 시각은 촬영 범위 밖이다.
+- **인접 정류장**　[이동 검사](../../transit-crossing.mjs)에서 동아문구부터 갈현노인복지센터까지 게임 좌표로 약 7.1m를 이동했다. 두 끝점을 포함해 21개 지점에서 대상을 갱신했다. 세 화면 모두 기존 빌드는 끝까지 동아문구를 가리켰다. 수정본은 갈현노인복지센터로 한 번 바뀌었다. 도착한 뒤 버튼을 눌러 표시와 같은 정류장 창이 열리는지 확인했다. 검사에서 지정한 직선 구간으로 실제 보행로를 확인할 수는 없다.
+- **시민 출근길**　같은 시민의 아침 출근 일정이 10% 지난 시점에 깃들어 위치 카드를 Enter 또는 터치로 펼쳤다. 가까운 역 표시는 유지된다. 출근길에는 가산디지털단지까지의 거리와 방향, 첫 노선, 예상 소요 시간, 환승 횟수가 나온다. 게임 시계가 흐르고 이동 경로가 달라져 촬영 위치와 시각, 생각 문구가 다를 수 있다.
+- **별도 확인**　서울역 안에서 U를 누르면 도시간 노선도에서 KTX 부산을 찾을 수 있다. 밖에서는 수도권 661개 역으로 돌아오며 지도만 다시 열면 노선과 검색어가 유지된다. 태화강역에서 1번 정류소까지는 울산 내 도보 길안내만 나온다. `node tests/commute-transit.mjs`는 서울역과 창동, 신도림, 소사 출입구를 양방향으로 검사한다.
 
 ## English
 
-On desktop (1280 × 720) the directions buttons stay at the bottom. On landscape phones (844 × 390) they sit to the right of the title. Expand every leg and scroll to the final stop. Both buttons must stay usable. In portrait (390 × 844) keep them at the bottom.
+Run [the comparison](../../transit.mjs) on local production builds of the two commits. Use fresh profiles, Korean, low graphics, Asia/Seoul, scale 1 and no external fonts. Use keyboard and mouse on desktop and touch on phones. The tool isolates the panels on a common background and marks pixels in orange if any RGB channel differs by more than 12.
 
-Intercity rail has its own map. Enter Seoul Station via the front doors, press U, select the KTX Gyeongbu service and search for Busan. Leave the station and press U again. Expect all 661 capital stations. On the surface select Line 1 and search for 서울. Close and reopen the map. Both filters should stay in place. The intercity map has no urban directions buttons. A walk from Taehwagang Station to stop 1 shows both endpoints in Ulsan and only offers navigation.
-
-Run two local production builds with [the scenario](../../transit.mjs) and `npm run ui:visual`. The desktop uses keyboard and mouse. The two phone views use touch. Expand the location button with Enter on desktop and a tap on phones. Captures use Korean, low-spec mode, Asia/Seoul, scale 1, a fresh browser profile and no external fonts. The tool isolates the panel on a common background and marks changes above 12 in any RGB channel in orange.
-
-Set the date before boot and travel in the game so the phone's location line updates. Sample the same station and stop coordinates in each build. Outside Seoul the header shows the nearest regional label in the game. For Ulsan Station both builds show ‘삼산, 남구, 울산’. This label does not establish the stop's administrative address.
-
-On Monday, 23 November 2026 at 08:00, compare Seoul Station, bus platform 02006, Seomyeon and Ulsan Station. The map and phone scenes hold game time and exclude passing buses to isolate scheduled estimates. The old map is the closest available step to the new directions panel. At 390 × 844, check that the full map with Sadang and its notes are visible on opening, the time input is at least 116px wide and the navigation buttons use at least 14px text. Check access to both navigation actions and notes while scrolling on a portrait phone. Compare route 103 at stop 02006 on both boards and verify the schedule-only notice. Check both stop actions fit at first render and activate Close. Check arrival time contrast against both ends of the Seomyeon card gradient, with a minimum ratio of 4.5 to 1. These stills cannot verify vehicle motion or real arrivals.
-
-Check relocated entrances with `node tests/commute-transit.mjs`. For both directions to Seoul Station, start or finish at the primary entrance in Changdong and Sindorim and a secondary entrance in Sosa. The corresponding access walk should take zero minutes. The screenshots alone cannot verify the coordinates.
-
-Reload the world and open the same citizen's place card one tenth into the morning commute from Gwanghui-dong to Gasan Digital Complex. The destination, first line, expected duration and transfer count replace a goal at the nearby platform. The clock keeps running during this scene. Small differences in time, pavement position and thought text are possible.
+- **Directions**　From Seoul Station at 08:00 on Monday, 23 November 2026, the route to Gangnam with the fewest transfers changes once at Sadang and arrives at 08:34. Compare the old map at the same origin. Expand every leg and scroll. Both navigation buttons remain available at the bottom on desktop and portrait, and beside the title in landscape. In portrait, Sadang and the notes are visible on opening, the time field is at least 116px wide and the navigation text is at least 14px.
+- **Boards**　Hold the location and time fixed and exclude passing buses. Compare platform 02006, route 103 and the schedule notice on both boards. Check the wait and close actions fit and use Close. Check at least 4.5 to 1 contrast for arrivals at Seomyeon. Both versions show the game's regional label ‘삼산, 남구, 울산’ at Ulsan Station. The label cannot establish the administrative address. The stills cannot verify vehicle movement or real arrival times.
+- **Nearby stops**　[The crossing check](../../transit-crossing.mjs) samples 21 positions over about 7.1 m from 동아문구 to 갈현노인복지센터. All three views previously kept the first name. The new prompt switches once. Click or tap the final prompt to check that the panel matches. The scripted segment does not validate a real walking route.
+- **Commute**　Open the same citizen's place card with Enter or a tap one tenth into the morning commute. It keeps the nearby station and shows the direction and distance to Gasan Digital Complex, first line, duration and transfers. The clock runs and the itinerary changes, so location, time and thought text can vary.
+- **Separate checks**　Press U in Seoul Station to search for Busan on the KTX map. Outside, check all 661 capital stations and reopen the map to verify line and query retention. The trip from Taehwagang Station to stop 1 offers walking directions within Ulsan. Run `node tests/commute-transit.mjs` for trips in both directions between Seoul Station and entrances in Changdong, Sindorim and Sosa.
 
 | 화면 / View | PC 1280 × 720 | 모바일 / Portrait 390 × 844 | 가로 / Landscape 844 × 390 |
 | --- | --- | --- | --- |
@@ -43,19 +31,17 @@ Reload the world and open the same citizen's place card one tenth into the morni
 | 울산역 버스 / Ulsan buses | [before](ulsan/pc-before.png) / [after](ulsan/pc-after.png) / [diff](ulsan/pc-diff.png) | [before](ulsan/mobile-before.png) / [after](ulsan/mobile-after.png) / [diff](ulsan/mobile-diff.png) | [before](ulsan/landscape-before.png) / [after](ulsan/landscape-after.png) / [diff](ulsan/landscape-diff.png) |
 | 서울역 버스 환승센터 / Bus arrivals | [before](bus/pc-before.png) / [after](bus/pc-after.png) / [diff](bus/pc-diff.png) | [before](bus/mobile-before.png) / [after](bus/mobile-after.png) / [diff](bus/mobile-diff.png) | [before](bus/landscape-before.png) / [after](bus/landscape-after.png) / [diff](bus/landscape-diff.png) |
 | 정류장 상호작용 / Stop interaction | [before](stop/pc-before.png) / [after](stop/pc-after.png) / [diff](stop/pc-diff.png) | [before](stop/mobile-before.png) / [after](stop/mobile-after.png) / [diff](stop/mobile-diff.png) | [before](stop/landscape-before.png) / [after](stop/landscape-after.png) / [diff](stop/landscape-diff.png) |
+| 인접 정류장 / Nearby stops | [before](crossing/pc-before.png) / [after](crossing/pc-after.png) / [diff](crossing/pc-diff.png) | [before](crossing/mobile-before.png) / [after](crossing/mobile-after.png) / [diff](crossing/mobile-diff.png) | [before](crossing/landscape-before.png) / [after](crossing/landscape-after.png) / [diff](crossing/landscape-diff.png) |
 | 시민 출근길 / Commute card | [before](commute/pc-before.png) / [after](commute/pc-after.png) / [diff](commute/pc-diff.png) | [before](commute/mobile-before.png) / [after](commute/mobile-after.png) / [diff](commute/mobile-diff.png) | [before](commute/landscape-before.png) / [after](commute/landscape-after.png) / [diff](commute/landscape-diff.png) |
 | 지하철 노선도 / Network map | [before](metro/pc-before.png) / [after](metro/pc-after.png) / [diff](metro/pc-diff.png) | [before](metro/mobile-before.png) / [after](metro/mobile-after.png) / [diff](metro/mobile-diff.png) | [before](metro/landscape-before.png) / [after](metro/landscape-after.png) / [diff](metro/landscape-diff.png) |
 | 서울역 열차 / Seoul Station | [before](rail/pc-before.png) / [after](rail/pc-after.png) / [diff](rail/pc-diff.png) | [before](rail/mobile-before.png) / [after](rail/mobile-after.png) / [diff](rail/mobile-diff.png) | [before](rail/landscape-before.png) / [after](rail/landscape-after.png) / [diff](rail/landscape-diff.png) |
 
 ```sh
 npm run ui:visual -- --scenario design-principle/transit.mjs --before http://127.0.0.1:5207/ --after http://127.0.0.1:5199/ --out design-principle/changes/transit
+npm run ui:visual -- --scenario design-principle/transit-crossing.mjs --before http://127.0.0.1:5207/ --after http://127.0.0.1:5199/ --out design-principle/changes/transit
 ```
 
 ## 역 안내와 시민 이름 / Station prompt and citizen name
-
-시청역 장면은 기존 과제 배치가 유지되는지 확인하는 대조 화면이다.
-
-The City Hall scene checks that the station prompt and task still have their original positions.
 
 [추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 새로 시작한 뒤 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정하고 같은 표정을 사용한다. PC는 한국어, 휴대폰은 영어로 시작한다. 390 × 664 촬영본에서는 이름과 레벨이 한 줄에 표시된다. 이름이 길어 레벨이 다음 줄로 넘어갈 때는 레벨 표시가 둘로 나뉘지 않는지 확인한다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
 
