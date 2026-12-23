@@ -30,7 +30,8 @@ const sites=new Map([
 // The survey and the runtime model describe the same east lot. The
 // packed outline has a repeated corner. It must not become a zero-area
 // wall or cause one of the two adjacent, short edges to be discarded.
-const lot=decodeChunk(readFileSync('public/chunks/c_-1_2.bin')).buildings[129];
+const {buildings}=decodeChunk(readFileSync('public/chunks/c_-1_2.bin'));
+const lot=buildings[129];
 const ring=JSON.parse(readFileSync('public/data/landmarks-meta.json')).meta.find(q=>q.id==='sowol-east').coll[0].pts;
 assert.equal(lot.pts.length,40);
 assert.equal(ring.length,19);
@@ -40,7 +41,17 @@ for(const [i,[x,z]] of ring.entries()){
 }
 
 await checkFittedTowers(sites,'-1_1',({site,roof})=>{
+  // Check the actual rendered sign slots on each surveyed return. A
+  // neighbouring wall can pick up the same tenant and mask a missing row.
+  const returns=site.index===312?[6,10,17]:site.index===128?[9,10,11,26,28]:[];
+  const P=buildings[site.index].pts;
+  for(const i of returns){
+    assert.ok(site.signs.some(([f])=>Math.hypot(f[0]-P[i*2],f[1]-P[i*2+1])<.01),
+      'no shop sign on setback wall '+site.index+'/'+i);
+  }
   if(site.index===312){
+    assert.ok(site.signs.some(s=>s[6]===5 && s[8]==='써브웨이'),
+      'keep the projecting sign at the lower Gateway corner');
     roof(-24,3,73.41);
     roof(10.63,4.82,87.92);
   }

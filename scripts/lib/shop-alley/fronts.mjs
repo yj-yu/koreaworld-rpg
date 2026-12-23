@@ -1,12 +1,16 @@
 // 빌라 현관, 상가 차양, 편의점 앞면, 유리 캐노피
 import { C, GLOW, bush, courses, ground, range, rng, shade, mix } from './common.mjs';
 
+/** 빌라 현관만 쓰는 색. 성분 비율이 셰이더(public/app-ext/rooftops.js STAIR_*)가 알아보는 표시라 다른 모델에 쓰지 않고, 밝기만 shade로 바꾼다.
+ *  stone 문틀 돌, frame 문틀과 캐노피 테, box 우편함, glass 현관 유리, lamp 캐노피 아래 센서등 */
+const V = { stone: [.41, .3895, .3616], frame: [.5, .507, .525], box: [.5, .505, .52], glass: [.05, .104, .13], lamp: [.9, .745, .43] };
+
 /** 빌라 공동현관과 계단실: 화강석 문틀, 벽돌 기둥, 층계참 창 둘, 스테인리스 문, 우편함, 캐노피.
  *  벽돌 색 비율(C.brick)은 셰이더가 알아보는 표시다: rooftops.js STAIR_BRICK이 같은 비율인 면에 세로 줄눈과 건물마다 다른 벽돌색을 입힌다.
  *  부속(도어클로저, 단추판, 통신 단자함, 전단지, 감시 카메라)의 모양과 자리는 일반형 추정이다. */
 export function villa(k) {
-  const { lv } = k, B = C.brick, joint = [.215, .162, .134], up = (a, b, y, c, d, col) => k.face([[a, y, d], [b, y, d], [b, y, c], [a, y, c]], col), G = C.granite, z0 = -.2, zp = .44, zw = .14;
-  k.box(-1.77, 1.77, -.4, .12, z0, .5, C.granite2, 'bk');                                      // 걸레받이
+  const { lv } = k, B = C.brick, joint = [.215, .162, .134], up = (a, b, y, c, d, col) => k.face([[a, y, d], [b, y, d], [b, y, c], [a, y, c]], col), G = V.stone, z0 = -.2, zp = .44, zw = .14;
+  k.box(-1.77, 1.77, -.4, .12, z0, .5, shade(V.stone, .8), 'bk');                                      // 걸레받이
   for (const s of [-1, 1]) {
     const a = s < 0 ? -1.7 : 1.02, b = a + .68, out = s < 0 ? 'bktr' : 'bktl', inn = 'bkt';
     k.box(a, b, .12, 2.46, z0, zp, G, inn);                                                   // 1층 화강석
@@ -26,58 +30,58 @@ export function villa(k) {
   // 층계참 창 둘: 불투명 유리 미서기, 화강석 창대
   for (const y of [2.98, 4.28]) {
     const w = .72, h = .88, z = zw + .05;
-    k.box(-w - .05, w + .05, y - .05, y + h + .05, zw, z, C.steel, lv ? 'k' : 'klrtb');
+    k.box(-w - .05, w + .05, y - .05, y + h + .05, zw, z, V.frame, lv ? 'k' : 'klrtb');
     for (const x of [-w / 2, w / 2]) { k.plate(x - w / 2 + .03, x + w / 2 - .03, y + .02, y + h - .02, z + .004, GLOW.window); }
     if (lv) {
       k.box(-w - .12, w + .12, y - .13, y - .05, zw, z + .09, G, 'k');
       k.box(-w - .1, w + .1, y + h + .05, y + h + .2, zw, zw + .035, shade(B, .72), 'k');         // 세워 쌓은 인방
       for (const s of [-1, 1]) k.plate(s * (w + .06) - .035, s * (w + .06) + .035, y - .42, y - .13, zw + .001, shade(B, .7)); // 창대 끝 빗물 자국
-      k.box(-.028, .028, y, y + h, z, z + .02, C.steel, 'kbt');
-      if (lv > 1) for (const s of [-1, 1]) { k.box(s * w / 2 - w / 2 + .03, s * w / 2 + w / 2 - .03, y + h * .5 - .012, y + h * .5 + .012, z, z + .014, C.steel, 'klr'); k.cb(s * .07, y + h * .45, z + .03, .02, .1, .03, C.iron, 'k'); }
+      k.box(-.028, .028, y, y + h, z, z + .02, V.frame, 'kbt');
+      if (lv > 1) for (const s of [-1, 1]) { k.box(s * w / 2 - w / 2 + .03, s * w / 2 + w / 2 - .03, y + h * .5 - .012, y + h * .5 + .012, z, z + .014, V.frame, 'klr'); k.cb(s * .07, y + h * .45, z + .03, .02, .1, .03, C.iron, 'k'); }
     }
   }
   // 현관문: 스테인리스 틀, 왼쪽 여닫이 큰 문짝과 오른쪽 고정창, 위 채광창
   const dx0 = -.86, dx1 = .36, dy = 2.26, zf = zw + .07;
-  k.box(dx0, dx1, .12, dy, zw, zf, C.steel, 'kb');
-  const pane = (a, b, c, d) => { k.plate(a, b, c, d, zf + .003, C.glass); if (lv) k.face([[a + (b - a) * .12, d, zf + .005], [a, d - (d - c) * .3, zf + .005], [a, d - (d - c) * .62, zf + .005], [a + (b - a) * .5, d, zf + .005]], shade(C.glass, 1.7)); };
+  k.box(dx0, dx1, .12, dy, zw, zf, V.frame, 'kb');
+  const pane = (a, b, c, d) => k.plate(a, b, c, d, zf + .003, V.glass);                              // 안쪽 계단실은 셰이더가 그린다
   pane(dx0 + .06, -.02, .36, 1.98); pane(.05, dx1 - .06, .22, 1.98); pane(dx0 + .06, dx1 - .06, 2.05, dy - .05);
   if (lv) {
-    k.box(-.02, .05, .12, 2, zf, zf + .012, shade(C.steel, .8), 'kbt');
+    k.box(-.02, .05, .12, 2, zf, zf + .012, shade(V.frame, .8), 'kbt');
     for (const x of [-.12]) { k.rod([x, .78, zf + .07], [x, 1.5, zf + .07], .017, lv > 1 ? 8 : 4, C.steel, { caps: lv > 1 }); for (const y of [.86, 1.42]) k.box(x - .012, x + .012, y - .012, y + .012, zf, zf + .06, C.steel, 'kf'); }
     k.box(.09, .2, 1.16, 1.4, zf, zf + .035, C.dark, 'k'); k.plate(.105, .185, 1.31, 1.385, zf + .037, [.16, .28, .4]);  // 비밀번호 단추판
     if (lv > 1) {
       for (let i = 0; i < 12; i++) k.plate(.107 + (i % 3) * .028, .127 + (i % 3) * .028, 1.175 + (i / 3 | 0) * .031, 1.196 + (i / 3 | 0) * .031, zf + .037, C.steel);
-      k.prism([[-zf, 1.4], [-zf - .075, 1.4], [-zf - .06, 1.425], [-zf, 1.445]], 'x', .075, .215, shade(C.steel, .62));                        // 단추판 비막이
+      k.prism([[-zf, 1.4], [-zf - .075, 1.4], [-zf - .06, 1.425], [-zf, 1.445]], 'x', .075, .215, shade(V.frame, .62));                        // 단추판 비막이
       k.plate(-.62, -.41, 1.28, 1.58, zf + .007, C.paper); courses(k, -.59, -.44, [1.53, 1.48, 1.44, 1.4, 1.36, 1.32], zf + .009, C.iron, .01); // 안내문
       k.plate(-.36, -.2, 1.36, 1.47, zf + .007, [.5, .36, .05]); courses(k, -.34, -.22, [1.44, 1.39], zf + .009, C.black, .014);               // 감시 카메라 안내
       for (const [a, b] of [[dx0 + .06, -.02], [.05, dx1 - .06]]) courses(k, a, b, [1.02, 1.075], zf + .006, [.36, .4, .405], .03);              // 불투명 띠
-      k.box(dx0 + .06, -.02, .15, .33, zf, zf + .008, shade(C.steel, .78), 'kb'); courses(k, dx0 + .1, -.06, [.19, .29], zf + .01, shade(C.steel, .5), .006); // 발판
+      k.box(dx0 + .06, -.02, .15, .33, zf, zf + .008, shade(V.frame, .78), 'kb'); courses(k, dx0 + .1, -.06, [.19, .29], zf + .01, shade(V.frame, .5), .006); // 발판
       for (const y of [.45, 1.9]) k.box(dx0 + .02, dx0 + .07, y, y + .11, zf, zf + .025, C.iron, 'k');
-      k.box(-.6, -.34, 1.9, 1.965, zf, zf + .06, shade(C.steel, .55), 'k');                         // 도어클로저 몸통과 팔
+      k.box(-.6, -.34, 1.9, 1.965, zf, zf + .06, shade(V.frame, .55), 'k');                         // 도어클로저 몸통과 팔
       k.rod([-.4, 1.975, zf + .04], [-.2, 1.985, zf + .2], .009, 4, C.iron); k.rod([-.2, 1.985, zf + .2], [-.42, 2.02, zf + .01], .009, 4, C.iron); k.cb(-.42, 2.0, zf + .012, .07, .045, .024, C.iron, 'k');
       up(-.78, .22, .124, zw + .08, .47, [.05, .056, .05]); up(-.74, .18, .126, zw + .11, .44, [.075, .08, .07]); // 매트
     }
   }
   // 우편함 2 x 4칸, 위에 인터폰
   const mx = .5, my = .98;
-  k.box(mx, mx + .46, my, my + .62, zw, zw + .13, C.steel, 'k');
+  k.box(mx, mx + .46, my, my + .62, zw, zw + .13, V.box, 'k');
   if (lv) for (let i = 0; i < 8; i++) {
     const x = mx + .02 + (i & 1) * .215, y = my + .02 + (i >> 1) * .148;
-    k.plate(x, x + .205, y, y + .138, zw + .132, shade(C.steel, .74)); k.plate(x + .03, x + .175, y + .09, y + .112, zw + .134, C.black);
-    if (lv > 1) { 
+    k.plate(x, x + .205, y, y + .138, zw + .132, shade(V.box, .74)); k.plate(x + .03, x + .175, y + .09, y + .112, zw + .134, C.black);
+    if (lv > 1) {
       k.plate(x + .06, x + .145, y + .03, y + .06, zw + .134, C.paper); k.disc(x + .182, y + .045, zw + .135, .009, 6, C.iron);
-      k.face([[x + .025, y + .1, zw + .155], [x + .18, y + .1, zw + .155], [x + .18, y + .124, zw + .133], [x + .025, y + .124, zw + .133]], shade(C.steel, 1.1)); // 투입구 덮개
+      k.face([[x + .025, y + .1, zw + .155], [x + .18, y + .1, zw + .155], [x + .18, y + .124, zw + .133], [x + .025, y + .124, zw + .133]], shade(V.box, 1.1)); // 투입구 덮개
       const ad = { 2: [.6, .16, .1], 3: C.paper, 4: C.paper, 7: [.55, .5, .16] }[i];                // 꽂힌 전단지와 고지서
       if (ad) { const a = x + .05 + (i % 3) * .012; k.box(a, a + .1, y + .088, y + .104, zw + .13, zw + .19 + (i & 1) * .015, ad, 'k'); }
     }
   }
-  if (lv > 1) k.prism([[-zw, my + .62], [-zw - .165, my + .62], [-zw - .165, my + .632], [-zw, my + .66]], 'x', mx - .02, mx + .48, shade(C.steel, .9)); // 우편함 지붕
+  if (lv > 1) k.prism([[-zw, my + .62], [-zw - .165, my + .62], [-zw - .165, my + .632], [-zw, my + .66]], 'x', mx - .02, mx + .48, shade(V.box, .9)); // 우편함 지붕
   k.box(.66, .82, 1.72, 1.94, zw, zw + .04, C.iron, 'k');
-  if (lv > 1) { k.disc(.74, 1.88, zw + .042, .02, 8, C.black); k.plate(.7, .78, 1.75, 1.79, zw + .042, C.steel); }
-  // 건물번호판(지붕 모양 오각형, 글자 없음), 가스관, 계단
+  if (lv > 1) { k.disc(.74, 1.88, zw + .042, .02, 8, C.black); k.plate(.7, .78, 1.75, 1.79, zw + .042, V.box); }
+  // 건물번호판(지붕 모양 오각형. 길 이름 자리와 번호는 셰이더가 그리고, 번호는 지어낸 값이다), 가스관, 계단
   const plate = (e, z, c) => k.face([[-1.54 + e, 1.76 + e, z], [-1.2 - e, 1.76 + e, z], [-1.2 - e, 1.98 - e * .5, z], [-1.37, 2.07 - e * 1.2, z], [-1.54 + e, 1.98 - e * .5, z]], c);
   plate(0, zp + .012, lv ? C.paper : [.012, .055, .24]);
-  if (lv) { plate(.011, zp + .014, [.012, .055, .24]); k.plate(-1.47, -1.27, 1.93, 1.96, zp + .016, C.paper); k.plate(-1.44, -1.3, 1.82, 1.885, zp + .016, C.paper); }
+  if (lv) { plate(.011, zp + .014, [.012, .055, .24]); }
   // 통신 단자함과 내려오는 선
   if (lv) {
     k.box(1.3, 1.54, 1.42, 1.76, zp, zp + .09, [.25, .262, .26], 'k'); k.rod([1.6, 1.76, zp + .02], [1.6, 5.42, zp + .02], .013, 3, C.iron);
@@ -99,17 +103,17 @@ export function villa(k) {
   // 캐노피: 접은 판, 아래 등, 스테인리스 봉
   k.box(-1.62, 1.62, 2.4, 2.52, zw, 1.24, C.iron, 'k');
   if (lv) {
-    k.box(-1.66, 1.66, 2.37, 2.55, 1.22, 1.27, C.steel); for (const s of [-1, 1]) k.box(s * 1.64 - .02, s * 1.64 + .02, 2.37, 2.55, zp, 1.22, C.steel, 'kf');
-    for (const s of [-1, 1]) k.rod([s * 1.2, 2.5, 1.12], [s * 1.2, 2.79, zp], .016, lv > 1 ? 6 : 3, C.steel);
+    k.box(-1.66, 1.66, 2.37, 2.55, 1.22, 1.27, V.frame); for (const s of [-1, 1]) k.box(s * 1.64 - .02, s * 1.64 + .02, 2.37, 2.55, zp, 1.22, V.frame, 'kf');
+    for (const s of [-1, 1]) k.rod([s * 1.2, 2.5, 1.12], [s * 1.2, 2.79, zp], .016, lv > 1 ? 6 : 3, V.frame);
   }
   if (lv > 1) {
     const lx = -.25, lz = .7, dn = (a, b, y, c, d, col) => k.face([[a, y, c], [b, y, c], [b, y, d], [a, y, d]], col);
     dn(-1.6, 1.6, 2.398, zp + .02, 1.21, [.3, .3, .29]); for (const x of [-1.08, -.54, 0, .54, 1.08]) dn(x - .006, x + .006, 2.396, zp + .02, 1.21, C.iron); // 천장 판 이음
-    k.lathe(lx, 2.36, lz, [[.13, 0], [.15, .04]], 12, C.steel, { caps: '' }); k.down(lx, 2.36, lz, .13, 12, GLOW.window);       // 둥근 센서등
+    k.lathe(lx, 2.36, lz, [[.13, 0], [.15, .04]], 12, V.frame, { caps: '' }); k.down(lx, 2.36, lz, .13, 12, V.lamp);       // 둥근 센서등
     k.cb(.62, 2.375, .82, .1, .025, .1, C.paper, 't'); k.lathe(.62, 2.325, .82, [[0, 0], [.03, .012], [.042, .05]], 8, C.black, { caps: '' }); // 감시 카메라
-    k.box(-1.66, 1.66, 2.535, 2.56, 1.2, 1.285, shade(C.steel, .8), 'k');                           // 앞 물끊기
+    k.box(-1.66, 1.66, 2.535, 2.56, 1.2, 1.285, shade(V.frame, .8), 'k');                           // 앞 물끊기
     k.rod([1.56, 2.37, 1.19], [1.56, 2.29, 1.19], .02, 6, C.steel);                                 // 물빠짐 관
-  } else k.face([[-.5, 2.385, .5], [0, 2.385, .5], [0, 2.385, .75], [-.5, 2.385, .75]], GLOW.window);
+  } else k.face([[-.5, 2.385, .5], [0, 2.385, .5], [0, 2.385, .75], [-.5, 2.385, .75]], V.lamp);
   ground(k, 0, .45, .72);
 }
 
@@ -118,7 +122,7 @@ export function awning(k) {
   const { lv } = k, A = [.05, .046, .043], T = [.29, .2, .09], F = [[.145, .056, .03], [.6, .53, .41]], W = 2.62;
   // 간판틀
   k.box(-W + .04, W - .04, 2.92, 3.52, -.22, .2, A, 'k');
-  k.box(-W, W, 3.52, 3.6, -.22, .24, shade(A, 1.5), 'k'); 
+  k.box(-W, W, 3.52, 3.6, -.22, .24, shade(A, 1.5), 'k');
   if (lv) { k.box(-W, W, 2.88, 2.93, -.1, .24, T, 'k'); k.box(-W + .12, W - .12, 3.0, 3.44, .2, .215, shade(A, 1.9), 'k'); if (lv > 1) for (const y of [3.0, 3.425]) k.box(-W + .12, W - .12, y, y + .015, .215, .225, T, 'k'); }
   // 기둥과 문지방
   for (const x of [-2.5, 2.5]) k.cb(x, -.2, .02, .16, 3.1, .3, A, 'btk');

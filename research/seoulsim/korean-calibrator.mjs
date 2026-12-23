@@ -155,25 +155,48 @@ export const FALLBACK_ANCHORS = Object.freeze({
   },
 });
 
+function cleanZero(v) {
+  return Object.is(v, -0) ? 0 : v;
+}
+
+function safeNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? cleanZero(v) : Number.NaN;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s) return Number.NaN;
+    const n = Number(s);
+    return Number.isFinite(n) ? cleanZero(n) : Number.NaN;
+  }
+  return Number.NaN;
+}
+
 function clamp(v, a, b) {
-  return v < a ? a : v > b ? b : v;
+  if (!Number.isFinite(v)) return cleanZero(a);
+  return cleanZero(v < a ? a : v > b ? b : v);
 }
 
 function finiteOr(v, fallback) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : fallback;
+  const n = safeNum(v);
+  return Number.isFinite(n) ? n : cleanZero(fallback);
+}
+
+function roundScale(v, scale) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  const scaled = v * scale;
+  if (!Number.isFinite(scaled)) return cleanZero(v);
+  return cleanZero(Math.round(scaled) / scale);
 }
 
 function r3(v) {
-  return Math.round(v * 1000) / 1000;
+  return roundScale(v, 1000);
 }
 
 function r4(v) {
-  return Math.round(v * 10000) / 10000;
+  return roundScale(v, 10000);
 }
 
 function r5(v) {
-  return Math.round(v * 100000) / 100000;
+  return roundScale(v, 100000);
 }
 
 function cloneJson(obj) {
@@ -541,13 +564,14 @@ export function loadKoreanAnchors(filePath = DEFAULT_ANCHORS_PATH) {
 }
 
 export function computeEffectiveGain(opts = {}) {
-  const defaults = opts.anchors?.assimilationDefaults || FALLBACK_ANCHORS.assimilationDefaults;
-  const baseGain = clamp(finiteOr(opts.gainK, finiteOr(defaults.gainK, 0.25)), 0, 1);
-  const shockDampenFactor = clamp(finiteOr(opts.shockDampenFactor, finiteOr(defaults.shockDampenFactor, 0.25)), 0, 1);
-  const policyDampenFactor = clamp(finiteOr(opts.policyDampenFactor, finiteOr(defaults.policyDampenFactor, 0.40)), 0, 1);
-  const activeShockCount = Math.max(0, Math.floor(finiteOr(opts.activeShockCount, 0)));
-  const nonDefaultPolicyCount = Math.max(0, Math.floor(finiteOr(opts.nonDefaultPolicyCount, 0)));
-  const forced = Boolean(opts.force);
+  const cleanOpts = opts && typeof opts === 'object' ? opts : {};
+  const defaults = cleanOpts.anchors?.assimilationDefaults || FALLBACK_ANCHORS.assimilationDefaults;
+  const baseGain = clamp(finiteOr(cleanOpts.gainK, finiteOr(defaults.gainK, 0.25)), 0, 1);
+  const shockDampenFactor = clamp(finiteOr(cleanOpts.shockDampenFactor, finiteOr(defaults.shockDampenFactor, 0.25)), 0, 1);
+  const policyDampenFactor = clamp(finiteOr(cleanOpts.policyDampenFactor, finiteOr(defaults.policyDampenFactor, 0.40)), 0, 1);
+  const activeShockCount = Math.max(0, Math.floor(finiteOr(cleanOpts.activeShockCount, 0)));
+  const nonDefaultPolicyCount = Math.max(0, Math.floor(finiteOr(cleanOpts.nonDefaultPolicyCount, 0)));
+  const forced = Boolean(cleanOpts.force);
 
   const shockDampened = !forced && activeShockCount > 0;
   const policyDampened = !forced && nonDefaultPolicyCount > 0;
@@ -569,8 +593,9 @@ export function computeEffectiveGain(opts = {}) {
 
 function recomputeCpiFromState(baseData, econState, vatOverride) {
   const S = baseData.sectors.length;
-  const baseVat = finiteOr(baseData.policy0?.vat, 0.1);
-  const vat = Number.isFinite(Number(vatOverride)) ? Number(vatOverride) : baseVat;
+  const baseVat = clamp(finiteOr(baseData.policy0?.vat, 0.1), 0, 0.5);
+  const rawVat = safeNum(vatOverride);
+  const vat = Number.isFinite(rawVat) ? clamp(rawVat, 0, 0.5) : baseVat;
   const vatF = (1 + vat) / (1 + baseVat);
 
   let goodsCpi = 0;
@@ -582,39 +607,50 @@ function recomputeCpiFromState(baseData, econState, vatOverride) {
     rentSum += econState.Rres[g];
   }
   const rentAvg = rentSum / Math.max(1, econState.Rres.length);
-  const rentW = finiteOr(baseData.cpiRentW, 0);
-  return goodsCpi * (1 - rentW) + rentW * rentAvg;
+  const rentW = clamp(finiteOr(baseData.cpiRentW, 0), 0, 1);
+  const nextCpi = goodsCpi * (1 - rentW) + rentW * rentAvg;
+  return Number.isFinite(nextCpi) ? cleanZero(nextCpi) : finiteOr(econState.cpi, 1);
 }
 
 export function calibrateMacroState(scope, baseData, econState, econIndicators, anchors, opts = {}) {
+  const cleanOpts = opts && typeof opts === 'object' ? opts : {};
   const ref = anchors && typeof anchors === 'object' ? anchors : FALLBACK_ANCHORS;
   const defaults = ref.assimilationDefaults || FALLBACK_ANCHORS.assimilationDefaults;
   const priorInd = econIndicators || econ.indicators(baseData, econState);
 
   const gain = computeEffectiveGain({
     anchors: ref,
-    gainK: opts.gainK,
-    shockDampenFactor: opts.shockDampenFactor,
-    policyDampenFactor: opts.policyDampenFactor,
-    activeShockCount: opts.activeShockCount,
-    nonDefaultPolicyCount: opts.nonDefaultPolicyCount,
-    force: opts.force,
+    gainK: cleanOpts.gainK,
+    shockDampenFactor: cleanOpts.shockDampenFactor,
+    policyDampenFactor: cleanOpts.policyDampenFactor,
+    activeShockCount: cleanOpts.activeShockCount,
+    nonDefaultPolicyCount: cleanOpts.nonDefaultPolicyCount,
+    force: cleanOpts.force,
   });
 
-  const bokTarget = finiteOr(ref.economy?.bokInflationTargetPct, 2.0);
-  const latestCpi = finiteOr(ref.economy?.cpiYoYPct, 2.7);
-  const targetCpiYoY = Number.isFinite(Number(opts.targetCpiYoY))
-    ? Number(opts.targetCpiYoY)
-    : r4(0.5 * bokTarget + 0.5 * latestCpi);
+  const bokTarget = clamp(finiteOr(ref.economy?.bokInflationTargetPct, 2.0), -20, 50);
+  const latestCpi = clamp(finiteOr(ref.economy?.cpiYoYPct, 2.7), -20, 50);
+  const rawTargetCpiYoY = safeNum(cleanOpts.targetCpiYoY);
+  const hasTargetCpiYoY = Number.isFinite(rawTargetCpiYoY);
+  const targetCpiYoY = clamp(
+    hasTargetCpiYoY ? rawTargetCpiYoY : r4(0.5 * bokTarget + 0.5 * latestCpi),
+    -50,
+    100,
+  );
 
-  const targetUnemployment = Number.isFinite(Number(opts.targetUnemploymentPct))
-    ? Number(opts.targetUnemploymentPct)
-    : finiteOr(ref.economy?.unemploymentRatePct, 3.5);
+  const rawTargetUnemployment = safeNum(cleanOpts.targetUnemploymentPct);
+  const targetUnemployment = clamp(
+    Number.isFinite(rawTargetUnemployment)
+      ? rawTargetUnemployment
+      : finiteOr(ref.economy?.unemploymentRatePct, 3.5),
+    0,
+    50,
+  );
 
   const histLen = econState.hist?.length || 52;
   const histIdx = ((econState.week % histLen) + histLen) % histLen;
-  const histCpi = finiteOr(econState.hist?.[histIdx], 1);
-  const targetCpiLevel = histCpi * (1 + targetCpiYoY / 100);
+  const histCpi = clamp(finiteOr(econState.hist?.[histIdx], 1), 0.1, 10);
+  const targetCpiLevel = cleanZero(histCpi * (1 + targetCpiYoY / 100));
 
   const priorCpiYoY = finiteOr(priorInd.cpiYoY, 0);
   const priorUnemployment = finiteOr(priorInd.unemployment, targetUnemployment);
@@ -622,39 +658,39 @@ export function calibrateMacroState(scope, baseData, econState, econIndicators, 
   const priorPie = finiteOr(econState.pie, targetCpiYoY);
   const priorAgg = finiteOr(econState.agg, 0);
 
-  const maxPieNudge = clamp(finiteOr(opts.maxPieNudge, finiteOr(defaults.maxPieNudge, 0.45)), 0.01, 2.0);
-  const maxAggNudge = clamp(finiteOr(opts.maxAggNudge, finiteOr(defaults.maxAggNudge, 0.025)), 0.001, 0.08);
+  const maxPieNudge = clamp(finiteOr(cleanOpts.maxPieNudge, finiteOr(defaults.maxPieNudge, 0.45)), 0.01, 2.0);
+  const maxAggNudge = clamp(finiteOr(cleanOpts.maxAggNudge, finiteOr(defaults.maxAggNudge, 0.025)), 0.001, 0.08);
   const maxPriceScaleNudge = clamp(
-    finiteOr(opts.maxPriceScaleNudge, finiteOr(defaults.maxPriceScaleNudge, 0.015)),
+    finiteOr(cleanOpts.maxPriceScaleNudge, finiteOr(defaults.maxPriceScaleNudge, 0.015)),
     0.001,
     0.05,
   );
 
   // 1. CPI YoY innovation -> inflation expectation (econState.pie) nudge
-  const cpiInnovation = targetCpiYoY - priorCpiYoY;
+  const cpiInnovation = cleanZero(targetCpiYoY - priorCpiYoY);
   const pieNudge = clamp(gain.gainK * cpiInnovation, -maxPieNudge, maxPieNudge);
   const nextPie = clamp(priorPie + pieNudge, -5, 15);
-  const appliedPieNudge = nextPie - priorPie;
+  const appliedPieNudge = cleanZero(nextPie - priorPie);
   econState.pie = nextPie;
 
   // 2. Unemployment innovation -> aggregate demand gap (econState.agg) nudge
   // Higher unemployment than target (innovation < 0) boosts aggregate demand (+agg) to raise vacancies/hires.
-  const unempInnovation = targetUnemployment - priorUnemployment;
-  const aggNudge = clamp(-gain.gainK * unempInnovation * 0.02, -maxAggNudge, maxAggNudge);
+  const unempInnovation = cleanZero(targetUnemployment - priorUnemployment);
+  const aggNudge = cleanZero(clamp(-gain.gainK * unempInnovation * 0.02, -maxAggNudge, maxAggNudge));
   const nextAgg = clamp(priorAgg + aggNudge, -0.15, 0.15);
-  const appliedAggNudge = nextAgg - priorAgg;
+  const appliedAggNudge = cleanZero(nextAgg - priorAgg);
   econState.agg = nextAgg;
 
   // 3. Price-level drift innovation -> gentle sector price index stabilization (econState.p)
-  const priceLevelInnovation = targetCpiLevel - priorCpi;
-  const priceDriftRatio = priorCpi > 0.05 ? targetCpiLevel / priorCpi - 1 : 0;
+  const priceLevelInnovation = cleanZero(targetCpiLevel - priorCpi);
+  const priceDriftRatio = priorCpi > 0.05 ? cleanZero(targetCpiLevel / priorCpi - 1) : 0;
   const priceScaleDelta = clamp(gain.gainK * priceDriftRatio, -maxPriceScaleNudge, maxPriceScaleNudge);
   if (Math.abs(priceScaleDelta) > 1e-9) {
     const scale = 1 + priceScaleDelta;
     for (let s = 0; s < econState.p.length; s++) {
       econState.p[s] = clamp(econState.p[s] * scale, 0.5, 3.0);
     }
-    econState.cpi = recomputeCpiFromState(baseData, econState, opts.vat);
+    econState.cpi = recomputeCpiFromState(baseData, econState, cleanOpts.vat);
   }
 
   const posteriorInd = econ.indicators(baseData, econState);
@@ -663,16 +699,20 @@ export function calibrateMacroState(scope, baseData, econState, econIndicators, 
     ? ref.economy.sources.find(s => s && typeof s === 'object' && s.metric === 'cpiYoYPct' && typeof s.period === 'string' && s.period.trim())
     : null;
   const cpiPeriod = cpiSourceEntry?.period?.trim() || (typeof ref.updatedAt === 'string' && ref.updatedAt.trim() ? ref.updatedAt.trim() : '2026-11');
-  const cpiSourceText = Number.isFinite(Number(opts.targetCpiYoY))
+  const cpiSourceText = hasTargetCpiYoY
     ? 'Configured CPI YoY calibration target'
     : `Blended anchor: 50% Bank of Korea target (${bokTarget.toFixed(1)}%) + 50% Statistics Korea CPI YoY (${latestCpi.toFixed(1)}%, ${cpiPeriod})`;
+  const rawUtcMs = safeNum(cleanOpts.utcMs);
+
+  const rawScope = typeof scope === 'string' ? scope.trim().slice(0, 32).trim() : '';
+  const cleanScope = rawScope && !FORBIDDEN_OBJECT_KEYS.has(rawScope) ? rawScope : 'nation';
 
   return {
-    cycle: Math.max(0, Math.floor(finiteOr(opts.cycle, 0))),
-    utcMs: Number.isFinite(Number(opts.utcMs)) ? Number(opts.utcMs) : Date.now(),
-    scope: String(scope || 'nation'),
-    week: Math.max(0, Math.floor(finiteOr(opts.week, econState.week))),
-    gameDay: Math.max(0, Math.floor(finiteOr(opts.gameDay, econState.week * 7))),
+    cycle: cleanZero(Math.max(0, Math.floor(finiteOr(cleanOpts.cycle, 0)))),
+    utcMs: Number.isFinite(rawUtcMs) ? cleanZero(rawUtcMs) : Date.now(),
+    scope: cleanScope,
+    week: cleanZero(Math.max(0, Math.floor(finiteOr(cleanOpts.week, econState.week)))),
+    gameDay: cleanZero(Math.max(0, Math.floor(finiteOr(cleanOpts.gameDay, econState.week * 7)))),
     gainK: gain.gainK,
     baseGainK: gain.baseGain,
     shockDampened: gain.shockDampened,
@@ -747,27 +787,32 @@ export function buildCalibrationSummary(ledger) {
   }
 
   const cycleSet = new Set();
+  let totalEntries = 0;
   let latestCycle = 0;
   let latestUtcMs = null;
   let shockDampenedCount = 0;
   let policyDampenedCount = 0;
-  const byScope = {};
-  const innovAcc = {};
+  const byScope = Object.create(null);
+  const innovAcc = Object.create(null);
 
   for (const entry of ledger) {
-    if (!entry || typeof entry !== 'object') continue;
-    const cyc = Math.floor(finiteOr(entry.cycle, 0));
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const sc = typeof entry.scope === 'string' ? entry.scope.trim().slice(0, 32).trim() : '';
+    if (!sc || FORBIDDEN_OBJECT_KEYS.has(sc)) continue;
+    totalEntries += 1;
+
+    const cyc = cleanZero(Math.floor(finiteOr(entry.cycle, 0)));
     if (cyc > 0) {
       cycleSet.add(cyc);
       if (cyc > latestCycle) latestCycle = cyc;
     }
-    if (Number.isFinite(Number(entry.utcMs))) {
-      latestUtcMs = latestUtcMs === null ? Number(entry.utcMs) : Math.max(latestUtcMs, Number(entry.utcMs));
+    const entryUtcMs = safeNum(entry.utcMs);
+    if (Number.isFinite(entryUtcMs)) {
+      latestUtcMs = latestUtcMs === null ? cleanZero(entryUtcMs) : cleanZero(Math.max(latestUtcMs, entryUtcMs));
     }
     if (entry.shockDampened) shockDampenedCount += 1;
     if (entry.policyDampened) policyDampenedCount += 1;
 
-    const sc = String(entry.scope || 'unknown');
     if (!byScope[sc]) {
       byScope[sc] = {
         entries: 0,
@@ -777,41 +822,60 @@ export function buildCalibrationSummary(ledger) {
       };
     }
     byScope[sc].entries += 1;
-    byScope[sc].latestWeek = entry.week ?? byScope[sc].latestWeek;
-    byScope[sc].latestGainK = entry.gainK ?? byScope[sc].latestGainK;
+    const entryWeek = safeNum(entry.week);
+    if (Number.isFinite(entryWeek)) {
+      byScope[sc].latestWeek = cleanZero(entryWeek);
+    }
+    const entryGainK = safeNum(entry.gainK);
+    if (Number.isFinite(entryGainK)) {
+      byScope[sc].latestGainK = cleanZero(entryGainK);
+    }
     if (Array.isArray(entry.adjustments)) {
-      byScope[sc].latestAdjustments = entry.adjustments.map(a => ({
-        metric: a.metric,
-        measured: a.measured,
-        priorEstimated: a.priorEstimated,
-        posteriorEstimated: a.posteriorEstimated,
-        innovation: a.innovation,
-        appliedNudge: a.appliedNudge,
-        unit: a.unit,
-      }));
+      const cleanAdjustments = [];
       for (const a of entry.adjustments) {
-        if (!a || typeof a.metric !== 'string' || !Number.isFinite(Number(a.innovation))) continue;
-        if (!innovAcc[a.metric]) innovAcc[a.metric] = { sum: 0, count: 0 };
-        innovAcc[a.metric].sum += Math.abs(Number(a.innovation));
-        innovAcc[a.metric].count += 1;
+        if (!a || typeof a !== 'object' || Array.isArray(a)) continue;
+        const metric = typeof a.metric === 'string' ? a.metric.trim().slice(0, 64).trim() : '';
+        if (!metric || FORBIDDEN_OBJECT_KEYS.has(metric)) continue;
+        const measured = safeNum(a.measured);
+        const priorEstimated = safeNum(a.priorEstimated);
+        const posteriorEstimated = safeNum(a.posteriorEstimated);
+        const innovation = safeNum(a.innovation);
+        const appliedNudge = safeNum(a.appliedNudge);
+        cleanAdjustments.push({
+          metric,
+          measured: Number.isFinite(measured) ? cleanZero(measured) : null,
+          priorEstimated: Number.isFinite(priorEstimated) ? cleanZero(priorEstimated) : null,
+          posteriorEstimated: Number.isFinite(posteriorEstimated) ? cleanZero(posteriorEstimated) : null,
+          innovation: Number.isFinite(innovation) ? cleanZero(innovation) : null,
+          appliedNudge: Number.isFinite(appliedNudge) ? cleanZero(appliedNudge) : null,
+          unit: typeof a.unit === 'string' ? a.unit : undefined,
+        });
+        if (Number.isFinite(innovation)) {
+          if (!innovAcc[metric]) innovAcc[metric] = { mean: 0, count: 0 };
+          innovAcc[metric].count += 1;
+          innovAcc[metric].mean += (Math.abs(innovation) - innovAcc[metric].mean) / innovAcc[metric].count;
+        }
       }
+      byScope[sc].latestAdjustments = cleanAdjustments;
     }
   }
 
-  const meanAbsInnovation = {};
-  for (const [metric, acc] of Object.entries(innovAcc)) {
-    meanAbsInnovation[metric] = acc.count > 0 ? r4(acc.sum / acc.count) : 0;
+  const meanAbsInnovation = Object.create(null);
+  for (const metric of Object.keys(innovAcc)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(metric)) continue;
+    const acc = innovAcc[metric];
+    meanAbsInnovation[metric] = acc.count > 0 ? r4(acc.mean) : 0;
   }
 
   return {
-    totalEntries: ledger.length,
+    totalEntries,
     cycles: cycleSet.size,
     latestCycle: latestCycle > 0 ? latestCycle : null,
     latestUtcMs,
     shockDampenedCount,
     policyDampenedCount,
-    byScope,
-    meanAbsInnovation,
+    byScope: Object.assign({}, byScope),
+    meanAbsInnovation: Object.assign({}, meanAbsInnovation),
     estimated: true,
   };
 }
@@ -825,7 +889,8 @@ export function computePostStratWeights(observedCountsByGroup, targetSharesByGro
   const obsObj = observedCountsByGroup && typeof observedCountsByGroup === 'object' ? observedCountsByGroup : {};
   const tgtObj = targetSharesByGroup && typeof targetSharesByGroup === 'object' ? targetSharesByGroup : {};
 
-  const allKeys = Array.from(new Set([...Object.keys(obsObj), ...Object.keys(tgtObj)]));
+  const allKeys = Array.from(new Set([...Object.keys(obsObj), ...Object.keys(tgtObj)]))
+    .filter(k => typeof k === 'string' && !FORBIDDEN_OBJECT_KEYS.has(k));
   const activeKeys = [];
   let totalObs = 0;
 
@@ -837,11 +902,13 @@ export function computePostStratWeights(observedCountsByGroup, targetSharesByGro
     }
   }
 
-  if (activeKeys.length === 0 || totalObs <= 0) {
+  if (activeKeys.length === 0 || totalObs <= 0 || !Number.isFinite(totalObs)) {
+    const emptyMap = Object.create(null);
+    for (const k of allKeys) emptyMap[k] = 0;
     return {
-      weights: Object.fromEntries(allKeys.map(k => [k, 0])),
-      observedShares: Object.fromEntries(allKeys.map(k => [k, 0])),
-      targetShares: Object.fromEntries(allKeys.map(k => [k, 0])),
+      weights: Object.assign({}, emptyMap),
+      observedShares: Object.assign({}, emptyMap),
+      targetShares: Object.assign({}, emptyMap),
       weightedMean: 0,
       minWeight: 0,
       maxWeight: 0,
@@ -850,19 +917,20 @@ export function computePostStratWeights(observedCountsByGroup, targetSharesByGro
     };
   }
 
-  const obsShares = {};
+  const obsShares = Object.create(null);
   let rawTgtSum = 0;
   for (const k of activeKeys) {
     obsShares[k] = finiteOr(obsObj[k], 0) / totalObs;
     rawTgtSum += Math.max(0, finiteOr(tgtObj[k], 0));
   }
 
-  const tgtShares = {};
+  const tgtShares = Object.create(null);
+  const validTgtSum = rawTgtSum > 0 && Number.isFinite(rawTgtSum);
   for (const k of activeKeys) {
-    tgtShares[k] = rawTgtSum > 0 ? Math.max(0, finiteOr(tgtObj[k], 0)) / rawTgtSum : obsShares[k];
+    tgtShares[k] = validTgtSum ? Math.max(0, finiteOr(tgtObj[k], 0)) / rawTgtSum : obsShares[k];
   }
 
-  const w = {};
+  const w = Object.create(null);
   for (const k of activeKeys) {
     const ratio = obsShares[k] > 0 ? tgtShares[k] / obsShares[k] : 1;
     w[k] = clamp(ratio, minWeight, maxWeight);
@@ -896,9 +964,9 @@ export function computePostStratWeights(observedCountsByGroup, targetSharesByGro
     }
   }
 
-  const weights = {};
-  const observedSharesOut = {};
-  const targetSharesOut = {};
+  const weights = Object.create(null);
+  const observedSharesOut = Object.create(null);
+  const targetSharesOut = Object.create(null);
   const clampedGroups = [];
   let weightedMean = 0;
   let sumW = 0;
@@ -928,12 +996,12 @@ export function computePostStratWeights(observedCountsByGroup, targetSharesByGro
     }
   }
 
-  const ess = sumW2 > 0 ? (sumW * sumW) / sumW2 : 0;
+  const ess = sumW2 > 0 && Number.isFinite(sumW2) ? (sumW * sumW) / sumW2 : 0;
 
   return {
-    weights,
-    observedShares: observedSharesOut,
-    targetShares: targetSharesOut,
+    weights: Object.assign({}, weights),
+    observedShares: Object.assign({}, observedSharesOut),
+    targetShares: Object.assign({}, targetSharesOut),
     weightedMean: r5(weightedMean),
     minWeight: Number.isFinite(actualMin) ? r5(actualMin) : 0,
     maxWeight: Number.isFinite(actualMax) ? r5(actualMax) : 0,

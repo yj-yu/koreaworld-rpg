@@ -74,6 +74,9 @@ DEFAULT_CONTACT_LAYER_TARGETS: dict[str, float] = {
     "transit": 0.15,
 }
 REF_PANEL_SD_RATIO = 1.0                # Human survey dispersion ratio benchmark (Bisbee et al. 2024)
+REF_EMS_SURVIVAL_PCT = 9.5              # KDCA/NFA 2025 Acute Cardiac Arrest Survey survival to discharge (%)
+REF_ISO_SURVEY_60P = 0.407              # Statistics Korea 2023 Social Survey age 60+ social isolation rate
+REF_COMMUTE_SURVEY_MIN = 32.66          # Seoul Survey 2025 DT_201011_I050008 one-way commute/school mean (min)
 
 
 def _reject_nonfinite_constant(token: str) -> None:
@@ -283,6 +286,9 @@ class RealityAuditor:
         ref_life_sat_10 = REF_LIFE_SAT_10
         ref_daily_contacts_mean = REF_DAILY_CONTACTS_MEAN
         ref_contact_layer_targets = dict(DEFAULT_CONTACT_LAYER_TARGETS)
+        ref_ems_survival_pct = REF_EMS_SURVIVAL_PCT
+        ref_iso_survey_60p = REF_ISO_SURVEY_60P
+        ref_commute_survey_min = REF_COMMUTE_SURVEY_MIN
         anchors_updated_at: str | None = None
 
         # 1. Seoul 25-gu code <-> name map from world-static.json
@@ -642,6 +648,9 @@ class RealityAuditor:
                 "ref_life_sat_10": ref_life_sat_10,
                 "ref_daily_contacts_mean": ref_daily_contacts_mean,
                 "ref_contact_layer_targets": ref_contact_layer_targets,
+                "ref_ems_survival_pct": ref_ems_survival_pct,
+                "ref_iso_survey_60p": ref_iso_survey_60p,
+                "ref_commute_survey_min": ref_commute_survey_min,
                 "anchors_updated_at": anchors_updated_at,
             },
             None,
@@ -663,6 +672,9 @@ class RealityAuditor:
             "ref_life_sat_10",
             "ref_daily_contacts_mean",
             "ref_contact_layer_targets",
+            "ref_ems_survival_pct",
+            "ref_iso_survey_60p",
+            "ref_commute_survey_min",
             "anchors_updated_at",
         )
         changed = [k for k in tracked if getattr(self, k, None) != state[k]]
@@ -686,6 +698,9 @@ class RealityAuditor:
         self.ref_life_sat_10 = state["ref_life_sat_10"]
         self.ref_daily_contacts_mean = state["ref_daily_contacts_mean"]
         self.ref_contact_layer_targets = dict(state["ref_contact_layer_targets"])
+        self.ref_ems_survival_pct = state["ref_ems_survival_pct"]
+        self.ref_iso_survey_60p = state["ref_iso_survey_60p"]
+        self.ref_commute_survey_min = state["ref_commute_survey_min"]
         self.anchors_updated_at = state["anchors_updated_at"]
         return changed
 
@@ -1958,6 +1973,221 @@ class RealityAuditor:
                 action="Apply bounded lonelyDelta calibration and check social-tick contact rate in mind-service.",
             )
 
+    def _eval_social_problems(self, checks: list[dict], gaps: list[dict], macro_state: dict) -> None:
+        sp = macro_state.get("socialProblems")
+        if not isinstance(sp, dict):
+            return
+        domains = sp.get("domains") if isinstance(sp.get("domains"), dict) else {}
+
+        # 1. 119 OHCA cardiac arrest survival (%) vs KDCA/NFA 2025 measured 9.5%
+        ems = domains.get("ems") if isinstance(domains.get("ems"), dict) else {}
+        has_surv_rate = "survivalRate" in ems and ems.get("survivalRate") is not None
+        has_surv_pct = "survivalPct" in ems and ems.get("survivalPct") is not None
+        surv_rate = _to_float(ems.get("survivalRate"))
+        surv_pct = _to_float(ems.get("survivalPct"))
+        ems_measured = {
+            "reference_survival_pct": self.ref_ems_survival_pct,
+            "plausible_range_pct": [6.0, 18.0],
+            "period": "2025",
+            "source": "KDCA/NFA 2025 Acute Cardiac Arrest Survey (9.5% survival, 33.8% bystander CPR)",
+            "measured": True,
+        }
+        if (has_surv_pct and surv_pct is None) or (has_surv_rate and surv_rate is None):
+            self._add_check(
+                checks,
+                gaps,
+                check_id="social_ems_survival",
+                domain="social_problems",
+                status="alert",
+                measured=ems_measured,
+                estimated=None,
+                delta=None,
+                unit="pct",
+                note="Invalid non-finite or non-numeric EMS survival value (survivalPct or survivalRate) in socialProblems.domains.ems.",
+                action="Inspect EMS survival calculation and reject NaN, Infinity, or non-numeric values in social-problems-live.",
+            )
+        else:
+            if surv_pct is None and surv_rate is not None:
+                surv_pct = surv_rate * 100.0 if surv_rate <= 1.0 else surv_rate
+            if surv_pct is not None:
+                delta = surv_pct - self.ref_ems_survival_pct
+                if 6.0 <= surv_pct <= 18.0:
+                    st = "ok"
+                elif 4.0 <= surv_pct <= 24.0:
+                    st = "drift"
+                else:
+                    st = "alert"
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="social_ems_survival",
+                    domain="social_problems",
+                    status=st,
+                    measured=ems_measured,
+                    estimated=round(surv_pct, 2),
+                    delta=round(delta, 2),
+                    unit="pct",
+                    note=(
+                        "Live Valenzuela et al. (1997) Seoul 119 OHCA survival estimate compared against "
+                        f"KDCA/NFA 2025 measured national survival ({self.ref_ems_survival_pct:.1f}%)."
+                    ),
+                    action="Inspect EMS arrival speed, bystander CPR rate, and active shock congestion weights.",
+                )
+
+        # 2. Senior isolation reconciled rate vs Statistics Korea 2023 Social Survey 60+ (0.407)
+        lonely = domains.get("lonely") if isinstance(domains.get("lonely"), dict) else {}
+        has_survey_eq = (
+            "surveyEquivalentIsolationRate" in lonely
+            and lonely.get("surveyEquivalentIsolationRate") is not None
+        )
+        survey_eq = _to_float(lonely.get("surveyEquivalentIsolationRate"))
+        lonely_measured = {
+            "reference_rate_60plus": self.ref_iso_survey_60p,
+            "max_ok_abs_delta": 0.15,
+            "period": "2023",
+            "source": "Statistics Korea Quality of Life 2024 Report (2023 Social Survey, age 60+)",
+            "measured": True,
+        }
+        if has_survey_eq and survey_eq is None:
+            self._add_check(
+                checks,
+                gaps,
+                check_id="social_senior_isolation_reconciled",
+                domain="social_problems",
+                status="alert",
+                measured=lonely_measured,
+                estimated=None,
+                delta=None,
+                unit="share",
+                note="Invalid non-finite or non-numeric surveyEquivalentIsolationRate in socialProblems.domains.lonely.",
+                action="Inspect senior isolation reconciliation and reject NaN, Infinity, or non-numeric values in social-problems-live.",
+            )
+        elif survey_eq is not None:
+            survey_eq_f = _norm_rate_fraction(survey_eq)
+            delta = survey_eq_f - self.ref_iso_survey_60p
+            abs_d = abs(delta)
+            if abs_d <= 0.15:
+                st = "ok"
+            elif abs_d <= 0.25:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="social_senior_isolation_reconciled",
+                domain="social_problems",
+                status=st,
+                measured=lonely_measured,
+                estimated=round(survey_eq_f, 4),
+                delta=round(delta, 4),
+                unit="share",
+                note=(
+                    "Reconciled senior isolation rate (bridged from 1-week simulated no-tie baseline 0.7043 "
+                    f"per AUDIT-2026-12 TODO #5) compared against Statistics Korea 2023 Social Survey 60+ ({self.ref_iso_survey_60p:.3f})."
+                ),
+                action="Inspect senior welfare share, mind-service loneliness delta, and civic senior_care_ally norms.",
+            )
+
+        # 3. Seoul commute mean (min) vs Seoul Survey 2025 (32.66 min)
+        comm = domains.get("commute") if isinstance(domains.get("commute"), dict) else {}
+        has_comm_min = "meanMin" in comm and comm.get("meanMin") is not None
+        comm_min = _to_float(comm.get("meanMin"))
+        comm_measured = {
+            "reference_mean_min": self.ref_commute_survey_min,
+            "plausible_range_min": [20.0, 52.0],
+            "period": "2025",
+            "source": "Seoul Survey 2025 DT_201011_I050008 (one-way commute and school time)",
+            "measured": True,
+        }
+        if has_comm_min and comm_min is None:
+            self._add_check(
+                checks,
+                gaps,
+                check_id="social_commute_mean_min",
+                domain="social_problems",
+                status="alert",
+                measured=comm_measured,
+                estimated=None,
+                delta=None,
+                unit="minutes",
+                note="Invalid non-finite or non-numeric meanMin in socialProblems.domains.commute.",
+                action="Inspect commute duration calculation and reject NaN, Infinity, or non-numeric values in social-problems-live.",
+            )
+        elif comm_min is not None:
+            delta = comm_min - self.ref_commute_survey_min
+            if 20.0 <= comm_min <= 52.0:
+                st = "ok"
+            elif 14.0 <= comm_min <= 65.0:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="social_commute_mean_min",
+                domain="social_problems",
+                status=st,
+                measured=comm_measured,
+                estimated=round(comm_min, 2),
+                delta=round(delta, 2),
+                unit="minutes",
+                note=(
+                    "Live 25-gu Seoul commute mean compared against Seoul Survey 2025 measured "
+                    f"one-way commute/school mean ({self.ref_commute_survey_min:.2f} min)."
+                ),
+                action="Check WFH policy, transit budget share, congestion input, and active transit_strike shocks.",
+            )
+
+        # 4. Composite vulnerability index bounds and non-negative finite domain gap counts
+        vuln_raw = sp.get("vulnerabilityIndex")
+        vuln = _to_float(vuln_raw)
+        heat = domains.get("heat") if isinstance(domains.get("heat"), dict) else {}
+        kids = domains.get("kids") if isinstance(domains.get("kids"), dict) else {}
+        care = domains.get("care") if isinstance(domains.get("care"), dict) else {}
+        flood = domains.get("flood") if isinstance(domains.get("flood"), dict) else {}
+        gap_counts = {
+            "heat_uncovered": _to_float(heat.get("uncovered")),
+            "kids_uncovered": _to_float(kids.get("uncovered")),
+            "care_short_children": _to_float(care.get("shortChildren")),
+            "flood_weak_far": _to_float(flood.get("weakFar")),
+            "lonely_survey_eq_seniors": _to_float(lonely.get("surveyEquivalentIsolatedSeniors")),
+        }
+        invalid_gaps = [k for k, v in gap_counts.items() if v is None or v < 0.0]
+        if vuln is None or vuln < 0.0 or vuln > 100.0 or invalid_gaps:
+            st = "alert"
+            est_val = round(vuln, 2) if vuln is not None else None
+            delta_val = round(vuln - 50.0, 2) if vuln is not None else None
+            note = f"Social vulnerability index or domain gap counts failed sanity bounds (invalid={','.join(invalid_gaps) or 'vulnerabilityIndex'})."
+        else:
+            est_val = round(vuln, 2)
+            delta_val = round(vuln - 50.0, 2)
+            if vuln <= 75.0:
+                st = "ok"
+            elif vuln <= 90.0:
+                st = "drift"
+            else:
+                st = "alert"
+            note = "Composite 7-domain Seoul social vulnerability index (0-100, lower is better) and non-negative gap count sanity check."
+        self._add_check(
+            checks,
+            gaps,
+            check_id="social_vulnerability_bounds",
+            domain="social_problems",
+            status=st,
+            measured={
+                "valid_range": [0.0, 100.0],
+                "ok_upper_bound": 75.0,
+                "drift_upper_bound": 90.0,
+                "source": "Seoul 7-domain composite social vulnerability bounds",
+            },
+            estimated=est_val,
+            delta=delta_val,
+            unit="index_0_100",
+            note=note,
+            action="Inspect 7-domain social-problems engine state and shock/policy clamps in macro-service.",
+        )
+
     def evaluate(
         self,
         world_snapshot: dict,
@@ -1997,6 +2227,8 @@ class RealityAuditor:
             # Domain 3
             if isinstance(macro_state, dict) and macro_state:
                 self._eval_macro(checks, gaps, macro_state)
+                if isinstance(macro_state.get("socialProblems"), dict):
+                    self._eval_social_problems(checks, gaps, macro_state)
 
             # Domain 4
             if isinstance(sentiment, dict) and sentiment:

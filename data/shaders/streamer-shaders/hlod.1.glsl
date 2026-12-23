@@ -31,4 +31,6 @@ float parapet=1.-smoothstep(.015,.035+max(roofPixel.x,roofPixel.y),roofEdge);
 float deck=step(.18,vRoof.x)*step(vRoof.x,.55)*step(.33,vRoof.y)*step(vRoof.y,.64);
 float roofDetail=(1.-smoothstep(.09,.28,max(roofPixel.x,roofPixel.y)))*(.18*parapet-.24*deck);
 diffuseColor.rgb*=(1.+mix(roofDetail-.13,storeys,hS)*(1.-uNight))*(.74+.26*uNight);
+// No shadow map reaches this far. Neighbours shade the lower floors, so walls darken towards the street.
+diffuseColor.rgb*=1.-.5*hS*(1.-uNight)*(1.-smoothstep(1.,16.+14.*hB,vBlock.z));
 

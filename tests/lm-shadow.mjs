@@ -78,6 +78,15 @@ assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attribut
   assert.ok(low() < was - 2, 'the shadow stayed where the points had been');
 }
 
+// A model with fine parts behind the standard part (scripts/bukchon) casts with the standard part only.
+{
+  const fine = part(new THREE.BoxGeometry(6, 6, 6, 8, 8, 8), new THREE.MeshStandardMaterial()), g = fine.geometry, before = lms.parts;
+  fine.userData.standardCount = 36; fine.userData.standardVerts = g.attributes.position.count - 81; g.setDrawRange(0, 36);
+  const size = () => { let n = 0; scene.traverse(o => { if (o.name === 'lm-shadow-batch') n += o.geometry.index.count; }); return n; }, was = size();
+  scene.updateMatrixWorld(true); for (let i = 0; i < 400; i++) lms.update();
+  assert.equal(lms.parts, before + 1); assert.equal(size() - was, 36, 'fine parts must not cast');
+  near.remove(fine); for (let i = 0; i < 400; i++) lms.update();
+}
 // A part that moves twice goes back to casting by itself.
 wall.position.x += 1; scene.updateMatrixWorld(true);
 for (let i = 0; i < 400; i++) lms.update();

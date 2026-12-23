@@ -77,7 +77,8 @@ if (renderer.isWebGLRenderer && qP.get('texpack') !== '0') {
 // The wide building shadow has to exist before the first shader is compiled.
 // The river and bridge builder lives outside the bundle (public/app-ext/han-river.js); fetch it alongside the map.
 const hanUrl = new URL('app-ext/han-river.js', D.baseURI).href, hanMod = import(/* @vite-ignore */ hanUrl).catch(() => import(/* @vite-ignore */ hanUrl + '?again')).catch(e => (console.warn('[river]', e), null));
-const farMod = sun.castShadow && qP.get('far') !== '0' && import(/* @vite-ignore */ new URL('app-ext/far-shadow.js', D.baseURI).href).catch(() => 0);
+// Phones draw no shadows and take the lamp light map alone.
+const farMod = (sun.castShadow || renderer.isWebGLRenderer) && qP.get('far') !== '0' && import(/* @vite-ignore */ new URL(`app-ext/${sun.castShadow ? 'far-shadow' : 'street-glow'}.js`, D.baseURI).href).catch(() => 0);
 let farShadow;
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
 // Keep the shadow close to the foot of signs and walls at street level.

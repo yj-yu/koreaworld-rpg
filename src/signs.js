@@ -434,12 +434,14 @@ export function* planSignsGen(shops, ctx) {
         if (cm) {
           // An authored porch can project farther than the upper facade.
           // Keep the first floor sign below its shelter.
-          f[19] = (cm[0] ?? cm) / 100;
+          // A blade-only mount leaves window bands and flat signs alone.
+          if (cm[0] !== null) f[19] = (cm[0] ?? cm) / 100;
           f[20] = (cm[1] || 0) / 100;
           f[4] -= (cm[2] || 0) / 100;
           // A fitted glass wall can continue above the street shell.
           // Its extra headroom applies to single projecting signs only.
           if (own.glassLobby && cm[3]) f[21] = cm[3] / 100;
+          if (cm[4]) f[22] = cm[4];
         }
       }
       hasFaces = true;
@@ -638,6 +640,13 @@ export function* planSignsGen(shops, ctx) {
   return yield* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed);
 }
 
+function bladeBottom(f, y, h) {
+  const mount = f[22];
+  if (!mount || mount.length < 3) return y;
+  const bottom = f[3] + mount[1] / 100, top = f[3] + mount[2] / 100;
+  return y < top && y + h > bottom ? top : y;
+}
+
 function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed) {
   // 3.5) 건물 명판(fl 7): 1층 출입구 위 높이(바닥 +2.3m)에 작게. 상가 없는 벽 우선, 같은 벽 1층 간판과 겹치지 않게
   const extra = [];
@@ -664,11 +673,12 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed) {
     if (!(i & 63)) yield;
     const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
-    const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
+    const L = f[10], vh = n * .44 + .3, y0 = bladeBottom(f, (fl >= 2 ? yT : f[3]) + .45, vh);
+    const y1 = y0 + vh, vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
     // 실제 서울 상가 건물처럼 위층 세입자 세로 간판은 같은 모서리 기둥에 층층이 쌓음
     const col = vc.find(c => Mabs(c[0] - t) < hw + 4 && c[1] + vh + .75 < f[5] && c[2] < 4);
     if (col) {
-      const s0 = Mmax(col[1] + .25, y0), xc = f[0] + f[8] * col[0], zc = f[1] + f[9] * col[0];
+      const s0 = bladeBottom(f, Mmax(col[1] + .25, y0), vh), xc = f[0] + f[8] * col[0], zc = f[1] + f[9] * col[0];
       if (s0 + vh + .5 < f[5] && !hitB(xc + f[6] * 1.1, zc + f[7] * 1.1, f[11], s0 + vh) && !hitB(xc + f[6] * .25, zc + f[7] * .25, f[11], s0 + vh)) {
         col[1] = s0 + vh; col[2]++; extra.push([f, col[0], .3, vh, s0, s0 + vh, 5, cat, name, 1]); continue;
       }
@@ -791,7 +801,8 @@ function signStyle(it) {
   return { style, bg, face, lt, accent: rx ? '#12b886' : cat ? '#7aa2c8' : '#d4a359', aspect: (hw * 2) / Mmax(.3, yT - yB) };
 }
 
-function signMount(it) {
+export function signMount(it) {
+  if (it[6] === 5 && it[0][22]) return it[0][22][0] / 100;
   return it[0][it[6] === 1 || it[6] === 7 ? 20 : 19] || 0;
 }
 
@@ -886,7 +897,7 @@ function bakeVertical(B, it, atlas) {
   const [f, t, , vh, yB, yT, , , name] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9];
   // Extend the back of a projecting panel to its support. Do not
   // change its lettering or the original shop position used for lookup.
-  const mount = f[19] || 0;
+  const mount = signMount(it);
   const out = .12 + .31 + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .17;
   frameUv(atlas);
   // 세로 간판은 원색 판에 흰 글자(흰 판이면 빨간 글자)가 대부분이라 어두운 판 대신 원색표에서 고릅니다

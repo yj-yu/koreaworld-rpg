@@ -1168,6 +1168,22 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertEqual(res["error"], "bad_request")
                 self.assertFalse(res["ok"])
 
+            # Non-finite float id (1e309 -> Infinity) must return strict JSON without Infinity
+            raw_inf_req = urllib.request.Request(
+                f"{base}/api/chat",
+                data='{"id": 1e309, "text": "안녕"}'.encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as inf_ctx:
+                urllib.request.urlopen(raw_inf_req, timeout=5.0)
+            self.assertEqual(inf_ctx.exception.code, 400)
+            inf_body = inf_ctx.exception.read().decode("utf-8")
+            self.assertNotIn("Infinity", inf_body)
+            inf_parsed = json.loads(inf_body, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
+            self.assertEqual(inf_parsed["error"], "bad_request")
+            self.assertIsNone(inf_parsed["id"])
+
             _, _, wd_after = _http_req(f"{base}/api/world")
             self.assertTrue(wd_after["minds_connected"], "invalid chat ids must not poison minds_connected")
             self.assertEqual(_MockMindHandler.chat_calls, [], "invalid chat ids must not call mind-service")
@@ -1664,6 +1680,187 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertTrue(payload["estimated"])
 
         asyncio.run(_check_bad_mids())
+
+    def test_social_problems_policy_advise_and_oracle_enrichment(self):
+        # 1. Strict _validate_policy_advise_payload parity checks
+        self.assertIsNone(backbone._validate_policy_advise_payload({}))
+        self.assertIsNone(backbone._validate_policy_advise_payload({"objective": "fertility", "weeks": 12, "maxCandidates": 6}))
+        self.assertIsNone(
+            backbone._validate_policy_advise_payload(
+                {
+                    "objective": "social_resilience",
+                    "weeks": 8,
+                    "packageIds": ["care_and_resilience"],
+                    "customCandidates": [
+                        {"id": "c1", "policy": {"seoul": {"wfh": 0.3, "share": {"safety": 0.25}}, "nation": {"share": {"welfare": 0.38}}}}
+                    ],
+                }
+            )
+        )
+        # Explicit null on optional-nullable fields remains valid (parity with policy-advisor.mjs)
+        self.assertIsNone(
+            backbone._validate_policy_advise_payload(
+                {"seed": None, "shocks": None, "packageIds": None, "customCandidates": None}
+            )
+        )
+        bad_payloads = (
+            {"weeks": 0},
+            {"weeks": 27},
+            {"weeks": True},
+            {"weeks": None},
+            {"maxCandidates": 0},
+            {"maxCandidates": 9},
+            {"maxCandidates": None},
+            {"objective": "bogus"},
+            {"objective": None},
+            {"calibrationMode": "invalid"},
+            {"calibrationMode": None},
+            {"seed": 10**400},
+            {"shocks": [{"kind": "heatwave"}] * 5},
+            {"packageIds": ["unknown_pkg"]},
+            {"packageIds": []},
+            {"customCandidates": [{"id": "c1", "nameKo": None, "policy": {}}]},
+            {"customCandidates": [{"id": "c1", "nameEn": None, "policy": {}}]},
+            {"customCandidates": [{"id": "bad", "policy": {"seoul": {"share": {"welfare": 0.3}}}}]},
+            {"customCandidates": [{"id": "bad2", "policy": {"seoul": {"unknownLever": 1}}}]},
+            {"customCandidates": [{"id": "dup", "policy": {}}, {"id": "dup", "policy": {}}]},
+            {"__proto__": {"polluted": 1}},
+        )
+        for bad in bad_payloads:
+            err = backbone._validate_policy_advise_payload(bad)
+            self.assertIsNotNone(err, f"expected validation error for {bad}")
+
+        # 2. Oracle policy objective inference
+        self.assertEqual(backbone._infer_oracle_policy_objective("저출산과 어린이집 대책은?"), "fertility")
+        self.assertEqual(backbone._infer_oracle_policy_objective("물가와 월세 안정 방안"), "inflation")
+        self.assertEqual(backbone._infer_oracle_policy_objective("독거노인 고립 해소 정책"), "isolation")
+        self.assertEqual(backbone._infer_oracle_policy_objective("지방 소멸위험 대응"), "extinction_risk")
+        self.assertEqual(backbone._infer_oracle_policy_objective("폭염 쉼터와 반지하 침수 대책"), "social_resilience")
+        self.assertEqual(backbone._infer_oracle_policy_objective("파레토 최적 정책 비교"), "balanced")
+        self.assertIsNone(backbone._infer_oracle_policy_objective("오늘 날씨가 맑네요"))
+
+        # 3. Live loopback without macro configured: 503 on /api/social-problems & valid /api/policy/advise,
+        #    400 on invalid /api/policy/advise, and graceful 200 on policy /api/oracle even when macro is offline!
+        proc = None
+        try:
+            proc, host, port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--backend", "numpy",
+                "--synthetic", "2x2",
+                "--agents", "120",
+                "--host", "127.0.0.1",
+                "--port", "0",
+                "--oracle-provider", "local",
+            ])
+            base = f"http://{host}:{port}"
+            c_sp, _, r_sp = _http_req(f"{base}/api/social-problems")
+            self.assertEqual(c_sp, 503)
+            self.assertEqual(r_sp["error"], "macro_not_configured")
+
+            c_pa400, _, r_pa400 = _http_req(
+                f"{base}/api/policy/advise",
+                method="POST",
+                body={"weeks": 999},
+            )
+            self.assertEqual(c_pa400, 400)
+            self.assertEqual(r_pa400["error"], "bad_request")
+
+            # Explicit null fields must return HTTP 400 even when macro is unconfigured/offline
+            for null_body in (
+                {"weeks": None},
+                {"maxCandidates": None},
+                {"objective": None},
+                {"calibrationMode": None},
+                {"customCandidates": [{"id": "c1", "nameKo": None, "policy": {}}]},
+                {"customCandidates": [{"id": "c1", "nameEn": None, "policy": {}}]},
+            ):
+                c_null, _, r_null = _http_req(
+                    f"{base}/api/policy/advise",
+                    method="POST",
+                    body=null_body,
+                )
+                self.assertEqual(c_null, 400, f"expected HTTP 400 for {null_body}, got {c_null} ({r_null})")
+                self.assertEqual(r_null["error"], "bad_request")
+
+            c_pa503, _, r_pa503 = _http_req(
+                f"{base}/api/policy/advise",
+                method="POST",
+                body={"objective": "balanced", "weeks": 6},
+            )
+            self.assertEqual(c_pa503, 503)
+            self.assertEqual(r_pa503["error"], "macro_not_configured")
+
+            c_orc, _, r_orc = _http_req(
+                f"{base}/api/oracle",
+                method="POST",
+                body={"prompt": "저출산 정책 대안을 비교해 주세요", "scope": "nation"},
+            )
+            self.assertEqual(c_orc, 200)
+            self.assertTrue(r_orc["ok"])
+            self.assertNotIn("policy_advice", r_orc)
+
+            # 4. Regression: POST /api/oracle with RFC 8259 overflow max_tokens (1e309 / -1e309 / Infinity / bool)
+            #    must return HTTP 200 (never HTTP 500 OverflowError)
+            for raw_json in (
+                '{"prompt": "정책 알려줘", "max_tokens": 1e309}',
+                '{"prompt": "정책 알려줘", "max_tokens": -1e309}',
+                '{"prompt": "정책 알려줘", "max_tokens": Infinity}',
+                '{"prompt": "정책 알려줘", "max_tokens": -Infinity}',
+                '{"prompt": "정책 알려줘", "max_tokens": true}',
+            ):
+                req_raw = urllib.request.Request(
+                    f"{base}/api/oracle",
+                    data=raw_json.encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_raw, timeout=5.0) as resp:
+                    self.assertEqual(resp.status, 200)
+                    parsed = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(parsed["ok"])
+
+            # GET /api/news with overflow/invalid limit returns HTTP 200
+            for lim in ("1e309", "-1e309", "Infinity", "bad"):
+                c_news, _, r_news = _http_req(f"{base}/api/news?limit={lim}")
+                self.assertEqual(c_news, 200)
+                self.assertTrue(r_news["ok"])
+
+            # 5. Offline validation parity: depth 11 and scrubText-normalized duplicate custom candidate IDs return HTTP 400 (not 503)
+            deep_11: dict = {"x": 1}
+            for _ in range(10):
+                deep_11 = {"n": deep_11}
+            for parity_bad in (
+                {"customCandidates": [{"id": "a b", "policy": {}}, {"id": "a  b", "policy": {}}]},
+                {"customCandidates": [{"id": "x" * 48 + "1", "policy": {}}, {"id": "x" * 48 + "2", "policy": {}}]},
+                {"customCandidates": [{"id": "a\u2014b", "policy": {}}, {"id": "a,b", "policy": {}}]},
+                {"customCandidates": [{"id": "a\u2013b", "policy": {}}, {"id": "a,b", "policy": {}}]},
+                {"customCandidates": [{"id": "a\u00b7b", "policy": {}}, {"id": "a,b", "policy": {}}]},
+                deep_11,
+            ):
+                self.assertIsNotNone(backbone._validate_policy_advise_payload(parity_bad))
+                c_par, _, r_par = _http_req(f"{base}/api/policy/advise", method="POST", body=parity_bad)
+                self.assertEqual(c_par, 400, f"expected HTTP 400 for {parity_bad}, got {c_par} ({r_par})")
+                self.assertEqual(r_par["error"], "bad_request")
+        finally:
+            close_service(proc)
+
+        # Direct unit check: _safe_int and WS _command/_ask with float('inf') / bool never raise OverflowError
+        self.assertEqual(backbone._safe_int(float("inf"), 900), 900)
+        self.assertEqual(backbone._safe_int(float("-inf"), 900), 900)
+        self.assertEqual(backbone._safe_int(float("nan"), 900), 900)
+        self.assertEqual(backbone._safe_int(True, 900), 900)
+        self.assertEqual(backbone._safe_int("512", 900), 512)
+        stub = backbone.BackboneServer.__new__(backbone.BackboneServer)
+        stub.hot = [{"tile": "0_0", "agents": 10}]
+        stub.coupler = types.SimpleNamespace(news=[], macro_state=None)
+        ws_news = stub._command({"news": 1, "limit": float("inf")})
+        self.assertTrue(ws_news["news"]["ok"])
+        ws_hot = stub._command({"hot": float("inf")})
+        self.assertEqual(len(ws_hot["hot"]), 1)
+        ask_inf = asyncio.run(stub._ask({"agent": float("inf")}))
+        self.assertEqual(ask_inf["error"], "bad id")
+        ask_bool = asyncio.run(stub._ask({"agent": True}))
+        self.assertEqual(ask_bool["error"], "bad id")
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@
 //   4. Clothing donation bins (의류수거함), 1 to 3 against a wall a few metres into 12 % of dense villa alleys (binSpots, estimate).
 //   5. 주차금지 markers residents set out in front of their walls: cones, sign stands, old tyres (keepSpots, estimate).
 //   1d. One storey houses (3.3 to 5.5 m, 28 to 250 m2) on the same alleys: gas riser with one meter, downpipe, meter cabinet, boiler flue, kitchen vent.
+//   1e. Side walls without windows (sideKit): a column of small barred bathroom or kitchen windows, a window filled in long ago,
+//      a cable down from the roof. About one such wall in five stays blank. All estimates. One box each, drawn by
+//      box-surface.js, nearest SIDES boxes only.
 //   Where: buildings 5.5 to 17.5 m from ground to roof with a 50 to 600 m2 footprint whose wall faces an alley or local street (class 4
 //   to 6) and not a main road; mirrors at ends of class 4 and 5 ways that meet a class 3 to 5 street at more than 50 degrees.
 //   Positions, shares (about 70 % of such houses, half of such mouths), meter counts and sizes are estimates: no public data lists them.
@@ -21,6 +24,7 @@
 //   solid (rotated boxes in the collider extra list); pipes and meters sit on the wall and are not. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 // a box colour is a slot of COL (createAlleyLife); + NEAR: small part drawn only within RN metres (RN_LOW on the low tier)
 const GAS_YELLOW = .55, NEAR = 16, RN = 55, RN_LOW = 35, S45 = Math.SQRT1_2;
+const SIDES = 165; // boxes on blank side walls drawn at once (12 triangles each)
 const R = 160, RM = 200, MAXB = 9000, MAXM = 500, CCTV_P = .3, BIN_P = .12, KEEP_P = .1, forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const isBldg = b => !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6;
@@ -223,6 +227,52 @@ export function wallKit(P, top, g, cls, inOther, seed, avoid = [], shop = false)
   return B.length ? B : null;
 }
 
+// What the blank side walls of ordinary houses carry. chunk-worker.js leaves the windows off a wall that has a neighbour 2 or 4 m in
+//   front of both its quarter points; this finds the same walls, skips gaps too narrow to look into, and returns boxes as riser() does,
+//   with the outward side always local +z. up: the ground floor is an open parking bay, so nothing hangs there.
+//   near(x, z): inside another building of the same chunk, all the worker knows of; inOther also sees the chunks next to it.
+export function sideKit(P, h, near, inOther, seed, avoid = [], up = false) {
+  const n = P.length >> 1, out = [];
+  if (h < 2.9 || h > 20) return out;
+  let s = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
+  const sg = s < 0 ? -1 : 1, fl = Math.max(1, Math.round((h - .9) / 3.1)), fh = (h - .9) / fl;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], dx = P[j * 2] - xi, dz = P[j * 2 + 1] - zi, L = Math.hypot(dx, dz);
+    if (L < 3) continue;
+    const ux = dx / L, uz = dz / L, nx = sg * uz, nz = -sg * ux, rnd = k => hash(seed + i * 131, k);
+    const hit = (t, o) => inOther(xi + ux * t + nx * o, zi + uz * t + nz * o);
+    const blank = o => [.25, .75].every(a => near(xi + dx * a + nx * o, zi + dz * a + nz * o));
+    if (!(blank(2) || blank(4)) || [.4, 1].some(o => hit(L * .25, o) && hit(L * .75, o))) continue;
+    // o: how far the front stands off the wall
+    const at = (t, y, o, sx, sy, sz, col) => out.push([xi + ux * t + nx * (o - sz / 2), y, zi + uz * t + nz * (o - sz / 2), sx, sy, sz, col + NEAR, -sg * ux, -sg * uz]);
+    const clear = (t, w) => t > w + .75 && t < L - w - .75 && !hit(t, .5) && !avoid.some(([x, z]) => Math.hypot(xi + ux * t - x, zi + uz * t - z) < 1 + w);
+    const spot = (k, w) => { for (let q = 0; q < 4; q++) { const t = L * (.15 + .7 * hash(seed + i * 131 + q * 977, k)); if (clear(t, w)) return t; } return -1; };
+    const f0 = up ? 1 : 0;
+    let t0 = -9;
+    if (rnd(80) < .66 && f0 < fl) {
+      // wet rooms sit above each other, so their windows do too
+      const kitchen = rnd(81) < .35, w = kitchen ? .92 + .2 * rnd(82) : .54 + .14 * rnd(82), ht = kitchen ? .62 + .1 * rnd(83) : .5 + .14 * rnd(83), metal = rnd(84) < .7 ? 13 : 14, t = spot(85, w / 2);
+      if (t > 0) {
+        t0 = t;
+        let low = 0;
+        for (let f = f0; f < fl; f++) {
+          const y = f * fh + (kitchen ? 1.62 : 1.78);
+          if (y + ht / 2 > h - .3 || fl > 1 && rnd(90 + f) < .1) continue;
+          at(t, y, .075, w, ht, .1317, metal); low ||= y;
+        }
+        const b = low + ht / 2 - .1;
+        if (low && rnd(86) < .34) at(t + (rnd(87) < .5 ? -1 : 1) * (w / 2 + .07), (h - .04 + b) / 2, .016, .016, h - .04 - b, .016, 9);
+      }
+    }
+    // one old repair at most, clear of the windows
+    const r = rnd(88), t = r < .24 ? spot(89, .55) : -1;
+    if (t < 0 || Math.abs(t - t0) < 1.5) continue;
+    if (r < .24) { const f = Math.min(fl - 1, Math.max(f0, Math.floor(rnd(97) * fl))), ht = Math.min(1.25, h - f * fh - 1.3); if (ht > .8) at(t, f * fh + .85 + ht / 2, .012, .86 + .3 * rnd(98), ht, .0417, 15); }
+  }
+  return out;
+}
+
 // a mirror spot at one end of an alley way: [x, z, yaw] or null. end/prev: the last two points (end is at the junction)
 export function mirrorSpot(end, prev, w, cls, crossAt, free, seed) {
   const dx = end[0] - prev[0], dz = end[1] - prev[1], L = Math.hypot(dx, dz);
@@ -384,7 +434,7 @@ export function createAlleyLife({ THREE }, scene) {
   const G = () => globalThis.__game, tiles = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color(), m4 = new THREE.Matrix4();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
   // 0 and 6 are replaced per house by GAS and RAIN
-  const COL = [null, [.6, .62, .6], [.42, .05, .035], [.03, .033, .036], [.78, .79, .76], [.92, .92, .9], null, [.3, .31, .32], [.4, .4, .36], [.028, .028, .031], [.27, .275, .26], [.15, .16, .165], [.62, .38, .03]];
+  const COL = [null, [.6, .62, .6], [.42, .05, .035], [.03, .033, .036], [.78, .79, .76], [.92, .92, .9], null, [.3, .31, .32], [.4, .4, .36], [.028, .028, .031], [.27, .275, .26], [.15, .16, .165], [.62, .38, .03], [.56, .57, .56], [.1, .075, .055], [.2, .193, .178]];
   const GAS = [[.46, .25, .018], [.38, .22, .03], [.52, .31, .04], [.38, .34, .26], [.24, .24, .23], [.12, .078, .056]];
   const RAIN = [[.24, .25, .25], [.44, .43, .38], [.33, .35, .36], [.095, .072, .058]];
   let pipes = null, mirrors = null, levels = null, lamp = null, key = '', dead = 0, colls = [], owner = null, raf = 0;
@@ -413,8 +463,8 @@ export function createAlleyLife({ THREE }, scene) {
       }
       yield;
     }
-    const inB = (x, z, self) => (BG.get(Math.floor(x / 20) * 4099 + Math.floor(z / 20)) || []).some(q => q !== self && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && pip(x, z, q.pts));
-    const R0 = [];
+    const mine = new Set(own), inB = (x, z, self, home) => (BG.get(Math.floor(x / 20) * 4099 + Math.floor(z / 20)) || []).some(q => q !== self && (!home || mine.has(q)) && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && pip(x, z, q.pts));
+    const R0 = [], S0 = [];
     let work = 0;
     for (const b of own) {
       if (++work % 32 === 0) yield;
@@ -422,10 +472,12 @@ export function createAlleyLife({ THREE }, scene) {
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, gy = H(cx, cz);
       if (!(gy > -1e4)) continue;
       const sd = Math.round(cx * 4) * 7919 + Math.round(cz * 4);
-      const shop = SH.some(q => q[0] > b.x0 - 1.5 && q[0] < b.x1 + 1.5 && q[1] > b.z0 - 1.5 && q[1] < b.z1 + 1.5), B = riser(b.pts, gy, b.top, cls, (x, z) => inB(x, z, b), sd, shop);
+      const shop = SH.some(q => q[0] > b.x0 - 1.5 && q[0] < b.x1 + 1.5 && q[1] > b.z0 - 1.5 && q[1] < b.z1 + 1.5), B = riser(b.pts, gy, b.top, cls, (x, z) => inB(x, z, b), sd, shop), taken = B ? [[B[0][0], B[0][2]]] : [];
       if (B) { const y0 = Math.min(H(B[0][0], B[0][2]), gy); for (const q of B) q[1] += y0; R0.push([cx, cz, B, sd]); }
-      const K = wallKit(b.pts, b.top, gy, cls, (x, z) => inB(x, z, b), sd, B ? [[B[0][0], B[0][2]]] : [], shop);
+      const K = wallKit(b.pts, b.top, gy, cls, (x, z) => inB(x, z, b), sd, taken, shop);
       if (K) { const y0 = Math.min(H(K[0][0], K[0][2]), gy); for (const q of K) q[1] += y0; R0.push([cx, cz, K, sd]); }
+      // only plain houses have such walls (k 2), and on a slope nothing may sink into the uphill ground
+      if (b.k === 2 && !b.gw) for (const q of sideKit(b.pts, b.top - gy, (x, z) => inB(x, z, b, true), (x, z) => inB(x, z, b), sd, taken, !!b.pil)) { q[1] += gy; if (q[1] - q[4] / 2 > H(q[0], q[2]) + .35) S0.push(q); }
     }
     yield;
     // alley mouths: ends of class 4 and 5 ways that meet another street (class 3 to 5) at a real angle
@@ -486,7 +538,7 @@ export function createAlleyLife({ THREE }, scene) {
         if (dense(q[0], q[1]) && !B0.some(b => (b[0] - q[0]) ** 2 + (b[1] - q[1]) ** 2 < 9)) K0.push(q);
       }
     }
-    return { boxes: packBoxes(R0), mirrors: M0, cameras: C0, bins: B0, markers: K0 };
+    return { boxes: packBoxes(R0), sides: S0, mirrors: M0, cameras: C0, bins: B0, markers: K0 };
   }
   function clearPosts() {
     if (colls.length) owner.removeExtra(colls);
@@ -521,6 +573,14 @@ export function createAlleyLife({ THREE }, scene) {
     for (const s of g.busStops?.stops || []) avoid.push([s.x, s.z, 4]);
     // phones on the low tier draw the wall pieces only within 100 m (they are small; 12 triangles each)
     const RR = forceLow || g.mobile?.lowSpecActive ? 100 : R, rn = RR < R ? RN_LOW : RN;
+    const gates = scene.userData.houseGates?.all || []; // house-gates.js
+    const near = [], put = (Q, q) => {
+      const x = Q[q], y = Q[q + 1], z = Q[q + 2], sx = Q[q + 3], sy = Q[q + 4], sz = Q[q + 5], c = Q[q + 6] % NEAR, ux = Q[q + 7], uz = Q[q + 8];
+      // local x along the wall, z out of it (basis kept right handed so faces stay outward)
+      Z.set(-uz, 0, ux); X.crossVectors(Y, Z);
+      m4.makeBasis(X, Y, Z).scale(o3.scale.set(sx, sy, sz)).setPosition(x, y, z);
+      m4.toArray(PM, n * 16); PC.set(COL[c], n * 3); n++;
+    };
     let n = 0, m = 0, nc = 0, nb = 0, nk = 0;
     for (let tx = Math.floor((px - RM) / 500); tx <= Math.floor((px + RM) / 500); tx++) for (let tz = Math.floor((pz - RM) / 500); tz <= Math.floor((pz + RM) / 500); tz++) {
       const items = tiles.get(chunkKey(tx, tz))?.items;
@@ -533,15 +593,9 @@ export function createAlleyLife({ THREE }, scene) {
         i = end;
         const d2 = (cx - px) ** 2 + (cz - pz) ** 2, close = d2 < rn * rn;
         if (d2 > RR * RR || n + count > MAXB) continue;
-        for (; q < end; q += 9) {
-          if (Q[q + 6] >= NEAR && !close) continue;
-          const x = Q[q], y = Q[q + 1], z = Q[q + 2], sx = Q[q + 3], sy = Q[q + 4], sz = Q[q + 5], c = Q[q + 6] % NEAR, ux = Q[q + 7], uz = Q[q + 8];
-          // local x along the wall, z out of it (basis kept right handed so faces stay outward)
-          Z.set(-uz, 0, ux); X.crossVectors(Y, Z);
-          m4.makeBasis(X, Y, Z).scale(o3.scale.set(sx, sy, sz)).setPosition(x, y, z);
-          m4.toArray(PM, n * 16); PC.set(COL[c], n * 3); n++;
-        }
+        for (; q < end; q += 9) if (Q[q + 6] < NEAR || close) put(Q, q);
       }
+      for (const b of items.sides) { const d = (b[0] - px) ** 2 + (b[2] - pz) ** 2; if (d < rn * rn && !gates.some(q => Math.hypot(q.x - b[0], q.z - b[2]) < 1.6 && b[1] - b[4] / 2 < q.y + 2.7)) near.push([d, b]); }
       for (const [x, z, yaw] of items.mirrors) {
         if ((x - px) ** 2 + (z - pz) ** 2 > RM * RM || m >= MAXM || avoid.some(([ax, az, r]) => (ax - x) ** 2 + (az - z) ** 2 < r * r)) continue;
         const y = H(x, z);
@@ -579,9 +633,12 @@ export function createAlleyLife({ THREE }, scene) {
         colls.push({ pts, x0: x - h, z0: z - h, x1: x + h, z1: z + h, top: y + (part === 4 ? 1.15 : .75), akeep: 1 });
       }
     }
+    near.sort((a, b) => a[0] - b[0]);
+    const ns = Math.min(near.length, SIDES, MAXB - n);
+    for (let i = 0; i < ns; i++) put(near[i][1], 0);
     if (colls.length) owner.addExtra(colls);
     pipes.set('alley-life', PM, PC, n);
-    scene.userData.alleyLife = { boxes: n, mirrors: m - nc - nb - nk, cctv: nc, bins: nb, keep: nk };
+    scene.userData.alleyLife = { boxes: n, sides: ns, sidesNear: near.length, mirrors: m - nc - nb - nk, cctv: nc, bins: nb, keep: nk };
     for (const [mesh, c] of [[mirrors, m]]) {
       mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       // drawn only when some of it can be in view: the sphere around this rebuild's instances (same pixels, one draw call less when it is all behind the camera)
@@ -613,7 +670,7 @@ export function createAlleyLife({ THREE }, scene) {
     night.value = lamp?.material?.uniforms?.uGlow?.value || 0;
     const x0 = Math.floor((P.x - RM) / 500), x1 = Math.floor((P.x + RM) / 500);
     const z0 = Math.floor((P.z - RM) / 500), z1 = Math.floor((P.z + RM) / 500);
-    const next = [Math.round(P.x / 40), Math.round(P.z / 40), st.committedCount >> 3, x0, x1, z0, z1].join(',');
+    const next = [Math.round(P.x / 40), Math.round(P.z / 40), st.committedCount >> 3, scene.userData.houseGates?.all.length, x0, x1, z0, z1].join(',');
     let changed = key !== next;
     key = next;
     // A near chunk can be rebuilt or replaced by a mid chunk at the

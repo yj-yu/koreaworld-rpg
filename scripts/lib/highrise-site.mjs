@@ -83,11 +83,26 @@ function street(site,manifest,updates) {
   const host=buildings[lobby];
   assert.equal(host.h,podium);
   if(site.signMountCm)mountSigns(tile,host,site.signMountCm,manifest);
+  const edges=site.shopEdges;
+  let shopEdges;
+  if(edges){
+    assert.ok(edges.length && new Set(edges).size===edges.length);
+    for(const i of edges)assert.ok(Number.isInteger(i) && site.signMountCm?.[i],
+      'each setback shop needs a fitted mount on the same edge');
+    shopEdges=Object.fromEntries(edges.map(i=>[i,1]));
+  }
   for(const k of new Set([index,lobby])){
     const part={height:podium,fitted:true};
-    if(k===lobby)Object.assign(part,{porch,glassLobby:true});
-    // Older fitted entries did not distinguish glazing from paving.
-    if(fitted[k])assert.deepEqual(k===lobby?{glassLobby:true,...fitted[k]}:fitted[k],part);
+    if(k===lobby){
+      Object.assign(part,{porch,glassLobby:true});
+      if(shopEdges)part.shopEdges=shopEdges;
+    }
+    // A fresh registration may add missing lobby metadata. Never
+    // replace a previous set of edges without reviewing the frontage.
+    if(fitted[k]){
+      const defaults=k===lobby?{glassLobby:true,...(shopEdges?{shopEdges}:{})}:{};
+      assert.deepEqual({...defaults,...fitted[k]},part);
+    }
     fitted[k]=part;
   }
   // One existing street shell can host several separately named towers.

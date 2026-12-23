@@ -9,6 +9,7 @@ import { decodeChunk, encodeChunk, decodeHLOD, encodeHLOD, decodeTerrainTile, en
 import { heightAt } from '../bake-props.mjs';
 import { fixed, installRetail } from './retail-install.mjs';
 import { hideBuildings } from './hide-buildings.mjs';
+import { markFittedBlock } from './skyline-lots.mjs';
 import { isHiddenFootprint } from './carriageway-buildings.mjs';
 
 const read=path=>readFileSync('public/'+path);
@@ -100,23 +101,29 @@ export function rebuildParcels(tile,rows) {
   const manTxt=read('chunks/manifest.json').toString(), manifest=JSON.parse(manTxt);
   const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file, raw=read(path);
   const {tx,tz,buildings,roads}=decodeChunk(raw), far=manifest.hlod.file, sky=read(far), blocks=decodeHLOD(Uint8Array.from(sky).buffer);
+  const before = JSON.stringify(manifest.hlod.centres);
   for(const {index,pts,h,k,tint:[r,g,b]} of rows) {
     const t=buildings[index], at=centre(t.pts);
     assert.ok(isHiddenFootprint(t.pts) || t.hEst && Math.abs(t.h-h)<.051 && Math.hypot(...centre(pts.flat()).map((v,i)=>v-at[i]))<.1,'review parcel '+index);
-    Object.assign(t,{pts:Float32Array.from(pts.flat()),h,k,hEst:1});
     // Boxes of the far city are upright here: these lots follow the street grid.
     const [x0,x1]=[Math.min,Math.max].map(f=>f(...pts.map(p=>p[0]))), [z0,z1]=[Math.min,Math.max].map(f=>f(...pts.map(p=>p[1])));
     const cx=(x0+x1)/2,cz=(z0+z1)/2;
+    if(h>=40) markFittedBlock(manifest.hlod,blocks,tile.replace('_',',')+'#'+index,t,cx,cz);
+    Object.assign(t,{pts:Float32Array.from(pts.flat()),h,k,hEst:1});
     if(!blocks.some(q=>Math.hypot(q.cx-cx,q.cz-cz)<.1&&Math.abs(q.h-h)<.1))
       blocks.push({cx,cz,w:x1-x0,d:z1-z0,h,r,g,b,kind:k,yaw:0});
   }
   const next=Buffer.from(encodeChunk(tx,tz,buildings,roads)), sky2=Buffer.from(encodeHLOD(blocks));
-  if(next.equals(raw) && sky2.equals(sky))return;
+  if(next.equals(raw) && sky2.equals(sky) && JSON.stringify(manifest.hlod.centres)===before)return;
   assert.ok(process.argv.includes('--write'),'rebuild the lots of '+tile);
   info.bytes=next.length;
   info.maxH=Math.round(Math.max(...buildings.map(t=>t.h)));
   manifest.hlod.blocks=blocks.length; manifest.hlod.bytes=sky2.length;
-  if(manifest.stats) { manifest.stats.hlodBlocks=blocks.length; manifest.stats.hlodBytes=sky2.length; }
+  if(manifest.stats) {
+    manifest.stats.hlodBlocks=blocks.length;
+    manifest.stats.hlodBytes=sky2.length;
+    if(manifest.stats.initialBootBytes!=null) manifest.stats.initialBootBytes+=sky2.length-sky.length;
+  }
   const from=hash(raw),to=hash(next), table='data/arch-map/index.json', inst='data/arch-inst/'+tile+'.bin';
   const text=read(table).toString(), bytes=read(inst);
   assert.equal(text.split(from).length,2);

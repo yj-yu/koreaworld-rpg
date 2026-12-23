@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_GLASS } from '../src/chunk-format.js';
+import { markFittedBlock } from './lib/skyline-lots.mjs';
 import { monacoPlan } from './lib/monaco-plan.mjs';
 import { heightAt } from './bake-props.mjs';
 
@@ -246,13 +247,14 @@ function plan(i, rows, center) {
   const roof = Math.max(Math.min(sum/n, heightAt(cx,cz)) + h, crest + 2.6);
   return { cx, cz, ring, street, h, top: roof - base };
 }
-const lots = {}, hosts = {}, owners = {};
+const lots = {}, hosts = {}, owners = {}, parcels = {};
 for (const [key, indices, alias, center] of sections) {
   const rows = checkLots(key.replace(',', '_'), indices);
   for (const i of indices.keys()) {
     const id = alias(i);
     assert.ok(!hosts[id], 'Repeated lot ' + id);
     hosts[id] = rows[i];
+    parcels[id] = key + '#' + i;
     owners[id] = center(i);
     lots[id] = plan(i, rows, owners[id]);
   }
@@ -476,8 +478,8 @@ for (const [key, indices, alias] of sections) {
 // depend on a nearest-building guess or on the time the GLB finishes.
 const mounts = {
   1109: {0:46}, 1110: {5:29}, 1111: {3:74},
-  1113: {3:106}, 1115: {16:12,18:36}, 1116: {2:28},
-  1117: {11:80}, 1120: {4:75}, 1121: {5:12,9:34}, 1825: {1:71,4:20,5:20},
+  1113: {3:106}, 1115: {16:12,18:36}, 1116: {2:32},
+  1117: {11:80}, 1120: {4:75}, 1121: {5:12,9:34}, 1825: {1:71,4:20,5:20,6:20},
   7: { 15:86, 19:21, 20:13, 21:21, 23:21 },
   38: { 9:36, 15:33 }, 43: { 5:20 },
   321: { 4:35, 5:30 }, 318: { 4:26 }, 257: { 1:74 }, 255: { 19:39, 4:24 },
@@ -522,16 +524,30 @@ const ground = {
   419: { 8:[0,15], 15:[49,56], 27:[52,0] }, 421: { 0:[0,15] },
   423: { 0:[43,29] }, 429: { 3:[0,15] },
 };
+// The side of a projecting sign can hit a corner column that misses the
+// flat board on the same wall. Use the outer face of that column in cm.
+// Where a canopy crosses the stack, give its lower and upper limits in
+// cm above the ground-floor lintel. Other storeys keep their spacing.
+const blades = {
+  7: {19:[45],20:[45],21:[45]}, 29: {5:[48]}, 43: {5:[43]},
+  87: {2:[39]}, 89: {1:[35]}, 96: {26:[43]}, 99: {4:[38]}, 100: {1:[30]},
+  108: {0:[39,620,659]}, 185: {1:[38]}, 250: {4:[37]}, 318: {4:[39]},
+  421: {0:[48,0,147]}, 1111: {3:[74,0,55]}, 1116: {2:[58]},
+};
 manifest.signMountCm ??= {};
 for (const [key, indices, alias] of sections) {
   const rows = manifest.signMountCm[key] = {};
   for (const i of indices.keys()) {
     const p = hosts[alias(i)].pts;
     const upper = mounts[alias(i)] || {}, shops = ground[alias(i)] || {};
-    for (const edge of Object.keys({...upper,...shops})) {
+    const projecting = blades[alias(i)] || {};
+    for (const edge of Object.keys({...upper,...shops,...projecting})) {
       const id = Math.round(p[2*edge]*10) + ',' + Math.round(p[2*edge+1]*10);
       assert.ok(!(id in rows) && !id.includes('NaN'));
-      rows[id] = shops[edge] ? [upper[edge] || 0,...shops[edge]] : upper[edge];
+      if (projecting[edge]) {
+        const [front = 0, drop = 0] = shops[edge] || [];
+        rows[id] = [upper[edge] ?? null, front, drop, 0, projecting[edge]];
+      } else rows[id] = shops[edge] ? [upper[edge] || 0,...shops[edge]] : upper[edge];
     }
   }
 }
@@ -554,6 +570,7 @@ for (const i of [30, 106, 110, 1119]) {
   const x = (Math.max(...xs) + Math.min(...xs)) / 2;
   const z = (Math.max(...zs) + Math.min(...zs)) / 2;
   const cx = (owners[i].lon-lon)*kx + c*x + s*z, cz = (lat-owners[i].lat)*kz - s*x + c*z;
+  markFittedBlock(manifest.hlod, blocks, parcels[i], hosts[i], cx, cz);
   const hits = blocks.filter(b => Math.hypot(b.cx - cx, b.cz - cz) < 6);
   if (!hits.length) {
     blocks.push({ cx, cz, h: site.h, kind: 3,

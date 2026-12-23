@@ -359,10 +359,11 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     stepTodGlow(uGlow, tod, dt);
     { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, mapped ? 0 : g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16, near); } }
     poles.visible = poles.count > 0;
-    pools.visible = pools.count > 0 && uGlow.value > 0.01;
+    // The light map replaces the painted pools. Drawing them black would still fill the road.
+    pools.visible = !mapped && pools.count > 0 && uGlow.value > 0.01;
     const it = getPoles?.();
     if (it && it !== alItems && uGlow.value > 0.01) alleyRebuild(it);
-    alPools.visible = alPools.count > 0 && uGlow.value > 0.01;
+    alPools.visible = !mapped && alPools.count > 0 && uGlow.value > 0.01;
   }
 
   return {

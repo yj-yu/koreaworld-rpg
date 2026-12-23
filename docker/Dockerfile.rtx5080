@@ -38,6 +38,8 @@ WORKDIR /app
 COPY research/nationsim/ research/nationsim/
 COPY research/seoulsim/macro-service.mjs research/seoulsim/macro-service.mjs
 COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
+COPY research/seoulsim/social-problems-live.mjs research/seoulsim/social-problems-live.mjs
+COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
 COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
@@ -53,12 +55,14 @@ COPY public/data/subway-stations.json public/data/subway-stations.json
 COPY public/data/tunnel-roads.json public/data/tunnel-roads.json
 COPY public/data/repo-context.json public/data/repo-context.json
 COPY public/data/social/korea-social.json public/data/social/korea-social.json
+COPY public/data/social/seoul-social.json public/data/social/seoul-social.json
 COPY public/data/gov/ public/data/gov/
 COPY public/data/economy/ public/data/economy/
 COPY public/data/npc/psyche.json public/data/npc/psyche.json
 COPY public/economy/econ-core.js public/economy/econ-core.js
 COPY public/gov/gov-model.js public/gov/gov-model.js
 COPY public/gov/gov-nation.js public/gov/gov-nation.js
+COPY public/social/social-model.js public/social/social-model.js
 COPY public/npc/npc-sim.js public/npc/npc-sim.js
 COPY public/npc/psyche.js public/npc/psyche.js
 COPY public/lib/kr-occupation.js public/lib/kr-occupation.js

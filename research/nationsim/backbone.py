@@ -718,6 +718,23 @@ def _is_finite_num(v: Any) -> bool:
         return False
 
 
+def _safe_int(val: Any, default: int) -> int:
+    """Parse a finite non-boolean numeric value or numeric string into int, else return default."""
+    if isinstance(val, bool) or val is None:
+        return default
+    if isinstance(val, float) and not math.isfinite(val):
+        return default
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return default
+        val = s
+    try:
+        return int(val)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def _scrub_validation_detail(text: str, max_len: int = 240) -> str:
     return (
         str(text or "")
@@ -728,8 +745,20 @@ def _scrub_validation_detail(text: str, max_len: int = 240) -> str:
     )
 
 
-def _check_experiment_tree(val: Any, path: str = "spec", depth: int = 0) -> str | None:
-    if depth > 12:
+def _scrub_policy_text(text: Any, max_len: int = 240) -> str:
+    if not isinstance(text, str):
+        return ""
+    cleaned = (
+        text
+        .replace("\u2013", ",")
+        .replace("\u2014", ",")
+        .replace("\u00b7", ",")
+    )
+    return " ".join(cleaned.split())[:max_len]
+
+
+def _check_experiment_tree(val: Any, path: str = "spec", depth: int = 0, max_depth: int = 12) -> str | None:
+    if depth > max_depth:
         return f"experiment payload nesting too deep at {path}"
     if isinstance(val, (int, float)) and not isinstance(val, bool):
         if not _is_finite_num(val):
@@ -737,7 +766,7 @@ def _check_experiment_tree(val: Any, path: str = "spec", depth: int = 0) -> str 
         return None
     if isinstance(val, list):
         for i, item in enumerate(val):
-            err = _check_experiment_tree(item, f"{path}[{i}]", depth + 1)
+            err = _check_experiment_tree(item, f"{path}[{i}]", depth + 1, max_depth=max_depth)
             if err is not None:
                 return err
         return None
@@ -745,7 +774,7 @@ def _check_experiment_tree(val: Any, path: str = "spec", depth: int = 0) -> str 
         for k, v in val.items():
             if k in _EXPERIMENT_DANGEROUS_KEYS:
                 return f"forbidden key in experiment payload: {path}.{k}"
-            err = _check_experiment_tree(v, f"{path}.{k}", depth + 1)
+            err = _check_experiment_tree(v, f"{path}.{k}", depth + 1, max_depth=max_depth)
             if err is not None:
                 return err
     return None
@@ -862,11 +891,166 @@ def _validate_experiment_payload(payload: Any) -> str | None:
     return _scrub_validation_detail(err) if err is not None else None
 
 
+_POLICY_ADVISE_OBJECTIVES = frozenset({
+    "balanced",
+    "fertility",
+    "inflation",
+    "isolation",
+    "extinction_risk",
+    "social_resilience",
+})
+_POLICY_ADVISE_PACKAGE_IDS = frozenset({
+    "balanced_region",
+    "cost_of_living_relief",
+    "care_and_resilience",
+    "commute_and_housing",
+    "fiscal_stability",
+    "fertility_and_childcare",
+    "inflation_stabilizer",
+    "senior_isolation_shield",
+    "regional_extinction_defense",
+    "urban_safety_resilience",
+})
+_SEOUL_POLICY_KEYS = frozenset({"wfh", "fare", "transitFare", "tax", "localTax", "housing", "equity", "share"})
+_NATION_POLICY_KEYS = frozenset({"tax", "local", "balance", "share"})
+_ECON_POLICY_KEYS = frozenset({
+    "baseRate",
+    "interestRate",
+    "minWage",
+    "vat",
+    "incomeTaxScale",
+    "basicPension",
+    "rentCapPct",
+    "commRentCapPct",
+    "smallBizSubsidy",
+    "autoRate",
+    "wfh",
+})
+
+
+def _validate_strict_candidate_policy(raw: Any, label: str) -> str | None:
+    if not isinstance(raw, dict):
+        return f"{label}.policy must be a JSON object"
+    for k, sub_obj in raw.items():
+        if k not in ("seoul", "nation", "economy"):
+            return f"{label}.policy has unsupported section: {k}"
+        if not isinstance(sub_obj, dict):
+            return f"{label}.policy.{k} must be a JSON object"
+        allowed_top = _SEOUL_POLICY_KEYS if k == "seoul" else (_NATION_POLICY_KEYS if k == "nation" else _ECON_POLICY_KEYS)
+        for pk in sub_obj.keys():
+            if pk not in allowed_top:
+                return f"{label}.policy.{k} has unsupported key: {pk}"
+    return _validate_experiment_policy(raw, label)
+
+
+def _validate_policy_advise_payload_raw(payload: Any) -> str | None:
+    if not isinstance(payload, dict):
+        return "policy advise payload must be a JSON object"
+    tree_err = _check_experiment_tree(payload, "spec", max_depth=10)
+    if tree_err is not None:
+        return tree_err
+    if "weeks" in payload:
+        w = payload["weeks"]
+        if isinstance(w, bool) or not isinstance(w, int) or w < 1 or w > 26:
+            return "weeks must be an integer between 1 and 26"
+    if "maxCandidates" in payload:
+        mc = payload["maxCandidates"]
+        if isinstance(mc, bool) or not isinstance(mc, int) or mc < 1 or mc > 8:
+            return "maxCandidates must be an integer between 1 and 8"
+    if "objective" in payload:
+        obj = payload["objective"]
+        if not isinstance(obj, str) or obj.strip() not in _POLICY_ADVISE_OBJECTIVES:
+            return "objective must be one of: balanced, fertility, inflation, isolation, extinction_risk, social_resilience"
+    if "calibrationMode" in payload:
+        cm = payload["calibrationMode"]
+        if cm not in ("off", "inherit"):
+            return 'calibrationMode must be "off" or "inherit"'
+    if "seed" in payload and payload["seed"] is not None:
+        s = payload["seed"]
+        if isinstance(s, bool) or not isinstance(s, int) or not _is_finite_num(s) or abs(s) > _MAX_SAFE_JS_INT:
+            return "seed must be a finite safe integer"
+    if "shocks" in payload and payload["shocks"] is not None:
+        shocks = payload["shocks"]
+        if not isinstance(shocks, list):
+            return "shocks must be a list"
+        if len(shocks) > 4:
+            return "shocks cannot exceed 4 entries"
+        err = _validate_experiment_shocks(shocks, "spec")
+        if err is not None:
+            return err
+    has_pkg_ids = False
+    pkg_count = 0
+    if "packageIds" in payload and payload["packageIds"] is not None:
+        has_pkg_ids = True
+        pids = payload["packageIds"]
+        if not isinstance(pids, list):
+            return "packageIds must be a list"
+        if len(pids) > 8:
+            return "packageIds cannot exceed 8 entries"
+        for idx, pid in enumerate(pids):
+            if not isinstance(pid, str) or pid.strip() not in _POLICY_ADVISE_PACKAGE_IDS:
+                return f"packageIds[{idx}] is unknown"
+        pkg_count = len(pids)
+    custom_count = 0
+    if "customCandidates" in payload and payload["customCandidates"] is not None:
+        cands = payload["customCandidates"]
+        if not isinstance(cands, list):
+            return "customCandidates must be a list"
+        if len(cands) > 8:
+            return "customCandidates cannot exceed 8 entries"
+        seen_ids: set[str] = set()
+        for idx, item in enumerate(cands):
+            if not isinstance(item, dict):
+                return f"customCandidates[{idx}] must be a JSON object"
+            cid = item.get("id")
+            cid_s = _scrub_policy_text(cid, 48)
+            if not isinstance(cid, str) or not cid_s:
+                return f"customCandidates[{idx}].id must be a non-empty string"
+            if cid_s in seen_ids:
+                return f"customCandidates contains duplicate id: {cid_s}"
+            seen_ids.add(cid_s)
+            for nkey in ("nameKo", "nameEn"):
+                if nkey in item and not isinstance(item[nkey], str):
+                    return f"customCandidates[{idx}].{nkey} must be a string"
+            perr = _validate_strict_candidate_policy(item.get("policy"), f"customCandidates[{idx}]")
+            if perr is not None:
+                return perr
+        custom_count = len(cands)
+    if has_pkg_ids and pkg_count == 0 and custom_count == 0:
+        return "at least one candidate policy is required"
+    return None
+
+
+def _validate_policy_advise_payload(payload: Any) -> str | None:
+    """Strictly validate POST /api/policy/advise and WS policy_advise payloads before calling macro-service."""
+    err = _validate_policy_advise_payload_raw(payload)
+    return _scrub_validation_detail(err) if err is not None else None
+
+
+def _infer_oracle_policy_objective(prompt: str) -> str | None:
+    """Infer a counterfactual policy objective when an Oracle prompt asks a policy or social-problem question."""
+    text = str(prompt or "").strip().lower()
+    if not text:
+        return None
+    rules = (
+        ("fertility", ("출산", "저출산", "저출생", "보육", "어린이집", "fertility", "birthrate", "childcare", "daycare")),
+        ("inflation", ("물가", "인플레", "금리", "월세", "임대료", "생활비", "inflation", "cpi", "rent", "cost of living", "interest rate")),
+        ("isolation", ("고립", "외로움", "독거", "고독", "어르신", "노인", "isolation", "lonely", "loneliness", "elderly", "senior")),
+        ("extinction_risk", ("소멸", "지방균형", "균형발전", "인구감소", "청년유출", "extinction", "regional balance", "rural")),
+        ("social_resilience", ("폭염", "침수", "반지하", "심정지", "구급", "응급", "119", "출퇴근", "통근", "사회문제", "소아과", "heatwave", "flood", "cardiac", "ems", "commute", "social problem", "resilience")),
+        ("balanced", ("정책", "대안", "최적", "파레토", "반사실", "예산", "재정", "처방", "해법", "policy", "recommend", "pareto", "counterfactual", "trade-off", "budget")),
+    )
+    for obj, keywords in rules:
+        if any(kw in text for kw in keywords):
+            return obj
+    return None
+
+
 class BackboneFanout(Fanout):
-    """Fanout subclass adding async {"chat": ...}, {"oracle": ...}, {"policy": ...}, {"shock": ...}, {"experiment": ...} routing,
+    """Fanout subclass adding async {"chat": ...}, {"oracle": ...}, {"policy": ...}, {"shock": ...}, {"experiment": ...}, {"policy_advise": ...} routing,
     order-independent JSON command dispatch, and client count change notification for active/idle wakeup."""
 
-    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_experiment=None, on_client_change=None, **kwargs):
+    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_experiment=None, on_policy_advise=None, on_client_change=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.on_chat = on_chat
         self.on_oracle = on_oracle
@@ -875,6 +1059,7 @@ class BackboneFanout(Fanout):
         self.on_calibrate = on_calibrate
         self.on_panel = on_panel
         self.on_experiment = on_experiment
+        self.on_policy_advise = on_policy_advise
         self.on_client_change = on_client_change
 
     def _consume_ask_budget(self, c: Client, relay: bool) -> str | None:
@@ -1051,6 +1236,9 @@ class BackboneFanout(Fanout):
                 if "experiment" in data:
                     self._start_macro_cmd(c, "experiment", self.on_experiment, data)
                     continue
+                if "policy_advise" in data:
+                    self._start_macro_cmd(c, "policy_advise", self.on_policy_advise, data)
+                    continue
                 if "sub" in data:
                     self.stats["sub_msgs"] += 1
                     if not self._allow_sub(c):
@@ -1208,6 +1396,7 @@ class BackboneServer:
             on_calibrate=self._calibrate,
             on_panel=self._panel,
             on_experiment=self._experiment_ws,
+            on_policy_advise=self._policy_advise_ws,
             on_client_change=self._on_client_change,
         )
 
@@ -1388,6 +1577,25 @@ class BackboneServer:
                 "youthRetentionIndex": _clean_json_num(demo.get("youthRetentionIndex")),
                 "estimated": True,
             }
+        sp = st.get("socialProblems")
+        if isinstance(sp, dict):
+            doms = sp.get("domains") if isinstance(sp.get("domains"), dict) else {}
+            ems_d = doms.get("ems") if isinstance(doms.get("ems"), dict) else {}
+            lonely_d = doms.get("lonely") if isinstance(doms.get("lonely"), dict) else {}
+            heat_d = doms.get("heat") if isinstance(doms.get("heat"), dict) else {}
+            comm_d = doms.get("commute") if isinstance(doms.get("commute"), dict) else {}
+            flood_d = doms.get("flood") if isinstance(doms.get("flood"), dict) else {}
+            out["socialProblems"] = {
+                "vulnerabilityIndex": _clean_json_num(sp.get("vulnerabilityIndex")),
+                "emsSurvivalPct": _clean_json_num(ems_d.get("survivalPct")),
+                "emsArrivalMin": _clean_json_num(ems_d.get("arrivalMeanMin")),
+                "isoSurveyEqRate": _clean_json_num(lonely_d.get("surveyEquivalentIsolationRate")),
+                "isoSimNoTieRate": _clean_json_num(lonely_d.get("simNoTieRate1Week")),
+                "heatUncovered": _clean_json_num(heat_d.get("uncovered")),
+                "commuteMeanMin": _clean_json_num(comm_d.get("meanMin")),
+                "floodWeakFar": _clean_json_num(flood_d.get("weakFar")),
+                "estimated": True,
+            }
         return out
 
     def _news_items(self, limit: int = 20) -> list[dict]:
@@ -1399,7 +1607,7 @@ class BackboneServer:
             items = raw
         elif isinstance(self.coupler.macro_state, dict) and isinstance(self.coupler.macro_state.get("news"), list):
             items = self.coupler.macro_state["news"]
-        n = max(1, min(int(limit), 60))
+        n = max(1, min(_safe_int(limit, 20), 60))
         return [x for x in items[:n] if isinstance(x, dict)]
 
     def _audit_summary(self) -> dict | None:
@@ -1628,7 +1836,7 @@ class BackboneServer:
     # -------------------------------------------------------------------------- commands, ask, chat, macro, audit, calibration
     def _command(self, req: dict):
         if "hot" in req:
-            n = max(1, min(int(req["hot"]), len(self.hot) or 1))
+            n = max(1, min(_safe_int(req["hot"], 10), len(self.hot) or 1))
             out = {"hot": self.hot[:n]}
             if "rid" in req:
                 out["rid"] = req["rid"]
@@ -1658,12 +1866,22 @@ class BackboneServer:
             if "rid" in req:
                 out["rid"] = req["rid"]
             return out
+        if "social_problems" in req:
+            if not self.macro_url:
+                sp_payload = {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+            elif not isinstance(self.coupler.macro_state, dict) or not isinstance(self.coupler.macro_state.get("socialProblems"), dict):
+                sp_payload = {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+            else:
+                sp_payload = dict(self.coupler.macro_state["socialProblems"])
+                sp_payload["ok"] = True
+                sp_payload["available"] = True
+                sp_payload["estimated"] = True
+            out = {"social_problems": sp_payload}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
         if "news" in req:
-            limit = req.get("limit", 20)
-            try:
-                limit = int(limit)
-            except (TypeError, ValueError):
-                limit = 20
+            limit = _safe_int(req.get("limit", 20), 20)
             items = self._news_items(limit)
             out = {"news": {"ok": True, "count": len(items), "items": items, "estimated": True}}
             if "rid" in req:
@@ -1993,6 +2211,47 @@ class BackboneServer:
         _code, res = await self._experiment(payload)
         return res
 
+    async def _get_social_problems_payload(self) -> tuple[int, dict]:
+        if not self.macro_url or self.macro_client is None:
+            return 503, {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+        sp = None
+        if isinstance(self.coupler.macro_state, dict) and isinstance(self.coupler.macro_state.get("socialProblems"), dict):
+            sp = self.coupler.macro_state.get("socialProblems")
+        if sp is None:
+            loop = asyncio.get_running_loop()
+            sp = await loop.run_in_executor(self.http_pool, self.macro_client.get_social_problems)
+        if not isinstance(sp, dict):
+            return 503, {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+        out = dict(sp)
+        out["ok"] = True
+        out["available"] = True
+        out["estimated"] = True
+        return 200, out
+
+    async def _policy_advise(self, payload: dict) -> tuple[int, dict]:
+        err = _validate_policy_advise_payload(payload)
+        if err is not None:
+            return 400, {
+                "ok": False,
+                "available": bool(self.macro_client),
+                "error": "bad_request",
+                "detail": err,
+                "estimated": True,
+            }
+        if not self.macro_url or self.macro_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(self.http_pool, lambda: self.coupler.run_policy_advise(payload))
+
+    async def _policy_advise_ws(self, payload: dict) -> dict:
+        _code, res = await self._policy_advise(payload)
+        return res
+
     async def _get_macro_payload(self) -> tuple[int, dict]:
         if not self.macro_url or self.macro_client is None:
             return 503, {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
@@ -2064,9 +2323,12 @@ class BackboneServer:
         return res
 
     async def _ask(self, req: dict) -> dict:
+        raw_agent = req.get("agent")
+        if isinstance(raw_agent, bool) or raw_agent is None or (isinstance(raw_agent, float) and not math.isfinite(raw_agent)):
+            return {"agent": None, "error": "bad id"}
         try:
-            i = int(req["agent"])
-        except (KeyError, TypeError, ValueError):
+            i = int(raw_agent)
+        except (KeyError, TypeError, ValueError, OverflowError):
             return {"agent": None, "error": "bad id"}
         loop = asyncio.get_running_loop()
         if self.bridge is not None:
@@ -2093,10 +2355,16 @@ class BackboneServer:
         valid_int_id = isinstance(raw_id, int) and not isinstance(raw_id, bool) and raw_id >= 0
         valid_str_id = isinstance(raw_id, str) and raw_id.strip() != ""
         if not (valid_int_id or valid_str_id) or not isinstance(text, str) or not text.strip():
+            safe_id = (
+                raw_id
+                if isinstance(raw_id, (str, int, bool))
+                or (isinstance(raw_id, float) and math.isfinite(raw_id))
+                else None
+            )
             return {
                 "ok": False,
                 "available": False,
-                "id": raw_id,
+                "id": safe_id,
                 "mind_id": None,
                 "reply": None,
                 "error": "bad_request",
@@ -2109,7 +2377,7 @@ class BackboneServer:
             mid = mind_id(agent_idx)
         else:
             s_id = raw_id.strip()
-            if s_id.isascii() and s_id.isdigit():
+            if s_id.isascii() and s_id.isdigit() and len(s_id) <= 18:
                 agent_idx = int(s_id)
                 mid = mind_id(agent_idx)
             else:
@@ -2302,6 +2570,16 @@ class BackboneServer:
                     f"소멸위험 시군구 {_fmt_oracle_num(d_m.get('extinctionRiskUnits'))}/{_fmt_oracle_num(d_m.get('units'), default='228')}곳"
                     f"(고위험 {_fmt_oracle_num(d_m.get('highRiskUnits'))}곳, 평균 위험지수 {_fmt_oracle_num(d_m.get('meanRiskIndex'))})."
                 )
+            sp_m = msum.get("socialProblems")
+            if isinstance(sp_m, dict):
+                lines.append(
+                    f"서울 7대 사회문제 [모형 추정]: 사회취약지수 {_fmt_oracle_num(sp_m.get('vulnerabilityIndex'))}/100, "
+                    f"119 심정지 생존율 {_fmt_oracle_num(sp_m.get('emsSurvivalPct'))}% (평균 도착 {_fmt_oracle_num(sp_m.get('emsArrivalMin'))}분), "
+                    f"독거노인 설문환산 고립률 {_fmt_oracle_num(sp_m.get('isoSurveyEqRate'), default='0.0', digits=1, scale=100.0)}%, "
+                    f"무더위쉼터 사각 {_fmt_oracle_num(sp_m.get('heatUncovered'), default='0', comma=True)}명, "
+                    f"평균 통근 {_fmt_oracle_num(sp_m.get('commuteMeanMin'))}분, "
+                    f"야간 침수 취약 {_fmt_oracle_num(sp_m.get('floodWeakFar'), default='0', comma=True)}명."
+                )
         sent = w.get("sentiment")
         sent_n = _safe_finite_float(sent.get("sampleCount")) if isinstance(sent, dict) else None
         if isinstance(sent, dict) and sent_n is not None and sent_n > 0:
@@ -2380,11 +2658,68 @@ class BackboneServer:
                 f"병원 0곳 시군구 {_fmt_oracle_num(ext.get('zeroOvertureHospitalUnits'))}곳."
             )
         prompt_text = str(prompt or "")
+        if isinstance(w.get("_oracle_policy_block"), str) and w["_oracle_policy_block"].strip():
+            lines.append(w["_oracle_policy_block"].strip())
         lines.append(
             f"질문 요약: {prompt_text[:160]}. 서버에 ANTHROPIC_API_KEY, OPENAI_API_KEY 또는 로컬 --oracle-url(Ollama, vLLM)을 설정하면 "
             "이 실시간 시뮬레이션과 리포 컨텍스트로 LLM이 직접 답합니다."
         )
         return self._sanitize_oracle_text("\n\n".join(lines))
+
+    def _format_oracle_policy_advice(self, advice: dict) -> tuple[str | None, dict | None]:
+        if not isinstance(advice, dict) or not advice.get("ok"):
+            return None, None
+        rec = advice.get("recommended")
+        if not isinstance(rec, dict):
+            return None, None
+        to = rec.get("tradeOffs") if isinstance(rec.get("tradeOffs"), dict) else {}
+        frontier = advice.get("paretoFrontier") if isinstance(advice.get("paretoFrontier"), list) else []
+        frontier_ids = [str(c.get("id")) for c in frontier if isinstance(c, dict) and c.get("id")]
+        rec_name_ko = self._sanitize_oracle_text(str(rec.get("nameKo") or rec.get("id") or ""), 80)
+        rec_name_en = self._sanitize_oracle_text(str(rec.get("nameEn") or rec.get("id") or ""), 80)
+        obj = self._sanitize_oracle_text(str(advice.get("objective") or "balanced"), 32)
+        weeks = _clean_json_num(advice.get("weeks"))
+        cand_count = _clean_json_num(advice.get("candidateCount"))
+        pareto_count = _clean_json_num(advice.get("paretoCount"))
+        block = self._sanitize_oracle_text(
+            f"[모형 추정 / 반사실 정책 비교] 목표 {obj}, {weeks}주 반사실 비교 결과 "
+            f"{cand_count}개 후보 중 파레토 프론티어 {pareto_count}개를 도출했습니다. "
+            f"최상위 추천 조합은 {rec_name_ko}({rec.get('id')})이며, "
+            f"전국 물가 {_fmt_oracle_num(to.get('cpiYoY'))}% (변화 {_fmt_oracle_num(to.get('cpiYoYDelta'))}%p), "
+            f"실업률 변화 {_fmt_oracle_num(to.get('unemploymentDelta'))}%p, "
+            f"순재정비용 추정 {_fmt_oracle_num(to.get('netFiscalCostTril'))}조원, "
+            f"출산율 변화 {_fmt_oracle_num(to.get('nationalTfrDelta'))}, "
+            f"소멸위험 시군구 변화 {_fmt_oracle_num(to.get('extinctionRiskUnitsDelta'))}곳, "
+            f"사회취약지수 변화 {_fmt_oracle_num(to.get('socialVulnerabilityDelta'))}, "
+            f"행정만족도 변화 {_fmt_oracle_num(to.get('governanceSatDelta'))}점입니다. "
+            "(실제 예측이나 공식 권고가 아닌 모형 추정치입니다.)",
+            1200,
+        )
+        summary = {
+            "objective": obj,
+            "weeks": weeks,
+            "candidateCount": cand_count,
+            "paretoCount": pareto_count,
+            "paretoFrontierIds": frontier_ids,
+            "recommended": {
+                "id": rec.get("id"),
+                "nameKo": rec_name_ko,
+                "nameEn": rec_name_en,
+                "tradeOffs": {
+                    "cpiYoY": _clean_json_num(to.get("cpiYoY")),
+                    "cpiYoYDelta": _clean_json_num(to.get("cpiYoYDelta")),
+                    "unemploymentDelta": _clean_json_num(to.get("unemploymentDelta")),
+                    "netFiscalCostTril": _clean_json_num(to.get("netFiscalCostTril")),
+                    "nationalTfrDelta": _clean_json_num(to.get("nationalTfrDelta")),
+                    "extinctionRiskUnitsDelta": _clean_json_num(to.get("extinctionRiskUnitsDelta")),
+                    "socialVulnerabilityDelta": _clean_json_num(to.get("socialVulnerabilityDelta")),
+                    "governanceSatDelta": _clean_json_num(to.get("governanceSatDelta")),
+                },
+            },
+            "estimated": True,
+            "disclaimer": self._sanitize_oracle_text(str(advice.get("disclaimer") or WORLD_DISCLAIMER), 320),
+        }
+        return block, summary
 
     @staticmethod
     def _sanitize_oracle_text(text: str, max_len: int = 4000) -> str:
@@ -2451,17 +2786,35 @@ class BackboneServer:
         if scope not in ("nation", "city", "repo"):
             scope = "nation"
         model_override = str(payload.get("model") or "").strip()[:120]
-        max_tokens = payload.get("max_tokens", 900)
-        try:
-            max_tokens = max(64, min(2048, int(max_tokens)))
-        except (TypeError, ValueError):
-            max_tokens = 900
+        max_tokens = max(64, min(2048, _safe_int(payload.get("max_tokens", 900), 900)))
 
         world = self._build_world_snapshot()
+        policy_block: str | None = None
+        policy_advice_summary: dict | None = None
+        inferred_obj = _infer_oracle_policy_objective(prompt)
+        if inferred_obj is not None and self.macro_client is not None:
+            try:
+                loop = asyncio.get_running_loop()
+                adv_code, adv_data = await loop.run_in_executor(
+                    self.http_pool,
+                    lambda: self.coupler.run_policy_advise(
+                        {"objective": inferred_obj, "weeks": 8, "maxCandidates": 5},
+                        timeout=6.0,
+                    ),
+                )
+                if adv_code == 200 and isinstance(adv_data, dict):
+                    policy_block, policy_advice_summary = self._format_oracle_policy_advice(adv_data)
+            except Exception:
+                policy_block = None
+                policy_advice_summary = None
+
+        if policy_block:
+            world["_oracle_policy_block"] = policy_block
+
         prov, url, model, api_key = self._oracle_resolve_upstream(model_override)
 
         if prov == "local" or (prov in ("claude", "openai") and not api_key):
-            return {
+            out = {
                 "ok": True,
                 "provider": "backbone-local",
                 "model": "backbone-local-v1",
@@ -2470,6 +2823,9 @@ class BackboneServer:
                 "world_clock": world.get("clock"),
                 "estimated": True,
             }
+            if policy_advice_summary is not None:
+                out["policy_advice"] = policy_advice_summary
+            return out
 
         client_sys = payload.get("system")
         sys_parts = []
@@ -2504,6 +2860,8 @@ class BackboneServer:
                 "[현실 격차 감사 요약] "
                 + json.dumps(world["audit_summary"], ensure_ascii=False)
             )
+        if policy_block:
+            sys_parts.append(policy_block)
         system_prompt = "\n\n".join(sys_parts)
 
         hist_in = payload.get("history") if isinstance(payload.get("history"), list) else []
@@ -2519,7 +2877,7 @@ class BackboneServer:
             lambda: self._oracle_http_call(prov, url, model, api_key, system_prompt, messages, max_tokens),
         )
         if not ok:
-            return {
+            out = {
                 "ok": True,
                 "provider": "backbone-local",
                 "model": "backbone-local-v1",
@@ -2529,7 +2887,10 @@ class BackboneServer:
                 "world_clock": world.get("clock"),
                 "estimated": True,
             }
-        return {
+            if policy_advice_summary is not None:
+                out["policy_advice"] = policy_advice_summary
+            return out
+        out = {
             "ok": True,
             "provider": prov,
             "model": used_model,
@@ -2538,6 +2899,9 @@ class BackboneServer:
             "world_clock": world.get("clock"),
             "estimated": True,
         }
+        if policy_advice_summary is not None:
+            out["policy_advice"] = policy_advice_summary
+        return out
 
     # -------------------------------------------------------------------------- simulation loop
     def _work(self, game_s: float, keys: list[str], now_real: float) -> tuple[dict[str, bytes], float]:
@@ -2857,11 +3221,13 @@ class BackboneServer:
                 await self._send_http_json(writer, code, res)
                 return
 
+            if method == "GET" and path == "/api/social-problems":
+                code, res = await self._get_social_problems_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
             if method == "GET" and path == "/api/news":
-                try:
-                    limit = int((query.get("limit") or ["20"])[0])
-                except (TypeError, ValueError):
-                    limit = 20
+                limit = _safe_int((query.get("limit") or ["20"])[0], 20)
                 items = self._news_items(limit)
                 await self._send_http_json(
                     writer,
@@ -2909,6 +3275,7 @@ class BackboneServer:
                 "/api/chat",
                 "/api/oracle",
                 "/api/policy",
+                "/api/policy/advise",
                 "/api/shock",
                 "/api/calibration/run",
                 "/api/calibration/reload",
@@ -2978,6 +3345,8 @@ class BackboneServer:
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
                 elif path == "/api/experiment":
                     code, res = await self._experiment(payload)
+                elif path == "/api/policy/advise":
+                    code, res = await self._policy_advise(payload)
                 else:
                     res = await self._chat(payload)
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)

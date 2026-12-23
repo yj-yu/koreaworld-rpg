@@ -345,7 +345,7 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
   const tick = setInterval(() => {
     if (dead) return;
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
-    uSnow.value = Math.min(1, Math.max(0, g?.weather?.snow || 0, g?.weather?.snowCover || 0));
+    uSnow.value = Math.min(1, Math.max(0, g?.weather?.snow || 0, g?.weather?.snowCover || 0)) * (1 - (g?.weather?.snowAge || 0)); // bare iron clears with the road
     if (sr?.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }

@@ -354,6 +354,35 @@ for (const c of builtChunks) {
   assert.deepEqual(bake().map(v => Math.round(v * 1000)), plain.map(v => Math.round(v * 1000) - 270));
 }
 
+// A projecting sign has to clear the column beside a shop, and the next
+// sign in the stack has to clear the canopy. The shop stays in its bay.
+{
+  const host = {pts:[0,0,24,0,24,10,0,10], x0:0,x1:24,z0:0,z1:10,top:36,k:3};
+  const shop = {
+    pos: new Float32Array([0,0,10,24,0,10,24,4.2,10,0,4.2,10]),
+    norm: new Float32Array([0,0,1,0,0,1,0,0,1,0,0,1]),
+  };
+  const rows = ['가나의원','다라안경','동경약국','영주개발','차홍룸','가람부동산']
+    .map((name,i) => [5+i%5*3,10.1,0,0,name]);
+  const plan = cm => planChunkSigns(rows, {shop, blds:[host], heightAt:()=>0, pip, signMountCm:{'0,100':cm}});
+  const before = plan([28,0,0]), after = plan([28,0,0,0,[58,320,660]]);
+  const wall = signs => signs.filter(s => s[6] !== 5).map(s => s.slice(1));
+  assert.deepEqual(wall(after), wall(before));
+  const blades = signs => signs.filter(s => s[6] === 5);
+  const [first, next] = blades(after), [oldFirst, oldNext] = blades(before);
+  assert.equal(first[1], next[1]);
+  assert.equal(first[4], oldFirst[4]);
+  assert.ok(oldNext[4] < first[0][3]+3.2 && oldNext[5] > first[0][3]+3.2);
+  assert.equal(next[4], first[0][3]+6.6, 'move only the upper blade past the canopy');
+  function tip(slot) {
+    const b = {v:0,i:0,pos:[],norm:[],uv:[],em:[],col:[],idx:[]};
+    bakeGlyphSign(b, slot, {solidUv(){}, glyph(){return {};}, uv(){}, adv(){return 1;}});
+    assert.deepEqual(countSignVerts([slot]), [b.v,b.i]);
+    return Math.max(...b.pos.filter((_,i) => i%3 === 2));
+  }
+  assert.ok(Math.abs(tip(first)-tip(oldFirst)-.30) < 1e-5);
+}
+
 // An uphill wall can lose its sign band when a streamable high-rise
 // replaces the upper storeys. Its downhill wall still has two safe rows.
 {

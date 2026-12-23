@@ -62,6 +62,9 @@ float canopyK=0.;
 vec3 crownN=vec3(0.);
 {
   float away=length(cameraPosition-vTrW);
+  // Lanes, yards and the shade between houses are not drawn far off. Their mean tone there is
+  // an estimate by eye, so that the city does not stand on pale, empty ground.
+  tL*=mix(vec3(1.),vec3(.55,.58,.62),tU*(1.-w0)*(1.-max(gM,tRk))*(1.-trSn)*(1.-uNight)*S(900.,2000.,away));
   if(uTrace>1.5){
     // North-facing folds retain moisture. Thin soils expose warmer dry
     // grass on ridges, while sheltered hollows collect darker green turf.

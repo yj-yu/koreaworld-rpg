@@ -309,7 +309,7 @@ export function createPrecip({ THREE, scene, root }) {
   }
   // 머리 위가 막혔는지: 2 실내(궁궐 안, 지하철), 1 건물 처마나 필로티, 고가와 다리 밑, 터널
   function overhead(p) {
-    const g = G(), c = g?.streamer?.collider; if (g?.st?.hallEye || g?.st?.metro) return 2;
+    const g = G(), c = g?.streamer?.collider; if (g?.st?.hallEye || g?.st?.metro || g?.st?.airView?.roof && g.st.airView.inside) return 2;
     if (!c) return 0;
     if (c.onTunnelFloor && [0, 2, 4].some(d => c.onTunnelFloor(p.x, p.z, p.y - d))) return 1; // 노면 2 m 안만 참이라 카메라 높이만큼 내려 봄
     return c.roofAt?.(p.x, p.z, Infinity) > p.y + .5 || c.roadCeilAt?.(p.x, p.z, p.y - .5, p.y + 60) < Infinity || g.streamer.deckHeightAt?.(p.x, p.z, Infinity) > p.y + 2 ? 1 : 0;

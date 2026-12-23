@@ -3,7 +3,8 @@
 //  2. 모든 항목 중심이 건물 풋프린트(또는 옥탑방 지붕) 안, 놓이는 높이 = 그 건물 옥상 또는 옥탑방 지붕
 //  3. 워커 물탱크,옥탑방 충돌체, rooftop-props 화분,대야,평상, 옥상 살림 항목끼리 겹침 0건
 //  4. 결정론: 두 번 돌린 결과 같음
-//  5. 지오메트리 6개 삼각형 수 상한, 런타임 층: 메시 6개(DC 6), 반경 안 배치 수 = 메시 인스턴스 합, dispose 후 장면 비움
+//  4b. 파라펫 두겁(t 8): 파라펫 변마다 하나, 벽 밖으로 나오고 안쪽 끝까지 덮음
+//  5. 지오메트리 6개 삼각형 수 상한, 런타임 층: 메시 9개, 반경 안 배치 수 = 메시 인스턴스 합, dispose 후 장면 비움
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -44,7 +45,7 @@ const distPoly = (x, z, P) => {
   for (let i = 0, n = P.length >> 1; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, sp.segD(x, z, P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1])); }
   return d;
 };
-const total = [0, 0, 0, 0, 0, 0, 0, 0], stats = {};
+const total = [0, 0, 0, 0, 0, 0, 0, 0, 0], stats = {};
 let bad = 0, outside = 0, wrongY = 0, ovParts = 0, ovSelf = 0, ovPots = 0, ms = 0;
 for (const c of built) {
   const coll = new ChunkCollider();
@@ -52,10 +53,10 @@ for (const c of built) {
   const blds = c.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => coll.quads(b));
   const ctx = { coll: c.coll, bAt: sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]), H };
   const t0 = performance.now();
-  const out = rl.placeRoofLife(ctx);
+  const all = rl.placeRoofLife(ctx), out = all.filter(it => it.t !== 8), caps = all.filter(it => it.t === 8);
   ms += performance.now() - t0;
-  assert.deepEqual(rl.placeRoofLife(ctx), out, `${c.tx},${c.tz}: deterministic`);
-  const n = [0, 0, 0, 0, 0, 0, 0, 0];
+  assert.deepEqual(rl.placeRoofLife(ctx), all, `${c.tx},${c.tz}: deterministic`);
+  const n = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   const owners = c.coll.filter(b => b.pts?.length >= 6 && !b.tank && !b.ledge && !b.in);
   const parts = c.coll.filter(b => b.bx !== undefined && !b.in && b.pts?.length >= 6);
   for (const it of out) {
@@ -73,6 +74,16 @@ for (const c of built) {
     if (Math.hypot(a.x - b.x, a.z - b.z) < R(a) + R(b) - 0.05) ovSelf++;
   }
   for (const q of rp.placeRooftop(ctx)) for (const it of out) if (it.t !== 4 && Math.abs(it.y - q.y) < 1e-6 && Math.hypot(q.x - it.x, q.z - it.z) < Math.max(q.s[0], q.s[2]) / 2 + R(it)) ovPots++;
+  // 파라펫 두겁: 변마다 하나, 바깥면이 파라펫 밖(0.03 ~ 0.1 m)이고 안쪽 끝도 파라펫을 덮으며, 윗면보다 위에 있다
+  const edges = c.coll.filter(p => p.in).flatMap(p => Array.from({ length: p.pts.length / 8 }, (_, i) => ({ p, q: p.pts.slice(i * 8, i * 8 + 8) }))).filter(({ q }) => Math.hypot(q[2] - q[0], q[3] - q[1]) >= 0.3);
+  assert.equal(caps.length, edges.length, `${c.tx},${c.tz}: one coping per parapet edge`);
+  caps.forEach((it, i) => {
+    const { p, q } = edges[i], nx = Math.sin(it.yaw), nz = Math.cos(it.yaw), d = k => (q[k * 2] - it.x) * nx + (q[k * 2 + 1] - it.z) * nz;
+    for (const k of [0, 1]) assert.ok(d(k) > 0.04 && d(k) < 0.115, `coping overhangs the wall ${d(k)}`);
+    for (const k of [2, 3]) assert.ok(d(k) < 0 && d(k) > -0.145, `coping covers the inner edge ${d(k)}`);
+    assert.ok(it.y < p.top && it.y + 0.14 > p.top && Number.isFinite(it.s[0] + it.yaw), 'coping sits on the parapet');
+  });
+  n[8] = caps.length;
   n.forEach((v, i) => { total[i] += v; });
   stats[`c_${c.tx}_${c.tz}`] = n.join('/');
 }
@@ -86,7 +97,7 @@ assert.equal(ovPots, 0, 'no overlap with rooftop-props pots, tubs, benches');
 
 // 지오메트리
 const G = rl.buildRoofGeometries();
-assert.equal(G.length, 8);
+assert.equal(G.length, 9);
 const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
 assert.ok(tris.every(t => t > 0 && t <= 1000), `triangles per item ${tris.join('/')}`);
 assert.ok(G.every(g => [...g.attributes.position.array].every(Number.isFinite) && g.attributes.color), 'finite positions with vertex colours');
@@ -101,7 +112,7 @@ const layer = rl.createRoofLife({ scene, streamer, coll, isLowSpec: () => false,
 const p = { x: 250, y: 0, z: 250 };
 for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
 const meshes = layer.meshes;
-assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 8, 'one InstancedMesh per item type');
+assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 9, 'one InstancedMesh per item type');
 assert.ok(meshes.every(m => scene.children.includes(m)), 'type-ordered meshes are in the scene');
 const counts = meshes.map(m => m.count);
 assert.ok(layer.items.length > 0, 'runtime layer places items');

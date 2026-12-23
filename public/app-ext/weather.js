@@ -275,13 +275,14 @@ export function climWind(t = Date.now(), h = null, wet = false, daily = false, l
 let csK = '', csV = null;
 export function climGround(t = Date.now(), tempAt = () => 10, tag = '', DAYS = RAIN_DAYS, MM = CLIM_ST.find(c => c[3] === DAYS)?.[4] || RAIN_MM) {
   const k = Math.floor(t / 36e5), ck = k + ':' + tag; if (ck === csK && csV) return csV;
-  let cm = 0, dryH = null;
+  let cm = 0, dryH = null, snowH = null;
   for (let i = 71; i >= 0; i--) {
     const tt = (k - i) * 36e5 + 18e5, T = tempAt(tt), m = climateMode(tt, T, DAYS);
     if (m === 'snow') cm += wetAt(tt, DAYS) ? climRainMm(tt, DAYS, MM) * snowK0(DAYS) : FLURRY_MM; /* 눈발은 거의 안 쌓임 */ else if (T > 0) cm = Math.max(0, cm - .1 * T);
     if (m === 'rain') dryH = 0; else if (dryH != null) dryH++;
+    if (m === 'snow') snowH = 0; else if (snowH != null) snowH++;
   }
-  csK = ck; csV = { cm: Math.round(cm * 10) / 10, dryH }; return csV;
+  csK = ck; csV = { cm: Math.round(cm * 10) / 10, dryH, snowH }; return csV;
 }
 // 평년 상대습도(%): 서울 1991~2020 월평균(기상청). 하루 중 15시에 가장 낮고 새벽에 높음(+-12%p, 추정), 비 눈 오는 동안 90% 이상(추정)
 export const RH_MONTH = [56.2, 54.6, 54.6, 54.8, 59.7, 65.7, 76.2, 73.5, 66.4, 61.8, 60.4, 57.8];
@@ -380,7 +381,7 @@ const yellowDust = a => (a?.pm10 ?? 0) >= DUST_BAD.pm10 && (a?.pm25 ?? 0) / a.pm
 const fogCode = c => c === 45 || c === 48;
 // 흐린 날(비, 눈 없이 구름만): 실황 전운량(cloud_cover %)이 CLOUD_OVC.from 넘으면 하늘을 흐리게(구름 덮개, 햇빛 줄임, 그림자 옅게).
 // 100%(온 하늘이 구름)에서 비 오는 날의 0.75배까지(추정: 구름 두께, 높이 자료 없음). 맑음, 바람 모드일 때만(뿌연 날, 비, 눈은 제 모습)
-const CLOUD_OVC = { from: 30, max: .75 }, FROST = .22;
+const CLOUD_OVC = { from: 30, max: .75 }, FROST = .22, CLEAR_H = 6, CLEAR_S = 90;
 // 비, 눈 세기(실황): 빗줄기, 눈송이 수를 강수량에 맞춤. 기상청 강수 강도 구분(약한 비 3 mm/h 미만, 강한 비 15 이상)을 따라
 // 0.1 mm/h 이슬비는 30%쯤, 3 mm/h 65%, 15 mm/h 넘으면 다. 눈은 시간당 신적설(cm/h) 1 cm 70%, 3 cm 넘으면 다 (모양은 추정)
 const rainK = mm => typeof mm === 'number' && mm >= 0 ? Math.min(1, .3 + .7 * Math.log1p(mm) / Math.log(16)) : 1;
@@ -491,6 +492,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   const _pf = new THREE.Vector3(); let gone = false;
 
   const ground = { wet: 0, lying: 0 };
+  let snowAge = 0; // 0 갓 내린 눈, 1 묵은 눈(차도는 치워지고 길가와 잔디에 남음), 서리는 그릴 때 -1
   // 지금 내리는 양(0~1): 실황이나 평년 값이 있으면 그 세기, 고른 날씨면 1
   const known = () => autoMode !== null && mode === autoMode || climOn;
   const fallK = () => mode === 'rain' ? { rain: known() ? rainK(liveData.precipMm) : 1 } : mode === 'snow' ? { snow: known() ? snowK(liveData.snowCm) : 1 } : {};
@@ -498,7 +500,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     const mv = (v, t) => Math.abs(v - t) < 1e-3 ? t : v + (t - v) * k;
     wet = mv(wet, tW); snow = mv(snow, tS);
     const gw = Math.max(ground.wet, wetCover); // 땅은 비 그친 뒤 마르는 중인 물기도 (하늘, 교통 감속은 내리는 비만)
-    streamer?.setWeatherPbr?.(gw, Math.max(ground.lying, snowCover, frost), wet); // 땅의 눈은 쌓인 눈도 (하늘은 내리는 눈만 흐리게, main.js)
+    streamer?.setWeatherPbr?.(gw, Math.max(ground.lying, snowCover, frost), wet, frost > Math.max(ground.lying, snowCover) ? -1 : snowAge); // 땅의 눈은 쌓인 눈도 (하늘은 내리는 눈만 흐리게, main.js)
   };
 
   function getWindVector(x, y, z, out = _sw) {
@@ -527,7 +529,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     if (idx < 0) return mode;
     modeIdx = idx; mode = WEATHER_MODES[idx]; foggy = denseFog;
     lineMesh.visible = mode === 'wind';
-    if (instant) { ground.wet = +(mode === 'rain'); ground.lying = +(mode === 'snow'); air = Infinity; airNow = true; if (mode === 'haze') { cloudO = foggy ? .9 : 0; dustO = foggy ? 0 : .45; } sync(1); }
+    if (instant) { snowAge = 0; ground.wet = +(mode === 'rain'); ground.lying = +(mode === 'snow'); air = Infinity; airNow = true; if (mode === 'haze') { cloudO = foggy ? .9 : 0; dustO = foggy ? 0 : .45; } sync(1); }
     if (!silent) onToast?.(WEATHER_LABELS[mode]);
     return mode;
   }
@@ -547,13 +549,14 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       // 미세먼지도 같은 자리에서 (실패해도 날씨는 그대로)
       const aq = fetchFn(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5,ozone&hourly=pm2_5&forecast_days=2&timezone=Asia%2FSeoul`, ctrl ? { signal: ctrl.signal } : undefined).then(r => (r?.ok ? r.json() : null)).catch(() => null);
       /* 바다 수온(℃), 유의 파고(m): 바다 격자가 없는 내륙은 null (Open-Meteo Marine, 실패해도 그대로) */ const sea = fetchFn(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&current=sea_surface_temperature,wave_height`, ctrl ? { signal: ctrl.signal } : undefined).then(r => (r?.ok ? r.json() : null)).catch(() => null);
-      const res = await fetchFn(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m,visibility,snow_depth,cloud_cover,apparent_temperature,precipitation&hourly=rain&past_hours=3&forecast_hours=1&wind_speed_unit=ms`, ctrl ? { signal: ctrl.signal } : undefined);
+      const res = await fetchFn(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m,visibility,snow_depth,cloud_cover,apparent_temperature,precipitation&hourly=rain,snowfall&past_hours=3&forecast_hours=1&wind_speed_unit=ms`, ctrl ? { signal: ctrl.signal } : undefined);
       if (!res?.ok) throw 0;
       const js = await res.json(), cur = js?.current;
       if (!cur || typeof cur !== 'object') throw 0;
       // 마지막으로 비(0.2 mm 이상)가 온 시간이 끝난 뒤 몇 시간 (지난 3시간 안, 없으면 null). 시각은 GMT
-      const hr = js?.hourly; liveData.dryH = null;
+      const hr = js?.hourly; liveData.dryH = null; liveData.snowH = null;
       if (Array.isArray(hr?.time) && Array.isArray(hr.rain)) for (let i = hr.time.length - 1; i >= 0; i--) { const t = Date.parse(hr.time[i] + 'Z'); if (t <= Date.now() && hr.rain[i] >= .2) { liveData.dryH = (Date.now() - t) / 36e5; break; } }
+      if (Array.isArray(hr?.time) && Array.isArray(hr.snowfall)) for (let i = hr.time.length - 1; i >= 0; i--) { const t = Date.parse(hr.time[i] + 'Z'); if (t <= Date.now() && hr.snowfall[i] >= .1) { liveData.snowH = (Date.now() - t) / 36e5; break; } }
       liveData.source = 'open-meteo'; liveData.live = true; liveData.lat = la; liveData.lon = lo;
       const n = (v, d) => typeof v === 'number' ? v : d;
       liveData.elevM = typeof js.elevation === 'number' ? js.elevation : null; /* 실황 값이 맞춰진 격자 높이(m) */
@@ -618,6 +621,12 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     const sd = cg ? cg.cm / 100 : liveData.snowDepthM;
     if (cg) { climRd.dryH = cg.dryH; climRd.snowDepthM = cg.cm / 100; climRd.tempLive = liveData.tempC; }
     snowCover = (cg || autoMode !== null && mode === autoMode) && sd >= .005 ? Math.min(1, sd / .03) : 0;
+    // 묵은 눈: 서울 차도는 제설로 몇 시간이면 드러난다(CLEAR_H, 추정). 실황은 지난 3시간만 보므로 그 안에 눈이 없었으면 다 치운 것으로 본다.
+    // 고른 날씨로 쌓인 눈은 놀이 시간에 맞춰 CLEAR_S초에 걸쳐 묵는다.
+    if (mode === 'snow') snowAge = Math.max(0, snowAge - dt / 20);
+    else if (snowCover >= ground.lying && snowCover > 0) { const h = cg ? cg.snowH : liveData.snowH; snowAge = h == null ? 1 : Math.min(1, h / CLEAR_H); }
+    else if (ground.lying > 0) snowAge = Math.min(1, snowAge + dt / CLEAR_S);
+    else snowAge = 0;
     // 서리: 실황 맑은(구름 40% 아래) 아침, 게임 시각 기온이 0도 이하면 4.5~9.5시 땅과 지붕이 옅게 하얗다(최대 FROST, 6시 가장 짙고 해 뜬 뒤 녹음, 추정)
     { const gh = globalThis.__game?.clockH?.() ?? globalThis.__game?.hour, t = liveData.tempC;
       frost = (autoMode !== null && mode === autoMode && liveData.live && liveData.cloudPct != null && liveData.cloudPct < 40 || climOn && climSkyCloud(Date.now(), cD, cP[0], cP[1]) < 40) && mode === 'clear' && t <= 0 && gh >= 4.5 && gh < 9.5
@@ -684,7 +693,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   return {
     root, modes: WEATHER_MODES, labels: WEATHER_LABELS,
     get mode() { return mode; }, get label() { return WEATHER_LABELS[mode]; }, /* 하늘 말(맑음일 때 구름 양으로, 기상청 하늘상태: 0~5할 맑음, 6~8할 구름많음, 9~10할 흐림). 실황은 cloud_cover, 평년 날씨는 climSkyCloud(추정) */ get skyLabel() { if (mode === 'haze' && foggy) return SKY_LABELS.fog; /* 짙은 안개(실황 코드 45, 48 또는 평년 새벽 안개) */ if (mode !== 'clear') return WEATHER_LABELS[mode]; const c = autoMode !== null && mode === autoMode ? liveData.cloudPct : climOn ? climSkyCloud(Date.now(), climDays(hereLL[0], hereLL[1]), hereLL[0], hereLL[1]) : null; return c >= 85 ? SKY_LABELS.ovc : c > 55 ? SKY_LABELS.mc : WEATHER_LABELS.clear; }, get liveData() { return liveData; }, get liveOn() { return autoMode !== null && mode === autoMode; },
-    get wet() { return wet; }, get foggy() { return foggy && mode === 'haze'; }, get snow() { return snow; }, get snowCover() { return snowCover; }, /* 땅에 놓인 눈(0~1), 땅 물기(0~1): 그림용. 내리는 동안 늘고 그치면 줄어듦 */ get lying() { return Math.max(ground.lying, snowCover); }, /* 공기층 높이(m)를 대비가 줄어드는 거리로 나눈 값: 하늘도 지평선부터 같은 색으로 흐려짐(environment.js uAirK), 맑으면 0 */ get air() { return air < Infinity ? (foggy ? 220 : mode === 'haze' ? 1600 : 420) / air : 0; }, get groundWet() { return Math.max(ground.wet, wetCover); }, get frost() { return frost; }, get wetCover() { return wetCover; }, get cloudO() { return cloudO; }, get dust() { return dustO; }, get dustY() { return autoMode !== null && mode === autoMode && yellowDust(liveData) || climOn && mode === 'haze' && climDust(); }, get flash() { return flash; },
+    get wet() { return wet; }, get foggy() { return foggy && mode === 'haze'; }, get snow() { return snow; }, get snowCover() { return snowCover; }, /* 땅에 놓인 눈(0~1), 땅 물기(0~1): 그림용. 내리는 동안 늘고 그치면 줄어듦 */ get lying() { return Math.max(ground.lying, snowCover); }, /* 공기층 높이(m)를 대비가 줄어드는 거리로 나눈 값: 하늘도 지평선부터 같은 색으로 흐려짐(environment.js uAirK), 맑으면 0 */ get air() { return air < Infinity ? (foggy ? 220 : mode === 'haze' ? 1600 : 420) / air : 0; }, get groundWet() { return Math.max(ground.wet, wetCover); }, get snowAge() { return snowAge; }, get frost() { return frost; }, get wetCover() { return wetCover; }, get cloudO() { return cloudO; }, get dust() { return dustO; }, get dustY() { return autoMode !== null && mode === autoMode && yellowDust(liveData) || climOn && mode === 'haze' && climDust(); }, get flash() { return flash; },
     // 체감온도(게임 시각): 게임 시각 기온(tempC)에 실황 체감과 기온의 차를 더함. 실황 체감이 없으면 기온. 폭염 기준(체감 33, 35도)을 보는 곳이 씀
     // 실황 체감이 없으면(오프라인 평년 기온이나 체감 값 빠짐) 기상청 겨울철 체감온도 식(JAG/TI): 기온 10도 이하, 바람 4.8 km/h 이상일 때만
     get feelsC() { const L = liveData; if (L.live && L.feelsLive != null && L.tempLive != null) return L.tempC + (L.feelsLive - L.tempLive); const now = Date.now(), mo = new Date(now + 9 * 36e5).getUTCMonth(); return mo >= 4 && mo <= 8 ? Math.round(heatFeel(L.tempC, climRH(now, globalThis.__game?.clockH?.(), mode === 'rain' || mode === 'snow', hereLL[0], hereLL[1])) * 10) / 10 : windChill(L.tempC, L.windSpeedMs); }, /* 실황 없으면 여름엔 평년 습도로 기상청 여름 체감, 겨울엔 바람 체감 */

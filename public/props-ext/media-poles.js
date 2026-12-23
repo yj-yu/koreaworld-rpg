@@ -126,6 +126,22 @@ if (vColor.b<.52) {
 #endif
 `;
 
+// Where the screens stand, told by the colours their panels are painted in. For the light map (app-ext/street-glow.js).
+export function screenSpots(mesh, ground = () => null) {
+  const { position: at, color } = mesh.geometry.attributes, found = [];
+  if (!at?.array?.length || !color) return found;
+  const e = mesh.matrixWorld.elements;
+  for (let i = 0; i < at.count; i++) {
+    if (color.getZ(i) < .52 || color.getX(i) > .69) continue;
+    const a = at.getX(i), b = at.getY(i), c = at.getZ(i);
+    const x = e[0] * a + e[4] * b + e[8] * c + e[12], y = e[1] * a + e[5] * b + e[9] * c + e[13], z = e[2] * a + e[6] * b + e[10] * c + e[14];
+    let s = found.find(s => Math.hypot(s.x0 - x, s.z0 - z) < 3);
+    if (!s) found.push(s = { x0: x, z0: z, x: 0, z: 0, n: 0, low: y, high: y });
+    s.x += x; s.z += z; s.n++; s.low = Math.min(s.low, y); s.high = Math.max(s.high, y);
+  }
+  return found.filter(s => s.high - s.low > 2).map(s => { const x = s.x / s.n, z = s.z / s.n; return { x, z, y: ground(x, z) ?? s.low - 1 }; });
+}
+
 export function createMediaPoles(scene, THREE) {
   const done = new WeakSet(), T = { value: 0 }, N = { value: 0 };
   let info;
@@ -155,9 +171,16 @@ export function createMediaPoles(scene, THREE) {
   }
   // the landmark loads near Gangnam-daero on its own time: look for it every 2 s under the hero landmark group only
   let root = null;
+  let spots = null;
   const iv = setInterval(() => {
     if (!root?.parent) root = scene.getObjectByName('seoul-hero-landmarks') || null;
-    root?.getObjectByName(NAME)?.traverse(o => { if (o.isMesh) patch(o); });
+    root?.getObjectByName(NAME)?.traverse(o => {
+      if (!o.isMesh) return;
+      patch(o);
+      if (!spots && MAT.test(o.material?.name)) { o.updateWorldMatrix(true, false); const s = screenSpots(o, globalThis.__game?.heightAt); if (s.length) spots = s; }
+    });
+    const lights = globalThis.__game?.streetlights;
+    if (spots && lights && lights.screens !== spots) lights.screens = spots;
   }, 2000);
   return { update() {}, dispose() { clearInterval(iv); info?.map.dispose(); } };
 }

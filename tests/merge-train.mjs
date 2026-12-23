@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judge, lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, repeatTests, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
+import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, repeatTests, settled, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -26,6 +26,20 @@ assert.ok(admit(pr, [{ ...run, conclusion: 'skipped' }, quick]).wait);
 assert.ok(admit(pr, [{ ...full, status: 'queued', conclusion: null }, full]).go, 'the same commit does not wait for a second pass');
 assert.match(admit({ ...pr, mergeable: false }, []).out, /conflicts/, 'a conflict starts no checks (PR 749)');
 assert.ok(admit({ ...pr, mergeable: null }, []).wait);
+// A group is judged when its jobs have ended, before `verify` finds a runner, and never sooner or more kindly.
+{
+  const job = (name, conclusion) => ({ name, conclusion, status: conclusion ? 'completed' : 'queued' });
+  const good = [job('plan', 'success'), job('build', 'success'), job('checks (ui)', 'success')], verify = job('verify');
+  assert.equal(settled([...good, verify]), 'success');
+  assert.equal(settled(good), undefined, 'without verify in the list more jobs may follow');
+  assert.equal(settled([...good, job('checks (render)'), verify]), undefined);
+  assert.equal(settled([...good, job('verify', 'success')]), undefined, 'then the run itself tells');
+  assert.equal(settled([job('plan', 'success'), job('build', 'success'), job('checks', 'skipped'), verify]), 'success');
+  for (const bad of ['failure', 'cancelled', 'timed_out', 'skipped']) {
+    assert.equal(settled([...good, job('checks (render)', bad), verify]), 'failure', bad);
+    assert.equal(settled([job('plan', 'success'), job('build', bad), verify]), 'failure', 'build ' + bad);
+  }
+}
 const stopped = { ...full, conclusion: 'cancelled' };
 assert.ok(admit(pr, [stopped, { ...full, status: 'in_progress', conclusion: null }]).wait, 'a cancelled twin decides nothing (PR 789)');
 assert.match(admit(pr, [stopped, { ...full, conclusion: 'failure' }]).out, /failed/);

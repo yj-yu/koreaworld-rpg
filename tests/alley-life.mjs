@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
-import { createAlleyLife, parkedIn, riser, wallKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
+import { createAlleyLife, parkedIn, riser, wallKit, sideKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
 
 // Keep the coarse rejection in pkTile in sync with the actual alley
 // catalogue. An empty tile consists of just the eight byte header.
@@ -107,6 +107,29 @@ assert.ok(acs > 300 && acs < 700, 'about 0.4 units per upper floor ' + acs);
   assert.equal(riser(Q, 0, 3, cls, () => false, 1), null, 'too low for the meters');
 }
 for (let seed = 0; seed < 30; seed++) assert.equal(wallKit(P, 13.3, 0, main, () => false, seed), null, 'no kit on main road frontage');
+// blank side walls: the east wall of the villa looks at a neighbour 3 m away; the others stay as they are
+{
+  const beside = (x, z) => x > 13 && x < 23 && z > 0 && z < 12, no = () => false, kinds = {};
+  let dressed = 0;
+  for (const Q of [P, [0, 12, 10, 12, 10, 0, 0, 0]]) for (let seed = 0; seed < 300; seed++) {
+    const S = sideKit(Q, 13.3, beside, beside, seed);
+    dressed += S.length > 0;
+    for (const b of S) {
+      kinds[b[5]] = (kinds[b[5]] || 0) + 1;
+      const front = b[0] + b[5] / 2;
+      assert.ok(front > 10 && front < 10.08 && b[2] - b[3] / 2 > .7 && b[2] + b[3] / 2 < 11.3, 'on the blank wall, clear of its ends ' + b);
+      assert.ok(b[1] - b[4] / 2 > .5 && b[1] + b[4] / 2 < 13.3, 'between ground and roof ' + b);
+      assert.ok(Math.abs(b[8] + 1 * Math.sign(b[8])) === 2 && b[8] < 0, 'local +z points out of the wall');
+    }
+    const raised = sideKit(Q, 13.3, beside, beside, seed, [], true);
+    assert.ok(raised.every(b => b[1] - b[4] / 2 > 3.1), 'nothing hangs in an open parking bay');
+  }
+  assert.ok(dressed > 400 && dressed < 540, 'most blank walls, not all ' + dressed);
+  assert.ok([.1317, .0417, .016].every(d => kinds[d] > 20), JSON.stringify(kinds));
+  assert.deepEqual(sideKit(P, 13.3, no, no, 1), [], 'a wall with windows');
+  const tight = (x, z) => x > 10.3 && z > 0 && z < 12;
+  for (let seed = 0; seed < 50; seed++) assert.deepEqual(sideKit(P, 13.3, tight, tight, seed), [], 'gap too narrow to see into');
+}
 // mirror: alley (class 5, 4 m) running north and ending at z = 0 on an east-west local street (class 4, 6 m)
 const W = { '0,0': [{ c: 5, w: 4, pts: [[0, 40], [0, 0]] }, { c: 4, w: 6, pts: [[-60, -3], [60, -3]] }] };
 const mc = segGrid((a, b) => W[a + ',' + b] || [], 0, 0);

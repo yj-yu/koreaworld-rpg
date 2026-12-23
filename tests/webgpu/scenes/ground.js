@@ -32,7 +32,7 @@ async function kit(T, gl) {
   const u = {
     uTrace: n(0), uFrontage: n(null), uRain: n(0), tScanTint: n(noiseTexture(T, 1)), tScanRelief: n(noiseTexture(T, 2)), uScans: n(0),
     tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0),
-    tSeoulNight: n(noiseTexture(T, 6)), uTime: n(12.34), uNight: n(0), uSkyTint: n(new T.Color(.45, .66, .85)), uWindowRates: n([.3, .4, .5, .6]), uWet: n(0), uSnow: n(0),
+    tSeoulNight: n(noiseTexture(T, 6)), uTime: n(12.34), uNight: n(0), uSkyTint: n(new T.Color(.45, .66, .85)), uWindowRates: n([.3, .4, .5, .6]), uWet: n(0), uSnow: n(0), uSnowAge: n(0),
     uHo: n(new Float32Array(128)), uSZ: n(new Float32Array(96)), uR01O: n(new T.Vector3(0, 0, 8192)), uShopEdge: n(edge), uMetroOpening: n(new Float32Array(8)),
     uSgT: n(new T.Vector3(2.3, 1.75, .85)), uSgA: n(.5), uSnowL: n(new T.Vector2(9999, 0)), uR01Walk: n(0), tR01WalkA: n(noiseTexture(T, 7, true)), tR01WalkN: n(upright(noiseTexture(T, 8))), uPlazaOrigin: n(new T.Vector2(-60, 0)),
   };
@@ -47,7 +47,7 @@ async function kit(T, gl) {
     patched.find(([is]) => is(shader, material))[1](node, shader, material); return node;
   };
   const lit = (night, wet, extra = {}) => () => {
-    u.uNight.value = night; u.uWet.value = wet; u.uSnow.value = u.uRain.value = 0; for (const k of ['uScans', 'uTurf', 'uStreetGrain', 'uStreetWear']) u[k].value = 1;
+    u.uNight.value = night; u.uWet.value = wet; u.uSnow.value = u.uSnowAge.value = u.uRain.value = 0; for (const k of ['uScans', 'uTurf', 'uStreetGrain', 'uStreetWear']) u[k].value = 1;
     sun.intensity = night ? .15 : 3; hemi.intensity = night ? .12 : 1.1;
     for (const k in extra) u[k].value = extra[k];
   };
@@ -94,7 +94,7 @@ async function roads(T, gl) {
   const opening = new Float32Array([-8, -4, 1, 0, 3, 2, 0, 0]);
   return { scene, views: [
     ['day above', above, lit(0, 0)], ['day before the scans arrive', walk, lit(0, 0, { uScans: 0, uStreetWear: 0 })], ['day walk', walk, lit(0, 0)], ['day low', low, lit(0, 0)], ['rain', walk, lit(0, 1, { uRain: 1 })], ['rain low', low, lit(0, .8, { uRain: .6 })],
-    ['snow', above, lit(0, .2, { uSnow: .9 })], ['night above', above, lit(1, 0)], ['wet night', walk, lit(1, 1)], ['wet night low', low, lit(.8, 1, { uRain: 1 })], ['cinematic', walk, lit(0, .7, { uTrace: 2 })], ['aged', walk, lit(0, 0, { uTrace: 1, uRoadAge: 1 })],
+    ['snow', above, lit(0, .2, { uSnow: .9 })], ['old snow', walk, lit(0, .1, { uSnow: .7, uSnowAge: 1 })], ['frost', walk, lit(0, 0, { uSnow: .2, uSnowAge: -1 })], ['drying', walk, lit(0, .5)], ['night above', above, lit(1, 0)], ['wet night', walk, lit(1, 1)], ['wet night low', low, lit(.8, 1, { uRain: 1 })], ['cinematic', walk, lit(0, .7, { uTrace: 2 })], ['aged', walk, lit(0, 0, { uTrace: 1, uRoadAge: 1 })],
     ['sky probe, rain', walk, () => { lit(0, 1, { uTrace: 0 })(); scene.environment = sky(T); }],
     ['stair opening', above, () => { lit(0, 0, { uTrace: 0 })(); u.uMetroOpening.value.set(opening); }],
   ] };
@@ -126,7 +126,7 @@ async function terrain(T, gl) {
   scene.add(new T.Mesh(landGeometry(T, 70, 70, 9), await patch(landMaterial(T), landHook(k))));
   const above = camera(T, [0, 46, 30], [0, 0, 0]), near = camera(T, [-12, 5, 14], [-4, .5, -4]), eye = camera(T, [22, 6, 26], [0, 1, -10]);
   return { scene, views: [
-    ['day above', above, lit(0, 0)], ['day before the scans arrive', near, lit(0, 0, { uScans: 0, uTurf: 0, uStreetGrain: 0 })], ['day near', near, lit(0, 0)], ['day', eye, lit(0, 0)], ['rain', near, lit(0, 1)], ['snow', eye, lit(0, 0, { uSnow: 1 })],
+    ['day above', above, lit(0, 0)], ['day before the scans arrive', near, lit(0, 0, { uScans: 0, uTurf: 0, uStreetGrain: 0 })], ['day near', near, lit(0, 0)], ['day', eye, lit(0, 0)], ['rain', near, lit(0, 1)], ['snow', eye, lit(0, 0, { uSnow: 1 })], ['old snow', eye, lit(0, .1, { uSnow: .7, uSnowAge: 1 })], ['frost', near, lit(0, 0, { uSnow: .2, uSnowAge: -1 })], ['drying', near, lit(0, .5)],
     ['night', above, lit(1, 0)], ['wet night', near, lit(1, 1)], ['cinematic', near, lit(0, .3, { uTrace: 2 })], ['opening', above, () => { lit(0, 0, { uTrace: 0 })(); u.uHo.value.set([3, 4, .8, .6, 6, 3, 0, 0]); }],
   ] };
 }

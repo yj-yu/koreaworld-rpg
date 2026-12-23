@@ -426,7 +426,7 @@ Everything else under `public/models/` (including `public/models/heroes/` and `p
 | Group | Files | Placement data | Notes |
 |---|---|---|---|
 | Landmarks and palaces | `public/models/heroes/*.glb` | OSM and Overture footprints (ODbL) | Shapes and heights of landmark buildings, palace halls and city walls are simplified and partly estimated from public photos and maps |
-| Bukchon hanok | `public/models/heroes/palace-hanok-bukchon-*.glb` | Existing Seoul footprints (V-World, Overture), `scripts/blender/gen_palaces.py` | Four sectors, 830 single-storey footprints up to 5.5 m. Village boundary, house types and roof forms are estimated. 북촌 4개 구역의 단층 건물 830동으로, 경계와 한옥 여부, 지붕 형태는 추정값입니다. |
+| Bukchon hanok | `public/models/heroes/palace-hanok-bukchon-*.glb`, `public/models/heroes/tex/bukchon-atlas.jpg` | Existing Seoul footprints (V-World, Overture), `scripts/bukchon/build.mjs` | One model per area (Gahoe, Gye and Wonseo, Samcheong, Jae and Anguk) from `data/palaces/bukchon/*.json`. Which buildings are hanok, their wings, walls and gates are estimated from outline, height, lanes and ground. 구역마다 모델 하나이며, 한옥 여부와 채 나눔, 담, 대문은 외곽선, 높이, 길, 지형으로 추정한 값입니다. |
 | Building archetypes | `public/models/arch/*.glb` | V-World building footprints, Overture | Generic Seoul building types, not specific buildings |
 | Street props, transit, parks | `public/models/seoul-*.glb`, `park-*`, `market-*`, `trail-*`, `stream-*`, `hanriver-*` | OSM, Overture, Seoul Open Data | Generic designs. Dimensions are typical values, marked estimated where not measured |
 | Launch pad and two stage rocket | `public/space/space.js` (built in code) | | Generic original design; pad position near Naro Space Center is approximate and placed on the nearest clear flat ground |

@@ -34,7 +34,7 @@ if(rdWater>.001){
   // Keep the screen reflection and the fallback probe on the same mask.
   if(uTrace>1.5){
     float film=stRoad*(1.-coat)*S(.045,.48,rdFresnel);
-    rdWater=mix(rdWater,max(rdWater,uWet*(.52+.36*rdPud)*(1.-rdSn)),film*(1.-S(.08,.38,rdFw)));
+    rdWater=mix(rdWater,max(rdWater,wetHere*(.52+.36*rdPud)*(1.-rdSn)),film*(1.-S(.08,.38,rdFw)));
   }
   float reflected=min(1.,rdWater*rdFresnel*reflectance);
   reflectedLight.directDiffuse*=1.-reflected;

@@ -116,7 +116,7 @@ vec2 turfSlope=vec2(0.);
 `;
 terrain[1] = terrain[1].slice(0, start) + layer + terrain[1].slice(end);
 terrain[2] = terrain[2].split(marker)[0].trimEnd() + '\n' + marker + `
-roughnessFactor+=groundRough*(1.-trSn)*(1.-gM)*(1.-tRk)*(1.-wM)*(1.-uWet);
+roughnessFactor+=groundRough*(1.-trSn)*(1.-gM)*(1.-tRk)*(1.-wM)*(1.-wetHere);
 `;
 const normal = 'pW=max(pW,f*.82);';
 assert.ok(terrain[3].includes(normal));

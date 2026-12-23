@@ -10,11 +10,17 @@ const towers=[
   {id:'sowol-gateway',name:'게이트웨이타워',english:'Gateway Tower',
     gu:'용산구',labelOrigin:[-389.8,1444.3],
     wing:'G',sign:'게이트웨이',index:312,x:-387,z:1444,deg:0,r:48,flags:40,kind:3,previous:98.60000000000001,
+    // These three shop walls are across the wide pavement. The other
+    // returns already face the road and need only their measured mounts.
+    shopEdges:[6,10,17],
     signMountCm:{4:[21,11],5:[25,11],6:[25,17],10:[24,21],17:[0,20],29:[0,17],33:[0,17]},
     floors:24,h:99,base:9.17,roof:92.43,entry:[-19.29,-7.3,0.798,-0.602],landing:[-3.42,-2.7],
     key:'29d610e6c7ec5ef9b058f8fcd2bf40705e9f89cead8ed963ae19a87551ccf92b'},
   {id:'sowol-station',name:'LG서울역빌딩',english:'LG Seoul Station Building',
     wing:'L',sign:'서울역빌딩',index:128,x:-286,z:1398,deg:-1.55,r:47,flags:40,kind:3,previous:97.30000000000001,
+    // Keep the downhill tenants. Six other edges reach the same road
+    // across the setback but have no measured shopfront.
+    shopEdges:[9,10,11,26,28],
     signMountCm:{9:[20,20],10:[24,20],11:[24,20],26:[0,20],28:[0,20]},
     floors:23,h:97,base:11.87,roof:89.47,entry:[-5.1,9.97,-1,-0.232],landing:[-6,-5],
     key:'32553339ad27c13fbc28c249205d0d9e33e8d4ec11349adf7894efd38537f47d'},

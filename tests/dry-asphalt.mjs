@@ -10,7 +10,7 @@ assert.equal(dryAsphalt(shaders), false, 'run node scripts/patches/dry-asphalt.m
 assert.ok(JSON.stringify(shaders.road).includes(JSON.stringify(HOOK + DRY).slice(1, -1)), 'last word on roughness');
 
 const mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), max = Math.max;
-const DRYF = new Function('mix', 'clamp', 'max', 'roughnessFactor', 'stRoad', 'coat', 'uWet', 'uSnow',
+const DRYF = new Function('mix', 'clamp', 'max', 'roughnessFactor', 'stRoad', 'coat', 'wetHere', 'uSnow',
   'return ' + DRY.match(/roughnessFactor=(.*);/)[1]);
 const rough = (...v) => DRYF(mix, clamp, max, ...v);
 assert.ok(rough(.56, 1, 0, 0, 0) > .95, 'polished lanes are still matte when dry');

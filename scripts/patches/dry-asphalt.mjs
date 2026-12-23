@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const HOOK = 'roughnessFactor=mix(mix(roughnessFactor,.44,rdSl),.88,rdSn);';
-export const DRY = '\n/* dry asphalt */\nroughnessFactor=mix(roughnessFactor,.9+.1*roughnessFactor,clamp(stRoad,0.,1.)*(1.-coat)*(1.-max(uWet,uSnow)));';
+export const DRY = '\n/* dry asphalt */\nroughnessFactor=mix(roughnessFactor,.9+.1*roughnessFactor,clamp(stRoad,0.,1.)*(1.-coat)*(1.-max(wetHere,uSnow)));';
 export function dryAsphalt(shaders) {
   const part = shaders.road.find(p => Array.isArray(p) && p[1]?.includes(HOOK));
   if (!part) throw new Error('road roughness hook not found');

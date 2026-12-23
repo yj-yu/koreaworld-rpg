@@ -1,0 +1,19 @@
+{
+  "id": "pangyo-it-center",
+  "kind": "landmark",
+  "name": "Pangyo IT Center (maum.ai) (판교IT센터)",
+  "files": [
+    "models/heroes/pangyo-it-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0929513,
+    37.4117817
+  ],
+  "notes": "Original procedural exterior by scripts/gen-pangyo-it-center.mjs. Published address, storeys and floor area. Position from the bend of the mapped road (OpenStreetMap contributors, ODbL) and Copernicus Sentinel-2 images. Published renderings were viewed for the shape only. Outline, heights, rear walls, plant and lights are estimated."
+}

@@ -642,7 +642,7 @@ let doorIM = null;
 // doorway from the floor line (0.45 m; the side skirt ends 0.30 to 0.34 m up) to 2.3 m, 1.2 cm thick, its centre 0.8 cm outside the flank of
 // the shuttle model both share (|x| 1.25 m bus, 1.24 m coach; gpu-a 1211-f: a 6 cm thick board 3 cm out, down to 0.35 m, read as a plank)
 const DOOR_H = 1.85, DOOR_Y = 0.45, DOOR_W = 1.1, DOOR_OPEN = 0.7, DOOR_T = 0.012, FLANK_BUS = 1.25, FLANK_COACH = 1.24;
-export function busDoors(T, scene, agents, now = Infinity) {
+export function busDoors(T, scene, agents, now = Infinity, inside = null) { // inside: the bus the player is in, drawn by ./bus-cabin.js
   if (!agents) { if (doorIM) doorIM.count = 0; return; }
   if (!doorIM) {
     doorIM = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ color: 0x16191d }), 64);
@@ -652,7 +652,7 @@ export function busDoors(T, scene, agents, now = Infinity) {
   let n = 0;
   for (const a of agents) {
     const m = a.motion;
-    if (!(a.isBus || a.hw) || !a.active || !(m[2] > 0) || !a._dw || n + 2 > 64) continue;
+    if (!(a.isBus || a.hw) || a === inside || !a.active || !(m[2] > 0) || !a._dw || n + 2 > 64) continue;
     // A passenger can flag a bus as the doors are closing. The driver
     // keeps them open without restarting the scheduled boarding clock.
     const left = a.waitUntil > now ? Mmax(m[2], a.waitUntil - now) : m[2];

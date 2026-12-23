@@ -1,37 +1,53 @@
 // Paint in the same pass as the pavement beams. The two lenses of each
 // active vehicle share its full banked transform, even across a detail swap.
+import { farLamps } from './far-lamps.js';
+
 const vertex = `
   attribute vec4 aHead, aTail;
-  uniform float uHeight;
+  uniform float uHeight, uTime;
+  uniform vec2 uHaze;
+  uniform vec3 uFar;
   varying vec2 v;
   varying vec4 tint;
+  varying float cover;
   void main(){
-    tint=vec4(0.);
+    tint=vec4(0.);cover=0.;
     if(aHead.w==0.){
       v=position.xz;
       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       return;
     }
-    vec3 eye=cameraPosition-instanceMatrix[3].xyz;
+    // A light of the far traffic (far-lamps.js) runs from one point to another: the first two columns.
+    bool stream=aHead.w<0.;
+    vec3 from=instanceMatrix[0].xyz,way=instanceMatrix[1].xyz-from;
+    vec3 at=stream?from+way*fract(uTime/aHead.x+aHead.y):instanceMatrix[3].xyz;
+    vec3 ahead=stream?way/max(.1,length(way)):instanceMatrix[2].xyz;
+    vec3 eye=cameraPosition-at;
     float d=length(eye);
-    float facing=dot(eye,instanceMatrix[2].xyz)/max(.1,d);
-    if(abs(facing)<.28||d<7.||d>=280.){
+    // Far off and from the air a lamp shows by its glow, seen from any side but straight across. Near by it is a lens in the body.
+    float far=stream?1.:max(smoothstep(110.,240.,d),smoothstep(.22,.45,eye.y/max(.1,d))*smoothstep(25.,70.,d));
+    float facing=mix(dot(eye,ahead)/max(.1,d),dot(eye.xz,ahead.xz)/max(.1,length(eye.xz)),far);
+    float side=mix(.28,.06,far);
+    // It starts where the simulated cars end. From high up, where a car body is a speck, it fills in between them as well.
+    float ring=stream?length(at.xz-uFar.xy):0.,inner=mix(390.,-130.,smoothstep(70.,170.,eye.y));
+    if(abs(facing)<side||d<7.||d>=2600.||stream&&(ring<inner||ring>1500.||d<150.)){
       v=vec2(0.);
       gl_Position=vec4(2.,0.,0.,1.);
       return;
     }
     bool head=facing>0.;
-    vec3 pos=head?aHead.xyz:aTail.xyz;
-    float bits=aHead.w-1.;
+    vec3 pos=stream?vec3(0.):head?aHead.xyz:aTail.xyz;
+    float bits=stream?0.:aHead.w-1.;
     bool amber=mod(floor(bits/(pos.x>0.?1.:2.)),2.)>0.;
     bool stop=mod(floor(bits*.25),2.)>0.;
-    vec4 mv=modelViewMatrix*instanceMatrix*vec4(pos,1.);
+    vec4 mv=modelViewMatrix*(stream?vec4(at,1.):instanceMatrix*vec4(pos,1.));
     // Put the light just in front of the cover glass. A wall, a nearer
     // vehicle or the far side of this same car still occludes it.
-    mv.xyz-=normalize(mv.xyz)*.075;
+    // From afar it comes further forward, past the bonnet that hides the lens from above.
+    mv.xyz-=normalize(mv.xyz)*(.075+far*(.9+.012*d));
     float ppm=.5*uHeight*projectionMatrix[1][1]/max(1.,-mv.z);
-    float spread=clamp(.74+.068*ppm,.85,1.94);
-    float halfBar=min(4.,ppm*(head?.046:.124))*aTail.w;
+    float spread=max(clamp(.74+.068*ppm,.85,1.94),far*min(1.15,uHeight/900.));
+    float halfBar=min(4.,ppm*(stream?.6:(head?.046:.124)*aTail.w));
     vec2 q=vec2(position.x/3.,1.-2.*position.z);
     vec2 offset=q*(vec2(5.5,3.9)*spread+vec2(halfBar,0.));
     v=offset/spread;
@@ -39,9 +55,12 @@ const vertex = `
     vec3 colour=amber?vec3(1.,.29,.015):head?vec3(1.,.98,.91):vec3(1.,.046,.014);
     float energy=head?1.13:stop?1.04:.61;
     if(amber)energy=.92;
-    float gain=smoothstep(7.,22.,d)*(1.-smoothstep(155.,280.,d));
-    gain*=smoothstep(.28,.83,abs(facing))*aTail.w;
+    energy=mix(energy,max(energy,1.05),far); // the brightest thing on a lit road
+    float gain=smoothstep(7.,22.,d)*mix(1.,.8,smoothstep(300.,1500.,d))*(1.-smoothstep(uHaze.x,uHaze.y,d));
+    gain*=smoothstep(side,mix(.83,.4,far),abs(facing));
+    gain*=stream?smoothstep(inner,inner+130.,ring)*smoothstep(150.,240.,d)*(1.-smoothstep(1300.,1500.,ring)):aTail.w;
     tint.rgb=colour*energy*gain;
+    cover=far*min(1.,gain);
     gl_Position=projectionMatrix*mv;
     gl_Position.xy+=2.*offset*gl_Position.w/uHeight*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);
   }`;
@@ -50,6 +69,7 @@ const fragment = `
   uniform float uNight;
   varying vec2 v;
   varying vec4 tint;
+  varying float cover;
   void main(){
     if(tint.w>0.){
       // A slim emitter under a soft veil. The dim, tapered horizontal tail
@@ -59,7 +79,8 @@ const fragment = `
       float streak=exp2(-.20*p.x*p.x-7.*p.y*p.y);
       float core=exp2(-1.62*r2);
       float veil=exp2(-.375*r2);
-      gl_FragColor=vec4(tint.rgb,uNight*(.88*core+.19*veil+.18*streak));
+      // Light is added to what lies behind. A far lamp also covers it, or a red one drowns in the glow of a lit road.
+      gl_FragColor=vec4(tint.rgb*(.88*core+.19*veil+.18*streak),.9*core*cover)*uNight;
       return;
     }
     float t=v.y,x=v.x+.28*t;
@@ -69,19 +90,14 @@ const fragment = `
     float spill=1.-smoothstep(.68,1.2+1.75*t,abs(x));
     float cutoff=mix(.82,1.,1.-smoothstep(-.5,.5,x));
     float fade=smoothstep(.0,.23,t)*(1.-smoothstep(.35,cutoff,t));
-    gl_FragColor=vec4(.97,.98,1.,uNight*fade*(.24*beam+.08*spill));
+    gl_FragColor=vec4(vec3(.97,.98,1.)*uNight*fade*(.24*beam+.08*spill),0.);
   }`;
 
-function stream(a, n) {
-  a.clearUpdateRanges();
-  a.addUpdateRange(0, n * a.itemSize);
-  a.needsUpdate = true;
-}
-
-export function headlamps(T, root, low, uNight, lenses, Attribute) {
+export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
   const cap = low ? 4 : 12, range2 = low ? 900 : 2500;
   const near = new Array(cap), dist = new Float32Array(cap);
-  const count = cap + (lenses ? Object.values(lenses).reduce((n, l) => n + 2*l[3], 0) : 0);
+  const farCap = lenses && road ? low ? 500 : 1800 : 0; let far0 = 0, sent = true; // the far lights lie before all others
+  const count = farCap + cap + (lenses ? Object.values(lenses).reduce((n, l) => n + 2*l[3], 0) : 0);
   const geo = new T.PlaneGeometry(6, 1).rotateX(-Math.PI / 2).translate(0, 0, .5);
   const pair = name => {
     if (!lenses) return;
@@ -89,24 +105,31 @@ export function headlamps(T, root, low, uNight, lenses, Attribute) {
     geo.setAttribute(name, a);
     return a;
   };
-  const head = pair('aHead'), tail = pair('aTail'), uHeight = { value: 1 };
+  const head = pair('aHead'), tail = pair('aTail'), uHeight = { value: 1 }, uTime = { value: 0 }, uHaze = { value: new T.Vector2(950, 11500) }, uFar = { value: new T.Vector3() };
   const mat = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uNight, uHeight },
+    transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { uNight, uHeight, uTime, uHaze, uFar },
     vertexShader: vertex, fragmentShader: fragment,
   });
   const mesh = new T.InstancedMesh(geo, mat, count), pose = new T.Object3D();
   const size = new T.Vector2();
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.frustumCulled = mesh.visible = false;
-  mesh.onBeforeRender = r => { uHeight.value = r.getRenderTarget()?.height || r.getDrawingBufferSize(size).y; };
+  mesh.onBeforeRender = (r, scene) => {
+    uHeight.value = r.getRenderTarget()?.height || r.getDrawingBufferSize(size).y; sent = true;
+    const f = scene?.fog; if (f) uHaze.value.set(Math.max(0, f.near), f.far); // a near below 0 is fog that starts at the eye (weather.js)
+  };
+  const far = farCap && farLamps(road, farCap, (n, M, H) => { far0 = n; mesh.instanceMatrix.array.set(M.subarray(0, n * 16)); head.array.set(H.subarray(0, n * 4)); sent = false; });
+  // Only what changes is sent every frame. The far lights go once, and again until a picture was drawn with them.
+  const send = (a, n) => { const s = sent ? far0 : 0; a.clearUpdateRanges(); a.addUpdateRange(s * a.itemSize, (n - s) * a.itemSize); a.needsUpdate = true; };
   root.add(mesh);
   return {
     paint: paintLight(uNight),
-    update(agents, x, z) {
+    update(agents, x, z, dt = 0, share = 0) {
       mesh.visible = false;
       if (uNight.value < .05) return;
       const own = globalThis.__game?.streetlights?.own;
-      let n = 0, lights = 0;
+      if (far) { uTime.value += dt; uFar.value.set(x, z, 0); far.step(x, z, share); }
+      let n = 0, lights = far0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;
         if (!a.active || a.condition === 0) continue; // burnt out
@@ -119,7 +142,7 @@ export function headlamps(T, root, low, uNight, lenses, Attribute) {
           if (j >= im.count || l && j >= l[3]) continue;
           const M = im.instanceMatrix.array, at = j*16;
           if (M[at]*M[at] + M[at+2]*M[at+2] < 1e-6) continue;
-          if (l && d < 330*330 && lights+2 <= count-cap) {
+          if (l && d < 1200*1200 && lights+2 <= count-cap) {
             pose.matrix.fromArray(M, at);
             const sig = Math.floor(im.sigA[j]) + 1;
             for (let side = -1; side <= 1; side += 2) {
@@ -155,9 +178,9 @@ export function headlamps(T, root, low, uNight, lenses, Attribute) {
         mesh.setMatrixAt(lights + i, pose.matrix);
       }
       if (!mesh.count) return;
-      stream(mesh.instanceMatrix, mesh.count);
-      if (head) stream(head, mesh.count);
-      if (lights) stream(tail, lights);
+      send(mesh.instanceMatrix, mesh.count);
+      if (head) send(head, mesh.count);
+      if (lights > far0) send(tail, lights);
       mesh.visible = true;
     },
     dispose() { root.remove(mesh); mesh.dispose(); geo.dispose(); mat.dispose(); }

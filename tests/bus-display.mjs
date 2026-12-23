@@ -113,8 +113,11 @@ try {
   const stageBuses = (blue0, blue4, green2) => {
     for (const a of low.agents) if (a.isBus) a.active = true;
     for (const im of [blue, green]) im.instanceMatrix.array.fill(0);
-    place(blue, 0, blue0); place(blue, 1, 18); place(blue, 4, blue4);
-    place(green, 2, green2); place(green, 5, -60);
+    place(blue, 0, blue0); place(blue, 4, blue4);
+    if (green2 != null) {
+      place(blue, 1, 18);
+      place(green, 2, green2); place(green, 5, -60);
+    }
   };
   stageBuses(-38, -30, -19);
   render();
@@ -129,20 +132,26 @@ try {
   render();
   assert.deepEqual(rows(high), [0]);
   st.mode = 'fly'; st.flyVel = new THREE.Vector3(0, 0, 50);
-  const flyAt = y => {
+  const flyAt = (y, green2) => {
     st.pos.y = y;
     low.update(.016, st.pos, null);
     // Traffic keeps moving in flight. Restore the same scene relative to
     // the detached camera so only the altitude can change the bus detail.
-    stageBuses(-12, -55, -56);
+    stageBuses(-12, -55, green2);
     render();
   };
-  flyAt(61);
-  assert.equal(high.count, 0);
-  assert.deepEqual(rows(blue.rIM), [0, 4]);
-  flyAt(0);
-  assert.deepEqual(rows(high), [0]);
-  assert.deepEqual(rows(blue.rIM), [4]);
+  // Repeat the two blue buses with a second livery sharing the detailed mesh.
+  for (const green2 of [null, -56]) {
+    const greenRows = green2 == null ? [] : [2, 5];
+    flyAt(61, green2);
+    assert.equal(high.count, 0);
+    assert.deepEqual(rows(blue.rIM), [0, 4]);
+    assert.deepEqual(rows(green.rIM), greenRows);
+    flyAt(0, green2);
+    assert.deepEqual(rows(high), [0]);
+    assert.deepEqual(rows(blue.rIM), [4]);
+    assert.deepEqual(rows(green.rIM), greenRows);
+  }
   let freed = 0;
   high.geometry.addEventListener('dispose', () => freed++);
   low.dispose();

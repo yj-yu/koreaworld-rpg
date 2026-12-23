@@ -30,12 +30,20 @@ const iso = t => new Date(t).toISOString().slice(0, 13) + ':00';
 const H0 = Math.floor(Date.now() / 36e5) * 36e5;
 HR.v = { time: [iso(H0 - 3 * 36e5), iso(H0 - 2 * 36e5), iso(H0 - 36e5), iso(H0), iso(H0 + 36e5)], rain: [0, 1.4, 0, 0, 3] };
 NOW.v = { ...NOW.v, temperature_2m: 8, snow_depth: 0 }; await W.syncLiveWeather(globalThis.fetch, P); for (let i = 0; i < 40; i++) W.update(0.5, P, 'noon');
-assert.match(URLS.find(u => /v1\/forecast/.test(u)), /hourly=rain&past_hours=3&forecast_hours=1/);
+assert.match(URLS.find(u => /v1\/forecast/.test(u)), /hourly=rain,snowfall&past_hours=3&forecast_hours=1/);
 const dh = (Date.now() - (H0 - 2 * 36e5)) / 36e5;
 assert.ok(Math.abs(W.wetCover - .8 * (1 - dh / 3)) < 0.01, `wetCover ${W.wetCover} after ${dh} h`);
 assert.equal(W.wet, 0, '교통, 하늘의 비는 없음'); assert.ok(Math.abs(pw.at(-1) - W.wetCover) < 1e-9, '땅은 젖음');
 HR.v = { time: HR.v.time, rain: [0, 0, 0, 0, 0] }; await W.syncLiveWeather(globalThis.fetch, P); W.update(0.5, P, 'noon');
 assert.equal(W.wetCover, 0, '지난 3시간 비 없음');
+// 묵은 눈: 지난 3시간 눈이 없었으면 차도는 치워진 것으로(1), 2시간 전까지 왔으면 덜, 내리는 중이면 갓 내린 눈(0)
+HR.v = { ...HR.v, snowfall: [0, 0, 0, 0, 0] }; NOW.v = { ...NOW.v, temperature_2m: -4, snow_depth: .05 }; await W.syncLiveWeather(globalThis.fetch, P); W.update(.5, P, 'noon');
+assert.equal(W.snowCover, 1); assert.equal(W.snowAge, 1, '묵은 눈');
+HR.v = { ...HR.v, snowfall: [0, 1, 0, 0, 0] }; await W.syncLiveWeather(globalThis.fetch, P); W.update(.5, P, 'noon'); assert.ok(W.snowAge > .3 && W.snowAge < .6, `snowAge ${W.snowAge}`);
+W.setWeather('snow', true, true); W.update(.5, P, 'noon'); assert.equal(W.snowAge, 0, '갓 내린 눈');
+// 고른 눈이 그치면 천천히 묵는다
+W.setWeather('clear', true); NOW.v = { ...NOW.v, snow_depth: 0 }; W.liveData.snowDepthM = 0; W.update(9, P, 'noon'); assert.ok(W.snowAge > 0 && W.snowAge < .5 || W.lying === 0, `snowAge ${W.snowAge}`);
+HR.v = { ...HR.v, snowfall: [0, 0, 0, 0, 0] };
 // 안개(실황 코드 45): foggy, 차 전조등(traffic todN)이 낮에도 켜짐. 미세먼지 haze는 안개 아님
 NOW.v = { ...NOW.v, weather_code: 45 }; await W.syncLiveWeather(globalThis.fetch, P);
 assert.equal(W.mode, 'haze'); assert.equal(W.foggy, true, '안개');

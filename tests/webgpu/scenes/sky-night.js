@@ -105,7 +105,11 @@ async function flightLights(T, gl) {
 async function cityLights(T, gl, renderer) {
   const { createStreetGlow, patchGlow } = await import('/public/app-ext/street-glow.js'), scene = backdrop(T, new T.Scene()), add = (...a) => { const m = new T.Mesh(...a); scene.add(m); return m; };
   let THREE = T;
-  if (gl) patchGlow(T.ShaderChunk);
+  if (gl) {
+    patchGlow(T.ShaderChunk);
+    // The scene has no shadow maps, but the port follows the look with shadows on: keep the gloss that phones leave out.
+    T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace('!defined(USE_SHADOWMAP)', '0');
+  }
   else {
     (await import('/src/webgpu/light/city-lights.js')).useCityLights();
     THREE = { ...T, Points: (await import('/src/webgpu/ports/sky-points.js')).Points, WebGLRenderTarget: T.RenderTarget, ShaderMaterial: (await import('/src/webgpu/glsl-material.js')).GlslMaterial };

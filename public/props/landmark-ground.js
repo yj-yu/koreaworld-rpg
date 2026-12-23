@@ -16,6 +16,31 @@ export const SINK = 0.4;
 // 거리 소품 맞춤(prepareProps): 조각 묶는 틈 PGAP m, 소품 바닥은 지형 최저 − PSINK m, 상자 충돌은 소품에서 PBOX m 안이면 같이 옮김
 export const PGAP = 0.15, PSINK = 0.05, PBOX = 1.5;
 export const FIT_ID = /^palace-(?:kr-hanok-|hanok-bukchon-)/;
+// Fine parts of a village (userData.strips, scripts/bukchon) follow the standard part in the index, sorted in strips. Those within
+// 60 m of the camera are copied right behind the standard part, so house and fine parts are one draw and the rest never goes to the card.
+// dx, dz: model centre minus camera, metres.
+export function nearStrips(o, dx, dz) {
+  const G = o.geometry, u = o.userData, { z, p0, w, at, q0, q1, most } = u.strips, S = at[0], p = z ? -dz : -dx, q = z ? -dx : -dz;
+  const off = k => q < q0[k] - 60 || q > q1[k] + 60;
+  let a = Math.max(0, Math.floor((p - 60 - p0) / w)), b = Math.min(q0.length - 1, Math.floor((p + 60 - p0) / w));
+  while (a <= b && off(a)) a++;
+  while (b >= a && off(b)) b--;
+  if (!u.all) {
+    const old = G.index;
+    G.dispose(); u.all = old.array;
+    G.setIndex(new old.constructor(u.all.slice(0, S + most), 1));
+    // Rafters and hip ridges sit under or on a roof that casts the shadow already
+    o.onBeforeShadow = () => G.setDrawRange(0, S);
+    o.onBeforeRender = () => G.setDrawRange(0, u.n);
+  }
+  const n = a > b ? 0 : at[b + 1] - at[a], ix = G.index;
+  if (n && (u.a !== a || u.b !== b)) {
+    u.a = a; u.b = b;
+    ix.array.set(u.all.subarray(at[a], at[a] + n), S);
+    ix.addUpdateRange(S, n); ix.needsUpdate = true;
+  }
+  G.setDrawRange(0, u.n = S + n);
+}
 export function make(THREE) {
   const { min: Mmin, hypot: Mhypot, cos: Mcos, sin: Msin, round: Mround } = Math;
   const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
@@ -86,7 +111,8 @@ export function make(THREE) {
       const cen = coll.map(c => [c.pts.reduce((a, q) => a + q[0], 0) / c.pts.length, c.pts.reduce((a, q) => a + q[1], 0) / c.pts.length]);
       return { coll, base, parts, delta: new Float64Array(nb), sig: NaN, conform: conformTilt, cen, D: fitPlane(cen.map(([x, z], b) => [x, z, base[b]])) };
     }
-    return { coll, base, parts, delta: new Float64Array(nb), sig: NaN, conform };
+    const fine = meshes.filter(o => o.userData?.strips);
+    return { coll, base, parts, delta: new Float64Array(nb), sig: NaN, conform, strips: fine.length ? (dx, dz) => fine.forEach(o => nearStrips(o, dx, dz)) : null };
   }
   // [gpu-a shots-1213-z 1] 거리 소품 히어로(meta fitProps: 전주 한옥마을 jeonju-hanok-street, 화분,등,의자 395개가 ±400 m에 흩어진 GLB)
   //   이 GLB도 소품마다 만든 쪽 지형 높이에 올라가 있는데 모델 전체를 가운데 한 높이에 둬서 소품 바닥이 지형 위 −6 ~ +22 m(화분 35.817676,127.150383은 10 m 위)

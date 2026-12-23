@@ -113,6 +113,9 @@ export function createLazy(A) {
         if (r && !R.city) import(/* @vite-ignore */ new URL('journey/bus-ride-ui.js', document.baseURI).href)
           .then(m => m.ridePanel(window.__game, toast).start())
           .catch(e => console.warn('[bus] ride panel', e.message));
+        if (r) import(/* @vite-ignore */ new URL('traffic-ext/bus-cabin.js', document.baseURI).href)
+          .then(m => m.start(window.__game, toast))
+          .catch(e => console.warn('[bus] cabin', e.message));
       } }));
       // The rest one at a time too. R.traffic is set last: main.js starts to update everything here from that frame on.
       await work.turn(); const lamps = createStreetlights({ ...base, zones, getPoles: () => window.__game.streetPoles?.items });

@@ -1841,7 +1841,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // 클립의 제 속도(디딘 발이 뒤로 밀리는 속도, 키 1.74/1.61 m 기준으로 잰 값): 남 걷기 1.34, 달리기 3.02, 여 걷기 .97, 달리기 2.23 m/s.
   // 재생 속도 = 실제 속도 / 제 속도라야 발이 미끄러지지 않는다. 너무 빠르거나 느리면 보폭을 바꾸는 게 맞으므로 범위를 둔다
   // 실사풍 인물(public/people)을 쓸지는 people/switch.js 한 줄이 정한다. 플레이어의 움직임 판단은 그대로 두고 몸만 바꾼다
-  let player = null, playerP = null, wornP = null, fitP = null, fit = null;
+  let player = null, playerP = null, wornP = null, fitP = null, fit = null, pClip = null;
   const wearReal = p => { playerP ||= import('../people/player.js').then(m => m.createPlayer(skins.casual, localSkin)); return playerP.then(x => { if (!newPeople()) return x.dispose(); player = x; return x.wear(p); }).catch(e => giveUp('player', e)); };
   const keepPeople = onGiveUp(() => { player?.dispose(); player = playerP = null; if (act) act.w.visible = true; });
   // 실사풍 몸 하나. 못 만들면 null이고, 나중에 문제가 생기면 같은 손잡이 안에서 지금 몸으로 바뀐다
@@ -1962,13 +1962,15 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (waveT > 0) waveT = Mx(0, waveT - sdt);
     const ms = motion.step(sdt, state, fleet, spd, waveT > 0 || state.mode === 'fly' || state.lifeChat);
     if (player?.body && wOpen) { fitP ||= fitting(); if (fit) { act.w.visible = false; fit.update(player.body, sdt, camera.position, waveT > 0); return; } }
-    if (player?.body) try { act.w.visible = false; player.update(sdt, motion.mo, state, { speed: spd, gait: motion.mo.running ? 2 : motion.mo.moving ? 1 : 0, wave: waveT > 0, air: ms.fly }); return; } catch (e) { giveUp('player', e); }
     if (waveT > 0) cl = AVC[28];
     else if (motion.mo.hitT > 0) cl = 'hit';
     else if (state.mode === 'fly' || ms.fly) { cl = AVC[27]; rt = .72; }
     else if (ms.hold) cl = AVC[25];
     else if (motion.mo.running) { cl = AVC[27]; rt = clipRate(act, spd, 1); }
     else if (motion.mo.moving) { cl = AVC[26]; rt = clipRate(act, spd, 0); }
+    // The realistic player draws its own gait; clip still names the one it shows (window.__game.avatar.clip)
+    pClip = cl;
+    if (player?.body) try { act.w.visible = false; player.update(sdt, motion.mo, state, { speed: spd, gait: motion.mo.running ? 2 : motion.mo.moving ? 1 : 0, wave: waveT > 0, air: ms.fly }); return; } catch (e) { giveUp('player', e); }
     // 덧입힌 회전이 쌓이지 않게: 클립이 안 쓰는 뼈는 지난 프레임의 깨끗한 값으로 되돌린 뒤 믹서를 돌린다
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
@@ -2055,7 +2057,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     get profile() { return prof ? structuredClone(prof) : null; },
     get presets() { return [...presets.values()].map(p => ({ id: p.id, body: p.body, label: lbl(p) })); },
     get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: lbl(p) }; }); },
-    get clip() { return act?.cl || null; },
+    get clip() { return player?.body ? pClip : act?.cl || null; },
     setShadowCast(v) { shCast = !!v; player?.shadow(shCast); for (const x of act?.pc || []) x.m.castShadow = shCast; },
     ensureReady, apply, makeDouble, drawIdPhoto, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, tok, onlineToken, untok, update, get realistic() { return newPeople(); }, gesture: name => player?.body?.acts.start(name), set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), critiqueFace: () => act?.fm?.userData.face?.gap() ?? null, blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: height => motion.sit(height),
     dispose() {

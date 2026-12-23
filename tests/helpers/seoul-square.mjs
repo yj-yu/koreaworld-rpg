@@ -7,7 +7,7 @@ import { Raycaster, Vector3 } from 'three';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../../src/chunk-format.js';
 import { loadWorkerData } from '../../src/worker-init-data.js';
 import { ChunkCollider, decodeSurfaceTile, pickY, pointInPoly, sampleTri } from '../../src/streamer.js';
-import { planChunkSigns } from '../../src/signs.js';
+import { planChunkSigns, setSignBrands } from '../../src/signs.js';
 import { landmarkMeshes } from './landmark-meshes.mjs';
 
 const read = file => readFileSync(new URL('../../public/' + file, import.meta.url));
@@ -55,6 +55,15 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
   assert.ok(owner && !other && owner.pts.length === 74 && !owner.pil);
   assert.equal(collider.roofAt(center.x, center.z, Infinity), owner.top);
   assert.ok(!owner.sg.includes(0), 'the stock storefronts must remain on their own returns');
+
+  // The shop mesh also drives independent 3D props. Hiding just the
+  // metal bands would leave a second row of doors and shutters.
+  const walls = built.shop.pos;
+  const starts = (p, i) => Math.hypot(walls[i]-p.x, walls[i+2]-p.z) < .01;
+  for (let i = 0; i < walls.length; i += 12)
+    assert.ok(!starts(ring[0], i) || !starts(ring[1], i+3), 'stock doors over the west arcade');
+  for (const side of [5, 6, 34])
+    assert.ok(owner.sg.includes(side), 'keep shop trim on the returns');
 
   // Decode the marked GLB in world space. Classify each complete triangle,
   // including its furthest relief. No side or main wall gets a lower limit.
@@ -137,7 +146,9 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
   // Test the entire projected plate, including bar rails at d=.03 and both
   // sides of a vertical blade, whose inboard edge is at d=.12 (src/signs.js).
   const shops = JSON.parse(read('chunks/s_-1_2.json'));
-  for (const maxSigns of [400, 1200]) {
+  const brands = JSON.parse(read('data/sign-brands.json')).brands;
+  for (const style of [{}, brands]) for (const maxSigns of [400, 1200]) {
+    setSignBrands(style);
     let boxes = 0, blades = 0, side = 0;
     const labels = planChunkSigns(shops, { blds: built.coll, shop: built.shop, pip: pointInPoly,
       signFaces, heightAt: ground, maxSigns });
@@ -158,6 +169,10 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
       }
     }
     assert.deepEqual([boxes, blades, side], [8, 5, 2]);
+    const tenants = labels.filter(([f,,,,,,floor]) => f[11] === owner && floor < 5);
+    assert.deepEqual(tenants.map(row => row[8]).sort(),
+      ['고레카레', '공차', '동화고옥', '본우리반상', '봉추찜닭', '블러섬랜드', '서울로인', '투뿔등심', '하코야', '해초섬'].sort());
   }
+  setSignBrands({});
   return bottoms;
 }

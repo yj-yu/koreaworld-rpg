@@ -22,6 +22,7 @@ import './lib/node-shim.mjs'; // bake 스크립트가 동적 import하는 src/ �
 
 import { PLACED, PARTNER, ALOFT } from './lib/small-fittings.mjs';
 import { fitStationFixtures } from './lib/station-fixtures.mjs';
+import BUKCHON from '../src/bukchon-mask.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2), ai = argv.indexOf('--dir');
@@ -139,8 +140,30 @@ const offRoad = dir => {
     return true;
   };
 };
+// Wall props (gates, entrances, awnings) of buildings that a Bukchon hanok model replaces: the models bring their own gates and doors
+//   (scripts/bukchon), so rows on those old walls are dropped. After a change of houses run `node scripts/bukchon/clear-gates.mjs`.
+export const ON_WALL = new Set(['hanok-gate', 'villa-stair-entry', 'commercial-awning', 'seoul-convenience-front', 'building-glass-canopy']);
+let BK = null;
+export const onHanok = (dir, x, z) => {
+  if (!BK) {
+    BK = [];
+    for (const k in BUKCHON) {
+      const f = path.join(dir, `c_${k.replace(',', '_')}.bin`); if (!fs.existsSync(f)) continue;
+      const b = fs.readFileSync(f);
+      decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).buildings.forEach((q, i) => { if (BUKCHON[k][i] === '1') BK.push(q.pts); });
+    }
+  }
+  return BK.some(P => {
+    if (Math.abs(P[0] - x) > 80 || Math.abs(P[1] - z) > 80) return false;
+    for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+      const dx = P[i] - P[j], dz = P[i + 1] - P[j + 1], t = Math.max(0, Math.min(1, ((x - P[j]) * dx + (z - P[j + 1]) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(P[j] + dx * t - x, P[j + 1] + dz * t - z) < .4) return true;
+    }
+    return false;
+  });
+};
 function bakeSlotLocked(name, rows, slot, MAN, check, part) {
-  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500, clear = communityClear(man), onWalk = offRoad(path.dirname(MAN)), keep = r => !ROADLESS.has(FILES[r[0]]) || onWalk(r[1], r[3]);
+  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500, clear = communityClear(man), onWalk = offRoad(path.dirname(MAN)), keep = r => ON_WALL.has(FILES[r[0]]) ? !onHanok(path.dirname(MAN), r[1], r[3]) : !ROADLESS.has(FILES[r[0]]) || onWalk(r[1], r[3]);
   const DATA = path.join(path.dirname(MAN), 'bake.json'), META = path.join(path.dirname(MAN), 'bake-meta.json'), rd = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
   // 옮기기: 예전 manifest.bake(청크 키 → 행),bakeMeta가 있으면 그것이 기존 행, 쓰기 때 manifest에서 지움
   const legacy = !!man.bake, old = legacy ? Object.values(man.bake).flat() : rd(DATA) || [], names = (legacy ? man.bakeMeta : rd(META))?.names || FILES;

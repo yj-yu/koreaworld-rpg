@@ -106,7 +106,9 @@ for (const c of built) {
     assert.equal(n23[1], vac + closed(23.75)); assert.equal(n03[1], vac + closed(3));
     assert.ok(closed(23.75) >= 0.8 * sh.length && closed(23.75) < sh.length, `${c.label}: late night mostly shut, 24 h stores open (${closed(23.75)}/${sh.length})`);
     const n12 = at(layer, 12, 0.04);
-    assert.equal(n12[1], vac + openOf(12, stands), `${c.label}: noon = vacant shutters + stands`);
+    assert.equal(n12[1], vac, `${c.label}: noon = vacant shutters only`);
+    const out = n12.slice(4).reduce((a, n) => a + n, 0);
+    assert.ok(out > 0 && out <= openOf(12, stands), `${c.label}: goods outside open shops at noon (${out})`);
     Object.assign(r, { shutters: sh.length, vacant: vac, at21: n21[1] - vac, at2345: n23[1] - vac, at03: n03[1] - vac, tables21: n21[2], tables2345: n23[2] });
     layer.dispose();
   }

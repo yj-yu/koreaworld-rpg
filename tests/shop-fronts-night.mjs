@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { make } from '../public/props/shop-fronts.js';
+import { GOODS, make } from '../public/props/shop-fronts.js';
 
 const shopMat = { emissiveIntensity: 0.04 };
 let rebuild = null, mainMesh = null;
@@ -14,11 +14,11 @@ const L = {
   THREE, pip: () => false, hash: () => 0, run: g => { let r = g.next(); while (!r.done) r = g.next(); return r.value; }, warm: () => {}, isBldg: () => true,
   mergeParts: parts => { const g = new THREE.BoxGeometry(1, 1, 1); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; },
   groundIndex: function* () { return () => 0; }, facesFromShop: () => [], placeBoardsSteps: function* () { return []; }, lin: c => c.map(v => v ** 2.2),
-  createStreetProps: o => { rebuild = o.onRebuild; mainMesh = new THREE.InstancedMesh(o.geometry, new THREE.MeshLambertMaterial({ vertexColors: true }), 10); o.scene.add(mainMesh); return { mesh: mainMesh, update() {}, dispose() {} }; },
+  createStreetProps: o => { rebuild = o.onRebuild; mainMesh = new THREE.InstancedMesh(o.geometry, o.material, 10); o.scene.add(mainMesh); return { mesh: mainMesh, update() {}, dispose() {} }; },
 };
 const SF = make(L);
 const scene = new THREE.Scene(), api = SF.create({ scene, streamer: { mats: { shop: shopMat } }, coll: {}, manifest: { chunks: {} } });
-assert.equal(api.meshes.length, 4); assert.equal(scene.children.length, 4);
+assert.equal(api.meshes.length, 4 + GOODS.length); assert.equal(scene.children.length, 4 + GOODS.length);
 const mats = api.meshes.map(m => m.material), ver = mats.map(m => m.version);
 const em = () => mats.map(m => m.emissive.toArray().map(v => +v.toFixed(5)));
 // 탁자 세트(t 2, ph 1) 하나, 셔터 함(t 0, ph 0) 하나

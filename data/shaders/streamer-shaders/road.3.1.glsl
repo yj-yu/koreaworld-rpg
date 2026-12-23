@@ -30,7 +30,7 @@ if(rdSn>.01&&rdFw<.12){
 /* rain film */
 if(poreMix>.001){
   vec3 bump=mat3(viewMatrix)*vec3(walkSlope.x,0.,walkSlope.y);
-  normal=normalize(normal+(bump-normal*dot(bump,normal))*(1.-.6*uWet));
+  normal=normalize(normal+(bump-normal*dot(bump,normal))*(1.-.6*wetHere));
 }
 float rdFresnel=0.,rdGloss=0.;
 if(coat>.001)normal=normalize(normal+mat3(viewMatrix)*vec3(beadSlope.x,0.,beadSlope.y));

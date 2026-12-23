@@ -1,4 +1,4 @@
-import { nextStops, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
+import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';
 
@@ -84,21 +84,7 @@ export function ridePanel(G, toast) {
     else if (busSeat?.offer || drop) busBox.querySelector('button')?.click();
     else toast?.('지금은 자리를 양보할 수 없어요.');
   }
-  // 탄 버스의 다음 정류장: 지금 가장자리에서 버스가 고른 다음 가장자리, 그 뒤는 가장 곧게 이어지는 길을 따라 3 km 안 (서울 버스는 노선 차례가 없어 추정).
-  //   지방 노선(seq)이 있으면 그 차례대로, 남은 정류장 수는 노선 끝까지
   let lineOn = 0, lineHtml = '';
-  function aheadStop(rd, tr) {
-    const ag = tr?.busTrip?.bus, E = tr?.graph?.edges, N = tr?.graph?.nodes, s0 = +rd.s || 0;
-    let e = rd.e, acc = -s0;
-    for (let k = 0; e && k < 16 && acc < 3000; k++) {
-      if (e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2)) return { name: e.sn, d: Math.max(0, Math.round(acc + e.stopS)) };
-      acc += e.L || 0;
-      let nx = k === 0 && ag?.nf === e ? ag.nx : null;
-      if (!nx) { let bd = -2; for (const id of N?.[e.v]?.[3] || []) { const o = E?.[id]; if (!o || o.v === e.u) continue; const c = o.dx0 * e.dx1 + o.dz0 * e.dz1; if (c > bd) { bd = c; nx = o; } } }
-      e = nx;
-    }
-    return null;
-  }
   function rideLine(rd, tr) {
     const no = rd.showNo ?? rd.lineNo, seq = rd.seq ? nextStops(rd, 99) : null, nx = seq ? seq[0] : aheadStop(rd, tr), passed = tr?.busTrip?.stops | 0;
     const html = `🚌 <b>${no ? esc(no) : '<span>' + esc(rd.showName ?? rd.lineName ?? '시내버스 (노선 추정)') + '</span>'}</b> → `

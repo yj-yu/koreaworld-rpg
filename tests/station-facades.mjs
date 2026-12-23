@@ -7,7 +7,7 @@ import { decodeChunk, decodeHLOD, decodeTerrainOverview, ROOF_PALETTE } from '..
 import { loadWorkerData } from '../src/worker-init-data.js';
 import { pointInPoly } from '../src/streamer.js';
 import { clearDoors } from './helpers/clear-doors.mjs';
-import { planChunkSigns } from '../src/signs.js';
+import { planChunkSigns, signMount } from '../src/signs.js';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { fitStationFixtures } from '../scripts/lib/station-fixtures.mjs';
 import { landmarkMeshes } from './helpers/landmark-meshes.mjs';
@@ -362,17 +362,20 @@ for (const [key,heights,owners] of [
   const signs = planChunkSigns(json('chunks/s_'+name),{ signMountCm:manifest.signMountCm[key],
     blds:built.coll, shop:built.shop, pip:pointInPoly, signFaces:signFaces.get(key),
     heightAt, maxSigns:1200 });
-  for (const [f,t,hw,,low,top,kind] of signs) {
+  for (const sign of signs) {
+    const [f,t,hw,,low,top,kind] = sign;
     const host = f[11], i = data.buildings.findIndex(b => b.pts[0]===host?.pts[0] && b.pts[1]===host?.pts[1]);
     const owner = models.get(i);
     if (!owner) continue;
     const normal = new Vector3(f[6],0,f[7]), along = new Vector3(f[8],0,f[9]);
     const ground = kind===1 || kind===7;
-    const mount = f[ground ? 20 : 19] || 0;
+    const mount = signMount(sign);
     const reach = ground ? 2.12 : 1.24;
-    for (const a of (kind===5 ? [0] : [-.88,-.41,0,.41,.88])) for (const h of [low+.11,(low+top)/2,top-.11]) {
+    // A blade is 17 cm thick. Check both sides as well as its centre.
+    const samples = kind===5 ? [-.085,0,.085] : [-.88,-.41,0,.41,.88].map(a=>a*hw);
+    for (const offset of samples) for (const h of [low+.11,(low+top)/2,top-.11]) {
       const pt = new Vector3(f[0],h,f[1]).sub(owner.anchor)
-        .addScaledVector(along,t+a*hw).addScaledVector(normal,reach);
+        .addScaledVector(along,t+offset).addScaledVector(normal,reach);
       const ray = new Raycaster(pt,normal.clone().negate(),0,reach+.03);
       const hit = ray.intersectObjects(owner.meshes)[0];
       const depth = hit ? reach-hit.distance : 0;

@@ -258,6 +258,26 @@ class MacroHttpClient(_BaseJsonClient):
             return 400, err_dict, err
         return 503, None, err or self.last_error or "macro_unavailable"
 
+    def get_social_problems(self) -> dict | None:
+        return self._call("GET", "/social-problems", optional_404=True)
+
+    def post_policy_advise(self, payload: dict, *, timeout: float = 25.0) -> tuple[int, dict | None, str]:
+        body = dict(payload) if isinstance(payload, dict) else {}
+        status, data, err = self._call_detailed(
+            "POST",
+            "/policy-advise",
+            payload=body,
+            optional_404=False,
+            preserve_conn_on_400=True,
+            timeout=timeout,
+        )
+        if status == 200 and isinstance(data, dict):
+            return 200, data, ""
+        if status == 400:
+            err_dict = dict(data) if isinstance(data, dict) else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400", "estimated": True}
+            return 400, err_dict, err
+        return 503, None, err or self.last_error or "macro_unavailable"
+
 
 class MindSocialClient(_BaseJsonClient):
     """Stdlib JSON HTTP client for mind-service.mjs background social endpoints (:8787)."""
@@ -434,6 +454,7 @@ class MacroCoupler:
         self.policy_calls = 0
         self.shock_calls = 0
         self.experiment_calls = 0
+        self.policy_advise_calls = 0
         self.social_ticks = 0
         self.briefs_pushed = 0
         self.schedule_updates = 0
@@ -714,6 +735,7 @@ class MacroCoupler:
         if self.macro_client is not None and macro_due:
             with self._lock:
                 cur_sentiment = dict(self.sentiment) if isinstance(self.sentiment, dict) else None
+                cur_cognition = dict(self.cognition) if isinstance(self.cognition, dict) else None
             raw_acts = snap.get("activities") if isinstance(snap.get("activities"), dict) else {}
             act_total = sum(float(v) for v in raw_acts.values() if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0)
             if act_total > 1.5:
@@ -738,6 +760,8 @@ class MacroCoupler:
             }
             if cur_sentiment is not None:
                 micro_payload["sentiment"] = cur_sentiment
+            if cur_cognition is not None:
+                micro_payload["cognition"] = cur_cognition
 
             self.macro_client.post_micro(micro_payload)
             state = self.macro_client.get_state()
@@ -948,6 +972,36 @@ class MacroCoupler:
             "estimated": True,
         }
 
+    def run_policy_advise(self, payload: dict, *, timeout: float = 25.0) -> tuple[int, dict]:
+        """Run a read-only Pareto counterfactual policy search on macro-service without mutating live cached state."""
+        with self._lock:
+            self.policy_advise_calls += 1
+        if self.macro_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_not_configured",
+                "estimated": True,
+            }
+        status, data, err = self.macro_client.post_policy_advise(payload, timeout=timeout)
+        if status == 200 and isinstance(data, dict):
+            out = dict(data)
+            out["available"] = True
+            out["estimated"] = True
+            return 200, out
+        if status == 400:
+            out = dict(data) if isinstance(data, dict) else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400"}
+            out["ok"] = False
+            out["available"] = True
+            out["estimated"] = True
+            return 400, out
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": err or self.macro_client.last_error or "macro_unavailable",
+            "estimated": True,
+        }
+
     def status(self) -> dict:
         """Compact telemetry summary suitable for /api/stats and /healthz."""
         with self._lock:
@@ -964,6 +1018,7 @@ class MacroCoupler:
                 "policy_calls": int(self.policy_calls),
                 "shock_calls": int(self.shock_calls),
                 "experiment_calls": int(self.experiment_calls),
+                "policy_advise_calls": int(self.policy_advise_calls),
                 "social_ticks": int(self.social_ticks),
                 "briefs_pushed": int(self.briefs_pushed),
                 "schedule_updates": int(self.schedule_updates),

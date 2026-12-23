@@ -85,7 +85,8 @@ export function stepGuest(q, slots, dt) {
     }
   }
   const walking = q.mode === 'walk', sit = q.mode === 'sit' || !!q.transfer?.sitting;
-  const d = !walking ? 0 : q.an === 2 ? dt * 3 : Math.min(2.2 * dt, Math.hypot(q.x - a.x, q.z - a.z));
+  // went: metres walked inside something that moves itself (a bus)
+  const d = !walking ? 0 : q.an === 2 ? dt * 3 : Math.min(2.2 * dt, q.went ?? Math.hypot(q.x - a.x, q.z - a.z));
   a.x = q.x; a.z = q.z; a.yaw = q.yaw || 0; a._gy = q.y;
   a.sit = sit; a.wt = +sit; a.spoon = sit && q.spoon;
   if (sit) { (a.st ||= {}).seatHeight = q.seatHeight || .45; a.st.tableYaw = q.tableYaw; } else a.st = null;

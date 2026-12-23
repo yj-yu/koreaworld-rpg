@@ -19,7 +19,7 @@ return r03(l,vec2(f),P);\
 uniform vec4 uHo[32];
 #define S smoothstep
 uniform float uTime;
-uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;
+uniform float uSnowAge;uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;
 #define WSN (mix(vec3(.87,.935,1.),uSkyTint,.22-.16*uNight)*mix(vec3(1.),vec3(.47,.56,.56),uNight))
 float trH(vec2 p){\
 p=fract(mod(p,1024.)*vec2(127.1,311.7));\

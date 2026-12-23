@@ -75,8 +75,11 @@ function usable(o) {
   if (Array.isArray(m) || !m || o.customDepthMaterial || o.customDistanceMaterial || (o.userData.lmMove || 0) > 1) return false;
   if (m.alphaTest > 0 || m.alphaMap || m.displacementMap || m.clippingPlanes?.length || m.alphaToCoverage) return false;
   const g = o.geometry, p = g?.attributes?.position;
-  return !!p && p.count >= MIN_VERTS && p.array.length > 0 && (!g.index || g.index.array.length > 0) && g.drawRange.start === 0 && g.drawRange.count === Infinity;
+  return !!p && p.count >= MIN_VERTS && p.array.length > 0 && (!g.index || g.index.array.length > 0) && g.drawRange.start === 0 && (g.drawRange.count === Infinity || !!o.userData.standardVerts);
 }
+// Points and indices of a part that cast: all, or the standard part when fine parts follow it (nearStrips in landmark-ground.js)
+const points = o => o.userData.standardVerts || o.geometry.attributes.position.count;
+const indices = o => !o.geometry.index ? points(o) : o.userData.standardVerts ? o.userData.standardCount : o.geometry.index.count;
 
 export function createLmShadow({ THREE, scene, renderer }) {
   let root = null, parts = [], meshes = [], job = null, sig = '', frame = 0, sun = null;
@@ -126,15 +129,15 @@ export function createLmShadow({ THREE, scene, renderer }) {
     const made = [];
     for (const [side, items] of bySide) {
       let nv = 0, ni = 0;
-      for (const o of items) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+      for (const o of items) { nv += points(o); ni += indices(o); }
       const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), mats = [], spans = [];
       let vo = 0, io = 0;
       for (const o of items) {
-        const g = o.geometry, p = g.attributes.position, n = p.count;
+        const g = o.geometry, p = g.attributes.position, n = points(o), ic = indices(o);
         m4.multiplyMatrices(inv, o.matrixWorld);
         mats.push([o, o.matrixWorld.clone()]);
         for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; if (!(i + 1 & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); } }
-        if (g.index) { const a = g.index.array; for (let i = 0; i < g.index.count; i++) idx[io + i] = a[i] + vo; io += g.index.count; }
+        if (g.index) { const a = g.index.array; for (let i = 0; i < ic; i++) idx[io + i] = a[i] + vo; io += ic; }
         else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
         vo += n;
         spans.push({ end: io, ball: g.boundingSphere.clone().applyMatrix4(m4) });

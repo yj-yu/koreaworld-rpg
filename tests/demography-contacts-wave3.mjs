@@ -489,6 +489,87 @@ await test('demography-live fallback measured flag, corrupt restore bounds, and 
   assertAllFinite(bHostile, 'bench_hostile_opts');
 });
 
+await test('stepDemographyWeek scopes heatwave shocks by region and restoreDemographyState guards getter TOCTOU', () => {
+  const realData = loadDemographyData();
+
+  const runWithShock = shock => {
+    const st = initDemographyState(realData);
+    for (let w = 0; w < 4; w++) {
+      stepDemographyWeek(st, { activeShocks: shock ? [shock] : [] });
+    }
+    return summarizeDemography(st);
+  };
+
+  const ctrl = runWithShock(null);
+  const daegu = runWithShock({ kind: 'heatwave', region: '대구', severity: 0.9 });
+  const haeundae = runWithShock({ kind: 'heatwave', region: '해운대구', severity: 0.9 });
+  const busanJung = runWithShock({ kind: 'heatwave', region: '부산/중구', severity: 0.9 });
+  const badSeoul = runWithShock({ kind: 'heatwave', region: '서울/', severity: 0.9 });
+
+  assert.equal(daegu.seoulTfr, ctrl.seoulTfr, 'Daegu heatwave must not shift seoulTfr');
+  assert.equal(haeundae.seoulTfr, ctrl.seoulTfr, 'Haeundae heatwave must not shift seoulTfr');
+  assert.equal(busanJung.seoulTfr, ctrl.seoulTfr, 'Busan Jung-gu heatwave must not shift seoulTfr');
+  assert.equal(badSeoul.seoulTfr, ctrl.seoulTfr, 'invalid 서울/ heatwave must not shift seoulTfr');
+  assert.deepEqual(badSeoul, ctrl, 'invalid 서울/ heatwave must not shift any sido');
+
+  const daeguSidoCtrl = ctrl.bySido.find(s => s.short === '대구');
+  const daeguSidoHit = daegu.bySido.find(s => s.short === '대구');
+  assert.ok(daeguSidoHit.tfr < daeguSidoCtrl.tfr, 'Daegu heatwave must lower Daegu sido TFR');
+
+  const seoulKo = runWithShock({ kind: 'heatwave', region: '서울', severity: 0.9 });
+  const seoulEn = runWithShock({ kind: 'heatwave', region: 'Seoul', severity: 0.9 });
+  const seoulGu = runWithShock({ kind: 'heatwave', region: '강남구', severity: 0.9 });
+  const seoulSlashGu = runWithShock({ kind: 'heatwave', region: '서울/강남구', severity: 0.9 });
+  assert.ok(seoulKo.seoulTfr < ctrl.seoulTfr, 'Seoul heatwave must lower seoulTfr');
+  assert.deepEqual(seoulEn, seoulKo, 'Seoul alias must match 서울 in demography');
+  assert.deepEqual(seoulGu, seoulKo, '강남구 must match 서울 in demography');
+  assert.deepEqual(seoulSlashGu, seoulKo, '서울/강남구 must match 서울 in demography');
+
+  // Getter TOCTOU single-read + sparse array safety in restoreDemographyState
+  const srcState = initDemographyState(realData);
+  stepDemographyWeek(srcState, { nationPolicy: { balance: 0.7 } });
+  const ser = serializeDemographyState(srcState);
+  const origSidoTfr = ser.sidoTfr;
+  const origUnits = ser.units;
+  let sidoReads = 0;
+  let unitsReads = 0;
+  let weekReads = 0;
+  const rawObj = {
+    schema: ser.schema,
+    youthRetentionIndex: ser.youthRetentionIndex,
+    cohortAge65SharePct: ser.cohortAge65SharePct,
+  };
+  Object.defineProperty(rawObj, 'week', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      weekReads += 1;
+      return weekReads === 1 ? ser.week : null;
+    },
+  });
+  Object.defineProperty(rawObj, 'sidoTfr', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      sidoReads += 1;
+      return sidoReads === 1 ? origSidoTfr : null;
+    },
+  });
+  Object.defineProperty(rawObj, 'units', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      unitsReads += 1;
+      return unitsReads === 1 ? origUnits : null;
+    },
+  });
+  const restored = restoreDemographyState(rawObj, realData);
+  assert.equal(weekReads, 1, 'restoreDemographyState must read week once');
+  assert.equal(sidoReads, 1, 'restoreDemographyState must read sidoTfr once');
+  assert.equal(unitsReads, 1, 'restoreDemographyState must read units once');
+  assert.deepEqual(summarizeDemography(restored), summarizeDemography(srcState));
+});
+
 await test('zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 3 files', () => {
   const files = [
     'docker/Dockerfile.rtx5080',
@@ -507,4 +588,4 @@ await test('zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 3 f
   }
 });
 
-console.log('demography-contacts-wave3 tests passed: 9/9');
+console.log('demography-contacts-wave3 tests passed: 10/10');

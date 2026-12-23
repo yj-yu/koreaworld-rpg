@@ -33,19 +33,21 @@ runs:
         PLAYWRIGHT: ${{ inputs.job != 'ui' && inputs.docs != 'true' }}
         FONTS: ${{ inputs.mode == 'full' || inputs.job == 'ui' }}
       run: |
-        npm ci --no-audit --no-fund & npm=$!
+        # A download that hangs is stopped and tried once more. Each takes seconds when all is well.
+        try() { timeout -k 5 120 "$@" || timeout -k 5 240 "$@"; }
+        try npm ci --no-audit --no-fund & npm=$!
         if [[ "$PLAYWRIGHT" == true ]]; then
           (
             set -e
             python3 -m venv "$RUNNER_TEMP/pw-venv"
             source "$RUNNER_TEMP/pw-venv/bin/activate"
-            pip install --quiet --disable-pip-version-check playwright numpy==2.3.5
-            if [ ! -x /usr/bin/google-chrome ]; then playwright install chromium; fi
+            try pip install --quiet --disable-pip-version-check playwright numpy==2.3.5
+            if [ ! -x /usr/bin/google-chrome ]; then try playwright install chromium; fi
             echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
           ) & playwright=$!
         fi
         if [[ "$FONTS" == true && -z "$(fc-list :lang=ko)" ]]; then
-          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk) & fonts=$!
+          bash "$GITHUB_ACTION_PATH/fonts.sh" & fonts=$!
         fi
         wait "$npm"
         if [[ -n "${playwright:-}" ]]; then wait "$playwright"; fi
@@ -71,6 +73,7 @@ runs:
         CHECK_MODE: ${{ inputs.mode }}
         TESTS_ONLY: ${{ inputs.testsOnly }}
         GEOMETRY: ${{ inputs.geometry }}
+        RIDES: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full check') }}
       run: |
         if [[ "$CHECK_MODE" != pr || "$GEOMETRY" == true ]]; then
           # The audit reads the source map and writes only audit/conflicts.json.
@@ -86,6 +89,7 @@ runs:
       shell: bash
       env:
         JOB: ${{ inputs.job }}
+        RIDES: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full check') }}
       run: node scripts/ci-tests.mjs related HEAD^1 "$JOB"
     - name: Build for the browser check
       if: contains(fromJSON('["render","flight","ui"]'), inputs.job)
@@ -109,6 +113,6 @@ runs:
         if [[ -x /usr/bin/google-chrome ]]; then
           export CHROMIUM_PATH=/usr/bin/google-chrome
         else
-          npx playwright install chromium --only-shell
+          timeout -k 5 240 npx playwright install chromium --only-shell
         fi
         npm run ui:verify

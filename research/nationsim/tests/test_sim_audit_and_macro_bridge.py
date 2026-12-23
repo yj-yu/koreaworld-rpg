@@ -116,6 +116,34 @@ def _make_mock_macro_server(expected_token: str = ""):
                 self._send_json(200, state_box["directives"])
             elif path == "/news":
                 self._send_json(200, {"ok": True, "items": state_box["news"]})
+            elif path == "/social-problems":
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "koop-social-problems-live-v1",
+                        "week": 2,
+                        "guCount": 25,
+                        "vulnerabilityIndex": 43.55,
+                        "domains": {
+                            "ems": {"arrivalMeanMin": 5.1, "survivalRate": 0.095, "survivalPct": 9.5, "estimated": True},
+                            "heat": {"vulnerable": 407817, "uncovered": 21600, "estimated": True},
+                            "lonely": {
+                                "alone": 407817,
+                                "simNoTieRate1Week": 0.7043,
+                                "surveyEquivalentIsolationRate": 0.407,
+                                "surveyEquivalentIsolatedSeniors": 165982,
+                                "measuredSurveyIsolation60Plus": 0.407,
+                                "estimated": True,
+                            },
+                            "kids": {"kids": 696662, "uncovered": 254167, "clinics": 173, "incompleteOpenMapData": True, "estimated": True},
+                            "care": {"kids0to4": 209416, "shortChildren": 36355, "estimated": True},
+                            "commute": {"meanMin": 34.6, "over60Share": 0.094, "estimated": True},
+                            "flood": {"weak": 105171, "weakFar": 25043, "estimated": True},
+                        },
+                        "estimated": True,
+                    },
+                )
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
 
@@ -173,6 +201,50 @@ def _make_mock_macro_server(expected_token: str = ""):
                             "sidoAte": [{"short": f"s{i}", "satDelta": 0.4} for i in range(17)],
                             "estimated": True,
                             "disclaimer": "Counterfactual model estimate, not a real-world prediction.",
+                        },
+                    )
+            elif path == "/policy-advise":
+                state_box.setdefault("policy_advise_received", []).append(body)
+                weeks = body.get("weeks", 12)
+                if isinstance(weeks, bool) or not isinstance(weeks, int) or weeks < 1 or weeks > 26 or body.get("force_400"):
+                    self._send_json(400, {"ok": False, "error": "bad_request", "detail": "invalid policy advise spec", "estimated": True})
+                else:
+                    obj = str(body.get("objective") or "balanced")
+                    rec = {
+                        "id": "care_and_resilience",
+                        "nameKo": "돌봄, 안전과 고립 해소",
+                        "nameEn": "Care, Safety and Isolation Resilience",
+                        "isParetoOptimal": True,
+                        "dominatedBy": [],
+                        "tradeOffs": {
+                            "cpiYoY": 2.3,
+                            "cpiYoYDelta": 0.05,
+                            "unemploymentDelta": -0.04,
+                            "netFiscalCostTril": 4.2,
+                            "nationalTfrDelta": 0.015,
+                            "extinctionRiskUnitsDelta": -2,
+                            "socialVulnerabilityDelta": -6.5,
+                            "governanceSatDelta": 1.8,
+                        },
+                    }
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "schema": "koop-policy-advisor-v1",
+                            "objective": obj,
+                            "weeks": weeks,
+                            "liveMutated": False,
+                            "matchedRng": True,
+                            "candidateCount": 5,
+                            "paretoCount": 3,
+                            "recommended": rec,
+                            "paretoFrontier": [rec],
+                            "candidates": [rec],
+                            "summaryKo": "[모형 추정] 반사실 정책 비교 요약입니다.",
+                            "summaryEn": "[Model estimate] Counterfactual policy comparison summary.",
+                            "estimated": True,
+                            "disclaimer": "Pareto counterfactual policy model estimate, not a forecast.",
                         },
                     )
             else:
@@ -1305,6 +1377,256 @@ class TestWave3ContactsAndDemographyAudit(unittest.TestCase):
             cal_tmp = KoreanStatsCalibrator(repo_root=td)
             self.assertGreater(aud_tmp.ref_tfr, 0.0)
             self.assertGreater(cal_tmp.ref_tfr, 0.0)
+
+    def test_wave2_social_problems_audit_policy_advise_bridge_and_oracle(self):
+        import asyncio
+        from nationsim import backbone, population, regions
+        from nationsim.backend import Backend
+        from nationsim.clock import WorldClock
+        from nationsim.engine import Engine
+        from nationsim.server import TileHub
+
+        aud = RealityAuditor()
+        snap = {
+            "clock": {"day": 2, "hour": 14.0, "weekday": 2, "weekend": False},
+            "agents": 10000,
+            "activities": {"home": 3200, "work": 3600, "school": 1100, "shop": 900, "leisure": 600, "transit": 600},
+        }
+
+        # 1. Presence-gated: absent socialProblems emits 0 social_problems checks
+        rep_absent = aud.evaluate(snap, macro_state={"economy": {"cpiYoY": 2.3, "unemploymentRate": 0.035}})
+        self.assertEqual([c for c in rep_absent["checks"] if c["domain"] == "social_problems"], [])
+
+        # 2. Healthy socialProblems -> all 4 checks "ok"
+        healthy_sp = {
+            "vulnerabilityIndex": 43.55,
+            "domains": {
+                "ems": {"survivalRate": 0.095, "survivalPct": 9.5},
+                "heat": {"uncovered": 21600},
+                "lonely": {"surveyEquivalentIsolationRate": 0.407, "surveyEquivalentIsolatedSeniors": 165982},
+                "kids": {"uncovered": 254167},
+                "care": {"shortChildren": 36355},
+                "commute": {"meanMin": 34.6},
+                "flood": {"weakFar": 25043},
+            },
+        }
+        rep_ok = aud.evaluate(snap, macro_state={"socialProblems": healthy_sp})
+        sp_checks = {c["id"]: c for c in rep_ok["checks"] if c["domain"] == "social_problems"}
+        self.assertEqual(
+            set(sp_checks.keys()),
+            {
+                "social_ems_survival",
+                "social_senior_isolation_reconciled",
+                "social_commute_mean_min",
+                "social_vulnerability_bounds",
+            },
+        )
+        for cid, chk in sp_checks.items():
+            self.assertEqual(chk["status"], "ok", f"expected ok for {cid}, got {chk}")
+
+        # 3. Drifted socialProblems -> "drift"
+        drift_sp = {
+            "vulnerabilityIndex": 82.0,
+            "domains": {
+                "ems": {"survivalRate": 0.05, "survivalPct": 5.0},
+                "heat": {"uncovered": 25000},
+                "lonely": {"surveyEquivalentIsolationRate": 0.60, "surveyEquivalentIsolatedSeniors": 240000},
+                "kids": {"uncovered": 260000},
+                "care": {"shortChildren": 40000},
+                "commute": {"meanMin": 58.0},
+                "flood": {"weakFar": 30000},
+            },
+        }
+        rep_drift = aud.evaluate(snap, macro_state={"socialProblems": drift_sp})
+        sp_drift = {c["id"]: c for c in rep_drift["checks"] if c["domain"] == "social_problems"}
+        for cid in sp_drift:
+            self.assertEqual(sp_drift[cid]["status"], "drift", f"expected drift for {cid}, got {sp_drift[cid]}")
+
+        # 4. Broken/extreme socialProblems -> "alert"
+        alert_sp = {
+            "vulnerabilityIndex": 96.0,
+            "domains": {
+                "ems": {"survivalRate": 0.01, "survivalPct": 1.0},
+                "heat": {"uncovered": -5},
+                "lonely": {"surveyEquivalentIsolationRate": 0.80, "surveyEquivalentIsolatedSeniors": 300000},
+                "kids": {"uncovered": 100},
+                "care": {"shortChildren": 100},
+                "commute": {"meanMin": 75.0},
+                "flood": {"weakFar": 100},
+            },
+        }
+        rep_alert = aud.evaluate(snap, macro_state={"socialProblems": alert_sp})
+        sp_alert = {c["id"]: c for c in rep_alert["checks"] if c["domain"] == "social_problems"}
+        for cid in sp_alert:
+            self.assertEqual(sp_alert[cid]["status"], "alert", f"expected alert for {cid}, got {sp_alert[cid]}")
+
+        # 4b. Non-finite (NaN / Inf / -Inf) and non-numeric values in ems/lonely/commute must emit alert (never skip)
+        nan_sp = {
+            "vulnerabilityIndex": 45.0,
+            "domains": {
+                "ems": {"survivalPct": float("nan")},
+                "lonely": {"surveyEquivalentIsolationRate": float("inf"), "surveyEquivalentIsolatedSeniors": 100},
+                "commute": {"meanMin": float("-inf")},
+                "heat": {"uncovered": 100},
+                "kids": {"uncovered": 100},
+                "care": {"shortChildren": 100},
+                "flood": {"weakFar": 100},
+            },
+        }
+        rep_nan = aud.evaluate(snap, macro_state={"socialProblems": nan_sp})
+        self.assertEqual(rep_nan["status"], "alert")
+        self.assertLess(rep_nan["score"], 100)
+        sp_nan = {c["id"]: c for c in rep_nan["checks"] if c["domain"] == "social_problems"}
+        gap_ids_nan = {g["id"] for g in rep_nan["gaps"]}
+        for cid in ("social_ems_survival", "social_senior_isolation_reconciled", "social_commute_mean_min"):
+            self.assertIn(cid, sp_nan, f"expected {cid} alert check instead of silent skip")
+            self.assertEqual(sp_nan[cid]["status"], "alert")
+            self.assertIsNone(sp_nan[cid]["estimated"])
+            self.assertIsNone(sp_nan[cid]["delta"])
+            self.assertIn(cid, gap_ids_nan)
+        json.dumps(rep_nan, allow_nan=False)
+
+        # Also test non-numeric string and invalid survivalRate alongside valid survivalPct
+        bad_str_sp = {
+            "vulnerabilityIndex": 45.0,
+            "domains": {
+                "ems": {"survivalPct": 9.5, "survivalRate": float("nan")},
+                "lonely": {"surveyEquivalentIsolationRate": "not-a-number", "surveyEquivalentIsolatedSeniors": 100},
+                "commute": {"meanMin": "invalid"},
+                "heat": {"uncovered": 100},
+                "kids": {"uncovered": 100},
+                "care": {"shortChildren": 100},
+                "flood": {"weakFar": 100},
+            },
+        }
+        rep_bad_str = aud.evaluate(snap, macro_state={"socialProblems": bad_str_sp})
+        sp_bad_str = {c["id"]: c for c in rep_bad_str["checks"] if c["domain"] == "social_problems"}
+        for cid in ("social_ems_survival", "social_senior_isolation_reconciled", "social_commute_mean_min"):
+            self.assertEqual(sp_bad_str[cid]["status"], "alert")
+            self.assertIsNone(sp_bad_str[cid]["estimated"])
+            self.assertIsNone(sp_bad_str[cid]["delta"])
+        json.dumps(rep_bad_str, allow_nan=False)
+
+        # 5. MacroHttpClient + MacroCoupler policy_advise & get_social_problems + Backbone HTTP/WS/Oracle
+        token = "w2-bridge-secret"
+        macro_srv, _, macro_url, macro_box = _make_mock_macro_server(expected_token=token)
+        mind_srv, _, mind_url, _ = _make_mock_mind_server()
+        try:
+            mc = MacroHttpClient(macro_url, token=token, timeout=3.0)
+            coupler = MacroCoupler(mc)
+            sp_res = mc.get_social_problems()
+            self.assertIsNotNone(sp_res)
+            self.assertEqual(sp_res["guCount"], 25)
+            self.assertTrue(mc.connected)
+
+            c200, r200 = coupler.run_policy_advise({"objective": "fertility", "weeks": 8})
+            self.assertEqual(c200, 200)
+            self.assertTrue(r200["ok"] and r200["available"] and r200["estimated"])
+            self.assertEqual(coupler.status()["policy_advise_calls"], 1)
+
+            c400, r400 = coupler.run_policy_advise({"weeks": 8, "force_400": True})
+            self.assertEqual(c400, 400)
+            self.assertFalse(r400["ok"])
+            self.assertTrue(mc.connected, "HTTP 400 on /policy-advise must preserve MacroHttpClient.connected == True")
+
+            # Live BackboneServer test with mock macro_srv
+            reg = regions.synthetic(2, 2)
+            pop = population.build(reg, 160, seed=17)
+            eng = Engine(pop, Backend("numpy"), t_start=8.0 * 3600.0)
+            hub = TileHub(eng, WorldClock())
+            srv = backbone.BackboneServer(
+                hub,
+                token=token,
+                macro_url=macro_url,
+                minds_url=mind_url,
+                oracle_provider="local",
+                tick_real_s=0.5,
+                idle_tick_s=2.0,
+                heartbeat_s=30.0,
+                macro_every=60.0,
+                social_every=60.0,
+                audit_every=60.0,
+                calibrate_every=60.0,
+                panel_every=60.0,
+                log=lambda *a, **k: None,
+            )
+            port_box: list[int] = []
+            ready_evt = threading.Event()
+
+            def _ready(bound_port):
+                port_box.append(bound_port)
+                ready_evt.set()
+
+            def _runner():
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+                try:
+                    loop.run_until_complete(srv.run("127.0.0.1", 0, ready=_ready))
+                finally:
+                    loop.close()
+
+            th = threading.Thread(target=_runner, daemon=True)
+            th.start()
+            self.assertTrue(ready_evt.wait(timeout=5.0))
+            bb_port = port_box[0]
+            base = f"http://127.0.0.1:{bb_port}"
+            auth = {"Authorization": f"Bearer {token}"}
+            helper = TestBackboneExperimentAndReflections()
+            try:
+                c_unauth, _ = helper._http(f"{base}/api/social-problems")
+                self.assertEqual(c_unauth, 401)
+                c_sp, r_sp = helper._http(f"{base}/api/social-problems", headers=auth)
+                self.assertEqual(c_sp, 200)
+                self.assertTrue(r_sp["ok"] and r_sp["available"])
+                self.assertEqual(r_sp["guCount"], 25)
+
+                c_pa_401, _ = helper._http(f"{base}/api/policy/advise", method="POST", body={"weeks": 6})
+                self.assertEqual(c_pa_401, 401)
+                c_pa_400, r_pa_400 = helper._http(
+                    f"{base}/api/policy/advise",
+                    method="POST",
+                    body={"customCandidates": [{"id": "bad", "policy": {"seoul": {"share": {"welfare": 0.3}}}}]},
+                    headers=auth,
+                )
+                self.assertEqual(c_pa_400, 400)
+                self.assertFalse(r_pa_400["ok"])
+
+                c_pa_200, r_pa_200 = helper._http(
+                    f"{base}/api/policy/advise",
+                    method="POST",
+                    body={"objective": "isolation", "weeks": 8, "maxCandidates": 5},
+                    headers=auth,
+                )
+                self.assertEqual(c_pa_200, 200)
+                self.assertTrue(r_pa_200["ok"] and r_pa_200["available"])
+
+                # WS policy_advise
+                ws_pa = helper._ws_exchange(bb_port, token, {"policy_advise": {"objective": "balanced", "weeks": 6}, "rid": 88})
+                self.assertEqual(ws_pa.get("rid"), 88)
+                self.assertTrue(ws_pa["policy_advise"]["ok"])
+
+                # Oracle policy prompt enrichment
+                c_orc, r_orc = helper._http(
+                    f"{base}/api/oracle",
+                    method="POST",
+                    body={"prompt": "독거노인 고립을 줄이는 최적 정책 대안을 비교해 주세요", "scope": "city"},
+                    headers=auth,
+                )
+                self.assertEqual(c_orc, 200)
+                self.assertTrue(r_orc["ok"])
+                self.assertIn("[모형 추정 / 반사실 정책 비교]", r_orc["reply"])
+                self.assertEqual(r_orc["policy_advice"]["objective"], "isolation")
+                self.assertEqual(r_orc["policy_advice"]["recommended"]["id"], "care_and_resilience")
+                for ch in ("\u2013", "\u2014", "\u00b7"):
+                    self.assertNotIn(ch, r_orc["reply"])
+            finally:
+                srv.stop()
+                th.join(timeout=5.0)
+        finally:
+            macro_srv.shutdown()
+            macro_srv.server_close()
+            mind_srv.shutdown()
+            mind_srv.server_close()
 
 
 class TestPunctuationHygiene(unittest.TestCase):

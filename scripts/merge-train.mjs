@@ -297,6 +297,16 @@ function blameHere() {
 // Who left while the checks run: closed, or the label is gone.
 export const left = (aboard, open) => aboard.filter(p => !open.some(i => i.number === p.number)).map(p => p.number);
 
+// GitHub lists `verify` only once the jobs it needs have ended, and it only reads their results. On a busy day it
+// waited ten minutes for a runner to do that (2026-12-23), so the same rule is applied here meanwhile.
+export function settled(jobs) {
+  const verify = jobs.find(j => j.name === 'verify'), others = jobs.filter(j => j !== verify);
+  if (!verify || verify.status === 'completed' || others.some(j => j.status !== 'completed')) return;
+  const passed = name => others.some(j => j.name === name && j.conclusion === 'success');
+  // `checks` is skipped when the plan selected no more jobs.
+  return passed('plan') && passed('build') && others.every(j => j.conclusion === 'success' || j.name === 'checks' && j.conclusion === 'skipped') ? 'success' : 'failure';
+}
+
 // Start a workflow on one commit and wait for its result. When somebody aboard leaves, nothing can land from it any more,
 // so it is stopped and the others ride again at once.
 async function dispatch(workflow, branch, commit, aboard) {
@@ -308,6 +318,8 @@ async function dispatch(workflow, branch, commit, aboard) {
     publish(false);
     const run = api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
     if (run?.status === 'completed') return run;
+    const early = run && i % 2 === 0 && settled(api(`actions/runs/${run.id}/jobs?per_page=100`).jobs);
+    if (early) return { ...run, conclusion: early };
     const gone = run && i % 4 === 0 ? left(aboard, labelled()) : []; // once a minute, the hourly number of requests is limited
     if (gone.length) {
       say(gone.map(n => '#' + n).join(', ') + ' left during the checks. The others ride again.');

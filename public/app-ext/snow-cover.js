@@ -47,16 +47,18 @@ snF=max(.14*snF,mix(snEnd,.13,smoothstep(.01,.04,snPx)));
 const ALSO = /^(seoul-street-(furniture|details)|traffic-light-poles|streetlights|bus-stops|mountain-decks)/;
 const NOT = /chunk-streamer|skyline|crowd|pedestrian|cyclist|npc(?!-parked)|rider|breath|avatar|traffic-(?!light-poles|road-signs)|vehicle|lamps$|legend|letter|glyph|names?$|fins|leaves|covers|stickers|marking|hump|grate|shadow|pool|water|glow|exhaust|boat|ferr|metro|subway|window|glass|cross|panels|lm-|kart|person|people|flag|fire|smoke|bird/i;
 const OWN = /uSnow|uVSnow|uniforms\.u[BT] ?=/, NOTB = /water|glow|flag|letter|sign|screen|legend|shadow|person|people/i, FOOT = 4;
+// Modelled ground under the open sky: famous streets, and the squares, which would else stay bare in deep snow.
+const OPEN = /^lm-near-(.*-street|(seoul|cheonggye)-plaza|gwanghwamun-square)$/;
 // the group of the modelled building a mesh belongs to
 export function building(o) {
-  for (let p = o; p; p = p.parent) if (/^lm-(near|far)-/.test(p.name || '')) return /-street$/.test(p.name) ? null : p;
+  for (let p = o; p; p = p.parent) if (/^lm-(near|far)-/.test(p.name || '')) return OPEN.test(p.name) ? null : p;
   return null;
 }
 export function takesSnow(o, m) {
   if (!m || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) || m.isMeshToonMaterial) return false;
   let dressing = 0;
   if (building(o)) return !m.transparent && !o.isSkinnedMesh && !NOTB.test(o.name + m.name) && !OWN.test('' + m.onBeforeCompile);
-  for (let p = o; p; p = p.parent) if (/^lm-near-.*-street$/.test(p.name)) dressing = 1;
+  for (let p = o; p; p = p.parent) if (OPEN.test(p.name)) dressing = 1;
   if (!(dressing || o.isInstancedMesh || ALSO.test(o.name)) || o.isSkinnedMesh || m.transparent && !/^bus-stops/.test(o.name)) return false;
   for (let p = o; p && !dressing; p = p.parent) if (NOT.test(p.name || '')) return false;
   return !OWN.test('' + m.onBeforeCompile);

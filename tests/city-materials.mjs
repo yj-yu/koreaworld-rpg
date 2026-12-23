@@ -38,7 +38,7 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
   assert.equal(stone(smooth,1,0,{y:.6},.18),0);
   assert.equal(stone(smooth,1,0,{y:1},1.5),0);
   assert.ok(terrain.includes('lotGroove=max(lotGroove,lotStone*mortar)'));
-  assert.ok(rough.includes('wetGround,uWet),.55,trSn),mix(.45,.18,uNight),wM)'));
+  assert.ok(rough.includes('wetGround,wetHere),.55,trSn),mix(.45,.18,uNight),wM)'));
   const expr = rough.slice(rough.indexOf('float lotPool='), rough.indexOf('roughnessFactor='));
   const response = new Function('S', 'mix', 'max', 'tMs', 'tMi', 'lotGroove', 'lotAsphalt', 'tU', 'gM', 'tRk',
     expr.replaceAll('float ', 'const ') + 'return wetGround;');
@@ -59,14 +59,11 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
   // Co-located road ends can carry unrelated station coordinates.
   // Near lights must agree there, and a drain must end inside the ribbon.
   const roadField = name => walk.match(new RegExp('float '+name+'=([^;]+);'))[1];
-  const blend = new Function('S','uTrace','distanceToEye','NUM_SPOT_LIGHTS','return '+roadField('stationMix'));
+  const blend = new Function('S','distanceToEye','return '+roadField('stationMix'));
   const drain = new Function('S','inset','return '+roadField('trough'));
   assert.ok(walk.includes('rdSpill=mix(ambient,estimate,stationMix);'));
-  assert.equal(blend(smooth,2,10,0),0);
-  assert.equal(blend(smooth,2,100,0),1);
-  assert.equal(blend(smooth,1,10,0),1);
-  // With the lamp map on, no road piece paints lamp pools of its own within the reach of the map.
-  for (const quality of [0,1,2]) assert.deepEqual([10,100,290,440].map(d=>blend(smooth,quality,d,1)),[0,0,0,1]);
+  // At every quality the lamps do the lighting, so no road piece paints lamp pools of its own within their reach.
+  assert.deepEqual([10,100,290,440].map(d=>blend(smooth,d)),[0,0,0,1]);
   assert.equal(drain(smooth,0),0);
   assert.equal(drain(smooth,.17),1);
   assert.equal(drain(smooth,.5),0);
@@ -106,7 +103,7 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
 {
   const rough = sh.road[2][1];
   const film = rough.match(/rdFilm=mix\(([.\d]+),([.\d]+),rdPud\)/);
-  const paving = Number(rough.match(/mix\(([.\d]+),rdFilm,stRoad\),uWet\)/)?.[1]);
+  const paving = Number(rough.match(/mix\(([.\d]+),rdFilm,stRoad\),wetHere\)/)?.[1]);
   assert.ok(film && paving >= .55 && paving < .82);
   const wet = Number(film[1]), pool = Number(film[2]);
   // Evaluate the baked Fresnel term at both ends of the roughness range.

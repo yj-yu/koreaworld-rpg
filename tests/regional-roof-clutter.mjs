@@ -83,7 +83,7 @@ for (const st of SITES) {
     }
     const bot = it.t === 1 ? it.y : it.y - it.s[1] / 2;
     assert.ok(bot >= b.top - 1e-6, 'on the roof');
-    for (const l of life) if (sp.pip(l.x, l.z, b.pts) && Math.abs(l.y - b.top) < 3 && it.t === 0 && it.y - it.s[1] / 2 < b.top + 0.6) assert.ok(!RC.overlap([l.x, l.z, l.yaw || 0, ...RC.lifeHalf(l)], boxOf(it, -0.01)), 'clear of roof-life items');
+    for (const l of life) if (l.t !== 8 && sp.pip(l.x, l.z, b.pts) && Math.abs(l.y - b.top) < 3 && it.t === 0 && it.y - it.s[1] / 2 < b.top + 0.6) assert.ok(!RC.overlap([l.x, l.z, l.yaw || 0, ...RC.lifeHalf(l)], boxOf(it, -0.01)), 'clear of roof-life items');
     (ofB.get(it.bi) || ofB.set(it.bi, []).get(it.bi)).push(it);
   }
   for (const [bi, its] of ofB) {

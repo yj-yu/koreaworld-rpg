@@ -1,0 +1,253 @@
+// Street gates of low houses (대문). A one or two storey house showed a wall and a window to the alley but no way in. Each gets a painted
+//   steel gate on a wall one can walk up to: two leaves of 0.72 to 0.85 m on a wall without windows, one leaf in the strip between two
+//   window bays, or two leaves with brick piers in the garden wall where civic-props.js put one in front of the house (담장, house-walls.js).
+//   Above it a thin concrete slab, a small tiled roof or a steel sheet awning, below it a concrete step, up close handles, a letter box,
+//   a bell and the blue house number plate (no number on it: none is known for sure).
+//   Estimates (추정): which wall has the gate, sizes, colours and their shares. No public data lists them.
+//   Kept clear: walls with a shop front, houses with a registered shop, hanok, the last 1.1 m of each wall (gas meters, downpipe,
+//   electricity cabinet and flue of alley-life.js) and every window bay. The bays come from the wall faces that facade-relief.js reads.
+//   Drawing: the shared street box pool, +0 draw calls. Leaf patterns are drawn by box-surface.js. 6 to 9 boxes a gate within FAR metres,
+//   up to 9 more within NEAR. Nothing here is solid: the wall behind it already is.
+import { boxPool } from './box-pool.js';
+import { hash, isBldg, pip } from './alley-life.js';
+import { isWall } from './house-walls.js';
+import { FACE, FRAME, wallClass } from './facade-relief.js';
+
+const FAR = 75, FAR_LOW = 50, NEAR = 24, END = 1.1, MAX = 2600;
+// paint in linear RGB, faded: greens, blues, browns, dark red, grey
+const PAINT = [[.05, .115, .075], [.09, .165, .125], [.06, .11, .19], [.11, .17, .23], [.08, .05, .037], [.05, .035, .029], [.135, .036, .03], [.24, .25, .245]];
+const CONCRETE = [.36, .35, .325], TILE = [.085, .09, .1], CLAY = [.24, .085, .05], STEEL = [.42, .43, .43], DARK = [.05, .052, .055], PLATE = [.018, .075, .3], WHITE = [.8, .8, .77], POST = [.3, .13, .05];
+
+// Gate places on one house: P footprint, n outward edges. faceAt(x, z): wall face of the edge with this middle, as [F, offset] or null.
+//   free(x, z): nothing built there. Returns [x, z, nx, nz, width, leaves] or null.
+export function houseGate(P, faceAt, free, seed) {
+  const n = P.length >> 1, edges = [];
+  let s = 0, drawn = false;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
+  const area = Math.abs(s) / 2, sg = s < 0 ? -1 : 1;
+  if (area < 24 || area > 260 || hash(seed, 61) > .92) return null;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x = P[i * 2], z = P[i * 2 + 1], dx = P[j * 2] - x, dz = P[j * 2 + 1] - z, L = Math.hypot(dx, dz);
+    if (L < 1) continue;
+    const ux = dx / L, uz = dz / L, f = faceAt(x + dx / 2, z + dz / 2);
+    if (f) {
+      if (f[0][f[1] + 10] >= 5000 || f[0][f[1] + 10] > .8) return null; // a modelled facade or a shop front has its own door
+      drawn = true;
+    }
+    if (L >= 3.3) edges.push([x, z, ux, uz, L, sg * uz, -sg * ux, f]);
+  }
+  if (!drawn) return null; // not an ordinary wall mesh (hanok, landmark, model)
+  let best = null, score = 1;
+  for (const [x, z, ux, uz, L, nx, nz, f] of edges) {
+    const spots = [];
+    if (!f) {
+      const two = L > 2 * END + 1.75, w = two ? 1.44 + .26 * hash(seed, 62) : .92, m = (L - w - .2) / 2 - END;
+      spots.push([L / 2 + (hash(seed, 63) * 2 - 1) * Math.max(0, m) * .8, w, two ? 2 : 1]);
+    } else {
+      // between two windows, where the bays of the wall shader meet
+      const [F, o] = f, u0 = F[o + 6], du = F[o + 7] - u0, bays = Math.abs(du);
+      const fr = FRAME[wallClass(F[o + 17], F[o + 18], F[o + 19], 0, F[o + 20], F[o], F[o + 1], F[o + 4] - F[o + 10])[0]];
+      const strip = 2 * fr * L / bays, w = Math.min(.95, strip - .28), back = (F[o + 2] - F[o]) * ux + (F[o + 3] - F[o + 1]) * uz < 0;
+      if (w < .76 || bays < 1.5) continue;
+      const a = Math.min(u0, u0 + du);
+      for (let u = Math.ceil(a + .5); u < a + bays - .5; u++) {
+        const t = (u - u0) / du * L, q = back ? L - t : t;
+        if (q - w / 2 > END && q + w / 2 < L - END) spots.push([q, w, 1]);
+      }
+    }
+    for (const [t, w, k] of spots) {
+      const cx = x + ux * t, cz = z + uz * t;
+      let d = 0;
+      for (const e of [.4, .8, 1.2, 1.8, 2.6, 3.6, 5]) { if (![-.5, 0, .5].every(q => free(cx + nx * e + ux * w * q, cz + nz * e + uz * w * q))) break; d = e; }
+      // a long wall without windows is where a gate is missed most
+      const v = d + (!f && d > 1.7 ? 3 : 0) + hash(Math.round(cx * 8), Math.round(cz * 8)) * .4;
+      if (d >= 1.2 && v > score) { score = v; best = [cx, cz, nx, nz, w, k]; }
+    }
+  }
+  return best;
+}
+
+// Gate in a garden wall: the middle of the piece nearest to the middle of the run. pieces: civic items of one run
+export function wallGate(run) {
+  const p = run.length < 2 ? null : run[run.length >> 1];
+  return p && p.s[0] >= 2.1 ? p : null;
+}
+
+// Boxes [x along, y up, z out, sx, sy, sz, colour, tilt about x, near only] of a gate of clear width w with k leaves.
+//   d: how far the middle of the leaf stands from the wall plane, room: free wall beside the frame, garden: colour of the wall it stands in
+export function gateBoxes(w, k, seed, room = 0, garden = null) {
+  const B = [], h = 1.98, r = q => hash(seed, 70 + q), paint = PAINT[Math.min(PAINT.length - 1, Math.floor(r(0) * PAINT.length))];
+  const put = (x, y, z, sx, sy, sz, c, tilt = 0, near = 0) => B.push([x, y, z, sx, sy, sz, c, tilt, near]);
+  // leaf thickness selects the pattern in box-surface.js: .052 and .302 ribs, .056 and .306 pressed panels
+  const deep = garden ? .3 : .05, thick = deep + (r(1) < .55 ? .002 : .006), z = garden ? 0 : .032, face = z + thick / 2;
+  const trim = paint.map(v => v * .72), lw = w / k - .012;
+  for (let i = 0; i < k; i++) put((i - (k - 1) / 2) * w / k, .07 + h / 2, z, lw, h, thick, paint);
+  const pw = garden ? .31 : .07, fw = w + pw * 2;
+  for (const e of [-1, 1]) put(e * (w + pw) / 2, garden ? .95 : h / 2 + .03, garden ? 0 : .045, pw, garden ? 2.5 : h + .16, garden ? .31 : .09, garden || trim);
+  if (!garden) put(0, h + .11, .045, w, .07, .09, trim);
+  put(0, -.06, garden ? .02 : .12, w + .1, .24, garden ? .5 : .26, CONCRETE); // step, mostly in the ground
+  const top = garden ? 2.2 : h + .16, roof = r(2), eave = garden || room > .32 ? .3 : .1, out = garden ? .34 : .42 + r(3) * .16;
+  if (roof < (garden ? .5 : .42)) {
+    const zc = garden ? 0 : out / 2 - .02, sz = garden ? out * 2 : out;
+    put(0, top + .05, zc, fw + eave, .1, sz, CONCRETE);
+  } else if (roof < (garden ? 1 : .68)) {
+    // two tiled slopes, or one against a house
+    const c = r(4) < .6 ? TILE : CLAY, a = .5, len = garden ? .5 : out + .06;
+    for (const e of garden ? [-1, 1] : [1]) put(0, top + .15, e * (garden ? .2 : len / 2 * Math.cos(a) - .02), fw + eave + .04, .07, len, c, e * a);
+    put(0, top + .28, garden ? 0 : .04, fw + eave + .08, .09, .12, c);
+    put(0, top + .03, garden ? 0 : .08, fw + eave / 2, .06, garden ? .3 : .18, CONCRETE);
+  } else if (roof < .9) {
+    const c = r(4) < .5 ? STEEL : trim;
+    put(0, top + .14, out / 2 - .01, fw + eave, .022, out + .1, c, .3);
+    put(0, top + .03, out, fw + eave, .05, .02, c);
+    for (const e of [-1, 1]) put(e * (fw / 2 - .02), top + .02, out / 2, .025, .025, out, trim, .0, 1);
+  }
+  // the gap between the leaves, handles, lock
+  if (k > 1) put(.012, .07 + h / 2, face + .006, .05, h, .012, trim, 0, 1);
+  for (const e of k > 1 ? [-1, 1] : [1]) {
+    const x = k > 1 ? e * .11 : w / 2 - .1;
+    put(x, 1.06, face + .022, .026, .19, .026, STEEL, 0, 1);
+  }
+  put(k > 1 ? .11 : w / 2 - .1, .86, face + .008, .06, .1, .016, STEEL, 0, 1);
+  put(k > 1 ? -w / 4 : -.08, 1.25, face + .006, .26, .05, .012, DARK, 0, 1); // letter slot
+  // bell and house number on the pier or on the wall beside the frame
+  const side = r(5) < .5 ? -1 : 1, sx = garden ? (w + pw) / 2 : fw / 2 + .17, sz = garden ? .155 : 0;
+  if (garden || room > .32) {
+    put(side * sx, 1.42, sz + .014, .085, .13, .028, r(6) < .5 ? WHITE : DARK, 0, 1);
+    put(side * sx, 1.395, sz + .03, .03, .03, .008, r(6) < .5 ? DARK : STEEL, 0, 1);
+    put(side * sx, 1.72, sz + .006, .24, .16, .012, PLATE, 0, 1);
+    put(side * sx, 1.69, sz + .013, .15, .035, .004, WHITE, 0, 1);
+  } else {
+    put(0, h + .11, .096, .22, .062, .012, PLATE, 0, 1);
+    put(side * (w + pw) / 2, 1.4, .1, .05, .1, .02, WHITE, 0, 1);
+  }
+  return B;
+}
+
+export function createHouseGates({ THREE }, scene, relief) {
+  const G = () => globalThis.__game, tiles = new Map(), PM = new Float32Array(MAX * 16), PC = new Float32Array(MAX * 3);
+  const M = new THREE.Matrix4(), T = new THREE.Matrix4(), S = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ');
+  const stats = scene.userData.houseGates = { gates: 0, boxes: 0, ms: 0, list: [], all: [] };
+  const low = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
+  let pool = null, dead = false, raf = 0, key = '', walls = null, inWalls = [];
+
+  function* compute(tx, tz, F, own) {
+    const g = G(), coll = g.streamer.collider, H = g.heightAt, grid = new Map(), faces = new Map(), out = [];
+    for (let o = 0; o < F.length; o += FACE) {
+      if (o % (FACE * 2000) === 0) yield;
+      const x = Math.round((F[o] + F[o + 2]) * 2), z = Math.round((F[o + 1] + F[o + 3]) * 2), k = x * 8209 + z, old = faces.get(k);
+      if (old === undefined || F[o + 4] < F[old + 4]) faces.set(k, o); // the lowest face of an edge
+    }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      for (const q of coll.byChunk.get(tx + a + ',' + (tz + b)) || []) {
+        if (!isBldg(q)) continue;
+        for (let x = Math.floor(q.x0 / 20); x <= Math.floor(q.x1 / 20); x++) for (let z = Math.floor(q.z0 / 20); z <= Math.floor(q.z1 / 20); z++) {
+          const k = x * 4099 + z, c = grid.get(k);
+          if (c) c.push(q); else grid.set(k, [q]);
+        }
+      }
+      yield;
+    }
+    const faceAt = (x, z) => {
+      const X = Math.round(x * 4), Z = Math.round(z * 4);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const q = faces.get((X + a) * 8209 + Z + b);
+        if (q !== undefined && Math.hypot((F[q] + F[q + 2]) / 2 - x, (F[q + 1] + F[q + 3]) / 2 - z) < .2) return [F, q];
+      }
+      return null;
+    };
+    const at = (x, z) => grid.get(Math.floor(x / 20) * 4099 + Math.floor(z / 20)) || [];
+    const free = (x, z) => !at(x, z).some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && pip(x, z, q.pts));
+    let n = 0;
+    for (const b of own) {
+      if (++n % 4 === 0) yield;
+      if (!isBldg(b) || b.k !== 2 || b.open || b.porch || b.gw || b.ridge) continue;
+      const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, top = b.top - H(cx, cz);
+      if (!(top > 2.7 && top < 8.2)) continue;
+      const seed = Math.round(cx * 4) * 7919 + Math.round(cz * 4), q = houseGate(b.pts, faceAt, free, seed);
+      if (!q) continue;
+      const [x, z, nx, nz, w, k] = q, e = w / 2 + .1, ys = [-e, 0, e].map(t => H(x + nz * t + nx * .3, z - nx * t + nz * .3)), y = Math.max(...ys);
+      if (!(y - Math.min(...ys) < .3) || b.top - y < 2.55) continue;
+      out.push({ x, y, z, yaw: Math.atan2(nx, nz), cx, cz, B: gateBoxes(w, k, seed, k > 1 ? .5 : 0) });
+    }
+    return out;
+  }
+
+  // gates in the garden walls of houses. Walls of apartment blocks and schools look the same, so the building behind decides.
+  function gardens(items) {
+    const g = G(), H = g.heightAt, out = [];
+    let run = [];
+    const flush = () => {
+      const p = wallGate(run);
+      run = [];
+      if (!p) return;
+      const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+      for (const e of [1, -1]) {
+        // the wall stands 1.5 m in front of its house
+        const hx = p.x - s * e * 2.1, hz = p.z - c * e * 2.1;
+        const home = (g.streamer.collider.byChunk.get(Math.floor(hx / 500) + ',' + Math.floor(hz / 500)) || []).find(q => q.k === 2 && isBldg(q) && hx > q.x0 && hx < q.x1 && hz > q.z0 && hz < q.z1 && pip(hx, hz, q.pts));
+        if (!home) continue;
+        const seed = Math.round(p.x * 4) * 7919 + Math.round(p.z * 4), w = Math.min(1.7, p.s[0] - .66), y = Math.max(...[-.6, 0, .6].map(t => H(p.x + c * t, p.z - s * t)));
+        out.push({ x: p.x, y, z: p.z, yaw: p.yaw + (e < 0 ? Math.PI : 0), cx: p.x, cz: p.z, home, B: gateBoxes(w, 2, seed, 0, p.col) });
+        break;
+      }
+    };
+    for (const it of items) {
+      if (!isWall(it)) continue;
+      const q = run.at(-1);
+      if (q && !(q.yaw === it.yaw && Math.hypot(q.x - it.x, q.z - it.z) < (q.s[0] + it.s[0]) / 2 + .1)) flush();
+      run.push(it);
+    }
+    flush();
+    return out;
+  }
+
+  function draw(px, pz) {
+    const all = [...inWalls], homes = new Set(inWalls.map(q => Math.round((q.home.x0 + q.home.x1) * 2) + ',' + Math.round((q.home.z0 + q.home.z1) * 2)));
+    // a house with a gate in its garden wall needs none on the house
+    for (const t of tiles.values()) for (const q of t.list || []) if (!homes.has(Math.round(q.cx * 4) + ',' + Math.round(q.cz * 4))) all.push(q);
+    const R = low || G().mobile?.lowSpecActive ? FAR_LOW : FAR, near = [];
+    for (const q of all) { const d = Math.hypot(q.x - px, q.z - pz); if (d < R) near.push([d, q]); }
+    near.sort((a, b) => a[0] - b[0]);
+    let n = 0;
+    for (const [d, q] of near) for (const [x, y, z, sx, sy, sz, c, tilt, close] of q.B) {
+      if (n >= MAX || close && d > NEAR) continue;
+      T.makeRotationFromEuler(E.set(0, q.yaw, 0)).setPosition(q.x, q.y, q.z);
+      M.makeRotationX(tilt).scale(S.set(sx, sy, sz)).setPosition(x, y, z).premultiply(T).toArray(PM, n * 16);
+      PC.set(c, n * 3); n++;
+    }
+    stats.gates = near.length; stats.boxes = n; stats.list = near.map(a => a[1]); stats.all = all; // alley-life.js hangs nothing over a gate
+    if (n || pool) (pool ||= boxPool(THREE, scene)).set('house-gates', PM, PC, n);
+  }
+
+  function pump() {
+    raf = 0;
+    const g = G(), st = g?.streamer, P = g?.st?.pos;
+    if (dead || !P || !st?.collider?.byChunk || !g.heightAt) return;
+    const t0 = performance.now(), items = g.civicProps?.items;
+    let changed = false;
+    if (items && items !== walls) { walls = items; inWalls = gardens(items); changed = true; }
+    const X0 = Math.floor((P.x - FAR) / 500), X1 = Math.floor((P.x + FAR) / 500), Z0 = Math.floor((P.z - FAR) / 500), Z1 = Math.floor((P.z + FAR) / 500);
+    for (const [k, t] of tiles) if (t.tx < X0 || t.tx > X1 || t.tz < Z0 || t.tz > Z1 || relief.faces(k) !== t.F || st.collider.byChunk.get(k) !== t.own) { tiles.delete(k); changed = true; }
+    for (let tx = X0; tx <= X1; tx++) for (let tz = Z0; tz <= Z1; tz++) {
+      const k = tx + ',' + tz, F = relief.faces(k), own = st.collider.byChunk.get(k);
+      if (F && own && !tiles.has(k)) tiles.set(k, { tx, tz, F, own, job: compute(tx, tz, F, own), list: null });
+    }
+    work: for (const t of tiles.values()) while (t.job) {
+      const r = t.job.next();
+      if (r.done) { t.job = null; t.list = r.value; changed = true; }
+      if (performance.now() - t0 > 2) { if (t.job) raf = requestAnimationFrame(pump); break work; }
+    }
+    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8);
+    if (changed || next !== key) { key = next; draw(P.x, P.z); }
+    stats.ms = Math.max(stats.ms, performance.now() - t0);
+  }
+  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  return {
+    dispose() {
+      dead = true; clearInterval(timer); cancelAnimationFrame(raf); tiles.clear();
+      if (pool) { pool.clear('house-gates'); pool.release(); pool = null; }
+      delete scene.userData.houseGates;
+    },
+  };
+}

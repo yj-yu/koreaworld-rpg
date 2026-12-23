@@ -110,7 +110,11 @@ if(isWalk>.5&&vRdUv.x< -8.){
   diffuseColor.rgb=wCol;
   rdRough=.84-.11*walkSeal;
   rdAsp=.6;
-  rdSn=(.75+.25*mac)*(1.-.6*isEdge)*(1.-.45*isTac);}
+  rdSn=(.75+.25*mac)*(1.-.6*isEdge)*(1.-.45*isTac);
+  // Old snow: feet and shovels cleared the middle. Heaps stay behind the kerb, scraps along the walls.
+  if(uSnowAge>0.){
+    rdSn=mix(rdSn,1.3*S(.2,.5,cw)*(1.-S(.45,1.4,cw+.9*(trN(vec2(cl*.9,8.3))-.3)))*S(.42,.7,trN(vec2(cl*.21,3.7)))+.75*S(2.9,4.2,cw)*S(.42,.7,mac),uSnowAge);
+  }}
 else if(rdDet<-1.5){\
 float pf=clamp(1.-S(.05,.09,abs(fract(vRdUv.y*.4)-.5)*2.5)+step(.92,vRdUv.x)+step(vRdUv.x,.08),0.,1.);\
 diffuseColor.rgb=mix(vColor.rgb*(.92+.08*sin(vR01W.y*34.)),vec3(.16,.18,.20),pf);\
@@ -210,7 +214,7 @@ if(vColor.g<-.45)discard;\
 float code=floor(rdDet+.5),flg=mod(code,16.),ow=step(.5,mod(flg,2.)),isBus=step(.5,mod(floor(flg*.5),2.)),isRbt=step(.5,mod(floor(flg*.25),2.)),isExp=step(.5,floor(flg*.125)),fullW=floor(code/16.)*.1,narrow=max(0.,64.*(rdDet-code-.375)),hw=fullW-.5*narrow,ac=vRdUv.x*5.*(hw/fullW),al=vRdUv.y*5.,aa=rdAa,absA=abs(ac),jDist=vColor.g*24.-6.;
 if(uNight>.3&&hw>3.){
   float distanceToEye=length(vR01W-cameraPosition);
-  float stationMix=NUM_SPOT_LIGHTS>0?S(300.,430.,distanceToEye):uTrace>1.5?S(38.,93.,distanceToEye):1.;
+  float stationMix=S(300.,430.,distanceToEye);
   vec3 ambient=vec3(.051,.040,.031)*(.84+.32*mac);
   rdSpill=ambient;
   if(stationMix>.0){
@@ -367,6 +371,8 @@ if(uSnow>.001){
   busy=mix(busy,.5,S(.36,.47,abs(laneU-.5)));
   float cross=1.-S(5.,14.,jDist);
   rdSn=max(edge,mix(mix(.82-.16*mid-.3*busy,.26+.2*smear-.08*busy,tyre),laidOver(vR01L.xz),cross))*(1.-.85*S(hw-.4,hw-.2,absA)*(1.-isRbt));
+  // Old snow: the carriageway is ploughed and salted. What was pushed aside lies behind the kerb, on the pavement.
+  rdSn*=1.-max(uSnowAge,0.);
   rdGrime=(1.-edge)*mix(clamp(.4+.25*mid+.4*busy+.4*tyre,0.,1.),.7,cross);
 }
 }\
@@ -397,15 +403,18 @@ rdSn=(.75+.25*mac)*(rdDet>.005?1.:clamp(1.-.45*(1.-S(.9,2.,rdCx))-.45*rdTk,0.,1.
 float sz=rdSZ(vR01W.xz);\
 if(sz>.001)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.12,.1)*(.76+.08*mac)*(.94+.12*grit),sz*.9);\
 }
-if(uSnow>.001){
+// Frost whitens no asphalt that cars and salt keep warm, only a breath of it lies on the paving.
+if(uSnowAge<0.){
+  rdSn=isWalk*uSnow*S(.35,.75,mac)*.5;
+}else if(uSnow>.001){
   bool paint=rdDet>1.5&&rdDet<9.4;
   // Lane lines lie where few wheels pass.
-  if(paint)rdSn=max(rdSn,rdDet>2.5&&rdDet<5.5&&abs(vRdUv.x)<.3?.55:.9*laidOver(vR01L.xz));
+  if(paint)rdSn=max(rdSn,(rdDet>2.5&&rdDet<5.5&&abs(vRdUv.x)<.3?.55:.9*laidOver(vR01L.xz))*(1.-uSnowAge));
   // Snow lies where wheels and feet do not press it away. The noise breaks the
   // rim of thin cover into patches. Amounts are estimates from winter photographs.
   float snFar=S(.03,.3,rdFw),lump=mix(trN(r03(vR01L.xz,1.9,1024.)),.5,snFar);
   float crumb=mix(trN(r03(vR01L.xz,11.,1024.)),.5,S(.012,.06,rdFw));
-  float depth=uSnow*rdSn+(mac-.5)*.22+(lump-.5)*.26+(crumb-.5)*.2;
+  float depth=mix(uSnow,.3+.7*uSnow,max(uSnowAge,0.))*rdSn+(mac-.5)*.22+(lump-.5)*.26+(crumb-.5)*.2;
   // Two sizes of grain, each gone before it is smaller than a pixel.
   float grit=.55*(trN(r03(vR01L.xz,43.,1024.))-.5)*(1.-S(.007,.022,rdFw))+.45*(trN(r03(vR01L.xz+vR01L.zx*vec2(.37,-.37),89.,1024.))-.5)*(1.-S(.003,.011,rdFw));
   // Up close a rim is crumbs and grains, not a soft shadow.
@@ -417,12 +426,14 @@ if(uSnow>.001){
   if(paint&&rdSn+grit*1.1+(crumb-.5)*.5>mix(.12,.45,near))discard;
   rdGrime=clamp(rdGrime*(.55+.9*lump)*(1.25-.6*rdSn),0.,1.);
   // Feet press the pavement snow flat and grey along the middle.
-  if(isWalk>.5)rdGrime=.55*S(.42,.7,lump*.6+crumb*.4)*S(.3,1.,uSnow);
+  if(isWalk>.5)rdGrime=max(.55*S(.42,.7,lump*.6+crumb*.4)*S(.3,1.,uSnow),uSnowAge*S(.35,.7,lump*.5+crumb*.5)*.8);
   rdShade=mix(1.,.74+.26*lump+.26*crumb+.24*grit,rdSn);
   rdLie=rdSn*(.035+.03*lump+.014*crumb);
 }else rdSn=0.;
-float rdSl=uSnow*rdAsp*(rdWt*.85+.25)*(1.-rdSn),rdWet=max(uWet,rdSl*.5);\
-rdPud=max(S(.50,.70,mac+rdPud)*uWet,rdSl*.45);
+// A road dries in patches: wheel tracks first, hollows last. Fully wet and fully dry stay as they are.
+float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.55+3.2*(mac-.5)-.35*rdWt,0.,1.));
+float rdSl=uSnow*max(1.-abs(uSnowAge),0.)*rdAsp*(rdWt*.85+.25)*(1.-rdSn),rdWet=max(wetHere,rdSl*.5);\
+rdPud=max(S(.50,.70,mac+rdPud)*wetHere,rdSl*.45);
 if(isWalk>.5)rdPud*=.45+.25*walkSeal;
 diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.78,.66,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.47,.56,.56),uNight),.72*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
 /* rain film */
@@ -495,7 +506,7 @@ if(uTrace>1.5 && rdFw<.14 && vR01N.y>.85){
     float fines=trN(r03(stPos,7.5,1024.));
     float scar=S(.57,.83,splotch*.67+fines*.33)*rdWt*stNear;
     diffuseColor.rgb*=1.-.32*scar;
-    rdPud=clamp(rdPud+uWet*stNear*(.37*(splotch-.5)+.25*scar),0.,1.);
+    rdPud=clamp(rdPud+wetHere*stNear*(.37*(splotch-.5)+.25*scar),0.,1.);
     rdRough-=.13*scar;
   }
 }
@@ -511,11 +522,11 @@ if(uTrace>1.5 && stRoad>.001 && rdAsp>.1){
   float dry=1.-max(.58*rdWet,.55*uNight);
   diffuseColor.rgb*=mix(vec3(1.),stone,asphalt*dry);
   // Water collects between the stones before it covers the high points.
-  rdPud=clamp(rdPud+uWet*asphalt*(.22*binder+.14*rdWt),0.,1.);
+  rdPud=clamp(rdPud+wetHere*asphalt*(.22*binder+.14*rdWt),0.,1.);
 }
 float rdWater=0.;
 vec2 rdRing=vec2(0.);
-if(uWet>.001&&rdAsp>.1&&vR01N.y>.8){
+if(wetHere>.001&&rdAsp>.1&&vR01N.y>.8){
   float edge=(mac-.5)*.4+stGrain+roadScan.z;
   float pool=clamp(rdPud*(1.+edge*1.24+stWear*.7),0.,1.);
   // Micro hollows retain a little water. No standing pools on steep roads.
@@ -527,14 +538,14 @@ if(uWet>.001&&rdAsp>.1&&vR01N.y>.8){
     float basin=trN(r03(stPos,.44,1024.)+vec2(17.,4.));
     float worn=trN(r03(stPos,3.25,1024.));
     float fill=S(.48,.68,basin*.49+mac*.24+worn*.27+.14*stWear-.23*roadScan.z);
-    float standing=fill*S(.985,.999,vR01N.y)*S(.18,.77,uWet);
+    float standing=fill*S(.985,.999,vR01N.y)*S(.18,.77,wetHere);
     float ridges=clamp(.77+.65*(worn-.5)+.33*fill-.43*roadScan.z,.38,1.);
     pool=mix(pool,max(standing,S(.22,.87,pool)*(.54+.46*fill))*ridges,rim*.94);
     diffuseColor.rgb*=1.-rim*(.19*pool+.14*(1.-worn));
     rdPud=mix(rdPud,pool,rim*.69);
   }
   float film=.16+.19*S(-.21,.19,edge);
-  rdWater=uWet*rdAsp*(1.-rdSn)*mix(film,1.,pool)*(1.-S(.14,.65,rdFw));
+  rdWater=wetHere*rdAsp*(1.-rdSn)*mix(film,1.,pool)*(1.-S(.14,.65,rdFw));
   if(uRain>.001&&rdWater>.05&&rdFw<.072){
     rdRing=rainSlope(vR01L.xz,uTime,rdFw*.5)*uRain*(1.-S(.014,.072,rdFw));
   }

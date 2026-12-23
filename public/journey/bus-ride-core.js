@@ -52,6 +52,21 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
   return out;
 }
 
+// 탄 버스의 다음 정류장: 지금 가장자리에서 버스가 고른 다음 가장자리, 그 뒤는 가장 곧게 이어지는 길을 따라 3 km 안 (서울 버스는 노선 차례가 없어 추정).
+//   지방 노선(seq)이 있으면 그 차례대로, 남은 정류장 수는 노선 끝까지
+export function aheadStop(rd, tr) {
+  const ag = tr?.busTrip?.bus, E = tr?.graph?.edges, N = tr?.graph?.nodes, s0 = +rd.s || 0;
+  let e = rd.e, acc = -s0;
+  for (let k = 0; e && k < 16 && acc < 3000; k++) {
+    if (e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2)) return { name: e.sn, d: Math.max(0, Math.round(acc + e.stopS)) };
+    acc += e.L || 0;
+    let nx = k === 0 && ag?.nf === e ? ag.nx : null;
+    if (!nx) { let bd = -2; for (const id of N?.[e.v]?.[3] || []) { const o = E?.[id]; if (!o || o.v === e.u) continue; const c = o.dx0 * e.dx1 + o.dz0 * e.dz1; if (c > bd) { bd = c; nx = o; } } }
+    e = nx;
+  }
+  return null;
+}
+
 // Seoul buses choose streets as they go, with no stable future stop list.
 // Count actual door calls on this ride. Never turn a missed call into a
 // request for some later stop, even after a suspended tab resumes.

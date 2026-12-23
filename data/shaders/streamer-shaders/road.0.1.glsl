@@ -22,7 +22,7 @@ tn.xy*=s;\
 return normalize((viewMatrix*vec4(normalize(T*tn.x+B*tn.y+N*tn.z),0.)).xyz);\
 }
 varying vec2 vRdUv;
-uniform float uNight,uWet,uSnow;\
+uniform float uSnowAge;uniform float uNight,uWet,uSnow;\
 uniform vec4 uSZ[24];\
 float rdSZ(vec2 w){\
 float sz=0.;\

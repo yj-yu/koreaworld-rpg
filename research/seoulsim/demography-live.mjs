@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SEOUL_GU_NAMES } from './social-problems-live.mjs';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(MODULE_DIR, '../..');
@@ -51,6 +52,35 @@ const DEFAULT_PROVINCES_EN = Object.freeze({
   경남: 'Gyeongnam',
   제주: 'Jeju',
 });
+
+const SEOUL_GU_SET = new Set(SEOUL_GU_NAMES);
+const SIDO_EN_TO_SHORT = Object.freeze(
+  Object.fromEntries(Object.entries(DEFAULT_PROVINCES_EN).map(([ko, en]) => [en.toLowerCase(), ko])),
+);
+
+function normalizeShockRegion(region) {
+  const raw = typeof region === 'string' ? region.trim() : '';
+  return (raw || 'all').toLowerCase();
+}
+
+function isValidSeoulGuRegion(normRegion) {
+  if (!normRegion) return false;
+  const gu = normRegion.startsWith('서울/') ? normRegion.slice(3).trim() : normRegion;
+  return Boolean(gu) && SEOUL_GU_SET.has(gu);
+}
+
+function heatwaveMatchesSido(region, sidoShort) {
+  const r = normalizeShockRegion(region);
+  if (r === 'all' || r === '전국') return true;
+  const s = typeof sidoShort === 'string' ? sidoShort.trim().toLowerCase() : '';
+  if (!s) return false;
+  if (s === '서울') {
+    return r === '서울' || r === 'seoul' || isValidSeoulGuRegion(r);
+  }
+  const enShort = SIDO_EN_TO_SHORT[r];
+  if (enShort && enShort === s) return true;
+  return r === s;
+}
 
 // Fallback 2024 measured Statistics Korea 17-sido TFRs (used only if korea-targets.json is absent).
 const FALLBACK_SIDO_TFR = Object.freeze([
@@ -412,14 +442,19 @@ export function stepDemographyWeek(state, ctx = {}) {
   const rentIdx = clamp(finiteOr(macro.rentIdx, 1.0), 0.5, 3.0);
   const seoulRentIdx = clamp(finiteOr(macro.seoulRentIdx, rentIdx), 0.5, 3.0);
 
-  let shockStress = 0;
+  let macroShockStress = 0;
+  let globalHeatStress = 0;
   let stimulusLift = 0;
+  const heatwaveShocks = [];
   for (const s of shocks) {
     if (!s || typeof s !== 'object') continue;
     const sev = clamp(finiteOr(s.severity, 0.5), 0.05, 1.0);
-    if (s.kind === 'inflation_shock') shockStress += 0.04 * sev;
-    else if (s.kind === 'heatwave') shockStress += 0.02 * sev;
-    else if (s.kind === 'fiscal_stimulus') stimulusLift += 0.03 * sev;
+    if (s.kind === 'inflation_shock') macroShockStress += 0.04 * sev;
+    else if (s.kind === 'heatwave') {
+      heatwaveShocks.push({ region: s.region, sev });
+      const r = normalizeShockRegion(s.region);
+      if (r === 'all' || r === '전국') globalHeatStress += 0.02 * sev;
+    } else if (s.kind === 'fiscal_stimulus') stimulusLift += 0.03 * sev;
   }
 
   const balanceDelta = balance - 0.30;
@@ -431,11 +466,9 @@ export function stepDemographyWeek(state, ctx = {}) {
   const wfhDelta = wfh - 0.10;
 
   // Regional balance support composite (0 at default policy, positive under stronger balanced regional policy).
-  const regionalSupport = clamp(
-    0.70 * balanceDelta + 1.85 * localDelta + 2.4 * (socDelta + healthDelta) + 0.85 * industryDelta + stimulusLift - shockStress,
-    -0.6,
-    1.1,
-  );
+  const baseRegionalSupport =
+    0.70 * balanceDelta + 1.85 * localDelta + 2.4 * (socDelta + healthDelta) + 0.85 * industryDelta + stimulusLift;
+  const regionalSupport = clamp(baseRegionalSupport - (macroShockStress + globalHeatStress), -0.6, 1.1);
 
   // Youth retention index (1.0 baseline, >1.0 when non-capital regions retain/attract young adults).
   const targetRetention = clamp(
@@ -465,6 +498,15 @@ export function stepDemographyWeek(state, ctx = {}) {
     sidoJobsMap.set(s.short, jobsChg);
     const isCap = CAPITAL_SIDOS.has(s.short);
 
+    let sidoHeatStress = 0;
+    for (const hs of heatwaveShocks) {
+      if (heatwaveMatchesSido(hs.region, s.short)) {
+        sidoHeatStress += 0.02 * hs.sev;
+      }
+    }
+    const sidoShockStress = macroShockStress + sidoHeatStress;
+    const sidoRegionalSupport = clamp(baseRegionalSupport - sidoShockStress, -0.6, 1.1);
+
     let policyLift = 0;
     if (isCap) {
       policyLift =
@@ -476,7 +518,7 @@ export function stepDemographyWeek(state, ctx = {}) {
         (s.short === '서울' ? seoulRentStress : rentStress);
     } else {
       policyLift =
-        0.18 * regionalSupport +
+        0.18 * sidoRegionalSupport +
         0.14 * welfareDelta +
         0.007 * jobsChg +
         stimulusLift -
@@ -484,7 +526,7 @@ export function stepDemographyWeek(state, ctx = {}) {
     }
 
     const targetTfr = clamp(
-      s.baseTfr * (1 + policyLift - cpiStress - unempStress - shockStress * 0.5),
+      s.baseTfr * (1 + policyLift - cpiStress - unempStress - sidoShockStress * 0.5),
       0.35,
       2.10,
     );
@@ -722,28 +764,45 @@ export function serializeDemographyState(state) {
 
 export function restoreDemographyState(raw, fallbackData) {
   const base = initDemographyState(fallbackData);
-  if (!raw || typeof raw !== 'object' || raw.schema !== 'koop-demography-live-v1') {
+  if (!raw || typeof raw !== 'object') {
     return base;
   }
-  const week = Math.min(1_000_000, Math.max(0, Math.floor(finiteOr(raw.week, 0))));
-  base.week = week;
-  base.youthRetentionIndex = clamp(finiteOr(raw.youthRetentionIndex, 1.0), 0.7, 1.5);
-  base.cohortAge65SharePct = clamp(finiteOr(raw.cohortAge65SharePct, base.baseCohortAge65SharePct), 10, 50);
+  const rawSchema = raw.schema;
+  if (rawSchema !== 'koop-demography-live-v1') {
+    return base;
+  }
+  const rawWeek = raw.week;
+  const rawYouthRetention = raw.youthRetentionIndex;
+  const rawCohortAge65 = raw.cohortAge65SharePct;
+  const rawSidoTfr = raw.sidoTfr;
+  const rawUnits = raw.units;
 
-  if (Array.isArray(raw.sidoTfr) && raw.sidoTfr.length === base.sido.length) {
+  const week = Math.min(1_000_000, Math.max(0, Math.floor(finiteOr(rawWeek, 0))));
+  base.week = week;
+  base.youthRetentionIndex = clamp(finiteOr(rawYouthRetention, 1.0), 0.7, 1.5);
+  base.cohortAge65SharePct = clamp(finiteOr(rawCohortAge65, base.baseCohortAge65SharePct), 10, 50);
+
+  if (Array.isArray(rawSidoTfr) && rawSidoTfr.length === base.sido.length) {
     for (let i = 0; i < base.sido.length; i++) {
-      const v = finiteOr(raw.sidoTfr[i], NaN);
+      if (!Object.hasOwn(rawSidoTfr, i)) continue;
+      const rawVal = rawSidoTfr[i];
+      const v = finiteOr(rawVal, NaN);
       if (Number.isFinite(v)) base.sido[i].tfr = clamp(v, 0.35, 2.1);
     }
   }
 
-  if (Array.isArray(raw.units) && raw.units.length === base.units.length) {
+  if (Array.isArray(rawUnits) && rawUnits.length === base.units.length) {
     for (let i = 0; i < base.units.length; i++) {
-      const row = raw.units[i];
+      if (!Object.hasOwn(rawUnits, i)) continue;
+      const row = rawUnits[i];
       if (!Array.isArray(row) || row.length < 3) continue;
-      const pop = finiteOr(row[0], NaN);
-      const a65 = finiteOr(row[1], NaN);
-      const w20 = finiteOr(row[2], NaN);
+      if (!Object.hasOwn(row, 0) || !Object.hasOwn(row, 1) || !Object.hasOwn(row, 2)) continue;
+      const rawPop = row[0];
+      const rawA65 = row[1];
+      const rawW20 = row[2];
+      const pop = finiteOr(rawPop, NaN);
+      const a65 = finiteOr(rawA65, NaN);
+      const w20 = finiteOr(rawW20, NaN);
       if (
         Number.isFinite(pop) &&
         Number.isFinite(a65) &&

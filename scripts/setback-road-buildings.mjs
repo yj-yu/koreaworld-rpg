@@ -11,7 +11,7 @@
  *   - audit-conflicts 와 같은 검사를 민 모양에 해서 하나라도 나빠지면 그 건물은 그대로: 차도 중심선 관통, 다른 건물 중심과 겹침, 슬리버, 차로 위 비율.
  *   - 건너뜀: 숨긴 건물, 중심이 K 안(도로가 건물을 꿰뚫음: 자료 어긋남, 조금 밀어선 안 풀림),  *     (3D 모형 건물은 모양 대신 건물째 옮기고 arch-inst 자리도 같이 옮긴다), 민 뒤 넓이가 60% 아래로 줄거나 방향이 뒤집히거나 변끼리 엇갈리는 건물.
  *   - 붙은 간판(가장 가까운 벽이 민 건물, 12.5 m 안: 고아 간판 감사 반경)은 같은 변의 같은 비율 자리로 옮긴다.
- *   - 청크 바이트 수와 건물 순번은 그대로, 바뀐 청크의 SHA를 arch-inst 머리와 arch-map 색인에 맞춘다. 원거리 HLOD는 그대로 (3 m 이하 차이).
+ *   - 청크 바이트 수와 건물 순번은 그대로, 바뀐 청크의 SHA를 arch-inst 머리와 arch-map 색인에 맞춘다. 고층 건물의 자동 원경도 새 필지에 맞춘다.
  *   - --curb: 보도선까지는 3 m 넘게 밀어야 해서 남은 건물을 차로 끝 + 0.3 m 연석선까지만 민다 (차로 침범만이라도 없앤다).
  * 사용: node scripts/setback-road-buildings.mjs [--curb] [--check]   (순서: 기본, --curb, 다시 기본 --check)   (청크를 다시 만들거나 hide-carriageway-buildings 뒤에 다시 돌린다)
  */
@@ -19,7 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { decodeChunk, chunkOrigin, QUANT } from '../src/chunk-decode.js';
-import { RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { moveSkyline } from './lib/skyline-lots.mjs';
+import { decodeHLOD, encodeHLOD, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import { SEOUL_HERO_LANDMARKS, inHeroLandmarkExclusion } from '../src/districts.js';
 import { heroConflictExclusions } from './lib/conflict-geometry.mjs';
 import './lib/world-static.mjs';
@@ -159,6 +160,15 @@ for (let again = true; again;) {
 console.log(`[setback] buildings moved back from roads: ${moved.length} (skipped: ${JSON.stringify(skip)}, vertices left (needed > ${MAXM} m): ${maxCapped})`);
 if (CHECK) process.exit(moved.length ? 1 : 0);
 if (!moved.length) process.exit(0);
+
+// Keep the raised lots at their new centre before the next skyline pass.
+const far = path.join(DIR, 'hlod.bin');
+if (fs.existsSync(far)) {
+  const raw = fs.readFileSync(far), blocks = decodeHLOD(Uint8Array.from(raw).buffer);
+  const changes = moved.filter(({ c, bi }) => !man.hlod?.centres?.[c.ck + '#' + bi])
+    .map(({ c, bi, Q }) => ({ from: c.dec.buildings[bi], to: Q }));
+  if (moveSkyline(blocks, changes)) fs.writeFileSync(far, Buffer.from(encodeHLOD(blocks)));
+}
 
 // 1. 청크 꼭짓점 쓰기
 const byCk = new Map(); for (const m of moved) (byCk.get(m.c.ck) || byCk.set(m.c.ck, []).get(m.c.ck)).push(m);

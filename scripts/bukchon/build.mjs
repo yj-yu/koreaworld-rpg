@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Bukchon city hanok, one model per area: public/models/heroes/palace-hanok-bukchon-N.glb
+// from data/palaces/bukchon/<area>.json (format: scripts/bukchon/README.md).
+//
+//   node scripts/bukchon/build.mjs [gahoe|gyedong|samcheong|jaedong ...]   build (all areas without a name)
+//   node scripts/bukchon/build.mjs --list <area> <chunk/index> ...         show how houses were planned
+//
+// It writes the model, its entry in landmarks-meta.json (collision, far shapes) and world-static.json, and the mask of the
+// ordinary buildings it stands in for (src/bukchon-mask.js, public/data/worker-tables.json).
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { NodeIO, Document, Format } from '@gltf-transform/core';
+import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import { ROOT, around, building, chunk, heightAt, inPoly, toLL, toXZ } from './site.mjs';
+import { plan, lowest } from './plan.mjs';
+import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, side, steps, stone, tiledWall, wall } from './kit.mjs';
+
+export const AREAS = { gahoe: 1, gyedong: 2, samcheong: 3, jaedong: 4 };
+const DATA = path.join(ROOT, 'data/palaces/bukchon'), r2 = v => Math.round(v * 100) / 100;
+export const load = area => JSON.parse(fs.readFileSync(path.join(DATA, area + '.json'), 'utf8'));
+const others = keys => { const s = new Set(keys); return s; };
+
+/** Turns the quarter: a wing whose ridge runs along v is drawn in a frame turned by 90 degrees. */
+const along = (F, w) => w.axis === 'u' ? { f: F, U0: w.u0, U1: w.u1, V0: w.v0, V1: w.v1, lo: 'u0', hi: 'u1' }
+  : { f: new Frame(F.x, F.z, F.a + Math.PI / 2), U0: w.v0, U1: w.v1, V0: -w.u1, V1: -w.u0, lo: 'v0', hi: 'v1' };
+
+export function buildArea(name) {
+  const A = load(name), [ox, oz] = toXZ(A.center), oy = r2(heightAt(ox, oz)), M = new Mesh(), coll = [], far = [], report = { houses: 0, wings: 0, walls: 0, gates: 0, lane: [], gone: [] };
+  const all = Object.keys(AREAS).filter(a => fs.existsSync(path.join(DATA, a + '.json'))).flatMap(a => Object.keys(load(a).houses));
+  const hidden = others(all), H0 = Object.entries(A.houses);
+  // Collision outline; its lowest ground is where the game will stand the piece (landmark-ground.js)
+  const solid = (f, u0, u1, v0, v1, top) => {
+    const P = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => { const p = f.p(u, 0, v); return [r2(p[0] - ox), r2(p[2] - oz)]; }), low = lowest(P.map(([x, z]) => [x + ox, z + oz]));
+    const c = { pts: P, h: 0 }; coll.push(c); c.set = t => { c.h = r2(t - oy); }; if (top != null) c.set(top); return { low, c };
+  };
+  const anchor = (f, u, v, low) => M.face('atlas', [f.p(u, low - .4, v), f.p(u + .05, low - .4, v), f.p(u, low - .4, v + .05)], [[.97, .95], [.97, .95], [.97, .95]], COL.stone, [0, -1, 0]);
+  const tiled = (f, a, b, opt, open = [true, true]) => {
+    // Long walls climb the hill in steps
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), hh = Array.from({ length: 9 }, (_, i) => { const t = f.p(a[0] + (b[0] - a[0]) * i / 8, 0, a[1] + (b[1] - a[1]) * i / 8); return heightAt(t[0], t[2]); });
+    const n = Math.max(1, Math.ceil((Math.max(...hh) - Math.min(...hh)) / .4), Math.ceil(L / 14)), P = k => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+    for (let i = 0; i < n; i++) {
+      const p = P(i), q = P(i + 1), g = new Frame(f.p(p[0], 0, p[1])[0], f.p(p[0], 0, p[1])[2], f.a + Math.atan2(q[1] - p[1], q[0] - p[0])), l = L / n;
+      const { low, c } = solid(g, -.02, l + .02, -.22, .22), hi = Math.max(...[0, .5, 1].map(k => { const t = g.p(l * k, 0, 0); return heightAt(t[0], t[2]); }));
+      c.set(tiledWall(M, g, [0, 0], [l, 0], low, hi, { ...opt, caps: [i > 0 || open[0], i < n - 1 || open[1]] })); anchor(g, l / 2, 0, low); report.walls++;
+    }
+  };
+  const gateAt = (f, u, v, opt) => {
+    const w = opt.kind === 'soseul' ? 2.8 : 2.2, g = f.p(u, 0, v), y = heightAt(g[0], g[2]) + .12, { low, c } = solid(f, u - w / 2, u + w / 2, v - .5, v + .5), F2 = new Frame(g[0], g[2], f.a);
+    c.set(gateHouse(M, F2, Math.max(y, low + .1), low, opt)); anchor(F2, 0, 0, low); report.gates++;
+  };
+
+  for (const [key, set] of H0) {
+    if (set.hide) continue;
+    const b = { ...building(key) }; if (set.outline) b.pts = set.outline.map(toXZ);
+    const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]), R = around(Math.min(...xs) - 30, Math.min(...zs) - 30, Math.max(...xs) + 30, Math.max(...zs) + 30), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const close = R.buildings.filter(q => q.key !== key && q.pts.some(([x, z]) => Math.hypot(x - mx, z - mz) < 40)).map(q => q.pts);
+    const p = plan(b, set, { others: close, lanes: R.lanes.filter(l => Math.hypot((l.a[0] + l.b[0]) / 2 - mx, (l.a[1] + l.b[1]) / 2 - mz) < 45 + Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) / 2) });
+    if (p.notes.length) report[p.notes[0]].push(key);
+    if (!p.wings.length) continue;
+    report.houses++;
+    const { F, floor } = p, hw = (set.hw ?? HW), y1 = floor + hw, eave = set.eave ?? .14;
+    p.wings.forEach((w, i) => {
+      report.wings++;
+      const J = along(F, w), D = J.V1 - J.V0, ends = w.ends, cut = w.cut.map((c, n) => c == null ? null : c), U0 = ends[0] === 'join' ? w.reach[J.lo] : J.U0 - eave, U1 = ends[1] === 'join' ? w.reach[J.hi] : J.U1 + eave;
+      const inV = J.f === F ? w.w.v0 - w.v0 : w.w.u0 - w.u0, wallIn = Math.max(.2, Math.min(D * .13, .45)) + eave;
+      const top = roof(M, J.f, { U0, U1, V0: J.V0 - eave, V1: J.V1 + eave, y: y1 + .2 - i * .02, rise: w.rise, ends, cut, wallIn, lift: D < 3 ? .14 : .26, foot: .22 - i * .02 });
+      void inV;
+      const { low, c } = solid(F, w.w.u0 - .06, w.w.u1 + .06, w.w.v0 - .06, w.w.v1 + .06); c.set(top); anchor(F, (w.w.u0 + w.w.u1) / 2, (w.w.v0 + w.w.v1) / 2, low);
+      for (const s of w.sides) {
+        const L = s.len, P = k => [s.a[0] + (s.b[0] - s.a[0]) * k / L, s.a[1] + (s.b[1] - s.a[1]) * k / L], seed = p.H + i;
+        const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); side(M, F, P(s0), P(s1), s.d, floor, { style: s.style, base: p.base, seed, hw }); };
+        if (!s.gate) { part(0, L); continue; }
+        const at = Math.min(L - 1, Math.max(1, L * (p.H % 2 ? .3 : .7))), a = P(at - .85), e = P(at + .85), m = F.p((a[0] + e[0]) / 2 + s.d[0] * .6, 0, (a[1] + e[1]) / 2 + s.d[1] * .6), y = Math.min(floor, Math.max(low - .1, heightAt(m[0], m[2]) + .12));
+        part(0, at - .85); part(at + .85, L); stone(M, F, a, e, low - .4, y, s.d); doorway(M, F, a, e, s.d, y, y1); report.gates++;
+      }
+      // Under the wall plate: a timber beam closes the gap up to the rafters
+      M.fine = true; for (const s of w.sides) wall(M, F, s.a, s.b, y1, y1 + .3, s.d, 'plank', { m0: 2 }); M.fine = false;
+      if (area(w) > 42) far.push([area(w), ['b', r2((w.u0 + w.u1) / 2 * F.c - (w.v0 + w.v1) / 2 * F.s + F.x - ox), r2(low - oy), r2((w.u0 + w.u1) / 2 * F.s + (w.v0 + w.v1) / 2 * F.c + F.z - oz), r2(w.u1 - w.u0 - .6), r2(y1 + .6 - low), r2(w.v1 - w.v0 - .6), +(-F.a).toFixed(4), 0x50565c]]);
+    });
+    for (const q of p.runs) {
+      const opt = { h: set.wallH ?? 1.85, base: p.base, upper: set.wallTop ?? 'plaster' }, ln = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / ln, (q.b[1] - q.a[1]) / ln];
+      if (!q.gate) { tiled(F, q.a, q.b, opt, q.open); continue; }
+      const gw = q.gate === 'soseul' ? 1.45 : 1.02, mid = ln / 2, P = k => [q.a[0] + dir[0] * k, q.a[1] + dir[1] * k];
+      if (mid - gw > .3) { tiled(F, q.a, P(mid - gw), opt, [q.open[0], false]); tiled(F, P(mid + gw), q.b, opt, [false, q.open[1]]); }
+      const g = P(mid), out = Math.atan2(-q.d[0], q.d[1]), G = new Frame(F.p(g[0], 0, g[1])[0], F.p(g[0], 0, g[1])[2], F.a + out); gateAt(G, 0, 0, { kind: q.gate, w: Math.min(1.8, ln - .5) });
+    }
+  }
+  // Walls and gates that the area file draws by hand
+  for (const q of A.walls ?? []) {
+    const pts = q.line.map(toXZ), W = new Frame(0, 0, 0);
+    for (let i = 0; i + 1 < pts.length; i++) tiled(W, pts[i], pts[i + 1], { h: q.h ?? 1.9, base: q.base ?? 'sago', upper: q.top ?? 'plaster' });
+  }
+  for (const g of A.gates ?? []) { const [x, z] = toXZ(g.at); gateAt(new Frame(x, z, ((g.heading ?? 180) - 180) * Math.PI / 180), 0, 0, { kind: g.kind ?? 'pyeong', w: g.w ?? 1.8 }); }
+  far.sort((a, b) => b[0] - a[0]);
+  return { name, A, M, ox, oy, oz, coll: coll.map(({ pts, h }) => ({ pts, h })), far: far.slice(0, 40).map(v => v[1]), report };
+}
+const area = r => (r.u1 - r.u0) * (r.v1 - r.v0);
+
+/** Joins corners that agree in place and picture. The roof tiles are smooth and also need the same direction. Every other face is flat:
+ *  the game works out its normal, so corners are shared round edges and carry no normal. */
+function weld(k, flat) {
+  const o = { pos: [], nor: [], uv: [], idx: [] }, seen = new Map(), to = [];
+  for (let i = 0; i < k.pos.length / 3; i++) {
+    const p = k.pos.slice(i * 3, i * 3 + 3), n = k.nor.slice(i * 3, i * 3 + 3), t = k.uv.slice(i * 2, i * 2 + 2), key = [...p.map(v => Math.round(v * 200)), ...t.map(v => Math.round(v * 2000))].join();
+    const list = seen.get(key) ?? []; if (!list.length) seen.set(key, list);
+    let j = list.find(q => flat || n[0] * o.nor[q * 3] + n[1] * o.nor[q * 3 + 1] + n[2] * o.nor[q * 3 + 2] > .97);
+    if (j == null) { j = o.pos.length / 3; o.pos.push(...p); o.nor.push(...n); o.uv.push(...t); list.push(j); }
+    to.push(j);
+  }
+  for (let i = 0; i < k.idx.length; i += 3) { const q = [0, 1, 2].map(m => to[k.idx[i + m]]); if (q[0] !== q[1] && q[1] !== q[2] && q[0] !== q[2]) o.idx.push(...q); }
+  return o;
+}
+
+/** Fine triangles in strips of STRIP metres across the longer side of the area (z: 1 when they follow each other from north to south).
+ *  list: p0 start, w strip width, at first index of every strip and the end, q0 and q1 the two ends of every strip (model space),
+ *  most the largest part that 120 m can hold. */
+const STRIP = 8;
+function strips(d, ox, oz) {
+  const n = d.idx.length / 3, mid = (c, o) => Float64Array.from({ length: n }, (_, i) => (d.pos[d.idx[i * 3] * 3 + c] + d.pos[d.idx[i * 3 + 1] * 3 + c] + d.pos[d.idx[i * 3 + 2] * 3 + c]) / 3 - o), low = a => a.reduce((m, v) => Math.min(m, v)), size = a => a.reduce((m, v) => Math.max(m, v)) - low(a);
+  const x = mid(0, ox), y = mid(2, oz), z = +(size(y) > size(x)), [p, q] = z ? [y, x] : [x, y], p0 = Math.floor(low(p) / STRIP) * STRIP, of = i => Math.floor((p[i] - p0) / STRIP), order = Array.from(p.keys()).sort((a, b) => of(a) - of(b) || a - b), at = [], q0 = [], q1 = [];
+  order.forEach((t, i) => {
+    const s = of(t); while (at.length <= s) { at.push(i * 3); q0.push(9999); q1.push(-9999); }
+    q0[s] = Math.min(q0[s], Math.floor(q[t])); q1[s] = Math.max(q1[s], Math.ceil(q[t]));
+  });
+  return { idx: order.flatMap(t => [d.idx[t * 3], d.idx[t * 3 + 1], d.idx[t * 3 + 2]]), list: { z, p0, w: STRIP, at: [...at, n * 3], q0, q1 } };
+}
+/** Two draws: the kit picture and the roof tiles, both shared files in heroes/tex. */
+async function write({ M, ox, oy, oz }, id) {
+  await MeshoptEncoder.ready; await MeshoptDecoder.ready;
+  const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), tx = {}; let tris = 0, verts = 0, reach = 0;
+  doc.createExtension(KHRMeshQuantization).setRequired(true);
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+  const acc = (a, t, n = false) => doc.createAccessor().setBuffer(buf).setType(t).setArray(a).setNormalized(n);
+  // Fine parts follow the standard ones, sorted in strips: the game copies only the strips near the camera behind the standard part
+  for (const [kind, raw] of Object.entries(M.parts)) {
+    const flat = kind !== 'giwa', k = weld(raw.s, flat), d = weld(raw.d, flat), S = k.idx.length, base = k.pos.length / 3, cut = d.idx.length && strips(d, ox, oz);
+    const pos = k.pos.concat(d.pos), uv = k.uv.concat(d.uv), nor = k.nor.concat(d.nor), idx = cut ? k.idx.concat(cut.idx.map(v => v + base)) : k.idx, nv = pos.length / 3;
+    let ext = 0; const P = pos.map((v, i) => v - [ox, oy, oz][i % 3]); for (let i = 0; i < P.length; i++) { ext = Math.max(ext, Math.abs(P[i])); if (i % 3 !== 1) reach = Math.max(reach, Math.abs(P[i])); }
+    const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; uv.forEach((v, i) => { lo[i & 1] = Math.min(lo[i & 1], v); hi[i & 1] = Math.max(hi[i & 1], v); });
+    // Whole repeats may be dropped from the offset without a change in the picture
+    tx[kind] = { offset: [lo[0] - Math.floor(lo[0]), lo[1] - Math.floor(lo[1])], scale: [hi[0] - lo[0], hi[1] - lo[1]] };
+    const mat = doc.createMaterial(kind).setRoughnessFactor(kind === 'giwa' ? .74 : .86).setMetallicFactor(0).setDoubleSided(false).setBaseColorFactor(kind === 'giwa' ? [...lin(COL.tile), 1] : [1, 1, 1, 1]);
+    const prim = doc.createPrimitive().setMaterial(mat).setIndices(acc(nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 'SCALAR'))
+      .setAttribute('POSITION', acc(Int16Array.from(P, v => Math.round(v / ext * 32767)), 'VEC3', true))
+      .setAttribute('TEXCOORD_0', acc(Uint16Array.from(uv, (v, i) => Math.round((v - lo[i & 1]) / (hi[i & 1] - lo[i & 1]) * 65535)), 'VEC2', true));
+    if (kind === 'giwa') prim.setAttribute('NORMAL', acc(Int8Array.from(nor, v => Math.round(v * 127)), 'VEC3', true));
+    const node = doc.createNode(`${id}-${kind}`).setScale([ext, ext, ext]).setMesh(doc.createMesh(kind).addPrimitive(prim));
+    if (cut) node.setExtras({ standardCount: S, standardVerts: base, strips: { ...cut.list, at: cut.list.at.map(v => v + S), most: Math.max(...cut.list.at.map((v, i, t) => t[Math.min(t.length - 1, i + 120 / STRIP + 1)] - v)) } });
+    scene.addChild(node); tris += idx.length / 3; verts += nv;
+  }
+  const io = new NodeIO().registerExtensions([KHRMeshQuantization, EXTMeshoptCompression]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+  const { json, resources } = await io.writeJSON(doc, { format: Format.GLTF }), main = json.buffers.findIndex(b => b.uri && resources[b.uri]), bin = Buffer.from(resources[json.buffers[main].uri]);
+  // The BIN chunk must be buffer 0
+  const order = [main, ...json.buffers.map((_, i) => i).filter(i => i !== main)], map = new Map(order.map((o, n) => [o, n]));
+  json.buffers = order.map(i => json.buffers[i]); delete json.buffers[0].uri; json.buffers[0].byteLength = bin.length;
+  for (const v of json.bufferViews) { v.buffer = map.get(v.buffer); const m = v.extensions?.EXT_meshopt_compression; if (m) m.buffer = map.get(m.buffer); }
+  const files = { atlas: 'bukchon-atlas', giwa: 'palace-giwa' }, kinds = json.materials.map(m => m.name);
+  json.images = kinds.map(k => ({ name: files[k], mimeType: 'image/jpeg', uri: `tex/${files[k]}.jpg` })); json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }]; json.textures = kinds.map((_, i) => ({ source: i, sampler: 0 }));
+  json.materials.forEach((m, i) => { m.name = `Bukchon_${kinds[i]}`; m.pbrMetallicRoughness.baseColorTexture = { index: i, extensions: { KHR_texture_transform: tx[kinds[i]] } }; });
+  json.extensionsUsed = [...new Set([...json.extensionsUsed, 'KHR_texture_transform'])];
+  const pad = (b, c) => Buffer.concat([b, Buffer.alloc((4 - b.length % 4) % 4, c)]), J = pad(Buffer.from(JSON.stringify(json)), 32), B = pad(bin, 0), h = Buffer.alloc(20), k = Buffer.alloc(8);
+  h.writeUInt32LE(0x46546c67, 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + J.length + B.length, 8); h.writeUInt32LE(J.length, 12); h.writeUInt32LE(0x4e4f534a, 16); k.writeUInt32LE(B.length, 0); k.writeUInt32LE(0x004e4942, 4);
+  const file = `public/models/heroes/${id}.glb`; fs.writeFileSync(path.join(ROOT, file), Buffer.concat([h, J, k, B]));
+  execFileSync('node', ['scripts/watermark-assets.mjs', '--register', file], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+  return { tris, standard: Object.values(M.parts).reduce((n, p) => n + p.s.idx.length / 3, 0), verts, reach, bytes: fs.statSync(path.join(ROOT, file)).size };
+}
+
+function register({ A, coll, far, oy }, id, reach) {
+  const file = path.join(ROOT, 'public/data/landmarks-meta.json'), L = JSON.parse(fs.readFileSync(file, 'utf8')), i = L.meta.findIndex(m => m.id === id), R = Math.ceil(reach);
+  L.meta[i] = { ...L.meta[i], r: R, near: R + 700, coll: JSON.parse(JSON.stringify(coll)) }; L.farShapes[id] = JSON.parse(JSON.stringify(far));
+  // Other landmarks hold -0, which JSON.stringify alone would turn into 0
+  fs.writeFileSync(file, JSON.stringify(L, (_, v) => Object.is(v, -0) ? '__NEG_ZERO__' : v).replaceAll('"__NEG_ZERO__"', '-0'));
+  // world-static.json is laid out by hand elsewhere: change only our own values
+  const ws = path.join(ROOT, 'public/data/world-static.json'); let s = fs.readFileSync(ws, 'utf8'); const at = s.indexOf(`"id": "${id}"`), end = s.indexOf('}', at); let e = s.slice(at, end);
+  const put = (k, v) => { e = e.replace(new RegExp(`("${k}": )("[^"]*"|-?[\\d.]+)`), (_, q) => q + JSON.stringify(v)); };
+  put('name', A.name); put('lat', A.center[0]); put('lon', A.center[1]); put('h', Math.ceil(Math.max(...coll.map(c => c.h)) * 10) / 10);
+  s = s.slice(0, at) + e + s.slice(end); s = s.replace(new RegExp(`("${id}": )-?[\\d.]+`), `$1${oy}`); fs.writeFileSync(ws, s);
+}
+/** The mask over every area: 1 = this ordinary building is replaced by a hanok model. */
+export function mask() {
+  const M = {};
+  for (const a of Object.keys(AREAS)) for (const key of Object.keys(load(a).houses)) { const [id, i] = key.split('/'); (M[id] ??= Array(chunk(id).buildings.length).fill('0')); if (M[id][i] !== '0') throw Error(`${key} is in two areas`); M[id][i] = '1'; }
+  return Object.fromEntries(Object.keys(M).sort().map(k => [k, M[k].join('')]));
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  const args = process.argv.slice(2);
+  if (args[0] === '--list') { for (const key of args.slice(2)) { const b = building(key), p = plan(b, load(args[1]).houses[key] ?? {}, { ...{ lanes: around(...[-40, -40].map((d, i) => b.pts[0][i] + d), ...[40, 40].map((d, i) => b.pts[0][i] + d)).lanes }, others: [] }); console.log(key, 'height', b.h, 'front', p.front, 'floor', p.floor?.toFixed(1), 'notes', p.notes.join(), p.wings.map(w => `\n  ${w.axis} ${(w.u1 - w.u0).toFixed(1)} x ${(w.v1 - w.v0).toFixed(1)} ends ${w.ends}`).join('')); } process.exit(); }
+  const want = args.length ? args : Object.keys(AREAS);
+  for (const name of want) {
+    if (!AREAS[name]) throw Error(`unknown area ${name}`);
+    const id = `palace-hanok-bukchon-${AREAS[name]}`, B = buildArea(name), w = await write(B, id); register(B, id, w.reach);
+    const { lane, gone, ...n } = B.report; console.log(name, id, n, { triangles: w.tris, standard: w.standard, vertices: w.verts, colliders: B.coll.length, KB: Math.round(w.bytes / 1024), reach: Math.round(w.reach) }, `lane through the middle: ${lane.length}`, lane.join(' '), gone.length ? `nothing left: ${gone.join(' ')}` : '');
+  }
+  fs.writeFileSync(path.join(ROOT, 'src/bukchon-mask.js'), `// Built by scripts/bukchon/build.mjs from data/palaces/bukchon/*.json. Do not edit.\n// 1 = this building of the chunk is replaced by a Bukchon hanok model.\nexport default ${JSON.stringify(mask(), null, 1)};\n`);
+  execFileSync('node', ['scripts/gen-worker-tables.mjs'], { cwd: ROOT, stdio: 'inherit' });
+}
+void Frame; void box; void steps; void inPoly; void toLL;

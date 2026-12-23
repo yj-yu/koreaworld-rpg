@@ -36,16 +36,17 @@ assert.equal(lum(gap, 0, .485), gap, 'clear weather unchanged');
 // 2. road snow masks (uSnow 1; rdSn is how much snow the traffic leaves, before the noise breaks its rim)
 const car = stmt(road, 'float edge=S(hw-1.35,hw-.55,absA)', 'rdRough=mix(rdRough,.77');
 const carText = car.slice(0, car.indexOf('rdGrime=')).replace('if(uSnow>.001){', '').replace(/\\\n/g, '\n');
-const cv = (absA, o = {}) => run(carText, { hw: 5, absA, al: 100, isRbt: 0, jDist: o.jDist ?? 18, vR01L: { xz: 0 }, laidOver: () => .5, wt: o.wt ?? 0, rdAx: .02, boxW: 0, laneU: o.laneU ?? .5, rdSn: 0,
+const cv = (absA, o = {}) => run(carText, { hw: 5, absA, uSnowAge: o.age ?? 0, al: 100, isRbt: 0, jDist: o.jDist ?? 18, vR01L: { xz: 0 }, laidOver: () => .5, wt: o.wt ?? 0, rdAx: .02, boxW: 0, laneU: o.laneU ?? .5, rdSn: 0,
   vec2: x => x, trN: () => o.noise ?? .5, mod: (a, b) => a - b * Math.floor(a / b), mix: (a, b, t) => a + (b - a) * t }, ['rdSn']).rdSn;
 assert.ok(cv(4.9) < .15, 'gutter 0.1 m from the kerb runs with melt water ' + cv(4.9));
 assert.ok(cv(4.4) > .9, 'snow band 0.6 m from the kerb ' + cv(4.4));
 assert.ok(cv(1, { wt: 1 }) < .35, 'tyre track pressed away ' + cv(1, { wt: 1 }));
 for (const noise of [0, .5, 1]) assert.ok(cv(1, { laneU: 0, noise }) > cv(1, { wt: 1, noise }) + .05, 'more snow on the lane line than in the track');
 assert.ok(cv(1, { laneU: 0 }) > cv(1, { laneU: .5 }), 'snow holds longest on the lane line');
+for (const absA of [4.9, 4.4, 1]) assert.equal(cv(absA, { age: 1 }), 0, 'old snow is cleared from the whole carriageway');
 // where wheels turn on the junction, asphalt and paint share one cover (laidOver)
 for (const wt of [0, 1]) assert.ok(Math.abs(cv(1, { wt, jDist: 2 }) - .5) < 1e-9, 'junction asphalt follows laidOver');
-assert.match(road, /if\(paint\)rdSn=max\(rdSn,[^;]*laidOver\(vR01L\.xz\)\);/);
+assert.match(road, /if\(paint\)rdSn=max\(rdSn,[^;]*laidOver\(vR01L\.xz\)\)\*\(1\.-uSnowAge\)\);/);
 const gone = (rdSn, grit = 0, crumb = .5, near = 1) => { const m = /if\(paint&&(.+)\)discard;/.exec(road); return !!new Function('rdSn', 'grit', 'crumb', 'near', 'mix', 'return ' + m[1])(rdSn, grit, crumb, near, (a, b, t) => a + (b - a) * t); };
 assert.ok(gone(.3, 0, .5, 0) && !gone(.3) && !gone(0, 0, .5, 0), 'far away, paint gives way sooner, so no hard scraps of it lie on the snow');
 assert.ok(gone(1) && !gone(0), 'covered paint gives way to the snow on the asphalt, bare paint stays');
@@ -54,6 +55,14 @@ assert.notEqual(gone(.45, .1), gone(.45, -.1), 'the rim of paint breaks into gra
 const jn = stmt(road, 'rdSn=S(hw-1.35,hw-.55,abs(ac))', ';}');
 const jv = ac => run(jn, { hw: 5, ac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(jv(4.9) < .01 && jv(4.4) > .9 && jv(2) === 0, 'junction marks: gutter gap, band, centre clear');
+// A road dries in patches, but fully wet and fully dry ground stay as they were.
+for (const [name, part, noise] of [['road', road, 'mac'], ['terrain', J.terrain.flat().find(s => String(s).includes('float wetHere=')) || '', 'tCn']]) {
+  const text = /float wetHere=(.+?);/.exec(part)?.[1]; assert.ok(text, name + ' dries in patches');
+  const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const at = (uWet, n, rdWt = 0) => new Function('S', 'clamp', 'uWet', noise, 'rdWt', 'return ' + text)(S, (x, a, b) => Math.min(b, Math.max(a, x)), uWet, n, rdWt);
+  for (const n of [0, .5, 1]) { assert.equal(at(0, n, 1), 0, name + ': dry stays dry'); assert.ok(at(1, n, 1) > .999, name + ': rain wets everything'); }
+  assert.ok(at(.5, .7) > .9 && at(.5, .3) < .1, name + ': halfway, some is wet and some is dry');
+}
 // Nighttime junction and median paint uses the same local ambient light as
 // the carriageway. Water weakens the return.
 const night = Object.fromEntries(J.road).emissivemap_fragment;
@@ -76,13 +85,13 @@ assert.ok(lv(.85) < .15, 'local road tyre track ' + lv(.85));
 assert.ok(lv(0) > .35 && lv(0) < .6, 'trodden centre between the tracks ' + lv(0));
 assert.ok(lv(3) > .74, 'white towards the edge ' + lv(3));
 assert.ok(lv(.85, .02) >= .75, 'paths (det above 0.005) keep full cover');
-const pav = stmt(road, 'rdSn=(.75+.25*mac)*(1.-.6*isEdge)', ';}');
+const pav = stmt(road, 'rdSn=(.75+.25*mac)*(1.-.6*isEdge)', ';');
 const pv = (isEdge, isTac) => run(pav, { mac: 1, isEdge, isTac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(pv(1, 0) <= .4 + 1e-9 && pv(0, 1) <= .55 + 1e-9 && pv(0, 0) === 1, 'pavement: kerb stones and tactile strip swept, rest white');
 const kb = stmt(road, 'rdSn=S(.55,.9,ny)*.5', ';}');
 assert.equal(run(kb, { ny: 1, rdSn: 0 }, ['rdSn']).rdSn, .5, 'kerb top half covered');
 // the slush darkening still follows the cleared part
-once(road, 'float rdSl=uSnow*rdAsp*(rdWt*.85+.25)*(1.-rdSn)', 'slush on the cleared part');
+once(road, 'float rdSl=uSnow*max(1.-abs(uSnowAge),0.)*rdAsp*(rdWt*.85+.25)*(1.-rdSn)', 'slush on the cleared part');
 assert.ok(!/[\u00b7\u2013\u2014]/.test(readFileSync(new URL('../scripts/patches/snow-view.mjs', import.meta.url), 'utf8')));
 
 console.log(`[PASS] snow view: sky gap luminance ${gap} -> ${lum(gap, .95, .485).toFixed(2)} under snow by day (cloud ${cloud} kept, light overcast and night unchanged); road snow: kerb gutter clear (${cv(4.9, 0).toFixed(2)}), band ${cv(4.4, 0).toFixed(2)}, tyre track ${cv(1, { wt: 1 }).toFixed(2)}; local road tracks ${lv(.85).toFixed(2)}, centre ${lv(0).toFixed(2)}, edge ${lv(3).toFixed(2)}; pavement kerb stones ${pv(1, 0).toFixed(2)}; kerb top 0.5`);

@@ -124,7 +124,7 @@ for (const c of built) {
   const T = c.coll.filter(b => HR.isHanokHouse(b, hk, H0)), onT = it => T.some(b => sp.pip(it.x, it.z, b.pts));
   metal0 += RL.placeMetalRoofs({ coll: c.coll, bAt, H: H0 }).filter(onT).length;
   metal1 += RL.placeMetalRoofs({ coll: c.coll, bAt, H: H0, hk }).filter(onT).length;
-  life1 += RL.placeRoofLife({ coll: c.coll, bAt, H: H0, kr: true, hk }).filter(onT).length;
+  life1 += RL.placeRoofLife({ coll: c.coll, bAt, H: H0, kr: true, hk }).filter(it => T.some(b => sp.pip(it.x, it.z, b.pts) && (it.t !== 8 || Math.abs(it.y - b.top) < 2))).length; // 두겁(t 8)은 맞벽 높은 이웃의 것이 겹쳐 보일 수 있어 높이도 봄
 }
 assert.ok(metal0 >= 20, `before: coloured metal roofs on hanok houses ${metal0}`);
 assert.equal(metal1, 0, 'no coloured metal roof on hanok houses');

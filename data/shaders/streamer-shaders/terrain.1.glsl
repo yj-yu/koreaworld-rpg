@@ -178,6 +178,16 @@ float gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+t
 // Trees hold and shade the snow of the cold heights: patches on the floor, whole cover only while it snows.
 trSn*=mix(1.,.12+.6*S(.5,.7,tMs*.6+tCn*.4),tFm*(1.-uSnow));
 /* /wood */
+// Days after a fall the cover breaks up: the lawn keeps it longest, paved ground keeps scraps. Frost whitens grass, hardly any stone.
+if(uSnow>.001&&uSnowAge!=0.){
+  if(uSnowAge<0.)trSn*=mix(.22,1.5,tG)*(.55+.9*tMi);
+  else{
+    float px=length(fwidth(vTrL.xz)),near=1.-S(.01,.05,px);
+    float rag=(trN(r03(vTrL.xz,6.7,1024.))-.5)*.12*(1.-S(.04,.16,px))+((trN(r03(vTrL.xz,29.,1024.))-.5)*.12+(trN(r03(vTrL.zx,71.,1024.))-.5)*.1)*near;
+    float hold=uSnow*mix(.4,1.25,tG)-(tCn*.6+tMc*.3+tMi*.1)+.14+rag;
+    trSn=mix(trSn,min(1.,trSn/max(uSnow,.05))*S(-.05+.03*near,.06-.03*near,hold)*(.82+.18*S(0.,.2,hold)),uSnowAge);
+  }
+}
 vec3 gCol=mix(vec3(.16,.164,.162),vec3(.345,.322,.288),clamp(gBn*.48+gEx*.26+gGr*.26,0.,1.));\
 gCol*=(.74+.48*gGr)*mix(1.,.44,gRn*.85)*(1.-.52*gJn)*(1.-.36*gFr)*(1.-.22*gCr2);\
 gCol+=vec3(.045,.042,.036)*S(.52,.62,gJf)*(1.-S(.62,.76,gJf))*(1.-gRn*.7);\
@@ -195,16 +205,20 @@ if(tFm>.001){
   tB=mix(tB,litter*mix(1.,tone,.55),tFm*mix(mix(.62,.9,woodFall),.95,woodBare)*(1.-.45*(1.-woodBare)*S(.5,.72,tMs)));
 }
 /* /wood */
+float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.5+3.2*(tCn-.5),0.,1.));
 vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.34*tCk),tRk);\
 tL=mix(tL,gMsC,gMs*.84);\
 tL=mix(tL,gCol,gM);\
 tL=mix(tL,mix(vec3(.038,.048,.034),vec3(.062,.072,.052),tMc)*(.82+.34*tMi),S(0.,.65,w0));\
-tL=mix(tL*mix(1.,mix(.78,.62,gM),uWet*(1.-w0)*(1.-.35*uNight)),WSN*(.94+.12*tMi),trSn);\
+tL=mix(tL*mix(1.,mix(.78,.62,gM),wetHere*(1.-w0)*(1.-.35*uNight)),WSN*(.94+.12*tMi),trSn);\
 /* wood */
 float canopyK=0.;
 vec3 crownN=vec3(0.);
 {
   float away=length(cameraPosition-vTrW);
+  // Lanes, yards and the shade between houses are not drawn far off. Their mean tone there is
+  // an estimate by eye, so that the city does not stand on pale, empty ground.
+  tL*=mix(vec3(1.),vec3(.55,.58,.62),tU*(1.-w0)*(1.-max(gM,tRk))*(1.-trSn)*(1.-uNight)*S(900.,2000.,away));
   if(uTrace>1.5){
     // North-facing folds retain moisture. Thin soils expose warmer dry
     // grass on ridges, while sheltered hollows collect darker green turf.
@@ -245,7 +259,7 @@ vec3 crownN=vec3(0.);
       float gapShade=(1.-S(.03,.78,dome.z))*fine;
       tree*=mix(vec3(1.),vec3(.69,.76,.82),gapShade*(1.-white));
     }
-    tL=mix(tL,tree*mix(1.,.72,uWet),canopyK);
+    tL=mix(tL,tree*mix(1.,.72,wetHere),canopyK);
     crownN=vec3(dome.x,0.,dome.y)*fine*mix(.95,.6,woodBare)*canopyK;
   }
 }

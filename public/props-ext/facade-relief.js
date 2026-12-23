@@ -346,7 +346,7 @@ const drain = (R, e) => { for (const pack of e.walls) R.wasRead?.(pack); e.walls
 
 export function createFacadeRelief({ THREE }, scene) {
   const Q = new URLSearchParams(globalThis.location?.search), G = () => globalThis.__game;
-  if (Q.get('relief') === '0') return { dispose() {} };
+  if (Q.get('relief') === '0') return { faces: () => null, dispose() {} };
   const T3 = globalThis.__koopLib?.T3, Inst = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 1).instanceMatrix.constructor;
   const tiles = new Map(), cells = new Map(), queue = [];
   const stats = globalThis.__reliefStats = { faces: 0, cells: 0, near: 0, far: 0, on: 0, ms: 0 };
@@ -550,6 +550,7 @@ export function createFacadeRelief({ THREE }, scene) {
   if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop);
   return {
     tick, stats,
+    faces: k => tiles.get(k)?.F || null, // wall faces of a tile "x,z", for house-gates.js
     dispose() {
       dead = true; cancelAnimationFrame?.(raf);
       const mask = G()?.streamer?.relief?.mask;

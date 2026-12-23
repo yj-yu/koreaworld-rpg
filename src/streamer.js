@@ -827,7 +827,7 @@ cityLight.uTwigCut = { value: 0 };
 for (const key of ['tScanTint', 'tScanRelief', 'uScans'])
   facade[key] = { get value() { return cityLight[key] ?? street[key].value; } };
 windowRates.value = WINDOW_LIGHT_RATES.noon;
-const _px = { ...street, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+const _px = { ...street, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -848,7 +848,8 @@ let skyTod, skyO = 0, skyDark = 0;
 const _skyN = new THREE.Color();
 // Around dusk and dawn the glass mirrors a sky on its way to the night.
 const skySync = () => { const c = skyTint(skyTod, skyO, _px.uSkyTint.value); if (skyDark) c.lerp(skyTint('night', skyO, _skyN), skyDark); };
-export const setWeatherPbr = (w, s, rain = 0) => {
+export const setWeatherPbr = (w, s, rain = 0, age = 0) => {
+  _px.uSnowAge.value = age; // 0 fresh, 1 old and cleared from roads, -1 frost
   _px.uRain.value = cl01(rain);
   _px.uWet.value = cl01(w);
   _px.uSnow.value = cl01(s);
@@ -1813,7 +1814,19 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   hookM(mats.trunk, 'bark-grain', s => { s.vertexShader = pFrag(s.vertexShader, SH.misc.barkV); s.uniforms.uSnow = _px.uSnow; s.fragmentShader = pFrag(pFrag(s.fragmentShader, [['common', 'uniform float uSnow;'], ['normal_fragment_maps', SNOW_BARK]]), SH.misc.bark); lampV(s); }); if (szn.k === 'bare') mats.tree1.defines.LAMP_K = '2.5';
   // 겨울 잔가지: 알파 테스트는 밉에서 옅어진 1 px 가지를 통째로 버려, 잎 진 가로수의 잔가지가 점으로 끊겨 보였다.
   // 화면에 MSAA가 있으면 알파를 덮는 비율로 써서(alpha to coverage) 옅은 가지도 이어지게 그린다. 잎 달린 철과 소나무, MSAA 없는 화면은 예전 그대로.
-  if (msaa && szn.k === 'bare') { const m = mats.tree1, sway = m.onBeforeCompile; m.alphaToCoverage = true; hookM(m, UI.hk2[0] + '-sway-bl-twig', s => { sway(s); s.uniforms.uTwigCut = cityLight.uTwigCut; s.fragmentShader = 'uniform float uTwigCut;\n' + s.fragmentShader.replace('+2.2*smoothstep(.012,.05,shrunk)', '+(uTwigCut>0.?0.:2.2)*smoothstep(.012,.05,shrunk)').replace('#include <alphatest_fragment>', 'diffuseColor.a=clamp((diffuseColor.a-.04)*2.4,0.,1.);if(diffuseColor.a<=uTwigCut)discard;'); }); }
+  // A twig card seen from its edge, or a small one far away, blurs into a solid blade: the edge view fades out, small cards are thickened later than leaves
+  // and stay see-through, in the grey-brown of bare crowns. Leaf light through a twig would make them yellow.
+  if (msaa && szn.k === 'bare') {
+    const m = mats.tree1, sway = m.onBeforeCompile; m.alphaToCoverage = true;
+    hookM(m, UI.hk2[0] + '-sway-bl-twig', s => {
+      sway(s); s.uniforms.uTwigCut = cityLight.uTwigCut;
+      s.fragmentShader = 'uniform float uTwigCut;\n' + s.fragmentShader
+        .replace('if(uSnow+uSnowL.y>0.){', 'float away=smoothstep(.06,.15,length(fwidth(vMapUv)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.117,.097),.85*away);\nif(uSnow+uSnowL.y>0.){')
+        .replace('float thin=', 'float thin=(1.-away)*')
+        .replace('+2.2*smoothstep(.012,.05,shrunk)', '+(uTwigCut>0.?0.:2.2)*smoothstep(.03,.1,shrunk)')
+        .replace('#include <alphatest_fragment>', 'vec2 cu=dFdx(vMapUv),cv=dFdy(vMapUv);float facing=smoothstep(.1,.6,2.*abs(cu.x*cv.y-cu.y*cv.x)/max(dot(cu,cu)+dot(cv,cv),1e-12));\ndiffuseColor.a=clamp((diffuseColor.a*facing-.04)*2.4,0.,uTwigCut>0.?1.:1.-.45*away);if(diffuseColor.a<=uTwigCut)discard;');
+    });
+  }
   hookM(plazaMat, UI.hk2[1], s => { Object.assign(s.uniforms, r01R, _px, { uPlazaOrigin: { value: stnO } }); pTerr(s, ...(SH?.plaza || [])); });
   [mats.wall, mats.shop, mats.road, mats.glass, mats.tree0, mats.tree1, mats.trunk, plazaMat].forEach(keepHook);
 

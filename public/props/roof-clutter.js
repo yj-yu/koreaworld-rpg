@@ -41,7 +41,7 @@ export function make(L) {
     placeSteps.last = stat;
     if (faces.length < MIN_FACES) return out;
     stat.downtown = 1;
-    const life = yield* RL.placeRoofLifeSteps({ coll: list, bAt, H, kr: true, hk });
+    const life = (yield* RL.placeRoofLifeSteps({ coll: list, bAt, H, kr: true, hk })).filter(it => it.t !== 8); // 파라펫 두겁은 자리를 차지하지 않음(변 0.4m 여유가 이미 있음)
     const parts = new Map();
     for (const b of list) if (b.bx !== undefined && !b.rl) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
     let nb = 0;

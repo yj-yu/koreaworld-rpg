@@ -577,6 +577,7 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
     seoulGov: liveEngine.seoulGov,
     koreaGov: liveEngine.koreaGov,
     ...(liveEngine.demographyData ? { demographyData: liveEngine.demographyData } : {}),
+    ...(liveEngine.socialProblemsData ? { socialProblemsData: liveEngine.socialProblemsData } : {}),
   };
   const anchorsCopy = JSON.parse(JSON.stringify(liveEngine.anchors));
 
@@ -670,6 +671,26 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
   const ctrlDemo = summarizeDemo(ctrlDemoSnap);
   const treatDemo = summarizeDemo(treatDemoSnap);
 
+  const ctrlSocialSnap = typeof control.getSocialProblemsSnapshot === 'function' ? control.getSocialProblemsSnapshot() : null;
+  const treatSocialSnap = typeof treatment.getSocialProblemsSnapshot === 'function' ? treatment.getSocialProblemsSnapshot() : null;
+  const summarizeSocial = s => (s && s.domains ? {
+    vulnerabilityIndex: s.vulnerabilityIndex,
+    emsArrivalMin: s.domains.ems?.arrivalMeanMin ?? 0,
+    emsSurvivalPct: s.domains.ems?.survivalPct ?? 0,
+    heatUncovered: s.domains.heat?.uncovered ?? 0,
+    heatNightUncovered: s.domains.heat?.uncoveredNight ?? 0,
+    isoSimNoTieRate: s.domains.lonely?.simNoTieRate1Week ?? 0,
+    isoSurveyEqRate: s.domains.lonely?.surveyEquivalentIsolationRate ?? 0,
+    isoSurveyEqSeniors: s.domains.lonely?.surveyEquivalentIsolatedSeniors ?? 0,
+    kidsUncovered: s.domains.kids?.uncovered ?? 0,
+    careShortChildren: s.domains.care?.shortChildren ?? 0,
+    commuteMeanMin: s.domains.commute?.meanMin ?? 0,
+    commuteOver60Share: s.domains.commute?.over60Share ?? 0,
+    floodWeakFar: s.domains.flood?.weakFar ?? 0,
+  } : null);
+  const ctrlSocial = summarizeSocial(ctrlSocialSnap);
+  const treatSocial = summarizeSocial(treatSocialSnap);
+
   const ate = {
     seoul: {
       cpiYoY: r2(treatCity.cpiYoY - ctrlCity.cpiYoY),
@@ -713,6 +734,23 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
         meanRiskIndex: r4(treatDemo.meanRiskIndex - ctrlDemo.meanRiskIndex),
         nonCapitalMeanRiskIndex: r4(treatDemo.nonCapitalMeanRiskIndex - ctrlDemo.nonCapitalMeanRiskIndex),
         youthRetentionIndex: r4(treatDemo.youthRetentionIndex - ctrlDemo.youthRetentionIndex),
+      },
+    } : {}),
+    ...(ctrlSocial && treatSocial ? {
+      socialProblems: {
+        vulnerabilityIndex: r2(treatSocial.vulnerabilityIndex - ctrlSocial.vulnerabilityIndex),
+        emsArrivalMin: r2(treatSocial.emsArrivalMin - ctrlSocial.emsArrivalMin),
+        emsSurvivalPct: r2(treatSocial.emsSurvivalPct - ctrlSocial.emsSurvivalPct),
+        heatUncovered: cleanZero(Math.round(treatSocial.heatUncovered - ctrlSocial.heatUncovered)),
+        heatNightUncovered: cleanZero(Math.round(treatSocial.heatNightUncovered - ctrlSocial.heatNightUncovered)),
+        isoSimNoTieRate: r4(treatSocial.isoSimNoTieRate - ctrlSocial.isoSimNoTieRate),
+        isoSurveyEqRate: r4(treatSocial.isoSurveyEqRate - ctrlSocial.isoSurveyEqRate),
+        isoSurveyEqSeniors: cleanZero(Math.round(treatSocial.isoSurveyEqSeniors - ctrlSocial.isoSurveyEqSeniors)),
+        kidsUncovered: cleanZero(Math.round(treatSocial.kidsUncovered - ctrlSocial.kidsUncovered)),
+        careShortChildren: cleanZero(Math.round(treatSocial.careShortChildren - ctrlSocial.careShortChildren)),
+        commuteMeanMin: r2(treatSocial.commuteMeanMin - ctrlSocial.commuteMeanMin),
+        commuteOver60Share: r4(treatSocial.commuteOver60Share - ctrlSocial.commuteOver60Share),
+        floodWeakFar: cleanZero(Math.round(treatSocial.floodWeakFar - ctrlSocial.floodWeakFar)),
       },
     } : {}),
   };
@@ -898,6 +936,7 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
       finalNation: ctrlNat,
       finalOpinion: ctrlOp,
       ...(ctrlDemo ? { finalDemography: ctrlDemo } : {}),
+      ...(ctrlSocial ? { finalSocialProblems: ctrlSocial } : {}),
     },
     treatment: {
       policy: {
@@ -910,6 +949,7 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
       finalNation: treatNat,
       finalOpinion: treatOp,
       ...(treatDemo ? { finalDemography: treatDemo } : {}),
+      ...(treatSocial ? { finalSocialProblems: treatSocial } : {}),
     },
     ate,
     seoulGuAte,

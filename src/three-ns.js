@@ -47,6 +47,7 @@ export {
   NearestFilter,
   Object3D,
   OneFactor,
+  OneMinusSrcAlphaFactor,
   OneMinusDstColorFactor,
   PCFShadowMap,
   PMREMGenerator,

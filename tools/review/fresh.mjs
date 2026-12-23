@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { overlap, plan } from '../../scripts/ci-tests.mjs';
+import { leftToTrain, overlap, plan } from '../../scripts/ci-tests.mjs';
 import { tooCostly } from '../../scripts/merge-train.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { checkout, oid } from './checkout.mjs';
@@ -87,7 +87,11 @@ export function inspect(number) {
   const at = { number, head, base, tested: passed(number, head, base) || parents[0], finished: run.updated_at };
   const files = git('diff', '--name-only', '--no-renames', '-z', base + '...' + head).split('\0').filter(Boolean);
   requireCurrent(pr, { head, base, files });
-  return { ...at, files, ...freshness(at) };
+  const result = freshness(at);
+  // The PR's own run left these to the train, and by hand there is no combined check.
+  const left = leftToTrain(files, side(git('merge-base', base, head), head).checks.selected).filter(n => !result.tests.includes(n));
+  if (left.length && at.tested === parents[0] && result.state !== 'rerun') Object.assign(result, { state: 'repeat', why: 'checks that the PR left to the train', tests: [...result.tests, ...left], build: true });
+  return { ...at, files, ...result };
 }
 
 // The main commit of the last repeat that passed for this head.
