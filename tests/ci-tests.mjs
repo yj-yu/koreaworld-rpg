@@ -273,7 +273,12 @@ assert.ok(names(['tests/helpers/real-chunks.mjs']).includes('real-chunks-cache.m
 const taxi = 'regional-taxi-stands.mjs', queue = 'regional-ktx-taxi-queue.mjs';
 assert.equal(phaseFor(queue), phaseFor(taxi));
 assert.deepEqual(executionPlan([taxi, queue]), [{ name: taxi, args: ['--with-queue'] }]);
-assert.deepEqual(executionPlan(['webgpu-pipeline.mjs']).map(e => e.args[0]), ['--webgl2', '--webgpu'], 'both backends run, each with its own time limit');
+assert.deepEqual(executionPlan(['webgpu-pipeline.mjs']).map(e => e.args.join(' ')).sort(), ['webgl2', 'webgpu'].flatMap(m => ['cold', 'first', 'high', 'still', 'top'].map(p => `--${m} --${p}`)), 'every part runs on both backends, each with its own time limit');
+{
+  // No part may be named in one file only.
+  const known = /\^--\(([\w|]+)\)\$/.exec(readFileSync('tests/webgpu-pipeline.mjs', 'utf8'))[1].split('|');
+  assert.deepEqual(known.sort(), ['cold', 'first', 'high', 'still', 'top']);
+}
 for (const name of [taxi, queue, 'crowd-grip.mjs', 'north-pages.mjs']) {
   assert.deepEqual(executionPlan([name]), [{ name, args: [] }]);
 }

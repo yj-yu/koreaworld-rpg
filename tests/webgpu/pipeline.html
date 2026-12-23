@@ -16,6 +16,7 @@ import { paceBuilds } from '/src/webgpu/build-pace.js';
 import { keepEnvironment } from '/src/webgpu/environment.js';
 import '/src/webgpu/draw-lists.js';
 import life from '/tests/webgpu/scenes/life.js';
+import { converted } from '/tests/webgpu/scenes/facade-kit.js';
 import { cellPicture, paintCells } from '/src/webgpu/cells.js';
 const W = +new URLSearchParams(location.search).get('w') || 480, H = W * 9 / 16;
 const box = (x, y, z, w, h, d, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
@@ -47,6 +48,12 @@ window.start = async mode => {
   const level = { value: .2 }, paint = [0, 1].map(i => { const m = new T.MeshStandardNodeMaterial({ roughness: .9 }); m.userData.tint = new T.Color(.1, .1, .5); return m; });
   for (const m of paint) m.colorNode = uniformOf('vec3', m, x => x.userData.tint).n.add(vec3(uniformValue('float', level).n));
   const boards = [0, 1, 2].map(i => box(-1.4 + i * 1.2, 2.6, -8, 1, 1, .2, paint[i > 1 ? 1 : 0])); scene.add(...boards);
+  // A cut-out beside solid things: its shadow has holes, though all shadows are drawn with one material.
+  const holes = new T.DataTexture(new Uint8Array(Array.from({ length: 256 }, (_, i) => [90, 140, 60, (i >> 1) % 2 ^ (i >> 5) % 2 ? 255 : 120]).flat()), 16, 16); holes.needsUpdate = true;
+  const leaf = new T.MeshStandardMaterial({ map: holes, alphaTest: .3, side: T.DoubleSide }), board = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), leaf); board.position.set(3.2, 3.2, -9); board.castShadow = true;
+  // Its lists belong to another shape as well.
+  const twin = new T.BufferGeometry(); for (const k in board.geometry.attributes) twin.setAttribute(k, board.geometry.attributes[k]); twin.setIndex(board.geometry.index);
+  const second = new T.Mesh(twin, leaf); second.position.set(3.2, 5.8, -9); second.castShadow = true; scene.add(board, second);
   const lamp = box(-4, 1.8, -6.7, .5, .5, .5, new T.MeshBasicNodeMaterial()); lamp.material.colorNode = color(1, .8, .5).mul(12); scene.add(lamp);
   // As good as invisible, just above the wet strip. A layer like this must not wipe the mirror behind it.
   const veil = new T.Mesh(new T.PlaneGeometry(12, 5), new T.MeshStandardMaterial({ transparent: true, opacity: .01, depthWrite: false })); veil.rotation.x = -Math.PI / 2; veil.position.set(0, .12, -4); veil.visible = false; scene.add(veil);
@@ -135,8 +142,22 @@ window.start = async mode => {
       scene.add(...got); api.draw(3); scene.remove(...got);
       return Math.max(...got.map(v => __koopPlaces.get(v.name) || 0)); // both have one shader
     },
-    errors, scene, camera, mover, veil, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
+    // Ten boxes whose own GLSL reads the sun, as the haze of the city does, while the sun stands still and while its strength
+    // creeps. Returns the objects written again in ten pictures of each, a few of which are the regular look at everything.
+    creep() {
+      const hazy = new T.MeshStandardMaterial({ color: 0x808080 }), { quick } = picture, was = sun.intensity, row = new T.Group();
+      hazy.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb+=directionalLights[0].color*.01;'); };
+      const node = converted(T, hazy); for (let i = 0; i < 10; i++) row.add(box(i - 5, 4, -8, .5, .5, .5, node));
+      scene.add(row); row.updateMatrixWorld(true); api.draw(40);
+      const count = each => { quick.written = 0; api.draw(10, each); return quick.written; };
+      const still = count(), creeping = count(() => { sun.intensity += 1e-5; });
+      sun.intensity = was; scene.remove(row); api.draw(2);
+      return { still, creeping };
+    },
+    errors, scene, camera, leaf, twin, second, mover, veil, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
     use(quality) { globalThis.__game = { env: { quality } }; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },
+    // Like draw, but the last picture has the same of the 32 camera shifts as the one before the first. Fine leaves differ by .6 between others.
+    again(n) { const { upscale } = picture.chain(scene); upscale.index = (upscale.index + 32 - n % 32) % 32; api.draw(n); },
     draw(n = 1, each) { for (let i = 0; i < n; i++) { each?.(i); if (!picture.takes(scene, camera)) throw Error('not taken'); picture.render(scene, camera); } },
     async read() { const d = await r.readRenderTargetPixelsAsync(out, 0, 0, W, H); const rows = []; for (let y = 0; y < H; y++) rows.push(d.slice((mode === 'webgpu' ? y : H - 1 - y) * W * 4, ((mode === 'webgpu' ? y : H - 1 - y) + 1) * W * 4)); return rows; },
     // A room with a lamp of its own in front of the city, drawn over it as the game does at home and in a train.

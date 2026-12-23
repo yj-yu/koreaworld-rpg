@@ -25,10 +25,16 @@ function orderIn(scene, camera, o) {
   }
 }
 
+// While set, only the casters it says yes to are drawn.
+let wanted = null;
+export const onlyCasters = test => { wanted = test; };
+
 // Stands in for the walk of Three while a shadow box is drawn.
 export function projectCasters(scene, camera, groupOrder, items, clipping) {
+  // The quads that clear a box or copy the kept shadows into it cast none themselves. They are the whole scene of their pass.
+  if (scene.isQuadMesh) { push(this, scene, camera, groupOrder, items, clipping); return; }
   for (const o of castersOf(scene)) {
-    if (o.visible === false || !o.layers.test(camera.layers)) continue;
+    if (o.visible === false || !o.layers.test(camera.layers) || wanted !== null && !o.isLight && !wanted(o)) continue;
     const order = orderIn(scene, camera, o);
     if (order === null) continue;
     if (o.isLight) { items.pushLight(o); continue; }

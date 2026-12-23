@@ -2,10 +2,14 @@
 // depth texture, two in a row, because CSMShadowNode binds one texture per box and the wall and ground
 // materials already use most of the 16 a shader may read. Far boxes are redrawn less often.
 import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, RendererUtils, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
-import { Fn, If, Loop, float, int, max, mix, normalWorld, renderGroup, shadowPositionWorld, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
+import { Fn, If, Loop, float, int, ivec2, max, mix, normalWorld, renderGroup, screenCoordinate, shadowPositionWorld, texture, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { MAX_CASCADES } from './tiers.js';
-import { projectCasters } from '../cull/casters.js';
+import { onlyCasters, projectCasters } from '../cull/casters.js';
+import { StillCasters } from '../cull/still-casters.js';
 
+// The two boxes nearest to the player keep the shadows of what stands still in a second map. A box then stays in place until
+// the view has gone on by a twelfth of its half width, and only what moves is drawn over a copy of the kept map.
+const KEEP = 2, STAY = 1 / 12, WAIT = 9; // pictures before a change among the still things is taken up
 const GRID = 2, UP = new Vector3(0, 1, 0), EDGE = 4;
 export class SunCascades extends ShadowNode {
   static get type() { return 'SunCascades'; }
@@ -19,7 +23,7 @@ export class SunCascades extends ShadowNode {
     });
     this.boxes = Array.from({ length: MAX_CASCADES }, (_, i) => ({
       camera: new OrthographicCamera(-1, 1, 1, -1, 1, 1000), index: i, half: 0, due: 0,
-      center: new Vector3(), seen: new Vector3(Infinity), toMap: new Matrix4().makeTranslation(9, 9, 9),
+      place: new Vector3(Infinity), from: new Vector3(), moved: false, kept: -1, stamp: -1, seen: new Vector3(Infinity), toMap: new Matrix4().makeTranslation(9, 9, 9),
     }));
     // The render group holds what all objects share. Three writes the other values only for objects that changed.
     this.toMap = uniformArray(this.boxes.map(b => b.toMap)).setGroup(renderGroup);
@@ -33,6 +37,7 @@ export class SunCascades extends ShadowNode {
     this.wipe = new QuadMesh(new NodeMaterial());
     Object.assign(this.wipe.material, { name: 'shadow.wipe', depthNode: float(1), fragmentNode: vec4(0), depthFunc: AlwaysDepth, colorWrite: false, depthWrite: true });
     this.wipe.castShadow = false;
+    this.still = this.scene = null; this.keeps = true; this.keptMap = null; this.copy = null;
   }
   // Called once a frame before the world is drawn.
   follow(camera, tier) {
@@ -89,18 +94,43 @@ export class SunCascades extends ShadowNode {
     this.updateShadow({ renderer, scene, camera: this.view });
     RendererUtils.restoreRendererAndSceneState(renderer, scene, this.kept);
   }
+  keepStill(scene, across, m) {
+    if (this.keptMap && (this.keptMap.width !== across || this.keptMap.height !== m)) this.dropStill();
+    if (!this.keptMap) {
+      const depth = new DepthTexture(across, m); depth.name = 'still shadow depth';
+      this.keptMap = new RenderTarget(across, m, { count: 0 }); this.keptMap.depthTexture = depth; this.keptMap.scissorTest = true;
+      this.copy = new QuadMesh(new NodeMaterial());
+      Object.assign(this.copy.material, { name: 'shadow.kept', depthNode: texture(depth).load(ivec2(screenCoordinate.xy)).r, fragmentNode: vec4(0), depthFunc: AlwaysDepth, colorWrite: false, depthWrite: true });
+      this.copy.castShadow = false; this.still = new StillCasters();
+      }
+    if (this.scene !== scene) { this.scene = scene; for (const b of this.boxes) b.kept = -1; }
+    this.still.update(scene);
+  }
+  dropStill() {
+    this.keptMap?.depthTexture.dispose(); this.keptMap?.dispose(); this.copy?.material.dispose();
+    this.keptMap = this.copy = this.still = this.scene = null;
+  }
   // The map exists and is filled before the first material that reads it is built.
   // A material built first would stay bound to an empty stand-in.
   setupRenderTarget() { return { shadowMap: this.shadowMap, depthTexture: this.shadowMap.depthTexture }; }
-  aim(box, half) {
-    const { light, view, tier } = this, target = light.target.position, m = this.shadow.mapSize.width / GRID;
-    const texel = 2 * half / m, reach = 600 + half, cam = box.camera;
+  // Where the middle of a box belongs, before it is moved to whole texels.
+  middle(half) {
+    const { light, view } = this, target = light.target.position;
     dir.subVectors(light.position, target).normalize();
     // Like the game's single box: ahead of the camera, at street height when flying.
     view.getWorldDirection(ahead); ahead.y = 0;
     if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
     at.copy(view.position); at.y = target.y;
     at.addScaledVector(ahead.normalize(), half * .5);
+  }
+  stays(box, half) {
+    this.middle(half);
+    return box.half === half && at.distanceTo(box.place) < half * STAY && dir.distanceToSquared(box.from) < 1e-6;
+  }
+  aim(box, half) {
+    const { view } = this, m = this.shadow.mapSize.width / GRID, texel = 2 * half / m, reach = 600 + half, cam = box.camera;
+    this.middle(half);
+    box.place.copy(at); box.from.copy(dir);
     turn.lookAt(dir, zero, UP); back.copy(turn).invert();
     // Move in whole texels, or edges crawl while walking.
     at.applyMatrix4(back);
@@ -132,12 +162,13 @@ export class SunCascades extends ShadowNode {
     const height = Math.max(0, view.position.y - light.target.position.y);
     const wide = 1.3 ** Math.round(Math.log(1 + height / 60) / Math.log(1.3));
     map.scissorTest = true;
+    if (this.keeps) this.keepStill(scene, across, m);
     renderer.autoClear = false;
     // The hooks of the game sort cars, props and far blocks for the eye. Run for a shadow box they sorted for the sun,
     // sent the lists again, and the picture had to undo it. WebGLRenderer does not call them for shadows either.
     // Cars are the exception: their places are written there, and a shadow must not trail behind its car.
-    scene.onBeforeRender = (r, s, camera, target) => { scene.onSunView?.(camera); scene.onShadowView?.(r, s, camera, target); };
-    let drawn = 0;
+    scene.onBeforeRender = (r, s, camera, target) => { scene.onSunView?.(camera); if (!apart) scene.onShadowView?.(r, s, camera, target); };
+    let drawn = 0, apart = false; // the houses are in the kept map
     const pipe = renderer.drawingPipeline, kept = Object.getOwnPropertyDescriptor(pipe, 'project');
     pipe.project = projectCasters;
     try {
@@ -149,15 +180,34 @@ export class SunCascades extends ShadowNode {
         box.camera.coordinateSystem = view.coordinateSystem;
         box.camera.layers.mask = light.shadow.camera.layers.mask & ~1 ? light.shadow.camera.layers.mask : view.layers.mask;
         box.camera.viewer = view; // hooks that pick what to draw pick for the view, not for the box
-        this.aim(box, half);
+        const keep = this.keeps && i < KEEP, stays = keep && this.stays(box, half);
+        if (!stays) { this.aim(box, half); box.kept = -1; } else box.seen.copy(view.position);
+        // A box that moves in every picture, as in flight, is drawn as a whole.
+        const whole = !keep || !stays && box.moved; box.moved = !stays;
         const x = (i % GRID) * m, y = (i >> 1) * m;
         map.viewport.set(x, y, m, m); map.scissor.set(x, y, m, m);
-        renderer.setRenderTarget(map);
-        renderer.setRenderObjectFunction(null);
-        this.wipe.render(renderer);
-        renderer.setRenderObjectFunction(draw);
-        scene.name = 'sun shadow ' + i; scene.overrideMaterial = override;
-        renderer.render(scene, box.camera);
+        const fill = (target, quad, casters) => {
+          renderer.setRenderTarget(target);
+          renderer.setRenderObjectFunction(null);
+          quad.render(renderer);
+          renderer.setRenderObjectFunction(draw);
+          scene.name = 'sun shadow ' + i; scene.overrideMaterial = override;
+          onlyCasters(casters);
+          try { renderer.render(scene, box.camera); } finally { onlyCasters(null); }
+        };
+        if (whole) fill(map, this.wipe, null);
+        else {
+          const { still } = this;
+          if (box.kept < 0 || box.stamp !== still.stamp && this.tick - box.kept > WAIT) {
+            const { keptMap } = this, before = scene.onBeforeRender;
+            keptMap.viewport.set(x, y, m, m); keptMap.scissor.set(x, y, m, m);
+            scene.onBeforeRender = (r, s, camera, target) => { if (still.city) scene.onShadowView?.(r, s, camera, target); };
+            fill(keptMap, this.wipe, o => still.has(o));
+            scene.onBeforeRender = before; box.kept = this.tick; box.stamp = still.stamp;
+          }
+          apart = still.city;
+          try { fill(map, this.copy, o => !still.has(o)); } finally { apart = false; }
+        }
         drawn++;
       }
     } finally { scene.onBeforeRender = hook; if (kept) Object.defineProperty(pipe, 'project', kept); else delete pipe.project; }

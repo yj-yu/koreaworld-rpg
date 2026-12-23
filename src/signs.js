@@ -437,6 +437,9 @@ export function* planSignsGen(shops, ctx) {
           f[19] = (cm[0] ?? cm) / 100;
           f[20] = (cm[1] || 0) / 100;
           f[4] -= (cm[2] || 0) / 100;
+          // A fitted glass wall can continue above the street shell.
+          // Its extra headroom applies to single projecting signs only.
+          if (own.glassLobby && cm[3]) f[21] = cm[3] / 100;
         }
       }
       hasFaces = true;
@@ -651,7 +654,7 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed) {
         col[1] = s0 + vh; col[2]++; extra.push([f, col[0], .3, vh, s0, s0 + vh, 5, cat, name, 1]); continue;
       }
     }
-    if (f[5] < y1 + .5 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
+    if (f[5] + (f[21] || 0) < y1 + .5 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
     for (const te of [t + hw + .5, t - hw - .5]) {
       if (te < .62 || te > L - .62 || vs.some(v => Mabs(v - te) < 1.6)) continue;
       let ok = 1;

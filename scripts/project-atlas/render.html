@@ -15,6 +15,9 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'yeouido-richensia':[-0.39,0.51,1.04],
+ 'yeouido-river-tower':[-0.62,0.59,1.02],
+ 'yeouido-combi':[0.56,0.57,1],
  'seoul-forest-sharp-101':[0.63,0.62,-1.1],
  'seoul-forest-sharp-102':[0.92,0.41,0.78],
  'seoul-forest-sharp-103':[-0.67,0.58,1.11],
@@ -165,6 +168,9 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'yeouido-richensia':{chunk:'-7_10',x:-3415,z:5339,parts:[[13,-3339.5,5284.8,6.5,6.957,-2.171]]},
+ 'yeouido-river-tower':{chunk:'-7_10',x:-3476,z:5220,parts:[[11,-3443.2,5220.4,6.5,5.636,-2.689]]},
+ 'yeouido-combi':{chunk:'-7_10',x:-3447,z:5282,parts:[[8,-3408,5274.3,6.5,6.5,-1.357]]},
  'seoul-forest-sharp-101':{chunk:'10_2',x:5490,z:1035,parts:[[333,5462.4,1043.3,6.5,6.582,-2.31]]},
  'seoul-forest-sharp-102':{chunk:'10_2',x:5498,z:1108,parts:[[334,5474.1,1115.5,6.5,6.467,-1.375]]},
  'seoul-forest-sharp-103':{chunk:'10_2',x:5504,z:1182,parts:[[338,5478.8,1189.4,6.5,6.02,-1.68]]},

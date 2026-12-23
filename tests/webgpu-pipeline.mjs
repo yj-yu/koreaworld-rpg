@@ -1,6 +1,6 @@
 // The picture pipeline of the WebGPU build on a small street, with both backends and every tier.
 // Software adapters: this checks looks, not speed. node tests/webgpu-pipeline.mjs [folder for pictures]
-// --webgl2 or --webgpu checks one backend, as CI does.
+// --webgl2 or --webgpu checks one backend, --cold, --still, --first, --high or --top one part of it. CI runs each backend and part by itself.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 
-const root = process.cwd(), only = process.argv.find(a => /^--webg/.test(a))?.slice(2) || process.env.MODE, save = process.argv.slice(2).find(a => !a.startsWith('--')), types = { '.js': 'text/javascript', '.json': 'application/json', '.html': 'text/html' }, W = 480, H = 270;
+const root = process.cwd(), only = process.argv.find(a => /^--webg/.test(a))?.slice(2) || process.env.MODE, part = process.argv.find(a => /^--(cold|still|first|high|top)$/.test(a))?.slice(2), save = process.argv.slice(2).find(a => !a.startsWith('--')), types = { '.js': 'text/javascript', '.json': 'application/json', '.html': 'text/html' }, W = 480, H = 270;
 const plugin = webgpuPlugin(), self = { error(m) { throw Error(m); } };
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/three\//, '/node_modules/three/build/'), file = path.join(root, rel);
@@ -37,13 +37,111 @@ try {
       if (save) { const ppm = Buffer.alloc(W * H * 3); for (let i = 0; i < W * H; i++) a.copy(ppm, i * 3, i * 4, i * 4 + 3); fs.writeFileSync(path.join(save, `${mode}-${name}.ppm`), Buffer.concat([Buffer.from(`P6 ${W} ${H} 255\n`), ppm])); }
       return a;
     };
+    // At half the width, which is enough for whole shadows and four times as quick.
+    // The sun shadow on a page that has drawn nothing yet, on open pavement. Three still signs have theirs from the first
+    // picture on, and something that leaves takes its shadow along. No box may keep what an earlier picture left in it.
+    if (!part || part === 'cold') {
+      const cold = await browser.newPage(), errors = [];
+      cold.on('pageerror', e => errors.push(e.message));
+      await cold.goto(page.url() + '&w=240'); await cold.waitForFunction('window.ready'); await cold.evaluate(m => window.start(m), mode);
+      const look = async (n, change = () => {}) => { await cold.evaluate(change); return Buffer.from(await cold.evaluate(n => { api.draw(n); return api.shot(); }, n), 'base64'); };
+      const warm = await look(34, () => {
+        api.use('high'); api.camera.position.set(16, 6, -4); api.camera.lookAt(14, .7, -11);
+        api.boards.forEach((b, i) => { b.name = 'street-boxes'; b.material = api.grey; b.position.set(11 + 3 * i, 1.7, -11); b.scale.set(2.4, 1.4, 1); });
+        api.draw(1); api.picture.chain(api.scene).exposure.measure = () => {};
+      });
+      const kept = await look(32), full = await look(32, () => { api.picture.cascades.keeps = false; }), again = await look(32), back = await look(32, () => { api.picture.cascades.keeps = true; });
+      for (const [what, a, b] of [['right after the start', warm, full], ['kept', kept, full], ['kept anew', back, again]]) assert.ok(diff(a, b) < .6, `${mode}: shadows of still signs are missing ${what}, ${diff(a, b)}`);
+      for (const keeps of [true, false]) {
+        const clean = await look(32, `api.picture.cascades.keeps = ${keeps}; api.boards.forEach(b => { b.visible = false; }); api.mover.visible = false`);
+        const there = await look(24, () => { api.mover.visible = true; api.mover.position.set(14, 1, -11); });
+        const gone = await look(32, () => { api.mover.visible = false; });
+        assert.ok(diff(clean, there) > 1.5, `${mode}: the box in the test is not seen`);
+        assert.ok(diff(clean, gone) < .3, `${mode}: a shadow stays behind when its box has left, ${diff(clean, gone)}, still shadows ${keeps ? 'kept' : 'drawn'}`);
+      }
+      // The signs turn where they stand, once. Then one goes on turning like a carousel and has to leave the kept ones.
+      const straight = await look(64, () => { api.picture.cascades.keeps = true; api.boards.forEach(b => { b.visible = true; }); });
+      await look(32, () => { api.boards.forEach(b => { b.rotation.y = Math.PI / 2; }); });
+      const turned = await look(32), truly = await look(32, () => { api.picture.cascades.keeps = false; });
+      assert.ok(diff(straight, turned) > .6, `${mode}: the signs in the test do not turn`);
+      assert.ok(diff(turned, truly) < .6, `${mode}: signs turned where they stand and their shadows did not, ${diff(turned, truly)}`);
+      // The same for signs that move a little.
+      await look(32, () => { api.picture.cascades.keeps = true; });
+      await look(32, () => { api.boards.forEach(b => { b.position.z += 1.5; }); });
+      const moved = await look(32), there = await look(32, () => { api.picture.cascades.keeps = false; });
+      assert.ok(diff(moved, there) < .6, `${mode}: signs moved and their shadows did not, ${diff(moved, there)}`);
+      const spun = await cold.evaluate(() => { api.picture.cascades.keeps = true; const [b, other] = api.boards, { still } = api.picture.cascades; api.draw(60, () => { b.rotation.y += .02; }); return [still.has(b), still.has(other)]; });
+      assert.deepEqual(spun, [false, true], `${mode}: a sign that turns all the time is taken for a still one`);
+      assert.deepEqual(errors, []); await cold.close();
+      console.log(`[PASS] ${mode}: shadows of still things on a new page, after they left, turned and moved`);
+    }
+    if (part === 'cold') continue;
+    // What stands still is not written or drawn again, and still looks the same as when it is. Whole pictures are compared,
+    // so half the width will do here too.
+    if (!part || part === 'still') {
+      const tier = 'high';
+      const small = await browser.newPage(); small.on('pageerror', e => console.log('PE', e.message));
+      await small.goto(page.url() + '&w=240'); await small.waitForFunction('window.ready'); await small.evaluate(m => window.start(m), mode);
+      const shot = async () => Buffer.from(await small.evaluate(() => api.shot()), 'base64');
+      assert.equal(await small.evaluate(() => api.use('high')), tier);
+      await small.evaluate(() => { api.sky(.6, .6, .6); api.draw(32); });
+      // Values that change while everything stands still have to arrive all the same. One tier is enough.
+      // The eye getting used to a new picture would change it as well.
+      await small.evaluate(() => { const e = api.eye = api.picture.chain(api.scene).exposure; e.kept = e.measure; e.measure = () => {}; });
+      for (const [what, change] of [['a colour asked from the material', 'api.paint[0].userData.tint.setRGB(.7, .1, .1)'], ['a shared value', 'api.level.value = .5'], ['a plain colour', 'api.grey.color.set(0x5a7a5a)'],
+        ['the sun', 'api.sun.intensity = 2; api.sun.color.set(0xffc080)'], ['a surface seen from inside', 'api.grey.side = 1; api.grey.needsUpdate = true'], ['a surface seen from outside again', 'api.grey.side = 0; api.grey.needsUpdate = true'], ['a finer cut-out', 'api.leaf.alphaTest = .9'], ['a swapped shape', 'api.boards[1].geometry = new api.T.BoxGeometry(.5, 1.4, .2)'], ['a moved board', 'api.boards[2].position.y = 3.2']]) {
+        const before = await shot();
+        // Long enough for the blend over earlier frames to settle: after 10 frames its rest alone came to 0.6.
+        await small.evaluate(`${change}; api.draw(24)`);
+        const skipped = await shot();
+        await small.evaluate('api.picture.still.off = api.picture.quick.off = true; api.again(10); api.picture.still.off = api.picture.quick.off = false');
+        const written = await shot();
+        assert.ok(diff(before, skipped) > .02, `${mode} ${tier}: ${what} did not change the picture`);
+        assert.ok(diff(skipped, written) < .6, `${mode} ${tier}: ${what} is late or missing, ${diff(skipped, written)}`);
+      }
+      // A shape thrown away while objects still use it is sent again, one with lists of its own and one that shares them.
+      {
+        await small.evaluate(() => { api.second.visible = false; api.draw(16); });
+        const before = await shot();
+        await small.evaluate(() => { api.boards[0].geometry.dispose(); api.twin.dispose(); api.again(10); });
+        const after = await shot(), off = diff(before, after);
+        assert.ok(off < .6, `${mode} ${tier}: a shape that was thrown away is missing, ${off}`);
+        await small.evaluate(() => { api.second.visible = true; });
+      }
+      await small.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.eye.measure = api.eye.kept; api.draw(16)");
+      // Shadows of still things are kept in a map of their own. The picture is the same as when all are drawn, also after one moved.
+      {
+        await small.evaluate(() => { api.boards.forEach(b => { b.name = 'street-boxes'; }); if (api.eye) api.eye.measure = () => {}; api.draw(24); });
+        const pictures = async name => {
+          const kept = await shot(), used = await small.evaluate(() => { const c = api.picture.cascades, n = [...c.still.marks.keys()].length, on = c.boxes[0].kept >= 0; c.keeps = false; api.again(16); return on ? n : 0; });
+          const all = await shot(); await small.evaluate(() => { api.picture.cascades.keeps = true; api.draw(16); });
+          assert.equal(used, 3, `${mode} ${tier}: ${used} still things`);
+          assert.ok(diff(kept, all) < .6, `${mode} ${tier}: kept shadows look different ${name}, ${diff(kept, all)}`);
+          return kept;
+        };
+        const before = await pictures('still');
+        await small.evaluate(() => { api.boards[0].position.x -= 1.5; api.draw(24); });
+        assert.ok(diff(before, await pictures('moved')) > .02);
+        await small.evaluate(() => { api.boards[0].position.x += 1.5; api.boards.forEach(b => { b.name = ''; }); if (api.eye) api.eye.measure = api.eye.kept; api.draw(24); });
+      }
+      {
+        const { still, creeping } = await small.evaluate(() => api.creep());
+        assert.ok(creeping < still + 40, `${mode} ${tier}: a sun that creeps writes the city again, ${creeping} objects in 10 pictures against ${still}`);
+      }
+      assert.deepEqual(await small.evaluate(() => [api.picture.failed, api.errors.length]), [false, 0], `${mode}: errors while things stood still`);
+      await small.close();
+      console.log(`[PASS] ${mode}: what stands still looks the same as when it is written and drawn again`);
+    }
+    if (part === 'still') continue;
     for (const [quality, tier] of [['med', 'medium'], ['low', 'phone'], ['high', 'high'], ['ultra', mode === 'webgpu' ? 'top' : 'high']]) {
+      if (part && part !== { med: 'first', low: 'first', high: 'high', ultra: 'top' }[quality]) continue;
       assert.equal(await page.evaluate(q => api.use(q), quality), tier);
       if (tier === 'high') {
         const near = [20, 45, 70, 95, 120, 255, 170, 195].map(v => [v, 255]), got = await page.evaluate(() => api.cells());
         assert.ok(got.every((c, i) => c.every((v, k) => Math.abs(v - near[i][k]) < 3)), mode + ' cells: ' + JSON.stringify(got));
       }
-      await page.evaluate(() => api.draw(24));
+      // After a pause the eye takes the light at once. Otherwise it would still be getting used to it, by the clock.
+      await page.evaluate(async () => { api.draw(24); await new Promise(r => setTimeout(r, 1100)); api.draw(4); });
       const a = await shot(tier);
       assert.equal(await page.evaluate(() => api.picture.failed), false, mode + ' ' + tier);
       assert.deepEqual(await page.evaluate(() => api.errors), [], mode + ' ' + tier);
@@ -100,21 +198,6 @@ try {
         assert.equal(await page.evaluate(() => api.picture.failed), false);
         assert.equal(await page.evaluate(() => api.errors.length), 0, mode + ': errors while shaders waited');
       }
-      // Values that change while everything stands still have to arrive all the same. One tier is enough.
-      // The eye getting used to a new picture would change it as well.
-      if (quality === 'high') await page.evaluate(() => { const e = api.eye = api.picture.chain(api.scene).exposure; e.kept = e.measure; e.measure = () => {}; });
-      if (quality === 'high') for (const [what, change] of [['a colour asked from the material', 'api.paint[0].userData.tint.setRGB(.7, .1, .1)'], ['a shared value', 'api.level.value = .5'], ['a plain colour', 'api.grey.color.set(0x5a7a5a)'],
-        ['the sun', 'api.sun.intensity = 2; api.sun.color.set(0xffc080)'], ['a surface seen from inside', 'api.grey.side = 1; api.grey.needsUpdate = true'], ['a surface seen from outside again', 'api.grey.side = 0; api.grey.needsUpdate = true'], ['a swapped shape', 'api.boards[1].geometry = new api.T.BoxGeometry(.5, 1.4, .2)'], ['a moved board', 'api.boards[2].position.y = 3.2']]) {
-        const before = await shot(tier + '-before');
-        // Long enough for the blend over earlier frames to settle: after 10 frames its rest alone came to 0.6.
-        await page.evaluate(`${change}; api.draw(24)`);
-        const skipped = await shot(tier + '-skipped');
-        await page.evaluate('api.picture.still.off = api.picture.quick.off = true; api.draw(10); api.picture.still.off = api.picture.quick.off = false');
-        const written = await shot(tier + '-written');
-        assert.ok(diff(before, skipped) > .02, `${mode} ${tier}: ${what} did not change the picture`);
-        assert.ok(diff(skipped, written) < .6, `${mode} ${tier}: ${what} is late or missing, ${diff(skipped, written)}`);
-      }
-      if (quality === 'high') await page.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.eye.measure = api.eye.kept; api.draw(16)");
       // The shortcut of quick.js is in use, and the short list for shadows holds what the whole walk of Three finds.
       const { drawn, written, lists } = await page.evaluate(async () => {
         const { projectCasters } = await import('/src/webgpu/cull/casters.js'), { quick } = api.picture, pipe = api.r.drawingPipeline, { scene, camera, T } = api;
@@ -165,6 +248,7 @@ try {
       assert.ok(full > 8 && full <= 12, `${mode} ${tier}: a car passes too many values to its pixels, ${full}`);
       console.log(`[PASS] ${mode} ${tier}: shadow, no trail (${trail} px, mirror ${ghost.toFixed(1)}), still view changes by ${still.toFixed(2)} of 255, mirror image ${image.toFixed(0)}, contact ${touch.toFixed(2)}%`);
     }
+    if (part && part !== 'top') continue;
     // What players get today: contact shadows, but no mirror and none of its work.
     const plain = await browser.newPage();
     await plain.goto(`http://127.0.0.1:${server.address().port}/tests/webgpu/pipeline.html?touch=0`);

@@ -30,6 +30,11 @@ for (const sex of ['f', 'm']) for (let i = 0; i < 300; i++) { const c = faceCode
 assert(new Set(Array.from({ length: 2000 }, (_, i) => faceCode(i, 'f'))).size > 1990);
 for (const bad of ['', null, 'kim', '2faa0-4444-44-44-4444-44', '1fza0-4444-44-44-4444-44', '1faa5-4444-44-44-4444-44', '1faa0-4944-44-44-4444-44']) assert.equal(readFaceCode(bad), null);
 assert.deepEqual(faceFor('1fbd3-5444-35-44-3345-55').form, { 'fair-f': 1, w2: .64, w5: .36 }); assert.equal(faceFor('1fbd3-5444-35-44-3345-55').face.noseBridge, .11);
+// version 2 is version 1 with more behind it: the part in front keeps its meaning, and only known letters and lenses are used
+for (const sex of ['f', 'm']) for (let i = 0; i < 300; i++) { const c = readFaceCode(faceCode('p' + i, sex)); assert.equal(c.more.length, 8); if (sex === 'm') assert(!c.style && !c.lens); }
+{ const one = faceFor('1fbd3-5444-35-44-3345-55', { sex: 'f', age: 25 }), two = faceFor('2fbd3-5444-35-44-3345-55-44444444-a40', { sex: 'f', age: 25 }), red = faceFor('2fbd3-5444-35-44-3345-55-44444444-f41', { sex: 'f', age: 25 });
+  assert.deepEqual({ ...two, code: one.code }, one); assert.notDeepEqual(red.lips, one.lips); assert.notDeepEqual(red.iris, one.iris); assert.deepEqual(red.face, one.face); }
+assert(new Set(Array.from({ length: 2000 }, (_, i) => readFaceCode(faceCode(i, 'f')).style)).size === 9, 'a way of making up is never seen');
 assert(skinTone(66, 11, 18)[0] > skinTone(58, 11, 18)[0]);
 assert.deepEqual(molesOf({}), []); assert.equal(molesOf({ cheek: { mole: 1 } }).length, 1); assert.equal(molesOf({ moles: [[.8, .5, .001, .6]], cheek: { mole: 0 } }).length, 0); assert.equal(molesOf({ moles: [[.8, .5, .001, .6]] }).length, 1);
 assert.deepEqual(MOODS, ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink', 'talk']);

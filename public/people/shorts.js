@@ -54,7 +54,7 @@ export function overShirt(skirt, body) {
 
 // A shirt or tee under a knit or closed jacket is tucked into the trousers: from a little above the hem of what is worn over it down
 // it is left out, or it comes through that hem on a broad body. An open blazer or coat shows its shirt and a jacket that ends at the belt its tee, so those do not count.
-const CLOSED = /^(sweater|sweatshirt|hoodie$|knit-|vest-knit|vest$|cardigan|fleece|jacket-varsity|puffer-light|track-top)/, INNER = /^(shirt|blouse|police-shirt|tee|tank|polo)/, INSIDE = .06, BELT = .03; // metres above the hem, metres below the top of the trousers
+const CLOSED = /^(sweater|sweatshirt|hoodie$|knit-|vest-knit|vest$|cardigan|fleece|jacket-(varsity|field|shearling|fur)|puffer-light|track-top)/, INNER = /^(shirt|blouse|police-shirt|tee|tank|polo)/, INSIDE = .06, BELT = .03; // metres above the hem, metres below the top of the trousers
 const ARM = /Arm|Hand|Wrist|Thumb|Index|Middle|Ring|Pinky|Finger/;
 const hems = new WeakMap(); // garment: its lowest point on each side of the trunk
 function hem(p, body) {

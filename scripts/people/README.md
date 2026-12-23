@@ -19,6 +19,7 @@ Names are `faces`, `shared`, `skins` and `marks` (parts of `shared` that build i
 | `fabric.py`, `weave.py` | cloth, seams, stitches and buttons painted on the flat pattern |
 | `tops.py`, `tops_paint.py` | shirts, knits, vest, blazer, fleece and long coats |
 | `tops_more.py`, `more_paint.py` | short sleeves, tank top, scrubs, work and leather jackets, safety vest, dungaree bib and straps, apron |
+| `now_paint.py` | what teens and people in their twenties wear now (winter 2026): field jacket, shearling, short fur jacket, suede blouson, sweatshirt with a number. Their colours and shares on the street are `SOLD` and `streetWear()` in `public/people/wardrobe.js`, both estimates |
 | `hanbok.py`, `hanbok_paint.py` | jeogori, chima, baji and durumagi with their ribbons, own cuts |
 | `block.py`, `creases.py`, `fine.py` | tops and coats drafted from measurements of the body itself, the folds drawn on their flat panels, and the last fine settling of the cloth |
 | `sit.py`, `poses.mjs` | the same clothes draped once more on seated people |

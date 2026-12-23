@@ -156,7 +156,7 @@ WARDROBE = {
     'lab-coat': dict(like='coat-long', over=['jeans', 'shirt'], look=dict(colour=(.80, .80, .79), button=(.62, .62, .60), rows=3, pitch=.13, r=.0095, wide=.080, flap=-.52, pocket=(.040, .190), fh=.030, welt=True, weave='twill', amt=.3, fuzz=.02, fleck=.01, pad=.002)),
     # street
     'jeans-wide': dict(like='jeans', sew={'any': dict(lengthBonus=-.095, narrow=(1.16, 1.30), seatEase=.05)}, look=dict(wash=(.22, .30, .43), pale=(.44, .54, .66), fade=.5)),
-    'jeans-barrel': dict(like='jeans', sew={'f': dict(lengthBonus=-.115, narrow=(1.34, 1.02), seatEase=.06)}, look=dict(wash=(.10, .13, .20), pale=(.26, .33, .44))),
+    'jeans-barrel': dict(like='jeans', sew={'f': dict(lengthBonus=-.115, narrow=(1.34, 1.02), seatEase=.06), 'm': dict(lengthBonus=-.140, narrow=(1.32, 1.04), seatEase=.07, fine=DENIM)}, look=dict(wash=(.10, .13, .20), pale=(.26, .33, .44))),
     'sweatpants': dict(kind='trousers', layer=1, paint='track', sew={'any': dict(lengthBonus=-.095, narrow=(1.16, 1.18), seatEase=.07, crotchDrop=.02)}, look={}),
     'sweatshirt': dict(kind='sweater', layer=2, over=['jeans'], paint='jersey_top', sew={'any': dict(rib=.060, cuff=.060, collar=.024, snug=(.88, .88, 1.15), chestEase=.27, hipsEase=.26, bicepsEase=.42, cuffEase=.55, shoulderEase=.03, lengthBonus=.08, sleeveLengthBonus=-.03)}, look={}),
     'hoodie-zip': dict(kind='zip-hoodie', layer=3, over=['jeans', 'shirt'], paint='shell', sew={}, look=dict(weave='knit', rough=.95)),
@@ -167,6 +167,12 @@ WARDROBE = {
     'puffer-light': dict(kind='cardigan', layer=3, over=['jeans', 'sweater'], paint='quilted', sew={'any': dict(rib=0, cuff=0, collar=.014, v=.17, chestEase=.26, hipsEase=.24, bicepsEase=.42, lengthBonus=.24)}, look=dict(puff=.006, pitch=.046, colour=(.60, .59, .57), zip_=(.42, .41, .40))),
     'cardigan-crop': dict(like='cardigan', sew={'f': dict(lengthBonus=.09, chestEase=.14, hipsEase=.14, bicepsEase=.28)}),
     'skirt-denim': dict(kind='skirt', layer=1, knees=-.05, paint='skirt', sew={'f': dict(shape='straight', length=.80, flare=.16)}, look=dict(weave='twill', colour=(.22, .30, .43))),
+    # what teens and people in their twenties wear now, see now_paint.py
+    'jacket-field': dict(kind='jacket', layer=4, over=['slacks-high', 'knit-fit'], paint='field', sew={'f': dict(own=True, rib=0, cuff=0, collar=.060, low=-.285, longer=.036, bust=.07, chest=.22, waist=.24, hips=.18, bicep=.15, wrist=.12, fine=FINE), 'm': dict(own=True, rib=0, cuff=0, collar=.060, low=-.300, longer=.016, chest=.23, waist=.24, hips=.20, bicep=.15, wrist=.12, fine=FINE)}, look={}),
+    'jacket-shearling': dict(kind='jacket', layer=4, over=['slacks-high', 'knit-fit'], paint='shearling', sew={'f': dict(own=True, rib=0, cuff=0, collar=0, collar_of='fold', low=-.150, longer=.040, bust=.07, chest=.24, waist=.28, hips=.20, bicep=.18, wrist=.15, fine=FINE), 'm': dict(own=True, rib=0, cuff=0, collar=0, collar_of='fold', low=-.200, longer=.022, chest=.25, waist=.27, hips=.21, bicep=.18, wrist=.15, fine=FINE)}, look=dict(colour=(.098, .054, .031))),
+    'jacket-fur': dict(kind='jacket', layer=4, over=['slacks-high', 'knit-fit'], paint='fur', sew={'f': dict(own=True, rib=0, cuff=0, collar=0, collar_of='fold', low=-.135, longer=.040, bust=.07, chest=.24, waist=.28, hips=.20, bicep=.19, wrist=.16, fine=FINE)}, look={}),
+    'jacket-suede': dict(kind='jacket', layer=4, over=['slacks-high', 'knit-fit'], paint='suede', sew={'f': dict(own=True, rib=.055, cuff=.050, collar=.050, low=-.110, longer=.028, bust=.07, fine=FINE), 'm': dict(own=True, rib=.060, cuff=.055, collar=.050, low=-.150, fine=FINE)}, look={}),
+    'sweatshirt-number': dict(like='sweatshirt', paint='numbered', look={}),
     # ready-made, see ready.py
     'jacket-denim': dict(kind='jacket', ready='web/Denim_Jacket/denim_jacket', layer=4, over=['jeans', 'tee'], paint='ready', fit=dict(gap=.012, loose=.006), look=dict(level=1.5)),
     'skirt-plaid': dict(kind='skirt', ready='web/Elvs_Pleated_Plaid_Miniskirt1/pleated_skirtelv1', cage='skirt-short', layer=1, knees=-.11, paint='ready', fit=dict(split=0, longer=.07, thin=.6), look=dict(plain=.46, even=False)),

@@ -1,7 +1,7 @@
 // Runs a patched built-in material on the node renderer. The game's own additions come from its GLSL
 // (facade-glsl.js). Three's nodes keep the parts around them: transforms, lights, shadows, environment.
 import * as TSL from 'three/tsl';
-import { NoToneMapping, NormalBlending, BackSide, DoubleSide, TangentSpaceNormalMap } from 'three/webgpu';
+import { Color, NoToneMapping, NormalBlending, BackSide, DoubleSide, TangentSpaceNormalMap } from 'three/webgpu';
 import { parse, preprocess } from './facade-glsl-parse.js';
 import { Program, uniformOf, uniformValue } from './facade-glsl.js';
 import { MirrorNode, openMirror } from './mirror.js';
@@ -54,7 +54,14 @@ const lightsOf = builder => {
   const all = [...(builder.lightsNode?.getLights?.() || [])].filter(l => l.isLight).sort((a, b) => b.castShadow - a.castShadow);
   return { dir: all.filter(l => l.isDirectionalLight), hemi: all.filter(l => l.isHemisphereLight) };
 };
-const lit = (light, key) => TSL.reference(key, 'color', light).mul(TSL.reference('intensity', 'float', light));
+// The strength of the sun creeps by a few millionths all day. One value for the whole picture keeps that from writing
+// every object of the city again, so it belongs to the picture and not to the material.
+const strengths = new WeakMap();
+const lit = (light, key) => {
+  let made = strengths.get(light);
+  if (!made) strengths.set(light, made = {});
+  return made[key] ||= TSL.uniform(new Color(), 'color').setGroup(TSL.renderGroup).onRenderUpdate((_, self) => self.value.copy(light[key]).multiplyScalar(light.intensity));
+};
 
 const trees = new Map();
 function treeOf(source, defines) {

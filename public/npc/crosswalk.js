@@ -157,7 +157,8 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
   // first visit order while doing the ground checks once per search.
   const seen=new Uint32Array(all.length);
   let search=0;
-  function nearest(a, corners) {
+  // Every ground check along a way takes up to a millisecond on a fresh street: hand the slice back after each one.
+  function* nearest(a, corners) {
     search++;
     let best, spare, limit=16;
     for (let x=-1;x<=1;x++) for (let z=-1;z<=1;z++) {
@@ -174,7 +175,10 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
           if (corners && d<=8 && edges.get(c)[e?'n1':'n0'].some(q=>q[2] && !q[3] && q[0].c<=4))
             corners.push([c,e]);
           if (d>=16 || d>=limit && (d>=(spare?.[2]??7) || edges.get(c)[e?'n1':'n0'].length)) continue;
-          if (d>=limit && c===best[0] || !floorOk(px,pz,y) || !clear(a,[px,pz,y],false)) continue;
+          if (d>=limit && c===best[0] || !floorOk(px,pz,y)) continue;
+          const open=clear(a,[px,pz,y],false);
+          yield;
+          if (!open) continue;
           if (d<limit) {
             if (best && c!==best[0] && limit<7 && !edges.get(best[0])[best[1]?'n1':'n0'].length) spare=best;
             if (spare?.[0]===c) spare=null;
@@ -185,7 +189,7 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
     }
     return best && [best,spare];
   }
-  function kerbLip(p,site) {
+  function* kerbLip(p,site) {
     const {x,z,ux,uz,w}=p;
     if (!coll || p.p || abs(w-site.w)>.02 || abs(p.depth-site.depth)>.02 ||
         abs(ux-site.ux)>.002 || abs(uz-site.uz)>.002) return;
@@ -207,17 +211,17 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
       if (i===n) b=[px,pz,y];
       last=y;
     }
-    const l=nearest(a)?.[0], r=nearest(b)?.[0];
+    const l=(yield* nearest(a))?.[0], r=(yield* nearest(b))?.[0];
     if (l?.[2]<=1.5 && r?.[2]<=1.5) add(l,r,a,b,{...p,site});
   }
   function* connect(p) {
     if (p.w<2.5 || p.w>16.5 || p.depth<.85) return;
     const a=landing(p,-1,sidewalk,floorOk), b=a && landing(p,1,sidewalk,floorOk);
     if (!b) {
-      for(const site of approaches) if(abs(site.x-p.x)<.02 && abs(site.z-p.z)<.02) kerbLip(p,site);
+      for(const site of approaches) if(abs(site.x-p.x)<.02 && abs(site.z-p.z)<.02) yield* kerbLip(p,site);
       return;
     }
-    if (!coll?.crossingPaved || coll.crossingPaved(a,b)) return route(p,a,b);
+    if (!coll?.crossingPaved || coll.crossingPaved(a,b)) return yield* route(p,a,b);
     // A clipped pad can stop short at just one end. Work outwards to
     // the usable edges, keeping shoulder room within the same paint.
     const reach=min(2.4,p.depth-.57), stride=.2, steps=ceil(reach/stride);
@@ -227,12 +231,12 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
         yield;
         const side=sign*min(reach,i*stride);
         const l=landing(p,-1,sidewalk,floorOk,side), r=landing(p,1,sidewalk,floorOk,side);
-        if (tryLine(l,r) || tryLine(l,right) || tryLine(left,r)) return;
+        if ((yield* tryLine(l,r)) || (yield* tryLine(l,right)) || (yield* tryLine(left,r))) return;
         left=l; right=r;
       }
     }
-    function tryLine(l,r) {
-      return l && r && coll.crossingPaved(l,r) && route(p,l,r);
+    function* tryLine(l,r) {
+      return l && r && coll.crossingPaved(l,r) && (yield* route(p,l,r));
     }
   }
   function padFor(p,a,b) {
@@ -240,11 +244,12 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
     const reachW=max(...[a,b].map(q=>abs((q[0]-p.x)*p.ux+(q[1]-p.z)*p.uz)-.6));
     return reachW>p.w ? {...p,ext:reachW} : p;
   }
-  function route(bar,a,b) {
+  function* route(bar,a,b) {
     const p=padFor(bar,a,b);
     if (hypot(a[0]-b[0],a[1]-b[1])>34 || !clear(a,b,p)) return;
     const corners=coll?.crossingPaved && [];
-    const l=nearest(a,corners), r=l && nearest(b);
+    yield;
+    const l=yield* nearest(a,corners), r=l && (yield* nearest(b));
     if (!r) return;
     add(l[0],r[0],a,b,p);
     if (l[1]) add(l[1],r[0],a,b,p);
