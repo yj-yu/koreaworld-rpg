@@ -43,7 +43,7 @@ function verify(name, x, z, low, seats) {
   return { plan, triangles };
 }
 
-for (const [chunk,name,seats] of [['0_0','명동뷰티유약국',0],['-2_-1','삼성대학약국',4],['0_-1','홍신약국',2]]) {
+for (const [chunk,name,seats] of [['0_0','명동뷰티유약국',0],['-2_-1','삼성대학약국',4],['0_-1','청계약국',2]]) {
   const shops = JSON.parse(readFileSync(new URL('../public/chunks/s_'+chunk+'.json',import.meta.url)));
   const [x,z] = shops.find(row => row[4]===name);
   const high = verify(name,x,z,false,seats), low = verify(name,x,z,true,seats);
