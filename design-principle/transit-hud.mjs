@@ -8,6 +8,7 @@ export async function run({ page, device, url, side, capture }) {
   if (device !== 'pc') target.searchParams.set('touch', '1');
   page.setDefaultTimeout(180000);
   await page.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await page.clock.setSystemTime(new Date('2026-11-23T08:59:00+09:00'));
   await page.goto(target.href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__game && document.getElementById('start')?.style.display === 'block');
   if (device === 'pc') {
@@ -35,23 +36,38 @@ export async function run({ page, device, url, side, capture }) {
   await page.waitForFunction(() => document.body.classList.contains('explore') && window.__game.worldFrames >= 2);
   await page.evaluate(async () => {
     document.querySelector('#uc-skip')?.click();
-    await window.__game.ensureAll();
+    const g = window.__game;
+    await g.ensureAll();
+    const npc = await g.ensureNpc();
+    await npc.readyPromise;
+    const citizen = npc.citizens.find(n => n.uuid === '017238ac13e74e82b16a7a39c6439e29');
+    if (!citizen) throw Error('Missing citizen for the profile comparison');
+    await npc.liveAs(citizen, true, 8 + 59 / 60);
+    if (npc.life?.n?.uuid !== citizen.uuid) throw Error('Citizen switch failed');
   });
-  await page.waitForFunction(() => document.querySelector('#life-pill .explore-name b') &&
-    document.querySelector('#hud-time #nw-pill'));
-  // Freeze the same name and news count on both builds, independent of the selected citizen.
+  // The portrait arrives asynchronously. Capturing just one face changes the width of the name button.
+  await page.waitForFunction(() => window.__game.avatar?.portraitImage &&
+    document.querySelector('#life-pill canvas:not([hidden])')?.getBoundingClientRect().width > 0 &&
+    document.querySelector('#life-pill .explore-name b') && document.querySelector('#hud-time #nw-pill'));
+  // Keep the same label and indicators in both builds.
   await page.evaluate(() => {
     window.__loopHook = () => {};
+    // Start the visible need meters at the game's default in both fresh profiles.
+    const life = window.__game.life;
+    life.act('possess', { need: Object.fromEntries(Object.keys(life.state.n).map(key => [key, 80])) });
     const name = document.querySelector('#life-pill .explore-name');
-    // The clock can refresh even between measuring the layout and taking the screenshot.
-    function fix(el, html) {
-      const sync = () => { if (el.innerHTML !== html) el.innerHTML = html; };
+    // The clock refreshes and the meters replace their mood span, even during a screenshot.
+    function fix(root, html, selector) {
+      const sync = () => {
+        const el = selector ? root.querySelector(selector) : root;
+        if (el && el.innerHTML !== html) el.innerHTML = html;
+      };
       sync();
-      new MutationObserver(sync).observe(el, { childList: true, characterData: true, subtree: true });
+      new MutationObserver(sync).observe(root, { childList: true, characterData: true, subtree: true });
     }
     fix(name.querySelector('[data-pn]'), 'Nam Gyeongmi');
     fix(name.querySelector('b'), 'Lv.1');
-    fix(document.querySelector('#life-pill .lp-m'), '😆');
+    fix(document.querySelector('#life-pill .life-meters'), '😆', '.lp-m');
     const clock = document.getElementById('ui-clock'), news = document.getElementById('nw-pill');
     clock.hidden = news.hidden = false;
     fix(clock, '🌅 <i>08:59</i>');
@@ -72,5 +88,13 @@ export async function run({ page, device, url, side, capture }) {
     if (device !== 'pc' && (controls.height < 44 || controls.newsGap < 6)) throw Error('Touch target size or spacing');
   }
   await capture('citizen-hud', '#hud-time, #life-pill');
+  if (!await page.locator('#life-pill canvas').isVisible()) throw Error('Portrait disappeared during capture');
   if (await page.locator('#ui-clock i').textContent() !== '08:59') throw Error('Clock moved during capture');
+  const levels = await page.locator('#life-pill .life-meters i').evaluateAll(bars =>
+    bars.map(el => el.style.getPropertyValue('--v')));
+  if (!levels.length || levels.some(value => value !== '80%')) throw Error('Meters changed during capture');
+  if (await page.locator('#life-pill .lp-m').textContent() !== '😆') throw Error('Mood changed during capture');
+  if (await page.locator('#life-pill [data-pn]').textContent() !== 'Nam Gyeongmi' ||
+      await page.locator('#life-pill .explore-name b').textContent() !== 'Lv.1' ||
+      await page.locator('#nw-pill b').textContent() !== '1') throw Error('Profile or news label changed during capture');
 }

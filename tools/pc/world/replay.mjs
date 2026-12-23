@@ -171,6 +171,18 @@ export function replayAll() {
   console.log('[PASS] Farm calendar, spring, winter weekend and Chuseok',farmers.length);
   const seen = new Set();
   const midnight = Date.parse('2027-01-01T00:00:00+09:00');
+  // Both earn 1,672,000 won over 209 hours. Only the employee has a wage floor and a holiday premium.
+  const job = { uuid: 'pay-check', sim: { wageMan: 167.2 }, anchors: { work: { lat: 37.5, lon: 126.9 } },
+    plan: [[9,18,'work_focus','work']] };
+  for (const [occupation, before, after] of [
+    ['도소매 가게 사장', [8000,8000], [8000,8000]],
+    ['도소매 직장인', [10320,10320], [10700,16050]]
+  ]) {
+    for (const [at, expected] of [[midnight-1,before], [midnight,after]]) {
+      const pay = lifeAt({ ...job, occupation }, 10, at);
+      assert.deepEqual([pay.hourlyWon, pay.firstHourEstimate], expected, occupation);
+    }
+  }
   let worked = 0, changed = 0, unpaid = 0, allowances = 0;
   for (const region of regions) for (const n of residents(region.key, now)) {
     assert.ok(!seen.has(n.uuid), 'citizen shared across areas');
@@ -185,14 +197,19 @@ export function replayAll() {
       continue;
     }
     // The monthly public service allowance has neither a wage floor nor a holiday premium.
-    const allowance = n.occupation === SENIOR_JOB;
+    const allowance = n.occupation === SENIOR_JOB, selfEmployed = SELF.test(n.occupation || '');
     if (allowance) {
       const rate = Math.round(SENIOR_JOB_PAY * 1e4 / SENIOR_JOB_H / 10) * 10;
       assert.equal(past.hourlyWon,rate);
       assert.equal(next.hourlyWon,rate);
       allowances++;
-    } else assert.equal(next.hourlyWon, Math.max(past.hourlyWon, minWageAt(midnight)));
-    const factor = allowance || SELF.test(n.occupation||'') ? 1 : 1.5;
+    } else if (selfEmployed) {
+      assert.equal(next.hourlyWon, past.hourlyWon, 'self-employed income for ' + n.uuid);
+    } else {
+      assert.ok(past.hourlyWon >= minWageAt(midnight-1));
+      assert.equal(next.hourlyWon, Math.max(past.hourlyWon, minWageAt(midnight)));
+    }
+    const factor = allowance || selfEmployed ? 1 : 1.5;
     if (next.firstHourEstimate != null)
       assert.equal(next.firstHourEstimate, Math.round(next.hourlyWon * factor / 10)*10);
     if (next.hourlyWon !== past.hourlyWon) changed++;

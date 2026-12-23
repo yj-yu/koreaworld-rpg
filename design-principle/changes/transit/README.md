@@ -1,8 +1,8 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `c315554b2aee081b21a396ba75d1c17322079659` (main)
+Before `55b97e2fbf22e8812a381f8df4022915e057ab2f` (main)
 
-After `7e045290ca4a32cc6fdd4ba132b0e6e5b0e70544` (feature branch)
+After `17b74d2ff46df4b4d8b4e284636b69518b4b77e3` (feature branch)
 
 ## 한국어
 
@@ -43,9 +43,9 @@ npm run ui:visual -- --scenario design-principle/transit-crossing.mjs --before h
 
 ## 역 안내와 시민 이름 / Station prompt and citizen name
 
-[추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 새로 시작한 뒤 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정하고 같은 표정을 사용한다. PC는 한국어, 휴대폰은 영어로 시작한다. 390 × 664 촬영본에서는 이름과 레벨이 한 줄에 표시된다. 이름이 길어 레벨이 다음 줄로 넘어갈 때는 레벨 표시가 둘로 나뉘지 않는지 확인한다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
+[추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 같은 시민인 남경미를 선택하고 양쪽 모두 초상화가 표시될 때까지 기다린다. 이름은 Nam Gyeongmi, 레벨은 1, 시각은 08:59, 뉴스는 한 건으로 고정하고 같은 표정 아이콘을 쓴다. 욕구 수치는 게임 기본값인 80으로 맞춘다. 초상화의 미세한 색 차이도 원본에 남겨 두었다. PC는 한국어, 휴대폰은 영어로 시작한다. 390 × 664 촬영본에서는 이름과 레벨이 한 줄에 표시된다. 이름이 길어 레벨이 다음 줄로 넘어갈 때는 레벨 표시가 둘로 나뉘지 않는지 확인한다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
 
-[The additional scenario](../../transit-hud.mjs) uses the two builds above. It shows the City Hall Station prompt and a task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task must stay below both the menu and the station prompt. For the profile, start in Korean on desktop and English on touch screens. Set the name to Nam Gyeongmi, level to 1, clock to 08:59 and news count to 1. Keep the mood icon the same. The 390 × 664 capture shows the name and level on one line. With longer names, check that the level stays together when it wraps. Check that their type measures at least 14px and 12px respectively. The touch target must be at least 44px tall and the clock and news buttons at least 6px apart.
+[The additional scenario](../../transit-hud.mjs) uses the two builds above. It shows the City Hall Station prompt and a task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task must stay below both the menu and the station prompt. For the profile, start in Korean on desktop and English on touch screens. Select Nam Gyeongmi in both builds and wait for her portrait to appear. Keep the same name, mood icon, level 1, 08:59 and one news item on both screens. Start each need at the default of 80. The images retain small color differences in the rendered portrait. The 390 × 664 capture shows the name and level on one line. With longer names, check that the level stays together when it wraps. Check that their type measures at least 14px and 12px respectively. The touch target must be at least 44px tall and the clock and news buttons at least 6px apart.
 
 | 화면 / View | 전 / Before | 후 / After | 차이 / Diff |
 |---|---|---|---|
