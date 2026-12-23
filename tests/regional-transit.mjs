@@ -183,6 +183,25 @@ for (const stop of ['USB193012313', 'USB193012314']) {
 }
 assert.deepEqual(tripLines(taehwa, 'USB196015415'), [null, 'ulsan-196000456']);
 assert.deepEqual(tripLines('USB196015416', taehwa), ['ulsan-196000455', null]);
+// Routes 5001 and 5002 both end at Kkotbawi but have different return stops.
+// Walk from each drop-off to the return platform. Only the latter lists departures.
+for (const number of [5001, 5002, 5003, 5004, 5005]) {
+  const lines = Object.values(data.lines).filter(l => l.name === '울산 ' + number);
+  const away = lines.find(l => l.stops[0] === 'USB196015416');
+  const home = lines.find(l => l.towards === 'USB196015415');
+  assert.ok(away && home, 'both directions of Ulsan ' + number);
+  const end = away.stops.at(-1), start = home.stops[0];
+  assert.equal(points.get(end).name.replace(/\(종점\)$/, ''), points.get(start).name.replace(/\(기점\)$/, ''));
+  assert.deepEqual(regionalDepartures(end, 720, 1), []);
+  assert.deepEqual(regionalDepartures(start, 720, 1).map(x => x.line), [home.id]);
+  const trip = route(end, home.towards, { minute: 720 });
+  assert.ok(trip, away.name + ' return from the terminal');
+  assert.deepEqual(trip.legs.map(leg => leg.line), [null, home.id]);
+  assert.deepEqual(trip.legs[0].ids, [end, start]);
+  assert.ok(trip.legs[0].minutes > 1 && trip.legs[0].minutes < 2);
+  assert.equal(trip.transfers, 0);
+  assert.deepEqual(tripLines(away.stops[0], start), [away.id, null]);
+}
 // Opposing platforms at Mureungni used to require an 85 or 258 minute detour.
 // Walking must not combine the two stop boards or reverse the one-way bus.
 const mureung = ['JEB406001568', 'JEB406001567'];
