@@ -38,6 +38,7 @@ try {
       const now = await shot(z, 'stream'); off.push(apart(now, whole[i])); bytes.push((await page.evaluate(() => api.state())).bytes);
     }
     console.log(mode, 'packed', JSON.stringify(await page.evaluate(() => api.state().packed)), 'dB', off.join(), 'MB', bytes.map(b => (b / 2 ** 20).toFixed(1)).join());
+    if (mode === 'webgpu') assert.ok(await page.evaluate(() => !api.packs || api.state().packed.every(Boolean)), 'every picture is packed into blocks (lib/pack-aside.js)');
     assert.ok(bytes[0] < bytes[2] / 4 && bytes[3] < bytes[2] / 2, `${mode}: far away takes less: ${bytes}`);
     assert.ok(off.every(d => d > 34), `${mode}: the pictures look different: ${off}`);
     assert.deepEqual(await page.evaluate(() => api.errors), [], mode);

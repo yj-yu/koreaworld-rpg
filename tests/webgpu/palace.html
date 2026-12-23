@@ -9,6 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RenderTarget } from 'three/webgpu';
 import { rendererReady } from '/src/webgpu/renderer.js';
 import * as S from '/public/lib/picture-stream.js';
+import { packs } from '/public/lib/pack-aside.js';
 const W = 480, H = 270, canvas = document.getElementById('c'), errors = [], old = [console.error, console.warn];
 ['error', 'warn'].forEach((k, i) => { console[k] = (...a) => { errors.push(a.join(' ').slice(0, 600)); old[i](...a); }; });
 const R = new T.WebGLRenderer({ canvas }); R.setPixelRatio(1); R.setSize(W, H, false);
@@ -35,6 +36,6 @@ async function shot(z) {
   for (let i = 0; i < 12; i++) { R.render(scene, camera); await pause(5); }
   let s = ''; for (const v of (await R.readOutput()).data) s += String.fromCharCode(v); return btoa(s);
 }
-window.api = { load, shot, errors, webgpu: R.backend.isWebGPUBackend === true, state: () => ({ bytes: S.stats.bytes, packed: [...S.stats.models].flatMap(m => m.pictures.flatMap(p => [...p.textures].map(t => !!t.isCompressedTexture))), have: [...S.stats.models].flatMap(m => m.pictures.map(p => p.have)) }) };
+window.api = { packs: !!packs(R), load, shot, errors, webgpu: R.backend.isWebGPUBackend === true, state: () => ({ bytes: S.stats.bytes, packed: [...S.stats.models].flatMap(m => m.pictures.flatMap(p => [...p.textures].map(t => !!t.isCompressedTexture))), have: [...S.stats.models].flatMap(m => m.pictures.map(p => p.have)) }) };
 window.ready = true;
 </script>
