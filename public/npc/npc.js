@@ -2194,7 +2194,9 @@ export function createNpcManager(
         ambKids = 0;
         Object.assign(ambE, { oldShare: .14, pairs: .12, hurry: 1, stopMul: 1, hail: 0, tipsy: 0, umb: wKey === NK[26] ? .65 : 0 });
       }
-    } else if (!wait && (key !== ambKey || netsChanged || !!ambMx !== ambHubMx)) {
+    } else if (key !== ambKey || (!wait && (netsChanged || !!ambMx !== ambHubMx))) {
+      // A new sidewalk can wait one step. Apply a change of hour, weekday
+      // or weather to the current sidewalks even during a roster refresh.
       ambHubMx = !!ambMx;
       // people per chunk and the chain weight sum per chunk, once per quarter hour or net change
       ambKey = key; ambLen.clear(); ambRho.clear(); ambFlow.clear(); ambCapF.clear(); ambE.netsChanged = true; const isRainW = wKey === NK[26];
