@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import * as C from '../public/sfx/street-core.js';
+import * as Q from '../public/sfx/street-places.js';
 import { createStreet } from '../public/sfx/street.js';
 
 // ---- 차 ----
@@ -43,7 +44,7 @@ assert.ok(river.wide && !river.stream && river.z > 20); assert.ok(brook.stream &
 let t = 1, live = 0; const starts = [];
 const param = () => ({ value: 0, setTargetAtTime(v) { assert.ok(Number.isFinite(v), 'finite audio values'); this.value = v; } });
 const node = kind => () => ({ kind, connect(n) { return n; }, disconnect() {}, start() { live++; starts.push(this); }, stop() { live--; }, gain: param(), frequency: param(), playbackRate: param(), pan: param(), threshold: param(), ratio: param(), attack: param(), release: param() });
-const ctx = { sampleRate: 8000, get currentTime() { return t; }, createGain: node('gain'), createBiquadFilter: node('filter'), createStereoPanner: node('pan'), createDynamicsCompressor: node('comp'), createBufferSource: node('src'), createBuffer: (c, n) => ({ duration: n / 8000, sampleRate: 8000, getChannelData: () => new Float32Array(n) }) };
+const ctx = { sampleRate: 8000, get currentTime() { return t; }, createGain: node('gain'), createBiquadFilter: node('filter'), createStereoPanner: node('pan'), createDynamicsCompressor: node('comp'), createBufferSource: node('src'), createConvolver: node('echo'), createBuffer: (c, n) => ({ duration: n / 8000, sampleRate: 8000, getChannelData: () => new Float32Array(n) }) };
 const asked = new Set(), sample = n => (asked.add(n), { name: n, duration: 2 });
 const heads = [{ x: 0, y: 0, z: 0, ped: 0 }], g = { st: { pos: { x: 0, y: 0, z: 0 }, mode: 'walk' }, hour: 14, month: 12, heightAt: () => 0, coverAt: () => 0, camera: { matrixWorld: { elements: [1, 0, 0] } }, weather: { mode: 'clear', liveData: { tempC: 3 } }, npc: { active: [], crowd: [] }, traffic: { agents: [], getSignalState: () => ({ heads }) } };
 const make = o => createStreet({ ctx, out: {}, sample, edges: b => [0, b.duration], load: async () => bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), rnd: () => .1, ...o });
@@ -70,10 +71,35 @@ g.hour = 23; heads[0].ped = 1; run(1); assert.equal(ringing(), 0, 'nobody presse
 run(.2); const open = s.bus.gain.value; run(.2, { indoor: true }); assert.ok(s.bus.gain.value < open * .4); g.st.metro = {}; run(.2); assert.equal(s.bus.gain.value, 0); g.st.metro = null;
 // 물가
 g.coverAt = (x, z) => (z > g.st.pos.z + 10 ? 3 : 1); run(4); assert.ok(s.loops.shore?.g.gain.value > 0 && !s.loops.stream && s.loops.sparrows, 'river shore and birds in the green'); g.coverAt = () => 0; run(12); assert.ok(!s.loops.shore, 'the shore loop stops after leaving');
+// 건물: 벽 뒤의 차는 작고 둔하게, 골목은 되울리고, 트인 곳에서는 되울림을 끊는다
+const block = (...boxes) => ({ lastRoof: 'kept', roofAt(x, z) { this.lastRoof = null; let y = -Infinity; for (const [x0, x1, z0, z1, top] of boxes) if (x > x0 && x < x1 && z > z0 && z < z1) y = top; return y; }, roadCeilAt: () => Infinity });
+{ const wall = block([-40, 40, 6, 16, 20]), ear = { x: 0, y: 1.6, z: 0 };
+  assert.equal(Q.blocked(wall, ear, 0, .6, 5), 0); assert.ok(Q.blocked(wall, ear, 0, .6, 30) > .7, 'a building in between'); assert.equal(Q.blocked(wall, ear, 0, .6, -30), 0); assert.equal(Q.blocked(block([-40, 40, 6, 16, 1]), ear, 0, .6, 30), 0, 'a low wall hides nothing');
+  assert.equal(wall.lastRoof, 'kept', 'the collider keeps its last roof'); assert.ok(Q.behind(1, 18000).lp < 1000 && Q.behind(0, 5000).lp === 5000 && Q.behind(1, 18000).gain < .4);
+  const lane = Q.surround(block([-60, 60, 4, 20, 9], [-60, 60, -20, -4, 9]), 0, 0, 0), plaza = Q.surround(block(), 0, 0, 0); assert.ok(lane.alley > .6 && lane.echo > .5 && lane.side.d < 6 && plaza.echo === 0 && plaza.alley === 0);
+  g.traffic.agents = [agent(0, 12)]; g.traffic.agents[0].motion[4] = g.st.pos.x; g.traffic.agents[0].motion[6] = g.st.pos.z + 25; run(1); const a = [...s.voices.values()][0].tg.gain.value;
+  const { x, z } = g.st.pos; g.streamer = { collider: block([x - 60, x + 60, z + 4, z + 20, 12], [x - 60, x + 60, z - 20, z - 4, 12]) }; run(2); assert.ok([...s.voices.values()][0].tg.gain.value < a * .45 && s.shade > .5, 'the car behind the block is muffled');
+  assert.ok(s.echoes.street.g.gain.value > .1 && s.echoes.street.on); g.streamer = null; run(6); assert.equal(s.echoes.street.on, false, 'the echo is unplugged in the open'); g.traffic.agents = []; }
+// 분수와 폭포
+{ const mesh = { visible: true, parent: {}, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, g.st.pos.x + 8, 0, g.st.pos.z, 1] } };
+  globalThis.__koopJets = new Set([{ mesh, spots: [{ kind: 'jets', x: 0, y: 0, z: 0, r: 1, flow: 40 }, { kind: 'fall', x: 0, y: 0, z: 5, r: 2, flow: 130 }] }]);
+  run(4); assert.ok(s.loops.water_jet.g.gain.value > .05 && s.loops.waterfall.g.gain.value > .1); mesh.visible = false; run(12); assert.ok(!s.loops.water_jet && !s.loops.waterfall, 'fountains that are off are silent'); }
 s.dispose();
+
+// ---- 장소 ----
+assert.ok(Q.marketLevel(20, 14) === 1 && Q.marketLevel(20, 3) === 0 && Q.marketLevel(200, 14) === 0);
+assert.ok(Q.playTime(12.5, 3, 12) === 1 && Q.playTime(10, 3, 12) === 0 && Q.playTime(12.5, 0, 12) === 0 && Q.playTime(12.5, 3, 1) === 0 && Q.playTime(12.5, 3, 8, 5) === 0, 'children play in breaks of school days');
+assert.equal(Q.zoneDist([0, 0, 1, 0, 60, 40], 0, 0).d, 0); assert.ok(Math.abs(Q.zoneDist([0, 0, 1, 0, 60, 40], 0, 100).d - 78) < 1e-9);
+assert.ok(Q.metroOpen(12) && Q.metroOpen(0) && !Q.metroOpen(3)); assert.ok(Q.fanShare(8, 14, 32) > Q.fanShare(4, 14, 15));
+{ const w = Q.fanWave(8000), e = Q.echoWave(8000, .6, 5); assert.ok(w.every(v => Math.abs(v) < 1) && Math.abs(w[0] - w[w.length - 1]) < .1, 'the fan loop has no step'); assert.ok(Math.abs(e.reduce((n, v) => n + v * v, 0) - 1) < 1e-3); }
+{ const at = (lat, lon) => [(lon - 126.978) * 88237.38, -(lat - 37.5665) * 110950]; assert.equal(Q.signalRate(...at(36.5, 127.26)), .74); assert.equal(Q.signalRate(...at(35.87, 128.6)), .08); assert.equal(Q.signalRate(...at(35.16, 129.06)), .28); assert.equal(Q.signalRate(...at(39.02, 125.75)), 0);
+  const [bx, bz] = at(35.16, 129.06); let n = 0; for (let i = 0; i < 4000; i++) if (Q.hasSignal(bx + i * 7, bz + i * 13 % 900)) n++; assert.ok(Math.abs(n / 4000 - .28) < .03, 'the estimated share of junctions');
+  // 부산: 추정으로 고른 교차로에서 울리고, 가까우면 안내 말을 한 번 한다
+  let i = 0; while (!Q.hasSignal(bx + i, bz)) i++; const said = [], h = { x: bx + i + 4, z: bz, ped: 0, cx: bx + i, cz: bz }, far = { ...g, st: { mode: 'walk', pos: { x: bx + i, y: 0, z: bz } }, coverAt: () => 0, traffic: { agents: [], getSignalState: () => ({ heads: [h] }) } }, b = make({ say: m => said.push(m) });
+  const go = async sec => { for (let k = 0; k < sec * 20; k++) { now += 50; t += .05; b.update(far, now); } await new Promise(r => setTimeout(r, 5)); }; await go(1); await go(4); assert.equal(b.lights.length, 1); h.ped = 1; await go(1); assert.equal(b.stats.crossings, 1); await new Promise(r => setTimeout(r, 1500)); assert.deepEqual(said, [Q.GREEN_SAY]); b.dispose(); }
 
 // ---- 파일: 목록과 출처가 맞고 모두 합쳐 1 MB 아래 ----
 const dir = new URL('../public/sfx/street/', import.meta.url), files = readdirSync(dir), credits = readFileSync(new URL('LICENSE.txt', dir), 'utf8'), man = Object.values(JSON.parse(readFileSync(new URL('../public/sfx/manifest.json', import.meta.url)))).flat();
 for (const f of files.filter(f => f.endsWith('.mp3'))) { assert.ok(man.includes('street/' + f), f + ' is used'); assert.ok(credits.includes(f.replace(/_\d+\.mp3$|\.mp3$/, '')), f + ' has a credit'); }
 assert.ok(files.reduce((n, f) => n + statSync(new URL(f, dir)).size, 0) < 1e6);
-console.log('[PASS] street sound: vehicle mix, Doppler, pan, voice limits, beds by hour, acoustic signal tone and official positions, seasons, water, bus doors, neighbours\' steps, indoor and metro muting, credits');
+console.log('[PASS] street sound: vehicle mix, Doppler, pan, voice limits, beds by hour, acoustic signal tone and official positions, estimated signals and voice outside Seoul, walls and echo, fountains and falls, markets, schools, seasons, water, bus doors, neighbours\' steps, indoor and metro muting, credits');

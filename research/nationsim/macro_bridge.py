@@ -288,6 +288,12 @@ class MindSocialClient(_BaseJsonClient):
         q = urllib.parse.urlencode({"id": str(mind_id)})
         return self._call("GET", f"/reflections?{q}", optional_404=True)
 
+    def get_cognition(self, mind_id: str | None = None) -> dict | None:
+        if mind_id is not None and str(mind_id).strip():
+            q = urllib.parse.urlencode({"id": str(mind_id).strip()})
+            return self._call("GET", f"/cognition?{q}", optional_404=True)
+        return self._call("GET", "/cognition", optional_404=True)
+
     def post_panel_survey(self, opts: dict | None = None) -> dict | None:
         body = dict(opts) if isinstance(opts, dict) else {}
         return self._call("POST", "/panel-survey", payload=body, optional_404=True)
@@ -418,6 +424,7 @@ class MacroCoupler:
         self.directives: dict | None = None
         self.news: dict | list | None = None
         self.sentiment: dict | None = None
+        self.cognition: dict | None = None
         self.audit_report: dict | None = None
         self.panel_survey: dict | None = None
         self.calibration_result: dict | None = None
@@ -689,6 +696,10 @@ class MacroCoupler:
                 if isinstance(sent, dict):
                     with self._lock:
                         self.sentiment = sent
+                cog = self.mind_social_client.get_cognition()
+                if isinstance(cog, dict):
+                    with self._lock:
+                        self.cognition = cog
             if panel_due:
                 panel_res = self.mind_social_client.post_panel_survey()
                 with self._lock:
@@ -964,6 +975,7 @@ class MacroCoupler:
                 "has_directives": self.directives is not None,
                 "has_news": self.news is not None,
                 "has_sentiment": self.sentiment is not None,
+                "has_cognition": self.cognition is not None,
                 "has_panel_survey": self.panel_survey is not None,
                 "auto_calibrate": bool(self.auto_calibrate),
                 "cadence_s": {

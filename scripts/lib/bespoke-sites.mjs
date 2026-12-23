@@ -1,0 +1,9 @@
+// Places that have their own model instead of a shared one from a catalog.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const BESPOKE_DIR = path.resolve(import.meta.dirname, '../regional-landmarks/bespoke');
+export const bespokeSites = () => fs.readdirSync(BESPOKE_DIR).filter(f => f.endsWith('.json')).sort()
+  .map(f => ({ file: f, ...JSON.parse(fs.readFileSync(path.join(BESPOKE_DIR, f), 'utf8')) }));
+const ids = new Set(fs.readdirSync(BESPOKE_DIR).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)));
+export const sharedOnly = landmarks => landmarks.filter(e => !ids.has(e.hero.id));

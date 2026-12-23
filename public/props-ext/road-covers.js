@@ -116,6 +116,8 @@ export function createRoadCovers({ THREE }, scene) {
     if (!job) { job = { k, it: coversGen(tx, tz) }; setTimeout(pump, 0); }
     return null;
   }
+  // the rows of a loaded chunk for other street modules ([x, y, z, yaw, kind, ...]; null while not built): pojangmacha keep off tactile paving
+  scene.userData.roadCoverRows = chunkCovers;
   function* coversGen(tx, tz) {
     const g = G(), st = g.streamer, coll = st.collider;
     const out = [];
@@ -354,6 +356,6 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
   }, 1000);
   return {
     get count() { return mesh ? mesh.count : 0; },
-    dispose() { dead = 1; clearInterval(tick); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
+    dispose() { dead = 1; clearInterval(tick); if (scene.userData.roadCoverRows === chunkCovers) delete scene.userData.roadCoverRows; if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
   };
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRegionalCitizens } from '../public/npc/regional-citizen.js';
 import { hashString, planAt, computeSpawnWeight } from '../public/npc/core.js';
-import { startDay, planForDay, dayPlan, HIKE_DAY, dayKey, restPlan, offDay, OFF_DAYS, offCount, OFF_ERRAND, weekPlan, varyDay } from '../public/npc/work-day.js';
+import { startDay, planForDay, dayPlan, HIKE_DAY, dayKey, restPlan, offDay, OFF_DAYS, offCount, sunRests, SUN_WORK, OFF_ERRAND, weekPlan, varyDay } from '../public/npc/work-day.js';
 const R = JSON.parse(fs.readFileSync(new URL('../public/data/npc/routines.json', import.meta.url), 'utf8'));
 const hikers = Object.entries(R.plansRest).filter(([, p]) => p.some(r => r[2] === 'hike'));
 assert.ok(hikers.length >= 10, `rest day hikers ${hikers.length}`);
@@ -83,7 +83,7 @@ const week = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2027, 0, 4 + 
   }
   assert.ok(moved && kept);
 }
-let seven = 0, one = 0, errands = 0, offN = 0;
+let seven = 0, one = 0, errands = 0, offN = 0, sunOff = 0;
 for (const c of C) {
   const planW = varyDay(R.plans[c.uuid], c), planR = R.plansRest[c.uuid], o = { uuid: c.uuid, planW, planR, anchors: c.anchors }, before = JSON.stringify(planW);
   const offs = week.map(d => offDay(o, d));
@@ -94,7 +94,11 @@ for (const c of C) {
   assert.equal(offs[5], null); assert.equal(offs[6], null); // 토, 일은 쉬는 날 일과가 맡는다
   if (!planR.some(r => r[2] === 'work_focus')) { assert.ok(offs.every(x => x === null), 'no weekend work: no weekday off'); continue; }
   seven++;
-  const k = offCount(o); assert.ok(k === 1 || k === OFF_DAYS); one += k === 1; // 한 주에 하루만 쉬는 사람 (OFF_ONE, 빌려 쓴 추정)
+  const sun = +sunRests(o), k = offCount(o); assert.ok(k + sun === 1 || k + sun === OFF_DAYS); one += k + sun === 1; sunOff += sun; // 일요일을 쉬면 평일 휴무가 하루 적다 (122회차)
+  { const su = restPlan(o, week[6]), sa = restPlan(o, week[5]); assert.ok(sa.some(r => r[2] === 'work_focus'), `${c.uuid}: works on Saturday`); assert.equal(su.some(r => r[2] === 'work_focus' || r[2] === 'commute_transit' || r[3] === 'work'), !sun, `${c.uuid}: Sunday work follows sunRests`); assert.equal(su[0][0], 0); assert.equal(su.at(-1)[1], 24); for (let i = 1; i < su.length; i++) assert.equal(su[i][0], su[i - 1][1]); }
+  // 125회차: 평일에 든 공휴일(쉬는 날 일과를 쓰는 금요일)도 일요일처럼 본다
+  { const ho = planForDay(o, true, week[4], false); assert.equal(ho.some(r => r[2] === 'work_focus' || r[2] === 'commute_transit' || r[3] === 'work'), !sun, `${c.uuid}: holiday work follows sunRests`); assert.equal(ho.at(-1)[1], 24); }
+  // 한 주에 하루만 쉬는 사람 (OFF_ONE, 빌려 쓴 추정)
   assert.equal(offs.filter(Boolean).length, k, `${c.uuid}: ${k} weekdays off`);
   for (const p of offs.filter(Boolean)) {
     assert.ok(!p.some(r => r[2] === 'work_focus' || r[2] === 'commute_transit' || r[3] === 'work'), `${c.uuid}: no work, commute or workplace row on the day off`);
@@ -110,7 +114,9 @@ for (const c of C) {
 }
 assert.ok(seven >= 5, `citizens working on rest days ${seven}`);
 assert.ok(errands / offN > .8, `days off with an errand ${errands} of ${offN}`);
-assert.ok(one >= 1 && one < seven, `six day workers ${one} of ${seven}`); assert.equal(offCount({ uuid: 'x', planR: [[0, 24, 'home_rest', 'home', 1, 1, 'sleep']] }), 0);
+assert.ok(one >= 1 && one < seven, `six day workers ${one} of ${seven}`);
+// 일요일에도 일하는 몫은 SUN_WORK 근처 (2023년 근로환경조사 토요일 26.9%, 일요일 10.7%의 비; 13명이라 넓게 본다)
+assert.equal(SUN_WORK, .4); assert.ok(sunOff >= seven * .35 && sunOff <= seven * .85, `Sunday off ${sunOff} of ${seven}`); assert.equal(offCount({ uuid: 'x', planR: [[0, 24, 'home_rest', 'home', 1, 1, 'sleep']] }), 0);
 // 삼성역에서 같은 시간에 다른 활동을 하던 구버전 일과를 그대로 재생한다.
 {
   const c = { uuid:'samseong-return',
@@ -172,7 +178,8 @@ assert.ok(one >= 1 && one < seven, `six day workers ${one} of ${seven}`); assert
 {
   const fam = fs.readFileSync(new URL('../public/god/family.js', import.meta.url), 'utf8'), out = fs.readFileSync(new URL('../public/home/famout.js', import.meta.url), 'utf8');
   assert.match(fam, /c\.plan = o\.rest \? restPlan\(c\) : weekPlan\(c\);/); assert.match(out, /dk !== body\.dk/); assert.match(out, /F\.restPlan\(p\.c\) : F\.weekPlan\(p\.c\)/);
-  const c = C.find(c => R.plansRest[c.uuid].some(r => r[2] === 'work_focus')), o = { uuid: c.uuid, planW: varyDay(R.plans[c.uuid], c), planR: R.plansRest[c.uuid], anchors: c.anchors };
+  // 평일 휴무가 있는 사람으로 본다 (일요일을 쉬고 엿새 일하는 사람은 평일 휴무가 없다, 122회차)
+  const c = C.find(c => R.plansRest[c.uuid].some(r => r[2] === 'work_focus') && offCount({ uuid: c.uuid, planR: R.plansRest[c.uuid] }) > 0), o = { uuid: c.uuid, planW: varyDay(R.plans[c.uuid], c), planR: R.plansRest[c.uuid], anchors: c.anchors };
   const off = week.find(d => offDay(o, d)), on = week.slice(0, 5).find(d => !offDay(o, d));
   assert.deepEqual(planForDay(o, false, off, true), offDay(o, off), 'a day off takes priority over the exam shift');
   assert.deepEqual(weekPlan(o, off), offDay(o, off)); assert.equal(weekPlan(o, on), o.planW); assert.equal(weekPlan(o, null), o.planW);

@@ -64,6 +64,7 @@ DEFAULT_KOSIS_SIDO_POP: dict[str, int] = {
 SIDO_WEIGHT_MIN = 0.25
 SIDO_WEIGHT_MAX = 4.0
 DEFAULT_VARIANCE_FLOOR = 0.30
+DEFAULT_OPINION_TOPIC_FLOOR = 0.18
 MAX_STEP_RATE = 0.20
 MAX_STEP_LIFE_SAT = 2.0
 
@@ -930,6 +931,7 @@ class KoreanStatsCalibrator:
             "stressDelta": round(stress_delta, 4),
             "lifeSatDelta": round(life_sat_delta, 4),
             "varianceFloor": DEFAULT_VARIANCE_FLOOR,
+            "opinionTopicFloor": DEFAULT_OPINION_TOPIC_FLOOR,
             "measuredAnchors": {
                 "lonelyRate": round(ref_lonely, 4),
                 "stressRate": round(ref_stress, 4),

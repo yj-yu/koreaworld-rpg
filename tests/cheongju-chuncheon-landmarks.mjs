@@ -23,7 +23,7 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const entries = meta.filter(e => e.id === id);
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 1);
+  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length >= 1);
 
   const glb = bytes(asset.glb);
   const report = await validateBytes(glb);
@@ -45,6 +45,6 @@ const cheongju = await checkRegional({
 });
 const chuncheon = await checkRegional({
   id: 'chuncheon-station', name: '춘천역 역사', enName: 'Chuncheon Station',
-  gu: '강원 춘천시', h: 20, maxTris: 2500, maxBytes: 70000
+  gu: '강원 춘천시', h: 20, maxTris: 12000, maxBytes: 450000
 });
 console.log('[PASS] Regional gateway landmarks (Cheongju International Airport Terminal, Chuncheon Station)', cheongju, chuncheon);

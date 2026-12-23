@@ -93,7 +93,7 @@ return vec4(c,m);
 }
 vec3 cabWear(vec2 v){
 float h=cabH(v),g=cabH(v+3.7);
-return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.06+.36*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(2.));
+return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.07+.17*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(1.4));
 }
 float cabBar(vec2 q,vec2 a,vec2 b,float r){vec2 d=b-a;return length(q-a-d*clamp(dot(q-a,d)/dot(d,d),0.,1.))-r;}
 float cabSide(vec2 q,float occ,float drive){

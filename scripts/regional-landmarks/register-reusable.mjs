@@ -57,6 +57,9 @@ function main() {
         throw new Error(`${path.basename(fp)}: invalid landmark entry missing hero.id or meta.id`);
       }
 
+      // A site that has gained its own model keeps it: rerunning a shared catalog must not put the archetype back.
+      if (lm.meta[metaIdx.get(meta.id)]?.glb === `models/heroes/${meta.id}.glb` && meta.glb.includes('/shared-kr-')) continue;
+
       if (heroIdx.has(hero.id)) {
         ws.heroLandmarks[heroIdx.get(hero.id)] = hero;
         updated++;

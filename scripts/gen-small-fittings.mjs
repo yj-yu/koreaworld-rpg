@@ -29,7 +29,7 @@ export const PROPS = {
     // back panel, side rails
     m.box(0, 1.0, -.39, .77, 1.86, .018, hex('#54656d'), { skip: 'yYxX' });
     for (const x of [-.41, .41]) for (const y of L ? [.14, .92, 1.9] : [.92]) m.box(x, y, 0, .035, .05, .74, F, { skip: 'zZ' });
-    if (L) for (const x of [-.41, .41]) m.box(x, .5, 0, .012, .7, .74, hex('#61747c'), { skip: 'zZ' }); // lower side panes
+    for (const x of [-.41, .41]) m.box(x, .5, 0, .012, .7, .74, hex('#61747c'), { skip: 'zZ' }); // lower side panes
     // phone
     m.box(0, 1.3, -.3, .3, .5, .16, S, { bev: L ? .012 : 0, skip: 'z' });
     if (L) {

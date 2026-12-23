@@ -233,6 +233,7 @@ export const COVER_COL = [
 //   b - r 이 0.004 미만이라 지형 셰이더의 물 판정(b - max(r, g))에 걸리지 않는다.
 //   지형 셰이더(streamer-shaders terrain)가 비를 읽어 2.5 m 칸, 5 m 깊이, 6 m 통로(16 m 주기) 흰 선을 그린다. 칸 배치는 추정.
 for (let k = 0; k < 16; k++) COVER_COL.push([0.13, 0.13, 0.13 * (1.001 + 0.02 * k / 15)]);
+COVER_COL.push([...COVER_COL[2]]); // 32 아파트 단지 잔디: 공원 잔디와 같은 색, 나무는 park-planting.js가 심어 PROFILE 밀도가 없다
 
 function valueNoise(x, z, cell, s) {
   const fx = x / cell, fz = z / cell, i = Math.floor(fx), j = Math.floor(fz);

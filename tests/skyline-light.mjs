@@ -28,7 +28,12 @@ const track=t=>{
   targets.add(t);
   t.addEventListener('dispose',()=>targets.delete(t));
 };
+let prewarms=0;
 const renderer={
+  compile(s,view) {
+    assert.ok(bound && view.isOrthographicCamera && s.material.uniforms.strip);
+    prewarms++;
+  },
   shadowMap, autoClear:true, getRenderTarget:()=>bound, setRenderTarget:t=>{bound=t;},
   render(s,view) {
     track(bound);
@@ -71,6 +76,7 @@ assert.equal(env.dome.mesh.visible,true);
 for(const t of [0,10,50,100])effect.update(t);
 assert.equal(u.uBlock.value,null);
 assert.deepEqual(blends,[]);
+assert.equal(prewarms,1);
 effect.update(150);
 assert.deepEqual(frames,[[0,[1,0,0]],[256,[-1,0,0]],[512,[0,0,1]],[768,[0,0,-1]]]);
 assert.deepEqual(blends,[1],'the first complete strip appears whole');
@@ -97,12 +103,19 @@ assert.equal(u.uBlock.value.image.height,512);
 env.quality='high';
 for(const time of [440,490,540,590]) effect.update(time);
 assert.equal(u.uBlock.value.image.width,1024);
+// A shader missing from an updated face must not leave a hole in the next strip.
+globalThis.__game={zeroHitch:{partial(draw){ draw(); return 1; }}};
+effect.update(640);
+delete globalThis.__game;
+effect.update(690);
+assert.equal(frames.at(-1)[0],frames.at(-2)[0],'retry the same face while a complete strip is displayed');
+assert.equal(prewarms,1);
 env.tod='night';
-effect.update(600);
+effect.update(700);
 assert.equal(u.uBlockMix.value,0);
 env.cutaway=true;
 const n=frames.length;
-effect.update(690);
+effect.update(790);
 assert.equal(frames.length,n);
 assert.deepEqual(shadowMap,{autoUpdate:true,needsUpdate:true});
 assert.equal(renderer.autoClear,true);

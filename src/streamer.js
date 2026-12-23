@@ -260,6 +260,11 @@ export function tCol(col, k, cv, slp, y, x, z, gi, gj, jA, jB, gc, r0 = .55, r1 
   gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2]; groundMottle(cv, x, z, gc);
   for (let m = 0; m < 3; m++) col[k + m] = (gc[m] * (1 - rk) + rc * rk) * jit;
 }
+// Where bare rock starts on Seoul's wooded slopes. Summer Sentinel-2 scenes (2024, 2025) show trees on 84 % or more of
+// the forest cells below 240 m at every steepness, 97 % at 35 degrees. Grey blotches there looked like spots of light.
+// Rock still shows by steepness from 430 m, on the granite tops of Bukhansan and Gwanaksan, and all over Inwangsan,
+// where 13 to 29 % of the steep cells above 240 m are bare. terrain.1.glsl (woodLow) has the same rule.
+export const seoulRock = (y, x, z) => .55 + 1.5 * (1 - Mx(0, Mn(1, (y - 240) / 190))) * Mx(0, Mn(1, (Mh(x + 1800, z + 2050) - 800) / 300));
 // flip(i, j): 물가 칸은 quadFlip 규칙대로 (i,j)-(i+1,j+1) 대각선으로 자름 (sampleTri와 같은 삼각형)
 export function fillGridIdx(idx, w, h, flip) {
   for (let j = 0, p = 0; j < h; j++) for (let i = 0; i < w; i++, p += 6) {
@@ -303,7 +308,7 @@ export function buildOvMesh(scene, ov, o = {}) {
     pos[k] = x; pos[k + 1] = y - dY; pos[k + 2] = z;
     bottom = Mn(bottom, pos[k + 1]); top = Mx(top, pos[k + 1]);
     const sx = sY(j * nx + Mn(i + 1, nx - 1)) - sY(j * nx + Mx(i - 1, 0)), sz = sY(Mn(j + 1, nz - 1) * nx + i) - sY(Mx(j - 1, 0) * nx + i);
-    tCol(col, k, CV[q], Mh(sx, sz) / (2 * cell), y, x, z, i, j, .94, .12, gc, r0, r1, 1300, 500, rc);
+    tCol(col, k, CV[q], Mh(sx, sz) / (2 * cell), y, x, z, i, j, .94, .12, gc, r0 ?? seoulRock(y, x, z), r1, 1300, 500, rc);
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
@@ -649,7 +654,7 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
       x0 = Mn(x0, x); x1 = Mx(x1, x); y0 = Mn(y0, y); y1 = Mx(y1, y); z0 = Mn(z0, z); z1 = Mx(z1, z);
       const dx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), dz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell), inv = 1 / Mh(-dx, 1, -dz);
       norm[k] = -dx * inv; norm[k + 1] = inv; norm[k + 2] = -dz * inv;
-      tCol(col, k, CV[q], Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc);
+      tCol(col, k, CV[q], Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc, isSeoul ? seoulRock(y, x, z) : undefined);
       if (sw?.[q] == 1) { tCol(col, k, streamBankCv(CV, q, n), Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] *= .58; }
       const t = wf?.[q] > 0 ? Mx(0, Mn(1, .5 + (wf[q] - .5) * 9)) : 1; // 한강 물가: 물 비율로 물색을 섞어 셰이더 물 경계가 칸 계단 대신 매끄러운 선을 따른다. 물색은 수면 아래에서 시작한다(전에는 5 m쯤 뭍으로 올라와 셰이더의 흰 물거품 띠가 잔디 위에 그려졌다)
       if (t < 1) { if (CV[q] == 3) tCol(col, k, 2, Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] += (COVER_COL[3][m] - col[k + m]) * t; }
@@ -2206,7 +2211,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (rail && arr) arr=rail.trim(arr);
           if (!arr?.length) continue;
           if (shell) {
-            const crown = near && sl.endsWith('C'), pine = sl === 'pineC', lod = near && (crown ? lodOf = { pine } : lodOf);
+            const crown = near && sl.endsWith('C'), pine = sl === 'pineC', lod = near && (crown ? lodOf = { pine, reach: built.treeReach } : lodOf);
             const put = (sl, m) => {
               const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9], on: false, lod };
               attachTrees(h); (g.userData.shell ||= []).push(h);
@@ -2906,6 +2911,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   return {
     // A replacement may own the ground too. Keep the same projected outlines
     // when the near model streams out, without clearing the whole load radius.
+    get treeClear() { return treeClearC; },
     yardExclusions: lmEx.filter((e, i) => e.poly && SEOUL_HERO_LANDMARKS[i].excludeYards).map(e => e.poly),
     // Instanced archetypes keep their own bounds outside the tile shells.
     facadeTiles: ARCH_ON ? null : loaded, root, mats, hlod, lakeUniforms: lakeMat.uniforms, collider, terrainHeightAt: readH,
@@ -2935,8 +2941,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     },
     // 청크 밖(캠퍼스 존 등)에서 청크 가로수와 같은 나무를 세운다. kind: 'pine' | 'zelk' | 'gink', mats: 인스턴스 행렬(16 × n, 배율 = 나무 높이 m),
     // bs: 경계 구 [x, y, z, r]. 반환: 해제 함수. 청크 나무와 같은 풀,재질을 쓰므로 Draw Call 이 늘지 않는다.
-    addTrees(kind, mats, bs) {
-      const it = assemble({ lod: 'near', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs }); // tx 홀짝이 은행/느티를 고른다
+    addTrees(kind, mats, bs, treeReach) { // treeReach: metres to which these trees keep their full model
+      const it = assemble({ lod: 'near', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs, treeReach }); // tx 홀짝이 은행/느티를 고른다
       let st; do st = it.next(); while (!st.done); // assemble 은 프레임 예산용 제너레이터다. 나무 몇 그루라 한 번에 끝까지 돌린다.
       const g = st.value;
       root.add(g);

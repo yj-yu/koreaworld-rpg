@@ -168,7 +168,9 @@ float tRk=max(max((1.-S(.72,.9,tN.y+(tMc-.5)*.07))*(1.-tU),(1.-S(.58,.74,tN.y+(t
 float gAlt=S(65.,118.,vTrW.y),gHi=S(210.,430.,vTrW.y),gM=gAlt*(1.-S(.91,.94,tN.y))*(1.-w0)*(1.-tFd)*clamp(max(1.-S(.71,.885,tN.y+(tMc-.5)*.07),(1.-S(.82,.915,tN.y+(tMc-.5)*.045))*S(.42,.74,tMc+gHi*.3)),0.,1.);\
 float gEx=trFL(vTrL.xz,.055,vec2(vec2(vTrW.y*.025,-vTrW.y*.02))),gBn=.5+.5*sin(vTrW.y*.65+gEx*6.8+trN(r03(vTrL.xz,.16,1024.))*2.4),gGr=trN(r03(vTrL.xz,1.35,1024.)+vec2(vTrW.y*.9,-vTrW.y*.7))*.58+trN(r03(vTrL.xz,4.6,1024.)+vec2(-vTrW.y*2.4,vTrW.y*1.9))*.42;\
 float gJw=vTrW.y*.42+trFL(vTrL.xz,.08,vec2(0.))*2.1,gJf=fract(gJw),gJn=(1.-S(.015,.085,abs(gJf-.5)))*(.4+.6*S(.25,.7,gEx)),gFr=1.-S(.018,.095,abs(trN(r03(vTrL.xz,.32,1024.)+vec2(vTrW.y*.22,-vTrW.y*.18))-.5)),gCr2=1.-S(.02,.1,abs(trN(r03(vTrL.xz,.92,1024.)+vec2(-vTrW.y*.65,vTrW.y*.52))-.5));\
-float tFs=mix(1.,max(1.-S(.6,.76,tN.y+(tMc-.5)*.08),S(210.,430.,vTrW.y)),tFm);\
+// Seoul's low wooded hills keep their trees on steep ground too (seoulRock in src/streamer.js), so rock needs a cliff there.
+float woodLow=(1.-S(240.,430.,vTrW.y))*(1.-S(15500.,17500.,max(abs(vTrW.x),abs(vTrW.z))))*clamp((length(vTrW.xz+vec2(1800.,2050.))-800.)/300.,0.,1.);
+float tFs=mix(1.,max(1.-S(mix(.6,.34,woodLow),mix(.76,.48,woodLow),tN.y+(tMc-.5)*.08),S(mix(210.,240.,woodLow),430.,vTrW.y)),tFm);
 gM*=tFs;\
 tRk*=tFs;\
 float gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+trN(r03(vTrL.xz,.95,1024.)+vec2(vTrW.y*.035,vTrW.y*.025))*.35)*(1.-S(.84,.915,tN.y)),gMs=S(.02,.24,gM)*(1.-S(.32,.68,gM))*(.45+.55*tG)*(.5+.5*tMs),gLdg=gM*S(.56,.88,tN.y)*S(.04,.16,gJf)*(1.-S(.2,.38,gJf)),trSn=uSnow*(1.-w0)*clamp(S(.45,.88,tN.y+(tMc-.5)*.14)*(1.-max(tRk,gM)*.88)*(.75+.25*tMs)+gLdg*.72,0.,1.);\

@@ -15,6 +15,7 @@ RAW = sys.argv[1] if len(sys.argv) > 1 else '/tmp/koop-street-raw'
 SOURCES = {  # clip: FSD50K split
     425504: 'dev', 425505: 'dev', 147924: 'dev', 337635: 'dev', 263523: 'dev', 194515: 'dev', 231907: 'dev',
     146704: 'dev', 58498: 'dev', 195617: 'dev', 394304: 'dev', 364694: 'eval', 145577: 'dev',
+    72006: 'dev', 190894: 'dev', 145528: 'dev', 395105: 'dev', 155294: 'dev',
 }
 
 
@@ -109,3 +110,11 @@ if __name__ == '__main__':
             save(f'{name}_{i + 1}', cut(x, a, b).copy(), peak_db=-3, fade=.06)
     x = load(145577, 150)
     save('horn', x[:int(1.4 * SR)].copy(), peak_db=-3, fade=.03)
+    # Places. The market is laid over itself like the crowd, so its Dutch words cannot be made out
+    x, n = load(72006, 160, 5500), int(9.5 * SR)
+    mix = sum(np.interp(np.arange(n) * r + a * SR, np.arange(len(x)), x) for a, r in ((.3, .96), (8, 1.04), (15.5, 1.0)))
+    save('market', fold(level(mix, 1.2, 2.0), 1), -20, rate=48)
+    save('children', fold(level(cut(load(190894, 300, 7000), 4, 13), 1.2, 2.0), 1), -21, rate=48)
+    save('metro_gate', fold(cut(load(145528, 150, 6000), 8, 16), .8), -21, rate=48)          # fare gates of a Seoul metro station
+    save('waterfall', fold(cut(load(395105, 60), 3, 10), .8), -20, rate=48)
+    save('dog', load(155294, 250).copy(), peak_db=-3, rate=48, fade=.05)                      # a dog in a Seoul street

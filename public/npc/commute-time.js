@@ -75,3 +75,21 @@ export function walkCommute(plan, km) {
   }
   return out;
 }
+// 차로 퇴근하는 길은 아침보다 느리다: 2024년 서울 차량 통행속도는 평일 7시에서 9시 시속 22.8 km, 18시에서 20시 시속 19.9 km (서울시 발표).
+//   굽기의 통근 시간(15분 + 직선거리 / 시속 17 km)은 아침 속도와 맞으므로(길이 직선의 1.3배일 때 도로 위 시속 22.1 km),
+//   차로 다니는 사람이 CAR_EVE 시간대에 나서는 퇴근길은 고정 15분(추정)을 뺀 달리는 시간을 두 속도의 비만큼 늘린다. 다음 행의 마지막 15분은 남긴다 (모형 추정)
+export const CAR_AM_KMH = 22.8, CAR_PM_KMH = 19.9, CAR_EVE = [17.5, 20], CAR_FIXED = .25;
+/** 차로 다니는 사람의 저녁 퇴근길을 늘린 새 일과 (늘릴 것이 없으면 그대로) */
+export function carEvening(plan) {
+  if (!Array.isArray(plan)) return plan;
+  let out = plan;
+  for (let i = 0; i < plan.length; i++) {
+    const p = plan[i], q = plan[i + 1];
+    if (p[2] !== 'commute_transit' || !q || q[3] === 'work' || p[0] < CAR_EVE[0] || p[0] >= CAR_EVE[1] || Math.abs(q[0] - p[1]) > 1e-6) continue;
+    const add = Math.max(0, p[1] - p[0] - CAR_FIXED) * (CAR_AM_KMH / CAR_PM_KMH - 1); if (add < 1 / 60) continue;
+    const end = mn(Math.min(q[1] - .25, p[1] + add)); if (!(end > p[1])) continue;
+    if (out === plan) out = plan.map(r => r.slice());
+    out[i][1] = end; out[i + 1][0] = end;
+  }
+  return out;
+}

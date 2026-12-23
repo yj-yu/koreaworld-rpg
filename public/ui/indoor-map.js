@@ -78,7 +78,8 @@ export function hallPlan(t) {
   for(const [a,b] of wallParts(-half,half,on(0).map(m=>[m.x,ROUTE]))) poly(plan.walls,[[a,hall],[b,hall]]);
   for(const side of [-1,1]) {
     for(const [a,b] of wallParts(hall,back,on(side).map(m=>[m.z,ROUTE]))) poly(plan.walls,[[side*half,a],[side*half,b]]);
-    poly(plan.walls,[[side*half,back],[side*neck,back]]);
+    const rear=on(2).filter(m=>m.x*side>0).map(m=>[m.x*side,ROUTE]);
+    for(const [a,b] of wallParts(neck,half,rear)) poly(plan.walls,[[side*a,back],[side*b,back]]);
     const branches=(path.branches || []).filter(p=>p.side===side);
     for(const [a,b] of wallParts(back,landing,branches.map(p=>[p.z,1.15]))) poly(plan.walls,[[side*neck,a],[side*neck,b]]);
     poly(plan.walls,[[side*neck,landing],[side*ROUTE,landing]]);
@@ -90,7 +91,7 @@ export function hallPlan(t) {
   if(t.station.intercity) for(const side of [-1,1])
     poly(plan.blocks,rect(side*4.82,gate-3.84-((rows ?? 1)-1)*1.31,side*9.6,gate-2.7));
   for(const m of room.mouths) plan.marks.push({kind:'exit',text:String(m.exit.number),on:m.exit===t.exit,
-    p:at(m.x+(m.side || 0)*1.6,m.z-(m.side?0:1.6))});
+    p:m.side===2?at(m.x,m.z+1.6):at(m.x+(m.side || 0)*1.6,m.z-(m.side?0:1.6))});
   if(port) plan.marks.push({...lineMark(port.line),p:at(port.x+port.side*1.6,port.z-(port.side?0:1.6))});
   if(!path.levelGate) plan.marks.push({kind:'lift',p:at(3.05,landing-.4)});
   plan.marks.push({...lineMark(t.line),p:at(0,landing+1.2)});

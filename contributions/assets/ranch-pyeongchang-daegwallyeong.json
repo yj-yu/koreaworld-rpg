@@ -1,0 +1,19 @@
+{
+  "id": "ranch-pyeongchang-daegwallyeong",
+  "kind": "landmark",
+  "name": "Daegwallyeong Sheep Ranch, Pyeongchang (평창 대관령 양떼목장)",
+  "files": [
+    "models/heroes/ranch-pyeongchang-daegwallyeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7525,
+    37.6885
+  ],
+  "notes": "Original geometry from scripts/gen-ranch-pyeongchang-daegwallyeong.mjs. The position, the two barns (footprints in the regional building data) and the ground heights (Terrarium z14 elevation) are real. The open pasture circuit with timber fences, the small wooden hut on the slope, the flock and the hay shed are known features of the ranch; their exact position, count, size and construction are estimates (est, approxFacade, approxDims). No image, logo, texture or external model is embedded."
+}

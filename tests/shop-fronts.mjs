@@ -123,10 +123,10 @@ const G = sf.buildShopFrontGeometries();
   m.material.dispose();
 }
 const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
-// 메시 0 = 셔터 함 + 유리문(보통 것 1,000 이하), 1 = 셔터 + 과일 진열대(3,000 이하), 2 = 탁자. 예산: design-principle/static-assets/README.md
-assert.ok(tris.every((t, i) => t > 0 && t <= [1000, 3000, 300, 12][i]), `triangles ${tris.join('/')}`);
+// 메시 0 = 셔터 함 + 유리문(보통 것 1,000 이하), 1 = 셔터 + 과일 진열대(3,000 이하), 2 = 탁자와 상차림(보통 것 1,100 이하, 멀리 250). 예산: design-principle/static-assets/README.md
+assert.ok(tris.every((t, i) => t > 0 && t <= [1000, 3000, 1100, 12][i]), `triangles ${tris.join('/')}`);
 const lv = [2, 0].map(l => sf.buildShopFrontGeometries(l).map(g => g.index.count / 3));
-lv[0].forEach((t, i) => { assert.ok(t > tris[i] && t <= [2000, 6000][i], `detailed ${t}`); assert.ok(lv[1][i] < tris[i] && lv[1][i] <= [300, 900][i], `far ${lv[1][i]}`); });
+lv[0].forEach((t, i) => { assert.ok(t > tris[i] && t <= [2000, 6000, 1500][i], `detailed ${t}`); assert.ok(lv[1][i] < tris[i] && lv[1][i] <= [300, 900, 300][i], `far ${lv[1][i]}`); });
 
 // The parked scooter files (scripts/gen-parked-scooter.mjs): every version fits the clearance reserved by the placement code
 {

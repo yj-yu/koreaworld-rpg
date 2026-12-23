@@ -1,0 +1,19 @@
+{
+  "id": "hospital-snubh-bundang",
+  "kind": "landmark",
+  "name": "Seoul National University Bundang Hospital (분당서울대학교병원)",
+  "files": [
+    "models/heroes/hospital-snubh-bundang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1236,
+    37.3516
+  ],
+  "notes": "Original Blender model of building 1 and building 2. Position and podium plan from the open building outline (Overture Maps and OpenStreetMap contributors, ODbL). The hospital floor guide lists floors up to 14 in building 1 (https://snubh.org/intro/floor/guide.do). Medical World News describes the new building with eleven upper and three basement floors, 57,048 square metres, a double-skin facade, lower floors joined to the main building and a drop-off zone about 130 m long in front of both (https://medicalworldnews.co.kr/news/view.php?idx=1362979283). Outline of the ward tower, heights, setbacks, bays, cladding colours, canopy shape, link, rooftops and lights are estimates (est 1, approxDims, approxFacade). The covered walk to the south and the separate psychiatry building are not modelled. Generated via scripts/blender/gen_hero_hospital_snubh_bundang.py with three vertex-coloured finishes, no copied imagery, signs or logos."
+}

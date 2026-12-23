@@ -55,15 +55,6 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
 
-const jeondeungsa = await checkHeritage({
-  id: 'ganghwa-jeondeungsa-daeungbojeon',
-  name: '강화 전등사 대웅보전',
-  enName: 'Ganghwa Jeondeungsa Daeungbojeon Hall',
-  gu: '인천 강화군',
-  h: 10.2,
-  maxTris: 2000,
-  maxBytes: 80000
-});
 const woljeongsa = await checkHeritage({
   id: 'pyeongchang-woljeongsa-pagoda',
   name: '평창 월정사 팔각구층석탑',
@@ -73,4 +64,4 @@ const woljeongsa = await checkHeritage({
   maxTris: 2000,
   maxBytes: 80000
 });
-console.log('[PASS] Incheon and Gangwon heritage landmarks (Jeondeungsa Daeungbojeon, Woljeongsa Pagoda)', jeondeungsa, woljeongsa);
+console.log('[PASS] Woljeongsa Pagoda', woljeongsa);

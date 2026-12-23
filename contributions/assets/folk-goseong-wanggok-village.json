@@ -1,0 +1,19 @@
+{
+  "id": "folk-goseong-wanggok-village",
+  "kind": "landmark",
+  "name": "Wanggok village, Goseong (고성 왕곡마을)",
+  "files": [
+    "models/heroes/folk-goseong-wanggok-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.500104,
+    38.33999
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_folk_goseong_wanggok_village.py. One-building double-row houses with the stable attached to the kitchen in an L plan, tiled and thatched roofs, high stone bases against snow, no front gate or wall, a higher wall round the back yard and chimneys of clay and tile capped by an upturned jar follow https://encykorea.aks.ac.kr/Article/E0069056 . Five of the six houses stand on regional footprints; the sixth fills the yard of the previous cluster. No single house is a survey of a named one, and which roof stands on which plot is estimated. Terrain heights are Terrarium z14 samples. Dimensions not named here, colours and details are estimates (est, approxFacade, approxDims). No photograph, texture, logo or typeface is embedded; sign letters are original block strokes."
+}

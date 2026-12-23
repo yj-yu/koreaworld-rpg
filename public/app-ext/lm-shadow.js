@@ -20,6 +20,55 @@
 // globalThis.__koopLmShadow = 0 turns it off for an A/B.
 const SUN = 29, FAR = 28, SLICE_MS = 3, MIN_VERTS = 256, CHECK = 30;
 
+// Large batches used to upload up to 11 MB in one bufferData during the
+// shadow pass. Keep the previous casters live while uploading the replacement.
+const SLICE_BYTES = 1024 * 1024;
+function* stage(gl, geo, attr, target) {
+  const data = attr.array;
+  if (data.byteLength <= SLICE_BYTES || gl.isContextLost()) return;
+  const buffer = gl.createBuffer();
+  if (!buffer) return;
+  // Until WebGLAttributes takes ownership, an unseen batch may be cancelled,
+  // culled, disposed or outlive its graphics context.
+  let live = true;
+  function release(taken) {
+    if (!live) return;
+    live = false;
+    geo.removeEventListener('dispose', discard);
+    gl.canvas.removeEventListener('webglcontextlost', discard);
+    delete attr.takeStagedBuffer;
+    if (!taken) gl.deleteBuffer(buffer);
+  }
+  function discard() { release(false); }
+  geo.addEventListener('dispose', discard);
+  gl.canvas.addEventListener('webglcontextlost', discard);
+  const prev = gl.getParameter(target === gl.ARRAY_BUFFER ? gl.ARRAY_BUFFER_BINDING : gl.ELEMENT_ARRAY_BUFFER_BINDING);
+  try {
+    gl.bindBuffer(target, buffer);
+    gl.bufferData(target, data.byteLength, attr.usage);
+  } finally {
+    gl.bindBuffer(target, prev);
+  }
+  // COPY_WRITE_BUFFER leaves the renderer's current vertex array alone.
+  const write = gl.COPY_WRITE_BUFFER, step = SLICE_BYTES / data.BYTES_PER_ELEMENT;
+  for (let at = 0; at < data.length; at += step) {
+    if (!live || gl.isContextLost()) return discard();
+    const before = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING);
+    try {
+      gl.bindBuffer(write, buffer);
+      gl.bufferSubData(write, at * data.BYTES_PER_ELEMENT, data, at, Math.min(step, data.length - at));
+    } finally {
+      gl.bindBuffer(write, before);
+    }
+    yield;
+  }
+  if (live) attr.takeStagedBuffer = ctx => {
+    if (ctx !== gl || gl.isContextLost()) return;
+    release(true);
+    return buffer;
+  };
+}
+
 function usable(o) {
   const m = o.material;
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || o.morphTargetInfluences) return false;
@@ -112,6 +161,19 @@ export function createLmShadow({ THREE, scene, renderer }) {
       made.push(mesh);
       yield; t = performance.now();
     }
+    if (renderer.isWebGLRenderer) {
+      const gl = renderer.getContext();
+      let complete = false;
+      try {
+        for (const { geometry: g } of made) {
+          yield* stage(gl, g, g.attributes.position, gl.ARRAY_BUFFER);
+          yield* stage(gl, g, g.index, gl.ELEMENT_ARRAY_BUFFER);
+        }
+        complete = true;
+      } finally {
+        if (!complete) for (const m of made) { m.geometry.dispose(); m.material.dispose(); }
+      }
+    }
     return made;
   }
 
@@ -129,8 +191,12 @@ export function createLmShadow({ THREE, scene, renderer }) {
     get draws() { return meshes.length; },
     get parts() { return parts.length; },
     update() {
-      if (!root || !root.parent) { root = scene.getObjectByName('seoul-hero-landmarks'); if (!root) return; }
-      if (off() || !renderer.shadowMap.enabled) { if (meshes.length) { job = null; sig = ''; swap([]); } return; }
+      if (!root?.parent) {
+        if (root) { job?.return(); job = null; sig = ''; swap([]); }
+        root = scene.getObjectByName('seoul-hero-landmarks');
+        if (!root) return;
+      }
+      if (off() || !renderer.shadowMap.enabled) { if (job || meshes.length) { job?.return(); job = null; sig = ''; swap([]); } return; }
       // The sun's camera sees layer 29 once traffic starts; until then add it here.
       if (!sun?.parent) sun = scene.children.find(o => o.isDirectionalLight && o.castShadow && o.name !== 'far-shadow') || null;
       if (sun && sun.shadow.camera.layers.mask === 1) sun.shadow.camera.layers.enable(SUN);
@@ -147,6 +213,6 @@ export function createLmShadow({ THREE, scene, renderer }) {
       const s = list.length + ':' + list.reduce((h, o) => (h * 31 + o.id + 1009 * (o.geometry.attributes.position.version || 0)) % 2147483647, 7);
       if (s !== sig || moved) { sig = s; job = build(list); }
     },
-    dispose() { job = null; if (root) swap([]); },
+    dispose() { job?.return(); job = null; if (root) swap([]); },
   };
 }

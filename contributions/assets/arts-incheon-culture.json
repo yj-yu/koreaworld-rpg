@@ -1,0 +1,19 @@
+{
+  "id": "arts-incheon-culture",
+  "kind": "landmark",
+  "name": "Incheon Culture and Arts Center (인천문화예술회관)",
+  "files": [
+    "models/heroes/arts-incheon-culture.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.700083,
+    37.447865
+  ],
+  "notes": "Original Blender model. The center's own history page gives construction from 1990, completion in January 1994, opening on 8 April 1994, a large hall, a small hall and an exhibition hall, and the renovation finished in October 2025 (https://www.incheon.go.kr/art/ART060101). Centre, plan of about 64 by 94 m and rotation from open map data (OpenStreetMap contributors, ODbL). The page describes no exterior and no photograph could be read, so the hall positions, wedge roofs, stage towers, colonnade, stairs, granite, floor datums and lighting are estimates fitted to the sloping site (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arts_incheon_culture.py with three vertex-coloured finishes and no copied imagery, lettering or logos."
+}

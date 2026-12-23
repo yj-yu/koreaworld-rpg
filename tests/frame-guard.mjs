@@ -1,6 +1,7 @@
 // Frame guard (public/lib/frame-guard.js): which step it takes and when it undoes it.
 import assert from 'node:assert/strict';
 import { frameGuard } from '../public/lib/frame-guard.js';
+import { weakChip } from '../public/lib/weak-chip.js';
 
 function rig(opts = {}) {
   const log = [], on = { dpr: 0, reflect: 0, quality: 0 };
@@ -122,5 +123,22 @@ function rig(opts = {}) {
   const r = rig();
   r.run(2, 22, 8); r.g.sample(0, 0); r.run(2, 22, 8);
   assert.deepEqual(r.log, []);
+}
+// Weak integrated chips open on Low with either renderer (public/lib/weak-chip.js).
+{
+  let closed = 0;
+  const context = name => ({ RENDERER: 1, getExtension: e => e === 'WEBGL_lose_context' ? { loseContext: () => closed++ } : { UNMASKED_RENDERER_WEBGL: 2 }, getParameter: p => p === 2 ? name : 'WebKit WebGL' });
+  const doc = name => ({ createElement: () => ({ getContext: () => context(name) }) });
+  const uhd = 'ANGLE (Intel, Intel(R) UHD Graphics (0x0000A788) Direct3D11 vs_5_0 ps_5_0, D3D11)', iris = 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  const gpu = vendor => ({ ownsPace: true, getContext: () => ({}), backend: { device: { adapterInfo: { vendor } } } });
+  assert.equal(weakChip({ getContext: () => context(uhd) }), true, 'WebGL on UHD');
+  assert.equal(weakChip({ getContext: () => context(iris) }), false, 'WebGL on Iris');
+  assert.equal(closed, 0, 'the context of the game is never closed');
+  assert.equal(weakChip(gpu('intel'), doc(uhd)), true, 'WebGPU on UHD');
+  assert.equal(weakChip(gpu('intel'), doc(iris)), false, 'WebGPU on Iris');
+  assert.equal(closed, 2, 'the borrowed context is closed again');
+  assert.equal(weakChip(gpu('nvidia'), doc(uhd)), false, 'WebGPU on the second, stronger card');
+  assert.equal(weakChip(gpu('intel'), { createElement: () => ({ getContext: () => null }) }), false, 'no context');
+  assert.equal(weakChip(null), false);
 }
 console.log('frame-guard ok');

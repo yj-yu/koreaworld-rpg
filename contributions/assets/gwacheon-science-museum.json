@@ -1,0 +1,19 @@
+{
+  "id": "gwacheon-science-museum",
+  "kind": "landmark",
+  "name": "Gwacheon National Science Museum (국립과천과학관)",
+  "files": [
+    "models/heroes/gwacheon-science-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.00545,
+    37.43835
+  ],
+  "notes": "Original Blender model of the main hall and the planetarium. Both ground plans are traced from the open building outlines (Overture Maps and OpenStreetMap contributors, ODbL). The Electronic Times describes a main building shaped like a future aircraft, 33 m high (https://www.etnews.com/200811070221). The Encyclopedia of Korean Culture gives one basement and three upper floors and a dome screen 25 m across (https://encykorea.aks.ac.kr/Article/E0068962). Farrells describes wings around a central concourse and a slanted white entrance frame above the glazed frontage (https://farrells.com/?p=5563). Roof section, eaves, bays, frame thickness, position of the frame, dome skirt, canopies and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gwacheon_science_museum.py with three vertex-coloured finishes, no copied imagery or logos."
+}

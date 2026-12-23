@@ -472,6 +472,9 @@ void main() {
 // alone for a while. A canvas that is drawn again goes back to its full form by itself, and is packed again after a longer rest.
 export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () => performance.now(), bc7 = false } = {}) {
   const gl = renderer.getContext(), T2 = gl.TEXTURE_2D, clean = () => {
+    // Live road sign cells can be encoded during a reflection or the HDR scene.
+    // resetState also forgets the current framebuffer, face and mip.
+    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace?.(), level = renderer.getActiveMipmapLevel?.();
     renderer.resetState();
     // resetState writes zeros to GL but empties three's cache. Restore the same unpack defaults as at boot
     // so the next partial upload does not need five synchronous getParameter calls.
@@ -483,7 +486,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
       state.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
       state.pixelStorei(gl.UNPACK_SKIP_IMAGES, 0);
     }
-    renderer.setRenderTarget(renderer.getRenderTarget());
+    renderer.setRenderTarget(target, face, level);
   };
   // Keep the exact PSNR history for inspection. Only reading stats.list brings it to the CPU,
   // in pages of 256 floats instead of a GPU round trip for every texture while driving.

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { dailyNeeds, homeMealSlot, plannedMeal, sleepPeriod } from '../public/npc/daily-life.js';
-import { varyDay, jobKind, offDay } from '../public/npc/work-day.js';
+import { varyDay, jobKind, offDay, offCount, sunRests } from '../public/npc/work-day.js';
 import { createDirectory } from '../public/npc/national-citizens.js';
 const get = f => JSON.parse(fs.readFileSync('public/data/npc/' + f + '.json'));
 const roster = get('seoul-citizens'), routines = get('routines');
@@ -14,10 +14,12 @@ for (const a of d.regions.filter(r => r.stops).slice(0, 4)) people.push(...d.lis
 // 야간 근무자의 평일 휴무에도 아침 식사 뒤 한 번만 자고, 자는 동안 기력이 회복된다.
 {
   const nights = people.filter(n => n.planW?.[0]?.[2] === 'work_focus');
-  assert.ok(nights.length);
+  assert.ok(nights.length); let offs = 0;
   for (const citizen of nights) {
     const n = { ...citizen, planR: citizen.planW }; // 주말 근무자 조건으로 평일 휴무를 만든다.
     n.plan = ['04','05','06','07','08'].map(d => offDay(n, '2027-01-' + d)).find(Boolean);
+    if (!n.plan) { assert.equal(offCount(n), 0, 'no weekday off only for a six day worker who rests on Sunday'); assert.ok(sunRests(n)); continue; } // 122회차
+    offs++;
     const sleep = n.plan.find(r => r[6] === 'sleep');
     assert.ok(sleep && sleep[0] > 6 && sleep[1] === 15);
     assert.equal(sleepPeriod(n, n.plan[0], 2), false);
@@ -28,6 +30,7 @@ for (const a of d.regions.filter(r => r.stops).slice(0, 4)) people.push(...d.lis
     assert.equal(sleepPeriod(n, n.plan.at(-1), 23.75), false);
     assert.ok(dailyNeeds(n, 14).ene > dailyNeeds(n, 8).ene);
   }
+  assert.ok(offs > 0, 'some night workers still have a weekday off');
 }
 const emp = people.filter(n => n.plan?.some(r => r[2] === 'work_focus')).slice(0, 400);
 assert.ok(emp.length >= 200, 'employed ' + emp.length);
@@ -78,7 +81,8 @@ assert.equal(bad, 0, 'plan rows must tile 0 to 24');
   const late = { plan: [...plan.slice(0, 5), row(13, 20, 'work_focus', 'work', 'work'), row(20, 20.5, 'lunch_local', 'work', 'work_dinner')] };
   assert.ok(dailyNeeds(late, 20).hun < dailyNeeds(late, 18.5).hun, 'wait for the scheduled dinner');
   assert.ok(dailyNeeds(late, 20.5).hun > dailyNeeds(late, 20).hun);
-  const worker = { uuid: 'rest-dinner', planW: p, planR: p };
+  const worker = { uuid: 'rest-dinner-b', planW: p, planR: p }; // 평일 휴무가 있는 사람 (122회차: 일요일을 쉬고 엿새 일하면 평일 휴무가 없다)
+  assert.ok(offCount(worker) > 0);
   const rest = ['04','05','06','07','08'].map(d => offDay(worker, '2027-01-' + d)).find(Boolean);
   assert.ok(rest.some(r => r[2] === 'dinner_local' && homeMealSlot(r)), 'day off dinner is cooked at home');
   const q = varyDay(plan.map(r => r[6] === 'work_dinner' ? row(18.5, 19, 'work_focus', 'work', 'work') : r), { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' });

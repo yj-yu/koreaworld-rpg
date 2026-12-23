@@ -1517,6 +1517,17 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             news=[],
             audit_report=None,
             panel_survey=None,
+            cognition={
+                "sampleCount": "48",
+                "roles": {"neighbor_helper": 10, "bad\u2014role": float("nan")},
+                "roleShares": {"neighbor_helper": float("inf"), "senior_care_ally": 10**400},
+                "norms": {"mutual_aid": float("nan"), "senior_check_in": 0.61},
+                "civicNorms": {"mutualAid": 0.58, "seniorCare": float("inf")},
+                "replanCountTotal": 10**400,
+                "replannedMinds": "bad",
+                "replanRate": float("nan"),
+                "lastShockTrigger": "heatwave\u2014alert",
+            },
         )
 
         snap = stub._build_world_snapshot()
@@ -1532,6 +1543,13 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
         self.assertIsNone(snap["sentiment"]["contacts"]["totalPerDay"])
         self.assertIsNone(snap["sentiment"]["contacts"]["byLayer"]["household"])
         self.assertEqual(snap["sentiment"]["contacts"]["byLayer"]["work"], 1.5)
+        self.assertEqual(snap["cognition_summary"]["sampleCount"], 48)
+        self.assertIsNone(snap["cognition_summary"]["roleShares"]["neighbor_helper"])
+        self.assertIsNone(snap["cognition_summary"]["roleShares"]["senior_care_ally"])
+        self.assertIsNone(snap["cognition_summary"]["norms"]["mutual_aid"])
+        self.assertEqual(snap["cognition_summary"]["norms"]["senior_check_in"], 0.61)
+        self.assertIsNone(snap["cognition_summary"]["replanCountTotal"])
+        self.assertNotIn("\u2014", snap["cognition_summary"]["lastShockTrigger"])
         self.assertNotIn("NaN", snap_json)
         self.assertNotIn("Infinity", snap_json)
 
@@ -1574,6 +1592,12 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 "modeCollapseRisk": "low",
                 "testRetestConsistency": float("inf"),
             },
+            "cognition_summary": {
+                "sampleCount": "48",
+                "roleShares": {"neighbor_helper": float("nan"), "senior_care_ally": 10**400},
+                "norms": {"mutual_aid": float("inf"), "senior_check_in": "bad"},
+                "replanCountTotal": 10**400,
+            },
             "audit_summary": {"status": "ok", "score": float("nan"), "gapCount": "bad"},
         }
         banned_prompt = "서울\u00b7수도권 \u2014 지역소멸 \u2013 진단"
@@ -1581,12 +1605,14 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             reply = stub._oracle_local_reply(banned_prompt, scope, hostile_world)
             self.assertIsInstance(reply, str)
             self.assertGreater(len(reply), 20)
+            self.assertIn("시민 인지 및 역할, 동적 재계획 [모형 추정", reply)
             for ch in ("\u2013", "\u2014", "\u00b7"):
                 self.assertNotIn(ch, reply)
             self.assertNotIn("nan", reply.lower())
             self.assertNotIn("inf", reply.lower())
 
         # 2. Live loopback POST /api/oracle with banned punctuation in prompt -> HTTP 200 and clean reply
+        #    and GET /api/cognition (503 when minds not configured, 400 on empty/banned-punct id)
         proc = None
         try:
             proc, host, port, _ = self._spawn([
@@ -1609,8 +1635,35 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertNotIn(ch, res["reply"])
             self.assertNotIn("nan", res["reply"].lower())
             self.assertNotIn("inf", res["reply"].lower())
+
+            c503, _, r503 = _http_req(f"http://{host}:{port}/api/cognition")
+            self.assertEqual(c503, 503)
+            self.assertFalse(r503["ok"])
+            self.assertEqual(r503["error"], "minds_not_configured")
+
+            c400_empty, _, _ = _http_req(f"http://{host}:{port}/api/cognition?id=")
+            self.assertEqual(c400_empty, 400)
+            c400_ws, _, _ = _http_req(f"http://{host}:{port}/api/cognition?id=%20%20")
+            self.assertEqual(c400_ws, 400)
+            c400_punct, _, _ = _http_req(f"http://{host}:{port}/api/cognition?id=bad%E2%80%94id")
+            self.assertEqual(c400_punct, 400)
         finally:
             close_service(proc)
+
+        # 3. Direct unit check of _get_cognition_payload validation on whitespace, non-str, and banned punct
+        stub.minds_url = "http://127.0.0.1:9999"
+        stub.mind_social_client = types.SimpleNamespace(get_cognition=lambda _mid=None: {"ok": True})
+        stub.http_pool = None
+
+        async def _check_bad_mids():
+            for bad in ("   ", "", 123, ["x"], "bad\u2014id", "bad\u2013id", "bad\u00b7id"):
+                code, payload = await stub._get_cognition_payload(bad)
+                self.assertEqual(code, 400, f"expected 400 for mid={bad!r}, got {code}")
+                self.assertFalse(payload["ok"])
+                self.assertEqual(payload["error"], "bad_request")
+                self.assertTrue(payload["estimated"])
+
+        asyncio.run(_check_bad_mids())
 
 
 if __name__ == "__main__":

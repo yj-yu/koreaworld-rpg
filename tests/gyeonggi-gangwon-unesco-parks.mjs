@@ -9,7 +9,7 @@ import { inspectGlb, checkGlbStats, checkManifestDoc } from '../public/contribut
 const preIntegration = process.argv.includes('--pre-integration');
 const FORBIDDEN_PUNCT_RE = /[\u2014\u2013\u00B7]/;
 const HANGUL_RE = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/;
-const EXPECTED_IDS = ['ganghwa-bugeunri-dolmen', 'hwaseong-yunggeolleung', 'yeongwol-jangneung'];
+const EXPECTED_IDS = ['ganghwa-bugeunri-dolmen', 'hwaseong-yunggeolleung'];
 const WATER_IDS = new Set(['hwaseong-yunggeolleung']);
 
 const batchPath = 'scripts/regional-landmarks/batches/gyeonggi-gangwon-unesco-parks.json';

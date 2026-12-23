@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
 import { NodeIO, Format } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { meshopt, dequantize } from '@gltf-transform/functions';
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { meshopt, dequantize, quantize } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const DIR = path.resolve(import.meta.dirname, '../public/models/heroes');
@@ -37,7 +37,11 @@ for (const f of files) {
   const uris = new Set((j0.images || []).map(i => i.uri).filter(Boolean));
   const doc = await io.read(f);
   // 원본이 이미 KHR_mesh_quantization이면 먼저 풀어야 한다(안 풀면 노드 변환이 겹쳐 형상이 수천 배 커진다)
-  await doc.transform(dequantize(), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 16, quantizeNormal: 8, quantizeTexcoord: 16 }));
+  // standardCount 뒤의 삼각형은 멀리서 그리지 않는 세부라서 순서를 바꾸면 안 된다(meshopt()는 순서를 바꾼다)
+  if (doc.getRoot().listNodes().some(n => n.getExtras().standardCount)) {
+    await doc.transform(dequantize(), quantize({ quantizePosition: 16, quantizeNormal: 8, quantizeColor: 8, quantizeTexcoord: 16 }));
+    doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+  } else await doc.transform(dequantize(), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 16, quantizeNormal: 8, quantizeTexcoord: 16 }));
   const { json, resources } = await io.writeJSON(doc, { format: Format.GLTF });
   // 이미지: 원래 uri였던 것은 uri로, 나머지(내장)는 resources에서 BIN 끝에 붙인다
   const main = json.buffers.findIndex(b => b.uri && resources[b.uri]);

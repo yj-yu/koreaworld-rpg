@@ -2214,7 +2214,10 @@ export function createNpcManager(
       ambHub.clear();
       if (!lastRc) {
         const src = [], mxR = ambMx ? (ambMx.metroRate(h, wkEnd) + ambMx.metroUpRate(h, wkEnd)) * ambMx.SEOUL_METRO_K * 110 / 60 : 0;
-        if (mxR > 0) for (const m of scene.userData.mxSeoul?.() || []) if (abs(m.mx - px) < 500 && abs(m.mz - pz) < 500) src.push([m.mx, m.mz, 150, mxR, 0]);
+        // each station by its own hours (regional-crowd stationHourF: real taps per station and hour, same people over the day)
+        const mU = mxR > 0 ? ambMx.metroUpRate(h, wkEnd) : 0, mD = mxR > 0 ? ambMx.metroRate(h, wkEnd) : 0, sF = ambMx?.stationHourF, sfC = new Map();
+        const stF = n => { let f = sfC.get(n); if (f === undefined) sfC.set(n, f = sF && mU + mD > 0 ? (sF(n, h, wkEnd, 0) * mU + sF(n, h, wkEnd, 1) * mD) / (mU + mD) : 1); return f; };
+        if (mxR > 0) for (const m of scene.userData.mxSeoul?.() || []) if (abs(m.mx - px) < 500 && abs(m.mz - pz) < 500) src.push([m.mx, m.mz, 150, mxR * stF(m.s), 0]);
         for (const [la, lo, n, sh] of ambM.RAIL_HUBS || []) { const x = toX(lo), z = toZ(la); if (abs(x - px) < 600 && abs(z - pz) < 600) src.push([x, z, 220, ambM.railHubPeople(n, sh, h, wkEnd) * (isRainW ? .97 : 1), 0]); }
         if (src.length) {
           for (const q of src) {
@@ -2722,11 +2725,11 @@ export function createNpcManager(
     // [BLDG-B] regional metro entrances: people come up the stairs and go down (npc/regional-crowd.js createMetroFlow)
     if (regMet && (lastRc || regMet.pool || regMet.walking || regMet.homing)) regMet.frame(dt, simT, lastRc ? scene.userData.mx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
     // 서울 지하철 출입구도 같은 흐름(regional-crowd.js SEOUL_METRO_K, 출구 자리는 app-ext/subway.js scene.userData.mxSeoul): 지방이 아닐 때만
-    if (!lastRc && !metS && !metP && scene.userData.mxSeoul) metP = import('./regional-crowd.js').then(m => { if (!disposed) { metS = m.createMetroFlow({ k: m.SEOUL_METRO_K, late: m.SEOUL_METRO_LATE, pulse: 1 }); metS.env = rcEnv; ambMx = m; } }, () => {});
+    if (!lastRc && !metS && !metP && scene.userData.mxSeoul) metP = import('./regional-crowd.js').then(m => { if (!disposed) { metS = m.createMetroFlow({ k: m.SEOUL_METRO_K, late: m.SEOUL_METRO_LATE, pulse: 1, real: 1 }); metS.env = rcEnv; fetch(new URL('../data/seoul-metro-hours.json', import.meta.url)).then(r => (r.ok ? r.json() : null)).then(j => m.setMetroHours?.(j?.st), () => {}).finally(() => { if (!disposed) ambMx = m; }); } }, () => {});
     if (metS && !lastRc && Math.abs(simT - mxST) > 2) { mxST = simT; mxSN = (scene.userData.mxSeoul?.() || []).filter(m => Math.abs(m.mx - px) < 200 && Math.abs(m.mz - pz) < 200); } /* 2초마다 200 m 안 출구만(전체 1,800곳) */
     if (metS && (!lastRc || metS.pool || metS.walking || metS.homing)) metS.frame(dt, simT, !lastRc ? mxSN : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
     // 서울 시내버스도 정류장에서 타고 내림(같은 createBusRiders, 서울 버스는 8~14초 정차): 지방이 아닐 때만
-    if (!lastRc && !rideS && !rideP) rideP = import('./regional-crowd.js').then(m => { if (!disposed) { rideS = m.createBusRiders({ seoul: 1 }); rideS.env = rcEnv; rideS.onBoard = seatBook(m).board; rideS.onAlight = busSeats.alight; shelS = m.createShelterWait?.(rideS, { seoul: 1 }) || null; if (shelS) shelS.onBoard = rideS.onBoard; } }, () => {});
+    if (!lastRc && !rideS && !rideP) rideP = import('./regional-crowd.js').then(m => { if (!disposed) { rideS = m.createBusRiders({ seoul: 1 }); rideS.env = rcEnv; rideS.onBoard = seatBook(m).board; rideS.onAlight = busSeats.alight; shelS = m.createShelterWait?.(rideS, { seoul: 1 }) || null; fetch(new URL('../data/seoul-bus-stop-hours.json', import.meta.url)).then(r => (r.ok ? r.json() : null)).then(j => m.setBusStopHours?.(j), () => {}); if (shelS) shelS.onBoard = rideS.onBoard; } }, () => {});
     const crossesMedian = scene.userData?.crossesMedian;
     if (rideS && (!lastRc || rideS.pending || rideS.pool || rideS.walking || rideS.homing)) rideS.frame(dt, simT, !lastRc ? buses : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, crossesMedian });
     // people waiting at Seoul shelters too (createShelterWait, the Seoul shelters on scene.userData.xsS): they board the city buses calling there

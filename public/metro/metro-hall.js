@@ -180,21 +180,33 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   if(!atrium) shell.push([half*2,.18,span,0,H+3.73,mid,0x68747c]);
   if(!atrium) for(let z=hall+.16;z<back;z+=.32)
     shell.push([half*2,.085,.073,0,H+3.59,z,0x53606a]);
+  // Doors beside the paid passage serve the exits behind the hall.
+  const rears=mouths.filter(m=>m.side===2).map(m=>m.x).sort((a,b)=>a-b);
+  const atRear=(x,reach)=>rears.some(u=>Math.abs(u-x)<reach);
   for(const side of [-1,1]) {
     const far=half-4.55;
-    shell.push([far,3.8,.15,side*(half+4.55)/2,H+1.85,back,stone],
-      [far,.18,.19,side*(half+4.55)/2,H+.09,back,trim],
-      [far,.54,.26,side*(half+4.55)/2,H+3.29,back,trim],
-      [far,.098,.269,side*(half+4.55)/2,H+3.13,back,stripe]);
+    let from=4.55;
+    for(const u of [...rears.map(x=>x*side).filter(x=>x>0).sort((a,b)=>a-b),half+1.73]) {
+      const w=u-1.73-from,x=side*(from+w/2);
+      from=u+1.73;
+      if(w<=.01) continue;
+      shell.push([w,3.8,.15,x,H+1.85,back,stone],
+        [w,.18,.19,x,H+.09,back,trim],
+        [w,.54,.26,x,H+3.29,back,trim],
+        [w,.098,.269,x,H+3.13,back,stripe]);
+    }
     for(let x=4.55;x<half;x+=1.22)
-      shell.push([.022,2.97,.18,side*x,H+1.5,back,0x767675]);
+      if(!atRear(side*x,1.75)) shell.push([.022,2.97,.18,side*x,H+1.5,back,0x767675]);
     // Contrasting stone borders keep the public walkway legible.
     shell.push([.39,.014,span,side*(half-.27),H+.008,mid,0x535e68],
       [far,.014,.51,side*(half+4.55)/2,H+.008,back-.44,0x58646a],
       [far,.012,.071,side*(half+4.55)/2,H+.008,back-.83,steel]);
     // Flush service boards and a stainless ledge in each wing.
     if(!station.intercity) for(let x=6.25;x<half-(side>0 && half>11?6.45:3.65);x+=26.4) {
-      const u=side*x;
+      // Slide a service board along the wing to clear a doorway.
+      const u=[0,2.2,4.4,6.6,8.8].map(d=>side*(x+d)).find(u=>!atRear(u,4) &&
+        Math.abs(u)<half-(side>0 && half>11?6.45:3.65));
+      if(u==null) continue;
       shell.push([3.28,1.81,.13,u,H+1.89,bay,trim],[3.16,1.67,.14,u,H+1.89,bay,0xe3e6e2],
         [3.4,.087,.52,u,H+.945,bay,steel],[3.2,.84,.21,u,H+.49,bay,0x9faaa9]);
       face(root,'station',2.84,.6,u,H+2.29,bay-.076,Math.PI)
@@ -213,24 +225,26 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     shell.push([.23,.12,span,u,H+3.52,mid,ink]);
     for(let j=0;j<3;j++) lights.push([.138,.03,2.48,u,H+3.44,mid+(j-1)*2.81,white]);
   }
-  // Three walls of the same public rectangle. Coordinates on the two
-  // short ends run along Z, not along the fare bank.
+  // Openings in the four walls of the same public rectangle. Coordinates on
+  // the two short ends run along Z, not along the fare bank. The rear wall (2)
+  // is built with the fare bank above, so add only its doorways here.
   const exits=[];
   let connectionPreview;
-  for(const side of atrium?[-1,1]:[-1,0,1]) {
-    const extent=side?span/2:half;
+  for(const side of atrium?[-1,1]:[-1,0,1,2]) {
+    const rear=side===2, end=!!side && !rear;
+    const extent=end?span/2:half;
     const wall=new T.Group();
-    wall.position.set(side*half,H,side?mid:hall);
+    wall.position.set(end?side*half:0,H,end?mid:rear?back:hall);
     wall.rotation.y=-side*Math.PI/2;
     root.add(wall);
     const parts=[],litParts=[],panes=[];
-    const offset=m=>side?side*(m.z-mid):m.x;
+    const offset=m=>end?side*(m.z-mid):rear?-m.x:m.x;
     const openings=connection ? [...mouths,connection] : mouths;
     const bays=openings.filter(m=>m.side===side).sort((a,b)=>offset(a)-offset(b));
     let boundary=-extent;
     function partition(to) {
       const w=to-boundary,x=(to+boundary)/2;
-      if(w<=0) return;
+      if(w<=0 || rear) return;
       if(path.room.up && !side && w>4) {
         parts.push([w,.97,.16,x,.46,0,stone],[w,.21,.19,x,.815,0,stripe],
           [w,.55,.19,x,3.4,0,trim],[w,.07,.26,x,.96,0,steel],
@@ -267,8 +281,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       }
       face(wall,'exit',2.36,.51,x,2.75,.109).paint(m.exit.number,null,null,m.slope>0?2:0);
       face(wall,'platform',2.36,.51,x,2.75,-.07,Math.PI)
-        .paint('타는 곳','Platforms',line,side?0:Math.sign(x));
-      const reach=side?half:span/2;
+        .paint('타는 곳','Platforms',line,end?0:Math.sign(x));
+      const reach=end?half:span/2;
       parts.push([.35,.016,reach+vestibule,x,.012,(reach-vestibule)/2,0xe6ac2c]);
       litParts.push([3.15,.046,.24,x,3.2,-1,white]);
       // Other doors show their own stair landings from inside the room.
@@ -276,8 +290,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       const route=entranceRoute(path,path.room,m);
       const sight=doorReach(route,true);
       const split=splitAtLanding(route,sight);
-      const end=corridorPart(route,split,route.points.length-2);
-      exits.push({mouth:m,end,split,sight});
+      const landing=corridorPart(route,split,route.points.length-2);
+      exits.push({mouth:m,end:landing,split,sight,near:side===2?route.points.slice(split):[]});
     }
     partition(extent);
     mesh(wall,parts);
@@ -290,6 +304,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   if(!atrium) for(let u=9;u<half-4;u+=12) for(const side of [-1,1]) {
     const x=side*u;
     for(const z of [hall+1.15,back-1.23]) {
+      if(z>mid && atRear(x,2.2)) continue;
       shell.push([.61,3.6,.65,x,H+1.8,z,stone],[.65,.19,.69,x,H+.095,z,trim],
         [.65,.3,.69,x,H+2.45,z,stripe],[.83,.2,.87,x,H+3.43,z,steel]);
     }
@@ -589,6 +604,10 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     const {link}=branch;
     const stairs=transferMesh(T,doorway(link),branch.line.color,finishes,station);
     stairs.userData.portal=branch;
+    // A transfer stair may cross a passage behind the hall on
+    // the same storey. The two doorways are never in view of each other.
+    stairs.userData.crossed=exits.some(e=>e.mouth.side===2 && e.near.some(p=>link.points.some(q=>
+      Math.abs(p.y-q.y)<3.5 && Math.hypot(p.x-q.x,p.z-q.z)<3.4)));
     scene.add(stairs);
     return stairs;
   });
@@ -664,9 +683,12 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       // Seen through a transfer door, landings behind the same wall
       // cannot be visible. A folded one can cross the camera in Suseo.
       const crossing=connectionPreview?.userData.active;
-      for(const exit of exits) exit.end.visible=(root.visible && (!crossing || exit.mouth.side!==connection.side)) ||
+      // From the paid side the wall beside the gates hides its own doors.
+      const paid=z>back+3.3, rearEntry=entering && path.mouth?.side===2;
+      for(const exit of exits) exit.end.visible=(root.visible && !(paid && exit.mouth.side===2) && (!crossing || exit.mouth.side!==connection.side)) ||
         (entering && exit===selected);
-      for(const stairs of branchStairs) stairs.visible=root.visible && !stairs.userData.active;
+      for(const stairs of branchStairs) stairs.visible=root.visible && !stairs.userData.active &&
+        !rearEntry && (!stairs.userData.crossed || z>back);
       if(connectionPreview) connectionPreview.visible=root.visible && !connectionPreview.userData.active;
       const rail=visible && (riding || z>=deckStart);
       approaches.visible=previews.visible=train.visible=platformRoom.visible=rail;

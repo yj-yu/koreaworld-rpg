@@ -200,12 +200,16 @@ pv=big*S(-fwY,fwY,.62+.35*ice*step(.24,hW)-y)*mix(1.,.72,ice);
 pvC=mix(ink,vec3(.33,.35,.355),ice);
 }
 float stop=bayW<3.65?bayW-1.4:(bayW-1.05)*.5-.06;
-float cells=min(floor(1.+hV*7.),floor((stop-.29)/.47)),c=floor((gx-.29)/.47);
-if(hV<.38&&c>=0.&&c<cells){
+// Convenience stores (kind 3) cover the glass with deal posters (1+1, 2+1): a full row of bright sheets, each with a round deal sticker.
+float conv=kind==3?1.:0.;
+if(conv>.5)stop=bayW-1.4;
+float cells=conv>.5?floor((stop-.29)/.47):min(floor(1.+hV*7.),floor((stop-.29)/.47)),c=floor((gx-.29)/.47);
+if((hV<.38||conv>.5)&&c>=0.&&c<cells){
 float hs=t45Sample(shCl.x,shCl.y*4+int(c),47);
 vec2 q=vec2(gx-.29-(c+.5)*.47,y-1.34-.03*(hs-.5));
 float sheet=S(-fwX,fwX,.205-abs(q.x))*S(-fwY,fwY,.292-abs(q.y));
 vec3 head=hs<.35?ink:hs<.6?vec3(.50,.36,.06):hs<.8?vec3(.30,.08,.06):vec3(.07,.08,.09);
+if(conv>.5)head=hs<.3?vec3(.62,.48,.03):hs<.55?vec3(.52,.05,.04):hs<.78?vec3(.27,.07,.36):vec3(.03,.13,.40);
 vec3 paper=mix(vec3(.60,.585,.54),head,S(-fwY,fwY,q.y-.18));
 // Places with food show dishes, one large or a small grid. Others show one plain picture in two tones.
 float eats=id<2.5||abs(id-8.)<.5||abs(id-11.)<.5?1.:0.;
@@ -219,6 +223,13 @@ vec3 food=mix(vec3(.40,.24,.11),mix(vec3(.17,.20,.07),vec3(.45,.40,.31),hp),frac
 paper=mix(paper,mix(mix(mix(head*.7,vec3(.36,.37,.35),S(-.11,.10,gp.y+gp.x*(hp-.5))),vec3(.13,.105,.085)*(.6+hp),eats),food*(.8+.5*S(-rad,rad,gp.y)),dish),img);
 paper=mix(paper,vec3(.62,.60,.55),.8*shStrip(q.y-.236,.02,fwY)*S(-fwX,fwX,.05+.1*hs-abs(q.x)));
 paper*=1.-.5*shStrip((fract((q.y+.27)*22.)-.5)/22.,.007,fwY)*step(q.y,-.11)*S(-fwX,fwX,.16-abs(q.x));
+if(conv>.5){
+paper=mix(paper,head*1.15,.55*S(-fwY,fwY,.1-q.y));
+float bd=length(q-vec2(.07*(hs<.5?1.:-1.),-.04));
+paper=mix(paper,vec3(.56,.05,.04),1.-S(.105-fwM,.105+fwM,bd));
+paper=mix(paper,vec3(.74,.64,.08),1.-S(.085-fwM,.085+fwM,bd));
+paper=mix(paper,vec3(.56,.05,.04),(1.-S(.085-fwM,.085+fwM,bd))*shStrip(q.y+.04,.014,fwY)*step(abs(q.x-.07*(hs<.5?1.:-1.)),.05));
+}
 pvC=mix(pvC,paper,sheet);pv=max(pv,sheet);
 }
 pv*=near;

@@ -1253,7 +1253,7 @@ export function create(X) {
     //   조각마다 따로 <span>이라 영어 화면에서 낱말 사전으로 바뀐다 (장소 이름은 data-pl, 사람 이름은 data-pn: 한글을 남기지 않음)
     //   이번 일과를 마쳤으면 같은 줄에 다음 일과(시각, 이름, 거리, 방향)를 잇는다
     const km = m => m >= 1000 ? (m / 1000).toFixed(1) + 'km' : m + 'm';
-    const sp = x => `<span>${esc(x)}</span>`, ok = life.done.has(k) && !away, nm = (t, hh) => (t === 'home_rest' && hh ? '자는 중' : HM_NAME[t]) || activityName[t] || ui.ak[t] || t; // 12차: 낮잠(밤 근무 뒤)과 집에서 쉬기를 나눠 보인다
+    const sp = x => `<span>${esc(x)}</span>`, ok = life.done.has(k) && !away, nm = (t, hh) => (t === 'home_rest' && hh ? '자는 중' : t === 'commute_transit' && !n.plan.some(r => r[2] === 'work_focus') ? '이동 중' : t === 'commute_transit' && (n.sim?.role === 1 || n.sim?.role === 2 || /학생|어린이/.test(n.occupation || '')) ? '등하굣길' : HM_NAME[t]) || activityName[t] || ui.ak[t] || t; // 12차: 낮잠(밤 근무 뒤)과 집에서 쉬기를 나눠 보인다. 142차: 오늘 일이 없는 사람(가사, 은퇴)의 이동은 출퇴근길이 아니다. 143차: 학생과 어린이는 등하굣길
     const nr = ok && n.plan.find(r => r[0] > b[0] && r[0] + r[2] !== k), na = nr && (nearLeisure(n, nr[2], n.anchors[nr[3]]) || n.anchors.home), nd = na ? round(d2(toX(na.lon), toZ(na.lat), px, pz)) : 0;
     // 10차: 폰 한 줄에서 일과 이름(.hm-t)만 줄어들고 거리(.hm-d)와 방향(.hm-r)은 늘 보이게 (npc.css)
     const tn = x => `<span class="hm-t">${esc(x)}</span>`, rd = x => { const I = globalThis.__i18n, [a, ...w] = String(I?.on ? I.tr(x) : x).split(' '); return w.length ? `<span class="hm-r">${esc(a)}<span class="hm-rl"> ${esc(w.join(' '))}</span></span>` : `<span class="hm-r">${esc(x)}</span>`; };

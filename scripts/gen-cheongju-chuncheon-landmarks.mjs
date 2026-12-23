@@ -1,6 +1,5 @@
-// 청주와 춘천 주요 관문 랜드마크 2종 (청주국제공항 여객터미널, 춘천역 역사).
+// 청주국제공항 여객터미널. 춘천역 역사는 scripts/gen-chuncheon-station.mjs가 만든다.
 // 청주국제공항 여객터미널: 충북 청주시 청원구, 높이 약 20m (120m 광폭 유리 대합실, 쌍날개 유선형 흰 지붕, 도로변 캐노피, 야간 조명).
-// 춘천역 역사: 강원 춘천시, 높이 약 20m (ITX-청춘 종착역, 아치형 철골 유리 대합실 지붕, 선로측 돌출 처마, 광장 캐노피, 야간 조명).
 // 외벽 패널 분할, 지붕 곡률, 야간 조명, 치수는 공개 건축 정보에 맞춘 추정(est, approxFacade, approxDims).
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Color, Vector3 } from 'three';
@@ -136,76 +135,4 @@ async function buildCheongjuAirportTerminal() {
   console.log('Generated public/models/heroes/cheongju-airport-terminal.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
 }
 
-// 2. 춘천역 역사 (80m 광폭 호반 아치형 철골 유리 대합실 + 선로측 처마 + 광장 캐노피)
-async function buildChuncheonStation() {
-  const buckets = [[], []];
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-
-  const halfX = 40.0; // 총 폭 80m
-  const halfZ = 15.0; // 총 깊이 30m
-  const wallH = 13.8;
-  const archY = x => 14.0 + 6.0 * Math.cos((x / halfX) * Math.PI * 0.5); // 최고 20.0m
-
-  // 1) 석재 기단 및 유리 대합실 본체
-  addBox(buckets, -halfX, halfX, 0, 3.2, -halfZ, halfZ, '#c4cacf', 0);
-  addBox(buckets, -halfX + 0.4, halfX - 0.4, 3.2, wallH, -halfZ + 0.4, halfZ - 0.4, '#346984', 0);
-
-  // 광장(+Z) 및 선로(-Z) 전면 수직 철골 기둥과 따뜻한 야간 대합실 창
-  const bays = 12;
-  const dx = (halfX * 2) / bays;
-  for (let i = 0; i <= bays; i++) {
-    const x = -halfX + i * dx;
-    const h = archY(x);
-    addBox(buckets, x - 0.30, x + 0.30, 0, h - 0.35, halfZ - 0.32, halfZ + 0.32, '#e0e6ec', 0);
-    addBox(buckets, x - 0.30, x + 0.30, 0, h - 0.35, -halfZ - 0.32, -halfZ + 0.32, '#ccd4dc', 0);
-
-    if (i < bays) {
-      const x0 = x + 0.44, x1 = x + dx - 0.44;
-      const hm = archY((x0 + x1) * 0.5);
-      const litFront = i >= 2 && i <= 9;
-      pushQuad([x0, 4.0, halfZ + 0.1], [x0, 12.2, halfZ + 0.1], [x1, 12.2, halfZ + 0.1], [x1, 4.0, halfZ + 0.1], litFront ? '#f3e0b8' : '#3d7490', litFront ? 1 : 0);
-      pushQuad([x1, 4.0, -halfZ - 0.1], [x1, 11.8, -halfZ - 0.1], [x0, 11.8, -halfZ - 0.1], [x0, 4.0, -halfZ - 0.1], (i % 2 === 0) ? '#ead7b0' : '#315f77', (i % 2 === 0) ? 1 : 0);
-      pushQuad([x0, 12.6, halfZ + 0.05], [x0, hm - 0.9, halfZ + 0.05], [x1, hm - 0.9, halfZ + 0.05], [x1, 12.6, halfZ + 0.05], '#47809d', 0);
-    }
-  }
-
-  // 2) 호반 아치형 철골 지붕 (양쪽 돌출 처마)
-  const rHalfZ = halfZ + 5.5;
-  const segs = 12;
-  const rDx = ((halfX + 3.0) * 2) / segs;
-  for (let i = 0; i < segs; i++) {
-    const x0 = -(halfX + 3.0) + i * rDx;
-    const x1 = x0 + rDx;
-    const y0 = archY(Math.max(-halfX, Math.min(halfX, x0)));
-    const y1 = archY(Math.max(-halfX, Math.min(halfX, x1)));
-    const shade = i % 2 === 0 ? '#e6ecf2' : '#d7dfe7';
-    pushQuad([x0, y0, rHalfZ], [x0, y0, -rHalfZ], [x1, y1, -rHalfZ], [x1, y1, rHalfZ], shade, 0);
-    // 광장 전면 처마 및 야간 라인 조명
-    pushQuad([x0, y0 - 0.95, rHalfZ], [x0, y0, rHalfZ], [x1, y1, rHalfZ], [x1, y1 - 0.95, rHalfZ], '#c6d0da', 0);
-    pushQuad([x0, y0 - 0.80, rHalfZ + 0.08], [x0, y0 - 0.40, rHalfZ + 0.08], [x1, y1 - 0.40, rHalfZ + 0.08], [x1, y1 - 0.80, rHalfZ + 0.08], '#def0fc', 1);
-    // 선로측 돌출 처마
-    pushQuad([x1, y1 - 0.95, -rHalfZ], [x1, y1, -rHalfZ], [x0, y0, -rHalfZ], [x0, y0 - 0.95, -rHalfZ], '#bac5cf', 0);
-  }
-
-  // 3) 의암호/도심 광장 진입 캐노피 (+Z) 및 선로측 플랫폼 처마 (-Z)
-  addBox(buckets, -30.0, 30.0, 5.2, 6.4, halfZ, halfZ + 6.0, '#dce2e8', 0);
-  pushQuad([-29.5, 5.4, halfZ + 6.1], [-29.5, 6.0, halfZ + 6.1], [29.5, 6.0, halfZ + 6.1], [29.5, 5.4, halfZ + 6.1], '#f5e2ba', 1);
-  addBox(buckets, -30.0, 30.0, 5.2, 6.2, -halfZ - 5.8, -halfZ, '#cfd6de', 0);
-  for (const cx of [-24.0, -8.0, 8.0, 24.0]) {
-    addBox(buckets, cx - 0.45, cx + 0.45, 0, 5.2, halfZ + 4.6, halfZ + 5.5, '#aeb8c2', 0);
-  }
-
-  await exportBuckets(
-    buckets,
-    ['ChuncheonStation_panel', 'ChuncheonStation_glow'],
-    [0.64, 0.62, 0.54],
-    'public/models/heroes/chuncheon-station.glb',
-    { rough: 0.36, metal: 0.30 }
-  );
-  console.log('Generated public/models/heroes/chuncheon-station.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
-}
-
 await buildCheongjuAirportTerminal();
-await buildChuncheonStation();

@@ -6,7 +6,7 @@
 //     'koop:body-save' : 몸이 바뀌기 직전. 메모리 상태를 즉시 저장하고, 실패하면 preventDefault()로 전환을 멈춘다.
 //     'koop:body' {id, prev, n, fresh, away, at} : 저장소를 새 몸 것으로 바꾼 뒤. 몸 상태를 localStorage 에서 다시 읽는다.
 //   설계와 불변식: docs/GOD-BODY.md
-import { earns, UNEMPLOYED } from '../lib/kr-occupation.js';
+import { earns, UNEMPLOYED, SENIOR_JOB, SENIOR_JOB_PAY } from '../lib/kr-occupation.js';
 import { PAY_DOM, isPayDay, daysSincePay, isBenefitDay, daysSinceBenefit } from '../lib/kr-holidays.js';
 import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-economy.js';
 import { tenureOf, publicRent } from '../lib/tenure.js';
@@ -182,7 +182,9 @@ export const CIVIL = /^공공행정 |공무원|경찰|소방/;
 //   농림어업 취업자 약 1,420천 명 중 임금근로자 90천 명(6 %). 6 % 임금 근로자는 넣지 않음(단순화)
 export const FARM = /농림어업/;
 export const SELF = /사장|자영업|개인사업|농림어업/;
-const wageJob = n => earns(n) && !SELF.test(n?.occupation || '');
+// 급여 계산 대상: 어르신 일자리(공익활동) 수당은 근로소득이 아니라 활동 수당이다. 노후 소득과 수당 모두 보험료, 세금, 연말정산, 명절 상여, 근로장려금을 거치지 않는다 (단순화)
+const payroll = n => earns(n) && n?.occupation !== SENIOR_JOB;
+const wageJob = n => payroll(n) && !SELF.test(n?.occupation || '');
 /** 20일에 돈이 들어오는 시민(생계급여 또는 공무원) */
 export const pays20 = (n, t = Date.now()) => onLivelihood(n, t) || (earns(n) && CIVIL.test(n?.occupation || ''));
 export const onLivelihood = (n, t = Date.now()) => { const age = +n.age || 35; return !n.sim?.wageMan && UNEMPLOYED.test(n.occupation || '') && /혼자/.test(n.family_type || '') && age >= 25 && age < 65 && !npOn(age, t); };
@@ -202,6 +204,7 @@ const withParents = n => /부모|어머니|아버지/.test(n?.family_type || '')
 export function payOf(n, t = Date.now()) {
   const age = +n.age || 35;
   if (n.sim?.wageMan) return n.sim.wageMan;
+  if (n.occupation === SENIOR_JOB) return Math.round(120 * oldIncK(detectRegion(placeOf(n)).id)) + SENIOR_JOB_PAY; /* 어르신 일자리: 노후 소득에 공익활동 수당을 더함 (추정) */
   if (earns(n)) {
     return Math.round(payBand(age, femOf(n)) * wageK(detectRegion(placeOf(n)).id) * indPayK(n));
   }
@@ -240,15 +243,20 @@ const kd = t => { const d = new Date(t + 9 * 36e5); return { y: d.getUTCFullYear
 // 가구 소비지출(만원/월): 2023 전체 가구 279.2, 1인 가구 163 (통계청 '2024 통계로 보는 1인 가구'), 평균 가구원 2.3명으로
 //   가구원 수 탄력성 0.65를 맞추고 2024 전체 가구 289만원으로 올린다. hhSpend(1) 약 169만원, hhSpend(4) 약 415만원
 export const hhSpend = fz => 289 * (Math.max(1, fz) / 2.3) ** 0.65 * 1e4;
-// 맞벌이: 유배우 가구 중 맞벌이 비율(국가데이터처 지역별고용조사, 가구주 연령): 2024 하반기 30대 61.5, 40대 59.2, 50대 58.0, 전체 48.0%,
-//   2025 하반기 전체 48.6%. 29세 이하와 60세 이상은 발표 기사에 없어 전체 평균에 맞춘 추정(50, 33%)
-export const DUAL = [[30, 0.50], [40, 0.615], [50, 0.592], [60, 0.58], [999, 0.33]];
+// 맞벌이: 유배우 가구 중 맞벌이 비율(국가데이터처 지역별고용조사, 가구주 연령). 2025 하반기(2026-06-18 발표): 30대 63.3, 40대 61.3, 60세 이상 32.2, 전체 48.6%.
+//   50대는 2025 값이 기사에 없어 2024 하반기 58.0%, 29세 이하는 발표 기사에 없어 추정(50%). 140회차에 2024 값(61.5, 59.2, 60세 이상 추정 33)에서 갱신
+// 65~79세 고용률 47.8% (경제활동인구조사 고령층 부가조사 2026년 5월, 뉴시스 2026-08-05). 80세 이상은 발표 값이 없어 추정
+export const SP_OLD = 0.478, SP_OLD80 = 0.1;
+export const DUAL = [[30, 0.50], [40, 0.633], [50, 0.613], [60, 0.58], [999, 0.322]];
 /** 배우자 (추정): 일하는지(시민마다 고정된 운으로 DUAL 확률), 일하면 다른 성별의 같은 연령대 평균 임금(PAY_SX), 성별을 모르면 평균의 0.8 (가구 안 둘째 소득, 단순화) */
 export function spouseOf(n, fam = familyOf(n), t = Date.now()) {
   if (!fam.some(f => f.k === 'sp')) return null;
-  const age = +n.age || 35, p = DUAL.find(d => age < d[0])[1], me = earns(n);
+  const age = +n.age || 35, p = DUAL.find(d => age < d[0])[1], me = payroll(n); /* 어르신 일자리 활동비는 가구의 벌이가 아니다: 배우자 벌이는 일자리가 없을 때와 같다 */
   /* 내가 일하지 않으면 배우자는 거의 일한다(외벌이 가구의 벌이), 내가 일하면 맞벌이 확률 */
-  const work = me ? (h32('dual' + (n.uuid || n.name || age)) % 1000) / 1000 < p : true;
+  /* 139회차: 일하지 않는 65세 이상의 배우자까지 모두 일한다고 보면 은퇴한 부부가 없다. 65~79세 고용률(SP_OLD)만큼만 일하고 80세부터는 SP_OLD80(추정).
+     일하지 않는 65세 이상 배우자는 노령연금 평균(NP_AVG_MAN)을 받는다고 본다(추정) */
+  const u = (h32('dual' + (n.uuid || n.name || age)) % 1000) / 1000, work = me ? u < p : age >= 65 ? u < (age < 80 ? SP_OLD : SP_OLD80) : true;
+  if (!work && age >= 65) return { work, net: NP_AVG_MAN * 1e4 };
   return { work, net: work ? netPay((femOf(n) == null ? PAY.find(q => age < q[0])[1] * (me ? 0.8 : 1) : payBand(age, !femOf(n))) * wageK(detectRegion(placeOf(n)).id) * 1e4, t, age) : 0 }; /* 같은 시도 임금 비 */
 }
 /** 이 몸이 생활비를 대는 몫 (추정): 혼자면 다, 부모와 사는 젊은 사람은 조금,
@@ -258,7 +266,7 @@ export function shareOf(n, fam = familyOf(n), net, t = Date.now(), sp = spouseOf
   if (!ks.length) return 1;
   if ((ks.includes('mo') || ks.includes('fa')) && age < 40) return 0.25;
   if (ks.includes('sp')) {
-    const m = net ?? (earns(n) ? takeHome(payOf(n, t) * 1e4, t, n.age, SELF.test(n.occupation || '')).net : payOf(n, t) * 1e4);
+    const m = net ?? (payroll(n) ? takeHome(payOf(n, t) * 1e4, t, n.age, SELF.test(n.occupation || '')).net : payOf(n, t) * 1e4);
     return Math.min(0.95, Math.max(0.1, m / (m + (sp?.net || 0))));
   }
   return 0.85;
@@ -273,7 +281,7 @@ export function dailyHousing(n, won, now = Date.now()) {
 /** 한 달 돈의 흐름(원, 모형 추정): 실수령, 이 몸이 쓰는 생활비(지역 물가, 계절 광열비 반영), 저축. 배우자 벌이(sp)도 함께 */
 export function monthOf(n, now = null) {
   const t = now ?? Date.now();
-  const job = earns(n), gross = payOf(n, t) * 1e4, pc = job ? takeHome(gross, t, n.age, SELF.test(n.occupation || '')) : null /* 자영업자는 지역가입자 보험료 */, net = pc ? pc.net : gross;
+  const job = payroll(n), gross = payOf(n, t) * 1e4, pc = job ? takeHome(gross, t, n.age, SELF.test(n.occupation || '')) : null /* 자영업자는 지역가입자 보험료 */, net = pc ? pc.net : gross;
   const fam = familyOf(n), sp = spouseOf(n, fam, t);
   const reg = detectRegion(placeOf(n));
   const month = now != null ? kd(now).m + 1 : 0;
@@ -354,6 +362,14 @@ const FAM = [[/배우자/, 'sp'], [/자녀/, 'ch'], [/손자녀/, 'gc'], [/어�
 export function familyOf(n) {
   const ft = String(n.family_type || '').replace('(한부모)', '').replace('편부모', '어머니'), age = +n.age || 35, f = /여/.test(n.sex), out = [];
   if (/혼자/.test(ft)) return out;
+  // 거리 인구는 가구 유형이 크기뿐이다('부부 가구', '3인 가구', ...). 누구와 사는지는 나이로 정한 추정 (138회차):
+  //   30세 아래는 부모(4인부터 형제자매도), 그 위는 배우자와 자녀, 5인 이상은 부모나 손주를 더한다.
+  const sz = /^부부 가구$/.test(ft) ? 2 : +(ft.match(/^(\d)인(?: 이상)? 가구$/)?.[1] || 0);
+  if (sz > 1) {
+    if (sz === 2) out.push(noSpouse(n) ? (age < 35 ? 'mo' : 'ch') : 'sp');
+    else if (age < 30) out.push('mo', 'fa', ...(sz > 3 ? ['sb'] : []));
+    else out.push(...(noSpouse(n) ? [] : ['sp']), 'ch', ...(sz > 4 ? [age >= 60 ? 'gc' : 'mo'] : []));
+  }
   for (const [re, k] of FAM) {
     if (k === 'sp' && (noSpouse(n) || /배우자 별거/.test(ft))) continue;
     if (re.test(ft) && !(k === 'ch' && /손자녀/.test(ft) && !/[^손]자녀/.test(ft))) out.push(k);

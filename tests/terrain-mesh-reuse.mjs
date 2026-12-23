@@ -1,7 +1,7 @@
 // Ground queries and rendered lakes share one decoded DEM, never its edits.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildTerrainTileMesh, decodeSurfaceTile, fillGridIdx } from '../src/streamer.js';
+import { buildTerrainTileMesh, decodeSurfaceTile, fillGridIdx, seoulRock } from '../src/streamer.js';
 import { setHanRiverData } from '../src/hanriver.js';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url));
@@ -46,4 +46,16 @@ for (const Type of [Uint16Array, Uint32Array]) for (const flip of [null, (x,z) =
   }
   assert.deepEqual([...idx],expected);
 }
+{
+  // Namsan's steep woods stay wooded. Grey blotches there looked like spots of light.
+  const tile = decodeSurfaceTile(read('chunks/height_0_1.bin')), hill = await buildTerrainTileMesh(read('chunks/height_0_1.bin'), true, true);
+  const side = 1000 / tile.cell + 1; let steep = 0;
+  for (let j = 1; j < side - 1; j++) for (let i = 1; i < side - 1; i++) {
+    const q = (j + tile.halo) * tile.n + i + tile.halo, k = (j * side + i) * 3;
+    if ([0, 1, -1, tile.n, -tile.n].some(o => tile.cover[q + o] !== 1) || hill.norm[k + 1] > .77) continue;
+    steep++; assert.ok(hill.col[k + 1] - Math.max(hill.col[k], hill.col[k + 2]) > .05, `grey forest at ${i},${j}`);
+  }
+  assert.ok(steep > 100, 'exercise the steep slopes');
+}
+assert.ok(seoulRock(240, 0, 0) > 2 && seoulRock(430, 0, 0) === .55 && seoulRock(250, -1800, -2050) === .55, 'rock starts by steepness on the high granite and Inwangsan only');
 console.log('[PASS] Terrain reuse, lake isolation, replacement and grid diagonals');

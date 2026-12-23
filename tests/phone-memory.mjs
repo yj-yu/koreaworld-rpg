@@ -168,7 +168,15 @@ try {
     gl.getBufferSubData = (...args) => { reads++; return readBuffer(...args); };
     const get = gl.getProgramParameter.bind(gl);
     gl.getProgramParameter = (p, k) => { if (k === 0x91b1) polls++; return get(p, k); };
-    const renderer = { getContext: () => gl, properties: { has: t => props.has(t), get: t => props.get(t) }, resetState() { unpack.clear(); }, state: { pixelStorei(k, v) { unpack.set(k, v); gl.pixelStorei(k, v); } }, setRenderTarget() {}, getRenderTarget: () => null };
+    const original = {};
+    let target = original, face = 4, mip = 2;
+    const renderer = {
+      getContext: () => gl, properties: { has: t => props.has(t), get: t => props.get(t) },
+      resetState() { unpack.clear(); target = null; face = mip = 0; },
+      state: { pixelStorei(k, v) { unpack.set(k, v); gl.pixelStorei(k, v); } },
+      setRenderTarget(t, f, l) { target = t; face = f; mip = l; },
+      getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip
+    };
     const upload = (t, w, h, paint) => {
       const d = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) d.set(paint(i % w, i / w | 0), i * 4);
       if (!props.has(t)) props.set(t, { __webglTexture: gl.createTexture() });
@@ -201,6 +209,7 @@ try {
     if (reads !== 2) throw Error('expected only initial quality and decode checks, got ' + reads);
     const history = stats.list;
     if (reads !== 3 || !history.every(row => Number.isFinite(row[3]) && (row[3] >= 30) === row[4])) throw Error('unexpected quality log ' + JSON.stringify(history));
+    if (target !== original || face !== 4 || mip !== 2) throw Error('encoder lost the active render target');
     const initial = polls;
     stats.step(); stats.step();
     if (polls !== initial) throw Error('idle encoder polled GL');

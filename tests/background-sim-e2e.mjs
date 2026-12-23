@@ -498,12 +498,38 @@ async function main() {
     assert.equal(chatRes.data.ok, true);
     assert.ok(chatRes.data.reply.includes('비'), `expected weather-aware reply, got: ${chatRes.data.reply}`);
 
-    // 8. Verify /api/context and /api/oracle include live macro, sentiment, panel, calibration, and audit context
+    // 8. Verify /api/cognition (401, 200 aggregate, 200 per-citizen, 400 banned punct), /api/context, and /api/oracle
+    const cogUnauth = await reqJson(`${backboneUrl}/api/cognition`);
+    assert.equal(cogUnauth.status, 401, 'GET /api/cognition must require auth');
+
+    const cogAgg = await reqJson(`${backboneUrl}/api/cognition`, { headers: authHeaders });
+    assert.equal(cogAgg.status, 200);
+    assert.equal(cogAgg.data.ok, true);
+    assert.equal(cogAgg.data.estimated, true);
+    assert.ok(cogAgg.data.sampleCount >= 6, 'GET /api/cognition aggregate should cover promoted minds');
+    assert.ok(cogAgg.data.roleShares && typeof cogAgg.data.roleShares.neighbor_helper === 'number');
+    assert.ok(cogAgg.data.norms && typeof cogAgg.data.norms.mutual_aid === 'number');
+    assert.ok(cogAgg.data.replanCountTotal >= 1, 'weather shock should trigger dynamic replans');
+
+    const cogOne = await reqJson(`${backboneUrl}/api/cognition?id=m0`, { headers: authHeaders });
+    assert.equal(cogOne.status, 200);
+    assert.equal(cogOne.data.ok, true);
+    assert.equal(cogOne.data.id, 'm0');
+    assert.ok(typeof cogOne.data.role === 'string' && cogOne.data.role.length > 0);
+    assert.ok(typeof cogOne.data.activeGoal === 'string' && cogOne.data.activeGoal.length > 0);
+    assert.ok(Array.isArray(cogOne.data.plan) && cogOne.data.plan.length > 0);
+
+    const cogBad = await reqJson(`${backboneUrl}/api/cognition?id=` + encodeURIComponent('bad\u2014id'), {
+      headers: authHeaders,
+    });
+    assert.equal(cogBad.status, 400, 'banned punctuation id on /api/cognition must return 400');
+
     const ctxRes = await reqJson(`${backboneUrl}/api/context`, { headers: authHeaders });
     assert.equal(ctxRes.status, 200);
     assert.ok(ctxRes.data.macro?.summary);
     assert.ok(ctxRes.data.audit?.status);
     assert.ok(ctxRes.data.panel?.sampleCount >= 6);
+    assert.ok(ctxRes.data.cognition?.sampleCount >= 6, '/api/context should expose cognition summary');
     assert.ok(ctxRes.data.calibration?.cycles >= 1);
     assert.ok(Array.isArray(ctxRes.data.news) && ctxRes.data.news.length >= 1);
 
@@ -519,6 +545,7 @@ async function main() {
     assert.ok(oracleRes.data.reply.includes('5개 층위 일일 접촉 [모형 추정]'), 'local oracle should cite live [모형 추정] 5-layer daily contacts');
     assert.ok(oracleRes.data.reply.includes('현실 격차 감사'), 'local oracle should cite RealityAuditor');
     assert.ok(oracleRes.data.reply.includes('KOSIS 가중 시민 패널'), 'local oracle should cite Simile panel summary');
+    assert.ok(oracleRes.data.reply.includes('시민 인지 및 역할, 동적 재계획 [모형 추정'), 'local oracle should cite PIANO citizen cognition');
     assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleRes.data.reply), 'oracle reply must not contain banned punctuation');
 
     // 9. Verify Wave 2 & Wave 3: /api/macro demography, POST /api/experiment (401, 400, 200 + live /api/macro untouched) and GET /api/reflections
@@ -623,6 +650,12 @@ async function main() {
     assert.ok(mJson.week >= 1);
     assert.ok(mJson.calibration?.cycles >= 1, 'macro checkpoint should persist calibration cycles');
     assert.equal(mJson.demographyState?.schema, 'koop-demography-live-v1', 'macro checkpoint should persist demographyState');
+
+    const mindLines = fs.readFileSync(mindStateFile, 'utf8').trim().split('\n').filter(Boolean);
+    assert.ok(mindLines.length >= 6, 'minds-cold.jsonl should persist promoted citizens');
+    const [, sampleMindRec] = JSON.parse(mindLines[0]);
+    assert.ok(sampleMindRec.cog && typeof sampleMindRec.cog.role === 'string', 'minds-cold.jsonl must persist compact cog');
+    assert.equal(sampleMindRec.cog.dailyPlan, undefined, 'cold cog must not bloat JSONL with full dailyPlan');
 
     const ms = Date.now() - t0;
     console.log(`[PASS] background-sim-e2e: 3-service closed loop (macro + mind + Simile panel + KR calibration + backbone + auditor + WS + checkpoints) in ${ms} ms`);

@@ -1,0 +1,19 @@
+{
+  "id": "tomb-namyangju-gwangneung",
+  "kind": "landmark",
+  "name": "Namyangju Gwangneung Royal Tomb (남양주 광릉)",
+  "files": [
+    "models/heroes/tomb-namyangju-gwangneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1772468,
+    37.7522524
+  ],
+  "notes": "Original Blender model of the T-shaped ritual hall and the red gate. Position, outline and direction of the hall from Overture Maps (ODbL). The three bay hall with a two bay porch follows the Academy of Korean Studies (https://encykorea.aks.ac.kr/Article/E0005099), which also describes the two tomb mounds on separate ridges; the mounds and stele pavilion are not modelled because their exact places are not in the map data. Heights, gable roofs, timber sizes and gate distance are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_tomb_namyangju_gwangneung.py with vertex colours only, no copied imagery, lettering or logos."
+}

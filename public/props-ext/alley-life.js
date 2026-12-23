@@ -13,6 +13,7 @@
 //      (cctvSpot; about 30 % of class 5 and 6 alley ends, estimate). They share the mirror mesh: instance colour r selects the part.
 //   4. Clothing donation bins (의류수거함), 1 to 3 against a wall a few metres into 12 % of dense villa alleys (binSpots, estimate).
 //   5. 주차금지 markers residents set out in front of their walls: cones, sign stands, old tyres (keepSpots, estimate).
+//   1d. One storey houses (3.3 to 5.5 m, 28 to 250 m2) on the same alleys: gas riser with one meter, downpipe, meter cabinet, boiler flue, kitchen vent.
 //   Where: buildings 5.5 to 17.5 m from ground to roof with a 50 to 600 m2 footprint whose wall faces an alley or local street (class 4
 //   to 6) and not a main road; mirrors at ends of class 4 and 5 ways that meet a class 3 to 5 street at more than 50 degrees.
 //   Positions, shares (about 70 % of such houses, half of such mouths), meter counts and sizes are estimates: no public data lists them.
@@ -24,6 +25,7 @@ const R = 160, RM = 200, MAXB = 9000, MAXM = 500, CCTV_P = .3, BIN_P = .12, KEEP
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const isBldg = b => !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6;
 export const pip = (x, z, P) => { let c = false; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) { const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+const LOW = 3.3; // m, the lowest wall that takes the meters and the flue
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
 
 // Road classes and angled crossings use the same 10 m cells. Keep the
@@ -65,11 +67,12 @@ export function riser(P, g, top, cls, inOther, seed, shop = false) {
   let s = 0, cx = 0, cz = 0;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; cx += P[i * 2]; cz += P[i * 2 + 1]; }
   const area = Math.abs(s) / 2, h = top - g;
-  if (area < 50 || area > 600 || h < 5.5 || h > 17.5 || hash(seed, 3) >= .7) return null;
+  const low = h < 5.5; // one storey
+  if (area < (low ? 28 : 50) || area > (low ? 250 : 600) || h < LOW || h > 17.5 || hash(seed, 3) >= .7) return null;
   const sg = s < 0 ? -1 : 1, i0 = Math.floor(hash(seed, 5) * n);
   for (let q = 0; q < n; q++) {
     const i = (i0 + q) % n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], dx = P[j * 2] - xi, dz = P[j * 2 + 1] - zi, L = Math.hypot(dx, dz);
-    if (L < 5) continue;
+    if (L < (low ? 3.6 : 5)) continue;
     const ux = dx / L, uz = dz / L, nx = sg * uz, nz = -sg * ux, mx = xi + dx / 2, mz = zi + dz / 2;
     // the wall must face an alley or local street within 6 m and no main road (shop frontage there)
     let c = 9;
@@ -141,11 +144,12 @@ export function wallKit(P, top, g, cls, inOther, seed, avoid = [], shop = false)
   let s = 0;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
   const area = Math.abs(s) / 2, h = top - g;
-  if (area < 40 || area > 900 || h < 5.5 || h > 20) return null;
+  const low = h < 5.5;
+  if (area < (low ? 28 : 40) || area > (low ? 250 : 900) || h < LOW || h > 20) return null;
   const sg = s < 0 ? -1 : 1, i0 = Math.floor(hash(seed, 25) * n), B = [];
   for (let q = 0; q < n; q++) {
     const i = (i0 + q) % n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], dx = P[j * 2] - xi, dz = P[j * 2 + 1] - zi, L = Math.hypot(dx, dz);
-    if (L < 4) continue;
+    if (L < (low ? 3.2 : 4)) continue;
     const ux = dx / L, uz = dz / L, nx = sg * uz, nz = -sg * ux, mx = xi + dx / 2, mz = zi + dz / 2;
     let c = 9;
     for (const e of [1.5, 3, 4.5, 6]) c = Math.min(c, cls(mx + nx * e, mz + nz * e, .6));
@@ -172,18 +176,29 @@ export function wallKit(P, top, g, cls, inOther, seed, avoid = [], shop = false)
         }
         // narrow cabinet with two electricity meters between the pipe and the first window, conduit up to the cables
         const e = t < L / 2 ? t + .29 : t - .29;
-        if (!shop && L > 5 && hash(seed, 27) < .7) {
+        if (!shop && L > (low ? 3.6 : 5) && hash(seed, 27) < .7) {
+          const up = low ? h - .3 : cy; // on a one storey house the service drop comes in under the roof edge
           at(e, 1.8, .06, .22, .56, .12, 10);
           for (const y of [1.67, 1.93]) {
             at(e, y + .03, .121, .12, .1, .006, 11 + NEAR);        // meter window
             at(e, y + .045, .125, .075, .028, .004, 3 + NEAR);     // its counter
           }
           at(e, 1.8, .121, .2, .008, .006, 3 + NEAR);              // gap between the two doors
-          tube(e, (2.08 + cy) / 2, .03, .022, cy - 2.08, 10);      // conduit
+          tube(e, (2.08 + up) / 2, .03, .022, up - 2.08, 10);      // conduit
         }
         avoid.push([xi + ux * t, zi + uz * t]);
         break;
       }
+    }
+    // one storey: the boiler flue and the kitchen vent come out of this wall (both estimates), in the clear strip between
+    // a wall end and the first window, above the meters
+    if (low) for (const [k, p, a] of [[33, .7, .62], [34, .6, .59]]) {
+      const x = (k === 33) === hash(seed, 35) < .5 ? a : L - a, y = Math.min(2.62, h - .4);
+      if (hash(seed, k) >= p || inOther(xi + ux * x + nx * .6, zi + uz * x + nz * .6)) continue;
+      if (k === 33) {
+        at(x, y, .19, .085, .085, .38, 7); at(x, y, .4, .13, .13, .07, 7); // steel flue and its wind cap
+        at(x, y, .008, .17, .17, .016, 7 + NEAR);                          // collar
+      } else { at(x, y, .06, .24, .2, .12, 7); at(x, y - .105, .075, .2, .012, .1, 3 + NEAR); } // hood, open below
     }
     if (cables) {
       at(L / 2, cy, .024, L - .3, .034, .036, 9);

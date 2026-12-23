@@ -1,0 +1,19 @@
+{
+  "id": "pyeongchang-alpensia-skijump",
+  "kind": "landmark",
+  "name": "Alpensia Ski Jumping Centre, Pyeongchang (평창 알펜시아 스키점프센터)",
+  "files": [
+    "models/heroes/pyeongchang-alpensia-skijump.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6787,
+    37.661029
+  ],
+  "notes": "Original geometry from scripts/gen-pyeongchang-alpensia-skijump.mjs. The position, axis, round tower base, two inrun strips, landing slope and stadium follow the regional building footprints. Hill data from https://skisprungschanzen.com/EN/Ski+Jumps/KOR-South+Korea/PyeongChang/0391 : inrun lengths 98 m and 89.5 m, take-off tables 6.8 m and 6.4 m at 11 degrees, take-off heights 3.1 m and 2.45 m, a 49.5 m tower and K points at 125 m and 98 m. The landing slope is flatter than the real 34 degrees because the public elevation data (Terrarium z14) under it is older than the hill. The tower shaft, oval lounge, inrun girders, judges towers, seating, lighting masts and colours are estimates (est, approxFacade, approxDims). No event emblem or sponsor mark is shown. No image, logo, texture or external model is embedded."
+}

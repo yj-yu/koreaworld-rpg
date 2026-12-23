@@ -1,13 +1,19 @@
 // 거리의 시민을 생활 시뮬레이션 속 사람으로 (번들 밖 모듈, src/npc/index.js가 불러온다).
 // 전국 표본의 일과는 워커가 계산한다. 주변 사람만 상세 객체로 만든다.
 // 서버 모드, 동기 시험, 자료 로드 실패와 기존 연구 상황판에는 이전 인구 모형을 유지한다.
-import { createPopulation, decodeCapacity, copySchedule, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm } from './citizen-sim.js';
+import { createPopulation, decodeCapacity, copySchedule, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm, setWeekendDow, setLeave, LEAVE_DAY, ROLE_MIX, setShopOff, SHOP_OFF, setKidAcad, KID_ACAD } from './citizen-sim.js';
 import { censusTie } from './citizen-ties.js';
 import { planOutings } from './daily-life.js';
 import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
 // 시민 일과에 학교 방학 달력 (day = 올해 day-of-year, 아래 prep): 방학인 날 학생과 아이는 등교하지 않는다
 setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day), uni));
+// 가게 쉬는 날에 쓰는 요일 (citizen-sim.js shopOff). 요일을 고정한 점검(__game.weekday)에서는 그 요일을 쓴다
+setWeekendDow(day => { const p = globalThis.__game?.weekday; return Number.isInteger(p) ? p : new Date(dayOfYearMs(day)).getUTCDay(); });
+// 평일 연차 휴가: 직장인의 5.1%가 그날 쉰다 (citizen-sim.js LEAVE_DAY, 근로자 휴가조사에서 계산한 추정)
+setLeave(LEAVE_DAY);
+setShopOff(SHOP_OFF);
+setKidAcad(KID_ACAD);
 // [NSIM] 전국 서버 피드(docs/research/NATION-SIM-GPU.md 8절 1, 2단계). ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 켠다.
 // 켜져 있고 피드(window.__game.nationsim)가 사람을 주면 6만 명 모형을 만들지 않고 서버 이동 구간을 군중 자리에 세운다(시각은 세계 시계).
 // 피드가 비면 기존 모형으로 돌아간다. 꺼져 있으면 아래 [NSIM] 줄은 하나도 실행되지 않는다.
@@ -19,8 +25,38 @@ const SUR = [['김', 21.5], ['이', 14.7], ['박', 8.4], ['최', 4.7], ['정', 4
 const G1 = { m: '민서지현도준영성동재우승태진상정건시예하주', f: '지서민수은하유예채소다혜나윤가현미영아수' };
 const G2 = { m: '준호민우현진훈석수빈혁성원재완규영환기철', f: '연윤아은진희영서빈린원경정숙미지현주나수' };
 const JOB = ['회사원', '학생', '어린이', '은퇴', '가사', '자영업', '야간 근무'];
-const AGE = [[24, 62], [13, 24], [6, 12], [65, 88], [30, 72], [32, 68], [25, 58]];
-const HH = [[1, 40.5], [2, 26.5], [3, 18.5], [4, 11.8], [5, 2.7]]; // 2025 센서스 서울 가구원수 비율(%)
+// 역할별 나이 범위와 5세 단위 가중치(마지막은 80세 이상). 전체 나이 구성이 서울 주민등록(행정안전부, 2026년 11월)과 같도록
+// research/seoulsim/fit-ages.mjs 가 맞춘 추정. 일하는 역할은 69 ~ 74세까지 이어진다 (2026년 5월 고령층 조사: 65 ~ 79세 고용률 47.8%). 148회차.
+export const AGE = [[20, 69], [13, 24], [5, 12], [62, 87], [30, 79], [30, 74], [25, 64]];
+const AGE_W = [.00584, .00584, .00632, .0731, .0925, 1.3, 1.06, 1.17, 1, 1.04, 1.13, 1.07, .806, .528, .803, .737, .631];
+const ageW = a => AGE_W[Math.min(16, a / 5 | 0)];
+// 나이 표: 뽑은 수를 AGE_N 으로 나눈 나머지의 자리에 있는 나이
+const AGE_N = 1009, AGE_T = AGE.map(([a0, a1]) => {
+  let sum = 0, c = 0, a = a0; for (let x = a0; x <= a1; x++) sum += ageW(x);
+  return Uint8Array.from({ length: AGE_N }, (_, i) => { while (a < a1 && c + ageW(a) / sum <= (i + .5) / AGE_N) c += ageW(a++) / sum; return a; });
+});
+// 나이대별 여성 비율: 서울 주민등록(행정안전부, 2026년 11월, 10세 단위, 마지막은 80세 이상). 가사 역할의 여성 비율은
+// 경제활동인구조사 2026년 1분기 가사, 육아 비경제활동인구(남 27.4만, 여 653.6만)에서 얻은 .96. 136회차.
+export const FEMALE_AGE = [.487, .49, .535, .501, .506, .509, .524, .551, .607], HOME_FEMALE = .96;
+// 가사 역할이 여성 쪽으로 쏠린 만큼 같은 나이의 다른 역할에서 덜어, 나이대 전체 비율이 통계를 따르게 한다 (추정)
+const HOME_SHARE = Array.from({ length: 100 }, (_, a) => {
+  const d = AGE_T.map((t, ro) => ROLE_MIX[ro] * t.reduce((n, x) => n + (x === a), 0) / AGE_N), all = d.reduce((x, y) => x + y, 0);
+  return all ? d[ROLE.HOMEMAKER] / all : 0;
+});
+export const femaleShare = (ro, age) => {
+  const f = FEMALE_AGE[Math.min(8, Math.max(0, age / 10 | 0))], h = HOME_SHARE[Math.min(99, Math.max(0, age | 0))];
+  return ro === ROLE.HOMEMAKER ? HOME_FEMALE : Math.min(1, Math.max(0, (f - h * HOME_FEMALE) / (1 - h)));
+};
+// 가구원수별로 '사는 사람'의 비율(%). 2025 센서스 서울 가구원수별 가구 수(KOSIS DT_1JC1502)에 가구원수를 곱해 사람 기준으로 바꾸고
+// (1인 19.3, 2인 25.2, 3인 26.3, 4인 22.4, 5인 이상 6.8), 3, 4인 가구에 반씩 넣는 20세 미만(13.8%)을 뺀 성인 몫. 137회차.
+// 가구 기준 비율(1인 40.5%)을 사람에게 그대로 쓰면 혼자 사는 사람이 두 배로 나온다. 20세 미만 배분은 추정.
+export const HH = [[1, 22.4], [2, 29.2], [3, 22.5], [4, 18.0], [5, 7.9]];
+// 나이대별 혼자 사는 성인의 비율(20대부터 70세 이상까지 10세 단위). '2025 통계로 보는 1인 가구'의 1인 가구 연령 구성(전국, 2024:
+// 29세 이하 17.8, 30대 17.4, 40대 12.3, 50대 15.1, 60대 17.6, 70세 이상 19.8%)을 서울 주민등록 연령 구성으로 나누고 성인 평균이 HH 의 22.4% 가
+// 되게 맞춘 값. 전국 구성을 서울에 쓴 추정이다. 141회차.
+export const ALONE_AGE = [.267, .214, .166, .188, .244, .274];
+export const aloneShare = age => ALONE_AGE[Math.min(5, Math.max(0, (age / 10 | 0) - 2))];
+const HH_REST = HH.slice(1);
 const FT = ['1인 가구', '부부 가구', '3인 가구', '4인 가구', '5인 이상 가구'];
 // 일과 활동 → 게임 활동 키(templates.json ib, ui.ak)
 export const today = t => {
@@ -401,11 +437,11 @@ export function create(capBuf, o = {}) {
   // id와 역할에서 이름, 나이, 성별, 가구 크기, 말투를 빌릴 페르소나 v (결정적)
   // band >= 0: 서버 나이대(0 = 0-9세, 1 = 10-14세, ..., 13 = 70세 이상) 안에서 고른다 [NSIM]
   function ident(id, ro, pool, band = -1, card) {
-    const r = mix(id, 2026), [a0, a1] = band < 0 ? AGE[ro] : band ? [band * 5 + 5, band < 13 ? band * 5 + 9 : 88] : [0, 9];
-    const age = Number.isInteger(card?.age) && card.age >= 0 ? card.age : a0 + (r % (a1 - a0 + 1));
-    const sx = card?.sex === '여자' ? 1 : card?.sex === '남자' ? 0 : (r >>> 9) & 1, sex = sx ? '여자' : '남자';
+    const r = mix(id, 2026), [a0, a1] = band > 0 ? [band * 5 + 5, band < 13 ? band * 5 + 9 : 88] : [0, 9];
+    const age = Number.isInteger(card?.age) && card.age >= 0 ? card.age : band < 0 ? AGE_T[ro][r % AGE_N] : a0 + (r % (a1 - a0 + 1));
+    const sx = card?.sex === '여자' ? 1 : card?.sex === '남자' ? 0 : band < 0 ? +(((((r >>> 9) & 1) ^ 1) * 512 + ((r >>> 10) & 511)) / 1024 < femaleShare(ro, age)) : (r >>> 9) & 1, sex = sx ? '여자' : '남자';
     const g1 = G1[sx ? 'f' : 'm'], g2 = G2[sx ? 'f' : 'm'], name = wpick(SUR, ((r >>> 11) % 1e4) / 1e4) + g1[(r >>> 3) % g1.length] + g2[(r >>> 17) % g2.length];
-    const hsz = age < 20 ? 3 + ((r >>> 5) & 1) : wpick(HH, ((r >>> 13) % 1e3) / 1e3);
+    const hu = ((r >>> 13) % 1e3) / 1e3, pa = aloneShare(age), hsz = age < 20 ? 3 + ((r >>> 5) & 1) : hu < pa ? 1 : wpick(HH_REST, (hu - pa) / (1 - pa));
     const same = (pool || []).filter(p => p.sex === sex), v = (same.length ? same : pool || [])[(r >>> 4) % Math.max(1, (same.length ? same : pool || []).length)] || {};
     return { r, age, sx, sex, name, hsz, v };
   }

@@ -21,14 +21,19 @@ crickets      195617  Animals - Crickets (Loop)                                 
 shore         364694  Water Waves                                               alegemaate    CC0
 stream        394304  Bubble, murmur of small stream in Sweden, Spring (01)     dankri2       CC0
 horn          145577  0029 Horn (Seoul)                                         bmoreno       CC BY 3.0
+market        72006   Market 02 090430                                          LG            CC BY 3.0
+children      190894  children1                                                 yacou         CC0
+metro_gate    145528  0023 Metro_ticket (Seoul)                                 bmoreno       CC BY 3.0
+waterfall     395105  torrential1                                               AGC66         CC0
+dog           155294  0248 Dog_barking (Seoul)                                  bmoreno       CC BY 3.0
 
 Changes: mixed to mono, cut to a few seconds, high or low passed, levelled,
-crossfaded into loops and encoded as MP3. "crowd" lays three places of its
-recording over each other so that no words can be made out.
+crossfaded into loops and encoded as MP3. "crowd" and "market" lay three
+places of their recording over each other so that no words can be made out.
 Script: scripts/sfx/build_street_sounds.py
 
 signals.bin: positions of Seoul's acoustic pedestrian signals, from
 "Seoul acoustic signal status" (Seoul Metropolitan Government, Seoul Open Data
 Plaza OA-15543, file of 2026-05-28), rounded to 4 m. Script: scripts/sfx/bake_signals.mjs
 
-The code one folder up (street.js, street-core.js) is AGPL-3.0-or-later.
+The code one folder up (street.js, street-core.js, street-places.js) is AGPL-3.0-or-later.

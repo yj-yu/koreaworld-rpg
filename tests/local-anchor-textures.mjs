@@ -64,7 +64,8 @@ const FINE = /(?:trN|trF|trH2|trWv|gdN|fwidth|dFdx|dFdy)\(\s*v(?:R01|Tr|Sh|Gd)W/
 for (const sec of ['wall', 'road', 'plaza', 'shop', 'terrain', 'ground']) assert.doesNotMatch(secText(sec), FINE, `${sec}: no fine lookup on absolute world position`);
 const terrain = SH.terrain.join('\n'), road = secText('road'), wall = secText('wall'), shop = secText('shop');
 const absXZ = (t, v) => [...t.matchAll(new RegExp(`[^;]{0,24}${v}\\.xz[^;]{0,16}`, 'g'))].map(m => m[0]);
-const coarseOk = s => /floor\(v\w+W\.xz(\*\.0[0-9]+|\*\.24|\/\d{3}\.)\)|rdSZ\(|-a\.xy|-uPlazaOrigin/.test(s);
+// The Inwangsan zone of woodLow fades over 300 m, so float steps far from Seoul cannot show.
+const coarseOk = s => /floor\(v\w+W\.xz(\*\.0[0-9]+|\*\.24|\/\d{3}\.)\)|rdSZ\(|-a\.xy|-uPlazaOrigin|length\(vTrW\.xz\+vec2\(1800\./.test(s);
 for (const [t, v] of [[terrain, 'vTrW'], [road, 'vR01W'], [wall, 'vR01W'], [shop, 'vShW']]) for (const s of absXZ(t, v)) assert.ok(coarseOk(s), `${v} absolute x/z only in coarse or zone lookups: ${s}`);
 assert.ok(!/vGdW=\(modelMatrix\*vec4/.test(SH.misc.gl[3]) && /uR01O/.test(SH.misc.gl[3]), 'ground vertex writes the local position');
 assert.match(SH.ground[0], /float gdH\(vec2 p\)\{p=fract\(mod\(p,1024\.\)/, 'ground hash is 1024 periodic like trH');

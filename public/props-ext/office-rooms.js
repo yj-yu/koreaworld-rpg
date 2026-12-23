@@ -225,7 +225,16 @@ export function createOfficeRooms(T,scene,towers) {
     lens.copy(camera.projectionMatrix);
     vp.multiplyMatrices(lens,lastView);
     collect();
-    if(!chosen.length) return;
+    // Rooms enter the nearby list before they are facing the camera. Compile the
+    // shared instanced material with its actual target while it is still off screen.
+    if(!chosen.length){
+      if(!target && nearby.length && r.compile){
+        build();
+        try { r.setRenderTarget(target); r.compile(variants[0],camera,pass); }
+        finally { r.setRenderTarget(previous); }
+      }
+      return;
+    }
     if(!target) build();
     for(const m of variants) m.count=0;
     for(let i=0;i<Math.min(chosen.length,LIMIT);i++){

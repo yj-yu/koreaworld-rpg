@@ -336,6 +336,10 @@ const TIGHT_FN = `
 	}
 `;
 const tightAttributes = code => [
+  // Large immutable landmark shadows can arrive in slices. Adopt the finished buffer
+  // inside createBuffer so type detection, rest tracking and disposal stay unchanged.
+  ['const buffer = gl.createBuffer();', 'const staged = attribute.takeStagedBuffer?.( gl ); const buffer = staged || gl.createBuffer();'],
+  ['gl.bufferData( bufferType, array, usage );', 'if ( ! staged ) gl.bufferData( bufferType, array, usage );'],
   ['\n\tfunction get( attribute ) {', TIGHT_FN + '\n\tfunction get( attribute ) {'],
   ['function update( attribute, bufferType ) {', 'function update( attribute, bufferType, name ) {'],
   ['buffers.set( attribute, createBuffer( attribute, bufferType ) );', 'buffers.set( attribute, createTight( attribute, bufferType, name ) || createBuffer( attribute, bufferType ) );'],

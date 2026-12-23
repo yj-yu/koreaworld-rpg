@@ -50,7 +50,7 @@ assert.ok(a > 5 && b > a * (M.SEOUL_METRO_K - 0.6), a + ' ' + b);
 // 서울 평일 0시 54분에도 막차(0시 30분)에서 내린 사람이 올라옴, 지방 어림은 닫힘
 assert.equal(run(0, 0.9, undefined, 4000), 0); assert.ok(run(M.SEOUL_METRO_K, 0.9, M.SEOUL_METRO_LATE, 4000) > 0);
 const npc = fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8'), sub = fs.readFileSync(new URL('../public/app-ext/subway.js', import.meta.url), 'utf8');
-assert.match(npc, /metS = m\.createMetroFlow\(\{ k: m\.SEOUL_METRO_K, late: m\.SEOUL_METRO_LATE, pulse: 1 \}\)/); assert.match(npc, /mxSN = \(scene\.userData\.mxSeoul\?\.\(\) \|\| \[\]\)\.filter/); assert.match(npc, /metS\.frame\(dt, simT, !lastRc \? mxSN : \[\]/);
+assert.match(npc, /metS = m\.createMetroFlow\(\{ k: m\.SEOUL_METRO_K, late: m\.SEOUL_METRO_LATE, pulse: 1, real: 1 \}\)/); assert.match(npc, /mxSN = \(scene\.userData\.mxSeoul\?\.\(\) \|\| \[\]\)\.filter/); assert.match(npc, /metS\.frame\(dt, simT, !lastRc \? mxSN : \[\]/);
 assert.match(sub, /scene\.userData\.mxSeoul = \(\) => \{/);
 console.log('seoul-metro-flow ok', a, b);
 
@@ -88,3 +88,21 @@ console.log('seoul-metro-flow ok', a, b);
   console.log(`[metro] pulse mean ${(s / N).toFixed(3)}, ${lo.toFixed(2)} to ${hi.toFixed(2)}, headway ${H / 60} min`);
   assert.ok(Math.abs(s / N - 1) < .02 && hi > 3 && lo <= M.PULSE.steady + 1e-9, 'train waves keep the mean');
   assert.equal(M.seoulHeadway(8, false), 3); assert.equal(M.seoulHeadway(8, true), 7); }
+
+// Each station by its own hours (seoul-metro-hours.json, OA-12252): the day's people stay the model's, their hours and direction
+// follow the station. Gangnam (offices) and Sillim (homes) swap at 08:00 and 18:00; weekends drop the direction.
+{ const T = JSON.parse(fs.readFileSync(new URL('../public/data/seoul-metro-hours.json', import.meta.url), 'utf8'));
+  assert.ok(Object.keys(T.st).length > 250 && /OA-12252/.test(T.src), 'station table');
+  M.setMetroHours(T.st);
+  const f = (n, h, w, we = false) => M.stationHourF(n, h, we, w);
+  const g8 = f('강남', 8.5, 0) / f('강남', 8.5, 1), s8 = f('신림', 8.5, 0) / f('신림', 8.5, 1), g18 = f('강남', 18.5, 0) / f('강남', 18.5, 1), s18 = f('신림', 18.5, 0) / f('신림', 18.5, 1);
+  console.log(`[metro] up/down at 08:30 Gangnam ${g8.toFixed(2)} Sillim ${s8.toFixed(2)}, 18:30 Gangnam ${g18.toFixed(2)} Sillim ${s18.toFixed(2)}`);
+  assert.ok(g8 > 3 && s8 < .3 && g18 < 1 && s18 > 2, 'office station fills in the morning, home station in the evening');
+  assert.equal(f('없는역', 8.5, 0), 1, 'a station missing from the table keeps the generic rate');
+  assert.ok(Math.abs(f('강남', 12.5, 0, true) - f('강남', 12.5, 1, true)) < 1e-9, 'weekend: no direction');
+  for (const we of [false, true]) for (const n of ['강남', '신림', '서울역', '홍대입구']) { // the day's total stays the model's (both ways, open hours)
+    let a = 0, b = 0;
+    for (let k = 0; k < 24; k++) { const h = k + .5, u = M.metroUpRate(h, we) * M.metroOpen(h, 'up', M.SEOUL_METRO_LATE.up), d = M.metroRate(h, we) * M.metroOpen(h, 'down', M.SEOUL_METRO_LATE.down); a += u + d; b += u * f(n, h, 0, we) + d * f(n, h, 1, we); }
+    assert.ok(b / a > .8 && b / a < 1.05, `${n} ${we ? 'weekend' : 'weekday'} day total ${(b / a).toFixed(2)} of the model's`);
+  }
+  M.setMetroHours(null); }

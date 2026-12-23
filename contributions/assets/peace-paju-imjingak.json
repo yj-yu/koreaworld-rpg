@@ -1,0 +1,14 @@
+{
+  "id": "peace-paju-imjingak",
+  "kind": "landmark",
+  "name": "Imjingak viewing building, Paju (임진각)",
+  "files": ["models/heroes/peace-paju-imjingak.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.740145, 37.889596],
+  "notes": "Original Blender model of the main Imjingak building. Frommer's describes a three-storey building (https://www.frommers.com/destinations/panmunjeom-and-the-dmz/attractions/imjingak). Position, ground plan and turn from the mapped outline (OpenStreetMap contributors via Overture Maps, ODbL). The building was not compared with photographs. Storey heights, windows, balcony slabs, open stair, roof deck with shade, canopies and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_peace_paju_imjingak.py with vertex-coloured finishes, no copied imagery or logos."
+}

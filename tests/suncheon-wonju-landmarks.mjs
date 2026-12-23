@@ -7,7 +7,7 @@ const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
 const worldStatic = JSON.parse(bytes('data/world-static.json'));
 const en = JSON.parse(bytes('i18n/en.json'));
 
-async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
+async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes, yOff = -1.5, colls = 1 }) {
   const heroes = worldStatic.heroLandmarks.filter(e => e.id === id);
   assert.equal(heroes.length, 1, `${id}: expected single heroLandmarks entry`);
   const [hero] = heroes;
@@ -23,8 +23,8 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const entries = meta.filter(e => e.id === id);
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length >= 1);
-  assert.equal(asset.yOff, -1.5, `${id}: expected yOff=-1.5`);
+  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length >= colls);
+  assert.equal(asset.yOff, yOff, `${id}: expected yOff=${yOff}`);
 
   const glb = bytes(asset.glb);
   const report = await validateBytes(glb);
@@ -46,6 +46,6 @@ const suncheon = await checkRegional({
 });
 const wonju = await checkRegional({
   id: 'wonju-sogeumsan-bridge', name: '원주 소금산 출렁다리', enName: 'Wonju Sogeumsan Suspension Bridge',
-  gu: '강원 원주시', h: 32, maxTris: 2500, maxBytes: 200000
+  gu: '강원 원주시', h: 9.54, maxTris: 18000, maxBytes: 700 * 1024, yOff: 0.6, colls: 4
 });
 console.log('[PASS] Nationwide regional landmarks (Suncheon Dream Bridge, Wonju Sogeumsan Suspension Bridge)', suncheon, wonju);

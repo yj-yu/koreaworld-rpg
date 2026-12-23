@@ -130,12 +130,12 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
   const world = createWorldSounds({ loop, quiet, ramp, setRate, shot, ready: n => { if (ensure()) sample(n); }, engine: synthEngine, hiss: synthRain, bell: synthBell, thud: (o, t) => synthCrash(o, t, false) }, G);
 
   let voice, warned=false;
-  function announce(message) {
+  function announce(message, volume = .52) {
     const synth=globalThis.speechSynthesis;
     if (!on || !synth || synth.speaking || doc?.hidden || !globalThis.SpeechSynthesisUtterance) return;
     const utterance=new SpeechSynthesisUtterance(message);
     utterance.lang='ko-KR';
-    utterance.volume=.52;
+    utterance.volume=volume;
     utterance.rate=1.08;
     voice=utterance;
     utterance.onend=utterance.onerror=()=>{ if (voice===utterance) voice=null; };
@@ -319,7 +319,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       }
     }
     // 지나가는 차, 번화가, 횡단보도, 물가, 새
-    if (ctx.state === 'running') (street ||= createStreet({ ctx, out: master, sample, edges, load, touch: !!doc?.body?.classList?.contains?.('mb-touch') })).update(g, now, { indoor: indoor || !!st.hallEye, driving, riding, flying: flying || mode === 'fly' });
+    if (ctx.state === 'running') (street ||= createStreet({ ctx, out: master, sample, edges, load, touch: !!doc?.body?.classList?.contains?.('mb-touch'), say: m => announce(m, .4) })).update(g, now, { indoor: indoor || !!st.hallEye, driving, riding, flying: flying || mode === 'fly' });
 
     for (const k of ['siren_ambulance', 'siren_fire', 'siren_police']) {
       if (siren?.name === k) ramp(loop(k, synthAvas).g.gain, distGain(siren.d, 25, 500) * .45 * (indoor ? .3 : driving ? .7 : 1), .3); else quiet(k);

@@ -72,6 +72,20 @@ assert.equal(commuteMode('없는 곳', .5), 'transit');
     const go = c.planW.find(r => r[2] === 'commute_transit'); if (go[1] - go[0] > .26) longer++;
     assert.ok(go[1] - go[0] >= Math.min(walkHours(km), .25) - .02 || c.planW[c.planW.indexOf(go) - 1][6] === 'sleep' || c.planW[c.planW.indexOf(go) - 1][1] - c.planW[c.planW.indexOf(go) - 1][0] < .52, c.uuid + ' walk too fast'); }
   assert.ok(longer >= 5, 'walkers beyond 1 km leave earlier: ' + longer); }
+// 차로 다니는 사람의 저녁 퇴근길: 달리는 시간이 아침과 저녁 통행속도의 비만큼 길다. 아침 출근길과 낮 퇴근길은 그대로
+{ const { carEvening, CAR_AM_KMH, CAR_PM_KMH, CAR_FIXED } = await import('../public/npc/commute-time.js');
+  const D = [[0, 7, 'home_rest', 'home', 1, 1, 'sleep'], [7, 8.5, 'commute_transit', 'home', 1.3, 1, 'commute'], [8.5, 18, 'work_focus', 'work', 1, 1, 'work'], [18, 19.5, 'commute_transit', 'work', 1.3, 1, 'commute'], [19.5, 24, 'home_rest', 'home', 1, 1, 'home_rest']];
+  const e = carEvening(D), want = CAR_FIXED + (1.5 - CAR_FIXED) * CAR_AM_KMH / CAR_PM_KMH;
+  assert.notEqual(e, D); assert.equal(D[3][1], 19.5, 'source rows untouched'); assert.deepEqual(e[1], D[1], 'morning leg unchanged');
+  assert.ok(Math.abs(e[3][1] - e[3][0] - want) < .02 && e[4][0] === e[3][1], 'evening leg ' + (e[3][1] - e[3][0]));
+  const noon = D.map(r => r.slice()); noon[2][1] = 13; noon[3] = [13, 14.5, 'commute_transit', 'work', 1.3, 1, 'commute']; noon[4][0] = 14.5;
+  assert.equal(carEvening(noon), noon, 'off peak leg unchanged');
+  const R = JSON.parse(fs.readFileSync('public/data/npc/routines.json', 'utf8')), C = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json', 'utf8'));
+  const { attachRoutine } = await import('../public/npc/work-day.js'); let cars = 0, slow = 0;
+  for (const raw of (C.citizens || C)) { if (!R.plans[raw.uuid]?.some(r => r[2] === 'work_focus')) continue; const c = attachRoutine(structuredClone(raw), R); if (c.commute !== 'car') continue; cars++;
+    const p = c.planW; assert.equal(p[0][0], 0); assert.equal(p.at(-1)[1], 24); for (let i = 1; i < p.length; i++) { assert.ok(p[i][1] > p[i][0]); assert.ok(Math.abs(p[i][0] - p[i - 1][1]) < 1e-9); }
+    const legs = p.filter(r => r[2] === 'commute_transit'); if (legs.length === 2 && legs[1][1] - legs[1][0] > legs[0][1] - legs[0][0] + .01) slow++; }
+  assert.ok(cars >= 8 && slow >= 4, `car commuters ${cars}, slower evening ${slow}`); }
 assert.equal(modeCommute(P, 'transit'), P);
 const wk = modeCommute(P, 'walk'), cr = modeCommute(P, 'car');
 assert.deepEqual(com(wk).map(r => r[3]), ['work', 'home'], '걷는 사람은 곧장');

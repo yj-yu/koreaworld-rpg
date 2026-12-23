@@ -15,7 +15,7 @@
 // explicit consented transcript is passed via options.transcripts[id].
 
 import { hashStr } from '../../../public/npc/psyche.js';
-import { SOCIAL_TOPICS, TOPIC_IDS, CONTACT_LAYERS, computeMindPsyche } from './social-loop.mjs';
+import { SOCIAL_TOPICS, TOPIC_IDS, CONTACT_LAYERS, computeMindPsyche, initMindOpinions } from './social-loop.mjs';
 import { normalizedAccuracy as surveyNormalizedAccuracy, testRetest, tvd } from './survey.mjs';
 
 const AI_PUNCT_RE = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']', 'g');
@@ -916,8 +916,10 @@ export function defaultCalibrationState() {
     lonelyBias: 0,
     lifeSatBias: 0,
     varianceFloor: 0.30,
+    opinionTopicFloor: 0.18,
     contactScale: 1.0,
     contactLayerScales: defaultContactLayerScales(),
+    lastAntiCollapse: null,
     cycles: 0,
     lastUtcMs: null,
     history: [],
@@ -930,6 +932,7 @@ const CALIBRATION_BOUNDS = Object.freeze({
   lonelyBias: [-0.20, 0.20],
   lifeSatBias: [-1.0, 1.0],
   varianceFloor: [0.25, 0.50],
+  opinionTopicFloor: [0.12, 0.35],
   contactScale: [0.5, 1.5],
   contactLayerScale: [0.6, 1.5],
 });
@@ -985,9 +988,14 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
     stressBias: safeNum(prevRaw.stressBias, baseDef.stressBias),
     lonelyBias: safeNum(prevRaw.lonelyBias, baseDef.lonelyBias),
     lifeSatBias: safeNum(prevRaw.lifeSatBias, baseDef.lifeSatBias),
-    varianceFloor: safeNum(prevRaw.varianceFloor, baseDef.varianceFloor),
+    varianceFloor: round(cl(safeNum(prevRaw.varianceFloor, baseDef.varianceFloor), ...CALIBRATION_BOUNDS.varianceFloor), 4),
+    opinionTopicFloor: round(
+      cl(safeNum(prevRaw.opinionTopicFloor, baseDef.opinionTopicFloor), ...CALIBRATION_BOUNDS.opinionTopicFloor),
+      4,
+    ),
     contactScale: round(cl(safeNum(prevRaw.contactScale, baseDef.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4),
     contactLayerScales: prevLayerScales,
+    lastAntiCollapse: prevRaw.lastAntiCollapse ?? null,
     cycles: Math.max(0, Math.floor(safeNum(prevRaw.cycles, 0))),
     lastUtcMs: prevRaw.lastUtcMs ?? null,
     history: Array.isArray(prevRaw.history) ? prevRaw.history.slice(-19) : [],
@@ -997,6 +1005,8 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
   const baseGain = cl(rawGain, 0.05, 1.0);
   const shockDampened = Boolean(p.shockDampened);
   const effectiveGain = round(shockDampened ? baseGain * 0.4 : baseGain, 4);
+  const applyVarianceFloor = p.applyVarianceFloor !== false;
+  const calibrateContacts = p.calibrateContacts !== false;
 
   const rawMood = resolveRawDelta(prev.moodBias, p, 'moodBias', 'moodDelta', ['meanMood', 'targetMood'], ['meanMood', 'observedMood']);
   const rawStress = resolveRawDelta(prev.stressBias, p, 'stressBias', 'stressDelta', ['stressRate', 'targetStressRate'], ['stressRate', 'observedStressRate']);
@@ -1010,74 +1020,92 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
   const nextLifeSat = round(cl(prev.lifeSatBias + stepOf(rawLifeSat), ...CALIBRATION_BOUNDS.lifeSatBias), 4);
 
   let nextFloor = prev.varianceFloor;
-  const vfNum = safeNum(Object.hasOwn(p, 'varianceFloor') ? p.varianceFloor : undefined, NaN);
-  const vfDeltaNum = safeNum(Object.hasOwn(p, 'varianceFloorDelta') ? p.varianceFloorDelta : undefined, NaN);
-  if (Number.isFinite(vfNum)) {
-    nextFloor = round(cl(vfNum, ...CALIBRATION_BOUNDS.varianceFloor), 4);
-  } else if (Number.isFinite(vfDeltaNum)) {
-    nextFloor = round(cl(prev.varianceFloor + effectiveGain * vfDeltaNum, ...CALIBRATION_BOUNDS.varianceFloor), 4);
+  let nextTopicFloor = prev.opinionTopicFloor;
+  if (applyVarianceFloor) {
+    const vfNum = safeNum(Object.hasOwn(p, 'varianceFloor') ? p.varianceFloor : undefined, NaN);
+    const vfDeltaNum = safeNum(Object.hasOwn(p, 'varianceFloorDelta') ? p.varianceFloorDelta : undefined, NaN);
+    if (Number.isFinite(vfNum)) {
+      nextFloor = round(cl(vfNum, ...CALIBRATION_BOUNDS.varianceFloor), 4);
+    } else if (Number.isFinite(vfDeltaNum)) {
+      nextFloor = round(cl(prev.varianceFloor + effectiveGain * vfDeltaNum, ...CALIBRATION_BOUNDS.varianceFloor), 4);
+    }
+
+    const otfNum = safeNum(Object.hasOwn(p, 'opinionTopicFloor') ? p.opinionTopicFloor : undefined, NaN);
+    const otfDeltaNum = safeNum(Object.hasOwn(p, 'opinionTopicFloorDelta') ? p.opinionTopicFloorDelta : undefined, NaN);
+    if (Number.isFinite(otfNum)) {
+      nextTopicFloor = round(cl(otfNum, ...CALIBRATION_BOUNDS.opinionTopicFloor), 4);
+    } else if (Number.isFinite(otfDeltaNum)) {
+      nextTopicFloor = round(cl(prev.opinionTopicFloor + effectiveGain * otfDeltaNum, ...CALIBRATION_BOUNDS.opinionTopicFloor), 4);
+    }
   }
 
   // Contact scale calibration: supports contactScaleDelta, target/observed dailyContactsMean, or contactScale target.
   const targetsObj = p.targets && typeof p.targets === 'object' && !Array.isArray(p.targets) ? p.targets : {};
   const observedObj = p.observed && typeof p.observed === 'object' && !Array.isArray(p.observed) ? p.observed : {};
   let nextContactScale = prev.contactScale;
-  const csDelta = safeNum(Object.hasOwn(p, 'contactScaleDelta') ? p.contactScaleDelta : undefined, NaN);
-  const csDirect = safeNum(Object.hasOwn(p, 'contactScale') ? p.contactScale : undefined, NaN);
-  const targetContacts = safeNum(
-    Object.hasOwn(targetsObj, 'dailyContactsMean')
-      ? targetsObj.dailyContactsMean
-      : (Object.hasOwn(p, 'targetDailyContacts') ? p.targetDailyContacts : undefined),
-    NaN,
-  );
-  const obsContacts = safeNum(
-    Object.hasOwn(observedObj, 'dailyContactsMean')
-      ? observedObj.dailyContactsMean
-      : (Object.hasOwn(p, 'observedDailyContacts') ? p.observedDailyContacts : undefined),
-    NaN,
-  );
-  if (Number.isFinite(csDelta)) {
-    nextContactScale = round(cl(prev.contactScale + effectiveGain * csDelta, ...CALIBRATION_BOUNDS.contactScale), 4);
-  } else if (Number.isFinite(targetContacts) && Number.isFinite(obsContacts) && obsContacts > 0.05) {
-    const desiredScale = cl(prev.contactScale * (targetContacts / obsContacts), ...CALIBRATION_BOUNDS.contactScale);
-    nextContactScale = round(cl(prev.contactScale + effectiveGain * (desiredScale - prev.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4);
-  } else if (Number.isFinite(csDirect)) {
-    nextContactScale = round(cl(prev.contactScale + effectiveGain * (csDirect - prev.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4);
-  }
-
-  // Per-layer contact scale calibration: supports contactLayerScales, contactLayerScaleDeltas, or targets/observed contactsByLayer.
   const nextLayerScales = { ...prev.contactLayerScales };
   const appliedLayerScales = {};
-  const rawLayerPatch = p.contactLayerScales && typeof p.contactLayerScales === 'object' && !Array.isArray(p.contactLayerScales)
-    ? p.contactLayerScales
-    : null;
-  const rawLayerDeltaPatch = p.contactLayerScaleDeltas && typeof p.contactLayerScaleDeltas === 'object' && !Array.isArray(p.contactLayerScaleDeltas)
-    ? p.contactLayerScaleDeltas
-    : null;
-  const targetByLayer = targetsObj.contactsByLayer && typeof targetsObj.contactsByLayer === 'object' && !Array.isArray(targetsObj.contactsByLayer)
-    ? targetsObj.contactsByLayer
-    : null;
-  const obsByLayer = observedObj.contactsByLayer && typeof observedObj.contactsByLayer === 'object' && !Array.isArray(observedObj.contactsByLayer)
-    ? observedObj.contactsByLayer
-    : null;
 
-  for (const l of CONTACT_LAYERS) {
-    const prevL = prev.contactLayerScales[l];
-    let nextL = prevL;
-    const dL = rawLayerDeltaPatch && Object.hasOwn(rawLayerDeltaPatch, l) ? safeNum(rawLayerDeltaPatch[l], NaN) : NaN;
-    const dirL = rawLayerPatch && Object.hasOwn(rawLayerPatch, l) ? safeNum(rawLayerPatch[l], NaN) : NaN;
-    const tL = targetByLayer && Object.hasOwn(targetByLayer, l) ? safeNum(targetByLayer[l], NaN) : NaN;
-    const oL = obsByLayer && Object.hasOwn(obsByLayer, l) ? safeNum(obsByLayer[l], NaN) : NaN;
-    if (Number.isFinite(dL)) {
-      nextL = round(cl(prevL + effectiveGain * dL, ...CALIBRATION_BOUNDS.contactLayerScale), 4);
-    } else if (Number.isFinite(tL) && Number.isFinite(oL) && oL > 0.01) {
-      const desiredL = cl(prevL * (tL / oL), ...CALIBRATION_BOUNDS.contactLayerScale);
-      nextL = round(cl(prevL + effectiveGain * (desiredL - prevL), ...CALIBRATION_BOUNDS.contactLayerScale), 4);
-    } else if (Number.isFinite(dirL)) {
-      nextL = round(cl(prevL + effectiveGain * (dirL - prevL), ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+  if (calibrateContacts) {
+    const csDelta = safeNum(Object.hasOwn(p, 'contactScaleDelta') ? p.contactScaleDelta : undefined, NaN);
+    const csDirect = safeNum(Object.hasOwn(p, 'contactScale') ? p.contactScale : undefined, NaN);
+    const targetContacts = safeNum(
+      Object.hasOwn(targetsObj, 'dailyContactsMean')
+        ? targetsObj.dailyContactsMean
+        : (Object.hasOwn(p, 'targetDailyContacts') ? p.targetDailyContacts : undefined),
+      NaN,
+    );
+    const obsContacts = safeNum(
+      Object.hasOwn(observedObj, 'dailyContactsMean')
+        ? observedObj.dailyContactsMean
+        : (Object.hasOwn(p, 'observedDailyContacts') ? p.observedDailyContacts : undefined),
+      NaN,
+    );
+    if (Number.isFinite(csDelta)) {
+      nextContactScale = round(cl(prev.contactScale + effectiveGain * csDelta, ...CALIBRATION_BOUNDS.contactScale), 4);
+    } else if (Number.isFinite(targetContacts) && Number.isFinite(obsContacts) && obsContacts > 0.05) {
+      const desiredScale = cl(prev.contactScale * (targetContacts / obsContacts), ...CALIBRATION_BOUNDS.contactScale);
+      nextContactScale = round(cl(prev.contactScale + effectiveGain * (desiredScale - prev.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4);
+    } else if (Number.isFinite(csDirect)) {
+      nextContactScale = round(cl(prev.contactScale + effectiveGain * (csDirect - prev.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4);
     }
-    nextLayerScales[l] = nextL;
-    appliedLayerScales[l] = round(nextL - prevL, 4);
+
+    // Per-layer contact scale calibration: supports contactLayerScales, contactLayerScaleDeltas, or targets/observed contactsByLayer.
+    const rawLayerPatch = p.contactLayerScales && typeof p.contactLayerScales === 'object' && !Array.isArray(p.contactLayerScales)
+      ? p.contactLayerScales
+      : null;
+    const rawLayerDeltaPatch = p.contactLayerScaleDeltas && typeof p.contactLayerScaleDeltas === 'object' && !Array.isArray(p.contactLayerScaleDeltas)
+      ? p.contactLayerScaleDeltas
+      : null;
+    const targetByLayer = targetsObj.contactsByLayer && typeof targetsObj.contactsByLayer === 'object' && !Array.isArray(targetsObj.contactsByLayer)
+      ? targetsObj.contactsByLayer
+      : null;
+    const obsByLayer = observedObj.contactsByLayer && typeof observedObj.contactsByLayer === 'object' && !Array.isArray(observedObj.contactsByLayer)
+      ? observedObj.contactsByLayer
+      : null;
+
+    for (const l of CONTACT_LAYERS) {
+      const prevL = prev.contactLayerScales[l];
+      let nextL = prevL;
+      const dL = rawLayerDeltaPatch && Object.hasOwn(rawLayerDeltaPatch, l) ? safeNum(rawLayerDeltaPatch[l], NaN) : NaN;
+      const dirL = rawLayerPatch && Object.hasOwn(rawLayerPatch, l) ? safeNum(rawLayerPatch[l], NaN) : NaN;
+      const tL = targetByLayer && Object.hasOwn(targetByLayer, l) ? safeNum(targetByLayer[l], NaN) : NaN;
+      const oL = obsByLayer && Object.hasOwn(obsByLayer, l) ? safeNum(obsByLayer[l], NaN) : NaN;
+      if (Number.isFinite(dL)) {
+        nextL = round(cl(prevL + effectiveGain * dL, ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+      } else if (Number.isFinite(tL) && Number.isFinite(oL) && oL > 0.01) {
+        const desiredL = cl(prevL * (tL / oL), ...CALIBRATION_BOUNDS.contactLayerScale);
+        nextL = round(cl(prevL + effectiveGain * (desiredL - prevL), ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+      } else if (Number.isFinite(dirL)) {
+        nextL = round(cl(prevL + effectiveGain * (dirL - prevL), ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+      }
+      nextLayerScales[l] = nextL;
+      appliedLayerScales[l] = round(nextL - prevL, 4);
+    }
+  } else {
+    for (const l of CONTACT_LAYERS) {
+      appliedLayerScales[l] = 0;
+    }
   }
 
   const applied = {
@@ -1086,6 +1114,7 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
     lonelyBias: round(nextLonely - prev.lonelyBias, 4),
     lifeSatBias: round(nextLifeSat - prev.lifeSatBias, 4),
     varianceFloor: round(nextFloor - prev.varianceFloor, 4),
+    opinionTopicFloor: round(nextTopicFloor - prev.opinionTopicFloor, 4),
     contactScale: round(nextContactScale - prev.contactScale, 4),
     contactLayerScales: appliedLayerScales,
   };
@@ -1103,8 +1132,10 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
     lonelyBias: nextLonely,
     lifeSatBias: nextLifeSat,
     varianceFloor: nextFloor,
+    opinionTopicFloor: nextTopicFloor,
     contactScale: nextContactScale,
     contactLayerScales: nextLayerScales,
+    lastAntiCollapse: prev.lastAntiCollapse,
     cycles,
     lastUtcMs: utcMs,
     history,
@@ -1115,8 +1146,258 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
     applied,
     effectiveGain,
     shockDampened,
+    applyVarianceFloor,
+    calibrateContacts,
     estimated: true,
   };
+}
+
+// Pure, deterministic, 2-tier bounded mean-preserving per-topic dispersion restoration.
+// Tier 1 keeps multiplicative scaling capped at maxScale (default 1.15) to preserve rank order.
+// Tier 2 triggers when an individual topic's SD falls below opinionTopicFloor (default 0.18),
+// blending a deterministic zero-mean demographic-prior vector with covariance-adjusted quadratic
+// weight beta (capped at maxPriorBlend) followed by iterative water-filling mean-preserving
+// projection onto [-1, 1].
+export function restoreTopicDispersion(mindsMap, opts = {}) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const varianceFloor = round(cl(safeNum(o.varianceFloor, 0.30), ...CALIBRATION_BOUNDS.varianceFloor), 4);
+  const opinionTopicFloor = round(cl(safeNum(o.opinionTopicFloor, 0.18), ...CALIBRATION_BOUNDS.opinionTopicFloor), 4);
+  const maxScale = cl(safeNum(o.maxScale, 1.15), 1.0, 1.5);
+  const maxPriorBlend = cl(safeNum(o.maxPriorBlend, 0.25), 0.02, 0.5);
+  const headroom = cl(safeNum(o.headroom, 0.03), 0, 0.10);
+  const enabled = o.enabled !== false;
+  const initOpinionFn = typeof o.initOpinionFn === 'function' ? o.initOpinionFn : initMindOpinions;
+
+  if (!enabled) {
+    return {
+      triggered: false,
+      disabled: true,
+      varianceFloor,
+      opinionTopicFloor,
+      floorTopicsCount: 0,
+      topics: [],
+    };
+  }
+
+  const rawMinds = mindsMap instanceof Map
+    ? [...mindsMap.values()]
+    : (Array.isArray(mindsMap) ? mindsMap : Object.values(mindsMap || {}));
+  const minds = rawMinds.filter(m => m && typeof m === 'object' && !Array.isArray(m));
+
+  const out = {
+    triggered: false,
+    disabled: false,
+    varianceFloor,
+    opinionTopicFloor,
+    floorTopicsCount: 0,
+    topics: [],
+  };
+
+  if (minds.length < 2) return out;
+  const n = minds.length;
+
+  for (const k of TOPIC_IDS) {
+    const xs = minds.map(m => cl(safeNum(m?.opinions?.[k], 0), -1, 1));
+    const mean = xs.reduce((a, b) => a + b, 0) / n;
+    const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
+
+    const maxFeasibleSd = Math.sqrt(Math.max(0, 1 - mean * mean));
+    const feasibleCap = maxFeasibleSd * 0.95;
+    const effectiveFloor = Math.min(feasibleCap, Math.max(varianceFloor, opinionTopicFloor));
+    const effectiveTopicTarget = Math.min(
+      feasibleCap,
+      Math.max(opinionTopicFloor, Math.min(varianceFloor, opinionTopicFloor + headroom)),
+    );
+    const minTopicFloor = Math.min(opinionTopicFloor, feasibleCap);
+
+    if (sd >= effectiveFloor && sd >= minTopicFloor) continue;
+
+    out.triggered = true;
+    const floorTriggered = sd < opinionTopicFloor;
+    if (floorTriggered) out.floorTopicsCount += 1;
+
+    // Tier 1: bounded rank-preserving multiplicative scaling (scale <= 1.15)
+    let scale = 1;
+    let sd1 = sd;
+    const u = new Array(n);
+    if (sd > 1e-6) {
+      scale = Math.min(maxScale, effectiveFloor / sd);
+      for (let i = 0; i < n; i++) u[i] = scale * (xs[i] - mean);
+      sd1 = scale * sd;
+    } else {
+      scale = maxScale;
+      for (let i = 0; i < n; i++) u[i] = 0;
+      sd1 = 0;
+    }
+
+    // Tier 2: per-topic floor restoration via deterministic zero-mean demographic prior blend
+    let priorBlend = 0;
+    let dVec = null;
+    let zRaw = new Array(n);
+    let targetSd = effectiveTopicTarget;
+    if (floorTriggered && sd1 < effectiveTopicTarget) {
+      const seeds = minds.map(m => safeNum(initOpinionFn(m.id, m.p?.age, m.psyche?.traits)?.[k], 0));
+      const sMean = seeds.reduce((a, b) => a + b, 0) / n;
+      const sSd = Math.sqrt(seeds.reduce((a, b) => a + (b - sMean) ** 2, 0) / n);
+      const d = new Array(n);
+      for (let i = 0; i < n; i++) {
+        d[i] = sSd > 1e-6 ? (seeds[i] - sMean) / sSd : (i % 2 === 0 ? 1 : -1);
+      }
+      // Ensure d has exact mean 0 and unit SD in case of odd n alternating fallback
+      const dMean = d.reduce((a, b) => a + b, 0) / n;
+      for (let i = 0; i < n; i++) d[i] -= dMean;
+      const dSd = Math.sqrt(d.reduce((a, b) => a + b * b, 0) / n);
+      if (dSd > 1e-6) {
+        for (let i = 0; i < n; i++) d[i] /= dSd;
+      }
+
+      let cov = u.reduce((acc, ui, i) => acc + ui * d[i], 0) / n;
+      if (cov < 0) {
+        for (let i = 0; i < n; i++) d[i] = -d[i];
+        cov = -cov;
+      }
+      dVec = d;
+      targetSd = sd <= 1e-6
+        ? Math.min(effectiveTopicTarget, Math.max(0.08, opinionTopicFloor))
+        : effectiveTopicTarget;
+      const disc = Math.max(0, cov * cov + (targetSd * targetSd - sd1 * sd1));
+      const betaRaw = Math.max(0, -cov + Math.sqrt(disc));
+      priorBlend = cl(betaRaw, 0, maxPriorBlend);
+
+      for (let i = 0; i < n; i++) {
+        zRaw[i] = mean + u[i] + priorBlend * d[i];
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        zRaw[i] = mean + u[i];
+      }
+    }
+
+    // Step C: Iterative water-filling mean-preserving projection onto [-1, 1]
+    const projectMeanPreserving = raw => {
+      const projected = new Array(n);
+      for (let i = 0; i < n; i++) projected[i] = cl(raw[i], -1, 1);
+      for (let iter = 0; iter < 6; iter++) {
+        const curMean = projected.reduce((a, b) => a + b, 0) / n;
+        const err = mean - curMean;
+        if (Math.abs(err) < 1e-5) break;
+        const movable = [];
+        for (let i = 0; i < n; i++) {
+          if (err > 0 ? projected[i] < 1 - 1e-6 : projected[i] > -1 + 1e-6) movable.push(i);
+        }
+        if (!movable.length) break;
+        const delta = err * (n / movable.length);
+        for (const idx of movable) {
+          projected[idx] = cl(projected[idx] + delta, -1, 1);
+        }
+      }
+      return projected;
+    };
+    const sdOf = arr => {
+      const mVal = arr.reduce((a, b) => a + b, 0) / n;
+      return Math.sqrt(arr.reduce((a, b) => a + (b - mVal) ** 2, 0) / n);
+    };
+
+    let z = projectMeanPreserving(zRaw);
+
+    // If boundary clamping truncated dispersion below targetSd while blend budget remains,
+    // use bounded bisection within [priorBlend, maxPriorBlend] to recover post-clamp SD.
+    if (floorTriggered && dVec && priorBlend < maxPriorBlend - 1e-6) {
+      const curSd = sdOf(z);
+      if (curSd < targetSd - 1e-4) {
+        const evalBeta = beta => {
+          const candRaw = new Array(n);
+          for (let i = 0; i < n; i++) candRaw[i] = mean + u[i] + beta * dVec[i];
+          const candZ = projectMeanPreserving(candRaw);
+          return { candZ, candSd: sdOf(candZ) };
+        };
+        const hiEval = evalBeta(maxPriorBlend);
+        if (hiEval.candSd > curSd + 1e-5) {
+          if (hiEval.candSd <= targetSd) {
+            priorBlend = maxPriorBlend;
+            z = hiEval.candZ;
+          } else {
+            let lo = priorBlend;
+            let hi = maxPriorBlend;
+            let bestBeta = maxPriorBlend;
+            let bestZ = hiEval.candZ;
+            for (let it = 0; it < 6; it++) {
+              const mid = 0.5 * (lo + hi);
+              const midEval = evalBeta(mid);
+              if (midEval.candSd >= targetSd) {
+                bestBeta = mid;
+                bestZ = midEval.candZ;
+                hi = mid;
+              } else {
+                lo = mid;
+              }
+            }
+            priorBlend = bestBeta;
+            z = bestZ;
+          }
+        }
+      }
+    }
+
+    // Post-clamp non-regression fallback: if Tier-2 prior blend interacts adversely with
+    // [-1, 1] boundary clamping and yields lower SD than Tier-1 alone, fall back to Tier 1.
+    if (priorBlend > 0) {
+      const zTier1 = projectMeanPreserving(u.map(ui => mean + ui));
+      const sdTier1 = sdOf(zTier1);
+      if (sdOf(z) < sdTier1 - 1e-9) {
+        z = zTier1;
+        priorBlend = 0;
+      }
+    }
+
+    // Final non-regression guard: never commit a dispersion vector whose pre- or post-rounding
+    // SD regresses below original sd; restore original xs with honest telemetry if so.
+    if (sdOf(z) < sd - 1e-9) {
+      z = xs.slice();
+      scale = 1;
+      priorBlend = 0;
+    }
+
+    let zOut = z.map(v => round(cl(v, -1, 1), 4));
+    let meanAfter = zOut.reduce((a, b) => a + b, 0) / n;
+    let sdAfter = Math.sqrt(zOut.reduce((a, b) => a + (b - meanAfter) ** 2, 0) / n);
+    if (sdAfter < sd - 1e-9 || round(sdAfter, 4) < round(sd, 4)) {
+      z = xs.slice();
+      scale = 1;
+      priorBlend = 0;
+      zOut = xs.map(v => {
+        const c = cl(v, -1, 1);
+        return c === 0 ? 0 : c;
+      });
+    }
+
+    let clampedCount = 0;
+    for (let i = 0; i < n; i++) {
+      const val = zOut[i];
+      if (val <= -1 + 1e-6 || val >= 1 - 1e-6) clampedCount++;
+      if (!minds[i].opinions || typeof minds[i].opinions !== 'object') minds[i].opinions = {};
+      minds[i].opinions[k] = val;
+    }
+
+    const xsAfter = minds.map(m => safeNum(m.opinions?.[k], 0));
+    meanAfter = xsAfter.reduce((a, b) => a + b, 0) / n;
+    sdAfter = Math.sqrt(xsAfter.reduce((a, b) => a + (b - meanAfter) ** 2, 0) / n);
+
+    out.topics.push({
+      topic: k,
+      sdBefore: round(sd, 4),
+      sdAfter: round(sdAfter, 4),
+      meanBefore: round(mean, 4),
+      meanAfter: round(meanAfter, 4),
+      scale: round(scale, 4),
+      priorBlend: round(priorBlend, 4),
+      floorTriggered,
+      topicFloor: round(opinionTopicFloor, 4),
+      clampedCount,
+    });
+  }
+
+  return out;
 }
 
 export { SOCIAL_TOPICS, TOPIC_IDS, testRetest, tvd };

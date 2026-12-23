@@ -179,12 +179,12 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 ## How points work
 
-- Lines changed per file count up to a cap, deletions count half, docs and config count half, generated data and binary assets count per file.
+- Lines changed per file count up to a cap for each person and day, however many commits touch the file. Lines that only move to another place or file in the same commit count zero. Deletions count half, docs and config count half, generated data and binary assets count per file.
 - Each person's work is added up per day and scored on a square root curve: splitting one change into many commits gains nothing, and padding lines four times only doubles the points. Steady, real work counts most.
 - Only work merged into `main`, which passes the tests, performance and visual checks, counts. A reverted commit and its revert both count zero, so only changes that move the project forward stay.
 - Work by an AI agent or a machine is credited to the person who asked for it (`Requested-by: github-login` trailer, the maintainer when absent). Co-authors share a commit equally.
 - Anti-cheating: the ledger is append-only and hash chained, CI rejects any edited or removed line, a known email can never move to another person, rules changes need a new version and a changelog line, and this page must match the ledger exactly.
-- Full rules: `credits/rules.json` (version 2). The whole system, with examples and how to check it yourself: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md).
+- Full rules: `credits/rules.json` (version 3). The whole system, with examples and how to check it yourself: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md).
 
 ---
 
@@ -365,9 +365,9 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 ## 점수 계산
 
-- 파일마다 바뀐 줄을 상한까지 세고, 지운 줄과 문서, 설정은 절반, 생성 데이터와 바이너리 에셋은 파일 수로 셉니다.
+- 파일마다 바뀐 줄을 한 사람의 하루 상한까지 세고, 커밋을 몇 번으로 나눠도 상한은 하나입니다. 같은 커밋에서 자리나 파일만 옮긴 줄은 0점입니다. 지운 줄과 문서, 설정은 절반, 생성 데이터와 바이너리 에셋은 파일 수로 셉니다.
 - 사람마다 하루치 작업을 합쳐 제곱근 곡선으로 점수를 매깁니다. 한 변경을 여러 커밋으로 쪼개도 늘지 않고, 줄 수를 네 배로 부풀려도 점수는 두 배뿐입니다. 꾸준한 진짜 작업이 가장 크게 셉니다.
 - 시험, 성능, 시각 검사를 통과해 `main`에 들어간 작업만 셉니다. 되돌린 커밋과 그 되돌림은 둘 다 0점이라, 프로젝트를 앞으로 나아가게 한 변경만 남습니다.
 - AI 에이전트나 기기가 한 일은 맡긴 사람의 몫입니다(`Requested-by: github-login` 트레일러, 없으면 메인테이너). 공동 작성자는 커밋을 똑같이 나눕니다.
 - 치팅 방지: 원장은 덧붙이기만 되고 해시로 이어져 있어서 한 줄이라도 고치거나 지우면 CI가 막습니다. 이미 알려진 이메일은 다른 사람으로 옮길 수 없고, 규칙을 바꾸려면 새 버전과 변경 기록이 필요하며, 이 페이지는 원장과 정확히 같아야 합니다.
-- 전체 규칙: `credits/rules.json` (버전 2). 예시와 직접 검증하는 법까지 담은 전체 설명: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md#한국어).
+- 전체 규칙: `credits/rules.json` (버전 3). 예시와 직접 검증하는 법까지 담은 전체 설명: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md#한국어).

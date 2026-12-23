@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { validateBytes } from 'gltf-validator';
 import { inspectGlb, checkGlbStats, checkManifestDoc } from '../public/contribute/asset-checks.mjs';
 import { latLonToXZ } from '../scripts/lib/heritage-park-kit.mjs';
+import { sharedOnly } from '../scripts/lib/bespoke-sites.mjs';
 
 const FORBIDDEN_PUNCT = /[\u2014\u2013\u00b7]/;
 const MIN_CLEARANCE_M = 250;
@@ -93,7 +94,7 @@ const isIntegrated = mergedCount > 0;
 
 // Existing landmarks outside this catalog for >= 250 m clearance checks.
 const otherExistingXZ = worldStatic.heroLandmarks
-  .filter(h => !catalogIds.has(h.id))
+  .filter(h => !catalogIds.has(h.id) && sharedOnly([{ hero: h }]).length)
   .map(h => ({ id: h.id, xz: latLonToXZ(h.lat, h.lon) }));
 
 const seenIds = new Set();
@@ -148,7 +149,8 @@ for (const entry of catalog.landmarks) {
   seenEnNames.add(i18n[hero.name]);
 
   const xz = latLonToXZ(hero.lat, hero.lon);
-  for (const ex of otherExistingXZ) {
+  const ownModel = metaDoc.meta.some(m => m.id === id && m.glb === `models/heroes/${id}.glb`);
+  for (const ex of ownModel ? [] : otherExistingXZ) {
     const d = Math.hypot(xz[0] - ex.xz[0], xz[1] - ex.xz[1]);
     assert.ok(d >= MIN_CLEARANCE_M, `${id}: only ${d.toFixed(1)} m from existing landmark ${ex.id} (< ${MIN_CLEARANCE_M} m)`);
   }
@@ -159,11 +161,12 @@ for (const entry of catalog.landmarks) {
   siteXZ.push({ id, xz });
 
   // 3. If integrated into public/data/, verify registration in world-static, landmarks-meta, tree-clear, and en.json.
-  if (isIntegrated) {
+  if (isIntegrated && sharedOnly([entry]).length) {
     assert.equal(worldStatic.heroLandmarks.filter(h => h.id === id).length, 1, `${id}: missing in world-static.json`);
     assert.equal(typeof worldStatic.landmarkDemY[id], 'number', `${id}: missing landmarkDemY`);
     const regMeta = metaDoc.meta.find(m => m.id === id);
     assert.ok(regMeta, `${id}: missing in landmarks-meta.json`);
+    if (regMeta.glb === `models/heroes/${id}.glb`) continue; // the site has since gained its own model
     assert.equal(regMeta.glb, meta.glb, `${id}: integrated glb mismatch`);
     assert.equal(regMeta.yOff, meta.yOff, `${id}: integrated yOff mismatch`);
     assert.ok(treeClearDoc.circles.some(c => Math.abs(c[0] - hero.lat) < 0.001 && Math.abs(c[1] - hero.lon) < 0.001), `${id}: missing treeClear circle`);

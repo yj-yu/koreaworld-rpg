@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   update, render, check, score, parseLedger, appendLines, baselineEntry, entryFromCommit, readCommits, emailHash,
-  leaderboard, applyReadme, creditees,
+  leaderboard, applyReadme, creditees, movedLines, parsePatch, pathKey,
 } from '../scripts/credits.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,8 +78,23 @@ commit('Gina', 'gina@example.org', { 'src/gina.js': lines(400, 'g') }, 'pair wor
 commit('Ivy Kim', '4242+ivy-k@users.noreply.github.com', { 'src/ivy.js': lines(100, 'i') }, 'ivy web edit', DAY2);
 commit('ivy-k', 'ivy@example.org', { 'src/ivy2.js': lines(100, 'j') }, 'ivy laptop\n\nCo-authored-by: ivy-k <4242+ivy-k@users.noreply.github.com>', DAY2);
 
+// Kim writes 1,000 lines into one file in one commit, Lee in five, Moon in two with a rename between: one cap each.
+const big = lines(1000, 'big').split('\n');
+const upTo = n => big.slice(0, n).join('\n') + '\n';
+commit('Kim', 'kim@example.org', { 'src/kim.js': upTo(1000) }, 'kim big file');
+for (let i = 1; i <= 5; i++) commit('Lee', 'lee@example.org', { 'src/lee.js': upTo(200 * i).replaceAll('big', 'lee') }, `lee part ${i}`);
+commit('Moon', 'moon@example.org', { 'src/moon.js': upTo(500).replaceAll('big', 'moon') }, 'moon part 1');
+commit('Moon', 'moon@example.org', { 'src/moon.js': null, 'src/moon2.js': upTo(800).replaceAll('big', 'moon') }, 'moon part 2, renamed');
+// The cap is per day: the next day Kim's file counts again.
+commit('Kim', 'kim@example.org', { 'src/kim.js': upTo(1000) + lines(100, 'more') }, 'kim next day', DAY2);
+// Park only splits Kim's file into five modules; Quinn also writes 40 new lines while moving.
+const parts = Object.fromEntries([0, 1, 2, 3, 4].map(i => [`src/kim/part${i}.js`, big.slice(i * 200, i * 200 + 200).join('\n') + '\n']));
+commit('Park', 'park@example.org', { 'src/kim.js': lines(100, 'more'), ...parts }, 'park splits a file', DAY2);
+commit('Quinn', 'quinn@example.org', { 'src/kim/part0.js': null, 'src/kim/a.js': parts['src/kim/part0.js'].split('\n').slice(0, 100).join('\n') + '\n', 'src/kim/b.js': parts['src/kim/part0.js'].split('\n').slice(100).join('\n') + lines(40, 'quinn') }, 'quinn splits and adds', DAY2);
+const MORE = 1 + 5 + 2 + 1 + 1 + 1;
+
 const added = update(tmp, 'HEAD');
-assert.equal(added, 1 + 10 + 1 + 1 + 1 + 2 + 1 + 1 + 2, 'bot commit skipped, others (incl. the ledger commit) recorded');
+assert.equal(added, 1 + 10 + 1 + 1 + 1 + 2 + 1 + 1 + 2 + MORE, 'bot commit skipped, others (incl. the ledger commit) recorded');
 {
   const pp = JSON.parse(read('credits/people.json'));
   const ivy = pp.people.find(p => p.id === 'ivy-k');
@@ -94,6 +109,26 @@ assert.ok(Math.abs(P('name:Bob').pts - P('name:Carol').pts) < 1e-9, 'splitting a
 const dave = ledger.entries.find(e => e.s === 'dave huge file');
 assert.equal(dave.w.c, rules.perFileLineCap, 'one file counts at most the cap');
 assert.ok(P('name:Dave').pts < 2 * P('name:Carol').pts, 'padding barely pays');
+{
+  const day = W => 2 * Math.sqrt(W / 10), near = (id, want, msg) => assert.ok(Math.abs((P(id)?.pts || 0) - want) < 1e-9, `${msg}: ${P(id)?.pts} instead of ${want}`);
+  near('name:Lee', day(rules.perFileLineCap), 'one file in five commits still has one cap');
+  near('name:Moon', day(rules.perFileLineCap), 'renaming the file does not start a new cap');
+  near('name:Kim', day(rules.perFileLineCap) + day(100), 'the next day has its own cap');
+  near('name:Park', 0, 'splitting an existing file into modules is not new lines');
+  near('name:Quinn', day(40), 'only the new lines of a split count');
+}
+// Closing braces move only with the code above them, and a changed line that looks like a patch header is content.
+{
+  const f = parsePatch('--- a/x.js\n+++ b/x.js\n@@ -1,3 +0,0 @@\n-function longEnoughName() {\n-}\n--- a/fake\n--- /dev/null\n+++ b/y.js\n@@ -0,0 +1,3 @@\n+function longEnoughName() {\n+}\n+++ b/fake\n');
+  assert.deepEqual(f.map(x => [x.path, x.add.length, x.del.length]), [['x.js', 0, 3], ['y.js', 3, 0]]);
+  assert.deepEqual(movedLines(f).get('y.js'), { add: 2, del: 0 });
+  assert.equal(movedLines([{ path: 'a', del: ['}'], add: ['brandNewStatement();', '}'] }]).get('a').add, 0);
+}
+// Lines recorded before format 3 keep the points they were given.
+{
+  const old = i => ({ sha: String(i).repeat(40), t: DAY1, s: 'old', au: [{ n: 'Old', h: '9'.repeat(16) }], w: { c: 400, d: 0, g: 0, a: 0 }, ar: [] });
+  assert.ok(Math.abs(score([old(1), old(2)], people, rules).rows[0].pts - 2 * Math.sqrt(80)) < 1e-9);
+}
 assert.equal(P('name:Eve'), undefined, 'generated files earn nothing');
 assert.equal(P('name:Frank'), undefined, 'reverted work and its revert earn nothing');
 assert.ok(P('gh:alice-gh') && Math.abs(P('gh:alice-gh').assistedPts - P('gh:alice-gh').pts) < 1e-9, 'AI work goes to the person who asked');
@@ -110,7 +145,7 @@ assert.ok(P('ivy-k'), 'linked noreply identity is ranked under the GitHub accoun
   assert.equal(lb.weekFrom, '2026-12-15');
   assert.ok(lb.rows.some(r => r.id === 'yj-yu' && r.maintainer));
   assert.ok(!lb.week.some(r => r.id === 'yj-yu'), 'founding base line is not this week');
-  assert.ok(lb.week.length > 3 && Math.abs(lb.week.reduce((a, r) => a + r.share, 0) - 100) < 0.6);
+  assert.ok(lb.week.length > 3 && Math.abs(score(ledger.entries, people, rules, { sinceDay: lb.weekFrom }).rows.reduce((a, r) => a + r.share, 0) - 1) < 1e-9);
   const md = applyReadme('x\n<!-- credits:top:start -->\nold\n<!-- credits:top:end -->\ny\n<!-- credits:top:start -->\n<!-- credits:top:end -->\n', ledger.entries, people, rules);
   assert.ok(md.includes('Open source leaderboard') && md.includes('오픈소스 리더보드') && !md.includes('old'));
 }
@@ -147,6 +182,22 @@ expectErr(/chain hash broken|not append-only/, 'removed line');
   const real = check(tmp, { base: 'HEAD', full: true }).errors;
   assert.ok(real.some(e => /not in git/.test(e)), `forged line: ${JSON.stringify(real)}`);
 }
+// 4b. Record a new commit in the old format to dodge the daily cap, or change its per file lines.
+{
+  const es = parseLedger(good).entries, i = es.findIndex(e => e.s === 'lee part 5');
+  const base = appendLines('', es.slice(0, i)).join('\n') + '\n';
+  const tryLine = (e, re) => {
+    sh(['checkout', '-q', '-B', 'try']);
+    write('credits/ledger.jsonl', base);
+    commit('Youngjae Yu', 'youngjae4yu@gmail.com', {}, 'shorter ledger', DAY2);
+    write('credits/ledger.jsonl', base + appendLines(parseLedger(base).last, [e]).join('\n') + '\n');
+    expectErr(re, 'dodged cap');
+    sh(['checkout', '-q', '-f', 'main']);
+  };
+  const { v, f, ch, ...oldStyle } = es[i];
+  tryLine(oldStyle, /must use format/);
+  tryLine({ ...es[i], f: [[pathKey('src/other.js'), 'c', 200]] }, /line counts do not match/);
+}
 write('credits/ledger.jsonl', good);
 write('CONTRIBUTORS.md', render(parseLedger(good).entries, people, rules));
 // 5. Hand-edit the page.
@@ -179,4 +230,4 @@ assert.deepEqual(check(tmp, { base: 'HEAD', full: true }).errors, [], 'clean aga
 // The real repository passes too.
 assert.deepEqual(check(REPO, { full: false }).errors, []);
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('credits: ok (split, padding, generated, revert, AI, co-author, tamper, identity, rules, page)');
+console.log('credits: ok (split commits, split files, padding, generated, revert, AI, co-author, tamper, identity, rules, page)');

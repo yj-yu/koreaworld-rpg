@@ -1,0 +1,19 @@
+{
+  "id": "incheon-bridge-pylon-east",
+  "kind": "landmark",
+  "name": "Incheon Bridge East Pylon (인천대교 동주탑)",
+  "files": [
+    "models/heroes/incheon-bridge-pylon-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.570408,
+    37.411906
+  ],
+  "notes": "Original Blender model of the east pylon of the cable-stayed bridge with its half of the 800 m main span stays, the edge girders and ship fenders. Main span 800 m, deck 33.4 m wide, two planes of stays and circular sheet pile fenders from Flett et al. 2007 (https://www.geomarc.it/wp-content/uploads/2026/09/Flett-et-al-2007.pdf). Pylon position and the 67 by 27 m foundation from the bridge support outline in Overture Maps, release 2026-12-16.0 (OpenStreetMap contributors, ODbL). The leg merge height and the fender layout were read by eye from shadows and tops in Copernicus Sentinel-2 scenes of 2025-12-22, 2026-01-08 and 2026-01-21, no image is included. Deck line and road height read from the nationwide road data of the game (OpenStreetMap contributors, ODbL). The road of the game lies at 7.9 m, below the real deck with its 74 m clearance, so the lower legs run straight instead of turning inward below the deck, and the crossbeam sits under the low road. Pylon height 238.5 m from general knowledge, not confirmed in a source read here. Leg sections, 26 stays each way in each plane, anchor steps, part of the side pier fenders and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_bridge_pylon_east.py, no copied imagery or logos."
+}

@@ -1,6 +1,7 @@
 // 공용 게임 메뉴(Esc), 설정, 도움말, 내 장소, 첫 방문 가이드. 마크업은 index.html(#ui-menu, #ui-coach), 스타일은 ui.css.
 // 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
 import { frameGuard } from '../lib/frame-guard.js';
+import { weakChip } from '../lib/weak-chip.js';
 import { graphicsChoice } from '../lib/graphics-choice.js';
 const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
@@ -36,11 +37,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // A weak integrated chip (Intel HD or UHD, not Iris or Arc) opens on Low: on one (UHD 770, 1886 x 1020) High ran at
   // 5 to 8 fps and Low at 11 (graphics judge, 2026-12-23). The guard then lowers resolution further if needed;
   // the menu still offers every preset, and a chosen one is kept.
-  const weakGpu = !touch && (() => { try {
-    const gl = window.__game?.renderer?.getContext?.(), e = gl?.getExtension('WEBGL_debug_renderer_info');
-    const name = String(gl ? gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : '');
-    return /intel/i.test(name) && /\bU?HD Graphics/i.test(name) && !/iris|arc/i.test(name);
-  } catch { return false; } })();
+  const weakGpu = !touch && weakChip(window.__game?.renderer);
   const defaultQuality = touch || weakGpu ? 'low' : desktop ? 'ultra' : 'high';
   if (!levels.includes(s.q)) s.q = '';
   if (s.q || desktop || weakGpu) env.setQuality(s.q || defaultQuality);
@@ -51,6 +48,13 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const guard = frameGuard({ aim, grace: 20, actions: {
     dpr(f) {
       const r = G()?.renderer; if (s.q || !r) return null;
+      // The WebGPU renderer lowers the world's resolution itself. Far behind even so, the canvas shrinks too:
+      // rebuilding and sharpening the full picture costs a fifth of the frame on a UHD 770.
+      if (r.ownsPace) {
+        const p = r.picture, was = p?.pixelRatio, now = Math.max(.8, was * f); if (!guard.far || !(now < was - .01)) return null;
+        const before = p.limit; p.limit = now;
+        return () => { if (p.limit === now) p.limit = before; };
+      }
       // With the world drawn into its own targets only those shrink (app-ext/street-ao.js). Changing the canvas itself stops the Mac for 300 ms.
       if (r.worldPass) {
         const floor = guard.far ? .6 : .75; // far behind (a weak integrated chip): a softer picture beats 5 fps
@@ -94,7 +98,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const g = G(); if (g) g.frameGuard = guard;
     const gap = med(gaps), work = med(works); gaps.length = works.length = 0;
     if (choice.second(D.hidden || st.fpsCap || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
-    if (g?.renderer?.ownsPace) return; // the WebGPU renderer steps its own tiers (src/webgpu/light/tiers.js)
+    // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
+    const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
     guard.sample(D.hidden || !gap ? 0 : 1000 / gap, work, st.fpsCap || 0);
   }, 1e3);
   apply();

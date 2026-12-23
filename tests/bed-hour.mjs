@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { sleepHours } from '../scripts/lib/routine-sleep.mjs';
 import { varyDay } from '../public/npc/work-day.js';
-import { bedHour, sleepPeriod, dailyNeeds, wakeHour } from '../public/npc/daily-life.js';
+import { bedHour, sleepPeriod, dailyNeeds, wakeHour, skipsBreakfast } from '../public/npc/daily-life.js';
 
 const C = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url), 'utf8'));
 const ai = C.npkSchemaColumns.indexOf('age');
@@ -73,7 +73,9 @@ for (const [age, target] of [[20, 8 + 26 / 60], [30, 8 + 6 / 60]]) {
 }
 // 집 저녁 행(dinner_local)은 끼니이자 집에 있는 시간이다. 행이 있다고 배고픔이 더 커지지 않고, 두 번 먹은 것으로 세지도 않는다.
 {
-  const who = { uuid: 'dinner-row', age: 45 }, hr = (a, b, why = 'home_rest') => [a, b, 'home_rest', 'home', 1, 1, why];
+  /* 이 비교는 아침을 먹는 사람을 전제로 한다 (111회차: 아침을 거르는 습관이 생겨 그런 사람으로 고정) */
+  const who = { uuid: 'dinner-row-a', age: 45 }; assert.equal(skipsBreakfast(who), false);
+  const hr = (a, b, why = 'home_rest') => [a, b, 'home_rest', 'home', 1, 1, why];
   const base = [hr(0, 7, 'sleep'), hr(7, 8), [8, 17, 'work_focus', 'work', 1, 1, 'work'], hr(17, 24)];
   const withRow = [...base.slice(0, 3), hr(17, 18.5), [18.5, 19, 'dinner_local', 'home', 1, 1, 'meal_home'], hr(19, 24)];
   const none = [...base.slice(0, 3), [17, 24, 'social_chat', 'shelter', 1, 0, 'social_chat']];
@@ -105,4 +107,38 @@ for (const [age, target] of [[20, 8 + 26 / 60], [30, 8 + 6 / 60]]) {
   const late = { uuid: 'riser', age: 62, plan: [[0, 8.5, 'home_rest', 'home', 1, 1, 'sleep'], [8.5, 24, 'home_rest', 'home', 1, 1, 'home_rest']] };
   assert.ok(dailyNeeds(late, 8.5).ene >= dailyNeeds(riser, 8.5).ene, 'sleeping in does not cost energy');
 }
+// 111회차: 아침을 거르는 습관은 나이대별 결식률(2024 국민건강영양조사)을 따르고, 거르는 사람은 점심 앞에 더 배고프다
+{
+  const share = (lo, n = 20000) => { let k = 0; for (let i = 0; i < n; i++) k += skipsBreakfast({ uuid: 'bf' + lo + ':' + i, age: lo + i % 10 }); return k / n; };
+  for (const [lo, want] of [[0, .09], [10, .355], [20, .621], [30, .468], [40, .391], [50, .253], [60, .11], [70, .049]]) assert.ok(Math.abs(share(lo) - want) < .012, `breakfast skipping at ${lo}: ${share(lo)}`);
+  assert.equal(skipsBreakfast({ uuid: 'a', age: 25 }), skipsBreakfast({ uuid: 'a', age: 25 }));
+  const plan = [[0, 7, 'home_rest', 'home', 1, 1, 'sleep'], [7, 9, 'home_rest', 'home', 1, 1, 'home_rest'], [9, 13, 'work_focus', 'work', 1.2, 1, 'work']];
+  let a, b; for (let i = 0; !(a && b); i++) { const n = { uuid: 'bfp' + i, age: 25, plan }; if (skipsBreakfast(n)) a ||= n; else b ||= n; }
+  assert.ok(dailyNeeds(a, 11.5).hun < dailyNeeds(b, 11.5).hun - .1, 'a breakfast skipper is hungrier before lunch');
+  for (const h of [8.5, 10, 12]) assert.ok(dailyNeeds(a, h).hun >= .2 - 1e-9, 'a habitual skipper does not read as starving all morning: ' + h);
+  const early = [[0, 5, 'home_rest', 'home', 1, 1, 'sleep'], [5, 5.5, 'breakfast_local', 'home', 1, 1, 'meal_home'], [5.5, 12, 'work_focus', 'work', 1.2, 1, 'work']];
+  const bare = [early[0], [5, 5.5, 'home_rest', 'home', 1, 1, 'home_rest'], early[2]];
+  assert.ok(dailyNeeds({ ...a, plan: early }, 9).hun > dailyNeeds({ ...a, plan: bare }, 9).hun + .3, 'a planned breakfast row is eaten even by a skipper'); }
+// 114회차: 같은 하루는 행을 어떻게 나누어 적든 욕구가 같다 (허기가 바닥이던 시간의 소모를 다음 끼니에서 빼지 않는다)
+{ const hr = (a, b, why = 'home_rest') => [a, b, 'home_rest', 'home', 1, 1, why], wk = [8, 17, 'work_focus', 'work', 1, 1, 'work'];
+  const one = [hr(0, 7, 'sleep'), hr(7, 8), wk, hr(17, 24)], cut = [hr(0, 7, 'sleep'), hr(7, 8), wk, hr(17, 17.5), hr(17.5, 21), hr(21, 24)];
+  for (const uuid of ['split-a', 'split-b', 'split-c']) for (const age of [25, 45, 70]) for (const h of [18, 19, 20.5, 23]) { const x = dailyNeeds({ uuid, age, plan: one }, h), y = dailyNeeds({ uuid, age, plan: cut }, h);
+    for (const k of ['ene', 'hun', 'soc', 'fun']) assert.ok(Math.abs(x[k] - y[k]) < 1e-9, `split rows change ${k} at ${h}: ${x[k]} ${y[k]}`); } }
+// 116회차: 6만 명 쪽 나들이 고르기도 행을 나눈 방식에 좌우되지 않는다 (같은 15분 계산).
+//   종일 끼니 없이 밖에 있다가 17시에 돌아온 사람이 19시 45분에 나갈 때: 예전에는 집 행을 17시 30분에서 나누느냐에 따라 외식 여부가 갈렸다.
+{ const { planOutings } = await import('../public/npc/daily-life.js');
+  const hr = (a, b) => [a, b, 'home_rest', 'home', 1, 1, 'home_rest'], away = [7, 17, 'exercise_run', 'leisure', 1.9, 0, 'exercise_run'], out = () => [19.75, 20.75, 'errand_shop', 'leisure', 1, 0, 'errand_shop'];
+  for (let seed = 1; seed < 200; seed += 7) { const sd = seed * 2654435761 >>> 0; /* 고르는 난수는 행 번호를 쓰므로 두 일과의 행 수를 같게 둔다 */
+    const one = planOutings([hr(0, 3), hr(3, 7), [...away], hr(17, 19.75), out()], sd, 3, 40), cut = planOutings([hr(0, 7), [...away], hr(17, 17.5), hr(17.5, 19.75), out()], sd, 3, 40);
+    assert.equal(one[4][2], cut[4][2], `outing choice depends on row splits (seed ${seed})`); } }
+// 118회차: 끼니 시간대의 외출이 늘 외식은 아니다 (하루 1회 이상 음식점 식사 33.6%에 맞춘 확률). 허기가 바닥이면 늘 먹으러 간다.
+{ const { planOutings } = await import('../public/npc/daily-life.js');
+  const hr = (a, b) => [a, b, 'home_rest', 'home', 1, 1, 'home_rest'], wk = (a, b) => [a, b, 'work_focus', 'work', 1.2, 1, 'work'], out = (a, b) => [a, b, 'errand_shop', 'leisure', 1, 0, 'errand_shop'];
+  let meal = 0, n = 0, starved = 0, brk = 0;
+  for (let k = 1; k <= 3000; k++) { const sd = Math.imul(k, 2654435761) >>> 0; n++;
+    meal += planOutings([hr(0, 12), out(12, 13), hr(13, 24)], sd, k % 7, 40)[1][2] === 'lunch_local';
+    brk += planOutings([hr(0, 8), wk(8, 12), out(12, 13), wk(13, 18), hr(18, 24)], sd, k % 7, 40)[2][2] === 'lunch_local';
+    starved += planOutings([hr(0, 6), [6, 16, 'commute_transit', 'work', 1.3, 0, 'commute'], out(16, 16.5), hr(16.5, 24)], sd, k % 7, 40)[2][2] === 'lunch_local'; }
+  assert.ok(meal / n > .77 && meal / n < .87, `share of lunch hour outings from home that are a meal out: ${meal / n}`);
+  assert.equal(starved, n, 'an empty stomach always goes to eat'); assert.equal(brk, n, 'a lunch break between two work rows is a meal (119회차)'); }
 console.log(`[PASS] bed-hour: named citizens mean ${mean(beds).toFixed(2)}, survey mix mean ${wm.toFixed(2)}, twenties ${m(2).toFixed(2)}, sixties ${m(6).toFixed(2)}`);

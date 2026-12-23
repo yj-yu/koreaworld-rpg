@@ -4,7 +4,8 @@
 //   - school zones (public/data/school-zones.json): every class 3 to 6 way inside a zone, one hump about every 40 m;
 //   - other neighbourhood streets: class 5 ways at least 50 m long, about every 70 m with a 45 % chance per spot;
 //   never within 12 m of a way end (junctions), on bridges or decks, where the road surface is not drawn across the full width, or
-//   on a painted crossing.
+//   on a painted crossing, or where the carriageway of a main road (class 0 to 2) covers an alley's line. The map data has such lines
+//   along the riverside motor roads, and a hump lay across one of their lanes.
 //   Drawing: one instanced mesh, a 9 by 3 cell curved strip, its ends run out to the gutter, whose stripes come from the shader (no texture), +1 draw call within R.
 //   Visual only: cars and walkers pass over it as before (simplification).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
@@ -31,6 +32,12 @@ export function humpSpots(w, zoneAt, seed) {
   }
   return out;
 }
+// true if the carriageway of a class 0 to 2 way lies over this spot
+export const underMain = (ways, x, z) => ways.some(w => !(w.c > 2) && w.pts?.some((b, k, P) => {
+  if (!k) return false;
+  const a = P[k - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < (w.w || 12) / 2 + .5;
+}));
 function humpGeometry(THREE) {
   // local x across the road (unit width, scaled to the road), z along it, y up; profile y = H (1 - (2z / LEN)^2)
   const P = [], U = [], I = [], NZ = 9, X = [-.5, -.44, .44, .5]; // the last 6 % at each side slope down (estimate), so no open edge shows in alleys without a kerb
@@ -61,6 +68,7 @@ export function createSpeedHumps({ THREE }, scene) {
       if (!p0) continue;
       for (const [x, z, ux, uz] of humpSpots(w, zoneAt, Math.round(p0[0] * 4) * 7919 + Math.round(p0[1] * 4))) {
         if (x < tx * 500 || x >= tx * 500 + 500 || z < tz * 500 || z >= tz * 500 + 500) continue;
+        if (underMain(ways, x, z)) continue;
         if (coll.warmAt && coll.warmAt(x, z, .3) === false) return null;
         const hw = (w.w || 4) / 2, nx = -uz, nz = ux;
         // the drawn road must span the hump: road surface at both edges and both ends, no crossing paint, nearly level across

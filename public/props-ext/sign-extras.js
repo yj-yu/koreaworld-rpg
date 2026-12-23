@@ -215,6 +215,8 @@ export function createTowerNames(deps, scene, heightAt) {
   import('./conv-tables.js').then(m => { if (!dead) cvt = m.createConvTables(deps, scene); }, () => {});
   // shelters and fences on the median bus stops (median-stops.js)
   import('./median-stops.js').then(m => { if (!dead) m.createMedianStops(deps, scene, () => dead); }, () => {});
+  // folded crosswalk shades of Seocho dressed as Christmas trees, December and January (shade-trees.js)
+  import('./shade-trees.js').then(m => { if (!dead) m.createShadeTrees(deps, scene, () => dead); }, () => {});
   // speed humps in alleys and school zones (speed-humps.js)
   let shp = null;
   import('./speed-humps.js').then(m => { if (!dead) shp = m.createSpeedHumps(deps, scene); }, () => {});

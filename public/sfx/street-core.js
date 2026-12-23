@@ -105,7 +105,7 @@ export function wildlife({ hour = 12, doy = 0, green = 0, rain = 0, tempC = null
     cricket: (1 - day) * dry * (.15 + .85 * clamp(green * 1.8)) * season(doy, 225, 300) * warm(9),
   };
 }
-export const GREEN = new Set([1, 2, 5, 7, 15]); // 숲, 공원과 잔디, 캠퍼스 잔디, 습지, 나무 밑 잔디 (chunk-format COVER_COL)
+export const GREEN = new Set([1, 2, 5, 7, 15, 32]); // 숲, 공원과 잔디, 캠퍼스 잔디, 습지, 나무 밑 잔디 (chunk-format COVER_COL)
 
 // 물: 가장 가까운 물가의 거리와 방향, 개울인지 넓은 물인지. at(x, z) = 물이면 참. 좁고 긴 물만 개울로 본다(양쪽 마주 보는 두 방향으로 이어짐)
 export function findWater(at, x, z) {

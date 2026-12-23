@@ -1,0 +1,19 @@
+{
+  "id": "civic-incheon-city-hall",
+  "kind": "landmark",
+  "name": "Incheon Metropolitan City Hall (인천광역시청)",
+  "files": [
+    "models/heroes/civic-incheon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7052406,
+    37.4561223
+  ],
+  "notes": "Original Blender model of the main building at Jeonggak-ro 29. The city's own paper on the new city hall gives completion in 1985 and an added fifth floor on the roof in 2006 (https://www.incheon.go.kr/humanframe/theme/mayor_8/data/citizen/240205/216. 신청사 건립 추진.pdf). Centre, square plan of about 81 m, rotation and 20 m height from open map data (OpenStreetMap contributors and Overture Maps, ODbL). The light wells, central hall, portico, canopy, facade bays, storey heights, rooftop plant and lighting are estimates, no photograph was available for measurement (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_civic_incheon_city_hall.py with three vertex-coloured finishes and no copied imagery, lettering or logos."
+}

@@ -93,6 +93,19 @@ for (let seed = 0; seed < 400; seed++) {
 }
 assert.ok(pipes > 280 && pipes < 400, 'downpipes on most such houses ' + pipes);
 assert.ok(acs > 300 && acs < 700, 'about 0.4 units per upper floor ' + acs);
+// a one storey house on the same alley: pipes, meter, flue and vent stay between the ground and the roof edge, hug the wall and keep off the window
+{
+  const Q = [0, 6, 5, 6, 5, 12, 0, 12], seen = { riser: 0, flue: 0, vent: 0 };
+  for (let seed = 0; seed < 80; seed++) {
+    const r = riser(Q, 0, 3.8, cls, () => false, seed), K = wallKit(Q, 3.8, 0, cls, () => false, seed, r ? [[r[0][0], r[0][2]]] : []) || [];
+    for (const b of [...r || [], ...K]) assert.ok(b[1] - b[4] / 2 > -.01 && b[1] + b[4] / 2 < 3.81 && !pip(b[0], b[2], Q), 'low house: ' + b);
+    const south = K.length && K[0][2] > 12, flue = K.find(b => b[5] === .07 && b[3] === .13), vent = K.find(b => b[3] === .24 && b[4] === .2);
+    seen.riser += !!r; seen.flue += !!flue; seen.vent += !!vent;
+    if (south) for (const b of [flue, vent]) if (b) assert.ok(Math.min(b[0], 5 - b[0]) < .7, 'beside the window');
+  }
+  assert.ok(Object.values(seen).every(n => n > 15), 'low houses are dressed: ' + JSON.stringify(seen));
+  assert.equal(riser(Q, 0, 3, cls, () => false, 1), null, 'too low for the meters');
+}
 for (let seed = 0; seed < 30; seed++) assert.equal(wallKit(P, 13.3, 0, main, () => false, seed), null, 'no kit on main road frontage');
 // mirror: alley (class 5, 4 m) running north and ending at z = 0 on an east-west local street (class 4, 6 m)
 const W = { '0,0': [{ c: 5, w: 4, pts: [[0, 40], [0, 0]] }, { c: 4, w: 6, pts: [[-60, -3], [60, -3]] }] };

@@ -62,11 +62,12 @@ function stands(a, pine, size = 125) {
 
 // Distance from the camera to the box around a stand, height included, so
 // that a wood seen from the air is not drawn leaf by leaf.
-function sortStand(c, eye, scale) {
+// open: some lone trees ask for less, such as those of apartment yards.
+function sortStand(c, eye, scale, open = OPEN) {
   const b = c.bounds;
   let d = 0;
   for (let i = 0; i < 3; i++) d += Math.max(b[i] - eye[i], 0, eye[i] - b[i + 3]) ** 2;
-  c.full = d < (scale < 1 ? c.dense ? FULL_LOW : OPEN_LOW : c.dense ? FULL : OPEN) ** 2;
+  c.full = d < (scale < 1 ? c.dense ? FULL_LOW : Math.min(OPEN_LOW, open) : c.dense ? Math.min(FULL, open) : open) ** 2;
   c.off = c.thin && d > (THIN * scale) ** 2;
 }
 
@@ -76,7 +77,7 @@ function lodStands(h, eye) {
   const s = h.lod, cells = s.cells ||= stands(h.a, s.pine, FINE);
   if (s.at !== eye) {
     s.at = eye;
-    for (const c of cells) sortStand(c, eye, eye[3]);
+    for (const c of cells) sortStand(c, eye, eye[3], s.reach);
   }
   return cells;
 }

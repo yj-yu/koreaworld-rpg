@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { BIG, T, plantSeason, sampler, stretches, treatOf, wayIndex, groveAt, planter, plantGeometry, readTrees, RIVER, TILE } from '../public/props-ext/park-planting.js';
+import { BIG, T, plantSeason, sampler, stretches, treatOf, wayIndex, groveAt, planter, plantGeometry, viewPlanes, inWide, readTrees, readGreen, greenAt, RIVER, TILE } from '../public/props-ext/park-planting.js';
 import { bench, bins, board, BENCH_BOXES } from '../public/props-ext/park-furniture.js';
 
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -41,6 +41,19 @@ let g = 0; for (let i = 0; i < 4000; i++) g += groveAt(i * 13.7, i * 7.9) > .59;
 // geometry: light enough to repeat, every vertex has its three places
 const G = plantGeometry(THREE), tri = G.index.count / 3; assert.ok(tri <= 120, tri + ' triangles'); for (const k of ['aP1', 'aP2', 'uv', 'aUv2', 'aCard', 'normal']) assert.equal(G.attributes[k].count, G.attributes.position.count);
 for (const k of ['position', 'aP1', 'aP2']) for (const v of G.attributes[k].array) assert.ok(Number.isFinite(v) && Math.abs(v) < 1.6);
+// the light plant (grasses, far shrubs) costs half, and is made of the same vertices
+{ const L = plantGeometry(THREE, true); assert.ok(L.index.count <= G.index.count * .5, L.index.count / 3 + ' triangles in the light plant'); assert.ok(L.index.array.every(i => i < G.attributes.position.count)); }
+// plants out of view are left out, but none that a turn of 3 degrees or a step of 2 m could bring in before the next sorting
+{
+  const cam = (x, z, yaw) => { const c = new THREE.PerspectiveCamera(60, 1.78, .1, 3000); c.position.set(x, 1.7, z); c.rotation.y = yaw; c.updateMatrixWorld(true); return c; };
+  const at = cam(100, 50, .4), V = viewPlanes(at.projectionMatrix.elements, at.matrixWorldInverse.elements, new Float64Array(20)), P = new THREE.Vector3(); let kept = 0, all = 0;
+  const near = [-1, 0, 1].flatMap(t => [[0, 0], [1.9, 0], [-1.9, 0], [0, 1.9], [0, -1.9]].map(([x, z]) => cam(100 + x, 50 + z, .4 + t * .049)));
+  for (let x = -70; x <= 270; x += 5) for (let z = -120; z <= 220; z += 5) {
+    all++; const keep = inWide(V, x, 0, z, 100, 1.7, 50); kept += keep;
+    if (!keep) for (const c of near) { P.set(x, .5, z).project(c); assert.ok(Math.abs(P.x) > 1 || Math.abs(P.y) > 1 || P.z > 1, `a plant at ${x}, ${z} is missing`); }
+  }
+  assert.ok(kept > all * .15 && kept < all * .45, kept + ' of ' + all + ' kept');
+}
 let c = 0; const box = (x, y, z, s) => { c++; assert.ok(y > -.02 && y < 2.2 && s.every(v => v > 0)); }; bench(box); assert.equal(c, BENCH_BOXES); bins(box); board(box);
 assert.ok(read('public/props-ext/sign-extras.js').includes('ppl?.dispose()'));
 // Han River parks: the stored trees are what the script makes from today's roads, buildings and terrain, on their tile and apart
@@ -55,4 +68,21 @@ assert.ok(nt > 8000 && nt < 25000, nt + ' trees');
 // close by the given trees are checked against what stands there, and no other tree is planted
 const given = [[10, 0, -8, 1, 8, 0], [25, 0, 5, 0, 8, 0], [40, 0, -9, 0, 9, 0]], rv = planter({ free, H, river: true, trees: given }); for (const _ of rv.way(path.pts, path.w)); for (const _ of rv.groves(0, -60, 200, 14));
 assert.deepEqual(rv.out.trees, [given[0], given[2]], 'only the given trees that stand free'); assert.ok(rv.out.fol.length > 60 && !rv.out.fol.some(f => f[0] === T.hedge || f[0] === T.ball), 'no clipped beds by the river'); assert.ok(RIVER.hedge);
+// estate lawn lies in the terrain wherever plain ground was listed
+assert.match((await import('node:child_process')).execFileSync(process.execPath, ['scripts/paint-estate-green.mjs', '--check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }), / 0 points/);
+// Apartment estates: beds and trees only on the measured ground, the same every time, and nothing of a wide park
+const raw = fs.readFileSync(new URL('../public/data/seoul-estate-green.bin', import.meta.url)), yards = readGreen(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+assert.equal(raw.length, 2 + yards.size * 84); assert.ok(yards.size > 3000);
+const helio = [...yards].find(([k]) => { const [i, j] = k.slice(1).split(',').map(Number); return i === Math.floor((127.107 - 126.978) * 88237.38 / TILE) && j === Math.floor((37.5665 - 37.4975) * 110950 / TILE); });
+assert.ok(helio, 'Helio City has planted ground');
+const [ex, ez] = helio[0].slice(1).split(',').map(v => v * TILE), onGreen = (x, z) => greenAt(helio[1], x - ex, z - ez);
+const yard = () => { const p = planter({ free: (x, z) => x >= ex && x < ex + TILE && z >= ez && z < ez + TILE && onGreen(x, z), H: () => 20, yard: true }); for (const _ of p.estate(ex, ez, helio[1].yaw, onGreen)); return p.out; };
+const Y = yard(); assert.deepEqual(Y, yard(), 'the same estate gets the same planting');
+let points = 0; for (let i = 0; i < 25; i++) for (let j = 0; j < 25; j++) points += onGreen(ex + i * 10, ez + j * 10);
+assert.ok(Y.trees.length > points * .3 && Y.trees.length < points * 1.5, Y.trees.length + ' trees on ' + points + ' points'); assert.ok(Y.fol.length > points); assert.equal(Y.box.length, 0, 'no kerbs in the lawn');
+for (const [x, , z] of Y.trees) assert.ok(onGreen(x, z)); const nearGreen = (x, z) => [-1, 0, 1].some(a => [-1, 0, 1].some(b => onGreen(x + a, z + b))); // a bed follows its 1 m pieces
+for (const f of Y.fol) assert.ok(nearGreen(f[1], f[3]) && f[0] !== T.silver && f[0] !== T.muhly);
+// river paths get lamps too, one row for a walk and a cycle way side by side, and none where a model brings its own
+const L2 = rv.out.lamps.length; assert.ok(L2 >= 4, 'lamps by the river'); for (const _ of rv.way(path.pts.map(([x, z]) => [x, z - 5]), 3)); rv.out.lamps.forEach((a, i) => { for (let j = 0; j < i; j++) assert.ok(Math.hypot(a[0] - rv.out.lamps[j][0], a[2] - rv.out.lamps[j][2]) > 13, 'lamps apart'); });
+const own = planter({ free, H, river: true, trees: [], lit: () => true }); for (const _ of own.way(path.pts, path.w)); assert.equal(own.out.lamps.length, 0);
 console.log('park-planting: PASS (' + tri + ' triangles a plant, ' + A.fol.length + ' plants and ' + A.trees.length + ' trees on 200 m of path, ' + nt + ' trees in the Han River parks)');

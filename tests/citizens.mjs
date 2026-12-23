@@ -2,7 +2,7 @@
 // 오프라인 시민 시뮬레이션(곡선 굽기 도구): 결정성, 메모리(시민당 바이트), 생성/질의 비용, 일과 불변식, 시간대별 타당성
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { decodeCapacity, createPopulation, daySchedule, stateAt, queryLocal, cityStats, ACT, ROLE, NO_CHUNK } from '../scripts/lib/citizen-sim.mjs';
+import { decodeCapacity, createPopulation, daySchedule, stateAt, queryLocal, cityStats, ACT, ROLE, NO_CHUNK, setWeekendDow, setLeave, onLeave, LEAVE_DAY, setShopOff, shopOff, SHOP_OFF, setKidAcad, kidAcad, KID_ACAD, stuSkip, STU_ACAD } from '../scripts/lib/citizen-sim.mjs';
 import { createCitizenDensity, crowdMix } from '../public/npc/citizen-density.js';
 
 const raw = fs.readFileSync('public/data/citizens/capacity.bin');
@@ -126,7 +126,84 @@ let plus = 0; const SN = 2000;
 for (let k = 0; k < SN; k++) plus += ((((k * 2654435761) >>> 4) % 1e3) / 1e3 < 0.5 + 0.5 * Math.max(-0.9, Math.min(0.9, fm[2]))) ? 1 : 0;
 assert.ok(plus / SN > 0.6, `aligned sidewalk: ${(plus / SN * 100).toFixed(0)}% walk toward jobs at 08:30`);
 
+// 147회차: 요일을 알아도 주말 일과는 생활인구에 맞춘 그대로다 (일요일만 줄인 128회차 규칙은 적합을 나쁘게 해 뺐다)
+{
+  const seg2 = new Float32Array(5 * 14), emp = []; for (let i = 0; i < Q.N; i++) if (Q.role[i] === ROLE.WORKER || Q.role[i] === ROLE.SHOPKEEPER) emp.push(i);
+  const snap = () => emp.map(i => Array.from(seg2.subarray(0, daySchedule(Q, i, 40, true, seg2) * 5)).join(','));
+  const base = snap();
+  for (const dow of [6, 0, 3]) { setWeekendDow(() => dow); assert.deepEqual(snap(), base, 'weekday ' + dow + ' keeps the fitted weekend rule'); }
+  setWeekendDow(null);
+  const b = base.filter(x => x.split(',').some((v, k) => k % 5 === 2 && +v === ACT.WORK)).length / base.length;
+  assert.ok(b > .2 && b < .4, `weekend work share ${b.toFixed(3)}`);
+}
+
+// 130회차: 게임이 켜면 직장인의 LEAVE_DAY가 그 평일에 쉰다 (근로자 휴가조사 2022년: 16.6일 x 76.2% / 평일 247일). 꺼져 있으면 전과 같다
+{
+  const seg3 = new Float32Array(5 * 14), wk = []; for (let i = 0; i < Q.N; i++) if (Q.role[i] === ROLE.WORKER && Q.work[i] !== NO_CHUNK) wk.push(i);
+  const snap = day => wk.map(i => Array.from(seg3.subarray(0, daySchedule(Q, i, day, false, seg3) * 5)).join(','));
+  const works = x => x.split(',').some((v, k) => k % 5 === 2 && +v === ACT.WORK);
+  const base = snap(41); assert.ok(base.every(works), 'without leave every worker works on a weekday'); assert.equal(onLeave(Q, wk[0], 41), false);
+  setLeave(LEAVE_DAY);
+  const a = snap(41), b = snap(42), offA = a.filter(x => !works(x)).length / wk.length, offB = b.filter(x => !works(x)).length / wk.length;
+  assert.equal(LEAVE_DAY, .051); assert.ok(Math.abs(offA - LEAVE_DAY) < .02 && Math.abs(offB - LEAVE_DAY) < .02, `on leave ${offA.toFixed(3)}, ${offB.toFixed(3)}`);
+  assert.ok(a.every((x, k) => works(x) ? x === base[k] : !onLeave(Q, wk[k], 41) === false), 'workers not on leave keep the same day');
+  assert.ok(wk.some(i => onLeave(Q, i, 41) !== onLeave(Q, i, 42)), 'leave days differ by day');
+  const kid = Array.from({ length: Q.N }, (_, i) => i).find(i => Q.role[i] === ROLE.STUDENT); assert.equal(onLeave(Q, kid, 41), false, 'only workers take leave');
+  setLeave(0); assert.deepEqual(snap(41), base, 'switching it off restores the day');
+}
+
 console.log(`[PASS] citizen density: downtown lunch ${lunch.toFixed(0)} outdoor (est) vs 3am ${night.toFixed(0)}, mix ${crowdMix(lunch).toFixed(2)}/${crowdMix(night).toFixed(2)}, 100k lookups ${dMs.toFixed(1)} ms`);
 console.log(`[PASS] citizens:${N} agents × ${P.bytesPerAgent} B, gen ${genMs.toFixed(0)} ms, commute ${meanCommute.toFixed(1)} km, ` +
   `weekday home@3h ${(s3.byAct[0] / tot(s3) * 100).toFixed(0)}%, transit@8h ${s8.byAct[2]}, out@12h ${s12.byAct[3]} people(est), ` +
   `downtown 3×3 lunch outdoor ${out(q12)} agents (3am ${out(q3)}), query ${qMs.toFixed(1)} ms / ${q12.evaluated} evaluated`);
+
+// 가게 쉬는 날(게임 전용): 자영업 역할의 SHOP_OFF 가 정해진 평일 하루를 쉰다. 요일을 모르면(연구, 굽기) 아무도 쉬지 않는다.
+{
+  const Q = createPopulation(cap, { count: 20000, seed: 7 }), seg4 = new Float32Array(5 * 14), sh = []; for (let i = 0; i < Q.N; i++) if (Q.role[i] === ROLE.SHOPKEEPER && Q.work[i] !== NO_CHUNK) sh.push(i);
+  const works = (i, day) => { const k = daySchedule(Q, i, day, false, seg4); for (let s = 0; s < k; s++) if (seg4[s * 5 + 2] === ACT.WORK) return true; return false; };
+  setShopOff(SHOP_OFF); assert.ok(sh.every(i => works(i, 41)), 'no weekday known: nobody closes');
+  let days = 0, offs = 0; const perShop = new Map();
+  for (let dow = 1; dow <= 5; dow++) { setWeekendDow(() => dow); for (const i of sh) { days++; if (!works(i, 41)) { offs++; perShop.set(i, (perShop.get(i) || 0) + 1); assert.ok(shopOff(Q, i, 41)); } } }
+  assert.ok(Math.abs(perShop.size / sh.length - SHOP_OFF) < .04, 'shops with a closing day ' + (perShop.size / sh.length).toFixed(3));
+  assert.ok([...perShop.values()].every(v => v === 1), 'one fixed weekday each');
+  assert.ok(Math.abs(offs / days - SHOP_OFF / 5) < .01);
+  const wkr = Array.from({ length: Q.N }, (_, i) => i).find(i => Q.role[i] === ROLE.WORKER); for (let dow = 1; dow <= 5; dow++) { setWeekendDow(() => dow); assert.equal(shopOff(Q, wkr, 41), false); }
+  // 한 주에 여는 날: 음식점 결제 자료 5.54일
+  let open = 0; for (let k = 0; k < 7; k++) { setWeekendDow(() => (k + 1) % 7); for (const i of sh) { const c = daySchedule(Q, i, 41 + k, k > 4, seg4); for (let s = 0; s < c; s++) if (seg4[s * 5 + 2] === ACT.WORK) { open++; break; } } }
+  assert.ok(Math.abs(open / sh.length - 5.54) < .1, 'days open a week ' + (open / sh.length).toFixed(2));
+  setShopOff(0); setWeekendDow(() => 2); assert.ok(sh.every(i => works(i, 41)), 'switching it off restores the day'); setWeekendDow(null);
+}
+
+// 어린이 학원(게임 전용): 참여율 84.4%, 주 7.4시간(2025 사교육비 조사, 초등). 끄면 일과가 그대로다.
+{
+  const Q = createPopulation(cap, { count: 20000, seed: 7 }), sg = new Float32Array(5 * 14), kids = []; for (let i = 0; i < Q.N; i++) if (Q.role[i] === ROLE.CHILD && Q.work[i] !== NO_CHUNK) kids.push(i);
+  const snap = day => kids.map(i => Array.from(sg.subarray(0, daySchedule(Q, i, day, false, sg) * 5)).join(','));
+  const base = snap(41);
+  setKidAcad(KID_ACAD);
+  let h = 0; const goers = new Set();
+  for (let day = 41; day < 46; day++) for (const i of kids) {
+    const k = daySchedule(Q, i, day, false, sg);
+    for (let s = 0; s < k; s++) if (sg[s * 5 + 2] === ACT.SCHOOL && sg[s * 5 + 3] !== Q.work[i]) { // 학교가 아닌 곳의 SCHOOL 구간이 학원
+      h += sg[s * 5 + 1] - sg[s * 5]; goers.add(i); assert.ok(kidAcad(Q, i)); assert.ok(sg[s * 5 + 1] < 19.5, 'home by early evening');
+    }
+  }
+  assert.ok(Math.abs(goers.size / kids.length - KID_ACAD) < .04, 'children attending in a week ' + (goers.size / kids.length).toFixed(3));
+  assert.ok(Math.abs(h / kids.length - 7.4) < 1.2, 'academy hours a week per child ' + (h / kids.length).toFixed(2));
+  assert.ok(base.every((x, j) => !x.split(',').some((v, q) => q % 5 === 2 && +v === ACT.SCHOOL && +x.split(',')[q + 1] !== Q.work[kids[j]])), 'no academy without the game rule');
+  setKidAcad(0); assert.deepEqual(snap(41), base, 'switching it off restores the day');
+  assert.equal(KID_ACAD, .844);
+  console.log('[PASS] children at an academy after school: ' + (100 * goers.size / kids.length).toFixed(1) + '% in a week, ' + (h / kids.length).toFixed(1) + ' h a week');
+}
+
+// 학생 학원(같은 스위치): 학생 역할의 STU_ACAD 만 학원에 다닌다(2025 사교육비 조사 중 73.0%, 고 63.0%). 끄면 그대로다.
+{
+  const Q = createPopulation(cap, { count: 20000, seed: 7 }), sg = new Float32Array(5 * 14), st = []; for (let i = 0; i < Q.N; i++) if (Q.role[i] === ROLE.STUDENT && Q.work[i] !== NO_CHUNK) st.push(i);
+  const week = () => { let h = 0; const go = new Set(); for (let d = 0; d < 7; d++) for (const i of st) { const k = daySchedule(Q, i, 60 + d, d > 4, sg); for (let s = 0; s < k; s++) if (sg[s * 5 + 2] === ACT.SCHOOL && sg[s * 5 + 3] !== Q.work[i]) { h += sg[s * 5 + 1] - sg[s * 5]; go.add(i); } } return { share: go.size / st.length, h: h / st.length, go }; };
+  const off = week(); assert.ok(off.share > .95, 'without the game rule nearly every student attends in a week');
+  setKidAcad(KID_ACAD); const on = week(); setKidAcad(0);
+  assert.ok(Math.abs(on.share - STU_ACAD) < .04, 'students attending in a week ' + on.share.toFixed(3));
+  assert.ok(on.h > 5 && on.h < 7.5, 'academy hours a week per student ' + on.h.toFixed(2));
+  assert.ok([...on.go].every(i => off.go.has(i)), 'nobody new attends');
+  assert.deepEqual(week().h, off.h, 'switching it off restores the week');
+  console.log('[PASS] students at an academy: ' + (100 * on.share).toFixed(1) + '% in a week, ' + on.h.toFixed(1) + ' h a week (was ' + (100 * off.share).toFixed(1) + '%, ' + off.h.toFixed(1) + ' h)');
+}

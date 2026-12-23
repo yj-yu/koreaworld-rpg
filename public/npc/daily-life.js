@@ -49,7 +49,9 @@ export function advanceLife(S, minutes) {
 //   scripts/measure-routine-rules.mjs에서 조사 대비 40대 차이는 -0.21시간에서 -0.08시간, 50대는 +0.18시간에서 +0.11시간이 됐다.
 //   82회차: 출퇴근 시간을 집과 일터 거리로 정하니 멀리 다니는 30대, 40대가 일찍 일어나 큰 표본 수면이 조사보다 0.13, 0.16시간 짧았다.
 //   30대 .1에서 0, 40대 -.1에서 -.2로 6분씩 앞당기고 BED_BASE를 23.69에서 23.72로 올려 평균 23시 28분을 지켰다 (30대 -0.07, 40대 -0.08).
-const BED_BASE = 23.72, BED_AGE = [-.3, -.3, .3, 0, -.2, -.1, -.75];
+//   97회차: 어르신 일자리 뒤 큰 표본에서 60세 이상이 조사보다 0.17시간 적게 잤다. 60세 이상을 -.75에서 -.9로 9분 앞당기고, 평균 23시 28분을 지키려고
+//   20대를 .3에서 .42, 50대를 -.1에서 0으로 늦췄다 (20대 -0.03, 30대 -0.07, 40대 -0.08, 50대 -0.06, 60세 이상 -0.03시간. 모두 추정).
+const BED_BASE = 23.72, BED_AGE = [-.3, -.3, .42, 0, -.2, 0, -.9];
 const bedHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 export function bedHour(n) {
   if (n._bed != null) return n._bed;
@@ -123,9 +125,19 @@ export function plannedMeal(plan, t) {
   return false;
 }
 
+// 아침을 거르는 사람 (111회차). 2024년 국민건강영양조사의 아침식사 결식률(보도로 읽음): 10대 35.5%, 20대 62.1%, 30대 46.8%,
+//   40대 39.1%, 50대 25.3%, 70세 이상 4.9%. 60대와 10세 미만은 2024년 값이 보도에 없어 2022년 같은 조사의 묶음(50~64세 20.4%, 65세 이상 6.4%;
+//   1~2세 2%, 3~5세 7.9%, 6~11세 14.2%)에서 어림한 추정이다: 60대 11%, 10세 미만 9% (113회차).
+//   조사는 하루 단위지만 여기서는 사람의 습관으로 단순화한다: 같은 사람은 날마다 같다 (나이대의 비율은 조사와 같아진다).
+//   거르는 사람은 고정 시각 집밥의 아침을 먹지 않는다. 일과에 아침 행이 따로 있으면(이른 근무 앞) 그 행은 그대로 먹는다.
+//   112회차: 거르는 사람의 허기 값이 8시부터 점심까지 0에 붙어 상황판에 굶는 사람처럼 보였다. 습관이 된 사람은 오전 허기가 약하다고 보고
+//   점심 앞까지 BF_FLOOR 아래로 내려가지 않게 한다 (값은 공표 자료가 없는 추정).
+const BF_SKIP = [.09, .355, .621, .468, .391, .253, .11, .049, .049], BF_FLOOR = .2;
+export const skipsBreakfast = n => n?.age != null && (bedHash(String(n.uuid ?? n.name ?? '') + ':breakfast') >>> 0) / 4294967296 < BF_SKIP[Math.min(8, Math.floor(n.age / 10))];
+
 // bed: 잠드는 시각(bedHour, 24를 넘으면 자정 뒤). 주지 않으면 예전처럼 23시 (외출 고르기는 사람을 모르고 일과만 받는다).
 // wake: 일어나는 시각. 구운 일과에 잠 행이 있으면 그 끝(wakeHour), 없으면 예전처럼 7시.
-function advance(v, night, a, b, row, shift, bed = 23, wake = 7, plan) {
+function advance(v, night, a, b, row, shift, bed = 23, wake = 7, plan, noBf, din) {
   const act = row[2];
   const eat = homeMealSlot(row), home = act === 'home_rest' || eat;
   const work = act === 'work_focus', run = act === 'exercise_run';
@@ -137,15 +149,18 @@ function advance(v, night, a, b, row, shift, bed = 23, wake = 7, plan) {
   let meal = act === 'lunch_local' || eat ? awake : 0;
   if (home && !eat || work) {
     for (const h of night ? [1, 6.5, 15, 20] : [7, 12.5]) {
+      if (noBf && h === 7) continue;
       const part = overlap(a, b, h, h + .5);
       if (part && !plannedMeal(plan, h === 6.5 || h === 7 ? 8 : h === 20 ? 18.5 : h)) meal += part;
     }
     // 저녁은 18시 30분에서 20시 사이에 집이나 일터에 있는 첫 30분에 먹는다. 전에는 18시 30분 정각의 30분뿐이라
     // 19시 넘어 퇴근한 사람은 저녁을 거른 것으로 계산됐다 (일과 굽기 scripts/bake-npc-routines.mjs의 HOME_MEAL 저녁 시간대와 같게 둠, 모형 가정).
-    if (!night && b > 18.5 && a < 20 && !plannedMeal(plan, 18.5)) meal += Math.min(.5, overlap(a, b, 18.5, 20));
+    //   din: 행을 잘게 나누어 계산할 때 그 행의 저녁 30분이 시작하는 시각 (dailyNeeds가 넘긴다. 없으면 이 구간의 첫 30분).
+    if (!night && b > 18.5 && a < 20 && !plannedMeal(plan, 18.5)) meal += din == null ? Math.min(.5, overlap(a, b, 18.5, 20)) : din < 20 ? overlap(a, b, din, Math.min(din + .5, 20)) : 0;
   }
   v.ene = clamp(v.ene + sleep * .105 + awake * (run ? -.17 : act === 'cafe_break' ? .12 : home ? -.018 : -.058));
   v.hun = clamp(v.hun + meal * 1.8 - awake * (run ? .2 : .135) - sleep * .035);
+  if (noBf && b <= 12.5) v.hun = Math.max(v.hun, BF_FLOOR);
   v.soc = clamp(v.soc + awake * (act === 'social_chat' ? .64 : work ? .011 : -.036));
   v.fun = clamp(v.fun + awake * (work ? -.055 : act === 'commute_transit' ? -.03 : home ? .012 : .2));
   return v;
@@ -155,10 +170,14 @@ function advance(v, night, a, b, row, shift, bed = 23, wake = 7, plan) {
 export function dailyNeeds(n, h) {
   const shift = daySleep(n.plan), night = !!shift || n.plan?.[0]?.[2] === 'work_focus';
   const v = start(night), bed = night ? 23 : bedHour(n), wake = wakeHour(n.plan) ?? 7;
+  const noBf = !night && skipsBreakfast(n);
   for (const row of n.plan || []) {
     const [a, b] = row;
     if (a >= h) break;
-    advance(v, night, a, Math.min(b, h), row, shift, bed, wake, n.plan);
+    // 114회차: 긴 행을 한 번에 계산하면 허기가 0에 붙어 있던 시간의 소모까지 끼니에서 빼서, 같은 하루가 행을 나눈 방식에 따라 달라졌다
+    //   (17시부터 자정까지 집에 있는 한 행과 저녁 행이 따로 있는 일과의 19시 허기 0.63과 0.83). 15분씩 끊어 계산한다.
+    const end = Math.min(b, h), din = Math.max(a, 18.5);
+    for (let t = a; t < end - 1e-9;) { const u = Math.min(end, Math.floor(t * 4 + 1 + 1e-9) / 4); advance(v, night, t, u, row, shift, bed, wake, n.plan, noBf, din); t = u; }
   }
   const met = Object.values(n.met || {}).reduce((sum, x) => sum + x, 0);
   v.soc = clamp(v.soc + .06 * (n.ties?.length || 0) + .12 * met);
@@ -166,6 +185,16 @@ export function dailyNeeds(n, h) {
 }
 
 // 출근, 등교, 이동은 그대로 두고 외출 때만 고른다. 같은 시민은 같은 날 같은 선택을 한다.
+// 118회차: 끼니 시간대의 외출이 거의 늘 외식이 되어, 외식을 한 번이라도 한 사람의 날이 한 주 평균 49%였다.
+//   국민건강영양조사(질병관리청 '우리나라 성인의 식생활 현황', 보도로 읽음)의 하루 1회 이상 음식점 식사 비율은 2016년 42.9%, 2021년 30.1%,
+//   2023년 33.6%다(성인, 배달과 단체급식은 따로). 끼니 시간대에 배가 고파도 음식점에 가는 것은 MEAL_Q의 확률로만 한다.
+//   119회차: 일과 일 사이의 외출(직장과 학교의 점심시간)은 전처럼 늘 끼니다. 118회차 값으로는 점심에 나온 직장인의 37%가 밥 대신
+//   공원과 장보기에 갔다. 이 외출에는 구내식당과 급식이 섞여 있어 조사의 음식점 비율과 바로 견줄 수 없다 (단체급식 비율은 찾지 못함).
+//   MEAL_Q는 일 사이가 아닌 외출에만 쓰인다. 값 0.82는 급식이 없는 주말에 끼니를 밖에서 먹은 사람의 날이 조사의 33.6%가 되게 둔 것이다
+//   (주말 33.5%. 주말의 음식점 비율이 한 주 평균과 같다는 가정에 기댄 추정). 평일은 52.1%이고 조사보다 높은 만큼이 급식인지는
+//   확인하지 못했다. 허기가 바닥이면 늘 먹으러 간다.
+const MEAL_Q = .82;
+const isWork = (rows, i, d) => { let r = rows[i + d]; if (r?.[2] === 'commute_transit') r = rows[i + 2 * d]; return r?.[2] === 'work_focus'; };
 export function planOutings(rows, seed, day, age) {
   const shift = daySleep(rows), night = !!shift || rows[0]?.[2] === 'work_focus', v = start(night);
   const social = (seed & 255) / 255, athletic = ((seed >>> 8) & 255) / 255;
@@ -176,7 +205,9 @@ export function planOutings(rows, seed, day, age) {
       const lunch = a >= 11 && a < 14, dinner = a >= 17 && a < 21;
       const choice = ((Math.imul(seed ^ day, 0x9e3779b1) + Math.imul(i, 0x85ebca6b)) >>> 0) / 4294967296;
       let act = 'errand_shop';
-      if (((lunch || dinner) && v.hun < .55) || v.hun < .12) act = 'lunch_local';
+      const dine = ((Math.imul(seed ^ day, 0x27d4eb2f) + Math.imul(i + 1, 0x165667b1)) >>> 0) / 4294967296 < MEAL_Q;
+      const brk = isWork(rows, i, -1) && isWork(rows, i, 1);
+      if (((lunch || dinner) && v.hun < .55 && (dine || brk)) || v.hun < .12) act = 'lunch_local';
       else if (v.ene < .36 && age >= 19) act = 'cafe_break';
       else if (v.soc < .36 + social * .32 && choice < social) act = 'social_chat';
       else if (v.ene > .68 && athletic > .6 && a < 10 && b - a > .3) act = 'exercise_run';
@@ -184,7 +215,9 @@ export function planOutings(rows, seed, day, age) {
       r[2] = r[6] = last = act;
       r[4] = act === 'exercise_run' ? 1.9 : act === 'park_leisure' ? .88 : 1;
     }
-    advance(v, night, a, b, r, shift);
+    // 116회차: dailyNeeds와 같이 15분씩 끊어 계산한다 (긴 행 하나가 허기 바닥 시간의 소모를 다음 끼니에서 빼지 않게)
+    const din = Math.max(a, 18.5);
+    for (let t = a; t < b - 1e-9;) { const u = Math.min(b, Math.floor(t * 4 + 1 + 1e-9) / 4); advance(v, night, t, u, r, shift, 23, 7, undefined, false, din); t = u; }
   }
   return rows;
 }

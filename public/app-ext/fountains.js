@@ -103,6 +103,20 @@ export function readJets(id, mesh) {
   return { jets, gone };
 }
 
+// Where the water of a mesh is heard (public/sfx/street-places.js): the middle, half width and summed height of its jets, and of its falls.
+function heard(mesh, jets) {
+  const spots = [];
+  for (const kind of ['jets', 'fall']) {
+    const own = jets.filter(j => (j.kind === MIST) === (kind === 'fall')), n = own.length;
+    if (!n) continue;
+    const at = i => own.reduce((s, j) => s + j.at[i], 0) / n, x = at(0), z = at(2);
+    spots.push({ kind, x, y: at(1), z, r: own.reduce((r, j) => Math.max(r, Math.hypot(j.at[0] - x, j.at[2] - z)), 0) * .7, flow: own.reduce((s, j) => s + j.h + (j.drop || 0), 0) * (kind === 'fall' ? 12 : 1) });
+  }
+  const list = globalThis.__koopJets ||= new Set(), entry = { mesh, spots };
+  list.add(entry);
+  mesh.geometry.addEventListener('dispose', () => list.delete(entry));
+}
+
 // One mesh for all jets of a plaza.
 export function jetGeometry(jets) {
   const pos = [], at = [], jet = [], glow = [], idx = [], box = new THREE.Box3();
@@ -364,6 +378,7 @@ function settle(e, scene, jets, time, reach, open) {
   scene.add(mesh);
   mesh.updateWorldMatrix(true, false);
   mesh.geometry.addEventListener('dispose', () => mesh.material.dispose());
+  heard(mesh, jets);
   if (!e.glb) mesh.onBeforeRender = () => { mesh.material.emissiveIntensity = night(); };
   return mesh;
 }
@@ -399,7 +414,8 @@ export function prepareFountains(T, e, scene, time, heightAt) {
 export function jetField(T, parent, jets, reach = 160) {
   useThree(T);
   const [x, y, z] = jets[0].at, time = { value: 0 };
-  const mesh = new THREE.Mesh(jetGeometry(jets.map(j => ({ ...j, at: [j.at[0] - x, j.at[1] - y, j.at[2] - z] }))), jetMaterial(time, reach));
+  const local = jets.map(j => ({ ...j, at: [j.at[0] - x, j.at[1] - y, j.at[2] - z] })), mesh = new THREE.Mesh(jetGeometry(local), jetMaterial(time, reach));
+  heard(mesh, local);
   mesh.name = 'fountain-jets';
   mesh.renderOrder = 2;
   mesh.position.set(x, y, z);

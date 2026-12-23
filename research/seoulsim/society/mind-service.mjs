@@ -40,6 +40,7 @@ import {
   runCitizenPanel,
   applyCalibrationNudge,
   defaultCalibrationState,
+  restoreTopicDispersion,
 } from './simile-grounding.mjs';
 import {
   DEFAULT_TREE_OPTIONS,
@@ -51,14 +52,58 @@ import {
   beliefContextSummary,
   inspectReflectionTree,
 } from './reflection-tree.mjs';
+import {
+  createCognitiveState,
+  serializeCognitiveState,
+  arbitrateGoals,
+  evaluateRoleAndNorms,
+  evaluateDynamicReplanSync,
+  selectCognitiveFocusSync,
+  stepCitizenCognition,
+  inspectCitizenCognition,
+  aggregateCognition,
+} from './cognitive-controller.mjs';
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const pick = (arr, h) => arr[h % arr.length];
 const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const round4 = v => Math.round(v * 10000) / 10000;
+const round4 = v => {
+  if (!Number.isFinite(v)) return 0;
+  const r = Math.round(v * 10000) / 10000;
+  return r === 0 || !Number.isFinite(r) ? 0 : r;
+};
 // en dash, em dash, middle dot (built from char codes so this file stays clean for the repo punctuation check)
 const AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0xb7) + ']', 'g');
 const HAS_AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0xb7) + ']');
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+
+function hasAblateTag(o, tag, boolKey, directFalseKeys = []) {
+  if (!o || typeof o !== 'object') return false;
+  for (const dk of directFalseKeys) {
+    if (o[dk] === false) return true;
+  }
+  const ab = o.ablation ?? o.ablate;
+  if (typeof ab === 'string') return ab.split(',').map(s => s.trim()).includes(tag);
+  if (Array.isArray(ab)) return ab.includes(tag);
+  if (ab instanceof Set) return ab.has(tag);
+  if (ab && typeof ab === 'object') {
+    if (ab[tag] === true || ab[boolKey] === false) return true;
+  }
+  return false;
+}
+
+function parseAblationConfig(o = {}) {
+  return {
+    dialogueOrNorms: !hasAblateTag(o, 'no_dialogue_or_norms', 'dialogueOrNorms', [
+      'dialogueEnabled',
+      'enableDialogueOrNorms',
+      'normsEnabled',
+    ]),
+    varianceFloor: !hasAblateTag(o, 'no_variance_floor', 'varianceFloor', ['applyVarianceFloor']),
+    contactCalib: !hasAblateTag(o, 'no_contact_calib', 'contactCalib', ['calibrateContacts']),
+    reflectionTree: !hasAblateTag(o, 'no_reflection_tree', 'reflectionTree', ['reflectionEnabled']),
+  };
+}
 
 const isPlainObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const safeFiniteNum = (v, fallback) => {
@@ -79,15 +124,6 @@ const isValidFiniteInput = v => {
   }
   return false;
 };
-const parseValidId = v => {
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (!s || HAS_AI_P.test(s)) return '';
-    return s;
-  }
-  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
-  return '';
-};
 const DANGEROUS_KEYS = new Set([
   '__proto__',
   'constructor',
@@ -96,6 +132,26 @@ const DANGEROUS_KEYS = new Set([
   'valueOf',
   'hasOwnProperty',
 ]);
+const parseValidId = v => {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (
+      !s ||
+      s.length > 128 ||
+      DANGEROUS_KEYS.has(s) ||
+      HAS_AI_P.test(s) ||
+      CONTROL_CHAR_RE.test(s) ||
+      s.includes('..') ||
+      s.includes('/') ||
+      s.includes('\\')
+    ) {
+      return '';
+    }
+    return s;
+  }
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return '';
+};
 const sanitizeProfile = raw => {
   if (!isPlainObj(raw)) return null;
   const out = {};
@@ -218,10 +274,15 @@ export class MindService {
     this.maxMemories = Math.max(8, Math.floor(safeFiniteNum(o.maxMemories, DEFAULT_TREE_OPTIONS.maxMemories)));
     this.reflectThreshold = Math.max(1, Math.floor(safeFiniteNum(o.reflectThreshold, DEFAULT_TREE_OPTIONS.l1Threshold)));
     this.l2Threshold = Math.max(1, Math.floor(safeFiniteNum(o.l2Threshold, DEFAULT_TREE_OPTIONS.l2Threshold)));
+    this.ablation = parseAblationConfig(o);
     this.hot = new Map(); this.cold = new Map(); this.promotions = 0; this.demotions = 0; this.ticks = 0; this.thoughts = 0;
     this.reflectionL1Total = 0;
     this.reflectionL2Total = 0;
     this.compactionsTotal = 0;
+    this.cognitiveTicks = 0;
+    this.replanCountTotal = 0;
+    this.normSpreadTotal = 0;
+    this.lastAntiCollapse = null;
     this.worldBrief = null;
     this.briefState = { seenNews: new Set(), lastMacroStress: 0, lastBrief: null };
     this.socialRounds = 0;
@@ -264,6 +325,20 @@ export class MindService {
     return res;
   }
   async _stepMindReflection(m, t, opts = {}) {
+    const reflectionEnabled = opts.reflectionEnabled !== false && this.ablation.reflectionTree !== false;
+    if (!reflectionEnabled) {
+      const comp = opts.compact !== false ? this._compactMind(m, t) : null;
+      return {
+        reflectedL1: 0,
+        reflectedL2: 0,
+        compacted: Boolean(comp?.compacted),
+        evicted: comp?.evicted || 0,
+        l1Count: m.reflectionTree?.l1Count || 0,
+        l2Count: m.reflectionTree?.l2Count || 0,
+        memoriesCount: m.mem?.items?.length || 0,
+        ablated: true,
+      };
+    }
     const res = await stepReflectionTree(m, t, this.brain, {
       l1Threshold: this.reflectThreshold,
       l2Threshold: this.l2Threshold,
@@ -302,6 +377,8 @@ export class MindService {
     if (m.grounding?.source === 'provided' && Array.isArray(m.grounding.transcript)) {
       out.gTr = m.grounding.transcript;
     }
+    const cog = serializeCognitiveState(m.cognitive);
+    if (cog) out.cog = cog;
     return out;
   }
   // promote (or touch) a mind; profile from the caller, the cold summary, or derived from the id
@@ -321,12 +398,23 @@ export class MindService {
           this._refreshPsyche(m);
           const prevProvided = m.grounding?.source === 'provided' ? m.grounding.transcript : null;
           m.grounding = this._buildGrounding(id, m.p, m.psyche, prevProvided);
+          if (m.cognitive) {
+            arbitrateGoals(m, this.worldBrief);
+            evaluateRoleAndNorms(m, this.worldBrief);
+          }
         }
       }
       if (!m.grounding) m.grounding = this._buildGrounding(id, m.p, m.psyche);
       if (!m.reflectionTree) m.reflectionTree = createReflectionTree(id, null);
+      if (!m.cognitive) m.cognitive = createCognitiveState(m, null, this.worldBrief);
       return m;
     }
+    m = this._instantiateMind(id, cleanProf, { consumeCold: true });
+    this.hot.set(id, m); this.promotions++;
+    while (this.hot.size > this.hotMax) this.demote(this.hot.keys().next().value);
+    return m;
+  }
+  _instantiateMind(id, cleanProf = null, { consumeCold = false } = {}) {
     const p = { ...this.profileOf(id), ...(cleanProf || {}) };
     const c = this.cold.get(id);
     const ties = c && isPlainObj(c.ties) ? normalizeTies(c.ties) : {};
@@ -370,12 +458,12 @@ export class MindService {
     }
     const grounding = this._buildGrounding(id, p, psyche, sanitizeTranscript(c?.gTr));
     const reflectionTree = createReflectionTree(id, isPlainObj(c?.rt) ? c.rt : null);
-    m = {
+    const m = {
       id, p, mem: new MemoryStream(id, { reflectThreshold: this.reflectThreshold }), thought: '', mood: 0, last: -1,
       psyche, opinions, ties, knownNews, socialReliefDay, grounding, reflectionTree, bioSeeded: Boolean(c?.bioSeeded),
     };
     if (c) {
-      this.cold.delete(id);
+      if (consumeCold) this.cold.delete(id);
       m.mood = cl(safeFiniteNum(c.mood, 0), -1, 1);
       let maxRestoredId = -1;
       if (Array.isArray(c.mem)) {
@@ -461,8 +549,7 @@ export class MindService {
     } else if (m.mem.items.length > 0) {
       m.bioSeeded = true;
     }
-    this.hot.set(id, m); this.promotions++;
-    while (this.hot.size > this.hotMax) this.demote(this.hot.keys().next().value);
+    m.cognitive = createCognitiveState(m, isPlainObj(c?.cog) ? c.cog : null, this.worldBrief);
     return m;
   }
   demote(id) {
@@ -487,6 +574,19 @@ export class MindService {
     for (const m of this.hot.values()) {
       this._refreshPsyche(m);
       this._compactMind(m, briefT);
+      arbitrateGoals(m, this.worldBrief);
+      evaluateRoleAndNorms(m, this.worldBrief);
+      const rp = evaluateDynamicReplanSync(m, this.worldBrief, briefT, {
+        reflectionEnabled: this.ablation.reflectionTree,
+      });
+      this.replanCountTotal += rp.replansAdded || 0;
+      m.cognitive.focus = selectCognitiveFocusSync(
+        m,
+        this.worldBrief,
+        briefT,
+        [],
+        beliefContextSummary(m.reflectionTree),
+      );
     }
     return res;
   }
@@ -498,6 +598,15 @@ export class MindService {
     const seed = typeof o.seed === 'string' && o.seed.trim()
       ? o.seed.replace(AI_P, ',').trim().slice(0, 64)
       : Math.floor(safeFiniteNum(o.seed, this.socialRounds + 1));
+    const dialogueEnabled =
+      o.enableDialogueOrNorms !== false &&
+      o.dialogueEnabled !== false &&
+      this.ablation.dialogueOrNorms !== false;
+    const normsEnabled =
+      o.enableDialogueOrNorms !== false &&
+      o.normsEnabled !== false &&
+      o.enableNormDiffusion !== false &&
+      this.ablation.dialogueOrNorms !== false;
     const res = runSocialRound(this.hot, {
       t: cleanT,
       maxPairs,
@@ -505,13 +614,20 @@ export class MindService {
       seed,
       worldBrief: this.worldBrief,
       calibration: this.calibration,
+      dialogueEnabled,
+      normsEnabled,
     });
     for (const m of this.hot.values()) {
       if (m.psyche) this._applyPsycheCalibration(m.psyche);
       this._compactMind(m, cleanT);
+      if (normsEnabled) {
+        evaluateRoleAndNorms(m, this.worldBrief);
+        arbitrateGoals(m, this.worldBrief);
+      }
     }
     this.socialRounds++;
     this.encounters += res.pairs;
+    this.normSpreadTotal += Math.max(0, Math.floor(safeFiniteNum(res.normUpdates, 0)));
     if (res.layerCounts && typeof res.layerCounts === 'object') {
       const nextLast = {};
       for (const l of CONTACT_LAYERS) {
@@ -534,6 +650,8 @@ export class MindService {
   }
   applyCalibration(payload = {}) {
     const p = payload && typeof payload === 'object' ? { ...payload } : {};
+    const applyVarianceFloor = p.applyVarianceFloor !== false && this.ablation.varianceFloor !== false;
+    const calibrateContacts = p.calibrateContacts !== false && this.ablation.contactCalib !== false;
     const hasTargets = Boolean(
       p.targets ||
       p.targetLifeSat != null ||
@@ -553,7 +671,11 @@ export class MindService {
         contactsByLayer: cur.contacts?.byLayer,
       };
     }
-    const nudge = applyCalibrationNudge(this.calibration, p);
+    const nudge = applyCalibrationNudge(this.calibration, {
+      ...p,
+      applyVarianceFloor,
+      calibrateContacts,
+    });
     this.calibration = nudge.calibration;
 
     const minds = [...this.hot.values()];
@@ -564,46 +686,22 @@ export class MindService {
       }
     }
 
-    const floor = this.calibration.varianceFloor;
-    const antiCollapseApplied = { triggered: false, varianceFloor: floor, topics: [] };
-    if (minds.length >= 2) {
-      for (const k of TOPIC_IDS) {
-        const xs = minds.map(m => safeFiniteNum(m.opinions?.[k], 0));
-        const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-        const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length);
-        if (sd < floor) {
-          antiCollapseApplied.triggered = true;
-          let scale = 1;
-          if (sd > 1e-6) {
-            scale = Math.min(1.15, floor / sd);
-            for (const m of minds) {
-              const cur = safeFiniteNum(m.opinions?.[k], 0);
-              m.opinions[k] = round4(cl(mean + scale * (cur - mean), -1, 1));
-            }
-          } else {
-            // Re-inject a gentle zero-mean dispersion along deterministic initial priors if totally collapsed.
-            const seeds = minds.map(m => initMindOpinions(m.id, m.p.age, m.psyche.traits)[k]);
-            const sMean = seeds.reduce((a, b) => a + b, 0) / seeds.length;
-            const sSd = Math.sqrt(seeds.reduce((a, b) => a + (b - sMean) ** 2, 0) / seeds.length);
-            const step = Math.min(0.08, floor * 0.25);
-            scale = 1.15;
-            for (let i = 0; i < minds.length; i++) {
-              const dir = sSd > 1e-6 ? (seeds[i] - sMean) / sSd : (i % 2 === 0 ? 1 : -1);
-              minds[i].opinions[k] = round4(cl(mean + step * dir, -1, 1));
-            }
-          }
-          const xsAfter = minds.map(m => safeFiniteNum(m.opinions?.[k], 0));
-          const mAfter = xsAfter.reduce((a, b) => a + b, 0) / xsAfter.length;
-          const sdAfter = Math.sqrt(xsAfter.reduce((a, b) => a + (b - mAfter) ** 2, 0) / xsAfter.length);
-          antiCollapseApplied.topics.push({
-            topic: k,
-            sdBefore: round4(sd),
-            sdAfter: round4(sdAfter),
-            scale: round4(scale),
-          });
-        }
-      }
-    }
+    const antiCollapseApplied = restoreTopicDispersion(this.hot, {
+      varianceFloor: this.calibration.varianceFloor,
+      opinionTopicFloor: this.calibration.opinionTopicFloor,
+      enabled: applyVarianceFloor,
+      initOpinionFn: initMindOpinions,
+    });
+    const compactAntiCollapse = {
+      triggered: antiCollapseApplied.triggered,
+      disabled: antiCollapseApplied.disabled,
+      varianceFloor: antiCollapseApplied.varianceFloor,
+      opinionTopicFloor: antiCollapseApplied.opinionTopicFloor,
+      floorTopicsCount: antiCollapseApplied.floorTopicsCount,
+      topics: antiCollapseApplied.topics,
+    };
+    this.lastAntiCollapse = compactAntiCollapse;
+    this.calibration.lastAntiCollapse = compactAntiCollapse;
 
     return {
       ok: true,
@@ -633,14 +731,17 @@ export class MindService {
       socialRounds: this.socialRounds,
       encounters: this.encounters,
       encountersByLayer: { ...this.encountersByLayer },
+      cognition: aggregateCognition(this.hot, { compact: true, ablation: this.ablation }),
       calibration: {
         moodBias: cal.moodBias,
         stressBias: cal.stressBias,
         lonelyBias: cal.lonelyBias,
         lifeSatBias: cal.lifeSatBias,
         varianceFloor: cal.varianceFloor,
+        opinionTopicFloor: cal.opinionTopicFloor ?? 0.18,
         contactScale: cal.contactScale ?? 1.0,
         contactLayerScales: cal.contactLayerScales ? { ...cal.contactLayerScales } : Object.fromEntries(CONTACT_LAYERS.map(l => [l, 1])),
+        lastAntiCollapse: cal.lastAntiCollapse || this.lastAntiCollapse || null,
         cycles: cal.cycles,
       },
       worldBrief: this.worldBrief ? {
@@ -656,7 +757,7 @@ export class MindService {
       } : null,
     };
   }
-  // one tick for the active set: reflection when due, then one thought each (all model calls pooled)
+  // one tick for the active set: reflection when due, PIANO cognition step, then one thought each
   async tick(t, ids, profiles = {}) {
     this.ticks++;
     const profMap = isPlainObj(profiles) ? profiles : {};
@@ -669,6 +770,21 @@ export class MindService {
       const act = typeof m.p.activity === 'string' && Object.hasOwn(TH, m.p.activity) ? m.p.activity : pick(ACTS, h32(m.id + ':' + Math.floor(t)));
       const top = m.mem.retrieve(act + ' ' + (m.p.place || ''), t, 3), hb = h32(m.id + ':' + Math.floor(t));
       const ps = m.psyche;
+      const bCtx = beliefContextSummary(m.reflectionTree);
+      const cogStep = await stepCitizenCognition(
+        m,
+        wb,
+        t,
+        { act, top, beliefSummary: bCtx },
+        this.brain,
+        {
+          reflectionEnabled: this.ablation.reflectionTree,
+          normsEnabled: this.ablation.dialogueOrNorms,
+        },
+      );
+      this.cognitiveTicks++;
+      this.replanCountTotal += cogStep.replansAdded || 0;
+
       const fb = () => {
         if (wb && hb % 4 === 1) {
           if (wb.weather?.heat) return { thought: '날씨가 너무 덥네, 시원한 카페라도 가야겠다' };
@@ -678,6 +794,9 @@ export class MindService {
         }
         if (ps?.sit === 'lonely' && hb % 5 === 2) return { thought: '오늘은 누구랑 이야기라도 나누고 싶네' };
         if (ps?.stress && ps?.sit?.startsWith('st_') && hb % 5 === 3) return { thought: '요즘 좀 피곤하네, 오늘은 일찍 쉬어야지' };
+        if (cogStep?.thought && (cogStep.replanned || hb % 3 === 1)) {
+          return { thought: cogStep.thought };
+        }
         return {
           thought: top[0] && top[0].importance >= 5 && hb % 3 === 0
             ? `${top[0].text.slice(0, 40)}${top[0].kind === 'reflection' || top[0].kind === 'reflection_l2' ? '' : '... 생각나네'}`
@@ -686,10 +805,18 @@ export class MindService {
       };
       const psCtx = psycheSummary(ps);
       const gCtx = groundingBrief(m.grounding);
-      const bCtx = beliefContextSummary(m.reflectionTree);
-      const extraCtx = [psCtx ? `마음: ${psCtx}` : '', gCtx ? `성찰: ${gCtx}` : '', bCtx ? `신념: ${bCtx}` : '', wbCtx ? `세상: ${wbCtx}` : ''].filter(Boolean).join('. ');
+      const cogCtx = cogStep
+        ? `역할: ${cogStep.role}, 목표: ${cogStep.activeGoal}${cogStep.lastPlanSummary ? `, 계획: ${cogStep.lastPlanSummary.slice(0, 50)}` : ''}`
+        : '';
+      const extraCtx = [
+        psCtx ? `마음: ${psCtx}` : '',
+        cogCtx,
+        gCtx ? `성찰: ${gCtx}` : '',
+        bCtx ? `신념: ${bCtx}` : '',
+        wbCtx ? `세상: ${wbCtx}` : '',
+      ].filter(Boolean).join('. ');
       const out = await this.brain.ask('thought', `${m.id}:${Math.floor(t)}${briefKey}`, [
-        { role: 'system', content: 'You are a Korean city resident. Given your profile, what you are doing, psyche, expert grounding, world news and memories, write one short inner thought in casual Korean (max 30 characters). Use commas, never dashes. JSON {"thought":""}' },
+        { role: 'system', content: 'You are a Korean city resident. Given your profile, what you are doing, psyche, role, goal, plan, expert grounding, world news and memories, write one short inner thought in casual Korean (max 30 characters). Use commas, never dashes. JSON {"thought":""}' },
         { role: 'user', content: `${m.p.name || ''}, ${m.p.age || ''}세 ${m.p.job || ''}. 지금 ${act} ${m.p.place || ''}.${extraCtx ? ' ' + extraCtx + '.' : ''} 기억: ${top.map(x => x.text).join(' / ')}` },
       ], fb, j => typeof j.thought === 'string' && j.thought.length > 0 && j.thought.length <= 60);
       m.thought = (typeof out?.thought === 'string' ? out.thought : pick(TH[act], hb)).replace(AI_P, ','); m.last = t; this.thoughts++;
@@ -708,6 +835,10 @@ export class MindService {
     const psCtx = psycheSummary(ps);
     const gCtx = groundingBrief(m.grounding);
     const bCtx = beliefContextSummary(m.reflectionTree);
+    const cog = m.cognitive;
+    const cogCtx = cog
+      ? `역할: ${cog.role}, 목표: ${cog.activeGoal}${cog.lastPlanSummary ? `, 계획: ${cog.lastPlanSummary.slice(0, 60)}` : ''}`
+      : '';
     const briefKey = wb ? `|wb:${wb.gameDay}:${h32((wb.weather?.label || '') + ':' + (wb.topNewsKo || ''))}` : '';
     const fb = () => {
       const base = knows
@@ -720,6 +851,7 @@ export class MindService {
       else if (wb?.topNewsKo) extra = ` 요즘 ${wb.topNewsKo.slice(0, 26)} 이야기가 많더라고요.`;
       else if (ps?.lonely && !knows) extra = ' 혼자 지내다 보니 이렇게 말 걸어 주셔서 반갑네요.';
       else if (ps?.stress) extra = ' 요즘 신경 쓸 일이 좀 많네요.';
+      else if (cog?.focus?.speechCue) extra = ` ${cog.focus.speechCue}`;
       const gLine = groundingChatExcerpt(m.grounding, cleanInput);
       if (gLine) {
         extra = (wb?.weather?.rain || wb?.weather?.heat || wb?.weather?.dust)
@@ -729,8 +861,8 @@ export class MindService {
       return { reply: base + extra };
     };
     const out = await this.brain.ask('chat', `${id}:${t}:${h32(cleanInput)}${briefKey}`, [
-      { role: 'system', content: `You are ${m.p.name || 'a resident'}, ${m.p.age || ''} year old ${m.p.job || ''} in Korea. Reply in natural polite Korean in one or two sentences, consistent with your memories, life story grounding, psyche and current city context. Use commas, never dashes. JSON {"reply":""}` },
-      { role: 'user', content: `${psCtx ? `마음: ${psCtx}\n` : ''}${gCtx ? `성찰: ${gCtx}\n` : ''}${bCtx ? `신념: ${bCtx}\n` : ''}${wbCtx ? `세상: ${wbCtx}\n` : ''}기억: ${top.map(x => x.text).join(' / ') || '없음'}\n플레이어: ${cleanInput}` },
+      { role: 'system', content: `You are ${m.p.name || 'a resident'}, ${m.p.age || ''} year old ${m.p.job || ''} in Korea. Reply in natural polite Korean in one or two sentences, consistent with your memories, life story grounding, civic role, daily plan, psyche and current city context. Use commas, never dashes. JSON {"reply":""}` },
+      { role: 'user', content: `${psCtx ? `마음: ${psCtx}\n` : ''}${cogCtx ? `인지: ${cogCtx}\n` : ''}${gCtx ? `성찰: ${gCtx}\n` : ''}${bCtx ? `신념: ${bCtx}\n` : ''}${wbCtx ? `세상: ${wbCtx}\n` : ''}기억: ${top.map(x => x.text).join(' / ') || '없음'}\n플레이어: ${cleanInput}` },
     ], fb, j => typeof j.reply === 'string' && j.reply.length > 0);
     const rawReply = typeof out?.reply === 'string' ? out.reply : fb().reply;
     const reply = String(rawReply).replace(AI_P, ',');
@@ -755,12 +887,37 @@ export class MindService {
       forceL2: Boolean(o.forceL2),
       compact: o.compact !== false,
     });
+    if (stepRes.reflectedL1 > 0 || stepRes.reflectedL2 > 0) {
+      const rp = evaluateDynamicReplanSync(m, this.worldBrief, t, {
+        reflectionEnabled: this.ablation.reflectionTree,
+      });
+      this.replanCountTotal += rp.replansAdded || 0;
+    }
     return {
       ok: true,
       ...stepRes,
       tree: inspectReflectionTree(m, { maxMemories: this.maxMemories }),
       estimated: true,
     };
+  }
+  getCognition(id, profile, opts = {}) {
+    const sid = String(id);
+    const o = isPlainObj(opts) ? opts : {};
+    if (o.promote === false) {
+      if (this.hot.has(sid)) {
+        return { ...inspectCitizenCognition(this.hot.get(sid), this.worldBrief), promoted: true };
+      }
+      const ephemeral = this._instantiateMind(sid, sanitizeProfile(profile), { consumeCold: false });
+      return { ...inspectCitizenCognition(ephemeral, this.worldBrief), promoted: false };
+    }
+    const m = this.mind(sid, profile);
+    return inspectCitizenCognition(m, this.worldBrief);
+  }
+  cognitionSummary() {
+    return aggregateCognition(this.hot, {
+      cognitiveTicks: this.cognitiveTicks,
+      ablation: this.ablation,
+    });
   }
   snapshot(ids) {
     const o = {};
@@ -778,6 +935,9 @@ export class MindService {
           l2Beliefs: m.reflectionTree ? m.reflectionTree.nodes.filter(n => n.level === 2).length : 0,
           sit: m.psyche?.sit || 'ok',
           ties: tieCount(m.ties),
+          role: m.cognitive?.role || 'quiet_observer',
+          activeGoal: m.cognitive?.activeGoal || 'routine_stability',
+          replanCount: m.cognitive?.replanCount || 0,
         };
       }
     }
@@ -817,6 +977,10 @@ export class MindService {
       reflectionL2Total: this.reflectionL2Total,
       compactionsTotal: this.compactionsTotal,
       avgMemoriesPerHotMind,
+      cognitiveTicks: this.cognitiveTicks,
+      replanCountTotal: this.replanCountTotal,
+      normSpreadTotal: this.normSpreadTotal,
+      ablation: { ...this.ablation },
     };
   }
   save(file) {
@@ -893,6 +1057,14 @@ export function serve(ms, port = 8787, opts = {}) {
         const id = parseValidId(u.searchParams.get('id'));
         if (!id) return send(400, { error: 'valid id required' });
         return send(200, ms.getReflectionTree(id));
+      }
+      if (req.method === 'GET' && u.pathname === '/cognition') {
+        if (u.searchParams.has('id')) {
+          const id = parseValidId(u.searchParams.get('id'));
+          if (!id) return send(400, { error: 'valid id required' });
+          return send(200, ms.getCognition(id, undefined, { promote: false }));
+        }
+        return send(200, ms.cognitionSummary());
       }
       if (req.method === 'GET' && u.pathname === '/panel-survey/latest') {
         if (ms.latestPanel) return send(200, ms.latestPanel);

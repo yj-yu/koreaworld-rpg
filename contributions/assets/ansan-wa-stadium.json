@@ -1,0 +1,19 @@
+{
+  "id": "ansan-wa-stadium",
+  "kind": "landmark",
+  "name": "Ansan Wa Stadium (안산 와스타디움)",
+  "files": [
+    "models/heroes/ansan-wa-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.818666,
+    37.319358
+  ],
+  "notes": "Original Blender model. Centre, turn and the 113.5 m outer radius fitted to the map outline of the main stand (OpenStreetMap contributors, ODbL); the centre agrees with the coordinates on Wikipedia (https://en.wikipedia.org/wiki/Ansan_Wa~_Stadium, 35,000 seats). One lower bowl, covered upper tiers only in the long east and west stands, sky blue and orange seats, athletics track and one large screen after K League United (https://www.kleagueunited.com/2023/04/groundhoppers-guide-to-ansan-wa-stadium.html). The east stand mirrors the west. Roof curve, arch truss, heights, facade, seat pattern, screen position, south gate and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_ansan_wa_stadium.py with three vertex-coloured finishes, no copied imagery or logos."
+}

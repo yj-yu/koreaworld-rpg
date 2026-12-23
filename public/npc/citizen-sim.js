@@ -175,8 +175,45 @@ function farDest(P, anchor, r) {
 // 학생(STUDENT)은 대학생과 고등학생이 섞여 있어 사람마다 반은 대학 달력(추정: 재학생 수가 비슷함, 대학 약 290만, 중고 약 260만).
 let TERM = null;
 export const setTerm = fn => { TERM = typeof fn === 'function' ? fn : null; };
+// 그날의 요일. 게임만 건다 (가게 쉬는 날 shopOff 가 쓴다). 연구 층과 굽기는 요일을 모른다.
+//   주말 근무 확률(WEEKEND.work, shopWork)은 생활인구 주말 곡선(토, 일 구분 없음)에 맞춘 값이라 이틀에 똑같이 쓴다. 근로환경조사(2023년)는
+//   토 26.9%, 일 10.7% 로 다르지만, 일요일만 줄이면 생활인구 적합이 나빠져 뺐다 (147회차, 단순화).
+let DOW = null;
+/** fn(day) -> 0(일) ~ 6(토) */
+export const setWeekendDow = fn => { DOW = typeof fn === 'function' ? fn : null; };
+// 평일 연차 휴가 (130회차). 문화체육관광부 근로자 휴가조사(2022년 기준, 5인 이상 사업체 상용근로자): 부여 16.6일, 소진율 76.2%이므로
+//   한 해 12.6일쯤 쓴다. 평일 근무일을 247일로 보면 하루에 5.1%가 쉰다 (LEAVE_DAY, 추정: 상용근로자 값을 직장인 역할 모두에게 쓰고,
+//   휴가가 여름과 연휴 둘레에 몰리는 것은 넣지 않았다). 휴가인 날은 일하지 않는 주말 일과를 따른다.
+//   게임만 켠다(setLeave). 연구 층과 굽기는 0으로 전과 같고, 거리 인파 수를 정하는 곡선도 그대로다 (단순화).
+export const LEAVE_DAY = .051;
+let LEAVE = 0;
+export const setLeave = p => { LEAVE = p > 0 ? +p : 0; };
+/** 이 직장인이 그 평일에 휴가인가 (게임이 켰을 때만) */
+export const onLeave = (P, i, day) => LEAVE > 0 && P.role[i] === ROLE.WORKER && (hash2(P.seeds[i] ^ 0x1eafda7, day) >>> 0) / 4294967296 < LEAVE;
+// 어린이 학원: 어린이 역할(5 ~ 12세)은 하교 뒤 학원에 가지 않았다. 2025년 초중고 사교육비 조사(2026-03-12 발표)에서 초등학생 사교육 참여율은
+//   84.4%, 주당 참여시간은 7.4시간이다. 참여하는 어린이(KID_ACAD, 사람마다 고정)가 평일의 80% 에 하교 뒤 집 근처 학원에서 1.7 ~ 3.3시간(이동 포함)
+//   을 보내면 주 7.4시간쯤 된다(요일 비율과 길이는 추정, 미취학 5 ~ 6세에도 같은 값을 씀). 생활인구 적합과 굽기에 쓰는 일과는 그대로 두려고
+//   게임에서만 켠다(setKidAcad). 145회차.
+export const KID_ACAD = .844, KID_ACAD_DAY = .8;
+let KIDACAD = 0;
+export const setKidAcad = p => { KIDACAD = p > 0 ? +p : 0; };
+export const kidAcad = (P, i) => KIDACAD > 0 && P.role[i] === ROLE.CHILD && (hash2(P.seeds[i] ^ 0x4ac4d, 3) >>> 0) / 4294967296 < KIDACAD;
+// 학생 학원(같은 스위치): 학생 역할(13 ~ 24세)은 평일마다 50% 로 학원에 가서 한 주에 98% 가 한 번은 갔다(주 9.0시간). 같은 조사에서 중학생 참여율은
+//   73.0%(주 7.2시간), 고등학생 63.0%(6.6시간)다. 둘의 평균 68%(STU_ACAD, 사람마다 고정)만 학원에 다니게 한다: 한 주 참여 65%, 주 5.8시간.
+//   일과는 나이를 모르므로 대학생 나이(19 ~ 24세)를 가르지 못한다(추정, 단순화). 146회차.
+export const STU_ACAD = .68;
+export const stuSkip = (P, i) => KIDACAD > 0 && P.role[i] === ROLE.STUDENT && (hash2(P.seeds[i] ^ 0x4ac4d, 4) >>> 0) / 4294967296 >= STU_ACAD;
+// 가게 쉬는 날: 자영업 역할은 평일 닷새를 모두 열고 주말에도 66% 가 열어 한 주 6.3일 일했다. 음식점 사장 6.6만 명의 결제 자료(페이히어,
+//   헤럴드경제 2026-01-16)는 정기 휴무가 주 1.46일, 곧 주 5.54일 영업이다. 차이 0.79일만큼, 자영업 역할의 79% 가 정해진 평일 하루를 쉰다
+//   (SHOP_OFF; 음식점 값을 모든 자영업에 쓰고 요일은 월 ~ 금에서 고르게 고른 추정). 요일을 아는 게임에서만 켠다(setWeekendDow 와 함께). 144, 147회차.
+export const SHOP_OFF = .79;
+let SHOPOFF = 0;
+export const setShopOff = p => { SHOPOFF = p > 0 ? +p : 0; };
+export const shopOff = (P, i, day) => SHOPOFF > 0 && !!DOW && P.role[i] === ROLE.SHOPKEEPER && (hash2(P.seeds[i] ^ 0x5a0b0ff, 1) >>> 0) / 4294967296 < SHOPOFF
+  && DOW(day) === 1 + (hash2(P.seeds[i] ^ 0x5a0b0ff, 2) >>> 0) % 5;
 const WORK_SD = [1.5, 2.2];
 export function daySchedule(P, i, day, weekend, seg) {
+  const leave = !weekend && (onLeave(P, i, day) || shopOff(P, i, day)); if (leave) weekend = true;
   const r = mulberry32(hash2(P.seeds[i], day)), h = P.home[i], w = P.work[i], ro = P.role[i];
   // 방학인 날의 학생, 아이는 집 중심 일과 (학생 일부는 방학 특강 학원)
   const vac = !!(TERM && !weekend && (ro === ROLE.CHILD || ro === ROLE.STUDENT) && TERM(day, ro === ROLE.STUDENT && (P.seeds[i] & 1) === 1));
@@ -214,7 +251,8 @@ export function daySchedule(P, i, day, weekend, seg) {
     go(w, kid || stu ? ACT.SCHOOL : ACT.WORK, Math.max(leave + 1, 11.8 + r() * 0.4));
     if (!kid && !shop && r() < (stu ? 0.5 : 0.72)) { const l = nearbyRetail(P, w, r), s0 = t; go(l, ACT.OUT, s0 + 0.35 + r() * 0.5); go(w, kid || stu ? ACT.SCHOOL : ACT.WORK, Math.max(t + 0.5, end)); }
     else push(Math.max(t + 0.5, end), kid || stu ? ACT.SCHOOL : ACT.WORK, w);
-    if (stu && r() < 0.5) go(nearbyRetail(P, h, r), ACT.SCHOOL, Math.min(22.5, t + 2 + r() * 2)); // 방과 후 학원(실내)
+    if (kid && kidAcad(P, i) && r() < KID_ACAD_DAY) go(nearbyRetail(P, h, r), ACT.SCHOOL, t + 1.7 + r() * 1.6); // 초등 방과 후 학원(게임 전용)
+    if (stu && r() < 0.5 && !stuSkip(P, i)) go(nearbyRetail(P, h, r), ACT.SCHOOL, Math.min(22.5, t + 2 + r() * 2)); // 방과 후 학원(실내)
     else if (!kid && r() < (shop ? 0.1 : 0.35)) go(nearbyRetail(P, r() < 0.6 ? w : h, r), ACT.OUT, t + 0.8 + r() * 1.7);
     if (kid && r() < 0.5) { go(h, ACT.HOME, t + 1); go(nearbyLeisure(P, h, r), ACT.OUT, t + 1.2 + r() * 0.8); }
     go(h, ACT.HOME, 24);
@@ -223,14 +261,14 @@ export function daySchedule(P, i, day, weekend, seg) {
   if (weekend && ro !== ROLE.NIGHT) {
     const Wk = WEEKEND;
     // 주말 근무: 서비스업 직장인 일부, 자영업 대부분
-    if (w !== NO_CHUNK && ((ro === ROLE.WORKER && r() < Wk.work) || (ro === ROLE.SHOPKEEPER && r() < Wk.shopWork))) {
+    if (!leave && w !== NO_CHUNK && ((ro === ROLE.WORKER && r() < Wk.work) || (ro === ROLE.SHOPKEEPER && r() < Wk.shopWork))) {
       const leave = gauss(r, 9.6, 0.9), end = gauss(r, 18.6, 1.1);
       push(leave, ACT.HOME, h); go(w, ACT.WORK, Math.max(leave + 3, end));
       if (r() < 0.3) go(farDest(P, w, r), ACT.OUT, t + 0.8 + r() * 1.5);
       go(h, ACT.HOME, 24); return n;
     }
     if (ro === ROLE.RETIREE && r() < 0.5) { outing(gauss(r, 6.8, 0.6), 0.7 + r() * 0.8, nearbyLeisure(P, h, r)); go(h, ACT.HOME, t + 0.1); }
-    if (ro === ROLE.STUDENT && r() < Wk.acad) { push(gauss(r, 10, 0.8), ACT.HOME, h); go(nearbyRetail(P, h, r), ACT.SCHOOL, t + 2.5 + r() * 3); go(h, ACT.HOME, t + 0.3); }
+    if (ro === ROLE.STUDENT && r() < Wk.acad && !stuSkip(P, i)) { push(gauss(r, 10, 0.8), ACT.HOME, h); go(nearbyRetail(P, h, r), ACT.SCHOOL, t + 2.5 + r() * 3); go(h, ACT.HOME, t + 0.3); }
     for (const [p, mu, sd, d0, dx, far] of [Wk.o1, Wk.o2]) {
       if (r() >= p) continue;
       const st = Math.max(t + 0.2, gauss(r, mu, sd)); if (st > 22.5) continue;

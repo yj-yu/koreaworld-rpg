@@ -6,6 +6,7 @@ import { createArt } from './art.js';
 import { createBatches, LIVE_BONES } from './batch.js';
 import { createWalks } from './crowd.js';
 import { createBody } from './pose.js';
+import { createFeet } from './feet.js';
 import { createMoves } from './faces.js';
 import { DYES } from './parts-layout.js';
 import { trouble } from './switch.js';
@@ -48,7 +49,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
 
   class Person {
     constructor(id, look, seat, shape, dye) {
-      Object.assign(this, { shape: shape || new Shape(look), lent: !!shape, dye, mine: null, id, look, seat, size: look.scale || 1, position: new THREE.Vector3(), yaw: 0, clip: 'stand', phase: 0, visible: true, onPose: null, hold: -1, level: -1, want: 3, distance: 0, seen: false, body: null, row: -1, fade: 0, lastClip: '', lastPhase: 0, own: null, pose: '', foldClip: '', wears: [[], []] });
+      Object.assign(this, { shape: shape || new Shape(look), lent: !!shape, dye, mine: null, id, look, seat, size: look.scale || 1, position: new THREE.Vector3(), yaw: 0, clip: 'stand', phase: 0, visible: true, onPose: null, grounded: false, feet: undefined, hold: -1, level: -1, want: 3, distance: 0, seen: false, body: null, row: -1, fade: 0, lastClip: '', lastPhase: 0, own: null, pose: '', foldClip: '', wears: [[], []] });
       for (let i = 0; i < 4; i++) place[seat * 16 + 12 + i] = i < 3 ? dye?.packed[i] || 0 : 1;
       this.face = { set: m => this.mood(m), look: (x = 0, y = 0) => { const l = this.info?.slots[0].uLife; if (l) { l[0] = Math.max(-.35, Math.min(.35, x)); l[1] = Math.max(-.2, Math.min(.2, y)); this.tell(0); } }, lively: k => { const l = this.info?.slots[0].uLife; if (l) { l[3] = k; this.tell(0); } } };
     }
@@ -62,7 +63,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
 
     // settings and clothes for a person who gets a joint row of their own
     enter(row) {
-      this.row = row; this.body ||= createBody(THREE, bank, this.info, rigs[this.info.rig], this.info.scale); this.lastClip = '';
+      this.row = row; this.body ||= createBody(THREE, bank, this.info, rigs[this.info.rig], this.info.scale); this.lastClip = ''; this.feet?.reset();
       this.info.slots.forEach((u, i) => { if (i) this.dress(u, i, false); this.tell(i); });
     }
     dress(u, i, sharp) {
@@ -149,7 +150,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
         const own = p.row >= 0 && p.seen && (l < 3 || p.onPose); p.wasOwn = p.own; p.own = own;
         if (own) {
           const c = bank.clips.get(p.clip) || bank.clips.get('stand'); if (c.name !== p.lastClip) { p.fromClip = p.lastClip ? bank.clips.get(p.lastClip) : null; p.fromPhase = p.lastPhase; p.fade = p.fromClip ? 0 : 1; p.lastClip = c.name; } p.fade = Math.min(1, p.fade + dt / .25); p.lastPhase = p.phase;
-          p.body.play(c, p.phase, p.fromClip, p.fromPhase, p.fade * p.fade * (3 - 2 * p.fade)); if (l === 0) p.body.hands.live(clock); p.onPose?.(p.body.bones, p); const pose = p.body.settle(); if (!p.lent) p.pose = pose; p.body.world(x, y, z, p.yaw, p.size); p.body.write(jointData, p.row * LIVE_BONES * 12); sway(p, l, dt); count.live++; place[o + 3] = p.row + 1;
+          p.body.play(c, p.phase, p.fromClip, p.fromPhase, p.fade * p.fade * (3 - 2 * p.fade)); if (l === 0) p.body.hands.live(clock); p.onPose?.(p.body.bones, p); const pose = p.body.settle(); if (!p.lent) p.pose = pose; const joints = p.body.world(x, y, z, p.yaw, p.size); if (p.grounded) (p.feet ??= createFeet(p.info.bones))?.step(joints, dt, x, y, z, origin.x, origin.z, p.size, c.stride > 0, c.stride > 0 && p.fade >= 1); else p.feet?.reset(); p.body.write(jointData, p.row * LIVE_BONES * 12); sway(p, l, dt); count.live++; place[o + 3] = p.row + 1;
         } else { if (!p.lent && (p.foldClip !== p.clip || p.wasOwn)) { p.foldClip = p.clip; p.pose = walks.fold(p.info, p.clip); } walks.at(p.info.rig, p.farClip || p.clip, p.phase, place, o, p.info.knees); place[o + 3] = 0; }
         place[o + 4] = x; place[o + 5] = y; place[o + 6] = z; place[o + 8] = Math.cos(p.yaw); place[o + 9] = Math.sin(p.yaw); place[o + 10] = p.info.scale * p.size; place[o + 11] = p.info.rig;
         const small = l === 3 && focal / p.distance < levels.tiny && p.far.soft || p.far; if (p.distance < shadowRange) shadow.push(small, p.seat); p.level = p.seen ? l : -1; if (!p.seen) continue; count.shown[l]++; if (p.distance < GROUND) under.push(B.square, p.seat);

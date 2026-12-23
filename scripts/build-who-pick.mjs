@@ -15,10 +15,11 @@ const c = [];
 for (const [u, bl] of pool.c) {
   const n = by.get(u), plan = rt.plans?.[u];
   if (!n || !plan) continue;
-  const d = fromNpc({ ...n, plan, rel: rt.rel?.[u] || [] });
+  const job = rt.jobs?.[u]; // 어르신 일자리로 구운 사람은 카드에도 그 직업을 쓴다
+  const d = fromNpc({ ...n, ...(job ? { occupation: job } : {}), plan, rel: rt.rel?.[u] || [] });
   // 풀 블록과 겹치는 활동을 쓴다. 교대 근무자에게는 20시부터 15분도 포함될 수 있다.
   const acts = bl.map(([s, e]) => ai((plan.find(r => r[0] < e && r[1] > s && r[2] !== 'home_rest') || plan.find(r => r[0] < e && r[1] > s))[2]));
-  c.push([u, acts, [d.fz, d.emp ? 1 : 0, Math.round(d.inc), +d.workH.toFixed(2), +d.commH.toFixed(2), d.ties]]);
+  c.push([u, acts, [d.fz, d.emp ? 1 : 0, Math.round(d.inc), +d.workH.toFixed(2), +d.commH.toFixed(2), d.ties], ...(job ? [job] : [])]);
 }
 const out = { v: 1, note: '시작 화면 시민 고르기: [uuid, 풀 블록별 활동 번호, 마음 모형 입력 [가구원, 일함, 가구소득 만원, 주 근로시간, 통근시간, 아는 사람]]. scripts/build-who-pick.mjs', act: ACT, c };
 const txt = JSON.stringify(out) + '\n', OUT = new URL('../public/data/npc/who-pick.json', import.meta.url);

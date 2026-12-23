@@ -28,6 +28,9 @@
  "card_pay": [
   "card_pay.mp3"
  ],
+ "children": [
+  "street/children.mp3"
+ ],
  "chute_open": [
   "chute_open.mp3"
  ],
@@ -51,6 +54,9 @@
  ],
  "descend": [
   "descend.mp3"
+ ],
+ "dog": [
+  "street/dog.mp3"
  ],
  "door_close": [
   "door_close.mp3"
@@ -144,6 +150,12 @@
  "magpie": [
   "street/magpie_1.mp3",
   "street/magpie_2.mp3"
+ ],
+ "market": [
+  "street/market.mp3"
+ ],
+ "metro_gate": [
+  "street/metro_gate.mp3"
  ],
  "moto_start": [
   "moto_start.mp3"
@@ -322,6 +334,9 @@
  ],
  "water_jet": [
   "water_jet.mp3"
+ ],
+ "waterfall": [
+  "street/waterfall.mp3"
  ],
  "wind": [
   "wind.mp3"

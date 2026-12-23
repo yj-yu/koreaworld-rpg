@@ -1,0 +1,19 @@
+{
+  "id": "goseong-hwajinpo-castle",
+  "kind": "landmark",
+  "name": "Castle at Hwajinpo, Goseong (고성 화진포의 성)",
+  "files": [
+    "models/heroes/goseong-hwajinpo-castle.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4436135,
+    38.4740674
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_goseong_hwajinpo_castle.py. A stone Western-style villa of 1938, badly damaged in the war and rebuilt, on a coastal slope among pines: https://xn--ok0b236bp0a.com/place/13433 and https://www.sidae.com/article/2013041814408054831 . The first page lists one basement and two upper levels for the original and says the 1964 rebuilding had one storey; three visible levels, the round bay, terrace, windows and stair here are estimates. The site is the 10 x 16 m regional footprint with a rounded north corner at the south end of the beach, about 140 m east of the address point that page gives. Terrain heights are Terrarium z14 samples. Dimensions not named here, colours and details are estimates (est, approxFacade, approxDims). No photograph, texture, logo or typeface is embedded; sign letters are original block strokes."
+}

@@ -42,7 +42,7 @@ function fitPin(manifest,site){
 
 // Wall keys follow planChunkSigns. Both rows share a wall, but the
 // ground-floor frame and the window above it can differ in depth.
-function mountSigns(tile, host, offsets, manifest) {
+export function mountSigns(tile, host, offsets, manifest) {
   const sectors=manifest.signMountCm??={};
   const rows=sectors[tile.replace('_',',')]??={};
   const used=new Set();

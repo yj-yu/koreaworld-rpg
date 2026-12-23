@@ -176,6 +176,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),blend);
   quad.frustumCulled = false;
   const flat = new T.OrthographicCamera();
+  let warmBlend = true;
   // Display RGB is copied as stored. The alpha written here is unused.
   function mix(weight) {
     const previous=renderer.getRenderTarget(), clear=renderer.autoClear;
@@ -224,6 +225,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     u.uCladding.value=1;
   });
   function noSheets() {
+    warmBlend = true;
     u.tScanTint?.dispose(); u.tScanRelief?.dispose();
     delete u.tScanTint; delete u.tScanRelief; delete u.uScans;
     u.uCladding.value=0;
@@ -302,6 +304,12 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       if (u.uTwigCut) u.uTwigCut.value=.6;
       shadow.autoUpdate=shadow.needsUpdate=false;
       renderer.setRenderTarget(write);
+      // The four faces are drawn on different frames. Queue their blend program
+      // during the first one, with the same target format, before mix needs it.
+      if (warmBlend) {
+        renderer.compile?.(quad,flat);
+        warmBlend = false;
+      }
       // globalThis.__koopReflectAll = 1 keeps everything in the capture for an A/B.
       if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
       // Per-camera detail choices (prop-levels.js) keep the main view's.
@@ -317,8 +325,8 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       renderer.setRenderTarget(previous);
       shadow.autoUpdate=auto; shadow.needsUpdate=pending;
     }
-    // Nothing is on screen yet: take the face again rather than show a strip with holes.
-    if (missing && u.uBlockMix.value<1 && retries++<60) return sparse;
+    // Keep the last complete strip while a reflection-only shader warms up.
+    if (missing && retries++ < (u.uBlockMix.value<1 ? 60 : 3)) return sparse;
     retries=0;
     if (++face===4) {
       face=0;

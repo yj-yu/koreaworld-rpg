@@ -33,7 +33,7 @@ import {
   ringSpeed, sampleEdgeAt, turnOf, viaductEdges,
 } from './road-graph.js';
 import {
-  CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, SIGNAL_VEH, nightFlash, phaseFlash, phaseLeft, placeIntersectionHeads,
+  CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, SIGNAL_VEH, nightFlash, phaseFlash, phaseLeft, placeIntersectionHeads, redLeft,
   setNightFlash, signalFooting, signalPhaseState,
 } from './signals.js';
 import { buildRoadSignAtlas } from './road-signs.js';
@@ -77,7 +77,7 @@ export const loadTrafficPack = async url => {
 let SEOUL_BUS_LINES = { blue: [], green: [] };
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _pos = new THREE.Vector3();
-const _scale = new THREE.Vector3(1, 1, 1), _zeroScale = new THREE.Vector3(0, 0, 0);
+const _scale = new THREE.Vector3(1, 1, 1), _tilt = new THREE.Vector3(1, 1, 1), _zeroScale = new THREE.Vector3(0, 0, 0);
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color(), _sigCol = new THREE.Color(), _lvC = new THREE.Color();
 // [BLDG-A] 버스 도색 칸 색: 채널마다 2 + 몸(0~255) + 띠(0~255)/256, 파랑 정수부에 무늬 x 256(셰이더 veh가 풂, scripts/patches/bus-livery.mjs)
 const packLiv = (im, i, [body, band, pat]) => {
@@ -392,7 +392,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         serviceRoll: isBus ? (i * .6180339887 + .29) % 1 : (i * .618 + .41) % 1,
         kind: k, model, slot: i, order: agents.length, im, isBus, bi: isBus ? busOrd - 1 : -1, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, l0: r || null, edge: null,
         maxSpeed: NaN, active: false, off: i >= cap, c0: i >= cap && i < cnt, xtra: i >= base0 && i < cnt ? ((i - base0) * .7548776662 + k.length * .1) % 1 + 1e-6 : 0, police: k === 'police', hw, fz: fx?.z || 0, emg: k === 'ambulance' || k === 'firetruck', len: NaN, wid: NaN,
-        lane: 0, otT: 0, otL: 0, otE: null, shiftE: null, rampExit: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, blockRecycle: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, rtH: null, turn: 0, pt: 0, cv: null, jq: null, brk: false,
+        lane: 0, otT: 0, otL: 0, otE: null, shiftE: null, rampExit: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, bq: 0, bs: 0, pv: NaN, py: NaN, blockT: 0, blockRecycle: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, rtH: null, turn: 0, pt: 0, cv: null, jq: null, brk: false,
         rsv: i >= cnt ? 1 : 0, ci: -1, cuT: 0, uT: 0, rb: 0, // 수배: 예비 순찰차, 추격 차례, 다시 합류할 수 있는 시각, 차단선에 서 있을 시각
         jrT: 0, jrF: 0, // [BLDG-B] rush hour recycle time and queue start flag (declared here so the agents keep one shape)
         // [BLDG-B] intercity express coach (traffic-ext/intercity.js): coach slots 4 and up run only the estimated routes between the metro
@@ -1859,7 +1859,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     lastLightNight = nt;
     for (let i = 0; i < activeHeadCount; i++) {
       const ph = signalPhaseState(headL[i], simTime, headA[i], _sigOut), r = nightFlash && headL[i].fl ? simTime % 1 < 0.5 ? ph.veh ? 1 : 0.5 : 2 : ph.veh; // 점멸: 0.5초 켜짐(황 또는 적), 0.5초 꺼짐(2)
-      if (glbSignalReady) lampMesh.setColorAt(i, _sigCol.setRGB(r, ph.ped + 2 * Math.ceil(phaseLeft), nt));
+      if (glbSignalReady) lampMesh.setColorAt(i, _sigCol.setRGB(r, ph.ped + 2 * Math.ceil(phaseLeft || (ph.ped ? 0 : redLeft(headL[i], simTime, headA[i]))), nt));
       else {
         const c = r > 1.5 ? -1 : r < 0.45 ? 0 : r < 0.65 ? 1 : 2;
         for (let b = 0; b < 3; b++) lampMesh.setColorAt(i * 3 + b, _bulbs[c === 2 - b ? b + 1 : 0]);
@@ -1873,7 +1873,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (!ag.active) { m[12] = m[13] = NaN; return setM(im, ag.slot, 0, -9999, 0, 0, 0, _zeroScale); }
     const p = m[10] + ag.bp;
     if (p === m[12] && m[9] === m[13] && ag.br === ag._br) { const o = ag.slot * 16 + 12, a = im.instanceMatrix.array; a[o] = m[4]; a[o + 1] = m[5]; a[o + 2] = m[6]; return; }
-    m[12] = p; m[13] = m[9]; ag._br = ag.br; setM(im, ag.slot, m[4], m[5], m[6], p, m[9], _scale, ag.br);
+    m[12] = p; m[13] = m[9]; ag._br = ag.br;
+    // The tilt of the body also rides in the x and y scale (1 mm on a car at most), so the shader can keep the wheels on the road (veh.4.glsl).
+    if (!im.riderSlots) _tilt.set(1 + ag.bp * 0.01, 1 + ag.br * 0.01, 1);
+    setM(im, ag.slot, m[4], m[5], m[6], p, m[9], im.riderSlots ? _scale : _tilt, ag.br);
   }
 
   // Spawning every slot at once took 10 to 25 ms on a regional teleport, on top of the graph build (smooth-play thread, 2026-12-18:
@@ -2765,6 +2768,20 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     }
     return k;
   }
+  // The body on its springs: it dives when braking, squats when pulling away, leans out of a bend and rocks once or twice after a stop.
+  // Estimates by size: 3.7 degrees a g of dive and 5 of roll at 1.4 Hz for a car, softer and slower for a bus or a lorry. An uneven road
+  // adds up to 0.1 degree, tied to the distance driven.
+  function springBody(ag, ax, w, dt) {
+    const m = ag.motion, big = ag.len > 6.5, q = big ? 6.5 : 9, c = 2 * q * (big ? 0.28 : 0.34), h = dt * 0.5;
+    const g = Mmin(1, m[1] / 9) * (big ? 0.0016 : 0.0013), s = m[0] + ag.slot * 7.3;
+    const p = Mmax(-0.035, Mmin(0.035, -ax * (big ? 0.0045 : 0.0065))) + g * (Msin(s * 0.7) + 0.6 * Msin(s * 1.9));
+    const r = Mmax(-0.045, Mmin(0.045, w * (big ? 0.013 : 0.0088))) + g * (Msin(s * 0.53 + 2) + 0.6 * Msin(s * 1.6));
+    for (let i = 0; i < 2; i++) { // two half steps keep it stable down to 7 frames a second
+      ag.bq += ((p - ag.bp) * q * q - c * ag.bq) * h; ag.bp += ag.bq * h;
+      ag.bs += ((r - ag.br) * q * q - c * ag.bs) * h; ag.br += ag.bs * h;
+    }
+    if (!m[1] && Mabs(ag.bp) + Mabs(ag.br) < 3e-4 && Mabs(ag.bq) + Mabs(ag.bs) < 2e-3) ag.bp = ag.br = ag.bq = ag.bs = 0;
+  }
   function updateAgentPose(ag, near = false, dt = 0) {
     const m = ag.motion, e = ag.edge;
     // 멈춘 차: 지난 프레임에 자리,차로,방향,높이가 다 맞춰졌고 바뀐 입력이 없으면 그대로 둔다(신호 대기 줄의 차가 많다)
@@ -3027,8 +3044,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       const nr = near && !ag._fd, ax = nr && ag.pv === ag.pv ? (m[1] - ag.pv) / dt : 0, k = Mmin(1, dt * 6);
       w = nr && w === w ? m[1] * w / dt : 0; ag.pv = m[1]; ag.py = m[9];
       ag.sa += (Mmax(-0.5, Mmin(0.5, w * (ag.im.wB || 2.7) / Mmax(4, m[1] * m[1]))) - ag.sa) * k;
-      ag.bp += (Mmax(-0.03, Mmin(0.03, -ax * 0.005)) - ag.bp) * k; ag.br += ((ag.im.riderSlots ? -Mmax(-0.6, Mmin(0.6, Matan2(w, 9.81))) : Mmax(-0.035, Mmin(0.035, w * 0.008))) - ag.br) * k;
-      if (Mabs(ag.bp) < 1e-4) ag.bp = 0; if (Mabs(ag.br) < 1e-4) ag.br = 0;
+      if (ag.im.riderSlots) {
+        ag.bp += (Mmax(-0.03, Mmin(0.03, -ax * 0.005)) - ag.bp) * k; ag.br += (-Mmax(-0.6, Mmin(0.6, Matan2(w, 9.81))) - ag.br) * k;
+        if (Mabs(ag.bp) < 1e-4) ag.bp = 0; if (Mabs(ag.br) < 1e-4) ag.br = 0;
+      } else if (nr && dt < 0.15) springBody(ag, ax, w, dt); else ag.bp = ag.br = ag.bq = ag.bs = 0;
     }
     writeInstanceMatrix(ag);
     if (dt && !m[1] && !ag.cv && Mabs(lt - ag.lo) < 1e-4 && Mabs(dy) < 1e-4 && y === surface) { ag._pz = m[0]; ag._pE = e; ag._pL = ag.lane; ag._pH = ag.hl; ag._pN = ag.nx; ag._pC = e.crA; ag._pK = streamer?.committedCount; }

@@ -20,7 +20,7 @@ export function pickClip(speed, c, { seed, female, age = 30, slot = 0, talking =
   const wish = STYLES[(c?.ws ?? 0) & 15]?.[0] || 'plain', style = wish === 'pocket' && !pockets ? 'plain' : wish, cane = c?.cane || carriesCane(c) ? 1 : 0, kid = age < 13;
   if (seated(c)) return c.spoon || c.cup || c.st.tableYaw != null ? (talking > 1 ? 'sitTalk' : 'sit') : sitClip({ seed, slot, talking, phone: !!c.sph, back: !!c.st.back, skirt });          // at a table the hands have something to do
   if (c?.transfer && c.transfer.stand < .5) return 'sit';
-  const running = c?.gaitMode === 2 || (c?.gaitMode == null && speed > 2.6), moving = c?.gaitMode == null ? speed > .1 : c.gaitMode > 0;
+  const running = c?.gaitMode === 2 || (c?.gaitMode == null && speed > 2.6), moving = c?.gaitMode == null ? speed > .1 : c.gaitMode > 0 || speed > .3;
   if (running) return walkClip(style, { seed, running: Math.max(speed, 2.2), kid });
   if (moving) return walkClip(kid && style === 'plain' ? 'kid' : style, { seed, female, cane });
   const stand = standClip(style, { seed, slot, talking, cane, waiting: !!c?.waiting }); return stand === 'standPocket' && !pockets ? 'stand' : stand;

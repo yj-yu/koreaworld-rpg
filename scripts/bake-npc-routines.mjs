@@ -10,8 +10,9 @@
 // 결과 행 형식은 templates.json sc 행과 같다: [시작시각, 끝시각, 활동, 앵커, 속도, 실내(0/1), 이유]
 // 결정적: 같은 입력이면 같은 결과 (uuid 해시 시드).
 import fs from 'node:fs';
+import { nearAct, nearLim } from '../public/npc/life-spawn.js'; // 가까운 여가를 당겨 오는 거리 한계 (실행 단계와 같은 값)
 import { resolve } from 'node:path';
-import { NOJOB } from '../public/lib/kr-occupation.js';
+import { NOJOB, SENIOR_JOB } from '../public/lib/kr-occupation.js';
 
 const data = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json', 'utf8'));
 // 재는 용도 (scripts/measure-routine-rules.mjs): BAKE_REPLICAS=K면 시민마다 uuid만 다른 사본 K명을 더 굽는다 (나이, 직업, 성향, 집은 같고 난수 씨앗만 다름).
@@ -25,7 +26,7 @@ if (REPLICAS) {
   if (resolve(OUT) === resolve(GAME) || (a && b && a.dev === b.dev && a.ino === b.ino))
     throw Error('BAKE_REPLICAS needs BAKE_OUT separate from the game file');
 }
-const CITIZENS = REPLICAS ? data.citizens.flatMap(c => [c, ...Array.from({ length: REPLICAS }, (_, k) => ({ ...c, uuid: c.uuid + '#' + (k + 1), src: c.uuid }))]) : data.citizens;
+const CITIZENS0 = REPLICAS ? data.citizens.flatMap(c => [c, ...Array.from({ length: REPLICAS }, (_, k) => ({ ...c, uuid: c.uuid + '#' + (k + 1), src: c.uuid }))]) : data.citizens;
 const STEP = 0.25;
 
 function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h >>> 0; }
@@ -77,6 +78,7 @@ const PIN = {
   '06282231204446a08e7f8ac47bdb9ebd': [[[14.75, 16.25, 'social_chat']], []], // 15시 동대문디자인플라자에서 친구를 기다림 (tests/citizen-drawer.mjs)
   '16f95abbf0824b1eb2e822d4ed3bb151': [[[19.5, 21, 'social_chat']], []], // 그 친구가 퇴근 뒤 만나러 옴 (tests/citizen-drawer.mjs)
   '06f517b7e8054ebabd627a83f8dbd045': [[[17.25, 18.5, 'cafe_break']], []], // 화면 검수가 이 시민의 역 출구 등장 칸을 쓴다 (design-principle/indoor-entry.mjs)
+  '046fc221ea2f4f38b0e00bd3d5b97d58': [[[18.25, 18.75, 'cafe_break']], []], // 퇴근 뒤 카페 30분과 18시 45분 집 저녁 (tests/npc-spawn-identity.mjs). 닿을 수 있는 외출 규칙이 이 칸을 늘이지 않게 고정
 };
 
 const re = (s) => new RegExp(s);
@@ -117,8 +119,17 @@ function commuteKm(n) {
   const km = Math.hypot((h.lat - w.lat) * 111, (h.lon - w.lon) * 88.4);
   return Math.min(1.5, Math.max(.25, Math.round((COMMUTE_BASE + km / COMMUTE_KMH) / STEP) * STEP));
 }
+// 어르신 일자리: 이름 있는 65세 이상 41명 중 일하는 사람은 8명(19.5%)인데 2024년 서울시 노인실태조사(보도 수치)는 44.1%다.
+//   인물 자료의 직업 칸이 "무직"인 65세 이상 가운데 SENIOR_SHARE 를 해시로 골라 어르신 일자리(공익활동) 참여자로 굽는다.
+//   하루 SENIOR_H 시간, 주 2일(요일은 실행 단계 work-day.js offDay). 몫은 추정: 조사 값을 기사 한 편으로만 확인해 차이의 절반쯤만 메운다 (무직인 65 ~ 84세 24명 중 6명, 65세 이상 취업 34%).
+//   서울의 어르신 일자리는 2025년 95,201개, 그 가운데 공익활동 69,200개(서울시 보도자료 2025-02-05). 고른 사람의 직업은 routines.json jobs 로 싣는다.
+const SENIOR_SHARE = .22, SENIOR_H = 3, SENIOR_MAX_AGE = 84; // 85세부터는 주지 않는다 (추정)
+const jobs = {};
+const seniorJob = n => (n.age ?? 0) >= 65 && n.age <= SENIOR_MAX_AGE && /^\s*무직\s*$/.test(n.occupation || '') && hash(n.uuid + ':silverjob') / 4294967296 < SENIOR_SHARE;
+const CITIZENS = CITIZENS0.map(n => { if (!seniorJob(n)) return n; jobs[n.uuid] = SENIOR_JOB; return { ...n, occupation: SENIOR_JOB }; });
 function workHours(n, r) {
   const o = n.occupation || '';
+  if (o === SENIOR_JOB) { const s = 9 + Math.floor(r() * 3) * .5; return [s, s + SENIOR_H]; }
   // 전에는 70세 이상이면 직업이 있어도 일하지 않게 했다 (6명). 그래서 55 ~ 79세 취업 비율이 31%였는데 통계청 경제활동인구조사
   //   고령층 부가조사(2024년 5월)의 55 ~ 79세 고용률은 59.0%다. 직업이 적힌 사람은 나이와 상관없이 일한다.
   if (NOJOB.test(o)) return null;
@@ -301,6 +312,48 @@ function bake(n, rest = false) {
       break;
     }
   }
+  // 닿을 수 있는 외출 (100회차): 외출 칸의 길이가 앞 장소에서 그 앵커까지 가는 시간 어림 + 머무는 15분보다 짧으면
+  //   뒤나 앞의 빈 집 시간으로 늘이고, 자리가 없으면 나가지 않은 것으로 한다. 전에는 2 km 떨어진 카페 30분(걸어서 35분),
+  //   7 km 떨어진 곳의 아침 달리기 30분 같은 칸이 32개(27명) 있어, 깃든 시민이 도착하기 전에 다음 일과로 넘어갔다.
+  //   가는 시간: 2.5 km까지 걸어서 시속 4.5 km에 굽은 길 1.3배, 더 멀면 15분 + 시속 17 km (출퇴근 규칙과 같은 값, 추정).
+  //   고정한 이야기 칸(PIN), 산행, 끼니는 그대로 둔다. 난수 순서와 다른 칸은 바뀌지 않는다.
+  {
+    const hm = HOMES[n.src || n.uuid] || n.anchors.home, spot = k => (k === 'home' ? hm : n.anchors[k]);
+    const placeOf = a => (a === 'home_rest' ? 'home' : a === 'work_focus' ? 'work' : ACT[a] ? (rest && !wk && ACT[a].an === 'work' ? 'leisure' : ACT[a].an) : null);
+    const tripH = (a, b, act) => { const A = spot(a), B = spot(b); if (!A || !B) return 0; let d = Math.hypot((A.lat - B.lat) * 111, (A.lon - B.lon) * 88.4); if (nearAct(n, act)) d = Math.min(d, nearLim(n) / 1000 * .9); return d <= .05 ? 0 : d <= REACH_WALK_KM ? d * 1.3 / 4.5 : .25 + d / 17; };
+    for (let i = 0; i < slots.length;) {
+      let j = i; while (j < slots.length && slots[j][1] === slots[i][1] && slots[j][2] === slots[i][2]) j++;
+      const act = slots[i][1], A = ACT[act], to = placeOf(act), from = !i ? 'home' : slots[i - 1][1] === 'commute_transit' ? (slots.slice(0, i).some(x => x[1] === 'work_focus') ? 'home' : null) : placeOf(slots[i - 1][1]); // 퇴근길 뒤에는 집에서 떠난다
+      if (slots[i][2] === 'free' && A && to && from && to !== 'home' && to !== from && act !== 'hike' && act !== 'lunch_local' && !pinned(slots[i][0])) {
+        const need = Math.ceil((tripH(from, to, act) + REACH_STAY) / STEP - 1e-9) - (j - i);
+        if (need > 0) {
+          let f = 0; while (f < need && spare(j + f)) f++;
+          let g = 0; while (f + g < need && spare(i - 1 - g)) g++;
+          if (f + g >= need) { for (let k = 0; k < f; k++) slots[j + k][1] = act; for (let k = 1; k <= g; k++) slots[i - k][1] = act; j += f; }
+          else for (let k = i; k < j; k++) slots[k][1] = 'home_rest';
+        }
+      }
+      i = j;
+    }
+    // 집에 들르기에는 짧은 틈 (105회차): 두 외출 사이의 빈 집 시간이 집까지 갔다가 다시 나가는 시간 어림보다 짧으면 집에 들르지 않고
+    //   앞의 외출을 그만큼 더 한다 (앞 외출이 가장 긴 길이를 넘으면 뒤의 외출을 앞당긴다. 둘 다 안 되면 그대로 둔다).
+    //   공원 30분, 집 30분, 다시 공원 같은 하루가 7명에게 있었다 (4주의 2.6%).
+    const runAt = k => { let a = k, b = k; while (a > 0 && slots[a - 1][1] === slots[k][1] && slots[a - 1][2] === slots[k][2]) a--; while (b + 1 < slots.length && slots[b + 1][1] === slots[k][1] && slots[b + 1][2] === slots[k][2]) b++; return [a, b + 1]; };
+    const outing = k => slots[k] && slots[k][2] === 'free' && ACT[slots[k][1]] && slots[k][1] !== 'home_rest' && placeOf(slots[k][1]) !== 'home';
+    for (let i = 1; i < slots.length - 1;) {
+      if (!(slots[i][1] === 'home_rest' && slots[i][2] === 'free')) { i++; continue; }
+      const [a, b] = runAt(i);
+      if (a > 0 && b < slots.length && outing(a - 1) && outing(b) && slots.slice(a, b).every((x, k) => spare(a + k))) {
+        const pa = slots[a - 1][1], na = slots[b][1], gap = b - a;
+        if (tripH(placeOf(pa), 'home', pa) + tripH('home', placeOf(na), na) > gap * STEP + 1e-6) {
+          const [p0] = runAt(a - 1), [, n1] = runAt(b);
+          if ((a - p0 + gap) * STEP <= ACT[pa].max + .01 && pa !== 'hike') for (let k = a; k < b; k++) slots[k][1] = pa;
+          else if ((n1 - b + gap) * STEP <= ACT[na].max + .01 && na !== 'hike') for (let k = a; k < b; k++) slots[k][1] = na;
+        }
+      }
+      i = b;
+    }
+  }
   // 같은 행동의 연속 칸을 블록으로 합친다.
   const rows = [];
   for (const [h, act, why] of slots) {
@@ -320,6 +373,8 @@ function bake(n, rest = false) {
 //   16시 뒤에 끼니 행이 없는 하루는 HOME_DINNER 시간대에 집에 머무는 첫 30분을 저녁 식사 행으로 한다 (활동 dinner_local, 장소 집, 이유 meal_home:
 //   실행 단계가 쓰는 것과 같은 꼴). 시간대는 work-day.js의 DINNER와 같은 추정이다. 아침과 점심의 집밥은 아직 행이 없다 (단순화).
 const HOME_DINNER = [18, 22];
+// 실행 단계(public/npc/life-spawn.js nearLeisure)는 공원, 카페, 수다, 개 산책, 달리기를 집이나 지금 자리에서 2 km(65세 이상 1 km) 안의 자리로 당겨 온다. 가는 시간도 그 거리로 센다.
+const REACH_WALK_KM = 2.5, REACH_STAY = .25; // 닿을 수 있는 외출: 걸어가는 한계 거리와 도착해서 머무는 가장 짧은 시간 (추정)
 function homeDinner(rows) {
   if (rows.some(r => r[2] === 'lunch_local' && r[0] >= 16)) return rows;
   const k = rows.findIndex(r => r[2] === 'home_rest' && r[6] === 'home_rest' && Math.max(r[0], HOME_DINNER[0]) + .5 <= Math.min(r[1], HOME_DINNER[1] + .5));
@@ -374,6 +429,8 @@ fs.writeFileSync(OUT, JSON.stringify({
   hikes,
   // 쉬는 날 긴 산행(장소 표시 'hikeR')의 목적지: 대중교통으로 가는 더 높은 산. 런타임이 anchors.hikeR로 넣는다
   hikesRest,
+  // 어르신 일자리로 구운 사람의 직업 (인물 자료의 직업 칸은 무직): 런타임이 occupation 을 바꾼다
+  jobs,
   // 실제 주거 건물에 배정한 집 (scripts/bake-npc-homes.mjs, 추정 배정): 런타임에 anchors.home을 바꾼다
   homes: Object.fromEntries(Object.entries(HOMES).map(([u, h]) => [u, { lat: h.lat, lon: h.lon, label: h.label }])),
 }) + '\n');

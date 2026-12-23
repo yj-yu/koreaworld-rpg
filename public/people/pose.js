@@ -13,7 +13,13 @@ const invert = (p, q, out = new Float32Array(12)) => { // inverse of a rotation 
   const [x, y, z, w] = q, m = [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];
   for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) out[r * 4 + c] = m[r * 3 + c]; out[r * 4 + 3] = -(m[r * 3] * p[0] + m[r * 3 + 1] * p[1] + m[r * 3 + 2] * p[2]); } return out;
 };
-const times = (o, at, A, a, B, b) => { for (let r = 0; r < 12; r += 4) { const x = A[a + r], y = A[a + r + 1], z = A[a + r + 2]; o[at + r] = x * B[b] + y * B[b + 4] + z * B[b + 8]; o[at + r + 1] = x * B[b + 1] + y * B[b + 5] + z * B[b + 9]; o[at + r + 2] = x * B[b + 2] + y * B[b + 6] + z * B[b + 10]; o[at + r + 3] = x * B[b + 3] + y * B[b + 7] + z * B[b + 11] + A[a + r + 3]; } };
+// a product of two 3x4 matrices, written out: it runs a few thousand times a frame
+const times = (o, at, A, a, B, b) => {
+  const b0 = B[b], b1 = B[b + 1], b2 = B[b + 2], b3 = B[b + 3], b4 = B[b + 4], b5 = B[b + 5], b6 = B[b + 6], b7 = B[b + 7], b8 = B[b + 8], b9 = B[b + 9], b10 = B[b + 10], b11 = B[b + 11];
+  let x = A[a], y = A[a + 1], z = A[a + 2]; o[at] = x * b0 + y * b4 + z * b8; o[at + 1] = x * b1 + y * b5 + z * b9; o[at + 2] = x * b2 + y * b6 + z * b10; o[at + 3] = x * b3 + y * b7 + z * b11 + A[a + 3];
+  x = A[a + 4]; y = A[a + 5]; z = A[a + 6]; o[at + 4] = x * b0 + y * b4 + z * b8; o[at + 5] = x * b1 + y * b5 + z * b9; o[at + 6] = x * b2 + y * b6 + z * b10; o[at + 7] = x * b3 + y * b7 + z * b11 + A[a + 7];
+  x = A[a + 8]; y = A[a + 9]; z = A[a + 10]; o[at + 8] = x * b0 + y * b4 + z * b8; o[at + 9] = x * b1 + y * b5 + z * b9; o[at + 10] = x * b2 + y * b6 + z * b10; o[at + 11] = x * b3 + y * b7 + z * b11 + A[a + 11];
+};
 export const farNames = (bank, names) => [...bank.bones, ...names.filter(n => n.startsWith('Skirt.'))];
 
 export function createBody(THREE, bank, { bones: list, leg, bodyY, skirt = -1, seats = {}, knees = 9, lies, lap = null, seed, age }, rig = null, scale = 1) {

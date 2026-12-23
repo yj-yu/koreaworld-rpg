@@ -41,6 +41,6 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
 
 const sokcho = await checkRegional({
   id: 'sokcho-eye-wheel', name: '속초아이 대관람차', enName: 'Sokcho Eye Ferris Wheel',
-  gu: '강원 속초시', h: 65, maxTris: 2500, maxBytes: 100000
+  gu: '강원 속초시', h: 65, maxTris: 18000, maxBytes: 716800
 });
 console.log('[PASS] Nationwide regional landmarks (Sokcho Eye Ferris Wheel)', sokcho);

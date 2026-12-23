@@ -32,7 +32,30 @@ const _wq = [];
 let _wf = 0;
 export const warmHidden = o => { if (o) { _wq.push(o); _wf = 0; } };
 export function createZeroHitch({ renderer, scene, camera }) {
-  const cA = o => { try { return Promise.resolve(renderer.compileAsync?.(o, camera, scene)).catch(() => {}); } catch (e) { return Promise.resolve(); } };
+  const cA = o => {
+    try {
+      if (!skipOk || !gl?.fenceSync || !renderer.isWebGLRenderer) return Promise.resolve(renderer.compileAsync?.(o, camera, scene)).catch(() => {});
+      // Keep both shadow variants. Three's compileAsync polls immediately, while earlier
+      // draws are still queued, and the next compile can change currentProgram.
+      const programs = new Set();
+      for (const m of renderer.compile(o, camera, scene)) {
+        const p = props.get(m).currentProgram;
+        if (p?.program && p.isReady) programs.add(p);
+      }
+      if (programs.size) return new Promise(resolve => {
+        const start = performance.now();
+        const poll = () => {
+          if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
+          try {
+            for (const p of programs) if (!p.program || p.isReady()) programs.delete(p);
+          } catch { return resolve(); }
+          if (programs.size) setTimeout(poll, 16); else resolve();
+        };
+        setTimeout(poll, 16);
+      });
+    } catch (e) { console.warn('landmark warmup failed', e); }
+    return Promise.resolve();
+  };
   warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); sm.enabled = !e; const b = cA(o); sm.enabled = e; return Promise.all([a, b]); };
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _cp = new THREE.Vector3();
   const MAXL = 10, _tl = new Array(MAXL).fill(null), _td = new Float32Array(MAXL);
@@ -46,6 +69,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
   const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
   const pending = new Set();
+  let capturing = false;
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
     // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
@@ -101,10 +125,17 @@ export function createZeroHitch({ renderer, scene, camera }) {
     console.error('THREE.WebGLProgram: Shader Error', p.name, gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map(s => gl.getShaderInfoLog(s)));
   };
   const hold = p => {
-    const gu = p?.getUniforms, wait = skipOk && p.isReady && !p.isReady(), t0 = performance.now(); if (!gu) return;
+    const gu = p?.getUniforms, t0 = performance.now(), born = frameN;
+    if (!gu) return;
+    // Querying a just-linked program can drain an entire frame of traffic and shadows.
+    // Only defer first appearances inside the existing skip guard. Keep seen objects,
+    // loading screens, one-off renders and renderers without fences on their normal path.
+    const freshDraw = catching && !covered && born > 0 && gl?.fenceSync && p.program && p.isReady && (capturing || behind);
+    if (skipOk && !catching && p.program && p.isReady && born > 0 && !covered) pending.add(p);
     p.getUniforms = () => {
       if (skipOk && catching) { // 바로 아래 rbd가 받을 때만 던진다
-        const t = performance.now(), ok = !wait || p.isReady();
+        if (freshDraw && born === frameN) { pending.add(p); throw SKIP; }
+        const t = performance.now(), ok = !p.isReady || p.isReady();
         if (ok) readyAt = t;
         if (!ok && (patient || t - Math.max(t0, readyAt) < 4000 && t - t0 < 30000) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) {
           if (p.program) pending.add(p);
@@ -150,12 +181,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
     count(s.a, plain); count(s.b, full); s.wait = true;
   };
   const rbd = (cam, sc, geo, mat, obj, grp) => {
-    const seen = shown.get(obj);
+    const seen = capturing ? null : shown.get(obj);
     if (!skipOk || !frameOn || catching || (sc && sc !== scene) || sc && !mat.plain && seen?.has(mat)) return drawn(cam, sc, geo, mat, obj, grp);
     catching = true; patient = !!mat.plain;
     try {
       drawn(cam, sc, geo, mat, obj, grp);
-      if (seen) seen.add(mat); else shown.set(obj, new WeakSet([mat]));
+      if (!capturing) { if (seen) seen.add(mat); else shown.set(obj, new WeakSet([mat])); }
     } catch (e) {
       if (e !== SKIP) throw e;
       patient = false;
@@ -201,8 +232,8 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 본 화면과 같은 장면을 다른 카메라로 찍는 곳(유리에 비칠 거리 촬영)도 덜 된 셰이더를 기다리지 않는다. 빠진 물체 수를 돌려준다.
   function partial(draw) {
     if (!skipOk || frameOn) { draw(); return 0; }
-    const s0 = skips; skips = 0; frameOn = true;
-    try { draw(); return skips; } finally { frameOn = false; skips = s0; }
+    const s0 = skips; skips = 0; capturing = frameOn = true;
+    try { draw(); return skips; } finally { capturing = frameOn = false; skips = s0; }
   }
   // 첫 화면: 로딩 화면 뒤에서 그리다가 빠진 물체 없이 두 번 이어 그리면(늦어도 ms 뒤) 알린다.
   const whenWhole = (ms = 4000) => new Promise(res => {

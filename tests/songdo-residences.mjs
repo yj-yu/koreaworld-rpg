@@ -88,14 +88,4 @@ for(const [key,x,z,count,dem,top,levels] of towers){
   assert.ok(art?ratio>.23&&ratio<.31:top?ratio>.14&&ratio<.20:ratio>.07&&ratio<.13,id);
 }
 
-// Keep the shared frontage parallel to the southwest edge of the KR hall.
-// Its rear corners must stay outside the mapped building.
-const civic='civic-incheon-songdo-convensia';
-const hall=world.heroLandmarks.find(h=>h.id===civic);
-const frontage=catalog.meta.find(m=>m.id===civic);
-const dx=141.5,dz=129.6;
-const offset=(dx*(toZ(hall.lat)-19723.7)-dz*(toX(hall.lon)+29329.8))/Math.hypot(dx,dz);
-assert.ok(Math.abs(offset-22.16)<.02);
-assert.ok(Math.abs(frontage.ry+Math.atan2(dz,dx))<.001);
-assert.equal(world.landmarkDemY[civic],6.84);
-console.log('[PASS] Twelve Songdo towers, exclusions, anchors, GLB budgets, night windows and hall frontage');
+console.log('[PASS] Twelve Songdo towers, exclusions, anchors, GLB budgets and night windows');

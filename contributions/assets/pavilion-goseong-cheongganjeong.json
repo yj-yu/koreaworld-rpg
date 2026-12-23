@@ -1,0 +1,19 @@
+{
+  "id": "pavilion-goseong-cheongganjeong",
+  "kind": "landmark",
+  "name": "Cheongganjeong Pavilion, Goseong (고성 청간정)",
+  "files": [
+    "models/heroes/pavilion-goseong-cheongganjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.55836,
+    38.264454
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_pavilion_goseong_cheongganjeong.py. Three by two bays, the hip-and-gable roof, the raised stone supports, the plaque under the eaves and the hill at the mouth of the Cheonggan stream follow https://encykorea.aks.ac.kr/Article/E0056226 . Twelve octagonal stone pillars carry the floor, as described in the project brief. Pillar height, bay widths, railing, stair, paintwork and the facing are estimated. The plaque is an original block-stroke rendering, not a copy of the calligraphy. Terrain heights are Terrarium z14 samples. Dimensions not named here, colours and details are estimates (est, approxFacade, approxDims). No photograph, texture, logo or typeface is embedded; sign letters are original block strokes."
+}

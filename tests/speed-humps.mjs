@@ -1,7 +1,7 @@
 // Speed humps (public/props-ext/speed-humps.js): spots along a way
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { humpSpots } from '../public/props-ext/speed-humps.js';
+import { humpSpots, underMain } from '../public/props-ext/speed-humps.js';
 
 const way = (c, L, extra = {}) => ({ c, w: 5, pts: [[0, 0], [L, 0]], ...extra });
 // school zone: about every 40 m, never within 12 m of the ends
@@ -22,5 +22,8 @@ for (let seed = 0; seed < 50; seed++) {
 // a bend: the hump keeps 2.5 m of straight segment on both sides
 const bent = { c: 4, w: 5, pts: [[0, 0], [41, 0], [41, 60]] };
 for (let seed = 0; seed < 60; seed++) for (const [x, z] of humpSpots(bent, () => true, seed)) assert.ok(Math.hypot(x - 41, z) >= 2.5 - 1e-9, 'away from the bend');
+// an alley line inside a main road's carriageway gets none, one beside it keeps its humps
+const main = { c: 0, w: 22, pts: [[0, 0], [100, 0]] }, alley = way(5, 100);
+assert.ok(underMain([alley, main], 50, 8) && !underMain([alley, main], 50, 14) && !underMain([alley], 50, 0));
 assert.ok(fs.readFileSync(new URL('../public/props-ext/sign-extras.js', import.meta.url), 'utf8').includes('shp?.dispose()'));
 console.log('speed-humps: PASS');

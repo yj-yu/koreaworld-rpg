@@ -2,7 +2,7 @@
 // Checks the baked shader against its patch, the rotation it carries, the cabin box, the roof-line fill and the lean rule.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { cabinBox, streetSides } from '../public/traffic-ext/car-cabin.js';
 import { applyCabin, cabinChunks } from '../scripts/patches/car-cabin.mjs';
 import { applyPaintLight } from '../scripts/patches/car-paint-light.mjs';
@@ -119,9 +119,28 @@ version++; run(4);
 assert.ok(row(0)[1] > 0, 'the new block to the west is mirrored once the chunk count changes');
 assert.equal(row(0)[0], want);
 
-// 5. Two-wheelers lean into the bend by atan(lateral acceleration / g); cars keep rolling out of it by a few degrees.
-const rule = /ag\.br \+= \(\(ag\.im\.riderSlots \? -Mmax\(-0\.6, Mmin\(0\.6, Matan2\(w, 9\.81\)\)\) : Mmax\(-0\.035, Mmin\(0\.035, w \* 0\.008\)\)\) - ag\.br\) \* k;/;
+// 5. Two-wheelers lean into the bend by atan(lateral acceleration / g); the body of a car rides on springs.
+const rule = /ag\.br \+= \(-Mmax\(-0\.6, Mmin\(0\.6, Matan2\(w, 9\.81\)\)\) - ag\.br\) \* k;/;
 assert.match(src, rule);
+const body = src.match(/function springBody\(ag, ax, w, dt\) \{[^]*?\n  \}/)[0];
+const springBody = Function('Mmin', 'Mmax', 'Mabs', 'Msin', body + 'return springBody;')(Math.min, Math.max, Math.abs, Math.sin);
+for (const len of [4.6, 11]) for (const dt of [1 / 120, 1 / 60, 1 / 8]) {
+  const ag = { slot: 3, len, motion: [0, 14, 0], bp: 0, br: 0, bq: 0, bs: 0 }; let dive = 0, back = 0;
+  while (ag.motion[1] > 0) { ag.motion[1] = Math.max(0, ag.motion[1] - 3.5 * dt); ag.motion[0] += ag.motion[1] * dt; springBody(ag, -3.5, 0, dt); dive = Math.max(dive, ag.bp); }
+  assert.ok(dive > .013 && dive < .06, `braking dips the nose (${dive} rad, ${len} m, ${dt} s)`);
+  for (let t = 0; t < 6; t += dt) { springBody(ag, 0, 0, dt); back = Math.min(back, ag.bp); }
+  assert.ok(back < -.001, 'it rocks back once stopped'); assert.deepEqual([ag.bp, ag.br, ag.bq, ag.bs], [0, 0, 0, 0], 'and comes to rest, so a waiting car costs nothing');
+  ag.motion[1] = 9; for (let t = 0; t < 3; t += dt) springBody(ag, 0, 3, dt); // left bend at .3 g
+  assert.ok(ag.br > .015 && ag.br < .05, 'the body leans out of a bend ' + ag.br);
+}
+// The wheels stay on the road while the body tilts: the same small rotation, undone in the vertex shader from the x and y scale.
+assert.match(src, /_tilt\.set\(1 \+ ag\.bp \* 0\.01, 1 \+ ag\.br \* 0\.01, 1\)/);
+const wheel = parts => parts.find(p => p.includes('vec2 ti=')), glsl = wheel(JSON.parse(readFileSync(new URL('../public/data/traffic-meta.json', import.meta.url), 'utf8')).veh);
+assert.ok(glsl.includes('transformed+=vec3(ti.y*transformed.y,ti.x*transformed.z-ti.y*transformed.x,-ti.x*transformed.y);'));
+for (const [bp, br] of [[.045, 0], [0, .05], [-.03, .04]]) for (const [x, y, z] of [[.8, 0, 1.35], [-.8, .33, -1.35], [.8, .66, -1.35]]) {
+  const kept = new Vector3(x + br * y, y + bp * z - br * x, z - bp * y).applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(bp, 0, br, 'YXZ')));
+  assert.ok(kept.distanceTo(new Vector3(x, y, z)) < .006, 'wheel moves ' + kept.distanceTo(new Vector3(x, y, z)));
+}
 assert.match(src, /w = nr && w === w \? m\[1\] \* w \/ dt : 0;/, 'w is speed times yaw rate: the lateral acceleration');
 const lean = w => -Math.max(-.6, Math.min(.6, Math.atan2(w, 9.81)));
 near(lean(7 * .39), -.2715, 1e-3);            // 7 m/s through a 18 m bend: 15.6 degrees

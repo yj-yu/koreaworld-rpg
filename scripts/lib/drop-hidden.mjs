@@ -4,7 +4,8 @@
 // other surfaces, nothing is lost by leaving the triangle out. What only a
 // thin part hides stays, because past 420 m the thin parts are not drawn
 // (detail-last.mjs). In an arcade people look around inside: there a ray only
-// counts as stopped within `indoors` metres.
+// counts as stopped within `indoors` metres. With `turn`, a face seen only from
+// behind was wound the wrong way: it is turned to face out instead.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { compactPrimitive, simplifyPrimitive } from '@gltf-transform/functions';
@@ -84,7 +85,7 @@ export async function simplifyGlb(file, error) {
   return after;
 }
 
-export async function dropHidden(file, { width = .6, indoors = Infinity } = {}) {
+export async function dropHidden(file, { width = .6, indoors = Infinity, turn = false } = {}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.read(file), list = [], T = [], thin = new Set();
   for (const node of doc.getRoot().listNodes()) for (const prim of node.getMesh()?.listPrimitives() ?? []) {
     const m = node.getWorldMatrix(), pos = prim.getAttribute('POSITION'), index = prim.getIndices().getArray(), v = [];
@@ -101,11 +102,11 @@ export async function dropHidden(file, { width = .6, indoors = Infinity } = {}) 
   const hit = tree(T), solid = [], M = [];
   for (let i = 0; i < T.length / 9; i++) if (!thin.has(i)) { solid[i] = M.length / 9; for (let v = 0; v < 9; v++) M.push(T[i * 9 + v]); }
   const hitSolid = thin.size && M.length ? tree(M) : hit;
-  const seen = (i, both, hit, self, reach) => {
+  const seen = (i, sides, hit, self, reach) => {
     const o = i * 9, a = T.slice(o, o + 3), u = [0, 1, 2].map(e => T[o + 3 + e] - a[e]), w = [0, 1, 2].map(e => T[o + 6 + e] - a[e]);
     const raw = cross(u, w), len = Math.hypot(...raw);
     if (len < 1e-10) return false;
-    for (const side of both ? [1, -1] : [1]) {
+    for (const side of sides) {
       const n = raw.map(x => x / len * side);
       for (const [s, t] of SPOTS) {
         const p = [0, 1, 2].map(e => a[e] + u[e] * s + w[e] * t + n[e] * .002);
@@ -115,17 +116,34 @@ export async function dropHidden(file, { width = .6, indoors = Infinity } = {}) 
     }
     return false;
   };
-  let before = 0, after = 0;
+  const open = (i, sides) => seen(i, sides, hit, i, indoors) || !thin.has(i) && thin.size && seen(i, sides, hitSolid, solid[i], Infinity);
+  let before = 0, after = 0, turned = 0;
   for (const { prim, index, from, both } of list) {
-    const keep = [];
-    for (let t = 0, i = from; t < index.length; t += 3, i++)
-      if (seen(i, both, hit, i, indoors) || !thin.has(i) && thin.size && seen(i, both, hitSolid, solid[i], Infinity)) keep.push(index[t], index[t + 1], index[t + 2]);
+    const keep = [], back = [];
+    for (let t = 0, i = from; t < index.length; t += 3, i++) {
+      if (open(i, both ? [1, -1] : [1])) keep.push(index[t], index[t + 1], index[t + 2]);
+      else if (turn && !both && open(i, [-1])) back.push(index[t], index[t + 1], index[t + 2]);
+    }
     before += index.length / 3;
-    after += keep.length / 3;
-    if (!keep.length || keep.length === index.length) continue;
-    prim.getIndices().setArray(index.constructor.from(keep));
+    after += (keep.length + back.length) / 3;
+    turned += back.length / 3;
+    if (back.length) {
+      // Corners of turned faces get their own copy with the normal reversed.
+      const at = new Map(), n = prim.getAttribute('POSITION').getCount();
+      for (const v of back) if (!at.has(v)) at.set(v, n + at.size);
+      for (const name of prim.listSemantics()) {
+        const src = prim.getAttribute(name), k = src.getElementSize(), old = src.getArray(), out = new old.constructor((n + at.size) * k);
+        out.set(old);
+        for (const [v, w] of at) for (let e = 0; e < k; e++) out[w * k + e] = name === 'NORMAL' ? -old[v * k + e] : old[v * k + e];
+        prim.setAttribute(name, src.clone().setArray(out));
+      }
+      for (let t = 0; t < back.length; t += 3) keep.push(at.get(back[t]), at.get(back[t + 2]), at.get(back[t + 1]));
+    }
+    if (!keep.length || keep.length === index.length && !back.length) continue;
+    if (back.length) prim.setIndices(prim.getIndices().clone().setArray(new Uint32Array(keep)));
+    else prim.getIndices().setArray(index.constructor.from(keep));
     compactPrimitive(prim);
   }
   await io.write(file, doc);
-  return { before, after };
+  return { before, after, turned };
 }

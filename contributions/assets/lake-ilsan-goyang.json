@@ -1,0 +1,14 @@
+{
+  "id": "lake-ilsan-goyang",
+  "kind": "landmark",
+  "name": "Wolpajeong pavilion, Ilsan Lake Park (일산호수공원 월파정)",
+  "files": ["models/heroes/lake-ilsan-goyang.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.762456, 37.658805],
+  "notes": "Original Blender model of the octagonal two-storey pavilion on Dalmaji island. Position and the octagon of about 12 m from the mapped outline on the island (OpenStreetMap contributors via Overture Maps, ODbL). The pavilion was not compared with photographs. Heights, column spacing, balcony, roof curve, paint colours and lamps are estimates in the manner of Korean timber pavilions (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_lake_ilsan_goyang.py with vertex-coloured finishes, no copied imagery or logos."
+}

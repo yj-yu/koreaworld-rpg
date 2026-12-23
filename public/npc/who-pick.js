@@ -39,7 +39,7 @@ export async function mount() {
   const [J, C] = await Promise.all(['data/npc/who-pick.json', 'data/npc/seoul-citizens.json'].map(f => fetch(U(f)).then(r => r.json()))).catch(() => []);
   if (!J || !C || D.getElementById('loading')?.style.display === 'none') return;
   const pool = new Map(P.c.map(c => [c[0], c[1]])), cit = new Map(C.citizens.map(n => [n.uuid, n]));
-  const all = J.c.filter(c => pool.has(c[0]) && cit.has(c[0])).map(c => { const n = cit.get(c[0]); return { u: c[0], nm: n.displayName, age: n.age, sx: /여/.test(n.sex) ? 1 : 0, occ: n.occupation, gu: n.districtShort, acts: c[1], d: c[2], bl: pool.get(c[0]) }; });
+  const all = J.c.filter(c => pool.has(c[0]) && cit.has(c[0])).map(c => { const n = cit.get(c[0]); return { u: c[0], nm: n.displayName, age: n.age, sx: /여/.test(n.sex) ? 1 : 0, occ: c[3] || n.occupation, gu: n.districtShort, acts: c[1], d: c[2], bl: pool.get(c[0]) }; });
   if (all.length < 3) return;
   let S = {}; try { S = JSON.parse(localStorage.getItem(NK) || '{}') || {}; } catch {}
   const sv = () => { try { localStorage.setItem(NK, JSON.stringify(S)); } catch {} };

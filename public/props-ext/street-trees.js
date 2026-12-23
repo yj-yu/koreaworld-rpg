@@ -4,6 +4,7 @@
 //   closer than 24 m with every twig. The outline is the same at each level, so nothing changes shape on approach.
 //   Near trees cast the shadow of their own branches, down to thin twigs. The pooled trees cast the rest, and keep the knock-down poses (treeFalls) and the collisions: rows are read from their buffers.
 //   Leaves follow src/season.js: summer green, autumn colour, bare twigs from December. A few zelkova leaves stay on in winter, pines stay green.
+//   Only the trees in view are drawn, the others stand behind them in the buffer and still cast their shadow (inView).
 //   Cost: at most 2 draw calls per species in view. Phones on the low tier use one level (street) only, within 36 m.
 //   Species, heights and the exact branching are estimates; the city's street tree grid only gives the genus.
 import { treeWork } from './street-tree-work.js';
@@ -136,8 +137,9 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     m.customProgramCacheKey = () => 'street-tree-shadow' + high;
     mesh.customDepthMaterial = m;
     mesh.castShadow = true;
-    mesh.onBeforeShadow = () => g.setDrawRange(0, count);
-    mesh.onAfterShadow = () => g.setDrawRange(0, Infinity);
+    let drawn = 0;
+    mesh.onBeforeShadow = () => { g.setDrawRange(0, count); drawn = mesh.count; mesh.count = mesh.userData.all || drawn; };
+    mesh.onAfterShadow = () => { g.setDrawRange(0, Infinity); mesh.count = drawn; };
   }
 
   // Pictures arrive as flipped bitmaps, so an upload is a plain copy, and the bitmap goes once it is on the GPU. The atlas is too large to
@@ -282,7 +284,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
         for (let k = 0; k < 16; k++) im.instanceMatrix.array[at * 16 + k] = a[i + k];
       }
       for (const [im, n] of [[close, c], [street, s]]) if (im) {
-        im.count = n; im.visible = n > 0;
+        im.count = im.userData.all = n; im.visible = n > 0;
         im.instanceMatrix.clearUpdateRanges();
         if (n) { im.instanceMatrix.addUpdateRange(0, n * 16); im.instanceMatrix.needsUpdate = true; }
       }
@@ -290,9 +292,87 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     near.value[0] = cx = x; near.value[1] = cz = z; near.value[2] = radius;
   }
 
+  // The trees that the camera sees go to the front of the buffer. A fallen tree lies along its own up axis, so the sphere follows that.
+  // Any other camera (a mirror, a picture for the phone) gets all of them.
+  const V = new Float64Array(20), row = new Float32Array(16);
+  const ball = (a, i, out) => { out.push(a[i + 12] + a[i + 4] / 2, a[i + 13] + a[i + 5] / 2, a[i + 14] + a[i + 6] / 2, -.85 * Math.hypot(a[i + 4], a[i + 5], a[i + 6]) - 2); };
+  function inFront(b, n) {
+    const x = b[n], y = b[n + 1], z = b[n + 2], r = b[n + 3];
+    for (let k = 0; k < 20; k += 4) if (V[k] * x + V[k + 1] * y + V[k + 2] * z + V[k + 3] < r) return false;
+    return true;
+  }
+  const one = [], seenBy = new Float64Array(32);
+  let turned = true, away = true;
+  function sees(a, i) { one.length = 0; ball(a, i, one); return inFront(one, 0); }
+  function inView(camera, sorted) {
+    const p = camera.projectionMatrix.elements, w = camera.matrixWorldInverse.elements;
+    turned = false;
+    for (let i = 0; i < 16; i++) { if (seenBy[i] !== p[i] || seenBy[i + 16] !== w[i]) turned = true; seenBy[i] = p[i]; seenBy[i + 16] = w[i]; }
+    if (!turned && !sorted && !away) return;
+    away = false;
+    // the four side planes and the one the camera looks out of: w + x, w - x, w + y, w - y, w, unit length
+    for (let k = 0; k < 5; k++) {
+      const sign = k > 3 ? 0 : k & 1 ? -1 : 1, c = k >> 1 & 1, q = k * 4;
+      for (let j = 0; j < 4; j++) { V[q + j] = 0; for (let i = 0; i < 4; i++) V[q + j] += (p[i * 4 + 3] + sign * p[i * 4 + c]) * w[j * 4 + i]; }
+      const l = Math.hypot(V[q], V[q + 1], V[q + 2]) || 1; for (let j = 0; j < 4; j++) V[q + j] /= l;
+    }
+    for (const s of SPECIES) for (const im of kit[s]?.meshes || []) {
+      const all = im?.userData.all; if (!all) continue;
+      const a = im.instanceMatrix.array; let n = 0, from = all, to = 0;
+      for (let i = 0; i < all; i++) if (sees(a, i * 16)) {
+        if (i !== n) { row.set(a.subarray(i * 16, i * 16 + 16)); a.copyWithin(i * 16, n * 16, n * 16 + 16); a.set(row, n * 16); from = Math.min(from, n); to = i + 1; }
+        n++;
+      }
+      im.count = n;
+      if (to) { im.instanceMatrix.addUpdateRange(from * 16, (to - from) * 16); im.instanceMatrix.needsUpdate = true; }
+    }
+  }
+
+  // The pooled trees near the camera: their buffer also serves the shadow and the collisions, so it stays as it is. The picture is drawn from
+  // a second, small buffer, which holds the trees in view that no detailed tree stands in for. Same mesh, same material, still one draw.
+  const views = {}, plans = {};
+  function pooledInView() {
+    const [cx, cz, reach] = near.value;
+    for (const species of SPECIES) for (const half of ['C', 'T']) {
+      const slot = species + half, im = pools[slot];
+      if (!im || !kit[species]) continue;
+      let view = views[slot]; if (view) view.visible = false;
+      if (!im.count || !im.visible) { if (plans[slot]) plans[slot].version = -1; continue; }
+      const a = im.instanceMatrix.array, all = im.count, fold = kit[species].meshes ? reach - .01 : 0;
+      const p = plans[slot] ||= { rows: [] }, stale = p.im !== im || p.version !== im.instanceMatrix.version || p.all !== all || p.cx !== cx || p.cz !== cz || p.fold !== fold;
+      if (stale) { // what can be drawn at all, as spheres
+        Object.assign(p, { im, version: im.instanceMatrix.version, all, cx, cz, fold, at: [], ball: [] });
+        for (let i = 0; i < all * 16; i += 16) if (!(Math.hypot(a[i + 12] - cx, a[i + 14] - cz) < fold)) { p.at.push(i); ball(a, i, p.ball); }
+      }
+      if (stale || turned) { p.was = p.rows; p.rows = p.at.filter((_, n) => inFront(p.ball, n * 4)); }
+      const { rows } = p, same = !stale && (!turned || rows.length === p.was.length && rows.every((i, n) => i === p.was[n]));
+      if (!view || view.pool !== im || view.instanceMatrix.count < rows.length) {
+        view?.removeFromParent(); view?.dispose();
+        view = views[slot] = new InstancedMesh(im.geometry, im.material, Math.max(64, rows.length * 1.5 | 0));
+        view.instanceMatrix.setUsage(DynamicDrawUsage);
+        view.pool = im; view.name = 'street-tree-pool-' + slot; view.frustumCulled = false; view.raycast = () => {};
+        group.add(view);
+        let kept = 0;
+        im.onBeforeRender = () => { kept = im.count; if (views[slot].visible) im.count = 0; };
+        im.onAfterRender = () => { im.count = kept; };
+      }
+      if (rows.length && !(same && view.filled)) {
+        const m = view.instanceMatrix, b = m.array;
+        for (let n = 0; n < rows.length; n++) for (let k = 0, i = rows[n]; k < 16; k++) b[n * 16 + k] = a[i + k];
+        m.clearUpdateRanges(); m.addUpdateRange(0, rows.length * 16); m.needsUpdate = true;
+      }
+      view.filled = true;
+      view.geometry = im.geometry; view.material = im.material; view.receiveShadow = im.receiveShadow; view.renderOrder = im.renderOrder;
+      view.count = rows.length; view.visible = true;
+    }
+  }
+
   const before = scene.onBeforeRender;
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
+    if (camera !== G()?.camera) away = true; // the counts are for another camera until inView has run again
+    if (kit && camera !== G()?.camera) for (const s of SPECIES) for (const im of kit[s]?.meshes || []) if (im) im.count = im.userData.all || 0;
+    for (const slot in views) views[slot].visible = false;
     if (!kit || camera !== G()?.camera) return;
     listen();
     let changed = !(Math.hypot(camera.position.x - cx, camera.position.z - cz) < STEP);
@@ -304,6 +384,8 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
       if (half === 'C' && seen[slot] !== im.instanceMatrix.version) { seen[slot] = im.instanceMatrix.version; changed = true; }
     }
     if (changed) sort(camera);
+    // The WebGPU renderer (it alone has drawsLists) does not ask for the shadow's own count, so there every tree stays.
+    if (renderer?.drawsLists === undefined) { inView(camera, changed); if (group.parent) pooledInView(); }
   }
   scene.onBeforeRender = prepare;
 
@@ -317,13 +399,14 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
   }, 1000);
 
   return {
-    get stats() { return kit && Object.fromEntries(SPECIES.filter(s => kit[s]?.meshes).map(s => [s, kit[s].meshes.map(m => m?.count || 0)])); },
+    get stats() { return kit && Object.fromEntries(SPECIES.filter(s => kit[s]?.meshes).map(s => [s, kit[s].meshes.map(m => m?.userData.all || 0)])); },
     dispose() {
       dead = 1; clearInterval(start); work.close();
       surface?.removeEventListener('webglcontextrestored', again);
       if (near) near.value[2] = 0;
       if (scene.onBeforeRender === prepare) scene.onBeforeRender = before;
       group.removeFromParent();
+      for (const slot in views) { views[slot].pool.onBeforeRender = views[slot].pool.onAfterRender = () => {}; views[slot].dispose(); }
       for (const s of SPECIES) for (const m of kit?.[s]?.meshes || []) { m?.geometry.dispose(); m?.customDepthMaterial?.dispose(); }
     },
   };

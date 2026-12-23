@@ -238,6 +238,55 @@ def _make_mock_mind_server():
                     )
                 else:
                     self._send_json(400, {"error": "id required"})
+            elif path == "/cognition":
+                mind_box.setdefault("cognition_queries", []).append(qs)
+                if "id=" in qs:
+                    mid = qs.split("id=", 1)[1].split("&", 1)[0]
+                    if mid:
+                        self._send_json(
+                            200,
+                            {
+                                "ok": True,
+                                "id": mid,
+                                "role": "neighbor_helper",
+                                "activeGoal": "civic_engagement",
+                                "norms": {
+                                    "mutual_aid": 0.68,
+                                    "senior_check_in": 0.61,
+                                    "heat_safety": 0.55,
+                                    "transit_etiquette": 0.50,
+                                    "shop_solidarity": 0.48,
+                                },
+                                "replanCount": 2,
+                                "plan": [{"s": 0, "e": 7, "act": "home", "what": "잠", "fixedBlock": True}],
+                                "estimated": True,
+                            },
+                        )
+                    else:
+                        self._send_json(400, {"error": "valid id required"})
+                else:
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "sampleCount": 48,
+                            "roles": {"neighbor_helper": 12, "senior_care_ally": 8, "quiet_observer": 28},
+                            "roleShares": {"neighbor_helper": 0.25, "senior_care_ally": 0.1667, "quiet_observer": 0.5833},
+                            "norms": {
+                                "mutual_aid": 0.62,
+                                "senior_check_in": 0.58,
+                                "heat_safety": 0.54,
+                                "transit_etiquette": 0.51,
+                                "shop_solidarity": 0.49,
+                            },
+                            "civicNorms": {"mutualAid": 0.62, "seniorCare": 0.564, "civicEngagement": 0.548},
+                            "replanCountTotal": 14,
+                            "replannedMinds": 10,
+                            "replanRate": 0.2083,
+                            "avgReplansPerMind": 0.2917,
+                            "estimated": True,
+                        },
+                    )
             else:
                 self._send_json(404, {"ok": False})
 
@@ -683,12 +732,25 @@ class TestMacroBridge(unittest.TestCase):
             self.assertEqual(coupler.news, news_before)
             self.assertEqual(len(macro_box["experiment_received"]), 2)
 
-            # MindSocialClient.get_reflections works cleanly
+            # MindSocialClient.get_reflections and get_cognition work cleanly, and MacroCoupler caches cognition
             refl = msc.get_reflections("m0")
             self.assertIsNotNone(refl)
             self.assertEqual(refl["owner"], "m0")
             self.assertEqual(refl["levels"]["l2Count"], 1)
             self.assertTrue(refl["estimated"])
+
+            cog_agg = msc.get_cognition()
+            self.assertIsNotNone(cog_agg)
+            self.assertTrue(cog_agg["ok"])
+            self.assertEqual(cog_agg["sampleCount"], 48)
+            self.assertEqual(cog_agg["civicNorms"]["mutualAid"], 0.62)
+            cog_one = msc.get_cognition("m0")
+            self.assertIsNotNone(cog_one)
+            self.assertEqual(cog_one["id"], "m0")
+            self.assertEqual(cog_one["role"], "neighbor_helper")
+            self.assertIsNotNone(coupler.cognition)
+            self.assertEqual(coupler.cognition["sampleCount"], 48)
+            self.assertTrue(coupler.status()["has_cognition"])
 
             # Offline macro returns 503 cleanly
             dead_port = _unused_local_port()
@@ -944,7 +1006,7 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             self.assertIsNotNone(direct_err)
             self.assertNotIn("\u2014", direct_err)
 
-            # 5. GET /api/reflections?id=m0 (400 missing id, 200 valid)
+            # 5. GET /api/reflections?id=m0 (400 missing id, 200 valid) & GET /api/cognition (401, 400, 200)
             r_miss, _ = self._http(f"{base}/api/reflections", headers=auth)
             self.assertEqual(r_miss, 400)
             r_ok, r_data = self._http(f"{base}/api/reflections?id=m0", headers=auth)
@@ -952,6 +1014,21 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             self.assertEqual(r_data["owner"], "m0")
             self.assertEqual(r_data["levels"]["l2Count"], 1)
             self.assertTrue(r_data["estimated"])
+
+            cog_unauth, _ = self._http(f"{base}/api/cognition")
+            self.assertEqual(cog_unauth, 401)
+            cog_empty, _ = self._http(f"{base}/api/cognition?id=", headers=auth)
+            self.assertEqual(cog_empty, 400)
+            cog_punct, _ = self._http(f"{base}/api/cognition?id=bad%E2%80%94id", headers=auth)
+            self.assertEqual(cog_punct, 400)
+            cog_agg_code, cog_agg_data = self._http(f"{base}/api/cognition", headers=auth)
+            self.assertEqual(cog_agg_code, 200)
+            self.assertEqual(cog_agg_data["sampleCount"], 48)
+            self.assertTrue(cog_agg_data["estimated"])
+            cog_one_code, cog_one_data = self._http(f"{base}/api/cognition?id=m0", headers=auth)
+            self.assertEqual(cog_one_code, 200)
+            self.assertEqual(cog_one_data["id"], "m0")
+            self.assertEqual(cog_one_data["role"], "neighbor_helper")
 
             # 6. 503 when macro/minds offline, while ALL invalid parity payloads still return 400 (never 503)
             macro_srv.shutdown()
@@ -970,6 +1047,10 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             m503, m503_data = self._http(f"{base}/api/reflections?id=m0", headers=auth)
             self.assertEqual(m503, 503)
             self.assertFalse(m503_data["ok"])
+            c503_cog, c503_cog_data = self._http(f"{base}/api/cognition", headers=auth)
+            self.assertEqual(c503_cog, 503)
+            self.assertFalse(c503_cog_data["ok"])
+            self.assertEqual(c503_cog_data["error"], "minds_unavailable")
         finally:
             if loop_holder:
                 loop_holder[0].call_soon_threadsafe(srv.stop)

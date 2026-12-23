@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "about": "How contribution points are computed from git history. Changing this file needs a higher version and a changelog line; old ledger lines are never rewritten.",
   "dayTimezoneHours": 9,
   "perFileLineCap": 400,
@@ -96,6 +96,11 @@
       "version": 2,
       "date": "2026-12-19",
       "note": "The generated public leaderboard (public/data/credits.json) earns nothing, like CONTRIBUTORS.md."
+    },
+    {
+      "version": 3,
+      "date": "2026-12-23",
+      "note": "The line cap of a file holds for a person's whole day instead of starting again with every commit, also when the file is renamed. Lines that only move inside a commit, such as a large file split into modules, earn nothing. Applies to ledger lines written from now on; earlier lines keep their points."
     }
   ]
 }

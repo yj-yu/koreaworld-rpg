@@ -62,7 +62,7 @@ vec4 cabStreet(vec3 r,float blur){
 // Clothes: half black, charcoal and navy, the rest beige, white and a few colours (estimated)
 vec3 cabWear(vec2 v){
   float h=cabH(v),g=cabH(v+3.7);
-  return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.06+.36*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(2.));
+  return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.07+.17*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(1.4)); // dark street clothes, beige and white, and a muted colour on one in five
 }
 // A seat and its sitter from the side: q = (metres ahead of the seat back, metres above the belt line).
 // 0 nothing, 1 seat, 2 clothes, 3 skin, 4 hair; up to .3 more or less says how much light the rounded shape catches there

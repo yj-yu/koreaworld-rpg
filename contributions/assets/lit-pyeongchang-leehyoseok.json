@@ -1,0 +1,19 @@
+{
+  "id": "lit-pyeongchang-leehyoseok",
+  "kind": "landmark",
+  "name": "Lee Hyo-seok Literature Hall, Pyeongchang (평창 이효석문학관)",
+  "files": [
+    "models/heroes/lit-pyeongchang-leehyoseok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.370154,
+    37.613323
+  ],
+  "notes": "Original geometry from scripts/gen-lit-pyeongchang-leehyoseok.mjs. Moved about 200 m to the hilltop footprints of the hall (main block and curved wing) in the regional building data, beside the point given for the hall at https://dh.aks.ac.kr/Edu/wiki/index.php/%EC%9D%B4%ED%9A%A8%EC%84%9D%EB%AC%B8%ED%95%99%EA%B4%80 (opened 2002). https://www.ktriptips.com/kor/tourspot/2605275 places the birthplace house about 300 m away and the watermill close to the hall; both are gathered at the foot of the hill here so the group fits one model. Elevations, roof forms, materials, the thatched house plan, the watermill, the wheel size and the buckwheat rows are estimates (est, approxFacade, approxDims). The board above the door shows plain strokes only. No image, logo, texture or external model is embedded."
+}

@@ -1,5 +1,6 @@
 // One pipeline for every device. A tier only changes numbers, never the look it aims for.
 //   pixelRatio  cap on canvas pixels per CSS pixel
+//   deskRatio   the same cap for a computer on Low, where a weak integrated chip spends a fifth of the frame on full-size passes
 //   scale       part of the canvas resolution the world is drawn at, rebuilt over frames by the temporal pass
 //   minScale    how far adaptive resolution may go down
 //   cascades    half width in metres of each sun shadow box, nearest first
@@ -16,7 +17,7 @@ export const TIERS = {
   top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 26, scale: .5 }, bloom: .5, detail: 2, sharpen: .35, lamps: 16 },
   high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, contact: 10, reflections: { steps: 20, scale: .4 }, bloom: .5, detail: 2, sharpen: .45, lamps: 12 },
   medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 18, scale: .4 }, bloom: .35, detail: 1, sharpen: .5, lamps: 10 },
-  phone: { pixelRatio: 1.5, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 16, scale: .35 }, bloom: .25, detail: 0, sharpen: .55, lamps: 8 },
+  phone: { pixelRatio: 1.5, deskRatio: 1, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 16, scale: .35 }, bloom: .25, detail: 0, sharpen: .55, lamps: 8 },
 };
 export const MAX_CASCADES = 4;
 

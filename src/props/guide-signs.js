@@ -11,7 +11,9 @@ const appExtUrl = n => (globalThis.process?.versions?.node ? import.meta.url.rep
 // 자료(JSON) 받기는 이 파일에 둠: 본체는 J 로 받아 씀
 const J = { 'data/guide-sign-dests.json': () => fetch('data/guide-sign-dests.json') };
 let G, gP;
-export const loadGuideSigns = () => (gP ||= import(/* @vite-ignore */ appExtUrl('guide-signs.js')).then(m => (G = m.default({ THREE, getSignAtlas, getSignMaterial, J, getHeroLandmarks: () => SEOUL_HERO_LANDMARKS }))));
+// The list of one-post signs comes with the module, so a portal never shows first and then turns into a post.
+const getMasts = () => Promise.resolve().then(() => fetch('data/guide-masts.json')).then(r => r.json()).catch(() => null);
+export const loadGuideSigns = () => (gP ||= Promise.all([import(/* @vite-ignore */ appExtUrl('guide-signs.js')), getMasts()]).then(([m, masts]) => (G = m.default({ masts, THREE, getSignAtlas, getSignMaterial, J, getHeroLandmarks: () => SEOUL_HERO_LANDMARKS }))));
 if (!import.meta.env?.PROD) await loadGuideSigns();
 export const createRoofBillboards = host => G.createRoofBillboards(host);
 export const createAptNumbers = (scene, heightAt) => G.createAptNumbers(scene, heightAt);

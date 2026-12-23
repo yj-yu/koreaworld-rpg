@@ -1,0 +1,19 @@
+{
+  "id": "bucheon-city-hall",
+  "kind": "landmark",
+  "name": "Bucheon City Hall (부천시청)",
+  "files": [
+    "models/heroes/bucheon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.76605,
+    37.50355
+  ],
+  "notes": "Original Blender model. Position, turn and plan of the main block, west link, east wing and tail from map outlines (Overture Maps, OpenStreetMap contributors, ODbL), with a map height near 36.5 m. No photograph or floor list could be read for this model: storey count, the glazed centre, set back upper floors, top storey and roof canopy, materials, both entrances and lighting are estimates (est 1, approxDims, approxFacade). The council house to the west is a separate map building and is not included. Generated via scripts/blender/gen_hero_bucheon_city_hall.py with three vertex-coloured finishes, no copied imagery or logos."
+}

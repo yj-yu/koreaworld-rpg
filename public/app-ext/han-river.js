@@ -236,7 +236,8 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     defines: { NB: litN },
     vertexShader: H._hanWater?.v || 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: H._hanWater?.f ? waveHan(H._hanWater.f) : 'void main(){gl_FragColor=vec4(.18,.38,.52,.94);}',
-    transparent: true, depthWrite: false,
+    // Its depth hides the bed from the contact shade (street-ao.js), else steps under water draw dark lines on the surface.
+    transparent: true, depthWrite: true,
     // Street AO reads 1 - alpha as gloss. The river draws its own mirror.
     blending: THREE.CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,

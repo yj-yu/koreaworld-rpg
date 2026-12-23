@@ -1,0 +1,19 @@
+{
+  "id": "sokcho-abai-gaetbae",
+  "kind": "landmark",
+  "name": "Abai village gaetbae ferry, Sokcho (속초 아바이마을 갯배)",
+  "files": [
+    "models/heroes/sokcho-abai-gaetbae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5926672,
+    38.2019484
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_sokcho_abai_gaetbae.py. An unpowered raft pulled with hooks along an iron cable between the Jungang-dong and Abai landings: https://bravo.etoday.co.kr/view/atc_view/9436 . The city landing coordinate, blue hull, orange life ring and a blue arch by the village follow https://koreaexperience.com/ko/blog/sokcho-market-gaetbae-abai-village-walk . The regional map fills the inner channel with land, so the model brings a 34 m strip of water, about 100 m south of the listed landing on clear ground, and the blue arch spans the mapped harbour road at grade. Raft size, crossing width, arch span and height, landing huts and drying racks are estimated. Terrain heights are Terrarium z14 samples. Dimensions not named here, colours and details are estimates (est, approxFacade, approxDims). No photograph, texture, logo or typeface is embedded; sign letters are original block strokes."
+}

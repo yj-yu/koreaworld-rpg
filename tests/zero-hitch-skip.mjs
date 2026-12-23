@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { createZeroHitch } from '../src/zero-hitch.js';
+import { createZeroHitch, warmObj } from '../src/zero-hitch.js';
 
 const realNow = performance.now.bind(performance);
 let skew = 0;
@@ -23,7 +23,7 @@ function rig({ ext = true, gl = null } = {}) {
     list: [],
     ...(gl && { getContext: () => gl }),
   };
-  const program = mat => ({ isReady: () => !!mat.ready, getUniforms() {
+  const program = mat => mat.fresh || ({ isReady: () => !!mat.ready, getUniforms() {
     assert.equal(this, mat.p, 'the deferred call keeps its WebGL program');
     if (!mat.ready) log.blocked++;
     return {};
@@ -31,8 +31,62 @@ function rig({ ext = true, gl = null } = {}) {
   const draw0 = renderer.renderBufferDirect, zh = createZeroHitch({ renderer, scene, camera });
   return { scene, camera, renderer, log, zh, draw0 };
 }
+
 let n = 0;
 const test = async (name, fn) => { skew = 0; await fn(); n++; console.log('[PASS]', name); };
+
+// A reflection must neither promote an unseen avatar nor force a new reflection
+// shader to block just because the same mesh was already drawn on screen.
+await test('a reflection does not mark a mesh as seen in the main view', () => {
+  const { renderer, scene, camera, zh } = rig();
+  const mat = new THREE.MeshBasicMaterial(), body = new THREE.Mesh(undefined, mat);
+  mat.obj = body; mat.ready = 1;
+  renderer.list = [['scene', mat]];
+  const capture = () => zh.partial(() => renderer.render(scene, camera));
+  assert.equal(capture(), 0);
+  assert.equal(zh.drawnOnce(body), false);
+  zh.renderFrame();
+  assert.equal(zh.drawnOnce(body), true);
+  mat.p = null; mat.ready = 0;
+  assert.equal(capture(), 1);
+  assert.equal(zh.drawnOnce(body), true);
+  zh.dispose();
+});
+
+await test('landmark warmup polls both shadow programs after yielding', async () => {
+  const { renderer, zh } = rig({ gl: { fenceSync() {} } });
+  const checked = [], state = {}, material = {};
+  renderer.isWebGLRenderer = true;
+  renderer.properties.get = () => state;
+  renderer.compile = () => {
+    const shadow = renderer.shadowMap.enabled;
+    state.currentProgram = { program: {}, isReady() { checked.push(shadow); return true; } };
+    return [material];
+  };
+  const waiting = warmObj(new THREE.Group());
+  assert.deepEqual(checked, []);
+  assert.equal(renderer.shadowMap.enabled, true);
+  await waiting;
+  assert.deepEqual(checked, [true, false]);
+  zh.dispose();
+});
+
+await test('a new reflection program waits until a later frame before checking uniforms', () => {
+  const { renderer, scene, camera, zh } = rig({ gl: { fenceSync() {} } });
+  let polls = 0, reads = 0;
+  const p = { program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } };
+  zh.renderFrame();
+  renderer.list = [['scene', { name: 'pane', fresh: p }]];
+  const draw = () => renderer.render(scene, camera);
+  assert.equal(zh.partial(draw), 1);
+  assert.equal(polls, 0);
+  assert.equal(reads, 0);
+  renderer.list = [];
+  zh.renderFrame();
+  assert.equal(polls, 1);
+  assert.equal(reads, 1);
+  zh.dispose();
+});
 
 await test('a clear frame fence admits one pending read before the next draw', () => {
   let busy = true, uniforms = 0;

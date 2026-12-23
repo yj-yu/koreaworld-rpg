@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { attachRoutine, varyDay } from '../public/npc/work-day.js';
-import { commuteMode, modeCommute, commuteKm, walkCommute } from '../public/npc/commute-time.js';
+import { commuteMode, modeCommute, commuteKm, walkCommute, carEvening } from '../public/npc/commute-time.js';
 import { hashString } from '../public/npc/core.js';
 import {
   setNpcTemplates, planAt, computeSpawnWeight, NemotronBridge, evaluateHonorificCompliance, fmtTpl, stepTrack,
@@ -55,9 +55,10 @@ assert.ok(acts.size >= 8, 'routines should mix at least 8 activities');
   for (const raw of C) {
     const c = structuredClone(raw);
     assert.equal(attachRoutine(c, R), c);
-    const km = commuteKm(R.homes?.[raw.uuid] || raw.anchors?.home, raw.anchors?.work), mode = commuteMode('서울', ((hashString('cm' + raw.uuid) >>> 0) % 997) / 997, km), wc = p => (mode === 'walk' ? walkCommute(p, km) : p);
+    const km = commuteKm(R.homes?.[raw.uuid] || raw.anchors?.home, raw.anchors?.work), mode = commuteMode('서울', ((hashString('cm' + raw.uuid) >>> 0) % 997) / 997, km), wc = p => (mode === 'walk' ? walkCommute(p, km) : mode === 'car' ? carEvening(p) : p);
     assert.equal(c.commute, mode);
-    assert.deepEqual(c.planW, wc(modeCommute(varyDay(R.plans[c.uuid], raw), mode)));
+    assert.equal(c.occupation, R.jobs?.[raw.uuid] ?? raw.occupation, 'senior job overrides the occupation');
+    assert.deepEqual(c.planW, wc(modeCommute(varyDay(R.plans[c.uuid], { ...raw, occupation: c.occupation }), mode)));
     assert.equal(c.plan, c.planW);
     assert.deepEqual(c.planR, wc(modeCommute(R.plansRest[c.uuid], mode)));
     if (mode === 'transit') assert.equal(c.planR, R.plansRest[c.uuid]);

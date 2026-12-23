@@ -258,6 +258,13 @@ assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
   assert.equal(new Set([...keys(pools.pineC), ...keys(pools.farC)]).size, rows.length);
   at(120, 2, 120);
   assert.deepEqual(new Set(keys(pools.pineC)), new Set(crowns));
+  // Trees that ask for less (the yards of apartment estates) are single thin crowns sooner.
+  {
+    const yard = { pine: true, reach: 45 }, b2 = new Float32Array(32), pool = { im: treeInstances(geometry, material, 8), hs: new Set() }; pool.im.treeSlot = 'pineC';
+    world.makeScale(9, 9, 9).setPosition(700, 0, 20).toArray(b2); world.makeScale(9, 9, 9).setPosition(780, 0, 20).toArray(b2, 16);
+    attachTrees({ p: pool, a: b2, b: [740, 5, 20, 60], on: false, lod: yard });
+    cam.position.set(690, 2, 20); cam.updateMatrixWorld(); treePacker([pool])(cam, true); assert.equal(pool.im.count, 1); pool.im.dispose();
+  }
   // Seen from high above, no crown is drawn leaf by leaf.
   at(120, 340, 120);
   assert.equal(pools.pineC.im.count, 0);

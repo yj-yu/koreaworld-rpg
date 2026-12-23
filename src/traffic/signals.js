@@ -45,6 +45,15 @@ export let phaseFlash = 0;
 export const signalFlash = () => phaseFlash;
 // Seconds of walk light left (steady and flashing) after each signalPhaseState call, 0 on red: the countdown beside the green lamp.
 export let phaseLeft = 0;
+// Seconds of red left, for the crossings that count them down too: Seoul had 350 and set 650 more in one year at wide roads
+// (mediahub.seoul.go.kr/archives/2013423). Which ones is not known: 3 in 10 of the big four-way junctions here (estimate).
+// The last 6 seconds stay dark so that nobody starts early.
+export function redLeft(L, t, ax) {
+  if (!(L[6] & SIGNAL_FLAG.MAJOR_4WAY) || Mhypot(L[0], L[1]) > 18e3 || Mabs(L[0] * 7 + L[1] * 13) % 10 > 3 || nightFlash && L.fl) return 0;
+  const diag = L[6] & SIGNAL_FLAG.DIAGONAL, cyc = diag ? CYCLE_DIAG : CYCLE_STD, u = (((t + L[4]) % cyc) + cyc) % cyc, own = ax * 21;
+  const left = (u < own ? own : diag && u < 42 ? 42 : own + cyc) - u;
+  return left > 6 ? left : 0;
+}
 // 야간 점멸(traffic-ext/regional.js flashOn, flashLights): 켜진 동안 L.fl 교차로는 주도로 축 진행(황색 점멸), 부도로 축 정지(적색 점멸), 보행등 꺼짐
 export let nightFlash = 0;
 export function setNightFlash(active) { nightFlash = active ? 1 : 0; }

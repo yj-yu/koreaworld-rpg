@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readBus, encProfile } from '../public/journey/seoul-transit-core.js';
-import { createShelterWait, createBusRiders } from '../public/npc/regional-crowd.js';
+import { createShelterWait, createBusRiders, setBusStopHours } from '../public/npc/regional-crowd.js';
 import { loadTransitPoints, TRANSIT_KIND } from '../public/traffic-ext/transit-points.js';
 
 // Route numbers use white text, including when a branch or circular line
@@ -164,6 +164,38 @@ function regionalQueue(sido) {
 }
 const average = regionalQueue(null);
 assert.ok(regionalQueue('전남') < average && average < regionalQueue('부산'));
+
+// The compressed stop table and the platform profile describe the same
+// taps. Make them disagree so either double counting or losing the fallback
+// shows up in the people standing under the shelter.
+{
+  const packed = Buffer.alloc(7);
+  packed.writeInt16LE(-1, 0);
+  packed.writeInt16LE(2, 2);
+  packed.writeUInt16LE(600, 4);
+  const shape = Array.from({ length: 24 }, (_, h) => h === 18 ? 1000 : 0);
+  const unmeasured = readBus({
+    routes: [['101', 3, 10, 360, 1200, 'A', 'B', '0,1', 6]],
+    stops: [[-2, 4, 'A', '00001', '0'], [-2, 304, 'B', '00002', '0']]
+  });
+  function waiting(bus, h) {
+    const s = createShelterWait(null, {seoul: 1, bus});
+    const line = Array.from({length: 10}, (_, hs0) => ({x:-3, z:4+hs0, hs0}));
+    for (let t = 0; t < 80; t++) s.frame(1, t, h, [{x:-2,z:4,tx:0,tz:1}], [], line, ctx);
+    return s.waiting[0];
+  }
+  assert.ok(waiting(unmeasured, 8.5) > 0);
+  setBusStopHours({s: packed.toString('base64'), mean: Array(24).fill(20), shapes: [shape]});
+  try {
+    assert.equal(waiting(unmeasured, 8.5), 0);
+    assert.equal(waiting(unmeasured, 18.5), 7);
+    assert.equal(waiting(local, 8.5), 7);
+    assert.equal(waiting(local, 18.5), 0);
+    assert.equal(waiting(service('101', 360, 1080), 18.5), 0);
+    assert.equal(waiting(unknown, 18.5), 0);
+    assert.equal(regionalQueue(null), average);
+  } finally { setBusStopHours(null); }
+}
 
 // Exercise every published route at opening, at midnight and after the
 // service boundary. Missing data must never look like a midnight departure.

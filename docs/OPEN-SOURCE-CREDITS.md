@@ -17,7 +17,8 @@ Only work that is merged into `main`. To get there a change passes the tests, th
 
 | You did | How it is counted |
 |---|---|
-| Code, shaders, tests, tools | every changed line, up to 400 per file per commit; deleted lines count half |
+| Code, shaders, tests, tools | every changed line, up to 400 per file for your whole day; deleted lines count half |
+| Lines that only move (a big file split into modules, a block indented) | zero, when they leave one place and arrive in another in the same commit |
 | Docs, translations, config | half a line per line |
 | 3D models, textures, generated data | per file (a model counts the same whether it is 1 MB or 10 MB) |
 | Reverted work | zero, and so is the revert |
@@ -38,8 +39,14 @@ Examples for one day of work:
 | 1,000 lines | 20.0 |
 | One new GLB landmark with its 20 line manifest | 5.0 |
 | The same 250 lines split into 25 commits | still 10.0 |
+| 2,000 lines in one file, in one commit or in five | 12.6 either way |
+| A 2,000 line file split into five files, nothing else changed | 0 |
 
 Why a square root per day: splitting one change into many commits gains nothing, and padding a change four times only doubles it. Steady work over many days counts most. A week of 250 lines a day (70 points) beats one day of 5,000 lines (45 points).
+
+What this cannot tell apart: new code written straight into five files counts more than the same code in one file (up to 400 lines each), because well divided modules are normal good work and look the same. The curve keeps the difference small: five times the lines is 2.2 times the points. Code copied without removing the original, or moved with the removal in a different commit, also still counts as new lines. Reviewers watch for those.
+
+The daily cap and the rule for moved lines apply to work recorded from rules version 3 (2026-12-23). Earlier ledger lines keep the points they had.
 
 ## Recognition
 
@@ -97,7 +104,8 @@ KO-OP는 여러 사람의 손으로 짓습니다. `main`에 들어간 모든 작
 
 | 한 일 | 세는 법 |
 |---|---|
-| 코드, 셰이더, 시험, 도구 | 바뀐 줄 모두, 커밋마다 파일당 400줄까지, 지운 줄은 절반 |
+| 코드, 셰이더, 시험, 도구 | 바뀐 줄 모두, 하루에 파일당 400줄까지, 지운 줄은 절반 |
+| 자리만 옮긴 줄 (큰 파일을 모듈로 나누기, 들여쓰기) | 한 커밋에서 한곳에서 빠져 다른 곳으로 들어가면 0점 |
 | 문서, 번역, 설정 | 한 줄에 절반 |
 | 3D 모델, 텍스처, 생성 데이터 | 파일 수 (1 MB든 10 MB든 모델 하나는 같음) |
 | 되돌린 작업 | 0점, 되돌린 커밋도 0점 |
@@ -118,8 +126,14 @@ KO-OP는 여러 사람의 손으로 짓습니다. `main`에 들어간 모든 작
 | 1,000줄 | 20.0 |
 | 20줄 매니페스트를 갖춘 새 랜드마크 GLB 하나 | 5.0 |
 | 같은 250줄을 커밋 25개로 쪼갬 | 그대로 10.0 |
+| 한 파일에 2,000줄, 커밋 하나든 다섯이든 | 똑같이 12.6 |
+| 2,000줄 파일을 다섯 파일로 나누기만 함 | 0 |
 
 하루 단위 제곱근을 쓰는 이유: 한 변경을 여러 커밋으로 쪼개도 늘지 않고, 네 배로 부풀려도 두 배뿐입니다. 여러 날의 꾸준한 작업이 가장 크게 셉니다. 하루 250줄씩 일주일(70점)이 하루 5,000줄(45점)보다 큽니다.
+
+구분하지 못하는 것: 처음부터 다섯 파일에 나누어 쓴 새 코드는 한 파일에 쓴 것보다 더 셉니다(파일마다 400줄까지). 모듈을 잘 나누는 것은 정상적인 좋은 작업이고 겉으로 똑같아 보이기 때문입니다. 곡선 덕분에 차이는 작아서 줄이 다섯 배여도 점수는 2.2배입니다. 원본을 지우지 않고 복사한 코드나, 지우는 일을 다른 커밋으로 미룬 이동도 아직 새 줄로 셉니다. 이런 것은 검토하는 사람이 봅니다.
+
+하루 상한과 옮긴 줄 규칙은 규칙 버전 3(2026-12-23)부터 기록되는 작업에 적용합니다. 그전 원장 줄은 받은 점수를 그대로 둡니다.
 
 ## 인정 단계
 

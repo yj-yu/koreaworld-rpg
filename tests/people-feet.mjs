@@ -1,0 +1,58 @@
+// People near the viewer put their feet down and leave them there: walking, stopping, turning on the spot, setting off again.
+// One body with the published packs walks a scripted path; what counts is how fast its feet move while they carry it.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { createFeet, createWeight } from '../public/people/feet.js';
+import { createMind } from '../public/people/actor.js';
+import { createBody } from '../public/people/pose.js';
+import { createParts } from '../public/people/parts.js';
+import { createStore, createShelf } from '../public/people/pack.js';
+import { faceFor } from '../public/people/faces.js';
+import { openMotion } from '../public/avatar/motion-clips.js';
+import { MeshoptSimplifier } from '../public/lib/meshopt_simplifier.js';
+
+const packs = (process.env.PEOPLE_PACKS || 'public/people-packs') + '/', read = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+await MeshoptSimplifier.ready; const shelf = await createShelf(packs, async f => JSON.parse(fs.readFileSync(f))).ready, bank = openMotion(read('public/avatar-assets/motion.bin'));
+const P = createParts({ base: packs, pack: createStore(packs, async f => read(f.replace(/\?.*/, '')), { shelf }), simplifier: MeshoptSimplifier, pixels: async () => ({ data: new Uint8ClampedArray(4).fill(200), width: 1, height: 1 }), bank }); await P.start();
+const look = { sex: 'f', ...faceFor(3, { sex: 'f', age: 30 }), hair: { style: 'long', colour: 0x120d0b }, wear: [{ name: 'jeans', tint: 0x445566 }, { name: 'hoodie', tint: 0x998877 }], shoes: { name: 'sneakers', tint: 0xeeeeee } }, info = await P.build(look, 3);
+
+// walks at 1.34 m/s, stops dead after 4 s, turns by 100 degrees at 7 s, sets off again at 9 s and walks round a corner at 11 s
+const script = t => ({ go: t < 4 || t > 9, yaw: t < 7 ? 0 : t < 11 ? 1.75 : 3.2 }), DT = 1 / 60;
+function walk(held, { ws = 0, seed = 5 } = {}) {
+  const body = createBody(THREE, bank, info), mind = createMind(bank, look, seed), weight = createWeight(), feet = createFeet(info.bones), c = { x: 0, z: 0, yaw: 0, ws, gaitMode: 1 }, out = []; let last = null, clip = null, from = null, fromPhase = 0, k = 1, was = null, lastPhase = 0;
+  for (let i = 0; i < 14 / DT; i++) {
+    const t = i * DT, s = script(t), turn = s.yaw - c.yaw; c.yaw += Math.sign(turn) * Math.min(Math.abs(turn), 5.2 * DT); c.gaitMode = s.go ? 1 : 0; if (s.go) { c.x += Math.sin(c.yaw) * 1.34 * DT; c.z += Math.cos(c.yaw) * 1.34 * DT; }
+    const on = held ? weight.step(DT, c.x, c.z, c.yaw) : { x: c.x, z: c.z, yaw: c.yaw, speed: s.go ? 1.34 : 0 };
+    mind.step(DT, c.gaitMode > 0 || on.speed > .3 ? Math.max(.05, on.speed) : 0, c, 0, body.leg);
+    if (mind.clip !== clip) { from = clip; fromPhase = lastPhase; k = from ? 0 : 1; clip = mind.clip; } k = Math.min(1, k + DT / .25); lastPhase = mind.phase;
+    body.play(clip, mind.phase, from, fromPhase, k * k * (3 - 2 * k)); body.settle(); const origin = Math.round(on.z / 16) * 16, W = body.world(on.x, 0, on.z - origin, on.yaw, 1); if (held) feet.step(W, DT, on.x, 0, on.z - origin, 0, origin, 1, clip.stride > 0, clip.stride > 0 && k >= 1);
+    const now = feet.legs.map(g => [W[g.t + 3], W[g.t + 7], W[g.t + 11] + origin]), v = last ? now.map((p, j) => Math.hypot(p[0] - last[j][0], p[2] - last[j][2]) / DT) : [0, 0];
+    out.push({ t, go: s.go, clip: clip.name, v, y: now.map(p => p[1]), speed: was ? Math.hypot(on.x - was[0], on.z - was[1]) / DT : 0, W: W.slice(), off: feet.legs.map(g => Math.hypot(g.ox, g.oz)), down: feet.legs.map(g => +g.down) }); last = now; was = [on.x, on.z];
+  }
+  return out;
+}
+if (process.argv[2]) { for (const h of [false, true]) { const o = walk(h, { ws: +process.argv[3] || 0 }); console.log(h); for (const [a, b] of [[2, 2.8], [3.95, 4.9], [6.95, 7.9], [8.95, 10]]) { for (const f of o.filter((f, i) => f.t >= a && f.t < b && i % 3 === 0)) console.log(f.t.toFixed(2), f.clip.padEnd(8), 'v', f.v.map(x => x.toFixed(2)).join(' '), 'y', f.y.map(x => x.toFixed(3)).join(' '), 'body', f.speed.toFixed(2), 'off', f.off.map(x => x.toFixed(2)).join(' '), f.down.join('')); console.log(); } } process.exit(); }
+
+// speed of the slower foot, the one that carries the body, over a stretch of time; skids: moments when a foot flat on the ground moves
+const share = (list, q) => list.sort((a, b) => a - b)[Math.floor(q * (list.length - 1))], rest = info.bones.find(b => b.name === 'Toe.L').bindP[1];
+const carrying = (o, a, b, q) => share(o.filter(f => f.t > a && f.t < b).map(f => Math.min(...f.v)), q), skids = o => o.filter(f => f.v.some((v, i) => v > .4 && f.y[i] < rest + .004)).length;
+const hardest = o => Math.max(...o.slice(1).map((f, i) => Math.abs(f.speed - o[i].speed) / DT).slice(2));
+for (const [name, options, stop] of [['plain', {}, .15], ['another gait', { seed: 11 }, .15], ['at the phone', { ws: 5 }, .3], ['another style', { ws: 3 }, .4]]) {
+  const now = walk(true, options), raw = walk(false, options), r = { walk: carrying(now, 1, 4, .9), stop: carrying(now, 4, 5, .95), turn: carrying(now, 7, 8.5, .95), go: carrying(now, 9, 10, .85), skids: skids(now), deepest: Math.min(...now.flatMap(f => f.y)) - rest, speedUp: hardest(now) };
+  console.log(name.padEnd(14), Object.entries(r).map(([k, v]) => k + ' ' + v.toFixed(3)).join(', '), '| before: turn', carrying(raw, 7, 7.3, .5).toFixed(2), 'speedUp', hardest(raw).toFixed(0));
+  assert.ok(r.walk < .15 && r.go < .15, name + ': the foot that carries the body slides in a walk'); assert.ok(r.stop < stop, name + ': feet slide when the person stops');
+  assert.ok(r.turn < .05 && carrying(raw, 7, 7.3, .5) > .5, name + ': feet stay planted in a turn on the spot'); assert.equal(r.skids, 0, name + ': a foot flat on the ground skids');
+  assert.ok(r.deepest > -.004, name + ': no foot goes under the ground'); assert.ok(r.speedUp < 8, name + ': the body starts and stops with its weight');
+  const end = now.at(-1), goal = raw.at(-1), hip = f => [f.W[3], f.W[11]].map(Number); assert.ok(Math.hypot(hip(end)[0] - hip(goal)[0]) < .5, name + ': and stays with the citizen it shows');
+  // legs keep their length and every number is finite
+  const U = info.bones.findIndex(b => b.name === 'UpperLeg.L') * 12, K = info.bones.findIndex(b => b.name === 'LowerLeg.L') * 12, F = info.bones.findIndex(b => b.name === 'Foot.L') * 12, long = (W, a, b) => Math.hypot(W[a + 3] - W[b + 3], W[a + 7] - W[b + 7], W[a + 11] - W[b + 11]);
+  for (const [a, b] of [[U, K], [K, F]]) { const all = now.map(f => long(f.W, a, b)); assert.ok(Math.max(...all) - Math.min(...all) < .002, name + ': a leg changes its length'); }
+}
+
+// carried away or put elsewhere: nobody stretches a leg after the old place
+{ const feet = createFeet(info.bones), body = createBody(THREE, bank, info), stand = bank.clips.get('stand'); body.play(stand, 0); body.settle();
+  for (let i = 0; i < 30; i++) feet.step(body.world(0, 0, 0, 0, 1), DT, 0, 0, 0, 0, 0, 1, false, false);
+  const plain = body.world(5, 0, 0, 0, 1).slice(), W = body.world(5, 0, 0, 0, 1); feet.step(W, DT, 5, 0, 0, 0, 0, 1, false, false); assert.deepEqual(W, plain, 'after a jump the pose is the plain one');
+  const w = createWeight(); w.step(DT, 3, 4, 1); assert.deepEqual([w.x, w.z, w.yaw], [3, 4, 1]); w.step(DT, 30, 4, 1); assert.equal(w.x, 30); }
+console.log('people-feet: ok');

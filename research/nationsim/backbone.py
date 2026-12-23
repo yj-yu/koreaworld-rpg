@@ -1436,6 +1436,46 @@ class BackboneServer:
             "estimated": True,
         }
 
+    def _cognition_summary(self) -> dict | None:
+        raw = getattr(self.coupler, "cognition", None)
+        if not isinstance(raw, dict):
+            sent = getattr(self.coupler, "sentiment", None)
+            if isinstance(sent, dict) and isinstance(sent.get("cognition"), dict):
+                raw = sent.get("cognition")
+        if not isinstance(raw, dict):
+            return None
+        sc_f = _safe_finite_float(raw.get("sampleCount"))
+        if sc_f is None or sc_f <= 0:
+            return None
+
+        def _clean_map(val: Any) -> dict | None:
+            if not isinstance(val, dict):
+                return None
+            cleaned: dict[str, int | float | None] = {}
+            for k, v in val.items():
+                ck = self._sanitize_oracle_text(str(k), 48)
+                if ck:
+                    cleaned[ck] = _clean_json_num(v)
+            return cleaned
+
+        raw_trigger = raw.get("lastShockTrigger")
+        last_trigger = self._sanitize_oracle_text(raw_trigger, 48) if isinstance(raw_trigger, str) and raw_trigger.strip() else None
+        return {
+            "sampleCount": int(round(sc_f)),
+            "roles": _clean_map(raw.get("roles")),
+            "roleShares": _clean_map(raw.get("roleShares")),
+            "norms": _clean_map(raw.get("norms")),
+            "civicNorms": _clean_map(raw.get("civicNorms")),
+            "activeGoals": _clean_map(raw.get("activeGoals")),
+            "replanCountTotal": _clean_json_num(raw.get("replanCountTotal")),
+            "replannedMinds": _clean_json_num(raw.get("replannedMinds")),
+            "replanRate": _clean_json_num(raw.get("replanRate")),
+            "avgReplansPerMind": _clean_json_num(raw.get("avgReplansPerMind")),
+            "normSpreadCount": _clean_json_num(raw.get("normSpreadCount")),
+            "lastShockTrigger": last_trigger,
+            "estimated": True,
+        }
+
     def _calibration_summary(self) -> dict:
         snap = self.calibrator.snapshot()
         return {
@@ -1574,6 +1614,9 @@ class BackboneServer:
         psum = self._panel_summary()
         if psum is not None:
             out["panel_summary"] = psum
+        csum = self._cognition_summary()
+        if csum is not None:
+            out["cognition_summary"] = csum
         top_news = self._news_items(3)
         if top_news:
             out["top_news"] = top_news
@@ -1908,6 +1951,24 @@ class BackboneServer:
             return 503, {"ok": False, "available": False, "error": "minds_unavailable", "estimated": True}
         return 200, res
 
+    async def _get_cognition_payload(self, mid: str | None = None) -> tuple[int, dict]:
+        if mid is not None:
+            if not isinstance(mid, str):
+                return 400, {"ok": False, "error": "bad_request", "estimated": True}
+            mid = mid.strip()
+            if not mid or any(ch in mid for ch in ("\u2013", "\u2014", "\u00b7")):
+                return 400, {"ok": False, "error": "bad_request", "estimated": True}
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {"ok": False, "available": False, "error": "minds_not_configured", "estimated": True}
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(self.http_pool, lambda: self.mind_social_client.get_cognition(mid))
+        if not isinstance(res, dict):
+            return 503, {"ok": False, "available": False, "error": "minds_unavailable", "estimated": True}
+        if mid is None and hasattr(self, "coupler") and self.coupler is not None:
+            with self.coupler._lock:
+                self.coupler.cognition = res
+        return 200, res
+
     async def _experiment(self, payload: dict) -> tuple[int, dict]:
         err = _validate_experiment_payload(payload)
         if err is not None:
@@ -2194,6 +2255,9 @@ class BackboneServer:
         psum = self._panel_summary()
         if psum is not None:
             out["panel"] = psum
+        cog_sum = self._cognition_summary()
+        if cog_sum is not None:
+            out["cognition"] = cog_sum
         out["calibration"] = self._calibration_summary()
         return out
 
@@ -2267,6 +2331,19 @@ class BackboneServer:
                 f"분산비율 {_fmt_oracle_num(psum.get('sdRatioVsRef'))}, "
                 f"분산 축소 위험 {psum.get('modeCollapseRisk', '-')}, "
                 f"재검사 일관성 {_fmt_oracle_num(psum.get('testRetestConsistency'))}."
+            )
+        csum_w = w.get("cognition_summary")
+        c_n = _safe_finite_float(csum_w.get("sampleCount")) if isinstance(csum_w, dict) else None
+        if isinstance(csum_w, dict) and c_n is not None and c_n > 0:
+            rshares = csum_w.get("roleShares") if isinstance(csum_w.get("roleShares"), dict) else {}
+            norms_w = csum_w.get("norms") if isinstance(csum_w.get("norms"), dict) else {}
+            lines.append(
+                f"시민 인지 및 역할, 동적 재계획 [모형 추정, 표본 {_fmt_oracle_num(csum_w.get('sampleCount'), default='0', comma=True)}명]: "
+                f"이웃 돌봄 역할 {_fmt_oracle_num(rshares.get('neighbor_helper'), default='0.0', digits=1, scale=100.0)}%, "
+                f"어르신 안부 역할 {_fmt_oracle_num(rshares.get('senior_care_ally'), default='0.0', digits=1, scale=100.0)}%, "
+                f"상호부조 규범 {_fmt_oracle_num(norms_w.get('mutual_aid'), default='0.00', digits=2)}, "
+                f"어르신 안부 규범 {_fmt_oracle_num(norms_w.get('senior_check_in'), default='0.00', digits=2)}, "
+                f"누적 동적 재계획 {_fmt_oracle_num(csum_w.get('replanCountTotal'), default='0', comma=True)}건."
             )
         asum = w.get("audit_summary")
         if isinstance(asum, dict):
@@ -2416,6 +2493,11 @@ class BackboneServer:
             sys_parts.append(
                 "[실시간 시민 심리 집계, 모형 추정] "
                 + json.dumps(world["sentiment"], ensure_ascii=False)
+            )
+        if world.get("cognition_summary"):
+            sys_parts.append(
+                "[실시간 시민 인지, 역할 및 동적 재계획, 모형 추정] "
+                + json.dumps(world["cognition_summary"], ensure_ascii=False)
             )
         if world.get("audit_summary"):
             sys_parts.append(
@@ -2812,6 +2894,14 @@ class BackboneServer:
             if method == "GET" and path == "/api/reflections":
                 mid = (query.get("id") or [""])[0].strip()
                 code, res = await self._get_reflections_payload(mid)
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/cognition":
+                q_all = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+                has_id = "id" in q_all
+                mid = (q_all.get("id") or [""])[0].strip() if has_id else None
+                code, res = await self._get_cognition_payload(mid)
                 await self._send_http_json(writer, code, res)
                 return
 

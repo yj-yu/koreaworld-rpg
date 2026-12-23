@@ -52,7 +52,7 @@ async function car(T) {
   vehicleData(T, g, C);
   g.setAttribute('aSig', instanced(T, [5.3, 2.6], 1));
   const mesh = new T.InstancedMesh(g, converted(T, m), 2);
-  [[-1.4, 0xd04020], [1.4, 0x3060c0]].forEach(([x, c], i) => { mesh.setMatrixAt(i, new T.Matrix4().makeRotationY(i * .5).setPosition(x, 0, 0)); mesh.setColorAt(i, new T.Color(c)); });
+  [[-1.4, 0xd04020], [1.4, 0x3060c0]].forEach(([x, c], i) => { mesh.setMatrixAt(i, new T.Matrix4().makeRotationY(i * .5).scale(new T.Vector3(1 + i * .0004, 1 - i * .0004, 1)).setPosition(x, 0, 0)); mesh.setColorAt(i, new T.Color(c)); });
   const scene = new T.Scene(); light(T, scene); scene.add(mesh);
   const set = (night, snow, wet = 0) => () => { u.uNight.value = night; u.uVSnow.value = snow; u.uWet.value = wet; };
   const back = look(T, [4, 3, -7], [0, .7, 0]), front = look(T, [-3, 2, 7], [0, .7, 0]);

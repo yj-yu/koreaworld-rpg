@@ -1,7 +1,7 @@
 // 마음의 파문 (public/god/ripple.js) 시험: 번지는 비율이 연구 값(Fowler와 Christakis 2008)과 맞는지, 같은 날 같은 답인지, 오래된 빛이 빠지는지
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ties, spread, lights, hopPick, litGu, guCentres, P1, DEG2, NEAR_F, NEXT_DOOR } from '../public/god/ripple.js';
+import { ties, spread, lights, hopPick, litGu, guCentres, P1, DEG2, NEAR_F, NEXT_DOOR, skyLit } from '../public/god/ripple.js';
 
 const at = (lat, lon) => ({ anchors: { home: { lat, lon } } });
 const mk = (uuid, lat, lon, rel = [], age = 40) => ({ uuid, displayName: '김' + uuid.slice(-2), age, rel, ...at(lat, lon) });
@@ -64,4 +64,6 @@ assert.deepEqual(litGu(gs, gc, 'd'), ['강남구']); assert.deepEqual(litGu(gs, 
 const en2 = JSON.parse(fs.readFileSync('public/i18n/en.json', 'utf8')); for (const k of ['빛이 닿은 구', '{0}에 처음 빛이 닿았어요 ({1}/25)']) assert.ok(en2[k], k);
 const gcs = guCentres([{ districtShort: 'A', anchors: { home: { lat: 1, lon: 2 } } }, { districtShort: 'A', anchors: { home: { lat: 3, lon: 4 } } }, { districtShort: 'B' }]);
 assert.deepEqual(gcs, [{ g: 'A', lat: 2, lon: 3 }]);
+// The lights over the city must not look like a second sun by day.
+assert.deepEqual([{ tod: 'noon', dark: 0 }, { tod: 'morning', dark: 0 }, { tod: 'sunset', dark: .2 }, { tod: 'sunset', dark: .9 }, { tod: 'night', dark: 1 }, undefined].map(skyLit), [false, false, false, true, true, false]);
 console.log('ripple ok', Object.fromEntries(Object.entries(hit).map(([k, v]) => [k, +(v / N).toFixed(3)])), '2nd', +(h2 / N).toFixed(3));

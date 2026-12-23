@@ -2,7 +2,6 @@
 // Capital-Rim and Gangwon UNESCO Tombs and Dolmen Parks (3 sites):
 // 1. ganghwa-bugeunri-dolmen (Ganghwa Bugeun-ri Dolmen Park)
 // 2. hwaseong-yunggeolleung (Hwaseong Yungneung and Geolleung Pine Forest Park)
-// 3. yeongwol-jangneung (Yeongwol Jangneung Royal Tomb of King Danjong)
 
 import { markHeritageGlb } from './lib/heritage-watermark.mjs';
 import { bugeunri } from './lib/bugeunri.mjs';
@@ -714,162 +713,6 @@ async function buildHwaseongYunggeolleung() {
 }
 
 // ============================================================================
-// Landmark 3: Yeongwol Jangneung Royal Tomb of King Danjong
-//             (yeongwol-jangneung) - SLOPED HILLSIDE SITE
-// ============================================================================
-
-async function buildYeongwolJangneung() {
-  const b = createHeritageBuilder({
-    matteOpts: { rough: 0.72, metal: 0.04 },
-    emissive: [0.76, 0.58, 0.28],
-    seed: 701,
-  });
-
-  // 1) Lower hillside plinth & generous slope skirt (DEM dropBelowCenter = 2.41 m, sloped -> skirtDepth = 4.8 m)
-  addTerrainPlinthSkirt(b, {
-    x0: -16.0, x1: 16.0, z0: -20.0, z1: 20.0,
-    topY: 0, skirtDepth: 4.8,
-    topHex: '#5a733b', sideHex: '#79736a', copingHex: '#9c968b',
-    batter: 0.52, courses: 3,
-  });
-
-  // 2) Lower Southern Courtyard (y = 0): Hongsalmun Gate, Panwi, Chamdo Spirit Road
-  addHongsalmun(b, { cx: 0.0, cz: 17.6, y: 0.02, width: 3.8, height: 4.6, spikes: 7 });
-  addBox(b, -4.4, -2.4, 0.0, 0.24, 15.6, 17.6, '#b2aca0', 0);
-  addChamdoSpiritRoad(b, { cx: 0.0, zStart: 17.2, zEnd: 9.0, y: 0.0 });
-  addFlagstoneWalkway(b, { x0: 0.0, z0: 19.6, x1: 0.0, z1: 17.8, width: 3.2, y: 0.01, slabLen: 0.9, border: true, seed: 711 });
-  // East & West courtyard connecting paths
-  addFlagstoneWalkway(b, { x0: -8.6, z0: 11.4, x1: 9.2, z1: 11.4, width: 1.9, y: 0.01, slabLen: 1.15, border: true, seed: 713 });
-  addFlagstoneWalkway(b, { x0: -8.6, z0: 11.0, x1: -8.6, z1: 7.4, width: 1.7, y: 0.01, slabLen: 1.0, border: false, seed: 715 });
-
-  // 3) T-Shaped Jeongjagak Ceremonial Shrine (lower terrace)
-  addJeongjagakShrine(b, {
-    cx: 0.0, cz: 3.6, y: 0.0,
-    mainHalfX: 4.8, mainHalfZ: 2.4,
-    porchHalfX: 2.15, porchLen: 2.8,
-    podiumH: 0.98, colH: 3.10,
-    mainRidgeH: 6.45, porchRidgeH: 5.80,
-  });
-
-  // 4) Bigak Stele Pavilion & Baesikdan Memorial Altar on East Courtyard
-  addMemorialStele(b, { x: 8.8, z: 3.8, y: 0.0, ry: 0, scale: 0.95, withPavilion: true, glow: true });
-  // Low stone Baesikdan altar honoring King Danjong's loyal retainers
-  addBox(b, 7.6, 10.6, 0.0, 0.34, 12.6, 14.8, '#a7a196', 0);
-  addBox(b, 8.2, 10.0, 0.34, 0.84, 13.1, 14.3, '#bbb5a9', 0);
-
-  // 5) Yeongcheon Stone Spirit Well (영천) on West Courtyard (matte stone well + small roofed frame)
-  const wx = -8.6;
-  const wz = 5.8;
-  addBox(b, wx - 1.55, wx + 1.55, 0.0, 0.24, wz - 1.55, wz + 1.55, '#a6a094', 0);
-  // Square granite wellhead curb around dark recessed stone basin
-  addBox(b, wx - 0.88, wx + 0.88, 0.24, 0.86, wz + 0.62, wz + 0.88, '#bab4a8', 0);
-  addBox(b, wx - 0.88, wx + 0.88, 0.24, 0.86, wz - 0.88, wz - 0.62, '#bab4a8', 0);
-  addBox(b, wx - 0.88, wx - 0.62, 0.24, 0.86, wz - 0.62, wz + 0.62, '#b0aaa0', 0);
-  addBox(b, wx + 0.62, wx + 0.88, 0.24, 0.86, wz - 0.62, wz + 0.62, '#b0aaa0', 0);
-  addBox(b, wx - 0.62, wx + 0.62, 0.24, 0.42, wz - 0.62, wz + 0.62, '#3d4547', 0);
-  // 4 crimson timber posts + protective small matbae giwa well roof
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addPillar(b, wx + sx * 1.18 - 0.08, wx + sx * 1.18 + 0.08, 0.24, 2.38, wz + sz * 1.18 - 0.08, wz + sz * 1.18 + 0.08, PALETTE.crimson, 0);
-    }
-  }
-  addMatbaeRoof(b, {
-    cx: wx, cz: wz,
-    ridgeHalf: 1.75, slopeHalf: 1.70,
-    eaveH: 2.32, ridgeH: 3.32, topH: 3.58,
-    axis: 'x', rSegs: 2, sSegs: 2, addGlow: true, addJapsang: false,
-  });
-
-  // 6) Hillside Retaining Embankment & Grand Stepped Granite Ascent Stairway (y = 0 -> 2.5 m)
-  const hillY = 2.50;
-  // Upper hilltop turf terrace plateau behind the retaining wall
-  addBox(b, -15.6, 15.6, 0.0, hillY, -19.6, -5.8, '#587139', 0);
-  // Battered granite hillside retaining wall on west & east flanks of the central stairway
-  addStoneWall(b, { x0: -15.6, z0: -5.6, x1: -2.0, z1: -5.6, y: 0.0, height: hillY + 0.14, thick: 0.66, style: 'terrace' });
-  addStoneWall(b, { x0: 2.0, z0: -5.6, x1: 15.6, z1: -5.6, y: 0.0, height: hillY + 0.14, thick: 0.66, style: 'terrace' });
-  addStoneWall(b, { x0: -15.6, z0: -19.6, x1: -15.6, z1: -5.6, y: 0.0, height: hillY + 0.10, thick: 0.52, style: 'terrace' });
-  addStoneWall(b, { x0: 15.6, z0: -19.6, x1: 15.6, z1: -5.6, y: 0.0, height: hillY + 0.10, thick: 0.52, style: 'terrace' });
-  addStoneWall(b, { x0: -15.6, z0: -19.6, x1: 15.6, z1: -19.6, y: 0.0, height: hillY + 0.10, thick: 0.52, style: 'terrace' });
-
-  // 11-step grand granite hillside stairway (3.6 m wide, fully walkable center axis)
-  const nSteps = 11;
-  const stairLen = 4.6;
-  for (let i = 0; i < nSteps; i++) {
-    const f0 = i / nSteps;
-    const f1 = (i + 1) / nSteps;
-    const sy = hillY * (1 - f0);
-    const sz0 = -5.8 + f0 * stairLen;
-    const sz1 = -5.8 + f1 * stairLen;
-    addBox(b, -1.8, 1.8, 0.0, sy, sz0, sz1, i % 2 === 0 ? '#c0bab0' : '#aba599', 0);
-  }
-  // Stepped granite cheek parapets flanking the ascent stairs
-  for (const sx of [-1.95, 1.95]) {
-    addBox(b, sx - 0.16, sx + 0.16, 0.0, hillY + 0.25, -5.8, -4.2, '#b6b0a4', 0);
-    addBox(b, sx - 0.16, sx + 0.16, 0.0, hillY * 0.68, -4.2, -2.6, '#b6b0a4', 0);
-    addBox(b, sx - 0.16, sx + 0.16, 0.0, hillY * 0.36, -2.6, -1.1, '#b6b0a4', 0);
-  }
-
-  // 7) Upper Hilltop Royal Tomb of King Danjong (mound + nanganseok + guardians + gokjang)
-  addRoyalTombSanctuary(b, {
-    cx: 0.0, cz: -13.6, y: hillY,
-    moundR: 4.5, moundH: 3.45,
-    withByeongpungseok: false,
-    seed: 730,
-  });
-
-  // 8) Iconic Bowed Korean Red Pine Sanctuary Forest (leaning inward toward King Danjong's tomb!)
-  const upperPines = [
-    { x: -11.8, z: -17.0, scale: 1.28, seed: 741 },
-    { x: 11.8, z: -17.0, scale: 1.24, seed: 743 },
-    { x: -12.4, z: -10.8, scale: 1.20, seed: 747 },
-    { x: 12.4, z: -10.8, scale: 1.22, seed: 751 },
-    { x: -8.6, z: -7.4, scale: 1.06, seed: 757 },
-    { x: 8.6, z: -7.4, scale: 1.08, seed: 761 },
-  ];
-  for (const p of upperPines) {
-    // Compute gentle inward bow vector toward King Danjong's mound at (0, -13.6)
-    const dx = 0.0 - p.x;
-    const dz = -13.6 - p.z;
-    const d = Math.hypot(dx, dz) || 1;
-    addKoreanPine(b, {
-      x: p.x, z: p.z, y: hillY,
-      scale: p.scale,
-      leanX: (dx / d) * 0.72,
-      leanZ: (dz / d) * 0.72,
-      seed: p.seed,
-      detail: 'medium',
-    });
-  }
-
-  // Lower courtyard red pines + southern entrance zelkova accent trees
-  const lowerPines = [
-    { x: -13.0, z: -0.8, scale: 1.22, leanX: 0.42, leanZ: -0.35, seed: 769 },
-    { x: 13.0, z: -0.6, scale: 1.20, leanX: -0.42, leanZ: -0.35, seed: 773 },
-    { x: -12.6, z: 12.4, scale: 1.12, leanX: 0.35, leanZ: -0.20, seed: 779 },
-    { x: 12.8, z: 10.0, scale: 1.10, leanX: -0.32, leanZ: -0.22, seed: 781 },
-  ];
-  for (const p of lowerPines) addKoreanPine(b, { ...p, y: 0, detail: 'medium' });
-
-  addZelkovaTree(b, { x: -11.6, z: 16.8, y: 0, scale: 1.02, seed: 787, detail: 'medium' });
-  addZelkovaTree(b, { x: 11.4, z: 17.0, y: 0, scale: 1.04, seed: 791, detail: 'medium' });
-
-  // 9) Warm Stone Lanterns, Park Trail Lamps, and Lower Courtyard Benches
-  addStoneLantern(b, { x: -2.8, z: -0.8, y: 0, scale: 0.85, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: 2.8, z: -0.8, y: 0, scale: 0.85, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: -2.9, z: 14.8, y: 0, scale: 0.82, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: 2.9, z: 14.8, y: 0, scale: 0.82, glow: true, style: 'seokdeung' });
-  for (const [lx, lz] of [[-5.6, 10.0], [5.8, 10.0], [-10.8, 4.2], [11.2, 6.4]]) {
-    addStoneLantern(b, { x: lx, z: lz, y: 0, scale: 0.90, glow: true, style: 'park' });
-  }
-  addParkBench(b, { x: -5.4, z: 12.8, y: 0, ry: Math.PI, length: 1.8, style: 'timber' });
-  addParkBench(b, { x: 5.4, z: 12.8, y: 0, ry: Math.PI, length: 1.8, style: 'timber' });
-  addParkBench(b, { x: -5.6, z: 7.4, y: 0, ry: Math.PI / 2, length: 1.75, style: 'granite' });
-
-  const outPath = path.join(REPO_ROOT, 'public/models/heroes/yeongwol-jangneung.glb');
-  return exportHeritageGlb(b, { prefix: 'yeongwol_jangneung', outPath });
-}
-
-// ============================================================================
 // Main Pipeline: Generate GLBs, Sample 5-Point DEM, Write Manifests & Batch
 // ============================================================================
 
@@ -915,28 +758,6 @@ async function main() {
       ],
       notes: 'Original procedural GLB exterior of Hwaseong Yungneung and Geolleung Royal Tombs Pine Forest Park (UNESCO World Heritage Royal Tombs of the Joseon Dynasty, Historic Site No. 206) in Hwaseong, Gyeonggi, generated by scripts/gen-gyeonggi-gangwon-unesco-parks.mjs. Ceremonial south-to-north sanctuary featuring red Hongsalmun spiked spirit gate, granite panwi worship terrace, two-level chamdo spirit road, T-shaped Jeongjagak ceremonial shrine with intersecting matbae giwa roofs and warm evening sanctuary glow, bigak stele pavilion, glossy Gonshinji lotus pond with central pine islet and weeping willow, raised royal tumulus terrace with byeongpungseok retaining stones, nanganseok balustrade, stone altar and guardians, ancient Korean red pine forest, lanterns, and slope-calibrated terrain plinth skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
       build: buildHwaseongYunggeolleung,
-    },
-    {
-      id: 'yeongwol-jangneung',
-      name: '영월 장릉 단종 능원',
-      enName: 'Yeongwol Jangneung Royal Tomb of King Danjong',
-      gu: '강원 영월군',
-      enGu: 'Yeongwol, Gangwon',
-      lat: 37.19627,
-      lon: 128.45256,
-      hx: 16.0,
-      hz: 20.0,
-      yOff: -0.35,
-      coll: [
-        [-5.2, 5.2, 0.9, 8.9, 7.0],
-        [6.9, 10.7, 1.9, 5.7, 4.8],
-        [-10.2, -7.0, 4.2, 7.4, 3.8],
-        [-6.2, 6.2, -19.0, -8.6, 6.8],
-        [-15.4, -2.2, -6.2, -5.0, 3.0],
-        [2.2, 15.4, -6.2, -5.0, 3.0],
-      ],
-      notes: 'Original procedural GLB exterior of Yeongwol Jangneung Royal Tomb of King Danjong (UNESCO World Heritage Royal Tombs of the Joseon Dynasty, Historic Site No. 196) in Yeongwol, Gangwon, generated by scripts/gen-gyeonggi-gangwon-unesco-parks.mjs. Two-tier hillside royal tomb sanctuary featuring lower courtyard red Hongsalmun gate, granite chamdo spirit road, T-shaped Jeongjagak ceremonial shrine with warm night glow, bigak stele pavilion, Baesikdan memorial altar, Yeongcheon stone spirit well with roofed timber shelter, grand central granite stairway ascending the stone-revetted hillside to the upper royal tumulus mound with nanganseok balustrade, stone guardians, crescent gokjang wall, iconic bowed Korean red pine sanctuary forest, zelkova entrance trees, lanterns, and hillside plinth skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
-      build: buildYeongwolJangneung,
     },
   ];
 

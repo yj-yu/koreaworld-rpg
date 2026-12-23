@@ -1,0 +1,19 @@
+{
+  "id": "pyeongchang-seonjaryeong-wind",
+  "kind": "landmark",
+  "name": "Seonjaryeong Ridge Wind Turbines, Pyeongchang (평창 선자령 풍력발전기)",
+  "files": [
+    "models/heroes/pyeongchang-seonjaryeong-wind.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7455,
+    37.7225
+  ],
+  "notes": "Original geometry from scripts/gen-pyeongchang-seonjaryeong-wind.mjs. Four representative machines of the ridge wind farm. https://www.thewindpower.net/windfarm2_en_3797_gangwon.php lists 49 machines with an 80 m rotor and 13 with a 100 m rotor. The ridge line and ground heights follow Terrarium z14 elevation. The exact standing points, the spacing (tighter than the real farm so the row fits one model), the 60 m hub height, the tower base, the service track and the summit stone form are estimates (est, approxFacade, approxDims). The rotors do not turn. Blank carved strokes stand for the inscription; no maker name or emblem is shown. No image, logo, texture or external model is embedded."
+}

@@ -55,15 +55,7 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
 
-const ojukheon = await checkHeritage({
-  id: 'gangneung-ojukheon',
-  name: '강릉 오죽헌',
-  enName: 'Gangneung Ojukheon',
-  gu: '강원 강릉시',
-  h: 7.8,
-  maxTris: 2000,
-  maxBytes: 75000
-});
+// Gangneung Ojukheon is checked with the other precincts in tests/gangwon-landmarks.mjs.
 const jinnamgwan = await checkHeritage({
   id: 'yeosu-jinnamgwan',
   name: '여수 진남관',
@@ -73,4 +65,4 @@ const jinnamgwan = await checkHeritage({
   maxTris: 21000,
   maxBytes: 850000
 });
-console.log('[PASS] Gangneung Ojukheon and Yeosu Jinnamgwan Hall landmarks', ojukheon, jinnamgwan);
+console.log('[PASS] Yeosu Jinnamgwan Hall landmark', jinnamgwan);

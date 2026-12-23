@@ -13,10 +13,10 @@ export const MODES = [64.06, 64.38], BEAT_HZ = MODES[1] - MODES[0];
 export const SERVICES = [['새벽 예불', 3.5, 5, 28], ['저녁 예불', 17.5, 19.5, 33]];
 const SKIP = /묘|사당|향교|서원/;
 
-// 절 이름: 'OO사'(두 글자 넘게; 청사, 역사(역 건물), 객사 아님) 낱말. 'OO사지'(절터)는 낱말 끝이 '지'라 안 걸림
+// 절 이름: 'OO사'(두 글자 넘게; 청사, 역사(역 건물), 객사, 당사 아님) 낱말. 'OO사지'(절터)는 낱말 끝이 '지'라 안 걸림
 export function templeName(name) {
   if (typeof name !== 'string' || SKIP.test(name)) return null;
-  for (const w of name.split(/[\s,()]+/)) if (/^[가-힣]{2,6}사$/.test(w) && !/(청|역|객)사$/.test(w)) return w;
+  for (const w of name.split(/[\s,()]+/)) if (/^[가-힣]{2,6}사$/.test(w) && !/(청|역|객|당)사$/.test(w)) return w;
   return null;
 }
 // heroLandmarks -> [{ id, name, x, z }]: 같은 이름 절이 400 m 안에 여러 항목(대웅전, 일주문)이면 하나로
@@ -72,7 +72,7 @@ export const TEMPLES = [
   ["wanju-daewonsa-pagoda","대원사",35.73256,127.09581],["yeosu-heungguksa-honggyo","흥국사",34.82274,127.69695],
   ["yesan-sudeoksa-pagoda","수덕사",36.66314,126.62265],["gyeongju-bunhwangsa-pagoda","분황사",35.84083,129.23358],
   ["andong-bongjeongsa-geungnakjeon","봉정사",36.65351,128.66243],["yangyang-naksansa-uisangdae","낙산사",38.12575,128.63055],
-  ["ganghwa-jeondeungsa-daeungbojeon","전등사",37.63268,126.48406],["pyeongchang-woljeongsa-pagoda","월정사",37.73168,128.59247],
+  ["ganghwa-jeondeungsa-daeungbojeon","전등사",37.63213,126.48480],["pyeongchang-woljeongsa-pagoda","월정사",37.73168,128.59247],
   ["suncheon-songgwangsa-daeungbojeon","송광사",35.00143,127.27564],["buyeo-muryangsa-pagoda","무량사",36.31695,126.69333],
   ["suncheon-seonamsa-seungseongyo","선암사",34.99187,127.34510],["haenam-daeheungsa-daeungbojeon","대흥사",34.47636,126.61595],
   ["npark-odaesan-woljeongsa","월정사",37.72396,128.59871],["npark-songnisan-beopjusa","법주사",36.53308,127.82229],
@@ -81,6 +81,8 @@ export const TEMPLES = [
   ["npark-byeonsanbando-naesosa","내소사",35.61012,126.59001],["namwon-baekjangam-pagoda","실상사",35.44294,127.62005],
   ["jeongseon-sumanotap","정암사",37.15722,128.90228],["gangjin-muwisa-geungnakbojeon","무위사",34.73881,126.68674],
   ["gokseong-taeansa-gwangja-stupa","태안사",35.13116,127.38694],["hwasun-ssangbongsa-cheolgam-stupa","쌍봉사",34.88829,127.05922],
+  ["chuncheon-cheongpyeongsa-hoejeonmun","청평사",37.98616,127.80896],["inje-baekdamsa","백담사",38.16510,128.37453],
+  ["hongcheon-sutasa","수타사",37.69854,127.95923],
 ];
 export const templeTable = toXZ => TEMPLES.map(([id, name, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, name, x, z }; });
 export function templeAt(sites, x, z) {

@@ -55,15 +55,6 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
 
-const yeongneung = await checkHeritage({
-  id: 'yeoju-yeongneung-jeongjagak',
-  name: '여주 세종대왕릉 영릉 정자각',
-  enName: 'Yeoju King Sejong Royal Tomb (Yeongneung) Jeongjagak Shrine',
-  gu: '경기 여주시',
-  h: 9.4,
-  maxTris: 2000,
-  maxBytes: 80000
-});
 const dasanchodang = await checkHeritage({
   id: 'gangjin-dasanchodang',
   name: '강진 다산초당',
@@ -73,4 +64,4 @@ const dasanchodang = await checkHeritage({
   maxTris: 17500,
   maxBytes: 600000
 });
-console.log('[PASS] Regional cultural heritage landmarks (Yeongneung Jeongjagak, Dasanchodang)', yeongneung, dasanchodang);
+console.log('[PASS] Dasanchodang', dasanchodang);

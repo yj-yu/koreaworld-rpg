@@ -54,6 +54,12 @@ function newPath(p) {
   const n = p.split(' => ');
   return n[n.length - 1];
 }
+function oldPath(p) {
+  const m = p.match(/^(.*)\{(.*) => (.*)\}(.*)$/);
+  if (m) return (m[1] + m[2] + m[4]).replace(/\/\//g, '/');
+  const n = p.split(' => ');
+  return n.length > 1 ? n[0] : null;
+}
 function area(p) {
   const parts = p.split('/');
   return parts.length > 2 ? parts.slice(0, 2).join('/') : parts.length === 2 ? parts[0] : '(root)';
@@ -75,11 +81,69 @@ export function readCommits(root, revArgs) {
     const files = [];
     for (const line of rec.slice(end + 1).split('\n')) {
       const m = line.match(/^(-|\d+)\t(-|\d+)\t(.+)$/);
-      if (m) files.push({ add: m[1] === '-' ? null : +m[1], del: m[2] === '-' ? null : +m[2], path: newPath(m[3]) });
+      if (m) files.push({ add: m[1] === '-' ? null : +m[1], del: m[2] === '-' ? null : +m[2], path: newPath(m[3]), from: oldPath(m[3]) });
     }
     list.push({ sha, parents: parents ? parents.split(' ') : [], an, ae, date, subject, body, files });
   }
   return list;
+}
+
+// Lines that only changed place inside one commit (a file split into modules, a function moved, a block
+// indented) are not new work. Count them per file so entryFromCommit can leave them out.
+// A line with little text of its own, such as a closing brace, moves only together with the line above it.
+const ownText = t => (t.match(/[\p{L}\p{N}]/gu) || []).length >= 8;
+export function movedLines(files) {
+  const gone = new Map(), out = new Map(files.map(f => [f.path, { add: 0, del: 0 }]));
+  for (const f of files) for (const l of f.del) { const t = l.trim(), q = gone.get(t); if (q) q.push(f.path); else gone.set(t, [f.path]); }
+  for (const f of files) {
+    let with_ = false;
+    for (const l of f.add) {
+      const t = l.trim(), own = ownText(t), q = own || with_ ? gone.get(t) : null;
+      const hit = !!q?.length;
+      if (hit) { out.get(q.shift()).del++; out.get(f.path).add++; }
+      if (own) with_ = hit;
+    }
+  }
+  return out;
+}
+const patchPath = (a, b) => {
+  const raw = (b === '/dev/null' ? a : b).replace(/\t$/, '');
+  return raw.replace(/^("?)[ab]\//, '$1');
+};
+export function parsePatch(text) {
+  const files = [], rows = text.split('\n');
+  let f = null, a = '', del = 0, add = 0;
+  for (const l of rows) {
+    // hunk sizes decide what is content, so a changed line that looks like a header cannot confuse this
+    if (del > 0 && l[0] === '-') { f.del.push(l.slice(1)); del--; continue; }
+    if (add > 0 && l[0] === '+') { f.add.push(l.slice(1)); add--; continue; }
+    if (l.startsWith('--- ')) { a = l.slice(4); continue; }
+    if (l.startsWith('+++ ')) { f = { path: patchPath(a, l.slice(4)), add: [], del: [] }; files.push(f); continue; }
+    const m = l.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
+    if (m) { del = m[1] == null ? 1 : +m[1]; add = m[2] == null ? 1 : +m[2]; }
+  }
+  return files;
+}
+// Add mAdd and mDel (moved lines) to the files of these commits.
+export function readMoves(root, commits, rules) {
+  const skip = [...(rules.ignore || []), ...(rules.asset || [])].map(g => ':(exclude,glob)' + g);
+  // only a commit that both adds and deletes text can move a line
+  const cls = classifier(rules), text = f => f.add !== null && !['ignore', 'asset'].includes(cls(f.path));
+  const todo = commits.filter(c => c.files.some(f => text(f) && f.add) && c.files.some(f => text(f) && f.del));
+  for (let i = 0; i < todo.length; i += 50) {
+    const batch = new Map(todo.slice(i, i + 50).map(c => [c.sha, c]));
+    const out = git(root, ['log', '--no-walk=unsorted', '-p', '-U0', '-M', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', `--format=${RS}%H${BODY_END}`, ...batch.keys(), '--', '.', ...skip]);
+    for (const m of out.matchAll(new RegExp(`${RS}([0-9a-f]{40})${BODY_END}`, 'g'))) {
+      const c = batch.get(m[1]);
+      if (!c) continue;
+      const from = m.index + m[0].length;
+      let to = from;
+      do { to = out.indexOf(RS, to + 1); } while (to > 0 && !/^[0-9a-f]{40}\x1d/.test(out.slice(to + 1, to + 42)));
+      const mv = movedLines(parsePatch(out.slice(from, to < 0 ? undefined : to)));
+      for (const f of c.files) { const x = mv.get(f.path); if (x && f.add !== null) { f.mAdd = Math.min(x.add, f.add); f.mDel = Math.min(x.del, f.del); } }
+    }
+  }
+  return commits;
 }
 
 function trailers(body, key) {
@@ -94,17 +158,24 @@ function parseIdent(s) {
   return m ? { n: m[1].trim(), e: m[2].trim() } : null;
 }
 
+// Ledger line format. Lines without `v` (rules 1 and 2) hold totals capped per commit and stay as recorded.
+// Format 3 adds `f`, the lines of each file, so the cap can hold for the person's whole day.
+export const LINE_FORMAT = 3;
+export const pathKey = p => crypto.createHash('sha256').update(p).digest('hex').slice(0, 10);
+
 // One ledger line from one commit. Only facts that can be recomputed from the commit.
-export function entryFromCommit(c, rules) {
+export function entryFromCommit(c, rules, format = LINE_FORMAT) {
   const cls = classifier(rules);
   const cap = rules.perFileLineCap, dw = rules.deletedLineWeight;
   const w = { code: 0, doc: 0, config: 0, assets: 0 };
-  const areas = new Map();
+  const areas = new Map(), perFile = [];
   for (const f of c.files) {
     const k = cls(f.path);
     if (k === 'ignore') continue;
     if (k === 'asset' || f.add === null) { w.assets++; areas.set(area(f.path), (areas.get(area(f.path)) || 0) + 5); continue; }
-    const lines = Math.min(cap, f.add + dw * f.del);
+    const all = format >= 3 ? f.add - (f.mAdd || 0) + dw * (f.del - (f.mDel || 0)) : f.add + dw * f.del;
+    if (all || f.from) perFile.push([pathKey(f.path), k === 'config' ? 'g' : k[0], all, ...(f.from ? [pathKey(f.from)] : [])]);
+    const lines = Math.min(cap, all);
     if (!lines) continue;
     w[k] += lines;
     areas.set(area(f.path), (areas.get(area(f.path)) || 0) + lines * (rules.weights[k] ?? 0));
@@ -126,6 +197,7 @@ export function entryFromCommit(c, rules) {
   };
   if (req.length) e.req = req[0];
   if (rv) e.rv = rv;
+  if (format >= 3) { e.v = format; if (perFile.length) e.f = perFile; }
   return e;
 }
 
@@ -182,6 +254,21 @@ export function dayPoints(W, assets, rules) {
   const d = rules.dayPoints;
   return d.scale * Math.sqrt(Math.max(0, W) / d.lineUnit) + Math.min(d.assetCapPerDay, d.assetScale * Math.sqrt(Math.max(0, assets)));
 }
+// Lines of a format 3 entry that still count for this person on this day: each file has one allowance
+// (perFileLineCap) for the whole day, however many commits touch it. A renamed file keeps its allowance.
+const KIND = { c: 'code', d: 'doc', g: 'config' };
+function allowedLines(e, used, rules) {
+  let W = 0;
+  for (const [key, k, n, from] of e.f || []) {
+    if (from && !used.has(key)) used.set(key, used.get(from) || { n: 0 });
+    let u = used.get(key);
+    if (!u) used.set(key, u = { n: 0 });
+    const take = Math.min(n, Math.max(0, rules.perFileLineCap - u.n));
+    u.n += take;
+    W += take * (rules.weights[KIND[k]] ?? 0);
+  }
+  return W;
+}
 const dayKey = (iso, tz) => new Date(new Date(iso).getTime() + tz * 3600e3).toISOString().slice(0, 10);
 
 export function score(ledger, people, rules, { sinceDay = null } = {}) {
@@ -201,13 +288,14 @@ export function score(ledger, people, rules, { sinceDay = null } = {}) {
     if (reverted.has(e.sha)) continue;
     const who = creditees(e, people, R);
     if (!who.length) continue;
-    const W = weightedLines(e.w, rules) / who.length, A = e.w.a / who.length;
+    const A = e.w.a / who.length;
     const day = dayKey(e.t, rules.dayTimezoneHours);
     if (sinceDay && day < sinceDay) continue;
     for (const c of who) {
       const x = get(c.id);
       x.commits++;
-      const d = x.days.get(day) || { W: 0, A: 0, aW: 0, aA: 0 };
+      const d = x.days.get(day) || { W: 0, A: 0, aW: 0, aA: 0, used: new Map() };
+      const W = (e.v >= 3 ? allowedLines(e, d.used, rules) : weightedLines(e.w, rules)) / who.length;
       d.W += W; d.A += A;
       if (c.assisted) { d.aW += W; d.aA += A; }
       x.days.set(day, d);
@@ -337,6 +425,7 @@ export function update(root, ref) {
   const R = resolver(people);
   const commits = readCommits(root, ['--no-merges', '--topo-order', '--reverse', ref, `^${base.until}`])
     .filter(c => !known.has(c.sha));
+  readMoves(root, commits, rules);
   const add = [];
   for (const c of commits) {
     const e = entryFromCommit(c, rules);
@@ -454,7 +543,7 @@ export function render(ledger, people, rules) {
   L.push('## What each person did', '');
   people_('en');
   L.push('## How points work', '',
-    '- Lines changed per file count up to a cap, deletions count half, docs and config count half, generated data and binary assets count per file.',
+    '- Lines changed per file count up to a cap for each person and day, however many commits touch the file. Lines that only move to another place or file in the same commit count zero. Deletions count half, docs and config count half, generated data and binary assets count per file.',
     '- Each person\'s work is added up per day and scored on a square root curve: splitting one change into many commits gains nothing, and padding lines four times only doubles the points. Steady, real work counts most.',
     '- Only work merged into `main`, which passes the tests, performance and visual checks, counts. A reverted commit and its revert both count zero, so only changes that move the project forward stay.',
     '- Work by an AI agent or a machine is credited to the person who asked for it (`Requested-by: github-login` trailer, the maintainer when absent). Co-authors share a commit equally.',
@@ -468,7 +557,7 @@ export function render(ledger, people, rules) {
   L.push('## 각자 한 일', '');
   people_('ko');
   L.push('## 점수 계산', '',
-    '- 파일마다 바뀐 줄을 상한까지 세고, 지운 줄과 문서, 설정은 절반, 생성 데이터와 바이너리 에셋은 파일 수로 셉니다.',
+    '- 파일마다 바뀐 줄을 한 사람의 하루 상한까지 세고, 커밋을 몇 번으로 나눠도 상한은 하나입니다. 같은 커밋에서 자리나 파일만 옮긴 줄은 0점입니다. 지운 줄과 문서, 설정은 절반, 생성 데이터와 바이너리 에셋은 파일 수로 셉니다.',
     '- 사람마다 하루치 작업을 합쳐 제곱근 곡선으로 점수를 매깁니다. 한 변경을 여러 커밋으로 쪼개도 늘지 않고, 줄 수를 네 배로 부풀려도 점수는 두 배뿐입니다. 꾸준한 진짜 작업이 가장 크게 셉니다.',
     '- 시험, 성능, 시각 검사를 통과해 `main`에 들어간 작업만 셉니다. 되돌린 커밋과 그 되돌림은 둘 다 0점이라, 프로젝트를 앞으로 나아가게 한 변경만 남습니다.',
     '- AI 에이전트나 기기가 한 일은 맡긴 사람의 몫입니다(`Requested-by: github-login` 트레일러, 없으면 메인테이너). 공동 작성자는 커밋을 똑같이 나눕니다.',
@@ -535,6 +624,7 @@ export function check(root, { base = null, full = false, ref = 'HEAD' } = {}) {
     const list = shas.filter(h => present.has(h));
     const onRef = new Set((gitTry(root, ['rev-list', ref]) || '').split('\n'));
     for (let i = 0; i < list.length; i += 400) for (const c of readCommits(root, ['--no-walk=unsorted', ...list.slice(i, i + 400)])) have.set(c.sha, c);
+    readMoves(root, entries.filter(e => e.v >= 3 && have.has(e.sha)).map(e => have.get(e.sha)), rules);
     for (const e of entries) {
       if (e.kind === 'base') {
         if (gitTry(root, ['cat-file', '-e', e.until + '^{commit}']) === null) { missing++; continue; }
@@ -548,13 +638,14 @@ export function check(root, { base = null, full = false, ref = 'HEAD' } = {}) {
       }
       if (!onRef.has(e.sha)) errors.push(`ledger ${e.sha.slice(0, 7)}: not on ${ref}, only merged work counts`);
       const c = have.get(e.sha);
-      const want = entryFromCommit(c, rules);
+      const want = entryFromCommit(c, rules, e.v || 2);
+      if (e._new && (e.v || 2) !== LINE_FORMAT) errors.push(`ledger ${e.sha.slice(0, 7)}: new line must use format ${LINE_FORMAT}`);
       const { ch, _new, ...got } = e;
       if (JSON.stringify(got) !== JSON.stringify(want)) {
         // lines recorded under an older rules version may differ in weights only; facts must match
         const facts = x => JSON.stringify([x.sha, Date.parse(x.t), x.au, x.req || null, x.rv || null]); // git versions print UTC as Z or +00:00
         if (facts(got) !== facts(want)) errors.push(`ledger ${e.sha.slice(0, 7)}: does not match the commit (author, date or trailers)`);
-        else if (JSON.stringify(got.w) !== JSON.stringify(want.w)) errors.push(`ledger ${e.sha.slice(0, 7)}: line counts do not match the commit`);
+        else if (JSON.stringify([got.w, got.v, got.f]) !== JSON.stringify([want.w, want.v, want.f])) errors.push(`ledger ${e.sha.slice(0, 7)}: line counts do not match the commit`);
       }
       n++;
     }

@@ -815,9 +815,9 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   let mxC = null, mxCV = -1;
   scene.userData.mxSeoul = () => {
     if (mxC && mxCV === sxV) return mxC;
-    mxCV = sxV; const o = [], add = (x, z, yaw, y, scale = 1) => { if (Number.isFinite(x) && Number.isFinite(z) && Number.isFinite(yaw)) o.push(Number.isFinite(y) ? { x, z, yaw, mx: x - Ms(yaw) * 2.6 * scale, mz: z - Mc(yaw) * 2.6 * scale, y } : { x, z, yaw, mx: x - Ms(yaw) * 2.6 * scale, mz: z - Mc(yaw) * 2.6 * scale, get y() { return wAt(x, z); } }); }; /* 나머지 출구 높이는 쓸 때 지형에서 */
-    for (const st of stations) add(st.exitX, st.exitZ, st.exitYaw, st.y, st.exits?.[0]?.[4]);
-    for (const x of XE) if (x.e[4] !== 0) add(x.x, x.z, x.yw, null, x.e[4]);
+    mxCV = sxV; const o = [], add = (x, z, yaw, y, scale = 1, s) => { if (Number.isFinite(x) && Number.isFinite(z) && Number.isFinite(yaw)) o.push(Number.isFinite(y) ? { x, z, yaw, mx: x - Ms(yaw) * 2.6 * scale, mz: z - Mc(yaw) * 2.6 * scale, y, s } : { x, z, yaw, s, mx: x - Ms(yaw) * 2.6 * scale, mz: z - Mc(yaw) * 2.6 * scale, get y() { return wAt(x, z); } }); }; /* 나머지 출구 높이는 쓸 때 지형에서 */
+    for (const st of stations) add(st.exitX, st.exitZ, st.exitYaw, st.y, st.exits?.[0]?.[4], st.name);
+    for (const x of XE) if (x.e[4] !== 0) add(x.x, x.z, x.yw, null, x.e[4], x.s.name);
     return (mxC = o);
   };
 

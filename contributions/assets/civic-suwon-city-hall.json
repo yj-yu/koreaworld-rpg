@@ -1,0 +1,19 @@
+{
+  "id": "civic-suwon-city-hall",
+  "kind": "landmark",
+  "name": "Suwon Special City Hall (수원특례시청)",
+  "files": [
+    "models/heroes/civic-suwon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0288,
+    37.2636
+  ],
+  "notes": "Original Blender model of the main building and the annex behind it. Plan, round stair drums at both ends and direction follow the outline of OpenStreetMap and Overture Maps (ODbL). Heights are taken from the building heights already used by the game map, about 26 m for the main building and 44.5 m for the annex. Storey counts, stone, window bays, entrance piers, portico, roof terrace and lighting are estimates (est 1, approxDims, approxFacade), as no published drawing was read. Generated via scripts/blender/gen_hero_civic_suwon_city_hall.py with three vertex-coloured finishes, without emblem or lettering."
+}

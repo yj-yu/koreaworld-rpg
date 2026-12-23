@@ -1,0 +1,19 @@
+{
+  "id": "obs-pyeongchang-balwangsan",
+  "kind": "landmark",
+  "name": "Balwangsan Summit Skywalk, Pyeongchang (평창 발왕산 기스카이워크 전망대)",
+  "files": [
+    "models/heroes/obs-pyeongchang-balwangsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.671965,
+    37.611836
+  ],
+  "notes": "Original geometry from scripts/gen-obs-pyeongchang-balwangsan.mjs. Moved about 1.2 km from the earlier rough point to the summit position given by https://www.ktriptips.com/kor/tourspot/3072031 (37.611669, 128.671956), which also describes a skywalk with a turning deck beside the summit station of the resort cable car. The summit house follows the size and yaw of the regional building footprint. The alpine style elevations, roofs and turrets, the 22 m deck level, 34 m walkway, deck radius, stair tower, legs and direction are estimates (est, approxFacade, approxDims). The deck does not turn. No resort name or emblem is shown. No image, logo, texture or external model is embedded."
+}

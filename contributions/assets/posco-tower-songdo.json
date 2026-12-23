@@ -1,0 +1,19 @@
+{
+  "id": "posco-tower-songdo",
+  "kind": "landmark",
+  "name": "POSCO Tower-Songdo (인천 포스코타워 송도)",
+  "files": [
+    "models/heroes/posco-tower-songdo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.644201,
+    37.389264
+  ],
+  "notes": "Original Blender model of the 305 m, 68 storey tower. POSCO describes a plan that is a trapezoid at the base and a triangle at the top, six corner mega columns, a low-emissivity glass curtain wall, shelters on floors 30 and 60 and outriggers on floors 34 and 65 (https://newsroom.posco.com/en/northeast-asia-trade-tower-crown-jewel-poscos-innovative-technology/). Arup describes the same shape change (https://www.arup.com/projects/northeast-asia-trade-tower). Dezeen describes the triangular glass planes, external shading and separate lobbies for offices, apartments and hotel (https://www.dezeen.com/2014/07/23/northeast-asia-trade-tower-korea-skyscraper-kpf/). Base outline and position from Overture Maps and OpenStreetMap (ODbL). The roof triangle, storey heights, shades, lobby, canopies, roof plant and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_posco_tower_songdo.py, no copied imagery or logos."
+}

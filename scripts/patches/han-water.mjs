@@ -289,7 +289,9 @@ vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
         vec2 p=.5+.5*q.xy/max(q.w,.1);
         if(q.w<=.1||p.y>.998)break;
         float z=mirrorDepth(clamp(p,vec2(.002),vec2(.998)));
-        if(q.w>z*1.0005+.02){
+        // The river itself is in the depth too. Far out one pixel spans many
+        // metres of it, so what lies at water level is never an obstacle.
+        if(q.w>z*1.0005+.02&&mix(cameraPosition.y,vW.y+ray.y*far,z/q.w)>vW.y+.12){
           travel=length(cameraPosition+(vW+ray*far-cameraPosition)*(z/q.w)-vW);
           break;
         }
@@ -310,6 +312,8 @@ vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
     // Someone standing between the eye and this water is not in the mirror.
     float z=mirrorDepth(clamp(uv,vec2(.002),vec2(.998)));
     trust*=S(.72,.94,z*length(at-cameraPosition)/(clip.w*dist));
+    // Nor is the river's own surface.
+    trust*=S(.05,.3,mix(cameraPosition.y,at.y,z/clip.w)-vW.y);
   }
   // Past the top of the picture, hold its last row for a while.
   trust*=1.-S(1.02,1.75,uv.y);

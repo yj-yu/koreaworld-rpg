@@ -1,0 +1,19 @@
+{
+  "id": "npark-odaesan-woljeongsa",
+  "kind": "landmark",
+  "name": "Woljeongsa One Pillar Gate and Fir Avenue, Odaesan National Park (오대산 국립공원 월정사 탐방안내소)",
+  "files": [
+    "models/heroes/npark-odaesan-woljeongsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.59871,
+    37.72396
+  ],
+  "notes": "Original geometry from scripts/gen-npark-odaesan-woljeongsa.mjs. The gate at the start of the roughly 1 km fir avenue to Woljeongsa. The two post gate form, the red posts, the heavy bracket tiers and the tall firs on both sides of an earth path are known features of the site; all dimensions, the gabled roof form, bracket count, number and height of the firs, the rope rail and the information booth are estimates (est, approxFacade, approxDims). The avenue shows the first 60 m only. The board above the gate carries plain strokes, not the real calligraphy. No image, logo, texture or external model is embedded."
+}

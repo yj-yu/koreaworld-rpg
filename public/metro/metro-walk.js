@@ -896,6 +896,9 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       if(t.z>=path.hall && v>=path.hall && v<path.gate-1.3 &&
           abs(lateral)>t.room.half-.37 && abs(lateral)<t.room.half+vestibule-.18 &&
           t.room.mouths.some(m=>m.side===Math.sign(lateral) && abs(v-m.z)<1.32)) continue;
+      // The same vestibule lies behind the wall beside the fare gates.
+      if(hall && v>=path.gate-1.3 && v<path.gate-1.3+vestibule-.18 &&
+          t.room.mouths.some(m=>m.side===2 && abs(lateral-m.x)<1.32)) continue;
       if (abs(lateral)>path.width(v)+.16 || v>path.edge-.26 || v<path.lip-2.5) { d=Math.max(.15,i-.15); break; }
     }
     const atExit=!ride && t.z-path.lip<3.15 && dz>0;
@@ -991,7 +994,19 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   function step(dt,[fwd,side,run]) {
     const t=trip, {path}=t, now=clock.now();
     t.frameDt=dt;
-    if(t.look!==st.lastMouse || side || fwd<0 || t.z<path.hall || t.z>path.gate-2.6) {
+    const looked=t.look!==st.lastMouse;
+    if(side || fwd<=0 || looked) t.guided=false;
+    // Beside the gates the view turns with the walker. Once someone steers
+    // or looks around, hand that heading over instead of swinging the eye.
+    if(t.turn && (side || fwd<0 || looked)) {
+      st.camYaw+=t.pan;
+      t.hallPan=t.pan=0;
+      t.turn=null;
+      t.look=st.lastMouse;
+    }
+    const leaving=t.guide?.side===2 && fwd>0 && !side && !looked && t.z>=path.hall && t.z<path.gate-1.12 &&
+      cos(st.camYaw-t.yaw)>.99;
+    if(!t.turn && !leaving && (looked || side || fwd<0 || t.z<path.hall || t.z>path.gate-2.6)) {
       t.hallPan=0;
       t.look=st.lastMouse;
     }
@@ -1053,21 +1068,52 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       // quarter-turn at either end of the rectangle.
       if(t.z<path.hall && z>=path.hall) {
         const m=path.mouth, ahead=z-path.hall;
-        if(m.side) t.pan=t.hallPan=-m.side*PI/2;
-        z=m.z+(m.side?m.side*x:ahead);
-        x=m.x+(m.side?-m.side*ahead:x);
-        t.guide=null;
+        t.guide=t.turn=null;
+        t.guided=true;
+        t.arrived=m;
+        if(m.side===2) {
+          // Walk into the room first, then turn towards the gates.
+          t.pan=t.hallPan=-Math.sign(m.x)*PI;
+          t.turn={x:m.x,z:path.gate-4.8};
+          st.yaw+=PI;
+          z=m.z-Math.max(ahead,.05);
+          x=m.x-x;
+        } else {
+          if(m.side) t.pan=t.hallPan=-m.side*PI/2;
+          z=m.z+(m.side?m.side*x:ahead);
+          x=m.x+(m.side?-m.side*ahead:x);
+        }
       } else if(t.z>=path.hall && t.z<path.gate-1.3) {
         if(abs(dx)>.05) t.guide=null;
         const seats=path.gate-3.84-((t.station.hub?.plan?.rows ?? 1)-1)*1.31;
         const guide=dz<0 && t.guide;
         const steer=abs(dx)<.1*abs(dz);
-        if(steer && (guide || dz>0 && t.z<path.gate-2.6)) {
+        const back=path.gate-1.3;
+        if(t.arrived?.side===2 && abs(t.x-t.arrived.x)>2) t.arrived=null;
+        // Facing a door beside the gates, keep straight on through it.
+        const beside=dz>0 && !t.guided && t.room.mouths.find(m=>m.side===2 && m!==t.arrived && abs(t.x-m.x)<1.2);
+        if(steer && dz>0 && t.turn) {
+          const distance=Math.hypot(t.turn.x-t.x,t.turn.z-t.z), u=Math.min(1,dz/(distance || 1));
+          x=t.x+(t.turn.x-t.x)*u;
+          z=t.z+(t.turn.z-t.z)*u;
+          if(u===1) t.turn=null;
+        } else if(steer && beside) {
+          x=t.x+clamp(beside.x-t.x,-dz*.5,dz*.5);
+        } else if(steer && guide?.side===2) {
+          // Clear the fixtures along the wall, then turn into the doorway.
+          const aligned=abs(t.x-guide.x)<.3;
+          const tx=aligned || t.z<=path.gate-2.95?guide.x:t.x;
+          const tz=aligned?back+.06:path.gate-3;
+          const distance=Math.hypot(tx-t.x,tz-t.z), u=Math.min(1,abs(dz)/(distance || 1));
+          x=t.x+(tx-t.x)*u;
+          z=t.z+(tz-t.z)*u;
+        } else if(steer && (guide || dz>0 && t.z<path.gate-2.6)) {
           const tx=guide?guide.x:clamp(laneAt(t.x),-1,1)*lanePitch;
           // Approach a side door or transfer from the cross aisle, clear
           // of every row of benches. Continue to the reader after the turn.
           const around=t.station.hub?.plan && (guide ? abs(tx)>4.82 && t.z>seats : abs(t.x)>4.56);
           const tz=around?seats-.32:guide?guide.z:path.gate-2.6;
+          if(dz>0) t.guided=true;
           const distance=Math.hypot(tx-t.x,tz-t.z);
           if(distance>.001) {
             const u=Math.min(1,abs(dz)/distance);
@@ -1081,15 +1127,24 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         }
         // sin(2*pi) leaves a tiny lateral component even while walking
         // straight. Do not turn it into a U-turn at a side entrance.
-        const wallSide=abs(x)>=t.room.half-.37 && (Math.sign(x)*dx>1e-6 || guide?.side===Math.sign(x)) ? Math.sign(x) : 0;
+        const door=z>=back && abs(x)>4.55 && t.room.mouths.find(m=>m.side===2 && abs(x-m.x)<=1.32);
+        const wallSide=door?2:abs(x)>=t.room.half-.37 && (Math.sign(x)*dx>1e-6 || guide?.side===Math.sign(x)) ? Math.sign(x) : 0;
         if(wallSide || z<path.hall) {
           const port=t.room.connection;
           if(port && wallSide===port.side && abs(wallSide?z-port.z:x-port.x)<1.32)
             return changeHall(t,port,side);
-          const m=t.room.mouths.find(m=>m.side===wallSide && abs(wallSide?z-m.z:x-m.x)<=1.32);
+          const m=door || t.room.mouths.find(m=>m.side===wallSide && abs(wallSide?z-m.z:x-m.x)<=1.32);
           if(m) {
-            x=wallSide?wallSide*(z-m.z):x-m.x;
+            x=door?m.x-x:wallSide?wallSide*(z-m.z):x-m.x;
             z=path.hall-.02;
+            if(door) {
+              // The passage frame points into the room, half a turn from the
+              // hall's own. Walk on in the same direction either way.
+              st.yaw+=PI;
+              if(dz>0) st.camYaw+=PI;
+              else t.pan+=t.pan>0?-PI:PI;
+              t.hallPan=0;
+            }
             t.exit=m.exit;
             t.guide=null;
             if(path.mouth!==m || !t.view.hasEntrance()) {
@@ -1102,7 +1157,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
           if(t.z<=seats) z=t.z;
           else x=t.x;
         }
-        if(abs(x)>4.35 && z>path.gate-2.19) {
+        const bay=m=>m.side===2 && abs(x-m.x)<=1.32;
+        if(!door && z>=path.hall && abs(x)>4.35 && z>path.gate-2.19 && !t.room.mouths.some(bay)) {
           if(t.z<=path.gate-2.19) z=t.z;
           else x=t.x;
         }
@@ -1122,7 +1178,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       if (z>path.platform && dz>0 && abs(dx)<.1*dz && abs(x-door(x,t.line.brand))<1.64)
         x+=clamp(door(x,t.line.brand)-x,-dz*.48,dz*.48);
       // Guide a straight approach into a lane instead of snagging on a reader.
-      if (abs(z-path.gate)<2.65 && abs(dx)<.1*abs(dz)) {
+      if (abs(z-path.gate)<2.65 && abs(x)<4.55 && abs(dx)<.1*abs(dz)) {
         const lane=laneAt(t.x)*lanePitch;
         x+=clamp(lane-x,-abs(dz)*.62,abs(dz)*.62);
       }
@@ -1169,8 +1225,14 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       const moving=abs(t.x-x)+abs(t.z-z)>.001;
       const heading=t.z>=path.hall && t.z<path.landing && z>=path.hall
         ? t.yaw+Math.atan2(x-t.x,z-t.z) : a;
-      if (moving && t.z>=path.hall && t.z<path.gate-2.6 && !side && fwd>0 && abs(dx)<.1*dz)
-        t.hallPan=Math.atan2(x-t.x,z-t.z);
+      if (moving && t.z>=path.hall && z>=path.hall && (t.z<path.gate-2.6 || t.turn) && !side && fwd>0 && abs(dx)<.1*dz) {
+        // Take the short way round from the present view.
+        const turn=Math.atan2(x-t.x,z-t.z)-t.hallPan;
+        t.hallPan+=Math.atan2(sin(turn),cos(turn));
+      } else if(moving && leaving && t.guide && z>=path.hall) {
+        const turn=Math.atan2(x-t.x,z-t.z)-PI-t.hallPan;
+        t.hallPan+=Math.atan2(sin(turn),cos(turn));
+      }
       t.x=x; t.z=z;
       if (moving) {
         velVec.set(sin(heading)*speed,0,cos(heading)*speed);

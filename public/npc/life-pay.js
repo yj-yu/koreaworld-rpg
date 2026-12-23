@@ -7,7 +7,7 @@
 //     (god/body.js settleWallet adv, 저장 칸 seoulworld-rpg.wage.v1). 그래서 월급을 두 번 받지 않는다.
 //   여가, 이웃 만남, 출퇴근, 집에서 쉬기: 경험치만, 돈 0원. 식사, 카페, 장보기: 가게에서 낸 값 그대로(결제 때 이미 지갑에서 나감).
 import { payOf, IND_PAY, SELF } from '../god/body.js';
-import { earns } from '../lib/kr-occupation.js';
+import { earns, SENIOR_JOB, SENIOR_JOB_PAY, SENIOR_JOB_H } from '../lib/kr-occupation.js';
 export { NOJOB } from '../lib/kr-occupation.js';
 import { holidayOf } from '../lib/kr-holidays.js';
 
@@ -22,6 +22,8 @@ const OCC = [[/관리자|임원|대표이사/, 1.9], [/판매|영업|계산원|�
 export function hourly(n, at) {
   const mw = minWageAt(at); if (!n) return mw;
   if (!earns(n)) return 0;
+  /* 어르신 일자리(공익활동)는 임금이 아니라 활동비다: 월 활동비를 월 활동 시간으로 나눈 값이고, 최저임금이나 기존 노후소득과 묶지 않는다 (추정) */
+  if (n.occupation === SENIOR_JOB) return Math.round(SENIOR_JOB_PAY * 1e4 / SENIOR_JOB_H / 10) * 10;
   /* '음식숙박 서비스'처럼 산업 이름이 앞에 오면 월급에 이미 산업 비가 있어서 직업 비는 뒤의 직업 대분류만 본다(산업 낱말로 두 번 깎지 않게) */
   const o = String(n.occupation || ''), w = o.split(' '), job = IND_PAY[w[0]] && w.length > 1 ? w.slice(1).join(' ') : o;
   const k = OCC.find(([re]) => re.test(job))?.[1] ?? 1;
@@ -100,7 +102,8 @@ export const OT_PAY = { day: 8, add: .5 };
 // 가게 사장(자영업자)은 근로기준법의 근로자가 아니라 야간, 휴일, 연장 가산이 없다(가게에서 번 몫을 시간으로 나눈 어림만)
 export function workPay(n, hrs, iv, hol, prevH = 0, at) {
   if (hol === undefined) hol = at === undefined ? holNow() : !!holidayOf(at);
-  const own = SELF.test(n?.occupation || ''); if (own) { hol = false; iv = []; prevH = -1e9; }
+  /* 가게 사장과 어르신 일자리 활동비에는 야간, 휴일, 연장 가산이 없다 */
+  const own = SELF.test(n?.occupation || '') || n?.occupation === SENIOR_JOB; if (own) { hol = false; iv = []; prevH = -1e9; }
   const r = hourly(n, at), h = Math.round(hrs * 4) / 4, nh = Math.min(h, Math.round(nightHours(iv) * 4) / 4), p0 = own ? -1e9 : Math.max(0, +prevH || 0);
   const hx = hol ? HOL_PAY.add * Math.min(h, Math.max(0, HOL_PAY.upTo - p0)) + HOL_PAY.over * Math.min(h, Math.max(0, p0 + h - HOL_PAY.upTo)) : 0;
   const ot = hol ? 0 : Math.min(h, Math.max(0, p0 + h - OT_PAY.day)), won = Math.round((h + NIGHT_PAY.add * nh + hx + OT_PAY.add * ot) * r / 10) * 10;

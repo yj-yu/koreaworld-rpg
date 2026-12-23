@@ -7,7 +7,7 @@
 // 한 집 식구 중 배우자 말고(부모, 자녀 등)는 연구에 따로 값이 없어 배우자와 같은 8%로 둔다(추정).
 // 관계 자료: routines.json rel(친구 f, 동료 c, 이웃 n), 같은 건물(집 40 m 안) 시민(없으면 추정 옆집 한 명), 가구 유형으로 추정한 식구(body.js familyOf).
 // 번들 밖 모듈. 소원을 이룰 때와, 남은 빛이 있을 때 시작 몇 초 뒤 한 번 불러온다.
-//   하늘의 빛: 카메라가 땅에서 70 m 넘게 떠 있을 때만 보인다(점 2개, 선 1개 그리기). 1초에 한 번 높이만 본다.
+//   하늘의 빛: 밤에 카메라가 땅에서 70 m 넘게 떠 있을 때만 보인다(점 2개, 선 1개 그리기). 낮에는 지평선에 걸린 해처럼 보여 끄고, 지도에는 늘 남는다. 1초에 한 번 높이만 본다.
 //   지도: 큰 지도(M)에 같은 빛을 점과 선으로 (window.__mapLayers).
 // 저장: window.__god.s.lx[uuid] = [위도, 경도, 날짜] 도운 사람의 집, s.rp[uuid] = [날짜, 도운 사람 uuid, 관계, 다리 수, 위도, 경도, 이름, 거친 사람 이름, 나이, 성별]
 export const P1 = { nd: 0.34, f: 0.25, sp: 0.08, hh: 0.08, n: 0, c: 0, ff: 0 };
@@ -224,16 +224,18 @@ function build() {
   if (a.length) { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(a, 3)); const l = new T.LineSegments(geo, S.ml); l.frustumCulled = false; grp.add(l); }
   grp.visible = S.on; g.scene.add(grp); S.grp = grp;
 }
+/** 하늘의 빛을 켤 만큼 어두운가 */
+export const skyLit = env => env?.tod === 'night' || env?.dark > .5;
 /** 하늘의 빛 켜기 (한 번만). force: 목록이 바뀌었으니 다시 만든다 */
 export function sky(force = false) {
   const g = G(), T = g?.THREE; if (!T || !g.scene) return;
   if (!S) {
-    const tex = glowTex(T), pr = Math.min(2, g.renderer?.getPixelRatio?.() || 1), pm = sz => new T.PointsMaterial({ size: sz * pr, sizeAttenuation: false, map: tex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, color: sz * pr > 20 * pr ? 0xfff1b8 : 0xfbbf24 });
-    S = { tex, key: '', grp: null, on: false, mb: pm(30), ms: pm(15), ml: new T.LineBasicMaterial({ color: 0xfcd34d, transparent: true, opacity: 0.32, blending: T.AdditiveBlending, depthWrite: false, fog: false }) };
-    // 1초에 한 번: 카메라가 땅에서 70 m 넘게 떠 있으면(하늘 걸음, 높이 보기) 켠다
+    const tex = glowTex(T), pr = Math.min(2, g.renderer?.getPixelRatio?.() || 1), pm = sz => new T.PointsMaterial({ size: sz * pr, sizeAttenuation: false, map: tex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, color: sz > 6 ? 0xfff1b8 : 0xfbbf24 });
+    S = { tex, key: '', grp: null, on: false, mb: pm(9), ms: pm(6), ml: new T.LineBasicMaterial({ color: 0xfcd34d, transparent: true, opacity: 0.32, blending: T.AdditiveBlending, depthWrite: false, fog: false }) };
+    // 1초에 한 번: 카메라가 땅에서 70 m 넘게 떠 있으면(하늘 걸음, 높이 보기) 밤에만 켠다
     setInterval(() => {
       const c = g.camera?.position; if (!c || D.hidden) return;
-      const h = g.heightAt?.(c.x, c.z), on = c.y - (Number.isFinite(h) ? h : 0) > 70;
+      const h = g.heightAt?.(c.x, c.z), on = skyLit(g.env) && c.y - (Number.isFinite(h) ? h : 0) > 70;
       if (on && !S.grp) build();
       if (on !== S.on) { S.on = on; if (S.grp) S.grp.visible = on; }
     }, 1000);

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { profile, today, hashStr } from '../../../public/npc/psyche.js';
 import { TOPICS, initialOpinion, deffuant, mediaPull, opinionStats } from './diffusion.mjs';
+import { diffuseCivicNorms } from './cognitive-controller.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PSYCHE_PATH = path.resolve(HERE, '../../../public/data/npc/psyche.json');
@@ -433,8 +434,9 @@ export function normalizeWorldBrief(brief = {}) {
     : null;
 
   const hasShockKind = (list, kind) => Array.isArray(list) && list.some(s => (
-    s && typeof s === 'object' && (safeStr(s.kind) === kind || safeStr(s.event) === kind)
+    s === kind || (s && typeof s === 'object' && (safeStr(s.kind) === kind || safeStr(s.event) === kind))
   ));
+  const combinedNewsText = topNewsKo + ' ' + topNewsEn;
   const transitStrike = Boolean(
     b.transitStrike ||
     b.transit_strike ||
@@ -442,8 +444,40 @@ export function normalizeWorldBrief(brief = {}) {
     hasShockKind(b.shocks, 'transit_strike') ||
     hasShockKind(b.activeShocks, 'transit_strike') ||
     hasShockKind(b.scheduleOverrides, 'transit_strike') ||
-    /대중교통.*파업|대중교통.*차질|transit_strike|transit disruption/i.test(topNewsKo + ' ' + topNewsEn),
+    /대중교통.*파업|대중교통.*차질|transit_strike|transit disruption/i.test(combinedNewsText),
   );
+  const heatwave = Boolean(
+    weather.heat ||
+    b.heatwave ||
+    safeStr(b.event) === 'heatwave' ||
+    hasShockKind(b.shocks, 'heatwave') ||
+    hasShockKind(b.activeShocks, 'heatwave') ||
+    hasShockKind(b.scheduleOverrides, 'heatwave') ||
+    /폭염|무더위|heatwave/i.test(combinedNewsText),
+  );
+  const activeShocks = [];
+  if (heatwave) activeShocks.push('heatwave');
+  if (transitStrike) activeShocks.push('transit_strike');
+  if (
+    weather.rain ||
+    weather.dust ||
+    safeStr(b.event) === 'weather' ||
+    hasShockKind(b.shocks, 'weather') ||
+    hasShockKind(b.activeShocks, 'weather') ||
+    hasShockKind(b.scheduleOverrides, 'weather')
+  ) {
+    activeShocks.push('weather');
+  }
+  for (const kind of ['inflation_shock', 'festival']) {
+    if (
+      safeStr(b.event) === kind ||
+      hasShockKind(b.shocks, kind) ||
+      hasShockKind(b.activeShocks, kind) ||
+      hasShockKind(b.scheduleOverrides, kind)
+    ) {
+      activeShocks.push(kind);
+    }
+  }
 
   return {
     gameDay,
@@ -458,6 +492,8 @@ export function normalizeWorldBrief(brief = {}) {
     nationSat,
     ...(activePolicies ? { activePolicies } : {}),
     transitStrike,
+    heatwave,
+    activeShocks,
     news,
   };
 }
@@ -905,6 +941,9 @@ export function runSocialRound(mindsMap, opts = {}) {
     : Math.floor(safeNum(o.seed, 1));
   const worldBrief = o.worldBrief && typeof o.worldBrief === 'object' ? o.worldBrief : null;
   const calibration = o.calibration && typeof o.calibration === 'object' ? o.calibration : null;
+  const dialogueEnabled = o.enableDialogueOrNorms !== false && o.dialogueEnabled !== false;
+  const normsEnabled = o.enableDialogueOrNorms !== false && o.normsEnabled !== false && o.enableNormDiffusion !== false;
+  const normDiffuser = typeof o.normDiffuser === 'function' ? o.normDiffuser : diffuseCivicNorms;
   const layerCounts = emptyLayerCounts();
 
   const minds = mindList(mindsMap);
@@ -914,6 +953,7 @@ export function runSocialRound(mindsMap, opts = {}) {
       pairs: 0,
       opinionUpdates: 0,
       newsSpreads: 0,
+      normUpdates: 0,
       tieUpdates: 0,
       layerCounts,
       contacts,
@@ -993,6 +1033,7 @@ export function runSocialRound(mindsMap, opts = {}) {
 
   let opinionUpdates = 0;
   let newsSpreads = 0;
+  let normUpdates = 0;
   let tieUpdates = 0;
   const gameDay = worldBrief?.gameDay ?? Math.floor(t / 24);
 
@@ -1009,20 +1050,27 @@ export function runSocialRound(mindsMap, opts = {}) {
     addMutualTie(a, b, 0.15);
     tieUpdates++;
 
-    for (const topic of TOPIC_IDS) {
-      const xa = a.opinions[topic];
-      const xb = b.opinions[topic];
-      if (!Number.isFinite(xa) || !Number.isFinite(xb)) continue;
-      const [na, nb, moved] = deffuant(xa, xb, a.psyche.traits, b.psyche.traits, { eps, mu: 0.25 });
-      if (moved) {
-        a.opinions[topic] = round(na, 4);
-        b.opinions[topic] = round(nb, 4);
-        opinionUpdates++;
+    if (dialogueEnabled) {
+      for (const topic of TOPIC_IDS) {
+        const xa = a.opinions[topic];
+        const xb = b.opinions[topic];
+        if (!Number.isFinite(xa) || !Number.isFinite(xb)) continue;
+        const [na, nb, moved] = deffuant(xa, xb, a.psyche.traits, b.psyche.traits, { eps, mu: 0.25 });
+        if (moved) {
+          a.opinions[topic] = round(na, 4);
+          b.opinions[topic] = round(nb, 4);
+          opinionUpdates++;
+        }
       }
+
+      if (trySpreadNews(a, b, t, seed)) newsSpreads++;
+      if (trySpreadNews(b, a, t, seed)) newsSpreads++;
     }
 
-    if (trySpreadNews(a, b, t, seed)) newsSpreads++;
-    if (trySpreadNews(b, a, t, seed)) newsSpreads++;
+    if (normsEnabled) {
+      const nRes = normDiffuser(a, b, layer, t, seed, { worldBrief, normsEnabled: true });
+      if (nRes && Number.isFinite(nRes.updates)) normUpdates += nRes.updates;
+    }
 
     for (const m of [a, b]) {
       const isLonely = Boolean(m.psyche?.lonely);
@@ -1040,6 +1088,7 @@ export function runSocialRound(mindsMap, opts = {}) {
     pairs: pairCandidates.length,
     opinionUpdates,
     newsSpreads,
+    normUpdates,
     tieUpdates,
     layerCounts,
     contacts,

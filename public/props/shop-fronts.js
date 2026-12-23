@@ -1,10 +1,11 @@
 import { dressScooter, scooterPaint, scooterStub } from './parked-scooter.js';
 import { toGeometry } from './shop-alley-kit.js';
-import { levels } from './prop-dress.js';
+import { levels, patch, tint } from './prop-dress.js';
 import * as S from './shop-alley-shapes.js';
 const GAP = 0.01, DEEP = 50;
 import { sample } from '../props-ext/facade-relief.js';
 import { shuttered } from '../props-ext/shop-frames.js';
+import { roomOf } from '../props-ext/shop-words.js';
 import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 // 상가 1층 앞: 셔터(밤에 닫힌 가게), 유리 출입문, 낮 진열대, 밤 플라스틱 탁자,의자(식당,편의점 앞), 배달 오토바이. 절차적 추정(실측 아님: 업종,영업시간,설비 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/shop-fronts.js가 같은 L로 묶음
@@ -56,12 +57,17 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       for (let j = 0; j < sb; j++) {
         const t = (j + 0.5) * w, [cx, cz] = P(t, 0, 0.2), h = i => hash(cx * (0.71 + i * 0.13) + i, cz * (0.53 + i * 0.07) - i);
         if (porches.length && porches.some(([x, z, r]) => Mhypot(cx - x, cz - z) < r + w / 2)) continue;
-        const r = h(0), kind = r < 0.35 ? 1 : r < 0.47 ? 2 : 0; // 1 식당, 2 편의점, 0 소매
+        const r = h(0);
         // Use the same bay number and viewer's right as the glass shader,
         // including clockwise faces and the first bay of the next wall.
         const u = (uv?.[(k-1)*8] || 0) + j;
         // The same bay in the numbers of the shop shader (building seed, bay): there the painted shutter is down.
         const v = uv?.[(k-1)*8+1], bay = v >= 512 ? [Math.floor(v / 512) - 1 >> 1, uv[(k-1)*8+2] < uv[(k-1)*8] ? Mround(u) - 2 * j - 1 : Mround(u)] : null;
+        // 1 식당, 2 편의점, 0 소매, 3 그 밖(미용실, 사무실, 로비: 바닥 소품 없음). 유리 안에 보이는 방을 따르므로 약국이나 꽃집 앞에 술상이 놓이지 않는다.
+        //   실제 상호가 붙어 방이 바뀐 칸은 간판이 나중에 정해져 여기서 알 수 없다(단순화). 칸 번호가 없으면 비율로만
+        const seen = bay ? roomOf(...bay) : 0, kind = !bay ? r < .35 ? 1 : r < .47 ? 2 : 0 : seen === 8 ? 1 : seen === 2 ? 2 : r < .31 ? 3 : 0;
+        // 식당 비율이 35%에서 17%로 준 만큼 더 자주 놓고, 배달 오토바이는 카페와 빵집 앞에도 세운다
+        const often = bay ? 2 : 1;
         const side = (ux*nz - uz*nx < 0 ? -1 : 1) * (Mround(u) & 1 ? -1 : 1);
         // 지방(kr): 빈 가게 vac(편의점 제외 15%, 낮에도 셔터, 바닥 소품 없음), 밤에 닫는 식당 rc(40%, 탁자 없음)
         // [BLDG-B] 보행 쇼핑 거리 앞 칸(ps): 지방 규칙 없음, 진열대 60%
@@ -88,7 +94,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         if (!vac && !kind && h(3) < (ps ? 0.6 : 0.42) && w >= 4.1 && (y = free(t, -0.7, 0.7, 0.05, 0.95)) === y && room(0, 0.5, 0.85)) at(0, 0, y, { t: 1, ph: 2, s: [1, 1, -1], col: ONE, r: 160, bay });
         // Leave the 95 cm door and a little elbow room clear up to the kerb.
         let tables = 0;
-        if (kind && !vac && !rc && h(4) < (kind === 1 ? 0.45 : 0.7)) for (let i = 0, m = 1 + (w >= 4 && h(5) < 0.5); i < m; i++) {
+        if (kind && kind < 3 && !vac && !rc && h(4) < (kind === 1 ? 0.45 * often : 0.7)) for (let i = 0, m = 1 + (w >= 4 && h(5) < 0.5); i < m; i++) {
           const a = -side * (w / 2 - 1.2 - i * 2);
           if (w < 3.55 + i * 2) continue;
           if (Math.abs(a) + 0.95 > w / 2 + 0.4 || (y = free(t, a - 0.95, a + 0.95, 0.55, 2.45)) !== y || !room(a, 1.5, 0.95)) continue; // 세트가 칸 밖 0.4m 넘으면 생략
@@ -96,7 +102,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
           tables++;
         }
         // 배달 오토바이(식당): 문 반대쪽, 벽과 나란히 벽 앞 0.75m(1.8 × 0.7m), 칸이 좁으면 탁자 있을 때 생략
-        if (kind === 1 && !vac && h(9) < 0.4 && (w >= 3.6 || !tables)) for (let i = 0, m = 1 + (h(10) < 0.35); i < m; i++) {
+        if ((kind === 1 || bay && (!seen || seen === 11)) && !vac && h(9) < 0.4 * often && (w >= 3.6 || !tables)) for (let i = 0, m = 1 + (h(10) < 0.35); i < m; i++) {
           // The long axis follows the shop wall. Reserve the whole bike, keeping
           // both ends clear of the door even when the second bike is present.
           if (w < 3.45 + i * 1.95) continue;
@@ -110,7 +116,6 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
   }
 
   // 로컬 지오메트리(y = 0 바닥, +Z 바깥). 거울 부품은 z 반전해서 붙임. lv 0 멀리, 1 일반, 2 디테일
-  const bx = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
   function buildGeometries(lv = 1) {
     // 0: 셔터 함(폭 1로 늘림) / 유리문 .95 × 2.12 m. 유리는 상가 벽 셰이더가 그리므로 비워 둔다. 1: 셔터(1 × 1로 늘림) / 세 단 과일 진열대. 모양은 shop-alley-shapes.js
     const two = (a, b) => toGeometry(THREE, [{ k: S.shape(a, lv) }, { k: S.shape(b, lv), flip: true }]);
@@ -119,13 +124,17 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const door = S.shape(S.glassDoor, lv);
     for (const v of door.v) v[2] += GAP;
     const G = [toGeometry(THREE, [{ k: S.shape(S.shutterBox, lv), scale: [1, 1, DEEP] }, { k: door, flip: true }]), two(S.shutter, S.displayStand)];
+    // 2: 플라스틱 탁자, 의자 넷과 상차림. 의자만 인스턴스 색을 받는다(seatPaint)
+    G.push(toGeometry(THREE, [{ k: S.shape(S.eatSet, lv) }]));
     if (lv !== 1) return G;
-    // 2: 플라스틱 탁자(0.7m 각, 높이 0.72) + 의자 4(앉음판 0.42m 각 높이 0.42, 등판 0.4m, 앞뒤 다리 판), 흰색(instanceColor로 색)
-    const chair = (x, z, ry) => [bx(0.42, 0.04, 0.42, 0, 0.4, 0), bx(0.42, 0.42, 0.04, 0, 0.44, -0.19), bx(0.38, 0.4, 0.03, 0, 0, 0.18), bx(0.38, 0.4, 0.03, 0, 0, -0.18)].map(g => [g.rotateY(ry).translate(x, 0, z), ONE]);
-    const set = [[bx(0.7, 0.03, 0.7, 0, 0.7, 0), ONE], [bx(0.6, 0.7, 0.03), ONE], [bx(0.03, 0.7, 0.6), ONE], ...chair(0, 0.62, 0), ...chair(0, -0.62, Math.PI), ...chair(0.62, 0, Math.PI / 2), ...chair(-0.62, 0, -Math.PI / 2)];
-    return [...G, mergeParts(set), scooterStub(THREE)];
+    return [...G, scooterStub(THREE)];
   }
 
+  // Only the colourless faces of the table set, its chairs, take the instance colour.
+  const seatPaint = mat => patch(mat, 'eat-set', '', [['color_vertex', tint('1. - step(.006, max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b)))')]], sh => {
+    // At night the light from the shop window falls on what is there: a white table top catches it, a dark bottle hardly.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * 2.8 + .2;');
+  });
   const MAX = [3000, 2000, 800, 800];
   // [gpu-a shots-1214-l 춘천 5] 밤 빛 번짐: 램버트 재질은 밤에 어스름 하늘빛만 받아(가로등 웅덩이는 빛이 아닌 바닥 판) 연 가게 앞 탁자,오토바이와 셔터 함,문이
   //   켜진 가게 면 앞 검은 덩어리로 보였음(빨간 탁자 약 0.016, 선형). 밤(isNight)엔 메시마다 따뜻한 emissive(선형): 탁자,오토바이(연 가게 바로 앞) 0.055, 셔터 함,문,셔터 0.028.
@@ -135,7 +144,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const G = buildGeometries(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color();
     const extra = G.slice(1).map((g, i) => {
       const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), MAX[i + 1]);
-      if (i === 2) scooterPaint(m.material);
+      if (i === 1) seatPaint(m.material); else if (i === 2) scooterPaint(m.material);
       m.count = 0; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C.set(1, 1, 1));
       o.scene.add(m); warm(m);
       return m;
@@ -197,7 +206,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): shop-fronts, shop-fronts-1 … shop-fronts-3(종류 순서)
     all.forEach((m, i) => { m.name = i ? 'shop-fronts-' + i : 'shop-fronts'; });
     const far = buildGeometries(0);
-    L = [...[0, 1].map(i => levels(o.scene, all[i], () => (hi ||= buildGeometries(2))[i], far[i])), dressScooter(THREE, o.scene, all[3])];
+    L = [...[0, 1, 2].map(i => levels(o.scene, all[i], () => (hi ||= buildGeometries(2))[i], far[i])), dressScooter(THREE, o.scene, all[3])];
     return api;
   };
   // [BLDG-B] 보행 거리 선 [{ P: [[x, z]...] }] → (x, z)가 어느 선 PED_D m 안이면 참(전체 상자 밖은 바로 거짓), 선 없으면 null

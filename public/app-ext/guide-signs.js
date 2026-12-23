@@ -5,7 +5,7 @@
 //   왼쪽 판 = 직진 방향, 오른쪽 판 = 우회전 방향. 양면 표지판이라 반대 방향 운전자는 반대쪽 행선지를 봅니다.
 // - 글자는 간판과 같은 공용 글리프 아틀라스(src/sign-glyphs.js) 재질 1개, 보이는 표지판 전체가 메시 1개(Draw Call 1)
 export default function make(__lib) {
-const { THREE, getSignAtlas, getSignMaterial, J } = __lib;
+const { THREE, getSignAtlas, getSignMaterial, J, masts } = __lib;
 
 // highway-gantry.glb 판면 치수(scripts/blender/gen_seoul_road_racing.py): 판 중심 x = ±4.25, 판면 중심 높이 7.52, 녹색 면 반폭 3.44, 앞면 z = ±0.47
 const PANEL_X = 4.25, PANEL_Y = 7.52, FIELD_HW = 3.2, FACE_Z = .53, ARROW_X = 1.7;
@@ -173,9 +173,98 @@ function samseongFrame(atlas) {
   return { P, U, I, C, E, obstacles };
 }
 
+// Ordinary streets: one post on the right-hand pavement with an arm and a green board over the kerb lanes, not a lattice portal.
+//   Which signs: public/data/guide-masts.json (scripts/build-guide-masts.mjs, Seoul's guidance on sign forms, news.seoul.go.kr/traffic/archives/859).
+//   The board is the usual three-way advance sign: names ahead above the arrow, names to the left and right over its arms.
+//   Estimates: all sizes, the spot, the names (nearest known places in each direction), and that a cross street follows.
+const BOARD = { w: 4.8, h: 3, y: 6.8, gap: 1.1, top: 8.35 };
+const byPlace = new Map();
+for (let i = 0, m = masts?.m || []; i < m.length; i += 3) byPlace.set(m[i] + ',' + m[i + 1], m[i + 2]);
+const sidesOf = r => byPlace.get(Math.round(r[1] * 10) + ',' + Math.round(r[3] * 10)) || 0;
+// one post per direction of travel: base x, z, face normal, board scale
+function postsOf(g) {
+  const s = Math.sin(g.yaw), c = Math.cos(g.yaw), leg = 10.5 * g.sx, k = Math.max(.75, Math.min(1, leg / 7)), out = [];
+  for (const [bit, f] of [[1, 1], [2, -1]]) if (g.mount.sides & bit) out.push({ x: g.x + c * leg * f, y: g.y, z: g.z - s * leg * f, nx: s * f, nz: c * f, k });
+  return out;
+}
+const STEEL = [.4, .43, .45], BACK = [.3, .33, .34], BASE = [.33, .32, .29], WHITE = [.91, .95, .89], FIELD = [.006, .182, .078];
+// .7 = the reflective sheeting finish of the sign material (lettering.1.glsl), the same as the names: it returns light, it is no lamp.
+const REFLEX = .7;
+function mastFrame(m, dests, uv, B) {
+  const { P, U, I, C, E } = B, { nx, nz, k } = m, W = BOARD.w * k / 2, H = BOARD.h * k / 2, mid = -(BOARD.gap + W);
+  // a = to the driver's right, y = up, d = towards the driver
+  const at = (col, em, pts, tri) => {
+    const o = P.length / 3;
+    for (const [a, y, d] of pts) { P.push(m.x + nz * a + nx * d, m.y + y, m.z - nx * a + nz * d); U.push(uv[0], uv[1]); C.push(...col); E.push(em); }
+    for (const i of tri) I.push(o + i);
+  };
+  const Q = [0, 1, 2, 0, 2, 3];
+  const rect = (col, em, a, y, w, h, d) => at(col, em, [[a - w, y - h, d], [a + w, y - h, d], [a + w, y + h, d], [a - w, y + h, d]], Q);
+  const box = (col, a0, a1, y0, y1, d) => {
+    at(col, 0, [[a0, y0, d], [a1, y0, d], [a1, y1, d], [a0, y1, d]], Q); at(col, 0, [[a1, y0, -d], [a0, y0, -d], [a0, y1, -d], [a1, y1, -d]], Q);
+    at(col, 0, [[a1, y0, d], [a1, y0, -d], [a1, y1, -d], [a1, y1, d]], Q); at(col, 0, [[a0, y0, -d], [a0, y0, d], [a0, y1, d], [a0, y1, -d]], Q);
+    at(col, 0, [[a0, y1, d], [a1, y1, d], [a1, y1, -d], [a0, y1, -d]], Q); at(col, 0, [[a0, y0, -d], [a1, y0, -d], [a1, y0, d], [a0, y0, d]], Q);
+  };
+  const N = 8, tube = (upright, a, y, to, r0, r1, d = 0) => {
+    const pts = [], tri = [];
+    for (const [e, r] of [[0, r0], [1, r1]]) for (let i = 0; i < N; i++) {
+      const u = Math.cos(i * 2 * Math.PI / N) * r, v = Math.sin(i * 2 * Math.PI / N) * r;
+      pts.push(upright ? [a + u, e ? to : y, d + v] : [e ? to : a, y + v, d + u]);
+    }
+    for (let i = 0; i < N; i++) { const j = (i + 1) % N; tri.push(i, i + N, j + N, i, j + N, j); }
+    at(STEEL, 0, pts, tri);
+  };
+  box(BASE, -.32, .32, -.6, .1, .32); box(STEEL, -.24, .24, .1, .14, .24);
+  tube(1, 0, .14, BOARD.top, .17, .115); box(STEEL, -.13, .13, BOARD.top, BOARD.top + .04, .13);
+  // The arms pass behind the board.
+  for (const y of [BOARD.y - H * .5, BOARD.y + H * .5]) { tube(0, 0, y, mid - W * .8, .085, .06, -.02); box(STEEL, -.2, .2, y - .14, y + .14, .2); }
+  box(BACK, mid - W, mid + W, BOARD.y - H, BOARD.y + H, .11);
+  rect(WHITE, REFLEX, mid, BOARD.y, W - .03, H - .03, .118); rect(FIELD, REFLEX, mid, BOARD.y, W - .085, H - .085, .126);
+  const y0 = BOARD.y, D = .134, [ahead, left, right] = dests;
+  if (!ahead.length && !left && !right) return;
+  const t = .075 * k, bar = y0 - .78 * k, reach = 2.02 * k, tip = .2 * k;
+  if (ahead.length) { rect(WHITE, REFLEX, mid, y0 - .5 * k, t, .8 * k, D); at(WHITE, REFLEX, [[mid - tip, y0 + .3 * k, D], [mid + tip, y0 + .3 * k, D], [mid, y0 + .58 * k, D]], [0, 1, 2]); }
+  else rect(WHITE, REFLEX, mid, y0 - 1.04 * k, t, .26 * k, D);
+  for (const [q, d] of [[-1, left], [1, right]]) if (d) {
+    rect(WHITE, REFLEX, mid + q * reach / 2, bar, reach / 2, t, D);
+    const a = mid + q * reach, e = q * .24 * k;
+    at(WHITE, REFLEX, [[a, bar - tip, D], [a + e, bar, D], [a, bar + tip, D]], q > 0 ? [0, 1, 2] : [2, 1, 0]);
+  }
+}
+// The two boards of a portal, both sides. The model's own green is plain dark paint and reads black against the sky, so the same sheeting as
+//   on the one-post signs is laid over it, with the model's white rule and lane arrows (sizes from gantry() in scripts/lib/prop-kit/road.mjs).
+function portalFrame(g, uv, { P, U, I, C, E }) {
+  const s = Math.sin(g.yaw), c = Math.cos(g.yaw);
+  for (const f of [1, -1]) for (const q of [-1, 1]) {
+    const at = (col, pts, d) => {
+      const o = P.length / 3;
+      for (const [a, y] of pts) { const x = (q * PANEL_X + a) * f * g.sx, z = d * f; P.push(g.x + c * x + s * z, g.y + PANEL_Y + y, g.z - s * x + c * z); U.push(uv[0], uv[1]); C.push(...col); E.push(REFLEX); }
+      for (let i = 2; i < pts.length; i++) I.push(o, o + i - 1, o + i);
+    };
+    const rect = (col, x, y, w, h, d) => at(col, [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]], d);
+    rect(FIELD, 0, 0, 3.44, 1.13, .495); rect(WHITE, 0, -.36, 3.1, .0175, .508);
+    for (const u of [-ARROW_X, ARROW_X]) { rect(WHITE, u, -.6, .085, .17, .508); at(WHITE, [[u - .3, -.72], [u, -1.07], [u + .3, -.72]], .508); }
+  }
+}
+function mastText(atlas, uv, P, U, I, m, [ahead, left, right]) {
+  const { nx, nz, k } = m, mid = -(BOARD.gap + BOARD.w * k / 2), y = m.y + BOARD.y;
+  const put = ([ko, en], a, h, half, up) => {
+    const cx = m.x + nz * (mid + a * k) + nx * .142, cz = m.z - nx * (mid + a * k) + nz * .142;
+    line(atlas, uv, P, U, I, ko, cx, cz, nx, nz, half * k, y + up * k, h * k); line(atlas, uv, P, U, I, en, cx, cz, nx, nz, half * k, y + (up - .27) * k, .2 * k);
+  };
+  ahead.forEach((d, i) => put(d, ahead.length > 1 ? (i * 2 - 1) * 1.13 : 0, .46, ahead.length > 1 ? 1.02 : 2, .92));
+  if (left) put(left, -1.25, .44, .98, -.3); if (right) put(right, 1.25, .44, .98, -.3);
+}
+// what a driver reads: up to two names ahead, one to the left, one to the right
+function mastDests(D, g, m) {
+  if (!D) return [[], null, null];
+  const f = (a, b, k) => pickDests(D, g.x, g.z, -m.nx, -m.nz, a, b, k), ahead = f(-28, 28), left = f(-125, -50, ahead)[0], right = f(50, 125, left ? [...ahead, left] : ahead)[0];
+  return [ahead, left, right];
+}
+
 // host(): 문형 표지판 InstancedMesh(행 7). 글자 메시를 그 자식으로 달아 표시,숨김,저사양 처리를 그대로 따름
 function createGuideSigns(host, toX, toZ) {
-  let D = null, mesh = null, key = '', on = null, pending = null, frame = null, mounted = false;
+  let D = null, mesh = null, key = '', on = null, pending = null, frame = null, mounted = false, samseong = false;
   const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
   J['data/guide-sign-dests.json']().then(r => r.json()).then(rows => {
     D = rows.map(r => [...r, toX(r[3]), toZ(r[2])]);
@@ -188,10 +277,13 @@ function createGuideSigns(host, toX, toZ) {
     if (k === key && on === H) return;
     key = k; on = H;
     mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
-    if (!gs.length || !H || (!D && !mounted)) return;
-    const body = mounted && frame;
-    const P = body ? body.P.slice() : [], U = body ? body.U.slice() : [], I = body ? body.I.slice() : [];
-    if (D) for (const g of gs) for (const face of [1, -1]) {
+    if (!gs.length || !H) return;
+    const body = { P: [], U: [], I: [], C: [], E: [] }, text = [], flat = atlas.solidUv([]);
+    if (samseong) for (const n in body) body[n] = frame[n].slice();
+    for (const g of gs) if (!g.mount) portalFrame(g, flat, body); else if (g.mount.sides) for (const m of postsOf(g)) { const d = mastDests(D, g, m); mastFrame(m, d, flat, body); text.push([m, d]); }
+    const { P, U, I } = body;
+    for (const [m, d] of text) mastText(atlas, uv, P, U, I, m, d);
+    if (D) for (const g of gs) for (const face of g.mount?.sides ? [] : [1, -1]) {
       const s = Math.sin(g.yaw), c = Math.cos(g.yaw), nx = s * face, nz = c * face;
       faceDests(D, g, face).forEach((ds, pi) => {
         if (g.mount) {
@@ -217,19 +309,24 @@ function createGuideSigns(host, toX, toZ) {
       });
     }
     H.add(mesh = legendMesh(atlas, P, U, I, 'guide-sign-legends'));
-    if (body) {
-      mesh.geometry.attributes.color.array.set(body.C);
-      mesh.geometry.attributes.aSgEm.array.set(body.E);
-    }
+    mesh.geometry.attributes.color.array.set(body.C);
+    mesh.geometry.attributes.aSgEm.array.set(body.E);
   }
   return {
-    fit: onMast,
+    // The baked Samseong mast, a post at the roadside, or null for a portal.
+    fit: r => { const s = onMast(r) || sidesOf(r); return s === mast ? s : s ? { x: r[1], z: r[3], sides: s } : null; },
     get mounted() { return mounted; },
     update(gs, obstacles) {
       mounted = !!host() && gs.some(g => g.mount);
-      if (mounted) {
+      samseong = mounted && gs.some(g => g.mount === mast);
+      if (samseong) {
         frame ||= samseongFrame(atlas);
         obstacles.push(...frame.obstacles);
+      }
+      // Only the post stops people and cars. Nothing solid hangs over the lanes.
+      if (mounted) for (const g of gs) if (g.mount?.sides) for (const m of postsOf(g)) {
+        const q = .32, pts = [m.x - q, m.z - q, m.x + q, m.z - q, m.x + q, m.z + q, m.x - q, m.z + q];
+        obstacles.push({ pts, x0: m.x - q, x1: m.x + q, z0: m.z - q, z1: m.z + q, top: m.y + BOARD.top });
       }
       // 행선지 자료가 늦게 와도 현재 위치에 머무는 동안 바로 글자를 표시한다.
       if (!D) pending = gs;
@@ -238,5 +335,5 @@ function createGuideSigns(host, toX, toZ) {
     dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = frame = pending = D = null; },
   };
 }
-return { createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, pickDests, faceDests, createGuideSigns };
+return { createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, pickDests, faceDests, postsOf, createGuideSigns };
 }

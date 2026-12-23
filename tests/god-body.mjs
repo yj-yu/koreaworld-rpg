@@ -107,7 +107,8 @@ assert.equal(SCOPE['seoulsim.nim.key.citizen-memory'], '*');
 }
 
 // 6) 지갑, 능력 추정의 범위
-assert.ok(walletOf({ uuid: 'z', age: 22, occupation: '대학생' }) <= 260000);
+// 대학생의 지갑은 용돈 받은 날(24일) 한 달 용돈 51만 원을 넘지 않고, 보름쯤 지나면 절반 아래다. 날짜를 고정하지 않으면 매달 24일부터 13일까지 실패한다
+{ const w = d => walletOf({ uuid: 'z', age: 22, occupation: '대학생' }, Date.parse(d + 'T12:00:00+09:00')); assert.ok(w('2026-12-24') <= 510000 && w('2026-12-24') > 4e5); assert.ok(w('2026-12-15') <= 260000 && w('2026-12-23') < w('2026-12-15')); }
 { const w = walletOf({ uuid: 'z', age: 45, occupation: '사무원', family_type: '혼자 거주' }); assert.ok(w >= 3e5 && w <= 2.2e6, '1인 가구 직장인의 생활비 통장'); }
 { const { monthOf, hhSpend } = await import('../public/god/body.js');
   assert.ok(Math.abs(hhSpend(1) / 1e4 - 168) < 3, '1인 가구 소비지출 (2023 163만원을 2024로)');
@@ -127,6 +128,16 @@ console.log('god-body: ok');
 // 7) 가족(가구 유형 추정)과 떠나 있던 동안의 지갑
 const { familyOf, settleWallet } = await import('../public/god/body.js');
 const fam = (ft, age, sex = '남자') => familyOf({ family_type: ft, age, sex }).map(x => x.l).join(',');
+// 거리 인구의 가구 유형은 크기뿐이다: 누구와 사는지는 나이로 정한다 (추정)
+assert.equal(fam('1인 가구', 40), '');
+assert.equal(fam('부부 가구', 40), '아내');
+assert.equal(fam('부부 가구', 40, '여자'), '남편');
+assert.equal(fam('3인 가구', 10), '엄마,아빠');
+assert.equal(fam('4인 가구', 22), '엄마,아빠,동생');
+assert.equal(fam('3인 가구', 45), '아내,첫째');
+assert.equal(fam('5인 이상 가구', 45), '아내,첫째,어머니');
+assert.equal(fam('5인 이상 가구', 70, '여자'), '남편,아들,손주');
+assert.equal(familyOf({ family_type: '부부 가구', age: 50, sex: '남자', marital_status: '이혼' }).map(x => x.k).join(','), 'ch', '배우자가 없는 2인 가구는 자녀와');
 assert.equal(fam('혼자 거주', 30), '');
 assert.equal(fam('자녀와 거주 (한부모)', 51, '여자'), '첫째', '한부모를 부모로 읽지 않는다');
 assert.equal(fam('배우자,자녀와 거주', 41), '아내,첫째');
@@ -420,4 +431,25 @@ console.log('god-body family and wallet: ok');
     }
   }
   console.log('god-body checkpoint and resume rollback: ok');
+}
+
+// 일하지 않는 65세 이상의 배우자는 65~79세 고용률만큼만 일하고, 일하지 않으면 노령연금 평균을 받는다 (추정). 65세 아래는 예전대로다.
+{
+  const { spouseOf, SP_OLD, SP_OLD80 } = await import('../public/god/body.js'), { NP_AVG_MAN } = await import('../public/lib/kr-paycheck.js');
+  const t = Date.UTC(2027, 4, 12), mk = (i, age) => ({ uuid: 'sp-old-' + i, age, sex: i % 2 ? '여자' : '남자', occupation: '무직', family_type: '배우자와 거주', district: '서울-마포구' });
+  const share = age => { let w = 0; for (let i = 0; i < 2000; i++) w += spouseOf(mk(i, age), undefined, t).work ? 1 : 0; return w / 2000; };
+  assert.ok(Math.abs(share(72) - SP_OLD) < .04, 'spouses of retired people in their seventies working: ' + share(72));
+  assert.ok(Math.abs(share(84) - SP_OLD80) < .03, 'spouses at 84 working: ' + share(84));
+  assert.equal(share(50), 1, 'a non-working 50 year old keeps a working spouse');
+  const idle = Array.from({ length: 50 }, (_, i) => spouseOf(mk(i, 72), undefined, t)).find(s => !s.work);
+  assert.equal(idle.net, NP_AVG_MAN * 1e4, 'a retired spouse draws the average old age pension');
+  console.log('god-body senior spouses: ok');
+}
+
+// 맞벌이 비율은 2025 하반기 지역별고용조사 값(30대 63.3, 40대 61.3, 60세 이상 32.2%)이다.
+{
+  const { DUAL, spouseOf } = await import('../public/god/body.js');
+  assert.deepEqual(DUAL.map(d => d[1]), [0.5, 0.633, 0.613, 0.58, 0.322]);
+  const t = Date.UTC(2027, 4, 12), share = age => { let w = 0; for (let i = 0; i < 2000; i++) w += spouseOf({ uuid: 'dual-' + i, age, sex: '남자', occupation: '사무원', family_type: '배우자와 거주', district: '서울-마포구' }, undefined, t).work ? 1 : 0; return w / 2000; };
+  assert.ok(Math.abs(share(35) - .633) < .035 && Math.abs(share(62) - .322) < .035, 'working spouses of workers: ' + share(35) + ' at 35, ' + share(62) + ' at 62');
 }

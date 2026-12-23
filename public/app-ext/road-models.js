@@ -717,7 +717,7 @@ const shared = (THREE, name, level) => made.get(name + level) || made.set(name +
 // Versions for an instanced mesh whose geometry is roadModel(THREE, name). split: its shader reads the instance attributes.
 // Use and weather (prop-wear.js). The cabinet has its own (props-ext/cabinet-wear.js). Glass and screens of the shelter stay clean.
 const WEAR = { lamp: {}, lampTee: {}, pole: { amount: 1.1 }, signal: {}, shelter: { where: 'step(vKind, .5) + step(6.5, vKind) * step(vKind, 7.5)', amount: .8 },
-  alley: {}, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, stallPocha: { amount: .6 }, tower: {} };
+  alley: {}, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, stallPocha: { amount: .6, rust: false }, tower: {} };
 // The lens of the alley light shines while the street lights do. Its place in the model tells it apart: far out, facing down.
 function lightLens(m) {
   const glow = { value: 0 }, first = m.onBeforeCompile;
@@ -737,7 +737,7 @@ export const roadLevels = (THREE, scene, mesh, name, split) => {
 // Seconds left to cross. Seoul's signals show them for the whole walk light (mediahub.seoul.go.kr/archives/2013423). The lit bars join
 // the lens mesh (no draw call of their own); src/traffic/index.js adds 2 x seconds to the pedestrian value in instanceColor.g.
 // The round pedestrian lenses of the file become the figures of the real lamps: a standing person in red, a walking one in green.
-// The figure flashes at the end, the number stays on. Colour as the green figure (estimate). The red countdown of some crossings is left out.
+// The figure flashes at the end, the number stays on. Colour as the green figure (estimate); red while the light is red, at the crossings that count that too.
 function countdown(THREE, mesh) {
   const old = mesh.geometry, A = ['position', 'normal', 'color', 'uv'], V = Object.fromEntries(A.map(n => [n, []])), I = [], U = old.attributes.uv, lamp = i => Math.floor(U.getX(i) * 6);
   for (let i = 0; i < old.index.count; i += 3) if (lamp(old.index.getX(i)) < 4) for (let k = 0; k < 3; k++) I.push(old.index.getX(i + k));
@@ -746,7 +746,7 @@ function countdown(THREE, mesh) {
   // a convex shape facing the walker: x to their right, y up from the ground
   const shape = (pts, slot, c) => {
     const n = V.position.length / 3;
-    for (const [x, y] of pts) { V.position.push(-x, y, -.3855); V.normal.push(0, 0, -1); V.color.push(...c); V.uv.push((slot + .5) / 6, .7); }
+    for (const [x, y] of pts) { V.position.push(-x, y, -.3855); V.normal.push(0, 0, -1); V.color.push(...c); V.uv.push((slot + .5) / 6, slot === 4 ? .32 : .5); } // v: how far the lit colour goes to white
     for (let i = 2; i < pts.length; i++) I.push(n, n + i - 1, n + i);
   };
   for (let k = 0; k < 14; k++) {
@@ -769,6 +769,7 @@ int bar = int(floor(uv.x * 6.)) - 6;
 if (bar >= 0) {
   int n = int(left), d = bar < 7 ? n / 10 : n % 10, lit[10] = int[10](${DIGITS});
   if (n == 0 || bar < 7 && d == 0 || (lit[d] >> (bar % 7) & 1) == 0) transformed = vec3(0., 3., 0.);
+  if (vSC.g < .1) vSL = vec3(${red.map(v => v.toFixed(3))});
   vSC.rg = vec2(0., 1.);
 }`);
   };

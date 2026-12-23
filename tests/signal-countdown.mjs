@@ -16,6 +16,23 @@ for (const flags of [F.PED_LIGHT, F.PED_LIGHT | F.LEFT_ARROW, F.PED_LIGHT | F.LE
     }
   }
 }
+// the red countdown: only big junctions of Seoul, exact, and dark for the last 6 seconds
+let sites = 0;
+for (let n = 0; n < 400; n++) for (const flags of [13, 15]) {
+  const L = [n * 37.3 - 7000, n * 11.9, 1, 0, n % 9, 0, flags];
+  if (!S.redLeft(L, 21 - L[4] + 12, 0)) continue;
+  sites++;
+  const cyc = flags & F.DIAGONAL ? S.CYCLE_DIAG : S.CYCLE_STD;
+  if (n % 20 < 3) for (const ax of [0, 1]) for (let t = .013; t < cyc; t += .31) {
+    if (S.signalPhaseState(L, t, ax, {}).ped || S.phaseLeft) continue;
+    const left = S.redLeft(L, t, ax);
+    if (!left) { let k = 0; while (!S.signalPhaseState(L, t + k, ax, {}).ped) k += .05; assert.ok(k < 6.1, `dark only at the end: ${k}`); continue; }
+    assert.ok(left > 6 && left < 45);
+    assert.equal(S.signalPhaseState(L, t + left - .02, ax, {}).ped, 0, 'red until the number ends'); assert.equal(S.signalPhaseState(L, t + left + .02, ax, {}).ped, 1, 'then green');
+  }
+}
+assert.ok(sites / 800 > .2 && sites / 800 < .4, `share of big junctions ${sites / 800}`);
+assert.equal(S.redLeft([0, 0, 1, 0, 0, 0, 9], 30, 0), 0, 'not at small junctions'); assert.equal(S.redLeft([90000, 0, 1, 0, 0, 0, 13], 30, 0), 0, 'nor outside Seoul');
 S.setNightFlash(true); const N = [0, 0, 1, 0, 0, 0, 9]; N.fl = 1; S.signalPhaseState(N, 3, 0, {}); assert.equal(S.phaseLeft, 0, 'no number while the crossing only flashes at night'); S.setNightFlash(false);
 
 assert.deepEqual(DIGITS.map(m => m.toString(2).replaceAll('0', '').length), [6, 2, 5, 5, 4, 5, 6, 3, 7, 6], 'bars per digit');

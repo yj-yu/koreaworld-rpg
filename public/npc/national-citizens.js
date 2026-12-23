@@ -10,6 +10,8 @@ import { shortCommute, commuteK, modeCommute } from './commute-time.js';
 
 export function createDirectory({ areas, origin }, tables, { citizens }, routines, pool) {
   const exits = new Map(pool.c);
+  // 어르신 일자리로 구운 사람은 직업 칸을 바꿔 읽는다 (routines.json jobs, work-day.js attachRoutine 과 같은 규칙)
+  if (routines.jobs) citizens = citizens.map(c => (routines.jobs[c.uuid] ? { ...c, occupation: routines.jobs[c.uuid] } : c));
   const adults = citizens.filter(c => c.age >= 19 && !c.syntheticChildCompanion &&
     routines.plans[c.uuid]?.length && routines.plansRest[c.uuid]?.length);
   const seoul = adults.filter(c => exits.has(c.uuid));

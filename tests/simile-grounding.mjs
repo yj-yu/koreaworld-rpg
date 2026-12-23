@@ -298,11 +298,16 @@ process.on('exit', () => {
   assert.ok(highMind.psyche.ls >= lowMind.psyche.ls, 'individual relative life-sat ordering preserved');
 
   // Verify anti-mode-collapse expanded variance while keeping mean near 0.10 / 0.20
+  assert.equal(calRes.calibration.opinionTopicFloor, 0.18, 'default opinionTopicFloor exposed on calibration');
   assert.equal(calRes.antiCollapseApplied.triggered, true);
+  assert.ok(calRes.antiCollapseApplied.floorTopicsCount >= 2, 'collapsed topics trigger per-topic floor telemetry');
   const taxInfo = calRes.antiCollapseApplied.topics.find(x => x.topic === 'tax');
   const localInfo = calRes.antiCollapseApplied.topics.find(x => x.topic === 'local');
   assert.ok(taxInfo && taxInfo.sdAfter > taxInfo.sdBefore && taxInfo.scale <= 1.15, 'tax dispersion gently expanded with bounded scale <= 1.15');
+  assert.equal(taxInfo.floorTriggered, true, 'tax below opinionTopicFloor sets floorTriggered');
+  assert.ok(typeof taxInfo.priorBlend === 'number' && taxInfo.priorBlend >= 0, 'priorBlend telemetry reported');
   assert.ok(localInfo && localInfo.sdBefore === 0 && localInfo.sdAfter > 0.02, 'totally collapsed topic recovered non-zero dispersion');
+  assert.equal(localInfo.floorTriggered, true, 'totally collapsed local sets floorTriggered');
   const taxMeanAfter = [...ms.hot.values()].reduce((a, m) => a + m.opinions.tax, 0) / ms.hot.size;
   assert.ok(Math.abs(taxMeanAfter - 0.10) < 0.02, `anti-collapse preserved tax mean (${taxMeanAfter})`);
 }
