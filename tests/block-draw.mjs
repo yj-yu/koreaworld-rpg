@@ -70,6 +70,7 @@ let now = 0; const tick = () => draw.tick(now += 1000);
 tick(); tick(); assert.equal(frames.length, 0, 'waits for a moment without new models'); tick();
 run(2000); assert.ok(!draw.busy);
 assert.deepEqual(draw.pages.map(p => p.kind + p.items.length).sort(), ['frames6', 'glass3', 'stone3']);
+assert.ok(draw.pages.every(p => p.order.version > 0 && p.places.version > 0), 'tables go up even when the order never changes');
 assert.deepEqual(copied, [0, 1, 2]);
 const parts = blocks.flatMap(b => b.children);
 assert.ok(parts.every(o => o.layers.mask === 1 << HIDDEN), 'the models stay in the scene, unseen');

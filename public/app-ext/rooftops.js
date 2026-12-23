@@ -466,7 +466,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       getJ('data/seoul-community-props.json', k => meta.ck?.forEach((c, gi) => k[c]?.forEach(([la, lo, y, o = 0]) => streams.push([43 + gi, toX(lo), toZ(la), y, o])))),
     ]);
     if (disposed) return;
-    if (tex && renderer?.extensions?.has('WEBGL_multi_draw')) for (let i = 0; i < meshes.length; i++)
+    if (tex && (renderer?.extensions?.has('WEBGL_multi_draw') || renderer?.drawsLists)) for (let i = 0; i < meshes.length; i++)
       if ((ALONE.includes(i) || i >= 43 + (meta.ck?.length || 0)) && meshes[i] && levels[meta.files[i]]) {
       const v = versions(i);
       attached.push(attachLevels({ THREE, scene, mesh: meshes[i], far: v.far, hi: v.load }));
@@ -657,12 +657,12 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (streetsChanged) { streets?.dispose(); streets = undefined; streetsChanged = false; }
     if (detailsChanged) { detail?.dispose(); detail = undefined; detailsChanged = false; }
     if (streets === undefined && S.some(row => row[0] < 43)) {
-      streets = tex && renderer?.extensions?.has('WEBGL_multi_draw')
+      streets = tex && (renderer?.extensions?.has('WEBGL_multi_draw') || renderer?.drawsLists)
         ? detailPage(scene, bm(), meshes, 0, 43, 2048, 'seoul-street-furniture', versions) : null;
       if (over()) yield;
     }
     if (community && detail === undefined) {
-      detail = tex && renderer?.extensions?.has('WEBGL_multi_draw')
+      detail = tex && (renderer?.extensions?.has('WEBGL_multi_draw') || renderer?.drawsLists)
         ? detailPage(scene, bm(), meshes, 43, 43 + meta.ck.length, 512, 'seoul-street-details', versions) : null;
       if (over()) yield;
     }

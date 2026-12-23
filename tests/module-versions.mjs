@@ -8,7 +8,7 @@ import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import { publicVersions, versionHtml } from '../scripts/vite-public-modules.mjs';
 
 const html = fs.readFileSync('dist/index.html', 'utf8');
-const map = JSON.parse(/<script type="importmap" data-build="[\w-]{6}">(.*?)<\/script>/.exec(html)[1]).imports;
+const map = JSON.parse(/<script type="importmap" data-build="[\w-]{6,12}">(.*?)<\/script>/.exec(html)[1]).imports;
 assert.ok(html.indexOf('importmap') < html.search(/rel="modulepreload"|type="module"|import\(/), 'the map comes before any module');
 
 // Every module outside the bundle has a content key.
@@ -104,7 +104,7 @@ try {
 
 // The reload: only for a newer build, once per build, and never for a bug in the same build.
 const guard = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('koop.skew'));
-const main = /<script[^>]*type="module"[^>]*src="([^"]+)"/.exec(html)[1], build = /data-build="([^"]+)"/.exec(html)[1];
+const main = /<script[^>]*type=\\?"module\\?"[^>]*src=\\?"([^"\\]+)/.exec(html)[1], build = /data-build="([^"]+)"/.exec(html)[1];
 async function visit(server, storage, act, started = true, ms = 900) {
   const on = {}; let reloads = 0;
   // `started` false: the page is loading for `ms`; true: the player is in the world.
@@ -137,13 +137,15 @@ assert.equal(await visit(html, {}, idle, false), 0);
 
 // A page that the browser closed without a word leaves a note, and play goes on from the same place.
 const journal = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('koop.ends'));
-function open(tab, device, { hidden = false, play = true, now = 1e12 } = {}) {
-  const on = {}, box = o => ({ getItem: k => o[k] ?? null, setItem: (k, v) => { o[k] = String(v); } });
+function open(tab, device, { hidden = false, play = true, now = 1e12, phone = true } = {}) {
+  const on = {}, box = o => ({ getItem: k => o[k] ?? null, setItem: (k, v) => { o[k] = String(v); }, removeItem: k => { delete o[k]; } });
   const document = { hidden, addEventListener: (k, f) => { on[k] = f; }, querySelector: () => ({ dataset: { build: 'b1' } }),
     getElementById: () => ({ style: { display: play ? 'none' : '' } }) };
   const window = { __game: { st: { pos: { x: 100, z: -200 } }, manifest: { origin: { lat: 37.5, lon: 127, kx: 88000, kz: 111000 } }, renderer: { info: { memory: { textures: 5, geometries: 7 } } } } };
+  on.window = window; on.wait = ms => { now += ms; on.visibilitychange(); return on; };
   class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
   runInNewContext(journal, { window, document, sessionStorage: box(tab), localStorage: box(device), performance: {}, Date: Clock, JSON, Math, isFinite,
+    URLSearchParams, location: { search: '' }, matchMedia: () => ({ matches: phone }), innerWidth: 390, innerHeight: 664, devicePixelRatio: 3,
     setInterval: () => 0, addEventListener: (k, f) => { on[k] = f; } });
   return on;
 }
@@ -170,5 +172,26 @@ const ends = d => JSON.parse(d['koop.ends'] || '[]').map(e => e.why), resume = t
   const tab = {}, device = {};
   open(tab, device, { play: false }); open(tab, device, { now: 1e12 + 9e3 });
   assert.equal(resume(tab), null, 'a page closed while loading has no place to return to');
+}
+// A phone that closed the page in play opens it lighter, two steps at most, and goes back up when it stays open.
+{
+  const tab = {}, device = {}, T = 1e12, lean = o => o.window.__koopLean;
+  assert.equal(lean(open(tab, device, { now: T }).wait(97e3)), 0);
+  let page = open(tab, device, { now: T + 1e5 }).wait(6e4);
+  assert.deepEqual([lean(page), page.window.__koopLeaner], [1, 1]);
+  assert.match(device['koop.ends'], /"scr":"390x664@3"/);
+  page = open(tab, device, { now: T + 2e5 }).wait(6e4); assert.equal(lean(page), 2);
+  page = open(tab, device, { now: T + 3e5 }).wait(6e4); assert.equal(lean(page), 2, 'two steps at most');
+  page.pagehide(); page = open({}, device, { now: T + 4e5 }); assert.deepEqual([lean(page), page.window.__koopLeaner], [2, undefined], 'kept for the next visit, told once');
+  const later = T + 3e5 + 3 * 864e5 + 1;
+  assert.equal(lean(open({}, device, { now: later })), 1); assert.equal(lean(open({}, device, { now: later + 1e3 })), 1, 'one step per three days');
+  page = open({}, device, { now: later + 3 * 864e5 }); assert.equal(lean(page), 0); assert.equal(device['koop.lean'], undefined);
+  page.wait(6e3).webglcontextlost(); assert.equal(lean(page), 1, 'graphics taken away in view count too');
+  page.window.__koopFull(); assert.equal(lean(page), 0); assert.equal(device['koop.lean'], undefined, 'choosing a quality undoes it');
+}
+for (const opt of [{ phone: false }, { hidden: true }]) {
+  const tab = {}, device = {};
+  open(tab, device, opt).wait(6e4);
+  assert.equal(open(tab, device, { ...opt, now: 1e12 + 1e5 }).window.__koopLean, 0, 'not on a computer, nor after a rest in the background');
 }
 console.log('[PASS] Content keys on', modules, 'modules, workers and data, no reload during play, and play goes on after the browser closes a page');

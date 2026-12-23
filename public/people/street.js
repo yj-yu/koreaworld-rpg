@@ -34,7 +34,7 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
     const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, born: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false };
     e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) }); const list = () => body.info.bones;
     body.onPose = bones => {
-      e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked;
+      e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked;
       if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); e.dt = 0; e.posed = true;
     };
     cast.set(id, e); return e;

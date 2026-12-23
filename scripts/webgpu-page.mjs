@@ -18,10 +18,21 @@ export function choose(W = window) {
   try {
     if (named) W.sessionStorage.removeItem(KEY);
     // The wish stays with the tab and leaves the address, so that a shared link does not carry it.
+    off = JSON.parse(W.localStorage.getItem('seoulworld-rpg.graphics.v1')) === 'old'; // public/lib/graphics-choice.js
     if (q.has('gl')) { q.delete('gl'); W.sessionStorage.setItem(KEY, 1); W.history.replaceState(W.history.state, '', W.location.pathname + (q.size ? '?' + q : '') + W.location.hash); off = true; }
     off ||= !!W.sessionStorage.getItem(KEY) || JSON.parse(W.localStorage.getItem('seoulworld-rpg.renderer.v1'))?.until > Date.now();
   } catch {}
   return named || !!W.navigator.gpu && !off;
+}
+// Runs first in the normal page while the switch is off: who chose the new renderer in the settings goes to its page.
+export function follow(W = window, page = 'webgpu.html') {
+  try {
+    const L = W.localStorage, q = new URLSearchParams(W.location.search);
+    if (!W.navigator.gpu || q.has('gl') || JSON.parse(L.getItem('seoulworld-rpg.graphics.v1')) !== 'new' || JSON.parse(L.getItem('seoulworld-rpg.renderer.v1'))?.until > Date.now()) return;
+    // The rest of this page may still run. What it takes from the tab goes along.
+    W.addEventListener('pagehide', () => { if (W.__koopResume) W.sessionStorage.setItem('koop.resume', JSON.stringify(W.__koopResume)); });
+    W.location.replace(page + W.location.search + W.location.hash);
+  } catch {}
 }
 // One page that starts either build. Everything both have in common stays as it is.
 export function onePage(now, next) {
@@ -39,6 +50,7 @@ export function onePage(now, next) {
 }
 
 function build() {
+  const switched = process.env.WEBGPU_DEFAULT ? process.env.WEBGPU_DEFAULT === '1' : DEFAULT;
   const [from = 'dist-webgpu', to = 'dist'] = process.argv.slice(2);
   const html = fs.readFileSync(path.join(from, 'index.html'), 'utf8');
   const robots = '<meta name="robots" content="noai, noimageai" />';
@@ -57,9 +69,11 @@ function build() {
     if (!navigator.gpu && !/[?&]gpu=/.test(location.search)) location.replace('./' + location.search + location.hash);
   </script>`));
   writeBuildId(path.join(to, 'webgpu.html'));
-  if (process.env.WEBGPU_DEFAULT ? process.env.WEBGPU_DEFAULT === '1' : DEFAULT) {
-    const page = path.join(to, 'index.html');
-    fs.writeFileSync(page, onePage(fs.readFileSync(page, 'utf8'), html));
+  const page = path.join(to, 'index.html'), offer = `${robots}\n  <meta name="koop-next" content="${switched ? './' : 'webgpu.html'}">`;
+  let normal = fs.readFileSync(page, 'utf8');
+  if (switched) normal = onePage(normal, html);
+  fs.writeFileSync(page, normal.replace(robots, () => switched ? offer : `${offer}\n  <script>(${follow})()</script>`));
+  if (switched) {
     writeBuildId(page);
     console.log('webgpu page: the normal address starts it where the device can');
   }

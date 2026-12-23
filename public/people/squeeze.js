@@ -10,7 +10,7 @@ export function kindOf(gl) {
   return null;
 }
 // three's numbers, and WebGL's for a direct upload: [colour, slopes]
-export const FORMAT = { bc: { colour: 36492, slope: 36285, gl: [0x8E8D, 0x8DBD] }, astc: { colour: 37808, slope: 37490, gl: [0x93D0, 0x9272] } };
+export const FORMAT = { bc: { colour: 36492, slope: 36285, pair: 36285, gl: [0x8E8D, 0x8DBD] }, astc: { colour: 37808, slope: 37490, pair: 37490, gl: [0x93D0, 0x9272] } };
 
 const px = new Uint8Array(64), P = new Float32Array(64), lo = new Float32Array(4), hi = new Float32Array(4), idx = new Uint8Array(16), axis = new Float32Array(4), mean = new Float32Array(4);
 
@@ -83,15 +83,18 @@ function eac(c) {
   const o = base + (at >> 3); at += 64; out[o] = B; out[o + 1] = M << 4 | WHICH[T]; let v = 0, n = 0, k = o + 2; for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) { v = v << 3 | chosen[y * 4 + x]; n += 3; while (n >= 8) { n -= 8; out[k++] = v >> n & 255; } v &= (1 << n) - 1; }
 }
 
-// data: RGBA bytes. use: 'colour' or 'slope' (a normal map, of which x and y are kept). Edges repeat into unfinished blocks.
+// data: RGBA bytes. use: 'colour', 'slope' (a normal map, of which x and y are kept) or 'pair' (red and green, see second()). Edges repeat into unfinished blocks.
 export function squeeze(kind, use, data, w, h) {
   const bw = Math.ceil(w / 4), bh = Math.ceil(h / 4); out = new Uint8Array(bw * bh * 16); let whole = true; if (use === 'colour') for (let i = 3; i < data.length; i += 4) if (data[i] < 255) { whole = false; break; }
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
     for (let j = 0; j < 4; j++) { const r = Math.min(h - 1, y * 4 + j) * w; for (let i = 0; i < 4; i++) { const from = (r + Math.min(w - 1, x * 4 + i)) * 4, to = (j * 4 + i) * 4; px[to] = data[from]; px[to + 1] = data[from + 1]; px[to + 2] = data[from + 2]; px[to + 3] = data[from + 3]; } }
-    base = (y * bw + x) * 16; at = 0; if (use === 'slope') { if (kind === 'bc') { bc4(0); bc4(1); } else { eac(0); eac(1); } } else if (kind === 'bc') bc7(whole); else astc(whole);
+    base = (y * bw + x) * 16; at = 0; if (use !== 'colour') { if (kind === 'bc') { bc4(0); bc4(1); } else { eac(0); eac(1); } } else if (kind === 'bc') bc7(whole); else astc(whole);
   }
   const r = out; out = null; return r;
 }
+
+// A pair is red and green. A picture that keeps its second value in alpha, like the strands of hair, brings it over.
+export function second(data) { let clear = false; for (let i = 3; i < data.length && !clear; i += 4) clear = data[i] < 255; if (clear) for (let i = 3; i < data.length; i += 4) { data[i - 2] = data[i]; data[i] = 255; } }
 
 // the next smaller picture: the mean of every four pixels. Slopes stay as long as they were.
 export function half(data, w, h, slope) {

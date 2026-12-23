@@ -21,6 +21,10 @@ function lighting(f, rate, shutter) {
   return bits;
 }
 
+// Share of shops that keep their shutters down: 5% early in the evening, 22% from about 23:00
+// (estimate). The same curve as "shut" in the shop shader and shutShare in shop-frames.js.
+export const shutShare = rate => .22 - .17 * fade((rate - .8) / .12);
+
 // A coarse extent is enough to skip most adjacent tiles. Keep only
 // the four numbers per geometry, including any long shop overhangs.
 function bounds(p) {
@@ -94,7 +98,7 @@ export function createShopSpill(loaded) {
       for (const g of refs) if (g) gather(g, px, pz, faces, seen, cache);
     }
     const d = fade((night-.2)/.72), rate = night <= .24 ? -1 : retail*(.26+.74*d*d);
-    const shutter = night > .85 ? .22 : .05;
+    const shutter = night > .85 ? shutShare(retail) : .05;
     if (!dirty && limit === lastLimit && oldX === x && oldZ === z && oldY === y && lf === fx && lg === fz && lr === rate && ls === shutter) return;
     lastLimit = limit; oldX = x; oldZ = z; oldY = y; lf = fx; lg = fz; lr = rate; ls = shutter;
     picks.length = 0;

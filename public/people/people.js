@@ -3,6 +3,8 @@
 import { createSwing } from './swing.js';
 import { createStore } from './pack.js';
 import { get } from './fetch.js';
+import { useOf } from './pictures.js';
+import { second } from './squeeze.js';
 import { createMaterials } from './materials.js';
 import { createMoves, eyeShade, browCell, molesOf } from './faces.js';
 import { createHands } from './hands.js';
@@ -20,10 +22,13 @@ const breathe = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Pro
 
 export function createPeople({ THREE, base, image, pictures = null, pack = createStore(base), shade = true }) {
   const mats = createMaterials(THREE), ground = shade ? createGround(THREE) : null, textures = new Map(); let moves = null;
-  const load = image || (async u => { return createImageBitmap(await get(u, 'blob'), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); });
+  const load = image || (async (u, name) => {
+    const b = await createImageBitmap(await get(u, 'blob'), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); if (useOf(name) !== 'pair') return b;
+    const c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d'); x.drawImage(b, 0, 0); b.close(); const d = x.getImageData(0, 0, c.width, c.height); second(d.data); x.putImageData(d, 0, 0); return c; // as pictures-worker.js does it
+  });
   const texture = (name, { colour = false, repeat = false } = {}) => {
     if (pictures) return pictures.get(name, { colour, repeat }).ready;
-    if (!textures.has(name)) textures.set(name, load(`${base}${name}.webp`).then(img => {
+    if (!textures.has(name)) textures.set(name, load(`${base}${name}.webp`, name).then(img => {
       const t = new THREE.CanvasTexture(img); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
     }).catch(e => { textures.delete(name); throw e; }));
     return textures.get(name);
@@ -123,6 +128,7 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
     }
 
     const P = Object.fromEntries(list.map(b => [b.name, b.bindP])), far = (a, b) => Math.hypot(...P[a].map((x, i) => x - P[b][i])), sole = pieces.at(-1).sole ?? -Math.min(...Array.from({ length: pieces.at(-1).a.position.length / 3 }, (_, i) => pieces.at(-1).a.position[i * 3 + 1]));
+    if (pictures) { const done = new Map(); for (const m of [...group.children]) { shorten(THREE, m.geometry, done); await rest(); } }
     const person = { group, bones, drape, skeleton, skirted: pieces.some(p => p.skirt), seats: pieces.reduce((a, p) => (Object.keys(p.poses || {}).length > Object.keys(a).length ? p.poses : a), {}), knees: Math.min(9, ...pieces.map(p => p.knees ?? 9)), slack: Math.max(0, ...pieces.map(p => p.slack || 0)), lies: worn.some(o => isSkirt(o.p)), leg: far('UpperLeg.L', 'LowerLeg.L') + far('LowerLeg.L', 'Foot.L'), bodyY: P.Body[1] + sole, look, face, hands: createHands(list, bones, { seed: look.seed, age: look.shape?.old || 0 }), dispose: ending({ disposables, used, pictures, skeleton, group }) };
     const cloth = group.children.filter(m => /^cloth-/.test(m.name)).map(({ geometry: g }) => ({ position: g.attributes.position.array, sit: g.poses && g.morphAttributes.position[Math.max(0, g.poses.indexOf('sit'))].array, joints: g.attributes.skinIndex.array, weights: g.attributes.skinWeight.array }));
     person.lap = measureLap(Object.fromEntries(list.map(b => [b.name, { p: b.bindP, q: b.bindQ }])), list.map(b => b.name), cloth); const lay = createLap(bones, list, person.lap);
@@ -142,6 +148,15 @@ const settling = ({ bones, group, lay, hang, under, swing, sway }) => dt => {
   sway.value = [(o[0] * g[0] + o[2] * g[2]) * k, 0, (o[0] * g[8] + o[2] * g[10]) * k, o[3]];
 };
 const draped = () => {};
+// Directions need no more than 16 bits. Everything that is worked out from them has been by now.
+// done: what was shortened already, tips of hair share their points with the rest
+function shorten(THREE, g, done) {
+  for (const k of ['normal', 'strand']) {
+    const a = g?.attributes[k]; if (!(a?.array instanceof Float32Array)) continue;
+    if (!done.has(a)) { const n = a.itemSize, s = new Int16Array(a.count * 4); let fits = true; for (let i = 0; i < a.count && fits; i++) for (let c = 0; c < n; c++) { const x = a.array[i * n + c]; if (!(Math.abs(x) <= 1.0001)) fits = false; s[i * 4 + c] = Math.round(Math.max(-1, Math.min(1, x)) * 32767); } done.set(a, fits ? new THREE.BufferAttribute(s, 4, true) : a); }
+    g.setAttribute(k, done.get(a));
+  }
+}
 const ending = ({ disposables, used, pictures, skeleton, group }) => () => { disposables.forEach(d => d.dispose()); if (pictures) used.splice(0).forEach(pictures.drop); skeleton.dispose(); group.removeFromParent(); };
 
 const STRIDE = .8; // radians: from here on a skirt slows the thigh down

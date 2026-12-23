@@ -17,6 +17,7 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_M
 import { HAN_RIVER_SPINE } from './hanriver.js';
 import { dressRoad } from './props/streetlights.js';
 import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm, Mmax, Mmin, Mabs, Mhypot, Matan2, Mfloor } from './street-props.js';
+import { thinLine } from '../public/lib/thin-line.js';
 
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
@@ -154,7 +155,7 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
   wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePos, 3).setUsage(THREE.DynamicDrawUsage));
   wireGeo.setDrawRange(0, 0);
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1c1d1f });
-  const wires = new THREE.LineSegments(wireGeo, wireMat);
+  const wires = thinLine(new THREE.LineSegments(wireGeo, wireMat), .03);
   wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
   scene.add(wires);
   warm(wires); // 전선 지오메트리도 생성 직후 첫 렌더에 GPU로(그리기 범위 0)

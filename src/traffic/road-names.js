@@ -4,6 +4,16 @@
 // - 도로구간 선형이 기점->종점 순서이면(전자지도) 기초번호(기점에서 10m마다 1)를 계산해 "92 ← 세종대로 → 96" 형식으로 그립니다.
 const CELL = 64;
 
+// Cell key -> segments near it. One flat list for the whole tile: an array per cell took 0.4 MB a tile.
+function cellIndex(keys, segs) {
+  const at = new Map(), start = [0];
+  for (const k of keys) { let i = at.get(k); if (i === undefined) at.set(k, i = start.push(0) - 2); start[i + 1]++; }
+  for (let i = 1; i < start.length; i++) start[i] += start[i - 1];
+  const from = Uint32Array.from(start), next = from.slice(), list = new Uint32Array(segs.length);
+  segs.forEach((s, j) => { list[next[at.get(keys[j])]++] = s; });
+  return { get: k => { const i = at.get(k); return i === undefined ? undefined : list.subarray(from[i], from[i + 1]); } };
+}
+
 export function parseRoadNames(ab) {
   const dv = new DataView(ab), u8 = new Uint8Array(ab);
   const magic = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
@@ -12,7 +22,7 @@ export function parseRoadNames(ab) {
   let o = 8 + jl; o += (4 - (o % 4)) % 4;
   const nWays = dv.getUint32(o, true); o += 4;
   // 선분 평면 배열: [ax, az, bx, bz, nameIdx, cumStart(m, -1=번호 없음)]
-  const segs = [], grid = new Map();
+  const segs = [], cells = [], inCell = [];
   for (let w = 0; w < nWays; w++) {
     const id = dv.getUint16(o, true), n = dv.getUint16(o + 2, true), base = dv.getUint16(o + 4, true);
     o += 8;
@@ -23,7 +33,7 @@ export function parseRoadNames(ab) {
         const si = segs.length;
         segs.push(px, pz, x, z, id, cum);
         const gx0 = Math.floor(Math.min(px, x) / CELL), gx1 = Math.floor(Math.max(px, x) / CELL), gz0 = Math.floor(Math.min(pz, z) / CELL), gz1 = Math.floor(Math.max(pz, z) / CELL);
-        for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) { const k = gx * 65536 + gz; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(si / 6); }
+        for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) { cells.push(gx * 65536 + gz); inCell.push(si / 6); }
         if (cum >= 0) cum += L;
       }
       px = x; pz = z;
@@ -32,7 +42,7 @@ export function parseRoadNames(ab) {
   }
   // 전자지도엔 지하철 승강장,출입구 통로(예: 신촌역2호선외선승강장)도 도로로 들어 있어 이름이 로,길로 끝나는 실제 도로만 도로명판에 씁니다
   const skip = meta.names.map(n => !/[로길]$/.test(n[0]));
-  return { names: meta.names, numbers: !!meta.numbers, src: meta.src, segs: new Float32Array(segs), grid, skip };
+  return { names: meta.names, numbers: !!meta.numbers, src: meta.src, segs: new Float32Array(segs), grid: cellIndex(cells, inCell), skip };
 }
 
 // 신호등 머리(x,z)에서 팔 방향(yaw)과 나란한 가장 가까운 도로 -> { ko, en, num, inc }

@@ -154,7 +154,13 @@ export function createOnline(g) {
       av: null, avTok: '', avExtra: '', avSeen: 0, line: '', lineT: 0, has: false, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, vx: 0, vy: 0, vz: 0, pAt: 0, yaw: 0, tyaw: 0, mode: 'w', cellKey: '', phase: 0, name: '', dist: 0 };
     peers.set(o.id, e); return e;
   }
-  function dropPeer(e) { e.avTok = ''; e.av?.dispose(); e.av = null; group.remove(e.root); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
+  let decks = null;
+  function shipDeck(e, x, y, z) {
+    decks ||= import('../traffic-ext/moving-solids.js').then(m => { decks = m; }, () => {}); const S = decks.solidsOf?.(); if (!S) return;
+    if (!e.car || e.mode !== 'd' || e.carId !== 'fishingboat') { S.remove(e.deck); e.deck = null; return; }
+    S.move(e.deck ||= S.add(decks.SHAPES.fishingBoat), x, y, z, Math.sin(e.yaw), Math.cos(e.yaw));
+  }
+  function dropPeer(e) { if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; group.remove(e.root); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
   function setLabel(e) {
     const key = e.name + '|' + e.mode;
     if (key === e.labelKey) return;
@@ -527,6 +533,8 @@ export function createOnline(g) {
         const o = e.av.obj; o.visible = e.person.visible;
         if (o.visible) { o.position.set(0, e.person.position.y, 0); o.rotation.set(0, e.person.rotation.y, 0); e.av.step(dt, e.mode === 'w' && sp > .15 ? Math.min(sp, 9) : 0, e.anim?.k === 0 && e.anim.t > 0 ? 'wave' : undefined); }
       }
+      // 친구가 모는 어선의 갑판에도 올라서서 함께 다닌다
+      if (e.car && e.carId === 'fishingboat' || e.deck) shipDeck(e, x, y, z);
       if (e.dist < 120) requestAv(e, now);
       if (e.label) e.label.position.y = top;
       if (e.bub) { e.bub.position.y = top + .42; if ((e.bubT -= dt) <= 0) { dropSprite(e.bub); e.bub = null; } }

@@ -70,18 +70,60 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // pad: 조회 여유를 �
 //   지형 + 3m 넘는 고가 상판 제외(경사 횡단면에서 중심선 높이로 들린 보도는 1~2m 위일 수 있음), 없으면 지형. G = 이웃 3×3 road geometry(ctx.rm), 이 청크 ±12m 삼각형만 색인
 // 반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사,턱 걸침 → 생략). 이전 B17은 중심선,DEM으로 보도를 다시 추정해 교차로 절단,c3/c4에서 어긋남(4차 재리뷰 important 1)
 // 같은 청크,같은 도로 메시 목록,같은 높이 함수면 레이어(입간판, 골목 화분, 가게 앞) 사이에 색인 하나를 함께 쓴다(결과 같음, 할당만 줄임)
-const GI = new Map();
+// One tile's index was 3 to 6 MB of small arrays, and up to 24 tiles (with the shapes of chunks that had long gone) stayed for good.
+// Now it is flat numbers, and it goes as soon as the layers of a tile have been laid out.
+// The shared list of a tile's neighbours (NB, below) goes the same way: another 7 MB after a drive.
+const GI = new Map(), NB = new Map(), GI_REST = 15000;
+let giTimer = 0;
+function giSweep() {
+  const old = performance.now() - GI_REST; giTimer = 0;
+  for (const M of [GI, NB]) for (const [k, e] of M) if (e.t < old) M.delete(k);
+  giWait();
+}
+function giWait() { if (GI.size + NB.size && !giTimer) { giTimer = setTimeout(giSweep, GI_REST); giTimer.unref?.(); } }
 export function* groundIndex(G, H, tx, tz) {
   const k = tx + ',' + tz; let e = GI.get(k);
-  if (!e || e.H !== H || e.G.length !== G.length || e.G.some((g, i) => g !== G[i])) { GI.delete(k); GI.set(k, e = { G: G.slice(), H, j: groundIndexG(G, H, tx, tz), v: null }); while (GI.size > 24) GI.delete(GI.keys().next().value); }
-  while (!e.v) { const r = e.j.next(); if (r.done) e.v = r.value; else yield; }
+  if (!e || e.H !== H || e.G.length !== G.length || e.G.some((g, i) => g !== G[i])) { GI.delete(k); GI.set(k, e = { G: G.slice(), H, j: groundIndexG(G, H, tx, tz), v: null, t: 0 }); while (GI.size > 24) GI.delete(GI.keys().next().value); }
+  giWait();
+  while (!e.v) { e.t = performance.now(); const r = e.j.next(); if (r.done) { e.v = r.value; e.j = null; } else yield; }
+  e.t = performance.now();
   return e.v;
 }
 function* groundIndexG(G, H, tx, tz) {
-  const T = [], x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24;
-  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, bx0 = Mmin(P[a], P[b], P[c]), bz0 = Mmin(P[a + 2], P[b + 2], P[c + 2]), bx1 = Mmax(P[a], P[b], P[c]), bz1 = Mmax(P[a + 2], P[b + 2], P[c + 2]); if (bx1 > x0 && bx0 < x1 && bz1 > z0 && bz0 < z1) T.push([P, a, b, c, [bx0, bz0, bx1, bz1]]); if (i % 3000 < 3) yield; } }
-  const at = yield* gridSteps(T, t => t[4], 8);
-  const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, t) => { const P = t[0], a = t[1], b = t[2], c = t[3]; const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Mmax(m, y) : m; }, h);
+  const C = 8, x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24, packs = G.map(g => [g.attributes.position.array, g.index.array]);
+  // T: 5 numbers a triangle, [shape and first index, cells its box covers]
+  let T = new Int32Array(5 * 4096), n = 0, i0 = Infinity, j0 = Infinity, i1 = -Infinity, j1 = -Infinity, base = 0;
+  for (const [P, I] of packs) {
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, bx0 = Mmin(P[a], P[b], P[c]), bz0 = Mmin(P[a + 2], P[b + 2], P[c + 2]), bx1 = Mmax(P[a], P[b], P[c]), bz1 = Mmax(P[a + 2], P[b + 2], P[c + 2]);
+      if (bx1 > x0 && bx0 < x1 && bz1 > z0 && bz0 < z1) {
+        if (n === T.length) { const t = new Int32Array(n * 2); t.set(T); T = t; }
+        const u = T[n + 1] = Mfloor(bx0 / C), v = T[n + 2] = Mfloor(bz0 / C), U = T[n + 3] = Mfloor(bx1 / C), V = T[n + 4] = Mfloor(bz1 / C);
+        T[n] = base + i; n += 5;
+        i0 = Mmin(i0, u); j0 = Mmin(j0, v); i1 = Mmax(i1, U); j1 = Mmax(j1, V);
+      }
+      if (i % 3000 < 3) yield;
+    }
+    base += I.length;
+  }
+  // Cells in rows: first[cell] to first[cell + 1] are the triangles that touch it.
+  const w = n ? j1 - j0 + 1 : 0, first = new Uint32Array((n ? (i1 - i0 + 1) * w : 0) + 1);
+  for (let t = 0; t < n; t += 5) { for (let i = T[t + 1]; i <= T[t + 3]; i++) for (let j = T[t + 2]; j <= T[t + 4]; j++) first[(i - i0) * w + j - j0]++; if (t % 5120 === 0) yield; }
+  for (let c = 0, sum = 0; c < first.length; c++) first[c] = sum += first[c];
+  const list = new Uint32Array(first[first.length - 1]);
+  for (let t = 0; t < n; t += 5) { for (let i = T[t + 1]; i <= T[t + 3]; i++) for (let j = T[t + 2]; j <= T[t + 4]; j++) list[--first[(i - i0) * w + j - j0]] = T[t]; if (t % 5120 === 0) yield; }
+  T = null;
+  const g = (x, z, h = H(x, z)) => {
+    const i = Mfloor(x / C) - i0, j = Mfloor(z / C) - j0; let m = h;
+    if (!(i >= 0 && j >= 0 && j < w && i <= i1 - i0)) return m;
+    for (let l = first[i * w + j], e = first[i * w + j + 1]; l < e; l++) {
+      let k = list[l], q = 0; while (k >= packs[q][1].length) k -= packs[q++][1].length;
+      const [P, I] = packs[q], a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
+      const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1];
+      if (u >= 0 && v >= 0 && u + v <= 1 && y < h + 3) m = Mmax(m, y);
+    }
+    return m;
+  };
   return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Mmin(...Y); return Mmax(...Y) - lo > 0.25 ? NaN : lo; };
 }
 // 색 부품 [geometry, rgb, x, y, z] 목록 → 지오메트리 하나(비색인 부품이 있으면 전부 비색인). fold [k, x, y, z]: k번 부품부터 정점을 한 점으로 접고 morph 0번(상대값)이 펼친 위치
@@ -160,7 +202,6 @@ export const gridIndex = (items, box) => run(gridSteps(items, box));
 //   키 = 청크, 유효 = 레이어 서명의 3×3 부분(sig 1~36번: 칸마다 첫 길,길 수,collider 배열,지형)이 같을 때. 진행 중 작업도 공유(먼저 온 레이어가 진행, 나머지는 이어 받음)
 //   rd = 길 색인 하나(c ≤ 9, 상자 ±(폭/2 + 0.3)): 쓰는 곳은 모두 hi(5,6),다리 제외를 조회 인자로 줌 → 거리,등급 판정이 정확해 전 레이어별 색인(c ≤ 5,6, pad 0,0.3)과 결과 같음
 //   어느 레이어든 반경 밖(+2칸)으로 지우는 청크면 함께 지움(공용 입력은 재계산할 때만 쓰므로 지워져도 다시 만들 뿐)
-const NB = new Map();
 export function atPorch({ porch }, x, z, pad) {
   return porch && Mhypot(x - porch[0], z - porch[1]) < porch[2] + pad;
 }
@@ -234,8 +275,10 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (streamer.korea?.north?.skipProps(mesh.name, tx, tz)) return [];
     const k = `${tx},${tz}`, s = sig.slice(1, 37);
     let e = NB.get(k), r;
-    if (!same(e?.s, s)) NB.set(k, e = { s, j: near(tx, tz) }); // 공용 3×3 입력
-    while (!e.v) (r = e.j.next()).done ? e.v = r.value : yield;
+    if (!same(e?.s, s)) NB.set(k, e = { s, j: near(tx, tz), t: 0 }); // 공용 3×3 입력
+    giWait();
+    while (!e.v) { e.t = performance.now(); if ((r = e.j.next()).done) { e.v = r.value; e.j = null; } else yield; }
+    e.t = performance.now();
     const items = yield* compute({ tx, tz, own: roadsOf(tx, tz), coll: collOf(tx, tz), ...e.v, shop, H: heightAt, ter, rm });
     return streamer.korea?.north?.filterProps?.(items) || items; // compute는 모두 생성기(apt-numbers도 생성기로)
   }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
+import { readFar } from '../public/app-ext/north-tiers.js';
 import { restoreFigure } from '../public/app-ext/north-world.js';
 import { forecourt, travellers } from '../public/app-ext/north-forecourt.js';
 import { bakeForecourt, forecourtModel } from '../scripts/north/hamhung-pair.mjs';
@@ -50,6 +51,10 @@ pair.pose(9,true);
 assert.deepEqual(mesh.skeleton.bones.map(b=>b.rotation.toArray()),fixed);
 pair.dispose();
 
+// Load the shipped index as the game does. Node cannot resolve the
+// browser's relative URL and would otherwise leave a 30 s retry pending.
+const index=inflateRawSync(readFileSync(new URL('../public/north/people-far.bin',import.meta.url)));
+readFar(index.buffer.slice(index.byteOffset,index.byteOffset+index.byteLength));
 const original=globalThis.__game;
 try{
   const scene=new T.Scene(),active=new Set(),weather={mode:'clear',feelsC:12};
@@ -71,17 +76,27 @@ try{
   const resources=[people.skeleton,people.geometry,people.material,shade.geometry,shade.material];
   let released=0;
   for(const r of resources.slice(1))r.addEventListener('dispose',()=>released++);
-  expect(0,12,3);expect(45,12,3);expect(51,12,0);
+  const base=people.geometry;
+  expect(0,12,3);expect(45,12,3);
+  const far=people.geometry;
+  assert.ok(far.index.count<base.index.count);
+  assert.equal(far.attributes.position,base.attributes.position);
+  assert.equal(far.attributes.skinIndex,base.attributes.skinIndex);
+  let retired=0;
+  far.addEventListener('dispose',()=>retired++);
+  expect(51,12,0);
   for(const mode of ['rain','snow','storm']){
     weather.mode=mode;expect(12,12,0);
   }
   weather.mode='clear';expect(12,18.49,3);expect(12,18.5,0);
   expect(12,14,3);
   assert.equal(scene.children[0],people);
+  assert.equal(people.geometry,base);
   run.dispose();
+  assert.equal(retired,1);
   assert.equal(scene.children.length,0);assert.equal(active.size,0);
   assert.equal(released,4);
 }finally{
   if(original)globalThis.__game=original;else delete globalThis.__game;
 }
-console.log('[PASS] Hamhung travellers, station paving, four gestures, seasons, clearance and release');
+console.log('[PASS] Hamhung travellers, station paving, four gestures, distance, seasons, clearance and release');

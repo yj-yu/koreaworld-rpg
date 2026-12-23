@@ -44,7 +44,7 @@ Rules that keep the parts interchangeable:
 - `hides` marks body points: 1 covered, 2 would poke through, 4 cloth below may go, 8 next to an open edge so the skin stays.
 - Skirts and coats hang on four helper joints (`Skirt.FL`, `FR`, `BL`, `BR`) that `public/people/people.js` moves with the thighs.
 - Clothes that hang around the legs also carry the shapes `sit`, `crossL` and `crossR`: how far each point lies from where the joints alone would put it when somebody sits. `skirts()` fades them in as the thighs rise, and keeps the knees of somebody in a skirt together. `levels.js` fetches a seated shape of its own for the three near levels; people beyond them keep the standing one.
-- `public/people/lap.js` measures how far the clothes stand out from the thigh of a seated person and lifts hands that would sink into them (seated clips know a bare leg only). New trousers need nothing for it.
+- `public/people/lap.js` measures how far the clothes stand out from the thigh of a seated person and lifts hands that would sink into them (seated clips know a bare leg only). New trousers need nothing for it. It also measures where the pockets are: people in the clips `pocket` and `standPocket` put their hands under the trousers, or under a coat that covers the whole hand. Who wears neither (`hasPockets()` in actor.js) lets the arms hang.
 - Never give somebody in a skirt or dress the clip `sitChin`: its raised ankle comes through the cloth.
 - Skirts that end above the knee sit with the plain clips (`sit`, `sitTalk`), not with crossed legs.
 - A durumagi goes over baji or trousers with a plain top below it. Over a chima, or over a jeogori with its ribbon, the lower layer comes through.
@@ -53,6 +53,8 @@ Rules that keep the parts interchangeable:
 - Under a knit, vest, cardigan, fleece or longer jacket a shirt or tee is left out from just above that hem down (`tuckedIn()` in `shorts.js`). Jackets that end at the belt are not in its list: there the tee shows, or bare skin would.
 - `lengthen()` in `drape.js` carries seated skirts and coats as far forward as the thighs of a tall person reach. Judge seated clothes only after `person.drape('sit')`, as the game does.
 - `knit-fit` is a short knit for women, made for bottoms with a high waist. Over a low waist it would leave a bare strip.
+- `hang.py` paints the broad folds of trousers and skirts that read from 5 m: few, long and open. Closely stacked folds at the shin look wrong. Only the picture changes, so no new drape is needed. Judge them in the game's sunlight, where they look fainter than on a test page.
+- The street's trousers, skirts and denim avoid loud colours (`CALM`, `WASH`, `DARK_WASH` in `wardrobe.js`); below 12 degrees most people wear a coat or jacket. The shares are estimates.
 - The hem of long trousers without a ribbed end is laid over heel and laces after the drape (`over_heels()`, `over_toes()` in `wear.py`). A leg that is too long gathers in dark round dents on the shin: take it off `lengthBonus` until one fold is left above the shoe.
 - `tuck` (0 to 1 per body point) says where a garment holds a loose top below it close to the body, so a tee goes in behind dungarees or a jacket hem instead of coming through.
 - Whoever wears a skirt, dress or tunic gets dark safety shorts under it (`public/people/shorts.js`): the upper part of the leggings, ending above the hem. Look from below, on stairs, seated and fallen, after every new skirt. Only legwear named `leggings` stands in for them.
@@ -133,13 +135,14 @@ PEOPLE_PACKS=<folder> node tests/people-loading.mjs                    # is the 
 
 - **What is loaded.** The full pack of a piece only when somebody wearing it is close, the light one otherwise, and nothing nobody wears. In the first 20 seconds single bodies start with small pictures and turn sharp afterwards (`RUSH` in `stage.js`).
 - **What is kept.** `createStore()` in `pack.js` forgets the packs unused for longest beyond its `room`. Bodies and faces stay. `pictures.js` keeps 16 cloth pictures that nobody wears at the moment.
-- **Pictures** stay WebP for the download. `pictures-worker.js` packs them on the device with `squeeze.js` into what the graphics chip reads directly: BC7 and BC5 on PCs, ASTC and EAC on phones, one byte a pixel instead of four. Masks (`strand`, `eye`, `close`, `marks`, `hairline`, `weave-*`) stay plain because their channels are unrelated, and packing them shows.
+- **Pictures** stay WebP for the download. `pictures-worker.js` packs them on the device with `squeeze.js` into what the graphics chip reads directly: BC7 and BC5 on PCs, ASTC and EAC on phones, one byte a pixel instead of four. Masks (`eye`, `close`, `marks`, `weave-*`) stay plain because their channels are unrelated, and packing them shows. Hair and brows (`strand`, `hairline`) say only two things, so they are packed as a pair, red and green, like slopes. The file of `strand` keeps its second value in alpha; `second()` in `squeeze.js` moves it to green, so shaders read `.g`, never `.a`.
 - **No long stops.** Packs are opened in the workers, and `people.make()` gives the frame back every few milliseconds. Keep new steps there short, or `await breathe()` between them.
 - **The stores of `levels.js`** must hold everybody `near` allows at once. A store that is short does not fail, people just stay coarse. `tests/people-levels.mjs` counts it with packs at hand.
 
 ### Memory
 
 - The shared stores of `batch.js` live on the graphics chip only. `put()` writes into the buffer, script memory keeps no copy (79 MB on high). After a lost graphics context the stores are empty and `levels.js` has every shape built again, the closest people first.
+- The sizes in `QUALITY` (`levels.js`) are what the worst crowd needs. A store starts at an eighth of that and grows when somebody needs room (`Store.grow()`): larger buffers, filled on the chip, the small ones freed. Before a store grows, shapes nobody has looked at for 20 s make room. Attributes are replaced when it grows, so never keep one of a store's attributes.
 - The page lets go of an opened pack 15 s after somebody last asked for it (`idle` in `pack.js`). The worker keeps up to 40 MB, because it builds somebody every few seconds.
 - A function made inside `make()` in `people.js` keeps every pack of that person in memory for as long as the person lives. What stays with a person (`settle`, `dispose`) is therefore made outside of it.
 

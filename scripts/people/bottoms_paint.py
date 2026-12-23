@@ -2,6 +2,7 @@
 import numpy as np
 from matplotlib.path import Path
 import garment
+import hang
 from fabric import Sheet, folds, seam, bend
 
 DOWN = np.array([0, -1.])
@@ -49,7 +50,7 @@ class Half:
 
 def waistband(S, q, thread=None, loops=True, button=None, height=None):
     for i in range(4):
-        n = f'band{i}'; p = q['panels'][n].p; w, h = np.ptp(p[:, 0]), np.ptp(p[:, 1]); low = np.array([[-w / 2, 0], [w / 2, 0]]); S.line(n, low, .0016, -.9, soft=.0006); S.shade(n, low, .006, .76)
+        n = f'band{i}'; p = q['panels'][n].p; w, h = np.ptp(p[:, 0]), np.ptp(p[:, 1]); low = np.array([[-w / 2, 0], [w / 2, 0]]); S.line(n, low, .0020, -1.2, soft=.0006); S.shade(n, low, .009, .62, .002)
         if thread is not None: [S.stitches(n, np.array([[-w / 2, y], [w / 2, y]]), thread) for y in (.0025, h - .0025)]
         if loops:
             x = w / 2 - .075 if i in (1, 3) else -w / 2 + .075; S.fill(n, np.array([[x - .0045, 0], [x + .0045, 0], [x + .0045, h], [x - .0045, h]]), 1.2); S.shade(n, np.array([[x + .006, 0], [x + .006, h]]), .004, .8, .001); S.shade(n, np.array([[x - .006, 0], [x - .006, h]]), .004, .8, .001)
@@ -87,7 +88,7 @@ def slacks(q, base, colour=(.60, .59, .57), pressed=True, pixels=2048):
     S = Sheet(q, colour, pixels); S.noise(.03, .02); S.noise(.0016, .035); th = np.array(colour) * .72
     for h in halves(S):
         n = h.n; seam(S, n, 'fork', 'floorIn', gain=.86, dip=-.7, ridge=.2, wide=.010); seam(S, n, 'styleWaistOut', 'floorOut', gain=.86, dip=-.7, ridge=.2, wide=.010); seam(S, n, 'fork', 'styleWaistIn', gain=.86, dip=-.8, ridge=.2, wide=.010)
-        S.line(n, h.outline(h.hem, .019), .038, .12, soft=.003); S.shade(n, h.hem, .003, .8, .001)
+        S.line(n, h.outline(h.hem, .019), .038, .30, soft=.002); S.shade(n, h.outline(h.hem, .039), .004, .78, .0014); S.shade(n, h.hem, .005, .66, .0014)
         if h.front:
             a, b = h.at(h.w - .042, 0), h.along(.165); S.line(n, np.array([a, b]), .0020, -1.3, soft=.0006); S.shade(n, np.array([a, b]), .005, .66, .0012); S.stitches(n, np.array([a, b]) - h.u * .005, th); S.shade(n, np.array([a, b]) + h.u * .006, .009, .88, .003)
             if n[1] == 'L': fly = bend([h.at(.036, 0), h.at(.036, .09), h.at(.031, .125), h.at(.004, .152)]); S.stitches(n, fly, th); S.line(n, fly - h.u * .018, .03, .2, soft=.002)
@@ -98,6 +99,7 @@ def slacks(q, base, colour=(.60, .59, .57), pressed=True, pixels=2048):
             S.line(n, np.array([a, b]) + DOWN * .0029, .0052, .5, soft=.0005); S.shade(n, np.array([a, b]) + DOWN * .0075, .005, .72, .0015); S.shade(n, np.array([a, b]) + DOWN * .0029, .0014, .62, .0004); [S.line(n, np.array([k - DOWN * .001, k + DOWN * .007]), .0016, -.4, th, soft=.0002) for k in (a, b)]
             d = np.array([h.at(h.w * .5, 0), c]); S.line(n, d, .0014, -.8, soft=.0007); S.shade(n, d, .004, .86); p = c + DOWN * .019; S.fill(n, p + DOT * .0062, 1.1, np.array(colour) * .55); S.fill(n, p + DOT * .0042, -.4, np.array(colour) * .62)
         if pressed: crease(S, q, h, .10 if h.front else .22)
+        hang.leg(S, h, .85)
     waistband(S, q, None, True); w = np.ptp(q['panels']['band0'].p[:, 0]); S.line('band0', np.array([[-w / 2 + .024, 0], [-w / 2 + .024, .038]]), .0014, -1., soft=.0005); S.shade('band0', np.array([[-w / 2 + .024, 0], [-w / 2 + .024, .038]]), .004, .75, .001)
     return finish(S, q, base, 11, .86, 1.08, weave='wool', amt=.32, fuzz=.22, rough=.88)
 
@@ -107,7 +109,7 @@ def cotton(q, base, colour=(.62, .60, .55), pixels=2048, cargo=False, thread=(.4
     S = Sheet(q, colour, pixels); S.noise(.03, .025); S.noise(.0020, .012, (1, 10)); two = (.002, .008)
     for h in halves(S):
         n = h.n; seam(S, n, 'fork', 'floorIn', thread, two if cargo else (.002,)); seam(S, n, 'styleWaistOut', 'floorOut', thread, () if h.front else two if cargo else (.002,)); seam(S, n, 'fork', 'styleWaistIn', thread, two if n[1] == 'L' else ())
-        S.line(n, h.outline(h.hem, .010), .020, .45, soft=.0008); S.stitches(n, h.outline(h.hem, .021), thread); S.shade(n, h.outline(h.hem, .023), .004, .86, .0015); S.shade(n, h.hem, .003, 1.12, .001)
+        S.line(n, h.outline(h.hem, .010), .020, .5, soft=.0008); S.stitches(n, h.outline(h.hem, .021), thread); S.shade(n, h.outline(h.hem, .024), .005, .74, .0015); S.shade(n, h.hem, .003, 1.12, .001); hang.leg(S, h, .95)
         if h.front:
             a, b = h.at(h.w - .045, 0), h.along(.17); l = np.array([a, b]); S.line(n, l, .0022, -1.3, soft=.0006); S.shade(n, l, .005, .68, .0012); [S.stitches(n, l - h.u * o, thread) for o in (.0025, .0085)]
             if n[1] == 'L': fly = bend([h.at(.038, 0), h.at(.038, .09), h.at(.033, .125), h.at(.004, .152)]); S.stitches(n, fly, thread); S.stitches(n, fly - h.u * .006, thread); S.line(n, fly - h.u * .02, .03, .25, soft=.002)
@@ -129,7 +131,7 @@ def track(q, base, colour=(.62, .61, .60), pixels=2048, side=None, cord=(.75, .7
     """Jogger pants in sweatshirt cloth: elastic waist with a cord, ribbed ankles, pockets in the side seam."""
     S = Sheet(q, colour, pixels); S.noise(.02, .02); S.noise(.0018, .035); th = np.array(colour) * .8
     for h in halves(S):
-        n = h.n; [seam(S, n, *e, th, (.0022,), .86, -.7, .3, .007) for e in (('fork', 'floorIn'), ('styleWaistOut', 'floorOut'), ('fork', 'styleWaistIn'))]; gather(S, n, 'styleWaistIn', 'styleWaistOut'); gather(S, n, 'floorOut', 'floorIn', (.02, .07))
+        n = h.n; [seam(S, n, *e, th, (.0022,), .86, -.7, .3, .007) for e in (('fork', 'floorIn'), ('styleWaistOut', 'floorOut'), ('fork', 'styleWaistIn'))]; gather(S, n, 'styleWaistIn', 'styleWaistOut'); gather(S, n, 'floorOut', 'floorIn', (.02, .07)); hang.leg(S, h, .8)
         if h.front: l = bend([h.at(h.w - .035, 0), h.at(h.w - .026, .07), h.along(.17)]); S.line(n, l, .0022, -1.2, soft=.0006); S.shade(n, l, .006, .66, .0014); S.stitches(n, l - h.u * .006, th)
         elif n[1] == 'R': h.pocket(h.at(h.w * .5, .09), .125, .135, .6, th, (.002,))
         if side is not None: S.line(n, h.outline(h.side, .010), .020, .4, side, soft=.0004)
@@ -143,7 +145,7 @@ def track(q, base, colour=(.62, .61, .60), pixels=2048, side=None, cord=(.75, .7
     for n, h, s in (('FL', f['FL'], 1), ('FR', f['FR'], -1)):                      # the two ends of the cord
         e = bend([h.at(.010, .002), h.at(.014, .05), h.at(.020, .10), h.at(.017, .145)]); S.shade(n, e + h.u * .003, .008, .7, .002); S.line(n, e, .0055, 2.2, cord, soft=.0006); S.line(n, e[-3:], .0065, .6, np.array(cord) * .6)
         for i in range(0, 39): S.line(n, np.array([e[i] - h.u * .002, e[i + 1] + h.u * .002]), .0008, -.5, soft=.0002)
-    return finish(S, q, base, 22, .76, 1.12, weave='knit', amt=.35, fuzz=.35, rough=.95)
+    return finish(S, q, base, 9, .88, 1.08, weave='knit', amt=.35, fuzz=.35, rough=.95)
 
 
 def knife_pleats(S, q, n, count):
@@ -163,11 +165,12 @@ def skirt(q, base, colour=(.60, .59, .57), pixels=2048, weave='wool', pleats=0, 
         P = q['panels'][n]
         for k in P.edge:
             x, y = k.split('>')
-            if 'hem' in k.lower() and ('waist' not in k.lower()): e = S.edge(n, x, y); S.line(n, S.inside(n, e, .016), .032, .22, soft=.002); S.stitches(n, S.inside(n, e, .032), th); S.shade(n, e, .003, .82, .001)
+            if 'hem' in k.lower() and ('waist' not in k.lower()): e = S.edge(n, x, y); S.line(n, S.inside(n, e, .016), .032, .22, soft=.002); S.stitches(n, S.inside(n, e, .032), th); S.shade(n, S.inside(n, e, .034), .005, .78, .0015); S.shade(n, e, .005, .68, .0014)
             elif 'dart' in k and 'Middle' in k: S.line(n, S.edge(n, x, y), .0014, -.8, soft=.0006); S.shade(n, S.edge(n, x, y), .004, .84)
             elif 'hem' in k.lower(): seam(S, n, x, y, gain=.86, dip=-.8, ridge=.25, wide=.010)
             else: S.shade(n, S.edge(n, x, y), .006, .78)
         if pleats and flared: knife_pleats(S, q, n, pleats // 2)
+        elif not pleats: hang.skirt(S, n, count=7 if flared else 4, drag=not flared)
     for n in [k for k in q['panels'] if k[:4] == 'band']: p = q['panels'][n].p; a, b = p.min(0), p.max(0); S.line(n, np.array([[a[0], 0], [b[0], 0]]), .0016, -.9, soft=.0006); S.shade(n, np.array([[a[0], 0], [b[0], 0]]), .006, .76)
     if not flared: e = S.edge('back', 'lWaist', 'lHem') if 'lWaist>lHem' in q['panels']['back'].edge else np.array([[0, 0], [0, q['panels']['back'].p[:, 1].min()]]); S.line('back', e, .0016, -.9, soft=.0006); S.shade('back', e, .005, .82); S.stitches('back', e[:1] + [[.007, 0], [.007, -.19]], th)          # centre seam with a hidden zip
-    return finish(S, q, base, 28, .70, 1.2, weave=weave, amt=.35, fuzz=.25, rough=.9)
+    return finish(S, q, base, 16, .82, 1.12, weave=weave, amt=.35, fuzz=.25, rough=.9)

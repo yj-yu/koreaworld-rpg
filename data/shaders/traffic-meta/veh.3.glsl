@@ -75,7 +75,16 @@ if(route){
 }
 #endif
 if(w&&mod(vB.a,32.)<15.5)totalEmissiveRadiance+=a*max(n-.15,0.)*(s?.8:p.z>4.5?.14:.42)*(route?mix(.25,1.,smoothstep(.7,2.4,p.y)):1.);}
-else totalEmissiveRadiance+=k>4.5?float(vB.a<31.5)*mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(length(fract(g)-.5)<.4&&(abs(p.x)<.84||abs(p.x)>1.2)&&abs(p.y-2.66)<.105&&mod(c.x,4.)<3.&&fract(sin(q.x*12.+q.y*78.+vP.w)*4e4)>.3)*(.85+1.55*n):(abs(p.x)>.14?(mod(vP.w,2.)<.5?r:r.grb)*(.2+l*.8):a*l*(.35+.65*step(.018,abs(p.y-1.51))));\
+else totalEmissiveRadiance+=k>4.5?float(vB.a<31.5)*mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(length(fract(g)-.5)<.4&&(abs(p.x)<.84||abs(p.x)>1.2)&&abs(p.y-2.66)<.105&&mod(c.x,4.)<3.&&fract(sin(q.x*12.+q.y*78.+vP.w)*4e4)>.3)*(.85+1.55*n):(abs(p.x)>.14?(mod(vP.w,2.)<.5?r:r.grb)*(.2+l*.8):a*l);
+#ifndef TGLB
+if(k>3.5&&k<4.5&&abs(p.x)<.13){
+  // roof lamp of a taxi: dark letters, and the lamp is lit while the ends show green (free)
+  float ink=taxiInk(vec2(8.5+(vNose>0.?1.:-1.)*p.x/.0095,(1.568-p.y)/.0095));
+  diffuseColor.rgb*=1.-.93*ink;
+  totalEmissiveRadiance*=(1.-.95*ink)*(mod(vP.w,2.)<.5?.12:1.);
+}
+#endif
+\
 }
 #ifndef TGLB
 float px=min(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));

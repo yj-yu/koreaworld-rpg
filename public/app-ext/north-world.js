@@ -46,6 +46,42 @@ export const kioskSites=[
   {x:-110956.43,z:-160503.62,y:12.36,angle:4.11,dry:true},
   {x:-108183.57,z:-165474.21,y:17.63,angle:341.70},
 ];
+// Pyongyang post boxes. Keep the first stand off the roadway and the
+// second outside the apartment fence. The Sinwon box fits between
+// windows. The museum box is based on the 2013 close-up.
+export const postBoxes=[
+  {x:-106685.318,z:-160218.888,y:13.278,angle:192.771,stand:true},
+  {x:-107214.342,z:-160203.392,y:12.965,angle:67.0323,stand:true},
+  {x:-109325.923,z:-162508.29,y:8.5,angle:226.7358},
+  {x:-109513.78,z:-159882.536,y:11.928,angle:-83.4,museum:true},
+];
+// The entrance map faces the path to the first gate at the Koryo Museum.
+export const museumPlan=[
+  {x:-35886.584,z:-47055.482,y:52.336,angle:108.9784},
+];
+// OSM advertising=poster_box, facing the adjacent walk. One Hwasong
+// location (11128504099) is inside the generated carriageway, so omit it.
+// The first four illustrations are for Pyongyang, the other four for Rajin.
+export const posterSites=[
+  {x:-105597.31,z:-168922.72,y:15.081,angle:166.62,art:0},
+  {x:-106613.32,z:-170387.26,y:20.800,angle:227.00,art:1},
+  {x:-106137.29,z:-169891.71,y:18.223,angle:226.09,art:2},
+  {x:-105585.29,z:-169308.67,y:16.413,angle:257.74,art:3},
+  {x:-105482.52,z:-168857.75,y:15.303,angle:77.66,art:1},
+  {x:-106414.40,z:-170187.17,y:19.800,angle:227.07,art:0},
+  {x:-105359.26,z:-168722.73,y:15.507,angle:165.89,art:2},
+  {x:293457.37,z:-519600.70,y:4.593,angle:354.71,art:5},
+  {x:293445.21,z:-519600.17,y:4.898,angle:354.71,art:7},
+  {x:293521.99,z:-519606.48,y:3.804,angle:354.81,art:4},
+  {x:293526.05,z:-519606.75,y:3.777,angle:354.81,art:6},
+  {x:293529.89,z:-519606.92,y:3.807,angle:354.81,art:5},
+];
+// Rajin bicycle parking. Slopes follow the packed ground along the
+// local X and Z axes. Keep the terrain and adjacent road unmodified.
+export const cycleLots=[
+  {x:294468.36,z:-519771.56,y:20.531,angle:204.766,dx:-.01196,dz:.03337,covered:true,clear:[[0,0,42.3,9.16]]},
+  {x:292117.22,z:-521687.22,y:17.486,angle:139.277,dx:-.00887,dz:-.0078,covered:false,clear:[[0,0,6,4.36]]},
+];
 // Generated from the final packed seats by scripts/north/park-seats.mjs.
 export const seatCells=new Set([
   -15532357,-14549304,-14483786,-14352704,-14352703,-14287168,-14221644,
@@ -742,7 +778,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,...kiosks]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1035,26 +1071,41 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
 
   // No work in the frame loop. Reuse the normal 90 m scenery refresh,
   // including after a teleport that overtakes the first module request.
-  let booths,kioskJob,kioskArt,displayed=[];
-  function shopLane(x,z,collider) {
-    if(!loadHeritage || signal.aborted)return;
-    const next=kiosks.filter(p=>(p.x-x)**2+(p.z-z)**2<(displayed.includes(p)?348:270)**2);
-    if(next.length===displayed.length && next.every((p,i)=>p===displayed[i]))return;
-    booths?.dispose();
-    booths=null;
-    displayed=[];
-    if(!next.length)return;
-    if(!kioskArt){
-      return kioskJob ||= loadHeritage('north-kiosks.js').then(m=>{
-        kioskArt=m;
-        shopLane(lastX,lastZ,collider);
-      }).catch(error=>{
-        if(!signal.aborted)console.warn('KP kiosks',error);
-      }).finally(()=>{kioskJob=null;});
+  function streetDisplays(points,name,range=270) {
+    let view,job,art,displayed=[];
+    function release(){
+      view?.dispose();
+      view=null;
+      displayed=[];
     }
-    booths=kioskArt.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next});
-    displayed=next;
+    function refresh(x,z,collider){
+      if(!loadHeritage || signal.aborted)return;
+      const next=points.filter(p=>(p.x-x)**2+(p.z-z)**2<(displayed.includes(p)?range+78:range)**2);
+      if(next.length===displayed.length && next.every((p,i)=>p===displayed[i]))return;
+      release();
+      if(!next.length)return;
+      if(!art){
+        return job ||= loadHeritage(name).then(m=>{
+          art=m;
+          return refresh(lastX,lastZ,collider);
+        }).catch(error=>{
+          if(!signal.aborted)console.warn(name,error);
+        }).finally(()=>{job=null;});
+      }
+      view=art.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next});
+      displayed=next;
+      if(view.ready)return view.ready.catch(error=>{
+        if(displayed===next)release();
+        if(!signal.aborted)console.warn(name,error);
+      });
+    }
+    return {refresh,release};
   }
+  const guide=streetDisplays(museumPlan,'north-koryo-map.js',194);
+  const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
+  const stalls=streetDisplays(kiosks,'north-kiosks.js');
+  const posters=streetDisplays(posterSites,'north-posters.js');
+  const parking=streetDisplays(cycleLots,'north-cycle-parking.js');
 
   let seating,seatJob;
   function releaseSeats(){
@@ -1273,8 +1324,16 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const work=[],details=landing?[]:null;
     const gardens=stationGardens(x,z,collider);
     if(gardens)work.push(gardens);
-    const lane=shopLane(x,z,collider);
+    const plan=guide.refresh(x,z,collider);
+    if(plan)work.push(plan);
+    const letters=mail.refresh(x,z,collider);
+    if(letters)work.push(letters);
+    const lane=stalls.refresh(x,z,collider);
     if(lane)work.push(lane);
+    const prints=posters.refresh(x,z,collider);
+    if(prints)work.push(prints);
+    const racks=parking.refresh(x,z,collider);
+    if(racks)work.push(racks);
     const rest=parkSeats(x,z,collider);
     if(rest)work.push(rest);
     const waiting=roadside(x,z,collider);
@@ -1397,7 +1456,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       stopJob?.controller.abort();
       releaseSquare();
       shelters?.dispose();
-      booths?.dispose();booths=null;displayed=[];
+      guide.release();
+      mail.release();
+      stalls.release();posters.release();parking.release();
       releaseSeats();
       for (const d of districts.values()) {
         d.city?.dispose();

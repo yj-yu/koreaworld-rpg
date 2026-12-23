@@ -20,26 +20,36 @@
     } catch {} })();
   </script>
   <script>
-    // 지난 페이지가 어떻게 끝났는지 기기에만 남긴다(koop.ends, 최근 20건, 좌표 없음). 휴대폰 브라우저는 메모리가 모자라면
+    // 지난 페이지가 어떻게 끝났는지 기기에만 남긴다(koop.ends, 최근 20건, 좌표 없이 동네 이름만). 휴대폰 브라우저는 메모리가 모자라면
     // 아무 신호 없이 페이지를 닫고 다시 불러온다. pagehide 없이 끝난 페이지가 그 경우라, 놀던 중이었다면 같은 자리에서 저절로 잇는다.
     (() => { try {
       const S = sessionStorage, W = window, D = document, K = 'koop.run', t0 = Date.now();
       const read = (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } };
       const note = (why, r) => { try {
         const a = read(localStorage, 'koop.ends') || [];
-        a.push({ at: new Date().toISOString().slice(0, 19), why, sec: Math.round((r.t - r.t0) / 1e3), play: !!r.play, tex: r.tex, geo: r.geo, heap: r.heap, build: r.build });
+        a.push({ at: new Date().toISOString().slice(0, 19), why, sec: Math.round((r.t - r.t0) / 1e3), play: !!r.play, tex: r.tex, geo: r.geo, heap: r.heap, build: r.build,
+          ch: r.ch, scr: r.scr, lean: r.lean, n: r.n });
         localStorage.setItem('koop.ends', JSON.stringify(a.slice(-20)));
       } catch {} };
+      // 휴대폰 브라우저가 노는 중에 페이지를 닫았으면 메모리가 모자랐다고 보고, 다음 판은 한 단계 가볍게 연다: 도시를 올려 두는
+      // 범위와 청크 워커를 줄인다(src/streamer.js). 두 단계까지이고, 사흘 동안 다시 닫히지 않으면 한 단계씩 되돌린다. ?lean=0..2로 시험.
+      const phone = matchMedia('(pointer: coarse)').matches, L = 'koop.lean', DAYS = 3 * 864e5, was = read(localStorage, L);
+      let lean = phone ? was?.n | 0 : 0;
+      const keep = n => { lean = W.__koopLean = n; try { n ? localStorage.setItem(L, JSON.stringify({ n, until: Date.now() + DAYS })) : localStorage.removeItem(L); } catch {} };
+      const lighter = from => { if (phone) { keep(Math.min(2, from + 1)); W.__koopLeaner = 1; } };
+      W.__koopLean = lean; W.__koopFull = () => keep(0); // 화질을 직접 고르면 원래 범위로
+      if (lean && !(t0 < was.until)) keep(lean - 1);
       const old = read(S, K), run = { t0, t: t0, build: '', crashes: [] };
       if (old && !old.end) {
         const why = old.hid ? 'background' : 'closed-by-browser';
         note(why, old);
         run.crashes = (old.crashes || []).filter(t => t0 - t < 6e5);
-        if (!old.hid) run.crashes.push(t0);
+        if (!old.hid) { run.crashes.push(t0); if (old.t - old.t0 > 5e3) lighter(old.lean | 0); }
         // 10분 안에 세 번째면 저절로 시작하지 않고 그 자리만 골라 둔다. 켜자마자 다시 닫히는 고리를 끊는다.
         if (old.play && old.lat && t0 - old.t < (old.hid ? 36e5 : 3e5) && !S.getItem('koop.resume'))
           S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3 }));
       }
+      const ask = new URLSearchParams(location.search).get('lean'); if (ask) W.__koopLean = lean = Math.min(2, ask | 0);
       const save = () => { try { S.setItem(K, JSON.stringify(run)); } catch {} };
       const at = W.__koopRun = () => {
         const g = W.__game, P = g?.st?.pos, O = g?.manifest?.origin, I = g?.renderer?.info;
@@ -48,6 +58,8 @@
         run.play = !!P && D.getElementById('loading')?.style.display === 'none';
         if (run.play && O && isFinite(P.x) && isFinite(P.z)) { run.lat = +(O.lat - P.z / O.kz).toFixed(5); run.lon = +(O.lon + P.x / O.kx).toFixed(5); }
         if (I) { run.tex = I.memory.textures; run.geo = I.memory.geometries; }
+        run.lean = W.__koopLean; run.ch = g?.streamer?.committedCount; run.scr = innerWidth + 'x' + innerHeight + '@' + (g?.renderer?.getPixelRatio?.() || devicePixelRatio);
+        if (run.play) run.n = read(localStorage, 'seoulworld.lastpos.v1')?.n;
         run.heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined;
         save(); return run;
       };
@@ -55,7 +67,10 @@
       D.addEventListener('visibilitychange', at);
       addEventListener('pagehide', () => { run.end = 1; save(); });
       addEventListener('pageshow', e => { if (e.persisted) { delete run.end; at(); } });
-      addEventListener('webglcontextlost', () => note('graphics-lost', at()), true);
+      addEventListener('webglcontextlost', () => {
+        const r = at(); note('graphics-lost', r);
+        if (r.play && !r.hid) lighter(lean); // 보고 있는데 그래픽을 빼앗겼다면 이것도 메모리가 모자란 것이다
+      }, true);
       W.__koopEnd = why => note(why, at());
     } catch {} })();
   </script>
@@ -681,6 +696,7 @@
       </section>
       <section><h3>그래픽과 소리</h3>
         <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
+        <div class="ui-row" id="ui-next" hidden><div><b id="pref-next">새 그래픽 (시험)</b><small>WebGPU로 그립니다. 바꾸면 있던 자리에서 다시 열리고, 이 기기에서 더 느리면 다음부터 지금 그래픽으로 엽니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-next" data-a="next"><i></i></button></div>
         <div class="ui-row" id="ui-sky" hidden>
           <div><b id="pref-2">시간대 고정</b><small>혼자 할 때 하늘과 조명을 고정합니다. 시민의 일과는 계속됩니다.</small></div>
           <div class="ui-seg" role="group" aria-label="시간대 고정">
@@ -974,6 +990,7 @@
       // 새 버전으로 '이 자리에서 다시 불러오기'를 한 직후(5분 안, 한 번만): 아까 있던 곳에서, 게임 중이었다면 로딩이 끝나자마자 저절로 시작
       let rs = null; try { rs = JSON.parse(sessionStorage.getItem('koop.resume')); sessionStorage.removeItem('koop.resume'); } catch {}
       if (rs && !(Date.now() - rs.t < 3e5)) rs = null;
+      window.__koopResume = rs; // 시작 전에 다른 렌더러로 넘어가면 다시 남긴다 (src/webgpu/guard.js)
       if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
       else if (rs && inKR(rs.lat, rs.lon)) { manual = true; setPick(rs.lat, rs.lon, '아까 있던 곳', false); }
       if (rs && rs.go) new MutationObserver((_, o) => { if (stBtn.style.display === 'block') { o.disconnect(); setTimeout(() => stBtn.click(), 50); } }).observe(stBtn, { attributes: true, attributeFilter: ['style'] });

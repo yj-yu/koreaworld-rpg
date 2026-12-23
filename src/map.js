@@ -181,27 +181,85 @@ export function makeMap(manifest, streamer = null, cfg) {
   // invalidate the cached base for the next draw.
   let displayed;
   const markers = [];
+  // The large Seoul map is painted once, straight onto the visible canvas. Everything that moves goes on
+  // a second canvas that covers only the part on screen, so no copy of the whole map is kept (54 MB on a phone).
+  let pen = bg, top, seen;
+  function cover(base) {
+    const view = big.parentElement, k = base.w / (big.clientWidth || base.w);
+    if (!top) {
+      top = mkEl('canvas', {});
+      top.style.cssText = 'position:absolute;pointer-events:none;margin:0;max-width:none;max-height:none';
+      big.after(top);
+      view.addEventListener('scroll', () => {
+        if (!seen || !curSt?.pos) return;
+        const [l,t,r,b] = part(displayed,0);
+        if (l < seen[0] || t < seen[1] || r > seen[2] || b > seen[3]) drawMarks(displayed,curSt);
+      }, { passive: true });
+    }
+    seen = part(base,.25);
+    const [l,t,r,b] = seen, w = Mx(1,r-l), h = Mx(1,b-t);
+    top.width = w; top.height = h;
+    top.style.display = 'block';
+    top.style.left = big.offsetLeft + l/k + 'px'; top.style.top = big.offsetTop + t/k + 'px';
+    top.style.width = w/k + 'px'; top.style.height = h/k + 'px';
+    pen = top.getContext('2d');
+    pen.translate(-l,-t);
+  }
+  // The visible part of the map in its own pixels, with a margin in screens.
+  function part({w,h}, margin) {
+    const view = big.parentElement, k = w / (big.clientWidth || w);
+    const cut = (from,size,all) => [Mx(0,Math.floor((from-size*margin)*k)),Mn(all,Math.ceil((from+size*(1+margin))*k))];
+    const [l,r] = cut(view.scrollLeft-big.offsetLeft,view.clientWidth,w), [t,b] = cut(view.scrollTop-big.offsetTop,view.clientHeight,h);
+    return [l,t,r,b];
+  }
+  function uncover() {
+    seen = null; pen = bg;
+    if (top) { top.width = top.height = 1; top.style.display = 'none'; }
+  }
   function marker(x, y, r, color, here) {
     markers.push({ x, y, r, here });
-    if (!here) return dot(bg,x,y,r,color);
-    bg.save();
-    bg.translate(x,y);
-    bg.rotate(PI - (curSt.yaw || 0));
-    bg.lineJoin = 'round';
-    bg.beginPath();
-    bg.moveTo(0,-1.8*r);
-    bg.lineTo(1.32*r,1.4*r);
-    bg.lineTo(0,.73*r);
-    bg.lineTo(-1.32*r,1.4*r);
-    bg.closePath();
-    bg.fillStyle = '#fff';
-    bg.strokeStyle = '#172840';
-    bg.lineWidth = .42*r;
-    bg.shadowColor = '#17284070';
-    bg.shadowBlur = r*.75;
-    bg.stroke();
-    bg.fill();
-    bg.restore();
+    if (!here) return dot(pen,x,y,r,color);
+    pen.save();
+    pen.translate(x,y);
+    pen.rotate(PI - (curSt.yaw || 0));
+    pen.lineJoin = 'round';
+    pen.beginPath();
+    pen.moveTo(0,-1.8*r);
+    pen.lineTo(1.32*r,1.4*r);
+    pen.lineTo(0,.73*r);
+    pen.lineTo(-1.32*r,1.4*r);
+    pen.closePath();
+    pen.fillStyle = '#fff';
+    pen.strokeStyle = '#172840';
+    pen.lineWidth = .42*r;
+    pen.shadowColor = '#17284070';
+    pen.shadowBlur = r*.75;
+    pen.stroke();
+    pen.fill();
+    pen.restore();
+  }
+  function drawMarks(base, st, list = goals()) {
+    markers.length = 0;
+    if (base.cv !== big) uncover();
+    if (!st) return base.cv === big && uncover();
+    if (base.cv === big) cover(base);
+    const X = x => (x - base.b.x0) * base.s, Z = z => (z - base.b.z0) * base.s;
+    for (const f of window.__mapLayers || []) try { f(pen, X, Z, scope); } catch {} // 번들 밖 층 (public/god/ripple.js 마음의 빛)
+    for (const [col, r, p] of [[C[21], 6, st.car?.pos], ['#519dff', 8, st.pos]]) {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+      marker(X(p.x), Z(p.z), r * base.scale, col, p === st.pos);
+    }
+    // Concentric markers keep both colours when two goals share a street.
+    const dots = [], size = scope === S[23] ? 8 : 13;
+    for (const [g,color] of list) {
+      const x = X(g.x), y = Z(g.z);
+      const close = dots.find(p=>Mh(x-p.x,y-p.y)<size*1.65);
+      if (close) close.colors.push(color);
+      else dots.push({ x,y,colors:[color] });
+    }
+    for (const {x,y,colors} of dots) {
+      for (let i=colors.length-1;i>=0;i--) marker(x,y,size*(1+i*.72),colors[i]);
+    }
   }
   let terrain, transit, seoulStops, annotations, loading, disposed, atlasRoads;
   function loadAtlas() {
@@ -235,7 +293,9 @@ export function makeMap(manifest, streamer = null, cfg) {
     if (hit?.en === en) return hit;
     if (hit) hit.cv.width = 0;
     const X = x => (x - MB.x0) * scS, Z = z => (z - MB.z0) * scS, isKr = sc === S[23], isSe = sc === S[21];
-    const [cv, g] = mkCv(W, H, { alpha: false });
+    const own = isSe && W > 1520 && api.bigOpen && scope === sc;
+    const [cv, g] = own ? [big, bg] : mkCv(W, H, { alpha: false });
+    if (own) { big.width = W; big.height = H; }
     g.fillStyle = C[isSe ? 0 : 1]; g.fillRect(0, 0, W, H);
     const drawLc = lc => g.drawImage(lc.night, 0, 0, lc.cw, lc.ch, X(lc.x0), Z(lc.z0), lc.cw * lc.step * scS, lc.ch * lc.step * scS);
     if (isSe) {
@@ -378,7 +438,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       big.style.height='';
       big.style.touchAction='';
       const dm = dimsOf(SCOPES[scope]);
-      if (big.width !== dm.w || big.height !== dm.h) { big.width = dm.w; big.height = dm.h; }
+      if (bigBases.get(scope)?.cv !== big && (big.width !== dm.w || big.height !== dm.h)) { big.width = dm.w; big.height = dm.h; }
       window.__game?.screens?.centerMap();
       api.drawBig(st, true);
     }
@@ -614,7 +674,8 @@ export function makeMap(manifest, streamer = null, cfg) {
         regional?.stop(); regionalBase=null;
         displayed = null;
         // Discard the two large zoom buffers while playing in 3D.
-        if (big.width > 1520) big.width = 1;
+        big.width = 1;
+        uncover();
         if (bigBases.get(S[21])?.w > 1520) {
           bigBases.get(S[21]).cv.width = 1;
           bigBases.delete(S[21]);
@@ -648,30 +709,15 @@ export function makeMap(manifest, streamer = null, cfg) {
         if (nv) [nv.href, kk.href] = ext(O.lat - z / O.kz, O.lon + x / O.kx);
       } else bigX = undefined;
       const base = displayed = regional?.active ? regionalMap() : ensureBigBase(scope);
-      if (big.width !== base.w || big.height !== base.h) {
-        big.width = base.w;
-        big.height = base.h;
+      if (base.cv !== big) {
+        if (bigBases.get(S[21])?.cv === big) bigBases.delete(S[21]);
+        if (big.width !== base.w || big.height !== base.h) {
+          big.width = base.w;
+          big.height = base.h;
+        }
+        bg.drawImage(base.cv, 0, 0);
       }
-      bg.drawImage(base.cv, 0, 0);
-      markers.length = 0;
-      if (!st) return;
-      const X = x => (x - base.b.x0) * base.s, Z = z => (z - base.b.z0) * base.s;
-      for (const f of window.__mapLayers || []) try { f(bg, X, Z, scope); } catch {} // 번들 밖 층 (public/god/ripple.js 마음의 빛)
-      for (const [col, r, p] of [[C[21], 6, st.car?.pos], ['#519dff', 8, st.pos]]) {
-        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-        marker(X(p.x), Z(p.z), r * base.scale, col, p === st.pos);
-      }
-      // Concentric markers keep both colours when two goals share a street.
-      const dots = [], size = scope === S[23] ? 8 : 13;
-      for (const [g,color] of list) {
-        const x = X(g.x), y = Z(g.z);
-        const close = dots.find(p=>Mh(x-p.x,y-p.y)<size*1.65);
-        if (close) close.colors.push(color);
-        else dots.push({ x,y,colors:[color] });
-      }
-      for (const {x,y,colors} of dots) {
-        for (let i=colors.length-1;i>=0;i--) marker(x,y,size*(1+i*.72),colors[i]);
-      }
+      drawMarks(base, st, list);
     },
     dispose() {
       if (api.bigOpen) api.toggleBig();

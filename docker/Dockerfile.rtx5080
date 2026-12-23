@@ -37,10 +37,13 @@ WORKDIR /app
 # Copy only runtime files required by backbone.py, macro-service.mjs, and mind-service.mjs
 COPY research/nationsim/ research/nationsim/
 COPY research/seoulsim/macro-service.mjs research/seoulsim/macro-service.mjs
+COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
+COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
 COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
+COPY research/seoulsim/data/demography-targets.json research/seoulsim/data/demography-targets.json
 COPY research/seoulsim/data/korea-targets.json research/seoulsim/data/korea-targets.json
 COPY research/seoulsim/data/kr-calibration-anchors.json research/seoulsim/data/kr-calibration-anchors.json
 COPY public/data/world-static.json public/data/world-static.json
@@ -58,6 +61,9 @@ COPY public/gov/gov-model.js public/gov/gov-model.js
 COPY public/gov/gov-nation.js public/gov/gov-nation.js
 COPY public/npc/npc-sim.js public/npc/npc-sim.js
 COPY public/npc/psyche.js public/npc/psyche.js
+COPY public/lib/kr-occupation.js public/lib/kr-occupation.js
+COPY public/lib/kr-holidays.js public/lib/kr-holidays.js
+COPY public/lib/sun-times.js public/lib/sun-times.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
 COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs
 

@@ -49,7 +49,7 @@ assert.ok(byStation.size >= 20, `${byStation.size} stations`);
 console.log(`[info] ${cars.length} share cars at ${byStation.size} of ${SL.stations.length} stations`);
 // 2. livery
 const TM = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'));
-assert.ok(TM.veh[3].includes('P<5.5?y<1.1:abs(y-.78)<.06') && TM.veh[3].includes('P>4.5&&P<5.5&&abs(y-1.15)'), 'pattern 6 stripe in veh[3]');
+assert.ok(TM.veh[3].includes('P<5.5?y<cb||y>cb+.07&&y<cb+.11:abs(y-.78)<.06'), 'pattern 6 stripe in veh[3]');
 assert.ok(TM.shareLivery.length >= 1 && TM.shareLivery.every(([b]) => b === 0xf4f4f2), 'white bodies');
 // 3. runtime
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);

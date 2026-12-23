@@ -167,6 +167,8 @@ export function createPoser(bank, person) {
     },
     fingers(s, hand, k = 1) { const h = handOf(hand, s); for (const n in h) if (at[n] != null) lq[at[n]] = slerp(lq[at[n]], h[n], clamp(o.w * k, 0, 1)); },
     mood(m) { for (const k in m) mood[k] = (mood[k] || 0) + m[k] * o.w; },
+    // a direction of the modelled pose, gone along with a bone by the part k
+    along: (n, v, k = 1) => turn(slerp([0, 0, 0, 1], since(at[n]), k), v),
     spot: n => spot(n).p, joint: n => wp[at[n]], floor: 0,
   };
 

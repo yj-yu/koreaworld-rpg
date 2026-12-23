@@ -78,19 +78,25 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/skyline-light.js')).createCityLight, 'function');
   } else if (f === 'public/app-ext/far-shadow.js') {
     // City-wide shade and lamp light patch the same shader text.
-    assert.deepEqual(imps, ['./street-glow.js', './lm-shadow.js']);
+    assert.deepEqual(imps, ['./street-glow.js', './lm-shadow.js', './still-shadow.js']);
     assert.equal(typeof (await import('../public/app-ext/street-glow.js')).createStreetGlow, 'function');
   } else if (f === 'public/app-ext/fleet-aircraft.js') {
     // The baked aircraft shapes, the cockpit instruments and the hull contact points are public siblings.
-    assert.deepEqual(imps, ['./craft-pack.js', './fleet-contacts.js', './flight-panel.js']);
+    assert.deepEqual(imps, ['./craft-pack.js', './fleet-contacts.js', './flight-panel.js', './small-cockpit.js']);
     assert.equal(typeof (await import('../public/app-ext/fleet-contacts.js')).createContacts, 'function');
     assert.equal(typeof (await import('../public/app-ext/craft-pack.js')).loadCraft, 'function');
   } else if (f === 'public/app-ext/fleet-boat.js') {
     // The drivable fishing boat uses the moored boats' models and outlines.
-    assert.deepEqual(imps, ['../traffic-ext/boat-models.js', '../traffic-ext/boat-geometry.js', '../traffic-ext/moving-solids.js', '../traffic-ext/boat-details.js']);
+    assert.deepEqual(imps, ['../traffic-ext/boat-cabins.js', '../traffic-ext/boat-geometry.js', '../traffic-ext/moving-solids.js', '../traffic-ext/boat-details.js', '../npc/role-people.js', '../npc/citizen-double.js', '../traffic-ext/cycle-rider.js']);
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);
+  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map)\.js$/.test(f)) {
+    // Share the compact geometry and rotated footprint builders.
+    assert.deepEqual(imps, ['./north-display-kit.js']);
+    const kit = await import('../public/app-ext/north-display-kit.js');
+    assert.equal(typeof kit.workshop, 'function');
+    assert.equal(typeof kit.footprint, 'function');
   } else if (f === 'public/app-ext/north-fronts.js') {
     // The worker can decorate a mapped northern shop with the regional
     // building renderer and its lookup table. Both are public siblings.
@@ -203,12 +209,18 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/road-models.js') {
     // Road and pavement props: the modelling kit, the switch between their three versions and their weathering.
     assert.deepEqual(imps, ['./prop-shape.js', './prop-levels.js', './prop-wear.js']);
+  } else if (f === 'public/app-ext/small-cockpit.js') {
+    // Cockpit fittings of the light plane and the helicopter: the interior modelling kit and the switch panels.
+    assert.deepEqual(imps, ['./interior-kit.js', './cockpit-panels.js']);
   } else if (f === 'public/app-ext/car-draw.js') {
     // Reads a material's numbers the way the joined blocks do.
     assert.deepEqual(imps, ['./block-draw.js']);
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Sounds and effects read the places and speeds of moving things from one module.
     assert.deepEqual(imps, ['./scene-movers.js']);
+  } else if (f === 'public/app-ext/lm-shadow.js') {
+    // Its merged shapes leave memory after the upload and return after a lost graphics context.
+    assert.deepEqual(imps, ['../lib/geometry-rest.js']);
   } else if (f === 'public/app-ext/prop-wear.js') {
     // Only the promise of the page's THREE.
     assert.deepEqual(imps, ['./prop-levels.js']);

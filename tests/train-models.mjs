@@ -6,6 +6,7 @@ import { MODELS, carData } from '../public/props-ext/train-models.js';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { exterior } from '../public/metro/metro-shell.js';
+import { cabEye, drivingCab, expressSeat, saloon } from '../public/metro/metro-coach.js';
 import { unpackCars, withDetail } from '../public/app-ext/north-world.js';
 import { decoder } from '../public/app-ext/pyongyang.js';
 
@@ -41,12 +42,34 @@ for (const express of [false, true]) { const count = {}; for (const level of ['f
     const a = m.geometry.attributes; sound(m.name, { position: a.position.array, normal: a.normal.array, color: a.color.array, index: m.geometry.index.array });
     assert.equal(a.uv.count, a.position.count); m.geometry.computeBoundingBox();
   }
+  // 운전석에서 볼 때는 고속열차 코를 그리지 않는다: 앞 유리 아래 코와 가운데 기둥은 목록 끝에 모아 둔다
+  assert.equal(g.children[0].userData.bonnet > 0, express);
+  if (express) { const s = g.children[0], a = s.geometry.attributes.position.array, i = s.geometry.index.array; let ahead = -9; for (let j = 0; j < s.userData.bonnet; j++) ahead = Math.max(ahead, a[i[j] * 3]); assert.ok(ahead < 19.1, `nose left in the driver's view to ${ahead}`); }
   const b = new THREE.Box3(); for (const m of g.children) b.union(m.geometry.boundingBox);
   assert.ok(b.min.y > -1.02 && b.max.y < 3.05, `express ${express} y ${b.min.y.toFixed(2)}~${b.max.y.toFixed(2)}`);
   assert.ok(Math.max(b.max.z - 1.7, 1.7 - b.min.z) < 1.75, 'clear of the platform');
   assert.ok(Math.max(b.max.x, -b.min.x) < 20.5, 'length');
   count[level] = g.children[0].geometry.index.count / 3;
 } assert.ok(count.fine > count.normal * 1.2 && count.lite < count.normal * .4, `express ${express} levels ${JSON.stringify(count)}`); }
+// 객실 안과 운전실: 값이 유한하고, 통로가 비어 있고, 운전대가 기관사 눈보다 낮다
+{
+  const parts = m => { const a = m.geometry.attributes; sound(m.name, { position: a.position.array, normal: a.normal.array, color: a.color.array, index: m.geometry.index.array }); m.geometry.computeBoundingBox(); return m.geometry.index.count / 3; };
+  const seats = expressSeat(THREE, metal, 0x35517a), one = parts(seats), box = seats.geometry.boundingBox, at = new THREE.Matrix4(), p = new THREE.Vector3();
+  assert.equal(seats.count, 48); assert.ok(one * seats.count < 17000, `express seats ${one}`);
+  for (let i = 0; i < seats.count; i++) { // 2+2 좌석: 통로 폭 0.8 m 이상, 바깥벽 안쪽
+    seats.getMatrixAt(i, at); p.setFromMatrixPosition(at); const z = Math.abs(p.z - 1.7);
+    assert.ok(z + box.min.z > .4 && z + box.max.z < 1.4, `seat ${i} at ${z}`);
+  }
+  for (const brand of ['ktx', undefined]) { const n = parts(saloon(THREE, metal, { brand, accent: 0x155194 })); assert.ok(n < 9500, `saloon ${brand} ${n}`); }
+  for (const express of [false, true]) {
+    const g = new THREE.Group(), cab = drivingCab(THREE, g, metal, { express }), eye = cabEye(express); g.updateMatrixWorld(true);
+    assert.ok(parts(g.children[0]) < 4000); g.position.z = -1.7; g.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(eye.x, eye.y, eye.z), new THREE.Vector3(1, -.1, 0).normalize());
+    assert.equal(ray.intersectObject(g, true).length, 0, 'the desk stays below the track ahead');
+    for (let i = 0; i < 40; i++) cab.drive(i * .2); const push = cab.drive(8); for (let i = 0; i < 40; i++) cab.drive(8 - i * .2); const pull = cab.drive(0);
+    assert.ok(push > .5 && pull < -.5, 'the handle follows power and brake');
+  }
+}
 // 북한 차량: 디테일, 일반, 멀리 세 버전이 한 목록으로 묶이고 예산 안에 있다. 화차에 싣는 짐처럼 이미 가벼운 부품은 같을 수 있다
 const pack = (name, delta) => { const i = inflateRawSync(readFileSync(new URL(`../public/north/${name}.bin`, import.meta.url))), b = i.buffer.slice(i.byteOffset, i.byteOffset + i.byteLength); return delta ? unpackCars(b) : b; };
 for (const [name, delta] of [['rail-cars', true], ['tram-cars', true], ['trolley-cars', false], ['hamhung-trolley-cars', false]]) {

@@ -1,8 +1,9 @@
 import {batch} from './geometry.js';
 import {cityPoster} from './lounge.js';
 import {gateDisplays} from './displays.js';
-import {boarding,jetX,hallHalf} from './boarding.js';
+import {boarding,jetX,hallHalf,elbow,sill} from './boarding.js';
 import {terminalInterior} from './terminal.js';
+import {cabinMesh} from './cabin.js';
 import { point, distance } from './layout.js';
 
 function aggregate(T) {
@@ -220,12 +221,17 @@ export function buildAirport(T,scene,collider,field,time) {
         [pt(t,d-w,z,y),pt(t,d+w,z,y),pt(t,d+w,z,y+h),pt(t,d-w,z,y+h)],true);
     }
     const stand={t,d:t.door+jetX};
-    const cabin=batch(T,root,mat({})),sleeve=batch(T,root,mat({}));
+    const sleeve=batch(T,root,mat({}));
     const security=batch(T,root,mat({})),barrier=batch(T,root,mat({}));
-    terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,cabin,sleeve,security,barrier});
+    terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,sleeve,security,barrier});
     stand.barrier=barrier.finish();
     gateDisplays(T,root,stand,pt,field);
-    stand.cabin=cabin.finish();
+    // The cabin is built once in its own frame and shared by every gate.
+    stand.cabin=cabinMesh(T);
+    stand.cabin.matrixAutoUpdate=false;
+    const [cx,cy,cz]=pt(t,stand.d,elbow,sill);
+    stand.cabin.matrix.set(t.u,0,t.v,cx, 0,1,0,cy, t.v,0,-t.u,cz, 0,0,0,1);
+    root.add(stand.cabin);
     stand.sleeve=sleeve.finish();
     const [x,,originZ]=pt(t,t.door,0,0);
     stand.extend=f=>{

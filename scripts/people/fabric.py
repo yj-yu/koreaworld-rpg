@@ -148,6 +148,9 @@ def jeans(q, base, wash=(.075, .118, .205), pale=(.27, .36, .49), thread=(.50, .
                     for i in range(1, 5): S.stitches(n, np.array([r[i], r[i + 1]]), thread)
                 top = lambda o: np.array([box[0] + dn * o + tilt * .002, box[1] + dn * o - tilt * .002])
                 S.stitches(n, top(.004), thread); S.stitches(n, top(.014), thread); S.shade(n, top(0), .003, .6, .0015)
+    from bottoms_paint import Half
+    import hang
+    for k in ('FL', 'FR', 'BL', 'BR'): hang.leg(S, Half(S, k), 1.)
     for i in range(4):
         n = f'band{i}'; w = np.ptp(q['panels'][n].p[:, 0]); h = np.ptp(q['panels'][n].p[:, 1])
         for y in (.0025, h - .0025): S.stitches(n, np.array([[-w / 2, y], [w / 2, y]]), thread)

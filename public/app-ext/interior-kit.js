@@ -1,0 +1,141 @@
+// Shapes for cabins and cockpits: one merged, vertex-coloured mesh. Numbers are metres in the caller's own frame.
+// shade(p, n, rgb) bakes light into the colours, for rooms lit by their own lamps. Without it the scene lights the mesh.
+const linear = new Map();
+const rgb = hex => {
+  let c = linear.get(hex);
+  if (!c) linear.set(hex, c = [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map(v => (v /= 255) < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+  return c;
+};
+const { sin, cos, PI, hypot, max, min } = Math;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = v => { const l = hypot(...v) || 1; return v.map(x => x / l); };
+export const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+
+export function kit(shade) {
+  const pos = [], norm = [], col = [], idx = [];
+  function vertex(p, n, c, gain = 1) {
+    let k = rgb(c);
+    if (shade) k = shade(p, n, k);
+    pos.push(...p); norm.push(...n); col.push(k[0] * gain, k[1] * gain, k[2] * gain);
+    return pos.length / 3 - 1;
+  }
+  /** Flat quad. `out` is the side it is seen from (a direction) when the corner order does not say so. */
+  function face(a, b, c, d, hex, out, gain) {
+    let n = unit(cross(sub(b, a), sub(d, a)));
+    if (!hypot(...cross(sub(b, a), sub(d, a)))) n = unit(cross(sub(c, b), sub(d, b)));
+    const flip = out && dot(n, out) < 0;
+    if (flip) n = n.map(v => -v);
+    const i = [a, b, c, d].map(p => vertex(p, n, hex, gain));
+    idx.push(...flip ? [i[0], i[2], i[1], i[0], i[3], i[2]] : [i[0], i[1], i[2], i[0], i[2], i[3]]);
+  }
+  /** Smooth surface through rows of points; seen from the side `out(p)` points to. hex may differ per row. */
+  function patch(rows, hex, out, gain) {
+    const w = rows[0].length, at = (i, j) => rows[max(0, min(rows.length - 1, i))][max(0, min(w - 1, j))], ids = [];
+    let turn = 0;
+    rows.forEach((row, i) => row.forEach((p, j) => {
+      let n = unit(cross(sub(at(i + 1, j), at(i - 1, j)), sub(at(i, j + 1), at(i, j - 1))));
+      const o = out(p);
+      if (dot(n, o) < 0) { n = n.map(v => -v); turn++; }
+      ids.push(vertex(p, n, Array.isArray(hex) ? hex[i] : hex, gain));
+    }));
+    const back = turn > ids.length / 2;
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < w; j++) {
+      const a = ids[i * w + j], b = ids[(i + 1) * w + j], c = b + 1, d = a + 1;
+      idx.push(...back ? [a, c, b, a, d, c] : [a, b, c, a, c, d]);
+    }
+  }
+  /** Plain box: centre x and z, bottom y. `open` lists faces nobody can see: any of l r b t f a (low x, high x, bottom, top, low z, high z). */
+  function box(x, y, z, w, h, l, hex, open = '', warp) {
+    const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - l / 2, z + l / 2], p = (i, j, k) => { const v = [X[i], Y[j], Z[k]]; return warp ? warp(v) : v; };
+    if (!open.includes('l')) face(p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0), hex, [-1, 0, 0]);
+    if (!open.includes('r')) face(p(1, 0, 0), p(1, 0, 1), p(1, 1, 1), p(1, 1, 0), hex, [1, 0, 0]);
+    if (!open.includes('b')) face(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1), hex, [0, -1, 0]);
+    if (!open.includes('t')) face(p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1), hex, [0, 1, 0]);
+    if (!open.includes('f')) face(p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0), hex, [0, 0, -1]);
+    if (!open.includes('a')) face(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1), hex, [0, 0, 1]);
+  }
+  /** Box with rounded edges (44 triangles). warp moves its points, for wedges and leaning parts. */
+  function soft(x, y, z, w, h, l, r, hex, warp) {
+    const H = [w / 2, h / 2, l / 2], q = [min(r, H[0]), min(r, H[1]), min(r, H[2])], mid = [x, y + h / 2, z], id = {};
+    for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const s = [a, b, c], n = [0, 0, 0]; n[k] = s[k];
+      let p = s.map((v, i) => mid[i] + v * (H[i] - (i === k ? 0 : q[i])));
+      if (warp) p = warp(p);
+      id[a + ',' + b + ',' + c + ',' + k] = vertex(p, n, hex);
+    }
+    const at = (s, k) => id[s.join() + ',' + k];
+    const tri = (a, b, c) => {
+      const v = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], m = i => [norm[i * 3], norm[i * 3 + 1], norm[i * 3 + 2]];
+      const n = cross(sub(v(b), v(a)), sub(v(c), v(a))), o = [a, b, c].map(m).reduce((s, u) => s.map((t, i) => t + u[i]));
+      idx.push(...dot(n, o) < 0 ? [a, c, b] : [a, b, c]);
+    };
+    for (let k = 0; k < 3; k++) {
+      const [i, j] = [0, 1, 2].filter(v => v !== k);
+      for (const s of [-1, 1]) {
+        const c = (u, v) => { const o = [0, 0, 0]; o[k] = s; o[i] = u; o[j] = v; return at(o, k); };
+        tri(c(-1, -1), c(1, -1), c(1, 1)); tri(c(-1, -1), c(1, 1), c(-1, 1));
+      }
+      for (const u of [-1, 1]) for (const v of [-1, 1]) {
+        const c = (e, f) => { const o = [0, 0, 0]; o[k] = e; o[i] = u; o[j] = v; return at(o, f); };
+        tri(c(-1, i), c(1, i), c(1, j)); tri(c(-1, i), c(1, j), c(-1, j));
+      }
+    }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) tri(at([a, b, c], 0), at([a, b, c], 1), at([a, b, c], 2));
+  }
+  /** A side profile [[z, y], ...] drawn out from x0 to x1 with rounded shoulders: cushions, backrests, armrests. */
+  function prism(profile, x0, x1, r, hex) {
+    const n = profile.length, cz = profile.reduce((s, p) => s + p[0], 0) / n, cy = profile.reduce((s, p) => s + p[1], 0) / n;
+    const area = profile.reduce((s, p, i) => { const q = profile[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0), way = area > 0 ? 1 : -1;
+    const out = profile.map((p, i) => { const a = profile[(i + n - 1) % n], b = profile[(i + 1) % n], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [way * (b[1] - a[1]) / l, -way * (b[0] - a[0]) / l]; });
+    const ring = (x, k, side) => profile.map((p, i) => vertex([x, p[1] - out[i][1] * r * k, p[0] - out[i][0] * r * k], unit([side, out[i][1] * (1 - k * .5), out[i][0] * (1 - k * .5)]), hex));
+    const rings = [ring(x0, 1, -1), ring(x0 + r, 0, 0), ring(x1 - r, 0, 0), ring(x1, 1, 1)];
+    for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, [a, b, c, d] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
+      idx.push(...way > 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d]);
+    }
+    for (const [ids, side] of [[rings[0], -1], [rings[3], 1]]) {
+      const x = side < 0 ? x0 : x1, m = vertex([x, cy, cz], [side, 0, 0], hex);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(...(side > 0) === (way > 0) ? [m, ids[j], ids[i]] : [m, ids[i], ids[j]]); }
+    }
+  }
+  /** Round bar through points. */
+  function tube(points, r, hex, seg = 8, cap = true) {
+    const rings = points.map((p, i) => {
+      const d = unit(sub(points[min(points.length - 1, i + 1)], points[max(0, i - 1)])), u = unit(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), v = cross(u, d), R = typeof r === 'function' ? r(i / (points.length - 1)) : r;
+      return Array.from({ length: seg }, (_, j) => { const a = j / seg * 2 * PI, n = [0, 1, 2].map(k => u[k] * cos(a) + v[k] * sin(a)); return vertex(p.map((q, k) => q + n[k] * R), n, hex); });
+    });
+    for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < seg; j++) { const k = (j + 1) % seg; idx.push(rings[i][j], rings[i][k], rings[i + 1][k], rings[i][j], rings[i + 1][k], rings[i + 1][j]); }
+    if (cap) for (const [ring, a, b] of [[rings[0], 0, 1], [rings.at(-1), points.length - 1, points.length - 2]]) {
+      const n = unit(sub(points[a], points[b])), ids = ring.map(i => vertex([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], n, hex));
+      for (let j = 1; j + 1 < seg; j++) idx.push(...a ? [ids[0], ids[j], ids[j + 1]] : [ids[0], ids[j + 1], ids[j]]);
+    }
+  }
+  /** Short cylinder from a point along a direction: knobs, buttons, cups. */
+  const knob = (at, dir, r, h, hex, seg = 10) => { const d = unit(dir); tube([at, at.map((v, i) => v + d[i] * h)], r, hex, seg); };
+  return {
+    vertex, face, patch, box, soft, prism, tube, knob, pos, norm, col, idx,
+    get triangles() { return idx.length / 3; },
+    geometry(T) {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+      return g;
+    },
+  };
+}
+
+/** Textured rectangles on one atlas: screens, switch panels, signs. cell is [u0, v0, u1, v1] with v measured down from the top. */
+export function decals() {
+  const pos = [], uv = [], idx = [];
+  return {
+    /** corners seen from the front: bottom left, bottom right, top right, top left */
+    add(corners, [a, b, c, d]) { const i = pos.length / 3; pos.push(...corners.flat()); uv.push(a, 1 - d, c, 1 - d, c, 1 - b, a, 1 - b); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); },
+    get count() { return idx.length / 6; },
+    geometry(T) {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    },
+  };
+}

@@ -1,4 +1,5 @@
-// Walks for the far crowd: each clip is baked once per shared body, the first time somebody far away uses it.
+// Walks for the far crowd: each clip is baked once per shared body, the first time somebody far away uses it. The table starts with
+// `first` rows and doubles when it is full.
 import { createBody } from './pose.js';
 import { dataTexture } from './batch.js';
 import { FAR_BONES } from './parts-layout.js';
@@ -13,8 +14,9 @@ export function gripOf(bones) {
 const wrist = { elements: new Float32Array(12), set(...e) { this.elements.set(e.slice(0, 12)); return this; } };
 export function handAt(body, palm) { const m = body.joint('Wrist.R', wrist).elements; return [0, 4, 8].map(r => m[r] * palm[0] + m[r + 1] * palm[1] + m[r + 2] * palm[2] + m[r + 3]); }
 
-export function createWalks({ THREE, bank, rigs, rows = 4096 }) {
-  const W = FAR_BONES * 3, data = new Uint16Array(W * 4 * rows), texture = dataTexture(THREE, data, W, rows, { type: 1016 }), bodies = rigs.map(r => createBody(THREE, bank, { ...r, skirt: .08 })), made = new Map(), line = new Float32Array(W * 4); let next = 0;
+export function createWalks({ THREE, bank, rigs, rows = 4096, first = rows / 8 }) {
+  const W = FAR_BONES * 3; let data = new Uint16Array(W * 4 * first);
+  const texture = dataTexture(THREE, data, W, first, { type: 1016 }), bodies = rigs.map(r => createBody(THREE, bank, { ...r, skirt: .08 })), made = new Map(), line = new Float32Array(W * 4); let next = 0;
   // steps, 24 a stride and four a second for slow standing; the last row repeats the first
   const count = c => (c.stride ? 24 : c.once ? Math.ceil(c.T * 12) : Math.max(8, Math.ceil(c.T * 4)));
   // knees: how far apart a seated person's clothes let them be. It only matters for sitting.
@@ -25,6 +27,7 @@ export function createWalks({ THREE, bank, rigs, rows = 4096 }) {
   function bake(rig, name, knees = 9, act = null) {
     if (bank.clips.get(name)?.kind !== 'sit') knees = 9; const key = label(rig, name, knees, act); let e = made.get(key); if (e) return e; const c = bank.clips.get(name) || bank.clips.get('stand'), n = count(c), grip = act && new Float32Array((n + 1) * 3), palm = act && gripOf(rigs[rig].bones);
     if (next + n + 1 > rows) return made.get(rig + name) || made.get(rig + (c.stride ? 'plain' : 'stand')) || made.get(rig + 'stand') || made.values().next().value; // full: the nearest thing there is, and nobody glides along standing
+    if (next + n + 1 > texture.image.height) { const h = Math.min(rows, Math.max(next + n + 1, texture.image.height * 2)), d = new Uint16Array(W * 4 * h); d.set(data); data = d; texture.dispose(); texture.image = { data, width: W, height: h }; } // the same texture, made anew at its next use
     e = { row: next, n, once: !!c.once, clip: c, step: c.stride * rigs[rig].leg, grip }; next += n + 1; made.set(key, e); const b = knees < 9 ? body(rig, knees) : bodies[rig];
     for (let k = 0; k <= n; k++) { b.play(c, c.once ? k / n : k % n / n); act?.pose(rig, b); b.settle(); b.world(); if (act) grip.set(handAt(b, palm), k * 3); b.writeFar(line, 0); const o = (e.row + k) * W * 4; for (let i = 0; i < line.length; i++) data[o + i] = half(line[i]); }
     texture.needsUpdate = true; return e;

@@ -92,12 +92,13 @@ for (const [id, tol] of [['plane', .13], ['heli', .13], ['heli-police', .13], ['
 }
 
 // 게임 관리자로 여객기 몰기
-globalThis.document = { baseURI: 'file:///', getElementById: () => null, createElement: () => ({ getContext: () => new Proxy({ getTransform: () => ({ e: 0 }) }, { get: (o, k) => o[k] || (() => {}) }) }) };
+globalThis.document = { baseURI: 'file:///', getElementById: () => null, createElement: () => ({ getContext: () => new Proxy({ getTransform: () => ({ e: 0 }), createLinearGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => o[k] || (() => {}) }) }) };
 const { createFleetManager, setFleetSpecs, loadFleetPack } = await import('../src/fleet/index.js');
 setFleetSpecs(Object.values(spec)); await loadFleetPack('models/fleet-pack.fmb');
 const car = { pos: new T.Vector3(), yaw: 0 };
 const st = { mode:'drive', pos:new T.Vector3(), car, camYaw:0, camPitch:0 };
-const fleet = createFleetManager({ scene: new T.Scene(), st, coll: { push: () => null }, heightAt: () => 0, clampWorld: () => {} });
+let land = () => 0;
+const fleet = createFleetManager({ scene: new T.Scene(), st, coll: { push: () => null }, heightAt: (x, z) => land(x, z), clampWorld: () => {} });
 fleet.selectVehicle('airliner', true);
 assert.ok(fleet.isAircraft && fleet.currentSpec.kind === 'plane');
 const run = (s, ...keys) => { for (let i = 0; i < s * 60; i++) { fleet.update(1 / 60, new Set(keys), new T.Vector3()); assert.ok([car.speed, car.yaw, car.pitch, car.roll, ...car.pos].every(Number.isFinite)); } };
@@ -168,15 +169,48 @@ const view=()=>{
   assert.ok(camera.up.distanceTo(new T.Vector3(0,1,0).applyQuaternion(jet.quaternion))<1e-6);
   return jet.worldToLocal(camera.position.clone());
 };
-assert.ok(view().y>4.5);
-const body=jet.getObjectByName('body');
-assert.notEqual(body.material,skin);
-seat.next();const left=view();
-seat.next();const right=view();
-assert.ok(left.x>1 && right.x< -1 && Math.abs(left.z-right.z)<.001);
-seat.next();assert.ok(!seat.inside && body.material===skin);
-seat.next();view();seat.dispose();
-assert.ok(body.visible && body.material===skin && !jet.getObjectByName('flight-interior'));
+st.airRide={stage:'climb',route:{duration:200},elapsed:60,spot:{x:.4,z:16}};
+const seated=view(), body=jet.getObjectByName('body'), wings=()=>jet.getObjectByName('outer-parts');
+assert.ok(seated.y>4.5 && seat.at==='seat' && seat.seat.cls.id==='economy');
+assert.ok(!body.visible && wings().visible && !jet.getObjectByName('glass').visible);
+assert.ok(wings().geometry.index.count/3<16000);
+seat.step(.1,new Set(['KeyW']));assert.equal(seat.at,'seat','stay seated during the climb');
+st.airRide.stage='cruise';
+const pace=(s,...keys)=>{for(let i=0;i<s*30;i++)seat.step(1/30,new Set(keys));};
+pace(.1,'KeyW');assert.equal(seat.at,'up','moving gets the passenger up');
+pace(40,'KeyW');assert.ok(seat.place.z<0 && seat.place.z>-1.45,'along the aisle to the locked flight deck door, '+seat.place.z);
+pace(60,'KeyS');assert.ok(seat.place.z>28.5,'and back to the rear galley, '+seat.place.z);
+assert.ok(Math.abs(view().x)<.5);
+st.airRide.stage='approach';seat.step(.1,new Set());assert.equal(seat.at,'seat','belted in before the approach');
+st.airRide.stage='cruise';pace(.1,'KeyW');assert.equal(seat.at,'up');
+seat.place.x=0;seat.place.z=2.7;
+assert.ok(seat.act());assert.equal(seat.at,'seat');assert.equal(seat.seat.cls.id,'first');
+seat.next();assert.ok(Math.abs(view().x)>1.2,'lean to the window');
+seat.next();assert.ok(!seat.inside && body.visible && body.material===skin && !wings().visible);
+assert.equal(seat.act(),false);
+seat.next();view();seat.dispose();st.airRide=null;
+assert.ok(body.visible && body.material===skin && !jet.getObjectByName('flight-interior') && !wings());
+{ // The pilot leaves the controls: the autopilot holds height, heading and speed, and climbs in time for high ground.
+  fleet.selectVehicle('airliner',true);Object.assign(car,{speed:220,pitch:0,roll:0,vy:0,yaw:.4});car.pos.set(0,900,0);
+  run(.1,'KeyW');const crew=st.airView;crew.apply(camera,target,.1);
+  assert.equal(crew.at,'deck');assert.ok(crew.act() && crew.away && car.auto);
+  crew.apply(camera,target,.1);
+  const y=car.pos.y;run(60,'KeyW');
+  near(car.pos.y,y,3,'autopilot height');near(car.yaw,.4,.01,'autopilot heading');near(car.speed,220,3,'autopilot speed');
+  assert.ok(crew.away && Math.hypot(crew.place.x,crew.place.z)>.1,'the keys move the pilot');
+  // A 1,000 m ridge that begins 8 km ahead is crossed with room to spare.
+  const sx=car.pos.x,sz=car.pos.z;let least=Infinity;
+  land=(x,z)=>{const d=Math.hypot(x-sx,z-sz);return d<8000?0:Math.min(1000,(d-8000)*.5);};
+  for(let i=0;i<60;i++){run(1);least=Math.min(least,car.pos.y-land(car.pos.x,car.pos.z));}
+  assert.ok(least>150 && car.pos.y>1200,'clearance over the ridge '+least);
+  land=()=>0;
+  crew.place.x=0;crew.place.z=-1.8;crew.act();
+  assert.ok(crew.at==='deck' && !crew.away && !car.auto);
+  crew.act();car.fuel=0;run(.1);assert.equal(crew.at,'deck','an alarm calls the pilot back');
+  car.fuel=100;Object.assign(car,{speed:20,vy:0});car.pos.set(0,0,0);run(.1);
+  crew.act();assert.equal(crew.at,'deck','no walking about while rolling');
+  car.speed=0;car.agl=0;crew.act();assert.ok(crew.away);run(2,'KeyW');assert.equal(car.speed,0,'parking brake');
+}
 const police = fleet.model('heli', 'police'), light = fleet.model('plane_4s'); for (let i = 0; i < 50 && !(police.children.length && light.children.length); i++) await new Promise(r => setTimeout(r, 50));
 assert.ok(police.getObjectByName('mainRotor') && light.getObjectByName('propeller'));
 console.log('aircraft shapes, sizes and airliner flight OK');

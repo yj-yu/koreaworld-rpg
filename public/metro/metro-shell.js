@@ -15,6 +15,8 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
   // City lines carry their colour along the eaves as well as the belt.
   const eave=express?ivory:livery;
   const k=railKit({fine:level==='fine',lite:level==='lite'}), panes=railKit(), beams=railKit();
+  // The front bonnet is kept apart: the driver sits behind it and never sees it.
+  const bonnet=railKit({fine:level==='fine',lite:level==='lite'});
   // Eave to eave. sx=1 is the right-hand side seen from the front.
   const arch=(w=HW,h=TOP-EAVE,y=EAVE,n=22)=>Array.from({length:n+1},(_,i)=>{
     const a=PI*i/n,c=cos(a);
@@ -173,13 +175,14 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
     const zs=[17.5,17.62,17.74,17.85,18,18.15,18.3,18.45,18.6,18.75,18.9,19.02,19.15,19.3,19.45,19.6,19.75,19.9,20.02,20.14,20.24,20.32,20.38,20.42];
     const n=nl+nu, g0=zs.indexOf(17.85), g1=zs.indexOf(19.02);
     const open=(i,j)=>i>=g0&&i<g1&&j>=nl+5;
+    const front=fn=>sz>0?bonnet.sides(fn):k.sides(fn), out=sz>0?bonnet:k;
     k.sides(side=>{
       const rows=zs.map(z=>Array.from({length:n+1},(_,j)=>point(z,j)));
       // Close the tip across the centre line with a slight bulge.
       const end=rows.at(-1), reach=max(...end.map(p=>p[0]));
       for(const t of [.3,.65,1]) rows.push(end.map(([x,y,z])=>[x*(1-t),y,z+.05*x/reach*(1-(1-t)**2)]));
       // Rows run towards the tip. From outside on the right the tip is left.
-      k.grid(rows.slice().reverse(),(r,j)=>{
+      const skin=(r,j)=>{
         const i=rows.length-2-r;
         if(open(i,j)) return null;
         if(j<2) return j?roof:iron;
@@ -189,12 +192,15 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
         if(zs[i]>=20.02||i>=zs.length-1) return ivory;
         if(i>=g0-1&&i<g1+1&&j>=nl+4) return black;
         return j<nl+3?livery:ivory;
-      },{crease:30});
+      };
+      const ahead=r=>sz>0 && rows.length-2-r>=g1;
+      k.grid(rows.slice().reverse(),(r,j)=>ahead(r)?null:skin(r,j),{crease:30});
+      if(sz>0) bonnet.at({sx:side},()=>bonnet.grid(rows.slice().reverse(),(r,j)=>ahead(r)?skin(r,j):null,{crease:30}));
       // Black pillar between the windscreen and the cab side light.
-      for(const j of [nl+7]) k.tube(zs.slice(g0,g1+1).map(z=>point(z,j)),.045,black,10);
+      out.at(sz>0?{sx:side}:{},()=>out.tube(zs.slice(g0,g1+1).map(z=>point(z,nl+7)),.045,black,10));
       k.tube(zs.slice(g0,g1+1).map(z=>point(z,nl+5)),.022,black,8);
       // White centre post: the glass is two panes.
-      if(side>0) k.tube(zs.slice(g0,g1+1).map(z=>{const p=point(z,n);return [0,p[1]+.004,p[2]+.004];}),.045,ivory,8);
+      if(side>0) out.tube(zs.slice(g0,g1+1).map(z=>{const p=point(z,n);return [0,p[1]+.004,p[2]+.004];}),.045,ivory,8);
       // Lamp pods on the bonnet corners, either side of the grille.
       const lens=(K,z0,z1,j0,j1,m,off)=>{
         const nz=k.lite?4:8, nj=k.lite?2:4;
@@ -208,8 +214,10 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
         });
         K.grid(out,m,{crease:60});
       };
-      lens(k,19.42,19.94,nl+5.2,nl+10.6,black,.014);
-      for(const x of side>0?[0,.12,.24,.36]:[.12,.24,.36]) k.tube([19.3,19.56].map(z=>[x,point(z,n-1)[1]+.012,z]),.016,black,4);
+      out.at(sz>0?{sx:side}:{},()=>{
+        lens(out,19.42,19.94,nl+5.2,nl+10.6,black,.014);
+        for(const x of side>0?[0,.12,.24,.36]:[.12,.24,.36]) out.tube([19.3,19.56].map(z=>[x,point(z,n-1)[1]+.012,z]),.016,black,4);
+      });
       const glow=paint(sz>0?0xfff8df:0xc31122);
       beams.at({sz},()=>beams.at({sx:side},()=>{
         lens(beams,19.5,19.86,nl+5.8,nl+7.7,glow,.026);
@@ -221,14 +229,27 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
     });
     // Coupler cover split, a lower lip and one long wiper per half.
     const seam=[]; for(let j=0;j<=n;j++) seam.push(point(20.14,j));
-    k.sides(()=>k.tube(seam.map(p=>[p[0]+.002,p[1],p[2]]),.009,black,6));
-    k.sides(()=>{
+    front(()=>out.tube(seam.map(p=>[p[0]+.002,p[1],p[2]]),.009,black,6));
+    front(()=>{
       const p=point(18.95,n-1),q=point(18.35,n-3);
-      k.tube([[.12,p[1]+.02,p[2]+.02],[q[0]+.02,q[1]+.03,q[2]+.03]],.014,black,6);
+      out.tube([[.12,p[1]+.02,p[2]+.02],[q[0]+.02,q[1]+.03,q[2]+.03]],.014,black,6);
     });
   }
-  function add(kit,material,name) {
-    const data=kit.data();
+  function add(kit,material,name,last) {
+    const data=kit.data(), tail=last?.data(), split=data.index.length;
+    if(tail?.index.length) {
+      // One mesh, with the bonnet at the end so a draw range can leave it out.
+      const n=data.position.length/3;
+      for(const key of ['position','normal','color','aE','aF']) {
+        const all=new Float32Array(data[key].length+tail[key].length);
+        all.set(data[key]); all.set(tail[key],data[key].length);
+        data[key]=all;
+      }
+      const index=new (data.position.length/3>65535?Uint32Array:Uint16Array)(split+tail.index.length);
+      index.set(data.index);
+      for(let i=split;i<index.length;i++) index[i]=tail.index[i-split]+n;
+      data.index=index;
+    }
     if(!data.index.length) return;
     const geometry=toGeometry(T,data);
     geometry.deleteAttribute('aE'); geometry.deleteAttribute('aF');
@@ -238,9 +259,10 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
     geometry.translate(0,0,1.7);
     const mesh=new T.Mesh(geometry,material);
     mesh.name=name;
+    mesh.userData.bonnet=tail?.index.length?split:0;
     parent.add(mesh);
   }
-  add(k,metal,express?'express-nose':'metro-train-shell');
+  add(k,metal,express?'express-nose':'metro-train-shell',bonnet);
   add(panes,glass,'express-windscreen');
   add(beams,lamps,'express-lamps');
 }

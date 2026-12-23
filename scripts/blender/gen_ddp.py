@@ -66,12 +66,12 @@ def skin_day():
     kind = (kind + np.roll(kind, 1, 0) + np.roll(kind, 1, 1))/3
     holes = kind < .40
     streak = np.repeat(RNG.normal(0, .012, (1, n)), n, 0)
-    lum = .82*(1 + tone[iy, ix] + streak)
+    lum = .90*(1 + tone[iy, ix] + streak)
     dot = ((px % 5 - 2)**2 + ((py + 2*((px//5) % 2)) % 5 - 2)**2) < 2.6
     inside = (px > 5) & (px < c-5) & (py > 5) & (py < c-5)
     lum = np.where(holes[iy, ix] & inside & dot, lum*.76, lum)
     joint = (px < 2) | (py < 2)
-    lum = np.where(joint, .16, lum)
+    lum = np.where(joint, .10, lum)
     lum = np.where((py == 2) | (px == 2), lum*1.08, lum)
     warm = RNG.normal(0, .012, (16, 16))[iy, ix]
     rgb = np.stack([lum*(1+warm), lum*1.006, lum*(1.018-warm)], -1)*255
@@ -482,7 +482,7 @@ def main():
     day, normal = skin_day()
     night = skin_night()
     sday, snight = site_maps()
-    skin = Batch('DDP_Skin', .40, .62, (day, normal, night), 1.35)
+    skin = Batch('DDP_Skin', .33, .86, (day, normal, night), 1.35)
     glass = Batch('DDP_Glass', .13, .30, (sday, None, snight), 1.25)
     site = Batch('DDP_Structure', .82, .0, (sday, None, snight), 1.0)
     solid = core > .22

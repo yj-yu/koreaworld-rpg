@@ -2,7 +2,7 @@
 // 1) 형식('PBOT', 추정 플래그), 수량, 부산,인천,목포,여수,통영,포항 10 km 안 어선과 여객선
 // 2) 모든 배의 선체 9점이 건물 밖이고 런타임이 메우는 땅(건물 외곽 + 25 m, 다리 아닌 길 30 m) 밖, WorldCover 물 칸 안
 // 3) 런타임: han-water.js가 port-boats.js를 같이 갱신하고, 지형 타일이 없으면 0척, 바다면 보이고, 땅 칸(cover 0)에 걸린 배는 숨김,
-//    draw call은 인스턴스 4개까지(상세형과 원거리형)
+//    모든 배는 한 번씩만 그려진다. 바로 옆 어선은 조타실이 열린 배로 바뀐다
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,10 +56,10 @@ for (let k = 0; k < 20 && !globalThis.__game.portBoats?.count; k++) await new Pr
 const pb = globalThis.__game.portBoats; assert.ok(pb?.count === n, 'port boats loaded through han-water.js');
 await tick(); const none = pb.shown[0] + pb.shown[1];
 assert.equal(none, 0, 'no boats before the terrain tile is loaded');
-terrain = true; await tick();
-const [m0, m1, f0, f1] = pb.meshes, shown = m0.count + f0.count;
+terrain = true; await tick(); await tick();
+const [m0, m1, f0, f1] = pb.meshes, open = pb.meshes[6], shown = m0.count + f0.count + open.count;
 assert.ok(m0.count >= 1 && m0.geometry.index?.count > (f0.geometry.index?.count ?? 0), 'the nearest boats use the full model');
-assert.equal(shown, pb.shown[0], 'every selected boat is drawn once');
+assert.equal(shown, pb.shown[0], 'every selected boat is drawn once'); assert.ok(open.count === 1 && pb.meshes[7].count === 1, 'the boat beside you has its cabin and door open'); const openTris = open.geometry.index.count; assert.ok(openTris > m0.geometry.index.count);
 assert.ok(shown >= 5, `boats shown near a harbour (${shown})`);
 // 땅 칸에 걸린 배(가운데가 cover 0)는 빠진다
 const pos = new THREE.Vector3(), M = new THREE.Matrix4(); let onLand = 0;
@@ -71,8 +71,9 @@ assert.equal(pb.meshes[4].count, 0, 'low quality: no detailed boats');
 const sun = new THREE.DirectionalLight(); sun.castShadow = true; scene.add(sun);
 for (let k = 0; k < 20 && !pb.meshes[4].count; k++) await tick();
 const d0 = pb.meshes[4]; assert.ok(d0.count >= 1 && d0.count <= 8 && d0.geometry.index.count > m0.geometry.index.count, 'medium quality: the nearest boats are the detailed model');
-assert.equal(d0.count + m0.count + f0.count, pb.shown[0], 'every boat still drawn once');
-sun.castShadow = false; await tick(); assert.ok(!d0.count && m0.count + f0.count === pb.shown[0], 'back to the normal model at low quality');
+assert.equal(open.count + d0.count + m0.count + f0.count, pb.shown[0], 'every boat still drawn once');
+sun.castShadow = false; await tick(); assert.ok(!d0.count && open.count + m0.count + f0.count === pb.shown[0], 'back to the normal model at low quality');
+P.x += 70; await tick(); assert.ok(pb.shown[0] && Math.min(...boats.filter(q => !q[3]).map(q => Math.hypot(q[0] - P.x, q[1] - P.z))) < 45 || !open.count, 'only one close boat is opened up');
 hw.dispose(); assert.ok([m0, m1, f0, f1].every(m => !scene.children.includes(m)), 'disposed');
 console.log(`[PASS] port boats: ${n - nf} fishing + ${nf} ferries, 0 on land or reclaimed shore; cities (fishing+ferries within 10 km) ${JSON.stringify(city)}; runtime: 0 before terrain, ${shown} near a harbour, land-cell boat hidden, 6 instanced meshes, detailed boats only at medium quality and above`);
 process.exit(0);

@@ -125,9 +125,10 @@ with sync_playwright() as p:
     except Exception:
         print("Phone at", m.evaluate("() => [document.getElementById('lmsg')?.textContent, document.getElementById('ld-pct')?.textContent, document.getElementById('start')?.style.display, window.__game?.worldFrames]"), errors[:10], file=sys.stderr)
         raise
-    got = m.evaluate("() => { const r = __koopRun(); return { lat: r.lat, lon: r.lon, play: r.play, ends: JSON.parse(localStorage.getItem('koop.ends') || '[]').map(e => e.why) }; }")
+    got = m.evaluate("() => { const r = __koopRun(); return { lat: r.lat, lon: r.lon, play: r.play, lean: window.__koopLean, ends: JSON.parse(localStorage.getItem('koop.ends') || '[]').map(e => e.why) }; }")
     assert got["play"] and abs(got["lat"] - lat) < 0.01 and abs(got["lon"] - lon) < 0.01, "started somewhere else: " + str(got)
     assert got["ends"] == ["closed-by-browser"], str(got)
+    assert got["lean"] == 1, "the city is not held in a smaller circle after the browser closed the page: " + str(got)
     out["phone"] = round(time.time() - t1, 1)
     b.close()
 print(json.dumps(out))

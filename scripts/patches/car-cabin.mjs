@@ -84,12 +84,12 @@ float cabFront(vec2 q,float occ){
   float r=0.;q.x=abs(q.x);
   if(min(cabBar(q,vec2(0.,-.1),vec2(.05,.06),.17),cabBar(q,vec2(0.,.31),vec2(.06,.31),.058))<0.)r=1.;
   if(occ>.5){
-    float c=cabBar(q,vec2(0.,-.02),vec2(.12,.06),.1);
+    float c=min(cabBar(q,vec2(0.,.06),vec2(.13,.03),.085),max(q.x-.205,q.y-.03));
     if(c<0.)r=2.-.3*smoothstep(-.08,0.,c);
     else if(cabBar(q,vec2(0.,.1),vec2(0.,.24),.052)<0.)r=2.7;
     vec2 h=(q-vec2(0.,.335))/vec2(.08,.118);float g=dot(h,h);
     if(g<1.){
-      r=h.y<.42-.35*h.x*h.x?3.+.2*h.y-.25*g:4.+.2*h.y-.2*g;
+      r=h.y<.3-.45*h.x*h.x?3.+.2*h.y-.25*g:4.+.2*h.y-.2*g;
       // eyes and mouth, seen from the front only (from behind all of it turns into hair)
       if(length((h-vec2(.38,.02))/vec2(.17,.055))<1.)r=2.74;
       if(length((h-vec2(0.,-.52))/vec2(.24,.04))<1.)r=2.85;

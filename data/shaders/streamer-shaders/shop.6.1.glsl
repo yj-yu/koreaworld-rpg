@@ -1,6 +1,6 @@
 float sG=S(.16,.94,uNight),sLum=dot(totalEmissiveRadiance,vec3(.3,.59,.11)),sCt=shTemp;
 vec3 sCol=sCt<.38?vec3(1.,.77,.53):sCt<.70?vec3(1.,.91,.77):vec3(.88,.94,1.);
-vec3 sSig=shFc*mix(.19,.61,shLtP)*shPan+shAcc*shAccC*.72;
+vec3 sSig=shFc*mix(.55,3.3,shLtP)*shPan+shAcc*shAccC*.72;
 vec3 sFront=sG*shLedOn*shF*(sLum*sSig+.052*shPan);
 vec3 sBounce=shG*shRoom*(1.-sG)*.34;
 totalEmissiveRadiance=max(sFront+sBounce,uFacadeFill*vec3(.68,.75,.86));

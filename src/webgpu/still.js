@@ -52,7 +52,7 @@ function study(o, state) {
     }
     if (from) { if (from.object) looks.push(() => from.getValueFromReference(from.object)); else why ||= 'reference ' + from.property; return; }
     // Copies of a mesh. Three compares their version itself.
-    if (n.type === 'BufferNode') { if (!object.isInstancedMesh) why ||= 'buffer'; return; }
+    if (n.type === 'BufferNode') { if (!object.isInstancedMesh) { if (n.value?.length <= 512) looks.push(() => n.value); else why ||= 'buffer'; } return; }
     const type = n.getUpdateType();
     if (type === OBJECT && !n.isTextureNode) { why ||= 'own value ' + n.id; return; }
     if (type !== 'none') ticks.push(n);
@@ -79,17 +79,20 @@ function compare(v) {
 
 export function skipStill(renderer) {
   const nodes = renderer._nodes, needs = nodes.needsRefresh, studies = new WeakMap(), stamps = new WeakMap(), reasons = new Map(), still = { reasons, off: false };
-  nodes.needsRefresh = o => {
+  const studyOf = o => {
     const state = o.getNodeBuilderState();
     let s = studies.get(state);
     if (!s) { studies.set(state, s = study(o, state)); if (s.why) reasons.set(s.why, (reasons.get(s.why) || 0) + 1); }
-    // off is for tests: every object is written again, as Three does on its own.
-    if (still.off) return FULL;
-    if (s.why) return needs.call(nodes, o);
-    let type = needs.call(nodes, o);
-    const { material } = o, frame = nodes.nodeFrame;
+    return s;
+  };
+  const entryOf = (s, material) => {
     let e = s.seen.get(material);
     if (!e) s.seen.set(material, e = { turn: -1, stamp: 0, list: [] });
+    return e;
+  };
+  // Compares the values of a material, once for each picture. The stamp counts the changes.
+  function stampOf(s, e, material) {
+    const frame = nodes.nodeFrame;
     if (e.turn !== frame.renderId) {
       e.turn = frame.renderId;
       for (const n of s.ticks) frame.updateNode(n);
@@ -97,10 +100,19 @@ export function skipStill(renderer) {
       for (const look of s.looks) compare(look(material));
       if (changed) e.stamp++;
     }
-    if (stamps.get(o) !== e.stamp) { stamps.set(o, e.stamp); type = FULL; }
+    return e.stamp;
+  }
+  nodes.needsRefresh = o => {
+    const s = studyOf(o);
+    // off is for tests: every object is written again, as Three does on its own.
+    if (still.off) return FULL;
+    let type = needs.call(nodes, o);
+    if (s.why) return type;
+    const stamp = stampOf(s, entryOf(s, o.material), o.material);
+    if (stamps.get(o) !== stamp) { stamps.set(o, stamp); type = FULL; }
     // The list of draws in a batch follows the camera.
-    if (type === NONE) for (const n of s.events) n.update(frame);
+    if (type === NONE) for (const n of s.events) n.update(nodes.nodeFrame);
     return type;
   };
-  return still;
+  return Object.assign(still, { studyOf, entryOf, stampOf });
 }

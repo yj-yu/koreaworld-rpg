@@ -12,9 +12,33 @@ const T = { ...THREE }, raw = inflateRawSync(readFileSync(new URL('../public/nor
 assert.ok((await bakeFar()).raw.equals(raw), 'node scripts/north/people-far.mjs');
 
 // Until the list arrives, or when it fails to load, a distant figure keeps its own mesh.
-const warn = console.warn; console.warn = () => {}; globalThis.fetch = async () => new Response('', { status: 404 });
-{ const { g } = northFigures(T).passenger0, m = new T.Mesh(g); figureTier(T, m, 60, 'passenger0', .001, false); assert.equal(m.geometry, g); g.dispose(); }
-await new Promise(r => setTimeout(r, 0)); console.warn = warn;
+{
+  const { fetch, setTimeout } = globalThis, warn = console.warn;
+  const { g } = northFigures(T).passenger0, m = new T.Mesh(g);
+  const requests = [], retries = [], warnings = [];
+  const away = () => { figureTier(T, m, 60, 'passenger0', .001, false); assert.equal(m.geometry, g); };
+  try {
+    globalThis.fetch = async url => { requests.push(url); return new Response('', { status: 404 }); };
+    globalThis.setTimeout = (retry, ms) => retries.push({ retry, ms });
+    console.warn = (...args) => warnings.push(args);
+    away(); away();
+    await new Promise(setImmediate);
+    away();
+    assert.deepEqual(requests, ['north/people-far.bin']);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0][1].message, /Northern far figures 404/);
+    assert.deepEqual(retries.map(r => r.ms), [30000]);
+    retries[0].retry();
+    away();
+    await new Promise(setImmediate);
+    assert.deepEqual(requests, ['north/people-far.bin', 'north/people-far.bin']);
+    assert.equal(warnings.length, 2);
+    assert.deepEqual(retries.map(r => r.ms), [30000, 30000]);
+  } finally {
+    globalThis.fetch = fetch; globalThis.setTimeout = setTimeout; console.warn = warn;
+    g.dispose();
+  }
+}
 readFar(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
 
 const count = g => Math.min(g.drawRange.count, g.index.count) / 3, log = [];

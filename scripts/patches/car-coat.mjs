@@ -35,13 +35,13 @@ vec2 ctDrop(vec2 v){
 // ctP: the point on the car (metres, y up from the road). ctKind: 0 trim, 1 paint, 2 glass, 3 lamp cover, 4 wheel.
 // ctSeed: 0 to 1 per car. ctArch: spray around the wheels.
 const surface = `
-float ctPale=0.,ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
+float ctPale=0.,ctInk=0.,ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
 vec3 ctNm=normal,ctUp=viewMatrix[1].xyz;
 if(ctKind>.5&&ctKind<1.5){
   float hi=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),lo=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
   float solid=max(smoothstep(.62,.8,lo),smoothstep(.55,.8,(hi-lo)/max(hi,.02))*smoothstep(.2,.5,hi));
   float flake=.55*(1.-solid);
-  ctPale=smoothstep(.45,.8,lo);
+  ctPale=smoothstep(.45,.8,lo);ctInk=1.-smoothstep(.02,.14,hi);
   diffuseColor.rgb*=mix(1.,.62,ctPale); // white car paint sends back about 70 per cent, a little less here so that the mirror image still shows on it
   metalnessFactor=flake;
   roughnessFactor=mix(.5,.4,1.-solid);
@@ -55,10 +55,11 @@ if(ctKind>.5&&ctKind<1.5){
 }
 // the cabin behind the glass is drawn as light (car-cabin.mjs), and the lacquer below is its only mirror
 if(ctKind>1.5&&ctKind<2.5)diffuseColor.rgb=vec3(.004);
+// alloy under a thin coat of brake dust, tyres greyed by the road, both by a different amount on every car (estimate)
 if(ctKind>3.5){
   float hi=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
-  if(hi>.05){diffuseColor.rgb=vec3(.98,.99,1.)*min(hi*1.12,.68);metalnessFactor=.6;roughnessFactor=.3;}
-  else{diffuseColor.rgb=diffuseColor.rgb*.5+.007;metalnessFactor=0.;roughnessFactor=.92;}
+  if(hi>.05){diffuseColor.rgb=mix(vec3(.98,.99,1.),vec3(.7,.655,.61),.15+.5*ctSeed)*min(hi*1.12,.68);metalnessFactor=.6;roughnessFactor=.3;}
+  else{diffuseColor.rgb=diffuseColor.rgb*.5+.007+vec3(.02,.0185,.0165)*(.4+ctSeed);metalnessFactor=0.;roughnessFactor=.92;}
 }
 CT_NIGHT
 // less sky reaches the sills and the lower doors, which face the road under the car
@@ -155,7 +156,7 @@ if(ctKind>.5&&ctKind<3.5&&ctFar<110.){
   CT_STREET
   CT_SHADE
   // the game exposes for the street, so its sky is dimmer against sunlit paint than a real one: by eye
-  world*=mix(CT_GAIN*mix(1.,.55,smoothstep(.02,-.06,dot(R,up))),1.,F); // the road below needs less of it than the sky
+  world*=mix(CT_GAIN*mix(1.,mix(.55,1.5,ctInk),smoothstep(.02,-.06,dot(R,up))),1.,F); // the road below needs less of it than the sky, except on black paint, which shows nothing else
   float sun=0.;
 #if NUM_DIR_LIGHTS>0
   vec3 L=directLight.direction,H=normalize(L+V);
@@ -289,7 +290,7 @@ if(vCoat>.5){
 
 const include = '\n#include <lights_fragment_begin>\n';
 // by day white paint needs a stronger mirror image than dark paint to show one at all; after dark it would look like steel
-const pale = (gain, night) => `${gain}*(1.+ctPale*(1.-${night})*mix(1.9,.8,max(dot(ctNm,up),0.)))`;
+const pale = (gain, night) => `${gain}*(1.+ctPale*(1.-${night})*mix(1.9,.8,max(dot(ctNm,up),0.))+.7*ctInk*(1.-${night}))`;
 const chunks = {
   // vehicles of the traffic system: the slot number and the cabin box give a car its own random number, uA and uW are its wheels
   traffic: [`

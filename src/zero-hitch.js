@@ -18,6 +18,7 @@ export function disposeObject3D(root) {
 
 // 정적 메시의 CPU 사본 해제: GPU 업로드 직후 정점 배열을 빈 배열로 바꾼다(three 문서의 onUpload 예). 인덱스는 남긴다.
 // 다시 읽거나 needsUpdate 하지 않는 메시에만 쓴다(경계 구는 미리 계산되어 있어야 함).
+// Only for shapes that are made again after a lost graphics context (chunk signs). Others: public/lib/geometry-rest.js.
 export const dropCpu = (g, ix) => { if (!g?.attributes) return g; for (const a of [...Object.values(g.attributes), ...(ix && g.index ? [g.index] : [])]) a.onUpload(function () { this.array = new this.array.constructor(0); }); return g; };
 
 // 늦게 불러오는 GLB는 화면에 넣기 전에 병렬 컴파일(KHR_parallel_shader_compile)로 셰이더를 미리 만들어 첫 프레임 끊김을 없앤다
@@ -37,17 +38,19 @@ export function createZeroHitch({ renderer, scene, camera }) {
 
   // 비동기 셰이더 컴파일: 새 셰이더 조합을 쓰는 물체가 장면에 붙으면 KHR_parallel_shader_compile로 백그라운드 컴파일이
   // 끝날 때까지 그리지 않는다(visible 게터로 가림, 그 사이 코드가 바꾼 visible 값은 그대로 기억). 첫 등장 때 수백 ms 멈춤 대신 잠깐 늦게 나타난다.
-  const props = renderer?.properties, Ob = THREE.Object3D.prototype, add0 = Ob.add, done = new WeakSet(), gates = new Set();
+  // three makes a new table when a lost graphics context comes back, so never keep the old one.
+  const props = renderer?.properties && { get: m => renderer.properties.get(m) }, Ob = THREE.Object3D.prototype, add0 = Ob.add, done = new WeakSet(), gates = new Set(), gated = new WeakSet();
   let asyncOk = !!(props && renderer.compile && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || (typeof location !== 'undefined' && /[?&]hz=1/.test(location.search))));
   const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
   const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
   const gate = o => {
+    if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
     // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
     const ms = [...renderer.compile(o, camera, scene)], t0 = performance.now();
     let want = o.visible, live = 1, tid = 0;
     Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
-    const open = () => { if (!live) return; live = 0; clearTimeout(tid); gates.delete(open); delete o.visible; o.visible = want; };
-    gates.add(open);
+    const open = () => { if (!live) return; live = 0; clearTimeout(tid); gates.delete(open); gated.delete(o); delete o.visible; o.visible = want; };
+    gates.add(open); gated.add(o);
     const poll = () => { if (!live) return; if (performance.now() - t0 > 4000 || ms.every(m => { const p = props.get(m).currentProgram; return !p || p.isReady(); })) open(); else tid = setTimeout(poll, 10); };
     poll();
   };
@@ -68,7 +71,15 @@ export function createZeroHitch({ renderer, scene, camera }) {
   let readyAt = 0;
   // 준비가 끝난 셰이더도 처음 쓸 때 유니폼 목록을 GPU 프로세스에 물어보느라 메인 스레드가 선다. 새 거리에서 수십 개가 한 프레임에 몰리지 않게
   // 한 프레임에 FIRST ms까지만 처음 쓰고 나머지는 다음 프레임에 그린다. 로딩 화면 뒤에서는 제한하지 않는다.
-  const FIRST = 5; let firstMs = 0, covered = false;
+  // 유니폼을 묻는 호출은 GPU 프로세스에 밀린 일이 끝날 때까지 돌아오지 않는다(M5 맥에서 호출 하나가 80 ~ 190 ms). 그래서 앞서 낸 화면이 다
+  // 그려졌을 때만(fence) 새 셰이더를 쓰고, 첫 그리기에서 GPU가 파이프라인을 만드는 시간은 여기서 보이지 않으므로 한 프레임에 FEW개까지만 쓴다.
+  const FIRST = 5, FEW = 3; let firstMs = 0, firstN = 0, covered = false, fence = null, fenceAt = 0, behind = false;
+  const ask = () => {
+    if (!gl?.fenceSync || !gl.getSyncParameter) return;
+    if (fence && (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.UNSIGNALED || performance.now() - fenceAt > 1000)) { gl.deleteSync(fence); fence = null; }
+    behind = !!fence;
+  };
+  const mark = () => { if (!fence && gl?.fenceSync && !gl.isContextLost?.()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceAt = performance.now(); } };
   if (renderer?.debug && gl?.getProgramParameter) renderer.debug.checkShaderErrors = false; // 로그 세 번의 동기 왕복 대신 아래에서 링크 결과만 본다
   const linked = p => {
     if (!gl?.getProgramParameter || !p.program || gl.getProgramParameter(p.program, gl.LINK_STATUS) !== false || gl.isContextLost()) return;
@@ -80,12 +91,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
       if (skipOk && catching) { // 바로 아래 rbd가 받을 때만 던진다
         const t = performance.now(), ok = !wait || p.isReady();
         if (ok) readyAt = t;
-        if (!ok && (patient || t - Math.max(t0, readyAt) < 4000 && t - t0 < 30000) || ok && !covered && firstMs >= FIRST) throw SKIP;
+        if (!ok && (patient || t - Math.max(t0, readyAt) < 4000 && t - t0 < 30000) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) throw SKIP;
       }
       p.getUniforms = gu;
       const t = performance.now();
       try { return gu.call(p); } // Three.js stores first-use diagnostics on the program.
-      finally { linked(p); firstMs += performance.now() - t; }
+      finally { linked(p); firstMs += performance.now() - t; firstN++; }
     };
   };
   // three는 새 프로그램을 info.programs에 push한다. 컨텍스트가 복구되면 배열이 새로 생기므로 프레임마다 같은 배열인지 본다.
@@ -131,17 +142,24 @@ export function createZeroHitch({ renderer, scene, camera }) {
       else try { rbd0.call(renderer, cam, sc, geo, mat.plain, obj, grp); } catch (e2) { if (e2 !== SKIP) throw e2; skips++; }
     } finally { catching = patient = false; }
   };
+  // Has everything visible of `root` been drawn in the main scene, each part with the material it has now? A new body takes the
+  // place of the earlier one only then (public/people/player.js). Without the skipping above nothing is ever left out.
+  const drawnOnce = root => {
+    if (!skipOk) return true;
+    let whole = root.visible; if (whole) root.traverseVisible(o => { if (whole && o.isMesh && !(o.count === 0)) for (const m of [].concat(o.material)) if (m?.visible && !shown.get(o)?.has(m)) whole = false; });
+    return whole;
+  };
   const unhook = () => { if (renderer?.renderBufferDirect === rbd) renderer.renderBufferDirect = rbd0; };
   const skipOff = () => { if (!skipOk) return; skipOk = false; if (!gl) unhook(); if (hooked) delete hooked.push; };
   if (skipOk || rbd0 && gl) renderer.renderBufferDirect = rbd;
   hookPrograms();
   function renderFrame() {
-    hookPrograms(); firstMs = 0;
+    hookPrograms(); firstMs = firstN = 0; ask();
     if (!skipOk) { lastSkips = 0; frameN++; return renderer.render(scene, camera); }
     skips = 0; frameOn = true;
     try { renderer.render(scene, camera); }
     catch (e) { skipOff(); throw e; }
-    finally { frameOn = false; lastSkips = skips; frameN++; }
+    finally { frameOn = false; lastSkips = skips; frameN++; mark(); }
   }
   // 본 화면과 같은 장면을 다른 카메라로 찍는 곳(유리에 비칠 거리 촬영)도 덜 된 셰이더를 기다리지 않는다. 빠진 물체 수를 돌려준다.
   function partial(draw) {
@@ -314,5 +332,5 @@ export function createZeroHitch({ renderer, scene, camera }) {
     warmObj = () => Promise.resolve();
   }
 
-  return { renderFrame, partial, whenWhole, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
+  return { renderFrame, partial, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
 }

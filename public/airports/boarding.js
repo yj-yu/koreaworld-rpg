@@ -1,5 +1,5 @@
 import {scanSeconds,beltSeconds} from './checkpoint.js';
-import {cabinLength} from './cabin.js';
+import {cabinLength,aisle} from './cabin.js';
 import {clock,schedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
 import {local, point} from './layout.js';
 
@@ -37,7 +37,7 @@ function allowed(x,z,open) {
   const dz=Math.abs(z-elbow);
   if(x>=jetX && x<1 && dz<(x<jetX+2.4 ? .43 : 1.02))return true;
   const rear=elbow-z;
-  return Math.abs(x-jetX)<(rear<4.65 ? .47:.35) && rear<cabinLength-.36 && rear>-.47;
+  return Math.abs(x-jetX)<Math.min(.47,aisle(rear,-.47));
 }
 
 // Use the shared citizen renderer. Create only the occupied terminal's
@@ -105,7 +105,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
         stand.extend(1);
         if(manual)manual.start(booking,stand);
         else {
-          st.airRide=passengerTrip(st,field,t,booking,toast,time);
+          // Take the seat nearest to where the passenger is standing.
+          st.airRide=passengerTrip(st,field,t,booking,toast,time,{x:d-stand.d,z:elbow-k});
           st.hallEye=true;
           toast(sign('탑승교를 분리합니다. 곧 출발합니다.'));
         }

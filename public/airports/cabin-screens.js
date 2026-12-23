@@ -1,0 +1,112 @@
+// Everything that is lit or lettered in the cabin, painted on one texture: seat screens, overhead monitors, exit signs, row numbers.
+// The map and the flight page show the real flight. The coastline is a rough hand-drawn outline.
+import {rows} from './cabin.js';
+import {airports} from './layout.js';
+
+// Laid out on this grid and drawn at 70 % to keep the texture near 2 MB.
+const W=1024,H=784,scale=.7;
+const cells={map:[0,0,512,288],info:[512,0,512,288],film:[0,288,512,288],wide:[512,288,512,118],exit:[512,406,256,96],belt:[768,406,128,68],off:[904,410,40,40]};
+for(let i=0;i<rows*2;i++)cells['row'+(i>>1)+(i%2?'R':'L')]=[i%10*102,580+Math.floor(i/10)*40,102,40];
+const inset=1.5;
+export const cell=name=>{
+  const [x,y,w,h]=cells[name];
+  return [(x+inset)/W,(y+inset)/H,(x+w-inset)/W,(y+h-inset)/H];
+};
+const coast=[[126.6,37.8],[126.6,37.4],[126.8,37.0],[126.3,36.8],[126.5,36.4],[126.6,36.0],[126.5,35.6],[126.3,35.1],[126.3,34.6],[126.6,34.35],[127.2,34.5],
+  [127.7,34.65],[128.2,34.85],[128.8,35.05],[129.2,35.2],[129.45,35.6],[129.4,36.05],[129.45,36.7],[129.35,37.1],[128.95,37.75],[128.4,38.4],[127.6,38.3],[127.0,38.15]];
+const jeju=[[126.17,33.32],[126.3,33.47],[126.6,33.55],[126.93,33.5],[126.85,33.35],[126.5,33.23]];
+const geo=(x,z)=>[126.978+x/88237,37.5665-z/110950];
+
+/** Paints when something changed. flight: {run, from, left (s), total (s), pos, speed (m/s), stage} */
+export function cabinScreens(T) {
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);
+  const c=canvas.getContext('2d');
+  c.scale?.(canvas.width/W,canvas.height/H);
+  const texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+  const english=()=>document.documentElement?.lang==='en';
+  const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+  const text=(s,x,y,size,col='#fff',align='left',max)=>{c.font='bold '+size+'px system-ui, sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;c.fillText(s,x,y,max);};
+  const page=(name,draw)=>{const [x,y,w,h]=cells[name];c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();draw(w,h);c.restore();};
+  page('off',(w,h)=>box(0,0,w,h,'#07090c'));
+  page('exit',(w,h)=>{box(0,0,w,h,'#0d7a45');box(5,5,w-10,h-10,'#12a55d');text('비상구',w/2,h*.36,38,'#fff','center');text('EXIT',w/2,h*.74,30,'#fff','center');});
+  page('belt',(w,h)=>{
+    box(0,0,w,h,'#10151a');
+    c.strokeStyle='#ffb347';c.lineWidth=5;c.beginPath();c.arc(32,h/2,17,0,7);c.stroke();
+    text('/',32,h/2,30,'#ffb347','center');box(20,h/2-2,24,5,'#ffb347');
+    box(76,h/2+4,34,8,'#7fd8ff');box(76,h/2-14,12,22,'#7fd8ff');box(96,h/2-6,16,8,'#7fd8ff');
+  });
+  for(let i=0;i<rows;i++)for(const s of 'LR')page('row'+i+s,(w,h)=>{
+    box(0,0,w,h,'#e9e7e0');
+    const letters=i<2?(s==='L'?'A':'F'):i<5?(s==='L'?'A C':'D F'):s==='L'?'ABC':'DEF';
+    text(i+1,w*.27,h/2+1,28,'#222b35','center');text(letters,w*.7,h/2+1,18,'#4b5763','center');
+  });
+  function film() {
+    page('film',(w,h)=>{
+      const ko=!english();
+      box(0,0,w,h,'#0b1220');text(ko?'영화':'Movies',22,30,26);text(ko?'음악':'Music',120,30,20,'#7f91a6');text(ko?'게임':'Games',210,30,20,'#7f91a6');
+      const art=[['#e08b5a','#5b2c3a'],['#4aa3a2','#123a52'],['#d9c06a','#6b5524'],['#8c79c9','#2b2350'],['#d06a7a','#3b1a2c'],['#6fae6a','#1e3d2c'],['#7fb2e0','#20405f'],['#c9c4b8','#4b4740']];
+      art.forEach(([a,b],i)=>{
+        const x=20+i%4*121,y=56+(i>>2)*114,g=c.createLinearGradient(x,y,x+60,y+104);
+        g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(x,y,110,104);
+        c.fillStyle='rgba(255,255,255,.5)';c.beginPath();c.arc(x+25+i*13%60,y+30,13,0,7);c.fill();
+        c.fillStyle='rgba(8,12,20,.55)';c.beginPath();c.moveTo(x,y+104);c.lineTo(x+30+i*7,y+58);c.lineTo(x+70,y+84);c.lineTo(x+110,y+62);c.lineTo(x+110,y+104);c.fill();
+      });
+    });
+  }
+  let key,wait=0,lang;
+  function update(flight,dt) {
+    if((wait-=dt)>0)return;
+    wait=1;
+    const {run,from,left,total,pos,speed=0,stage}=flight,ko=!english();
+    const [lon,lat]=geo(pos.x,pos.z),alt=Math.round(pos.y/10)*10,kmh=Math.round(speed*3.6);
+    const mins=left==null?null:Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
+    const now=[ko,run?.number,mins,alt,kmh,lon.toFixed(2),lat.toFixed(2)].join();
+    if(now===key)return;
+    key=now;
+    if(lang!==ko){lang=ko;film();}
+    const name=a=>!a?'':ko?a.name.replace('국제','').replace('공항',''):a.en;
+    const to=run?.dest,start=from;
+    page('map',(w,h)=>{
+      box(0,0,w,h,'#12395c');
+      const px=(lo,la)=>[w*.42+(lo-127.9)*62,h/2-(la-35.75)*76*.72];
+      const trace=(line,fill)=>{c.beginPath();line.forEach(([a,b],i)=>i?c.lineTo(...px(a,b)):c.moveTo(...px(a,b)));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle='#cfe3bd';c.lineWidth=1.5;c.stroke();};
+      trace(coast,'#5d8a5c');trace(jeju,'#5d8a5c');
+      for(const a of airports){const [x,y]=px(...geo(a.x??a.terminals[0].x,a.z??a.terminals[0].z));c.fillStyle='#e8eef4';c.beginPath();c.arc(x,y,2.4,0,7);c.fill();}
+      const here=px(lon,lat),A=start&&px(...geo(start.terminals[0].x,start.terminals[0].z)),B=to&&px(...geo(to.terminals[0].x,to.terminals[0].z));
+      if(A&&B) {
+        c.lineWidth=3;c.strokeStyle='#ffd267';c.beginPath();c.moveTo(...A);c.lineTo(...here);c.stroke();
+        c.setLineDash([6,6]);c.strokeStyle='#fff';c.beginPath();c.moveTo(...here);c.lineTo(...B);c.stroke();c.setLineDash([]);
+        text(start.code,A[0]-10,A[1]-12,18,'#fff','right');text(to.code,B[0]+10,B[1]+13,18,'#ffd267');
+      }
+      c.fillStyle='#fff';c.beginPath();c.arc(...here,6,0,7);c.fill();c.strokeStyle='#c23b2e';c.lineWidth=3;c.stroke();
+      box(w-176,0,176,h,'rgba(8,16,28,.82)');
+      const row=(y,k,v)=>{text(k,w-162,y,17,'#93a9bf');text(v,w-162,y+25,26,'#fff','left',152);};
+      row(30,ko?'고도':'Altitude',alt.toLocaleString()+' m');
+      if(mins!=null)row(98,ko?'남은 시간':'Time left',mins);else row(98,ko?'속도':'Speed',kmh+' km/h');
+      if(to)row(166,ko?'도착지':'To',name(to));
+      row(234,ko?'위치':'Position',lat.toFixed(1)+'N '+lon.toFixed(1)+'E');
+    });
+    page('info',(w,h)=>{
+      const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0f2b4d');g.addColorStop(1,'#1f6f8f');c.fillStyle=g;c.fillRect(0,0,w,h);
+      text(run?.number||'KO-OP',26,36,34);text(ko?'비행 정보':'Flight',w-26,36,22,'#a9c6dc','right');
+      if(to) {
+        text(start?.code||'',26,112,58);text(to.code,w-26,112,58,'#ffd267','right');
+        text(name(start),26,156,20,'#a9c6dc');text(name(to),w-26,156,20,'#a9c6dc','right');
+        const f=total?Math.min(1,Math.max(0,1-left/total)):0;
+        box(170,112,w-350,4,'#ffffff55');box(170,112,(w-350)*f,4,'#fff');
+        c.fillStyle='#fff';c.beginPath();c.moveTo(184+(w-350)*f,114);c.lineTo(162+(w-350)*f,103);c.lineTo(162+(w-350)*f,125);c.fill();
+      }
+      text(ko?'고도':'Altitude',26,208,18,'#a9c6dc');text(alt.toLocaleString()+' m',26,240,30);
+      text(mins!=null?(ko?'남은 시간':'Time left'):ko?'속도':'Speed',w/2+30,208,18,'#a9c6dc');text(mins??kmh+' km/h',w/2+30,240,30);
+    });
+    page('wide',(w,h)=>{
+      box(0,0,w,h,'#0a1b31');box(0,h-8,w,8,'#137e86');
+      if(to){text(run.number,22,42,40);text(start?.code+'  ›  '+to.code,22,86,30,'#6ce2db');}else text('KO-OP',22,60,46);
+      text(alt.toLocaleString()+' m',w-22,42,32,'#fff','right');text(mins!=null?mins:kmh+' km/h',w-22,86,28,'#ffd267','right');
+    });
+    texture.needsUpdate=true;
+  }
+  return {texture,update};
+}

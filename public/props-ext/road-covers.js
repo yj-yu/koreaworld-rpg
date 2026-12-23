@@ -14,7 +14,7 @@ const R = 220, RLOW = 140, MAX = 4500, BMAX = 1200, GRATE = 25, HOLE = 45;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // cover kinds: [length along the road, width across, name]
-export const KIND = [[.9, .9, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide'], [2, 1, 'patch'], [6, .3, 'crack seal']]; // kind 7: bollard (own mesh)
+export const KIND = [[.9, .9, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide']]; // kind 7: bollard (own mesh). Repairs and cracks belong to the road shader, which snow and rain cover
 import { paintedCrossings } from '../npc/crosswalk.js';
 
 // tactile pads of one painted crossing end: [x, z, yaw, kind, along, across] or null
@@ -80,33 +80,6 @@ export function coverSpots(w, seed) {
       const o = (hash(seed + Math.round(s), 65) * 2 - 1) * (hw - 1.1);
       out.push([ax + ux * t + nx * o, az + uz * t + nz * o, yaw, hash(seed + Math.round(s), 66) < .25 ? 2 : 0]);
     }
-    // asphalt repair patches (굴착 복구 자국) on neighbourhood roads and alleys (c4, c5): a utility trench along one side, a square cut
-    //   off the centre, or (alleys) a trench across the whole lane. About one per 35 m, sizes and spots estimated.
-    if ((w.c === 4 || w.c === 5) && hw >= 1.5 && hw <= 4) {
-      const ph3 = hash(seed, 67) * 35;
-      for (let s = Math.ceil((s0 - ph3) / 35) * 35 + ph3; s < s0 + L; s += 35) {
-        const r = hash(seed + Math.round(s), 68), t = s - s0 + (hash(seed + Math.round(s), 69) - .5) * 12, sd = hash(seed + Math.round(s), 70) < .5 ? -1 : 1;
-        if (r < .45 || t < 4 || t > L - 4) continue;
-        const kind = hash(seed + Math.round(s), 71);
-        let o, l, b;
-        if (kind < .45) { l = 2.4 + kind * 3.5; b = .6 + kind * .6; o = (hw - .45 - b / 2) * sd; }
-        else if (kind < .8 || w.c !== 5) { l = 1.1 + (kind - .45) * 3; b = .9 + (kind - .45) * 2; o = Math.min(hw * .45, hw - .4 - b / 2) * sd; }
-        else { l = .6 + (kind - .8) * 2; b = 2 * hw - .5; o = 0; }
-        if (b < .4) continue;
-        out.push([ax + ux * t + nx * o, az + uz * t + nz * o, yaw, 5, l, b]);
-      }
-    }
-    // crack sealing (균열 실링): black tar lines poured into cracks on the main roads (c1 to c3), mostly along the wheel paths, some across
-    //   a lane; about one per 30 m of road (estimate)
-    if (w.c >= 1 && w.c <= 3 && hw >= 3) {
-      const ph4 = hash(seed, 72) * 30;
-      for (let s = Math.ceil((s0 - ph4) / 30) * 30 + ph4; s < s0 + L; s += 30) {
-        const h = hash(seed + Math.round(s), 73), t = s - s0 + (hash(seed + Math.round(s), 74) - .5) * 14, o = (hash(seed + Math.round(s), 75) * 2 - 1) * (hw - 1.2);
-        if (h < .3 || t < 6 || t > L - 6) continue;
-        if (h < .75) { const l = 3 + h * 6; if (t - l / 2 < 2 || t + l / 2 > L - 2) continue; out.push([ax + ux * t + nx * o, az + uz * t + nz * o, yaw + (h - .5) * .12, 6, l, .3]); }
-        else out.push([ax + ux * t + nx * o, az + uz * t + nz * o, yaw + Math.PI / 2 + (h - .87) * .6, 6, 2.2 + h * 1.2, .3]);
-      }
-    }
     s0 += L;
   }
   return out;
@@ -150,7 +123,7 @@ export function createRoadCovers({ THREE }, scene) {
       const p0 = w.pts?.[0];
       if (!p0) continue;
       yield;
-      for (let [x, z, yaw, kind, l0, b0] of coverSpots(w, Math.round(p0[0] * 4) * 7919 + Math.round(p0[1] * 4))) {
+      for (let [x, z, yaw, kind] of coverSpots(w, Math.round(p0[0] * 4) * 7919 + Math.round(p0[1] * 4))) {
         if (x < tx * 500 || x >= tx * 500 + 500 || z < tz * 500 || z >= tz * 500 + 500) continue;
         if (!(++nS & 15)) yield;
         if (coll.warmAt && coll.warmAt(x, z, .3) === false) return null;
@@ -174,7 +147,7 @@ export function createRoadCovers({ THREE }, scene) {
           const sd = K[0][2], ix = -nx * sd, iz = -nz * sd, mx = (K[0][0] + K[1][0]) / 2 + ix * .26, mz = (K[0][1] + K[1][1]) / 2 + iz * .26;
           x = mx; z = mz; yaw = Math.atan2(-kz / kl, kx / kl);
         }
-        const [l, b] = l0 ? [l0, b0] : KIND[kind], ca = Math.cos(yaw), sa = Math.sin(yaw), ys = [], pad = kind >= 5 ? .05 : .25;
+        const [l, b] = KIND[kind], ca = Math.cos(yaw), sa = Math.sin(yaw), ys = [], pad = .25;
         let ok = true;
         // corners plus 0.25 m (2 cm across a grate, which lies against the kerb): road surface everywhere, no paint (zebra, stop bar), level within 8 cm
         for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
@@ -183,8 +156,8 @@ export function createRoadCovers({ THREE }, scene) {
           if (!(y > -1e8) || coll.kindAt(px, pz) !== 1 || coll.sidewalkAt(px, pz, 2) > -1e8) { ok = false; break; }
           ys.push(y);
         }
-        if (!ok || Math.max(...ys) - Math.min(...ys) > (kind === 5 ? .1 : .08)) continue;
-        out.push(kind === 6 ? [x, (Math.max(...ys) + Math.min(...ys)) / 2 + .02, z, yaw, kind, l, b] : kind === 5 ? [x, Math.max(...ys) + .008, z, yaw, kind, l, b] : [x, ys[0] + .018, z, yaw, kind]);
+        if (!ok || Math.max(...ys) - Math.min(...ys) > .08) continue;
+        out.push([x, ys[0] + .018, z, yaw, kind]);
       }
     }
     // tactile paving at both ends of every drawn zebra in this chunk
@@ -204,9 +177,12 @@ export function createRoadCovers({ THREE }, scene) {
     return out;
   }
   // Night ground fill: the road, terrain and plaza materials get a flat emissive lift after dark (environment.js groundFill through
-  //   streamer.setGroundFill). Without the same lift a repair patch was a quarter as bright as the asphalt around it at night and read as
+  //   streamer.setGroundFill). Without the same lift a cover is a quarter as bright as the asphalt around it at night and reads as
   //   a black hole in the alley. The lift is scaled by the cover's own shade against the asphalt (.17, estimate), never above the road's.
   const uFill = { value: new THREE.Color(0) };
+  // Snow lying on the covers, the same amount as on the road (falling or lying, whichever is more). It packs into the low parts of the iron,
+  //   studs and frame stay dark, slots of a grate stay open. Where the ground has snow, the edge and the tactile tiles give way to it. By eye.
+  const uSnow = { value: 0 };
   function make() {
     // bollards: steel post with a domed cap and a yellow reflective band, kerb dirt at the foot (+1 draw call where there are any)
     {
@@ -229,16 +205,18 @@ export function createRoadCovers({ THREE }, scene) {
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     mat.onBeforeCompile = s => {
-      s.uniforms.uFill = uFill;
+      s.uniforms.uFill = uFill; s.uniforms.uSnow = uSnow;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvI = instanceMatrix[3].xz;\nvQ = uv;\nvK = floor(length(instanceMatrix[1].xyz) - .5);\nvS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));');
       // q: metres from the centre; iron base with a lighter worn top, darker gaps, a little rust toward the rim
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;\nuniform vec3 uFill;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;\nuniform vec3 uFill;\nuniform float uSnow;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat n2(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }')
         .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 q = (vQ - .5) * vS;
+float fine = 1. - smoothstep(.006, .03, length(fwidth(q))); // taken here: WebGPU wants derivatives outside branches
 vec3 iron = vec3(.17, .165, .16), top = vec3(.33, .31, .29), gap = vec3(.03, .03, .03), rust = vec3(.32, .19, .1);
 vec3 c = iron;
 float n = h2(floor(q * 40.));
+float low = .5; // how deep this point lies: snow stays in the low parts
 if (vK < .5) {
   // 0.6 m cover in a steel frame, set in a cast collar that has sunk and cracked against the asphalt around it
   float r = length(q), ang = atan(q.y, q.x), t = h2(floor(vI * 3.1));
@@ -258,6 +236,7 @@ if (vK < .5) {
       : t < .75 ? step(.5, fract(r * 26.)) : step(.5, fract((q.x + q.y) * 11.)) * step(.5, fract((q.x - q.y) * 11.) + .25);
     pat *= 1. - step(.24, r);
     // tyres polish the raised pattern and the frame; dirt stays in the low parts and the gap
+    low = 1. - max(pat, rim);
     c = mix(iron * .8, top * 1.15, pat * .85 + rim * .6);
     c = mix(c, vec3(.03), (1. - smoothstep(.288, .295, r)) * smoothstep(.28, .288, r) * .9);
     c = mix(c, rust, smoothstep(.2, .3, r) * .35 * n * (1. - rim));
@@ -267,23 +246,9 @@ if (vK < .5) {
   vec2 a = abs(q) / (vS * .5);
   float frame = step(.84, max(a.x, a.y));
   float bar = step(.5, fract(q.x * 14.));
+  low = frame > .5 ? .6 : bar * .45;
   c = frame > .5 ? mix(iron, top, .4) : mix(gap, top * .85, bar);
   c = mix(c, rust, .25 * n * (1. - bar));
-} else if (vK > 5.5) {
-  // crack seal: a wandering dark tar line, about 6 cm wide, a little glossy
-  float wob = .07 * sin(q.x * 2.3 + vS.x) + .035 * sin(q.x * 7.1 + vS.x * 3.);
-  float d = abs(q.y - wob), wd = .028 + .012 * h2(floor(vec2(q.x * 6., vS.x)));
-  float endf = smoothstep(vS.x * .5, vS.x * .5 - .4, abs(q.x));
-  if (d > wd * endf) discard;
-  // sealant weathers to a dark grey with a faint sheen; pure black read as ink at street height
-  c = vec3(.075, .075, .08) * (.85 + .3 * h2(floor(q * 40.)));
-} else if (vK > 4.5) {
-  // repair patch: newer (darker) or older (greyer) asphalt, black tar seal along the cut, a little grain
-  vec2 a = abs(q) / (vS * .5), e = (vS * .5 - abs(q));
-  float age = h2(floor(vS * 7.3)), seam = 1. - step(.03, min(e.x, e.y));
-  vec3 asph = mix(vec3(.085, .085, .09), vec3(.16, .155, .15), age);
-  c = asph * (.9 + .2 * h2(floor(q * 25.)));
-  c = mix(c, vec3(.04), seam * .8);
 } else if (vK > 2.5) {
   // tactile blocks: yellow 0.3 m tiles with dark joints; warning = 6 x 6 domes per tile, guide = 4 raised bars along the walking line
   vec3 ylw = vec3(.8, .52, .03), hi = vec3(.95, .72, .12);
@@ -301,10 +266,24 @@ if (vK < .5) {
   c = frame > .5 ? top * .9 : mix(iron, top, .3 + .35 * chk * step(max(g.x, g.y), .38));
 }
 c *= .9 + .2 * n;
+if (uSnow > .01) {
+  vec2 sp = q + fract(vI * .37) * 19.;
+  float lie = .5 * n2(sp * 4.) + .3 * n2(sp * 14.) + .2 * mix(.5, n2(sp * 70.), fine);
+  if (vK > 2.5) {
+    // tactile tiles and tar: only a few trodden spots stay clear
+    if (lie < .3 + .42 * uSnow) discard;
+  } else {
+    // the rim of the cover sinks into the snow around it
+    vec2 e = vS * .5 - abs(q);
+    float rimD = vK < .5 ? .41 - length(q) : min(e.x, e.y);
+    if (rimD < (.02 + .1 * uSnow) * smoothstep(.3, .62, lie)) discard;
+    c = mix(c, vec3(.8, .835, .89) * (.66 + .3 * lie), smoothstep(.62, .76, .8 * lie + .24 * uSnow * low + .08 * uSnow));
+  }
+}
 diffuseColor.rgb = c;
 totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
     };
-    mat.customProgramCacheKey = () => 'road-covers-v4';
+    mat.customProgramCacheKey = () => 'road-covers-v5';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'road-covers'; mesh.frustumCulled = false; mesh.receiveShadow = true;
   }
   function rebuild(px, pz) {
@@ -332,6 +311,7 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
   const tick = setInterval(() => {
     if (dead) return;
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
+    uSnow.value = Math.min(1, Math.max(0, g?.weather?.snow || 0, g?.weather?.snowCover || 0));
     if (sr?.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }

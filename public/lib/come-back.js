@@ -8,6 +8,7 @@ export function take(store = sessionStorage, now = Date.now()) {
 const until = (ok, ms = 250) => new Promise(done => { const look = () => { const v = ok(); if (v) done(v); else setTimeout(look, ms); }; look(); });
 export async function comeBack(place = take(), W = window) {
   if (!place) return false;
+  W.__koopBack = place; // 시작 전에 다른 렌더러로 넘어가면 다시 남긴다 (src/webgpu/guard.js)
   const D = W.document, button = await until(() => { const b = D.getElementById('start'); return b && !b.disabled && W.__game?.st ? b : null; });
   button.click();
   // 시작 연출이 카메라를 잡고 있는 동안은 기다린다
@@ -15,6 +16,6 @@ export async function comeBack(place = take(), W = window) {
   // 보던 방향부터 돌려놓는다. 땅을 받는 동안 사람이 돌린 시점은 건드리지 않는다
   for (const k of ['yaw', 'camYaw', 'camPitch']) if (Number.isFinite(place[k])) G.st[k] = place[k];
   if (await G.safeTeleport(place.x, place.z) === false) return false;
-  G.toast(place.again ? '🖥️ 멈춘 화면을 되살려 있던 자리에서 이어서 합니다' : '🖥️ 새 그래픽이 멈춰서 기본 그래픽으로 이어서 합니다');
+  G.toast(place.why === 'new' ? '🖥️ 새 그래픽으로 열었습니다. 메뉴, 설정에서 언제든 되돌릴 수 있습니다' : place.why === 'old' ? '🖥️ 지금 그래픽으로 열었습니다' : place.again ? '🖥️ 멈춘 화면을 되살려 있던 자리에서 이어서 합니다' : '🖥️ 새 그래픽이 멈춰서 기본 그래픽으로 이어서 합니다', true);
   return true;
 }

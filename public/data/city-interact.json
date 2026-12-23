@@ -1865,6 +1865,7 @@
   "airFix": "기체 정비하기 (내구도 +{l}%, {w}원)",
   "airFixFree": "기체 정비하기 (내구도 +{l}%)",
   "seaBoard": "어선 타고 몰기",
+  "seaWalk": "키를 맡기고 배 안 걷기",
   "seaName": "연안 어선",
   "seaTruck": "급유선 부르기 (약 {l} L, {w}원)",
   "seaTruckFree": "급유선 부르기 (약 {l} L)",

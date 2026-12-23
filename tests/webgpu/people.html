@@ -43,7 +43,8 @@ async function people(n) {
   scene.add(L.group); const jobs = ['kr-office-f', 'kr-youth-m', 'kr-senior-f'];
   for (let i = 0; i < n; i++) { const age = [28, 20, 72][i], id = 'test-' + i, p = L.add(lookFrom(structuredClone(citizenAvatar({ uuid: id, age }, jobs[i])), { id, age, season: 'm' }), i); p.position.set(i * 1.1 - 1.1, 0, -4); p.clip = 'stand'; }
   for (let ok = 0, t = performance.now(); ok < 3 && performance.now() - t < 50000; await pause(10)) { L.update(0, H); ok = L.pending ? 0 : ok + 1; }
-  return { pending: L.pending, ...L.stats() };
+  const copies = Object.values(L.batches.stores).filter(s => s.chip).flatMap(s => [...Object.values(s.geometry.attributes), s.geometry.index]).reduce((n, a) => n + a.array.length, 0);
+  return { pending: L.pending, copies, stores: Object.values(L.batches.stores).filter(s => s.chip).length, ...L.stats() };
 }
 camera.position.set(0, 2.4, 1.5); camera.lookAt(0, .7, -4.5);
 window.api = { shot, layers, people, errors, webgpu: R.backend.isWebGPUBackend === true, hide: on => { L.group.visible = !on; }, lacking: () => R.lacking() };

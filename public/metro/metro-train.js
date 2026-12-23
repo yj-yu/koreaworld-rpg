@@ -1,11 +1,29 @@
 import { benches } from './metro-passengers.js';
 import { profiles } from './metro-profiles.js';
 import { makePlate } from './metro-signs.js';
+import { cabEye, drivingCab, expressSeat, saloon } from './metro-coach.js';
 import { exterior } from './metro-shell.js';
 import { fineGraphics } from '../props-ext/rail-kit.js';
 
 const steel=0x8394a0, ivory=0xe4eaec, rubber=0x202730, frost=0xcad5db, white=0xf8fbff;
 const sides=[-1,1];
+
+// The same sign at several places in the coach: one canvas and one draw.
+function signs(T,parent,kind,w,h,list) {
+  const {panel,paint}=makePlate(T,parent,kind,w,h,0,0,0);
+  const copies=new T.InstancedMesh(panel.geometry,panel.material,list.length);
+  copies.name=panel.name;
+  panel.removeFromParent();
+  list.forEach(([x,y,z,angle],i)=>{
+    panel.position.set(x,y,z);
+    panel.rotation.y=angle;
+    panel.updateMatrix();
+    copies.setMatrixAt(i,panel.matrix);
+  });
+  parent.add(copies);
+  if(kind!=='rail-entry') (parent.userData.saloon??=[]).push(copies);
+  return paint;
+}
 
 // A coach uses alternate doors on the same grid. The car origin is at
 // track centre, while the material coordinates start at the near sill.
@@ -17,8 +35,11 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   const {trim,tube,seat}=curved;
   const lineColour=parseInt(line.color.slice(1),16);
   const express=line.brand && line.brand!=='mugunghwa';
-  const upholstery=line.brand==='srt'?0x6d4571:express?0x285386:0x84424e;
+  const upholstery=line.brand==='srt'?0x5e4660:express?0x1d3d5e:0x7a444c;
   const band=line.brand==='srt'?0x622353:lineColour, keyline=0xb2bcc2;
+  // The walls round the gangway and the strap handles take the line colour.
+  const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t).getHex();
+  const portal=line.brand?ivory:mix(ivory,lineColour,.42), strap=mix(0x59636a,lineColour,.8), priority=0xa3262f;
   const metal=finishes.coat(new T.MeshStandardMaterial({
     vertexColors:true,side:T.DoubleSide,roughness:.46
   }),0);
@@ -31,14 +52,15 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   function shell(x,w) {
     // Canted coves run into twin diffuser channels and the central air grille.
     body.push([w,.18,3.01,x,-.09,1.7,0x8796a2],[w,.18,3.04,x,2.47,1.7,ivory],
-      [w,.023,.41,x,2.356,1.7,0x68747c],[w-.35,.23,1.68,x,2.64,1.7,steel]);
-    for(let j=-4;j<=4;j++) body.push([w,.018,.018,x,2.34,1.7+j*.043,rubber]);
+      [w-.35,.23,1.68,x,2.64,1.7,steel]);
+    if(!line.brand) body.push([w,.023,.41,x,2.356,1.7,0x68747c]);
+    if(!line.brand) for(let j=-4;j<=4;j++) body.push([w,.018,.018,x,2.34,1.7+j*.043,rubber]);
     for(const side of sides) {
       const z=d=>1.7+d*side;
       body.push([w,.076,.415,x,2.421,z(1.116),ivory,.24*side],
-        [w,.08,.32,x,2.338,z(.75),steel],[w,.032,.041,x,2.354,z(.41),lineColour],
-        [w,.016,.046,x,.002,z(.56),0x71808a],
+        [w,.08,.32,x,2.338,z(.75),steel],[w,.016,.046,x,.002,z(.56),0x71808a],
         [w,.21,.09,x,-.154,z(1.43),0x46525e]);
+      if(!line.brand) body.push([w,.032,.041,x,2.354,z(.41),lineColour]);
       lights.push([w-.05,.025,.257,x,2.296,z(.75),white]);
       for(let d=-w/2+1.2;d<w/2;d+=1.2)
         body.push([.024,.029,.307,x+d,2.29,z(.75),steel],[.014,.013,1.04,x+d,2.374,z(.57),0xa4b1b6]);
@@ -51,8 +73,8 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     body.push([.63,.15,1.27,x,-.068,1.7,steel]);
     for(const edge of sides) {
       const u=x+edge*.314;
-      body.push([.104,2.4,.94,u,1.2,.645,ivory],[.104,2.4,.94,u,1.2,2.755,ivory],
-        [.104,.28,1.24,u,2.26,1.7,ivory]);
+      body.push([.104,2.4,.94,u,1.2,.645,portal,0,0,0,8],[.104,2.4,.94,u,1.2,2.755,portal,0,0,0,8],
+        [.104,.28,1.24,u,2.26,1.7,portal,0,0,0,8]);
       trim(u,1.061,1.7,1.31,2.22,.125,.144,.064,steel,true,3);
     }
     for(let j=-3;j<=3;j++) {
@@ -75,20 +97,9 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     trim(x,1.468,z(1.43),2.65,1.088,.165,.15,.029,steel,false,3);
     windows.push([2.51,.955,.028,x,1.468,z(1.43),white]);
     if(line.brand) {
-      // Three transverse rows per window bay with a clear centre aisle.
-      body.push([2.81,.083,.64,x,1.855,z(1.068),steel],
-        [2.74,.042,.056,x,1.8,z(.77),white]);
-      for(const dx of [-.92,0,.92]) {
-        const u=x+dx;
-        body.push([.3,.4,.33,u,.2,z(1.04),steel],[.51,.13,.57,u,.418,z(1.041),upholstery],
-          [.12,.867,.56,u-.277,.867,z(1.041),upholstery,0,0,.119],
-          [.134,.226,.421,u-.305,1.15,z(1.041),white,0,0,.119],
-          [.103,.38,.457,u-.371,.798,z(1.041),frost,0,0,.119],
-          [.421,.065,.063,u,.673,z(.755),steel]);
-      }
       return;
     }
-    for(let i=-2;i<=2;i++) seat(x+i*.52,s,i===2 && s===1 && x>0);
+    for(let i=-2;i<=2;i++) seat(x+i*.52,s,i===2 && s===1 && x>0?0xbb5a80:Math.abs(x)>10 && i*x>=0?priority:0x2f5f8c);
     for(const end of sides) {
       const u=x+end*1.328;
       body.push([.051,.61,.55,u,.619,z(1.061),ivory],[.067,.042,.55,u,.923,z(1.061),steel]);
@@ -105,11 +116,11 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     }
     for(let i=-2;i<=2;i++) {
       const u=x+.52*i, y=1.903-(i%2===0?.073:0);
-      body.push([.042,2.092-y,.016,u,(2.092+y)/2,rail,0x4b5360],
-        [.082,.054,.051,u,2.09,rail,steel],[.058,.049,.036,u,y,rail,0x515c66]);
+      body.push([.042,2.092-y,.016,u,(2.092+y)/2,rail,0xd8d6c8],
+        [.082,.054,.051,u,2.09,rail,steel],[.058,.049,.036,u,y,rail,0xe6e4d8]);
       const loop=[[0,0],[-.024,-.013],[-.08,-.113],[-.08,-.135],[-.067,-.146],
         [.067,-.146],[.08,-.135],[.08,-.113],[.024,-.013],[0,0]];
-      tube(loop.map(([a,b])=>[u+a,y+b,rail]),.016,0x525b65,2,0,6);
+      tube(loop.map(([a,b])=>[u+a,y+b,rail]),.016,Math.abs(x)>10 && i*x>=0?priority:strap,2,0,6);
     }
   }
   for(const side of sides) {
@@ -166,10 +177,16 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     mesh(group,panes,glass);
     bake(group,seals,'metro-door-seals');
   }
-  for(const x of [-9.6,0,9.6]) for(const s of sides) {
-    const angle=s>0?Math.PI:0;
-    panels.push(makePlate(T,cabin,'led',1.78,.246,x,2.194,1.7+s*1.298,angle).paint);
-    maps.push(makePlate(T,cabin,'route',2.35,.209,x===0?-2.4:Math.sign(x)*12,2.092,1.7+s*1.358,angle).paint);
+  const wall=(xs,y,d)=>xs.flatMap(x=>sides.map(s=>[x,y,1.7+s*d,s>0?Math.PI:0]));
+  if(line.brand) {
+    // Screens face both ways over the aisle instead of above the doors.
+    panels.push(signs(T,cabin,'coachScreen',.42,.236,[-9.6,-6,6,9.6].flatMap(x=>sides.map(s=>[x+s*.027,2.13,1.7,s*Math.PI/2]))));
+  } else {
+    panels.push(signs(T,cabin,'coachScreen',.44,.248,[-6,6].flatMap(x=>sides.flatMap(s=>sides.map(d=>[x+s*.079,2.165,1.7+d*.27,s*Math.PI/2])))));
+    panels.push(signs(T,cabin,'led',1.78,.246,wall([-9.6,0,9.6],2.194,1.298)));
+    maps.push(signs(T,cabin,'route',2.35,.209,wall([-12,-2.4,12],2.092,1.358)));
+    signs(T,cabin,'safety',.62,.87,[6.62,-6.62].flatMap(x=>sides.filter(s=>s!==Math.sign(x)).map(s=>[x,1.5,1.7+s*1.368,s>0?Math.PI:0])))();
+    signs(T,cabin,'priority',1.1,.13,wall([-12,12],1.937,1.366))();
   }
   // Wheel centres follow the two railheads at y=-.97, z=+/- .72.
   for(const x of [-13,-11,-4,-2,2,4,11,13]) {
@@ -177,22 +194,14 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   }
   for(const x of [-14.8,-8.74,0,8.74,14.8])
     body.push([2.51,.451,2.21,x,-.395,1.7,0x3c484f]);
-  for(const s of sides) {
-    const at=d=>s*d;
-    // End bulkhead, service door and cab glazing. Leave the driver's
-    // sight line clear through the wide pane (positive local z).
-    body.push([.08,2.398,2.96,at(16.32),1.198,1.7,ivory],[.055,2.09,.89,at(16.265),1.045,1.7,steel],
-      [.04,1.979,.78,at(16.222),1,1.7,frost],[.054,.636,.573,at(16.214),1.421,1.7,rubber],
-      [1.05,.18,2.865,at(17.104),2.406,1.7,steel],
-      [1.188,.937,2.87,at(17.109),.358,1.7,0xa7b4bc],
-      [.108,.356,2.737,at(17.61),2.214,1.7,band],
-      [.113,1.379,.092,at(17.62),1.453,.966,steel],
-      [.086,.152,2.851,at(17.72),.46,1.7,band],
-      [.094,.044,2.853,at(17.722),.599,1.7,keyline],
-      [.12,.31,2.673,at(17.637),.237,1.7,steel],
-      [.114,.096,1.07,at(17.755),-.249,1.7,rubber],
-      [.56,.155,.241,at(17.825),-.243,1.7,0x32363a]);
-    body.push([.025,1.51,2.77,at(16.371),1.48,1.7,0x293740],
+  // Flat front of the metro and the conventional train. The high-speed nose
+  // brings its own windscreen, so nothing may stand across the cab there.
+  function front(s,at) {
+    body.push([.12,.937,2.87,at(17.643),.358,1.7,0xa7b4bc],
+      [.108,.356,2.737,at(17.61),2.214,1.7,band],[.113,1.379,.092,at(17.62),1.453,.966,steel],
+      [.086,.152,2.851,at(17.72),.46,1.7,band],[.094,.044,2.853,at(17.722),.599,1.7,keyline],
+      [.12,.31,2.673,at(17.637),.237,1.7,steel],[.114,.096,1.07,at(17.755),-.249,1.7,rubber],
+      [.56,.155,.241,at(17.825),-.243,1.7,0x32363a],
       [.084,.262,.61,at(17.669),2.227,.643,band],
       [.074,.198,2.736,at(17.713),.689,1.7,steel],
       [.049,.142,1.342,at(17.737),.348,1.7,band]);
@@ -203,6 +212,18 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     trim(at(17.647),1.445,.638,.57,1.32,.074,.108,.075,ivory,true);
     windows.push([.036,1.228,2.02,at(17.62),1.445,2.04,white],
       [.036,1.202,.449,at(17.62),1.445,.638,white]);
+    tube([[at(17.729),.758,1.506],[at(17.731),.983,2.247]],.018,rubber,0,0);
+    tube([[at(17.746),.972,1.718],[at(17.746),1.021,2.768]],.016,rubber,0,0);
+  }
+  for(const s of sides) {
+    const at=d=>s*d;
+    // End bulkhead, service door and cab glazing. Leave the driver's
+    // sight line clear through the wide pane (positive local z).
+    body.push([.08,2.398,2.96,at(16.32),1.198,1.7,ivory],[.055,2.09,.89,at(16.265),1.045,1.7,steel],
+      [.04,1.979,.78,at(16.222),1,1.7,frost],[.054,.636,.573,at(16.214),1.421,1.7,rubber],
+      [1.05,.18,2.865,at(17.104),2.406,1.7,steel]);
+    body.push([.025,1.51,2.77,at(16.371),1.48,1.7,0x293740]);
+    if(!express) front(s,at);
     for(const end of sides) {
       const z=1.7+end*1.432;
       body.push([1.026,.373,.099,at(17.129),2.172,z,steel],
@@ -216,34 +237,35 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
       trim(at(17.823),.427,spot,.58,.289,.069,.026,.02,steel,true,3);
       for(const k of sides) lights.push([.074,.118,.143,at(17.817),.426,spot+k*.109,s===1?0xfff1cc:0x951212]);
     }
-    tube([[at(17.729),.758,1.506],[at(17.731),.983,2.247]],.018,rubber,0,0);
-    tube([[at(17.746),.972,1.718],[at(17.746),1.021,2.768]],.016,rubber,0,0);
   }
   if(line.brand) {
     const label=express?line.brand.toUpperCase():'무궁화호';
-    for(const side of sides) for(const x of [-6.32,6.32]) {
-      makePlate(T,cabin,'rail-entry',1.15,.31,x,1.4,1.7+side*1.503,side>0?0:Math.PI)
-        .paint(label,line.id,line);
-    }
+    signs(T,cabin,'rail-entry',1.15,.31,sides.flatMap(k=>[-6.32,6.32].map(x=>[x,1.4,1.7+k*1.503,k>0?0:Math.PI])))(label,line.id,line);
   }
   const destination=makePlate(T,cabin,'headcode',1.759,.249,17.681,2.235,2.061,Math.PI/2);
-  // The dashboard is visible from the front camera as well as through the glass.
-  body.push([.62,.184,2.614,17.327,.887,1.711,0x364353],
-    [.421,.231,2.014,17.268,.898,2.018,0x252f37,0,0,-.15]);
-  const instruments=[];
-  for(const z of [1.53,2.174]) {
-    body.push([.174,.263,.493,17.215,1.117,z,0x131c27,0,0,-.33]);
-    const screen=makePlate(T,cabin,z<2?'speed':'cabRoute',.448,.222,17.128,1.146,z);
-    screen.panel.rotation.set(0,-Math.PI/2,-.33,'ZYX');
-    instruments.push(screen.paint);
-  }
-  for(let i=0;i<6;i++) {
-    const z=2.502+i*.066;
-    body.push([.093,.041,.058,17.139,1.05,z,0x171d28]);
-    lights.push([.054,.015,.038,17.139,1.074,z,i<2?0xc16d20:0x45777e]);
+  // The desk is visible from the front camera as well as through the glass.
+  const before=cabin.children.length, cab=drivingCab(T,cabin,metal,{express});
+  const instruments=cab.plates.map(([x,y,z],i)=>{
+    const screen=makePlate(T,cabin,i?'cabRoute':'speed',.456,.204,x,y,z);
+    screen.panel.rotation.set(0,-Math.PI/2,-cab.slope,'ZYX');
+    return screen.paint;
+  });
+  // A solid partition stands between the cab and the saloon, so neither is
+  // drawn while the eye is in the other one.
+  const desk=cabin.children.slice(before), saloonOnly=cabin.userData.saloon, local=new T.Vector3();
+  signs(T,cabin,'crew',.42,.11,sides.map(s=>[s*16.185,1.84,1.7,-s*Math.PI/2]))();
+  const room=saloon(T,metal,{brand:line.brand,accent:lineColour,cloth:upholstery});
+  cabin.add(room);
+  saloonOnly.push(room);
+  if(line.brand) {
+    const seats=expressSeat(T,metal,upholstery);
+    cabin.add(seats);
+    saloonOnly.push(seats);
   }
   function dashboard(speed,station,open) {
-    instruments[0](Math.round(speed*3.6),open,line);
+    // Brake cylinder pressure follows the handle: an estimate for the gauge.
+    const lean=cab.drive(speed), brake=open || !speed?3:Math.round(Math.max(0,-lean)*6)/2;
+    instruments[0](Math.round(speed*3.6),brake,line);
     instruments[1](station,open,line);
   }
   dashboard(0,'',false);
@@ -255,7 +277,7 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   // distance runs from the nearer end of the train. Seats, rails and seals
   // are too small to see from the far level.
   const shells={};
-  function view(eye) {
+  function view(eye,driving=false) {
     const p=train.position,away=eye ? Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)-20 : 0;
     const level=away>160?'lite':away<45 && fineGraphics()?'fine':'normal';
     if(!shells[level]) {
@@ -263,7 +285,21 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
       exterior(T,shells[level],{express,band,keyline},{metal,glass,lamps},level);
     }
     for(const name in shells) shells[name].visible=name===level;
+    // From the driver's seat the nose falls away below the glass. Leave its
+    // bonnet, centre post and lamps out of that one view.
+    if(express) for(const m of shells[level].children) {
+      if(m.userData.bonnet) m.geometry.setDrawRange(0,driving?m.userData.bonnet:Infinity);
+      if(m.name==='express-lamps') m.visible=!driving;
+    }
     for(const m of fittings) m.visible=level!=='lite';
+    let riding=false;
+    if(eye && !driving) {
+      train.updateWorldMatrix(true,false);
+      train.worldToLocal(local.copy(eye));
+      riding=Math.abs(local.x)<16.1 && Math.abs(local.z)<1.4 && local.y>0 && local.y<2.4;
+    }
+    for(const m of saloonOnly) m.visible=!driving && level!=='lite';
+    for(const m of desk) m.visible=!riding;
   }
   view();
   let prev,stop;
@@ -281,5 +317,8 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     const names=run.order.slice(from,from+6).map(st=>st.labelName);
     for(const write of maps) write(names,index-from,line);
   }
-  return {doors,update,view,dashboard,dispose(){metal.dispose();}};
+  return {doors,update,view,dashboard,eye:cabEye(express),dispose() {
+    cabin.traverse(o=>{if(o.isInstancedMesh) o.dispose();});
+    metal.dispose();
+  }};
 }

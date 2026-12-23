@@ -32,6 +32,7 @@ try {
     const shot = async name => { const a = Buffer.from(await page.evaluate(() => api.shot()), 'base64'); assert.equal(a.length, W * H * 4, mode + ' ' + name); if (save) { const ppm = Buffer.alloc(W * H * 3); for (let i = 0; i < W * H; i++) a.copy(ppm, i * 3, i * 4, i * 4 + 3); fs.writeFileSync(path.join(save, `people-${mode}-${name}.ppm`), Buffer.concat([Buffer.from(`P6 ${W} ${H} 255\n`), ppm])); } return a; };
     const empty = await shot('empty'), stats = await page.evaluate(() => api.people(3));
     assert.equal(stats.pending, 0, `${mode}: ${JSON.stringify(stats)}`); assert.equal(stats.shown[0] + stats.shown[1] + stats.shown[2], 3, `${mode}: ${JSON.stringify(stats)}`);
+    assert.equal(stats.stores, 8, `${mode}: stores without a copy in script memory`); assert.equal(stats.copies, 0, `${mode}: script memory holds a copy of the points`);
     const full = await shot('people'); let body = 0, shade = 0;
     // The floor is one plain grey, so a pixel of it that only got darker lies in a shadow, and one with other colours is a person.
     for (let i = 0; i < full.length; i += 4) {

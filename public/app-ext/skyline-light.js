@@ -92,6 +92,30 @@ function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
   return result;
 }
 
+// Sending a 3072 px picture at once held the frame for 114 to 214 ms on an M5 Mac, unpacked or not: the time goes by the bytes.
+// Resolves with 1 when it is on the card, null when the context or the owner went away meanwhile, and 0 when nothing was sent: on phones public/lib/tex-pack.js needs three's own upload to pack the picture later.
+export const STRIP = 128;
+export async function sendInStrips(renderer, texture, stopped = () => false) {
+  const gl = renderer.getContext(), {image, source, mipmapsAutoUpdate} = texture, {width, height} = image;
+  if (globalThis.__koopTexUp !== undefined || !globalThis.createImageBitmap || gl.isContextLost()) return 0;
+  source.dataReady = false; texture.mipmapsAutoUpdate = false;
+  renderer.initTexture(texture); // room only
+  source.dataReady = true; texture.mipmapsAutoUpdate = mipmapsAutoUpdate;
+  const held = renderer.properties.get(texture).__webglTexture;
+  const bind = () => !stopped() && !gl.isContextLost() && renderer.properties.get(texture).__webglTexture === held && (renderer.state.bindTexture(gl.TEXTURE_2D, held), true);
+  for (let y = 0; y < height; y += STRIP) {
+    const strip = await createImageBitmap(image, 0, y, width, Math.min(STRIP, height - y), {premultiplyAlpha:'none', colorSpaceConversion:'none'});
+    await globalThis.__koopWork?.turn();
+    if (!bind()) { strip.close(); return null; }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+    renderer.state.unbindTexture(); strip.close();
+  }
+  await globalThis.__koopWork?.turn();
+  if (!bind()) return null;
+  gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture();
+  return 1;
+}
+
 // Four 90 degree perspective views for upright glazing. Render one face
 // per update, never expose a partial panorama or sample the active target.
 // The centre follows the character when the caller provides one, so that
@@ -100,7 +124,10 @@ function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
 // the pane shader assumes a 38 m ball, and a hard swap between two centres
 // makes every nearer reflection jump.
 // ticks: ms per face at 512 px, Ultra and High. restMs: per face once the view is still.
-export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor, ticks=[48,66,100], restMs=2000}) {
+// stepM: below driving speed a face waits until the centre has moved this far, up to slowMs. The strip
+// then lags the same 6 m at most (four faces), but walking takes a face every 250 ms instead of every
+// 100: each face is a whole extra render of the city, about a tenth of all script time on a busy street.
+export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor, ticks=[48,66,100], restMs=2000, stepM=1.5, slowMs=250}) {
   const view = new T.PerspectiveCamera(90,1,1.15,165);
   const origin = new T.Vector3(), centre = new T.Vector3(), next = new T.Vector3();
   const frustum = new T.Frustum(), clip = new T.Matrix4(), box = new T.Box3();
@@ -128,6 +155,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   // same faces. Refresh slowly then, for lit windows and the moving sun.
   const stillAt=new T.Vector3(1e9,0,0);
   let stillSun='', still=0, missing=0, retries=0;
+  const paceAt=new T.Vector3(1e9,0,0); let paceT=0, speed=0;
   const blend = new T.ShaderMaterial({
     uniforms: { strip: { value: null }, weight: { value: 1 } },
     vertexShader: `
@@ -179,17 +207,19 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     env.setDaylight(dome);
   });
   const sheets = () => Promise.all([load('cladding_tint',true),load('cladding_relief',true)]).then(async ([tint,relief]) => {
-    // 36 MB each: send one a frame, when it has room, then let go of the unpacked picture.
+    // 36 MB each. Room is made first and the picture follows a strip a frame, then the unpacked picture is let go.
+    let gone = false;
     if (tint && relief) for (const sheet of [tint,relief]) {
       await globalThis.__koopWork?.turn();
       if (stopped) break;
-      if (renderer.isWebGLRenderer && sheet.image.close) sheet.onUpdate = () => {
-        const {width,height}=sheet.image;
-        sheet.image.close(); sheet.image={width,height}; sheet.onUpdate=null;
-      };
-      renderer.initTexture?.(sheet);
+      if (!renderer.isWebGLRenderer || !sheet.image.close) { renderer.initTexture?.(sheet); continue; }
+      const image=sheet.image;
+      const sent=await sendInStrips(renderer,sheet,() => stopped);
+      if (sent===0) renderer.initTexture(sheet);
+      sheet.image={width:image.width,height:image.height}; image.close();
+      if (sent===null) { gone=true; break; } // a restored context starts over
     }
-    if (stopped || !tint || !relief) { tint?.dispose(); relief?.dispose(); return; }
+    if (stopped || gone || !tint || !relief) { tint?.dispose(); relief?.dispose(); return; }
     u.tScanTint=tint; u.tScanRelief=relief; u.uScans=1;
     u.uCladding.value=1;
   });
@@ -234,7 +264,12 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     }
     // One face per 100 ms (four per 0.4 s) on High; the strip lags at most 6 m at 14 m/s.
     // The frame guard (public/lib/frame-guard.js) slows captures before it lowers the preset.
-    const tick=ticks[size===512 ? 0 : env.quality==='ultra' ? 1 : 2]*(globalThis.__koopReflectSlow||1);
+    const base=ticks[size===512 ? 0 : env.quality==='ultra' ? 1 : 2];
+    // Centre speed (m/s), smoothed over a few ticks. A jump (teleport, cut) counts as fast.
+    const gone=Math.sqrt(pos.distanceToSquared(paceAt)), dt=(now-paceT)/1e3;
+    speed=gone>20 || !(dt>0) ? 99 : speed*.5+Math.min(60,gone/dt)*.5;
+    paceAt.copy(pos); paceT=now;
+    const tick=Math.max(base,Math.min(slowMs,stepM*1e3/Math.max(speed,.1)))*(globalThis.__koopReflectSlow||1);
     due=now+tick;
     const sparse=!(coverage&(JUNCTION|CAPTURE));
     if (!(coverage&(DISTANT|CAPTURE))) {

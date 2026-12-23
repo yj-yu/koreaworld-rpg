@@ -354,6 +354,47 @@ function acrossZebras(P,profile,hw,crossings) {
   }
 }
 
+// Lanes count from the bus lane where one is measured and from the centre
+// line elsewhere, up to a metre apart. Where the survey pauses at a crossing
+// or a junction, carry the frame on the straight line between both ends.
+function bridgeBus(P,profile) {
+  for(let i=0;i<profile.length-2;i++) {
+    const a=profile[i];
+    if(!a?.bus || a.end || profile[i+1]?.bus)continue;
+    let j=i+1;
+    while(profile[j] && !profile[j].bus && !profile[j].bay && !profile[j].opening)j++;
+    const b=profile[j],[x,z]=P[i];
+    if(j===i+1 || !b?.bus || b.end)continue;
+    const dx=P[j][0]-x,dz=P[j][1]-z,len=hypot(dx,dz);
+    if(len>28 || abs(a.target-b.target)>.15*len)continue;
+    const rows=[];
+    for(let k=i+1;k<j;k++) {
+      const t=hypot(P[k][0]-x,P[k][1]-z)/len,mix=(u,v)=>u+(v-u)*t;
+      const target=mix(a.target,b.target);
+      if(abs(profile[k].target-target)>1)break;
+      rows.push({...profile[k],target,wide:true,bus:{...(t<.5?a.bus:b.bus),
+        width:mix(a.bus.width,b.bus.width)}});
+    }
+    if(rows.length===j-i-1)for(const [k,row] of rows.entries())profile[i+1+k]=row;
+    i=j-1;
+  }
+  // Each surveyed stretch has one lane width. Ease from one to the next
+  // over 11 m to either side of the joint. The blue line is painted from
+  // this width, so keep it within 8 cm of its survey.
+  const width=profile.map(p=>p?.bus?.width);
+  for(let i=1;i<P.length;i++) {
+    const a=width[i-1],b=width[i];
+    if(!(abs(a-b)>.1))continue;
+    const [x,z]=P[i];
+    for(const step of [-1,1])for(let k=step<0?i-1:i;profile[k]?.bus && width[k]===(step<0?a:b);k+=step) {
+      const d=hypot(P[k][0]-x,P[k][1]-z);
+      if(d>11)break;
+      const row=profile[k],ease=(b-a)*(d/22-.5)*step;
+      profile[k]={...row,bus:{...row.bus,width:width[k]+max(-.08,min(.08,ease))}};
+    }
+  }
+}
+
 // The two B3 bands after a bus stop can precede the cross street by
 // over ten metres. Keep both ribbons on the same surveyed chord. Use
 // it beyond the crossing only with an opposing 501 endpoint and an
@@ -662,6 +703,7 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
       for(const p of hd.station.edges||[])throughWalk(P,profile,hw,p);
     }
     if(bus?.length && hd.crossings?.length)acrossZebras(P,profile,hw,hd.crossings);
+    if(bus?.length)bridgeBus(P,profile);
     // A paired 501 can stop at the bus stop bar, a few metres before
     // the cross street starts. Carry the pavement to that street and
     // keep the last measured row pinned through the approach. Normal

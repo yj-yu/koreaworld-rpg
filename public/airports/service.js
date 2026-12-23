@@ -158,7 +158,7 @@ export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+field.term
 
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
-export function passengerTrip(st,field,t,run,toast,time=clock) {
+export function passengerTrip(st,field,t,run,toast,time=clock,spot) {
   // Flight numbers repeat. Only this terminal and departure slot share a
   // cabin. Publish a stationary local pose like the train, never a walking
   // avatar crossing hundreds of network cells at cruising speed.
@@ -174,7 +174,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
     st.vy=0;
   };
   return {
-    run,route,net,get model(){return aircraft;},get stage(){return stage;},get elapsed(){return elapsed;},
+    run,route,net,field,spot,get manual(){return !!captain;},get model(){return aircraft;},get stage(){return stage;},get elapsed(){return elapsed;},
     get canExit(){return pose.stopped && !lost;},
     leave(){if(this.canExit)exit=true;},
     step(dt,scene,createAircraft,coll,velocity,surfaceAt) {

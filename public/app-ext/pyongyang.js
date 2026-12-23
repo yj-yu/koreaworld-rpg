@@ -587,35 +587,45 @@ function distant(T,group,material,blocks) {
 }
 
 // Four faces on Pyongyang Station and two above the Kaeson entrance.
+// Each clock face starts on local +X. Rotate [depth, height, offset]
+// about the building's vertical axis. The hands sit just above the glass.
+const clockFaces={
+  station:{name:'Station clock',height:33,radii:[1.56,2.26],step:.065,
+    faces:[0,1,2,3].map(f=>[-f*PI/2,8.03])},
+  study:{name:'Study Hall clocks',height:21.88,radii:[1.03,1.49],step:.06,
+    faces:[[0,84.76,-54],[0,84.76,54]],color:0x202b35},
+  kaesonMetro:{name:'Kaeson clock',height:13.61,radii:[.65,.91],scale:.47,
+    faces:[[-PI/2,13.525],[-1.5*PI,12.885]]},
+  // One face to the left of the entrance on the hexagonal upper storey.
+  hwanggumbolMetro:{name:'Hwanggumbol clock',height:7.91,radii:[.65,.91],scale:.47,
+    faces:[[-5*PI/6,14.38]]},
+  chongjinStation:{name:'Chongjin clock',height:10.81,radii:[.85,1.23],scale:.55,
+    faces:[[-PI/2,10.52]],color:0x23292b},
+};
+
 // Only the hands move. Every dial follows the minute shown on the HUD.
 function buildingClock(T,group,site) {
-  const hall=site.key==='study';
-  const metro=site.key==='kaesonMetro', coastal=site.key==='chongjinStation';
-  const faces=hall||metro?2:coastal?1:4;
-  const height=hall?21.88:metro?13.61:coastal?10.81:33;
-  const radii=hall?[1.03,1.49]:metro?[.65,.91]:coastal?[.85,1.23]:[1.56,2.26];
-  const scale=metro ? .47 : coastal ? .55 : 1;
-  const metal=new T.MeshBasicMaterial({color:hall?0x202b35:coastal?0x23292b:0x282823});
-  const hands=new T.InstancedMesh(new T.BoxGeometry(1,1,1),metal,faces*2);
+  const {name,height,radii,faces,step=.055,scale=1,color=0x282823}=clockFaces[site.key];
+  const hall=site.key==='study',reach=Math.min(site.horizon||860,860);
+  const metal=new T.MeshBasicMaterial({color});
+  const hands=new T.InstancedMesh(new T.BoxGeometry(1,1,1),metal,faces.length*2);
   const o=new T.Object3D(), up=new T.Vector3(0,1,0);
   hands.position.set(site.x,site.y,site.z); hands.rotation.y=-site.r;
-  hands.name=hall?'Study Hall clocks':metro?'Kaeson clock':coastal?'Chongjin clock':'Station clock';
+  hands.name=name;
   group.add(hands);
   let last=-1;
   return (pos,hour)=>{
-    hands.visible=Math.hypot(pos.x-site.x,pos.z-site.z)<860;
+    hands.visible=Math.hypot(pos.x-site.x,pos.z-site.z)<reach;
     const minute=Math.floor(hour*60);
     if(!hands.visible || minute===last)return;
     last=minute;
-    for(let f=0;f<faces;f++)for(let k=0;k<2;k++) {
+    for(let f=0;f<faces.length;f++)for(let k=0;k<2;k++) {
+      const [rot,depth,z=0]=faces[f];
       const angle=minute*2*PI/(k?60:720);
       const radius=radii[k];
-      const rot=hall?0:metro?-(f+.5)*PI:coastal?-PI/2:-f*PI/2;
-      const x=hall ? 84.76+k*.06 : metro ? (f?12.7:13.34)+.185+k*.055 : coastal ? 10.52+k*.055 : 8.03+k*.065;
-      const z=hall?(f?54:-54):0;
-      o.position.set(x,height+cos(angle)*radius/2,z-sin(angle)*radius/2).applyAxisAngle(up,rot);
+      o.position.set(depth+k*step,height+cos(angle)*radius/2,z-sin(angle)*radius/2).applyAxisAngle(up,rot);
       o.rotation.set(-angle,rot,0,'YXZ');
-      o.scale.set(hall||metro||coastal ? .05 : .085,radius,hall?(k ? .085:.13):(k ? .116 : .19)*scale);
+      o.scale.set(site.key==='station'?.085:.05,radius,hall?(k ? .085:.13):(k ? .116 : .19)*scale);
       o.updateMatrix(); hands.setMatrixAt(f*2+k,o.matrix);
     }
     hands.instanceMatrix.needsUpdate=true;
@@ -792,7 +802,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
   const reduced=objects.some(p=>p.spec.flow||p.spec.motion) && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   collider.addExtra(shapes);
   const releaseWalls=registerWalls(collider,shapes);
-  const clocks=objects.filter(p=>['station','study','kaesonMetro','chongjinStation'].includes(p.key))
+  const clocks=objects.filter(p=>clockFaces[p.key])
     .map(p=>buildingClock(T,group,p));
   const spray=fountains?.(T,group,sites[0]);
   const effects=scenery?.(T,group,sites);

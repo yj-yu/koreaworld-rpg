@@ -4,6 +4,7 @@
 import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, RendererUtils, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
 import { Fn, If, Loop, float, int, max, mix, normalWorld, renderGroup, shadowPositionWorld, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { MAX_CASCADES } from './tiers.js';
+import { projectCasters } from '../cull/casters.js';
 
 const GRID = 2, UP = new Vector3(0, 1, 0), EDGE = 4;
 export class SunCascades extends ShadowNode {
@@ -137,6 +138,8 @@ export class SunCascades extends ShadowNode {
     // Cars are the exception: their places are written there, and a shadow must not trail behind its car.
     scene.onBeforeRender = (r, s, camera, target) => { scene.onSunView?.(camera); scene.onShadowView?.(r, s, camera, target); };
     let drawn = 0;
+    const pipe = renderer.drawingPipeline, kept = Object.getOwnPropertyDescriptor(pipe, 'project');
+    pipe.project = projectCasters;
     try {
       for (let i = 0; i < tier.cascades.length; i++) {
         const box = this.boxes[i], half = tier.cascades[i] * Math.min(wide, i === tier.cascades.length - 1 ? 2.5 : 12);
@@ -157,7 +160,7 @@ export class SunCascades extends ShadowNode {
         renderer.render(scene, box.camera);
         drawn++;
       }
-    } finally { scene.onBeforeRender = hook; }
+    } finally { scene.onBeforeRender = hook; if (kept) Object.defineProperty(pipe, 'project', kept); else delete pipe.project; }
     this.drawn = drawn;
     scene.name = name; scene.background = background; renderer.autoClear = clear;
   }

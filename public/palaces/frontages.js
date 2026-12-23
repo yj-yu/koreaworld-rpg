@@ -1,3 +1,4 @@
+import {placed} from '../lib/picture-stream.js';
 
 // OSM-derived entrance traces and counters, in metres relative to each start.
 // Dimensions and stone courses are estimates. The free site has an information board.
@@ -134,26 +135,32 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     items.forEach(([m,color],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(color));});
     mesh.castShadow=mesh.receiveShadow=true;
     group.add(mesh);group.name='palace-entry-'+id;scene.add(group);
+    // The detailed wall has 75 MB of pictures. The plain one stands until somebody looks at it from up to 120 m.
     if(id==='deoksugung'){
-      loadFence().then(model=>{
-          const wall=new T.Group();
-          for(const [x0,z0,x1,z1,h] of walls){
-            const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/4);
-            for(let i=0;i<n;i++){
-              const t=(i+.5)/n;
-              frame(x0+t*(x1-x0),z0+t*(z1-z0),Math.atan2(z0-z1,x1-x0));
-              const seg=new T.Group(),part=model.clone();
-              part.position.set(-1.661,4.516,-2.07);
-              seg.position.set(X,Y-.44,Z);seg.rotation.y=A;
-              seg.scale.set(Math.hypot(x1-x0,z1-z0)/(4*n), (h+.44)/4.465,.76);
-              seg.add(part);wall.add(seg);
+      const points=walls.flatMap(([x0,z0,x1,z1])=>[0,.25,.5,.75,1].map(t=>new T.Vector3(ox+x0+t*(x1-x0),ground(ox+x0,oz+z0)+2,oz+z0+t*(z1-z0))));
+      group.userData.refine=camera=>{
+        if(!camera||!points.some(q=>{if(q.distanceTo(camera.position)>120)return false;const v=q.clone().project(camera);return Math.abs(v.x)<1.1&&Math.abs(v.y)<1.3&&Math.abs(v.z)<1;}))return;
+        group.userData.refine=null;
+        loadFence().then(model=>{
+            const wall=new T.Group(),parts=[];
+            for(const [x0,z0,x1,z1,h] of walls){
+              const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/4);
+              for(let i=0;i<n;i++){
+                const t=(i+.5)/n;
+                frame(x0+t*(x1-x0),z0+t*(z1-z0),Math.atan2(z0-z1,x1-x0));
+                const seg=new T.Group(),part=model.clone();
+                part.position.set(-1.661,4.516,-2.07);
+                seg.position.set(X,Y-.44,Z);seg.rotation.y=A;
+                seg.scale.set(Math.hypot(x1-x0,z1-z0)/(4*n), (h+.44)/4.465,.76);
+                seg.add(part);wall.add(seg);parts.push(part);
+              }
             }
-          }
-          const off=items.slice(numWall);
-          off.forEach(([m,col],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(col));});
-          mesh.count=off.length;mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
-          group.add(wall);
-        }).catch(err=>console.warn('KHS fence',err));
+            const off=items.slice(numWall);
+            off.forEach(([m,col],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(col));});
+            mesh.count=off.length;mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+            group.add(wall);placed(model,parts);
+          }).catch(err=>console.warn('KHS fence',err));
+      };
     }
     return group;
   }
@@ -161,7 +168,8 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     for(const id in entries){
       const [x,z]=routes[id][0],d=Math.hypot(P.x-x,P.z-z);
       if(d<245&&!cache.has(id))cache.set(id,build(id));
-      if(cache.has(id))cache.get(id).visible=d<280;
+      const group=cache.get(id);
+      if(group&&(group.visible=d<280))group.userData.refine?.(globalThis.__game?.camera);
     }
   };
 }

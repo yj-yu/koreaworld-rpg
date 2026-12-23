@@ -1,12 +1,13 @@
 // The boxes of public/props-ext/shop-frames.js must cover the bars that the shop shader paints.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bayBars, shopFronts, shuttered } from '../public/props-ext/shop-frames.js';
+import { bayBars, shopFronts, shuttered, shutShare } from '../public/props-ext/shop-frames.js';
+import { shutShare as spillShare } from '../src/shop-spill.js';
 
 // The painted layout. When it changes here, change bayBars with it.
 const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).shop[1][1];
 for (const s of ['doorX=mix(bayW-1.275,.325,left)', 'px-(bayW-1.05)*.5-left*1.05', 'step(3.65,bayW)', 'mix(2.355,2.09,door)',
-  'step(h7,.22)):step(h7,.05)', 'max(1.-shOcc', 'y=su.y*4.2']) assert.ok(shader.includes(s), 'shop shader changed: ' + s);
+  'step(h7,shut)):step(h7,.05)', 'shut=mix(.22,.05,S(.80,.92,uWindowRates.w))', 'max(1.-shOcc', 'y=su.y*4.2']) assert.ok(shader.includes(s), 'shop shader changed: ' + s);
 
 for (const width of [2.6, 3.4, 4.5, 6.2]) for (const odd of [false, true]) {
   const door = odd ? .325 : width - 1.275, bars = bayBars(width, odd);
@@ -33,8 +34,11 @@ for (const flip of [false, true]) {
 }
 assert.equal(shopFronts(...wall(false), 400, 10).length, 0, 'far walls are skipped');
 
+// Three copies of one rule: the shader above, the bars and the light on the pavement.
+for (let rate = 0; rate <= 1; rate += .02) assert.equal(shutShare(rate), spillShare(rate));
+assert.ok(Math.abs(shutShare(.93) - .05) < 1e-9 && Math.abs(shutShare(.78) - .22) < 1e-9);
 let day = 0, night = 0;
 for (let bay = 0; bay < 4000; bay++) { day += shuttered(11, bay, 0, 0, .2); night += shuttered(11, bay, 0, 1, .86); if (shuttered(11, bay, 0, 0, .2)) assert.ok(shuttered(11, bay, 0, 1, .86)); }
 assert.ok(Math.abs(day / 4000 - .05) < .015, 'shuttered by day: ' + day);
-assert.ok(Math.abs(night / 4000 - (1 - .78 * .86)) < .04, 'shuttered at night: ' + night);
+assert.ok(Math.abs(night / 4000 - (1 - (1 - shutShare(.86)) * .86)) < .04, 'shuttered at night: ' + night);
 console.log('shop frames: bars match the painted front, closed shops ' + (day / 40).toFixed(1) + '% by day, ' + (night / 40).toFixed(1) + '% at night');

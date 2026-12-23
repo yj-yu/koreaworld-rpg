@@ -14,6 +14,7 @@ import { createPrecip } from '/public/app-ext/precip.js';
 if (!document.querySelector('base')) document.head.append(Object.assign(document.createElement('base'), { href: '/public/' }));
 import { paceBuilds } from '/src/webgpu/build-pace.js';
 import { keepEnvironment } from '/src/webgpu/environment.js';
+import '/src/webgpu/draw-lists.js';
 import life from '/tests/webgpu/scenes/life.js';
 import { cellPicture, paintCells } from '/src/webgpu/cells.js';
 const W = +new URLSearchParams(location.search).get('w') || 480, H = W * 9 / 16;
@@ -79,8 +80,27 @@ window.start = async mode => {
       api.draw(31); api.count();
       const made = Array.from({ length: 10 }, (_, i) => { const k = new T.MeshStandardNodeMaterial(); k.colorNode = vec3(.1 * i, .5, .2).mul(i + 1); return box(-4 + i, 4, -8, .5, .5, .5, k); }); scene.add(...made);
       const each = Array.from({ length: 40 }, () => { const was = api.built; api.draw(1); return api.built - was; }), left = r.builds.skipped;
-      scene.remove(...made); cover.remove(); delete r.builds; delete r._renderObjectDirect;
+      scene.remove(...made); cover.remove(); delete r.builds; r._renderObjectDirect = draw;
       return { each, left };
+    },
+    // Two copies in one mesh that fills its own list, and only its shadow changes that list. A draw may not start before
+    // the new list is on the card. Returns such early draws, all draws and the changes of the list.
+    lists() {
+      const table = (data, w, h, format, type) => Object.assign(new T.DataTexture(data, w, h, format, type), { needsUpdate: true });
+      const places = new Float32Array(64), ids = new Uint32Array([0, 0, 0, 0]);
+      m.makeTranslation(1, 1, -6).toArray(places, 0); m.makeTranslation(2.4, 1, -6).toArray(places, 16);
+      const mesh = box(0, 0, 0, .8, 2, .8, new T.MeshStandardMaterial({ color: 0x808020 })), { count } = mesh.geometry.index;
+      let copy = 0, changes = 0;
+      Object.assign(mesh, { isBatchedMesh: true, frustumCulled: false, _matricesTexture: table(places, 4, 4, T.RGBAFormat, T.FloatType), _indirectTexture: table(ids, 2, 2, T.RedIntegerFormat, T.UnsignedIntType), _colorsTexture: null,
+        _multiDrawStarts: new Int32Array(1), _multiDrawCounts: new Int32Array([count]), _multiDrawCount: 1, _multiDrawInstances: null,
+        onBeforeShadow() { if (ids[0] !== copy) { ids[0] = copy; mesh._indirectTexture.needsUpdate = true; changes++; } } });
+      scene.add(mesh); scene.updateMatrixWorld(); api.draw(6);
+      const { backend, _textures: sent } = r, own = Object.getOwnPropertyDescriptor(backend, 'draw'), { draw } = backend; let early = 0, draws = 0;
+      backend.draw = function (o, ...a) { if (o.object === mesh) { draws++; if (sent.get(mesh._indirectTexture).version !== mesh._indirectTexture.version) early++; } return draw.call(this, o, ...a); };
+      api.draw(12, i => { if (i % 3 === 2) copy = 1 - copy; });
+      if (own) Object.defineProperty(backend, 'draw', own); else delete backend.draw;
+      scene.remove(mesh);
+      return { early, draws, changes };
     },
     // A picture of 2 by 4 cells made as the street name signs are: row by row, then one cell again.
     async cells() {

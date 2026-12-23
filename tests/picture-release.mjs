@@ -30,17 +30,23 @@ const run = async () => { for (let i = 0; i < 3; i++) await Promise.resolve(); }
 {
   globalThis.ImageBitmap = class { width = 4; close() {} };
   const make = () => new THREE.Texture(new ImageBitmap());
-  const a = make(), shared = make(), twice = make(), again = twice.clone(), uri = make(), other = new THREE.Material();
+  const a = make(), webp = make(), shared = make(), twice = make(), again = twice.clone(), uri = make(), other = new THREE.Material();
   again.colorSpace = 'srgb';
   const parser = {
-    json: { textures: [{ source: 0, sampler: 0 }, { source: 1, sampler: 0 }, { source: 2, sampler: 0 }, { source: 2, sampler: 1 }],
+    json: { textures: [{ source: 0, sampler: 0 }, { source: 1, sampler: 0 }, { source: 2, sampler: 0 }, { source: 2, sampler: 1 }, { extensions: { EXT_texture_webp: { source: 0 } } }],
       images: [{ bufferView: 5, mimeType: 'image/webp' }, { uri: 'tex/roof.webp' }, { bufferView: 6, mimeType: 'image/webp' }] },
-    associations: new Map([[a, { textures: 0 }], [uri, { textures: 1 }], [twice, { textures: 2 }], [again, { textures: 3 }], [shared, {}], [new THREE.Texture(), undefined], [other, { materials: 0 }]]),
+    associations: new Map([[a, { textures: 0 }], [uri, { textures: 1 }], [webp, { textures: 4 }], [twice, { textures: 2 }], [again, { textures: 3 }], [shared, {}], [new THREE.Texture(), undefined], [other, { materials: 0 }]]),
     getDependency: async (kind, i) => { assert.deepEqual([kind, i], ['bufferView', 5]); return new ArrayBuffer(8); },
   };
   const scene = new THREE.Group();
-  for (const map of [a, uri, twice, again, shared]) scene.add(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ map })));
+  for (const map of [a, webp, uri, twice, again, shared]) scene.add(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ map })));
+  const surface = new EventTarget(); globalThis.__game = { renderer: { domElement: surface } };
   await releaseModelPictures(parser, scene);
-  assert.deepEqual([a, uri, twice, shared].map(t => !!Object.getOwnPropertyDescriptor(t.source, 'data').get), [true, false, false, false], 'shared files and pictures with two settings stay');
+  assert.deepEqual([a, webp, uri, twice, shared].map(t => !!Object.getOwnPropertyDescriptor(t.source, 'data').get), [true, true, false, false, false], 'shared files and pictures with two settings stay');
+  surface.dispatchEvent(new Event('webglcontextlost'));
+  const sent = a.image; // some code sends the picture while the graphics are away: it never arrives
+  assert.ok(sent); assert.equal(card.losses, 2);
+  surface.dispatchEvent(new Event('webglcontextrestored'));
+  assert.equal(card.losses, 3); assert.equal(a.image, sent, 'the picture goes up again, not the stand-in for one on the card');
 }
 console.log('[PASS] Landmark pictures leave memory after upload and return when the graphics context is lost');

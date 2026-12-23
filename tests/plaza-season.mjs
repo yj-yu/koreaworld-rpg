@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { winterParts, hueOf } from '../public/props-ext/plaza-season.js';
+import { winterParts, hueOf, lawnDry, isGrass, inTurf, STRAW } from '../public/props-ext/plaza-season.js';
 
 // 색 분류: 꽃, 붉은 잎, 연두 잎은 잡고 솔잎, 목재, 화강석은 건드리지 않는다 (선형 0~255, gen_city_plazas.py 팔레트)
 assert.equal(hueOf(0x86, 0x0d, 0x1a), 'f'); assert.equal(hueOf(0xbe, 0x6f, 0x0d), 'f'); assert.equal(hueOf(0xde, 0xde, 0xce), 'f'); assert.equal(hueOf(0x52, 0x1a, 0x6f), 'f');
@@ -29,6 +29,26 @@ const sp = await count('seoul-plaza'), cg = await count('cheonggye-plaza');
 // 서울광장: 화분 나무 11그루의 잎 덩어리 33개, 꽃 송이 150개 남짓. 감추는 정점은 정점색 메쉬의 5분의 1 아래
 assert.ok(sp.leaf === 33 && sp.flower > 120 && sp.flower < 200 && sp.verts < sp.all / 5, 'seoul plaza ' + JSON.stringify(sp));
 assert.ok(cg.leaf === 0 && cg.flower > 20 && cg.flower < 60, 'cheonggye plaza ' + JSON.stringify(cg));
+
+// 잔디: 11월에 마르고 겨울 내내 볏짚색, 4월 하순에는 다시 여름 초록
+const on = d => lawnDry(Date.parse(d + 'T12:00:00+09:00'), null);
+assert.ok(on('2026-10-31') === 0 && on('2026-11-15') > .3 && on('2026-11-15') < .7 && on('2026-12-22') === 1 && on('2027-02-20') === 1 && on('2027-03-15') === 1 && on('2027-04-06') < .7 && on('2027-04-25') === 0 && on('2026-07-20') === 0, 'lawn dates');
+assert.ok(lawnDry(0, 'bare') === 1 && lawnDry(0, 'summer') === 0, 'season override');
+// 볏짚색: 붉은빛이 초록을 조금 앞서거나 비슷하고 파랑은 낮다 (여름 정점색 0x6f8f4a, DDP 텍스처 평균, 광장 잔디 텍스처 평균의 선형값)
+for (const [c, k] of [[[.159, .275, .069], STRAW.grass], [[.098, .12, .037], STRAW.turf], [[.082, .168, .024], STRAW.lawn]]) {
+  const [r, g, b] = c.map((x, i) => x * k[i]); assert.ok(r / g > 1 && r / g < 1.35 && b < g * .6, 'straw tone ' + [r, g, b]);
+}
+const field = async (f, pick) => {
+  const d = await io.read(`public/models/heroes/${f}.glb`); let n = 0, all = 0;
+  for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
+    const C = p.getAttribute('COLOR_0'), N = p.getAttribute('NORMAL'), U = p.getAttribute('TEXCOORD_0'); if (!C || !U) continue;
+    for (let i = 0; i < C.getCount(); i++) { all++; if (pick(C.getElement(i, []), N.getElement(i, []), U.getElement(i, []), p.getMaterial().getName())) n++; }
+  }
+  return { n, all };
+};
+const gw = await field('gwanghwamun-square', (c, n) => isGrass(c[0], c[1], c[2], n[1])), dd = await field('ddp', (c, n, u, m) => m === 'DDP_Structure' && inTurf(u[1], c[0], c[1], c[2]));
+assert.ok(gw.n > 500 && gw.n < gw.all / 8, 'gwanghwamun lawn ' + JSON.stringify(gw)); assert.ok(dd.n > 1000 && dd.n < dd.all / 8, 'ddp roof ' + JSON.stringify(dd));
+assert.ok(!isGrass(.03, .09, .04, 1) && !isGrass(.16, .27, .07, 0) && !isGrass(.5, .5, .45, 1), 'pines, shrub sides and stone stay'); assert.ok(!inTurf(.8, .2, .19, .3) && !inTurf(.5) && inTurf(.8, .7, .7, .7), 'painted beams stay');
 
 const src = fs.readFileSync('public/props-ext/plaza-season.js', 'utf8'), ext = fs.readFileSync('public/props-ext/sign-extras.js', 'utf8');
 assert.ok(src.includes("import { bareAt } from '../lib/tree-season.js'") && src.includes('s.on === bare') && ext.includes("import('./plaza-season.js')") && ext.includes('pzs?.dispose()'), 'season rule and wiring');

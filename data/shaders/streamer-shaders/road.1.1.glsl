@@ -388,18 +388,21 @@ if(sz>.001)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.12,.1)*(.76+.08*mac)*
 if(uSnow>.001){
   bool paint=rdDet>1.5&&rdDet<9.4;
   // Lane lines lie where few wheels pass.
-  if(paint)rdSn=max(rdSn,rdDet>2.5&&rdDet<5.5&&abs(vRdUv.x)<.3?.55:.78*laidOver(vR01L.xz));
+  if(paint)rdSn=max(rdSn,rdDet>2.5&&rdDet<5.5&&abs(vRdUv.x)<.3?.55:.9*laidOver(vR01L.xz));
   // Snow lies where wheels and feet do not press it away. The noise breaks the
   // rim of thin cover into patches. Amounts are estimates from winter photographs.
   float snFar=S(.03,.3,rdFw),lump=mix(trN(r03(vR01L.xz,1.9,1024.)),.5,snFar);
   float crumb=mix(trN(r03(vR01L.xz,11.,1024.)),.5,S(.012,.06,rdFw));
   float depth=uSnow*rdSn+(mac-.5)*.22+(lump-.5)*.26+(crumb-.5)*.2;
-  float grit=trN(r03(vR01L.xz,43.,1024.))-.5;
-  grit*=1.-S(.004,.02,rdFw);
-  depth+=grit*.12;
-  rdSn=S(.22,.46,depth)*S(0.,.06,uSnow*rdSn);
+  // Two sizes of grain, each gone before it is smaller than a pixel.
+  float grit=.55*(trN(r03(vR01L.xz,43.,1024.))-.5)*(1.-S(.007,.022,rdFw))+.45*(trN(r03(vR01L.xz+vR01L.zx*vec2(.37,-.37),89.,1024.))-.5)*(1.-S(.003,.011,rdFw));
+  // Up close a rim is crumbs and grains, not a soft shadow.
+  float near=1.-S(.006,.022,rdFw);
+  depth+=grit*.34;
+  rdSn=S(.22+.05*near,.46-.05*near,depth)*S(0.,.06,uSnow*rdSn);
   // Covered paint gives way to the snow on the asphalt below it, so both show the same tracks.
-  if(paint&&rdSn>.45)discard;
+  // Its own rim breaks into grains, so no line of paint ends as if cut.
+  if(paint&&rdSn+grit*1.1+(crumb-.5)*.5>.45)discard;
   rdGrime=clamp(rdGrime*(.55+.9*lump)*(1.25-.6*rdSn),0.,1.);
   // Feet press the pavement snow flat and grey along the middle.
   if(isWalk>.5)rdGrime=.55*S(.42,.7,lump*.6+crumb*.4)*S(.3,1.,uSnow);

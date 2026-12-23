@@ -48,7 +48,8 @@ export function createSpeedSigns({ THREE }, scene) {
   let J = null, grid = null, mesh = null, levels = null, key = '', dead = 0, colls = [];
   const per = new Map(), why = { cand: 0, notRoad: 0, noKerb: 0, blocked: 0, near: 0, avoid: 0 };
   fetch(new URL('data/speed-limits.json', document.baseURI)).then(r => r.json()).then(j => { J = j; key = ''; }, () => {});
-  // map roads by 250 m cell of their sign points (built once)
+  // map roads by 250 m cell of their sign points (built once): road number x 2 + direction. The spots of a road are worked out
+  // again when it is near, since those of all 14,579 roads took 3 MB.
   function index() {
     const g = G(), R0 = g.manifest?.mapRoads;
     if (!R0 || !J) return false;
@@ -60,10 +61,19 @@ export function createSpeedSigns({ THREE }, scene) {
       if (k < 0 || !(R0[i][0] >= 1)) continue; // not on expressways (class 0): decks and ramps need their own placement
       signSpots(R0[i], ow[i] === '1').forEach((opts, dir) => {
         const c = Math.floor(opts[0][0] / 250) + ',' + Math.floor(opts[0][1] / 250);
-        (grid.get(c) || grid.set(c, []).get(c)).push([opts, k, i, dir]);
+        (grid.get(c) || grid.set(c, []).get(c)).push(i * 2 + dir);
       });
     }
     return true;
+  }
+  const candidates = new Map(); // of the cells around the viewer: [spots, number cell, road, direction]
+  function inCell(c) {
+    let out = candidates.get(c);
+    if (!out) candidates.set(c, out = (grid.get(c) || []).map(q => {
+      const i = q >> 1, m = G().manifest;
+      return [signSpots(m.mapRoads[i], m.mapOW?.[i] === '1')[q & 1], VALUES.indexOf(parseInt(J.v[i], 36) * 10), i, q & 1];
+    }));
+    return out;
   }
   // the kerb spot for one candidate: [x, y, z, yaw, cell, collider] or false, null while the road is not drawn yet
   function spot(c) {
@@ -115,10 +125,11 @@ export function createSpeedSigns({ THREE }, scene) {
     for (const t of g.streamer.boulevardTrees || []) avoid.push([t.x, t.z, .8]);
     for (const l of g.streetlights?.lamps || []) avoid.push([l.x, l.z, .8]);
     for (const s of g.busStops?.stops || []) avoid.push([s.x, s.z, 6]);
+    if (candidates.size > 64) candidates.clear();
     const RR = forceLow || g.mobile?.lowSpecActive ? RLOW : R, placed = [];
     let n = 0, cold = false;
     for (let cx = Math.floor((px - RR) / 250); cx <= Math.floor((px + RR) / 250); cx++) for (let cz = Math.floor((pz - RR) / 250); cz <= Math.floor((pz + RR) / 250); cz++) {
-      for (const c of grid.get(cx + ',' + cz) || []) {
+      for (const c of inCell(cx + ',' + cz)) {
         const o0 = c[0][0];
         if ((o0[0] - px) ** 2 + (o0[1] - pz) ** 2 > RR * RR || n >= MAX) continue;
         const b = spot(c);

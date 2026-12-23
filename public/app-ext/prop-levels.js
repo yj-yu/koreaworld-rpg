@@ -279,10 +279,10 @@ function open(group) {
   page.mesh.castShadow = first.castShadow; page.mesh.receiveShadow = first.receiveShadow; page.mesh.renderOrder = first.renderOrder;
   if (first.customDepthMaterial) page.mesh.customDepthMaterial = first.customDepthMaterial;
   page.sync();
-  // Without the extension Three.js draws a page one instance at a time.
+  // Without the extension Three.js draws a page one instance at a time. The WebGPU renderer walks the list itself (drawsLists).
   const { onBeforeRender, onBeforeShadow } = page.mesh;
   const can = renderer => {
-    if (renderer?.extensions?.has('WEBGL_multi_draw') !== false) return Object.assign(page.mesh, { onBeforeRender, onBeforeShadow });
+    if (renderer?.extensions?.has('WEBGL_multi_draw') !== false || renderer.drawsLists) return Object.assign(page.mesh, { onBeforeRender, onBeforeShadow });
     page.mesh._multiDrawCount = 0; page.mesh.visible = false;
     for (const e of sources) e.other ||= splitLevels({ THREE, scene, mesh: e.mesh, hi: e.load, far: e.far, get: e.get }); // the scene is being walked: the page stays in it, unseen
   };
@@ -299,7 +299,7 @@ function splitLevels({ THREE: given, scene, mesh, hi, far, get }) {
 function splitMesh({ THREE, scene, mesh, hi, far, get }) {
   const mask = mesh.layers.mask, cap = mesh.instanceMatrix.count, tiers = [null, null, null], from = new THREE.Vector3(1e9, 0, 0), eye = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), c = new THREE.Color(), s = new THREE.Sphere(), morphs = !!mesh.morphTexture, weights = { morphTargetInfluences: [...mesh.morphTargetInfluences || [0]] };
-  let gone = false, seen = '', asked = false;
+  let gone = false, seen = [], asked = false;
   const tier = (level, g) => {
     if (gone || !g) return;
     const m = tiers[level] = new THREE.InstancedMesh(g, mesh.material, cap);
@@ -310,7 +310,7 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     m.name = (mesh.name || 'prop') + ['-hi', '-std', '-far'][level]; m.count = 0; m.boundingSphere = new THREE.Sphere(); m.raycast = () => {};
     m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
     m.renderOrder = mesh.renderOrder;
-    (mesh.parent || scene).add(m); seen = '';
+    (mesh.parent || scene).add(m); seen = [];
     if (level === STD) mesh.layers.mask = 0;
   };
   if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
@@ -324,10 +324,10 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     // for their camera, then again for the main one, redid every module twice a frame.
     if (!mesh.parent || !camera.isPerspectiveCamera || globalThis.__koopCapture) return;
     const rich = detailed(scene), zoom = Math.min(1, 1.7320508 / camera.projectionMatrix.elements[5]) ** 2;
-    const key = [mesh.count, mesh.instanceMatrix.version, mesh.instanceColor?.version, mesh.morphTexture?.version, rich, zoom.toFixed(1)].join();
+    const near = Math.round(zoom * 10), made = mesh.instanceMatrix.version, tint = mesh.instanceColor?.version, morph = mesh.morphTexture?.version;
     eye.setFromMatrixPosition(camera.matrixWorld);
-    if (key === seen && eye.distanceToSquared(from) < 2) return;
-    seen = key; from.copy(eye);
+    if (seen[0] === mesh.count && seen[1] === made && seen[2] === tint && seen[3] === morph && seen[4] === rich && seen[5] === near && eye.distanceToSquared(from) < 2) return;
+    seen = [mesh.count, made, tint, morph, rich, near]; from.copy(eye);
     for (const m of tiers) if (m) { m.count = 0; m.boundingSphere.makeEmpty(); }
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, m4);

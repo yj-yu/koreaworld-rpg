@@ -1,11 +1,12 @@
 // Fit against the same nine indexed citizen files used by the street renderer.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { create } from '../public/npc/npc-geo.js';
 import { sleeveShare, walkStyleShader } from '../public/npc/walk-style.js';
-import { wardrobe, tailor, fabric } from '../public/npc/north-wardrobe.js';
+import { castLooks } from '../public/people/walkers.js';
+import { wardrobe, tailor, fabric, dressWalker } from '../public/npc/north-wardrobe.js';
 
 const read = name => readFileSync(new URL('../public/' + name, import.meta.url));
 const base = 'models/citizens/';
@@ -188,6 +189,52 @@ const partial = gx.merge(bodies.map((g,i) => i%2 ? null : g));
 const sparse = tailor(T, partial, ids);
 assert.ok(sparse.index.array.every(i => !(sparse.attributes.aKd.getX(i)%2)));
 assert.equal(tailor(T, partial.deleteAttribute('aCls'), ids), partial);
+
+// Realistic walkers borrow one body and keep its outfit as the view
+// moves in. Colours are chosen when a walker is spawned, including
+// whether the outermost visible layer is a light shirt or a dark coat.
+const archs = ids.map(id => ({ id }));
+for (const share of [1, .6]) for (const [season, t] of [['s', 29], ['m', 16], ['w', -6]]) {
+  const air = { season, temp: t }, original = castLooks(archs, share, air);
+  const cast = castLooks(archs, share, air, dressWalker);
+  const identity = m => [m.arch, m.k, m.age, m.look.sex, m.look.face, m.look.hair, m.look.shape];
+  assert.deepEqual(cast.map(identity), original.map(identity));
+  assert.deepEqual(cast, castLooks(archs, share, air, dressWalker));
+  assert.deepEqual(original, castLooks(archs, share, air), 'a return south must keep the original wardrobe');
+  const city = wardrobe(true, sleeveShare(t)), coast = wardrobe(false, sleeveShare(t));
+  for (const { arch, look, k, denim, blue } of cast) {
+    assert.ok(!denim && !blue);
+    assert.ok(look.wear.some(w => w.name === look.dye.top));
+    assert.ok(look.wear.some(w => w.name === look.dye.bottom));
+    assert.ok(!look.props.some(p => p.name === 'tie'));
+    const names = look.wear.map(w => w.name);
+    const pupil = arch.startsWith('kr-child');
+    assert.equal(look.props.some(p => p.name === 'neckerchief'), pupil && season !== 'w');
+    if (pupil) {
+      assert.ok(names.some(n => n === 'shirt' || n === 'shirt-short'));
+      assert.ok(names.includes('skirt-school') || names.includes('slacks'));
+      const bag = look.props.find(p => p.name === 'backpack');
+      if (bag) assert.ok(bag.narrow && bag.colour !== '#f4c422');
+    }
+    if (season === 'w') assert.ok(names.some(n => /^(puffer|coat|jacket-work)/.test(n)));
+    if (names.includes('blazer')) assert.ok(names.some(n => /shirt|blouse/.test(n)));
+    for (const item of [...look.wear, look.shoes]) {
+      assert.ok(item.tint.length === 3 && item.tint.every(Number.isFinite));
+      assert.ok(existsSync(new URL('../public/people-packs/' + item.name + '-' + look.sex + '.kpl', import.meta.url)), item.name);
+    }
+    for (const place of [city, coast]) {
+      const { c, lk } = place.look(arch, k, look.dye.top);
+      assert.equal(lk[2], place.look(arch, k).lk[2]);
+      if (pupil && season === 's') assert.ok((c >>> 16) > 190 && (c & 255) > 190);
+    }
+  }
+  const workers = cast.filter(m => m.arch === 'kr-worker');
+  assert.ok(workers.some(m => m.look.wear.every(w => !w.name.startsWith('work-vest'))));
+  if (season === 'm') {
+    assert.ok(workers.some(m => m.look.dye.top === 'jacket-work'));
+    assert.notEqual(city.look('kr-office-m', 1, 'blazer').c, coast.look('kr-office-m', 1, 'blazer').c);
+  }
+}
 
 // Verify that shader substitutions still match the production colour hook.
 const templates = JSON.parse(read('data/npc/templates.json'));

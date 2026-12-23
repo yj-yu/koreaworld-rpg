@@ -4,6 +4,7 @@
 import { loadCraft, byDistance } from './craft-pack.js';
 import { HULLS, createContacts, settle, touchdown, runOn } from './fleet-contacts.js';
 import { flightPanel } from './flight-panel.js';
+import { smallCockpit } from './small-cockpit.js';
 
 export const JET_ID = 'airliner';
 // 연료: 연료통 L, 순항할 때 시간당 L. 같은 급의 흔한 제원 어림(추정): 4인승 단발기 200, 34; 4톤급 쌍발 헬기 900, 300; 통로 하나 여객기 23,500, 3,000.
@@ -23,12 +24,18 @@ const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0,
 const glass = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .08, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide });
 // 조종석 안에서 볼 때: 겉면의 뒷면(안쪽 벽)에 바깥 도색이 비치지 않게 내장재 회색으로 칠한다
 const cabin = mat.clone();
-cabin.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(.13, .14, .155);'); };
+cabin.onBeforeCompile = sh => {
+  // 안쪽 벽: 위는 밝은 천장재, 창틀 아래는 짙은 내장재
+  sh.vertexShader = 'varying float vLiningY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLiningY = position.y;');
+  sh.fragmentShader = 'varying float vLiningY;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = mix(vec3(.075, .08, .088), vec3(.4, .39, .37), smoothstep(1.12, 1.2, vLiningY));');
+};
 cabin.customProgramCacheKey = () => 'aircraft-cabin';
 /** 조종석 시점을 켜고 끈다. 바깥에서 짙게 보이는 유리는 안에서 앞을 가리므로 숨긴다. 형상을 늦게 받아도 매 프레임 부르면 맞춰진다 */
 const inside = (root, kind) => (on, car, dt) => {
   let panel = root.getObjectByName('flight-panel');
-  if (on && !panel && (panel = flightPanel(THREE, kind))) root.add(panel);
+  let fittings = root.getObjectByName('cockpit');
+  if (on && !panel && (panel = flightPanel(THREE, kind))) { root.add(panel); if (fittings = smallCockpit(THREE, kind)) root.add(fittings); }
+  if (fittings) fittings.visible = on;
   if (panel) { panel.visible = on; if (on && car) panel.userData.update(car, dt); }
   for (const o of root.children) { if (o.name === 'glass') o.visible = !on; else if (o.name === 'body') o.material = on ? cabin : mat; }
 };
@@ -89,6 +96,20 @@ function stepJet(c, ud, lr, acc, brk, air, dt, top) {
   c.vy = lerp(c.vy || 0, lerp(-JET.sink * 2, c.speed * sin(c.pitch) * 1.15, lift), min(1, dt * (air ? 1.2 : 2.5)));
 }
 
+/** 자동 조종: 조종사가 자리를 비운 동안 고도, 방향, 속도를 지킨다. 앞쪽 땅이 높으면 300 m 여유를 두고 미리 올라간다. 땅에서는 주차 브레이크 */
+function cruise(c, dt, heightAt) {
+  const a = c.auto;
+  if (a.parked) { c.speed = 0; c.pitch = c.roll = c.vy = 0; return; }
+  const fx = -sin(c.yaw), fz = -cos(c.yaw); let alt = a.alt;
+  for (const d of [0, 1500, 3500, 6000]) alt = max(alt, heightAt(c.pos.x + fx * d, c.pos.z + fz * d) + 300);
+  alt = min(alt, 2550);
+  c.speed += clamp(a.speed - c.speed, -4 * dt, 4 * dt);
+  c.vy = lerp(c.vy || 0, clamp((alt - c.pos.y) * .12, -8, 26), min(1, dt * .8));
+  c.pitch = lerp(c.pitch || 0, c.vy / max(80, c.speed) + .02, min(1, dt));
+  c.yaw += clamp(Math.atan2(sin(a.yaw - c.yaw), cos(a.yaw - c.yaw)), -.03, .03) * dt;
+  c.roll = lerp(c.roll || 0, 0, min(1, dt * 1.2));
+}
+
 let contacts, contactsOf;
 function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, coll, spec) {
   if (contactsOf !== coll) { contactsOf = coll; contacts = createContacts(coll); }
@@ -98,7 +119,8 @@ function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, col
   const pw = dry ? 0 : (c.hp ?? 100) < 30 ? .62 : 1;
   const g = heightAt(c.pos.x, c.pos.z), isJ = id === JET_ID, isC = id === FC[5] || isJ;
   const top = spec.maxSpeed * (pw || 1);
-  if (isJ) stepJet(c, ud, lr, acc, brk, c.pos.y > g + .35, dt, top);
+  if (isJ && c.auto && !dry) cruise(c, dt, heightAt);
+  else if (isJ) stepJet(c, ud, lr, acc, brk, c.pos.y > g + .35, dt, top);
   else if (isC) {
     c.speed = acc ? (c.speed > top ? max(top, c.speed - 12 * dt) : min(top, c.speed + 25 * dt)) : brk ? max(-4, c.speed - 24 * dt) : c.speed * pow(.94, dt);
     if (c.pos.y > g + .35) {
@@ -143,12 +165,12 @@ function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, col
   } else c.airT = (c.airT || 0) + dt;
   c.agl = max(0, c.pos.y - g1);
   // 계기에 보일 출력: 누른 조작이 엔진에 천천히 전해진다(추정). 헬리콥터는 떠 있기만 해도 절반쯤 쓴다
-  c.power = lerp(c.power || 0, dry ? 0 : isC ? acc ? 1 : brk ? .05 : .2 : c.agl > .3 || ud > 0 ? clamp(.55 + ud * .25 + abs(fb) * .15, .2, 1) : .2, min(1, dt * 1.6));
+  c.power = lerp(c.power || 0, dry ? 0 : isC ? c.auto && !c.auto.parked ? .55 : acc ? 1 : brk ? .05 : .2 : c.agl > .3 || ud > 0 ? clamp(.55 + ud * .25 + abs(fb) * .15, .2, 1) : .2, min(1, dt * 1.6));
   // 기울어진 채 닿으면 바퀴보다 날개 끝, 기수, 꼬리, 로터가 먼저 땅을 친다
   const rub = contacts.scrape(c, id, dt, heightAt);
   if (rub?.imp) c.onHit?.(rub.imp, 0, 0); else if (rub?.drag) c.onHit?.(0, 0, 0, rub.drag);
   const M = AIR_FUEL[id];
-  c.burn = dry ? 0 : acc || !isC && c.airT ? isC ? 1 : M.glide + (1 - M.glide) * min(1, abs(fb) + max(0, ud)) : c.airT ? M.glide : M.idle;
+  c.burn = dry ? 0 : acc || c.auto && c.airT || !isC && c.airT ? isC ? 1 : M.glide + (1 - M.glide) * min(1, abs(fb) + max(0, ud)) : c.airT ? M.glide : M.idle;
   const fx = -sin(c.yaw), fz = -cos(c.yaw), vx = fx * c.speed + (c.kickX || 0), vz = fz * c.speed + (c.kickZ || 0);
   const tall = isJ ? 6 : 2.4, ceil = coll?.roadCeilAt ? coll.roadCeilAt(c.pos.x, c.pos.z, py, c.pos.y + tall) : Infinity;
   if (c.pos.y + tall > ceil) { c.pos.y = max(g1, ceil - tall); if (c.vy > 0) c.vy = 0; }

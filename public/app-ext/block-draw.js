@@ -257,6 +257,8 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       const page = { kind, items, table, blank, blank1, parts: new Float32Array(n * 4), suns: new Float32Array(n), uvs: new Float32Array(n * 4), uvs1: new Float32Array(n * 4),
         places: new THREE.DataTexture(new Float32Array(4 * n * 4 * 4), 16, n, 1023, 1015), order: new THREE.DataTexture(new Uint32Array(n), n, 1, 1029, 1014), live: false, wide: index.BYTES_PER_ELEMENT };
       // 16 texels wide: four parts in a row, more rows than needed
+      // Both go up at once: with only part 0 in view the order never changes, and an unsent table draws nothing.
+      page.places.needsUpdate = page.order.needsUpdate = true;
       items.forEach((e, i) => {
         const m = e.mesh.material, put = (dst, t) => { if (!t) return; const q = t.matrix.elements; dst.set([q[0], q[4], q[6], q[7]], i * 4); };
         put(page.uvs, m.map); put(page.uvs1, m.emissiveMap); page.parts.set([table.at.get(m.map.source), 0, m.roughness, m.metalness], i * 4); page.suns[i] = +e.mesh.receiveShadow;

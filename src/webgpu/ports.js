@@ -3,6 +3,7 @@ import * as ground from './ports/ground.js';
 import * as facade from './ports/facade.js';
 import * as water from './ports/water.js';
 import * as life from './ports/life.js';
+import { float, positionView, uniform } from 'three/tsl';
 import { portEach } from './ports/facade-patch.js';
 import { portText } from './ports/water-glsl.js';
 import { ShaderLib } from 'three/src/renderers/shaders/ShaderLib.js';
@@ -22,6 +23,8 @@ const EACH = new Set(['MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshLambe
 // The node renderer converts built-in materials and drops onBeforeCompile. Run the patch on Three's own
 // source once, only to collect its uniform objects and to recognise it, then apply the port.
 export function portPatch(node, material, renderer) {
+  const thin = material.userData.thinLine; // public/lib/thin-line.js
+  if (thin) { node.opacityNode = uniform(1).onObjectUpdate(({ renderer: r, camera }) => thin.at(r, camera)).div(positionView.z.negate().max(1e-3)).min(float(1)); return; }
   const lib = ShaderLib[BASE[material.type]];
   if (!lib || !Object.hasOwn(material, 'onBeforeCompile')) return;
   const shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, defines: material.defines || {} };

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { createShopSpill, SHOP_EDGES } from '../src/shop-spill.js';
+import { shutShare, createShopSpill, SHOP_EDGES } from '../src/shop-spill.js';
 import { applyShopSpill } from '../scripts/patches/shop-spill.mjs';
 
 function block({ x = 0, z, nz = 1, bays = 2, seed = 39, first = 3 }) {
@@ -61,7 +61,7 @@ for (const nz of [-1,1]) {
       for (let j=0; j<(bits&15); j++) {
         const mid = x - nz*(4*j+2-w);
         const bay = 3 + Math.floor((mid+24)/4);
-        const closed = sample(39,bay,29) <= (night>.85 ? .22 : .05);
+        const closed = sample(39,bay,29) <= (night>.85 ? shutShare(retail) : .05);
         const warm = sample(39,bay,31);
         const lit = night>.24 && !closed && sample(39,bay,0)<=rate;
         const tone = lit ? warm<.38 ? 1 : warm<.70 ? 2 : 3 : 0;

@@ -12,7 +12,7 @@ import { loadTrafficPack } from '../src/fleet/models.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 
-const LIMIT = { cars: 165, update: 1.1 }; // 2026-12-22 cloud: 157 cars, update 0.54 to 0.77 reference loops (base fleet only: 75 cars, 0.42)
+const LIMIT = { cars: 165, update: .5 }; // 2026-12-23 cloud: 157 cars, update 0.28 to 0.35 reference loops (0.09 to 0.25 on a busy machine); before PR 797 and 805 0.52 to 0.68
 
 const rd = f => fs.readFileSync(f), js = f => JSON.parse(rd(f));
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -40,16 +40,16 @@ const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heigh
 await traffic.readySignals;
 const ref = () => { const t = performance.now(); let s = 0; for (let i = 0; i < 2e6; i++) s += Math.sqrt(i); globalThis.__s = s; return performance.now() - t; };
 for (let i = 0; i < 600; i++) traffic.update(1 / 30, st.pos, null, []); // 20 s to fill the ring
-let ms = 0, cars = 0, peak = 0; const refs = [];
+let cars = 0, peak = 0; const refs = [], ms = [];
 for (let r = 0; r < 6; r++) {
   refs.push(ref());
   for (let i = 0; i < 50; i++) {
-    const t = performance.now(); traffic.update(1 / 30, st.pos, null, []); ms += performance.now() - t;
+    const t = performance.now(); traffic.update(1 / 30, st.pos, null, []); ms.push(performance.now() - t);
     const n = traffic.agents.reduce((k, a) => k + (a.active ? 1 : 0), 0); cars += n; peak = Math.max(peak, n);
   }
 }
-refs.sort((a, b) => a - b);
-const per = ms / 300, avg = cars / 300, refMs = refs[3], upd = per / refMs;
+refs.sort((a, b) => a - b); ms.sort((a, b) => a - b); // medians: another process on the machine stretches a few updates a lot
+const per = ms[150], avg = cars / 300, refMs = refs[3], upd = per / refMs;
 console.log(`[traffic-cost] Gangnam Station, all extra slots: ${avg.toFixed(1)} cars (peak ${peak}), update ${per.toFixed(2)} ms, reference ${refMs.toFixed(2)} ms, ${upd.toFixed(2)} reference loops (limits ${LIMIT.cars} cars, ${LIMIT.update})`);
 assert.ok(peak <= LIMIT.cars, `Gangnam runs ${peak} cars, limit ${LIMIT.cars}: measure frame JS on a real machine before raising it`);
 assert.ok(upd <= LIMIT.update, `one traffic update at Gangnam costs ${upd.toFixed(2)} reference loops, limit ${LIMIT.update}: measure frame JS on a real machine`);

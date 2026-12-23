@@ -144,4 +144,15 @@ fit(-5, 4, 209, 5, [
 ], [
   -2466.7,2425.8, -2467.4,2423, -2468,2419.3,
 ], 3.2, 5.2, RFLAG_ONEWAY);
+
+// OSM 1234555772. A straight strip clipped the west shop corner at
+// Yeongdeungpo Central Prugio City. Bow the middle of the walk just over
+// a metre towards Mullae-ro. Keep both junctions at the service road
+// and retain the shared crossing node at the north end.
+fit(-14, 10, 16, 7, [
+  -6704.2,5463.4, -6720.4,5418.8, -6741,5356.9,
+], [
+  -6704.2,5463.4, -6720.4,5418.8, -6724.4,5407.8, -6730,5393.1,
+  -6732.9,5384.5, -6735.5,5375.7, -6738.8,5363.7, -6741,5356.9,
+]);
 save(write);

@@ -762,4 +762,23 @@ function paintMetro(g,lamps) {
   poly('#477469',[[214,174],[224,169],[239,181],[244,179],[244,193],[214,193]]);
   poly('#c45836',[[214,186],[232,177],[242,177],[237,180],[244,183],[244,189],[214,190]]);
   fill(214,191,30,6,'#7d4439');
+  // Fill the unused corner under the roundel. The station's shrubs
+  // and the little leaves below each bloom share this patch. Batch the
+  // strokes by colour so it needs only five extra fills at atlas creation.
+  fill(3,151,81,101,'#354d2c');
+  let seed=210;
+  const rand=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  for(const [j,c] of ['#213822','#4d6a38','#618444','#78944b','#a5b95d'].entries()){
+    g.fillStyle=c;g.beginPath();
+    for(let i=0;i<140-j*22;i++){
+      const x=6+rand()*73,y=156+rand()*91,a=(rand()-.5)*3.14;
+      const r=4.6-j*.62,dx=r*Math.cos(a),dy=r*Math.sin(a);
+      g.moveTo(x-dx,y-dy);
+      g.lineTo(x-dy*.5,y+dx*.5);
+      g.lineTo(x+dx,y+dy);
+      g.lineTo(x+dy*.5,y-dx*.5);
+      g.closePath();
+    }
+    g.fill();
+  }
 }

@@ -15,16 +15,41 @@
 // explicit consented transcript is passed via options.transcripts[id].
 
 import { hashStr } from '../../../public/npc/psyche.js';
-import { SOCIAL_TOPICS, TOPIC_IDS, computeMindPsyche } from './social-loop.mjs';
+import { SOCIAL_TOPICS, TOPIC_IDS, CONTACT_LAYERS, computeMindPsyche } from './social-loop.mjs';
 import { normalizedAccuracy as surveyNormalizedAccuracy, testRetest, tvd } from './survey.mjs';
 
 const AI_PUNCT_RE = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']', 'g');
-const cleanText = s => String(s ?? '').replace(AI_PUNCT_RE, ',').trim();
+const DANGEROUS_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+]);
+function safeNum(v, fallback = NaN) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : fallback;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s) return fallback;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+}
+function safeStr(v, fallback = '') {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return fallback;
+}
+const cleanText = s => safeStr(s, '').replace(AI_PUNCT_RE, ',').trim();
 const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const sig = x => 1 / (1 + Math.exp(-x));
 const round = (v, digits = 4) => {
+  if (!Number.isFinite(v)) return 0;
   const m = 10 ** digits;
-  return Math.round(v * m) / m;
+  const r = Math.round(v * m) / m;
+  return r === 0 || !Number.isFinite(r) ? 0 : r;
 };
 const u01 = key => (hashStr(String(key)) + 0.5) / 4294967296;
 const zNorm = key => Math.sqrt(-2 * Math.log(u01(key + ':u1'))) * Math.cos(2 * Math.PI * u01(key + ':u2'));
@@ -43,7 +68,7 @@ export const KOSIS_AGE_WEIGHTS = Object.freeze({
 export const AGE_BANDS = Object.freeze(['18-29', '30-39', '40-49', '50-59', '60+']);
 
 export function ageBandOf(age) {
-  const a = Number.isFinite(+age) ? +age : 35;
+  const a = safeNum(age, 35);
   if (a < 30) return '18-29';
   if (a < 40) return '30-39';
   if (a < 50) return '40-49';
@@ -83,29 +108,33 @@ const REF_LIKERT_SD = 1.05;
 const REF_OPINION_SD = 0.42;
 
 function normalizeDemographics(id, profile = {}, psyche = null) {
-  const key = String(id);
+  const key = cleanText(id) || 'unknown';
   const p = profile && typeof profile === 'object' ? profile : {};
-  const age = cl(Math.round(+p.age || 35), 18, 90);
+  const age = cl(Math.round(safeNum(p.age, 35)), 18, 90);
   let sexLabel = '남성';
   if (p.sex != null) {
-    sexLabel = /여|female|^f$/i.test(String(p.sex).trim()) ? '여성' : '남성';
+    sexLabel = /여|female|^f$/i.test(safeStr(p.sex).trim()) ? '여성' : '남성';
   } else if (p.sx !== undefined) {
     sexLabel = p.sx ? '여성' : '남성';
   } else {
     sexLabel = (hashStr(key + ':sx') & 1) ? '여성' : '남성';
   }
-  const job = cleanText(p.job || '주민') || '주민';
-  const regionRaw = p.region || p.home || p.place || '서울';
-  const region = cleanText(String(regionRaw).replace(/^seoul:/i, '서울 ').replace(/^busan:/i, '부산 ')) || '서울';
+  const job = cleanText(p.job) || '주민';
+  const regionRaw = safeStr(p.region) || safeStr(p.home) || safeStr(p.place) || '서울';
+  const region = cleanText(regionRaw.replace(/^seoul:/i, '서울 ').replace(/^busan:/i, '부산 ')) || '서울';
   const emp = p.emp !== undefined
     ? Boolean(p.emp)
     : !(age < 20 || age >= 65 || /학생|어린이|은퇴|무직|구직|가사|주부/.test(job));
-  const fz = p.fz > 0 ? Math.round(+p.fz) : (1 + (hashStr(key + ':fz') % 4));
-  const workH = p.workH != null ? Math.max(0, +p.workH) : (emp ? 38 + (hashStr(key + ':wh') % 18) : 0);
-  const commH = p.commH != null ? Math.max(0, +p.commH) : (emp ? round(0.4 + ((hashStr(key + ':ch') % 16) / 10), 1) : 0);
+  const fzNum = safeNum(p.fz, NaN);
+  const fz = Number.isFinite(fzNum) && fzNum > 0 ? cl(Math.round(fzNum), 1, 50) : (1 + (hashStr(key + ':fz') % 4));
+  const whNum = safeNum(p.workH, NaN);
+  const workH = Number.isFinite(whNum) ? cl(whNum, 0, 168) : (emp ? 38 + (hashStr(key + ':wh') % 18) : 0);
+  const chNum = safeNum(p.commH, NaN);
+  const commH = Number.isFinite(chNum) ? cl(chNum, 0, 24) : (emp ? round(0.4 + ((hashStr(key + ':ch') % 16) / 10), 1) : 0);
   const incMed = [300, 520, 620, 600, 330];
   const bandIdx = age < 30 ? 0 : age < 40 ? 1 : age < 50 ? 2 : age < 60 ? 3 : 4;
-  const inc = p.inc > 0 ? Math.round(+p.inc) : Math.round(incMed[bandIdx] * (0.75 + u01(key + ':inc') * 0.55));
+  const incNum = safeNum(p.inc, NaN);
+  const inc = Number.isFinite(incNum) && incNum > 0 ? cl(Math.round(incNum), 0, 1e8) : Math.round(incMed[bandIdx] * (0.75 + u01(key + ':inc') * 0.55));
   const ps = psyche || computeMindPsyche(id, { ...p, age, fz, workH, commH, inc });
   const b5 = Array.isArray(ps.b5) && ps.b5.length === 5 ? ps.b5 : [0, 0, 0, 0, 0];
   const traits = {
@@ -117,7 +146,7 @@ function normalizeDemographics(id, profile = {}, psyche = null) {
   };
   return {
     id: key,
-    name: cleanText(p.name || '시민'),
+    name: cleanText(p.name) || '시민',
     age,
     sex: sexLabel,
     job,
@@ -215,7 +244,8 @@ function syntheticAnswer(qId, d, bias) {
 
 function normalizeProvidedTranscript(raw) {
   if (typeof raw === 'string') {
-    return [{ q: 'provided', text: '제공된 인터뷰 기록', a: cleanText(raw).slice(0, 1200) }];
+    const a = cleanText(raw).slice(0, 1200);
+    return a ? [{ q: 'provided', text: '제공된 인터뷰 기록', a }] : [];
   }
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 20).map((item, idx) => {
@@ -223,9 +253,10 @@ function normalizeProvidedTranscript(raw) {
       const defQ = INTERVIEW_QUESTIONS[idx];
       return { q: defQ ? defQ[0] : `q${idx + 1}`, text: defQ ? defQ[1] : `질문 ${idx + 1}`, a: cleanText(item).slice(0, 400) };
     }
-    const q = cleanText(item.q || INTERVIEW_QUESTIONS[idx]?.[0] || `q${idx + 1}`);
-    const text = cleanText(item.text || INTERVIEW_QUESTIONS[idx]?.[1] || `질문 ${idx + 1}`);
-    const a = cleanText(item.a || item.answer || '').slice(0, 400);
+    if (!item || typeof item !== 'object') return { q: '', text: '', a: '' };
+    const q = cleanText(item.q) || INTERVIEW_QUESTIONS[idx]?.[0] || `q${idx + 1}`;
+    const text = cleanText(item.text) || INTERVIEW_QUESTIONS[idx]?.[1] || `질문 ${idx + 1}`;
+    const a = (cleanText(item.a) || cleanText(item.answer)).slice(0, 400);
     return { q, text, a };
   }).filter(x => x.a.length > 0);
 }
@@ -388,7 +419,7 @@ function recentSocialMemoryBoost(mind) {
 }
 
 function extractGameSignals(mind) {
-  const id = String(mind?.id ?? 'unknown');
+  const id = safeStr(mind?.id, 'unknown');
   const p = mind?.p || {};
   const ps = mind?.psyche || computeMindPsyche(id, p);
   const b5 = Array.isArray(ps.b5) && ps.b5.length === 5 ? ps.b5 : [0, 0, 0, 0, 0];
@@ -399,9 +430,10 @@ function extractGameSignals(mind) {
   const nunchi = cl((ps.nunchi ?? 50) / 100, 0, 1);
   const trustPrior = mind?.grounding?.biasProfile?.trustPrior ?? cl(0.5 + 0.25 * (A - 0.5) - 0.15 * (N - 0.5) - (ps.iso ? 0.12 : 0), 0.1, 0.95);
   const lossAversion = mind?.grounding?.biasProfile?.lossAversion ?? cl(0.52 + 0.15 * (N - 0.5) + (ps.stress ? 0.08 : 0), 0.2, 0.95);
-  const incStress = (ps.stress && ps.src === 'money') ? 1 : ((p.inc > 0 && p.inc < 320) ? 0.6 : 0);
+  const incVal = safeNum(p.inc, 0);
+  const incStress = (ps.stress && ps.src === 'money') ? 1 : ((incVal > 0 && incVal < 320) ? 0.6 : 0);
   const memBoost = recentSocialMemoryBoost(mind);
-  const opLocal = Number.isFinite(+mind?.opinions?.local) ? +mind.opinions.local : 0;
+  const opLocal = safeNum(mind?.opinions?.local, 0);
   return { id, A, C, N, jeong, nunchi, trustPrior, lossAversion, incStress, stress: Boolean(ps.stress), memBoost, opLocal };
 }
 
@@ -530,19 +562,19 @@ function respondentWave(m, waveTag, seed, noiseScale, calibration) {
   const chatBoost = cl(((m.mem?.items || []).filter(x => x.kind === 'chat').length) * 0.03, 0, 0.25);
   const n = itemId => zNorm(`${seed}:${waveTag}:${id}:${itemId}`) * noiseScale;
 
-  const lsCal = cl((ps.ls ?? 6.4), 0, 10);
-  const lonelyBias = Number.isFinite(+calibration?.lonelyBias) ? +calibration.lonelyBias : 0;
-  const stressBias = Number.isFinite(+calibration?.stressBias) ? +calibration.stressBias : 0;
+  const lsCal = cl(safeNum(ps.ls, 6.4), 0, 10);
+  const lonelyBias = safeNum(calibration?.lonelyBias, 0);
+  const stressBias = safeNum(calibration?.stressBias, 0);
 
   const latent = {
     trust: (trustPrior * 2 - 1) + chatBoost + n('trust'),
     lonely: (ps.lonely ? 0.55 : -0.45) + 0.45 * (0.5 - E) - chatBoost + lonelyBias * 2 + n('lonely'),
     stress: (ps.stress ? 0.55 : -0.45) + 0.45 * (N - 0.5) + stressBias * 2 + n('stress'),
     life_sat: ((lsCal - 5) / 3.2) + n('life_sat'),
-    op_tax: (Number.isFinite(+m.opinions?.tax) ? +m.opinions.tax : 0) + n('op_tax'),
-    op_local: (Number.isFinite(+m.opinions?.local) ? +m.opinions.local : 0) + n('op_local'),
-    op_jobs: (Number.isFinite(+m.opinions?.jobs) ? +m.opinions.jobs : 0) + n('op_jobs'),
-    op_wfh: (Number.isFinite(+m.opinions?.wfh) ? +m.opinions.wfh : 0) + n('op_wfh'),
+    op_tax: safeNum(m.opinions?.tax, 0) + n('op_tax'),
+    op_local: safeNum(m.opinions?.local, 0) + n('op_local'),
+    op_jobs: safeNum(m.opinions?.jobs, 0) + n('op_jobs'),
+    op_wfh: safeNum(m.opinions?.wfh, 0) + n('op_wfh'),
   };
   const out = {};
   for (const it of PANEL_ITEMS) out[it.id] = toLikert(latent[it.id]);
@@ -578,17 +610,17 @@ function weightedSd(values, weights, mean) {
 }
 
 function summarizePanelSlice(sample, w1, games, weights, calibration) {
-  const lsVals = sample.map(m => cl(Number.isFinite(+m.psyche?.ls) ? +m.psyche.ls : 6.4, 0, 10));
+  const lsVals = sample.map(m => cl(safeNum(m.psyche?.ls, 6.4), 0, 10));
   const lonelyVals = sample.map(m => (Boolean(m.psyche?.lonely) && m.psyche?.sit !== 'relief') ? 1 : 0);
   const stressVals = sample.map(m => Boolean(m.psyche?.stress) ? 1 : 0);
   const trustVals = w1.map(r => r.trust);
 
-  const calLonely = Number.isFinite(+calibration?.lonelyBias) ? +calibration.lonelyBias : 0;
-  const calStress = Number.isFinite(+calibration?.stressBias) ? +calibration.stressBias : 0;
+  const calLonely = safeNum(calibration?.lonelyBias, 0);
+  const calStress = safeNum(calibration?.stressBias, 0);
 
   const topicSupport = {};
   for (const k of TOPIC_IDS) {
-    const xs = sample.map(m => Number.isFinite(+m.opinions?.[k]) ? +m.opinions[k] : 0);
+    const xs = sample.map(m => safeNum(m.opinions?.[k], 0));
     const mean = weightedMean(xs, weights);
     const sd = weightedSd(xs, weights, mean);
     const supportShare = weightedMean(xs.map(v => (v > 0 ? 1 : 0)), weights);
@@ -648,7 +680,7 @@ function sampleSd(xs) {
 }
 
 function computeDiversity(sample, w1, w2) {
-  const opinionSds = TOPIC_IDS.map(k => sampleSd(sample.map(m => (Number.isFinite(+m.opinions?.[k]) ? +m.opinions[k] : 0))));
+  const opinionSds = TOPIC_IDS.map(k => sampleSd(sample.map(m => safeNum(m.opinions?.[k], 0))));
   const meanOpinionSd = opinionSds.length ? opinionSds.reduce((a, b) => a + b, 0) / opinionSds.length : 0;
   const minOpinionSd = opinionSds.length ? Math.min(...opinionSds) : 0;
 
@@ -695,28 +727,35 @@ function evaluateNormalizedAccuracy(sample, w1, truth, retest) {
     let selfSum = 0;
     let normSum = 0;
     let normCount = 0;
+    let validCount = 0;
     for (let i = 0; i < n; i++) {
+      if (!truth[i] || typeof truth[i] !== 'object' || Array.isArray(truth[i])) continue;
+      if (!retest[i] || typeof retest[i] !== 'object' || Array.isArray(retest[i])) continue;
       const r = surveyNormalizedAccuracy(w1[i], truth[i], retest[i]);
       accSum += r.accuracy;
       selfSum += r.selfConsistency;
+      validCount++;
       if (r.normalized != null) {
         normSum += r.normalized;
         normCount++;
       }
     }
+    if (!validCount) return null;
     return {
-      n,
-      accuracy: round(accSum / n, 4),
-      selfConsistency: round(selfSum / n, 4),
+      n: validCount,
+      accuracy: round(accSum / validCount, 4),
+      selfConsistency: round(selfSum / validCount, 4),
       normalized: normCount ? round(normSum / normCount, 4) : null,
     };
   }
 
-  if (typeof truth !== 'object' || typeof retest !== 'object') return null;
+  if (typeof truth !== 'object' || Array.isArray(truth) || typeof retest !== 'object' || Array.isArray(retest)) return null;
 
   // Case 2: Map keyed by citizen id ({ [id]: { trust: 4, ... } }).
   const byId = new Map(sample.map((m, i) => [String(m.id), w1[i]]));
-  const matchedIds = Object.keys(truth).filter(k => byId.has(k) && truth[k] && typeof truth[k] === 'object' && retest[k] && typeof retest[k] === 'object');
+  const matchedIds = Object.keys(truth).filter(
+    k => byId.has(k) && truth[k] && typeof truth[k] === 'object' && !Array.isArray(truth[k]) && retest[k] && typeof retest[k] === 'object' && !Array.isArray(retest[k]),
+  );
   if (matchedIds.length > 0) {
     let accSum = 0;
     let selfSum = 0;
@@ -749,11 +788,15 @@ function evaluateNormalizedAccuracy(sample, w1, truth, retest) {
 }
 
 export function runCitizenPanel(mindsMap, options = {}) {
+  const o = options && typeof options === 'object' ? options : {};
   const allMinds = toMindArray(mindsMap);
-  const maxSample = Math.max(1, Math.min(2000, Math.round(+(options.maxSample ?? 200))));
-  const seed = options.seed ?? 1;
-  const noiseScale = cl(Number.isFinite(+options.noise) ? +options.noise : 0.16, 0, 1);
-  const calibration = options.calibration || null;
+  const rawMaxSample = safeNum(o.maxSample, safeNum(o.sampleSize, 200));
+  const maxSample = Math.max(1, Math.min(2000, Math.round(rawMaxSample)));
+  const seed = typeof o.seed === 'string' && o.seed.trim()
+    ? cleanText(o.seed).slice(0, 64)
+    : Math.floor(safeNum(o.seed, 1));
+  const noiseScale = cl(safeNum(o.noise, 0.16), 0, 1);
+  const calibration = o.calibration && typeof o.calibration === 'object' ? o.calibration : null;
   const timestampUtcMs = Date.now();
 
   if (!allMinds.length) {
@@ -816,20 +859,25 @@ export function runCitizenPanel(mindsMap, options = {}) {
   const raw = summarizePanelSlice(sample, w1, games, uniformWeights, calibration);
   const weighted = summarizePanelSlice(sample, w1, games, kosisWeights, calibration);
   const diversity = computeDiversity(sample, w1, w2);
-  const normAcc = evaluateNormalizedAccuracy(sample, w1, options.truth, options.retest);
+  const normAcc = evaluateNormalizedAccuracy(sample, w1, o.truth, o.retest);
 
   let marginalTvd = null;
-  if (options.marginalTruth && typeof options.marginalTruth === 'object') {
+  if (o.marginalTruth && typeof o.marginalTruth === 'object' && !Array.isArray(o.marginalTruth)) {
+    const panelItemIds = new Set(PANEL_ITEMS.map(it => it.id));
     marginalTvd = {};
-    for (const [itemId, targetDist] of Object.entries(options.marginalTruth)) {
+    for (const [itemId, targetDist] of Object.entries(o.marginalTruth)) {
+      if (DANGEROUS_KEYS.has(itemId) || !panelItemIds.has(itemId)) continue;
       if (!Array.isArray(targetDist) || targetDist.length !== 5) continue;
+      const cleanDist = targetDist.map(v => safeNum(v, NaN));
+      if (!cleanDist.every(Number.isFinite)) continue;
       const c = [0, 0, 0, 0, 0];
       for (let i = 0; i < n; i++) {
         const ans = w1[i][itemId];
         if (ans >= 1 && ans <= 5) c[ans - 1] += kosisWeights[i];
       }
-      marginalTvd[itemId] = tvd(c, targetDist);
+      marginalTvd[itemId] = tvd(c, cleanDist);
     }
+    if (!Object.keys(marginalTvd).length) marginalTvd = null;
   }
 
   return {
@@ -857,6 +905,10 @@ export function runCitizenPanel(mindsMap, options = {}) {
   };
 }
 
+function defaultContactLayerScales() {
+  return { household: 1, work: 1, school: 1, community: 1, transit: 1 };
+}
+
 export function defaultCalibrationState() {
   return {
     moodBias: 0,
@@ -864,6 +916,8 @@ export function defaultCalibrationState() {
     lonelyBias: 0,
     lifeSatBias: 0,
     varianceFloor: 0.30,
+    contactScale: 1.0,
+    contactLayerScales: defaultContactLayerScales(),
     cycles: 0,
     lastUtcMs: null,
     history: [],
@@ -876,43 +930,70 @@ const CALIBRATION_BOUNDS = Object.freeze({
   lonelyBias: [-0.20, 0.20],
   lifeSatBias: [-1.0, 1.0],
   varianceFloor: [0.25, 0.50],
+  contactScale: [0.5, 1.5],
+  contactLayerScale: [0.6, 1.5],
 });
 
 function resolveRawDelta(prevVal, payload, field, shortDeltaKey, targetKeys, obsKeys) {
   const deltaKey = `${field}Delta`;
-  if (payload[deltaKey] != null && Number.isFinite(+payload[deltaKey])) {
-    return { val: +payload[deltaKey], preScaled: false };
+  const deltaNum = safeNum(Object.hasOwn(payload, deltaKey) ? payload[deltaKey] : undefined, NaN);
+  if (Number.isFinite(deltaNum)) {
+    return { val: deltaNum, preScaled: false };
   }
-  if (shortDeltaKey && payload[shortDeltaKey] != null && Number.isFinite(+payload[shortDeltaKey])) {
-    return { val: +payload[shortDeltaKey], preScaled: true };
+  if (shortDeltaKey) {
+    const shortNum = safeNum(Object.hasOwn(payload, shortDeltaKey) ? payload[shortDeltaKey] : undefined, NaN);
+    if (Number.isFinite(shortNum)) {
+      return { val: shortNum, preScaled: true };
+    }
   }
-  const targets = payload.targets && typeof payload.targets === 'object' ? payload.targets : {};
-  const observed = payload.observed && typeof payload.observed === 'object' ? payload.observed : {};
+  const targets = payload.targets && typeof payload.targets === 'object' && !Array.isArray(payload.targets) ? payload.targets : {};
+  const observed = payload.observed && typeof payload.observed === 'object' && !Array.isArray(payload.observed) ? payload.observed : {};
   for (let i = 0; i < targetKeys.length; i++) {
     const tk = targetKeys[i];
     const ok = obsKeys[i];
-    const tv = targets[tk] ?? payload[tk];
-    const ov = observed[ok] ?? payload[ok];
-    if (tv != null && ov != null && Number.isFinite(+tv) && Number.isFinite(+ov)) {
-      return { val: +tv - +ov, preScaled: false };
+    const tvRaw = Object.hasOwn(targets, tk) ? targets[tk] : (Object.hasOwn(payload, tk) ? payload[tk] : undefined);
+    const ovRaw = Object.hasOwn(observed, ok) ? observed[ok] : (Object.hasOwn(payload, ok) ? payload[ok] : undefined);
+    const tv = safeNum(tvRaw, NaN);
+    const ov = safeNum(ovRaw, NaN);
+    if (Number.isFinite(tv) && Number.isFinite(ov)) {
+      return { val: tv - ov, preScaled: false };
     }
   }
-  if (payload[field] != null && Number.isFinite(+payload[field])) {
-    return { val: +payload[field] - prevVal, preScaled: false };
+  const fieldNum = safeNum(Object.hasOwn(payload, field) ? payload[field] : undefined, NaN);
+  if (Number.isFinite(fieldNum)) {
+    return { val: fieldNum - prevVal, preScaled: false };
   }
   return { val: 0, preScaled: false };
 }
 
 export function applyCalibrationNudge(calibrationState, payload = {}) {
+  const baseDef = defaultCalibrationState();
+  const prevRaw = calibrationState && typeof calibrationState === 'object' ? calibrationState : {};
+  const prevLayerRaw = prevRaw.contactLayerScales && typeof prevRaw.contactLayerScales === 'object' && !Array.isArray(prevRaw.contactLayerScales)
+    ? prevRaw.contactLayerScales
+    : {};
+  const prevLayerScales = {};
+  for (const l of CONTACT_LAYERS) {
+    prevLayerScales[l] = round(
+      cl(safeNum(Object.hasOwn(prevLayerRaw, l) ? prevLayerRaw[l] : 1.0, 1.0), ...CALIBRATION_BOUNDS.contactLayerScale),
+      4,
+    );
+  }
   const prev = {
-    ...defaultCalibrationState(),
-    ...(calibrationState && typeof calibrationState === 'object' ? calibrationState : {}),
-    history: Array.isArray(calibrationState?.history) ? calibrationState.history.slice(-19) : [],
+    ...baseDef,
+    moodBias: safeNum(prevRaw.moodBias, baseDef.moodBias),
+    stressBias: safeNum(prevRaw.stressBias, baseDef.stressBias),
+    lonelyBias: safeNum(prevRaw.lonelyBias, baseDef.lonelyBias),
+    lifeSatBias: safeNum(prevRaw.lifeSatBias, baseDef.lifeSatBias),
+    varianceFloor: safeNum(prevRaw.varianceFloor, baseDef.varianceFloor),
+    contactScale: round(cl(safeNum(prevRaw.contactScale, baseDef.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4),
+    contactLayerScales: prevLayerScales,
+    cycles: Math.max(0, Math.floor(safeNum(prevRaw.cycles, 0))),
+    lastUtcMs: prevRaw.lastUtcMs ?? null,
+    history: Array.isArray(prevRaw.history) ? prevRaw.history.slice(-19) : [],
   };
-  const p = payload && typeof payload === 'object' ? payload : {};
-  const rawGain = Number.isFinite(+p.gain)
-    ? +p.gain
-    : (Number.isFinite(+p.gainK) ? +p.gainK : (Number.isFinite(+p.k) ? +p.k : 0.25));
+  const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  const rawGain = safeNum(p.gain, safeNum(p.gainK, safeNum(p.k, 0.25)));
   const baseGain = cl(rawGain, 0.05, 1.0);
   const shockDampened = Boolean(p.shockDampened);
   const effectiveGain = round(shockDampened ? baseGain * 0.4 : baseGain, 4);
@@ -929,10 +1010,74 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
   const nextLifeSat = round(cl(prev.lifeSatBias + stepOf(rawLifeSat), ...CALIBRATION_BOUNDS.lifeSatBias), 4);
 
   let nextFloor = prev.varianceFloor;
-  if (p.varianceFloor != null && Number.isFinite(+p.varianceFloor)) {
-    nextFloor = round(cl(+p.varianceFloor, ...CALIBRATION_BOUNDS.varianceFloor), 4);
-  } else if (p.varianceFloorDelta != null && Number.isFinite(+p.varianceFloorDelta)) {
-    nextFloor = round(cl(prev.varianceFloor + effectiveGain * +p.varianceFloorDelta, ...CALIBRATION_BOUNDS.varianceFloor), 4);
+  const vfNum = safeNum(Object.hasOwn(p, 'varianceFloor') ? p.varianceFloor : undefined, NaN);
+  const vfDeltaNum = safeNum(Object.hasOwn(p, 'varianceFloorDelta') ? p.varianceFloorDelta : undefined, NaN);
+  if (Number.isFinite(vfNum)) {
+    nextFloor = round(cl(vfNum, ...CALIBRATION_BOUNDS.varianceFloor), 4);
+  } else if (Number.isFinite(vfDeltaNum)) {
+    nextFloor = round(cl(prev.varianceFloor + effectiveGain * vfDeltaNum, ...CALIBRATION_BOUNDS.varianceFloor), 4);
+  }
+
+  // Contact scale calibration: supports contactScaleDelta, target/observed dailyContactsMean, or contactScale target.
+  const targetsObj = p.targets && typeof p.targets === 'object' && !Array.isArray(p.targets) ? p.targets : {};
+  const observedObj = p.observed && typeof p.observed === 'object' && !Array.isArray(p.observed) ? p.observed : {};
+  let nextContactScale = prev.contactScale;
+  const csDelta = safeNum(Object.hasOwn(p, 'contactScaleDelta') ? p.contactScaleDelta : undefined, NaN);
+  const csDirect = safeNum(Object.hasOwn(p, 'contactScale') ? p.contactScale : undefined, NaN);
+  const targetContacts = safeNum(
+    Object.hasOwn(targetsObj, 'dailyContactsMean')
+      ? targetsObj.dailyContactsMean
+      : (Object.hasOwn(p, 'targetDailyContacts') ? p.targetDailyContacts : undefined),
+    NaN,
+  );
+  const obsContacts = safeNum(
+    Object.hasOwn(observedObj, 'dailyContactsMean')
+      ? observedObj.dailyContactsMean
+      : (Object.hasOwn(p, 'observedDailyContacts') ? p.observedDailyContacts : undefined),
+    NaN,
+  );
+  if (Number.isFinite(csDelta)) {
+    nextContactScale = round(cl(prev.contactScale + effectiveGain * csDelta, ...CALIBRATION_BOUNDS.contactScale), 4);
+  } else if (Number.isFinite(targetContacts) && Number.isFinite(obsContacts) && obsContacts > 0.05) {
+    const desiredScale = cl(prev.contactScale * (targetContacts / obsContacts), ...CALIBRATION_BOUNDS.contactScale);
+    nextContactScale = round(cl(prev.contactScale + effectiveGain * (desiredScale - prev.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4);
+  } else if (Number.isFinite(csDirect)) {
+    nextContactScale = round(cl(prev.contactScale + effectiveGain * (csDirect - prev.contactScale), ...CALIBRATION_BOUNDS.contactScale), 4);
+  }
+
+  // Per-layer contact scale calibration: supports contactLayerScales, contactLayerScaleDeltas, or targets/observed contactsByLayer.
+  const nextLayerScales = { ...prev.contactLayerScales };
+  const appliedLayerScales = {};
+  const rawLayerPatch = p.contactLayerScales && typeof p.contactLayerScales === 'object' && !Array.isArray(p.contactLayerScales)
+    ? p.contactLayerScales
+    : null;
+  const rawLayerDeltaPatch = p.contactLayerScaleDeltas && typeof p.contactLayerScaleDeltas === 'object' && !Array.isArray(p.contactLayerScaleDeltas)
+    ? p.contactLayerScaleDeltas
+    : null;
+  const targetByLayer = targetsObj.contactsByLayer && typeof targetsObj.contactsByLayer === 'object' && !Array.isArray(targetsObj.contactsByLayer)
+    ? targetsObj.contactsByLayer
+    : null;
+  const obsByLayer = observedObj.contactsByLayer && typeof observedObj.contactsByLayer === 'object' && !Array.isArray(observedObj.contactsByLayer)
+    ? observedObj.contactsByLayer
+    : null;
+
+  for (const l of CONTACT_LAYERS) {
+    const prevL = prev.contactLayerScales[l];
+    let nextL = prevL;
+    const dL = rawLayerDeltaPatch && Object.hasOwn(rawLayerDeltaPatch, l) ? safeNum(rawLayerDeltaPatch[l], NaN) : NaN;
+    const dirL = rawLayerPatch && Object.hasOwn(rawLayerPatch, l) ? safeNum(rawLayerPatch[l], NaN) : NaN;
+    const tL = targetByLayer && Object.hasOwn(targetByLayer, l) ? safeNum(targetByLayer[l], NaN) : NaN;
+    const oL = obsByLayer && Object.hasOwn(obsByLayer, l) ? safeNum(obsByLayer[l], NaN) : NaN;
+    if (Number.isFinite(dL)) {
+      nextL = round(cl(prevL + effectiveGain * dL, ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+    } else if (Number.isFinite(tL) && Number.isFinite(oL) && oL > 0.01) {
+      const desiredL = cl(prevL * (tL / oL), ...CALIBRATION_BOUNDS.contactLayerScale);
+      nextL = round(cl(prevL + effectiveGain * (desiredL - prevL), ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+    } else if (Number.isFinite(dirL)) {
+      nextL = round(cl(prevL + effectiveGain * (dirL - prevL), ...CALIBRATION_BOUNDS.contactLayerScale), 4);
+    }
+    nextLayerScales[l] = nextL;
+    appliedLayerScales[l] = round(nextL - prevL, 4);
   }
 
   const applied = {
@@ -941,6 +1086,8 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
     lonelyBias: round(nextLonely - prev.lonelyBias, 4),
     lifeSatBias: round(nextLifeSat - prev.lifeSatBias, 4),
     varianceFloor: round(nextFloor - prev.varianceFloor, 4),
+    contactScale: round(nextContactScale - prev.contactScale, 4),
+    contactLayerScales: appliedLayerScales,
   };
 
   const utcMs = Date.now();
@@ -956,6 +1103,8 @@ export function applyCalibrationNudge(calibrationState, payload = {}) {
     lonelyBias: nextLonely,
     lifeSatBias: nextLifeSat,
     varianceFloor: nextFloor,
+    contactScale: nextContactScale,
+    contactLayerScales: nextLayerScales,
     cycles,
     lastUtcMs: utcMs,
     history,

@@ -100,7 +100,7 @@ def over_heels(v, shoes, feet, room=.010):
     return v
 
 
-def over_toes(v, shoes, feet, room=.010, most=.045):
+def over_toes(v, shoes, feet, room=.014, most=.06):
     """The front of a hem lies on the shoe: where laces or a tongue would come through, the cloth moves forwards over them, down to the height where it ends."""
     v = v.copy(); p = np.vstack([p for p, _, _ in shoes]); turns, ys = np.linspace(-1.9, 1.9, 39), np.arange(.02, .19, .008)
     for foot in feet:

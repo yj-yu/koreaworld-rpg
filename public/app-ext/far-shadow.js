@@ -10,6 +10,7 @@
 // by the black second light, so scenes with two real suns are unaffected.
 import { createStreetGlow, patchGlow } from './street-glow.js';
 import { createLmShadow } from './lm-shadow.js';
+import { createStillShadow } from './still-shadow.js';
 
 const LAYER = 28, SIZE = 2048;
 
@@ -27,10 +28,10 @@ float sunShade(bool pair) {
   float shade = k > 0. ? nearSun() : 1.;
   if (k >= 1.) return shade;
   DirectionalLightShadow s = directionalLightShadows[1];
-  // Fade at the rim of the wide map as well, so no line crosses the city.
+  // Fade over the last quarter of the wide map, so no line crosses the city.
   vec2 r = abs(vDirectionalShadowCoord[1].xy * 2. - 1.);
   float wide = getShadow(directionalShadowMap[1], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[1]);
-  return mix(mix(wide, 1., smoothstep(.86, .99, max(r.x, r.y))), shade, k);
+  return mix(mix(wide, 1., smoothstep(.72, .99, max(r.x, r.y))), shade, k);
 }
 #endif
 `;
@@ -65,9 +66,8 @@ ${direct}
   return true;
 }
 
-// Half width of the wide map. Detailed tiles, the only ones that cast, end near
-// 850 m, so a wider map would only be blurrier.
-export const reach = altitude => altitude < 100 ? 768 : 960;
+// Half width of the wide map. A wider one would only be blurrier.
+export const reach = altitude => altitude < 100 ? 768 : 1400;
 
 export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   let glow;
@@ -89,6 +89,8 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   scene.add(light, light.target);
   // Landmark parts cast through one batch per side (lm-shadow.js).
   const lms = createLmShadow({ THREE, scene, renderer });
+  // What stands still is kept from frame to frame in the detailed map as well.
+  const still = createStillShadow({ THREE, scene, sun, far: shadow, renderer });
 
   const from = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), at = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   let half = 0, cx = 1e9, cz = 1e9, seen = -1, last = -1e9, count = 0;
@@ -109,6 +111,7 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
     update(x, y, z, altitude, dir, now = performance.now()) {
       glow?.update?.(x, y, z, now);
       lms.update();
+      still?.update(version(), now);
       shadow.intensity = sun.shadow.intensity;
       if (!light.castShadow) { half = 0; return false; }
       const S = reach(altitude), v = version(), age = now - last;

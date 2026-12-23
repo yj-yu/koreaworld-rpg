@@ -29,7 +29,7 @@ function game() {
   const h = (x, z) => (z < 0 ? 0 : 1.5);
   const fleet = createFleetManager({ scene: new T.Scene(), st, coll, heightAt: h, surfaceAt: h, clampWorld() {}, onToast: t => said.push(t), onModeChange() {} });
   fleet.sea.rocks = { list: [], at: (x, z) => (Math.hypot(x, z + 300) < 20 ? {} : null), inside: () => false };
-  return { st, c: st.car, fleet, said, gone, run(s, keys = [], fps = 30) { for (let i = 0; i < s * fps; i++) { fleet.update(1 / fps, new Set(keys), new T.Vector3()); assert.ok([this.c.speed, this.c.yaw, ...this.c.pos].every(Number.isFinite), 'finite'); } } };
+  return { st, coll, c: st.car, fleet, said, gone, run(s, keys = [], fps = 30) { for (let i = 0; i < s * fps; i++) { fleet.update(1 / fps, new Set(keys), new T.Vector3()); assert.ok([this.c.speed, this.c.yaw, ...this.c.pos].every(Number.isFinite), 'finite'); } } };
 }
 const aboard = (x = 0, z = -60, yaw = 0) => { const g = game(); g.fleet.selectVehicle('sedan_c', true); g.fleet.board(false, () => null, () => {}, () => {}); g.st.mode = 'drive'; g.run(.1); Object.assign(g.c, { yaw, hp: 100 }); g.c.pos.set(x, 0, z); return g; };
 
@@ -66,6 +66,21 @@ for (const fps of [15, 120]) { const g = aboard(-100, -80, Math.PI); g.run(12, [
 }
 { // 부서지면 가라앉고, 걸어서 부르면 전에 몰던 차가 온다
   const g = aboard(-4000, -4000, 0); g.c.hp = 1; g.c.onHit(9, 0, 1, 40); g.run(.3); assert.ok(g.c.wrecked); g.fleet.dismount(); g.st.mode = 'walk'; g.run(6); assert.ok(g.c.wrecked && !g.fleet.boatNear()); assert.ok(g.c.pos.y < -1.5, 'sinks ' + g.c.pos.y);
+}
+{ // 바다에서 키를 놓으면 선원이 이어서 몰고, 그동안 배 안을 걸어 다닌다
+  const { ChunkCollider } = await import('../src/streamer.js'), { solidsOf } = await import('../public/traffic-ext/moving-solids.js'); store.clear(); const g = aboard(-4000, -4000, 0), coll = new ChunkCollider();
+  const real = globalThis.__game; Object.assign(g.coll, { surfaceAt: (...a) => coll.surfaceAt(...a), roadCeilAt: (...a) => coll.roadCeilAt(...a) }); const S = coll.solids = solidsOf(g.coll), P = g.st.pos;
+  Object.assign(real, { st: g.st, setMode: m => { if (g.st.mode === 'drive') g.fleet.dismount(); g.st.mode = m; }, toggleCar: () => g.fleet.board(false, () => null, real.setMode, () => {}) });
+  g.run(15, ['KeyW']); const v = g.c.speed, sea = g.fleet.sea; assert.ok(g.fleet.leaveHelm() && g.st.mode === 'walk' && sea.crew, 'the crew takes the helm');
+  const local = () => { const b = sea.body, dx = P.x - b.x, dz = P.z - b.z; return [dx * b.fz - dz * b.fx, dx * b.fx + dz * b.fz]; };
+  const near = (a, b, m) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < .05, m + ' ' + a + ' / ' + b); near(local(), [.42, -2], 'stands beside the helm');
+  const z0 = g.c.pos.z; g.run(20); assert.ok(z0 - g.c.pos.z > 120 && g.c.speed > 6 && g.c.speed <= v, 'sails on ' + (z0 - g.c.pos.z)); near(local(), [.42, -2], 'and carries whoever stands on board'); assert.ok(Math.abs(P.y - S.place(sea.body, [.42, .82, -2]).y) < 1e-6, 'feet on the floor');
+  assert.ok(g.fleet.boatNear().aboard); const spot = l => sea.body.spots.find(s => s.label.includes(l)); assert.ok(spot('키 잡고') && spot('세워') && !spot('뭍으로'));
+  spot('세워').run(); g.run(25); assert.ok(Math.abs(g.c.speed) < .3, 'stops when asked ' + g.c.speed); spot('몰아').run(); g.run(15); assert.ok(g.c.speed > 4, 'and goes again');
+  spot('키 잡고').run(); assert.ok(g.st.mode === 'drive' && !sea.crew && g.c.speed > 4, 'takes the helm under way'); g.run(1); assert.equal(sea.body, null);
+  g.fleet.dismount(); g.st.mode = 'walk'; g.run(1); assert.ok(sea.crew, 'F out at sea does the same'); P.x += 60; g.run(40); assert.ok(!sea.crew && g.c.speed === 0, 'the boat waits for a passenger who left');
+  // 앞에 암초와 뭍: 선원이 비켜 가고 배는 상하지 않는다
+  for (const [x, z, yaw] of [[3, -170, 0], [-1500, -160, Math.PI], [-1500, -160, 2.6]]) { const h = aboard(x, z, yaw); Object.assign(h.coll, g.coll, { solids: null }); Object.assign(globalThis.__game, { st: h.st, setMode: m => { h.fleet.dismount(); h.st.mode = m; } }); h.c.speed = 7; h.fleet.leaveHelm(); h.run(90); assert.ok(h.c.hp > 99 && h.fleet.sea.crew, `kept clear from ${x} ${z}: ${h.c.hp}`); }
 }
 { // 급유와 정비는 항구에서, 바다에서는 급유선
   const car = o => ({ vid: BOAT_ID, pos: { x: 0, z: 0 }, tank: 600, fuel: 100, hp: 50, agl: 0, speed: 0, ...o }), C = AIR_COST[BOAT_ID];

@@ -9,7 +9,7 @@ import { BOARD_RADIUS, WAVE_RADIUS, canWaveToBus, waveToBus, stepBusDoors, frame
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
 import { finishCar, fleetTurn, carWet, carSnow } from '../fleet/exterior.js';
-import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
+import { parkedGeometry, packTraffic, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
 import { setTrafficMeta, getTrafficMeta, patchShader, colorPart, dressRoad, postFoot } from '../props/streetlights.js';
 import { key as cellKey } from '../props/streetlight-placement.js';
@@ -336,7 +336,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 수배 때만 나오는 예비 순찰차(traffic-meta wanted.reserve): 같은 메시의 뒤 칸, 다른 차의 번호를 밀지 않게 맨 뒤 agents에 붙인다
     const rsv = k === 'police' ? WS.reserve | 0 : 0;
     const pk = PK_K.indexOf(k), tot = cnt + rsv + (pk < 0 ? 0 : PK_N + (pk <= 5 || pk === 9 ? PK_A : 0) + (pk === 14 ? PK_DEPOT : 0));
-    const im = makeIM(parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
+    const im = makeIM(parkedGeometry(model, fin), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot).fill(16 / 2048), 1));
     im.geometry.setAttribute('aHid', new InstancedBufferAttribute(im.hidA = new Float32Array(tot), 1));
     const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
@@ -362,7 +362,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 일반 형상("~std"): 25 ~ 60 m, 화질이 낮음이면 가까이에서도 쓴다.
     for (const q of ['far', 'std']) {
       yield;
-      const fg = parkedGeometry(model, (fin ?? 'default') + '~' + q, true)?.clone();
+      const fg = parkedGeometry(model, (fin ?? 'default') + '~' + q, true);
       if (fg) fg.busRows = rg.busRows, fg.cabOf = rg, // 거리 단계가 바뀌어도 같은 차에는 같은 사람이 탄다(sign-wheel.js uCab)
         im.rIM[q] = lo(fg, '-' + q);
     }
@@ -431,8 +431,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // 운전자만 묶어 인스턴스로 그린다. 배달통 색이 옷에 섞이지 않고, 주차와 탈취에는 빈 차체만 남는다.
   // 이전 교통 팩은 지방 오토바이에 운전자가 붙어 있고 별도 운전자 모델이 없다.
   const riderGeo = riderCap && parkedGeometry('scooter_125', 'rider', true);
-  const riders = riderGeo && makeIM(riderGeo.clone(), trafficMat.clone(), riderCap, 'scooter-riders', 1), riderF = riders && parkedGeometry('scooter_125', 'rider~far', true);
-  if (riderF) riders.far = Object.assign(makeIM(riderF.clone(), riders.material, riderCap, 'scooter-riders-far', 1), { count: 0 });
+  const riders = riderGeo && makeIM(riderGeo, trafficMat.clone(), riderCap, 'scooter-riders', 1), riderF = riders && parkedGeometry('scooter_125', 'rider~far', true);
+  if (riderF) riders.far = Object.assign(makeIM(riderF, riders.material, riderCap, 'scooter-riders-far', 1), { count: 0 });
   // Each slot wears its own jacket, trousers and helmet: three 24 bit colours in the instance colour (rider.*.glsl, traffic-meta rider.wear)
   const RD = riders && TM.rider;
   if (RD) {
@@ -448,6 +448,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
 
   // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
+  let polesSent = 0;
   const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleR.castShadow = true; poleMesh.visible = false;
   const roadSigns = TM.roadSigns || [], signTex = buildRoadSignAtlas(roadSigns);
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.096).translate(1.62, 5.26, 0);
@@ -463,9 +464,17 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // 새로 그린 도로명 칸(512x128)만 GPU에 올린다. 예전에는 칸 하나가 바뀌어도 2048 아틀라스 전체를 다시 올려(16MB + 밉맵) 비행 중 끊겼다.
   // 아직 GPU 텍스처가 없으면 첫 업로드가 캔버스 전체를 올리므로 건너뛴다. 결과 텍스처는 전체 업로드와 픽셀 단위로 같다.
   const sQ = signTex.userData.q, sCv = sQ && Object.assign(document.createElement('canvas'), { width: 512, height: 128 });
+  // drawn: what each cell shows. sent: the card's copy. pack: writes a cell into its packed form on phones (lib/tex-pack.js), 1 while that is made
+  const drawn = new Map(); let sent = null, pack;
   signMesh.onBeforeRender = r => {
-    if (!sQ?.size) return;
-    let w = r.properties.get(signTex).__webglTexture;
+    if (!sQ || pack === 1) return;
+    const own = r.properties.get(signTex);
+    let w = own.__webglTexture;
+    if (sent && w !== sent) { sent = null; pack = undefined; for (const [c, v] of drawn) if (!sQ.has(c)) sQ.set(c, v); } // the graphics context was lost, and the names with it
+    if (!sQ.size) {
+      if (pack === undefined && r.texPack?.cells) { pack = 1; r.texPack.cells(signTex, 512, 128).then(f => { pack = f; if (f) sent = own.__webglTexture; }, () => { pack = null; }); }
+      return;
+    }
     const first = !w;
     if (first) { r.initTexture(signTex); w = r.properties.get(signTex).__webglTexture; if (!w) return; }
     const gl = r.getContext(), cx = sCv.getContext('2d');
@@ -478,9 +487,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       const x = (c & 3) * 512, y = (c >> 2) * 128;
       cx.setTransform(1, 0, 0, 1, -x, -y);
       if (v) drawRoadSignCell(cx, c, v[0], v[1], v[2]); else { cx.fillStyle = '#004C97'; cx.fillRect(x, y, 512, 128); }
-      gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv);
+      drawn.set(c, v);
+      if (pack) { if (!pack(sCv, x, 1920 - y)) return void signTex.dispose(); } else gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv);
     }
-    gl.generateMipmap(3553);
+    if (!pack) gl.generateMipmap(3553);
+    sent = w;
   };
   // 교차로명판(서울시 교차로 관리번호별 이름, public/data/intersections.json): 교차로마다 첫 신호등 도로명판 아래에 같은 메시 인스턴스로(DC 0 추가)
   let ixGrid = null, plateN = 0;
@@ -534,7 +545,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         const R = ab ? parseRoadNames(ab) : null;
         if (!R) return;
         rnTiles.set(k, R);
-        if (rnTiles.size > 12) for (const key of rnTiles.keys()) { if (rnTiles.size <= 12) break; if (key !== k) rnTiles.delete(key); }
+        if (rnTiles.size > 6) for (const key of rnTiles.keys()) { if (rnTiles.size <= 6) break; /* 650 m touch at most four 2 km tiles */ if (key !== k) rnTiles.delete(key); }
         if (Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
       }).catch(() => rnTiles.delete(k));
     });
@@ -708,14 +719,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     for (const b of [riders, riders?.far]) if (b) { uploadPrefix(b.instanceMatrix, b.count); if (b.instanceColor) uploadPrefix(b.instanceColor, b.count); }
     uploadPrefix(hulls.mesh.instanceMatrix, hulls.end());
     const PM = poleMesh.instanceMatrix.array, QM = poleR.instanceMatrix.array;
-    let n = 0;
+    let n = 0, fresh = false; // the same poles in the same order are not sent again
     for (let i = 0; i < poleMesh.count; i++) {
       const o = i * 16;
       if (cam && !_fr.intersectsSphere(_sp.set(_pos.set(PM[o + 12], PM[o + 13] + 3, PM[o + 14]), 9 + 0.15 * Mhypot(PM[o + 12] - vx, PM[o + 14] - vz)))) continue;
-      for (let k = 0; k < 16; k++) QM[n * 16 + k] = PM[o + k];
+      for (let k = 0; k < 16; k++) if (QM[n * 16 + k] !== PM[o + k]) { QM[n * 16 + k] = PM[o + k]; fresh = true; }
       n++;
     }
-    poleR.count = n; uploadPrefix(poleR.instanceMatrix, n);
+    poleR.count = n; if (fresh || n > polesSent) { uploadPrefix(poleR.instanceMatrix, n); polesSent = n; }
   }
 
   // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
@@ -3673,6 +3684,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
 
   yield;
   if (st?.pos) yield* initSteps(st.pos.x, st.pos.z);
+  // Most kinds and levels are not drawn at any one time: every finished shape waits as the small numbers of its file (fleet/packed-shape.js)
+  for (const m of [...meshList.flatMap(im => [im.rIM, im.rIM.far, im.rIM.std]), riders, riders?.far]) if (m) { packTraffic(m.geometry); yield; }
 
   // [BLDG-A] V41 shot helper (gpu-a): the nearest active ambulance or fire engine (or police car) to the player runs with its light bar on
   // (or off). Idle emergency vehicles drive with the bar dark (spawn lights 30 %, regional runs every 3 to 5 min from a base 120 to 850 m

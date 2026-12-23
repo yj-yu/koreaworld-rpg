@@ -10,6 +10,7 @@ import { createMoves } from './faces.js';
 import { DYES } from './parts-layout.js';
 import { trouble } from './switch.js';
 
+// packs: bytes the worker keeps unpacked, besides bodies and faces.
 // near: how many people may use each of the three closer shapes at once. sharp: pixels one metre covers on the screen from
 // which on a shape is used (on a 1080 pixel high picture 3, 8 and 40 m away).
 const GROUND = 70; // metres: further away the dark under the shoes is less than a pixel or two
@@ -17,8 +18,8 @@ const SHARP = [280, 105, 21];
 export const TINY = 9;        // below this (90 m) the fifth shape: the points of the fourth with a fifth of the triangles
 // The stores hold everybody `near` allows at once (tests/people-levels.mjs counts it): one that is short keeps people coarse.
 export const QUALITY = {
-  high: { near: [4, 14, 46], people: 320, flock: 1400, art: { skin: 2048, big: 1024, bigLayers: 28, small: 256, smallLayers: 96 }, stores: { skin: [160e3, 640e3], eyes: [12e3, 44e3], teeth: [18e3, 90e3], lash: [50e3, 160e3], cloth: [250e3, 1200e3], prop: [70e3, 230e3], hair: [520e3, 1300e3], far: [480e3, 2100e3] }, upload: 2 },
-  phone: { near: [1, 4, 16], people: 160, flock: 420, art: { skin: 1024, big: 512, bigLayers: 18, small: 256, smallLayers: 64 }, stores: { skin: [41e3, 205e3], eyes: [4e3, 15e3], teeth: [6e3, 27e3], lash: [18e3, 53e3], cloth: [80e3, 383e3], prop: [22e3, 66e3], hair: [159e3, 410e3], far: [250e3, 1080e3] }, upload: 1 },
+  high: { near: [4, 14, 46], people: 320, flock: 1400, art: { skin: 2048, big: 1024, bigLayers: 28, small: 256, smallLayers: 96 }, stores: { skin: [160e3, 640e3], eyes: [12e3, 44e3], teeth: [18e3, 90e3], lash: [50e3, 160e3], cloth: [250e3, 1200e3], prop: [70e3, 230e3], hair: [520e3, 1300e3], far: [480e3, 2100e3] }, packs: 40e6, upload: 2 },
+  phone: { near: [1, 4, 16], people: 160, flock: 420, art: { skin: 1024, big: 512, bigLayers: 18, small: 256, smallLayers: 64 }, stores: { skin: [41e3, 205e3], eyes: [4e3, 15e3], teeth: [6e3, 27e3], lash: [18e3, 53e3], cloth: [80e3, 383e3], prop: [22e3, 66e3], hair: [159e3, 410e3], far: [250e3, 1080e3] }, packs: 12e6, upload: 1 },
 };
 const NEAR = ['skin', 'eyes', 'lash', 'cloth', 'hair', 'teeth', 'prop'];
 
@@ -28,7 +29,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
   const ask = m => new Promise((ok, no) => { const id = ++asked; byAsk.set(id, { ok, no }); helper.postMessage({ ...m, id }); });
   helper.onerror = e => { const x = new Error('PackError worker ' + (e.message || '')); for (const a of byAsk.values()) a.no(x); byAsk.clear(); trouble('worker', x); };
   helper.onmessage = ({ data }) => { const a = byAsk.get(data.id); byAsk.delete(data.id); if (data.error) a?.no(new Error(data.error)); else a?.ok(data.out); };
-  const rigs = await ask({ base: new URL(base, document.baseURI).href, motion: new URL(motion, document.baseURI).href }), walks = createWalks({ THREE, bank, rigs }); B.bake.value = walks.texture; B.setRigs(rigs, bank.bones);
+  const rigs = await ask({ base: new URL(base, document.baseURI).href, motion: new URL(motion, document.baseURI).href, room: Q.packs }), walks = createWalks({ THREE, bank, rigs, ...(renderer.writeLayer && { first: 4096 }) /* WebGPU keeps the table it was given */ }); B.bake.value = walks.texture; B.setRigs(rigs, bank.bones);
   { const [faces, body] = await Promise.all([people.pack('faces'), people.pack('body-f')]); B.look.uMoves.value = createMoves(THREE, faces, body).face(body, body.a.position, { seed: 0 }).uniforms.uMoves.value; }
   await art.ready;
 
@@ -81,12 +82,15 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
     lacks(l) { return !this.near[l] || this.shape.sat[l] !== this.pose; }
   }
 
-  // a shape that arrived is put into the stores; when they are full, shapes nobody looks at go first
+  // A shape that arrived is put into the stores. Shapes nobody has looked at for a while make room first, then the store grows,
+  // and when it is as large as it may be, every shape out of sight goes.
+  const LONG = 20; // seconds
+  function fit(s, k, a) { const to = B.stores[k]; let r = to.put(a, false); while (!r && spare(s, LONG)) r = to.put(a, false); r ||= to.put(a); while (!r && spare(s)) r = to.put(a); return r; }
   function keep(s, l, kinds, pose) {
     s.drop(l); s.sat[l] = pose;
-    const r = {}; for (const k in kinds) { let a = B.stores[k].put(kinds[k]); while (!a && spare(s)) a = B.stores[k].put(kinds[k]); if (!a) { for (const q in r) B.stores[q].drop(r[q]); return false; } r[k] = a; } s.near[l] = r; return true;
+    const r = {}; for (const k in kinds) { const a = fit(s, k, kinds[k]); if (!a) { for (const q in r) B.stores[q].drop(r[q]); return false; } r[k] = a; } s.near[l] = r; return true;
   }
-  function spare(but) { let best = null, at = -1, worst = Infinity; for (const s of shapes) for (let l = 0; l < 3; l++) if (s.near[l] && s !== but && s.unused[l] < clock && s.unused[l] < worst) { best = s; at = l; worst = s.unused[l]; } if (!best) return false; best.drop(at); return true; }
+  function spare(but, idle = 0) { let best = null, at = -1, worst = Infinity; for (const s of shapes) for (let l = 0; l < 3; l++) if (s.near[l] && s !== but && s.unused[l] < clock - idle && s.unused[l] < worst) { best = s; at = l; worst = s.unused[l]; } if (!best) return false; best.drop(at); return true; }
   // far shapes: when there is no room, folded clothes of people out of sight go first
   function keepFar(mesh) { let r = B.stores.far.put(mesh); if (!r) for (const p of all.values()) if (p.shape.folded && !p.seen) { p.shape.unfold(); if ((r = B.stores.far.put(mesh))) break; } return r; }
   // The graphics context was lost and came back: every shape is built again, the closest people first. What is known about a person stays.

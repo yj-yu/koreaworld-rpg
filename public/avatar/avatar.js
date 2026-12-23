@@ -1998,6 +1998,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (newPeople()) { photoP = (photoP || Promise.resolve()).then(() => realPhoto(canvas, renderer)).catch(e => console.warn('[avatar photo]', e)); return; }
     if (!act?.sp || !act.hb || !renderer?.getContext) return;
     const { w, sp, hb } = act, parent = w.parent;
+    if (Object.getOwnPropertyDescriptor(w, 'visible')?.get) { delete w.visible; w.visible = true; } // 셰이더를 기다리며 가려 둔 몸(src/zero-hitch.js)이 빈 사진으로 남지 않게
     const { width, height } = canvas, ctx = canvas.getContext('2d');
     if (!parent || !ctx) return;
     if (portrait && portraitProfile === prof && portrait.width === width && portrait.height === height) {

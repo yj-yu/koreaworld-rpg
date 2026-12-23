@@ -20,15 +20,23 @@ function crown(T, person, eyes) {
   return top - eyes.y;
 }
 
+// The game hides whatever is new in the scene until its shaders are ready (src/zero-hitch.js): `visible` then always answers false.
+// Writing that answer back later would hide the person for good. Such a body is shown here and stays shown. Gives back what to restore.
+export function unveil(obj) {
+  const held = !!Object.getOwnPropertyDescriptor(obj, 'visible')?.get, seen = held || obj.visible;
+  if (held) delete obj.visible;
+  obj.visible = true; return seen;
+}
+
 // actor: what stage.solo() or makeDouble(raw, { alone: true }) gives. It must not be in the game's scene.
 export function photograph(T, renderer, actor, canvas, { view = 'half', background = null, yaw = VIEWS[view].yaw || 0 } = {}) {
   const V = VIEWS[view], width = canvas.width, height = canvas.height, ctx = canvas.getContext('2d'); if (!ctx || !width || !height) return null;
-  const scene = new T.Scene(), obj = actor.obj, was = { parent: obj.parent, yaw: obj.rotation.y, at: obj.position.clone(), seen: obj.visible }, image = ctx.createImageData(width, height);
+  const scene = new T.Scene(), obj = actor.obj, was = { parent: obj.parent, yaw: obj.rotation.y, at: obj.position.clone(), seen: unveil(obj) }, image = ctx.createImageData(width, height);
   const old = renderer.getRenderTarget(), auto = renderer.autoClear;
   // four samples a pixel each way: strands of hair are thinner than a pixel
   const k = width * height > 3e5 ? 2 : 3, W = width * k, H = height * k, target = new T.WebGLRenderTarget(W, H, { colorSpace: T.SRGBColorSpace });
   try {
-    lightRoom(T, scene); scene.add(obj); obj.visible = true; obj.position.set(0, 0, 0); obj.rotation.y = yaw; obj.updateMatrixWorld(true);
+    lightRoom(T, scene); scene.add(obj); obj.position.set(0, 0, 0); obj.rotation.y = yaw; obj.updateMatrixWorld(true);
     const eyes = new T.Box3().setFromObject(actor.person.group.getObjectByName('eyes'), true).getCenter(new T.Vector3()), size = Math.max(.62, (actor.look.height || 1.65) / 1.68);
     const small = view === 'full' || view === 'half' ? size : .5 + .5 * size, over = view === 'eyes' ? 0 : crown(T, actor.person, eyes), high = Math.max(V.high * small, (over + .02) / (1 - V.at));
     const cam = new T.PerspectiveCamera(view === 'full' ? 14 : 17, width / height, .05, 40), away = high / 2 / Math.tan(cam.fov * Math.PI / 360), y = eyes.y + (.5 - V.at) * high;

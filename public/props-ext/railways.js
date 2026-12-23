@@ -6,6 +6,7 @@
 // 서울 밖 전국은 16 km 타일(public/korea/rw_*.json)을 필요할 때 받고, 높이는 지형에서 그때 구한다.
 // 선로 위 역 건물(선상역사)은 기둥 위 상자로 같은 메시에. 메시 3개(그리기 3번). 플레이어 1.5 km 안만(저사양 750 m), 250 m 움직이면 다시 만든다(생성기로 프레임마다 3 ms씩 나눠 만들고 다 되면 바꿈).
 // 서울 데이터도 4 km 타일(public/rail/s_*.json)로 근처만 받는다. 땅 높이가 늦게 오면(지형 타일) 4초마다 확인해 다시 만든다.
+import { thinLine } from '../lib/thin-line.js';
 import { streetFloors, platformFloors } from './metro-grades.js';
 import { pierSite } from '../metro/metro-clearance.js';
 import { airportRun, approachPier, approachY, keepMast, tileApproach } from './han-tracks.js';
@@ -292,7 +293,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
   const sgeo = sleeperGeo(THREE), smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
   // 첫 생성 때 렌더 중 셰이더 컴파일 끊김이 없게 세 재질을 미리 병렬 컴파일 (작은 임시 메시, 장면에는 넣지 않음)
   { const wh = window.__game?.zeroHitch?.warmHidden, tg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -9999, 0, .1, -9999, 0, 0, -9999, .1], 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
-    if (wh) { const o = new THREE.Group(); o.add(Object.assign(new THREE.Mesh(tg, mat), { receiveShadow: true }), new THREE.LineSegments(tg, lmat), new THREE.InstancedMesh(tg, mmat, 1)); wh(o); } }
+    if (wh) { const o = new THREE.Group(); o.add(Object.assign(new THREE.Mesh(tg, mat), { receiveShadow: true }), thinLine(new THREE.LineSegments(tg, lmat), .02), new THREE.InstancedMesh(tg, mmat, 1)); wh(o); } }
   const follow = () => {
     const p = window.__game?.st?.pos;
     if (p && !dead) api.update(p.x, p.z);
@@ -754,7 +755,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     }
     if (W.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(W, 3));
-      wires = new THREE.LineSegments(g, lmat); wires.name = 'railway-wires'; wires.frustumCulled = false; scene.add(wires);
+      wires = thinLine(new THREE.LineSegments(g, lmat), .02); wires.name = 'railway-wires'; wires.frustumCulled = false; scene.add(wires);
     }
     const ms = [];
     const gx0 = Math.floor((px - R) / 1000), gx1 = Math.floor((px + R) / 1000), gz0 = Math.floor((pz - R) / 1000), gz1 = Math.floor((pz + R) / 1000);

@@ -46,7 +46,10 @@ assert.ok(cv(1, { laneU: 0 }) > cv(1, { laneU: .5 }), 'snow holds longest on the
 // where wheels turn on the junction, asphalt and paint share one cover (laidOver)
 for (const wt of [0, 1]) assert.ok(Math.abs(cv(1, { wt, jDist: 2 }) - .5) < 1e-9, 'junction asphalt follows laidOver');
 assert.match(road, /if\(paint\)rdSn=max\(rdSn,[^;]*laidOver\(vR01L\.xz\)\);/);
-assert.match(road, /if\(paint&&rdSn>[.\d]+\)discard;/, 'covered paint gives way to the snow on the asphalt');
+const gone = (rdSn, grit = 0, crumb = .5) => { const m = /if\(paint&&([^)]*\)[^)]*)\)discard;/.exec(road); return !!new Function('rdSn', 'grit', 'crumb', 'return ' + m[1])(rdSn, grit, crumb); };
+assert.ok(gone(1) && !gone(0), 'covered paint gives way to the snow on the asphalt, bare paint stays');
+assert.ok(gone(1, -.25, .1), 'deep snow covers paint, coarse grain or not');
+assert.notEqual(gone(.45, .1), gone(.45, -.1), 'the rim of paint breaks into grains');
 const jn = stmt(road, 'rdSn=S(hw-1.35,hw-.55,abs(ac))', ';}');
 const jv = ac => run(jn, { hw: 5, ac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(jv(4.9) < .01 && jv(4.4) > .9 && jv(2) === 0, 'junction marks: gutter gap, band, centre clear');

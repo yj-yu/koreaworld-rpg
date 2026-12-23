@@ -7,6 +7,7 @@
 // Draw call: 선착장 1, 한강버스 1, 유람선 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 3, 여객선 3(port-boats.js, 디테일형, 일반형, 원거리형, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 항만 야드 장비 1과 컨테이너 더미 1(traffic-ext/harbour-yards.js, 야드 2 km 안에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만), 차도선 1과 차 1(traffic-ext/ferries.js, 항로 3.5 km 안에서만), 한강 호안 1과 물억새 1, 버드나무 1(banks.js, 물가 760 m 안에서만, 식물은 자연형 호안에서만)
 import { riverBus, riverCruiser } from '../traffic-ext/boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
+import { restGeometry } from '../lib/geometry-rest.js';
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 const { hypot, sin, atan2, min, max } = Math;
 
@@ -172,7 +173,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     }
     const pierMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
     const pierMesh = new THREE.Mesh(geo(G), pierMat); pierMesh.name = 'hangang-piers';
-    for (const a of [...Object.values(pierMesh.geometry.attributes), pierMesh.geometry.index]) a?.onUpload(function () { this.array = new this.array.constructor(0); }); // 정적 선착장, 업로드 뒤 CPU 사본을 버린다
+    restGeometry(pierMesh.geometry); // 정적 선착장, 업로드 뒤 CPU 사본은 페이지 밖에 둔다
     scene.add(pierMesh);
 
     // ── 배 (로컬 +x = 앞, y = 0 수면): 모양은 ../traffic-ext/boat-models.js의 한강버스(쌍동선)와 유람선(2층 선실, 옥상 갑판) ──

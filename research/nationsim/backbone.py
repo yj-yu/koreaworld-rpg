@@ -40,6 +40,7 @@ import traceback
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -65,6 +66,64 @@ WORLD_DISCLAIMER = (
     "Model estimate based on synthetic or calibrated population schedules, "
     "not a real-time census or prediction."
 )
+
+
+def _safe_finite_float(val: Any, *, max_abs: float = 1e12) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(f) or abs(f) > max_abs:
+        return None
+    return 0.0 if f == 0.0 else f
+
+
+def _clean_json_num(val: Any, *, max_abs: float = 1e12) -> int | float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, (int, np.integer)):
+        iv = int(val)
+        return iv if abs(iv) <= max_abs else None
+    if isinstance(val, (float, np.floating)):
+        try:
+            f = float(val)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(f) or abs(f) > max_abs:
+            return None
+        return 0.0 if f == 0.0 else f
+    return None
+
+
+def _fmt_oracle_num(
+    val: Any,
+    default: str = "-",
+    *,
+    digits: int | None = None,
+    comma: bool = False,
+    scale: float = 1.0,
+    max_abs: float = 1e12,
+) -> str:
+    f = _safe_finite_float(val, max_abs=max_abs)
+    if f is None:
+        return default
+    scaled = f * scale
+    if not math.isfinite(scaled) or abs(scaled) > max_abs * max(1.0, abs(scale)):
+        return default
+    if scaled == 0.0:
+        scaled = 0.0
+    if comma:
+        return f"{int(round(scaled)):,}"
+    if digits is not None:
+        r = round(scaled, digits)
+        if r == 0.0:
+            r = 0.0
+        return f"{r:.{digits}f}"
+    if isinstance(val, (int, np.integer)) and not isinstance(val, bool) and scale == 1.0:
+        return str(int(val))
+    return str(scaled)
 
 PROFILES: dict[str, dict] = {
     "rtx5080-balanced": {
@@ -627,11 +686,187 @@ class MindHttpProxy:
 
 
 # ------------------------------------------------------------------------------ Extended Fanout
+_EXPERIMENT_DANGEROUS_KEYS = frozenset({
+    "__proto__",
+    "constructor",
+    "prototype",
+    "toString",
+    "valueOf",
+    "hasOwnProperty",
+})
+_EXPERIMENT_SHOCK_KINDS = frozenset({
+    "weather",
+    "festival",
+    "heatwave",
+    "transit_strike",
+    "inflation_shock",
+    "fiscal_stimulus",
+})
+_SEOUL_SHARE_KEYS = frozenset({"safety", "health", "edu", "transit", "admin"})
+_NATION_SHARE_KEYS = frozenset({"welfare", "health", "edu", "safety", "soc", "admin", "defense", "industry"})
+
+
+_MAX_SAFE_JS_INT = 9007199254740991
+
+
+def _is_finite_num(v: Any) -> bool:
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(float(v))
+    except OverflowError:
+        return False
+
+
+def _scrub_validation_detail(text: str, max_len: int = 240) -> str:
+    return (
+        str(text or "")
+        .replace("\u2013", ",")
+        .replace("\u2014", ",")
+        .replace("\u00b7", ",")
+        .strip()[:max_len]
+    )
+
+
+def _check_experiment_tree(val: Any, path: str = "spec", depth: int = 0) -> str | None:
+    if depth > 12:
+        return f"experiment payload nesting too deep at {path}"
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        if not _is_finite_num(val):
+            return f"{path} must be a finite number"
+        return None
+    if isinstance(val, list):
+        for i, item in enumerate(val):
+            err = _check_experiment_tree(item, f"{path}[{i}]", depth + 1)
+            if err is not None:
+                return err
+        return None
+    if isinstance(val, dict):
+        for k, v in val.items():
+            if k in _EXPERIMENT_DANGEROUS_KEYS:
+                return f"forbidden key in experiment payload: {path}.{k}"
+            err = _check_experiment_tree(v, f"{path}.{k}", depth + 1)
+            if err is not None:
+                return err
+    return None
+
+
+def _validate_experiment_policy(raw: Any, arm_label: str) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        return f"{arm_label}.policy must be a JSON object"
+    for sub in ("seoul", "nation", "economy"):
+        if sub not in raw:
+            continue
+        sub_obj = raw[sub]
+        if not isinstance(sub_obj, dict):
+            return f"{arm_label}.policy.{sub} must be a JSON object"
+        for k, v in sub_obj.items():
+            if sub in ("seoul", "nation") and k == "share":
+                if not isinstance(v, dict):
+                    return f"{arm_label}.policy.{sub}.share must be a JSON object"
+                allowed = _SEOUL_SHARE_KEYS if sub == "seoul" else _NATION_SHARE_KEYS
+                for sk, sv in v.items():
+                    if sk not in allowed:
+                        return f"{arm_label}.policy.{sub}.share has unsupported sector key: {sk}"
+                    if not _is_finite_num(sv):
+                        return f"{arm_label}.policy.{sub}.share.{sk} must be a finite number"
+            elif sub == "seoul" and k == "housing":
+                if not (isinstance(v, bool) or _is_finite_num(v)):
+                    return f"{arm_label}.policy.seoul.housing must be a boolean or finite number"
+            elif sub == "economy" and k == "autoRate":
+                if not isinstance(v, bool):
+                    return f"{arm_label}.policy.economy.autoRate must be a boolean"
+            elif sub == "economy":
+                if v is not None and not _is_finite_num(v):
+                    return f"{arm_label}.policy.economy.{k} must be a finite number or null"
+            else:
+                if not _is_finite_num(v):
+                    return f"{arm_label}.policy.{sub}.{k} must be a finite number"
+    return None
+
+
+def _validate_experiment_shocks(raw: Any, arm_label: str) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        return f"{arm_label}.shocks must be a list"
+    if len(raw) > 16:
+        return f"{arm_label}.shocks cannot exceed 16 entries"
+    for idx, item in enumerate(raw):
+        if not isinstance(item, dict):
+            return f"{arm_label}.shocks[{idx}] must be a JSON object"
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind.strip() not in _EXPERIMENT_SHOCK_KINDS:
+            return f"{arm_label}.shocks[{idx}].kind is invalid"
+        for skey in ("region", "label", "id"):
+            if skey in item and not isinstance(item[skey], str):
+                return f"{arm_label}.shocks[{idx}].{skey} must be a string"
+        for nkey in ("severity", "durationDays", "startDay"):
+            if nkey in item and not _is_finite_num(item[nkey]):
+                return f"{arm_label}.shocks[{idx}].{nkey} must be a finite number"
+    return None
+
+
+def _validate_experiment_payload_raw(payload: Any) -> str | None:
+    if not isinstance(payload, dict):
+        return "experiment payload must be a JSON object"
+    tree_err = _check_experiment_tree(payload, "spec")
+    if tree_err is not None:
+        return tree_err
+    if "weeks" in payload:
+        w = payload["weeks"]
+        if isinstance(w, bool) or not isinstance(w, int) or w < 1 or w > 104:
+            return "weeks must be an integer between 1 and 104"
+    if "calibrationMode" in payload:
+        cm = payload["calibrationMode"]
+        if cm not in ("off", "inherit"):
+            return 'calibrationMode must be "off" or "inherit"'
+    if "seed" in payload and payload["seed"] is not None:
+        s = payload["seed"]
+        if isinstance(s, bool) or not isinstance(s, int) or not _is_finite_num(s) or abs(s) > _MAX_SAFE_JS_INT:
+            return "seed must be a finite safe integer"
+    for bkey in ("includeTrajectory", "includeSectors"):
+        if bkey in payload and not isinstance(payload[bkey], bool):
+            return f"{bkey} must be a boolean"
+    if "name" in payload and not isinstance(payload["name"], str):
+        return "name must be a string"
+    if "policy" in payload:
+        err = _validate_experiment_policy(payload["policy"], "policy")
+        if err is not None:
+            return err
+    if "shocks" in payload:
+        err = _validate_experiment_shocks(payload["shocks"], "shocks")
+        if err is not None:
+            return err
+    for arm_key in ("control", "treatment"):
+        if arm_key in payload and payload[arm_key] is not None:
+            arm = payload[arm_key]
+            if not isinstance(arm, dict):
+                return f"{arm_key} must be a JSON object"
+            if "policy" in arm:
+                err = _validate_experiment_policy(arm["policy"], arm_key)
+                if err is not None:
+                    return err
+            if "shocks" in arm:
+                err = _validate_experiment_shocks(arm["shocks"], arm_key)
+                if err is not None:
+                    return err
+    return None
+
+
+def _validate_experiment_payload(payload: Any) -> str | None:
+    """Strictly validate POST /api/experiment and WS experiment payloads before calling macro-service."""
+    err = _validate_experiment_payload_raw(payload)
+    return _scrub_validation_detail(err) if err is not None else None
+
+
 class BackboneFanout(Fanout):
-    """Fanout subclass adding async {"chat": ...}, {"oracle": ...}, {"policy": ...}, {"shock": ...} routing,
+    """Fanout subclass adding async {"chat": ...}, {"oracle": ...}, {"policy": ...}, {"shock": ...}, {"experiment": ...} routing,
     order-independent JSON command dispatch, and client count change notification for active/idle wakeup."""
 
-    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_client_change=None, **kwargs):
+    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_experiment=None, on_client_change=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.on_chat = on_chat
         self.on_oracle = on_oracle
@@ -639,6 +874,7 @@ class BackboneFanout(Fanout):
         self.on_shock = on_shock
         self.on_calibrate = on_calibrate
         self.on_panel = on_panel
+        self.on_experiment = on_experiment
         self.on_client_change = on_client_change
 
     def _consume_ask_budget(self, c: Client, relay: bool) -> str | None:
@@ -812,6 +1048,9 @@ class BackboneFanout(Fanout):
                 if "panel" in data:
                     self._start_macro_cmd(c, "panel", self.on_panel, data)
                     continue
+                if "experiment" in data:
+                    self._start_macro_cmd(c, "experiment", self.on_experiment, data)
+                    continue
                 if "sub" in data:
                     self.stats["sub_msgs"] += 1
                     if not self._allow_sub(c):
@@ -968,6 +1207,7 @@ class BackboneServer:
             on_shock=self._shock,
             on_calibrate=self._calibrate,
             on_panel=self._panel,
+            on_experiment=self._experiment_ws,
             on_client_change=self._on_client_change,
         )
 
@@ -1112,26 +1352,43 @@ class BackboneServer:
         ne = nation.get("economy") if isinstance(nation.get("economy"), dict) else {}
         ng = nation.get("governance") if isinstance(nation.get("governance"), dict) else {}
         shocks = st.get("shocks") if isinstance(st.get("shocks"), list) else []
-        return {
-            "week": st.get("week"),
-            "gameDay": st.get("gameDay"),
+        out = {
+            "week": _clean_json_num(st.get("week")),
+            "gameDay": _clean_json_num(st.get("gameDay")),
             "seoul": {
-                "cpiYoY": ce.get("cpiYoY"),
-                "unemployment": ce.get("unemployment"),
-                "sat": cg.get("sat"),
-                "approval": cg.get("approval"),
-                "commuteMin": cg.get("commuteMin"),
+                "cpiYoY": _clean_json_num(ce.get("cpiYoY")),
+                "unemployment": _clean_json_num(ce.get("unemployment")),
+                "sat": _clean_json_num(cg.get("sat")),
+                "approval": _clean_json_num(cg.get("approval")),
+                "commuteMin": _clean_json_num(cg.get("commuteMin")),
             },
             "nation": {
-                "cpiYoY": ne.get("cpiYoY"),
-                "unemployment": ne.get("unemployment"),
-                "sat": ng.get("sat"),
-                "approval": ng.get("approval"),
-                "rate": ne.get("rate"),
+                "cpiYoY": _clean_json_num(ne.get("cpiYoY")),
+                "unemployment": _clean_json_num(ne.get("unemployment")),
+                "sat": _clean_json_num(ng.get("sat")),
+                "approval": _clean_json_num(ng.get("approval")),
+                "rate": _clean_json_num(ne.get("rate")),
             },
             "activeShocks": len(shocks),
             "estimated": True,
         }
+        demo = st.get("demography")
+        if isinstance(demo, dict):
+            ext = demo.get("extinctionRisk") if isinstance(demo.get("extinctionRisk"), dict) else {}
+            units_val = _clean_json_num(ext.get("units", 228))
+            out["demography"] = {
+                "nationalTfr": _clean_json_num(demo.get("nationalTfr", demo.get("tfr"))),
+                "seoulTfr": _clean_json_num(demo.get("seoulTfr")),
+                "age65SharePct": _clean_json_num(demo.get("age65SharePct")),
+                "sigunguAge65SharePct": _clean_json_num(demo.get("sigunguAge65SharePct")),
+                "extinctionRiskUnits": _clean_json_num(ext.get("riskUnits")),
+                "highRiskUnits": _clean_json_num(ext.get("highRiskUnits")),
+                "units": units_val if units_val is not None else 228,
+                "meanRiskIndex": _clean_json_num(ext.get("meanRiskIndex")),
+                "youthRetentionIndex": _clean_json_num(demo.get("youthRetentionIndex")),
+                "estimated": True,
+            }
+        return out
 
     def _news_items(self, limit: int = 20) -> list[dict]:
         raw = self.coupler.news
@@ -1291,13 +1548,29 @@ class BackboneServer:
             out["macro_summary"] = msum
         sent = self.coupler.sentiment
         if isinstance(sent, dict):
-            out["sentiment"] = {
-                "sampleCount": sent.get("sampleCount", 0),
-                "meanMood": sent.get("meanMood"),
-                "lonelyRate": sent.get("lonelyRate"),
-                "stressRate": sent.get("stressRate"),
+            sc_clean = _clean_json_num(sent.get("sampleCount", 0))
+            sent_out = {
+                "sampleCount": sc_clean if sc_clean is not None else 0,
+                "meanMood": _clean_json_num(sent.get("meanMood")),
+                "lonelyRate": _clean_json_num(sent.get("lonelyRate")),
+                "stressRate": _clean_json_num(sent.get("stressRate")),
                 "estimated": True,
             }
+            contacts = sent.get("contacts")
+            if isinstance(contacts, dict):
+                raw_bl = contacts.get("byLayer")
+                clean_bl = (
+                    {str(k): _clean_json_num(v) for k, v in raw_bl.items()}
+                    if isinstance(raw_bl, dict)
+                    else None
+                )
+                sent_out["contacts"] = {
+                    "totalPerDay": _clean_json_num(contacts.get("totalPerDay")),
+                    "byLayer": clean_bl,
+                    "tvdVsTargetShares": _clean_json_num(contacts.get("tvdVsTargetShares")),
+                    "estimated": True,
+                }
+            out["sentiment"] = sent_out
         psum = self._panel_summary()
         if psum is not None:
             out["panel_summary"] = psum
@@ -1614,7 +1887,7 @@ class BackboneServer:
         return {"ok": True, "available": True, "panel_survey": panel, "estimated": True}
 
     async def _get_grounding_payload(self, mid: str) -> tuple[int, dict]:
-        if not mid:
+        if not mid or any(ch in mid for ch in ("\u2013", "\u2014", "\u00b7")):
             return 400, {"ok": False, "error": "bad_request", "estimated": True}
         if not self.minds_url or self.mind_social_client is None:
             return 503, {"ok": False, "available": False, "error": "minds_not_configured", "estimated": True}
@@ -1623,6 +1896,41 @@ class BackboneServer:
         if not isinstance(res, dict):
             return 503, {"ok": False, "available": False, "error": "minds_unavailable", "estimated": True}
         return 200, res
+
+    async def _get_reflections_payload(self, mid: str) -> tuple[int, dict]:
+        if not mid or any(ch in mid for ch in ("\u2013", "\u2014", "\u00b7")):
+            return 400, {"ok": False, "error": "bad_request", "estimated": True}
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {"ok": False, "available": False, "error": "minds_not_configured", "estimated": True}
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(self.http_pool, lambda: self.mind_social_client.get_reflections(mid))
+        if not isinstance(res, dict):
+            return 503, {"ok": False, "available": False, "error": "minds_unavailable", "estimated": True}
+        return 200, res
+
+    async def _experiment(self, payload: dict) -> tuple[int, dict]:
+        err = _validate_experiment_payload(payload)
+        if err is not None:
+            return 400, {
+                "ok": False,
+                "available": bool(self.macro_client),
+                "error": "bad_request",
+                "detail": err,
+                "estimated": True,
+            }
+        if not self.macro_url or self.macro_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(self.http_pool, lambda: self.coupler.run_experiment(payload))
+
+    async def _experiment_ws(self, payload: dict) -> dict:
+        _code, res = await self._experiment(payload)
+        return res
 
     async def _get_macro_payload(self) -> tuple[int, dict]:
         if not self.macro_url or self.macro_client is None:
@@ -1890,75 +2198,116 @@ class BackboneServer:
         return out
 
     def _oracle_local_reply(self, prompt: str, scope: str, world: dict) -> str:
-        rc = self._repo_context or {}
-        ki = rc.get("koreaIssues") or {}
-        ext = (ki.get("extinctionAndAging") or {}).get("measured") or {}
-        seoul = (ki.get("seoulCityStructure") or {}).get("measured") or {}
-        twin = (rc.get("digitalTwin") or {}).get("measured") or {}
-        acts = world.get("activities") or {}
-        act_str = ", ".join(f"{k}={v}" for k, v in acts.items())
-        clk = world.get("clock") or {}
+        w = world if isinstance(world, dict) else {}
+        rc = self._repo_context if isinstance(self._repo_context, dict) else {}
+        ki = rc.get("koreaIssues") if isinstance(rc.get("koreaIssues"), dict) else {}
+        ext_sec = ki.get("extinctionAndAging") if isinstance(ki.get("extinctionAndAging"), dict) else {}
+        ext = ext_sec.get("measured") if isinstance(ext_sec.get("measured"), dict) else {}
+        seoul_sec = ki.get("seoulCityStructure") if isinstance(ki.get("seoulCityStructure"), dict) else {}
+        seoul = seoul_sec.get("measured") if isinstance(seoul_sec.get("measured"), dict) else {}
+        twin_sec = rc.get("digitalTwin") if isinstance(rc.get("digitalTwin"), dict) else {}
+        twin = twin_sec.get("measured") if isinstance(twin_sec.get("measured"), dict) else {}
+        acts = w.get("activities") if isinstance(w.get("activities"), dict) else {}
+        act_str = ", ".join(f"{str(k)[:32]}={_fmt_oracle_num(v, default='0')}" for k, v in acts.items())
+        clk = w.get("clock") if isinstance(w.get("clock"), dict) else {}
         lines = [
             f"[RTX 5080 백본 진단, 관점: {scope}]",
-            f"실시간 시뮬레이션 [모형 추정]: 에이전트 {world.get('agents', 0):,}명 (축척 {world.get('agent_scale', 1.0):.1f}), "
-            f"게임 시각 {clk.get('hour', 0):.1f}시, 활동 분포({act_str}).",
+            f"실시간 시뮬레이션 [모형 추정]: 에이전트 {_fmt_oracle_num(w.get('agents'), default='0', comma=True)}명 "
+            f"(축척 {_fmt_oracle_num(w.get('agent_scale'), default='1.0', digits=1)}), "
+            f"게임 시각 {_fmt_oracle_num(clk.get('hour'), default='0.0', digits=1)}시, 활동 분포({act_str}).",
         ]
-        msum = world.get("macro_summary")
+        msum = w.get("macro_summary")
         if isinstance(msum, dict):
-            s_m = msum.get("seoul") or {}
-            n_m = msum.get("nation") or {}
+            s_m = msum.get("seoul") if isinstance(msum.get("seoul"), dict) else {}
+            n_m = msum.get("nation") if isinstance(msum.get("nation"), dict) else {}
             lines.append(
-                f"실시간 도시, 국가 거시 지표 [모형 추정, {msum.get('week', 0)}주차]: "
-                f"서울 물가 {s_m.get('cpiYoY', '-')}%, 실업률 {s_m.get('unemployment', '-')}%, 만족도 {s_m.get('sat', '-')}점, "
-                f"전국 물가 {n_m.get('cpiYoY', '-')}%, 실업률 {n_m.get('unemployment', '-')}%, 기준금리 {n_m.get('rate', '-')}%, "
-                f"진행 중 충격 {msum.get('activeShocks', 0)}건."
+                f"실시간 도시, 국가 거시 지표 [모형 추정, {_fmt_oracle_num(msum.get('week'), default='0')}주차]: "
+                f"서울 물가 {_fmt_oracle_num(s_m.get('cpiYoY'))}%, 실업률 {_fmt_oracle_num(s_m.get('unemployment'))}%, "
+                f"만족도 {_fmt_oracle_num(s_m.get('sat'))}점, "
+                f"전국 물가 {_fmt_oracle_num(n_m.get('cpiYoY'))}%, 실업률 {_fmt_oracle_num(n_m.get('unemployment'))}%, "
+                f"기준금리 {_fmt_oracle_num(n_m.get('rate'))}%, "
+                f"진행 중 충격 {_fmt_oracle_num(msum.get('activeShocks'), default='0')}건."
             )
-        sent = world.get("sentiment")
-        if isinstance(sent, dict) and (sent.get("sampleCount") or 0) > 0:
+            d_m = msum.get("demography")
+            if isinstance(d_m, dict):
+                lines.append(
+                    f"실시간 지역 인구 및 228개 시군구 소멸위험 [모형 추정]: "
+                    f"전국 합계출산율 {_fmt_oracle_num(d_m.get('nationalTfr'))}, 서울 {_fmt_oracle_num(d_m.get('seoulTfr'))}, "
+                    f"65세 이상 비중 {_fmt_oracle_num(d_m.get('age65SharePct'))}%, "
+                    f"청년 정착 지수 {_fmt_oracle_num(d_m.get('youthRetentionIndex'))}, "
+                    f"소멸위험 시군구 {_fmt_oracle_num(d_m.get('extinctionRiskUnits'))}/{_fmt_oracle_num(d_m.get('units'), default='228')}곳"
+                    f"(고위험 {_fmt_oracle_num(d_m.get('highRiskUnits'))}곳, 평균 위험지수 {_fmt_oracle_num(d_m.get('meanRiskIndex'))})."
+                )
+        sent = w.get("sentiment")
+        sent_n = _safe_finite_float(sent.get("sampleCount")) if isinstance(sent, dict) else None
+        if isinstance(sent, dict) and sent_n is not None and sent_n > 0:
             lines.append(
-                f"시민 심리 집계 [모형 추정, 표본 {sent.get('sampleCount', 0)}명]: "
-                f"평균 기분 {sent.get('meanMood', '-')}, 외로움 비율 {round(float(sent.get('lonelyRate') or 0) * 100, 1)}%, "
-                f"스트레스 비율 {round(float(sent.get('stressRate') or 0) * 100, 1)}%."
+                f"시민 심리 집계 [모형 추정, 표본 {_fmt_oracle_num(sent.get('sampleCount'), default='0', comma=True)}명]: "
+                f"평균 기분 {_fmt_oracle_num(sent.get('meanMood'))}, "
+                f"외로움 비율 {_fmt_oracle_num(sent.get('lonelyRate'), default='0.0', digits=1, scale=100.0)}%, "
+                f"스트레스 비율 {_fmt_oracle_num(sent.get('stressRate'), default='0.0', digits=1, scale=100.0)}%."
             )
-        psum = world.get("panel_summary")
-        if isinstance(psum, dict) and (psum.get("sampleCount") or 0) > 0:
+            c_m = sent.get("contacts")
+            c_total = _safe_finite_float(c_m.get("totalPerDay")) if isinstance(c_m, dict) else None
+            if isinstance(c_m, dict) and c_total is not None:
+                bl = c_m.get("byLayer") if isinstance(c_m.get("byLayer"), dict) else {}
+                lines.append(
+                    f"5개 층위 일일 접촉 [모형 추정]: 1인당 일평균 {_fmt_oracle_num(c_m.get('totalPerDay'))}명 "
+                    f"(가정 {_fmt_oracle_num(bl.get('household'))}, 직장 {_fmt_oracle_num(bl.get('work'))}, "
+                    f"학교 {_fmt_oracle_num(bl.get('school'))}, "
+                    f"지역사회 {_fmt_oracle_num(bl.get('community'))}, 교통 {_fmt_oracle_num(bl.get('transit'))}, "
+                    f"층위 비중 TVD {_fmt_oracle_num(c_m.get('tvdVsTargetShares'))}, Son et al. 2025 실측 기준 4.81명)."
+                )
+        psum = w.get("panel_summary")
+        p_n = _safe_finite_float(psum.get("sampleCount")) if isinstance(psum, dict) else None
+        if isinstance(psum, dict) and p_n is not None and p_n > 0:
             lines.append(
-                f"KOSIS 가중 시민 패널 조사 [모형 추정, 표본 {psum.get('sampleCount', 0)}명]: "
-                f"삶의 만족도 {psum.get('weightedLifeSat', '-')}/10, 분산비율 {psum.get('sdRatioVsRef', '-')}, "
-                f"분산 축소 위험 {psum.get('modeCollapseRisk', '-')}, 재검사 일관성 {psum.get('testRetestConsistency', '-')}."
+                f"KOSIS 가중 시민 패널 조사 [모형 추정, 표본 {_fmt_oracle_num(psum.get('sampleCount'), default='0', comma=True)}명]: "
+                f"삶의 만족도 {_fmt_oracle_num(psum.get('weightedLifeSat'))}/10, "
+                f"분산비율 {_fmt_oracle_num(psum.get('sdRatioVsRef'))}, "
+                f"분산 축소 위험 {psum.get('modeCollapseRisk', '-')}, "
+                f"재검사 일관성 {_fmt_oracle_num(psum.get('testRetestConsistency'))}."
             )
-        asum = world.get("audit_summary")
+        asum = w.get("audit_summary")
         if isinstance(asum, dict):
             top_gap = asum.get("topGap") or "없음"
             csum = self._calibration_summary()
+            csum_dict = csum if isinstance(csum, dict) else {}
             lines.append(
-                f"현실 격차 감사 및 한국 통계 보정 [모형 대조]: 상태 {asum.get('status', '-')}, 점수 {asum.get('score', '-')}점, "
-                f"감지된 격차 {asum.get('gapCount', 0)}건(주요 항목: {top_gap}), 누적 보정 주기 {csum.get('cycles', 0)}회."
+                f"현실 격차 감사 및 한국 통계 보정 [모형 대조]: 상태 {asum.get('status', '-')}, "
+                f"점수 {_fmt_oracle_num(asum.get('score'))}점, "
+                f"감지된 격차 {_fmt_oracle_num(asum.get('gapCount'), default='0')}건(주요 항목: {top_gap}), "
+                f"누적 보정 주기 {_fmt_oracle_num(csum_dict.get('cycles'), default='0')}회."
             )
         if scope == "repo":
             lines.append(
-                f"KO-OP 디지털 트윈 [실측]: 건물 {twin.get('buildings', 0):,}개, 도로 {twin.get('roads', 0):,}개, "
-                f"높이 실측 비율 {twin.get('heightSurveyedSharePct', '-')}% (추정 {twin.get('heightEstimatedCount', 0):,}개), "
-                f"등록 랜드마크 {twin.get('landmarksRegistered', 0):,}곳."
+                f"KO-OP 디지털 트윈 [실측]: 건물 {_fmt_oracle_num(twin.get('buildings'), default='0', comma=True)}개, "
+                f"도로 {_fmt_oracle_num(twin.get('roads'), default='0', comma=True)}개, "
+                f"높이 실측 비율 {_fmt_oracle_num(twin.get('heightSurveyedSharePct'))}% "
+                f"(추정 {_fmt_oracle_num(twin.get('heightEstimatedCount'), default='0', comma=True)}개), "
+                f"등록 랜드마크 {_fmt_oracle_num(twin.get('landmarksRegistered'), default='0', comma=True)}곳."
             )
         elif scope == "city":
-            facts = seoul.get("publicSafetyAndCareFacts") or {}
+            facts = seoul.get("publicSafetyAndCareFacts") if isinstance(seoul.get("publicSafetyAndCareFacts"), dict) else {}
             lines.append(
-                f"서울 도시 안전 [실측]: 반지하 {facts.get('semiBasementHouseholdsSeoul', 0):,}가구 중 100mm 침수 우려 "
-                f"{facts.get('semiBasementFlood100mm', 0):,}가구, 스마트 안부확인 {facts.get('smartCheckInHouseholdsSeoul', 0):,}가구, "
-                f"무더위쉼터 {facts.get('coolingSheltersSeoul2025', 0):,}곳."
+                f"서울 도시 안전 [실측]: 반지하 {_fmt_oracle_num(facts.get('semiBasementHouseholdsSeoul'), default='0', comma=True)}가구 중 100mm 침수 우려 "
+                f"{_fmt_oracle_num(facts.get('semiBasementFlood100mm'), default='0', comma=True)}가구, "
+                f"스마트 안부확인 {_fmt_oracle_num(facts.get('smartCheckInHouseholdsSeoul'), default='0', comma=True)}가구, "
+                f"무더위쉼터 {_fmt_oracle_num(facts.get('coolingSheltersSeoul2025'), default='0', comma=True)}곳."
             )
         else:
             lines.append(
-                f"대한민국 구조 지표 [실측]: 전국 {ext.get('sigunguCount', 228)}개 시군구 중 소멸위험 "
-                f"{ext.get('extinctionRiskUnits', '-')}곳(고위험 {ext.get('highRiskUnits', '-')}곳), "
-                f"65세 이상 {ext.get('age65SharePct', '-')}%, 병원 0곳 시군구 {ext.get('zeroOvertureHospitalUnits', '-')}곳."
+                f"대한민국 구조 지표 [실측]: 전국 {_fmt_oracle_num(ext.get('sigunguCount'), default='228')}개 시군구 중 소멸위험 "
+                f"{_fmt_oracle_num(ext.get('extinctionRiskUnits'))}곳(고위험 {_fmt_oracle_num(ext.get('highRiskUnits'))}곳), "
+                f"65세 이상 {_fmt_oracle_num(ext.get('age65SharePct'))}%, "
+                f"병원 0곳 시군구 {_fmt_oracle_num(ext.get('zeroOvertureHospitalUnits'))}곳."
             )
+        prompt_text = str(prompt or "")
         lines.append(
-            f"질문 요약: {prompt[:160]}. 서버에 ANTHROPIC_API_KEY, OPENAI_API_KEY 또는 로컬 --oracle-url(Ollama, vLLM)을 설정하면 "
+            f"질문 요약: {prompt_text[:160]}. 서버에 ANTHROPIC_API_KEY, OPENAI_API_KEY 또는 로컬 --oracle-url(Ollama, vLLM)을 설정하면 "
             "이 실시간 시뮬레이션과 리포 컨텍스트로 LLM이 직접 답합니다."
         )
-        return "\n\n".join(lines)
+        return self._sanitize_oracle_text("\n\n".join(lines))
 
     @staticmethod
     def _sanitize_oracle_text(text: str, max_len: int = 4000) -> str:
@@ -2460,6 +2809,12 @@ class BackboneServer:
                 await self._send_http_json(writer, code, res)
                 return
 
+            if method == "GET" and path == "/api/reflections":
+                mid = (query.get("id") or [""])[0].strip()
+                code, res = await self._get_reflections_payload(mid)
+                await self._send_http_json(writer, code, res)
+                return
+
             if method == "POST" and path in (
                 "/api/chat",
                 "/api/oracle",
@@ -2468,6 +2823,7 @@ class BackboneServer:
                 "/api/calibration/run",
                 "/api/calibration/reload",
                 "/api/panel",
+                "/api/experiment",
             ):
                 max_body = 131072 if path == "/api/oracle" else 65536
                 te = headers.get("transfer-encoding", "").lower()
@@ -2530,6 +2886,8 @@ class BackboneServer:
                 elif path == "/api/panel":
                     res = await self._panel(payload)
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
+                elif path == "/api/experiment":
+                    code, res = await self._experiment(payload)
                 else:
                     res = await self._chat(payload)
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)

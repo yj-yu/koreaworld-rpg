@@ -7,9 +7,10 @@ import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 import { runInNewContext } from 'node:vm';
-import { onePage } from '../scripts/webgpu-page.mjs';
+import { follow, onePage } from '../scripts/webgpu-page.mjs';
 import { FAILED, BACK, failedLately, keepsClosing, mayRetry, noteOpen, placeOf, remember, unfit } from '../src/webgpu/guard.js';
 import { comeBack, take } from '../public/lib/come-back.js';
+import { graphicsChoice, slower, WISH } from '../public/lib/graphics-choice.js';
 import { pages, report, shaky, sharper, summary, verdict } from '../public/app-ext/speed-card.js';
 
 const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
@@ -70,6 +71,27 @@ assert.equal(take(store, 5000 + 11 * 60e3), null, 'too old');
   assert.equal(said.length, 1);
 }
 
+{ // The setting: opt in, keep the place, and go back next time when this device is slower with it.
+  const device = box(), tab = box(), went = [];
+  const open = (isNew, search = '?gl=1&city=1') => graphicsChoice({ localStorage: device, sessionStorage: tab, navigator: { gpu: {} }, __koopRenderer: isNew ? {} : undefined, __koopClassic: './',
+    __game: { st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 2, camPitch: 0 } }, location: { search, hash: '#a', assign: to => went.push(to) }, document: { querySelector: () => ({ content: 'webgpu.html' }) } });
+  const play = (page, seconds, gap) => { let told = 0; for (let i = 0; i < seconds; i++) told += page.second(gap); return told; };
+  const visit = search => { let to = ''; follow({ localStorage: device, sessionStorage: tab, navigator: { gpu: {} }, addEventListener() {}, location: { search, hash: '', replace: t => { to = t; } } }); return to; };
+  assert.ok(!slower(18, [10, 10]) && !slower(23, [16, 20, 20]) && slower(25, [16, 20, 20]) && slower(41, []) && !slower(39, null));
+  assert.equal(visit(''), '', 'nobody is moved without asking');
+  remember('lost', device); tab.setItem('seoulworld-rpg.gl', 1);
+  assert.equal(open(false).change(), true);
+  assert.equal(went.pop(), 'webgpu.html?city=1#a'); assert.equal(failedLately(device), '', 'asking again forgives'); assert.equal(tab.getItem('seoulworld-rpg.gl'), null);
+  assert.equal(take(tab).why, 'new');
+  assert.equal(visit('?city=1'), 'webgpu.html?city=1'); assert.equal(visit('?gl=1'), '');
+  assert.equal(play(open(false), 40 + 90, 20), 0, 'the current renderer only takes notes');
+  assert.equal(play(open(true), 40 + 300, 21), 0, 'about as fast: stays');
+  assert.equal(play(open(true), 40 + 89, 30), 0); assert.equal(play(open(true), 400, 0), 0, 'hidden or paused time does not count');
+  assert.equal(play(open(true), 40 + 300, 30), 1, 'slower: says so once');
+  assert.equal(went.length, 0, 'and never reloads by itself'); assert.equal(failedLately(device), 'slow'); assert.equal(device.getItem(WISH), null); assert.equal(visit(''), '');
+  assert.equal(open(true).change(), true); assert.equal(went.pop(), './?city=1#a'); assert.equal(visit(''), '');
+}
+
 { // One address for both builds, scripts/webgpu-page.mjs.
   const page = (n, id) => `<script>const v='${id}'</script>\n  <meta x>\n<script type="importmap" data-build="${id}">{}</script>\n  <script type="module" crossorigin src="./assets/index-${n}.js"></script>\n  <link rel="modulepreload" crossorigin href="./assets/shared.js">\n  <link rel="modulepreload" crossorigin href="./assets/three-${n}.js">\n<body></body>`;
   const one = onePage(page('A', 'aaa'), page('B', 'bbb'));
@@ -91,6 +113,7 @@ assert.equal(take(store, 5000 + 11 * 60e3), null, 'too old');
   assert.equal(visit({ tab: kept.tab }).next, false, 'and stays with the tab');
   assert.equal(visit({ tab: kept.tab, search: '?tier=high' }).next, true); assert.equal(visit({ tab: kept.tab }).next, true);
   const device = box(); remember('lost', device); assert.equal(visit({ device }).next, false);
+  const chose = box(); chose.setItem(WISH, JSON.stringify('old')); assert.equal(visit({ device: chose }).next, false, 'the setting also turns it off');
 }
 
 const root = process.cwd(), plugin = webgpuPlugin();
@@ -114,8 +137,9 @@ const open = async (init, query = '') => { const context = await browser.newCont
 try {
   let page = await open(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }), '?tier=top&city=1');
   await page.waitForURL('**/classic?city=1&gl=1');
-  page = await open(() => { GPU.prototype.requestAdapter = async () => null; });
+  page = await open(() => { GPU.prototype.requestAdapter = async () => null; window.__koopResume = { lat: 39, lon: 125.7, t: 1, go: true }; });
   await page.waitForURL('**/classic?gl=1');
+  assert.equal(await page.evaluate("JSON.parse(sessionStorage.getItem('koop.resume')).lat"), 39, 'a place the page was going back to is handed on');
   assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).reason, FAILED), 'no adapter', 'the next visit goes straight to the normal game');
   page = await open(() => { GPUAdapter.prototype.requestDevice = async () => { throw Error('no device'); }; });
   await page.waitForURL('**/classic?gl=1');

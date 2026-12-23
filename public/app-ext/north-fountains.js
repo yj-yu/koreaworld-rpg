@@ -1,5 +1,6 @@
 // Local quarry surface and water effects for the park opposite the square.
 export function paintHeritage(g,cell,lamps){
+  if(cell===9){lampGlass(g,lamps);return true;}
   if(cell!==7&&cell!==8)return false;
   if(lamps)return true;
   const inscription=cell===8;
@@ -30,6 +31,64 @@ export function paintHeritage(g,cell,lamps){
     g.restore();
   }
   return true;
+}
+
+// Cell 9 is free in the park atlas. Glass, a collar, a pendant and a
+// black enamel panel share it. Only the glass appears on the night map.
+function lampGlass(g,lamps){
+  const fill=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  const line=(a,b,c,d,w,hue)=>{
+    g.strokeStyle=hue;g.lineWidth=w;
+    g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();
+  };
+  const light=g.createLinearGradient(0,0,0,256);
+  for(const [v,day,night] of [[0,'#e7eeef','#d1ba88'],[.19,'#ffffff','#ffefba'],
+    [.6,'#edf2ef','#ffeec1'],[.9,'#ced5d4','#ffd993'],[1,'#98a3a4','#9b754c']]){
+    light.addColorStop(v,lamps?night:day);
+  }
+  fill(0,0,102,256,light);
+  for(let i=0;i<9;i++){
+    fill(6+i*11,0,2,256,lamps?'#ffefbd39':'#ffffff59');
+    fill(8+i*11,0,1,256,lamps?'#8d796018':'#65747815');
+  }
+  fill(0,226,102,30,lamps?'#070807':'#7f837e');
+  if(lamps)return;
+  fill(0,226,102,3,'#575b57');
+  fill(0,229,102,2,'#d7d4c8');
+  fill(31,231,24,22,'#b2b6ac');
+  fill(35,231,7,22,'#dadad3');
+  fill(104,0,152,256,'#777673');
+  for(const y of [8,55,68,146]){
+    fill(105,y,151,4,'#494441');
+    fill(105,y-2,151,3,'#f6f4eb');
+  }
+  for(const x of [132,181,230]){
+    for(const [r,c]of [[21,'#433d35'],[18,'#f9f8f2'],[14,'#92928f'],[11,'#62615f'],[8,'#e6e6df']]){
+      g.fillStyle=c;g.beginPath();g.arc(x,32,r,0,Math.PI*2);g.fill();
+    }
+  }
+  fill(108,71,148,73,'#272a2b');
+  for(const [x,y]of [[124,79],[236,79]]){
+    line(x,y,178,139,14,'#d2d3cc');
+    line(x,y,178,139,6,'#706963');
+  }
+  g.save();g.translate(180,97);g.scale(1.49,1);
+  for(const [r,c]of [[32,'#383a3b'],[29,'#f5f2e7'],[25,'#969996']]){
+    g.fillStyle=c;g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fill();
+  }
+  for(let i=0;i<8;i++){
+    g.rotate(Math.PI/4);
+    line(0,4,0,21,6,'#454646');
+    line(2,6,2,22,3,'#efebde');
+  }
+  g.restore();
+  const enamel=g.createLinearGradient(0,157,0,256);
+  for(const [v,c]of [[0,'#182328'],[.39,'#32403f'],[.59,'#252b28'],[.64,'#4c4841'],[1,'#272b2d']]){
+    enamel.addColorStop(v,c);
+  }
+  fill(104,156,152,100,enamel);
+  for(const x of [112,118,247])fill(x,157,2,99,'#e5d8c139');
+  line(115,206,248,216,4,'#e5d8c126');
 }
 
 // Ballistic water with a variable downriver breeze. The seconds of flight

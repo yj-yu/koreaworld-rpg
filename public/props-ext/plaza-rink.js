@@ -164,7 +164,9 @@ varying vec2 vRk;
 float rkHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float rkNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( rkHash( i ), rkHash( i + vec2( 1, 0 ) ), f.x ), mix( rkHash( i + vec2( 0, 1 ) ), rkHash( i + vec2( 1 ) ), f.x ), f.y ); }
 float rkLine( float x, float gap, float w ) { float d = abs( fract( x / gap ) - .5 ) * gap, a = max( fwidth( x ), 1e-4 ); return ( 1. - smoothstep( w, w + a, gap * .5 - d ) ) * min( 1., w * 2. / a ); }
-float rkGloss = .72;`;
+float rkGloss = .72;
+float rkSlope = 0.;
+float rkAcross = 0.;`;
 const FRAG_BODY = `#include <color_fragment>
 {
   vec3 n = abs( vRn );
@@ -183,8 +185,14 @@ const FRAG_BODY = `#include <color_fragment>
     rkGloss = mix( .16, .55, clamp( snow * .6 + cut * .5, 0., 1. ) );
   } else if ( k == 3. ) {
     float w = side * smoothstep( .12, .14, min( vRs.y - q.y, q.y ) ) * smoothstep( .1, .12, ( n.x > .5 ? vRs.z : vRs.x ) * .5 - abs( q.x ) );
-    float fade = 1. - smoothstep( .06, .16, fwidth( q.x ) ), rib = sin( q.x * 6.2832 / .2 );
-    diffuseColor.rgb *= 1. - w * fade * ( .2 * smoothstep( -.3, .3, -rib ) + .16 * ( 1. - smoothstep( 0., .3, abs( rib + .15 ) ) ) ) - .22 * dirt * ( 1. - smoothstep( 0., .7, q.y ) ) - .05 * dirt;
+    // Trapezoid ribs every 20 cm. They bend the normal, so sun and sky pick them out. The paint only holds the shade between them.
+    float fade = 1. - smoothstep( .06, .16, fwidth( q.x ) ), rib = sin( q.x * 6.2832 / .2 ), turn = cos( q.x * 6.2832 / .2 );
+    rkAcross = q.x; rkSlope = w * fade * .75 * sign( turn ) * smoothstep( .3, .75, abs( turn ) );
+    // Splashed mud and melt salt at the foot (the uphill side stands up to 40 cm in the lawn), thin runs of dirt down from the roof edge.
+    float foot = side * ( 1. - smoothstep( .2, .55 + .5 * rkNoise( vec2( q.x * 2.3, 1.7 ) ), q.y ) ) * ( .45 + .75 * dirt );
+    float runs = w * smoothstep( .55, .9, rkNoise( vec2( q.x * 9., q.y * .35 + 4. ) ) ) * smoothstep( .3, 2.4, q.y );
+    diffuseColor.rgb *= 1. - w * fade * .16 * smoothstep( -.3, .3, -rib ) - .14 * runs - .1 * dirt;
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .1, .085, .065 ), clamp( foot * .7, 0., .75 ) );
     rkGloss = .5;
   } else if ( k == 4. ) {
     diffuseColor.rgb *= ( .8 + .5 * dirt ) * ( 1. - .45 * ( 1. - side ) * max( rkLine( q.x, 1., .005 ), rkLine( q.y, 1., .005 ) ) );
@@ -200,6 +208,13 @@ const FRAG_BODY = `#include <color_fragment>
     rkGloss = .08;
   } else diffuseColor.rgb *= 1. - .16 * dirt;
 }`;
+// Tilt along the wall's own horizontal axis, found from screen derivatives (no extra varying, no texture)
+const FRAG_RIB = `#include <normal_fragment_maps>
+if ( rkSlope != 0. ) {
+  vec3 rkX = dFdx( vViewPosition ), rkY = dFdy( vViewPosition ), rkA = cross( rkY, normal ), rkB = cross( normal, rkX );
+  float rkD = dot( rkX, rkA );
+  if ( abs( rkD ) > 1e-12 ) normal = normalize( normal + rkSlope * ( dFdx( rkAcross ) * rkA + dFdy( rkAcross ) * rkB ) / rkD );
+}`;
 function signSheet(THREE) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 576;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
@@ -214,9 +229,10 @@ function partMaterial(THREE, signs) {
     s.uniforms.uSigns = { value: signs };
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT_BODY);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_HEAD).replace('#include <color_fragment>', FRAG_BODY)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rkGloss;');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rkGloss;')
+      .replace('#include <normal_fragment_maps>', FRAG_RIB);
   };
-  m.customProgramCacheKey = () => 'plaza-rink-1';
+  m.customProgramCacheKey = () => 'plaza-rink-2';
   return m;
 }
 

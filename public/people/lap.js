@@ -8,6 +8,23 @@ const YIELD = .004, MOST = .09;                                                 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const between = (a, b) => { const c = cross(a, b), w = 1 + dot(a, b), l = hypot(c[0], c[1], c[2], w) || 1; return [c[0] / l, c[1] / l, c[2] / l, w / l]; };
 
+// Trouser and coat pockets: how far the cloth is from the hip joint, towards the front and the side, at the opening, round the
+// palm and at the finger tips. The outermost garment that covers the whole hand counts: a coat, or the trousers under a short jacket.
+export const POUCH = { dir: [.45, 0, .893], y: [.035, -.05, -.145] };
+function pouch(J, names, parts, s) {
+  const k = s === 'L' ? 1 : -1, hip = J[`UpperLeg.${s}`].p, size = hypot(...sub(J[`LowerLeg.${s}`].p, hip)) / .41, d = [POUCH.dir[0] * k, 0, POUCH.dir[2]], arm = names.map(n => /Arm|Wrist|Hand|Index|Middle|Ring|Pinky|Thumb/.test(n));
+  let best = [0, 0, 0];
+  for (const { position: p, joints } of parts) {
+    const sum = [0, 0, 0], n = [0, 0, 0];
+    for (let i = 0; i < p.length / 3; i++) {
+      if (arm[joints[i * 4]]) continue; const x = p[i * 3] - hip[0], y = p[i * 3 + 1] - hip[1], z = p[i * 3 + 2] - hip[2], t = x * d[0] + z * d[2]; if (t < .04 || t > .3 || Math.abs(x * d[2] - z * d[0]) > .04 * size) continue;
+      POUCH.y.forEach((at, j) => { if (Math.abs(y - at * size) < .025 * size) { sum[j] += t; n[j]++; } });
+    }
+    const far = sum.map((x, j) => x / (n[j] || 1)); if (n.every(x => x) && far[1] > best[1]) best = far;
+  }
+  return best.map(x => x || .10 * size);
+}
+
 // J: joints in the modelled pose, { name: { p, q } }. parts: [{ position, sit, joints, weights }], sit: what sitting adds to each point; names: joint of an index.
 // Gives { L, R }: heights in front of the thigh bone, row by row down the leg.
 export function measureLap(J, names, parts) {
@@ -21,7 +38,7 @@ export function measureLap(J, names, parts) {
     }
     // a place no point fell into takes the height between its neighbours down the leg
     for (let c = 0; c < WIDE; c++) for (let r = 0; r < LONG; r++) if (!high[r * WIDE + c]) { let a = r, b = r; while (a >= 0 && !high[a * WIDE + c]) a--; while (b < LONG && !high[b * WIDE + c]) b++; if (a >= 0 && b < LONG) high[r * WIDE + c] = (high[a * WIDE + c] * (b - r) + high[b * WIDE + c] * (r - a)) / (b - a); }
-    out[s] = { high, long, q: J[`UpperLeg.${s}`].q, d, front, side };
+    out[s] = { high, long, q: J[`UpperLeg.${s}`].q, d, front, side, pouch: pouch(J, names, parts, s) };
   }
   return out;
 }

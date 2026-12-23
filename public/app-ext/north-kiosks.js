@@ -1,6 +1,8 @@
 // A common flat-roofed kiosk seen in Pyongyang. Locations, facade
 // directions and ground levels live with the map. These fittings are
 // illustrative. One packed mesh per booth and one atlas for the whole row.
+import { workshop, footprint } from './north-display-kit.js';
+
 const concrete=[132,84,120,72], pane=[4,84,120,164], wall=[388,172,116,76];
 const list=[388,84,116,72], packet=[132,172,120,76], tin=[260,84,120,164];
 const drinkSign=[4,4,240,64], shopSign=[260,4,182,64];
@@ -107,67 +109,6 @@ function paint(T) {
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
   return map;
-}
-
-// The slats, lettering, counters and merchandise share a single opaque
-// material. Local vertices keep the sash channels crisp this far from Seoul.
-function workshop(T) {
-  const pos=[],norm=[],rgb=[],uv=[],idx=[],colors=new Map();
-  const ab=new T.Vector3(),ac=new T.Vector3();
-  function face(a,b,c,d,col,art,shade=1) {
-    const n=pos.length/3;
-    ab.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
-    ac.set(c[0]-a[0],c[1]-a[1],c[2]-a[2]);
-    ab.cross(ac).normalize();
-    if(!colors.has(col))colors.set(col,new T.Color(col));
-    const color=colors.get(col);
-    const [x,y,w,h]=art || [477,35,0,0];
-    for(const [i,p] of (d?[a,b,c,d]:[a,b,c]).entries()){
-      const weight=i<2?shade:1;
-      pos.push(...p);
-      norm.push(Math.round(127*ab.x),Math.round(127*ab.y),Math.round(127*ab.z));
-      rgb.push(Math.round(65535*color.r*weight),Math.round(65535*color.g*weight),Math.round(65535*color.b*weight));
-      uv.push(Math.round(65535*(x+(i===1||i===2?w:0))/512),Math.round(65535*(1-(y+(i<2?h:0))/256)));
-    }
-    idx.push(n,n+1,n+2);
-    if(d)idx.push(n,n+2,n+3);
-  }
-  function front(x,y,z,w,h,col,art,shade) {
-    face([x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],col,art,shade);
-  }
-  function box(x,y,z,w,h,d,col,art,shade=.88) {
-    const a=x-w/2,b=x+w/2,l=y-h/2,t=y+h/2,f=z+d/2,r=z-d/2;
-    const A=[a,l,f],B=[b,l,f],C=[b,t,f],D=[a,t,f];
-    const E=[a,l,r],F=[b,l,r],G=[b,t,r],H=[a,t,r];
-    face(A,B,C,D,col,art,shade);
-    face(F,E,H,G,col,art,shade);
-    face(B,F,G,C,col,art,shade);
-    face(E,A,D,H,col,art,shade);
-    face(D,C,G,H,col);
-    face(E,F,B,A,col);
-  }
-  function barrel(x,z,profile,count=10) {
-    for(let i=0;i<count;i++){
-      const point=(j,k)=>{
-        const t=-(i+k)*tau/count,[y,r]=profile[j];
-        return [x+r*Math.cos(t),y,z+r*Math.sin(t)];
-      };
-      const last=profile.length-1;
-      for(let j=0;j<last;j++)face(point(j,0),point(j,1),point(j+1,1),point(j+1,0),profile[j][2],null,.79);
-      face([x,profile[last][0],z],point(last,0),point(last,1),null,profile[last-1][2]);
-    }
-  }
-  function finish(){
-    const geometry=new T.BufferGeometry();
-    geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-    geometry.setAttribute('normal',new T.BufferAttribute(new Int8Array(norm),3,true));
-    geometry.setAttribute('color',new T.BufferAttribute(new Uint16Array(rgb),3,true));
-    geometry.setAttribute('uv',new T.BufferAttribute(new Uint16Array(uv),2,true));
-    geometry.setIndex(idx);
-    geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    return geometry;
-  }
-  return {face,front,box,barrel,finish};
 }
 
 const porcelain=0xf2f0df, chalk=0xe5e7e2, smoke=0x43504b, shade=0x203237;
@@ -349,22 +290,10 @@ function counter({face,front,box,barrel},dry) {
 
 // Local +z points out to the pavement. The collision follows the cabin,
 // leaving space below the eaves and in front of the serving ledge.
-function footprint({x,z,y,angle}) {
-  const t=angle*tau/360,c=Math.cos(t),s=Math.sin(t),pts=[];
-  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
-  for(const [u,v] of [[-1.95,-1.23],[1.95,-1.23],[1.95,1.26],[-1.95,1.26]]){
-    const a=x+c*u-s*v,b=z+s*u+c*v;
-    pts.push(a,b);
-    x0=Math.min(x0,a);x1=Math.max(x1,a);
-    z0=Math.min(z0,b);z1=Math.max(z1,b);
-  }
-  return {x0,z0,x1,z1,pts,low:y-.22,top:y+2.8};
-}
-
 export function createScenery({T,scene,collider,sites}) {
   const map=paint(T);
   const material=new T.MeshLambertMaterial({map,vertexColors:true});
-  const meshes=[],hits=sites.map(footprint);
+  const meshes=[],hits=sites.map(p=>footprint(p,1.95,-1.23,1.26,2.8));
   for(const {x,z,y,angle,dry} of sites) {
     const kit=workshop(T);
     shell(kit,dry?0x28595e:0x08624b,dry);

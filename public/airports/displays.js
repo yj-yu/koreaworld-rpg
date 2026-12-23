@@ -42,7 +42,7 @@ export function gateDisplays(T,root,stand,pt,field) {
   stand.status=(run,state)=>{
     const {screened,checking,open,boarded,exit,manual,occupied,incoming}=state;
     // Both the seating and its monitors are behind the fuselage.
-    stand.cabin.geometry.setDrawRange(0,state.inCabin?Infinity:0);
+    stand.cabin.material.visible=!!state.inCabin;
     g.setDrawRange(0,state.inCabin?Infinity:hallIndices);
     stand.moveCheckpoint(checking);
     stand.barrier.visible=!open;

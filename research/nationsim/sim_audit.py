@@ -37,10 +37,12 @@ AUDIT_ANCHOR_BOUNDS: dict[str, tuple[float, float]] = {
     "base_rate_pct": (0.0, 20.0),
     "unemployment_pct": (0.5, 25.0),
     "tfr": (0.2, 4.0),
+    "seoul_tfr": (0.15, 4.0),
     "age65_share_pct": (5.0, 60.0),
     "lonely_rate": (0.01, 0.9),
     "stress_rate": (0.01, 0.9),
     "life_sat_10": (1.0, 10.0),
+    "daily_contacts_mean": (0.5, 30.0),
 }
 
 AUDIT_DISCLAIMER = (
@@ -49,15 +51,28 @@ AUDIT_DISCLAIMER = (
 
 # Public reference constants used when optional JSON files are absent.
 # Sources documented in research/seoulsim/data/economy-kr.json, korea-targets.json,
-# and research/seoulsim/psyche-fit.mjs.
+# demography-targets.json, public/data/social/korea-social.json, and research/seoulsim/psyche-fit.mjs.
 BOK_INFLATION_TARGET_PCT = 2.0          # Bank of Korea medium-term CPI target (%)
 DEFAULT_UNEMPLOYMENT_PCT = 3.5          # economy-kr.json assumptions.unemploymentRate (0.035)
 DEFAULT_CPI_YOY_REF_PCT = 2.7           # Statistics Korea CPI YoY reference (Nov 2026)
 DEFAULT_AGE65_SHARE_PCT = 20.03         # Statistics Korea / MOIS age 65+ share (%)
-DEFAULT_TFR = 0.75                      # Statistics Korea 2024 TFR
+DEFAULT_TFR = 0.75                      # Statistics Korea 2024 national TFR
+DEFAULT_SEOUL_TFR = 0.58                # Statistics Korea 2024 Seoul TFR
+DEFAULT_EXTINCTION_RISK_UNITS = 152     # MOIS / KEIS Nov 2026 at-risk sigungu (< 0.5)
+DEFAULT_EXTINCTION_HIGH_RISK_UNITS = 70 # MOIS / KEIS Nov 2026 high-risk sigungu (< 0.2)
+DEFAULT_EXTINCTION_TOTAL_UNITS = 228    # Total Korean sigungu
 REF_LONELINESS_RATE = 0.211             # KOSIS 2023 age 19+ loneliness rate (21.1%)
 REF_STRESS_RATE = 0.259                 # KDCA 2024 stress perception rate (25.9%)
 REF_LIFE_SAT_10 = 6.4                   # Statistics Korea Quality of Life (0-10 scale)
+REF_DAILY_CONTACTS_MEAN = 4.81          # Son et al. (2025) BMC Infectious Diseases 25
+CONTACT_LAYERS = ("household", "work", "school", "community", "transit")
+DEFAULT_CONTACT_LAYER_TARGETS: dict[str, float] = {
+    "household": 1.72,
+    "work": 1.50,
+    "school": 0.71,
+    "community": 1.08,
+    "transit": 0.15,
+}
 REF_PANEL_SD_RATIO = 1.0                # Human survey dispersion ratio benchmark (Bisbee et al. 2024)
 
 
@@ -68,7 +83,10 @@ def _reject_nonfinite_constant(token: str) -> None:
 def _to_strict_json_float(val: Any) -> float | None:
     if isinstance(val, bool) or not isinstance(val, (int, float)):
         return None
-    f = float(val)
+    try:
+        f = float(val)
+    except (TypeError, ValueError, OverflowError):
+        return None
     return f if math.isfinite(f) else None
 
 
@@ -77,7 +95,7 @@ def _is_finite_num(val: Any) -> bool:
         return False
     try:
         return math.isfinite(float(val))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
 
 
@@ -203,9 +221,15 @@ class RealityAuditor:
         self.ref_base_rate_pct: float = 3.25
         self.ref_age65_share_pct: float = DEFAULT_AGE65_SHARE_PCT
         self.ref_tfr: float = DEFAULT_TFR
+        self.ref_seoul_tfr: float = DEFAULT_SEOUL_TFR
+        self.ref_extinction_risk_units: int = DEFAULT_EXTINCTION_RISK_UNITS
+        self.ref_extinction_high_risk_units: int = DEFAULT_EXTINCTION_HIGH_RISK_UNITS
+        self.ref_extinction_total_units: int = DEFAULT_EXTINCTION_TOTAL_UNITS
         self.ref_loneliness_rate: float = REF_LONELINESS_RATE
         self.ref_stress_rate: float = REF_STRESS_RATE
         self.ref_life_sat_10: float = REF_LIFE_SAT_10
+        self.ref_daily_contacts_mean: float = REF_DAILY_CONTACTS_MEAN
+        self.ref_contact_layer_targets: dict[str, float] = dict(DEFAULT_CONTACT_LAYER_TARGETS)
 
         self._load_references()
 
@@ -250,9 +274,15 @@ class RealityAuditor:
         ref_base_rate_pct = 3.25
         ref_age65_share_pct = DEFAULT_AGE65_SHARE_PCT
         ref_tfr = DEFAULT_TFR
+        ref_seoul_tfr = DEFAULT_SEOUL_TFR
+        ref_extinction_risk_units = DEFAULT_EXTINCTION_RISK_UNITS
+        ref_extinction_high_risk_units = DEFAULT_EXTINCTION_HIGH_RISK_UNITS
+        ref_extinction_total_units = DEFAULT_EXTINCTION_TOTAL_UNITS
         ref_loneliness_rate = REF_LONELINESS_RATE
         ref_stress_rate = REF_STRESS_RATE
         ref_life_sat_10 = REF_LIFE_SAT_10
+        ref_daily_contacts_mean = REF_DAILY_CONTACTS_MEAN
+        ref_contact_layer_targets = dict(DEFAULT_CONTACT_LAYER_TARGETS)
         anchors_updated_at: str | None = None
 
         # 1. Seoul 25-gu code <-> name map from world-static.json
@@ -294,27 +324,53 @@ class RealityAuditor:
         # 4. Macro economy measured references
         eco = self._read_json_into("research/seoulsim/data/economy-kr.json", sources)
         if eco:
-            pol = eco.get("policy") or {}
-            cpi = _to_float((pol.get("cpiYoY") or {}).get("value"))
-            if cpi is not None:
-                ref_cpi_yoy_pct = cpi
-            br = _to_float((pol.get("baseRate") or {}).get("value"))
-            if br is not None:
-                ref_base_rate_pct = br
-            assump = eco.get("assumptions") or {}
-            ur = _to_float(assump.get("unemploymentRate"))
-            if ur is not None and ur > 0:
-                ref_unemployment_pct = _norm_rate_pct(ur)
+            pol = eco.get("policy")
+            if isinstance(pol, dict):
+                cpi_obj = pol.get("cpiYoY")
+                cpi = _to_float(cpi_obj.get("value")) if isinstance(cpi_obj, dict) else None
+                if cpi is not None:
+                    ref_cpi_yoy_pct = cpi
+                br_obj = pol.get("baseRate")
+                br = _to_float(br_obj.get("value")) if isinstance(br_obj, dict) else None
+                if br is not None:
+                    ref_base_rate_pct = br
+            assump = eco.get("assumptions")
+            if isinstance(assump, dict):
+                ur = _to_float(assump.get("unemploymentRate"))
+                if ur is not None and ur > 0:
+                    ref_unemployment_pct = _norm_rate_pct(ur)
 
-        # 5. National demography measured targets
+        # 5. National and Seoul demography + 228-sigungu extinction-risk measured targets
         kt = self._read_json_into("research/seoulsim/data/korea-targets.json", sources)
         if kt:
-            tfr = _to_float((kt.get("births2024") or {}).get("nationalTfr"))
+            births = kt.get("births2024")
+            tfr = _to_float(births.get("nationalTfr")) if isinstance(births, dict) else None
             if tfr is not None and tfr > 0:
                 ref_tfr = tfr
-            age65 = _to_float((kt.get("ageStructure") or {}).get("national65"))
+            age_st = kt.get("ageStructure")
+            age65 = _to_float(age_st.get("national65")) if isinstance(age_st, dict) else None
             if age65 is not None and age65 > 0:
                 ref_age65_share_pct = age65
+
+        dt = self._read_json_into("research/seoulsim/data/demography-targets.json", sources)
+        if dt:
+            fert = dt.get("fertility")
+            stfr = _to_float(fert.get("seoulTfr")) if isinstance(fert, dict) else None
+            if stfr is not None and stfr > 0:
+                ref_seoul_tfr = stfr
+
+        ks = self._read_json_into("public/data/social/korea-social.json", sources)
+        if ks and isinstance(ks.get("base"), dict):
+            base = ks["base"]
+            u_cnt = _to_float(base.get("units"))
+            r_cnt = _to_float(base.get("risk"))
+            h_cnt = _to_float(base.get("high"))
+            if u_cnt is not None and u_cnt > 0:
+                ref_extinction_total_units = int(round(u_cnt))
+            if r_cnt is not None and r_cnt >= 0:
+                ref_extinction_risk_units = int(round(r_cnt))
+            if h_cnt is not None and h_cnt >= 0:
+                ref_extinction_high_risk_units = int(round(h_cnt))
 
         # 6. Unified Korean calibration anchors (overrides economy, demography, and psyche/social)
         primary_path, primary_label = self._resolve_primary_anchors_path()
@@ -346,7 +402,10 @@ class RealityAuditor:
                     return None, "anchors root must be a JSON object"
             else:
                 if strict_primary:
-                    decoded_text = json.dumps(parsed, ensure_ascii=False)
+                    try:
+                        decoded_text = json.dumps(parsed, ensure_ascii=False, allow_nan=False)
+                    except (TypeError, ValueError):
+                        return None, "anchors file contains non-finite values"
                     if any(ch in decoded_text for ch in _BANNED_PUNCTUATION):
                         return None, "anchors file contains banned punctuation (U+2013, U+2014, U+00B7)"
                 anc = parsed
@@ -355,6 +414,8 @@ class RealityAuditor:
             if strict_primary:
                 if anc.get("schema") != AUDIT_ANCHOR_SCHEMA:
                     return None, f"anchors schema must equal {AUDIT_ANCHOR_SCHEMA}"
+                if "measured" in anc and not isinstance(anc.get("measured"), bool):
+                    return None, "anchors measured flag must be a boolean"
                 recognized = ("economy", "demography", "psycheAndSocial", "psyche", "macro", "social", "kosis")
                 if not any(isinstance(anc.get(sec), dict) for sec in recognized):
                     return None, "anchors file missing recognized calibration sections"
@@ -485,6 +546,23 @@ class RealityAuditor:
                     ),
                     None,
                 ),
+                (
+                    "seoul_tfr",
+                    (
+                        ("demography", "seoulTfr"),
+                        ("seoulTfr",),
+                    ),
+                    None,
+                ),
+                (
+                    "daily_contacts_mean",
+                    (
+                        ("psycheAndSocial", "dailyContactsMean"),
+                        ("social", "dailyContactsMean"),
+                        ("dailyContactsMean",),
+                    ),
+                    None,
+                ),
             ]
 
             parsed_vals: dict[str, float] = {}
@@ -511,10 +589,35 @@ class RealityAuditor:
             ref_base_rate_pct = parsed_vals.get("base_rate_pct", ref_base_rate_pct)
             ref_unemployment_pct = parsed_vals.get("unemployment_pct", ref_unemployment_pct)
             ref_tfr = parsed_vals.get("tfr", ref_tfr)
+            ref_seoul_tfr = parsed_vals.get("seoul_tfr", ref_seoul_tfr)
             ref_age65_share_pct = parsed_vals.get("age65_share_pct", ref_age65_share_pct)
             ref_loneliness_rate = parsed_vals.get("lonely_rate", ref_loneliness_rate)
             ref_stress_rate = parsed_vals.get("stress_rate", ref_stress_rate)
             ref_life_sat_10 = parsed_vals.get("life_sat_10", ref_life_sat_10)
+            ref_daily_contacts_mean = parsed_vals.get("daily_contacts_mean", ref_daily_contacts_mean)
+
+            psyche_sec = anc.get("psycheAndSocial")
+            if psyche_sec is not None and not isinstance(psyche_sec, dict):
+                if strict_primary:
+                    return None, "anchors psycheAndSocial section must be an object"
+            elif isinstance(psyche_sec, dict) and "contactLayerBaseline" in psyche_sec:
+                clb = psyche_sec.get("contactLayerBaseline")
+                if not isinstance(clb, dict):
+                    if strict_primary:
+                        return None, "anchors psycheAndSocial.contactLayerBaseline must be an object"
+                else:
+                    if strict_primary and "measured" in clb and not isinstance(clb.get("measured"), bool):
+                        return None, "anchors psycheAndSocial.contactLayerBaseline.measured must be a boolean"
+                    cand_layers: dict[str, float] = {}
+                    for lyr in CONTACT_LAYERS:
+                        lv = _to_strict_json_float(clb.get(lyr)) if strict_primary else _to_float(clb.get(lyr))
+                        if lv is not None and 0.01 <= lv <= 20.0:
+                            cand_layers[lyr] = lv
+                    if len(cand_layers) == len(CONTACT_LAYERS):
+                        ref_contact_layer_targets = cand_layers
+                    elif strict_primary:
+                        return None, "anchors psycheAndSocial.contactLayerBaseline has missing or invalid layer values"
+
             sources.append(primary_label)
 
         return (
@@ -530,9 +633,15 @@ class RealityAuditor:
                 "ref_base_rate_pct": ref_base_rate_pct,
                 "ref_age65_share_pct": ref_age65_share_pct,
                 "ref_tfr": ref_tfr,
+                "ref_seoul_tfr": ref_seoul_tfr,
+                "ref_extinction_risk_units": ref_extinction_risk_units,
+                "ref_extinction_high_risk_units": ref_extinction_high_risk_units,
+                "ref_extinction_total_units": ref_extinction_total_units,
                 "ref_loneliness_rate": ref_loneliness_rate,
                 "ref_stress_rate": ref_stress_rate,
                 "ref_life_sat_10": ref_life_sat_10,
+                "ref_daily_contacts_mean": ref_daily_contacts_mean,
+                "ref_contact_layer_targets": ref_contact_layer_targets,
                 "anchors_updated_at": anchors_updated_at,
             },
             None,
@@ -546,9 +655,14 @@ class RealityAuditor:
             "ref_base_rate_pct",
             "ref_age65_share_pct",
             "ref_tfr",
+            "ref_seoul_tfr",
+            "ref_extinction_risk_units",
+            "ref_extinction_high_risk_units",
             "ref_loneliness_rate",
             "ref_stress_rate",
             "ref_life_sat_10",
+            "ref_daily_contacts_mean",
+            "ref_contact_layer_targets",
             "anchors_updated_at",
         )
         changed = [k for k in tracked if getattr(self, k, None) != state[k]]
@@ -563,9 +677,15 @@ class RealityAuditor:
         self.ref_base_rate_pct = state["ref_base_rate_pct"]
         self.ref_age65_share_pct = state["ref_age65_share_pct"]
         self.ref_tfr = state["ref_tfr"]
+        self.ref_seoul_tfr = state["ref_seoul_tfr"]
+        self.ref_extinction_risk_units = state["ref_extinction_risk_units"]
+        self.ref_extinction_high_risk_units = state["ref_extinction_high_risk_units"]
+        self.ref_extinction_total_units = state["ref_extinction_total_units"]
         self.ref_loneliness_rate = state["ref_loneliness_rate"]
         self.ref_stress_rate = state["ref_stress_rate"]
         self.ref_life_sat_10 = state["ref_life_sat_10"]
+        self.ref_daily_contacts_mean = state["ref_daily_contacts_mean"]
+        self.ref_contact_layer_targets = dict(state["ref_contact_layer_targets"])
         self.anchors_updated_at = state["anchors_updated_at"]
         return changed
 
@@ -1357,11 +1477,13 @@ class RealityAuditor:
                 action="Check district service bottleneck and citizen sentiment feedback gain.",
             )
 
-        # 6. Optional demographic sanity checks against korea-targets.json
+        # 6. Optional demographic sanity checks against korea-targets.json, demography-targets.json, and korea-social.json
         tfr_est = _first_num(
             macro_state,
             (
+                ("demography", "nationalTfr"),
                 ("demography", "tfr"),
+                ("nation", "demography", "nationalTfr"),
                 ("national", "tfr"),
                 ("nation", "tfr"),
                 ("tfr",),
@@ -1376,12 +1498,41 @@ class RealityAuditor:
                 check_id="macro_demography_tfr",
                 domain="macro_economy",
                 status=st,
-                measured={"reference_tfr_2024": self.ref_tfr},
+                measured={"reference_tfr_2024": self.ref_tfr, "measured": True},
                 estimated=round(tfr_est, 3),
                 delta=round(delta, 3),
                 unit="births_per_woman",
                 note=f"Simulated total fertility rate compared against Statistics Korea 2024 reference ({self.ref_tfr:.2f}).",
                 action="Inspect housing/childcare fertility multipliers in demography model.",
+            )
+
+        seoul_tfr_est = _first_num(
+            macro_state,
+            (
+                ("demography", "seoulTfr"),
+                ("city", "demography", "seoulTfr"),
+            ),
+        )
+        if seoul_tfr_est is not None:
+            delta = seoul_tfr_est - self.ref_seoul_tfr
+            st = "ok" if 0.30 <= seoul_tfr_est <= 1.80 else ("drift" if 0.20 <= seoul_tfr_est <= 2.40 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_demography_seoul_tfr",
+                domain="macro_economy",
+                status=st,
+                measured={
+                    "reference_seoul_tfr_2024": self.ref_seoul_tfr,
+                    "period": "2024-final",
+                    "agency": "Statistics Korea",
+                    "measured": True,
+                },
+                estimated=round(seoul_tfr_est, 3),
+                delta=round(delta, 3),
+                unit="births_per_woman",
+                note=f"Simulated Seoul TFR compared against Statistics Korea 2024 Seoul reference ({self.ref_seoul_tfr:.2f}).",
+                action="Review Seoul rent pressure, housing supply, and WFH fertility weights.",
             )
 
         age65_est = _first_num(
@@ -1404,12 +1555,76 @@ class RealityAuditor:
                 check_id="macro_demography_age65_share",
                 domain="macro_economy",
                 status=st,
-                measured={"reference_age65_pct": self.ref_age65_share_pct},
+                measured={"reference_age65_pct": self.ref_age65_share_pct, "period": "2024-12", "measured": True},
                 estimated=round(age65_pct, 2),
                 delta=round(delta, 2),
                 unit="pct",
-                note=f"Simulated age 65+ share compared against KOSIS/MOIS reference ({self.ref_age65_share_pct:.2f}%).",
+                note=f"Simulated age 65+ share compared against KOSIS/MOIS 2024-12 reference ({self.ref_age65_share_pct:.2f}%).",
                 action="Check cohort aging step and mortality table scaling.",
+            )
+
+        ext_risk_units = _first_num(
+            macro_state,
+            (
+                ("demography", "extinctionRisk", "riskUnits"),
+                ("nation", "demography", "extinctionRiskUnits"),
+            ),
+        )
+        if ext_risk_units is not None:
+            ext_high_units = _first_num(
+                macro_state,
+                (
+                    ("demography", "extinctionRisk", "highRiskUnits"),
+                    ("nation", "demography", "highRiskUnits"),
+                ),
+            )
+            ext_total_units = _first_num(
+                macro_state,
+                (
+                    ("demography", "extinctionRisk", "units"),
+                ),
+            )
+            tot_u = int(round(ext_total_units)) if ext_total_units is not None and ext_total_units > 0 else self.ref_extinction_total_units
+            risk_u = int(round(ext_risk_units))
+            high_u = int(round(ext_high_units)) if ext_high_units is not None else None
+            delta = float(risk_u - self.ref_extinction_risk_units)
+            abs_d = abs(delta)
+            inconsistent = (risk_u < 0 or risk_u > tot_u) or (high_u is not None and (high_u < 0 or high_u > risk_u))
+            if inconsistent:
+                st = "alert"
+            elif abs_d <= 25.0:
+                st = "ok"
+            elif abs_d <= 50.0:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_demography_extinction_risk",
+                domain="macro_economy",
+                status=st,
+                measured={
+                    "reference_risk_units": self.ref_extinction_risk_units,
+                    "reference_high_risk_units": self.ref_extinction_high_risk_units,
+                    "total_units": self.ref_extinction_total_units,
+                    "period": "2026-11",
+                    "agency": "MOIS and KEIS",
+                    "measured": True,
+                },
+                estimated={
+                    "risk_units": risk_u,
+                    "high_risk_units": high_u,
+                    "units": tot_u,
+                },
+                delta=round(delta, 1),
+                unit="sigungu_count",
+                note=(
+                    f"Simulated 228-sigungu KEIS extinction-risk count compared against "
+                    f"MOIS/KEIS 2026-11 baseline ({self.ref_extinction_risk_units} at-risk, "
+                    f"{self.ref_extinction_high_risk_units} high-risk)."
+                ),
+                action="Review regional balance youth-retention rates and cohort aging parameters.",
             )
 
     def _eval_sentiment(self, checks: list[dict], gaps: list[dict], sentiment: dict) -> None:
@@ -1511,6 +1726,71 @@ class RealityAuditor:
                 note=f"Simulated stress rate compared against KDCA 2024 stress perception baseline ({self.ref_stress_rate * 100.0:.1f}%).",
                 action="Inspect commute/macro shock stress weights in mind-service.",
             )
+
+        # 4. Optional presence-gated Son et al. (2025) 5-layer daily contact checks
+        contacts = sentiment.get("contacts")
+        if isinstance(contacts, dict):
+            c_samples = _to_float(contacts.get("sampleCount"))
+            if c_samples is not None and c_samples <= 0:
+                return
+            total_contacts = _to_float(contacts.get("totalPerDay"))
+            if total_contacts is not None:
+                delta = total_contacts - self.ref_daily_contacts_mean
+                abs_d = abs(delta)
+                st = "ok" if abs_d <= 1.2 else ("drift" if abs_d <= 2.4 else "alert")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="social_daily_contacts_total",
+                    domain="citizen_sentiment",
+                    status=st,
+                    measured={
+                        "reference_daily_contacts": self.ref_daily_contacts_mean,
+                        "period": "2023-12 to 2024-02",
+                        "source": "Son et al. (2025) BMC Infectious Diseases 25",
+                        "measured": True,
+                    },
+                    estimated=round(total_contacts, 3),
+                    delta=round(delta, 3),
+                    unit="contacts_per_day",
+                    note=f"Simulated daily contacts per person compared against Son et al. (2025) measured mean ({self.ref_daily_contacts_mean:.2f}/day).",
+                    action="Tune contactScale calibration nudge in mind-service.",
+                )
+
+            by_layer = contacts.get("byLayer")
+            if isinstance(by_layer, dict):
+                est_vals = {}
+                for lyr in CONTACT_LAYERS:
+                    lv = _to_float(by_layer.get(lyr))
+                    if lv is not None and lv >= 0.0:
+                        est_vals[lyr] = lv
+                if len(est_vals) == len(CONTACT_LAYERS):
+                    est_sum = sum(est_vals.values())
+                    ref_sum = sum(self.ref_contact_layer_targets.values())
+                    if math.isfinite(est_sum) and est_sum > 0.0 and math.isfinite(ref_sum) and ref_sum > 0.0:
+                        tvd_val = 0.5 * sum(
+                            abs((est_vals[lyr] / est_sum) - (self.ref_contact_layer_targets[lyr] / ref_sum))
+                            for lyr in CONTACT_LAYERS
+                        )
+                        st = "ok" if tvd_val <= 0.25 else ("drift" if tvd_val <= 0.45 else "alert")
+                        self._add_check(
+                            checks,
+                            gaps,
+                            check_id="social_contacts_5layer_balance",
+                            domain="citizen_sentiment",
+                            status=st,
+                            measured={
+                                "max_tvd": 0.25,
+                                "target_by_layer": dict(self.ref_contact_layer_targets),
+                                "layer_targets_measured": False,
+                                "source": "SeoulSim calibrated 5-layer baseline (docs/research/AUDIT-2026-12.md)",
+                            },
+                            estimated=round(tvd_val, 4),
+                            delta=round(tvd_val - 0.25, 4),
+                            unit="tvd_0_1",
+                            note="Total variation distance of simulated 5-layer contact shares vs SeoulSim calibrated baseline shares.",
+                            action="Review contactLayerScales and WFH/transit shock weights in social-loop.",
+                        )
 
     def _eval_panel_survey(self, checks: list[dict], gaps: list[dict], panel_survey: dict) -> None:
         sample_count = _first_num(panel_survey, (("sampleCount",), ("sample_count",), ("n",)))

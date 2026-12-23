@@ -15,6 +15,19 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'seocho-kukje-electronics':[0.73,0.46,-0.97],
+ 'seocho-univill':[0.82,0.53,0.81],
+ 'seocho-platinum':[0.64,0.52,1.07],
+ 'seocho-the-sharp-west':[-0.8,0.66,0.85],
+ 'seocho-the-sharp-north':[0.72,0.57,1.01],
+ 'seocho-the-sharp-east':[-0.77,0.52,1.14],
+ 'seocho-superville-a':[0.64,0.55,1.02],
+ 'seocho-superville-b':[-0.69,0.55,0.98],
+ 'seocho-superville-c':[0.84,0.49,1.07],
+ 'seocho-superville-d':[-0.91,0.56,0.63],
+ 'seocho-superville-shops':[0.91,0.67,1.17],
+ 'mullae-leaders-view':[0.57,0.53,0.98],
+ 'mullae-central-prugio':[0.68,0.45,0.79],
  'gongdeok-president-101':[0.42,0.44,0.96],
  'gongdeok-president-102':[-0.7,0.44,-0.91],
  'raemian-yongsan-a':[0.67,0.48,1.09],
@@ -149,6 +162,19 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'seocho-kukje-electronics':{chunk:'7_18',x:3516,z:9049,parts:[[165,3535.8,9035,6.5,4.178,-5.034]]},
+ 'seocho-univill':{chunk:'6_18',x:3442,z:9067,parts:[[1,3451.1,9045.5,6.5,5.388,-3.193]]},
+ 'seocho-platinum':{chunk:'6_18',x:3466,z:9141,parts:[[2,3475.3,9116.3,6.5,5.756,-3.47]]},
+ 'seocho-the-sharp-west':{chunk:'7_18',x:3511,z:9133,parts:[[169,3528.2,9119.8,6.5,6.337,-2.35]]},
+ 'seocho-the-sharp-north':{chunk:'7_18',x:3560,z:9116,parts:[[170,3570.9,9097.3,6.5,6.526,-2.032]]},
+ 'seocho-the-sharp-east':{chunk:'7_18',x:3576,z:9162,parts:[[171,3586,9147.7,6.5,6.279,-2.156]]},
+ 'seocho-superville-a':{chunk:'6_18',x:3375,z:9233,parts:[[16,3372.7,9207.7,6.5,6.452,-2.69]]},
+ 'seocho-superville-b':{chunk:'6_18',x:3324,z:9258,parts:[[12,3319.9,9246,6.5,5.368,-7.088]]},
+ 'seocho-superville-c':{chunk:'6_18',x:3308,z:9323,parts:[[15,3299.9,9344.5,6.5,7.031,-3.332]]},
+ 'seocho-superville-d':{chunk:'6_18',x:3434,z:9253,parts:[[18,3441.9,9232.9,6.5,5.869,-3.172]]},
+ 'seocho-superville-shops':{chunk:'6_18',x:3408,z:9186,parts:[[11,3413.9,9172,6.5,5.605,-3.472]]},
+ 'mullae-leaders-view':{chunk:'-14_10',x:-6872,z:5427,parts:[[516,-6833.2,5358.4,6.5,5.817,-2.96]]},
+ 'mullae-central-prugio':{chunk:'-14_10',x:-6721,z:5384,parts:[[159,-6732,5368,6.5,6.511,-1.53]]},
  'gongdeok-president-101':{chunk:'-5_4',x:-2446,z:2409,parts:[[216,-2433.9,2399.5,6.5,6.486,-3.198]]},
  'gongdeok-president-102':{chunk:'-5_4',x:-2394,z:2375,parts:[[214,-2386.6,2360.9,6.5,5.083,-6.46]]},
  'raemian-yongsan-a':{chunk:'-2_8',x:-994,z:4179,parts:[[204,-982.7,4149.4,6.5,6.384,-3.184]]},

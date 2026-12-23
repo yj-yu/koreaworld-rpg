@@ -11,6 +11,7 @@ import { pickCitizenArchetype } from '../npc/core.js';
 import { current } from '../god/body.js';
 
 const game = () => globalThis.__game, npc = () => { const n = game()?.npc; return typeof n === 'function' ? n() : n; }, wait = ms => new Promise(r => setTimeout(r, ms));
+const PATIENCE = [30000, 8000]; // ms the earlier body may stay: for the first realistic one, for a change of clothes
 const AIR = 1.6;          // metres above the ground at which nobody shades it any more
 
 export async function createPlayer(host, localSkin) {
@@ -32,9 +33,20 @@ export async function createPlayer(host, localSkin) {
   async function dress(profile, indoors) {
     const k = JSON.stringify([profile, indoors, current()]); if (k === worn) return; worn = k; const mine = ++turn; let next = null;
     try { const { look, id } = await lookOf(profile, indoors); if (mine !== turn) return; next = await createSolo(stage, look, id); } catch (e) { if (mine === turn) worn = ''; throw e; }
-    if (mine !== turn) return next.dispose(); const seen = body; next.obj.name = 'seoul-quaternius-avatar'; next.obj.userData.settle = () => next.person.settle(0); next.obj.userData.sits = true; next.obj.userData.look = next.look;
-    if (localSkin) next.obj.traverse(localSkin);
-    body = next; held.clear(); jobs = new Set(); cue = ''; layers = 0; shade = next.person.group.getObjectByName('ground'); host.add(next.obj); next.step(0); seen?.dispose();
+    if (mine !== turn) return next.dispose(); if (localSkin) next.obj.traverse(localSkin); next.step(0);
+    await rehearse(next, mine); if (mine !== turn) return next.dispose();
+    const seen = body; next.obj.name = 'seoul-quaternius-avatar'; next.obj.userData.settle = () => next.person.settle(0); next.obj.userData.sits = true; next.obj.userData.look = next.look;
+    body = next; held.clear(); jobs = new Set(); cue = ''; layers = 0; shade = next.person.group.getObjectByName('ground'); next.step(0); seen?.dispose();
+  }
+
+  // A new body needs shaders of its own, and until those are made nothing of it can be drawn. So the earlier body stays and walks
+  // on, and the new one is drawn a thousand times smaller inside it, until the game has really drawn every part once.
+  // Rooms are drawn separately and cannot tell, so nobody waits there, nor while the player is not to be seen.
+  async function rehearse(next, mine) {
+    const hitch = game()?.zeroHitch, o = next.obj, size = o.scale.x; if (!hitch?.drawnOnce) return host.add(o);
+    o.scale.setScalar(size / 1000); o.position.y = 1; host.add(o);
+    for (const t0 = performance.now(); mine === turn && host.visible && host.layers.mask === 1 && !hitch.drawnOnce(o) && performance.now() - t0 < PATIENCE[body ? 1 : 0];) await wait(30);
+    o.scale.setScalar(size); o.position.y = 0;
   }
 
   // Rooms are drawn on a layer of their own. Everything of the body, and whatever it picks up later, follows the player's.

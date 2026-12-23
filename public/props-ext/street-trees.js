@@ -100,7 +100,7 @@ export function createStreetTrees({ THREE }, scene) {
       if (needles) s.fragmentShader = s.fragmentShader.replace('float thin=', 'float thin=.2*').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif(vBark<.5)reflectedLight.directSpecular*=.12;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vBark;uniform sampler2D tBark,tBarkN;')
-        .replace('#include <map_fragment>', `vec4 sampledDiffuseColor=${needles ? 'texture2D(map,vMapUv,-1.);sampledDiffuseColor.a=clamp((sampledDiffuseColor.a-.2)*1.25,0.,1.)' : 'texture2D(map,vMapUv)'};vec4 barkColor=texture2D(tBark,vMapUv);
+        .replace('#include <map_fragment>', `vec4 sampledDiffuseColor=${needles ? 'texture2D(map,vMapUv,-1.);sampledDiffuseColor.a=clamp((sampledDiffuseColor.a-.32)*1.3,0.,1.)' : 'texture2D(map,vMapUv)'};vec4 barkColor=texture2D(tBark,vMapUv);
 bool wood=vBark>.5;if(wood)sampledDiffuseColor=vec4(barkColor.rgb,1.);
 diffuseColor*=sampledDiffuseColor;vec3 photo=diffuseColor.rgb*vColor.rgb;`)
         // Bark relief without tangents, from the screen derivatives of the position and the uv.
@@ -149,23 +149,26 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
     t.anisotropy = 8; t.flipY = false;
     const fill = async () => {
       const img = await work.run('picture', file(name));
+      t.dispose(); // after a lost context three made an empty one from the closed bitmap
       t.image = img; t.needsUpdate = true;
       t.onUpdate = () => { t.onUpdate = null; img.close(); };
       if (dead) t.onUpdate();
     };
-    await fill(); refill.push(fill);
+    refill.push(fill); listen(); await fill(); // the context may go while the first fill is still running
     return t;
   }
   async function twigAtlas(season) {
     const t = Object.assign(new THREE.DataTexture(null, 2048, 2048, THREE.RGBAFormat), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, flipY: false,
       magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
     t.source.dataReady = false; t.needsUpdate = true;
+    let turn = 0;
     const fill = async () => {
+      const mine = ++turn;
       const cells = await work.run('cells', file('street_twigs'), season), at = new THREE.Vector2(), renderer = G()?.renderer;
       t.generateMipmaps = true;
-      if (!dead) renderer?.initTexture(t); // empty, with room for the small mips
+      if (!dead && mine === turn) renderer?.initTexture(t); // empty, with room for the small mips
       for (const [i, img] of cells.entries()) {
-        if (renderer && !dead) {
+        if (renderer && !dead && mine === turn) { // a newer fill starts again from the first cell
           const cell = new THREE.CanvasTexture(img);
           cell.colorSpace = t.colorSpace; cell.flipY = false; cell.generateMipmaps = false;
           t.generateMipmaps = i === 15; // the small mips once, after the last cell
@@ -175,12 +178,14 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
         }
         img.close();
       }
+      if (!dead && mine === turn) renderer?.texPack?.sheet?.(t).catch(e => console.warn('Twigs not packed', e)); // a quarter of the memory on phones
     };
-    await fill(); refill.push(fill);
+    refill.push(fill); listen(); await fill(); // the context may go while the first fill is still running
     return t;
   }
   let surface = null;
   const again = () => refill.forEach(fill => fill().catch(() => {}));
+  const listen = () => { if (!surface) (surface = G()?.renderer?.domElement)?.addEventListener('webglcontextrestored', again); };
 
   // The streamer's pools appear with the first tile that holds a tree.
   function findPools() {
@@ -286,7 +291,7 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
     if (!kit || camera !== G()?.camera) return;
-    if (!surface) (surface = renderer?.domElement)?.addEventListener('webglcontextrestored', again);
+    listen();
     let changed = !(Math.hypot(camera.position.x - cx, camera.position.z - cz) < STEP);
     findPools(); growNext();
     for (const species of SPECIES) for (const half of ['C', 'T']) {

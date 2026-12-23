@@ -72,13 +72,44 @@ function noteUploads(code) {
 // graphics card and sent all of it again at every change. Send only the instances that are drawn, with a little room to grow, and nothing
 // for a mesh without any. The buffer object stays the same when it grows, so vertex array objects remain valid. renderBufferDirect asks
 // again, because a mesh may raise its count between the scene pass and its draw.
+// three also writes an identity matrix into every slot, which makes the browser back the whole room with memory (39 MB at Gangnam) and
+// costs start time. Large rooms stay untouched, and a slot nobody has set becomes an identity matrix when it is first sent or read.
+const ROOM_AT = `		for ( let i = 0; i < count; i ++ ) {
+
+			this.setMatrixAt( i, _identity );
+`;
+const MATRIX_AT = 'return matrix.fromArray( this.instanceMatrix.array, index * 16 );';
+const lazyRooms = code => once(once(code, ROOM_AT, ROOM_AT.replace('i < count', 'count < 1000 && i < count'), 'InstancedMesh'), MATRIX_AT, `matrix.fromArray( this.instanceMatrix.array, index * 16 );
+		return matrix.elements.some( Boolean ) ? matrix : matrix.identity();`, 'InstancedMesh.getMatrixAt');
+// A program keeps its two shaders, and each shader its full text, for as long as the program lives: 306 texts, 12 MB at Gangnam.
+// Once the program is built nobody reads them again. (Detaching the shaders crashed old iPhones, see three's own note there.)
+const SHADERS_AT = 'gl.deleteShader( glVertexShader );\n\t\tgl.deleteShader( glFragmentShader );\n\n\t\tcachedUniforms';
+const dropShaderText = code => once(code, SHADERS_AT, "gl.shaderSource( glVertexShader, '' );\n\t\tgl.shaderSource( glFragmentShader, '' );\n\t\t" + SHADERS_AT, 'WebGLProgram');
+// The sun's shadow is read from the depth picture alone, yet each of its two maps also has a full colour picture nobody reads:
+// 16 MB at 2048. One byte a texel instead of four, a colour picture has to be there.
+const SHADOW_AT = 'shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y );';
+const slimShadow = code => once(code, SHADOW_AT, SHADOW_AT.replace(' );', ', { format: 1028 } );'), 'WebGLShadowMap'); // 1028: RedFormat
 const INST_FN = `
+	function place( array, from, to ) {
+
+		for ( let i = from; i < to; i += 16 ) {
+
+			if ( array[ i + 15 ] !== 0 ) continue;
+			let k = 0;
+			while ( k < 15 && array[ i + k ] === 0 ) k ++;
+			if ( k === 15 ) array[ i ] = array[ i + 5 ] = array[ i + 10 ] = array[ i + 15 ] = 1;
+
+		}
+
+	}
+
 	function instances( attribute, bufferType, count, drawing ) {
 
 		const array = attribute.array;
 		let data = buffers.get( attribute );
 		if ( data === undefined ? ! ( array instanceof Float32Array ) || Object.hasOwn( attribute, 'onUploadCallback' ) : data.held === undefined ) {
 
+			if ( attribute.itemSize === 16 ) place( attribute.array, 0, attribute.array.length );
 			if ( ! drawing || data === undefined ) update( attribute, bufferType );
 			return;
 
@@ -86,6 +117,7 @@ const INST_FN = `
 
 		const size = attribute.itemSize, all = array.length / size;
 		if ( count > all ) count = all;
+		const placed = size === 16;
 		if ( data === undefined ) {
 
 			data = { buffer: gl.createBuffer(), type: gl.FLOAT, bytesPerElement: 4, version: attribute.version, room: 0, held: 0 };
@@ -116,10 +148,12 @@ const INST_FN = `
 		if ( count > data.room ) {
 
 			data.held = data.room = Math.min( all, Math.ceil( count * 1.25 ) + 8 );
+			if ( placed ) place( array, 0, data.room * 16 );
 			gl.bufferData( bufferType, array.subarray( 0, data.room * size ), attribute.usage );
 
 		} else {
 
+			if ( placed ) place( array, data.held * 16, count * 16 );
 			gl.bufferSubData( bufferType, data.held * size * 4, array, data.held * size, ( count - data.held ) * size );
 			data.held = count;
 
@@ -166,13 +200,17 @@ export function threeLeanPlugin() {
         if (code.includes(lut))
           return { code: code.replace(lut, "Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))"), map: null };
       }
+      let rooms = false;
       const obj3d = /three[\\/]src[\\/]core[\\/]Object3D\.js$/.test(id);
       if (obj3d) code = skipStillMatrices(code);
       if (/three[\\/]src[\\/]renderers[\\/]WebGLRenderer\.js$/.test(id)) return { code: skipHidden(skipEmptyDraws(stubRenderer(code))), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLAttributes\.js$/.test(id)) return { code: instanceAttributes(code), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLShadowMap\.js$/.test(id)) return { code: slimShadow(code), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLProgram\.js$/.test(id)) return { code: dropShaderText(code), map: null };
+      if (/three[\\/]src[\\/]objects[\\/]InstancedMesh\.js$/.test(id)) { code = lazyRooms(code); rooms = true; }
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLObjects\.js$/.test(id)) return { code: instanceObjects(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLTextures\.js$/.test(id)) return { code: noteUploads(code), map: null };
-      if (!/three[\\/]src[\\/]/.test(id) || /[\\/]nodes[\\/]/.test(id) || !code.includes('\ttoJSON(')) return obj3d ? { code, map: null } : undefined;
+      if (!/three[\\/]src[\\/]/.test(id) || /[\\/]nodes[\\/]/.test(id) || !code.includes('\ttoJSON(')) return obj3d || rooms ? { code, map: null } : undefined;
       let out = '', i = 0, n = 0;
       for (;;) {
         const k = code.indexOf('\n\ttoJSON(', i);
@@ -182,7 +220,7 @@ export function threeLeanPlugin() {
         for (; j < code.length; j++) { const c = code[j]; if (c === '{') depth++; else if (c === '}' && !--depth) break; }
         out += code.slice(i, k + 1) + STUB; i = j + 1; n++;
       }
-      if (!n) return obj3d ? { code, map: null } : undefined;
+      if (!n) return obj3d || rooms ? { code, map: null } : undefined;
       return { code: out + code.slice(i), map: null };
     },
   };

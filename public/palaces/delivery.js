@@ -1,3 +1,4 @@
+import {streamPictures,show,streamOf} from '../lib/picture-stream.js';
 // Model bytes remain identical to the source after the transport layer.
 // Development serves plain GLBs. Pages can also serve the precompressed body.
 export async function modelBytes(response,signal){
@@ -19,7 +20,9 @@ export async function modelBytes(response,signal){
 export async function fetchModel(loader,url,signal){
   const [l,bytes]=await Promise.all([loader(),fetch(url,{signal}).then(r=>modelBytes(r,signal))]);
   signal?.throwIfAborted();
-  return l.parseAsync(bytes,url.slice(0,url.lastIndexOf('/')+1));
+  const model=await l.parseAsync(bytes,url.slice(0,url.lastIndexOf('/')+1));
+  if(model.parser?.pictures?.length)show(model.scene,model.parser.pictures);
+  return model;
 }
 
 // Give the shared landmark decoder no global worker state. Only large palace
@@ -56,6 +59,7 @@ function decode(count,size,source,mode,filter){
   });
 }
 export function offload(parser){
+  streamPictures(parser);
   const base=parser.options.meshoptDecoder;
   if(!base?.decodeGltfBufferAsync||typeof Worker==='undefined')return;
   parser.options.meshoptDecoder={
@@ -80,22 +84,27 @@ function pump(){
     if(job.signal?.aborted||job.i===job.maps.length){
       uploads.shift();job.resolve();continue;
     }
-    const map=job.maps[job.i++];
+    // The picture may have left main memory while it waited here (lib/picture-release.js). It is unpacked again within a few frames.
+    const map=job.maps[job.i],card=map.source?.card;
+    if(card&&!card.load()&&++job.idle<600)break;
+    job.i++;job.idle=0;
     try{job.renderer.initTexture(map)}catch{job.i=job.maps.length;continue}
-    pixels+=map.image.width*map.image.height;
+    pixels+=(card||map.image).width*(card||map.image).height;
   }while(uploads.length&&pixels<3000000&&performance.now()-start<4);
   if(uploads.length)requestAnimationFrame(pump);
 }
 export function warm(renderer,obj,signal){
   if(!renderer?.initTexture)return;
+  const streamed=streamOf(obj);
+  if(streamed)return Promise.race([streamed.ready,new Promise(done=>signal?.addEventListener('abort',done,{once:true}))]);
   const maps=new Set();
   obj.traverse(o=>{
     if(!o.isMesh)return;
-    for(const value of Object.values(o.material))if(value?.isTexture&&value.image?.width)maps.add(value);
+    for(const value of Object.values(o.material))if(value?.isTexture&&(value.source?.card||value.image)?.width)maps.add(value); // reading `image` would count as an upload
   });
   if(!maps.size)return;
   return new Promise(resolve=>{
-    uploads.push({renderer,maps:[...maps],i:0,resolve,signal});
+    uploads.push({renderer,maps:[...maps],i:0,idle:0,resolve,signal});
     if(uploads.length===1)requestAnimationFrame(pump);
   });
 }

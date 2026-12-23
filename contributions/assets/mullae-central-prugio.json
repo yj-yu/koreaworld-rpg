@@ -1,0 +1,19 @@
+{
+  "id": "mullae-central-prugio",
+  "kind": "landmark",
+  "name": "Stepped office apartments at 180 (180번지 계단형 오피스텔)",
+  "files": [
+    "models/heroes/mullae-central-prugio.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.90183046783,
+    37.51797363677
+  ],
+  "notes": "Original procedural model on existing parcel -14_10 #159, Seoul. The local 93.4 m height is close to the 93 m, 24-floor building with house number 180 at https://www.openstreetmap.org/way/635031854 (OpenStreetMap contributors). Two stepped bars, a north equipment gallery and a lower terrace approximate the roofs in the aerial views. Compared Esri World Imagery Wayback releases 13851 and 12718. Compared the light tiled walls, paired vents, three-light studio windows and recessed entrance glazing with the exterior and entrance photographs for complex 102168 (public gallery, July 2023, images 272737202307131421029523750713142103178000000 and 272749202307131421024924840713142102671000000). The canopy and lettering are estimates. Facades, colours, landscaping, equipment and entrances are approximate. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-mullae-towers.mjs. No external imagery, logos or geometry embedded."
+}

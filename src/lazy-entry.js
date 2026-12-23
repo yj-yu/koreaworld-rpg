@@ -20,7 +20,8 @@ import * as THREE from './three-ns.js';
 import './community.css';
 import { tracePass } from './surface-highlights.js';
 import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3, lruG, heightAt as sHeightAt, sampleTri, bounds, nightUniform, axes } from './streamer.js';
-import { disposeObject3D, warmObj, dropCpu } from './zero-hitch.js';
+import { disposeObject3D, warmObj } from './zero-hitch.js';
+import { restGeometry } from '../public/lib/geometry-rest.js';
 import earcut from './earcut.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -36,7 +37,7 @@ export const loadKoreaStream = () => (ksP ||= import(/* @vite-ignore */ new URL(
 // 의존성은 예전 src 모듈이 가져오던 것과 같은 것(모듈 범위 이름: streamer.js 의 heightAt,assetUrl 등). node 테스트는 src 의 같은 이름 파일이 같은 make 를 부른다
 const propLevels = () => import(/* @vite-ignore */ new URL('app-ext/prop-levels.js', document.baseURI).href); // 소품 세 버전 전환
 const APP_DEPS = {
-  zones: () => ({ THREE, GLTFLoader, mergeGeometries, heightAt: sHeightAt, sampleTri, assetUrl, bounds, nightUniform, disposeObject3D, warmObj, dropCpu, loadGlbGeometries, earcut }),
+  zones: () => ({ THREE, GLTFLoader, mergeGeometries, heightAt: sHeightAt, sampleTri, assetUrl, bounds, nightUniform, disposeObject3D, warmObj, dropCpu: g => restGeometry(g, false), loadGlbGeometries, earcut }),
   weather: () => ({ THREE, SEOUL_ORIGIN: Dist.SEOUL_ORIGIN }),
   decks: () => ({ THREE, GLTFLoader, assetUrl, propLevels }),
   fleet: () => ({ THREE, FleetSpecs, FLEET_ORDER, setFleetSpecs, steerRoad, fleetBrake, fleetNight, FleetModels, getFleetMeta: FleetModels.getFleetMeta, disposeObject3D, getSh, axes, fmt, makeGeo, lifeText }),
@@ -117,6 +118,7 @@ export function createLazy(A) {
       // The rest one at a time too. R.traffic is set last: main.js starts to update everything here from that frame on.
       await work.turn(); const lamps = createStreetlights({ ...base, zones, getPoles: () => window.__game.streetPoles?.items });
       const props = await work.run(streetPropsSteps(base, window.__game));
+      FleetModels.trimTraffic();
       await work.turn(); R.traffic = manager; R.streetlights = lamps; setStreetProps(props);
       if (Mh(st.pos.x - x0, st.pos.z - z0) > 300) manager.onTeleport(st.pos, 1); // moved on while it was being made
       map.addRoadLinks(tr.concat(R.traffic.graph.restored), (lk0?.roads || []).concat(sd?.roads || []));

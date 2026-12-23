@@ -126,9 +126,43 @@ The streams at Pakyon Falls, Kuryong Falls, Okryu Valley, Ryongyon Falls, Ullim 
 
 The anonymous walkers around Pyongyang Station and in the capital wear dark suits, shirts, jackets and skirts. Other regions favour more grey greens, earth tones and flap pockets. Look for school scarves and flat caps. In cold weather, the walkers wear thicker coats and dark stockings. Some wear gloves. Children wear striped knit caps with winter jackets in colours including plum and orange. Street photos inform these combinations. Clothing and frequency are illustrative. The characters have no individual records or employment data.
 
+정밀 인물 표시를 사용하는 경우(`?people=1`)에도 북한의 익명 보행자에게만 별도의 옷 조합을 쓴다. 거리에서 여름 셔츠와 진한 양복, 접은 목수건과 주름치마, 회녹색 작업복을 볼 수 있다. 겨울에는 목수건 대신 외투를 입는다. 복장과 비율은 [거리 사진](NORTH_PHOTOS.md#street-clothes)을 참고한 추정이다. 옷을 입히기 전에 얼굴과 머리, 체형을 고르므로 옷에 따라 사람이 달라지지 않는다.
+
+With detailed people enabled (`?people=1`), anonymous northern pedestrians borrow suits, short-sleeved shirts, pleated skirts, folded neckerchiefs and work jackets from a regional wardrobe. Winter brings coats and padded jackets. The cuts and mix are estimates from [street photos](NORTH_PHOTOS.md#street-clothes). The game chooses each body, face and hair before fitting the clothes. The same person keeps the outfit when moving between distances.
+
 북한의 첫 군중을 그릴 때만 `npc/north-wardrobe.js`를 요청한다. 기존 시민 아홉 종류의 뼈대에 맞춰 옷깃과 주머니를 붙인다. 남한에 돌아오면 전용 메시를 해제한다. 실황이나 기후 자료로 체감온도를 알 수 없으면 게임의 기존 월별 옷차림 기준을 따른다.
 
 Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pockets follow the bones on the nine shared citizen models. Each body keeps one draw range. Returning south releases the fitted meshes. Missing weather falls back to the same monthly clothing rules used elsewhere.
+
+### 라진의 자전거 보관소 / Bicycle parking in Rajin
+
+라진 시장 건너편(42.25124, 130.31523)에서 ‘자전거보관소’ 간판을 찾는다. 지붕 아래에는 24대가 서 있다. 두 줄 사이로 들어가 끝까지 걸을 수 있고, 매표 창구 옆 둥근 창으로 건너편이 보인다. 신발 공장 쪽(42.26850, 130.28858)에는 지붕 없는 거치대 두 개에 여섯 대가 있다. 주차된 자전거는 거리 풍경이다. [사진과 추정 범위](NORTH_PHOTOS.md#rajin-bikes)
+
+Opposite the market in Rajin (42.25124, 130.31523), look for the 자전거보관소 sign. Walk between the rows of 24 parked bicycles and look through the circular opening beside the booth. Two open racks near the shoe factory (42.26850, 130.28858) hold another six. The parked bikes are scenery. [Photo references and estimates](NORTH_PHOTOS.md#rajin-bikes)
+
+### 개성 고려박물관 안내도 / Koryo Museum visitor map in Kaesong
+
+**고려성균관 (고려박물관)** 정문에서 남쪽 주차장으로 약 55 m 내려가면 길 동쪽에 기와를 얹은 [안내도](NORTH_PHOTOS.md#koryo-map)가 보인다. 그림 오른쪽의 두 마당과 왼쪽의 탑들을 찾아보자. 6번 불일사 탑은 다섯 층이고 8번 현화사 탑은 일곱 층이다. 작은 번호와 건물은 알아보기 쉽게 키웠다.
+
+From the main gate of **Koryo Songgyungwan (Koryo Museum)**, walk about 55 m south toward the car park. A [tiled visitor map](NORTH_PHOTOS.md#koryo-map) stands east of the path. Find the two courts on the right and the pagodas on the left. Count five storeys on the Puril pagoda at number 6 and seven on Hyonhwa at number 8. The picture enlarges small details for legibility.
+
+### 평양의 파란 우편함 / Blue post boxes in Pyongyang
+
+**조선우표박물관**을 검색하고 정면에서 오른쪽 출입문으로 가면 왼쪽 기둥에 25번 우편함이 보인다. 옆으로 돌아 수집 시간과 작은 자물쇠를 보자. 청년거리와 새살림거리 교차로 부근(39.01056, 125.76893), 새살림거리 서쪽 골목(39.01042, 125.76293), 신원동(39.03120, 125.73900)에도 파란 우편함이 있다. [사진과 지도에서 확인한 범위](NORTH_PHOTOS.md#post-boxes)를 기록했다. 우편함은 거리 장식이며 편지를 보내는 기능은 없다.
+
+Search for **Korean Stamp Museum**. Facing the front, look at the left pillar of the right entrance for box 25. Step around it to read the collection times and see the lock. Three more stand or hang near the junction of Chongnyon and Saesallim streets, in an alley off Saesallim Street and in Sinwon-dong. The boxes are scenery. [Reference photographs and placement estimates](NORTH_PHOTOS.md#post-boxes) explain the reconstruction.
+
+### 황금벌역 / Hwanggumbol Metro Station
+
+`평양 황금벌역`을 검색하면 봉화거리와 경흥거리가 만나는 곳에서 역으로 이어지는 보도에 선다. 왼쪽 창 사이의 시계는 게임 속 시각을 가리킨다. 붉은 글자 아래 두 단을 올라가면 지붕을 받치는 기둥 사이로 유리문 앞까지 걸을 수 있다. 양쪽 잔디밭의 [화단과 팔각 화분](NORTH_PHOTOS.md#hwanggumbol)은 겨울에 꽃과 잎이 지고 가지가 남는다.
+
+Search for `Hwanggumbol` to arrive on the footpath from the intersection of Ponghwa and Kyonghung streets. The clock between the windows on the left shows the time in the game. Climb the two steps under the red letters and walk between the pillars to the glass doors. In winter, the [flower beds and octagonal planters](NORTH_PHOTOS.md#hwanggumbol) on either side of the path lose their flowers and leaves.
+
+### 화성거리와 라진광장 게시판 / Hwasong Street and Rajin Square
+
+평양 화성거리(39.08901, 125.78126)에서 돌 받침 위를 보면 금속 테두리 안에 붉은 장식이 있는 살림집 두 동을 그린 그림이 보인다. 라선 라진광장(42.24975, 130.30455) 가까이에서는 라진항과 비파도, 고깃배 그림이 나란히 서 있다. [게시판 사진과 위치 자료](NORTH_PHOTOS.md#street-posters)를 참고했고 안쪽 그림과 글씨는 새로 그렸다.
+
+On Hwasong Street in Pyongyang (39.08901, 125.78126), look for two towers with red arches in a metal frame on a stone base. Near Rajin Square in Rason (42.24975, 130.30455), three panels depict the port, Pipa Island and a fishing boat. The [photographs and mapped locations](NORTH_PHOTOS.md#street-posters) informed the frames and placement. The artwork and lettering were drawn for the game.
 
 ### 평양역 앞 공원 / The park outside Pyongyang Station
 

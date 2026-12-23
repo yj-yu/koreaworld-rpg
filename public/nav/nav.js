@@ -245,12 +245,13 @@ export function nearestFree(g, id, maxR = 40) {
 // A* (8방향, 대각선은 양옆 칸이 열려 있어야). 시간 예산마다 한 프레임 쉰다.
 //   배열은 다시 쓰고(큰 길마다 수 MB를 새로 잡지 않게) 힙은 형식 배열. 어림값은 x1.3(길 값이 최적보다 3% 안에서 늘고 펼치는 칸은 1/2~1/4로. 강남, 미아 14개 길에서 잼:
 //   비용 1인 보도를 기준으로 한 어림이라 차도, 땅 칸이 섞인 도시에서는 그대로 두면 너무 넓게 퍼진다. 끈 당기기가 남은 굽이를 편다)
-let POOL = null, POOLB = false, PLANNING = 0;
+let POOL = null, POOLB = false, POOLT = 0, PLANNING = 0;
 const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1];
 // Road surfaces may connect over steps. Use the same limit when smoothing
 // a route, including the walker's shortcut to the next bend.
 const cliff = (kind, u, v, dh, length) => dh > .7 * length + .1 && !(kind[v] && kind[u]);
 async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
+  const G = g.G;
   if (!g.cost) { g.cost = new Uint8Array(g.nx * g.nz); for (let i = 0; i < g.cost.length; i++) g.cost[i] = Math.round(KC[g.kind[i]] * 20); } // 집 안 칸 지도처럼 값 없이 온 것
   const N = g.nx * g.nz, nx = g.nx, nz = g.nz, C = g.C, blk = g.blk, kind = g.kind, hgt = g.hgt, cost = g.cost, C2 = C * .025, CD = C2 * SQRT2;
   let P = POOL;
@@ -305,7 +306,7 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
       }
     }
     return finish(best, false);
-  } finally { if (mine) POOLB = false; }
+  } finally { if (mine) { POOLB = false; POOLT = NOW(); if (G) sweep(G); } }
 }
 function back(came, t) { const out = [t]; for (let u = came[t]; u >= 0; u = came[u]) out.push(u); return out.reverse(); }
 
@@ -395,7 +396,7 @@ async function pump() {
       if (tileOk(G, TILES.get(k)) || !loaded(G, tx, tz)) continue;
       const t0 = NOW(), T = await buildTile(G, tx, tz).catch(e => { console.warn('[nv] tile', e); return null; }); if (!T) continue;
       if (globalThis.__navDbg) console.log('[nv] tile', tx, tz, Math.round(NOW() - t0));
-      TILES.delete(k); TILES.set(k, T);
+      TILES.delete(k); TILES.set(k, T); sweep(G);
       while (TILES.size > TMAX) TILES.delete(TILES.keys().next().value);
     }
   } finally { pumping = false; }
@@ -407,6 +408,19 @@ export function warm(G, x0, z0, x1 = x0, z1 = z0) {
     if (!tileOk(G, TILES.get(tkey(tx, tz))) && loaded(G, tx, tz) && !TQ.some(q => q[0] === G && q[1] === tx && q[2] === tz)) TQ.push([G, tx, tz]);
   }
   if (TQ.length) void pump();
+}
+// 떠나온 동네의 칸 지도와 길 찾기 작업 배열은 돌려준다 (합쳐서 많게는 15MB). 가까운 청크는 시간이 지나도 둔다
+let sweeping = 0;
+function sweep(G) {
+  if (sweeping) return;
+  sweeping = setTimeout(() => {
+    sweeping = 0;
+    const p = G.st?.pos;
+    if (p) for (const [k, t] of TILES) if (Math.hypot((t.tx + .5) * CS - p.x, (t.tz + .5) * CS - p.z) > 1500) TILES.delete(k);
+    if (POOL && !POOLB && NOW() - POOLT > 30000) POOL = null;
+    if (TILES.size || POOL) sweep(G);
+  }, 15000);
+  sweeping.unref?.();
 }
 let E0 = null;
 const EMPTY = () => E0 ||= { blk: new Uint8Array(CS * CS), kind: new Uint8Array(CS * CS), cost: new Uint8Array(CS * CS).fill(25), hgt: new Float32Array(CS * CS).fill(NaN) };

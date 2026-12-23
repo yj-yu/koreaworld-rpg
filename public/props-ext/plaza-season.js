@@ -6,6 +6,30 @@
 import { bareAt } from '../lib/tree-season.js';
 
 const NAMES = ['lm-near-seoul-plaza', 'lm-near-cheonggye-plaza'];
+
+// 잔디: 11월 한 달 동안 누렇게 마르고 3월 말부터 4월 중순까지 다시 푸르러진다 (서울 들잔디의 휴면기로 본 추정, 확인용 ?season=).
+// 모델의 여름 잔디색에 곱하는 선형 배율이라 얼룩과 결은 그대로 남고 그리기 비용도 늘지 않는다. 볏짚색에 초록을 조금 남긴 눈대중 값이다.
+const clamp1 = x => Math.max(0, Math.min(1, x));
+export function lawnDry(t = Date.now(), q = typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null) {
+  if (q) return q === 'bare' ? 1 : 0;
+  const k = new Date(t + 9 * 36e5), d = (k - Date.UTC(k.getUTCFullYear(), 0, 1)) / 864e5 + 1;
+  return d > 200 ? clamp1((d - 305) / 30) : clamp1((108 - d) / 24);
+}
+export const STRAW = {
+  lawn: [2.45, 1.12, 2.5], // Plaza_Lawn 재질 색 (잔디 텍스처에 곱함)
+  grass: [1.7, .76, 1.4], // 광화문광장: 돌 재질 안에 정점색으로 칠한 잔디
+  turf: [1.55, 1.16, 1.75], // DDP 지붕 정원: 구조 텍스처의 잔디 띠
+};
+/** 광화문광장 정점색(선형 0~1) 가운데 위를 보는 잔디와 화단 바닥. 솔잎과 관목의 짙은 초록(g .13 아래)은 늘푸른나무라 뺀다 */
+export const isGrass = (r, g, b, up) => up > .7 && g > .13 && g < .4 && g > r * 1.25 && g > b * 2.2;
+/** DDP 구조 텍스처의 잔디 띠 (scripts/blender/gen_ddp.py BANDS.turf = 744~992 / 1024). 같은 띠를 색을 입혀 쓰는 시설물은 뺀다 */
+export const inTurf = (v, r = 1, g = 1, b = 1) => v > 744 / 1024 && v < 992 / 1024 && Math.abs(r - g) < .03 && Math.abs(b - g) < .03;
+const turf = (a, i) => inTurf(a.uv.getY(i), a.color.getX(i), a.color.getY(i), a.color.getZ(i));
+const FIELDS = {
+  'lm-near-gwanghwamun-square': { tone: STRAW.grass, pick: a => i => isGrass(a.color.getX(i), a.color.getY(i), a.color.getZ(i), a.normal.getY(i)) },
+  // 합친 메쉬라 lmI가 재질 번호(0 유리, 1 구조)다. 합치기 전이면 재질 이름으로 고른다
+  'lm-near-ddp': { tone: STRAW.turf, pick: (a, m) => a.lmI ? i => a.lmI.getX(i) > .5 && turf(a, i) : /Structure/.test(m.material?.name || '') ? i => turf(a, i) : null },
+};
 // 선형 정점색(0~255) 분류: 꽃(자홍, 노랑, 보라, 흰색, 주황), 붉은 잎, 연두 잎. 솔잎(짙은 초록)과 목재, 화강석은 어느 것도 아니다
 export const hueOf = (r, g, b) => r > 184 && g > 184 ? 'f' : b > r && r > g * 1.6 && b > 64 ? 'f' : r > 144 && b < 48 && g > r * .4 ? 'f'
   : r > 56 && g < r * .32 ? (b > g ? 'f' : 'r') : g >= 44 && g > r * 1.5 && g > b * 2 ? 'g' : '';
@@ -35,18 +59,33 @@ export function winterParts(pos, col, idx, sc = 1, cs = 3) {
 }
 
 export function createPlazaSeason({ THREE }, scene) {
-  const done = new WeakMap();
+  const done = new WeakMap(), fields = new WeakMap();
+  // 정점색 잔디: 처음 한 번 잔디 정점과 여름 색을 적어 두고, 마른 정도가 바뀔 때만 다시 쓴다
+  const dryField = (m, F, dry) => {
+    const a = m.geometry?.attributes, K = a?.color; if (!m.isMesh || !K || !a.uv || !a.normal) return;
+    let s = fields.get(m.geometry);
+    if (!s) {
+      const pick = F.pick(a, m), at = [], was = [];
+      if (pick) for (let i = 0; i < K.count; i++) if (pick(i)) { at.push(i); was.push(K.getX(i), K.getY(i), K.getZ(i)); }
+      fields.set(m.geometry, s = { at, was, dry: 0 });
+    }
+    if (s.dry === dry || !s.at.length) return;
+    s.dry = dry;
+    const top = K.array instanceof Float32Array || K.data?.array instanceof Float32Array ? 9 : 1; // 정수 색은 1을 넘지 못한다
+    s.at.forEach((i, j) => K.setXYZ(i, ...F.tone.map((k, c) => Math.min(top, s.was[j * 3 + c] * (1 + (k - 1) * dry)))));
+    if (K.data) K.data.needsUpdate = true; else K.needsUpdate = true;
+  };
   let dead = 0, root = null;
   const apply = () => {
     if (dead) return;
     root = root?.parent ? root : scene.getObjectByName('seoul-hero-landmarks');
     if (!root) return;
-    const bare = bareAt();
+    const bare = bareAt(), dry = Math.round(lawnDry() * 20) / 20;
     for (const g of root.children) {
+      if (FIELDS[g.name]) for (const m of g.children) dryField(m, FIELDS[g.name], dry);
       if (!NAMES.includes(g.name)) continue;
       for (const m of g.children) {
-        // The lawn is cool-season turf, which stays green in winter but turns dull and straw-tipped (tone by eye, an estimate).
-        if (m.isMesh && /Lawn/.test(m.material?.name || '')) { const c = m.material.color, u = m.material.userData; u.turf ||= c.clone(); c.copy(u.turf); if (bare) { c.r *= 1.12; c.g *= .72; c.b *= .95; } }
+        if (m.isMesh && /Lawn/.test(m.material?.name || '')) { const c = m.material.color, u = m.material.userData, k = STRAW.lawn; u.turf ||= c.clone(); c.setRGB(u.turf.r * (1 + (k[0] - 1) * dry), u.turf.g * (1 + (k[1] - 1) * dry), u.turf.b * (1 + (k[2] - 1) * dry)); }
         const G = m.geometry, P = G?.attributes?.position, K = G?.attributes?.color;
         if (!m.isMesh || !P || !K || !G.index || P.count < 1000) continue;
         let s = done.get(G);

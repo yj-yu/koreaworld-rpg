@@ -54,7 +54,10 @@ shFc=mix(shFc,shAccC*(.78+.22*shSv),shAcc*.85);
 shLvN=shPan*cos(lvPh)*.26*lvAa;
 
 float h7=t45Sample(shCl.x,shCl.y,29);
-float closed=uNight>.85?max(1.-shOcc,step(h7,.22)):step(h7,.05);
+// Open late: about one shop in twenty stays shut in the evening, one in five towards
+// midnight (estimate). uWindowRates.w falls from .93 at 20:00 to .78 at 23:00.
+float shut=mix(.22,.05,S(.80,.92,uWindowRates.w));
+float closed=uNight>.85?max(1.-shOcc,step(h7,shut)):step(h7,.05);
 shLedOn=1.-closed*.96;
 vec3 eye=normalize(cameraPosition-vShW);
 float nz=clamp(dot(sN0,eye),0.,1.),face=1.-nz;
@@ -85,6 +88,10 @@ shG=0.;shK=1.;
 }else if(shG>.001){
 vec2 slope=vec2(eyeX,eye.y)/max(.54,nz);
 float id=kind>0?float(kind-1):hR<.17?8.:hR<.29?0.:hR<.39?9.:hR<.45?2.:hR<.51?6.:hR<.55?4.:hR<.60?7.:hR<.65?10.:hR<.69?11.:hR<.72?5.:hR<.84?13.:14.;
+// Neighbours of the same trade take turns: tables, grill and counter for places to eat,
+// desk and sofas for clinics (estimate).
+if(kind==9){int turn=(shCl.y%3+3)%3;id=turn==0?8.:turn==1?1.:0.;}
+else if(kind==8&&(shCl.y&1)==1)id=13.;
 float fade=1.-S(.055,.18,max(fw.x,fw.y));
 float gain=.69+.37*h1;
 vec3 room=mix(vec3(.145,.118,.087),vec3(.226,.207,.174),h8);

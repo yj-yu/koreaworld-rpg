@@ -358,6 +358,18 @@ export function createRailway(stations,services,ground,survey=alignment) {
     do r=steps.next(); while(!r.done);
     return r.value;
   }
+  // One laid out service holds 1 to 3 MB. Drop those nobody asked for in the last minute, whoever still follows one keeps it alive.
+  let sweeping=0;
+  function sweep() {
+    if(sweeping) return;
+    sweeping=setTimeout(()=>{
+      sweeping=0;
+      const old=performance.now()-60000;
+      for(const [id,run] of cache) if(run.used<old) cache.delete(id);
+      if(cache.size) sweep();
+    },15000);
+    sweeping.unref?.();
+  }
   function* planSteps(leg,deckOnly=false) {
     const service=services?.findIndex(s=>s.stops===leg.service) ?? -1;
     const pattern=services?.[service];
@@ -391,6 +403,8 @@ export function createRailway(stations,services,ground,survey=alignment) {
         cache.set(id,run);
       }
     }
+    run.used=performance.now();
+    sweep();
     return deckOnly ? run.platforms[start] : {...run,start,end:start+stops.length-1};
   }
   return {plan,planSteps};

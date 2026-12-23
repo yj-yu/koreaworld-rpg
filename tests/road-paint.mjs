@@ -1514,7 +1514,23 @@ for(const [tx,tz,x,z,probes] of [
   // original surfaces left a slit as wide as 1.9 m on this approach.
   const pair=full.survey.medians.find(p=>Math.hypot(p[2]-4372,p[3]-7582)<.25);
   assert.ok(pair && pair.at(-1)<7500);
-  checkBus(pair,[gangnam,await build(8,14)]);
+  const north=await build(8,14);
+  checkBus(pair,[gangnam,north]);
+  // The bus lane survey pauses at the crossing north of the station. Lanes
+  // must still count from the bus lane there. They used to count from the
+  // centre line instead, which bent the wheel tracks by one to two metres.
+  for(const [x,z,X,Z] of [[4279,7374.6,4289.6,7401.6],[4311.4,7397.4,4302.1,7373.1]]) {
+    let rows=0;
+    for(let i=0;i<north.pos.length/3;i++) {
+      if(north.detail[i]<10 || Math.floor(north.detail[i]/16)!==110)continue;
+      const L=Math.hypot(X-x,Z-z),u=(X-x)/L,v=(Z-z)/L,a=north.pos[3*i]-x,b=north.pos[3*i+2]-z;
+      const s=a*u+b*v,d=a*v-b*u;
+      if(s<0 || s>L || Math.abs(d)>12.5)continue;
+      rows++;
+      assert.ok(Math.floor(-4*north.col[3*i])&131072,'lanes keep the bus lane frame at '+[x+a,z+b]);
+    }
+    assert.ok(rows>=40,'both carriageways at the crossing, '+rows);
+  }
   // Both short bus bars are staggered back from the wide regular
   // stops. The overlap must not suppress the markings on either side.
   const bars=full.stops.filter(([x,z,X,Z])=>Math.hypot(x-X,z-Z)<3.5 &&

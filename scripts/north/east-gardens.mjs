@@ -4,6 +4,7 @@
 import { PI, TAU, sin, cos, abs, max, hypot, TEX, tint } from './model-kit.mjs';
 import { eastEdge, eastFront, eastLevel } from '../../public/app-ext/north-land.js';
 import { leaflessWood } from './leafless-wood.mjs';
+import { terraceLamps } from './terrace-lamps.mjs';
 import { carvedGroups } from './park-carvings.mjs';
 
 const sides=[-1,1];
@@ -86,7 +87,7 @@ function lowQuay(m){
       m.box(0,-.162,length,.52,level-.15,level+.14,cap);
       m.rect(0,-.18,length,.32,level+.94);
       m.frame(0,-.18,0,()=>edgeRail(m,length));
-      if(length<20)return;
+      if(length<20 || (a>=-102.7 && b<=101))return;
       const spans=Math.max(1,Math.round(length/29.8));
       for(let j=0;j<spans;j++)riverLight(m,length*((j+.5)/spans-.5),-1.28,level);
     });
@@ -335,9 +336,6 @@ function upperCourt(m,s){
     m.box(mid,z,110,.285,.025,.08,z<0?0x9a948e:0xa19891);
   }
   lawns(m,s);
-  for(const u of [73.65,106.45,139.8,172.21]){
-    riverLight(m,s*u,33.86,.065);
-  }
 }
 
 export function riverGardens(m){
@@ -349,6 +347,7 @@ export function riverGardens(m){
     riverPumps(m);
     groves(m);
     lowQuay(m);
+    terraceLamps(m,level);
     carvedGroups(m);
   });
 }

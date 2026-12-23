@@ -100,16 +100,34 @@ try {
       // The eye getting used to a new picture would change it as well.
       if (quality === 'high') await page.evaluate(() => { const e = api.eye = api.picture.chain(api.scene).exposure; e.kept = e.measure; e.measure = () => {}; });
       if (quality === 'high') for (const [what, change] of [['a colour asked from the material', 'api.paint[0].userData.tint.setRGB(.7, .1, .1)'], ['a shared value', 'api.level.value = .5'], ['a plain colour', 'api.grey.color.set(0x5a7a5a)'],
-        ['the sun', 'api.sun.intensity = 2; api.sun.color.set(0xffc080)'], ['a swapped shape', 'api.boards[1].geometry = new api.T.BoxGeometry(.5, 1.4, .2)'], ['a moved board', 'api.boards[2].position.y = 3.2']]) {
+        ['the sun', 'api.sun.intensity = 2; api.sun.color.set(0xffc080)'], ['a surface seen from inside', 'api.grey.side = 1; api.grey.needsUpdate = true'], ['a surface seen from outside again', 'api.grey.side = 0; api.grey.needsUpdate = true'], ['a swapped shape', 'api.boards[1].geometry = new api.T.BoxGeometry(.5, 1.4, .2)'], ['a moved board', 'api.boards[2].position.y = 3.2']]) {
         const before = await shot(tier + '-before');
-        await page.evaluate(`${change}; api.draw(10)`);
+        // Long enough for the blend over earlier frames to settle: after 10 frames its rest alone came to 0.6.
+        await page.evaluate(`${change}; api.draw(24)`);
         const skipped = await shot(tier + '-skipped');
-        await page.evaluate('api.picture.still.off = true; api.draw(10); api.picture.still.off = false');
+        await page.evaluate('api.picture.still.off = api.picture.quick.off = true; api.draw(10); api.picture.still.off = api.picture.quick.off = false');
         const written = await shot(tier + '-written');
         assert.ok(diff(before, skipped) > .02, `${mode} ${tier}: ${what} did not change the picture`);
         assert.ok(diff(skipped, written) < .6, `${mode} ${tier}: ${what} is late or missing, ${diff(skipped, written)}`);
       }
       if (quality === 'high') await page.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.eye.measure = api.eye.kept; api.draw(16)");
+      // The shortcut of quick.js is in use, and the short list for shadows holds what the whole walk of Three finds.
+      const { drawn, written, lists } = await page.evaluate(async () => {
+        const { projectCasters } = await import('/src/webgpu/cull/casters.js'), { quick } = api.picture, pipe = api.r.drawingPipeline, { scene, camera, T } = api;
+        quick.drawn = quick.written = 0; api.draw(4);
+        const used = { drawn: quick.drawn, written: quick.written };
+        const hidden = new T.Group(), order = new T.Group(), box = () => Object.assign(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()), { castShadow: true, frustumCulled: false });
+        hidden.visible = false; hidden.add(box()); order.renderOrder = 3; order.add(box()); scene.add(hidden, order); scene.updateMatrixWorld();
+        const walk = (project, off) => { const out = []; quick.off = off; pipe.begin(camera, {}); project.call(pipe, scene, camera, 0, { push: (o, g, m, group, z) => o.castShadow && out.push([o.id, group, z]), pushLight: l => out.push([l.id]) }, null); quick.off = false; return JSON.stringify(out); };
+        const lists = [walk(projectCasters, false), walk(pipe.project, true), walk(pipe.project, false)];
+        scene.remove(hidden, order);
+        return { ...used, lists };
+      });
+      assert.ok(drawn > 20 && written < drawn, `${mode} ${tier}: ${drawn} objects took the shortcut, ${written} of them were written again`);
+      assert.ok(lists[0].length > 20 && lists[0] === lists[1] && lists[1] === lists[2], `${mode} ${tier}: shadow lists differ: ${lists.join(' | ')}`);
+      const own = await page.evaluate(() => api.lists());
+      assert.ok(own.draws > 12 && own.changes > 2, `${mode} ${tier}: a list changed by its shadow was not tried: ${JSON.stringify(own)}`);
+      assert.equal(own.early, 0, `${mode} ${tier}: ${own.early} of ${own.draws} draws used the list before it was sent`);
       // Three skips objects that did not change. None of them may keep the motion of an older camera or its own last step.
       const move = await page.evaluate(async () => {
         const out = {};

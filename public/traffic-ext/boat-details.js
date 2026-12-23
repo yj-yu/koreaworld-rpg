@@ -55,8 +55,8 @@ const mat = (G, x, y, z, sx, sz) => { block(G, x, y, z, sx, 0.02, sz, K, RUBBER)
 // chain of flat links between two points, hanging by sag
 const chain = (G, a, b, sag, n, r = 0.035) => { const at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t]; for (let k = 0; k < n; k++) { const p = at((k + 0.5) / n), L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / n; k % 2 ? block(G, p[0], p[1] - r * 0.4, p[2], r * 2.2, r * 0.8, L * 1.25, GR, STEEL) : block(G, p[0], p[1] - r * 1.1, p[2], r * 0.8, r * 2.2, L * 1.25, GR, STEEL); } };
 
-export function fishingBoat() {
-  const G = M.fishingBoat(2), { H, top, house } = G.on, yd = 0.82, S = spans(house);
+export function fishingBoat(open = false) {
+  const G = M.fishingBoat(2, open), { H, top, house } = G.on, yd = 0.82, S = spans(house);
   seams(G, H, [0.84, 0.86, 0.87], [0.52, 0.86], 0.02, 0.9);
   // scuppers with lips, cleats and fairleads on the cap rail
   both(s => {
@@ -86,8 +86,8 @@ export function fishingBoat() {
   return G;
 }
 
-export function coastalFerry() {
-  const G = M.coastalFerry(2), { H, w1, w2, bridge } = G.on, yd = 3.0, S = spans(bridge);
+export function coastalFerry(open = false) {
+  const G = M.coastalFerry(2, open), { H, w1, w2, bridge } = G.on, yd = 3.0, S = spans(bridge);
   seams(G, H, [0.045, 0.14, 0.36], [0.75, 1.25], 0.02, 0.95, [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.8], 0.4, 1.5); draught(G, H, 0.95, 0.45, 2.0); draught(G, H, 0.02, 0.45, 1.5); loadLine(G, H, 0.48, 0.95);
   // freeing ports and hull vents, sockets of the gangway gate
   both(s => {

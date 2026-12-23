@@ -23,13 +23,13 @@ diffuseColor.rgb=min(diffuseColor.rgb/max(vC.rgb,vec3(.01)),vec3(.6));\
 }
 }
 vec4 ctBox=vec4(uCab[1],uCab[2],uCab[4],uCab[5]);float ctCab=uCab[3]==1.?1.:0.,ctPark=1.-pkd,ctLat=abs(cabO(normal).x);
-float ctPale=0.,ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
+float ctPale=0.,ctInk=0.,ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
 vec3 ctNm=normal,ctUp=viewMatrix[1].xyz;
 if(ctKind>.5&&ctKind<1.5){
 float hi=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),lo=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
 float solid=max(smoothstep(.62,.8,lo),smoothstep(.55,.8,(hi-lo)/max(hi,.02))*smoothstep(.2,.5,hi));
 float flake=.55*(1.-solid);
-ctPale=smoothstep(.45,.8,lo);
+ctPale=smoothstep(.45,.8,lo);ctInk=1.-smoothstep(.02,.14,hi);
 diffuseColor.rgb*=mix(1.,.62,ctPale);
 metalnessFactor=flake;
 roughnessFactor=mix(.5,.4,1.-solid);
@@ -43,8 +43,16 @@ diffuseColor.rgb*=1.+.34*flake*(1.-smoothstep(.5,1.2,cell))*(h-.5);
 if(ctKind>1.5&&ctKind<2.5)diffuseColor.rgb=vec3(.004);
 if(ctKind>3.5){
 float hi=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
-if(hi>.05){diffuseColor.rgb=vec3(.98,.99,1.)*min(hi*1.12,.68);metalnessFactor=.6;roughnessFactor=.3;}
-else{diffuseColor.rgb=diffuseColor.rgb*.5+.007;metalnessFactor=0.;roughnessFactor=.92;}
+if(hi>.05){\
+diffuseColor.rgb=mix(vec3(.98,.99,1.),vec3(.7,.655,.61),.15+.5*ctSeed)*min(hi*1.12,.68);\
+metalnessFactor=.6;\
+roughnessFactor=.3;\
+}
+else{\
+diffuseColor.rgb=diffuseColor.rgb*.5+.007+vec3(.02,.0185,.0165)*(.4+ctSeed);\
+metalnessFactor=0.;\
+roughnessFactor=.92;\
+}
 }
 if(n>.05){
 if(totalEmissiveRadiance.r>8.*totalEmissiveRadiance.g&&ctKind!=1.&&vCoat>-.5)totalEmissiveRadiance*=vec3(1.+1.5*n,1.+7.*n,1.+4.*n);
@@ -142,7 +150,7 @@ world+=n*st.a*(warm*shop*2.6+vec3(1.,.86,.66)*lit*.5);
 world+=n*st0*smoothstep(.2,3.,out1)*vec3(1.,.9,.79)*(.45+.5*step(.3,bay)*exp(6.*min(e,0.)));
 }
 }
-world*=mix(mix(3.1,1.3,n)*(1.+ctPale*(1.-n)*mix(1.9,.8,max(dot(ctNm,up),0.)))*mix(1.,.55,smoothstep(.02,-.06,dot(R,up))),1.,F);
+world*=mix(mix(3.1,1.3,n)*(1.+ctPale*(1.-n)*mix(1.9,.8,max(dot(ctNm,up),0.))+.7*ctInk*(1.-n))*mix(1.,mix(.55,1.5,ctInk),smoothstep(.02,-.06,dot(R,up))),1.,F);
 float sun=0.;
 #if NUM_DIR_LIGHTS>0
 vec3 L=directLight.direction,H=normalize(L+V);

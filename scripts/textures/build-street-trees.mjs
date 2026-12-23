@@ -23,32 +23,28 @@ let seed = 7;
 const chance = () => (seed = Math.imul(seed ^ seed >>> 15, 1 | seed) + 0x6d2b79f5 | 0, ((seed ^ seed >>> 14) >>> 0) / 4294967296);
 const LEAF = { zelk: [[0, 3], [3, 3]], plan: [[0, 1], [1, 1], [2, 1]] }, WINTER = [['zelk', 0, 6, 46], ['zelk', 1, 5, 46], ['plan', 1, 4, 84], ['plan', 0, 3, 84]];
 
-// Red pine: long needles stand in round tufts at the ends of bare twigs. Drawn here, about .9 m of branch to a cell, needles 8 to 12 cm.
+// Red pine: long needles stand in brushes at the ends of short twigs. Drawn here, about .6 m of branch to a cell, needles 9 to 13 cm.
+// Strokes are wider than a needle: they stand for a pair, and keep the brush spiky in the smaller mips.
 function pineSpray() {
   const back = [], front = [], twigs = [], S = 512, UP = -Math.PI / 2;
   const needle = (x, y, a, len, shade) => {
-    const droop = (chance() - .5) * .35, mx = x + Math.cos(a) * len * .55, my = y + Math.sin(a) * len * .55;
-    const g = 34 + shade * 50 + chance() * 16, tone = [g * (.74 + chance() * .16), g, g * (.5 + chance() * .16)].map(Math.round);
-    return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${(mx + Math.cos(a + droop) * len * .45).toFixed(1)} ${(my + Math.sin(a + droop) * len * .45).toFixed(1)}" stroke="rgb(${tone})" stroke-width="${(1 + chance() * .5).toFixed(2)}"/>`;
+    const droop = (chance() - .5) * .3, mx = x + Math.cos(a) * len * .55, my = y + Math.sin(a) * len * .55;
+    const g = 38 + shade * 52 + chance() * 16, tone = [g * (.64 + chance() * .17), g, g * (.47 + chance() * .16)].map(Math.round);
+    return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${(mx + Math.cos(a + droop) * len * .45).toFixed(1)} ${(my + Math.sin(a + droop) * len * .45).toFixed(1)}" stroke="rgb(${tone})" stroke-width="${(1.7 + chance() * .9).toFixed(2)}"/>`;
   };
-  const tuft = (x, y, a, big) => {
-    for (let i = 0; i < 50 * big; i++) {
-      const off = (chance() + chance() - 1) * 2, along = chance() * 26 * big, shade = chance();
-      (shade < .45 ? back : front).push(needle(x - Math.cos(a) * along, y - Math.sin(a) * along, a + off, (48 + chance() * 30) * big, shade));
+  const brush = (x, y, a, big) => {
+    for (let i = 0; i < 58; i++) {
+      const off = (chance() + chance() - 1) * 1.75, along = chance() * 34 * big, shade = chance();
+      (shade < .45 ? back : front).push(needle(x - Math.cos(a) * along, y - Math.sin(a) * along, a + off, (74 + chance() * 36) * big * (1 - .22 * Math.abs(off)), shade));
     }
   };
-  const grow = (x, y, a, len, width, depth) => {
-    const n = 6;
-    for (let i = 0; i < n; i++) {
-      const x1 = x + Math.cos(a) * len / n, y1 = y + Math.sin(a) * len / n;
-      twigs.push(`<path d="M${x} ${y}L${x1} ${y1}" stroke="rgb(${depth ? '112,82,54' : '104,74,50'})" stroke-width="${width * (1 - .5 * i / n)}"/>`);
-      x = x1; y = y1;
-      a += (chance() - .5) * .22 + (UP - a) * .07;
-      if (depth < 2 && i > (depth ? 1 : 0) && i < n - 1) grow(x, y, a + (i % 2 ? 1 : -1) * (.6 + chance() * .35), len * (depth ? .42 : .52 - i * .05), width * .55, depth + 1);
-    }
-    tuft(x, y, a, depth === 2 ? .8 : 1);
-  };
-  grow(S / 2, S, UP, S * .8, 5, 0);
+  const twig = (x, y, x1, y1, width) => twigs.push(`<path d="M${x} ${y}Q${(x + x1) / 2} ${(y + y1) / 2 + 9} ${x1} ${y1}" stroke="rgb(116,80,52)" stroke-width="${width}"/>`);
+  twig(S / 2, S, S / 2 + 6, 105, 7);
+  brush(S / 2 + 6, 105, UP, 1);
+  for (const [from, x, y, a, big] of [[430, 118, 330, -2.75, .95], [400, 398, 318, -.42, .95], [330, 122, 196, -2.4, .95], [300, 392, 178, -.72, .95], [215, 186, 104, -2.0, .85], [205, 338, 98, -1.1, .85], [360, 214, 262, -1.9, .8], [345, 312, 250, -1.2, .8]]) {
+    twig(S / 2 + (S - from) * .012, from, x, y, 4);
+    brush(x, y, a + (chance() - .5) * .2, big);
+  }
   return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" fill="none" stroke-linecap="round">${back.join('')}${twigs.join('')}${front.join('')}</svg>`)).png().toBuffer();
 }
 

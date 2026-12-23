@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { FORMAT, squeeze, half } from '../public/people/squeeze.js';
+import { FORMAT, squeeze, half, second } from '../public/people/squeeze.js';
 import { createShelf, createStore, openPack } from '../public/people/pack.js';
 import { useOf } from '../public/people/pictures.js';
+import { WEAVES } from '../public/people/art.js';
 import { readPack, writePack } from '../scripts/people/kpl.mjs';
 
 // ---- pictures: read the blocks back the way a chip does
@@ -28,8 +29,12 @@ assert(noise('bc', 'colour', cloth, bc7, 4) > 38, 'cloth keeps its colours'); as
 // The phone formats were compared with an independent reader once (42 to 60 dB on our cloth, skin and folds); these are the same bytes.
 const print = b => createHash('sha256').update(b).digest('hex').slice(0, 12); assert.equal(print(squeeze('astc', 'colour', cloth, S, S)), 'b2ce68d459fd'); assert.equal(print(squeeze('astc', 'slope', slope, S, S)), 'e1157552a1eb');
 assert.deepEqual(FORMAT.bc.gl, [0x8E8D, 0x8DBD]); assert.deepEqual(FORMAT.astc.gl, [0x93D0, 0x9272]);
+{ // strands of hair keep their share in alpha: it moves to green, and both survive packing like slopes do. A sheet without alpha stays as it is.
+  const hair = picture((x, y) => [wave(x, y, 0), 7, 7, wave(x, y, 2)]), want = hair.slice(), sheet = picture((x, y) => [x, y, 0, 255]), same = sheet.slice(); second(hair); second(sheet); assert.deepEqual(sheet, same);
+  for (let i = 0; i < hair.length; i += 4) assert(hair[i] === want[i] && hair[i + 1] === want[i + 3] && hair[i + 3] === 255); assert(noise('bc', 'pair', hair, (b, o) => { const x = bc4(b, o), y = bc4(b, o + 8); return x.map((v, i) => [v, y[i]]); }, 2) > 42, 'hair keeps its strands');
+}
 { const h = half(cloth, S, S, false); assert.equal(h.w, 32); assert.equal(half(new Uint8ClampedArray(8).fill(9), 2, 1).h, 1); assert(Math.abs(h.data[0] - (cloth[0] + cloth[4] + cloth[S * 4] + cloth[S * 4 + 4]) / 4) <= 1); }
-for (const [n, u] of [['jeans-f-c', 'colour'], ['jeans-f-n', 'slope'], ['strand', 'mask'], ['close', 'mask'], ['weave-knit', 'mask'], ['skin-f', 'colour']]) assert.equal(useOf(n), u, n);
+for (const [n, u] of [['jeans-f-c', 'colour'], ['jeans-f-n', 'slope'], ['strand', 'pair'], ['hairline', 'pair'], ['close', 'colour'], ['eye', 'colour'], ['marks', 'colour'], ['weave-knit', 'mask'], ['skin-f', 'colour']]) assert.equal(useOf(n), u, n);
 
 // ---- packs: whatever order and folding the writer picks, the reader gives the same numbers back
 const buffer = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
@@ -55,6 +60,7 @@ if (fs.existsSync(path.join(dir, 'list.json'))) {
   const list = JSON.parse(fs.readFileSync(path.join(dir, 'list.json'))), all = [...fs.readdirSync(dir).filter(f => /\.(kpl|webp)$/.test(f)), ...fs.readdirSync(path.join(dir, 'small')).map(f => `small/${f}`)].sort(), sha = createHash('sha256'); let size = 0;
   sha.update(all.map(f => { const b = fs.readFileSync(path.join(dir, f)); size += b.length; return f + createHash('sha256').update(b).digest('hex'); }).join('\n')); assert.equal(sha.digest('hex').slice(0, 10), list.v, 'files and list.json belong together: run scripts/people/ship.mjs again');
   assert.deepEqual(all.filter(f => f.startsWith('small/')), [...list.small.kpl.map(n => `small/${n}.kpl`), ...list.small.webp.map(n => `small/${n}.webp`)].sort()); assert(size < 90e6, `${size} bytes`);
+  assert(all.filter(f => /^weave-/.test(f)).length <= WEAVES, 'every weave needs a layer: raise WEAVES in art.js');
   const store = createStore(dir + '/', async f => buffer(fs.readFileSync(f)), { shelf: { ready: Promise.resolve({ path: (n, t, s) => (s && list.small[t].includes(n) ? 'small/' : '') + n + '.' + t }) } });
   for (const n of list.small.kpl) { const f = await store(n), l = await store.small(n); assert(l.a.position.length < f.a.position.length, n); assert(l.a.lod0.every(i => i < l.a.position.length / 3), n); if (l.kind === 'hair') assert(l.a.shell0 && l.a.shell1.length && l.a.swap, n); }
 }

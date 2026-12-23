@@ -2,6 +2,7 @@
 // One recipe serves everybody: hands are sent to spots of the body and of the clothes ('mouth', 'pocket', '~forearm') or into
 // the air around the shoulder in arm lengths. x points away from the middle on the side of that hand, y up, z ahead.
 import { smooth } from './poser.js';
+import { POUCH } from './lap.js';
 
 const { sin, cos, PI, min, max, abs } = Math, TURN = 2 * PI;
 const pulse = (t, at, len) => { const x = (t - at) / len; return x <= 0 || x >= 1 ? 0 : sin(PI * x) ** 2; };          // one soft push
@@ -71,6 +72,12 @@ const LIST = {
   press: [1.3, (o, t) => { o.hand(o.side, { off: [.0, -.12, .84 + .08 * pulse(t, .5, .4)], palm: [-.5, -.85, 0], fingers: [0, .05, 1], pole: [.6, -1, -.2], hand: 'point' }); o.head(.05); }],
   knock: [1.8, (o, t) => { const k = pulse(t, .45, .22) + pulse(t, .75, .22) + pulse(t, 1.05, .22); o.hand(o.side, { off: [-.05, .06, .62 + .07 * k], palm: [-.35, -.1, -.9], fingers: [-.25, .95, .2 + .3 * k], pole: [.7, -1, 0], hand: 'fist' }); }],
   pick_up: [2.4, (o, t) => { const k = hold(t, 0, 2.3, .8); crouch(o, .92 * k, .95 * k); o.hand(o.side, { point: down(o), palm: [-.4, -.8, 0], fingers: [-.1, -.9, .5], pole: [.8, -.2, -.6], hand: t > 1.1 ? 'pinch' : 'loose', via: 'index', k }); }, { ease: .25 }],
+  // One hand in the pocket on its side, under the cloth. arg: how far out that is (lap.js). The hand goes along with the thigh.
+  pocket: [0, (o) => {
+    const s = o.side, k = s === 'L' ? 1 : -1, z = o.scale, far = o.arg || [.10 * z, .10 * z, .10 * z], hip = o.joint(`UpperLeg.${s}`), put = (j, deep) => { const t = far[j] - deep * z, p = o.along(`UpperLeg.${s}`, [POUCH.dir[0] * k * t, POUCH.y[j] * z, POUCH.dir[2] * t], .75); return [hip[0] + p[0], hip[1] + p[1], hip[2] + p[2]]; };
+    const palm = put(1, .050), tips = put(2, .046), top = put(0, .030), into = o.along(`UpperLeg.${s}`, [-POUCH.dir[0] * k, 0, -POUCH.dir[2]], .75);
+    o.hand(s, { point: palm, palm: [into[0] * k, into[1], into[2]], fingers: [(tips[0] - top[0]) * k, tips[1] - top[1], tips[2] - top[2]], pole: [.75, -.1, -1], hand: 'rest', via: 'palm' });
+  }],
   bag: [0, (o) => { o.hand(o.side, { off: [.10, -1.14, .03], palm: [-1, 0, .1], fingers: [.02, -1, .05], pole: [.5, -.3, -1], hand: 'bag', k: .75 }); }, { need: 'handbag' }],
   tote: [0, (o) => { o.hand(o.side, { at: 'strap', off: [.0, -.06, .035], palm: [-.35, .1, -1], fingers: [-.75, .6, -.1], pole: [.6, -1, -.1], hand: 'loose', via: 'grip' }); }, { need: 'tote' }],
   hug_bag: [0, (o) => { both(o, (s, k) => o.hand(s, { at: 'belly', off: [k > 0 ? .02 : .0, k > 0 ? .02 : -.06, .16], palm: [-.2, 0, -1], fingers: [-1, .1, -.1], pole: [.9, -.9, -.2], hand: 'loose' })); }, { need: 'paper-bag' }],
@@ -172,6 +179,9 @@ export const FROM = {
 };
 
 // Keeps the gestures of one person: starts and ends them softly. step() returns what poser.apply() wants.
+// Clips of people with their hands in the pockets. The recording only knows hands near the hips.
+export const inPockets = clip => clip === 'pocket' || clip === 'standPocket';
+
 export function createActor() {
   const on = [];
   return {

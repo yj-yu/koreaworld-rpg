@@ -119,7 +119,7 @@ const kindCount = pred => { const c = { geometry: 0, texture: 0, instanced: 0 };
 const tick = () => new Promise(r => setImmediate(r));
 const heapMB = () => { gc(); return process.memoryUsage().heapUsed / 1048576; };
 // 렌더 흉내: 셸 풀은 three가 GL 버퍼를 만든 직후(onUploadCallback) 용량을 잡고 렌더 직전(onBeforeRender) 대기 업로드를 비운다 → 가짜 GL로 같은 순서를 밟는다
-const fakeGL = { canvas: new EventTarget(), COPY_WRITE_BUFFER: 36663, getParameter: () => ({}), bufferData() {}, bindBuffer() {}, bufferSubData() {} }, fakeR = { getContext: () => fakeGL };
+const fakeGL = { canvas: new EventTarget(), COPY_READ_BUFFER: 36662, COPY_WRITE_BUFFER: 36663, ELEMENT_ARRAY_BUFFER: 34963, getParameter: () => ({}), createBuffer: () => ({}), deleteBuffer() {}, copyBufferSubData() {}, bufferData() {}, bindBuffer() {}, bufferSubData() {} }, fakeR = { getContext: () => fakeGL };
 const uploaded = new WeakSet();
 function fakeRender(scene, root, cam) {
   scene.onBeforeRender(fakeR, scene, cam);

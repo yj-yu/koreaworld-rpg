@@ -43,6 +43,8 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 
 - Shadows are drawn before the world. A patch that moves its points itself is only known after it has been read, so `renderer.js` reads it when the shadow pass meets the material first. Without that, people cast no shadow.
 - The realistic people change single layers of picture stacks. `renderer.writeLayer` does it on both backends (`people/pictures.js`), and `renderer.packing` names the packed formats of the device. `node tests/webgpu-people.mjs` draws them from their real files.
+- Their points live on the graphics chip alone. `renderer.ownBuffer(attribute)` makes the buffer before Three would (`people/buffers.js`). The array of such an attribute is empty and only tells the kind of number, so code that reads points from it finds nothing. Small whole numbers keep their size there, where Three widens them to 32 bits.
+- Each shadow map draws only the people whose shadow falls into it (`inShadow` in `public/people/batch.js`, on both renderers). Before, all four maps drew everybody within 110 m. The widest map (1040 m) takes no people.
 
 ### Porting traps
 
@@ -96,6 +98,8 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 48. `toneMapped: false`, and a whole shader without `<tonemapping_fragment>`, mean screen colours in WebGL. Here the camera curve runs over everything at the end, so `light/display.js` writes the light that the curve turns back into that colour. A new hand-written port of such a shader has to end in `screenShader`. Without it soft shadows under feet vanished. The river and the lakes do this in their own text.
 49. `scene.environment` lights matte materials (Lambert, Phong) in WebGL. Three's node versions leave it out, and everything matte turns yellow. `light/sky-light.js` puts it back in `library.fromMaterial`. A test scene gets it through `converted` in `facade-kit.js`.
 50. A small extra renderer (exhibits) is not ready when it is first drawn, and asks for smooth edges itself. `renderer.js` keeps the last request and draws it once the device is there.
+51. `quick.js` draws an object that Three has drawn before without asking Three again. It compares position, shape, copies, material and sky itself, writes only the values that differ and hands everything else back. All objects go through Three once in 32 pictures. Something that changes without a version, a new texture object or a value read by a node is seen only then. A material that has been the same for nine pictures is compared in every fourth one. `__koopRenderer.picture.quick.off = true` switches it off, and `tests/webgpu-pipeline.mjs` compares both ways.
+52. Shadow boxes use a short list of casters (`cull/casters.js`), looked up again every seventh box and whenever the scene has more or fewer direct parts. `castShadow` switched on deep inside a group shows up to seven boxes later.
 
 ### Devices that cannot run it
 
@@ -109,17 +113,21 @@ The switch happens once for every device that has WebGPU, when every line below 
 The switch itself is `DEFAULT = true` in `scripts/webgpu-page.mjs`. The normal address then holds the start scripts of both builds and picks one before any module is asked for, so links, saves and the install stay as they are. `false` and a deploy is the way back. `?gl=1` opens the current renderer in one tab, and a device that failed goes straight to it for a day. Try it locally with `WEBGPU_DEFAULT=1 node scripts/webgpu-page.mjs` after both builds.
 바꾸는 일은 `scripts/webgpu-page.mjs`의 `DEFAULT = true` 한 줄입니다. 주소는 그대로이고 페이지가 두 빌드 가운데 하나를 고릅니다. `false`로 되돌려 배포하면 원래대로 돌아가고, `?gl=1`은 그 탭만 지금 렌더러로 엽니다.
 
+It goes in three steps, and none of them waits for one particular computer. 1) The setting "New graphics (trial)" (`public/lib/graphics-choice.js`), off by default. 2) The default on PCs. 3) Phones, once their script time is not above WebGL. A device notes its own usual pace with the current renderer, on that device only. If the new one is clearly slower three times in a row (30 s each), the game says so and opens the current renderer from the next visit. It does not reload a running game. The cloud cannot tell the speed of a real GPU, this check covers that gap.
+세 단계로 가고 특정 컴퓨터를 기다리지 않습니다. 1) 설정의 "새 그래픽 (시험)", 기본은 꺼짐. 2) PC 기본값. 3) 휴대폰은 스크립트 시간이 WebGL 이하가 된 뒤. 기기는 지금 그래픽의 평소 속도를 그 기기에만 적어 두고, 새 그래픽이 30초씩 세 번 잇따라 뚜렷하게 느리면 알리고 다음부터 지금 그래픽으로 엽니다. 놀던 게임을 저절로 다시 불러오지 않습니다. 클라우드로는 실제 GPU 속도를 알 수 없어 이 장치가 그 빈틈을 맡습니다.
+
 | Check / 점검 | Goal / 기준 | State / 상태 |
 |---|---|---|
 | Moving, PC / 이동, PC | not slower than WebGL High / WebGL 높음보다 느리지 않음 | again / 다시. Measured at `detail` 0 against 1 in WebGL High, now 2 / 가까운 세부 무늬 단계가 달랐고 지금은 더 높아 다시 재야 함. 2026-12-23 M5 Pro, 16 m/s on Gangnam-daero, both in turn, two runs each (median): 13.6 and 12.9 ms against 26.3 and 21.6, slowest 1% 27 and 25 against 65 and 66 |
 | Standing, PC / 정지, PC | same / 같음 | again / 다시. Same runs: 11.6 and 12.0 ms against 14.9 and 16.0. The processor sets the pace now (11 ms of script), render bundles are next / 다음은 렌더 번들 |
 | Longest pause / 가장 긴 멈춤 | under 100 ms while moving / 이동 중 100 ms 미만 | 744 ms before the sky and shader pace fixes, not measured since / 고친 뒤 아직 재지 않음 |
-| Memory / 메모리 | page and GPU not above WebGL / WebGL보다 많지 않음 | 2026-12-23, counted at Gangnam on a phone setting without a real GPU: about 430 MB against 540 MB. Not measured on a device / 휴대폰 설정으로 강남에서 센 값, 실기기 측정 전 |
+| Memory / 메모리 | page and GPU not above WebGL / WebGL보다 많지 않음 | 2026-12-23, counted in the cloud without a real GPU while moving at Gangnam, two runs each: high 759 and 779 MB against 853, phone 484 and 523 against 556. The JavaScript heap is about 70 MB larger (590 against 525, 471 against 401). Not measured on a device / 클라우드에서 센 값, 자바스크립트 메모리는 약 70 MB 더 씀, 실기기 측정 전 |
+| Script on phones / 휴대폰 스크립트 시간 | not above WebGL / WebGL보다 길지 않음 | open / 남음. Same runs: 12.1 and 15.1 ms against 8.5 and 11.3 standing, 20.1 and 22.1 against 14.1 and 15.3 moving. Render bundles are the next step / 렌더 번들이 다음 단계 |
 | iPhone / 아이폰 | steady 30 fps or better, no reload for 10 minutes / 고른 30 fps 이상, 10분 동안 다시 열리지 않음 | not measured / 재기 전 |
 | Android / 안드로이드 | same / 같음 | not measured / 재기 전 |
 | Looks / 모습 | every parity scene passes, side by side at noon, sunset, night and rain at least as good / 모든 비교 장면 통과, 정오, 해 질 녘, 밤, 비에서 같거나 나음 | scenes pass, night lamps, reflections and GPU rain are on their way / 장면은 통과, 등불과 반사와 비는 작업 중 |
 | Shop, home, metro hall, platform and train, flight by day and night, swimming, space / 가게, 집, 지하철 대합실과 승강장과 열차, 낮과 밤의 비행, 수영, 우주 | same picture as WebGL High, no freeze / WebGL High와 같은 화면, 멈춤 없음 | done / 끝남 |
 | Palaces, plazas, rain and snow, driving and taking over a bus, phone camera, exhibits, together mode, Pyongyang, Gyeongju and Busan / 궁궐, 광장, 비와 눈, 운전과 버스 뺏기, 휴대폰 카메라, 입체 전시, 함께하기, 평양과 경주와 부산 | same picture as WebGL High / WebGL 높음과 같은 그림 | done / 끝남: 2026-12-23, side by side on a software GPU, not on a real one / 실제 GPU 확인 전 |
-| Known gaps / 알려진 빈틈 | none / 없음 | dark line in the sky while flying / 비행 중 하늘의 검은 선 |
+| Known gaps / 알려진 빈틈 | none / 없음 | none. The dark line at the horizon while flying was far power wires drawn one pixel wide in both renderers; `public/lib/thin-line.js` now fades them by their real thickness / 없음. 비행 중 지평선의 검은 선은 두 화면 모두 한 화소로 그리던 먼 전선이었고, 이제 실제 굵기만큼만 보임 |
 | Safeguard / 보호장치 | missing, failed and lost devices reach the current game / 없거나 실패하거나 끊긴 기기가 지금 게임으로 감 | done / 끝남: `tests/webgpu-guard.mjs` |
 | Way back / 되돌리기 | one line in the build, and an address for one tab / 빌드 한 줄, 탭 하나만 바꾸는 주소 | done / 끝남: `DEFAULT` in `scripts/webgpu-page.mjs`, `?gl=1` |

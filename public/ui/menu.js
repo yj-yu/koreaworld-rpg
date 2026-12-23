@@ -1,6 +1,7 @@
 // 공용 게임 메뉴(Esc), 설정, 도움말, 내 장소, 첫 방문 가이드. 마크업은 index.html(#ui-menu, #ui-coach), 스타일은 ui.css.
 // 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
 import { frameGuard } from '../lib/frame-guard.js';
+import { graphicsChoice } from '../lib/graphics-choice.js';
 const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -62,9 +63,10 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       return () => { if (env.quality === to && !s.q) env.setQuality(was); }; // not automatic: its resolution comes back too
     },
   } });
+  if (globalThis.__koopLeaner) toast('📱 휴대폰 메모리가 모자라 먼 곳의 건물을 줄였습니다 (메뉴, 설정에서 화질을 고르면 되돌아갑니다)');
   // The guard judges the typical frame of each second (median gap and work), so a few loading or streaming
   // hitches do not count as a slow device. Those have their own fixes (zero-hitch, sliced jobs).
-  const gaps = [], works = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
+  const choice = graphicsChoice(), gaps = [], works = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
   let lastT = 0;
   const watch = t => {
     requestAnimationFrame(watch);
@@ -75,6 +77,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   setInterval(() => {
     const g = G(); if (g) g.frameGuard = guard;
     const gap = med(gaps), work = med(works); gaps.length = works.length = 0;
+    if (choice.second(D.hidden || st.fpsCap || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
     if (g?.renderer?.ownsPace) return; // the WebGPU renderer steps its own tiers (src/webgpu/light/tiers.js)
     guard.sample(D.hidden || !gap ? 0 : 1000 / gap, work, st.fpsCap || 0);
   }, 1e3);
@@ -187,6 +190,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     root.classList.toggle('settings-open', t === 'set');
     if (t === 'set') {
       showSky();
+      const next = $('ui-next'), on = choice.isNew(), b = next.querySelector('button');
+      next.hidden = !choice.offered(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
       G()?.screens?.settings(root, snap);
     }
     if (t === 'quick') hub();
@@ -388,6 +393,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     door() { const l = doorSpots().filter(([, x, z]) => Math.hypot(x - P.x, z - P.z) > 300), r = l[Math.random() * l.length | 0]; if (!r) return; close(); toast('🎲 무작위 여행을 떠납니다...'); safeTeleport(r[1], r[2], r[0]); },
     photo() { close(); photo(1); },
     immerse() { close(); immersive(true); },
+    next() { $('ui-next').querySelector('button').classList.toggle('on', !choice.isNew()); if (choice.change()) toast('🖥️ 있던 자리에서 다시 엽니다', true); },
     ossJoin() { window.open('https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-CREDITS.md', '_blank', 'noopener'); },
     ossAll() { window.open(new URL('../project/#leaderboard', import.meta.url).href, '_blank', 'noopener'); },
     reset() { env.pinTod(''); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); save(); env.setQuality(defaultQuality); apply(); render(); },
@@ -418,7 +424,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       return;
     }
     if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
-    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') env.setQuality(d.v || defaultQuality); apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') { globalThis.__koopFull?.(); env.setQuality(d.v || defaultQuality); } apply(); return render(); }
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
       b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();

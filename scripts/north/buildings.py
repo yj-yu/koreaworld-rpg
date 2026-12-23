@@ -24,6 +24,8 @@ for site in HERITAGE:
 # Square perimeter, reviewing terrace, two museums and Kwaksan's signal tower.
 EXCLUDE.update(('w119268977','w594258033','w594289526','r2637289','r6150373','w1571869391',
                 'w594260893','w594260895','w594323369','w594323370'))
+# Four cross-shaped lamp clusters, cast by terrace-lamps.mjs.
+EXCLUDE.update(('w1220624642', 'w1220624643', 'w1220624644', 'w1220624645'))
 # The two secondary footprints cover the open sidewalk in front of
 # the museums. See the west and square views in NORTH_HERITAGE.md.
 EXCLUDE.update(('a47baba5-d674-44de-b717-1e79b985b566', '0a4b1492-1fed-4ca7-b631-027efc79f7d5'))

@@ -1,6 +1,7 @@
 // Weathered street furniture (public/app-ext/prop-wear.js) as one mesh, as copies and as a batch, plain and glossy.
 import { camera, converted, daylight, n, picture, steadySlopes } from './facade-kit.js';
 import { wearProp } from '/public/app-ext/prop-wear.js';
+import { thinLine } from '/public/lib/thin-line.js';
 import { patch, tint } from '/public/props/prop-dress.js';
 
 const wave = (x, f) => .5 + .5 * Math.sin(6.2832 * x * f);
@@ -39,4 +40,13 @@ async function painted(T, gl) {
   copies.frustumCulled = batch.frustumCulled = false; scene.add(copies, batch);
   return { scene, views: [['front', camera(T, [1, 2, 7], [0, 0, 0], 50)]] };
 }
-export default { worn, painted };
+// Overhead wires (public/lib/thin-line.js) fade with distance on both sides alike: solid near, faint far.
+async function wires(T) {
+  const scene = new T.Scene(); scene.background = new T.Color(0xc8d0d8);
+  const at = []; for (let i = 0; i < 24; i++) { const z = -4 * 1.3 ** i, w = -z; at.push(-w, w * (.35 - i * .03), z, w, w * (.36 - i * .03), z); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
+  const line = thinLine(new T.LineSegments(g, new T.LineBasicMaterial({ color: 0x1c1d1f })), .03);
+  line.material = converted(T, line.material); line.frustumCulled = false; scene.add(line);
+  return { scene, views: [['front', camera(T, [0, 0, 0], [0, 0, -10], 50)]] };
+}
+export default { worn, painted, wires };

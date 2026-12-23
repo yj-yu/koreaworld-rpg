@@ -7,7 +7,6 @@ import { prepareLandmarkMaterial, measurePanes, wetFrontage, streetIrradiance } 
 import { warmObj } from '../zero-hitch.js';
 import { approachHeight, hasFixedGround } from './ground-reference.js';
 import { glowName, prepareGlow, skylineGain } from './glow.js';
-import { updateParkRide } from './park-motion.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
@@ -1326,7 +1325,7 @@ export function* landmarkSteps({
   const _sphere = new THREE.Sphere();
 
   const entries = [];
-  let khs, pendingPalace;
+  let khs, pendingPalace, parkRide;
   function loadPalace(){
     pendingPalace ??= import('./palace-detail.js').then(({heritageStream})=>{
       // A pending module import may finish after its scene was removed.
@@ -1605,6 +1604,7 @@ export function* landmarkSteps({
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
           const mg = (globalThis.__koopLmMerge ?? (mergeParts?.() ? 1 : 0)) && !e.ride && !/street$/.test(e.id) && !gltf.animations.length && !(FIT_ID.test(e.id) || e.id.startsWith('palace-hanok-bukchon-') || FIT_TILT.has(e.id) || e.fitProps);
+          if (e.ride) parkRide ??= await import('./park-motion.js').then(M => M.updateParkRide).catch(console.warn);
           const MM = mg ? await import('./merge-glb.js').catch(() => null) : null;
           await warmObj(gltf.scene);
           const g = gltf.scene;
@@ -1747,7 +1747,7 @@ export function* landmarkSteps({
     return cutaway;
   }
 
-  function nk() { return nearScale?.() || 1; }
+  function nk() { return nearScale?.() || [1, .8, .6][globalThis.__koopLean | 0]; } // koop.lean: index.html
   let fitTick = 0;
   function update(pos, camera = null, elapsed = 0) {
     fitTick++;
@@ -1850,7 +1850,7 @@ export function* landmarkSteps({
       if (e.groves) for (const {free,bs} of e.groves) if (free.group)
         free.group.visible = e.groves.length === 1 ? showNear
           : (px-bs[0])**2+(pz-bs[2])**2 < (nr+bs[3])**2;
-      if (e.nearGroup.visible && e.carriage) updateParkRide(e.carriage, e.ride, elapsed);
+      if (e.nearGroup.visible && e.carriage) parkRide?.(e.carriage, e.ride, elapsed);
       if (e.farMesh) {
         e.farMesh.visible = (isFar || wait) && inView;
       }

@@ -522,19 +522,26 @@ if(rKind<.5||rKind>3.5){
     if (job && !dead) setTimeout(pump, 12); else if (!dead) next();
   }
   function next() {
-    if (job || dead) return;
+    if (job || dead || !pieces) return;
     const P = G()?.st?.pos; if (!P) return;
     const now = performance.now(); let best = null, bd = SHOW * SHOW;
     for (const p of pieces) { if (p.done || p.wait > now) continue; const d = (p.x - P.x) ** 2 + (p.z - P.z) ** 2; if (d < bd) { bd = d; best = p; } }
-    if (dirty && (!best || !mesh)) { dirty = false; job = { p: null, it: merge() }; } else if (best) job = { p: best, it: buildPiece(best) };
+    if (dirty && (!best || !furn)) { dirty = false; job = { p: null, it: merge() }; } else if (best) job = { p: best, it: buildPiece(best) };
     if (job) setTimeout(pump, 0);
+  }
+  // Nobody has been near for 45 s: give the numbers back (about 10 MB). The next visit builds them again, the poster picture and the shader stay.
+  let away = 0;
+  function release() {
+    job = null; dirty = false; R = pieces = furn = null; colls = []; rackColls = []; shops.clear();
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = new THREE.BufferGeometry(); }
   }
   const mid = { x: X(126.9222), z: Z(37.5527) };
   const tick = setInterval(() => {
     if (dead) return;
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.collider?.roadAt || !sr.roadsOfChunk || !g.heightAt) return;
-    if (Math.hypot(P.x - mid.x, P.z - mid.z) > SHOW + 560) { show(false); return; }
+    if (Math.hypot(P.x - mid.x, P.z - mid.z) > SHOW + 560) { show(false); if (R && ++away > 45) release(); return; }
+    away = 0;
     if (!R) {
       R = rows(); cut = cutS(R); R.forEach((r, i) => { if (Math.hypot(r[0] - sx, r[1] - sz) < Math.hypot(R[stageRow][0] - sx, R[stageRow][1] - sz)) stageRow = i; }); pieces = []; const n = Math.round(PIECE / STEP);
       // pieces end at the first crossing, so the guide strip can change sides there

@@ -197,6 +197,15 @@ export async function checkFittedTowers(sites,terrain,inspectRoof,adjacent=[]) {
           high=Math.max(high,top);
         }
         assert.ok(high>=e.h-1.5,id+' missing roof');
+        // Three keys uploads by BufferAttribute or its InterleavedBuffer.
+        // Our quantised streams use at most 20 bytes per vertex including
+        // the two window UV sets and glTF alignment.
+        for(const {geometry} of meshes){
+          const attrs=Object.values(geometry.attributes);
+          const streams=new Set(attrs.map(a=>a.isInterleavedBufferAttribute?a.data:a));
+          const bytes=[...streams].reduce((n,a)=>n+a.array.byteLength,0);
+          assert.ok(bytes<=20*geometry.attributes.position.count,id+' duplicated vertex data');
+        }
         const counted=meshes.filter(m=>m.userData.standardCount);
         assert.ok(counted.length,id+' needs both near ranges');
         const draw=()=>meshes.reduce((sum,m)=>

@@ -71,7 +71,14 @@ function rebaseIndices(dst, src, base, start, end) {
   for (let i = start; i < end; i++) dst[i] = src[i] + base;
 }
 
-export function createShellPool(root, scene, present, fast, horizon) {
+// Phone memory (2026-12-22, phone setting at Gangnam): the pages held 210 MB of GPU buffers for 34 MB of tiles, four of them
+// empty since a shadow setting change at start, and iOS reloads the page when memory runs out. Phones get half-size pages
+// (one wall page still holds Gangnam), and a page left empty for EMPTY_MS is released; the next tile there makes a new one.
+export const SMALL = typeof matchMedia === 'function' && !/[?&]touch=0/.test(globalThis.location?.search || '')
+  && (/[?&](touch|lowspec)=1/.test(globalThis.location?.search || '') || matchMedia('(pointer: coarse)').matches) ? 1 : 0;
+export const EMPTY_MS = 30e3;
+
+export function createShellPool(root, scene, present, fast, horizon, now = () => performance.now()) {
   const pools = new Map(), I4 = new THREE.Matrix4();
   let MT, IT, gl, upF = -1, upB = 0, revealed = 0;
   const UPB = 6 << 20;
@@ -241,17 +248,49 @@ export function createShellPool(root, scene, present, fast, horizon) {
     if (!k && page.buf.size !== page.n) { S[0] = C[0] = 0; k = 1; }
     m._multiDrawCount = k;
   };
-  const makePage = (pool, vcap, icap) => {
+  // Pages start small and grow in place: the old bytes wait in a second buffer on the card while the first gets its new size,
+  // so vertex arrays, offsets and queued uploads stay valid.
+  function grow(page, kind, n) {
+    const from = page[kind];
+    if (page.buf.size) {
+      const R = gl.COPY_READ_BUFFER, W = gl.COPY_WRITE_BUFFER, spare = gl.createBuffer();
+      if (kind === 'icap') { // WebGL copies indices only between buffers that were made for indices; the binding belongs to the active VAO
+        const E = gl.ELEMENT_ARRAY_BUFFER, e = gl.getParameter(E + 2);
+        gl.bindBuffer(E, spare); gl.bindBuffer(E, e);
+      }
+      for (const [at, buffer] of page.buf) if ((at === page.m.geometry.index) === (kind === 'icap')) {
+        const bytes = from * at.itemSize * 4;
+        gl.bindBuffer(R, buffer); gl.bindBuffer(W, spare);
+        gl.bufferData(W, bytes, gl.STREAM_COPY); gl.copyBufferSubData(R, W, 0, 0, bytes);
+        gl.bufferData(R, n * at.itemSize * 4, gl.STATIC_DRAW); gl.copyBufferSubData(W, R, 0, 0, bytes);
+      }
+      gl.bindBuffer(R, null); gl.bindBuffer(W, null); gl.deleteBuffer(spare);
+    }
+    page[kind] = n;
+    give(kind === 'icap' ? page.xf : page.vf, from, n - from);
+  }
+  // First fit, else more room at the end of the page up to its limit.
+  function room(page, kind, n) {
+    const F = kind === 'icap' ? page.xf : page.vf, at = take(F, n), cap = page[kind], max = page.max[kind];
+    if (at >= 0 || page.buf.size && page.buf.size !== page.n) return at;
+    const last = F[F.length - 1], need = cap + n - (last && last[0] + last[1] === cap ? last[1] : 0);
+    if (need > max) return -1;
+    grow(page, kind, Math.min(max, Math.max(need, Math.ceil(cap * 1.5))));
+    return take(F, n);
+  }
+  const makePage = (pool, vcap, icap, max) => {
     if (!MT) { (MT = tex(1, 4)).image.data.fill(0).set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); IT = tex(MAXD, 1, 1); } // 행렬 0 = 항등, ID 전부 0
     const g = new THREE.BufferGeometry(), buf = new Map();
-    const mk = (A, sz, n, el) => { // 작은 배열로 생성 → three가 버퍼를 만들고 바인딩한 직후 전체 용량으로 재할당
+    let page;
+    const mk = (A, sz, kind, el) => { // 작은 배열로 생성 → three가 버퍼를 만들고 바인딩한 직후 전체 용량으로 재할당
       const at = new THREE.BufferAttribute(new A(sz), sz), T = el ? 34963 : 34962; // ELEMENT_ARRAY_BUFFER : ARRAY_BUFFER
-      at.onUploadCallback = () => { buf.set(at, gl.getParameter(T + 2)); gl.bufferData(T, n * sz * 4, 35044); }; // *_BINDING, STATIC_DRAW
+      at.onUploadCallback = () => { buf.set(at, gl.getParameter(T + 2)); gl.bufferData(T, page[kind] * sz * 4, 35044); }; // *_BINDING, STATIC_DRAW
       return at;
     };
-    for (const [name, , sz] of pool.attrs) g.setAttribute(name, mk(Float32Array, sz, vcap));
-    g.setIndex(mk(Uint32Array, 1, icap, 1));
-    const m = new THREE.Mesh(g, pool.mat), page = { m, buf, n: pool.attrs.length + 1, vf: [[0, vcap]], xf: [[0, icap]], ranges: new Set() };
+    for (const [name, , sz] of pool.attrs) g.setAttribute(name, mk(Float32Array, sz, 'vcap'));
+    g.setIndex(mk(Uint32Array, 1, 'icap', 1));
+    const m = new THREE.Mesh(g, pool.mat);
+    page = { m, buf, vcap, icap, max, n: pool.attrs.length + 1, vf: [[0, vcap]], xf: [[0, icap]], ranges: new Set() };
     Object.assign(m, {
       isBatchedMesh: true, frustumCulled: false, castShadow: true, receiveShadow: pool.recv, renderOrder: pool.mat.userData.ro | 0, boundingSphere: new THREE.Sphere(new THREE.Vector3(), 1e6),
       _matricesTexture: MT, _indirectTexture: IT, _colorsTexture: null, _multiDrawStarts: new Int32Array(MAXD), _multiDrawCounts: new Int32Array(MAXD), _multiDrawCount: 0,
@@ -269,8 +308,22 @@ export function createShellPool(root, scene, present, fast, horizon) {
         r.q = r.batch = null;
       }
       give(r.page.vf, r.vs, r.nv); give(r.page.xf, r.is, r.ni);
+      if (!r.page.ranges.size) r.page.empty = now();
     }
   }
+  // Release pages that stayed empty. Buffers made in prime() are ours (GLBufferAttribute), the rest belong to three.
+  function sweep() {
+    const t = now();
+    for (const pool of pools.values()) for (let i = pool.pages.length - 1; i >= 0; i--) {
+      const page = pool.pages[i];
+      if (page.ranges.size || !(t - page.empty >= EMPTY_MS)) continue;
+      pool.pages.splice(i, 1); root.remove(page.m);
+      const g = page.m.geometry;
+      for (const at of [...Object.values(g.attributes), g.index]) if (at.isGLBufferAttribute && gl && at.buffer) gl.deleteBuffer(at.buffer);
+      g.dispose(); page.buf.clear();
+    }
+  }
+  if (typeof document === 'object') setInterval(sweep, 5e3).unref?.(); // between frames, never while a page is being drawn (unref: node tests exit)
 
   function* runs(pos, idx, flat, sliced) {
     // Terrain comes in long rows. Its heights never overlap, so it may be regrouped into squares.
@@ -319,13 +372,14 @@ export function createShellPool(root, scene, present, fast, horizon) {
       [src, cut] = yield* runs(pack.pos, src, flat, sliced);
     }
     for (const p of pool.pages) {
-      if ((vs = take(p.vf, nv)) < 0) continue;
-      if ((is = take(p.xf, ni)) >= 0) { page = p; break; }
+      if ((vs = room(p, 'vcap', nv)) < 0) continue;
+      if ((is = room(p, 'icap', ni)) >= 0) { page = p; break; }
       give(p.vf, vs, nv);
     }
-    if (!page) { // 페이지 = DC 1이라 크게(벽 2^20,도로,지형 2^19,그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
-      const v = Math.max(name === 'wall' ? 1 << 20 : name === 'road' || name === 'terrain' ? 1 << 19 : 1 << 17, nv);
-      page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
+    if (!page) { // 페이지 = DC 1이라 크게(벽 2^20,도로,지형 2^19,그 외 2^17 정점, 큰 팩은 팩 크기). 휴대폰은 절반: 강남에서 쓰는 양(벽 38만 정점)이 한 페이지에 들어간다
+      const v = Math.max((name === 'wall' ? 1 << 20 : name === 'road' || name === 'terrain' ? 1 << 19 : 1 << 17) >> SMALL, nv);
+      const i = Math.max(v * 1.6 | 0, ni);
+      page = makePage(pool, Math.max(v >> 3, nv), Math.max(i >> 3, ni), { vcap: v, icap: i });
       vs = take(page.vf, nv); is = take(page.xf, ni);
     }
     const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, box: pack.box, x: b[0], y: b[1], z: b[2], rad: b[3], firsts: cut, runs: cut && new Float32Array(cut.buffer) };
@@ -401,5 +455,5 @@ export function createShellPool(root, scene, present, fast, horizon) {
     upload(renderer, camera);
     return upB > 0;
   }
-  return { prime, advance, prepare, stage, free, recolor, get pending() { return pending.size; } };
+  return { prime, advance, prepare, stage, free, recolor, sweep, pools, get pending() { return pending.size; } };
 }

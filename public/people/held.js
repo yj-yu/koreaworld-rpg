@@ -6,7 +6,7 @@ import { Store, dataTexture } from './batch.js';
 
 const KEEP = 20; // seconds a shape nobody holds stays in the store
 
-export function createHeld({ THREE, props, group, people = 224, vertices = 40e3 }) {
+export function createHeld({ THREE, props, group, people = 224, vertices = 6e3 }) {
   const owners = new Set(), rel = new THREE.Matrix4(), body = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), box = new THREE.Box3();
   // one draw: the shapes in one store, and a matrix for every thing that is out
   function sheet(material, first, name) {

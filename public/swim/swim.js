@@ -164,6 +164,8 @@ export function createSwim({ G, toast, THREE }) {
       if (u >= 1) { stop(); st.onGround = true; st.vy = 0; }
       return true;
     }
+    // 배의 갑판은 고물이 물에 가깝게 내려앉아도 바닥이다. 헤엄치다 배에 오른 뒤에도 갑판에서는 걷는다
+    if (G.streamer?.collider?.solids?.under(P)) { if (on) stop(); return false; }
     const w = query(P.x, P.z, now);
     if (!on) {
       // 물 위 다리나 둑 위, 혹은 떨어지는 중이면 걷기(중력)에 맡기고, 수면 가까이 오면 헤엄치기 시작

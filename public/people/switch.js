@@ -1,8 +1,8 @@
 // Which people the game draws. This line is the whole switch: true draws the realistic people (public/people), false the earlier
 // ones (public/avatar, public/npc). ?people=1 and ?people=0 in the address choose for one visit.
-export const ON = false;
-// Phones and tablets follow later: there the new people still need too much memory. true here lets ON count for them too.
-export const PHONES = false;
+export const ON = true;
+// Whether ON counts on phones and tablets too. false gives them the earlier people, which need about 30 MB less graphics memory.
+export const PHONES = true;
 
 // The new people are drawn as long as nothing about them fails. When a pack cannot be loaded, the device cannot draw them or an
 // error comes up, everybody goes back to the earlier people at once, for the rest of the visit: never a street with half of both.
@@ -49,12 +49,14 @@ export function lacking(renderer) {
   return '';
 }
 
-/** Remembers that a start is under way, until it has gone well or the page is left in the ordinary way. */
+/** Remembers that a start is under way, until it has gone well or the page is left in the ordinary way. A phone's browser may close the
+ * page for its memory at any time, so there the watch lasts as long as the page is looked at. After the first time the city is held in a
+ * smaller circle (index.html, koop.lean), after a second one in a row the earlier people come back for a day. */
 export function starting() {
   if (started || asked) return; started = true;
-  write({ n: read().n + 1, at: Date.now() });
-  const fine = () => { write(null); clearTimeout(timer); removeEventListener('pagehide', fine); document.removeEventListener('visibilitychange', hidden); }, hidden = () => { if (document.hidden) fine(); };
-  const timer = setTimeout(fine, SETTLED); addEventListener('pagehide', fine); document.addEventListener('visibilitychange', hidden);
+  const n = read().n + 1, mark = () => write({ n, at: Date.now() }), watch = phone(); mark();
+  const fine = () => { write(null); if (watch) return; clearTimeout(timer); removeEventListener('pagehide', fine); document.removeEventListener('visibilitychange', seen); }, seen = () => { if (document.hidden) fine(); else if (watch && !why) mark(); };
+  const timer = watch ? 0 : setTimeout(fine, SETTLED); addEventListener('pagehide', fine); document.addEventListener('visibilitychange', seen);
 }
 
 /** A shader that does not link draws nobody and says nothing. Looks at each finished program of the people once. */

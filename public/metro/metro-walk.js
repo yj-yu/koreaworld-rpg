@@ -75,7 +75,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         if (r.seated) { r.seated=false; t.z=t.path.edge+1.8; }
         else if (!r.cab && r.inside && abs(abs(t.x)-7.2)>1.15) {
           t.x=benches.reduce((a,b)=>abs(a-t.x)<abs(b-t.x)?a:b);
-          t.z=t.path.edge+2.763;
+          t.z=t.path.edge+(t.line.brand?2.835:2.763);
           r.seated=true;
           st.camYaw=t.yaw-(t.line.brand?PI/2:0);
           st.yaw=st.camYaw+PI;
@@ -610,7 +610,18 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (trip?.lift) return true;
     if (trip?.ride) {
       if (trip.ride.seated) { trip.ride.seated=false; trip.z=trip.path.edge+1.8; }
-      trip.ride.cab=!trip.ride.cab;
+      const r=trip.ride;
+      r.cab=!r.cab;
+      // Look down the track on taking the seat, and back into the coach at
+      // the same angle as before on leaving it.
+      if(r.cab) {
+        r.saloon=[st.camYaw-trip.yaw,st.camPitch];
+        st.camYaw=(r.pose.axis?.yaw ?? r.pose.yaw)-PI/2;
+        st.camPitch=.11;
+      } else {
+        st.camYaw=trip.yaw+r.saloon[0];
+        st.camPitch=r.saloon[1];
+      }
     }
     else if (trip && !trip.cross && !trip.alighting && !modal()) showMap(true);
     return true;
@@ -682,7 +693,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (t.shown!==stop) dockAt(t,stop);
     else t.view.follow(t.run,index,train.distance,stop);
     if (r.look!==st.lastMouse) r.manual=true;
-    if (!r.manual && !r.seated && !fwd && !side && now-r.start>520) {
+    if (!r.manual && !r.seated && !r.cab && !fwd && !side && now-r.start>520) {
       const atStop=index>t.run.start && age<=DWELL;
       const goal=atStop ? 0 : t.line.brand ? -1.54 : 1.29;
       const delta=goal+t.yaw-st.camYaw;
@@ -709,7 +720,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         const open=doors===1 && age<DWELL-1 && abs(x-door(x,t.line.brand))<.68;
         let z=clamp(t.z+dz,edge+(open ? .18 : .53),edge+2.25);
         // Walk around the end dividers instead of clipping through seats.
-        if(t.line.brand && benches.some(b=>abs(x-b)<1.48)) {
+        if(t.line.brand && (benches.some(b=>abs(x-b)<1.48) || abs(abs(x)-4.8)<.94)) {
+          // Seats and luggage stands on both sides of the aisle.
           if(abs(t.z-edge-1.7)>.43) x=t.x;
           else z=clamp(z,edge+1.27,edge+2.13);
         } else if (benches.some(b=>abs(x-b)<1.47)) {
@@ -891,9 +903,13 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (ride?.cab) {
       t.view.dashboard(ride.speed,focus.labelName,train.doors>0);
       const front={...ride.pose,yaw:ride.pose.axis?.yaw ?? ride.pose.yaw};
-      const eye=shift(front,16.45,.338), target=shift(front,28,.338);
-      camera.position.set(eye.x,eye.y+1.58,eye.z);
-      camera.lookAt(target.x,target.y-.88,target.z);
+      const seat=t.view.cabEye, eye=shift(front,seat.x,seat.z);
+      // The driver can turn to both side windows and look down at the desk.
+      const ahead=front.yaw-PI/2, turn=st.camYaw-ahead;
+      st.camYaw=ahead+clamp(Math.atan2(sin(turn),cos(turn)),-1.9,1.9);
+      st.camPitch=clamp(st.camPitch,-.5,.8);
+      camera.position.set(eye.x,eye.y+seat.y,eye.z);
+      camera.lookAt(eye.x-sin(st.camYaw),camera.position.y-Math.tan(st.camPitch),eye.z-cos(st.camYaw));
     } else if (ride || t.alighting || t.lift) {
       // Eye position stays inside the saloon even when standing at a window.
       camera.position.copy(passenger);
@@ -1144,7 +1160,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       for(const q of t.room.visitors)
         if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2<38**2) commuters.push(q);
     }
-    view.view(camera.position);
+    view.view(camera.position,!!trip?.ride?.cab);
     view.other?.view(camera.position);
     view.crowd.collect(commuters,camera.position);
     view.other?.crowd.collect(commuters,camera.position);

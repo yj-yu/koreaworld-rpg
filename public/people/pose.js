@@ -4,7 +4,7 @@ import { samplePose, applyPose, makePose, mixPose } from '../avatar/motion-clips
 import { skirts } from './people.js';
 import { createHands } from './hands.js';
 import { createPoser } from './poser.js';
-import { at as moment } from './gestures.js';
+import { at as moment, inPockets } from './gestures.js';
 import { LIVE_BONES } from './batch.js';
 import { createLap } from './lap.js';
 import { FAR_BONES } from './parts-layout.js';
@@ -29,6 +29,8 @@ export function createBody(THREE, bank, { bones: list, leg, bodyY, skirt = -1, s
     play(clip, phase, last, lastPhase, k = 1) {
       samplePose(clip, phase, pose); if (last && k < 1) { samplePose(last, lastPhase, before); mixPose(pose, before, 1 - k); }
       if (held !== clip) { held = clip; hands.clip(bank, clip); } applyPose(bank, pose, bones, leg, bodyY);
+      // the shared bodies of the far crowd; near people get their pockets from their driver (actor.js)
+      if (!lap && inPockets(clip.name)) (poser ||= createPoser(bank, { bones, list, leg, bodyY })).apply({}, ['L', 'R'].map(side => moment('pocket', 1, { side })));
       if (clip.holds) (poser ||= createPoser(bank, { bones, list, leg, bodyY })).apply({}, clip.holds.map(h => moment(h.name, 1, { side: h.side })));          // far-things.js
     },
     settle() { lay?.(); return hang?.() || ''; },          // hands off the cloth (lap.js); the name of the sitting shape that fits this pose, if any

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as T from '../src/three-ns.js';
 import { gunzipSync } from 'node:zlib';
 import { decode } from '../public/app-ext/craft-pack.js';
-import { cabinLength, rows, rowAt } from '../public/airports/cabin.js';
+import { cabinLength, rows, rowAt, seats, aisle, cabinInterior } from '../public/airports/cabin.js';
 import { parkedJets } from '../public/airports/stands.js';
 import { airports, local, distance, grade, lineup, pavementLevel, point } from '../public/airports/layout.js';
 import { airTree, clearBuildings, outsidePavement } from '../public/airports/clearance.js';
@@ -36,7 +36,23 @@ const scene = new T.Scene();
 const craft=decode(Uint8Array.from(gunzipSync(readFileSync('public/craft/airliner.bin'))));
 const coll = { lineup, extra:[], push(){}, addExtra(b){this.extra.push(...b);},
   removeExtra(b){this.extra=this.extra.filter(item=>!b.includes(item));} };
-assert.equal(rows,30);
+assert.equal(rows,24);
+{ // Three classes from the nose to the tail, and every seat within the walls.
+  const count=id=>seats.filter(s=>s.cls.id===id);
+  assert.deepEqual(['first','business','economy'].map(id=>count(id).length),[4,12,114]);
+  assert.ok(Math.max(...count('first').map(s=>s.z))<Math.min(...count('business').map(s=>s.z)));
+  assert.ok(Math.max(...count('business').map(s=>s.z))<Math.min(...count('economy').map(s=>s.z)));
+  assert.equal(new Set(seats.map(s=>s.label)).size,seats.length);
+  assert.ok(seats.every(s=>Math.abs(s.x)>aisle(s.z) && Math.abs(s.x)<1.5));
+  for(let z=-.45;z<cabinLength-.4;z+=.05)assert.ok(aisle(z)>=.3,'the aisle is open at '+z.toFixed(2));
+  for(const airborne of [true,false]) {
+    const shown=[],k=cabinInterior(undefined,{airborne,screen:(q,name)=>shown.push(name)});
+    assert.ok(k.triangles<56000,'cabin triangles '+k.triangles);
+    assert.ok(k.pos.every(Number.isFinite) && k.norm.every(Number.isFinite) && k.col.every(v=>v>=0));
+    for(let i=0;i<k.pos.length;i+=3)assert.ok(Math.abs(k.pos[i])<1.85 && k.pos[i+1]>-.05 && k.pos[i+1]<2.25);
+    assert.ok(shown.filter(n=>['map','film','info','off'].includes(n)).length>=seats.length,'a screen for every seat');
+  }
+}
 assert.ok(rowAt(rows-1)+.31<cabinLength);
 for(let i=1;i<rows;i++)assert.ok(rowAt(i)-rowAt(i-1)>.75);
 

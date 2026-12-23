@@ -1,0 +1,19 @@
+{
+  "id": "mullae-leaders-view",
+  "kind": "landmark",
+  "name": "Twin towers and courtyard on Mullae-ro (문래로 두 동과 정원)",
+  "files": [
+    "models/heroes/mullae-leaders-view.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.90011917497,
+    37.51758607481
+  ],
+  "notes": "Original procedural model on existing parcel -14_10 #516, Seoul. Shared podium, two separate roofs and a garden over retail. https://www.openstreetmap.org/way/355380806 (OpenStreetMap contributors) shows the complex. Compared the 40 occupied floors and 511 ft at https://skyscraperpage.com/cities/?buildingID=122569 and the two heights at https://ko.wikipedia.org/wiki/서울특별시의_마천루_목록 with the local map. Retained 155.7 m on the east and estimated 152 m for the west. The east and west labels are directions. The height assignment and the garden on floor five are estimates. Compared Esri World Imagery Wayback releases 13851 and 12718. The wide and narrow windows, the bronze bands returning around the inner wings, the reddish stone retail piers and the blue glazing follow the public photograph for complex 18335 (https://landthumb-phinf.pstatic.net/20110421_148/land_system_1303377913120tf2u3_JPEG/B2D9B9CCB1E2_BDC3BFEC20BBE7C1F820003.jpg). The canopy and lettering are estimates. Facades, colours, landscaping, equipment and entrances are approximate. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-mullae-towers.mjs. No external imagery, logos or geometry embedded."
+}

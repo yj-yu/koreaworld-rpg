@@ -147,6 +147,15 @@ for (const [i,end,j] of [
   [209,0,205],[205,-2,15],[205,-1,11],
 ]) joint(mapo[i],end,mapo[j]);
 
+const { roads: mullae } = read('-14,10');
+const footway = mullae[16];
+assert.equal(footway.c,7);
+assert.equal(footway.w,2.6);
+clear(footway,sites.get('-14,10/159'));
+for (const [point, next] of [[1,62],[1,63],[-1,23],[-1,31]]) {
+  joint(footway,point,mullae[next]);
+}
+
 // Check the actual near mesh as well. At the bends the shoulder can
 // disappear even if consecutive nodes are connected in the source.
 const world = new ChunkCollider();

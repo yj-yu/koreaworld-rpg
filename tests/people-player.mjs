@@ -6,6 +6,7 @@ import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, gesture, at } from '../public/people/gestures.js';
 import { prop } from '../public/people/props.js';
+import { unveil } from '../public/ui/people-photo.js';
 import { MOVES, HOME, STROKE, createStroke } from '../public/people/player-moves.js';
 
 const text = f => readFileSync(new URL(f, import.meta.url), 'utf8'), file = readFileSync(new URL('../public/avatar-assets/motion.bin', import.meta.url));
@@ -54,4 +55,12 @@ assert.ok(asked.size > 18, `only ${asked.size} movements found`); for (const n o
 const acts = JSON.parse(text('../public/data/life-ui.json')).home.t.acts; for (const k in HOME) assert.ok(acts[k], `home has no activity ${k}`);
 for (const n of MOVES) if (GESTURES[n].need) assert.ok(prop(GESTURES[n].need), `prop ${GESTURES[n].need} does not exist`);
 for (const f of ['avatar.js', 'avatar-motion.js']) assert.ok(!/\.doing\b/.test(text(`../public/avatar/${f}`)), `${f} reads the hints of the new people`);
+// the gate of src/zero-hitch.js hides a new body while its shaders are made. A profile picture taken meanwhile must not leave the player hidden
+{
+  assert.match(text('../src/zero-hitch.js'), /defineProperty\(o, 'visible', \{ configurable: true, get: \(\) => false, set: v => \{ want = v; \} \}\)/, 'the gate works another way now: look at unveil() again');
+  const o = new THREE.Object3D(); let want = o.visible; Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
+  const seen = unveil(o); assert.equal(o.visible, true, 'nobody in the picture'); o.visible = seen; assert.equal(o.visible, true);
+  delete o.visible; o.visible = want; assert.equal(o.visible, true, 'the player stays hidden');
+  o.visible = false; assert.equal(unveil(o), false, 'somebody hidden on purpose is hidden again afterwards');
+}
 console.log(`people-player ok: ${MOVES.length} movements, ${poses} poses, ${asked.size} asked for by places`);

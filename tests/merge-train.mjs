@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, missing, nextTrials, publishing, rank, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
+import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -69,17 +69,31 @@ const pair = drive(ten, set => set.includes(3) && set.includes(8));
 assert.equal(pair.dropped.length, 1, 'two that only clash with each other lose one');
 assert.equal(pair.landed.length, 9);
 
+// Urgent PRs ride in a group of their own, ahead of everyone else.
+assert.deepEqual(nextTrials([1, 2, 3, 4], [], 2, [2, 4]), { trials: [[2, 4], [1, 3]], later: [] });
+assert.deepEqual(nextTrials([1, 2, 3, 4, 5], [[3], [5]], 2, [2]), { trials: [[2], [3]], later: [[5]] }, 'the rest comes back by itself');
+assert.deepEqual(nextTrials([1, 2], [], 1, [2]), { trials: [[2]], later: [] });
+assert.deepEqual(nextTrials([2], [], 2, [2]).trials, [[2]]);
+
 // Tests name every bad PR in one go, including one that only clashes with an earlier one.
 const breaks = (set, bad) => bad.some(b => b.every(n => set.includes(n))) ? ['tests/x.mjs'] : [];
 const x = ['tests/x.mjs'], y = 'tests/y.mjs';
 assert.deepEqual(blame(ten, x, set => breaks(set, [[2], [3, 8]])).bad.map(b => b.number), [2, 8]);
 assert.deepEqual(blame(ten, x, () => []), { main: [], bad: [] });
+assert.deepEqual(blame(ten, x, set => breaks(set, [[1], [10]])).bad.map(b => b.number), [1, 10]);
+let runs = 0;
+blame(ten, x, set => (runs++, breaks(set, [[7]])));
+assert.ok(runs <= 7, 'one bad PR in ten took ' + runs + ' runs');
 // What main fails by itself is held against nobody, and hides nobody who breaks something else.
 assert.deepEqual(blame(ten, x, () => x), { main: x, bad: [] });
 assert.deepEqual(blame(ten, [...x, y], (set, tests) => tests.filter(t => t !== y || set.includes(4))), { main: x, bad: [{ number: 4, tests: [y], beside: [1, 2, 3] }] });
+// A run is stopped as soon as somebody aboard is closed or loses the label.
+assert.deepEqual(left([{ number: 1 }, { number: 2 }], [{ number: 1 }, { number: 9 }]), [2]);
+assert.deepEqual(left([{ number: 1 }], [{ number: 1 }]), []);
 const jobs1 = [{ id: 1, name: 'checks (tests-1)', conclusion: 'failure' }, { id: 2, name: 'checks (ui)', conclusion: 'success' }, { id: 3, name: 'verify', conclusion: 'failure' }];
 assert.deepEqual(failedTests(jobs1, () => 'z Failed tests: tests/a.mjs, tests/b-c.mjs\n'), ['tests/a.mjs', 'tests/b-c.mjs']);
 assert.equal(failedTests([...jobs1, { id: 4, name: 'checks (render)', conclusion: 'failure' }], id => id === 1 ? 'Failed tests: tests/a.mjs\n' : 'too many draw calls'), null);
+assert.deepEqual(failedTests(jobs1, () => 'Failed tests: tests/a.mjs --webgpu\n'), ['tests/a.mjs --webgpu'], 'only the mode that failed runs again');
 assert.equal(failedTests(jobs1, () => 'Failed tests: tests/a.mjs; rm x\n'), null);
 
 // A pass counts on a newer main only if no check could see both sides.

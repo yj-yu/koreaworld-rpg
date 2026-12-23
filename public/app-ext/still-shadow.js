@@ -1,0 +1,122 @@
+// The sun's shadow of what stands still, drawn once and kept.
+//
+// The detailed shadow map was drawn anew in every frame: at Gangnam 36 draws and 520,000 triangles, most of them for houses, lamps
+// and boxes that never move. Here those go into a map of their own. Each frame copies it and draws only what moves (people, cars,
+// swaying trees) on top. The kept map stays good while the sun's box stays where it is, so the box now waits until the view has moved
+// on by a twelfth of its half width, or the sun by a thousandth of a radian (10 cm at the foot of a 100 m tower, less than a texel).
+//
+// While the box moves in every frame (turning, flying) all is drawn directly as before, so no frame costs more than it used to.
+// Anything not known to stand still is drawn live. Things that change again and again within a second leave the kept map for good.
+// The colour side of the shadow maps, which nobody reads, is one byte a texel instead of four. That pays for the third map.
+// A/B: __koopStill.enabled = false.
+const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6;
+// Props in the street, by the names their makers give them. City tiles and landmarks carry userData.farShadow.
+const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch)$/;
+
+export const holds = (want, held, half) => Math.hypot(want.x - held.x, want.y - held.y, want.z - held.z) < half / 12;
+
+// What would show in the map. A change means the kept map is out of date.
+export function mark(o) {
+  let shown = o.parent ? 1 : 0;
+  for (let p = o; p && shown; p = p.parent) if (!p.visible) shown = 0;
+  return shown && `${o.count ?? 1},${o.instanceMatrix?.version ?? 0},${o.geometry.id},${o.geometry.index?.version ?? 0},${o.matrixWorld.elements[12]},${o.matrixWorld.elements[13]},${o.matrixWorld.elements[14]}`;
+}
+
+export function createStillShadow({ THREE, scene, sun, far, renderer }) {
+  const gl = renderer.getContext?.(), props = renderer.properties, shadow = sun.shadow;
+  if (!props?.get || !gl?.blitFramebuffer || !renderer.shadowMap?.render) return null;
+  const light = new THREE.DirectionalLight(0, 0), kept = light.shadow, dir = new THREE.Vector3(), now3 = new THREE.Vector3();
+  const held = { at: new THREE.Vector3(), from: new THREE.Vector3(), dir: new THREE.Vector3(), half: 0, size: 0 };
+  let list = [], marks = new Map(), restless = new WeakMap(), changed = new WeakMap(), enabled = true, rest = 0, stale = true, looked = -1e9, drawn = -1e9, failed = false, off = [], count = 0, version;
+  light.name = 'still-shadow';
+  kept.camera.layers.set(KEPT);
+
+  // Like the map three makes for itself, with a smaller colour side. Numbers, since the game hands over only part of three's names:
+  // red 1028, bytes 1009, nearest 1003, linear 1006, depth 1026 in whole numbers 1014, compare at most 515 or at least 518.
+  function map(s, name) {
+    const { width: w, height: h } = s.mapSize, t = new THREE.WebGLRenderTarget(w, h, { format: 1028, type: 1009, minFilter: 1003, magFilter: 1003 });
+    const d = t.depthTexture = new THREE.DepthTexture(w, h, 1014), back = renderer.state.buffers.depth.getReversed();
+    d.name = name + '.shadowMap'; d.format = 1026;
+    d.compareFunction = back ? 518 : 515;
+    d.minFilter = d.magFilter = 1006;
+    s.map = t; s.camera.updateProjectionMatrix();
+    renderer.initRenderTarget(t); // a picture may be drawn with it before the first shadow pass
+  }
+  const show = () => { for (const o of off) o.castShadow = true; off = []; };
+
+  function collect(now) {
+    looked = now;
+    const next = [];
+    for (const root of scene.children) {
+      const all = root.userData.farShadow;
+      if (all) root.traverse(o => { if (o.isMesh && o.castShadow && !o.isSkinnedMesh && !o.customDepthMaterial) next.push(o); });
+      else {
+        if (PROPS.test(root.name)) { if (root.isMesh && root.castShadow) next.push(root); }
+        for (const o of root.children) if (o.isMesh && o.castShadow && !o.isSkinnedMesh && (o.isBatchedMesh && !o.customDepthMaterial && root.name === 'chunk-streamer' || PROPS.test(o.name))) next.push(o);
+      }
+    }
+    list = next.filter(o => !((restless.get(o) || 0) >= RESTLESS));
+    const had = marks; marks = new Map();
+    for (const o of list) { o.layers.enable(KEPT); marks.set(o, had.get(o)); }
+    for (const o of had.keys()) if (!marks.has(o)) { o.layers.disable(KEPT); if (had.get(o)) stale = true; }
+  }
+  function look(now) {
+    for (const o of list) {
+      const m = mark(o), was = marks.get(o);
+      if (m === was) continue;
+      marks.set(o, m); stale = true;
+      if (was && m) { restless.set(o, now - (changed.get(o) ?? -1e9) < 1000 ? (restless.get(o) || 0) + 1 : 1); changed.set(o, now); }
+    }
+  }
+
+  // three asks for the viewport right after it has cleared the map and before it draws into it.
+  const viewport = shadow.getViewport, box = shadow.getViewport(0);
+  shadow.getViewport = function (face) {
+    if (enabled && !failed && rest > 1 && list.length && shadow.map && !off.length) {
+      const now = performance.now();
+      if (stale && (now - drawn > WAIT)) {
+        kept.mapSize.copy(shadow.mapSize);
+        if (!kept.map || kept.map.width !== shadow.map.width) { kept.map?.dispose(); map(kept, light.name); }
+        Object.assign(kept.camera, { left: shadow.camera.left, right: shadow.camera.right, top: shadow.camera.top, bottom: shadow.camera.bottom, near: shadow.camera.near, far: shadow.camera.far });
+        kept.camera.updateProjectionMatrix();
+        light.position.copy(sun.position); light.target.position.copy(sun.target.position);
+        light.updateMatrixWorld(); light.target.updateMatrixWorld();
+        renderer.shadowMap.render([light], scene, globalThis.__game?.camera || kept.camera);
+        drawn = now; stale = false; held.good = true; count++;
+      }
+      if (held.good) {
+        const from = props.get(kept.map).__webglFramebuffer, to = props.get(shadow.map).__webglFramebuffer, w = shadow.map.width, h = shadow.map.height;
+        // three has the sun's map bound for both. Its own bookkeeping does not follow the reading side, so that is lent and given back here.
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+        gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to);
+        for (const o of list) if (marks.get(o) && o.castShadow) { o.castShadow = false; off.push(o); }
+      }
+    }
+    return viewport.call(this, face) || box;
+  };
+  // ... and lowers this flag when it is done.
+  let asked = shadow.needsUpdate;
+  Object.defineProperty(shadow, 'needsUpdate', { configurable: true, get: () => asked, set(v) { asked = v; if (!v) show(); } });
+
+  const lost = () => { held.good = false; stale = true; };
+  renderer.domElement.addEventListener?.('webglcontextrestored', lost);
+  return globalThis.__koopStill = {
+    get enabled() { return enabled; }, set enabled(v) { enabled = !!v; held.half = rest = 0; held.good = false; stale = true; },
+    get list() { return list; }, get count() { return count; }, get rest() { return rest; },
+    // After the game has placed the sun for this frame.
+    update(tiles, now = performance.now()) {
+      show();
+      if (!sun.castShadow || !renderer.shadowMap.enabled) { if (kept.map) { kept.map.dispose(); kept.map = null; held.good = false; rest = 0; } return; }
+      for (const [s, name] of [[shadow, 'sun'], [far, 'far']]) if (s && !s.map) map(s, name);
+      if (!enabled) return;
+      const half = shadow.camera.right;
+      dir.subVectors(sun.position, sun.target.position).normalize();
+      if (half === held.half && shadow.mapSize.x === held.size && holds(now3.copy(sun.target.position), held.at, half) && dir.distanceToSquared(held.dir) < 1e-6) {
+        rest++; sun.target.position.copy(held.at); sun.position.copy(held.from);
+      } else { held.at.copy(sun.target.position); held.from.copy(sun.position); held.dir.copy(dir); held.half = half; held.size = shadow.mapSize.x; held.good = false; stale = true; rest = 0; drawn = -1e9; }
+      if (now - looked > LOOK || tiles !== version) { version = tiles; collect(now); }
+      look(now);
+    },
+  };
+}

@@ -18,6 +18,7 @@ import { createFinish } from './light/grade.js';
 import { mirrors } from './ports/mirror.js';
 import { pointScale } from './ports/sky-points.js';
 import { skipStill } from './still.js';
+import { quicken } from './quick.js';
 import { SunCascades } from './light/sun-cascades.js';
 import { createWeather } from './effects/weather.js';
 import { cityLamps } from './light/city-lights.js';
@@ -143,15 +144,17 @@ export function createPicture(renderer) {
   const choose = () => use(pickTier({ quality: globalThis.__game?.env?.quality, handheld, webgpu }));
   choose();
   // Three keeps the values of an object that did not change. Some of them have to be written all the same.
-  const still = skipStill(renderer);
-  const nodes = renderer._nodes, needs = nodes.needsRefresh, { FULL } = RenderObjectRefreshType;
-  nodes.needsRefresh = o => {
-    const type = needs.call(nodes, o);
-    // Textures that the game or a new resolution swapped belong to no shared group. Every object looks again now and then.
-    if (type !== FULL && (renew > 0 || (o.id + frames) % 32 === 0)) return FULL;
-    if (type !== FULL) for (const c of chains.values()) if (c.motion.wants(o.object)) return FULL;
-    return type;
+  const nodes = renderer._nodes;
+  renderer.startOver?.();
+  const asked = Object.getOwnPropertyDescriptor(nodes, 'needsRefresh'), still = skipStill(renderer), needs = nodes.needsRefresh, { FULL } = RenderObjectRefreshType;
+  // Textures that the game or a new resolution swapped belong to no shared group. Every object looks again now and then.
+  const again = {
+    all: o => renew > 0 || (o.id + frames) % 32 === 0,
+    one(o) { for (const c of chains.values()) if (c.motion.wants(o.object)) return true; return false; },
   };
+  nodes.needsRefresh = o => { const type = needs.call(nodes, o); return type !== FULL && (again.all(o) || again.one(o)) ? FULL : type; };
+  const quick = quicken(renderer, still, again);
+  renderer.startOver = () => { quick.undo(); if (asked) Object.defineProperty(nodes, 'needsRefresh', asked); else delete nodes.needsRefresh; };
   function chainFor(scene, camera) {
     let c = chains.get(scene);
     if (c && c.camera !== camera) { c.dispose(); chains.delete(scene); c = null; }
@@ -165,7 +168,7 @@ export function createPicture(renderer) {
     return c;
   }
   return {
-    get tier() { return name; }, still, lamps: cityLamps, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
+    get tier() { return name; }, still, quick, lamps: cityLamps, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
     get pixelRatio() { return pixelRatioOf(tier); },
     weather,
     // Every object writes its values again in the next pictures.

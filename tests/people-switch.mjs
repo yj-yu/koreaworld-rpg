@@ -17,7 +17,7 @@ const open = (on, search = '', keep = false) => {
 
 // the line, and one visit by address
 for (const [on, search, want] of [[false, '', false], [true, '', true], [false, '?people=1', true], [true, '?people=0', false], [true, '?lat=1&people=0&x=2', false], [false, '?people=10', false]]) assert.equal((await open(on, search)).wanted(), want, on + search);
-// phones keep the earlier people while PHONES is false, unless the address asks
+// phones follow PHONES, unless the address asks
 const finger = is => { globalThis.matchMedia = () => ({ matches: is }); }, phones = /^export const PHONES = true;$/m.test(source);
 for (const [coarse, search, want] of [[true, '', phones], [true, '?people=1', true], [true, '?touch=0', true], [false, '?touch=1', phones], [false, '?lowspec=1', phones], [false, '?touch=0&lowspec=1', true], [false, '', true]]) { finger(coarse); assert.equal((await open(true, search)).wanted(), want, `finger ${coarse} ${search}`); }
 delete globalThis.matchMedia;
@@ -39,6 +39,10 @@ for (const dir of ['../public/npc/', '../public/avatar/', '../public/people/', '
   (await open(true)).starting(); (await open(true, '', true)).starting(); assert.ok(!(await open(true, '', true)).wanted(), 'a page that dies twice stays down'); assert.ok((await open(true, '?people=1', true)).wanted());
   const now = Date.now; Date.now = () => now() + 25 * 36e5; assert.ok((await open(true, '', true)).wanted(), 'tried again the next day'); Date.now = now;
   for (const bye of ['pagehide', 'later', 'visibilitychange']) { (await open(true)).starting(); assert.equal(kept.size, 1); document.hidden = bye === 'visibilitychange'; events[bye](); assert.equal(kept.size, 0, bye); }
+  // a phone is watched as long as somebody looks at the page: its browser closes pages in the middle of play, but also while they are hidden, which is ordinary
+  finger(true); delete events.later; (await open(true)).starting(); assert.equal(events.later, undefined, 'a phone is never settled'); const at = h => { document.hidden = h; events.visibilitychange(); };
+  at(true); assert.equal(kept.size, 0, 'hidden'); at(false); assert.equal(kept.size, 1, 'back in play'); (await open(true, '', true)).starting(); at(true); at(false);
+  assert.equal((await open(true, '', true)).wanted(), false, 'closed twice in a row during play'); events.pagehide(); assert.equal(kept.size, 0); delete globalThis.matchMedia;
   globalThis.setTimeout = timers;
 }
 { // what a device needs, and a shader that does not link

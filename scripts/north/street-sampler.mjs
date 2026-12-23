@@ -82,5 +82,6 @@ export async function streetSampler(w,manifest,points,land=w.north,onRoad){
     const floor=heightAt(x,z),road=collider.roadAt(x,z,y+step,y);
     return Math.max(floor,pickY(pickY(floor,road,y),deck(x,z,y,step),y));
   };
-  return {collider,ground,trees,coverAt,heightAt,surfaceAt};
+  const roadsOfChunk=(tx,tz)=>active.get(tx+','+tz)?.rs;
+  return {collider,ground,trees,coverAt,heightAt,surfaceAt,roadsOfChunk};
 }

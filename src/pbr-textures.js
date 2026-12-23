@@ -1,4 +1,5 @@
 import { DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
+import { restPixels } from '../public/lib/geometry-rest.js';
 
 // Match the old Image upload's vertical flip. The inputs are opaque, so
 // reading RGBA bytes does not lose colour to premultiplied alpha.
@@ -137,6 +138,9 @@ export function installPbrTextures({ ui, load, mats, uniforms, street, normalMap
 
   return new Promise(resolve => {
     const timer = setTimeout(resolve, timeout);
-    Promise.allSettled(jobs).then(() => { clearTimeout(timer); resolve(); });
+    Promise.allSettled(jobs).then(() => {
+      clearTimeout(timer); resolve();
+      for (const slot of [wall.tR01Colour, wall.tR01Data, wall.tR01At]) restPixels(slot.value); // no layer is written any more
+    });
   });
 }

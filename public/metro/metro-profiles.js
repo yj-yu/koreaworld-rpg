@@ -64,14 +64,14 @@ export function profiles(T) {
       if(i) strip(start+(i-1)*sides,start+i*sides,sides);
     }
   }
-  function seat(x,side,pink,platform=false) {
+  function seat(x,side,cloth,platform=false) {
     // Continuous seat pan, lumbar radius, backrest and rolled front lip.
     const shape=[[.76,.413],[.753,.466],[.783,.492],[.91,.492],[1.121,.464],
       [1.17,.48],[1.203,.517],[1.23,.64],[1.257,.94],[1.278,.986],[1.307,1.005],[1.35,.998]];
     const start=vertices.length/3;
     for(const dx of [-.255,-.226,-.211,-.15,0,.15,.211,.226,.255]) {
       const edge=Math.abs(dx), border=edge>.22, rise=.033*(dx/.255)**4;
-      paint.setHex(platform ? (border?0x215646:0x316c52) : border?0xe1e7e8:pink?0xbb5a80:0x354979);
+      paint.setHex(platform ? (border?0x215646:0x316c52) : border?0xb9c1c4:cloth);
       for(const [d,y] of shape) {
         vertex(x+dx,y+rise*(y<.59?1:.16),1.7+side*(d-(y>.5?rise:0)),border||platform?8:5);
       }

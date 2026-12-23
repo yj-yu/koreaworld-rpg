@@ -7,10 +7,10 @@
 One line in `public/people/switch.js`:
 
 ```js
-export const ON = false;   // true draws the realistic people, false the earlier ones
+export const ON = true;   // true draws the realistic people, false the earlier ones
 ```
 
-The line below it, `PHONES`, says whether `ON` counts on phones and tablets too. It stays `false` until the new people need less memory there.
+The line below it, `PHONES`, says whether `ON` counts on phones and tablets too. When a phone's browser closes the page for its memory, the next visit starts with a smaller city; after a second time in a row the earlier people come back for a day.
 
 `?people=1` and `?people=0` in the address choose for one visit, on every device. Nothing else has to change in either direction. No saved avatar is rewritten.
 
@@ -80,10 +80,10 @@ Two traps found while writing these tests:
 `public/people/switch.js`의 한 줄이 전부입니다.
 
 ```js
-export const ON = false;   // true면 실사풍 인물, false면 지금까지의 인물
+export const ON = true;   // true면 실사풍 인물, false면 지금까지의 인물
 ```
 
-바로 아래 줄 `PHONES`는 `ON`을 휴대폰과 태블릿에도 적용할지 정합니다. 휴대폰에서 메모리를 더 줄일 때까지 `false`로 둡니다.
+바로 아래 줄 `PHONES`는 `ON`을 휴대폰과 태블릿에도 적용할지 정합니다. 휴대폰 브라우저가 메모리 때문에 페이지를 닫으면 다음에는 도시를 더 작게 올리고, 연달아 두 번 닫히면 하루 동안 이전 인물로 돌아갑니다.
 
 주소에 `?people=1`이나 `?people=0`을 붙이면 그 방문에만 적용됩니다. 켤 때도 끌 때도 다른 것은 바꾸지 않습니다. 저장된 아바타는 고쳐 쓰지 않습니다.
 

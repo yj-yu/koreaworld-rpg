@@ -6,6 +6,19 @@ varying vec3 vW;\
 flat varying vec4 vB;\
 varying float vLv;
 uniform sampler2D uBusText;uniform vec2 uBusRows;
+#ifndef TGLB
+// the word on the roof lamp of a taxi: 17 x 9 cells, one bit each
+float taxiBit(vec2 c){
+  const int rows[9]=int[9](69807,69793,69871,75937,75951,82944,83198,65664,65664);
+  return c.x<0.||c.x>16.||c.y<0.||c.y>8.?0.:float(rows[int(c.y)]>>int(c.x)&1);
+}
+float taxiInk(vec2 g){
+  float px=fwidth(g.x);
+  if(px>3.)return 0.;
+  vec2 q=g-.5,c=floor(q),t=clamp((fract(q)-.5)/clamp(px,.35,1.)+.5,0.,1.);
+  return mix(mix(taxiBit(c),taxiBit(c+vec2(1.,0.)),t.x),mix(taxiBit(c+vec2(0.,1.)),taxiBit(c+1.),t.x),t.y)*(1.-.6*smoothstep(1.,3.,px));
+}
+#endif
 float busInk(vec2 uv,float slot){\
 return textureLod(uBusText,vec2(uv.x,1.-(uBusRows.x+slot+1.-uv.y)*28./float(textureSize(uBusText,0).y)),0.).a;\
 }
@@ -99,12 +112,12 @@ float cabFront(vec2 q,float occ){
 float r=0.;q.x=abs(q.x);
 if(min(cabBar(q,vec2(0.,-.1),vec2(.05,.06),.17),cabBar(q,vec2(0.,.31),vec2(.06,.31),.058))<0.)r=1.;
 if(occ>.5){
-float c=cabBar(q,vec2(0.,-.02),vec2(.12,.06),.1);
+float c=min(cabBar(q,vec2(0.,.06),vec2(.13,.03),.085),max(q.x-.205,q.y-.03));
 if(c<0.)r=2.-.3*smoothstep(-.08,0.,c);
 else if(cabBar(q,vec2(0.,.1),vec2(0.,.24),.052)<0.)r=2.7;
 vec2 h=(q-vec2(0.,.335))/vec2(.08,.118);float g=dot(h,h);
 if(g<1.){
-r=h.y<.42-.35*h.x*h.x?3.+.2*h.y-.25*g:4.+.2*h.y-.2*g;
+r=h.y<.3-.45*h.x*h.x?3.+.2*h.y-.25*g:4.+.2*h.y-.2*g;
 if(length((h-vec2(.38,.02))/vec2(.17,.055))<1.)r=2.74;
 if(length((h-vec2(0.,-.52))/vec2(.24,.04))<1.)r=2.85;
 }

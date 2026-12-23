@@ -15,8 +15,13 @@ if(letter && !guide){
   float scatter=inkNoise(panel*32.);
   diffuser*=1.+(.14*(scatter-.5)+.12*dust)*detail;
 }
-float gain=guide?.15+.38*pow(front,5.):mix(.95,1.75,inkFace);
+// After dark the letters are the lamp: brighter than any lamp-lit wall. By day they keep their paint.
+float gain=guide?.15+.38*pow(front,5.):mix(.95,mix(1.75,3.6,night),inkFace);
+// White and pale boards are light boxes, the brightest signs of a Korean street at night.
+if(!letter && !guide && sgE<.6)gain=mix(gain,2.3,night*smoothstep(.15,.5,dot(paint,vec3(.3,.59,.11))));
 totalEmissiveRadiance=paint*sgE*emissive.r*gain*diffuser;
+// Lit letters also light the board behind them. The board keeps its colour.
+if(!letter && !guide && sgE>.1)totalEmissiveRadiance+=(paint*1.1+vec3(.019,.018,.015))*night*max(0.,1.-3.*max(paint.r,max(paint.g,paint.b)));
 // A small amount of light escapes through the two existing return faces.
 if(letter && sgE==0.)totalEmissiveRadiance+=paint*night*(.12+.37*rimLight);
 

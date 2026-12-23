@@ -9,15 +9,18 @@ import { sample } from './facade-relief.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
 
 export const RANGE = 46, HEIGHT = 4.2, MAX = 9000;
-const STEP = 6, SHUT_DAY = .05, SHUT_NIGHT = .22;
+const STEP = 6, SHUT_DAY = .05;
 const smooth = v => v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v);
+
+// 5% of shops early in the evening, 22% from about 23:00 (estimate). The same curve as in the shader and src/shop-spill.js.
+export const shutShare = rate => .22 - .17 * smooth((rate - .8) / .12);
 
 // The same rule as shOcc and closed in the shader. rate = share of shops that are lit late.
 export function shuttered(seed, bay, row, night, rate) {
   const h = sample(seed, bay, 29);
   if (!(night > .85)) return h <= SHUT_DAY && h >= 0;
   const dusk = smooth((night - .2) / .72);
-  return h <= SHUT_NIGHT || sample(seed, bay, row) > rate * (.26 + .74 * dusk * dusk);
+  return h <= shutShare(rate) || sample(seed, bay, row) > rate * (.26 + .74 * dusk * dusk);
 }
 
 // Shop quads of one chunk: [x, z, rx, rz, nx, nz, y0, height, bay width, first bay, bay step, bays, seed, row]

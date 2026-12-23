@@ -106,12 +106,12 @@ export function createMaterials(THREE) {
           diffuseColor.rgb *= 1. - uMake * inEye * vec3(.52, .60, .62) * smoothstep(.10, .03, up) * (1. - wet) * smoothstep(.10, .45, vLid.w) * smoothstep(1., .86, vLid.w); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .018, .015), cave);
         diffuseColor.rgb = mix(diffuseColor.rgb, uHair * (1.1 + .5 * fine.z), scalp * .97);`],
-      ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness + .10 * fine.z * fineK - .05 * oil + .10 * aged - .05 * made; roughnessFactor = mix(roughnessFactor, .46 - .10 * fine.z * fineK, lip); roughnessFactor = mix(roughnessFactor, .16, wet); roughnessFactor = mix(roughnessFactor, mix(.34, .14, uNail.w), nail); roughnessFactor = mix(roughnessFactor, .95, scalp);`],
+      ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness + .16 * fine.z * fineK - .09 * oil + .10 * aged - .05 * made; roughnessFactor = mix(roughnessFactor, .46 - .10 * fine.z * fineK, lip); roughnessFactor = mix(roughnessFactor, .16, wet); roughnessFactor = mix(roughnessFactor, mix(.34, .14, uNail.w), nail); roughnessFactor = mix(roughnessFactor, .95, scalp);`],
       ['#include <normal_fragment_maps>', `fine.xy *= mix(1., 1.8, aged);
         if (front * fineK > .01) { vec2 e = vec2(1. / 1536., 0.); fine.xy += front * mix(.7 + .35 * uAge, 1.7, lip) * 12. * vec2(near.r - texture2D(uClose, fu + e).r, near.r - texture2D(uClose, fu + e.yx).r); }
         if (aged > .01) { vec2 e = vec2(.0012, 0.); float h0 = dot(was.rgb, vec3(1.)); fine.xy += aged * 9. * vec2(h0 - dot(texture2D(uOld, hu + e).rgb, vec3(1.)), h0 - dot(texture2D(uOld, hu + e.yx).rgb, vec3(1.))) / max(fineK, .3); }
         if (inHand > .5) { vec2 e = vec2(1. / 1024., 1. / 1536.); vec3 hx = texture2D(uMarks, mu + vec2(e.x, 0.)).rgb, hy = texture2D(uMarks, mu + vec2(0., e.y)).rgb; float v = .02 + .13 * uAge; fine.xy = fine.xy * (1. - nail) + (.45 + .75 * uAge) * (1. - nail) * 12. * vec2(high - hx.r - hx.g * v, high - hy.r - hy.g * v) / max(fineK, .3); }
-        ${BUMP('.30')}`],
+        ${BUMP('.42')}`],
       ['#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         void RE_Skin(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 C, const in PhysicalMaterial m, inout ReflectedLight r) {
           RE_Direct_Physical(L, P, N, V, C, m, r);
@@ -127,7 +127,7 @@ export function createMaterials(THREE) {
         #if NUM_DIR_LIGHTS > 0
           form += .26 * dot(normal, directionalLights[0].direction);
         #endif
-          reflectedLight.indirectDiffuse *= a * mix(clamp(form, .6, 1.4), 1., scalp); reflectedLight.indirectSpecular *= open * open * mix(.72, 1., lip); reflectedLight.directSpecular *= mix(.4, 1., open); }`]]);
+          reflectedLight.indirectDiffuse *= a * mix(clamp(form, .6, 1.4), 1., scalp); reflectedLight.indirectSpecular *= open * open * mix(.95, 1., lip) * clamp(1. + fine.z * 1.1 * fineK, .35, 1.7); reflectedLight.directDiffuse *= mix(vec3(.86, .77, .72), vec3(1.), scalp); reflectedLight.directSpecular *= mix(.4, 1., open) * clamp(1. + fine.z * 1.1 * fineK, .35, 1.7); }`]]);
   });
 
   // Vertex colour: light lost in the folds. Fibres catch light at the rim (fuzz).
@@ -141,8 +141,9 @@ export function createMaterials(THREE) {
   });
 
   // forceSinglePass: three.js otherwise draws a blended two-sided surface twice, once with its normals turned inside out.
+  // The picture is a pair: red the tone of a hair, green how much of it there is. Shadows look for that in `alphaMap`, which three reads from green.
   // Two highlights along the strand, one pale at the surface and one coloured from inside, and light through thin hair.
-  const hair = ({ map, colour, soft = false, swing = { value: [0, 0, 0, 0] } }) => std(soft ? 'hair-soft' : 'hair', { map, roughness: .62, envMapIntensity: .3, side: THREE.DoubleSide, vertexColors: true, ...(soft ? { transparent: true, depthWrite: false, alphaTest: .02, forceSinglePass: true } : { alphaTest: .5, alphaToCoverage: true }) }, { uHair: vec(colour) }, sh => { sh.uniforms.uSwing = swing;
+  const hair = ({ map, colour, soft = false, swing = { value: [0, 0, 0, 0] } }) => std(soft ? 'hair-soft' : 'hair', { map, alphaMap: map, roughness: .62, envMapIntensity: .3, side: THREE.DoubleSide, vertexColors: true, ...(soft ? { transparent: true, depthWrite: false, alphaTest: .02, forceSinglePass: true } : { alphaTest: .5, alphaToCoverage: true }) }, { uHair: vec(colour) }, sh => { sh.uniforms.uSwing = swing;
     sh.vertexShader = swap(sh.vertexShader, [['#include <common>', '#include <common>\nattribute vec4 strand; varying vec3 vStrand; uniform vec4 uSwing;'],
       // swing.js: strands bend with what they hang free (strand.w), and slide along the body instead of into it
       ['#include <skinning_vertex>', `#include <skinning_vertex>
@@ -155,9 +156,9 @@ export function createMaterials(THREE) {
     sh.fragmentShader = 'float tone = .5, deep = 1., across = 0.; uniform vec3 uHair; varying vec3 vStrand; vec3 sheen() { return mix(uHair, vec3(dot(uHair, vec3(.4, .4, .2))), .5); }\n' + swap(sh.fragmentShader, [
       ['#include <map_fragment>', `vec4 st = texture2D(map, vMapUv); tone = st.r; float root = vColor.r; deep = vColor.g;
         // strands start one by one; the blended pass only adds the ends of dense strips; strands keep their share of the strip when it is drawn small
-        vec2 px = fwidth(vMapUv) * 1024.; diffuseColor.a = min(1., st.a * (1. + .22 * clamp(log2(max(px.x, 1e-3)), 0., 4.))) * smoothstep(0., .03 + (.14 + .45 * smoothstep(.6, .85, deep)) * abs(fract(vMapUv.x * 157.) * 2. - 1.), root);${soft ? '\n        if (vMapUv.x < .75) diffuseColor.a *= max(smoothstep(.5, .66, vMapUv.y), 1. - smoothstep(.10, .22, root));' : ''} diffuseColor.rgb = mix(uHair, vec3(dot(uHair, vec3(.4, .4, .2))), .18) * .85 * mix(.45 + 1.1 * tone, .70 + .60 * tone, smoothstep(.02, .3, uHair.g)) * mix(.35, 1., deep) * (1.06 + .08 * root);
+        vec2 px = fwidth(vMapUv) * 1024.; diffuseColor.a = min(1., st.g * (1. + .22 * clamp(log2(max(px.x, 1e-3)), 0., 4.))) * smoothstep(0., .03 + (.14 + .45 * smoothstep(.6, .85, deep)) * abs(fract(vMapUv.x * 157.) * 2. - 1.), root);${soft ? '\n        if (vMapUv.x < .75) diffuseColor.a *= max(smoothstep(.5, .66, vMapUv.y), 1. - smoothstep(.10, .22, root));' : ''} diffuseColor.rgb = mix(uHair, vec3(dot(uHair, vec3(.4, .4, .2))), .18) * .85 * mix(.45 + 1.1 * tone, .70 + .60 * tone, smoothstep(.02, .3, uHair.g)) * mix(.35, 1., deep) * (1.06 + .08 * root);
         across = fract(vMapUv.x * 8.) * 2. - 1.; if (vMapUv.x < .5) diffuseColor.rgb *= 1.01 - .09 * (1. - .6 * smoothstep(.05, .25, uHair.g)) * across * across * across * across;`],
-      ['#include <color_fragment>', ''],
+      ['#include <color_fragment>', ''], ['#include <alphamap_fragment>', ''],
       // a strip is a small bundle: round across, and every hair in it leans its own way
       ['#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;
         { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), t = cross(dy, normal) * dFdx(vMapUv.x) + cross(normal, dx) * dFdy(vMapUv.x);
@@ -197,7 +198,7 @@ export function createMaterials(THREE) {
       ['#include <normal_fragment_maps>', 'normal = normalize(normal + (tu * iris.x + tv * iris.y) * .34 * dome);'],
       ['#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 R = reflect(-normalize(vViewPosition), normal), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); float sky = .75 * smoothstep(.50, .95, dot(R, normalize(up * .9 + vec3(-.35, 0., .75)))) ; // a soft window of sky in every eye
-          reflectedLight.indirectSpecular *= 1. - dome; vec3 P = tu * iris.x + tv * iris.y; vec2 at = vec2(P.x, dot(P, up)), spot = (at - vec2(-.26, .36)) / vec2(.21, .17); reflectedLight.indirectSpecular += (sky * .12 * dome + 9. * smoothstep(1.4, .3, length(spot)) + .5 * smoothstep(1.1, .3, length(spot + vec2(-2.4, 3.6)) * 1.5)) * sqrt(vColor.r) * (irradiance + iblIrradiance) * .045; reflectedLight.indirectSpecular *= vColor.r; reflectedLight.directSpecular *= smoothstep(.2, .7, vColor.r) * mix(1., smoothstep(-.3, .3, at.y), dome); }`]]);
+          reflectedLight.indirectSpecular *= 1. - dome; vec3 P = tu * iris.x + tv * iris.y; vec2 at = vec2(P.x, dot(P, up)), spot = (at - vec2(-.26, .25)) / vec2(.20, .17); reflectedLight.indirectSpecular += (sky * .30 * dome + 24. * smoothstep(1.4, .3, length(spot)) + .5 * smoothstep(1.1, .3, length(spot + vec2(-2.4, 3.6)) * 1.5)) * sqrt(vColor.r) * (irradiance + iblIrradiance) * .045; reflectedLight.indirectSpecular *= vColor.r; reflectedLight.directSpecular *= smoothstep(.2, .7, vColor.r) * mix(1., smoothstep(-.3, .3, at.y), dome); }`]]);
   });
 
   // Teeth and tongue: uv.x runs from the middle to the back (lower row from .5), uv.y from the gum to the edge, the tongue lies above .8.

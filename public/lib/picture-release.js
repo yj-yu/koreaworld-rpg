@@ -5,10 +5,10 @@
 const OPTIONS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }; // the same as GLTFLoader
 const HOLD = 20000, WAIT = 2000; // the parts that share a sheet are drawn within the same few frames
 
-// A lost graphics context takes every upload with it.
+// A lost graphics context takes every upload with it, and whatever was sent while it was away never arrived.
 export const card = { losses: 0 };
 let watched;
-const watch = canvas => { if (canvas && canvas !== watched) (watched = canvas).addEventListener('webglcontextlost', () => { card.losses++; }); };
+const watch = canvas => { if (canvas && canvas !== watched) for (const e of ['webglcontextlost', 'webglcontextrestored']) (watched = canvas).addEventListener(e, () => { card.losses++; }); };
 
 export function releaseAfterUpload(source, blob, { decode = b => createImageBitmap(b, OPTIONS), later = setTimeout, textures = [] } = {}) {
   // Stands in for a picture that is on the card already: three looks at it, finds the upload and sends nothing.
@@ -54,7 +54,7 @@ export async function releaseModelPictures(parser, scene) {
   const { textures = [], images = [] } = parser.json, users = new Map(), held = new Map(), ready = [];
   watch(globalThis.__game?.renderer?.domElement);
   const index = new Map();
-  for (const [texture, at] of parser.associations) if (texture.isTexture && at?.textures !== undefined) index.set(texture.source, textures[at.textures].source);
+  for (const [texture, at] of parser.associations) if (texture.isTexture && at?.textures !== undefined) index.set(texture.source, textures[at.textures].extensions?.EXT_texture_webp?.source ?? textures[at.textures].source); // palaces name their WebP pictures there
   // Two samplers or colour spaces for one picture are two uploads at different times. Keep such a picture.
   scene.traverse(o => {
     for (const m of [].concat(o.material || [])) for (const t of Object.values(m)) if (t?.isTexture) {
@@ -66,7 +66,7 @@ export async function releaseModelPictures(parser, scene) {
   for (const [source, kinds] of users) {
     const image = images[index.get(source)];
     if (kinds.size > 1 || image?.bufferView === undefined || typeof ImageBitmap === 'undefined' || !(source.data instanceof ImageBitmap)) continue;
-    ready.push(releaseAfterUpload(source, new Blob([await parser.getDependency('bufferView', image.bufferView)], { type: image.mimeType }), { textures: held.get(source) }));
+    ready.push(releaseAfterUpload(source, new Blob([await (parser.viewBytes ? parser.viewBytes(image.bufferView) : parser.getDependency('bufferView', image.bufferView))], { type: image.mimeType }), { textures: held.get(source) }));
   }
   return () => { let all = true; for (const r of ready) all = r() && all; return all; };
 }

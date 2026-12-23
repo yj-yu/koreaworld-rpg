@@ -334,6 +334,19 @@
       "accent": "#35434c",
       "style": "panel",
       "detail": []
+    },
+    {
+      "n": "롯데캐슬골드",
+      "lat": 37.5143427,
+      "lon": 127.1006024,
+      "r": 4,
+      "wall": "#d6c8ae",
+      "roof": "#a39c90",
+      "accent": "#6b6050",
+      "style": "stone",
+      "detail": ["crown"],
+      "floors": 37,
+      "estimated": ["wall", "roof", "accent", "style"]
     }
   ]
 }

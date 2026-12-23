@@ -4,7 +4,7 @@ import { keepsColour } from '../public/people/wardrobe.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { Store, createBatches, layoutOf } from '../public/people/batch.js';
+import { Store, chipBuffer, createBatches, inShadow, layoutOf } from '../public/people/batch.js';
 import { SHARE } from '../public/people/parts.js';
 import { QUALITY } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
@@ -40,15 +40,22 @@ import { castLooks } from '../public/people/walkers.js';
 
 // The same store on the graphics chip alone: same points and indices as with a copy, nothing left in script memory, empty after a lost context
 {
-  const mem = new Map(); let bound = null, made = 0, array = 'theirs'; const gl = { createBuffer: () => ({ n: ++made }), getParameter: () => 'theirs', bindVertexArray: a => { array = a; }, bindBuffer: (t, b) => { if (b && !b.kind) b.kind = t; if (t === 0x8893) { assert.equal(array, null, 'the index of no other mesh is touched'); return; } assert.equal(t, 0x8F37, 'only the binding that disturbs nobody'); bound = b; }, bufferData: (t, bytes) => mem.set(bound, new Uint8Array(bytes)), bufferSubData: (t, at, a) => { const m = mem.get(bound); assert(at + a.byteLength <= m.length, 'written past the end'); m.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at); }, deleteBuffer: b => mem.delete(b) };
-  const format = { position: [Float32Array, 3], normal: [Int8Array, 4, 1], uv: [Uint16Array, 2, 1], skinIndex: [Uint8Array, 4] }, make = o => new Store(THREE, format, 500, 1500, 8, new THREE.MeshBasicMaterial(), o), plain = make(), chip = make({ gl }), held = []; let seed = 11; const R = n => (seed = seed * 16807 % 2147483647) % n;
+  const mem = new Map(); let bound = null, source = null, grown = 0, made = 0, array = 'theirs'; const gl = { createBuffer: () => ({ n: ++made }), getParameter: () => 'theirs', bindVertexArray: a => { array = a; }, bindBuffer: (t, b) => { if (b && !b.kind) b.kind = t; if (t === 0x8893) { assert.equal(array, null, 'the index of no other mesh is touched'); return; } if (t === 0x8F36) { source = b; return; } assert.equal(t, 0x8F37, 'only the binding that disturbs nobody'); bound = b; }, copyBufferSubData: (from, to, a, b, bytes) => { assert.deepEqual([from, to, a, b], [0x8F36, 0x8F37, 0, 0]); assert.equal(source.kind === 0x8893, bound.kind === 0x8893, 'a browser copies an index buffer only into another'); mem.get(bound).set(mem.get(source).subarray(0, bytes)); grown++; }, bufferData: (t, bytes) => mem.set(bound, new Uint8Array(bytes)), bufferSubData: (t, at, a) => { const m = mem.get(bound); assert(at + a.byteLength <= m.length, 'written past the end'); m.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at); }, deleteBuffer: b => mem.delete(b) };
+  const format = { position: [Float32Array, 3], normal: [Int8Array, 4, 1], uv: [Uint16Array, 2, 1], skinIndex: [Uint8Array, 4] }, make = o => new Store(THREE, format, 500, 1500, 8, new THREE.MeshBasicMaterial(), o), plain = make(), chip = make({ make: (...a) => chipBuffer(gl, ...a), warm: true }), held = [], first = chip.geometry.index; assert.deepEqual(chip.room, { v: 63, i: 188 }, 'starts small'); let seed = 11; const R = n => (seed = seed * 16807 % 2147483647) % n;
   for (let k = 0; k < 600; k++) {
     if (held.length && R(5) < 2) { const r = held.splice(R(held.length), 1)[0]; plain.drop(r); chip.drop(r); continue; }
     const n = 3 + R(60), of = (T, w) => T.from({ length: n * w }, () => R(120)), a = { position: of(Float32Array, 3), normal: of(Int8Array, 4), uv: of(Uint16Array, 2), joints: of(k % 2 ? Uint8Array : Uint16Array, 4), index: Uint32Array.from({ length: 3 * (1 + R(50)) }, () => R(n)) }, r = plain.put(a); assert.deepEqual(chip.put(a), r); if (r) held.push(r); else held.splice(0).forEach(h => { plain.drop(h); chip.drop(h); });
   }
-  const same = () => { for (const k of [...Object.keys(format), 'index']) { const p = k === 'index' ? plain.geometry.index : plain.geometry.attributes[k], c = k === 'index' ? chip.geometry.index : chip.geometry.attributes[k]; assert.equal(c.array, undefined, 'no copy'); assert.equal(c.count, p.count); assert.equal(c.itemSize, p.itemSize); assert.equal(!!c.normalized, !!p.normalized); assert.deepEqual(mem.get(c.buffer), new Uint8Array(p.array.buffer), k); } }; same(); assert.equal(array, 'theirs'); assert.equal(chip.geometry.index.buffer.kind, 0x8893, 'a browser takes an index buffer only if that was its first use');
+  const same = () => { for (const k of [...Object.keys(format), 'index']) { const p = k === 'index' ? plain.geometry.index : plain.geometry.attributes[k], c = k === 'index' ? chip.geometry.index : chip.geometry.attributes[k]; assert.equal(c.array, undefined, 'no copy'); assert(c.count <= p.count && mem.get(c.buffer).length === c.count * c.itemSize * c.elementSize, k); assert.equal(c.itemSize, p.itemSize); assert.equal(!!c.normalized, !!p.normalized); assert.deepEqual(mem.get(c.buffer), new Uint8Array(p.array.buffer).subarray(0, mem.get(c.buffer).length), k); } }; same(); assert(grown > 5 && chip.geometry.index !== first && !mem.has(first.buffer), 'it grew, and the small buffers are gone'); assert.equal(mem.size, 5, 'nothing is there twice'); assert.equal(array, 'theirs'); assert.equal(chip.geometry.index.buffer.kind, 0x8893, 'a browser takes an index buffer only if that was its first use');
   chip.show([]); assert.deepEqual([chip.mesh._multiDrawCount, chip.mesh._multiDrawCounts[0]], [1, 0], 'one draw of nothing readies the shader'); chip.mesh.onAfterRender(); chip.show([]); assert.equal(chip.mesh._multiDrawCount, 0);
-  const v = chip.geometry.index.version; assert(chip.empty() && !plain.empty()); assert.deepEqual(chip.free, { v: [[0, 500]], i: [[0, 1500]] }); assert.equal(chip.geometry.index.version, v + 1); chip.dispose(); assert(!mem.has(chip.geometry.index.buffer));
+  const v = chip.geometry.index.version; assert(chip.empty() && !plain.empty()); assert.deepEqual(chip.free, { v: [[0, chip.room.v]], i: [[0, chip.room.i]] }); assert.equal(chip.geometry.index.version, v + 1); chip.dispose(); assert(!mem.has(chip.geometry.index.buffer));
+}
+
+// growing: only when asked for room that is not there, by as much as it takes, never past the full size
+{
+  const make = (T, count, itemSize) => ({ count, itemSize, write() {}, take(from) { assert(from.count < count); }, free() {} }), s = new Store(THREE, { position: [Float32Array, 3] }, 1000, 3000, 8, new THREE.MeshBasicMaterial(), { make }), a = (v, i) => ({ position: new Float32Array(v * 3), index: new Uint32Array(i) });
+  assert.equal(s.put(a(126, 3), false), null); assert.deepEqual(s.room, { v: 125, i: 375 }); const r = s.put(a(100, 300)); assert.deepEqual(s.room, { v: 125, i: 375 }); assert.equal(s.put(a(700, 300)).v, 100); assert(s.room.v === 800 && s.room.i >= 600 && s.room.i <= 1000);
+  assert.equal(s.put(a(201, 3)), null, 'more than the full size'); assert.equal(s.room.v, 800, 'and nothing grew for it'); assert.equal(s.put(a(200, 3)).v, 800); assert.equal(s.room.v, 1000); s.drop(r); assert.equal(s.put(a(100, 3), false).v, 0);
 }
 
 // Shaders: every anchor in three's shaders and in materials.js is still there, and no per person uniform is left behind
@@ -117,5 +124,14 @@ if (packs) {
     assert.notEqual(walks.bake(0, 'sit', .1), walks.bake(0, 'sit'), 'a skirt keeps the knees together'); assert.equal(walks.bake(0, 'stand', .1), walks.bake(0, 'stand'));
     const lap = (await P.build(seated, 3, 'sit')).mesh; assert(lap.solid / 3 <= 1900); const box = m => { let lo = 9, hi = -9; for (let i = 2; i < m.position.length; i += 3) { lo = Math.min(lo, m.position[i]); hi = Math.max(hi, m.position[i]); } return hi - lo; }; assert.notEqual(box(lap), box(info2.mesh));
   }
+}
+// a shadow map takes only those whose shadow falls into it, runs of walkers are cut where somebody is left out, the widest map takes nobody
+{
+  const light = (half, at) => { const c = new THREE.OrthographicCamera(-half, half, half, -half, 1, 900); c.position.set(at + 60, 200, 90); c.lookAt(at, 0, 0); c.updateMatrixWorld(); return c; };
+  const place = new Float32Array(16 * 12), group = new THREE.Matrix4().makeTranslation(1000, 0, 0), a = {}, b = {}; for (let i = 0; i < 12; i++) place[i * 16 + 4] = i * 10; // one every ten metres
+  const lists = { shadow: [a, 0, a, 11], shadowMany: [b, 1, 9] }, near = light(22, 1050); // 50 m along
+  assert.deepEqual(inShadow(lists, place, near, group.elements), [[], [b, 3, 5]]); assert.deepEqual(inShadow(lists, place, light(110, 1050), group.elements), [lists.shadow, lists.shadowMany]);
+  near.left = 22; near.right = -22; assert.deepEqual(inShadow(lists, place, near, group.elements)[1], [b, 3, 5], 'a mirrored map'); place[5 * 16 + 6] = 80; assert.deepEqual(inShadow(lists, place, near, group.elements)[1], [b, 3, 2, b, 6, 2]);
+  assert.deepEqual(inShadow(lists, place, light(520, 1050), group.elements), [[], []]); assert.equal(inShadow(lists, place, new THREE.PerspectiveCamera(), group.elements)[0], lists.shadow);
 }
 console.log(`people-levels: ok${packs ? '' : ' (packs not given, shapes not checked)'}`);

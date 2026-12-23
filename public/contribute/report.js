@@ -63,7 +63,7 @@ if (typeof document !== 'undefined') {
     if (ends.length) {
       el('ends').hidden = false;
       el('ends').querySelector('pre').textContent = ends.slice(-8).reverse().map(e => [e.at + 'Z', e.why, e.sec + ' s', e.play ? 'playing' : 'loading',
-        'textures ' + (e.tex ?? '?'), 'geometries ' + (e.geo ?? '?'), e.build].join(', ')).join('\n');
+        'textures ' + (e.tex ?? '?'), 'geometries ' + (e.geo ?? '?'), ...(e.ch == null ? [] : ['tiles ' + e.ch]), ...(e.scr ? [e.scr] : []), ...(e.lean ? ['lighter ' + e.lean] : []), ...(e.n ? [e.n] : []), e.build].join(', ')).join('\n');
     }
   } catch {}
   el('language').onclick = () => { lang = 1 - lang; translate(); };

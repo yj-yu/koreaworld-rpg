@@ -459,16 +459,25 @@ try {
       // Look at the top and bottom of each readout from the actual seat
       // and driver positions. A ceiling lip or console must not mask text.
       train.updateMatrixWorld();
-      const visible=(panel,eye,y)=>{
+      const visible=(panel,eye,y,copy)=>{
         train.localToWorld(eye);
-        const target=panel.localToWorld(new THREE.Vector3(0,y,0));
+        const target=new THREE.Vector3(0,y,0);
+        if(copy) target.applyMatrix4(copy);
+        panel.localToWorld(target);
         const ray=new THREE.Raycaster(eye,target.sub(eye).normalize(),.04);
         assert.equal(ray.intersectObject(train)[0]?.object.name,panel.name);
       };
       const cabin=train.getObjectByName('metro-coach-profiles').parent;
-      const led=cabin.children.find(o=>o.name==='metro-sign-led' && !o.position.x && o.position.z<1.7);
+      // The door displays share one canvas and one draw.
+      const led=cabin.children.find(o=>o.name==='metro-sign-led'), copy=new THREE.Matrix4(), at=new THREE.Vector3();
+      for(let i=0;i<led.count;i++) {
+        led.getMatrixAt(i,copy);
+        at.setFromMatrixPosition(copy);
+        if(!at.x && at.z<1.7) break;
+      }
+      assert.ok(!at.x && at.z<1.7,'a door display on the near side');
       for(const y of [-.09,.09]) {
-        visible(led,new THREE.Vector3(-.62,1.61,.42),y);
+        visible(led,new THREE.Vector3(-.62,1.61,.42),y,copy);
         for(const name of ['speed','cabRoute'])
           visible(train.getObjectByName('metro-sign-'+name),new THREE.Vector3(16.45,1.58,.338),y);
       }

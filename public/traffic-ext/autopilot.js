@@ -110,6 +110,60 @@ export function canRejoinRoad(width, distance2, yaw, [dx, dz]) {
   return distance2 <= (width * .5 + 4) ** 2 && forward >= Math.SQRT1_2;
 }
 
+// Which road segments touch each square of the city. One array per square took 47 MB for Seoul,
+// so the squares are sorted into flat columns: find(i, j) gives the first entry, `end` the one after the last.
+export function segmentCells(edges, size) {
+  const { min, max, floor } = Math;
+  const each = f => {
+    for (const e of edges) {
+      if (e.dead || e.ys) continue;
+      const P = e.pts;
+      for (let i = 0; i + 3 < P.length; i += 2) {
+        const u = floor(max(P[i], P[i + 2]) / size), z = floor(min(P[i + 1], P[i + 3]) / size), v = floor(max(P[i + 1], P[i + 3]) / size);
+        for (let x = floor(min(P[i], P[i + 2]) / size); x <= u; x++) f(x, z, v, e.id, i);
+      }
+    }
+  };
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, n = 0;
+  each((x, z, v) => { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); n += v - z + 1; });
+  const columns = n ? x1 - x0 + 1 : 0, first = new Uint32Array(columns + 1);
+  each((x, z, v) => { first[x - x0] += v - z + 1; });
+  for (let c = 0, sum = 0; c <= columns; c++) { sum += first[c]; first[c] = sum; }
+  const ids = new Uint32Array(n), points = new Uint16Array(n), order = new Float64Array(n);
+  // Entries of a square keep the order of the edges, as ties between two roads depend on it.
+  let k = 0;
+  const at = first.slice();
+  each((x, z, v, id, i) => { for (; z <= v; z++) { ids[k] = id; points[k] = i; order[--at[x - x0]] = (z - z0) * n + k++; } });
+  const edge = new Uint32Array(n), point = new Uint16Array(n);
+  let cells = 0;
+  const start = new Uint32Array(columns + 1);
+  for (let c = 0; c < columns; c++) {
+    order.subarray(at[c], at[c + 1] ?? n).sort();
+    for (let q = at[c], last = -1; q < (at[c + 1] ?? n); q++) { const z = floor(order[q] / n); if (z !== last) { last = z; cells++; } }
+    start[c + 1] = cells;
+  }
+  const row = new Int32Array(cells), from = new Uint32Array(cells + 1);
+  for (let c = 0, m = 0; c < columns; c++) for (let q = at[c], last = -1; q < (at[c + 1] ?? n); q++) {
+    const z = floor(order[q] / n), o = order[q] - z * n;
+    if (z !== last) { last = z; row[m] = z + z0; from[m++] = q; }
+    edge[q] = ids[o]; point[q] = points[o];
+  }
+  from[cells] = n;
+  return {
+    edge, point, end: 0,
+    find(i, j) {
+      const c = i - x0;
+      if (!(c >= 0 && c < columns)) return this.end = 0;
+      let a = start[c], b = start[c + 1];
+      const stop = b;
+      while (a < b) { const m = (a + b) >> 1; if (row[m] < j) a = m + 1; else b = m; }
+      if (a === stop || row[a] !== j) return this.end = 0;
+      this.end = from[a + 1];
+      return from[a];
+    },
+  };
+}
+
 export function createAutopilot(X) {
   const { min, max, abs, sqrt, hypot, sin, cos, atan2, acos, floor, ceil, sign } = Math;
   const FREE = [22, 19, 16, 13.5, 10], A_MAX = 1.6, B_COMF = 2.2, A_LAT = 2.4, T_GAP = 1.3, S0 = 2.2, STEP = 2.5, MIN_LANE_CHANGE_M = 6;
@@ -127,17 +181,7 @@ export function createAutopilot(X) {
   function segGrid() {
     const E = X.edges;
     if (SG && SGn === E.length) return SG;
-    SG = new Map(); SGn = E.length; NB = new Map();
-    for (const e of E) {
-      if (e.dead || e.ys) continue;
-      const P = e.pts;
-      for (let i = 0; i + 3 < P.length; i += 2) {
-        for (let gx = floor(min(P[i], P[i + 2]) / CELL); gx <= floor(max(P[i], P[i + 2]) / CELL); gx++)
-          for (let gz = floor(min(P[i + 1], P[i + 3]) / CELL); gz <= floor(max(P[i + 1], P[i + 3]) / CELL); gz++) {
-            const k = ck(gx, gz); let a = SG.get(k); if (!a) SG.set(k, a = []); a.push(e.id, i);
-          }
-      }
-    }
+    SG = segmentCells(E, CELL); SGn = E.length; NB = new Map();
     return SG;
   }
   function uPartner(e) {
@@ -173,9 +217,8 @@ export function createAutopilot(X) {
     if (!e.ys) {
       const n = e.pts.length, ex = e.pts[n - 2], ez = e.pts[n - 1], best = new Map();
       for (let gx = floor((ex - 14) / CELL); gx <= floor((ex + 14) / CELL); gx++) for (let gz = floor((ez - 14) / CELL); gz <= floor((ez + 14) / CELL); gz++) {
-        const a = SG.get(ck(gx, gz)); if (!a) continue;
-        for (let q = 0; q < a.length; q += 2) {
-          const c = X.edges[a[q]], i = a[q + 1], P = c.pts;
+        for (let q = SG.find(gx, gz), end = SG.end; q < end; q++) {
+          const c = X.edges[SG.edge[q]], i = SG.point[q], P = c.pts;
           if (c === e || c.u === e.v && c.v === e.u || c.v === e.u && c.u === e.v) continue;
           const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], l2 = dx * dx + dz * dz || 1e-6, l = sqrt(l2), t = max(0, min(1, ((ex - P[i]) * dx + (ez - P[i + 1]) * dz) / l2));
           const d = hypot(ex - P[i] - dx * t, ez - P[i + 1] - dz * t), s = c.cumLen[i >> 1] + t * l;
@@ -535,8 +578,7 @@ export function createAutopilot(X) {
     if (bd > 4 || best?.deckLanes != null || best?.laneRoutes) {
       const grid = segGrid(), a = floor(x / CELL), b = floor(z / CELL);
       for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) {
-        const p = grid.get(ck(i, j));
-        if (p) for (let k = 0; k < p.length; k += 2) if (X.edges[p[k]].laneRoutes) consider(p[k]);
+        for (let k = grid.find(i, j), end = grid.end; k < end; k++) if (X.edges[grid.edge[k]].laneRoutes) consider(grid.edge[k]);
       }
     }
     return best && [best, bs];

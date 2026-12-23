@@ -96,6 +96,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       else if (t == 5) addRamp(P, null, w - .6, 1);
       else if (t == 7 && nm) tolls.push({ x: (P[0][0] + P[1][0]) / 2, z: (P[0][1] + P[1][1]) / 2, y: min(Y[0], Y[1]), P, d: w, nm, toll: 1 });
     }
+    items.length = 0; // the hooks below keep this scope, not the 3,000 outlines in it
     streamer.setHeightHook?.(hook);
     // 지상의 건물 바닥은 터널 노면까지 내려오지 않는다. 지상과 터널을 같은 좌표에서 구분한다.
     if (streamer.collider) streamer.collider.onTunnelFloor = (x, z, y) => {

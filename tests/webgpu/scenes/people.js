@@ -37,7 +37,7 @@ async function people(T) {
   const { createMaterials } = await import('/public/people/materials.js'), M = createMaterials(T);
   const colour = picture(T, 64, (x, y) => [.62 + .1 * wave(x, 3), .45 + .1 * wave(y, 3), .36, .5 + .5 * wave(x, 2)], { srgb: true }), older = picture(T, 64, (x, y) => [.5 + .2 * wave(x, 5), .4, .33 + .1 * wave(y, 4), 1], { srgb: true });
   const fine = picture(T, 64, (x, y) => [.46 + .08 * wave(x, 2), .46 + .08 * wave(y, 2), .5 + .3 * wave(x - y, 2), 1]), marks = picture(T, 64, (x, y) => [.4 * wave(x, 4), .5 * wave(y, 4), .4 * wave(x + y, 3), 1]);
-  const strand = picture(T, 64, (x, y) => [wave(x, 6), wave(x, 6, .3), .5, .55 + .45 * wave(x, 6)]), relief = picture(T, 64, (x, y) => [.45 + .1 * wave(x, 3), .45 + .1 * wave(y, 3), .95, 1]);
+  const strand = picture(T, 64, (x, y) => [wave(x, 6), .55 + .45 * wave(x, 6), .5, 1]), relief = picture(T, 64, (x, y) => [.45 + .1 * wave(x, 3), .45 + .1 * wave(y, 3), .95, 1]);
   const face = { uMoves: n(moves(T)), uMood: n([.4, .3, .1, 0]), uMood2: n([.1, .2, .1, .8]), uLife: n([.05, .02, .37, 1]), uFit: n(1) };
   const list = [
     M.skin({ map: colour, old: older, fine, tile: 6, hair: [.03, .02, .015], tone: [1, .95, .9], age: .7, crease: .6, lips: [.9, .5, .5], marks, cheek: { freckles: .6, blush: .5 }, moles: [[.4, .5, .03, 1]], stubble: .5, nails: [.6, .1, .1], face }),
@@ -65,7 +65,7 @@ async function crowd(T, gl, renderer) {
   const { createBatches, LIVE_BONES } = await import('/public/people/batch.js'), { BALLS } = await import('/public/people/ground.js');
   const one = (fill, srgb) => picture(T, 64, fill, { srgb }), many = (name, slot, fill, srgb) => ({ name, at: slot, texture: n(picture(T, 64, fill, { layers: 3, srgb })) });
   const colour = (x, y, l = 0) => [.5 + .2 * wave(x, 3 + l), .42 + .1 * wave(y, 3), .36, .5 + .5 * wave(x, 2)], relief = (x, y, l = 0) => [.45 + .1 * wave(x, 3 + l), .45 + .1 * wave(y, 3), .95, 1];
-  const plain = { eye: one(colour, true), hairline: one((x, y) => [wave(x, 6), wave(x, 6, .3), .5, 1]), strand: one((x, y) => [wave(x, 6), wave(x, 6, .3), .5, .55 + .45 * wave(x, 6)]), marks: one((x, y) => [.4 * wave(x, 4), .5 * wave(y, 4), .4, 1]), 'weave-pores': one(relief) };
+  const plain = { eye: one(colour, true), hairline: one((x, y) => [wave(x, 6), wave(x, 6, .3), .5, 1]), strand: one((x, y) => [wave(x, 6), .55 + .45 * wave(x, 6), .5, 1]), marks: one((x, y) => [.4 * wave(x, 4), .5 * wave(y, 4), .4, 1]), 'weave-pores': one(relief) };
   const art = { plain: k => plain[k], skin: many('uSkins', 'at_skin', colour, true), old: many('uOlds', 'at_old', colour, true), weave: many('uWeaves', 'at_weave', relief), big: { c: many('bigC', 'at_big', colour, true), n: many('bigN', 'at_big', relief) }, small: { c: many('smallC', 'at_small', colour, true), n: many('smallN', 'at_small', relief) } };
   const live = 3, sizes = Object.fromEntries(['skin', 'eyes', 'teeth', 'lash', 'cloth', 'prop', 'hair', 'far'].map(k => [k, [4000, 4000]]));
   const B = createBatches({ THREE: T, renderer, live, people: 6, sizes, art }); B.look.uMoves.value = moves(T);

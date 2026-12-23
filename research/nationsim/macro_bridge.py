@@ -33,9 +33,10 @@ def _json_request_detailed(
     data: bytes | None = None
     if payload is not None:
         try:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         except (TypeError, ValueError) as exc:
-            return False, None, None, f"encode error: {type(exc).__name__}: {exc}"
+            msg = f"encode error: {type(exc).__name__}: {exc}"
+            return False, 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
         headers["Content-Type"] = "application/json"
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -109,6 +110,7 @@ class _BaseJsonClient:
         *,
         optional_404: bool = False,
         preserve_conn_on_400: bool = False,
+        timeout: float | None = None,
     ) -> tuple[int | None, Any, str]:
         if not self.url:
             with self._lock:
@@ -116,12 +118,13 @@ class _BaseJsonClient:
                 self.last_error = "client url not configured"
             return None, None, "client url not configured"
         target = self.url + (path if path.startswith("/") else "/" + path)
+        req_timeout = self.timeout if timeout is None else max(0.1, float(timeout))
         ok, status, data, err = _json_request_detailed(
             target,
             method,
             payload=payload,
             token=self.token,
-            timeout=self.timeout,
+            timeout=req_timeout,
         )
         now = time.monotonic()
         with self._lock:
@@ -133,12 +136,13 @@ class _BaseJsonClient:
                 # Optional endpoint not implemented on an older service; preserve connection status
                 return 404, None, err
             elif preserve_conn_on_400 and status == 400:
-                # HTTP 400 proves peer is online and rejected the request payload; keep connected=True
-                self.connected = True
-                self.last_ok_mono = now
+                if not err.startswith("encode error:"):
+                    # HTTP 400 proves peer is online and rejected the request payload; keep connected=True
+                    self.connected = True
+                    self.last_ok_mono = now
                 err_msg = (
-                    str(data.get("error")).strip()
-                    if isinstance(data, dict) and data.get("error")
+                    str(data.get("detail") or data.get("error")).strip()
+                    if isinstance(data, dict) and (data.get("detail") or data.get("error"))
                     else err
                 )
                 self.last_error = err_msg
@@ -237,6 +241,23 @@ class MacroHttpClient(_BaseJsonClient):
             return out
         return None
 
+    def post_experiment(self, payload: dict, *, timeout: float = 15.0) -> tuple[int, dict | None, str]:
+        body = dict(payload) if isinstance(payload, dict) else {}
+        status, data, err = self._call_detailed(
+            "POST",
+            "/experiment",
+            payload=body,
+            optional_404=False,
+            preserve_conn_on_400=True,
+            timeout=timeout,
+        )
+        if status == 200 and isinstance(data, dict):
+            return 200, data, ""
+        if status == 400:
+            err_dict = dict(data) if isinstance(data, dict) else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400", "estimated": True}
+            return 400, err_dict, err
+        return 503, None, err or self.last_error or "macro_unavailable"
+
 
 class MindSocialClient(_BaseJsonClient):
     """Stdlib JSON HTTP client for mind-service.mjs background social endpoints (:8787)."""
@@ -262,6 +283,10 @@ class MindSocialClient(_BaseJsonClient):
     def get_grounding(self, mid: str) -> dict | None:
         q = urllib.parse.urlencode({"id": str(mid)})
         return self._call("GET", f"/grounding?{q}", optional_404=True)
+
+    def get_reflections(self, mind_id: str) -> dict | None:
+        q = urllib.parse.urlencode({"id": str(mind_id)})
+        return self._call("GET", f"/reflections?{q}", optional_404=True)
 
     def post_panel_survey(self, opts: dict | None = None) -> dict | None:
         body = dict(opts) if isinstance(opts, dict) else {}
@@ -401,6 +426,7 @@ class MacroCoupler:
         self.sync_count = 0
         self.policy_calls = 0
         self.shock_calls = 0
+        self.experiment_calls = 0
         self.social_ticks = 0
         self.briefs_pushed = 0
         self.schedule_updates = 0
@@ -881,6 +907,36 @@ class MacroCoupler:
             "brief_pushed": brief_pushed,
         }
 
+    def run_experiment(self, payload: dict, *, timeout: float = 15.0) -> tuple[int, dict]:
+        """Run a read-only counterfactual A/B experiment on macro-service without mutating live cached state."""
+        with self._lock:
+            self.experiment_calls += 1
+        if self.macro_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_not_configured",
+                "estimated": True,
+            }
+        status, data, err = self.macro_client.post_experiment(payload, timeout=timeout)
+        if status == 200 and isinstance(data, dict):
+            out = dict(data)
+            out["available"] = True
+            out["estimated"] = True
+            return 200, out
+        if status == 400:
+            out = dict(data) if isinstance(data, dict) else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400"}
+            out["ok"] = False
+            out["available"] = True
+            out["estimated"] = True
+            return 400, out
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": err or self.macro_client.last_error or "macro_unavailable",
+            "estimated": True,
+        }
+
     def status(self) -> dict:
         """Compact telemetry summary suitable for /api/stats and /healthz."""
         with self._lock:
@@ -896,6 +952,7 @@ class MacroCoupler:
                 "sync_count": int(self.sync_count),
                 "policy_calls": int(self.policy_calls),
                 "shock_calls": int(self.shock_calls),
+                "experiment_calls": int(self.experiment_calls),
                 "social_ticks": int(self.social_ticks),
                 "briefs_pushed": int(self.briefs_pushed),
                 "schedule_updates": int(self.schedule_updates),

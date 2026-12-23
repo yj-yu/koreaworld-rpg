@@ -2,7 +2,7 @@
 // Tangent distances, heights and offsets are in metres. Only the uploaded
 // mesh is quantised. Day and night coordinates share a single PNG texture.
 import assert from 'node:assert/strict';
-import { Document, NodeIO } from '@gltf-transform/core';
+import { Document, NodeIO, VertexLayout } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
@@ -173,6 +173,11 @@ export function retailMesh(id,x0,z0,windows={}){
       scene.addChild(node);
     }
     const io=new NodeIO().registerExtensions([KHRMeshQuantization]);
+    // GLTFLoader splits a mixed interleaved view by component type. The
+    // renderer would upload the whole stride once for each typed array.
+    // Keep the dual-range towers packed, with the same index order.
+    if(stone.fine.length || glass.fine.length || panes?.fine.length)
+      io.setVertexLayout(VertexLayout.SEPARATE);
     if(windows.meshopt!==false) {
       await MeshoptEncoder.ready;
       io.registerExtensions([EXTMeshoptCompression]).registerDependencies({'meshopt.encoder':MeshoptEncoder});

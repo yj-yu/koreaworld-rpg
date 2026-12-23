@@ -129,6 +129,10 @@ import { ChunkCollider } from '../src/streamer.js';
   }
   assert.ok(box && sleeve && transformer, 'fixed pole fittings and optional transformer');
   const wires = scene.children.find(c => c.isLineSegments);
+  // 전선은 실제 굵기(3 cm)만큼만 화소를 채운다: 1080줄 화면에서 1 km 밖이면 1/10도 안 된다
+  wires.material.onBeforeRender({ domElement: { height: 1080 } }, scene, new THREE.PerspectiveCamera(60, 16 / 9, .3, 9000));
+  const thin = wires.material.userData.thinLine.value;
+  assert.ok(wires.material.transparent && thin / 1000 > .01 && thin / 1000 < .1 && thin / 20 > 1, `far wires fade, near ones stay solid (${thin})`);
   let wireDisposed = 0;
   for (const r of [wires.geometry, wires.material]) r.addEventListener('dispose', () => wireDisposed++);
   poles.dispose();

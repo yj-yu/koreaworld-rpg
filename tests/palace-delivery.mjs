@@ -29,6 +29,14 @@ try{
   while(frames.length)frames.shift()();
   await Promise.all([done,skipped]);
   assert.deepEqual(uploads,maps);
+  // A picture that left main memory: nothing is sent until it is unpacked again, and nobody reads `image` to look.
+  let there=false,looked=0;uploads.length=0;
+  const card={width:2048,height:2048,load:()=>there},away={isTexture:true,source:{card},get image(){looked++;return there?card:null}};
+  const back=warm(renderer,{traverse:f=>f({isMesh:true,material:{map:away}})});
+  for(let i=0;i<5;i++)frames.shift()();
+  assert.equal(uploads.length,0);there=true;
+  while(frames.length)frames.shift()();
+  await back;assert.deepEqual(uploads,[away]);assert.equal(looked,0);
 }finally{globalThis.requestAnimationFrame=old}
 const decoder={decodeGltfBufferAsync(){}},parser={options:{meshoptDecoder:decoder}};
 offload(parser);

@@ -83,7 +83,7 @@ HR.setHanRiverData(await getJ(HR.HAN_RIVER_URL));
 const xz = (lat, lon) => ({ x: (lon - O.lon) * O.kx, z: (O.lat - lat) * O.kz });
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const fakeGL = { COPY_WRITE_BUFFER: 36663, getParameter: () => ({}), bufferData() {}, bindBuffer() {}, bufferSubData() {} }, fakeR = { getContext: () => fakeGL };
+const fakeGL = { COPY_READ_BUFFER: 36662, COPY_WRITE_BUFFER: 36663, ELEMENT_ARRAY_BUFFER: 34963, getParameter: () => ({}), createBuffer: () => ({}), deleteBuffer() {}, copyBufferSubData() {}, bufferData() {}, bindBuffer() {}, bufferSubData() {} }, fakeR = { getContext: () => fakeGL };
 const uploaded = new WeakSet();
 function fakeRender(scene, root, cam) {
   scene.onBeforeRender(fakeR, scene, cam);

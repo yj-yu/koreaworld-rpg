@@ -94,8 +94,9 @@ for (const f of walk('src').filter(f => f.endsWith('.js') && f !== 'src/props/mo
     const to = new URL(spec, new URL('file:///' + f)).pathname.slice(1);
     assert.ok(to !== 'src/props/mountain-decks.js', `${f} imports the node-only decks file`);
     // 번들 안 파일(옮긴 넷의 src, lazy-entry, streamer)은 public 을 정적으로 가져오지 않음(1회차 node 전용 src 파일은 예외)
+    // geometry-rest.js(2 KB)도 같은 까닭으로 쓴다: 움직이지 않는 형상을 비우고, 그래픽 컨텍스트를 잃으면 되돌린다.
     // canvas-rest.js(2.7 KB)는 청크 그림을 올린 뒤 메모리에서 비우는 작은 도구라 첫 청크부터 있어야 한다. 용량은 perf-budget 의 번들 한도가 본다.
-    if (BUNDLED.has(f)) assert.ok(!to.startsWith('public/') || to === 'public/lib/canvas-rest.js', `${f} imports ${to} (would bundle it)`);
+    if (BUNDLED.has(f)) assert.ok(!to.startsWith('public/') || /^public\/lib\/(?:canvas|geometry)-rest\.js$/.test(to), `${f} imports ${to} (would bundle it)`);
   }
 }
 // 번들 안 src 파일의 node 전용 받기(최상위 await)는 Vite PROD 에서 빠지는 조건 안에만

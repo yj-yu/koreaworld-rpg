@@ -39,12 +39,13 @@ if(isR<.5&&wFc>.5&&vR01D>1.&&edgeX>frame&&wFu.y>sill&&wFu.y<lintel&&reliefCell(f
   wall[1][1] = wall[1][1].replaceAll('vec3(.06,.065,.072),lnt)', 'vec3(.27,.245,.215),lnt)').replaceAll('vec3(.4,.385,.36),lnt)', 'vec3(.27,.245,.215),lnt)').replace('wRg=mix(.9,.42,lnt);wMt=mix(.02,.34,lnt);', 'wRg=.9;wMt=.02;');
   // The roof edge is finished like the wall below it (same limits as wA there), not in its pale base colour.
   // Metal floor strips share this path and are darker. They stay dark metal.
+  // Cool strips sum to 1.06 at most, cool walls start at 1.10 on their shaded sides.
   insert(wall[1], 'roof edge', 'else{diffuseColor.rgb*=(.95+.1*pxH(wB+3.1))*(.96+.08*pxH(floor(vec2(wU,vR01W.y)*6.)));', `
 if(vR01D>9000.){
 vec3 eB=vColor.rgb,eC=eB;
 float eS=eB.r+eB.g+eB.b,eH=(eB.r-eB.b)/max(eS,1e-4);
 wA=eH<-.055?0:eH<.018?5:eH<.048?3:eH<.088?1:eH<.125?2:4;
-if(eS<1.25)diffuseColor.rgb*=wA==0?.42:1.;
+if(eS<(wA==0?1.07:1.25))diffuseColor.rgb*=wA==0?.42:1.;
 else if(wA!=4){
 if(wA==0)eC=claddingOf(eB).rgb;
 else if(wA==5)eC=mix(vec3(.33,.35,.38),eB*.75,.25)*1.06;

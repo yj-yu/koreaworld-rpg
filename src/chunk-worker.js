@@ -66,20 +66,28 @@ function ht(x, z, cov) {
 }
 
 function geo(d) {
-  const p = [], n = [], c = [], u = [], i = [], dt = d == null ? null : [];
-  const t = (a, b, e) => {
-    const A = a * 3, B = b * 3, C = e * 3,
+  // Only p is read outside. The rest grow as typed arrays: as lists of numbers one dense tile left up to 60 MB behind.
+  const p = [], dt = d != null;
+  let n = new Float32Array(3072), c = new Float32Array(3072), u = new Float32Array(2048), e = new Float32Array(1024), i = new Uint32Array(6144), N = 0, m = 0;
+  const wide = a => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
+  const t = (a, b, q) => {
+    const A = a * 3, B = b * 3, C = q * 3,
       ax = p[B] - p[A], ay = p[B + 1] - p[A + 1], az = p[B + 2] - p[A + 2],
       bx = p[C] - p[A], by = p[C + 1] - p[A + 1], bz = p[C + 2] - p[A + 2],
       f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2];
-    f && i.push(a, f < 0 ? e : b, f < 0 ? b : e); // f == 0: zero area (or normal in its plane) → nothing to draw
+    if (f) { if (m == i.length) i = wide(i); i[m] = a; i[m + 1] = f < 0 ? q : b; i[m + 2] = f < 0 ? b : q; m += 3; } // f == 0: zero area (or normal in its plane) → nothing to draw
   };
   return {
     p, t,
-    v: (x, y, z, nx, ny, nz, col, D = d, s = .06, w = .06) => (p.push(x, y, z), n.push(nx, ny, nz), c.push(col[0], col[1], col[2]), u.push(s, w), dt?.push(D), p.length / 3 - 1),
+    v: (x, y, z, nx, ny, nz, col, D = d, s = .06, w = .06) => {
+      if (N == e.length) { n = wide(n); c = wide(c); u = wide(u); e = wide(e); }
+      const k = N * 3; p.push(x, y, z); n[k] = nx; n[k + 1] = ny; n[k + 2] = nz;
+      c[k] = col[0]; c[k + 1] = col[1]; c[k + 2] = col[2]; u[N * 2] = s; u[N * 2 + 1] = w; e[N] = D;
+      return N++;
+    },
     q: (a, b, e, f) => (t(a, b, e), t(a, e, f)),
     k: mk => {
-      if (!i.length) return null;
+      if (!m) return null;
       const pos = mk(p);
       const b = bounds(); let k = 0, r = 0;
       for (; k < pos.length; k++) { const j = k % 3; b[j] = min(b[j], pos[k]); b[j + 3] = max(b[j + 3], pos[k]); }
@@ -87,7 +95,7 @@ function geo(d) {
       // Compare squared distances first. One square root per mesh, including
       // dense junctions with many short paint and curb triangles.
       for (k = 0; k < pos.length; k += 3) r = max(r, (pos[k]-cx)**2+(pos[k+1]-cy)**2+(pos[k+2]-cz)**2);
-      return { pos, norm: mk(n), col: mk(c), uv: mk(u), idx: mk(i, Uint32Array), bs: [cx, cy, cz, sqrt(r)], box: b, detail: dt && mk(dt) };
+      return { pos, norm: mk(n.subarray(0, N * 3)), col: mk(c.subarray(0, N * 3)), uv: mk(u.subarray(0, N * 2)), idx: mk(i.subarray(0, m), Uint32Array), bs: [cx, cy, cz, sqrt(r)], box: b, detail: dt ? mk(e.subarray(0, N)) : null };
     },
   };
 }
@@ -134,13 +142,13 @@ function grid25() {
   ];
 }
 
-// 이웃 청크 간선 (init haloRoads), 첫 사용 때 25 m 격자로 색인
-let HG;
 // 구간 목록 H([ax, az, bx, bz, 반폭] 5개씩)의 25 m 격자 판정, own: [px, pz, ux, uz, 반폭] 주면 이 길 자신이 이웃 청크로 이어지는 구간(나란하고 중심선 3 m 안, 더 넓지 않음)은 뺀다
-const segHits = (H, pd) => {
+// at0: 이 청크 왼쪽 위. 이 500 m 칸에 닿는 구간만 색인한다 (서울 전체 색인은 워커마다 16 MB였다)
+const segHits = (H, pd, at0) => {
   const [add, at] = grid25();
   for (let i = 0; i < H.length;) {
     const x = H[i++], z = H[i++], X = H[i++], Z = H[i++], w = H[i++];
+    if (at0 && (max(x, X) + w + pd < at0[0] || min(x, X) - w - pd > at0[0] + 500 || max(z, Z) + w + pd < at0[1] || min(z, Z) - w - pd > at0[1] + 500)) continue;
     add(x, z, X, Z, [x,z,X,Z,w,...sdir(x,z,X,Z)], w + pd);
   }
   const hit = (x, z, pad, own) => at(x, z).some(([a,b,c,d,w,u,v]) =>
@@ -920,6 +928,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
 
   // Mid 청크도 40%(숲 25%) 밀도로 원래 수종을 유지한다: 가까운 반경 밖에서 숲이 직선으로 끊기지 않게
   const trees = [[], []], tb = bounds();
+  let halo;
   if (activeTiles.length) {
     const { cell = 10, x0: gX0 = hcx0, z0: gZ0 = hcz0 } = I.grid || {}, fi = (v, o) => fl((v - o) / cell);
     for (let j = fi(hcz0, gZ0), j1 = fi(hcz0 + 500, gZ0); j <= j1; j++) for (let i = fi(hcx0, gX0), i1 = fi(hcx0 + 500, gX0); i <= i1; i++) {
@@ -935,7 +944,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const pine = f1 && rnd(u + 1, j) * 2 + Msin(x * .02 + 2 * Msin(z * .02)) + (y - ht(x, z + 40)) * .05 > 1.75,
         th = 5 * rnd(u, j + 1) + (f1 ? 12 - (u - i) / 40 : 6.5), cr = th * (pine ? .28 : .38);
       if (fl((x - hcx0) / 500) || fl((z - hcz0) / 500) || hitC(I.treeClear, x, z) || SM?.airTree?.(x,z) || onRoad(x, z, cr) ||
-          (HG ||= segHits(I.haloRoads || [], 12))(x, z, cr) || hitsBldg(x, z) ||
+          (halo ||= segHits(I.haloRoads || [], 12, [hcx0, hcz0]))(x, z, cr) || hitsBldg(x, z) ||
           [-4, 0, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3) || y > 560 && (u + j) % 3) continue;
       const rot = rnd(u + 7, j) * 99, c = Mcos(rot) * th, sn = Msin(rot) * th;
       trees[+!pine].push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
@@ -970,7 +979,7 @@ self.onmessage = async ({ data: m }) => {
     // A full init belongs to one world. A later init cannot inherit roads,
     // colour edits or tree clearings from a previous private session.
     I = m;
-    HG = SM = null;
+    SM = null;
     if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; KC = PROFILE[14]; AR = PROFILE[16]; }
     // m.sm: road-structs.js 모듈 URL(streamer가 넘김, 데이터 있을 때만)
     return m.sm ? import(/* @vite-ignore */ m.sm).then(x => SM = x.mk(I, box, ht)) : self.postMessage({ type: 'ready' }); // mk가 ready를 보낸다

@@ -132,6 +132,13 @@
     "stressPerceptionRate": 0.259,
     "meanLifeSatisfaction10": 6.4,
     "dailyContactsMean": 4.81,
+    "contactLayerBaseline": {
+      "household": 1.72,
+      "work": 1.50,
+      "school": 0.71,
+      "community": 1.08,
+      "transit": 0.15
+    },
     "opinionSdFloor": 0.30,
     "sources": [
       {
@@ -161,6 +168,13 @@
         "period": "2023-12 to 2024-02",
         "reference": "Son et al. (2025) BMC Infectious Diseases 25 (1,987 participants, 133,776 contacts, mean 4.81/day), research/seoulsim/data/targets.json contacts.survey",
         "measured": true
+      },
+      {
+        "metric": "contactLayerBaseline",
+        "agency": "KO-OP SeoulSim calibrated baseline",
+        "period": "2026-baseline",
+        "reference": "SeoulSim calibrated 5-layer baseline per docs/research/AUDIT-2026-12.md (household 1.72, work 1.50, school 0.71, community 1.08, transit 0.15); overall 4.81/day is measured: true from Son et al. 2025",
+        "measured": false
       },
       {
         "metric": "opinionSdFloor",

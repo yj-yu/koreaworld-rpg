@@ -11,7 +11,7 @@ import { setFleetSpecs } from '../src/traffic/index.js';
 const TM = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')), s = TM.veh[3];
 const C = 'abs(y-.78)<.06&&abs(normalize(cross(dFdx(p),dFdy(p))).y)<.5;';
 assert.equal(s.split(C).length - 1, 1, 'side-face condition once in veh[3]');
-for (const t of ['P<1.5?y<.75||abs(y-1.5)<.05', 'P<2.5?abs(y-1.12)<.17', 'P<4.5?y>2.75||y<.7:P<5.5?y<1.1:', 'if(P>4.5&&P<5.5&&abs(y-1.15)<.05)']) assert.ok(s.includes(t), `pattern text kept: ${t}`);
+for (const t of ['P<1.5?y<.75||abs(y-1.5)<.05', 'P<2.5?abs(y-1.12)<.17', 'P<4.5?y>2.75||y<.7:P<5.5?y<cb||y>cb+.07&&y<cb+.11:']) assert.ok(s.includes(t), `pattern text kept: ${t}`);
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 globalThis.fetch = async url => { const fp = path.join(process.cwd(), 'public', String(url).replace(/^\.?\//, '')); const b = fs.readFileSync(fp); return { ok: true, arrayBuffer: async () => ab(b), json: async () => JSON.parse(b) }; };
 setFleetSpecs(JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8')).fleetSpecs); await loadTrafficPack('models/traffic-pack.fmb');

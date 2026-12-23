@@ -13,8 +13,10 @@ import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 
 // [draws (largest of the four views), triangles in millions (largest), GPU MB (buffers + textures)]
+// The desktop memory with the realistic people is about 885 MB (782 without them, budget 1500), on phones 340 (304 without them, budget 400). On an M5 Pro Mac the
+// graphics time of the whole page was the same with both kinds of people (about 19 to 23 ms at 1620x1362).
 const CEIL = {
-  phone: { draws: 102, tris: 1.15, gpuMB: 480 },
+  phone: { draws: 102, tris: 1.15, gpuMB: 385 },
   desktop: { draws: 185, tris: 2.7, gpuMB: 930 },
 };
 const AT = [37.4985, 127.0274], HEADINGS = [0, 90, 180, 270];
@@ -22,7 +24,8 @@ const AT = [37.4985, 127.0274], HEADINGS = [0, 90, 180, 270];
 const GL_BYTES = `(() => {
   const P = WebGL2RenderingContext.prototype, buf = new Map(), tex = new Map(), at = new Map();
   const bpp = f => ({6407: 3, 6409: 1, 6410: 2, 6406: 1, 6403: 1, 33319: 2, 32849: 3, 34842: 8, 34836: 16, 33326: 4, 33328: 8, 33325: 2, 33327: 4,
-    33321: 1, 33323: 2, 33322: 2, 33330: 1, 33336: 2, 33339: 4, 33340: 8, 36756: 1, 36214: 4, 36208: 16, 33189: 2, 36194: 2, 37808: 1, 37840: 1}[f] || 4);
+    33321: 1, 33323: 2, 33322: 2, 33330: 1, 33336: 2, 33339: 4, 33340: 8, 36756: 1, 36214: 4, 36208: 16, 33189: 2, 36194: 2, 37808: 1, 37840: 1,
+    36492: 1, 36493: 1, 36283: .5, 36285: 1, 33776: .5, 33777: .5, 33779: 1, 35916: .5, 35917: .5, 35919: 1, 37492: .5, 37493: .5, 37496: 1, 37497: 1}[f] || 4); // the last two lines: packed blocks (BC7, RGTC, S3TC, ETC2)
   let unit = 33984;
   const wrap = (k, f) => { const o = P[k]; P[k] = function (...a) { f.call(this, ...a); return o.apply(this, a); }; };
   wrap('bindBuffer', (t, x) => at.set(t, x));

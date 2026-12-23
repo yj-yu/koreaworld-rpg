@@ -74,12 +74,71 @@ export const SOCIAL_TOPICS = (() => {
 
 export const TOPIC_IDS = SOCIAL_TOPICS.map(t => t.id);
 
+export const CONTACT_LAYERS = Object.freeze(['household', 'work', 'school', 'community', 'transit']);
+
+const TARGET_LAYER_MAP = Object.freeze({
+  household: 1.72,
+  work: 1.50,
+  school: 0.71,
+  community: 1.08,
+  transit: 0.15,
+});
+const TARGET_LAYER_SUM = 1.72 + 1.50 + 0.71 + 1.08 + 0.15;
+const TARGET_OVERLAP_RATIO = 4.81 / TARGET_LAYER_SUM;
+
+export const SON_2025_CONTACT_TARGETS = Object.freeze({
+  measuredTotalPerDay: 4.81,
+  measured: true,
+  period: '2023-12..2024-02',
+  source: 'Son et al. (2025) BMC Infectious Diseases 25',
+  layerTargets: TARGET_LAYER_MAP,
+  layerTargetsMeasured: false,
+  layerTargetsSource: 'SeoulSim calibrated 5-layer baseline (docs/research/AUDIT-2026-12.md)',
+});
+
+const TARGET_LAYER_SHARES = Object.freeze(
+  Object.fromEntries(CONTACT_LAYERS.map(l => [l, Math.round((TARGET_LAYER_MAP[l] / TARGET_LAYER_SUM) * 10000) / 10000])),
+);
+
 const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const sig = x => 1 / (1 + Math.exp(-x));
 const round = (v, digits = 4) => {
+  if (!Number.isFinite(v)) return 0;
   const m = 10 ** digits;
-  return Math.round(v * m) / m;
+  const r = Math.round(v * m) / m;
+  return r === 0 || !Number.isFinite(r) ? 0 : r;
 };
+// en dash, em dash, middle dot (built from char codes so this file stays clean for the repo punctuation check)
+const AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']', 'g');
+const DANGEROUS_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+]);
+
+function safeNum(v, fallback = NaN) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : fallback;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s) return fallback;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+}
+
+function safeStr(v, fallback = '') {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return fallback;
+}
+
+function scrubText(v, maxLen = 160) {
+  return safeStr(v, '').replace(AI_P, ',').trim().slice(0, maxLen);
+}
 
 let cachedParams = null;
 
@@ -110,54 +169,74 @@ export function tieCount(ties) {
 export function normalizeTies(ties, maxTies = MAX_TIES) {
   const out = {};
   if (!ties) return out;
+  const limit = Math.max(0, Math.floor(safeNum(maxTies, MAX_TIES)));
   const entries = ties instanceof Map
     ? [...ties.entries()]
     : (typeof ties === 'object' && !Array.isArray(ties) ? Object.entries(ties) : []);
-  entries
-    .filter(([k, v]) => typeof k === 'string' && k.length > 0 && Number.isFinite(+v) && +v > 0)
-    .sort((a, b) => (+b[1] - +a[1]) || a[0].localeCompare(b[0]))
-    .slice(0, maxTies)
-    .forEach(([k, v]) => { out[k] = round(cl(+v, 0, 1), 3); });
+  const clean = [];
+  for (const [k, v] of entries) {
+    if (typeof k !== 'string' || k.length === 0 || DANGEROUS_KEYS.has(k)) continue;
+    const n = safeNum(v, NaN);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    clean.push([k, n]);
+  }
+  clean
+    .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .forEach(([k, n]) => { out[k] = round(cl(n, 0, 1), 3); });
   return out;
 }
 
 export function parseWeather(weather) {
   if (!weather) return { rain: false, heat: false, dust: false, severe: false, label: '맑음' };
   if (typeof weather === 'string') {
-    const s = weather.toLowerCase();
+    const clean = scrubText(weather, 64);
+    const s = clean.toLowerCase();
     const rain = /rain|storm|typhoon|snow|비|폭우|태풍|눈/.test(s);
     const heat = /heat|hot|폭염|무더위/.test(s);
     const dust = /dust|smog|pm|미세먼지|황사/.test(s);
-    const label = weather.trim() || (heat ? '폭염' : rain ? '비' : dust ? '미세먼지' : '맑음');
+    const label = clean || (heat ? '폭염' : rain ? '비' : dust ? '미세먼지' : '맑음');
     return { rain, heat, dust, severe: rain || heat || dust, label };
   }
-  const s = String(weather.kind || weather.condition || weather.label || weather.state || '').toLowerCase();
+  if (typeof weather !== 'object') {
+    return { rain: false, heat: false, dust: false, severe: false, label: '맑음' };
+  }
+  const rawKind = safeStr(weather.kind) || safeStr(weather.condition) || safeStr(weather.label) || safeStr(weather.state);
+  const s = rawKind.toLowerCase();
+  const feelsOrTemp = safeNum(weather.feelsC, safeNum(weather.tempC, NaN));
+  const pm25 = safeNum(weather.pm25, NaN);
+  const pm10 = safeNum(weather.pm10, NaN);
   const rain = Boolean(weather.rain || weather.snow || /rain|storm|typhoon|snow|비|폭우|태풍|눈/.test(s));
-  const heat = Boolean(weather.heat || Number(weather.feelsC ?? weather.tempC) >= 33 || /heat|hot|폭염|무더위/.test(s));
-  const dust = Boolean(weather.dust || Number(weather.pm25) >= 36 || Number(weather.pm10) >= 81 || /dust|smog|pm|미세먼지|황사/.test(s));
-  const label = String(weather.label || (heat ? '폭염' : rain ? '비' : dust ? '미세먼지' : '맑음'));
+  const heat = Boolean(weather.heat || (Number.isFinite(feelsOrTemp) && feelsOrTemp >= 33) || /heat|hot|폭염|무더위/.test(s));
+  const dust = Boolean(weather.dust || (Number.isFinite(pm25) && pm25 >= 36) || (Number.isFinite(pm10) && pm10 >= 81) || /dust|smog|pm|미세먼지|황사/.test(s));
+  const label = scrubText(weather.label, 64) || (heat ? '폭염' : rain ? '비' : dust ? '미세먼지' : '맑음');
   return { rain, heat, dust, severe: rain || heat || dust, label };
 }
 
 function toPsycheInput(id, prof = {}) {
-  const key = String(id);
+  const key = safeStr(id, 'unknown');
   const numId = typeof id === 'number' && Number.isFinite(id) ? (id >>> 0) : hashStr(key);
-  const age = cl(Math.round(+prof.age || 35), 18, 90);
+  const p = prof && typeof prof === 'object' ? prof : {};
+  const age = cl(Math.round(safeNum(p.age, 35)), 18, 90);
   let sx = 0;
-  if (prof.sx !== undefined) sx = prof.sx ? 1 : 0;
-  else if (prof.sex != null) sx = /여|female|^f$/i.test(String(prof.sex).trim()) ? 1 : 0;
+  if (p.sx !== undefined) sx = p.sx ? 1 : 0;
+  else if (p.sex != null) sx = /여|female|^f$/i.test(safeStr(p.sex).trim()) ? 1 : 0;
   else sx = hashStr(key + ':sx') & 1;
 
-  const job = String(prof.job || '');
-  const emp = prof.emp !== undefined
-    ? Boolean(prof.emp)
+  const job = safeStr(p.job, '');
+  const emp = p.emp !== undefined
+    ? Boolean(p.emp)
     : !(age < 20 || age >= 65 || /학생|어린이|은퇴|무직|구직|가사|주부/.test(job));
 
-  const fz = prof.fz > 0 ? Math.round(+prof.fz) : (1 + (hashStr(key + ':fz') % 4));
-  const ties = prof.ties !== undefined ? tieCount(prof.ties) : 2;
-  const workH = prof.workH != null ? Math.max(0, +prof.workH) : (emp ? 38 + (hashStr(key + ':wh') % 18) : 0);
-  const commH = prof.commH != null ? Math.max(0, +prof.commH) : (emp ? 0.4 + ((hashStr(key + ':ch') % 16) / 10) : 0);
-  const inc = prof.inc > 0 ? +prof.inc : 0;
+  const fzNum = safeNum(p.fz, NaN);
+  const fz = Number.isFinite(fzNum) && fzNum > 0 ? cl(Math.round(fzNum), 1, 50) : (1 + (hashStr(key + ':fz') % 4));
+  const ties = p.ties !== undefined ? tieCount(p.ties) : 2;
+  const whNum = safeNum(p.workH, NaN);
+  const workH = Number.isFinite(whNum) ? cl(whNum, 0, 168) : (emp ? 38 + (hashStr(key + ':wh') % 18) : 0);
+  const chNum = safeNum(p.commH, NaN);
+  const commH = Number.isFinite(chNum) ? cl(chNum, 0, 24) : (emp ? 0.4 + ((hashStr(key + ':ch') % 16) / 10) : 0);
+  const incNum = safeNum(p.inc, NaN);
+  const inc = Number.isFinite(incNum) && incNum > 0 ? cl(incNum, 0, 1e8) : 0;
   return { id: numId, age, sx, emp, fz, inc, workH, commH, ties };
 }
 
@@ -165,8 +244,8 @@ export function computeMindPsyche(id, prof = {}, worldBrief = {}, opts = {}) {
   const P = opts.params || loadPsycheParams();
   const d = toPsycheInput(id, prof);
   const base = profile(P, d);
-  const wb = worldBrief || {};
-  const gameDay = Number.isFinite(+wb.gameDay) ? (+wb.gameDay | 0) : (Number.isFinite(+wb.day) ? (+wb.day | 0) : 0);
+  const wb = worldBrief && typeof worldBrief === 'object' ? worldBrief : {};
+  const gameDay = safeNum(wb.gameDay, safeNum(wb.day, 0)) | 0;
   const w = parseWeather(wb.weather);
   const weekend = wb.weekend !== undefined ? Boolean(wb.weekend) : ((Math.abs(gameDay) % 7) === 5 || (Math.abs(gameDay) % 7) === 6);
   const relief = Boolean(opts.relief || prof.relief);
@@ -204,13 +283,14 @@ export function computeMindPsyche(id, prof = {}, worldBrief = {}, opts = {}) {
 }
 
 export function initMindOpinions(id, age = 35, traits = {}) {
-  const key = String(id);
+  const key = safeStr(id, 'unknown');
+  const tr = traits && typeof traits === 'object' ? traits : {};
   const agent = {
-    age: cl(+age || 35, 18, 90),
+    age: cl(safeNum(age, 35), 18, 90),
     traits: {
-      openness: Number.isFinite(+traits.openness) ? cl(+traits.openness, 0, 1) : 0.5,
-      agreeableness: Number.isFinite(+traits.agreeableness) ? cl(+traits.agreeableness, 0, 1) : 0.5,
-      conscientiousness: Number.isFinite(+traits.conscientiousness) ? cl(+traits.conscientiousness, 0, 1) : 0.5,
+      openness: cl(safeNum(tr.openness, 0.5), 0, 1),
+      agreeableness: cl(safeNum(tr.agreeableness, 0.5), 0, 1),
+      conscientiousness: cl(safeNum(tr.conscientiousness, 0.5), 0, 1),
     },
   };
   const out = {};
@@ -226,14 +306,15 @@ export function plainOpinions(opinions) {
   const out = {};
   if (!opinions || typeof opinions !== 'object') return out;
   for (const k of TOPIC_IDS) {
-    if (Number.isFinite(+opinions[k])) out[k] = round(cl(+opinions[k], -1, 1), 4);
+    const n = safeNum(opinions[k], NaN);
+    if (Number.isFinite(n)) out[k] = round(cl(n, -1, 1), 4);
   }
   return out;
 }
 
 function inferNewsTopic(text, explicit) {
-  if (explicit && TOPIC_IDS.includes(explicit)) return explicit;
-  const s = String(text || '').toLowerCase();
+  if (typeof explicit === 'string' && TOPIC_IDS.includes(explicit)) return explicit;
+  const s = safeStr(text, '').toLowerCase();
   if (/세금|증세|감세|복지|세율|예산|물가|금리|tax|cpi|inflation/.test(s)) return 'tax';
   if (/일자리|고용|실업|채용|임금|취업|job|unemploy|wage/.test(s)) return 'jobs';
   if (/재택|유연근무|출근|근무|wfh|remote/.test(s)) return 'wfh';
@@ -243,8 +324,9 @@ function inferNewsTopic(text, explicit) {
 }
 
 function inferNewsBias(text, explicit) {
-  if (explicit !== undefined && explicit !== null && Number.isFinite(+explicit)) return cl(+explicit, -1, 1);
-  const s = String(text || '').toLowerCase();
+  const ex = safeNum(explicit, NaN);
+  if (Number.isFinite(ex)) return cl(ex, -1, 1);
+  const s = safeStr(text, '').toLowerCase();
   if (/확대|지원|개선|호조|상승|증가|개통|인하|활성|boost|expand|support|relief/.test(s)) return 0.35;
   if (/급등|우려|감소|침체|부담|축소|파업|위기|폭염|폭우|surge|drop|crisis|cut|burden/.test(s)) return -0.35;
   return 0.15;
@@ -253,7 +335,7 @@ function inferNewsBias(text, explicit) {
 function normalizeNewsItem(raw, fallbackDay = 0) {
   if (!raw) return null;
   if (typeof raw === 'string') {
-    const text = raw.trim().slice(0, 160);
+    const text = scrubText(raw, 160);
     if (!text) return null;
     const id = 'txt:' + hashStr(text).toString(36);
     return {
@@ -267,35 +349,43 @@ function normalizeNewsItem(raw, fallbackDay = 0) {
       gameDay: fallbackDay,
     };
   }
-  if (typeof raw !== 'object') return null;
-  const text = String(raw.text || raw.ko || raw.title || raw.headline || '').trim().slice(0, 160);
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawText = safeStr(raw.text) || safeStr(raw.ko) || safeStr(raw.title) || safeStr(raw.headline);
+  const text = scrubText(rawText, 160);
   if (!text) return null;
-  const id = raw.id != null && String(raw.id).trim()
-    ? String(raw.id).trim()
-    : 'txt:' + hashStr(text).toString(36);
+  const idRaw = scrubText(raw.id, 64);
+  const id = idRaw || ('txt:' + hashStr(text).toString(36));
+  const en = scrubText(raw.en, 160);
+  const salienceNum = safeNum(raw.salience, safeNum(raw.importance, 5));
+  const gameDayNum = safeNum(raw.gameDay, fallbackDay);
   return {
     id,
     text,
-    en: String(raw.en || '').trim().slice(0, 160),
-    topic: inferNewsTopic(text + ' ' + (raw.en || ''), raw.topic),
-    bias: inferNewsBias(text + ' ' + (raw.en || ''), raw.bias),
-    salience: cl(Number.isFinite(+(raw.salience ?? raw.importance)) ? +(raw.salience ?? raw.importance) : 5, 1, 10),
-    region: String(raw.region || '').trim(),
-    gameDay: Number.isFinite(+raw.gameDay) ? (+raw.gameDay | 0) : fallbackDay,
+    en,
+    topic: inferNewsTopic(text + ' ' + en, raw.topic),
+    bias: inferNewsBias(text + ' ' + en, raw.bias),
+    salience: cl(salienceNum, 1, 10),
+    region: scrubText(raw.region, 64),
+    gameDay: gameDayNum | 0,
   };
 }
 
 export function normalizeWorldBrief(brief = {}) {
-  const b = brief && typeof brief === 'object' ? brief : {};
-  const gameDay = Number.isFinite(+b.gameDay) ? (+b.gameDay | 0) : (Number.isFinite(+b.day) ? (+b.day | 0) : 0);
-  const week = Number.isFinite(+b.week) ? (+b.week | 0) : Math.floor(gameDay / 7);
+  const b = brief && typeof brief === 'object' && !Array.isArray(brief) ? brief : {};
+  const gameDay = safeNum(b.gameDay, safeNum(b.day, 0)) | 0;
+  const weekNum = safeNum(b.week, NaN);
+  const week = Number.isFinite(weekNum) ? (weekNum | 0) : Math.floor(gameDay / 7);
   const weather = parseWeather(b.weather);
-  const topNewsKo = String(b.topNewsKo || '').trim().slice(0, 160);
-  const topNewsEn = String(b.topNewsEn || '').trim().slice(0, 160);
-  const cpiYoY = b.cpiYoY != null && Number.isFinite(+b.cpiYoY) ? +b.cpiYoY : null;
-  const unemployment = b.unemployment != null && Number.isFinite(+b.unemployment) ? +b.unemployment : null;
-  const seoulSat = b.seoulSat != null && Number.isFinite(+b.seoulSat) ? +b.seoulSat : null;
-  const nationSat = b.nationSat != null && Number.isFinite(+b.nationSat) ? +b.nationSat : null;
+  const topNewsKo = scrubText(b.topNewsKo, 160);
+  const topNewsEn = scrubText(b.topNewsEn, 160);
+  const cpiNum = safeNum(b.cpiYoY, NaN);
+  const cpiYoY = Number.isFinite(cpiNum) ? cpiNum : null;
+  const unempNum = safeNum(b.unemployment, NaN);
+  const unemployment = Number.isFinite(unempNum) ? unempNum : null;
+  const seoulSatNum = safeNum(b.seoulSat, NaN);
+  const seoulSat = Number.isFinite(seoulSatNum) ? seoulSatNum : null;
+  const nationSatNum = safeNum(b.nationSat, NaN);
+  const nationSat = Number.isFinite(nationSatNum) ? nationSatNum : null;
 
   const rawNews = Array.isArray(b.news) ? b.news : [];
   const news = [];
@@ -309,8 +399,9 @@ export function normalizeWorldBrief(brief = {}) {
     news.push(n);
   }
   if (topNewsKo && !news.some(n => n.text === topNewsKo)) {
+    const topId = scrubText(b.topNewsId, 64) || ('top:' + hashStr(topNewsKo).toString(36));
     news.unshift({
-      id: b.topNewsId ? String(b.topNewsId) : ('top:' + hashStr(topNewsKo).toString(36)),
+      id: topId,
       text: topNewsKo,
       en: topNewsEn,
       topic: inferNewsTopic(topNewsKo + ' ' + topNewsEn, b.topNewsTopic),
@@ -320,6 +411,39 @@ export function normalizeWorldBrief(brief = {}) {
       gameDay,
     });
   }
+
+  const rawActivePolicies = b.activePolicies && typeof b.activePolicies === 'object' && !Array.isArray(b.activePolicies)
+    ? b.activePolicies
+    : null;
+  const rawSeoulPol = rawActivePolicies?.seoul && typeof rawActivePolicies.seoul === 'object' ? rawActivePolicies.seoul : null;
+  const rawNationPol = rawActivePolicies?.nation && typeof rawActivePolicies.nation === 'object' ? rawActivePolicies.nation : null;
+  const wfhVal = safeNum(rawSeoulPol?.wfh, safeNum(b.wfh, NaN));
+  const activePolicies = rawActivePolicies || Number.isFinite(wfhVal)
+    ? {
+        seoul: {
+          wfh: Number.isFinite(wfhVal) ? cl(wfhVal, 0, 1) : 0.1,
+          fare: cl(safeNum(rawSeoulPol?.fare, 1.0), 0.5, 2.0),
+          housing: rawSeoulPol?.housing ? 1 : 0,
+        },
+        nation: {
+          local: cl(safeNum(rawNationPol?.local, 0), -0.2, 0.2),
+          balance: cl(safeNum(rawNationPol?.balance, 0.3), 0, 1),
+        },
+      }
+    : null;
+
+  const hasShockKind = (list, kind) => Array.isArray(list) && list.some(s => (
+    s && typeof s === 'object' && (safeStr(s.kind) === kind || safeStr(s.event) === kind)
+  ));
+  const transitStrike = Boolean(
+    b.transitStrike ||
+    b.transit_strike ||
+    safeStr(b.event) === 'transit_strike' ||
+    hasShockKind(b.shocks, 'transit_strike') ||
+    hasShockKind(b.activeShocks, 'transit_strike') ||
+    hasShockKind(b.scheduleOverrides, 'transit_strike') ||
+    /대중교통.*파업|대중교통.*차질|transit_strike|transit disruption/i.test(topNewsKo + ' ' + topNewsEn),
+  );
 
   return {
     gameDay,
@@ -332,6 +456,8 @@ export function normalizeWorldBrief(brief = {}) {
     unemployment,
     seoulSat,
     nationSat,
+    ...(activePolicies ? { activePolicies } : {}),
+    transitStrike,
     news,
   };
 }
@@ -370,7 +496,7 @@ function ensureMindSocialState(m, worldBrief = null) {
     m.opinions = initMindOpinions(m.id, m.p.age, m.psyche.traits);
   } else {
     for (const k of TOPIC_IDS) {
-      if (!Number.isFinite(+m.opinions[k])) {
+      if (!Number.isFinite(safeNum(m.opinions[k], NaN))) {
         const init = initMindOpinions(m.id, m.p.age, m.psyche.traits);
         m.opinions[k] = init[k];
       }
@@ -408,7 +534,7 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
   if (!(state.seenNews instanceof Set)) {
     state.seenNews = new Set(Array.isArray(state.seenNews) ? state.seenNews : []);
   }
-  const maxRecipients = Math.max(1, +(state.maxRecipients ?? 256));
+  const maxRecipients = Math.max(1, Math.floor(safeNum(state.maxRecipients, 256)));
   const seen = state.seenNews;
   const freshNews = [];
 
@@ -447,7 +573,8 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
         affected.add(m.id);
       }
       for (const item of freshNews) {
-        if (item.region && m.p?.region && !String(m.p.region).includes(item.region) && item.salience < 6) continue;
+        const mindRegion = safeStr(m.p?.region);
+        if (item.region && mindRegion && !mindRegion.includes(item.region) && item.salience < 6) continue;
         if (!rememberNews(m, { ...item, t: briefT })) continue;
         if (m.mem && typeof m.mem.add === 'function') {
           const imp = cl(Math.round(item.salience), 3, 7);
@@ -477,22 +604,32 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
 function addMutualTie(a, b, delta = 0.15) {
   a.ties = normalizeTies(a.ties);
   b.ties = normalizeTies(b.ties);
-  a.ties[b.id] = round(cl((a.ties[b.id] || 0) + delta, 0, 1), 3);
-  b.ties[a.id] = round(cl((b.ties[a.id] || 0) + delta, 0, 1), 3);
+  const aid = safeStr(a.id);
+  const bid = safeStr(b.id);
+  if (bid && !DANGEROUS_KEYS.has(bid)) {
+    const cur = Object.hasOwn(a.ties, bid) ? a.ties[bid] : 0;
+    a.ties[bid] = round(cl(cur + delta, 0, 1), 3);
+  }
+  if (aid && !DANGEROUS_KEYS.has(aid)) {
+    const cur = Object.hasOwn(b.ties, aid) ? b.ties[aid] : 0;
+    b.ties[aid] = round(cl(cur + delta, 0, 1), 3);
+  }
   if (Object.keys(a.ties).length > MAX_TIES) a.ties = normalizeTies(a.ties, MAX_TIES);
   if (Object.keys(b.ties).length > MAX_TIES) b.ties = normalizeTies(b.ties, MAX_TIES);
 }
 
 function localityKey(m) {
   const p = m.p || {};
-  const loc = p.tile || p.place || p.region || p.home || 'global';
-  const act = p.activity || 'out';
+  const loc = safeStr(p.tile) || safeStr(p.place) || safeStr(p.region) || safeStr(p.home) || 'global';
+  const act = safeStr(p.activity) || 'out';
   return `${loc}|${act}`;
 }
 
 function regionKey(m) {
-  const p = m.p || {};
-  return String(p.region || p.home || p.place || 'unknown').trim() || 'unknown';
+  const p = m?.p && typeof m.p === 'object' ? m.p : {};
+  const raw = scrubText(safeStr(p.region) || safeStr(p.home) || safeStr(p.place), 80);
+  if (!raw || DANGEROUS_KEYS.has(raw)) return 'unknown';
+  return raw;
 }
 
 function trySpreadNews(src, dst, t, seed) {
@@ -502,7 +639,7 @@ function trySpreadNews(src, dst, t, seed) {
   const candidate = src.knownNews.slice().reverse().find(item => !knownIds.has(item.id) && !knownTexts.has(item.text));
   if (!candidate) return false;
 
-  const tieStr = (src.ties && src.ties[dst.id]) || 0.15;
+  const tieStr = (src.ties && Object.hasOwn(src.ties, dst.id) ? src.ties[dst.id] : 0) || 0.15;
   const prob = cl(0.55 + 0.3 * tieStr, 0.4, 0.95);
   const u = (hashStr(`spread:${seed}:${Math.floor(t * 10)}:${src.id}:${dst.id}:${candidate.id}`) + 0.5) / 4294967296;
   if (u > prob) return false;
@@ -518,15 +655,269 @@ function trySpreadNews(src, dst, t, seed) {
   return true;
 }
 
-export function runSocialRound(mindsMap, { t = 0, maxPairs = 128, eps = 0.45, seed = 1, worldBrief = null } = {}) {
+function emptyLayerCounts() {
+  return { household: 0, work: 0, school: 0, community: 0, transit: 0 };
+}
+
+function isStudentMind(m, d) {
+  const job = safeStr(m?.p?.job, '');
+  return d.age < 25 || /학생|대학생|교사|교수|student|teacher/i.test(job);
+}
+
+export function classifyContactLayer(a, b, seed = 1, t = 0) {
+  const pa = a?.p && typeof a.p === 'object' ? a.p : {};
+  const pb = b?.p && typeof b.p === 'object' ? b.p : {};
+  const da = toPsycheInput(a?.id ?? 'a', pa);
+  const db = toPsycheInput(b?.id ?? 'b', pb);
+  const actA = safeStr(pa.activity, '').toLowerCase();
+  const actB = safeStr(pb.activity, '').toLowerCase();
+  const aid = safeStr(a?.id, 'a');
+  const bid = safeStr(b?.id, 'b');
+  const pairKey = aid <= bid ? `${aid}:${bid}` : `${bid}:${aid}`;
+  const u = (hashStr(`layer:${safeStr(seed, '1')}:${Math.floor(safeNum(t, 0) * 10)}:${pairKey}`) + 0.5) / 4294967296;
+
+  if (actA === 'transit' || actB === 'transit') return 'transit';
+  if (actA === 'school' || actB === 'school') return 'school';
+  if (actA === 'home' && actB === 'home') return 'household';
+  if (actA === 'work' && actB === 'work') return 'work';
+
+  const sameHome = Boolean(safeStr(pa.home) && safeStr(pa.home) === safeStr(pb.home));
+  const tieStrength = Math.max(
+    safeNum(a?.ties && Object.hasOwn(a.ties, bid) ? a.ties[bid] : 0, 0),
+    safeNum(b?.ties && Object.hasOwn(b.ties, aid) ? b.ties[aid] : 0, 0),
+  );
+  const studentPair = isStudentMind(a, da) || isStudentMind(b, db);
+  const workerPair = da.emp && db.emp;
+  const commuterPair = da.commH >= 0.8 || db.commH >= 0.8;
+
+  const w = {
+    household: TARGET_LAYER_MAP.household * (sameHome ? 1.5 : 1.0) * (tieStrength >= 0.4 ? 1.35 : 0.9) * ((da.fz + db.fz) >= 5 ? 1.2 : 0.85),
+    work: TARGET_LAYER_MAP.work * (workerPair ? 1.35 : (da.emp || db.emp ? 0.75 : 0.18)),
+    school: TARGET_LAYER_MAP.school * (studentPair ? 2.1 : 0.2),
+    community: TARGET_LAYER_MAP.community * (actA === 'out' || actB === 'out' ? 1.4 : 1.0),
+    transit: TARGET_LAYER_MAP.transit * (commuterPair ? 1.45 : 0.5),
+  };
+
+  let total = 0;
+  for (const l of CONTACT_LAYERS) total += w[l];
+  if (total <= 0) return 'community';
+
+  let acc = 0;
+  for (const l of CONTACT_LAYERS) {
+    acc += w[l] / total;
+    if (u <= acc) return l;
+  }
+  return 'community';
+}
+
+export function estimateDailyContacts(mindsMap, opts = {}) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const wbRaw = o.worldBrief && typeof o.worldBrief === 'object' ? o.worldBrief : null;
+  const cal = o.calibration && typeof o.calibration === 'object' ? o.calibration : null;
+  const rawLayerCounts = o.layerCounts && typeof o.layerCounts === 'object' ? o.layerCounts : null;
+
+  const roundEncountersByLayer = emptyLayerCounts();
+  let roundPairsTotal = 0;
+  if (rawLayerCounts) {
+    for (const l of CONTACT_LAYERS) {
+      const c = Math.floor(cl(safeNum(Object.hasOwn(rawLayerCounts, l) ? rawLayerCounts[l] : 0, 0), 0, 1e9));
+      roundEncountersByLayer[l] = c;
+      roundPairsTotal += c;
+    }
+  }
+
+  const contactScale = cl(safeNum(cal?.contactScale, 1.0), 0.5, 1.5);
+  const rawLayerScales = cal?.contactLayerScales && typeof cal.contactLayerScales === 'object' ? cal.contactLayerScales : {};
+  const layerScales = {};
+  for (const l of CONTACT_LAYERS) {
+    layerScales[l] = cl(safeNum(Object.hasOwn(rawLayerScales, l) ? rawLayerScales[l] : 1.0, 1.0), 0.6, 1.5);
+  }
+
+  const minds = mindList(mindsMap);
+  const n = minds.length;
+  if (!n) {
+    return {
+      sampleCount: 0,
+      totalPerDay: 0,
+      rawLayerSum: 0,
+      overlapRatio: round(TARGET_OVERLAP_RATIO, 4),
+      byLayer: emptyLayerCounts(),
+      layerShares: emptyLayerCounts(),
+      targetLayerShares: { ...TARGET_LAYER_SHARES },
+      tvdVsTargetShares: 0,
+      roundEncountersByLayer,
+      appliedScale: {
+        contactScale: round(contactScale, 4),
+        contactLayerScales: Object.fromEntries(CONTACT_LAYERS.map(l => [l, round(layerScales[l], 4)])),
+      },
+      measuredTotalRef: {
+        value: SON_2025_CONTACT_TARGETS.measuredTotalPerDay,
+        measured: true,
+        period: SON_2025_CONTACT_TARGETS.period,
+        source: SON_2025_CONTACT_TARGETS.source,
+      },
+      layerTargetsRef: {
+        byLayer: { ...TARGET_LAYER_MAP },
+        measured: false,
+        source: SON_2025_CONTACT_TARGETS.layerTargetsSource,
+      },
+      estimated: true,
+    };
+  }
+
+  // Extract policy and shock modifiers cleanly from raw or normalized worldBrief.
+  const wfh = cl(
+    safeNum(wbRaw?.activePolicies?.seoul?.wfh, safeNum(wbRaw?.wfh, 0.1)),
+    0,
+    0.9,
+  );
+  const wfhDelta = wfh - 0.1;
+  const wfhWorkMult = cl(1 - 0.65 * wfhDelta, 0.35, 1.15);
+  const wfhTransitMult = cl(1 - 0.80 * wfhDelta, 0.25, 1.15);
+  const wfhHomeMult = cl(1 + 0.12 * wfhDelta, 0.95, 1.15);
+
+  const weather = parseWeather(wbRaw?.weather);
+  const weatherCommMult = weather.severe ? 0.84 : 1.0;
+  const weatherTransitMult = weather.severe ? 0.88 : 1.0;
+
+  const hasStrikeInList = list => Array.isArray(list) && list.some(s => (
+    s && typeof s === 'object' && (safeStr(s.kind) === 'transit_strike' || safeStr(s.event) === 'transit_strike')
+  ));
+  const transitStrike = Boolean(
+    wbRaw?.transitStrike ||
+    wbRaw?.transit_strike ||
+    safeStr(wbRaw?.event) === 'transit_strike' ||
+    hasStrikeInList(wbRaw?.shocks) ||
+    hasStrikeInList(wbRaw?.activeShocks) ||
+    hasStrikeInList(wbRaw?.scheduleOverrides),
+  );
+  const strikeTransitMult = transitStrike ? 0.52 : 1.0;
+  const strikeCommMult = transitStrike ? 0.86 : 1.0;
+  const strikeWorkMult = transitStrike ? 0.90 : 1.0;
+  const weekend = Boolean(wbRaw?.weekend);
+  const weekendWorkMult = weekend ? 0.72 : 1.0;
+  const weekendCommMult = weekend ? 1.16 : 1.0;
+  const weekendHomeMult = weekend ? 1.08 : 1.0;
+
+  const sums = emptyLayerCounts();
+  const observedMindTotals = emptyLayerCounts();
+  let observedMindSum = 0;
+
+  for (const m of minds) {
+    const p = m?.p && typeof m.p === 'object' ? m.p : {};
+    const d = toPsycheInput(m?.id ?? 'unknown', p);
+    const student = isStudentMind(m, d);
+    const openness = safeNum(m?.psyche?.traits?.openness, 0.5);
+    const ties = Math.min(8, tieCount(m?.ties ?? d.ties));
+
+    const hh = ((d.fz - 1) * 0.92 + 0.34) * wfhHomeMult * weekendHomeMult;
+    const wk = (d.emp ? (0.45 + 2.15 * cl(d.workH / 46.5, 0.2, 1.6)) : 0.18) * wfhWorkMult * strikeWorkMult * weekendWorkMult;
+    const sc = student ? (d.age < 25 ? 2.05 : 1.75) : 0.12;
+    const cm = (0.78 + 0.14 * ties + 0.12 * openness) * weatherCommMult * strikeCommMult * weekendCommMult;
+    const tr = (d.commH > 0 ? (0.05 + 0.18 * cl(d.commH, 0, 2.5)) : 0.035) * wfhTransitMult * strikeTransitMult * weatherTransitMult;
+
+    sums.household += hh;
+    sums.work += wk;
+    sums.school += sc;
+    sums.community += cm;
+    sums.transit += tr;
+
+    if (m?.contactsByLayer && typeof m.contactsByLayer === 'object') {
+      for (const l of CONTACT_LAYERS) {
+        const v = cl(safeNum(Object.hasOwn(m.contactsByLayer, l) ? m.contactsByLayer[l] : 0, 0), 0, 1e9);
+        observedMindTotals[l] += v;
+        observedMindSum += v;
+      }
+    }
+  }
+
+  const baseByLayer = {};
+  let baseSum = 0;
+  for (const l of CONTACT_LAYERS) {
+    baseByLayer[l] = sums[l] / n;
+    baseSum += baseByLayer[l];
+  }
+
+  // Gently blend observed encounter layer shares (weight <= 0.12) so real social rounds shift layer composition.
+  const obsMix = roundPairsTotal >= 4 ? roundEncountersByLayer : (observedMindSum >= 8 ? observedMindTotals : null);
+  const obsTotal = roundPairsTotal >= 4 ? roundPairsTotal : (observedMindSum >= 8 ? observedMindSum : 0);
+  if (obsMix && Number.isFinite(obsTotal) && obsTotal > 0 && Number.isFinite(baseSum) && baseSum > 0) {
+    const blend = 0.12;
+    for (const l of CONTACT_LAYERS) {
+      const obsLayerVal = baseSum * (obsMix[l] / obsTotal);
+      baseByLayer[l] = (1 - blend) * baseByLayer[l] + blend * obsLayerVal;
+    }
+  }
+
+  const byLayer = {};
+  let rawLayerSum = 0;
+  for (const l of CONTACT_LAYERS) {
+    const scaled = Math.max(0, baseByLayer[l] * contactScale * layerScales[l]);
+    byLayer[l] = round(scaled, 3);
+    rawLayerSum += byLayer[l];
+  }
+
+  const totalPerDay = round(rawLayerSum * TARGET_OVERLAP_RATIO, 3);
+  const layerShares = {};
+  let tvdAcc = 0;
+  for (const l of CONTACT_LAYERS) {
+    layerShares[l] = (Number.isFinite(rawLayerSum) && rawLayerSum > 0) ? round(byLayer[l] / rawLayerSum, 4) : 0;
+    tvdAcc += Math.abs(layerShares[l] - TARGET_LAYER_SHARES[l]);
+  }
+  const tvdVsTargetShares = round(0.5 * tvdAcc, 4);
+
+  return {
+    sampleCount: n,
+    totalPerDay,
+    rawLayerSum: round(rawLayerSum, 3),
+    overlapRatio: round(TARGET_OVERLAP_RATIO, 4),
+    byLayer,
+    layerShares,
+    targetLayerShares: { ...TARGET_LAYER_SHARES },
+    tvdVsTargetShares,
+    roundEncountersByLayer,
+    appliedScale: {
+      contactScale: round(contactScale, 4),
+      contactLayerScales: Object.fromEntries(CONTACT_LAYERS.map(l => [l, round(layerScales[l], 4)])),
+    },
+    measuredTotalRef: {
+      value: SON_2025_CONTACT_TARGETS.measuredTotalPerDay,
+      measured: true,
+      period: SON_2025_CONTACT_TARGETS.period,
+      source: SON_2025_CONTACT_TARGETS.source,
+    },
+    layerTargetsRef: {
+      byLayer: { ...TARGET_LAYER_MAP },
+      measured: false,
+      source: SON_2025_CONTACT_TARGETS.layerTargetsSource,
+    },
+    estimated: true,
+  };
+}
+
+export function runSocialRound(mindsMap, opts = {}) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const t = safeNum(o.t, 0);
+  const maxPairs = Math.max(0, Math.floor(safeNum(o.maxPairs, 128)));
+  const eps = cl(safeNum(o.eps, 0.45), 0, 2);
+  const seed = typeof o.seed === 'string' && o.seed.trim()
+    ? scrubText(o.seed, 64)
+    : Math.floor(safeNum(o.seed, 1));
+  const worldBrief = o.worldBrief && typeof o.worldBrief === 'object' ? o.worldBrief : null;
+  const calibration = o.calibration && typeof o.calibration === 'object' ? o.calibration : null;
+  const layerCounts = emptyLayerCounts();
+
   const minds = mindList(mindsMap);
   if (minds.length < 2 || maxPairs <= 0) {
+    const contacts = estimateDailyContacts(mindsMap, { worldBrief, calibration, layerCounts });
     return {
       pairs: 0,
       opinionUpdates: 0,
       newsSpreads: 0,
       tieUpdates: 0,
-      sentiment: aggregateSentiment(mindsMap),
+      layerCounts,
+      contacts,
+      sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts }),
       estimated: true,
     };
   }
@@ -606,6 +997,15 @@ export function runSocialRound(mindsMap, { t = 0, maxPairs = 128, eps = 0.45, se
   const gameDay = worldBrief?.gameDay ?? Math.floor(t / 24);
 
   for (const [a, b] of pairCandidates) {
+    const layer = classifyContactLayer(a, b, seed, t);
+    layerCounts[layer] = (layerCounts[layer] || 0) + 1;
+    for (const m of [a, b]) {
+      if (!m.contactsByLayer || typeof m.contactsByLayer !== 'object') {
+        m.contactsByLayer = emptyLayerCounts();
+      }
+      m.contactsByLayer[layer] = (m.contactsByLayer[layer] || 0) + 1;
+    }
+
     addMutualTie(a, b, 0.15);
     tieUpdates++;
 
@@ -635,17 +1035,22 @@ export function runSocialRound(mindsMap, { t = 0, maxPairs = 128, eps = 0.45, se
     }
   }
 
+  const contacts = estimateDailyContacts(mindsMap, { worldBrief, calibration, layerCounts });
   return {
     pairs: pairCandidates.length,
     opinionUpdates,
     newsSpreads,
     tieUpdates,
-    sentiment: aggregateSentiment(mindsMap),
+    layerCounts,
+    contacts,
+    sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts }),
     estimated: true,
   };
 }
 
-export function aggregateSentiment(mindsMap) {
+export function aggregateSentiment(mindsMap, opts = {}) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const contacts = estimateDailyContacts(mindsMap, o);
   const minds = mindList(mindsMap);
   const n = minds.length;
   if (!n) {
@@ -660,6 +1065,7 @@ export function aggregateSentiment(mindsMap) {
       lonelyRate: 0,
       stressRate: 0,
       avgTies: 0,
+      contacts,
       topicSupport,
       byRegion: {},
       estimated: true,
@@ -676,8 +1082,8 @@ export function aggregateSentiment(mindsMap) {
 
   for (const m of minds) {
     ensureMindSocialState(m);
-    const mood = Number.isFinite(+m.mood) ? +m.mood : 0;
-    const ls = Number.isFinite(+m.psyche?.ls) ? +m.psyche.ls : 6.4;
+    const mood = safeNum(m.mood, 0);
+    const ls = safeNum(m.psyche?.ls, 6.4);
     const relieved = m.psyche?.sit === 'relief';
     const lonely = Boolean(m.psyche?.lonely) && !relieved;
     const stress = Boolean(m.psyche?.stress);
@@ -690,7 +1096,8 @@ export function aggregateSentiment(mindsMap) {
     tiesSum += tc;
 
     for (const k of TOPIC_IDS) {
-      if (Number.isFinite(+m.opinions?.[k])) topicVals[k].push(+m.opinions[k]);
+      const ov = safeNum(m.opinions?.[k], NaN);
+      if (Number.isFinite(ov)) topicVals[k].push(ov);
     }
 
     const rk = regionKey(m);
@@ -717,6 +1124,7 @@ export function aggregateSentiment(mindsMap) {
 
   const byRegion = {};
   for (const [rk, r] of regions.entries()) {
+    if (!rk || DANGEROUS_KEYS.has(rk)) continue;
     byRegion[rk] = {
       count: r.count,
       meanMood: round(r.moodSum / r.count, 4),
@@ -734,6 +1142,7 @@ export function aggregateSentiment(mindsMap) {
     lonelyRate: round(lonelyCount / n, 4),
     stressRate: round(stressCount / n, 4),
     avgTies: round(tiesSum / n, 3),
+    contacts,
     topicSupport,
     byRegion,
     estimated: true,

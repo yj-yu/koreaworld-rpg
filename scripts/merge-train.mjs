@@ -1,6 +1,6 @@
 // Merge train: every ready PR is joined onto main, checked once as one result, and lands together.
-// If tests fail on the combined result, a short job adds the PRs one by one and reruns only those tests to name the ones
-// that break them. Any other failure is narrowed down by halving the group.
+// If tests fail on the combined result, a short job reruns only those tests and halves the group until the PRs that break
+// them are named. Any other failure is narrowed down by halving the group.
 //   node scripts/merge-train.mjs add 123 [124 ...]   join (the same as adding the label)
 //   node scripts/merge-train.mjs remove 123          leave
 //   node scripts/merge-train.mjs list                who is waiting and why
@@ -8,7 +8,7 @@
 //   node scripts/merge-train.mjs blame               name the PRs that break given tests (merge-train-blame.yml)
 // `run` reads PR branches as git objects only. Their code runs in checks.yml, with a read-only token.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan } from './ci-tests.mjs';
 
@@ -70,11 +70,13 @@ export function tooCostly(body, files) {
 // Urgent fixes join first, then what saves cost, so that a conflict sends back the others.
 export const rank = pr => pr.labels.some(l => l.name === urgent) ? 0 : /^[\s>*_-]*(?:cost|비용)[*_]*[ \t]*:.*-\s*\d/im.test(pr.body || '') ? 1 : 2;
 
-// Suspects are groups known to fail together. Everyone else rides in one group.
-export function nextTrials(ready, suspects, max = lanes) {
+// Suspects are groups known to fail together. Urgent PRs ride in a group of their own, so that no other PR
+// can hold them up. Everyone else rides in one group.
+export function nextTrials(ready, suspects, max = lanes, first = []) {
   const groups = suspects.map(g => g.filter(n => ready.includes(n))).filter(g => g.length);
-  const held = new Set(groups.flat()), rest = ready.filter(n => !held.has(n));
-  const all = [...(rest.length ? [rest] : []), ...groups];
+  const held = new Set(groups.flat()), free = ready.filter(n => !held.has(n));
+  const front = free.filter(n => first.includes(n)), rest = free.filter(n => !first.includes(n));
+  const all = (front.length ? [front, ...groups, rest] : [rest, ...groups]).filter(g => g.length);
   return { trials: all.slice(0, max), later: all.slice(max).filter(g => g !== rest) };
 }
 
@@ -139,19 +141,22 @@ function sendBack(pr, why, ko) {
   api(`issues/${pr.number}/comments`, '-X', 'POST', '-f', `body=The merge train sent this PR back. ${why}\n\nFix it and join again with \`node scripts/merge-train.mjs add ${pr.number}\`.\n\n병합 열차에서 내렸습니다. ${ko} 고친 뒤 \`node scripts/merge-train.mjs add ${pr.number}\`로 다시 탑니다.`);
 }
 
-function waiting() {
+function labelled() {
   const found = [];
   for (let page = 1; ; page++) {
     const list = api(`issues?state=open&labels=${encodeURIComponent(label)}&sort=created&direction=asc&per_page=100&page=${page}`);
     found.push(...list.filter(i => i.pull_request));
-    if (list.length < 100) break;
+    if (list.length < 100) return found;
   }
-  return found.map(({ number }) => {
+}
+
+function waiting() {
+  return labelled().map(({ number }) => {
     const pr = api('pulls/' + number);
     const runs = api(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${pr.head.sha}&per_page=30`).workflow_runs;
     const fork = pr.head.repo?.full_name !== pr.base.repo.full_name;
-    const labelled = fork && api(`issues/${number}/events?per_page=100`).filter(e => e.event === 'labeled' && e.label.name === label).pop()?.created_at;
-    return { pr, ...admit(pr, runs, labelled) };
+    const since = fork && api(`issues/${number}/events?per_page=100`).filter(e => e.event === 'labeled' && e.label.name === label).pop()?.created_at;
+    return { pr, ...admit(pr, runs, since) };
   });
 }
 
@@ -163,18 +168,28 @@ export function failedTests(jobs, log) {
     if (!found.length) return null;
     found.forEach(f => names.add(f));
   }
-  return names.size && [...names].every(f => /^tests\/[\w-]+\.mjs$/.test(f)) ? [...names] : null;
+  return names.size && [...names].every(f => /^tests\/[\w-]+\.mjs(?: --[\w-]+)?$/.test(f)) ? [...names] : null;
 }
 
-// Add PRs one at a time. One that breaks a test is left out, so later ones are judged without it.
-// A test that fails on main itself says nothing about them.
+// All together first. Tests that pass now name nobody: the runner was slow, or the culprit has left the train.
+// Otherwise halve the group until the first PR that breaks something is known, leave it out and go on, so that later
+// ones are judged without it. A test that fails on main itself says nothing about them.
 export function blame(numbers, tests, failing) {
-  const main = failing([], tests), rest = tests.filter(t => !main.includes(t));
+  const first = failing(numbers, tests);
+  if (!first.length) return { main: [], bad: [] };
+  const main = failing([], first), rest = tests.filter(t => !main.includes(t));
   const good = [], bad = [];
-  if (rest.length) for (const n of numbers) {
-    const failed = failing([...good, n], rest);
-    if (failed.length) bad.push({ number: n, tests: failed, beside: [...good] });
-    else good.push(n);
+  let left = numbers, failed = first.filter(t => !main.includes(t));
+  while (failed.length) {
+    let from = 0, to = left.length; // left up to `from` is fine, up to `to` is not
+    while (to - from > 1) {
+      const middle = (from + to) >> 1, now = failing([...good, ...left.slice(0, middle)], rest);
+      if (now.length) { to = middle; failed = now; } else from = middle;
+    }
+    good.push(...left.slice(0, from));
+    bad.push({ number: left[from], tests: failed, beside: [...good] });
+    left = left.slice(to);
+    failed = left.length ? failing([...good, ...left], rest) : [];
   }
   return { main, bad };
 }
@@ -189,7 +204,8 @@ async function findBad(lane, base, aboard, runId) {
   const jobs = api(`actions/runs/${runId}/jobs?per_page=100`).jobs, tests = failedTests(jobs, jobLog);
   if (!tests) return {};
   const commit = git('commit-tree', base + '^{tree}', '-p', base, '-m', 'Merge train blame\n\nBlame: ' + JSON.stringify({ tests, prs: aboard.map(p => [p.number, p.head.sha]) }));
-  const done = await dispatch('merge-train-blame.yml', 'merge-train/blame-' + lane, commit);
+  const done = await dispatch('merge-train-blame.yml', 'merge-train/blame-' + lane, commit, aboard);
+  if (done.gone) return { cancelled: true, gone: done.gone };
   if (done.conclusion !== 'success') return {};
   const answer = /BLAME (\{.*\})/.exec(jobLog(api(`actions/runs/${done.id}/jobs`).jobs[0].id));
   if (!answer) return {};
@@ -203,29 +219,40 @@ function blameHere() {
   const base = git('rev-parse', 'HEAD^1'), sha = new Map(prs);
   git('fetch', '--quiet', 'origin', ...prs.map(([n]) => `pull/${n}/head`));
   const found = blame(prs.map(([n]) => n), tests, (numbers, tests) => {
-    // Joined the way they land. One that only conflicts now, without a PR left out before it, is judged in the next train.
+    // Joined the way they land. When some only conflict now, without a PR left out before them, the next train judges them.
     const tip = numbers.reduce((at, n) => at && join(at, sha.get(n), 'blame'), base);
     if (!tip) return [];
     git('checkout', '--quiet', '--force', '--detach', tip);
     spawnSync('node', ['scripts/shaders.mjs']);
     // Twice, so that one slow moment on the runner blames nobody.
-    const failed = tests.filter(t => [0, 1].every(() => spawnSync('node', [t], { timeout: 180e3 }).status !== 0));
-    console.log(numbers.length ? '#' + numbers.at(-1) : 'main', failed.length ? 'breaks ' + failed.join(', ') : 'ok');
+    // A test that a PR brings along does not fail where it does not exist yet.
+    const failed = tests.filter(t => existsSync(t.split(' ')[0]) && [0, 1].every(() => spawnSync('node', t.split(' '), { timeout: 9 * 60e3 }).status !== 0));
+    console.log(numbers.map(n => '#' + n).join(' + ') || 'main', failed.length ? 'breaks ' + failed.join(', ') : 'ok');
     return failed;
   });
   console.log('BLAME ' + JSON.stringify(found));
 }
 
-// Start a workflow on one commit and wait for its result.
-async function dispatch(workflow, branch, commit) {
+// Who left while the checks run: closed, or the label is gone.
+export const left = (aboard, open) => aboard.filter(p => !open.some(i => i.number === p.number)).map(p => p.number);
+
+// Start a workflow on one commit and wait for its result. When somebody aboard leaves, nothing can land from it any more,
+// so it is stopped and the others ride again at once.
+async function dispatch(workflow, branch, commit, aboard) {
   git('push', '--quiet', '--force', 'origin', commit + ':refs/heads/' + branch);
   api(`actions/workflows/${workflow}/dispatches`, '-X', 'POST', '-f', 'ref=' + branch);
   const end = Date.now() + 40 * 60e3;
-  while (Date.now() < end) {
+  for (let i = 1; Date.now() < end; i++) {
     await wait(15e3);
     publish(false);
     const run = api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
     if (run?.status === 'completed') return run;
+    const gone = run && i % 4 === 0 ? left(aboard, labelled()) : []; // once a minute, the hourly number of requests is limited
+    if (gone.length) {
+      say(gone.map(n => '#' + n).join(', ') + ' left during the checks. The others ride again.');
+      try { api(`actions/runs/${run.id}/cancel`, '-X', 'POST'); } catch { /* it just ended */ }
+      return { ...run, conclusion: 'cancelled', gone };
+    }
   }
   throw new Error('The checks did not finish in 40 minutes: ' + branch);
 }
@@ -235,8 +262,8 @@ async function dispatch(workflow, branch, commit) {
 async function check(lane, base, { tip, aboard, only }) {
   const message = 'Merge train check' + (only ? '\n\nOnly: ' + JSON.stringify({ phases: only.phases, tests: only.tests }) : '');
   const commit = git('commit-tree', tip + '^{tree}', '-p', base, '-m', message);
-  const run = await dispatch('checks.yml', 'merge-train/' + lane, commit);
-  const result = { ok: run.conclusion === 'success', cancelled: run.conclusion === 'cancelled', url: run.html_url };
+  const run = await dispatch('checks.yml', 'merge-train/' + lane, commit, aboard);
+  const result = { ok: run.conclusion === 'success', cancelled: run.conclusion === 'cancelled', gone: run.gone, url: run.html_url };
   if (!result.ok && !result.cancelled) {
     // Without names the group is halved instead.
     try { Object.assign(result, await findBad(lane, base, aboard, run.id)); } catch (e) { say('No names: ' + String(e.stderr || e).slice(-300)); }
@@ -310,7 +337,8 @@ async function run() {
   const script = () => git('rev-parse', mainNow() + ':scripts/merge-train.mjs'), mine = git('rev-parse', 'HEAD:scripts/merge-train.mjs');
   for (;;) {
     // This job can run for hours. The next one is already queued, and it starts with the repaired script.
-    if (script() !== mine) return say('The train script changed on main. The next run takes over.');
+    // It would not know about a group that passed and only has to land, so that comes first.
+    if (!passed.length && script() !== mine) return say('The train script changed on main. The next run takes over.');
     const list = waiting(), ready = new Map();
     for (const w of list.sort((a, b) => rank(a.pr) - rank(b.pr))) {
       if (w.out) sendBack(w.pr, w.out, '자세한 이유는 위 영어 문장에 있습니다.');
@@ -345,7 +373,8 @@ async function run() {
     const kept = new Set(trials.flatMap(t => t.aboard.map(p => p.number)));
     // GitHub can list a PR as open for a moment after it landed.
     for (const [n, pr] of ready) if (within(pr.head.sha, base)) { ready.delete(n); unlabel(n); }
-    const next = nextTrials([...ready.keys()].filter(n => !kept.has(n)), suspects.map(g => g.filter(n => !kept.has(n))), lanes - trials.length);
+    const next = nextTrials([...ready.keys()].filter(n => !kept.has(n)), suspects.map(g => g.filter(n => !kept.has(n))), lanes - trials.length,
+      [...ready.values()].filter(p => p.labels.some(l => l.name === urgent)).map(p => p.number));
     suspects = next.later;
     trials.push(...next.trials.map(group => assemble(base, group.map(n => ready.get(n)))));
     for (const t of trials) for (const pr of t.alone) {
@@ -364,7 +393,7 @@ async function run() {
     let cancelled = false, broken;
     for (const [i, { tip, aboard }] of riding.entries()) {
       const { ok, url } = results[i], numbers = aboard.map(p => p.number);
-      cancelled ||= results[i].cancelled;
+      cancelled ||= results[i].cancelled && !results[i].gone;
       if (results[i].cancelled) say('Cancelled, will be repeated: ' + url);
       else if (ok) {
         if (results[i].landed) continue;

@@ -1302,7 +1302,8 @@ export function createAmbientCrowd(o) {
   // ---- the same crowd as realistic people
   function openPeople() {
     waiting = false;
-    import('../people/walkers.js').then(m => m.createWalkers({ archs: kinds.map((k, i) => k || { id: 'none' + i }), look: (id, sd) => look(id, sd, 1.68) }))
+    import('../people/walkers.js').then(m => m.createWalkers({ archs: kinds.map((k, i) => k || { id: 'none' + i }),
+      dress: o.dress, look: (id, sd, garment) => look(id, sd, 1.68, garment) }))
       .then(w => { if (closed) w.dispose(); else { W = w; sim.clear(); } })
       .catch(e => { console.warn('[amb] people', e); if (!closed) { figures(); failed = true; sim.clear(); } });
   }

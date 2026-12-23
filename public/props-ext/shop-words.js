@@ -22,6 +22,8 @@ export const WORDS = {
   5: ['꽃집', '꽃배달'],
 };
 
+const ENTRANCE = '정문'; // "main entrance": the board over the building's own doors would stay empty otherwise
+
 // Room of a bay without a tenant, or -1 for a lobby.
 export function roomOf(seed, bay) {
   const at = sample(seed, -23, 37) + bay * .618034, h = at - Math.floor(at);
@@ -55,17 +57,24 @@ export function* shopWords(geometry, rects, px, pz, write, porches = []) {
       const t = dx * rx + dz * rz;
       taken.push([t - rects[i + 4] - .15, t + rects[i + 4] + .15]);
     }
+    let door = null; // the bay nearest to a main entrance, with its distance
     for (let i = 0; i < bays; i++) {
       const bay = first + i * dir, words = WORDS[roomOf(seed, bay)];
       if (!words) continue;
       const [t, free] = gap(i * width + .35, (i + 1) * width - .35, taken);
       if (free < 1.5 || free < (width - .7) * .8) continue; // a real sign already names this shop
-      if (porches.some(([a, b, r]) => Math.hypot(x + rx * t - a, z + rz * t - b) < r + .5)) continue;
+      const near = Math.min(...porches.map(([a, b, r]) => Math.hypot(x + rx * t - a, z + rz * t - b) - r));
+      if (near < .5) { if (!door || near < door[0]) door = [near, t, free]; continue; }
       const pick = Math.floor(sample(seed, bay, 43) * words.length);
       const word = words.map((_, j) => words[(pick + j) % words.length]).find(w => !last.includes(w));
       if (!word) continue;
       last.push(word); if (last.length > 5) last.shift();
       write(x + rx * t, z + rz * t, nx, nz, .05, word, Math.min(free, [...word].length * .62), y + MIDDLE * k, LETTER * k, sample(seed, bay, 19) < .88);
+      count++;
+    }
+    if (door) {
+      const [, t, free] = door;
+      write(x + rx * t, z + rz * t, nx, nz, .05, ENTRANCE, Math.min(free, 1.24), y + MIDDLE * k, LETTER * k, true);
       count++;
     }
     yield;

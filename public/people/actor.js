@@ -4,35 +4,37 @@ import { phaseStep, naturalSpeed } from '../avatar/motion-clips.js';
 import { walkClip, standClip, sitClip, timing } from '../npc/motion-pick.js';
 import { STYLES } from '../npc/walk-style.js';
 import { createPoser, jointsOf } from './poser.js';
-import { createActor } from './gestures.js';
+import { at as moment, createActor, inPockets } from './gestures.js';
 import { carriesCane } from './habits.js';
 
 const FADE = .28, SETTLE = 14, SEAT_PAD = .09;          // seconds, seconds, metres from the seat to the pelvis joint
 // 'short' above the knee, true below it: knees stay together
 export const inSkirt = look => { const n = (look.wear || []).map(w => w.name).join(' '); return /skirt-(short|school)/.test(n) ? 'short' : /skirt|dress|chima/.test(n); };
+// skirts, leggings and dresses have none, a coat or jacket over them does
+export const hasPockets = look => { const n = (look.wear || []).map(w => w.name).join(' '); return /coat|puffer|jacket|parka|blazer|windbreaker|hoodie|fleece/.test(n) || !/skirt|dress|chima|leggings/.test(n); };
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const ease = (a, b, k) => a + (b - a) * Math.min(1, k);
 
 // The clip for a moment. `c` is the street citizen when there is one (npc.js fields), otherwise only the speed counts.
-export function pickClip(speed, c, { seed, female, age = 30, slot = 0, talking = 0, skirt = false }) {
-  const style = STYLES[(c?.ws ?? 0) & 15]?.[0] || 'plain', cane = c?.cane || carriesCane(c) ? 1 : 0, kid = age < 13;
+export function pickClip(speed, c, { seed, female, age = 30, slot = 0, talking = 0, skirt = false, pockets = true }) {
+  const wish = STYLES[(c?.ws ?? 0) & 15]?.[0] || 'plain', style = wish === 'pocket' && !pockets ? 'plain' : wish, cane = c?.cane || carriesCane(c) ? 1 : 0, kid = age < 13;
   if (seated(c)) return c.spoon || c.cup || c.st.tableYaw != null ? (talking > 1 ? 'sitTalk' : 'sit') : sitClip({ seed, slot, talking, phone: !!c.sph, back: !!c.st.back, skirt });          // at a table the hands have something to do
   if (c?.transfer && c.transfer.stand < .5) return 'sit';
   const running = c?.gaitMode === 2 || (c?.gaitMode == null && speed > 2.6), moving = c?.gaitMode == null ? speed > .1 : c.gaitMode > 0;
   if (running) return walkClip(style, { seed, running: Math.max(speed, 2.2), kid });
   if (moving) return walkClip(kid && style === 'plain' ? 'kid' : style, { seed, female, cane });
-  return standClip(style, { seed, slot, talking, cane, waiting: !!c?.waiting });
+  const stand = standClip(style, { seed, slot, talking, cane, waiting: !!c?.waiting }); return stand === 'standPocket' && !pockets ? 'stand' : stand;
 }
 
 // Which clip a person is in and how far through it. Shared by the bodies drawn here and by the crowd in levels.js.
 export function createMind(bank, look, seed) {
-  const own = timing(seed), female = look.sex === 'f', skirt = inSkirt(look); let slot = 0, since = own.phase * SETTLE, fresh = true;
+  const own = timing(seed), female = look.sex === 'f', skirt = inSkirt(look), pockets = hasPockets(look); let slot = 0, since = own.phase * SETTLE, fresh = true;
   const mind = {
     clip: null, phase: own.phase, changed: false,
     // leg: metres from the hip to the ground. talking: 0 no, 1 listening, 2 speaking.
     step(dt, speed, c, talking, leg) {
       if ((since += dt) > SETTLE && !mind.clip?.stride) { since = 0; slot++; }
-      const next = bank.clips.get(pickClip(speed, c, { seed, female, age: look.age, slot, talking, skirt })) || bank.clips.get('stand');
+      const next = bank.clips.get(pickClip(speed, c, { seed, female, age: look.age, slot, talking, skirt, pockets })) || bank.clips.get('stand');
       mind.changed = next !== mind.clip;
       if (mind.changed) {
         // walking clips all start on the same foot, so a change of gait keeps the step; the first step comes from the citizen
@@ -77,6 +79,11 @@ export function skeletonView(THREE, root, bones, list) {
 export function createDriver(bank, look, seed) {
   if (typeof seed !== 'number') seed = hash(seed); // names and ids too, or everybody would move in step
   const mind = createMind(bank, look, seed), acts = createActor(), size = look.scale || 1; let poser = null, talk = 0, seat = 0, last = null, k = 1, lastPhase = 0, gaze = null, sitting = null;
+  // hands in the pockets while such a clip plays, unless that hand has something else to do
+  const pockets = (lap, list) => {
+    const was = last && k < 1 && inPockets(last.name) ? 1 - k : 0, w = (inPockets(mind.clip?.name) ? k : 0) + was; if (w < .002) return list;
+    return [...['L', 'R'].map(s => { const busy = Math.min(1, list.reduce((m, g) => Math.max(m, g.side === s ? g.w : 0), 0) * 1.5); return moment('pocket', 1, { side: s, w: w * w * (3 - 2 * w) * (1 - busy), arg: lap?.[s].pouch }); }), ...list];
+  };
   const driver = {
     mind, acts, get marks() { return poser?.marks; },
     // speed in m/s. move: 'wave' and the like. c: the citizen, if there is one. line: the words being said right now.
@@ -92,7 +99,7 @@ export function createDriver(bank, look, seed) {
     pose(body, dt, played = false) {
       poser ||= createPoser(bank, body); const s = { look: Math.abs(gaze?.[0] || 0) + Math.abs(gaze?.[1] || 0) > .01 ? gaze : null, seat: seat > .01 && sitting ? { ...sitting, k: seat } : null };
       if (!played) Object.assign(s, { clip: mind.clip, phase: mind.phase, from: last && k < 1 ? { clip: last, phase: lastPhase, k } : null });
-      const r = poser.apply(s, acts.step(dt)), mood = {}; for (const n of ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink']) mood[n] = (look.mood?.[n] || 0) + (r.mood[n] || 0); mood.talk = Math.max(talk, r.mood.talk || 0); return mood;
+      const r = poser.apply(s, pockets(body.lap, acts.step(dt))), mood = {}; for (const n of ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink']) mood[n] = (look.mood?.[n] || 0) + (r.mood[n] || 0); mood.talk = Math.max(talk, r.mood.talk || 0); return mood;
     },
     eyes: c => [Math.max(-.35, Math.min(.35, c?.eyeYaw || 0)), c?.chatGaze?.eye || 0],
   };

@@ -173,7 +173,7 @@ export function createCarjack(g) {
     // 골목에 세워 둔 차(traffic.parked)도 통과할 수 없고 지붕에 올라설 수 있다.
     for (const q of tr()?.parked || []) { const m = q.motion, k = q.skid; solidBox(m[4], m[5], m[6], m[9], q.len * 0.5, q.wid * 0.5, 1.5, k?.vx || 0, k?.vz || 0, q); }
     const sp = curSpec();
-    if (sp && st.mode === 'walk' && !(jack && jack.swapped)) {
+    if (sp && sp.kind !== 'boat' /* 배는 갑판을 걷는다: moving-solids.js */ && st.mode === 'walk' && !(jack && jack.swapped)) {
       solidBox(C.pos.x, C.pos.y - 0.1, C.pos.z, C.yaw + PI, sp.length * 0.5, (sp.body || sp.width) * 0.5, sp.height || 1.5, coast ? -sin(C.yaw) * coast.v : 0, coast ? -cos(C.yaw) * coast.v : 0, 'me'); // 사양에 길이,폭이 없는 차(기본 차 등)는 승용차 크기로: 없으면 위치가 NaN이 되어 화면이 검게 됨
     }
     pushProps(P, 0.36, P.y);
@@ -1159,7 +1159,7 @@ export function createCarjack(g) {
   // 실제 비율 몸은 자동차 안에서도 보인다: 유리 너머로 운전석에 앉아 운전대를 잡는다. 눈높이는 1인칭(driveView)과 같은 식이다
   const AT_WHEEL = { do: 'drive', sit: .28, still: true, off: true };
   function seatInCar(p) {
-    const sp = curSpec(); if (st.mode !== 'drive' || jack || exitA || fp || !sp || /^(moto|plane|heli)$/.test(sp.kind) || !p.children.some(o => o.visible && o.userData.sits)) return null;
+    const sp = curSpec(); if (st.mode !== 'drive' || jack || exitA || fp || !sp || /^(moto|plane|heli|boat)$/.test(sp.kind) || !p.children.some(o => o.visible && o.userData.sits)) return null;
     const bus = sp.kind === 'bus', eye = bus ? 1.78 : sp.height * .78, sit = bus ? .42 : clamp(eye - .98, .2, .42);
     return { x: -.21 * sp.width, y: eye - .74 - sit, z: bus ? -.4 * sp.length : -.02 * sp.length, sit };
   }
@@ -1213,7 +1213,7 @@ export function createCarjack(g) {
     } else if (st.mode === 'drive') {
       const F = fl(), sp = curSpec();
       if (!sp || !F?.root) { restoreFp(); return; }
-      if (sp.kind === 'plane' || sp.kind === 'heli') {
+      if (sp.kind === 'plane' || sp.kind === 'heli' || sp.kind === 'boat') {
         leaveCabin();
         if (!flyView(F, dt)) restoreFp();
         return;

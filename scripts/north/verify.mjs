@@ -1502,7 +1502,13 @@ for(const p of Object.values(sites).filter(s=>!s.pack)){
   nearby.addExtra(boxes);
   assert.ok(Number.isFinite(y) && !nearby.push({x,z},.35,y+.5),'Blocked view at '+p.key);
   checkKerb(p,lanes,x,z,yaw,pitch);
-  checkSeasons(p,x,z,scene.getObjectByName(p.name));
+  if(crowns.has(p.key)||grassRanges.has(p.key)) {
+    // prime() can resolve with a silhouette. Like the district checks
+    // below, compare near foliage offsets only after that mesh arrives.
+    const detailed=await displayedDetail(p,{x,z});
+    assert.equal(detailed.geometry.attributes.position.count,counts.get(p.key)[1],'Missing seasonal detail '+p.key);
+    checkSeasons(p,x,z,detailed);
+  }
   if(p.key==='station') {
     // At this scale the old four grass pixels stuck through the stone
     // kerb. The separate lawn beside the benches must keep its cover.
@@ -1874,6 +1880,45 @@ for(const p of heritage) {
     const [a,b]=world(p,11.67,55.62);
     assert.ok(nearby.push({x:a,z:b},.35,p.y+.51),'Missing equipment trolley');
     for(const a of [-5.83,-3.31,-.79])await crossSite(p,nearby,[[a,61.19,0],[a,53,.01]]);
+  }
+  if(p.key==='riverGardens'){
+    // The four arms of a lamp used to appear as the walls of a house.
+    // Check the streamed building chunks as well as the district mesh.
+    const lights=[
+      [-81.449,89.939,8.97],[77.996,94.531,8.43],
+      [80.031,-80.472,10.72],[-83.776,-82.048,10.93],
+      [93.759,151.575,5.26],[44.779,150.544,5.26],
+      [-49.922,147.744,5.26],[-98.922,145.632,5.26],
+      [-96.52,-7.2,10.78],[76.08,30.03,10.78],
+    ];
+    const {position,uv}=obj.geometry.attributes;
+    assert.ok(position.count<=370000 && counts.get(p.key)[0]<54000);
+    assert.equal(p.finish,'eastbank');
+    const tops=lights.map(()=>-Infinity);
+    for(let i=0;i<position.count;i++){
+      // Glass in the left portion of cell 9, shared by the night map.
+      if(Math.floor(uv.getY(i)*4)!==1 || uv.getX(i)<.25 || uv.getX(i)>.35)continue;
+      const u=position.getX(i)+89.08,v=position.getZ(i)-33.6;
+      for(const [j,[a,b]] of lights.entries()){
+        if(Math.abs(a-u)<2.62 && Math.abs(b-v)<2.62)tops[j]=Math.max(tops[j],p.y+position.getY(i));
+      }
+    }
+    for(const [j,[a,b,h]] of lights.entries()){
+      const [u,v]=world(p,a-89.08,b+33.6);
+      const chunk=decodeChunk((await w.buildChunk(Math.floor(u/500),Math.floor(v/500))).raw);
+      assert.ok(!chunk.buildings.some(o=>pointInPoly(u,v,o.pts)),'House over a lamp '+j);
+      assert.ok(nearby.push({x:u,z:v},.12,h+.73),'Missing lamp base '+j);
+      assert.ok(Math.abs(tops[j]-h-(j<4?5.44:j<8?8.43:1.91))<.06,'Unlit lamp '+[j,tops[j]]);
+      if(j>=4)continue;
+      for(const du of [-1.72,1.72])for(const dv of [-1.72,1.72]){
+        const ground=await groundAt(...world(p,a+du-89.08,b+dv+33.6));
+        assert.ok(ground>h-.38 && ground<h+.317,'Plinth off the ground '+[j,ground,h]);
+      }
+      for(const du of [-2.28,2.28]){
+        const [x,z]=world(p,a+du-89.08,b+33.6);
+        assert.ok(!nearby.push({x,z},.34,h+.77),'Blocked passage past the lamp '+j);
+      }
+    }
   }
   if(p.key==='sosanStadium'){
     assert.equal(p.finish,'sosanstadium');
@@ -3456,6 +3501,32 @@ for(const p of heritage) {
     assert.ok(obj.material[1].isMeshStandardMaterial);
     assert.equal(local.deck(...world(p,0,28)),p.y+.06);
   }
+  if(p.key==='hwanggumbolMetro') {
+    const palace=scene.getObjectByName(sites.inmin.name);
+    assert.equal(palace?.material?.[0]??palace?.material,obj.material,'Reuse the nearby culture atlas');
+    const clock=scene.getObjectByName('Hwanggumbol clock');
+    assert.ok(clock.visible && clock.count===2);
+    const previous=clock.instanceMatrix.array.slice();
+    displayHour=16.35;
+    local.update({x,z},new Map(),collider);
+    for(const i of [0,16])assert.notDeepEqual(clock.instanceMatrix.array.slice(i,i+16),previous.slice(i,i+16));
+    displayHour=12;
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<=1500*3 && near<=9800*3 && p.walks.length===5);
+    // Clock and body must disappear together, even while the district
+    // and its collision shapes are still cached on the return journey.
+    local.update({x:p.x+p.horizon+1,z:p.z},new Map(),collider);
+    assert.ok(!clock.visible && !scene.getObjectByName(p.name));
+    local.update({x,z},new Map(),collider);
+    assert.ok(clock.visible);
+    await checkStairs(p,nearby,-.36,26,18.2,.3);
+    const raw=await w.buildChunk(Math.floor(p.x/500),Math.floor(p.z/500));
+    assert.ok(!decodeChunk(raw.raw).buildings.some(b=>pointInPoly(p.x,p.z,b.pts)),'Duplicate metro shell');
+    for(const [a,b] of [[-2.705,20.03],[-.36,16.57],[-20.61,57.43],[.04,61.55],[17.82,62.32]]){
+      const [u,v]=world(p,a,b);
+      assert.ok(nearby.push({x:u,z:v},.31,await groundAt(u,v)+.38)?.b?._landmark,'Missing pier or planter '+[a,b]);
+    }
+  }
   if(p.key==='kaesonMetro') {
     const clock=scene.getObjectByName('Kaeson clock');
     assert.equal(clock.count,4);
@@ -4024,9 +4095,14 @@ for(const p of heritage) {
   assert.equal(streams,48*16*12);
   assert.equal(rings,48*3*18*6);
   const {seconds,light}=garden.material.uniforms;
+  const material=()=>scene.getObjectByName(p.name).material;
+  const evening=material().emissiveMap;
+  assert.ok(evening && material().emissiveIntensity<.1);
   assert(light.value===1&&seconds.value>0);
   globalThis.__game.env={pinnedTod:'night'};
   local.update(p,new Map(),collider);
+  assert.equal(material().emissiveMap,evening);
+  assert.ok(material().emissiveIntensity>.9);
   assert.equal(light.value,0);
   assert.ok(seconds.value>0);
   delete globalThis.__game.env;

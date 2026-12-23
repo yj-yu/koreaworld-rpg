@@ -78,6 +78,9 @@ for (const arch in ARCH) for (let i = 0; i < 60; i++) for (const season of seaso
 assert.ok(wear.size > 60, 'the street wears only ' + [...wear]);
 // the weather decides within a season: long down in hard frost, light down when it is mild, no suede in the rain
 const crowd = air => { const n = {}; for (let i = 0; i < 1500; i++) { const uuid = 'w' + i, arch = i % 2 ? 'kr-youth-f' : 'kr-youth-m', p = { uuid, age: 16 + i % 45 }, l = W.lookFrom(archAvatar(p, arch, { heightM: 1.66 }, archLook(p, arch)), { id: uuid, age: p.age, job: 'youth', ...air }); for (const w of [...l.wear, l.shoes]) n[w.name] = (n[w.name] || 0) + 1; } return k => n[k] || 0; };
+// between 8 and 12 degrees a coat or jacket is worn by most, at 18 by few, and strong blue trousers are rare
+const coats = n => ['coat', 'fleece', 'puffer-light', 'windbreaker', 'jacket-crop', 'jacket-denim', 'jacket-varsity', 'jacket-varsity-green', 'track-top', 'hoodie-zip'].reduce((a, k) => a + n(k), 0) / 1500, cool = coats(crowd({ season: 'm', temp: 10 })), soft = coats(crowd({ season: 'm', temp: 18 }));
+assert.ok(cool > .65 && soft < .45, `coats and jackets: ${cool} at 10 degrees, ${soft} at 18`);
 const frost = crowd({ season: 'w', temp: -8 }), mild = crowd({ season: 'w', temp: 6 }), rain = crowd({ season: 'm', temp: 15, wet: true }), dry = crowd({ season: 'm', temp: 15 }), snow = crowd({ season: 'w', temp: -8, wet: true });
 assert.ok(frost('puffer-long') > 1.8 * mild('puffer-long') && !frost('puffer-light') && mild('puffer-light') > 100 && !frost('jacket-varsity')); assert.ok(rain('windbreaker') > 1.3 * dry('windbreaker')); assert.ok(frost('fur-boots') && !snow('fur-boots')); assert.ok(dry('jeans-wide') > dry('jeans-skinny') * 2);
 assert.ok(patterned > street * .02 && patterned < street * .15, `${patterned} of ${street} people wear a pattern, most should be in plain cloth`);

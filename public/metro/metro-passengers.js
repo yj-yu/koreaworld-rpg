@@ -5,8 +5,10 @@
 export const benches=[-12,-2.4,2.4,12];
 const seats=[[2.92,1],[-2.4,-1],[-1.88,1],[12.52,1],[-11.48,-1],[1.88,-1],
   [1.36,1],[-2.92,-1],[-12.52,1],[11.48,-1]];
-const coachSeats=[[3.32,1],[-2.4,-1],[-1.48,1],[12, -1],[-11.08,1],[1.48,-1],
-  [1.48,1],[-3.32,-1],[-12.92,1],[11.08,-1]];
+// Express seats: the row, and the seat centre across the coach. The seat the
+// player takes (window side at the middle of a bay, far side) stays free.
+const coachSeats=[[3.32,1.135],[-2.4,-.675],[-1.48,.675],[12,-1.135],[-11.08,1.135],[1.48,-1.135],
+  [1.48,.675],[-3.32,-1.135],[-12.92,1.135],[11.08,-.675]];
 const doors=[4.8,-4.8,9.6,-9.6,0], coachDoors=[9.6,-9.6,0];
 const progress=t=>Math.max(0,Math.min(1,t));
 
@@ -53,7 +55,7 @@ export function createCrowd(train,platform,edge,y) {
     }
     for(let i=0;i<count*2;i++) {
       const [x,s]=(intercity?coachSeats:seats)[i];
-      add(route+'/seat/'+i,train,x,s*1.063,intercity?Math.PI/2:s===1?Math.PI:0,'sit');
+      add(route+'/seat/'+i,train,x,intercity?s:s*1.063,intercity?Math.PI/2:s===1?Math.PI:0,'sit');
     }
     const boarding=intercity?coachDoors:doors;
     for(let i=0;i<Math.min(count,boarding.length);i++) {

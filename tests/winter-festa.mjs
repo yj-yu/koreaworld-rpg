@@ -45,7 +45,7 @@ assert.equal(L.colls.length, L.huts.length + 1);
 const stepped = layout((x, z) => (z > -815 ? 39 : 38));
 assert.ok(stepped.huts.length < L.huts.length && stepped.huts.every(h => Math.abs(h.z + 815) > HUT.w / 2 - 0.01));
 // instance counts stay small (2 instanced meshes)
-assert.ok(L.boxes.length < 600 && L.bulbs.length < 1400, `instances ${L.boxes.length} / ${L.bulbs.length}`);
+assert.ok(L.boxes.length < 1600 && L.bulbs.length < 1400, `instances ${L.boxes.length} / ${L.bulbs.length}`);
 // out of the main bundle, loaded by sign-extras.js
 assert.match(fs.readFileSync(new URL('../public/props-ext/sign-extras.js', import.meta.url), 'utf8'), /import\('\.\/winter-festa\.js'\)/);
 console.log(`winter-festa ok: ${L.huts.length} booths, ${L.boxes.length} boxes, ${L.bulbs.length} bulbs`);

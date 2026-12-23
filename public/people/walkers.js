@@ -10,7 +10,7 @@ import { createFlock } from './flock.js';
 import { createActor } from './gestures.js';
 import { createPoser } from './poser.js';
 import { getStage, air } from './stage.js';
-import { inColour, keepsColour, lookFrom } from './wardrobe.js';
+import { inColour, keepsColour, lookFrom, piece } from './wardrobe.js';
 
 // How many different people stand for each body type, and how old they are. An estimate: enough that twins are rarely in one view.
 const CAST = { 'kr-office-m': [9, 28, 58], 'kr-office-f': [9, 26, 54], 'kr-youth-m': [9, 19, 34], 'kr-youth-f': [10, 18, 34], 'kr-worker': [4, 32, 60], 'kr-senior-m': [6, 65, 82], 'kr-senior-f': [6, 64, 82], 'kr-child-boy': [3, 7, 12], 'kr-child-girl': [3, 7, 12] };
@@ -22,7 +22,7 @@ const linear = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => { v /= 255; 
 const BASE = linear(hex(PLAIN)), DENIM_BASE = linear(hex('#46597a')), bluish = ([r, g, b]) => b >= r * .97 && b >= g * .95 && Math.max(r, g, b) < .5;
 const mixed = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return (n ^ n >>> 13) >>> 0; };
 
-export function castLooks(archs, share = 1, when = { season: 'm' }) {
+export function castLooks(archs, share = 1, when = { season: 'm' }, dress) {
   const out = [];
   for (const { id } of archs) {
     const [many, from, to] = CAST[id] || [4, 25, 60], n = Math.max(2, Math.round(many * share));
@@ -33,6 +33,12 @@ export function castLooks(archs, share = 1, when = { season: 'm' }) {
       } while (look.wear.some(w => keepsColour(w.name)) && ++again < 9);
       let low = look.wear.find(w => w.name !== 'leggings'); // legs come first
       if (k % 5 < 3 && low.name === 'chinos' && !/worker|office/.test(id)) { raw.colors.bottom = '#46597a'; look = lookFrom(raw, { id: uuid, age, ...when, job }); low = look.wear.find(w => w.name !== 'leggings'); }
+      // Select the same face, hair and body before applying any local
+      // cut. A blue base chosen for the original jeans would tint slacks.
+      if (dress?.(look, id, k, when.season, piece)) {
+        low = look.wear.find(w => w.name !== 'leggings');
+        raw.colors.bottom = PLAIN;
+      }
       if (!keepsColour(look.shoes.name)) look.shoes.tint = BASE.map(x => x / .785); const top = look.wear.findLast(w => !/^(work-vest|vest-tactical|apron)/.test(w.name)); if (/^coat/.test(top.name) && top.pattern === 'check' && k % 3) delete top.pattern; // lent to many: the same checks would be seen too often
       const own = x => (keepsColour(x) ? '' : x); // painted shoes are not dyed
       const denim = DENIMS.test(low.name), blue = denim || raw.colors.bottom !== PLAIN; low.tint = inColour(low.name, blue ? '#46597a' : PLAIN); top.tint = inColour(top.name, PLAIN);
@@ -43,8 +49,8 @@ export function castLooks(archs, share = 1, when = { season: 'm' }) {
   return out.sort((a, b) => a.k - b.k); // one of every kind first, so the street is mixed while the rest is being made
 }
 
-export async function createWalkers({ archs, look: colours }) {
-  const stage = await getStage(), { levels, bank } = stage, { walks } = levels, cast = castLooks(archs, levels.room > 1000 ? 1 : .6, air());
+export async function createWalkers({ archs, look: colours, dress }) {
+  const stage = await getStage(), { levels, bank } = stage, { walks } = levels, cast = castLooks(archs, levels.room > 1000 ? 1 : .6, air(), dress);
   const byArch = archs.map(a => cast.filter(m => m.arch === a.id)), shapes = cast.map(m => (m.shape = levels.cast(m.look))); cast.forEach((m, i) => { m.at = i; });
   const flock = createFlock({ place: levels.place, first: levels.firstFree, room: levels.room, members: cast.length }), list = [], close = new Set(); let used = 0, clock = 0, baked = 0, fit = 1, wantClose = 0, hidden = true, gone = false;
   const turned = new stage.THREE.Quaternion(), eye = { x: 0, y: 0, z: 0 }; let focal = 900; const drawn = { seen: 0 };
@@ -55,7 +61,7 @@ export async function createWalkers({ archs, look: colours }) {
 
   // ---- one walker
   function person(archIndex, seed, archId) {
-    const pool = byArch[archIndex], m = pool[mixed(seed) % pool.length], c = colours(archId, seed), h = mixed(seed ^ 0x5bd1e995), low = Math.abs(c.lk?.[2] ?? 0x202020), wish = [low >> 16 & 255, low >> 8 & 255, low & 255].map(x => x / 255);
+    const pool = byArch[archIndex], m = pool[mixed(seed) % pool.length], c = colours(archId, seed, m.look.dye.top), h = mixed(seed ^ 0x5bd1e995), low = Math.abs(c.lk?.[2] ?? 0x202020), wish = [low >> 16 & 255, low >> 8 & 255, low & 255].map(x => x / 255);
     const top = over(linear(c.c), BASE), bottom = m.blue ? over(m.denim && !bluish(wish) ? linear(hex(DENIM[h % DENIM.length])) : wish, DENIM_BASE) : over(wish, BASE), shoes = over(linear(hex((m.leather ? LEATHER : RUBBER)[(h >>> 8) % 4])), BASE);
     return { m, seed, own: timing(seed), kid: m.age < 13, dye: { top, bottom, shoes, packed: [packDye(top), packDye(bottom), packDye(shoes)] }, style: -1, walk: null, name: '', act: null, e: null, row: 0, was: 0, since: -9, slot: -1, still: '', stillFor: -9, born: -1, body: null, seenAt: 0, phase: 0, x: 0, y: 0, z: 0, yaw: 0, show: 1, lean: 0 };
   }

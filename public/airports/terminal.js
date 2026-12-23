@@ -1,11 +1,10 @@
 import {checkpoint} from './checkpoint.js';
 import {lounge} from './lounge.js';
-import {cabinInterior} from './cabin.js';
 import {hallHalf,elbow,jetX,sill,floorAt} from './boarding.js';
 
 // Measurements are relative to the signed entrance, in metres. Keep the
 // walking strip, the stepped floor and the jet's sill on the same datum.
-export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,cabin,sleeve,security,barrier}) {
+export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,sleeve,security,barrier}) {
   const {t}=stand, d=t.door, H=hallHalf;
   const b=(x,z,w,l,y,h,c,m,solid)=>box(t,d+x,z,w,l,y,h,c,m,solid);
   const board=(text,x,z,y,w,h)=>{
@@ -205,7 +204,4 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,c
     b(-i,elbow,.055,2.6,sill+.012,.01,metal,sleeve);
     b(-i,elbow,.15,.82,sill+2.3,.05,0xffffff,sleeve);
   }
-  cabinInterior(
-    (x,z,w,l,y,h,c)=>b(jetX+x,elbow-z,w,l,sill+y,h,c,cabin),
-    (x,z,y)=>pt(t,d+jetX+x,elbow-z,sill+y),cabin);
 }
