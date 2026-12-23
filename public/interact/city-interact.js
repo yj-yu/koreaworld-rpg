@@ -178,6 +178,11 @@ export async function createCityInteract(g) {
     const r = kpassRefund(done, kpassCat(+g.npc?.()?.life?.n?.age, done)), q = await g.quests();
     if (r.won > 0 && q.addWon) { q.addWon(r.won); g.toast(fmt(globalThis.__i18n?.tr?.(T.kpass) ?? T.kpass, { k: r.n, n: r.won.toLocaleString() })); }
   };
+  function startBusLeg(xs) {
+    // A quick exit can precede the next proximity scan.
+    rideOn = true;
+    busLeg = { paid: xs.base, k: xs.k };
+  }
   const atBusStop = tr => !tr?.riding && !st.metro && st.mode === 'walk' &&
     waitBus.owner === g.npc?.()?.life?.n?.uuid && hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) <= 3;
 
@@ -216,8 +221,7 @@ export async function createCityInteract(g) {
     if (q.addWon) logSpend('🚌', request.name || T.spendTransit, f);
     sfx('tap');
     kpRide(f);
-    rideOn = true; // A quick exit can precede the next proximity scan.
-    busLeg = { paid: xs.base, k: xs.k };
+    startBusLeg(xs);
     g.toast(fmt(T.busBoard, { n: f.toLocaleString() }));
   }
 
@@ -268,7 +272,7 @@ export async function createCityInteract(g) {
       if (broke) g.toast(T.busPoor);
       return broke;
     }
-    kpRide(fare); busLeg = { paid: xs.base, k: xs.k };
+    kpRide(fare); startBusLeg(xs);
     return true;
   }
   // The exit reader knows the real last stop, including after a transfer.

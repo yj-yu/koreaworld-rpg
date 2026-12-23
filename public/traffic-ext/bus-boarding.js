@@ -66,6 +66,7 @@ export function createBusBoarding(c) {
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   const say = (k, a, m) => { const no = c.no(a); return T[k][no ? 1 : 0].replace('{no}', no).replace('{m}', m); };
   const open = a => doorOpen(a, now());
+  const passenger = () => G()?.npc?.life?.n?.uuid;
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
 
   // ---- 정류장과 버스 부르기 ----
@@ -193,7 +194,7 @@ export function createBusBoarding(c) {
 
   function board(bus, walk = true) {
     if (step || c.rider() || st.seat) return false;
-    step = { kind: walk ? 'go' : 'in', bus, spawn: bus.spawnN, t: 0, y0: P.y, wait: 0, paid: 0, x: P.x, z: P.z, stuck: 0 };
+    step = { kind: walk ? 'go' : 'in', bus, spawn: bus.spawnN, owner: passenger(), t: 0, y0: P.y, wait: 0, tapping: false, x: P.x, z: P.z, stuck: 0 };
     armed = false; st.seat = control;
     return true;
   }
@@ -228,9 +229,11 @@ export function createBusBoarding(c) {
     st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 2.6);
   }
   // walking.js가 걷는 대신 부른다 (st.seat)
+  const present = s => st.mode === 'walk' && !st.metro && s.bus.spawnN === s.spawn && s.bus.active &&
+    hypot(P.x - s.x, P.z - s.z) <= 4 && (s.kind === 'out' || !c.rider() && s.owner === passenger());
   function control(dt) {
     const s = step, bus = s?.bus, m = bus?.motion;
-    if (!s || st.mode !== 'walk' || bus.spawnN !== s.spawn || !bus.active || hypot(P.x - s.x, P.z - s.z) > 4) { end(); return false; }
+    if (!s || !present(s)) { end(); return false; }
     s.t += dt;
     if (s.kind !== 'go') hold(bus);
     if (s.kind !== 'out') look(bus, dt);
@@ -249,14 +252,10 @@ export function createBusBoarding(c) {
       }
       if (far < .25) { s.kind = 'in'; s.y0 = P.y; }
     } else if (s.kind === 'in') {
-      const lat = onBus(bus, P.x, P.z)[0], tap = lat < IN + .3;
-      if (tap && !s.paid) { s.paid = 1; pay(bus).then(ok => { if (step === s) s.paid = ok ? 2 : 3; }, () => { s.paid = 3; }); }
-      if (s.paid === 3) { s.kind = 'out'; s.gate = 0; s.back = true; }
-      else {
-        const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
-        const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
-        if (s.paid === 2 && d < .05) { end(); c.ride(bus); return true; }
-      }
+      const lat = onBus(bus, P.x, P.z)[0];
+      const [x, z] = doorPoint(bus, 0, IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
+      const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
+      if (d < .05 && !s.tapping) { s.tapping = true; pay(s); }
     } else {
       const [x, z] = doorPoint(bus, s.gate, 2.35), lat = onBus(bus, P.x, P.z)[0], k = max(0, min(1, (lat - IN) / (2.1 - IN)));
       const d = stride(x, z, 1.2, dt, m[5] + (s.y0 - m[5]) * k + stepUp(lat));
@@ -266,7 +265,24 @@ export function createBusBoarding(c) {
     return true;
   }
   // 요금은 문 안 단말기에서 낸다(지하철 개찰구와 같은 지갑). 지갑이 아직 없으면 그냥 탄다
-  const pay = async bus => { const I = G()?.interact; return I?.busEnter ? I.busEnter(c.no(bus)) : true; };
+  async function pay(s) {
+    // The wallet checks this again immediately before the debit. A new
+    // citizen or a recycled bus can occupy the same coordinates.
+    const active = () => {
+      if (step !== s || st.seat !== control || !present(s)) return false;
+      const [x, z] = doorPoint(s.bus, 0, IN);
+      return hypot(P.x - x, P.z - z) < .35;
+    };
+    const I = G()?.interact;
+    let ok = false;
+    try { ok = !I?.busEnter || await I.busEnter(c.no(s.bus), active); } catch {}
+    if (!active()) {
+      if (step === s && st.seat === control) end();
+      return;
+    }
+    if (ok) { end(); c.ride(s.bus); }
+    else { s.kind = 'out'; s.gate = 0; s.back = true; }
+  }
 
   /** 버스 안에서 문으로 나간다. 0 앞문, 1 뒷문. 문이 닫혀 있으면 false */
   function leave(gate = 1) {
@@ -307,7 +323,8 @@ export function createBusBoarding(c) {
     return false;
   }
   function wait(on = true) {
-    armed = on && !c.rider(); if (armed) { spot = [P.x, P.z]; c.toast?.(tr(T.armed)); }
+    armed = on && !c.rider() && !step;
+    if (armed) { spot = [P.x, P.z, passenger()]; c.toast?.(tr(T.armed)); }
     return armed;
   }
   let spot = [0, 0];
@@ -360,6 +377,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
   let tick = 0;
   function frame(dt) {
     const bus = c.rider(), t = c.trip();
+    if (armed && (st.mode !== 'walk' || st.metro || passenger() !== spot[2] || hypot(P.x - spot[0], P.z - spot[1]) > 3)) armed = false;
     drawDoors(c.THREE, c.scene, cityBuses, now(), G()?.camera?.position || P, c.uBusDoor, c.night(), a => a === bus && !!t?.cabinInside);
     if (step && st.seat !== control) step = null;
     if (bus) {
@@ -403,6 +421,6 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     /** 걷지 않고 바로 타기 (점검용) */
     seat(ag) { end(); return c.ride(ag); },
     get stepping() { return step?.bus || null; }, get stop() { return stop; }, get call() { return call; }, get armed() { return armed; }, get served() { return served; },
-    dispose() { bar?.remove(); },
+    dispose() { armed = false; release(); if (step) end(); bar?.remove(); },
   };
 }

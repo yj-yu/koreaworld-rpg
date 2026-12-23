@@ -307,6 +307,41 @@ assert.notEqual(saved.get(passKey), busPass);
   tr.nearestBus = nearest;
   tick(2);
   assert.equal(ci.metroQuote(station).sf, 0, 'keep the transfer even when alighting before the next scan');
+
+  // The door module can arrive before the click, during the initial
+  // search or after the wallet request. The reader owns the only debit.
+  now += 120 * 6e4;
+  const balance = won, journal = new Map(saved);
+  for (const when of ['ready', 'search', 'wallet', 'walking']) {
+    let requests = 0;
+    const doors = { stepping: when === 'walking', wait() { requests++; } };
+    if (when === 'ready') tr.boarding = doors;
+    await wait();
+    if (when === 'wallet' || when === 'walking') tick(1);
+    tr.boarding = doors;
+    if (when === 'wallet') await settle();
+    tick(3);
+    await settle();
+    assert.equal(requests, Number(when !== 'walking'), when);
+    assert.equal(won, balance);
+    assert.deepEqual(saved, journal);
+    assert.equal(riding, null);
+    delete tr.boarding;
+  }
+  let present = true;
+  const pending = ci.busEnter('9401', () => present);
+  present = false;
+  assert.equal(await pending, false);
+  assert.equal(won, balance);
+  assert.deepEqual(saved, journal);
+  globalThis.__game.clockH = () => 26;
+  assert.equal(ci.busQuote('9401').fare, J.fare.busNight, 'the reader uses the running clock');
+  delete globalThis.__game.clockH;
+  assert.equal(await ci.busEnter('9401', () => true), true);
+  assert.equal(balance - won, J.fare.busKind.metro);
+  assert.equal(JSON.parse(saved.get(passKey)).trips.length, JSON.parse(journal.get(passKey)).trips.length + 1);
+  tick(2);
+  assert.equal(ci.metroQuote(station).sf, 0, 'a door boarding can end between proximity scans');
 }
 Date.now = realNow;
 console.log('transit-transfer OK');

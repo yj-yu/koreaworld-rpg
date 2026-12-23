@@ -128,4 +128,46 @@ function world({ pay = true } = {}) {
   // 열린 앞문으로 직접 걸어 들어가도 탄다
   const [x, z] = doorPoint(b, 0, 1.7); st.pos.set(x, 10.1, z); globalThis.__game.velVec.set(0, 0, -1.4); await w.step(); assert(api.stepping, 'walking into the open door boards');
 }
+// A delayed reader must only charge the same passenger on the same bus.
+for (const cancel of ['switch', 'recycle', 'leave', 'dispose', 'none']) {
+  const w = world(), { st, bus: b, api } = w;
+  const n = { uuid: 'first' };
+  globalThis.__game.npc = { life: { n } };
+  let release, taps = 0;
+  globalThis.__game.interact.busEnter = async (no, active) => {
+    assert.equal(no, '101');
+    taps++;
+    await new Promise(resolve => { release = resolve; });
+    if (active && !active()) return false;
+    w.paid++;
+    return true;
+  };
+  b.edge = E[1]; b.motion[0] = b.motion[4] = 100; b.servedStop = true; b.doorAt = 0; b._dw = b.motion[2] = 30;
+  await w.run(1);
+  api.wait();
+  assert(await w.run(12, () => release), 'the front door requested the fare');
+  await w.run(.3);
+  assert.equal(taps, 1);
+  if (cancel === 'switch') n.uuid = 'second';
+  if (cancel === 'recycle') b.spawnN++;
+  if (cancel === 'leave') st.pos.x += 2;
+  if (cancel === 'dispose') api.dispose();
+  release();
+  await w.run(.6);
+  assert.equal(w.paid, Number(cancel === 'none'), cancel);
+  assert.equal(w.rider, cancel === 'none' ? b : null, cancel);
+  assert.equal(st.seat, null);
+}
+{
+  const w = world(), n = { uuid: 'first' };
+  globalThis.__game.npc = { life: { n } };
+  w.api.wait();
+  n.uuid = 'second';
+  await w.step();
+  assert(!w.api.armed, 'the next citizen did not ask to wait');
+  w.api.wait();
+  w.st.pos.x += 6;
+  await w.step();
+  assert(!w.api.armed, 'moving away without a key press cancels the wait');
+}
 console.log('bus boarding ok');
