@@ -33,16 +33,19 @@ function getRing(b) {
 }
 
 // 서울스퀘어의 서쪽 보도는 앵커보다 6~9m 낮고 남쪽으로 기운다.
-// Sample each half of the 25 lobby bays on the same triangles as the player.
-function squareGrade([south, north]) {
+// Sample both sides of the northwest corner on the same triangles as the player.
+function squareGrade([south, north, east]) {
   const id = 'seoul-square';
   const { yOff } = JSON.parse(readFileSync('public/data/landmarks-meta.json')).meta.find(a => a.id === id);
   const base = JSON.parse(readFileSync('public/data/world-static.json')).landmarkDemY[id] + yOff;
   const tile = decodeSurfaceTile(Uint8Array.from(readFileSync('public/chunks/height_-1_1.bin')).buffer);
   const { heights, n, x0, z0, cell, cover } = tile;
-  const dx = south[0] - north[0], dz = south[1] - north[1], k = .055 / Math.hypot(dx, dz);
-  return Array.from({ length: 51 }, (_, i) => sampleTri(heights, n, n, x0, z0, cell,
-    north[0] + dx * i/50 - dz*k, north[1] + dz * i/50 + dx*k, cover) - base);
+  function samples(a, b, count) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], k = .055 / Math.hypot(dx, dz);
+    return Array.from({ length: count+1 }, (_, i) => sampleTri(heights, n, n, x0, z0, cell,
+      a[0] + dx * i/count - dz*k, a[1] + dz * i/count + dx*k, cover) - base);
+  }
+  return [samples(north, south, 50), samples(east, north, 19)];
 }
 
 function exterior(id, height, count, script) {

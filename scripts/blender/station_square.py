@@ -215,7 +215,8 @@ def atlases(folder):
 
 def swatch(i):
     x = 446 + 24*i
-    return x, 341, x+11, 359
+    # Each sample lies in a uniform patch of both atlases.
+    return x+6, 350, x+6, 350
 
 
 class Batch:
@@ -254,7 +255,14 @@ class Batch:
         p.inputs['Roughness'].default_value = .29 if lit else .78
 
 
-def elevation(a, b, bays, glass, stone, grade=None):
+def joint(a, b, c):
+    # Distance to the shared mitre per unit of relief.
+    u, v = b[0]-a[0], b[1]-a[1]
+    x, z = c[0]-b[0], c[1]-b[1]
+    return (v*x-u*z)/(math.hypot(u, v)*math.hypot(x, z)+u*x+v*z)
+
+
+def elevation(a, b, bays, glass, stone, grade, start, end, side=None):
     x, z = a
     dx, dz = b[0]-x, b[1]-z
     w = math.hypot(dx, dz)
@@ -274,40 +282,68 @@ def elevation(a, b, bays, glass, stone, grade=None):
             k = (j+1) % 4
             stone.quad([p[j], p[k], q[k], q[j]], swatch(2 if j == 2 else 1))
 
-    def belt(y, h, d, color, base=.07, edges=(0,)):
-        # Shared external corners wrap back to their neighbouring return.
-        box(-d, w+d, y, h, d, color, base, edges)
+    def belt(y, h, d, color, base=.07, cap=None):
+        # Both elevations use the same bisector at every depth. A square
+        # return at both ends leaves two faces on top of each other.
+        def line(v, r):
+            return [point(-start*r, v, r), point(w+end*r, v, r)]
+
+        low, high = line(y, d), line(h, d)
+        stone.quad(low+high[::-1], swatch(color))
+        stone.quad(line(y, base)+low[::-1], swatch(1))
+        if cap is not None:
+            stone.quad(line(h, cap)[::-1]+high, swatch(2))
 
     # Deep ceramic returns, with continuous sill and head flashing closing
     # the 50 slots. The upper crown remains below the physical roof.
     for i in range(bays+1):
         u = .84+i*step
-        l = u-.25*step if i else -.35
-        r = u+.25*step if i < bays else w+.35
+        l = u-.25*step if i else -.35*start
+        r = u+.25*step if i < bays else w+.35*end
         q, p = panel(l, r, BELT, TOP, .35), panel(l, r, BELT, TOP, .125)
         u = 329+24*(i % 2)
         stone.quad(q, (u, 284, u+21, 477))
         for j, k in [(1, 2), (3, 0)]:
+            if (j == 3 and i == 0 and start) or (j == 1 and i == bays and end):
+                continue
             stone.quad([p[j], p[k], q[k], q[j]], (389, 295, 389, 295))
-    for start in range(0, bays, BAYS if grade else SIDES):
-        size = min(bays-start, BAYS if grade else SIDES)
+    for first in range(0, bays, BAYS if grade else SIDES):
+        size = min(bays-first, BAYS if grade else SIDES)
         u = 0 if grade else 16*BAYS
-        l = .84+start*step
+        l = .84+first*step
         glass.quad(panel(l, l+size*step, BELT, TOP, .132), (u, .1, u+16*size, 279.8))
     belt(TOP, 79.42, .36, 5)
-    belt(79.42, 79.73, .46, 2, .35, (0, 2))
-    belt(9.53, BELT, .39, 0)
-    belt(10.17, BELT, .45, 2, .125, (2,))
-    belt(FOOT, FOOT+.12, .23, 2, .073, (0, 2))
-    for start in range(0, bays, 8):
-        size = min(8, bays-start)
-        l, r = w*start/bays, w*(start+size)/bays
-        left, right = l if start else -.144, r if start+size < bays else w+.144
+    belt(79.42, 79.73, .46, 2, .36, -.008)
+    belt(9.53, 10.17, .39, 0)
+    belt(10.17, BELT, .45, 2, .39, .125)
+    belt(FOOT, FOOT+.12, .23, 2, -.008, .125)
+    for first in range(0, bays, 8):
+        size = min(8, bays-first)
+        l, r = w*first/bays, w*(first+size)/bays
+        left = l if first else -.144*start
+        right = r if first+size < bays else w+.144*end
         glass.quad(panel(left, right, FOOT, 9.53, .144), (0, 282, 32*size, 348))
         if grade:
             glass.quad(panel(l, r, -.16, FOOT, .083), (0, 282, 32*size, 348))
+    if side:
+        # The second band turns onto the northern street. Leave a clear gap
+        # before the first of the two existing tenant signs at the far end.
+        limit = w*8/bays
+        for j in range(8, bays):
+            l, r = w*j/bays, w*(j+1)/bays
+            c = 36*(j%2)
+            glass.quad([point(l, side[j]+.045, .055), point(r, side[j+1]+.045, .055),
+                        point(r, -.16, .055), point(l, -.16, .055)], (c, 414, c+36, 479))
+        for first in (8, 16):
+            stop = min(first+8, bays)
+            glass.quad(panel(w*first/bays, w*stop/bays, -.16, FOOT, .083),
+                       (0, 282, 32*(stop-first), 348))
+        stone.quad([point(t, -.16, d) for t, d in [(limit,.055),(w,.055),(w,.083),(limit,.083)]], swatch(3))
+        box(limit, limit+.22, side[8]+.04, FOOT, .092, 6, .012, (1, 3))
+        box(w-.22, w+.092*end, side[-1]+.04, FOOT, .092, 6, .012, (3,))
     if not grade:
         return
+    box(-.092*start, .22, grade[0]+.04, FOOT, .092, 6, .012, (1,))
 
     # Central crown louvres and the two word labels on the west face.
     for i in range(2):
@@ -316,21 +352,29 @@ def elevation(a, b, bays, glass, stone, grade=None):
     for l, r, y, h, depth in [(w-12, w-1, 77.91, 79.40, .42), (w/2-3.5, w/2+3.5, 9.45, 10.31, .46)]:
         glass.quad(panel(l, r, y, h, depth), (451, 291, 673, 318))
 
-    # Front-only arcade. A narrow clear strip behind all original sign
-    # boxes and rails. Projecting blades start at d=.12 and clear the glass.
-    stone.quad(panel(0, w, -4.39, -3.46, .015), swatch(3))
-    for y, back, front in [(-4.39, .055, .015), (-3.46, .015, .055), (-.16, .055, .083)]:
-        stone.quad([point(0, y, back), point(w, y, back), point(w, y, front), point(0, y, front)], swatch(3))
-    def edge(j, t, depth):
+    # The live sign strip stops at the three stone door piers. Keep the
+    # unlettered opening glazed from the head of each drum to the canopy.
+    for l, r in [(0, w*12/25), (w*14/25, w)]:
+        stone.quad(panel(l, r, -4.39, -3.46, .015), swatch(3))
+        for y, back, front in [(-4.39, .055, .015), (-3.46, .015, .055)]:
+            stone.quad([point(l, y, back), point(r, y, back), point(r, y, front), point(l, y, front)], swatch(3))
+    stone.quad([point(t, -.16, d) for t, d in [(0,.055),(w,.055),(w,.083),(0,.083)]], swatch(3))
+
+    def edge(j, t, depth, door):
         dist = w*(j+t)/50
         low = grade[j]*(1-t)+grade[j+1]*t+.03
+        if door:
+            # Wrap the steel head over the revolving glass. Its return
+            # meets the recessed sign belt without covering any lettering.
+            return (point(dist, low, depth), point(dist, -4.57, depth),
+                    point(dist, -4.39, depth+.012), point(dist, -4.39, .055))
         return point(dist, low, depth), point(dist, -4.39, depth)
 
     for i in range(25):
         door = i in (12, 13)
         u = (3 if door else (0, 1, 1, 2, 2, 0, 1, 0)[i % 8])*72
         left, right = w*i/25, w*(i+1)/25
-        glass.quad(panel(left, right, -3.46, -.16, .055), (u, 350, u+72, 405))
+        glass.quad(panel(left, right, -4.39 if door else -3.46, -.16, .055), (u, 350, u+72, 405))
         for j in range(i*2, i*2+2):
             # The curved glass drums stay inside the player's collision radius.
             profile = [.055, .14, .17] if door else [.055, .055]
@@ -338,15 +382,18 @@ def elevation(a, b, bays, glass, stone, grade=None):
                 profile.reverse()
             n, v = len(profile)-1, u+36*(j % 2)
             for k, (d0, d1) in enumerate(zip(profile, profile[1:])):
-                a0, a1 = edge(j, k/n, d0)
-                b0, b1 = edge(j, (k+1)/n, d1)
-                glass.quad([a0, b0, b1, a1], (v+k*36/n, 414, v+(k+1)*36/n, 479))
+                a0, a1, *left = edge(j, k/n, d0, door)
+                b0, b1, *right = edge(j, (k+1)/n, d1, door)
+                glass.quad([a0, b0, b1, a1], (v+k*36/n, 418 if door else 414, v+(k+1)*36/n, 479))
+                if door:
+                    # The brushed metal handrail supplies the head's finish at night.
+                    glass.quad([a1, b1, right[0], left[0]], (242, 441, 242, 441))
+                    stone.quad([left[0], right[0], right[1], left[1]], swatch(1))
 
-    # Light stone surrounds the two revolving doors. Break at the live signs.
+    # These three exposed piers stand between the existing sign groups.
     for i in [12, 13, 14]:
         u = w*i/25
-        box(u, u+.25, -3.46, -.42, .092, 6, .052, (1, 3))
-        box(u, u+.25, grade[2*i]+.04, -4.39, .092, 6, .052, (1, 3))
+        box(u, u+.25, grade[2*i]+.04, -.42, .092, 6, .014, (1, 3))
 
     # Folded soffit with a slim line of light on the bronze fascia.
     l, r = w*11.5/25, w*14.5/25
@@ -359,13 +406,16 @@ def elevation(a, b, bays, glass, stone, grade=None):
 
 
 def build():
-    pts, grade = map(json.loads, sys.argv[sys.argv.index('--')+1:])
+    pts, (grade, side) = map(json.loads, sys.argv[sys.argv.index('--')+1:])
     assert len(pts) == 37 and pts[0][1] - pts[1][1] > 100
     assert len(grade) == 51 and -10 < min(grade) <= max(grade) < -5
+    assert len(side) == 20 and -7 < min(side) <= max(side[8:]) < -2
     bpy.ops.wm.read_factory_settings(use_empty=True)
     glass, stone = Batch(), Batch()
-    for i in [0, 1, 36]:
-        elevation(pts[(i+1) % len(pts)], pts[i], 19 if i else BAYS, glass, stone, None if i else grade)
+    north, south = joint(pts[2], pts[1], pts[0]), joint(pts[1], pts[0], pts[-1])
+    elevation(pts[1], pts[0], BAYS, glass, stone, grade, north, south)
+    elevation(pts[2], pts[1], 19, glass, stone, None, 0, north, side)
+    elevation(pts[0], pts[-1], 19, glass, stone, None, south, 0)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         atlases(folder)

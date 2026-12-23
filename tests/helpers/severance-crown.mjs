@@ -52,7 +52,55 @@ export function checkSeveranceRoof(scene, center, pts) {
   assert.deepEqual(rings.sort(), [false,true]);
 }
 
+// Sample the exported joints from below and along the fascia. Count all
+// front faces so two sheets at the same distance still fail.
+function checkCanopy(scene, center, ring) {
+  const u = ring[14].clone().sub(ring[0]).normalize();
+  const n = new Vector3(-u.z, 0, u.x), up = new Vector3(0, 1, 0);
+  const base = ring[0].clone().lerp(ring[14], .5).sub(center);
+  const cast = (x, y, d, dir = up, far = .25) => {
+    const p = base.clone().addScaledVector(u, x).addScaledVector(n, d).setY(y);
+    return new Raycaster(p, dir, 0, far).intersectObject(scene);
+  };
+  const near = (value, target) => Math.abs(value-target) < .004;
+  for (let i = -18; i <= 18; i++) {
+    const hits = cast(i+.127, 4.5, .231);
+    assert.equal(hits.length, 1, 'duplicate or missing canopy soffit');
+    assert.ok(near(hits[0].point.y, 4.66));
+  }
+  for (let i = -3; i <= 3; i++) {
+    const x = i*5.46, w = Math.abs(i) === 3 ? 2.09 : 2.28;
+    const [pane] = cast(x, 4.5, 1.6);
+    assert.ok(pane?.object.material.emissiveMap && near(pane.point.y, 4.62), 'light well');
+    for (const [dx,d] of [[-w-.03,1.6],[w+.03,1.6],[0,.69],[0,3.46]]) {
+      const [rim] = cast(x+dx, 4.5, d);
+      assert.ok(near(rim?.point.y, 4.64) && !rim.object.material.map, 'missing bevel');
+    }
+  }
+  for (const sign of [-1,1]) {
+    const across = u.clone().multiplyScalar(-sign);
+    // Project the outer sill back from the actual bowed curtain wall.
+    for (const x of [18.68,19.4,21.2,24.2]) {
+      const [glass] = cast(sign*x, 4.71, .6, n.clone().negate());
+      const d = .6-glass.distance;
+      assert.equal(cast(sign*x, 4.5, d-.004).length, 1, 'gap below transom');
+      assert.equal(cast(sign*x, 4.5, d+.004).length, 0, 'sill beyond glass');
+    }
+    assert.equal(cast(sign*18.7, 4.5, 2).length, 0, 'light extends beyond canopy');
+    assert.ok(near(cast(sign*18.6, 4.5, 2)[0]?.point.y, 4.66), 'lost edge margin');
+    assert.ok(near(cast(sign*3.5, 5, 4.106, across, .4)[0]?.distance, .32), 'open sign side');
+    assert.ok(near(cast(sign*.15, 6.84, .482, across)[0]?.distance, .11), 'open mullion');
+  }
+  for (const y of [4.64, 5.46]) {
+    assert.ok(near(cast(.1, y, 3.91, n)[0]?.distance, .17), 'open back of projecting name');
+  }
+  const header = cast(.012, 8.025, .6, n.clone().negate(), .12);
+  assert.equal(header.length, 1, 'mullion continues over header');
+  assert.ok(near(header[0].distance, .105));
+}
+
 export function checkSeveranceLettering(glb, hit, scene, center, ring) {
+  checkCanopy(scene, center, ring);
   const size = glb.readUInt32LE(12), json = JSON.parse(glb.toString('utf8',20,20+size));
   const wall = json.materials.find(m => m.emissiveTexture);
   assert.notEqual(wall.pbrMetallicRoughness.baseColorTexture.index, wall.emissiveTexture.index);
@@ -85,15 +133,27 @@ export function checkSeveranceLettering(glb, hit, scene, center, ring) {
     const start = 28 + size + (v.byteOffset || 0);
     const img = PNG.sync.read(glb.subarray(start,start+v.byteLength));
     assert.deepEqual([img.width,img.height], [328,328]);
+    const night = texture === wall.emissiveTexture;
+    const mean = (x, y, w, h, channel) => {
+      let sum = 0;
+      for (let j = y; j < y+h; j++) for (let i = x; i < x+w; i++) {
+        sum += img.data[4*(j*img.width+i)+channel];
+      }
+      return sum/(w*h);
+    };
+    if (night) assert.ok(mean(10,270,31,14,1) < 65, 'unlit backing behind crown name');
+    else assert.ok(mean(55,66,117,152,2) > mean(55,252,117,12,2) + 75, 'lower reflections');
     // Separate strokes on both lines of English and the adjacent Korean.
     for (const [x,y,w,h] of [[68,269,147,16],[218,269,90,9],[218,278,68,8],
                               [31,294,184,17],[29,312,188,11]]) {
-      let dark = 0, light = 0;
+      let dark = 0, light = 0, glowing = 0;
       for (let j = y; j < y+h; j++) for (let i = x; i < x+w; i++) {
         const g = img.data[4*(j*img.width+i)+1];
         if (g < 60) dark++;
         if (g > 110) light++;
+        if (g > 170) glowing++;
       }
+      if (night && y < 289) assert.ok(glowing > .17*w*h, 'illuminated crown lettering');
       assert.ok(dark > .10*w*h && light > .25*w*h, 'lost name contrast');
     }
   }

@@ -24,7 +24,7 @@ const towers=[{
   plan:[[-4.5,-38.8],[12,-38.8],[12,-30],[21.85,-22.25],[28,-22.25],[28,-4.5],
     [18.3,-4.45],[16,1],[10.3,1.2],[10,-4.85],[1.3,-4.55],[1.6,.7],
     [-5.1,1],[-8.1,-3],[-19.8,-2],[-21.5,-20],[-11.9,-20.9]],
-  core:[7,8,10,11,12],slot:[1,3,6,9,15],
+  terraceSide:13,core:[7,8,10,11,12],slot:[1,3,6,9,15],
   fins:[0,2,4,13,14,16],tips:[1,4,15],
   far:[[-4.5,12,-38.8,-2],[-20.5,28,-22,-4]],
   plant:[-17,-8.5,-18,-7],
@@ -34,7 +34,7 @@ const towers=[{
   plan:[[10.1,46],[-4.9,46],[-5,39],[-14.9,27.8],[-18,27.9],[-18,14.8],
     [-6.1,14.5],[-6.2,8.2],[-1.8,8.1],[-1.7,13.9],[9.2,13.7],[9,6.6],
     [15.4,6.5],[15.6,13.9],[28.7,13.7],[28,28.8],[21,28.9]],
-  core:[6,7,8,10,11,12],slot:[1,3,9,15],
+  terraceSide:5,core:[6,7,8,10,11,12],slot:[1,3,9,15],
   fins:[0,2,4,5,14,16],tips:[1,4,14],
   far:[[-5,12,14,46],[-18,28,14,28]],
   plant:[16.5,25,16.1,25.5],
@@ -61,7 +61,7 @@ export async function classic500() {
     for(const wall of sides(box(l,r,n,s)))wall.surface(0,wall.length,h-.5,h,0,uv('edge'));
   }
 
-  function tower({plan,h,core,slot,fins,tips,far:boxes,plant},lift){
+  function tower({plan,h,terraceSide,core,slot,fins,tips,far:boxes,plant},lift){
     const [x,z,floors]=classicSite.landings[lift];
     const y=h-5.4,top=y-6.5;
     const tip=i=>tips.includes(i%plan.length)?y+3.35:y;
@@ -71,7 +71,27 @@ export async function classic500() {
       const columns=Math.max(1,Math.round(w/1.44));
       const width=material==='suite'?columns/24:material==='core'?.75:1;
       const a=material==='suite'?((lift*3+i*5)%(25-columns))/24:0;
-      surface(0,w,deck-.03,top,0,uv(material,a,a+width,1,1-(floors-5)/45));
+      // The pale return beside the pool has a ribbon of short windows.
+      // Mirror this strip so both towers turn their dark edge to the west.
+      const skin=i===terraceSide?
+        ['core',lift?56/72:1,lift?1:56/72]:[material,a,a+width];
+      // Each diagonal glass wing meets its dark service slot with a
+      // tapered head. A and B have the slot at opposite ends.
+      const left=top-(i===2&&!lift?5.2:0),right=top-(i===2&&lift?5.2:0);
+      const suite=uv(...skin,1,1-(floors-5)/45);
+      const dy=(suite[0][1]-suite[1][1])/(top-deck+.03);
+      suite[1][1]+=(top-left)*dy;
+      suite[2][1]+=(top-right)*dy;
+      face([p(0,deck-.03),p(0,left),p(w,right),p(w,deck-.03)],suite);
+      if(lift&&i===terraceSide){
+        // Keep the narrow planted ledge behind the white recliners,
+        // inside the existing player's stand-off from this wall.
+        const [u,v,r,t]=uv('hedge'),head=deck+.89;
+        surface(.48,w-.28,deck,head,.24,[v,r,t,u]);
+        cap(.48,w-.28,head,0,.24,0x567043);
+        end(.48,deck,head,0,.24,0x3e512e);
+        end(w-.28,deck,head,.24,0,0x3e512e);
+      }
       // The dark edge is a real projecting return. Keep the window
       // lines horizontal even where a light blade rises to the corner.
       if(fins.includes(i)){
@@ -82,11 +102,21 @@ export async function classic500() {
         end(-.05,deck,endY,-.05,.31,ink);
         end(.32,deck,endY,.31,-.05,ink);
       }
-      const aY=tip(i),bY=tip(i+1);
-      face([p(0,top),p(0,aY),p(w,bY),p(w,top)],uv('crown'));
-      if(aY>y || bY>y) {
+      const aY=tip(i),bY=tip(i+1),lip=(aY>y||bY>y)?.54:0;
+      // Clip horizontal louvres to the angular parapet instead of
+      // stretching each course to the tip of the sloping wing.
+      // Retain the illuminated outline at distance. Crop out the flat
+      // light where a separate angled strip meets this face.
+      const pale=i===terraceSide;
+      const screen=uv('crown',pale?.91:0,pale?1:.8,1,lip?.1:i===2?.038:0);
+      const low=Math.min(left,right),high=Math.max(aY,bY)-lip;
+      const bottom=screen[0][1],scale=(bottom-screen[1][1])/(high-low);
+      for(const [j,h] of [left,aY-lip,bY-lip,right].entries())
+        screen[j][1]=bottom-(h-low)*scale;
+      face([p(0,left),p(0,aY-lip),p(w,bY-lip),p(w,right)],screen);
+      if(lip) {
         face([p(w,y-.16),p(w,bY),p(0,aY),p(0,y-.16)],steel);
-        face([p(0,aY-.23,.04),p(0,aY,.04),p(w,bY,.04),p(w,bY-.23,.04)],uv('tip'));
+        face([p(0,aY-lip),p(0,aY),p(w,bY),p(w,bY-lip)],uv('tip'));
       }
     }
     // The north wing overhangs the recessed arrival court.
@@ -107,27 +137,62 @@ export async function classic500() {
     far.push([x-10.56,x+10.56,z-10.56,z+10.56,y,h,bright]);walls.push(0);
   }
 
-  // The arcade opens to the motor court between the two east wings.
-  // Give each half its own glass, canopy and roof destination.
-  function entrance(lift){
-    const z=lift?4.45:-4.45,w=8.9,x=21.34,glass=.16;
-    const wall=strip([x,z-w/2],[x,z+w/2]);
-    const {surface,extrusion:rib,cap}=wall;
-    surface(0,w,0,12.4,0,uv('lobby'));
-    for(const a of [1.62,4.45]){
-      surface(a+.05,a+2.78,.1,3.35,glass,uv('door'));
-      surface(a+1.38,a+1.46,.1,3.35,.18,steel);
-      for(const b of [1.21,1.62])rib(a+b-.027,a+b+.027,1.03,1.81,glass,.269,ivory);
+  // A and B meet at the centreline. Use one head and soffit to avoid
+  // two coincident end caps. The fascia turns under and behind the sign.
+  function entrances(){
+    const x=21.34,w=8.9,W=2*w,glass=.16,sill=-8/180;
+    const {surface,cap,end,p,extrusion:rib}=strip([x,-w],[x,w]);
+    for(const lift of [0,1]){
+      const start=lift*w,z=start-w/2;
+      surface(start,start+w,sill,12.4,0,uv('lobby'));
+      // The outer leaves cross a dip in the forecourt. Seat their sill
+      // eight mesh units below the datum, within the 5 cm street limit.
+      for(const a of [start+1.62,start+4.45]){
+        surface(a,a+2.83,sill,3.35,glass,uv('door'));
+        for(const b of [1.21,1.62])rib(a+b-.027,a+b+.027,1.03,1.81,glass,.269,ivory);
+      }
+      end(start+1.62,sill,3.35,0,glass,steel);
+      end(start+7.28,sill,3.35,glass,0,steel);
+      surface(start,start+.95,3.56,4.36,2.8,ink);
+      surface(start+.95,start+w-1.14,3.56,4.36,2.8,uv('letters',1,0));
+      surface(start+w-1.14,start+w,3.56,4.36,2.8,uv(lift?'B':'A',1,0));
+      solid(box(x-.62,x+glass,z-w/2,z+w/2),0,12.4,lift);
+      solid(box(x,x+2.8,z-w/2,z+w/2),4.04,4.36,lift);
     }
-    rib(0,w,3.35,3.535,.03,.24,bright);
-    rib(0,w,4.05,4.36,-.07,2.8,steel,bright,ink);
-    cap(.21,w-.21,4.045,2.57,2.42,uv('tip'));
-    surface(.79,w-1.79,3.7,4.29,2.83,uv('letters',1,0));
-    surface(w-1.45,w-.89,3.65,4.355,2.83,uv(lift?'B':'A',1,0));
-    surface(.43,w-.45,3.56,4.36,2.806,ink);
-    surface(w-1.64,w-1.6,3.65,4.32,2.835,ivory);
-    solid(box(x-.62,x+glass,z-w/2,z+w/2),0,12.4,lift);
-    solid(box(x,x+2.8,z-w/2,z+w/2),4.04,4.36,lift);
+    // A shallow metal sill covers the dip next to the central mullion.
+    // Its outer edge is below grade throughout the walking lane.
+    cap(w-1.62,w+4.45,-7/180,-.02,.82,steel);
+    // Splay the two edges back to the narrower street glazing.
+    const jamb=(s,t)=>[p(s,sill,-.42),p(s,12.4,-.42),p(t,12.4),p(t,sill)];
+    const north=jamb(-.48,0),south=jamb(W+.38,W);
+    face(north,steel);
+    face([north[1],south[1],south[2],north[2]],steel);
+    face(south.reverse(),steel);
+    rib(0,W,3.35,3.535,0,.24,bright);
+    cap(0,W,4.36,0,2.8,bright);
+    cap(0,W,3.56,2.8,2.64,steel);
+    surface(W,0,3.56,4.05,2.64,steel);
+    const [a,b,c,d]=uv('soffit');
+    cap(0,W,4.05,2.64,0,[b,c,d,a]);
+    end(0,4.05,4.36,0,2.8,steel);
+    end(W,4.05,4.36,2.8,0,steel);
+    end(0,3.56,4.05,2.64,2.8,ink);
+    end(W,3.56,4.05,2.8,2.64,ink);
+  }
+
+  // The south-west lantern flares towards the roof. The glass, mullions
+  // and shadows share the folded skin. No bars floating in front of it.
+  function lantern({p,length:w}){
+    const a=p(1.02,4.8),b=p(0,deck),c=p(w*.47,deck,.72);
+    const d=p(w,deck),e=p(w-2.62,4.8),f=p(w*.45,4.8);
+    const [A,B,C,D]=uv('glass',0,.5),[,G,H,E]=uv('glass',.5,1);
+    face([a,b,c],[A,B,C]);
+    face([a,c,f],[A,C,D]);
+    face([f,c,e],[D,G,E]);
+    face([c,d,e],[G,H,E]);
+    face([b,d,c],steel);
+    face([p(0,4.8),b,a],ivory);
+    face([e,d,p(w,4.8)],ivory);
   }
 
   function podium(){
@@ -151,45 +216,48 @@ export async function classic500() {
       const p=(u,v,h)=>[x+u*side,deck+h,z+v*side];
       const slat=(a,b,c,d,tint)=>face([p(0,a,b),p(0,c,d),p(.74,c,d),p(.74,a,b)],tint);
       slat(.23,.008,0,.8,steel);
-      slat(0,.8,.67,.29,ivory);
-      slat(.67,.29,1.89,.35,white);
+      slat(0,.8,.67,.29,z<0?steel:ivory);
+      slat(.67,.29,1.89,.35,z<0?0x65594f:white);
       slat(1.89,.35,1.86,.009,bright);
     }
     const west=[-29,0],east=[21.14,0];
     solid([...plan.slice(0,8),east,west,...plan.slice(19)],4.8,deck,0);
     solid([east,...plan.slice(8,19),west],4.8,deck,1);
     for(const [i,wall] of sides(plan).entries()){
-      const {surface,p,length:w,extrusion:rib}=wall;
-      const panes=i===16||i===4||i===10;
-      const mat=panes?'glass':i===17||i===18||i===19?'front':'stone';
-      const n=mat==='front'?6:Math.max(1,Math.round(w/5.2));
+      const {surface,p,length:w}=wall;
+      if(i===16){
+        lantern(wall);
+        continue;
+      }
+      const panes=i===4||i===10;
+      const mat=panes?'glass':i===18?'front':i===17||i===19?'flank':'stone';
+      const n=mat==='stone'?Math.max(1,Math.round(w/5.2)):6;
       const spans=Math.ceil(n/6);
       for(let j=0;j<spans;j++){
-        surface(j*w/spans,(j+1)*w/spans,4.8,deck,0,uv(mat,0,panes?1:Math.ceil(n/spans)/6));
+        surface(j*w/spans,(j+1)*w/spans,4.8,deck,0,uv(mat,0,panes?.5:Math.ceil(n/spans)/6));
       }
-      if(w<2.6)continue;
-      surface(0,w,deck-.52,deck,.024,dark);
-      if(i<13||i>16)surface(0,w,4.8,5.12,.024,cladding);
-      if(i===16||i===18||i===19){
-        // Alternating slanted stone blades and a recessed glass bay on
-        // Neungdong-ro, independent of the doors in the ground mesh.
-        const k=i===19?-1:1;
-        face([p(.08,4.8,.25),p(.08+3.05*k,deck,.25),
-          p(1.42+3.05*k,deck,.25),p(1.42,4.8,.25)],i===19?0xe6c45e:cladding);
-        face([p(1.42,4.8,.25),p(1.42+3.05*k,deck,.25),
-          p(1.78+3.05*k,deck,.01),p(1.78,4.8,.01)],dark);
-      }
-      if(i===18)surface(4.15,w-3.48,18.67,20.16,.31,uv('letters',1,0));
-      if(i===16){
-        // Faceted corner of the street atrium, with the wider top light.
-        const rib=(a,b,y,Y)=>face([p(a,y,.12),p(b,Y,.12),
-          p(b+.14,Y,.12),p(a+.14,y,.12)],bright);
-        for(const a of [3.4,6.3,9.2,12.1])rib(a,a-2.45,4.8,deck);
-        for(let j=1;j<=3;j++)surface(0,w,4.8+4*j,4.92+4*j,.14,bright);
+      if(w<2.6||mat==='flank')continue;
+      if(i!==18){
+        surface(0,w,deck-.52,deck,.024,dark);
+        if(i<13||i>16)surface(0,w,4.8,5.12,.024,cladding);
+      }else{
+        // The two slanted reveals at Neungdong-ro are different widths.
+        // Close their side returns and horizontal edges against the stone.
+        function blade(l,r,L,R,tint){
+          const foot=4.825,head=deck-.025;
+          const a=p(l,foot,.25),b=p(L,head,.25),c=p(R,head,.25),d=p(r,foot,.25);
+          const A=p(l,foot,-.02),B=p(L,head,-.02),C=p(R,head,-.02),D=p(r,foot,-.02);
+          face([a,b,c,d],tint);
+          face([A,B,b,a],dark);
+          face([d,c,C,D],dark);
+          face([B,C,c,b],tint);
+          face([D,A,a,d],dark);
+        }
+        blade(.02,1.24,1.73,2.56,0x99866f);
+        blade(w-.91,w-.02,w-2.64,w-.02,0xf0ce63);
       }
     }
-    entrance(0);
-    entrance(1);
+    entrances();
   }
   podium();
   towers.forEach(tower);

@@ -497,6 +497,10 @@ const owners = [
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_16_6|height_8_3)\.bin)$/, ['jayang-star-city']],
   [/^(?:scripts\/(?:gen-(?:yeouido-towers|brighten-yeouido)|lib\/(?:anchor-one|brighten-(?:panels|square|tower)|yeouido-(?:grade|facades|post)|teheran-office|highrise-site))\.mjs|public\/models\/heroes\/(?:yeouido-post-tower|anchor-one|brighten-10[123])\.glb)$/, ['yeouido-towers']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-(?:9|10)_9|height_-5_4)\.bin)$/, ['yeouido-towers']],
+  // The hotel drive replaces one solid footprint. Check the canopy and collision together.
+  [/^(?:scripts\/(?:blender\/gen_a57_lotte_hotel_jamsil\.py|open-lotte-portico\.mjs)|public\/(?:models\/heroes\/lotte-hotel-jamsil\.glb|chunks\/(?:c_21_12|height_10_6)\.bin))$/, ['lotte-hotel-jamsil', 'lotte-hotel-drive']],
+  [/^(?:scripts\/blender\/station_(?:square|severance)\.py|public\/models\/heroes\/(?:seoul-square|yonsei-severance)\.glb)$/, ['seoul-station-plaza']],
+  [/^scripts\/lib\/sogong-windows\.mjs$/, ['sogong-lotte']],
   [/^(?:scripts\/(?:gen-(?:konkuk-station|classic-500|lotte-star-city)|lib\/(?:classic-(?:500|skin)|lotte-star-city|star-city-(?:name|skin|frontage)))\.mjs|public\/models\/heroes\/(?:the-classic-500|starcity-youngzone|lotte-star-city)\.glb)$/, ['konkuk-station', 'konkuk-complex']],
   [/^scripts\/lib\/highrise-site\.mjs$/, ['konkuk-station', 'konkuk-complex', 'teheran-towers']],
   [/^(?:src\/landmarks\/index\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_16_6|height_8_3)\.bin)$/, ['konkuk-complex']],

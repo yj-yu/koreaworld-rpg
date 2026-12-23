@@ -1,5 +1,5 @@
-// Keep the existing 4.5 m limit on the cladding. Only the west arcade
-// may extend down to its measured pavement and behind the live signs.
+// Keep the existing 4.5 m limit outside the west arcade and its short
+// return. Check each side against its own measured pavement and signs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
@@ -66,7 +66,11 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
     assert.ok(owner.sg.includes(side), 'keep shop trim on the returns');
 
   // Decode the marked GLB in world space. Classify each complete triangle,
-  // including its furthest relief. No side or main wall gets a lower limit.
+  // including its furthest relief. Check the narrow return separately.
+  const east = ring[2], north = a.clone().sub(east), span = north.length(), limit = span*8/19;
+  north.normalize();
+  const normal = new Vector3(-north.z, 0, north.x), feet = [];
+  assert.ok(span > 38 && span < 39 && normal.z < -.99 && !owner.sg.includes(1));
   const low = [], gaps = [];
   const bottoms = [];
   for (const mesh of meshes) {
@@ -83,6 +87,23 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
       if (y > 4.5) continue;
       const left = Math.min(...tri.map(v => v.t)), right = Math.max(...tri.map(v => v.t));
       const d = Math.max(...tri.map(v => v.d));
+      if (left < -.008 || tri.some(v => v.d < .008)) {
+        const onReturn = tri.every(({ p }) => {
+          const q = p.clone().sub(east), x = q.dot(north), z = q.dot(normal);
+          return x > limit-.004 && x < span+.096 && z > .008 && z < .098;
+        });
+        const onCorner = left > -.096 && right < .224 && tri.every(v => v.d > .008 && v.d < .098);
+        assert.ok(h < 4.68 && (onReturn || onCorner), 'outside the northwest corner');
+        const floor = tri.filter(({ p }) => p.y-surface(p) < .11);
+        for (const { p } of tri) assert.ok(p.y >= surface(p));
+        if (floor.length === 2) {
+          for (let j = 0; j <= 12; j++) {
+            const p = floor[0].p.clone().lerp(floor[1].p, j/12);
+            feet.push(p.y - surface(p));
+          }
+        }
+        continue;
+      }
       assert.ok(left > -.008 && right < w+.008 && h < 4.68, 'apron must stay within the west lobby span');
       const canopy = left >= 44 && right <= 60 && y > -.44 && h < -.14;
       const doors = left >= 48 && right <= 57 && h < -4.36;
@@ -105,6 +126,18 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
   }
   assert.ok(gaps.length >= 650 && Math.min(...gaps) >= 0 && Math.max(...gaps) < .095,
     'plinth should follow the pavement across all 50 panes');
+  assert.ok(feet.length >= 11*13 && Math.min(...feet) >= 0 && Math.max(...feet) < .095,
+    'northwest return should meet the pavement');
+  for (let bay = 8; bay < 19; bay++) {
+    const atSide = d => east.clone().lerp(a, (bay+.5)/19).addScaledVector(normal, d);
+    for (const y of [surface(atSide(.055))+.15, 2]) {
+      const r = new Raycaster(atSide(3).sub(center).setY(y), normal.clone().negate());
+      const side = r.intersectObjects(meshes)[0];
+      assert.ok(side?.distance < 2.96 && side.object.material.emissiveMap, 'incomplete northern return');
+    }
+    for (const d of [.44, 1.5, 5, 9]) assert.ok(!collider.hits(atSide(d), .30), 'blocked northern approach');
+    assert.ok(collider.hits(atSide(.1), .30));
+  }
   const hit = (t, y) => new Raycaster(at(t, 4).sub(center).setY(y), out.clone().negate()).intersectObjects(meshes)[0];
   for (let i = 0; i < 50; i++) {
     const t = .84+(i+.5)*(w-1.68)/50;
@@ -119,6 +152,36 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
     assert.ok(Number.isFinite(collider.roadAt(road.x, road.z)), 'expected a separate road surface');
   }
   for (const t of [50.61, 54.67]) assert.ok(hit(t, -6)?.distance < 3.86, 'curved entrance leaf');
+
+  // The two curved door heads meet a glazed transom between the shop signs.
+  for (const bay of [12, 13]) {
+    for (const u of [.2, .4, .5, .6, .8]) {
+      const t = w*(bay+u)/25;
+      const top = new Raycaster(at(t,.10).sub(center).setY(-3.8), new Vector3(0,-1,0), 0, 1)
+        .intersectObjects(meshes)[0];
+      assert.ok(top && Math.abs(top.point.y+4.39) < .005, 'open revolving door head');
+      const light = hit(t, -3.91);
+      assert.ok(light?.distance < 3.96 && light.object.material.emissiveMap, 'interrupted lobby glazing');
+    }
+  }
+
+  // Check both the daylight slot behind the crown and the lower overhang
+  // on all three elevations, including the backs of the two returns.
+  for (const [j, count] of [[0,50], [1,19], [36,19]]) {
+    const start = ring[(j+1)%ring.length], along = ring[j].clone().sub(start);
+    const n = new Vector3(-along.z, 0, along.x).normalize();
+    for (let bay = 0; bay < count; bay++) {
+      const p = start.clone().lerp(ring[j], (bay+.5)/count).sub(center);
+      const panel = (d, y, dy) => new Raycaster(p.clone().addScaledVector(n,d).setY(y),
+        new Vector3(0,dy,0), 0, 1).intersectObjects(meshes)[0];
+      for (const d of [.1,.2,.3,.4]) {
+        const cap = panel(d, 80, -1);
+        assert.ok(cap && Math.abs(cap.point.y-79.73) < .005, 'open crown return');
+      }
+      const lip = panel(.43, 10, 1);
+      assert.ok(lip && Math.abs(lip.point.y-10.17) < .005, 'open sill above the arcade');
+    }
+  }
 
   // Inspect the actual compressed UVs and the embedded night map. A flipped
   // image or a misplaced return can hide the picture behind a ceramic rib.
@@ -157,6 +220,7 @@ export async function checkedSquareFloors({ pts }, asset, dem) {
       const p = new Vector3(f[0]+s*f[8], 0, f[1]+s*f[9]).sub(a);
       if (p.dot(out) < -1) {
         assert.ok(p.dot(out)+hw < -20);
+        assert.ok(p.add(a).sub(east).dot(north)+hw < limit-1, 'north wall sign at the first pier');
         side++;
         continue;
       }

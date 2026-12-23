@@ -7,6 +7,11 @@ The 16-point base is game footprint OSM 443520736. Wikimedia Commons photos
 and 163397577 (returns) are visual references only. The left side of
 https://bitzro-partners.com/seoul-square-renovation/ shows the staggered
 bands at dusk. Radius, lobby, rear elevation and lights are estimates.
+Additional street and skyline references, used for observation only
+https://blog.naver.com/ckdaecheol/223601584952
+https://blog.naver.com/frontrange300/224519464567
+https://blog.naver.com/visual_diary_/223373408030
+The light wells, panel joints and changing reflections are approximations.
 """
 from math import atan2, cos, dist, pi, sin
 from pathlib import Path
@@ -23,9 +28,12 @@ from PIL import Image, ImageDraw, ImageFont
 OUT = Path('public/models/heroes/yonsei-severance.glb')
 # Mapped roof is 147.179 m. Local origin is DEM 43.37 m minus 1.19 m.
 BASE, BELT, CROWN, TOP = 4.66, 8.30, 100.70, 104.98
-FLOORS, BAYS, SIDES = 22, 34, 18
+# The central span is about twice the length of the curved end.
+# Keep the window pitch similar across the corner in the same 328 px atlas.
+FLOORS, BAYS, SIDES = 22, 36, 18
+HALF_CANOPY = 18.65
 PITCH, ROW = 6, 12
-W, H = (BAYS + SIDES) * PITCH + 16, FLOORS * ROW + 64
+W, H = (BAYS + SIDES) * PITCH + 4, FLOORS * ROW + 64
 FULL = (4, 265, 324, 289)
 BLANK = (283, 308, 323, 324)
 TRANSOM = (228, 292, 324, 303)
@@ -44,15 +52,23 @@ def lettering(d, n):
         for a, b, w, h in (FULL, BLANK):
             for x in range(a, w, 8):
                 pen.line((x, b, x, h), seam)
+        # At night only the high name lights up against a darker fascia.
+        ink, edge = dark, rim
+        if pen is n:
+            ink, edge = '#edf3ff', '#93a8cb'
+            for tile in (FULL, BLANK):
+                pen.rectangle(tile, '#222737')
+                for x in range(tile[0], tile[2], 8):
+                    pen.line((x, tile[1], x, tile[3]), '#343b49')
         for x, y in ((58, 277), (20, 309)):
-            pen.ellipse((x-8, y-8, x+8, y+8), fill=dark)
+            pen.ellipse((x-8, y-8, x+8, y+8), fill=ink if y == 277 else dark)
             pen.ellipse((x-6, y-6, x+6, y+6), outline=stone)
             pen.ellipse((x-4, y-4, x+4, y+4), fill=seam)
-        for dy, color in ((1, rim), (0, dark)):
-            pen.text((69, 277+dy), '연세대학교 세브란스', font=kr, anchor='lm', fill=color)
-            pen.text((30, 303+dy), '연세대학교 세브란스 빌딩', font=kr, anchor='lm', fill=color)
-        pen.text((219, 273), 'YONSEI UNIVERSITY', font=en, anchor='lm', fill=dark)
-        pen.text((219, 281), 'SEVERANCE', font=en, anchor='lm', fill=dark)
+        for dy, crown, canopy in ((1, edge, rim), (0, ink, dark)):
+            pen.text((69, 277+dy), '연세대학교 세브란스', font=kr, anchor='lm', fill=crown)
+            pen.text((30, 303+dy), '연세대학교 세브란스 빌딩', font=kr, anchor='lm', fill=canopy)
+        pen.text((219, 273), 'YONSEI UNIVERSITY', font=en, anchor='lm', fill=ink)
+        pen.text((219, 281), 'SEVERANCE', font=en, anchor='lm', fill=ink)
         pen.text((30, 317), 'YONSEI UNIVERSITY SEVERANCE BUILDING', font=en, anchor='lm', fill=dark)
 
 
@@ -71,20 +87,23 @@ def atlases(folder):
         cold = j < 11
         for i in range(BAYS + SIDES):
             end = i >= BAYS
-            x = 4 + PITCH*i + (8 if end else 0)
+            x = 1 + PITCH*i + (2 if end else 0)
             k = (29*i + 13*j + i*j % 23) % 37
             rim = max(0, 3-i, i-BAYS+4) if not end else 2
-            band = min(1, (j + rim + (k==9))/(FLOORS-1))
-            sky = grade((107, 153, 195), (34, 64, 88), band)
-            line = grade((151, 173, 196), (72, 98, 124), band)
-            edge = grade((70, 103, 139), (25, 44, 65), band)
+            band = min(1, (2*(j//2) + rim)/(FLOORS-1))
+            # The broad blue field reaches almost to the lobby. Reflections
+            # darken abruptly over the lower two floors and at the returns.
+            shade = min(1, max(0, j-18)*.31 + rim*.12 + (.24 if end else 0))
+            sky = grade((79, 143, 198), (21, 40, 57), shade)
+            line = grade((182, 200, 214), (99, 119, 136), shade)
+            edge = grade((60, 109, 153), (14, 25, 38), shade)
             d.rectangle((x, y, x+5, y+11), sky)
             d.line((x, y+1, x+5, y+1), edge)
             d.line((x, y, x, y+11), edge)
             d.line((x, y+6, x+5, y+6), line)
             if end:
                 # Projecting wings have bright metal ribbons. The broad
-                # centre has fine horizontal joints, not white spandrels.
+                # centre has fine horizontal joints.
                 d.line((x, y, x+5, y), '#f0f1ed')
                 d.line((x, y+1, x+5, y+1), '#b4c4d4')
             else:
@@ -95,6 +114,9 @@ def atlases(folder):
             # natural gaps and desk silhouettes break up the long runs.
             bay = (i+(j*7)%5)//5
             office = (bay*23+j*11+(bay*j*37)%31) % 13
+            if not end and k > 4 and office < 9:
+                pane = grade((134, 178, 208), (60, 73, 69), shade)
+                d.rectangle((x+1, y+7, x+4, y+10), pane)
             n.rectangle((x, y, x+5, y+11), grade((12, 46, 91), (4, 8, 10), band))
             if end:
                 n.line((x, y, x+5, y), '#647080')
@@ -104,11 +126,11 @@ def atlases(folder):
                 n.rectangle((x+1, y+6, x+5, y+10), fill)
                 n.line((x+1, y+6, x+5, y+6), light)
                 n.line((x+2, y+7, x+4, y+7), light)
-                if k % 4:
-                    n.rectangle((x+1, y+9, x+1+k%4, y+10), '#454744')
-                if k % 7 == 0:
+                if (i+bay)%4:
+                    n.rectangle((x+1, y+9, x+1+i%4, y+10), '#454744')
+                if office in (2, 5) and i % 4 == 3:
                     n.rectangle((x+3, y+6, x+5, y+9), '#5f737e')
-            elif k < 4:
+            elif office == 12 and k < 8:
                 n.line((x+3, y+7, x+4, y+7), '#8a8e84')
 
     lettering(d, n)
@@ -208,6 +230,11 @@ def corners(pts):
 
 def curtain(pts, glass, metal):
     ring = list(corners(pts))
+    # A T-junction on the long, slightly bowed front can open when the
+    # two draws are quantized. Split the transom at both canopy ends.
+    axis = (pts[14]-pts[0]).normalized()
+    center = (pts[14]+pts[0])*.5
+    ends = {}
     for start in range(0, 16, 2):
         finish = start + 2
         main = start in (6, 14)
@@ -221,7 +248,7 @@ def curtain(pts, glass, metal):
         lengths = [dist(a[0], b[0]) for a, b in zip(strip, strip[1:])]
         wing = start in (2, 10)
         span = PITCH * (BAYS if main else SIDES if wing else SIDES//2)
-        l = 4 + (0 if main else BAYS*PITCH+8)
+        l = 1 + (0 if main else BAYS*PITCH+2)
         if start in (4, 8):
             l += span
         x = l+span
@@ -240,17 +267,38 @@ def curtain(pts, glass, metal):
                 scale = (right-left)/span
                 return left+(x0-l)*scale, top, left+(x-l)*scale, bottom
 
-            glass.wall(a, b, BASE, BELT, segment(TRANSOM), ns)
-            metal.face((ca, BASE), (cb, BASE), (b, BASE), (a, BASE), '344552')
+            tile = segment(TRANSOM)
+            cut = None
+            if start == 14:
+                p, q = (a-center).dot(axis), (b-center).dot(axis)
+                cut = next((k for k in (-HALF_CANOPY, HALF_CANOPY) if p < k < q), None)
+            if cut is None:
+                glass.wall(a, b, BASE, BELT, tile, ns)
+                if start != 14 or q <= -HALF_CANOPY or p >= HALF_CANOPY:
+                    metal.face((ca, BASE), (cb, BASE), (b, BASE), (a, BASE), '344552')
+            else:
+                t = (cut-p)/(q-p)
+                m, nm = a.lerp(b, t), na.lerp(nb, t).normalized()
+                l0, y0, l1, y1 = tile
+                u = l0 + t*(l1-l0)
+                glass.wall(a, m, BASE, BELT, (l0,y0,u,y1), (na,nm,nm,na))
+                glass.wall(m, b, BASE, BELT, (u,y0,l1,y1), (nm,nb,nb,nm))
+                r = ca.lerp(cb, t)
+                ends[cut] = (m, r)
+                if cut < 0:
+                    metal.face((ca, BASE), (r, BASE), (m, BASE), (a, BASE), '344552')
+                else:
+                    metal.face((r, BASE), (cb, BASE), (b, BASE), (m, BASE), '344552')
             # One continuous, correctly oriented name faces Seoul Station.
             # The wings and the back carry only the silver joint pattern.
             glass.wall(a, b, CROWN, TOP-.14, segment(FULL if start==14 else BLANK), ns)
             metal.wall(a, b, TOP-.14, TOP, 'e7ebea', ns)
             metal.face((a, TOP), (b, TOP), (cb, TOP), (ca, TOP), '7a8491')
             x = x0
+    return ends
 
 
-def entrance(pts, glass, metal):
+def entrance(pts, glass, metal, ends):
     """Six upper column sections and the deep light-box canopy on the station side."""
     u = (pts[14]-pts[0]).normalized()
     n = Vector((-u.y, u.x))
@@ -266,18 +314,26 @@ def entrance(pts, glass, metal):
         mat.face((pos(l, a), y), (pos(r, a), y), (pos(r, b), y), (pos(l, b), y), color)
 
     # The lintel spans the column heads. Give it a return for oblique views.
-    face(-17.35, 17.35, 8.16, 8.39, 1.76, 'ccd4d9')
+    for y, h, color in ((8.16, 8.21, '8996a0'), (8.21, 8.26, 'f4f6f5'), (8.26, 8.39, 'ccd4d9')):
+        face(-17.35, 17.35, y, h, 1.76, color)
     horizontal(-17.35, 17.35, .22, 1.76, 8.16, metal, '344350')
     horizontal(-17.35, 17.35, 1.76, .22, 8.39, metal, '7d8996')
     for a, b in ((pos(-17.35, .22), pos(-17.35, 1.76)), (pos(17.35, 1.76), pos(17.35, .22))):
         metal.wall(a, b, 8.16, 8.39, '96a4b3')
+    # Returned vertical frames stop at the lintel, behind the round piers.
+    def mullion(x, half, d, top, color):
+        face(x-half, x+half, 5.43, top, d, color)
+        for e in (-1, 1):
+            k = x + e*half
+            a, b = (d, .45) if e > 0 else (.45, d)
+            metal.wall(pos(k, a), pos(k, b), 5.43, top, '334350')
+
     for sign in (-1, 1):
-        face(sign*17-.07, sign*17+.07, 5.36, 8.17, .65, 'ced5d9')
+        mullion(sign*17, .07, .65, 8.16, 'ced5d9')
     for k in range(-9, 10):
-        face(k*1.78-.04, k*1.78+.04, 5.38, 8.13, .54, '182630')
-    # Recessed bronze strip and bright lip under the glass lintel.
-    face(-17.32, 17.32, 7.94, 8.16, .54, '151f2a')
-    face(-17.36, 17.36, 8.21, 8.26, 1.77, 'f4f6f5')
+        mullion(k*1.78, .04, .495, 7.94, '182630')
+    face(-16.93, 16.93, 7.94, 8.16, .495, '151f2a')
+    horizontal(-16.93, 16.93, .45, .495, 7.94, metal, '334350')
     for i in range(6):
         p = pos((i-2.5)*5.46, 1.08)
         ring = [p + .57*Vector((cos(k*pi/6), sin(k*pi/6))) for k in range(12)]
@@ -287,28 +343,57 @@ def entrance(pts, glass, metal):
             metal.wall(b, a, 5.39, 7.99, 'dbdddb', ns)
             metal.wall(b, a, 7.99, 8.16, '859099', ns)
     # Chamfered corners, side returns, light wells behind the thin fascia.
-    sides = [(18.65, .04), (18.65, 3.62), (18.52, 3.95), (18.19, 4.08)]
-    left = [pos(-x, d) for x, d in sides]
-    right = [pos(x, d) for x, d in sides]
+    sides = [(HALF_CANOPY, 3.62), (18.52, 3.95), (18.19, 4.08)]
+    (pa, ca), (pb, cb) = ends[-HALF_CANOPY], ends[HALF_CANOPY]
+    left = [pa] + [pos(-x, d) for x, d in sides]
+    right = [pb] + [pos(x, d) for x, d in sides]
     outline = left + right[::-1]
-    for a, b in zip(outline, outline[1:]):
-        for y, h, c in ((BASE, 4.75, '314153'), (4.75, 5.33, 'e0e3e5'), (5.33, 5.43, '7e8893')):
-            metal.wall(a, b, y, h, c)
-    for j in range(len(sides)-1):
+    for j, (a, b) in enumerate(zip(outline, outline[1:])):
+        metal.wall(a, b, BASE, 4.75, '314153')
+        metal.wall(a, b, 5.33, 5.43, '7e8893')
+        if j != len(left)-1:
+            metal.wall(a, b, 4.75, 5.33, 'e0e3e5')
+
+    # Cut the joints directly into the front panel.
+    cuts = sorted(i*5.46+s*2.27 for i in range(-3, 4) for s in (-1, 1)
+                  if 3.2 < abs(i*5.46+s*2.27) < 18.1)
+    start = -18.19
+    for x in cuts:
+        face(start, x-.024, 4.75, 5.33, 4.08, 'e0e3e5')
+        face(x-.024, x+.024, 4.75, 5.33, 4.08, '778694')
+        start = x+.024
+    face(start, 18.19, 4.75, 5.33, 4.08, 'e0e3e5')
+    for j in range(len(left)-1):
         a, b, c, d = left[j], right[j], right[j+1], left[j+1]
         metal.face((a, BASE), (b, BASE), (c, BASE), (d, BASE), '444c56')
         metal.face((d, 5.43), (c, 5.43), (b, 5.43), (a, 5.43), '71808b')
-    # Frames on the soffit separate the six luminous panes in each bay.
+
+    # Only one soffit between the trimmed ends.
+    metal.face((ca, BASE), (cb, BASE), (right[0], BASE), (left[0], BASE), '344552')
+
+    # Seven framed light wells. Leave metal between the outer frame
+    # and the clipped corner and close the four edges of every diffuser.
     for i in range(-3, 4):
         x = i*5.46
-        horizontal(x-2.28, x+2.28, .72, 3.43, BASE-.04, glass, LIGHT)
-        for sign in (-1, 1):
-            edge = i*5.46 + sign*2.32
-            horizontal(edge-.032, edge+.032, .49, 3.64, BASE-.05, metal, 'b5b7b0')
-            x = i*5.46 + sign*2.27
-            if 3.2 < abs(x) < 18.1:
-                face(x-.024, x+.024, 4.75, 5.33, 4.10, '778694')
+        w = 2.09 if abs(i) == 3 else 2.28
+        horizontal(x-w, x+w, .72, 3.43, BASE-.04, glass, LIGHT)
+        rim = [(-1,-1), (1,-1), (1,1), (-1,1)]
+        for j, (p, q) in enumerate(rim):
+            a, b = rim[(j+1)%4]
+            metal.face((pos(x+p*w, 2.075+q*1.355), BASE-.04),
+                       (pos(x+p*(w+.06), 2.075+q*1.415), BASE),
+                       (pos(x+a*(w+.06), 2.075+b*1.415), BASE),
+                       (pos(x+a*w, 2.075+b*1.355), BASE-.04), 'b5b7b0')
+
     glass.wall(pos(-3.18, 4.13), pos(3.18, 4.13), 4.62, 5.49, ENTRANCE)
+    horizontal(-3.18, 3.18, 4.08, 4.13, 4.62, metal, '47525c')
+    horizontal(-3.18, 3.18, 4.13, 4.08, 5.49, metal, 'b5bec6')
+    # The name projects above and below the fascia. Close the two
+    # narrow strips seen from the pavement and from across the station.
+    face(3.18, -3.18, 4.62, BASE, 4.08, '47525c')
+    face(3.18, -3.18, 5.43, 5.49, 4.08, '87929c')
+    for x, a, b in [(-3.18, 4.08, 4.13), (3.18, 4.13, 4.08)]:
+        metal.wall(pos(x, a), pos(x, b), 4.62, 5.49, '87929c')
 
 
 def build():
@@ -316,8 +401,8 @@ def build():
     assert len(pts) == 16 and 51 < dist(pts[0], pts[14]) < 52 and pts[0].x < -30
     bpy.ops.wm.read_factory_settings(use_empty=True)
     glass, metal = Layer(), Layer()
-    curtain(pts, glass, metal)
-    entrance(pts, glass, metal)
+    ends = curtain(pts, glass, metal)
+    entrance(pts, glass, metal, ends)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         atlases(folder)
