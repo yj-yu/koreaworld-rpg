@@ -1,5 +1,6 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, myeongdong-cathedral (src/landmarks/index.js에서 무변경 이전)
-import { MYEONGDONG_SPEC, localFrame, orientedQuad } from '../index.js';
+import { MYEONGDONG_SPEC, localFrame } from '../index.js';
+import { orientedQuad } from '../shapes.js';
 
 export function buildMyeongdongCathedral(A) {
   const o = MYEONGDONG_SPEC, ry = o.ry, { V, box } = localFrame(A, ry), BR = 0x8a3d2b, GR = 0x9a948b, SL = 0x3e4247;

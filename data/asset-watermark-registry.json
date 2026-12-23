@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 2437,
-  "layer2Assets": 2332,
+  "totalAssets": 2438,
+  "layer2Assets": 2333,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -14690,17 +14690,17 @@
     {
       "path": "models/heroes/gfc-tower.glb",
       "watermarkId": "models/heroes/gfc-tower.glb",
-      "sha256": "ebb76242ef7ebaaf208fe5e9c80a004109fdda57ecc44cbe4390aea866f384eb",
-      "bytes": 144636,
+      "sha256": "912006c30617042d90037354975bfbe8743fca97548089ae8a03cd1ea9415a32",
+      "bytes": 157108,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1526,
-      "matchedBits": 1370,
-      "matchRate": 0.897772,
-      "zScore": 31.0772,
-      "tris": 12232,
+      "geomBits": 1857,
+      "matchedBits": 1749,
+      "matchRate": 0.941842,
+      "zScore": 38.0805,
+      "tris": 12893,
       "quantTransforms": [
         {
           "s": [
@@ -14752,14 +14752,14 @@
         },
         {
           "s": [
-            0.0031136508376087496,
-            0.0031136508376087496,
-            0.0031136508376087496
+            0.0031095308391205375,
+            0.0031095308391205375,
+            0.0031095308391205375
           ],
           "t": [
             0,
-            106.12499690055847,
-            -8.664999961853027
+            106.25999689102173,
+            -8.699999809265137
           ]
         }
       ]
@@ -23220,17 +23220,17 @@
     {
       "path": "models/heroes/kyobo-tower.glb",
       "watermarkId": "models/heroes/kyobo-tower.glb",
-      "sha256": "eca4d2d5f632e7f38ff2ab912919a71b7c1c8a8e59d6a2ca4426d37dd8cc0a8f",
-      "bytes": 748564,
+      "sha256": "944648eac15e885ee67f457538c4f348b5272d34c3fe38e3d56ca6966facf76a",
+      "bytes": 743504,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1984,
-      "matchedBits": 1976,
-      "matchRate": 0.995968,
-      "zScore": 44.1829,
-      "tris": 16368,
+      "geomBits": 2009,
+      "matchedBits": 1986,
+      "matchRate": 0.988552,
+      "zScore": 43.7956,
+      "tris": 16234,
       "quantTransforms": [
         {
           "s": [
@@ -31594,17 +31594,17 @@
     {
       "path": "models/heroes/samsung-seocho.glb",
       "watermarkId": "aid-845f26f184f9",
-      "sha256": "cd2b75800554f010a2b8c1d05f716ae7484913c0f03761ec5a9d4f6a0e3f3af7",
-      "bytes": 305796,
+      "sha256": "d847d5dc77bbcd9a650d90a4847dc328dfc498fd4aa27843c481ec98c7161ae1",
+      "bytes": 319060,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 3812,
-      "matchedBits": 3631,
-      "matchRate": 0.952518,
-      "zScore": 55.8782,
-      "tris": 26916,
+      "geomBits": 3906,
+      "matchedBits": 3756,
+      "matchRate": 0.961598,
+      "zScore": 57.6978,
+      "tris": 27920,
       "quantTransforms": [
         {
           "s": [
@@ -31620,26 +31620,26 @@
         },
         {
           "s": [
-            0.003176061373720033,
-            0.003176061373720033,
-            0.003176061373720033
+            0.0031984238119496743,
+            0.0031984238119496743,
+            0.0031984238119496743
           ],
           "t": [
             3.4350013732910156,
-            105.2800030708313,
+            104.54725305736065,
             2.1499977111816406
           ]
         },
         {
           "s": [
-            0.0032540360292211226,
-            0.0032540360292211226,
-            0.0032540360292211226
+            0.0033068331530632074,
+            0.0033068331530632074,
+            0.0033068331530632074
           ],
           "t": [
             3,
-            98.82499837875366,
-            2.2249984741210938
+            100.55500173568726,
+            2.2749977111816406
           ]
         },
         {
@@ -56940,6 +56940,35 @@
             0.001,
             0.001,
             0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gs-tower.glb",
+      "watermarkId": "models/heroes/gs-tower.glb",
+      "sha256": "1718c24f203d5c1e8e7d1ae628e9c12339a8eff3f76edc0ad4b4478717aee362",
+      "bytes": 431972,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1227,
+      "matchedBits": 971,
+      "matchRate": 0.791361,
+      "zScore": 20.4119,
+      "tris": 10548,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005555555555555556,
+            0.005555555555555556,
+            0.005555555555555556
           ],
           "t": [
             0,

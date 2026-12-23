@@ -1,5 +1,6 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, daehanmun (src/landmarks/index.js에서 무변경 이전)
-import { DAEHANMUN_SPEC, localFrame, gridGround } from '../index.js';
+import { DAEHANMUN_SPEC, localFrame } from '../index.js';
+import { gridGround } from '../shapes.js';
 
 export function buildDaehanmun(A) {
   const o = DAEHANMUN_SPEC, { V, box, stairs } = localFrame(A, o.ry), ground = gridGround(o.gx, o.gz, o.gH);
