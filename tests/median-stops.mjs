@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createMedianStops, fence } from '../public/props-ext/median-stops.js';
+import { createShelterWait, WAIT_LONG } from '../public/npc/regional-crowd.js';
 
 execFileSync(process.execPath, ['scripts/build-median-stops.mjs', '--check']);
 const D = JSON.parse(readFileSync('public/data/median-stops.json', 'utf8'));
@@ -32,7 +33,32 @@ globalThis.document = { baseURI: 'http://x/' }; globalThis.fetch = async () => (
 let shut = false; const scene = { userData: {} };
 createMedianStops({ THREE: {} }, scene, () => shut);
 await new Promise(r => setTimeout(r, 20)); assert.equal(scene.userData.md.length, n);
+const blocked = scene.userData.crossesMedian;
+const bus = { platform: () => ({ queue:1, active:[{ route:{ no:'101' } }] }) };
+for (const stop of scene.userData.md) {
+  const { x, z, tx, tz } = stop;
+  assert.equal(blocked(x, z, x - 2 * tz, z + 2 * tx), true, 'the back of the shelter is fenced');
+  assert.equal(blocked(x, z, x + tz, z - tx), false, 'the bus lane is accessible');
+  const wait = createShelterWait(null, { seoul:1, bus });
+  const rider = { x:x + tx*60, z:z + tz*60, hs0:1 };
+  const ctx = { px:x, pz:z, crossesMedian:blocked, unseen:(u,v) => Math.hypot(x-u, z-v) > 16 };
+  const step = t => wait.frame(1, t, 8, [stop], [], [rider], ctx);
+  for (let t = 0; t < 6; t++) step(t);
+  assert.equal(wait.stats.joined, 1, 'even a curved island has an unseen approach');
+  assert.ok(!blocked(rider.x, rider.z, rider.st.x, rider.st.z));
+  rider.x = rider.st.x; rider.z = rider.st.z;
+  step(WAIT_LONG + 7);
+  assert.equal(wait.stats.gaveUp, 1);
+  assert.ok(!blocked(...rider.pts), 'walk away along the platform');
+}
+for (const { f } of D) {
+  const [x, z, u, v] = f, len = Math.hypot(u - x, v - z), tx = (u - x) / len, tz = (v - z) / len;
+  const across = d => blocked(x + tx*d - tz, z + tz*d + tx, x + tx*d + tz, z + tz*d - tx);
+  assert.ok(across(len / 2));
+  assert.ok(!across(-1), 'the crossing beyond the first post stays open');
+}
 shut = true; await new Promise(r => setTimeout(r, 1100)); assert.equal(scene.userData.md.length, 0);
+assert.equal(scene.userData.crossesMedian, undefined);
 
 const ground = (x, z) => 10 + x * .02, count = near => {
   const o = fence([0, 0, 12, 0, 24, 1], ground, () => near, { P: [], N: [], C: [], I: [] });

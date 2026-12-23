@@ -829,6 +829,16 @@ function leaveHere(g, bus, next) {
   return g.due;
 }
 
+// The estimated approach and exit walks follow a tangent. On a bend,
+// shorten the walk instead of taking a straight line through the fence.
+function busWalk(ctx, x, z, dx, dz) {
+  while (ctx.crossesMedian?.(x, z, x + dx, z + dz)) {
+    if (Math.abs(dx) + Math.abs(dz) < .25) return [x, z];
+    dx *= .5; dz *= .5;
+  }
+  return [x + dx, z + dz];
+}
+
 // opt.seoul: Seoul city buses (edges without e.kr; npc.js outside the regions), same boarding and alighting at their stops
 export function createBusRiders(opt = {}) {
   const calls = new Map(), pool = [], walkers = [];
@@ -932,6 +942,7 @@ export function createBusRiders(opt = {}) {
         for (const a of near) {
           if (c.board.length >= limit) break;
           if (((h >>> 3) + Math.imul(a.hs0 | 0, 7)) % 10 >= 7) continue;
+          if (ctx.crossesMedian?.(a.x, a.z, door[0], door[1])) continue;
           save(a); a._rd = 1; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-rx, -rz), s: 1, h: 1 }; a.wt = 20; c.board.push(a);
         }
         // the driver waits for the boarders: walk to the door (RIDE_WALK m/s, estimated) and about BOARD_S each to tap and step in
@@ -951,11 +962,11 @@ export function createBusRiders(opt = {}) {
           if (!a) a = backgroundWalker(crowd, ctx);
           if (!a) break;
           save(a); a._rd = 2; a.ab = 1; a.st = 0;
-          const p1 = [rear[0] + rx * 2.2, rear[1] + rz * 2.2];
+          const p1 = busWalk(ctx, rear[0], rear[1], rx * 2.2, rz * 2.2);
           // Clear the door but avoid overshooting a nearby entrance.
           const along = g ? (g.x - p1[0]) * fx + (g.z - p1[1]) * fz : (h >>> 19) & 1 ? 25 : -25;
           const step = (along < 0 ? -1 : 1) * Math.min(25, Math.max(3, Math.abs(along)));
-          const p2 = [p1[0] + fx * step, p1[1] + fz * step];
+          const p2 = busWalk(ctx, p1[0], p1[1], fx * step, fz * step);
           c.alight.push({ a, passenger, at: now + 1 + 1.4 * k, pts: [rear[0], rear[1], p1[0], p1[1], p2[0], p2[1]] });
         }
         // Front and rear doors operate in parallel. Give the last due
@@ -1357,11 +1368,21 @@ export function createShelterWait(riders, opt = {}) {
       if ((q.t -= dt) <= 0 && q.line.length < want) {
         q.t = 5 + (q.hk + stats.joined) % 5;
         // nobody is called over from the pavement to a median stop: they would walk through the traffic
-        let a = q.md ? null : (crowd || []).filter(v => idle(v) && Math.hypot(v.x - q.x, v.z - q.z) < 35).sort((u, v) => Math.hypot(u.x - q.x, u.z - q.z) - Math.hypot(v.x - q.x, v.z - q.z))[0];
-        const sd = (q.hk + stats.joined) & 1 ? 1 : -1, sx = q.x + q.ux * 18 * sd + q.nx * 0.2, sz = q.z + q.uz * 18 * sd + q.nz * 0.2;
-        if (!a && ctx.unseen(sx, sz)) {
-          a = pool.shift()?.a || backgroundWalker(crowd, ctx);
-          if (a) { saveRb(a); Object.assign(a, { x: sx, z: sz, y: null, ab: 0, wt: 0, _tv: -1, yaw: Math.atan2(-q.ux * sd, -q.uz * sd) }); }
+        let a, nearest = 35;
+        if (!q.md) for (const v of crowd || []) {
+          if (!idle(v)) continue;
+          const d = Math.hypot(v.x - q.x, v.z - q.z);
+          if (d < nearest && !ctx.crossesMedian?.(v.x, v.z, q.x, q.z)) { a = v; nearest = d; }
+        }
+        // A bend may leave only the other end of the island out of view.
+        const side = (q.hk + stats.joined) & 1 ? 1 : -1;
+        for (let i = 0; !a && i < (q.md ? 2 : 1); i++) {
+          const sd = i ? -side : side;
+          const [sx, sz] = busWalk(ctx, q.x, q.z, q.ux * 18 * sd + q.nx * 0.2, q.uz * 18 * sd + q.nz * 0.2);
+          if (ctx.unseen(sx, sz)) {
+            a = pool.shift()?.a || backgroundWalker(crowd, ctx);
+            if (a) { saveRb(a); Object.assign(a, { x: sx, z: sz, y: null, ab: 0, wt: 0, _tv: -1, yaw: Math.atan2(-q.ux * sd, -q.uz * sd) }); }
+          }
         }
         if (a) { saveRb(a); a._rd = 10; a._wt0 = now; a._wh = (Math.imul(a.hs0 | 0, 0x27d4eb2d) ^ stats.joined) >>> 0; chooseLine(q, a); q.line.push(a); stats.joined++; }
       }
@@ -1379,7 +1400,8 @@ export function createShelterWait(riders, opt = {}) {
         let q = null, qd = WAIT_DOOR;
         for (const s of S.values()) {
           if (s.ux * fx + s.uz * fz < 0) continue; // a queue never crosses the road to board
-          const d = Math.hypot(s.x - door[0], s.z - door[1]); if (d < qd) { qd = d; q = s; }
+          const d = Math.hypot(s.x - door[0], s.z - door[1]);
+          if (d < qd && !ctx.crossesMedian?.(s.x, s.z, door[0], door[1])) { qd = d; q = s; }
         }
         c = { q, door, spawn:ag.spawnN, at:ag.doorAt, yaw: Math.atan2(-rx, -rz), t: 0.6, n: 0, s: 0, w: q ? q.line.length : 0, d: Math.round(qd), dw: Math.round(m[2]) };
         calls.set(ag, c); if (q) stats.calls++;
@@ -1394,7 +1416,8 @@ export function createShelterWait(riders, opt = {}) {
           const a = q.line.find(v => v._rd === 10 && (q.service
             ? v._waitNo === String(ag.showNo ?? ag.lineNo)
             : ((v._wh + (ag.slot | 0) * 7) >>> 0) % 3 !== 0)
-            && Math.hypot(v.x - c.door[0], v.z - c.door[1]) <= (v.spd ?? RIDE_WALK) * walkTime);
+            && Math.hypot(v.x - c.door[0], v.z - c.door[1]) <= (v.spd ?? RIDE_WALK) * walkTime
+            && !ctx.crossesMedian?.(v.x, v.z, c.door[0], c.door[1]));
           if (a) { c.t = 1.1; c.s++; a._rd = 11; a._bus = ag; a.st = { x: c.door[0], z: c.door[1], y: a.y, yaw: c.yaw, s: 1, h: 1 }; a.wt = 20; }
         }
         let walking = 0;
@@ -1420,7 +1443,8 @@ export function createShelterWait(riders, opt = {}) {
         const a = q.line[i];
         if (a._rd === 10 && (now - a._wt0 > WAIT_LONG || q.service?.active.length === 0)) {
           q.line.splice(i, 1); a._waitNo = null; stats.gaveUp++;
-          const sd = a._wh & 1 ? 1 : -1, x2 = a.x + q.ux * 25 * sd, z2 = a.z + q.uz * 25 * sd;
+          const sd = a._wh & 1 ? 1 : -1;
+          const [x2, z2] = busWalk(ctx, a.x, a.z, q.ux * 25 * sd, q.uz * 25 * sd);
           Object.assign(a, { pts: [a.x, a.z, x2, z2], vi: 1, d: 1, _tv: -1, st: 0, wt: 0, _rd: 13 });
           walkers.push({ a, t: now, end: [x2, z2] });
         }

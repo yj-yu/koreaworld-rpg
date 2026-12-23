@@ -3,7 +3,7 @@
 //   handed to src/props/bus-stops.js through scene.userData.md (mdV raised), so they are drawn with the kerbside ones: same model, same
 //   distance versions, no draw call of their own. This file draws the safety fence that keeps people off the general lanes, +1 draw.
 //   Fence shape, height and colour are estimates (추정): 1.1 m, dark grey steel, posts every 2 m. The uprights are 16 mm: past NEAR they are thinner than a pixel, and one low panel stands for them.
-//   Visual only, as the shelters are: neither blocks the player (simplification).
+//   The fence limits bus passengers' walks. It does not block the player (simplification).
 import { wearProp } from '../app-ext/prop-wear.js';
 
 const R = 300, NEAR = 55, STEP = 15, H = 1.1, STEEL = [.09, .1, .11], CAP = [.33, .35, .36];
@@ -56,13 +56,43 @@ export function fence(line, ground, near, out) {
   return out;
 }
 
+// Test the same open polylines as the mesh. A side-of-road test alone misses
+// curved platforms, and extending an end segment would close the crossing.
+function medianCrossings(list) {
+  const fences = list.map(({ f }) => {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (let i = 0; i < f.length; i += 2) {
+      left = Math.min(left, f[i]); right = Math.max(right, f[i]);
+      top = Math.min(top, f[i+1]); bottom = Math.max(bottom, f[i+1]);
+    }
+    return { f, left, top, right, bottom };
+  });
+  return (x, z, u, v) => {
+    const dx = u - x, dz = v - z;
+    for (const { f, left, top, right, bottom } of fences) {
+      if (x < left && u < left || x > right && u > right || z < top && v < top || z > bottom && v > bottom) continue;
+      for (let i = 2; i < f.length; i += 2) {
+        const ax = f[i-2], az = f[i-1], sx = f[i] - ax, sz = f[i+1] - az;
+        const det = dx * sz - dz * sx;
+        if (!det) continue;
+        const t = ((ax - x) * sz - (az - z) * sx) / det;
+        const s = ((ax - x) * dz - (az - z) * dx) / det;
+        if (t >= 0 && t <= 1 && s >= 0 && s <= 1) return true;
+      }
+    }
+    return false;
+  };
+}
+
 /** closed: true once the owner is disposed; this then clears itself within a second (no entry in the owner's shared dispose line) */
 export function createMedianStops({ THREE }, scene, closed = () => false) {
-  let D = null, mesh = null, key = '', dead = false, mat = null;
+  let D = null, mesh = null, key = '', dead = false, mat = null, crossesMedian;
   fetch(new URL('data/median-stops.json', document.baseURI)).then(r => r.json()).then(list => {
     if (dead) return;
     D = list;
     scene.userData.md = D.flatMap(p => p.s.map(([x, z, tx, tz]) => ({ x, z, tx, tz, md: 1 })));
+    crossesMedian = medianCrossings(D);
+    scene.userData.crossesMedian = crossesMedian;
     scene.userData.mdV = (scene.userData.mdV | 0) + 1;
   }, () => {});
   const clear = () => { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh = null; } };
@@ -97,7 +127,9 @@ export function createMedianStops({ THREE }, scene, closed = () => false) {
   function dispose() {
     if (dead) return;
     dead = true; clearInterval(iv); clear(); mat?.dispose();
-    if (scene.userData.md?.length) { scene.userData.md = []; scene.userData.mdV++; }
+    if (D && scene.userData.crossesMedian === crossesMedian) {
+      scene.userData.md = []; scene.userData.crossesMedian = undefined; scene.userData.mdV++;
+    }
   }
   const iv = setInterval(() => { if (closed()) return dispose(); const p = globalThis.__game?.st?.pos; if (p) update(p.x, p.z); }, 1000);
   iv.unref?.();

@@ -2727,11 +2727,12 @@ export function createNpcManager(
     if (metS && (!lastRc || metS.pool || metS.walking || metS.homing)) metS.frame(dt, simT, !lastRc ? mxSN : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
     // 서울 시내버스도 정류장에서 타고 내림(같은 createBusRiders, 서울 버스는 8~14초 정차): 지방이 아닐 때만
     if (!lastRc && !rideS && !rideP) rideP = import('./regional-crowd.js').then(m => { if (!disposed) { rideS = m.createBusRiders({ seoul: 1 }); rideS.env = rcEnv; rideS.onBoard = seatBook(m).board; rideS.onAlight = busSeats.alight; shelS = m.createShelterWait?.(rideS, { seoul: 1 }) || null; if (shelS) shelS.onBoard = rideS.onBoard; } }, () => {});
-    if (rideS && (!lastRc || rideS.pending || rideS.pool || rideS.walking || rideS.homing)) rideS.frame(dt, simT, !lastRc ? buses : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
+    const crossesMedian = scene.userData?.crossesMedian;
+    if (rideS && (!lastRc || rideS.pending || rideS.pool || rideS.walking || rideS.homing)) rideS.frame(dt, simT, !lastRc ? buses : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, crossesMedian });
     // people waiting at Seoul shelters too (createShelterWait, the Seoul shelters on scene.userData.xsS): they board the city buses calling there
     if (shelS && (!lastRc || shelS.pool || shelS.walking)) {
       const ud = scene.userData; if ((ud.xsSV | 0) !== shelSV) { shelSV = ud.xsSV | 0; shelSL = ud.xsS || []; }
-      shelS.frame(dt, simT, h, !lastRc ? shelSL : [], !lastRc ? buses : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk, we: isWeekend(), liveCrowd });
+      shelS.frame(dt, simT, h, !lastRc ? shelSL : [], !lastRc ? buses : [], !lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk, we: isWeekend(), liveCrowd, crossesMedian });
     }
     // [BLDG-B] regional KTX stations: passengers out of the station doors after a train, travellers going in (createStationFlow)
     if (regKtx && (lastRc || regKtx.pool || regKtx.walking)) regKtx.frame(dt, simT, lastRc ? scene.userData.kx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, now: performance.now() / 1e3 });

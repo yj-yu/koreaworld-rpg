@@ -118,6 +118,40 @@ assert.equal(chosen._waitNo, null);
 frame(84, [], 22);
 assert.deepEqual(wait.waiting, [0], 'waiting ends when service closes');
 
+// Two buses can have the same number and heading in parallel lanes.
+// A fence at x = -3 separates the island from the outer carriageway.
+{
+  const crossesMedian = (x, z, u) => (x + 3) * (u + 3) <= 0;
+  const island = [{ x:-2, z:4, tx:0, tz:1, md:1 }];
+  const view = { px:-2, pz:4, crossesMedian, h:8, unseen:(x,z) => Math.hypot(x + 2,z - 4) > 16 };
+  const passer = { x:-7, z:5, hs0:1 }, rider = { x:0, z:50, hs0:2 };
+  const shelter = createShelterWait(null, opt);
+  const step = (t, agents) => shelter.frame(1, t, 8, island, agents, [passer, rider], view);
+  for (let t = 0; t < 10; t++) step(t, []);
+  assert.ok(!passer._rd && rider._rd === 10);
+  rider.x = rider.st.x; rider.z = rider.st.z;
+  const outer = vehicle('101');
+  outer.motion[4] = -6;
+  step(10, [outer]);
+  assert.equal(rider._rd, 10, 'keep waiting for a door on the accessible side');
+  const inner = vehicle('101');
+  step(11, [inner]);
+  assert.equal(rider._bus, inner);
+  rider.ab = 1;
+  step(12, [inner]);
+  assert.equal(shelter.stats.boarded, 1);
+
+  // A person near the front door can also board without a shelter queue.
+  const people = Array.from({length:8}, (_, hs0) => ({ x:-7, z:hs0, hs0 }));
+  const parallel = people.map(a => ({ ...a, x:-2 }));
+  const exit = { x:0, z:60, hs0:20 };
+  const direct = createBusRiders(opt), group = [...people, ...parallel, exit];
+  for (let t = 0; t <= 2; t++) direct.frame(1, t, [inner], group, view);
+  assert.ok(people.every(a => !a._rd), 'no short cut across the fence to the front door');
+  assert.ok(parallel.some(a => a._rd === 1));
+  assert.ok(exit.pts && exit.pts[2] > -3 && exit.pts[4] > -3, 'step down on the island');
+}
+
 // Hold the stop, time and available pedestrians fixed. Only regional queues
 // should follow the local share of bus commuters, even with Seoul data loaded.
 function regionalQueue(sido) {
