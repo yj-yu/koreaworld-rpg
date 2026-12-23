@@ -43,6 +43,17 @@ export function commutePosition(trip, minute) {
   return { at, target: at, phase: 'arrived', i: trip.legs.length };
 }
 
+// Both a fresh spawn record and a walker kept in view use the same stop.
+// When the journey ends, a retained walker resumes the scheduled activity.
+export function updateCommuter(actor, trip, block) {
+  const target = trip ? trip.at : actor.npc.anchors[block[3]] || actor.npc.anchors.home;
+  actor.target = target;
+  actor.placeLabel = target?.label;
+  actor.activity = trip ? 'commute_transit' : block[2];
+  actor.commute = trip?.phase;
+  return actor;
+}
+
 const location = p => ({lat: p.lat, lon: p.lon, label: p.label, id: p.id, stop: p.stop});
 const createWorker = () => new Worker(new URL('./commute-worker.js', import.meta.url), { type: 'module' });
 

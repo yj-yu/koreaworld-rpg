@@ -12,7 +12,7 @@ import { homeWords, apologyGreetings, apologyLine, streetIntroduction, promiseWe
 import { memoryStorage } from './memory-storage.js';
 import { exchangeNews, confideOnce, introduceNeighbour, localPair, canWaveBack, canWelcome, canThankForSeat } from './citizen-memory.js';
 import { onlineHour, advanceLife } from './daily-life.js';
-import { createCommutes } from './commute.js';
+import { createCommutes, updateCommuter } from './commute.js';
 import { schedulePace, streetPace, tempWalk, wxWalk } from './pace.js';
 import { idleCue, stepGait, stepPosture, writeFade, blendPoses, turnStride } from './gait.js';
 import { laugh, LAUGH_R } from './laugh-sound.js';
@@ -103,7 +103,7 @@ function Citizen() {
   this._sj = undefined; this._rb = undefined; this.ab = undefined; this._rd = undefined; this._pk = undefined; this._sdT = undefined;
   this._paceX = undefined; this._paceZ = undefined; this.restSeed = undefined; this.lastCue = undefined; this.cueEnd = undefined;
   this._g = undefined; this.weight = undefined; this.target = undefined; this.regime = undefined; this.clusterId = undefined;
-  this.placeLabel = undefined; this._escort = undefined; this.hl = undefined; this._gk = undefined; this._at = undefined; this._nk = undefined;
+  this.placeLabel = undefined; this.commute = undefined; this._escort = undefined; this.hl = undefined; this._gk = undefined; this._at = undefined; this._nk = undefined;
   this._jog = undefined; this._rush = undefined; this._brisk = undefined; this.pCh = undefined; this.sit = undefined; this.job = undefined;
   this._sd = undefined; this._wt0 = undefined; this._wh = undefined; this._esc = undefined; this._ed = undefined; this._ex = undefined;
   this._ez = undefined; this.grT = undefined; this.grW = undefined; this.grCd = undefined; this._greetAt = undefined; this._np = undefined;
@@ -362,7 +362,7 @@ export function createNpcManager(
     const trip = commuteNow(n, planAt(n, h), h, ask.weather === NK[26]);
     // A cached spawn weight can be shared by multiple districts. Do not
     // mutate its target as the traveller moves to another stop.
-    return trip ? { ...base, activity: 'commute_transit', target: trip.at, commute: trip.phase } : base;
+    return trip ? updateCommuter({ ...base }, trip) : base;
   };
   const swFor = (n, h, w, z = 0, g = 0) => spawnAt(n, swAsk(h, w, z, g));
   // The order of the citizens within a net never changes, so its hash is kept with the net.
@@ -1447,7 +1447,8 @@ export function createNpcManager(
       const prev = liveAct.get(r.npc.uuid);
       if (prev && !prev.rehearsal && dpOf(prev) <= 215) {
         prev.spawnTag = r.spawnTag; prev.weight = r.weight; prev.target = r.target; [prev.lat, prev.lon] = toLL(prev.x, prev.z, 5);
-        if (keepWalk) {
+        if (keepWalk || r.commute || prev.commute) {
+          prev.commute = r.commute;
           prev.regime = r.regime; prev.placeLabel = r.placeLabel; prev.clusterId = r.clusterId;
           prev.activity = r.activity || T.sp.ra[r.regime] || NID[2];
         }
@@ -1469,7 +1470,7 @@ export function createNpcManager(
           sp = sampleChain(r._c, r._f + (r._f < .5 ? 5 : -5) / r._c.l, hs0, placed, 1.9);
         const dp = sp && dpOf(sp); if (!sp || dp < (npc === trk?.n ? 0 : minD) || dp > 195) continue;
       }
-      const act = r.activity || T.sp.ra[r.regime] || NID[2], ag = mkA(pickCitizenArchetype(npc), hs0, sp, { gu: npc.districtShort || curGu, activity: act, npc, spawnTag: r.spawnTag, weight: r.weight, target: r.target, regime: r.regime, clusterId: r.clusterId, placeLabel: r.placeLabel }, (T.sp.rs[r.regime] || 1.12) / 1.12 * walkFactor(act));
+      const act = r.activity || T.sp.ra[r.regime] || NID[2], ag = mkA(pickCitizenArchetype(npc), hs0, sp, { gu: npc.districtShort || curGu, activity: act, npc, spawnTag: r.spawnTag, weight: r.weight, target: r.target, commute: r.commute, regime: r.regime, clusterId: r.clusterId, placeLabel: r.placeLabel }, (T.sp.rs[r.regime] || 1.12) / 1.12 * walkFactor(act));
       // Resolve a returning guide's pins at spawn, outside the pedestrian loop.
       if (social.journal.recall(npc.uuid)?.outing?.favorite) ag.outingRoute = destinations(npc);
       liveAct.set(npc.uuid, ag); byId.set(npc.uuid, ag); next.push(ag); if (npc === trk?.n) { trk.ex = 0; aim(ag); }
@@ -2651,6 +2652,9 @@ export function createNpcManager(
         //   바깥 일과(공원, 운동, 산책, 수다)는 닿으면 그 둘레를 걷는다 (목적지를 내려놓는다)
         if (!r) { a._rush = a._brisk = false; a._jog = null; continue; }
         const trip = !a.isCrowd && commuteNow(n, r, h, wKey === NK[26]);
+        // Visible walkers keep their identity across a roster refresh.
+        // Refresh the conversation even if no new actor was created.
+        if (trip || a.commute) updateCommuter(a, trip, r);
         const gk = r[0] + r[2] + (trip ? trip.i + trip.phase : '');
         if (a._gk !== gk) { a._gk = gk; a._g = null; a._at = 0; a._nk = null; if (a._np) navDone(a); }
         if (!hm || trip) {

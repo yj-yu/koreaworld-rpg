@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCommutePlanner } from '../public/npc/commute-planner.js';
 import { modeCommute } from '../public/npc/commute-time.js';
-import { createCommutes, commuteEnds, commutePosition } from '../public/npc/commute.js';
+import { createCommutes, commuteEnds, commutePosition, updateCommuter } from '../public/npc/commute.js';
 import { spotAt } from '../public/npc/life-spawn.js';
 import { readBus, readSubway } from '../public/journey/seoul-transit-core.js';
 import { createTransitRouter } from '../public/journey/transit-router.js';
@@ -222,7 +222,22 @@ assert.ok(modes.some(v => v.includes('rail')), 'bus to metro connection');
   for (const [block, hour] of [[ride, 8.1], [coffee, 8.25], [shift, 8.5], [shift, 8.74]]) {
     assert.deepEqual(routes.position(commuter, block, hour, false), commutePosition(trip, hour * 60));
   }
-  assert.equal(routes.position(commuter, shift, 8.75, false), null, 'arrived');
+  // A walker already on screen can receive the timetable after spawning.
+  // The conversation must move off the previous place, then back to work.
+  const actor = { npc: commuter, activity: 'social_chat', target: n.anchors.work, placeLabel: 'old' };
+  const waiting = routes.position(commuter, ride, 8.01, false);
+  updateCommuter(actor, waiting, ride);
+  assert.equal(actor.commute, 'wait');
+  assert.equal(actor.activity, 'commute_transit');
+  assert.equal(actor.target, waiting.at);
+  assert.equal(actor.placeLabel, waiting.at.label);
+  const done = routes.position(commuter, shift, 8.75, false);
+  assert.equal(done, null, 'arrived');
+  updateCommuter(actor, done, shift);
+  assert.equal(actor.commute, undefined);
+  assert.equal(actor.activity, 'work_focus');
+  assert.equal(actor.target, n.anchors.work);
+  assert.equal(actor.placeLabel, n.anchors.work.label);
   assert.equal(routes.position(commuter, shift, 8.5, true).phase, 'ride', 'do not replan during a ride');
   assert.deepEqual(schedule, before);
   commuter.commute = 'car';
