@@ -20,11 +20,11 @@ globalThis.__game = { hour: 12, weekday: 3 };
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
 let now = Date.UTC(2026, 11, 9, 3); const realNow = Date.now; Date.now = () => now;
 const st = { mode: 'walk', pos: new THREE.Vector3(), camYaw: 0, camPitch: 0, yaw: 0 };
-let won = 100000, riding = null;
+let won = 100000, riding = null, npc = null;
 const wallet = { stats: () => ({ won }), addWon(n) { won += n; } };
 const tr = { agents: [], get riding() { return riding; }, nearestBus: () => ({ agent: {} }), toggleBusRide: () => { riding = { lineNo: 1 }; return true; } };
 const streamer = { nearestRoad: () => null }, coll = { roofAt: () => -Infinity };
-const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
+const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => npc, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
 const find = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : find(cls, e));
 // a priced row is picked first and paid with the confirm button (city-interact.js show): one press here does both
 const all = (cls, el = D.body) => {
@@ -342,6 +342,31 @@ assert.notEqual(saved.get(passKey), busPass);
   assert.equal(JSON.parse(saved.get(passKey)).trips.length, JSON.parse(journal.get(passKey)).trips.length + 1);
   tick(2);
   assert.equal(ci.metroQuote(station).sf, 0, 'a door boarding can end between proximity scans');
+
+  // Use a full wallet and let each transfer expire. A missed boarding or
+  // a transfer discount must not look like a free ride for a five-year-old.
+  tr.nearestBus = () => ({ agent: {}, showNo: '472', dist: 9 });
+  for (const [age, fare] of [[5, 0], [6, 550], [13, 900], [19, 1500]]) {
+    npc = { life: { n: { age, uuid: 'rider-' + age } } };
+    now += 120 * 6e4;
+    assert.equal(ci.busQuote('472').fare, fare);
+    const before = won;
+    await wait();
+    tick(1);
+    await settle();
+    assert.ok(riding, 'the waiting passenger boarded');
+    assert.equal(before - won, fare, 'waiting fare at age ' + age);
+    riding = null;
+    tick(2);
+
+    now += 120 * 6e4;
+    const atDoor = won;
+    assert.equal(await ci.busEnter('472', () => true), true);
+    assert.equal(atDoor - won, fare, 'door fare at age ' + age);
+    tick(2);
+  }
+  tr.nearestBus = nearest;
+  npc = null;
 }
 Date.now = realNow;
 console.log('transit-transfer OK');
