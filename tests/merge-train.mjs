@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judge, lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, left, missing, nextTrials, onward, publishing, rank, repeatTests, settled, shuttle, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
+import { admit, answered, assemble, blame, failedTests, left, missing, nextTrials, onward, publishing, rank, repeatTests, settled, shuttle, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -42,6 +42,18 @@ assert.ok(admit({ ...pr, mergeable: null }, []).wait);
 }
 const stopped = { ...full, conclusion: 'cancelled' };
 assert.ok(admit(pr, [stopped, { ...full, status: 'in_progress', conclusion: null }]).wait, 'a cancelled twin decides nothing (PR 789)');
+{ // The last job of a PR's own run only reads the others. The PR does not wait for a runner to do that.
+  const job = (name, conclusion) => ({ name, status: conclusion ? 'completed' : 'queued', conclusion }), going = { ...full, id: 7, status: 'in_progress', conclusion: null };
+  const see = (...jobs) => admit(pr, answered([stopped, going, quick], id => { assert.equal(id, 7); return jobs; }));
+  const good = [job('plan', 'success'), job('build', 'success'), job('checks (tests-1)', 'success')];
+  assert.ok(see(...good, job('verify')).go);
+  assert.ok(see(...good).wait);
+  assert.ok(see(...good, job('checks (tests-2)'), job('verify')).wait);
+  assert.match(see(...good, job('checks (tests-2)', 'failure'), job('verify')).out, /failed/);
+  assert.match(see(...good, job('checks (tests-2)', 'cancelled'), job('verify')).out, /failed/);
+  const done = [{ ...full, id: 8 }, going];
+  assert.equal(answered(done, () => assert.fail('a commit that passed needs no second look')), done);
+}
 assert.match(admit(pr, [stopped, { ...full, conclusion: 'failure' }]).out, /failed/);
 const fork = { ...pr, head: { sha: 'x', repo: { full_name: 'c/b' } } };
 assert.ok(admit(fork, [run], '2026-01-01T09:00:00Z').out, 'a push after the label needs a new look');
@@ -248,6 +260,17 @@ assert.ok(both.phases.includes('flight') && less.flight);
 assert.ok(less.selected.size < all.selected.size && [...less.selected.keys()].every(n => both.tests.includes(n)));
 assert.ok(all.ui && !less.ui && !splitChecks(less).includes('ui'));
 assert.equal(narrow(all, 'Merge train check'), all);
+{ // A workflow and a test change on main (PR 1284) made two passed groups build and boot again.
+  const inert = side('.github/workflows/full.yml', 'scripts/nightly-issue.mjs', 'tests/nightly-issue.mjs');
+  const group = side('src/streamer.js', 'vite.config.js', 'scripts/ci-tests.mjs'), rest = missing(group, inert);
+  assert.deepEqual([rest.done, rest.build, rest.tests, rest.phases], [false, false, ['ci-tests.mjs', 'merge-train.mjs'], []]);
+  assert.equal(missing(side('src/streamer.js', 'vite.config.js'), side('scripts/nightly-issue.mjs')).done, true);
+  for (const [a, b] of [['vite.config.js', 'src/streamer.js'], ['public/npc/npc.js', 'scripts/pack-chunks-v2.mjs'], ['vite.config.js', 'scripts/shaders.mjs']])
+    for (const [x, y] of [[a, b], [b, a]]) assert.equal(missing(side(x), side(y)).build, true, x + ' and ' + y);
+  const only = o => narrow(group.checks, 'Merge train check\n\nOnly: ' + JSON.stringify(o));
+  assert.equal(only({ phases: [], tests: [], build: false }).testsOnly, true);
+  assert.ok(!only({ phases: [], tests: [], build: true }).testsOnly && !only({ phases: [], tests: [] }).testsOnly);
+}
 
 // Real git objects: order, parents, and conflicts with main or with another PR.
 const dir = mkdtempSync(join(tmpdir(), 'koop-train-')), start = process.cwd();

@@ -215,16 +215,18 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     const c = st.car, m = root.children.find(o => o.isInstancedMesh && o.name.startsWith('carjack-'));
     if (skinned && skinned.m !== m) unskin();
     if (!m || !c.dents?.length) return false;
+    globalThis.__game?.cj?.shut?.();
     skinned ||= { m, geo: m.geometry };
     const list = c.dents.map(k => ({ ...k, s: null })), spec = FleetSpecs[currentId]; seat(list, skinned.geo.attributes.position, spec); // 트럭의 적재함처럼 길이가 다른 외장
     const g = dented(THREE, skinned.geo, list, [0, 0, 0], paintedWheels(skinned.geo), { high: spec.height > 2.2, scuff: false });
     if (g) { if (m.geometry !== skinned.geo) m.geometry.dispose(); m.geometry = g; }
     return true;
   }
+  st.car.redent = () => { if (st.car.dents && !dentSkin()) levels?.dent(st.car.dents); }; // 찌그러진 거리 차를 빼앗아 탔을 때(carjack.js)
   function unskin() { if (skinned && skinned.m.geometry !== skinned.geo) skinned.geo.dispose(); skinned = null; } // 지금 형상은 carjack.js 가 버린다
   function mend() {
     st.car.dents = null; levels?.dent(null);
-    if (skinned?.m.parent) { if (skinned.m.geometry !== skinned.geo) skinned.m.geometry.dispose(); skinned.m.geometry = skinned.geo; }
+    if (skinned?.m.parent) { globalThis.__game?.cj?.shut?.(); if (skinned.m.geometry !== skinned.geo) skinned.m.geometry.dispose(); skinned.m.geometry = skinned.geo; }
     skinned = null;
   }
   // 하늘에 두고 내렸거나 터진 기체는 떨어진다

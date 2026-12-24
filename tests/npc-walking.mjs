@@ -583,6 +583,23 @@ console.log('[PASS] Live zebra, kerbs, height separation, vehicle gaps and cross
   assert.equal(passed([0, 0, 2, 0, 3, 0], 0, 1, 9, 0), 2, 'never past the last point');
 }
 
+// A pavement with people both ways: whoever is between two others keeps to one side instead of dodging each in turn, which looked like a tremble.
+{
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, L = 60, W = 2, N = 40, dt = 1 / 30, flow = pedestrianFlow((x, z) => Math.abs(z) < W);
+  const P = Array.from({ length: N }, (_, i) => ({ x: rnd() * L, z: (rnd() * 2 - 1) * W * .8, d: i & 1 ? 1 : -1, v: 1.1 + rnd() * .5, turned: 0, yaw: null }));
+  let flips = 0, gone = 0, ideal = 0; const minutes = 120 * N / 60;
+  for (let t = 0; t < 120 / dt; t++) {
+    flow.frame(P, dt);
+    for (const p of P) {
+      const dx = p.d * 8, dz = p.d * .4 - p.z, l = Math.hypot(dx, dz), r = flow.steer(p, dx / l, dz / l, p.v, dt); if (r.yielding) p.d *= -1;
+      const q = p.v * dt * r.scale; p.x = (p.x + r.fx * q + L) % L; p.z += r.fz * q; gone += r.fx * q * p.d; ideal += p.v * dt;
+      const yaw = Math.atan2(r.fx, r.fz), by = p.yaw === null ? 0 : Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)), now = Math.abs(by) > .3 ? by : 0; if (p.turned * now < 0) flips++; p.turned = now; p.yaw = yaw;
+    }
+  }
+  console.log(`two-way pavement: ${(flips / minutes).toFixed(1)} direction flips a person minute, ${(100 * gone / ideal).toFixed()}% of the free pace`);
+  assert.ok(flips / minutes < 10, 'nobody trembles between two people'); assert.ok(gone / ideal > .5, 'and people still get on');
+}
+
 // carjack.js keeps notes on the citizens it steers round things. npc.js must not use the same names: a shared one made
 // citizens who walked freely believe they were stuck, and turn round every ten seconds.
 {

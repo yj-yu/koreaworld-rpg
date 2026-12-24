@@ -45,6 +45,7 @@ export const AMB = {
   band: 1,
   rOut: 200,       // simulated and drawn up to here
   seen: 110,       // within this distance nobody appears or vanishes in view
+  turn: 25,        // nor within this distance of it at all, in view or not (estimated)
   lowN: 90,        // phones and low spec machines: at most this many, three body types (three draw calls), no outer ring
   lowPeople: 160,  // the same with the realistic people, who are of every kind and share the draws of the near ones
   lowTail: 240,    // and this many in the outer ring
@@ -246,7 +247,7 @@ const gAt = (E, c, x, z) => c && c.low && E.groundLow ? E.groundLow(x, z) : E.gr
 export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const ch = new Array(N).fill(null), pv = new Array(N).fill(null), path = new Array(N).fill(null), nx = new Array(N).fill(null), plan = new Array(N).fill(null), px = new Array(N).fill(null);
   const F = () => new Float32Array(N);
-  const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), planD = new Int8Array(N), planL = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F(), hold = F(), rest = F(), tried = F(), wayT = F(), wayX = F(), wayZ = F();
+  const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), planD = new Int8Array(N), planL = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F(), hold = F(), rest = F(), tried = F(), wayT = F(), wayX = F(), wayZ = F(), owed = F();
   const hl = new Uint8Array(N), tp = new Uint8Array(N), hlT = new Float32Array(N), dr = new Uint8Array(N), drX = new Float32Array(N), drZ = new Float32Array(N), d = new Int8Array(N), st = new Uint8Array(N), sg = new Int16Array(N), fdir = new Int8Array(N), mate = new Int16Array(N).fill(-1), g3 = new Int16Array(N).fill(-1), gait = new Int8Array(N), sd = new Int8Array(N);
   const seed = new Uint32Array(N), arch = new Uint8Array(N), order = new Int32Array(N), okey = new Float64Array(N), inO = new Uint8Array(N), far = new Uint8Array(N), red = new Uint8Array(N), hur = new Uint8Array(N), vxS = new Float32Array(N), vzS = new Float32Array(N);
   // the comparator returns small integers only (a double result is boxed on every call)
@@ -312,7 +313,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
 
   function place(i, c, t, dir, E) {
     id(c); EE = E; room(c); hooks(c); plan[i] = null; planD[i] = 0;
-    ch[i] = c; s[i] = t; d[i] = dir; sg[i] = at(c, t, 0); pv[i] = null; path[i] = null; nx[i] = null;
+    ch[i] = c; s[i] = t; d[i] = dir; owed[i] = 0; sg[i] = at(c, t, 0); pv[i] = null; path[i] = null; nx[i] = null;
     lat[i] = latT[i] = dir * rr[i] * latMax(c, dir * rr[i]);
     // right of travel for d = +1 is (-tz, tx)
     x[i] = P.x - P.tz * lat[i]; z[i] = P.z + P.tx * lat[i];
@@ -518,7 +519,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       for (let k = 2; k < pts.length; k += 2) { pts[k] += ox; pts[k + 1] += oz; }
     }
     path[i] = { pts, k: 0, l, c };
-    st[i] = CROSS; stats.crossings++;
+    st[i] = CROSS; sdT[i] = 0; stats.crossings++;
     if (E.red?.(pts[0], pts[1], pts.at(-2) - pts[0], pts.at(-1) - pts[1])) stats.redStarts++;
   }
   // Kerb spot: back from the edge by a queue row. They stop there on their way to the kerb instead of walking up to it and back.
@@ -556,6 +557,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       return;
     }
     if (st[i] === WAIT) {
+      if (sdT[i] > 0) sdT[i] -= dt;
       if ((tm[i] -= dt) <= 0) {
         tm[i] = .3 + rand() * .2;
         const l = nx[i], P2 = l && l[0];
@@ -629,7 +631,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (rand() < .6 && !seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(c, d[i] * rr[i]); pauseBeforeTurn(i); stats.turned++; }
       } else if (l[2]) {
         // back over the road they came along: a moment first here too
-        way(c, s[i], -d[i]); nx[i] = l; st[i] = WAIT; const hx = -W.x, hz = -W.z, gx = (l[3]?.[0] ?? x[i]) - x[i], gz = (l[3]?.[1] ?? z[i]) - z[i], gl = hypot(gx, gz);
+        way(c, s[i], -d[i]); nx[i] = l; st[i] = WAIT; sdT[i] = 0; const hx = -W.x, hz = -W.z, gx = (l[3]?.[0] ?? x[i]) - x[i], gz = (l[3]?.[1] ?? z[i]) - z[i], gl = hypot(gx, gz);
         tm[i] = leads(l, hx, hz, x[i], z[i]) < ROUND || gl > 1 && (gx * hx + gz * hz) / gl < ROUND ? 1 + rand() * 1.5 : 0; cap[i] = 0; latT[i] = lat[i];
       } else {
         way(c, s[i], -d[i]); const hx = -W.x, hz = -W.z; enterChain(i, l[0], l[1], l[4], l[5]);
@@ -691,7 +693,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (st[i] !== WALK) { v[i] = 0; continue; }
       if (far[i] && (i + frameN) & (far[i] - 1)) continue; // stepped on a later frame (frame lod)
       const c = ch[i], di = d[i];
-      let gap = 99, lead = -1, cnt = 0, oncoming = 0;
+      let gap = 99, lead = -1, cnt = 0, oncoming = 0; const clear = gait[i] ? .5 * uk : .62 * uk; // who stands sets off once they are well clear, not at the first gap
       for (let q = k + 1, dir = 1; ; q += dir) {
         if (q >= nOrd) { dir = -1; q = k; continue; }
         if (q < 0) break;
@@ -700,7 +702,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (abs(ds) < 5) cnt++;
         const ahead = ds * di; if (ahead <= 0) continue;
         const dl = abs(lat[j] - lat[i]);
-        if (d[j] === di || st[j] !== WALK) { if (dl < .5 * uk && ahead < gap) { gap = ahead; lead = j; } }
+        if (d[j] === di || st[j] !== WALK) { if (dl < clear && ahead < gap) { gap = ahead; lead = j; } }
         else if (dl < .6 * uk && ahead < 4) oncoming = 1;
       }
       // other people (near citizens, player) within 1.7 m ahead: like a slower leader
@@ -726,6 +728,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         latT[i] = clampLat(c, lat[i] + sd[i] * di * .55);
       } else if (lead >= 0) {
         vc = min(vc, max(0, (gap - .7 * uk) / .8));
+        if (vc < .5 && !gait[i] && v[i] < .1) vc = 0; // who stands behind somebody waits until there is room for a real step, no creeping up by centimetres
         const slower = st[lead] !== WALK || v0[lead] < v0[i] - .06;
         if (gap < 2.6 * uk && slower && mate[i] !== lead) {
           const left = lat[lead] - di * .7 * uk;
@@ -762,7 +765,9 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
           pl += (ox * nxW[i] + oz * nzW[i]) / dd * (sR - dd);
         }
       }
-      if (pl) { if (st[i] === WAIT) lat[i] = latT[i] = clampLat(ch[i], lat[i] + pl * .5); else latT[i] = clampLat(ch[i], lat[i] + pl * 1.6); } // a waiting crowd at the kerb shuffles apart
+      // A waiting crowd at the kerb shuffles apart: one sidestep, then they stand (sdT) before the next. Pushed every frame, two people
+      // between others swung to and fro without end. A touch of shoulders moves nobody.
+      if (st[i] === WAIT) { if (abs(pl) > .1 && sdT[i] <= 0) { lat[i] = latT[i] = clampLat(ch[i], lat[i] + pl * .5); sdT[i] = 1.6 + (seed[i] >>> 7) % 8 * .1; } } else if (pl) latT[i] = clampLat(ch[i], lat[i] + pl * 1.6);
     }
   }
 
@@ -986,8 +991,9 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   function stuck(i, dl) {
     if (hold[i] > 0) { hold[i] -= dl; if (hold[i] <= 0) { wayT[i] = 0; if (tried[i] < 0) tried[i] = 0; else if (tried[i] > 0) { tried[i] = 0; d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(ch[i], d[i] * rr[i]); } else tried[i] = 5; } return hold[i] > 0; }
     if (tried[i] > 0) tried[i] -= dl;
+    if (v[i] <= .3) { wayT[i] = 0; return false; } // waiting in a queue is not being stuck: measure from the first step on
     if (!wayT[i]) { wayX[i] = x[i]; wayZ[i] = z[i]; }
-    if ((wayT[i] += dl) > .7) { const got = hypot(x[i] - wayX[i], z[i] - wayZ[i]); if (v[i] > .3 && got < v[i] * wayT[i] * .35) { hold[i] = .8 + rand() * .9; stats.held = (stats.held || 0) + 1; } wayT[i] = 0; }
+    if ((wayT[i] += dl) > .7) { const got = hypot(x[i] - wayX[i], z[i] - wayZ[i]); if (got < v[i] * wayT[i] * .35) { hold[i] = .8 + rand() * .9; stats.held = (stats.held || 0) + 1; } wayT[i] = 0; }
     return false;
   }
   function fillWalkers(dt, E, first, fresh) {
@@ -1073,11 +1079,11 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       // On the intervening frames use the last velocity.
       const lod = dist2 > 50 * 50 && st[i] === WALK && !hl[i] && fade[i] >= 1 && mate[i] < 0 && g3[i] < 0, lk = lod ? dist2 > 110 * 110 ? 4 : 2 : 1; far[i] = lod ? lk : 0;
       if (lod && (i + frameN) & (lk - 1)) {
-        stats.walk++; const ex = vxS[i] * dt, ez = vzS[i] * dt; x[i] += ex; z[i] += ez;
+        owed[i] += dt; stats.walk++; const ex = vxS[i] * dt, ez = vzS[i] * dt; x[i] += ex; z[i] += ez;
         const e = hypot(ex, ez); if (e > 1e-5) ph[i] = E.phase ? E.phase(ph[i], e, arch[i], i) : (ph[i] + e * .7) % 1;
         continue;
       }
-      const dl = dt * lk;
+      const dl = dt + owed[i]; owed[i] = 0; // the time really passed: counting two frames where only one was skipped threw them forward at the 50 m line
       if (dist2 > out2 || !chainOk(E, ch[i]) && st[i] !== CROSS) { free(i); continue; }
       if (tOn && dist2 > handoff2 && fdir[i] > 0 && st[i] === WALK && fade[i] >= 1 && g3[i] < 0 && !hl[i] && !(E.air && (d[i] > 0 ? ch[i].l - s[i] : s[i]) < 1.5) && toTail(i, E)) continue;
       // The target drops while tiles ahead are still being linked. A passing car (E.passing) keeps the people beside it.
@@ -1088,12 +1094,12 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       fade[i] += fdir[i] * dl / (fdir[i] > 0 ? 1.4 : .9);
       if (fade[i] <= 0 && fdir[i] < 0) { free(i); continue; }
       if (fade[i] > 1) fade[i] = 1;
-      const m = mate[i], alone = !(m >= 0 && mate[m] === i) && g3[i] < 0;
+      const was = st[i], m = mate[i];
       // Standing a moment (blocked, or about to turn back): alone, or with the one who leads the group.
       const L0 = m >= 0 && m < i ? m : g3[i] >= 0 ? g3[i] : i;
       if (rest[i] > 0 && !ch[i].strideGain) rest[i] = 0;
       if (st[i] === WALK && (rest[i] > 0 || L0 !== i && rest[L0] > 0 && ch[L0] === ch[i])) { rest[i] -= dl; gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5); continue; }
-      if (st[i] === WALK && !ch[i].strideGain && (hold[i] > 0 || alone && !lod ? stuck(i, dl) : L0 !== i && hold[L0] > 0)) {
+      if (st[i] === WALK && !ch[i].strideGain && ((hold[i] > 0 || L0 === i && !lod) && stuck(i, dl) || L0 !== i && hold[L0] > 0)) {
         gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5);
         if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
         continue;
@@ -1114,7 +1120,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (!ch[i]) continue;
       if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
       const S = st[i];
-      if (S === WALK) {
+      if (S === WALK && was !== CROSS) {
         stats.walk++;
         // a jam (a narrow path blocked by someone standing, a short dead-end piece): after 6 s at a standstill a walker gives up the
         // way, out of sight it leaves, in sight it turns back (as people do), so a queue never grows without end
@@ -1150,7 +1156,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (ml > (gait[i] === 1 ? .15 : .6) * dl) { gait[i] = 1; ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1; } else gait[i] = 0;
         // face the crossing
         const l = nx[i]; if (l) { const p = l[0].p, j = l[1] === -1 ? 2 * l[4] : l[1] ? p.length - 2 : 0, ty = atan2(p[j] - x[i], p[j + 1] - z[i]); yaw[i] += turnDelta(ty - yaw[i]) * min(1, dl * 4); }
-      } else if (S === CROSS) {
+      } else if (S === CROSS || was === CROSS) { // who steps off the crossing has made this frame's step already: a second one looked like a dart
         stats.cross++; gait[i] = 1;
         ph[i] = E.phase ? E.phase(ph[i], v[i] * dl, arch[i], i) : (ph[i] + v[i] * dl * .7) % 1;
         ob.push(i);
@@ -1330,7 +1336,8 @@ export function createAmbientCrowd(o) {
   const caught = i => { const sd = sim.seed[i], a = styClock - umbT; return a < 2 + ((sd >>> 17) % 64) * .9 || (sd >>> 5) % 100 >= umbS * 100; }; // 보폭이 짧은 걸음걸이는 발걸음이 잦다
   let camX = 0, camZ = 0;
   let pass = false; // in a passing car: people ahead come closer while they fade, so nobody starts to leave in view
-  const seenAt = (x, z, y) => { const dd = hypot(x - camX, z - camZ); if (dd > (pass ? AMB.tIn : AMB.seen)) return false; sp.center.set(x, (y || 0) + .9, z); return fr.intersectsSphere(sp); };
+  // close behind the camera counts as seen: a turn of the head is quicker than the fade
+  const seenAt = (x, z, y) => { const dd = hypot(x - camX, z - camZ); if (dd < AMB.turn) return true; if (dd > (pass ? AMB.tIn : AMB.seen)) return false; sp.center.set(x, (y || 0) + .9, z); return fr.intersectsSphere(sp); };
   // umbrella in the hand: to the side and forward, over the couple when shared (sh, toward sgn); returns the packed grip
   function umbPut(X, Y, Z, YW, PH, hs, w, L, M, sd, sh, sgn) {
     let gw = 0;

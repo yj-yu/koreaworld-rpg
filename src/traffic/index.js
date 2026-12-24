@@ -276,7 +276,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
 
   const makeIM = (g, m, n, name, recv) => {
-    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false, sigA: undefined, sigU: 0, hidA: undefined, rIM: undefined, hiIM: undefined, hi: undefined, lo: undefined, fi: undefined, riderSlots: undefined, fit: undefined, fitR: undefined, wR: undefined, wB: undefined, wear: undefined, unseated: undefined, vehicleModel: undefined, pk0: undefined, pkC: undefined, pkS: undefined }); // every later field now: one hidden class (see the agents below)
+    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false, sigA: undefined, sigU: 0, hidA: undefined, rIM: undefined, hiIM: undefined, hi: undefined, lo: undefined, fi: undefined, riderSlots: undefined, dent: undefined, fit: undefined, fitR: undefined, wR: undefined, wB: undefined, wear: undefined, unseated: undefined, vehicleModel: undefined, pk0: undefined, pkC: undefined, pkS: undefined }); // every later field now: one hidden class (see the agents below)
     if (recv) im.receiveShadow = true;
     root.add(im); return im;
   };
@@ -685,6 +685,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (riders) { riders.count = 0; if (riders.far) riders.far.count = 0; }
     // 시야각 60도에서 25 m까지 디테일, 60 m까지 일반, 그 밖은 먼 형상. 당겨 찍으면(좁은 시야각) 그만큼 멀어진다. 저화질(그림자 끔)은 디테일을 쓰지 않는다.
     const farD = (cam ? cam.projectionMatrix.elements[5] * 34.6 : 60) ** 2, midD = sun && !sun.castShadow ? 0 : farD / 5.76;
+    impacts?.dents?.begin(publishCars, midD > 0);
     for (const im of meshList) {
       const h = im.hiIM, r = im.rIM, S = r.std, w = r.far, M = im.instanceMatrix.array, C = im.instanceColor?.array;
       const slots = riders && r.visible ? im.riderSlots : 0;
@@ -697,6 +698,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         if (!live || cam && !_fr.intersectsSphere(_sp.set(_pos.set(M[o + 12], M[o + 13], M[o + 14]), 12 + 0.25 * Mhypot(M[o + 12] - vx, M[o + 14] - vz)))) continue;
         const e = (M[o + 12] - vx) ** 2 + (M[o + 14] - vz) ** 2;
         if (cast && e < reach) hulls.add(M, o, i < slots && !im.unseated?.has(i) ? im.fitR : im.fit);
+        if (im.dent && e < farD * 2 && im.dent(im, i, M, C, im.sigA[i] + 32 * i)) continue; // dented by a crash: traffic-ext/street-dents.js draws it alone
         if (i === cabin) continue; // the player is inside: traffic-ext/bus-cabin.js draws it
         // 상세 모델이 비동기 셰이더 준비로 숨겨진 동안은 기존 모델을 계속 그린다.
         const near = !im.unseated?.has(i) && h?.visible && h.material.wR && !farLod && (lowSpec

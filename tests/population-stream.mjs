@@ -4,11 +4,12 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { clock, decodeTile, schedule, tileKey, EARLY, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
-import { homeCell } from '../public/npc/population-clock.js';
+import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT } from '../public/npc/population-clock.js';
+import { occOf } from '../public/lib/kr-wage.js';
 import { restoreCensus } from '../public/npc/census-return.js';
 import { censusCitizen } from '../public/npc/npc-sim.js';
 import { storyRole } from '../public/npc/npc-story.js';
-import { earns } from '../public/lib/kr-occupation.js';
+import { earns, SEEKING } from '../public/lib/kr-occupation.js';
 
 function load(k) {
   const raw = gunzipSync(readFileSync(new URL('../public/population-v1/'+k+'.bin',import.meta.url)));
@@ -16,7 +17,9 @@ function load(k) {
 }
 const meta = JSON.parse(new TextDecoder().decode(load('index')));
 const bytes = new Uint8Array(load('clock')), sim = clock(bytes);
-const codes = bytes.subarray(0, meta.count), familyDay = bytes.subarray(meta.count);
+const worksOn = Array.from({length:256},(_,c)=>Array.from({length:7},(_,d)=>+schedule(c,0,d%6===0,false,d).some(([,a])=>a===WORK))), atWork = Array(8).fill(0); // 요일(0 일요일)마다 일하는 취업자
+const afterTen = {}; // 직업 대분류마다 [취업자, 밤 10시 뒤에도 일함, 밤새 일함]
+const codes = bytes.subarray(0, meta.count), familyDay = bytes.subarray(meta.count,2*meta.count), shifts = bytes.subarray(2*meta.count);
 assert.equal(meta.count,400000);
 const ids = new Uint32Array(meta.count), households = new Map();
 const refs = new Set();
@@ -36,16 +39,50 @@ for (const k of meta.tiles) {
     const home={lat:o.lat-t.z[i]/o.kz,lon:o.lon+t.x[i]/o.kx};
     assert.equal(homeCell(home,lon=>(lon-o.lon)*o.kx,lat=>(o.lat-lat)*o.kz),k);
     ids[j]=id;
-    const family = households.get(h) || {size:t.unit[i]&7,count:0,home:t.home[i],code:familyDay[j]};
+    const family = households.get(h) || {size:t.unit[i]&7,count:0,home:t.home[i],code:familyDay[j]&63};
     family.count++;
-    assert.equal(family.code,familyDay[j]);
+    assert.equal(family.code,familyDay[j]&63);
     assert.equal(family.home,t.home[i]);
     households.set(h,family);
     for (const a of [t.mother[i],t.father[i],t.spouse[i]]) if (a) refs.add(a);
     const role = codes[j]>>6;
-    assert.equal(role===1,!!t.work[i]);
+const employed = !!t.work[i] && !SEEKING.test(meta.job[t.job[i]]); // 구직 중인 사람은 출근하지 않는다
+    assert.equal(role===1 || role===WEEKEND,employed);
+    assert.equal(familyDay[j]>>6,role===WEEKEND ? WEEKEND : +!!shifts[j]);
+    assert(employed || !shifts[j]);
+    if (employed) { const g=afterTen[occOf(meta.job[t.job[i]])]??=[0,0,0]; g[0]++; g[1]+=!!shifts[j]; g[2]+=shifts[j]===NIGHT; }
+    if (role===WEEKEND) assert.equal(sundayWorker(codes[j]),sundayWorker(familyDay[j]),'the weekday off days know about Sunday');
+    if (employed) for (let d=0;d<7;d++) atWork[d] += worksOn[d%6 ? codes[j] : familyDay[j]][d];
+    if (employed) atWork[7]++;
     assert.equal(role===2,!!t.school[i]);
-    if (!sample && role===1) sample={x,z,id,j};
+    if (!sample && role===1 && !shifts[j]) sample={x,z,id,j};
+  }
+}
+// 주말에도 일하는 사람이 있고, 그만큼 평일에 쉰다. 토요일 18 %(이름 있는 시민과 같게, 추정), 일요일은 토요일의 .4 (근로환경조사 2023)
+{
+  const s=atWork.map(n=>n/atWork[7]), week=s.slice(0,7).reduce((a,b)=>a+b);
+  assert(Math.abs(s[6]-.18)<.015 && Math.abs(s[0]/s[6]-.4)<.05,'weekend '+s);
+  assert(s.slice(1,6).every(x=>x>.92 && x<.98) && Math.abs(week-5)<.03,'weekday '+s);
+  // 평일의 공휴일에는 일요일에 일하는 사람만 나온다
+  for (let c=192;c<256;c++) assert.equal(schedule(c,0,true,false,3).some(([,a])=>a===WORK),sundayWorker(c));
+  console.log('Employed at work, Sunday to Saturday',s.slice(0,7).map(x=>(100*x).toFixed(1)).join(' '));
+}
+// 평일 밤 10시~아침 6시에 일하는 취업자 14.2 %, 장치조작 29.0, 서비스 24 (생활시간조사 2024, 한국노동연구원 2026년 6월)
+{
+  const sum=k=>Object.values(afterTen).reduce((s,g)=>s+g[k],0), of=g=>afterTen[g][1]/afterTen[g][0];
+  assert(Math.abs(sum(1)/sum(0)-.142)<.01,'all '+sum(1)/sum(0));
+  assert(Math.abs(of('장치조작')-.29)<.02 && Math.abs(of('서비스')-.24)<.02 && of('사무')<.08,of('장치조작')+' '+of('서비스'));
+  console.log('After 22:00',(100*sum(1)/sum(0)).toFixed(1),'all night',(100*sum(2)/sum(0)).toFixed(1));
+  const at=(p,h)=>p.find(([end])=>end>h*4)[1];
+  for (const shift of [LATE,NIGHT]) for (let c=0;c<256;c++) for (const dow of [undefined,0,1,2,3,4,5,6]) for (let d=0;d<7;d++) {
+    const p=schedule(shift*256+c,d,dow%6===0,false,dow);
+    assert(p.at(-1)[0]===96 && p.every(([end],i)=>end>(p[i-1]?.[0]||0)),'rows '+[shift,c,dow,d]);
+  }
+  for (let c=64;c<128;c++) {
+    const wed=schedule(NIGHT*256+c,4,false,false,3), sat=schedule(NIGHT*256+c,4,true,false,6), mon=schedule(NIGHT*256+c,4,false,false,1), late=schedule(LATE*256+c,4,false,false,3);
+    assert(at(wed,3)===WORK && at(wed,12)===HOME && at(wed,23)===WORK);
+    assert(at(sat,3)===WORK && at(sat,23)===HOME && at(mon,3)===HOME && at(mon,23)===WORK,'Friday night ends on Saturday, the week starts on Monday night');
+    assert(at(late,12)===HOME && at(late,20)===WORK && at(late,3)===HOME);
   }
 }
 const unique = new Set(ids);
@@ -63,6 +100,8 @@ assert(!unique.has(0));
   assert(n['22f']['대학생/t']>.7 && n['27m']['대학생/t']<.25 && n['62m']['은퇴/r']>.99 && n['62f']['가사/h']>.8 && n['70f']['은퇴/r']>.99);
   assert.equal(censusCitizen({...row,id:7,age:45,female:true,members:1}).occupation,'무직');
   assert.equal(censusCitizen({...row,id:7,age:45,female:true,work:9,job:'한식 조리사'}).occupation,'한식 조리사');
+  const seek=censusCitizen({...row,id:7,age:45,female:true,work:0,job:'전직 한식 조리사, 현재 구직중'});
+  assert(seek.occupation.startsWith('전직') && storyRole(seek)==='j' && !earns(seek) && seek.sim.workplace_id===null);
 }
 for (const r of refs) assert(unique.has(r));
 for (const h of households.values()) assert.equal(h.size,h.count);
@@ -78,18 +117,18 @@ for (let slot=0;slot<96;slot++) {
   const s=sim.advance({day:1,slot,weekend:false,vacation:false});
   times.push(performance.now()-before);
   assert.equal(s.home+s.work+s.outside+s.transit+s.school,400000);
-  if (!slot) assert(codes.every((_,i)=>sim.stateAt(i)===HOME));
+  if (!slot) assert(codes.every((_,i)=>shifts[i]===NIGHT ? sim.stateAt(i)===WORK || codes[i]>>6===WEEKEND : shifts[i] || sim.stateAt(i)===HOME));
 }
 for (const weekend of [false,true]) {
   const day=12, slot=50, vacation=false;
   const expected = Array.from({length:256},(_,c)=>schedule(c,day,weekend,vacation).find(([end])=>end>slot)[1]);
   const stats = sim.advance({day,slot,weekend,vacation});
   let atHome=0;
-  for (const [i,c] of (weekend?familyDay:codes).entries()) {
+  for (const [i,c] of (weekend?familyDay:codes).entries()) if (!shifts[i]) {
     assert.equal(sim.stateAt(i),expected[c]);
     if (expected[c]===HOME) atHome++;
   }
-  assert.equal(stats.home,atHome);
+  assert(stats.home>=atHome);
 }
 let response;
 const stream=populationStream(m=>{response=m;},load);
@@ -230,7 +269,7 @@ try {
   assert.ok(Math.abs(early/n - EARLY) <= .5/64, 'round to the nearest worker code');
   assert.ok(Math.abs(beforeFive/n - .3) < .05 && afterSeven/n > .08 && afterSeven/n < .2);
   let workers = 0, first = 0;
-  for (const code of codes) if (departing[code]) {
+  for (const [i,code] of codes.entries()) if (departing[code] && !shifts[i]) {
     workers++;
     if (departing[code] < 28) first++;
   }

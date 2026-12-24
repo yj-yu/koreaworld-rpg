@@ -3,11 +3,12 @@
 import { citizenAvatar } from '../npc/citizen-avatar.js';
 import { createDriver, inSkirt, seedOf } from './actor.js';
 import { createHabits, DRAWN } from './habits.js';
-import { createWeight } from './feet.js';
+import { createFooting, createWeight } from './feet.js';
 import { lookFrom, piece } from './wardrobe.js';
 import { getStage, air } from './stage.js';
 
 const WAIT = 4; // seconds of the list for a new shape
+const IN = 1.4, OUT = .9, NEAR = 25; // seconds somebody takes to show or to be gone when that happens in view, further away than NEAR metres (estimated)
 const KEEP = 30; // seconds a person out of the list keeps their shape, in case they come back
 
 // What somebody at work in a shop wears over a shirt: the colour of the shop, an apron where food is made or served.
@@ -23,7 +24,7 @@ export function dressFor(a) {
 // The plain figure under it: no coat of the season and no trim of the profile.
 const work = av => ({ ...av, trim: null, outer: null, top: av.body === 'f' ? 'f-adventurer-top' : 'm-adventurer-top', legs: av.body === 'f' ? 'f-suit-legs' : 'm-suit-legs', feet: av.body === 'f' ? 'f-casual-feet' : 'm-casual2-feet' });
 
-export function createNearAvatars({ scene, THREE, slots, ground }) {
+export function createNearAvatars({ scene, THREE, slots, ground, foot }) {
   const cast = new Map(), hidden = new THREE.Matrix4().makeScale(0, 0, 0), grip = new THREE.Vector3(), axis = new THREE.Vector3(); let stage = null, levels = null, off = false, clock = 0, shown = 0;
   let riders = null; // on the scooters of the traffic
   const ready = getStage().then(s => { stage = s; levels = s.levels; import('../traffic-ext/scooter-people.js').then(m => { if (!off) riders = m.createScooterPeople({ THREE: s.THREE, scene }); }); }).catch(e => console.warn('[people]', e));
@@ -32,8 +33,8 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
     const raw = a.avatar ?? citizenAvatar(a.npc, a.arch, a.hs0, a.hM), look = lookFrom(a.duty ? work(raw) : raw, { id, age: +a.npc.age || undefined, ...dressFor(a) });
     if (a.inside === 'home') look.shoes = piece('slides', SLIPPERS[seedOf(id) % SLIPPERS.length]); // no street shoes in a Korean home
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
-    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, born: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0, weight: createWeight() };
-    e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) }); const list = () => body.info.bones;
+    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, born: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
+    body.visible = false; e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) }); const list = () => body.info.bones;
     body.onPose = bones => {
       e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked;
       if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); e.dt = 0; e.posed = true;
@@ -50,6 +51,7 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
   // The person furthest in the past makes room.
   function forget() { let old = null; for (const e of cast.values()) if (!e.listed && (!old || e.at < old.at)) old = e; if (old) leave(old.id, old); return !!old; }
   function leave(id, e) { rest(e); e.hands?.dispose(); levels.remove(id); cast.delete(id); }
+  function fade(e) { const k = soft * e.k; if (e.soft !== k) { e.soft = k; levels.fade(e.body, k); } }
   function rest(e) { if (e.a) { e.a._av = e.a._held = 0; e.a = null; } e.body.visible = false; }
 
   // Somebody behind the player's back or beyond the edge of the picture, too far for their shadow's step to be watched: their
@@ -62,28 +64,32 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
     if (off || !levels) return; clock += dt; turn++; stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
-      if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id);
+      if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id), same = false;
       if (e?.listed) continue;                                                                  // the same citizen twice in the list
-      if (e && a.avatar && e.raw !== a.avatar) { if (JSON.stringify(e.raw) !== JSON.stringify(a.avatar)) { leave(id, e); e = null; } else e.raw = a.avatar; }
-      if (e && (e.duty !== a.duty || e.inside !== (a.inside || false))) { leave(id, e); e = null; }          // changed clothes: work, indoors
+      if (e && a.avatar && e.raw !== a.avatar) { if (JSON.stringify(e.raw) !== JSON.stringify(a.avatar)) { same = e.body.visible; leave(id, e); e = null; } else e.raw = a.avatar; }
+      if (e && (e.duty !== a.duty || e.inside !== (a.inside || false))) { same = e.body.visible; leave(id, e); e = null; }          // changed clothes: work, indoors
       e ||= enter(id, a); if (!e) continue;
       if (e.a !== a) { if (e.a) e.a._av = e.a._held = 0; e.a = a; } e.listed = true; e.at = clock; e.dt = Math.min(.25, e.dt + dt);
-      const { body, driver } = e; body.visible = soft > .02; if (e.soft !== soft) { e.soft = soft; levels.fade(body, soft); }
-      if (aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
+      const { body, driver } = e; if (!body.visible) e.k = same ? 1 : 0; else if (e.k < 1 && body.ready) e.k = body.seen && body.distance > NEAR ? Math.min(1, e.k + dt / IN) : 1;
+      body.visible = soft > .02; fade(e);
+      if (aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); if (body.footing) { body.footing.reset(); body.footing = null; } body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
       const since = dt + e.owed; e.owed = 0; const line = a === speaker ? a._bt || '' : ''; const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, !(a.kdT > 0) && (a.gaitMode > 0 || on.speed > .3) ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
-      body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; body.position.set(on.x, a._gy, on.z); body.yaw = on.yaw;
+      body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; let y = a._gy;
+      // Somebody drawn with joints of their own stands on the slope, step or kerb under each foot. Only those the street puts on the ground: _syT.
+      if (foot && body.row >= 0 && body.seen && body.grounded && a._syT != null && !a.buskLift && !a.inside && !a.guestScene) { const g = body.footing = e.footing ||= createFooting(); y = g.step(dt, on.x, on.z, on.yaw, a._gy, foot, a) + g.drop; } else if (body.footing) { body.footing.reset(); body.footing = null; }
+      body.position.set(on.x, y, on.z); body.yaw = on.yaw;
       // Back into the sofa, as far as the thighs reach: a child stays at the front edge.
       const deep = a.deep ? Math.max(0, Math.min(a.deep, .43 * body.leg * e.size - .2)) : 0; if (a.st) a.st.back = deep > .15; e.deep = deep ? Math.min(deep, e.deep + dt) : Math.max(0, e.deep - dt);
       if (e.deep) { body.position.x -= Math.sin(a.yaw) * e.deep; body.position.z -= Math.cos(a.yaw) * e.deep; }
       if (body.row >= 0 && e.mood) { e.mood.smile = Math.max(e.mood.smile, (a.smile || 0) * .5); body.mood(e.mood); body.face.look(...driver.eyes(a)); e.mood = null; }
       // Never two figures for one person, and no umbrella without anybody while the shape is on its way; the plain figure steps in for one that does not come.
-      if (!body.ready) { if (clock - e.born > WAIT) { a._av = a._held = 0; continue; } a._av = 1; a._held = 15; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
+      if (!body.ready) { if (clock - e.born > WAIT) { e.k = 1; a._av = a._held = 0; continue; } a._av = 1; a._held = 15; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
       a._av = 1; // far away the arms come out of the baked walks
       let mine = e.posed || !body.seen; body.farClip = null; if (body.row < 0) { e.driver.acts.step(e.dt); e.dt = 0; body.farClip = stage.far.show(body, body.clip, e.driver.acts.active(), e.driver.acts.needs(), e.habits.parked); mine = stage.far.drew; }
       const dog = a.activity === 'dog_walk' && !a.sit && !(a.kdT > 0) && stage.dogs.walk(id, a, seedOf(id), dt, a.guestScene ? null : ground); a._held = (mine ? e.habits.drawn : 0) | (dog ? DRAWN.dog : 0); e.posed = false; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden);
     }
     stage.dogs.end();
-    for (const [id, e] of cast) if (!e.listed) { rest(e); if (clock - e.at > KEEP) leave(id, e); }
+    for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { if (e.a) { e.a._av = e.a._held = 0; e.a = null; } fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }
   }
   function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); stage?.room(scene); }
   function dispose() { off = true; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }

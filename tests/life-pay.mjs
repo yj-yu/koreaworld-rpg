@@ -226,6 +226,9 @@ console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} wo
   assert.equal(hourly(at('변호사')), Math.round(law * 1e4 / 209 / 10) * 10, 'the occupation ratio counts once');
   const jobs = JSON.parse(fs.readFileSync(new URL('../public/data/npc/ko-personas-tables.json', import.meta.url), 'utf8'));
   jobs.kscoSido[0].forEach((row, sx) => { const mean = row.reduce((s, w, i) => s + w * OCC_MEAN[jobs.ksco[i]], 0) / row.reduce((a, b) => a + b); assert.ok(Math.abs(mean - OCC_BASE[sx ? 'f' : 'm']) < 1, 'base ' + mean); });
+  // 거리 시민의 직업 이름도 대분류를 찾는다(예전엔 16%가 빠져 평균을 받았다). 글자 일부가 겹쳐 잘못 읽히던 이름도 본다. 군인만 평균
+  for (const [o, k] of [['주방 보조원', '단순노무'], ['우편집배원', '단순노무'], ['산업 안전원', '전문가'], ['간호조무사', '전문가'], ['청소년 지도사', '전문가'], ['소아청소년과 전문 의사', '전문가'], ['공공행정 전문가', '전문가'], ['사회복지사', '전문가'],
+    ['요양 보호사', '서비스'], ['장례 지도사', '서비스'], ['금형원', '기능원'], ['가스 배관공', '기능원'], ['사무용 전자기기 설치 및 수리원', '기능원'], ['주입\u00b7포장 및 봉함기 조작원', '장치조작'], ['총무 및 인사 관리자', '관리자'], ['육군 부사관', null]]) assert.equal(occOf(o), k, o);
   for (const [o, k] of [['그 외 금융 사무원', '사무'], ['영업 관련 관리자', '관리자'], ['그 외 일반 영업원', '판매'], ['건물 청소원', '단순노무'], ['웹 프로그래머', '전문가'], ['승용차 및 승합차 운전원', '장치조작'], ['바텐더', '서비스'], ['컴퓨터 설치 및 수리원', '기능원']]) assert.equal(occOf(o), k, o);
   assert.equal(payOf({ uuid: 'st', age: 26, occupation: '학생', district: '마포구' }), payOf({ uuid: 'st', age: 23, occupation: '학생', district: '마포구' }), 'a student of 26 has the same allowance');
   console.log('occupation pay OK', law, desk, guard); }

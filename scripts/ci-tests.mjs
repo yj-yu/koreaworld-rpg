@@ -106,8 +106,9 @@ export function shards(selected) {
 export function narrow(checks, message) {
   const line = /^Only: (.+)$/m.exec(message);
   if (!line) return checks;
-  const { phases, tests } = JSON.parse(line[1]);
-  return { ...checks, ...Object.fromEntries(['render', 'flight', 'ui'].map(k => [k, checks[k] && phases.includes(k)])),
+  const { phases, tests, build } = JSON.parse(line[1]);
+  // The game was booted from the same sources before. Its sizes are still measured.
+  return { ...checks, testsOnly: checks.testsOnly || build === false, ...Object.fromEntries(['render', 'flight', 'ui'].map(k => [k, checks[k] && phases.includes(k)])),
     selected: new Map([...checks.selected].filter(([n]) => tests.includes(n))) };
 }
 
@@ -143,7 +144,8 @@ export function testsFor(job, checks) {
 // dependencies need a whole new run.
 const additive = new Set(['public/i18n/en.json']);
 const bundled = /^(?:src\/|index\.html$)/;
-const buildTools = /^(?:package\.json|vite\.config\.[^/]+|scripts\/(?:vite-|shaders\.mjs|pack-chunks|meshopt-lite|gzip-lite|asset-mark))/;
+const buildTools = /^(?:package\.json|vite\.config\.[^/]+|scripts\/(?:vite-|shaders\.mjs|bake-temple-bell|build-bank-heights|lib\/bank-heights-fresh|pack-chunks|meshopt-lite|gzip-lite|asset-mark))/;
+const built = /^(?:src|public|data)\/|^index\.html$/;
 const dependencies = /^(?:package-lock\.json|\.node-version|\.github\/(?:actions\/verify\/|workflows\/ci\.yml))/;
 // A local repeat beyond this many seconds of tests is slower than CI.
 const repeatSeconds = 600;
@@ -153,7 +155,8 @@ export function overlap(ours, theirs) {
   const other = new Set(theirs.files);
   const touches = pattern => [ours, theirs].map(x => x.files.some(f => pattern.test(f)));
   const same = ours.files.filter(f => other.has(f) && /^(?:src|public|data\/shaders)\/|^index\.html$/.test(f) && !additive.has(f));
-  const tools = touches(buildTools).some(Boolean);
+  // A build tool changed by one side was tested with everything the build reads, unless the other side changed some of that.
+  const tools = touches(buildTools).some(Boolean) && [ours, theirs].every(x => x.files.some(f => buildTools.test(f) || built.test(f)));
   if (touches(dependencies).some(Boolean)) rerun.push('new dependencies or workflow');
   const tests = [...ours.checks.selected.keys()].filter(n => theirs.checks.selected.has(n)).sort();
   if (tests.reduce((s, n) => s + cost(n), 0) > repeatSeconds) rerun.push(tests.length + ' shared tests');
@@ -451,6 +454,7 @@ const owners = [
   [/^public\/swim\//, ['swim-shore', 'kr-news-swim-realism', 'beach-guard']],
   [/^public\/app-ext\/(?:fleet|fleet-drive|drive-view|tyre-marks)\.js$/, ['drive-feel', 'road-handling', 'road-grip', 'car-wreck', 'car-hits-people', 'tunnel-visibility', 'autopilot-drive', 'hd-traffic-near']],
   [/^public\/app-ext\/(?:fleet|fleet-light|fleet-wheels|fleet-damage|car-dents)\.js$/, ['car-dents', 'fleet-light', 'fleet-wheels', 'car-wreck']],
+  [/^public\/(?:traffic-ext\/(?:street-dents|impacts)|app-ext\/car-dents|carjack\/parts)\.js$/, ['street-dents', 'vehicle-impacts', 'carjack']],
   [/^public\/racing\//, ['kr-racing-walking-realism', 'racing-replay']],
   [/^public\/mobile\//, ['citizen-drawer', 'mobile-shop-choice']],
   [/^public\/ui\/(?:screens|menus|room-transition)\./, ['citizen-drawer', 'home-indoor-ui']],

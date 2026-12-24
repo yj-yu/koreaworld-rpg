@@ -17,6 +17,7 @@ const PL = s => globalThis.__i18n?.place?.(s) ?? s, SH = s => globalThis.__i18n?
 // 영어 화면: 틀 글을 먼저 사전으로 바꾼 뒤 채운다 (채운 글은 사전 키와 맞지 않는다. 앞의 💭가 자리 값에 섞이던 문제)
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
+const SETTLED = 1e9; // 자리를 잡았다: 다시 걷지 않는다 (Infinity는 근무, 수면 칸)
 const clk = h => { const m = round(h * 60) % 1440; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 
 // 지나가는 사람은 지금 말이 닿는 거리에서만 고른다. 신호 대기, 기존 대화, 다른 층은 제외한다.
@@ -199,6 +200,25 @@ export async function pavementStep(g,{shop,heading,active}) {
     }
   }
   return turn || narrow || short;
+}
+
+// 산책의 다음 목적지 후보: 지금 향한 쪽 앞 20~42 m의 보도. 곧장 앞을 먼저, 꺾는 길을 그다음, 되돌아서는 길은 마지막에 둔다.
+//   예전에는 9 m씩 끊어 가며 매번 섰고, 산책마다 방향을 새로 뽑아 같은 보도 몇 m를 오갔다 (거리와 각도는 추정)
+const TURNS = [0, .26, .52, .79, 1.05, 1.57, 2.1, 2.62, PI];
+export function strollAhead(g, heading, most = 3) {
+  const p = g.st.pos, col = g.streamer?.collider, out = [];
+  if (!col?.sidewalkAt || !col.push || !col.kindAt || !g.heightAt || col.roadReady?.(p.x, p.z, 45) === false) return out;
+  for (const turn of TURNS) for (const side of turn && turn < PI ? [1, -1] : [1]) {
+    const a = heading + side * turn, u = sin(a), v = cos(a);
+    for (const d of [42, 30, 20]) {
+      const x = p.x + d * u, z = p.z + d * v, y = col.sidewalkAt(x, z);
+      if (!Number.isFinite(y) || !canStand(col, x, max(y, g.heightAt(x, z)), z)) continue;
+      out.push({ x, z });
+      if (out.length >= most) return out;
+      break;
+    }
+  }
+  return out;
 }
 
 // 건물 안에 찍힌 간판은 길 찾기가 닿은 입구에서 주문한다. 중단하면 돈도 효과도 남기지 않는다.
@@ -388,7 +408,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   }
   const fire = (fx, d = {}) => fx && dispatchEvent(new CustomEvent('koop:act', { detail: { fx, ...d } }));
   // 걷기 산책 점: 지금 자리에서 r1..r2 m, 앞쪽으로 치우치게 (같은 곳을 맴돌지 않게)
-  const strollPt = (cx, cz, r1, r2) => { const a = (task?.ya ?? random() * PI * 2) + (random() - .5) * 2.2, r = r1 + random() * (r2 - r1); if (task) task.ya = a; return { x: cx + sin(a) * r, z: cz + cos(a) * r }; };
+  const strollPt = (cx, cz, r1, r2) => { const a = (task?.ya ?? random() * PI * 2) + (random() - .5) * 1.4, r = r1 + random() * (r2 - r1); if (task) task.ya = a; return { x: cx + sin(a) * r, z: cz + cos(a) * r }; };
   // 지하철: 가까운 역 출구 (subway-stations.json exits)
   const exits = async () => stn ||= fetch(U('data/subway-stations.json')).then(r => r.json()).then(j => j.stations.flatMap(s => (s.exits?.length ? s.exits : [[s.lat, s.lon]]).map(e => ({ ...xz({ lat: e[0], lon: e[1] }), s: s.name })))).catch(() => []);
   const nearExit = (L, x, z, R) => { let b = null, bd = R; for (const e of L) { const d = hypot(e.x - x, e.z - z); if (d < bd) { bd = d; b = e; } } return b; };
@@ -452,21 +472,33 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     }
     return t;
   }
+  // 바깥에서 거니는 일과. 나머지(집, 일터, 카페, 약속)는 가서 머무는 곳이다
+  const OUTING = /exercise_run|hike|park_leisure|dog_walk|night_fountain/;
   function strollStart(me, r1, r2) {
-    me.ph = 'stroll'; me.left = 35 + random() * 30; me.cx = st.pos.x; me.cz = st.pos.z;
+    me.ph = 'stroll'; me.left = 35 + random() * 30;
     if (last?.ff > 1) { me.ph = 'pause'; me.t = 0; me.next = () => { me.ph = 'stroll'; strollStart(me, r1, r2); }; return; } // 빨리 감기: 걷지 않고 시간만
     const next = async () => {
       if (task !== me) return;
-      const target = strollPt(st.pos.x,st.pos.z,r1,r2);
-      const curb = me.q.k === 'explore' && await nextPavement(me,{heading:me.ya});
-      if (task !== me) return;
-      const t = curb || target;
-      if (curb) me.ya = atan2(t.x-st.pos.x,t.z-st.pos.z);
-      const result = await W.go(t.x,t.z,curb ? {r:1.5,goalR:1} : {r:3});
-      if (task !== me) return;
+      const p = st.pos, x0 = p.x, z0 = p.z, home = me.q.do?.stay && me.q.t;
+      // 몸이 향한 쪽으로 이어 걷는다. 머물 곳에서 70 m 넘게 멀어졌으면 그쪽으로 돌아선다
+      me.ya = home && hypot(home.x - x0, home.z - z0) > 70 ? atan2(home.x - x0, home.z - z0) : Number.isFinite(st.yaw) ? st.yaw : me.ya;
+      let result;
+      for (const t of strollAhead(g, me.ya + (random() - .5) * .4)) {
+        result = await W.go(t.x, t.z, { r: 2, goalR: 1.5, detour: 1.6 });
+        if (task !== me) return;
+        if (result === 'arrived' || hypot(p.x - x0, p.z - z0) > 3) break;
+      }
+      if (!result || result !== 'arrived' && hypot(p.x - x0, p.z - z0) <= 3) {
+        const target = strollPt(x0, z0, r1, r2);
+        const curb = me.q.k === 'explore' && await nextPavement(me, { heading: me.ya });
+        if (task !== me) return;
+        const t = curb || target;
+        result = await W.go(t.x, t.z, curb ? { r: 1.5, goalR: 1 } : { r: 3 });
+        if (task !== me) return;
+      }
       if (me.left <= 0) return done(me);
-      me.ph = 'pause'; me.t = 1+random()*3; me.next = next;
-      if (result === 'failed' || result === 'blocked') me.ya = undefined;
+      // 길을 못 찾았으면 잠시 서 있고, 잘 걷고 있으면 가끔만 멈춘다
+      me.ph = 'pause'; me.t = result !== 'arrived' ? 3 + random() * 3 : random() < .3 ? 2 + random() * 3 : 0; me.next = next;
     };
     next();
   }
@@ -506,28 +538,42 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       me.t = Infinity; me.say = null;
       return;
     }
-    // 외출 중 잠시 머무를 때만 가까운 곳을 둘러본다.
+    // 공원, 산책, 운동 시간이 남으면 그 둘레를 계속 걷는다.
+    if (OUTING.test(c.b[2])) return strollStart(me, 25, 70);
+    // 집, 카페, 약속 자리에 왔으면 거기 있는다. 예전에는 몇 초마다 12~25 m 안의 아무 점으로 걸어 문 앞을 맴돌았다.
+    //   걸음을 옮기는 까닭은 둘뿐: 계산하고 나와 가게 문 앞을 비켜 줄 때, 이웃이 알려 준 곳에 가 볼 때
     me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(L(W2.at.stay), { p: PL(c.an.label), a: L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) }); say(me.say);
-    me.cx = me.q.t?.x ?? st.pos.x; me.cz = me.q.t?.z ?? st.pos.z; me.t = 3 + random() * 4;
-    let first = true;
+    me.t = 2 + random() * 2;
     me.next = async () => {
       if (task !== me) return;
+      me.t = SETTLED;
       const room = last.b[2] === 'home_rest' ? 12 : A.wanR || 25; // 16차 비평: 쉬는 칸에 집에서 26 m까지 걸어 나갔다. 집에서는 집 둘레만
-      const step = first && me.left >= 18 && (last.b[1]-last.h)*hourSeconds() >= 18 &&
-        hypot(me.cx-st.pos.x,me.cz-st.pos.z) <= room-16 && contacts?.retrace?.(last);
-      first = false;
+      const cx = me.q.t?.x ?? st.pos.x, cz = me.q.t?.z ?? st.pos.z;
+      const step = me.left >= 18 && (last.b[1]-last.h)*hourSeconds() >= 18 &&
+        hypot(cx-st.pos.x,cz-st.pos.z) <= room-16 && contacts?.retrace?.(last);
+      if (!step && !paidHere) return;
       me.ph = 'stay-go';
-      const exit = !step && paidHere && await nextPavement(me,{shop:paidHere});
+      const t = step || await nextPavement(me,{shop:paidHere});
       if (task !== me) return;
-      const t = step || exit || strollPt(me.cx, me.cz, 4, room);
       paidHere = null;
+      if (!t) { me.ph = 'stay'; return; }
       if (step) say(fill(L('{n} 씨가 알려 준 {p} 쪽으로 조금 걸어 볼까?'),{n:L(step.name),p:PL(step.pin.label)}));
       W.go(t.x, t.z, { r: 2.5 }).then(result => {
         if (task !== me) return;
         if (step && result === 'arrived') step.finish();
-        me.ph = 'stay'; me.t = 4 + random() * 7;
+        me.ph = 'stay'; me.face = undefined;
       });
     };
+  }
+  // 머무는 동안에는 문이나 벽이 아니라 길 쪽을 보고 선다. 카메라는 그대로 둔다
+  function faceStreet(me, dt) {
+    if (me.face === undefined) {
+      const { x, z } = st.pos, r = g.streamer?.nearestRoad?.(x, z, 40);
+      me.face = r && hypot(r.x - x, r.z - z) > 1 ? atan2(r.x - x, r.z - z) : null;
+    }
+    if (me.face === null || !(dt > 0) || !Number.isFinite(st.yaw)) return;
+    const d = me.face - st.yaw, gap = d - 2 * PI * round(d / (2 * PI)), most = 1.8 * min(dt, .08);
+    if (Math.abs(gap) > .02) st.yaw += max(-most, min(most, gap * min(1, dt * 4)));
   }
   function done(me) {
     if (task !== me) return;
@@ -635,7 +681,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
         else {
           if (me.ph === 'pause' && (me.t -= dt) <= 0) { me.ph = 'stroll'; me.next?.(); }
           if (me.ph === 'stroll' || me.ph === 'pause') me.left -= dt;
-          if (me.ph === 'stay' && (me.t -= dt) <= 0) me.next?.();
+          if (me.ph === 'stay') { faceStreet(me, dt); if ((me.t -= dt) <= 0) me.next?.(); }
           if (me.ph === 'stay' || me.ph === 'stay-go') { if ((me.left -= dt) <= 0) { W.stop(); return done(me); } }
         }
       }

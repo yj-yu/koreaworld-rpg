@@ -4,7 +4,7 @@
 import { clock,decodeTile,censusRow,tileKey } from './population-clock.js';
 import { readPopulation } from './population-stream.js';
 import { today,censusCitizen } from './npc-sim.js';
-import { isSchoolBreak,isRestDay } from '../lib/kr-holidays.js';
+import { isSchoolBreak,isRestDay,kstDate } from '../lib/kr-holidays.js';
 
 export function censusKeys(id,fix) {
   if (fix?.u!==id || !/^census:[1-9]\d{0,9}$/.test(id) ||
@@ -22,7 +22,7 @@ export function readResident(id,fix,time,rest,parts) {
   if (i<0 || 'census:'+tile.id[i]!==id || tileKey(tile.x[i]/500,tile.z[i]/500)!==fix.cell) return;
   const sim=clock(new Uint8Array(codes));
   sim.advance({day:today(time), slot:Math.floor(fix.h*4)%96,
-    weekend:rest??isRestDay(time), vacation:isSchoolBreak(time,false)});
+    weekend:rest??isRestDay(time), vacation:isSchoolBreak(time,false), dow:kstDate(time).wd});
   return censusCitizen(censusRow(tile,meta,sim,i));
 }
 

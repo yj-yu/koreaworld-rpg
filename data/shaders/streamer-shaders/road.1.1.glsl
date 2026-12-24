@@ -287,6 +287,19 @@ col*=(1.-.19*wt-.05*boxW)*(1.+stGrain*1.85)*(1.-stWear);\
 rdRough=clamp(.93-.15*wt-.03*boxW+(grit-.5)*.05-.34*age.seam,.55,.96);\
 rdAsp=1.;\
 rdWt=max(wt,boxW*.6);
+// Streets with a kerb end in a concrete channel .3 m wide that carries rain to the drains. Which streets have one is an
+// estimate: those with more than two lanes, away from junctions and expressways.
+if(uRoadAge>.5&&hw>4.6&&isExp<.5){
+  float inset=hw-absA,soft=max(rdFw,.004),lip=.3+.018*(mac-.5);
+  float channel=(1.-S(lip-soft,lip+soft,inset))*step(-.02,inset)*S(1.,3.,jDist)*(1.-step(.5,vRdControl.y))*(1.-S(.06,.2,rdFw));
+  if(channel>.001){
+    // Silt darkens the middle of the channel, tyres and water leave it paler or browner in long stretches
+    vec3 slab=vec3(.31,.302,.283)*(.72+.34*mac+.5*stGrain)*(1.-.30*gtr)*(1.-.22*S(.35,.75,trN(vec2(al*.31,3.7+step(0.,ac)*9.))));
+    slab*=1.-.45*(1.-S(.006,.012+soft,abs(inset-lip+.012)))*(1.-S(.01,.04,rdFw));
+    col=mix(col,slab,channel);
+    wt*=1.-channel;
+  }
+}
 if(hw<8.&&inRoad>.5){float sz=rdSZ(vR01W.xz);if(sz>.001)col=mix(col,vec3(.46,.12,.1)*agg*(1.-.12*wt),sz*.9);}
 if(inRoad>.5&&jDist>3.){\
 float mhN=floor(al/23.),mhL=floor(laneF),mhI=isOne<.5&&ac<0.?-mhL-1.:mhL,mhH=trH(vec2(mhN,mhI)+floor(vR01W.xz/400.));\

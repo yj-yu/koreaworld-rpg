@@ -4,7 +4,7 @@
 //          d 마음 모형 입력(psyche.js), c 인구 타일, k [평일, 쉬는 날] 일과 코드, h 집, w 일터 [위도, 경도],
 //          b 이름 있는 시민의 낮 일과 [시작 h, 끝 h, 위도, 경도, 방향, 역, 활동] }
 import { schedule, dayRows } from './population-clock.js';
-import { isRestDay, isSchoolBreak } from '../lib/kr-holidays.js';
+import { isRestDay, isSchoolBreak, kstDate } from '../lib/kr-holidays.js';
 
 const BASE = new URL('../who/', import.meta.url), PAST = 'seoulworld-rpg.past.v1', CONT = 'seoulworld-rpg.cont.v1', MOST = 12;
 export const faceUrl = u => new URL('f/' + String(u).replace(/^census:/, '') + '.webp', BASE).href;
@@ -25,7 +25,7 @@ const kstDay = t => { const d = new Date(t + 324e5); return Math.round((Date.UTC
 // 오늘 낮에 집 밖에 있는 시간. 하루 종일 집에 있는 날이면 집에서 쉬는 낮 시간
 export function outings(p, t = Date.now()) {
   if (p.b) return p.b.map(([from, to, lat, lon, hd, stn, act]) => ({ from, to, lat, lon, hd, stn, act }));
-  const rest = isRestDay(t), rows = dayRows(schedule(p.k[+rest], kstDay(t), rest, isSchoolBreak(t, false)));
+  const rest = isRestDay(t), rows = dayRows(schedule(p.k[+rest], kstDay(t), rest, isSchoolBreak(t, false), kstDate(t).wd));
   const day = rows.map(([a, b, act, at, , indoors]) => ({ from: Math.max(a, 7.5), to: Math.min(b, 20.25), act, indoors, at: at === 'work' && p.w ? p.w : p.h })).filter(r => r.to - r.from >= .25);
   const out = day.filter(r => !r.indoors);
   return (out.length ? out : day).map(({ from, to, act, at }) => ({ from, to, act, lat: at[0], lon: at[1], hd: 0, stn: '' }));

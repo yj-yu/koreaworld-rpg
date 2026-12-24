@@ -28,6 +28,33 @@ const chain = (pts, c = 2) => { const u = [0]; for (let i = 2; i < pts.length; i
   assert.ok(metres > 1500, `people walked only ${metres.toFixed()} m`); assert.ok(abrupt <= metres / 1000, `${abrupt} sudden about-turns in ${metres.toFixed()} m`);
   console.log(`[ambient] about-turns: ${abrupt} sudden in ${metres.toFixed()} m of walking`);
 }
+// The same street, busier and with companions: stepping off a crossing is one step, not two in one frame (that looked like a dart at
+// over 3 m/s), a crowd waiting at the kerb does not swing to and fro, and a queue does not start and stop by centimetres.
+{
+  let darts = 0, flicker = 0, minutes = 0, crossings = 0;
+  for (const seed of [5, 6, 7]) {
+    const A = chain([0, 0, 60, 0]), B = chain([60, 9, 0, 9]), C = chain([69, 0, 110, 0]);
+    A.n1 = [[B, 0, true, [59, 1, 59, 8]], [C, 0, true, [61, 0, 68, 0]]]; B.n0 = [[A, 1, true, [59, 8, 59, 1]]]; B.n1 = [[A, 0, true, [1, 8, 1, 1]]]; A.n0 = [[B, 1, true, [1, 1, 1, 8]]]; C.n0 = [[A, 1, true, [68, 0, 61, 0]]];
+    let now = 0; const crowd = createAmbientSim(70, ambRand(seed)), past = new Map();
+    const env = { nets: [{ chs: [A, B, C] }], px: 30, pz: 4, ok: () => true, density: () => .4, walk: () => now % 30 < 14, seen: () => true, ground: () => 0 };
+    for (; now < 180; now += 1 / 30) {
+      crowd.frame(1 / 30, env);
+      for (let i = 0; i < crowd.N; i++) {
+        if (!crowd.ch[i] || Math.hypot(crowd.x[i] - env.px, crowd.z[i] - env.pz) > 45) { past.delete(i); continue; }
+        let q = past.get(i); const go = crowd.gait[i] > 0;
+        if (!q || q.seed !== crowd.seed[i]) { past.set(i, { seed: crowd.seed[i], x: crowd.x[i], z: crowd.z[i], go, at: [] }); continue; }
+        if (Math.hypot(crowd.x[i] - q.x, crowd.z[i] - q.z) * 30 > 2.9) darts++;
+        if (go !== q.go) { q.at.push(now); if (q.at.length > 4) q.at.shift(); if (q.at.length === 4 && now - q.at[0] < 2.5) { flicker++; q.at.length = 0; } }
+        q.x = crowd.x[i]; q.z = crowd.z[i]; q.go = go; minutes += 1 / 1800;
+      }
+    }
+    crossings += crowd.stats.crossings;
+  }
+  console.log(`[ambient] street manners: ${darts} darts, ${flicker} stop and go in ${minutes.toFixed()} person minutes, ${crossings} crossings`);
+  assert.ok(crossings > 60, `only ${crossings} crossings`);
+  assert.equal(darts, 0, 'nobody covers more ground in a frame than legs can');
+  assert.ok(flicker <= minutes / 100, `${flicker} people started and stopped again and again in ${minutes.toFixed()} person minutes`);
+}
 
 // Both ends can lead into a doorway. A single departure should keep its
 // heading throughout the fade, while a visible walker should come back.

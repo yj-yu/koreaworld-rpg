@@ -1,6 +1,7 @@
 export { createBreakables } from './breakables.js';
 import { createRoadImpacts } from './road-impacts.js';
 import { wear } from './vehicle-wear.js';
+import { createStreetDents } from './street-dents.js';
 
 // Planar rigid bodies, metres, seconds and tonnes. Restitution and damage curve
 // follow the gameplay estimates in yj-yu/kaist-rpg vehicles.js @ 21031d1.
@@ -83,6 +84,7 @@ function resolve(a, b, hit) {
 
 export function createImpacts({ specs, nearby, place, lanePose, surface, blocked, report, street, ramming }) {
   const road = street && createRoadImpacts(street, surface, blocked);
+  const dents = globalThis.__koopStreetDents = street && createStreetDents(street.THREE, specs);
   const sliding = new Set(), visited = new Set();
   let contacts = new Set(), touching = new Set();
   function forget(ag) {
@@ -92,6 +94,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     ag.skid = null;
     ag.condition = 100;
     wear().drop(ag);
+    dents?.drop(ag);
   }
   // Smoke, fire, the explosion and the label of a damaged vehicle (vehicle-wear.js).
   function worn(ag, mine) {
@@ -101,6 +104,11 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
   function burst(ag) {
     strike(ag, trafficBody(ag, specs), 0, 0, 1);
     ag.skid.vy = Math.max(ag.skid.vy, 2);
+  }
+
+  // Dent where the bodies met: arm along the contact line from this car's centre, side 1 when the normal points out of it.
+  function crumple(ag, dv, { nx, nz, half }, side, arm) {
+    dents?.hit(ag, dv, nz * arm, -nx * arm, side * nx, side * nz, half);
   }
 
   function strike(ag, b, dv, nx, nz) {
@@ -164,6 +172,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         const x = m[4] + p.vx * dt / steps, z = m[6] + p.vz * dt / steps;
         if (blocked(x, z, m[5], ag.wid)) {
           ag.condition = Math.max(0, ag.condition - damage(speed));
+          dents?.hit(ag, speed, p.vx / speed, p.vz / speed, p.vx / speed, p.vz / speed);
           worn(ag);
           p.vx = p.vz = p.spin = 0;
           break;
@@ -209,6 +218,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         const hit = contact(a, b, dt);
         if (!hit || hit.closing < .3) return;
         const j = resolve(a, b, hit);
+        crumple(ag, j / a.mass, hit, 1, hit.armA); crumple(other, j / b.mass, hit, -1, hit.armB);
         strike(ag, a, j / a.mass, -hit.nx, -hit.nz);
         strike(other, b, j / b.mass, hit.nx, hit.nz);
         worn(ag); worn(other);
@@ -248,6 +258,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         return;
       }
       const fresh = !contacts.has(ag);
+      if (fresh) crumple(ag, j / b.mass, hit, -1, hit.armB);
       strike(ag, b, fresh ? j / b.mass : 0, hit.nx, hit.nz);
       worn(ag, fresh);
       car.speed = clamp(a.vx * a.fx + a.vz * a.fz, -12, spec.boostSpeed * 1.08);
@@ -279,5 +290,5 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     contacts = touching;
     touching = previous;
   }
-  return { update, forget, road, dispose: () => road?.dispose() };
+  return { update, forget, road, dents, dispose: () => { road?.dispose(); dents?.dispose(); if (globalThis.__koopStreetDents === dents) globalThis.__koopStreetDents = null; } };
 }

@@ -4,6 +4,32 @@
 // All limits are estimates: a hand's width before somebody standing moves a foot, a third of a second for that step.
 const LIMIT = .1, TWIST = .45, STRIDE = .45, STEP = .3, LIFT = .045, LAND = .03, SOLE = .012, LETGO = 14, { abs, cos, sin, sqrt, hypot, atan2, max, min, PI, exp } = Math;
 const wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), smooth = t => t * t * (3 - 2 * t);
+// The ground along the path of a walker: heights every PART metres, HALF parts behind and ahead. One new height is asked for each PART
+// walked, all of them only after a turn or a jump. Asking is the dear part (several microseconds), so the feet read from here.
+const PART = .2, HALF = 3, FULL = HALF * 2 + 1, STEEP = .35, NEARBY = .35;
+// the height d metres ahead, or y when what is there belongs to another level
+const near = (f, ask, who, d, y) => { const h = ask(who, f.x + f.sin * d, f.z + f.cos * d, y); return abs(h - y) < STEEP ? h : y; };
+export function createFooting() {
+  const H = new Float64Array(FULL); let u = 0, lx = NaN, lz = 0, face = 0, aside = 0, rest = 0;
+  const f = {
+    y: 0, drop: 0, on: false, x: 0, z: 0, sin: 0, cos: 1,
+    reset() { lx = NaN; f.on = false; f.drop = rest = 0; },
+    // height d metres ahead of the person; the grade there: none at a kerb, where the foot stands on one side of the edge
+    at(d) { const k = max(0, min(FULL - 1, HALF + (u + d) / PART)), i = min(FULL - 2, k | 0); return H[i] + (H[i + 1] - H[i]) * (k - i) + rest; },
+    grade(d) { const c = f.at(d), a = f.at(d + PART) - c, b = c - f.at(d - PART); return a * b > 0 ? max(-STEEP, min(STEEP, (abs(a) < abs(b) ? a : b) / PART)) : 0; },
+    // own: height the citizen has. ask(who, x, z, y): the ground there, near height y. Gives the height of the ground under the person.
+    step(dt, x, z, yaw, own, ask, who) {
+      f.sin = sin(yaw); f.cos = cos(yaw); f.x = x; f.z = z; const was = f.y, dx = x - lx, dz = z - lz, on = dx * f.sin + dz * f.cos; lx = x; lz = z; u += on; aside += dx * f.cos - dz * f.sin;
+      if (!(abs(on) < PART) || u < -PART || abs(aside) > PART || abs(wrap(yaw - face)) > .5 || abs(H[HALF] - own) > NEARBY) {
+        const jump = !(abs(on) < PART); u = aside = 0; face = yaw; H[HALF] = near(f, ask, who, 0, own); for (let i = 1; i <= HALF; i++) { H[HALF + i] = near(f, ask, who, i * PART, H[HALF + i - 1]); H[HALF - i] = near(f, ask, who, -i * PART, H[HALF - i + 1]); }
+        rest = f.on && !jump ? max(-NEARBY, min(NEARBY, was - H[HALF])) : 0; if (jump) f.drop = 0;
+      } else if (u >= PART) { u -= PART; H.copyWithin(0, 1); H[FULL - 1] = near(f, ask, who, HALF * PART - u, H[FULL - 2]); }
+      rest *= exp(-10 * dt); f.on = true; return f.y = f.at(0);
+    },
+  };
+  return f;
+}
+
 const R = new Float64Array(9), T = [0, 0, 0], K = [0, 0, 0];
 
 // the shortest turn that brings direction a to direction b
@@ -24,15 +50,16 @@ export function createFeet(bones) {
   const at = n => bones.findIndex(b => b.name === n), above = (i, top, stop) => { for (; i >= 0 && i !== stop; i = at(bones[i].parent)) if (i === top) return true; return false; };
   const legs = ['L', 'R'].map(s => {
     const [u, l, f, t] = ['UpperLeg.', 'LowerLeg.', 'Foot.', 'Toe.'].map(n => at(n + s)), of = (top, stop) => bones.flatMap((b, i) => (above(i, top, stop) ? [i * 12] : []));
-    return { u: u * 12, l: l * 12, f: f * 12, t: t * 12, upper: of(u, l), lower: of(l, f), foot: of(f, -1), rest: bones[t]?.bindP[1] ?? 0, px: 0, pz: 0, lift: 0, down: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, turn: 0, step: 0, fx: 0, fz: 0, fturn: 0, up: 0, tip: 0 };
+    return { u: u * 12, l: l * 12, f: f * 12, t: t * 12, upper: of(u, l), lower: of(l, f), foot: of(f, -1), rest: bones[t]?.bindP[1] ?? 0, px: 0, pz: 0, lift: 0, down: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, turn: 0, step: 0, fx: 0, fz: 0, fturn: 0, up: 0, tilt: 0, tip: 0, base: 0, off: 0, held: false };
   });
   let lx = NaN, lz = 0;
   const feet = {
-    legs, reset() { lx = NaN; for (const g of legs) { g.down = false; g.step = g.ox = g.oz = g.turn = 0; } },
+    legs, reset() { lx = NaN; for (const g of legs) { g.down = false; g.step = g.ox = g.oz = g.turn = g.up = g.tilt = g.tip = g.off = 0; g.held = false; } },
     // W: joints with the person at x, y, z, counted from an origin that moves along with the camera (ox, oz in the world).
     // walking: the clip strides. steady: and has done so for a moment. Then a toe that skims the ground in the middle of a step is
     // told from one that stands by its speed.
-    step(W, dt, x, y, z, ox, oz, size, walking, steady) {
+    // ground: from createFooting, its heights counted from oy; without it the ground is flat at y.
+    step(W, dt, x, y, z, ox, oz, size, walking, steady, ground = null, oy = 0) {
       const wx = x + ox, wz = z + oz, far = hypot(wx - lx, wz - lz); if (!(far < max(.5, dt * 9)) || !walking && far > dt * .9 + .02) feet.reset(); lx = wx; lz = wz; // carried by something, or put elsewhere
       const limit = walking ? STRIDE : LIMIT; let worst = null, most = 1;
       for (const g of legs) {
@@ -50,13 +77,25 @@ export function createFeet(bones) {
       }
       // one foot at a time, and only with the other one on the ground; in a stride that one is in the air already
       if (worst && !legs.some(g => g.step > 0 || !walking && !g.down)) { worst.step = 1e-6; worst.down = false; worst.fx = worst.ox; worst.fz = worst.oz; worst.fturn = worst.turn; }
-      for (const g of legs) if (abs(g.ox) + abs(g.oz) > .002 || abs(g.turn) > .01 || g.step > 0 || abs(g.lift) > .004 || g.up > .004 || abs(g.tip) > .02) reach(W, g, size);
+      if (ground?.on) {
+        let low = 0; const k = min(1, dt * 14);
+        for (const g of legs) {
+          const d = (W[g.t + 3] + ox + g.ox - ground.x) * ground.sin + (W[g.t + 11] + oz + g.oz - ground.z) * ground.cos, h = ground.at(d);
+          if (g.down) { if (!g.held) { g.held = true; g.base = h + g.off; } g.off = g.base - h; } else { g.held = false; g.off *= 1 - k; g.tilt += (ground.grade(d) - g.tilt) * k; } // a foot that stands keeps its height
+          g.up = h + g.off - oy - y; low = min(low, h + g.off - ground.y);
+        }
+        ground.drop += (max(-.12, low * .8) - ground.drop) * min(1, dt * 8);  // the hips come down so that the lower foot gets there
+      }
+      for (const g of legs) if (abs(g.ox) + abs(g.oz) > .002 || abs(g.turn) > .01 || g.step > 0 || abs(g.lift) > .004 || abs(g.up) > .004 || abs(g.tilt) > .02 || abs(g.tip) > .02) reach(W, g, size);
     },
   };
   function reach(W, g, size) {
     const { u, l, f, t } = g, H = [W[u + 3], W[u + 7], W[u + 11]], k0 = [W[l + 3], W[l + 7], W[l + 11]], a0 = [W[f + 3], W[f + 7], W[f + 11]], c = cos(g.turn), s = sin(g.turn);
     // the ball of the foot goes to its place, the ankle follows from there
-    const fx = a0[0] - W[t + 3], fz = a0[2] - W[t + 11]; T[0] = W[t + 3] + g.ox + c * fx + s * fz; T[1] = a0[1] + g.lift + g.up + (g.step > 0 ? LIFT * size * sin(PI * min(1, g.step)) : 0); T[2] = W[t + 11] + g.oz - s * fx + c * fz;
+    const fx = a0[0] - W[t + 3], fy = a0[1] - W[t + 7], fz = a0[2] - W[t + 11], rx = c * fx + s * fz, rz = c * fz - s * fx, long = hypot(rx, rz) || 1, ax = -rx / long, az = -rz / long, tilted = abs(g.tilt) > .02;
+    // on a slope the sole lies along it: ax, az is where the toes point
+    T[0] = W[t + 3] + g.ox + rx; T[1] = a0[1] + g.lift + g.up + (g.step > 0 ? LIFT * size * sin(PI * min(1, g.step)) : 0); T[2] = W[t + 11] + g.oz + rz;
+    if (tilted) { const n = 1 / sqrt(1 + g.tilt * g.tilt), m = g.tilt * n, b = -long * n - fy * m + long; T[0] += ax * b; T[1] += -long * m + fy * n - fy; T[2] += az * b; }
     const a = hypot(k0[0] - H[0], k0[1] - H[1], k0[2] - H[2]), b = hypot(a0[0] - k0[0], a0[1] - k0[1], a0[2] - k0[2]); let dx = T[0] - H[0], dy = T[1] - H[1], dz = T[2] - H[2], d = hypot(dx, dy, dz); const reach = (a + b) * .998;
     if (d > reach) { const k = reach / d; dx *= k; dy *= k; dz *= k; d = reach; T[0] = H[0] + dx; T[1] = H[1] + dy; T[2] = H[2] + dz; } // the heel comes up rather than the leg growing
     dx /= d; dy /= d; dz /= d;
@@ -66,6 +105,7 @@ export function createFeet(bones) {
     between(k0[0] - H[0], k0[1] - H[1], k0[2] - H[2], K[0] - H[0], K[1] - H[1], K[2] - H[2]); carry(W, g.upper, H, H);
     between(a0[0] - k0[0], a0[1] - k0[1], a0[2] - k0[2], T[0] - K[0], T[1] - K[1], T[2] - K[2]); carry(W, g.lower, k0, K);
     R[0] = c; R[1] = 0; R[2] = s; R[3] = 0; R[4] = 1; R[5] = 0; R[6] = -s; R[7] = 0; R[8] = c; carry(W, g.foot, a0, T);
+    if (tilted) { between(ax, 0, az, ax, g.tilt, az); carry(W, g.foot, T, T); }
     if (abs(g.tip) > .02) { // the sole along the slope, about the ankle
       const lx = W[t + 3] - T[0], lz = W[t + 11] - T[2], q = hypot(lx, lz) || 1, vx = lx / q, vz = lz / q, C = cos(g.tip), S = sin(g.tip), k = 1 - C, ax = -vz, az = vx;          // axis: level, across the foot
       R[0] = C + ax * ax * k; R[1] = -az * S; R[2] = ax * az * k; R[3] = az * S; R[4] = C; R[5] = -ax * S; R[6] = ax * az * k; R[7] = ax * S; R[8] = C + az * az * k; carry(W, g.foot, T, T);

@@ -67,7 +67,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
   const { char, restore, refresh } = charring();
 
   function reset() {
-    warned = 0; wreckT = 0; left = false; restore();
+    warned = 0; wreckT = 0; left = false; lastX = NaN; restore(); // 바꿔 탄 차는 옮겨 온 것이 아니다. 상한 거리 차를 빼앗으면 상한 그대로다
     const c = car(); if (!c) return;
     c.hp = 100; c.wrecked = false; c.fire = 0; clock.wet = clock.steam = 0; clock.tended = false;
   }

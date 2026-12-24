@@ -5,6 +5,7 @@
 //  1. one crowdKey function, with the weather, the time slot, the sim generation, the weekday, the temperature factor (0.05 steps) and class time;
 //  2. refreshActive stores it and update compares with it; no other copy of the key is built by hand;
 //  3. the key itself: equal for equal inputs, different for another weekday or time slot.
+//  4. a weather change keeps every walk; 5. the next time slot keeps the named citizens where they are.
 // Run: node tests/npc-crowd-key.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -56,4 +57,10 @@ for (const next of ['', k('rain',13.5), mk(3,5)('clear',13), mk(2,6)('clear',13)
 }
 assert.ok(!sameWindow(census('rain',8.24),census('clear',8.25)));
 console.log('[PASS] 4. preserve a walk only in the current time window');
+// 5) The next quarter hour in the same place keeps the named citizens where they are (they were set down at the start again and
+// paced the same 22 m); only a jump in time or place clears them.
+assert.match(ra, /if \(!keepWalk && !steady\) liveAct\.clear\(\);/);
+assert.match(ra, /steady = !!camera && moved < 220 && min\(hourGap, 24 - hourGap\) <= \.5/);
+assert.match(ra, /if \(sameStreet\) \{[\s\S]{0,400}prev\.activity = r\.activity/, 'their errand follows the new hour');
+console.log('[PASS] 5. named citizens walk on across a time slot');
 console.log('=== NPC CROWD KEY TESTS PASSED ===');

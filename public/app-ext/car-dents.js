@@ -100,8 +100,9 @@ export function dented(THREE, geo, list, at = [0, 0, 0], keep = null, { high = f
   let index = geo.index ? geo.index.array : Uint32Array.from({ length: n0 }, (_, i) => i);
   const wider = () => { room *= 2; data = data.map(o => { const w = new o.constructor(o.length * 2); w.set(o); return w; }); X = data[pi]; const w = new Uint8Array(room); w.set(near); near = w; };
   const fine2 = fine * fine;
+  let from = Uint32Array.from({ length: index.length / 3 }, (_, i) => i); // 나눈 삼각형이 원래 몇 번째 것이었는지(문짝을 떼어 내는 carjack.js 가 쓴다)
   for (let pass = 0; pass < 3; pass++) {
-    const mids = new Map(), next = []; let cut = 0;
+    const mids = new Map(), next = [], old = []; let cut = 0;
     const mid = (a, b) => {
       if (!near[a] && !near[b]) return -1;
       const dx = X[a * 3] - X[b * 3], dy = X[a * 3 + 1] - X[b * 3 + 1], dz = X[a * 3 + 2] - X[b * 3 + 2];
@@ -118,6 +119,7 @@ export function dented(THREE, geo, list, at = [0, 0, 0], keep = null, { high = f
     };
     for (let i = 0; i < index.length; i += 3) {
       const a = index[i], b = index[i + 1], c = index[i + 2], d = mid(a, b), e = mid(b, c), f = mid(c, a), k = (d >= 0) + (e >= 0) + (f >= 0);
+      for (let j = 0; j <= k; j++) old.push(from[i / 3]);
       if (!k) { next.push(a, b, c); continue; }
       cut++;
       if (k === 3) next.push(a, d, f, d, b, e, f, e, c, d, e, f);
@@ -126,12 +128,13 @@ export function dented(THREE, geo, list, at = [0, 0, 0], keep = null, { high = f
       else if (e < 0) next.push(a, d, f, d, b, f, f, b, c);
       else next.push(d, b, e, a, d, e, a, e, c);
     }
-    index = next; if (!cut) break;
+    index = next; from = old; if (!cut) break;
   }
   const g = new THREE.BufferGeometry();
   names.forEach((k, i) => g.setAttribute(k, new THREE.BufferAttribute(data[i].slice(0, n * size[i]), size[i], src[k].normalized)));
   for (const k in src) if (src[k].isInstancedBufferAttribute) g.setAttribute(k, src[k]); // 차마다 하나인 값(등, 바퀴가 돈 각)은 같은 것을 이어 쓴다
   g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
+  g.userData.from = from; g.userData.tris = (geo.index || src.position).count / 3;
   bend(g, list, at, near, high, scuff);
   g.boundingSphere = (geo.boundingSphere || (geo.computeBoundingSphere(), geo.boundingSphere)).clone(); g.boundingSphere.radius += .15;
   return g;
