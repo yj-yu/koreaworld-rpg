@@ -64,6 +64,25 @@ export async function run({ page, device, url, side, capture }) {
   await page.waitForFunction(() => window.__game.avatar?.portraitImage &&
     document.querySelector('#life-pill canvas:not([hidden])')?.getBoundingClientRect().width > 0 &&
     document.querySelector('#life-pill .explore-name b') && document.querySelector('#hud-time #nw-pill'));
+  // The HUD checks for a new portrait once a second and hides the canvas while it redraws.
+  // Let two refreshes pass with the same portrait before measuring the name button.
+  const portrait = await page.evaluateHandle(() => {
+    const canvas = document.querySelector('#life-pill canvas');
+    const state = { canvas, changed: performance.now() };
+    state.observer = new MutationObserver(() => { state.changed = performance.now(); });
+    state.observer.observe(canvas, { attributes: true, attributeFilter: ['hidden'] });
+    return state;
+  });
+  await page.waitForFunction(state => {
+    const image = window.__game.avatar.portraitImage;
+    if (state.image !== image) {
+      state.image = image;
+      state.changed = performance.now();
+    }
+    return image && !state.canvas.hidden && state.canvas.getBoundingClientRect().width > 0 &&
+      performance.now() - state.changed >= 2000;
+  }, portrait, { timeout: 30000 });
+  const stableSince = await portrait.evaluate(state => state.changed);
   // Keep the same label and indicators in both builds.
   await page.evaluate(() => {
     window.__loopHook = () => {};
@@ -106,7 +125,13 @@ export async function run({ page, device, url, side, capture }) {
     if (device !== 'pc' && (controls.height < 44 || controls.newsGap < 6)) throw Error('Touch target size or spacing');
   }
   await capture('citizen-hud', '#hud-time, #life-pill');
-  if (!await page.locator('#life-pill canvas').isVisible()) throw Error('Portrait disappeared during capture');
+  const valid = await portrait.evaluate((state, since) => {
+    state.observer.disconnect();
+    return state.changed === since && state.image === window.__game.avatar.portraitImage &&
+      !state.canvas.hidden && state.canvas.getBoundingClientRect().width > 0;
+  }, stableSince);
+  await portrait.dispose();
+  if (!valid) throw Error('Portrait changed during capture');
   if (await page.locator('#ui-clock i').textContent() !== '08:59') throw Error('Clock moved during capture');
   const levels = await page.locator('#life-pill .life-meters i').evaluateAll(bars =>
     bars.map(el => el.style.getPropertyValue('--v')));
