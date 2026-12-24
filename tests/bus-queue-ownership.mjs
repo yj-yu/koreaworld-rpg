@@ -26,14 +26,22 @@ for (const kr of [false,true]) {
   assert.ok(crowd.every(a=>!a.st && !a.ab));
 
   // Without a local rider flow the simple fallback still takes pedestrians.
-  for (const a of crowd) a._rd = 0;
+  for (const a of crowd) { a._rd = 0; a.kdT = 9; }
+  bus.spawnN++;
+  street.update(.6);
+  assert.equal(street.stats.boarding,0,'leave injured pedestrians on the pavement');
+  for (const a of crowd) a.kdT = 0;
   bus.spawnN++;
   street.update(.6);
   assert.ok(street.stats.boarding > 0);
   const actor = crowd.find(a=>a.st);
+  const patient = crowd.find(a=>a.st && a !== actor);
+  patient.fell = {state:'claimed'};
+  patient.x = patient.st.x; patient.z = patient.st.z;
   actor._rd = 1;
   actor.x = actor.st.x; actor.z = actor.st.z;
   street.update(.1);
+  assert.ok(!patient.ab && !patient.st && !patient.wt,'release an injured rider at the door');
   assert.ok(!actor.ab,'a pending fallback cannot claim a walker from another queue');
 }
 console.log('[PASS] one owner for each stop and each passenger');

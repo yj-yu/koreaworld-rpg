@@ -1,7 +1,7 @@
 // Track the same local walker through a traffic delay. A second vehicle
 // on the same line must never inherit them, even if it reuses the slot.
 import assert from 'node:assert/strict';
-import { createBusRiders, createShelterWait } from '../public/npc/regional-crowd.js';
+import { createBusRiders, createMetroFlow, createShelterWait, createTerminalFlow } from '../public/npc/regional-crowd.js';
 
 for (const seoul of [false, true]) {
   const vehicle = () => ({active:true,isBus:true,spawnN:1,doorAt:0,slot:2,len:11,
@@ -115,6 +115,65 @@ for (const seoul of [false, true]) {
   assert.equal(other._rd,10);
   assert.equal(other._bus,null);
   assert.equal(line.stats.boarded,0);
+
+  // An injury on the way to the door cancels the trip at the current
+  // position. The saved pavement position is no longer a safe return.
+  line.frame(1,8,18,stop,[bus],[other],ctx);
+  assert.equal(other._rd,11);
+  other.x = 1; other.z = 5; other.fell = {state:'claimed'};
+  for (let t = 9; t <= 18; t++) line.frame(1,t,18,stop,[bus],[other],ctx);
+  assert.deepEqual([other.x,other.z],[1,5]);
+  assert.ok(!other.st && !other._rd && !other._bus && !other._rb);
+  assert.deepEqual(line.waiting,[0]);
+  other.fell = null; other.kdT = 1.4;
+  for (let t = 19; t <= 29; t++) line.frame(1,t,18,stop,[bus],[other],ctx);
+  assert.equal(line.stats.joined,1);
+  other.kdT = 0; bus.slot++; bus.doorAt++;
+  for (let t = 30; t <= 45; t++) {
+    line.frame(1,t,18,stop,[bus],[other],ctx);
+    if (other._rd === 11) other.ab = 1;
+  }
+  assert.equal(line.stats.boarded,1,'back on the next service after recovery');
+}
+// Falling on the step as the door closes must not hide the passenger,
+// reserve a seat or record a boarding, even if the vehicle disappears.
+for (const retired of [false, true]) {
+  const riders = createBusRiders(), ctx = {px:0,pz:0,unseen:()=>true};
+  const bus = {slot:2,active:true,isBus:true,len:11,spawnN:1,doorAt:1,_dw:10,
+    edge:{kr:true,id:7},motion:[0,0,9,0,0,0,0,0,1]};
+  const people = Array.from({length:5},(_,i) => ({
+    x:-3-i,y:0,z:4,hs0:i*3,wt:1e9,activity:'commute_transit',npc:{uuid:'step'+i}
+  }));
+  riders.onBoard = () => assert.fail('boarded during treatment');
+  riders.frame(.1,0,[bus],people,ctx);
+  const a = people.find(p => p._rd === 1);
+  assert.ok(a);
+  a.kdT = 9; a.st.in = 1; a.buskLift = .2; a.x = -1;
+  bus.motion[2] = 0;
+  riders.frame(.1,1,retired ? [] : [bus],people,ctx);
+  assert.ok(!a.ab && !a.st && !a._rd && !a.buskLift);
+  assert.equal(a.x,-1);
+  assert.equal(riders.stats.board,0);
+  assert.equal(riders.pool,0);
+  bus.motion[2] = 9; bus.doorAt++;
+  riders.frame(.1,2,[bus],[a],ctx);
+  assert.ok(!a._rd,'another bus cannot pick up a fallen passenger');
+}
+// The metro and intercity queues use the same street walkers.
+for (const rail of [false, true]) {
+  const flow = rail ? createMetroFlow({rate:()=>[0,60]}) : createTerminalFlow();
+  const stops = [rail ? {x:0,z:0,mx:0,mz:2,y:0,yaw:0} : {x:0,z:0,fx:1,fz:0,rx:0,rz:1,left:-1}];
+  const a = {x:1,z:1,npc:{uuid:'transfer'}}, ctx = {px:0,pz:0,h:18,unseen:()=>false};
+  const frame = t => flow.frame(1,t,stops,[a],ctx);
+  for (let t = 1; t <= 8; t++) frame(t);
+  assert.equal(a._rd,rail ? 5 : 6);
+  a.x = 2; a.kdT = 9;
+  for (let t = 9; t <= 18; t++) frame(t);
+  assert.ok(!a._rd && !a._rb && !a.ab && !a.st);
+  assert.equal(a.x,2);
+  a.kdT = 0;
+  for (let t = 19; t <= 26; t++) frame(t);
+  assert.equal(a._rd,rail ? 5 : 6);
 }
 // Seoul shelters (scene.userData.xsS) queue too: more people wait, a city bus (edge without kr) takes them, a regional one does not
 {

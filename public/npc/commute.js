@@ -1,3 +1,18 @@
+// Keep a fallen citizen in the street until help arrives and they get up.
+// Entering a building or boarding also removes a guardian's children.
+export const travelBlocked = a => a.kdT > 0 || !!a.fell;
+export function scheduledActors(active) {
+  let held;
+  for (const a of active) {
+    if (!travelBlocked(a)) continue;
+    held ||= new Set();
+    held.add(a.npc.uuid);
+    if (a.npc.guardianUuid) held.add(a.npc.guardianUuid);
+  }
+  // The schedule may splice the live roster during this pass.
+  return held ? active.filter(a => !held.has(a.npc.uuid) && !held.has(a.npc.guardianUuid)) : active.slice();
+}
+
 // Only named commutes in the Seoul area need a timetable. Population tiles
 // and actors without both endpoints keep their existing inexpensive routines.
 const seoul = p => p && p.lat >= 37.35 && p.lat <= 37.75 && p.lon >= 126.72 && p.lon <= 127.23;

@@ -12,7 +12,7 @@ import { homeWords, apologyGreetings, apologyLine, streetIntroduction, promiseWe
 import { memoryStorage } from './memory-storage.js';
 import { exchangeNews, confideOnce, introduceNeighbour, localPair, canWaveBack, canWelcome, canThankForSeat } from './citizen-memory.js';
 import { onlineHour, advanceLife } from './daily-life.js';
-import { createCommutes, updateCommuter } from './commute.js';
+import { createCommutes, scheduledActors, updateCommuter } from './commute.js';
 import { schedulePace, streetPace, tempWalk, wxWalk } from './pace.js';
 import { idleCue, stepGait, stepPosture, writeFade, blendPoses, turnStride } from './gait.js';
 import { laugh, LAUGH_R } from './laugh-sound.js';
@@ -2700,7 +2700,7 @@ export function createNpcManager(
     // 집으로: 계획 행이 집인 시민은 집이 220m 안이면 갈림길마다 집 쪽 길을 고르고, 45m 안에 닿으면 데리고 다니던 아이와 함께 집에 들어가 사라진다 (그 행 동안 다시 나오지 않음)
     if ((hmT += dt) > 1) {
       hmT = 0;
-      for (const a of [...active]) {
+      for (const a of scheduledActors(active)) {
         // Finish the crossing before changing route or entering a building.
         if (a._np?.via || a._np?.meal || talkingHere(a)) continue;
         const n = a.npc, r = !a.ab && ride?.ag !== a && trk?.n !== n && n.plan && planAt(n, h), hm = r?.[3] === 'home' && n.anchors.home;

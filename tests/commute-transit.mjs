@@ -4,12 +4,29 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCommutePlanner } from '../public/npc/commute-planner.js';
 import { modeCommute } from '../public/npc/commute-time.js';
-import { createCommutes, commuteEnds, commutePosition, updateCommuter } from '../public/npc/commute.js';
+import { createCommutes, commuteEnds, commutePosition, scheduledActors, updateCommuter } from '../public/npc/commute.js';
 import { spotAt } from '../public/npc/life-spawn.js';
 import { readBus, readSubway } from '../public/journey/seoul-transit-core.js';
 import { createTransitRouter } from '../public/journey/transit-router.js';
 import { capitalPlan } from '../public/journey/capital-transit.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
+
+// A departure removes the guardian and their children together. Neither
+// should disappear from the rescue scene while the other is being treated.
+for (const patient of ['adult', 'child']) {
+  const adult = {npc:{uuid:'adult'}}, child = {npc:{uuid:'child',guardianUuid:'adult'}};
+  const other = {npc:{uuid:'other'}}, group = [child, other, adult];
+  const person = patient === 'adult' ? adult : child;
+  person.fell = {state:'claimed'};
+  assert.deepEqual(scheduledActors(group),[other]);
+  person.fell = null;
+  person.kdT = 1.4;
+  assert.deepEqual(scheduledActors(group),[other], 'getting up');
+  person.kdT = 0;
+  const resumed = scheduledActors(group);
+  assert.deepEqual(resumed,[child,other,adult]);
+  assert.notEqual(resumed,group, 'splicing the live roster must not skip anyone');
+}
 
 const data = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url), 'utf8'));
 const stations = data('subway-stations'), table = readSubway(data('seoul-subway-real'));
