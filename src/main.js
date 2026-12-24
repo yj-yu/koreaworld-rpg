@@ -393,7 +393,7 @@ addEventListener('keydown', e => {
   if (e.repeat || border.busy) return;
   if (st.metro && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName)) {
     if (/^Key[EF]$/.test(e.code)) { e.preventDefault(); st.metro.action(); return; }
-    if (e.code === 'KeyC' && st.metro.ride) return st.metro.front();
+    if (e.code === 'KeyV' && st.metro.ride) return st.metro.front();
     if (/^Key[GBKZ]$/.test(e.code)) return;
   }
   // 여정 모듈이 지금 맡은 키(물가의 Shift+K 등)는 본 게임 키로 쓰지 않음(src/key-claims.js)

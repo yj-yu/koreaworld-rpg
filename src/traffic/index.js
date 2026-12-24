@@ -338,12 +338,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // taxis (9) too, used in regional cities, where a big station's ranks and a nearby terminal hold 15 to 25 rank taxis (V30)
     // [BLDG-A] V78 city buses (14) carry PK_DEPOT more, used only where a filled depot (depot-veh-2) is in range (refreshParked)
     // 수배 때만 나오는 예비 순찰차(traffic-meta wanted.reserve): 같은 메시의 뒤 칸, 다른 차의 번호를 밀지 않게 맨 뒤 agents에 붙인다
-    const rsv = k === 'police' ? WS.reserve | 0 : 0;
+    const rsv = k === 'police' ? WS.reserve | 0 : k === 'swat' ? WS.swatReserve | 0 : 0; // 경찰특공대 장갑차는 예비 칸만 있어 수배 때만 나온다
     const pk = PK_K.indexOf(k), tot = cnt + rsv + (pk < 0 ? 0 : PK_N + (pk <= 5 || pk === 9 ? PK_A : 0) + (pk === 14 ? PK_DEPOT : 0));
     const im = makeIM(parkedGeometry(model, fin), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot).fill(16 / 2048), 1));
     im.geometry.setAttribute('aHid', new InstancedBufferAttribute(im.hidA = new Float32Array(tot), 1));
-    const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
+    const cap = isBus || !lowSpec ? cnt : Mmax(Mmin(1, cnt), Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
     im.riderSlots = model === 'scooter_125' ? cap : 0;
     im.fit = hullFit(im.geometry); if (im.riderSlots) im.fitR = hullFit(im.geometry, true);
     riderCap += im.riderSlots;
@@ -395,7 +395,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         densityRoll: (i * .618 + k.length * .37) % 1,
         serviceRoll: isBus ? (i * .6180339887 + .29) % 1 : (i * .618 + .41) % 1,
         kind: k, model, slot: i, order: agents.length, im, isBus, bi: isBus ? busOrd - 1 : -1, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, l0: r || null, edge: null,
-        maxSpeed: NaN, active: false, off: i >= cap, c0: i >= cap && i < cnt, xtra: i >= base0 && i < cnt ? ((i - base0) * .7548776662 + k.length * .1) % 1 + 1e-6 : 0, police: k === 'police', hw, fz: fx?.z || 0, emg: k === 'ambulance' || k === 'firetruck', len: NaN, wid: NaN,
+        maxSpeed: NaN, active: false, off: i >= cap, c0: i >= cap && i < cnt, xtra: i >= base0 && i < cnt ? ((i - base0) * .7548776662 + k.length * .1) % 1 + 1e-6 : 0, police: k === 'police' || k === 'swat', hw, fz: fx?.z || 0, emg: k === 'ambulance' || k === 'firetruck', len: NaN, wid: NaN,
         lane: 0, otT: 0, otL: 0, otE: null, shiftE: null, rampExit: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, bq: 0, bs: 0, pv: NaN, py: NaN, blockT: 0, blockRecycle: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, rtH: null, turn: 0, pt: 0, cv: null, jq: null, brk: false,
         rsv: i >= cnt ? 1 : 0, ci: -1, cuT: 0, uT: 0, rb: 0, // 수배: 예비 순찰차, 추격 차례, 다시 합류할 수 있는 시각, 차단선에 서 있을 시각
         jrT: 0, jrF: 0, // [BLDG-B] rush hour recycle time and queue start flag (declared here so the agents keep one shape)
@@ -432,7 +432,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   for (let i = agents.length - xLate.length; i < agents.length; i++) agents[i].order = i; // unique tie-break order for the extra slots
   // 추격 차례: 일반 순찰차(저사양에서 빠진 칸 제외) 다음 예비 순찰차. ★마다 앞에서 wanted.units[★]대가 쫓는다
   const cops = agents.filter(a => a.police && !a.c0);
-  cops.forEach((a, i) => { a.ci = i; });
+  cops.forEach(a => { a.ci = cops.filter(b => b.kind === a.kind).indexOf(a); }); // 특공대는 따로 센다(wanted.swat)
   // 운전자만 묶어 인스턴스로 그린다. 배달통 색이 옷에 섞이지 않고, 주차와 탈취에는 빈 차체만 남는다.
   // 이전 교통 팩은 지방 오토바이에 운전자가 붙어 있고 별도 운전자 모델이 없다.
   const riderGeo = riderCap && parkedGeometry('scooter_125', 'rider', true);
@@ -3292,7 +3292,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     respawnBudget = hold ? 2 : 6;
     pursueY = py;
     // 수배 단계별 대응(traffic-meta wanted): 쫓는 대수, 추격 속도, 들이받기, 차단선, 헬기
-    const pQuota = lvl && (lowSpec ? WS.unitsLow : WS.units)[lvl], cu2 = lvl && WS.rejoin[lvl] ** 2;
+    const pQuota = lvl && (lowSpec ? WS.unitsLow : WS.units)[lvl], sQuota = lvl && (lowSpec ? WS.swatLow : WS.swat)?.[lvl] || 0, cu2 = lvl && WS.rejoin[lvl] ** 2;
     pSpeed = WS.speed[lvl] || 23;
     ramK = lvl >= WS.ram && car && Mabs(car.speed) > 4;
     if (lvl && !puP) puP = trafficExt('pursuit.js').then(m => { if (!disposed) PU = m.createPursuit([THREE, scene, heightAt, coll, lowSpec, WS, edges, nodes, edgeBuckets, eachNear, segProj, sampleEdgeAt, laneOffset, laneCount, pickLane, spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, () => simTime, () => ridingAgent, apX.obs, impactOptions.surface]); }, () => {});
@@ -3431,7 +3431,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       const edge = ag.active ? ag.edge : null;
       ag.honkCd -= dt;
       const wasPursuit = ag.pursuit;
-      ag.pursuit = ag.police && lvl > 0 && ag.ci >= 0 && ag.ci < pQuota;
+      ag.pursuit = ag.police && lvl > 0 && ag.ci >= 0 && ag.ci < (ag.kind === 'swat' ? sQuota : pQuota);
       const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : !north && !krN ? FAR_SEOUL : FAR_KR;
       // Only visual traffic in KP. No KR fleet, service timetables or district densities.
       // extra slots out of service count as unused slots (c0), so school runs, taxi ranks and other pickers pass them by

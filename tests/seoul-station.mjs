@@ -154,7 +154,7 @@ try {
       for (let i = 0; i < p.count; i++) {
         if (p.getZ(i) > 228 && p.getY(i) > 14) link = true;
         if (p.getY(i) > 27 && Math.abs(p.getX(i) - 24) < 10 && Math.abs(p.getZ(i)) < 10) dome = true;
-        if (p.getY(i) > 35 && Math.abs(p.getX(i) + 61) <= 60 && Math.abs(p.getZ(i) - 120) < 20) roof = true;
+        if (p.getY(i) > 35 && Math.abs(p.getX(i) + 61) <= 60 && Math.abs(p.getZ(i) - 198) < 25) roof = true;
       }
     }
     assert.ok(dome && roof && link, 'both roofs and the link survive the LOD switch');

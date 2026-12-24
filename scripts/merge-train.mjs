@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join as join_ } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan, readsBuild } from './ci-tests.mjs';
-import { groupOf, isSharedList, keepParts, mergeJsonText } from './lib/json-merge.mjs';
+import { groupOf, isSharedList, keepParts, mergeShared } from './lib/json-merge.mjs';
 
 export const label = 'ready to merge';
 // Works on branches that are older than the script too.
@@ -172,16 +172,16 @@ function settle(base, [tree, ...rows]) {
     if (mode !== '100644') return null;
     open.set(file, Object.assign(open.get(file) || [], { [stage]: oid }));
   }
-  const blob = oid => execFileSync('git', ['cat-file', 'blob', oid], options);
+  const bytes = oid => execFileSync('git', ['cat-file', 'blob', oid], { ...options, encoding: 'buffer' }), blob = oid => bytes(oid).toString();
   const save = text => execFileSync('git', ['hash-object', '-w', '--stdin'], { ...options, stdio: ['pipe', 'pipe', 'pipe'], input: text }).trim();
   const all = stages => stages[1] && stages[2] && stages[3];
   for (const [file, stages] of open) {
     const group = groupOf(file);
     if (group) groups.add(group);
     else if (isSharedList(file) && all(stages)) {
-      const { conflicts, text } = mergeJsonText(blob(stages[1]), blob(stages[2]), blob(stages[3]));
+      const { conflicts, data } = mergeShared(file, ...[1, 2, 3].map(stage => bytes(stages[stage])));
       if (conflicts.length) return null;
-      put.set(file, save(text));
+      put.set(file, save(data));
     } else return null;
   }
   const dir = mkdtempSync(join_(tmpdir(), 'koop-settle-'));

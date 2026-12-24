@@ -661,7 +661,7 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     # 492723094. Preserve the approach path and the subway exit at (-67,98).
     wing(-105, 18, 68, 79, 9, 38, CLAD_LIGHT)
     wing(-105, -41, 68, 39, 9, 33, 0xa6afb9)
-    wing(-105, 72, 54, 29, 9, 34, 0xd3c6b2)
+    digital_mall(steel, glass, clad, warm, amber)
     clad.box(-105, -4, 78, 54, 13, 16, 0x3a3f43, cap_top=False)
     base = sides(-105, 78, 54, 16)
     finish = (steel, glass, clad, warm, amber)
@@ -702,6 +702,87 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     for u in (.4, 1.6, 2.8):
         quad(steel, (u,-1,101.04), (u+.09,-1,101.04), (u+.09,8,101.04), (u,8,101.04), STEEL_DARK)
     street_wall(Face("+z", 101, 50.5, 73), (-.1, -.1), 8, "SDSS", *finish, bay=5.6)
+
+
+def digital_mall(steel, glass, clad, warm, amber):
+    """Southwest retail block beside the plaza stairs, OSM way 492727626.
+
+    A wide field of blue grey metal panels in a projecting rim, a lower tan
+    crown with one long louvred opening and a wide screen: Korea Tourism
+    Organization photograph of the plaza (December 2009),
+    korean.visitkorea.or.kr, cotid 83de588d-9751-4c83-bab6-7a33397e3156.
+    Module, depths and the screen position are estimates. No advert is copied.
+    """
+    x, z, w, d, bottom, eave, top = -105, 72, 54, 29, 9, 27.6, 34
+    panel, light, joint, tan = 0x9fa8ae, 0xb9c0c4, 0x6b757c, 0x8f7f6e
+    clad.box(x, bottom, z, w, top-bottom, d, tan, cap_bot=True)
+    for name, f in sides(x, z, w, d).items():
+        n = f.length
+        # Crown: horizontal cladding courses round a long louvred slot.
+        for y in (28.7, 29.8, 32.6):
+            f.front(clad, 0, n, y, y+.06, .03, 0x6b5d50)
+        a, b = (n*.36, n*.93) if name == "+z" else (n*.12, n*.88)
+        f.front(clad, a, b, 30.2, 32.1, .04, 0x2b2f31)
+        for j in range(4):
+            f.solid(clad, a, b, 30.27+.47*j, 30.5+.47*j, .04, .2, 0xb3a696, "ft")
+        for i in range(round(n/3.4)+1):
+            u = a+(b-a)*i/round(n/3.4)
+            f.front(clad, u-.08, u+.08, 30.2, 32.1, .23, 0x7c6d5e)
+        f.solid(steel, -.35, n+.35, top, top+.42, -.6, .35, STEEL_BRIGHT, "ftb")
+        # Metal skin, slightly proud of the crown, with a folded outer rim.
+        f.front(clad, 0, n, bottom, eave, .5, panel, light)
+        for a, b, y, v in ((-.95, .1, bottom, eave+.35), (n-.1, n+.95, bottom, eave+.35),
+                           (.1, n-.1, eave-.35, eave+.35), (.1, n-.1, bottom, bottom+.55)):
+            f.solid(clad, a, b, y, v, 0, .95, 0xc9ced1, "flrtb")
+        courses, bays = 7, max(2, round(n/3.4))
+        for j in range(1, courses):
+            y = bottom+.55+(eave-bottom-.9)*j/courses
+            f.front(clad, .1, n-.1, y-.035, y+.035, .53, joint)
+        for i in range(1, bays):
+            u = n*i/bays
+            f.front(clad, u-.03, u+.03, bottom+.55, eave-.35, .54, joint)
+        # A few cassettes catch the light differently, as thin sheet does.
+        for i in range(bays):
+            for j in range(courses):
+                if (i*5+j*3+(name == "+x")) % 13 not in (0, 4):
+                    continue
+                y = bottom+.55+(eave-bottom-.9)*j/courses
+                h = (eave-bottom-.9)/courses
+                f.front(clad, max(.12, n*i/bays+.05), min(n-.12, n*(i+1)/bays-.05),
+                        y+.05, y+h-.05, .515, 0xa3acb2 if i % 2 else 0xaeb6bb)
+        # Floodlights on short arms wash the panels after dark.
+        for i in range(1, bays, 4):
+            u = n*i/bays
+            f.solid(steel, u-.06, u+.06, eave+.35, eave+.47, .3, 1.55, STEEL_DARK, "flrt")
+            f.solid(steel, u-.42, u+.42, eave+.2, eave+.5, 1.45, 1.8, STEEL_DARK, "flrt")
+            p = f.at
+            quad(warm, p(u-.36,eave+.19,1.42), p(u+.36,eave+.19,1.42),
+                 p(u+.36,eave+.19,1.78), p(u-.36,eave+.19,1.78), STEEL_BRIGHT)
+        # Recessed glazed stair and lift strips on the three quieter walls.
+        for u in {"+z": (), "+x": (n*.76,), "-x": (n*.3,), "-z": (n*.2, n*.8)}[name]:
+            f.front(glass, u-1.5, u+1.5, bottom+.55, eave-.35, .58, 0x2d4b5a, 0x6d93a3)
+            for y in (13, 16.8, 20.6, 24.4):
+                f.solid(steel, u-1.6, u+1.6, y, y+.3, .5, .72, STEEL_SILVER, "ftb")
+                f.front(amber, u-1.4, u+1.4, y+2.1, y+2.8, .6, 0x5c7480)
+            for v in (u-1.6, u-.05, u+1.5):
+                f.solid(steel, v, v+.1, bottom+.55, eave-.35, .5, .75, STEEL_SILVER)
+    # The wide display on the plaza side, dark by day, in a deep tray frame.
+    f = sides(x, z, w, d)["+z"]
+    a, b, y, v = 24.5, 37.5, 16.4, 23.6
+    f.front(glass, a, b, y, v, .8, 0x1b2a34, 0x31485a)
+    for i in range(1, 6):
+        u = a+(b-a)*i/6
+        f.front(clad, u-.02, u+.02, y, v, .81, 0x101a20)
+    for u, e, lo, hi in ((a-.3, a, y-.3, v+.3), (b, b+.3, y-.3, v+.3), (a, b, y-.3, y), (a, b, v, v+.3)):
+        f.solid(steel, u, e, lo, hi, .5, 1.15, STEEL_DARK, "flrtb")
+    # Low ticker panel to its right.
+    f.front(glass, 38.6, 51, 16.4, 18.9, .8, 0x26313d, 0x43505e)
+    for lo, hi in ((16.2, 16.4), (18.9, 19.1)):
+        f.solid(steel, 38.4, 51.2, lo, hi, .5, .98, STEEL_DARK, "ftb")
+    # Roof plant and the sheltered skylight, as before.
+    steel.box(x, top, z, w*.54, 1.55, d*.43, CLAD_LOUVER)
+    for j in range(-2, 3):
+        glass.box(x+w*.09*j, top+1.55, z, w*.072, .38, d*.37, GLASS_BAL)
 
 
 def lettering(bucket, text, width, project, spacing=1.0, color=STEEL_BRIGHT):
@@ -1143,7 +1224,7 @@ def airship(steel, glass, clad, warm, led, amber):
                 for j in range(10):
                     steel.bm.faces.new((lower[j-1], lower[j], upper[j], upper[j-1])).smooth = True
         fade(clad, pt(a,9.9,21.34), pt(b,9.9,21.34), pt(b,11.85,20.92),
-             pt(a,11.85,20.92), 0xafb3b4, 0x676f78)
+             pt(a,11.85,20.92), 0xdedfdc, 0xb9c0c4)
         strip(steel, 9.9, .13, 21.38, STEEL_BRIGHT)
         strip(steel, 11.63, .19, 21.09, STEEL_SILVER)
         # Follow the splay for every layer. A flat strip offset just at
@@ -1155,20 +1236,20 @@ def airship(steel, glass, clad, warm, led, amber):
             strip(mat, y, h, radius(y)+offset, color, dr=.055*h, inset=inset)
 
         front = -14 <= i < 14
-        sky = (0x638795, 0x547887, 0x39505c, 0x4a6876)[((i+2)//3)%4]
+        sky = (0xa3c3cc, 0x8fb4c0, 0x7ba3b1, 0x97b9c3)[((i+2)//3)%4]
         fade(glass, pt(a,11.85,20.92), pt(b,11.85,20.92),
-             pt(b,35.8,radius(35.8)), pt(a,35.8,radius(35.8)), 0x1e3541, sky)
+             pt(b,35.8,radius(35.8)), pt(a,35.8,radius(35.8)), 0x4f7d8d, sky)
         for floor in range(4):
             y = 11.85+floor*5.98
             if floor == 3 and -4 <= i < 4:
-                band(glass, y+.02, 5.91, .17, 0x273b49 if i < 1 else 0x324856)
+                band(clad, y+.02, 5.91, .17, 0x35525f)
                 band(steel, 31.36, .075, .27, 0x516573)
                 continue
-            # The dark spandrel follows the curved glazing. Only its
-            # narrow edges catch the sky.
-            band(clad, y+3.74, 2.24, .18, 0x29353e)
-            for sy in (y+.06, y+3.74, y+4.27):
-                band(steel, sy, .095, .26, STEEL_SILVER)
+            # Pale blue glass and lighter floor bands by day: Korea Tourism
+            # Organization photograph, December 2009 (see digital_mall).
+            band(clad, y+3.74, 2.24, .18, 0x5f8492)
+            for sy, h in ((y+.06, .13), (y+3.74, .22), (y+4.8, .22)):
+                band(clad, sy, h, .26, 0xc6d1d4)
             band(steel, y+1.03, .09, .23, STEEL_DARK)
             band(steel, y+2.94, .07, .23, 0x728390)
             # These stripes suggest ceiling fixtures and shadowed counters
@@ -1198,12 +1279,13 @@ def airship(steel, glass, clad, warm, led, amber):
             end = 29.4 if -.4 < angle < .4 else 35.6
             quad(steel, pt(angle-.0016,11.85,21.13), pt(angle+.0016,11.85,21.13),
                  pt(angle+.0016,end,radius(end)+.21), pt(angle-.0016,end,radius(end)+.21),
-                 0x596773 if angle == a else 0x27333e)
-        strip(steel, 35.78, .65, 22.65, 0x868e97)
-        strip(steel, 36.43, 0, 22.65, STEEL_SILVER, dr=-10.65)
-        strip(glass, 36.43, 1.57, 12, GLASS_BAL, dr=-8)
-        strip(steel, 36.43, 1.57, 12.07, STEEL_BRIGHT, dr=-8, inset=.047)
-        steel.tri((-22,38,90), pt(a,38,4), pt(b,38,4), STEEL_DARK)
+                 0x8fa3ad if angle == a else 0x5e7a87)
+        strip(clad, 35.78, .65, 22.65, 0xc3c9cb)
+        # Pale shallow dome, Esri World Imagery viewed December 2026.
+        tone = 0xd3cfc2 if i%2 else 0xcac6b9
+        strip(clad, 36.43, .75, 22.65, tone, dr=-9.65)
+        strip(clad, 37.18, .6, 13, tone, 1.03, dr=-9)
+        clad.tri((-22,38,90), pt(a,37.78,4), pt(b,37.78,4), 0xa8a497)
 
     lettering(led, "용산역", 15, lambda u,v: pt(u/23, 33.67+v, 23), 1.32)
     lettering(led, "Yongsan Station", 10.65, lambda u,v: pt((u-2.17)/22.52, 30.51+v, 22.52))

@@ -78,6 +78,19 @@ REF_EMS_SURVIVAL_PCT = 9.5              # KDCA/NFA 2025 Acute Cardiac Arrest Sur
 REF_ISO_SURVEY_60P = 0.407              # Statistics Korea 2023 Social Survey age 60+ social isolation rate
 REF_COMMUTE_SURVEY_MIN = 32.66          # Seoul Survey 2025 DT_201011_I050008 one-way commute/school mean (min)
 REF_KDCA_ILI_THRESHOLD = 8.6            # KDCA 2024-2025 seasonal influenza epidemic threshold (ILI per 1,000 outpatients)
+MOE_PM25_BAND_THRESHOLDS = (15.0, 35.0, 75.0)  # MOE/AirKorea PM2.5 forecast grades (<=15, <=35, <=75, >75 ug/m3)
+REF_KPX_RESERVE_WARNING_PCT = 10.0      # KPX operational reserve margin warning threshold (< 10%)
+REF_KPX_RESERVE_ALERT_PCT = 5.5         # KPX operational reserve margin alert threshold (< 5.5%)
+
+
+def _expected_moe_pm25_band(pm25: float) -> tuple[str, str]:
+    if pm25 <= MOE_PM25_BAND_THRESHOLDS[0]:
+        return ("좋음", "good")
+    if pm25 <= MOE_PM25_BAND_THRESHOLDS[1]:
+        return ("보통", "moderate")
+    if pm25 <= MOE_PM25_BAND_THRESHOLDS[2]:
+        return ("나쁨", "bad")
+    return ("매우나쁨", "very_bad")
 
 
 def _reject_nonfinite_constant(token: str) -> None:
@@ -2523,6 +2536,430 @@ class RealityAuditor:
             action="Verify normalizeSimplex/quantizeSimplex6 and estimated: true flags in epidemiology-live.mjs.",
         )
 
+    def _eval_climate_energy(self, checks: list[dict], gaps: list[dict], macro_state: dict) -> None:
+        ce = macro_state.get("climateEnergy")
+        if not isinstance(ce, dict):
+            self._add_check(
+                checks,
+                gaps,
+                check_id="climate_energy_transition_and_provenance",
+                domain="climate_energy",
+                status="alert",
+                measured={
+                    "gu_count": 25,
+                    "sido_count": 17,
+                    "requires_estimated_true": True,
+                    "measured": False,
+                    "source": "Climate/energy snapshot structural integrity and provenance invariant",
+                },
+                estimated=None,
+                delta=None,
+                unit="pct",
+                note="climateEnergy snapshot payload is not a JSON object.",
+                action="Inspect macro-service GET /climate-energy serialization and bridge payload integrity.",
+            )
+            return
+
+        structural_issues: list[str] = []
+        seoul_raw = ce.get("seoul")
+        if seoul_raw is not None and not isinstance(seoul_raw, dict):
+            structural_issues.append("invalid_seoul_container")
+        seoul_ce = seoul_raw if isinstance(seoul_raw, dict) else {}
+
+        nation_raw = ce.get("nation")
+        national_raw = ce.get("national")
+        if nation_raw is not None and not isinstance(nation_raw, dict):
+            structural_issues.append("invalid_nation_container")
+        if national_raw is not None and not isinstance(national_raw, dict):
+            structural_issues.append("invalid_national_container")
+        nation_ce = nation_raw if isinstance(nation_raw, dict) else {}
+        national_ce = national_raw if isinstance(national_raw, dict) else {}
+
+        grid_raw = ce.get("grid")
+        if grid_raw is not None and not isinstance(grid_raw, dict):
+            structural_issues.append("invalid_grid_container")
+        grid_ce = grid_raw if isinstance(grid_raw, dict) else {}
+
+        nation_grid_raw = nation_ce.get("grid")
+        if nation_grid_raw is not None and not isinstance(nation_grid_raw, dict):
+            structural_issues.append("invalid_nation_grid_container")
+        nation_grid_ce = nation_grid_raw if isinstance(nation_grid_raw, dict) else {}
+
+        national_grid_raw = national_ce.get("grid")
+        if national_grid_raw is not None and not isinstance(national_grid_raw, dict):
+            structural_issues.append("invalid_national_grid_container")
+        national_grid_ce = national_grid_raw if isinstance(national_grid_raw, dict) else {}
+
+        aq_raw = ce.get("airQuality")
+        if aq_raw is not None and not isinstance(aq_raw, dict):
+            structural_issues.append("invalid_airQuality_container")
+        aq_ce = aq_raw if isinstance(aq_raw, dict) else {}
+
+        def _extract_all_metrics(paths: tuple[tuple[str, dict, tuple[str, ...]], ...]) -> tuple[list[tuple[str, float]], list[str]]:
+            valid_vals: list[tuple[str, float]] = []
+            invalid_labels: list[str] = []
+            for label, container, keys in paths:
+                if not isinstance(container, dict):
+                    continue
+                for k in keys:
+                    if k in container:
+                        v = _to_strict_json_float(container.get(k))
+                        if v is None:
+                            invalid_labels.append(f"{label}.{k}")
+                        else:
+                            valid_vals.append((f"{label}.{k}", v))
+            return valid_vals, invalid_labels
+
+        # 1. Seoul 25-gu Urban Heat Island spatial bounds
+        uhi_vals, uhi_bad = _extract_all_metrics((
+            ("seoul", seoul_ce, ("uhiMeanAnomalyC", "uhiAnomalyC", "uhiMaxAnomalyC", "uhiMinAnomalyC")),
+            ("root", ce, ("uhiMeanAnomalyC", "uhiAnomalyC", "uhiMaxAnomalyC", "uhiMinAnomalyC")),
+        ))
+        if uhi_vals or uhi_bad:
+            uhi_status = "ok"
+            uhi_issues: list[str] = []
+            if uhi_bad:
+                uhi_status = "alert"
+                uhi_issues.extend(f"invalid:{lbl}" for lbl in uhi_bad)
+            for lbl, v in uhi_vals:
+                if v < -2.0 or v > 9.0:
+                    uhi_status = "alert"
+                    uhi_issues.append(f"out_of_bounds:{lbl}={v:.2f}")
+                elif (v < -0.5 or v > 6.0) and uhi_status != "alert":
+                    uhi_status = "drift"
+                    uhi_issues.append(f"drift:{lbl}={v:.2f}")
+            for c_label, container in (("seoul", seoul_ce), ("root", ce)):
+                if isinstance(container, dict) and "uhiMinAnomalyC" in container and "uhiMaxAnomalyC" in container:
+                    vmin = _to_strict_json_float(container.get("uhiMinAnomalyC"))
+                    vmax = _to_strict_json_float(container.get("uhiMaxAnomalyC"))
+                    if vmin is not None and vmax is not None and vmin > vmax + 1e-9:
+                        uhi_status = "alert"
+                        uhi_issues.append(f"min_gt_max:{c_label}")
+            primary_uhi = None
+            for lbl, v in uhi_vals:
+                if lbl.endswith(".uhiMeanAnomalyC") or lbl.endswith(".uhiAnomalyC"):
+                    primary_uhi = v
+                    break
+            if primary_uhi is None and uhi_vals:
+                primary_uhi = uhi_vals[0][1]
+            est_uhi = round(primary_uhi, 3) if primary_uhi is not None else None
+            delta_uhi = round(primary_uhi - 1.5, 3) if primary_uhi is not None else None
+            note_uhi = (
+                f"Seoul UHI spatial anomaly proxy ({est_uhi} C) is within calibrated model bounds [-0.5, 6.0] C."
+                if not uhi_issues
+                else f"Seoul UHI anomaly bounds check flagged issues ({', '.join(uhi_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="climate_seoul_uhi_bounds",
+                domain="climate_energy",
+                status=uhi_status,
+                measured={
+                    "ok_range_c": [-0.5, 6.0],
+                    "drift_range_c": [-2.0, 9.0],
+                    "measured": False,
+                    "source": "Seoul 25-gu building-intensity and living-population UHI spatial proxy envelope",
+                },
+                estimated=est_uhi,
+                delta=delta_uhi,
+                unit="degC",
+                note=note_uhi,
+                action="Inspect Seoul 25-gu UHI coefficients, green moderation, and heatwave clamping in climate-energy-live.mjs.",
+            )
+
+        # 2. PM2.5 Air Quality & Korean MOE band consistency
+        pm_containers = (
+            ("seoul", seoul_ce),
+            ("nation", nation_ce),
+            ("national", national_ce),
+            ("airQuality", aq_ce),
+            ("root", ce),
+        )
+        pm_vals, pm_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("pm25UgM3", "pm25")) for lbl, cont in pm_containers)
+        )
+        band_ko_keys = ("pm25BandKo", "pm25GradeKo", "pm25Band", "pm25Grade")
+        band_en_keys = ("pm25BandEn", "pm25GradeEn")
+        pm_band_present = any(
+            isinstance(c, dict) and any(k in c for k in (*band_ko_keys, *band_en_keys))
+            for _, c in pm_containers
+        )
+        if pm_vals or pm_bad or pm_band_present:
+            pm_status = "ok"
+            pm_issues: list[str] = []
+            if pm_bad:
+                pm_status = "alert"
+                pm_issues.extend(f"invalid:{lbl}" for lbl in pm_bad)
+            for lbl, v in pm_vals:
+                if v < 0.0 or v > 150.0:
+                    pm_status = "alert"
+                    pm_issues.append(f"out_of_bounds:{lbl}={v:.2f}")
+                elif (v < 1.0 or v > 75.0) and pm_status != "alert":
+                    pm_status = "drift"
+                    pm_issues.append(f"elevated_or_low:{lbl}={v:.2f}")
+            valid_ko_bands = {"좋음", "보통", "나쁨", "매우나쁨"}
+            valid_en_bands = {"good", "moderate", "bad", "very_bad"}
+            for c_label, container in pm_containers:
+                if not isinstance(container, dict):
+                    continue
+                c_pm = None
+                for pk in ("pm25UgM3", "pm25"):
+                    if pk in container:
+                        c_pm = _to_strict_json_float(container.get(pk))
+                        break
+                exp_ko, exp_en = _expected_moe_pm25_band(c_pm) if c_pm is not None and 0.0 <= c_pm <= 500.0 else (None, None)
+                for bk in band_ko_keys:
+                    if bk in container:
+                        raw_b = container.get(bk)
+                        if not isinstance(raw_b, str) or raw_b.strip() not in valid_ko_bands:
+                            pm_status = "alert"
+                            pm_issues.append(f"invalid_band_ko:{c_label}.{bk}")
+                        elif exp_ko is not None and raw_b.strip() != exp_ko:
+                            pm_status = "alert"
+                            pm_issues.append(f"band_ko_mismatch:{c_label}.{bk}={raw_b.strip()}!=expected_{exp_ko}")
+                for bk in band_en_keys:
+                    if bk in container:
+                        raw_b = container.get(bk)
+                        if not isinstance(raw_b, str) or raw_b.strip().lower() not in valid_en_bands:
+                            pm_status = "alert"
+                            pm_issues.append(f"invalid_band_en:{c_label}.{bk}")
+                        elif exp_en is not None and raw_b.strip().lower() != exp_en:
+                            pm_status = "alert"
+                            pm_issues.append(f"band_en_mismatch:{c_label}.{bk}={raw_b.strip().lower()}!=expected_{exp_en}")
+            primary_pm = pm_vals[0][1] if pm_vals else None
+            est_pm = round(primary_pm, 2) if primary_pm is not None else None
+            delta_pm = round(primary_pm - 15.6, 2) if primary_pm is not None else None
+            note_pm = (
+                f"PM2.5 ({est_pm} ug/m3) and Korean MOE forecast band labels are consistent and within expected bounds."
+                if not pm_issues
+                else f"PM2.5 air-quality check flagged issues ({', '.join(pm_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="climate_pm25_air_quality",
+                domain="climate_energy",
+                status=pm_status,
+                measured={
+                    "moe_bands_ug_m3": list(MOE_PM25_BAND_THRESHOLDS),
+                    "national_2024_mean_ug_m3": 15.6,
+                    "ok_range_ug_m3": [1.0, 75.0],
+                    "drift_range_ug_m3": [0.0, 150.0],
+                    "measured": True,
+                    "source": "MOE / AirKorea PM2.5 forecast grades (<=15/35/75/>75 ug/m3) and 2024 national annual mean 15.6 ug/m3",
+                },
+                estimated=est_pm,
+                delta=delta_pm,
+                unit="ug/m3",
+                note=note_pm,
+                action="Verify MOE PM2.5 band classification and traffic/dust shock bounds in climate-energy-live.mjs.",
+            )
+
+        # 3. National Power-Grid Peak Load & KPX Reserve Margin
+        grid_containers = (
+            ("grid", grid_ce),
+            ("nation.grid", nation_grid_ce),
+            ("national.grid", national_grid_ce),
+            ("nation", nation_ce),
+            ("national", national_ce),
+            ("root", ce),
+        )
+        peak_vals, peak_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("peakLoadGw", "peakDemandGw")) for lbl, cont in grid_containers)
+        )
+        res_vals, res_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("reserveMarginPct",)) for lbl, cont in grid_containers)
+        )
+        sup_vals, sup_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("supplyCapacityGw",)) for lbl, cont in grid_containers)
+        )
+        status_keys = ("reserveStatus", "gridAlertLevel", "alertLevel")
+        grid_status_present = any(
+            isinstance(c, dict) and any(k in c for k in status_keys)
+            for _, c in grid_containers
+        )
+        if peak_vals or peak_bad or res_vals or res_bad or sup_vals or sup_bad or grid_status_present:
+            grid_status = "ok"
+            grid_issues: list[str] = []
+            for lbl in (*peak_bad, *res_bad, *sup_bad):
+                grid_status = "alert"
+                grid_issues.append(f"invalid:{lbl}")
+            for lbl, v in peak_vals:
+                if v < 15.0 or v > 160.0:
+                    grid_status = "alert"
+                    grid_issues.append(f"peak_oob:{lbl}={v:.2f}")
+                elif (v < 30.0 or v > 130.0) and grid_status != "alert":
+                    grid_status = "drift"
+                    grid_issues.append(f"peak_drift:{lbl}={v:.2f}")
+            for lbl, v in res_vals:
+                if v < REF_KPX_RESERVE_ALERT_PCT or v > 80.0:
+                    grid_status = "alert"
+                    grid_issues.append(f"reserve_alert:{lbl}={v:.2f}")
+                elif (v < REF_KPX_RESERVE_WARNING_PCT or v > 60.0) and grid_status != "alert":
+                    grid_status = "drift"
+                    grid_issues.append(f"reserve_warning:{lbl}={v:.2f}")
+            for lbl, v in sup_vals:
+                if v <= 0.0 or v > 250.0:
+                    grid_status = "alert"
+                    grid_issues.append(f"supply_oob:{lbl}={v:.2f}")
+            valid_res_labels = {"normal", "warning", "alert", "정상", "주의", "경보", "준비", "관심", "경계", "심각"}
+            for c_label, container in grid_containers:
+                if not isinstance(container, dict):
+                    continue
+                c_res = _to_strict_json_float(container.get("reserveMarginPct")) if "reserveMarginPct" in container else None
+                for sk in status_keys:
+                    if sk in container:
+                        raw_st = container.get(sk)
+                        if not isinstance(raw_st, str) or raw_st.strip().lower() not in valid_res_labels:
+                            grid_status = "alert"
+                            grid_issues.append(f"invalid_grid_status:{c_label}.{sk}")
+                        elif c_res is not None:
+                            norm_st = raw_st.strip().lower()
+                            if sk == "reserveStatus":
+                                if norm_st in ("normal", "정상") and c_res < REF_KPX_RESERVE_WARNING_PCT:
+                                    grid_status = "alert"
+                                    grid_issues.append(f"status_contradicts_reserve:{c_label}.{sk}")
+                                elif norm_st in ("warning", "주의") and (
+                                    c_res >= REF_KPX_RESERVE_WARNING_PCT or c_res < REF_KPX_RESERVE_ALERT_PCT
+                                ):
+                                    grid_status = "alert"
+                                    grid_issues.append(f"status_contradicts_reserve:{c_label}.{sk}")
+                                elif norm_st in ("alert", "경보") and c_res >= REF_KPX_RESERVE_ALERT_PCT:
+                                    grid_status = "alert"
+                                    grid_issues.append(f"status_contradicts_reserve:{c_label}.{sk}")
+                            else:
+                                if norm_st in ("normal", "정상") and c_res < REF_KPX_RESERVE_WARNING_PCT:
+                                    grid_status = "alert"
+                                    grid_issues.append(f"status_contradicts_reserve:{c_label}.{sk}")
+                                elif norm_st in ("alert", "경보") and c_res >= REF_KPX_RESERVE_WARNING_PCT:
+                                    grid_status = "alert"
+                                    grid_issues.append(f"status_contradicts_reserve:{c_label}.{sk}")
+            primary_res = res_vals[0][1] if res_vals else None
+            est_res = round(primary_res, 2) if primary_res is not None else None
+            delta_res = round(primary_res - REF_KPX_RESERVE_WARNING_PCT, 2) if primary_res is not None else None
+            note_grid = (
+                f"National power-grid reserve margin ({est_res}%) and peak load are within KPX normal operating bounds (>= 10%)."
+                if not grid_issues
+                else f"Power-grid reserve or peak-load check flagged issues ({', '.join(grid_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="climate_power_grid_reserve",
+                domain="climate_energy",
+                status=grid_status,
+                measured={
+                    "kpx_warning_margin_pct": REF_KPX_RESERVE_WARNING_PCT,
+                    "kpx_alert_margin_pct": REF_KPX_RESERVE_ALERT_PCT,
+                    "kpx_2024_summer_peak_gw": 97.1,
+                    "ok_peak_gw_range": [30.0, 130.0],
+                    "measured": True,
+                    "source": "KPX operational reserve margin thresholds (< 10% warning, < 5.5% alert) and 2024 summer peak 97.1 GW",
+                },
+                estimated=est_res,
+                delta=delta_res,
+                unit="pct",
+                note=note_grid,
+                action="Inspect cooling/heating GW elasticity, supply capacity, and KPX reserve status classification in climate-energy-live.mjs.",
+            )
+
+        # 4. Energy Transition (Renewables, Storage, Carbon Intensity) & Provenance (always emitted)
+        trans_status = "ok"
+        trans_issues: list[str] = list(structural_issues)
+        if structural_issues:
+            trans_status = "alert"
+
+        if ce.get("estimated") is not True:
+            trans_status = "alert"
+            trans_issues.append("estimated_flag_not_true")
+
+        if "guCount" in ce:
+            gu_c = _to_strict_json_float(ce.get("guCount"))
+            if gu_c is None or not gu_c.is_integer() or int(gu_c) != 25:
+                trans_status = "alert"
+                trans_issues.append("guCount_ne_25")
+        if "sidoCount" in ce:
+            sido_c = _to_strict_json_float(ce.get("sidoCount"))
+            if sido_c is None or not sido_c.is_integer() or int(sido_c) != 17:
+                trans_status = "alert"
+                trans_issues.append("sidoCount_ne_17")
+
+        ren_vals, ren_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("renewableSharePct",)) for lbl, cont in grid_containers)
+        )
+        sto_vals, sto_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("storageSharePct",)) for lbl, cont in grid_containers)
+        )
+        carb_g_vals, carb_g_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("carbonIntensityGPerKwh",)) for lbl, cont in grid_containers)
+        )
+        carb_i_vals, carb_i_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("carbonIntensityIndex",)) for lbl, cont in grid_containers)
+        )
+
+        for lbl in (*ren_bad, *sto_bad, *carb_g_bad, *carb_i_bad):
+            trans_status = "alert"
+            trans_issues.append(f"invalid:{lbl}")
+        for lbl, v in ren_vals:
+            if v < 0.0 or v > 100.0:
+                trans_status = "alert"
+                trans_issues.append(f"ren_oob:{lbl}={v:.2f}")
+            elif (v < 5.0 or v > 85.0) and trans_status != "alert":
+                trans_status = "drift"
+                trans_issues.append(f"ren_drift:{lbl}={v:.2f}")
+        for lbl, v in sto_vals:
+            if v < 0.0 or v > 100.0:
+                trans_status = "alert"
+                trans_issues.append(f"storage_oob:{lbl}={v:.2f}")
+            elif v > 60.0 and trans_status != "alert":
+                trans_status = "drift"
+                trans_issues.append(f"storage_drift:{lbl}={v:.2f}")
+        for lbl, v in carb_g_vals:
+            if v < 0.0 or v > 950.0:
+                trans_status = "alert"
+                trans_issues.append(f"carbon_g_oob:{lbl}={v:.1f}")
+            elif (v < 50.0 or v > 650.0) and trans_status != "alert":
+                trans_status = "drift"
+                trans_issues.append(f"carbon_g_drift:{lbl}={v:.1f}")
+        for lbl, v in carb_i_vals:
+            if v < 0.0 or v > 100.0:
+                trans_status = "alert"
+                trans_issues.append(f"carbon_idx_oob:{lbl}={v:.2f}")
+            elif v > 85.0 and trans_status != "alert":
+                trans_status = "drift"
+                trans_issues.append(f"carbon_idx_drift:{lbl}={v:.2f}")
+
+        primary_ren = ren_vals[0][1] if ren_vals else None
+        est_ren = round(primary_ren, 2) if primary_ren is not None else None
+        delta_ren = round(primary_ren - 10.5, 2) if primary_ren is not None else None
+        note_trans = (
+            "Renewable/storage transition shares, grid carbon intensity, 25-gu/17-sido counts, and estimated provenance verified."
+            if not trans_issues
+            else f"Climate/energy transition or provenance check flagged issues ({', '.join(trans_issues)})."
+        )
+        self._add_check(
+            checks,
+            gaps,
+            check_id="climate_energy_transition_and_provenance",
+            domain="climate_energy",
+            status=trans_status,
+            measured={
+                "motie_2024_renewable_pct": 10.5,
+                "mcee_2023_carbon_g_per_kwh": 417.3,
+                "gu_count": 25,
+                "sido_count": 17,
+                "requires_estimated_true": True,
+                "measured": True,
+                "source": "MOTIE/KEPCO 2024 renewable share (10.5%) and MCEE/GIR 2023 grid emission factor (417.3 gCO2eq/kWh)",
+            },
+            estimated=est_ren,
+            delta=delta_ren,
+            unit="pct",
+            note=note_trans,
+            action="Verify renewable/storage shares, carbon intensity clamping, guCount=25, sidoCount=17, and estimated: true flags in climate-energy-live.mjs.",
+        )
+
     def evaluate(
         self,
         world_snapshot: dict,
@@ -2566,6 +3003,8 @@ class RealityAuditor:
                     self._eval_social_problems(checks, gaps, macro_state)
                 if "epidemiology" in macro_state and macro_state.get("epidemiology") is not None:
                     self._eval_epidemiology(checks, gaps, macro_state)
+                if "climateEnergy" in macro_state and macro_state.get("climateEnergy") is not None:
+                    self._eval_climate_energy(checks, gaps, macro_state)
 
             # Domain 4
             if isinstance(sentiment, dict) and sentiment:

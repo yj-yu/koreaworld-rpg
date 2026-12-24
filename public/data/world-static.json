@@ -25866,7 +25866,7 @@
       "gu": "종로구",
       "lat": 37.586187,
       "lon": 127.006053,
-      "h": 8.3,
+      "h": 9.9,
       "exclusionRadius": 230,
       "exclusionPoly": [
         [
@@ -26615,7 +26615,7 @@
       "gu": "종로구",
       "lat": 37.582342,
       "lon": 127.007568,
-      "h": 41.1,
+      "h": 33.2,
       "exclusionRadius": 234,
       "exclusionPoly": [
         [
@@ -63789,48 +63789,60 @@
       "id": "waterfall-seogwipo-jeongbang",
       "name": "서귀포 정방폭포 전망대",
       "gu": "제주 서귀포시",
-      "lat": 33.24463,
-      "lon": 126.571685,
-      "h": 37.05,
-      "exclusionRadius": 79,
+      "lat": 33.244815,
+      "lon": 126.5715169,
+      "h": 31.74,
+      "exclusionRadius": 100,
       "kr": 1,
       "est": 1,
       "exclusionOutline": [
         [
-          -76.4,
-          13.7
+          -66,
+          50
         ],
         [
-          -16.7,
-          -45.3
+          -46,
+          36
         ],
         [
-          13,
-          -43.8
+          -32,
+          18
         ],
         [
-          41.2,
-          -40.8
+          -20,
+          -6
         ],
         [
-          55.3,
-          -26.6
+          0,
+          -12
         ],
         [
-          69.9,
-          11
+          34,
+          -10
         ],
         [
-          42.3,
-          17.2
+          68,
+          2
+        ],
+        [
+          66,
+          34
         ],
         [
           14,
-          28.4
+          36
         ],
         [
-          -28.6,
-          62.1
+          -8,
+          40
+        ],
+        [
+          -36,
+          66
+        ],
+        [
+          -62,
+          76
         ]
       ]
     },
@@ -63960,9 +63972,9 @@
       "id": "waterfall-yangyang-osaek-jujeongol",
       "name": "양양 오색주전골 폭포 전망대",
       "gu": "강원 양양군",
-      "lat": 38.0821,
-      "lon": 128.43686,
-      "h": 22.07,
+      "lat": 38.0844313,
+      "lon": 128.4302428,
+      "h": 39.48,
       "exclusionRadius": 38,
       "exclusionOutline": [
         [
@@ -65780,10 +65792,52 @@
       "id": "civic-suwon-district-court",
       "name": "수원지방법원",
       "gu": "경기 수원시",
-      "lat": 37.2896,
-      "lon": 127.0677,
-      "h": 22.88,
-      "exclusionRadius": 25,
+      "lat": 37.2905497,
+      "lon": 127.0692603,
+      "h": 80.8,
+      "exclusionRadius": 81,
+      "exclusionOutline": [
+        [
+          -44,
+          67.9
+        ],
+        [
+          28.8,
+          29.7
+        ],
+        [
+          35,
+          41.9
+        ],
+        [
+          72.5,
+          27.8
+        ],
+        [
+          27.5,
+          -62
+        ],
+        [
+          -8.8,
+          -43.7
+        ],
+        [
+          12.7,
+          -1.4
+        ],
+        [
+          -28.3,
+          19.4
+        ],
+        [
+          -46.7,
+          -16.8
+        ],
+        [
+          -78.8,
+          -0.5
+        ]
+      ],
       "kr": 1,
       "est": 1
     },
@@ -86613,25 +86667,25 @@
       "id": "sokcho-abai-gaetbae",
       "name": "속초 아바이마을 갯배",
       "gu": "강원 속초시",
-      "lat": 38.202417,
-      "lon": 128.592717,
-      "h": 27.02,
-      "exclusionRadius": 34,
+      "lat": 38.202971,
+      "lon": 128.592581,
+      "h": 34.42,
+      "exclusionRadius": 40,
       "exclusionOutline": [
         [
-          -31,
+          -34,
           -20
         ],
         [
-          31,
+          34,
           -20
         ],
         [
-          31,
+          34,
           21
         ],
         [
-          -31,
+          -34,
           21
         ]
       ],
@@ -111473,6 +111527,339 @@
       ],
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "incheon-airport-transport-center",
+      "name": "인천국제공항 교통센터",
+      "gu": "인천 중구",
+      "lat": 37.4474219,
+      "lon": 126.4525426,
+      "h": 45.6,
+      "exclusionRadius": 269,
+      "exclusionOutline": [
+        [
+          -36.8,
+          -51.1
+        ],
+        [
+          -7.3,
+          -78.6
+        ],
+        [
+          19.1,
+          -117.3
+        ],
+        [
+          23.6,
+          -114.4
+        ],
+        [
+          31.7,
+          -89.4
+        ],
+        [
+          35.8,
+          -70.1
+        ],
+        [
+          44.6,
+          -49.4
+        ],
+        [
+          52.8,
+          -56.8
+        ],
+        [
+          70.5,
+          -69.8
+        ],
+        [
+          88.7,
+          -82.2
+        ],
+        [
+          107.6,
+          -93.6
+        ],
+        [
+          125.8,
+          -104.2
+        ],
+        [
+          145.3,
+          -114.8
+        ],
+        [
+          163.3,
+          -124.1
+        ],
+        [
+          181.3,
+          -133.2
+        ],
+        [
+          198.7,
+          -141.7
+        ],
+        [
+          213.6,
+          -148.2
+        ],
+        [
+          220.8,
+          -148.6
+        ],
+        [
+          222.1,
+          -150.2
+        ],
+        [
+          230.3,
+          -138.8
+        ],
+        [
+          229,
+          -137.2
+        ],
+        [
+          225.3,
+          -132
+        ],
+        [
+          211.3,
+          -124.1
+        ],
+        [
+          194.5,
+          -114.9
+        ],
+        [
+          177.1,
+          -104.9
+        ],
+        [
+          159.6,
+          -95
+        ],
+        [
+          147.5,
+          -79.2
+        ],
+        [
+          149.1,
+          -75.4
+        ],
+        [
+          145,
+          -58.8
+        ],
+        [
+          133,
+          -44.7
+        ],
+        [
+          117.3,
+          -32.2
+        ],
+        [
+          99.4,
+          -22.9
+        ],
+        [
+          78.9,
+          -13.7
+        ],
+        [
+          62.2,
+          -7.8
+        ],
+        [
+          65,
+          9.8
+        ],
+        [
+          64.9,
+          14.8
+        ],
+        [
+          76,
+          30.3
+        ],
+        [
+          76.4,
+          41.1
+        ],
+        [
+          71.5,
+          51.4
+        ],
+        [
+          62.9,
+          61.7
+        ],
+        [
+          51.3,
+          71.2
+        ],
+        [
+          38.6,
+          79.2
+        ],
+        [
+          26.1,
+          84.1
+        ],
+        [
+          14.8,
+          85.5
+        ],
+        [
+          4.6,
+          81.7
+        ],
+        [
+          -6.5,
+          66.3
+        ],
+        [
+          -11.2,
+          64.8
+        ],
+        [
+          -27.1,
+          56.5
+        ],
+        [
+          -38,
+          70.5
+        ],
+        [
+          -53.2,
+          87
+        ],
+        [
+          -67.7,
+          101.1
+        ],
+        [
+          -84.5,
+          112
+        ],
+        [
+          -101.7,
+          118.9
+        ],
+        [
+          -118.7,
+          117.5
+        ],
+        [
+          -121.8,
+          114.9
+        ],
+        [
+          -140.6,
+          121.3
+        ],
+        [
+          -155.6,
+          134.8
+        ],
+        [
+          -170.6,
+          148.2
+        ],
+        [
+          -184.6,
+          161.1
+        ],
+        [
+          -196.6,
+          171.9
+        ],
+        [
+          -202.7,
+          173.7
+        ],
+        [
+          -204.6,
+          174.5
+        ],
+        [
+          -212.8,
+          163.1
+        ],
+        [
+          -210.9,
+          162.4
+        ],
+        [
+          -208.3,
+          155.7
+        ],
+        [
+          -197.3,
+          143.6
+        ],
+        [
+          -183.8,
+          129.8
+        ],
+        [
+          -169.4,
+          115.6
+        ],
+        [
+          -154.9,
+          101.5
+        ],
+        [
+          -138.7,
+          86.4
+        ],
+        [
+          -122.8,
+          72.5
+        ],
+        [
+          -106.1,
+          58.1
+        ],
+        [
+          -88.5,
+          44.8
+        ],
+        [
+          -70.5,
+          32.1
+        ],
+        [
+          -60.9,
+          26.6
+        ],
+        [
+          -77.8,
+          11.7
+        ],
+        [
+          -94.9,
+          1.8
+        ],
+        [
+          -116,
+          -13.8
+        ],
+        [
+          -117.3,
+          -19.1
+        ],
+        [
+          -72.2,
+          -31.8
+        ]
+      ],
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -111675,7 +112062,7 @@
     "팔당대교"
   ],
   "landmarkDemY": {
-    "campus-city-catholic": 55.7,
+    "campus-city-catholic": 62.33,
     "campus-city-mtu": 57.6,
     "campus-city-kyonggi": 57.88,
     "campus-city-dongduk": 40.38,
@@ -111697,7 +112084,7 @@
     "campus-city-knou": 36.77,
     "campus-city-karts": 29.55,
     "campus-city-kopo": 68.44,
-    "campus-city-hansung": 73.88,
+    "campus-city-hansung": 74.04,
     "campus-city-hanshin": 64.35,
     "campus-city-hywu": 23.48,
     "campus-city-sejong": 21.89,
@@ -111727,7 +112114,7 @@
     "campus-entry-sogang": 26.07,
     "campus-entry-snue": 33.352,
     "campus-entry-chung-ang": 24.549,
-    "campus-entry-hansung": 73.397,
+    "campus-entry-hansung": 74.73,
     "campus-entry-soongeui": 75.611,
     "campus-entry-chongshin": 48.163,
     "campus-entry-gangseo": 30.365,
@@ -112007,10 +112394,10 @@
     "hanyang-wall-28": 50.25,
     "hanyang-wall-29": 49.39,
     "hanyang-wall-30": 50.33,
-    "hanyang-wall-31": 57.3,
+    "hanyang-wall-31": 66.46,
     "hanyang-wall-32": 54.51,
     "hanyang-wall-33": 86.03,
-    "hanyang-wall-34": 73.02,
+    "hanyang-wall-34": 84,
     "hanyang-wall-35": 22.45,
     "hanyang-wall-36": 28.9,
     "hanyang-wall-37": 27.88,
@@ -112831,14 +113218,14 @@
     "cave-jeju-manjanggul": 85,
     "cave-jeju-hyeopjae-ssangyong": 10.51,
     "waterfall-seogwipo-cheonjiyeon": 33.67,
-    "waterfall-seogwipo-jeongbang": 14.17,
+    "waterfall-seogwipo-jeongbang": 0,
     "waterfall-seogwipo-cheonjeyeon": 76.24,
     "cliff-seogwipo-daepo-jusangjeolli": 13.65,
     "waterfall-pocheon-bidulginang": 85.27,
     "waterfall-cheorwon-jiktang": 147,
     "waterfall-cheongsong-yongchu": 328.84,
     "waterfall-gurye-surak": 559.56,
-    "waterfall-yangyang-osaek-jujeongol": 448.9,
+    "waterfall-yangyang-osaek-jujeongol": 487,
     "memorial-daejeon-national-cemetery": 100.42,
     "memorial-yeongcheon-hogukwon": 218.8,
     "memorial-imsil-hogukwon": 158.46,
@@ -112867,7 +113254,7 @@
     "civic-jeju-icc": 22,
     "civic-busan-district-court": 22.3,
     "civic-daegu-district-court": 74.84,
-    "civic-suwon-district-court": 56.55,
+    "civic-suwon-district-court": 62.8,
     "civic-chuncheon-district-court": 91.6,
     "civic-jeonju-district-court": 26.39,
     "civic-changwon-district-court": 56.82,
@@ -113442,7 +113829,7 @@
     "samcheok-jangho-cablecar": 37,
     "yangyang-naksansa": 66.2,
     "inje-baekdamsa": 469,
-    "sokcho-abai-gaetbae": 7.8,
+    "sokcho-abai-gaetbae": 0,
     "goseong-hwajinpo-castle": 19.2,
     "taebaek-cheoram-coal-yard": 583.78,
     "taebaek-cheonjedan": 1552.6,
@@ -113568,7 +113955,7 @@
     "ulsan-dongheon": 20.19,
     "ulsan-museum": 28.08,
     "ulsan-whale-museum": 3.6,
-    "cheorwon-goseokjeong": 128,
+    "cheorwon-goseokjeong": 125.1,
     "gangneung-suncruise": 68.5,
     "gangneung-ice-arena": 17,
     "donghae-chuam-haeamjeong": 7.6,
@@ -113778,7 +114165,8 @@
     "goyang-aquaplanet": 8.96,
     "incheon-airport-t2": 7,
     "incheon-football-stadium": 16.1,
-    "suwon-museum-of-art": 56.8
+    "suwon-museum-of-art": 56.8,
+    "incheon-airport-transport-center": 7
   },
   "jumpSpots": [
     [
@@ -114827,6 +115215,24 @@
         "steer": 0.44,
         "icon": "🚒",
         "desc": "사다리를 실은 소방차, 불난 곳에 물을 뿌린다"
+      }
+    ],
+    [
+      "swat",
+      "경찰특공대 장갑차",
+      6.1,
+      2.4,
+      3.2,
+      2,
+      8.6,
+      "bus",
+      {
+        "maxSpeed": 31,
+        "boostSpeed": 38,
+        "accel": 7,
+        "steer": 0.46,
+        "icon": "🛡️",
+        "desc": "수배 4단계부터 출동하는 경찰특공대의 검은 장갑차"
       }
     ],
     [

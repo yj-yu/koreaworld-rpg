@@ -93,7 +93,7 @@ export function createStreetTraffic() {
     const P = G().st?.pos;
     if (!P || pulls.size || tr.wanted?.level > 0 || tr.wanted > 0) return;
     for (const pc of tr.agents) {
-      if (!pc.police || !pc.active || !pc.edge || !pc.edge.c || pc.pursuit || pc.sr || pc.edge.ys || pc.motion[2] > 0 || hash(pc.slot, floor(clock)) > 0.04) continue;
+      if (!pc.police || pc.kind === 'swat' || !pc.active || !pc.edge || !pc.edge.c || pc.pursuit || pc.sr || pc.edge.ys || pc.motion[2] > 0 || hash(pc.slot, floor(clock)) > 0.04) continue;
       const e = pc.edge, pm = pc.motion;
       if ((pm[4] - P.x) ** 2 + (pm[6] - P.z) ** 2 > 160000 || e.L - pm[0] < 90) continue;
       const car = tr.agents.find(a => a !== pc && a.active && a.edge === e && !a.isBus && !a.emg && !a.police && !a.hl && !a._ps && a !== tr.riding?.agent && a.motion[2] <= 0 && a.motion[0] - pm[0] > 8 && a.motion[0] - pm[0] < 40);

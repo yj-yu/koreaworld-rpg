@@ -8,6 +8,7 @@ import * as FleetRoadster from './roadster.js';
 import { passenger, intake, valance } from './passenger.js';
 import * as FleetDetails from './details.js';
 import * as FleetPoliceModel from './police-model.js';
+import { swat } from './swat.js';
 import * as Trucks from './trucks.js';
 import { lightTruck } from './light-truck.js';
 import * as Buses from './buses.js';
@@ -762,6 +763,7 @@ function template(id,finish){
   else if(id==="scooter_125")slots=scooter(root,finish,{shape,part,tri,quad});
   else if(WORK[finish])slots=WORK[finish](root,{part:solidPart});
   else if(id==="firetruck")slots=Trucks.firetruck(root,spec,finish,{part:solidPart});
+  else if(id==="swat")slots=swat(root,spec,finish,{part:solidPart});
   else if(id==="truck_1t"){const [q,w]=lightTruck(root,finish,seatList,spec,{part:solidPart});w.material=laminatedGlass;slots=q;}
   root.userData.seats=slots;
   if(!car&&!solidRoots.has(root))paintNormals(root);

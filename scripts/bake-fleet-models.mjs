@@ -30,7 +30,7 @@ globalThis.document = {
 
 const FM = await import('./lib/fleet-bake/models.js'), { isCar } = await import('./lib/fleet-bake/cars.js');
 
-const LARGE = /^(truck_1t|shuttle|firetruck)$/; // 일반 형상 10,000개까지인 차
+const LARGE = /^(truck_1t|shuttle|firetruck|swat)$/; // 일반 형상 10,000개까지인 차
 const triangles = root => { let n = 0; root.traverse(o => { if (o.isMesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; }); return n; };
 
 function matIdOf(m) {
@@ -140,6 +140,8 @@ const trafficSpecs = [
   ['scooter_125', 'cub'],
   // 2026-12-12 'firetruck' 종류: 셔틀버스 몸통 대신 전용 소방차(finish "tr": 교통 셰이더 경광등 색), 밤 전조등,미등,경광등 감사(V29)
   ['firetruck', 'tr'],
+  // 'swat' 종류: 수배 4단계부터 나오는 경찰특공대 장갑차(public/traffic-ext/pursuit.js)
+  ['swat', 'tr'],
   ['scooter_125', 'rider'], // Shared only by moving traffic slots, never baked onto parked bikes.
 ];
 for (const [id, finish, look = finish] of trafficSpecs) {

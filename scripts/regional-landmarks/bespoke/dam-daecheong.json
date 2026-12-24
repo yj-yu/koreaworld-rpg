@@ -75,7 +75,7 @@
   "approxFacade": true,
   "approxDims": true,
   "emissiveNight": 1.2,
-  "glb": "models/heroes/dam-daecheong.glb",
+  "glb": "models/heroes/dam-daecheong.glb","groundOffset":[-2.64,4.12,-0.51],
   "ry": -1.2545,
   "coll": [
    [

@@ -425,7 +425,7 @@ export function createRoadworks({ THREE, scene }) {
       ag._rwL = ag.lane;
       sp = zoneSpeed(z, S, ag.lane, hl, sp);
       // 검문: 열린 차로 차는 경찰관(s1 + CHK_AT) 앞에 서서 CHK_STOP초 검사받고 감(차마다 한 번)
-      if (z.chk && ag.lane === L - 1 && ag._ckZ !== z && !ag.emg && !ag.isBus && ag.kind !== 'police') { // 긴급차, 순찰차, 버스는 그냥 지나감(추정)
+      if (z.chk && ag.lane === L - 1 && ag._ckZ !== z && !ag.emg && !ag.isBus && !ag.police) { // 긴급차, 순찰차, 버스는 그냥 지나감(추정)
         const stop = z.s1 + CHK_AT - 1.5;
         if (S + hl < stop + 6) { sp = Math.min(sp, Math.sqrt(3 * Math.max(0, stop - S - hl))); if (m[1] < 0.3 && S + hl > stop - 2 && (ag._ckT = (ag._ckT || 0) + dt) > CHK_STOP) { ag._ckZ = z; ag._ckT = 0; stats.checked = (stats.checked || 0) + 1; } }
       }

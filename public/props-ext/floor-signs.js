@@ -129,20 +129,22 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     const o = B.pos.length / 3;
     for (let k = 0; k < 4; k++) {
       const a = k === 1 || k === 2 ? x1 : x0;
-      B.pos.push(x + nx * d + nz * a, k < 2 ? y0 : y1, z + nz * d - nx * a);
-      B.nor.push(nx, 0, nz); B.col.push(...col); B.em.push(em);
-      if (uv.length === 4) B.uv.push(k === 1 || k === 2 ? uv[2] : uv[0], k < 2 ? uv[3] : uv[1]); else B.uv.push(uv[0], uv[1]);
+      B.pos.p3(x + nx * d + nz * a, k < 2 ? y0 : y1, z + nz * d - nx * a);
+      B.nor.p3(nx, 0, nz); B.col.p3(col[0], col[1], col[2]); B.em.p1(em);
+      if (uv.length === 4) B.uv.p2(k === 1 || k === 2 ? uv[2] : uv[0], k < 2 ? uv[3] : uv[1]); else B.uv.p2(uv[0], uv[1]);
     }
-    B.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    B.idx.p3(o, o + 1, o + 2); B.idx.p3(o, o + 2, o + 3);
   }
   // Lid or underside of a box.
   function cap(B, x, z, nx, nz, hw, d0, d1, y, up, col) {
     const o = B.pos.length / 3;
-    for (const [a, d] of up ? [[-hw, d1], [hw, d1], [hw, d0], [-hw, d0]] : [[-hw, d0], [hw, d0], [hw, d1], [-hw, d1]]) {
-      B.pos.push(x + nx * d + nz * a, y, z + nz * d - nx * a);
-      B.nor.push(0, up ? 1 : -1, 0); B.col.push(...col); B.em.push(0); B.uv.push(white[0], white[1]);
+    for (let k = 0; k < 4; k++) {
+      // corners in the order (-hw, d1), (hw, d1), (hw, d0), (-hw, d0) for a lid, the other way round underneath
+      const a = k === 1 || k === 2 ? hw : -hw, d = (k < 2) === !!up ? d1 : d0;
+      B.pos.p3(x + nx * d + nz * a, y, z + nz * d - nx * a);
+      B.nor.p3(0, up ? 1 : -1, 0); B.col.p3(col[0], col[1], col[2]); B.em.p1(0); B.uv.p2(white[0], white[1]);
     }
-    B.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    B.idx.p3(o, o + 1, o + 2); B.idx.p3(o, o + 2, o + 3);
   }
   // side: colour of the returns of a raised letter, drawn as a darker copy behind the face.
   function text(B, x, z, nx, nz, d, str, w, y, h, col, side) {
@@ -241,7 +243,17 @@ export function createFloorSigns({ atlas, THREE }, scene) {
 
   // Finished signs of a building stay as they are until its street signs or the modelled blocks change.
   let made = new Map();
-  const empty = () => ({ pos: [], nor: [], uv: [], col: [], em: [], idx: [], rects: [] });
+  // The numbers of a part go straight into typed arrays that double when full. Plain arrays of numbers grown over many frames
+  // reached the old generation and were most of the garbage behind the long memory clean-up pauses while moving.
+  class Grow {
+    constructor(T) { this.a = new T(64); this.length = 0; }
+    room(n) { if (this.length + n > this.a.length) { const b = new this.a.constructor(Math.max(this.a.length * 2, this.length + n)); b.set(this.a); this.a = b; } }
+    p1(a) { this.room(1); this.a[this.length++] = a; }
+    p2(a, b) { this.room(2); const v = this.a, n = this.length; v[n] = a; v[n + 1] = b; this.length = n + 2; }
+    p3(a, b, c) { this.room(3); const v = this.a, n = this.length; v[n] = a; v[n + 1] = b; v[n + 2] = c; this.length = n + 3; }
+    get view() { return this.a.subarray(0, this.length); }
+  }
+  const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Float32Array), uv: new Grow(Float32Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   function* house(b, names, data, all, models) {
     const B = empty(), wall = streetWall(b, data.signInfo || []);
     let count = 0;
@@ -317,8 +329,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const part of parts) { points += part.em.length; corners += part.idx.length; }
     const B = { pos: new Float32Array(points * 3), nor: new Float32Array(points * 3), uv: new Float32Array(points * 2), col: new Float32Array(points * 3), em: new Float32Array(points), idx: new Uint32Array(corners), rects: parts.flatMap(part => part.rects) };
     for (const part of parts) {
-      B.pos.set(part.pos, at * 3); B.nor.set(part.nor, at * 3); B.uv.set(part.uv, at * 2); B.col.set(part.col, at * 3); B.em.set(part.em, at);
-      for (const i of part.idx) B.idx[c++] = i + at;
+      B.pos.set(part.pos.view, at * 3); B.nor.set(part.nor.view, at * 3); B.uv.set(part.uv.view, at * 2); B.col.set(part.col.view, at * 3); B.em.set(part.em.view, at);
+      for (let k = 0, I = part.idx.a, n = part.idx.length; k < n; k++) B.idx[c++] = I[k] + at;
       at += part.em.length;
       yield;
     }

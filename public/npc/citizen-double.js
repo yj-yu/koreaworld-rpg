@@ -2,7 +2,7 @@
 //   검문 경찰관(carjack/carjack.js), 버스킹 연주자와 동네 영웅, 신호수(npc/role-people.js)가 쓴다.
 // 이름(uuid)으로 얼굴, 눈, 머리, 안경, 체형을 고르고 근무복이면 옷만 바꾼다. 모양과 재질은 아바타 관리자가 거리 시민과
 //   함께 쓰므로 dispose()는 이 사람 몫만 놓는다.
-export const POLICE_TOP = '#283e60', POLICE_BOTTOM = '#222c3d';
+export const POLICE_TOP = '#283e60', POLICE_BOTTOM = '#222c3d', SWAT_TOP = '#17181b';
 
 /** 경찰 근무복: 남색 셔츠와 바지, 형광 조끼와 반사 띠, 근무모, 가슴 표장, 등판 글자. 색과 모양은 추정이고 실제 문양은 넣지 않는다 */
 export function policeWear(profile, look) {
@@ -15,6 +15,19 @@ export function policeWear(profile, look) {
   const cloth = '#17233c', slacks = '#141a28', winter = look.seasonOf(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) !== 's';
   return { gear: { hat: ['duty', '#1a2338'], chest: ['badge', 'name', 'radio', 'police', ['belt', '#141518']], sleeve: winter && cloth,
     dye: { top: { [shirt]: cloth, Worker_Vest: '#b4d61e', Worker_Yellow: '#dfe5e8' }, legs: { Suit: slacks, Black: slacks }, feet: { Skin: '#17181b' } } } };
+}
+
+/** 경찰특공대 전투복: 위아래와 장갑 조끼, 방탄 헬멧, 얼굴 가리개까지 검은색이고 앞뒤에 흰 POLICE 글자를 단다. 멘 소총은 겉모습이다.
+ *  공개된 출동 사진을 보고 그린 일반형이고 부대 표장은 넣지 않는다(추정) */
+export function swatWear(profile, look) {
+  const kit = profile.body === 'm' ? 'm-swat-' : 'f-soldier-', cloth = SWAT_TOP, plate = '#101114';
+  delete profile.trim; delete profile.outer;
+  if (profile.body === 'm') profile.hair = 'm-crop';
+  Object.assign(profile, { top: kit + 'top', legs: kit + 'legs', feet: kit + 'feet' });
+  Object.assign(profile.colors, { top: plate, bottom: cloth, shoes: '#0f1012' });
+  profile.acc = {};
+  return { gear: { hat: ['tactical', '#121316'], chest: ['swat', 'carbine', ['mask', '#111214'], ['belt', '#0f1012']], sleeve: cloth, gloves: '#0f1012',
+    dye: { top: { Swat_Black: plate, Swat: cloth, Black: plate }, legs: { Swat: cloth, Swat_Black: plate, Black: cloth, Grey: plate }, feet: { Swat_Black: '#0f1012', Black: '#0f1012', Grey: '#0f1012' } } } };
 }
 
 // n.o(THREE.Group)에 아바타를 붙인다. dress(look)은 { profile, opts }를 돌려준다.
@@ -40,12 +53,13 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
   });
 }
 
-// uniform: 없으면 사복, POLICE_TOP이면 경찰 근무복, 그 밖의 색(버스 기사)이면 그 색 윗옷
+// uniform: 없으면 사복, POLICE_TOP이면 경찰 근무복, SWAT_TOP이면 경찰특공대 전투복, 그 밖의 색(버스 기사)이면 그 색 윗옷
 export function loadCitizen(n, uuid, uniform, game) {
   return loadPerson(n, look => {
     const seed = look.hashOf(uuid), age = 21 + seed % 42;
     const arch = 'kr-' + (uniform || age >= 34 ? 'office' : 'youth') + (seed & 256 ? '-f' : '-m');
     const profile = look.archAvatar({ uuid, age }, arch, { ht: (seed >>> 10) % 3 - 1 });
+    if (uniform === SWAT_TOP) return { profile, opts: { ...swatWear(profile, look), id: uuid, age } };
     if (uniform === POLICE_TOP) return { profile, opts: { ...policeWear(profile, look), id: uuid, age } };
     if (uniform) { delete profile.trim; Object.assign(profile.colors, { top: uniform, bottom: POLICE_BOTTOM }); }
     return { profile, opts: { id: uuid, age, job: uniform ? undefined : arch.split('-')[1] } };

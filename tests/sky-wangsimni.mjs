@@ -42,16 +42,20 @@ for (const side of [-1,1]) {
     assert.ok(size.z>9.45 && Math.abs(size.y-height)<.05,'missing station name');
   }
 }
-// The lower arch and folded tower must cover the plaza side without visible gaps.
+// The hall front and folded tower must cover the plaza side without visible gaps.
 const west = (y,v) => new Raycaster(new Vector3(-65,y,v),new Vector3(1,0,0)).intersectObject(glass)[0];
 for (const y of [12,19,23,29,33]) {
   const hit = west(y,-38.2);
   assert.ok(hit && hit.point.x < -38.4, 'glass spine at ' + y);
 }
 for (const v of [-30.3,-21.2,-12.1,-2.4,6.1]) {
-  const hit = west(35.54-.0225*(v+12)**2-1,v);
-  assert.ok(hit && hit.point.x<=-37.9, 'glass up to arch at ' + v);
+  const hit = west(16,v);
+  assert.ok(hit && hit.point.x<=-37.9, 'glass up to the hall roof at ' + v);
 }
+// Satellite massing: a tall slab on the plaza side in the north, an open car deck to its east and south.
+const roofAt = (u,v) => new Raycaster(new Vector3(u,90,v),new Vector3(0,-1,0)).intersectObjects(meshes)[0].point.y;
+for (const [u,v] of [[-30,-110],[-9,-79],[12,-45]]) assert.ok(roofAt(u,v)>52,'slab roof at '+[u,v]);
+for (const [u,v] of [[21,-79],[14,-12],[1,40],[14,81]]) assert.ok(Math.abs(roofAt(u,v)-17)<.2,'car deck at '+[u,v]);
 // Sample the span too. A bridge can have vertices outside the protected area and still block it.
 for (let u=-25; u<=18; u+=4) for (let v=-158; v<127; v+=5) {
   const hit = upward(u,-4.5,v);

@@ -10,23 +10,69 @@ const isList = value => Array.isArray(value) && value.every(entry => typeof idOf
 const byId = list => Object.fromEntries(list.map(entry => ['#' + idOf(entry), entry]));
 
 // Totals: what each side added counts. Sets: whole entries are compared, because they have no id.
-const TOTALS = new Set(['/totalAssets', '/layer2Assets', '/unitArchAssets']), SETS = new Set(['/circles']);
-const byText = list => Object.fromEntries(list.map(entry => [text(entry), entry]));
+const TOTALS = /^\/(?:totalAssets|layer2Assets|unitArchAssets|hlod\/(?:blocks|bytes)|stats\/\w+|playgroundsMeta\/(?:count|osm\/\w+)|coverage\/(?:buildings|roads|heightEstimated|kindDefaultOrCommercial))$/;
+const SETS = new Set(['/circles', '/namedBuildings', '/cfg/hanok', '/cfg/pads']);
+// A sum of SHA-256 values over all inputs (scripts/build-playgrounds.mjs): the change of each side counts, as in a total.
+const SUMS = new Set(['/playgroundsMeta/inputSum']), HEX = /^"[0-9a-f]{64}"$/;
+const isNumber = value => typeof value === 'number' || JSON.isRawJSON(value);
+const sorted = keys => keys.every((key, i) => !i || keys[i - 1] < key);
 
-// The order of `main` is kept. What only the branch added follows it.
+// Entries without an id, equal ones counted: the order of `main`, and what only the branch added right after the entry
+// it follows there. null when both sides dropped or changed the same entry, or when `near` tells that both added one thing.
+export function mergeEntries(base, main, branch, near = () => false) {
+  const minus = (list, other) => {
+    const count = new Map();
+    for (const key of other) count.set(key, (count.get(key) || 0) + 1);
+    return list.filter(key => { const n = count.get(key) || 0; if (n) count.set(key, n - 1); return !n; });
+  };
+  const gone = minus(base, branch), goneOnMain = new Set(minus(base, main));
+  if (gone.some(key => goneOnMain.has(key))) return null;
+  const added = minus(branch, base), addedOnMain = minus(main, base), known = new Set(addedOnMain);
+  if (added.some(key => known.has(key)) || near(addedOnMain, added)) return null;
+  const count = list => { const n = new Map(); for (const key of list) n.set(key, (n.get(key) || 0) + 1); return n; };
+  const drop = count(gone), fresh = count(added), after = new Map(), have = new Set(main);
+  let anchor;
+  for (const key of branch) {
+    if (fresh.get(key)) { fresh.set(key, fresh.get(key) - 1); after.set(anchor, [...after.get(anchor) || [], key]); }
+    else if (have.has(key)) anchor = key;
+  }
+  const out = [...after.get(undefined) || []];
+  let waiting = [];
+  for (const key of main) {
+    if (!known.has(key)) { out.push(...waiting); waiting = []; }
+    if (drop.get(key)) drop.set(key, drop.get(key) - 1); else out.push(key);
+    if (after.has(key)) { waiting.push(...after.get(key)); after.delete(key); }
+  }
+  return [...out, ...waiting];
+}
+
+// The order of `main` is kept. What only the branch added follows it, or takes its place where both sides are sorted.
 export function mergeJson(base, main, branch, conflicts = [], path = '') {
   if (text(main) === text(branch) || text(branch) === text(base)) return main;
   if (text(main) === text(base)) return branch;
-  if (TOTALS.has(path) && base !== undefined) return JSON.rawJSON(String(Number(text(main)) + Number(text(branch)) - Number(text(base))));
-  if (SETS.has(path) && Array.isArray(main)) return Object.values(mergeJson(byText(base ?? []), byText(main), byText(branch), conflicts, path));
+  if (TOTALS.test(path) && [base, main, branch].every(isNumber)) return JSON.rawJSON(String(Number(text(main)) + Number(text(branch)) - Number(text(base))));
+  if (SUMS.has(path) && [base, main, branch].every(value => HEX.test(text(value)))) {
+    const [old, theirs, ours] = [base, main, branch].map(value => BigInt('0x' + value));
+    return BigInt.asUintN(256, theirs + ours - old).toString(16).padStart(64, '0');
+  }
+  if (path === '/coverage/heightSurveyedShare') return main; // worked out again at the end
+  if (SETS.has(path) && [main, branch, base ?? []].every(Array.isArray)) {
+    const merged = mergeEntries(...[base ?? [], main, branch].map(list => list.map(text)));
+    if (merged) return merged.map(entry => parseExact(entry));
+    conflicts.push(path);
+    return main;
+  }
   if (Array.isArray(main) && [main, branch, base ?? []].every(isList))
     return Object.values(mergeJson(byId(base ?? []), byId(main), byId(branch), conflicts, path));
+  // public/data/worker-tables.json: tables that are told apart by their place.
+  if (!path && [main, branch, base].every(Array.isArray) && main.length === branch.length && main.length === base.length)
+    return main.map((entry, i) => mergeJson(base[i], entry, branch[i], conflicts, '/' + i));
   if (![main, branch, base ?? {}].every(isMap)) {
     conflicts.push(path || '(whole file)');
     return main;
   }
-  const merged = {};
-  for (const key of new Set([...Object.keys(main), ...Object.keys(branch)])) {
+  const merged = {}, sides = [Object.keys(main), Object.keys(branch)], keys = [...new Set(sides.flat())];
+  for (const key of sides.every(sorted) ? keys.sort() : keys) {
     const value = mergeJson(base?.[key], main[key], branch[key], conflicts, path + '/' + key);
     if (value !== undefined) merged[key] = value;
   }
@@ -34,7 +80,7 @@ export function mergeJson(base, main, branch, conflicts = [], path = '') {
 }
 
 export function mergeJsonText(base, main, branch) {
-  const conflicts = [], indent = main.startsWith('{\n  ') ? 2 : 0;
+  const conflicts = [], indent = /^[{[]\n( *)/.exec(main)?.[1].length ?? 0;
   const write = value => JSON.stringify(value, null, indent) + (main.endsWith('\n') ? '\n' : '');
   // With several common ancestors git hands over a base that it merged itself, conflict marks and all.
   // A side that is not JSON is a conflict for a person, like any other, and must not stop the caller.
@@ -42,13 +88,43 @@ export function mergeJsonText(base, main, branch) {
   try { parsed = parseExact(main); old = parseExact(base); mine = parseExact(branch); }
   catch { return { conflicts: ['(one side is not readable as JSON)'] }; }
   if (write(parsed) !== main) return { conflicts: ['(this file has a layout of its own)'] };
-  const merged = mergeJson(old, parsed, mine, conflicts);
+  const merged = mergeJson(old, parsed, mine, conflicts), cover = merged.coverage;
+  if (cover?.heightSurveyedShare !== undefined) // the same rounding as scripts/build-twin-validation.mjs
+    cover.heightSurveyedShare = Math.round((1 - Number(text(cover.heightEstimated)) / Number(text(cover.buildings))) * 1e4) / 1e4;
   return { conflicts, text: write(merged) };
 }
 
-// Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeJsonText.
+// The far skyline of the whole country is one file of 24 byte blocks (encodeHLOD in src/chunk-format.js). Nothing refers to
+// a block by its place in the file. Two different answers for one block, or a new block of both sides on one spot, stay a conflict.
+export const SKYLINE = 'public/chunks/hlod.bin';
+export function mergeSkyline(base, main, branch) {
+  const sides = [base, main, branch], refuse = why => ({ conflicts: [why] });
+  if (sides.some(side => side.length < 12 || side.length !== 12 + side.readUInt32LE(8) * 24 || !side.subarray(0, 8).equals(main.subarray(0, 8)))) return refuse('(unknown block format)');
+  const blocks = side => Array.from({ length: (side.length - 12) / 24 }, (_, i) => side.toString('latin1', 12 + i * 24, 36 + i * 24));
+  const spot = block => { const b = Buffer.from(block, 'latin1'); return [b.readFloatLE(0), b.readFloatLE(4)]; };
+  const near = (theirs, ours) => {
+    const spots = theirs.map(spot);
+    return ours.some(block => { const [x, z] = spot(block); return spots.some(([u, v]) => Math.hypot(u - x, v - z) < .6); });
+  };
+  const merged = mergeEntries(...sides.map(blocks), near);
+  if (!merged) return refuse('the same blocks');
+  const head = Buffer.from(main.subarray(0, 12));
+  head.writeUInt32LE(merged.length, 8);
+  return { conflicts: [], data: Buffer.concat([head, Buffer.from(merged.join(''), 'latin1')]) };
+}
+
+// One shared file from the bytes of its three sides.
+export function mergeShared(file, ...sides) {
+  if (file === SKYLINE) return mergeSkyline(...sides);
+  const { conflicts, text } = mergeJsonText(...sides.map(String));
+  return { conflicts, data: text === undefined ? undefined : Buffer.from(text) };
+}
+
+// Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeShared.
 const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
-  'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json'];
+  'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json',
+  SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
+  'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
 export const isSharedList = file => LISTS.includes(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
 
 // Files that a script makes from those lists. A PR need not make them again. When a PR and main both changed a group,

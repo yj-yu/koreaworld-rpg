@@ -55,7 +55,7 @@ export function headlamp(s, on, poly, { beams, amber, rim = .010 }) {
 }
 export function mirror(d, S, x, y, z, { w = .17, h = .32, out = .10, y0 = y - h * .42, y1 = y + h * .42, dz = .09, r = .010 } = {}) {
   const X = x + out; for (const a of [y0, y1]) tube(d, BLACK, [[S * (x - .02), a, z], [S * (X + w * .4), a, z + dz]], r, 4, 0, false);
-  d.at([S * (X + w / 2), y, z + dz], [0, S * .16, 0], q => { const p = roundPoly([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], w * .24, 2); prism(q, ink(34), p, 'z', -.03, .05, .022, [], 50); const g = surface((a, b) => [a, b, -.03], [0, 0, -1]); decal(q, SILVER, g, inset(p, .014), .003, 1); });
+  d.at([S * (X + w / 2), y, z + dz], [0, S * .16, 0], q => { const p = roundPoly([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], w * .24, 2); prism(q, ink(34), p, 'z', -.03, .05, .022, [], 50); q.must.add(q.id); const g = surface((a, b) => [a, b, -.03], [0, 0, -1]); decal(q, SILVER, g, inset(p, .014), .003, 1); });
 }
 // 와이퍼: 축, 팔, 날. (a) 축, (b0, b1) 날의 양끝, 모두 (s, y)
 export function wiper(s, on, a, b0, b1) { const m = [(b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2]; cyl(s, BLACK, on(...a, 0), on(...a, .03), .017, 6); bar(s, BLACK, on(...a, .028), on(...m, .034), .018, .012); bar(s, BLACK, on(...b0, .016), on(...b1, .016), .010, .026); }

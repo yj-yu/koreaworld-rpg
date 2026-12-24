@@ -102,7 +102,7 @@ for (const z of [100,110,120,130,140]) {
   }
 }
 
-// The east eave spans a recessed clerestory in front of the vaulted hall.
+// The east eave spans a recessed clerestory in front of the parking deck.
 for (const z of [85,106,141,155]) {
   const soffit = ray(2.6,24,z,0,1);
   assert.ok(soffit && Math.abs(soffit.point.y-32.86) < .03, 'upper east eave at ' + z);
@@ -128,10 +128,16 @@ for (const side of [-1, 1]) {
     }
   }
 }
-for (let z = 81; z < 160; z += 3) {
-  const top = ray(-61, 40, z, 0, -1);
-  const h = 23.9 + 13*Math.sin(Math.PI*(z-80)/80);
-  assert.ok(Math.abs(top.point.y - h) < .21, 'rolled roof near ' + z);
+// Flat parking deck behind the entrance hall, then the crescent roof over the
+// 2004 concourse, curved in plan about (-61, 58) and open to the north.
+for (const z of [87.5, 111, 129, 152]) {
+  assert.ok(Math.abs(ray(-60.2, 40, z, 0, -1).point.y - 26.9) < .7, 'parking deck near ' + z);
+}
+for (const t of [-.4, -.2, .01, .2, .4]) {
+  const above = r => ray(-61+r*Math.sin(t), 45, 58+r*Math.cos(t), 0, -1)?.point.y ?? -9;
+  for (const r of [122, 140, 157]) assert.ok(above(r) > 33 && above(r) < 37.1, 'crescent roof at ' + [t,r]);
+  assert.ok(above(140) > above(120)+1.5, 'raised crown of the crescent');
+  if (Math.abs(t) < .3) assert.ok(above(113) < 30, 'open concave side of the crescent');
 }
 for (const z of [101, 110, 120, 130, 139]) {
   const canopy = ray(1, 2, z, 0, 1);

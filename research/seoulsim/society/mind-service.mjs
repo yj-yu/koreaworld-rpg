@@ -754,6 +754,7 @@ export class MindService {
         unemployment: this.worldBrief.unemployment,
         seoulSat: this.worldBrief.seoulSat,
         nationSat: this.worldBrief.nationSat,
+        ...(this.worldBrief.climateEnergy ? { climateEnergy: this.worldBrief.climateEnergy } : {}),
       } : null,
     };
   }

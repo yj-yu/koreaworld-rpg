@@ -1,7 +1,8 @@
 // Two branches that each add entries to one list merge without losing or changing anything.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GENERATED, groupOf, isSharedList, keepParts, mergeJsonText } from '../scripts/lib/json-merge.mjs';
+import { encodeHLOD } from '../src/chunk-format.js';
+import { GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, SKYLINE } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -15,10 +16,40 @@ assert.deepEqual(merge({ p: [1, 2] }, { p: [1, 3] }, { p: [2, 2] }).conflicts, [
 assert.deepEqual(JSON.parse(merge({ circles: [[1, 2]] }, { circles: [[1, 2], [3, 4]] }, { circles: [[1, 2], [5, 6]] }).text).circles, [[1, 2], [3, 4], [5, 6]]);
 const files = (...paths) => ({ totalAssets: paths.length, assets: paths.map(path => ({ path })) });
 assert.deepEqual(JSON.parse(merge(files('a'), files('a', 'b'), files('a', 'c', 'd')).text), files('a', 'b', 'c', 'd'));
-for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json', 'public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json']) {
+for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json', 'public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json',
+  'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json', 'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json']) {
+  assert.ok(isSharedList(file), file);
   const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   assert.ok(mergeJsonText(text, text, text).text === text, `${file} must come back byte for byte`);
 }
+
+// The index of the chunks: totals and the fingerprint add up, entries without an id are compared whole, sorted tables stay sorted.
+const hex = n => BigInt.asUintN(256, BigInt(n)).toString(16).padStart(64, '0');
+const index = (n, sum, ...names) => ({ hlod: { blocks: n }, namedBuildings: names.map(name => [1, 2, 3, name]), stats: { signs: 10 * n }, playgroundsMeta: { inputSum: hex(sum) } });
+assert.deepEqual(JSON.parse(merge(index(5, 7, 'a', 'b'), index(7, 9, 'a', 'm', 'b'), index(4, 3, 'a2', 'b', 'c')).text), index(6, 5, 'a2', 'm', 'b', 'c'));
+assert.deepEqual(JSON.parse(merge(index(5, 7), index(5, 2), index(5, 3)).text), index(5, -2), 'the fingerprint wraps around');
+assert.deepEqual(merge(index(5, 7, 'a'), index(5, 7, 'm'), index(5, 7, 'c')).conflicts, ['/namedBuildings'], 'both changed one entry');
+assert.equal(merge({ k: { a: 1, d: 1 } }, { k: { a: 1, c: 1, d: 1 } }, { k: { a: 1, b: 1, d: 1 } }).text, '{"k":{"a":1,"b":1,"c":1,"d":1}}');
+assert.equal(merge({ k: { d: 1, a: 1 } }, { k: { d: 1, a: 1, c: 1 } }, { k: { d: 1, a: 1, b: 1 } }).text, '{"k":{"d":1,"a":1,"c":1,"b":1}}');
+const cover = (buildings, heightEstimated) => ({ coverage: { buildings, heightEstimated, heightSurveyedShare: Math.round((1 - heightEstimated / buildings) * 1e4) / 1e4 } });
+assert.deepEqual(JSON.parse(merge(cover(100, 10), cover(110, 12), cover(90, 9)).text), cover(100, 11));
+assert.equal(merge('[1,{"a":1}]', '[1,{"a":1,"b":2}]', '[1,{"a":3}]').text, '[1,{"a":3,"b":2}]', 'tables by place');
+assert.deepEqual(mergeEntries(['x', 'x'], ['x', 'x', 'm'], ['x']), ['x', 'm'], 'equal entries are counted');
+
+// The far skyline.
+const block = (cx, h = 40) => ({ cx, cz: 0, w: 10, d: 10, h, r: 1, g: 2, b: 3, kind: 1, yaw: 0 });
+const sky = (...blocks) => Buffer.from(encodeHLOD(blocks)), skyline = (...sides) => mergeShared(SKYLINE, ...sides);
+const [a, b, c] = [block(0), block(100), block(200)];
+const d = block(500);
+assert.ok(skyline(sky(a, b, c, d), sky(a, block(100, 50), c, d, block(300)), sky(block(0, 60), b, d, block(400))).data.equals(sky(block(0, 60), block(100, 50), d, block(300), block(400))));
+assert.equal(skyline(sky(a, b), sky(block(0, 50), b), sky(block(0, 60), b)).conflicts.length, 1, 'one block changed twice');
+assert.equal(skyline(sky(a, b), sky(b), sky(block(0, 60), b)).conflicts.length, 1, 'removed here, changed there');
+assert.equal(skyline(sky(a), sky(a, block(300)), sky(a, block(300.4, 60))).conflicts.length, 1, 'two new blocks on one spot');
+assert.equal(skyline(sky(a), sky(a, b), sky(a, c).subarray(0, 50)).conflicts.length, 1, 'a damaged file');
+const real = readFileSync(new URL('../' + SKYLINE, import.meta.url)), one = Buffer.from(real), two = Buffer.from(real);
+one[12 + 24 * 9 + 20] ^= 1; two[12 + 24 * 20000 + 20] ^= 1;
+const both = Buffer.from(one); both[12 + 24 * 20000 + 20] ^= 1;
+assert.ok(skyline(real, one, two).data.equals(both), 'the real file, one colour changed on each side');
 
 // Files that scripts make from the lists: every made part is found in the real files, and only those parts are replaced.
 for (const group of GENERATED) {
@@ -32,7 +63,7 @@ for (const group of GENERATED) {
     assert.equal(keepParts('nothing made here', text, patterns), null, file);
   }
 }
-assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('public/chunks/manifest.json') && !groupOf('public/project/img/city-bus.png'));
+assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('public/chunks/c_0_0.bin') && !groupOf('public/project/img/city-bus.png'));
 // A base that git merged itself can carry conflict marks. That is a conflict, not a crash, whichever side it is.
 {
   const good = '{\n  "a": 1\n}\n', bad = '<<<<<<<<< Temporary merge branch 1\n{\n  "a": 1\n}\n=========\n';

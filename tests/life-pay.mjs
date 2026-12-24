@@ -54,7 +54,8 @@ const lawyer = { uuid: 'x3', age: 45, occupation: '변호사', district: '서울
 // 6시간 서비스 근무는 최저임금 x 6 이상
 const shift = workPay(server, 6);
 assert.ok(shift.won >= 6 * MIN_WAGE, `6 h shift ${shift.won}`);
-assert.ok(hourly(server) >= MIN_WAGE && hourly(office) > hourly(server) && hourly(lawyer) > hourly(office), [hourly(server), hourly(office), hourly(lawyer)].join(' '));
+const mid = n => hourly({ ...n, uuid: undefined }); // 사람마다의 차이를 뺀 직업의 평균
+assert.ok(hourly(server) >= MIN_WAGE && mid(office) > mid(server) && mid(lawyer) > mid(office), [mid(server), mid(office), mid(lawyer)].join(' '));
 // 일한 시간만: 출근 도착만으로는 0원, 시계가 크게 뛴 몫(택시, 지하철)은 넣지 않는다
 assert.equal(slotReward('work_focus', { place: 'x' }).won, 0);
 const wk = { h: null, hrs: 0 };
@@ -218,7 +219,7 @@ console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} wo
   console.log('shop owner no premium OK'); }
 // 월급은 직업을 따른다: 나이와 성별이 같아도 변호사, 사무원, 경비원이 다르다. 직업 비는 월급에 한 번만 들어간다
 { const { payOf, jobPayK } = await import('../public/god/body.js'), { occOf, OCC_MEAN, OCC_BASE } = await import('../public/lib/kr-wage.js');
-  const at = (occupation, age = 52, sex = '남자') => ({ uuid: 'oc-' + occupation, age, sex, occupation, district: '마포구' });
+  const at = (occupation, age = 52, sex = '남자') => ({ age, sex, occupation, district: '마포구' });
   const [law, desk, guard] = ['변호사', '법무 사무원', '아파트 경비원'].map(o => payOf(at(o)));
   assert.ok(law > desk && desk > guard * 1.5, [law, desk, guard].join(' '));
   assert.equal(jobPayK(at('회사원')), 1); assert.equal(jobPayK(at('제조 단순노무')), 1); assert.equal(jobPayK(at('도소매 가게 사장')), 1); assert.equal(jobPayK(at('농림어업 숙련 종사자')), 1);
@@ -228,3 +229,13 @@ console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} wo
   for (const [o, k] of [['그 외 금융 사무원', '사무'], ['영업 관련 관리자', '관리자'], ['그 외 일반 영업원', '판매'], ['건물 청소원', '단순노무'], ['웹 프로그래머', '전문가'], ['승용차 및 승합차 운전원', '장치조작'], ['바텐더', '서비스'], ['컴퓨터 설치 및 수리원', '기능원']]) assert.equal(occOf(o), k, o);
   assert.equal(payOf({ uuid: 'st', age: 26, occupation: '학생', district: '마포구' }), payOf({ uuid: 'st', age: 23, occupation: '학생', district: '마포구' }), 'a student of 26 has the same allowance');
   console.log('occupation pay OK', law, desk, guard); }
+// 같은 일을 하는 사람들의 월급도 사람마다 다르다: 평균은 그대로이고, 월 250만 원 이상의 구간 비율은 임금 통계에 가깝다
+{ const { payOf } = await import('../public/god/body.js'), base = { age: 45, sex: '남자', occupation: '총무 사무원', district: '마포구' }, mean = payOf(base);
+  const pay = Array.from({ length: 4000 }, (_, i) => payOf({ ...base, uuid: 'sp' + i })), avg = pay.reduce((a, b) => a + b) / pay.length;
+  assert.ok(Math.abs(avg / mean - 1) < .05, 'mean kept ' + avg + ' ' + mean); assert.ok(Math.min(...pay) >= 216 && new Set(pay).size > 500);
+  const old = { uuid: 'sp-old', age: 76, sex: '여자', occupation: '건물 청소원', district: '마포구' }; assert.equal(payOf(old), payOf({ ...old, uuid: undefined }), 'short hours stay at the average');
+  const all = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url), 'utf8')), { earns } = await import('../public/lib/kr-occupation.js');
+  const own = (all.citizens || all).filter(n => earns(n) && n.age < 65).map(n => payOf(n)).filter(v => v >= 250), cut = [250, 350, 450, 550, 650, 800, 1000, Infinity], real = [34.4, 20, 13.3, 9.1, 9.6, 6.3, 7.4];
+  const gap = real.reduce((s, v, i) => s + Math.abs(100 * own.filter(w => w >= cut[i] && w < cut[i + 1]).length / own.length - v), 0);
+  assert.ok(gap < 25, 'pay bands of the named citizens, sum of gaps ' + gap.toFixed(1));
+  console.log('pay spread OK', Math.round(avg), mean, 'gap', gap.toFixed(1)); }

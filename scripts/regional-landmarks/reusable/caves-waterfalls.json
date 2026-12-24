@@ -438,7 +438,7 @@
         "approxFacade": true,
         "approxDims": true,
         "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-natural-cave-entry.glb",
+        "glb": "models/heroes/shared-kr-natural-cave-entry.glb","groundOffset":[16.16,-14.31,22.41],
         "ry": 0.5,
         "scale": 0.96,
         "coll": [
@@ -566,7 +566,7 @@
         "approxFacade": true,
         "approxDims": true,
         "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb",
+        "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb","groundOffset":[-2.25,-4.84,0.03],
         "ry": -0.45,
         "scale": 0.98,
         "coll": [

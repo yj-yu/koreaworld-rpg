@@ -89,12 +89,23 @@ function giSweep() {
   giWait();
 }
 function giWait() { if (GI.size + NB.size && !giTimer) { giTimer = setTimeout(giSweep, GI_REST); giTimer.unref?.(); } }
+// Moves a shared job on until its value is there. A generator that threw is finished for good and only answers undefined, so the
+// entry goes with it: whoever holds it sees the same error, and the next try starts the work again.
+function* share(M, k, e) {
+  while (!e.v) {
+    if (e.err) throw e.err;
+    e.t = performance.now();
+    let r;
+    try { r = e.j.next(); } catch (err) { e.err = err; if (M.get(k) === e) M.delete(k); throw err; }
+    if (r.done) { e.v = r.value; e.j = null; } else yield;
+  }
+  e.t = performance.now();
+}
 export function* groundIndex(G, H, tx, tz) {
   const k = tx + ',' + tz; let e = GI.get(k);
   if (!e || e.H !== H || e.G.length !== G.length || e.G.some((g, i) => g !== G[i])) { GI.delete(k); GI.set(k, e = { G: G.slice(), H, j: groundIndexG(G, H, tx, tz), v: null, t: 0 }); while (GI.size > 24) GI.delete(GI.keys().next().value); }
   giWait();
-  while (!e.v) { e.t = performance.now(); const r = e.j.next(); if (r.done) { e.v = r.value; e.j = null; } else yield; }
-  e.t = performance.now();
+  yield* share(GI, k, e);
   return e.v;
 }
 function* groundIndexG(G, H, tx, tz) {
@@ -161,16 +172,25 @@ export function mergeParts(parts, fold) {
 
 // box(it) → [x0, z0, x1, z1]; 반환 (x, z) → 그 칸 항목 배열
 //   gridSteps: 같은 색인을 256항목마다 yield하며 만드는 생성기(return = 조회 함수), 시간 분할 compute 안에서 yield*로 사용
+// Two passes: count the items of each cell, then fill arrays of exactly that size. Arrays grown by push over many frames reached
+// the old generation, and every miss handed out a new empty array. Same cells, same order of items.
+const NONE = Object.freeze([]);
 export function* gridSteps(items, box, C = CELL) { // C: 칸 크기(civic은 워커와 같은 25m)
-  const g = new Map();
-  let n = 0;
-  for (const it of items) {
-    const [x0, z0, x1, z1] = box(it);
-    for (let i = Mfloor(x0 / C); i <= Mfloor(x1 / C); i++)
-      for (let j = Mfloor(z0 / C); j <= Mfloor(z1 / C); j++) { const k = key(i, j); (g.get(k) || g.set(k, []).get(k)).push(it); }
-    if (++n % 256 === 0) yield;
+  if (!Array.isArray(items)) items = Array.from(items);
+  const N = items.length, B = new Float64Array(N * 4), g = new Map();
+  for (let n = 0; n < N; n++) {
+    const b = box(items[n]), o = n * 4, i0 = B[o] = Mfloor(b[0] / C), j0 = B[o + 1] = Mfloor(b[1] / C), i1 = B[o + 2] = Mfloor(b[2] / C), j1 = B[o + 3] = Mfloor(b[3] / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j); g.set(k, (g.get(k) || 0) + 1); }
+    if ((n + 1) % 256 === 0) yield;
   }
-  return (x, z) => g.get(key(Mfloor(x / C), Mfloor(z / C))) || [];
+  const put = new Map();
+  for (const [k, c] of g) g.set(k, new Array(c));
+  for (let n = 0; n < N; n++) {
+    const o = n * 4, it = items[n];
+    for (let i = B[o]; i <= B[o + 2]; i++) for (let j = B[o + 1]; j <= B[o + 3]; j++) { const k = key(i, j), a = g.get(k), m = put.get(k) || 0; a[m] = it; put.set(k, m + 1); }
+    if ((n + 1) % 1024 === 0) yield;
+  }
+  return (x, z) => g.get(key(Mfloor(x / C), Mfloor(z / C))) || NONE;
 }
 // 공용 프레임 예산: 같은 프레임(한 번의 동기 tick)에 도는 모든 소품 모듈이 SLICE ms 하나를 나눠 씀(모듈마다 따로 3ms면 6종 합계가 18ms까지 감).
 //   첫 재배치가 마감 시각을 정하고, tick이 끝나면(마이크로태스크) 초기화. 마감이 지나면 새 분할 단계,전체 재배치는 다음 프레임으로(결과는 같고 시점만 늦음)
@@ -291,8 +311,14 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     let r = {};
     // A promise or another layer cannot make progress within this tick.
     // Let the next chunk use the remaining time until the next frame.
-    while (performance.now() < deadline && !(r = job.next()).done) {
-      if (r.value === 'wait') { budget++; break; }
+    try {
+      while (performance.now() < deadline && !(r = job.next()).done) {
+        if (r.value === 'wait') { budget++; break; }
+      }
+    } catch (err) {
+      // Never go on with a job that threw: it would end without a layout on every later frame and hide the first error.
+      if (hit) hit.job = null;
+      throw err;
     }
     if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, r: hit?.r, job, jobSig: sig }); return hit?.items || null; }
     // A layer returns nothing for a tile it cannot lay out yet, such as one whose terrain has not come.
@@ -307,11 +333,10 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   function* chunkJob(tx, tz, shop, rm, sig) { // rm: 이 청크 ±12m에 닿는 도로 메시 geometry(groundIndex용), 서명과 같은 목록
     if (streamer.korea?.north?.skipProps(mesh.name, tx, tz)) return [];
     const k = `${tx},${tz}`, s = sig.slice(1, 37);
-    let e = NB.get(k), r;
+    let e = NB.get(k);
     if (!same(e?.s, s)) NB.set(k, e = { s, j: near(tx, tz), t: 0 }); // 공용 3×3 입력
     giWait();
-    while (!e.v) { e.t = performance.now(); if ((r = e.j.next()).done) { e.v = r.value; e.j = null; } else yield; }
-    e.t = performance.now();
+    yield* share(NB, k, e);
     const items = yield* compute({ tx, tz, own: roadsOf(tx, tz), coll: collOf(tx, tz), ...e.v, shop, H: heightAt, ter, rm });
     return streamer.korea?.north?.filterProps?.(items) || items; // compute는 모두 생성기(apt-numbers도 생성기로)
   }
@@ -373,7 +398,9 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (pending || due) {
       if (!late() && !F.tok) { // 이 프레임 공용 예산을 다 썼으면 다음 프레임에, 차례표가 남의 것이면 양보
         radius = nextRadius;
-        const d = due; due = false; rebuild(p.x, p.z, d); // rebuild가 미룰 때 due를 다시 세울 수 있게 먼저 내림
+        const d = due, was = placed; due = false; // rebuild가 미룰 때 due를 다시 세울 수 있게 먼저 내림
+        // After an error the last layout stays up and the layer asks for another try. It used to rest until the next move.
+        try { rebuild(p.x, p.z, d); } catch (err) { placed = was; due = true; throw err; }
       } else F.tok ||= (F.at = t, api);
     }
     mesh.visible = mesh.count > 0 || !mesh.frustumCulled; // warm 첫 렌더 전엔 보임 유지

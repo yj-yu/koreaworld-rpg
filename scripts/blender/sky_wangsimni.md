@@ -13,11 +13,13 @@ The near model uses the existing `wangsimni-station` anchor and 0.14 radian yaw.
 
 Geometry and textures were authored locally using the photographs as visual references. Commercial signs and advertisements are omitted. The Korean and English station names use static lettering geometry. The existing landmark night cycle controls the emissive materials.
 
+- Esri World Imagery 위성 사진 (2026-12 열람, 저장하지 않음). 북쪽 광장 쪽의 높은 흰 건물과 그 위 흰 입체 트러스와 짙은 녹색 유리 지붕, 동쪽 벽의 세로 창 열 줄, 동쪽과 남쪽을 덮는 옥상 주차장, 광장 쪽 낮은 부속동, 남서쪽 타원형 차량 경사로 / Satellite photograph, viewed only: tall white block on the plaza side at the north under a white space frame and dark green glass, ten vertical window slots on its east wall, an open car deck along the east and south, the lower annex, and the oval car ramp in the south-west.
+
 ## 추정 범위 / Estimates
 
-사진은 광장 한쪽을 보여 준다. 기존 원거리 형상과 맞추기 위해 중앙 홀의 둥근 지붕과 약 36m 높이, 남북 양쪽의 채광창과 승강장 지붕을 유지했다. 실제 입면 비례와 차이가 있다. 동쪽 출입구와 창의 수, 옥상 설비, 치수와 야간 점등은 추정이다. 외부 계단과 회랑은 외관 표현용이다. 내부 승강장과 상점은 재현하지 않았다. 유리 앞 문선과 멀리언, 석재 기둥과 굽도리, 빈 상가 간판띠, 루버, 옥상 냉각기와 난간은 치수 자료가 없는 추정이다.
+이전의 둥근 중앙 지붕은 위성 사진에 없어 없앴다. 건물 높이 56m는 주변 40.4m 아파트와 사진 속 기울어짐을 견줘 구한 추정이고, 주차장 바닥 17m와 부속동 27m도 추정이다. 실제 높은 건물은 약 7도 더 돌아가 있고 서쪽으로 몇 미터 더 나오지만, 게임 도로를 막지 않도록 역사 축과 기존 지상부에 맞췄다. 서쪽과 북쪽 위층 입면, 창 수, 승강장 지붕, 치수와 야간 점등은 추정이다. 외부 계단과 회랑은 외관 표현용이고 내부는 재현하지 않았다. 문선과 멀리언, 석재 기둥, 빈 상가 간판띠, 루버, 옥상 냉각기도 추정이다.
 
-The plaza photograph establishes one side. The rounded central roof, approximate 36 m height, skylights and platform extensions follow the existing distant silhouette. Their proportions differ from those in the photograph. The opposite entrance, window counts, rooftop equipment, measurements and evening lights are estimates. The facade stairs and balconies are visual details. The model omits the platform interior and shop interiors. Raised mullions and door hardware, stone piers and plinths, blank tenant fascias, louvres, rooftop chillers and guard rails are estimates without a measured source.
+The former rounded central roof is absent from the satellite photograph and was removed. The 56 m height is an estimate from the lean of the block in that photograph against neighbouring 40.4 m apartments. The 17 m car deck and 27 m annex are estimates too. The real block is turned about 7 degrees further and reaches a few metres further west. Here it follows the station axis and the established footprint so that the game roads stay open. Upper west and north elevations, window counts, platform canopies, sizes and evening lights are estimates. Stairs and arcades are visual only and no interior is modelled. Door hardware, stone piers, blank tenant fascias, louvres and rooftop coolers are estimates.
 
 ## 재생성 / Rebuild
 

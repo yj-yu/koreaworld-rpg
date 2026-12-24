@@ -12,7 +12,7 @@ export const SCAM = { lim: 30, tol: 11, share: .73, day: [8, 20], every: .25, ag
 // 긴급자동차(구급차, 소방차, 순찰차)는 속도 제한 특례(도로교통법 30조)라 찍혀도 과태료 없음(단순화: 늘 출동 중으로 봄)
 // 사전 납부 감경: 의견 제출 기한 안에 스스로 내면 과태료의 20 %를 줄여 줌(질서위반행위규제법 18조, 시행령 5조). 지갑에서 바로 내므로 늘 감경(단순화)
 export const SCAM_EARLY = .2, earlyPay = w => Math.round(w * (1 - SCAM_EARLY) / 10) * 10;
-export const SCAM_EXEMPT = new Set(['ambulance', 'firetruck', 'police_ev']);
+export const SCAM_EXEMPT = new Set(['ambulance', 'firetruck', 'police_ev', 'swat']);
 export const SCAM_MSG = { day: '📸 어린이보호구역 단속 카메라: 시속 {v} km(제한 30), 과태료 {w}원', night: '📸 어린이보호구역 단속 카메라: 시속 {v} km(제한 30), 밤이라 일반 도로 과태료 {w}원', short: ' (지갑이 모자라 나중에 내요)', early: ', 바로 내서 20 % 감경된 {p}원을 냈어요', spend: '어린이보호구역 과태료' };
 const fnv = (a, b) => { let h = 2166136261; for (const v of [a, b]) { h = Math.imul(h ^ (Math.round(v * 10) | 0), 16777619); } h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 /** 그 보호구역 길에 카메라가 있는지(길 첫 점으로 고정) */

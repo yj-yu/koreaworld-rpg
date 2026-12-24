@@ -152,20 +152,20 @@ def detail(lime, glass, skirt, conc, warm_glow, transit_glow):
     store = lambda u,y,d: (-73.1-u, y, -99.32-d)
     latin(warm_glow, hotel, 'JW MARRIOTT', 0, 143.13, 23.4, 1.92, .26, 0x433e40)
     latin(warm_glow, store, 'SHINSEGAE', 0, 38.12, 14.2, 1.8, .24, 0xf3dfc1)
-    # From the northern frontage: negative local X reads left to right. From the
-    # boarding ramps east of the building it is negative local Z.
-    north = lambda u,y,d: (63.0-u,y,-98.55-d)
-    east = lambda u,y,d: (82+d,y,-15.5-u)
-    glyph(skirt,north,'mark',-.15,38.79,2.04,1.79,.26,color=0xBE3D45)
+    # On the south tower local X reads left to right. From the boarding ramps
+    # east of the building it is negative local Z.
+    south = lambda u,y,d: (63.0+u,y,79.66+d)
+    east = lambda u,y,d: (76.02+d,y,-15.5-u)
+    glyph(skirt,south,'mark',-.15,38.79,2.04,1.79,.26,color=0xBE3D45)
     glyph(skirt,east,'mark',-40.5,44.13,4.64,3.8,.38,color=0xBE3D45)
     for i,char in enumerate(NAME):
-        glyph(transit_glow,north,char,0,36.12-i*2.16,2.01,1.53,.24,.105)
+        glyph(transit_glow,south,char,0,36.12-i*2.16,2.01,1.53,.24,.105)
         glyph(transit_glow,east,char,-31.6+i*8.97,44.08,6.17,3.83,.37,.19)
     latin(transit_glow,east,'SEOUL EXPRESS BUS TERMINAL',4.28,40.67,60.3,1.67,.21)
     for i,char in enumerate('의류도매상가'):
-        glyph(skirt,north,char,(i-2.5)*1.03,15.85,.94,.96,.14,color=0x244565)
-    latin(skirt,north,'6.7.8',-.47,14.45,3.17,.84,.13)
-    glyph(skirt,north,'층',1.72,14.45,.96,.89,.13,color=0x244565)
+        glyph(skirt,south,char,(i-2.5)*1.03,15.85,.94,.96,.14,color=0x244565)
+    latin(skirt,south,'6.7.8',-.47,14.45,3.17,.84,.13)
+    glyph(skirt,south,'층',1.72,14.45,.96,.89,.13,color=0x244565)
 
     # Condensed retail directions on the projecting east fascia. The red
     # flower syllable stands out from the dark blue floor and category names.

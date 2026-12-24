@@ -13,7 +13,7 @@ const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'))
 const pg = man.playgrounds, meta = man.playgroundsMeta;
 
 assert.ok(pg && typeof pg === 'object' && Object.keys(pg).length > 0, 'manifest.playgrounds 없음, node scripts/build-playgrounds.mjs 실행 필요');
-assert.ok(meta && meta.estimated === true && typeof meta.inputSha256 === 'string', 'manifest.playgroundsMeta(estimated,inputSha256) 없음');
+assert.ok(meta && meta.estimated === true && /^[0-9a-f]{64}$/.test(meta.inputSum), 'manifest.playgroundsMeta(estimated,inputSum) 없음');
 const rows = Object.values(pg).flat();
 assert.equal(rows.length, meta.count, 'playgroundsMeta.count와 행 수 불일치');
 const chunkKeys = new Set(Object.keys(man.chunks));

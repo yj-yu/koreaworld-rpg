@@ -161,7 +161,7 @@ function buildWheel(w,id) {
   const tyre = surface('Rubber_'+w.key,5), alloy = surface('Wheel_'+w.key,6), brake = surface('Brake_'+w.key,7);
   const left = w.inside-Math.abs(w.x), right = w.outside-Math.abs(w.x);
   const at = t => left+(right-left)*t;
-  const r = w.r, van = ['shuttle','truck_1t','ambulance','firetruck'].includes(id);
+  const r = w.r, van = ['shuttle','truck_1t','ambulance','firetruck','swat'].includes(id);
   const lip = r*(van ? .58 : id.startsWith('roadster') ? .73 : .665);
   const outside = at(.96), rim = right-.002;
   const tread = [[outside-.026,lip-.007],[outside,lip],[outside,.73*r],[at(.99),.77*r],

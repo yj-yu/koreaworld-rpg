@@ -10,13 +10,17 @@ export async function unpack(ab, M) {
   const dv = new DataView(ab), jl = dv.getUint32(4, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, jl)));
   const out = new Uint8Array(8 + jl + J.sz), src = new Uint8Array(ab);
   out.set(src.subarray(0, 8 + jl)); out.set([0x46, 0x4d, 0x42, 0x31]);
-  let s = 8 + jl;
+  let s = 8 + jl, scratch = new Uint8Array(0);
   J.geos.forEach(([v, n, fl, off], g) => {
     let o = 8 + jl + off;
     const L = J.mo[g];
     const dec = (len, cnt, st, mode, w) => {
-      const t = new Uint8Array(cnt * st); M.decodeGltfBuffer(t, cnt, st, src.subarray(s, s + len), mode); s += len;
-      if (w === st) out.set(t, o); else for (let i = 0; i < cnt; i++) out.set(t.subarray(i * st, i * st + w), o + i * w);
+      // One scratch buffer for all rows: a new buffer per row and geometry left thousands of array buffers for the next full clean-up to sweep.
+      if (scratch.length < cnt * st) scratch = new Uint8Array(Math.max(cnt * st, scratch.length * 2));
+      const t = scratch.subarray(0, cnt * st); M.decodeGltfBuffer(t, cnt, st, src.subarray(s, s + len), mode); s += len;
+      // Narrow each widened row by copying bytes. A subarray view per vertex made hundreds of thousands of throwaway objects
+      // while the traffic pack (9 MB) was unpacked, one burst of garbage mid-game.
+      if (w === st) out.set(t, o); else for (let i = 0, a = o, b = 0; i < cnt; i++, b += st) for (let k = 0; k < w; k++) out[a++] = t[b + k];
       o += cnt * w;
     };
     dec(L[0], v, 8, 'ATTRIBUTES', 6);

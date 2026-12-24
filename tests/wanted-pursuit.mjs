@@ -1,5 +1,5 @@
 // 수배 단계별 경찰 대응 (traffic-meta wanted, src/traffic/index.js, public/traffic-ext/police-heli.js)
-//  1. ★마다 쫓는 순찰차 수: ★1 2대, ★5 9대(예비 순찰차 포함), 수배가 풀리면 예비 차는 물러남
+//  1. ★마다 쫓는 순찰차 수: ★1 2대, ★5 9대(예비 순찰차 포함), 수배가 풀리면 예비 차는 물러남. 경찰특공대 장갑차는 ★3까지 없고 ★4 1대, ★5 2대
 //  2. 광화문, 강남에서 시속 80 km로 달아나도 ★3 순찰차가 90초 중 60초 넘게 120 m 안에 있고 수배가 줄지 않음
 //     (예전: 순찰차 4대가 엇갈린 뒤 되돌지 못해 강남에서 120 m 안 35초, 광화문에서는 0초에 78초 만에 놓침)
 //  3. 차를 세우면 순찰차가 서서 체포하고 takeBust가 그 사건의 최고 ★을 한 번 돌려줌
@@ -37,20 +37,27 @@ await T.readySignals;
 globalThis.__game.traffic = T;
 const { edges: E, nodes: N } = T.graph;
 const step = n => { for (let i = 0; i < n; i++) T.update(1 / 30, st.pos, st.mode === 'drive' ? st.pos : null, null); };
-const cops = T.agents.filter(a => a.police);
-const chasing = () => cops.filter(a => a.pursuit && a.active);
+const cops = T.agents.filter(a => a.police && a.kind === 'police'), vans = T.agents.filter(a => a.kind === 'swat');
+const chasing = () => [...cops, ...vans].filter(a => a.pursuit && a.active);
 
 // 1) 대수
 assert.equal(cops.length, 4 + WS.reserve, '일반 순찰차 4대 + 예비');
+assert.ok(vans.length === WS.swatReserve && vans.every(a => a.police && a.rsv && !a.active), '경찰특공대 장갑차는 예비 칸에서 기다림');
 const [X0, Z0] = toXZ(37.5716, 126.9769);
 st.pos.set(X0, 0, Z0); T.onTeleport(st.pos); step(30);
 T.wanted.add(1); step(2);
 await new Promise(r => setTimeout(r, 200)); // 추격 모듈(traffic-ext/pursuit.js)은 처음 수배될 때 받는다
 assert.equal(cops.filter(a => a.pursuit).length, WS.units[1], '★1');
-T.wanted.add(4); step(2);
+for (const lvl of [2, 3, 4]) {
+  T.wanted.add(1); step(2);
+  assert.equal(cops.filter(a => a.pursuit).length, WS.units[lvl], '★' + lvl);
+  assert.equal(vans.filter(a => a.pursuit).length, lvl < 4 ? 0 : 1, '★' + lvl + ' 경찰특공대');
+}
+T.wanted.add(1); step(2);
+assert.equal(vans.filter(a => a.pursuit).length, 2, '★5 경찰특공대');
 assert.equal(cops.filter(a => a.pursuit).length, WS.units[5], '★5');
 T.wanted.clear(); step(2);
-assert.equal(cops.filter(a => a.pursuit).length, 0);
+assert.equal([...cops, ...vans].filter(a => a.pursuit).length, 0);
 
 // 2) 달아나기: 그래프를 따라 일정 속도로(갈림길은 정해진 순서의 의사 난수)
 function drive(la, lo, L, V, secs, seed = 7) {
@@ -154,6 +161,35 @@ T.wanted.clear(); step(30);
   assert.ok(caught > 0, '뛰어서 쫓아 체포');
   st.mode = 'drive'; T.wanted.clear(); step(600);
   assert.equal(officers().length, 0, '수배가 풀리면 차로 돌아감');
+}
+
+// 4b2) ★4 경찰특공대: 장갑차가 곁에 와서 서고 대원 넷이 내린다. 이때 순찰차는 한 대만 내려 밖에 있는 사람은 여섯을 넘지 않는다
+{
+  const { createPoliceFoot } = await import('../public/traffic-ext/police-foot.js');
+  const run = (lvl, lowSpec) => {
+    const car = (kind, slot, z) => { const motion = new Float64Array(14); motion[7] = 1; motion[6] = z; return { kind, motion, slot, wid: kind === 'swat' ? 2.4 : 1.9, fr: true, active: true, pursuit: true }; };
+    const list = [car('police', 0, 0), car('police', 1, 6), car('swat', 0, -6)], said = []; let t = 0;
+    const foot = createPoliceFoot({ THREE, scene: new THREE.Scene(), heightAt: () => 0, coll, cops: list, T: () => t, WS, unseen: () => true, lifeText: k => k, onToast: k => said.push(k), lowSpec });
+    for (let f = 0; f < 5; f++, t += 1 / 30) foot.frame(1 / 30, 25, 0, 0, lvl, null);
+    const out = list.map(a => a.ofc?.length || 0), spots = new Set(foot.officers.map(o => o.x.toFixed(1) + ',' + o.z.toFixed(1)));
+    assert.equal(spots.size, foot.officers.length, '서로 다른 자리에 내림');
+    for (const a of list) a.pursuit = false;
+    for (let f = 0; f < 900 && foot.officers.length; f++, t += 1 / 30) foot.frame(1 / 30, 25, 0, 0, 0, null);
+    assert.equal(foot.officers.length, 0, '수배가 풀리면 모두 차로 돌아감'); assert.ok(list.every(a => !a.ofc && a.motion[2] < 1));
+    foot.dispose(); return [out, said];
+  };
+  assert.deepEqual(run(4), [[2, 0, 4], ['foot', 'swatFoot']]);
+  assert.deepEqual(run(4, true)[0], [2, 0, 2], '저사양');
+  assert.deepEqual(run(2)[0].slice(0, 2), [2, 2], '★2는 순찰차 두 대');
+}
+// 장갑차가 실제로 따라붙는다: ★4로 달아나는 90초 동안
+{
+  let near = 0, seen = 0; const upd = T.update;
+  T.update = (...a) => { upd.apply(T, a); const v = vans.filter(x => x.active && x.pursuit); if (v.length) seen++; if (v.some(x => Math.hypot(x.motion[4] - st.pos.x, x.motion[6] - st.pos.z) < 120)) near++; };
+  drive(37.5716, 126.9769, 4, 16, 90); T.update = upd;
+  console.log(`★4 at 16 m/s: the SWAT truck is out ${(seen / 30).toFixed(0)} s and within 120 m for ${(near / 30).toFixed(0)} of 90 s`);
+  assert.ok(near / 30 > 40, '장갑차가 따라붙음'); T.wanted.clear(); step(60);
+  assert.ok(vans.every(a => !a.pursuit), '수배가 풀리면 물러남');
 }
 
 // 4c) After a long chase the car can be 70 m behind its officers.

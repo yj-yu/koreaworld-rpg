@@ -1,4 +1,4 @@
-// Hard parts of the costumes: plate armour, a spacesuit's rig and helmet, pouches, knee pads and a combat helmet.
+// Hard parts of the costumes: plate armour, a spacesuit's rig and helmet, pouches, knee pads, a combat helmet and what scooter riders wear.
 // Called by props.js with its own tools (K), so everything is fitted, coloured and moved exactly like the other worn things.
 // Plain shapes only: no real unit, agency or maker is shown.
 export function costumeProps(K) {
@@ -47,6 +47,17 @@ export function costumeProps(K) {
       B.ink(strap, WOVEN); for (const w of [.27, .84]) for (const f of [0, 1]) B.sheet(20, 1, (u, v) => { const a = u * TAU, W = w + (v - .5) * .13; const r = max(L.get(W, a), L.get(W, a - .3), L.get(W, a + .3), L.get(w, a)); return { p: L.put(W, a, r + (f ? .003 : .0065)), u: u * .4, w: v * .03 }; }, { round: true, flip: !f }); });
   }
 
+  // Shell of a riding helmet: an egg around the skull, never closer to it than the lining. a: direction (0 ahead), e: elevation, o: outwards
+  const hypot2 = (x, y) => Math.hypot(x, y) || 1e-6, SHINE = [.22, 0, 0], CLOTH = [.7, 0, 0], DARK = lin('#1b1c1f');
+  function rideShell(s, full = false) {
+    const { C, get } = s.head(), k = s.k, top = get(0, PI / 2) + .032 * k, O = [C[0], C[1], C[2] + (full ? .010 : .002) * k], R = [.126 * k, top, (full ? .146 : .142) * k];
+    const dir = (a, e) => [sin(a) * cos(e), sin(e), cos(a) * cos(e)], at = (a, e, o = 0) => { const d = dir(a, e), ry = d[1] < 0 ? R[1] * (full ? 1.42 : 1.12) : R[1], r = (abs(d[0] / R[0]) ** 2.25 + abs(d[1] / ry) ** 2.25 + abs(d[2] / R[2]) ** 2.25) ** (-1 / 2.25), chin = full && d[2] > 0 ? .012 * k * smooth(.05, .55, -d[1]) * d[2] : 0, back = d[2] < 0 ? 1 - .10 * smooth(.1, .8, -d[1]) : 1; return [O[0] + d[0] * (r + o), O[1] + d[1] * (r + o), O[2] + d[2] * (r + o + chin) * back]; };
+    const under = (a, y) => { let lo = -1.35, hi = 1.4; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; at(a, m)[1] < y ? lo = m : hi = m; } return lo; };
+    // the flat cut at height y: at the wall, or inside it for directions that point further down
+    const level = (a, y, e, o, rim = false) => { const u = under(a, y), p = at(a, u, o), f = rim || e >= u ? 1 : clamp((e + PI / 2) / max(.1, u - .2 + PI / 2), 0, 1); return [O[0] + (p[0] - O[0]) * f, y, O[2] + (p[2] - O[2]) * f]; };
+    return { at, under, level, normal: a => dir(a, .3) };
+  }
+  const pivots = (B, S, a, e, k, c) => { for (const g of [-1, 1]) { const n = unit([g * sin(a), 0, cos(a)]); B.at(S.at(g * a, e, -.002), facing(n, [0, 0, 1])).ink(c, PLASTIC).lathe([[.021 * k, 0], [.021 * k, .012 * k], [.017 * k, .016 * k], [0, .017 * k]], 16).at(); } };
   return {
     'plate-armour'(B, s, c) {
       const k = s.k, steel = lerp(lin(c), [.62, .62, .63], .42), dark = steel.map(x => x * .55), gold = lin('#c79a3a'), y0 = s.J.Hips.p[1] + .115 * k, y1 = s.J.Neck.p[1] - .020 * k, T = trunk(s, y0, y1, 12), ridge = (u, v) => .012 + .026 * smooth(1, .2, abs(u)) * sin(PI * clamp(v * .9 + .12, 0, 1)) + .006 * max(0, 1 - abs(u) * 9);
@@ -92,6 +103,35 @@ export function costumeProps(K) {
       const e = a => { const q = cos(a); return q > 0 ? mix(.02, .62, smooth(.16, .62, q)) : mix(.02, -.06, q * q); }; press(s, e); B.ink(c, [.82, 0, 1]); shell(B, s, { edge: e, lift: .021, rows: 14, sides: 56, top: (a, t) => .007 * smooth(0, .4, t) }); B.shade(.6); shell(B, s, { edge: a => e(a) - .004, lift: .012, rows: 2, sides: 56 });
       const { C, get } = s.head(), at = (a, el, o) => { const r = get(a, el) + .028 + o; return [sin(a) * cos(el) * r, C[1] + sin(el) * r, C[2] + cos(a) * cos(el) * r]; }; B.ink('#141516', PLASTIC).at(at(0, .74, .002), basis([1, 0, 0], [0, cos(.74), -sin(.74)], [0, sin(.74), cos(.74)])).box([0, 0, 0], [.046, .040, .012], .003).box([0, -.010, .007], [.030, .014, .008], .002).at();
       for (const g of [-1, 1]) B.ink('#141516', PLASTIC).tube(Array.from({ length: 7 }, (_, i) => at(g * mix(1.05, 2.1, i / 6), .34 + .06 * sin(i / 6 * PI), .001)), .0055, 6, { flat: 1.4 }); chinStrap(B, s, '#141516');
+    },
+    // Riding helmets of the street (scooters and motorbikes), not the hard hat of a building site. Usual shell sizes, estimates.
+    // Open face: shell down over the ears and the nape, dark rim, a smoked shield lifted to the brow, strap under the chin.
+    'helmet-open'(B, s, c) {
+      const { k, h, H } = s, S = rideShell(s), low = a => mix(-.20, .60, smooth(.10, .52, cos(a))), at = (a, t, o = 0) => S.at(a, mix(S.under(a, H[1] + low(a) * h), PI / 2, t), o), main = lin(c), black = '#17181a';
+      press(s, a => low(a) + .10); B.on('Head').ink(main, SHINE).sheet(48, 14, (u, w) => at(u * TAU, w), { round: true, flip: true }); B.ink('#24262a', PAD).sheet(48, 4, (u, w) => at(u * TAU, w * .5, -.016 * k), { round: true }).sheet(48, 1, (u, w) => at(u * TAU, 0, -.016 * k * (1 - w)), { round: true });
+      B.ink(black, RUBBER).tube(Array.from({ length: 56 }, (_, i) => at(TAU * i / 56, 0)), .0045 * k, 6, { closed: true });
+      const shield = (a, w) => { const x = a / 1.45, e = mix(.62, 1.04, w) - .42 * x * x * (1 - .35 * w); return S.at(a, e, (.011 + .004 * (1 - w)) * k); }; B.ink('#2b3742', GLOSS).sheet(24, 5, (u, w) => shield((u * 2 - 1) * 1.45, w)); B.sheet(24, 1, (u, w) => plus(shield((u * 2 - 1) * 1.45, 0), S.normal((u * 2 - 1) * 1.45), -w * .003), { flip: true });
+      pivots(B, S, 1.46, .26, k, black); chinStrap(B, s, '#1c1d20');
+    },
+    // Full face: chin bar, closed smoked shield in a rubber frame, vents at the chin and the brow.
+    'helmet-full'(B, s, c) {
+      const k = s.k, S = rideShell(s, true), main = lin(c), black = '#17181a', chin = s.spot('chin'), floor = a => mix(s.H[1] - .10 * s.h, min(chin[1] - .022 * k, s.H[1] - .14 * s.h), .5 + .5 * cos(a));
+      const edge = (t, r = 1) => { const x = cos(t), y = sin(t); return [Math.sign(x) * abs(x) ** .70 * 1.08 * r, .05 + Math.sign(y) * abs(y) ** .78 * (y > 0 ? .36 : .33) * r]; }; press(s, () => -9, { gap: .008 }); B.on('Head');
+      // rings that open out from the window to the point behind it, cut level above the collar
+      const spin = t => { const [a, e] = edge(t); return Math.atan2(sin(e), sin(a) * cos(e)); }, even = Array.from({ length: 57 }, (_, i) => { const want = i / 56 * TAU - PI; let lo = -PI, hi = PI; for (let q = 0; q < 24; q++) { const m = (lo + hi) / 2; spin(m) < want ? lo = m : hi = m; } return lo; });
+      const ring = (u, w, o = 0) => { const [a0, e0] = edge(even[Math.round(u * 56)]), d = [sin(a0) * cos(e0), sin(e0), cos(a0) * cos(e0)], n = hypot2(d[0], d[1]), q = mix(Math.acos(clamp(d[2], -1, 1)), PI, w), v = [d[0] / n * sin(q), d[1] / n * sin(q), cos(q)], a = Math.atan2(v[0], v[2]), e = Math.asin(clamp(v[1], -1, 1)), p = S.at(a, e, o), y = floor(a); return p[1] < y ? { p: S.level(a, y, e, o), c: e < S.under(a, y) - .2 ? DARK : main } : p; };
+      B.ink(main, SHINE).sheet(56, 28, (u, w) => ring(u, w), { round: true });
+      B.ink(black, RUBBER).tube(Array.from({ length: 48 }, (_, i) => S.at(...edge(TAU * i / 48), .0015 * k)), .0050 * k, 6, { closed: true }).tube(Array.from({ length: 40 }, (_, i) => { const a = TAU * i / 40; return S.level(a, floor(a), -.9, 0, true); }), .0050 * k, 6, { closed: true });
+      B.ink('#12171c', GLOSS); const n = 14, id = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = i / n * 2 - 1, y = j / n * 2 - 1, r = max(abs(x), abs(y)), [a, e] = edge(Math.atan2(y, x), r); id.push(B.put(S.at(a, e, (.002 + .003 * (1 - r * r)) * k))); }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = id[j * (n + 1) + i], b = id[j * (n + 1) + i + 1], q = id[(j + 1) * (n + 1) + i], d = id[(j + 1) * (n + 1) + i + 1]; B.tri(a, b, q); B.tri(b, d, q); }
+      B.ink(black, PLASTIC); for (const [a, e, w] of [[0, -.52, .24], [-.34, .86, .12], [.34, .86, .12]]) B.tube(Array.from({ length: 7 }, (_, i) => S.at(a + (i / 3 - 1) * w, e, 0)), .0050 * k, 6, { flat: .8 });
+      pivots(B, S, 1.22, .10, k, black);
+    },
+    // The skin of the hands once more, a little larger: it bends with every finger. A band closes the cuff.
+    gloves(B, s, c) {
+      const hand = /^(Wrist|Index|Middle|Ring|Pinky|Thumb)/, main = lin(c), pad = main.map(x => x * .55);
+      for (const l of s.layers.skin || []) { const b = s.lead(l), id = new Map(), put = i => { if (!id.has(i)) { const p = [0, 1, 2].map(q => l.p[i * 3 + q] + l.no[i * 3 + q] * .0034 * s.k), tip = /[34]\./.test(b[i]); B.on({ l, i }); id.set(i, B.put(p, l.p[i * 3] * 1, l.p[i * 3 + 2], 1, tip ? pad : main, CLOTH)); } return id.get(i); };
+        for (let t = 0; t < l.ix.length; t += 3) { const v = [l.ix[t], l.ix[t + 1], l.ix[t + 2]]; if (v.every(i => hand.test(b[i]))) B.tri(...v.map(put)); } }
     },
     pouches(B, s, c) {
       const k = s.k, y = s.J.Hips.p[1] + .175 * k, col = lin(c), dark = col.map(x => x * .7); B.on('Chest');

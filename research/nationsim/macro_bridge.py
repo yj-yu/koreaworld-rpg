@@ -279,6 +279,9 @@ class MacroHttpClient(_BaseJsonClient):
     def get_epidemiology(self) -> dict | None:
         return self._call("GET", "/epidemiology", optional_404=True)
 
+    def get_climate_energy(self) -> dict | None:
+        return self._call("GET", "/climate-energy", optional_404=True)
+
     def post_policy_advise(self, payload: dict, *, timeout: float = 25.0) -> tuple[int, dict | None, str]:
         body = dict(payload) if isinstance(payload, dict) else {}
         status, data, err = self._call_detailed(

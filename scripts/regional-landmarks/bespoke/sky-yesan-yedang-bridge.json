@@ -71,7 +71,7 @@
   "approxFacade": true,
   "approxDims": true,
   "emissiveNight": 1.2,
-  "glb": "models/heroes/sky-yesan-yedang-bridge.glb",
+  "glb": "models/heroes/sky-yesan-yedang-bridge.glb","groundOffset":[-81.1,-4.99,9.2],
   "ry": 1.1752,
   "coll": [
    [

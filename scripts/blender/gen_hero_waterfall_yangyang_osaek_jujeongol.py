@@ -13,15 +13,16 @@ from gen_hero_ruin_wonju_geodonsaji import Ruin, mix, noise, tone  # noqa: E402
 
 m = Ruin('waterfall-yangyang-osaek-jujeongol', 33, .8)
 LIP = 6.0
-# Hillside of the game terrain round the falls, 10 m grid from (-40, -30), relative to the pool.
-HILL = [[23.4, 17.9, 13.3, 10.0, 8.2, 6.9, 5.6, 6.3, 9.7],
-        [25.2, 18.2, 12.6, 9.2, 7.5, 6.0, 3.9, 3.4, 5.8],
-        [24.8, 16.3, 9.7, 6.1, 4.8, 3.8, 2.1, 1.6, 3.4],
-        [21.2, 11.8, 4.5, 0.4, 0.0, 0.6, 0.4, 1.0, 2.8],
-        [15.1, 5.3, -2.0, -5.4, -5.2, -3.5, -1.4, 0.8, 3.4],
-        [8.2, -1.2, -7.6, -10.4, -10.0, -7.6, -3.9, 0.1, 4.1],
-        [2.3, -5.8, -11.3, -14.0, -13.4, -10.7, -6.9, -1.7, 4.5],
-        [-1.4, -8.7, -13.5, -15.6, -14.8, -12.5, -9.2, -3.5, 4.4]]
+# Hillside of the game terrain round the falls, 10 m grid from (-40, -30), relative to the pool
+# (python3 scripts/bake-river-ground.py --hill).
+HILL = [[43.2, 36.4, 30.8, 26.9, 19.4, 13.1, 7.4, 3.1, 0.5],
+        [37.6, 29.8, 23.0, 18.0, 13.6, 7.7, 4.9, 0.8, -0.9],
+        [33.6, 24.8, 16.5, 9.6, 6.2, 6.5, 3.9, 0.4, -0.5],
+        [30.3, 21.4, 12.5, 3.5, -1.0, 3.5, 5.8, 2.6, 1.8],
+        [26.8, 17.9, 9.0, 0.1, -1.5, 3.8, 9.7, 6.8, 5.2],
+        [23.6, 14.4, 5.6, -2.5, -2.2, 5.7, 14.4, 12.1, 9.5],
+        [22.7, 13.2, 3.8, -3.1, -3.0, 6.0, 15.0, 17.8, 14.8],
+        [24.0, 14.5, 5.1, -4.1, -4.3, 2.8, 11.9, 20.9, 19.0]]
 
 
 def hill(x, z):
@@ -44,7 +45,7 @@ def lip(x):
 def channel(z):
     """Middle of the stream above and below the falls."""
     if z < 1:
-        return -1.2 + 1.1 * sin((z - 1) * .17)
+        return -1.2 + 1.1 * sin((z - 1) * .17) * smooth(-14, -4, z) + .95 * max(0, -4 - z)
     return .6 + .10 * max(0, z - 16) * -1
 
 
@@ -88,7 +89,9 @@ def paint(x, y, z):
     flat = smooth(1.0, .35, s) * smooth(3.5, 9, d) * smooth(.8, 2.0, y + max(0, z - 15) * .5)
     c = mix(c, mix('4d5c34', '6b6a42', noise(x, z, 4)), min(.92, flat * (.35 + noise(x * .4, z * .4, 6))))
     e = max(smooth(17, 30, abs(x)), smooth(-13, -24, z))
-    c = mix(c, mix('4a5933', '6a6843', noise(x * .7, z * .7, 1)), .8 * e)
+    # Towards the rim: grey rock like the slopes of the game map, green only where it is gentle.
+    rim = mix(mix('8a8178', '6f6861', noise(x * .7, z * .7, 1)), mix('4a5933', '6a6843', noise(x * .7, z * .7, 1)), smooth(.8, .4, s))
+    c = mix(c, rim, .9 * e)
     return tone(c, .44 + .36 * noise(x * 1.9, z * 1.9, y))
 
 
@@ -281,11 +284,11 @@ def bridge():
     rail((12.1, y, 15.95), (17.4, y, 15.95))
     rail((17.4, y, 15.95), (17.4, y, 18.4))
     rail((12.1, y, 15.95), (12.1, y, 19.1))
-    rail((12.1, y, 21.25), (17.4, y, 21.25))
-    walk((17.5, y, 19.9), (28, y, 21.5), 1.8)
-    walk((28, y, 21.5), (36.5, 3.4, 17), 1.8)
+    rail((15.8, y, 21.25), (17.4, y, 21.25))
+    walk((14.8, y, 21.3), (11.5, y + .6, 30), 1.8)
+    walk((11.5, y + .6, 30), (8.5, 3.9, 38.5), 1.8)
     walk((-9.5, y, z), (-17, y + .5, 19), 1.9)
-    walk((-17, y + .5, 19), (-27, 3.3, 14), 1.8)
+    walk((-17, y + .5, 19), (-21, 5.4, 26), 1.8)
     for u in (13.4, 16):
         m.block(u - .8, u + .8, y + .4, y + .48, 20.3, 20.75, '9b7a54')
         for k in (-.6, .6):

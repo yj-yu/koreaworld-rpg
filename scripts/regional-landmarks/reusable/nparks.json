@@ -603,7 +603,7 @@
         "approxFacade": true,
         "approxDims": true,
         "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-npark-iljumun.glb",
+        "glb": "models/heroes/shared-kr-npark-iljumun.glb","groundOffset":[-7.94,-7.95,0],
         "ry": -0.45,
         "scale": 1.06,
         "coll": [

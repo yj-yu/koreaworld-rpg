@@ -136,11 +136,13 @@ def water():
     """River in the bend. The surrounding ground closes the outline."""
     def paint(x, y, z):
         d = ((x + 29) ** 2 / 2 + (z - 40) ** 2 / 4) ** .5
-        c = mix('2f4a47', '223638', noise(x * .16, z * .22, 3))
+        c = mix('263a3c', '1d2c31', noise(x * .16, z * .22, 3))
         c = mix(c, '6d8c80', max(0, noise(x * .7, z * 1.6, 5) - .62) * 1.5)
         return mix(c, '9fb0a4', max(0, 1 - abs(d - 7.4) / 1.2) * .5 * noise(x, z))
-    m.ground([-24 + 5 * i for i in range(13)], [0 + 5 * i for i in range(14)],
-             lambda x, z: .02 * noise(x * .8, z * .8), paint)
+    # The mapped river is narrower than the real bend. This fills the rest and follows the game's water level,
+    # which climbs towards the south west (scripts/bake-river-ground.py lowers the ground under it).
+    m.ground([-62 + 5.5 * i for i in range(18)], [0 + 6 * i for i in range(14)],
+             lambda x, z: .12 + max(0, -.55 * x + .83 * z - 55) * .07 + max(0, x - 5) * .02 + .02 * noise(x * .8, z * .8), paint)
 
 
 PLACE, FACE, BASE = (.4, -1.6), -1.235, 7.0

@@ -23,4 +23,9 @@ for (const c of ['-17_-2', '-17_-1', '-17_0', '-18_-1', '-16_-1', '-16_0', '-17_
   for (let i = 2; i < p.length; i += 2) { const l = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]), x = p[i], z = p[i + 1]; if (l < 8 || H(x, z) < 45 || x < -8480 || x > -7780 || z < -540 || z > 260) continue; n++; worst = Math.max(worst, Math.abs(H(x, z) - H(p[i - 2], p[i - 1])) / l); }
 }
 assert.ok(n > 40 && worst < .24, `${n} road pieces on the hill, steepest ${worst.toFixed(2)}`);
+// Naksan is one long ridge under the city wall: no row of pillars (it fell 33 m within 20 m), high in the middle, down to the city at both ends
+{ const R = [2559, -2004, 2571, -1941, 2581, -1893, 2591, -1862, 2588, -1840, 2573, -1809, 2563, -1789, 2555, -1768, 2559, -1743, 2570, -1724, 2609, -1691, 2646, -1656, 2680, -1624, 2713, -1572, 2690, -1400, 2690, -1200, 2700, -1000, 2710, -850]; let top = 0, fall = 0; const g = [];
+  for (let i = 2; i < R.length; i += 2) { const l = Math.hypot(R[i] - R[i - 2], R[i + 1] - R[i - 1]), m = Math.ceil(l / 10); for (let k = 0; k < m; k++) g.push(H(R[i - 2] + (R[i] - R[i - 2]) * k / m, R[i - 1] + (R[i + 1] - R[i - 1]) * k / m)); }
+  for (let i = 0; i < g.length; i++) { top = Math.max(top, g[i]); if (i > 1) fall = Math.max(fall, Math.abs(g[i] - g[i - 2])); } console.log(`[info] Naksan along the wall: top ${top.toFixed(0)} m, largest step in 20 m ${fall.toFixed(1)} m`);
+  assert.ok(top > 104 && top < 125 && fall < 12.5 && g[0] > 63 && g.at(-1) < 60, `Naksan: top ${top.toFixed(1)}, step ${fall.toFixed(1)}, ends ${g[0].toFixed(1)} ${g.at(-1).toFixed(1)}`); }
 console.log(`[PASS] restored hills: Haneul Park top level, ${n} road pieces, steepest ${(worst * 100).toFixed(0)}%`);

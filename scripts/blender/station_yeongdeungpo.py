@@ -15,7 +15,9 @@ Two staggered rows of circular spots, rolled lining and raised steel trim.
 The canopy and claret transom are an interpretation across the two dates.
 https://commons.wikimedia.org/wiki/File:Ydpsta04.jpg (paired strip lights and
 ribbed lining only, their location and dimensions here are estimates)
-The track elevation, both ends, stair bays, louvres, roof plant, entrances,
+The roof garden, pergola, terrace and rear plant slab follow the plan seen in
+Esri World Imagery (viewed 2026-12). Their heights and planting are estimates.
+The track elevation, both ends, stair bays, louvres, entrances,
 hanging signs and east canopy are estimates in a common local idiom, not a survey.
 Blue station lettering is set in plain type. Upper heights, returns, east
 wing, supports and light positions are estimates. The light panel is original static artwork.
@@ -596,7 +598,7 @@ def cap(outline, y, surface, color, gain=1, holes=()):
 def parapet(pts):
     inner = inset(pts,.38)
     cap(pts,38.0,stone,CAP,.96,[inner])
-    cap(inner,ROOF,stone,0x7d8f80)
+    cap(inner,ROOF,stone,0xa39d91)
     for p,w in walls(inner[::-1]):
         p.panel(stone,0,w,ROOF,38,0,0xb4aa9c)
         # Turned-up waterproofing at the foot of the wall.
@@ -906,31 +908,6 @@ def fan(p, x, y, z, r):
         metal.add([p(x,y+.26,z)]+[p(x+.8*r*math.cos(t+e),y+.26,z+.8*r*math.sin(t+e)) for e in (.5,0)],0x59636a)
 
 
-def chiller(p, x, z, w, d, h):
-    y = ROOF+.38
-    for u in (-w*.36,w*.36):
-        p.box(metal,x+u,ROOF,z,.2,.38,d*.92,0x5a6163)
-    p.box(metal,x,y,z,w,h,d,0xbdc3c2)
-    for side in (1,-1):
-        q = Plane(p,x,z,side)
-        for u in (-w*.25,w*.25):
-            q.panel(metal,u-w*.21,u+w*.21,y+.35,y+h-.2,d/2+.01,0x3b4447)
-            for j in range(4):
-                v = y+.42+j*(h-.62)/4
-                q.panel(metal,u-w*.21,u+w*.21,v,v+.09,d/2+.03,0x99a2a2)
-    for v in (-d*.24,d*.24):
-        fan(p,x,y+h,z+v,min(w*.42,d*.22))
-
-
-def pipes(p, a, b, z, y):
-    """Parallel insulated lines on low sleepers."""
-    for k,color in enumerate((0xc9cdca,0x8fa6b0,0xc7b08a)):
-        p.box(metal,(a+b)/2,y,z+k*.34,abs(b-a),.2,.2,color)
-    n = max(2,round(abs(b-a)/3.2))
-    for i in range(n+1):
-        p.box(metal,a+(b-a)*i/n,ROOF,z+.34,.12,y-ROOF,1.05,0x5a6163)
-
-
 def tank(p, x, z, w, d, h):
     """Sectional panel water tank on a concrete pad."""
     p.box(stone,x,ROOF,z,w+.5,.3,d+.5,0x9b978e)
@@ -945,68 +922,145 @@ def tank(p, x, z, w, d, h):
     p.box(metal,x+w/2-.6,ROOF+.3,z+d/2+.16,.42,h+.9,.05,0x858d8e)
 
 
-def roof():
-    deck = front(0,0)
-    # Membrane bays, paler service paths and drains.
-    for i in range(14):
-        u = 66-i*8.13
-        deck.box(stone,u,ROOF,-26.5,.10,.03,34,0x66786b)
-        if i < 13:
-            # Later repairs and foot traffic leave each membrane bay a little apart.
-            tone = (0x84938a,0x77897b,0x8b9a8d,0x7a8a80,0x82958a)[i*3%5]
-            for k in range(3):
-                a,b = -9.6-k*11.3,-20.7-k*11.3
-                stone.add([deck(u-7.98,ROOF+.012,a),deck(u-.15,ROOF+.012,a),
-                           deck(u-.15,ROOF+.012,b),deck(u-7.98,ROOF+.012,b)],tone,.94+.05*((i+k)%3))
-    for v in (17.2,24.2,40.6):
-        path = Plane(world,0,v)
-        stone.add([path(-68,ROOF+.03,-.55),path(-68,ROOF+.03,.55),path(40,ROOF+.03,.55),path(40,ROOF+.03,-.55)],0xa9aba2)
-    for i,x in enumerate((-46,-7,26)):
-        p = front(x,32)
-        h = (4.0,4.81,3.84)[i]
-        top = 37.89+h
-        p.box(stone,0,ROOF,0,22,top-ROOF,13,0xc3b8a9)
-        p.box(metal,0,top,0,22.45,.2,13.35,RAIL)
-        stone.add([p(-10.9,top+.215,6.4),p(10.9,top+.215,6.4),p(10.9,top+.215,-6.4),p(-10.9,top+.215,-6.4)],0x7d8f80)
-        for side in (1,-1):
-            q = Plane(p,0,0,side)
-            q.panel(stone,-11,11,ROOF,ROOF+.3,6.52,0x6b7d70)
-            for u in range(-5,6):
-                q.panel(stone,u*2.05-.014,u*2.05+.014,ROOF+.3,top,6.515,JOINT)
-            # Louvre banks to one side, a steel door and lamp to the other.
-            for u in (-6.9,-1.6):
-                q.panel(metal,u-2.4,u+2.4,38.35,40.75,6.53,0x171c1f)
-                for j in range(8):
-                    v = 38.38+j*.3
-                    metal.add([q(u-2.4,v,6.68),q(u+2.4,v,6.68),q(u+2.4,v+.25,6.55),q(u-2.4,v+.25,6.55)],0x8d9698)
-                for k in (-2.4,0,2.4):
-                    q.box(metal,u+k,38.3,6.64,.10,2.5,.18,RAIL)
-            q.panel(metal,6.0,7.5,ROOF+.12,ROOF+2.35,6.53,0x5f6d72)
-            q.panel(metal,6.12,7.38,ROOF+.2,ROOF+2.25,6.55,0x8c9a9d)
-            q.box(metal,6.75,ROOF+2.5,6.85,2.0,.08,.75,0x737d80)
-            q.box(warm,6.75,ROOF+2.75,6.6,.4,.14,.14,GLOW)
-        for sign in (-1,1):
-            q = Plane(p,sign*11,0,0,-sign)
-            q.panel(stone,-6.5,6.5,ROOF,ROOF+.3,.02,0x6b7d70)
-            q.panel(metal,-2.6,2.6,38.5,40.4,.02,0x171c1f)
-            for j in range(6):
-                q.panel(metal,-2.6,2.6,38.52+j*.32,38.70+j*.32,.05,0x8d9698)
-        # Exhaust heads and a slender air terminal on each penthouse.
-        for u in (-7,-2.4,2.2):
-            p.box(metal,u,top+.2,1.5,.9,.55,.9,0xaab1b1)
-            p.box(metal,u,top+.75,1.5,1.25,.12,1.25,0xc4c9c8)
-        if i != 1:
-            p.box(metal,9.6,top+.2,-4.8,.07,43.5-top-.2,.07,0x9aa3a4)
-        for j in range(-2,3):
-            chiller(p,j*4.15,11.6,3.2,3.7,1.75)
-        pipes(p,-10.2,10.2,8.6,ROOF+.42)
-        # Lagged duct out of the penthouse, over the path to the plant row.
-        p.box(metal,9.75,ROOF+.75,8.7,1.15,1.0,4.4,0xc2c7c5)
-        for v in (7.3,8.5,9.7,10.8):
-            p.box(metal,9.75,ROOF+.70,v,1.29,1.1,.08,0x969e9d)
-    q = front(-26.2,33)
-    tank(q,2.1,0,5,4,2.8)
-    tank(front(9.6,34),0,0,4,4,2.8)
+def plant_house():
+    """Long louvred plant slab at the back of the garden, open cooling bays on top."""
+    u,v,w,d,h = -7.5,40.2,85,8.4,4.3
+    p = front(u,v)
+    top = ROOF+h
+    p.box(stone,0,ROOF,0,w,h,d,0xc6c1b6)
+    p.box(stone,0,top,0,w+.4,.24,d+.4,0xd8d4ca)
+    n = 15
+    for i in range(n):
+        x = (i-(n-1)/2)*5.5
+        # Dark well, cross members and one fan per bay, set to the garden side.
+        metal.add([p(x-2.3,top+.27,2.7),p(x+2.3,top+.27,2.7),p(x+2.3,top+.27,-1.5),p(x-2.3,top+.27,-1.5)],0x1d2427)
+        fan(p,x,top+.27,.6,1.35)
+        for z in (-1.5,2.7):
+            p.box(metal,x,top+.24,z,4.75,.42,.14,0x9ba3a3)
+        for z in (-2.36,2.36):
+            p.box(metal,x+z,top+.24,.6,.14,.42,4.2,0x9ba3a3)
+        q = Plane(p,x)
+        if i%4 == 3:
+            q.panel(metal,-.8,.8,ROOF+.1,ROOF+2.3,d/2+.02,0x6a777b)
+            q.box(warm,0,ROOF+2.5,d/2+.12,.4,.14,.2,GLOW)
+            continue
+        q.panel(metal,-2.3,2.3,ROOF+1.0,top-.5,d/2+.02,0x1a2022)
+        for j in range(6):
+            y = ROOF+1.05+j*.46
+            metal.add([q(-2.3,y,d/2+.2),q(2.3,y,d/2+.2),q(2.3,y+.36,d/2+.05),q(-2.3,y+.36,d/2+.05)],0x8d9698)
+    for x in (-w/2+1.5,w/2-1.5):
+        p.box(metal,x,top+.2,-2.6,.07,43.5-top-.2,.07,0x9aa3a4)
+
+
+def shrub(u, v, y, r, h, color, turn):
+    """One faceted crown. Seven sides are enough at 38 m above the street."""
+    rings = []
+    for f,k in ((0,.55),(.38,1),(.76,.68)):
+        ring = []
+        for i in range(7):
+            a = turn+i*math.tau/7
+            e = r*k*(1+.16*math.sin(i*2.4+turn*5+f*7))
+            ring.append((u+e*math.cos(a),y+h*f,v+e*math.sin(a)))
+        rings.append(ring)
+    tip = (u+.12*r,y+h,v-.1*r)
+    for low,high,gain in ((rings[0],rings[1],.74),(rings[1],rings[2],.95)):
+        for i in range(7):
+            j = (i+1)%7
+            stone.add([world(*q) for q in (low[j],low[i],high[i],high[j])],color,gain)
+    for i in range(7):
+        stone.add([world(*q) for q in (rings[2][(i+1)%7],rings[2][i],tip)],color,1.12)
+
+
+def roof(pts):
+    """Public roof garden, read from the satellite photograph.
+
+    Esri World Imagery (viewed December 2026) shows planting along the curved
+    street wall, a rounded paved terrace, a reddish slatted pergola to the west,
+    a pale stair head, a dividing wall before the east lawn and a long plant
+    slab behind. Sizes scaled from that image, heights and species are estimates.
+    """
+    from shapely.geometry import Point, Polygon, box
+    deck = Polygon(inset(pts,.9))
+
+    def bed(shape, color, kerb=0xb9b2a5, lift=.34):
+        shape = shape.intersection(deck)
+        if shape.is_empty:
+            return shape
+        ring = list(shape.exterior.coords)[:-1]
+        if not shape.exterior.is_ccw:
+            ring.reverse()
+        cap(ring,ROOF+lift,stone,color)
+        for (a,b),(c,d) in zip(ring,ring[1:]+ring[:1]):
+            stone.add([world(a,ROOF,b),world(a,ROOF+lift+.1,b),
+                       world(c,ROOF+lift+.1,d),world(c,ROOF,d)],kerb)
+        return shape
+
+    # Paving joints on the walks between the beds.
+    for v in (12,18,24,30):
+        a,_,b,_ = deck.intersection(box(-90,v-.05,90,v+.05)).bounds
+        front(0,v).box(stone,-(a+b)/2,ROOF,0,b-a,.02,.1,0x827d73)
+    street = deck.difference(deck.buffer(-5.2)).intersection(Polygon([(-72,-2),(17,-2),(17,16),(-72,16)]))
+    parts = list(street.geoms) if hasattr(street,'geoms') else [street]
+    planted = [bed(max(parts,key=lambda q: q.area),0x667047)]
+    planted.append(bed(Polygon([(-31,23),(12,23),(12,34),(-31,34)]),0x5c6843))
+    lawn = bed(Polygon([(22,3),(59,3),(59,31),(22,31)]).buffer(-1.6).buffer(1.6),0x7b7f4d)
+    # The rounded terrace, with a paler rim.
+    terrace = Point(0,0).buffer(1,6)
+    for r,color,lift in ((1.0,0xd8cfc0,.05),(.88,0xc79d7a,.08)):
+        cap([(1+10.5*r*x,16.6+5.1*r*z) for x,z in list(terrace.exterior.coords)[:-1]],
+            ROOF+lift,stone,color)
+    for i in range(7):
+        a = math.pi*(.12+i*.127)
+        p = front(1+9.1*math.cos(a),16.6+4.2*math.sin(a))
+        p.box(stone,0,ROOF+.08,0,1.7,.46,.55,0x8a6a4e)
+    # Slatted timber pergola over its decking.
+    p = front(-51.5,26)
+    p.box(stone,0,ROOF,0,22,.16,12.6,0x8d745f)
+    for x in (-10.4,-3.5,3.5,10.4):
+        for z in (-5.7,0,5.7):
+            p.box(stone,x,ROOF+.16,z,.24,2.84,.24,0x7d5a48)
+    for z in (-5.7,0,5.7):
+        p.box(stone,0,ROOF+3.0,z,21.8,.26,.2,0x7d5a48)
+    for i in range(28):
+        p.box(stone,(i-13.5)*.78,ROOF+3.26,0,.2,.17,12.8,0x9c7866)
+    for z in (-3,3):
+        for x in (-7,0,7):
+            p.box(stone,x,ROOF+.16,z,2.2,.72,1.1,0x7d5b46)
+    # Stair and lift head beside the street planting.
+    p = front(-28,17.5)
+    p.box(stone,0,ROOF,0,13.5,3.3,4.6,0xddd6c9)
+    p.box(stone,0,ROOF+3.3,0,14,.22,5.1,CAP)
+    q = Plane(p,0,0,-1)
+    q.panel(glass,-4.6,4.6,ROOF+.1,ROOF+2.7,2.33,0x516e7b)
+    for x in range(-3,4):
+        q.box(metal,x*1.5,ROOF+.1,2.35,.07,2.6,.08,RAIL)
+    q.box(warm,0,ROOF+2.76,2.36,9.2,.07,.07,GLOW)
+    # Low wall between the terrace and the east lawn, lamps along the walk.
+    front(19.4,20).box(stone,0,ROOF,0,.4,1.5,24,0xcdc6b8)
+    for u,v in ((-66,24),(-37,21),(-14,20.5),(13.8,21),(20.6,30.5),(20.6,12)):
+        p = front(u,v)
+        p.box(metal,0,ROOF,0,.1,3.1,.1,0x59636a)
+        p.box(warm,0,ROOF+3.1,0,.34,.3,.34,GLOW)
+    greens = (0x4c6137,0x5b6f3d,0x71753f,0x465a3a,0x7c6f42)
+    k = 0
+    for shape,pitch,size in ((planted[0],3.1,1.35),(planted[1],4.0,2.0),(lawn,6.6,2.0)):
+        a,b,c,d = shape.bounds
+        inside = shape.buffer(-min(size*.7,1.3))
+        for i in range(int((c-a)/pitch)+1):
+            for j in range(int((d-b)/pitch)+1):
+                u = a+(i+.5+.27*math.sin(i*4.1+j*2.3))*pitch
+                v = b+(j+.5+.27*math.cos(i*1.7+j*5.1))*pitch
+                k += 1
+                if not inside.contains(Point(u,v)) or (shape is lawn and k%3 == 0):
+                    continue
+                r = size*(.72+.17*(k*7%4))
+                tree = k%3 != 1
+                y = ROOF+.3+(1.15 if tree else 0)
+                if tree:
+                    front(u,v).box(stone,0,ROOF+.3,0,.17,1.6,.17,0x5d5044)
+                shrub(u,v,y,r if tree else r*.62,r*(1.75 if tree else .8),greens[k*3%5],k*1.3)
+    plant_house()
+    tank(front(42,39.6),0,0,5,4,2.8)
 
 
 def build(output):
@@ -1015,7 +1069,7 @@ def build(output):
     west_wing(pts)
     east_wing(pts)
     arcade()
-    roof()
+    roof(pts)
     budget = {batch.name: batch.emit() for batch in (stone,glass,metal,warm,cool,bounce)}
     print("Yeongdeungpo",budget,sum(budget.values()),"triangles")
     bpy.ops.export_scene.gltf(

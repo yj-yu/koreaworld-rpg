@@ -154,6 +154,17 @@ export function buildHeadAcc(sp, e, acc, dark, field) {
       c.add(geo('fieldCap', 2.7), B, [mx, y0 - .02, mz], H, 0, hc);
       c.add(geo('cyl', 1, 1.03, 18), B, [mx, y0, mz + .12], [H[0] * 1.08, .07, H[2] * 1.14], 0, hc);
       c.add(geo('fieldCap', 2.7), B, [mx, y0 - .02, mz], [.13, H[1] * 1.05, H[2] * 1.05], 0, hc);
+    } else if (id === 'tactical') {
+      // 방탄 헬멧: 귀 위까지 내려오는 껍질, 양옆 레일과 귀마개, 이마 위로 올린 고글
+      const [mx, mz, qx, qz, top] = brim(), H = [qx * 1.08, top * 1.08, qz * 1.08], sh = dark(hc);
+      c.add(geo('fieldCap', 2.7), B, [mx, y0 - .04, mz], H, 0, hc);
+      c.add(geo('cyl', 1, 1, 18, true), B, [mx, y0 - .08, mz - .04], [H[0] * 1.01, .2, H[2] * 1.01], 0, sh);
+      for (const s of [-1, 1]) {
+        c.add(geo('sph', 10, 8), B, [mx + s * H[0] * .97, y0 - .42, mz - .06], [.13, .34, .3], 0, sh);
+        c.add(geo('box'), B, [mx + s * H[0] * .98, y0 + .16, mz], [.1, .1, H[2] * 1.1], 0, sh);
+      }
+      c.add(geo('box'), B, [mx, y0 + .3, mz + H[2] * .97], [H[0] * 1.15, .3, .16], [-.2, 0, 0], sh);
+      c.add(geo('box'), B, [mx, y0 + .3, mz + H[2] * .97 + .075], [H[0] * .98, .19, .05], [-.2, 0, 0], '#2b3138');
     } else if (id === 'straw') {
       c.add(geo('sph', 16, 6, 0, PI / 2), B, [cx, y0, cz], [R[0], ry * 1.02, R[2]], 0, hc);
       c.add(geo('cyl', 1, 1.06, 20), B, [cx, y0 + .02, cz], [R[0] * 1.55, .07, R[2] * 1.5], 0, hc);
@@ -272,7 +283,9 @@ const POLICE_KO = [
   [[.18, 1, .42, 1], [.04, .86, .56, .86], [.3, .86, .06, .5], [.3, .72, .54, .5], [.78, 1, .78, .46], [.78, .74, .98, .74],
     [.18, .36, .84, .36], [.84, .36, .84, .19], [.18, .19, .84, .19], [.18, .19, .18, .02], [.18, .02, .86, .02]],
 ];
-/** 윗옷에 다는 것: 'badge' 가슴 표장, 'name' 이름표, 'radio' 어깨 무전기, 'police' 등판 글자, ['belt', 색] 허리띠와 장구, ['strap', 색] 악기 끈, ['apron', 색] 앞치마 */
+// 특공대 조끼 앞뒤 글자 POLICE 획: 한 글자가 가로 .8, 세로 1인 칸
+const POLICE_EN = [[[0, 0, 0, 1], [0, 1, .7, 1], [.7, 1, .7, .5], [.7, .5, 0, .5]], [[0, 0, 0, 1], [0, 1, .7, 1], [.7, 1, .7, 0], [.7, 0, 0, 0]], [[0, 1, 0, 0], [0, 0, .7, 0]], [[.35, 0, .35, 1]], [[.7, 1, 0, 1], [0, 1, 0, 0], [0, 0, .7, 0]], [[.7, 1, 0, 1], [0, 1, 0, 0], [0, 0, .7, 0], [0, .5, .6, .5]]];
+/** 윗옷에 다는 것: 'swat' 조끼 앞뒤 POLICE 글자, 'carbine' 가슴 앞에 멘 소총, 'badge' 가슴 표장, 'name' 이름표, 'radio' 어깨 무전기, 'police' 등판 글자, ['belt', 색] 허리띠와 장구, ['strap', 색] 악기 끈, ['apron', 색] 앞치마 */
 export function buildChestGear(b, list, surface) {
   const c = collector(), W = b.w, H = b.h, t = W * .045, wide = b.top?.startsWith('f-') ? .92 : 1, fit = strapCut[b.top] || (wide < 1 ? fitted : regular);
   // 옷 겉면 (x, y)에 붙는 틀: 앞뒤로 기운 만큼 함께 기울인다. 가로세로는 몸통 반너비와 높이에 대한 비
@@ -310,6 +323,25 @@ export function buildChestGear(b, list, surface) {
           c.add(geo('panel'), B, [(i - 1) * gap + s * .07 + (x0 + x1) / 2 * s, ((y0 + y1) / 2 - .5) * s, t * .9], [l, s * .1, 1], [0, 0, Math.atan2(dy, dx)], '#f3f6f8');
         }
       });
+    } else if (id === 'swat') {
+      for (const side of [1, -1]) {
+        const B = at(0, .2, side), s = H * .085, gap = s * .98, w = gap * 6 + s * .2;
+        // 가슴이 나온 윗옷에서도 글자판이 파묻히지 않게, 판이 덮는 자리에서 가장 나온 곳까지 띄운다
+        let out = -1e9; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { const px = x * w * .38, py = y * s * .7, z = surface(px, .2 * H + py, side); if (z != null) { const v = b.o.clone().addScaledVector(b.rt, px).addScaledVector(b.u, .2 * H + py).addScaledVector(b.f, z).sub(B.o); out = Mx(out, v.dot(B.f)); } }
+        if (out > 0) B.o.addScaledVector(B.f, out);
+        c.add(geo('box'), B, [0, 0, 0], [w, s * 1.5, t * 1.8], 0, '#101114');
+        POLICE_EN.forEach((strokes, i) => {
+          for (const [x0, y0, x1, y1] of strokes) {
+            const dx = (x1 - x0) * s, dy = (y1 - y0) * s;
+            c.add(geo('panel'), B, [(i - 3) * gap + s * .14 + (x0 + x1) / 2 * s, ((y0 + y1) / 2 - .5) * s, t * 1], [Math.hypot(dx, dy) + s * .12, s * .16, 1], [0, 0, Math.atan2(dy, dx)], '#f3f6f8');
+          }
+        });
+      }
+    } else if (id === 'carbine') {
+      // 가슴 앞에 비스듬히 멘 소총: 총열이 아래를 향한다. 겉모습만 있고 쏘지 않는다
+      const P = at(0, -.12), q = new THREE.Quaternion().setFromAxisAngle(P.f, -.62), B = { ...P, rt: P.rt.clone().applyQuaternion(q), u: P.u.clone().applyQuaternion(q) }, z = t * 2.6;
+      for (const [x, y, w, h, d, hue] of [[-.06, 0, .62, .15, .1, 0], [.48, .01, .5, .11, .11, 0], [-.6, -.02, .4, .19, .08, 0], [.9, .015, .4, .045, .045, 1], [.02, -.2, .13, .3, .07, 0], [-.2, -.15, .1, .2, .08, 0], [0, .12, .22, .09, .08, 1]])
+        c.add(geo('box'), B, [x * W, y * W, z], [w * W, h * W, d * W], 0, hue ? '#26282c' : '#15161a');
     } else if (id === 'strap') c.add(geo('strap', fit, false), { ...b, k: 1 }, [0, 0, 0], [W, H, W], 0, hex);
     else if (id === 'belt') {
       // 허리띠와 장구: 윗옷 자락 바로 위에 두르고 양옆에 주머니를 단다

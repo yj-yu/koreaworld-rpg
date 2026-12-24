@@ -34,7 +34,9 @@ const argv = process.argv.slice(2), ai = argv.indexOf('--dir'), CHECK = argv.inc
 const DIR = ai >= 0 ? path.resolve(argv[ai + 1]) : path.join(ROOT, 'public/chunks'), PUB = path.dirname(DIR);
 const MAN = path.join(DIR, 'manifest.json'), man = JSON.parse(fs.readFileSync(MAN, 'utf8'));
 const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const fp = crypto.createHash('sha256');
+// The sum of the SHA-256 of every input: like one hash, it changes with any input, but the changes of two branches add up (scripts/lib/json-merge.mjs).
+let sum = 0n;
+const fp = { update(line) { sum += BigInt('0x' + crypto.createHash('sha256').update(line).digest('hex')); } };
 
 // ── 피복(런타임 coverAt과 같은 식)
 // 리뷰 P2: 지문에 경로 문자열만이 아니라 개요,읽은 타일의 내용 SHA(없는 타일은 'missing')를 정렬해 넣음 → 피복만 바뀌어도 --check가 잡음
@@ -221,7 +223,7 @@ if (OS) {
 fp.update('overview:' + sha(OVB) + '\n');
 for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');
 const playgrounds = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
-const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.3 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
+const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.3 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSum: BigInt.asUintN(256, sum).toString(16).padStart(64, '0') };
 if (OS) Object.assign(meta, { source: meta.source + '; B85: field centre/axis/size and school-site filter from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0, data/osm-school-fields.json)', osm: osmN });
 
 if (CHECK) {

@@ -459,7 +459,7 @@ float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.55+3.2*(mac-.5)-.35*rdWt,0.,1.));
 float rdSl=uSnow*max(1.-abs(uSnowAge),0.)*rdAsp*(rdWt*.85+.25)*(1.-rdSn),rdWet=max(wetHere,rdSl*.5);\
 rdPud=max(S(.50,.70,mac+rdPud)*wetHere,rdSl*.45);
 if(isWalk>.5)rdPud*=.45+.25*walkSeal;
-diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.78,.66,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.47,.56,.56),uNight),.72*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
+diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.78,.66,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),mix(.72,.5,uNight)*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
 /* rain film */
 if(uTrace>1.5 && pathEdge<.5 && rdFw<.13){
   float grit=trN(r03(stPos,21.,1024.));

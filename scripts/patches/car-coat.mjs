@@ -64,7 +64,8 @@ if(ctKind>3.5){
 CT_NIGHT
 // less sky reaches the sills and the lower doors, which face the road under the car
 // black plastic and rubber seals still send back a few per cent (estimate)
-if(ctKind<.5)diffuseColor.rgb=max(diffuseColor.rgb,vec3(.034,.035,.037));
+// matte black steel is written in a dark colour with a cool tint and stays as dark as it is
+if(ctKind<.5)diffuseColor.rgb=max(diffuseColor.rgb,vec3(.034,.035,.037)*(diffuseColor.b>1.35*diffuseColor.r&&diffuseColor.b<.05?.2:1.));
 if(ctKind<1.5)diffuseColor.rgb*=mix(.5,1.,smoothstep(.08,.62,ctP.y));
 #ifdef CAR_FINISH
 // no light reaches the bottom of a panel gap

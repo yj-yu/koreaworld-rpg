@@ -1,68 +1,25 @@
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
 // 플레이어 차량 파손 (2026-12-10): 내구도, 흰 연기 → 검은 연기 → 불 → 폭발, 폭발 뒤 탈출.
-// 불과 연기는 가장자리가 흐린 점 한 묶음(그리기 1번), 쓸 때만 보인다. 외부 에셋 없음.
+// 불, 연기, 폭발의 모습은 damage-fx.js 가 그린다(그리기 1번, 쓸 때만 보인다). 여기는 언제 어디서 얼마나 내뿜을지만 정한다.
 // 터진 차는 달리던 힘으로 미끄러져 서고, 그을린 채 타다가 불이 꺼지고, 한참 뒤 아무도 보지 않을 때 치워진다.
 // 실제 차량 화재는 수십 분 이어지지만 여기서는 BURN 초로 줄였다. 불길과 연기의 양, 치우는 시간은 추정.
+import { createDamageFx, burst, splash, KIND } from './damage-fx.js';
+
 export default function make(__lib) {
 const { THREE, lifeText } = __lib;
 
-const { max, random, sin, cos, abs } = Math;
-const N = 320, BURN = 75, SMOULDER = 170, CLEAR = 240;
+const { min, max, random, sin, cos, abs, hypot } = Math;
+const BURN = 75, SMOULDER = 170, CLEAR = 240;
 const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // 하늘 기체(c.smoke 가 있음)는 말과 연기 자리가 다르다
 const AIR = { fire: '🔥 기체가 크게 부서졌습니다. 곧 불이 붙을 수 있어요', boom: '💥 기체가 폭발했습니다! 다시 부르면 새 기체가 옵니다', fixed: '🔧 새 기체를 불러왔습니다' };
 const BOAT = { fire: '🌊 배에 물이 새기 시작했어요. 가까운 항구로 가세요', boom: '🌊 배가 가라앉고 있어요', fixed: '🔧 새 차를 불러왔습니다' };
 function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
-  const pos = new Float32Array(N * 3), look = new Float32Array(N * 4), dim = new Float32Array(N), geo = new THREE.BufferGeometry(), px = { value: 500 };
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aLook', new THREE.BufferAttribute(look, 4)); geo.setAttribute('aDim', new THREE.BufferAttribute(dim, 1));
-  for (const a of Object.values(geo.attributes)) a.setUsage?.(THREE.DynamicDrawUsage);
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uPx: px },
-    vertexShader: `
-      attribute vec4 aLook;
-      attribute float aDim;
-      uniform float uPx;
-      varying vec4 vLook;
-      varying float vTurn;
-      void main(){
-        vec4 p=modelViewMatrix*vec4(position,1.);
-        gl_Position=projectionMatrix*p;
-        gl_PointSize=min(uPx*aDim/max(.1,-p.z),uPx*.8);
-        vLook=aLook;
-        vLook.a*=smoothstep(.4,2.2,-p.z);
-        vTurn=fract(position.x*3.1+position.z*2.3)*.6+aLook.a*5.;
-      }`,
-    fragmentShader: `
-      varying vec4 vLook;
-      varying float vTurn;
-      void main(){
-        vec2 q=gl_PointCoord*2.-1.;
-        float r=length(q),t=atan(q.y,q.x);
-        float lump=.84+.1*sin(t*3.+vTurn)+.05*sin(t*7.-vTurn*2.);
-        float a=vLook.a*(1.-smoothstep(.1,lump,r));
-        if(a<.004)discard;
-        gl_FragColor=vec4(vLook.rgb*(.9-.16*q.y),a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const puffs = Object.assign(new THREE.Points(geo, mat), { frustumCulled: false, name: 'car-damage-fx', renderOrder: 3, visible: false });
-  // 투명 물(강,호수 renderOrder 1~2, 깊이 씀)보다 뒤에 그려야 깊이 안 쓰는 연기가 물에 덮여 물이 연기를 뚫고 보이지 않는다.
-  puffs.onBeforeRender = (r, s, c) => { px.value = (r.getRenderTarget()?.height || r.domElement.height) * .5 * c.projectionMatrix.elements[5]; };
-  geo.setDrawRange(0, 0); scene.add(puffs);
-  // every slot starts spent (t = life): with t 0 the first update drew all of them as puffs at the world origin, and they stayed drawn for good once the player got out of the car within a second
-  const P = Array.from({ length: N }, () => ({ t: 1, life: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 1, s1: 2, a: 0, hot: 0, r: 0, g: 0, b: 0 }));
-  const col = new THREE.Color();
-  let next = 0, warned = 0, lastX = NaN, lastZ = NaN, wreckT = 0, left = false, charT = 0;
+  const fx = createDamageFx({ THREE, scene });
+  const clock = { emitT: 0, fireT: 0, wet: 0, steam: 0 }; // 내 차의 불 상태
+  let warned = 0, lastX = NaN, lastZ = NaN, wreckT = 0, left = false, charT = 0;
   const car = () => st.car, say = k => onToast?.(car().boat ? BOAT[k] : car().smoke ? AIR[k] : lifeText(k));
-
-  // hot: 스스로 빛나는 불꽃(밤에도 어두워지지 않음), a: 진하기
-  function emit(x, y, z, hex, s0, s1, life, vy = 1.6, spread = 0.6, a = .5, hot = 0) {
-    const p = P[next]; next = (next + 1) % N;
-    col.setHex(hex);
-    Object.assign(p, { t: 0, life, x, y, z, vx: (random() - 0.5) * spread, vy: vy * (0.7 + random() * 0.6), vz: (random() - 0.5) * spread, s0, s1, a, hot, r: col.r, g: col.g, b: col.b });
-  }
 
   // 그을린 차체: 도장이 타고 남은 녹과 재의 색을 꼭짓점마다 만들고 재질만 바꿔 끼운다. 원래 것은 기억해 둔다
   // (탈취한 차의 외장과 거리별 형상도 같은 자리라 함께 바뀐다). 모양과 다른 속성은 그대로 나눠 쓴다
@@ -112,7 +69,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
   function reset() {
     warned = 0; wreckT = 0; left = false; restore();
     const c = car(); if (!c) return;
-    c.hp = 100; c.wrecked = false; c.fire = 0;
+    c.hp = 100; c.wrecked = false; c.fire = 0; clock.wet = clock.steam = 0; clock.tended = false;
   }
 
   // 충돌 세기 imp(m/s)와 부딪힌 방향(nx,nz: 차에서 바깥쪽, 월드)으로 내구도를 깎고 그 자리에 파편 먼지를 날린다.
@@ -124,23 +81,22 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
     if (c.hp < 35 && !warned) { warned = 1; say('fire'); }
   }
 
+  const low = () => !!globalThis.__game?.mobile?.lowSpecActive, sizeOf = L => clamp(L / 4.6 * .8 + .2) * (L > 6 ? 1.5 : 1);
+  // 연기와 불이 닿는 바닥. 하늘에 뜬 기체는 바닥이 없다
+  const floorOf = c => (c.agl > 1 || c.craft === 'policeHeli' ? -1e9 : c.pos.y);
   /** p 자리에서 터진다. 배는 터지지 않고 물이 차 가라앉는다 */
-  function blast(p, boat) {
-    const { x, y, z } = p;
-    if (boat) { for (let i = 0; i < 30; i++) emit(x, y + .3, z, 0xe4eef2, .5, 2.4, 1.2 + random(), .9, 2.2); return; }
-    for (let i = 0; i < 10; i++) emit(x, y + .9, z, 0xffa040, 1.4, 4.6 + random() * 1.5, .3 + random() * .2, 3, 6, .7, 2.6); // 번쩍이는 불덩이
-    for (let i = 0; i < 26; i++) emit(x, y + .8, z, i % 2 ? 0xff7a1a : 0xff4d0c, .8, 2.8, .5 + random() * .6, 4.5, 6, .7, 2.2);
-    for (let i = 0; i < 24; i++) emit(x, y + 1, z, 0x1d1a18, 1.2, 4.6, 2.6 + random() * 2, 3.4, 3.6, .55);
-    for (let i = 0; i < 16; i++) emit(x, y + .7, z, 0xffb347, .07, .03, .7 + random() * .7, 6, 13, 1, 4); // 불티
+  function blast(p, boat, floor = p.y, L = 4.6) {
+    if (boat) splash(fx, p.x, p.y, p.z);
+    else burst(fx, p.x, p.y, p.z, { big: sizeOf(L), low: low(), floor });
   }
 
   function explode() {
     const c = car();
     // 하늘에서 터진 기체는 가던 속도로 떨어진다(fleet-contacts.js fall)
     if (c.smoke) { c.kickX = (c.kickX || 0) - sin(c.yaw) * c.speed; c.kickZ = (c.kickZ || 0) - cos(c.yaw) * c.speed; }
-    c.wrecked = true; c.hp = 0; wreckT = 0; left = false;
+    c.wrecked = true; c.hp = 0; wreckT = 0; left = false; clock.wet = 0;
     if (c.smoke || st.mode !== 'drive') c.speed = 0;
-    blast(c.pos, c.boat);
+    blast(c.pos, c.boat, floorOf(c), spec?.()?.length);
     if (c.boat) return say('boom');
     // 연료가 한꺼번에 타도 1톤 넘는 차체는 높이 뜨지 않는다. 바퀴가 들썩이는 정도(약 20 cm, 추정)
     if (!(c.agl > 1)) c.vy = max(c.vy || 0, 2);
@@ -148,26 +104,62 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
   }
 
   // 엔진룸(차 앞쪽)과 실내에서 연기, 불. 터진 차의 불은 BURN 초 동안 타고 연기는 SMOULDER 초에 멎는다
-  const flameOf = (c, t) => (c.boat ? 0 : c.wrecked ? clamp((BURN - t) / 25) : (c.hp ?? 100) < 15 ? .6 : 0), hazeOf = (c, t) => (c.wrecked ? clamp((SMOULDER - t) / 90) : 1);
-  // c 탈것(자리, 방향, 내구도), Z 크기, S 다음 연기와 불까지 남은 시간
-  const clock = { emitT: 0, fireT: 0 };
+  // S.wet: 물을 맞아 꺼진 정도 0..1 (1 이면 꺼졌다), S.outT: 꺼진 뒤 지난 시간, S.steam: 김이 더 피어오를 시간
+  const flameOf = (c, t, S) => (c.boat ? 0 : c.wrecked ? clamp((BURN - t) / 25) : (c.hp ?? 100) < 15 ? .6 : 0) * (1 - (S.wet || 0));
+  const hazeOf = (c, t, S) => (!c.wrecked ? 1 : S.wet >= 1 ? min(clamp((SMOULDER - t) / 90), .5 * clamp(1 - (S.outT || 0) / 45)) : clamp((SMOULDER - t) / 90));
+  // S.tended: 소방차가 오는 중이면 끌 때까지 불이 스스로 잦아들지 않는다
+  const burnt = (t, S) => (S.tended && !(S.wet >= 1) ? min(t, BURN - 25) : t);
+  /** 불 난 탈것에 물을 뿌린다. part: 이번에 끈 몫(다 끄는 데 1). 남은 불의 세기 0..1 을 돌려준다 */
+  function douse(c, t, S, part) {
+    if (!(part > 0) || !flameOf(c, t, S)) return flameOf(c, t, S);
+    S.wet = min(1, (S.wet || 0) + part); S.steam = .7; S.outT = 0; S.outHp = c.hp ?? 100;
+    return flameOf(c, t, S);
+  }
+  // 꺼진 차가 다시 크게 부딪히면 또 불이 붙을 수 있다
+  function cooling(c, S, dt) {
+    S.steam = max(0, (S.steam || 0) - dt);
+    if (!S.wet) return;
+    S.outT += dt;
+    if (!c.wrecked && (c.hp ?? 100) < S.outHp - 1 && S.wet >= 1 || (c.hp ?? 100) > 15) S.wet = 0;
+  }
+
+  // c 탈것(자리, 방향, 내구도), Z 크기, S 다음 연기와 불까지 남은 시간과 지난 자리
+  let night = 0;
   function fume(c, Z, S, flame, haze, dt) {
-    const hp = c.hp ?? 100, low = !!globalThis.__game?.mobile?.lowSpecActive;
-    if (c.pos.y > -1000 && (c.boat ? hp < 35 && !c.wrecked : c.wrecked ? haze > 0 : hp < 60)) {
-      const fx = -sin(c.yaw), fz = -cos(c.yaw), L = Z.length || 4.6, H = Z.height || 1.5, big = clamp(L / 4.6 * .8 + .2) * (L > 6 ? 1.5 : 1);
-      const [s, up, f] = c.smoke || [0, c.wrecked && Z.kind === 'moto' ? .3 : H * .64, L * .32];
-      const spot = () => { const k = c.wrecked ? f * (random() * 1.5 - .5) : f + (random() - .5) * .5, w = s + (random() - .5) * (Z.width || 1.85) * .6; return [c.pos.x + fx * k - fz * w, c.pos.y + up, c.pos.z + fz * k + fx * w]; };
-      if (flame && (S.fireT -= dt) <= 0) {
-        S.fireT = (low ? .045 : .025) / flame;
-        const [x, y, z] = spot();
-        emit(x, y - .15, z, random() < .4 ? 0xff9a2a : 0xff5208, (.9 + .6 * flame) * big, .15, .45 + random() * .5 * flame, 2.7, .5, .8, 1.5);
-      }
-      if ((S.emitT -= dt) <= 0) {
-        S.emitT = (c.wrecked ? .085 / max(.35, haze) : hp < 15 ? .07 : hp < 35 ? .12 : .2) * (low ? 1.7 : 1);
-        const [x, y, z] = spot(), dark = hp < 35 && !(c.wrecked && !flame);
-        emit(x, y + (flame ? .7 * big : .15), z, dark ? 0x1f1d1c : c.wrecked ? 0x6d6a67 : 0xcfd2d4, .5 * big, (2.2 + 2 * flame) * big, 2.6 + 1.6 * flame, 1.6 + flame, .8, dark ? .42 : .24 * haze);
-      }
+    const hp = c.hp ?? 100, { x: X, y: Y, z: Q } = c.pos;
+    let vx = (X - (S.px ?? X)) / dt, vz = (Q - (S.pz ?? Q)) / dt; S.px = X; S.pz = Q;
+    if (!(hypot(vx, vz) < 120)) vx = vz = 0; // 순간 이동
+    if (!(Y > -1000 && (c.boat ? hp < 35 && !c.wrecked : c.wrecked || hp < 60))) return;
+    const sx = sin(c.yaw), cz = cos(c.yaw), L = Z.length || 4.6, W = Z.width || 1.85, H = Z.height || 1.5, big = sizeOf(L), floor = floorOf(c), lean = low() ? 1.7 : 1;
+    const [s, up, f] = c.smoke || [0, c.wrecked && Z.kind === 'moto' ? .3 : H * .64, L * .32];
+    const at = (side, ahead, y) => { const b = random() * dt; return [X - sx * ahead + cz * side - vx * b, Y + y, Q - cz * ahead - sx * side - vz * b]; }; // 달리는 차는 지나온 길을 따라 고르게
+    const spot = () => at(s + (random() - .5) * W * .6, c.wrecked ? f * (random() * 1.7 - .7) : f + (random() - .5) * .5, up);
+    if (c.wrecked && !c.boat && floor > -1e8 && !(hypot(vx, vz) > 1)) fx.flat(KIND.scorch, X, Y, Q, L * .72, 0x0b0a09, 1, .78 * min(1, (S.scorch = (S.scorch || 0) + dt) / 3), .37); // 바닥의 그을음
+    else S.scorch = 0;
+    if (flame && floor > -1e8) fx.flat(KIND.glow, X - sx * f * .5, Y, Q - cz * f * .5, 7.5 * big, 0xff6a1c, 1.6, flame * (.05 + .75 * night) * (.82 + .18 * random()));
+    const dense = fx.crowd(), wet = S.wet || 0;
+    if (S.steam > 0) for (let i = random() < dt * 34 / lean / dense ? 1 : 0; i > 0; i--) { // 물이 닿은 자리의 흰 김
+      const [x, y, z] = spot();
+      fx.emit(x, y, z, (random() - .5) * 2.4, 2.2 + random() * 1.6, (random() - .5) * 2.4, { c: 0xe6eaec, s0: .35 * big, s1: 2.3 * big, life: 2.3, a: .42, up: 1.6, drag: 1.2, floor });
     }
+    S.fireT -= dt; S.emitT -= dt;
+    for (let i = 0; flame && S.fireT <= 0 && i < 4; i++) {
+      S.fireT += .042 * lean * dense / flame;
+      const pool = c.wrecked && random() < .3; // 새어 나온 기름이 차 밑과 둘레에서 탄다
+      const [x, y, z] = pool ? at((random() < .5 ? -1 : 1) * W * (.45 + random() * .2), (random() - .4) * L * .8, .3) : spot(), h = (pool ? .5 : .75 + .5 * flame) * big * (.7 + random() * .6);
+      fx.emit(x, y + h * .55, z, vx * .35 + (random() - .5) * .4, 1.1, vz * .35 + (random() - .5) * .4, { kind: KIND.flame, s0: h * .8, s1: h * .62, tall: 1.4, life: .62, a: .9, heat: .75 + .4 * flame, up: 2.2, drag: 1.6, floor });
+      if (random() < .14) fx.emit(x, y + h, z, (random() - .5) * 2, 2 + random() * 3, (random() - .5) * 2, { kind: KIND.spark, s0: .018, life: 1.1, heat: .9, drag: .6, floor });
+    }
+    if (flame) S.fireT = max(S.fireT, -.05); else S.fireT = 0;
+    if (haze <= 0) return;
+    for (let i = 0; S.emitT <= 0 && i < 3; i++) {
+      S.emitT += (c.wrecked ? .1 / max(.35, haze) : hp < 15 ? .09 : hp < 35 ? .13 : .17) * lean * dense;
+      const [x, y, z] = spot(), dark = hp < 35 && !(c.wrecked && !flame) && wet < 1;
+      fx.emit(x, y + (flame ? 1.1 * big : .1), z, vx * .3 + (random() - .5) * .5, 1.3 + flame, vz * .3 + (random() - .5) * .5, dark // 엔진 열과 새는 물의 김은 희고 빨리 흩어진다. 기름과 고무가 타면 검고 오래 솟는다
+        ? { c: wet > .35 ? 0x55514e : 0x1b1918, s0: (.28 + .3 * flame) * big, s1: (1.5 + 1.7 * flame) * big, life: 3.4 + 2.8 * flame, a: (.5 + .16 * flame) * (1 - .4 * wet), pale: .7, up: 1.3 + 1.1 * flame, drag: .9, floor }
+        : { c: c.wrecked ? 0x6d6a67 : 0xc9cdd0, s0: .22 * big, s1: 1.5 * big, life: 2.8, a: (c.wrecked ? .42 : .46) * haze, up: 1.1, drag: 1, floor });
+    }
+    S.emitT = max(S.emitT, -.05);
   }
 
   function update(dt) {
@@ -179,39 +171,25 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
     if (c.wrecked && st.mode !== 'drive') left = true;
     if ((moved && (c.hp ?? 100) < 100) || (c.wrecked && st.mode === 'drive' && left)) { say('fixed'); reset(); onRepair?.(); return; }
     const hp = c.hp ?? 100;
-    if (!c.wrecked && hp < 15 && hp > 0) c.hp = max(0, hp - dt * 4.5);
+    cooling(c, clock, dt);
+    if (!c.wrecked && hp < 15 && hp > 0) c.hp = max(0, hp - dt * 4.5 * (1 - (clock.wet || 0)));
     if (!c.wrecked && hp <= 0) explode();
     if (c.wrecked) {
-      const was = wreckT; wreckT += dt;
+      const was = wreckT; wreckT = burnt(wreckT + dt, clock);
       // 달리다 터진 차는 멈춘 뒤에 내린다
       if (wreckT > .6 && st.mode === 'drive' && (c.smoke ? was <= .6 : wreckT > 4 || abs(c.speed) < 1.5 && !c.impactAir)) onWreck?.();
       if (!c.boat && (charT -= dt) <= 0) { charT = .4; char(model?.()); }
       refresh();
       if (left && wreckT > CLEAR && c.pos.y > -1000 && unseen(c.pos)) c.pos.y -= 5000; // 견인(carjack.js tow 와 같은 자리)
     }
-    const flame = flameOf(c, wreckT), haze = hazeOf(c, wreckT);
+    const flame = flameOf(c, wreckT, clock), haze = hazeOf(c, wreckT, clock);
     c.fire = flame;
-    fume(c, spec?.() || {}, clock, flame, haze, dt);
     // 연기는 햇빛 밝기를 따르고(불꽃은 아님) 바람에 밀린다
-    const g = globalThis.__game, night = clamp(max({ night: 1, sunset: .45 }[g?.env?.tod] || 0, g?.env?.dark || 0)), light = 1.5 * (1 - .9 * night);
+    const g = globalThis.__game; night = clamp(max({ night: 1, sunset: .45 }[g?.env?.tod] || 0, g?.env?.dark || 0));
+    if (dt > 0) fume(c, spec?.() || {}, clock, flame, haze, dt);
     if (soot && flame) soot.emissiveIntensity = flame * (.012 + .008 * random()) * (.3 + .7 * night); else if (soot) soot.emissiveIntensity = 0; // 불빛이 차체에 비친다
     const W = g?.weather?.liveData, ws = Math.min(12, +W?.windSpeedMs || 0) * .45, wd = (+W?.windDirDeg || 0) * Math.PI / 180, bx = -sin(wd) * ws, bz = cos(wd) * ws;
-    let n = 0;
-    for (const p of P) {
-      if (p.t >= p.life) continue;
-      p.t += dt; if (p.t >= p.life) continue;
-      const k = Math.min(1, dt * (p.hot > 3.5 ? .3 : 1.1));
-      p.vx += (bx - p.vx) * k; p.vz += (bz - p.vz) * k; p.vy += p.hot > 3.5 ? -9.81 * dt : (.9 - p.vy) * k * .5;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      const f = p.t / p.life, j = n * 3, i = n * 4, lit = p.hot || light, glow = p.hot ? 0 : flame * (.06 + .2 * night) * clamp(1 - p.t * 1.6); // 갓 나온 연기는 불빛을 받는다
-      pos[j] = p.x; pos[j + 1] = p.y; pos[j + 2] = p.z;
-      dim[n] = p.s0 + (p.s1 - p.s0) * (1 - (1 - f) ** 2);
-      look[i] = p.r * lit + glow; look[i + 1] = p.g * lit + glow * .36; look[i + 2] = p.b * lit + glow * .08;
-      look[i + 3] = p.a * clamp(f * 14) * (1 - f) ** 1.2;
-      n++;
-    }
-    geo.setDrawRange(0, n); puffs.visible = n > 0;
-    if (n) for (const a of Object.values(geo.attributes)) a.needsUpdate = true;
+    fx.step(dt, { light: 2.6 * (1 - .93 * night), bx, bz, flame, night, cam: g?.camera });
   }
 
   // 화면에 보이지 않는 자리: 카메라 뒤 25 m 밖이거나 150 m 밖
@@ -225,15 +203,20 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
   // 내가 몰지 않는 탈것(traffic-ext/vehicle-wear.js)도 같은 연기와 불을 쓴다
   const at = { pos: null };
   const others = {
-    fume(r, dt) { fume(Object.assign(at, { pos: r, yaw: r.yaw, hp: r.hp, wrecked: r.wrecked, boat: r.boat, smoke: r.smoke }), r, r, flameOf(r, r.t), hazeOf(r, r.t), dt); },
-    blast: r => blast(r, r.boat), unseen, charring,
+    fume(r, dt) { fume(Object.assign(at, { pos: r, yaw: r.yaw, hp: r.hp, wrecked: r.wrecked, boat: r.boat, smoke: r.smoke, craft: r.id === 'police-heli' ? 'policeHeli' : '' }), r, r, flameOf(r, r.t, r), hazeOf(r, r.t, r), dt); },
+    cooling, burnt, flame: r => flameOf(r, r.t, r), douse: (r, part) => douse(r, r.t, r, part),
+    // 내 차의 불 (vehicle-wear.js fires, douse 가 묻는다)
+    mine() { const c = car(); return c?.pos && !c.boat && c.pos.y > -1000 ? { x: c.pos.x, y: c.pos.y, z: c.pos.z, strength: flameOf(c, wreckT, clock), length: spec?.()?.length || 4.6, wrecked: !!c.wrecked, aloft: c.agl > 1 } : null; },
+    tendMine(on) { clock.tended = on; },
+    douseMine: part => douse(car(), wreckT, clock, part),
+    blast: r => blast(r, r.boat, r.y, r.length), unseen, charring,
   };
 
   let onRepair = null;
   return {
     hit, update, reset, restore, others,
     set onRepair(fn) { onRepair = fn; },
-    dispose() { scene.remove(puffs); restore(); soot?.dispose(); bare?.dispose(); geo.dispose(); mat.dispose(); },
+    dispose() { fx.dispose(); restore(); soot?.dispose(); bare?.dispose(); },
   };
 }
 return { createCarDamage };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SEOUL_AGES } from '../research/seoulsim/seoul-ages.mjs';
-import { create, AGE, FEMALE_AGE, HOME_FEMALE, femaleShare, ALONE_AGE } from '../public/npc/npc-sim.js';
+import { create, AGE, SHOP_AGE, SHOP_FEMALE, FEMALE_AGE, HOME_FEMALE, femaleShare, ALONE_AGE } from '../public/npc/npc-sim.js';
 import { daySchedule, ACT, ROLE } from '../public/npc/citizen-sim.js';
 import { dailyNeeds, planOutings } from '../public/npc/daily-life.js';
 import { createWill } from '../public/npc/will.js';
@@ -170,6 +170,15 @@ assert.ok(!lunch(12.8).do.shop, 'avoids a restaurant closing before the meal end
   assert.ok(yw / y > .55 && yw / y < .85, 'working at 25 to 29: ' + (100 * yw / y).toFixed(1) + '%');
   assert.ok(lateW / lateN > .2 && lateW / lateN < .5, 'working in their seventies: ' + (100 * lateW / lateN).toFixed(1) + '%');
   console.log('employment by age and sex, mean gap (points):', (sum / n).toFixed(1));
+}
+
+// 가게 사장의 나이와 성별은 자영업자 통계(비임금근로 부가조사 2026년 8월)를 따른다: 절반 넘게 50세 이상이고 여성은 37%. 164회차.
+{
+  const d = new Array(6).fill(0); let n = 0, f = 0;
+  for (let i = 0; i < P.N; i++) if (P.role[i] === ROLE.SHOPKEEPER) for (let k = 0; k < 8; k++) { const p = S.person(i, k, 12, false, []).npc; d[(p.age / 10 | 0) - 2]++; n++; f += p.sex === '여자'; }
+  d.forEach((v, j) => assert.ok(Math.abs(100 * v / n - SHOP_AGE[j]) < 4, 'shop owners aged ' + (j + 2) * 10 + ': ' + (100 * v / n).toFixed(1) + '% against ' + SHOP_AGE[j]));
+  assert.ok(Math.abs(SHOP_AGE.reduce((a, b) => a + b, 0) - 100) < .5 && Math.abs(f / n - SHOP_FEMALE) < .04, 'women among shop owners ' + (100 * f / n).toFixed(1));
+  console.log('shop owners by decade from the twenties (%):', d.map(v => (100 * v / n).toFixed(1)).join(' '), '| women', (100 * f / n).toFixed(1));
 }
 
 // 가구 크기는 사람 기준이다: 2025 센서스 서울에서 혼자 사는 사람은 일반가구원의 19.3% (가구로는 40.5%).

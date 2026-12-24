@@ -1,7 +1,7 @@
 """Abai village hand-pulled ferry with both landings, and the blue arch bridge to the north.
 
 python3 scripts/blender/gen_hero_sokcho_abai_gaetbae.py
-The map fills the inner channel here, so the model carries its own strip of water.
+y = 0 is the sea of the game map, which draws the channel itself. scripts/bake-river-ground.py lowers both banks.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -11,22 +11,12 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_sokcho_eye_wheel import Kit
 
-W, D, WATER, QUAY = 20.0, 17.0, .45, 1.35
-ARCH_Y = -.9
+W, D, WATER, QUAY = 22.0, 17.0, .05, 1.35
+ARCH_Y = 6.5
 BLUE, STEEL, DARK, WHITE = '2a6fb0', '8c979d', '333b40', 'eef0ee'
 
 
-def channel(k):
-    nx, nz = 16, 10
-    pts, shade = [], []
-    for j in range(nz+1):
-        for i in range(nx+1):
-            x, z = -W+2*W*i/nx, -D+2*D*j/nz
-            wave = .035*sin(x*1.3+z*.5)+.03*sin(z*1.9-x*.4)
-            pts.append((x, WATER+wave, z))
-            shade.append(1+6*wave+.12*sin(i*2.1+j*1.3))
-    k.mesh('1f4a52', pts, [(j*(nx+1)+i, (j+1)*(nx+1)+i, (j+1)*(nx+1)+i+1, j*(nx+1)+i+1)
-                           for j in range(nz) for i in range(nx)], smooth=True, shade=shade)
+def quays(k):
     # Quay walls on both banks, coping stones, fender timbers and ladders.
     for s in (-1, 1):
         k.box('8f918c', s*(W+3.2), -4, 0, 6.4, QUAY+4, 2*D+4, vary=.03, skip='b')
@@ -41,33 +31,11 @@ def channel(k):
         for z in (-10.5, -4.9, 4.9, 10.5):  # Mooring bollards
             k.lathe('2b3338', s*(W+1.1), z, [(.24, QUAY), (.17, QUAY+.12), (.15, QUAY+.38), (.25, QUAY+.46),
                                             (.23, QUAY+.56), (0, QUAY+.60)], 8, top=False)
-    for s in (-1, 1):
-        # Closed ends read as rubble breakwaters.
-        k.box('7b7d78', 0, -4, s*(D+1), 2*W+2, WATER+4.25, 2, skip='b')
-        for i in range(9):
-            x = -W+1+i*(2*W-2)/8+k.rng.uniform(-.3, .3)
-            r = k.rng.uniform(1.5, 2.1)
-            rock(k, x, WATER-.2, s*(D+k.rng.uniform(.1, 1.7)), r)
     # Terrain tie: paved aprons with three broad steps on the outer sides.
     for s in (-1, 1):
         for i in range(5):
             top = QUAY-.24*(i+1)
             k.box('a3a49d', s*(W+6.4+.35+i*.7), -4, 0, .7, top+4, 12-.01*i, skip='b', vary=.05)
-
-
-def rock(k, x, y, z, r, color='6d6b66', squash=.72):
-    n = 6
-    a0 = k.rng.uniform(0, 6)
-    pts = []
-    for h, q in ((-.35, .8), (.25, 1), (.75, .62)):
-        for j in range(n):
-            a = a0+j*2*pi/n+h
-            m = r*q*k.rng.uniform(.78, 1.18)
-            pts.append((x+m*cos(a), y+r*squash*h*k.rng.uniform(.8, 1.2)+r*.3, z+m*sin(a)))
-    pts.append((x, y+r*squash+r*.3, z))
-    faces = [(b*n+(j+1) % n, b*n+j, (b+1)*n+j, (b+1)*n+(j+1) % n) for b in range(2) for j in range(n)]
-    faces += [(2*n+(j+1) % n, 2*n+j, 3*n) for j in range(n)]
-    k.mesh(color, pts, faces, vary=.22, shade=[.6]*n+[1]*n+[1.2]*(n+1))
 
 
 def raft(k, x, z, yaw=0, crew=True):
@@ -215,7 +183,7 @@ def lamps(k):
 
 def arch(k):
     """Blue basket-handle arch of the harbour bridge: two ribs that lean together over the roadway."""
-    k.at(71, ARCH_Y, -274, -.21)
+    k.at(83, ARCH_Y, -212.5, -.21)
     blue, pale = '2467b0', '4f93d0'
     span, rise, n = 68, 27, 22
 
@@ -252,10 +220,10 @@ def arch(k):
 
 if __name__ == '__main__':
     k = Kit(35)
-    channel(k)
+    quays(k)
     cables(k)
     raft(k, -6.5, 0)
-    raft(k, -W+2.6, 9.6, pi/2, crew=False)
+    raft(k, W-2.6, 9.6, pi/2, crew=False)
     for s in (-1, 1):
         ramp(k, s)
     hall(k, -1, -7.2, '갯배타는곳', '3f7f74')

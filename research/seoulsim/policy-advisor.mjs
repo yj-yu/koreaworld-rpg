@@ -26,6 +26,7 @@ export const SUPPORTED_OBJECTIVES = Object.freeze([
   'isolation',
   'extinction_risk',
   'social_resilience',
+  'climate_energy',
 ]);
 
 export const POLICY_ADVISOR_DISCLAIMER =
@@ -40,6 +41,8 @@ const SUPPORTED_SHOCK_KINDS = new Set([
   'inflation_shock',
   'fiscal_stimulus',
   'influenza_surge',
+  'fine_dust',
+  'cold_wave',
 ]);
 
 const SEOUL_POLICY_KEYS = new Set(['wfh', 'fare', 'transitFare', 'tax', 'localTax', 'housing', 'equity', 'share']);
@@ -80,62 +83,79 @@ const PARETO_OBJECTIVE_KEYS = Object.freeze([
   'extinctionDefense',
   'socialResilience',
   'governanceSat',
+  'climateEnergy',
 ]);
 
 const OBJECTIVE_WEIGHTS = Object.freeze({
   balanced: Object.freeze({
-    cpiStability: 0.14,
-    employmentHealth: 0.14,
-    fiscalDiscipline: 0.12,
-    fertilityLift: 0.15,
-    extinctionDefense: 0.15,
-    socialResilience: 0.16,
-    governanceSat: 0.14,
+    cpiStability: 0.12,
+    employmentHealth: 0.12,
+    fiscalDiscipline: 0.11,
+    fertilityLift: 0.13,
+    extinctionDefense: 0.13,
+    socialResilience: 0.14,
+    governanceSat: 0.12,
+    climateEnergy: 0.13,
   }),
   fertility: Object.freeze({
-    cpiStability: 0.08,
-    employmentHealth: 0.10,
-    fiscalDiscipline: 0.08,
-    fertilityLift: 0.40,
-    extinctionDefense: 0.14,
-    socialResilience: 0.12,
+    cpiStability: 0.07,
+    employmentHealth: 0.09,
+    fiscalDiscipline: 0.07,
+    fertilityLift: 0.38,
+    extinctionDefense: 0.13,
+    socialResilience: 0.11,
     governanceSat: 0.08,
+    climateEnergy: 0.07,
   }),
   inflation: Object.freeze({
-    cpiStability: 0.42,
-    employmentHealth: 0.14,
-    fiscalDiscipline: 0.20,
+    cpiStability: 0.40,
+    employmentHealth: 0.13,
+    fiscalDiscipline: 0.19,
     fertilityLift: 0.05,
     extinctionDefense: 0.05,
     socialResilience: 0.06,
-    governanceSat: 0.08,
+    governanceSat: 0.07,
+    climateEnergy: 0.05,
   }),
   isolation: Object.freeze({
     cpiStability: 0.06,
     employmentHealth: 0.08,
-    fiscalDiscipline: 0.08,
-    fertilityLift: 0.08,
-    extinctionDefense: 0.10,
-    socialResilience: 0.46,
-    governanceSat: 0.14,
+    fiscalDiscipline: 0.07,
+    fertilityLift: 0.07,
+    extinctionDefense: 0.09,
+    socialResilience: 0.44,
+    governanceSat: 0.13,
+    climateEnergy: 0.06,
   }),
   extinction_risk: Object.freeze({
     cpiStability: 0.06,
-    employmentHealth: 0.12,
-    fiscalDiscipline: 0.08,
-    fertilityLift: 0.18,
-    extinctionDefense: 0.42,
+    employmentHealth: 0.11,
+    fiscalDiscipline: 0.07,
+    fertilityLift: 0.17,
+    extinctionDefense: 0.40,
     socialResilience: 0.06,
-    governanceSat: 0.08,
+    governanceSat: 0.07,
+    climateEnergy: 0.06,
   }),
   social_resilience: Object.freeze({
+    cpiStability: 0.07,
+    employmentHealth: 0.08,
+    fiscalDiscipline: 0.07,
+    fertilityLift: 0.09,
+    extinctionDefense: 0.07,
+    socialResilience: 0.42,
+    governanceSat: 0.13,
+    climateEnergy: 0.07,
+  }),
+  climate_energy: Object.freeze({
     cpiStability: 0.08,
     employmentHealth: 0.08,
     fiscalDiscipline: 0.08,
-    fertilityLift: 0.10,
-    extinctionDefense: 0.08,
-    socialResilience: 0.44,
-    governanceSat: 0.14,
+    fertilityLift: 0.06,
+    extinctionDefense: 0.06,
+    socialResilience: 0.12,
+    governanceSat: 0.08,
+    climateEnergy: 0.44,
   }),
 });
 
@@ -320,6 +340,26 @@ export const OBJECTIVE_TARGETED_PACKAGES = Object.freeze({
       nation: Object.freeze({
         tax: 0.02,
         share: Object.freeze({ welfare: 0.38, health: 0.07, safety: 0.07 }),
+      }),
+    }),
+  }),
+  climate_energy: Object.freeze({
+    id: 'clean_grid_and_cool_city',
+    category: 'targeted',
+    targetObjective: 'climate_energy',
+    nameKo: '전력망 안정과 친환경 저열섬 도시',
+    nameEn: 'Clean Power Grid and Urban Cooling Transition',
+    policy: Object.freeze({
+      seoul: Object.freeze({
+        wfh: 0.30,
+        fare: -0.15,
+        equity: 0.65,
+        share: Object.freeze({ transit: 0.34, safety: 0.24, health: 0.20, edu: 0.12, admin: 0.10 }),
+      }),
+      nation: Object.freeze({
+        tax: 0.01,
+        balance: 0.55,
+        share: Object.freeze({ soc: 0.12, industry: 0.16, safety: 0.06, health: 0.06 }),
       }),
     }),
   }),
@@ -816,6 +856,12 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
         seoulReff: exp.control.finalEpidemiology?.seoulReff ?? null,
         seoulErSurgeUtilizationPct: exp.control.finalEpidemiology?.seoulErSurgeUtilizationPct ?? null,
         nationIliPer1000: exp.control.finalEpidemiology?.nationIliPer1000 ?? null,
+        seoulUhiAnomalyC: exp.control.finalClimateEnergy?.seoulUhiMeanAnomalyC ?? null,
+        seoulPm25UgM3: exp.control.finalClimateEnergy?.seoulPm25UgM3 ?? null,
+        gridPeakLoadGw: exp.control.finalClimateEnergy?.gridPeakLoadGw ?? null,
+        gridReserveMarginPct: exp.control.finalClimateEnergy?.gridReserveMarginPct ?? null,
+        renewableSharePct: exp.control.finalClimateEnergy?.renewableSharePct ?? null,
+        carbonIntensityGPerKwh: exp.control.finalClimateEnergy?.carbonIntensityGPerKwh ?? null,
       };
     }
 
@@ -840,6 +886,14 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
       seoulTempIllnessIndex: 0,
       nationIliPer1000: 0,
     };
+    const ateClimate = exp.ate.climateEnergy || {
+      seoulUhiMeanAnomalyC: 0,
+      seoulPm25UgM3: 0,
+      gridPeakLoadGw: 0,
+      gridReserveMarginPct: 0,
+      renewableSharePct: 0,
+      carbonIntensityGPerKwh: 0,
+    };
 
     const paretoVector = {
       cpiStability: r4(-Math.abs(exp.treatment.finalNation.cpiYoY - 2.0)),
@@ -849,6 +903,12 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
       extinctionDefense: r4(-ateDemo.extinctionRiskUnits + 0.1 * ateDemo.nonCapitalMeanRiskIndex),
       socialResilience: r4(-ateSocial.vulnerabilityIndex),
       governanceSat: r4(0.5 * exp.ate.seoul.sat + 0.5 * exp.ate.nation.sat),
+      climateEnergy: r4(
+        0.40 * ateClimate.gridReserveMarginPct -
+        0.35 * ateClimate.seoulPm25UgM3 -
+        0.02 * ateClimate.carbonIntensityGPerKwh -
+        1.20 * ateClimate.seoulUhiMeanAnomalyC,
+      ),
     };
 
     evaluated.push({
@@ -886,6 +946,16 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
         seoulAbsenteeismSharePctDelta: ateEpi.seoulAbsenteeismSharePct,
         seoulTempIllnessIndexDelta: ateEpi.seoulTempIllnessIndex,
         nationIliPer1000Delta: ateEpi.nationIliPer1000,
+        seoulUhiAnomalyC: exp.treatment.finalClimateEnergy?.seoulUhiMeanAnomalyC ?? null,
+        seoulUhiAnomalyCDelta: ateClimate.seoulUhiMeanAnomalyC,
+        seoulPm25UgM3: exp.treatment.finalClimateEnergy?.seoulPm25UgM3 ?? null,
+        seoulPm25UgM3Delta: ateClimate.seoulPm25UgM3,
+        gridPeakLoadGw: exp.treatment.finalClimateEnergy?.gridPeakLoadGw ?? null,
+        gridPeakLoadGwDelta: ateClimate.gridPeakLoadGw,
+        gridReserveMarginPct: exp.treatment.finalClimateEnergy?.gridReserveMarginPct ?? null,
+        gridReserveMarginPctDelta: ateClimate.gridReserveMarginPct,
+        renewableSharePctDelta: ateClimate.renewableSharePct,
+        carbonIntensityGPerKwhDelta: ateClimate.carbonIntensityGPerKwh,
         seoulSatDelta: exp.ate.seoul.sat,
         nationSatDelta: exp.ate.nation.sat,
         governanceSatDelta: r2(0.5 * exp.ate.seoul.sat + 0.5 * exp.ate.nation.sat),
@@ -896,7 +966,7 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
     });
   }
 
-  // Compute strict 7-objective Pareto dominance relations
+  // Compute strict 8-objective Pareto dominance relations
   for (let i = 0; i < evaluated.length; i++) {
     for (let j = 0; j < evaluated.length; j++) {
       if (i === j) continue;
@@ -908,7 +978,7 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
     evaluated[i].isParetoOptimal = evaluated[i].dominatedBy.length === 0;
   }
 
-  // Min-max normalize each of the 7 Pareto metrics across evaluated candidates for objective ranking
+  // Min-max normalize each of the 8 Pareto metrics across evaluated candidates for objective ranking
   const mins = {};
   const spans = {};
   for (const k of PARETO_OBJECTIVE_KEYS) {

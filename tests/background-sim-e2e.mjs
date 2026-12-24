@@ -721,6 +721,96 @@ async function main() {
     assert.equal(oracleFlu.data.policy_advice?.objective, 'social_resilience');
     assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleFlu.data.reply), 'flu oracle reply must have zero banned punctuation');
 
+    // 9d. Wave 2 Climate, UHI, PM2.5 & National Power-Grid closed loop
+    const ceUnauth = await reqJson(`${backboneUrl}/api/climate-energy`);
+    assert.equal(ceUnauth.status, 401);
+
+    const ceGet = await reqJson(`${backboneUrl}/api/climate-energy`, { headers: authHeaders });
+    assert.equal(ceGet.status, 200);
+    assert.equal(ceGet.data.ok, true);
+    assert.equal(ceGet.data.schema, 'koop-climate-energy-live-v1');
+    assert.equal(ceGet.data.guCount, 25);
+    assert.equal(ceGet.data.sidoCount, 17);
+    assert.equal(ceGet.data.estimated, true);
+    assert.equal(ceGet.data.measuredBaseline?.airKoreaPm25?.measured, true);
+    assert.equal(ceGet.data.measuredBaseline?.kpxGrid?.measured, true);
+    assert.equal(ceGet.data.measuredBaseline?.uhiSpatialProxy?.measured, false);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(ceGet.data)), 'GET /api/climate-energy must have zero banned punctuation');
+
+    const auditCe = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
+    assert.equal(auditCe.status, 200);
+    const ceChecks = (auditCe.data.checks || []).filter(c => c.domain === 'climate_energy');
+    assert.equal(ceChecks.length, 4, `expected 4 climate_energy audit checks, got ${ceChecks.length}`);
+
+    // Clear prior weather (rain) shock so weather.rain does not shadow weather_dust in PIANO cognitive-controller
+    const clearRain = await reqJson(`${backboneUrl}/api/shock`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ action: 'clear', kind: 'weather' }),
+    });
+    assert.equal(clearRain.status, 200);
+
+    const dustShockOk = await reqJson(`${backboneUrl}/api/shock`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ kind: 'fine_dust', region: '서울', severity: 0.85, durationDays: 14 }),
+    });
+    assert.equal(dustShockOk.status, 200);
+    assert.equal(dustShockOk.data.ok, true);
+
+    // Advance one week on macro-service so climateEnergy PM2.5 reflects fine_dust, then sync backbone
+    const macroTickDust = await reqJson(`${macroUrl}/tick`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ weeks: 1 }),
+    });
+    assert.equal(macroTickDust.status, 200);
+    const ceAfterDust = await reqJson(`${macroUrl}/climate-energy`, { headers: authHeaders });
+    assert.equal(ceAfterDust.status, 200);
+    assert.ok(ceAfterDust.data.seoul.pm25UgM3 > 35.0, `fine_dust must lift Seoul PM2.5 > 35, got ${ceAfterDust.data.seoul.pm25UgM3}`);
+    assert.ok(ceAfterDust.data.seoul.outdoorActivityModifier < 0.95, 'fine_dust must lower outdoorActivityModifier');
+
+    // Verify PIANO weather_dust dynamic replanning propagated to mind-service
+    const cogAggDust = await reqJson(`${backboneUrl}/api/cognition`, { headers: authHeaders });
+    assert.equal(cogAggDust.status, 200);
+    assert.ok(cogAggDust.data.replanCountTotal >= 1, 'PIANO dynamic replan count should increment under fine_dust');
+    const cogDust = await reqJson(`${backboneUrl}/api/cognition?id=m0`, { headers: authHeaders });
+    assert.equal(cogDust.status, 200);
+    assert.equal(cogDust.data.recentReplanReason, 'weather_dust', `m0 recentReplanReason must become weather_dust, got ${cogDust.data.recentReplanReason}`);
+
+    const coldShockOk = await reqJson(`${backboneUrl}/api/shock`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ kind: 'cold_wave', region: 'all', severity: 0.75, durationDays: 14 }),
+    });
+    assert.equal(coldShockOk.status, 200);
+    assert.equal(coldShockOk.data.ok, true);
+
+    const paCe = await reqJson(`${backboneUrl}/api/policy/advise`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ objective: 'climate_energy', weeks: 6, maxCandidates: 5 }),
+    });
+    assert.equal(paCe.status, 200);
+    assert.equal(paCe.data.ok, true);
+    assert.equal(paCe.data.objective, 'climate_energy');
+    assert.equal(paCe.data.liveMutated, false);
+    assert.equal(paCe.data.estimated, true);
+    assert.ok(Array.isArray(paCe.data.paretoFrontier) && paCe.data.paretoFrontier.length >= 1);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(paCe.data)), 'policy advise climate_energy must have zero banned punctuation');
+
+    const oracleCe = await reqJson(`${backboneUrl}/api/oracle`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ prompt: '서울 도시 열섬과 초미세먼지, 여름철 전력예비율 대응 정책을 분석해 주세요', scope: 'city' }),
+    });
+    assert.equal(oracleCe.status, 200);
+    assert.equal(oracleCe.data.ok, true);
+    assert.ok(oracleCe.data.reply.includes('기후, 대기질, 전력망 [모형 추정]'), 'climate oracle reply must include climate/grid summary');
+    assert.ok(oracleCe.data.reply.includes('[모형 추정 / 반사실 정책 비교]'), 'climate oracle reply must include Pareto comparison');
+    assert.equal(oracleCe.data.policy_advice?.objective, 'climate_energy');
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleCe.data.reply), 'climate oracle reply must have zero banned punctuation');
+
     // Trigger reflection on mind-service and inspect via backbone GET /api/reflections?id=m0
     const reflPost = await reqJson(`${mindUrl}/reflect`, {
       method: 'POST',
@@ -736,7 +826,7 @@ async function main() {
     assert.equal(reflGet.data.estimated, true);
     assert.ok(reflGet.data.levels.l1Count >= 1, 'GET /api/reflections should return L1 reflections');
 
-    // 10. Verify WebSocket commands (macro, audit, news, calibration, policy, panel, experiment, social_problems, epidemiology, policy_advise)
+    // 10. Verify WebSocket commands (macro, audit, news, calibration, policy, panel, experiment, social_problems, epidemiology, climate_energy, policy_advise)
     const wsReplies = await wsConnectAndExchange(backbonePort, token, [
       { macro: 1, rid: 101 },
       { audit: 1, rid: 102 },
@@ -748,6 +838,7 @@ async function main() {
       { social_problems: 1, rid: 108 },
       { policy_advise: { objective: 'balanced', weeks: 4, maxCandidates: 4 }, rid: 109 },
       { epidemiology: 1, rid: 110 },
+      { climate_energy: 1, rid: 111 },
     ]);
     const byRid = new Map(wsReplies.map(r => [r.rid, r]));
     assert.equal(byRid.get(101)?.macro?.ok, true);
@@ -765,6 +856,9 @@ async function main() {
     assert.equal(byRid.get(110)?.epidemiology?.ok, true);
     assert.equal(byRid.get(110)?.epidemiology?.guCount, 25);
     assert.equal(byRid.get(110)?.epidemiology?.sidoCount, 17);
+    assert.equal(byRid.get(111)?.climate_energy?.ok, true);
+    assert.equal(byRid.get(111)?.climate_energy?.guCount, 25);
+    assert.equal(byRid.get(111)?.climate_energy?.sidoCount, 17);
 
     // 11. Graceful shutdown and atomic checkpoint verification
     await stopChildGracefully(backboneProc);
@@ -787,6 +881,7 @@ async function main() {
     assert.equal(mJson.demographyState?.schema, 'koop-demography-live-v1', 'macro checkpoint should persist demographyState');
     assert.equal(mJson.socialProblemsState?.schema, 'koop-social-problems-live-v1', 'macro checkpoint should persist socialProblemsState');
     assert.equal(mJson.epidemiologyState?.schema, 'koop-epidemiology-live-v1', 'macro checkpoint should persist epidemiologyState');
+    assert.equal(mJson.climateEnergyState?.schema, 'koop-climate-energy-live-v1', 'macro checkpoint should persist climateEnergyState');
 
     const mindLines = fs.readFileSync(mindStateFile, 'utf8').trim().split('\n').filter(Boolean);
     assert.ok(mindLines.length >= 6, 'minds-cold.jsonl should persist promoted citizens');

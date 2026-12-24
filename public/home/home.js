@@ -1519,6 +1519,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       // 카메라: 화면을 보는 일은 어깨 뒤에서, 눕기는 위에서, 나머지는 얼굴이 보이게 비스듬히 앞에서
       const behind = /^(tv|console|pc|game|cook|dishes|wash|air|art|watch|run)$/.test(k);
       st.camYaw = at.yaw + (behind ? PI - 0.55 : 0.75); st.camPitch = pose === 'lie' ? 0.85 : behind ? 0.3 : 0.22;
+      if (G.cj?.fp && pose !== 'lie') { st.camYaw = at.yaw + PI; st.camPitch = 0.12; } // 1인칭: 몸이 향한 쪽을 본다
     };
     const finish = (msg) => { if (msg) G.toast?.(msg); };
     switch (k) {
@@ -1653,7 +1654,14 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     // 현관처럼 등 뒤가 좁은 곳에서는 시선을 서서히 높여 머리 너머를 본다. 2.05m 문틀 아래 몰딩(2.01m)을 넘지 않게 한다.
     if (!a && dist < 1.25) piv.y += max(0, min((1.25 - dist) * 0.5, c.O.y + 2 - piv.y - max(0, _d.y * dist)));
     camera.position.set(piv.x + _d.x * dist, piv.y + _d.y * dist, piv.z + _d.z * dist); camera.lookAt(piv); camera.updateMatrixWorld();
-    if (person) person.visible = dist > 0.32 || a?.pose === 'lie';
+    // 1인칭(C, carjack.js). 누워 있는 동안은 방을 내려다본다
+    const own = !!G.cj?.fp && a?.pose !== 'lie';
+    if (own) {
+      piv.y = person?.position.y + (a?.pose === 'sit' ? (a.at.h ?? 0.45) + 0.72 : 1.6);
+      camera.near = 0.08; camera.updateProjectionMatrix();
+      camera.position.copy(piv); camera.lookAt(piv.sub(_d)); camera.updateMatrixWorld();
+    }
+    if (person) person.visible = !own && (dist > 0.32 || a?.pose === 'lie');
     // 두 번 그리기
     const ac = R.autoClear;
     if (person) c.scene.add(person);

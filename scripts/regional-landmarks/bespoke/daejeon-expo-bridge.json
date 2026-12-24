@@ -39,7 +39,7 @@
   "approxFacade": true,
   "approxDims": true,
   "emissiveNight": 1.1,
-  "glb": "models/heroes/daejeon-expo-bridge.glb",
+  "glb": "models/heroes/daejeon-expo-bridge.glb","groundOffset":[-40.24,87.9,1.02],
   "ry": -1.5708,
   "coll": [
    [

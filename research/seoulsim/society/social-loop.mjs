@@ -141,6 +141,67 @@ function scrubText(v, maxLen = 160) {
   return safeStr(v, '').replace(AI_P, ',').trim().slice(0, maxLen);
 }
 
+const SEOUL_GU_NAME_SET = new Set([
+  '종로구', '중구', '용산구', '성동구', '광진구', '동대문구', '중랑구', '성북구', '강북구', '도봉구',
+  '노원구', '은평구', '서대문구', '마포구', '양천구', '강서구', '구로구', '금천구', '영등포구', '동작구',
+  '관악구', '서초구', '강남구', '송파구', '강동구',
+]);
+const SEOUL_GU_CODE_SET = new Set([
+  '11110', '11140', '11170', '11200', '11215', '11230', '11260', '11290', '11305', '11320',
+  '11350', '11380', '11410', '11440', '11470', '11500', '11530', '11545', '11560', '11590',
+  '11620', '11650', '11680', '11710', '11740',
+]);
+
+function isSeoulTargetRegion(rawRegion) {
+  if (rawRegion === undefined || rawRegion === null) return true;
+  if (typeof rawRegion !== 'string') return false;
+  const trimmed = rawRegion.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === 'all' ||
+    lower === '전국' ||
+    lower === 'korea' ||
+    lower === '대한민국' ||
+    lower === '서울' ||
+    lower === '서울특별시' ||
+    lower === 'seoul'
+  ) {
+    return true;
+  }
+  if (SEOUL_GU_NAME_SET.has(trimmed) || SEOUL_GU_CODE_SET.has(trimmed)) return true;
+  if (
+    trimmed.startsWith('서울/') ||
+    trimmed.startsWith('서울 ') ||
+    trimmed.startsWith('서울특별시/') ||
+    trimmed.startsWith('서울특별시 ')
+  ) {
+    const suffix = trimmed.replace(/^서울(?:특별시)?[/\s]+/, '').trim();
+    return Boolean(suffix) && (SEOUL_GU_NAME_SET.has(suffix) || SEOUL_GU_CODE_SET.has(suffix));
+  }
+  return false;
+}
+
+function captureShockEntries(rawList, allowString = true) {
+  const out = [];
+  if (!Array.isArray(rawList)) return out;
+  const maxLen = Math.min(rawList.length, 256);
+  for (let i = 0; i < maxLen; i++) {
+    if (!Object.hasOwn(rawList, i)) continue;
+    const item = rawList[i];
+    if (allowString && typeof item === 'string') {
+      out.push({ kind: item, event: '', seoulTarget: true });
+      continue;
+    }
+    if (!item || typeof item !== 'object') continue;
+    const kind = safeStr(item.kind);
+    const event = safeStr(item.event);
+    const seoulTarget = isSeoulTargetRegion(item.region);
+    out.push({ kind, event, seoulTarget });
+  }
+  return out;
+}
+
 let cachedParams = null;
 
 export function loadPsycheParams(filePath = DEFAULT_PSYCHE_PATH) {
@@ -433,47 +494,107 @@ export function normalizeWorldBrief(brief = {}) {
       }
     : null;
 
-  const hasShockKind = (list, kind) => Array.isArray(list) && list.some(s => (
-    s === kind || (s && typeof s === 'object' && (safeStr(s.kind) === kind || safeStr(s.event) === kind))
-  ));
+  const capturedShocks = captureShockEntries(b.shocks, true);
+  const capturedActiveShocks = captureShockEntries(b.activeShocks, true);
+  const capturedOverrides = captureShockEntries(b.scheduleOverrides, false);
+  const hasShockKind = (entries, kind) => {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (!e.seoulTarget) continue;
+      if (e.kind === kind || e.event === kind) return true;
+    }
+    return false;
+  };
+  const briefEvent = safeStr(b.event);
   const combinedNewsText = topNewsKo + ' ' + topNewsEn;
   const transitStrike = Boolean(
     b.transitStrike ||
     b.transit_strike ||
-    safeStr(b.event) === 'transit_strike' ||
-    hasShockKind(b.shocks, 'transit_strike') ||
-    hasShockKind(b.activeShocks, 'transit_strike') ||
-    hasShockKind(b.scheduleOverrides, 'transit_strike') ||
+    briefEvent === 'transit_strike' ||
+    hasShockKind(capturedShocks, 'transit_strike') ||
+    hasShockKind(capturedActiveShocks, 'transit_strike') ||
+    hasShockKind(capturedOverrides, 'transit_strike') ||
     /대중교통.*파업|대중교통.*차질|transit_strike|transit disruption/i.test(combinedNewsText),
   );
   const heatwave = Boolean(
     weather.heat ||
     b.heatwave ||
-    safeStr(b.event) === 'heatwave' ||
-    hasShockKind(b.shocks, 'heatwave') ||
-    hasShockKind(b.activeShocks, 'heatwave') ||
-    hasShockKind(b.scheduleOverrides, 'heatwave') ||
+    briefEvent === 'heatwave' ||
+    hasShockKind(capturedShocks, 'heatwave') ||
+    hasShockKind(capturedActiveShocks, 'heatwave') ||
+    hasShockKind(capturedOverrides, 'heatwave') ||
     /폭염|무더위|heatwave/i.test(combinedNewsText),
   );
+  const rawCeCandidate = b.climateEnergy;
+  const rawCe = rawCeCandidate && typeof rawCeCandidate === 'object' && !Array.isArray(rawCeCandidate)
+    ? rawCeCandidate
+    : null;
+  let climateEnergy = null;
+  if (rawCe) {
+    const pm25Raw = safeNum(rawCe.pm25UgM3, safeNum(rawCe.seoulPm25UgM3, NaN));
+    const uhiRaw = safeNum(rawCe.uhiMeanAnomalyC, NaN);
+    const outModRaw = safeNum(rawCe.outdoorActivityModifier, NaN);
+    const outModPctRaw = safeNum(rawCe.outdoorModerationPct, NaN);
+    const peakGwRaw = safeNum(rawCe.peakLoadGw, NaN);
+    const resPctRaw = safeNum(rawCe.reserveMarginPct, NaN);
+    const rawBandKo = rawCe.pm25BandKo;
+    const rawBandEn = rawCe.pm25BandEn;
+    const rawResStatus = rawCe.reserveStatus;
+    const rawAirAlert = rawCe.airQualityAlertActive;
+    const rawWarnActive = rawCe.warningActive;
+    const rawAlertActive = rawCe.alertActive;
+    climateEnergy = {
+      ...(Number.isFinite(uhiRaw) ? { uhiMeanAnomalyC: round(cl(uhiRaw, -2, 9), 3) } : {}),
+      ...(Number.isFinite(pm25Raw) ? { pm25UgM3: round(cl(pm25Raw, 0, 300), 2) } : {}),
+      ...(typeof rawBandKo === 'string' ? { pm25BandKo: scrubText(rawBandKo, 16) } : {}),
+      ...(typeof rawBandEn === 'string' ? { pm25BandEn: scrubText(rawBandEn, 16) } : {}),
+      ...(Number.isFinite(outModRaw) ? { outdoorActivityModifier: round(cl(outModRaw, 0.5, 1.0), 4) } : {}),
+      ...(Number.isFinite(outModPctRaw) ? { outdoorModerationPct: round(cl(outModPctRaw, 0, 50), 2) } : {}),
+      airQualityAlertActive: Boolean(rawAirAlert || (Number.isFinite(pm25Raw) && pm25Raw > 35)),
+      ...(Number.isFinite(peakGwRaw) ? { peakLoadGw: round(cl(peakGwRaw, 10, 200), 2) } : {}),
+      ...(Number.isFinite(resPctRaw) ? { reserveMarginPct: round(cl(resPctRaw, -20, 100), 2) } : {}),
+      ...(typeof rawResStatus === 'string' ? { reserveStatus: scrubText(rawResStatus, 16) } : {}),
+      warningActive: Boolean(rawWarnActive),
+      alertActive: Boolean(rawAlertActive),
+    };
+  }
+
+  const fineDust = Boolean(
+    weather.dust ||
+    climateEnergy?.airQualityAlertActive ||
+    (climateEnergy && Number.isFinite(climateEnergy.pm25UgM3) && climateEnergy.pm25UgM3 > 35) ||
+    briefEvent === 'fine_dust' ||
+    hasShockKind(capturedShocks, 'fine_dust') ||
+    hasShockKind(capturedActiveShocks, 'fine_dust') ||
+    hasShockKind(capturedOverrides, 'fine_dust') ||
+    /미세먼지.*나쁨|초미세먼지|비상저감조치|fine_dust|fine dust/i.test(combinedNewsText),
+  );
+  if (fineDust) {
+    weather.dust = true;
+    weather.severe = true;
+    if (weather.label === '맑음') weather.label = '미세먼지';
+  }
+
   const activeShocks = [];
   if (heatwave) activeShocks.push('heatwave');
   if (transitStrike) activeShocks.push('transit_strike');
+  if (fineDust) activeShocks.push('fine_dust');
   if (
     weather.rain ||
     weather.dust ||
-    safeStr(b.event) === 'weather' ||
-    hasShockKind(b.shocks, 'weather') ||
-    hasShockKind(b.activeShocks, 'weather') ||
-    hasShockKind(b.scheduleOverrides, 'weather')
+    briefEvent === 'weather' ||
+    hasShockKind(capturedShocks, 'weather') ||
+    hasShockKind(capturedActiveShocks, 'weather') ||
+    hasShockKind(capturedOverrides, 'weather')
   ) {
     activeShocks.push('weather');
   }
-  for (const kind of ['inflation_shock', 'festival']) {
+  for (const kind of ['inflation_shock', 'festival', 'cold_wave']) {
     if (
-      safeStr(b.event) === kind ||
-      hasShockKind(b.shocks, kind) ||
-      hasShockKind(b.activeShocks, kind) ||
-      hasShockKind(b.scheduleOverrides, kind)
+      briefEvent === kind ||
+      hasShockKind(capturedShocks, kind) ||
+      hasShockKind(capturedActiveShocks, kind) ||
+      hasShockKind(capturedOverrides, kind)
     ) {
       activeShocks.push(kind);
     }
@@ -491,6 +612,7 @@ export function normalizeWorldBrief(brief = {}) {
     seoulSat,
     nationSat,
     ...(activePolicies ? { activePolicies } : {}),
+    ...(climateEnergy ? { climateEnergy } : {}),
     transitStrike,
     heatwave,
     activeShocks,
@@ -813,12 +935,30 @@ export function estimateDailyContacts(mindsMap, opts = {}) {
   const wfhHomeMult = cl(1 + 0.12 * wfhDelta, 0.95, 1.15);
 
   const weather = parseWeather(wbRaw?.weather);
-  const weatherCommMult = weather.severe ? 0.84 : 1.0;
+  const rawCeContact = wbRaw && typeof wbRaw === 'object' ? wbRaw.climateEnergy : null;
+  const outdoorMod = cl(
+    safeNum(rawCeContact && typeof rawCeContact === 'object' && !Array.isArray(rawCeContact) ? rawCeContact.outdoorActivityModifier : 1.0, 1.0),
+    0.5,
+    1.0,
+  );
+  const weatherCommMult = (weather.severe ? 0.84 : 1.0) * outdoorMod;
   const weatherTransitMult = weather.severe ? 0.88 : 1.0;
 
-  const hasStrikeInList = list => Array.isArray(list) && list.some(s => (
-    s && typeof s === 'object' && (safeStr(s.kind) === 'transit_strike' || safeStr(s.event) === 'transit_strike')
-  ));
+  const hasStrikeInList = list => {
+    if (!Array.isArray(list)) return false;
+    const maxLen = Math.min(list.length, 256);
+    for (let i = 0; i < maxLen; i++) {
+      if (!Object.hasOwn(list, i)) continue;
+      const s = list[i];
+      if (!s || typeof s !== 'object') continue;
+      const k = safeStr(s.kind);
+      const e = safeStr(s.event);
+      if ((k === 'transit_strike' || e === 'transit_strike') && isSeoulTargetRegion(s.region)) {
+        return true;
+      }
+    }
+    return false;
+  };
   const transitStrike = Boolean(
     wbRaw?.transitStrike ||
     wbRaw?.transit_strike ||

@@ -39,7 +39,7 @@
   "approxFacade": true,
   "approxDims": true,
   "emissiveNight": 0.9,
-  "glb": "models/heroes/sky-cheongyang-cheonjang-bridge.glb",
+  "glb": "models/heroes/sky-cheongyang-cheonjang-bridge.glb","groundOffset":[-72.11,18.32,6.03],
   "ry": -0.6364,
   "coll": [
    [

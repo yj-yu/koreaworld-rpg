@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    126.571685,
-    33.24463
+    126.5715169,
+    33.244815
   ],
-  "notes": "Jeongbang Falls drops beside the sea at Seogwipo. https://en.wikipedia.org/wiki/Jeongbang_Waterfall gives 33.244649, 126.571662, a height of 23 m and a width of up to 8 m; the pivot moved 43 m west to within 3 m of that point (the listing https://www.ktriptips.com/kor/tourspot/126437 marks the ticket office, not the fall). Satellite imagery (looked at for comparison only) shows the white water in the corner of a cove that opens south-east, with a straight wooded edge to the west and a longer arm to the east, so the model was turned to face south-east and the cliff line redrawn that way. The picture puts the foot of the fall roughly 30 m north of our pool: our terrain is already about 20 m high there and cannot be cut, so the pool stays on the lower ground and this offset remains. Confirmed: height, width, facing and the general plan of the cove. Estimated: the exact cliff line and rock face, the raised ground behind the lip, the stair, the lookout, the name stone, the boulders and the planting."
+  "notes": "Jeongbang Falls drops beside the sea at Seogwipo. https://en.wikipedia.org/wiki/Jeongbang_Waterfall gives a height of 23 m and a width of up to 8 m. The cliff line follows the OpenStreetMap coast (ODbL, read through Overture Maps) and the fall stands about 12 m in front of the mapped foot, clear of the stream the game draws on the plateau. scripts/bake-river-ground.py cuts the smoothed slope of the elevation grid back behind the face, so the pool and the boulders lie at the water. The rock face, the stair, the lookout, the boulders and the planting are estimates."
 }

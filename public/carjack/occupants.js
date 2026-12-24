@@ -14,6 +14,7 @@ export const CABIN = {
   ambulance: { wheel: [1.025, 1.805], roof: 2.0, floor: .5 },
   truck_1t: { wheel: [1.24, 1.77], roof: 1.92, floor: .66, seats: [[.5, .67, 1.27], [-.5, .67, 1.27]] },
   firetruck: { wheel: [1.65, 3.60], roof: 2.42, floor: 1.14, seats: [[.62, 1.22, 3.0], [-.62, 1.22, 3.0]] },
+  swat: { wheel: [1.70, .80], roof: 2.36, floor: .97, seats: [[.5, 1.2, .30], [-.5, 1.2, .30]] },
   shuttle: { wheel: [1.20, 4.66], roof: 2.7, floor: .46 },
   // 기체 좌석과 조종간: scripts/lib/craft/aircraft-models.mjs
   plane_4s: { wheel: [1.33, 1.60], grip: .11, roof: 1.98, floor: .77, seats: [[.26, .88, .78], [-.26, .88, .78], [.24, .88, -.12], [-.24, .88, -.12]] },
@@ -231,7 +232,7 @@ function isGlass(g, i, dy, truck) {
 let paneMat = null;
 
 // 트럭, 소방차, 셔틀의 유리는 뚫지 않은 벽 위에 붙인 판이다. 유리 바로 뒤(12 cm)에서 바깥을 보는 벽을 유리 모양대로 오려 낸다.
-const SOLID = /^(truck_1t|firetruck|shuttle)$/, DEEP = .12;
+const SOLID = /^(truck_1t|firetruck|swat|shuttle)$/, DEEP = .12;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 // 유리 삼각형(점 셋) -> 볼록한 판들 { n: 바깥 방향, d, edges: [[법선, 거리]] }. 이어진 평평한 삼각형은 한 판으로 묶는다
@@ -289,7 +290,7 @@ export { plates };
 // 겉모습 하나를 유리와 나머지로 나눈다. 오래 걸리는 차(셔틀 0.15초)는 여러 프레임에 나눠 하도록 중간중간 쉰다.
 // 결과: { parts: 메시 순서 -> { to: 유리를 뺀 형상(모두 유리면 null), own: 정점 자료가 따로인지 }, P, N: 유리 }
 function* build(THREE, ext, id, list) {
-  const truck = /^(truck_1t|firetruck)$/.test(id), P = [], N = [], tris = [], parts = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), inv = new THREE.Matrix4(), solid = SOLID.test(id);
+  const truck = /^(truck_1t|firetruck|swat)$/.test(id), P = [], N = [], tris = [], parts = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), inv = new THREE.Matrix4(), solid = SOLID.test(id);
   ext.updateWorldMatrix(true, true); inv.copy(ext.matrixWorld).invert();
   const rels = list.map(o => inv.clone().multiply(o.matrixWorld)); // 달리는 동안 이어서 해도 차 안의 자리는 같다
   for (let m = 0; m < list.length; m++) {

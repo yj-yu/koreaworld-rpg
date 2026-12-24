@@ -449,6 +449,22 @@ export class Car {
     const pts = Array.from({ length: n + 1 }, (_, i) => { const z = mix(z0, z1, i / n), h = this.onRoof(curve(g.wR)(z) * x, z); return h && [h.p[0], h.p[1] + .034 * Math.sin(Math.PI * i / n) ** .22 - .004, z]; }).filter(Boolean);
     this.both(s => this.part('body').tube(col, pts.map(v => [s * v[0], v[1], v[2]]), .026, .022, { seg: 8 }));
   }
+  // 지붕 끝 스포일러: 지붕 면에서 그대로 이어져 나와 뒷유리 위로 내려앉는 속이 찬 쐐기. 양 끝은 지붕 모서리로 스며든다.
+  // reach: 지붕 끝에서 뒤로 나온 길이, drop: 뒷전이 지붕보다 낮은 정도, h: 뒷전 두께, stop: 가운데 높은 정지등의 폭 (모두 추정)
+  spoiler({ reach = .10, drop = .022, h = .026, w = .90, stop = 0 } = {}) {
+    const { d } = this, g = d.cab, z0 = g.roof[0], zf = z0 + .13, X = curve(g.wR)(z0) * w, back = this.cabin.caster(2, -1, t => t[5] !== 'in' && this.cabin.v[t[0]].p[2] < z0 + .5), col = d.roofCol ?? this.coat, n = 6, half = [], p = this.part('body');
+    for (let i = 0; i <= n; i++) { // 단면: 지붕 앞선, 지붕 위, 뒷전 위, 뒷전 아래, 뒷유리 위 테두리
+      const u = i / n, x = X * u, F = this.onRoof(x, zf), M = this.onRoof(x, zf - .05); if (!F || !M) break;
+      const y = F.p[1] - drop - .012 * u * u, z = z0 - reach * (1 - .75 * u ** 4) + .04 * u * u, B = back(x, y - h - .035); if (!B) break;
+      half.push({ q: [[x, F.p[1] - .001, zf], [x, M.p[1] + .005, zf - .05], [x, y, z], [x, y - h, z + .008], [x, B.p[1], B.p[2] + .012]], roof: F.n });
+    }
+    const all = [...half.slice(1).reverse().map(r => ({ q: r.q.map(mirror), roof: mirror(r.roof) })), ...half], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => a.map((v, k) => v - b[k]);
+    const flat = (i, k) => { const a = all[Math.max(0, i - 1)].q, b = all[Math.min(all.length - 1, i + 1)].q, r = all[i].q; return unit(cross(sub(r[k + 1], r[k]), sub(b[k], a[k])).map(v => -v)); }; // 좌우 이웃을 이은 띠 k의 바깥 법선
+    const top = i => unit(flat(i, 0).map((v, k) => v + flat(i, 1)[k])), N = (i, k) => (k === 0 ? [all[i].roof, top(i)] : k === 1 ? [top(i), flat(i, 1)] : [flat(i, k), flat(i, k)]);
+    for (let i = 1; i < all.length; i++) for (let k = 0; k < 4; k++) { const [a, b] = N(i - 1, k), [e, c] = N(i, k); p.quad(col, all[i - 1].q[k], all[i - 1].q[k + 1], all[i].q[k + 1], all[i].q[k], [a, b, c, e]); }
+    for (const s of [0, all.length - 1]) for (let k = 1; k < 4; k++) { const o = [s ? 1 : -1, 0, 0], r = all[s].q; p.tri(col, [r[0], r[k], r[k + 1]], [o, o, o]); }
+    if (stop) { const [, , a, b] = half[0].q; p.rbox(C.tailDim, [0, (a[1] + b[1]) / 2, a[2] + .003], [stop, .013, .012], .004); }
+  }
   fin(z = this.d.cab.roof[0] + .16) {
     const h = this.onRoof(0, z); if (!h) return;
     const y = h.p[1] - .006, ring = k => [[-.016, 0], [-.01, .6], [0, 1], [.01, .6], [.016, 0]].map(([a, b]) => [a * (1 - k * .75) * 1.6, y + b * .062 * Math.sin(Math.PI * (1 - k) * .5) ** 1.2, z - .085 + k * .2]);

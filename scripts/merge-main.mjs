@@ -12,14 +12,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GENERATED, groupOf, isSharedList as isList, keepParts, mergeJsonText } from './lib/json-merge.mjs';
+import { GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared } from './lib/json-merge.mjs';
 
 // The branch you stand in, so that a branch older than this script can run a copy from elsewhere.
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const make = process.argv.includes('--make'), ref = process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'origin/main';
 const PYTHON = process.env.PYTHON || 'python3';
 // Each step: the files it writes, the inputs that make it necessary, the commands.
+const playgrounds = { writes: ['public/chunks/manifest.json'], after: [], run: [['node', 'scripts/build-playgrounds.mjs']] };
 const STEPS = [
+  playgrounds,
   { writes: ['data/real-shops.json', 'public/data/worker-tables.json'], after: [],
     run: [['node', 'scripts/bake-real-shops.mjs'], ['node', 'scripts/gen-worker-tables.mjs']] },
   ...(make ? GENERATED.map(group => ({ writes: [...group.whole, ...Object.keys(group.parts)], after: ['public/data/landmarks-meta.json'],
@@ -38,10 +40,12 @@ try { git('merge', '--no-commit', '--no-ff', main); } catch { clean = false; }
 const open = new Set(lines(git('diff', '--name-only', '--diff-filter=U')));
 
 for (const file of [...open].filter(isList)) {
-  const [old, theirs, ours] = [base, main, branch].map(commit => git('show', `${commit}:${file}`));
-  const { conflicts, text } = mergeJsonText(old, theirs, ours);
-  if (conflicts.length) { console.log(`${file}: both sides changed ${conflicts.slice(0, 5).join(', ')}`); continue; }
-  fs.writeFileSync(path.join(ROOT, file), text);
+  const [old, theirs, ours] = [base, main, branch].map(commit => execFileSync('git', ['show', `${commit}:${file}`], { cwd: ROOT, maxBuffer: 1 << 28 }));
+  const { conflicts, data } = mergeShared(file, old, theirs, ours);
+  // Only the table of school grounds is in question, and its script makes it again from the merged chunks.
+  if (conflicts.length && file === playgrounds.writes[0] && conflicts.every(place => /^\/playgrounds(?:Meta)?\//.test(place))) playgrounds.due = true;
+  else if (conflicts.length) { console.log(`${file}: both sides changed ${conflicts.slice(0, 5).join(', ')}`); continue; }
+  fs.writeFileSync(path.join(ROOT, file), data);
   git('add', file);
   open.delete(file);
   console.log(`${file}: entries of both sides kept`);
@@ -74,10 +78,10 @@ for (const group of make ? [] : GENERATED.filter(group => [...open].some(file =>
   console.log(`${group.name}: main's copy kept${left.length ? ', except in ' + left.join(', ') : ''}. A PR of its own brings it up to date (scripts/generated-files.mjs).`);
 }
 
-const blocked = [...open].filter(file => !STEPS.some(step => step.writes.includes(file)));
+const blocked = [...open].filter(file => !STEPS.some(step => step !== playgrounds && step.writes.includes(file)));
 for (const step of STEPS) {
-  const stale = step.writes.filter(file => open.has(file));
-  if (!stale.length && !step.after.some(file => both.has(file))) continue;
+  const stale = step === playgrounds ? [] : step.writes.filter(file => open.has(file));
+  if (!step.due && !stale.length && !step.after.some(file => both.has(file))) continue;
   if (stale.length) git('checkout', main, '--', ...stale);
   if (blocked.length) { console.log(`Later, run: ${step.run.map(command => command.join(' ')).join(' && ')}`); continue; }
   for (const [command, ...args] of step.run) try { execFileSync(command, args, { cwd: ROOT, stdio: 'inherit' }); } catch {

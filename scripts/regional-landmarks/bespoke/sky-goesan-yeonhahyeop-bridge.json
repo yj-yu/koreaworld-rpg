@@ -46,7 +46,7 @@
   "ev": 600,
   "approxFacade": true,
   "approxDims": true,
-  "glb": "models/heroes/sky-goesan-yeonhahyeop-bridge.glb",
+  "glb": "models/heroes/sky-goesan-yeonhahyeop-bridge.glb","groundOffset":[-42.62,-50.23,14.48],
   "ry": -0.6708,
   "coll": [
    [

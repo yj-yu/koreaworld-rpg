@@ -11,8 +11,10 @@ Zero-JS GLB Hero Asset (`public/models/heroes/express-bus-terminal.glb`, +0 B JS
 `farShapes["express-bus-terminal"]` in `public/data/landmarks-meta.json`.
 
 The long terminal elevation faces the boarding area (+X). Its stepped slab
-edges, slanted ribs, roof boards and the triangular north (-Z) sign tower
-follow the references in terminal_letters.py. Heights, bays, lighting,
+edges, slanted ribs, roof boards and the red sign tower follow the references
+in terminal_letters.py. World Imagery (viewed at 0.47 m per pixel, not stored)
+places that tower on the 18 m by 16 m projection at the south (+Z) end, and
+shows the top storey as a long thin slab between open roof terraces. Heights, bays, lighting,
 roof equipment and unobserved elevations are approximations. Both blocks
 share six vertex-coloured materials. No additional runtime code.
 
@@ -293,7 +295,6 @@ def build_express_bus_terminal(lime, glass, skirt, conc, warm_glow, transit_glow
     # Deep -3.5 m dark-granite urban plinth & skirt absorbing Banpo grade cleanly
     skirt.box(e_cx, -3.5, e_cz, 43.8, 6.0, e_d + 0.8, SKIRT_DARK, 0.98, cap_top=True)
     skirt.box(63.2, -3.5, 71.4, 18.2, 6.0, 16.4, SKIRT_DARK, 0.98, cap_top=True)
-    skirt.box(63.0, -3.5, -96.0, 24.0, 6.0, 5.2, SKIRT_DARK, 0.98, cap_top=True)
 
     # 1. Modernist Express Bus Terminal Colonnade & Boarding Concourse Base (y = 2.5..14.2 m)
     glass.box(e_cx, 2.5, e_cz, e_w - 3.6, 11.4, e_d - 3.6, GLASS_BRONZE, 1.00, cap_top=True)
@@ -314,11 +315,6 @@ def build_express_bus_terminal(lime, glass, skirt, conc, warm_glow, transit_glow
     for cz in (-31.0, -19.5, -8.5, 3.0):
         skirt.box(35.6, 2.5, cz, 0.55, 6.9, 0.55, CANOPY_STEEL, 1.00, cap_top=False)
 
-    # South curved/stepped terminal arrival pavilion wing matching #53 south extension (lx = 54.6..71.8, lz = +63.5..+79.4)
-    conc.box(63.2, 2.5, 71.4, 17.2, 16.5, 15.8, CONC_TERM, 1.01, cap_top=True)
-    glass.box(63.2, 4.0, 71.4, 17.5, 5.2, 13.6, GLASS_BRONZE, 1.02, cap_top=False)
-    conc.box(63.2, 18.6, 71.4, 18.6, 1.4, 17.2, CONC_BAND, 1.04, cap_top=True)
-
     terminal_hall(lime, glass, skirt, conc, warm_glow, transit_glow)
     terminal_west.detail(lime, glass, skirt, conc, warm_glow, transit_glow)
     terminal_letters.detail(lime, glass, skirt, conc, warm_glow, transit_glow)
@@ -327,6 +323,61 @@ def build_express_bus_terminal(lime, glass, skirt, conc, warm_glow, transit_glow
     terminal_street.terminal_ends(lime, glass, skirt, conc, warm_glow, transit_glow)
     terminal_street.roofs(lime, glass, skirt, conc, warm_glow)
     terminal_street.cull((lime, glass, skirt, conc, warm_glow, transit_glow))
+
+
+def top_storey(glass, metal, stone, chalk, ivory, seam, red, russet, dark):
+    """Thin top storey and the roof terraces on both sides of it.
+
+    The satellite shows a pale slab about 7 m wide and 150 m long, set back
+    from the east edge behind planting, and a 28 m wide west terrace with
+    small sheds, plant and a planted edge. Its height is the model's earlier
+    estimate, as are the sheds' sizes.
+    """
+    cz, x0, x1 = -15.5, 68.6, 76.
+    mid, wide = (x0+x1)/2, x1-x0
+    stone.box(mid, 36.7, cz, wide, 9.8, 148, chalk)
+    stone.box(mid, 46.5, cz, wide+.5, .3, 148.5, 0xc9c9c4, cap_bot=True)
+    for side, x in ((1, x1), (-1, x0)):
+        # A row of windows below the sign boards, doors on to the terraces.
+        for j in range(20):
+            z = cz+(j-9.5)*7.4
+            glass.box(x+side*.02, 37.6, z, .12, 1.7, 4.8, dark)
+            metal.box(x+side*.05, 36.75, z+3.05, .14, 2.3, .9, seam)
+        for j in range(1, 20):
+            metal.box(x+side*.01, 39.7, cz+(j-10)*7.4, .05, 6.7, .06, 0xb4b0a5)
+        metal.box(x+side*.45, 39.45, cz, .9, .16, 147.5, seam, cap_bot=True)
+    # Paving on both terraces and a parapet along the edges.
+    metal.box(54.6, 36.8, cz, 27.6, .1, 149, 0x9b968b)
+    metal.box(79.6, 36.8, cz, 7, .1, 149, 0x928c7d)
+    stone.box(41.3, 36.7, cz, .4, 1.15, 149, ivory)
+    for z in (-90.2, 59.2):
+        stone.box(54.6, 36.7, z, 27, 1.15, .4, ivory)
+        stone.box(80, 36.7, z, 8, 1.15, .4, ivory)
+    greens = (0x425a46, 0x657553, 0x7d6a45, 0x43623d)
+    for j in range(16):
+        z = -86+j*9.4
+        metal.box(43.6, 36.75, z, 3.2, .5, 8.6, russet)
+        for k in range(2):
+            stone.frustum(43.4+k*.5, z-2+k*4, 1.35, .65, 37.2,
+                          38.5+((j*5+k*3)%4)*.4, 6, greens[(j+k)%4])
+        if j % 2:
+            stone.frustum(78.9, z, 1.7, .8, 36.75, 38.9+(j%3)*.5, 7, greens[j%4])
+    # Sheds, plant and low partitions on the west terrace.
+    for z, w, d, h, x, c in ((-76, 15, 20, 4.4, 57, 0xb9bdbd), (-55, 8, 7, 2.8, 53, 0xcfcabb),
+                             (-46, 6, 8, 2.6, 61, 0xb3aa99), (-34, 9, 7, 2.9, 54, 0x7f9a80),
+                             (-20, 8, 9, 2.9, 55, 0x86a08a), (-6, 11, 6, 2.6, 57, 0xc4bfb2),
+                             (14, 5, 16, 2.7, 53, 0xd2cfc6), (17, 4, 13, 2.5, 62, 0xc9c9c4),
+                             (37, 5, 12, 2.7, 55, 0xbcb6a8), (53, 9, 9, 7.5, 64, red)):
+        metal.box(x, 36.75, z, w, h, d, c)
+        metal.box(x, 36.75+h, z, w+.5, .14, d+.5, 0xdadcd8 if c != red else russet, cap_bot=True)
+        glass.box(x, 37.8, z+d/2+.02, w*.5, 1.1, .1, dark)
+        glass.box(x-w/2-.02, 37.8, z, .1, 1.1, d*.5, dark)
+    for j in range(9):
+        x, z = 60+(j%3)*2.4, 1.5+(j//3)*2.2 if j < 6 else -63+(j-6)*2.4
+        metal.box(x, 36.75, z, 1.8, 1.7, 1.5, 0xc3c7c5)
+        metal.frustum(x, z, .55, .55, 38.45, 38.6, 8, 0x5d676b)
+    for z in (-62, -40.5, -27, -13, 6, 28, 45):
+        metal.box(57, 36.75, z, 22, 1.3, .16, 0xa7a294)
 
 
 def terminal_hall(lime, glass, metal, stone, warm, blue):
@@ -415,25 +466,7 @@ def terminal_hall(lime, glass, metal, stone, warm, blue):
                               37.55, 38.44+(t*13%7)*.2, 6,
                               (0x425a46,0x657553,0x536634,0x43623d)[t%4])
 
-    # Backing for the upper hall and narrow high-level clerestories.
-    glass.box(cx, 14.18, cz, 38, 22.1, 143, 0x243849)
-    for z in (-84, 53):
-        for x in (46, 80):
-            metal.box(x, 36.7, z, 1.14, 9.91, 3.33, russet)
-    # The two upper sign boards are intentionally blank of advertisements.
-    stone.box(cx, 36.73, cz, 38, 10.02, 135, chalk)
-    for z in (-72, 41):
-        for x in (44,82):
-            for j in range(4):
-                glass.box(x, 41.6, z+(j-1.5)*3.6, .18, 1.55, 1.28, dark)
-        metal.box(cx, 46.75, z, 36, 3.85, 11, seam)
-        for x in (45,81):
-            metal.box(x, 46.77, z, .32, 3.72, 17, dark, cap_bot=True)
-            glass.box(x + (.19 if x>63 else -.19), 47.08, z, .13, 3.04, 16.4, 0x304863)
-    for z in range(-52,25,14):
-        metal.box(cx, 46.75, z, 16, 1.78, 10, seam)
-        for k in range(6):
-            metal.box(cx, 48.53, z-4+k*1.6, 14, .2, .94, 0x969b9a)
+    top_storey(glass, metal, stone, chalk, ivory, seam, red, russet, dark)
 
     # Glazed windbreaks at the two ends of the arrival canopy.
     for z in (-32.4, 4.41):
@@ -442,38 +475,36 @@ def terminal_hall(lime, glass, metal, stone, warm, blue):
             metal.box(36.11+1.36*j, -.68, z, .12, 4.1, .18, seam)
         for y in (1.14, 1.34, 3.29):
             metal.box(38.15, y, z, 4.19, .076, .16, ivory)
-    # The north triangular tower overlaps the main block. Keep the wide
-    # slope inside its surveyed footprint, narrowing to the sign at the nose.
-    stone.box(cx, -.85, -96, 23.94, 11, 4.98, russet)
-    raked(stone, cx, 7.4, -93, 42.6, 36.3, 4.46, red, taper=.69)
-    raked(stone, cx, 7.4, -95.6, 23.88, 37.8, 4.5, 0xa46d60, taper=.53)
-    for j in range(18):
+    # South sign tower: a tall shaft on the projection, with a triangular wing
+    # on each side against the end wall of the main block.
+    z0, z1 = 63.4, 79.3
+    zc, deep = (z0+z1)/2, z1-z0
+    raked(stone, cx, 7.4, 64.3, 42.6, 36.3, 2.6, red, taper=.62)
+    for j in range(17):
         y = 8+j*2
-        metal.box(cx, y, -97.865, 23.55-.67*j, .045, .06, russet)
-        metal.box(cx, y, -95.26, 42-1.62*j, .045, .12, russet)
-    stone.box(cx, 7.9, -98, 7, 32.45, 1.1, chalk, cap_bot=True)
-    for y in range(9,41):
-        stone.box(cx, y, -98.56, 6.98, .034, .035, 0xaaa79f)
-    # Black stairwell glazing with a semicircular fanlight on the skyline.
-    glass.box(67.71, 8.1, -98, 2.3, 33.55, .92, 0x2c3034)
-    for j in range(22):
-        metal.box(67.71, 8.5+j*1.52, -98.48, 2.34, .087, .12, 0x96938d)
+        metal.box(cx, y, 65.62, 42.2-1.46*j, .05, .06, russet)
+    stone.box(cx, 8.9, zc, 17.2, 36.6, deep, 0xa46d60)
+    for y in (13.4, 17.9, 22.4, 26.9, 31.4, 35.9, 40.4):
+        metal.box(cx, y, zc, 17.26, .07, deep+.06, russet, cap_top=False)
+    stone.box(cx, 45.5, zc, 17.7, .5, deep+.5, ivory, cap_bot=True)
+    # Stair windows climb both flanks.
+    for s in (-1, 1):
+        for j in range(12):
+            glass.box(cx+s*8.62, 16.6+j*2.28, z1-1.9-(j%6)*2.25, .1, 1.25, 1.2, 0x2c3034)
+    stone.box(cx, 9.2, z1, 7, 31.15, .7, chalk, cap_bot=True)
+    for y in range(10,41):
+        stone.box(cx, y, z1+.36, 6.98, .034, .035, 0xaaa79f)
+    # Black stairwell glazing with a semicircular fanlight.
+    glass.box(58.29, 9.2, z1, 2.3, 32.45, .52, 0x2c3034)
+    for j in range(21):
+        metal.box(58.29, 10+j*1.52, z1+.29, 2.34, .087, .12, 0x96938d)
     for j in range(23):
         angle = j*math.pi/22
-        glass.box(66.56+2.3*math.cos(angle), 40.31, -98, .36,
-                  1.09+2.3*math.sin(angle), .92, 0x303c47)
-        if j%4==1:
-            raked(metal, 66.56, 40.37, -98.53, .089, 1.08+2.3*math.sin(angle),
-                  .11, ivory, dx=2.3*math.cos(angle))
-    stone.box(63, 42.9, -94, 10.6, 2.6, 3.47, russet)
-    metal.box(63, 45.5, -94, 13, 4.68, 1.14, seam)
-    stone.box(63, 45.73, -94.62, 12.62, 4.18, .15, ivory)
-    for x in (56, 70):
-        glass.box(x, -.7, -98.49, 7.84, 7.31, .12, 0x305468)
-        for j in range(6):
-            metal.box(x+j*1.48-3.7, -.65, -98.61, .109, 7.25, .12, seam)
-    metal.box(cx, 6.58, -97.1, 23.9, 1.4, 3.33, dark, cap_bot=True)
-    warm.box(cx, 6.54, -98.55, 23.7, .15, .4, 0xffdeb4, cap_bot=True)
+        glass.box(59.44-2.3*math.cos(angle), 40.31, z1, .36,
+                  1.09+2.3*math.sin(angle), .52, 0x303c47)
+    # Name board on the skyline.
+    metal.box(cx, 46, zc+3, 13, 4.6, 1.14, seam)
+    stone.box(cx, 46.2, zc+3.6, 12.62, 4.1, .15, ivory)
     # Recessed strips under the projecting market decks.
     for i in range(3):
         for j in range(5):

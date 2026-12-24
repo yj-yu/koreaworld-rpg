@@ -399,26 +399,10 @@ def ktx(shell, steel, wall, glass, lights, letters):
         rod(steel, (-4.7, 4.9, z), (-.2, 2.24, z), .13, 'alloy')
         steel.block(-2.35, 1.8, z, 4.9, .16, .18, 'frame')
 
-    # Track roof: standing ribs, verge trims and louvred vents along the haunch.
-    n = 18
-    for i in range(n+1):
-        z = 80+80*i/n
-        y = 22.5+13*sin(pi*i/n)+1.4
-        steel.face([(-121, y+.13, z-.1), (-21, y+.13, z-.1), (-21, y+.13, z+.1), (-121, y+.13, z+.1)],
-                   'alloy', UP)
-        if i % 3 == 0 and 0 < i < n and i != 9:
-            for x in [-108, -88, -48, -34]:
-                steel.block(x, y-.5, z, 2.6, 1.3, 1.8, 'louvers')
-                steel.block(x, y+.8, z, 3, .14, 2.2, 'alloy')
     # Flat roofs: packaged plant, ducts, stair heads and safety rails.
-    for x, z, w, d, h in [(-104, 58, 5, 9, 2.4), (-40, 58, 6, 11, 2.6), (-20, 58, 5, 8, 2.2)]:
-        plant(steel, x, 32.5, z, w, d, h, 3)
-    steel.block(-72, 32.5, 58.5, 40, .9, 1.3, 'alloy')
-    steel.block(-88, 32.5, 57, 7, 3, 6, 'louvers')
-    for x, z, y in [(-92, 170, 26.7), (-92, 186, 26.7), (-31, 170, 31.7), (-31, 186, 31.7)]:
-        plant(steel, x, y, z-1, 7, 9, 2.4, 2)
-        steel.block(x+9, y, z, 2, 1.6, 7, 'alloy')
-    for x, z, w, d, top in [(-92, 185, 50, 50, 26.72), (-31, 185, 52, 50, 31.72)]:
+    for x, z in [(-114, 47), (-114, 69)]:
+        plant(steel, x, 32.5, z, 4, 8, 2.3, 2)
+    for x, z, w, d, top in [(-92, 185, 50, 50, 26.72), (-31, 185, 52, 50, 26.72)]:
         for y in [.55, 1.1]:
             for s in [-1, 1]:
                 boss(steel, x+s*(w/2+.2), top+y, z, (s, 0), d, .06, .05, 'frame', 't')
@@ -426,7 +410,7 @@ def ktx(shell, steel, wall, glass, lights, letters):
             for s in [-1, 1]:
                 steel.block(x+s*(w/2+.2), top, z-d/2+i*d/10, .06, 1.16, .06, 'frame')
     # Office ends: vertical blades across each window bay.
-    for x, top in [(-92, 26), (-31, 31)]:
+    for x, top in [(-92, 26), (-31, 26)]:
         w = 50 if x < -50 else 52
         for i in range(1, 14):
             boss(steel, x-w/2+w*i/14, 10.6, 210, (0, 1), .14, top-10.6, .5, 'frame', 's')

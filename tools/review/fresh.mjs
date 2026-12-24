@@ -89,8 +89,9 @@ export function inspect(number) {
   requireCurrent(pr, { head, base, files });
   const result = freshness(at);
   // The PR's own run left these to the train, and by hand there is no combined check.
-  const left = leftToTrain(files, side(git('merge-base', base, head), head).checks.selected).filter(n => !result.tests.includes(n));
-  if (left.length && at.tested === parents[0] && result.state !== 'rerun') Object.assign(result, { state: 'repeat', why: 'checks that the PR left to the train', tests: [...result.tests, ...left], build: true });
+  const left = leftToTrain(files, side(git('merge-base', base, head), head).checks);
+  if (left.length && at.tested === parents[0] && result.state !== 'rerun') Object.assign(result, { state: 'repeat', why: 'checks that the PR left to the train', build: true,
+    tests: [...new Set([...result.tests, ...left.filter(n => n.endsWith('.mjs'))])], phases: [...new Set([...result.phases || [], ...left.filter(n => !n.endsWith('.mjs'))])] });
   return { ...at, files, ...result };
 }
 

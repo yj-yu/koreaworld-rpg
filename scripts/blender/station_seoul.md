@@ -8,8 +8,8 @@ Both station entrances face east toward the square (glTF +X). The modern entranc
 
 - 구역사 동쪽 광장(37.55591, 126.97202)에서 서쪽을 보면 시계 숫자와 철제 원형 무늬, 세 출입문 위의 등이 보인다. 조금 뒤로 가면 녹청 돔과 양 날개의 돌출부가 한눈에 들어온다.
 - Farther east of the historic station, the two end pavilions frame the patinated dome. To see the clock numerals, iron rings and lamps above the three doorways, look west from 37.55591, 126.97202.
-- 신역사 동쪽 광장(37.55476, 126.97225)에서 서쪽을 보고 야간으로 전환한다. 수평 처마 아래의 대합실과 오른쪽 곡면 유리의 빛이 다르다. 위로 올라가면 대합실 뒤 선로를 덮은 둥근 지붕이 보인다.
-- Look west from 37.55476, 126.97225 and switch to night. The concourse under the broad eave has cooler light than the curved retail facade on the right. From above, the vaulted track roof sits behind the entrance.
+- 신역사 동쪽 광장(37.55476, 126.97225)에서 서쪽을 보고 야간으로 전환한다. 수평 처마 아래의 대합실과 오른쪽 곡면 유리의 빛이 다르다. 위로 올라가면 대합실 뒤의 옥상 주차장과 그 남쪽의 초승달 모양 지붕이 보인다.
+- Look west from 37.55476, 126.97225 and switch to night. The concourse under the broad eave has cooler light than the curved retail facade on the right. From above, roof parking sits behind the entrance, with the crescent roof to its south.
 
 ## 형태 참고 자료 / Visual references
 
@@ -23,7 +23,7 @@ Both station entrances face east toward the square (glTF +X). The modern entranc
 - [신역사 동쪽 출입구 / Modern east entrance](https://commons.wikimedia.org/wiki/File:Seoul_Station_Main_Entrance.jpg), [상가 모서리 / Retail corner](https://commons.wikimedia.org/wiki/File:서울역_롯데_아울렛.jpg), [야경 / Night view](https://commons.wikimedia.org/wiki/File:Seoul_Station_Night_View.JPG). 수평 처마와 그 뒤의 철골, 곡면 유리와 층별 조명의 차이 / Horizontal eave, recessed steelwork, rounded glazing and contrasting bands of light.
 - [대합실 유리와 출입문 / Glass wall and entrance, 2020-05-21](https://commons.wikimedia.org/wiki/File:Seoul_Station_20200521_001.jpg), [역명 뒤 철골 / Trusses behind the lettering, 2020-05-21](https://commons.wikimedia.org/wiki/File:Seoul_Station_20200521_002.jpg). 흰 역명 뒤로 이어지는 푸른 보, 유리 너머의 밝은 천장, 아래 차양에 묻힌 원형 등과 문 위의 황색과 청색 띠 / Blue beams behind the white station name, a pale ceiling visible through the glass, recessed circular lights under the lower canopy and yellow and blue door headers.
 
-사진은 형상과 색을 비교하는 데 썼다. 생성기가 석재와 벽돌 줄눈, 창호와 실내 조명을 512px 텍스처 두 장에 그린다. 기존 랜드마크의 야간 발광 제어를 따르며 시계는 고정이다. 간판 글자는 메시로 만들었다.
+구역사의 벽돌과 돔, 지붕 색은 [한국관광공사 사진 / Korea Tourism Organization photograph](https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=b20d9a19-21de-444c-8066-139beb0405ed)과 대조해 밝게 고쳤다. 사진은 형상과 색을 비교하는 데 썼다. 생성기가 석재와 벽돌 줄눈, 창호와 실내 조명을 512px 텍스처 두 장에 그린다. 기존 랜드마크의 야간 발광 제어를 따르며 시계는 고정이다. 간판 글자는 메시로 만들었다.
 
 Pictures informed the geometry and palette. The generator draws masonry joints, glazing and interior light patterns into two 512 px texture atlases. The existing landmark night cycle controls emission. The clock is static and letters are mesh geometry.
 
@@ -35,9 +35,9 @@ Pictures informed the geometry and palette. The generator draws masonry joints, 
 
 ## 추정 범위 / Estimates
 
-사진은 보이는 형태의 근거다. 치수와 창 수, 유리 반사, 실내와 야간 조명, 후면과 남쪽 연결통로는 추정이다. 동쪽 광장 쪽은 수평 처마로, 그 뒤 선로 위는 기존 원거리 모델에 맞춘 둥근 지붕으로 표현했다. 두 역사의 간격과 계단은 기존 배치를 따르고, 신역사 출입문 다섯 곳은 광장과 높이를 맞췄다. 선로 위로는 기준점 높이에서 8m 이상 공간을 남겼다. 실제 점포의 간판과 영업 상태는 표시하지 않는다.
+사진은 보이는 형태의 근거다. 치수와 창 수, 유리 반사, 실내와 야간 조명, 후면과 남쪽 연결통로는 추정이다. [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer)(2026년 12월 열람)를 눈으로 대조해, 있던 둥근 지붕을 걷어 내고 평평한 옥상 주차장과 북쪽으로 오목한 초승달 지붕으로 바꿨다. 지붕의 높이와 받침, 띠창, 차의 수는 추정이다. 실제 초승달은 양쪽으로 약 20m씩 더 길지만 모델 건물 위에 머물도록 줄였다. 실제 역의 주 출입구는 게임의 출입구보다 남쪽, 초승달의 동쪽 끝에 있다. 두 역사의 간격과 계단은 기존 배치를 따르고, 신역사 출입문 다섯 곳은 광장과 높이를 맞췄다. 선로 위로는 기준점 높이에서 8m 이상 공간을 남겼다. 실제 점포의 간판과 영업 상태는 표시하지 않는다.
 
-The photographs establish visible features. Dimensions, window counts, reflections, interior lighting, rear elevations and the southern link are estimates. The plaza side has a flat canopy. Behind it, the curved roof follows the distant model over the tracks. The spacing and steps retain their original game layout. The five modern entrances share a landing with the plaza. The hall leaves at least 8 m above the landmark origin over the tracks. No commercial signs or real shop occupancy are represented.
+The photographs establish visible features. Dimensions, window counts, reflections, interior lighting, rear elevations and the southern link are estimates. The plaza side has a flat canopy. Compared by eye with [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) (viewed December 2026), the earlier vault was wrong: the real roof is flat parking, with a crescent, concave to the north, over the concourse to its south. Roof heights, struts, the clerestory and the number of cars are estimates. The real crescent runs about 20 m farther at each end and is shortened here to stay over the modelled blocks. The real main entrance stands farther south, at the east end of the crescent, than the one in the game. The spacing and steps retain their original game layout. The five modern entrances share a landing with the plaza. The hall leaves at least 8 m above the landmark origin over the tracks. No commercial signs or real shop occupancy are represented.
 
 신역사 유리 너머의 천장과 보, 기둥은 광장에서 보이는 원근을 두 텍스처에 그려 넣었다. 가까이서 옆으로 이동해도 원근은 고정된다. 전면 창틀과 손잡이, 차양의 매입등은 입체로 표현했다. 조명과 출입문 색띠의 개수와 위치는 추정이며, 실제 출구 번호나 노선을 안내하지 않는다.
 

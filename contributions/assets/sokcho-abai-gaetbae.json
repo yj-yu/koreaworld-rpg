@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    128.592717,
-    38.202417
+    128.592581,
+    38.202971
   ],
-  "notes": "Original model by scripts/blender/gen_hero_sokcho_abai_gaetbae.py. An unpowered raft pulled with hooks along an iron cable: https://bravo.etoday.co.kr/view/atc_view/9436 . The raft, landings and the blue basket-handle arch were compared with https://tong.visitkorea.or.kr/cms/resource/35/4068735_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the arch stands in its true place about 280 m north of the raft. The game map fills the inner channel with land, so the model brings a strip of water about 63 m south of the real crossing, where the ground is level. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
+  "notes": "Original model by scripts/blender/gen_hero_sokcho_abai_gaetbae.py. An unpowered raft pulled with hooks along an iron cable: https://bravo.etoday.co.kr/view/atc_view/9436 . The raft, landings and the blue basket-handle arch were compared with https://tong.visitkorea.or.kr/cms/resource/35/4068735_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the arch stands in its true place about 215 m north of the raft. The raft crosses at its true place on the channel that the game map draws; scripts/bake-river-ground.py lowers both banks to quay height. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
 }

@@ -41,7 +41,7 @@ float n=floor((tag-floor(tag+.5))*32.+.5);\
 return n>.5&&n<11.5?n:max(1.,floor(span/pitch+.35));\
 }\
 uniform vec3 uSkyTint;
-#define WSN (mix(vec3(.87,.935,1.),uSkyTint,.22-.16*uNight)*mix(vec3(1.),vec3(.47,.56,.56),uNight))
+#define WSN (mix(vec3(.87,.935,1.),uSkyTint,.22-.16*uNight)*mix(vec3(1.),vec3(.78,.78,.8),uNight))
 
 float trH(vec2 p){\
 p=fract(mod(p,1024.)*vec2(127.1,311.7));\

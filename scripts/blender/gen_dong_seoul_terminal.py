@@ -6,8 +6,11 @@ blender -b --python-exit-code 1 -P scripts/blender/gen_dong_seoul_terminal.py
 Plan: chunk 20_7 building 7, 119 m by 41 m with a stair core on each end.
 Seven storeys above ground, finished in 1990, 36 intercity bays: Encyclopedia
 of Korean Culture, https://encykorea.aks.ac.kr/Article/E0068000 (text only).
-The 31.9 m height is the map's. Facade modules, colours, sign size, canopy
-depth, bay spacing and roof plant are estimates. No shop or operator names.
+The 31.9 m height is the map's. World Imagery (viewed at 0.47 m per pixel, not
+stored) shows a green waterproofed roof with a white parapet, unbroken white
+bands and dark ribbon windows that wrap round both ends, blank white cores on
+the yard side, and the place of the roof plant. Sign size and place, canopy
+depth, mullion and bay spacing are estimates. No shop or operator names.
 
 +Z faces the street and Gangbyeon Station, +X is north, -Z is the bus yard.
 The street climbs about 5 m from the north end to the south end, so the shop
@@ -30,9 +33,9 @@ glass = Part('Terminal_Glazing', .2, .35)
 warm = Part('Terminal_Warm_Glow', .5, 0, (1, .83, .56), 1.3)
 blue = Part('Terminal_Name_Glow', .45, 0, (.16, .42, 1), 1.9)
 
-TILE, TRIM, STONE = 0xe6e2d8, 0xc3beb2, 0x9a968e
+TILE, TRIM, STONE = 0xf0f0ec, 0xd4d5d0, 0x9a968e
 SEAM, FRAME, STEEL = 0x8c877b, 0x5b6469, 0x8b969b
-NAVY, WHITE, ROOF, DARK = 0x23508f, 0xf2f1ea, 0x8a8b86, 0x3b4043
+NAVY, WHITE, ROOF, DARK = 0x23508f, 0xf2f1ea, 0x579a78, 0x3b4043
 PANES = (0x31424d, 0x374a55, 0x2b3a45, 0x3f545e, 0x2f4048)
 FLOORS = (10, 14.1, 18.2, 22.3, 26.4)
 TOP, PARAPET = 30.5, 31.9
@@ -44,7 +47,7 @@ def pane(w, u0, u1, y0, y1, d, lit=.3):
     part = warm if random.random() < lit else glass
     color = random.choice(PANES)
     blind = random.random()
-    if blind < .3:
+    if blind < .14:
         cut = y1-(y1-y0)*random.choice((.22, .4, .62))
         w.rect(shell, u0, u1, cut, y1, d, 0xa7a79b, (.8, .8, .62, .62))
         w.rect(part, u0, u1, y0, cut, d, color, (1.2, 1.2, .9, .9))
@@ -75,21 +78,15 @@ def tiles(w, u0, u1, y0, y1, n, base=TILE):
             w.rect(shell, a-.06, a, y0, y1, 0, SEAM)
 
 
-def slab(w, bays, u0, u1, floors=FLOORS, bottom=8.95, n=5, lit=.3):
-    """One wing: piers between ribbon windows, spandrels through all bays."""
-    size = (u1-u0)/bays
+def slab(w, bays, u0, u1, floors=FLOORS, bottom=8.95, n=6, lit=.16):
+    """Unbroken bands: a white spandrel and a dark ribbon window per storey."""
     y = bottom
     for f in floors:
         tiles(w, u0, u1, y, f+1.05, bays)
-        for b in range(bays):
-            a, z = u0+b*size, u0+(b+1)*size
-            w.rect(shell, a, a+.45, f+1.05, f+3.1, 0, TILE, .97)
-            w.rect(shell, z-.45, z, f+1.05, f+3.1, 0, TILE, .97)
-            ribbon(w, a+.45, z-.45, f+1.05, f+3.1, n, lit)
+        ribbon(w, u0, u1, f+1.05, f+3.1, bays*n, lit)
         y = f+3.1
-    tiles(w, u0, u1, y, PARAPET-.75, bays)
-    w.rect(shell, u0, u1, PARAPET-.75, PARAPET-.25, 0, NAVY)
-    w.bar(shell, u0, u1, PARAPET-.25, PARAPET+.1, 0, .16, TRIM, 'tb')
+    tiles(w, u0, u1, y, PARAPET-.1, bays)
+    w.bar(shell, u0, u1, PARAPET-.1, PARAPET+.1, 0, .12, WHITE, 'tb')
 
 
 def doors(w, u, floor, n=4, height=2.5):
@@ -132,10 +129,7 @@ HALL = 9.2
 south, north = (1.6, mid-HALL), (mid+HALL, 2*X-1.6)
 for a, b in ((0, 1.6), (2*X-1.6, 2*X)):
     front.rect(shell, a, b, -3, 8.95, 0, STONE, (.7, .7, 1, 1))
-    front.rect(shell, a, b, 8.95, PARAPET-.75, 0, TILE, (.88, .88, 1, 1))
-    front.rect(shell, a, b, PARAPET-.75, PARAPET+.1, 0, NAVY)
-slab(front, 5, *south)
-slab(front, 5, *north)
+slab(front, 12, 0, 2*X)
 
 SIGNS = (0x6d7f8d, 0x8a5a4b, 0x57705d, 0xb7ab8a, 0x4d607c)
 # South: the paving reaches 2 to 3.5 m at the wall and 6.6 m at the kerb.
@@ -180,14 +174,15 @@ def canopy(w, u0, u1, y, deep, lamps):
 canopy(front, south[0], south[1], 9.15, 3.4, 9)
 canopy(front, north[0], north[1], 5.2, 3.4, 9)
 
-# Central ticket hall: a projecting frame, three-storey glazing above it.
+# Central ticket hall: a two-storey block in front of the bands.
+HTOP = 11
 hall = Wall((-HALL, ZF+1.6), (HALL, ZF+1.6))
 W = hall.w
 for a, b in ((-HALL, -HALL), (HALL, HALL)):
     s = Wall((a, ZF), (a, ZF+1.6)) if a < 0 else Wall((a, ZF+1.6), (a, ZF))
-    s.rect(shell, 0, 1.6, -3, PARAPET+1.6, 0, TILE, (.7, .7, .92, .92))
+    s.rect(shell, 0, 1.6, -3, HTOP, 0, TILE, (.7, .7, .92, .92))
 for a, b in ((0, 1.5), (W-1.5, W)):
-    hall.rect(shell, a, b, -3, PARAPET+1.6, 0, TILE, (.78, .78, 1.05, 1.05))
+    hall.rect(shell, a, b, -3, HTOP, 0, TILE, (.78, .78, 1.05, 1.05))
 hall.rect(shell, 1.5, W-1.5, -3, 2.05, -.42, STONE, .7)
 hall.reveal(shell, 1.5, W-1.5, 2.05, 8.7, .42, DARK)
 for u in (4.3, W/2, W-4.3):
@@ -203,34 +198,18 @@ for i in range(10):
         hall.bar(shell, a-.05, a+.05, 5.8, 8.7, -.42, -.28, STEEL, 'lr')
 hall.rect(shell, 1.5, W-1.5, 8.7, 10.6, 0, WHITE, .95)
 hall.text(blue, '동서울종합터미널', W/2, 9.65, 1.25, .01, .1, 0x1d55a5, 1.2)
-hall.reveal(shell, 1.5, W-1.5, 10.6, 30.1, .5, TRIM)
-rows = (10.6, 14.1, 18.2, 22.3, 26.4, 30.1)
-for j in range(5):
-    y0, y1 = rows[j], rows[j+1]
-    hall.rect(glass, 1.5, W-1.5, y0, y0+.8, -.5, 0x5e7f98, (.8, .8, 1, 1))
-    hall.bar(shell, 1.5, W-1.5, y0+.8, y0+.88, -.5, -.38, STEEL, 'tb')
-    for i in range(10):
-        a = 1.5+i*(W-3)/10
-        pane(hall, a, a+(W-3)/10, y0+.88, y1, -.5, .45)
-for i in range(1, 10):
-    a = 1.5+i*(W-3)/10
-    hall.bar(shell, a-.07, a+.07, 10.6, 30.1, -.5, -.22, STEEL, 'lr')
-hall.rect(shell, 1.5, W-1.5, 30.1, PARAPET+1.6, 0, TILE)
-shell.box(-HALL, HALL, PARAPET+1.4, PARAPET+1.6, 17.4, ZF+1.6, TRIM, 'bf')
-back = Wall((HALL, 17.4), (-HALL, 17.4))
-back.rect(shell, 0, W, TOP, PARAPET+1.4, 0, TRIM)
-for x in (-HALL, HALL):
-    s = Wall((x, 17.4), (x, ZF)) if x < 0 else Wall((x, ZF), (x, 17.4))
-    s.rect(shell, 0, s.w, TOP, PARAPET+1.5, 0, TRIM, .9)
+hall.rect(shell, 1.5, W-1.5, 10.6, HTOP, 0, TRIM)
+shell.box(-HALL, HALL, HTOP-.02, HTOP, ZF, ZF+1.6, TRIM, 'bf')
+# Large letters on the blank band under the parapet, facing the station.
+front.text(blue, '동서울종합터미널', X, 30.62, 1.75, .02, .2, 0x1d55a5, 1.5, 0x173f7c)
 entry = Wall((-HALL, ZF+1.6), (HALL, ZF+1.6))
 canopy(entry, .2, W-.2, 7.9, 3.6, 5)
 
 # ---- bus yard side ----
 yard = Wall((X, ZB), (-X, ZB))
 for a, b in ((0, .7), (2*X-.7, 2*X)):
-    yard.rect(shell, a, b, -3, PARAPET-.75, 0, TILE, (.7, .7, 1, 1))
-    yard.rect(shell, a, b, PARAPET-.75, PARAPET+.1, 0, NAVY)
-slab(yard, 10, .7, 2*X-.7, n=3, lit=.22)
+    yard.rect(shell, a, b, -3, 8.95, 0, TILE, (.7, .7, 1, 1))
+slab(yard, 12, 0, 2*X, n=4)
 BAYS = 24
 size = (2*X-1.4)/BAYS
 yard.rect(shell, .7, 2*X-.7, -3, .7, 0, STONE, .7)
@@ -303,32 +282,17 @@ def wing(points, sign):
             w.rect(shell, 0, w.w, y0, y1, 0, STONE, (.8, .8, .97, .97))
             if y0 > 0:
                 w.rect(shell, 0, w.w, y0-.06, y0, 0, DARK)
-        if stair:
-            c = w.w/2
-            storeys(w, 0, c-.9, 5.1, 32.6)
-            storeys(w, c+.9, w.w, 5.1, 32.6)
-            y = 5.1
-            for f in (6.6, 10.7, 14.8, 18.9, 23, 27.1):
-                w.rect(shell, c-.9, c+.9, y, f, 0, TILE, .92)
-                ribbon(w, c-.9, c+.9, f, f+2.3, 2, .8, .25)
-                y = f+2.3
-            w.rect(shell, c-.9, c+.9, y, 32.6, 0, TILE)
-            w.rect(shell, 0, w.w, 32.6, 33.4, 0, NAVY)
-        elif w.w > 8:
+        if w.w > 8 and (stair or sign > 0 or a[1] > 0):
+            # The bands run round the corner and over the street half of the core.
             n = 2
             y = 5.1
             for f in (6.15, *[v+1.05 for v in FLOORS]):
                 tiles(w, 0, w.w, y, f, n)
-                for a0, b0 in ((0, .9), (w.w-.9, w.w)):
-                    w.rect(shell, a0, b0, f, f+2.05, 0, TILE)
-                ribbon(w, .9, w.w-.9, f, f+2.05, 5)
+                ribbon(w, 0, w.w, f, f+2.05, 6, .2)
                 y = f+2.05
-            tiles(w, 0, w.w, y, PARAPET-.75, n)
-            w.rect(shell, 0, w.w, PARAPET-.75, PARAPET+.1, 0, NAVY)
+            tiles(w, 0, w.w, y, PARAPET+.1, n)
         else:
-            high = 33.4 if abs(a[0]) > 52 or abs(b[0]) > 52 else PARAPET+.1
-            storeys(w, 0, w.w, 5.1, high-.8)
-            w.rect(shell, 0, w.w, high-.8, high, 0, NAVY)
+            storeys(w, 0, w.w, 5.1, PARAPET+.1)
 
 
 wing([(X, ZF), (X, 10.8), (56.6, 10.8), (57.6, 9.6), (57.6, .7), (59.4, -.4), (59.4, -7.9), (58, -9.1),
@@ -346,43 +310,38 @@ for box in ((-X, X, ZF-.35, ZF), (-X, X, ZB, ZB+.35), (-X, -X+.35, ZB+.35, ZF-.3
     shell.face([(x0, PARAPET+.1, z1), (x1, PARAPET+.1, z1), (x1, PARAPET+.1, z0), (x0, PARAPET+.1, z0)], TRIM, 1.05)
 for s, outline in ((1, [(X, 10.8), (56.6, 10.8), (57.6, 9.6), (57.6, .7), (59.4, -.4), (59.4, -7.9), (58, -9.1), (X, -9.1)]),
                    (-1, [(-X, -9.2), (-57.3, -9.2), (-58.6, -8), (-58.6, -.4), (-57.4, .7), (-56.3, 9.8), (-55.2, 10.8), (-X, 10.8)])):
-    shell.lid(outline, 33.4, ROOF, 1)
-    x = s*X
-    w = Wall((x, -9.15), (x, 10.8)) if s > 0 else Wall((x, 10.8), (x, -9.15))
-    w = Wall(*( [(X, -9.1), (X, 10.8)] if s > 0 else [(-X, 10.8), (-X, -9.2)] ))
-    w.rect(shell, 0, w.w, TOP, 33.4, 0, TILE, .85)
+    shell.lid(outline, TOP, ROOF, .95)
+    for a, b in zip(outline, outline[1:]):
+        w = Wall(b, a)
+        w.rect(shell, 0, w.w, TOP, PARAPET+.1, .02, TRIM, .85)
 
-# Plant rooms with louvres, cooling towers, tank, ducts and guard rails.
-for x0, x1, z0, z1, h in ((-34, -20, -13, -3, 4), (18, 36, -14, -4, 3.7), (-8, 8, -16, -8, 5)):
-    shell.box(x0, x1, TOP, TOP+h, z0, z1, 0xbdb8aa, 'b')
-    shell.box(x0-.25, x1+.25, TOP+h, TOP+h+.22, z0-.25, z1+.25, TRIM, '')
-    w = Wall((x0, z1), (x1, z1))
-    for k in range(3):
-        a = 1.2+k*(w.w-2)/3
-        for j in range(5):
-            w.bar(shell, a, a+(w.w-2)/3-.8, TOP+.8+j*.42, TOP+1.05+j*.42, 0, .1, DARK, 'tb')
-for x in (-15.5, -11.5, 12, 15.2):
-    shell.box(x-1.5, x+1.5, TOP+.35, TOP+2.4, -14.5, -11.5, 0xa9b3b5, 'b')
-    shell.drum(x, -13, 1.15, TOP+2.4, TOP+3, 0x6b7478, 12)
-shell.drum(42, 2, 2.2, TOP+.5, TOP+3.6, 0x9fb3bb, 14)
-for x in (-44, -40):
-    shell.box(x-1, x+1, TOP+.3, TOP+1.8, -8, -5, 0xc3c7c5, 'b')
-shell.box(-20, 18, TOP+.5, TOP+1.1, -6.4, -5.6, 0xaab1b2, 'lr')
-shell.box(-39, -34, TOP+.5, TOP+1.1, -7, -6.4, 0xaab1b2, 'lr')
+# Roof plant where the satellite shows it: two lift houses, a screened cooling
+# tower at the south end, a row of ducts at the north end, a low upstand.
+def house(x0, x1, z0, z1, h, color=0xd9dad5):
+    shell.box(x0, x1, TOP, TOP+h, z0, z1, color, 'b')
+    shell.box(x0-.25, x1+.25, TOP+h, TOP+h+.2, z0-.25, z1+.25, WHITE, '')
+    for a, b in (((x0, z1), (x1, z1)), ((x0, z0), (x0, z1))):
+        w = Wall(a, b)
+        for j in range(4):
+            w.bar(shell, 1, w.w-1, TOP+h-2.1+j*.42, TOP+h-1.86+j*.42, 0, .1, DARK, 'tb')
 
-# Name on the roof, facing the station. Steel frame with raking struts.
-sign = Wall((-24, 16.6), (24, 16.6))
-for i in range(9):
-    u = 1.5+i*5.625
-    sign.bar(shell, u-.09, u+.09, TOP, 38.2, -.12, .06, STEEL, 'lrt')
-    x, _, z = sign(u, 0, -.12)
-    for s in (0, 1):
-        q = [(x-.06, 37, z), (x+.06, 37, z), (x+.06, TOP, z-3.4), (x-.06, TOP, z-3.4)]
-        shell.face(q if s else q[::-1], STEEL, .9)
-back = Wall((24, 16.44), (-24, 16.44))
-for y in (34.1, 36, 37.8):
-    sign.bar(shell, .8, 47.2, y-.07, y+.07, -.04, .1, STEEL, 'tb')
-    back.rect(shell, .8, 47.2, y-.07, y+.07, 0, STEEL)
-sign.text(blue, '동서울종합터미널', 24, 36, 3.9, .12, .3, 0x1d55a5, 1.33, 0x173f7c)
+
+house(-31.5, -22.5, -11, -3, 3.8)
+house(33.5, 42.5, -11, -2, 4)
+shell.drum(-27, -7, 1.6, TOP+4, TOP+6.2, 0x9fb3bb, 14)
+for x0, x1, z0, z1 in ((-49.5, -37.5, 1, 1.25), (-49.5, -37.5, -13.25, -13), (-49.5, -49.25, -13, 1), (-37.75, -37.5, -13, 1)):
+    shell.box(x0, x1, TOP, TOP+2.6, z0, z1, 0x9db0a4, 'b')
+for z in (-10, -6, -2):
+    shell.box(-46.5, -40.5, TOP+.3, TOP+2.3, z-1.5, z+1.5, 0xb9c0bf, 'b')
+    for x in (-45, -42):
+        shell.drum(x, z, 1.15, TOP+2.3, TOP+2.8, 0x6b7478, 12)
+for x in (21.5, 24, 26.5, 29):
+    shell.box(x-.7, x+.7, TOP+.4, TOP+1.7, -14, -1, 0xe3e4e0, 'lr')
+for x in (46, 48.6):
+    for z in (-16.5, -13.5, -10.5):
+        shell.box(x-.9, x+.9, TOP+.2, TOP+1.7, z-1, z+1, 0xc3c7c5, 'b')
+shell.box(-35, 33, TOP, TOP+.45, -8.7, -8.45, WHITE, 'b')
+for x in (-35, -8, 18):
+    shell.box(x-.12, x+.12, TOP, TOP+.45, ZB+.35, -8.7, WHITE, 'b')
 
 write('dong-seoul-terminal', (shell, glass, warm, blue))

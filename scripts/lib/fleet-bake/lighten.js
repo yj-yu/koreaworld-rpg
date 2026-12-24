@@ -30,7 +30,7 @@ export function simplify({ p, n, c, m, s }, error, { normal = .012, color = .05,
 
 // 타이어 색 셋(cars.js의 tyre, wall, groove)
 const linear = h => [16, 8, 0].map(b => { const x = (h >> b & 255) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
-const RUBBER = [0x1c1e20, 0x232528, 0x0e1014].map(linear), LAMP = [0xdcf1ff, 0xc8202c, 0x96182a, 0xf59a1c].map(linear); // 전조등, 미등, 방향등
+const RUBBER = [0x1c1e20, 0x232528, 0x0e1014].map(linear), LAMP = [0xdcf1ff, 0xc8202c, 0x96182a, 0xf59a1c].map(linear), DIGIT = [linear(0x34414a)]; // 전조등, 미등, 방향등. DIGIT: 번호판 숫자 자리표시(얇은 막대라 합치면 사라진다)
 
 // 같은 칠인지 가르는 번호: 그늘과 유리의 밝기 기울기에는 바뀌지 않는다. 칠이 갈리는 선을 지켜야 멀리서 창과 등의 색이 번지지 않는다.
 const paintOf = (c, i) => { const [r, g, b] = [c[i], c[i + 1], c[i + 2]], m = Math.max(r, g, b); return m < .045 ? 0 : (m > .5 ? 100 : 200) + Math.round(r / m * 3) * 4 + Math.round(b / m * 3); };
@@ -123,25 +123,56 @@ function plainWheels(g) {
   for (const [name, a, b] of [['position', P, p], ['normal', N, m], ['color', K, c]]) out.setAttribute(name, new A(new Float32Array(keep(a).concat(b)), 3));
   return out;
 }
+// 줄이면서 철판이 몇 mm 움직이면 얇은 문틈 선이 그 아래로 묻혀 점선처럼 끊긴다. 선의 꼭짓점을 법선 방향으로 줄어든 철판 바로 위까지 옮긴다.
+function settle(line, skin, near = .02, above = .004) {
+  const S = skin.p, cell = .12, grid = new Map(), id = (x, y, z) => x + ',' + y + ',' + z, at = v => Math.floor(v / cell);
+  for (let o = 0; o < S.length; o += 9) {
+    const [a, b] = [Math.min, Math.max].map(f => [0, 1, 2].map(k => at(f(S[o + k], S[o + 3 + k], S[o + 6 + k]) + (f === Math.min ? -near : near))));
+    for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) { const k = id(x, y, z); (grid.get(k) || grid.set(k, []).get(k)).push(o); }
+  }
+  const height = (P, n) => { // 점에서 법선을 따라 가장 가까운 철판까지의 거리. 백미러 다리처럼 겹쳐 지나가는 부품은 멀어서 빠진다
+    let top = null;
+    for (const o of grid.get(id(...P.map(at))) ?? []) {
+      const e = [0, 1, 2].map(k => S[o + 3 + k] - S[o + k]), f = [0, 1, 2].map(k => S[o + 6 + k] - S[o + k]), m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...m), d = m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
+      if (Math.abs(d) < l * .5 || l < 1e-8) continue;
+      const q = [0, 1, 2].map(k => S[o + k] - P[k]), h = (m[0] * q[0] + m[1] * q[1] + m[2] * q[2]) / d; if (Math.abs(h) > near) continue;
+      const c = [0, 1, 2].map(k => n[k] * h - q[k]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ee = dot(e, e), ff = dot(f, f), ef = dot(e, f), D = ee * ff - ef * ef, u = (dot(c, e) * ff - dot(c, f) * ef) / D, v = (dot(c, f) * ee - dot(c, e) * ef) / D;
+      if (u > -.01 && v > -.01 && u + v < 1.01 && (top === null || Math.abs(h) < Math.abs(top))) top = h;
+    }
+    return top;
+  };
+  const p = line.p, n = line.n, lift = (i, h) => { for (let k = 0; k < 3; k++) p[i + k] += n[i + k] * h; };
+  for (let i = 0; i < p.length; i += 3) { const h = height(p.slice(i, i + 3), n.slice(i, i + 3)); if (h !== null) lift(i, h + above); }
+  // 긴 조각의 가운데가 불룩한 철판에 묻히면 그 양 끝을 함께 든다
+  const up = new Map(), key = i => [0, 1, 2].map(k => Math.round(p[i + k] * 1e4)).join(), keys = Array.from({ length: p.length / 3 }, (_, i) => key(i * 3));
+  for (let t = 0; t < p.length; t += 9) for (const [a, b] of [[0, 3], [3, 6], [6, 0]]) for (const w of [.2, .35, .5, .65, .8]) {
+    const on = q => [0, 1, 2].map(k => q[t + a + k] * (1 - w) + q[t + b + k] * w), h = height(on(p), on(n)); if (h === null || h < -.001) continue;
+    for (const v of [a, b]) { const k = keys[(t + v) / 3]; up.set(k, Math.max(up.get(k) ?? 0, Math.min(h + .002, .01))); }
+  }
+  keys.forEach((k, i) => { if (up.has(k)) lift(i * 3, up.get(k)); });
+  return line;
+}
 function reduce(geo, error, lines, visible) {
   const g = geo.index ? geo.toNonIndexed() : geo, { position, normal, color } = g.attributes;
   const seen = visible ? visible.slice() : outside(position.array), P = position.array;
-  // 문틈 같은 1 cm 안쪽의 검은 선은 멀리서 점점이 끊겨 반짝이므로 뺀다.
-  if (!lines) for (let t = 0; t < seen.length; t++) if (color.array[t * 9] < .0055 && color.array[t * 9 + 2] < .0065) {
+  // 문틈 같은 1 cm 안쪽의 검은 선: 멀리서는 점점이 끊겨 반짝이므로 빼고, 일반 형상에서는 따로 줄여 줄어든 철판 위에 다시 얹는다.
+  const slit = t => {
+    if (!seen[t] || color.array[t * 9] >= .0055 || color.array[t * 9 + 2] >= .0065) return false;
     const e = [0, 1, 2].map(k => [0, 1, 2].map(j => P[t * 9 + (k + 1) % 3 * 3 + j] - P[t * 9 + k * 3 + j])), [a, b] = e;
     const area = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
-    if (area / Math.max(...e.map(v => Math.hypot(...v))) < .0095) seen[t] = 0;
-  }
+    return area / Math.max(...e.map(v => Math.hypot(...v))) < .0095;
+  }, slits = Uint8Array.from(seen, (_, t) => +slit(t));
+  if (!lines) slits.forEach((q, t) => { if (q) seen[t] = 0; });
   // 타이어와 등은 따로 줄인다. 타이어는 둘레가 둥글어야 하고, 등은 작아도 남아야 밤에 켜진다.
   const is = (t, list) => [0, 1, 2].every(v => list.some(q => q.every((x, k) => Math.abs(color.array[t * 9 + v * 3 + k] - x) < 2e-4)));
-  const kind = Uint8Array.from(seen, (s, t) => s && (is(t, RUBBER) ? 2 : is(t, LAMP) ? 3 : 1));
+  const kind = Uint8Array.from(seen, (s, t) => s && (slits[t] ? 4 : is(t, RUBBER) ? 2 : is(t, LAMP) || lines && is(t, DIGIT) ? 3 : 1));
   const part = (want, e, o) => {
     const pick = a => a.array.filter((_, i) => kind[i / 9 | 0] === want), p = pick(position), q = pick(color);
     return p.length ? simplify({ p, n: pick(normal), c: q, m: Float64Array.from({ length: p.length / 9 }, (_, i) => paintOf(q, i * 9)) }, e, { prune: true, ...o }) : { p: [], n: [], c: [] };
   };
-  const r = part(1, error, { normal: .02, color: .12 }), w = part(2, error / 2, { normal: .01, color: .05 }), l = part(3, error / 2, { normal: .01, prune: false });
+  const r = part(1, error, { normal: .02, color: .12 }), w = part(2, error / 2, { normal: .01, color: .05 }), l = part(3, error / 2, { normal: .01, prune: false }), g4 = lines ? settle(part(4, .0018 + Math.max(0, error - .01) * .7, { normal: .003, prune: false }), r) : { p: [], n: [], c: [] };
   const out = g.clone();
-  for (const [k, v] of [['position', r.p.concat(w.p, l.p)], ['normal', r.n.concat(w.n, l.n)], ['color', r.c.concat(w.c, l.c)]]) out.setAttribute(k, new position.constructor(new Float32Array(v), 3));
+  for (const [k, v] of [['position', r.p.concat(w.p, l.p, g4.p)], ['normal', r.n.concat(w.n, l.n, g4.n)], ['color', r.c.concat(w.c, l.c, g4.c)]]) out.setAttribute(k, new position.constructor(new Float32Array(v), 3));
   return out;
 }
 
