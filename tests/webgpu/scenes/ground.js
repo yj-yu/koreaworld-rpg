@@ -28,6 +28,12 @@ const lots = T => {
   const d = new Uint8Array(4096); for (let i = 0; i < 1024; i++) { d[i * 4] = i * 37 % 256; d[i * 4 + 1] = i % 3; d[i * 4 + 2] = i % 5 ? 0 : 255; }
   const t = new T.DataTexture(d, 32, 32); t.magFilter = t.minFilter = T.LinearFilter; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true; return t;
 };
+// A map of the sea for the whole scene: the shore runs across it, sandy on one half, and it goes on as open sea outside
+const seaMap = T => {
+  const d = new Uint8Array(512 * 768 * 4);
+  for (let j = 0; j < 768; j++) for (let i = 0; i < 512; i++) { const near = j < 512; d.set(near ? [Math.max(0, Math.min(255, 48 + (i - 254) * 20)), 230, j > 255 ? 255 : 0, 255] : [i > 128 ? 40 : 0, 255, 0, 255], (j * 512 + i) * 4); }
+  const t = new T.DataTexture(d, 512, 768); t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; return t;
+};
 const camera = (T, a, b, fov = 60) => { const c = new T.PerspectiveCamera(fov, W / H, .3, 20000); c.position.set(...a); c.lookAt(...b); c.updateMatrixWorld(); return c; };
 
 const sky = T => {
@@ -44,7 +50,7 @@ async function kit(T, gl) {
   edge.set([-6.5, 1, 0, 5, 1, 0, 1, 4 | 1 << 4 | 2 << 6 | 3 << 8], 0);
   const u = {
     uTrace: n(0), uFrontage: n(null), uRain: n(0), tScanTint: n(noiseTexture(T, 1)), tScanRelief: n(noiseTexture(T, 2)), uScans: n(0),
-    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)), tWall: n(wall(T)),
+    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)), tWall: n(wall(T)), tSea: n(seaMap(T)), uSea: n(new Float32Array(16)),
     tSeoulNight: n(noiseTexture(T, 6)), uTime: n(12.34), uNight: n(0), uSkyTint: n(new T.Color(.45, .66, .85)), uWindowRates: n([.3, .4, .5, .6]), uWet: n(0), uSnow: n(0), uSnowAge: n(0),
     uHo: n(new Float32Array(128)), uSZ: n(new Float32Array(96)), uR01O: n(new T.Vector3(0, 0, 8192)), uShopEdge: n(edge), uMetroOpening: n(new Float32Array(8)),
     uSgT: n(new T.Vector3(2.3, 1.75, .85)), uSgA: n(.5), uSnowL: n(new T.Vector2(9999, 0)), uR01Walk: n(0), tR01WalkA: n(noiseTexture(T, 7, true)), tR01WalkN: n(upright(noiseTexture(T, 8))), uPlazaOrigin: n(new T.Vector2(-60, 0)),
@@ -144,6 +150,15 @@ async function terrain(T, gl) {
     ['worn lots', near, lit(0, 0, { uRoadAge: 1, uTrace: 1 })], ['worn lots from above', above, lit(0, 0, { uRoadAge: 1, uTrace: 0 })],
   ] };
 }
+// Waves, surf on sand and white water on rocks, as public/nature/sea.js maps them. Off everywhere else in this file.
+async function sea(T, gl) {
+  const k = await kit(T, gl), { u, scene, patch, lit } = k, g = landGeometry(T, 400, 40, 0), p = g.attributes.position, c = g.attributes.color;
+  for (let i = 0; i < p.count; i++) { const wet = p.getX(i) > -5; p.setY(i, wet ? 0 : .8); c.setXYZ(i, ...(wet ? [.015, .048, .135] : p.getZ(i) > 0 ? [.46, .39, .25] : [.25, .36, .2])); }
+  g.computeVertexNormals(); scene.add(new T.Mesh(g, await patch(landMaterial(T), landHook(k))));
+  u.uSea.value.set([-2550, -2550, .1, 1, -16384, -16384, 1 / 128, 1, .008, .05, .1, .02, .34, .085, .05, .3]);
+  const eye = camera(T, [-14, 3, 40], [60, 0, 10]), high = camera(T, [-60, 90, 120], [30, 0, 0]), rocks = camera(T, [-14, 6, -30], [20, 0, -60]);
+  return { scene, views: [['beach', eye, lit(0, 0)], ['from the air', high, lit(0, 0)], ['rocks', rocks, lit(0, 0)], ['night', eye, lit(1, 0)], ['cinematic', eye, lit(0, 0, { uTrace: 2 })], ['no sea map', high, () => { lit(0, 0)(); u.uSea.value.fill(0); }]] };
+}
 async function mountains(T, gl) {
   const k = await kit(T, gl), { u, scene, patch, lit } = k, land = landHook(k);
   // The far sheet hides each kilometre that has a detailed tile.
@@ -163,4 +178,4 @@ async function plaza(T, gl) {
   const cam = camera(T, [4, 9, 20], [4, 0, 0]);
   return { scene, views: [['procedural', cam, lit(0, 0, { uR01Walk: 0 })], ['paving', cam, lit(0, 0, { uR01Walk: 1 })], ['paving, rain', cam, lit(0, 1, { uR01Walk: 1 })]] };
 }
-export default { roads, terrain, mountains, plaza };
+export default { roads, terrain, sea, mountains, plaza };

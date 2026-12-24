@@ -1188,6 +1188,8 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     }
     return bad;
   }
+  // 집과 하던 일은 그 몸의 것이다. 몸이 바뀌면 문밖으로 나와, 다음 몸이 남의 집에 남거나 요리 값과 욕구를 대신 받지 않게 한다
+  addEventListener('koop:body', () => { if (cur) exit(true); });
   addEventListener('keydown', e => {
     if (!cur || !menuActs) return;
     const n = +e.key; if (n >= 1 && n <= menuActs.length) { e.preventDefault(); e.stopImmediatePropagation(); pickAct(n - 1); }
@@ -1230,7 +1232,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   function enter(opts = {}) {
     if (cur) return Promise.resolve(true);
     if (entering) return entering;
-    const start = () => enter0(opts);
+    const start = live => enter0({ live, ...opts });
     // Life already covers the teleport and module fetch. Direct entries start here.
     const job = opts.loading ? start() : loadRoom('home', '우리 집', start);
     return (entering = job.finally(() => { entering = null; }));
@@ -1242,7 +1244,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const lsv = ldJ('seoulworld-rpg.life.v1', {}), room = lsv.room || {};
     const pl = placeHome(h); if (opts.type) pl.type = opts.type;
     const dress = fabrics(pl.type);
-    await new Promise(r => setTimeout(r, 480));
+    // The family is welcome but not needed. From here to the end nothing waits, so the room is either open or not there.
+    await Promise.all([new Promise(r => setTimeout(r, 480)), Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
+    if (opts.live && !opts.live()) return false;
     const built = build({ type: pl.type, items: (room.it || []).map(o => o[0]), wall: room.w || 0, floor: room.f || 0 });
     const scene = new THREE.Scene(), O = new THREE.Vector3(pl.cx, pl.fy, pl.cz);
     built.group.position.copy(O); scene.add(built.group); built.group.updateMatrixWorld(true);
@@ -1260,7 +1264,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const layout = built.cloth;
     dress?.(() => cur?.built.cloth === layout && cur.built);
     cur.yaw = built.entry.yaw; // 현관에서 집 안(남쪽)을 봄
-    makeSteam(); makeCritters(); await BODYP; makeFamily(ph.fam, low);
+    makeSteam(); makeCritters(); makeFamily(ph.fam, low);
     setLights(null); envMap();
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
@@ -1273,6 +1277,13 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   }
   function envMap() { // 방 안을 비추는 반사광(환경맵): 지금 조명으로 한 번 굽는다
     try { const pm = new THREE.PMREMGenerator(R); cur.env?.dispose(); cur.env = pm.fromScene(cur.scene, 0.04, 0.1, 40, { size: 128, position: cur.O.clone().add(new THREE.Vector3(...cur.built.envAt)) }); pm.dispose(); cur.scene.environment = cur.env.texture; cur.scene.environmentIntensity = 0.85; } catch {}
+  }
+  // The bake lives on the graphics card only. After a lost context it is made again, once the shapes of the room are back to stand in it.
+  let relight = false;
+  R.domElement?.addEventListener?.('webglcontextrestored', () => { relight = !!cur; });
+  function bakeAgain() {
+    let all = true; cur.scene.traverse(o => { if (o.geometry && globalThis.__koopRest?.whole(o.geometry) === false) all = false; });
+    if (all) { relight = false; envMap(); }
   }
   // 낮밤: 바깥 해의 방향, 색, 세기를 실내 창 빛으로. 밤과 노을엔 천장 등을 켠다(직접 끄고 켤 수 있음)
   function setLights(on) {
@@ -1482,7 +1493,15 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       case 'rest': startPose('sit', seat, 6, { done: () => { apply('rest', a[0] + ' ' + a[1]); finish(T.done.rest); } }); return;
       case 'tv': case 'console': startPose('sit', seat, 8, { fx: k === 'console' ? 'tvgame' : 'tv', done: () => { apply(k, a[0] + ' ' + a[1]); finish(T.done[k]); } }); return;
       case 'pc': case 'game': startPose('sit', seat, 8, { fx: k === 'game' ? 'pcgame' : 'pc', done: () => { apply(k === 'game' ? 'console' : 'pc', a[0] + ' ' + a[1]); finish(T.done[k]); } }); return;
-      case 'sleep': startPose('lie', lie, 3.2, { lock: 1, fx: 'sleep', done: () => { G.env?.applyTod?.(3); apply('sleep', a[0] + ' ' + a[1]); setLights(false); envMap(); finish(T.done.sleep); evNight(cur?.pl); } }); return;
+      case 'sleep': startPose('lie', lie, 3.2, { lock: 1, fx: 'sleep', done: () => {
+        // 깃든 동안 하늘은 그 사람의 시계를 따르므로 하늘만 아침으로 바꾸면 곧 되돌아간다. 밤에는 시계를 아침까지 넘기고, 낮이나 함께하기에서는 낮잠으로 본다
+        const N = typeof G.npc === 'function' ? G.npc() : G.npc, h = N?.life ? N.simH : null, live = G.online?.hour != null;
+        if (live || h >= 5 && h < 18) { apply('nap', a[0] + ' ' + a[1]); finish(T.done.nap); return; }
+        apply('sleep', a[0] + ' ' + a[1]);
+        if (h != null) { const r = N.life.n.plan?.find(x => x[0] >= 5 && x[2] !== 'home_rest'); setLights(false); finish(T.done.sleep); N.skipBand(max(5, min(9, r?.[0] ?? 7) - .5)); }
+        else { G.env?.applyTod?.(3); setLights(false); envMap(); finish(T.done.sleep); }
+        evNight(cur?.pl);
+      } }); return;
       case 'nap': startPose('lie', lie, 5, { done: () => { apply('nap', a[0] + ' ' + a[1]); finish(T.done.nap); } }); return;
       case 'read':
         startPose(seat || lie ? 'sit' : 'stand', homeReadingAt(sp), 6, { fx: 'read', done: () => { apply('read', a[0] + ' ' + a[1]); finish(T.done.read); } });
@@ -1620,6 +1639,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   function render(scene, camera) {
     const c = cur; if (!c || scene !== G.scene) return origRender.call(R, scene, camera);
     const dt = min(0.05, (performance.now() - (c.lastT || performance.now())) / 1000); c.lastT = performance.now();
+    if (relight) bakeAgain();
     if (c.tod !== (G.env?.tod || 'noon')) { const t2 = G.env?.tod; setLights(t2 === 'night' || t2 === 'sunset'); envMap(); } // 해가 지면 불을 켠다
     const person = G.scene.children.find(o => o.name === 'player') || null;
     // 자세

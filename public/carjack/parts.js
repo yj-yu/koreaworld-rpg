@@ -41,6 +41,12 @@ export function createParts(THREE) {
       for (const k in doors || {}) if (k.startsWith(model + ':') && doors[k].tris === tris) return doors[k];
       return null;
     },
+    // 그 차의 문 하나(0 운전석, 1 조수석, 2 왼쪽 뒤, 3 오른쪽 뒤): 삼각형 범위, 경첩, 바깥쪽, 미닫이인지. 없으면 null
+    leaf(model, tris, key) {
+      const d = this.door(model, tris), m = d?.more?.[key];
+      if (d && d.name === 'door-' + key) return { t0: d.door[0], n: d.door[1], at: d.at, side: 1, slide: d.mode === 'slide' };
+      return m ? { t0: m[0], n: m[1], at: m.slice(2, 5), side: Math.sign(m[2]), slide: !!m[5] } : null;
+    },
     // 길거리 순찰차: 교통 배치(rIM)의 인스턴스 행렬을 그대로 같이 쓴다. 그리는 수는 그리기 직전에 맞춘다(한 프레임 어긋난 빈 무늬 방지).
     street(r) {
       const list = mat && r?.parent ? [r, r.std, r.far, ...r.own || []].filter(Boolean) : []; // 디테일, 일반, 먼 차 배치, 찌그러진 차(traffic-ext/street-dents.js)

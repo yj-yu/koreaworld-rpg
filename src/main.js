@@ -214,7 +214,11 @@ P.y = heightAt(P.x, P.z); C.pos.y = heightAt(C.pos.x, C.pos.z);
 
 const keys = new Set(); let streetProps = [], univOnline, npcP = null;
 const isLow = () => forceLow || lite || !!R.mobile?.lowSpecActive;
-const noop = () => {}, noF = () => false, noN = () => null, once = fn => { let p; return () => (p ||= fn()); };
+const noop = () => {}, noF = () => false, noN = () => null, once = fn => {
+  let p;
+  // A load that failed may be tried again after a while. Kept for good, one lost file made every later jump fail until a reload.
+  return () => { if (!p) { p = fn(); p?.catch?.(() => setTimeout(() => { p = null; }, 4000)); } return p; };
+};
 const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
   const S = s => new Set(s ? s.split(',') : []), A = S(af), N = S(nf), F = S(ff), U = S(nn), E = S(ef), t = { ...def };
   if (s0) t.stats = () => ({ ...s0 }); if (ep) t[ep] = () => Promise.resolve([]);
@@ -254,7 +258,7 @@ const ensKeys = UI.ensK.split(','), ensFns = ensKeys.map(k => {
   return k === 'fleet' || k === 'traffic' ? modelTask(load) : once(load);
 });
 const [ensureFleet, ensureAvatar, ensureTraffic, ensureWeather, ensureSubway, ensureQuests, ensureMobile, ensureRooftops, ensureRacing, ensureZones, ensureSearch, ensureCommunity] = ensFns;
-const ensureLandmarks = once(() => Promise.all([landmarkModule(), streamer.ensurePbrTextures()]).then(([{ landmarkSteps }]) => frameWork.run(landmarkSteps({ scene, renderer, shadowMap: renderer.shadowMap, origin: O, heightAt: streamer.terrainHeightAt, hasTerrainAt: streamer.hasTerrainAt, coll, zeroHitch, pbrSource: streamer, onToast: toast, nearScale: () => isLow() ? .6 : 1, mergeParts: () => true }))).then(m => {
+const ensureLandmarks = once(() => (R.landmarks ? Promise.resolve(R.landmarks) : Promise.all([landmarkModule(), streamer.ensurePbrTextures()]).then(([{ landmarkSteps }]) => frameWork.run(landmarkSteps({ scene, renderer, shadowMap: renderer.shadowMap, origin: O, heightAt: streamer.terrainHeightAt, hasTerrainAt: streamer.hasTerrainAt, coll, zeroHitch, pbrSource: streamer, onToast: toast, nearScale: () => isLow() ? .6 : 1, mergeParts: () => true })))).then(m => {
   R.landmarks = m; env?.syncLandmarks?.(); return R.landmarks.ensureNear(P);
 }).then(() => (R.landmarks.update(P, camera, clock.elapsedTime), R.landmarks)));
 // All callers wait for the same ready manager, including during prefetch.
@@ -519,6 +523,7 @@ function setMode(m, launching = false) {
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
   if (m === 'drive') fleet.setupDriver(tch(),R.mobile?.elements.drive.wheelHint);
   st.mode = m;
+  if (m !== 'walk') st.swim?.(0); // walking steps the swimmer, so leaving the water in the suit or a car ends the swim here
   syncDock();
   const [ml, mc] = UI.m[m === 'walk' ? 0 : m === 'fly' ? 3 : fleet.isAircraft ? 2 : 1], me = $(HP[9]);
   me.textContent = ml; me.style.background = mc; $(HP[10]).style.display = m === 'walk' ? 'none' : 'block'; person.visible = m !== 'drive';
@@ -598,9 +603,19 @@ async function safeTeleport(x, z, label, lat, lon, options) {
     if (id === travelId) changingWorld = false;
   }
   if (st.mode !== 'fly') {
+    // A landmark's walls are here before the chunk that holds its streets. Wait for the streets instead of standing on its roof.
+    if (coll.roofAt(P.x, P.z, Infinity) > surfaceAt(P.x, P.z) + .5 && !streamer.nearestRoad(P.x, P.z, 55)) {
+      await streamer.ensureInitial(P.x, P.z);
+      if (id !== travelId) return false;
+    }
     const g = surfaceAt(P.x, P.z), roof = coll.roofAt(P.x, P.z, Infinity);
     if (roof > g + .5) { const r = streamer.nearestRoad(P.x, P.z, 55); if (r) P.set(r.x, surfaceAt(r.x, r.z), r.z); else P.y = roof; }
-    else P.y = g;
+    else {
+      P.y = g;
+      // A closed courtyard has no way out on foot: arrive on the nearest street instead.
+      const r = coverAt(P.x, P.z) !== 3 && !canLeave(coll, P, surfaceAt) && streamer.nearestRoad(P.x, P.z, 80);
+      if (r) P.set(r.x, surfaceAt(r.x, r.z), r.z);
+    }
     if (coverAt(P.x, P.z) === 3 && P.y < 4.2) P.y = 4.2;
     syncP();
   }
@@ -647,7 +662,7 @@ let tour = [], tourN = 0;
 function toggleAutoFly(tr) {
   if (autoFly.on) { stopAF(); toast('🛑 자동 비행 해제'); return; }
   if (tr) {
-    let pool = SEOUL_HERO_LANDMARKS.map(l => { const [x, z] = toXZ(l.lat, l.lon); return { x, z, label: l.name, pass: 1 }; }), cx = P.x, cz = P.z;
+    let pool = SEOUL_HERO_LANDMARKS.filter(l => !l.annex).map(l => { const [x, z] = toXZ(l.lat, l.lon); return { x, z, label: l.name, pass: 1 }; }), cx = P.x, cz = P.z;
     tour = [];
     while (tour.length < 6 && pool.length) { pool.sort((a, b) => Mh(a.x - cx, a.z - cz) - Mh(b.x - cx, b.z - cz)); const n = pool.shift(); if (Mh(n.x - cx, n.z - cz) < 6e3) { tour.push(n); cx = n.x; cz = n.z; pool = pool.filter(q => Mh(q.x - cx, q.z - cz) > 700); } else break; }
     if (!tour.length) return toast('근처 6km 안에 명소가 없어요');
@@ -827,8 +842,10 @@ function setReading(el, text) {
   else if (node.data !== text) node.data = text;
 }
 // 폰 운전, 비행 중 위치판 대신 속도 아래 한 줄 (#spd-w): 바뀔 때만 쓴다 (번역기가 글을 다시 보지 않게)
-let spdWs = '';
-const spdW = (dn, gu) => { if (dn + '|' + gu === spdWs) return; spdWs = dn + '|' + gu; const e = $('spd-w'); if (e) { e.firstChild.textContent = dn; e.lastChild.textContent = gu; } };
+let spdWs = '', krDongP = null, krDong = null;
+// 28차: 좁아서 잘리면 괄호 한국어부터 뺀다 (괄호가 열린 채 'Choryang 2-dong (초...'로 남지 않게, 전체 글은 title)
+const unclip = s => { if (s.scrollWidth > s.clientWidth + 1 && / \([^()]*\)$/.test(s.textContent)) { s.title = s.textContent; s.textContent = s.textContent.replace(/ \([^()]*\)$/, ''); } };
+const spdW = (dn, gu) => { if (dn + '|' + gu === spdWs) return; spdWs = dn + '|' + gu; const e = $('spd-w'); if (e) { e.firstChild.textContent = dn; e.lastChild.textContent = gu; e.firstChild.title = e.lastChild.title = ''; requestAnimationFrame(() => { unclip(e.firstChild); unclip(e.lastChild); }); } };
 function updateHud(dt) {
   if ((hudT += dt) < .25) return; hudT = 0;
   // 버스 승하차와 차고에서 항공기로 교체할 때는 모드가 바뀌지 않는다.
@@ -844,7 +861,11 @@ function updateHud(dt) {
     spdW(dn, gu);
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
-    setReading($(HP[12]), krR ? krR.place : HP[1]); spdW('', $(HP[12]).textContent);
+    // 27차 비평: 서울 밖은 동이 보이지 않고 대전, 부산은 동 자리에 역 이름이 섰다. 지금 동은 public/app-ext/kr-dongs.js (서울 밖에서만 받음),
+    //   받기 전이나 모르는 곳은 시, 군, 구만 (역, 명소 이름은 동 자리에 두지 않는다)
+    const kr = krR && krR.countryCode !== 'KP', kd = kr && krDong?.at(lat, lon), kp = kd ? kd.place : kr ? [...krR.sigungu.split(' ').reverse().filter(t => /[시군구]$/.test(t)), krR.sido].join(', ') : krR?.place || krR?.label;
+    if (kr && !krDongP) krDongP = import(/* @vite-ignore */ new URL('app-ext/kr-dongs.js', D.baseURI).href).then(m => getJ('data/kr-dong-points.json').then(d => { krDong = m.createDongs(d); })).catch(e => console.warn('[dong]', e));
+    setReading($(HP[12]), kp || HP[1]); kd ? spdW(kd.dong, kp.slice(kd.dong.length + 2)) : spdW('', $(HP[12]).textContent);
     if (krR) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
@@ -944,6 +965,7 @@ function enterCity(pk, bs, named, loading) {
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
 
 // Defer the walking guide and entrance meshes until the player approaches central Seoul.
+import { canLeave } from './arrival.js';
 import {leaveHall,hallLight} from './hall.js';
 let palaceGuide, palaceLoading = false, palaceRetry = 0;
 const propNames = [], keepBody = steadyBody({ st, vel: velVec, camera, car: C });
@@ -1082,7 +1104,7 @@ function drawWorld() {
     loadingAO ||= import(/* @vite-ignore */ new URL('app-ext/street-ao.js', D.baseURI).href)
       .then(m => { createAO = m.createStreetAO; }).catch(e => console.warn('Street AO', e));
     if (createAO) {
-      streetAO ||= createAO(THREE, renderer, camera, tracePass, { scene, env, facadeTiles:streamer.facadeTiles, coverAt, heightAt:streamer.terrainHeightAt, coll, lake: streamer.lakeUniforms, cityLight, loadPbr, sunPosition: su.sunPosition, weather, anchor: lightAnchor });
+      streetAO ||= createAO(THREE, renderer, camera, tracePass, { scene, env, facadeTiles:streamer.facadeTiles, coverAt, heightAt:streamer.terrainHeightAt, coll, lake: streamer.lakeUniforms, cityLight, loadPbr, sunPosition: su.sunPosition, weather, anchor: lightAnchor, flight: () => st.mode === 'fly' && !photo && !suitCine.on && st, labels });
       if (streetAO.render(drawScene, undefined, !!st.metro)) return;
       streetAO.dispose();
       streetAO = createAO = null;

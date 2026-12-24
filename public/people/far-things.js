@@ -43,7 +43,7 @@ export function createFarThings({ THREE, bank, props, held, levels }) {
     put(name, matrix, colour) { const s = shapeOf(name, colour, 'R'); if (s) held.later(s.g, matrix.elements); return !!s; },
     // One far person. on: createActor().active(). needs, parked: as for held.js. Returns the clip to play; `far.drew` tells whether everything found its place.
     show(body, clip, on, needs, parked) {
-      const info = body.info; far.drew = false; if (!info) return clip; const c = bank.clips.get(clip), holds = [], hands = new Set();
+      const info = body.info; far.drew = false; if (!info) return clip; clip = bank.clips.get(clip)?.far || clip; const c = bank.clips.get(clip), holds = [], hands = new Set();
       for (const a of on) { const name = AS[a.name] || a.name; if (!ARMS.has(name) || a.ending || c.kind === 'sit') continue; const both = name === 'stroller', mine = both ? ['L', 'R'] : [a.side]; if (mine.some(x => hands.has(x))) continue; mine.forEach(x => hands.add(x)); holds.push({ name, side: a.side }); }
       if (on.some(a => (a.name === 'knocked_down' || a.name === 'on_stretcher') && !a.ending)) holds.splice(0, 9, { name: 'knocked_down', side: 'R' }); // somebody lying in the street is seen lying from afar as well (life/casualties.js)
       holds.sort((a, b) => (a.name < b.name ? -1 : 1)); const still = !(c?.stride > 0), base = holds.length ? (still ? 'stand' : /^(run|jog|sprint|kid)/.test(c.name) ? c.name : 'plain') : clip, play = clipFor(info.rig, base, holds, still) || clip;

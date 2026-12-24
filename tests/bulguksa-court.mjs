@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
 
 const read = name => JSON.parse(readFileSync('public/data/' + name + '.json'));
 const world = read('world-static');
 const court = read('landmarks-meta').meta.find(v => v.id === 'bulguksa-court');
-const doc = await new NodeIO().read('public/' + court.glb);
+const doc = await new NodeIO().registerExtensions([KHRMeshQuantization]).read('public/' + court.glb);
 const [mesh] = doc.getRoot().listMeshes();
 const [primitive] = mesh.listPrimitives();
 const points = primitive.getAttribute('POSITION');
@@ -34,4 +35,16 @@ const { kx, kz } = JSON.parse(readFileSync('public/chunks/manifest.json')).origi
 near((site(court.id).lon - site(temple).lon) * kx, 72.738, .03);
 near((site(temple).lat - site(court.id).lat) * kz, -6.8, .03);
 near(world.landmarkDemY[court.id] + floor - world.landmarkDemY[temple], 4.55);
+
+// Front terrace: gate level, landing level, blocked cheeks and a yard low enough to show both flights
+const { solids, STAIRS, YARD } = await import('../scripts/lib/bulguksa-terrace.mjs');
+const hall = read('landmarks-meta').meta.find(v => v.id === temple), want = solids({ y0: world.landmarkDemY[temple] });
+for (const kind of ['coll', 'plat']) for (const part of want[kind]) assert.ok(hall[kind].some(v => JSON.stringify(v) === JSON.stringify(part)), kind + ' out of step with the model, rerun solids()');
+near(STAIRS[0].top - STAIRS[0].mid + STAIRS[0].mid - STAIRS[0].yard, 6.65, .4);
+const front = read('landmarks-meta').meta.find(v => v.id === 'bulguksa-terrace'), at = site(front.id);
+assert.deepEqual([at.lat, at.lon, front.ry, world.landmarkDemY[front.id]], [site(court.id).lat, site(court.id).lon, court.ry, world.landmarkDemY[court.id]], 'the terrace shares the frame of the court');
+const stones = (await new NodeIO().registerExtensions([KHRMeshQuantization]).read('public/' + front.glb)).getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('POSITION');
+let foot = Infinity;
+for (let i = 0; i < stones.getCount(); i++) { const [x, y, z] = stones.getElement(i, []); if (Math.abs(x) < 2 && z > 33.5) foot = Math.min(foot, y); }
+assert.ok(foot + world.landmarkDemY[court.id] < YARD.east, 'the lower flight must reach the yard');
 console.log('[PASS] Bulguksa court placement, tower heights, collision and night material');

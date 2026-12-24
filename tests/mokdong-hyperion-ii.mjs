@@ -77,7 +77,7 @@ async function street(){
       // The real shop list stores steps from -1. Fitted lobbies must
       // leave that list while keeping their own street signs.
       let lot=-1;
-      const automatic=new Set(tables[21][key].map(d=>lot+=d));
+      const automatic=new Set(tables[21][key].filter(d=>d>0).map(d=>lot+=d));
       const doors=[],pins=[];
       for(const site of sites.filter(s=>s.tile===tile)){
         const {index,name,x,z,h,number}=site,b=buildings[index];

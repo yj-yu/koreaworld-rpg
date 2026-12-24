@@ -228,6 +228,15 @@ st.mode = 'walk'; vehicles.isAircraft = false; ui.refreshContextLabels();
 ui.clearVirtualInputs(); st.mode = 'fly'; ui.update(.016); st.camYaw = 0;
 boost.onpointerdown(event(70, 100, 100)); boost.onpointermove(event(70, 120, 100)); approx(st.camYaw, -.092); assert.ok(keys.has('ShiftLeft'));
 boost.onpointermove(event(71, 300, 100)); approx(st.camYaw, -.092); release(boost, 70); assert.ok(!keys.has('ShiftLeft'));
+// A tap with the second finger presses a button while the first thumb holds the stick. Browsers make no click for it.
+{
+  globalThis.MouseEvent ||= class extends Event {};
+  const b = new Element(); let n = 0; b.closest = () => b; b.contains = t => t === b; b.addEventListener('click', () => n++);
+  const tap = (type, at, isPrimary = false, x = 0) => { const e = Object.assign(new Event(type), { pointerId: 9, pointerType: 'touch', isPrimary, clientX: x, clientY: 0 }); Object.defineProperties(e, { target: { value: b }, timeStamp: { value: at } }); page.dispatchEvent(e); };
+  tap('pointerdown', 0); tap('pointerup', 90); assert.equal(n, 1);
+  tap('pointerdown', 0, true); tap('pointerup', 90, true); assert.equal(n, 1, 'the browser clicks for the first finger');
+  tap('pointerdown', 0); tap('pointerup', 90, false, 60); assert.equal(n, 1, 'a drag is no tap');
+}
 ui.dispose();
 assert.equal(st.touchDrive, null);
 assert.equal(keys.size, 0);

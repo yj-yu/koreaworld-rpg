@@ -1,6 +1,7 @@
 // 이어지는 이야기 (순수 계산, tests/story.mjs): 깃들었거나 도운 사람에게 사흘 동안 이어지는 일과 넷째 날의 결말.
 //   하루에 할 일 하나를 해 주면(ok) 다음 날 소식과 결말이 달라진다. 접속하지 않은 날은 이야기도 기다린다(그날 일을 본 적이 없으면 지나가지 않는다).
 //   상태는 신의 것이다(god.v1 s.st, docs/GOD-BODY.md): st[uuid] = { k 이야기, i 몇째 날(-1 = 예고만 한 날), d 그 일을 처음 본 날, ok 해낸 날, g [1|0], p 사람 정보 요약, end 결말 }
+//   결말에 남는 선택(stories.json 의 pick)은 이야기마다 하나다: x.c = 고른 번호나 그날 한 일의 결과. 결말 뒤에 한 줄이 붙고, low 인 이야기는 엉뚱한 답이 많으면(0) 가장 좋은 결말까지는 가지 않는다.
 //   사람 정보(나이, 직업, 가구)에 맞는 이야기만 고르고, 누구에게 무엇이 생기는지는 해시로 정해진다. 글은 public/data/god/stories.json (놀이용).
 import { UNEMPLOYED, SEEKING, STUDENT, RETIRED, HOMEMAKER, earns } from '../lib/kr-occupation.js';
 import { gap } from '../lib/streak.js';
@@ -64,20 +65,31 @@ export function roll(s, day, J) {
     if (x.i >= 0) x.g[x.i] = hit ? 1 : 0;
     x.i++; x.d = day; x.ok = 0; delete x.far; delete x.t; delete x.w0;
     if (x.i >= J.k[x.k].s.length) {
-      const c = x.g.reduce((a, b) => a + b, 0), all = x.g.length; x.end = c >= all ? 3 : c ? 2 : 1; // 1 도움 없음, 2 조금, 3 다
+      const c = x.g.reduce((a, b) => a + b, 0), all = x.g.length; x.end = c >= all ? J.k[x.k].pick?.low && x.c === 0 ? 2 : 3 : c ? 2 : 1; // 1 도움 없음, 2 조금, 3 다
       const a = s.std ||= []; a.push([u, x.k, day, x.end]); if (a.length > 40) a.shift();
     }
     out.push({ u, prev, hit, late: g });
   }
   return out;
 }
+/** 혼자 할 때 카드로 묻는 것 { q 묻는 말, o 고를 말, b 대답, at(고른 번호) = 결말에 남는 번호 }. 오늘이 고르는 날이 아니면 null */
+export function choice(x, J) {
+  const K = J.k[x?.k], p = K?.pick; if (!p || x.end || x.i !== p.i) return null;
+  const c = K.s[p.i], at = i => i; if (p.o) return { q: p.q, o: p.o, b: p.b, at };
+  if (c.w === 'dress') return { q: c.t, o: c.x.c.map(r => r[0]), b: c.x.c.map(r => r[3]), at };
+  const [q, o, b] = c.x.q[p.j]; return { q, o, b, at: c.x.any ? at : i => i ? 0 : 2 }; // 첫 번째가 가장 좋은 답
+}
+/** 연습에서 n개 가운데 good개를 맞혔다: 0 많이 틀림, 1 조금, 2 다 맞음 */
+export const grade = (good, n) => good >= n ? 2 : good * 2 >= n ? 1 : 0;
+/** 고른 것이 남긴 한 줄. f: e 소식, m 만나서 하는 말 */
+export const echo = (x, J, f = 'e') => x?.c != null && J.k[x.k]?.pick?.[f]?.[x.c] || '';
 /** 화면에 쓸 글감 (번역 전 틀). me: 지금 그 사람으로 살고 있다 */
 export function view(x, J, me = false) {
   const K = J.k[x?.k]; if (!K) return null;
   if (x.i < 0) return { i: K.i, title: K.t, wait: 1, t: K.h0, hook: K.h0 };
-  if (x.end) return { i: K.i, title: K.t, end: x.end, t: K.end[x.end - 1], e: K.e[x.end - 1], p: K.p[x.end - 1], gift: J.gift[x.end - 1] };
+  if (x.end) return { i: K.i, title: K.t, end: x.end, t: K.end[x.end - 1], echo: echo(x, J), e: K.e[x.end - 1], p: K.p[x.end - 1], gift: J.gift[x.end - 1] };
   const c = K.s[x.i], b = x.i ? K.s[x.i - 1] : null;
   return { i: K.i, title: K.t, at: x.i + 1, of: K.s.length, c, t: c.t, a: me && c.am || c.a, r: c.r, hook: c.h, was: b ? (x.g[x.i - 1] ? b.y : b.n) : '', done: !!x.ok };
 }
 /** 오늘 일을 해냈다. 이미 했거나 할 일이 없으면 false */
-export function hit(x, day) { if (!x || x.end || x.i < 0 || x.ok) return false; x.ok = day; return true; }
+export function hit(x, day, c) { if (!x || x.end || x.i < 0 || x.ok) return false; x.ok = day; if (c != null) x.c = c; return true; }

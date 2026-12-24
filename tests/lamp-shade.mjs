@@ -75,7 +75,7 @@ const depth = () => geo.attributes.aB.getX(0);
 // dusk: the lamps are dim and the sky still lights the paving, so the same shadow is much shallower
 const night = depth();
 lights.glow = .6; S.update(lights, player, false, false, game, [walk(4, 0)]);
-near(depth(), DARK * e4 / (e4 + FLOOR[1] / .36)); assert.ok(depth() < night * .4);
+near(depth(), DARK * e4 / (e4 + FLOOR[1] / .36)); assert.ok(depth() < night * .55); // close to a mast, in its core (street-glow.js POOL)
 lights.glow = 1;
 // rising ground lifts the far end, and only where the terrain is the ground the walker stands on
 S.update(lights, player, false, true, { heightAt: x => (x - 4) * .1 }, [walk(4, 0)]);

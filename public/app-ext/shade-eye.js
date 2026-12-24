@@ -10,11 +10,15 @@
 // renderer number. Open sun is left as it was. Off at night, at dawn and dusk (those presets are already balanced
 // for a street in shade), under cloud, indoors, high above the roofs and in the cinematic preset (it meters itself).
 //
+// A cloud passing over the sun does the same to an open avenue: the ground keeps a third to a half of its light
+// (cloudShade in src/environment.js), and without a lift Gangnam-daero at noon read as evening for as long as it lasted.
+//
 // Sources and estimates:
 // - Photographic rule: open sun is EV 15 at ISO 100 ("sunny 16"), open shade under a clear sky about EV 12, so a
 //   camera opens three stops. https://en.wikipedia.org/wiki/Sunny_16_rule , https://en.wikipedia.org/wiki/Exposure_value
 // - The eye follows only part of that, and here the sunlit sky and far fronts stay in view. MAX_STOPS .85 is an
 //   estimate (추정) chosen from snapshots of Gangnam-daero in winter shade, not a measured value.
+// - CLOUD: share of the full lift under a cloud, .72 stops of the 1.2 or so the open ground loses, so a passing cloud still shows. Estimate (추정).
 // - Speed: opening up takes longer than closing down (light adaptation is the faster one,
 //   https://en.wikipedia.org/wiki/Adaptation_(eye) ). The time constants are estimates (추정) for the fast pupil and
 //   cone part only, a couple of seconds, set slow enough that a walk past gaps between buildings does not pump; the slow part of dark adaptation is left out.
@@ -22,7 +26,7 @@
 
 import { edgesOf, shadeAt } from './block-shade.js';
 
-export const MAX_STOPS = .85, UP_S = 2, DOWN_S = 1.2;
+export const MAX_STOPS = .85, CLOUD = .85, UP_S = 2, DOWN_S = 1.2;
 const REACH = 62, MOVE = 12, JUMP = 30, CHEST = 1, LONGEST = 700, PER_FRAME = 2, SLACK = .12;
 // World aligned offsets round the viewer (they do not turn with the camera, so looking about changes nothing here):
 // the spot itself, a ring at 5 m and a ring at 12 m. Then three points along the view, weighted less.
@@ -139,7 +143,7 @@ export function start(game, doc = globalThis.document) {
     // Slack, as in a loose gear: the share has to move by more than a sample or two before the eye follows, so
     // single points passing a shadow edge (or the view sweeping over one) do not show.
     if (cut) held = share; else if (share > held + SLACK) held = share - SLACK; else if (share < held - SLACK) held = share + SLACK;
-    want = MAX_STOPS * liftOf(held) * gate;
+    want = MAX_STOPS * Math.max(liftOf(held), CLOUD * (env.sunShade || 0)) * gate;
     if (cut) eye.set(want); else eye.step(dt, want, 1 + Math.max(0, speed - 2) / 3);
   }
 

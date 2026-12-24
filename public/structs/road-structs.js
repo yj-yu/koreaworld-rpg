@@ -1,4 +1,5 @@
 import { clearBuildings, airTree, outsidePavement } from '../airports/clearance.js';
+import { paintHill } from './hill-paint.js';
 import { roofGear } from './roof-gear.js';
 import { clearPavilions } from './pavilion-lots.js';
 import { metroBuildings } from './metro-buildings.js';
@@ -79,10 +80,10 @@ const VETO = await ask(new URL('../data/pier-veto.json', import.meta.url)).catch
 // street (class 4 or lower) of this chunk and none lies in forest cover, it comes back cut into pieces: paved pieces
 // (.p = 1) and the stretches where it crosses a street carriageway, which keep the plain ribbon so zebras and road
 // paint stay on top (alley mouths stay paved: Seoul pavements run on across them). Otherwise false.
-function besideRoad(P, at, dist, dy) {
+function besideRoad(P, at, dist, dy, fitted) {
   if (P.length < 2 || dy?.[0] != null) return false;
   const on = [], arc = [0];
-  let n = 0;
+  let n = 0, touch = false, paved = true;
   for (let i = 0; i < P.length; i++) {
     const a = P[i ? i - 1 : 0], b = P[i ? i : 1], [x, z] = P[i];
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
@@ -91,14 +92,21 @@ function besideRoad(P, at, dist, dy) {
     const G = at(x, z);
     on.push(G.some(g => !g[9] && g[8] <= 4 && dist(x, z, g[0], g[1], g[2], g[3]) < g[4] + .5));
     if (G.some(g => g[8] <= 4 && !g[9] && Math.abs((g[5] * dx + g[6] * dz) / l) > .9 && dist(x, z, g[0], g[1], g[2], g[3]) < g[4] + 12)) n++;
+    touch ||= G.some(g => g[8] <= 3 && !g[9] && dist(x, z, g[0], g[1], g[2], g[3]) < g[4] + 14);
+    for (let d = 0; paved && d < l; d += 6) paved = ht(x - dx * d / l, z - dz * d / l, 1) === 0;
   }
-  if (n < .8 * P.length) return false;
+  // A mapped footway over the paved ground in front of buildings is a line on the map, not a surface of its own:
+  // people simply walk across the square. Only its crossings of a carriageway are drawn.
+  // Stretches fitted whole to a survey (Samgakji) join their kerbs to the footway, so it stays there.
+  const bare = !fitted && paved && touch && arc.at(-1) < 120;
+  if (n < .8 * P.length && !bare) return false;
   // a segment is a crossing when an inner end of it is on a carriageway (the path's own ends may meet a kerb)
   const cross = k => on[k] && k > 0 || on[k + 1] && k + 1 < P.length - 1, out = [];
   let s = 0;
   for (let k = 1; k <= P.length - 1; k++) if (k == P.length - 1 || cross(k) != cross(k - 1)) {
     const piece = P.slice(s, k + 1); piece.arc = (P.arc || 0) + arc[s]; piece.p = cross(s) ? 0 : 1;
-    out.push(piece); s = k;
+    if (!bare || !piece.p) out.push(piece);
+    s = k;
   }
   return out;
 }
@@ -197,7 +205,7 @@ export function mk(I, b, h) {
       });
     }:strip;
     below=null;
-    f.fw = ways && nearby ? (P, dy) => besideRoad(P, nearby, dist, dy) : undefined;
+    f.fw = ways && nearby ? (P, dy) => besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor) : undefined;
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);
     pavilion=null;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);
@@ -343,7 +351,17 @@ export function mk(I, b, h) {
       if(r.w===4.4 && r===ways[spur])return 22*16+1+1/32;
       return setPaint(rp,P,r,hd?.paint);
     } : undefined;
-    if (ways && ch.tx===0 && ch.tz===-1) B.mojeon=true;
+    if (ways && ch.tx===0 && ch.tz===-1) {
+      B.mojeon=true;
+      // The bridge brings its own paving up to the south kerb. The street's pavement starts beside it.
+      const walk=f.sw;
+      f.sw=(q,s,...rest)=>{
+        const at=q.findIndex(([x,z],i)=>x>112 && x<121.2 && z>-314 && z<-306 && s*segN(q,i)[1]>0);
+        if(at<0)return walk(q,s,...rest);
+        const r=q.filter(([x])=>x<112 || x>=121.2);
+        return r.length>1?walk(r,s,...rest):[];
+      };
+    }
     if (ways && ch.tx===3 && ch.tz===12) {
       const paint=f.paint, rows=B.jamsu=[];
       f.paint=(rp,P,r)=>{
@@ -549,7 +567,8 @@ export function mk(I, b, h) {
       });
     }
   };
-  f.pf=(wc,cx,cz,glass,r,h,norm,ov,giwa)=>{
+  f.pf=(wc,cx,cz,glass,r,h,norm,ov,giwa,rc,long)=>{
+    if(rc&&norm&&!ov)paintHill(wc,rc,cx,cz,h,long);
     if(h<18||!norm||ov||giwa)return;
     // Keep actual footprints, rooflines and explicit facade overrides. Reduce
     // saturated procedural brick in the office clusters visible over the gates.

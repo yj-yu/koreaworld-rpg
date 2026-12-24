@@ -3,6 +3,7 @@
 //  1. 차고 앞면: 길을 보는 벽을 고르고, 문 앞이 막힌 벽과 짧은 벽은 고르지 않는다. 셔터만 문 꼭짓점이다
 //  2. 실제 서울 도로망에서 소방차 한 대를 부르면 가장 가까운 소방서에서 와서 서고, 일이 끝나면 그 소방서로 돌아가 들어간다
 //  3. 우선신호: 사이렌을 켠 차 앞의 신호만 바뀌고, 지나간 뒤에는 옛 시간표로 돌아온다
+//  4. 부른 택시: 안쪽 차로에서 갑자기 세워 달라고 해도 그 차로가 아니라 길가까지 가서 선다
 // Run: node tests/station-dispatch.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -64,5 +65,19 @@ const took = t, ag = r.ag, m = ag.motion; assert.ok(Math.hypot(m[4] - X, m[6] - 
 { // 3
   const s = D.signals; assert.ok(s.asked > 0, 'signals were asked for'); run(30 * 120); assert.equal(s.waves.size, 0, 'and all are back on their own timetable');
   console.log(`[PASS] 3. ${s.asked} signals gave way`);
+}
+{ // 4
+  st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(30);
+  const gap = a => a.edge.w / 2 - a.lo - a.wid / 2, stop = (x, z, near = false) => { let state = 0; const on = { along: 0, reach: 160, siren: false, onward: near, onStop: () => { state = 'there'; }, onFail: (_, w) => { state = w; } }; r.fresh = true; r.goTo({ x, z }, on); return () => state; };
+  r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind: 'taxi', x: X, z: Z, y: 0, along: 0, reach: 250, onEnd() {} }); run(15); }
+  assert.ok(r, 'a taxi is sent: ' + D.why); for (t = 0; r.state === 'drive' && t < 300; t += 1 / 30) run(1); assert.equal(r.state, 'there'); assert.ok(gap(r.ag) < 3, 'it waits by the kerb');
+  const a = r.ag, q = a.motion; let asked = 0, inner = 0;
+  for (let k = 0; k < 20 && (k < 4 || !inner) && r.state !== 'end'; k++) {
+    let done = stop(q[4] + q[7] * 900, q[6] + q[8] * 900); for (t = 0; !done() && t < 90 && !(t > 6 && a.edge.w >= 12 && gap(a) > 4 && q[1] > 4); t += 1 / 30) { if (a.edge.w >= 12) a.lane = 0; st.pos.set(q[4], 0, q[6]); run(1); } // 안쪽 차로로 보낸다
+    if (gap(a) > 4) inner++; asked++;
+    done = stop(q[4] + q[7] * 8, q[6] + q[8] * 8, true); for (t = 0; !done() && t < 400; t += 1 / 30) { st.pos.set(q[4], 0, q[6]); run(1); }
+    if (done() === 'there') assert.ok(gap(a) < 3, `let out ${gap(a).toFixed(1)} m from the kerb`); else console.log('  no stop:', done(), r.state, r.passed, gap(a).toFixed(1), t.toFixed(0));
+  }
+  assert.ok(inner > 0, 'asked from an inner lane'); console.log(`[PASS] 4. asked ${asked} times to stop, ${inner} from an inner lane, always by the kerb`);
 }
 process.exit(0);

@@ -61,7 +61,8 @@ function pack(list, kind) {
 }
 
 export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
-  const grids = [new Map(), new Map(), new Map()],
+  const grids = [new Map(), null, new Map()],
+    country = [], // The nationwide roads are few but long: a list with [cells, way] instead of a grid of 100,000 cells.
     store = new WeakMap();
   let old = [],
     cur = [],
@@ -137,6 +138,10 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
         v = max(v, r[i + 1]);
       }
       if (max(u - x, v - z) > (layer === 1 ? 224000 : 28000)) continue;
+      if (!grid) {
+        country.push([floor(x / T), floor(z / T), floor(u / T), floor(v / T), r]);
+        continue;
+      }
       cells(x, z, u, v, T, (i, j) => {
         const k = key(i, j);
         if (!grid.has(k)) grid.set(k, []);
@@ -211,8 +216,9 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     cells(x - r, z - r, x + r, z + r, T, (i, j) => {
       const k = key(i, j);
       for (const a of grids[2].get(k) || []) links.add(a);
-      if (coarse)
-        for (const a of grids[inSeoul(i * T + T / 2, j * T + T / 2) ? 0 : 1].get(k) || []) overview.add(a);
+      if (!coarse) return;
+      if (inSeoul(i * T + T / 2, j * T + T / 2)) for (const a of grids[0].get(k) || []) overview.add(a);
+      else for (const [x0, z0, x1, z1, a] of country) if (x0 <= i && i <= x1 && z0 <= j && j <= z1) overview.add(a);
     });
     return { links, overview };
   }
@@ -312,7 +318,8 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     dispose() {
       stop();
       image?.close?.();
-      for (const grid of grids) grid.clear();
+      for (const grid of grids) grid?.clear();
+      country.length = 0;
       old.length = cur.length = 0;
       halls.length = spans.length = seen.length = 0;
       ready = image = buffer = marks = extraList = extraLast = null;

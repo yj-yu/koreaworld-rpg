@@ -2,6 +2,35 @@
 // src/main.js loads it by URL while the start screen loads and calls make(dependencies). Node tests and the WebGPU
 // scene get the same buildHanRiverSystem from src/han-river-build.js. River data stays in src/hanriver.js (H reads it live).
 import { bridgeParts, pierStations, JET } from './han-parts.js';
+// The rainbow fountain of Banpo: 380 swinging nozzles (30 degrees up, 15 down) on both edges of the bridge.
+// ESTIMATE: 16 m/s at the nozzle and the dance patterns. About 9,100 triangles, one draw, only during a show.
+function jets(THREE, pt, f0, f1, half, y0) {
+  const p = [], o = [], u = [], ix = [], N = 190, M = 12;
+  for (const sg of [-1, 1]) {
+    const bs = p.length / 3, a = pt(0, 0, 0), b = pt(0, sg, 0), ox = b[0] - a[0], oz = b[2] - a[2];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { p.push(...pt(f0 + (f1 - f0) * i / N, sg * half, y0)); o.push(ox, oz); u.push(i, j / M); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const k = bs + i * (M + 1) + j; ix.push(k, k + M + 1, k + 1, k + 1, k + M + 1, k + M + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aO', new THREE.Float32BufferAttribute(o, 2)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix);
+  g.computeBoundingSphere(); g.boundingSphere.radius += 45; return g;
+}
+const jetMat = (THREE, waterY) => new THREE.ShaderMaterial({
+  uniforms: { uT: { value: 0 }, uA: { value: .85 }, uN: { value: 0 }, uW: { value: waterY } },
+  vertexShader: `uniform float uT;attribute vec2 aO;varying vec3 v;varying float vY;
+float dance(float e,float i){float k=mod(floor(e/14.),4.),f=smoothstep(0.,2.,mod(e,14.)),a=sin(e*1.5),b=sin(e*1.3-i*.07),c=sin(e*1.7)*(mod(floor(i/10.),2.)*2.-1.),d=.9;
+float s=k<.5?a:k<1.5?b:k<2.5?c:d,q=k<.5?d:k<1.5?a:k<2.5?b:c;return .13+.39*mix(q,s,f);}
+void main(){float t=uv.y*2.75,g=dance(uT-t,uv.x),h=16.*(t-.05*t*t);vec3 p=position;p.xz+=aO*cos(g)*h;p.y+=sin(g)*16.*t-4.905*t*t;
+v=vec3(uv.x,t,uT-t);vY=p.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+  fragmentShader: `uniform float uA,uN,uW;varying vec3 v;varying float vY;
+float h(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*19.7);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){if(vY<uW)discard;float t=v.y,w=.065+.19*t,f=abs(fract(v.x)-.5),avg=min(1.,1.77*w),far=smoothstep(.25,.9,fwidth(v.x));
+float j=mix(exp(-f*f/(w*w)),avg,far),e=mod(v.z,512.),br=n(vec2(v.x*5.,e*11.))*.6+n(vec2(v.x*13.,e*27.))*.4;br=mix(br,.5,clamp(fwidth(v.x)*4.,0.,1.));
+float a=j*mix(.95,.5,t/2.75)*mix(1.,smoothstep(.12,.75,br)*1.35,clamp(t*.8,0.,1.));a+=.10*smoothstep(.8,2.4,t);a*=uA*smoothstep(0.,1.6,vY-uW);
+float hue=v.x/190.*2.+v.z*.05;vec3 rb=clamp(abs(fract(hue+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);rb=mix(rb,vec3(1.),.12);
+vec3 day=mix(vec3(.62,.68,.72),vec3(.95,.97,1.),j*br+.25),c=mix(day,rb*(1.5*exp(-t*.42)+.22),uN);a=clamp(a,0.,1.);gl_FragColor=vec4(c*a,a*mix(1.,.45,uN));}`,
+  transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+});
 export default function make(lib) {
 const { THREE, H, giveUp, spent, warmHidden, SWAY_U, waveHan, tSeoulNight, HAN_PAL, fountainOn, deckHeightAt } = lib;
 const { jamsilSide, jamsilEntryDrop, inTurnGap, turnGaps, offsetAt, deckYAt } = lib.G;
@@ -536,16 +565,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
           for (const sg of S) vp(Dp, s, sg * L.w * 0.36, L.D, yU, 2, 2.4, cS, 1.8, 2.2);
           vp(Dp, s, 0, yU - 1.2, yU, L.w * 0.86, 2.2, CD, U.w * 0.86, 2.4);
         });
-        const [f0, f1] = JET, fp = [], fu = [], fi = [];
-        for (const sg of S) {
-          const bs = fp.length / 3;
-          for (let i = 0; i <= 44; i++) for (let j = 0; j <= 8; j++) {
-            const u = i / 44, t = j / 8, y0 = U.D - 0.7;
-            fp.push(...pt(f0 + (f1 - f0) * u, sg * (hw + 0.35 + 19 * t), y0 + 1.5 * t - (y0 - waterY + 1.5) * t * t)); fu.push(u, t);
-          }
-          for (let i = 0; i < 44; i++) for (let j = 0; j < 8; j++) { const a = bs + i * 9 + j; fi.push(a, a + 9, a + 1, a + 1, a + 9, a + 10); }
-        }
-        fountainGeo = mkGeo(fp, fi, 0, 0, fu);
+        fountainGeo = jets(THREE, pt, ...JET, hw + .35, U.D - .7);
       } else {
         // Only the lower slab carries piers on the shared north viaduct.
         run(U.sA + 14, U.sa - 20, 42, s => pier(s, deckYAt(U,s) - U.t, U.w * .72, 1));
@@ -732,12 +752,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     vertexColors:true, transparent:true, side:THREE.DoubleSide, forceSinglePass:true,
     blending:THREE.AdditiveBlending, depthWrite:false
   }) : new THREE.MeshBasicMaterial({ vertexColors: true });
-  const fountainMat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uA: { value: 0.85 } },
-    vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: H._hanWater?.ff || 'void main(){gl_FragColor=vec4(1.);}',
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
+  const fountainMat = jetMat(THREE, waterY);
 
   const addM = (g, m, o) => { if (!g) return null; const x = Object.assign(new THREE.Mesh(g, m), o); group.add(x); return x; };
   const deckMesh = addM(Dg(), deckMat, { receiveShadow: true, name: 'han-bridge-decks' });
@@ -788,7 +803,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color?.setScalar(night ? 1 : 0.72); }
       if (fountainMesh) {
         const G = globalThis.__game, on = fountainOn(Date.now(), G?.hour ?? G?.clockH?.(), /rain|snow/.test(G?.weather?.mode));
-        fountainMesh.visible = !lowSpec && (on < 0 ? lv > 0 : on > 0); fountainMat.uniforms.uA.value = night ? 0.86 : 0.56;
+        fountainMesh.visible = !lowSpec && (on < 0 ? lv > 0 : on > 0); fountainMat.uniforms.uA.value = .9; fountainMat.uniforms.uN.value = night ? 1 : dusk ? .6 : 0;
       }
       if (sunDir) u.uL.value.copy(sunDir);
       const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x2c3644, 0x41505f, 0xa9b0bc, 0xffd280, 0.08] : [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff7e2, 0]; // 낮: 실제 한강처럼 탁한 청회녹색(예전 남색은 바다 같았음)

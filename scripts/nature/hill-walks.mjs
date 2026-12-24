@@ -62,7 +62,7 @@ for (const [cls, name, p, L] of raw.pavilions) {
 //   Left alone, the picture is too dark or the crowns are closed: -457,-3011; -3325,-1360.
 const ACROSS = [3539, 1544, 881, 1462, 1039, 1911, 1258, 1807, -2530, -1390, -1982, -299, -1383, -1812, -1376, -1781, -1348, -1763, -1310, -1747, -1330, -1729, -1398, -1758, -1323, -1784, -1268, -1788, -1254, -1768, -1283, -1733, -1296, -1727, -1245, -1752];
 // Not on a hill: the low boat house in the river at Ichon, a house in the skate yard and two huts on the event square of Ttukseom, none of them in the satellite picture as drawn
-const RIVER = [-802, 5503, 8271, 4075, 8118, 4098, 8075, 4203];
+const RIVER = [-7080, 2447, -7067, 2450, -6746, 2531, -802, 5503, 8271, 4075, 8118, 4098, 8075, 4203];
 const seen = (L, p, r) => L.some(q => hypot(q[0] - p[0], q[1] - p[1]) < r);
 for (const [cls, name, p, tag] of raw.points) {
   if (!hill(p) || house(p)) continue;

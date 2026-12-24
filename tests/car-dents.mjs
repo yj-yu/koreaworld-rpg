@@ -92,4 +92,16 @@ for (const id of ['sedan_c', 'suv_c', 'suv_ev', 'hatch', 'police_ev'].filter(k =
   console.log(id, 'side, front, rear: triangles', [side, front, rear].map(k => k.more).join(' '), 'ms', [side, front, rear].map(k => k.ms.toFixed(0)).join(' '));
   front.c.hp = 100; front.run(); assert.equal(dull(front.mesh('windscreen')), 0, 'whole again after a repair');
 }
+// The windscreens of a truck, whose glass carries no mark, and of a bus crack as well
+for (const id of ['truck_1t', 'shuttle']) { const { c } = game(id); c.hitAt = { x: 0, z: -specs[id].length / 2, half: .8 }; c.onHit(9, 0, -1); assert.equal(c.dents.glass[1], 0); c.onHit(17, 0, -1); assert.equal(c.dents.glass[1], 1, id); }
+// Its sound: once per newly broken pane, none for a light hit, for a second hit on glass already broken, or for getting into a car that is broken already
+{ const rung = []; globalThis.__koopSfx = { cue: (name, gain, x, z, o) => { assert.ok(gain > 0 && gain <= .7 && o.own); rung.push(name); return true; } };
+  const { c, fleet, run } = game('sedan_c'), W = specs.sedan_c.width / 2, L = specs.sedan_c.length / 2;
+  c.hitAt = { x: 0, z: -L, half: .8 }; c.onHit(9, 0, -1); run(); assert.deepEqual(rung, []);
+  c.hitAt = { x: 0, z: -L, half: .8 }; c.onHit(16, 0, -1); assert.ok(rung.includes('glass_screen')); const n = rung.filter(k => k === 'glass_screen').length; assert.equal(n, 1);
+  c.hitAt = { x: 0, z: -L, half: .8 }; c.onHit(16, 0, -1); assert.equal(rung.filter(k => k === 'glass_screen').length, 1, 'already cracked');
+  c.hitAt = { x: -W, z: 0, half: .8 }; rung.length = 0; c.onHit(9, -1, 0); assert.deepEqual(rung, ['glass_side']);
+  rung.length = 0; c.dents = c.dents.map(k => ({ ...k, s: null })); c.redent(); assert.deepEqual(rung, [], 'taken over broken'); assert.ok(c.dents.glass[0] > 0);
+  c.hp = 100; run(); c.hitAt = { x: -W, z: 0, half: .8 }; c.onHit(9, -1, 0); assert.deepEqual(rung, ['glass_side'], 'new glass after a repair can break again');
+  delete globalThis.__koopSfx; }
 console.log('[PASS] car dents');

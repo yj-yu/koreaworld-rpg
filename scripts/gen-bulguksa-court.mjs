@@ -4,7 +4,9 @@
 // axis and lighting are estimates fitted to palace-kr-bulguksa.
 import { weld } from '@gltf-transform/functions';
 import { NodeIO } from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { addBlob, addBox, addQuad, addStrut, addPolyFrustum, createHeritageBuilder, exportHeritageGlb } from './lib/heritage-park-kit.mjs';
+import { terrace } from './lib/bulguksa-terrace.mjs';
 import { stoneWash } from './lib/stone-wash.mjs';
 import { finishStone } from './lib/stone-grain.mjs';
 
@@ -227,22 +229,32 @@ glyph(1.16,[[.3,4,9.7,3],[5,.3,4.5,5,3,8,.4,9.7],[5,4,7,8,9.6,9.7]]);
 glyph(0,[[0,3,4,2],[2,.2,1.6,5,0,8],[3,4,1.6,9,4,8],[3.4,7,4.3,9],[6,.4,4,4],[7,.3,8,1.6],[5,2,5,10],[7.4,2,7.4,9],[5,2.5,10,2],[5,4.7,9.4,4.4],[5,6.8,9.4,6.5],[5,9.3,10,9]]);
 glyph(-1.16,[[1,1,5,.6,5,2.6,1,3],[1,.6,1,7,0,10],[1,5,5,4.6],[2.6,3.4,2.6,7],[4,3.4,4,7],[1,7.2,5.4,6.9],[3,8,1.6,9.8],[4,8,5.3,9.5],[5.4,4,6.6,2.7,6.6,.7,8.7,.7,8.7,3,10,3],[5.7,5,9.4,4.6,8,7.5,5.8,9.9],[6,5.4,8.3,8.6,10,9.6]]);
 
-const outPath='public/models/heroes/'+id+'.glb';
-const stats=await exportHeritageGlb(b,{prefix:id,outPath});
-const io=new NodeIO(),doc=await io.read(outPath);
-stoneWash(doc,floor+10.76,14,[.5,.42,.31]);
-const prim=doc.getRoot().listMeshes()[0].listPrimitives()[0];
-const pos=prim.getAttribute('POSITION'),uv=prim.getAttribute('TEXCOORD_0');
-for(let i=0;i<pos.getCount();i++){
-  const [u,y,z]=pos.getElement(i,[]);
-  const wash=y<=floor+.03?.055:Math.hypot(Math.abs(u)-half,z)<5.6?.84:z< -8.6?.56:.28;
-  uv.setElement(i,[Math.max(.007,Math.min(.99,uv.getElement(i,[])[0]*wash)),.5]);
+// The front terrace is a model of its own, so that each file stays inside the landmark budget.
+const front=createHeritageBuilder();
+terrace(front,{addQuad,addBox,addStrut});
+
+async function save(b,id){
+  const outPath='public/models/heroes/'+id+'.glb';
+  const stats=await exportHeritageGlb(b,{prefix:id,outPath});
+  const io=new NodeIO(),doc=await io.read(outPath);
+  stoneWash(doc,floor+10.76,14,[.5,.42,.31]);
+  const prim=doc.getRoot().listMeshes()[0].listPrimitives()[0];
+  const pos=prim.getAttribute('POSITION'),uv=prim.getAttribute('TEXCOORD_0');
+  for(let i=0;i<pos.getCount();i++){
+    const [u,y,z]=pos.getElement(i,[]);
+    const wash=z>9?.34:y<=floor+.03?.055:Math.hypot(Math.abs(u)-half,z)<5.6?.84:z< -8.6?.56:.28;
+    uv.setElement(i,[Math.max(.007,Math.min(.99,uv.getElement(i,[])[0]*wash)),.5]);
+  }
+  finishStone(doc);
+  // Pack linear colours, lighting UVs and normals. Weld only fully identical vertices.
+  const rgb=prim.getAttribute('COLOR_0'),nor=prim.getAttribute('NORMAL');
+  rgb.setArray(Uint8Array.from(rgb.getArray(),v=>Math.round(v*255))).setNormalized(true);
+  uv.setArray(Uint16Array.from(uv.getArray(),v=>Math.round(v*65535))).setNormalized(true);
+  nor.setArray(Int8Array.from(nor.getArray(),v=>Math.round(v*127))).setNormalized(true);
+  doc.createExtension(KHRMeshQuantization).setRequired(true);
+  await doc.transform(weld());
+  await io.registerExtensions([KHRMeshQuantization]).write(outPath,doc);
+  console.log(id,stats);
 }
-finishStone(doc);
-// Pack linear colours and lighting UVs. Weld only fully identical vertices.
-const rgb=prim.getAttribute('COLOR_0');
-rgb.setArray(Uint8Array.from(rgb.getArray(),v=>Math.round(v*255))).setNormalized(true);
-uv.setArray(Uint16Array.from(uv.getArray(),v=>Math.round(v*65535))).setNormalized(true);
-await doc.transform(weld());
-await io.write(outPath,doc);
-console.log(stats);
+await save(b,id);
+await save(front,'bulguksa-terrace');

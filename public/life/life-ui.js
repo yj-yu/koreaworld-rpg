@@ -212,7 +212,11 @@ export async function mountUi(c) {
       if (a[9] === 'cook') { if (!(await addWon(-J.cookCost))) return toast(T.noMoney); toast(fill(T.cooked, { p: J.cookCost.toLocaleString() })); }
       const [verb, need, ml, sk, xp, emo] = u;
       addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp);
-      if (a[9] === 'sleep') { G.env?.applyTod?.(3); toast(T.slept); }
+      if (a[9] === 'sleep') { // 깃든 동안 하늘은 그 사람의 시계를 따른다. 밤이면 시계를 아침까지 넘기고 낮이나 함께하기에서는 그대로 둔다 (public/home/home.js 와 같은 규칙)
+        const N = typeof G.npc === 'function' ? G.npc() : G.npc, h = N?.life ? N.simH : null;
+        if (h == null) { G.env?.applyTod?.(3); toast(T.slept); }
+        else if (G.online?.hour == null && (h >= 18 || h < 5)) { toast(T.slept); N.skipBand(7); }
+      }
       me.bub = emo; me.bt = performance.now() / 1000 + 2.2;
       log(`${a[1]} ${verb}`); save(); pill(); checkGoal(); if (open && tab === 'home') render();
     }, 700);

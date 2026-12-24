@@ -51,21 +51,25 @@ async function pet(e, A, K) {
 }
 
 async function snap(e, A, K) {
-  const { T, L } = K, S = K.S(), c = cat(K, e, A, 5, 8), g = K.G(); K.say(L(T.dSnap)); let t = 0, looks = 1, ok = 0;
+  const { T, L } = K, S = K.S(), c = cat(K, e, A, 5, 8); K.say(L(T.dSnap)); let t = 0, looks = 1;
   S.each = dt => {
     c.tick(dt); K.follow(A, 3, 1.3); if (c.scared()) { c.flee(5); K.speak(A, L(T.dSlow), 4); }
     if ((t -= dt) < 0) { looks ^= 1; t = looks ? 2.4 : 1.6 + random() * 1.8; } if (!looks) c.look = { x: c.x * 2 - K.P().x + 3, z: c.z * 2 - K.P().z }; const a = Math.atan2(K.P().x - c.x, K.P().z - c.z) - c.yaw; S.see = !c.to && cos(a) > .85; // 정말 이쪽을 보고 있는가
   };
-  const cam = g.camera, v = new cam.position.constructor(), end = S.off1;
-  for (let n = 0; n < 6 && !ok; n++) {
-    if (!await K.press(c, '📷', T.dShot, n ? 60 : 200, 5, () => K.away(c) > .8)) return false;
-    if (!n) { // 낮은 눈높이로 바꾸고 사진 틀을 띄운다
-      const cj = g.cj; if (cj?.setFp && !cj.fp) { cj.setFp(true, true); S.off1 = () => { end(); if (cj.fp) cj.setFp(false, true); }; }
-      g.st.camYaw = Math.atan2(K.P().x - c.x, K.P().z - c.z); g.st.camPitch = min(.9, Math.atan2(1.3, K.away(c))); const f = S.frame = document.createElement('div'); f.className = 'sx-vf'; document.body.append(f); K.say(L(T.dLook)); continue;
+  return shoot(K, c, { up: .2, eye: 1.3, r: 5, near: .8, label: T.dShot, hint: T.dLook, away: T.dAway, out: T.dOut, got: T.dGot });
+}
+/** 사진 틀을 띄우고 찍는다. S.see 가 참일 때 틀 안에 있으면 잘 나온 것. o: { up 맞출 높이, eye 눈과의 높이 차, r, near, size 화면에서 차지할 높이, 글들 } */
+export async function shoot(K, c, o) {
+  const { L } = K, S = K.S(), g = K.G(), cam = g.camera, v = new cam.position.constructor(), end = S.off1; let ok = 0;
+  for (let n = 0; n < 8 && !ok; n++) {
+    if (!await K.press(c, '📷', o.label, n ? 60 : 200, o.r, () => K.away(c) > o.near)) return false;
+    if (!n) { // 눈높이로 바꾸고 사진 틀을 띄운다
+      const cj = g.cj; if (cj?.setFp && !cj.fp) { cj.setFp(true, true); S.off1 = () => { end?.(); if (cj.fp) cj.setFp(false, true); }; }
+      g.st.camYaw = Math.atan2(K.P().x - c.x, K.P().z - c.z); g.st.camPitch = min(.9, Math.atan2(o.eye ?? .1, K.away(c))); const f = S.frame = document.createElement('div'); f.className = 'sx-vf'; document.body.append(f); K.say(L(o.hint)); continue;
     }
     K.cue('shutter', .6); const f = document.createElement('div'); f.className = 'sx-fl'; document.body.append(f); setTimeout(() => f.remove(), 300);
-    v.set(c.x, c.y + .2, c.z).project(cam); const inside = v.z < 1 && abs(v.x) < K.FW() * .8 && abs(v.y) < K.FH * .85;
-    if (inside) await K.print(); ok = inside && S.see ? 1 : 0; if (!ok) K.speak(A, L(inside ? T.dAway : T.dOut), 4); else K.speak(A, L(T.dGot), 4);
+    v.set(c.x, c.y + o.up, c.z).project(cam); const inside = v.z < 1 && abs(v.x) < K.FW() * .8 && abs(v.y) < K.FH * .85, see = S.see;
+    if (inside) await K.print(); ok = inside && see ? 1 : 0; K.speak(c.npc || !S.people[0] ? c : S.people[0], L(ok ? o.got : inside ? o.away : o.out), 4);
   }
   S.frame?.remove(); if (g.cj?.fp && S.off1 !== end) g.cj.setFp(false, true); S.off1 = end; if (ok) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'flash' } })); return true;
 }

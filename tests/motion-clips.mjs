@@ -1,7 +1,7 @@
 // The shipped motion.bin on the shared skeleton: feet, loop seams, pace, crowd bake and clip choice.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { openMotion, makePose, samplePose, mixPose, maskOf, phaseStep, naturalSpeed, makeRig, boneMatrices, bakeCrowd } from '../public/avatar/motion-clips.js';
+import { openMotion, addMotion, makePose, samplePose, mixPose, maskOf, phaseStep, naturalSpeed, makeRig, boneMatrices, bakeCrowd } from '../public/avatar/motion-clips.js';
 import { WALK, walkClip, standClip, sitClip, timing, unlike } from '../public/npc/motion-pick.js';
 import { STYLES } from '../public/npc/walk-style.js';
 
@@ -51,3 +51,21 @@ for (let seed = 1; seed < 4000; seed += 7) for (const s of STYLES) for (const c 
 const near = new Set(), five = Array.from({ length: 5 }, (_, i) => { const c = unlike(near, k => standClip('plain', { seed: 100 + i, slot: k, waiting: true }), 0, 12); near.add(c); return c; });
 assert.ok(new Set(five).size >= 4, five.join()); const t = [1, 2, 3, 4].map(timing); assert.equal(new Set(t.map(x => x.phase.toFixed(2))).size, 4);
 console.log(`motion clips ok: ${bank.clips.size} clips, ${seen.size} in use by the chooser, worst foot slide in a step`, Object.fromEntries(Object.entries(worst).map(([k, x]) => [k, `${(x * 100).toFixed(1)} cm`])));
+
+// motion-more.bin: long quiet recordings that arrive after the start. The same joints; feet and seams hold; each has a short stand-in for people further away.
+const file = 'public/avatar-assets/motion-more.bin', more = openMotion(fs.readFileSync(file)), short = new Set(bank.clips.keys()); assert.ok(fs.statSync(file).size < 400 * 1024, 'size of the long recordings');
+const chosen = more => { const all = new Set(); for (let seed = 1; seed < 6000; seed += 7) for (const female of [true, false]) for (const o of [{}, { waiting: true }, { talking: 1 }, { talking: 2 }, { talking: 2, merry: true }]) { const n = { seed, slot: seed % 9, female, more, ...o }; all.add(standClip('plain', n)); all.add(sitClip({ ...n, back: seed & 1 })); } return all; };
+for (const c of chosen(false)) assert.ok(short.has(c), `${c} is asked for before the long recordings are there`);
+assert.throws(() => addMotion({ ...bank, bones: [...bank.bones].reverse() }, more)); addMotion(bank, more); assert.ok(bank.more); const now = chosen(true);
+for (const c of now) assert.ok(bank.clips.has(c), c); for (const c of more.clips.values()) assert.ok(now.has(c.name), `${c.name} is never chosen`);
+for (let seed = 1; seed < 900; seed++) assert.match(sitClip({ seed, slot: seed, skirt: 'short', more: true, female: true }), /^sit$/, 'a short skirt keeps the seat its cloth is cut for');
+let slip = 0, gap = 0; for (const [who, bones] of Object.entries(rigs)) {
+  const rig = makeRig(bank, bones), W = new Float32Array(bank.bones.length * 12);
+  for (const c of more.clips.values()) {
+    assert.ok(short.has(c.far) && bank.clips.get(c.far).kind === c.kind && !c.stride && c.T > 6, `${c.name} from afar`);
+    const N = Math.round(c.T * 30), feet = Array.from({ length: N + 1 }, (_, k) => { samplePose(c, k / N, pose); boneMatrices(rig, pose, W); return [...'LR'].map(s => [3, 7, 11].map(r => W[id(`Foot.${s}`) * 12 + r])); });
+    for (let k = 0; k < N; k++) for (const i of [0, 1]) { const a = feet[k][i], b = feet[k + 1][i]; gap = Math.max(gap, Math.hypot(...a.map((x, j) => x - b[j]))); if (a[1] < feet[0][i][1] + .01 && b[1] < feet[0][i][1] + .01) slip = Math.max(slip, Math.hypot(a[0] - b[0], a[2] - b[2]) * 30); }
+  }
+}
+assert.ok(slip < .2 && gap < .03, `feet ${slip} ${gap}`); // a weight shift rolls the ankle at about .17 m/s in the short clips as well
+console.log(`long recordings ok: ${more.clips.size} clips, a planted ankle moves at most ${(slip * 100).toFixed(1)} cm a second, any ankle ${(gap * 100).toFixed(1)} cm in a thirtieth`);

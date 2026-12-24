@@ -301,6 +301,7 @@ assert.ok(names(['tests/helpers/real-chunks.mjs']).includes('real-chunks-cache.m
 for (const name of ['real-shops.mjs', 'pharmacies.mjs', 'facade-signs.mjs', 'station-facades.mjs', 'will.mjs', 'data-contracts.mjs'])
   assert.ok(names(['public/chunks/s_0_-1.json']).includes(name), name);
 assert.ok(names(['public/chunks/c_0_-1.bin']).includes('real-shops.mjs'));
+assert.ok(names(['data/real-shops.json']).includes('seoullo-walks.mjs')); // a new entry gives the shelter by the station a front
 const taxi = 'regional-taxi-stands.mjs', queue = 'regional-ktx-taxi-queue.mjs';
 assert.equal(phaseFor(queue), phaseFor(taxi));
 assert.deepEqual(executionPlan([taxi, queue]), [{ name: taxi, args: ['--with-queue'] }]);

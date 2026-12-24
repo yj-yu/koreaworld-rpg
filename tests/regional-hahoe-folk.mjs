@@ -75,12 +75,12 @@ for (const id of ['palace-kr-dosanseowon', 'palace-kr-hanok-jeonju-1']) {
   assert.equal(folkGround(n, cell, ox, oz, c2, exs), 0, id);
 }
 const ks = rd('public/app-ext/korea-stream.js');
-assert.ok(/shoreSand\(n, cover, heights, inlandW, lakeYG, bltM, lcW\);\n(?:    await brk\(\);\n)?    folkGround\(n, cell, x0, z0, cover, folkEx\(\)\);/.test(ks), 'folkGround after shoreSand');
+assert.ok(/shoreSand\(n, cover, heights, inlandW, lakeYG, bltM, lcW\);\n(?:(?!    folkGround).*\n){0,2}    folkGround\(n, cell, x0, z0, cover, folkEx\(\)\);/.test(ks), 'folkGround after shoreSand');
 
 // 4. 골목
 const { DIRT_Q, QUARTERS } = await import('../public/props/hanok-lanes.js');
 assert.ok(DIRT_Q.has('hahoe') && QUARTERS.some(q => q[0] === 'hahoe') && !DIRT_Q.has('gyochon'));
-assert.ok(rd('public/props/hanok-lanes.js').includes('(DIRT_Q.has(q.id) ? DIRT : GRAVEL).map(v => v * t)'));
+assert.ok(rd('public/props/hanok-lanes.js').includes("(DIRT_Q.has(q.id) ? DIRT : q.id === 'jeonju' ? SETT : GRAVEL).map(v => v * t)"));
 
 // 5. 메타
 const lm = JSON.parse(rd('public/data/landmarks-meta.json'));

@@ -42,10 +42,14 @@ fan            219489  Extractor Fan 03.wav                                     
 can            276505  empty can on a wooden floor (21)                             kwahmah_02           CC BY 3.0
                276506  empty can on a wooden floor (22)                             kwahmah_02           CC BY 3.0
                276508  empty can on a wooden floor (20)                             kwahmah_02           CC BY 3.0
+glass_side     155620  Large window pane smashed with a hammer (two hits)          samueljustice00      CC0
+               341070  breaking glass                                              hifijohn             CC0
+glass_screen   118515  Windshield_Hit_02.wav                                       thefsoundman         CC0
 ball           88499   ball tap catch basketball.wav                               shakaharu            CC0
 
 Several sources of one sound are its numbered files in order, except "wind",
-which lays its two recordings over each other.
+which lays its two recordings over each other, and "glass_side", whose files
+1 and 2 come from the first recording.
 Changes: mixed to mono, cut to a few seconds, high or low passed, levelled,
 faded or crossfaded into loops and encoded as MP3.
 Script: scripts/sfx/build_recorded_sounds.py

@@ -1,0 +1,158 @@
+// Banpo Hangang Park round the rainbow fountain: the floating stage of Yebitseom with its screen and the stone rows on the bank that look at it, the raised
+//   round platform on the riverside square, the fourteen three-cornered timber decks under the trees, the entrance of Sebitseom, the yacht docks at its
+//   west side, the three foot bridges and the flower beds of Seorae island, and the show board of the fountain.
+// Places and outlines: OpenStreetMap (ODbL, read 2026-12): ways 305692221 (Yebitseom), 1354859718 (stands), 851471280 and 848771871 (its gangways),
+//   1067146734 to 1067146747 (timber decks), 824132487 (docks), 320797964, 320797973 and 320797974 (Seorae bridges 1 to 3), 617417308 (island path).
+// Facts: Yebitseom is an outdoor stage with a big screen, Seorae island was made in 1986, three bridges lead to it, rape in spring and buckwheat in autumn
+//   (hangang.seoul.go.kr). The round platform with its dark kerb is on Commons pictures of the park. Show hours: ../../src/hanriver.js fountainOn.
+// ESTIMATES: every height, the size of the screen (15 x 8.4 m) and the picture on it, number of stone rows, colours, bridge width and railings, boats at the
+//   docks, planters, the name wall, the board and its place.
+import { hash, tint, mix } from './kit.js';
+import { boat } from './marina-boats.js';
+export const id = 'banpo', R = 210, FINE = 65;
+const { sin, cos, PI, atan2, hypot, min, max, round, abs, floor } = Math;
+export const WY = 3.55, DECK = WY + .85, DOCK = WY + .5;
+const STONE = [.66, .64, .6], KERB = [.27, .28, .29], WOOD = [.52, .42, .32], PALE = [.74, .7, .62], ZINC = [.63, .65, .66], IRON = [.2, .21, .23], WHITE = [.86, .86, .84], FLOAT = [.24, .26, .28], PLANK = [.5, .47, .42], SHRUB = [.2, .3, .15], NAVY = [.1, .15, .27];
+
+export const DISC = { x: 1655.13, z: 6075.72, r: 12.4, h: .3 };
+export const STAGE = { x: 1458.4, z: 6189.1, yaw: .674, a: 16.95, b: 12.5 }; // half sides, +z looks at the stands
+export const GANGS = [[1455.4, 6207.5, 1468.7, 6222.2], [1478, 6189.6, 1489.3, 6202.1]];
+export const STANDS = { x: 1476, z: 6210, rows: [24, 28.5, 33, 37.5], from: 0, to: 98, h: .42 };
+export const BOARD = { x: 1671.5, z: 6087.5, yaw: atan2(.62, .78) };
+export const TRIS = [
+  [1724, 6079.6, 1719.7, 6085.8, 1725.3, 6085.8], [1711, 6080, 1722.3, 6079.5, 1718.1, 6085.6], [1723.2, 6073.5, 1715, 6078.1, 1723.9, 6078], [1709.6, 6070.6, 1720.8, 6073, 1710.5, 6078.6], [1721.9, 6065.9, 1723.1, 6072.2, 1712.2, 6069.5], [1713.9, 6062.3, 1719.7, 6065, 1709.6, 6068.6], [1720.9, 6058.7, 1714.8, 6061.1, 1722, 6064.7],
+  [1716.7, 6119.3, 1728.6, 6109.5, 1732.9, 6116.7], [1720, 6100.6, 1717, 6117.7, 1728.2, 6108.9], [1705.3, 6114.8, 1717.9, 6102.1, 1715.2, 6119.1], [1712.9, 6094.5, 1706.8, 6112.1, 1719.4, 6099.7], [1697, 6105.3, 1710.1, 6096.6, 1704.3, 6114.3], [1704.1, 6089.8, 1711.3, 6093.5, 1698.9, 6101.9], [1694.4, 6086.8, 1696.5, 6104.3, 1703.2, 6089.7],
+];
+// docks: spine and fingers [x0, z0, x1, z1, width]; boats: stern x, z, bow x, z, beam, kind. The free berth at the west end is the tour yacht's (../sights/banpo.js)
+export const DOCKS = [[1455.6, 6079.6, 1421.2, 6071.9, 3.4], [1454.6, 6080.5, 1453.2, 6087.4, 2], [1444.4, 6078.7, 1442.8, 6086.4, 2], [1436, 6077, 1435.3, 6085.6, 1.9], [1429.8, 6075.6, 1428, 6083.8, 2.2], [1446.6, 6074, 1447.4, 6066.8, 2], [1436.6, 6072, 1436.6, 6064.4, 2.2], [1430, 6071, 1431, 6063.3, 2.4]];
+const MOOR = [[1449, 6080.9, 1447.4, 6090.6, 3.3, 'm'], [1440.6, 6079, 1439, 6089.4, 3.4, 'm'], [1432.7, 6077.3, 1431.3, 6086.7, 3, 's'], [1441.8, 6071.6, 1442.8, 6061.2, 3.6, 'm'], [1451.4, 6073.7, 1452.6, 6065.6, 2.6, 'o']];
+export const BRIDGES = [[1244.9, 6404.3, 1269.5, 6431.3, '서래1교'], [1001.7, 6593.4, 1016.2, 6628.3, '서래2교'], [794.9, 6602.3, 780.8, 6643, '서래3교']];
+const BEDS = [[1190, 6421, 24, 7, -.42], [1148, 6431, 22, 7, .75], [1089, 6470, 24, 8, .3], [1027, 6500, 20, 8, .75]]; // centre, length, width, yaw: beside the island path
+
+const mid = P => { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x += P[i]; z += P[i + 1]; } return [x / P.length * 2, z / P.length * 2]; };
+export async function load() {
+  const L = [{ k: 'stage', kind: 'stage', x: STAGE.x, z: STAGE.z, r: 24 }, { k: 'disc', kind: 'disc', x: DISC.x, z: DISC.z, r: 21 }, { k: 'stands', kind: 'stands', x: 1498, z: 6229, r: 26 }, { k: 'gate', kind: 'gate', x: 1555, z: 6167, r: 24 }, { k: 'docks', kind: 'docks', x: 1438, z: 6076, r: 22 }];
+  for (const [i, T] of [TRIS.slice(0, 7), TRIS.slice(7)].entries()) { const [x, z] = mid(T.flat()); L.push({ k: 'decks' + i, kind: 'decks', x, z, r: 20, T }); }
+  BRIDGES.forEach((b, i) => L.push({ k: 'bridge' + (i + 1), kind: 'bridge', x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: 22, b }));
+  BEDS.forEach((b, i) => L.push({ k: 'bed' + i, kind: 'bed', x: b[0], z: b[1], r: 13, b }));
+  return L;
+}
+export const sites = (L, x, z, r) => L.filter(s => hypot(s.x - x, s.z - z) - s.r < r);
+/** what grows in the beds of Seorae island by month: rape (April to June), buckwheat (September, October), else sown green or straw */
+export const bloom = m => (m === 4 ? { h: .42, col: [.55, .6, .15] } : m === 5 || m === 6 ? { h: .75, col: [.9, .78, .1] } : m === 7 || m === 8 ? { h: .3, col: [.3, .42, .17] } : m === 9 || m === 10 ? { h: .5, col: [.87, .85, .78] } : { h: .13, col: [.5, .42, .27] });
+const month = () => new Date(Date.now() + 324e5).getUTCMonth() + 1;
+
+// solid outline of any shape for the walker, top: height it ends at
+const block = (out, P, top) => { if (!out.coll) return; const X = P.map(p => p[0]), Z = P.map(p => p[1]); out.coll.push({ pts: new Float32Array(P.flat()), x0: min(...X), z0: min(...Z), x1: max(...X), z1: max(...Z), top }); };
+const railing = (F, N, a, b, h, n, col = ZINC) => { // a, b: [x, y, z] at the foot
+  F.bar([a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], .035, .035, 4, col); for (const y of [.35, .65]) N.bar([a[0], a[1] + h * y, a[2]], [b[0], b[1] + h * y, b[2]], .014, .014, 3, col);
+  for (let i = 0; i <= n; i++) { const t = i / n, p = a.map((v, k) => v + (b[k] - v) * t); N.bar(p, [p[0], p[1] + h, p[2]], .028, .028, 4, col); }
+};
+// foot bridge from (x0, z0, y0) to (x1, z1, y1), up: how much its middle rises
+function* span(out, x0, z0, y0, x1, z1, y1, w, up, tone, foot = null) {
+  const L = hypot(x1 - x0, z1 - z0), yaw = atan2(-(z1 - z0), x1 - x0), n = up ? 6 : 2, F = out.far.at(x0, 0, z0, yaw), N = out.near.at(x0, 0, z0, yaw), P = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [t * L, y0 + (y1 - y0) * t + up * 4 * t * (1 - t)]; }), h = w / 2;
+  for (let i = 0; i < n; i++) {
+    const [a, p] = P[i], [b, q] = P[i + 1], c = tint(tone, i % 2 ? 1 : .96); F.quad([a, p, h], [b, q, h], [b, q, -h], [a, p, -h], c);
+    for (const e of [1, -1]) { const A = [a, p - .38, e * h], B = [b, q - .38, e * h], C = [b, q, e * h], D = [a, p, e * h]; e > 0 ? F.quad(A, B, C, D, tint(ZINC, .8)) : F.quad(B, A, D, C, tint(ZINC, .8)); railing(F, N, [a, p, e * (h - .08)], [b, q, e * (h - .08)], 1.1, max(2, round((b - a) / 1.6))); }
+    F.quad([a, p - .38, -h], [b, q - .38, -h], [b, q - .38, h], [a, p - .38, h], tint(ZINC, .55)); yield;
+  }
+  if (foot != null) for (const t of [.3, .7]) { const y = y0 + (y1 - y0) * t + up * 4 * t * (1 - t) - .38; for (const e of [1, -1]) F.bar([t * L, foot, e * h * .6], [t * L, y, e * h * .6], .3, .3, 7, tint(STONE, .85)); F.box(t * L, y - .35, 0, .7, .35, w * .92, tint(STONE, .9), { bottom: true }); }
+  out.path(x0, z0, 0, yaw, P, h - .05, 1.05);
+}
+
+function* stage(s, env, out) {
+  const F = out.far.at(s.x, 0, s.z, STAGE.yaw), N = out.near.at(s.x, 0, s.z, STAGE.yaw), { a, b } = STAGE;
+  F.box(0, WY - .5, 0, a * 2, DECK - WY + .38, b * 2, FLOAT); F.box(0, DECK - .12, 0, a * 2 + .3, .12, b * 2 + .3, tint(WOOD, .9)); // pontoon and timber floor
+  for (let i = -8; i <= 8; i++) N.box(i * 2, DECK, 0, .035, .006, b * 2, tint(WOOD, .6)); // joints of the floor
+  F.box(0, DECK, -3.6, 21, .5, 13, KERB, { top: [.33, .3, .28] }); N.box(0, DECK, 3.2, 21, .25, .6, tint(KERB, 1.2)); yield; // stage and its step
+  // screen: 15 x 8.4 m in a dark frame on legs, a full moon over the bridge on it
+  const z = -9.2, y0 = DECK + 1.7, W = 15, H = 8.4; F.box(0, DECK + .5, z - .55, W + .9, H + 1.9, .9, IRON);
+  for (const e of [1, -1]) { F.box(e * (W / 2 + 1.5), DECK + .5, z + .2, 1.1, 5.6, 1, IRON, { taper: .96 }); for (let i = 0; i < 6; i++) N.box(e * (W / 2 + 1.5), DECK + 1 + i * .82, z + .74, .95, .68, .05, tint(IRON, .6)); } // towers with the loudspeakers
+  F.mark(0, .34); const nx = 10, ny = 6, col = (i, j) => { const v = j / (ny - 1), k = .9 + .2 * hash(i, j, 3); return tint(v < .3 ? mix([.05, .1, .2], [.1, .2, .34], hash(i, 7)) : mix([.36, .22, .4], [.06, .1, .3], (v - .3) / .7), k); };
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = -W / 2 + i * W / nx, y = y0 + j * H / ny - .5; F.quad([x, y, z], [x + W / nx, y, z], [x + W / nx, y + H / ny, z], [x, y + H / ny, z], col(i, j)); } yield;
+  F.mark(0, .8); const M = Array.from({ length: 16 }, (_, i) => [3.4 + 1.35 * cos(i / 8 * PI), y0 + 5.3 + 1.35 * sin(i / 8 * PI), z + .03]); for (let i = 1; i < 15; i++) F.tri(M[0], M[i], M[i + 1], [.95, .9, .72]);
+  for (let i = 0; i < 12; i++) { const x = -W / 2 + .4 + i * 1.2, c = [[.85, .2, .25], [.9, .55, .15], [.85, .8, .2], [.25, .7, .35], [.2, .5, .85], [.5, .3, .8]][i % 6]; F.quad([x, y0 + 1.85, z + .03], [x + 1.15, y0 + 1.85, z + .03], [x + 1.15, y0 + 2.02, z + .03], [x, y0 + 2.02, z + .03], c); F.quad([x + .1, y0 + .6, z + .03], [x + 1.05, y0 + .35, z + .03], [x + 1.15, y0 + 1.8, z + .03], [x, y0 + 1.8, z + .03], tint(c, .4)); } F.mark(); yield;
+  // railing round the pontoon, open at the gangways
+  const loc = (x, z) => { const X = x - s.x, Z = z - s.z, c = cos(STAGE.yaw), q = sin(STAGE.yaw); return [X * c - Z * q, X * q + Z * c]; }, wld = (u, v) => { const c = cos(STAGE.yaw), q = sin(STAGE.yaw); return [s.x + u * c + v * q, s.z - u * q + v * c]; };
+  const u = GANGS.map(g => loc(g[0], g[1])[0]).sort((p, q) => p - q), cuts = [-a, u[0] - 1.9, u[0] + 1.9, u[1] - 1.9, u[1] + 1.9, a], runs = [[-a, -b, a, -b], [-a, -b, -a, b], [a, -b, a, b]]; for (let i = 0; i < 6; i += 2) if (cuts[i + 1] - cuts[i] > .4) runs.push([max(-a, cuts[i]), b, min(a, cuts[i + 1]), b]);
+  for (const [p, q, r, t] of runs) { const l = hypot(r - p, t - q), dx = (t - q) / l * .06, dz = (r - p) / l * .06; F.at(s.x, 0, s.z, STAGE.yaw); N.at(s.x, 0, s.z, STAGE.yaw); railing(F, N, [p, DECK, q], [r, DECK, t], 1.1, max(1, round(l / 2.4))); block(out, [wld(p + dx, q - dz), wld(r + dx, t - dz), wld(r - dx, t + dz), wld(p - dx, q + dz)], DECK + 1.1); yield; }
+  const [fx, fz] = wld(-a, 0); out.path(fx, fz, DECK, STAGE.yaw, [[0, 0], [a * 2, 0]], b); const [gx, gz] = wld(-10.5, -3.6); out.path(gx, gz, DECK, STAGE.yaw, [[0, .5], [21, .5]], 6.5); const [hx, hz] = wld(-10.5, 3.2); out.path(hx, hz, DECK, STAGE.yaw, [[0, .25], [21, .25]], .3);
+  block(out, [wld(-W / 2 - 2.1, z - 1.1), wld(W / 2 + 2.1, z - 1.1), wld(W / 2 + 2.1, z + .75), wld(-W / 2 - 2.1, z + .75)], DECK + 6);
+  for (const [x0, z0, x1, z1] of GANGS) { const L = hypot(x1 - x0, z1 - z0), e = .4 / L; yield* span(out, x0 - (x1 - x0) * e, z0 - (z1 - z0) * e, DECK + .02, x1, z1, max(env.H(x1, z1) + .04, WY + .3), 3.2, 0, WOOD); }
+  F.at(s.x, 0, s.z, STAGE.yaw); for (const [p, q] of [[-a - .6, -8], [a + .6, -8], [-a - .6, 8], [a + .6, 8]]) F.bar([p, WY - 1.5, q], [p, DECK + 2.1, q], .3, .3, 8, tint(IRON, 1.5), 1); // mooring piles
+}
+
+function* stands(s, env, out) {
+  const { x, z, rows, from, to, h } = STANDS, F = out.far.at(0, 0, 0), H = env.H; let c = 0;
+  for (const r of rows) for (let k = 0; k < 3; k++) for (let j = 0, n = r > 30 ? 5 : 4; j < n; j++) { // three blocks a row, steps between them
+    const w = (to - from) / 3, A = f => (from + k * w + 2.4 + (w - 4.8) * f) * PI / 180, p = (q, f) => [x + q * cos(A(f)), z + q * sin(A(f))], P = [p(r, j / n), p(r, (j + 1) / n), p(r + .55, (j + 1) / n), p(r + .55, j / n)], m = p(r + .27, (j + .5) / n);
+    if (!P.every(q => env.free(q[0], q[1], .25)) || !env.free(m[0], m[1], .6)) continue; const y = H(...m), t = y + h, col = tint(STONE, .95 + .09 * hash(k * 9 + j, r));
+    F.slab(P, y - .25, t, tint(col, .82), { top: col }); block(out, P, t); if (++c % 5 === 0) yield;
+  }
+}
+
+function* disc(s, env, out) {
+  const F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0), H = env.H, { x, z, r, h } = DISC, n = 30, y = max(...Array.from({ length: 8 }, (_, i) => H(x + r * cos(i * PI / 4), z + r * sin(i * PI / 4))), H(x, z)) + h, p = (q, i, v) => [x + q * cos(-i / n * 2 * PI), v, z + q * sin(-i / n * 2 * PI)];
+  for (let i = 0; i < n; i++) { // dark granite kerb with a sloping face, pale stone inside
+    F.quad(p(r + .35, i, y - h - .35), p(r + .35, i + 1, y - h - .35), p(r + .12, i + 1, y), p(r + .12, i, y), KERB); F.quad(p(r + .12, i, y), p(r + .12, i + 1, y), p(r - 1, i + 1, y), p(r - 1, i, y), tint(KERB, 1.35 + .12 * (i % 2)));
+    F.quad(p(r - 1, i, y), p(r - 1, i + 1, y), p(r * .5, i + 1, y), p(r * .5, i, y), tint(PALE, .97 + .05 * hash(i, 3))); F.tri(p(r * .5, i, y), p(r * .5, i + 1, y), [x, y, z], tint(PALE, 1.02)); if (i % 8 === 7) yield;
+  }
+  for (let k = 0; k < 3; k++) { const a = k * PI / 3, l = r * .866, w = r * .5; out.path(x - l * cos(a), z + l * sin(a), y, a, [[0, 0], [2 * l, 0]], w); } yield; // three crossed floors fill the round one
+  // the board of the fountain shows, lit at night
+  const b = BOARD, g = H(b.x, b.z); F.at(b.x, g, b.z, b.yaw); N.at(b.x, g, b.z, b.yaw); for (const e of [1, -1]) F.box(e * .95, -.1, 0, .09, 2.55, .09, IRON); F.box(0, .75, 0, 1.8, 1.65, .1, NAVY, { bottom: true });
+  F.mark(0, .3); for (const [i, c] of [[.85, .2, .22], [.9, .52, .13], [.88, .8, .2], [.22, .65, .32], [.2, .45, .85], [.5, .28, .78]].entries()) F.quad([-.9 + i * .3, 2.3, .056], [-.6 + i * .3, 2.3, .056], [-.6 + i * .3, 2.38, .056], [-.9 + i * .3, 2.38, .056], c); F.mark(0, .22); F.quad([-.84, .82, .056], [.84, .82, .056], [.84, 1.84, .056], [-.84, 1.84, .056], [.8, .83, .85]); F.mark();
+  const nx = sin(b.yaw), nz = cos(b.yaw), T = (t, y0, hh, hw, col) => { for (const [e, c] of [[1, col]]) out.text(t, b.x + nx * .064 * e, b.z + nz * .064 * e, nx * e, nz * e, hw, g + y0, hh, c); };
+  T('달빛무지개분수', 1.93, .24, .8, [.95, .95, .92]); T('3월 15일부터 10월 31일까지', 1.6, .15, .78, NAVY); T('12:00  19:30  20:00', 1.36, .16, .7, [.12, .12, .14]); T('20:30  21:00', 1.13, .16, .5, [.12, .12, .14]); T('6월부터 9월 21:30', .9, .14, .6, [.45, .12, .12]);
+  block(out, [[-1, -.08], [1, -.08], [1, .08], [-1, .08]].map(([u, v]) => [b.x + u * cos(b.yaw) + v * sin(b.yaw), b.z - u * sin(b.yaw) + v * cos(b.yaw)]), g + 2.4);
+}
+
+function* decks(s, env, out) { // low timber platforms: a plinth set back, planks across, lit from below at night
+  const F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0);
+  for (const T of s.T) {
+    const P = [[T[0], T[1]], [T[2], T[3]], [T[4], T[5]]], [x, z] = mid(T); if (!env.free(x, z, 1)) continue; const q = f => P.map(p => [x + (p[0] - x) * f, z + (p[1] - z) * f]), g = max(...P.map(p => env.H(...p)), env.H(x, z)), y = g + .42, col = tint(WOOD, .92 + .16 * hash(round(x), round(z)));
+    F.mark(0, .12); F.slab(q(.9), min(...P.map(p => env.H(...p))) - .1, y - .1, [.5, .42, .3]); F.mark(); F.slab(P, y - .1, y, tint(col, .72), { top: col });
+    const l = [0, 1, 2].map(i => hypot(P[(i + 1) % 3][0] - P[i][0], P[(i + 1) % 3][1] - P[i][1])), i = l.indexOf(max(...l)), A = P[i], B = P[(i + 1) % 3], C = P[(i + 2) % 3], n = min(22, floor(abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) / l[i] / .3)); // plank joints along the longest side
+    for (let k = 1; k < n; k++) { const f = k / n, m = (p, r) => [p[0] + (r[0] - p[0]) * f, p[1] + (r[1] - p[1]) * f], a = m(A, C), b = m(B, C), d = hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (b[1] - a[1]) / d * .014, v = -(b[0] - a[0]) / d * .014, Q = [[a[0] + u, y + .006, a[1] + v], [b[0] + u, y + .006, b[1] + v], [b[0] - u, y + .006, b[1] - v], [a[0] - u, y + .006, a[1] - v]], up = (Q[1][0] - Q[0][0]) * (Q[2][2] - Q[0][2]) - (Q[1][2] - Q[0][2]) * (Q[2][0] - Q[0][0]) < 0; up ? N.quad(...Q, tint(col, .5)) : N.quad(Q[3], Q[2], Q[1], Q[0], tint(col, .5)); }
+    block(out, P, y); yield;
+  }
+}
+
+function* gate(s, env, out) { // way onto Sebitseom: planters and lights in pairs, banners, and the name on a low wall
+  const F = out.far, N = out.near, H = env.H, way = [[1550.5, 6151], [1557.6, 6164.3], [1552.5, 6177.6], [1557, 6189]], put = (S, x, z, yaw = 0) => S.at(x, H(x, z), z, yaw), free = (x, z, r) => hypot(x - 1560.9, z - 6174.4) > 6 + r && env.free(x, z, r); let c = 0; // the picnic shop stands there (../sights/picnic.js)
+  for (let i = 0; i < 3; i++) for (const f of [.3, .8]) for (const e of [1, -1]) {
+    const [a, b] = [way[i], way[i + 1]], l = hypot(b[0] - a[0], b[1] - a[1]), yaw = atan2(b[0] - a[0], b[1] - a[1]), x = a[0] + (b[0] - a[0]) * f + (b[1] - a[1]) / l * e * 4.1, z = a[1] + (b[1] - a[1]) * f - (b[0] - a[0]) / l * e * 4.1; if (!free(x, z, .9)) continue;
+    if (f < .5) { put(F, x, z, yaw).box(0, -.1, 0, 1.1, .72, 2.3, tint([.4, .25, .17], .95), { top: [.2, .16, .12] }); for (const v of [-.66, .05, .74]) F.rock(.03 * v, .55, v, .5, .42, .44, tint(SHRUB, .74), { seed: ++c, rough: .22, sunk: .25, sides: 7, rows: 3, smooth: true, top: tint(SHRUB, .95) }); block(out, [[-.55, -1.15], [.55, -1.15], [.55, 1.15], [-.55, 1.15]].map(([u, v]) => [x + u * cos(yaw) + v * sin(yaw), z - u * sin(yaw) + v * cos(yaw)]), H(x, z) + .9); }
+    else { put(F, x, z).box(0, -.1, 0, .2, .85, .2, IRON); F.mark(0, .9).box(0, .75, 0, .21, .12, .21, [1, .88, .66]); F.mark(); F.box(0, .87, 0, .24, .04, .24, IRON); out.solid(x, z, .12, H(x, z) + .9); }
+    yield;
+  }
+  for (const [i, [x, z]] of [[1541, 6156], [1566, 6157], [1567.5, 6172], [1541.5, 6172]].entries()) { if (!free(x, z, .4)) continue; put(F, x, z, .35).bar([0, -.1, 0], [0, 6.2, 0], .07, .045, 6, ZINC, 1); const k = [[.13, .3, .55], [.2, .5, .5], [.45, .25, .5], [.6, .3, .2]][i]; for (const e of [1, -1]) { const q = [[.12, 2.6, .012 * e], [1.02, 2.6, .012 * e], [1.02, 5.7, .012 * e], [.12, 5.7, .012 * e]]; e > 0 ? F.quad(...q, k) : F.quad(q[1], q[0], q[3], q[2], k); const m = [[.12, 3.1, .02 * e], [1.02, 3.6, .02 * e], [1.02, 4.1, .02 * e], [.12, 3.6, .02 * e]]; e > 0 ? N.quad(...m, tint(WHITE, .95)) : N.quad(m[1], m[0], m[3], m[2], tint(WHITE, .95)); } N.bar([0, 5.7, 0], [1.05, 5.7, 0], .02, .02, 4, ZINC); N.bar([0, 2.6, 0], [1.05, 2.6, 0], .02, .02, 4, ZINC); out.solid(x, z, .1, H(x, z) + 6); yield; }
+  const spot = [[1544, 6165, .3], [1567, 6180, .1], [1541, 6181, .5], [1573, 6168, .1], [1563.5, 6151, .1]].find(([a, b, y]) => [-2, 0, 2].every(u => free(a + u * cos(y), b - u * sin(y), .8))); if (spot) { const [x, z, yaw] = spot; const g = H(x, z); put(F, x, z, yaw).box(0, -.2, 0, 4.6, 1.5, .4, [.7, .72, .73]); F.box(0, -.2, .3, 5, .35, 1.1, KERB); F.mark(0, .5).box(0, 1.3, 0, 4.62, .05, .42, [.55, .85, .85]); F.mark(); const nx = sin(yaw), nz = cos(yaw); out.text('세빛섬', x + nx * .212, z + nz * .212, nx, nz, 1.5, g + .42, .72, [.1, .28, .33]); block(out, [[-2.3, -.2], [2.3, -.2], [2.3, .2], [-2.3, .2]].map(([u, v]) => [x + u * cos(yaw) + v * sin(yaw), z - u * sin(yaw) + v * cos(yaw)]), g + 1.3); }
+}
+
+function* docks(s, env, out) {
+  const F = out.far, N = out.near;
+  for (const [i, [x0, z0, x1, z1, w]] of DOCKS.entries()) {
+    const L = hypot(x1 - x0, z1 - z0), yaw = atan2(-(z1 - z0), x1 - x0); F.at(x0, 0, z0, yaw); N.at(x0, 0, z0, yaw); F.box(L / 2, WY - .3, 0, L, .62, w * .9, FLOAT); F.box(L / 2, DOCK - .18, 0, L, .18, w, PLANK); out.path(x0, z0, DOCK, yaw, [[0, 0], [L, 0]], w / 2);
+    if (i) { F.bar([L + .2, WY - 1.5, 0], [L + .2, DOCK + 1.7, 0], .16, .16, 6, IRON, 1); N.box(L - .4, DOCK, w / 2 - .2, .2, .85, .2, WHITE); N.mark(0, .8).box(L - .4, DOCK + .85, w / 2 - .2, .22, .1, .22, [1, .9, .7]); N.mark(); } yield;
+  }
+  yield* span(out, 1456.6, 6079.85, 5.51, 1446.8, 6077.7, DOCK + .02, 2, 0, WOOD); // gangway from the pontoon of Gavit (5.5 m, src/landmarks/sebit-site.js) down to the docks, so that nobody is stuck there
+  for (const [i, [sx, sz, bx, bz, B, kind]] of MOOR.entries()) { const L = hypot(bx - sx, bz - sz), yaw = atan2(-(bz - sz), bx - sx); F.at(sx, WY, sz, yaw); N.at(sx, WY, sz, yaw); boat(F, N, L, B, kind, q => hash(round(bx * 3), round(bz * 3), q + i)); for (let q = B / 2; q < L; q += B * .8) { const t = min(q, L - B * .3) / L; out.solid(sx + (bx - sx) * t, sz + (bz - sz) * t, B * .36, WY + 2.2); } yield; }
+}
+
+function* bridge(s, env, out) { // low beam bridge over the side channel, only where the ground has the channel
+  const [x0, z0, x1, z1, name] = s.b, H = env.H, m = H((x0 + x1) / 2, (z0 + z1) / 2), L = hypot(x1 - x0, z1 - z0); let a = H(x0, z0), b = H(x1, z1); if (min(a, b) - m < .8 && env.cover((x0 + x1) / 2, (z0 + z1) / 2) !== 3) return;
+  a = max(a, WY + 1) + .05; b = max(b, WY + 1) + .05; yield* span(out, x0, z0, a, x1, z1, b, 4, .55, STONE, m - .5);
+  for (const [x, z, y, q] of [[x0, z0, a, 1], [x1, z1, b, -1]]) { const ux = (x1 - x0) / L * q, uz = (z1 - z0) / L * q; for (const e of [1, -1]) { const px = x - uz * e * 2.2 + ux * .2, pz = z + ux * e * 2.2 + uz * .2; out.far.at(px, y, pz, atan2(-ux, -uz)).box(0, -.8, 0, .5, 2, .5, tint(STONE, .9)); out.far.box(0, 1.2, 0, .62, .12, .62, tint(STONE, 1.05)); out.solid(px, pz, .26, y + 1.3); if (e === q) out.text(name, px - ux * .256, pz - uz * .256, -ux, -uz, .22, y + .72, .15, [.12, .13, .14]); } }
+}
+
+function* bed(s, env, out) { // flower bed with a rope on short posts
+  const [x, z, L, W, yaw] = s.b, F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0), { h, col } = bloom(month()), c = cos(yaw), q = sin(yaw), p = (u, v) => [x + u * c + v * q, z - u * q + v * c], nx = round(L / 2), nz = round(W / 2); let n = 0;
+  const ok = (u, v) => { const [a, b] = p(u, v); return env.free(a, b, 1); }, soil = [.33, .27, .19];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const u = -L / 2 + (i + .5) * L / nx, v = -W / 2 + (j + .5) * W / nz; if (!ok(u, v)) continue; const e = 1, C = [[u - e, v + e], [u + e, v + e], [u + e, v - e], [u - e, v - e]].map(k => { const w = p(...k); return [w[0], env.H(...w) + .035, w[1]]; }); F.mark(1).quad(...C, tint(h < .2 ? mix(soil, col, .35) : mix(soil, SHRUB, .5), .94 + .12 * hash(i, j))).mark();
+    for (let k = 0; k < 6; k++) { const [a, b] = p(u + (hash(i, j, k) - .5) * 2, v + (hash(i, j, k + 9) - .5) * 2), y = env.H(a, b), S = k % 2 ? F : N, t = h * (.75 + .5 * hash(i, k, j)); if (h > .2) { S.blade(a, y, b, t, .5, hash(k, i, j) * 6.3, .1, mix(SHRUB, col, .3)); S.blade(a, y + t * .55, b, t * .6, .55, hash(k, j, i) * 6.3, .05, col); } else S.blade(a, y, b, t, .16, hash(k, i, j) * 6.3, .06, tint(col, .85 + .3 * hash(i, j, k + 3))); } if (++n % 8 === 0) yield;
+  }
+}
+
+const RUN = { stage, stands, disc, decks, gate, docks, bridge, bed };
+export function* build(s, env, out) { yield* RUN[s.kind](s, env, out); }

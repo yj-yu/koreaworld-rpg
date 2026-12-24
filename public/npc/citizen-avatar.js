@@ -73,7 +73,7 @@ export function stepGuest(q, kinds, dt) {
     const hs0 = hashString(npc.uuid), h = kind.h, hs = realHs(npc, hs0, h), hM = h * hs;
     a = q.lk = { npc, arch, hs0, hs, hM, ...lookFor(npc, arch, hs0, hM), x:q.x, z:q.z, p:q.p || 0, _av:0, _held:NOBODY,
       guestScene:q.guestScene, guestLayer:q.guestLayer };
-    if (q.duty) {
+    if (q.duty || q.free) { // free: empty hands and no bag, as on a ride
       if (arch !== 'kr-senior-m') { // keep a walking cane
         a.lk[0] = -Math.abs(a.lk[0]); // no bag at work
         a.carry = undefined; a.bagHand = true;
@@ -93,7 +93,7 @@ export function stepGuest(q, kinds, dt) {
   a.x = q.x; a.z = q.z; a.yaw = q.yaw || 0; a._gy = q.y;
   a.sit = sit; a.wt = +sit; a.spoon = sit && q.spoon;
   if (sit) { (a.st ||= {}).seatHeight = q.seatHeight || .45; a.st.tableYaw = q.tableYaw; } else a.st = null;
-  a.transfer = q.transfer;
+  a.transfer = q.transfer; a.tip = q.tip; if (q.tip !== undefined) a.act = q.act; // rides: turned with a seat that leans, hands on the bars
   a.meetTurn = sit ? null : q.transfer;
   a.hdY = q.hdY;
   a.chat = !!(a.spoon && q.chat); // Lift the eyes from the bowl for a seated reply.

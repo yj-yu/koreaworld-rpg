@@ -28,12 +28,16 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   rest is KO-OP's own work (CC-BY-SA-4.0).
 - Own synthesized sound effects (public/sfx/own/*.mp3): CC-BY-SA-4.0,
   attribution: KO-OP (yj-yu/koreaworld-rpg).
-- Street and recorded sounds (public/sfx/street/*.mp3, public/sfx/recorded/*.mp3):
+- Street, recorded and ride sounds (public/sfx/street/*.mp3,
+  public/sfx/recorded/*.mp3, public/rides/sounds/*.mp3):
   cut from Freesound recordings, CC0 or CC BY 3.0 per file; authors in the
   LICENSE.txt of each folder.
 - Sound effects (public/sfx/*.mp3): generated with ElevenLabs, not licensed
   under CC-BY-SA or AGPL. Usable only inside KO-OP; do not redistribute them
   as standalone audio or a sound library (docs/ASSETS.md, Sound effects).
+- Shop sign lettering (public/data/sign-fonts/*.woff2): subsets of Black Han
+  Sans, Jua, East Sea Dokdo and Song Myung, SIL Open Font License 1.1, see
+  public/data/sign-fonts/OFL.txt.
 - Map, elevation, land cover and public records: ODbL-1.0, CDLA-Permissive-2.0,
   KOGL Type 1, CC-BY-4.0 and CC0-1.0 per upstream provider in docs/ASSETS.md.
 

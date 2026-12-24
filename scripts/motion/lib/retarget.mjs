@@ -8,15 +8,17 @@ const restPose = s => ({ root: new Vector3(), q: s.rest ? s.rest.map(q => q.clon
 
 // `aim`: target bone -> [child target bone, child source joint]. The two rest poses may differ
 // (A pose, T pose), so limbs are first turned until the bone directions agree.
+// `turn`: target bone -> the turn from its rest pose to the one of the source, where that is known.
 // `names` says which target bones are the leg, for the size ratio between the two bodies.
-export function makeRetarget(src, dst, map, aim = {}, names = ['UpperLeg.L', 'LowerLeg.L', 'Foot.L']) {
+export function makeRetarget(src, dst, map, aim = {}, names = ['UpperLeg.L', 'LowerLeg.L', 'Foot.L'], turn = {}) {
   const S = fk(src, restPose(src)), T = fk(dst, restPose(dst)), si = n => src.names.indexOf(n), di = n => dst.names.indexOf(n);
   const link = dst.names.map(n => (map[n] ? si(map[n]) : -1));
   for (const [n, s] of Object.entries(map)) if (di(n) < 0 || si(s) < 0) throw new Error(`no joint for ${n} <- ${s}`);
   const off = dst.names.map((n, i) => {
     const s = link[i]; if (s < 0) return null;
     const a = new Quaternion();
-    if (aim[n]) {
+    if (turn[n]) a.copy(turn[n]);
+    else if (aim[n]) {
       const u = T.P[di(aim[n][0])].clone().sub(T.P[i]).normalize(), v = S.P[si(aim[n][1])].clone().sub(S.P[s]).normalize();
       a.setFromUnitVectors(u, v);
     }

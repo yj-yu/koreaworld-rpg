@@ -42,7 +42,7 @@ for (const [name, lat, lon, hospital, ride] of [['왜관', 35.9956, 128.4017, nu
   const X = (lon - O.lon) * O.kx, Z = -(lat - O.lat) * O.kz; await ensure(X, Z); st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(30);
   for (let k = 0; k < 300 && !T.dispatch?.nearest('hospital', X, Z, 60000); k++) { await tick(20); run(1); }
   const D = T.dispatch; let r = null, why = '';
-  for (let k = 0; k < 60 && !r; k++) { r = D.call({ kind: 'ambulance', x: X, z: Z, y: 0, along: 7, min: 3, onStop: () => {}, onEnd: (_, w) => { why = w; } }); await tick(4); run(15); }
+  for (let k = 0; k < 60 && !r; k++) { r = D.call({ kind: 'ambulance', from: 'hospital', x: X, z: Z, y: 0, along: 7, min: 3, onStop: () => {}, onEnd: (_, w) => { why = w; } }); await tick(4); run(15); }
   assert.ok(r, `${name}: ${D.why}`);
   let t = 0; while (r.state === 'drive' && t < 200) { run(1); if (Math.round((t += 1 / 20) * 20) % 20 === 0) await tick(1); }
   assert.equal(r.state, 'there', `${name}: 구급차가 온다 (${why})`);

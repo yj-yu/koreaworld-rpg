@@ -1,6 +1,6 @@
 // 응급실 (번들 밖 모듈): 구급차에 실려 온 플레이어가 치료받고 병원비를 내고 걸어 나온다. 응급의료기관 앞에서는 걸어서도 들어간다.
 // 부르는 곳: traffic-ext/ambulance.js. 방의 모양은 er-build.js, 걷기와 카메라와 사람들은 stay-room.js가 맡는다.
-//   arrive({ base, at, by })   base { name, x, z, grade }. at: 내린 자리 [x, z], 없으면 병원 앞으로 옮긴다. by: 'ambulance' | 'walk'
+//   arrive({ base, at, by })   base { name, x, z, grade }. at: 내린 자리 [x, z], 없으면 병원 앞으로 옮긴다. by: 'ambulance' | 'heli' | 'walk'
 //   admit(entry, base)         구급차가 데려간 시민. 그 병원 응급실 침대에 한동안 누워 있다
 // 병원비: 국민건강보험을 적용한 뒤 본인이 내는 평균(보건복지부 2024년 발표를 바탕으로 한 어림값). 권역응급의료센터 13만 원, 지역응급의료센터 6만 원.
 //   지역응급의료기관 4만 원은 추정. 119 구급차는 실제처럼 돈을 받지 않는다. 지갑이 모자라면 응급의료비 대지급 제도처럼 나라가 먼저 내고 다음에 갚는다.
@@ -84,7 +84,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
     const seedOf = s => { let h = 7; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }, seed = seedOf(base.name);
     while (patients.length < 2) patients.push({ id: `er-${seed}-${patients.length}`, name: '' });
     const R = buildEr(g.THREE, { full: taken.slice(0, patients.length), mine, name: base.name, rank: rankOf(base.grade) });
-    const bed = BEDS[mine], sick = by === 'ambulance', lie = lying(bed);
+    const bed = BEDS[mine], sick = by !== 'walk', lie = lying(bed);
     let J = null;
     const s = await openStay({ kind: 'er', name: base.name, room: R, hemi: 3.1, sun: .9, start: sick ? { x: lie.x, z: lie.z, yaw: lie.yaw } : { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], onGone: () => done(), ready: setup });
     if (!s) R.dispose();
@@ -118,7 +118,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
         if (n > 0 && q.addWon(-n) === false) return;
         if (n > 0) { logSpend('🏥', base.name, n); globalThis.__koopSfx?.cue?.('kiosk_tap', .35); }
         debt(owe); J.paid = true;
-        toast?.(owe > 0 ? `🏥 지갑이 모자라 나라가 먼저 냈어요(응급의료비 대지급). 남은 ${won(owe)}은 다음에 갚아요` : `🏥 병원비 ${won(n)}을 냈어요. 구급차는 무료예요`);
+        toast?.(owe > 0 ? `🏥 지갑이 모자라 나라가 먼저 냈어요(응급의료비 대지급). 남은 ${won(owe)}은 다음에 갚아요` : by === 'heli' ? `🏥 병원비 ${won(n)}을 냈어요. 응급헬기는 무료예요` : `🏥 병원비 ${won(n)}을 냈어요. 구급차는 무료예요`);
       } finally { J.busy = false; }
       if (out && J.paid) s.close();
     }

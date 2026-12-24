@@ -1,10 +1,11 @@
-// LS Yongsan Tower steps back towards its middle, SK Seorin stands on free columns. Fine near by, light from 170 m on.
+// Lotte Castle Gold is two stars with low shops between them. LS Yongsan Tower steps back towards its middle, SK Seorin stands on free columns. Fine near by, light from 170 m on.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { decodeChunk } from '../src/chunk-format.js';
+import { TOWERS, star } from '../scripts/lib/castle-gold.mjs';
 
 const read=p=>readFileSync('public/'+p), json=p=>JSON.parse(read(p));
 execFileSync(process.execPath,['scripts/gen-office-towers.mjs','--check'],{stdio:'pipe'});
@@ -26,11 +27,17 @@ const sk=tower('sk-seorin','SK 서린빌딩','SK Seorin Building');
 assert.ok(sk.top(0,0)>158&&sk.top(24.5,0)>150&&sk.top(24.5,0)<155,'roof storey stands back');
 assert.ok(sk.at(24.5,0).every(c=>c.low>8),'one can walk under the edge of the tower');
 
-for(const [t,tile,index] of [[ls,'-2_8',94],[sk,'0_-1',64]]) {
+const gold=tower('lotte-castle-gold','롯데캐슬골드','Lotte Castle Gold');
+for(const t of TOWERS)assert.ok(gold.top(t[0],t[1])>148,'both towers stand');
+assert.ok(gold.top(0,0)>30&&gold.top(0,0)<40,'low shops between the towers');
+const [east]=TOWERS, points=star(east), gap=points[2], out=[east[0]+(gap[0]-east[0])*1.15,east[1]+(gap[1]-east[1])*1.15];
+assert.equal(gold.top(...out),0,'open notch between two points of the star');
+
+for(const [t,tile,index] of [[gold,'21_11',15],[ls,'-2_8',94],[sk,'0_-1',64]]) {
   const b=lot(tile,index); assert.ok(b.h<=10,'the old block is gone');
   for(let i=0;i<b.pts.length;i+=2)assert.ok(t.top(b.pts[i]-t.x,b.pts[i+1]-t.z)>b.h,'old wall outside the model');
 }
-for(const [id,near,plain] of [['ls-yongsan-tower',16400,7500],['sk-seorin',9000,7900]]) {
+for(const [id,near,plain] of [['lotte-castle-gold',14600,5500],['ls-yongsan-tower',16400,7500],['sk-seorin',9000,7900]]) {
   const root=(await new NodeIO().registerExtensions([KHRMeshQuantization]).readBinary(read(`models/heroes/${id}.glb`))).getRoot(), nodes=root.listNodes().filter(n=>n.getMesh());
   const total=nodes.map(n=>n.getMesh().listPrimitives()[0].getIndices().getCount()), kept=nodes.map((n,i)=>n.getExtras().standardCount??total[i]), sum=a=>a.reduce((x,y)=>x+y,0)/3;
   assert.equal(nodes.length,2); assert.ok(sum(total)>near*.8&&sum(total)<near&&sum(kept)<plain,`${id}: ${sum(total)} near, ${sum(kept)} far`);

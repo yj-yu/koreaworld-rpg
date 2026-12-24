@@ -255,7 +255,9 @@ assert.equal(exits.length,owners.length);
   assert.ok(!st.metro);
   const near=look(.4,22);
   assert.ok(near && !distant.visible);
-  assert.ok(near.material.uniforms.crop.value.elements[0]>2,'zoomed aperture uses a cropped view');
+  // crop leads from the mouth to the picture: take the way to the screen out, and the enlargement is left.
+  const toScreen=near.matrixWorld.clone().premultiply(camera.matrixWorldInverse).premultiply(camera.projectionMatrix);
+  assert.ok(near.material.uniforms.crop.value.clone().multiply(toScreen.invert()).elements[0]>2,'zoomed aperture uses a cropped view');
   assert.ok(metroOpening[4]>0);
   assert.ok(!st.metro);
   st.bike=true;
@@ -598,6 +600,36 @@ try {
   forward(Math.ceil(publicHall.path.route.length*4)+10);
   assert.ok(!st.metro && st.pos.distanceTo(target.lip)<1.3);
   assert.equal(entries,beforeFares);
+  // Let go of the key anywhere in the hall and walk on. The walker reaches the
+  // gates and is not sent up another stair on the way.
+  const priorEntries=entries;
+  for(const name of ['강남','상수','방학','양원']) {
+    const s=stations.find(s=>s.name===name);
+    for(const pause of [4,10,20,30]) {
+      enter(s._i);
+      const t=st.metro;
+      for(let j=0;j<3000 && st.metro===t && !t.barrier.pending;j++) t.step(.05,[j%pause?1:0,0,true]);
+      assert.ok(st.metro===t && t.barrier.pending,name+' reaches the gates after a pause every '+pause);
+      await tick();
+      t.cancel();
+    }
+  }
+  entries=priorEntries;
+  // Pushing into a front corner of the hall must not leave it.
+  enter(stations.findIndex(s=>s.name==='관악'));
+  const cornered=st.metro;
+  for(let j=0;j<3000 && cornered.z<cornered.path.hall+1;j++) forward(1);
+  for(const side of [-1,1]) {
+    cornered.x=side*(cornered.room.half-1.5);
+    cornered.z=cornered.path.hall+1;
+    st.camYaw=cornered.yaw;
+    for(let j=0;j<40;j++) {
+      const last=st.pos.clone();
+      cornered.step(.05,[1,side,true]);
+      assert.ok(cornered.z>=cornered.path.hall && (!j || st.pos.distanceTo(last)<.6),'held in the corner');
+    }
+  }
+  cornered.cancel();
   // Sadang: 8 is north of the hall. In by 8 and out by 7, both on the wall
   // beside the gates, without ever looping past the far side of the hall.
   const sadang=stations.find(s=>s.id==='sadang');

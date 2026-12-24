@@ -683,7 +683,7 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed) {
     const [f, , , , , yT, fl, cat, name, , , [t, hw]] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
     const L = f[10], vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
-    let vh = n * .44 + .3, y0 = bladeBottom(f, (fl >= 2 ? yT : f[3]) + .45, vh), y1 = y0 + vh;
+    let vh = n * blade(f, name)[0] + .3, y0 = bladeBottom(f, (fl >= 2 ? yT : f[3]) + (cutBlade(f) ? .25 + (hashStr(name) >>> 20) % 5 * .2 : .45), vh), y1 = y0 + vh;
     // 실제 서울 상가 건물처럼 위층 세입자 세로 간판은 같은 모서리 기둥에 층층이 쌓음
     const col = vc.find(c => Mabs(c[0] - t) < hw + 4 && c[1] + vh + .75 < f[5] && c[2] < 4);
     if (col) {
@@ -768,8 +768,10 @@ const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]
 // 심벌 도형도 글자와 같은 아틀라스에 그린다. streamer가 public/data/sign-brands.json을 받아 setSignBrands로 넣기 전에는 기본 색을 쓴다.
 // 값: [판, 글자, { t: 표기 또는 [[글자, 색], ...], s: [[아래, 위, 색], ...](판 높이 비율), w: 반폭 m, k: 글자 높이 비율, y: 글자 올림 비율, g: [[64칸 SVG 경로, 색], ...] 글자 앞 도형(겹쳐 그림) }] 또는 같은 브랜드의 다른 이름(문자열)
 let BRAND_STYLE = {}, LOOK = {}; // look: colours and places of the estimated boards, from the same file
+let faced = true; // the lowest quality keeps the plain face, so its letter atlas stays at 4 MB
+export const setSignFaces = on => { faced = on; };
 export const setSignBrands = (o, look) => {
-  if (look) LOOK = { ...look, rooms: look.rooms.map(r => r.map((v, i) => i > 1 ? RegExp(v, 'i') : v)) };
+  if (look) LOOK = { ...look, rooms: look.rooms.map(r => r.map((v, i) => i > 1 ? RegExp(v, 'i') : v)), rules: look.faces?.rules.map(([r, p]) => [RegExp(r, 'i'), p]) };
   BRAND_STYLE = {};
   for (const k in o) {
     const b = typeof o[k] === 'string' ? o[o[k]] : o[k], d = b?.[2];
@@ -910,12 +912,17 @@ function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em, framed) {
   face(B, -nz, 0, nx, _su, side, 0, yB, yT, lx, lz, ax, az);
 }
 
+// Letter pitch and half width of a blade in metres. Every maker cuts them to another size (estimate). Towers and walls of modelled buildings keep the first size, which was fitted to them.
+const BLADES = [[.44, .31], [.36, .25], [.52, .37], [.44, .31], [.4, .34], [.36, .29]];
+const cutBlade = f => f[11]?.fl > 0 && f[11].fl < 10 && !f[11].glassLobby && f[19] === undefined && !f[22] && !f[23];
+const blade = (f, name) => BLADES[cutBlade(f) ? (hashStr(name) >>> 13) % 6 : 0];
+
 // 돌출 세로 간판: 외벽에서 0.12m 띄워 직각으로 0.62m 내민 두께 17cm 등상자(치수 추정), 위아래 철물 두 개, 글자는 위에서 아래로 양면
 function bakeVertical(B, it, atlas) {
   const [f, t, , vh, yB, yT, , , name] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9];
   // Extend the back of a projecting panel to its support. Do not
   // change its lettering or the original shop position used for lookup.
-  const mount = signMount(it), half = f[22] || .31;
+  const mount = signMount(it), [pitch, wide] = blade(f, name), half = f[22] || wide;
   const out = .12 + half + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .17;
   frameUv(atlas);
   // 세로 간판은 원색 판에 흰 글자(흰 판이면 빨간 글자)가 대부분이라 어두운 판 대신 원색표에서 고릅니다
@@ -932,10 +939,10 @@ function bakeVertical(B, it, atlas) {
     quad(B, ax - nx * .06, az - nz * .06, nx, nz, .012, -.1, .1, y - .06, y + .12, _su, steel, 0);
   }
   quad(B, cx, cz, -tx, -tz, th * .5, -half, half, yB, yT, _fr, bgC, .5); // 뒷면(box는 5면만 그림)
-  const chars = [...name];
+  const chars = letters(it);
   if (!chars.length) return;
   // Keep the glyph quad inside the narrower face on both sides.
-  const g = Mmin(.4, (vh - .3) / chars.length, half * 1.45), q = g / .78;
+  const g = Mmin(pitch * .91, (vh - .3) / chars.length, half * 1.45), q = g / .78;
   for (const [sx, sz, d] of [[tx, tz, th * .5 + .004], [-tx, -tz, th * .5 + .004]]) {
     for (let k = 0; k < chars.length; k++) {
       if (chars[k] === ' ') continue;
@@ -947,9 +954,24 @@ function bakeVertical(B, it, atlas) {
   }
 }
 
+// The atlas entries of a shop's name. Sign makers use many typefaces: the trade and the name choose one (scripts/build-sign-faces.py), if it
+// holds every letter of the name. A letter of face n is the atlas key made of the control character n and the letter itself.
+function letters(it) {
+  const name = it[8], chars = [...name];
+  if (faced && LOOK.rules && !it[10] && !BRAND_STYLE[name] && it[6] < 6) {
+    const p = LOOK.rules.find(r => r[0].test(name))[1], h = hashStr(name) >>> 11;
+    for (let k = 0; k < p.length; k++) {
+      const f = +p[(h + k) % p.length], set = LOOK.faces.sets[f - 1];
+      if (!f) break;
+      if (chars.every(c => c === ' ' || set.includes(c))) return chars.map(c => c === ' ' ? c : String.fromCharCode(f) + c);
+    }
+  }
+  return chars;
+}
+
 // The atlas entries bakeGlyphSign asks for, in the same order.
 function signLetters(it) {
-  const sp = it[6] < 5 && (it[10] || BRAND_STYLE[it[8]])?.[2], own = sp?.ch || it[8]; // the same brand test as signStyle
+  const sp = it[6] < 5 && (it[10] || BRAND_STYLE[it[8]])?.[2], own = sp?.ch || letters(it); // the same brand test as signStyle
   return sp?.g ? [...own, ...sp.g.map(g => g[0])] : own;
 }
 
@@ -996,7 +1018,7 @@ export function bakeGlyphSign(B, it, atlas) {
     x0 += cs * 1.25;
   }
   // 3) 글자(앞면 + 측면 2겹)
-  const chars = sp?.ch || [...name], slots = chars.map(ch => atlas.glyph(ch));
+  const chars = sp?.ch || letters(it), slots = chars.map(ch => atlas.glyph(ch));
   let lh = h * (bar ? .74 : sp?.k || .6), adv = 0;
   for (const s of slots) adv += atlas.adv(s);
   const gap = S.calm ? .22 : 0; adv += gap * (chars.length - 1);

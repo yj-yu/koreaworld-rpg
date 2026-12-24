@@ -53,7 +53,7 @@ export function streetSides(coll, version = () => 0) {
     }
     return sum / 9;
   };
-  // paint(mesh, count, upload): fills the instanced attribute aStreet of the drawn vehicles (bytes: left, right, 0, 0). Four bytes
+  // paint(mesh, count, upload): fills the instanced attribute aStreet of the drawn vehicles (bytes: left, right, driver out (street-dents.js), 0). Four bytes
   // an instance keep the stride a multiple of four, which the Metal backend needs to read the buffer without converting it; the
   // buffer is sent again only when a value changed.
   return function paint(mesh, count, upload, now = (typeof performance !== 'undefined' ? performance.now() : 0)) {

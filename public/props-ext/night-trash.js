@@ -136,7 +136,7 @@ export function createNightTrash({ THREE }, scene) {
   // shop list of a chunk, fetched once
   const chunkShops = (tx, tz) => {
     const k = tx + ',' + tz;
-    if (!shops.has(k)) { shops.set(k, null); Promise.resolve(G()?.streamer?.shopsAt?.(tx, tz)).then(a => { shops.set(k, a || []); key = ''; }, () => shops.set(k, [])); }
+    if (!shops.has(k)) { if (shops.size > 63) shops.delete(shops.keys().next().value); shops.set(k, null); Promise.resolve(G()?.streamer?.shopsAt?.(tx, tz)).then(a => { shops.set(k, a || []); key = ''; }, () => shops.set(k, [])); }
     return shops.get(k);
   };
   // pavement spot for a shop point: nearest collider pavement outside buildings, within 14 m

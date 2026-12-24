@@ -108,7 +108,8 @@ try {
   mat.onBeforeRender(renderer);
   assert.deepEqual(uploads[2], [0, 0, width, 17*cell, false]);
   assert.equal(a.texture.source.dataReady, true);
-  assert.equal(mat.userData.uSgVScale.value, 2);
+  assert.equal(a.rows, 20, 'grow by 1 MB, not by doubling');
+  assert.equal(mat.userData.uSgVScale.value, 64 / 20);
   assert.deepEqual(a.uv(glyph, []), uv);
   assert.equal(a.texture.image.data[32*width+cell+32], 213);
   // The first new glyph ends a 64-cell row, the next starts a row.

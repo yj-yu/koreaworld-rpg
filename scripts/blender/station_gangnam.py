@@ -27,6 +27,17 @@ class Batch:
     def __init__(self, name, rough, metal, light=None):
         self.name, self.rough, self.metal, self.light = name, rough, metal, light
         self.vertices, self.faces, self.colours = [], [], []
+        self.smooth = []
+        self.solids = []
+
+    def smooth_patch(self, points, faces, colours):
+        # Adjacent faces share vertices only within this patch. The adjoining
+        # architecture and trunks keep their hard edges and original normals.
+        start = len(self.vertices)
+        self.vertices.extend((x, -z, y) for x, y, z in points)
+        self.colours.extend(colours)
+        self.smooth.extend(range(len(self.faces), len(self.faces) + len(faces)))
+        self.faces.extend([start+i for i in face] for face in faces)
 
     def face(self, points, colour, upper=None):
         n = len(points)
@@ -44,6 +55,7 @@ class Batch:
         a, b = x-w/2, x+w/2
         c, f = z-d/2, z+d/2
         ring = [(b, c), (a, c), (a, f), (b, f)]
+        self.solids.append((a,b,-f,-c,lo,hi))
         for i, (u, v) in enumerate(ring):
             p, q = ring[i-1]
             self.face([(p, lo, q), (u, lo, v), (u, hi, v), (p, hi, q)], colour)
@@ -63,6 +75,8 @@ class Batch:
     def emit(self):
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.vertices, [], self.faces)
+        for face in self.smooth:
+            mesh.polygons[face].use_smooth = True
         colour = mesh.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
         colour.data.foreach_set('color', [x for rgba in self.colours for x in rgba])
         mat = bpy.data.materials.new(self.name)
@@ -191,6 +205,26 @@ class Tower:
             for j in range(floors):
                 y = lo+j*rise
                 wall.fin(self.metal, 0, width/2, y+.15, y+.37, .33, 0xB6CAD7, horizontal=True)
+
+    def omit_enclosed_faces(self):
+        # Batch.box is closed and opaque. A planar face is hidden if all
+        # its vertices are strictly inside one such convex solid. The margin
+        # covers quantization. Keep contact faces and narrow visible seams.
+        batches = (self.glass, self.metal, self.stone, self.cool, self.warm)
+        solids = [box for batch in batches for box in batch.solids]
+        for batch in batches:
+            kept, smooth = [], []
+            soft = set(batch.smooth)
+            for index, face in enumerate(batch.faces):
+                xx, yy, zz = zip(*(batch.vertices[i] for i in face))
+                x0, x1, y0, y1, z0, z1 = min(xx), max(xx), min(yy), max(yy), min(zz), max(zz)
+                if any(a+.024 < x0 and x1 < b-.024 and c+.024 < y0 and y1 < d-.024 and
+                       lo+.024 < z0 and z1 < hi-.024 for a,b,c,d,lo,hi in solids):
+                    continue
+                if index in soft:
+                    smooth.append(len(kept))
+                kept.append(face)
+            batch.faces, batch.smooth = kept, smooth
 
     def export(self, stem):
         bpy.ops.wm.read_factory_settings(use_empty=True)

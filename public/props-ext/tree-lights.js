@@ -76,6 +76,7 @@ export function createTreeLights({ THREE }, scene) {
   }
   async function shops(tx, tz) {
     const k = tx + ',' + tz;
+    if (!shopsOf.has(k) && shopsOf.size > 63) shopsOf.delete(shopsOf.keys().next().value);
     if (!shopsOf.has(k)) shopsOf.set(k, Promise.resolve(G().streamer.shopsAt?.(tx, tz)).then(r => r || [], () => []));
     return shopsOf.get(k);
   }

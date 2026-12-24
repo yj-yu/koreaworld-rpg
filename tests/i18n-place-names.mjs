@@ -103,4 +103,6 @@ assert.equal(I.shop('김가네'), 'Kim’s');
 assert.equal(I.shop('럭키하이마트'), 'Lucky Hi Mart');
 assert.equal(I.shop('커피티쳐'), 'Coffee Teacher');
 assert.equal(I.shop('퍼틴코리아'), 'Fourteen Korea');
+// The Korean original in brackets is kept as it is, its exit number too.
+assert.equal(I.tr('Yeoksam Tax Office (강남역1번출구.역삼세무서)'), 'Yeoksam Tax Office (강남역1번출구.역삼세무서)');
 console.log('[PASS] i18n r16 names: SK Leaders View, Kim’s, Lucky, Teacher, Fourteen');

@@ -61,6 +61,8 @@ export function stage(kind, now) {
   const D = LENGTH[kind], u = (((now + KINDS.indexOf(kind) * 31) % (D + STAY)) + D + STAY) % (D + STAY);
   return u < STAY ? { on: false, t: 0, left: STAY - u } : { on: true, t: u - STAY, left: D + STAY - u };
 }
+/** How far the shoulder bars are up, 0 to 1: they open when a ride has come to rest and close before the next one */
+export const raised = s => (s.on ? 0 : ease(min(s.left - 2, (s.shut || s.own ? STAY : STAY - s.left)) / 1.2));
 /** Day ticket in won, spring 2026 list price: grown-ups, teens, children, and cheaper from 16:00 */
 export const fare = (age, hour) => (hour >= 16 ? [39000, 47000, 55000] : [50000, 58000, 67000])[age < 13 ? 0 : age < 19 ? 1 : 2];
 export const OPEN = 10, CLOSE = 22;

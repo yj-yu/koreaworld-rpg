@@ -5,14 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { inspectGlb, checkGlbStats, checkTexture, checkManifest, KINDS } from '../scripts/validate-assets.mjs';
+import { checkLocalGlb, inspectGlb, checkGlbStats, checkTexture, checkManifest, KINDS } from '../scripts/validate-assets.mjs';
 import { makeZip, readZip, checkPackage } from '../public/contribute/asset-checks.mjs';
 import { intake } from '../scripts/asset-intake.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
 // Box from (x0,y0,z0) to (x1,y1,z1), optional extras for the glTF json.
-function boxGlb({ min = [-0.5, 0, -0.5], max = [0.5, 1, 0.5], name = 'Bench', extUsed = [], copies = 1, png = null, quantized = false } = {}) {
+function boxGlb({ min = [-0.5, 0, -0.5], max = [0.5, 1, 0.5], name = 'Bench', extUsed = [], copies = 1, png = null, pack = null, quantized = false } = {}) {
   const P = [], I = [];
   for (let c = 0; c < 8; c++) P.push(c & 1 ? max[0] : min[0], c & 2 ? max[1] : min[1], c & 4 ? max[2] : min[2]);
   const faces = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
@@ -21,7 +21,7 @@ function boxGlb({ min = [-0.5, 0, -0.5], max = [0.5, 1, 0.5], name = 'Bench', ex
   const parts = [pos, idx]; if (png) parts.push(png);
   const pad = b => b.length % 4 ? Buffer.concat([b, Buffer.alloc(4 - b.length % 4)]) : b;
   let off = 0; const views = parts.map(b => { const v = { buffer: 0, byteOffset: off, byteLength: b.length }; off += pad(b).length; return v; });
-  const bin = Buffer.concat(parts.map(pad));
+  let bin = Buffer.concat(parts.map(pad));
   const json = {
     asset: { version: '2.0', generator: 'test' }, scene: 0, scenes: [{ nodes: [...Array(copies).keys()] }],
     nodes: [...Array(copies)].map((_, i) => ({ mesh: 0, name: name + i })),
@@ -37,6 +37,7 @@ function boxGlb({ min = [-0.5, 0, -0.5], max = [0.5, 1, 0.5], name = 'Bench', ex
   }
   if (png) { json.images = [{ bufferView: 2, mimeType: 'image/png', name: 'atlas' }]; json.textures = [{ source: 0 }]; }
   if (extUsed.length) json.extensionsUsed = extUsed;
+  if (pack) bin = pack(json, bin);
   let js = Buffer.from(JSON.stringify(json)); if (js.length % 4) js = Buffer.concat([js, Buffer.alloc(4 - js.length % 4, 0x20)]);
   const h = Buffer.alloc(12), jh = Buffer.alloc(8), bh = Buffer.alloc(8);
   h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(12 + 8 + js.length + 8 + bin.length, 8);
@@ -72,6 +73,45 @@ t('Draco compression fails, unknown material extension warns', () => {
   const r = check(boxGlb({ extUsed: ['KHR_materials_clearcoat'] }));
   assert.equal(r.errors.length, 0); assert.match(r.warnings.join(), /clearcoat/);
 });
+// A tiny, real packed index stream. The validator must decode every compressed
+// view in a runtime hero, but it must never accept a compressed source upload.
+{
+  const { MeshoptEncoder } = await import('meshoptimizer');
+  await MeshoptEncoder.ready;
+  const hero = path.join(ROOT, 'public/models/heroes/box.glb');
+  const packed = edit => boxGlb({ extUsed: ['EXT_meshopt_compression'], pack(json, bin) {
+    const view = json.bufferViews[1];
+    const src = bin.subarray(view.byteOffset);
+    const enc = MeshoptEncoder.encodeGltfBuffer(src, 36, 2, 'TRIANGLES');
+    const ext = { buffer: 0, byteOffset: view.byteOffset, byteLength: enc.length, mode: 'TRIANGLES', count: 36, byteStride: 2 };
+    view.extensions = { EXT_meshopt_compression: ext };
+    view.buffer = 1; view.byteOffset = 0;
+    json.buffers.push({ byteLength: src.length, extensions: { EXT_meshopt_compression: { fallback: true } } });
+    json.extensionsRequired = [...json.extensionsUsed];
+    const bytes = Buffer.concat([bin.subarray(0, ext.byteOffset), enc, Buffer.alloc((-enc.length) & 3)]);
+    json.buffers[0].byteLength = bytes.length;
+    edit?.(ext, bytes, json);
+    return bytes;
+  } });
+  const valid = packed();
+  const lint = (buf, file = hero, kind = 'landmark') => checkLocalGlb(buf, file, kind);
+  const ok = await lint(valid);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.stats.bytes, valid.length);
+  assert.equal(ok.stats.tris, 12);
+  assert.match(check(valid, 'landmark').errors.join(), /EXT_meshopt_compression/);
+  assert.match((await lint(valid, path.join(ROOT, 'draft.glb'))).errors.join(), /EXT_meshopt_compression/);
+  assert.match((await lint(valid, hero, 'prop')).errors.join(), /EXT_meshopt_compression/);
+  assert.match((await lint(packed((e, b, j) => j.extensionsUsed.push('KHR_draco_mesh_compression')))).errors.join(), /Draco/);
+  for (const bad of [
+    boxGlb({ extUsed: ['EXT_meshopt_compression'] }),
+    packed((e, b) => { b[e.byteOffset] = 0; }),
+    packed(e => { e.byteOffset = -1; }),
+    packed(e => { e.count = 2 ** 40; }),
+    packed(e => { e.filter = 'OCTAHEDRAL'; })
+  ]) assert.match((await lint(bad)).errors.join(), /invalid EXT_meshopt_compression extension/);
+  n++; console.log('  ok packed heroes require a valid stream and leave upload rules intact');
+}
 t('draw call budget per kind', () => {
   assert.match(check(boxGlb({ copies: KINDS.prop.maxMeshes + 1 })).errors.join(), /draw calls/);
   assert.equal(check(boxGlb({ copies: KINDS.prop.maxMeshes + 1, min: [-5, 0, -5], max: [5, 10, 5] }), 'landmark').errors.length, 0);

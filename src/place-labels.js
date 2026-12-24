@@ -30,6 +30,7 @@ const canvasHeight = 72, anchor = 66;
 export function createPlaceLabels(places, heightAt, buildings, heroes, toXZ, regional, scene, add) {
   const points = buildingLabels(buildings);
   for (const p of heroes) {
+    if (p.annex) continue;
     const [x, z] = toXZ(p.lat, p.lon);
     points.push({ x, z, h: p.h, name: p.name, kind: civic.test(p.name) ? 'civic' : 'landmark' });
   }

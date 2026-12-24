@@ -1782,9 +1782,9 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     for (const [x, z] of [[-2.4, -1.4], [-2.4, 1.0], [2.4, -1.4], [2.4, 1.0]]) {
       B(boxes, x, 1.45, z, 1.8, 0.03, 0.03, '#888'); B(boxes, x - 0.9, 0.72, z, 0.04, 1.45, 0.04, '#888'); B(boxes, x + 0.9, 0.72, z, 0.04, 1.45, 0.04, '#888');
       for (let k = 0; k < 11; k++) B(boxes, x - 0.75 + k * 0.15, 1.05, z, 0.05, 0.75, 0.42, `hsl(${Math.floor(rnd() * 360)},${20 + rnd() * 50}%,${30 + rnd() * 45}%)`);
-      solid.push([x - 1, z - 0.3, x + 1, z + 0.3]);
+      solid.push([x - .92, z - 0.3, x + .92, z + 0.3]);
     }
-    B(boxes, 0, 0.1, -0.2, 1.6, 0.2, 0.8, '#ddd', 1); person(-0.4, -0.2, 0, 'manq', '#c9a77c', 0.2); person(0.4, -0.2, 0, 'manq', '#2b2b2b', 0.2); // 마네킹
+    B(boxes, 0, 0.1, -0.2, 1.2, 0.2, 0.8, '#ddd', 1); person(-0.32, -0.2, 0, 'manq', '#c9a77c', 0.2); person(0.32, -0.2, 0, 'manq', '#2b2b2b', 0.2); // 마네킹, 양옆은 탈의실로 가는 통로 (0.88 m)
     for (const x of [-1.2, 1.2]) { B(boxes, x, 1.2, -Dp / 2 + 0.6, 1.4, 2.4, 1.1, '#efe9e1', 1); B(boxes, x, 1.2, -Dp / 2 + 1.16, 1.1, 2, 0.03, '#7a6a58'); spots.push([x, -Dp / 2 + 1.8, 'fit', '👗']); }
     B(glow, W / 2 - 0.06, 1.2, -Dp / 2 + 1.5, 0.02, 1.9, 0.7, '#e9eef5');
     B(boxes, -W / 2 + 1.4, 0.5, Dp / 2 - 2.4, 2, 1, 0.7, c1, 1); counter.push(-W / 2 + 1.4, Dp / 2 - 1.6); clerk(-W / 2 + 1.0, Dp / 2 - 3.2, 0);
@@ -2324,7 +2324,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
     setStreetHour: layout ? setStreetHour : undefined,
-    till: built?.till, machine: built?.machine, shelves: built?.shelves, openFront: shell?.openFront, light: shell?.light,
+    till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.mirror, openFront: shell?.openFront, light: shell?.light,
     dispose() {
       if (closed) return;
       closed = true;

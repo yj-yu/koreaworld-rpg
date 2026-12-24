@@ -54,6 +54,7 @@ GOLD, YELLOW, STEEL, STEEL_DARK = 0xc99a35, 0xd9a425, 0xc9ced2, 0x59636e
 STONE, STONE_LIGHT, ROCK = 0xb3aa9b, 0xc9c1b1, 0xa79c8e
 RAIL, RAIL_HI, TRACK, TRACK_HI = 0x6fb3c6, 0xa9d3dc, 0x2f7fc0, 0x8cc3e2
 GLASS, LAMP = 0x53677a, 0xe6dcc0
+BULB = 0xfff0c8          # on a moving part this colour is a bulb, which the game lights after dark
 
 # rows of the sheet: top px, height px, metres covered by the full width, metres covered by the height
 ROWS = {
@@ -358,6 +359,9 @@ def wall(f, s0, s1, y0, y1, row, col, d=0.0, shade=1.0, stretch=True):
     if row not in ('timber', 'shop'):
         return
     n, h = round(w / BAY), y1 - y0
+    if row == 'shop':
+        m = max(1, round(L / 5.5))
+        shops.extend([round(v, 2) for v in (*f.at(s0 + L * (k + .5) / m, y0)[::2], y0, *f.n)] for k in range(m))
     for k in range(n):
         if row == 'timber' and k % 2 == 0:
             continue
@@ -575,6 +579,7 @@ TAIL = [(101, -6), (90, -16), (80, -28), (76, -43), (66, -58)]
 CASTLE = [tuple(p) for p in DATA['castleIsland']]
 POND = [tuple(p) for p in DATA['pond']]
 plat, coll, trees = [], [], []
+lamps, shops = [], []     # for the light on the ground after dark: x, z and foot of lamp posts, and of shop windows with the way they face
 
 
 def flat(pts, h):
@@ -790,6 +795,7 @@ def main_bridge():
 
 def lamp(x, z, y=G, banner=None):
     """Black lamp post with a ring of round lights."""
+    lamps.append([round(x, 1), round(z, 1), round(y, 1)])
     lathe(x, z, [(.13, y), (.05, y + 3.5)], IRON, 3)
     a = x * .7 + z * .3
     u, v = math.sin(a) * .45, math.cos(a) * .45
@@ -839,6 +845,7 @@ def pip(p, r):
 
 
 SOLIDS = []
+BLOCKS = []                 # things without a collider that people walk round: (x, z, radius)
 
 
 def lot(pts, h, low=None):
@@ -1117,7 +1124,7 @@ def atlantis():
 
 # ---------------------------------------------------------------- rides
 def seats(x, z, y, radius, count, back=0x2c3a4c, seat=0xd28b32):
-    """Ring of seats that face outwards: cushion, high back with a head rest, and the raised shoulder bars."""
+    """Ring of seats that face outwards: cushion and high back with a head rest."""
     for k in range(count):
         a = TAU * k / count
         u, v = math.sin(a), math.cos(a)
@@ -1125,11 +1132,24 @@ def seats(x, z, y, radius, count, back=0x2c3a4c, seat=0xd28b32):
         box(*at(.02, 0), -a, .56, .5, y - .02, y + .14, seat)
         box(*at(-.3, 0), -a, .56, .12, y + .1, y + .86, back)
         box(*at(-.29, 0), -a, .3, .14, y + .86, y + 1.1, back)
-        for e in (.24, -.24):
-            p, q = at(-.24, e), at(.12, e)
-            beam((p[0], y + .8, p[1]), (q[0], y + 1.28, q[1]), .07, .07, YELLOW)
-        p, q = at(.12, .24), at(.12, -.24)
-        beam((p[0], y + 1.28, p[1]), (q[0], y + 1.28, q[1]), .07, .07, YELLOW)
+
+
+def shoulder_bars(y, radius, count):
+    """The bars of a ring of seats, closed: over both shoulders and down in front of the chest. The game lifts them to let people on."""
+    for k in range(count):
+        a = TAU * k / count
+        u, v = math.sin(a), math.cos(a)
+        at = lambda out, side, h: (u * (radius + out) + v * side, y + h, v * (radius + out) - u * side)
+        for e in (.2, -.2):
+            beam(at(-.26, e, .94), at(.24, e, .92), .05, .05, YELLOW)
+            beam(at(.24, e, .94), at(.34, e, .44), .05, .05, YELLOW)
+        beam(at(.34, .2, .46), at(.34, -.2, .46), .05, .05, YELLOW)
+
+
+def bulbs(radius, y, count, size=.11):
+    for k in range(count):
+        a = TAU * (k + .5) / count
+        lathe(radius * math.sin(a), radius * math.cos(a), [(0, y - size), (size, y), (0, y + size)], BULB, 4)
 
 
 def rides():
@@ -1156,6 +1176,9 @@ def rides():
     with Moving('drop', x, G + 2.3, z, seats=[5.0, .15, 28]):
         lathe(0, 0, [(1.8, -.42), (4.3, -.3), (5.1, .2), (5.1, .6), (1.8, 1.3)], [YELLOW, YELLOW, STEEL, STEEL, WHITE], 24)
         seats(0, 0, 0, 5.0, 28)
+        bulbs(3.6, 1.0, 14)
+    with Moving('drop-bars', x, G + 2.3, z):
+        shoulder_bars(0, 5.0, 28)
     lathe(x, z, [(1.5, 67.4), (3.6, 68.0), (3.7, 68.3), (3.7, 73.2), (0, 73.3)], WHITE, 14)
     lathe(x, z, [(3.74, 68.4), (3.74, 69.0)], 0xb44a4a, 14)
     lathe(x, z, [(3.74, 72.4), (3.74, 73.0)], 0xb44a4a, 14)
@@ -1196,6 +1219,9 @@ def rides():
             t = TAU * k / 20
             beam((4.5 * math.sin(t), h + 3.25, 4.5 * math.cos(t)), (1.7 * math.sin(t), h + 4.45, 1.7 * math.cos(t)), .14, .16, STEEL)
         seats(0, 0, h + 1.9, 5.3, 24)
+        bulbs(3.1, h + 3.95, 20)
+    with Moving('disc-bars', x, 25.6, z):
+        shoulder_bars(h + 1.9, 5.3, 24)
     solid(rect(x, z, 0, 9.6, 9.6), G + 4)
 
     # smaller drop tower: white lattice shaft
@@ -1216,6 +1242,8 @@ def rides():
     with Moving('bungee', x, G + 1.4, z, seats=[2.9, .15, 12]):
         lathe(0, 0, [(1.4, -.4), (2.6, -.2), (2.6, .4), (1.4, .8)], 0x8f4f38, 12)
         seats(0, 0, 0, 2.9, 12)
+    with Moving('bungee-bars', x, G + 1.4, z):
+        shoulder_bars(0, 2.9, 12)
     lot(rect(x, z, 1.02, 9.6, 5.2), G + .8)
     solid(rect(x, z, 0, 2.2, 2.2), 36)
 
@@ -1228,7 +1256,7 @@ def rides():
         lathe(0, 0, [(.12, 9.2), (.2, 9.9), (0, 10.7)], GOLD, 5)
         for k in range(20):
             a = TAU * k / 20
-            lathe(5.95 * math.sin(a), 5.95 * math.cos(a), [(0, 5.75), (.14, 5.9), (0, 6.05)], 0xfff0c8, 4)
+            lathe(5.95 * math.sin(a), 5.95 * math.cos(a), [(0, 5.75), (.14, 5.9), (0, 6.05)], BULB, 4)
     # the chains hang from the tent and end at the chairs, which swing out by themselves
     with Moving('chairs', x, G, z, seats=[5.2, 1.0, 20], hang=5.7):
         for k in range(20):
@@ -1264,6 +1292,9 @@ def rides():
     with Moving('spin', *p, seats=[4.2, 1.45, 16], path=[[round(float(v), 3) for v in q] for q in path]):
         lathe(0, 0, [(0, 0.3), (4.4, 0.6), (4.6, 1.1), (3.6, 1.5), (1.6, 1.6), (1.2, 2.6), (0, 2.9)], [0xa8543c, 0xa8543c, YELLOW, YELLOW, 0xb8543c, YELLOW, YELLOW], 24)
         seats(0, 0, 1.3, 4.2, 16, 0x8a3a30, YELLOW)
+        bulbs(1.25, 2.3, 8)
+    with Moving('spin-bars', *p):
+        shoulder_bars(1.3, 4.2, 16)
     solid(rect(p[0], p[2], .6, 9, 9), G + 3)
 
 
@@ -1282,6 +1313,7 @@ def furniture():
     for x, z in spots:
         if not any(pip((x, z), q) for q in SOLIDS) and not in_ride(x, z):
             lamp(x, z)
+            BLOCKS.append((x, z, .3))
     for cx, cz, n, sp in ((56, 22, 7, 3.4), (33, -8, 6, 3.2), (52, -11, 5, 3.0), (30, 60, 5, 2.8), (12, 63.4, 5, 2.7), (94, 30, 7, 3.6), (-8, 78, 4, 3.0)):
         for k in range(n):
             a = TAU * k / n + cx
@@ -1289,6 +1321,7 @@ def furniture():
             if any(pip((x, z), q) for q in SOLIDS) or in_ride(x, z):
                 continue
             col = (0xc65a5a, 0x3f7fb8, 0xd9b13c, 0x4c9a78, 0xd38a9c)[(k + n) % 5]
+            BLOCKS.append((x, z, .8))
             lathe(x, z, [(1.45, G + 2.15), (0, G + 2.85)], col, 7, smooth=False)
             lathe(x, z, [(.04, G), (.04, G + 2.7)], STEEL, 3)
             lathe(x, z, [(.5, G + .75), (0, G + .78)], WHITE, 7)
@@ -1303,6 +1336,7 @@ def furniture():
     for x, z, r in beds:
         if any(pip((x, z), q) for q in SOLIDS) or in_ride(x, z):
             continue
+        BLOCKS.append((x, z, r))
         lathe(x, z, [(r, G), (r, G + .5), (r - .25, G + .5), (r - .25, G + .45)], STONE_LIGHT, 10)
         lathe(x, z, [(r - .25, G + .45), (r * .6, G + .85), (0, G + .95)], [0x5c7a42, 0xb85c78 if r < 1.4 else 0xc9a83c, 0x6b8a4a], 10)
         trees.append([x, z, 5.2, 'zelk'])
@@ -1328,9 +1362,64 @@ def planting():
         trees.append([x, z, h, kind])
 
 
+WALK = 2.0                  # metres between the places of the visitors' map
+
+
+def visitors_map():
+    """Where visitors can stand: rows of '.' and '#', and for every ride the seats that can be reached on foot."""
+    land = inset(turn(RING + TAIL), 1.6)
+    walls = [c for c in coll if c['h'] > G + .3 and c.get('low', 0) < G + 2.2]
+    blocks = BLOCKS + [(t[0], t[1], .5) for t in trees]
+    track = next(m.info for m in Moving.parts if m.info['name'] == 'spin')['path']
+
+    def free(x, z, wide=.7):
+        ring = [(x, z)] + [(x + wide * math.sin(TAU * k / 8), z + wide * math.cos(TAU * k / 8)) for k in range(8)]
+        return (all(pip(q, land) for q in ring) and not any(pip(q, c['pts']) for c in walls for q in ring)
+                and all(math.hypot(x - a, z - b) > r + .45 for a, b, r in blocks)
+                and not in_ride(x, z) and all(math.hypot(x - q[0], z - q[2]) > 5.4 for q in track))
+
+    xs, zs = [p[0] for p in land], [p[1] for p in land]
+    x0, z0 = math.floor(min(xs)), math.floor(min(zs))
+    nx, nz = int((max(xs) - x0) / WALK) + 1, int((max(zs) - z0) / WALK) + 1
+    open_ = {(i, j) for i in range(nx) for j in range(nz) if free(x0 + i * WALK, z0 + j * WALK)}
+    best = set()
+    while open_:                                # only the largest connected part
+        todo, seen = [open_.pop()], set()
+        while todo:
+            i, j = todo.pop()
+            seen.add((i, j))
+            for q in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if q in open_:
+                    open_.discard(q)
+                    todo.append(q)
+        best = max(best, seen, key=len)
+    ways = {}
+    for m in Moving.parts:
+        if 'seats' not in m.info:
+            continue
+        (cx, _, cz), (r, _, n) = m.info['at'], m.info['seats']
+        out = []
+        for k in range(n):
+            a = TAU * k / n
+            u, v = math.sin(a), math.cos(a)
+            e = next((e / 2 for e in range(int(r * 2) + 2, int(r * 2) + 22) if free(cx + u * e / 2, cz + v * e / 2)), None)
+            if e is None:
+                continue
+            line = [(cx + u * t / 4, cz + v * t / 4) for t in range(int(r * 4) + 3, int(e * 4))]
+            if any(pip(q, c['pts']) for c in walls if not pip((cx, cz), c['pts']) for q in line):
+                continue
+            i, j = round((cx + u * e - x0) / WALK), round((cz + v * e - z0) / WALK)
+            if any((i + a, j + b) in best for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                out.append([k, round(e, 1)])
+        ways[m.info['name']] = out
+        print('[magic-island] seats reached', m.info['name'], len(out), 'of', n)
+    print('[magic-island] visitors map', len(best), 'places')
+    return {'x': x0, 'z': z0, 'step': WALK, 'y': G, 'rows': [''.join('.' if (i, j) in best else '#' for i in range(nx)) for j in range(nz)], 'ways': ways}
+
+
 def save_moving():
-    """public/rides/magic-island.bin: a JSON line with the parts, then positions (cm), normals, colours and corners."""
-    info, pos, nor, col, idx = [], [], [], [], []
+    """public/rides/magic-island.bin: a JSON line with the parts, then positions (cm), normals, colours (alpha 0: a bulb) and corners."""
+    info, pos, nor, col, idx, bulb = [], [], [], [], [], linear(BULB)
     for m in Moving.parts:
         b, seen, first, start = m.bucket, {}, len(pos), len(idx)
         for f in b.f:
@@ -1339,15 +1428,15 @@ def save_moving():
                 (x, y, z), (a, c, d) = b.v[i], b.n[i]   # Blender axes back to x east, y up, z south
                 n = math.sqrt(a * a + c * c + d * d) or 1
                 key = (round(x * 100), round(z * 100), round(-y * 100), round(a / n * 127), round(d / n * 127), round(-c / n * 127),
-                       *(round(255 * min(1, v)) for v in b.c[i][:3]))
+                       *(round(255 * min(1, v)) for v in b.c[i][:3]), 0 if b.c[i] == bulb else 255)
                 if key not in seen:
                     seen[key] = len(pos)
-                    pos.append(key[:3]); nor.append((*key[3:6], 0)); col.append((*key[6:], 255))
+                    pos.append(key[:3]); nor.append((*key[3:6], 0)); col.append(key[6:])
                 ids.append(seen[key])
             for k in range(1, len(ids) - 1):
                 idx += [ids[0], ids[k], ids[k + 1]]
         info.append({**m.info, 'verts': [first, len(pos)], 'corners': [start, len(idx)]})
-    head = json.dumps({'origin': DATA['origin'], 'level': 11.6, 'n': len(pos), 'i': len(idx), 'parts': info}, separators=(',', ':')).encode()
+    head = json.dumps({'origin': DATA['origin'], 'level': 11.6, 'n': len(pos), 'i': len(idx), 'parts': info, 'walk': visitors_map(), 'lamps': lamps, 'shops': shops}, separators=(',', ':')).encode()
     head += b' ' * (-(len(head) + 1) % 4) + b'\n'
     pad = np.zeros((len(pos), 1), '<i2')
     blob = head + np.hstack((np.array(pos, '<i2'), pad)).tobytes() + np.array(nor, 'i1').tobytes() + np.array(col, 'u1').tobytes() + np.array(idx, '<u2').tobytes()

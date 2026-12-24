@@ -4,7 +4,7 @@
 //   wells, the metasequoia path sign. Olympic Park: the log palisade below the wall of Mongchontoseong, the lone tree on its lawn (나홀로나무), the
 //   thatched hut on the wildflower hill (들꽃마루). Seoul Forest: the sika deer run with its fence and feed machine. Seonyudo: the garden of ivy grown
 //   concrete columns. Name stones at park entrances and shade huts on Noeul Park.
-//   Boramae Park: the air park with eight retired aircraft (C-123K, F-4D, F-86F, F-5B, T-33A, T-37C, O-2A, UH-1B). Yeouido Park: the C-47 on the plaza and the moored moon balloon (서울달).
+//   Boramae Park: the air park with eight retired aircraft (C-123K, F-4D, F-86F, F-5B, T-33A, T-37C, O-2A, UH-1B). Yeouido Park: the C-47 on the plaza (the balloon 서울달 is in seouldal.js).
 //   Facts: stairs, paths and the ring round the lookout follow OpenStreetMap ways (ODbL) of the road chunks. Seoul city news (mediahub.seoul.go.kr):
 //   291 steps, lookout 13.5 m wide and 4.6 m high, a name stone near the top of the stairs, gas wells all over the hill;
 //   post holes every 1.8 m, 30 to 40 cm wide, palisade 2 m or more, on the north west and north east outer slopes; an oriental
@@ -37,10 +37,10 @@ const FIXED = [
   ...[[-8424, -157], [-8351, -103], [-8279, -47], [-8204, 9], [-8130, 65]].map((p, i) => ['mill', p[0] - 6, p[1] + 9, 3.6 + i * .04, 260]),
   ['stone', -7995, -304, 2.2, 0, '하늘공원', 1], ['stone', -8752, -902, 1.6, 0, '노을공원', 1], ['stone', -4968, 4632, .9, 0, '여의도공원', 0], ['stone', -5226, 8026, 2.9, 0, '보라매공원', 0], ['stone', 5240, 10752, .3, 0, '매헌시민의숲', 0],
   ['stone', 410, 5092, .1, 0, '용산가족공원', 0], ['stone', 5663, 2588, 1.7, 0, '서울숲', 1], ['stone', 5858, -5903, 1.5, 0, '북서울꿈의숲', 0], ['stone', -6672, 2680, 1.9, 0, '선유도공원', 1],
-  ['sign', -7913, 397, .9, 0], ['sign', -8690, -98, -.7, 0], ['deer', 5022, 2549, 2.7, -100, 4], ['deer', 4984, 2524, 1, -100, 3], ['feed', 5011, 2566.5, -.41, 0],
+  ['sign', -7913, 397, .9, 0], ['sign', -8690, -98, -.7, 0], ['feed', 5011, 2566.5, -.41, 0],
   // retired aircraft of the Boramae air park: places and headings as they stand from above; the two of the north row between trees and the noses of the small ones are the best guess
   ['craft', -5158, 8006.2, 2.09, 0, 'c123'], ['craft', -5076.5, 8018.3, .8, 0, 'f4', 1], ['craft', -5071.5, 8000, -2.99, 0, 'f86', 1], ['craft', -5110.8, 8001.2, .37, 0, 'f5'], ['craft', -5137.3, 8020, 2.85, 0, 't33', 1], ['craft', -5121.5, 8023, 2.94, 0, 't37'], ['craft', -5107, 8025.5, 2.92, 0, 'o2'], ['craft', -5127.3, 7997, 1.37, 0, 'uh1'],
-  ['craft', -5016.5, 4559, -.68, 40, 'c47'], ['moon', -4900.5, 4481, .6, 260], ['dock', -4900.5, 4481, .6, 0],
+  ['craft', -5016.5, 4559, -.68, 40, 'c47'],
 ];
 const RUN = [[4968, 2516], [4988, 2508.5], [5007, 2505], [5030, 2507.8], [5047, 2513.5], [5058, 2521.5], [5070, 2534], [5040, 2549.5], [5006, 2564.5], [4995, 2568], [4982, 2543.5]]; // deer fence, 4 m inside the paths round it
 
@@ -398,31 +398,6 @@ Object.assign(make, {
     if (b) steps(near, -(a === 'f4' ? 1.6 : 1.15), (a === 'f4' ? 3.2 : 1) - 2.6, a === 'f4' ? 2.2 : 1.75, 0);
     if (a !== 'c47') { const v = (nz || 3) + 3.6, B = W(1.4, v), f = env.H(...B) - y; near.box(1.4, f - .2, v, .07, 1.05, .07, STEEL); near.quad([.95, f + .72, v + .22], [1.85, f + .72, v + .22], [1.85, f + 1.12, v - .1], [.95, f + 1.12, v - .1], [.25, .30, .36]); near.quad([1.85, f + .72, v + .21], [.95, f + .72, v + .21], [.95, f + 1.12, v - .11], [1.85, f + 1.12, v - .11], STEEL); }
     for (let v = -L; v <= L; v += 1.4) out.solid(...W(0, v), a === 'c123' ? 1.6 : .8, y + top); if (a === 'c123' || a === 'c47') for (const u of [-t, t]) out.solid(...W(u, g), .8, y + 3);
-  },
-
-  // 서울달: the moon shaped helium balloon of Yeouido Park, 22 m across, moored over its pad with the ring shaped gondola on the ground
-  * moon({ x, z, yaw }, env, out) {
-    const { far, near } = out, y = env.H(x, z), R = 11, cy = 20.5, C = [.87, .84, .74], n = 28, m = 16; far.at(x, y, z, yaw); near.at(x, y, z, yaw);
-    // envelope: round on top, drawn in a little towards the load ring below; panels hardly differ
-    const V = (i, j) => { const t = i / m * PI, a = j / n * 2 * PI, b = t > 2 ? (t - 2) ** 2 * .9 : 0; return [[sin(a) * sin(t) * R, cy + cos(t) * R - b, cos(a) * sin(t) * R], [sin(a) * sin(t), cos(t), cos(a) * sin(t)]]; };
-    for (let i = 0; i < m; i++) { for (let j = 0; j < n; j++) { const a = V(i, j), b = V(i + 1, j), c = V(i + 1, j + 1), d = V(i, j + 1), k = tint(C, .985 + hash(j, 1) * .02 - i * .004); if (i < m - 1) far.tri(a[0], b[0], c[0], k, [a[1], b[1], c[1]]); if (i) far.tri(a[0], c[0], d[0], k, [a[1], c[1], d[1]]); } if (i % 4 === 3) yield; }
-    // printed craters and seas: flat patches a hand above the skin that follow the ball
-    for (let q = 0; q < 18; q++) { const t = .5 + hash(q, 11) * 1.75, a = q * 2.4 + hash(q, 12), r = q < 7 ? .2 + hash(q, 13) * .16 : .06 + hash(q, 13) * .08, k = tint(mix(C, [.66, .63, .56], q < 7 ? .3 : .42), 1), P = (u, e) => { const w = r * (.8 + hash(q, u, 14) * .35) * e, T = t + cos(u * PI / 5) * w, A = a + sin(u * PI / 5) * w / sin(t), v = [sin(A) * sin(T), cos(T), cos(A) * sin(T)], b = T > 2 ? (T - 2) ** 2 * .9 : 0; return [[v[0] * (R + .06), cy + v[1] * (R + .06) - b, v[2] * (R + .06)], v]; }, o = P(0, 0), I = Array.from({ length: 10 }, (_, u) => P(u, .5)), O = Array.from({ length: 10 }, (_, u) => P(u, 1));
-      for (let u = 0; u < 10; u++) { const v = (u + 1) % 10; far.tri(o[0], I[u][0], I[v][0], tint(k, .985), [o[1], I[u][1], I[v][1]]); far.quad(I[u][0], O[u][0], O[v][0], I[v][0], k, [I[u][1], O[u][1], O[v][1], I[v][1]]); } if (q % 6 === 5) yield; }
-    // net lines from the lower half of the ball to the load ring, then to the gondola
-    const ring = (r, h, k) => [sin(k) * r, h, cos(k) * r]; for (let i = 0; i < 16; i++) { const k = i / 16 * 2 * PI, a = V(11, 0), r = hypot(a[0][0], a[0][2]); far.bar(ring(r, a[0][1], k), ring(2.6, 4.7, k), .035, .035, 3, [.80, .79, .74]); if (!(i & 1)) far.bar(ring(2.6, 4.7, k), ring(2.95, 1.45, k), .03, .03, 3, STEEL); far.bar(ring(2.6, 4.7, k), ring(2.6, 4.7, k + PI / 8), .09, .09, 4, STEEL); }
-    for (let i = 0; i < 12; i++) { const k = i * PI / 6; quad(far, ring(3, .25, k), ring(3, .25, k + PI / 6), ring(3, 1.45, k + PI / 6), ring(3, 1.45, k), ring(1, 0, k + PI / 12), WALL); }
-    far.bar([0, .1, 0], [0, 4.6, 0], .03, .03, 4, SOOT); out.solid(x, z, 3, y + 2.4);
-  },
-  // gondola, a walkway in the shape of a ring netted to above head height, on its landing pad inside a low fence that opens towards the plaza
-  * dock({ x, z, yaw }, env, out) {
-    const { far, near } = out, y = env.H(x, z), ring = (r, h, k) => [sin(k) * r, h, cos(k) * r]; far.at(x, y, z, yaw); near.at(x, y, z, yaw);
-    const N = 12, W = (r, h, i) => ring(r, h, i / N * 2 * PI);
-    for (let i = 0; i < N; i++) { const j = i + 1; quad(far, W(2, .5, i), W(3, .5, i), W(3, .5, j), W(2, .5, j), [0, 1, 0], [.45, .45, .43]);
-      for (const [r, s] of [[2, -1], [3, 1]]) { const o = W(s, 0, i + .5), a = W(r, .25, i), b = W(r, .25, j), c = W(r, 1.45, j), d = W(r, 1.45, i); if (s < 0) quad(far, a, b, c, d, o, tint(WALL, .9)); quad(near, a, b, c, d, o.map(v => -v), tint(WALL, .8)); far.bar(W(r, 1.45, i), W(r, 2.35, i), .025, .025, 3, STEEL); near.bar(d, c, .04, .04, 4, STEEL); far.bar(W(r, 2.35, i), W(r, 2.35, j), .035, .035, 3, STEEL); for (const h of [1.7, 1.95, 2.15]) near.bar(W(r, h, i), W(r, h, j), .01, .01, 3, STEEL); } }
-    far.box(0, 0, 0, 1.3, .55, 1.3, [.40, .42, .43]); // tether and its pulley
-    const O = r => Array.from({ length: 24 }, (_, i) => [sin(i / 24 * 2 * PI) * r, cos(i / 24 * 2 * PI) * r]); far.slab(O(6.2), -.5, .1, CONC, { top: [.62, .61, .58] }); yield;
-    for (let i = 2; i < 23; i++) { const p = i / 24 * 2 * PI, q = (i + 1) / 24 * 2 * PI, a = ring(13, 0, p), b = ring(13, 0, q), g = v => env.H(x + cos(yaw) * v[0] + sin(yaw) * v[2], z - sin(yaw) * v[0] + cos(yaw) * v[2]) - y; a[1] = g(a); b[1] = g(b); if (!env.free(x + cos(yaw) * a[0] + sin(yaw) * a[2], z - sin(yaw) * a[0] + cos(yaw) * a[2], .4)) continue; const mx = x + cos(yaw) * (a[0] + b[0]) / 2 + sin(yaw) * (a[2] + b[2]) / 2, mz = z - sin(yaw) * (a[0] + b[0]) / 2 + cos(yaw) * (a[2] + b[2]) / 2; far.box(a[0], a[1] - .2, a[2], .07, 1.35, .07, STEEL, { yaw: p }); if (i < 22 && env.free(mx, mz, .4)) { const h = v => [[a[0], a[1] + v, a[2]], [b[0], b[1] + v, b[2]]]; beam(far, ...h(1.08), .05, .05, STEEL, true); beam(far, ...h(.15), .05, .05, STEEL, true); for (const v of [.4, .65, .88]) beam(near, ...h(v), .015, .02, STEEL, true); out.solid(mx, mz, .5, y + (a[1] + b[1]) / 2 + 1.1); } if (i % 8 === 7) yield; }
   },
 });
 

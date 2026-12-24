@@ -9,6 +9,7 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 메시 없음(항목 = 바꾼 나무 수 기록용 빈 목록)
 // 지방 국립대 캠퍼스 길 가로수 줄(public/props/campus-data.js 윤곽, scripts/bake-regional-campuses.mjs): 같은 가로수 풀,재질에 나무를 더함(아래 campusTrees)
 import { CAMPUSES } from './campus-data.js';
+import { palmy } from '../nature/jeju-places.js'; // 제주 중문, 공항 앞 야자수 길에는 다른 가로수를 세우지 않음
 export function make(L) {
   const { hash } = L;
   const { hypot: Mhypot, floor: Mfloor, max: Mmax } = Math;
@@ -47,6 +48,7 @@ export function make(L) {
   function* remapSteps(list, args, ctx) {
     const st = { kr: 0, changed: 0, roads: 0, coast: 0 }, art = (args.roads || []).filter(r => !r.bridge && r.c >= 1 && r.c <= 3 && r.pts?.length > 1), memo = new Map();
     remap.last = st;
+    if (args.cz > 43e4) list = list.filter(t => t.c > 3 || !palmy(t.x, t.z));
     const out = list.map(t => {
       if (!isKr(ctx.manifest, t.x, t.z)) return t;
       st.kr++;

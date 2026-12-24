@@ -94,7 +94,10 @@ assert.equal(shop.coll.find(b => b.fittedRoof).fl, 3, 'unrelated fitted shops ke
 
 // An authored lobby owns its glazing. Procedural sills on the retained
 // parcel can stick out of the model, even when the signs sit correctly.
-await self.onmessage({ data: { type: 'init', tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
+// The lots are made up: leave out the real shops of their tile, which name walls by building number.
+const tables = WORKER_TABLES.slice();
+tables[21] = { ...tables[21], '6,6': undefined };
+await self.onmessage({ data: { type: 'init', tables, roofPalette: ROOF_PALETTE } });
 async function lobbyBlock(deck, retain) {
   // Two glazed lobbies, then two ordinary neighbours. Test both rendering
   // paths, with identical low buildings as controls for the retained lots.

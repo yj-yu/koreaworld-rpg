@@ -84,6 +84,34 @@ console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow 
   }
 }
 
+// Very coarse forest cover can include the summit. Neither a base plant
+// nor one of its five detail offsets may grow out of the plaza paving.
+{
+  const {x,z,east,north} = HCM.NAMSAN_PAVING;
+  const tx=Math.floor(x/C0), tz=Math.floor(z/C0);
+  const rings=[east.flat(),north.flat()];
+  const paved=(u,v)=>rings.some(p=>sp.pip(u-x,v-z,p));
+  for(const [u,v] of [...east,...north]) {
+    assert.equal(Math.floor((x+u)/C0),tx);
+    assert.equal(Math.floor((z+v)/C0),tz);
+  }
+  assert(paved(x+43,z-3) && paved(x-18,z-48));
+  const test=HC.placeSteps({tx,tz,seoul:true,H:u=>270+(u-x)*.32,cover:()=>1});
+  let outside=0,offsets=0;
+  for(const p of test) {
+    if (Math.abs(p.x-x)>70 || Math.abs(p.z-z)>105) continue;
+    assert(!paved(p.x,p.z),'plant on stone');
+    outside++;
+    for(let j=0;j<5;j++) if (p.grass & (1<<j)) {
+      const a=p.yaw+j*2.4,d=.57+sp.hash(p.x+j,p.z)*1.76;
+      assert(!paved(p.x+Math.cos(a)*d,p.z+Math.sin(a)*d),'shoot on stone');
+      offsets++;
+    }
+  }
+  assert(outside>700 && offsets>3000,'keep surrounding woods');
+  console.log('Summit woods',outside,'clumps,',offsets,'offsets');
+}
+
 // 2. Yudalsan with offline data
 {
   const man = JSON.parse(rd('public/chunks/manifest.json')), O = man.origin, xz = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];

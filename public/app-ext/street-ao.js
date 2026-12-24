@@ -7,6 +7,7 @@ import { createMeadow } from './meadow.js';
 import { createGlow } from './cinematic-glow.js';
 import { createCityLight } from './skyline-light.js';
 import { accumulation, createTemporal } from './temporal-light.js';
+import { rushShader, createRush } from './rush-blur.js';
 
 const vertexShader = `
 varying vec2 vUv;
@@ -41,6 +42,8 @@ const float rangeEnd = 55.;
 const int slices=3, steps=4, raySteps=23;
 const float advance=1.31;
 #endif
+// Fast flight smears what is close, so shade and mirrors end nearer by (rush-blur.js). That pays for the blur.
+uniform float nearer;
 float linearDepth(float d) {
   return clipPlanes.x * clipPlanes.y / mix(clipPlanes.y, clipPlanes.x, d);
 }`;
@@ -161,7 +164,8 @@ void main(){
 #ifdef COLOR_BOUNCE
   reflection=vec4(0.);
 #endif
-  if(-p.z>=rangeEnd){
+  float shadeEnd=mix(rangeEnd,32.,nearer);
+  if(-p.z>=shadeEnd){
 #ifdef COLOR_BOUNCE
     gl_FragColor=vec4(0.);
 #else
@@ -257,7 +261,7 @@ void main(){
     }
     dir=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*dir;
   }
-  float fade=1.-smoothstep(27.,rangeEnd,-p.z);
+  float fade=1.-smoothstep(27.,shadeEnd,-p.z);
   float ao=clamp(1.-visibility/max(openArc,.0001),0.,1.)*fade;
 #ifdef COLOR_BOUNCE
   // Keep incident light and obscurance separate, so a bright shop can
@@ -297,6 +301,9 @@ vec3 printGrade(vec3 rgb){
 `;
 const composite = depth + display + `
 uniform sampler2D image, obscurance;
+#ifndef TEMPORAL
+${rushShader}
+#endif
 ${accumulation}
 #ifdef CINEMATIC
 uniform sampler2D glow[3];
@@ -333,19 +340,39 @@ bool emptyLight(vec2 first, vec2 size){
 void main() {
   vec4 color = texture2D(image, vUv);
   vec3 sourceLight=sceneLight(color.rgb);
-  vec3 radiance=sourceLight;
   float rawDepth = texture2D(sceneDepth, vUv).x;
   float z = linearDepth(rawDepth);
+  bool loose=false;
+#ifndef TEMPORAL
+  // With a history the blur comes last (temporal-light.js), or the history would sharpen it again.
+  if(rush!=vec3(0.)){
+    vec2 shift=rushShift(vUv,z), run=shift*vec2(textureSize(image,0));
+    if(dot(run,run)>1.){
+      // Where the picture runs over three pixels and more, one soft look at the shade is enough.
+      loose=dot(run,run)>9.;
+      vec4 sum=vec4(sourceLight,1.);
+      float phase=rushPhase();
+      int looks=rushLooks(run);
+      for(int i=0;i<looks;i++){
+        vec2 uv=vUv+shift*((float(i)+phase)/float(looks)-.5);
+        if(aroundFlyer(uv) && onFlyer(uv,linearDepth(textureLod(sceneDepth,uv,0.).x))) continue;
+        sum+=vec4(sceneLight(textureLod(image,uv,0.).rgb),1.);
+      }
+      sourceLight=sum.rgb/sum.a;
+    }
+  }
+#endif
+  vec3 radiance=sourceLight;
   vec2 size = vec2(textureSize(obscurance, 0));
   vec2 at = vUv * size;
   // A box three cells wide around this pixel touches four cells per axis.
   vec2 first = floor(at - 1.5), part = at - 1.5 - first;
-  bool gather = z < rangeEnd;
+  bool gather = z < mix(rangeEnd,32.,nearer);
 #ifdef COLOR_BOUNCE
   float mask=1.-color.a;
   // Skip the extra test on dense streets. In open areas a reflective
   // surface still needs the full kernel even without diffuse light.
-  if(sparse && gather && mask<=.035) gather=!emptyLight(first,size);
+  if(sparse && gather && !loose && mask<=.035) gather=!emptyLight(first,size);
 #endif
   if (gather) {
     float blocked = 0.;
@@ -358,7 +385,17 @@ void main() {
     float clarity=smoothstep(.07,.46,mask);
 #endif
     float weights = .001;
-    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    if (loose) {
+      vec4 tap=textureLod(obscurance,vUv,0.);
+      weights=3.;
+#ifdef COLOR_BOUNCE
+      blocked=3.*tap.a;
+      indirect=3.*tap.rgb;
+      if(mask>.035){ ray=2.*textureLod(reflections,vUv,0.); rayWeights=2.; }
+#else
+      blocked=3.*tap.r;
+#endif
+    } else for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
       vec2 cell = first + vec2(x,y) + .5;
       vec4 tap = textureLod(obscurance, cell / size, 0.);
 #ifdef COLOR_BOUNCE
@@ -534,6 +571,9 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
   const sparse = { value:false };
   const resolve = pass(composite, { sparse, image: { value: scene.texture }, obscurance: { value: half.texture },
     ...(bounce && { reflections: { value: half.textures[1] } }) });
+  const motion = createRush(T, camera, city?.flight);
+  Object.assign(resolve.uniforms, motion.uniforms);
+  ao.uniforms.nearer = motion.uniforms.nearer;
   const sunScreen = new T.Vector3(), hazeTint = new T.Vector3();
   resolve.uniforms.sunScreen = { value: sunScreen };
   resolve.uniforms.hazeTint = { value: hazeTint };
@@ -564,7 +604,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
     // frees more than this in MSAA colour and depth storage. Keep single-frame
     // HDR if the driver rejects an attachment or the display is larger.
     if (!hdr || width*height>8388608) return;
-    const history = createTemporal(T,camera,resolve,vertexShader,display,city?.lake);
+    const history = createTemporal(T,camera,resolve,vertexShader,display,city?.lake,motion);
     if (!history.allocate(renderer,width,height,complete)) {
       history.dispose();
       return;
@@ -604,6 +644,8 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), ao);
   quad.frustumCulled = false;
   const ortho = new T.OrthographicCamera();
+  const overlay = new T.Group(); // borrows the name sprites of the scene for one draw, they keep their parent
+  overlay.matrixWorldAutoUpdate = false;
   // Check allocations on resize only. Low-memory devices can reject MSAA
   // attachments even if the same size worked for the default framebuffer.
   function complete() {
@@ -672,6 +714,9 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         }
         if (!seen) Object.assign(proven, { width, height, kind:hdr + '/' + scene.samples });
         renderer.worldPass = true;
+        // In flight the place names go on the finished picture, or the blur would smear them.
+        const names = !indoor && city?.flight?.() ? city.labels?.filter(s => s.visible) : null;
+        if (names) for (const s of names) s.visible = false;
         tracePass.value = hdr ? 2 : bounce ? 1 : 0;
         let output = null;
         if (temporal) {
@@ -679,6 +724,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
           output = temporal.draw(draw,width,height,indoor ? 'metro' : city?.env.tod);
           phase = (phase + .618033989) % 1;
         } else draw();
+        if (names) for (const s of names) s.visible = true;
         ao.uniforms.samplePhase.value = temporal ? phase : 0;
         tracePass.value = 0;
         if (city) {
@@ -697,6 +743,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         if (indoor) sunScreen.z = 0;
         else if (hdr) projectSun();
         renderer.info.autoReset = false;
+        motion.update();
         glow?.draw(renderer, quad, ortho, scene);
         renderer.setRenderTarget(half);
         quad.material = ao;
@@ -709,6 +756,12 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
           quad.material = temporal.present;
           renderer.render(quad, ortho);
           temporal.commit();
+        }
+        if (names?.length) {
+          const clears = renderer.autoClear;
+          overlay.children = names;
+          renderer.autoClear = false;
+          try { renderer.render(overlay, camera); } finally { renderer.autoClear = clears; overlay.children = []; }
         }
         return true;
       } finally {

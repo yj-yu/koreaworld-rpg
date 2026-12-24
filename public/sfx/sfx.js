@@ -253,6 +253,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     lastSwim = swim; lastStroke = ph; lastVy = st.vy || 0;
 
     // 타고 내리기: 문 닫는 소리, 내연기관은 이어서 시동. 전기차는 문 소리만, 스쿠터는 시동만
+    if (mode === 'drive' && lastMode !== 'drive') for (const n of ['crash_small', 'crash_big', 'glass_side', 'glass_screen']) sample(n); // 첫 충돌에 늦지 않게 미리 받는다
     if (mode !== lastMode && lastMode) {
       const spec = fleet?.currentSpec, kind = engineKind(spec), door = now - lastDoor > 1500; // 탈취 동작이 방금 문 소리를 냈으면 또 내지 않음
       if (mode === 'drive' && kind !== 'air') {
@@ -351,8 +352,8 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       if (siren?.name === k) ramp(loop(k, synthAvas).g.gain, distGain(siren.d, 25, 500) * .45 * (indoor ? .3 : driving ? .7 : 1), .3); else quiet(k);
     }
 
-    // 경찰 헬기: 수배 단계가 높으면 위에서 따라온다(traffic-ext/police-heli.js, 장면 이름 police-heli). 거리만큼 작게
-    if (now >= heliLook) { heliLook = now + 2e3; heliObj = g.scene?.getObjectByName?.('police-heli') || null; }
+    // 경찰 헬기와 응급헬기(traffic-ext/police-heli.js, air-ambulance.js, 장면 이름 police-heli, air-ambulance). 거리만큼 작게
+    if (now >= heliLook) { heliLook = now + 2e3; const up = n => { const o = g.scene?.getObjectByName?.(n); return o?.visible ? o : null; }; heliObj = up('air-ambulance') || up('police-heli'); }
     const hp3 = heliObj?.visible && heliObj.position, Lh = driving ? car.pos : P;
     const hg = hp3 ? distGain(Math.hypot(hp3.x - Lh.x, hp3.y - (Lh.y || 0), hp3.z - Lh.z), 40, 700) : 0;
     if (hg > 0) ramp(loop('heli_outside', synthEngine(22)).g.gain, hg * .45 * (indoor ? .3 : 1), .5); else quiet('heli_outside');
@@ -435,6 +436,8 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       setTimeout(() => { if (on) return; for (const L of Object.values(loops)) { try { L.src?.stop(); } catch {} L.src?.disconnect(); L.g.disconnect(); } for (const k in loops) delete loops[k]; }, 600);
     }
   }
-  const api = { set, hit, thump, impact, blast, cue, tick, announce, get on() { return on; }, get loops() { return loops; }, get street() { return street; }, get reacts() { return reacts; } };
+  const api = { set, hit, thump, impact, blast, cue, tick, announce, get on() { return on; }, get loops() { return loops; }, get street() { return street; }, get reacts() { return reacts; },
+    /** For places with sounds of their own (rides/ride-sound.js): the running context, the way out that this switch and the shocks act on, the seams of a loop, and the shared recordings */
+    port: () => (on && ensure() ? { ctx, out: reacts.amb, edges, sample } : null) };
   return api;
 }

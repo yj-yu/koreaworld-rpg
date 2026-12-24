@@ -59,5 +59,5 @@ for (const reason of ['walk', 'takeover', 'arrival']) {
 }
 fleet.dispose();
 assert.ok(JSON.parse(read('data/phone.json')).t.taxiOff);
-assert.ok(JSON.parse(read('i18n/en.json'))['{p} 중간 하차, {n}까지 {d} 남았어요']);
+assert.ok(JSON.parse(read('i18n/en.json'))['{p} 중간 하차, {f} 결제했어요. {n}까지 {d} 남았어요']);
 console.log('[PASS] phone taxi dispatch, early exit, takeover, arrival and parked car');

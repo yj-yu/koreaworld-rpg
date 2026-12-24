@@ -72,6 +72,8 @@ export function make(L) {
         if ([[px, pz], ...bk].some(([x, z]) => rd(x, z, 0.5, 9))) { rec.skip.road++; continue; }
         const cc = cover(px, pz);
         if (cc === 9) { rec.skip.sand++; continue; }
+        // Sand with no pavement in the 40 m behind it is a natural shore (Hyeopjae, Geumneung): no concrete there
+        if (!h.some((_, k) => land[k] && paved(c[k])) && ![10, 20, 30, 40].some(d => paved(cover(mx + nx * d, mz + nz * d)))) { rec.skip.sand++; continue; }
         if (near.some(([x, z]) => Mhypot(x - mx, z - mz) < 8)) { rec.skip.prom++; continue; }
         if (quays.some(([qa, qb, qc, qd, r = 120]) => segD(mx, mz, qa, qb, qc, qd) < r)) { rec.skip.port++; continue; }
         // 로컬 x = 선분(u), 로컬 z = 법선(n): yaw = atan2(nx, nz)일 때 로컬 z → (sin yaw, cos yaw) = n, 로컬 x → (cos yaw, −sin yaw) = (nz, −nx) = ±u

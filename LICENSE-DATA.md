@@ -40,6 +40,35 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   motion data itself, even converted. This file is therefore not covered by AGPL or CC-BY-SA-4.0.
   사람 움직임 녹화 자료(100STYLE, CMU)를 KO-OP이 뼈대에 맞춰 옮기고 줄인 파일입니다. CMU 자료는 변환한
   것이라도 움직임 데이터 자체를 팔 수 없습니다.
+- Long recordings of standing, waiting, talking, laughing and sitting (`public/avatar-assets/motion-more.bin`), retargeted,
+  shortened and looped by KO-OP from the animations of the Microsoft Rocketbox Avatar Library
+  (https://github.com/microsoft/Microsoft-Rocketbox, MIT). None of its characters, faces or clothes are used. Its licence:
+  서기, 기다리기, 대화, 웃음, 앉기를 길게 녹화한 움직임입니다. Microsoft Rocketbox(MIT)의 동작만 옮겨 다듬었고 인물, 얼굴,
+  옷은 쓰지 않았습니다. 원문 라이선스:
+
+  ```
+  MIT License
+
+  Copyright (c) 2020 Microsoft
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
 - Korean Public Administrative, Commercial and Building Records (when imported):
   MOLIT V-World, Architecture HUB, SBIZ, Seoul Open Data Plaza (KOGL Type 1 / 공공누리 제1유형)
 - Land cover (`public/korea/lc_*.bin`, Seoul terrain cover): ESA WorldCover 2021 v200

@@ -12,8 +12,11 @@ export const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length
 export const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
 
 const tiles = new Map();
+/** Level ground for a place outside the survey tiles: set `y` and heightAt answers it. */
+export const level = { y: null };
 /** Ground height, the same triangles as the game. */
 export function heightAt(x, z) {
+  if (level.y != null) return level.y;
   const k = Math.floor(x / 1000) + '_' + Math.floor(z / 1000);
   if (!tiles.has(k)) tiles.set(k, decodeTerrainTile(raw(`height_${k}.bin`), 1));
   const t = tiles.get(k), fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, n = t.n, H = t.heights;

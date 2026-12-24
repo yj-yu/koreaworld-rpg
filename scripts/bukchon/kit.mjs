@@ -5,7 +5,10 @@
 
 /** Rows of bukchon-atlas.jpg in pixels, the same as ROWS in atlas.py. Drawn 1024 px wide = 4 m, stored at half that width. */
 const ROWS = { street: [0, 112], sago: [112, 176], brick: [176, 232], doors: [232, 336], shop: [336, 408], raft: [408, 436], tile: [436, 456], gate: [456, 512], plank: [456, 512], white: [470, 498] };
-const AW = 1024, AH = 512, SPAN = 4;
+const AW = 1024, SPAN = 4;
+let AH = 512;
+/** Height of the picture in rows. A place with a picture of its own (Jeonju) keeps these rows on top and adds below. */
+export const pictureRows = n => { AH = n; };
 export const lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
 export const COL = { white: 0xffffff, wood: 0x7a5b40, woodDark: 0x553d2a, tile: 0xaeb2b7, ridge: 0x484c51, ridgeCap: 0x3d4146, stone: 0xb3aea3, step: 0xa39d92, mortar: 0xd9d3c6 };
 
@@ -46,7 +49,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** Atlas place: m metres along the row, f 0 at the foot and 1 at the top of the row. */
 const at = (row, m, f) => { const [a, b] = ROWS[row]; return [m / SPAN, (b - 1.5 - f * (b - a - 3)) / AH]; };
-const PLAIN = [992 / AW, 484 / AH];
+const PLAIN = [992 / AW, 484 / 512];
 /** Plain colours, 16 px swatches at the right end of the last row. Colours live in the picture, so the corners carry none (4 bytes each).
  *  A new colour goes at the end, here and in SWATCHES in atlas.py. */
 const SWATCHES = [0x7a5b40, 0x553d2a, 0x484c51, 0x3d4146, 0xa39d92, 0xd9d3c6, 0xddd5c4, 0xe4ddcd, 0x8f897e, 0xffffff, 0xb3aea3, 0x6e3c2f];

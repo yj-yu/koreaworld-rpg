@@ -17,26 +17,42 @@ function setActive(rail, selected) {
   for (const b of rail.children) b.setAttribute('aria-pressed', String(b === selected));
 }
 
+// 28차 비평: 장소판이 제목 옆 한 줄에 있어 가운데 아이콘 줄(My life, Friends, Quests, Search) 위에 겹쳤다.
+//   제목 아래 작은 한 줄로 두고, 아이콘 줄 왼쪽 끝 앞까지만 쓴다 (넘치면 괄호 한국어부터 빼고 말줄임, 전체 글은 title)
+const fitHere = e => {
+  const head = e.closest('.world-head'), box = e.parentElement, nav = head?.querySelector('[role=navigation]');
+  if (!head || !box.getClientRects().length) return;
+  box.style.maxWidth = '';
+  if (nav?.getClientRects().length) {
+    const n = nav.getBoundingClientRect().left, l = box.getBoundingClientRect().left;
+    let used = 0; // 제목 묶음과 아이콘 줄 사이에 끼는 것 (퀘스트의 진행 상황)
+    for (let x = box.nextElementSibling; x; x = x.nextElementSibling) if (x !== nav && x.getClientRects().length) { const r = x.getBoundingClientRect(); if (r.left < n) used += r.width + (parseFloat(getComputedStyle(x).marginLeft) || 0); }
+    box.style.maxWidth = Math.max(0, Math.floor(n - l - used - 10)) + 'px';
+  }
+  if (e.scrollWidth > e.clientWidth + 1 && / \([^()]*\)$/.test(e.textContent)) e.textContent = e.textContent.replace(/ \([^()]*\)$/, '');
+};
 const fillHere = () => {
   const t = (document.getElementById('where')?.textContent || '').replace(/\s+/g, ' ').trim();
-  for (const e of document.querySelectorAll('.world-head .wh-here')) if (e.textContent !== t) e.textContent = t;
+  for (const e of document.querySelectorAll('.world-head .wh-here')) { if (e.textContent !== t) e.textContent = t; e.title = t; fitHere(e); }
 };
+addEventListener('resize', () => requestAnimationFrame(fillHere));
 
+const watched = new WeakSet();
 export function screens(game, ic) {
   function header(shell, index) {
     if (shell.querySelector('.world-head')) return;
     const exit = shell.querySelector(closeSelector[index]);
     const head = document.createElement('div');
     head.className = 'world-head';
-    head.innerHTML = `<strong>${titles[index]}</strong><div role="navigation"></div><kbd>Esc</kbd>`;
+    head.innerHTML = `<div class="wh-title"><strong>${titles[index]}</strong><small class="wh-here"></small></div><div role="navigation"></div><kbd>Esc</kbd>`;
     const rail = head.children[1];
-    // 24차 비평: 큰 지도(M)와 가로 메뉴에는 지금 동, 구가 없었다. 창 머리에 장소판(#where) 글을 작게 옮겨 둔다
-    const here = document.createElement('small');
-    here.className = 'wh-here';
-    head.firstElementChild.after(here);
+    // 24차 비평: 큰 지도(M)와 가로 메뉴에는 지금 동, 구가 없었다. 창 머리 제목 아래에 장소판(#where) 글을 작게 옮겨 둔다 (창마다 하나)
     const box = shell.closest('dialog,[id]') || shell;
     queueMicrotask(fillHere);
-    new MutationObserver(fillHere).observe(box, { attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
+    if (!watched.has(box)) { // the life window builds a new head on every redraw: one watcher per window is enough
+      watched.add(box);
+      new MutationObserver(fillHere).observe(box, { attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
+    }
     titles.forEach((title,i) => {
       const b = button(rail, '', e => {
         e.stopPropagation();
@@ -363,7 +379,7 @@ export function screens(game, ic) {
 
   function mapScreen() {
     const shell = $('bigmap').querySelector('.map-panel');
-    const here = () => { shell.querySelector('.map-here').textContent = $('where').textContent.trim(); };
+    const here = () => queueMicrotask(fillHere); // 지금 장소는 창 머리 장소판 하나로 (28차: #map-here와 두 번 보이던 것)
     if (shell.classList.contains('world')) {
       here();
       shell.querySelector('.map-results').hidden = true;
@@ -371,10 +387,6 @@ export function screens(game, ic) {
       return;
     }
     header(shell,5);
-    // Say where the player is, since the opened map covers the place name.
-    const place = document.createElement('span');
-    place.className = 'map-here';
-    shell.querySelector('.world-head strong').after(place);
     here();
     mapTools(shell,step => step ? centerMap(step) : game.map.locate());
     const bar = $('map-search-bar'), chips = $('map-chips');

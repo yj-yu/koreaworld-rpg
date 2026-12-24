@@ -310,7 +310,7 @@ export function createVehicleFx(THREE, scene, src = movers()) {
   }
 
   return {
-    parts: [puffs, wake], wash, thump, tips, skim, get alive() { return alive; }, puffs, wake,
+    parts: [puffs, wake], downdraft: (c, dt) => craft(c, globalThis.__game, dt) /* 남이 모는 헬기의 바람(traffic-ext/air-ambulance.js) */, wash, thump, tips, skim, get alive() { return alive; }, puffs, wake,
     update(dt, g = globalThis.__game) {
       if (!g?.st || !(dt > 0)) return;
       dt = min(.1, dt);

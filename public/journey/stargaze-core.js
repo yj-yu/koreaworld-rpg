@@ -118,6 +118,8 @@ export function createStargaze({ G, toXZ, saved, save = () => {}, toast = () => 
   }
   const onWheel = () => { if (active) stop(); };
   const onResize = () => { if (active) active.names = placeNames(); };
+  // Shift+L is also the rocket launch (index.html) and other places' key: under a starry sky it belongs to the stars.
+  (globalThis.__keyClaims ||= new Set()).add(e => e.code === STAR_KEY.code && !!e.shiftKey === !!STAR_KEY.shift && !(e.ctrlKey || e.metaKey || e.altKey) && (!!active || canLook()));
   win.addEventListener?.('keydown', onKey); win.addEventListener?.('wheel', onWheel, { passive: true }); win.addEventListener?.('resize', onResize);
   // 0.5 s 폴: 알림 줄(끔이 아니고 볼 수 있을 때), 보는 중 밤하늘이 흐려지면 돌아감
   function tick() {

@@ -54,6 +54,24 @@ assert.ok(wall[1][1].includes('w1=t45Sample(wCl.x,wCl.y,wCl.z+203)'));
 assert.ok(wall[5][1].includes('int wSd=wCl.x;') && !wall[5][1].includes('floor(vR01W'));
 assert.ok(px[4][1].includes('int pSd=tgd?wCl.x:'));
 assert.ok(px[4][1].includes('t45Sample(pSd,pBay,pRow+203)') && !px[4][1].includes('pxH(cid'));
+// Panes close to the viewer read the live strip through a cubic B-spline. Run its own expressions on one axis:
+// two bilinear taps must give the weights of the four texels, and never reach into the next face.
+{
+  const expr=name=>localReflection.match(new RegExp('vec2 '+name+'=([^;]+);'))[1];
+  const spline=new Function('at','f',`const far=${expr('far')},low=${expr('low')},high=${expr('high')};return {far,low,high}`);
+  const line=(row,x)=>{const i=Math.floor(x-.5),f=x-.5-i;return row(i)*(1-f)+row(i+1)*f;};
+  for(let f=0;f<1;f+=1/16){
+    const at=20,{far,low,high}=spline(at,f);
+    const want=[(1-f)**3,3*f**3-6*f*f+4,-3*f**3+3*f*f+3*f+1,f**3].map(v=>v/6);
+    want.forEach((w,k)=>{
+      const texel=i=>+(i===at-1+k);
+      const got=line(texel,low)*(1-far)+line(texel,high)*far;
+      assert.ok(Math.abs(got-w)<1e-5,`B-spline weight ${k} at ${f}: ${got} for ${w}`);
+    });
+  }
+  assert.ok(localReflection.includes('low.x=max(low.x,id*size.y+.5)') && localReflection.includes('high.x=min(high.x,(id+1.)*size.y-.5)'), 'stay on one face');
+  assert.ok(localReflection.includes('span<24.?smoothBlock('), 'four taps only close to the viewer');
+}
 // The street reflection is packed in the R and B planes of the original
 // roughness slot. An ordinary greyscale export would turn all panes white.
 const glass = ui.pbrM.filter(([name,key]) => name === 'glass' && key === 'roughnessMap');
@@ -83,7 +101,7 @@ assert.match(ShaderChunk.roughnessmap_fragment,/texelRoughness\s*=\s*texture2D\(
 assert.ok(px[0][1].includes('#ifdef USE_ROUGHNESSMAP') && px[0][1].includes('vec2 glassUV('));
 assert.ok(px[1][1].includes('#define vRoughnessMapUv gProbeUV') && px[1][1].includes('gProbeUV=glassUV(gEye'));
 assert.ok(px[2][1].includes('#undef vRoughnessMapUv') && px[2][1].includes('skyGlass(texelRoughness.rb,'));
-for (const [,body] of px) assert.doesNotMatch(body.replace('textureLod(panorama,uv,0.)',''),/\btexture\w*\s*\(/, 'reuse the standard roughness sample');
+for (const [,body] of px) assert.doesNotMatch(body.replace(/textureLod\(panorama,(?:uv|low|high|vec2\([^)]*\)),0\.\)/g,'').replace('textureSize(panorama,0)',''),/\btexture\w*\s*\(/, 'reuse the standard roughness sample');
 assert.ok(px[1][1].includes('#else\ngReflect=skyGlass(gEye'), 'textureless glass retains the analytic sky');
 assert.ok(px[4][1].includes('if(tgd&&pRow==0&&d2<19600.)'), 'entrance detail only at street level nearby');
 for (const hook of [px,wall]) {

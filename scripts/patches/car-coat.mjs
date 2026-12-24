@@ -206,7 +206,7 @@ const street = `
     }
     if(n>.05){
       // after dark the same fronts show lit shops up to 4 m and scattered lit windows above them (estimated, not the real shops)
-      float a=max(abs(Ro.x),.03),e=Ro.y/a,z=vStreet.z+14.*Ro.z/a,q=Ro.x>0.?3.:7.,w=.02+r;
+      float a=max(abs(Ro.x),.03),e=Ro.y/a,z=max(vStreet.z,-1.-vStreet.z)+14.*Ro.z/a,q=Ro.x>0.?3.:7.,w=.02+r;
       float bay=ctH(vec3(floor(z/6.),q,2.)),shop=smoothstep(-.09-w,-.05+w,e)*(1.-smoothstep(.2-w,.2+w,e))*step(.3,bay);
       shop*=mix(.7,smoothstep(.02,.1,abs(fract(z/6.)-.5)),1.-smoothstep(.1,.3,w));
       vec2 g=vec2(z/3.2,e*14./3.3),f=abs(fract(g)-.5);

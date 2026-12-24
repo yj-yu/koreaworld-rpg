@@ -99,7 +99,7 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
     assert.equal(homeEvCharge({ ev: false, pos: { x: 5, z: 0 } }, pl), null); assert.equal(homeEvCharge({ ev: true, cap: 80, batt: 79.5, pos: { x: 5, z: 0 } }, pl), null, '거의 참');
     assert.ok(homeEvCharge({ ev: true, cap: 80, batt: 30, pos: { x: 5, z: 0 } }, { ...pl, type: 'studio' }));
     for (const m of [HOME_EV_MSG.done, HOME_EV_MSG.poor, HOME_EV_MSG.spend]) assert.ok(en[m], m);
-    assert.match(fs.readFileSync('public/home/home.js', 'utf8'), /finish\(T\.done\.sleep\); evNight\(cur\?\.pl\);/); }
+    assert.match(fs.readFileSync('public/home/home.js', 'utf8'), /finish\(T\.done\.sleep\);[^}]*\}\s*else \{[^}]*finish\(T\.done\.sleep\); \}\s*evNight\(cur\?\.pl\);/); }
   console.log('ev battery OK'); }
 // 쉬지 않고 2시간 운전하면 알림(한국도로공사 권고), 그 뒤 30분마다, 15분 넘게 쉬면 처음부터, 휴게소 쉬어 가기도 처음부터
 { const { DRIVE_REST, DRIVE_REST_MSG, driveRest, DRIVE_S } = await import('../public/app-ext/fleet.js'), en = JSON.parse(fs.readFileSync('public/i18n/en.json', 'utf8'));

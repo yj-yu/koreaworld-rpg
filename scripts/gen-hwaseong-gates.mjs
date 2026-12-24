@@ -2,7 +2,6 @@
 // palace collision polygons. Local +Z points outside the fortress.
 // Commons: Jangangmun_20240929_002.jpg, Paldalmun_20240929_001.jpg,
 // Hwaseomun_20081005.JPG, Changryonggate01.JPG and 장안문_화성DSC_1393_copy_-_복사본.jpg.
-import {readFileSync,writeFileSync} from 'node:fs';
 import {PNG} from 'pngjs';
 import {addBox,addQuad,addStrut,addEntasisPillar,addPolyFrustum,createHeritageBuilder} from './lib/heritage-park-kit.mjs';
 import {templeRoof,writeTemple} from './lib/sansa-halls.mjs';
@@ -40,7 +39,7 @@ function finish(doc,a,F,north){
     const tone=atlas.data[4*((((j%224)-64)*(band?8:4)&255)*256+2*i)];
     const light=.73+.17*Math.cos(i*Math.PI/128)**4-.23*(j%224)/224;
     const v=band===2?255*(i/127)**.455:Math.round(tone/12)*12*light*(band?.74:1);
-    const tint=band===2&&j>478?[1,.67,.36]:north?[.67,.87,1]:[1,.88,.68];
+    const tint=band===2&&j>478?[1,.67,.36]:north?[1,.9,.74]:[1,.88,.68];
     ramp.data.set([...tint.map(c=>Math.round(c*v)),255],4*(128*j+i));
   }
   mat.getEmissiveTexture().setImage(PNG.sync.write(ramp));
@@ -273,21 +272,4 @@ async function build([key,name,a,W,D,X,Z,height]){
   console.log(id,stats.triangles,stats.maxY,stats.bytes);
 }
 for(const gate of gates)await build(gate);
-
-// Retain the compressed mesh and existing UV transform on all 29 linked walls.
-// Run this after the citywall pipeline when replacing those segments.
-for(let i=1;i<=29;i++){
-  const path='public/models/heroes/kr-hwaseong-wall-'+i+'.glb';
-  const glb=readFileSync(path),end=20+glb.readUInt32LE(12);
-  const data=JSON.parse(glb.toString('utf8',20,end));
-  const [m]=data.materials;
-  m.emissiveTexture=m.pbrMetallicRoughness.baseColorTexture;
-  m.emissiveFactor=i===1?[.28,.31,.35]:i===6?[.19,.31,.47]:[.34,.26,.15];
-  m.extras={...m.extras,receiveShadow:true};
-  const json=Buffer.from(JSON.stringify(data));
-  const pad=Buffer.alloc((4-json.length%4)%4,32);
-  const result=Buffer.concat([glb.subarray(0,20),json,pad,glb.subarray(end)]);
-  result.writeUInt32LE(result.length,8);
-  result.writeUInt32LE(json.length+pad.length,12);
-  writeFileSync(path,result);
-}
+// The 29 wall sections beside the gates: scripts/gen-hwaseong-walls.mjs.

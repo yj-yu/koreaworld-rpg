@@ -1,4 +1,4 @@
-// KAIST main campus: the named buildings of yj-yu/kaist-rpg in one GLB, a node for each building, drawn together by
+// KAIST main campus: the buildings of yj-yu/kaist-rpg in one GLB, a node for each building, drawn together by
 // public/app-ext/campus-draw.js.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,8 +13,8 @@ const campus = landmarks.find(l => l.meta), buildings = landmarks.filter(l => !l
 // PR #1002, fb2339c90eef38578ee12ff8f2657874103f1b5a, excluding E1.
 // Keep the original catalogue and per-file POSITION bounds independent of the packed model.
 const original = json('tests/fixtures/kaist-campus.json');
-assert.equal(buildings.length, 124);
-assert.deepEqual(buildings.map(b => b.hero.id).sort(), Object.keys(original).sort());
+assert.equal(buildings.length, 170);
+assert.deepEqual(buildings.filter(b => !b.hero.annex).map(b => b.hero.id).sort(), Object.keys(original).sort());
 // The main gate is a model of its own and brings the gatehouse (E1).
 const gate = heroes.get('daejeon-kaist-main-gate'), north = 110574, east = 111320 * Math.cos(gate.lat * Math.PI / 180);
 assert.ok(!heroes.has('kaist-e1'), 'the gatehouse would stand twice');
@@ -28,7 +28,10 @@ const nodes = new Map(roots.map(n => [n.name, n]));
 assert.equal(nodes.size, buildings.length, 'one node for each building');
 assert.equal(doc.materials.length, 1, 'buildings of more than one material cannot share a draw');
 assert.deepEqual(metas.get(campus.hero.id), campus.meta, 'run register-reusable');
-assert.ok(campus.meta.coll.length >= buildings.length - 2, 'buildings lost their walls'); // two are open to walk through
+const annexes = buildings.filter(l => l.hero.annex);
+assert.equal(annexes.length, 46);
+assert.ok(annexes.every(l => /부속동 \d+$/.test(l.hero.name)) && buildings.every(l => !l.hero.annex === !/부속동 \d+$/.test(l.hero.name)));
+assert.ok(campus.meta.coll.length >= buildings.length - 9, 'buildings lost their walls'); // the others are open sheds to walk through
 assert.ok(campus.meta.coll.filter(c => c.solid).length > 80 && campus.meta.coll.every(c => !c.solid || c.solid <= c.h), 'closed buildings hide what stands behind them');
 for (const { uri } of doc.images) assert.ok(existsSync('public/models/heroes/' + uri), `${uri} missing`);
 assert.ok(glb.length < 11 * 1048576, `the campus is ${glb.length} bytes`);
@@ -43,8 +46,8 @@ for (const { hero, demY, i18n } of landmarks) {
   assert.ok(demY > 35 && demY < 125, `${id}: ground ${demY}`);
 }
 for (const { hero: { id, lat, lon, h, exclusionRadius, exclusionPoly }, demY } of buildings) {
-  const { bounds, ...site } = original[id];
-  assert.deepEqual({ lat, lon, h, demY, exclusionRadius, exclusionPoly }, site, `${id}: changed site or footprint`);
+  const { bounds, ...site } = original[id] || {};
+  if (bounds) assert.deepEqual({ lat, lon, h, demY, exclusionRadius, exclusionPoly }, site, `${id}: changed site or footprint`);
   assert.ok(!metas.has(id), `${id} would load a model of its own`);
   assert.ok(exclusionPoly.length >= 3);
   const n = nodes.get(id), draws = doc.meshes[n.mesh].primitives, count = doc.accessors[draws[0].indices].count, far = n.extras?.standardCount ?? count;
@@ -57,11 +60,11 @@ for (const { hero: { id, lat, lon, h, exclusionRadius, exclusionPoly }, demY } o
   // min XYZ then max XYZ, rounded to 0.1 mm. Allow 1 mm for rounding.
   const offset = [(lon - campus.hero.lon) * 88237.38064104556, demY - campus.demY, (campus.hero.lat - lat) * 110950];
   assert.ok(!n.matrix && !n.rotation && a.normalized && a.componentType === 5122, `${id}: unexpected transform or POSITION format`);
-  for (const [i, v] of [...a.min, ...a.max].entries()) {
+  if (bounds) for (const [i, v] of [...a.min, ...a.max].entries()) {
     const axis = i % 3, local = n.translation[axis] + n.scale[axis] * v / 32767 - offset[axis];
     assert.ok(Math.abs(local - bounds[i]) <= 0.001, `${id}: ${i < 3 ? 'min' : 'max'} ${'XYZ'[axis]} ${local} m, expected ${bounds[i]} m`);
   }
-  assert.ok(low < -1 && high > 2, `${id}: ${low} to ${high} m`);
+  assert.ok(low < -1 && high > (/annex/.test(id) ? .3 : 2), `${id}: ${low} to ${high} m`);
 }
 // The ground is levelled where the models stand.
 const pads = json('public/data/korea-atlas.json').cfg.pads.filter(([x, z]) => x >= 32 && x <= 36 && z >= 131 && z <= 135);

@@ -115,7 +115,9 @@ function fairing(M, [x, y, z], w, h, l, hex, trim) {
 }
 
 // ---------- 헬리콥터 ----------
-export const HELI = { main: { body: 0x17324f, belly: 0x122740, cowl: 0xeef1f4, stripe: 0xf0a01c, line: 0xf4f6f8, text: 'KO-OP' }, police: { body: 0xf2f4f7, belly: 0xdfe4ea, cowl: 0x1d4fa8, stripe: 0x1d4fa8, line: 0xf2c230, text: '경찰' } };
+export const HELI = { main: { body: 0x17324f, belly: 0x122740, cowl: 0xeef1f4, stripe: 0xf0a01c, line: 0xf4f6f8, text: 'KO-OP' }, police: { body: 0xf2f4f7, belly: 0xdfe4ea, cowl: 0x1d4fa8, stripe: 0x1d4fa8, line: 0xf2c230, text: '경찰' },
+  // 응급헬기 둘: 병원의 의사가 타는 헬기(흰 바탕에 빨강)와 119 헬기(빨강 바탕에 흰색). 도색은 독자 디자인(추정). door: 왼쪽 미닫이문이 따로 떨어진 부분이고 뒷자리 대신 들것 자리가 있다
+  medic: { body: 0xf4f5f3, belly: 0xc4271f, cowl: 0xc4271f, stripe: 0xc4271f, line: 0xf0a91c, text: '응급의료', ink: 0xc4271f, door: true }, 119: { body: 0xc4211c, belly: 0x8f1814, cowl: 0xf2f4f5, stripe: 0xf2f4f5, line: 0xf2c230, text: '119', ink: 0xf7f8f8, door: true } };
 /** 8인승 쌍발 경량 다목적 헬기 (실제 같은 급: 회전 중 전장 13.5 m, 주 로터 10.8 m, 높이 3.45 m, 꼬리 로터 약 2 m) */
 export function helicopter(livery = 'main', fine = false) {
   const L = HELI[livery] || HELI.main, B = mesh(), G = mesh(), TINT = 0x33556b;
@@ -127,12 +129,12 @@ export function helicopter(livery = 'main', fine = false) {
   const shield = rd([[2.6, H.v(2.6, 1.06)], [2.42, .965], [1.18, .965], [1.3, .8], [1.78, H.v(1.78, 1.1)]], .06), chin = rd(V([[2.46, .74], [2.4, .93], [1.86, .95], [1.95, .64]]), .06), brow = rd([[1.05, .82], [1.05, .94], [.6, .94], [.6, .82]], .05);
   const w1 = rd(V([[1.64, 1.14], [1.2, 1.84], [.66, 1.9], [.66, 1.14]])), w2 = rd(V([[.46, 1.14], [.46, 1.9], [-.46, 1.9], [-.46, 1.14]])), w3 = rd(V([[-.66, 1.14], [-.66, 1.9], [-1.3, 1.88], [-1.42, 1.14]]));
   const d1 = rd(V([[1.72, .66], [1.72, 1.1], [1.22, 1.93], [.56, 1.98], [.56, .6]]), .06), d2 = rd(V([[.54, .6], [.54, 1.98], [-.56, 1.98], [-.56, .6]]), .06);
-  const wins = [shield, chin, brow, w1, w2, w3], tz = livery === 'police' ? -3.62 : -3.5, th = livery === 'police' ? .27 : .22, tw = textWidth(L.text, th);
-  hullSkin(B, H, [...span(0, 1, 9).map(t => 2.72 - .92 * t * t), ...span(1.8, -3.5, 36).slice(1), ...span(-3.5, -7.05, 14).slice(1), -7.14, -7.22, -7.3], 32, L.body, s => [
-    ...wins.map(poly => ({ poly, to: G, hex: TINT })), ...wins.flatMap(p => outline(p, .035, 0x15191e, K)),
+  const wins = [shield, chin, brow, w1, w2, w3], big = livery === 'police' || L.door, tz = big ? -3.62 : -3.5, th = big ? .27 : .22, tw = textWidth(L.text, th);
+  const US = [...span(0, 1, 9).map(t => 2.72 - .92 * t * t), ...span(1.8, -3.5, 36).slice(1), ...span(-3.5, -7.05, 14).slice(1), -7.14, -7.22, -7.3], paint = (s, pane) => [
+    ...wins.map(poly => ({ poly, ...pane })), ...wins.flatMap(p => outline(p, .035, 0x15191e, K)),
     ...outline(d1, .012, 0x0c1420, K), ...outline(d2, .012, 0x0c1420, K), { poly: V([[.8, 1.0], [.64, 1.0], [.64, 1.035], [.8, 1.035]]), hex: CHROME }, { poly: V([[-.4, 1.0], [-.24, 1.0], [-.24, 1.035], [-.4, 1.035]]), hex: CHROME },
     { poly: V([[-.56, 1.02], [-1.75, 1.02], [-1.75, 1.05], [-.56, 1.05]]), hex: STEEL },
-    ...letters(H, s, L.text, s > 0 ? tz : tz - tw, 1.62, th, livery === 'police' ? 0x1d4fa8 : L.line, { w: livery === 'police' ? .1 : .14 }),
+    ...letters(H, s, L.text, s > 0 ? tz : tz - tw, 1.62, th, livery === 'police' ? 0x1d4fa8 : L.ink || L.line, { w: big ? .1 : .14 }),
     ...(livery === 'police' ? letters(H, s, 'POLICE', s > 0 ? -1.52 : -1.52 - textWidth('POLICE', .24), 1.3, .24, 0x1d4fa8, { slant: .12 }) : []),
     ...outline(V([[-1.75, .85], [-1.75, 1.18], [-2.2, 1.2], [-2.2, 1.0]]), .01, 0x0c1420, K),
     // 꼬리 관 이음매와 옆 공기구
@@ -140,7 +142,15 @@ export function helicopter(livery = 'main', fine = false) {
     ...band(H, [[2.5, .97, 1.0], [2.0, .94, 1.02], [1.2, .85, 1.0], [0, .8, .98], [-1.2, .82, 1.02], [-2.2, 1.06, 1.24], [-3.2, 1.42, 1.54], [-5, 1.62, 1.68], [-7, 1.7, 1.73]], L.stripe),
     ...band(H, [[2.2, .905, .925], [1.2, .8, .83], [0, .74, .78], [-1.2, .76, .8], [-2.2, .99, 1.035], [-3.2, 1.36, 1.4], [-5, 1.575, 1.6]], L.line),
     ...band(H, [[2.3, .4, .7], [1.2, .4, .62], [-1, .4, .62], [-2.2, .6, .86], [-3, 1.0, 1.24]], L.belly),
-  ], L.body);
+  ];
+  hullSkin(B, H, US, 32, L.body, s => [...(L.door && s > 0 ? [{ poly: d2, to: null }] : []), ...paint(s, { to: G, hex: TINT })], L.body);
+  const D = L.door && mesh();
+  if (D) { // 떼어 낸 왼쪽 문: 문 윤곽 밖을 모두 뚫고 한 번 더 만든다. 창은 어두운 판이다
+    const flip = d2.reduce((a, [x, y], i) => { const [u, v] = d2[(i + 1) % d2.length]; return a + x * v - u * y; }, 0) < 0 ? -1 : 1;
+    const off = d2.map(([x, y], i) => { const [u, v] = d2[(i + 1) % d2.length], l = hypot(u - x, v - y) || 1, ex = (u - x) / l * 9, ey = (v - y) / l * 9, nx = (v - y) / l * 9 * flip, ny = (x - u) / l * 9 * flip; return { poly: [[x - ex, y - ey], [u + ex, v + ey], [u + ex + nx, v + ey + ny], [x - ex + nx, y - ey + ny]], to: null }; });
+    skin(D, H.at(1), US.filter(z => z < .75 && z > -.75), span(0, 1, 32), L.body, [...off, ...paint(1, { hex: 0x22313c })]);
+    for (const z of [.5, -.5]) rbox(D, STEEL, [.79, .7, z], [.04, .05, .08], .01); // 문 아래 롤러
+  }
   // 엔진 덮개: 앞 흡입구, 옆 그릴, 배기관
   const C = hull([[1.3, .02, 2.02, 2.06, 2.03, 2, 2], [1.2, .3, 1.96, 2.16, 2.0, 2.4, 2], [.9, .5, 1.92, 2.34, 2.0, 2.6, 2], [.45, .6, 1.9, 2.5, 2.0, 2.8, 2], [-.4, .64, 1.9, 2.58, 2.0, 3, 2], [-1.5, .62, 1.9, 2.52, 2.0, 2.8, 2], [-2.3, .48, 1.9, 2.32, 2.0, 2.4, 2], [-2.9, .3, 1.88, 2.12, 1.98, 2.2, 2], [-3.3, .1, 1.88, 1.98, 1.94, 2, 2]]);
   const grille = (z0, z1, y0, y1, n) => [...Array.from({ length: n }, (_, i) => { const z = z0 + (z1 - z0) * (i + .5) / n, w = abs(z1 - z0) / n * .32; return { poly: C.side([[z + w, y0], [z + w, y1], [z - w, y1], [z - w, y0]]), hex: 0x0d1014 }; }), ...outline(round(C.side([[z0, y0 - .03], [z0, y1 + .03], [z1, y1 + .03], [z1, y0 - .03]]), .03, 1.6), .018, 0x59626c, 1.6)];
@@ -173,7 +183,14 @@ export function helicopter(livery = 'main', fine = false) {
   // 실내: 바닥, 조종석 2, 뒤 3석 두 줄, 계기판, 조종간, 뒤 격벽
   rbox(B, 0x2c3037, [0, .68, .15], [1.16, .05, 3.0], .01); rbox(B, 0x3b4048, [0, 1.32, -1.5], [1.26, 1.05, .05], .02);
   pair(s => { seat(B, s * .4, .8, .98, .48, 0x3a3f47, 0x23272d); tube(B, [[s * .4, .68, 1.62], [s * .4, .98, 1.52], [s * .4, 1.14, 1.46]], .016, DARK, { soft: true, seg: 8 }); rbox(B, DARK, [s * .4, .72, 1.95], [.3, .1, .06], .015, .5); });
-  for (const x of [-.5, 0, .5]) { seat(B, x, .8, -.12, .42, 0x4b525c, 0x23272d); seat(B, x, .8, -1.02, .42, 0x4b525c, 0x23272d); }
+  if (D) { // 환자실: 벽 안쪽 판, 들것 받침, 의료 장비장, 산소통, 의사 자리 둘, 문 위 레일과 호이스트
+    const wall = 0xe4e8e6; rbox(B, wall, [-.735, .92, -.45], [.03, .46, 2.0], .008); rbox(B, wall, [0, 1.985, -.45], [1.1, .03, 2.0], .008); rbox(B, wall, [0, 1.32, -1.46], [1.24, 1.02, .03], .008); rbox(B, 0x7b878c, [.02, .72, -.45], [1.4, .03, 2.0], .006);
+    for (const x of [.0, .34]) rbox(B, STEEL, [x, .75, -.45], [.05, .03, 1.9], .006);
+    rbox(B, 0xc9cfcd, [-.56, 1.0, -1.12], [.3, .5, .56], .02); rbox(B, 0x23292d, [-.52, 1.36, -1.12], [.2, .22, .3], .02); rbox(B, 0x3f8f6b, [-.415, 1.37, -1.12], [.01, .13, .2], .003); rbox(B, 0xb5452a, [-.56, 1.31, -.72], [.24, .13, .24], .02);
+    lathe(B, [[0, 0], [.06, .02], [.06, .5], [.02, .56], [0, .57]], 0x2f7a4f, { at: [-.6, .74, -.62], seg: 12 }); seat(B, -.5, .8, -.2, .4, 0x2f5b8c, 0x23272d); seat(B, -.5, .8, .36, .4, 0x2f5b8c, 0x23272d);
+    tube(B, [[.62, 2.06, .62], [.62, 2.06, -1.7]], .018, STEEL, { seg: 6 }); // 미닫이문 레일
+    tube(B, [[.4, 2.3, .1], [.8, 2.44, .1], [1.3, 2.44, .1]], .045, 0x3a4048, { soft: true, seg: 10 }); lathe(B, [[0, -.12], [.11, -.12], [.11, .12], [0, .12]], 0xe9a21e, { at: [1.3, 2.4, .1], dir: [0, 0, 1], seg: 18 });
+  } else for (const x of [-.5, 0, .5]) { seat(B, x, .8, -.12, .42, 0x4b525c, 0x23272d); seat(B, x, .8, -1.02, .42, 0x4b525c, 0x23272d); }
   dash(B, 1.05, 1.86, 1.0, .28, [[-.3, .24, .16, 0x2f6fa8], [0, .24, .16, 0x1d5a4a], [.3, .24, .16, 0x2f6fa8]]); rbox(B, PANEL, [0, .8, 1.45], [.2, .3, .7], .03);
   // 마스트와 회전판(고정부)
   lathe(B, [[.34, 2.5], [.3, 2.6], [.17, 2.68], [.13, 2.72]], L.cowl, { seg: 28, crease: .4 }); lathe(B, [[.075, 2.6], [.075, 3.2]], CHROME, { seg: 18 }); lathe(B, [[.1, 2.78], [.21, 2.79], [.21, 2.83], [.1, 2.84]], STEEL, { seg: 24 });
@@ -191,7 +208,7 @@ export function helicopter(livery = 'main', fine = false) {
   const Q = mesh(); lathe(Q, [[.05, -.04], [.09, -.02], [.09, .05], [.05, .09], [0, .1]], STEEL, { dir: [1, 0, 0], seg: 18 });
   for (let i = 0; i < 4; i++) { const one = mesh(); tube(one, [[0, .05, 0], [0, .2, 0]], .028, 0x3a4048, { seg: 10 }); blade(one, [1, 0, 0], [0, 1, 0], [[.17, .08, .3, .2], [.28, .15, .14, .18], [.8, .15, .12, .1], [.95, .14, .1, .08], [.98, .08, .06, .08]], 0x23282e, [1, -1].flatMap(k => [patch(2.4, 4, 0, 1, k, RED), patch(1.9, 2.4, 0, 1, k, WHITE)])); append(Q, one, { axis: 'x', turn: i * PI / 2 }); }
   if (fine) heliDetail(B, R, Q, H, C, L);
-  return { body: B, glass: G, parts: [{ name: 'main', at: [0, 3.24, 0], mesh: R }, { name: 'tail', at: [.2, 2.45, -7.2], mesh: Q }] };
+  return { body: B, glass: G, parts: [{ name: 'main', at: [0, 3.24, 0], mesh: R }, { name: 'tail', at: [.2, 2.45, -7.2], mesh: Q }, ...(D ? [{ name: 'door', at: [0, 0, 0], mesh: D }] : [])] };
 }
 
 // ---------- 여객기 ----------

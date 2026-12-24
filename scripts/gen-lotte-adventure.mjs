@@ -1,7 +1,9 @@
 // Lotte World Adventure, the indoor park at Jamsil: pale panel walls in steps with four dark window strips each,
 // the green roof and the long glass vault over the hall. The plan is the lot in the city data (OpenStreetMap way
 // 636527742). Heights, the vault, strips and frames are estimates from photographs on Wikimedia Commons, which
-// were looked at only. The lettering of the real building is left out.
+// were looked at only. The lettering of the real building is left out. The street side before the south wall has the
+// ground of the pavement, doors that open on it, paving, hedges (estimates) and the mouth of the car park, where
+// OpenStreetMap has it (service way 1192416070). No stair leads up to the long bridge: it starts inside the park.
 //   node scripts/gen-lotte-adventure.mjs [--write]
 import { gzipSync } from 'node:zlib';
 import { ShapeUtils, Vector2 } from 'three';
@@ -17,6 +19,22 @@ const ISLAND = [10754.928, 6359.876], x = 10626, z = 6172, dem = heightAt(x, z),
 const at = ([a, b]) => [a + ISLAND[0], b + ISLAND[1]], local = pts => pts.map(p => at(p)).map(([a, b]) => [a - x, b - z]);
 const STREET = rel(15.6), EAVE = rel(50), CURB = EAVE + 1.3, RISE = 15, DECK = v => rel(21 - (v + 131) * .0581);
 
+// The elevation grid has false humps of up to 1.9 m before the south wall. Its nodes there take the height of the pavement
+// in front of them. One line for each column of nodes from x = 10480 on: the three nodes on record, then the pavement.
+const NODES = [6220, 6230, 6240], HUMPS = [
+  [18.7, 18.7, 18, 18], [18.7, 18.9, 18, 17.9], [18.7, 19.1, 17.9, 17.9], [18.7, 19.6, 17.8, 17.8], [18.7, 19.5, 17.7, 17.7], [18.9, 19.4, 17.7, 17.6],
+  [18.9, 18.8, 17.6, 17.5], [18.8, 18.8, 17.6, 17.3], [18.8, 18.7, 17.4, 17.2], [18.4, 18.3, 17.1, 17], [17.1, 17, 16.8, 16.8], [16.3, 16.2, 16.4, 16.6],
+  [15.6, 15.8, 16.2, 16.4], [15.6, 15.8, 16, 16.2], [15.6, 17.2, 15.8, 16], [15.6, 17.3, 15.6, 15.8], [15.6, 17.3, 15.5, 15.6], [15.7, 16.7, 15.3, 15.5],
+  [15.7, 16, 15.2, 15.3], [15.7, 15.4, 15.1, 15.2], [15.6, 15.1, 14.9, 15], [17.6, 14.8, 14.9, 14.9], [16.3, 14.7, 14.7, 14.8], [15, 14.6, 14.6, 14.7],
+];
+const levels = HUMPS.flatMap((h, i) => NODES.map((n, j) => [10480 + i * 10, n, h[j], h[3]])), fixed = new Map(levels.map(l => [l[0] + ',' + l[1], l[3]]));
+const node = (a, b) => fixed.get(a + ',' + b) ?? heightAt(a, b);
+// Ground of the finished site above the foot of the model.
+const G = (a, b) => {
+  const i = floor(a / 10) * 10, j = floor(b / 10) * 10, u = (a - i) / 10, v = (b - j) / 10, p = node(i, j), q = node(i + 10, j), r = node(i, j + 10), s = node(i + 10, j + 10);
+  return (u + v <= 1 ? p + (q - p) * u + (r - p) * v : s + (r - s) * (1 - u) + (q - s) * (1 - v)) - dem;
+};
+
 const plan = [[-267.7, -254.9], [-88.1, -312.5], [-84.4, -301.6], [-47.6, -282.4], [-21.1, -268.2], [-18.4, -254.7], [-12.7, -236.2], [-5.4, -218.4],
   [-13.7, -210.2], [-19.8, -204.9], [-28.8, -194.7], [-36.6, -180.9], [-39.4, -175.3], [-43.1, -163.6], [-45.4, -152.2], [-46.7, -139.2],
   [-77.2, -129.7], [-78, -133.2], [-115.6, -121.2], [-118.9, -131.1], [-156.4, -118.6], [-159.4, -128.2], [-196.4, -116], [-199.2, -125.3],
@@ -26,7 +44,7 @@ const U = [-.9524, .3049], W = [.3049, .9524], HALF = 28, END0 = 25, END1 = 157,
 const along = (u, w) => [U[0] * u + W[0] * (AXIS + w), U[1] * u + W[1] * (AXIS + w)];
 
 const site = {
-  id: 'lotte-adventure', name: '롯데월드 어드벤처', english: 'Lotte World Adventure', gu: '송파구', x, z, dem, h: CURB + RISE, r: 185, tile: '21_12',
+  id: 'lotte-adventure', name: '롯데월드 어드벤처', english: 'Lotte World Adventure', gu: '송파구', x, z, dem, h: CURB + RISE, r: 185, tile: '21_12', levels,
   pins: [{ x, z, h: 50, name: '롯데월드 어드벤처', english: 'Lotte World Adventure' }],
   parcels: [{ index: 0, was: 50.3, h: 30, tint: [204, 202, 196], at: [10626.58, 6172.16], key: '35004a44e2478fb078210b3406f8966acb8f453c0dba1fd2b6ac5523860bee3b',
     pts: [[-250, -245], [-95, -294], [-32, -262], [-22, -222], [-55, -152], [-250, -132], [-268, -180]].map(at).map(p => p.map(v => +v.toFixed(1))) }],
@@ -69,6 +87,19 @@ cell('lobby', 0, 132, 248, 84, (u, v, i, j) => {
 cell('concrete', 124, 220, 124, 34, (u, v, i, j) => pair([164, 162, 155].map(c => c * (i % 31 < 1 || j % 17 < 1 ? .84 : .95 + .08 * hash(i >> 2, j >> 2))), [4, 4, 4]));
 cell('grate', 0, 220, 120, 24, (u, v, i, j) => pair(i % 5 < 2 || j % 6 < 1 ? [112, 116, 112] : [46, 52, 50], [6, 7, 7]));
 
+// Block paving, 10/3 m square in the middle of its cell. The pattern runs on round it, so that far away no green of the neighbours gets in.
+cell('paver', 437, 64, 74, 124, (u, v, i, j) => {
+  const X = (i + 49) % 56, Y = (j + 24) % 56, row = floor(Y / 7), m = (X + (row % 2) * 7) % 56, line = m % 14 < 1 || Y % 7 < 1;
+  return pair(mix([146, 142, 134], [168, 162, 152], hash(floor(m / 14), row)).map(c => c * (line ? .84 : .97 + .06 * hash(X, Y))), [4, 4, 4]);
+});
+cell('leaves', 252, 206, 56, 32, (u, v, i, j) => pair(mix([38, 54, 26], [92, 110, 58], .55 * hash(i, j + 31) + .45 * hash(i >> 2, (j >> 2) + 1)), [4, 6, 3]));
+// Mouth of the car park, 8 m by 3.6 m: lamps in rows going down, a yellow and black height bar.
+cell('garage', 440, 192, 60, 46, (u, v, i, j) => {
+  const bar = j > 4 && j < 9, deep = abs(u - .5) * 2, lamp = j > 12 && j < 26 && j % 5 < 1.5 && abs(deep - .55 + (26 - j) * -.012) < .09, kerb = v > .8 && deep > .8;
+  const day = bar ? (floor((i + j) / 5) % 2 ? [214, 172, 44] : [38, 36, 34]) : lamp ? [226, 228, 214] : kerb ? [150, 146, 134] : mix([62, 62, 60], [26, 27, 28], min(1, v < .5 ? v * 2 : (1 - v) * 1.6));
+  return pair(day, lamp ? [236, 236, 214] : day.map(c => c * .45));
+});
+
 const area = pts => pts.reduce((s, [a, b], i) => { const [c, d] = pts[(i + 1) % pts.length]; return s + a * d - b * c; }, 0);
 const clockwise = pts => area(pts) > 0 ? pts : pts.slice().reverse();
 const wallTile = (s, l, r, y, Y, d = 0) => { for (let b = y; b < Y - .02; b += 6.2) tiled(s, l, r, b, min(Y, b + 6.2), d, 'wall', 12, 6.2); };
@@ -87,7 +118,7 @@ function bay(s, m) {
   }
 }
 ring.forEach((p, i) => {
-  const s = strip(p, ring[(i + 1) % ring.length]), l = s.length, y0 = STREET + 1.2;
+  const e = ring[(i + 1) % ring.length], s = strip(p, e), l = s.length, y0 = (south(i) ? max(STREET, G((p[0] + e[0]) / 2, (p[1] + e[1]) / 2)) : STREET) + 1.2;
   const n = l < 9 ? 0 : south(i) && l > 25 ? 4 : south(i) ? 1 : curve(i) ? 1 : west(i) ? round(l / 12) : 0, step = l / max(1, n), w = 1.65;
   tiled(s, 0, l, STREET - 6, y0, .12, 'concrete', 6, 3);
   s.cap(0, l, y0, 0, .12, uv('white'));
@@ -102,9 +133,17 @@ ring.forEach((p, i) => {
     }
   }
   // doors to the street in two of the steps
-  if (i === 19 || i === 23) for (const m of [.5]) {
-    put(s, l * m - 9, l * m + 9, STREET, STREET + 4.3, .16, 'lobby', 0, 1);
-    s.extrusion(l * m - 10, l * m + 10, STREET + 4.3, STREET + 4.8, 0, 3.2, uv('truss'));
+  if (i === 19 || i === 23) {
+    const foot = min(...[-9, 9].map(d => G(p[0] + (e[0] - p[0]) * (.5 + d / l), p[1] + (e[1] - p[1]) * (.5 + d / l)))), Y = foot + 4.6;
+    put(s, l / 2 - 9, l / 2 + 9, foot, Y, .16, 'lobby', 0, 1);
+    s.extrusion(l / 2 - 10, l / 2 + 10, Y, Y + .5, 0, 3.2, uv('truss'));
+    for (const d of [-9.4, -3.2, 3.2, 9.4]) { const q = s.p(l / 2 + d, 0, 2.9); beam([q[0], G(q[0], q[2]) - .2, q[2]], [q[0], Y, q[2]], .22, 'truss', 6); }
+  }
+  if (i === 17) { // car park
+    const m = l * .505, y = G(...at([-97, -126.4])) - .15;
+    put(s, m - 4, m + 4, y, y + 3.6, .15, 'garage', 0, 1);
+    s.extrusion(m - 4.4, m + 4.4, y + 3.6, y + 4.1, 0, .7, uv('ridge'));
+    for (const d of [-4.2, 4.2]) s.extrusion(m + d - .2, m + d + .2, y, y + 3.6, 0, .5, uv('ridge'));
   }
   // parapet
   s.extrusion(0, l, EAVE - .02, EAVE + .75, -.4, .14, uv('white'));
@@ -197,6 +236,44 @@ for (let q = 0; q <= 5; q++) { const s = TUBE * q / 5 - .4; for (let i = 0; i < 
   const s = strip(ring[15], ring[16]), m = s.length * .79, y = DECK(-131);
   put(s, m - 5.2, m + 5.2, y, y + 4.6, .1, 'lobby', 0, .87);
 }
+
+// The street side: paving from the wall to the pavement, cut along the triangles of the ground so that none shows through.
+detail(() => {
+  const T = 10 / 3, c = uv('paver', .1, .9, 88 / 120, 32 / 120);
+  const lap = (poly, tri) => tri.reduce((q, a, i) => { // part of poly inside a triangle that runs clockwise on the map
+    const b = tri[(i + 1) % 3], side = p => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    return q.flatMap((p, n) => { const r = q[(n + 1) % q.length], g = side(p), h = side(r), o = g >= 0 ? [p] : []; if (g * h < 0) o.push(p.map((v, m) => v + (r[m] - v) * g / (g - h))); return o; });
+  }, poly);
+  const wall = plan.slice(17, 27).reverse().map(([a, b]) => [a, b - .3]); // from the west end to the car park road
+  const yards = [
+    [...wall.slice(0, 9), [-101, -125.8], [-101, -122.4], [-86, -123.6], [-80, -121.6], [-76, -114.6], [-138, -103.7], [-158, -104.3], [-186, -105.3], [-255.8, -106]],
+    [[-66.5, -133.3], [-46.7, -139.5], [-34.5, -128.2], [-68.6, -116.4], [-72.2, -121]],
+  ];
+  for (const yard of yards) {
+    const pts = yard.map(at);
+    for (const t of ShapeUtils.triangulateShape(pts.map(p => new Vector2(...p)), [])) {
+      const f = t.map(i => pts[i]), P = area(f) > 0 ? f : f.reverse(), [x0, x1, z0, z1] = [0, 0, 1, 1].map((a, i) => (i % 2 ? max : min)(...P.map(p => p[a])));
+      for (let i = floor(x0 / T); i * T < x1; i++) for (let j = floor(z0 / T); j * T < z1; j++) {
+        const a = i * T, b = j * T;
+        for (const cut of [[[a, b], [a + T, b], [a, b + T]], [[a + T, b], [a + T, b + T], [a, b + T]]]) {
+          const q = lap(P, cut);
+          for (let n = 1; n < q.length - 1; n++) {
+            const g = [q[0], q[n + 1], q[n]]; if (abs(area(g)) < .02) continue;
+            face(g.map(([v, w]) => [v, G(min(a + T - 1e-6, v), min(b + T - 1e-6, w)) + .06, w]), g.map(([v, w]) => [c[0][0] + (c[2][0] - c[0][0]) * (v - a) / T, c[0][1] + (c[2][1] - c[0][1]) * (w - b) / T]));
+          }
+        }
+      }
+    }
+  }
+  // clipped hedges in low granite beds along the wall
+  for (const [i, m, M] of [[17, 27, 37.5], [19, 1.5, 8], [21, 2, 12], [21, 15, 25], [21, 28, 37.5], [23, 1.5, 8], [25, 2, 15], [15, 4, 12], [15, 15, 27]]) {
+    const s = strip(ring[i], ring[i + 1]), l = min(M, s.length - 1), n = Math.ceil((l - m) / 3.4), g = (l - m) / n;
+    for (let q = 0; q < n; q++) {
+      const quad = (lo, hi, d, D) => clockwise([[lo, d], [hi, d], [hi, D], [lo, D]].map(([u, w]) => { const p = s.p(u, 0, w); return [p[0], p[2]]; })), o = quad(m + g * q, m + g * (q + 1), .5, 1.9), y = min(...o.map(p => G(...p)));
+      box(o, y - .3, y + .45, 'concrete', 'grey'); box(quad(m + g * q + (q ? 0 : .16), m + g * (q + 1) - (q < n - 1 ? 0 : .16), .66, 1.74), y + .45, y + 1.05, 'leaves');
+    }
+  }
+});
 
 const asset = await pack(k, k.png);
 const flat = pts => pts.map(([a, b]) => [+(a - x).toFixed(2), +(b - z).toFixed(2)]);

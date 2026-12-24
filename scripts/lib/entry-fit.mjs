@@ -1,6 +1,7 @@
-// Where a walk-up stair entrance (villa-stair-entry, slot 17) belongs: villas and small shop houses on back streets. On a main road the
-//   same tower of brick and stone stood in the middle of shop and office fronts (Eulji-ro, 2026-12), so it is left out there. Used by the
-//   placer (street-props-place.mjs) and by trim-shop-entrances.mjs for the rows already baked. The limits are estimates.
+// Where a walk-up stair entrance (villa-stair-entry, slot 17) belongs: homes on back streets. On shop buildings the red brick tower
+//   stood 40 cm proud of a stone or metal front and cut through the signs (Hongdae, 2026-12), while the shop front already draws its own
+//   way up in the plane of the wall (stairOf in public/props-ext/shop-frames.js). So shops never get one, nor does a home on a main road.
+//   Used by the placer (street-props-place.mjs) and by trim-shop-entrances.mjs for the rows already baked. The limits are estimates.
 // k: building kind (1 apartment, 2 villa, 3 shop, 4 school, 5 place of worship, 6 workshop, 7 office)
 // (x, z): middle of the wall edge, (fx, fz): unit vector out of the wall, segs: [{ ax, az, bx, bz, w, c }] road segments near it
 const REACH = 12; // metres from the wall to the kerb of the road it faces
@@ -9,10 +10,9 @@ const segD = (x, z, s) => {
   return Math.hypot(x - s.ax - t * dx, z - s.az - t * dz);
 };
 export function stairEntryFits(k, x, z, fx, fz, segs) {
-  if (k > 3) return false;
-  const shop = k === 3;
+  if (k > 2) return false;
   return !segs.some(s => {
-    if (s.c > 4 || !(s.w >= 10 || shop && (s.c <= 2 || s.w >= 8))) return false;
+    if (s.c > 4 || s.w < 10) return false;
     const d = segD(x, z, s);
     return d - s.w / 2 < REACH && segD(x + fx * 3, z + fz * 3, s) < d - .5; // the wall faces that road
   });

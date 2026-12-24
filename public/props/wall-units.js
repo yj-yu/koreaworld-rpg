@@ -67,8 +67,11 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
     // 저층 방범창(B31 3위, 절차적 추정, 실제 설치 여부 데이터 없음): Q = 다세대(k=2)면 워커 창 칸 목표 폭 3.3,(0.8 + 0.35,hr(13,13)), 아니면 false
     //   (false면 L / Q = Infinity라 아래 칸 수 비교가 항상 거짓, 따로 k 검사 안 함)
     const gc = heightAt(cx, cz), hh = b.top - gc, Q = b.k === 2, j = .8 + .35 * rnd(Mround(cx * 13), Mround(cz * 13)),
-      // 워커 창 격자(PROFILE[3], [12]): 아파트 2.9 x 3, 학교 등 k 4 3.6 x 3.3, 공장 k 6 폭 1.6(12 m 이상), 나머지 폭은 건물마다 다름
-      W = b.k === 1 ? 3 : b.k === 4 ? 3.3 : b.k === 6 && hh >= 12 ? 1.6 : (b.k === 3 ? 3.6 : 3.3) * j, FL = b.k === 1 ? 2.9 : b.k === 4 || b.k === 7 ? 3.6 : 3.1;
+      // 워커 창 격자(PROFILE[3], [12]): 아파트 2.9 x 3, 나머지 폭은 건물마다 다름
+      W = b.k === 1 ? 3 : 3.3 * j, FL = b.k === 1 ? 2.9 : 3.1;
+    // The windows of shops, offices, schools and factories reach down close to the floor line: a unit on the wall would hang in front of the
+    // glass. Theirs stand on the roof (roof-life.js). Villas and apartments keep a sill high enough for a unit below it.
+    if (b.k > 2) continue;
     if (!(hh >= 9 && hh < 20) || b.fl === false) continue; // fl = 워커가 정한 층 수, 유리 커튼월은 false (벽걸이 실외기 없음)
     // 모임지붕, 박공지붕은 top이 용마루라 처마까지만 층으로 나눈다 (전에는 실외기와 창살이 층마다 위로 밀려 창유리 앞에 걸렸다)
     const facadeH = b.top - (b.ridge ? b.ridge[4] : 0) - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / FL)), fh = facadeH / rows;
@@ -91,8 +94,7 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
       const nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
       const mx = xi + dx / 2, mz = zi + dz / 2;
       const facing = [4, 8].some(e => roadAt(mx + nx * e, mz + nz * e, 0, 6));
-      // The worker paints shop fronts on these uses as far as 16 m from a street: the same test, so no unit hangs over their boards.
-      const shops = facing || b.k > 2 && (b.k & 3) > 1 && [4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4));
+      // b.tops: upper edge of each shop front the worker painted. On a slope, or on a yard, that is not 4.5 m above the middle of the building.
       const p = facing ? 0.55 : 0.2, bays = Mmax(1, Mround(L / W));
       // 워커 면 역할과 같은 판정: 다세대 면 25,75% 두 점 바깥 2m 또는 4m가 건물 안이면 워커가 무창 측벽으로 그림 → 그 면엔 방범창 생략(빈 벽에 뜬 창살 방지). 실외기는 측벽에도 흔해 그대로. 이 판정은 청크 경계 너머 이웃도 봐 워커(같은 청크 건물만)보다 넓음, 창 있는 면에서 방범창이 빠질 수는 있어도 빈 벽에 남지는 않음
       const pw = Q && [2, 4].some(o => [.25, .75].every(t => inAny(xi + dx * t + nx * o, zi + dz * t + nz * o)));
@@ -102,7 +104,7 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
       const sw = b.sg?.includes(i) && Mmin(6, L / 2 - 1.6) + 0.45;
       for (let f = 1; f < rows; f++) {
         const y = gc + f * fh + 0.05; // 본체 0.05~0.65m: 창 아래를 거의 가리지 않음
-        if (shops && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠,차양 높이 피함
+        if (facing && y < gc + 4.5 || y < b.tops?.[i] + .15) continue; // 도로 쪽 1층 상가 띠,차양 높이 피함
         for (let k = 0; k < bays && out.length < maxCount; k++) {
           const t = (k + 0.5) / bays * L, x = xi + ux * t, z = zi + uz * t;
           // 2층(f=1) 창마다 세로 창살 판, 실외기 해시,검사 전에(실외기 유무와 무관). 조건:
@@ -118,7 +120,7 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
           if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b)) || [0.02, 0.2].flatMap(d => [0, -hw, hw].map(e => [x + nx * d + ux * e, z + nz * d + uz * e])).concat(pts).some(([qx, qz]) => inRoof(qx, qz, y, b))) continue;
           // 배관이 타고 오를 기둥: 칸 경계(마지막 칸은 건물 모서리에서 0.2m 안). hose: 늘어진 호스 끝이 상가 띠나 옆집 지붕에 닿지 않음
           const off = L / bays / 2 - (k > bays - 2 ? .2 : .04), rx = x + ux * off + nx * .06, rz = z + uz * off + nz * .06;
-          out.push({ x, y, z, yaw, off: Q && off > 1 && off < 2.2 && (grid ??= fits()) && !inOther(rx, rz, y - .4, b) ? off : 0, hose: !(shops && y - 2.2 < gc + 4.5) && y - 2.2 > gc && !inOther(rx, rz, y - 2.2, b) });
+          out.push({ x, y, z, yaw, off: Q && off > 1 && off < 2.2 && (grid ??= fits()) && !inOther(rx, rz, y - .4, b) ? off : 0, hose: !(facing && y - 2.2 < gc + 4.5 || y - 2.2 < b.tops?.[i] + .15) && y - 2.2 > gc && !inOther(rx, rz, y - 2.2, b) });
         }
       }
     }

@@ -38,10 +38,11 @@ Object.assign(globalThis, {
 const person = new THREE.Group(), keys = new Set(), pos = new THREE.Vector3();
 const st = { mode: 'walk', pos, camYaw: 0, camPitch: 0.2, yaw: 0 };
 let won = 0, charges = 0;
+const toasts = [];
 const wallet = { stats: () => ({ won }), addWon(n) { won += n; charges++; } };
 const ci = await createCityInteract({
   THREE, st, keys, camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(),
-  getPerson: () => person, heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37, 127], quests: async () => wallet,
+  getPerson: () => person, heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast: t => toasts.push(t), toLL: () => [37, 127], quests: async () => wallet,
 });
 const enter = () => ci.run({ kind: 'shop', sk: 'kara', name: '노래방', icon: '🎤', x: 0, z: 0 });
 const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
@@ -140,3 +141,56 @@ await enter();
 assert.equal(rows().length, 4);
 ci.exitRoom();
 console.log('[PASS] Karaoke entry, aisle, song selection, payment, cancellation, playback and four-song pass');
+
+// Search, a phone taxi or a random trip can move the player while indoors. The visit ends there, seated or not.
+for (const seated of [false, true]) {
+  const door = [7, 0, 9], trip = [900 + seated, 2, -400];
+  pos.set(...door); st.tpFrom = null;
+  await ci.run({ kind: 'shop', sk: 'cafe', name: '카페', icon: '☕', x: 7, z: 9 });
+  step(2);
+  assert.ok(ci.inside);
+  if (seated) {
+    const [x, z, yaw, seatHeight] = ci.floor.seats[0], o = ci.floor.group.position;
+    ci.run({ kind: 'seat', x: o.x + x, y: o.y, z: o.z + z, yaw, seatHeight });
+    step(2);
+    assert.ok(ci.inside);
+  }
+  st.tpFrom = [...door, 'travel'];
+  pos.set(...trip);
+  for (let i = 0; i < 3; i++) st.seat?.(1 / 60);
+  assert.ok(!ci.inside && !st.seat, 'a trip leaves the shop');
+  assert.deepEqual(pos.toArray(), trip, 'a trip must not end back at the shop door');
+}
+// Every spot in a room has a name and an answer.
+{
+  const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
+  const { buildInterior } = await import('../public/interact/interiors.js');
+  for (const [sk, kind] of Object.entries(J.rooms)) for (const name of ['가게', '요가', '필라테스', '크로스핏'])
+    for (const spot of buildInterior(THREE, kind, name, J.menu[kind], sk).spots) assert.ok(J.t['sp_' + spot[2]], 'unnamed spot ' + spot[2]);
+}
+// At the door of a small studio the way out wins over the counter used a moment ago.
+{
+  pos.set(0, 0, 0);
+  await ci.run({ kind: 'shop', sk: 'photo', name: '사진관', icon: '📸', x: 0, z: 0 });
+  const { counter, door, group } = ci.floor, at = (x, z) => { const o = []; for (let i = 0; i < 900 && Math.hypot(pos.x - group.position.x - x, pos.z - group.position.z - z) > .12; i++) { st.camYaw = Math.atan2(x - pos.x + group.position.x, z - pos.z + group.position.z) + Math.PI; keys.add('KeyW'); step(1); } keys.clear(); step(20); };
+  at(counter[0], counter[1]); assert.equal(ci.current?.sk, 'photo');
+  at(door[0], door[1] - .1); assert.equal(ci.current?.kind, 'exit', 'E at the door leaves');
+  ci.exitRoom();
+}
+// A novel, a rose or a plaster from the shelf is not eaten.
+{
+  const T = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url))).t;
+  for (const [sk, fx] of [['book', 'read'], ['flower', 'gift'], ['pharm', 'heal'], ['bakery', 'eat']]) {
+    won = 1e5; toasts.length = 0; pos.set(0, 0, 0);
+    const shop = { kind: 'shop', sk, name: '가게', icon: '🧺', x: 0, z: 0 };
+    await ci.run(shop);
+    ci.run({ kind: 'spot', sk: 'shelf', si: 0 });
+    await choose(0).onclick();
+    ci.run({ ...shop, inRoom: 1 });
+    await choose(0).onclick();
+    await new Promise(r => setTimeout(r, 1600));
+    assert.ok(toasts.includes(T[fx]), sk + ': ' + toasts);
+    ci.exitRoom();
+  }
+}
+console.log('[PASS] Trips end a visit, room spots are named, the door wins at the door');

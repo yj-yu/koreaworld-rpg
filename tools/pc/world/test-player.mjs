@@ -85,6 +85,17 @@ async function visit({place,vehicle,weather,index,capture}) {
       play.flyTo(0,0);
       await play.step(1);
       assert.ok(play.autoFly.on && play.st.mode==='fly');
+      // The browser's flight camera: a wider lens at speed, closer to the suit and further above it.
+      const seen=()=>{
+        const {camera:c,player:p}=play.frame(),[x,y,z]=c.position.map((v,i)=>v-p.position[i]-(i===1?1.6:0));
+        return {fov:c.verticalFov,far:Math.hypot(x,y,z)*Math.tan(c.verticalFov*Math.PI/360),rise:y/Math.hypot(x,y,z)};
+      };
+      const slow=seen();
+      await play.step(420);
+      const fast=seen();
+      assert.ok(play.autoFly.on && play.st.flyVel.length()>70);
+      assert.ok(fast.fov>slow.fov+1 && fast.far<slow.far*.85 && fast.rise>slow.rise+.15,JSON.stringify({slow,fast}));
+      assert.deepEqual(seen(),fast,'reading a frame does not move the camera');
     }
     assert.ok(play.ground.chunks.size<=9 && play.ground.tiles.size<=4);
     assert.ok(!globalThis.document && !globalThis.window);

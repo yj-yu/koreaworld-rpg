@@ -60,11 +60,14 @@ export function createWalks({ THREE, bank, rigs, rows = 4096, first = rows / 8 }
   function work(most = 8) { for (const j of jobs.values()) { most = go(j, most); if (most <= 0) break; } }
   // which sitting shape of somebody's clothes fits a clip, '' for none
   function fold({ rig, seats, knees }, name) {
+    name = low(name);
     const c = bank.clips.get(name); if (c?.kind !== 'sit' || !seats || !Object.keys(seats).length) return ''; const key = `${rig} ${name} ${knees} ${JSON.stringify(seats)}`; if (folds.has(key)) return folds.get(key);
     const b = body(rig, knees, seats); b.play(c, 0); const pose = b.settle(); folds.set(key, pose); return pose;
   }
   // asked for everybody far away on every frame, so the entries are also kept by body and clip
-  const known = rigs.map(() => new Map()), entry = (rig, name, knees = 9) => { if (knees < 9) return bake(rig, name, knees); const m = known[rig]; let e = m.get(name); if (!e) { e = soon(rig, name); if (made.has(label(rig, name, 9))) m.set(name, e); } return e; };
+  // a long recording is only for people close by: from afar its short stand-in
+  const low = name => bank.clips.get(name)?.far || name;
+  const known = rigs.map(() => new Map()), entry = (rig, name, knees = 9) => { name = low(name); if (knees < 9) return bake(rig, name, knees); const m = known[rig]; let e = m.get(name); if (!e) { e = soon(rig, name); if (made.has(label(rig, name, 9))) m.set(name, e); } return e; };
   const has = (rig, name, act) => made.has(label(rig, name, 9, act));
   return { texture, bake, soon, work, whole, has, fold, bodies, rigs, get used() { return next; }, get waiting() { return jobs.size; },
     // two neighbouring rows and the mix between them

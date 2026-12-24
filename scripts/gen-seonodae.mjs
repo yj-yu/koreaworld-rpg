@@ -126,7 +126,7 @@ const o=read('chunks/manifest').origin,lat=+(o.lat-z/o.kz).toFixed(7),lon=+(o.lo
 const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i]=v;};
 const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
 upsert(world.heroLandmarks,{id,name,gu:'경기 수원시',lat,lon,h,exclusionRadius:5,kr:1,est:1});
-world.landmarkDemY[id]=139.86;
+world.landmarkDemY[id]=139.11;
 const pts=Array.from({length:8},(_,i)=>{const [x,,z]=point(i,2.61*half,0,2.61);return [+x.toFixed(3),+z.toFixed(3)];});
 const coll=[{pts,h},[-.61,.61,2.58,4.79,F]];
 upsert(catalog.meta,{id,r:6,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,groundOffset:[4.7,.78,0],ry:angle,coll,yOff:0});

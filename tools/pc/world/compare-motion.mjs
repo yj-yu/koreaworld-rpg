@@ -75,6 +75,9 @@ try {
       if (a.pose) {
         delta.suitPose=Math.max(...a.pose.map((v,i)=>Math.abs(v-b.pose[i])));
         kneel=Math.max(kneel,a.flight[5]);
+        // The chase camera lags, leans, rises and widens as in the browser.
+        const lens=[a,b].map(({tile,camera:c})=>[c.position[0]-1000*tile[0],c.position[1],c.position[2]-1000*tile[1],...c.quaternion,c.verticalFov]);
+        delta.flightCamera=Math.max(...lens[0].map((v,i)=>Math.abs(v-lens[1][i])));
       }
     }
     for (const [key,value] of Object.entries(delta)) errors[key]=Math.max(errors[key]||0,value);
@@ -136,7 +139,7 @@ try {
   assert.deepEqual(issues,[]);
   assert.deepEqual(external,[]);
   console.log('Maximum difference',errors);
-  assert.ok(Object.hasOwn(errors,'flightMetresPerSecond') && Object.hasOwn(errors,'suitPose'));
+  assert.ok(Object.hasOwn(errors,'flightMetresPerSecond') && Object.hasOwn(errors,'suitPose') && Object.hasOwn(errors,'flightCamera'));
   assert.ok(Math.max(...Object.values(errors))<.0001);
   assert.ok(errors.litres<1e-10,'Different fuel use at the same temperature');
   console.log('[PASS] Web and Node movement',serial);

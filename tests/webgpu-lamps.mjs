@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { falloff, STRENGTH } from '../public/app-ext/street-glow.js';
+import { CORE as MAP_CORE, MAST as MAP_MAST, POOL as MAP_POOL, falloff, STRENGTH } from '../public/app-ext/street-glow.js';
 import { BEAM, HALF, LAMP, MOST, MOVING, PANEL, ROW, createClusters } from '../src/webgpu/light/clusters.js';
-import { EVEN, SPREAD, drivingCars, movingLamps, signLamp, stillLamps } from '../src/webgpu/light/lamp-sources.js';
+import { CORE, EVEN, MAST, POOL, SPREAD, falloff as single, drivingCars, movingLamps, signLamp, stillLamps } from '../src/webgpu/light/lamp-sources.js';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 
@@ -36,7 +36,11 @@ const root = process.cwd(), save = process.argv[2], W = 480, H = 270;
   for (let i = 0; i < MOVING + 20; i++) g.add(PANEL, 4200, 21, 7200, 5, 1, 0, 0, 0, 0, 1, 0);
   assert.equal(g.layers[1].count, MOVING);
   // The two formulas of the map live in a file the bundle cannot import.
-  for (const r of [0, 7, 25]) assert.ok(Math.abs(falloff(r, 9.9) - (1 + SPREAD * (r / 9.9) ** 2) ** -1.5) < 1e-9, 'SPREAD differs from street-glow.js');
+  for (const h of [5.2, MAST]) for (const r of [0, 7, 25]) assert.equal(single(r, h), falloff(r, h), 'SPREAD, POOL or CORE differs from street-glow.js');
+  assert.deepEqual([MAST, POOL, CORE], [MAP_MAST, MAP_POOL, MAP_CORE]);
+  // The shader of the single lamps: what a lamp at height h gives flat ground r metres from its foot.
+  const flat = (r, h) => { const far = h * h + r * r, down = h / Math.sqrt(far); return h * h / far * ((down * down * (1 - SPREAD) + SPREAD) ** -1.5 + (h === MAST ? POOL * Math.exp((1 - 1 / (down * down)) / (CORE * CORE)) / down ** 3 : 0)) * down; };
+  for (const h of [5.2, MAST]) for (const r of [0, 3, 8, 20]) assert.ok(Math.abs(flat(r, h) - falloff(r, h)) < 1e-9, 'the single lamp falls off like the map');
   assert.ok(fs.readFileSync('public/app-ext/street-glow.js', 'utf8').includes(`(1. + ${String(EVEN).slice(1)} * glowSum)`), 'EVEN differs from street-glow.js');
   assert.ok(fs.readFileSync('src/webgpu/light/city-lights.js', 'utf8').includes(`const STRENGTH = ${STRENGTH};`), 'STRENGTH differs from street-glow.js');
   // Masts close together carry weaker lamps, and no sign or car may give a number that is none.

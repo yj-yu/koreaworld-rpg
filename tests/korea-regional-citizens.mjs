@@ -53,4 +53,10 @@ const load = (tx, tz) => { const gx = tx >> 5, gz = tz >> 5, u = zlib.inflateRaw
   for (const k of ['inView', 'active', 'crowd', 'hour', 'hidden', 'walkChains', 'crowdWanted', 'rejected']) assert.ok(s.includes(k + ':'), `countInView reports ${k}`);
   console.log('[PASS] 2. npc.js: regional capacity, peak reference, ceiling, countInView()');
 }
+// 3) Only listed tiles are fetched: open sea and small islands have none.
+{
+  const { createRegionalCap } = await import('../public/npc/regional-crowd.js'), asked = [], cap = createRegionalCap(async p => (asked.push(p), null), () => {}, Promise.resolve({ tiles: [1, 2] }));
+  cap.need(40, 70); cap.need(3200, 70); await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(asked, ['korea/cp_1_2.bin']);
+}
 console.log('=== KOREA REGIONAL CITIZENS TESTS PASSED ===');

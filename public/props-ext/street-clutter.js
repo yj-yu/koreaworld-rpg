@@ -25,7 +25,7 @@ import { wearProp } from '../app-ext/prop-wear.js';
 import { streetLit } from '../app-ext/prop-wear.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { createLevelPage } from '../app-ext/prop-levels.js';
-import { LAST, createHouseGoods, goodsParts, R as HOME } from './house-goods.js';
+import { LAST, allAtOnce, createHouseGoods, goodsSteps, R as HOME } from './house-goods.js';
 import { districtIndex } from './ground-boxes.js';
 const R = 170, R_LOW = 90, MAX = 1400, PARTS = 8;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
@@ -320,7 +320,8 @@ function kickScooter(THREE, add, fine) {
   bar(dark, [[-.075, .098, .070, .009], [-.115, .010, .165, .007], [-.120, .006, .190, .007]], fine ? 5 : 3, 1, true);
 }
 
-function clutterGeometry(THREE) {
+// Shaped a piece a frame: all of it in one go held a frame for 30 ms.
+function* clutterGeometry(THREE) {
   const P = [], N = [], U = [], C = [], A = [];
   const add = (geo, part, rgb, f, smooth) => {
     // smooth: shape and shade the indexed geometry first (soft bags), then split it
@@ -342,11 +343,13 @@ function clutterGeometry(THREE) {
     box(.64, .03, .03, 0, .03, zc + s * .11, 0, al, rx);
   }
   box(.66, .04, .05, 0, 1.06, 0, 0, [.3, .31, .33]);
+  yield;
   // 1 parcel boxes: three cartons of different sizes, tape and a white waybill
   const kraft = [.58, .43, .27], kraft2 = [.64, .49, .31], tape = [.72, .64, .46], bill = [.93, .93, .9];
   box(.55, .4, .4, 0, .2, 0, 1, kraft); box(.56, .012, .06, 0, .401, 0, 1, tape); box(.14, .1, .005, .1, .25, .2025, 1, bill);
   box(.4, .3, .32, .04, .55, -.02, 1, kraft2, 0, .25); box(.07, .006, .33, .04, .703, -.02, 1, tape, 0, .25);
   box(.32, .22, .25, .55, .11, .05, 1, kraft, 0, -.3); box(.1, .07, .005, .55, .12, .178, 1, bill, 0, -.3);
+  yield;
   // 2 drink crates: a stack of three open-top crates and one beside it, empty green bottles in the top one
   for (const [x, y] of [[0, 0], [0, .3], [0, .6], [.47, 0]]) {
     box(.42, .28, .33, x, y + .14, 0, 2, MG);
@@ -354,7 +357,9 @@ function clutterGeometry(THREE) {
     for (const s of [-1, 1]) box(.12, .04, .005, x, y + .22, s * .167, 2, [.04, .04, .04]);
   }
   for (let i = 0; i < 6; i++) { const bx = -.12 + (i % 3) * .12, bz = -.07 + Math.floor(i / 3) * .14; cyl(.028, .028, .16, 8, bx, .84, bz, 2, [.1, .3, .15]); cyl(.012, .022, .08, 8, bx, .96, bz, 2, [.1, .3, .15]); } // empty bottles, necks above the rim
+  yield;
   kickScooter(THREE, (geo, rgb) => add(geo, 3, rgb, () => {}, true), true);
+  yield;
   // 4 rubbish bags: a heap of tied bags (one on top) and a flattened carton bundle tied with string; bag colour per instance
   const sph = (r, sx, sy, sz, x, y, z, part, rgb) => add(new THREE.SphereGeometry(r, 14, 10), part, rgb, g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .14 * Math.sin(p.getX(i) * 31 + p.getY(i) * 17) * Math.cos(p.getZ(i) * 23) + .07 * Math.sin(p.getZ(i) * 53 + p.getX(i) * 11), sag = p.getY(i) < 0 ? 1.12 : 1; p.setXYZ(i, p.getX(i) * sx * k * sag, p.getY(i) * sy * k * (p.getY(i) < 0 ? .7 : 1), p.getZ(i) * sz * k * sag); } g.translate(x, y, z); }, true);
   // uv.x carries the number of the bag (0 printed, 1 clear, 2 small food bag, 3 printed on top); v = 0 keeps the print off the knots
@@ -366,15 +371,18 @@ function clutterGeometry(THREE) {
   });
   box(.52, .16, .4, -.58, .08, 0, 4, [.55, .41, .26]); box(.53, .008, .02, -.58, .161, .08, 4, [.8, .78, .7]); box(.53, .008, .02, -.58, .161, -.08, 4, [.8, .78, .7]);
   // 5 delivery motorbikes are a model of their own, see MOTO
+  yield;
   // 6 X-banner stand: 0.6 x 1.8 m poster (yellow sentinel, banner atlas row) on a crossed rod frame with a weighted foot
   box(.6, 1.8, .006, 0, 1.0, 0, 6, [1, 1, 0]);
   box(.62, 1.82, .004, 0, 1.0, -.006, 6, [.9, .9, .9]);
   for (const s of [-1, 1]) box(.012, 1.95, .012, 0, 1.0, -.05, 6, [.18, .18, .2], 0, 0, s * .31);
   box(.03, .1, .03, 0, .05, -.08, 6, [.18, .18, .2]); box(.34, .04, .24, 0, .02, -.1, 6, [.12, .12, .13]);
+  yield;
   // 7 fire brigade inlet on a wall (local z out of the wall, y 0 at the pavement): stainless plate, red frame, two capped brass inlets
   box(.56, .4, .04, 0, .7, .02, 7, [.42, .42, .44]); box(.6, .44, .02, 0, .7, .005, 7, [.3, .03, .02]);
   for (const x of [-.13, .13]) { cyl(.05, .05, .14, 12, x, .66, .1, 7, [.4, .3, .1], Math.PI / 2); cyl(.058, .058, .04, 12, x, .66, .18, 7, [.46, .34, .12], Math.PI / 2); }
   box(.4, .09, .012, 0, 1.0, .045, 7, [.5, .05, .04]);
+  yield;
   // 8 LED light-box standing sign: 0.42 m square column 1.15 m tall with the board atlas on all four faces, frame, base and cap
   box(.5, .22, .5, 0, .11, 0, 8, [.12, .12, .13]); box(.4, 1.12, .4, 0, .78, 0, 8, [.9, .9, .9]);
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; box(.38, 1.06, .004, Math.sin(a) * .202, .78, Math.cos(a) * .202, 8, CY, 0, a); }
@@ -390,9 +398,10 @@ function clutterGeometry(THREE) {
 }
 
 // One geometry per part, cut from the merged triangle list.
-export function clutterParts(THREE) {
-  const g = clutterGeometry(THREE), part = g.userData.part, out = [];
+function* clutterPartsSteps(THREE) {
+  const g = yield* clutterGeometry(THREE), part = g.userData.part, out = [];
   for (let p = 0; p <= PARTS; p++) {
+    yield;
     const own = new THREE.BufferGeometry(), at = [];
     part.forEach((k, i) => { if (k === p) at.push(i); });
     for (const name in g.attributes) {
@@ -405,6 +414,8 @@ export function clutterParts(THREE) {
   g.dispose();
   return out;
 }
+
+export const clutterParts = THREE => allAtOnce(clutterPartsSteps(THREE));
 
 // The scooter from some way off, for the level page.
 export function farScooter(THREE) {
@@ -528,9 +539,9 @@ export function createStreetClutter({ THREE }, scene) {
     // One source per part. They only hold the matrices and colours of their part for the page and are never drawn.
     const holder = new THREE.Group();
     yield;
-    const parts = clutterParts(THREE);
+    const parts = yield* clutterPartsSteps(THREE);
     yield;
-    const homes = goodsParts(THREE), far = [];
+    const homes = yield* goodsSteps(THREE), far = [];
     homes.forEach(g => { far[parts.length] = g.far; parts.push(g.std); });
     far[PART.scooter] = farScooter(THREE);
     yield;
@@ -569,7 +580,7 @@ export function createStreetClutter({ THREE }, scene) {
   const hourNow = () => { const g = G(), o = +g?.hour; if (o >= 0) return o % 24; const c = g?.clockH?.(); return Number.isFinite(c) ? c : 12; };
   const chunkShops = (tx, tz) => {
     const k = tx + ',' + tz;
-    if (!shops.has(k)) { shops.set(k, null); Promise.resolve(G()?.streamer?.shopsAt?.(tx, tz)).then(a => { shops.set(k, a || []); key = ''; }, () => shops.set(k, [])); }
+    if (!shops.has(k)) { if (shops.size > 63) shops.delete(shops.keys().next().value); shops.set(k, null); Promise.resolve(G()?.streamer?.shopsAt?.(tx, tz)).then(a => { shops.set(k, a || []); key = ''; }, () => shops.set(k, [])); }
     return shops.get(k);
   };
   // push() moves the point it is given; nobody here wants the answer, so one point serves all of the thousands of questions.

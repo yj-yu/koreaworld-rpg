@@ -67,7 +67,7 @@ const gap = d => F.coll.map((c, b) => F.base[b] + (d ? d[b] : 0) + gy - gr[b]);
 // 2
 const before = lowNear(), g0 = gap();
 assert.ok(before < -1 && q(g0, 0.5) < -1.5, `before: shot parts ${before.toFixed(2)} m, median base gap ${q(g0, 0.5).toFixed(2)} m`);
-const orig = F.parts.map(p => Float32Array.from(p.orig));
+const orig = F.parts.map(p => Float32Array.from(p.arr));
 // 3
 const fps = F.coll.map(() => ({ top: 0 }));
 assert.ok(F.conform(e, H0, gy, fps, 100), 'conformed');

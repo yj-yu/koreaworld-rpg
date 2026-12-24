@@ -320,7 +320,7 @@ float lod=1.-smoothstep(30.,60.,length(vViewPosition));
 if(lod>0.&&uCab[3]<1.5){
 float xs=clamp(.5*hw,.34,.41),zs=mix(zr,zf,.54),zb=mix(zr,zf,.14),rear=step(2.,zf-zr);
 float crewed=pkd*step(slot,2047.5);
-float oL=crewed,oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
+float oL=crewed*step(-.5,vStreet.z),oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
 for(int i=0;i<2;i++){
 float t=abs(d.x)>abs(d.z)?((i==0?xs:-xs)-o.x)/d.x:-1.;
 if(t>0.&&t<tb){
@@ -343,7 +343,7 @@ if(a>.5){tb=t;kind=a>2.5&&a<3.5&&d.z>0.?4.:a;who=(h.x>0.?0.:1.)+2.*float(i);}
 }
 }
 }
-if(pkd>.5&&abs(d.z)>=abs(d.x)){
+if(oL>.5&&abs(d.z)>=abs(d.x)){
 float t=(zs+.43-o.z)/d.z;
 if(t>0.&&t<tb){
 vec3 h=o+t*d;vec2 q=vec2(abs(h.x-xs),h.y-yb+.06);

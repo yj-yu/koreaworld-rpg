@@ -36,17 +36,41 @@ const run = async () => { for (let i = 0; i < 3; i++) await Promise.resolve(); }
     json: { textures: [{ source: 0, sampler: 0 }, { source: 1, sampler: 0 }, { source: 2, sampler: 0 }, { source: 2, sampler: 1 }, { extensions: { EXT_texture_webp: { source: 0 } } }],
       images: [{ bufferView: 5, mimeType: 'image/webp' }, { uri: 'tex/roof.webp' }, { bufferView: 6, mimeType: 'image/webp' }] },
     associations: new Map([[a, { textures: 0 }], [uri, { textures: 1 }], [webp, { textures: 4 }], [twice, { textures: 2 }], [again, { textures: 3 }], [shared, {}], [new THREE.Texture(), undefined], [other, { materials: 0 }]]),
+    options: { path: 'https://game.test/models/heroes/' },
     getDependency: async (kind, i) => { assert.deepEqual([kind, i], ['bufferView', 5]); return new ArrayBuffer(8); },
   };
   const scene = new THREE.Group();
   for (const map of [a, webp, uri, twice, again, shared]) scene.add(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ map })));
-  const surface = new EventTarget(); globalThis.__game = { renderer: { domElement: surface } };
+  const surface = new EventTarget(); globalThis.__game = { renderer: { domElement: surface, isWebGLRenderer: true } };
+  // A file for several models comes back from its packed form too.
+  const asked = [], uploads = new Map(); let gone = 0;
+  globalThis.document = { baseURI: 'https://game.test/' };
+  globalThis.fetch = async url => { asked.push(String(url)); return { ok: true, blob: async () => 'packed roof' }; };
+  __game.renderer.properties = { has: t => uploads.has(t), get: t => uploads.get(t) };
+  uri.source.data.close = () => { gone++; };
+  const timers = [], clock = globalThis.setTimeout; globalThis.setTimeout = f => timers.push(f);
   await releaseModelPictures(parser, scene);
-  assert.deepEqual([a, webp, uri, twice, shared].map(t => !!Object.getOwnPropertyDescriptor(t.source, 'data').get), [true, true, false, false, false], 'shared files and pictures with two settings stay');
+  globalThis.setTimeout = clock;
+  assert.deepEqual(asked, ['https://game.test/models/heroes/tex/roof.webp']);
+  assert.deepEqual([a, webp, uri, twice, shared].map(t => !!Object.getOwnPropertyDescriptor(t.source, 'data').get), [true, true, true, false, false], 'pictures with two settings stay');
   surface.dispatchEvent(new Event('webglcontextlost'));
   const sent = a.image; // some code sends the picture while the graphics are away: it never arrives
   assert.ok(sent); assert.equal(card.losses, 2);
   surface.dispatchEvent(new Event('webglcontextrestored'));
   assert.equal(card.losses, 3); assert.equal(a.image, sent, 'the picture goes up again, not the stand-in for one on the card');
+  // The shared roof, on the card and off it.
+  const roof = scene.children[2].material.map, put = t => { assert.ok(t.image.close, 'a real picture goes to the card'); uploads.set(t, { __webglTexture: {}, __version: t.version }); };
+  globalThis.createImageBitmap = async () => new ImageBitmap();
+  put(roof); globalThis.setTimeout = f => timers.push(f); for (const f of timers.splice(0)) f();
+  assert.equal(gone, 1, 'the unpacked roof leaves memory');
+  assert.equal(roof.image.close, undefined, 'the card has it');
+  // The next model with this roof: a texture of its own, and the first one is not disturbed.
+  const second = new THREE.Group().add(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ map: roof })));
+  const ready = await releaseModelPictures({ json: {}, associations: new Map() }, second), own = second.children[0].material.map;
+  assert.notEqual(own, roof); assert.equal(own.source, roof.source); assert.equal(uploads.get(roof).__version, roof.version);
+  assert.equal(ready(), false, 'it waits for its picture'); await new Promise(f => setImmediate(f)); assert.equal(ready(), true);
+  put(own); uploads.delete(roof); roof.dispose(); assert.equal(ready(), true, 'the first model left, the second still stands');
+  uploads.delete(own); assert.equal(own.image?.close === undefined && !!own.image, false, 'no stand-in once the card has nothing');
+  globalThis.setTimeout = clock;
 }
 console.log('[PASS] Landmark pictures leave memory after upload and return when the graphics context is lost');

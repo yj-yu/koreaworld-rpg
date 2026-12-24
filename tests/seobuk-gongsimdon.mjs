@@ -51,8 +51,9 @@ assert.ok(cast(new Vector3(.83,6.23,5),new Vector3(.83,6.23,2.5))<2);
 const o=read('chunks/manifest').origin;
 const x=(hero.lon-o.lon)*o.kx,z=(o.lat-hero.lat)*o.kz;
 const lines=read('props-ext/wall-walks').walls.find(w=>w.id==='hwaseong').lines;
-const line=lines.find(l=>l.includes(2791.51)),start=line.indexOf(2791.51);
-assert.equal(line[start+9],2786.04);
+const index=(l,x,z)=>l.findIndex((v,i)=>i%3===0&&Math.hypot(v-x,l[i+1]-z)<.35);
+const line=lines.find(l=>index(l,2791.51,31141.67)>=0),ends=[index(line,2791.51,31141.67),index(line,2786.04,31146.28)],start=Math.min(...ends);
+assert.ok(start>=0&&Math.abs(ends[0]-ends[1])===9);
 const local=i=>new Vector3(line[i]-x,line[i+2]-world.landmarkDemY[id],line[i+1]-z)
   .applyAxisAngle(new Vector3(0,1,0),-meta.ry);
 for(let i=start;i<start+9;i+=3){
@@ -63,7 +64,8 @@ for(let i=start;i<start+9;i+=3){
       const up=new Vector3(0,h,0);
       assert.ok(cast(p.clone().add(up),q.clone().add(up))>p.distanceTo(q));
     }
-    for(let j=0;j<=12;j++){
+    // the outermost half metre lies on the wall, not on the tower
+    for(let j=i===start?2:0;j<=(i===start+6?10:12);j++){
       const foot=p.clone().lerp(q,j/12);
       const support=cast(foot.clone().add(new Vector3(0,.3,0)),foot);
       assert.ok(Math.abs(support-.3)<.05,`deck mismatch ${foot.toArray()} ${support}`);

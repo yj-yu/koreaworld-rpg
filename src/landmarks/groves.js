@@ -11,7 +11,7 @@ export function plantGroves(e, trees, heightAt) {
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(i);
   });
-  const groves = [];
+  const groves = [], feet = [], step = Math.ceil(e.treePts.length/24);
   for (const indices of cells.values()) {
     const m = new Float32Array(indices.length*16);
     const bounds = new THREE.Box3(), pt = new THREE.Vector3();
@@ -20,6 +20,7 @@ export function plantGroves(e, trees, heightAt) {
       const [dx,dz,th,,at] = e.treePts[i], x = e.x+dx, z = e.z+dz, y = at ?? heightAt(x,z); // a fifth value is the height of the foot, right before the terrain has loaded and on decks
       const h = (th+1.5)*(.94+(i*7%5)*.03), r = i*2.4, cs = Math.cos(r)*h, sn = Math.sin(r)*h;
       m.set([cs,0,-sn,0,0,h,0,0,sn,0,cs,0,x,y,z,1], j*16);
+      if (at == null && i % step === 0) feet.push([x,z,y]);
       bounds.expandByPoint(pt.set(x,y,z));
       pad = Math.max(h,pad);
     });
@@ -28,5 +29,12 @@ export function plantGroves(e, trees, heightAt) {
     if (free.group) free.group.visible = false;
     groves.push({free, bs});
   }
+  // The ground under a grove can still be the 2 km overview when it is planted: the avenue behind Haeundae beach hung 90 m in the sky.
+  // Returns the trees planted anew once their ground has changed, else nothing.
+  groves.reseat = () => {
+    if (!feet.some(([x,z,y]) => Math.abs(heightAt(x,z)-y) > .15)) return;
+    for (const g of groves) g.free();
+    return plantGroves(e, trees, heightAt);
+  };
   return groves;
 }

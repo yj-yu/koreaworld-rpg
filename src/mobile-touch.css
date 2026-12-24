@@ -113,8 +113,9 @@ body.mb-touch #speed-limit small { display: none !important; }
 /* 5차 사용자 요청: 폰 운전, 비행 중에도 지금 있는 곳을 짧게 한 줄 ("동, 구", 좁으면 동만 말줄임). 알림 칸은 그 아래로 내린다 */
 #spd-w { display: none; }
 body.mb-touch:has(#speed[style*="block"]) #spd-w { display: flex; position: fixed; z-index: 5; top: calc(57px + var(--mb-t)); left: calc(14px + var(--mb-l)); max-width: min(300px, calc(100vw - 136px - var(--mb-l) - var(--mb-r))); padding: 2px 8px; border-radius: 9px; background: rgba(8, 12, 20, .55); font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; pointer-events: none; }
-#spd-w .dn { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#spd-w .gu { flex: none; }
+/* 28차: 서울 밖 구 줄('수정구, 성남시, 경기')이 길면 동 대신 구 끝을 먼저 줄인다 (동은 지금 자리의 핵심, 동만으로도 넘치면 동을 말줄임) */
+#spd-w .dn { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+#spd-w .gu { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #spd-w .dn:not(:empty) + .gu::before { content: ', '; white-space: pre; }
 body.mb-touch:has(#wanted:not([hidden])) { --mb-wanted: 30px; }
 body.mb-touch #wanted:not([hidden]) { top: calc(58px + var(--mb-t)); left: calc(12px + var(--mb-l)); transform: none; font-size: 13px; gap: 4px; }

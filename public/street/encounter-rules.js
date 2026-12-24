@@ -67,6 +67,6 @@ export function roll(f, dt, slope) {
   f.vx *= w / v; f.vz *= w / v; f.x += f.vx * dt; f.z += f.vz * dt; return w > 0;
 }
 /** 그리기 예산(CLAUDE.md 4장)에 새 사람이 들어올 자리가 있는가 */
-/** 이야기 장면이 사람 말고 더 그리는 것 (그림자까지): 고양이, 그릇, 수거함, 이웃 */
-export const MORE = { feed: 6, pet: 4, snap: 4, ball: 1, tidy: 3, bring: 7 };
+/** 이야기 장면이 사람 말고 더 그리는 것 (그림자까지): 고양이, 그릇, 수거함, 이웃, 종이, 마중 나간 분과 짐 */
+export const MORE = { feed: 6, pet: 4, snap: 4, ball: 1, tidy: 3, bring: 7, beat: 0, chase: 2, greet: 7, escort: 8 };
 export const room = (calls = 0, phone = false, more = 0) => calls + 8 + more <= (phone ? 120 : 220);

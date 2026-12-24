@@ -307,7 +307,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
       // (다세대 편의점 정면 후보도 위 깊이 탐침, 현관으로 바뀌면 같은 축소, 상가 띠 면에 남는 편의점(깊이 1.21m ≤ 1.29)도 통로 0.9m 보장) 다세대(q) 편의점 정면(slot 18)을 고른 면에 워커 상가 띠가 없으면(주거 벽) 같은 자리에 빌라 현관(17)으로, 현관은 폭 1.85 < 2.75,깊이 1.29 ≤ 앞 검사 1.3m라 같은 가림,도로 검사 안. 깊이 축소는 slot 17로 고른 경우만
       // 절차적 추정: 골목 맞은편 두 건물 입면 소품(현관 등)이 서로 파고들던 것(전 청크 6,266쌍, 거의 전부 마주 보는 쌍, 중심 거리 1.6~3.3m), 놓인 소품 변 중점(fp)에서 3.4m 안 변은 후보 제외(같은 벽 줄 이웃은 변 최소 5.5m라 영향 적음)
-      // 계단실 현관(17)은 큰길 상가와 학교, 업무 건물 정면에는 두지 않음 (entry-fit.mjs). 자리는 fp에 남겨 이웃 배치는 그대로
+      // 계단실 현관(17)은 상가와 학교, 업무 건물, 큰길 정면에는 두지 않음 (entry-fit.mjs). 자리는 fp에 남겨 이웃 배치는 그대로
       if (!best) return;
       const at = cs && !shK(best[0], best[2]) ? 17 : slot;
       if (at !== 17 || stairEntryFits(kind, best[0], best[2], Msin(best[3]), Mcos(best[3]), segs)) put(at, ...best, 1, 1, sz);

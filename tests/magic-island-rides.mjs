@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync as read } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { LENGTH, STAY, G, stage, drop, swing, bungee, chairs, pipe, fare, opened, dropSpeed } from '../public/rides/ride-motion.js';
+import { LENGTH, STAY, G, stage, drop, swing, bungee, chairs, pipe, fare, opened, raised, dropSpeed } from '../public/rides/ride-motion.js';
 
 // ---- motion: values run on smoothly, and begin and end where the riders got on ----
 const H = 1 / 240, whole = a => Math.abs(a / (2 * Math.PI) - Math.round(a / (2 * Math.PI))) < 1e-6;
@@ -34,6 +34,8 @@ for (const kind of Object.keys(LENGTH)) {
   let waits = 0; const D = LENGTH[kind] + STAY;
   for (let t = 0; t < D; t += .25) { const s = stage(kind, 1.8e9 + t); assert.ok(s.left > 0 && s.left <= D && s.t >= 0 && s.t <= LENGTH[kind]); waits += !s.on; }
   assert.ok(Math.abs(waits / 4 - STAY) < .6);
+  // the shoulder bars are open while people change places, and closed whenever the ride moves
+  for (let t = 0; t < D; t += .25) { const s = stage(kind, 1.8e9 + t), up = raised(s); if (s.on) assert.equal(up, 0); else if (s.left > 4 && s.left < STAY - 1.5) assert.equal(up, 1); }
 }
 assert.deepEqual([fare(30, 12), fare(15, 12), fare(8, 12), fare(30, 17)], [67000, 58000, 50000, 55000]);
 assert.deepEqual([9.9, 10, 21.9, 22].map(opened), [false, true, true, false]);
@@ -41,12 +43,18 @@ assert.deepEqual([9.9, 10, 21.9, 22].map(opened), [false, true, true, false]);
 // ---- the shapes ----
 const buf = read('public/rides/magic-island.bin'), cut = buf.indexOf(10) + 1, head = JSON.parse(buf.subarray(0, cut)), { n, i, parts } = head;
 assert.equal(buf.length, cut + n * 16 + i * 2);
-assert.ok(buf.length < 300e3 && gzipSync(buf).length < 120e3 && i / 3 < 8000, `${i / 3} triangles, ${buf.length} bytes`);
-assert.deepEqual(parts.map(p => p.name).sort(), ['bungee', 'chairs', 'disc', 'drop', 'spin', 'swing', 'tent']);
+assert.ok(buf.length < 310e3 && gzipSync(buf).length < 120e3 && i / 3 < 8100, `${i / 3} triangles, ${buf.length} bytes`);
+assert.deepEqual(parts.map(p => p.name).sort(), ['bungee', 'bungee-bars', 'chairs', 'disc', 'disc-bars', 'drop', 'drop-bars', 'spin', 'spin-bars', 'swing', 'tent']);
 const by = Object.fromEntries(parts.map(p => [p.name, p])), P = k => [0, 1, 2].map(a => buf.readInt16LE(cut + k * 8 + a * 2) / 100);
 for (let k = 0; k < i; k++) assert.ok(buf.readUInt16LE(cut + n * 16 + k * 2) < n);
 let last = 0; for (const p of [...parts].sort((a, b) => a.verts[0] - b.verts[0])) { assert.equal(p.verts[0], last); last = p.verts[1]; } assert.equal(last, n);
 for (const [kind, count] of [['drop', 20], ['disc', 20], ['bungee', 4], ['chairs', 12], ['spin', 12]]) { const [r, , c] = by[kind].seats; assert.ok(c >= count && 2 * Math.PI * r / c > .55, `${kind} has ${c} seats at ${r} m`); }
+
+// Bulbs that glow after dark: 20 round the tent, and some on the drop tower, the great swing and the turning disc.
+{ const lamps = {}; for (const p of parts) for (let k = p.verts[0]; k < p.verts[1]; k++) if (buf[cut + n * 12 + k * 4 + 3] === 0) lamps[p.name] = (lamps[p.name] || 0) + 1; assert.deepEqual(Object.keys(lamps).sort(), ['disc', 'drop', 'spin', 'tent']); assert.ok(Object.values(lamps).every(v => v >= 60)); }
+// Light on the ground after dark: the lamp posts of the model and its shop windows, all of them on the island.
+assert.ok(head.lamps.length > 40 && head.shops.length > 120 && head.lamps.length + head.shops.length < 260); for (const [x, z, y] of [...head.lamps, ...head.shops]) assert.ok(Math.hypot(x, z) < 160 && y >= .9 && y < 11);
+for (const s of head.shops) assert.ok(Math.abs(Math.hypot(s[3], s[4]) - 1) < .02);
 
 // The swing passes clear of the ground at every angle.
 {

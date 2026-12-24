@@ -96,7 +96,7 @@ export function createWalking(
       st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * 12); st.walkPhase += dt * sp * 1.7;
     } else st.walkPhase *= .85;
     if(mv)avoidPalaceProps(P);
-    const floor=coll.airport?.walk(P,oldX,oldZ,st,toast,dt)??hallStep(P,oldX,oldZ,dt,st,heightAt);
+    const floor=coll.airport?.walk(P,oldX,oldZ,st,toast,dt)??hallStep(P,oldX,oldZ,dt,st,heightAt)??coll.lobbies?.walk(P,oldX,oldZ,dt,st,heightAt,toast);
     if(floor!=null)P.y=floor;
     else coll.push(P, .35, P.y + .5);
     const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85, P.y);
@@ -109,7 +109,9 @@ export function createWalking(
     }
     const pY = P.y; st.vy -= 20 * dt; P.y += st.vy * dt;
     if (st.vy > 0) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
-    if (P.y <= g) {
+    // Keep a grounded walker on a descending stair. Never pull a jump or a drop down to the deck.
+    const stepDown = mv && st.onGround && st.vy <= 0 && g === deck && g > terrain && pY - g <= .20;
+    if (P.y <= g || stepDown) {
       P.y = g; st.vy = 0; st.onGround = true; coyoteT = .12;
       if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain);
       if (g !== roof) endHop();

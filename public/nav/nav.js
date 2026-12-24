@@ -8,6 +8,7 @@
 //   경사: 한 칸에 0.7m 넘게 오르내리면 막힘(옹벽, 절벽), 그보다 완만하면 비탈만큼 비용을 더한다.
 //   계산은 프레임마다 몇 ms씩 나눠 한다(끊김 없게). 길이 막히면 가장 가까이 갈 수 있는 곳까지 간다.
 // API: plan(G, sx, sz, tx, tz, o) -> Promise<{ pts:[[x,z]...], ok, part, grid }>, walker(G) -> { go, stop, step, on }
+import { aside, give } from '../lib/aside.js';
 const { floor, ceil, min, max, abs, hypot, sqrt, atan2, PI, SQRT2 } = Math;
 const CS = 500, NOW = () => performance.now();
 const tick = () => new Promise(r => (globalThis.requestAnimationFrame || setTimeout)(r));
@@ -194,19 +195,26 @@ function chamfer2(g, kind) {
   }
   return [A, B];
 }
+// Cost of every cell from its kind alone. Runs in the shared helper worker (lib/aside.js): a 700 m map took 15 to 60 ms in one go here.
+export function costField(kind, nx, nz, C) {
+  const N = nx * nz, cost = new Uint8Array(N), KQ = KC.map(v => Math.round(v * 20));
+  const [dNon, dSw] = chamfer2({ nx, nz }, kind), q1 = 3.2 * 5 / C, q2 = 8 * 5 / C;
+  for (let i = 0; i < N; i++) cost[i] = kind[i] === 1 ? (dNon[i] <= q1 && dSw[i] > q2 ? 27 : KQ[1]) : KQ[kind[i]];
+  return give(cost, [cost.buffer]);
+}
 async function costLayer(g, painted) {
-  const { nx, nz, C, kind } = g, N = nx * nz, cost = new Uint8Array(N), KQ = KC.map(v => Math.round(v * 20));
+  const { nx, nz, C, kind } = g, N = nx * nz, KQ = KC.map(v => Math.round(v * 20));
+  let cost;
   // Distance to a kerb and the legacy crossing data only affect asphalt.
   // Avoid two full distance fields on empty land and pedestrian-only maps.
   if (!kind.includes(1)) {
+    cost = new Uint8Array(N);
     if (!kind.includes(2) && !kind.includes(3)) cost.fill(KQ[0]);
     else for (let i = 0; i < N; i++) cost[i] = KQ[kind[i]];
     g.cost = cost;
     return;
   }
-  const [dNon, dSw] = chamfer2(g, kind), q1 = 3.2 * 5 / C, q2 = 8 * 5 / C;
-  for (let i = 0; i < N; i++) cost[i] = kind[i] === 1 ? (dNon[i] <= q1 && dSw[i] > q2 ? 27 : KQ[1]) : KQ[kind[i]];
-  g.cost = cost;
+  g.cost = cost = await aside(import.meta.url, 'costField', [kind, nx, nz, C]);
   if (painted) return;
   const x1 = g.x0 + (nx - 1) * C, z1 = g.z0 + (nz - 1) * C;
   // 서울 밖 지방 도시(부산, 대구, 대전, 광주, 제주 등)에서는 서울 전용 횡단보도,교차로 파일을 읽지 않는다 (그려진 det 2 횡단보도 판은 전국 공통으로 작동)

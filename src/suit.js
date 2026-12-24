@@ -1,4 +1,4 @@
-// 오리지널 파워 슈트 '스카이 슈트': 남색 장갑 + 은색 판 + 가로 바이저 + 등 제트팩 (Draw Call 배치 최적화)
+// 오리지널 파워 슈트 '스카이 슈트': 흰 장갑 + 주황 판 + 가로 바이저 + 등 제트팩 (Draw Call 배치 최적화)
 import * as THREE from './three-ns.js';
 
 export function capsuleGeo(r, len, cs = 4, rs = 10) {
@@ -67,36 +67,37 @@ export function makeSuit(shell = shellMesh) {
   const g = new THREE.Group();
   const armor = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .37, metalness: .2 });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const navy = 0x2f4a72, joint = 0x162234, steel = 0x7294bc, ice = 0xdfe9ee, glass = 0x06101e;
+  const white = 0xe6e9e8, joint = 0x1b2129, steel = 0x5b6672, vivid = 0xf0611c, glass = 0x06101e;
   // Painted plates rather than bare metal: between dark towers bare metal mirrors the towers and the pilot is lost from sight.
-  const cyan = 0x62f5ff, white = 0xdaffff, orange = 0xff8444;
+  // White with the orange of rescue crews, the two colours no glass tower has. Navy and silver sank into blue glass.
+  const cyan = 0x62f5ff, bright = 0xdaffff, orange = 0xff8444;
   const sides = [-1, 1];
   // A continuous pressure suit under overlapping breast, waist and pelvic shells.
   g.add(shell(armor, (band, plate) => {
     band(joint, [[.80,.14,.105],[.94,.185,.13],[1.1,.137,.105],[1.42,.244,.135],[1.51,.17,.11],[1.61,.082,.08]]);
-    band(navy, [[.805,.125,.125],[.93,.193,.142],[.995,.174,.126]]);
+    band(white, [[.805,.125,.125],[.93,.193,.142],[.995,.174,.126]]);
     band(steel, [[.967,.195,.139],[1.007,.188,.142]]);
     plate(joint,.129,.022,[-.062,.95,.062,.95,.079,1.01,-.079,1.01]);
     for (let i=0; i<3; i++) {
       const y=1.013+i*.074, w=.139+i*.016;
-      band(i === 2 ? steel : navy, [[y,w,.13],[y+.058,w+.025,.154],[y+.074,w+.015,.14]]);
+      band(i === 2 ? steel : white, [[y,w,.13],[y+.058,w+.025,.154],[y+.074,w+.015,.14]]);
     }
-    band(navy, [[1.205,.188,.14],[1.359,.265,.18],[1.457,.27,.147],[1.531,.148,.127]]);
+    band(white, [[1.205,.188,.14],[1.359,.265,.18],[1.457,.27,.147],[1.531,.148,.127]]);
     band(steel, [[1.51,.124,.122],[1.55,.146,.141],[1.57,.117,.123]]);
     // Faceted helmet with a smoked wraparound lens, chin guard and floating brow.
-    band(navy, [[1.566,.079,.09,.02],[1.622,.127,.136,.01],[1.753,.147,.149],[1.828,.114,.119,-.009],[1.858,.063,.079,-.01]],12);
+    band(white, [[1.566,.079,.09,.02],[1.622,.127,.136,.01],[1.753,.147,.149],[1.828,.114,.119,-.009],[1.858,.063,.079,-.01]],12);
     band(glass, [[1.632,.114,.143,.018],[1.733,.149,.163,.014],[1.76,.144,.154,.012]],12);
     band(steel, [[1.756,.151,.168,.009],[1.78,.14,.152,.006]],12);
     plate(steel,.129,.041,[-.066,1.654,.066,1.654,.032,1.579,-.032,1.579]);
     // Split dorsal fan housings. The long edges and vents face the chase camera.
     band(joint, [[1.05,.13,.088,-.143],[1.433,.22,.099,-.158],[1.507,.155,.079,-.14]]);
     for (const s of sides) {
-      plate(ice,.121,.071,[.009,1.424,.21,1.485,.24,1.396,.16,1.304,.041,1.277],s,.78);
-      plate(navy,.098,.086,[.02,1.463,.104,1.532,.215,1.489,.20,1.46,.018,1.401],s);
+      plate(vivid,.121,.071,[.009,1.424,.21,1.485,.24,1.396,.16,1.304,.041,1.277],s,.78);
+      plate(white,.098,.086,[.02,1.463,.104,1.532,.215,1.489,.20,1.46,.018,1.401],s);
       plate(steel,.096,.051,[.067,1.648,.136,1.712,.111,1.609,.052,1.58],s);
       band(steel,[[1.64,.019,.039,0,s*.138],[1.745,.022,.056,0,s*.138]]);
-      band(navy, [[1.012,.081,.084,-.236,s*.119],[1.36,.13,.115,-.213,s*.139],[1.54,.102,.085,-.183,s*.163]]);
-      plate(ice,-.233,-.079,[.169,1.072,.242,1.352,.268,1.565,.19,1.532,.142,1.324],s,.8);
+      band(white, [[1.012,.081,.084,-.236,s*.119],[1.36,.13,.115,-.213,s*.139],[1.54,.102,.085,-.183,s*.163]]);
+      plate(vivid,-.233,-.079,[.169,1.072,.242,1.352,.268,1.565,.19,1.532,.142,1.324],s,.8);
       plate(steel,-.256,-.084,[.045,1.212,.121,1.153,.175,1.487,.047,1.4],s);
       for (let j=0; j<3; j++) {
         const y=1.25+j*.047;
@@ -109,7 +110,7 @@ export function makeSuit(shell = shellMesh) {
   g.add(shell(glow,(band,plate)=>{
     band(cyan,[[1.696,.144,.108,.076],[1.714,.145,.11,.076]],12);
     for (const s of sides) {
-      plate(white,.177,.009,[0,1.696,.066,1.702,.066,1.718,0,1.717],s);
+      plate(bright,.177,.009,[0,1.696,.066,1.702,.066,1.718,0,1.717],s);
       plate(cyan,.19,.008,[.026,1.389,.185,1.437,.167,1.413,.033,1.369],s);
       plate(cyan,-.258,-.037,[.015,1.159,.031,1.187,.031,1.417,.015,1.43],s);
       plate(orange,-.315,-.008,[.193,1.365,.226,1.39,.222,1.355,.188,1.328],s);
@@ -118,7 +119,7 @@ export function makeSuit(shell = shellMesh) {
   }));
   const flames = [];
   const plume = new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
-  const jet = shell(plume, band => band(white,[[-1,.002,.002],[-.27,.048,.048],[-.07,.081,.081],[0,.06,.06]]));
+  const jet = shell(plume, band => band(bright,[[-1,.002,.002],[-.27,.048,.048],[-.07,.081,.081],[0,.06,.06]]));
   // A colour-only fade leaves black spikes over the transparent sky.
   const { position } = jet.geometry.attributes;
   const rgba = new Float32Array(position.count * 4);
@@ -142,25 +143,25 @@ export function makeSuit(shell = shellMesh) {
       if (arm) {
         band(joint,[[-.666,.048,.055,.065],[-.325,.071,.067],[0,.083,.096]]);
         band(steel,[[-.278,.071,.081],[-.113,.096,.093]]);
-        band(navy,[[-.15,.111,.126],[-.007,.12,.131],[.071,.091,.105]]);
-        band(ice,[[-.062,.137,.146],[.017,.132,.148],[.088,.071,.095]]);
+        band(white,[[-.15,.111,.126],[-.007,.12,.131],[.071,.091,.105]]);
+        band(vivid,[[-.062,.137,.146],[.017,.132,.148],[.088,.071,.095]]);
         band(steel,[[-.558,.064,.07,.042],[-.405,.092,.09,.02],[-.343,.073,.082]]);
-        plate(ice,.077,.038,[-.06,-.375,.066,-.38,.039,-.534,-.04,-.515],s);
+        plate(vivid,.077,.038,[-.06,-.375,.066,-.38,.039,-.534,-.04,-.515],s);
         band(joint,[[-.74,.041,.047,.081],[-.683,.056,.075,.074],[-.597,.051,.056,.05]]);
         band(steel,[[-.705,.021,.028,.109,-.045*s],[-.64,.027,.035,.11,-.041*s]],6);
         plate(steel,.135,.009,[-.035,-.65,.043,-.645,.042,-.692,-.034,-.689],s);
-        plate(navy,-.086,-.02,[-.057,-.392,.066,-.402,.046,-.507,-.039,-.507],s);
+        plate(white,-.086,-.02,[-.057,-.392,.066,-.402,.046,-.507,-.039,-.507],s);
       } else {
         band(joint,[[-.809,.068,.076],[-.487,.085,.088],[-.183,.106,.119],[0,.102,.12]]);
-        band(navy,[[-.402,.084,.089],[-.13,.113,.123],[-.065,.095,.108]]);
+        band(white,[[-.402,.084,.089],[-.13,.113,.123],[-.065,.095,.108]]);
         plate(steel,.077,.047,[-.075,-.17,.095,-.124,.074,-.323,-.045,-.381],s);
         band(steel,[[-.771,.079,.088],[-.557,.103,.121,-.01],[-.485,.084,.091]]);
-        plate(navy,-.078,-.045,[-.079,-.148,.09,-.151,.064,-.353,-.063,-.304],s);
+        plate(white,-.078,-.045,[-.079,-.148,.09,-.151,.064,-.353,-.063,-.304],s);
         plate(joint,-.095,-.035,[-.064,-.529,.068,-.541,.036,-.679,-.026,-.703],s);
-        plate(ice,.072,.062,[-.082,-.407,.071,-.39,.083,-.48,.007,-.534,-.08,-.485],s);
-        plate(navy,.074,.046,[-.078,-.52,.069,-.549,.043,-.734,-.049,-.721],s);
+        plate(vivid,.072,.062,[-.082,-.407,.071,-.39,.083,-.48,.007,-.534,-.08,-.485],s);
+        plate(white,.074,.046,[-.078,-.52,.069,-.549,.043,-.734,-.049,-.721],s);
         band(joint,[[-.893,.096,.154,.052],[-.859,.098,.155,.052],[-.786,.079,.096,.009]]);
-        band(navy,[[-.852,.099,.156,.054],[-.81,.093,.14,.052],[-.766,.078,.092,.014]]);
+        band(white,[[-.852,.099,.156,.054],[-.81,.093,.14,.052],[-.766,.078,.092,.014]]);
       }
     }));
     p.add(shell(glow, (band, plate) => {
@@ -188,7 +189,7 @@ export function setThrust(g, k, t = 0) {
     const L = (0.25 + k0 * 1.3) * (0.9 + 0.1 * Math.sin(t0 * 40 + f.position.x * 50));
     f.scale.set(0.71 + k0 * 0.29, L, 0.71 + k0 * 0.29);
   }
-  if (u.light) u.light.intensity = k0 * 2.8;
+  if (u.light) u.light.intensity = k0 * 1.5;
 }
 
 // One more point light in the scene makes Three build every lit shader again: about 100 at once, a long freeze at each first take-off.
@@ -198,7 +199,7 @@ export function lendJetLight(g, lamp) {
   if (on) {
     l.updateWorldMatrix(true, false);
     lamp.position.setFromMatrixPosition(l.matrixWorld);
-    lamp.color.set(0x5ff3ff); lamp.distance = 6; lamp.intensity = l.intensity;
+    lamp.color.set(0xa6e6ff); lamp.distance = 6; lamp.intensity = l.intensity;
   } else if (lamp.userData.jet) lamp.intensity = 0;
   lamp.userData.jet = on;
 }

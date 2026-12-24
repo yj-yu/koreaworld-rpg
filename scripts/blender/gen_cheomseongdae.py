@@ -14,7 +14,7 @@ args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 vertices, faces, face_colors = [], [], []
-stone = [(0.52, 0.48, 0.42), (0.59, 0.55, 0.47), (0.47, 0.45, 0.40), (0.61, 0.57, 0.51)]
+stone = [tuple(v*k for v, k in zip(c, (.68, .62, .5))) for c in [(0.52, 0.48, 0.42), (0.59, 0.55, 0.47), (0.47, 0.45, 0.40), (0.61, 0.57, 0.51)]]  # weathered tan granite
 sides = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
          (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
 

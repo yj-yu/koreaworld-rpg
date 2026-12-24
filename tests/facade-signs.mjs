@@ -224,8 +224,8 @@ for (const c of builtChunks) {
     let fronts = 0;
     for (let v = v0; v < v0 + nv; v++) {
       const p = v * 3, sd = (pos[p] - ax) * nx + (pos[p + 2] - az) * nz;
-      // 돌출 세로 간판(fl 5)은 외벽에서 0.12..0.74m 내민 판, 그 사이는 벽에 닿는 철물 두 개
-      if (placed[i][6] === 5) { assert.ok(sd >= -0.011 && sd <= 0.741, `${c.label}: projecting sign off bracket (sd=${sd})`); continue; }
+      // 돌출 세로 간판(fl 5)은 외벽에서 0.12m 띄워 폭 0.5..0.74m 로 내민 판, 그 사이는 벽에 닿는 철물 두 개
+      if (placed[i][6] === 5) { assert.ok(sd >= -0.011 && sd <= 0.861, `${c.label}: projecting sign off bracket (sd=${sd})`); continue; }
       assert.ok(sd >= -0.0211 && sd <= 0.211, `${c.label}: sign vertex off wall (sd=${sd})`);
       if (sd < -0.019) maxWallGap = Math.max(maxWallGap, Math.abs(sd + 0.02));
     }

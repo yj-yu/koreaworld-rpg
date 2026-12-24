@@ -230,11 +230,16 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     if (fl.currentId !== veh) fl.selectVehicle(veh, true);
     await teleport(circuit.grid.x, circuit.grid.z); await streamer.ensureInitial(circuit.grid.x, circuit.grid.z);
     if (seq !== raceSeq) return null;
+    // The gates come first: until they are here the car must not be locked. Without them there is no countdown to unlock it.
+    const ready = await spawnProps(circuit, fl, seq).catch(e => {
+      console.warn('[race]', e);
+      onToast?.('지도를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');
+    });
+    if (!ready) return null;
     const c = st.car; Object.assign(c, { id: veh, vy: 0, speed: 0, steer: 0, pitch: 0, roll: 0, drift: 0, yaw: circuit.grid.yaw, nitro: 1, boosting: false, raceMode: true, raceLock: !opts.skipCountdown });
     c.pos.set(circuit.grid.x, sAt(circuit.grid.x, circuit.grid.z) + .02, circuit.grid.z);
     setMode('drive'); st.pos.copy(c.pos); Object.assign(st, { yaw: c.yaw + PI, camYaw: c.yaw, camPitch: .2, camDist: 10.8, lastMouse: 0 });
     fl.root.position.copy(c.pos); fl.root.rotation.set(0, c.yaw, 0);
-    if (!(await spawnProps(circuit, fl, seq))) return null;
     best = loadReplay(circuit,ldPB()[circuit.id]);
     showGhost.parentElement.hidden = !best;
     if (best) makeGhost(fl.currentSpec);

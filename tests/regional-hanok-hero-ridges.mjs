@@ -111,10 +111,12 @@ const H = 'public/models/heroes/', count = async f => {
 const hf = hanokFiles();
 assert.equal(hf.length, 20, 'hanok village GLBs: jeonju 9, hahoe 6, hwangnam 3, gyochon 2');
 let darkN = 0;
-for (const f of hf) { const { w, d } = await count(f); assert.equal(w, 0, `${f}: no white ridge vertices`); assert.ok(d > 0, `${f}: dark ridge vertices`); darkN += d; }
+// Blocks built with the Bukchon kit (scripts/bukchon/jeonju.mjs) take every plain colour from a picture that has no white ridge: tests/jeonju-hanok-houses.mjs
+const kit = g => g.json.materials.some(m => m.name === 'Bukchon_atlas');
+for (const f of hf) { const { w, d, g } = await count(f); assert.equal(w, 0, `${f}: no white ridge vertices`); if (kit(g)) continue; assert.ok(d > 0, `${f}: dark ridge vertices`); darkN += d; }
 // 자리를 덮는 GLB: 짙은 정점이 지붕 위쪽(그 GLB 높이 범위 상위 절반 이상)
 for (const id of cover) {
-  const { g } = await count(id + '.glb'), p = g.json.meshes[0].primitives[0];
+  const { g } = await count(id + '.glb'), p = g.json.meshes[0].primitives[0]; if (kit(g)) continue;
   const pa = g.json.accessors[p.attributes.POSITION], pv = g.json.bufferViews[pa.bufferView].extensions.EXT_meshopt_compression;
   const pos = new Uint8Array(pv.count * pv.byteStride);
   MeshoptDecoder.decodeGltfBuffer(pos, pv.count, pv.byteStride, g.bin.subarray(pv.byteOffset, pv.byteOffset + pv.byteLength), pv.mode, pv.filter);

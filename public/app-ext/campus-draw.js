@@ -121,6 +121,15 @@ export function campusMesh({ THREE, geometry, items, nodes, material }) {
 
 // `scene` is the freshly loaded model. Its nodes make way for the one mesh.
 export async function prepareCampus(THREE, scene, renderer = globalThis.__koopRenderer || globalThis.__game?.renderer) {
+  const mesh = await prepareBuildings(THREE, scene, renderer);
+  // The lobbies behind the open doorways. A page without them still has its campus.
+  // Take the mesh now: by the time the rooms are here it has left this scene.
+  let shell = null; scene.traverse(o => { if (o.isMesh) shell ||= o; });
+  if (shell && globalThis.document?.baseURI) import(/* @vite-ignore */ new URL('campus/rooms.js', document.baseURI).href).then(m => m.openLobbies(THREE, shell)).catch(console.warn);
+  return mesh;
+}
+
+async function prepareBuildings(THREE, scene, renderer) {
   const nodes = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (o.isMesh) nodes.push(o); });

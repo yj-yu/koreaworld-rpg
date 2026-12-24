@@ -1,7 +1,8 @@
 // Plays the recorded motion in motion.bin. No THREE and no scene here: poses are plain arrays, so the
 // near rigs, the crowd bake and the tests all read the same numbers.
 // Recordings: 100STYLE by Ian Mason, Sebastian Starke and Taku Komura (CC BY 4.0), and the CMU Graphics
-// Lab Motion Capture Database (mocap.cs.cmu.edu, funded by NSF EIA-0196217). See LICENSE-DATA.md.
+// Lab Motion Capture Database (mocap.cs.cmu.edu, funded by NSF EIA-0196217). motion-more.bin: Microsoft
+// Rocketbox (Copyright (c) 2020 Microsoft, MIT). See LICENSE-DATA.md.
 
 export function openMotion(buf) {
   const u = new Uint8Array(buf), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
@@ -16,6 +17,12 @@ export function openMotion(buf) {
   return { ...head, W, clips };
 }
 export const loadMotion = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`motion ${r.status}`); return openMotion(await r.arrayBuffer()); };
+
+// Puts the clips of a second file beside those of the first. The same joints in the same order, or nothing is taken over.
+export function addMotion(bank, more) {
+  if (more.W !== bank.W || more.bones.join() !== bank.bones.join()) throw new Error('motion for another skeleton');
+  for (const [name, c] of more.clips) if (!bank.clips.has(name)) bank.clips.set(name, c); bank.more = true; return bank;
+}
 
 export const makePose = bank => ({ root: new Float32Array(3), q: new Float32Array(bank.bones.length * 4) });
 

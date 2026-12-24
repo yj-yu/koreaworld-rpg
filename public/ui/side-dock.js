@@ -68,6 +68,8 @@ body.mb-touch #god-me-peek p{display:none}
 body.mb-touch #god-wish:not(.framing){font-size:10.5px!important;padding:4px 9px!important;max-width:48vw!important}
 /* 낮은 가로 화면의 소원은 오른쪽 장면 카드 앞에서 줄바꿈한다. */
 body.mb-land #god-wish.min{max-width:min(300px,36vw)!important}
+/* 28차 비평: 세로 폰 운전 중 접힌 소원(Today's wish)이 속도판 위 13 px를 덮었다. 속도판이 뜨면 한 줄 위로 */
+body.mb-port:has(#speed[style*="block"]) #god-wish.min{bottom:calc(env(safe-area-inset-bottom,0px) + 296px)!important}
 /* 소원을 읽는 동안 생각은 장소 카드에 남겨 두고, 질문은 남은 응답 시간과 함께 보류한다. */
 body.mb-touch:has(#god-wish:not(.min)) :is(#npc-life,#god-q){visibility:hidden!important}
 /* 질문은 역의 결제, 가게의 상호작용과 장소 설명을 읽는 동안 시간을 쓰지 않는다. */

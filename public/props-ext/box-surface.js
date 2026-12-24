@@ -10,6 +10,7 @@
 //   paint and pierced vent blocks. The depth also carries a number that tells the pieces apart.
 //   Shop backs (shop-ac.js): a depth of 343.7 mm is a galvanised sheet duct with flanged joints 0.9 m apart.
 //   Service drops (drop-fittings.js): a depth of 27.3 mm is a coil of spare telephone cable tied up on the wall.
+//   Pillar guards (bay-guards.js): a depth of 100.7 mm is a foam corner guard with yellow and black stripes that wind round it.
 //   Civic entrances (civic-fronts.js): a depth of 61.3 mm is a glazed double door with side lights and a transom, 61.8 mm the same with
 //   the hall lit after dark; 15.7 mm is the national flag, 16.2 mm a flag of one colour, 66.5 mm the triangular board of a gable.
 //   Doors (house-walls.js): a depth of 187.3 mm is a pair of glass door leaves: the lobby behind it, the sky in the glass, a frosted strip at eye height.
@@ -227,6 +228,14 @@ if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
     c = mix(c, vec3(.2, .15, .1), smoothstep(.55, .9, sideN(vec2(x, bw.y) * 2.3)) * .35);
     c *= mix(1., .4, 1. - smoothstep(.012, .012 + aa, abs(y - .85)));
     diffuseColor.rgb = mix(c, diffuseColor.rgb * 1.25, 1. - smoothstep(.014, .014 + aa, abs(y - .88)));
+  }
+  if (abs(vBxS.z - .1007) < .0002 && vBxS.y > 1.) {
+    // x - z grows evenly round the front corners, so the stripes meet there. Scuffed at bumper height, grey with dust at the foot.
+    float t = vBxP.x - vBxP.z, aa = min(.5, step1 * 4.), wear = sideN(vec2(t * 30., bw.y * 13.) + vBxK * 50.);
+    float stripe = mix(smoothstep(.5 - aa, .5 + aa, abs(fract((bw.y + t) * 2.6 + vBxK) - .5) * 2.), .5, smoothstep(.2, .5, step1 * 2.6));
+    vec3 c = mix(vec3(.02), diffuseColor.rgb, stripe) * (.82 + .25 * wear);
+    c = mix(c, vec3(.16, .155, .14), smoothstep(.72, .9, wear) * smoothstep(.3, .1, abs(bw.y - .55)) * .6);
+    diffuseColor.rgb = mix(c, vec3(.17, .16, .14), (1. - smoothstep(.0, .16 + .1 * wear, bw.y)) * .55);
   }
   if (abs(vBxS.z - .1873) < .0002 && abs(vBxN.z) > .5) {
     // a lobby 3 m deep and 2.5 m high: where the look through this point meets its floor, ceiling or back wall

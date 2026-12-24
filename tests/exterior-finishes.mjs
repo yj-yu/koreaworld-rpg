@@ -60,6 +60,35 @@ const slabCell = +wall[1][1].match(/exteriorCell\(id==4\.\?(\d)\.:id,/)[1];
 assert.ok(courses(4) > 8 && courses(slabCell) < 3, 'the grain of the slabs has no courses');
 assert.ok(wall[1][1].includes('vec2 tile=brick?vec2(0.,1.):id==5.?vec2(1.):render||stone?vec2(0.)'), 'plain scan on slabs');
 assert.ok(wall[1][1].includes('vec2(id==4.?.31:seed,.06)'), 'joints run through from the wall to the parapet');
+// Brick courses: count them in the atlas and check the size they get on the wall. A Korean brick is 190 by 57 mm with
+// 10 mm joints, so a course is 67 mm. The old rate of cell 0 drew them 94 mm high.
+const courseCount = i => {
+  const rows = [];
+  for (let y = 4; y < 252; y++) {
+    let sum = 0;
+    for (let x = 4; x < 252; x++) sum += data[3 * ((y + 256 * (i >> 2)) * 1024 + x + 256 * (i % 4))];
+    rows.push(sum / 248);
+  }
+  let best = 0, at = 0;
+  for (let k = 5; k < 32; k++) {
+    let a = 0, b = 0;
+    rows.forEach((v, y) => { a += v * Math.cos(2 * Math.PI * k * y / 248); b += v * Math.sin(2 * Math.PI * k * y / 248); });
+    if (a * a + b * b > best) { best = a * a + b * b; at = k; }
+  }
+  return at;
+};
+const rates = Object.fromEntries([...wall[1][1].match(/float k=id==0\.[^;]*;/)[0].matchAll(/id==(\d)\.\?([\d.]+)/g)].map(m => [m[1], +m[2]]));
+for (const id of [0, 1]) {
+  const course = 1000 / (courseCount(id) * rates[id]);
+  assert.ok(course > 60 && course < 75, `brick ${id} has courses of ${course.toFixed(0)} mm`);
+}
+for (const k of Object.values(rates)) assert.equal(k * 8192 % 1, 0, 'a rate keeps its phase when the grid anchor moves');
+// Joints lie behind the face of the brick, and the window parts are not speckled by a scan made for whole walls.
+assert.ok(wall[1][1].includes('-.006*S(.12,.28,relief)'));
+assert.match(wall[1][1], /#ifdef FACADE_RELIEF[^#]*if\(poured>\.5\)stMix\*=\.15;\s*#endif/);
+// Rain runs under the coping keep their mean below a pixel, so they do not flicker far away.
+const rain = wall[1][1].split('/* rain runs */')[1].split('/* /rain runs */')[0];
+assert.ok(rain.includes('min(1.,w/px)') && rain.includes('#ifndef FACADE_RELIEF'));
 // The band above the top windows gets the finish of its wall, not one of its own.
 const edge = wall[1][1].split('/* roof edge */')[1].split('/* /roof edge */')[0];
 assert.ok(/wKind=eA;\s*wBk=eC;/.test(edge) && edge.includes('wQt=1.'));

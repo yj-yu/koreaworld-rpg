@@ -79,7 +79,7 @@ export function createMarketGatesSeoul({ THREE }, scene) {
       if (!st.isChunkLoaded?.(tx, tz)) return null;
       for (const w of st.roadsOfChunk(tx, tz) || []) ways.add(w);
       const k = tx + ',' + tz, s = shopC.get(k);
-      if (s === undefined) { shopC.set(k, null); Promise.resolve(st.shopsAt?.(tx, tz)).then(a => shopC.set(k, a || []), () => shopC.set(k, [])); return null; }
+      if (s === undefined) { if (shopC.size > 63) shopC.delete(shopC.keys().next().value); shopC.set(k, null); Promise.resolve(st.shopsAt?.(tx, tz)).then(a => shopC.set(k, a || []), () => shopC.set(k, [])); return null; }
       if (s === null) return null;
       shops.push(...s);
     }

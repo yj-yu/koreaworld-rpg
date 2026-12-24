@@ -93,7 +93,9 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
     // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
-    const ms = [...renderer.compile(o, camera, scene)], t0 = performance.now();
+    // Only what is shown: hidden templates, other levels and parts switched on later are built when first drawn (the skip below
+    // covers that). Ordering everything built about a hundred programs that were never drawn in a 30 s walk (cloud, ?hz=1).
+    const ms = [...renderer.compile({ isObject3D: true, traverse: cb => o.traverseVisible(cb), traverseVisible() {} }, camera, scene)], t0 = performance.now();
     let want = o.visible, live = 1, tid = 0;
     Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
     const open = () => { if (!live) return; live = 0; clearTimeout(tid); gates.delete(open); gated.delete(o); delete o.visible; o.visible = want; };

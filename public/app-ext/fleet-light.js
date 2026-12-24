@@ -68,12 +68,13 @@ export function carLevels(THREE, model, load, spec) {
         state = 2;
       }, () => { state = 3; }); // 못 받으면 디테일 형상을 계속 쓴다
     },
-    /** 찌그러진 자리의 목록. 비어 있으면 원래 모습으로 돌아간다 */
+    /** 찌그러진 자리의 목록. 비어 있으면 원래 모습으로 돌아간다. 지금 보이는 찌그러진 형상들을 돌려준다 */
     dent(list) {
       dents = list?.length ? list : null; bent = [];
       if (dents && body) seat(dents, meshes.find(m => m.o === body).geo[0].attributes.position, spec);
       if (!dents) for (const m of meshes) { m.soft?.forEach(g => g?.dispose()); m.soft = null; }
       dress();
+      return dents ? meshes.map(m => m.soft?.[level]) : [];
     },
     // 바퀴를 돌리려고 복제한 형상만 버린다. 나머지는 다음에 같은 차를 탈 때 다시 쓴다.
     dispose() { dead = true; level = 0; this.dent(null); for (const g of own) g.dispose(); },

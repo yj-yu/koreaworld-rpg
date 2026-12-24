@@ -558,7 +558,7 @@ export function create(capBuf, o = {}) {
   const interrupted = a => a.ab || a.kdT || a.hl || a.xg || a._crossWalk || a.talkT > 0 || a.grT > 0 || a.specT > 0;
   // Companions snap to a sidewalk or approach over flat ground. Never
   // move a walker from the viaduct to somebody on the street below.
-  const free = (a, t) => !a.ch?.sky && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
+  const free = (a, t) => !a.ch?.sky && !a.ch?.wy && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
   // The approach uses a short straight walk. Only reserve it on continuous,
   // unobstructed pavement. Actors further apart can meet as their paths converge.
   const meetings = [];

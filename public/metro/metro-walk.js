@@ -1141,7 +1141,9 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const t=trip, {path}=t, now=clock.now();
     t.frameDt=dt;
     const looked=t.look!==st.lastMouse;
-    if(side || fwd<=0 || looked) t.guided=false;
+    // Letting go of the key is not steering. The next step still follows
+    // the view to the gates, not the exit door it happens to pass.
+    if(side || fwd<0 || looked) t.guided=false;
     // Beside the gates the view turns with the walker. Once someone steers
     // or looks around, hand that heading over instead of swinging the eye.
     if(t.turn && (side || fwd<0 || looked)) {
@@ -1303,7 +1305,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
               path.use(m);
               t.view.entrance(path.route);
             }
-          } else if(!wallSide) z=t.z;
+          } else if(z<path.hall) z=t.z; // also in the corner, against both walls
         }
         if(t.station.intercity && abs(x)>4.82 && abs(x)<9.6 && z>seats) {
           if(t.z<=seats) z=t.z;

@@ -1259,7 +1259,7 @@
       const NA = [34.4319, 127.5347]; let m = null;
       const load = () => (m ||= import(new URL('space/space.js', document.baseURI).href).then(x => (x.init(window.__game), x)));
       const go = window.__spaceGo = () => load().then(x => x.go()).catch(e => console.warn('[space]', e));
-      addEventListener('keydown', e => { if (e.code === 'KeyL' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !window.__loopHook) go(); } }, true);
+      addEventListener('keydown', e => { if ([...(window.__keyClaims || [])].some(f => f(e))) return; if (e.code === 'KeyL' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !window.__loopHook) go(); } }, true);
       const app = { id: 'space', e: '🚀', l: '우주', c: '#1e3a8a', render: ui => ui.card('🚀 나로호 타고 우주로', ui.m('전남 고흥 나로우주센터 발사대에서 나로호를 타고 올라가 태양계를 날아다닙니다. 행성 위치는 오늘 날짜에 맞췄습니다.')) + ui.btn('🚀 발사대로 가기', () => { ui.close?.(); go(); }, 'g') + ui.note('컴퓨터에서는 Shift+L 로도 갑니다.') };
       (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); setInterval(() => { if (m) return; const O = G.manifest.origin, p = G.st.pos; if (Math.hypot(p.x - (NA[1] - O.lon) * O.kx, p.z + (NA[0] - O.lat) * O.kz) < 3000) load().catch(() => {}); }, 3000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     })();

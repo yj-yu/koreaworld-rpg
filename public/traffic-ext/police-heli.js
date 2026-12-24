@@ -12,13 +12,43 @@
 import { SHAPES, solidsOf } from './moving-solids.js';
 import { wear } from './vehicle-wear.js';
 
+/** 몸체 등(경찰 헬기와 응급헬기 air-ambulance.js가 함께 쓴다): 빛점 텍스처 하나를 같이 쓴다. step: 밤에 밝고 낮에는 작고 옅게. 비컨은 1초에 한 번, 꼬리 섬광은 1.2초에 두 번 */
+export function heliLamps(THREE) {
+  if (!globalThis.document?.createElement || !THREE.Sprite) return null;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16), own = [], list = []; let clk = 0;
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c); own.push(tex);
+  // [색, 자리 x y z(모형 기준, 앞 +z, 왼쪽 +x), 깜박임 0 늘 1 비컨 2 섬광, 크기]
+  for (const [hex, px, py, pz, k, sz] of [[0xff2a1a, 0, 3.05, -7.5, 1, 0.022], [0xff2a1a, 0, 0.4, -0.4, 1, 0.018], [0xffffff, 0, 1.77, -7.4, 2, 0.026],
+    [0xff3020, 1.32, 1.76, -5.95, 0, 0.012], [0x30ff60, -1.32, 1.76, -5.95, 0, 0.012]]) {
+    const mt = new THREE.SpriteMaterial({ map: tex, color: hex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false, fog: false });
+    const sp = new THREE.Sprite(mt);
+    sp.raycast = () => {}; // The navigation lights are display only, including on camera-less ground queries.
+    sp.position.set(px, py, pz); sp.scale.setScalar(sz); sp.renderOrder = 4; sp.userData.k = k; sp.userData.sz = sz;
+    own.push(mt); list.push(sp);
+  }
+  return {
+    list,
+    step(dt, night) {
+      clk += dt;
+      for (const n of list) {
+        const k = n.userData.k, b = k === 1 ? (clk % 1 < 0.16 ? 1 : 0) : k === 2 ? (clk % 1.2 < 0.06 || (clk % 1.2 > 0.18 && clk % 1.2 < 0.24) ? 1 : 0) : 1;
+        n.visible = b > 0; n.material.opacity = 0.55 + night * 0.45; n.scale.setScalar(n.userData.sz * (0.7 + night * 0.5));
+      }
+    },
+    dispose() { for (const o of own) o.dispose?.(); own.length = 0; },
+  };
+}
+
 export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {}, lowSpec = false }) {
   const ALT = spec.heliAlt ?? 45, ORB = spec.heliOrbit ?? 40, AHEAD = spec.heliAhead ?? 140, VMAX = spec.heliSpeed ?? 62, LOSE = spec.heliLose ?? 340;
   const { sin, cos, atan2, hypot, min, max, abs, random, PI } = Math;
   const root = new THREE.Group();
   root.name = 'police-heli'; root.visible = false;
   const own = [];
-  let solid = null, model = null, rotorM = null, rotorT = null, beam = null, spot = null, asked = false, roofT = 0, roof = -Infinity, cfx = 0, cfz = 1, clk = 0;
+  let solid = null, model = null, rotorM = null, rotorT = null, beam = null, spot = null, asked = false, roofT = 0, roof = -Infinity, cfx = 0, cfz = 1, lamps = null;
   const navs = [], ID = 'police-heli';
   let on = false, x = 0, y = 0, z = 0, vx = 0, vz = 0, vy = 0, yaw = 0, pitch = 0, roll = 0, orb = random() * PI * 2, lpx = NaN, lpz = NaN, pvx = 0, pvz = 0;
 
@@ -38,23 +68,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     if (lowSpec) model.traverse(o => { o.castShadow = false; });
   }
 
-  // 몸체 등: 빛점 텍스처 하나를 같이 쓴다. [색, 자리 x y z(모형 기준, 앞 +z, 왼쪽 +x), 깜박임 0 늘 1 비컨 2 섬광, 크기]
-  function navLights() {
-    if (typeof document === 'undefined' || !THREE.Sprite) return;
-    const c = document.createElement('canvas'); c.width = c.height = 32;
-    const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-    const tex = new THREE.CanvasTexture(c); own.push(tex);
-    for (const [hex, px, py, pz, k, sz] of [[0xff2a1a, 0, 3.05, -7.5, 1, 0.022], [0xff2a1a, 0, 0.4, -0.4, 1, 0.018], [0xffffff, 0, 1.77, -7.4, 2, 0.026],
-      [0xff3020, 1.32, 1.76, -5.95, 0, 0.012], [0x30ff60, -1.32, 1.76, -5.95, 0, 0.012]]) {
-      const mt = new THREE.SpriteMaterial({ map: tex, color: hex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false, fog: false });
-      const sp = new THREE.Sprite(mt);
-      sp.raycast = () => {}; // The navigation lights are display only, including on camera-less ground queries.
-      sp.position.set(px, py, pz); sp.scale.setScalar(sz); sp.renderOrder = 4; sp.userData.k = k; sp.userData.sz = sz;
-      own.push(mt); navs.push(sp); root.add(sp);
-    }
-  }
+  function navLights() { lamps = heliLamps(THREE); for (const n of lamps?.list || []) { navs.push(n); root.add(n); } }
   function lights() {
     const bm = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true });
     const bg = new THREE.CylinderGeometry(0, 1, 1, 18, 1, true).translate(0, -0.5, 0);
@@ -156,12 +170,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     rig();
     if (rotorM) rotorM.rotation.y += 26 * dt;
     if (rotorT) rotorT.rotation.x += 34 * dt;
-    // 몸체 등: 밤에 밝고 낮에는 작고 옅게. 비컨은 1초에 한 번, 꼬리 섬광은 1.2초에 두 번
-    clk += dt;
-    for (const n of navs) {
-      const k = n.userData.k, b = k === 1 ? (clk % 1 < 0.16 ? 1 : 0) : k === 2 ? (clk % 1.2 < 0.06 || (clk % 1.2 > 0.18 && clk % 1.2 < 0.24) ? 1 : 0) : 1;
-      n.visible = b > 0; n.material.opacity = 0.55 + night * 0.45; n.scale.setScalar(n.userData.sz * (0.7 + night * 0.5));
-    }
+    lamps?.step(dt, night);
     const hd = hypot(px - x, pz - z), sees = on && !hidden && hd < LOSE;
     // 밤 탐조등
     const lit = sees && night > 0.35;
@@ -188,7 +197,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
       if (solid) solidsOf(coll)?.remove(solid);
       root.removeFromParent(); beam?.removeFromParent(); spot?.removeFromParent();
       for (const o of own) o.dispose?.();
-      own.length = 0; model = null;
+      own.length = 0; lamps?.dispose(); model = null;
     },
   };
 }

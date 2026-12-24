@@ -193,6 +193,7 @@ function traitPlot(scores) {
     <polygon points="${area}" stroke="#ffda79" stroke-width="2" fill="#ffda793b"/>
   </svg>`;
 }
+let busyTold = false;
 export async function report() {
   style(); D.getElementById('god-me')?.remove();
   const { est, log, nItems, nSjt } = await stats(), g = god(), b = B(), demo = b.demo ||= {}, corr = b.corr ||= {};
@@ -270,7 +271,7 @@ export async function report() {
   D.body.appendChild(el);
   let open = true;
   D.exitPointerLock?.();
-  G()?.ensureUi?.().then(u => u?.addBusy?.(() => open)).catch(() => {});
+  G()?.ensureUi?.().then(u => { if (busyTold || !u?.addBusy) return; busyTold = true; u.addBusy(() => !!D.getElementById('god-me')); }).catch(() => {}); // told once: the menu keeps every function it is given
   const close = () => { if (!open) return; open = false; el.remove(); removeEventListener('keydown', kd, true); };
   const kd = e => { if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
   addEventListener('keydown', kd, true);

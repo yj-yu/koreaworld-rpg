@@ -15,10 +15,12 @@ export const capAt = agl => {
 export const withinRoofRange = (y, surface) => y < 700 + Mx(0, surface);
 
 export function createAutoFly(coll, heightAt) {
-  let dest = null, probeT = 0, obst = 0, land = 0, fixed = false;
+  let dest = null, probeT = 0, obst = 0, land = 0, fixed = false, wait = 0;
   const hAt = (x, z) => { const h = heightAt?.(x, z); return Number.isFinite(h) ? h : 0; };
   const topAt = (x, z, pad = 18) => {
-    let t = hAt(x, z), r = coll?.roofAt?.(x, z, 1e5); if (Number.isFinite(r) && r > t) t = r;
+    let t = hAt(x, z);
+    // Infinity also finds buildings with a cut interior, which 1e5 skips.
+    for (const y of [1e5, Infinity]) { const r = coll?.roofAt?.(x, z, y); if (Number.isFinite(r) && r > t) t = r; }
     for (const b of coll?.extra || []) if (b.top > t && x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) t = b.top;
     return t;
   };
@@ -27,9 +29,12 @@ export function createAutoFly(coll, heightAt) {
     get dest() { return dest; },
     start(d) {
       if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z)) { dest = null; return; }
-      dest = { ...d }; probeT = 0; fixed = false;
+      dest = { ...d }; probeT = wait = 0; fixed = false;
     },
     stop() { dest = null; },
+    // Over the destination, whatever is under it: water, a bridge deck or an elevated road lies above the ground that step() aims at.
+    // A spot that walls keep out of reach for 15 s counts too, so the flight always ends on what is below.
+    above: P => !!dest && !dest.pass && (wait > 15 || Mh(dest.x - P.x, dest.z - P.z) < 3),
     // P 위치에서 원하는 속도를 out에 쓴다. 도착하면 true.
     step(dt, P, out) {
       if (!dest || !P || !Number.isFinite(P.x + P.y + P.z)) { out?.set?.(0, 0, 0); return false; }
@@ -51,12 +56,15 @@ export function createAutoFly(coll, heightAt) {
         probeT = .25; obst = gNow;
         const L = Mn(d - 12, V * 3 + 80);
         for (let s = 20; s <= L; s += Mx(25, L / 8)) for (const o of [-14, 0, 14]) obst = Mx(obst, topAt(P.x + ux * s - uz * o, P.z + uz * s + ux * o));
+        // The last 32 m: stay above every roof and wall on the way, then go straight down over the spot.
+        if (d < 32) for (let s = 0; s <= d; s += 3) for (const o of [-1.5, 0, 1.5]) obst = Mx(obst, topAt(P.x + ux * s - uz * o, P.z + uz * s + ux * o, 2));
         land = topAt(dest.x, dest.z, 0);
       }
       const near = d < 140, cruise = Mx(obst + 45, gNow + (far ? 1250 : 90 + Mn(V, FLY_MAX) * .35)); // 8km 넘게 남으면 1250m로 올라 마하 3 순항
-      const T = ps ? Mx(cruise * (near ? 0 : 1), land + 35, obst + 25) : near ? (d < 30 ? land : Mx(land, obst + 8)) : cruise, dy = T - P.y;
+      if (!ps && d < 30) wait += dt0;
+      const T = ps ? Mx(cruise * (near ? 0 : 1), land + 35, obst + 25) : near ? (wait > 15 ? gNow : d < 1.5 ? land : d < 30 ? Mx(land, obst) + 3 : Mx(land, obst + 8)) : cruise, dy = T - P.y;
       // 장애물(한라산, 지리산 등 고지대 포함)보다 낮으면 앞으로 덜 가고 먼저 올라간다.
-      const k = near ? 1 : Mn(1, Mx(.08, (P.y - obst) / 35));
+      const k = near ? (d < 30 && d > 1.5 && wait < 15 && P.y < obst + .5 ? .15 : 1) : Mn(1, Mx(.08, (P.y - obst) / 35));
       let vy = Mx(-Mx(45, agl * .15), Mn(agl > 300 || dy > 60 ? 180 : 70, dy * (near ? 1.6 : 1.1)));
       if (!near && P.y < obst + 20) vy = Mx(vy, Mn(180, (obst + 45 - P.y) * 1.5));
       if (dt0 > 0 && vy < 0) {
@@ -248,6 +256,7 @@ export function createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt,
         // Boots and gauntlets drag over a dry surface.
         if (manual && !wet) { const k = Me(-dt * 1.5); v.x *= k; v.z *= k; }
       }
+      if (autoFly?.on && autoFly.above(P)) { frame.arrived = true; frame.h = 0; return frame; }
       if (landing) { frame.run = hv0; frame.land = g - heightAt(P.x, P.z); frame.h = 0; return frame; }
     }
     frame.skim = wet && P.y - g < 7 && hv0 > 12 ? g : null;

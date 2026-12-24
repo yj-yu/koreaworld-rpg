@@ -12,6 +12,24 @@ export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO =
 export const MAX = [10000, 4000, 14000, 5000, 1200];
 // 덮개별 [덤불, 바위 바탕, 풀 포기] 밀도(STEP 칸 하나에 나올 확률, 무리 잡음,기울기 곱하기 전)
 export const DENS = { 1: [0.55, 0.03, 0.35], 2: [0.08, 0.02, 0.55], 6: [0.05, 0.22, 0.15], 12: [0.06, 0.12, 0.3] };
+// Stone forecourts at N Seoul Tower, OSM ways 1214950315 and 1214950319
+// (ODbL). Local x,z in metres from the game anchor at 37.5512,126.9882.
+// The Blender generator shares these rings and checks the projected origin.
+export const NAMSAN_PAVING = {
+  x:900.021, z:1697.535,
+  east: [[33.6,-13.6], [34.1,-11], [37.6,9.3], [58.6,4.1],
+               [58.3,3.3], [55,-10.4], [53.2,-18.3]],
+  north: [
+    [-41.6,-69.5], [-40.4,-67], [-41.8,-63.1], [-44.5,-61], [-50.5,-59.3],
+    [-57.8,-56.3], [-57.1,-50.4], [-54.7,-44.1], [-49.4,-42.6], [-43.9,-44.1],
+    [-33.6,-45.4], [-28.5,-44.7], [-25.2,-34.1], [-21.4,-35.1], [7.5,-42.8],
+    [13.6,-44.4], [9.3,-45.3], [7,-48.3], [7.3,-52.6], [10.4,-54.8], [36,-59.8],
+    [38.2,-61.7], [41.3,-64.5], [41.8,-67.3], [51.6,-65.1], [54.5,-65.6],
+    [56.6,-68.4], [56.8,-73.2], [55.6,-76.6], [51.9,-79.5], [47,-80.3],
+    [47.6,-84.2], [46.9,-84.4], [40,-85.7], [41.1,-90.5], [1.3,-95.3],
+    [-3.3,-94.1], [-17.9,-79.8], [-37.4,-73.3],
+  ],
+};
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, hash, run } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, floor: Mfloor, PI } = Math;
@@ -335,6 +353,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     const inB = (x, z) => bAt(x, z).some(q => isBldg(q) && pip(x, z, q.pts));
     // Modelled campuses bring their own paths and planting, unknown to rd().
     const mine = campuses.filter(p => { for (let i = 0, a = 1e9, b = -1e9, c = 1e9, d = -1e9; ; i += 2) { if (i >= p.length) return a < X0 + C0 && b > X0 && c < Z0 + C0 && d > Z0; a = Mmin(a, p[i]); b = Mmax(b, p[i]); c = Mmin(c, p[i + 1]); d = Mmax(d, p[i + 1]); } });
+    // Both rings fit inside a single terrain tile. Use the same exclusion
+    // as campus paths for base plants and all their offset shoots.
+    const yard = NAMSAN_PAVING;
+    if (seoul && tx === Mfloor(yard.x / C0) && tz === Mfloor(yard.z / C0)) {
+      for (const ring of [yard.east, yard.north])
+        mine.push(ring.flatMap(([x,z]) => [yard.x+x, yard.z+z]));
+    }
     // A landmark's mown or paved ground (landmark-tree-clear.json) grows grass at most.
     const open = seoul ? [] : clear.filter(c => c[0] > X0 - c[2] && c[0] < X0 + C0 + c[2] && c[1] > Z0 - c[2] && c[1] < Z0 + C0 + c[2]);
     const inCampus = (x, z) => mine.some(p => pip(x, z, p));
@@ -345,6 +370,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       rec.cells++;
       const y = H(x, z), sl = Mhypot(H(x + 2, z) - H(x - 2, z), H(x, z + 2) - H(x, z - 2)) / 4, steep = Mmin(1, Mmax(0, (sl - SLOPE0) / 0.7));
       if (seoul && (y < 46 || sl < .12)) continue;
+      if (!seoul && cv === 6 && sl < .12) continue; // level cells of this kind are paved squares there: nothing grows on them, no boulders
       const n = noise(x, z), r = hash(x * 0.93 + 5.1, z * 1.07), k = hash(z * 0.61, x * 0.77 + 3.3);
       // 고르기: 바위(기울기) → 덤불(무리) → 풀(무리 사이), 한 점에 하나
       // Boulders lie in groups below old outcrops; more of them on Seoul's granite.
@@ -415,7 +441,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     litter.receiveShadow = true;
     // nothing grows through the quays of the passenger harbours: their ground counts as water
     let quays = null; import('../harbours/ports.js').then(m => { quays = Object.values(m.PORTS).map(p => [...p.at, p.ship ? 110 : 34]); }).catch(() => { quays = []; });
-    let view;
+    let view; const crownMat = leaves, green = {}; // inside onRebuild `leaves` is the count of fallen leaves
     const api = createStreetProps({
       ...o, geometry: fan(9, false, bare),
       material: leaves,
@@ -435,9 +461,16 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
           api.mesh.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .68);
           tuft.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .32);
         }
+        // Below the oak belt Jeju's woods stay green all year: evergreen oak, camellia, silvery neolitsea
+        const twigs = bare && !(pz > 43e4 && H(px, pz) < 600);
+        if (bare && twigs === !!green.on) {
+          green.on = !twigs;
+          green.sets ||= [[api.mesh.geometry, sapling.geometry, crownMat.map], [fan(9, false, false), saplingGeo(false), leafMap(false)]];
+          [api.mesh.geometry, sapling.geometry, crownMat.map] = green.sets[+!twigs];
+        }
         view.begin();
         // Pale and thick in winter, half rotted under green trees
-        const age = bare || tint && tint.r > tint.g ? 1 : .62;
+        const age = twigs || tint && tint.r > tint.g ? 1 : .62;
         const strew = (x, z, yaw, big) => {
           if (leaves >= LITTER || (x - px) ** 2 + (z - pz) ** 2 > LITTER_R ** 2) return;
           leaves++;
@@ -453,7 +486,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
           if (it.s[1] < (it.t === 1 ? .7 : it.t ? 0 : .95) && (it.x - px) ** 2 + (it.z - pz) ** 2 > 130 ** 2) return;
           n[it.t]++;
           Q.setFromAxisAngle(UP, it.yaw); if (it.tilt) Q.multiply(Q2.setFromAxisAngle(AX, it.tilt)); if (it.pitch) Q.multiply(Q2.setFromAxisAngle(AZ, it.pitch));
-          view.push(it.t, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)), C.setRGB(...(bare && (it.t === 0 || it.t > 1 && it.t < 4) ? (it.t === 2 ? STRAW : TWIG)[Mfloor(it.yaw * 9) % 4] : it.col)));
+          view.push(it.t, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)), C.setRGB(...(twigs && (it.t === 0 || it.t > 1 && it.t < 4) ? (it.t === 2 ? STRAW : TWIG)[Mfloor(it.yaw * 9) % 4] : it.col)));
           const { x, z } = it;
           if (it.t < 3 && patches < PATCHES && (x-px)**2 + (z-pz)**2 < (it.t === 2 ? 36 : 85)**2) {
             const w = it.s[0] * (it.t === 2 ? .82 : 1.03), d = it.s[2];

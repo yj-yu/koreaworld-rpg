@@ -73,16 +73,25 @@ export function confirmCrossing(load) {
       if(actions.hidden)return;
       actions.hidden=true;
       bar.hidden=false;
+      // The world stands still behind this window. A request that never
+      // answers must leave a way back.
+      const slow=setTimeout(()=>{
+        go.hidden=true;
+        actions.hidden=false;
+        cancel.focus();
+      },12000);
       message.textContent=tr('북한 지도와 주변 지형을 불러오는 중입니다.');
-      try { await load(); done(true); }
+      try { await load(); if(d.open)done(true); }
       catch(e) {
+        if(!d.open)return;
         console.warn('Crossing',e);
+        go.hidden=false;
         bar.hidden=true;
         actions.hidden=false;
         message.textContent=tr('지도를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');
         go.textContent=tr('다시 시도');
         cancel.focus();
-      }
+      } finally { clearTimeout(slow); }
     };
     if(document.pointerLockElement)document.exitPointerLock();
     document.body.append(d);
@@ -95,6 +104,7 @@ export function confirmCrossing(load) {
 // provider untouched. Warm-up failures must release a partial world.
 export async function crossing(streamer, pause, possible, prompt=confirmCrossing, lookup=locate) {
   const inside = await lookup();
+  let turn=0;
   function needed(x,z,moving) {
     // A small margin lets someone circle an island or walk out onto a pier.
     if (streamer.korea?.north) return z>-130000 && !inside(x,z,moving ? 3 : 0);
@@ -106,20 +116,29 @@ export async function crossing(streamer, pause, possible, prompt=confirmCrossing
       return true;
     }
     if (!inside(x,z)) return true;
+    const mine=++turn;
+    let live=true;
+    const check=()=>{ if(!live)throw Error('called off'); };
     async function enter() {
       const kr = await streamer.enableKorea();
+      check();
       await kr.enableNorth();
       try {
+        check();
         await kr.north.warm(x,z);
+        check();
         await streamer.ensureInitial(x,z);
       } catch (e) {
-        kr.disableNorth();
+        if(mine===turn)kr.disableNorth();
         throw e;
       }
     }
     if (spawn) { await enter(); return true; }
     pause();
-    return prompt(enter);
+    const ok=await prompt(enter);
+    live=false;
+    if(!ok && streamer.korea?.north)streamer.korea.disableNorth();
+    return ok;
   }
   return { needed, travel };
 }

@@ -126,7 +126,7 @@ export function createSolids() {
         };
         // a jump on deck still travels with the boat
         if (st.mode === 'walk' && st.pos && carry(st.pos, 2)) {
-          st.yaw += turn; st.camYaw += turn;
+          st.yaw += turn; st.camYaw += turn; const by = st.carried ||= { x: 0, z: 0 }; by.x += shift.x; by.z += shift.z; // people/player.js: no steps for this
           // some boats move after the walker and the camera were placed for this frame
           const g = globalThis.__game;
           for (const o of [g.getPerson?.(), g.camera]) if (o?.position) { o.position.x += shift.x; o.position.y += shift.y; o.position.z += shift.z; }

@@ -54,12 +54,8 @@ function checkJamsilLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, 
   return { id, triangles, bytes: glb.length };
 }
 
-const castle = checkJamsilLandmark({
-  id: 'lotte-castle-gold', chunkFile: 'chunks/c_21_11.bin', name: '롯데캐슬골드', enName: 'Lotte Castle Gold',
-  h: 148.4, ptsLen: 100, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
-});
 const sigma = checkJamsilLandmark({
   id: 'jamsil-sigma-tower', chunkFile: 'chunks/c_21_11.bin', name: '잠실시그마타워', enName: 'Jamsil Sigma Tower',
   h: 116.2, ptsLen: 30, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
 });
-console.log('[PASS] Jamsil Station facades (Lotte Castle Gold, Jamsil Sigma Tower)', castle, sigma);
+console.log('[PASS] Jamsil Station facade (Jamsil Sigma Tower)', sigma);

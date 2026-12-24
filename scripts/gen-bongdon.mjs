@@ -1,7 +1,6 @@
 // Suwon Hwaseong Bongdon, wall 29. Plan from the Uigwe and OSM.
 // See Commons Bongdon Interior, Doorway and From the Wall (2008-11-23).
 import fs from 'node:fs';
-import {fitWall} from './patches/seobuk-bastion.mjs';
 import {finishBrickTower} from './lib/hwaseong-brick.mjs';
 import {addBox,addQuad,createHeritageBuilder} from './lib/heritage-park-kit.mjs';
 import {writeTemple} from './lib/sansa-halls.mjs';
@@ -140,10 +139,9 @@ const o=read('chunks/manifest').origin,lat=+(o.lat-z/o.kz).toFixed(7),lon=+(o.lo
 const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i]=v;};
 const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
 upsert(world.heroLandmarks,{id,name,gu:'경기 수원시',lat,lon,h,exclusionRadius:10,kr:1,est:1});
-world.landmarkDemY[id]=66.7;
+world.landmarkDemY[id]=61.74;
 const coll=[[-9.85,11,-1.55,1.05,F],[-7.92,9.2,1.05,4.05,h],[-5.1,5.66,4.05,6.05,h],[-7.26,8.36,-7.95,-1.55,3.67]];
 upsert(catalog.meta,{id,r:15,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,yOff:0});
-await fitWall(world,catalog,o,'kr-hwaseong-wall-29',id,5,({x,z})=>x>=-12&&x<=13&&z>=-2&&z<=7.3);
 const comment='지방 랜드마크 '+name;
 trees.circles=trees.circles.filter(c=>c[3]!==comment);
 trees.circles.push([lat,lon,10,comment]);

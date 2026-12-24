@@ -1,6 +1,7 @@
 // 깃든 몸을 그 시각 일과가 말하는 자리에 둔다 (12차 비평: 근무 시간에 깃들었는데 몸이 직장에서 9 ~ 14 km 떨어진 거리에 있었다).
 //   머무는 일과(일, 집에서 쉬기와 잠, 카페, 식사, 장보기, 여가): 그 일과 장소(HUD 목표와 같은 자리) 둘레의 보도.
-//   출퇴근길: 경로가 있으면 현재 이동 단계에서 가까운 정류장이나 역 출구, 자료가 없으면 두 일과 장소 사이의 보도.
+//   출퇴근길: 경로가 있으면 현재 이동 단계에서 가까운 정류장이나 역 출구. 자료가 없으면 앞 일과 장소에서 이 일과 장소까지
+//   지난 시간 비율만큼 간 곳에서 가까운 역 출구 (실제 경로는 아님, onTheWay).
 //   보도: 실제 청크 충돌의 바닥 종류가 보도(2)이고 건물에 걸리지 않으며 차로가 아닌 곳. 80 m 안에 없으면 차도와 건물만 피한 곳.
 import { commutePosition } from './commute.js';
 import { PARK_ACT, parkFor, parksReady } from './leisure-places.js';
@@ -17,17 +18,32 @@ export function spotAt(n, h, near, trip) {
   const from = at(plan[i - 1]) || home, f = Math.min(1, Math.max(0, (h - b[0]) / Math.max(.01, b[1] - b[0])));
   const atStop = commutePosition(trip, h * 60)?.at;
   if (atStop) return { lat: atStop.lat, lon: atStop.lon, b, f };
-  return { lat: from.lat + (to.lat - from.lat) * f, lon: from.lon + (to.lon - from.lon) * f, b, f };
+  return { lat: from.lat + (to.lat - from.lat) * f, lon: from.lon + (to.lon - from.lon) * f, b, f, from, to };
 }
+
+/** 출퇴근길에 깃들면 두 곳을 이은 직선 위였다. 그 선은 산과 강도 지나서 아무도 없는 산비탈에서 첫날이 시작되기도 했다.
+ *  실제로는 역을 지나다닌다: 그 자리에서 가까운 역이 가는 길에서 크게 벗어나지 않으면 그 출구, 역이 없으면 두 끝 가운데 가까운 쪽. 좌표는 모두 m.
+ *  exits: 역 출구 [{ x, z }]. 돌려주는 값 { x, z, exit } */
+export const DETOUR = 1.5, SLACK = 1200, REACH = 2500;
+export function onTheWay(p, from, to, f, exits = []) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); let e = null, bd = REACH;
+  for (const q of exits) { const r = d(p, q); if (r < bd) { bd = r; e = q; } }
+  if (e && d(from, e) + d(e, to) <= d(from, to) * DETOUR + SLACK) return { x: e.x, z: e.z, exit: true };
+  return { ...(f < .5 ? from : to), exit: false };
+}
+let EX = null; // 역 출구 [위도, 경도] (지하철과 지도가 이미 받는 파일)
+const exitsOf = O => (EX ||= fetch('data/subway-stations.json').then(r => r.json()).then(j => j.stations.flatMap(s => s.exits?.length ? s.exits : [[s.lat, s.lon]])).catch(() => { EX = null; return []; }))
+  .then(l => l.map(e => ({ x: (e[1] - O.lon) * O.kx, z: (O.lat - e[0]) * O.kz })));
 
 // (x, z) 둘레에서 서 있을 보도 한 점. 충돌 칸이 아직 없으면 null
 //   wet(u, v): water (cover 3). Ground there is the river bed, so the loose fallback never stands on it (a Banpo Han park
 //   anchor put the possessed body in the river, swimming).
-export function sidewalkNear(col, x, z, R = 80, hAt, wet) {
+//   r0: 이 거리부터 찾는다 (역 출구 지붕 안에 서지 않게)
+export function sidewalkNear(col, x, z, R = 80, hAt, wet, r0 = 0) {
   if (!col?.kindAt) return null;
   const free = (u, v) => !col.push?.({ x: u, z: v }, .4) && !col.inTrafficLane?.(u, v, Math.max(col.sidewalkAt?.(u, v) ?? -Infinity, hAt?.(u, v) ?? 0));
   let loose = null;
-  for (let r = 0; r <= R; r += r < 12 ? 2 : 4) {
+  for (let r = r0; r <= R; r += r < 12 ? 2 : 4) {
     const k = r ? Math.max(8, Math.round(r / 2)) : 1;
     for (let j = 0; j < k; j++) {
       const a = j / k * Math.PI * 2, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, kind = col.kindAt(u, v, true);
@@ -39,19 +55,31 @@ export function sidewalkNear(col, x, z, R = 80, hAt, wet) {
 }
 
 // 몸을 옮긴다: 목표 둘레로 먼저 옮겨 청크를 받은 뒤 보도로. { x, z, r(목표에서 m), kind } 또는 null
-export async function placeAt(g, x, z) {
+export async function placeAt(g, x, z, way) {
   if (!g?.teleport) return null;
+  let end = null, r0 = 0;
+  if (way) { // 출퇴근길 { from, to, f }: 역 출구에서 시작한다
+    const O = g.manifest?.origin, e = onTheWay({ x, z }, way.from, way.to, way.f, O ? await exitsOf(O) : []); if (e.exit) { ({ x, z } = e); r0 = 8; } else end = e;
+  }
   const P = g.st?.pos, far = P && Math.hypot(x - P.x, z - P.z) > 2e4;
-  await (far && g.safeTeleport ? g.safeTeleport(x, z) : g.teleport(x, z)); // 다른 지역(전국 시민)은 그 지역 청크부터
+  const tp = far && g.safeTeleport ? g.safeTeleport(x, z) : g.teleport(x, z); // 다른 지역(전국 시민)은 그 지역 청크부터
+  // 27차 비평: 가까운 자리도 teleport가 구역, 표지물 모듈을 다 받을 때까지 기다려, SwiftShader에서 로딩 화면이 걷힌 뒤 36초 동안
+  //   몸이 묶여 있었다. 가까우면 몸은 이미 옮겨졌으니 아래 도로 충돌 칸만 기다린다 (표지물은 뒤에서 계속 온다)
+  if (far) await tp; else Promise.resolve(tp).catch(() => {});
+  const x0 = P?.x, z0 = P?.z;
   const col = g.streamer?.collider;
   // 청크 자료가 와서 도로 충돌 칸이 만들어질 때까지 (최대 약 6초)
-  const C = v => Math.floor(v / 500), wait = () => new Promise(r => setTimeout(r, 100));
-  for (let k = 0; k < 40 && col?.hasRoad && !col.hasRoad(C(x), C(z)); k++) await wait();
-  for (let k = 0; k < 20 && col?.roadReady?.(x, z, 90) === false; k++) await wait();
+  //   27차: 횟수(40 + 20번)가 아니라 실제 시간으로 센다. 느린 기기(SwiftShader 약 1 fps)에서는 100 ms 기다림 한 번이 프레임 하나라 60초가 됐다
+  const C = v => Math.floor(v / 500), wait = () => new Promise(r => setTimeout(r, 100)), t0 = performance.now(), within = ms => performance.now() - t0 < ms;
+  while (within(4e3) && col?.hasRoad && !col.hasRoad(C(x), C(z))) await wait();
+  while (within(6e3) && col?.roadReady?.(x, z, 90) === false) await wait();
   const wet = g.coverAt && ((u, v) => g.coverAt(u, v) === 3);
   // Nothing dry within 80 m (an anchor out on the river): look further before standing on the anchor itself.
-  const s = sidewalkNear(col, x, z, 80, g.heightAt, wet) || (wet?.(x, z) ? sidewalkNear(col, x, z, 300, g.heightAt, wet) : null);
-  if (s && (s.r > .5)) await g.teleport(s.x, s.z);
+  const s = sidewalkNear(col, x, z, 80, g.heightAt, wet, r0) || (wet?.(x, z) ? sidewalkNear(col, x, z, 300, g.heightAt, wet) : null);
+  // 기다리는 동안 플레이어가 걸어갔으면 보도로 되돌려 세우지 않는다
+  if (P && Math.hypot(P.x - x0, P.z - z0) > 6) return { x: P.x, z: P.z, r: Math.hypot(P.x - x, P.z - z), kind: -1 };
+  if (end && s?.kind !== 2) return placeAt(g, end.x, end.z); // 역도 보도도 없는 산길이면 가까운 끝에서
+  if (s && (s.r > .5)) { const t = g.teleport(s.x, s.z); if (far) await t; else Promise.resolve(t).catch(() => {}); } // 보도로 옮기는 것도 같다: 몸은 바로 서고 표지물은 뒤에서
   return s || { x, z, r: 0, kind: col?.kindAt?.(x, z, true) ?? -1 };
 }
 

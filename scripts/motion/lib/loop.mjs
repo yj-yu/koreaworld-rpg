@@ -145,6 +145,29 @@ export function hipWidth(skel, clip, B, want = .19) {
   return gap;
 }
 
+// Brings the thighs of a take on a high stool to the height our clothes are cut for when seated: about level, shins as recorded.
+// A hand on the thigh goes up with it. The waist leans forward as in the short seated clips, up to `waist` radians: seated clothes
+// are picked by the angle between waist and thigh (skirts in people.js). The chest stays as recorded.
+export function levelSeat(skel, clip, B, rest, want = .08, waist = .14) {
+  const id = n => skel.names.indexOf(n), [hips, belly, torso] = ['Hips', 'Abdomen', 'Torso'].map(id), side = new Vector3(1, 0, 0), up = new Vector3(), pitchOf = w => { up.set(0, 1, 0).applyQuaternion(w.Q[hips].clone().multiply(rest.Q[hips].clone().invert())); return Math.atan2(up.z, up.y); };
+  const lean = clip.frames.map(p => pitchOf(fk(skel, p))).sort((a, b) => a - b)[clip.frames.length >> 1], add = Math.max(0, waist - lean);
+  if (add) for (const p of clip.frames) {
+    const w = fk(skel, p), all = new Quaternion().setFromAxisAngle(side, add), half = new Quaternion().setFromAxisAngle(side, add / 2), h = all.multiply(w.Q[hips]), b = half.multiply(w.Q[belly]);
+    p.q[hips] = w.Q[skel.parent[hips]].clone().invert().multiply(h).normalize(); p.q[belly] = h.clone().invert().multiply(b).normalize(); p.q[torso] = b.clone().invert().multiply(w.Q[torso]).normalize();
+  }
+  const X = new Vector3(), arm = s => ['UpperArm', 'LowerArm', 'Wrist'].map(n => skel.names.indexOf(`${n}.${s}`)), at = clip.frames.map(p => fk(skel, p)), out = {};
+  for (const s of ['L', 'R']) {
+    const [hip, knee] = B.leg[s], dirs = at.map(w => w.P[knee].clone().sub(w.P[hip]).normalize()), pitch = dirs.map(d => Math.asin(d.y)).sort((a, b) => a - b)[dirs.length >> 1]; out[s] = want - pitch;
+    clip.frames.forEach((p, k) => {
+      const w = at[k], d = dirs[k], r = new Quaternion().setFromAxisAngle(X.set(-d.z, 0, d.x).normalize(), want - pitch), near = w.P[skel.names.indexOf(`Wrist.${s}`)], v = near.clone().sub(w.P[hip]);
+      const long = v.dot(d), off = v.clone().addScaledVector(d, -long).length(), hold = Math.max(0, Math.min(1, (.24 - off) / .1)) * (long > 0 ? 1 : 0);
+      p.q[hip] = w.Q[skel.parent[hip]].clone().invert().multiply(r).multiply(w.Q[hip]).normalize(); p.q[knee] = r.clone().multiply(w.Q[hip]).invert().multiply(w.Q[knee]).normalize();
+      if (hold) { const t = r.clone().slerp(new Quaternion(), 1 - hold), wrist = skel.names.indexOf(`Wrist.${s}`); legIK(skel, p, arm(s), v.applyQuaternion(t).add(w.P[hip]), t.clone().multiply(w.Q[wrist])); }
+    });
+  }
+  return out;
+}
+
 export function upright(skel, clip, B, want = -.01) {
   const h = skel.names.indexOf('Head'), W = clip.frames.map(p => fk(skel, p)), n = W.length; let a = 0;
   W.forEach(w => { const f = w.P[B.leg.L[2]].clone().add(w.P[B.leg.R[2]]).multiplyScalar(.5), v = w.P[h].clone().sub(f); a += Math.atan2(v.z - .04, v.y) / n; });

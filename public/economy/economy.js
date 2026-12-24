@@ -249,8 +249,14 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   const jobKey = 'seoulworld-rpg.parttime.v1', jobDays = new WeakSet();
   const lifeNow = () => (typeof G.npc === 'function' ? G.npc() : G.npc)?.life;
   const clk = () => { const h = G.clockH?.(); return h >= 0 ? h % 24 : kstNow().h; };
-  const workedToday = () => { const l = lifeNow(); if (l?.done) return jobDays.has(l.done); try { return +localStorage.getItem(jobKey) === kstNow().day; } catch { return false; } };
-  const markWorked = () => { const l = lifeNow(); if (l?.done) jobDays.add(l.done); else try { localStorage.setItem(jobKey, String(kstNow().day)); } catch {} };
+  // 새로고침하거나 다른 몸에 다녀오면 life.done이 새로 생긴다. 일한 날과 시각을 몸의 생활 저장(life.v1 pt)에도 적어 같은 날 두 번 일하지 않게 한다
+  const jobSeen = new WeakSet(), jobToday = l => {
+    const s = G.life?.state; if (!s) return;
+    if (!jobSeen.has(l)) { jobSeen.add(l); if (s.pt?.day === kstNow().day && clk() >= s.pt.h) jobDays.add(l.done); }
+    if (s.pt && !jobDays.has(l.done)) { delete s.pt; G.life.save?.(); }
+  };
+  const workedToday = () => { const l = lifeNow(); if (l?.done) { jobToday(l); return jobDays.has(l.done); } try { return +localStorage.getItem(jobKey) === kstNow().day; } catch { return false; } };
+  const markWorked = () => { const l = lifeNow(); if (l?.done) { jobSeen.add(l); jobDays.add(l.done); if (G.life?.state) { G.life.state.pt = { day: kstNow().day, h: clk() }; G.life.save?.(); } } else try { localStorage.setItem(jobKey, String(kstNow().day)); } catch {} };
   const shopOpen = o => { const p = HOURS[o.id] || HOURS.TRADE, h = Math.floor(clk()); return p[h % 24] >= .1 && p[Math.floor(clk() + JR.span(o.hours) - .01) % 24] >= .1; };
   // 10차 비평: 일하는 사람이 근무 시간(지금부터 4시간 안에 일이나 출근길)에 알바를 잡지 않는다. 무직, 학생, 은퇴, 구직중은 된다
   const freeJob = n => !n || !earns(n) || n.age < 19;
@@ -274,6 +280,9 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     G.phone?.().then(p => p.setNav?.({ name: o.name, x: o.x, z: o.z, quiet: 1 })).catch(() => {});
     toast(`${o.icon} ${o.name} 알바 지원: 가게에 가면 근무가 시작됩니다 (시급 ${won(o.hourly)})`);
   }
+  // 지원한 알바와 하던 근무는 그 몸의 것이다. 몸이 바뀌면 다음 몸의 지갑으로 들어가지 않게 그 자리에서 끝낸다
+  const leaveBody = () => { if (!job) return; if (job.t0 && job.rt) return endShift((Date.now() - job.t0) / 1e3); job.close?.(); if (job.t0) toast('가게를 떠나서 근무가 취소됐어요'); job = null; };
+  globalThis.addEventListener?.('koop:body-save', leaveBody);
   const busyWord = j => { const g = guOf(j.x, j.z), p = HOURS[j.id] || HOURS.TRADE, h = (j.h0 + JR.span(j.hours) * (1 - Math.max(0, j.left) / j.total)) % 24, v = p[Math.floor(h)] * dayF(kstNow().day, Math.max(0, g), j.id); return v < 0.25 ? '한산' : v < 0.6 ? '보통' : v < 0.9 ? '붐빔' : '아주 붐빔'; };
   // 13차: 근무 1분 동안 그 가게 손님 곡선만큼 손님이 오고, 가게 메뉴판에서 주문한다 (job-shift.js). 시급은 그대로
   const menuOf = j => { const J = shopRules(), k = J ? shopKind(j.name, j.cat) : ''; return (J && (mealBoard(J, k, j.name) || J.menu?.[k] || (j.id === 'FOOD' ? J.board?.food : null))) || []; }; // 종류를 모르는 음식점은 흔한 밥집 메뉴판 (추정)
@@ -311,6 +320,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     job = null;
   }
   function tickJob(dt) {
+    { const l = lifeNow(); if (l?.done) jobToday(l); }
     if (!job) return;
     const P = G.st.pos, d = Math.hypot(job.x - P.x, job.z - P.z);
     if (!job.t0) { if (d < 25) { const me = lifeNow()?.n; if (workedToday() || !shopOpen(job) || jobBar(job, me) || (!freeJob(me) && dutyEnd(me, clk(), job.hours))) { toast('지금은 근무를 시작할 수 없어요 (오늘 이미 일했거나, 가게가 닫았거나, 본업 시간이거나, 나이 제한에 걸려요)'); job = null; return; } job.t0 = Date.now(); job.h0 = clk(); job.rt = liveNow(); job.total = job.rt ? JR.span(job.hours) * 3600 : 60; startShift(job); toast(job.rt ? `⏱️ ${job.name}에서 근무 시작: ${job.hours}시간과 쉬는 시간 ${R(JR.breakMin(job.hours))}분. 함께하는 세상이라 실제 시간으로 흘러요. 가게를 떠나면 일한 만큼 받고 끝나요` : `⏱️ ${job.name}에서 근무 시작: ${job.hours}시간과 쉬는 시간 ${R(JR.breakMin(job.hours))}분 (1분 동안 가게 근처에 있어 주세요)`); } return; }
@@ -442,7 +452,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     korea: () => loadNat().then(() => (NB ? { B: NB, now: () => (syncNat(), { ...C.indicators(NB, nst), week: wk, hist: nhist }), region: id => regionView(rIx(id)), regionAt: (x, z) => { const id = regionOf(x, z) || (guOf(x, z) >= 0 ? '서울' : null); return id ? regionView(rIx(id)) : null; } } : null)),
     on: (k, f) => { if (k === 'event') listeners.add(f); return () => listeners.delete(f); }, events: () => evs.slice(), render, app,
     setToast: on => { sv.toast = on ? 1 : 0; save(); },
-    dispose() { clearInterval(iv); clearTimeout(newsTimer); controller.abort(); tables.clear(); },
+    dispose() { globalThis.removeEventListener?.('koop:body-save', leaveBody); clearInterval(iv); clearTimeout(newsTimer); controller.abort(); tables.clear(); },
   };
   G.econ = api;
   return api;

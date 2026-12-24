@@ -167,6 +167,34 @@ vec2 pavers(vec2 p,float kind,vec2 f){
   return vec2(mix(tone,.99,S(.35,1.5,max(n.x,n.y)))*lot,joint);
 }
 /* /road age */
+/* sea */
+// The map comes from public/nature/sea.js. uSea[0]: corner and 1/cell of the near map, on. uSea[1]: the same of the wide map, wave height.
+// uSea[2]: colour of deep water, slope of a sandy bed. uSea[3]: how fast each colour fades with depth, milkiness of the shallows.
+uniform sampler2D tSea;uniform vec4 uSea[4];
+// Metres to the shore (land is negative), surge, share of sand on the nearest shore, share of open sea.
+vec4 seaAt(vec2 w){
+  vec2 a=(w-uSea[0].xy)*uSea[0].z,b=(w-uSea[1].xy)*uSea[1].z,e=abs(a-255.5),g=abs(b-127.5),o=vec2(0.);
+  float near=1.-S(225.,250.,max(e.x,e.y)),wide=1.-S(112.,125.,max(g.x,g.y));
+  vec4 far=vec4(2550.,1.,0.,1.);
+  if(wide>0.){vec4 t=textureGrad(tSea,(b+vec2(.5,512.5))/vec2(512.,768.),o,o);far=mix(far,vec4(t.x*2550.,t.yzw),wide);}
+  if(near>0.){vec4 t=textureGrad(tSea,(a+.5)/vec2(512.,768.),o,o);t.x=t.x*127.5-24.;t.x=mix(t.x,max(t.x,far.x),S(60.,100.,t.x));far=mix(far,t,near);}
+  return far;
+}
+// trN with its slope: height, then change per unit of p.
+vec3 seaN(vec2 p){
+  vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f),d=6.*f*(1.-f);
+  float a=trH(i),b=trH(i+vec2(1.,0.))-a,c=trH(i+vec2(0.,1.))-a,k=trH(i+vec2(1.))-a-b-c;
+  return vec3(a+b*u.x+c*u.y+k*u.x*u.y,d*vec2(b+k*u.y,c+k*u.x));
+}
+// Wind sea with sharp crests: slope in xy, height 0 to 1 in z. The scales have no common period.
+vec3 seaCrest(vec2 l,vec2 f,vec2 go){
+  vec3 n=seaN(r03(l,f,1024.)+go);
+  float r=2.*n.x-1.;
+  return vec3(-2.*sign(r)*n.yz*f*S(0.,.12,abs(r)),1.-abs(r));
+}
+// One long swell. k holds whole waves per 8192 m, so it meets itself when the local origin moves.
+vec2 seaSwell(vec2 l,vec2 k,float speed){vec2 q=k*7.6699039e-4;float a=dot(l,q)+uTime*speed;return q*cos(a);}
+/* /sea */
 /* wood */
 #define KR_CANOPY
 // The paved squares share this text without the season of the ground.

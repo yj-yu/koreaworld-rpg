@@ -8,7 +8,7 @@ const HELMET = ['#eceeee', '#1b1c1f', '#b8201f', '#1f4f9c', '#5d6268'], JACKET =
 
 // Every scooter keeps its rider: a riding helmet (two in five closed, the rest open with the shield up), a dark jacket and gloves of
 // nobody's brand. Ages and shares are estimates.
-function dress(id) {
+export function dress(id) {
   return look => {
     const q = look.hashOf(id), age = 21 + q % 34, female = q % 100 < 8, profile = look.archAvatar({ uuid: id, age }, female ? 'kr-youth-f' : 'kr-youth-m'), top = JACKET[(q >>> 8) % 5];
     if (look.seasonOf(new Date(Date.now() + 324e5).getUTCMonth() + 1) === 'w') profile.trim = 'puffer'; else delete profile.trim; Object.assign(profile, { top: female ? 'f-casual-top' : 'm-casual-top', legs: female ? 'f-casual-legs' : 'm-casual2-legs' }); Object.assign(profile.colors, { top, bottom: '#25272c', shoes: '#1a1b1e' });

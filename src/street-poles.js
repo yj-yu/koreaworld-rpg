@@ -123,7 +123,8 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
   // 물 위(하천 옆길)에도 세우지 않는다
   // 공원,잔디,모래밭 한가운데 길(한강공원 산책로 등)엔 전봇대가 없다: 사방 10,20m 8곳 중 6곳 이상이 숲(1),잔디(2),모래(8),갯벌(9),습지(10)이고 잔디가 한 곳이라도 있으면 생략(숲만인 산동네 골목은 그대로)
   //   땅 색은 길 폭 + 6m 안을 도시(0)로 칠해 두어 공원 길 바로 옆은 잔디로 안 잡힌다: 잔디 3곳 이상이거나, 잔디가 있고 60,120m 안에 물(3)이 있으면(강,하천 둔치 공원) 생략
-  const park = (x, z) => { if (!coverAt) return false; if (coverAt(x, z) === 3) return true; let n = 0, g = 0, w = 0; for (const [a, b] of [[10, 0], [-10, 0], [0, 10], [0, -10], [20, 0], [-20, 0], [0, 20], [0, -20]]) { const c = coverAt(x + a, z + b); if (c === 2) g++; if (c === 1 || c === 2 || c > 7 && c < 11) n++; if (coverAt(x + a * 6, z + b * 6) === 3) w++; } return g > 2 || g > 0 && (n > 5 || w > 0); };
+  //   돌로 포장한 광장(6)이 8곳 중 3곳 이상이면 광장 한가운데이므로 생략(수원 화성행궁 광장)
+  const park = (x, z) => { if (!coverAt) return false; if (coverAt(x, z) === 3) return true; let n = 0, g = 0, w = 0, q = 0; for (const [a, b] of [[10, 0], [-10, 0], [0, 10], [0, -10], [20, 0], [-20, 0], [0, 20], [0, -20]]) { const c = coverAt(x + a, z + b); if (c === 2) g++; if (c === 6) q++; if (c === 1 || c === 2 || c > 7 && c < 11) n++; if (coverAt(x + a * 6, z + b * 6) === 3) w++; } return q > 2 || g > 2 || g > 0 && (n > 5 || w > 0); };
   const maxCount = 1500;
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;

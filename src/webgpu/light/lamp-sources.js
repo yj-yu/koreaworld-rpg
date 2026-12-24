@@ -5,7 +5,7 @@ import { BEAM, HALF, LAMP, PANEL } from './clusters.js';
 // Only with ?lamps=1 until their cost on real graphics cards is known. Without it nothing here runs or is compiled.
 export const WANTED = !globalThis.location || new URLSearchParams(location.search).get('lamps') === '1';
 export const LUX = 1 / 30;
-export const SPREAD = .75, EVEN = .3; // falloff and levelling of the ground map in street-glow.js
+export const SPREAD = .75, EVEN = .3, MAST = 9.9, POOL = .95, CORE = .8; // falloff and levelling of the ground map in street-glow.js
 const WARM = [1, .80, .58], SHOP = [1, .91, .78]; // the colours of public/app-ext/street-glow.js
 const LAMP_REACH = 44, CANDELA = 110; // a lit sign, per square metre and at white. Real ones give several times
 // more (estimate), but the picture shows signs dimmer than they are, and nothing may be lit brighter than its lamp looks
@@ -43,7 +43,7 @@ export function level(lamps, falloff) {
   return lamps;
 }
 
-const falloff = (r, h) => (1 + SPREAD * (r / h) ** 2) ** -1.5;
+export const falloff = (r, h) => (1 + SPREAD * (r / h) ** 2) ** -1.5 + (Math.abs(h - MAST) < .01 ? POOL * Math.exp(-((r / h / CORE) ** 2)) : 0);
 // A shopping street has more signs than anyone could tell apart by their light. Those within a few metres on one wall
 // shine as one, from their common middle.
 const PATCH = 5; // metres
@@ -86,8 +86,8 @@ export function stillLamps(grid, { lamps = [], low = [[], []], signs = [], poles
   for (const p of lamps) {
     if (!near(p.x, p.z)) continue;
     const dx = p.hx - p.x, dz = p.hz - p.z, arm = hypot(dx, dz) || 1;
-    if (p.tee) for (const s of [-1, 1]) list.push({ x: p.x + dx * .5 * s, z: p.z + dz * .5 * s, y: p.y, h: 9.9, r: 50, k: .62, ax: dx * s / arm, az: dz * s / arm });
-    else list.push({ x: p.hx, z: p.hz, y: p.y, h: 9.9, r: 50, k: 1, ax: dx / arm, az: dz / arm });
+    if (p.tee) for (const s of [-1, 1]) list.push({ x: p.x + dx * .5 * s, z: p.z + dz * .5 * s, y: p.y, h: MAST, r: 50, k: .62, ax: dx * s / arm, az: dz * s / arm });
+    else list.push({ x: p.hx, z: p.hz, y: p.y, h: MAST, r: 50, k: 1, ax: dx / arm, az: dz / arm });
   }
   for (const some of low) for (const p of some || []) if (near(p.hx, p.hz)) list.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * 1.3 });
   for (const p of level(list, falloff)) {

@@ -51,7 +51,7 @@ export async function createPlayer(host, localSkin) {
     try { const { look, id } = await lookOf(profile, indoors); if (mine !== turn) return; next = await createSolo(stage, look, id); } catch (e) { if (mine === turn) worn = ''; throw e; }
     if (mine !== turn) return next.dispose(); if (localSkin) next.obj.traverse(localSkin); next.step(0);
     await rehearse(next, mine); if (mine !== turn) return next.dispose();
-    const seen = body; next.obj.name = 'seoul-quaternius-avatar'; next.obj.userData.settle = () => next.person.settle(0); next.obj.userData.sits = true; next.obj.userData.look = next.look;
+    const seen = body; next.obj.name = 'seoul-quaternius-avatar'; next.obj.userData.settle = () => next.person.settle(0); next.obj.userData.sits = true; next.obj.userData.look = next.look; Object.defineProperty(next.obj.userData, 'person', { value: next.person }); /* for mirror.js; hidden, so that copies of the body do not try to copy it */
     body = next; held.clear(); carried.clear(); jobs = new Set(); cue = ''; layers = 0; shade = next.person.group.getObjectByName('ground'); next.step(0); seen?.dispose();
   }
 
@@ -95,7 +95,7 @@ export async function createPlayer(host, localSkin) {
       keep('tread', prone && mo.swB < .5 && mo.swC < .5); keep('climb_out', climb != null, { arg: { k: climb } }); keep('book', (mo.readF || 0) > .2);
       // the place's own movements. Those with an end start over for as long as they are asked for
       const list = job?.do ? [].concat(job.do) : []; if (job?.at) for (const k in job.at) job.arg[k] = own(job.at[k]); for (const x of jobs) if (!list.includes(x)) { jobs.delete(x); body.acts.stop(x); }
-      for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; if (job.fresh) a.t = 0; } if (job?.fresh) job.fresh = false;
+      for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9, out: .15 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; if (job.fresh) a.t = 0; } if (job?.fresh) job.fresh = false;
       carry(state.mode === 'walk' && !busy && !swim && !fly && !falling && !state.bike ? state.seat?.hands || state.hands : null);
       if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
       const now = mo.fid && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
@@ -104,7 +104,9 @@ export async function createPlayer(host, localSkin) {
       // a lean of the whole person about their toes: this body bends its back instead
       body.obj.rotation.x = job?.upright ? -host.rotation.x : 0; ground(!(swim || fly || air || job?.lie || state.bike || state.mode === 'drive' || job?.off), state);
       // Position and camera answer the keys at once; only the body is up to a hand's breadth or two behind and settles.
-      const afoot = !still && !sitting && (!job || !!job.over), at = host.position, yaw = host.rotation.y; if (!afoot) weight.set(at.x, at.z, yaw); else weight.step(dt, at.x, at.z, yaw);
+      const afoot = !still && !sitting && (!job || !!job.over), at = host.position, yaw = host.rotation.y, by = state.carried;
+      if (by) { if (Math.abs(by.x) + Math.abs(by.z) < 5) { weight.x += by.x; weight.z += by.z; } by.x = by.z = 0; }                    // moved by the car or ship underfoot: no step of their own
+      if (!afoot) weight.set(at.x, at.z, yaw); else weight.step(dt, at.x, at.z, yaw);
       const dx = weight.x - at.x, dz = weight.z - at.z, s = Math.sin(yaw), k0 = Math.cos(yaw); body.obj.position.x = dx * k0 - dz * s; body.obj.position.z = dx * s + dz * k0;
       // Up and down a step the position jumps; the body takes a moment for it, and stands as low as its lower foot needs.
       const jump = at.y - tall; tall = at.y; if (!afoot || !state.onGround) rise = 0; else { if (Math.abs(jump) > .03 && Math.abs(jump) < .45) rise = Math.max(-.4, Math.min(.4, rise - jump)); rise *= Math.exp(-11 * dt); } body.obj.position.y = rise + body.down; const floor = afoot && state.onGround ? game()?.surfaceAt?.(at.x, at.z, at.y, 1.2) : NaN; body.ground = Math.abs(floor - at.y) < .3 ? heights : null; body.afoot = afoot && !!state.onGround && !falling;

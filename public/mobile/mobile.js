@@ -299,6 +299,21 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     // A toggled run key outlives normal touchend, including after the stick is released.
     if (e.type === 'touchcancel' || vKeys.size > Number(running) || L.id !== null || drive.held || pinch.size || runTap || boostHeld || jumpHeld || descendHeld) clearVirtualInputs();
   };
+  // A browser makes no click from a second finger, so buttons did nothing while the other thumb held the stick or a pedal.
+  // Controls that act on pointerup themselves stop the event before it gets here.
+  let tap2 = null, made = null;
+  const onTap2 = e => {
+    if (!enabled || e.pointerType !== 'touch' || e.isPrimary) return;
+    const b = e.target.closest?.('button, [role=button]');
+    if (e.type === 'pointerdown') tap2 = b && { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, b };
+    else if (tap2?.id === e.pointerId) {
+      const t = tap2; tap2 = null;
+      if (b === t.b && !b.disabled && e.timeStamp - t.at < 1000 && Mh(e.clientX - t.x, e.clientY - t.y) < 16) { made = { b, at: e.timeStamp }; b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: t.x, clientY: t.y })); }
+    }
+  };
+  // Should a browser click for that finger after all, one tap must not count twice.
+  const onOwn = e => { if (made && e.isTrusted && e.timeStamp - made.at < 500 && made.b.contains(e.target)) { made = null; e.preventDefault(); e.stopImmediatePropagation(); } };
+  addEventListener('pointerdown', onTap2); addEventListener('pointerup', onTap2); addEventListener('click', onOwn, true);
   addEventListener('touchend', onTE, true); addEventListener('touchcancel', onTE, true);
   addEventListener('resize', syncClasses); addEventListener('blur', clearVirtualInputs); addEventListener('pagehide', clearVirtualInputs); D.addEventListener('visibilitychange', onVis);
   cq.addEventListener?.('change', onCq); topBtn?.addEventListener('click', onTop);
@@ -309,6 +324,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     update, setEnabled, toggle, setLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
     dispose() {
       if (disposed) return; disposed = true; adoptMo?.disconnect(); clearVirtualInputs(); drive.show(false); style.remove();
+      removeEventListener('pointerdown', onTap2); removeEventListener('pointerup', onTap2); removeEventListener('click', onOwn, true);
       removeEventListener('touchend', onTE, true); removeEventListener('touchcancel', onTE, true);
       removeEventListener('resize', syncClasses); removeEventListener('blur', clearVirtualInputs); removeEventListener('pagehide', clearVirtualInputs); D.removeEventListener('visibilitychange', onVis);
       cq.removeEventListener?.('change', onCq); topBtn?.removeEventListener('click', onTop);

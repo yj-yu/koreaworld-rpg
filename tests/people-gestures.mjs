@@ -45,6 +45,12 @@ for (const [i, p] of people.entries()) {
 { const p = people[0], poser = actors[0], actor = createActor(); let last = null, worst = 0; for (let f = 0; f < 60 * 9; f++) { const t = f / 60; if (f === 30) actor.start('wave'); if (f === 200) actor.start('phone'); if (f === 420) actor.stop(); const shown = actor.step(1 / 60); poser.apply({ clip: 'stand', phase: t / 6 }, shown); const w = where(p, 'Wrist.R'); if (last) worst = Math.max(worst, dist(w, last)); last = w; } assert.ok(worst < .09, `the hand jumps ${worst.toFixed(3)} m in one frame`); }
 
 // 5. in the shared crowd somebody else plays the clip and hands over the bones; the result is the same, and fingers come back
+// somebody who was knocked down sits up before they stand, and never jumps from one to the other
+{ const p = person('woman'), poser = createPoser(bank, p), acts = createActor(); acts.start('knocked_down'); let was = null, sat = false, most = 0;
+  const frame = () => { poser.apply({ clip: 'stand', phase: .3 }, acts.step(1 / 60)); return [where(p, 'Head')[1], where(p, 'Hips')[1]]; };
+  const tall = (poser.apply({ clip: 'stand', phase: .3 }, []), where(p, 'Head')[1]); for (let i = 0; i < 90; i++) was = frame(); assert.ok(was[0] < .5, `lies: ${was[0]}`); acts.stop('knocked_down');
+  for (let i = 0; i < 60; i++) { const now = frame(); most = Math.max(most, Math.abs(now[0] - was[0])); sat ||= now[1] < .45 && now[0] > now[1] + .4; was = now; }
+  assert.ok(sat && Math.abs(was[0] - tall) < .02 && most < .12, `getting up: sat ${sat}, head ${was[0]} of ${tall}, ${most} m in a frame`); }
 { const p = person('woman'), poser = createPoser(bank, p), look = () => Object.fromEntries(Object.entries(p.bones).map(([n, b]) => [n, b.quaternion.toArray()])), g = [at('umbrella', 1.3)]; poser.apply({ clip: 'stand', phase: .3 }, []); const plain = look(); poser.apply({ clip: 'stand', phase: .3 }, g); const want = look();
   for (const n in plain) p.bones[n].quaternion.fromArray(plain[n]); const names = new Set(bank.bones), clip = () => { for (const n of names) p.bones[n]?.quaternion.fromArray(plain[n]); }; for (let f = 0; f < 3; f++) { clip(); poser.apply({}, g); } const got = look(); for (const n in want) assert.ok(dist(want[n], got[n]) < 1e-6, `${n} differs in the crowd`);
   clip(); poser.apply({}, []); const end = look(); for (const n in plain) assert.ok(dist(plain[n], end[n]) < 1e-6, `${n} does not come back after a gesture`); }

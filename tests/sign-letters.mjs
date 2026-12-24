@@ -1,5 +1,6 @@
 // Signs built a slice per frame: few new letters at a time, and the same mesh and letter sheet as when built at once.
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 
 // Each letter leaves its own mark, so a letter in the wrong cell shows.
 const code = t => [...t].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 7);
@@ -22,7 +23,7 @@ globalThis.OffscreenCanvas = class {
     };
   }
 };
-const { createSignChunkTask, setSignBrands } = await import('../src/signs.js');
+const { createSignChunkTask, setSignBrands, setSignFaces } = await import('../src/signs.js');
 const { getSignAtlas, disposeSignAtlas } = await import('../src/sign-glyphs.js');
 setSignBrands({ '별빛상회': ['#ffffff', '#123456', { t: [['STAR', '#ff0000'], ['빛', '#00ff00']], g: [['M8 8H40V40H8Z', '#0000ff']] }] });
 
@@ -55,5 +56,28 @@ const sliced = build(0); // out of time from the start: the least each call may 
 assert.ok(whole.n > 200 && whole.info.signCount > 100);
 assert.ok(sliced.worst <= 1 && most <= 8, `one call measured ${sliced.worst} letters and painted ${most}`);
 for (const k of ['n', 'sheet', 'info', 'index', 'arrays']) assert.deepEqual(sliced[k], whole[k], k);
+
+// Names whose letters are all in a face take that face, brands and other names keep the plain one, and the lowest quality has only the plain one.
+const drawn = names => {
+  disposeSignAtlas();
+  const fonts = [], proto = globalThis.OffscreenCanvas.prototype, own = proto.getContext;
+  proto.getContext = function () { const g = own(); return Object.assign(g, { measureText: t => (fonts.push([g.font.match(/sg\d/)?.[0] || '', t]), { width: 40 }) }); };
+  const task = createSignChunkTask(names.map((n, i) => [1.5 + i * 3, 1, 0, 0, n]), () => 0, .08, { blds: blds.slice(0, 1), pip });
+  while (!task.done) task.step(Infinity);
+  proto.getContext = own;
+  return fonts;
+};
+const brand = { '별빛상회': ['#ffffff', '#123456'] }, faces = { sets: ['가나다라', '별빛상회나무'], rules: [['나무', '2'], ['', '1']] };
+setSignBrands(brand, { rooms: [], faces });
+assert.deepEqual(drawn(['가나다', '나무']), [['sg1', '가'], ['sg1', '나'], ['sg1', '다'], ['sg2', '나'], ['sg2', '무']]);
+assert.ok(drawn(['가나마', '별빛상회']).every(f => f[0] === ''));
+setSignFaces(false);
+assert.ok(drawn(['가나다', '나무']).every(f => f[0] === ''));
+const look = JSON.parse(readFileSync(new URL('../public/data/sign-brands.json', import.meta.url))).look.faces;
+assert.equal(look.files.length, look.sets.length);
+for (const f of look.files) assert.ok(existsSync(new URL(`../public/data/sign-fonts/${f}.woff2`, import.meta.url)), f);
+for (const [r, picks] of look.rules) assert.ok(RegExp(r) && [...picks].every(p => p >= 0 && p <= look.files.length), r);
+assert.equal(look.rules.at(-1)[0], '', 'the last rule takes every name');
+assert.ok(look.sets.join('').length <= 720, 'each letter of a face costs 4 KB');
 disposeSignAtlas();
 console.log(`[PASS] ${whole.info.signCount} signs with ${whole.n} letters are the same built in slices or at once`);

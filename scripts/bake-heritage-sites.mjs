@@ -33,6 +33,8 @@ for (const { g } of J.tumuli) {
   const k = Math.sqrt(Math.abs(A) / (Math.PI * a * b)); a *= k; b *= k;
   if (b < 3) continue;
   const yaw = Math.atan2(-xzm, l1 - zz), h = Math.min(23, Math.max(1.2, 0.27 * 2 * Math.sqrt(a * b)));
+  // 황남대총은 남분과 북분이 붙은 쌍무덤(높이 23, 22 m): 고리 하나를 남북 두 봉분으로 나눈다. 갈라진 자리와 반경은 추정
+  if (Math.hypot(cx - 197116.3, cz - 191671.9) < 2) { for (const [d, t] of [[-16, 22], [16, 23]]) tum.push([r1(cx), r1(cz + d), r1(a * .736), r1(b * .736), Math.round(yaw * 180 / Math.PI), t]); continue; }
   tum.push([r1(cx), r1(cz), r1(a), r1(b), Math.round(yaw * 180 / Math.PI), r1(h)]);
 }
 const shops = J.shops.flatMap(({ p: [lo, la], k }) => { const [x, z] = xz(lo, la); return [r1(x), r1(z), { s: 0, c: 1, r: 2 }[k]]; });

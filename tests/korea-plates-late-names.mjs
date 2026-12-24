@@ -244,6 +244,29 @@ assert.ok(kr2.nameRev > 0, `korea-stream counts tiles with road names (${kr2.nam
   assert.ok(shown.length >= 3 && shown.every(h => NAMES.includes(h.roadKo)), 'plates take the OSM names once they arrive, with no move and no chunk commit');
 }
 console.log('[PASS] 2. late road names fill the regional plates');
+// 2b. A junction keeps the name it found, not the name tile: 40 places all over Seoul left 67 of 70 tiles in memory (0.2 MB each)
+{
+  (await import('node:v8')).setFlagsFromString('--expose_gc');
+  const gc = (await import('node:vm')).runInNewContext('gc');
+  const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true, camYaw: 0 };
+  const src = kr2.roadNamesAt(X, Z), old = [];
+  let names = null, rev = 1;
+  const load = () => { names = { ...src }; old.push(new WeakRef(names)); rev++; };
+  const T = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll: tcoll, st, streamer: streamerOf({ roadNamesAt: () => names, get nameRev() { return rev; } }), busLines: ws.busLines });
+  await T.readySignals;
+  T.onTeleport(st.pos);
+  const run = async () => { for (let k = 0; k < 240; k++) { T.update(1 / 30, st.pos, null, null); if (k % 30 === 29) await new Promise(r => setTimeout(r, 1)); } };
+  const plates = () => T.getSignalState().heads.filter(h => h.plate).map(h => [h.x, h.z, h.roadKo].join()).join('|');
+  load(); await run();
+  const first = plates();
+  load(); await run();
+  assert.ok(first && plates() === first, 'the same tile loaded again gives the same plates');
+  names = null;
+  for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 20)); gc(); }
+  assert.equal(old.filter(r => r.deref()).length, 0, 'name tiles the streamer has let go stay in memory');
+  assert.equal(plates(), first, 'the plates stay up without the tile');
+}
+console.log('[PASS] 2b. junctions do not hold on to name tiles');
 // 3
 {
   const { poolSize, POOL_MIN_W } = await import('../src/props/streetlights.js');

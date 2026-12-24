@@ -56,7 +56,7 @@ if (!process.argv[2]) {
     }
     if (lead) nLead++;
   }
-  assert.ok(total >= 4000, `${Math.round(total)} m of walkway`); assert.ok(inLead >= 600 && nLead >= 6, `${Math.round(inLead)} m in the lead's stretch`);
+  assert.ok(total >= 4000, `${Math.round(total)} m of walkway`); assert.ok(inLead >= 600 && nLead >= 1 && Math.max(...HW.lines.map(q => q.length)) >= 200, `${Math.round(inLead)} m in ${nLead} lines in the lead's stretch`);
   // the north wall west of Hwahongmun (kr-hwaseong-wall-6, landmarkDemY 60.98, GLB walkway 5.02 m; collision top 6.37 m)
   const ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8')), dem6 = ws.landmarkDemY['kr-hwaseong-wall-6'];
   const [px, pz] = toXZ(37.28915, 127.0150); let best = [1e9, 0];

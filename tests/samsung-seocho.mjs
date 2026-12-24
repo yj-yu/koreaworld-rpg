@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Raycaster, Vector3 } from 'three';
+import '../scripts/lib/world-static.mjs';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { landmarkMeshes } from './helpers/landmark-meshes.mjs';
 
@@ -26,7 +27,7 @@ const below = (x, y, z) => cast(x, y, z, 0, -1, 0).point.y;
 let doors = 0, maxRise = 0, minClear = Infinity;
 
 // Wall centre, outward normal, door pitch, sill, canopy datum, stair reach.
-// These are visual approaches within the original three solid footprints.
+// The ground outlines retain the original three footprints.
 for (const [x, z, nx, nz, pitch, floor, plinth, reach] of [
   [-39.2, 45.6, 0, -1, 48.7/24, 2.42, 2.33, 2.02],  // A
   [-28.9, -38.5, 1, 0, 2., 1.73, 1.21, 2.32],      // B
@@ -84,3 +85,55 @@ for (let i = 0; i < 7; i++) {
   assert.ok(rim > east(59, z) + .30, 'C recessed centre');
 }
 console.log({ id, doors, maxRise, minClear });
+
+// World-space samples through the real rotated colliders. Flights over
+// the low showroom used to hit the 206 m tower even in open air.
+{
+  const {createLandmarkManager} = await import('../src/landmarks/index.js');
+  const {ChunkCollider} = await import('../src/streamer.js');
+  const {Scene} = await import('three');
+  const saved = globalThis.fetch;
+  const coll = new ChunkCollider();
+  let lm;
+  try {
+    globalThis.fetch = async () => Response.json({...json('data/landmarks-meta.json'), meta:[meta]});
+    lm = createLandmarkManager({scene:new Scene(), heightAt, coll});
+  } finally {
+    globalThis.fetch = saved;
+  }
+  const item = lm.get(id);
+  const at = (x,z) => new Vector3(item.x + x*c + z*s, 0, item.z + z*c - x*s);
+  const blocked = (x, z, h) => !!coll.push(at(x,z), .35, item.y+h);
+  for (const h of [29, 55, 137, 190]) {
+    assert(!blocked(40,-33,h), 'flying above the garden at '+h);
+    assert(blocked(50,17,h), 'C still blocks entry at '+h);
+  }
+  assert(blocked(41,-33,17), 'solid showroom');
+  assert(blocked(46,-46.22,22.38), 'street-side rail');
+  assert(blocked(26.56,-27.98,22.38), 'west planting');
+  assert(blocked(47,-19,22.38), 'south planting');
+  assert(blocked(65.37,-31.1,22.38), 'skylight');
+  assert(!blocked(46,-46.22,23.5), 'room above the rail');
+  let gap = 0, samples = 0;
+  function path(x,z) {
+    samples++;
+    const p = at(x,z);
+    const floor = lm.platformAt(p.x,p.z,item.y+21.9,.6);
+    assert.ok(Number.isFinite(floor),'missing garden path at '+[x,z]);
+    assert(!blocked(x,z,floor-item.y+.5),'blocked garden path at '+[x,z]);
+    const drawn = below(x,22.13,z);
+    gap = Math.max(gap,Math.abs(drawn-(floor-item.y)));
+    assert.ok(gap < .012,'garden height error '+[x,z,gap]);
+    assert.equal(lm.platformAt(p.x,p.z,item.y,.6),-Infinity,'no lift from the street');
+  }
+  // Cross the south end of the entry opening and the four lawn edges.
+  // At the outer end, the hedge and skylight interrupt that straight line.
+  for (const dx of [-.45,0,.45]) for (let i=0; i<=84; i++) path(40.79+dx,-44+i*.25);
+  for (const dz of [-.3,0,.3]) for (let i=0; i<=115; i++) path(29.72+i*.25,-32.78+dz);
+  assert(blocked(60.12,-32.78,22.38),'east hedge');
+  assert(blocked(65.37,-32.78,22.38),'east skylight');
+  for (let i=0; i<=193; i++) path(21.8+i*.25,-44);
+  for (let i=0; i<=103; i++) path(69.45,-44+i*.25);
+  lm.dispose();
+  console.log('Garden,',samples,'path samples. Largest height error',gap);
+}

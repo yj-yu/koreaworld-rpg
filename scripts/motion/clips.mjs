@@ -38,3 +38,13 @@ export const ONCE = [
   { name: 'turnL', cmu: '069/69_17', cut: [40, 140] }, { name: 'turnR', cmu: '069/69_18', cut: [58, 156] },
   { name: 'sitDown', cmu: '143/143_18', cut: [45, 120] }, { name: 'standUp', cmu: '143/143_18', cut: [130, 185] },
 ];
+// Long quiet takes from the Microsoft Rocketbox library (more.mjs): the first letter of a take says who moved, a woman or a man.
+// `far`: the short clip that people further away show instead, so the table of the far crowd (crowd.js) stays as small as it was.
+export const MORE = [
+  { name: 'stand2', take: 'f_idle_neutral_04', kind: 'stand', meta: { far: 'stand' } }, { name: 'stand3', take: 'm_idle_neutral_04', kind: 'stand', meta: { far: 'stand' } },
+  { name: 'wait2', take: 'f_idle_waiting_01', kind: 'stand', meta: { far: 'wait' } }, { name: 'wait3', take: 'm_idle_waiting_01', kind: 'stand', meta: { far: 'wait' } },
+  { name: 'talk3', take: 'f_gestic_talk_neutral_01', kind: 'stand', meta: { far: 'talk' } }, { name: 'talk4', take: 'm_gestic_talk_relaxed_01', kind: 'stand', meta: { far: 'talk2' } }, { name: 'talk5', take: 'm_gestic_talk_neutral_01', kind: 'stand', meta: { far: 'talk' } },
+  { name: 'laugh', take: 'f_gestic_laugh_low', kind: 'stand', min: 6, max: 11, meta: { far: 'listen' } }, { name: 'laugh2', take: 'm_gestic_laugh_low', kind: 'stand', min: 6, max: 11, meta: { far: 'listen' } },
+  { name: 'sit2', take: 'f_sit_chair_idle_neutral_01', kind: 'sit', meta: { far: 'sit' } }, { name: 'sit3', take: 'm_sit_chair_idle_neutral_01', kind: 'sit', meta: { far: 'sit' } },
+  { name: 'sitWait', take: 'f_sit_chair_idle_waiting_01', kind: 'sit', meta: { far: 'sit' } }, { name: 'sitWait2', take: 'm_sit_chair_idle_waiting_01', kind: 'sit', meta: { far: 'sit' } },
+];

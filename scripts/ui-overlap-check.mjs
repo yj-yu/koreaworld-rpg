@@ -231,7 +231,31 @@ const PAGE = (fixedOnly = false) => {
     }
     return o;
   };
-  W.__uo = { boxes, overlaps, offscreen, cover, inner, clipped, shown, press, seen: new Map(), notes: new Map(), off: new Map(), cut: new Map(), t0: performance.now(), tag: 'boot' };
+  // 28차 비평: 큰 창 머리의 제목, 지금 장소 글(배경 없는 글)이 가운데 아이콘 줄 위에 그려졌다. 글 상자와 머리의 누르는 것(button, kbd, details)이
+  //   2 px 넘게 겹치면, 아이콘 가운데를 다른 것이 덮으면, 한 창에 지금 장소 글이 둘이면 실패
+  const heads = () => {
+    const o = [], on = e => e.checkVisibility({ visibilityProperty: true }) && e.getClientRects().length;
+    for (const h of D.querySelectorAll('.world-head')) {
+      if (!on(h)) continue;
+      const win = name(h.closest('[id]') || h), R = e => e.getBoundingClientRect(), rr = q => [q.left, q.top, q.right, q.bottom].map(Math.round);
+      const txt = [...h.querySelectorAll('.wh-here, .map-here, strong, details')].filter(e => on(e) && e.textContent.trim()); // details: 퀘스트의 진행 상황 (가로 폰에서 아이콘 위에 겹쳤다)
+      const ctl = [...new Set([...h.querySelectorAll('button, kbd, details'), ...(h.closest('.world') || h).querySelectorAll('.lf-x, #ni-close, .qclose, #sw-x, .ui-x, .map-x')])].filter(on); // 메뉴의 닫기는 머리 밖에 따로 있다
+      for (const a of txt) for (const c of ctl) {
+        if (c.contains(a) || a.contains(c)) continue;
+        const r = R(a), q = R(c), w = Math.min(r.right, q.right) - Math.max(r.left, q.left), hh = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+        if (w > 2 && hh > 2) o.push({ a: win + ' ' + name(a), b: name(c) + (c.title ? ' ' + c.title : ''), w: Math.round(w), h: Math.round(hh), ar: rr(r), br: rr(q), at: a.textContent.trim().slice(0, 30), bt: c.title || c.textContent.trim().slice(0, 20) });
+      }
+      const pl = [...(h.closest('.world') || h).querySelectorAll('.wh-here, .map-here')].filter(e => on(e) && e.textContent.trim());
+      if (pl.length > 1) o.push({ a: win + ' place label', b: 'second place label', w: 0, h: 0, ar: [], br: [], at: pl[0].textContent.trim().slice(0, 30), bt: pl[1].textContent.trim().slice(0, 30) });
+      for (const c of h.querySelectorAll('[role=navigation] button')) {
+        if (!on(c)) continue;
+        const q = R(c), e = D.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+        if (e && !c.contains(e)) o.push({ a: win + ' ' + (c.title || 'icon'), b: 'covered by ' + name(e), w: 0, h: 0, ar: rr(q), br: rr(R(e)), at: c.title, bt: e.textContent.trim().slice(0, 20) });
+      }
+    }
+    return o;
+  };
+  W.__uo = { boxes, overlaps, offscreen, cover, inner, clipped, heads, shown, press, seen: new Map(), notes: new Map(), off: new Map(), cut: new Map(), t0: performance.now(), tag: 'boot' };
   W.__uo.scan = () => {
     const bs = boxes(), t = Math.round((performance.now() - W.__uo.t0) / 100) / 10;
     for (const o of overlaps(bs)) { const k = [o.a, o.b].sort().join(' x '); if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
@@ -242,6 +266,8 @@ const PAGE = (fixedOnly = false) => {
       else if (!W.__uo.notes.has(k)) W.__uo.notes.set(k, { ...o, t, tag: W.__uo.tag });
     }
     for (const o of clipped(bs)) { const k = o.k + ' ' + o.txt; if (!W.__uo.cut.has(k)) W.__uo.cut.set(k, { ...o, t, tag: W.__uo.tag }); }
+    // 창 머리는 창이 다 열린 뒤 checkHeads가 잴 때만 (여는 동안의 한 프레임은 세지 않는다)
+    if (W.__uo.headNow) for (const o of heads()) { const k = 'head ' + o.a + ' x ' + o.b; if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
     return bs.map(({ el, ...b }) => b);
   };
   if (!fixedOnly) W.__uo.iv = setInterval(W.__uo.scan, 1000);
@@ -546,7 +572,7 @@ async function runPoss(pw, vp, lang) {
       if (process.env.CI) await p.evaluate(() => { window.__game.st.fpsCap = 8; });
       await checkJourney(p, touch, sample);
       if (!touch) await checkClockAndNews(p);
-    } else await walkWithCitizen(p, touch, sample, setTag, selected, res, log);
+    } else { await walkWithCitizen(p, touch, sample, setTag, selected, res, log); await checkHeads(p, sample); }
     const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()], notes: [...window.__uo.notes.values()], cut: [...window.__uo.cut.values()] }));
     res.overlaps = r.ov; res.off = r.off; res.cut = r.cut; res.notes = r.notes;
   } catch (e) { res.error = String(e.stack || e).slice(0, 620); }
@@ -870,6 +896,35 @@ async function checkMapTravel(p, touch) {
   }
 }
 
+// 28차 비평: 큰 창 여섯(My life, Friends, Quests, Search, 메뉴, 큰 지도)을 차례로 열고, 서울 밖처럼 긴 지금 장소 글을 넣어 머리 줄을 잰다 (__uo.heads)
+const LONG_HERE = 'Sujin 1-dong, Sujeong-gu, Seongnam-si, Gyeonggi (수진1동 수정구 성남시 경기)';
+async function checkHeads(p, sample) {
+  // 검색 창은 목록 첫 줄을 미리 볼 때 큰 창이 된다 (public/app-ext/search.js previewRow)
+  const tool = i => `() => document.getElementById('topbar').querySelectorAll('.explore-tool')[${i}]?.click()`;
+  const open = [
+    ['life', tool(0), '#life-win.world', '#life-win .lf-x'],
+    ['people', tool(1), '#npc-drawer .npc-shell.world', '#npc-drawer #ni-close'],
+    ['quests', tool(2), '#quest-modal .qpanel.world', '#quest-modal .qclose'],
+    ['search', tool(3), '#sw-srch .sw-card.world', '#sw-srch #sw-x'],
+    ['menu', '() => window.__game.ensureUi().then(ui => ui.open(\'set\'))', '#ui-menu .ui-card.world', '#ui-menu .ui-x'],
+    ['map', '() => window.__game.map.toggleBig()', '#bigmap .map-panel.world', '#bigmap .map-x'],
+  ];
+  const shut = x => p.evaluate(x => { const b = document.querySelector(x); if (b?.checkVisibility()) b.click(); }, x);
+  for (const [tag, fn, sel, x] of open) {
+    await p.evaluate(`(${fn})()`);
+    const full = t => p.waitForFunction(s => document.querySelector(s + ' .world-head')?.checkVisibility(), sel, { timeout: t }).then(() => true, () => false);
+    let ok = await full(tag === 'search' ? 15000 : 45000);
+    if (!ok && tag === 'search') { await p.locator('#sw-srch input').first().fill('서울역').catch(() => {}); ok = await full(45000); } // 목록 첫 줄을 미리 보면 큰 창이 된다
+    if (!ok) { console.log('[heads] ' + tag + ' did not open as a full window'); await shut(x); await p.waitForTimeout(600); continue; }
+    // 장소판 글을 길게 두고 창 틀 속성을 바꿔 머리 장소 글을 다시 채우게 한다 (screens.js fillHere)
+    await p.evaluate(([s, t]) => { const w = document.getElementById('where'); if (w) w.textContent = t; const box = document.querySelector(s).closest('dialog,[id]'); box.classList.toggle('uo-here'); box.classList.toggle('uo-here'); }, [sel, LONG_HERE]);
+    await p.waitForTimeout(300); await p.evaluate(() => { window.__uo.headNow = 1; }); await sample('head-' + tag); await p.evaluate(() => { window.__uo.headNow = 0; });
+    await shut(x);
+    await p.waitForFunction(s => !document.querySelector(s + ' .world-head')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }), sel, { timeout: 15000 }).catch(() => console.log('[heads] ' + tag + ' did not close'));
+    await p.waitForTimeout(600);
+  }
+}
+
 async function runVp(pw, vp, lang) {
   if (vp === 'patrol') return checkPatrol(pw);
   if (VPS[vp][3]) return runPoss(pw, vp, lang);
@@ -1025,6 +1080,8 @@ async function runVp(pw, vp, lang) {
     await p.waitForTimeout(600); if (touch) await p.evaluate(() => dispatchEvent(new PointerEvent('pointerdown'))); else await p.keyboard.press('KeyX');
     await p.waitForFunction(() => window.__game?.st?.mode === 'fly', null, { timeout: 8000 }).catch(() => {});
     await p.waitForTimeout(2500); await sample('fly');
+    // 28차: 큰 창 머리 (친구 창이 가까운 시민과 대화를 열므로 다른 단계 뒤 마지막에)
+    if (!verify) await checkHeads(p, sample);
     const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()], notes: [...window.__uo.notes.values()], cut: [...window.__uo.cut.values()] }));
     res.overlaps = r.ov; res.off = r.off; res.cut = r.cut; res.notes = r.notes;
     if (!touch) await checkClockAndNews(p);

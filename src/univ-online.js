@@ -84,7 +84,7 @@ export function createUnivOnline({ scene, st, onToast, deps = {} }) {
 
   return {
     join, leave, inviteUrl, openHub, status,
-    get hour() { if (live && (live.inSession ?? live.status().state !== 'offline')) return seoulHour(); },
+    get hour() { if (live && (live.inSession ?? live.status().state === 'online')) return seoulHour(); },
     update(dt) { live?.update(dt); },
     peers: () => live?.peers() || [], say: t => live?.say(t), _live: () => live,
     passport: () => PP().get(),

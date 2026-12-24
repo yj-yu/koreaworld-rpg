@@ -2,7 +2,7 @@
 vec3 d=vTrW-cameraPosition;\
 float d2=dot(d,d);\
 if(wM>.001){\
-float sp=(trN(r03(vTrL.xz,.55,1024.)+vec2(uTime*.9,-uTime*.65))-.5)*.15*wD;\
+float sp=wD<=0.?0.:(trN(r03(vTrL.xz,.55,1024.)+vec2(uTime*.9,-uTime*.65))-.5)*.15*wD;\
 normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(vec3(wX+sp,1.,wZ-sp)),0.)).xyz),wM));\
 }\
 else{\

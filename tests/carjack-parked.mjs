@@ -34,7 +34,7 @@ scene.add(fleet.root);
 globalThis.window = { __game: { traffic, fleet, scene, manifest: { origin: { lat: 37.5, lon: 127, kx: 88000, kz: 111000 } } } };
 
 const src = fs.readFileSync('public/carjack/carjack.js', 'utf8');
-assert.ok(!/^import /m.test(src), 'carjack.js must not import bundled modules');
+assert.ok(!/^import (?!.* from '\.\/[\w-]+\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it are fine
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const toasts = [];
 const st = { mode: 'walk', pos: new THREE.Vector3(3, 0, -1.9), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(80, 0, 80), yaw: 0, speed: 0 } };

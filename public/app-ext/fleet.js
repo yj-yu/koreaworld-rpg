@@ -5,7 +5,7 @@ import { garagePicker } from '../ui/transport.js';
 import { placeVehicle, stepOut } from './fleet-boarding.js';
 import { carLevels, lightLevel } from './fleet-light.js';
 import { thrust } from './fleet-thrust.js';
-import { addDent, dented, paintedWheels, seat, V0 } from './car-dents.js';
+import { addDent, dented, paintedWheels, ringGlass, seat, V0 } from './car-dents.js';
 import { createDrive, follow, tune, G } from './fleet-drive.js';
 import { createDriveView } from './drive-view.js';
 import { createTyreMarks } from './tyre-marks.js';
@@ -132,6 +132,8 @@ const { createAircraft, loadAircraft, createParachute, updateAircraft } = makeAi
 
 const { sin, cos, abs, min, max, atan2, pow, floor, PI } = Math, { clamp } = THREE.MathUtils, D = document;
 
+const FLOOD_MSG = '🌊 차가 물에 빠져 시동이 꺼졌어요. 물가로 나와 차를 다시 부르세요';
+const SHORE_MSG = '🌊 물에서는 차를 부를 수 없어요. 물가로 나와서 부르세요';
 const DECK_MSG = '차는 이 배의 차량 갑판에 있어요. 걸어 내려가서 타세요.';
 function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, onToast, onModeChange }) {
   FleetSpecs[BOAT_ID] ||= BOAT_SPEC; // 차고 목록에는 없다. 항구에서만 탄다
@@ -185,7 +187,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     return best;
   }
   st.car.onHit = (imp, nx, nz, percent) => {
-    view.hit(imp); if (st.touchDrive && imp > 3) globalThis.navigator?.vibrate?.(min(140, imp * 9));
+    view.hit(imp); if (st.touchDrive && imp > 3) globalThis.navigator?.vibrate?.(min(140, imp * 9)); st.rumble?.(imp);
     const hp = st.car.hp ?? 100, other = st.car.struck; st.car.struck = null;
     const at0 = nx || nz ? st.car.hitAt : 0; st.car.hitAt = null;
     damage.hit(imp, nx, nz, percent);
@@ -209,8 +211,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     const c = st.car, sy = sin(c.yaw), cy = cos(c.yaw), left = (x, z) => z * sy - x * cy, ahead = (x, z) => -x * sy - z * cy;
     const x = h?.x || 0, z = h?.z || 0;
     if (!addDent(c.dents ||= [], FleetSpecs[currentId], imp, { x: left(x, z), z: ahead(x, z), ox: left(nx, nz), oz: ahead(nx, nz), half: h?.half ?? (abs(left(nx, nz)) > .75 ? .7 : undefined) }, levels.room)) return; // 벽을 옆으로 받으면 닿은 모서리 둘레만
-    if (!dentSkin()) levels.dent(c.dents);
+    press();
   }
+  // 자국대로 외장을 다시 만들고, 새로 깨진 유리가 있으면 소리를 낸다
+  function press(quiet) { const c = st.car, geos = dentSkin() ? [skinned.m.geometry] : levels?.dent(c.dents); if (geos) ringGlass(c.dents, geos, c.pos?.x, c.pos?.z, quiet); }
   function dentSkin() {
     const c = st.car, m = root.children.find(o => o.isInstancedMesh && o.name.startsWith('carjack-'));
     if (skinned && skinned.m !== m) unskin();
@@ -222,7 +226,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     if (g) { if (m.geometry !== skinned.geo) m.geometry.dispose(); m.geometry = g; }
     return true;
   }
-  st.car.redent = () => { if (st.car.dents && !dentSkin()) levels?.dent(st.car.dents); }; // 찌그러진 거리 차를 빼앗아 탔을 때(carjack.js)
+  st.car.redent = () => { if (st.car.dents) press(true); }; // 찌그러진 거리 차를 빼앗아 탔을 때(carjack.js)
   function unskin() { if (skinned && skinned.m.geometry !== skinned.geo) skinned.geo.dispose(); skinned = null; } // 지금 형상은 carjack.js 가 버린다
   function mend() {
     st.car.dents = null; levels?.dent(null);
@@ -403,7 +407,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
 
   const ports = () => globalThis.__game?.portBoats;
   function sail(dt, keys, velVec) {
-    const c = st.car, a = axes(keys), t = st.touchDrive;
+    const c = st.car, a = axes(keys), t = st.padDrive || st.touchDrive; // 게임패드(pad/pad.js)와 터치 핸들은 같은 모양
     c.vid = BOAT_ID; c.ev = false; fuelSlot(c);
     const drive = t ? [t.gas ? t.throttle ?? 1 : t.brake ? -(t.brakePressure ?? 1) : a[0], t.steer || a[1], a[2]] : a;
     boats.solid(c, false);
@@ -473,12 +477,35 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     pose(c);
   }
 
+  // 깊은 물(사람이 헤엄치는 곳, swim/swim.js query)에 바퀴가 잠긴 자리인가. 다리 위와 물 위로 난 길은 뺀다
+  function inWater({ x, y, z }) {
+    const g = globalThis.__game;
+    if (g?.coverAt?.(x, z) !== 3 || y > heightAt(x, z) + 1.5 || coll?.solids?.under?.({ x, y, z })) return false;
+    const w = g.swim?.query?.(x, z);
+    if (!w || y > w.S + .35) return false;
+    const r = g.streamer?.nearestRoad?.(x, z, 20);
+    return !(r && Math.hypot(r.x - x, r.z - z) < (r.w || 8) / 2 + 1 && (coll?.roadCeilAt?.(x, z, y, y + 60) ?? Infinity) === Infinity);
+  }
+  // 강이나 바다로 들어간 차: 물에 막혀 서고 시동이 꺼져 가라앉는다. FLOOD 초는 추정(실제 차는 몇 분 떠 있기도 한다)
+  const FLOOD = 1.5;
+  let floodT = 0, floodAt = 0, flooded = false;
+  function flood(c, dt) {
+    if (c.raceMode) return;
+    if ((floodAt -= dt) <= 0) { floodAt = .2; flooded = inWater(c.pos); }
+    if (!flooded) { floodT = 0; return; }
+    c.speed *= pow(.06, dt);
+    if ((floodT += dt) < FLOOD) return;
+    floodT = 0; flooded = false; c.ai = null;
+    onToast?.(FLOOD_MSG); onModeChange?.('wreck');
+    if (st.mode !== 'drive') { c.vy = 0; c.pos.y -= 5000; } // 견인된 차와 같은 자리(carjack.js tow). 다시 부르면 새로 온다
+  }
+
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId]; c.nitro ??= 1;
     if (c.raceLock) c.kickX = c.kickZ = c.spin = 0;
     if (c.raceLock) { c.speed = c.drift = 0; c.boosting = false; velVec.set(0, 0, 0); root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0); return; }
     let [, side, sh, , acc, brk] = c.wrecked ? [0, 0, 0, 0, 0, 0] : axes(keys), steerIn = -side, hand = keys.has('Space');
-    const touch = !c.wrecked && st.touchDrive;
+    const touch = !c.wrecked && (st.padDrive || st.touchDrive); // 게임패드(pad/pad.js)와 터치 핸들은 같은 모양
     if (touch) {
       if (touch.steer) { side = touch.steer; steerIn = -side; }
       if (touch.gas) acc = touch.throttle ?? 1;
@@ -582,6 +609,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     if (parked && st.mode !== 'drive') returnTaxi();
     fleetBrake.value = 0;
     updateLamps(); damage.update(dt); wear().tick(dt); marks.update(dt);
+    if (st.mode === 'drive' && !isAir(currentId) && currentId !== BOAT_ID) flood(st.car, dt);
     if (st.car.dents && (st.car.hp ?? 100) >= 100) mend(); // 정비소에서 고쳤다
     if (skinned && !skinned.m.parent) { unskin(); levels?.dent(st.car.dents); } // 외장을 벗으면 안쪽 차가 같은 상처로 보인다
     if (levels) { // 1.2 km 밖의 차는 아래에서 그리지 않으므로 받지도 않는다
@@ -686,7 +714,9 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       if (currentId===BOAT_ID) selectVehicle(landId || FC[4], true);
       const spec=FleetSpecs[currentId];
       if (force || st.car.pos.distanceTo(st.pos)>9) {
+        const {pos,yaw}=st.car, was=pos.clone();
         placeVehicle(st,nearest,sAt,coll,spec.kind==='plane');
+        if (!isAir(currentId) && inWater(pos)) { pos.copy(was); st.car.yaw=yaw; return say(SHORE_MSG); }
         if (!force) toast(`${spec.icon} ${spec.name} 호출!`);
       } else if (globalThis.__game?.cj?.board?.()) return; // 곁에 세워 둔 차: 문을 열고 앉은 뒤 carjack.js가 운전으로 바꾼다
       st.car.speed=0;

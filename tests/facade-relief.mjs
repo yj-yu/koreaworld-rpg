@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
-import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, finish } from '../public/props-ext/facade-relief.js';
+import { BAY, CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, cladClass, finish } from '../public/props-ext/facade-relief.js';
+import { bayGuards, GUARD, PROUD } from '../public/props-ext/bay-guards.js';
 
 const read = p => readFileSync(new URL('../public/' + p, import.meta.url));
 const { wall } = JSON.parse(read('data/streamer-shaders.json'));
@@ -43,7 +44,7 @@ await import('../src/chunk-worker.js');
 self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
 await ready;
 
-let cut = 0, windows = 0, seed = 7;
+let cut = 0, windows = 0, guards = 0, seed = 7;
 const rnd = () => (seed = Math.imul(seed, 48271) & 0x7fffffff) / 0x7fffffff;
 // Yeoksam, Sillim, Myeongdong and Bukchon
 for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
@@ -55,6 +56,21 @@ for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
   let r; do r = it.next(); while (!r.done);
   const F = r.value, cells = new Map();
   assert.ok(F.length / FACE > 50, key + ' has window walls');
+  // Guards of the parking pillars wrap a real corner of the wall mesh and stand on the ground there.
+  const corners = new Set();
+  for (let v = 0; v < pack.pos.length; v += 3) corners.add(Math.round(pack.pos[v] * 10) + ',' + Math.round(pack.pos[v + 2] * 10));
+  const G = bayGuards(F.bays), inset = GUARD[0] / 2 - PROUD;
+  for (let i = 0; i < G.length; i++) {
+    const [x, g, z, yaw] = G[i], nx = Math.sin(yaw), nz = Math.cos(yaw), mate = G[i ^ 1];
+    const d = Math.hypot(mate[0] - x, mate[2] - z), ux = (mate[0] - x) / d, uz = (mate[2] - z) / d;
+    const cx = x + (ux + nx) * inset, cz = z + (uz + nz) * inset;
+    let on = false;
+    for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) on ||= corners.has(Math.round(cx * 10) + a + ',' + (Math.round(cz * 10) + c));
+    assert.ok(on, `${key}: guard ${i} stands at no corner, ${cx.toFixed(2)}, ${cz.toFixed(2)}`);
+    assert.ok(d > 2 && Math.abs(ux * nx + uz * nz) < 1e-3 && Number.isFinite(g));
+  }
+  assert.equal(G.length % 2, 0); assert.equal(F.bays.length % BAY, 0);
+  guards += G.length;
   const inCell = (cx, cz) => {
     const k = cx + ',' + cz;
     if (!cells.has(k)) {
@@ -91,8 +107,9 @@ for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
   }
 }
 assert.ok(cut > 3000, 'sampled openings: ' + cut);
+assert.ok(guards > 100, "parking pillars with guards: " + guards);
 assert.ok(fs.readFileSync('data/shaders/streamer-shaders/wall.1.1.glsl', 'utf8').includes(`&&fl<${STOREYS}.&&wFc>.5`), 'the shader cuts the storeys that get real windows');
-console.log(`facade relief: ${cut} cut points all have glass, ${windows} windows`);
+console.log(`facade relief: ${cut} cut points all have glass, ${windows} windows, ${guards} pillar guards`);
 assert.ok(reach('med', null) < reach('high', null), 'medium quality draws depth over a shorter distance');
 assert.equal(reach('high', '1'), reach('high', null), '?relief=1 only switches it on');
 assert.deepEqual([reach('high', '40'), reach('high', '900')], [40, 120]);
@@ -101,9 +118,34 @@ const glsl = fs.readFileSync('data/shaders/streamer-shaders/wall.0.1.glsl', 'utf
 const finishes = [...glsl.matchAll(/vec4\(([\d.,]+)\)(?:,S\(([\d.]+),([\d.]+),q\))?/g)].map(m => [m[1].split(',').slice(0, 3).map(Number), m[2] ? (+m[2] + +m[3]) / 2 : 0]);
 assert.equal(finishes.length, 8);
 finishes.forEach(([colour, from], i) => {
-  const q = (from + (finishes[i + 1]?.[1] ?? 2)) / 2, half = (q + .55) / 20;
+  // the middle of the range, moved on until the hue takes no street finish
+  let q = (from + (finishes[i + 1]?.[1] ?? 2)) / 2;
+  for (; ; q += .0005) { const h = -(q + .55) / 10 * 1733; if (h - Math.floor(h) > .45) break; }
+  const half = (q + .55) / 20;
   assert.deepEqual(cladding(1 / 3 - half, 1 / 3, 1 / 3 + half), colour, 'finish ' + i);
 });
+// Street finishes and window layouts: the shader and this module read the same numbers and give them to the same buildings.
+{
+  const src = fs.readFileSync('data/shaders/streamer-shaders/wall.0.1.glsl', 'utf8');
+  const steps = [...src.match(/vec4 streetFinish[\s\S]*?\n}/)[0].matchAll(/f<([\d.]+)\?vec4\(([\d.,]+)\)/g)].map(m => [+m[1], m[2].split(',').slice(0, 3).map(Number)]);
+  const layouts = [...src.match(/int cladClass[\s\S]*?\n}/)[0].matchAll(/f<([\d.]+)\?(\d)/g)].map(m => [+m[1], +m[2]]);
+  assert.equal(steps.length, 6);
+  assert.equal(layouts.length, 3);
+  const part = (h, k) => h * k - Math.floor(h * k), seen = new Set(), rooms = new Set();
+  let street = 0;
+  for (let i = 0; i < 4000; i++) {
+    const h = -.056 - i * .1 / 4000, c = [1 / 3 + h / 2, 1 / 3, 1 / 3 - h / 2], got = cladding(...c), want = steps.find(s => part(h, 1733) < s[0]);
+    const near = steps.some(s => Math.abs(part(h, 1733) - s[0]) < 1e-6) || part(h, 1733) < 1e-6;
+    if (want && !near) { assert.deepEqual(got, want[1]); street++; }
+    // a shaded side of the same building keeps its finish and its layout
+    if (!near) assert.deepEqual(cladding(...c.map(v => Math.fround(v * .91))), got);
+    seen.add(got.join()); rooms.add(cladClass(h));
+    if (layouts.every(l => Math.abs(part(h, 611) - l[0]) > 1e-6)) assert.equal(cladClass(h), layouts.find(l => part(h, 611) < l[0])?.[1] ?? 2);
+  }
+  assert.ok(seen.size >= 12, seen.size + ' finishes');
+  assert.deepEqual([...rooms].sort(), [0, 1, 2, 5]);
+  assert.ok(Math.abs(street / 4000 - .4) < .04, 'share of street finishes ' + street / 4000);
+}
 // The same for the stone, tile and metal finishes of the other shop buildings.
 const other = fs.readFileSync('data/shaders/streamer-shaders/wall.0.1.glsl', 'utf8').match(/vec4 finishOf[\s\S]*?\n}/)[0];
 const tones = [...other.matchAll(/vec4\(([\d.,]+)\)(?:,S\((-?[\d.]+),(-?[\d.]+),h\))?/g)].map(m => [m[1].split(',').slice(0, 3).map(Number), m[2] ? (+m[2] + +m[3]) / 2 : -.055]);

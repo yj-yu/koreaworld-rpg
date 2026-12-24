@@ -564,6 +564,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
       }
       pose(p, dt);
     }
+    if (mirror) { seenBy.length = 0; for (const p of P) if (p.c) seenBy.push(p.c.uuid); mirror.step(seenBy); }
     serverJob();
     for (let i = P.length - 1; i >= 0; i--) if (P[i].gone) { const p = P[i]; P.splice(i, 1); out.splice(out.indexOf(p.q), 1); if (p.c) used.delete(p.c.uuid); }
     if (foodDirty) drawFood();
@@ -611,6 +612,10 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
     tag.style.display = 'block'; tag.style.left = ((V2.x * 0.5 + 0.5) * innerWidth | 0) + 'px'; tag.style.top = ((-V2.y * 0.5 + 0.5) * innerHeight | 0) + 'px';
   }
 
+  // Whoever stands in front of a wall of mirror shows in it (public/people/mirror.js), the player too.
+  let mirror = null, shut = false; const seenBy = [];
+  if (room.mirror) import('../people/mirror.js').then(m => m.createMirror({ plane: O.z - room.D / 2, player: () => G.scene?.getObjectByName('seoul-quaternius-avatar') })).then(m => { if (shut) m.dispose(); else mirror = m; }).catch(e => console.warn('mirror', e));
+
   N.guests = out; N.guestOnly = true;
   return {
     update, near, label, orderFor, sit, stand, taken, ticket, welcome, tableTalk,
@@ -618,6 +623,6 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
     seatLabel: (x, z) => familiar && !familiar.who && x === familiar.x && z === familiar.z && same() ? tr(guest ? T.sitWith : T.sitAgain) : T.sitIn,
     crew, get live() { return !!crew.keeper && drawn(); }, thank() { const c = crew.keeper || P.find(p => p.role === 'staff' && p.c); if (c) { c.talkT = 3; } }, // 계산대 직원이 플레이어 쪽을 본다
     info: () => ({ o: [O.x, O.y, O.z], n: P.length, seated: seated(), target, seats: seats.length, staff: P.filter(p => p.role !== 'cust').map(p => p.c?.displayName), list: P.map(p => [p.c?.displayName, p.c?.age, p.role, p.st, p.mode, +p.x.toFixed(2), +p.z.toFixed(2)]) }),
-    dispose() { stand(); if (N.guests === out) N.guests = []; N.guestOnly = false; tag.remove(); trays?.dispose(); if (sm) { room.group.remove(sm); sm.dispose(); sm.geometry.dispose(); } /* 재질은 다음 가게에서 다시 쓴다 (셰이더 다시 컴파일 안 함) */ },
+    dispose() { shut = true; mirror?.dispose(); mirror = null; stand(); if (N.guests === out) N.guests = []; N.guestOnly = false; tag.remove(); trays?.dispose(); if (sm) { room.group.remove(sm); sm.dispose(); sm.geometry.dispose(); } /* 재질은 다음 가게에서 다시 쓴다 (셰이더 다시 컴파일 안 함) */ },
   };
 }

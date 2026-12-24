@@ -7,6 +7,13 @@ the widest storey under 30 m (en.wikipedia.org N Seoul Tower, great-towers.com).
 Plan: OpenStreetMap ways 370286009 (shaft), 1214950322 and 1214950323 (observation drums),
 304260841 (base drum), 1214950316 (plaza building), ODbL.
 Storey heights, relay decks, mast platforms, window bays and the base facade are estimates.
+Entrance and stair references, for visual comparison only. The photo dates and poses are unknown.
+https://japanese.visitseoul.net/attractions/namsan-seoul-tower-jp/JPP000036
+https://escapadecoree.fr/seoul/parcs-de-seoul/parc-namsan/
+https://seoulshopper.com/blogs/attraction/namsan-mountain-park-feat-n-seoul-tower-at-night
+The two stair profiles follow the game terrain and are estimates. Use --update-site to refresh
+the corresponding collision bounds and walking surfaces in the landmark metadata.
+After export run node scripts/watermark-assets.mjs --register public/models/heroes/namsan-tower.glb
 Night: the blue shaft light that marks a clean air day, levels estimated.
 """
 import math
@@ -20,12 +27,11 @@ from shapely.geometry.polygon import orient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hero_pbr import ROOT, Atlas, Model, export, noise, rgb
+import namsan_plaza as plaza
+from namsan_plaza import PLAN, ROOF
 
 CX, CZ = 2., .3
-ROOF = 11.                                  # terrace on the plaza building
-PLAN = [(-34.1, .6), (-25, 31), (33.3, 15), (32.6, 10.5), (37.7, 9.3), (34.1, -11), (25.2, -8.9),
-        (23.1, -17.4), (25, -17.9), (21.5, -31.3), (17.4, -30.4), (13.6, -44.4), (-21.4, -35.1),
-        (-25.2, -34.1), (-20.9, -19.6), (-17.5, -6.5), (-24.7, -4.4), (-24, -1.9)]
+
 SHAFT = (15., 101.)
 TAU = math.tau
 rng = np.random.default_rng(2367)
@@ -160,6 +166,7 @@ def paint():
         r.paint(max(x-.04, 0), 0, x+.04, 1.2, '#4c5356', .03, .4, .5)
     r.paint(0, 1.1, 12, 1.2, '#c3c7c7', .04, .35, .5)
     r.light(np.full(r.X.shape, .14), '#cfe0ff')
+    plaza.paint_plaza(a)
     return a
 
 
@@ -217,31 +224,31 @@ def dish(m, t, y, r, size):
 def base(m):
     plan = orient(Polygon([(x, -z) for x, z in PLAN]))
     ring_ = [(x, -y) for x, y in plan.exterior.coords[:-1]]
-    for (a, b) in zip(ring_, ring_[1:]+ring_[:1]):
+    assert ring_ == PLAN and plan.is_valid
+    plaza.paving(m)
+    plaza.add_stair(m)
+    for edge, (a,b) in enumerate(zip(ring_, ring_[1:]+ring_[:1])):
         a, b = np.array(a), np.array(b)
-        length = math.dist(a, b)
-        bays = max(1, round(length/5.6))
-        start = 0
-        while start < bays:
-            n = min(5, bays-start)
-            q, w = a+(b-a)*start/bays, a+(b-a)*(start+n)/bays
-            m.wall(q, w, 0, ROOF, 'facade', (0, n/5))
-            start += n
+        length = math.dist(a,b)
+        if edge == plaza.EAST:
+            plaza.lower_plaza(m)
+        elif edge in plaza.STAIR_WALLS or edge == plaza.END_WALL:
+            m.wall(a, b, 0, ROOF, 'stone', (0, length/12), shade=.83)
+        else:
+            bays = max(1, round(length/5.6))
+            for start in range(0, bays, 5):
+                n = min(5, bays-start)
+                q, w = a+(b-a)*start/bays, a+(b-a)*(start+n)/bays
+                m.wall(q, w, 0, ROOF, 'facade', (0, n/5))
+            if edge in (6, 8, 10, 11):
+                plaza.galleries(m, a, b, north=edge == 11)
         parts = max(1, math.ceil(length/12))
         for i in range(parts):
             q, w = a+(b-a)*i/parts, a+(b-a)*(i+1)/parts
             for y1, y0 in [(0, -8), (-8, -16), (-16, -20)]:
                 m.wall(q, w, y0, y1, 'stone', (0, length/parts/12), (1-(y1-y0)/8, 1))
-        # Coping, then the balustrade, visible from both sides.
-        d = (b-a)/length
-        out = np.array((-d[1], d[0]))
-        at = lambda u, v: tuple((a+b)/2+d*u+out*v)
-        m.box(at, 0, 0, length+.5, ROOF-.15, ROOF+.3, .5, 'rib', bottom=True, u=(0, .9), v=(0, .4))
-        for i in range(parts):
-            q, w = a+(b-a)*i/parts, a+(b-a)*(i+1)/parts
-            u = (0, length/parts/12)
-            m.wall(q, w, ROOF+.3, ROOF+1.4, 'rail', u)
-            m.wall(w, q, ROOF+.3, ROOF+1.4, 'rail', u)
+        if edge != plaza.END_WALL:
+            plaza.guard(m,a,b,locked=edge in (0,1,16))
     x0, y0, x1, y1 = plan.bounds
     for i in range(math.ceil((x1-x0)/12)):
         for j in range(math.ceil((y1-y0)/12)):
@@ -367,6 +374,7 @@ def build(m):
 
 if __name__ == '__main__':
     out = next((Path(a).resolve() for a in sys.argv[1:] if a.endswith('.glb')), ROOT/'public/models/heroes/namsan-tower.glb')
+    plaza.sync('--update-site' in sys.argv)
     model = Model(paint())
     build(model)
     export(model, out, 'N_Seoul_Tower')

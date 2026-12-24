@@ -10,6 +10,7 @@
 // 사용: node scripts/bake-seoul-bases.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
+import { strengthen } from './lib/base-strength.mjs';
 import { setSeoulDistricts, setSeoulDistrictBoundaries, detectSeoulDistrictStrict } from '../src/districts.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), read = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8')), OUT = 'public/data/seoul-bases.json';
@@ -46,6 +47,7 @@ for (const [k, n, la, lo] of read('data/gov/overture-public-services.json').rows
 }
 const bases = { fire, police, box, hospital: table(HOSPITAL) };
 for (const [k, L] of Object.entries(bases)) for (const b of L) if (!inside(b[1], b[2])) throw Error(`${k} ${b[0]} is outside Seoul`);
-const text = JSON.stringify({ license: '서울 열린데이터광장 OA-21072 (KOGL 1), Overture Maps 2026-11-18 (CDLA-Permissive-2.0, OSM ODbL parts)', note: 'scripts/bake-seoul-bases.mjs', cols: ['name', 'x', 'z', 'grade'], ...bases });
+const out = { license: '서울 열린데이터광장 OA-21072 (KOGL 1), Overture Maps 2026-11-18 (CDLA-Permissive-2.0, OSM ODbL parts)', note: 'scripts/bake-seoul-bases.mjs', cols: ['name', 'x', 'z', 'grade'], ...bases }; strengthen('seoul', out); // 거점마다 차와 근무 인원 (data/bases/strength)
+const text = JSON.stringify(out);
 if (process.argv.includes('--check')) { if (fs.readFileSync(path.join(ROOT, OUT), 'utf8') !== text) { console.error(OUT + ' is stale'); process.exit(1); } } else fs.writeFileSync(path.join(ROOT, OUT), text);
 console.log(Object.entries(bases).map(([k, L]) => `${k} ${L.length}`).join(', '), `${text.length} B`);

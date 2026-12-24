@@ -1,8 +1,7 @@
 // Suwon Hwaseong northwest watchtower. Tile 5,62 #107 (OSM).
 // Storeys and defensive details from 수원 서북공심돈 (2011 designation).
 // Door, eaves, arrowslits and colours after Commons Seobugongsimdon.jpg.
-// Rebuild together with node scripts/bake-wall-walks.mjs.
-import {fitBastion} from './patches/seobuk-bastion.mjs';
+// The wall that meets it: scripts/gen-hwaseong-walls.mjs. Rebuild together with node scripts/bake-wall-walks.mjs.
 import fs from 'node:fs';
 import {finishBrickTower} from './lib/hwaseong-brick.mjs';
 import {addBox,addQuad,addTri,addStrut,createHeritageBuilder} from './lib/heritage-park-kit.mjs';
@@ -26,6 +25,8 @@ for(let j=0;j<10;j++){
   const y=F-.32-(j+1)*.59;
   for(let i=0;i<8;i++)box(-.89+i*1.07,y,6.61,1.054,.574,.065,(j+i)%3?stone:ash);
   for(let i=0;i<4;i++)box(7.12,y,3.0+i*1.03,.06,.574,1.015,(j+i)%3?stone:ash);
+  // the outer face in the corner between the tower and wall 1, courses broken as in the wall
+  for(let i=0,u=3.36;u<7.1;i++){const w=Math.min(7.12-u,.62+.5*((i*7+j*5)%4)/3);box(u+w/2,y,2.41,w-.018,.574,.05,[stone,ash,0x8f8878,0xafa692][(i*3+j*2)%4]);u+=w;}
 }
 // The south rampart walk sits 52 cm above the east end. Slope
 // the coping across the inside corner, clear of the recessed entrance.
@@ -182,10 +183,9 @@ const o=read('chunks/manifest').origin,lat=+(o.lat-z/o.kz).toFixed(7),lon=+(o.lo
 const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i]=v;};
 const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
 upsert(world.heroLandmarks,{id,name,gu:'경기 수원시',lat,lon,h,exclusionRadius:10,kr:1,est:1});
-world.landmarkDemY[id]=63.28;
+world.landmarkDemY[id]=61.82;
 const coll=[[-3.56,3.56,-3.56,3.56,h],[-1.48,7.12,2.43,6.61,F]];
 upsert(catalog.meta,{id,r:13,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,yOff:0});
-await fitBastion(world,catalog,o);
 const comment='지방 랜드마크 '+name;
 trees.circles=trees.circles.filter(c=>c[3]!==comment);
 trees.circles.push([lat,lon,8,comment]);

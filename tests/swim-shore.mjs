@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { Vector3, Raycaster } from 'three';
+import { Vector3, Raycaster, Mesh, MeshBasicMaterial } from 'three';
 import { createSwim } from '../public/swim/swim.js';
+import { makeLakeGeo } from '../src/streamer.js';
 import { bankGuide, findBank } from '../public/swim/shore.js';
 
 const wet = { S: 0, deep: true };
@@ -56,4 +57,27 @@ for (let i = 0; i < 80 && swim.on; i++) st.swim(.1, 1, 0, true);
 assert.ok(!swim.on && st.pos.x >= 8 && st.pos.z < -3);
 assert.equal(st.pos.y, .8);
 swim.dispose();
+
+// A Seoul lake: the bed is dug for drawing only and heightAt stays at the surface. People swim there, but stay dry on a road over it.
+const clock = performance.now.bind(performance); performance.now = () => clock() + 5e3; // the water meshes are looked up once a second
+const pool = (depth, flag) => { const m = new Mesh(makeLakeGeo({ pos: new Float32Array([-60, 15, -60, -60, 15, 60, 60, 15, -60, 60, 15, 60]), bed: new Float32Array([depth, flag, depth, flag, depth, flag, depth, flag]), idx: new Uint32Array([0, 1, 2, 2, 1, 3]) }), new MeshBasicMaterial()); m.name = 'water'; m.updateMatrixWorld(); return m; };
+function lake(mesh, ground, deck = 0) {
+  const s = { mode: 'walk', pos: new Vector3(0, ground + deck, 0), yaw: 0, camYaw: 0, onGround: true };
+  const w = createSwim({ G: { st: s, season: { month: 8 }, scene: { traverse: f => f(mesh) }, coverAt: () => 3, heightAt: () => ground, surfaceAt: () => ground + deck }, toast() {}, THREE: { Vector3, Raycaster } });
+  const swims = s.swim(.1, 0, 0, false); w.dispose(); return swims;
+}
+assert.ok(lake(pool(.95, 1), 15) && lake(pool(.95, 1), 18), 'swims in a lake whose collision ground is at or above the surface');
+assert.ok(!lake(pool(.95, 1), 15, .1), 'a road across the lake stays dry');
+assert.ok(!lake(pool(0, 0), 14.8), 'a shallow stream is waded');
+
+// The river level can differ between two terrain tiles. That step is water, not a wall. A teleport ends the climb out of the water.
+{
+  const s = { mode: 'walk', pos: new Vector3(-4, 0, 0), yaw: Math.PI / 2, camYaw: -Math.PI / 2 };
+  const w = createSwim({ G: { st: s, season: { month: 8 }, coverAt: x => x < 30 ? 3 : 0, heightAt: x => x < 0 ? 0 : 12 }, toast() {}, THREE: { Vector3, Raycaster } });
+  for (let i = 0; i < 100; i++) s.swim(.1, 1, 0, true);
+  assert.ok(s.pos.x > 5 && s.pos.y > 10, 'swims past a step of the river level');
+  for (let i = 0; i < 400 && s.swimP?.climb === undefined; i++) s.swim(.1, 1, 0, true);
+  assert.ok(s.swimP.climb < 1); s.pos.set(500, 12, 500); s.swim(.1, 0, 0, false);
+  assert.ok(s.pos.x === 500 && s.pos.z === 500, 'a teleport is not undone'); w.dispose();
+}
 console.log('[PASS] Bounded shore search, high quay, northern step, climb and cooldown');

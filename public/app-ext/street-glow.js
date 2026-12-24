@@ -14,7 +14,8 @@
 // (Gangnam-daero at 21 h: asphalt 125, paving 197, brighter than the shop windows at 173). At 4.5 asphalt reads 76 and
 // paving 121, against 35 to 69 and 104 to 174 on a night photograph of the same street
 // (https://commons.wikimedia.org/wiki/File:Gangnam-daero.jpg). The value is an estimate fitted to that one photograph.
-// Raise it here (and the copy in src/webgpu/light/city-lights.js) if nights should be brighter.
+// Raise it here (and the copy in src/webgpu/light/city-lights.js) if nights should be brighter. How far the pools under the
+// masts stand out from the road between them is POOL below.
 export const STRENGTH = 4.5;
 import { createBlockShade } from './block-shade.js';
 
@@ -110,7 +111,13 @@ if (spotLight.decay < 0.) {
 // Share of the light left r metres from the foot of a lamp at height h. Street
 // optics throw light sideways to even out the road, so it falls off more slowly
 // than from a bare bulb. The factor .75 is an estimate of that spread.
-export const falloff = (r, h) => (1 + .75 * (r / h) ** 2) ** -1.5;
+//
+// A boulevard mast (its light hangs at MAST) also throws a stronger core below itself: POOL more at its foot, gone about
+// CORE * 2 mast heights away. With the lamp level at a quarter (STRENGTH) the even spread alone left no pool to be seen on
+// Gangnam-daero. The core lifts the ground under the mast by about half and leaves the dark road between masts as it is.
+// Estimates (추정), by eye: real fittings differ, and no photometric file of a Seoul mast was at hand.
+export const MAST = 9.9, POOL = .95, CORE = .8;
+export const falloff = (r, h) => (1 + .75 * (r / h) ** 2) ** -1.5 + (Math.abs(h - MAST) < .01 ? POOL * Math.exp(-((r / h / CORE) ** 2)) : 0);
 
 // Most shops light their front until about ten, then close one by one (estimate).
 export const openShare = hour => {
@@ -190,7 +197,7 @@ export function glowSources(lamps, low, fronts = [], open = 1, out = [], screens
   out.length = 0;
   // Screens stand upright, so they reach far for their strength. Pale blue is what their changing pictures add up to.
   for (const p of screens) out.push({ x: p.x, z: p.z, y: p.y, h: 5, r: 24, k: .55, w: 2 });
-  for (const p of lamps) { const x = p.tee ? p.x : p.hx, z = p.tee ? p.z : p.hz; if (!underDeck(deck, x, z, p.y)) out.push({ x, z, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: lampWhite(p.w, inner) }); }
+  for (const p of lamps) { const x = p.tee ? p.x : p.hx, z = p.tee ? p.z : p.hz; if (!underDeck(deck, x, z, p.y)) out.push({ x, z, y: p.y, h: MAST, r: 50, k: p.tee ? 1.25 : 1, w: lampWhite(p.w, inner) }); }
   low.forEach((list, i) => { for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * (i ? 1.3 : ALLEY), w: 0 }); });
   for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: FRONT * (own ? 1 : open) * share, w: 1 });
   return out;
@@ -282,7 +289,8 @@ void main() {
     fragmentShader: `varying vec2 vP; varying vec4 vL; varying float vW;
 void main() {
   float r2 = dot(vP, vP), h = vL.y, edge = max(0., 1. - r2 / (vL.x * vL.x));
-  float e = vL.z * edge * edge * pow(1. + .75 * r2 / (h * h), -1.5);
+  float core = abs(h - ${MAST}) < .01 ? ${POOL} * exp(-r2 / (h * h * ${(CORE * CORE).toFixed(4)})) : 0.;
+  float e = vL.z * edge * edge * (pow(1. + .75 * r2 / (h * h), -1.5) + core);
   gl_FragColor = vec4(e * (vW > 1.5 ? vec3(.80, .89, 1.1) : mix(vec3(1., .80, .58), vec3(1., .91, .78), vW)), e * vL.w);
 }`,
   });

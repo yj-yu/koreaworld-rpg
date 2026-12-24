@@ -28,7 +28,7 @@ async function unpack(name) {
   return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
 }
 /**
- * 이름(plane, heli, heli-police, airliner, para, stage1, stage2)으로 받기. 일반과 멀리 버전이 들어 있다.
+ * 이름(plane, heli, heli-police, heli-medic, heli-119, airliner, para, stage1, stage2)으로 받기. 일반과 멀리 버전이 들어 있다.
  * 디테일한 버전(이름-fine.bin)은 메시마다 붙은 fine() 을 처음 부를 때 한 번만 받는다. 저화질 기기는 부르지 않으므로 받지 않는다
  */
 export async function loadCraft(name) {

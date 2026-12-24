@@ -26,7 +26,7 @@ const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'
 // The deployment metadata omits coordinates for over a thousand rows.
 const heroes = new Map(SEOUL_HERO_LANDMARKS.map(l => [l.id, l]));
 // Flat boxes a few centimetres in front of an ordinary building, which by now has real windows and night lights. Never loaded.
-const COVERS = /^(lotte-castle-gold|jamsil-sigma-tower|ara-tower|pagoda-tower)$/;
+const COVERS = /^(jamsil-sigma-tower|ara-tower|pagoda-tower)$/;
 export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : { ...heroes.get(m.id), ...m }));
 
 // The landmark manager and nearby street layers need the same packed
@@ -913,15 +913,17 @@ export const getGltfLoader = modelTask(() => Promise.all([import('../gltf-lazy.j
   },
 }))));
 function disposeGlb(obj) {
-  const res = new Set();
-  obj.traverse(o => {
+  const res = new Set(), all = [];
+  // Letting go of a shape can take others out of the model (their owners listen), which would break a walk through its children.
+  obj.traverse(o => { all.push(o); });
+  for (const o of all) {
     o.geometry?.dispose?.();
     for (const m of o.material ? [].concat(o.material) : []) {
       if (!m || res.has(m)) continue;
       res.add(m);
       for (const v of Object.values(m)) if (v?.isTexture) res.add(v);
     }
-  });
+  }
   for (const r of res) r.dispose();
 }
 
@@ -1393,7 +1395,12 @@ export function* landmarkSteps({
       G.setAttribute(k, new THREE.BufferAttribute(A, sz));
     }
     giveUp(G);
-    for (const e of fars) e.farMesh.geometry.dispose();
+    // The batch holds these points now. In the page each silhouette gives its own copy back (`_a`: public/lib/geometry-rest.js empties
+    // arrays there anyway). Plain three, which the checks use, keeps them.
+    for (const { farMesh: { geometry: g } } of fars) {
+      g.dispose();
+      if ('_a' in g.attributes.position) for (const k in g.attributes) g.deleteAttribute(k);
+    }
     const mT = tex(n, 4), idT = tex(n, 1, 1), MD = mT.image.data, ids = idT.image.data;
     // tex()는 모든 원소를 1로 채운다. 단위 행렬과 자리를 처음 한 번 쓰고, 뒤로는 높이만 바뀐다.
     const M = fars.map(e => e.farMesh);
@@ -1763,6 +1770,7 @@ export function* landmarkSteps({
       //   개관 지형(macroHeightAt)에 먼저 앉히고 타일이 오면 표본 서명이 바뀌어 다시 앉힘
       if (e.fit && heightAt && isNear && (fitTick + i) % 30 === 0 && e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y)) e.fitRuns++;
       else if (e.fitMs && !e.fit && isNear && e.nearLoaded && (fitTick + i) % 120 === 0) tryFit(e, e.nearGen);
+      if (e.groves?.reseat && isNear && (fitTick + i) % 30 === 0) e.groves = e.groves.reseat() || e.groves;
       if (e.detailParts && isNear) {
         // `everyDevice`: small parts of the building itself, which phones show close up too.
         for (const { geometry, userData: u } of e.detailParts)
@@ -1878,6 +1886,10 @@ export function* landmarkSteps({
       }
     }
   }
+  const boxOf = pts => {
+    const X = pts.map(p => p[0]), Z = pts.map(p => p[1]);
+    return [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)];
+  };
   function platformAt(x, z, curY = Infinity, step = 2.8, groundOnly = false) {
     let best = khs?.platformAt(x,z,curY+step) ?? -Infinity;
     const platE = platforms.get(cell(x) * 65536 + cell(z));
@@ -1899,7 +1911,11 @@ export function* landmarkSteps({
           continue;
         }
       }
-      for (const { pts, h, slope: s, d } of e.plat) {
+      for (const p of e.plat) {
+        // People ask for every step they take: the four sides of the platform settle most of them.
+        const b = p.box ??= boxOf(p.pts);
+        if (lx < b[0] || lx > b[1] || lz < b[2] || lz > b[3]) continue;
+        const { pts, h, slope: s, d } = p;
         if (groundOnly && !(s && e.walkSlope) && (d == null || d < 0 || d > .55)) continue;
         if (!pointInLocalPoly(lx, lz, pts)) continue;
         let y;

@@ -302,6 +302,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const leaveSaddle = () => { ridePose?.pose.release(); ridePose = null; };
   // 아바타 동작이 끝난 뒤(carjack.js) 불려, 내 아바타를 안장과 손잡이, 도는 페달에 맞춘다
   st.bikePose = person => {
+    if (st.bike && bikeM && !fallenBike && st.mode === 'walk') bikeM.visible = !st.swimP?.on; // 헤엄치는 동안에는 자전거를 거둔다: 아바타가 물가의 안장에 남아 있었다
     const w = st.bike && st.mode === 'walk' && bikeKit && bikeM?.visible && !fallenBike && person?.children.find(o => o.visible && o.getObjectByProperty('isSkinnedMesh', true));
     if (!w) { if (ridePose) leaveSaddle(); return; }
     if (ridePose && (ridePose.w !== w || !ridePose.scale.equals(w.scale))) leaveSaddle();
@@ -340,7 +341,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const bikeOn = on => { fallenBike = null; if (bikeM) bikeM.rotation.z = 0; st.bike = on; st.onWalk = on ? onWalk : null; if (on) (bikeM ||= mkBike()).visible = true; else { leaveSaddle(); if (bikeM) bikeM.visible = false; } };
   if (sv.bike) bikeOn(true);
 
-  // 택시: 호출, 배차 5초 뒤 탑승, 목적지까지 이동. 지역별 요금표와 심야할증(추정) 반영.
+  // 택시: 부르면 가장 가까운 길가로 실제로 달려온다. 걸어가 뒷문을 열고 타고(traffic-ext/called-taxi.js), 요금은 내릴 때 온 만큼 낸다.
+  // 택시가 올 수 없는 곳(길 자료가 없는 섬 등)에서만 예전처럼 바로 옮겨 준다. 지역별 요금표와 심야할증(추정) 반영.
   let trip = null;
   // 시계외 할증(lib/taxi-out.js, city-interact.json fare.outCity): 탄 시도 밖 몫만 20 %. 시군구 자료는 처음 택시 요금을 볼 때 받음
   let TO = null, GU = null, guL = false;
@@ -372,28 +374,40 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     add('🎯', T.pinGoal, L.goal); add('🏠', T.pinHome, an.home); add('💼', T.pinWork, an.work);
     return out;
   };
-  const callTaxi = p => {
+  const callTaxi = (p, given) => { // given: 길에서 잡은 택시(city-interact.js)가 이미 보여 준 요금과 걸리는 분
     if (trip) return toast(T.taxiBusy);
     if (dd(p) < 300) return void (destination = null, close(), setNav(p)); // 300m 안은 택시 대신 걸어서 길안내: 폰을 닫아 길이 보이게, 답은 화면 알림으로
-    const info = taxiInfo(p), qv = quoted.get(p.name + '|' + R(p.x) + '|' + R(p.z)), fare = qv && performance.now() - qv[3] < 18e4 && H(qv[1] - P.x, qv[2] - P.z) < 50 ? qv[0] : info.fare; if (!pay(fare, T.taxi)) return;
+    if (given?.q) data.q ||= given.q;
+    if (!data.q) { toast(T.noWallet); quests(); return; }
+    const info = taxiInfo(p), qv = quoted.get(p.name + '|' + R(p.x) + '|' + R(p.z)), fare = given?.fare ?? (qv && performance.now() - qv[3] < 18e4 && H(qv[1] - P.x, qv[2] - P.z) < 50 ? qv[0] : info.fare);
+    if (data.q.state.won < fare) return void toast(f('poor', { w: T.taxi, f: won(fare), b: won(data.q.state.won) }));
     const plate = f('plate', { r: info.platePrefix, a: 10 + hash(p.name) % 80, b: 1000 + hash(p.name + 'n') % 9000 });
     // 걸리는 분: 잡는 데 4분 + 도로 거리(직선 x 1.3) / 그 시각 도로 속도(city-interact.json taxiSpeed, 서울시 2024 통행속도). 개찰구 쪽 택시와 같은 셈
     const S = CIJ?.taxiSpeed, h = gameHour() ?? 12, kmh = !S ? 22 : SH?.roadKmh ? SH.roadKmh(S, h, Date.now(), !!SH.inCore && (SH.inCore(S, O.lat - p.z / O.kz, O.lon + p.x / O.kx) || SH.inCore(S, ...llNow().map(Number)))) : S.peak.find(([a, b]) => a <= h && h < b)?.[2] ?? S.wd;
     destination = null;
-    trip = { p, fare, plate, t: performance.now() + 5e3, min: Math.round(4 + dd(p) * 1.3 / 1e3 / kmh * 60) }; close(); toast(f('taxiOk', { p: plate })); // 폰을 닫고 배차 답은 화면 알림으로, 5초 뒤 출발
+    trip = { p, fare, base: N(fare, info.base || FA.taxi), plate, min: given?.min ?? Math.round(4 + dd(p) * 1.3 / 1e3 / kmh * 60) }; close(); toast(f('taxiOk', { p: plate })); // 폰을 닫고 배차 답은 화면 알림으로
+    ride(trip); return true;
+  };
+  // 내릴 때 낸다. 도중에 내리면 온 만큼(기본요금부터), 그사이 돈을 써서 모자라면 있는 만큼만
+  const payTaxi = (tp, share = 1) => {
+    const q = data.q, w = N(q?.state.won ?? 0, X(tp.base, R(tp.fare * share / 100) * 100)); if (w > 0 && q.addWon(-w)) SL?.logSpend('🚕', T.taxi, w); return w;
   };
   const fl = mkEl('div', { id: 'ph-fl' }, D.body);
-  const finishTaxi = async (tp, result) => {
-    const { p, fare, plate, min } = tp, left = dd(p);
-    tp.live = null;
+  // The screen is black meanwhile: a file that never answers must not keep it so
+  const arrive = p => Promise.race([safeTeleport(p.x, p.z, p.name), new Promise(r => setTimeout(r, 20000))]);
+  const finishTaxi = async (tp, result, share) => {
+    const { p, plate, min } = tp, left = dd(p), paid = payTaxi(tp, share);
+    tp.live = tp.job = null;
     const hop = result === 'hop';
     if (hop) { fl.style.background = '#000'; fl.style.opacity = 1; close(); }
     try {
       if (hop) await new Promise(r => setTimeout(r, 450));
-      if (hop || (result === 'arrived' && left > 150)) await safeTeleport(p.x, p.z, p.name);
+      if (hop || (result === 'arrived' && left > 150)) await arrive(p);
       if (hop && min && G.online?.hour == null) (typeof G.npc === 'function' ? G.npc() : G.npc)?.advClock?.(min);
       if (result !== 'exit' && nav && H(nav.x - p.x, nav.z - p.z) < 60) setNav(null);
-      msg('🚕 ' + T.taxi, result === 'exit' ? f('taxiOff', { p: plate, n: p.name, d: dist(left) }) : f('taxiDone', { p: plate, n: p.name, f: won(fare) }));
+      msg('🚕 ' + T.taxi, result === 'exit' ? f('taxiOff', { p: plate, n: p.name, d: dist(left), f: won(paid) }) : f('taxiDone', { p: plate, n: p.name, f: won(paid) }));
+      if (result !== 'exit') toast(f('taxiPaid', { n: p.name, f: won(paid) }));
+      if (result === 'walk' && left > 40 && !nav) setNav(p); // 내린 길가에서 문 앞까지는 걷는다
       cnt('taxi');
     } finally {
       if (hop) fl.style.opacity = 0;
@@ -401,7 +415,19 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }
   };
   const ride = async tp => {
-    close();
+    const T0 = await G.ensureTraffic?.().catch(() => null); let left = 100; while (T0 && !T0.dispatch?.taxi && left--) await new Promise(r => setTimeout(r, 100)); // 출동 모듈을 받는 동안
+    if (trip !== tp) return;
+    tp.job = T0?.dispatch?.taxi?.call({ to: p2(tp.p), plate: tp.plate, onEnd: (why, share) => {
+      if (trip !== tp) return;
+      if (why === 'none') return void oldRide(tp);
+      if (why === 'left') { trip = null; refresh(); return; } // 타지 않았다: 요금이 없다
+      finishTaxi(tp, why === 'skip' ? 'hop' : why === 'arrived' ? 'walk' : 'exit', why === 'exit' ? share : 1);
+    } });
+    if (!tp.job) await oldRide(tp); else refresh();
+  };
+  const p2 = p => ({ x: p.x, z: p.z });
+  const oldRide = async tp => {
+    tp.job = null; close();
     if (G.online?.hour != null) {
       const taxi = await import(/* @vite-ignore */ U('phone/taxi.js')).catch(() => null);
       tp.live = await taxi?.boardPhoneTaxi(G, tp.p, toggleCar);
@@ -610,10 +636,11 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     svg.innerHTML = o;
     if (svg.dataset.on) return; svg.dataset.on = 1;
     let dn = null;
-    svg.onpointerdown = e => { dn = { x: e.clientX, y: e.clientY, mx: mv.x, mz: mv.z, mv: 0 }; svg.setPointerCapture(e.pointerId); };
-    svg.onpointermove = e => { if (!dn) return; const dx = e.clientX - dn.x, dy = e.clientY - dn.y; if (H(dx, dy) > 4) dn.mv = 1; mv.x = dn.mx - dx * mv.s; mv.z = dn.mz - dy * mv.s; const W = svg.clientWidth, Hh = svg.clientHeight; svg.setAttribute('viewBox', `${mv.x - W * mv.s / 2} ${mv.z - Hh * mv.s / 2} ${W * mv.s} ${Hh * mv.s}`); };
+    svg.onpointerdown = e => { if (dn) { dn.mv = 1; return; } dn = { id: e.pointerId, x: e.clientX, y: e.clientY, mx: mv.x, mz: mv.z, mv: 0 }; svg.setPointerCapture(e.pointerId); };
+    svg.onpointermove = e => { if (dn?.id !== e.pointerId) return; const dx = e.clientX - dn.x, dy = e.clientY - dn.y; if (H(dx, dy) > 4) dn.mv = 1; mv.x = dn.mx - dx * mv.s; mv.z = dn.mz - dy * mv.s; const W = svg.clientWidth, Hh = svg.clientHeight; svg.setAttribute('viewBox', `${mv.x - W * mv.s / 2} ${mv.z - Hh * mv.s / 2} ${W * mv.s} ${Hh * mv.s}`); };
+    svg.onpointercancel = e => { if (dn?.id === e.pointerId) dn = null; };
     svg.onpointerup = e => {
-      const d0 = dn; dn = null; if (!d0) return; if (d0.mv) return drawMap();
+      if (dn?.id !== e.pointerId) return; const d0 = dn; dn = null; if (d0.mv) return drawMap();
       const r = svg.getBoundingClientRect(), wx = mv.x + (e.clientX - r.left - r.width / 2) * mv.s, wz = mv.z + (e.clientY - r.top - r.height / 2) * mv.s;
       let best = null, bd = 14 * mv.s; for (const t of data.sub.raw) { const q = H(t.x - wx, t.z - wz); if (q < bd) { bd = q; best = t; } }
       mSel = best?.id || null; refresh();
@@ -854,8 +881,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
     taxi: [() => {
       if (trip) {
-        const s = (trip.t - performance.now()) / 1e3;
-        return roadView() + card('🚕 ' + trip.plate, m(f('taxiTrip', { n: esc(trip.p.name), f: won(trip.fare) })) + arr(T.eta, `<em>${s > 0 ? F(s) + T.sec : T.riding}</em>`));
+        const J = trip.job, s = J?.state, on = !J || /board|rid|leav/.test(s);
+        return roadView() + card('🚕 ' + trip.plate, m(f('taxiTrip', { n: esc(trip.p.name), f: won(trip.fare) })) + arr(T.eta, `<em>${on ? T.riding : s === 'waiting' ? T.taxiHere : s === 'coming' ? dist(J.left) : T.taxiSeek}</em>`)
+          + (!on ? note(T.taxiDoor) + btn(T.taxiCancel, () => { J.cancel(); toast(T.taxiCancelled); }, 'k') : s === 'riding' ? btn(T.taxiStop, () => { J.stop(); close(); }, 'k') : ''));
       }
       if (destination) {
         const p = destination, price = taxiFare(p);
@@ -911,7 +939,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
     home: [() => {
       const h = sv.home, S = shops(), hd = h ? dd(h) : 0;
-      const top = h ? card(`${T.myHome} ${m(`<span>${esc(h.name)}</span>, ${dist(hd)}`)}`, btn(T.goHome, async () => { close(); fl.style.background = '#000'; fl.style.opacity = 1; await new Promise(r => setTimeout(r, 400)); await safeTeleport(h.x, h.z, h.name); fl.style.opacity = 0; }, 'g')
+      const top = h ? card(`${T.myHome} ${m(`<span>${esc(h.name)}</span>, ${dist(hd)}`)}`, btn(T.goHome, async () => { close(); fl.style.background = '#000'; fl.style.opacity = 1; await new Promise(r => setTimeout(r, 400)); try { await arrive(h); } finally { fl.style.opacity = 0; } }, 'g')
         + btn(hd < 40 ? T.rest : T.restFar, () => { const ps = ws.todPresets || [], i = (ps.findIndex(t => t.id === G.env.tod) + 1) % ps.length; G.env.applyTod(i); toast(f('rested', { t: ps.find(t => t.id === G.env.tod)?.label || '' })); refresh(); }, 'k', hd >= 40)
         + btn(T.goIn, () => { close(); G.enterHome?.(); }, 'g') + btn(T.homeNav, () => setNav(h), 'k')) : card(T.myHome, m(T.noHome));
       if (S === undefined) return top + wait;
@@ -1239,7 +1267,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const sky = G.weather?.skyLabel || G.weather?.label || '';
       view.innerHTML = (folder >= 0 ? '' : `<div class=ph-w>
         <div class=ph-local><div><strong>${kst()}</strong><small>${date}</small></div>
-        <button data-k=${A(() => go('wx'))}><b>${esc(sky)} ${weather}</b><small>${esc($('where')?.textContent || '')}${w && !w.live ? ' (' + T.wxNorm + ')' : ''}</small></button></div>
+        <button data-k=${A(() => go('wx'))}><b>${esc(sky)} ${weather}</b><small><span>${esc($('where')?.textContent || '')}</span>${w && !w.live ? ' <span>(' + T.wxNorm + ')</span>' : ''}</small></button></div>
         <div class=ph-agenda><button data-k=${A(run)}>${glyph('star')}<span><small><span>${nav ? '길 안내' : head || '오늘의 일정'}</span>　${esc(info)}</small><b${at ? ' ' + at : ''}>${esc(task || '')}</b></span></button>
         ${Q ? `<button data-k=${A(() => go('pay'))}><small>내 지갑</small><b>${won(Q.state.won)}</b></button>` : ''}</div>
         ${mus ? `<button class=ph-now data-k=${A(() => go('music'))}><i class=mu-art style="background-position:${mus.i*20}% center"></i><span lang=en>${esc(mus.name)}</span></button>` : ''}</div>`) + launcher();
@@ -1250,9 +1278,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const cv = (cur === 'msg' && chatU) || cur === 'ai';
     view.innerHTML = header(app(cur)[2], back) + `<div class="ph-c${cv ? ' cv' : ''}">${fn()}</div>`;
     decorate();
-    const reply = view.querySelector('#ph-reply');
-    if (reply) reply.onkeydown = e => {
-      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); reply.nextElementSibling.click(); }
+    const line = view.querySelector('#ph-reply');
+    if (line) line.onkeydown = e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); line.nextElementSibling.click(); }
     };
     const si = view.querySelector('#ph-say'); if (si) si.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); say(si.value); } };
     const inp = view.querySelector('#ph-q'), L = view.querySelector('#ph-l');
@@ -1585,10 +1613,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }
     }
     if (bikeM && st.mode !== 'walk') bikeM.visible = false;
-    if (trip && !trip.go && performance.now() > trip.t) { trip.go = 1; ride(trip); }
     if (trip?.live) {
       const result = trip.live();
-      if (result !== 'riding') finishTaxi(trip, result);
+      if (result !== 'riding') finishTaxi(trip, result, result === 'exit' ? 1 - Math.min(1, dd(trip.p) / X(1, trip.d0 ||= dd(trip.p))) : 1);
     }
     if (open && (G.map?.bigOpen || D.querySelector('#ui-menu.open, #sw-srch.open'))) close(); // 메뉴, 큰 지도, 검색이 열리면 폰은 닫는다 (창 둘이 겹치지 않게)
     if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); cnt('food'); order = null; refresh(); }
@@ -1627,5 +1654,5 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   tm.textContent = kst();
 
   // inbox(from, 글, uuid): 다른 모듈이 깃든 몸의 메시지함에 한 통 넣는다 (소원을 들어준 뒤 친구의 답장, god/wish.js)
-  return { toggle, close, go, writeTo, setNav, addApp, call: startCall, contact, inbox: (from, t, u) => msg(from, t, u), get open() { return open; }, get nav() { return nav; }, get trip() { return trip; }, taxiFare };
+  return { toggle, close, go, writeTo, setNav, addApp, call: startCall, contact, inbox: (from, t, u) => msg(from, t, u), get open() { return open; }, get nav() { return nav; }, get trip() { return trip; }, taxiFare, callTaxi };
 }

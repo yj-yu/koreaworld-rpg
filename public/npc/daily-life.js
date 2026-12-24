@@ -96,7 +96,9 @@ export function syncDay(life, h) {
     life.um?.clear();
     life.fxd?.clear(); // 전날 같은 시각에 받은 효과가 오늘 일과의 보상을 막지 않는다.
   }
-  gameTime(life, h);
+  // 27차 비평: 접속과 이탈의 시계 바뀜(혼자 시계와 실제 시각 사이)은 건너뛰기가 아니다. 다음 일과 칸에서 '놓친 일과'를 세지 않는다
+  if (life.online != null && !!life.online !== online) life.srcJump = 1;
+  gameTime(life, h, online);
   life.online = online;
   life.dayKst = day;
   life.prevH = h;
@@ -109,11 +111,14 @@ export function syncDay(life, h) {
 //   이제 게임 시계로 센다: syncDay가 프레임마다 시계가 앞뒤로 움직인 양을 쌓고(life.gt, 게임 시간), 하루 마감은 지난 마감에서
 //   게임 시간 20시간 넘게 지났을 때만. 흔들림(앞뒤 몇 분)은 막고, 실제로 몇 초 만에 지난 게임 하루는 센다.
 const DAY_GAP_H = 20;
-export function gameTime(life, h) {
-  const p = life.gtH;
+// 27차 비평: 함께하기를 켜고 끄면 시계가 실제 시각과 혼자 시계 사이를 오가 (켤 때 뒤로 5시간은 +19시간으로) 1분에 게임 24시간이 쌓였다.
+//   시계의 출처(src: 실제 시각이면 true)가 바뀐 프레임은 앞뒤 어느 쪽이든 0시간으로 센다.
+export function gameTime(life, h, src = onlineHour() != null) {
+  const p = life.gtH, same = life.gtSrc === undefined || life.gtSrc === src;
   life.gtH = h;
+  life.gtSrc = src;
   // 앞으로 21시간, 뒤로 3시간까지를 움직임으로 본다 (뒤로 크게 가는 시계는 없으므로 그만큼은 앞으로 건너뛴 것)
-  if (Number.isFinite(p) && Number.isFinite(h)) life.gt = (life.gt || 0) + ((((h - p) % 24) + 27) % 24 - 3);
+  if (same && Number.isFinite(p) && Number.isFinite(h)) life.gt = (life.gt || 0) + ((((h - p) % 24) + 27) % 24 - 3);
   return life.gt || 0;
 }
 export function dayTurn(life) {

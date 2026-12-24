@@ -259,6 +259,8 @@ const WATER = `#include <color_fragment>
   totalCg=cgWall*vec3(1.,.66,.36)*uCgNight*4.*exp(-lamp*lamp*.26)*exp(-abs(y-.35)*.95)*cgFres*(1.-foam);
 }`;
 const G = () => globalThis.__game;
+// out of sight before? metres to the middle of the stream, metres of the eye above the ground
+export const outOfSight = (was, d, up) => was ? d > 165 && up < 14 : d > 195 && up < 8;
 
 export function skins(THREE, C, U) {
   const swap = (s, list, k) => { for (const [a, b] of list) s[k] = s[k].replace(a, b); };
@@ -442,6 +444,13 @@ export function createCheonggyeStream({ THREE: T0 }, scene) {
   const unfence = () => { if (fence.length) owner?.removeExtra(fence); fence = []; fenceAt = NaN; };
   const enclose = (s, coll) => { if (!coll?.addExtra || abs(s - fenceAt) < PIECE && coll === owner) return; unfence(); owner = coll; fenceAt = s; for (let k = floor((s - 45) / PIECE); k <= floor((s + 45) / PIECE); k++) fence.push(...barriers(C, k)); if (fence.length) coll.addExtra(fence); };
   const picture = (name, srgb) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const t = new T0.Texture(im); t.wrapS = t.wrapT = T0.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = T0.SRGBColorSpace; t.needsUpdate = true; ok(t); }; im.onerror = no; im.src = new URL('textures/' + name + '.webp', base).href; });
+  // The channel lies five metres under the street, so from a street further off its walls, water and lanterns are only hidden work:
+  // up to nine draws, because one part of the channel is over a kilometre long. Seen from above everything stays.
+  let sunk = false, channel = null; const LANTERNS = /^cheonggye-lanterns/;
+  const sink = (d, eye) => {
+    const y = G()?.heightAt?.(eye.x, eye.z), up = Number.isFinite(y) ? eye.y - y : 99; sunk = outOfSight(sunk, d, up);
+    if (channel) channel.visible = !sunk; for (const o of scene.children) if (LANTERNS.test(o.name)) o.layers.mask = sunk ? 0 : 1;
+  };
   const nearest = (x, z) => { const S = C.D.s; let b = -1, d = 1e18; for (let i = 0; i < S.length; i += 2) { const e = (S[i][0] - x) ** 2 + (S[i][1] - z) ** 2; if (e < d) { d = e; b = i; } } return [b * C.D.step, Math.sqrt(d)]; };
   function make(atlas) {
     body = new T0.Mesh(new T0.BufferGeometry(), C.mat); body.name = 'cgc-solids-levels'; body.receiveShadow = true; body.visible = false; body.raycast = () => {}; scene.add(body);
@@ -492,9 +501,9 @@ diffuseColor.rgb=mix(cgT.rgb*.66,vec3(.3,.52,.12)*(.12+cgL*1.15),uCgGreen*(1.-sm
     stats: null, get ready() { return !!body && !job; }, get pictures() { return art === 2; },
     update() {
       const g = G(), eye = g?.camera?.position || g?.st?.pos; if (dead || !eye) return;
-      C ||= scene.getObjectByName?.('cheonggyecheon')?.userData.cgc; if (!C) return;
+      if (!C) { channel = scene.getObjectByName?.('cheonggyecheon'); C = channel?.userData.cgc; } if (!C) return;
       if (C.night) U.uCgNight = C.night; if (C.time) U.uCgTime = C.time;
-      const [s, d] = nearest(eye.x, eye.z);
+      const [s, d] = nearest(eye.x, eye.z); sink(d, eye);
       // the player's own place counts for what stops a body, the camera's for what is drawn
       const p = g.st?.pos || eye, [ps, pd] = nearest(p.x, p.z); if (pd < 60) enclose(ps, g.streamer?.collider); else if (fence.length) unfence();
       if (d > 700) { if (body) body.visible = leaves.visible = false; atS = NaN; return; }

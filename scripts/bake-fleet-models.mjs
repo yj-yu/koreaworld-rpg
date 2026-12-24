@@ -195,18 +195,26 @@ fs.writeFileSync(trafficOut, trafficBin);
   });
   // parkedGeometry와 같은 순서(traverseVisible, 정점색 메시)로 삼각형을 센다
   const doors = {};
+  // more: 나머지 문. 문 번호 -> [첫 삼각형, 개수, 경첩 x, y, z, 미닫이면 1] (거리 차의 조수석과 뒷문, public/traffic-ext/street-dents.js)
   for (const [id, finish, look = finish] of trafficSpecs) {
-    const m = FM.create(id, look), leaf = m.children.find(o => /^door-\d+$/.test(o.name) && o.userData.side === 1);
-    let t = 0, t0 = -1, n = 0;
+    const m = FM.create(id, look), leaves = m.children.filter(o => /^door-\d+$/.test(o.name)), found = new Map();
+    let t = 0;
     m.traverseVisible(o => {
       if (!o.isMesh || !o.geometry.attributes.color) return;
       const k = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
       let p = o; while (p && p.parent !== m) p = p.parent;
-      if (leaf && p === leaf) { if (t0 < 0) t0 = t; if (t0 + n !== t) throw Error('door triangles not contiguous: ' + id); n += k; }
+      if (leaves.includes(p)) {
+        const f = found.get(p) || [t, 0];
+        if (f[0] + f[1] !== t) throw Error('door triangles not contiguous: ' + id);
+        f[1] += k; found.set(p, f);
+      }
       t += k;
     });
-    if (!leaf || !n) continue;
-    doors[id + ':' + (finish ?? 'default')] = { tris: t, name: leaf.name, door: [t0, n], at: leaf.position.toArray().map(r4), rot: [leaf.rotation.x, leaf.rotation.y, leaf.rotation.z].map(r4), mode: leaf.userData.mode || 'swing' };
+    const leaf = leaves.find(o => o.userData.side === 1 && found.get(o)?.[1]);
+    if (!leaf) continue;
+    const at = o => o.position.toArray().map(r4), more = {};
+    for (const [o, f] of found) if (o !== leaf && f[1]) more[o.name.slice(5)] = [...f, ...at(o), ...(o.userData.mode === 'slide' ? [1] : [])];
+    doors[id + ':' + (finish ?? 'default')] = { tris: t, name: leaf.name, door: found.get(leaf), at: at(leaf), rot: [leaf.rotation.x, leaf.rotation.y, leaf.rotation.z].map(r4), mode: leaf.userData.mode || 'swing', more };
   }
   // 통학버스는 승합차 삼각형 뒤에 부품만 이어지므로 문 범위는 같고 전체 삼각형 수만 다르다
   const kit = FM.create('suv_mid', 'school').getObjectByName('school-kit').geometry;

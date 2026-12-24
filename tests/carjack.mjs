@@ -21,7 +21,7 @@ globalThis.window = { __game: { traffic: { agents: [agent] }, fleet, scene, mani
 const st = { mode: 'walk', pos: new THREE.Vector3(0.5, 0, 0), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(0.3, 0, 0.2), yaw: 0, speed: 0 } };
 const person = new THREE.Group();
 const src = fs.readFileSync('public/carjack/carjack.js', 'utf8');
-assert.ok(!/^import /m.test(src), 'carjack.js must not import bundled modules');
+assert.ok(!/^import (?!.* from '\.\/[\w-]+\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it are fine
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
 const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
@@ -100,6 +100,12 @@ const step = () => { cj.update(dt); root.updateMatrixWorld(true); camera.updateM
 const localDirection = () => camera.getWorldDirection(v).applyQuaternion(root.quaternion.clone().invert());
 cj.setFp(true); step();
 assert.ok(camera.position.toArray().every(Number.isFinite), 'no spec or model yet');
+{ // seen from outside while the car's model is still on its way: its stand-in has no seat table
+  cj.setFp(false); await import('../public/carjack/occupants.js'); await new Promise(r => setTimeout(r, 20));
+  const box = new THREE.Group(); box.name = 'player-car-model'; box.userData.ph = 'truck_1t'; root.add(box);
+  const body = new THREE.Group(); body.userData.sits = true; person.add(body);
+  fleet.currentSpec = { kind: 'car', length: 5.1, width: 1.74, height: 2 }; fleet.currentId = 'truck_1t'; camera.position.copy(st.car.pos);
+  assert.doesNotThrow(step); root.remove(box); person.remove(body); fleet.currentSpec = { kind: 'car' }; fleet.currentId = 'avante'; cj.setFp(true); step(); }
 let old = null, count = 0;
 for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   if (kind !== 'car' && kind !== 'bus') continue;
@@ -180,7 +186,7 @@ console.log('[PASS] driver view, steering and view transitions for', count, 'roa
 // Shared meshes can still be in use by the player and must never be traversed for disposal.
 cj.setFp(false);
 globalThis.dispatchEvent = () => {};
-const game = window.__game, pending = [], clips = [];
+const game = window.__game, pending = [], clips = [], blows = [];
 let released = 0;
 game.avatar = { makeDouble: profile => new Promise(resolve => {
   const obj = new THREE.Group();
@@ -188,8 +194,9 @@ game.avatar = { makeDouble: profile => new Promise(resolve => {
   const shared = new THREE.BoxGeometry();
   shared.addEventListener('dispose', () => assert.fail('disposed a shared avatar buffer'));
   obj.add(new THREE.Mesh(shared, new THREE.MeshBasicMaterial()));
-  pending.push({ profile, obj, ready: () => resolve({ obj, step(dt, speed, key, pose) {
-    clips.push({ speed, key, ...pose });
+  let act = null;
+  pending.push({ profile, obj, ready: () => resolve({ obj, acts: { start: (name, o) => { if (name === 'knock' || name === 'punch') return blows.push(name); return act = { g: { name }, ...o }; } }, step(dt, speed, key, pose) {
+    clips.push({ speed, key, ...pose, sits: act?.g.name === 'car_seat' && !act.ending ? act.arg.k : 0, lies: act?.g.name === 'knocked_down' && !act.ending ? act.arg.k : 0 });
   }, dispose() { released++; } }) });
 }) };
 fleet.selectVehicle = id => { fleet.currentId = id; };
@@ -224,7 +231,7 @@ assert.equal(active.profile.colors.top, '#283e60');
 assert.ok(active.profile.head && active.profile.face);
 advance(5);
 assert.equal(driver().children[0], active.obj);
-assert.ok(clips.some(p => p.driverSeat === 1));
+assert.ok(clips.some(p => p.sits === 1));
 for (let i = 0; i < 31; i++) {
   advance(1);
   if (driver().rotation.x < -1) {
@@ -233,13 +240,14 @@ for (let i = 0; i < 31; i++) {
     assert.ok(head.y >= 0);
   }
 }
-assert.ok(clips.some(p => p.driverSeat > 0 && p.driverSeat < 1));
-advance(36);
+assert.ok(clips.some(p => p.sits > 0 && p.sits < 1));
+advance(72);
 assert.equal(st.mode, 'drive');
-assert.ok(clips.some(p => p.knock > 0), 'stops at window');
+assert.ok(blows.length > 1 && blows.every(b => b === 'knock'), 'stops at the window and knocks on it');
+assert.ok(clips.some(p => p.lies === 1) && !clips.at(-1).lies, 'falls with the whole body and gets up again');
 st.car.pos.x += 14;
 advance(15);
-assert.ok(clips.some(p => p.speed > 2.6 && p.driverSeat === 0), 'runs after a moving car');
+assert.ok(clips.some(p => p.speed > 2.6 && p.sits === 0), 'runs after a moving car');
 assert.equal(driver().children[0], active.obj);
 advance(360);
 assert.ok(!driver() && released === 2, 'driver released exactly once');

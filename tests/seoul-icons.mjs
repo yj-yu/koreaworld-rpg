@@ -1,4 +1,4 @@
-// Seven well known Seoul places keep their real shape, and no old block shows through.
+// Well known Seoul places keep their real shape, and no old block shows through.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +15,7 @@ const site=(id,name,english)=>{
   return (a,b)=>Math.max(0,...m.coll.filter(c=>inside(c.pts,a-x,b-z)).map(c=>c.h));
 };
 const lots=tile=>decodeChunk(read(`chunks/c_${tile}.bin`)).buildings;
-const covered=(roof,b)=>{for(let i=0;i<b.pts.length;i+=2)assert.ok(roof(b.pts[i],b.pts[i+1])>b.h,'old wall outside the model');};
+const covered=(roof,b)=>{for(let i=0;i<b.pts.length;i+=2)assert.ok(roof(b.pts[i],b.pts[i+1])>b.h,'old wall outside the model: '+b.h);};
 
 const council=site('council-hall','서울특별시의회 본관','Seoul Metropolitan Council');
 assert.ok(council(-104.9,-98)>45,'tower'); assert.ok(council(-111,-140)<22,'street wing'); assert.ok(council(-135,-86)<18,'south-west block');
@@ -40,6 +40,29 @@ assert.ok(robot(6303,-9878)>15,'shell');
 for(const i of [5,6,140])assert.ok(isHiddenFootprint(lots('12_-20')[i].pts),'old lot '+i);
 for(const [tile,i] of [['-1_-1',72],['1_-2',313],['5_1',626],['-10_7',9],['-12_4',106],['12_-20',4]])
   assert.equal(lots(tile)[i].k,4,'no shop front on '+tile+' #'+i);
+
+// The office lot of the oil tanks (#1) stands on lower ground than the model's origin,
+// so its height cannot be compared here. Second group: id, names, tile, lots that stay as unseen bodies, retired lots.
+const GROUP=[
+  ['kukkiwon','국기원','Kukkiwon','9_14',[125]],
+  ['oil-tank-park','문화비축기지','Oil Tank Culture Park','-15_-2',[111,112,113,114]],
+  ['oil-tank-park','문화비축기지','Oil Tank Culture Park','-16_-2',[53,54]],
+  ['ahn-memorial','안중근의사기념관','Ahn Jung-geun Memorial Hall','0_2',[],[51,294]],
+  ['palgakdang','어린이대공원 팔각당','Palgakdang Octagonal Hall','18_3',[32]],
+  ['kkummaru','꿈마루','Kkummaru','17_3',[19]],
+  ['hangeul-museum','국립한글박물관','National Hangeul Museum','0_10',[90]],
+  ['arko-art-center','아르코미술관','Arko Art Center','4_-4',[113]],
+  ['arko-theater','아르코예술극장','Arko Arts Theater','4_-4',[103]],
+  ['national-library','국립중앙도서관','National Library of Korea','4_15',[104,105,107],[38]],
+  ['aviation-museum','국립항공박물관','National Aviation Museum of Korea','-30_2',[266],[263,264]],
+  ['salvation-army-hall','구세군중앙회관','Salvation Army Central Hall','-1_-1',[125,126,128],[134]],
+  ['kimkoo-museum','백범김구기념관','Kim Koo Museum & Library','-4_4',[22]],
+];
+for(const [id,name,english,tile,kept,gone=[]] of GROUP) {
+  const roof=site(id,name,english), all=lots(tile);
+  for(const i of kept) covered(roof,all[i]);
+  for(const i of gone) assert.ok(isHiddenFootprint(all[i].pts),`${id}: old lot ${i}`);
+}
 
 const far=decodeHLOD(Uint8Array.from(read(manifest.hlod.file)).buffer);
 for(const [x,z] of [[-124.08,-113.81],[683.09,-969.08],[2537.13,923.22],[-4834.28,3941.38],[-5859.13,2497.34],[6250.2,-9882.8],[6303,-9878]])

@@ -1311,7 +1311,10 @@ export function createAmbientCrowd(o) {
   const E0 = { tlook: tLookAs, tkid: b => /child/.test(kinds[sim.tail.tarch[b]]?.id || ''),
     adopt: (i, b) => { looks[i] = tlooks[b]; pers[i] = tpers[b]; sty[i] = styN[i] = tsty[b]; styT[i] = styClock + 1 + (i & 7) * .1; },
     toTail: (b, i) => { tlooks[b] = looks[i]; tpers[b] = pers[i]; tsty[b] = sty[i]; },
-    look: (i, sd, old) => lookAs(i, sd, old, false), lookAdult: (i, sd, old) => lookAs(i, sd, old, true), escort: () => kidSolo, kidAt: i => /child/.test(kinds[sim.arch[i]]?.id || ''), phase: (p, dist, k, i, b) => stepOf(p, dist, i, b), age: i => pers[i]?.age ?? 35, pace: i => paceOf(sty[i]) * (umbOn && styClock - umbT < 90 && caught(i) ? 1.22 : 1) };
+    look: (i, sd, old) => lookAs(i, sd, old, false), lookAdult: (i, sd, old) => lookAs(i, sd, old, true), escort: () => kidSolo, kidAt: i => /child/.test(kinds[sim.arch[i]]?.id || ''), phase: (p, dist, k, i, b) => stepOf(p, dist / snowK, i, b), age: i => pers[i]?.age ?? 35, pace: i => paceOf(sty[i]) * snowK * (umbOn && !umbSnow && styClock - umbT < 90 && caught(i) ? 1.22 : 1) };
+  // on snow or ice (E.snowK, npc.js: the near tier's wxWalk speed) people step shorter at the same cadence; falling snow opens umbrellas
+  // (E.umb) but nobody hurries as in a sudden shower (estimated)
+  let snowK = 1, umbSnow = false;
   const tRunning = b => { const T = sim.tail; return T.tRun[T.tlead[b] >= 0 ? T.tlead[b] : b] > 0 && T.tVx[b] ** 2 + T.tVz[b] ** 2 > 4.8; };
   const stepOf = (p, dist, i, b) => { const w = i != null ? looks[i] : b != null ? tlooks[b] : null; return w ? W.phase(w, p, dist, i != null ? sty[i] : tsty[b], i != null ? sim.gait[i] === GAIT.RUN : tRunning(b)) : p; };
   // caught by the rain: in the first minute and a half, people with no umbrella yet (still getting it out, or none at all) walk faster
@@ -1397,6 +1400,7 @@ export function createAmbientCrowd(o) {
     if (lowOn) { E.tcap = tcap = min(tcap, AMB.lowTail); E.capN = min(capN, AMB.lowPeople); }
     E.tlook = E0.tlook; E.tkid = E0.tkid; E.adopt = E0.adopt; E.toTail = E0.toTail;
     E.look = E0.look; E.lookAdult = E0.lookAdult; E.escort = E0.escort; E.kidAt = E0.kidAt; E.phase = E0.phase; E.age = E0.age; E.pace = E0.pace; E.seen = seenAt;
+    snowK = E.snowK > .5 && E.snowK <= 1 ? E.snowK : 1; umbSnow = globalThis.__game?.weather?.mode === 'snow';
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
     camX = camera.position.x; camZ = camera.position.z; pass = !!E.passing;
     // The outer ring picks a style at spawn, inside sim.frame. Give both

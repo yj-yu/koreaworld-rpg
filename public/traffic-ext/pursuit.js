@@ -1,3 +1,4 @@
+// 쫓는 순찰차마다 경찰서나 지구대의 순찰차 한 대와 경찰관 둘을 쓴다(strength.js). 가까운 곳이 비면 다음 곳에서 더 늦게 오고, 둘레가 다 비면 더 오지 않는다(처음 MIN대는 늘 온다).
 // 수배 추격 (traffic-meta wanted, src/traffic/index.js가 처음 수배될 때 받아 createPursuit(ctx)를 부른다. 번들 밖 모듈)
 // 플레이어가 지나온 길(간선 순서)을 적어 두면 쫓는 순찰차는 갈림길에서 그 길을 그대로 따라간다(예전: 갈림길마다 플레이어 쪽 방향만 보고 골라
 //   한 번 엇갈리면 수백 m 떨어진 채 맴돌았다). 멀리 처진 차는 보이지 않을 때 그 길 뒤쪽에서 다시 합류한다(다른 순찰차가 지원 오는 것, 추정).
@@ -33,7 +34,7 @@ export function createPursuit(ctx) {
     for (const [d, m] of seeList) if (d < 30 || clearLine(m[4], m[6], px, pz, Mmax(m[5], py) + 1.5)) { sees = true; return; }
   }
   let pvx = 0, pvz = 0, plX = NaN, plY = 0, plZ = 0, pfx = 0, pfz = 1, lvlNow = 0, carNow = null, freeOk = false;
-  let swSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
+  let swSaid = 0, shortSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
   const trail = [], trailNx = new Map(), _lp = new Float64Array(8);
   const trailReset = () => { trail.length = 0; trailNx.clear(); tE = null; tX = NaN; };
   // 플레이어 자리의 간선: 진행 방향이 맞는 가장 가까운 간선(차도 반폭 + 5 m 안)
@@ -78,13 +79,40 @@ export function createPursuit(ctx) {
   //   거기서 오고 나머지는 근처를 돌던 차다. 달려올 시간을 주려고 그동안은 가까운 자리로 다시 놓지 않는다. 추격이 끝나면 그 앞으로 돌아간다
   const DP = () => globalThis.__game?.traffic?.dispatch, away = new Map();
   let chase = 0;
+  const MIN = 2, FAR = 20000, LATE = 45, units = new Map(), none = new Map(), aside = new Set(); // none: 줄 차가 없던 차 -> 다시 물을 시각. aside: 쫓지 않고 그냥 순찰하는 차(ci에 ASIDE를 더해 둔다). 늘 오는 대수, 지원이 오는 거리(m), 가장 늦게 오는 시간(초), 차 -> { u 거점에서 뺀 한 대, eta 올 시각, spawn }
+  const ASIDE = 100, rejoin = a => { a.ci -= ASIDE; aside.delete(a); };
+  /** 이 차가 지금 나와도 되나. 거점의 차를 하나 쓰고, 먼 곳이면 달려올 시간을 기다린다(추정: 1 km 넘는 거리를 시속 80 km로) */
+  function crewFor(ag, px, pz, onRoad = false) {
+    const D = DP(), S = D?.strength; if (ag.kind !== 'police' || !S || !D.bases('police').length && !D.bases('box').length) return true;
+    let q = units.get(ag); if (q && !q.over) return onRoad || q.eta <= T();
+    if (none.get(ag) > T()) return false;
+    let n = 0; for (const v of units.values()) if (!v.over) n++;
+    const back = S.recall('police', px, pz, 1500); if (back) { units.set(ag, { u: back, eta: 0, over: false }); return true; } // 방금 돌아가던 차가 먼저 온다
+    const hit = S.first('police', px, pz, FAR, ['police', 'box']) || n < MIN && [D.nearest('police', px, pz, 60000), D.nearest('box', px, pz, 60000)].filter(Boolean).sort((a, b) => a.d - b.d).map(({ d, ...base }) => ({ base, d }))[0];
+    if (!hit) { if (n >= MIN) { none.set(ag, T() + 3); if (!shortSaid) { shortSaid = 1; onToast?.('📻 둘레의 순찰차가 모두 출동했습니다'); } return false; } return true; }
+    if (q) units.delete(ag);
+    units.set(ag, q = { u: S.take(hit.base, 'police'), eta: n < MIN || onRoad ? 0 : T() + Mmin(LATE, Mmax(0, hit.d - 1000) / 22), over: false });
+    return q.eta <= T();
+  }
+  /** 매 프레임: 이미 길에 있던 차도 센다. 부서진 차는 잃고, 추격에서 빠진 차는 돌려보낸다 */
+  function crews(px, pz, lvl) {
+    if (!lvl && !units.size) return; const S = DP()?.strength; if (!S) return;
+    for (const a of cops) if (lvl && a.pursuit && a.active && !units.has(a) && !crewFor(a, px, pz, true)) { a.ci += ASIDE; a.pursuit = false; aside.add(a); } // 거점의 차보다 많은 차는 쫓지 않는다
+    for (const a of aside) if (none.get(a) <= T() && crewFor(a, px, pz, true)) rejoin(a);
+    for (const [a, q] of units) {
+      if (q.over) { if (!a.pursuit || !a.active && a.condition !== 0) units.delete(a); continue; }
+      if (a.active && a.condition === 0) { S.lose(q.u); q.over = true; }
+      else if (!a.pursuit) { S.back(q.u, a.spawnN ? a.motion : null); units.delete(a); }
+    }
+  }
   function fromStation(ag, px, pz) {
     if (ag.kind !== 'police' || ag.fbN === chase || !DP()?.startAt) return false;
     let n = 0; for (const [a, b] of away) if (a.pursuit && a.spawnN === b.spawn && Mhypot(a.motion[4] - px, a.motion[6] - pz) > 120) n++;
     if (n >= (lvlNow >= 3 ? 2 : 1)) return false;
-    ag.fbN = chase;
-    const at = ['police', 'box'].map(k => DP().startAt(k, px, pz, { max: 480, len: ag.len })).filter(Boolean).sort((a, b) => Mhypot(a.x - px, a.z - pz) - Mhypot(b.x - px, b.z - pz))[0];
+    ag.fbN = chase; const q = units.get(ag), S = DP().strength;
+    const at = ['police', 'box'].map(k => DP().startAt(k, px, pz, { max: 480, len: ag.len })).filter(a => a && (!q || a.base.x === q.u.base.x && a.base.z === q.u.base.z || S.free(a.base, 'police') > 0)).sort((a, b) => Mhypot(a.x - px, a.z - pz) - Mhypot(b.x - px, b.z - pz))[0];
     if (!at || spawnAgent(ag, px, pz, 1, null, 0, [at.e, at.s]) === false || !ag.active) return false;
+    if (q && !q.over && at.base.x + at.base.z !== q.u.base.x + q.u.base.z) q.u = S.move(q.u, at.base, 'police');
     const d = Mhypot(at.x - px, at.z - pz); ag.kb = 0; ag.motion[1] = 3; ag.cuT = T() + 12 + d / 8; away.set(ag, { base: at.base, spawn: ag.spawnN, t: 0 });
     return true;
   }
@@ -98,6 +126,7 @@ export function createPursuit(ctx) {
   }
   // 뒤처진 순찰차의 재합류: 지나온 길 위 플레이어 뒤 보이지 않는 자리, 없으면 둘레 150 ~ 360 m
   function pursuitSpawn(ag, px, pz, salt) {
+    if (!crewFor(ag, px, pz)) return;
     if (fromStation(ag, px, pz)) return;
     ag.cuT = T() + 6;
     for (const back of [105, 135, 165, 80]) {
@@ -292,6 +321,8 @@ export function createPursuit(ctx) {
   // 한 프레임: 지나온 길 적기, 차단선, 헬기. 돌려주는 값: 헬기가 지금 플레이어를 보는가
   function frame(dt, px, py, pz, lvl, car, night) {
     if (lvl && !lvlNow) chase++; else if (!lvl && away.size) goHome(dt);
+    if (lvl) crews(px, pz, lvl); else if (units.size) { crews(px, pz, 0); shortSaid = 0; }
+    if (!lvl && none.size) { none.clear(); for (const a of aside) rejoin(a); }
     pSpeed = WS.speed?.[lvl] || 23; lvlNow = lvl; carNow = car;
     if (lvl) trackPlayer(px, pz, dt); else if (trail.length || tE) trailReset();
     // 플레이어 속도와 앞 방향(차는 차 머리, 걸을 때는 움직이는 쪽)
@@ -337,6 +368,8 @@ export function createPursuit(ctx) {
     away,
     get officers() { return FT?.officers || []; },
     take: ag => FT?.take(ag) || [],
-    dispose() { HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
+    /** 쫓는 차마다 쓰는 거점의 한 대: Map(차 -> { u, eta }) */
+    units,
+    dispose() { for (const q of units.values()) if (!q.over) DP()?.strength?.back(q.u, null); units.clear(); for (const a of aside) rejoin(a); HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
   };
 }

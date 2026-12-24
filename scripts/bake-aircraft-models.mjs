@@ -21,6 +21,7 @@ const SMALL = [[90, .36, .045, .075, .055, .8], [25, .006, .004, .2]], ROCKET = 
 /** 이름 -> [형상(디테일인지, 멀리인지), 겉면 오차 m, 이음선 오차 m, 법선 오차 라디안, 멀리와 디테일] */
 export const CRAFT = {
   plane: [f => craft('plane', null, f), .012, .008, .4, SMALL], heli: [f => craft('heli', 'main', f), .012, .008, .4, SMALL], 'heli-police': [f => craft('heli', 'police', f), .012, .008, .4, SMALL],
+  'heli-medic': [f => craft('heli', 'medic', f), .012, .008, .4, SMALL], 'heli-119': [f => craft('heli', '119', f), .012, .008, .4, SMALL],
   airliner: [f => craft('airliner', null, f), .035, .025, .4, [[200, .8, .06, .13, .06, .7], [80, .018, .01, .2]]], para: [(f, far) => craft('para', para(), f, far), .012, .008, .35, [[60, .1, 0, .05, .04, .8], [25, .006, .004, .25]]],
   stage1: [f => one(stage1(f)), .015, .01, .3, ROCKET], stage2: [f => one(stage2(f)), .015, .01, .3, ROCKET],
 };

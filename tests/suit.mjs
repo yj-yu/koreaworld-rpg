@@ -101,7 +101,7 @@ console.log('OK: 50 suit proportions, height limits, takeoff and skip');
   lamp.intensity = 2; setThrust(suit, 0); lendJetLight(suit, lamp);
   assert.equal(lamp.intensity, 2, 'a hall keeps its light');
   setThrust(suit, 1); lendJetLight(suit, lamp);
-  assert.equal(lamp.intensity, 2.8); assert.equal(lamp.distance, 6);
+  assert.equal(lamp.intensity, 1.5); assert.equal(lamp.distance, 6);
   const at = suit.userData.light.getWorldPosition(new Vector3());
   assert.ok(lamp.position.distanceTo(at) < 1e-6 && Math.abs(at.x - 100) < 4);
   lendJetLight(person, lamp);

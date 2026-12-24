@@ -112,16 +112,20 @@ const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);
   const { clearPavilions } = await import('../public/structs/pavilion-lots.js'), sq = (x, z) => ({ h: 9.5, pts: [x - 2, z - 2, x + 2, z - 2, x + 2, z + 2, x - 2, z + 2] }), B = [sq(-2700, -876), sq(-2785, -876), sq(-2770, -876)], veto = []; clearPavilions(B, veto);
   assert.deepEqual(veto, [1]); assert.equal(B.length, 3); assert.equal(B[1].pts.length, 2); assert.equal(B[0].pts.length, 8);
 }
-if (!only || only === 'big-parks') { // the balloon hangs free over its gondola, inside the fence
-  const m = await import('../public/nature/big-parks.js'), env = { H: () => 5, free: () => true, winter: true, bare: true, json: async p => J(p) }, L = await m.load(env), run = s => { const o = { far: sculpt(), near: sculpt(), coll: [], text() {}, solid(x, z, r, top) { o.coll.push([x, z, r, top]); } }; for (const _ of m.build(s, env, o)); return o; };
-  const ball = run(L.find(s => s.kind === 'moon')), g = ball.far.done(); let top = 0, wide = 0; for (let i = 0; i < g.p.length; i += 3) { top = Math.max(top, g.p[i + 1] - 5); if (g.p[i + 1] > 20) wide = Math.max(wide, Math.hypot(g.p[i] + 4900.5, g.p[i + 2] - 4481)); } assert.ok(Math.abs(wide - 11) < .2 && top > 31 && top < 32, `balloon ${wide} ${top}`);
+{ // the tethered balloon of Suwon: it takes a person who steps aboard up and brings them back, and nobody leaves the gondola on the way
+  const { shape, gondola, altitude, CYCLE, WAIT, TOP, FLOOR } = await import('../public/nature/hwaseong-balloon.js'), g = shape(), { parts, gate } = gondola(), reg = createSolids(), b = reg.add(parts), out = {};
+  assert.ok(g.n / 3 < 2200 && g.p.every(Number.isFinite), `balloon: ${g.n / 3} triangles`); assert.equal(altitude(WAIT - 1), 0); assert.equal(altitude(CYCLE / 2), TOP); let last = 0; for (let t = 0; t <= CYCLE; t += .05) { const h = altitude(t); assert.ok(Math.abs(h - last) < .2); last = h; }
+  reg.move(b, 0, 10, 0, 0, 1); for (let i = 0; i < 64; i++) { const a = i / 64 * 2 * Math.PI; assert.ok(Math.abs(reg.top(Math.sin(a) * 2.1, Math.cos(a) * 2.1, 99) - 10 - FLOOR) < .01, 'floor of the gondola'); }
+  let closed = 0, n = 0; const wall = () => { closed = n = 0; for (let i = 0; i < 64; i++) { const a = i / 64 * 2 * Math.PI, p = { x: Math.sin(a) * 2.96, y: 10 + FLOOR, z: Math.cos(a) * 2.96 }; n++; if (reg.push(p, .3, p.y + .05, p.y + .05, out)) closed++; } }; wall(); assert.equal(closed, n, 'rail all the way round');
+  gate.low = -9; gate.top = -8; wall(); assert.ok(closed >= n * .8 && closed < n, 'the way in is open'); { const p = { x: .1, z: 6 }; let y = 9.96; for (let i = 0; i < 100; i++) { p.z = Math.max(2.1, p.z - .04); reg.push(p, .35, y + .5, y + .5, out); y = Math.max(9.96, reg.top(p.x, p.z, y + 1.6)); } assert.ok(p.z < 2.2 && Math.abs(y - 10 - FLOOR) < .01, 'a walker steps aboard'); } console.log(`[PASS] hwaseong-balloon.js: ${g.n / 3} triangles, floor, rail and gate`);
 }
 globalThis.location ??= { search: '' };
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls)\.js$/.test(f) && (!only || f === only + '.js'))) {
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field)\.js$/.test(f) && (!only || f === only + '.js'))) {
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
   assert.equal(m.id + '.js', f); assert.ok(m.R > 0 && m.R <= 900, f + ' R');
   const data = await m.load?.(env), seen = new Map();
-  for (let x = -14000; x <= 14000; x += 700) for (let z = -15500; z <= 15500; z += 700) for (const s of m.sites(data, x, z, 500, env)) { const o = seen.get(s.k); if (o) assert.ok(o.x === s.x && o.z === s.z, `${f} ${s.k} moved`); seen.set(s.k, s); }
+  if (m.id === 'hwaseong-fort') { assert.equal(m.sites(data, 0, 0, 500, env).length + !!data.wait, 0); m.sites(data, 3400, 31400, 500, env); await data.wait; }
+  for (let x = -14000; x <= 14000; x += 700) for (let z = -15500; z <= (m.id === 'hwaseong-fort' ? 33000 : 15500); z += 700) for (const s of m.sites(data, x, z, 500, env)) { const o = seen.get(s.k); if (o) assert.ok(o.x === s.x && o.z === s.z, `${f} ${s.k} moved`); seen.set(s.k, s); }
   let max = 0, n = 0, step = Math.max(1, Math.floor(seen.size / 150));
   for (const s of [...seen.values()].filter((_, i) => i % step === 0)) {
     const out = { far: sculpt(), near: sculpt(), text(t, ...a) { assert.ok(typeof t === 'string' && a.slice(0, 7).every(Number.isFinite)); }, solid(...a) { assert.ok(a.every(Number.isFinite)); }, path(...a) { ways.push(a); } }, ways = [];

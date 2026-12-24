@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { makeSuit, setThrust, disposeSuit } from '../src/suit.js';
 import { createFlightFx } from '../public/app-ext/flight-fx.js';
-import { FLY_MAX, FLY_TOP, capAt, createAutoFly } from '../src/autofly.js';
+import { FLY_MAX, FLY_TOP, capAt, createAutoFly, createFlightStep } from '../src/autofly.js';
 import {
   clampSpaceDt,
   earthGmstRad,
@@ -23,7 +23,7 @@ import {
   assert.ok(suit.userData.flames.every(f => !f.visible && Number.isFinite(f.scale.y)));
 
   setThrust(suit, 5, Infinity);
-  assert.equal(suit.userData.light.intensity, 2.8);
+  assert.equal(suit.userData.light.intensity, 1.5);
   assert.ok(suit.userData.flames.every(f => f.visible && Number.isFinite(f.scale.y)));
 
   let geoDisp = 0, matDisp = 0;
@@ -186,6 +186,30 @@ import {
   assert.equal(md, 1);
   assert.equal(td, 1);
   console.log('[PASS] Space orbital math, Korea return dir, dt clamp & GPU disposal');
+}
+
+// Autopilot lands wherever it is sent: a street, open water, a bridge deck, a roof. Over water and decks it hovered for good.
+for (const [name, ground, cover, deck, roof] of [['street', 10, 0, 10, -1e9], ['river', -.4, 3, -.4, -1e9], ['bridge', -.4, 0, 18, -1e9], ['roof', 10, 0, 10, 60]]) {
+  const st = { pos: new THREE.Vector3(0, ground + 40, 0), flyVel: new THREE.Vector3(), camPitch: 0, camYaw: 0, yaw: 0 };
+  const coll = { roofAt: () => roof, push() {}, roadCeilAt: () => 1e9 }, af = createAutoFly(coll, () => ground);
+  const step = createFlightStep(st, new THREE.Vector3(), coll, () => ground, () => cover, (x, z, y = 1e9, up = 0) => deck <= y + up ? deck : ground, () => {});
+  af.start({ x: 900, z: 300 });
+  let arrived = false;
+  for (let t = 0; t < 60 && !arrived; t += 1 / 30) arrived = step(1 / 30, [0, 0, 0, 0], st.pos.y - ground, af).arrived;
+  assert.ok(arrived, 'autopilot arrives on a ' + name);
+}
+
+// The street behind a 60 m building: the flight must clear the roof instead of stopping on it or against its wall.
+{
+  const st = { pos: new THREE.Vector3(0, 60, 0), flyVel: new THREE.Vector3(), camPitch: 0, camYaw: 0, yaw: 0 }, inB = (x, m = 0) => x > 880 - m && x < 894 + m;
+  const coll = { roofAt: (x, z, y, up = 0) => inB(x) && 70 <= y + up ? 70 : -Infinity, roadCeilAt: () => 1e9,
+    push(p, r, y) { if (y <= 71 && inB(p.x, r)) p.x = p.x < 887 ? 880 - r : 894 + r; },
+    slideFlight(q, to, v) { if (Math.min(q.y, to.y) > 71 || !inB(to.x, .6)) return false; to.x = q.x; v.x = 0; return true; } };
+  const af = createAutoFly(coll, () => 10), step = createFlightStep(st, new THREE.Vector3(), coll, () => 10, () => 0, () => 10, () => {});
+  af.start({ x: 900, z: 0 });
+  let arrived = false;
+  for (let t = 0; t < 60 && !arrived; t += 1 / 30) arrived = step(1 / 30, [0, 0, 0, 0], st.pos.y - 10, af).arrived;
+  assert.ok(arrived && st.pos.y < 13 && Math.abs(st.pos.x - 900) < 3, 'autopilot reaches the street behind a building');
 }
 
 console.log('\nALL kr-flight-space-stability unit tests PASSED!');

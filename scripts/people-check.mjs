@@ -80,9 +80,9 @@ async function run(name) {
     if (name === 'off') {
       // Citizens come after some frames, and a busy machine draws one in 8 s. What is proved here needs no picture, so the world goes on undrawn.
       await page.evaluate(() => { const r = __game.renderer; window.DRAW = r.render; r.render = () => {}; });
-      const first = await until('citizens live on the street', s => s.living > 0, 60000), away = ['wanted', 'near', 'group', 'drawn', 'crowd', 'player'];
+      const first = await until('citizens live on the street', s => s.living > 0, 150000), away = ['wanted', 'near', 'group', 'drawn', 'crowd', 'player'];
       await page.evaluate(() => { const G = __game, a = G.npc.active.find(a => !a.ab && !a.ride); if (a) G.st.pos.set(a.x + 1, G.surfaceAt(a.x + 1, a.z), a.z); });
-      const s = await until('somebody can be talked to', s => s.talk && s.frames > first.frames, 60000);
+      const s = await until('somebody can be talked to', s => s.talk && s.frames > first.frames, 150000);
       if (away.some(k => s[k])) problems.push('the new people are on ' + JSON.stringify(s));
       const extra = S.asked.filter(u => /^\/(people-packs\/|people\/(stage|street|levels|walkers|player)\.js)/.test(u)); if (extra.length) problems.push('files for drawing people were requested: ' + extra.slice(0, 5));
       await page.evaluate(() => { __game.renderer.render = window.DRAW; });

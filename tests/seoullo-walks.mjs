@@ -61,7 +61,7 @@ function compare(a,b,hidden) {
   return (a.idx.length-j)/3;
 }
 
-let drawn=0,rendered=0,kept=0, triangles=0, vertices=0;
+let drawn=0,rendered=0,kept=0,closed=0, triangles=0, vertices=0;
 for (const [key,ids] of [['-1,2',[47,49,50,63,66,78]],['-2,2',[41,43,44,46,50]]]) {
   const meta=manifest.chunks[key], src=ab('chunks/'+meta.file);
   const sha=createHash('sha256').update(new Uint8Array(src)).digest('hex');
@@ -95,26 +95,32 @@ for (const [key,ids] of [['-1,2',[47,49,50,63,66,78]],['-2,2',[41,43,44,46,50]]]
   assert.equal(after.coll.length,before.coll.length);
   for (const [i,b] of before.coll.entries()) {
     const current = after.coll[i];
-    // A procedural display on the small shelter beside the station elevator
-    // faced only the deleted overhead path. No entry, collision or sign moves.
-    if (tx===-2 && Math.hypot(b.x0+558.5,b.z0-1071.9)<.1 && b.k===3) {
-      const signs = JSON.parse(readFileSync(pub('chunks/'+meta.sFile)));
-      assert.ok(!signs.some(([x,z])=>Math.hypot(x+556,z-1078)<8));
-      assert.ok(!manifest.places.some(({x,z})=>Math.hypot(x+556,z-1078)<8));
-      assert.deepEqual(b.sg,[3]);
-      assert.deepEqual({...b,sg:undefined},current);
-    } else assert.deepEqual(b,current);
+    // The small shelter beside the station elevator keeps its front too: data/real-shops.json opens shop
+    // buildings away from roads by themselves, so it no longer hangs on the deleted overhead path.
+    // A wall that faced nothing but the deleted path has no shop front any more (tops: upper edge of each front).
+    for (const w of Object.keys(b.tops||{})) if (!(w in (current.tops||{}))) {
+      const p=b.pts, i=w*2, j=(i+2)%p.length, x=(p[i]+p[j])/2, z=(p[i+1]+p[j+1])/2;
+      assert.ok(original.some(({pts:q,w:wide})=>q.some((x0,k)=>{
+        if (k%2 || k+3>=q.length) return false;
+        const z0=q[k+1], dx=q[k+2]-x0, dz=q[k+3]-z0, t=Math.max(0,Math.min(1,((x-x0)*dx+(z-z0)*dz)/(dx*dx+dz*dz)));
+        return Math.hypot(x-x0-t*dx,z-z0-t*dz)<wide/2+2+22;
+      })),`front ${w} of building ${current.x0},${current.z0} closed away from the path`);
+      delete b.tops[w]; closed++;
+    }
+    if (b.tops && !Object.keys(b.tops).length) b.tops=undefined;
+    assert.deepEqual(b,current);
   }
   kept+=filtered.length;
   // Check both sides of the terrain cut. The removed flat paths have
   // extra faces at DEM boundaries, without touching any other vertex.
+  // Footways across paved squares have no mesh of their own (besideRoad).
   triangles+=compare(before.rawMesh,after.rawMesh,original);
   vertices+=(before.rawMesh.pos.length-after.rawMesh.pos.length)/3;
   drawn+=compare(before.road,after.road,original);
   rendered+=(before.road.pos.length-after.road.pos.length)/3;
 }
-assert.equal(triangles,342,'unexpected ground triangle count');
-assert.equal(vertices,364,'review the station approaches vertex count');
-assert.equal(drawn,486,'unexpected terrain-fitted triangle count');
-assert.equal(rendered,470,'unexpected terrain-fitted vertex count');
-console.log('[PASS] Seoullo: 11 flat bridge paths removed, '+kept+' other paths unchanged, '+triangles+' fewer ground triangles');
+assert.equal(triangles,316,'unexpected ground triangle count');
+assert.equal(vertices,334,'review the station approaches vertex count');
+assert.equal(drawn,446,'unexpected terrain-fitted triangle count');
+assert.equal(rendered,428,'unexpected terrain-fitted vertex count');
+console.log('[PASS] Seoullo: 11 flat bridge paths removed, '+kept+' other paths unchanged, '+triangles+' fewer ground triangles, '+closed+' shop fronts closed');

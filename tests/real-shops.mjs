@@ -10,10 +10,10 @@ console.log(execFileSync(process.execPath, ['scripts/bake-real-shops.mjs', '--ch
 assert.deepEqual(read('public/data/worker-tables.json')[21], table);
 const { chunks } = read('public/chunks/manifest.json');
 for (const [key, rows] of Object.entries(table)) {
-  assert.ok(rows.every(v => v > 0) && rows.reduce((a, v) => a + v, 0) <= chunks[key].b, key);
+  assert.ok(rows.every((v, i) => v > 0 || v < 0 && rows[i - 1] > 0) && rows.reduce((a, v) => a + Math.max(0, v), 0) <= chunks[key].b, key);
 }
 // Building index of each entry: the running sum of the steps, less one.
-const holds = (key, index) => { let i = -1; return table[key].some(v => (i += v) === index); };
+const holds = (key, index) => { let i = -1; return table[key].some(v => v > 0 && (i += v) === index); };
 // The Jamsil offices retain their street-facing shops below the GLBs.
 // Both need the class 7 footpath search even after a full rebuild.
 assert.ok(holds('21,11', 6) && holds('21,11', 24), 'SDS West and Tower 730 footpath shops');
@@ -80,6 +80,31 @@ tables[21] = table;
     const placed = placeCivic({ coll: [b], H });
     assert.equal(placed.length, 0);
   }
+}
+// Shop buildings on an open yard: the named wall opens although no road runs past it.
+{
+  const key = '1,-1', raw = readFileSync(new URL('../public/chunks/' + chunks[key].file, import.meta.url)), ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const lots = decodeChunk(ab.slice(0)).buildings, yards = [];
+  let i = -1; for (const v of table[key]) v > 0 ? i += v : yards.push([i, ~v]);
+  const { pos } = (await build(key, ab)).shop, mids = [];
+  for (let v = 0; v < pos.length; v += 12) mids.push([(pos[v] + pos[v + 3]) / 2, (pos[v + 2] + pos[v + 5]) / 2]);
+  const open = yards.filter(([b, w]) => { const p = lots[b].pts, j = (w + 1) * 2 % p.length, x = (p[w * 2] + p[j]) / 2, z = (p[w * 2 + 1] + p[j + 1]) / 2; return mids.some(m => Math.hypot(m[0] - x, m[1] - z) < .3); });
+  console.log(`${open.length} of ${yards.length} shop buildings on yards open, ${key}`);
+  assert.ok(yards.length > 3 && open.length >= yards.length * .8);
+}
+// Outdoor units keep above the boards of the shop fronts that the worker reports, also where the ground climbs along the wall.
+{
+  const { placeUnits } = await import('../src/wall-units.js'), units = (tops, k = 2) => {
+    const all = [];
+    for (let i = 0; i < 40; i++) {
+      const x = i * 50, b = { pts: [x, 0, x + 24, 0, x + 24, 14, x, 14], x0: x, z0: 0, x1: x + 24, z1: 14, top: 14, k, fl: 4, tops };
+      all.push(...placeUnits({ coll: [b], rd: () => null, bAt: () => [b], H: () => 0, ter: () => true }).filter(u => !(u.s < 0) && Math.abs(Math.cos(u.yaw)) > .9));
+    }
+    return all;
+  };
+  const low = l => l.filter(u => u.y < 5.15).length, walls = { 0: 5, 2: 5 };
+  assert.ok(low(units()) > 5 && units(walls).length > 5 && !low(units(walls)), 'no unit over a board');
+  assert.equal(units(undefined, 3).length, 0, 'no unit in front of office glass');
 }
 // Itaewon-ro belongs to the next tile there: the shops on it (building 640) open all the same.
 {

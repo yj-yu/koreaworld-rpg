@@ -89,3 +89,26 @@ assert.match(I.person('구민지'), /^(?:Koo|Gu|Ku) Minji$/);
 // 번호 없는 운행 버스 (phone.json liveBusAny): 'Bus (운행 중인 번 버스)' 대신
 assert.equal(I.tr('🚌 운행 중인 버스'), '🚌 Bus in service');
 assert.equal(I.tr('🚌 운행 중인 5528번 버스'), '🚌 Bus 5528 in service');
+// 28차 비평: 서울 밖 장소판이 'Sujin 1-dong, ... (수진1동 수정구 성남시 경기)'로 두 배 길고, 폰 날씨 줄 뒤 '(평년 추정)'이 옮겨지지 않고,
+//   목격담 소식이 'Choryang2Dong (동)'이었다. 서울처럼 괄호 없이, 소식의 동은 장소판과 글자까지 같게, 날씨는 '(seasonal estimate)'
+{
+  const { headline } = await import('../public/god/sighting.js');
+  for (const [ko, en] of [['수진1동, 수정구, 성남시, 경기', 'Sujin 1-dong, Sujeong-gu, Seongnam-si, Gyeonggi'], ['초량2동, 동구, 부산', 'Choryang 2-dong, Dong-gu, Busan'],
+    ['은행동, 중구, 대전', 'Eunhaeng-dong, Jung-gu, Daejeon'], ['풍남동, 완산구, 전주시, 전북', 'Pungnam-dong, Wansan-gu, Jeonju-si, Jeonbuk']]) {
+    assert.equal(I.tr(ko), en, ko);
+    const dong = ko.split(', ')[0], news = I.tr(headline(dong, 7));
+    assert.ok(news.includes(en.split(', ')[0]) && ok(news) && !/\(/.test(news), 'sighting ' + news);
+    assert.equal(I.tr(dong), en.split(', ')[0], 'drive line dong ' + dong);
+  }
+  assert.equal(I.tr('(평년 추정)'), '(seasonal estimate)');
+  assert.equal(I.tr('☀️ 10:29 초량2동, 동구, 부산'), '☀️ 10:29 Choryang 2-dong, Dong-gu, Busan'); // 친구 창 아래 줄 (시각 앞)
+  // 전국 행정동 장소판 글(public/data/kr-dong-points.json, kr-dongs.js place와 같은 순서) 모두 괄호 한국어 없이 영어만
+  const kd = J('public/data/kr-dong-points.json'), left = [];
+  for (const s of kd.names) { const [si, gu, dong] = s.split('|'), pl = [dong, ...gu.split(' ').reverse(), kd.sido[+si]].join(', '), e = I.tr(pl); if (HAN.test(e) || /\(/.test(e)) left.push(pl + ' => ' + e); }
+  assert.deepEqual(left.slice(0, 8), [], left.length + ' dong labels keep Korean');
+  // 좁은 폰 운전 줄과 큰 창 머리는 잘릴 때 괄호부터 뺀다 (괄호가 열린 채 남지 않게)
+  assert.match(fs.readFileSync(new URL('src/main.js', root), 'utf8'), /const unclip = s =>/);
+  assert.match(fs.readFileSync(new URL('public/ui/screens.js', root), 'utf8'), /e\.scrollWidth > e\.clientWidth \+ 1 && \/ \\\(\[\^\(\)\]\*\\\)\$\/\.test/);
+  assert.equal(I.tr('광화문,경복궁'), 'Gwanghwamun, Gyeongbokgung Palace'); // 검색, 홈 위젯 이름의 쉼표 뒤 빈칸
+  console.log('i18n-names-en regional places ok:', kd.names.length, 'dong labels');
+}

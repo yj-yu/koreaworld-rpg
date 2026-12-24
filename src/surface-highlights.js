@@ -1132,6 +1132,46 @@ export const roadDepth = { polygonOffset: true, polygonOffsetFactor: -2, polygon
 // Apply before prewarming so the first visible frame uses the right program.
 // GLBs can contain painted masonry and luminous signs alongside the glass.
 export const facade = shader => softenHighlights(shader, 'wall');
+// Floor of the COEX north forecourt. Its picture gives a stone 4 to 10 cm to a pixel, so blocks came out a metre long and blurred. Draw them
+// at the size of Korean paving instead: 600 x 300 mm granite, and 200 x 100 mm warm blocks between granite bands. The tones are those
+// of the picture. Sizes and wear are estimates (추정). The atlas is 512 px: stone, warm and court lie side by side in its top row.
+function pavedYard(shader) {
+  const point = 'varying vec3 vYard;\n';
+  shader.vertexShader = point + shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nvYard = vec3(position.xz * length(modelMatrix[0].xyz), normal.y);');
+  shader.fragmentShader = point + /* glsl */ `
+    float yardHash(vec2 p) { vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float yardNoise(vec2 p) {
+      vec2 c = floor(p), f = p - c;
+      f *= f * (3. - 2. * f);
+      return mix(mix(yardHash(c), yardHash(c + vec2(1., 0.)), f.x), mix(yardHash(c + vec2(0., 1.)), yardHash(c + 1.), f.x), f.y);
+    }
+  ` + shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+    vec2 yardPx = vMapUv * 512.;
+    float yardTop = step(.9, vYard.z), yardCourt = yardTop * step(371., yardPx.x) * step(yardPx.y, 127.5);
+    float yard = max(yardCourt, yardTop * step(yardPx.x, 371.) * step(yardPx.y, 156.));
+    vec2 yardAt = vYard.xy, yardFoot = max(fwidth(yardAt), vec2(.0001));
+    if (yard > .5) {
+      float band = abs(fract(yardAt.y / 3.) - .5) * 3., warm = step(245., yardPx.x) * (1. - yardCourt) * step(.15, band);
+      vec2 size = mix(vec2(.6, .3), vec2(.2, .1), warm), q = yardAt / size;
+      q.x += .5 * mod(floor(q.y), 2.);
+      vec2 cell = floor(q), edge = min(q - cell, 1. - q + cell) * size;
+      vec2 gap = (1. - smoothstep(vec2(.004), .004 + yardFoot, edge)) * min(vec2(1.), .008 / yardFoot);
+      float pixel = max(yardFoot.x, yardFoot.y), one = yardHash(cell + 7.);
+      float tone = mix(.9 + .2 * one, 1., smoothstep(.35, 1.5, pixel / size.y));
+      float soil = yardNoise(yardAt * .37) * .6 + yardNoise(yardAt * 1.9 + 5.) * .4;
+      float grain = (yardNoise(mat2(.8, .6, -.6, .8) * yardAt * 90.) - .5) * (1. - smoothstep(.003, .009, pixel));
+      vec3 stone = mix(vec3(.37, .345, .305), vec3(.31, .225, .175), warm);
+      if (yardCourt > .5) {
+        // The round garden: a pale rim, a thin inner ring and a dark middle.
+        float r = length(((yardPx - vec2(377., 3.)) / vec2(132., 124.) - .5) * vec2(2.02, 2.03));
+        float rings = max(step(abs(r - .97), .02), step(abs(r - .86), .012));
+        stone = mix(vec3(.23, .215, .18) * (1. - .45 * step(r, .35)), vec3(.44, .41, .35), rings);
+      }
+      diffuseColor.rgb = stone * tone * (.84 + .3 * soil) * (1. + .3 * grain) * (1. - .5 * max(gap.x, gap.y));
+    }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .9, yard);');
+}
+
 export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.test(m.name), time, frontage, id) {
   if (!m.isMeshStandardMaterial) return;
   if (m.userData?.roadSurface === true) Object.assign(m, roadDepth);
@@ -1224,6 +1264,7 @@ export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.
     };
     return;
   }
+  if (id === 'coex-north-plaza' && m.map) { m.onBeforeCompile = pavedYard; return; }
   if (id === 'jongmyo' && m.name === 'Night_Emissive') m.emissive.setRGB(.32, .176, .0704);
   if (id === 'jongmyo' && (m.name === 'Timber_Dancheong' || m.name === 'Roof_Giwa')) {
     // Apply reflected light to the paint and tiles, preserving dark iron and joints.

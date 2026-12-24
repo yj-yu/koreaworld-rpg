@@ -79,7 +79,7 @@ vec4 cabStreet(vec3 r,float blur){
 float top=r.x>0.?vStreet.x:vStreet.y;
 if(top<.03)return vec4(0.);
 float a=max(abs(r.x),.03),e=r.y/a;
-float s=vStreet.z+14.*r.z/a,side=r.x>0.?3.:7.;
+float s=max(vStreet.z,-1.-vStreet.z)+14.*r.z/a,side=r.x>0.?3.:7.;
 float b=mod(floor(s/16.+side*.11),16.);
 top*=.72+.56*cabH(vec2(b,side+11.));
 float m=(1.-smoothstep(top-blur,top+blur,e))*smoothstep(-.12-blur,-.02,e);

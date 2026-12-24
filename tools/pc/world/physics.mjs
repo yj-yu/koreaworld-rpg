@@ -4,7 +4,7 @@ import { profile,installDetail } from './detail.mjs';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createWalking } from '../../../src/walking.js';
-import { createFlightStep,createAutoFly } from '../../../src/autofly.js';
+import { createFlightStep,createAutoFly,FLY_MAX } from '../../../src/autofly.js';
 import { axes, fmt, getSh, makeGeo, setStreamerShaders, KOREA_WORLD_BOUNDS as WB } from '../../../src/streamer.js';
 import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from '../../../src/fleet/specs.js';
 import { placeVehicle,stepOut } from '../../../src/fleet/boarding.js';
@@ -124,9 +124,26 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     const clockH=()=>life?.simClockH??seoulHour(utcMs);
     const game={ manifest,st,keys,camera,worldFrames:1,env:{},residentBody:body,clockH,
       get hour(){return clockH();},get weekday(){return new Date(utcMs+32400000).getUTCDay();} };
-    // The browser's own suit pose, without its dust, sound or camera.
+    // The browser's own suit pose and flight camera, without its dust or sound.
     const feel=createFlightFeel(THREE);
     let rising=false;
+    // The lens and the flight camera of updateCamera in src/main.js. Both follow with time, so they move on the simulation tick.
+    function chase(dt) {
+      const driving=st.mode==='drive' && !fleet.isAircraft, flying=st.mode==='fly';
+      const sprint=st.mode==='walk' && axes(keys)[2] && vel.lengthSq()>9;
+      const wide=driving ? fleet.view.fov : sprint ? 69.5
+        : flying ? 65+Math.min(1,Math.max(0,(st.flyVel.length()-40)/(FLY_MAX-40)))*17 : 65;
+      if (Math.abs(camera.fov-wide)>.02) camera.fov+=(wide-camera.fov)*Math.min(1,dt*(driving?4.5:7));
+      else camera.fov=wide;
+      if (!flying) return;
+      const target=pos.clone(), reach=st.camDist*Math.cos(st.camPitch), c=camera.position;
+      target.y+=1.6;
+      c.set(target.x+Math.sin(st.camYaw)*reach,target.y+Math.sin(st.camPitch)*st.camDist,target.z+Math.cos(st.camYaw)*reach);
+      if (ground.ready(c.x,c.z)) c.y=Math.max(c.y,surfaceAt(c.x,c.z,pos.y,1.5)+.8);
+      feel.view(camera,target,st,dt,coll);
+      camera.lookAt(target);
+      feel.lean(camera,st,dt);
+    }
     game.flightFx={feel};
     globalThis.__game=game;
     fleet=fleetAdapter(pack,{scene,st,coll,heightAt,surfaceAt,clampWorld,onToast:toast});
@@ -144,6 +161,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       if (on && st.mode!=='fly') {
         st.flyVel.set(0,14,0);
         st.flight.clear=0;
+        st.camDist=7.2;
         st.mode='fly';
       } else if (!on && st.mode==='fly') {
         feel.stop();
@@ -216,15 +234,18 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       sun.moon={...moonPosition(utcMs,lat,lon),frac:moonFraction(utcMs)};
       game.env.sun=sun;
       game.env.tod=sun.alt<0?'night':sun.alt<12?'sunset':'noon';
-      const driving=st.mode==='drive', distance=driving ? 10.8 : st.mode==='fly'?12:6.4;
-      const a=st.camYaw;
-      const reach=distance*Math.cos(st.camPitch);
-      const target=pos.clone();
-      target.y+=driving?1.14:1.46;
-      camera.position.copy(target).add(new Vector3(Math.sin(a)*reach,distance*Math.sin(st.camPitch),Math.cos(a)*reach));
-      const c=camera.position;
-      if (ground.ready(c.x,c.z)) c.y=Math.max(c.y,surfaceAt(c.x,c.z,pos.y,1.5)+.8);
-      camera.lookAt(target);
+      const driving=st.mode==='drive', distance=driving ? 10.8 : 6.4;
+      if (st.mode==='fly') chase(0);
+      else {
+        const a=st.camYaw;
+        const reach=distance*Math.cos(st.camPitch);
+        const target=pos.clone();
+        target.y+=driving?1.14:1.46;
+        camera.position.copy(target).add(new Vector3(Math.sin(a)*reach,distance*Math.sin(st.camPitch),Math.cos(a)*reach));
+        const c=camera.position;
+        if (ground.ready(c.x,c.z)) c.y=Math.max(c.y,surfaceAt(c.x,c.z,pos.y,1.5)+.8);
+        camera.lookAt(target);
+      }
       const snapshot=worldFrame(game);
       if (snapshot) {
         // Physics supplies a real calendar instant, not a weekday override.
@@ -278,6 +299,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       }
       if (![pos.x,pos.y,pos.z,st.yaw,car.fuel??0,car.batt??0,car.speed].every(Number.isFinite))
         throw Error('Non-finite motion');
+      chase(dt);
       game.worldFrames++;
       if (life) {
         const previous=life.simClockH;

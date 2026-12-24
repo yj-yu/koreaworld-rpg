@@ -1,7 +1,7 @@
 // The eye opens up in building shade by day (public/app-ext/shade-eye.js): bounded, eased, steady, and only by day.
 // Run: node tests/shade-eye.mjs
 import fs from 'node:fs';
-import { start, createEye, liftOf, gateOf, edgesNear, pointAt, POINTS, MAX_STOPS, UP_S, DOWN_S } from '../public/app-ext/shade-eye.js';
+import { start, createEye, liftOf, gateOf, edgesNear, pointAt, POINTS, MAX_STOPS, CLOUD, UP_S, DOWN_S } from '../public/app-ext/shade-eye.js';
 import { shadeAt } from '../public/app-ext/block-shade.js';
 
 let bad = 0;
@@ -64,6 +64,11 @@ ok(MAX_STOPS >= .5 && MAX_STOPS <= 1 && UP_S > DOWN_S && UP_S <= 2.5 && DOWN_S >
 // 3. Open sun: untouched
 { const w = world(row(() => false)); w.eye.at = { x: 0, y: 0, z: -300, fx: 1, fz: 0 };
   const log = w.run(5); ok(log.every(e => e === BASE) && w.eye.share === 0 && w.env.frames === 300, 'in the open the exposure is exactly the one the day set, and the frame record still runs'); }
+// A cloud over the sun: the open street gets most of the lift, building shade no more than it had
+{ const w = world(row(() => false)); w.eye.at = { x: 0, y: 0, z: -300, fx: 1, fz: 0 }; w.env.sunShade = 1; w.run(1);
+  const s = stopsOf(w.run(15).at(-1)); ok(Math.abs(s - CLOUD * MAX_STOPS) < .01, `a cloud over open ground: ${s.toFixed(2)} stops`);
+  w.env.sunShade = 0; ok(Math.abs(stopsOf(w.run(16).at(-1))) < .01, 'the cloud has passed: the exposure is back');
+  w.eye.at.z = 0; w.env.sunShade = 1; ok(stopsOf(w.run(16).at(-1)) <= MAX_STOPS + 1e-9, 'cloud and building shade do not add up'); }
 // Low sun of the noon preset's last minutes: nothing
 { const w = world(row(() => false), 11); ok(w.run(5).every(e => e === BASE), 'sun at 11 degrees: no lift, so the step to the evening preset finds none to drop'); }
 

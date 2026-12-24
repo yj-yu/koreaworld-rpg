@@ -159,6 +159,10 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     scene.environment = envRT.texture;
   }
 
+  // The probe lives on the graphics card only. After a lost context everything stood in its shade until the weather or the hour changed.
+  const probeAgain = () => { if (envRT && !disposed) refreshProbe(); };
+  renderer.domElement?.addEventListener?.('webglcontextrestored', probeAgain);
+
   const _fg = new THREE.Color();
   let lab;
   // After sunset the light runs on into the night preset, before sunrise out of
@@ -467,6 +471,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     if (disposed) return; disposed = true;
     if (import.meta.env?.DEV) lab?.dispose();
     if (envRT) { if (scene.environment === envRT.texture) scene.environment = null; envRT.dispose(); envRT = null; }
+    renderer.domElement?.removeEventListener?.('webglcontextrestored', probeAgain);
     pmrem.dispose(); scene.remove(moon.mesh); moon.dispose(); if (stars) { scene.remove(stars.points); stars.dispose(); }
     envScene.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
   }

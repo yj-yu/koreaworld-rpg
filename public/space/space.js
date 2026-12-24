@@ -219,29 +219,35 @@ const onUp = () => { mouse.drag = false; };
 const onClick = e => { if (mode === 2 && S?.view && e.target === G.renderer.domElement) e.stopImmediatePropagation(); };
 // 고정 시점에서 휠로 확대와 축소 (시점마다 정한 범위 안에서)
 const onWheel = e => { if (mode !== 2 || !S?.view || keysOff || e.target?.closest?.('.sp-ui')) return; const F = S.fx; F.d1 = M.max(F.lo, M.min(F.hi, F.d1 * M.exp(M.max(-1, M.min(1, e.deltaY * .0015))))); };
-let tch = null;
-const onTS = e => { if (mode && e.target === G.renderer.domElement && e.touches.length === 1) tch = [e.touches[0].clientX, e.touches[0].clientY]; };
-const onTM = e => { if (!tch || !mode) return; const t = e.touches[0]; mouse.dx += (t.clientX - tch[0]) * 1.6; mouse.dy += (t.clientY - tch[1]) * 1.6; tch = [t.clientX, t.clientY]; };
-const onTE = () => { tch = null; };
+let tch = null; // [touch id, x, y] of the finger that looks around; another finger can hold the thrust button before or after it
+const onTS = e => { const t = e.changedTouches[0]; if (mode && !tch && e.target === G.renderer.domElement) tch = [t.identifier, t.clientX, t.clientY]; };
+const onTM = e => { const t = tch && mode && [...e.changedTouches].find(t => t.identifier === tch[0]); if (!t) return; mouse.dx += (t.clientX - tch[1]) * 1.6; mouse.dy += (t.clientY - tch[2]) * 1.6; tch = [t.identifier, t.clientX, t.clientY]; };
+const onTE = e => { if (tch && [...e.changedTouches].some(t => t.identifier === tch[0])) tch = null; };
+const release = () => { kd.clear(); tch = null; mouse.drag = false; if (S) S.thr = 0; }; // the key or finger is let go in another window
 function bindInput(on) {
   const f = on ? addEventListener : removeEventListener;
   f('keydown', onKey, true); f('keyup', onKey, true); f('mousemove', onMove); f('mousedown', onDown); f('mouseup', onUp);
-  f('touchstart', onTS, { passive: true }); f('touchmove', onTM, { passive: true }); f('touchend', onTE); f('wheel', onWheel, { passive: true }); f('click', onClick, true);
-  kd.clear(); G.keys?.clear?.();
+  f('touchstart', onTS, { passive: true }); f('touchmove', onTM, { passive: true }); f('touchend', onTE); f('touchcancel', onTE); f('blur', release); f('wheel', onWheel, { passive: true }); f('click', onClick, true);
+  release(); G.keys?.clear?.();
 }
 
 // ---------- 발사 ----------
 const launch = { t: -10, cam: null, s1Free: false, s1v: null, prev: null, white: 0, fov: 65, exp: 1, dir: null };
+let going = false; // the trip to the pad takes seconds: a second press then would start the countdown over after lift-off
 export async function go() {
-  if (mode) return;
-  const [x, z] = naroXZ();
-  if (M.hypot(G.st.pos.x - x, G.st.pos.z - z) > 600) {
-    toast('🚀 나로우주센터로 가는 중');
-    await G.streamer.ensureInitial(x, z); await G.teleport(x + 60, z + 60);
-  }
-  if (!findSite()) site = [x, z];
-  if (!pad) buildPad(); placePad();
-  if (M.hypot(G.st.pos.x - site[0], G.st.pos.z - site[1]) > 200) await G.teleport(site[0] + 60, site[1] + 60);
+  if (mode || going) return;
+  going = true;
+  try {
+    const [x, z] = naroXZ();
+    if (M.hypot(G.st.pos.x - x, G.st.pos.z - z) > 600) {
+      toast('🚀 나로우주센터로 가는 중');
+      await G.streamer.ensureInitial(x, z); await G.teleport(x + 60, z + 60);
+    }
+    if (!findSite()) site = [x, z];
+    if (!pad) buildPad(); placePad();
+    if (M.hypot(G.st.pos.x - site[0], G.st.pos.z - site[1]) > 200) await G.teleport(site[0] + 60, site[1] + 60);
+  } finally { going = false; }
+  if (G.ui?.isOpen) G.ui.close(); // a menu opened on the way would lie over the launch and keep its keys
   if (G.st.mode !== 'walk') G.setMode('walk');
   rmEl('sp-btn'); mode = 1; window.__god?.hit?.('space');
   Object.assign(launch, { t: -10, s1Free: false, white: 0, fov: G.camera.fov, exp: G.renderer.toneMappingExposure, cam: new T.Vector3(), prev: null });
@@ -400,6 +406,7 @@ function glowTex(stops) {
 }
 function buildSpace() {
   return new Promise((res, rej) => {
+    setTimeout(res, 12000); // no answer: the sky without a map, or the flight ends on a white screen
     const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error('earth-land.png')); img.src = new URL('earth-land.png', import.meta.url).href;
   }).catch(() => null).then(img => {
     const scene = new T.Scene(), cam = new T.PerspectiveCamera(62, innerWidth / innerHeight, .02, 4e4);
@@ -779,7 +786,7 @@ function homeMenu() {
     const g = e.target.closest('[data-g]')?.dataset.g; if (!g) return; rmEl('sp-home'); if (g === 'x') return;
     let x, z; if (g === 'naro') { [x, z] = site || naroXZ(); x += 45; z += 55; }
     else {
-      keysOff = true; D.body.classList.add('sp-pick');
+      keysOff = true; release(); D.body.classList.add('sp-pick');
       const r = await G.map.pickDest('우주에서 내릴 곳').catch(() => null);
       keysOff = false; D.body.classList.remove('sp-pick'); if (!r) return; x = r.x; z = r.z;
     }

@@ -4,6 +4,9 @@ import { hourSeconds } from './daily-life.js';
 //   그친 뒤 3 cm 넘게 쌓인 눈길 WALK_WX.snowL, 언 보도 WALK_WX.ice(Shintani 외 2003: 20~30대 마른 보도 1.43, 언 보도 1.14 m/s; Barwolff 외 2021 인용).
 //   언 길은 비나 눈이 와도 가장 느린 값(추정: 나이별 차이, 모래 뿌림은 따지지 않음)
 export const WALK_WX = { rain: 1.1, snow: .9, snowL: .93, ice: .8 };
+// 눈 오는 동안 우산 쓰는 사람 몫(%): 서울에서는 함박눈, 진눈깨비에 우산을 펴는 사람이 많고 모자나 맨머리로 걷는 사람도 많다. 열에 넷(추정, 실측 없음).
+//   거리 시민(npc-places)과 먼 군중(npc.js ambE.umb) 모두 이 값
+export const SNOW_UMB = 40;
 export const wxWalk = (isR, mode, icy, snowL) => { const b = isR ? WALK_WX.rain : mode === 'snow' ? WALK_WX.snow : 1; return icy ? Math.min(b, WALK_WX.ice) : snowL ? Math.min(b, WALK_WX.snowL) : b; };
 
 // 기온 걷는 속도 배(맑거나 흐린 날만): Gupta, Li, Fernie 2008(Barwolff 외 2021 인용) 영하 5도 아래 1.43~1.44, 5도 1.35, 15도 위 1.23~1.28 m/s.

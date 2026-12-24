@@ -15,6 +15,7 @@ SOURCES = {  # clip: FSD50K split
     429802: 'dev', 404472: 'dev', 431902: 'dev', 430708: 'dev', 7156: 'dev', 168030: 'eval', 352961: 'dev',
     394754: 'dev', 119145: 'dev', 76007: 'dev', 55050: 'dev', 261847: 'dev', 155113: 'dev', 277011: 'dev',
     140582: 'dev', 324311: 'dev', 219489: 'dev', 88499: 'dev', 276505: 'dev', 276506: 'dev', 276508: 'dev',
+    118515: 'dev', 155620: 'eval', 341070: 'eval',
 }
 
 
@@ -98,4 +99,9 @@ if __name__ == '__main__':
     # Loose things in the street
     for i, clip in enumerate((276505, 276506, 276508)):
         put(f'can_{i + 1}', tail(onset(raw(clip, 200)), .1), peak_db=-6, fade=.004, rate=64)
+    # Car glass: window panes for the doors and the rear, a hit windscreen. The low thud is cut, the crash itself brings one
+    pane = raw(155620, 300)
+    for i, x in enumerate((cut(pane, .95, 2.35), cut(pane, 6.6, 7.8), cut(raw(341070, 300), .1, 1.2))):
+        put(f'glass_side_{i + 1}', tail(onset(x), .2), rms_db=-21, fade=.004, rate=80)
+    put('glass_screen', tail(onset(raw(118515, 300)), .3), rms_db=-21, fade=.004, rate=80)
     takes('ball', raw(88499, 40), 1, .4, .05, -4)

@@ -32,9 +32,19 @@ export const GATE_A = 30, LANT = 15, FROW = 0.7;
 import { make as makeHeritage } from './heritage-sites.js';
 // 원도심 근대 입면(public/props/old-town.js, gpu-a shots-1214-k 목포 3)도 이 층이 같이 만듦(번들 그대로)
 import { make as makeOldTown } from './old-town.js';
+import { EUNHAENG, lineDist, TAEJO } from './jeonju-lines.js';
 // [BLDG-D 91] 제주 현무암 돌담 골목(public/props/jeju-walls.js): 구역 원 가운데 JW_ON m 안에서 만들고 JW_OFF m 밖이면 해제
 import { make as makeJejuWalls, NEAR_ON as JW_ON, NEAR_OFF as JW_OFF } from './jeju-walls.js';
 import { SHOPS } from './heritage-data.js';
+// Hwangnidan-gil, the main street of cafes and shops (Poseok-ro, centre line from OpenStreetMap): the map names only a part of them, so a front is
+// also tried every STEP m along both sides. placeSteps keeps it only where a house really faces the street. Which kind it is stays a guess.
+const POSEOK = [196938.6, 191607.9, 196931.1, 191707.9, 196926.6, 191758.5, 196919.4, 191840, 196914.2, 191924.5, 196903.4, 192052.8], STEP = 6.5;
+export function streetShops(L = POSEOK) {
+  const out = [];
+  for (let i = 0, k = 0; i + 3 < L.length; i += 2) { const dx = L[i + 2] - L[i], dz = L[i + 3] - L[i + 1], l = Math.hypot(dx, dz), m = Math.floor(l / STEP); for (let j = 0; j < m; j++) for (const s of [-1, 1]) { const t = (j + .5) / m; k++; out.push(L[i] + dx * t - dz / l * s * 6.5, L[i + 1] + dz * t + dx / l * s * 6.5, k * 7 % 5 < 2 ? 1 : k * 7 % 5 < 4 ? 0 : 2); } }
+  return out;
+}
+const ALL_SHOPS = [...SHOPS, ...streetShops()];
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, hash, run } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor, ceil: Mceil, round: Mround, PI } = Math;
@@ -42,7 +52,8 @@ export function make(L) {
   // src/worker-tables.js ROAD_Y
   const RY = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090, 0.075, 0.065, 0.060];
   // 먹기와색 = public/props/hanok-roofs.js GIWA
-  const CROP = lin([0.3, 0.42, 0.17]), GLASS = lin([0.36, 0.31, 0.24]), SIGNC = lin([0.8, 0.68, 0.5]), LANTC = lin([0.86, 0.3, 0.2]), GRAVEL = lin([0.64, 0.6, 0.53]), DIRT = lin([0.47, 0.39, 0.28]), STONE = lin([0.58, 0.55, 0.5]), GIWA = lin([0.196, 0.212, 0.235]), TIMBER = lin([0.42, 0.27, 0.16]), DOOR = lin([0.35, 0.22, 0.13]);
+  const CROP = lin([0.3, 0.42, 0.17]), GLASS = lin([0.36, 0.31, 0.24]), SIGNC = lin([0.8, 0.68, 0.5]), LANTC = lin([0.86, 0.3, 0.2]), HANJI = lin([0.76, 0.69, 0.56]), // lantern paper, door paper
+    GRAVEL = lin([0.64, 0.6, 0.53]), DIRT = lin([0.47, 0.39, 0.28]), SETT = lin([0.52, 0.51, 0.49]), STONE = lin([0.58, 0.55, 0.5]), GIWA = lin([0.196, 0.212, 0.235]), TIMBER = lin([0.42, 0.27, 0.16]), DOOR = lin([0.35, 0.22, 0.13]);
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const quartersOf = O => QUARTERS.map(([id, la, lo, r]) => ({ id, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r }));
   const quarterAt = (Q, x, z) => Q.find(q => Mhypot(x - q.x, z - q.z) <= q.r) || null;
@@ -90,6 +101,7 @@ export function make(L) {
         const mx = (ax + bx) / 2, mz = (az + bz) / 2;
         if (Mfloor(mx / 500) !== tx || Mfloor(mz / 500) !== tz) continue;
         const q = quarterAt(Q, mx, mz); if (!q) continue;
+        if (q.id === 'jeonju' && r.w > 4 && lineDist(EUNHAENG, mx, mz) < 1.5) continue; // the paved shopping street with its channel (props-ext/jeonju-streets.js)
         if (++n % 16 === 0) yield;
         st.lanes++; st.quarters.add(q.id);
         const ux = (bx - ax) / l, uz = (bz - az) / l, nx = -uz, nz = ux, yaw = Matan2(ux, uz);
@@ -99,10 +111,11 @@ export function make(L) {
         for (let j = 0; j < k; j++) {
           const s0 = l * j / k, s1 = l * (j + 1) / k, cx = ax + ux * (s0 + s1) / 2, cz = az + uz * (s0 + s1) / 2;
           if (rd(cx, cz, 0, 3)) continue;
+          if (q.id === 'jeonju' && (lineDist(EUNHAENG, cx, cz) < 5.6 || lineDist(TAEJO, cx, cz) < 6.4)) continue; // side lanes stop at the edge of the paved streets
           const top = s => { const px = ax + ux * s, pz = az + uz * s; return Mmax(H(px, pz), H(px + nx * hw, pz + nz * hw), H(px - nx * hw, pz - nz * hw)) + ry; };
           const y0 = top(s0), y1 = top(s1), t = 0.94 + 0.12 * hash(Math.round(cx * 2), Math.round(cz * 2));
           // 하회(민속 마을, gpu-a shots-1215-a)는 다진 흙길 색, 다른 마을은 자갈
-          box(cx, (y0 + y1) / 2 - 0.15, cz, yaw, [r.w, 0.3, s1 - s0 + 0.2], (DIRT_Q.has(q.id) ? DIRT : GRAVEL).map(v => v * t), -Matan2(y1 - y0, s1 - s0));
+          box(cx, (y0 + y1) / 2 - 0.15, cz, yaw, [r.w, 0.3, s1 - s0 + 0.2], (DIRT_Q.has(q.id) ? DIRT : q.id === 'jeonju' ? SETT : GRAVEL).map(v => v * t), -Matan2(y1 - y0, s1 - s0));
           st.gravel++;
         }
         // 흙길 마을(하회) 꺾인 곳,만나는 곳 덮개: 토막 판은 길 폭만큼 곧게 놓여 꺾임 바깥 쐐기와 길이 만나는 자리에 워커 보행로(등급 6, 회색 보도
@@ -222,11 +235,11 @@ export function make(L) {
         bx(0, 0.12, g + 2.6, [0.24, 0.22, w], TIMBER);
         bx(0, 0.1, g + 0.2, [0.22, 0.4, w - 0.4], TIMBER);
         bx(0, 0.05, g + 1.35, [0.05, 1.9, w - 0.4], GLASS.map(v => v * (1 + 0.12 * kind)));
-        { const [x, z] = at(0, 0.09); out.push({ x, y: g + 1.35, z, yaw, s: [0.02, 1.8, w - 0.5], col: LANTC, lh: 1 }); }
+        { const [x, z] = at(0, 0.09); out.push({ x, y: g + 1.35, z, yaw, s: [0.02, 1.8, w - 0.5], col: HANJI, lh: 1 }); }
         const nb = Mmax(2, Mround((w - 0.4) / 0.55));
         for (let j = 1; j < nb; j++) bx(-(w - 0.4) / 2 + (w - 0.4) * j / nb, 0.11, g + 1.35, [0.04, 1.9, 0.04], TIMBER);
         for (const y of [0.9, 1.8]) bx(0, 0.11, g + y, [0.04, 0.04, w - 0.4], TIMBER);
-        bx(0, 0.28, g + 2.6, [0.06, 0.34, Mmin(1.6, w - 0.8)], SIGNC);
+        bx(0, 0.28, g + 2.62, [0.06, 0.5, Mmin(2.2, w - 0.8)], SIGNC); Object.assign(out[out.length - 1], { sg: kind, g, nx, nz }); // 글씨는 hanok-signs.js
         { const sd = hash(Mround(cx * 3), Mround(cz * 3)) < 0.5 ? -1 : 1, a = sd * (w / 2 - 0.1); bx(a, 0.3, g + 2.35, [0.5, 0.05, 0.05], TIMBER); const [x, z] = at(a, 0.5); lantern(x, z, yaw, g, g + 2.1); }
       }
     }
@@ -302,18 +315,18 @@ export function make(L) {
     };
     const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
     // 밤 층(block-yards 그대로: 등롱 머리 Lambert 발광 + streetlight-pools 재질 웅덩이)
-    const hm = new THREE.MeshLambertMaterial({ color: new THREE.Color(...LANTC), emissive: new THREE.Color(...LED), emissiveIntensity: 0 });
+    const hm = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: new THREE.Color(...LED), emissiveIntensity: 0 });
     const hg = new THREE.BoxGeometry(1, 1, 1);
     const heads = new THREE.InstancedMesh(hg, hm, LMAX);
     heads.name = 'hanok-lanterns'; heads.count = 0; heads.visible = false; heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(heads);
     const pg = new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2);
     pg.deleteAttribute('uv'); pg.deleteAttribute('normal');
-    let pools = null, src = null, lit = [], dirty = false;
+    let pools = null, src = null, lit = [], dirty = false, signs = null, fronts = [], signsWait = false, gone = false;
     const glow = () => src?.material?.uniforms?.uGlow?.value || 0;
     const fill = () => {
       heads.count = 0;
-      for (const it of lit) { if (heads.count >= LMAX) break; heads.setMatrixAt(heads.count++, M4.compose(V.set(it.x, it.y, it.z), QQ.setFromAxisAngle(UP, it.yaw), S.set(...it.s))); }
-      heads.instanceMatrix.needsUpdate = true; heads.computeBoundingSphere();
+      for (const it of lit) { if (heads.count >= LMAX) break; heads.setMatrixAt(heads.count++, M4.compose(V.set(it.x, it.y, it.z), QQ.setFromAxisAngle(UP, it.yaw), S.set(...it.s))); heads.setColorAt(heads.count - 1, CC.setRGB(...it.col)); }
+      heads.instanceMatrix.needsUpdate = true; if (heads.instanceColor) heads.instanceColor.needsUpdate = true; heads.computeBoundingSphere();
       if (pools) {
         pools.count = 0;
         for (const it of lit) { const p = pools.count < LMAX && H && poolAt(H, it); if (p) pools.setMatrixAt(pools.count++, M4.compose(V.set(p.x, p.y, p.z), QQ.setFromAxisAngle(UP, p.yaw), S.set(PX * p.k, 1, PZ * p.k))); }
@@ -342,12 +355,16 @@ export function make(L) {
         const hero = lastHero = area.data;
         // 히어로 구역과 같은 id 일반 구역은 뺌(경주 황남,교촌)
         const Qp = hero ? Q.filter(q => !hero.Q.some(h => h.id === q.id)) : Q;
-        const a = yield* placeSteps({ ...ctx, Q: Qp }), b = hero ? yield* placeSteps({ ...ctx, Q, hero, shops: SHOPS }) : [];
+        const a = yield* placeSteps({ ...ctx, Q: Qp }), b = hero ? yield* placeSteps({ ...ctx, Q, hero, shops: ALL_SHOPS }) : [];
         return a.length ? a.concat(b) : b;
       },
       // 등롱 머리(lh)는 상자 메시에선 0 크기(자리만 차지), 밤 층이 그림
       write: (it, i, m) => { QQ.setFromAxisAngle(UP, it.yaw); if (it.p) QQ.multiply(QP.setFromAxisAngle(RX, it.p)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), QQ, it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
-      onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },
+      onRebuild: placed => {
+        lit = placed.filter(it => it.lh); dirty = true;
+        fronts = placed.filter(it => it.sg !== undefined);
+        if (signs) signs.set(fronts); else if (fronts.length && !signsWait && typeof document < 'u') { signsWait = true; import('./hanok-signs.js').then(m => { if (!gone) (signs = m.create(o, THREE)).set(fronts); }, () => {}).finally(() => { signsWait = false; }); }
+      },
     });
     // 메시 이름(gpu-a 촬영,__game 장면 검색용)
     inner.mesh.name = 'hanok-lanes';
@@ -361,11 +378,11 @@ export function make(L) {
         }
         const gl = glow();
         if (dirty && gl > 0.01) fill();
-        hm.emissiveIntensity = GLOW * gl;
+        hm.emissiveIntensity = GLOW * gl; signs?.glow(gl);
         heads.visible = heads.count > 0 && gl > 0.01;
         if (pools) pools.visible = pools.count > 0 && gl > 0.01;
       },
-      dispose() { inner.dispose(); her.dispose(); old.dispose(); jw?.dispose(); jw = null; scene.remove(heads); hg.dispose(); hm.dispose(); if (pools) { scene.remove(pools); pools.dispose?.(); } pg.dispose(); },
+      dispose() { gone = true; signs?.dispose(); signs = null; inner.dispose(); her.dispose(); old.dispose(); jw?.dispose(); jw = null; scene.remove(heads); hg.dispose(); hm.dispose(); if (pools) { scene.remove(pools); pools.dispose?.(); } pg.dispose(); },
     };
   };
   return { QUARTERS, HERO_QUARTERS, GYEONGJU_HERO_QUARTERS, quartersOf, heroesOf, placeSteps, place: o => run(placeSteps(o)), create };

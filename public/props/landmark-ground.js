@@ -41,6 +41,10 @@ export function nearStrips(o, dx, dz) {
   }
   G.setDrawRange(0, u.n = S + n);
 }
+// Kept as long as the model stands: only the coordinates that move with the ground (nearly always y alone), and piece numbers in 16 bits.
+const axes = (orig, dv) => [dv.x, dv.y, dv.z].map((step, k) => step && [k, step, Float32Array.from({ length: orig.length / 3 }, (_, i) => orig[i * 3 + k])]).filter(Boolean);
+const narrow = (cid, count) => count < 65536 ? Uint16Array.from(cid) : cid;
+
 export function make(THREE) {
   const { min: Mmin, hypot: Mhypot, cos: Mcos, sin: Msin, round: Mround } = Math;
   const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
@@ -104,7 +108,7 @@ export function make(THREE) {
       const arr = new Float32Array(orig);
       g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
       yield;
-      parts.push({ g, arr, orig, dv, own, cid, n, ...(e.fitTilt ? { gxz: Float32Array.from({ length: n * 2 }, (_, k) => gp[(k >> 1) * 3 + (k & 1 ? 2 : 0)]) } : {}) });
+      parts.push({ g, arr, dv, axes: axes(orig, dv), own, cid: narrow(cid, sums.size), n, ...(e.fitTilt ? { gxz: Float32Array.from({ length: n * 2 }, (_, k) => gp[(k >> 1) * 3 + (k & 1 ? 2 : 0)]) } : {}) });
     }
     for (let b = 0; b < nb; b++) if (base[b] === Infinity) base[b] = anyLow[b];
     if (e.fitTilt) {
@@ -141,7 +145,7 @@ export function make(THREE) {
       }
       const arr = new Float32Array(orig);
       g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      parts.push({ g, arr, orig, dv, cid, n });
+      parts.push({ g, arr, dv, axes: axes(orig, dv), cid, n });
     }
     if (P.length < 2) return null;
     // 조각 묶기(2 m 격자)
@@ -160,7 +164,7 @@ export function make(THREE) {
     for (let i = 0; i < N; i++) { const r = root(i); let k = oi.get(r); if (k === undefined) { oi.set(r, k = B.length); B.push([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]); } objOf[i] = k; const b = B[k], p = P[i]; for (let c = 0; c < 3; c++) { if (p[c] < b[c]) b[c] = p[c]; if (p[c + 3] > b[c + 3]) b[c + 3] = p[c + 3]; } }
     const coll = B.map(b => ({ pts: [[b[0], b[2]], [b[3], b[2]], [b[3], b[5]], [b[0], b[5]]] }));
     const base = Float64Array.from(B, b => b[1] + (PSINK - SINK) / (e.scale || 1));
-    for (const p of parts) p.own = objOf;
+    for (const p of parts) { p.own = objOf; p.cid = narrow(p.cid, N); }
     // 상자 충돌 → 소품
     const boxOwn = (e.coll || []).map(c => {
       if (!Array.isArray(c)) return -1;
@@ -198,8 +202,8 @@ export function make(THREE) {
     F.R = Rp;
     for (let b = 0; b < nb; b++) F.delta[b] = d(F.cen[b][0], F.cen[b][1]);
     for (const p of F.parts) {
-      const { arr, orig, dv, n, gxz } = p;
-      for (let i = 0; i < n; i++) { const dd = d(gxz[i * 2], gxz[i * 2 + 1]); arr[i * 3] = orig[i * 3] + dv.x * dd; arr[i * 3 + 1] = orig[i * 3 + 1] + dv.y * dd; arr[i * 3 + 2] = orig[i * 3 + 2] + dv.z * dd; }
+      const { arr, axes, n, gxz } = p;
+      for (let i = 0; i < n; i++) { const dd = d(gxz[i * 2], gxz[i * 2 + 1]); for (const [k, step, from] of axes) arr[i * 3 + k] = from[i] + step * dd; }
       const pa = p.g.attributes.position; pa.needsUpdate = true;
       p.g.computeBoundingSphere(); p.g.computeBoundingBox();
     }
@@ -223,8 +227,8 @@ export function make(THREE) {
     F.sig = sig;
     for (let b = 0; b < nb; b++) F.delta[b] = (g[b] - SINK - gy) / s - F.base[b];
     for (const p of F.parts) {
-      const { arr, orig, dv, own, cid, n } = p;
-      for (let i = 0; i < n; i++) { const d = F.delta[own[cid[i]]]; arr[i * 3] = orig[i * 3] + dv.x * d; arr[i * 3 + 1] = orig[i * 3 + 1] + dv.y * d; arr[i * 3 + 2] = orig[i * 3 + 2] + dv.z * d; }
+      const { arr, axes, own, cid, n } = p;
+      for (let i = 0; i < n; i++) { const d = F.delta[own[cid[i]]]; for (const [k, step, from] of axes) arr[i * 3 + k] = from[i] + step * d; }
       const pa = p.g.attributes.position; pa.needsUpdate = true;
       p.g.computeBoundingSphere(); p.g.computeBoundingBox();
     }

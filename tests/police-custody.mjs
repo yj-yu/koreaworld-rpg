@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createService, doorstep, HOLD } from '../public/traffic-ext/custody.js';
 import { custodyRoom, SPOT, W, D } from '../public/life/custody-room.js';
-import { joinMeshes, turnRange } from '../public/traffic-ext/patrol-cabin.js';
+import { decorMaterial, joinMeshes, turnRange } from '../public/traffic-ext/patrol-cabin.js';
 import { inside, pushOut } from '../public/life/stay-room.js';
 import { findPath, clear } from '../public/traffic-ext/emergency-crew.js';
 
@@ -67,4 +67,10 @@ for (const [name, act] of Object.entries({ fly: w => { w.st.mode = 'fly'; }, tel
   assert.equal(w.S.busy, false, name); assert.equal(w.paid, 1, name); assert.equal(w.st.seat, null, name); assert.equal(w.S.crew.members?.length || 0, 0, name);
 }
 { const w = world(); w.arrest({ ready: () => false }); await w.go(12, () => !w.S.busy); assert.equal(w.paid, 1, '차에서 내리지 못해도 끝난다'); }
+// ---- 유리와 무늬의 셰이더: 배포본은 three의 셰이더도 줄여서 void main(){ 로 쓴다. 자리를 못 찾으면 차 안 무늬가 통째로 안 그려진다 ----
+for (const main of ['void main() {', 'void main(){']) {
+  const shader = { uniforms: {}, fragmentShader: `#include <common>\n${main}\n#include <map_fragment>\n#include <color_fragment>\n}` };
+  decorMaterial(THREE, null, { value: new THREE.Vector2() }).onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.indexOf('uniform vec2 uLit;') >= 0 && shader.fragmentShader.indexOf('uniform vec2 uLit;') < shader.fragmentShader.indexOf('void main'), main);
+}
 console.log('police custody ok: doorstep, cell door, the fine once in six endings, no station no custody');

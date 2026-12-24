@@ -5,7 +5,7 @@ const edge = [246,234,206,58,39,12,12,12,18,21,22,19,30,21,23,47,70,82,81,82,81,
 export const possible = (x,z) => z < -11000 && -z >= edge[Math.floor((x+256000)/16000)]*1000;
 
 export function regionTravel(streamer, pause, toast, load = () =>
-  import(/* @vite-ignore */ new URL('app-ext/crossing.js', document.baseURI).href)) {
+  import(/* @vite-ignore */ new URL('app-ext/crossing.js', document.baseURI).href), wait=15000) {
   let gate, busy=false;
   function needed(x,z,moving) {
     return busy || (gate ? gate.needed(x,z,moving) : possible(x,z));
@@ -14,7 +14,12 @@ export function regionTravel(streamer, pause, toast, load = () =>
     if (busy) return false;
     busy=true;
     try {
-      gate ||= await (await load()).crossing(streamer,pause,possible);
+      // The world stands still while busy. A request that never answers must
+      // give it back, like one that fails.
+      let timer;
+      const late=new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('no answer')),wait);});
+      try { gate ||= await Promise.race([load().then(m=>m.crossing(streamer,pause,possible)),late]); }
+      finally { clearTimeout(timer); }
       return await gate.travel(x,z,spawn);
     } catch(e) {
       console.warn('Travel',e);

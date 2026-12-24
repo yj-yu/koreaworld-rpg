@@ -64,7 +64,8 @@ export function createBusBoarding(c) {
   const { st, cityBuses } = c, P = st.pos, G = () => globalThis.__game, now = c.now;
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
-  const say = (k, a, m) => { const no = c.no(a); return T[k][no ? 1 : 0].replace('{no}', no).replace('{m}', m); };
+  // 번호가 '서초09', 'N37', 'M5107'이면 채운 뒤에는 못 옮긴다. 틀을 먼저 번역하고 채운다
+  const say = (k, a, m) => { const no = c.no(a); return tr(T[k][no ? 1 : 0]).replace('{no}', globalThis.__i18n?.name?.(String(no)) ?? no).replace('{m}', m); };
   const open = a => doorOpen(a, now());
   const passenger = () => G()?.npc?.life?.n?.uuid;
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
@@ -231,6 +232,11 @@ export function createBusBoarding(c) {
   // walking.js가 걷는 대신 부른다 (st.seat)
   const present = s => st.mode === 'walk' && !st.metro && s.bus.spawnN === s.spawn && s.bus.active &&
     hypot(P.x - s.x, P.z - s.z) <= 4 && (s.kind === 'out' || !c.rider() && s.owner === passenger());
+  // The wallet asks again just before the debit: a new citizen or a recycled bus can stand at the same coordinates.
+  const paying = s => {
+    if (step !== s || s.paid !== 1 || st.seat !== control || !present(s)) return false;
+    const [x, z] = doorPoint(s.bus, 0, IN); return hypot(P.x - x, P.z - z) < .7;
+  };
   function control(dt) {
     const s = step, bus = s?.bus, m = bus?.motion;
     if (!s || !present(s)) { end(); return false; }
@@ -252,10 +258,15 @@ export function createBusBoarding(c) {
       }
       if (far < .25) { s.kind = 'in'; s.y0 = P.y; }
     } else if (s.kind === 'in') {
-      const lat = onBus(bus, P.x, P.z)[0];
-      const [x, z] = doorPoint(bus, 0, IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
-      const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
-      if (d < .05 && !s.tapping) { s.tapping = true; pay(s); }
+      const lat = onBus(bus, P.x, P.z)[0], tap = lat < IN + .3;
+      if (tap && !s.paid) { s.paid = 1; s.at = s.t; pay(bus, () => paying(s)).then(ok => { if (paying(s)) s.paid = ok ? 2 : 3; else if (step === s && s.paid === 1) end(); }, () => { s.paid = 3; }); }
+      if (s.paid === 1 && s.t - s.at > 8) s.paid = 3; // the reader does not answer: step back out instead of standing in the door for good
+      if (s.paid === 3) { s.kind = 'out'; s.gate = 0; s.back = true; }
+      else {
+        const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
+        const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
+        if (s.paid === 2 && d < .05) { end(); c.ride(bus); return true; }
+      }
     } else {
       const [x, z] = doorPoint(bus, s.gate, 2.35), lat = onBus(bus, P.x, P.z)[0], k = max(0, min(1, (lat - IN) / (2.1 - IN)));
       const d = stride(x, z, 1.2, dt, m[5] + (s.y0 - m[5]) * k + stepUp(lat));
@@ -265,24 +276,7 @@ export function createBusBoarding(c) {
     return true;
   }
   // 요금은 문 안 단말기에서 낸다(지하철 개찰구와 같은 지갑). 지갑이 아직 없으면 그냥 탄다
-  async function pay(s) {
-    // The wallet checks this again immediately before the debit. A new
-    // citizen or a recycled bus can occupy the same coordinates.
-    const active = () => {
-      if (step !== s || st.seat !== control || !present(s)) return false;
-      const [x, z] = doorPoint(s.bus, 0, IN);
-      return hypot(P.x - x, P.z - z) < .35;
-    };
-    const I = G()?.interact;
-    let ok = false;
-    try { ok = !I?.busEnter || await I.busEnter(c.no(s.bus), active); } catch {}
-    if (!active()) {
-      if (step === s && st.seat === control) end();
-      return;
-    }
-    if (ok) { end(); c.ride(s.bus); }
-    else { s.kind = 'out'; s.gate = 0; s.back = true; }
-  }
+  const pay = async (bus, active) => { const I = G()?.interact; return I?.busEnter ? I.busEnter(c.no(bus), active) : true; };
 
   /** 버스 안에서 문으로 나간다. 0 앞문, 1 뒷문. 문이 닫혀 있으면 false */
   function leave(gate = 1) {

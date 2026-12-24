@@ -15,7 +15,7 @@ const toAB = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   const sh = JSON.parse(fs.readFileSync('public/data/streamer-shaders.json', 'utf8'));
   assert.ok(Array.isArray(sh.terrain) && sh.terrain.length === 7, 'four terrain sections, the screen reflection mask, the forest crowns and their light');
   const [t0, t1, t2, t3, mask] = sh.terrain;
-  assert.match(mask, /if\(uTrace>\.5\)gl_FragColor\.a=1\.-clamp\(\.61\*wM,0\.,\.94\);/, 'water trace mask only when enabled');
+  assert.match(mask, /if\(uTrace>\.5\)gl_FragColor\.a=1\.-clamp\(\.61\*wM\*\(1\.-\.8\*seaK\),0\.,\.94\);/, 'water trace mask only when enabled');
   assert.doesNotMatch(mask, /totalEmissiveRadiance/);
   assert.match(t0, /uniform float uNight,uWet,uSnow;/, 'R15 uniforms preserved');
   assert.match(t1, /gAlt=S\(65\.,118\.,vTrW\.y\)/, 'urban elevation <65m guard present');

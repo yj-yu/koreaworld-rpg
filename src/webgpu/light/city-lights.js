@@ -5,12 +5,12 @@
 //
 // On WebGPU the street near the viewer is lit by the lamps themselves instead (clusters.js, lamp-sources.js), each from its
 // own place, with its own colour and highlight. There the map only stands for the light that the street gives back.
-// Keep SPREAD, EVEN and STRENGTH equal to the map, so that nothing shows where one hands over to the other.
+// Keep SPREAD, EVEN, POOL, CORE and STRENGTH equal to the map, so that nothing shows where one hands over to the other.
 // The WebGL 2 backend has no storage buffers and keeps the map alone.
 import { DirectionalLight, DirectionalLightNode, PointLight, PointLightNode, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import { Break, Fn, If, Loop, cameraPosition, cameraViewMatrix, cross, exp, float, int, max, mix, normalView, normalWorld, normalize, positionWorld, renderGroup, smoothstep, storage, texture, uniform, uint, vec2, vec3, vec4 } from 'three/tsl';
 import { CELL, HALF, LAMP, MOST, MOVING, PANEL, ROW, SIDE, STILL, createClusters } from './clusters.js';
-import { SPREAD, WANTED, drivingCars, movingLamps, screens, stillLamps } from './lamp-sources.js';
+import { CORE, MAST, POOL, SPREAD, WANTED, drivingCars, movingLamps, screens, stillLamps } from './lamp-sources.js';
 
 const UP = 1000; // metres from the glow light to the ground under the viewer, as in street-glow.js
 const WALK = 16, SIGHT = 165, FADE = 35; // metres: walk before still lamps are sorted again, reach of single lamps, hand-over to the map
@@ -35,7 +35,9 @@ function arriving(id, p) {
     If(b.w.equal(LAMP), () => {
       // Street optics throw light sideways to even out the road. On flat ground this gives the falloff of the map.
       const down = way.y;
-      light.assign(c.w.mul(c.w).div(far.max(4)).mul(down.mul(down).mul(1 - SPREAD).add(SPREAD).pow(-1.5)).mul(down.smoothstep(.1, .24)));
+      // The core below a mast: (r / h) squared is 1 / down squared - 1. The cube makes up for distance and slant.
+      const steep = down.max(.1), core = c.w.sub(MAST).abs().lessThan(.01).select(exp(float(1).sub(steep.mul(steep).reciprocal()).div(CORE * CORE)).mul(POOL).div(steep.mul(steep).mul(steep)), 0);
+      light.assign(c.w.mul(c.w).div(far.max(4)).mul(down.mul(down).mul(1 - SPREAD).add(SPREAD).pow(-1.5).add(core)).mul(down.smoothstep(.1, .24)));
       // The optics of a mast face the road. The house side gets less, or every wall behind a mast would glare.
       const front = way.xz.dot(c.xz).negate();
       light.mulAssign(mix(float(.4), 1, front.smoothstep(-.45, .05)));

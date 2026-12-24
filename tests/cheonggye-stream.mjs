@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, dryTrees } from '../src/cheonggyecheon.js';
 import { TILED } from '../scripts/lib/cheonggye-places.mjs';
-import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt } from '../public/props-ext/cheonggye-stream.js';
+import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight } from '../public/props-ext/cheonggye-stream.js';
 
 const D = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url)));
 setCheonggyeData(D);
@@ -77,6 +77,8 @@ assert.ok(PIERS.every(s => C.clear(s, 6)) && piers(C).pos.every(Number.isFinite)
 // under a bridge a body stands on the walkway, on the bridge it does not; trees sown into the channel are dropped
 { const [a, b] = D.cross[5], P = at(C, (a + b) / 2), x = P.x - P.nx * 9, z = P.z - P.nz * 9; assert.ok(Math.abs(cgcUnder(x, z, P.y + .4) - P.y - .4) < .01); assert.equal(cgcUnder(x, z, P.top[1]), null); assert.equal(cgcUnder(x, z, Infinity), null); }
 { const P = at(C, 3000), Q = at(C, 3000), tree = o => { const m = new Float32Array(16); m[12] = P.x + P.nx * o; m[13] = P.y; m[14] = P.z + P.nz * o; return [...m]; }, b = { trees0Mats: new Float32Array([...tree(-30), ...tree(2), ...tree(30)]), trees1Mats: new Float32Array(tree(-9)), treeBs: [Q.x, Q.y, Q.z, 60] }; dryTrees(b); assert.equal(b.trees0Mats.length, 32); assert.ok(b.trees0Mats[30] === Math.fround(P.z + P.nz * 30)); assert.equal(b.trees1Mats, null); }
+// from a street further off the sunken channel is not drawn; near it, on its bridges and from above it is
+assert.deepEqual([[false, 300, 1.7], [false, 180, 1.7], [true, 180, 1.7], [true, 160, 1.7], [false, 900, 30], [true, 900, 30], [true, 900, 99]].map(a => outOfSight(...a)), [true, false, true, false, false, false, false]);
 // riffles come one by one downstream
 for (let k = 3; k < 110; k++) assert.ok(riffleAt(k + 1) - riffleAt(k) > 20);
 console.log(`cheonggye-stream: PASS (${C.stairs.length} stairs, ${C.rows.length} rows of stepping stones, at most ${Math.round(most)} triangles and ${green} plants near one viewer)`);

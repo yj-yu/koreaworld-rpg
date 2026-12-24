@@ -1,7 +1,7 @@
 // Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createStreetGlow, FRONT, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
+import { createStreetGlow, FRONT, MAST, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
 import { patchChunks } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -17,6 +17,11 @@ for (const pack of [s => s, squeeze]) {
 assert.equal(patchGlow({ lights_fragment_begin: 'void' }), false, 'unknown text is left alone');
 
 assert.equal(falloff(0, 10), 1);
+{ // A pool to be seen under a boulevard mast, the road between masts (30 m apart) as dark as with the even spread alone.
+  const even = r => (1 + .75 * (r / MAST) ** 2) ** -1.5, screen = g => g / (1 + .3 * g), sum = (f, x) => [-60, -30, 0, 30, 60].reduce((s, m) => s + f(Math.abs(x - m)), 0);
+  const under = screen(sum(r => falloff(r, MAST), 0)) / screen(sum(even, 0)), between = screen(sum(r => falloff(r, MAST), 15)) / screen(sum(even, 15));
+  assert.ok(under > 1.33 && under < 1.6, `under the mast ${under.toFixed(2)} times`); assert.ok(between < 1.12, `between masts ${between.toFixed(2)} times`);
+}
 assert.ok(falloff(10, 10) > .4 && falloff(30, 10) < .15);
 assert.equal(openShare(20), 1); assert.equal(openShare(9), 1);
 assert.ok(openShare(24) < openShare(22.5) && openShare(4) === .2, 'shops close overnight');

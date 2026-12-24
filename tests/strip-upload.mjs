@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { noteUploads } from '../scripts/vite-three-lean.mjs';
 const { sendInStrips } = await import('../public/lib/strip-upload.js');
 assert.equal(await sendInStrips(null), false); assert.equal(await sendInStrips({ image: { width: 1, height: 1 } }, { renderer: null }), false); // nothing to do in node
 
@@ -12,9 +13,10 @@ let chromium; try { ({ chromium } = await import('playwright')); } catch {}
 if (!chrome || !chromium) { console.log('[SKIP] strip upload: no browser'); process.exit(0); }
 const server = createServer((q, r) => {
   if (q.url === '/') return r.end('<!doctype html>');
+  if (q.url === '/game/three.module.js') { r.setHeader('content-type', 'text/javascript'); return r.end(noteUploads(readFileSync('node_modules/three/build/three.module.js', 'utf8'))); } // as the game's build changes it
   if (!q.url.endsWith('.js')) return r.writeHead(404).end();
   r.setHeader('content-type', 'text/javascript');
-  r.end(readFileSync(q.url === '/strip-upload.js' ? 'public/lib' + q.url : 'node_modules/three/build' + q.url));
+  r.end(readFileSync(q.url === '/strip-upload.js' ? 'public/lib' + q.url : 'node_modules/three/build/' + q.url.split('/').pop()));
 }).listen(0);
 const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
 try {
@@ -58,6 +60,14 @@ try {
     { const [, a] = pair(128, 128, () => {}), [, b] = pair(128, 128, () => {}); let on = true, seen = 0, most = 0; uploads.length = 0;
       const tick = () => { most = Math.max(most, uploads.length - seen); seen = uploads.length; if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
       const both = await Promise.all([M.sendInStrips(a, { renderer, px: 128 * 32 }), M.sendInStrips(b, { renderer, px: 128 * 32 })]); on = false; res.shared = [both, uploads.length, most]; }
+    // the same with the upload list for compressed pictures (public/lib/tex-pack.js): the storage of the bands takes no other call
+    { const G = await import('/game/three.module.js'), list = globalThis.__koopTexUp = [], other = new G.WebGLRenderer(), card = other.getContext();
+      const look = m => { const s = new G.Scene(); s.add(new G.Mesh(new G.PlaneGeometry(2, 2), new G.MeshBasicMaterial({ map: m }))); other.setSize(S, S, false); other.render(s, new G.OrthographicCamera(-1, 1, 1, -1, -1, 1)); const d = new Uint8Array(4); card.readPixels(48, 48, 1, 1, card.RGBA, card.UNSIGNED_BYTE, d); return [...d]; };
+      const cv = canvas(256, 256), c = cv.getContext('2d'), fill = s => { c.fillStyle = s; c.fillRect(0, 0, 256, 256); }, t = new G.CanvasTexture(cv);
+      fill('#f00'); const p = M.sendInStrips(t, { renderer: other, px: 256 * 16 }); await new Promise(r => requestAnimationFrame(r));
+      fill('#0f0'); t.needsUpdate = true; const sent = await p, green = look(t); fill('#00f'); t.needsUpdate = true; const blue = look(t), fixed = list.length;
+      const u = new G.CanvasTexture(cv); look(u); // sent whole from the start: noted for packing
+      res.listed = [sent, green, blue, fixed, list.length, card.getError()]; delete globalThis.__koopTexUp; other.dispose(); }
     res.already = await M.sendInStrips((() => { const t = new T.CanvasTexture(canvas(32, 32)); renderer.initTexture(t); return t; })(), { renderer });
     return res;
   });
@@ -65,7 +75,7 @@ try {
   const band = { ok: true, sum: true, same: true, again: true };
   assert.deepEqual(out, {
     flipped: { ...band, rows: 5 }, plain: { ...band, rows: 3 }, srgb: { ...band, rows: 6 }, linear: { ...band, rows: 2 },
-    redrawn: [false, true], disposed: [false, 0], shared: [[true, true], 8, 1], already: true,
+    redrawn: [false, true], disposed: [false, 0], shared: [[true, true], 8, 1], listed: [false, [0, 255, 0, 255], [0, 0, 255, 255], 0, 1, 0], already: true,
   });
   console.log('strip upload ok');
 } finally { await browser.close(); server.close(); }

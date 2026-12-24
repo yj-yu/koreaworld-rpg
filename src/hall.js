@@ -11,5 +11,5 @@ export async function prepareHall(){
 }
 export const installHall=(...args)=>runtime.installHall(...args);
 export const releaseHall=o=>runtime?.releaseHall(o);
-export const leaveHall=st=>runtime?.leaveHall(st);
+export const leaveHall=st=>{st.hallEye=false;runtime?.leaveHall(st)};
 export function hallStep(p,x,z,dt,st,h){return runtime?.hallStep(p,x,z,dt,st,h)??null}

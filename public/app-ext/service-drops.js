@@ -150,7 +150,7 @@ export function lay(p) { p.lines = [drops(p), p.prev && span(p.prev, p)]; }
  *  tied to the nearest pole of another row that is not back along its own.
  *  mesh: the poles. Its second morph weight shows the outer two transformers of a bank of three. */
 export function fill(placed, x, z, out, mesh) {
-  const shown = new Set(placed), next = new Map(), tied = new Set(); let n = 0;
+  const shown = new Set(placed), next = new Map(), tied = new Map(); let n = 0;
   const near = p => (p.x - x) ** 2 + (p.z - z) ** 2 < NEAR ** 2;
   const copy = (pair, close) => { for (const a of close ? pair : [pair[0]]) if (n + a.length <= out.length) { out.set(a, n); n += a.length; } };
   for (const p of placed) if (p.prev && shown.has(p.prev)) next.set(p.prev, p);
@@ -167,13 +167,13 @@ export function fill(placed, x, z, out, mesh) {
         if (mate && dx * (mate.x - p.x) + dz * (mate.z - p.z) > .3 * d * Math.hypot(mate.x - p.x, mate.z - p.z)) continue;
         c.push([d, q]);
       }
-      const ties = p.ties ||= new Map();
+      // Weak: poles are laid out anew while a street loads. Old ones kept by a tie would keep the poles they were tied to, and so on.
+      const ties = p.ties ||= new WeakMap();
       for (const [, q] of c.sort((a, b) => a[0] - b[0]).slice(0, 3)) {
-        if (tied.has(q) && q.tie === p) break;
+        if (tied.get(q) === p) break;
         if (!ties.has(q)) ties.set(q, span(q, p));
-        if (ties.get(q)) { copy(ties.get(q), close || near(q)); tied.add(p); p.tie = q; break; }
+        if (ties.get(q)) { copy(ties.get(q), close || near(q)); tied.set(p, q); break; }
       }
-      if (ties.size > 12) ties.clear();
     }
     copy(p.lines[0], close);
   }

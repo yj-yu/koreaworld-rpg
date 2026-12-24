@@ -24,7 +24,7 @@ export function createFlock({ place, first, room, members }) {
       for (let b = 0; b < buckets; b += ZONES) {
         const hidden = size[b], close = size[b + CLOSE], near = size[b + NEAR], far = size[b + FAR], all = hidden + close + near + far; if (!all) continue;
         const s = shapes[b / ZONES >> 1], m = b / ZONES & 1 ? s.mesh.soft || s.mesh : s.mesh, row = first + start[b], seen = close + near + far, tri = (m.solid || m.ni) / 3;
-        if (hidden + close + near) c.shadowMany.push(m, row, hidden + close + near); if (seen) c.farMany.push(m, row + hidden, seen); if (close) c.underMany.push(c.square, row + hidden, close); c.count.far += seen; c.count.shown[3] += seen; c.count.triangles += seen * tri;
+        if (hidden + close + near) c.shadowMany.push(s.mesh.soft || m, row, hidden + close + near); if (seen) c.farMany.push(m, row + hidden, seen); if (close) c.underMany.push(c.square, row + hidden, close); c.count.far += seen; c.count.shown[3] += seen; c.count.triangles += seen * tri;
       }
       for (let i = 0; i < n; i++) {
         const b = who[i], k = (first + start[b]++) * 16, s = shapes[b / ZONES >> 1];

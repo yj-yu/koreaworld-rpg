@@ -120,10 +120,19 @@ function onePot(T, lv, ex, x) {
   return toGeometry(T, [{ k }]).translate(-x, 0, 0);
 }
 /** [{ std, far }] for the parts 9 to LAST */
-export function goodsParts(T) {
-  const kit = f => [1, 0].map(lv => uvOf(T, toGeometry(T, [{ k: S.shape(f, lv) }]))), bag = (id, s) => [[10, 7], [6, 4]].map(([w, h]) => uvOf(T, bagGeometry(T, w, h).scale(s, s, s), id));
-  return [bag(0, 1), bag(2, .56), kit(foodBin), kit(cartons), ...[[2, -.9], [3, -.5], [4, -.15], [0, .4]].map(([ex, x]) => [1, 0].map(lv => uvOf(T, onePot(T, lv, ex, x)))), kit(broom), kit(bike)].map(([std, far]) => ({ std, far }));
+export function* goodsSteps(T) {
+  const kit = f => [1, 0].map(lv => () => uvOf(T, toGeometry(T, [{ k: S.shape(f, lv) }]))), bag = (id, s) => [[10, 7], [6, 4]].map(([w, h]) => () => uvOf(T, bagGeometry(T, w, h).scale(s, s, s), id));
+  const pots = [[2, -.9], [3, -.5], [4, -.15], [0, .4]].map(([ex, x]) => [1, 0].map(lv => () => uvOf(T, onePot(T, lv, ex, x)))), out = [];
+  for (const [std, far] of [bag(0, 1), bag(2, .56), kit(foodBin), kit(cartons), ...pots, kit(broom), kit(bike)]) {
+    const g = { std: std() };
+    yield;
+    g.far = far(); out.push(g);
+    yield;
+  }
+  return out;
 }
+export const allAtOnce = steps => { let r; do r = steps.next(); while (!r.done); return r.value; };
+export const goodsParts = T => allAtOnce(goodsSteps(T));
 
 // ---- places ----
 const seg = (x, z, s) => { const dx = s.bx - s.ax, dz = s.bz - s.az, t = max(0, min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); return hypot(x - s.ax - dx * t, z - s.az - dz * t); };

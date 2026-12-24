@@ -15,7 +15,7 @@ assert.ok(Math.abs(1.43 * WALK_WX.ice - 1.14) < .01, 'Shintani 1.43 -> 1.14 m/s'
 // 거리 시민 속도(npc.js)가 이 값을 씀
 const src = readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8');
 assert.match(src, /wxW = wxWalk\(isR, wxm, icy, snowL\), wxV = \(wxW === 1 \? tempWalk\(weather\?\.liveData\?\.tempC\) : wxW\) \* \(late \? \.94 : 1\);/);
-assert.match(src, /import \{ schedulePace, streetPace, tempWalk, wxWalk \} from '\.\/pace\.js';/);
+assert.match(src, /import \{ schedulePace, streetPace, tempWalk, wxWalk(, SNOW_UMB)? \} from '\.\/pace\.js';/);
 // 추운 날 빨리 걷기(Gupta 외 2008): 영하 5도 1.13배, 5도 1.06배, 15도부터 1
 assert.equal(tempWalk(-12), 1.13); assert.equal(tempWalk(-5), 1.13); assert.equal(tempWalk(5), 1.06); assert.equal(tempWalk(15), 1); assert.equal(tempWalk(32), 1);
 assert.ok(Math.abs(tempWalk(0) - 1.095) < 1e-9); assert.equal(tempWalk(undefined), 1);

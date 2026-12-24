@@ -11,6 +11,7 @@ export const settled = [
   [-3260, 5230, -3110, 5460], // Yeouido south ramp
   [-2420, 5600, -1950, 5900], // Nodeul landing of Hangang-daegyo
 ];
-// Nodeul island and the wider Mapo junction: only the ground
-export const settledGround = [...settled, [-2100, 5000, -1200, 5900], [-3550, 2950, -2950, 3550]];
+// Nodeul island, the wider Mapo junction and the Banpo underpass, the ramps west of Dongjak, north of Wonhyo and Gwangjin
+// and south of Cheonho: only the ground
+export const settledGround = [...settled, [12100, 2600, 12600, 3100], [-2250, 4450, -1950, 4700], [11000, 1300, 12000, 2950], [-150, 6700, 400, 7300], [1760, 6180, 1930, 6470], [-2100, 5000, -1200, 5900], [-3700, 2650, -2950, 3550]];
 export const isIn = (list, x, z) => list.some(([a, b, c, d]) => x > a && z > b && x < c && z < d);

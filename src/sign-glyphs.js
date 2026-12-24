@@ -1,15 +1,19 @@
 // 공용 간판 글리프 아틀라스 (모든 청크,모든 간판이 텍스처 1장 + 재질 1개를 공유)
 // - 청크마다 간판 캔버스(3072x1152 RGBA, 14MB)를 굽던 방식을 대체합니다.
 // - 글자 1개 = 64x64 R8 칸 1개. 처음 보는 글자만 그려서 넣고, 같은 글자는 서울 전역에서 재사용합니다.
-// - 4096x1024 R8(4MB)로 시작해 글자가 늘면 2048, 4096 줄로 키웁니다(서울 상가 상호 전체 약 1,700자).
+// - 4096x1024 R8(4MB)로 시작해 글자 256개가 늘 때마다 1MB씩 키웁니다(서울 상가 상호 전체 약 2,040자와 글꼴 4종의 글자 710개).
 // - 칸 0 중심의 흰색으로 판넬과 레일도 같은 재질로 그립니다(청크당 Draw Call 1).
 import * as THREE from './three-ns.js';
 import { DataTexture, RedFormat, UnsignedByteType, LinearMipmapLinearFilter } from 'three';
 
 export const GLYPH_CELL = 64;
 const INK = 50;
-const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8;
+const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8, STRIP = 16;
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+
+// Extra faces of the shop signs, `look.faces.files` in public/data/sign-brands.json. A letter of face n has the key '\x01'..'\x07' + letter.
+export const loadSignFaces = (files, assetUrl) => Promise.all((globalThis.FontFace ? files || [] : []).map((f, i) =>
+  new FontFace('sg' + (i + 1), `url(${assetUrl(`data/sign-fonts/${f}.woff2`)})`, { weight: '700' }).load().then(x => document.fonts.add(x)).catch(() => {})));
 
 let atlas = null;
 
@@ -29,22 +33,30 @@ function makeAtlas() {
   // otherwise bleeds into it as a vertical line under multisampling.
   for (let y = 16; y < 48; y++) data.fill(255, y * W + 16, y * W + 48);
 
-  // One strip holds a whole atlas row, so a batch of new letters costs one
+  // One strip holds sixteen letters, so a batch of new letters costs one
   // readback instead of one per letter. Canvas state is set once at creation.
   const ensureCanvas = () => {
     if (g !== null) return g;
     try {
-      cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, GLYPH_CELL) : document.createElement('canvas');
-      cv.width = W; cv.height = GLYPH_CELL;
+      cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(STRIP * GLYPH_CELL, GLYPH_CELL) : document.createElement('canvas');
+      cv.width = STRIP * GLYPH_CELL; cv.height = GLYPH_CELL;
       g = cv.getContext('2d', { willReadFrequently: true }) || false;
-      if (g) { g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${INK}px ${FONT_FAM}`; }
+      if (g) { g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; }
     } catch { g = false; }
     return g;
   };
 
+  let set = -1;
+  // The letter to draw or measure, with its face set on the canvas.
+  const use = t => {
+    const f = t.length === 2 && t.charCodeAt(0) < 8 ? t.charCodeAt(0) : 0;
+    if (f !== set) { set = f; g.font = `700 ${INK}px ${f ? `sg${f},` : ''}${FONT_FAM}`; }
+    return f ? t[1] : t;
+  };
+
   const grow = () => {
     paint();
-    const nr = rows * 2, nd = new Uint8Array(W * nr * GLYPH_CELL);
+    const nr = rows + 4, nd = new Uint8Array(W * nr * GLYPH_CELL);
     nd.set(data);
     rows = nr; data = nd;
     tex.image = source.image = { data, width: W, height: rows * GLYPH_CELL };
@@ -59,17 +71,17 @@ function makeAtlas() {
   let pend = [];
   // Rasterising a full strip takes several ms, so work with a deadline goes SLICE letters at a time.
   const paint = (until = Infinity) => {
-    const c = ensureCanvas(), size = until < Infinity ? SLICE : COLS;
+    const c = ensureCanvas(), size = until < Infinity ? SLICE : STRIP;
     if (!c || !c.getImageData) pend = [];
     while (pend.length) {
       const todo = pend.splice(0, size), n = todo.length, sw = n * GLYPH_CELL;
       c.clearRect(0, 0, sw, GLYPH_CELL);
       for (let k = 0; k < n; k++) {
+        // 세 글자 이상인 키는 64칸 좌표의 SVG 경로(브랜드 간판 도형). 글꼴은 save 밖에서 정해야 restore 뒤에도 남는다
+        const t = todo[k][0], ink = use(t);
         c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL, GLYPH_CELL); c.clip();
-        // 세 글자 이상인 키는 64칸 좌표의 SVG 경로(브랜드 간판 도형)
-        const t = todo[k][0];
         if (t.length > 2) { c.translate(k * GLYPH_CELL, 0); c.fill(new Path2D(t)); }
-        else c.fillText(t, k * GLYPH_CELL + GLYPH_CELL / 2, GLYPH_CELL / 2 + 2);
+        else c.fillText(ink, k * GLYPH_CELL + GLYPH_CELL / 2, GLYPH_CELL / 2 + 2);
         c.restore();
       }
       const img = c.getImageData(0, 0, sw, GLYPH_CELL).data;
@@ -80,7 +92,7 @@ function makeAtlas() {
           for (let x = 0; x < GLYPH_CELL; x++) data[row + x] = img[src + x * 4];
         }
       }
-      if (size < COLS && performance.now() >= until) break;
+      if (size < STRIP && performance.now() >= until) break;
     }
     return !pend.length;
   };
@@ -90,8 +102,8 @@ function makeAtlas() {
     if (!c) return 0.9;
     pend.push([ch, slot]);
     if (ch.length > 2) return 1;
-    const m = c.measureText?.(ch);
-    const isWide = ch.charCodeAt(0) > 0x2e80;
+    const m = c.measureText?.(use(ch));
+    const isWide = ch.charCodeAt(ch.length - 1) > 0x2e80;
     // Pen units are the 50px type size. The quad includes both gutters.
     // Respect the larger bearing, including overhanging Latin glyphs.
     const w = Math.max(m?.width || 0, 2*(m?.actualBoundingBoxLeft || 0), 2*(m?.actualBoundingBoxRight || 0));

@@ -1,3 +1,5 @@
+import { rushShader } from './rush-blur.js';
+
 // The history contains scene-linear RGB and positive view depth in metres.
 // Reproject pixel centres with the unjittered matrices. The taps within each
 // pixel move, but the accumulated result always represents the centre.
@@ -61,7 +63,7 @@ const offsets = [
   [3/16,5/18],[-1/16,-5/18],[7/16,1/18],[-7/16,7/18],
 ];
 
-export function createTemporal(T, camera, resolve, vertexShader, display, lake) {
+export function createTemporal(T, camera, resolve, vertexShader, display, lake, motion) {
   const frames = [0,1].map(() => new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType, depthBuffer:false,
   }));
@@ -72,12 +74,28 @@ export function createTemporal(T, camera, resolve, vertexShader, display, lake) 
   const source = { value:null };
   const present = new T.ShaderMaterial({
     vertexShader, depthWrite:false, depthTest:false, toneMapped:true,
-    uniforms:{ source },
+    uniforms:{ source, ...motion.uniforms },
     fragmentShader:display+`
       varying vec2 vUv;
       uniform sampler2D source;
+      ${rushShader}
       void main(){
-        vec3 c=texture2D(source,vUv).rgb;
+        vec4 here=texture2D(source,vUv);
+        vec3 c=here.rgb;
+        if(rush!=vec3(0.)){
+          vec2 shift=rushShift(vUv,here.a), run=shift*vec2(textureSize(source,0));
+          if(dot(run,run)>1.){
+            vec4 sum=vec4(c,1.);
+            float phase=rushPhase();
+            int looks=rushLooks(run);
+            for(int i=0;i<looks;i++){
+              vec2 uv=vUv+shift*((float(i)+phase)/float(looks)-.5);
+              vec4 look=textureLod(source,uv,0.);
+              if(!onFlyer(uv,look.a)) sum+=vec4(look.rgb,1.);
+            }
+            c=sum.rgb/sum.a;
+          }
+        }
         #ifdef TONE_MAPPING
           c=toneMapping(c);
         #endif

@@ -16,19 +16,25 @@ export function walkClip(style, { seed = 0, female = false, cane = 0, tipsy = fa
   return of(list, h(seed, 0x51));
 }
 // `slot` counts up every time the person settles again (say every 10 to 20 s), so nobody keeps one pose for good.
-export function standClip(style, { seed = 0, slot = 0, waiting = false, talking = 0, cane = 0 } = {}) {
+// `more`: the long recordings of motion-more.bin are there. `merry`: somebody in a good mood among friends.
+export function standClip(style, { seed = 0, slot = 0, waiting = false, talking = 0, cane = 0, more = false, female = false, merry = false } = {}) {
   if (cane) return 'standCaneR';
   const holds = style === 'call' || style === 'screen';
-  if (talking && !holds) return talking > 1 ? of(['talk', 'talk2'], h(seed, slot * 7 + 3)) : 'listen';
+  if (talking && !holds) {
+    const v = h(seed, slot * 7 + 3); if (more && merry && h(seed, slot * 11 + 1) < .22) return female ? 'laugh' : 'laugh2';
+    return talking < 2 ? 'listen' : of(!more ? ['talk', 'talk2'] : female ? ['talk', 'talk3', 'talk2', 'talk3'] : ['talk', 'talk4', 'talk5', 'talk2', 'talk5'], v);
+  }
   const u = h(seed, slot * 13 + 5);
   if (STAND[style] && (holds || u < .7)) return of(STAND[style], h(seed, 0x51));
   if (waiting && u > .96) return 'peek'; // leaning out for the bus is a rare thing to do
+  if (more) { const s = female ? 'stand2' : 'stand3', w = female ? 'wait2' : 'wait3'; return waiting ? of([s, w, 'wait', w, 'standHips', 'look', 'standPocket', 'standFolded'], u / .96) : of([s, s, 'stand', w, 'standPocket', 'standBehind'], u); }
   return waiting ? of(['stand', 'wait', 'standHips', 'look', 'standPocket', 'standFolded'], u / .96) : of(['stand', 'stand', 'wait', 'standPocket', 'standBehind'], u);
 }
-export function sitClip({ seed = 0, slot = 0, talking = 0, phone = false, back = false, skirt = false } = {}) {
+export function sitClip({ seed = 0, slot = 0, talking = 0, phone = false, back = false, skirt = false, more = false, female = false } = {}) {
   if (skirt === 'short') return talking > 1 ? 'sitTalk' : 'sit'; // skirt: true for one below the knee
   if (phone) return 'sitScreen';
   if (talking) return talking > 1 ? 'sitTalk' : 'sit';
+  if (more && !skirt) { const s = female ? 'sit2' : 'sit3', w = female ? 'sitWait' : 'sitWait2'; return of(back ? [s, 'sitBack', 'sitBack'] : [s, s, w, 'sit', 'sitChin'], h(seed, slot * 13 + 9)); }
   return of(back ? ['sit', 'sitBack', 'sitBack'] : skirt ? ['sit'] : ['sit', 'sit', 'sit', 'sitChin'], h(seed, slot * 13 + 9));
 }
 // Own starting point and own tempo (6% either way, for standing and sitting only: steps follow the ground),

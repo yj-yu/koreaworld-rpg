@@ -86,8 +86,8 @@ async function crowd(T, gl, renderer) {
   B.setRigs([{ bones: BALLS.map(([name, side], i) => ({ name: side ? `${name}.${side}` : name, bindP: [.1 * i - .4, .1, .05 * i] })) }], BALLS.map(([name, side]) => side ? `${name}.${side}` : name));
   for (let row = 0; row < 2; row++) { kinds.forEach((k, i) => settings[k] && B.set(row, i + 1, settings[k], B.layouts[k])); B.set(row, 0, { uMood: [.4 * row, .3, .1, 0], uMood2: [.1, .2, .1, .8], uLife: [.05, .02, .37 + row * .2, 1], uFit: 1 }, B.layouts.face); }
   kinds.forEach((k, i) => B.stores[k].show([ranges[i], 1, ranges[i], 0])); B.stores.soft.show([ranges[4], 1]);
-  const P = B.place.image.data; [[-1.8, 1.7, 0], [.2, 1.7, 1], [1.8, 1.7, 0]].forEach(([x, y, own], i) => P.set([0, 1, .3 * i, own ? 1 : 0, x, y, 0, 0, Math.cos(i), Math.sin(i), .8, 0], i * 12)); B.place.needsUpdate = true;
-  P.set([.3, 1, 0, 0, -.4, -1.3, .6, 0, 1, 0, 1, 0], 3 * 12); P.set([.7, 1, 0, 0, 1.2, -1.3, .4, 0, .8, .6, 1, 0], 4 * 12);
+  const P = B.place.image.data; [[-1.8, 1.7, 0], [.2, 1.7, 1], [1.8, 1.7, 0]].forEach(([x, y, own], i) => P.set([0, 1, .3 * i, own ? 1 : 0, x, y, 0, 0, Math.cos(i), Math.sin(i), .8, 0, 0, 0, 0, 1], i * 16)); P.set([.5], 2 * 16 + 7); P.set([.3 + 4, .6], 2 * 16 + 8); /* the third one leans (levels.js lean) */ B.place.needsUpdate = true;
+  P.set([.3, 1, 0, 0, -.4, -1.3, .6, 0, 1, 0, 1, 0], 3 * 16); P.set([.7, 1, 0, 0, 1.2, -1.3, .4, 0, .8, .6, 1, 0], 4 * 16);
   B.lists.far = [farShape, 0, farShape, 1, farShape, 2]; B.stores.ground.show([B.square, 3, B.square, 4]);
   const scene = new T.Scene(); scene.background = new T.Color(.45, .55, .65); scene.add(new T.HemisphereLight(0xbfd4ff, 0x7a6a55, 1.2), B.group); const sun = new T.DirectionalLight(0xfff0dd, 2.2); sun.position.set(4, 6, 7); scene.add(sun);
   for (const k in B.stores) { const m = B.stores[k].mesh, patched = m.material.onBeforeCompile; m.material.onBeforeCompile = (s, r) => { patched(s, r); if (m.material.isMeshStandardMaterial) steadySlopes(s); }; m.material.alphaToCoverage = false; m.material = converted(T, m.material); }

@@ -323,7 +323,8 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
   // A player who opened the phone first keeps control until they close it.
   // While waiting, a walk into town accepts the choice, and re-entering the
   // same citizen must never let the old card act on a new wallet.
-  for (const action of ['close', 'walk', 'switch']) {
+  // 27차 비평: 카드를 기다리는 동안 몇 걸음(3 m 넘게) 걸은 사람에게 늦은 카드를 띄우지 않는다
+  for (const action of ['close', 'walk', 'nudge', 'switch']) {
     const frames = [], raf = globalThis.requestAnimationFrame;
     globalThis.requestAnimationFrame = fn => frames.push(fn);
     let phone = true;
@@ -340,6 +341,7 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     assert.equal(ready, 1);
     ready = 0;
     if (action === 'walk') game.st.pos.x = 31;
+    if (action === 'nudge') game.st.pos.x = 5;
     if (action === 'switch') {
       await ui.liveAs(null);
       const again = ui.liveAs(me, 1);

@@ -1,0 +1,85 @@
+// The picture sheet of the Dongdaemun malls, all drawn here: screens, signs (names of buildings, no logos), doors, shop windows.
+const SANS = '"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+const grad = (c, x0, y0, x1, y1, ...s) => { const g = c.createLinearGradient(x0, y0, x1, y1); s.forEach((k, i) => g.addColorStop(i / (s.length - 1), k)); return g; };
+const fillAll = (c, w, h, ...s) => { c.fillStyle = s.length > 1 ? grad(c, 0, 0, w * .35, h, ...s) : s[0]; c.fillRect(0, 0, w, h); };
+const text = (c, s, x, y, size, col, { weight = 800, align = 'center', wide } = {}) => { c.font = `${weight} ${size}px ${SANS}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillStyle = col; if (wide) c.fillText(s, x, y, wide); else c.fillText(s, x, y); };
+const path = (c, col, pts) => { c.fillStyle = col; c.beginPath(); pts.forEach((p, i) => p.length > 2 ? c.quadraticCurveTo(...p) : i ? c.lineTo(...p) : c.moveTo(...p)); c.closePath(); c.fill(); };
+// Somebody dressed up, feet at y, h high, light from the left: long legs, a coat with folds, a face with some shade.
+const INK = 'rgba(8,6,14,';
+function figure(c, x, y, h, { coat, pants, skin = '#e2b08f', hair = '#241a18', bag, step = 1, skirt = 30, knit }) {
+  const k = h / 100, X = a => x + a * k * .87, Y = a => y - a * k, q = pts => pts.map(p => p.length > 2 ? [X(p[0]), Y(p[1]), X(p[2]), Y(p[3])] : [X(p[0]), Y(p[1])]), big = h > 150;
+  const round = (pts, dark = .34) => { path(c, grad(c, X(-14), 0, X(16), 0, INK + '0)', INK + '0)', INK + dark * .45 + ')', INK + dark + ')'), q(pts)); };
+  const legs = [[-7.5, 54], [7.5, 54], [8, 40, 5 + 3 * step, 26], [5 + 7 * step, 4], [2 + 7 * step, 4], [1, 28, .5, 44], [-1, 28, -3.4 - 5 * step, 4], [-6.6 - 5 * step, 4], [-10, 30, -7.5, 54]]; path(c, pants, q(legs)); round(legs);
+  path(c, '#141318', q([[1.6 + 7 * step, 4.6], [5.6 + 7 * step, 4.6], [11.5 + 7 * step, .6], [11.5 + 7 * step, 0], [1.8 + 7 * step, 0]])); path(c, '#141318', q([[-7 - 5 * step, 4.6], [-3 - 5 * step, 4.6], [2.4 - 5 * step, .6], [2.4 - 5 * step, 0], [-7 - 5 * step, 0]]));
+  path(c, hair, q([[-6.6, 92], [-8.8, 84, -7.6, 77], [0, 74, 6.4, 78], [7.6, 86, 5.6, 93]])); path(c, skin, q([[-2.1, 88], [2.3, 88], [2.4, 82, 5, 80], [0, 74], [-5, 80], [-2, 82, -2.1, 88]])); path(c, INK + '.28)', q([[-1.8, 85.6], [2.3, 85], [2.4, 82], [0, 82.6]]));
+  const arm = d => q(d < 0 ? [[-9, 80], [-13.6, 78, -14.4, 68], [-16 - step * 2, 58, -16.4 - step * 2, 50.5], [-12.8 - step * 2, 49.8], [-11, 60, -8, 68]] : [[9, 80], [13.8, 78, 14.6, 68], [16.6 + step, 60, 16 + step, 52], [12.4 + step, 51.4], [11.4, 60, 8, 68]]);
+  for (const d of [-1, 1]) { path(c, coat, arm(d)); path(c, INK + (d < 0 ? '.12)' : '.36)'), arm(d)); c.fillStyle = skin; c.beginPath(); c.ellipse(X(d < 0 ? -14.8 - step * 2 : 14.4 + step), Y(48.6), 1.7 * k, 2.6 * k, 0, 0, 7); c.fill(); }
+  const body = [[-3.4, 82.4], [-9, 81, -11, 77], [-11, 66, -8.6, 60], [-10.4, 46, -12.6 + step, skirt + 1], [0, skirt - 4, 13.4 + 2 * step, skirt], [11, 46, 8.8, 60], [11.4, 68, 11, 77], [9, 81, 3.6, 82.4], [0, 78]]; path(c, coat, q(body)); round(body, .46);
+  path(c, knit || '#f4efe4', q([[-3.2, 82.2], [3.4, 82.2], [2.6, 70, .3, 62], [-2.4, 70, -3.2, 82.2]])); path(c, INK + '.2)', q([[.6, 82], [3.4, 82.2], [2.6, 70, .3, 62]])); path(c, coat, q([[-3.4, 82.6], [-6.6, 80], [-5, 71], [.2, 61.4], [-2.4, 72]])); path(c, INK + '.16)', q([[-3.4, 82.6], [-6.6, 80], [-5, 71], [.2, 61.4], [-2.4, 72]])); path(c, INK + '.32)', q([[3.6, 82.6], [6.6, 80], [5, 71], [.4, 61.4], [2.6, 72]]));
+  c.strokeStyle = INK + '.34)'; c.lineWidth = Math.max(.6, .45 * k); for (const [a, b, d, e] of [[.3, 61, .8, skirt - 1], [-5, 57, -7, skirt + 2], [5, 57, 8, skirt + 1], [-7.6, 60, 0, 59], [8, 60, 1, 59]]) { c.beginPath(); c.moveTo(X(a), Y(b)); c.quadraticCurveTo(X((a + d) / 2 + .8), Y((b + e) / 2), X(d), Y(e)); c.stroke(); }
+  c.fillStyle = skin; c.beginPath(); c.ellipse(X(.4), Y(91.2), 4.1 * k, 5.7 * k, 0, 0, 7); c.fill();
+  if (big) { c.save(); c.clip(); c.fillStyle = grad(c, X(-3), 0, X(5), 0, INK + '0)', INK + '.06)', INK + '.34)'); c.fillRect(X(-5), Y(98), 11 * k, 14 * k); c.restore(); c.strokeStyle = '#2a1a18'; c.lineWidth = .5 * k; for (const e of [-1.3, 2]) { c.beginPath(); c.moveTo(X(e - 1), Y(91.7)); c.quadraticCurveTo(X(e), Y(92.4), X(e + 1), Y(91.6)); c.stroke(); c.beginPath(); c.moveTo(X(e - 1.1), Y(93.4)); c.quadraticCurveTo(X(e), Y(94), X(e + 1.1), Y(93.3)); c.stroke(); c.fillStyle = '#1d1414'; c.beginPath(); c.arc(X(e), Y(91.5), .5 * k, 0, 7); c.fill(); }
+    c.strokeStyle = INK + '.3)'; c.lineWidth = .35 * k; c.beginPath(); c.moveTo(X(.5), Y(91)); c.lineTo(X(.9), Y(89.3)); c.lineTo(X(.2), Y(89.1)); c.stroke(); c.fillStyle = '#a63a44'; c.beginPath(); c.ellipse(X(.4), Y(87.6), 1.2 * k, .5 * k, 0, 0, 7); c.fill(); }
+  path(c, hair, q([[-4.6, 90], [-5.2, 97.6, .2, 98.4], [6, 98, 5, 90], [4.6, 94, 1.6, 95.6], [-2.6, 95, -3.6, 89], [-4, 82, -5.6, 79], [-7.6, 86, -4.6, 90]])); if (big) { c.strokeStyle = 'rgba(255,235,210,.22)'; c.lineWidth = .5 * k; c.beginPath(); c.arc(X(.2), Y(92.4), 5 * k, 3.6, 4.9); c.stroke(); }
+  if (bag) { const d = 14.6 + step; path(c, bag, q([[d - 5, 42], [d + 5, 42], [d + 6, 31], [d - 6, 31]])); path(c, INK + '.25)', q([[d + 1, 42], [d + 5, 42], [d + 6, 31], [d + 1, 31]])); c.strokeStyle = bag; c.lineWidth = 1 * k; c.beginPath(); c.arc(X(d), Y(42), 3.6 * k, Math.PI, 0); c.stroke(); }
+}
+// what a camera and an LED wall add: light from one side, darker corners, fine rows of lamps
+const shot = f => (c, w, h) => { f(c, w, h); const v = c.createRadialGradient(w * .4, h * .35, h * .2, w * .5, h * .5, h * .85); v.addColorStop(0, 'rgba(255,245,225,.14)'); v.addColorStop(.5, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.42)'); c.fillStyle = v; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(0,0,0,.07)'; for (let y = 0; y < h; y += 3) c.fillRect(0, y, w, 1); };
+const twice = f => [f, f]; // a screen shines with its own picture
+
+export async function paint(s, pause) {
+  const C = {}, wide = [], tall = [];
+  const W = f => wide.push(s.cell(240, 136, ...twice(f))), P = f => tall.push(s.cell(120, 248, ...twice(f)));
+  W(shot((c, w, h) => { // the runway
+    fillAll(c, w, h, '#160d33', '#3a1566', '#0c0a1c'); for (const [x, col] of [[40, '#ff5fa855'], [120, '#7fd6ff55'], [200, '#ffd36655']]) path(c, col, [[x, -8], [x - 34, h], [x + 34, h]]);
+    path(c, '#efe6ff', [[70, h], [170, h], [134, 62], [106, 62]]); figure(c, 120, 126, 104, { coat: '#d8392f', pants: '#1c1a24', bag: '#f0c52e' }); figure(c, 66, 122, 82, { coat: '#e9dfcd', pants: '#3a4a6a', step: -1 }); figure(c, 178, 122, 82, { coat: '#2f6fd0', pants: '#e9e6df', hair: '#5a3422' });
+  }));
+  W((c, w, h) => { // the name of the quarter
+    fillAll(c, w, h, '#ff3d7f', '#ff8a3c', '#ffd23f'); c.save(); c.translate(w / 2, h / 2); c.rotate(-.16); c.fillStyle = 'rgba(255,255,255,.16)'; for (let i = -9; i < 9; i += 2) c.fillRect(i * 16, -160, 16, 320); c.restore();
+    text(c, '동대문', w / 2, 50, 62, '#fff', { weight: 900 }); text(c, 'DONGDAEMUN', w / 2, 96, 27, '#1d1030', { weight: 900 }); text(c, '패션타운 관광특구', w / 2, 120, 16, '#1d1030');
+  });
+  W((c, w, h) => { // silk
+    fillAll(c, w, h, '#062a3d', '#0c6c74'); ['#0f9aa0', '#36d1c4', '#f4f1de', '#f2a65a', '#d1495b', '#5f2a62'].forEach((k, i) => { const y = i * 25 - 16; c.fillStyle = grad(c, 0, y, 0, y + 46, k, '#00000055'); c.beginPath(); c.moveTo(0, y + 26); c.bezierCurveTo(70, y - 38, 150, y + 86, w, y + 4); c.lineTo(w, y + 40); c.bezierCurveTo(150, y + 122, 70, y, 0, y + 62); c.fill(); });
+  });
+  W((c, w, h) => { // open late
+    fillAll(c, w, h, '#0a1440', '#1b2f8f', '#4a2a86'); c.fillStyle = '#ffe9a8'; c.beginPath(); c.arc(196, 34, 19, 0, 7); c.fill(); c.fillStyle = '#101c58'; c.beginPath(); c.arc(187, 29, 17, 0, 7); c.fill();
+    c.fillStyle = '#fff'; for (let i = 0; i < 26; i++) c.fillRect(i * 47 % w, i * 29 % 70, 1.6, 1.6); text(c, '밤샘 쇼핑', 16, 66, 46, '#fff', { weight: 900, align: 'left' }); text(c, 'OPEN TILL DAWN', 18, 104, 21, '#7fe9ff', { align: 'left' }); c.fillStyle = '#ff4f9a'; c.fillRect(18, 121, 204, 4);
+  });
+  await pause();
+  const backdrop = (c, w, h, a, b, d) => { fillAll(c, w, h, a, b); c.fillStyle = grad(c, 0, h * .8, 0, h, d + '00', d); c.fillRect(0, h * .7, w, h * .3); };
+  P(shot((c, w, h) => { backdrop(c, w, h, '#f07a63', '#f7bfa2', '#7a2f2a'); figure(c, 56, 372, 356, { coat: '#b98850', pants: '#efe6d8', bag: '#3b2a22', knit: '#fbf6ec' }); }));
+  P(shot((c, w, h) => { backdrop(c, w, h, '#2f62c8', '#8fc4f4', '#14306e'); figure(c, 64, 244, 226, { coat: '#eceae2', pants: '#1a2546', hair: '#4a2d20', step: -1, knit: '#22304a' }); }));
+  P(shot((c, w, h) => { backdrop(c, w, h, '#8a6a34', '#d8b777', '#2b1d0c'); figure(c, 60, 384, 368, { coat: '#17171c', pants: '#2a2a30', skin: '#edc3a4', knit: '#c99b3f' }); }));
+  P(shot((c, w, h) => { backdrop(c, w, h, '#a9ddc9', '#e4f5ea', '#3c8f77'); figure(c, 58, 242, 222, { coat: '#d94b8c', pants: '#f7f4ee', skirt: 42, hair: '#1a1416', step: .7, bag: '#e9b93a' }); }));
+  P(shot((c, w, h) => { fillAll(c, w, h, '#4a1696', '#ff3f8e'); '동대문의밤'.split('').forEach((t, i) => text(c, t, w / 2, 30 + i * 47, 44, i % 2 ? '#ffe45e' : '#fff', { weight: 900 })); }));
+  P(shot((c, w, h) => { backdrop(c, w, h, '#d9d2c2', '#b9ab92', '#5c5140'); figure(c, 34, 352, 330, { coat: '#26303f', pants: '#6d7685', step: -.6, knit: '#d9dde2' }); figure(c, 90, 372, 344, { coat: '#9c1f2b', pants: '#1f1d22', hair: '#3a2418', step: .8 }); }));
+  // light that runs up a line: three equal waves, so that a window of two of them can slide without a seam
+  C.run = s.cell(8, 240, ...twice((c, w, h) => { for (let i = 0; i < 3; i++) { c.fillStyle = grad(c, 0, i * 80, 0, i * 80 + 80, '#9a9a9a', '#b4b4b4', '#ffffff', '#9a9a9a'); c.fillRect(0, i * 80, w, 80); } }));
+  C.glaze = s.cell(200, 200, (c, w, h) => { // two floors of shops behind glass
+    fillAll(c, w, h, '#5d7480', '#33444e'); for (const y of [0, 100]) { c.fillStyle = '#cfd6d6'; c.fillRect(0, y, w, 9); c.fillStyle = '#dfe9ec33'; path(c, '#dfe9ec2e', [[20, y + 98], [70, y + 9], [104, y + 9], [54, y + 98]]); for (let i = 0; i < 9; i++) { c.fillStyle = ['#8a4a48', '#c2b299', '#41506a', '#6c7a6a'][i % 4]; c.fillRect(14 + i * 20, y + 56, 12, 28); } } c.fillStyle = '#2b343a'; for (const x of [0, 49, 98, 147, 196]) c.fillRect(x, 0, 4, h);
+  }, (c, w, h) => { for (const y of [0, 100]) { c.fillStyle = grad(c, 0, y, 0, y + 100, '#fff1d2', '#d9a866', '#7a4c26'); c.fillRect(0, y + 9, w, 91); for (let i = 0; i < 9; i++) { c.fillStyle = ['#c2483f', '#f3e2c2', '#4d6fb0', '#6fa074', '#e08fae'][(i + y / 50) % 5]; c.fillRect(14 + i * 20, y + 52, 13, 33); c.fillStyle = '#fffdf2'; c.beginPath(); c.arc(24 + i * 20, y + 17, 3.6, 0, 7); c.fill(); } } c.fillStyle = '#15120f'; for (const x of [0, 49, 98, 147, 196]) c.fillRect(x, 0, 4, h); });
+  await pause();
+  const doors = lit => (c, w, h) => { c.fillStyle = lit ? grad(c, 0, 0, 0, h, '#fff3d6', '#f0c98d', '#a87440') : grad(c, 0, 0, 0, h, '#d9c8a6', '#8f8368', '#5d574b'); c.fillRect(0, 0, w, h); for (let i = 0; i < 12; i++) { c.fillStyle = lit ? '#fff' : '#fff6df'; c.fillRect(8 + i * 26, 30, 15, 3); } path(c, lit ? '#fff0cf' : '#b9ad92', [[90, h], [210, h], [180, 72], [120, 72]]); for (const x of [40, 70, 226, 262]) figure(c, x, h - 8, 58, { coat: ['#b43a3a', '#e8dcc4', '#33507e', '#2c2a30'][x % 4], pants: '#3a3a44' });
+    c.fillStyle = lit ? '#1c1713' : '#4a4e52'; c.fillRect(0, 0, w, 4); c.fillRect(0, 26, w, 4); for (let i = 0; i <= 8; i++) c.fillRect(Math.min(w - 3, i * 39.3), 0, i % 2 ? 2 : 4, h); c.fillStyle = '#e6e8ea'; for (let i = 0; i < 4; i++) for (const o of [32, 43]) c.fillRect(i * 78.6 + o, 62, 2.4, 32); };
+  C.doors = s.cell(312, 120, doors(false), doors(true));
+  const show = lit => (c, w, h) => { for (let i = 0; i < 4; i++) { const x = i * 110; c.fillStyle = grad(c, 0, 0, 0, h, ...(lit ? [['#ffe9c9', '#e58a5a'], ['#dff3ff', '#5f8fc9'], ['#ffe3ef', '#c9568c'], ['#fbffe0', '#93a856']] : [['#cbb9a0', '#7c6a5c'], ['#aebcc6', '#5f6f7e'], ['#c4acb6', '#7d6270'], ['#bdc2a6', '#73795f']])[i]); c.fillRect(x, 0, 110, h);
+    if (lit) for (const o of [24, 55, 86]) path(c, 'rgba(255,255,255,.28)', [[x + o, 0], [x + o - 20, h], [x + o + 20, h]]); c.fillStyle = lit ? '#fff4' : '#fff2'; c.fillRect(x, h - 14, 110, 14); const o = [['#8f2430', '#22242c'], ['#d9b27a', '#f2ede0'], ['#2d4f8c', '#c9ced6'], ['#e2d6c0', '#6a4a33'], ['#262830', '#8a8d92'], ['#3c7a5c', '#1f2127'], ['#e8a9c0', '#fff'], ['#c9562c', '#3a4152']];
+    figure(c, x + 34, h - 9, 98, { coat: o[i * 2][0], pants: o[i * 2][1], skin: '#efe9e0', hair: '#efe9e0', step: .2 }); figure(c, x + 76, h - 9, 94, { coat: o[i * 2 + 1][0], pants: o[i * 2 + 1][1], skin: '#efe9e0', hair: '#efe9e0', step: -.2, skirt: i % 2 ? 42 : 30, bag: i % 2 ? '#5a3422' : null }); c.fillStyle = lit ? '#14110f' : '#3b3f43'; c.fillRect(x, 0, 3, h); c.fillRect(x + 107, 0, 3, h); } c.fillRect(0, 0, w, 4); };
+  C.show = s.cell(440, 120, show(false), show(true));
+  C.stone = s.cell(112, 120, (c, w, h) => { fillAll(c, w, h, '#a9a69f'); for (let i = 0; i < 900; i++) { c.fillStyle = ['#8f8c86', '#bdbab3', '#77746f'][i % 3]; c.fillRect(i * 37 % w, i * 53 % h, 1.4, 1.4); } c.fillStyle = '#7d7a74'; c.fillRect(0, 0, w, 1.5); c.fillRect(0, 0, 1.5, h); });
+  C.deck = s.cell(96, 120, (c, w, h) => { fillAll(c, w, h, '#26262b'); for (let y = 0; y < h; y += 20) { c.fillStyle = '#1b1b1f'; c.fillRect(0, y, w, 1.5); } c.fillStyle = '#3c3c44'; for (let i = 0; i < 40; i++) c.fillRect(i * 41 % w, i * 67 % h, 9, .8); }, (c, w, h) => { for (const [x, y, k] of [[22, 34, '#c4307a'], [74, 34, '#2a8fc4'], [48, 78, '#c99a4a']]) { const g = c.createRadialGradient(x, y, 2, x, y, 44); g.addColorStop(0, k); g.addColorStop(1, k + '00'); c.fillStyle = g; c.fillRect(0, 0, w, h); } });
+  await pause();
+  const name = (key, w, t, bg, ink, size, glow = ink, font) => { C[key] = s.cell(w, 64, (c, a, h) => { fillAll(c, a, h, bg); text(c, t, a / 2, h / 2 + 3, size, ink, { weight: 900, wide: a - 16, ...font }); }, (c, a, h) => { c.shadowColor = glow; c.shadowBlur = 11; text(c, t, a / 2, h / 2 + 3, size, glow, { weight: 900, wide: a - 16 }); c.shadowBlur = 0; text(c, t, a / 2, h / 2 + 3, size, '#fffaf0', { weight: 900, wide: a - 16 }); }); };
+  name('migE', 380, 'MIGLIORE', '#7a1420', '#fff', 62, '#ff5a4a'); name('migK', 230, '밀리오레', '#7a1420', '#fff', 54, '#ff5a4a'); name('apmE', 340, 'Hello apM', '#141a3c', '#fff', 60, '#4fd8ff');
+  name('dootaE', 330, 'DOOTA MALL', '#14304f', '#fff', 52, '#6fc0ff'); name('gmK', 240, '굿모닝시티', '#0f4f66', '#fff', 47, '#59f0d8'); name('hyK', 330, '현대시티아울렛', '#2f2a22', '#fff', 47, '#ffd98a');
+  C.led = s.cell(48, 24, (c, w, h) => fillAll(c, w, h, '#dfe3e6'), (c, w, h) => fillAll(c, w, h, '#fff')); C.spots = s.cell(40, 24, (c, w, h) => { fillAll(c, w, h, '#c9ccce'); }, (c, w, h) => { fillAll(c, w, h, '#5a4630'); c.fillStyle = '#fff6df'; for (const x of [10, 30]) { c.beginPath(); c.arc(x, 12, 5, 0, 7); c.fill(); } });
+  const tower = (key, t, bg, glow) => { const d = lit => (c, w, h) => { if (!lit) fillAll(c, w, h, bg); if (lit) { c.strokeStyle = glow; c.lineWidth = 4; c.strokeRect(3, 3, w - 6, h - 6); } const n = t.length; t.split('').forEach((ch, i) => { const y = (i + .5) * h / n + 2; if (lit) { c.shadowColor = glow; c.shadowBlur = 8; } text(c, ch, w / 2, y, Math.min(46, h / n * .92), '#fff', { weight: 900 }); c.shadowBlur = 0; }); }; C[key] = s.cell(56, 176, d(false), d(true)); };
+  tower('migV', '밀리오레', '#7a1420', '#ff5a4a'); tower('apmV', '헬로apm', '#141a3c', '#4fd8ff');
+  const board = (key, title, lines, bg) => { const d = (c, w, h) => { fillAll(c, w, h, '#fff', '#f3efe6'); c.fillStyle = bg; c.fillRect(0, 0, w, 46); text(c, title, w / 2, 25, 21, '#fff', { weight: 900, wide: w - 8 }); lines.forEach((l, i) => text(c, l, w / 2, 66 + i * 22, i % 2 ? 13 : 15, i % 2 ? '#7a4a2c' : '#22242c', { weight: i % 2 ? 600 : 800, wide: w - 10 })); }; C[key] = s.cell(96, 176, d, (c, w, h) => { c.globalAlpha = .55; d(c, w, h); c.globalAlpha = 1; }); };
+  board('bStage', '오늘의 무대', ['커버댄스 공연', '저녁 6시 30분부터', '밤 10시까지', '비 오면 쉬어요', '함께 추실 분', '무대로 오세요'], '#c2185b'); board('bNight', '심야 쇼핑', ['헬로apm', '월요일도 열어요', '밀리오레', '화요일도 열어요', '두타몰', '밤 12시까지'], '#1f3a8a'); board('bFood', '식당가', ['잔치국수', '7,000원', '돌솥비빔밥', '10,000원', '떡볶이와 순대', '9,000원'], '#2f7d5b');
+  C.wall = s.cell(330, 176, ...twice((c, w, h) => { fillAll(c, w, h, '#f7c6d9', '#d9c8f0', '#bfe3f5'); c.globalAlpha = .5; for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) text(c, (x + y) % 2 ? 'DONGDAEMUN' : '동대문 패션타운', 42 + x * 84, 20 + y * 35, 11, '#4a2a66'); c.globalAlpha = 1; text(c, '오늘의 스타일', w / 2, 88, 40, '#3a1a55', { weight: 900 }); }));
+  // the beat of the dance, for the screen of the stage
+  C.count = ['하나', '둘', '셋', '지금!'].map((t, i) => s.cell(120, 68, ...twice((c, w, h) => { fillAll(c, w, h, ...(i === 3 ? ['#ff2f7e', '#ffb02e'] : ['#101a4a', '#2a3fb0'])); text(c, t, w / 2, h / 2 + 2, 48, '#fff', { weight: 900 }); })));
+  C.pool = s.cell(40, 24, ...twice((c, w, h) => fillAll(c, w, h, '#fff'))); C.none = s.cell(8, 8, null, (c, w, h) => fillAll(c, w, h, '#000'));
+  return { C, wide, tall };
+}

@@ -163,7 +163,7 @@ const o=read('chunks/manifest').origin,lat=+(o.lat-z/o.kz).toFixed(7),lon=+(o.lo
 const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i]=v;};
 const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
 upsert(world.heroLandmarks,{id,name,gu:'경기 수원시',lat,lon,h,exclusionRadius:10,kr:1,est:1});
-world.landmarkDemY[id]=82.15;
+world.landmarkDemY[id]=80.62;
 upsert(catalog.meta,{id,r:41,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,yOff:0});
 const comment='지방 랜드마크 '+name;
 trees.circles=trees.circles.filter(c=>c[3]!==comment);

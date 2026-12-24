@@ -64,7 +64,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     const [x, z] = toXZ(d.lat, d.lon);
     if (inB(x, z)) { seenD.add(d.name); merged.push({ name: d.name, kind: 'place', x, z, lat: d.lat, lon: d.lon }); }
   }
-  const lmPins = (SEOUL_HERO_LANDMARKS || []).map(l => { const [x, z] = toXZ(l.lat, l.lon); return { name: l.name, gu: l.gu || '', x, z, kind: S[18] }; });
+  const lmPins = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.annex).map(l => { const [x, z] = toXZ(l.lat, l.lon); return { name: l.name, gu: l.gu || '', x, z, kind: S[18] }; });
 
   const LC = 2e3, lGrid = new Map(), labelRecs = [], pool = [], poolSeen = new Set();
   const pushG = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v);

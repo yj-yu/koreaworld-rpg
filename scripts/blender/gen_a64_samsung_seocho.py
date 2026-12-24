@@ -13,8 +13,9 @@ shows B's south pad and north grilles, and C's pale north platform and
 row of round housings. Equipment heights and grille subdivisions are estimates.
 The layout is scaled to the existing roofs. No reference image is embedded.
 Run blender -b -t 1 --python-exit-code 1 -P scripts/blender/gen_a64_samsung_seocho.py
+(append -- --update-site to refresh the walkable volumes when dimensions change)
 then node scripts/compress-heroes.mjs public/models/heroes/samsung-seocho.glb
-then node scripts/watermark-assets.mjs --file public/models/heroes/samsung-seocho.glb
+then node scripts/watermark-assets.mjs --register public/models/heroes/samsung-seocho.glb
 """
 import random
 import sys
@@ -22,7 +23,8 @@ from math import cos, sin, tau
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from station_gangnam import Tower, Wall, walls
+from station_gangnam import Tower, Wall, mix, walls
+from landmark_site import sync_site
 
 ALLOY = 0xADBDC3
 CHARCOAL = 0x223039
@@ -165,34 +167,164 @@ def hall(t, x, z, width, depth, y, top, entry, skirt, access, rails,
         wall.panel(t.cool, -length/2, length/2, top-.59, top-.26, 0x8FA7B2, off=.04)
 
 
+# Coordinates in the local showroom frame shared by the mesh and collider.
+BEDS = [(42., -18.96, 28.8, 6.29), (26.56, -28., 5.4, 22.22),
+        (60.12, -30.1, 1.72, 22.77), (33., -40.19, 13.4, 2.1),
+        (45.13, -40.19, 6.5, 2.1), (54.04, -40.19, 8.8, 2.1)]
+SEATS = (29.4, 34.63, 49.45, 54.36)
+LAWNS = [(32.12, 8.7), (45.3, 6.4), (53.7, 8.2)]
+ROWS = [(-27.92, 8.3, 0x718845, 0x52632E), (-36.24, 5.5, 0x62773B, 0x829853)]
+
+
+def apply_bounds(row, shapes):
+    if len(row['coll']) not in (3, 18) or len(shapes) not in (3, 4) or len(row.get('plat', [])) not in (0, 8):
+        raise ValueError('Unexpected Seocho footprints. Check before replacing them.')
+    # The top used to be shared by the tower and its lower exhibition wing.
+    # Divide their original footprint at the back edge of the garden.
+    parts = [[19.5, 74, -15.4, 65.5, 209.35], [-67.5, -26.5, -69.5, -8, 153.85],
+             [-65.5, -13, 43.5, 73.8, 154.85], [19.5, 74, -48.5, -15.4, 21.88]]
+    c, s = cos(row['ry']), sin(row['ry'])
+
+    def floor(a, b, u, v, y):
+        # Platforms in the runtime are relative to the site, already rotated.
+        return dict(pts=[[round(x*c+z*s, 6), round(z*c-x*s, 6)]
+                         for x, z in [(a,u), (a,v), (b,v), (b,u)]], h=y)
+
+    def fixture(a, b, u, v, top):
+        parts.append([round(a, 4), round(b, 4), round(u, 4), round(v, 4), top, None, 21.83])
+
+    fixture(20.59, 20.86, -46.4, -15.4, 22.66)
+    fixture(71.14, 71.41, -46.4, -15.4, 22.66)
+    fixture(20.6, 71.4, -46.53, -46.27, 22.66)
+    fixture(62.94, 67.8, -34.6, -27.6, 22.4)
+    for (x, z, w, d), y in zip(BEDS, [27.93, 27.93, 23.24, 23.03, 23.03, 23.03]):
+        fixture(x-w/2, x+w/2, z-d/2, z+d/2, y)
+    for x in SEATS:
+        fixture(x-1.9, x+1.9, -22.955, -22.205, 22.43)
+    row['coll'] = parts
+    row['plat'] = [floor(20.55, 71.45, -46.6, -14.4, 21.88), floor(24.4, 60.4, -42.34, -17.94, 21.91)]
+    for x, w in LAWNS:
+        for z, d, _, _ in ROWS:
+            row['plat'].append(floor(x-w/2, x+w/2, z-d/2, z+d/2, 21.954))
+    for tower, box in zip(shapes[:3], parts):
+        tower[5] = round(box[4]-tower[2], 3)
+    shapes[3:] = [['b', round(46*c-30.5*s, 3), -4.2, round(-30.5*c-46*s, 3),
+                   50.9, 26.86, 32.2, row['ry'], 6062754]]
+
+
 def planted_terrace(t):
-    # Hedges and planters only on the podium, leaving public circulation
-    # and ground vegetation to the street system.
+    # Looking south from Seocho-daero the high planting wraps the rear and
+    # right. A low border, separate lawns and a path leave the centre open.
+    # The roof and rail retain their original dimensions. All garden
+    # dimensions, colours and species are visual estimates from KPF P1L.
     rng = random.Random(74)
-    t.stone.box(46., -30.5, 50.9, 32.2, 21.55, 21.88, 0x899591)
+    leaves = random.Random(727)
+    deck = 21.88
+    t.stone.box(46., -30.5, 50.9, 32.2, 21.55, deck, 0x686967)
     for wall in walls(46., -30.5, 50.55, 31.8):
-        # Return the cap round each corner without doubling its top faces.
         turn = 1 if wall.dz else -1
         wall.block(t.metal, 0, wall.width+turn*.26, 21.85, 22.58, -.13, .13, 0x899AA3)
         wall.block(t.metal, 0, wall.width+turn*.4, 22.53, 22.66, -.2, .2, ALLOY)
-    for x in [34., 56.]:
-        t.stone.box(x, -30., 15., 18., 21.8, 22.38, 0x766250)
-        t.stone.box(x, -30., 14.35, 17.36, 22.37, 22.71, 0x38583C)
-        for k in range(6):
-            u = x+(-3.9 if k % 2 else 3.9)+rng.uniform(-1, 1)
-            z = -35.+k//2*5.2+rng.uniform(-.9, .9)
-            y = rng.uniform(25.4, 27.8)
-            radius = rng.uniform(2.3, 3.45)
-            t.stone.box(u, z, .29, .29, 22.6, y, 0x574638)
-            def leaves(h, size):
-                return [(u+size*sin(tau*i/8), h+rng.uniform(-.47, .47),
-                         z+size*cos(tau*i/8)) for i in range(8)]
-            mid = leaves(y, radius)
-            top = leaves(y+radius*.62, radius*.69)
-            for i in range(8):
-                t.stone.face([(u, y-radius*.68, z), mid[i], mid[i-1]], 0x2E5037)
-                t.stone.face([mid[i-1], mid[i], top[i], top[i-1]], 0x36593A, 0x597440)
-                t.stone.face([top[i-1], top[i], (u, y+radius*.89, z)], 0x68894A)
+
+    def bed(x, z, w, d, base, y, shade, top, path=False):
+        # Omit the underside against the slab. Sloped sides blend into the
+        # clipped greenery, with the shadow baked into the lower vertices.
+        bottom = rectangle(x, z, w, d, base)
+        rim = rectangle(x, z, w-.19, d-.19, y)
+        for i in range(4):
+            t.stone.face([bottom[i-1], bottom[i], rim[i], rim[i-1]], shade, top)
+        if not path:
+            t.stone.face(rim, top)
+            return
+        # Flush granite strips between the lawns. Split the paving instead
+        # of overlaying coplanar lines. The joint spacing is estimated.
+        right, _, far = rim[0]
+        left, _, near = rim[2]
+
+        def slab(a, b, c, d, colour):
+            t.stone.face(rectangle((a+b)/2, (c+d)/2, b-a, d-c, y), colour)
+
+        a, b = 36.63, 41.94
+        slab(left, a, far, near, 0x969794)
+        slab(b, right, far, near, 0x949793)
+        for edge in (a,b-.14):
+            slab(edge, edge+.14, far, near, 0x6A7170)
+        for k in range(16):
+            z1 = far+(near-far)*k/16
+            z2 = far+(near-far)*(k+1)/16
+            slab(a+.14, b-.14, z1, z1+.045, 0x747B79)
+            slab(a+.14, b-.14, z1+.045, z2, (0xACACA4,0xA7A8A2,0xA2A49E)[k%3])
+
+    # Closed lawn edges keep the soil in contact with the paving. The
+    # lawn colour changes gradually from the path to the shaded border.
+    bed(42.4, -30.14, 36., 24.4, 21.84, 21.91, 0x747875, 0x999E99, path=True)
+    for x, width in LAWNS:
+        for z, depth, first, last in ROWS:
+            ground = rectangle(x, z, width, depth, 21.898)
+            rim = rectangle(x, z, width-.085, depth-.085, 21.954)
+            for i in range(4):
+                t.stone.face([ground[i-1], ground[i], rim[i], rim[i-1]], 0x525947)
+            t.stone.face(rim, first, last)
+    # Skylight on the east side. Glass and mullions share the tower batches.
+    # Seat the curb inside the slab so there is no coplanar lower face.
+    t.metal.box(65.37, -31.1, 4.87, 7., deck-.06, 22.35, 0xB0B6B4)
+    for x in (64.33, 66.41):
+        for j in range(4):
+            t.glass.face(rectangle(x, -33.5+1.6*j, 1.98, 1.49, 22.4), 0x3E596B, 0x7397A7)
+    # Darker edging, then clipped hedges at the street and east side.
+    for x, z, w, d in BEDS:
+        bed(x, z, w, d, deck, 22.36, 0x433834, 0x835F43)
+        bed(x, z, w-.32, d-.32, 22.33, 23.24 if d > 5 else 23.03, 0x213B25,
+            rng.choice([0x4F712E, 0x6A8233, 0x65752D]))
+    for x in SEATS:
+        bed(x, -22.58, 3.8, .75, 21.91, 22.43, 0x553B27, 0xAD7747)
+        # Four boards with recessed joints. A thin strip on the face facing
+        # the path uses the existing warm lights. Night levels are estimated.
+        for gap in (-.14, 0, .14):
+            t.stone.face(rectangle(x, -22.58+gap, 3.6, .025, 22.441), 0x573A28)
+        t.warm.face([(x+u, y, -22.951) for u,y in
+                     [(1.55,21.98), (-1.55,21.98), (-1.55,22.025), (1.55,22.025)]], 0xAE8550)
+
+    # Crown groups overlap the two branch tips. Vary the height, spread
+    # and lighting of the small outer clusters, keeping the trunk in shade.
+    def crown(x, z, y, r, n, top):
+        angle = leaves.random()*tau
+        width = leaves.uniform(.82, 1.13)
+        points = [(x, y-.78*r, z), (x+.12*r, y+.79*r, z-.19*r)]
+        shades = [mix(0x22391D, top, .17), mix(0xB8BF6F, top, .59)]
+        for k, (height, extent) in enumerate(((-.30, .95), (.34, .88))):
+            for i in range(n):
+                a = angle+tau*(i+.42*k)/n
+                radius = r*extent*leaves.uniform(.85, 1.14)
+                points.append((x+width*radius*sin(a), y+r*(height+leaves.uniform(-.19,.19)), z+radius*cos(a)))
+                light = leaves.uniform(.28,.60) if not k else leaves.uniform(.66,1.)
+                shades.append(mix(0x253F23, top, light))
+        faces = []
+        for i in range(n):
+            a, b = 2+(i-1)%n, 2+i
+            faces.extend([(0,b,a), (a,b,a+n), (a+n,b,b+n), (a+n,b+n,1)])
+        t.stone.smooth_patch(points, faces, shades)
+
+    trees = [(x, -19.) for x in (30.4, 35.2, 39.64, 44.15, 48.88, 53.48)]
+    trees += [(26.43, z) for z in (-20.4, -24.4, -28.8, -33.3, -37.3)]
+    for x, z in trees:
+        x += rng.uniform(-.48, .48)
+        z += rng.uniform(-.48, .48)
+        h, r = rng.uniform(25.42, 26.28), rng.uniform(2.19, 2.63)
+        branch = (x, 23.78, z)
+        t.stone.rod((x, 22.78, z), branch, .183, 0x634937)
+        for j in (-1, 1):
+            p, q = x+j*.88, z+rng.uniform(-.76, .76)
+            t.stone.rod(branch, (p, h-.15, q), .124, 0x533F2D)
+            crown(p, q, h+.24*j, r*.62, 5, rng.choice([0x69963C, 0x809B3F, 0x558642, 0x708E42]))
+        crown(x-.14, z+.1, h+.56, r*.53, 4, 0x779449)
+        turn = leaves.random()*tau
+        for i in range(6):
+            a = turn + tau*i/6
+            distance = leaves.uniform(.54,.77)*r
+            height = h+leaves.uniform(-.77,.22)
+            colour = leaves.choice([0x6A833B, 0x98A847, 0x63893A, 0x739D56, 0x6B853F])
+            crown(x+distance*sin(a), z+distance*cos(a), height, r*leaves.uniform(.32,.45), 3, colour)
 
 
 def showroom(t):
@@ -201,20 +333,30 @@ def showroom(t):
     hall(t, 46., -28.9, 49.6, 28.5, 3.59, 11.24, 'N', -4.2,
          (1.42, 5.22, -.41, 20), [(-2, 2), (2, 3), (10, 12), (12, 19)], half=25.24)
     t.glass.box(46., -30.48, 50.2, 31.45, 11.21, 21.63, 0x284350)
-    for wall in walls(46., -30.48, 50.43, 31.68):
+    for wall in walls(46., -30.48, 50.2, 31.45):
         if wall.side == 'S':
             continue
-        # Slats break up the long, low exhibition volume at street level.
-        length = wall.width + (1.04 if wall.dz else -.24)
+        # The upper shelves wrap the corners. Below them a shorter wing
+        # stops over the east end of the entrance. The folds meet the
+        # glazing at the back, so no hidden back face is needed.
         for j in range(12):
             y = 11.35+j*.85
-            wall.block(t.metal, -.12*wall.dx, length, y, y+.26, -.24, .52, ALLOY)
-            if j in [2, 7]:
+            if j < 4 and wall.side == 'W':
+                continue
+            a, b = -wall.width/2, wall.width/2
+            if wall.side == 'N':
+                a -= .63
+                b = -4.4 if j < 4 else b+.63
+            wall.fin(t.metal, (a+b)/2, (b-a)/2, y, y+.205, .63, ALLOY, horizontal=True)
+            if j < 4 and wall.side == 'N':
+                p = wall.at
+                t.metal.face([p(b,y),p(b,y+.205),p(b,y+.205,.63),p(b,y,.63)], ALLOY)
+            if j in (2, 7):
                 for u in (-.29, 0, .29):
                     wall.panel(t.warm, (u-.082)*wall.width, (u+.082)*wall.width,
-                               y+.44, y+.69, 0x546C76)
+                               y+.44, y+.69, 0x546C76, off=.04)
         for j in range(1, round(wall.width/2.62)):
-            wall.block(t.metal, j*2.62-wall.width/2, .072, 11.41, 21.54, -.16, .05, 0x6D828C)
+            wall.fin(t.metal, j*2.62-wall.width/2, .036, 11.41, 21.54, .16, 0x6D828C)
     planted_terrace(t)
 
 
@@ -332,6 +474,8 @@ def complex_model(t):
 
 
 if __name__ == '__main__':
+    sync_site('samsung-seocho', apply_bounds, '--update-site' in sys.argv)
     model = Tower()
     complex_model(model)
+    model.omit_enclosed_faces()
     model.export('samsung-seocho')

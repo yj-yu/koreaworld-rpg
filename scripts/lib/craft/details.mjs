@@ -79,7 +79,7 @@ export function heliDetail(B, R, Q, H, C, L) {
   pair(s => {
     // 문: 경첩, 튀어나온 손잡이, 미닫이문 롤러
     for (const y of [.82, 1.12]) { const [p, n] = onHull(H, s, 1.735, H.v(1.735, y)); rbox(B, STEEL, p.map((v, i) => v + n[i] * .008), [.03, .08, .055], .008); }
-    for (const z of [.8, -.24]) bar(B, H, s, [z, 1.017], [z - .16, 1.017], .012, CHROME, .028);
+    for (const z of L.door && s > 0 ? [.8] : [.8, -.24]) bar(B, H, s, [z, 1.017], [z - .16, 1.017], .012, CHROME, .028);
     for (const z of [-.7, -1.2, -1.7]) { const [p, n] = onHull(H, s, z, H.v(z, 1.035)); bolt(B, p, n, .018, IRON, 8); }
     // 주유구, 외부 전원 덮개, 손잡이, 옆 공기구
     { const [p, n] = onHull(H, s, -1.64, H.v(-1.64, 1.72)); if (s > 0) { lathe(B, [[.075, 0], [.075, .012], [.06, .016], [0, .016]], [STEEL, STEEL, 0xb3262d], { at: p, dir: n, seg: 18 }); } }

@@ -35,6 +35,17 @@ assert.equal(span(pole(0, 0, [box(-3, 10, 3, 25, 40)]), pole(0, 35, [box(-3, 10,
 const row = z => { const o = []; for (let k = 0; k < 3; k++) o.push(pole(0, z + k * 35, [], k ? { prev: o[k - 1] } : {})); o.forEach(lay); return o; };
 const all = [...row(0), ...row(100)], out = new Float32Array(20000), n = fill(all, 0, 85, out), per = v => v[0].length + v[1].length;
 assert.equal(n, all.filter(p => p.prev).reduce((s, p) => s + per(p.lines[1]), 0) + per(span(all[2], all[3])), 'four spans and one tie of 30 m');
+// While a street loads its poles are laid out anew, one map tile after the other. The old ones go: a tie used to keep the pole it
+//   led to, that one the pole before it, and with each the houses around it (40 visits to a home left 96 such layouts, 15 MB)
+{
+  (await import('node:v8')).setFlagsFromString('--expose_gc');
+  const gc = (await import('node:vm')).runInNewContext('gc'), old = [], lay3 = z => { const r = row(z); for (const p of r) old.push(new WeakRef(p)); return r; };
+  let A = lay3(0), B = lay3(100), m = 0;
+  for (let i = 0; i < 20; i++) { if (i % 2) A = lay3(0); else B = lay3(100); m = fill([...A, ...B], 0, i % 2 ? 60 : 110, out); }
+  assert.equal(m, n, 'the same wires after every new layout');
+  for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 20)); gc(); }
+  assert.equal(old.filter(r => r.deref()).length, A.length + B.length, 'only the poles in use stay in memory');
+}
 const small = new Float32Array(500); assert.ok(fill(all, 0, 85, small) <= 500);
 const away = fill(all, 1000, 0, out); assert.ok(away > 0 && away < n, 'fewer cables in the distance');
 assert.ok(BANK > 0 && BANK < 1);

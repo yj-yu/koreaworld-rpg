@@ -8,6 +8,7 @@ import { GESTURES, gesture, at } from '../public/people/gestures.js';
 import { prop } from '../public/people/props.js';
 import { holdStill, unveil } from '../public/ui/people-photo.js';
 import { MOVES, HOME, STROKE, createStroke } from '../public/people/player-moves.js';
+import '../public/people/contact-moves.js'; // player.js loads these too
 
 const text = f => readFileSync(new URL(f, import.meta.url), 'utf8'), file = readFileSync(new URL('../public/avatar-assets/motion.bin', import.meta.url));
 const bank = openMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)), rigs = JSON.parse(text('./fixtures/people-rigs.json'));

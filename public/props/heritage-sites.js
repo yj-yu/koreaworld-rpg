@@ -1,7 +1,7 @@
 // 지방 유적 히어로: 고분(풀 덮인 봉분)과 바다 누각(누각 + 다리). 모양,높이,색은 절차적 추정(실측 아님), 자리,윤곽은 OSM(ODbL, public/props/heritage-data.js)
 // [gpu-a shots-1214-e 경주 1] 35.8385,129.2120 대릉원: 봉분 자리가 넓은 맨 땅(풀 봉분 없음)
-//   고분 TUMULI: 윤곽 타원(같은 넓이, 2차 모멘트 축) 위 봉분 = 단위 돔(반경 r의 높이 (1 − r²)^DOME) × [a, 높이, b], 바닥 = 테두리 8점,가운데 지반 최저 − SINK,
-//     꼭대기 = 가운데 지반 + h. 가운데 또는 0.6 반경 8점이 건물 안이거나 길(등급 ≤ 6) 위면 뺌. 풀색 × 0.96 ~ 1.04(해시). 메시 tumuli(DC +1), 충돌체 없음
+//   고분 TUMULI: 윤곽 타원(같은 넓이, 2차 모멘트 축) 위 봉분 = 단위 돔(반경 r의 높이 (1 − r²)^DOME, 모양과 풀빛은 tumuli-look.js) × [a, 높이, b], 바닥 = 테두리 8점,가운데 지반 최저 − SINK,
+//     꼭대기 = 가운데 지반 + h. 가운데 또는 0.6 반경 8점이 건물 안이거나 길(등급 ≤ 6) 위면 뺌. 풀색 × 0.96 ~ 1.04(해시). 메시 tumuli(DC +1), 가까운 봉분만 충돌체(coll.extra)
 // [gpu-a shots-1214-e 포항 4] 36.0570,129.3780에서 90°: 영일대(바다 누각)가 안 보임. 워커는 OSM 건물(높이 12 m)을 창 있는 회색 상자로 그림
 //   PAVILIONS: OSM 바닥 사각(긴 변 = 축) 위 2층 누각(돌 기단, 붉은 기둥, 2층 마루,난간, 단청 띠, 겹 기와 지붕 상자) + OSM 다리 선 따라 나무 다리(물가 쪽 낮게,
 //     누각 기단 높이까지 기울기, 기둥 8 m마다, 난간, 가로등 12 m마다). world-static heroLandmarks 'pohang-yeongildae'(kr, est) 배제가 워커 상자를 지움
@@ -14,7 +14,8 @@ import { TUMULI, PAVILIONS } from './heritage-data.js';
 import { PALACE_LANTERNS } from './palace-lanterns-data.js';
 // 궁궐 전각 창호 판,처마 등(public/props/palace-night.js): 아래 create가 전각 벽 가운데 NEAR_ON m 안에서 만들고 NEAR_OFF m 밖이면 해제
 import { make as makePalaceNight, NEAR_ON as PN_ON, NEAR_OFF as PN_OFF } from './palace-night.js';
-export const DOME = 0.75, SINK = 0.3, PLINTH = 1.2;
+import { SOFT, moundGeometry, moundMaterial, moundSolids } from './tumuli-look.js';
+export const DOME = SOFT, SINK = 0.3, PLINTH = 1.2;
 export function make(L) {
   const { THREE, createStreetProps, mergeParts, hash, isBldg, pip } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor, cos: Mcos, sin: Msin, round: Mround, PI } = Math;
@@ -118,20 +119,20 @@ export function make(L) {
     return out;
   }
   const run = g => { let r; for (;;) { r = g.next(); if (r.done) return r.value; } };
-  // 단위 돔(반경 1, 높이 1): 반경 r의 높이 (1 − r²)^DOME. 번들 L.THREE엔 SphereGeometry만 있어 반구 꼭짓점 높이를 고쳐 씀
-  const dome = () => {
-    const g = new THREE.SphereGeometry(1, 28, 10, 0, 2 * PI, 0, PI / 2), a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) { const x = a.getX(i), z = a.getZ(i), r2 = Mmin(1, x * x + z * z); a.setY(i, (1 - r2) ** DOME); }
-    g.computeVertexNormals();
-    return g;
-  };
   const create = o => {
     const { scene } = o;
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
     const write = (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(AZ, it.p)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); };
+    let mounds = [], solidT = 0; const solids = new Map();
+    // 봉분 둘레 막기: 가까운 봉분만 (사람은 왕릉에 오를 수 없다)
+    const guard = p => {
+      const ex = o.coll?.extra; if (!ex || !p) return;
+      for (const [it, B] of solids) if (!mounds.includes(it) || Mhypot(it.x - p.x, it.z - p.z) > it.s[0] + 160) { solids.delete(it); for (const q of B) { const i = ex.indexOf(q); if (i >= 0) ex.splice(i, 1); } }
+      for (const it of mounds) if (!solids.has(it) && Mhypot(it.x - p.x, it.z - p.z) < it.s[0] + 110) { const B = moundSolids(it); solids.set(it, B); ex.push(...B); }
+    };
     const tum = createStreetProps({
-      ...o, geometry: mergeParts([[dome(), [1, 1, 1]]]), maxCount: 400, radius: [700, 450], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* tumuliSteps(ctx) : []; }, write,
+      ...o, geometry: mergeParts([[moundGeometry(THREE), [1, 1, 1]]]), material: moundMaterial(THREE), maxCount: 400, radius: [700, 450], move: 60, target: 'coll', col: true,
+      compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* tumuliSteps(ctx) : []; }, write, onRebuild: placed => { mounds = placed; },
     });
     tum.mesh.name = 'tumuli';
     let lit = [], dirty = false;
@@ -164,11 +165,21 @@ export function make(L) {
       const d = p ? Mmin(Infinity, ...pc.map(c => Math.hypot(p.x - c.x, p.z - c.z))) : Infinity;
       if (!pn && d < PN_ON) pn = PN.create(o); else if (pn && d > PN_OFF) { pn.dispose(); pn = null; }
     };
+    // 경주 옛 도심(gyeongju-sites.js: 대릉원 담, 첨성대 둘레, 월지)은 가까이 갔을 때만 받는다
+    let gj = null, gjWait = false;
+    const gyeongju = (t, p) => {
+      if (!p || !isKr(o, Mfloor(p.x / 500), Mfloor(p.z / 500))) return;
+      const d = Mhypot(p.x - 197700, p.z - 192000);
+      if (!gj && !gjWait && d < 2200) { gjWait = true; import('./gyeongju-sites.js').then(m => { if (!gone) gj = m.create(o, THREE); }, () => {}).finally(() => { gjWait = false; }); }
+      else if (gj && d > 3000) { gj.dispose(); gj = null; }
+      gj?.update(t, p);
+    };
+    let gone = false;
     return {
-      get tumuli() { return tum; }, get pavilions() { return pav; }, get heads() { return heads; }, get palaceNight() { return pn; },
+      get gyeongju() { return gj; }, get tumuli() { return tum; }, get pavilions() { return pav; }, get heads() { return heads; }, get palaceNight() { return pn; },
       get busy() { return tum.busy || pav.busy || !!pn?.busy; },
-      update(t, p) { tum.update(t, p); pav.update(t, p); night(); palace(p); pn?.update(t, p); },
-      dispose() { tum.dispose(); pav.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); pn?.dispose(); pn = null; },
+      update(t, p) { tum.update(t, p); if (++solidT % 20 === 1) guard(p); gyeongju(t, p); pav.update(t, p); night(); palace(p); pn?.update(t, p); },
+      dispose() { gone = true; gj?.dispose(); gj = null; mounds = []; guard({ x: 0, z: 0 }); tum.dispose(); pav.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); pn?.dispose(); pn = null; },
     };
   };
   return { tumuliSteps, pavilionSteps, lanternSteps, tumuli: o => run(tumuliSteps(o)), pavilion: o => run(pavilionSteps(o)), lanterns: o => run(lanternSteps(o)), create };

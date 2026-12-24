@@ -60,7 +60,7 @@ Apart from those in the table, shoes are modelled and painted by KO-OP (`scripts
 | Ready-made garments and shoes / 기성 옷과 신발 | MakeHuman community, authors in the table above | CC0, CC BY 3.0, CC BY 4.0, per piece |
 | Three layered hairstyles / 레이어드 머리 세 가지 | grown along locks modelled by Elvaerwyn, [MakeHuman asset pack hair02](https://static.makehumancommunity.org/assets/assetpacks/hair02.html), changes in [HAIR-CREDITS.md](../scripts/people/HAIR-CREDITS.md) | CC BY |
 | Other hair, clothes, shoes, teeth, props / 나머지 머리, 옷, 신발, 치아, 소품 | KO-OP | CC-BY-SA-4.0 |
-| Movement / 움직임 | 100STYLE, CMU Graphics Lab, listed in [LICENSE-DATA.md](../LICENSE-DATA.md) | CC-BY-4.0, CMU terms |
+| Movement / 움직임 | 100STYLE, CMU Graphics Lab, Microsoft Rocketbox, listed in [LICENSE-DATA.md](../LICENSE-DATA.md) | CC-BY-4.0, CMU terms, MIT |
 
 ### Palace walk / 광화문에서 흥례문까지
 
@@ -414,6 +414,27 @@ Loops were normalized to -20 dBFS RMS with peaks under -1 dBFS and crossfaded ov
 | `waterfall.mp3` | [torrential1](https://freesound.org/s/395105/) | AGC66 | CC0 | waterfalls / 폭포 |
 | `dog.mp3` | [0248 Dog_barking](https://freesound.org/s/155294/) | bmoreno | CC BY 3.0 | a dog in the alleys, recorded in Seoul / 골목의 개, 서울 녹음 |
 
+### Rides on Magic Island / 매직아일랜드 놀이기구
+
+`public/rides/sounds/` (180 KB) holds the rides of Magic Island: a park crowd, a hoisting cable, riders, compressed air and the bars. All are recordings from FSD50K, cut with `scripts/sfx/build_ride_sounds.py`; credits also in `public/rides/sounds/LICENSE.txt`. The riders are single recorded voices laid over each other. `public/rides/ride-sound.js` plays them in step with the motion of each ride, and riders are only heard when somebody sits in the seats. They are fetched within about 400 m of the island. Loudness and reach are estimates. None of it was recorded at Lotte World.
+
+`public/rides/sounds/`(180 KB)는 매직아일랜드 놀이기구의 소리입니다. 놀이공원의 사람들, 끌어 올리는 케이블, 탄 사람들의 비명과 웃음, 압축 공기, 안전바입니다. 모두 FSD50K의 녹음을 `scripts/sfx/build_ride_sounds.py`로 자른 것이며 출처는 `public/rides/sounds/LICENSE.txt`에도 있습니다. 비명은 한 사람씩 녹음한 목소리를 겹친 것입니다. `public/rides/ride-sound.js`가 놀이기구의 움직임에 맞춰 내고, 비명은 좌석에 사람이 있을 때만 납니다. 섬에서 약 400 m 안에서만 받습니다. 크기와 들리는 거리는 추정이며, 롯데월드에서 녹음한 소리는 아닙니다.
+
+| File / 파일 | Source / 원본 | Author / 만든 이 | License / 라이선스 | Use / 쓰임 |
+| --- | --- | --- | --- | --- |
+| `park` | [Amusement Park "Prater" in Vienna, Austria (1)](https://freesound.org/s/320469/) | Alcappuccino | CC0 | people in the park / 공원의 웅성거림 |
+| `motor` | [SF cablecar cable](https://freesound.org/s/136628/) | mgalloway | CC BY 3.0 | motors and cables / 모터와 케이블 |
+| `fall, shriek` | [girls screaming](https://freesound.org/s/219661/) | saraonsins | CC0 | riders / 탄 사람 |
+| `fall, shriek` | [woman scream](https://freesound.org/s/220814/) | EricSueiro | CC0 | riders / 탄 사람 |
+| `fall, shriek` | [kid screaming](https://freesound.org/s/220815/) | EricSueiro | CC0 | riders / 탄 사람 |
+| `fall` | [Accepted to College](https://freesound.org/s/350605/) | kerauch | CC0 | riders / 탄 사람 |
+| `fall, shriek` | [shriek 8](https://freesound.org/s/315833/) | benjaminharveydesign | CC0 | riders / 탄 사람 |
+| `shriek, laugh` | [shriek 3 and laugh](https://freesound.org/s/315828/) | benjaminharveydesign | CC0 | riders / 탄 사람 |
+| `fall, shriek, laugh` | [screaming_woman_joyIII](https://freesound.org/s/220295/) | GabrielaUPF | CC BY 3.0 | riders / 탄 사람 |
+| `air` | [Bus Step Lowering FS](https://freesound.org/s/87316/) | Sailor55 | CC BY 3.0 | brakes and bars letting go / 브레이크와 안전바 열림 |
+| `hiss` | [Train Air Brake 01](https://freesound.org/s/388568/) | totalcult | CC0 | small drop tower / 번지드롭 |
+| `lock` | [big-gate-close](https://freesound.org/s/339369/) | newagesoup | CC BY 3.0 | bars locking / 안전바 잠김 |
+
 ### A street that reacts / 반응하는 거리
 
 `public/sfx/reacts/` (106 KB) holds what is heard when something happens: horns by vehicle size and a crowd that gasps, talks in shock or takes fright. All are recordings from FSD50K, cut with `scripts/sfx/build_reaction_sounds.py`; credits also in `public/sfx/reacts/LICENSE.txt`. `public/sfx/street-reacts.js` plays them from the shared list of street events, at the places of the people and cars on screen. Loudness, delays and the effect of the number of people are estimates.
@@ -449,6 +470,7 @@ Outside Seoul no positions of acoustic signals were found, so junctions are pick
 
 - Skeleton of the people (`scripts/people/rig-source/`) and the list of clothing sets (`public/avatar-assets/manifest.json`): Quaternius Ultimate Modular Characters, CC0-1.0 (`public/avatar-assets/LICENSE-Quaternius.txt`). The earlier characters built from that pack were removed in December 2026 and remain in the git history.
 - Recorded human motion (`public/avatar-assets/motion.bin`): [100STYLE](https://www.ianxmason.com/100style/) (CC BY 4.0) and the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) (free to use and redistribute, not to be sold on its own), BVH conversion by Bruce Hahne. Changes: retargeted to the KO-OP skeleton, cut to loops, styles blended, feet locked. How it is made: [scripts/motion](../scripts/motion/README.md).
+- Long recordings of standing, waiting, talking, laughing and sitting (`public/avatar-assets/motion-more.bin`): animations of the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (Copyright (c) 2020 Microsoft, MIT). Changes: retargeted to the KO-OP skeleton, cut to loops of 10 to 20 seconds, feet locked. Movements only, none of its characters.
 - Dogs of the realistic people (`public/avatar-assets/dogs.bin`): own work, sculpted in code by `scripts/people/dogs.mjs`. Sizes follow common breed measures; the share of each breed on the street is an estimate.
 - Citizen traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0), synthetic personas, no real people.
 
@@ -466,6 +488,7 @@ Everything else under `public/models/` (including `public/models/heroes/` and `p
 |---|---|---|---|
 | Landmarks and palaces | `public/models/heroes/*.glb` | OSM and Overture footprints (ODbL) | Shapes and heights of landmark buildings, palace halls and city walls are simplified and partly estimated from public photos and maps |
 | Bukchon hanok | `public/models/heroes/palace-hanok-bukchon-*.glb`, `public/models/heroes/tex/bukchon-atlas.jpg` | Existing Seoul footprints (V-World, Overture), `scripts/bukchon/build.mjs` | One model per area (Gahoe, Gye and Wonseo, Samcheong, Jae and Anguk) from `data/palaces/bukchon/*.json`. Which buildings are hanok, their wings, walls and gates are estimated from outline, height, lanes and ground. 구역마다 모델 하나이며, 한옥 여부와 채 나눔, 담, 대문은 외곽선, 높이, 길, 지형으로 추정한 값입니다. |
+| Jeonju hanok | `public/models/heroes/palace-kr-hanok-jeonju-*.glb`, `public/models/heroes/tex/jeonju-*.jpg` | OSM footprints, `data/palaces/jeonju/village.json`, `scripts/bukchon/jeonju.mjs` | City hanok in eight blocks. Roof form, wall finish, which houses are shops and every sign are estimated; the signs name kinds of shops, not real ones. 지붕 꼴, 벽 마감, 상가 여부와 간판은 모두 추정이며 간판은 업종 이름만 씁니다. |
 | Building archetypes | `public/models/arch/*.glb` | V-World building footprints, Overture | Generic Seoul building types, not specific buildings |
 | Street props, transit, parks | `public/models/seoul-*.glb`, `park-*`, `market-*`, `trail-*`, `stream-*`, `hanriver-*` | OSM, Overture, Seoul Open Data | Generic designs. Dimensions are typical values, marked estimated where not measured |
 | Launch pad and two stage rocket | `public/space/space.js` (built in code) | | Generic original design; pad position near Naro Space Center is approximate and placed on the nearest clear flat ground |
@@ -1048,6 +1071,12 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 `scripts/gwanghwamun/gen_streets.py`에서 광장 모델 네 개를 생성합니다.
 판석 한 변은 60cm로 가정했습니다. 지형이나 압축된 광장 모델이 바뀌면 워터마크를 넣기 전에
 `node scripts/gwanghwamun/fit-plaza-paving.mjs --write`로 기존 광장 경계를 유지하면서 바닥을 지형에 맞춥니다.
+
+### Shop sign lettering / 가게 간판 글꼴
+
+`public/data/sign-fonts/`: small subsets of Black Han Sans, Jua, East Sea Dokdo and Song Myung from [Google Fonts](https://github.com/google/fonts/tree/main/ofl), SIL Open Font License 1.1 ([copyright lines and licence](../public/data/sign-fonts/OFL.txt)). `scripts/build-sign-faces.py` picks the letters, brings the faces to one height and renames them.
+
+네 글꼴에서 간판에 자주 쓰는 글자만 뽑아 높이를 맞추고 이름을 바꾼 수정본입니다. 어느 업종이 어느 글꼴을 쓰는지는 추정입니다.
 
 ## Map and world data
 

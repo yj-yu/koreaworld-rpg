@@ -4,7 +4,7 @@
 // (cabin box per model as uCab, roof line beside each car as the instanced attribute aStreet).
 //
 // Simplifications, all estimates: seats and sitters are flat rounded cut-outs on two crossed planes per row; one driver in every moving
-// car, a front passenger in 30%, rear passengers in about 20%, 42% of bus seats taken; side and rear glass lets 32% of the light
+// car (until they get out), a front passenger in 30%, rear passengers in about 20%, 42% of bus seats taken; side and rear glass lets 32% of the light
 // through, a windscreen 62%, bus glass 60%, the pane on the far side 28%; building fronts stand 14 m from the car, 16 m wide, with a floor every 3.3 m; their
 // height is the measured roof line, their colour is not. Parked vehicles are empty. Low-spec devices skip all of it (no CAR_CABIN).
 // City buses do not use the cut-outs: busRay() below traces seats, poles, straps, cockpit, driver and passengers as solids (46% of the
@@ -32,6 +32,7 @@ mat3 cq=mat3(modelViewMatrix)*mat3(instanceMatrix);
 vCabQ=.5*sqrt(max(vec4(0.),1.+vec4(cq[0][0]-cq[1][1]-cq[2][2],cq[1][1]-cq[0][0]-cq[2][2],cq[2][2]-cq[0][0]-cq[1][1],cq[0][0]+cq[1][1]+cq[2][2])));
 vCabQ.xyz*=vec3(cq[1][2]<cq[2][1]?-1.:1.,cq[2][0]<cq[0][2]?-1.:1.,cq[0][1]<cq[1][0]?-1.:1.);
 vStreet=vec3(aStreet.xy*4.,mod(dot(instanceMatrix[3].xyz,instanceMatrix[2].xyz),256.));
+if(aStreet.z>.5)vStreet.z=-1.-vStreet.z; // the driver has got out (traffic-ext/street-dents.js)
 }
 #endif`),
   // 2 fragment declarations and helpers that need nothing from the lighting code
@@ -46,7 +47,7 @@ vec4 cabStreet(vec3 r,float blur){
   float top=r.x>0.?vStreet.x:vStreet.y;
   if(top<.03)return vec4(0.);
   float a=max(abs(r.x),.03),e=r.y/a;
-  float s=vStreet.z+14.*r.z/a,side=r.x>0.?3.:7.;
+  float s=max(vStreet.z,-1.-vStreet.z)+14.*r.z/a,side=r.x>0.?3.:7.;
   float b=mod(floor(s/16.+side*.11),16.);
   // neighbouring houses differ in height, so the mirrored skyline has steps that slide past (the average is the measured roof line)
   top*=.72+.56*cabH(vec2(b,side+11.));
@@ -356,7 +357,7 @@ if(pane>0.){
       // car: front seats half way along the glass, a rear bench near its end
       float xs=clamp(.5*hw,.34,.41),zs=mix(zr,zf,.54),zb=mix(zr,zf,.14),rear=step(2.,zf-zr);
       float crewed=pkd*step(slot,2047.5); // slot 2048 and up: everybody has got out (traffic-ext/ambulance-kit.js)
-      float oL=crewed,oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
+      float oL=crewed*step(-.5,vStreet.z),oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
       for(int i=0;i<2;i++){
         float t=abs(d.x)>abs(d.z)?((i==0?xs:-xs)-o.x)/d.x:-1.; // one card at a time: the side card edge on cut a dark slit through the face
         if(t>0.&&t<tb){
@@ -380,7 +381,7 @@ if(pane>0.){
         }
       }
       // the driver's hands on the wheel, in front of the left seat
-      if(pkd>.5&&abs(d.z)>=abs(d.x)){ // from the side cabSide draws them
+      if(oL>.5&&abs(d.z)>=abs(d.x)){ // from the side cabSide draws them
         float t=(zs+.43-o.z)/d.z;
         if(t>0.&&t<tb){
           vec3 h=o+t*d;vec2 q=vec2(abs(h.x-xs),h.y-yb+.06);

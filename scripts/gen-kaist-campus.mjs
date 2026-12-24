@@ -10,6 +10,10 @@
 // public/app-ext/campus-draw.js can draw them together. The thin parts of a building (window
 // recesses, bars, ledges) stand at the end of its index list and are drawn only from nearby.
 // A third of the rooms light up at night. Lettering is left out.
+//
+// Buildings without a name in the survey (sheds, plant rooms, annexes) stand in the same file and only hide the map block below
+// them: `annex` keeps them off the map pins and labels. Eight public lobbies get an open doorway and a bare shell here. What
+// stands in them is written by scripts/gen-kaist-rooms.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -291,7 +295,7 @@ const EN = { E2: 'Industrial Management Building', 'E2-1': 'Knowledge Service En
 // How much higher the streamed elevation (Terrarium) reads here than the survey of the campus game: the middle of 200 points.
 const DATUM = 3.7;
 // The levelled ground on the 10 m terrain grid: [tile x, tile z, anchor cell, [[offset, rise in dm]], needs DEM, river bed, beach, height of the anchor].
-function terrainPads(data, terrain, plans, KX, KZ) {
+function terrainPads(data, terrain, plans, KX, KZ, lobbies) {
   const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin, N = 105, EDGE = 13;
   const { n, v } = data.hm, [x0, z0, x1, z1] = data.bounds;
   const raw = (x, z) => {
@@ -310,13 +314,20 @@ function terrainPads(data, terrain, plans, KX, KZ) {
   });
   const local = (wx, wz) => [(O.lon + wx / O.kx - data.origin[0]) * KX, (data.origin[1] - O.lat + wz / O.kz) * KZ];
   const world = (x, z) => [(data.origin[0] + x / KX - O.lon) * O.kx, (O.lat - data.origin[1] + z / KZ) * O.kz];
+  // Heights wanted at the grid corners (world metres / 10), the same for every tile that shares them.
+  const wants = new Map();
   const [wx0, wz0] = world(x0, z0), [wx1, wz1] = world(x1, z1), out = [];
+  for (let j = Math.ceil(wz0 / 10); j <= wz1 / 10; j++) for (let i = Math.ceil(wx0 / 10); i <= wx1 / 10; i++) {
+    const [x, z] = local(i * 10, j * 10);
+    if (x >= x0 + 1 && x <= x1 - 1 && z >= z0 + 1 && z <= z1 - 1 && near(x, z)) wants.set(i + ',' + j, terrain.hAt(x, z) + terrain.base);
+  }
+  underLobbies(lobbies, wants, world);
   for (let tz = Math.floor((wz0 - 20) / 1000); tz <= Math.floor((wz1 + 20) / 1000); tz++) for (let tx = Math.floor((wx0 - 20) / 1000); tx <= Math.floor((wx1 + 20) / 1000); tx++) {
     const cells = [], free = [];
     for (let q = 0; q < N * N; q++) {
       const [x, z] = local(tx * 1000 - 20 + q % N * 10, tz * 1000 - 20 + Math.floor(q / N) * 10);
       if (x < x0 + 1 || x > x1 - 1 || z < z0 + 1 || z > z1 - 1) continue;
-      const h = raw(x, z), want = terrain.hAt(x, z) + terrain.base;
+      const h = raw(x, z), want = wants.get((tx * 100 - 2 + q % N) + ',' + (tz * 100 - 2 + Math.floor(q / N))) ?? terrain.hAt(x, z) + terrain.base;
       if (near(x, z)) cells.push([q, want]);
       else free.push([q, h, Math.abs(raw(x + 9, z) - raw(x - 9, z)) + Math.abs(raw(x, z + 9) - raw(x, z - 9)) + Math.abs(h - want)]);
     }
@@ -354,6 +365,82 @@ function closedHeight(tris, plan, ground, top) {
   return ground + closed * CELL;
 }
 
+// The bare lobby behind an open doorway, a hand wider than the furnished room (public/campus/rooms.js), which covers it nearby.
+const GAP = .16;
+function lobbyShell({ spec, at, dir: [nx, nz] }, T) {
+  const tris = [], bands = spec.bands || [spec.room], H = spec.ceiling + GAP, y0 = -GAP;
+  const put = (u, y, d) => [at[0] + nz * u - nx * d, at[1] + y, at[2] - nx * u - nz * d];
+  const quad = (pts, hex, k) => {
+    const p = pts.map(q => put(...q)), c = new T.Color(hex), C = [c.r * k, c.g * k, c.b * k];
+    const [A, B, D] = [p[0], p[1], p[3]].map(q => new T.Vector3(...q)), n = B.sub(A).cross(D.sub(A)).normalize().toArray();
+    for (const t of [[0, 1, 2], [0, 2, 3]]) tris.push({ p: t.map(i => p[i]), n: [n, n, n], c: [C, C, C], uv: [[0, 0], [0, 0], [0, 0]], kind: 'plain' });
+  };
+  const { wall = '#cfcac0', floor = '#a0988c', ceiling = '#e6e2d6' } = spec.colors || {};
+  let from = 0;
+  bands.forEach(([l, r, to], i) => {
+    const a = l - GAP, b = r + GAP, z = i === bands.length - 1 ? to + GAP : to;
+    quad([[a, y0, from], [b, y0, from], [b, y0, z], [a, y0, z]], floor, .5);
+    quad([[a, H, from], [a, H, z], [b, H, z], [b, H, from]], ceiling, .42);
+    for (const u of [a, b]) quad([[u, y0, from], [u, y0, z], [u, H, z], [u, H, from]], wall, .46);
+    if (i) for (const [m, n] of [[bands[i - 1][0] - GAP, a], [b, bands[i - 1][1] + GAP]]) if (Math.abs(n - m) > .01) quad([[m, y0, from], [n, y0, from], [n, H, from], [m, H, from]], wall, .46);
+    from = to;
+    if (i === bands.length - 1) quad([[a, y0, z], [b, y0, z], [b, H, z], [a, H, z]], wall, .5);
+  });
+  return tris;
+}
+
+// Nothing of the outer building crosses a lobby: what lies inside the room is cut away.
+function clearLobby(tris, { spec, at, dir: [nx, nz] }) {
+  const room = ([x, y, z]) => { const a = x - at[0], c = z - at[2]; return [a * nz - c * nx, y - at[1], -(a * nx + c * nz)]; };
+  const mix = (a, b, t) => ({ q: a.q.map((v, i) => v + (b.q[i] - v) * t), p: a.p.map((v, i) => v + (b.p[i] - v) * t), n: a.n, c: a.c, uv: a.uv.map((v, i) => v + (b.uv[i] - v) * t) });
+  const cut = (poly, axis, at) => { // [below, above]
+    const out = [[], []];
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length], d = a.q[axis] - at, e = b.q[axis] - at;
+      out[+(d > 0)].push(a);
+      if (d > 0 !== e > 0) { const m = mix(a, b, d / (d - e)); out[0].push(m); out[1].push(m); }
+    });
+    return out;
+  };
+  let from = .3;
+  for (const [l, r, to] of spec.bands || [spec.room]) {
+    const box = [[l, r], [-.05, spec.ceiling], [from, to]], next = [];
+    for (const t of tris) {
+      let poly = t.p.map((p, i) => ({ p, q: room(p), n: t.n[i], c: t.c[i], uv: t.uv[i] }));
+      if (box.some(([a, b], k) => poly.every(v => v.q[k] <= a + .01) || poly.every(v => v.q[k] >= b - .01))) { next.push(t); continue; }
+      const kept = [];
+      for (let k = 0; k < 3 && poly.length; k++) {
+        const [low, rest] = cut(poly, k, box[k][0]), [mid, high] = rest.length ? cut(rest, k, box[k][1]) : [[], []];
+        kept.push(low, high); poly = mid;
+      }
+      if (poly.length < 3) { next.push(t); continue; }
+      for (const f of kept) for (let i = 2; i < f.length; i++) { const v = [f[0], f[i - 1], f[i]]; next.push({ ...t, p: v.map(a => a.p), n: v.map(a => a.n), c: v.map(a => a.c), uv: v.map(a => a.uv) }); }
+    }
+    tris = next; from = to;
+  }
+  return tris;
+}
+
+// The ground stays under the floor of a lobby. Grid corners around it are lowered, by as little as it takes.
+function underLobbies(lobbies, want, local) {
+  const spots = [];
+  for (const { spec, at, dir: [nx, nz], ground } of lobbies) {
+    let from = 0;
+    for (const [l, r, to] of spec.bands || [spec.room]) { for (let u = l; u <= r + .01; u += .5) for (let d = from; d <= to + .01; d += .5) spots.push([...local(at[0] + nz * u - nx * d, at[2] - nx * u - nz * d), ground - .2]); from = to; }
+  }
+  for (let k = 0, worst = 1; k < 400 && worst > .02; k++) {
+    worst = 0;
+    for (const [x, z, top] of spots) {
+      const i = Math.floor(x / 10), j = Math.floor(z / 10), a = x / 10 - i, b = z / 10 - j, W = [[i, j, (1 - a) * (1 - b)], [i + 1, j, a * (1 - b)], [i, j + 1, (1 - a) * b], [i + 1, j + 1, a * b]];
+      const over = W.reduce((s, [p, q, w]) => s + w * (want.get(p + ',' + q) ?? -1e3), 0) - top;
+      if (over <= 0) continue;
+      worst = Math.max(worst, over);
+      const sum = W.reduce((s, w) => s + w[2] ** 2, 0);
+      for (const [p, q, w] of W) if (want.has(p + ',' + q)) want.set(p + ',' + q, want.get(p + ',' + q) - over * w / sum);
+    }
+  }
+}
+
 async function main() {
   const { win, data } = loadCampus(), T = win.THREE;
   // kaist-rpg levels the ground under each building. Its models are cut to that ground, so the same
@@ -363,13 +450,20 @@ async function main() {
   await writeTextures();
   const [lon0, lat0] = data.origin, KX = 111320 * Math.cos(lat0 * Math.PI / 180), KZ = 110574;
   const lonlat = (x, z) => [lon0 + x / KX, lat0 - z / KZ];
-  const used = new Map(), ids = new Set(), landmarks = [], archetypes = [], skipped = [], built = [];
+  const used = new Map(), ids = new Set(), landmarks = [], archetypes = [], built = [], lobbies = [];
+  let annexes = 0;
   const plans = [];
   for (const b of data.b) {
     if (!b.in) continue;
-    if (!b.n) { skipped.push(b.osm); continue; }
+    if (!b.n) {
+      // Most have no height in the survey. The usual two storeys would make a tower of a shed.
+      const size = Math.abs(T.ShapeUtils.area(b.p.map(q => new T.Vector2(...q))));
+      if (b.hs === 'default' && size < 160) Object.assign(b, { h: size < 45 ? 3.1 : 4.4, fl: 1 });
+    }
     if (b.d === 'E1') continue; // the gatehouse stands in models/heroes/daejeon-kaist-main-gate.glb
     const K = { hAt, tier: 'mid', scene: { background: new T.Color('#bcd7ee'), add() {} }, renderer: { shadowMap: { enabled: false } }, onFrame() {}, buildings: [] };
+    const doorways = [];
+    K.interiors = { entries: [], add: (_, spec, at, out) => doorways.push({ spec, at, out }), floorAt: (x, z, y) => y, blocksFootprint: () => null };
     const F = win.KaistCampusFacades(K), fp = F.footprint(b);
     const p = (fp?.outer || b.p).slice(), holes = (fp?.holes || b.holes || []).map(h => h.slice());
     const area = r => T.ShapeUtils.area(r.map(q => new T.Vector2(...q)));
@@ -380,7 +474,8 @@ async function main() {
       return Array.from({ length: m }, (_, j) => hAt(a[0] + (c[0] - a[0]) * j / m, a[1] + (c[1] - a[1]) * j / m));
     }), low = Math.min(...grades), y0 = low - .5;
     plans.push(p);
-    const top = F.add(b, p, y0, holes), { tris, panes } = collect(F.finish(), T);
+    const top = F.add(b, p, y0, holes);
+    let { tris, panes } = collect(F.finish(), T);
     const xs = p.map(q => q[0]), zs = p.map(q => q[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, g0 = hAt(cx, cz);
     // Plinth, so a wall never floats where the streamed terrain is lower than the survey.
@@ -390,6 +485,16 @@ async function main() {
       const nn = [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], q = [[a[0], low - SKIRT, a[1]], [c[0], low - SKIRT, c[1]], [c[0], y0 + .02, c[1]], [a[0], y0 + .02, a[1]]];
       for (const t of [[0, 1, 2], [0, 2, 3]]) tris.push({ p: t.map(k => q[k]), n: [nn, nn, nn], c: [tint, tint, tint], uv: [[0, 0], [0, 0], [0, 0]], kind: 'plain' });
     }
+    const mine = doorways.map(({ spec, at, out }) => {
+      const nx = out[0] - at[0], nz = out[2] - at[2], l = Math.hypot(nx, nz);
+      // A door set back under the building: the way to it crosses the outline, which is a wall elsewhere.
+      let back = 0;
+      const within = (x, z) => p.reduce((odd, [ax, az], i) => { const [bx, bz] = p[(i + 1) % p.length]; return az > z !== bz > z && x < (bx - ax) * (z - az) / (bz - az) + ax ? !odd : odd; }, false);
+      for (let d = .1; d < 14; d += .1) if (within(at[0] + nx / l * d, at[2] + nz / l * d)) back = d;
+      return { spec, at, reach: Math.max(spec.approach || .35, back && back + .5), dir: [nx / l, nz / l], ground: at[1] + BASE, own: [at[0] - cx, at[1] - g0, at[2] - cz] };
+    });
+    for (const e of mine) tris = clearLobby(tris, e);
+    for (const e of mine) for (const t of lobbyShell(e, T)) tris.push(t);
     for (const t of tris) t.p = t.p.map(([x, y, z]) => [x - cx, y - g0, z - cz]);
     // The finish that covers most wall area gets the texture.
     const cover = {};
@@ -397,7 +502,8 @@ async function main() {
       const [A, B, C] = t.p.map(q => new T.Vector3(...q)); cover[t.kind] = (cover[t.kind] || 0) + B.sub(A).cross(C.sub(A)).length() / 2;
     }
     const skin = Object.entries(cover).sort((a, c) => c[1] - a[1])[0]?.[0] || null;
-    const [plainKo, plainEn] = PLAIN[b.n] || [b.n, EN[b.d] || EN[b.n] || b.en || b.d];
+    if (!b.n) annexes++;
+    const [plainKo, plainEn] = b.n ? PLAIN[b.n] || [b.n, EN[b.d] || EN[b.n] || b.en || b.d] : [`부속동 ${annexes}`, `Annex ${annexes}`];
     const code = b.d ? ` (${b.d})` : '';
     let ko = '카이스트 ' + plainKo.replace(/^KAIST /, '') + code;
     let en = 'KAIST ' + String(plainEn).replace(/Matarials/, 'Materials').replace(/ELECTRINICS B\/D/, 'Electronics Building').replace(/Energe/, 'Energy').replace(/^KAIST /, '').replace(/\s*\((E3|W13|N29)\)/, '') + code;
@@ -410,15 +516,16 @@ async function main() {
     const [lon, lat] = lonlat(cx, cz), at = q => { const [lo, la] = lonlat(...q); return [+la.toFixed(7), +lo.toFixed(7)]; };
     const site = { lat: +lat.toFixed(7), lon: +lon.toFixed(7) }, ground = +(g0 + BASE).toFixed(2);
     landmarks.push({
-      hero: { id, name: ko, gu: '대전 유성구', ...site, h, exclusionRadius: r, exclusionPoly: p.map(at), kr: 1, est: 1 },
+      hero: { id, name: ko, gu: '대전 유성구', ...site, h, exclusionRadius: r, exclusionPoly: p.map(at), kr: 1, est: 1, ...(!b.n && { annex: 1 }) },
       demY: ground,
       // Only the middle of the plan: street trees beside a long wing stay.
       treeClear: [site.lat, site.lon, Math.max(3, Math.round(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2)), ko],
       i18n: { [ko]: en, '대전 유성구': 'Yuseong-gu, Daejeon' },
     });
     const solid = !(tris.length && !F.blocksWalk(b, cx, cz));
-    const own = p.map(q => [q[0] - cx, q[1] - cz]), level = low - g0, closed = solid ? closedHeight(tris, own, level, h) : level;
+    const own = p.map(q => [q[0] - cx, q[1] - cz]), level = low - g0, closed = solid && !mine.length ? closedHeight(tris, own, level, h) : level;
     built.push({ closed: closed > level + 3 ? closed : 0, id, osm: b.osm, tris, skin, panes, ground, h, r, site, wall: solid && own });
+    for (const e of mine) lobbies.push({ ...e, id, name: ko });
   }
   // The whole campus is one landmark at the building nearest to its middle. Its model and walls stand around that point.
   const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
@@ -433,6 +540,10 @@ async function main() {
     if (b.wall) coll.push({ pts: b.wall.map(([x, z]) => [+(x + dx).toFixed(2), +(z + dz).toFixed(2)]), h: +(dy + b.h).toFixed(1), ...(b.closed && { solid: Math.floor((dy + b.closed) * 10) / 10 }) });
     archetypes.push({ id: b.id, osm: b.osm, ...stat, panes: b.panes, skin: b.skin });
   }
+  const place = ({ id, name, spec, own, dir, reach }) => {
+    const b = built.find(b => b.id === id), [dx, dz] = off(b, heart.site);
+    return { building: id, name, at: [own[0] + dx, own[1] + b.ground - heart.ground, own[2] + dz].map(v => +v.toFixed(3)), dir: dir.map(v => +v.toFixed(6)), reach: +reach.toFixed(2), spec };
+  };
   const ID = 'kaist-campus', NAME = '카이스트 본원', { lat, lon } = heart.site, glbFile = `models/heroes/${ID}.glb`;
   const bytes = await writeCampus(campus, path.join(ROOT, 'public', glbFile)), e = 1e-5;
   landmarks.unshift({
@@ -442,7 +553,7 @@ async function main() {
     meta: { id: ID, r: Math.ceil(reach), far: false, near: Math.ceil(reach) + 900, pre: 250, ev: 500, approxFacade: true, approxDims: true, emissiveNight: .9, glb: glbFile, ry: 0, coll },
     i18n: { [NAME]: 'KAIST Main Campus' },
   });
-  const pads = terrainPads(data, terrain, plans, KX, KZ);
+  const pads = terrainPads(data, terrain, plans, KX, KZ, lobbies);
   const atlasFile = path.join(ROOT, 'public/data/korea-atlas.json'), atlas = JSON.parse(fs.readFileSync(atlasFile, 'utf8'));
   const mine = new Set(pads.map(q => q[0] + ',' + q[1]));
   atlas.cfg.pads = [...atlas.cfg.pads.filter(q => !mine.has(q[0] + ',' + q[1])), ...pads];
@@ -452,8 +563,8 @@ async function main() {
     catalog: 'kaist-campus', batch: 'kaist-campus', // The per-model limits of contributions/assets are for one building. This is a whole campus: tests/kaist-campus.mjs keeps its own.
     source: { repo: 'https://github.com/yj-yu/kaist-rpg', commit: sha, license: 'CC-BY-SA-4.0', attribution: 'KAIST RPG (yj-yu/kaist-rpg) and KO-OP (yj-yu/koreaworld-rpg)', ownWork: true, noBrands: true, aiAssisted: true,
       notes: 'Exteriors converted from the procedural building code of the campus game. Outlines: OpenStreetMap contributors (ODbL), way numbers under archetypes. Heights, facade depths and colours are estimates read by eye. No photographs, lettering or logos are embedded.' },
-    testFile: 'tests/kaist-campus.mjs', archetypes, landmarks }, null, 1) + '\n');
-  console.log(`${built.length} buildings, ${total} triangles (${standard} from afar), ${(bytes / 1048576).toFixed(1)} MB, ${skipped.length} unnamed left as map blocks, ${coll.filter(c => c.solid).length} hide what is behind them`);
+    testFile: 'tests/kaist-campus.mjs', lobbies: lobbies.map(place), archetypes, landmarks }, null, 1) + '\n');
+  console.log(`${built.length} buildings, ${total} triangles (${standard} from afar), ${(bytes / 1048576).toFixed(1)} MB, ${annexes} of them annexes, ${lobbies.length} lobbies, ${coll.filter(c => c.solid).length} hide what is behind them`);
   if (process.env.DEBUG) console.log(built.map(b => `${b.id} ${b.h} ${b.closed} ${!!b.wall}`).join('\n'));
   console.table(archetypes.sort((a, b) => b.triangles - a.triangles).slice(0, 12).map(a => ({ id: a.id, tris: a.triangles, afar: a.standard, panes: a.panes, skin: a.skin })));
 }

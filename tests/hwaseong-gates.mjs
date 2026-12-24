@@ -53,8 +53,10 @@ for(const [name,yaw,count] of [['janganmun',-2.569329,8],['paldalmun',.015757,22
 }
 for(let i=1;i<=29;i++){
   const {glb}=meta.find(e=>e.id==='kr-hwaseong-wall-'+i);
-  const [m]=model(readFileSync('public/'+glb)).materials;
+  const data=model(readFileSync('public/'+glb)),[m]=data.materials;
   assert.ok(m.extras.receiveShadow&&m.emissiveFactor.every(v=>v>0));
-  assert.deepEqual(m.emissiveTexture,m.pbrMetallicRoughness.baseColorTexture);
+  // lamps in the ground: their pools of light are a picture of their own
+  const image=t=>data.images[data.textures[t.index].source];
+  assert.match(JSON.stringify(image(m.emissiveTexture)),/glow/i);assert.notDeepEqual(image(m.emissiveTexture),image(m.pbrMetallicRoughness.baseColorTexture));
 }
 console.log('[PASS] Hwaseong gates, archways, east approach and 29 illuminated wall segments');

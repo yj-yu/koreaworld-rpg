@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { Raycaster, Vector3 } from 'three';
 import { chunkKey, decodeChunk, decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { sampleTri, pointInPoly } from '../src/streamer.js';
-import { parseGlbGeometries } from '../src/glb-lite.js';
 import { placeUnits } from '../src/wall-units.js';
 import { roadIndex, run } from '../src/street-props.js';
 import { planChunkSigns } from '../src/signs.js';
@@ -113,7 +112,7 @@ const clear=(x,z,nx,nz,y,d,label)=>{
 };
 const priorFetch=globalThis.fetch, priorSelf=globalThis.self;
 const counts={400:0,1200:0};
-let built,shops=0,blades=0,doors=0,screened=0,eave=Infinity;
+let built,shops=0,blades=0,doors=0,eave=Infinity;
 try{
   globalThis.fetch=async p=>p.endsWith('.json')?Response.json(json(p)):new Response(null,{status:404});
   const worker=await loadWorkerData(p=>p);
@@ -133,27 +132,12 @@ try{
       eave=min(eave,roof-wall.height);
     }
     if(tz===1){
-      // Check the real worker placement as well as the draped surface.
-      // Exterior AC units are procedural. The largest existing geometry
-      // projects 369 mm. It must stay behind the planting, with space for
-      // the two perpendicular signs validated separately below.
+      // Outdoor units of shop buildings stand on the roof: none may hang on the wall behind the planting.
       const host=built.coll.find(b=>b.k===3&&pointInPoly(606,562,b.pts));
       assert.ok(host);
-      const [ac]=Object.values(parseGlbGeometries(buf('models/wall-ac-unit-polyhaven.glb')));
-      ac.computeBoundingBox();
-      const bounds=ac.boundingBox;
       const units=placeUnits({coll:[host],rd:run(roadIndex(built.roadSegs,9,undefined,.3)),
         bAt:()=>built.coll,H:heightAt,ter:()=>true});
-      for(const {x,y,z,yaw} of units){
-        if(x<603.8||z>577||y<heightAt(x,z)+5)continue;
-        const nx=Math.sin(yaw),nz=Math.cos(yaw);
-        for(const u of [bounds.min.x,0,bounds.max.x])for(const h of [bounds.min.y,bounds.max.y]){
-          ray.set(new Vector3(x-X+nx+u*nz,y-Y+h,z-Z+nz-u*nx),new Vector3(-nx,0,-nz));
-          ray.far=1-bounds.max.z-.015;
-          assert.ok(ray.intersectObjects(lit,false).length,'AC pierces the garden at '+x+','+z);
-        }
-        screened++;
-      }
+      assert.equal(units.length,0);
     }
     const {pos,norm}=built.shop;
     for(let k=0;k<pos.length;k+=12){
@@ -195,8 +179,8 @@ try{
   globalThis.fetch=priorFetch;
   if(priorSelf===undefined)delete globalThis.self;else globalThis.self=priorSelf;
 }
-console.log('Myeongdong storefronts',tris,glb.length,{low,depth,head,shops,counts,blades,doors,screened,eave,walls:target.size});
+console.log('Myeongdong storefronts',tris,glb.length,{low,depth,head,shops,counts,blades,doors,eave,walls:target.size});
 assert.equal(target.size,36);
 assert.equal(doors,3);
-assert.ok(screened>=10 && eave>.20);
+assert.ok(eave>.20);
 assert.ok(shops>=33 && counts[400]>=33 && counts[1200]>=40 && blades>=16);

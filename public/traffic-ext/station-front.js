@@ -105,7 +105,8 @@ export function createStationFronts({ THREE, scene, coll, ground, night }, { bas
   }
   function look(px, pz) {
     for (const [b, f] of shown) if (hypot(b.x - px, b.z - pz) > GONE) { f.drop(); shown.delete(b); keepClear(); }
-    if (shown.size >= SHOW) return;
+    // In fast low flight (globalThis.__koopRush, over 90 m/s) no new front is built: one build held a frame 56 ms at 1000 km/h, for a door seen for a moment.
+    if (shown.size >= SHOW || globalThis.__koopRush) return;
     let pick = null, bd = NEAR;
     for (const b of bases()) { const d = hypot(b.x - px, b.z - pz); if (d < bd && !shown.has(b) && !(none.get(b) > clock)) { bd = d; pick = b; } }
     if (!pick) return;

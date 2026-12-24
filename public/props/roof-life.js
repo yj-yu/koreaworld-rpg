@@ -26,6 +26,7 @@
 import { bareAt } from '../lib/tree-season.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { attachLevels } from '../app-ext/prop-levels.js';
+import { hillHome, GABLE as HILL_GABLE } from '../structs/hill-paint.js';
 import { tank, stair, condenser, dish, rail, bed, panelTank, unit, coping, room, lid, yard } from './roof-models.js';
 export function make({ THREE, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, lin }) {
   const { atan2: Matan2, floor: Mfloor, abs: Mabs, min: Mmin, max: Mmax, round: Mround } = Math;
@@ -45,6 +46,8 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
 
   // 지방 강판 박공지붕 판정(머리말 규칙): 놓을 지붕 항목 { t: 0, x, y, z, yaw, s, col } 또는 null. s = 부호 있는 넓이 2배(ring), own = 워커 옥상 부속
   function metalRoof(b, P, n, s, h, top, hr, own, bAt) {
+    const hill = hillHome(P[0], P[1]); // flat painted roofs, few gables
+    if (hill && hr(271, 277) > .17) return null;
     if (b.k === 2 && h >= 3 && h <= 7.5 && n === 4 && !own.length && !(h >= 6 && Mabs(s) >= 80 && (hr(23, 29) < 0.35 || hr(41, 43) < 0.2)) && hr(271, 277) < (h <= 5 ? 0.8 : 0.5)) {
       const E = [0, 1, 2, 3].map(i => edge(P, i, n)), lo = Mmin(E[0][4], E[1][4]), hi = Mmax(E[0][4], E[1][4]);
       if (lo >= 3.5 && lo <= 12 && hi <= 26 && Mabs(E[0][4] - E[2][4]) < 0.8 && Mabs(E[1][4] - E[3][4]) < 0.8 && E.every((e, i) => { const f = E[(i + 1) % 4]; return Mabs(e[2] * f[2] + e[3] * f[3]) <= 0.17 * e[4] * f[4]; })) {
@@ -54,7 +57,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
         const ov = fits(0.3) ? 0.3 : fits(-0.05) ? -0.05 : 0;
         if (ov) {
           // 거의 정사각(긴 변 ≤ 짧은 변 × 1.3)이면 모임(사각뿔) 지붕 p = 1(같은 메시의 모프 대상), 아니면 박공
-          return { t: 0, x: mx, y: top, z: mz, yaw: Matan2(ux, uz), s: [lo + ov * 2, Mmin(1.8, Mmax(0.6, lo * 0.18)), hi + ov * 2], col: METAL[Mfloor(hr(281, 283) * 10)], p: +(hi <= lo * 1.3) };
+          return { t: 0, x: mx, y: top, z: mz, yaw: Matan2(ux, uz), s: [lo + ov * 2, Mmin(1.8, Mmax(0.6, lo * 0.18)), hi + ov * 2], col: hill ? HILL_GABLE[Mfloor(hr(281, 283) * HILL_GABLE.length)] : METAL[Mfloor(hr(281, 283) * 10)], p: +(hi <= lo * 1.3) };
         }
       }
     }

@@ -15,11 +15,16 @@ const sold = new Set(Object.values(CI.menu).filter(Array.isArray).flat().map(r =
 const texts = [];
 for (const [k, K] of Object.entries(J.k)) {
   assert.equal(K.s.length, 3, k); for (const f of ['end', 'e', 'p', 'm']) assert.equal(K[f].length, 3, k + f);
-  for (const c of K.s) assert.equal(c.k === 'meet' || c.k === 'stay', !!(c.w && c.s1 && c.s2), k + ' has words for meeting in person');
+  for (const c of K.s) assert.ok((c.k === 'meet' || c.k === 'stay') && c.w && c.s1 && c.s2, k + ' has the person there');
   texts.push(K.t, K.h0, ...K.end, ...K.e, ...K.p, ...K.m);
+  // 결말에 남는 선택: 이야기마다 하나, 고를 수마다 한 줄. 혼자 해도 같은 것을 고른다
+  const p = K.pick, x = { k, i: p.i, g: [], p: {} }, q = S.choice(x, J), w = K.s[p.i].w; assert.equal(p.e.length, 3, k); assert.equal(p.m.length, 3, k); assert.ok(q.q && q.o.length === 3 && q.b.length === 3, k);
+  assert.ok(p.o || ['quiz', 'dress'].includes(w), k); assert.equal(!!p.low, w === 'quiz' && !K.s[p.i].x.any, k); assert.equal(S.choice({ ...x, i: p.i ? 0 : 1 }, J), null);
+  q.o.forEach((_, j) => assert.ok(p.e[q.at(j)] && p.m[q.at(j)])); assert.equal(S.echo(x, J), ''); if (p.low) { assert.equal(q.at(0), 2); assert.equal(q.at(1), 0); }
+  texts.push(q.q, ...q.o, ...q.b, ...p.e, ...p.m);
   K.s.forEach((c, i) => {
     texts.push(c.t, c.a, c.r, c.h); if (c.w) texts.push(c.s1, c.s2); if (c.am) texts.push(c.am); if (i < 2) texts.push(c.y, c.n);
-    if (c.k === 'act') for (const f of c.fx) assert.ok(sold.has(f), `${k} ${f}`); else if (c.k === 'earn') assert.ok(c.v > 0); else assert.ok(['h', 'l', 'w'].includes(c.to));
+    for (const f of c.fx || []) assert.ok(sold.has(f), `${k} ${f}`); if ('v' in c) assert.ok(c.v > 0); assert.ok(['h', 'l', 'w'].includes(c.to));
   });
 }
 for (const t of [...texts, ...Object.values(A.T), ...Object.values(A.BED), ...A.THANKS.map(x => x[0])]) {
@@ -74,6 +79,12 @@ r = run([[1, 0], [1, 0], [1, 0]]); assert.equal(r.x.end, 1);
   S.roll(s, day(d + 1), J); assert.ok(!s.st.u1);
   assert.equal(S.cast(s, [{ n, p }], day(d + 1)), null, 'rest between stories');
   assert.notEqual(S.cast(s, [{ n, p }], day(d + S.REST)).k, k, 'a different story next time'); }
+// 고른 것이 결말을 바꾼다: 연습을 많이 틀리면 다 도왔어도 가장 좋은 결말은 아니고, 취향은 한 줄만 바꾼다
+{ const end = (k, c) => { const s = { st: { u: { k, i: 2, d: day(0), ok: 1, g: [1, 1], p: {}, c } } }; S.roll(s, day(1), J); const v = S.view(s.st.u, J); return [v.end, v.echo]; };
+  assert.equal(end('interview', 0)[0], 2); assert.equal(end('interview', 1)[0], 3); assert.equal(end('interview')[0], 3); assert.equal(end('interview')[1], '');
+  for (const k of Object.keys(J.k)) { assert.equal(new Set([0, 1, 2].map(c => end(k, c)[1])).size, 3, k); if (!J.k[k].pick.low) for (const c of [0, 1, 2]) assert.equal(end(k, c)[0], 3, k); }
+  assert.deepEqual([S.grade(3, 3), S.grade(2, 3), S.grade(1, 3), S.grade(1, 2), S.grade(0, 2)], [2, 1, 0, 1, 0]);
+  const y = { i: 1, ok: 0 }; S.hit(y, 'd', 0); assert.equal(y.c, 0); const z = { i: 1, ok: 0 }; S.hit(z, 'd', null); assert.ok(!('c' in z)); }
 // 어제 한 일에 따라 오늘 글이 달라진다
 { const mk = g => S.view({ k: 'exam', i: 1, g: [g], p: {} }, J); assert.notEqual(mk(1).was, mk(0).was); }
 // 한꺼번에 둘까지, 사람마다 하나

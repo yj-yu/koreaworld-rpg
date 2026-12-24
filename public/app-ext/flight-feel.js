@@ -23,7 +23,7 @@ export function sides(top, P, dx, dz, out) {
 export function createFlightFeel(THREE, craftFx) {
   const calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const lag = new THREE.Vector3(), eye = new THREE.Vector3(), shove = new THREE.Vector3(), up = new THREE.Vector3(), wall = [0, 0], limb = { la: [0, 0], ra: [0, 0], ll: [0, 0], rl: [0, 0] };
-  let body = null, t = 0, kick = 0, roll = 0, pull = 1, near = 0, side = 0, held = false, streak = 0, last = -99, probe = 0, sway = 0, was = false, grit = 0, down = 0, held0 = 1, past = -9, sight = 0;
+  let body = null, t = 0, kick = 0, roll = 0, pull = 1, near = 0, side = 0, held = false, streak = 0, last = -99, probe = 0, sway = 0, was = false, grit = 0, down = 0, held0 = 1, past = -9, sight = 0, near0 = 0;
   const cue = (...a) => globalThis.__koopSfx?.cue?.(...a);
   const buzz = ms => { try { if (globalThis.document?.body?.classList.contains('mb-touch')) globalThis.navigator?.vibrate?.(ms); } catch {} };
 
@@ -41,7 +41,7 @@ export function createFlightFeel(THREE, craftFx) {
       const f = st.flight, P = st.pos, v = st.flyVel, s = v.length(), hv = hypot(v.x, v.z);
       f.wind.x = -sin(from) * wind; f.wind.z = cos(from) * wind; // 풍향은 불어오는 쪽
       t += dt; let told = 0;
-      if (!was) { was = true; lag.set(0, 0, 0); shove.set(0, 0, 0); roll = near = side = kick = streak = 0; pull = 1; sight = 0; last = -99; held = true; }
+      if (!was) { was = true; lag.set(0, 0, 0); shove.set(0, 0, 0); roll = near = side = kick = streak = 0; pull = 1; sight = near0 = 0; last = -99; held = true; }
       // 스침: 1초에 25번, 낮게 빠르게 날 때만 옆 건물을 본다
       let want = near; probe -= dt;
       if (probe <= 0) {
@@ -138,6 +138,12 @@ export function createFlightFeel(THREE, craftFx) {
       lag.addScaledVector(up.sub(lag), e);
       // 시야각이 넓어지는 만큼 다가가 몸의 크기를 지킨다
       camera.position.sub(at).multiplyScalar(ZOOM / tan(camera.fov * PI / 360)).add(at);
+      // 빠를 때 몸은 엎드려 뒤에서 보면 발바닥만 보인다. 카메라가 다가가 올라타듯 위로 돌아 등과 다리가 보이게
+      near0 += (clamp((st.flyVel.length() - 18) / 50) - near0) * (1 - exp(-dt * 1.8));
+      if (near0 > .001) {
+        eye.copy(camera.position).sub(at); const d = eye.length(), up0 = clamp(eye.y / d, -.95, .95), rise = min(up0 + .36 * near0, max(up0, .8)), flat = hypot(eye.x, eye.z) || 1, k = d * (1 - .36 * near0), h = Math.sqrt(1 - rise * rise) / flat;
+        camera.position.set(at.x + eye.x * h * k, at.y + rise * k, at.z + eye.z * h * k);
+      }
       camera.position.add(lag); at.addScaledVector(lag, .4);
       // 몸을 화면 가운데보다 조금 아래에 두어 앞길이 보이게. 빠를수록 더
       sight += (clamp(st.flyVel.length() / 30, .3) * .14 * st.camDist - sight) * e;

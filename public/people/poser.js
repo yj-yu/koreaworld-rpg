@@ -209,7 +209,7 @@ export function createPoser(bank, person) {
         const s = spot('seat').p, dy = state.seat.height - (wp[at['UpperLeg.L']][1] - Math.abs(marks.seat.p[2]) * .8), feet = ['L', 'R'].map(k => [wp[at[`Foot.${k}`]].slice(), wq[at[`Foot.${k}`]].slice()]); o.w = 1; root[1] += dy * (state.seat.k ?? 1); fk(); o.seat = { ...state.seat, y: s[1] + dy };
         ['L', 'R'].forEach((k, i) => { const p = feet[i][0], hip = wp[at[`UpperLeg.${k}`]], reachY = hip[1] - (legs[k].l * .16 + legs[k].r) * .985; if (p[1] < reachY) { p[1] = reachY; p[2] = Math.min(p[2], hip[2] + legs[k].l * .97); } else p[2] = Math.max(p[2], hip[2] + Math.min(legs[k].l * .9, Math.sqrt(Math.max(0, (legs[k].l + legs[k].r * .5) ** 2 - (hip[1] - p[1]) ** 2)) * .72)); o.foot(k, p, feet[i][1], 1, [k === 'L' ? .1 : -.1, .5, 1]); });
       }
-      for (const g of list) { o.w = g.w; o.side = g.side || 'R'; o.other = o.side === 'R' ? 'L' : 'R'; o.arg = g.arg; if (o.w > .002) g.run(o, g.t, g.u); }
+      for (const g of list) { o.w = g.w; o.side = g.side || 'R'; o.other = o.side === 'R' ? 'L' : 'R'; o.arg = g.arg; o.off = g.off || 0; if (o.w > .002) g.run(o, g.t, g.u); }
       if (state.look) { o.w = state.look[2] ?? 1; const y = clamp(state.look[0], -1.25, 1.25), p = clamp(state.look[1] || 0, -.6, .7); for (const [n, k] of [['Chest', Math.abs(y) > .5 ? .18 : .05], ['Neck', .37], ['Head', .5]]) { spin(n, mulQ(axisQ(0, 1, 0, y * k * o.w), axisQ(1, 0, 0, p * k * o.w))); again(n); } }
     }
     const B = bones.Body; B.position.set(root[0], root[1], root[2]); for (const i of moved) { const q = lq[i], b = turns[i], m = mine[i] ||= [0, 0, 0, 0]; b.set(q[0], q[1], q[2], q[3]); m[0] = b.x; m[1] = b.y; m[2] = b.z; m[3] = b.w; }

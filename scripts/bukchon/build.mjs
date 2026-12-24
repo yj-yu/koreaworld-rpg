@@ -25,7 +25,7 @@ export const load = area => JSON.parse(fs.readFileSync(path.join(DATA, area + '.
 const others = keys => { const s = new Set(keys); return s; };
 
 /** Turns the quarter: a wing whose ridge runs along v is drawn in a frame turned by 90 degrees. */
-const along = (F, w) => w.axis === 'u' ? { f: F, U0: w.u0, U1: w.u1, V0: w.v0, V1: w.v1, lo: 'u0', hi: 'u1' }
+export const along = (F, w) => w.axis === 'u' ? { f: F, U0: w.u0, U1: w.u1, V0: w.v0, V1: w.v1, lo: 'u0', hi: 'u1' }
   : { f: new Frame(F.x, F.z, F.a + Math.PI / 2), U0: w.v0, U1: w.v1, V0: -w.u1, V1: -w.u0, lo: 'v0', hi: 'v1' };
 
 export function buildArea(name) {
@@ -151,7 +151,7 @@ function strips(d, ox, oz) {
   return { idx: order.flatMap(t => [d.idx[t * 3], d.idx[t * 3 + 1], d.idx[t * 3 + 2]]), list: { z, p0, w: STRIP, at: [...at, n * 3], q0, q1 } };
 }
 /** Two draws: the kit picture and the roof tiles, both shared files in heroes/tex. */
-async function write({ M, ox, oy, oz }, id) {
+export async function write({ M, ox, oy, oz }, id, picture = 'bukchon-atlas', glow = null) {
   await MeshoptEncoder.ready; await MeshoptDecoder.ready;
   const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), tx = {}; let tris = 0, verts = 0, reach = 0;
   doc.createExtension(KHRMeshQuantization).setRequired(true);
@@ -180,9 +180,11 @@ async function write({ M, ox, oy, oz }, id) {
   const order = [main, ...json.buffers.map((_, i) => i).filter(i => i !== main)], map = new Map(order.map((o, n) => [o, n]));
   json.buffers = order.map(i => json.buffers[i]); delete json.buffers[0].uri; json.buffers[0].byteLength = bin.length;
   for (const v of json.bufferViews) { v.buffer = map.get(v.buffer); const m = v.extensions?.EXT_meshopt_compression; if (m) m.buffer = map.get(m.buffer); }
-  const files = { atlas: 'bukchon-atlas', giwa: 'palace-giwa' }, kinds = json.materials.map(m => m.name);
+  const files = { atlas: picture, giwa: 'palace-giwa' }, kinds = json.materials.map(m => m.name);
   json.images = kinds.map(k => ({ name: files[k], mimeType: 'image/jpeg', uri: `tex/${files[k]}.jpg` })); json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }]; json.textures = kinds.map((_, i) => ({ source: i, sampler: 0 }));
   json.materials.forEach((m, i) => { m.name = `Bukchon_${kinds[i]}`; m.pbrMetallicRoughness.baseColorTexture = { index: i, extensions: { KHR_texture_transform: tx[kinds[i]] } }; });
+  // A picture of what shines at night uses the same places as the kit picture
+  if (glow) { json.images.push({ name: glow, mimeType: 'image/jpeg', uri: `tex/${glow}.jpg` }); json.textures.push({ source: json.images.length - 1, sampler: 0 }); const i = kinds.indexOf('atlas'); Object.assign(json.materials[i], { emissiveFactor: [1, 1, 1], emissiveTexture: { index: json.textures.length - 1, extensions: { KHR_texture_transform: tx.atlas } } }); }
   json.extensionsUsed = [...new Set([...json.extensionsUsed, 'KHR_texture_transform'])];
   const pad = (b, c) => Buffer.concat([b, Buffer.alloc((4 - b.length % 4) % 4, c)]), J = pad(Buffer.from(JSON.stringify(json)), 32), B = pad(bin, 0), h = Buffer.alloc(20), k = Buffer.alloc(8);
   h.writeUInt32LE(0x46546c67, 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + J.length + B.length, 8); h.writeUInt32LE(J.length, 12); h.writeUInt32LE(0x4e4f534a, 16); k.writeUInt32LE(B.length, 0); k.writeUInt32LE(0x004e4942, 4);

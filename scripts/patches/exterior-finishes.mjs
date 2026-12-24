@@ -98,12 +98,18 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
   else if(wQb>.5)id=seed<.64?0.:1.;
   else if(wQt>.5)id=wBk.r>wBk.b*1.35?3.:2.; // brown tile is laid like brick, pale tile in squares (estimated)
   else if(poured>.5)id=6.;
-  else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>.9?8.:a>.4?4.:3.;}
-  else if(wKind>=0.)id=wKind>.7?8.:4.;
+  else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>1.5?6.:a>.9?8.:a>.4?4.:3.;}
+  else if(wKind>=0.)id=wKind>1.5?6.:wKind>.7?8.:4.;
   else if(wA==6)id=8.;
   else id=seed<.33?9.:(seed<.66?6.:3.);
-  float k=id==0.?.53125:id==1.?.71875:id==3.?1.09375:id==4.?.84375:id==5.?1.25:(id==6.||id==7.?.25:1.);
+  // Courses per repeat, counted in the atlas: cell 0 has 20 courses of 8 bricks, cell 1 has 21 of 6, cell 3 has 10 of 4 tiles.
+// A Korean brick is 190 by 57 mm with 10 mm joints. These rates give courses of 73, 66 and 73 mm.
+float k=id==0.?.6875:id==1.?.71875:id==3.?1.375:id==4.?.84375:id==5.?1.25:(id==6.||id==7.?.25:1.);
   stMix=(1.-S(.012,.052,stFoot*max(1.,k)))*(1.-wWm)*(1.-wS)*(1.-wTrim);
+#ifdef FACADE_RELIEF
+// Reveals, sills and copings are 5 to 20 cm wide. A scan made for whole walls only speckles them.
+if(poured>.5)stMix*=.15;
+#endif
   // Further away the scan is gone, but the slab joints still draw a faint grid. Their share of a pixel sets how dark they are.
   if(id==4.&&stMix<.99){
     vec2 slab=stFacade*vec2(.875,1.75)+vec2(.31,.06),cut=min(fract(slab),1.-fract(slab))/vec2(.875,1.75);
@@ -116,7 +122,8 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
     // Granite slabs take the plain grain cell. The joints are drawn below, one straight grid (about 1.14 by 0.57 m, estimated).
     vec2 finish=exteriorCell(id==4.?7.:id,stFacade*k,stFX*k,stFY*k);
     float relief=finish.r-.502;
-    stRelief=relief*(id<2.?.032:.016);
+    // Joints are the bright parts of cells 0 and 1, but they lie behind the face of the brick.
+stRelief=id<2.?.012*min(relief,.1)-.006*S(.12,.28,relief):relief*.016;
     stRough=finish.g;
     vec3 body=diffuseColor.rgb;
     if(rPl>.5)body=mix(body,mix(vec3(.20,.195,.19),vColor.rgb*.60,.35),.80);
@@ -191,7 +198,7 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
       stRough+=.13*cut+.18*grout+.08*trail;
     }
     // Low-frequency exposure remains legible when the scan mips out.
-    float weathering=trN(stFacade*vec2(1.25,.25)+seed*31.);
+    float weathering=trN(stFacade*vec2(.875,.5)+seed*31.);
     float erosion=trN(stFacade*vec2(13.,.75)+seed*11.);
     float runoff=sillProfile.z*S(.21,.82,erosion*.67+weathering*.33);
     finishColor*=1.+(.28*weathering+.095*erosion-.1875)*(id<2.?.46:1.);

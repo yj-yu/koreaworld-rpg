@@ -1,5 +1,4 @@
-// 잠실역 올림픽로 주요 거리뷰 건물 외장 (롯데캐슬골드, 잠실시그마타워).
-// 롯데캐슬골드: 서울 송파구 올림픽로 269 (신천동 7-18), 잠실역 7, 8번 출구 앞, 지상 37층, 청크 높이 148.4m.
+// 잠실역 올림픽로 주요 거리뷰 건물 외장 (잠실시그마타워). 롯데캐슬골드는 scripts/gen-office-towers.mjs가 담당한다.
 // 잠실시그마타워: 서울 송파구 올림픽로 289 (신천동 7-19), 잠실역 9번 출구 맞은편, 지상 30층, 청크 높이 116.2m.
 // 데이터 출처: OpenStreetMap / V-World 기반 게임 청크 외곽선 (public/chunks/c_21_11.bin).
 // 층별 높이, 패널 색, 야간 조명과 창 분할은 공개 건축 정보에 맞춘 추정(approxFacade, approxDims).
@@ -61,84 +60,7 @@ async function exportBuckets(buckets, names, emissive, outPath) {
   await new NodeIO().write(outPath, doc);
 }
 
-// 1. 롯데캐슬골드 (올림픽로 269, 잠실역 7, 8번 출구 앞, 지상 37층, 청크 높이 148.4m, 샴페인 골드 석재, 알루미늄 프레임과 청회색 커튼월)
-async function buildLotteCastleGold() {
-  const target = buildings.find(b => Math.abs(b.h - 148.4) < 0.2 && b.pts.length === 100);
-  if (!target) throw new Error('Lotte Castle Gold footprint changed');
-  const { pts, ox, oz } = getRing(target);
-  const buckets = [[], []];
-
-  const goldStoneA = '#d2c2a8', goldStoneB = '#bfb096', goldCrown = '#dfd1b8';
-  const podiumPier = '#5e554a';
-  const glass = ['#2b4f64', '#335d75', '#234457'];
-
-  const base = 4.65;
-  const podiumTop = 16.5;
-  const shaftTop = 138.5;
-  const crownTop = 145.4; // roof 148.4m (leave space for rooftop sign)
-
-  for (let i = 0; i < pts.length; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
-    const dx = bx - ax, dz = bz - az, w = Math.hypot(dx, dz);
-    if (w < 1.2) continue;
-    const u = dx / w, v = dz / w;
-    const x = ax - ox, z = az - oz;
-    const pt = (a, y, d) => [x + u * a + v * d, y, z + v * a - u * d];
-    const rect = (l, r, b, t, d, hex, lit = 0) => {
-      if (!(l < r && b < t)) return;
-      buckets[lit].push([[pt(l, b, d), pt(l, t, d), pt(r, t, d), pt(r, b, d)], [v, 0, -u], new Color(hex).toArray()]);
-    };
-
-    const isMajor = w >= 12.0;
-
-    if (isMajor) {
-      // 1) 7, 8번 출구 저층 아케이드 기둥(y=0..base) + 상가 포디엄 (4.65..16.5m)
-      rect(0, 0.8, 0, base, 0.25, podiumPier);
-      rect(w - 0.8, w, 0, base, 0.25, podiumPier);
-      rect(-0.06, w + 0.06, base, podiumTop, 0.14, glass[0]);
-      rect(-0.08, w + 0.08, podiumTop - 0.8, podiumTop + 0.35, 0.30, goldCrown);
-      rect(0.8, w - 0.8, podiumTop - 0.56, podiumTop - 0.34, 0.33, '#f6e0b2', 1);
-
-      // 2) 본체 청회색 커튼월 + 샴페인 골드 코너, 중간 필라스터 (16.5..138.5m)
-      rect(-0.06, w + 0.06, podiumTop, shaftTop, 0.13, glass[i % glass.length]);
-      rect(-0.06, 0.85, podiumTop, crownTop, 0.26, goldStoneA);
-      rect(w - 0.85, w + 0.06, podiumTop, crownTop, 0.26, goldStoneA);
-
-      const bays = Math.max(2, Math.round(w / 9.0)), bw = w / bays;
-      for (let k = 1; k < bays; k++) {
-        const cx = k * bw;
-        rect(cx - 0.22, cx + 0.22, podiumTop, crownTop, 0.23, goldStoneB);
-      }
-
-      // 중간 수평 스팬드럴 띠와 야간 주거, 업무 창 조명
-      for (let y = 32; y <= 128; y += 32) {
-        rect(0.8, w - 0.8, y, y + 1.4, 0.23, y === 64 ? goldCrown : goldStoneA);
-        for (let k = 0; k < bays; k++) {
-          const h = (k * 11 + y * 5 + i * 7) % 13;
-          if (h < 3) {
-            rect(k * bw + 0.36, (k + 1) * bw - 0.36, y + 2.6, y + 16.0, 0.18, h === 0 ? '#e2ecf6' : '#f4dfb4', 1);
-          }
-        }
-      }
-
-      // 3) 최상층 샴페인 골드 크라운과 야간 테두리 빛 (138.5..145.4m)
-      rect(-0.06, w + 0.06, shaftTop, crownTop, 0.22, goldCrown);
-      rect(0.6, w - 0.6, crownTop - 0.65, crownTop - 0.35, 0.28, '#f7e4bc', 1);
-    } else {
-      // 보조 면: 경량 커튼월, 포디엄 띠, 상부 크라운만 배치해 드로우콜과 용량 예산 준수
-      rect(-0.05, w + 0.05, base, crownTop, 0.14, i % 2 ? glass[1] : goldStoneB);
-      if (w >= 6.0) {
-        rect(-0.06, w + 0.06, podiumTop - 0.6, podiumTop + 0.3, 0.24, goldCrown);
-        rect(-0.06, w + 0.06, shaftTop, crownTop, 0.22, goldCrown);
-      }
-    }
-  }
-
-  await exportBuckets(buckets, ['LotteCastleGold_panel', 'LotteCastleGold_glow'], [0.74, 0.62, 0.44], 'public/models/heroes/lotte-castle-gold.glb');
-  console.log('Generated public/models/heroes/lotte-castle-gold.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
-}
-
-// 2. 잠실시그마타워 (올림픽로 289, 잠실역 9번 출구 맞은편, 지상 30층, 청크 높이 116.2m, 은회색 석재 수직 기둥과 청록 유리 커튼월)
+// 잠실시그마타워 (올림픽로 289, 잠실역 9번 출구 맞은편, 지상 30층, 청크 높이 116.2m, 은회색 석재 수직 기둥과 청록 유리 커튼월)
 async function buildJamsilSigmaTower() {
   const target = buildings.find(b => Math.abs(b.h - 116.2) < 0.2 && b.pts.length === 30);
   if (!target) throw new Error('Jamsil Sigma Tower footprint changed');
@@ -214,5 +136,4 @@ async function buildJamsilSigmaTower() {
   console.log('Generated public/models/heroes/jamsil-sigma-tower.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
 }
 
-await buildLotteCastleGold();
 await buildJamsilSigmaTower();

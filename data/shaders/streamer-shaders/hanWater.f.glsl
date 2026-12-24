@@ -93,7 +93,7 @@ vec3 shoreLight(vec2 view,float slope,vec2 wave,float spk,float aa){
   float grain=S(.32,.91,spk+.55*wave.y+.25*wave.x);
   float start=facing>0.?vBank.w:vBank.z;
   float row=start+dot(view,tangent)*(t+75.)/365.;
-  int first=facing>0.?59:0, last=facing>0.?128:59;
+  int first=facing>0.?60:0, last=facing>0.?128:60;
   int centre=clamp(int(row+.5),first+2,last-3);
   vec3 trail=vec3(0.);
   vec2 lateral=vec2(-view.y,view.x);

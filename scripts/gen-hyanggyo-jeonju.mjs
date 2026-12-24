@@ -5,7 +5,6 @@
 // dormitories. Positions and outlines follow the OpenStreetMap footprints;
 // heights, joinery and colours are estimated. Buildings step up with the ground.
 import { BOTH, GLOW, HUE, addBox, addQuad, addStrut, bar, column, finishModel, jitter, paintedBeam, panel, shade, startModel, steps, stoneBase, tiledRoof, wallFrame } from './lib/honam-kit.mjs';
-import { addGinkgoTree } from './lib/heritage-park-kit.mjs';
 
 const b = startModel(1603), id = 'hyanggyo-jeonju';
 const wood = 0x7a4a35, dark = 0x4c3428, door = 0x7b3c2d, green = 0x4a6d5c, plaster = 0xd6cdb9, stone = 0x9a9387;
@@ -237,6 +236,8 @@ sideHall({ s: 1, x: 25.2, z: -33, len: 15.5, dep: 6.6, bays: 6, posts: 2.6, latt
 // Manhwaru: a pavilion standing on tall posts over the outer gate.
 {
   const z = 54, X = 4.95, Z = 3.4, G = 1.45, F = G + 3.2, H = F + 2.55, xs = [-X, -1.8, 1.8, X], zs = [-Z, 0, Z];
+  // the street in front lies lower than the survey points: the base goes on 1.6 m below, so it never hangs in the air
+  addBox(b, -X - .88, X + .88, -1.6, .02, z - Z - .88, z + Z + .88, stone);
   stoneBase(b, -X - .9, X + .9, 0, G + .12, z - Z - .9, z + Z + .9, { course: 1.4, block: 4, hex: stone, cap: .12 });
   for (const x of xs) for (const d of zs) { column(b, x, z + d, G + .1, F - .2, .25, { hex: wood, footH: .55, sides: 6 }); if (d || Math.abs(x) > 2) addStrut(b, [x, F, z + d], [x, H, z + d], .19, wood); }
   addBox(b, -X - .55, X + .55, F - .28, F, z - Z - .55, z + Z + .55, 0x81583c, 0, { bottom: true });
@@ -264,7 +265,7 @@ function wall(x0, z0, x1, z1, h = 1.75, near = false) {
   const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 8)), ax = Math.abs(x1 - x0) > Math.abs(z1 - z0);
   for (let i = 0; i < n; i++) {
     const p = [x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n], q = [x0 + (x1 - x0) * (i + 1) / n, z0 + (z1 - z0) * (i + 1) / n];
-    const gs = [ground(...p), ground(...q)], top = Math.max(...gs) + h, lo = Math.max(0, Math.min(...gs) - .3), t = .24;
+    const gs = [ground(...p), ground(...q)], top = Math.max(...gs) + h, lo = Math.min(...gs) - 1.6, t = .24;
     const L = Math.hypot(q[0] - p[0], q[1] - p[1]), C = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     for (const s of ax ? ['front', 'back'] : ['left', 'right']) {
       const f = wallFrame(s, t, ...C), stones = near ? 8 : 4, rolls = near ? 6 : 3;
@@ -307,7 +308,6 @@ for (const [z0, z1, w] of [[43.6, 49.4, 1.5], [1.6, 38.6, 1.5], [-45, -23, 1.2]]
     for (const s of BOTH) addQuad(b, [s > 0 ? .03 : -w, y(c), c], [s > 0 ? w : -.03, y(c), c], [s > 0 ? w : -.03, y(a), a], [s > 0 ? .03 : -w, y(a), a], jitter(b, stone, .1));
   }
 }
-// Old ginkgos, for which the school is known. Count and places estimated.
-for (const [x, z, k, seed] of [[-12.5, 9.5, 1.5, 11], [13, 11, 1.35, 23], [-13.5, 31, 1.15, 37], [12.5, -34, 1.35, 41]]) addGinkgoTree(b, { x, z, y: ground(x, z) - .05, scale: k, seed, autumn: true, detail: k > 1.3 ? 'medium' : 'low' });
+// The old ginkgos of the lecture yard are real trees with seasons (public/nature/tree-details.js), not part of the model.
 for (const [x, z] of [[-8.2, 2.8], [8.2, 2.8]]) { const y = ground(x, z); addBox(b, x - .3, x + .3, y - .2, y + .9, z - .3, z + .3, 0xa39b8c); addBox(b, x - .2, x + .2, y + .9, y + 1.25, z - .2, z + .2, 0xf0d9a4, GLOW); addBox(b, x - .42, x + .42, y + 1.25, y + 1.42, z - .42, z + .42, 0x8f887c); }
 await finishModel(b, id, { quantum: .002 });

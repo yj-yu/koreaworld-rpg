@@ -1,7 +1,7 @@
 // 주차장 입구 표지 (public/data/parking-entrances.json, scripts/fetch-overture-parking-entrances.py): OSM amenity=parking_entrance 자리.
 // 번들 밖 모듈, sign-extras.js createTowerNames가 불러온다. 가장 가까운 청크 도로(25 m 안)를 보고, 점이 길 밖이면 그 자리에 길 쪽을 보게,
 // 진입로 위면 길 오른쪽 가장자리에 세운다. 파란 네모 "P"와 아래 "입구", "출구", "출입구" 판을 앞뒤 양면으로 그린다(어느 쪽에서 와도 보이게).
-// 이름에 입구, 출구가 없으면 출입구. 판 모양, 크기, 자리는 흔한 주차장 안내 표지를 본뜬 추정이다. 메시 3개, 플레이어 500 m 안.
+// 이름에 입구, 출구가 없으면 출입구. 판 모양, 크기, 자리는 흔한 주차장 안내 표지를 본뜬 추정이다. 메시 2개, 플레이어 500 m 안.
 const R2 = 2.5e5, Y = 2.5, WORD = ['출입구', '입구', '출구'];
 
 export function createParkingEntrances({ atlas, line, legendMesh, THREE }, scene, heightAt) {
@@ -18,7 +18,7 @@ export function createParkingEntrances({ atlas, line, legendMesh, THREE }, scene
       const k = Math.round(px / 120) + ',' + Math.round(pz / 120) + ',' + Math.round((st.committedCount || 0) / 4);
       if (k === key) return;
       key = k;
-      const SP = [], SC = [], SI = [], P = [], U = [], I = [], PB = [], UB = [], IB = [];
+      const SP = [], SC = [], SI = [], P = [], U = [], I = [], words = [];
       const BLUE = [.05, .25, .62], WHITE = [.95, .95, .94], GREY = [.55, .56, .57];
       // 판: 중심 (cx, y, cz), 가로축 (rx, rz), 법선 (nx, nz), 반폭 hw, 반높이 hh, 두께 앞뒤 f
       const quad = (cx, y, cz, rx, rz, nx, nz, f, hw, hh, c) => {
@@ -50,7 +50,7 @@ export function createParkingEntrances({ atlas, line, legendMesh, THREE }, scene
           quad(cx, y + .3, cz, ax, az, fx, fz, .06, .3, .3, BLUE);
           quad(cx, y - .2, cz, ax, az, fx, fz, .06, .3, .14, WHITE);
           line(atlas, uv, P, U, I, 'P', cx + fx * .075, cz + fz * .075, fx, fz, .16, y + .08, .44);
-          line(atlas, uv, PB, UB, IB, WORD[kind] || WORD[0], cx + fx * .075, cz + fz * .075, fx, fz, .24, y - .29, .18);
+          words.push([WORD[kind] || WORD[0], cx + fx * .075, cz + fz * .075, fx, fz, .24, y - .29, .18]);
         }
       }
       clear();
@@ -60,7 +60,12 @@ export function createParkingEntrances({ atlas, line, legendMesh, THREE }, scene
       g.setAttribute('color', new THREE.Float32BufferAttribute(SC, 3));
       g.setIndex(SI); g.computeVertexNormals();
       meshes = [Object.assign(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1, side: THREE.DoubleSide })), { name: 'parking-entrance-plates' })];
-      if (P.length) meshes.push(legendMesh(atlas, P, U, I, 'parking-entrance-p', [.97, .97, .95], .25), legendMesh(atlas, PB, UB, IB, 'parking-entrance-text', [.05, .22, .6], 0));
+      if (P.length) { // the white letters first, then the blue words, in one mesh
+        const n = P.length / 3; for (const w of words) line(atlas, uv, P, U, I, ...w);
+        const m = legendMesh(atlas, P, U, I, 'parking-entrance-text', [.97, .97, .95], .25), { color, aSgEm } = m.geometry.attributes;
+        for (let i = n; i < color.count; i++) { color.setXYZ(i, .05, .22, .6); aSgEm.setX(i, 0); }
+        meshes.push(m);
+      }
       for (const m of meshes) scene.add(m);
     },
     dispose() { dead = 1; clearInterval(tick); clear(); D = null; },

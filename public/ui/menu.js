@@ -569,7 +569,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       // 23차 비평: 펼친 소원 카드(옆 패널)에서 Esc를 누르면 패널만 접혀야 하는데 전체 메뉴가 열렸다 (이 듣기가 먼저 받음)
       const side = D.querySelector('#god-wish:not(.min) > .hd');
       if (side && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); side.click(); return; }
-      if (!e.repeat && !D.pointerLockElement && !isBusy()) { e.stopImmediatePropagation(); open(); }
+      if (!e.repeat && !D.pointerLockElement && !G()?.racing?.active && !isBusy()) { e.stopImmediatePropagation(); open(); }
     } else if (isOpen && !e.code.startsWith('F')) e.stopImmediatePropagation();
   }, true);
 
@@ -753,7 +753,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     }, 400);
   }
 
-  return {
+  const ui = {
     cycleQuality() { if (lite) return toast('최저 화질입니다. 메뉴, 설정에서 바꿀 수 있습니다', true); s.q = env.cycleQuality(levels); save(); },
     open, close, startGuide, settings: s, photo, preview, daily, share,
     onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
@@ -761,4 +761,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
     addBusy: fn => busy.push(fn),
   };
+  // 게임패드(pad/pad.js): 단추를 누르거나 이미 연결되어 있을 때만 불러온다
+  const pad = () => import('../pad/pad.js').then(m => m.startPad(ui, toast)).catch(() => {});
+  let plugged = false; try { plugged = [...(navigator.getGamepads?.() || [])].some(Boolean); } catch {}
+  if (plugged) pad(); else addEventListener('gamepadconnected', pad, { once: true });
+  return ui;
 }

@@ -308,6 +308,7 @@ def export(model, out, name, *, detail=2, quality=88, normal_strength=1.):
                                   export_vertex_color='MATERIAL', export_image_format='JPEG', export_image_quality=quality,
                                   export_animations=False, export_cameras=False, export_lights=False)
         out.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run([str(ROOT/'node_modules/.bin/gltfpack'), '-i', str(raw), '-o', str(out),
+        # npm's extensionless launcher is a shell script on Windows too.
+        subprocess.run(['node', str(ROOT/'node_modules/gltfpack/cli.js'), '-i', str(raw), '-o', str(out),
                         '-km', '-kn', '-ke', '-vp', '16', '-vt', '14', '-vn', '8'], check=True)
     print(name, model.triangles, 'triangles', round(out.stat().st_size/1024), 'KB')

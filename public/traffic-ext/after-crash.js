@@ -1,12 +1,14 @@
 // What the other drivers do after a crash or a blast. Called every frame from carjack/street-traffic.js.
 //  The car that was hit: hazard lights, to the kerb if there is room, and after a real hit the driver gets out, looks at the damage, photographs it
 //   for the insurance, has a word with the player, rings the insurer, gets back in and drives on.
+//  A parcel truck that stands at the kerb with its hazards on (src/traffic hail): the driver takes a box off the back, puts it down at a door across the
+//   pavement, photographs it there and drives on. One at a time.
 //  The cars around it: slow down early, the last one of the queue puts its hazards on, they pass at walking pace, stop at once near a blast, back off
 //   or turn round if the road allows it, and keep about 15 m from a burning car. How they steer round it is the traffic manager's own rule.
 // It moves cars only through what the manager already offers: maxSpeed (set anew every frame by street-traffic flow), motion[2] (standing time),
 //  hl (kerb stop), skid.hold (stay where the crash left it) and hz (hazard lights). Shares, times and distances are estimates.
 import { street } from '../npc/street-events.js';
-import { loadCitizen, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
+import { loadCitizen, loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 import { drivingBody, touch, strikePerson } from './street-contact.js';
 
 const { min, max, abs, sin, cos, atan2, hypot, sqrt, floor, PI, exp, imul } = Math;
@@ -16,6 +18,18 @@ const PASS = 5.5, WALK = 1.35, RUN = 3.6;
 const HEAVY = new Set(['container', 'mixer', 'dump', 'crane', 'excav', 'garbage', 'sweeper', 'coach']);
 const rnd = (a, b, k = 0) => { let h = imul(a + 1 | 0, 73856093) ^ imul(b + 7 | 0, 19349663) ^ imul(k + 3, 83492791); h = imul(h ^ h >>> 16, 0x7feb352d); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 const wrap = a => atan2(sin(a), cos(a));
+
+// Somebody who carries parcels for a living: work jacket, work trousers, a plain cap in one of three colours (no company's)
+// What they carry, metres: a box from the load bed of a truck, a paper bag with food or a small packet from the box behind the saddle (sizes are estimates)
+export const LOADS = { truck: { w: .4, h: .3, d: .3, color: 0xb08a5a }, meal: { w: .27, h: .25, d: .19, color: 0xc9b089 }, delivery: { w: .27, h: .25, d: .19, color: 0xc9b089 }, post: { w: .27, h: .09, d: .2, color: 0xb9925f } };
+const courier = id => look => {
+  const seed = look.hashOf(id), f = !(seed % 6), s = f ? 'f' : 'm', shirt = ['#2b3a52', '#3a4038', '#4a3630'][seed >>> 4 & 3] || '#2f3136', p = look.archAvatar({ uuid: id, age: 27 + seed % 30 }, 'kr-office-' + s);
+  delete p.trim; delete p.outer;
+  // a padded jacket when it is cold, the plain shirt otherwise; no reflective vest: its orange turns blue under a dark dye
+  Object.assign(p, { top: s + '-adventurer-top', legs: s + '-worker-legs', feet: s + '-worker-feet' }, f ? null : { hair: 'm-crop' }, look.seasonOf(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) === 'w' && { trim: 'puffer' });
+  p.colors = { ...p.colors, top: shirt, bottom: '#2a2d33', shoes: '#26231f' };
+  return { profile: p, opts: { id, gear: { hat: ['cap', shirt], sleeve: shirt, dye: { legs: { Brown: '#2a2d33', Brown_02: '#2a2d33', Brown2: '#1d2024' } } } } };
+};
 
 export const LINES = {
   tap: ['아이, 조심 좀 하세요!', '살짝 닿은 거 같은데...', '괜찮아요, 그냥 가세요'],
@@ -47,8 +61,9 @@ export function reaction({ f, mine = true, wanted = 0, kind = '', bus = false, w
 }
 
 // Eight places round a car, half a metre off the body: [along, left]. 0 the driver's door, then clockwise seen from above past the front bumper.
-export function ring(hl, hw) {
-  return [[.08 * hl, hw + .72], [hl + .55, hw + .6], [hl + .8, 0], [hl + .55, -hw - .6], [.05 * hl, -hw - .7], [-hl - .55, -hw - .6], [-hl - .8, 0], [-hl - .55, hw + .6]];
+//  door: how far ahead of the middle one stands clear of an opened front door
+export function ring(hl, hw, door = -.1 * hl) {
+  return [[door, hw + .76], [hl + .55, hw + .6], [hl + .8, 0], [hl + .55, -hw - .6], [door, -hw - .76], [-hl - .55, -hw - .6], [-hl - .8, 0], [-hl - .55, hw + .6]];
 }
 // The shorter free way round the car from one place to another, or null
 export function way(from, to, free) {
@@ -60,6 +75,9 @@ export function way(from, to, free) {
   }
   return best;
 }
+// Getting out and in, with t from 0 to 1: -> [how far the door is open, how far the body is out]. left: the door stays open behind somebody who runs
+const ease = f => f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f);
+export const doorway = (t, into, left) => [min(ease(t / .3), left && !into ? 1 : 1 - ease((t - .74) / .24)), into ? 1 - ease((t - .22) / .52) : ease((t - .22) / .52)];
 const inBox = (x, z, bx, bz, fx, fz, hl, hw, m) => { const dx = x - bx, dz = z - bz; return abs(dx * fx + dz * fz) < hl + m && abs(dx * fz - dz * fx) < hw + m; };
 // Two cars, one of them moved by nothing: do their footprints touch? (separating axes)
 export function overlap(ax, az, afx, afz, al, aw, bx, bz, bfx, bfz, bl, bw, m = 0) {
@@ -73,10 +91,10 @@ export function overlap(ax, az, afx, afz, al, aw, bx, bz, bfx, bfz, bl, bw, m = 
 // The speed that still allows a stop within d metres, braking gently (2.5 m/s2)
 export const slowTo = (v, d) => sqrt(v * v + 5 * max(0, d));
 
-export function createAfterCrash({ THREE = null, G = () => globalThis.__game || {}, uturns = new Map(), unseen = () => true, events = street, load = loadCitizen } = {}) {
+export function createAfterCrash({ THREE = null, G = () => globalThis.__game || {}, uturns = new Map(), unseen = () => true, events = street, load = loadCitizen, dress = loadPerson } = {}) {
   const held = new Set() /* cars whose crash accident.js settles: here they only stand in the road */, cases = new Map(), near = new Map(), bodies = [], outOb = [], fires = new Map(), blasts = new Map();
-  let clock = 0, scanT = 0, sources = [];
-  const stats = { hits: 0, out: 0, photos: 0, pulled: 0, reversed: 0, turned: 0, away: 0 };
+  let clock = 0, scanT = 0, sources = [], roundT = 0;
+  const stats = { hits: 0, out: 0, photos: 0, pulled: 0, parcels: 0, reversed: 0, turned: 0, away: 0 };
   const D = globalThis.document;
   const pick = (a, k) => a[floor(rnd(k, floor(clock), 5) * a.length)];
   const player = () => { const st = G().st; return st ? st.mode === 'drive' && st.car?.pos || st.pos : null; };
@@ -124,14 +142,19 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   }
   function end(c) {
     if (c.b) orphan(c.b, true);
+    dents()?.gone?.(c.ag, false);
+    if (c.door && c.ph !== 'taken') setDoor(c, c.doorSide, 0);
     bubble(c, null);
     if (cases.get(c.ag) === c) cases.delete(c.ag);
+    saddle(c, true);
     if (c.ag.spawnN === c.n && c.ph !== 'taken') { if (c.ag.skid) c.ag.skid.hold = 0; if (c.own) c.ag.hl = null; c.ag.hz = 0; }
   }
   function drive(c, dt) {
     const { ag } = c, m = ag.motion;
     if (!ag.active || ag.spawnN !== c.n || ag.respawn === 3 || !ag.edge) return end(c);
     if (c.ph === 'taken') return;
+    if (!c.b) dents()?.gone?.(ag, false);
+    if (c.door && !c.b) setDoor(c, c.doorSide, max(0, c.door - dt * 2)); // nobody is coming back to it
     if (ag.condition === 0) { // it has blown up: nothing left to drive
       if (c.b) orphan(c.b, false);
       return end(c);
@@ -169,9 +192,10 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     }
     if (c.ph === 'stand') {
       if (!K) { stay(c); if (c.own && ag.hl) ag.hl.s = m[0] + 30; }
-      if (c.b ? false : c.how === 'out' || c.how === 'run' ? c.t > 7 : c.t > c.stand) go(c); // body gone back in, never arrived, or nobody got out
+      if (c.b ? false : c.how === 'out' || c.how === 'run' || c.how === 'parcel' ? c.t > 7 : c.t > c.stand) go(c); // body gone back in, never arrived, or nobody got out
       return;
     }
+    if (c.ph === 'go' && c.door) { c.t = 0; if (!K) stay(c); return; }
     if (c.ph === 'go') { // left indicator, then off
       if (c.fast > 0) { c.fast -= dt; ag.maxSpeed *= 1.25; }
       if (K) { lamps(ag, true); if (K.hold) { if (free(ag) || c.t > 25) { K.hold = 0; m[2] = .4; } else m[2] = max(m[2], .6); } if (c.t > 45) end(c); return; }
@@ -179,24 +203,77 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       if (!(c.fast > 0) && c.t > 2 && !(c.sayT > 0) || c.t > 12) end(c);
     }
   }
+  // ---- a parcel
+  // The nearest wall straight across the pavement from the back of the car, or null: nothing in the way, no steps higher than a kerb
+  const left = []; // the parcel at a door, until nobody looks. The next one waits for that: one box is one draw
+  function doorstep(ag) {
+    const m = ag.motion, coll = G().streamer?.collider; if (!coll?.push) return null;
+    let best = null;
+    for (const a of [-.5, -.15, -.85, .2]) {
+      const [x0, z0] = local(ag, a * ag.len, -ag.wid / 2 - .6); let y = m[5], paved = false;
+      for (let d = 0; d < 13; d += .25) {
+        const x = x0 - m[8] * d, z = z0 + m[7] * d, g = ground(x, z, y); if (abs(g - y) > .35) break; y = g;
+        if (coll.sidewalkAt?.(x, z) > -1e8) paved = true;
+        probe.x = x; probe.z = z; if (!coll.push(probe, .3, y + .9)) continue;
+        // a wall, not a post or a tree: it goes on to both sides
+        const wall = [-.7, .7].every(s => { probe.x = x + m[7] * s - m[8] * .2; probe.z = z + m[8] * s + m[7] * .2; return coll.push(probe, .3, y + .9); });
+        if (wall && paved && d > 2 && (!best || d < best.d)) best = { d, x: x + m[8] * .55, z: z - m[7] * .55, x0, z0, yaw: atan2(-m[8], m[7]) };
+        break;
+      }
+    }
+    return best;
+  }
+  function errands(dt) {
+    if ((roundT -= dt) > 0) return; roundT = .7;
+    const p = player(); if (!THREE || !p || bodies.length || left.length) return;
+    for (const ag of agents()) {
+      const m = ag.motion;
+      if (!LOADS[ag.kind] || !ag.active || ag.unseated || !(m[2] > 7) || !(ag.hc > 60) || ag.sig !== 3 || ag.hl || ag.skid || ag.fz || ag.parked || ag._errand === ag.spawnN || cases.has(ag) || held.has(ag) || hypot(m[4] - p.x, m[6] - p.z) > NEAR - 5 || !ag.edge?.c) continue;
+      ag._errand = ag.spawnN; const at = doorstep(ag); if (!at) continue;
+      const c = { ag, n: ag.spawnN, f: 0, mine: false, side: [-ag.len / 2, 0, true], ph: 'stand', how: 'parcel', load: LOADS[ag.kind], bike: ag.kind !== 'truck', at, t: 0, all: 0, stood: 0, say: '', sayT: 0, honked: true, b: null };
+      cases.set(ag, c); out(c); return;
+    }
+  }
+  // The rider seen on the scooter (scooter-people.js) makes room for the same person on foot, and comes back
+  function saddle(c, on) {
+    if (!c.bike || !!c.empty !== on) return; const ag = c.ag; c.empty = !on; ag.unseated = !on;
+    if (on) { ag.im?.unseated?.delete(ag.slot); c.sits?.back(); if (c.sits && ag.spawnN === c.n) c.sits.o.visible = true; c.sits = null; }
+    else if (ag.im) { (ag.im.unseated ||= new Set()).add(ag.slot); c.sits = ag.im.people?.(ag.slot) || null; if (c.sits) c.sits.o.visible = false; } // in the same frame, never two of them
+  }
+  function box(b) {
+    if (b.box) return b.box;
+    const L = b.load, mesh = b.box = new THREE.Mesh(new THREE.BoxGeometry(L.w, L.h, L.d), new THREE.MeshStandardMaterial({ color: L.color, roughness: .92 }));
+    mesh.name = 'parcel'; mesh.castShadow = true; return mesh;
+  }
+  // k: 0 in both hands before the belly, 1 on the ground ahead
+  function holdBox(b, k) {
+    const m = box(b), L = b.load, h = b.n.height || 1.7, y = (h * .53 + .05 + L.h / 2) * (1 - k) + (L.h / 2 + .005) * k, z = (.17 + L.d / 2) * (1 - k) + .5 * k;
+    if (!m.parent) G().scene?.add(m);
+    b.held = 1; m.position.set(b.x + sin(b.yaw) * z, b.y + y, b.z + cos(b.yaw) * z); m.rotation.y = b.yaw;
+  }
+  function clearBox(m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
   function go(c) { c.ph = 'go'; c.t = 0; c.ag.hz = 0; }
 
   // ---- the driver outside
   function out(c) {
     const { ag } = c, m = ag.motion, o = new THREE.Group(); o.name = 'after-crash-driver'; o.visible = false; G().scene?.add(o);
     const h = rnd(ag.slot | 0, ag.spawnN | 0, 3), n = { o }, b = { n, c, o, x: m[4], y: m[5], z: m[6], yaw: m[9], speed: 0, q: null, t: 0, seat: 1, node: 0, say: '', sayT: 0, h,
-      heat: h < .3 ? 0 : h < .75 ? 1 : 2, pose: { gesture: 'none', yaw: 0, knock: 0, driverSeat: 1 }, act: null, all: 0, dumb: 0 };
+      heat: h < .3 ? 0 : h < .75 ? 1 : 2, pose: { gesture: 'none', yaw: 0, knock: 0 }, act: null, all: 0, dumb: 0 };
     c.b = b; bodies.push(b);
-    load(n, 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id, null, G());
+    const id = 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id;
+    b.load = c.load;
+    if (c.bike) import('./scooter-people.js').then(m => { if (!n.closed) return dress(n, m.dress(ag.im?.name + '-' + ag.slot), G()); }).catch(() => { n.failed = true; });
+    else if (c.how === 'parcel') dress(n, courier(id), G()); else load(n, id, null, G());
   }
   function drop(b) {
     const i = bodies.indexOf(b); if (i < 0) return;
-    bodies.splice(i, 1); keepDoing(b.n, null); releaseCitizen(b.n); b.o.removeFromParent(); bubble(b, null);
+    bodies.splice(i, 1); if (b.box) { if (b.box.parent) left.push(b.box); else clearBox(b.box); b.box = null; } keepDoing(b.n, null); releaseCitizen(b.n); b.o.removeFromParent(); bubble(b, null);
+    if (b.c) saddle(b.c, true);
     if (b.c?.b === b) b.c.b = null;
   }
   // Their car is gone (taken, towed, burnt out). They stay in the street and ring somebody until nobody looks.
   function orphan(b, taken) {
-    const c = b.c; b.c = null; if (c) c.b = null;
+    const c = b.c; b.c = null; if (c) { c.b = null; saddle(c, true); }
     if (!b.o.visible) return drop(b);
     b.lost = 1; b.q = [{ k: 'do', t: 3, act: 'surprise', face: 'car', line: taken ? pick(LINES.taken, b.h * 99 | 0) : null }, { k: 'do', t: 16, act: 'call', line: taken ? null : LINES.fire[1] }, { k: 'do', t: 1e9, act: null }]; b.t = 0;
     b.look = { x: b.x + sin(b.yaw) * 4, z: b.z + cos(b.yaw) * 4 };
@@ -204,10 +281,19 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   function talk(o, line, s = 2.8) { o.say = line; o.sayT = s; }
   const local = (ag, a, s) => { const m = ag.motion; return [m[4] + m[7] * a + m[8] * s, m[6] + m[8] * a - m[7] * s]; };
   const probe = { x: 0, z: 0 };
+  const dents = () => globalThis.__koopStreetDents;
+  const hinge = ag => dents()?.hinge?.(ag, 0) || null; // [left, along] of the driver's door
+  const round = ag => { const h = hinge(ag); return ring(ag.len / 2, ag.wid / 2, h ? h[1] - 1.2 : undefined); };
+  // The front door of the car, f: 0 shut, 1 wide open (street-dents.js draws it; false when it cannot)
+  function setDoor(c, side, f) {
+    const was = c.door || 0; if (f === was) return;
+    c.doorSide = side; c.door = f; const ok = dents()?.door?.(c.ag, side, f), p = player(), m = c.ag.motion, d = p ? hypot(p.x - m[4], p.z - m[6]) : 99;
+    if (ok && d < 24 && (!was || !f)) globalThis.__koopSfx?.cue?.(f ? 'door_open' : 'door_close', .5 * (1 - d / 26));
+  }
   // Which of the eight places round the car can be stood on
   function places(ag) {
     const m = ag.motion, st = G().st, car = st?.mode === 'drive' || st?.car?.pos && hypot(st.car.pos.x - m[4], st.car.pos.z - m[6]) < 14 ? st.car : null, S = car && spec(), cy = car ? car.yaw + PI : 0, coll = G().streamer?.collider;
-    return ring(ag.len / 2, ag.wid / 2).map(([a, s]) => {
+    return round(ag).map(([a, s]) => {
       const [x, z] = local(ag, a, s);
       if (car && inBox(x, z, car.pos.x, car.pos.z, sin(cy), cos(cy), S.length / 2, S.width / 2, .28)) return false;
       for (const L of [agents(), G().traffic?.parked || []]) for (const q of L) {
@@ -218,12 +304,19 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       return true;
     });
   }
-  const nearest = (ag, a, s, ok) => ring(ag.len / 2, ag.wid / 2).reduce((o, [x, y], i) => ok[i] && hypot(x - a, y - s) < o[1] ? [i, hypot(x - a, y - s)] : o, [-1, 1e9])[0];
+  const nearest = (ag, a, s, ok) => round(ag).reduce((o, [x, y], i) => ok[i] && hypot(x - a, y - s) < o[1] ? [i, hypot(x - a, y - s)] : o, [-1, 1e9])[0];
   // The scene as a list of things to do
   function plan(b) {
     const { c } = b, { ag } = c, ok = places(ag), K = b.h * 97 | 0;
     b.door = ok[0] ? 0 : ok[4] ? 4 : -1; if (b.door < 0) return false;
     b.node = b.door;
+    if (c.how === 'parcel') {
+      if (!way(b.door, 6, ok) || !ok[5]) return false;
+      const { at } = c;
+      b.q = [{ k: 'out', t: 1.9 }, { k: 'go', i: 6 }, { k: 'do', t: 2, act: 'take', face: 'car', box: 'take' }, { k: 'go', i: 5, box: 'hold' }, { k: 'run', x: at.x0, z: at.z0, v: 1.15, box: 'hold' }, { k: 'run', x: at.x, z: at.z, v: 1.15, box: 'hold' },
+        { k: 'do', t: 1.7, act: 'pick_up', yaw: at.yaw, box: 'put' }, { k: 'do', t: .9, act: null }, { k: 'do', t: 2.6, act: 'photo', yaw: at.yaw }, { k: 'run', x: at.x0, z: at.z0, v: 1.7 }];
+      stats.parcels++; back(b); return true;
+    }
     if (c.how === 'run') {
       const p = player() || b, m = ag.motion, burns = (ag.condition ?? 100) < 15, coll = G().streamer?.collider; let best = null;
       // along or beside the road, away from the player or the flames, on the pavement if it can be reached in a straight line
@@ -235,14 +328,14 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
         if (!best || v > best.v) best = { x, z, v };
       }
       if (!best) return false;
-      b.q = [{ k: 'out', t: .6 }, { k: 'run', x: best.x, z: best.z, line: burns ? LINES.fire[0] : pick(LINES.run, K) }];
+      b.q = [{ k: 'out', t: 1.05, left: 1 }, { k: 'run', x: best.x, z: best.z, line: burns ? LINES.fire[0] : pick(LINES.run, K) }];
       b.q.push(burns ? { k: 'do', t: 20, act: 'call', face: 'car', line: LINES.fire[1] } : { k: 'do', t: 9, act: 'surprise', face: 'me' });
       back(b); // a burning car blows up long before that, and then they stay outside
       return true;
     }
     const [ha, hs, end_] = c.side, i = nearest(ag, ha, hs, ok), j = i < 0 ? -1 : [1, 7, 2, 6].map(d => (i + d) % 8).find(k => ok[k] && way(i, k, ok)) ?? -1;
     if (i < 0 || !way(b.door, i, ok)) return false;
-    const first = c.mine ? [LINES.calm, LINES.cross, LINES.hot][b.heat] : LINES.other, q = b.q = [{ k: 'out', t: .9 }];
+    const first = c.mine ? [LINES.calm, LINES.cross, LINES.hot][b.heat] : LINES.other, q = b.q = [{ k: 'out', t: 1.9 }];
     if (c.mine) q.push({ k: 'do', t: 2.6, act: b.heat ? 'talk_both' : 'talk_hand', face: 'me', line: pick(first, K) });
     q.push({ k: 'go', i }, { k: 'do', t: 1.8, act: 'hips', face: 'hit', line: c.mine ? null : pick(first, K) });
     q.push({ k: 'do', t: 4.3, act: 'photo', face: 'hit', line: pick(LINES.photo, K) });
@@ -253,7 +346,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     back(b);
     return true;
   }
-  const back = b => { b.q.push({ k: 'go', i: b.door, home: 1 }, { k: 'in', t: .9 }); };
+  const back = b => { b.q.push({ k: 'go', i: b.door, home: 1 }, { k: 'in', t: 1.9 }); };
   const goHome = (b, line) => { if (b.home || !b.q) return; b.home = 1; b.q = line ? [{ k: 'do', t: 1.8, act: 'point', face: 'me', line }] : []; b.t = 0; b.path = null; back(b); };
   function turn(b, yaw, dt) { b.yaw += wrap(yaw - b.yaw) * (1 - exp(-dt * 8)); }
   function walk(b, x, z, v, dt, stop = true) { // -> true when there
@@ -271,7 +364,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       if (c.ph === 'stand' && (n.failed || c.t > 5 && !n.d || p && hypot(p.x - m[4], p.z - m[6]) > NEAR + 10)) return drop(b);
       if (c.ph !== 'stand' || !n.d) return;
       if (!plan(b)) { if (c.mine) talk(c, pick(LINES.insurer, ag.slot)); c.how = 'stay'; c.stand = c.t + 8; return drop(b); }
-      stats.out++; o.visible = true; b.y = m[5]; b.yaw = m[9]; [b.x, b.z] = local(ag, .02 * ag.len, ag.wid * .21);
+      stats.out++; b.y = m[5]; b.yaw = m[9]; [b.x, b.z] = local(ag, .02 * ag.len, ag.wid * .21);
     }
     const dP = p ? hypot(p.x - b.x, p.z - b.z) : 1e9;
     if (b.lost && unseen(b.x, b.z, b.all > 90 ? 900 : 8100)) return drop(b);
@@ -295,15 +388,24 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       const q = b.q[0]; b.t += dt;
       if (!q) { if (b.lost) b.q.push({ k: 'do', t: 1e9 }); else return drop(b); return; }
       if (!q.on) { q.on = 1; b.t = 0; if (q.line) talk(b, q.line, max(2.4, min(4, q.t || 3))); if (q.act === 'photo') stats.photos++; }
-      if (q.k === 'out' || q.k === 'in') {
-        const f = min(1, b.t / q.t), e = f * f * (3 - 2 * f), k = q.k === 'out' ? e : 1 - e, s = b.door === 4 ? -1 : 1, R = ring(ag.len / 2, ag.wid / 2)[b.door];
-        [b.x, b.z] = local(ag, .02 * ag.len + (R[0] - .02 * ag.len) * k, s * ag.wid * .21 + (R[1] - s * ag.wid * .21) * k);
-        b.seat = 1 - k; turn(b, m[9] + s * (PI / 2) * k, dt); b.speed = 0; b.act = null;
-        b.y = m[5] + .32 * (1 - k); if (k > .9) b.y = ground(b.x, b.z, b.y);
+      if (c?.bike && (q.k === 'out' || q.k === 'in')) { // off the saddle and on again, facing ahead all the time
+        const f = ease(min(1, b.t / q.t)), k = b.seat = q.k === 'in' ? f : 1 - f, s = b.door === 4 ? -1 : 1, R = round(ag)[b.door], u = 1 - ease((k - .1) / .75), a = -.05 + (R[0] + .05) * u, S = R[1] * u;
+        const ready = q.k === 'out' || abs(wrap(m[9] - b.yaw)) < .15 || b.t > 1.5; if (!ready) b.t = 0; b.turnT = ready ? 0 : (b.turnT || 0) + dt; if (b.turnT > 1.5) b.yaw = m[9];
+        if (ready) { [b.x, b.z] = local(ag, a, S); b.yaw = m[9]; } else turn(b, m[9], dt);
+        saddle(c, false); o.visible = true; b.speed = 0; b.y = ground(b.x, b.z, m[5]) * u + m[5] * (1 - u); b.act = ready ? 'saddle' : null;
+        const z = 1 / (n.d.body?.size || 1); b.on = { k, s, x: -S * z, z: -a * z };
+        if (b.t >= q.t) { if (q.k === 'in') return drop(b); b.seat = 0; b.q.shift(); }
+      } else if (q.k === 'out' || q.k === 'in') {
+        const f = min(1, b.t / q.t), s = b.door === 4 ? -1 : 1, R = round(ag)[b.door], [open, k] = doorway(f, q.k === 'in', q.left), h = hinge(ag), a0 = h ? h[1] - .8 : .02 * ag.len, s0 = s * ag.wid * .21;
+        o.visible = k > .02; dents()?.gone?.(ag, k > .02); // seated, the figure behind the glass stands in for them
+        setDoor(c, s > 0 ? 0 : 1, q.k === 'in' && f < .3 ? max(open, c.door || 0) : open);
+        [b.x, b.z] = local(ag, a0 + (R[0] - a0) * k * k, s0 + (R[1] - s0) * k); // straight out past the sill, then back, clear of the door
+        b.seat = 1 - k; turn(b, m[9] + s * (PI / 2) * k, dt); b.speed = 0; b.act = 'car_seat';
+        b.y = ground(b.x, b.z, m[5]);
         if (f >= 1) { if (q.k === 'in') return drop(b); b.seat = 0; b.q.shift(); }
       } else if (q.k === 'go') {
         b.act = null;
-        const R = ring(ag.len / 2, ag.wid / 2), dx = b.x - m[4], dz = b.z - m[6], a = dx * m[7] + dz * m[8], s = dx * m[8] - dz * m[7];
+        const R = round(ag), dx = b.x - m[4], dz = b.z - m[6], a = dx * m[7] + dz * m[8], s = dx * m[8] - dz * m[7];
         if (!b.path) {
           const ok = b.dumb > 6 ? null : places(ag);
           let i = b.node; if (hypot(R[i][0] - a, R[i][1] - s) > .6) i = nearest(ag, a, s, ok || Array(8).fill(true)); // from further away: first the nearest place
@@ -314,24 +416,32 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
           else { const i = b.path[0], [x, z] = local(ag, R[i][0], R[i][1]); if (walk(b, x, z, b.hurry ? 2.6 : WALK, dt, b.path.length < 2)) { b.node = i; b.path.shift(); } } }
         b.y = ground(b.x, b.z, b.y);
       } else if (q.k === 'run') {
-        b.act = null; if (walk(b, q.x, q.z, RUN, dt) || b.t > 9) b.q.shift(); b.y = ground(b.x, b.z, b.y);
+        b.act = null; if (walk(b, q.x, q.z, q.v || RUN, dt) || b.t > (q.v ? 20 : 9)) b.q.shift(); b.y = ground(b.x, b.z, b.y);
       } else {
         b.speed = 0; b.act = q.act || null;
         let f = null; if (q.face === 'me') f = p; else if (q.face === 'hit' && m) { const [x, z] = local(ag, c.side[0], c.side[1]); f = { x, z }; } else if (q.face === 'car') f = m ? { x: m[4], z: m[6] } : b.look;
-        if (f) turn(b, atan2(f.x - b.x, f.z - b.z), dt);
+        if (f) turn(b, atan2(f.x - b.x, f.z - b.z), dt); else if (q.yaw != null) turn(b, q.yaw, dt);
         if (b.t > q.t) b.q.shift();
       }
-      if (c && !b.home && b.seat < .1 && c.how !== 'run') { // the player drives off, or it has taken long enough
+      if (c && !b.home && b.seat < .1 && c.how !== 'run' && c.how !== 'parcel') { // the player drives off, or it has taken long enough
         b.goneT = dP > 16 && (st?.mode === 'drive' && abs(st.car?.speed || 0) > 3 || dP > 32) ? (b.goneT || 0) + dt : 0;
         if (b.goneT > .7) goHome(b, c.mine ? pick(LINES.gone, b.h * 97 | 0) : null); else if (c.t > LONGEST - 14) goHome(b);
       }
       if (c && c.t > LONGEST) b.hurry = 1;
-      keepDoing(n, b.act); o.rotation.set(0, b.yaw, 0);
+      let act = b.act, arg = act === 'car_seat' ? { k: b.seat } : act === 'saddle' ? b.on : undefined;
+      if (q.box) { const L = b.load, HOLD = { two: 1, wide: L.w / 2, deep: L.d, hold: 'carry_box' }; // the box goes from the load bed to the hands to the ground
+        const k = q.box !== 'put' ? 0 : b.t < .9 ? doorway(.22 + .52 * b.t / .9)[1] : 1;
+        if (q.box === 'hold' || q.box === 'put' && b.t < .9 || q.box === 'take' && b.t > .8) { holdBox(b, k); act = 'carry_box'; arg = HOLD; }
+        if (q.box === 'put') { act = 'pick_up'; arg = { ...HOLD, point: [0, b.box ? b.box.position.y - b.y : L.h / 2, .5], k: b.t < .9 ? k : 1 - min(1, (b.t - .9) / .7), got: b.t < .9 }; }
+      }
+      keepDoing(n, act, arg ? { arg } : undefined); o.rotation.set(0, b.yaw, 0);
     }
+    if (b.box && !b.held) { const q = b.box.position; q.y = max(ground(q.x, q.z, b.y) + b.load.h / 2, q.y - 3 * dt); } // let go of: it drops
+    b.held = 0;
     o.position.set(b.x, b.y, b.z);
-    b.pose.yaw = b.yaw; b.pose.driverSeat = b.seat;
+    b.pose.yaw = b.yaw;
     if (!n.d) return;
-    n.d.obj.position.y = n.foot - b.seat * (n.height * .52 - .15);
+    n.d.obj.position.y = n.foot;
     n.d.step(dt, b.speed, undefined, b.pose, b.sayT > 0 ? b.say : '');
     bubble(b, b.sayT > 0 && dP < 40 ? { x: b.x, y: b.y + (n.height || 1.7) + .25, z: b.z } : null);
   }
@@ -354,7 +464,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   // ---- everybody else on the road
   function look() {
     sources = [];
-    for (const c of cases.values()) if (c.ph !== 'go' && (c.ag.motion[1] < 2 || c.ag.skid)) sources.push({ x: c.ag.motion[4], y: c.ag.motion[5], z: c.ag.motion[6], ag: c.ag, k: 'crash' });
+    for (const c of cases.values()) if (c.ph !== 'go' && c.how !== 'parcel' && (c.ag.motion[1] < 2 || c.ag.skid)) sources.push({ x: c.ag.motion[4], y: c.ag.motion[5], z: c.ag.motion[6], ag: c.ag, k: 'crash' });
     for (const ag of held) if (ag.active) sources.push({ x: ag.motion[4], y: ag.motion[5], z: ag.motion[6], ag, k: 'crash' }); else held.delete(ag);
     const W = globalThis.__koopWear, burning = W?.recs?.size || W?.fx ? W.fires() : [];
     for (const f of burning) if (!f.aloft && f.y > -1000) { if (!fires.has(f.id)) fires.set(f.id, clock); sources.push({ x: f.x, y: f.y, z: f.z, ag: f.id?.motion ? f.id : null, k: 'fire', at: fires.get(f.id) }); }
@@ -451,11 +561,12 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   }
 
   const api = {
-    hit, stats, cases, bodies, near, held,
+    hit, doorstep, stats, cases, bodies, near, held,
     // carjack.js: the player takes this car. true if its driver is standing outside
     take(ag) { const c = cases.get(ag); if (!c) return false; c.ph = 'taken'; ag.hz = 0; if (ag.skid) ag.skid.hold = 0; if (c.own) ag.hl = null; bubble(c, null); const b = c.b, was = !!b?.o.visible; if (b) orphan(b, true); cases.delete(ag); return was; },
     update(dt) {
-      clock += dt;
+      clock += dt; errands(dt);
+      for (let i = left.length; i--;) { const m = left[i]; if (left.length > 1 || unseen(m.position.x, m.position.z, 2500)) { clearBox(m); left.splice(i, 1); } }
       if (!cases.size && !held.size && !bodies.length && !near.size && !events.any && !globalThis.__koopWear?.recs?.size) { // only a look now and then whether the player's own car burns
         if ((scanT -= dt) > 0) return; scanT = .5; if (!(globalThis.__koopWear?.fx?.mine?.()?.strength > 0)) { if (sources.length) sources = []; return; }
         scanT = 0;
@@ -467,7 +578,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       // the traffic sees the drivers on the carriageway like any other person (src/traffic addWalkers)
       const N = G().npc; if (N && (bodies.length || outOb.length)) { outOb.length = 0; for (const b of bodies) if (b.o.visible && b.seat < .5) outOb.push(Object.assign(b.ob ||= {}, { x: b.x, y: b.y, z: b.z, kdT: b.down ? 1 : 0 })); N.outOb = outOb; }
     },
-    dispose() { for (const c of [...cases.values()]) end(c); for (const b of [...bodies]) drop(b); for (const ag of near.keys()) ag.hz = 0; near.clear(); if (globalThis.__koopAfterCrash === api) globalThis.__koopAfterCrash = null; },
+    dispose() { for (const c of [...cases.values()]) end(c); for (const b of [...bodies]) drop(b); left.splice(0).forEach(clearBox); for (const ag of near.keys()) ag.hz = 0; near.clear(); if (globalThis.__koopAfterCrash === api) globalThis.__koopAfterCrash = null; },
   };
   return globalThis.__koopAfterCrash = api;
 }

@@ -67,10 +67,11 @@ export function make(L) {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const cm = new THREE.MeshLambertMaterial({ color: new THREE.Color(...BLUE), emissive: new THREE.Color(...BLUE), emissiveIntensity: 0 });
     const dm = new THREE.MeshLambertMaterial({ color: new THREE.Color(...WARM), emissive: new THREE.Color(...WARM), emissiveIntensity: 0 });
-    let on = null, mesh = null, cl = null, dl = null, src = null;
+    let on = null, sea = 0, mesh = null, cl = null, dl = null, src = null;
+    const level = br => Mmax(0, o.heightAt ? o.heightAt(...br.c) : 0);
     const show = br => {
       hide();
-      const y0 = Mmax(0, o.heightAt ? o.heightAt(...br.c) : 0), g = build(br.b, O, y0);
+      const g = build(br.b, O, sea = level(br));
       mesh = new THREE.InstancedMesh(geo, mat, g.parts.length); mesh.name = 'sea-bridges'; fill(mesh, g.parts, true);
       cl = new THREE.InstancedMesh(geo, cm, g.cable.length); cl.name = 'sea-bridge-cable-leds'; fill(cl, g.cable); cl.visible = false;
       dl = new THREE.InstancedMesh(geo, dm, g.deck.length); dl.name = 'sea-bridge-deck-leds'; fill(dl, g.deck); dl.visible = false;
@@ -83,7 +84,8 @@ export function make(L) {
       update(p) {
         if (p) {
           const br = B.find(q => Mhypot(p.x - q.c[0], p.z - q.c[1]) < VIS && isKr(p.x, p.z)) || null;
-          if (br !== on) br ? show(br) : hide();
+          // the ground of a region arrives after the player: a bridge put up before it stood on the heights of the last place, high above the sea
+          if (br !== on || br && Math.abs(level(br) - sea) > .5) br ? show(br) : hide();
         }
         if (!on) return;
         if (!src) src = scene.getObjectByName?.('streetlight-pools') || null;

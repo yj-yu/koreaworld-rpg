@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createStreetEvents } from '../public/npc/street-events.js';
-import { createAfterCrash, reaction, ring, way, slowTo, LINES, BODIES, LONGEST, CLEAR } from '../public/traffic-ext/after-crash.js';
+import { createAfterCrash, reaction, doorway, ring, way, slowTo, LINES, BODIES, LONGEST, CLEAR } from '../public/traffic-ext/after-crash.js';
 
 // ---- choices
 assert.equal(reaction({ f: 1.5, h: .6 }), 'go'); assert.equal(reaction({ f: 1.5, h: .1 }), 'wait');
@@ -20,6 +20,9 @@ assert.ok(slowTo(0, 0) === 0 && slowTo(5, 10) > slowTo(5, 5));
 const en = JSON.parse(fs.readFileSync('public/i18n/en.json', 'utf8'));
 for (const l of Object.values(LINES).flat()) assert.ok(en[l], 'no English for ' + l);
 
+for (let t = 0; t <= 1; t += .01) for (const into of [false, true]) { const [o, k] = doorway(t, into); assert.ok(o >= 0 && o <= 1 && (k < .02 || k > .98 || o > .6)); }
+assert.deepEqual(doorway(0), [0, 0]); assert.deepEqual(doorway(1), [0, 1]); assert.deepEqual(doorway(1, true), [0, 0]); assert.deepEqual(doorway(1, false, 1), [1, 1], 'who runs leaves it open');
+
 // ---- a road along +z, 4 lanes without a median: u->v northbound, v->u the other way
 const L = 400, edge = (id, u, v, z0, z1) => ({ id, u, v, L, c: 2, w: 13, ri: 0, el: -1, pts: [0, z0, 0, z1], cumLen: [0, L], dx0: 0, dz0: Math.sign(z1 - z0), dx1: 0, dz1: Math.sign(z1 - z0) });
 function world({ lanes = [4.9], n = 1, gap = 9, mode = 'drive' } = {}) {
@@ -33,7 +36,7 @@ function world({ lanes = [4.9], n = 1, gap = 9, mode = 'drive' } = {}) {
   const W = { t: 0, agents, A, B, add, car, uturns, events, G: { scene: new THREE.Scene(), traffic: { agents, graph: { edges: [A, B], nodes: [[0, 0, 0, [0]], [0, L, 0, [1]]] }, wanted: { level: 0, add() { W.wantedAdds = (W.wantedAdds || 0) + 1; } } }, st: { mode, pos: car.pos, car }, npc: { active: [], crowd: [] }, streamer: {}, fleet: {} } };
   const load = n => { bodies.push(n); n.foot = 0; n.height = 1.7; n.d = { obj: new THREE.Group(), step() {}, dispose() { n.gone = true; } }; return Promise.resolve(); };
   W.bodies = bodies;
-  W.after = createAfterCrash({ THREE, G: () => W.G, uturns, events, load, unseen: () => false });
+  W.after = createAfterCrash({ THREE, G: () => W.G, uturns, events, load, dress: load, unseen: () => false });
   // the manager in short: free speed, maxSpeed, keep behind the car ahead, standing time
   W.step = (dt = 1 / 30) => {
     W.t += dt;
@@ -58,12 +61,14 @@ const crash = (W, ag, f, mine = true) => { ag.skid = { vx: 0, vz: 0, height: 0, 
 // ---- a real hit: out, photographs, a word, back in, gone within a minute; never inside a car
 {
   const W = world(); W.car.pos.set(-4.9, 0, 95.3);
+  const door = [], sat = []; globalThis.__koopStreetDents = { hinge: () => [.89, .99], door(a, side, f) { assert.equal(a, ag); assert.equal(side, 0); door.push(f); return true; }, gone(a, on) { out = on; } }; let out = false;
   let ag; for (let k = 0; k < 40; k++) { ag = W.add(W.A, 100, 4.9); if (ag) { ag.slot = 40 + k; W.agents.length = 0; W.agents.push(ag); } crash(W, ag, 7.5); W.run(2); if (W.after.bodies.length) break; W.after.dispose(); ag.skid = null; }
   assert.equal(W.after.bodies.length, 1, 'the driver gets out after a real hit');
   assert.ok(ag.skid?.hold, 'the car stays where the crash left it');
   const said = new Set(); let acts = 0, inside = 0, jump = 0, last = null, t = 2;
   while (W.after.cases.size && t < 120) {
     W.step(); t += 1 / 30; const b = W.after.bodies[0]; if (!b?.o.visible) { last = null; continue; }
+    if (b.seat > .02 && b.seat < .98) { sat.push(door.at(-1)); assert.ok(out && b.o.visible); }
     if (b.sayT > 0) said.add(b.say); if (b.act === 'photo') acts++;
     if (last) jump = Math.max(jump, Math.hypot(b.x - last[0], b.z - last[1])); last = [b.x, b.z];
     if (b.seat < .01) for (const c of [[ag.motion[4], ag.motion[6]], [W.car.pos.x, W.car.pos.z]]) if (Math.abs(b.x - c[0]) < .92 && Math.abs(b.z - c[1]) < 2.3) inside++;
@@ -71,6 +76,8 @@ const crash = (W, ag, f, mine = true) => { ag.skid = { vx: 0, vz: 0, height: 0, 
   assert.ok(acts > 90, 'photographs the damage'); assert.ok(said.size >= 4, 'has something to say: ' + [...said]);
   assert.ok(jump < .2, 'never jumps: ' + jump); assert.equal(inside, 0, 'never stands in a car');
   assert.ok(t < LONGEST + 20, 'over in about a minute: ' + t); assert.ok(W.bodies.every(n => n.closed), 'body handed back');
+  delete globalThis.__koopStreetDents; assert.ok(sat.length > 30 && sat.every(f => f > .6), 'the door is open while the body passes: ' + Math.min(...sat));
+  assert.equal(door.filter(f => f === 1).length > 1, true); assert.equal(door.filter(f => !f).length, 2, 'shut behind them, and again from the inside'); assert.equal(door.at(-1), 0);
   assert.equal(ag.skid, null); W.run(5); assert.ok(ag.motion[1] > 3, 'drives on'); assert.ok(!ag.hz);
   console.log(`[hit] ${t.toFixed(0)} s, ${[...said].join(' / ')}`);
 }
@@ -121,4 +128,26 @@ const crash = (W, ag, f, mine = true) => { ag.skid = { vx: 0, vz: 0, height: 0, 
 }
 // ---- quiet: next to nothing
 { const W = world(); for (let i = 0; i < 300; i++) W.add(W.A, i, 1.6); const t = performance.now(); for (let i = 0; i < 20000; i++) W.after.update(1 / 60); const us = (performance.now() - t) / 20; assert.ok(us < 20, us + ' us a frame'); assert.equal(W.after.near.size, 0); }
+// ---- a parcel truck at the kerb: the driver carries a box to a door across the pavement, photographs it and drives on
+{
+  const W = world({ mode: 'walk' }), truck = (more = {}) => { const ag = W.add(W.A, 100, 5.3, 0, { kind: 'truck', len: 5.1, wid: 1.74, hc: 90, sig: 3, ...more }); ag.motion[2] = 30; return ag; };
+  W.G.st.pos.set(-9, 0, 112); W.G.surfaceAt = x => x < -6.4 ? .15 : 0;
+  W.G.streamer = { collider: { sidewalkAt: x => x < -6.4 && x > -11 ? .15 : -1e9, push(p, r) { if (p.x - r > -11) return false; p.x = -11 + r; return true; } } };
+  const ag = truck(); let sat = 0, held = 0, high = 0, far = 0, t = 0, inside = 0, acts = new Set(), put = null; const box = () => W.G.scene.getObjectByName('parcel');
+  while (t < 90 && (t < 2 || W.after.cases.size)) {
+    W.step(); t += 1 / 30; const b = W.after.bodies[0]; if (!b) continue; assert.ok(W.after.bodies.length <= 1); acts.add(b.act); if (b.act === 'car_seat') sat = Math.max(sat, b.seat);
+    if (b.box?.parent) { held++; high = Math.max(high, b.box.position.y); assert.ok(b.box.position.y > .1); if (b.act === 'photo') put = b.box.position.clone(); }
+    far = Math.min(far, b.x); if (b.x < -11) inside++;
+  }
+  assert.ok(held > 200 && high > .9 && high < 1.4, `carried in both hands: ${held} ${high}`); assert.ok(far < -10 && !inside, 'up to the wall, not into it: ' + far);
+  assert.ok(sat > .9, 'folds down onto the seat'); assert.ok(acts.has('photo') && Math.abs(put.y - .3) < .02 && put.x > -11 && put.x < -10.6, 'on the ground at the door: ' + put?.toArray());
+  assert.ok(t > 25 && t < 70, 'takes ' + t); assert.equal(W.after.stats.parcels, 1); W.run(6); assert.ok(ag.motion[1] > 3, 'and drives on'); assert.equal(W.after.bodies.length, 0);
+  ag.motion[2] = 30; ag.sig = 3; W.run(3); assert.equal(W.after.bodies.length, 0, 'once for each truck'); assert.ok(box()); W.after.dispose(); assert.equal(box(), undefined);
+  console.log(`[parcel] ${t.toFixed(0)} s`);
+  // the same with a scooter: its rider leaves the saddle empty, puts a paper bag down and rides on
+  { const im = { name: 'scooter_125' }, bike = truck({ kind: 'meal', len: 1.9, wid: .75, im, slot: 7 }); bike.motion[2] = 40; let out = 0, bag = null; for (t = 0; t < 70 && !(out && !W.after.bodies.length); t += 1 / 30) {
+      W.step(); await null; if (!(W.i = (W.i || 0) + 1) || W.i % 30 === 0) await new Promise(r => setTimeout(r, 1)); const b = W.after.bodies[0]; if (b?.o.visible) { out++; assert.ok(im.unseated?.has(7), 'nobody sits on it meanwhile'); } if (box()) bag = box().geometry.parameters.width; }
+    assert.ok(out > 300 && bag < .3, `the rider was out for ${out} frames, bag ${bag}`); assert.ok(!im.unseated.has(7) && !bike.unseated, 'back in the saddle'); bike.active = false; W.run(1); for (const b of [box()]) b?.removeFromParent(); }
+  W.agents.length = 0; W.G.streamer.collider.push = () => false; truck(); W.run(3); assert.equal(W.after.cases.size, 0, 'no wall, no errand'); W.after.dispose();
+}
 console.log('[PASS] drivers after a crash or a blast');

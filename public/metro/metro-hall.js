@@ -870,7 +870,7 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
         varying vec4 projected;
         void main() {
           gl_Position=projectionMatrix * modelViewMatrix * vec4(position,1.);
-          projected=crop * gl_Position;
+          projected=crop * vec4(position,1.);
         }`,
       fragmentShader:`
         varying vec4 projected;
@@ -885,7 +885,17 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     surface.rotation.x=-Math.PI/2;
     surface.visible=false;
     world.add(surface);
-    return {target,surface,crop};
+    return {target,surface,crop,at:-9,x:0,y:0,z:0,eye:new T.Vector3(),turn:new T.Quaternion()};
+  }
+  // A small far view stays as it is for up to two frames while the camera
+  // hardly moves or turns, so one of them is drawn a frame, not all three.
+  // crop holds the whole way from the mouth to the picture as it was drawn:
+  // the picture lies still on the ground meanwhile.
+  const TURN=Math.cos(.035/2);
+  function still(w,{x,y,z},index) {
+    const age=turn-w.at;
+    return age>0 && age<3 && (turn+index)%3!==0 && w.x===x && w.y===y && w.z===z &&
+      camera.position.distanceToSquared(w.eye)<.25 && Math.abs(camera.quaternion.dot(w.turn))>TURN;
   }
   // Map only the visible part of the stair mouth onto the texture.
   // Using the full street frustum leaves a few texels for the steps at zoom.
@@ -909,6 +919,7 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     camera.matrixWorld.decompose(view.position,view.quaternion,view.scale);
     view.projectionMatrix.multiplyMatrices(crop,camera.projectionMatrix);
     view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+    crop.multiplyMatrices(view.projectionMatrix,camera.matrixWorldInverse).multiply(surface.matrixWorld);
     return true;
   }
   // Only the active entrance needs a terrain slot.
@@ -937,11 +948,11 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     try { waiting=waiting.filter(p=>p.program && !p.isReady()); } catch { waiting=[]; }
     return !waiting.length;
   }
-  let previews=0, made=0;
+  let previews=0, made=0, turn=0;
   return {
     hide(){
       for(const w of windows) if(w) w.surface.visible=false;
-      previews=made=0;
+      previews=made=0; turn++;
       release();
     },
     render(exit,person,peers,preview=false) {
@@ -950,7 +961,7 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
       const index=preview?previews+1:0;
       // Set up at most one new small view a frame.
       if(preview && !windows[index] && made++) return;
-      const {surface,target,crop}=windows[index] ||= makeWindow(!preview);
+      const w=windows[index] ||= makeWindow(!preview), {surface,target,crop}=w;
       const {yaw,x,z,scale,y}=exit, width=scale*(exit.width??1);
       if(preview && camera.position.y<=y+.115) return;
       if (!preview && holes) {
@@ -966,11 +977,13 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
         2.51*scale,1.57*width,y,0]);
       surface.rotation.y=yaw;
       surface.scale.set(width,scale,1);
+      if(preview && still(w,exit,index)) { surface.visible=true; previews++; return; }
       surface.visible=frame(surface,crop);
       if(!surface.visible) return;
       // The entrance underfoot is drawn at once, as before.
       if(!ready(target) && preview) { surface.visible=false; return; }
       if(preview) previews++;
+      w.at=turn; w.x=x; w.y=y; w.z=z; w.eye.copy(camera.position); w.turn.copy(camera.quaternion);
       // A shallow street sightline runs above the entire flight. Foreshorten
       // depth in the distant cutaway, blending to true scale before entry.
       const dx=camera.position.x-x, dz=camera.position.z-z;

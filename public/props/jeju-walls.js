@@ -4,25 +4,23 @@
 // 돌담: 골목 양쪽 반폭 + 0.35 m에 STEP m 조각(두께 0.5, 높이 1.2 ~ 1.6 m, 현무암 3색) + 거친 윗단(조각 반 길이 상자 둘, 높이 ± 0.12 m 들쭉날쭉)
 //   생략: 조각 양끝,가운데가 건물 안(0.3 m 둘레 포함)이거나 다른 길(등급 ≤ 6) 0.05 m 안, 담 뒤 0.8 / 1.5 m가 건물 안(건물 앞면이 골목에 닿음),
 //     담 뒤 BEHIND m 안에 낮은 집(k 2, 지반 위 ≤ LOW_H m)이 없음(가게,높은 건물 앞,빈 터에는 담 없음), 해시 < GAP(올레 들머리,대문 틈), 이웃 조각 없이 홀로 선 조각
-// 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 로컬 z축이 골목 방향. 돌 무늬는 셰이더(stones): 어긋난 돌 한 켜 한 켜, 틈은 어둡게, 돌마다 밝기가 다름. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
+// 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 로컬 z축이 골목 방향. 돌 무늬는 셰이더(stones): 크기와 모양이 제각각인 막돌, 틈은 어둡게, 돌마다 밝기가 다름. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/hanok-lanes.js create가 구역 원 가운데 NEAR_ON m 안에서 만들고 NEAR_OFF m 밖이면 해제
 import { JEJU_TOWNS, BASALT } from './jeju-data.js';
 export const STEP = 3, LOW_H = 9, BEHIND = [3, 6, 9], GAP = 0.12, NEAR_ON = 2000, NEAR_OFF = 3000;
-// 현무암 쌓은 돌 무늬: 담을 따라가는 거리와 높이(m)로 켜와 돌을 나눔. 텍스처 없음. 멀면(한 점이 돌보다 크면) 평균색으로 흐려짐
+// 현무암 쌓은 돌 무늬: 담을 따라가는 거리와 높이(m)로 돌을 나눔. 텍스처 없음. 멀면(한 점이 돌보다 크면) 평균색으로 흐려짐
 export const stones = sh => {
   sh.vertexShader = 'varying vec3 vSt;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   { vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)), q = (position + .5) * sc;
     vSt = vec3(abs(normal.z) > .5 ? q.x : q.z, abs(normal.y) > .5 ? q.x : q.y, fract(dot(instanceMatrix[3].xz, vec2(.137, .311))) * 64.); }`);
   sh.fragmentShader = 'varying vec3 vSt;\nfloat h1(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 p = vSt.xy; float fw = max(fwidth(p.x), fwidth(p.y));
-    p.y += .035 * sin(p.x * 5.3 + vSt.z) + .02 * sin(p.x * 13.1 + vSt.z * 2.);
-    float row = floor(p.y / .23), w = .27 + .13 * h1(vec2(row, vSt.z));
-    p.x += h1(vec2(row + 7., vSt.z)) * w + .03 * sin(p.y * 21. + row);
-    float c = floor(p.x / w), a = h1(vec2(c + vSt.z, row + 3.));
-    vec2 f = vec2(fract(p.x / w), fract(p.y / .23)), e = min(f, 1. - f) * vec2(w, .23);
-    float d = min(e.x, e.y) + .35 * min(max(e.x, e.y), .05) - .012, gap = smoothstep(.0, .035, d);
+    // Rubble: every stone is the area nearest to its own middle, so no two have the same outline. The middle and the upper side catch the light.
+    vec2 g = p / vec2(.31, .235) + vSt.z, b = floor(g), dc = vec2(0.); float d1 = 9., d2 = 9., a = 0.;
+    if (fw < .2) for (int i = 0; i < 9; i++) { vec2 n = b + vec2(float(i % 3), float(i / 3)) - 1., o = n + .5 + .72 * (vec2(h1(n), h1(n.yx + 19.7)) - .5) - g; float d = dot(o, o); if (d < d1) { d2 = d1; d1 = d; dc = o; a = h1(n + 5.3); } else d2 = min(d2, d); }
+    d1 = sqrt(d1); d2 = sqrt(d2); float gap = smoothstep(.03, .15, d2 - d1);
     float pit = h1(floor(vSt.xy * 55.)) * smoothstep(.02, .006, fw);
-    float k = mix(.4, (1.7 + 1.5 * a) * (1. - .22 * pit), gap);
+    float k = mix(.34, (1.5 + 1.5 * a) * (1.12 - .5 * d1 * d1 - .34 * dc.y) * (1. - .24 * pit), gap);
     diffuseColor.rgb *= mix(k, 2.1, smoothstep(.06, .2, fw)); }`);
 };
 export function make(L) {

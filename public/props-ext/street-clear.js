@@ -104,6 +104,7 @@ export function createStreetClear({ THREE }, scene) {
     if (!st.shopsAt) return null;
     const k = tx + ',' + tz;
     if (!shopLists.has(k)) {
+      if (shopLists.size > 63) shopLists.delete(shopLists.keys().next().value);
       shopLists.set(k, undefined);
       Promise.resolve(st.shopsAt(tx, tz)).then(a => shopLists.set(k, Array.isArray(a) ? a : null), () => shopLists.set(k, null));
     }

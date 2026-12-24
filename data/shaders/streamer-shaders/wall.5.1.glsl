@@ -5,6 +5,12 @@ float il=r11Lit(wSd,wCl.y,wCl.z,wCl.w),nSc=mix(.38,1.,S(.42,.92,uNight))*step(.1
 vec3 wLt=r11Col(wSd,wCl.y,wCl.z,wCl.w);
 // Most homes here burn daylight-white panels. Half of the amber flats join them, the rest are warm white, not orange (estimated).
 bool homeTv=wCl.w!=1&&wLt.g<.6;
+// Upper floors of small shop and office blocks: about half of the suites have gone home by evening, and half of the cool ones burn warm (estimated).
+if(wCl.w==1&&uNight>.5){
+  float suite=t45Sample(wSd,int(floor(float(wCl.y)/3.)),wCl.z+419);
+  il*=step(.55,suite);
+  if(wLt.b>.9)wLt=mix(wLt,vec3(1.,.82,.58),step(suite,.78));
+}
 if(wCl.w!=1&&wLt.b<.7&&!homeTv)wLt=mix(wLt,t45Sample(wSd,wCl.y>>1,wCl.z+307)<.5?vec3(.93,.96,1.):vec3(1.,.78,.51),uNight*(wLt.b<.4?.8:.6));
 /* eveningRoom */
 if(uNight>.5&&il>.01&&wRim>0.)wSpill=wLt*emissive.r*wRim;
@@ -87,7 +93,7 @@ if(uNight>.5&&wFc>.01&&wWs>.5){
   if(wWm>.001&&wLod<1.){
     float horizon=1.-S(.09,.48,abs(wEye.y+.17));
     float shade=(.63+.64*w2)*(.7+.43*wFu.y+.62*horizon);
-    vec3 glass=mix(vec3(.45,1.,1.02),vec3(.62,.72,1.29),salt);
+    vec3 glass=mix(vec3(.30,.40,.44),vec3(.34,.38,.50),salt);
     wLight*=1.+glass*(.22+.78*urban)*shade*dusk/max(.04,1.-.96*uNight);
   }
 }

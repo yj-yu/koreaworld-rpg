@@ -56,7 +56,7 @@ export function wallClass(r, g, b, D, seed, x, z, base) {
       if (px > 1633 && px < 2067 && pz > 2403 && pz < 2870 && sample(seed, -29, -31) < .7 && base > 18 + sample(seed, -43, -47) * 20) return [1, ...CHEER[i]];
     } else if (rb < -.075 && sample(seed, -29, -31) < .6) return [4, ...BRICKS[i & 3]];
   }
-  return [rb < -.055 ? 0 : rb < .018 ? 5 : rb < .048 ? 3 : rb < .088 ? 1 : rb < .125 ? 2 : 4, r, g, b];
+  return [rb < -.055 ? cladClass(rb) : rb < .018 ? 5 : rb < .048 ? 3 : rb < .088 ? 1 : rb < .125 ? 2 : 4, r, g, b];
 }
 // plant floors with louvres have no windows
 export function louvre(c, row) {
@@ -67,8 +67,14 @@ export function louvre(c, row) {
 // Shop and office blocks whose base colour is bluish: ivory tile, granite, metal panel, brown tile, charcoal (estimated shares).
 // The colour itself picks the finish, so walls, roof edges and window reveals agree. Same table as claddingOf in the wall shader.
 const CLAD = [[0, .5, .45, .375], [.16, .4, .39, .37], [.34, .44, .455, .47], [.5, .42, .36, .29], [.66, .24, .25, .26], [.8, .2, .135, .095], [.92, .1, .11, .12], [1.15, .09, .112, .144]];
+// Some take another street finish instead, and one of four window layouts, by the fine digits of the same hue (streetFinish and
+// cladClass in the wall shader): white render, bare concrete, near-black tile, perforated sheet in silver and dark, deep green tile.
+const STREET = [[.10, .64, .635, .615], [.19, .37, .365, .35], [.26, .07, .075, .08], [.33, .47, .48, .49], [.36, .13, .135, .14], [.40, .10, .145, .12]];
+const fine = (h, k) => h * k - Math.floor(h * k);
+export const cladClass = h => { const f = fine(h, 611); return f < .4 ? 0 : f < .62 ? 5 : f < .82 ? 1 : 2; };
 export function cladding(r, g, b) {
-  const q = (b - r) * 10 / Math.max(r + g + b, 1e-4) - .55;
+  const h = (r - b) / Math.max(r + g + b, 1e-4), q = -h * 10 - .55, f = fine(h, 1733), s = STREET.find(c => f < c[0]);
+  if (s) return s.slice(1);
   return CLAD.findLast(c => !c[0] || q >= c[0]).slice(1);
 }
 // The other shop buildings: granite slabs, small tile and sheet metal, again picked by the hue of the base colour (estimated
@@ -82,17 +88,22 @@ export function finish(r, g, b) {
 }
 // colour of the wall inside the opening (the shader's body colour without its fine pattern)
 function body(c, r, g, b, painted) {
-  if (c === 0 && !painted) return cladding(r, g, b);
+  if (!painted && c !== 4 && (r - b) / Math.max(r + g + b, 1e-4) < -.055) return cladding(r, g, b);
   if (!painted && (c === 5 || c === 2 || c === 1)) return finish(r, g, b);
   const k = c === 4 ? .88 : 1;
   return c === 1 ? [r * .96, g * .94, b * .9] : [r * k, g * k, b * k];
 }
 
+// Parking openings of villas on pillars: the same marks as in the wall shader (parking bay in wall.1.1.glsl)
+export const BAY = 9;
+const isBay = (d, v0, v1, col, i) => Math.abs(d - 2) < .01 && Math.abs(v0 - .06) < 1e-3 && Math.abs(v1 - .06) < 1e-3 &&
+  Math.abs(col[i * 3] - col[i * 3 + 1]) < .003 && Math.abs(col[i * 3 + 2] / Math.max(col[i * 3], 1e-3) - 1.053) < .02;
+
 // Window walls of one tile: upright quads whose u runs along the wall. Vertically stacked quads of one wall become one face,
 // unless their storeys differ in height (the row above a shop front, src/chunk-worker.js).
 //   face: x0 z0 x1 z1 y0 y1 u0 u1 v0 v1 D0 D1 (at y0) nx nz, colour at y0, colour at y1, seed, top of the roof edge above (or 0)
 export function* wallFaces(pack, det, step = 4000) {
-  const { pos, uv, col, detail, norm, idx } = pack, out = [], rails = yield* parapets(det, step);
+  const { pos, uv, col, detail, norm, idx } = pack, out = [], rails = yield* parapets(det, step), bays = [], D = v => detail ? detail[v] : 1e4;
   let last = null;
   for (let i = 0, n = 0; i + 5 < idx.length;) {
     if (++n % step === 0) yield;
@@ -114,6 +125,11 @@ export function* wallFaces(pack, det, step = 4000) {
     if (along(L[0]) > along(L[1])) L.reverse();
     if (along(H[0]) > along(H[1])) H.reverse();
     const [A, B] = L, [E, F] = H, u0 = uv[A * 2], u1 = uv[B * 2], v0 = uv[A * 2 + 1], v1 = uv[E * 2 + 1];
+    if (isBay(D(A), v0, v1, col, A)) {
+      // the sheet behind a parking opening: ends, ground height at both (uv.x), how far it stands back from the front of the pillars
+      bays.push(pos[A * 3], pos[A * 3 + 2], pos[B * 3], pos[B * 3 + 2], u0, u1, nx, nz, y1 - Math.min(u0, u1) > 3.2 ? .8 : 0);
+      continue;
+    }
     if (last && u1 === u0 && Math.abs(last[5] - y0) < .001 && last[0] === pos[A * 3] && last[1] === pos[A * 3 + 2] && last[2] === pos[B * 3] && last[3] === pos[B * 3 + 2]) {
       last[21] = Math.max(y1, rails((last[0] + last[2]) / 2, (last[1] + last[3]) / 2, y1));
       continue;
@@ -135,6 +151,7 @@ export function* wallFaces(pack, det, step = 4000) {
   }
   const F = new Float32Array(out.length * FACE);
   out.forEach((f, i) => F.set(f, i * FACE));
+  F.bays = new Float32Array(bays); // parking openings, BAY numbers each, for bay-guards.js
   return F;
 }
 

@@ -1,11 +1,12 @@
-// Street details that belong to one well-known Seoul area, loaded by wall-parts.js. Each one sleeps until the
+// Street details that belong to one well-known area, loaded by wall-parts.js. Each one sleeps until the
 //   player is near.
 import { createRedRoad } from './red-road.js';
 import { createSharosu } from './sharosu-gil.js';
+import { createJeonju } from './jeonju-streets.js';
 import { createSnuNorth } from './snu-north.js';
 import { AREAS, createSignStreet } from './myeongdong-street.js';
 
 export function createAreaStreets(deps, scene) {
-  const parts = [createRedRoad(deps, scene), createSharosu(deps, scene), createSnuNorth(deps, scene), ...AREAS.map(area => createSignStreet(deps, scene, area))];
+  const parts = [createRedRoad(deps, scene), createSharosu(deps, scene), createJeonju(deps, scene), createSnuNorth(deps, scene), ...AREAS.map(area => createSignStreet(deps, scene, area))];
   return { dispose() { for (const p of parts) p.dispose(); } };
 }

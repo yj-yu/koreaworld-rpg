@@ -96,4 +96,13 @@ for (const ground of [() => 0, (x, z) => 12 + z * .08]) {
   walk(); c.pos.y -= 5000; run(2);
   assert.ok(c.pos.y < -4000 && c.vy === 0);
 }
+// A car that rolls into deep water stalls and is gone, and none can be called while the player swims. On a road over the water it drives on.
+for (const road of [false, true]) {
+  const { st, c, fleet, run } = game('sedan_c');
+  globalThis.__game = { coverAt: () => 3, swim: { query: () => ({ S: 1 }) }, streamer: { nearestRoad: () => road ? { x: 0, z: 0, w: 8 } : null } };
+  run(3);
+  assert.equal(st.mode, road ? 'drive' : 'walk', 'deep water stops the car, a road does not');
+  assert.equal(c.pos.y < -4000, !road);
+  delete globalThis.__game;
+}
 console.log('[PASS] a wreck or a car left in mid-air comes down, burns out, is cleared away, and a new one arrives clean');

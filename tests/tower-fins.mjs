@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
-import { STYLES, between, doorAmong, doorPlace, entranceLight, entranceRow, faceFins, lobbyParts, lobbyWall, stoneSurface, towerStyle } from '../public/props-ext/tower-fins.js';
+import { CAP, POST, STYLES, between, doorAmong, doorPlace, edgeParts, entranceLight, entranceRow, faceFins, lobbyParts, lobbyWall, stoneSurface, towerEdges, towerStyle } from '../public/props-ext/tower-fins.js';
 
 const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).px[1][1];
 for (const s of ['ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0', 'fract(vMapUv.x*.5)-.5', 'abs(pu.y-.27)', '.055,.195', 'mod(fl,3.)'])
@@ -119,4 +119,31 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   entranceLight(sh, night);
   assert.ok(sh.uniforms.uStNight === night && sh.fragmentShader.includes('totalEmissiveRadiance += glow') && !/undefined|NaN/.test(sh.fragmentShader));
 }
-console.log('tower fins: five styles follow the painted grid');
+// The outline: caps that meet at the corners and a cover on each outer corner.
+{
+  // an L shaped plan, 16 m by 16 m with an 8 m notch: five outer corners and one inner corner
+  const P = [[0, 0], [0, 16], [8, 16], [8, 8], [16, 8], [16, 0]], rows = [];
+  P.forEach((a, i) => { const b = P[(i + 1) % 6], L = Math.hypot(b[0] - a[0], b[1] - a[1]), f = new Array(FACE).fill(0); [f[0], f[1], f[2], f[3], f[4], f[5]] = [...a, ...b, 50, 80.4]; f[7] = L / 1.6; f[8] = 1552; f[9] = 1560; f[12] = -(b[1] - a[1]) / L; f[13] = (b[0] - a[0]) / L; f[17] = .2; f[18] = .3; f[19] = .4; rows.push(f); });
+  const F = new Float32Array(rows.flat()), run = (F, solid) => { const it = towerEdges(F, solid); let r; do r = it.next(); while (!r.done); return r.value; }, boxes = (list, signs) => { const out = []; for (const w of list) edgeParts(F, w, (...b) => out.push(b), signs); return out; };
+  const all = run(F), out = boxes(all), post = out.filter(b => Math.abs(b[9] - POST) < 1e-6);
+  assert.equal(all.length, 6);
+  assert.equal(post.length, 10, 'two sides on each outer corner, none on the inner one');
+  assert.equal(out.length, 22);
+  assert.ok(all.every(w => w[2] < 1.01 && w[3] < 1.01));
+  for (const b of out) assert.ok(b.every(Number.isFinite) && b[1] - b[8] / 2 > 49.99 && b[1] + b[8] / 2 < 81.33, 'between the ground and the roof');
+  const cap = out.filter(b => Math.abs(b[9] - CAP) < 1e-6);
+  assert.equal(cap.length, 6);
+  assert.ok(Math.abs(Math.max(...cap.map(b => b[7])) - 16 - 2 * CAP) < 1e-6, 'caps meet at the corner');
+  // no cap where a taller part of the building continues, no cover against a neighbour
+  assert.ok(run(F, () => 120).every(w => !w[1]), 'a wall under a tower part');
+  assert.equal(run(F, x => x > 16 ? 90 : -Infinity).filter(w => w[1]).length, 5, 'a neighbour against one side');
+  // a round tower of 24 pieces has caps and no corner covers
+  const R = new Float32Array(Array.from({ length: 24 }, (_, i) => { const f = [...rows[0]], a = i / 12 * Math.PI, b = (i + 1) % 24 / 12 * Math.PI; f[0] = -20 * Math.cos(a); f[1] = 20 * Math.sin(a) * -1; f[2] = -20 * Math.cos(b); f[3] = 20 * Math.sin(b) * -1; const L = Math.hypot(f[2] - f[0], f[3] - f[1]); f[12] = -(f[3] - f[1]) / L; f[13] = (f[2] - f[0]) / L; if (f[12] * f[0] + f[13] * f[1] < 0) { [f[0], f[1], f[2], f[3]] = [f[2], f[3], f[0], f[1]]; f[12] *= -1; f[13] *= -1; } return f; }).flat());
+  assert.ok(run(R).every(w => w[1] && !w[4].length && w[2] < .2));
+  assert.equal(run(R).length, 24);
+  // a board over a corner interrupts the cover
+  const west = post.filter(b => b[5] < -.9).length, cut = boxes(all, [[0, 1, 60, 61, 1.5, -1, 0]]).filter(b => Math.abs(b[9] - POST) < 1e-6 && b[5] < -.9).length;
+  assert.equal(cut, west + 1);
+  STYLES.forEach(s => assert.ok([s.up?.[2], s.across[3]].every(d => !d || Math.abs(d - CAP) > .002 && Math.abs(d - POST) > .002), 'no bar is taken for a cap'));
+}
+console.log('tower fins: five styles follow the painted grid, caps and corner covers meet');

@@ -87,10 +87,10 @@ for (const id of IDS) {
   assert.ok(r.widest < 25, `${id}: props are single objects (widest ${r.widest} m)`);
   if (id === 'jeonju-hanok-street') {
     const tx = (127.150383 - O.lon) * O.kx - e.x, tz = -(35.817676 - O.lat) * O.kz - e.z;
-    const near = B0.map((b, k) => [k, Math.hypot(Math.max(b[0] - tx, 0, tx - b[3]), Math.max(b[2] - tz, 0, tz - b[5]))]).filter(([, d]) => d < 1.5).map(([k]) => k);
-    assert.ok(near.length > 0 && near.some(k => gap0[k] > 5), `jeonju planter floats before (${near.map(k => gap0[k].toFixed(1))})`);
-    for (const k of near) assert.ok(Math.abs(gap1[k]) < 0.1, 'jeonju planter on the ground after the fit');
-    r.planterBefore = +Math.max(...near.map(k => gap0[k])).toFixed(1);
+    const near = B0.map((b, k) => [k, Math.hypot(Math.max(b[0] - tx, 0, tx - b[3]), Math.max(b[2] - tz, 0, tz - b[5]))]).sort((a, b) => a[1] - b[1]).slice(0, 1).filter(([, d]) => d < 30).map(([k]) => k); // the planter itself is gone (scripts/bukchon/jeonju-planters.mjs), the nearest lantern stood on the same slope
+    assert.ok(near.length > 0 && near.some(k => gap0[k] > 5), `jeonju prop floats before (${near.map(k => gap0[k].toFixed(1))})`);
+    for (const k of near) assert.ok(Math.abs(gap1[k]) < 0.1, 'jeonju prop on the ground after the fit');
+    r.propBefore = +Math.max(...near.map(k => gap0[k])).toFixed(1);
   }
   F.conform(e, H0, gy, fps, gy);
 }

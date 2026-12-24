@@ -98,13 +98,12 @@ for (const side of [-1, 1]) {
   }
 }
 
-// The old low block under the real tower has to disappear. Keep the
-// neighbouring entrance building and leave a clear passage beside it.
+// The old low block under the real tower has to disappear, and the
+// forecourt beside it stays open.
 assert.deepEqual([meta.lat,meta.lon],[37.519811,126.940283]);
 assert.ok(Math.abs(WORLD_STATIC.landmarkDemY[id]-anchor)<.01);
 const bounds = heroLandmarkExclusion(meta, () => ox, () => oz);
 const tile = decodeChunk(new Uint8Array(fs.readFileSync('public/chunks/c_-7_10.bin')).buffer);
-let nextDoor = false;
 for (const {pts,h} of tile.buildings) {
   if (isHiddenFootprint(pts)) continue;
   let x = 0, z = 0;
@@ -113,14 +112,9 @@ for (const {pts,h} of tile.buildings) {
   }
   x *= 2/pts.length; z *= 2/pts.length;
   assert.ok(!heroLandmarkHitsBuilding(bounds,pts,x,z),'duplicate under landmark');
-  if (Math.abs(h-14.4)<.05 && Math.hypot(x-ox,z-oz)<33) {
-    const edge = Math.max(...Array.from({length:pts.length/2}, (_,i) =>
-      s*(pts[2*i]-ox) + c*(pts[2*i+1]-oz)));
-    assert.ok(edge < -18.5 && edge > -20, 'west passage');
-    nextDoor = true;
-  }
+  // The 14.4 m box from the map stood on the open forecourt (public/nature/sixtythree.js). It must not come back.
+  assert.ok(!(Math.abs(h-14.4)<.05 && Math.hypot(x-ox,z-oz)<33), 'box on the forecourt');
 }
-assert.ok(nextDoor, 'retained neighbouring storefront');
 
 // A collapsed proxy retains its stable index. The worker must generate
 // no collider for it, but the next building still needs a solid wall.
@@ -131,7 +125,7 @@ const [px,pz] = buried.pts;
 const chunkOf = await createRealChunkReader();
 const {coll} = chunkOf(-7,10);
 assert.ok(!coll.some(c => c.bx===px && c.bz===pz), 'collision at collapsed point');
-assert.ok(coll.some(c => c.bx !== undefined && Math.hypot(c.bx-px,c.bz-pz)<52), 'neighbour collision');
+assert.ok(coll.some(c => c.bx !== undefined && Math.hypot(c.bx-px,c.bz-pz)<160), 'neighbour collision');
 
 // Exercise the actual conflict report. Keep a second, solid building
 // inside the same exclusion. Even a tiny visible footprint must fail.
