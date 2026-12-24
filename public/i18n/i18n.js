@@ -663,6 +663,6 @@
     tag: s => { if (!on || typeof s !== 'string' || !HAN.test(s)) return s; const t = sq(s), e = exact.get(t); if (e != null && !HAN.test(e)) return e; const m = /^([^\p{L}\p{N}]*)(.+)\s(\S+)$/u.exec(t), st = m && exact.get(m[3]); return st != null && !HAN.test(st) ? m[1] + nameKo(placeEn, m[2]) + ', ' + st.toLowerCase() : tr(s); },
     // 목록과 검색에 보일 이름: 로마자로 읽었으면 '(한국어)'를 함께 (k: 'shop' 또는 'place')
     name: (s, k) => (on && !pending && typeof s === 'string' && HAN.test(s) ? nameKo(k === 'shop' ? shopEn : placeEn, s) : s),
-    get on() { return on; },
+    get on() { return on && !pending; },
   };
 })();
