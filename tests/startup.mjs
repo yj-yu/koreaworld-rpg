@@ -109,6 +109,44 @@ assert.equal(opens, 4, 'late response cannot start a second game loop');
     lead.submitted(); lead.reset(true); assert.equal(resume(), false);
     assert.equal(deleted.length, 4, 'lost context invalidates the old marker');
     assert.equal(gpuLead(null).portrait(() => 7), 7);
+
+    // Repeatedly busy frames should sleep through most of the wait,
+    // but a ready first poll must never schedule a timer.
+    lead.submitted();
+    for (let i = 0; i < 12; i++) {
+      lead.submitted();
+      busy = true;
+      assert.ok(resume());
+      const delay = timers.get(resume);
+      assert.ok(delay >= 2 && delay <= 8);
+      if (i === 11) assert.equal(delay, 8);
+      timers.delete(resume);
+      clock += delay;
+      assert.ok(resume());
+      assert.equal(timers.get(resume), 2, 'only the first wait can be extended');
+      timers.delete(resume);
+      clock += 14 - delay;
+      busy = false;
+      assert.equal(resume(), false);
+    }
+    lead.submitted();
+    clock += 12;
+    busy = true;
+    assert.ok(resume());
+    assert.equal(timers.get(resume), 2, 'subtract time spent outside the loop');
+    timers.delete(resume);
+    clock += 17;
+    assert.equal(resume(), false, 'the original deadline still applies');
+    lead.submitted();
+    busy = false;
+    assert.equal(resume(), false);
+    assert.equal(timers.size, 0);
+    lead.submitted();
+    busy = true;
+    assert.ok(resume());
+    assert.equal(timers.get(resume), 2, 'a ready frame clears the estimate');
+    timers.delete(resume);
+    lead.reset();
   } finally { Object.assign(globalThis, { setTimeout, clearTimeout, performance }); }
 }
 

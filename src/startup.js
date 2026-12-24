@@ -70,6 +70,7 @@ export function firstFrames(gl) {
 // a chance to complete. Never wait inside GL or discard a requested frame.
 export function gpuLead(gl) {
   let older, latest, deadline = 0, photo;
+  let sent = 0, estimate = 0;
   const supported = gl?.fenceSync && gl.clientWaitSync;
   function reset(lost = false) {
     if (!lost) {
@@ -77,7 +78,7 @@ export function gpuLead(gl) {
       if (latest) gl.deleteSync(latest);
     }
     older = latest = null;
-    deadline = 0;
+    deadline = estimate = 0;
   }
   function busy(sync) {
     return gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED;
@@ -85,11 +86,19 @@ export function gpuLead(gl) {
   function later(resume) {
     if (!supported || !older) return false;
     const now = performance.now();
-    if (!deadline) deadline = now + 16;
+    const first = !deadline;
+    if (first) deadline = now + 16;
     if (now < deadline && busy(older)) {
-      setTimeout(resume, 2);
+      // The older fence usually clears a similar time after the last
+      // submission. Always check once before sleeping, then wake a little
+      // early. Avoid a chain of nested timers on GPU-bound frames.
+      const delay = first && estimate >= 6
+        ? Math.min(8, Math.max(2, Math.floor(estimate - (now - sent) - 2)))
+        : 2;
+      setTimeout(resume, delay);
       return true;
     }
+    estimate = first ? 0 : .75 * estimate + .25 * Math.min(16, now - sent);
     deadline = 0;
     gl.deleteSync(older);
     older = null;
@@ -99,6 +108,7 @@ export function gpuLead(gl) {
     if (!supported) return;
     older = latest;
     latest = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    sent = performance.now();
   }
   // The ID photo is serialized by the avatar. Take it before submitting
   // more geometry. A timer also serves a stopped animation loop.
