@@ -114,9 +114,9 @@ assert.equal(take(store, 5000 + 11 * 60e3), null, 'too old');
   assert.equal(one.split('shared.js').length, 2, 'common files stay in the page');
   assert.throws(() => onePage(page('A', 'aaa'), page('B', 'bbb').replace('<body>', '<body class=x>')), /different pages/);
   const code = one.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('choose'));
-  const visit = ({ search = '', gpu = {}, tab = box(), device = box() } = {}) => {
+  const visit = ({ search = '', gpu = {}, tab = box(), device = box(), touch = false } = {}) => {
     let text = '', address = '/' + search;
-    const window = { navigator: { gpu }, location: { search, pathname: '/', hash: '' }, sessionStorage: tab, localStorage: device, history: { replaceState: (a, b, to) => { address = to; } } };
+    const window = { navigator: { gpu }, location: { search, pathname: '/', hash: '' }, sessionStorage: tab, localStorage: device, history: { replaceState: (a, b, to) => { address = to; } }, matchMedia: q => ({ matches: touch && q === '(any-pointer: coarse)' }) };
     runInNewContext(code, { window, document: { write: t => { text += t; } }, URLSearchParams, JSON, Date });
     assert.ok(text.includes('</script>'));
     return { next: text.includes('index-B') && !text.includes('index-A') && window.__koopClassic === './', address, tab };
@@ -129,6 +129,11 @@ assert.equal(take(store, 5000 + 11 * 60e3), null, 'too old');
   assert.equal(visit({ tab: kept.tab, search: '?tier=high' }).next, true); assert.equal(visit({ tab: kept.tab }).next, true);
   const device = box(); remember('lost', device); assert.equal(visit({ device }).next, false);
   const chose = box(); chose.setItem(WISH, JSON.stringify('old')); assert.equal(visit({ device: chose }).next, false, 'the setting also turns it off');
+  // PCs first. A phone or tablet gets it only when it was chosen there, or named in the address.
+  assert.equal(visit({ touch: true }).next, false, 'phones keep the current renderer'); assert.equal(visit({ search: '?touch=1' }).next, false);
+  chose.setItem(WISH, JSON.stringify('new')); assert.equal(visit({ touch: true, device: chose }).next, true, 'unless the player chose the new one');
+  assert.equal(visit({ touch: true, search: '?tier=phone' }).next, true); assert.equal(visit({ touch: true, device: chose, gpu: null }).next, false);
+  assert.equal(visit({ touch: true, device: chose, search: '?gl=1' }).next, false);
 }
 
 const root = process.cwd(), plugin = webgpuPlugin();
@@ -186,6 +191,14 @@ try {
     await page.waitForURL('**/classic?gl=1');
     await page.goto(at + '/play?tier=high');
     await page.waitForFunction('window.started');
+    // The card answers, then the start breaks or never ends. An error message is no game.
+    // createPicture in pipeline.js asks for startOver first.
+    for (const [why, init] of [['start test', () => { Object.defineProperty(Object.prototype, 'startOver', { get() { throw Error('test'); } }); }],
+      ['start late', () => { GPUAdapter.prototype.requestDevice = () => new Promise(() => {}); const every = setInterval; window.setInterval = (f, ms, ...a) => every(f, ms === 1000 ? 20 : ms, ...a); }]]) {
+      page = await open(`(${real})(); (${init})()`);
+      await page.waitForURL('**/classic?gl=1');
+      assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).reason, FAILED), why);
+    }
   } else console.log('[SKIP] lost device: no WebGPU adapter');
   console.log('[PASS] WebGPU guard: missing, failed and lost devices open the normal game at the same place');
 } finally { await browser.close(); server.close(); }

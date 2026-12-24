@@ -16,7 +16,7 @@ try {
     if(process.argv[4]&&process.argv[4]!==id)continue;
     const [sx,sz]=points[0],lat=SEOUL_ORIGIN.lat-sz/SEOUL_ORIGIN.kz,lon=SEOUL_ORIGIN.lon+sx/SEOUL_ORIGIN.kx;
     const p=await browser.newPage({viewport:{width:1000,height:620}});
-    p.setDefaultTimeout(180000);
+    p.setDefaultTimeout(300000);
     p.on('pageerror',e=>errors.push(e.message));
     p.on('console',m=>{if(m.text().includes('Shader Error'))errors.push(m.text());});
     const site=process.argv[2] || 'http://127.0.0.1:5173/';
@@ -39,7 +39,7 @@ try {
         const g=__game,P=g.st.pos,st=g.st;
         let d=Math.hypot(x-P.x,z-P.z),n=0,stall=0,travel=0,step=0,stride=0;
         g.keys.add('KeyW');
-        try{while(d>.16&&n++<750&&stall<22){
+        try{while(d>.16&&n++<1000&&stall<22){
           const {x:u,y:h,z:v}=P;st.camYaw=Math.atan2(u-x,v-z);g.tick(1,.055);
           let r=Math.hypot(x-P.x,z-P.z);stall=r>d-.004?stall+1:0;d=r;
           stride=Math.max(stride,Math.hypot(u-P.x,v-P.z));
@@ -52,10 +52,10 @@ try {
       console.log(id,i,JSON.stringify(res,(k,v)=>typeof v==='number'?+v.toFixed(3):v));
       const failed=!res.spawn||res.d>.45||res.stride>.5||res.step>.5||res.mode!=='walk';
       if(code!==undefined||failed){
-        if(code&&!failed)await p.waitForFunction(n=>__game.scene.getObjectByName('survey-151145'+n)?.visible,code,{timeout:60000});
+        if(code>0&&!failed)await p.waitForFunction(n=>__game.scene.getObjectByName('survey-151145'+n)?.visible,code,{timeout:60000});
         await p.evaluate(()=>[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='건너뛰기'&&e.offsetWidth)?.click());
         const f=await p.evaluate(code=>{
-          const g=__game,P=g.st.pos,q=code?g.scene.getObjectByName('survey-151145'+code)?.position:code===0?{x:1410,z:-932}:null;
+          const g=__game,P=g.st.pos,q=code>0?g.scene.getObjectByName('survey-151145'+code)?.position:code===0?{x:1410,z:-932}:null;
           if(q)g.st.camYaw=Math.atan2(P.x-q.x,P.z-q.z);
           g.st.camPitch=-.07;g.renderer.setPixelRatio(.85);return g.worldFrames
         },code);

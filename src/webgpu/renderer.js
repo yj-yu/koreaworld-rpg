@@ -1,10 +1,10 @@
 // WebGPURenderer behind the calls the game makes on WebGLRenderer.
 // Three falls back to its own WebGL 2 backend when the browser has no WebGPU.
-import { PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { Material, PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import './draw-lists.js';
 import { installVaryings } from './varyings.js';
 import { installMeasure, timed } from './measure.js';
-import { mayStart, watch } from './guard.js';
+import { begin, mayStart, watch } from './guard.js';
 import { paintCells } from './cells.js';
 import { paceBuilds } from './build-pace.js';
 import { keepEnvironment } from './environment.js';
@@ -12,7 +12,7 @@ import { sharePictures } from './pictures.js';
 import { packPictures } from './pack.js';
 import { isHandheld } from './light/tiers.js';
 import { forgetBuilders, releaseUploads, snugInstances } from './memory.js';
-import { portPatch } from './ports.js';
+import { portPatch, portShadow } from './ports.js';
 import { displayColour } from './light/display.js';
 import { createPicture } from './pipeline.js';
 import { ownBuffer } from './people/buffers.js';
@@ -27,6 +27,7 @@ const idleGL = canvas => new Proxy({ canvas, isContextLost: () => false, getPara
   get: (o, k) => k in o ? o[k] : typeof k === 'string' && k === k.toUpperCase() ? 0 : () => null,
 });
 
+const NO_HOOK = Material.prototype.onBeforeRender;
 let ready = null;
 // main.js draws with the renderer as soon as its module body runs.
 export const rendererReady = () => ready;
@@ -52,7 +53,7 @@ export class GameRenderer extends WebGPURenderer {
       return node;
     };
     this.extensions = { has: () => false, get: () => null };
-    this.properties = { get: () => ({}), has: () => false };
+    this.properties = { get: o => this.ahead.get(o) || {}, has: () => false };
     this.state = { bindTexture() {}, pixelStorei() {} };
     this.idleGL = idleGL(options.canvas);
     // Existing tools read the program list. WebGPU pipelines are not exposed.
@@ -61,18 +62,22 @@ export class GameRenderer extends WebGPURenderer {
     // Small extra renderers, such as portrait previews, draw directly.
     if (globalThis.__koopRenderer) { this.init().then(() => this.missed && this.render(...this.missed)); return; }
     globalThis.__koopRenderer = this;
+    // The last step writes a full picture, so the page behind the canvas need not be blended in. Only the canvas is told:
+    // clears of other pictures keep their alpha.
+    this.backend.parameters.alpha = false;
     this.main = this.ownsPace = true; this.picture = null; this.sun = null;
     // Shadows stay on for every tier. Phone code and the low setting turn them off for the old renderer.
     Object.defineProperty(this.shadowMap, 'enabled', { get: () => this.picture?.shadows ?? true, set() {} });
-    ready = mayStart().then(() => this.init()).then(() => {
+    ready = mayStart().then(() => begin(() => this.init().then(() => {
       watch(this);
       this.builds = paceBuilds(this);
-      // Phones only, as in the normal game. ?texpack=0 keeps the pictures whole.
-      if (isHandheld() && this.shares && new URLSearchParams(location.search).get('texpack') !== '0') this.texPack = packPictures(this, this.shares);
+      // As in the normal game (main.js): ASTC on phones, BC7 and a stricter limit on computers. ?texpack=0 keeps the pictures whole.
+      const handheld = isHandheld();
+      if (this.shares && new URLSearchParams(location.search).get('texpack') !== '0') this.texPack = packPictures(this, this.shares, { handheld, limit: handheld ? undefined : 2e-4 });
       this.picture = createPicture(this);
       if (timed) installMeasure(this);
       if (this.sun) this.picture.setSun(this.sun);
-    });
+    })));
   }
   empty = new WeakSet();
   async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } } return this; }
@@ -122,13 +127,42 @@ export class GameRenderer extends WebGPURenderer {
     if (!material.isNodeMaterial && !material.castShadowPositionNode && Object.hasOwn(material, 'onBeforeCompile') && !this.read.has(material)) this.library.fromMaterial(material);
     return super._getShadowNodes(material);
   }
+  // WebGLRenderer tells the material before each draw outside of shadows, Three's node renderer never does: signs that move,
+  // lamps that go on at night, grass in the wind. This runs before the quick path (quick.js) compares the values.
+  renderObject(object, scene, camera, geometry, material, group, ...rest) {
+    if (scene.overrideMaterial?.isShadowPassMaterial) { if (object.customDepthMaterial) portShadow(object, material, this); }
+    // The port of thin lines asks for its value by itself (ports.js).
+    else if (material.onBeforeRender !== NO_HOOK && !material.userData.thinLine) material.onBeforeRender(this, scene, camera, geometry, object, group);
+    super.renderObject(object, scene, camera, geometry, material, group, ...rest);
+  }
   // Pools of cars and people wait with no copy in them. The first draw still builds the shader.
   _renderObjectDirect(object, ...rest) {
-    if (object.isInstancedMesh && object.count === 0) { if (this.empty.has(object)) return; this.empty.add(object); }
-    if (this.builds?.waits(object, ...rest)) return;
-    super._renderObjectDirect(object, ...rest);
+    const none = object.isInstancedMesh && object.count === 0, { builds } = this;
+    if (none && this.empty.has(object) || builds?.waits(object, ...rest)) return;
+    if (none) this.empty.add(object);
+    if (!builds?.begin(rest[1])) return super._renderObjectDirect(object, ...rest);
+    try { super._renderObjectDirect(object, ...rest); } finally { builds.end(rest[0]); }
   }
-  get compile() { return () => new Set(); }
+  // The game changes a material behind a stand-in: it compiles a copy, asks `properties` until the program of the copy is
+  // ready and changes the real one then. The copy is built beside the frame here, once somebody asks for its program.
+  // Whole scenes and samples nobody asks about are left to build-pace.js.
+  ahead = new WeakMap();
+  get compile() { return (object, camera, scene) => { this.standIn(object, camera, scene); return new Set(); }; }
+  standIn(object, camera, scene) {
+    const { material, geometry } = object;
+    if (!this.main || !object.isMesh || object.parent || !material?.isMaterial || !this.sun || this.sun.parent !== scene || this.getRenderTarget()) return;
+    const chain = this.picture?.chain(scene);
+    if (chain && chain.camera !== camera) return; // it would lose the picture of the game its chain
+    let asked = false, ready = false;
+    const start = () => {
+      const culled = object.frustumCulled, drop = () => { object.visible = false; };
+      // A stand-in has no place in the world, and one out of sight would be passed over. One thrown away early must be.
+      object.frustumCulled = false; material.addEventListener('dispose', drop); geometry.addEventListener('dispose', drop);
+      this.compileNext(object, camera, scene);
+      this.compiling.then(() => { ready = true; object.frustumCulled = culled; material.removeEventListener('dispose', drop); geometry.removeEventListener('dispose', drop); });
+    };
+    this.ahead.set(material, { currentProgram: { isReady: () => { if (!asked) { asked = true; start(); } return ready; } } });
+  }
   get targetState() { return [this.getRenderTarget(), this.getActiveCubeFace(), this.getActiveMipmapLevel(), this.getMRT()]; }
   // One compile at a time. Three keeps the state of only one, and two together restore each other's render target.
   compileAsync(object, camera, scene = null) {
@@ -171,12 +205,23 @@ export class GameRenderer extends WebGPURenderer {
     this.setRenderTarget(target, face, level);
     this.setMRT(outputs);
   }
-  // WebGLRenderer copies a picture that was never uploaded straight from memory. Here it has to be uploaded first.
   // Lists of draws cost one object on WebGPU (draw-lists.js), so props may share a page as with multi-draw. The WebGL 2 fallback keeps separate meshes.
   get drawsLists() { return this.backend.isWebGPUBackend === true; }
+  // WebGLRenderer copies a picture that was never uploaded straight from memory. A part of plain numbers, as the new letters of
+  // the shop signs, goes that way here too. Any other picture has to be uploaded first.
   copyTextureToTexture(from, to, ...where) {
+    if (from.isDataTexture && from.version === 0 && from.image.data && where[0] && !where[2] && !where[3]) return this.copyPart(from, to, ...where);
     if (from.version === 0 && from.image) { from.generateMipmaps = false; from.colorSpace = to.colorSpace; from.needsUpdate = true; }
     super.copyTextureToTexture(from, to, ...where);
+  }
+  // Between two draws this is safe: the queue takes it before the picture that is still being put together.
+  copyPart(from, to, { min, max }, at = min) {
+    const { backend } = this, { data, width, height } = from.image;
+    this._textures.updateTexture(to);
+    if (!backend.isWebGPUBackend) return void backend.copyTextureToTexture(from, to, { min, max }, at);
+    const texel = data.byteLength / (width * height), size = [max.x - min.x, max.y - min.y];
+    backend.device.queue.writeTexture({ texture: backend.get(to).texture, origin: [at.x, at.y] }, data, { offset: (min.y * width + min.x) * texel, bytesPerRow: width * texel }, size);
+    if (to.generateMipmaps && to.mipmapsAutoUpdate) backend.generateMipmaps(to);
   }
   // Asked by the realistic people, whose pictures lie in stacks that change layer by layer.
   get packing() { return packingOf(this.backend); }

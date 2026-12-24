@@ -2,6 +2,8 @@
 // 데이터: public/data/han-river.json packed (scripts/build-han-bridges.mjs 생성, 상판 고도,경사는 추정치)
 // 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
+import { openRails } from './han-exits.js';
+
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
 export let HAN_BRIDGE_PACKED = [];
@@ -9,16 +11,39 @@ export let HAN_BRIDGE_PROFILES = [];
 let BR = [], surfaces = [];
 // Centreline offsets in metres sampled between the two directed map roads.
 // Axis and stations stay in the original local coordinates. Widths estimated.
-export const bends = {
+// Corners of the line only. smooth() turns every corner into an arc before anything reads it.
+export const corners = {
   5: [[-40,54],[252,4],[352,-4],[415,-4],[880,22],[1002,34]],
   // Midpoint of the opposed innermost A2 lanes, blended into the ramp axes.
   8: [[-75,1],[1142,2.6],[1448,4.3]],
   9: [[-113,-4.5],[85,-4.1],[1258,3.25],[1380,5.4]],
   11: [[0,-13],[449,4.5],[550,4.5],[1024,-13.275]],
-  18: [[-132,60],[25,57],[80,25.5],[119,11],[151,3.7],[198,-2],[875,3]],
+  // Cheongdam: two arcs, within 0.7 m of the centre between the mapped carriageways from station 40 north
+  // (c_14_9, c_15_9). South of 0 the slab is inside the hill, so its line there is an estimate.
+  18: [[-132,60],[-22.3,88.7,41],[112.3,-2.4,92],[875,3]],
   // 광진교, c_24_5에서 c_23_4까지의 양방향 차도 중앙선.
   23: [[195,5],[453,4],[538,-1],[602,-3],[666,-2],[729,1],[870,2],[918,2],[1043,0],[1071,-1]]
 };
+// Each corner becomes a parabola of half length h (the third number, else as long as its neighbours allow while the
+// line stays within 1 m of the corner), cut where the heading has turned 2 degrees. Deck, rails, paint, piers,
+// walls, the water mask and the worker all read these same points, so none of them can turn at a different place.
+export function smooth(line) {
+  const out = [line[0].slice(0,2)];
+  for (let i=1;i+1<line.length;i++) {
+    const [r,p] = line[i-1], [s,q,w] = line[i], [t,u] = line[i+1];
+    const a = (q-p)/(s-r), turn = (u-q)/(t-s)-a;
+    if (Math.abs(turn)<.02) { out.push([s,q]); continue; } // about one degree, nothing to round
+    const h = w ?? Math.min((s-r)/2,(t-s)/2,4/Math.abs(turn));
+    const n = Math.max(1,Math.ceil(Math.abs(turn)/.035));
+    for (let k=0;k<=n;k++) {
+      const x = 2*h*k/n, v = s-h+x;
+      if (v>out.at(-1)[0]+.01) out.push([v,q+a*(x-h)+turn*x*x/(4*h)]);
+    }
+  }
+  out.push(line.at(-1).slice(0,2));
+  return out;
+}
+export const bends = Object.fromEntries(Object.entries(corners).map(([i,line])=>[i,smooth(line)]));
 export function offsetAt(curve,s) {
   if (!curve) return 0;
   for (let i=1;i<curve.length;i++) {
@@ -127,6 +152,15 @@ function unpackProfile(a, bi) {
   // Dongho south: the east entry and west exit cross opposite deck
   // edges at different stations. Share both openings with hanriver.js.
   if (bi===15) decks[0].exits=[[156,191],[51,82]];
+  // Seongsu. Mean A2 lane heights every 40 to 60 m (NGII HD Map, KOGL Type 1).
+  // The four riverside slips cross the side rails, and the two southern loops
+  // run beside the first 50 m at deck level. Openings fit the ramp axes.
+  if (bi===16) {
+    const d=decks[0];
+    d.grade=[[d.sA,d.yA],[60,29.07],[100,29.9],[140,30.38],[180,30.58],[260,30.94],
+      [340,31.17],[420,31.32],[500,d.D+.08],[620,31.28],[700,31.1],[780,30.9],[d.sB,d.yB]];
+    d.exits=[[d.sA,56,180,212,694,728],[d.sA,50,180,214,686,722]];
+  }
   // Cheongdam upper ramps only. The two carriageway edges cross the
   // barrier at different stations. The median and railway remain closed.
   if (bi===18) decks[0].exits=[[959,977],[955,984]];
@@ -136,6 +170,7 @@ function unpackProfile(a, bi) {
     const d=decks[0];
     d.grade = [[d.sA,d.yA],[d.sa,d.D],[800,d.D],[980,24.5],[1025,24.5],[1057,22.25],[1061,22.25],[d.sB,d.yB]];
   }
+  openRails(bi, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
 }
 

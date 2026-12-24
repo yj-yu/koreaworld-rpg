@@ -64,6 +64,16 @@ eA=eF.a;
 diffuseColor.rgb=eC*(.94+.08*pxH(vec2(floor(wU*1.4),wB.x)));
 wRg=wA==3?.84:mix(.74,.42,eA);
 wMt=.24*step(.9,eA);
+// The same slabs, tiles or sheets as on the wall below. Reveals, sills and copings are single pieces.
+#ifdef FACADE_RELIEF
+poured=1.;
+#else
+if(wA!=3&&wA!=0){
+wKind=eA;
+wBk=eC;
+if(eA<.3&&uR01Fac>.5)wQt=1.;
+}
+#endif
 }
 }
 `);

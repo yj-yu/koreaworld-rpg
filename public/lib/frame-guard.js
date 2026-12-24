@@ -14,11 +14,12 @@
 //
 // actions: { dpr(scale) -> undo fn | null, reflect() -> undo fn | null,
 //            quality() -> undo fn | null } ; any may be missing.
+// deep: allow all six resolution steps although play is not far behind (the lowest preset, public/lib/lite.js).
 // grace: measured seconds ignored at the start (loading and first shader builds).
 // Far behind (under half the goal while the GPU is the limit, a weak integrated chip): larger and more
 // resolution steps, a shorter settle, and state.far tells the quality action that a preset step is allowed
 // even where it is otherwise not (desktops): at 5 fps a one-off shader rebuild costs less than staying.
-export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, upAfter = 20, maxWait = 320, grace = 0 } = {}) {
+export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, upAfter = 20, maxWait = 320, grace = 0, deep = false } = {}) {
   const stack = [];
   let slow = 0, calm = 0, since = 1e9, wait = upAfter, lastUp = -1e9, t = 0, dprSteps = 0, noQuality = -1, trial = null;
   let lastFps = 0;
@@ -26,7 +27,7 @@ export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, up
 
   function down(cpu) {
     const tries = [], far = state.far;
-    if (!cpu && dprSteps < (far ? 6 : 2) && actions.dpr) tries.push(['dpr', () => actions.dpr(far ? .8 : .88)]);
+    if (!cpu && dprSteps < (far || deep ? 6 : 2) && actions.dpr) tries.push(['dpr', () => actions.dpr(far ? .8 : .88)]);
     if (actions.reflect && !stack.some(s => s[0] === 'reflect')) tries.push(['reflect', actions.reflect]);
     // When the CPU is the limit a lower preset helps little and costs a lot of the picture:
     // at most one preset step, kept only if it really raised the frame rate (see the trial below).

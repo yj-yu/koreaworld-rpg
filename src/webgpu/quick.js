@@ -154,11 +154,13 @@ export function quicken(renderer, still, again) {
     // An object that comes back has a new buffer on the graphics chip.
     const { buffer } = backend.get(binding);
     if (!last || last.from !== now || last.buffer !== buffer) { sent.set(binding, { from: now, buffer, copy: now.slice() }); return false; }
-    const { copy } = last;
+    // A list may say how much of it is in use, see light/motion.js. The rest is not looked at and not sent.
+    const { copy } = last, used = (binding.nodeUniform.node || binding.nodeUniform).koopUsed ?? copy.length;
     let i = 0;
-    while (i < copy.length && copy[i] === now[i]) i++;
-    if (i === copy.length) return true;
-    copy.set(i ? now.subarray(i) : now, i);
+    while (i < used && copy[i] === now[i]) i++;
+    if (i === used) return true;
+    copy.set(now.subarray(i, used), i);
+    if (used < copy.length) binding.addUpdateRange(0, used);
     return false;
   }
   function send(b) {

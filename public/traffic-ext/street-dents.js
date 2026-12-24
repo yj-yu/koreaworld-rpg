@@ -55,7 +55,7 @@ export function createStreetDents(THREE, specs) {
     r.fresh = false;
     const src = source(r.im, fine), base = src.geometry, list = r.list.map(k => ({ ...k, s: null }));
     seat(list, base.attributes.position, r.spec);
-    const g = dented(THREE, base, list, [0, 0, 0], paintedWheels(base), { high: r.spec.height > 2.2, scuff: false });
+    const g = dented(THREE, base, list, [0, 0, 0], paintedWheels(base), { high: r.spec.height > 2.2, scuff: false, fine: .2 });
     if (!g) return;
     // 차마다 하나인 값은 이 차 한 대 몫만 가진다
     for (const k in g.attributes) { const a = g.attributes[k]; if (a.isInstancedBufferAttribute) g.setAttribute(k, new a.constructor(new a.array.constructor(a.itemSize), a.itemSize, a.normalized)); }

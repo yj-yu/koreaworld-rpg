@@ -50,7 +50,7 @@ function camera() {
 }
 function stage(material, builder, text, macros, inputs) {
   const g = parse(inline(include(text)), macros), main = g.functions.get('main')[0];
-  for (const [name, v] of g.varyings) if (!(name in inputs)) inputs[name] = v.attribute ? () => attributeOf(name, v.type, builder) : () => val(varyingProperty(v.type, 'g_' + name), v.type);
+  for (const [name, v] of g.varyings) if (!(name in inputs)) inputs[name] = v.attribute ? () => attributeOf(name, v.type, builder) : () => v.size ? listOf(name, v) : val(varyingProperty(v.type, 'g_' + name), v.type);
   for (const [name, type] of [['fogColor', 'color'], ['fogNear', 'float'], ['fogFar', 'float'], ['fogDensity', 'float']]) {
     const fog = builder.scene.fog; if (!fog || !g.uniforms.has(name)) continue;
     g.uniforms.delete(name); inputs[name] = val(reference(name === 'fogColor' ? 'color' : name[3].toLowerCase() + name.slice(4), type, fog), type === 'color' ? 'vec3' : 'float');
@@ -62,6 +62,11 @@ function stage(material, builder, text, macros, inputs) {
     else if (type === 'samplerCube') shader.root.vars.set(name, val(cubeNode(u), type));
   }
   return { shader, main };
+}
+// A varying that is a list, such as the joints of a citizen's shadow under a street lamp (public/npc/lamp-shade.js).
+function listOf(name, { type, size }) {
+  const items = Array.from({ length: size }, (_, i) => val(varyingProperty(type, `g_${name}_${i}`), type));
+  return { t: type + '[]', list: i => items[i] || (() => { throw Error('GLSL: index of varying ' + name); })() };
 }
 function attributeOf(name, type, builder) {
   return val(builder.hasGeometryAttribute(name) ? attribute(name, type) : TSL[type](float(0)), type);

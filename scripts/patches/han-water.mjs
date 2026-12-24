@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {riverRipples,lakeRipples} from './water-ripples.mjs';
 import {rings} from './rain-rings.mjs';
-import {bends} from '../../src/han-geo.js';
+import {corners as bends} from '../../src/han-geo.js';
 import {halls,spans} from '../../src/landmarks/sebit-site.js';
 
 import {pierStations} from '../../public/app-ext/han-parts.js';
@@ -860,7 +860,7 @@ ${walk}
   const atPier=i=>'abs(o.x-('+number(packed[i][2])+'))<1.';
   // The bridge mesh offsets each pier from its chord at the pier station.
   const offsets=[5,8,9,23].map(i=>{
-    const points=bends[i];
+    const points=bends[i]; // the arcs stay within a metre of these, too little to show in a reflection
     const pieces=points.slice(1).map(([b,q],j)=>{
       const [a,p]=points[j];
       return '('+number(q-p)+')*C((centre-('+number(a)+'))/'+number(b-a)+')';

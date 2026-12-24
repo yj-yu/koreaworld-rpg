@@ -182,6 +182,13 @@ if(win*step(abs(z-.19),.0015)>.5&&q.r>.86&&q.b<.7)totalEmissiveRadiance*=mix(.42
   // four generic layouts and one of six inks by a whole number from its position, the same number props-ext/sign-extras.js uses to place the
   // name: band below, emblem panel at the left, large discs, dusk hills. Vinyl seams, faded top, dust runs and the light of the five
   // lamps at night on top. Artwork, colours and dirt are estimates; none of it copies a real advertisement.
+  // Church crosses (church-cross, scripts/lib/roof-props/models.mjs): the tubes stay red. At the strength of the other lamps the red
+  // clipped to pale orange after dark. The metal between them takes up their glow, so that the cross also reads red from far away.
+  const CROSS = `
+if(vLY>3.&&vLY<9.3&&abs(vLP.x)<1.42&&abs(vLP.z)<.24&&min(abs(vLP.x),abs(vLP.y-7.2))<.245){
+if(c.r-max(c.g,c.b)>.6)totalEmissiveRadiance=vec3(1.5,.02,.015)*(.35+.85*uN);
+else if(abs(c.r-.624)<.01&&abs(c.b-.651)<.01){float d=abs(max(.24-abs(vLP.x),.24-abs(vLP.y-7.2))-.075);totalEmissiveRadiance+=vec3(.75,.012,.008)*(.3+.7*exp(-d*d/.003))*uN;}
+}`;
   const BOARD = `
 if(vLP.z>.45&&all(lessThan(abs(vColor.rgb-vec3(.012,.06,.13)),vec3(.004)))){
 float id=floor(vStair.z+.5),lay=mod(id,4.),ink=mod(floor(id/4.),6.);
@@ -252,7 +259,7 @@ diffuseColor.rgb*=.84+.28*n2;
 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.15,2.2,2.)+vec3(.02,0.,0.),.3*smoothstep(.25,.85,vLY));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.055,.05),step(.97,n)*step(.4,n2)*.8);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22,vLY))*(.55+.3*n2));}}`)
-      .replace('#include <emissivemap_fragment>', (meta.frag || '#include <emissivemap_fragment>') + STAIR_GLASS + STAIR_BRICK + GOODS + BOARD);
+      .replace('#include <emissivemap_fragment>', (meta.frag || '#include <emissivemap_fragment>') + STAIR_GLASS + STAIR_BRICK + GOODS + CROSS + BOARD);
   };
   wearProp(mat, STAIR_WEAR);
 

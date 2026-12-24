@@ -5,7 +5,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { writeBuildId } from './vite-public-modules.mjs';
 
-// The switch. true: every device with WebGPU gets the new renderer at the normal address, all others the current one.
+// The switch. true: every PC with WebGPU gets the new renderer at the normal address, all others the current one. Phones and
+// tablets (a touch screen) follow later, so they get it only when the player chose it in the settings.
 // false is the way back. For one tab, ?gl=1 opens the current renderer at any time.
 export const DEFAULT = false;
 // While the switch is off: how many PCs in a hundred start with the new renderer without having asked. 0 is nobody, and the way back.
@@ -21,7 +22,8 @@ export function choose(W = window) {
   try {
     if (named) W.sessionStorage.removeItem(KEY);
     // The wish stays with the tab and leaves the address, so that a shared link does not carry it.
-    off = JSON.parse(W.localStorage.getItem('seoulworld-rpg.graphics.v1')) === 'old'; // public/lib/graphics-choice.js
+    const wish = JSON.parse(W.localStorage.getItem('seoulworld-rpg.graphics.v1')); // public/lib/graphics-choice.js
+    off = wish === 'old' || wish !== 'new' && (q.get('touch') === '1' || W.matchMedia('(any-pointer: coarse)').matches);
     if (q.has('gl')) { q.delete('gl'); W.sessionStorage.setItem(KEY, 1); W.history.replaceState(W.history.state, '', W.location.pathname + (q.size ? '?' + q : '') + W.location.hash); off = true; }
     off ||= !!W.sessionStorage.getItem(KEY) || JSON.parse(W.localStorage.getItem('seoulworld-rpg.renderer.v1'))?.until > Date.now();
   } catch {}
@@ -90,7 +92,7 @@ function build() {
   fs.writeFileSync(page, normal.replace(robots, () => switched ? offer : `${offer}\n  <script>(${follow})(window, 'webgpu.html', ${share})</script>`));
   if (switched) {
     writeBuildId(page);
-    console.log('webgpu page: the normal address starts it where the device can');
+    console.log('webgpu page: the normal address starts it on PCs that can');
   }
   else if (share) console.log(`webgpu page: ${share} of 100 PCs start with it`);
   console.log('webgpu page: ' + path.join(to, 'webgpu.html'));

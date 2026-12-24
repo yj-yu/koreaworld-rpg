@@ -334,7 +334,7 @@ function surveyFloor(r,x,z){
     y+=(s.h-s.base)*t;
   }
   if(s.id==='15115303'&&abs(X-6)<5&&Z<5)y+=.98;
-  return {inside,near,eye:inside||near||!!s.gate,y,blend:s.precinct?clamp(1+edge*s.scale/3):clamp(edge*s.scale/4.9)};
+  return {inside,near,eye:inside||near||!!s.gate,y,blend:(s.precinct||s.footprint&&!s.h)?clamp(1+edge*s.scale/3):clamp(edge*s.scale/4.9)};
 }
 function reset(){
   if(active){

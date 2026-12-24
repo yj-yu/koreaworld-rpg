@@ -86,7 +86,7 @@ function stepPerson(A, dt) {
     const s = q ? yaw : A.yaw; A.x += sin(s) * A.v * dt; A.z += cos(s) * A.v * dt;
     if (away(A) < .55) { const d = away(A) || 1; A.x = P().x + (A.x - P().x) / d * .55; A.z = P().z + (A.z - P().z) / d * .55; }
   }
-  const y = ground(A.x, A.z, A.y); A.y += (y - A.y) * min(1, dt * 12);
+  arms()?.block?.(A); const y = ground(A.x, A.z, A.y); A.y += (y - A.y) * min(1, dt * 12);
   A.o.position.set(A.x, A.y, A.z); A.o.rotation.y = A.yaw; A.pose.yaw = A.yaw;
   A.d.step(dt, A.v, undefined, A.pose);
 }
@@ -293,7 +293,7 @@ const SCENES = {
     const g = G(), n = e.n; if ((g.npc.active || []).some(a => a.npc === n)) return false;
     const q = e.q && { ...e.q, y: g.heightAt(e.q.x, e.q.z) }, p = q && away(q) > 14 && spot(1, 14, 0, q) || spot(12, 24, e.end ? -1 : 0); if (!p) return false;
     S.tale = e.u; const A = await person(p, n), me = { n: n.displayName }; S.on = S.hold = S.own = 1; S.reach = 110; let hey = 0; if (!e.end) { say(fill(T.sHere, me)); dest(A.x, A.z, n.displayName); }
-    const box1 = () => box(spot(1, 2.5, 0, A) || A, .5, .36, .38, '#b08a5a'), pile = e.w === 'carry' ? [box1(), box1()] : [];
+    const box1 = () => { const m = box(spot(1, 2.5, 0, A) || A, .5, .36, .38, '#b08a5a'); arms()?.solid?.(m, BOX); return m; }, pile = e.w === 'carry' ? [box1(), box1()] : [];
     S.each = () => { if (away(A) < 16 && !hey) { hey = 1; act(A, 'wave'); } if (e.end) follow(A, 2.2, 1.6); else A.face = away(A) < 16 ? 1 : 0; };
     if (!await press(A, e.end ? '👋' : '💬', fill(T.sTalk, me), 150, 3)) { leave(A); return true; }
     S.each = null; undest(); stop(A); A.face = 1; act(A, 'nod'); speak(A, e.s1, 7);
@@ -322,7 +322,7 @@ const SCENES = {
       it.el?.remove(); it.el = null; S.items = []; drop(m); S.things = []; cue('note', .3); S.each = () => follow(A, 1.8, 2.2); await until(() => away(A) < 2.6, 12);
     }
     for (const [i, m] of pile.entries()) {
-      const C = { x: m.position.x, y: m.position.y - .18, z: m.position.z, height: .4 }; if (!i) { S.door = spot(9, 18, 0, A) || spot(5, 12, 0, A) || A; say(fill(T.sBoxH, { m: pile.length })); }
+      const C = { get x() { return m.position.x; }, get y() { return m.position.y - .18; }, get z() { return m.position.z; }, height: .4 }; if (!i) { S.door = spot(9, 18, 0, A) || spot(5, 12, 0, A) || A; say(fill(T.sBoxH, { m: pile.length })); }
       if (!await press(C, '📦', T.sBox, 200, 2.2)) return true; cue('note', .2); dest(S.door.x, S.door.z, T.sDoor); const lifts = arms(); S.each = () => follow(A, 2.4, 1.4); await lifts?.lift(m, BOX);
       if (!lifts) S.each = () => { const y = g.st.yaw; m.position.set(P().x + sin(y) * .46, P().y + 1, P().z + cos(y) * .46); m.rotation.y = y; follow(A, 2.4, 1.4); };
       if (!await press(S.door, '📦', T.sPut, 200, 2.2)) return true;

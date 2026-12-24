@@ -3,7 +3,7 @@
 // npc.js asks step() once a frame for everybody while the list has something in it or somebody still reacts, and moves nobody itself
 // while step() answers. No THREE and no DOM: tests/street-reacts.mjs runs whole scenes on a flat street.
 // Every time, distance and share here is an estimate.
-import { respond, away } from './street-events.js';
+import { respond, away, KINDS } from './street-events.js';
 const { min, max, abs, sin, cos, atan2, hypot, floor, PI } = Math;
 const cl = (x, a, b) => x < a ? a : x > b ? b : x, wrap = r => atan2(sin(r), cos(r));
 
@@ -158,10 +158,13 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   function beside(a, w) { const s = sin(w.yaw), c = cos(w.yaw), x = w.x - s * .35, z = w.z - c * .35, k = (a.x - x) * c - (a.z - z) * s >= 0 ? .72 : -.72; return [x + c * k, z - s * k, x, z]; }
 
   function calm(a, R) {
+    if (R.phone) return phoning(R);
     set(R, 'calm'); R.v = 0; R.dur = 1.6 + 2.6 * one(a.hs0, R.e.id, 11); const age = a.npc?.age ?? 35;
     if (R.gone > 14 && age >= 13 && !a.strl && !R.kid && one(a.hs0, R.e.id, 12) < .45) { R.pose = 'puff'; R.dur += 1.4; }
     if (R.kid) { say(a, SOOTHE[a.hs0 & 1]); R.dur = max(R.dur, 3); }
   }
+  // witness.js chose this person to report it: they stand where they are and stay on the telephone until they are told to stop
+  function phoning(R) { set(R, 'watch'); R.v = 0; R.act2 = 'call'; R.told = 0; R.dur = 60; R.kid = null; }
   // afterwards: a few words with whoever stands next to them
   function talk(a, R) {
     const role = roleOf(R.e), L = SAY[R.e.kind]; if (!L || kid(a) || role.said > 3) return false;
@@ -262,10 +265,11 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
       case 'go': { const r = hypot(R.tx - a.x, R.tz - a.z); if (r < .15 || R.blk > .8 || R.t > 14) { R.v = 0; set(R, 'watch'); return still(); } return toward(a, R, R.tx, R.tz, R.speed, dt); }
       case 'watch': {
         const what = R.act2 || R.act; R.pose = R.t > .5 && !a.sit && /film|call/.test(what) ? what : null; R.hot = what === 'call' && R.t < 6; R.v = 0;
-        if (what === 'call' && !R.told && R.t > 1.6) { R.told = 1; if (CALL[e.kind]) say(a, CALL[e.kind], 3.2); }
+        if (what === 'call' && !R.told && R.t > 1.6) { R.told = 1; if (R.phone) { a.gm = 0; say(a, R.phone, 4.5); } else if (CALL[e.kind]) say(a, CALL[e.kind], 3.2); }
         // they make room when it comes closer
-        if (!a.sit && !R.stay && e.kind !== 'hit' && e.kind !== 'crash' && d < e.K.ring * .28 && live(e)) { away(e, a.x, a.z, dir); if ((R.probe -= dt) > 0 || (R.probe = .3, heading(a, R, dir.x, dir.z))) return go(a, R, R.hx, R.hz, 1.8, dt); }
+        if (!a.sit && !R.stay && !R.phone && e.kind !== 'hit' && e.kind !== 'crash' && d < e.K.ring * .28 && live(e)) { away(e, a.x, a.z, dir); if ((R.probe -= dt) > 0 || (R.probe = .3, heading(a, R, dir.x, dir.z))) return go(a, R, R.hx, R.hz, 1.8, dt); }
         const over = e.kind === 'hit' && e.who && !(e.who.kdT > 0) && R.t > 3;
+        if (R.phone && R.t < R.dur) return face(a, e.x, e.z);
         if (R.t > R.dur || over && R.t > 4 + (a.hs0 & 3) || !live(e) && R.t > 2) { if (a.sit) { finish(a); return null; } if (!R.said && (R.said = 1, talk(a, R))) return still(); set(R, 'back'); return still(); }
         return a.sit ? null : face(a, e.x, e.z);
       }
@@ -296,6 +300,19 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     // once a frame before anybody steps
     frame(list, simT) { all = list; now = simT; if (count) { count = 0; for (const a of list) if (a.re) count++; } if (!street.any && !count && roles.size) roles.clear(); },
     get busy() { return count > 0; },
+    // For life/callers.js. busyness: metres added to the distance when the caller is chosen; who already has the telephone at the ear comes first
+    canCall: a => !a.re || !/with|help|up|talk|fetch/.test(a.re.ph) && !a.re.phone && !a.re.stay && !a.re.kid,
+    busyness(a) { const R = a.re; return !R ? 0 : R.pose === 'call' ? -20 : /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act) ? 25 : R.ph === 'watch' ? -6 : 0; },
+    phone(a, p, line) {
+      let R = a.re; const runs = R && /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act);
+      if (!runs) {
+        const e = R && hypot(R.e.x - p.x, R.e.z - p.z) < 8 ? R.e : street.live().find(q => !q.K.brief && hypot(q.x - p.x, q.z - p.z) < 8) || { id: 0, kind: 'crash', x: p.x, y: p.y ?? 0, z: p.z, vx: 0, vz: 0, who: null, power: 1, at: clock(), last: Infinity, K: KINDS.crash };
+        const beside = /fire|blast/.test(e.kind) && hypot(e.x - a.x, e.z - a.z) < e.K.run + 1; // first out of the heat
+        R = start(a, e, beside ? 'flee' : 'call', { delay: .3, dur: 4, ring: e.K.ring, speed: 3.2 }, 0); if (e.id) { a.reN = e.id; a.reU = now + 60; roleOf(e).call++; } if (!beside) phoning(R);
+      }
+      R.phone = line;
+      return { on: () => a.re === R && !!R.phone, ready: () => a.re === R && R.ph === 'watch' && R.pose === 'call' && R.t > .9, stop() { if (a.re !== R) return; R.phone = ''; if (R.ph === 'watch') { R.act2 = 'watch'; R.dur = R.t + 2 + (a.hs0 & 3); } } };
+    },
     // run over: whatever they were doing ends, and once they are up again they need a moment
     fallen(a) {
       const e = street.live().find(q => q.kind === 'hit' && q.who === a); if (a.re?.ph === 'up' || !e) return;

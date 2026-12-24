@@ -416,9 +416,9 @@
           "date": "2026-12-23",
           "ko": "카이스트 본원의 이름 있는 건물 125개를 캠퍼스 게임에서 옮겨 와 실제 배치와 땅 높이에 맞춰 세워 주셔서 고맙습니다.",
           "en": "Thank you for bringing the 125 named buildings of the KAIST main campus over from the campus game and setting them on the real ground."
-          },
-          {
-            "date": "2026-12-23",
+        },
+        {
+          "date": "2026-12-23",
           "ko": "주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.",
           "en": "Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays."
         }
@@ -528,6 +528,20 @@
       "name": "GitHub Actions",
       "kind": "bot",
       "match": ["e7cd911927c7d1ac"]
+    },
+    {
+      "id": "usingcolor",
+      "name": "usingcolor",
+      "github": "usingcolor",
+      "kind": "human",
+      "match": [],
+      "notes": [
+        {
+          "date": "2026-12-24",
+          "en": "Thank you for rebuilding Seongsu Bridge with its real wall piers and portals, so the bridge stands where and how it does over the Han.",
+          "ko": "성수대교의 실제 벽식 교각과 출입부를 다시 세워 한강 위 다리가 실제 자리와 모양대로 서도록 해 주셔서 감사합니다."
+        }
+      ]
     }
   ]
 }

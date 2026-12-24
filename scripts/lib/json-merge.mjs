@@ -12,7 +12,7 @@ const byId = list => Object.fromEntries(list.map(entry => ['#' + idOf(entry), en
 // Totals: what each side added counts. Sets: whole entries are compared, because they have no id.
 const TOTALS = /^\/(?:totalAssets|layer2Assets|unitArchAssets|hlod\/(?:blocks|bytes)|stats\/\w+|playgroundsMeta\/(?:count|osm\/\w+)|coverage\/(?:buildings|roads|heightEstimated|kindDefaultOrCommercial))$/;
 const SETS = new Set(['/circles', '/namedBuildings', '/cfg/hanok', '/cfg/pads']);
-// A sum of SHA-256 values over all inputs (scripts/build-playgrounds.mjs): the change of each side counts, as in a total.
+// A sum over all inputs (scripts/build-playgrounds.mjs): the change of each side counts, as in a total.
 const SUMS = new Set(['/playgroundsMeta/inputSum']), HEX = /^"[0-9a-f]{64}"$/;
 const isNumber = value => typeof value === 'number' || JSON.isRawJSON(value);
 const sorted = keys => keys.every((key, i) => !i || keys[i - 1] < key);
@@ -113,8 +113,62 @@ export function mergeSkyline(base, main, branch) {
   return { conflicts: [], data: Buffer.concat([head, Buffer.from(merged.join(''), 'latin1')]) };
 }
 
+// Terrain (encodeTerrainTile and encodeTerrainOverview in src/chunk-format.js): a header, then for every cell a height in
+// 2 bytes, then for every cell its cover in 1 byte. Cells that one side changed are taken from it. A cell that both
+// changed in two ways stays a conflict.
+const TERRAIN = /^public\/chunks\/(?:height_-?\d+_-?\d+|terrain_overview)\.bin$/;
+export function mergeTerrain(base, main, branch) {
+  const refuse = why => ({ conflicts: [why] }), kind = main.toString('latin1', 0, 4), head = kind === 'HDEM' ? 16 : 20;
+  if (!['HDEM', 'HDEO'].includes(kind) || main.length < head) return refuse('(unknown terrain format)');
+  const cells = kind === 'HDEM' ? main.readUInt16LE(12) ** 2 : main.readUInt16LE(16) * main.readUInt16LE(18);
+  if ([base, main, branch].some(side => side.length !== head + cells * 3 || !side.subarray(0, head).equals(main.subarray(0, head)))) return refuse('(another grid)');
+  const data = Buffer.from(main);
+  for (let at = head, i = 0; i < cells * 2; i++) {
+    const size = i < cells ? 2 : 1, same = (a, b) => a[at] === b[at] && (size === 1 || a[at + 1] === b[at + 1]);
+    if (!same(branch, base)) {
+      if (!same(main, base) && !same(main, branch)) return refuse(`(${i < cells ? 'height' : 'cover'} of cell ${i % cells})`);
+      branch.copy(data, at, at, at + size);
+    }
+    at += size;
+  }
+  return { conflicts: [], data };
+}
+
+// Trees of the Han River parks (encode in scripts/build-han-park-trees.mjs): sorted tiles of 250 m, each with its trees.
+// Tiles that one side changed are taken from it. A tile that both changed has to be planted again by the script.
+export const PARK_TREES = 'public/data/han-park-trees.bin';
+export function mergeParkTrees(...sides) {
+  const refuse = why => ({ conflicts: [why] }), read = side => {
+    if (side.length < 6 || side.toString('latin1', 0, 4) !== 'HPTR') return null;
+    const tiles = new Map();
+    let at = 6;
+    for (let n = side.readUInt16LE(4); n--;) {
+      if (at + 6 > side.length) return null;
+      const end = at + 6 + side.readUInt16LE(at + 4) * 8;
+      tiles.set(side.readInt16LE(at) + ',' + side.readInt16LE(at + 2), side.subarray(at, end));
+      at = end;
+    }
+    return at === side.length ? tiles : null;
+  };
+  const [base, main, branch] = sides.map(read);
+  if (!base || !main || !branch) return refuse('(unknown tree format)');
+  const same = (a, b) => a === b || !!a && !!b && a.equals(b), merged = new Map(main);
+  for (const key of new Set([...base.keys(), ...branch.keys()])) {
+    const [old, theirs, ours] = [base, main, branch].map(tiles => tiles.get(key));
+    if (same(ours, old) || same(ours, theirs)) continue;
+    if (!same(theirs, old)) return refuse(`(tile ${key})`);
+    if (ours) merged.set(key, ours); else merged.delete(key);
+  }
+  const tiles = [...merged.values()].sort((a, b) => a.readInt16LE(0) - b.readInt16LE(0) || a.readInt16LE(2) - b.readInt16LE(2));
+  const head = Buffer.from(sides[1].subarray(0, 6));
+  head.writeUInt16LE(tiles.length, 4);
+  return { conflicts: [], data: Buffer.concat([head, ...tiles]) };
+}
+
 // One shared file from the bytes of its three sides.
 export function mergeShared(file, ...sides) {
+  if (TERRAIN.test(file)) return mergeTerrain(...sides);
+  if (file === PARK_TREES) return mergeParkTrees(...sides);
   if (file === SKYLINE) return mergeSkyline(...sides);
   const { conflicts, text } = mergeJsonText(...sides.map(String));
   return { conflicts, data: text === undefined ? undefined : Buffer.from(text) };
@@ -125,7 +179,7 @@ const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json
   'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json',
   SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
-export const isSharedList = file => LISTS.includes(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
+export const isSharedList = file => LISTS.includes(file) || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
 
 // Files that a script makes from those lists. A PR need not make them again. When a PR and main both changed a group,
 // the copy of main is kept whole, so that pictures, labels and counts always belong together, and a PR of its own

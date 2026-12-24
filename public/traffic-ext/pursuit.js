@@ -74,8 +74,31 @@ export function createPursuit(ctx) {
     }
     return null;
   }
+  // 서울: 새로 부른 순찰차는 가장 가까운 경찰서나 지구대 앞(traffic-ext/dispatch.js, data/seoul-bases.json)에서 출발한다. 한 번에 한 대(★3부터 두 대)만
+  //   거기서 오고 나머지는 근처를 돌던 차다. 달려올 시간을 주려고 그동안은 가까운 자리로 다시 놓지 않는다. 추격이 끝나면 그 앞으로 돌아간다
+  const DP = () => globalThis.__game?.traffic?.dispatch, away = new Map();
+  let chase = 0;
+  function fromStation(ag, px, pz) {
+    if (ag.kind !== 'police' || ag.fbN === chase || !DP()?.startAt) return false;
+    let n = 0; for (const [a, b] of away) if (a.pursuit && a.spawnN === b.spawn && Mhypot(a.motion[4] - px, a.motion[6] - pz) > 120) n++;
+    if (n >= (lvlNow >= 3 ? 2 : 1)) return false;
+    ag.fbN = chase;
+    const at = ['police', 'box'].map(k => DP().startAt(k, px, pz, { max: 480, len: ag.len })).filter(Boolean).sort((a, b) => Mhypot(a.x - px, a.z - pz) - Mhypot(b.x - px, b.z - pz))[0];
+    if (!at || spawnAgent(ag, px, pz, 1, null, 0, [at.e, at.s]) === false || !ag.active) return false;
+    const d = Mhypot(at.x - px, at.z - pz); ag.kb = 0; ag.motion[1] = 3; ag.cuT = T() + 12 + d / 8; away.set(ag, { base: at.base, spawn: ag.spawnN, t: 0 });
+    return true;
+  }
+  /** 추격이 끝난 뒤: 차로로 돌아온 차부터 나온 경찰서로 보낸다 */
+  function goHome(dt) {
+    for (const [a, b] of away) {
+      if (!a.active || a.spawnN !== b.spawn || a.em || (b.t += dt) > 90) { away.delete(a); continue; }
+      if (a.fr || a.rb || a.ofc || a.skid || a.motion[2] > 1e5) continue;
+      away.delete(a); DP()?.adopt?.(a, { x: b.base.x, z: b.base.z, base: b.base, siren: false, onStop: r => r.release({ siren: false }) });
+    }
+  }
   // 뒤처진 순찰차의 재합류: 지나온 길 위 플레이어 뒤 보이지 않는 자리, 없으면 둘레 150 ~ 360 m
   function pursuitSpawn(ag, px, pz, salt) {
+    if (fromStation(ag, px, pz)) return;
     ag.cuT = T() + 6;
     for (const back of [105, 135, 165, 80]) {
       const at = trailBehind(back + (salt % 5) * 6);
@@ -268,6 +291,7 @@ export function createPursuit(ctx) {
 
   // 한 프레임: 지나온 길 적기, 차단선, 헬기. 돌려주는 값: 헬기가 지금 플레이어를 보는가
   function frame(dt, px, py, pz, lvl, car, night) {
+    if (lvl && !lvlNow) chase++; else if (!lvl && away.size) goHome(dt);
     pSpeed = WS.speed?.[lvl] || 23; lvlNow = lvl; carNow = car;
     if (lvl) trackPlayer(px, pz, dt); else if (trail.length || tE) trailReset();
     // 플레이어 속도와 앞 방향(차는 차 머리, 걸을 때는 움직이는 쪽)
@@ -309,7 +333,10 @@ export function createPursuit(ctx) {
     get near() { return !!FT?.near; },
     // 순찰차나 걸어서 쫓는 경찰관이 플레이어를 보는가(src/traffic/index.js wanted.tick)
     get sees() { return sees || !!FT?.near; },
+    /** 경찰서에서 나온 차들: Map(차 -> { base }) */
+    away,
     get officers() { return FT?.officers || []; },
+    take: ag => FT?.take(ag) || [],
     dispose() { HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
   };
 }

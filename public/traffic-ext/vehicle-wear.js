@@ -102,7 +102,7 @@ export function createWear() {
       if (r.wrecked) {
         r.t = fx ? fx.burnt(r.t + dt, r) : r.t + dt;
         if (r.boat) r.sunk = min(r.sink, r.sunk + .45 * dt);
-        if (ag) { paint(r); if (r.t > TOW && !ag.parked) ag.respawn ||= 1; }
+        if (ag) { paint(r); if (r.t > TOW && !ag.parked && !r.kept) ag.respawn ||= 1; }
         else if (r.boat && r.t > CLEAR && (!fx || fx.unseen(r))) { recs.delete(ref); continue; } // 다른 배가 온다
       }
       const d = P ? hypot(r.x - P.x, r.z - P.z) : 0;
@@ -150,6 +150,8 @@ export function createWear() {
     douse(id, part) { const r = recs.get(id); return !fx ? 0 : id === 'me' ? fx.douseMine(part) : r ? fx.douse(r, part) : 0; },
     /** 소방차가 가는 중(true)이면 끌 때까지 불이 스스로 꺼지지 않고, 길을 치우는 시간도 멈춘다. 못 가게 되면 false */
     tend(id, on = true) { const r = recs.get(id); if (id === 'me') fx?.tendMine(on); else if (r) r.tended = on; },
+    /** 견인차가 실어 갈 차(true)는 저절로 치우지 않는다. 못 가게 되면 false (wrecks.js) */
+    keep(id, on = true) { const r = recs.get(id); if (id === 'me') fx?.keepMine?.(on); else if (r) { r.kept = on; if (on && r.ag?.respawn === 1) r.ag.respawn = 0; } },
     /** 배가 물에 잠긴 깊이 m 과, 배가 제 길을 가는 빠르기 0..1 */
     sunk: ref => recs.get(ref)?.sunk || 0,
     pace: ref => { const r = recs.get(ref); return !r ? 1 : r.wrecked ? 0 : r.hp < WEAK ? .62 : 1; },

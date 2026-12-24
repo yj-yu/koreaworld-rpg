@@ -26,6 +26,7 @@ const GRADE = {
   8: [[35, 18.85], [65, 20.05], [90, 20.6], [400, 21.53], [600, 21.77], [750, 21.66], [980, 21.02], [1110, 20.82], [1210, 20.8]],
   9: [[80, 23.9], [300, 24], [1100, 24], [1150, 24.6], [1240, 28.2], [1260, 28.6]],
   11: [[-5, 17.1], [21, 18.94], [26, 19.2], [31, 19.3], [76, 19.3], [200, 19.45], [300, 19.35], [330, 19.08], [393, 17.81], [416, 17.6], [550, 17.6], [570, 17.72], [640, 18.65], [670, 18.8], [900, 18.8], [976, 19.4], [1013, 19.4], [1025, 19.05], [1040, 18.2], [1071, 16]],
+  16: [[60, 29.07], [100, 29.9], [140, 30.38], [180, 30.58], [260, 30.94], [340, 31.17], [420, 31.32], [500, 31.38], [620, 31.28], [700, 31.1], [780, 30.9]],
   23: [[310, 17.6], [800, 17.6], [980, 24.5], [1025, 24.5]],
 };
 const BEND = {
@@ -33,7 +34,7 @@ const BEND = {
   11: [[0, -13], [449, 4.5], [550, 4.5], [1024, -13.275]], 18: [[-132, 60], [25, 57], [80, 25.5], [119, 11], [151, 3.7], [198, -2], [875, 3]],
   23: [[195, 5], [453, 4], [538, -1], [602, -3], [666, -2], [729, 1], [870, 2], [918, 2], [1043, 0], [1071, -1]],
 };
-const EXIT = { 3: [[1160, 1175], [1037, 1193]], 15: [[156, 191], [51, 82]], 17: [[751, 790], [724, 783]], 11: [[410, 560], [410, 560]] }; // ramps [side -1, side +1], and the turns on Nodeul
+const EXIT = { 3: [[1160, 1175], [1037, 1193]], 15: [[156, 191], [51, 82]], 16: [[180, 212, 694, 728], [180, 214, 686, 722]], 17: [[751, 790], [724, 783]], 11: [[410, 560], [410, 560]] }; // ramps [side -1, side +1], and the turns on Nodeul
 const POD = { bi: 23, s: 564.7, l: 3.15, a: 8.9, c: 11.2 }; // lounge under Gwangjin Bridge: middle of its footprint, half sizes along and across the bridge
 const along = (c, s) => { for (let i = 1; i < c.length; i++) if (s <= c[i][0]) { const [a, p] = c[i - 1], [b, q] = c[i]; return p + (q - p) * max(0, (s - a) / (b - a)); } return c.at(-1)[1]; };
 const run = (a, z, d, o = []) => { for (let s = a; s < z; s += d) o.push(s); return o; };
@@ -45,7 +46,7 @@ export function bridges(J) {
     const y = GRADE[bi] ? s => along(GRADE[bi], s) : lin(U), off = BEND[bi] ? s => along(BEND[bi], s) : () => 0;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
     const at = pierStations(bi, U);
-    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 8.6 : haunchAt(bi, s));
+    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 10.4 : haunchAt(bi, s));
     const road = bi === 8 ? 19.75 : bi === 9 ? 7.2 : w * 5 / 12;
     const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(s => s > w0 + 15 && s < w1 - 15);
     let ship = -1, bd = 1e9; for (let i = 0; i + 1 < piers.length; i++) { const d = abs((piers[i] + piers[i + 1]) / 2 - (w0 + w1) / 2); if (d < bd) { bd = d; ship = i; } }
@@ -130,7 +131,7 @@ function* footway({ b, s: s0, e, tel, ring }, out) {
   const { bi, hw, y, off } = b, F = out.far, N = out.near, Y = y(s0), O = off(s0), [ox, oz] = b.pt(s0, e * hw), nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz);
   // v: metres from the deck edge towards the road
   const P = (s, v, h = 0) => [-e * (s - s0), y(s) - Y + h, v - e * (off(s) - O)], home = () => { F.at(ox, Y, oz, yaw); N.at(ox, Y, oz, yaw); };
-  const a = s0 - SEG / 2, z = s0 + SEG / 2, ex = EXIT[bi]?.[e > 0 ? 1 : 0], open = s => !(ex && s > ex[0] - 14 && s < ex[1] + 14), W = hw - b.road, K = W + .02;
+  const a = s0 - SEG / 2, z = s0 + SEG / 2, ex = EXIT[bi]?.[e > 0 ? 1 : 0], open = s => !ex?.some((v, i) => !(i & 1) && s > v - 14 && s < ex[i + 1] + 14), W = hw - b.road, K = W + .02;
   const cuts = [...new Set([a, ...run(a + 5, z, 5), ...b.brk.filter(s => s > a && s < z), z])].sort((p, q) => p - q), mapo = bi === 8;
   home();
   for (let i = 0; i + 1 < cuts.length; i++) {
@@ -177,9 +178,9 @@ function* footway({ b, s: s0, e, tel, ring }, out) {
 }
 
 function* pier({ b, s, i }, out) {
-  const F = out.far, N = out.near, [ox, oz] = b.pt(s, 0), yaw = atan2(b.ux, b.uz), yT = b.under(s), bot = WATER - 4, h = yT - bot, top = yT - .35, capH = min(1.9, h * .2), sT = top - capH, wT = min(sT - .1, WATER + 1.8), half = b.pw * .47;
+  const F = out.far, N = out.near, [ox, oz] = b.pt(s, 0), yaw = atan2(b.ux, b.uz), yT = b.under(s), bot = WATER - 4, h = yT - bot, top = yT - .35, wall = b.bi === 16, capH = min(1.9, h * .2), sT = top - capH, wT = wall ? WATER + 1.2 : min(sT - .1, WATER + 1.8), half = b.pw * .47; // wall: Seongsu, wallPier in app-ext/han-parts.js
   F.at(ox, 0, oz, yaw); N.at(ox, 0, oz, yaw); // x is minus the offset across the deck, z runs along it
-  const r = b.twin ? min(1.55, b.pw * .1) : 1.5, col = b.twin ? b.pw * .3 : 0, tall = b.bi !== 9 && sT - wT > 3, t = y => (y - bot) / (wT - bot), foot = y => half * (.98 - .06 * t(y)), rad = y => 2.5 - .15 * t(y), end = y => foot(y) - rad(y) * .134;
+  const r = b.twin ? min(1.55, b.pw * .1) : 1.5, col = b.twin ? b.pw * .3 : 0, tall = !wall && b.bi !== 9 && sT - wT > 3, t = y => (y - bot) / (wT - bot), foot = y => wall ? b.hw * .87 + .8 - .1 * t(y) : half * (.98 - .06 * t(y)), rad = y => wall ? 3.3 - .1 * t(y) : 2.5 - .15 * t(y), end = y => foot(y) - rad(y) * .134;
   const no = i + 1, ship = b.ship === i ? 1 : b.ship + 1 === i ? -1 : 0;
   const word = (str, x, z, fx, fz, hw, y, th, c) => { const S = sin(yaw), C = cos(yaw); out.text(str, ox + C * x + S * z, oz - S * x + C * z, C * fx + S * fz, -S * fx + C * fz, hw, y, th, c); };
   // turned box panel on an end face of the pier, e: which end, x: distance of the face
@@ -206,7 +207,7 @@ function* pier({ b, s, i }, out) {
   }
   for (const e of [-1, 1]) {
     // number plate on the end of the shaft, or of the cap where the pier is short
-    const x = tall ? (b.twin ? col + r * .866 : b.pw * .27 - .2) : half - 1.75 * .134, y = tall ? wT + 2.2 : top - .75, hh = tall ? .62 : .5, w = tall ? 1.05 : .9;
+    const x = tall ? (b.twin ? col + r * .866 : b.pw * .27 - .2) : wall ? b.hw - .4 : half - 1.75 * .134, y = tall ? wT + 2.2 : top - .75, hh = tall ? .62 : .5, w = tall ? 1.05 : .9;
     plate(F, e, x, y, w, hh, [.12, .24, .4]); plate(N, e, x + .028, y + .04, w - .08, hh - .08, WHITE, .006); word('P' + no, e * (x + .045), 0, e, 0, .36, y + hh * .2, hh * .6, [.08, .16, .32]);
     if (ship) { // black and yellow bands on the pier ends beside the navigation span, following the batter
       const y0 = WATER + .75, k = 4, d = (wT - .1 - y0) / k; for (let j = 0; j < k; j++) { const a = y0 + d * j, q = a + d, m = .84 + .1 * hash(no, j, e); F.quad(...[[end(a), a, .98 * e], [end(a), a, -.98 * e], [end(q), q, -.98 * e], [end(q), q, .98 * e]].map(([u, v, p]) => [e * (u + .03), v, p]), tint(j % 2 ? BLACK : AMBER, m)); }

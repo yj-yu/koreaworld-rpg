@@ -3,15 +3,16 @@
 //   G.fires 에 자리를 적는다. 한 대가 와서 한 자리의 불을 다 끄고 둘레 NEXT m 안의 불도 이어서 끈다. 모양은 fire-crew.js.
 // 게임적 단순화: 실제 차량 화재는 신고에서 완전히 끌 때까지 수십 분이고 물도 톤 단위로 든다. 여기서는 승용차 한 대를 20초쯤에 끈다(추정).
 import { wear } from './vehicle-wear.js';
+import { witness } from '../life/witness.js';
 
 const { hypot, max, min } = Math;
-const SEE = 380, CALL = 3, NEXT = 32, REACH = 55, LONG = 95, TRIES = 14;          // 플레이어 둘레 m, 신고까지 초, 이어서 끄는 거리, 호스가 닿는 거리, 소방차가 불 앞까지 못 들어갈 때 호스를 이어 가는 거리, 길을 찾아보는 횟수
+const SEE = 380, CALL = 3, ALONE = 14, LATE = 40, NEXT = 32, REACH = 55, LONG = 95, TRIES = 14;          // 플레이어 둘레 m, 누가 알아채기까지 초, 본 사람이 없을 때의 신고 초, 신고 목록이 멈춰도 부르는 초, 이어서 끄는 거리, 호스가 닿는 거리, 소방차가 불 앞까지 못 들어갈 때 호스를 이어 가는 거리, 길을 찾아보는 횟수
 /** 물이 닿는 동안 불을 다 끄는 데 드는 초: 승용차 20, 버스 34, 여객기 90까지 (추정) */
 export const secondsFor = length => min(90, max(9, 12 + 1.9 * length));
 
 export function createService(ctx) {
   const { toast, dispatch, G } = ctx, given = new Map(), held = new Map();          // given: 갈 수 없는 불 → 다시 물어볼 시각
-  let run = null, F = null, crew = null, crewP = null, wait = 0, seen = new Map(), told = false, named = false, gush = 0, closed = false;
+  let run = null, F = null, crew = null, crewP = null, wait = 0, seen = new Map(), told = false, named = false, seenBy = false, gush = 0, closed = false;
   const stats = { called: 0, out: 0, failed: 0, water: 0 };
   const say = s => toast?.(s);
 
@@ -26,14 +27,16 @@ export function createService(ctx) {
   const wind = () => { const W = G()?.weather?.liveData, a = (+W?.windDirDeg || 0) * Math.PI / 180; return W?.windSpeedMs > 1.5 ? { x: -Math.sin(a), z: Math.cos(a) } : null; };
   const engine = r => { const m = r.ag.motion; return { x: m[4], y: m[5], z: m[6], fx: m[7], fz: m[8], length: r.ag.len, width: r.ag.wid }; };
 
-  function send(f, now) {
+  // 시민이 보고 전화하면(life/witness.js) 그때 출동한다. 본 사람이 없으면 지나가던 운전자나 창가의 사람이 조금 늦게 신고한 것으로 친다(추정)
+  const reported = f => witness.call({ id: 'fire:' + f.id, kind: 'fire', to: 119, x: f.x, y: f.y, z: f.z, see: 60, near: NEXT, alone: ALONE });
+  function send(f, now, by) {
     const r = dispatch.call({ kind: 'firetruck', x: f.x, z: f.z, y: f.y, along: 15 + f.length / 2, min: 11 + f.length / 2, wide: LONG - 5, onStop: arrived, onEnd: ended });
     if (!r) {
       const g = given.get(f.id) || { n: 0 }; g.at = now + 3; if (dispatch.why !== 'busy') g.n++;
       if (g.n > TRIES) { g.at = now + 60; g.n = TRIES - 3; f.tend(false); stats.failed++; } else f.tend(true);          // 올 수 있을지 묻는 동안은 불이 저절로 꺼지지 않는다
       given.set(f.id, g); return;
     }
-    run = r; F = f; f.tend(true); stats.called++; told = named = false; given.delete(f.id); load();
+    run = r; F = f; f.tend(true); stats.called++; told = named = false; seenBy = !!by; given.delete(f.id); load();
   }
   function arrived(r) {
     if (r !== run) return;
@@ -58,18 +61,18 @@ export function createService(ctx) {
     if (!run) {
       if (crew?.busy) crew.update(dt);
       if (!L.length || !P) { if (seen.size) seen.clear(); return; }
-      const now2 = new Map(); let best = null, bd = SEE;
+      const now2 = new Map(); let best = null, bd = SEE, by = null;
       for (const f of L) {
         const t0 = seen.get(f.id) ?? now; now2.set(f.id, t0); const d = hypot(f.x - P.x, f.z - P.z);
-        if (now - t0 >= CALL && d < bd && !(given.get(f.id)?.at > now)) { best = f; bd = d; }
+        if (now - t0 >= CALL && d < bd && !(given.get(f.id)?.at > now)) { const c = reported(f); if (c.state === 'done' || now - t0 > LATE) { best = f; bd = d; by = c.by; } }
       }
-      seen = now2; if (best) send(best, now); return;
+      seen = now2; if (best) send(best, now, by); return;
     }
     // 출동 중: 같은 불의 지금 모습을 따라간다
     const f = F && L.find(x => x.id === F.id); if (f) F = f;
     if (run.state === 'drive') {
       if (!f) { run.release({ siren: false }); return; }          // 치워졌거나 저절로 꺼졌다
-      if (!named && !run.job && run.plan) { named = true; say(run.base ? `🚒 119에 화재 신고가 들어가 ${run.base.name}에서 소방차가 출동했습니다` : '🚒 119에 화재 신고가 들어가 소방차가 출동했습니다'); }          // 갈 길이 정해져야 어느 소방서인지 안다
+      if (!named && !run.job && run.plan) { named = true; const from = run.base?.name; say(seenBy ? from ? `🚒 지나가던 시민이 119에 신고해 ${from}에서 소방차가 출동했습니다` : '🚒 지나가던 시민이 119에 신고해 소방차가 출동했습니다' : from ? `🚒 119에 화재 신고가 들어가 ${from}에서 소방차가 출동했습니다` : '🚒 119에 화재 신고가 들어가 소방차가 출동했습니다'); }          // 갈 길이 정해져야 어느 소방서인지 안다
       f.tend(true); run.aim(f.x, f.z); if (crew && run.left < 160) crew.recruit(run.ag.slot + '-' + stats.called);
       return;
     }

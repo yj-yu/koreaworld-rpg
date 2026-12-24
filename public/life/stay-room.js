@@ -1,0 +1,138 @@
+// 잠깐 머무는 실내의 껍데기 (번들 밖 모듈): 유치장(custody-room.js)과 응급실(er-room.js)이 함께 쓴다.
+// 방의 모양은 부르는 쪽이 만들고, 여기서는 걷기, 벽, 카메라, 그리기, 방 안의 사람들, 미니맵, 나가기를 맡는다.
+// 바깥 장면 대신 자기 조명을 가진 장면 하나를 그린다(가게 안 city-interact.js와 같은 방식). 바깥은 그리지 않는 동안에도 계속 돈다.
+//
+// The shell of a room the player stays in for a while.
+//   const S = await openStay({ kind, name, room, start, onGone });      // null when the player is not on foot
+//     room    { group, W, D, H, solid: [[x0, z0, x1, z1], ...], door: [x, z], counter?: [x, z], dispose?() }. Metres, the origin in the
+//             middle of the floor, the outer walls at W / 2 and D / 2. solid may change while the room is open (a cell door)
+//     start   { x, z, yaw } in the room.   kind: 'custody' | 'er' (picture on the loading screen), name: its heading
+//     at      { x, z } where the building stands in the world (default: where the player is now)
+//     lights  [{ x, y, z, color, power, reach }] a few point lights. hemi, sun: strength of the light from above
+//     ready(S)   async, before the loading screen fades: add people and set S.pose here
+//     onGone(why)   the room is over without S.close(): 'left' (the player flew off, teleported or drove)
+//   S.crew.add({ id, dress, x, z, yaw })   people of the room, as in traffic-ext/emergency-crew.js, but every x, z is world:
+//   S.at(x, z) -> [x, z] world.   S.y: the floor
+//   S.pose = (dt) => ({ x, y, z, yaw, doing })   the player lies or sits there (room metres, y above the floor); null: free to walk
+//   S.walk(x, z, { speed, yaw }) -> true once there: the player is led there (call it every frame); any key does nothing meanwhile
+//   S.lx, S.lz    where the player is in the room.   S.near(x, z, r)
+//   S.offer({ title, line, button, run } | null)   the card at the bottom with its button (E). Show it every frame or once
+//   S.tick = dt => {}   called every frame before the people move
+//   S.close({ x, z, yaw })   out of the room, standing there in the street. Without a place: where they came in
+import { createCrew } from '../traffic-ext/emergency-crew.js';
+import { card, lock } from './carried.js';
+import { loadRoom } from '../ui/room-transition.js';
+import '../ui/indoor-map.js';
+
+const { sin, cos, atan2, hypot, min, max, abs, PI } = Math;
+const G = () => globalThis.__game;
+const wrap = a => atan2(sin(a), cos(a));
+export const inside = (solid, x, z, r) => solid.some(([a, b, c, d]) => x > a - r && x < c + r && z > b - r && z < d + r);
+/** 벽과 가구에서 가장 가까운 쪽으로 밀어낸다. p: 방 좌표 { x, z } */
+export function pushOut(room, p, r) {
+  let hit = false; const w = room.W / 2 - r, d = room.D / 2 - r;
+  for (const [a, b, c, e] of room.solid) {
+    const L = p.x - (a - r), R = c + r - p.x, N = p.z - (b - r), S = e + r - p.z, m = min(L, R, N, S);
+    if (m <= 0) continue; hit = true;
+    if (m === L) p.x = a - r; else if (m === R) p.x = c + r; else if (m === N) p.z = b - r; else p.z = e + r;
+  }
+  if (abs(p.x) > w) { p.x = max(-w, min(w, p.x)); hit = true; } if (abs(p.z) > d) { p.z = max(-d, min(d, p.z)); hit = true; }
+  return hit;
+}
+
+let open = null;
+export const staying = () => open;
+
+export async function openStay(o) {
+  const g = G(), st = g?.st; if (!st || st.mode !== 'walk' || open || st.metro) return null;
+  let S = null; await loadRoom(o.kind || 'custody', o.name, async () => { S = await enter(g, st, o); if (S) await o.ready?.(S); });
+  return S;
+}
+
+async function enter(g, st, { room, start, lights = [], at = null, hemi = 2.6, sun = .9, onGone, name = '' }) {
+  const { THREE, camera, renderer: R } = g, P = st.pos, from = { x: P.x, y: P.y, z: P.z }, D = globalThis.document, person = () => g.getPerson();
+  if (at) P.set(at.x, g.heightAt(at.x, at.z), at.z);
+  // 방은 지금 선 자리에 놓는다. 바닥은 그 둘레의 가장 높은 땅
+  let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = max(y, g.heightAt(P.x + a * room.W / 2, P.z + b * room.D / 2)); if (!Number.isFinite(y)) y = P.y;
+  const ox = P.x - start.x, oz = P.z - start.z, scene = new THREE.Scene();
+  const up = new THREE.HemisphereLight('#f7f9ff', '#bdb6aa', hemi), key = new THREE.DirectionalLight('#ffffff', sun);
+  key.position.set(ox + 2, y + 7, oz + 3); key.target.position.set(ox, y, oz); scene.add(up, key, key.target);
+  for (const l of lights) { const p = new THREE.PointLight(l.color || '#fff4e2', l.power ?? 6, l.reach ?? 8, 2); p.position.set(ox + l.x, y + l.y, oz + l.z); scene.add(p); }
+  room.group.position.set(ox, y, oz); scene.add(room.group); room.group.updateMatrixWorld(true);
+  const stage = await import('../people/stage.js').then(m => g.avatar?.realistic ? m.getStage() : null).catch(() => null);
+  if (st.mode !== 'walk') return null;
+
+  let lx = start.x, lz = start.z, over = false, lead = null, last = null, doing = null;
+  const probe = { x: 0, z: 0 };
+  // 방 안 사람들의 벽: 같은 상자들
+  const coll = { push(p, r) { probe.x = p.x - ox; probe.z = p.z - oz; const hit = pushOut(room, probe, r); if (hit) { p.x = probe.x + ox; p.z = probe.z + oz; } return hit; } };
+  const crew = createCrew({ THREE, scene, coll, surf: () => y, agents: [] });
+  const old = { render: R.render, dist: st.camDist, yaw: st.camYaw, pitch: st.camPitch };
+  R.render = function (sc, cam) {
+    if (sc !== g.scene) return old.render.call(R, sc, cam);
+    const p = person(), par = p?.parent; if (p) scene.add(p);
+    if (stage && stage.levels.group.parent !== scene) stage.room(scene);
+    old.render.call(R, scene, cam); if (p && par) par.add(p);
+  };
+  if (stage) stage.guest = scene;
+  D?.body?.classList.add('ci-inside', 'stay-inside'); lock('stay');
+  if (D && !D.getElementById('stay-css')) { const s = D.createElement('style'); s.id = 'stay-css'; s.textContent = 'body.stay-inside #ci-ui{display:none!important}'; D.head.append(s); }
+
+  function seat(dt) {
+    if (over) return false;
+    if (last && hypot(P.x - last[0], P.z - last[1]) > 3) { gone('left'); return false; }
+    try { S.tick?.(dt); } catch (e) { console.warn('[stay]', e); }
+    if (over) return false;
+    crew.frame(dt);
+    const pose = S.pose?.(dt); g.velVec.set(0, 0, 0); doing = pose?.doing || null; let h = 0;
+    if (pose) { lx = pose.x; lz = pose.z; h = pose.y || 0; st.yaw = pose.yaw; }
+    else {
+      const K = g.keys, on = (...k) => +k.some(c => K.has(c)); let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), a = st.camYaw + PI - atan2(s, f), v = f || s ? on('ShiftLeft', 'ShiftRight') ? 3.4 : 1.7 : 0;
+      if (lead) { const dx = lead.x - lx, dz = lead.z - lz, d = hypot(dx, dz); v = d > .06 ? min(lead.speed, d / max(dt, 1e-3)) : 0; if (v) a = atan2(dx, dz); else if (lead.yaw != null) st.yaw += wrap(lead.yaw - st.yaw) * min(1, dt * 8); }
+      if (v) {
+        probe.x = lx + sin(a) * v * dt; probe.z = lz + cos(a) * v * dt; if (!lead) pushOut(room, probe, .28);
+        g.velVec.set((probe.x - lx) / max(dt, 1e-3), 0, (probe.z - lz) / max(dt, 1e-3)); lx = probe.x; lz = probe.z;
+        st.yaw += wrap(a - st.yaw) * min(1, dt * 12); st.walkPhase += dt * v * 1.7;
+      }
+      lead = null;
+    }
+    P.set(ox + lx, y + h, oz + lz); last = [P.x, P.z]; st.vy = 0; st.onGround = true;
+    const p = person(); p.position.copy(P); p.rotation.set(0, st.yaw, 0, 'YXZ'); p.visible = true;
+    clampCamera(); return true;
+  }
+  Object.defineProperty(seat, 'doing', { get: () => doing });
+  // 카메라가 벽과 천장 밖으로 나가지 않는 거리
+  function clampCamera() {
+    const c = cos(st.camPitch), dx = sin(st.camYaw) * c, dz = cos(st.camYaw) * c, dy = sin(st.camPitch), W = room.W / 2 - .15, Z = room.D / 2 - .15, eye = (seat.focusY ?? 1.6) + (P.y - y); let m = S.dist ?? 3.2;
+    if (dx) m = min(m, ((dx > 0 ? W : -W) - lx) / dx); if (dz) m = min(m, ((dz > 0 ? Z : -Z) - lz) / dz); if (dy > 0) m = min(m, (room.H - .15 - eye) / dy); else if (dy < 0) m = min(m, (eye - .3) / -dy);
+    st.camDist = max(.6, m);
+  }
+  function leave(out) {
+    if (over) return; over = true; open = null; card.hide(); lock('stay', false); crew.dispose();
+    R.render = old.render; if (stage) { stage.guest = null; stage.room(g.scene); }
+    D?.body?.classList.remove('ci-inside', 'stay-inside'); if (st.seat === seat) st.seat = null; if (st.stay === S) st.stay = null;
+    Object.assign(st, { camDist: old.dist, camPitch: old.pitch });
+    if (out) { P.set(out.x, g.surfaceAt?.(out.x, out.z, out.y ?? g.heightAt(out.x, out.z) + .5) ?? g.heightAt(out.x, out.z), out.z); g.streamer?.collider?.push?.(P, .35, P.y + .5); if (out.yaw != null) { st.yaw = out.yaw; st.camYaw = out.yaw + PI; } }
+    st.vy = 0; const p = person(); if (p && st.mode === 'walk') { p.position.copy(P); p.rotation.set(0, st.yaw, 0); }
+    room.group.removeFromParent(); room.dispose?.(); D?.getElementById('mini')?.setAttribute('aria-label', globalThis.__i18n?.tr?.('전국 지도') ?? '전국 지도');
+  }
+  const gone = why => { if (!over) { leave(); onGone?.(why); } };
+  let shown = '';
+  const S = {
+    y, room, scene, crew, name, tick: null, pose: null, dist: 3.2, get over() { return over; }, get lx() { return lx; }, get lz() { return lz; }, seat,
+    group: { position: { x: ox, y, z: oz } }, W: room.W, D: room.D, solid: room.solid, door: room.door, counter: room.counter,   // 미니맵(ui/indoor-map.js)이 읽는다
+    at: (x, z) => [ox + x, oz + z], near: (x, z, r = 1.1) => hypot(lx - x, lz - z) < r,
+    walk(x, z, { speed = 1.3, yaw = null } = {}) { lead = { x, z, speed, yaw }; return hypot(lx - x, lz - z) < .1 && (yaw == null || abs(wrap(yaw - st.yaw)) < .15); },
+    offer(q) { const k = q ? q.title + '|' + (q.button || '') : ''; if (q && k === shown) return card.text(q.title, q.line || ''); shown = k; q ? card.show({ title: q.title, line: q.line, button: q.button, onPress: q.run || null }) : card.hide(); },
+    focus(h) { seat.focusY = h; },
+    /** 매 프레임: 다른 것이 몸을 가져갔으면(비행, 순간이동, 차) 방을 닫는다 */
+    check() { if (!over && (st.mode !== 'walk' || st.seat !== seat)) gone('left'); return !over; },
+    close: out => leave(out || from),
+  };
+  // 셰이더를 미리 만든다: 화면은 아직 가려져 있다
+  if (R.compile) try { const ms = [...R.compile(scene, camera)], props = R.properties, t0 = performance.now(); while (performance.now() - t0 < 1500 && !ms.every(m => { const q = props.get(m)?.currentProgram; return !q?.isReady || q.isReady(); })) await new Promise(r => setTimeout(r, 16)); } catch {}
+  if (st.mode !== 'walk') { leave(); return null; }
+  P.set(ox + lx, y, oz + lz); last = null; st.seat = seat; st.stay = S; st.yaw = start.yaw ?? PI; st.camYaw = st.yaw + PI; st.camPitch = .22; open = S;
+  D?.getElementById('mini')?.setAttribute('aria-label', globalThis.__i18n?.tr?.('위치와 이동 정보') ?? '위치와 이동 정보');
+  return S;
+}

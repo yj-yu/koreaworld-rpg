@@ -109,7 +109,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
     if (R) { p = place(R, hand.er, .085); if (!z.bag && hand.L) { const q = place(hand.L, hand.el, .085); p = p.map((v, i) => (v + q[i]) / 2); } } else p = z.bag ? [P.x - cos(st.yaw) * .33, P.y + .75, P.z + sin(st.yaw) * .33] : [P.x + fx * .4, P.y + 1, P.z + fz * .4];
     m.position.set(p[0], p[1] + (z.bag ? -z.h / 2 - .03 : z.h / 2 + .02), p[2]); m.rotation.set(0, st.yaw + (z.bag ? PI / 2 : 0), 0);
   }
-  function take(m, z) { load = { mesh: m, size: z }; hands.carry(poseOf(z), { arg: armsOf(z) }); }
+  function take(m, z) { lie = lie.filter(b => b.mesh !== m); load = { mesh: m, size: z }; hands.carry(poseOf(z), { arg: armsOf(z) }); }
   const low = (m, z) => ({ x: m.position.x, y: m.position.y - (z.bag ? -z.h / 2 : z.h / 2 - .04), z: m.position.z });
   // Lifts it from where it is (fast: straight into the hand). It always ends in the hands, also when the player walks off early.
   async function lift(m, z, fast) {
@@ -119,9 +119,32 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   function letGo() { if (load) { load = null; hands.carry(null); } }
   // Puts it down at a point of the ground
   async function put(at, yaw = st.yaw) {
-    if (!load) return; const { mesh: m, size: z } = load, mine = load, goal = { x: at.x, y: at.y + z.h / 2 + .01, z: at.z }, set = () => { m.position.set(goal.x, goal.y, goal.z); m.rotation.set(0, yaw, 0); };
+    if (!load) return; const { mesh: m, size: z } = load, mine = load, goal = { x: at.x, y: at.y + z.h / 2 + .01, z: at.z }, set = () => { m.position.set(goal.x, goal.y, goal.z); m.rotation.set(0, yaw, 0); solid(m, z); };
     if (!busy) { busy = true; await hands.do('pick_up', { x: at.x, y: at.y + (z.bag ? z.h : .05), z: at.z }, { away: z.bag ? .4 : .26 + z.d / 2, arg: { ...armsOf(z), got: true }, reach: .6, back: .5, hold: .1, touch: d => { d.arg.got = false; if (load === mine) { letGo(); set(); } } }); busy = false; }
     if (load === mine) { letGo(); set(); }
+  }
+  // ---- boxes that stand on the ground: they stop a body, and give way a little when somebody walks on against them
+  let lie = [];
+  function solid(m, z) { if (!z.bag && !lie.some(b => b.mesh === m)) lie.push({ mesh: m, size: z, vx: 0, vz: 0, turn: 0, quiet: 0 }); }
+  // Keeps a body of radius r out of them. p: { x, y, z }. The player (v: velocity) also pushes.
+  function block(p, r = .26, v = null) {
+    for (const b of lie) {
+      const m = b.mesh.position, dx = p.x - m.x, dz = p.z - m.z, hw = b.size.w / 2, hd = b.size.d / 2; if (abs(dx) > hw + hd + r || abs(dz) > hw + hd + r || p.y > m.y + b.size.h / 2 - .06 || p.y < m.y - 1.5) continue;
+      const c = cos(b.mesh.rotation.y), s = sin(b.mesh.rotation.y), x = dx * c - dz * s, z = dx * s + dz * c, qx = clamp(x, -hw, hw), qz = clamp(z, -hd, hd); let nx = x - qx, nz = z - qz, d = hypot(nx, nz), out = r - d; if (out <= 0) continue;
+      if (d > 1e-4) { nx /= d; nz /= d; } else if (hw - abs(x) < hd - abs(z)) { nx = x < 0 ? -1 : 1; nz = 0; out = r + hw - abs(x); } else { nx = 0; nz = z < 0 ? -1 : 1; out = r + hd - abs(z); }
+      const wx = nx * c + nz * s, wz = nz * c - nx * s; p.x += wx * out; p.z += wz * out; if (!v) continue;
+      const into = -(v.x * wx + v.z * wz); if (into < .5) continue; const go = min(2.2, into * .6), was = -(b.vx * wx + b.vz * wz); if (was >= go) continue;
+      if (!b.quiet) { globalThis.__koopSfx?.cue?.('hit_person_2', clamp(into / 14, .06, .3), m.x, m.z, { rate: 1.3 }); if (into > 3.4) hands.react('bumped', { arg: { x: 0, z: 1, hard: min(.6, into / 9) }, seconds: .8 }); } b.quiet = .5;
+      b.vx -= wx * (go - was); b.vz -= wz * (go - was); b.turn = clamp((qx * nz - qz * nx) * go * 4, -2, 2);          // off the middle it turns
+    }
+  }
+  function slide(dt) {
+    for (const b of lie) {
+      if (!b.mesh.parent) { lie = lie.filter(q => q.mesh.parent); return; } const m = b.mesh.position, v = hypot(b.vx, b.vz), low = b.size.h / 2 + .01; b.quiet = max(0, b.quiet - dt); if (!v && !b.fall) continue;
+      const x = m.x, z = m.z, at = { x: x + b.vx * dt, y: m.y - low, z: z + b.vz * dt }; push(at, min(b.size.w, b.size.d) / 2); const h = ground(at.x, m.y - low + .1, at.z);
+      if (Number.isFinite(h) && h > m.y - low + .09) b.vx = b.vz = 0; else { m.x = at.x; m.z = at.z; b.mesh.rotation.y += b.turn * dt; if (Number.isFinite(h)) { const y = h + low; b.fall = m.y - y > .005 ? (b.fall || 0) + G9 * dt : 0; m.y = b.fall ? max(y, m.y - b.fall * dt) : y; } }          // stops at a kerb, drops off one
+      const k = v ? max(0, v - .35 * G9 * dt) / v : 0; b.vx *= k; b.vz *= k; b.turn *= k;
+    }
   }
   const carry = o => hands.carry('carry_thing', { arg: { two: TWO(o), wide: KINDS[o.kind].r } });
   // A kick: up to the ball from behind, then the leg swings through. On the run it is taken in the stride. The camera says where to.
@@ -228,7 +251,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   }
 
   return {
-    all, add, pick, toss, drop, aim, kick, lift, put, letGo, get load() { return load?.mesh || null; }, get held() { return held; }, get busy() { return busy; }, get mesh() { return mesh; },
+    all, add, pick, toss, drop, aim, kick, lift, put, letGo, solid, block: (p, r, me) => { if (lie.length) block(p, r, me ? velocity() : null); }, get load() { return load?.mesh || null; }, get held() { return held; }, get busy() { return busy; }, get mesh() { return mesh; },
     // for the prompt of city-interact.js
     near(x, z, out) {
       if (busy || load) return; if (held) { const a = aim(); out.push({ kind: 'toss', x: P.x, z: P.z, d: 1.2, r: 2, icon: a.bin ? '🗑️' : a.hoop ? '🏀' : '🫳', label: a.bin ? say.bin : a.hoop ? say.shoot : say.toss, low: a.bin || a.hoop ? 0 : 1 }); return; }
@@ -239,6 +262,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
       if (!(dt > 0)) return; dt = min(dt, .05); if ((scanT -= dt) <= 0 && !hidden) { scanT = 1.1; scan(); }
       if (held && st.mode !== 'walk') { flying = null; busy = false; drop(); }
       if (load) { if (!load.mesh.parent) letGo(); else { load.mesh.visible = st.mode === 'walk'; bear(); } }
+      if (lie.length) slide(dt);
       if (strike && (strike.t -= dt) <= 0) { const { o, shoot } = strike; strike = null; busy = false; if (hypot(o.x - P.x, o.z - P.z) < 1.5) shoot(); }
       if (flying && (flying.t -= dt) <= 0) release();
       if (!all.length) { if (dirty) draw(); return; }

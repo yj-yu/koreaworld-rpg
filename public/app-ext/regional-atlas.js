@@ -1,3 +1,4 @@
+// The country map, fetched when the large map first shows a scope beyond Seoul (src/map.js).
 // A viewport in game metres. Zoom never allocates a country-sized canvas.
 const TILE=16000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -12,7 +13,7 @@ export function shift(camera,ratio,dx,dy,bounds) {
   camera.z=clamp(camera.z+dy*(1/old-1/camera.ppm),bounds.z0,bounds.z1);
 }
 
-export function regionalAtlas(canvas,url,repaint) {
+export function regionalAtlas(canvas,url,repaint,newWorker) {
   let camera, bounds, directory, ground, worker, loading, catalogue, pending, timer, frame, active;
   const tiles=new Map(), gestures=new Map(), mid=new Map();
   let sheets, drawLabels, labelsPending;
@@ -143,7 +144,7 @@ export function regionalAtlas(canvas,url,repaint) {
     if (!next) return;
     if (!worker) {
       try {
-        worker=new Worker(new URL('./regional-worker.js',import.meta.url),{type:'module'});
+        worker=newWorker();
       } catch { return; }
       worker.onmessage=({data})=>{
         pending=null;

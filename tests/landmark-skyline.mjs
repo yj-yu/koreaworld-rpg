@@ -79,10 +79,48 @@ async function sample(doc, version) {
   return { lm, batch, LandmarkAssembler, scene };
 }
 
+// The skyline uses the same assembler as the close models. At a material seam
+// the two copies of each edge have to match and run in opposite directions.
+function checkShells(Assembler) {
+  function check(make, triangles, boundary = 0) {
+    const a = new Assembler();
+    make(a);
+    const { pos, col, nor, uv } = a.b.stone;
+    assert.equal(pos.length, triangles * 9);
+    assert.equal(nor.length, pos.length);
+    assert.equal(col.length, pos.length);
+    assert.equal(uv.length, triangles * 6);
+    for (const attr of [pos, nor, col, uv]) assert.ok(attr.every(Number.isFinite));
+    const edges = new Map();
+    for (let i = 0; i < pos.length; i += 9) {
+      const vertex = k => pos.slice(i + 3 * k, i + 3 * k + 3).map(v => Math.round(v * 1e6)).join();
+      for (let k = 0; k < 3; k++) {
+        const p = vertex(k), q = vertex((k + 1) % 3);
+        assert.notEqual(p, q);
+        assert.ok(!edges.has(p + '/' + q), 'duplicate directed edge');
+        edges.set(p + '/' + q, q + '/' + p);
+      }
+    }
+    const open = [...edges.values()].filter(e => !edges.has(e));
+    assert.equal(open.length, boundary, 'unexpected open edges at ' + open.slice(0, 2));
+  }
+  check(a => a.frustum('stone', 6, 10, 8, 4, 3, 2, 1, 5, 11, .42, 0xcebca9, 1, 3, true, true), 44);
+  check(a => a.ringShell('stone', 6, 10, 8, 4, 5, 3, 3.5, 2, 11, .76, .42, 0xcebca9), 88);
+  // A raised gallery also needs a soffit. A dome has one rim at the base.
+  check(a => a.splitArcWall('stone', 6, 10, 8, 5, 4, 3, 2, 5, -.3, 2.8, 11, .6, .42, 0xcebca9), 92);
+  check(a => a.dome('stone', 6, 10, 8, 5, 3, 4, 11, 4, 0xcebca9, { ry: .42, ribs: 6 }), 77, 11);
+  for (const panelled of [false, true]) {
+    check(a => a.curvedShell('stone', 6, 10, 8, 12, 8, .4, 4, 3, .42,
+      (u, v) => u * v + v * v, 0xcebca9, (u, v) => .4 + u * v, panelled), 76);
+  }
+}
+
+
 let old, now, disposed = 0;
 try {
   old = await sample(legacy, 'cached');
   now = await sample(data, 'live');
+  checkShells(now.LandmarkAssembler);
   const { lm, batch } = now;
   const trim = now.scene.getObjectByName('lm-roof-lights');
   assert.equal(old.scene.getObjectByName('lm-roof-lights'), undefined);

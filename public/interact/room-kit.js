@@ -87,7 +87,7 @@ function mirror(THREE, M, dark) {
 }
 
 export function createKit(THREE, o) {
-  const { W, D, H, low = false, seed = 1, hour = 13, dark = false, level = dark ? .5 : 1, bounce = .5 } = o, M = materials(THREE), C = new THREE.Color();
+  const { W, D, H, low = false, seed = 1, hour = 13, dark = false, level = dark ? .5 : 1, light = dark ? 1.15 : LIGHT, bounce = .5 } = o, M = materials(THREE), C = new THREE.Color();
   const groups = {}, occ = [], lamps = [], windows = [], rnd = random(seed), linear = new Map();
   const G = name => groups[name] ||= { p: [], n: [], u: [], c: [], i: [], hard: [] };     // hard: vertices lit one by one
   const lin = col => { let v = linear.get(col); if (!v) { C.set(col); linear.set(col, v = [C.r, C.g, C.b]); } return v; };
@@ -265,6 +265,19 @@ export function createKit(THREE, o) {
     }
   }
   // ---- done: the meshes. art(at, random) paints the goods of this kind of shop on the sheet
+  // Round pictures that turn, such as the drum of a running washer. way 1: always the same way round. 0: a while each way, with a rest.
+  const wheels = []; function wheel(x, y, z, size, yaw, cell, way = 1, speed = 4.6) { wheels.push([x, y, z, size / 2, cos(yaw), sin(yaw), cell, way, speed]); }
+  function wheelMesh() {
+    const geo = new THREE.BufferGeometry(), p = new Float32Array(wheels.length * 12), u = [], ix = [], at = new THREE.BufferAttribute(p, 3), C4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    wheels.forEach((w, i) => { for (const [a, b] of C4) u.push(...cellUV(w[6], (a + 1) / 2, (b + 1) / 2)); ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
+    const turn = t => {
+      for (let i = 0, k = 0; i < wheels.length; i++) { const [x, y, z, h, cs, sn, , way, speed] = wheels[i], q = (t + i * 5.3) % 24, on = q < 10 ? q : q < 12 ? 10 : q < 22 ? 22 - q : 0, a = way ? (t + i) * speed : on * speed, c = cos(a) * h, s = sin(a) * h;
+        for (let j = 0; j < 4; j++) { const e = C4[j][0], f = C4[j][1], r = e * c - f * s; p[k++] = x + r * cs; p[k++] = y + e * s + f * c; p[k++] = z - r * sn; } }
+      at.needsUpdate = true;
+    };
+    at.setUsage(THREE.DynamicDrawUsage); turn(0); geo.setAttribute('position', at); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(wheels.length * 12).fill(.42), 3)); geo.setIndex(ix);
+    const mesh = new THREE.Mesh(geo, M.print); mesh.name = 'room-wheels'; mesh.frustumCulled = false; return { mesh, turn };
+  }
   function finish(layer, art) {
     bake();
     if (R) for (const g of Object.values(groups)) {
@@ -275,8 +288,9 @@ export function createKit(THREE, o) {
     for (const n of ['matte', 'gloss', 'metal']) { M[n].map = skin; M[n].envMap = env; } M.print.map = skin; M.glass.envMap = env;
     M.gloss.envMapIntensity = dark ? .7 : .8; M.metal.envMapIntensity = 1; M.matte.envMapIntensity = .35;
     for (const [n, spec] of [['floor', o.floor], ['wall', o.wall], ['ceil', o.ceil]]) { const f = surface(THREE, spec, seed, low); maps.push(f.t); M[n].map = f.t; M[n].roughness = f.rough; M[n].envMap = env; M[n].envMapIntensity = n === 'floor' ? .75 : .25; }
-    for (const n of ['matte', 'gloss', 'metal', 'floor', 'wall', 'ceil']) M[n].color.setScalar(o.gain || GAIN);
-    let tris = 0;
+    for (const n of ['matte', 'gloss', 'metal', 'floor', 'wall', 'ceil']) M[n].color.setScalar((o.gain || GAIN) / light);
+    M.matte.envMapIntensity *= light; for (const n of ['floor', 'wall', 'ceil']) M[n].envMapIntensity *= light;
+    let tris = 0, turn;
     for (const [name, g] of Object.entries(groups)) {
       if (!g.i.length) continue; const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); if (g.n.length) geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); if (g.u.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2));
@@ -284,11 +298,12 @@ export function createKit(THREE, o) {
       const mesh = new THREE.Mesh(geo, M[name]); mesh.name = 'room-' + name; mesh.frustumCulled = false; mesh.layers.set(layer); if (name === 'glass') mesh.renderOrder = 3; group.add(mesh); delete groups[name];
     }
     if (pane) { pane.layers.set(layer); M.pane.color.set('#26313f').lerp(new THREE.Color('#d3e6f5'), DAY(hour)); group.add(pane); if (R) { const b = new THREE.Mesh(pane.geometry, M.pane); b.position.set(0, pane.position.y, -D - pane.position.z); b.layers.set(layer); group.add(b); } }
+    if (wheels.length) { const w = wheelMesh(); w.mesh.layers.set(layer); group.add(w.mesh); turn = w.turn; tris += wheels.length * 2; }
     group.userData.triangles = tris;
-    return { group, openFront: pane ? open => { pane.visible = !open; } : undefined, release: () => maps.forEach(t => t.dispose()) };
+    return { group, light, turn, openFront: pane ? open => { pane.visible = !open; } : undefined, release: () => maps.forEach(t => t.dispose()) };
   }
   // How high the things on each blocked patch of floor stand, for the camera: written as its fifth number.
   function tops(solid) { for (const s of solid) { let top = s[4] || 0; for (let k = 0; k < occ.length; k += 6) { const x = (occ[k] + occ[k + 3]) / 2, z = (occ[k + 2] + occ[k + 5]) / 2; if (occ[k + 1] < 1.9 && x > s[0] - .1 && x < s[2] + .1 && z > s[1] - .1 && z < s[3] + .1) top = max(top, occ[k + 4]); } s[4] = round(top * 100) / 100; } return solid; }
-  return { tops, box, lathe, cyl, tube, sheet: sheetOf, print, glow, glass, wall, front, shadow, rnd, finish, W, D, H, low };
+  return { tops, box, lathe, cyl, tube, sheet: sheetOf, print, wheel, glow, glass, wall, front, shadow, rnd, finish, W, D, H, low };
 }
-const GAIN = 2.9;
+const GAIN = 2.9, LIGHT = 1.7;   // LIGHT: people stand in stronger lamps than the baked room, whose own colours are taken back by as much

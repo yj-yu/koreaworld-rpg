@@ -1,79 +1,147 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, cgp-gate ([JS-DIET-8] localFrame 재사용)
+// Seoul Children's Grand Park, near exit 1 of line 7.
+// Seoul Monthly, Apr 2024, pp 10-11. Form, colours and spans estimated.
+// Tile repairs completed 2024-12-18 (Seoul Facilities Corporation).
 import { CGP_GATE_SPEC, localFrame } from '../index.js';
-import { gridGround, orientedQuad } from '../shapes.js';
+import { verticalDisc, gridGround } from '../shapes.js';
 
 export function buildCgpGate(A) {
-  const o = CGP_GATE_SPEC, ry = o.ry, ground = gridGround(o.gx, o.gz, o.gH), { P, V, box } = localFrame(A, ry);
-  const minGround = (lx, lz, w, d) => Math.min(ground(lx - w / 2, lz - d / 2), ground(lx + w / 2, lz - d / 2), ground(lx + w / 2, lz + d / 2), ground(lx - w / 2, lz + d / 2));
-  const fwd = [Math.sin(ry), 0, Math.cos(ry)];
-  const vDisc = (bucket, lx, cy, lz, r, hex, f) => {
-    const g = A.b[bucket], [cr, cg, cb] = A.rgb(hex, 1), n = [fwd[0] * f, 0, fwd[2] * f];
-    for (let i = 0; i < 16; i++) {
-      const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2;
-      const p0 = V(lx, cy, lz), p1 = V(lx + Math.cos(a0) * r, cy + Math.sin(a0) * r, lz), p2 = V(lx + Math.cos(a1) * r, cy + Math.sin(a1) * r, lz);
-      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
-      if ((uy * vz - uz * vy) * n[0] + (ux * vy - uy * vx) * n[2] >= 0) g.pushTri(...p0, ...p1, ...p2, cr, cg, cb);
-      else g.pushTri(...p0, ...p2, ...p1, cr, cg, cb);
+  const o = CGP_GATE_SPEC, { V, col, box } = localFrame(A, o.ry);
+  const beam = (x, y, z, w, h, d, c, b = 'heritage') => A.box(b, ...V(x, y, z), w, h, d, o.ry, c, 0, 0, true);
+  const green = 0x286150, red = 0xa33022, gold = 0xffdfa2, ink = 0x211817, blue = 0x315d79;
+  // Heights in cm on the 12 x 7.2 m walk, from height_8_1.bin at 1.5 x 1.8 m intervals.
+  const level = [
+    [-58, -51, -43, -34, -21, -1, 24, 45, 65],
+    [-60, -49, -36, -23, -11, 2, 27, 52, 77],
+    [-51, -38, -25, -13, 0, 13, 31, 56, 80],
+    [-44, -30, -15, -2, 11, 23, 36, 59, 84],
+    [-41, -26, -11, 3, 18, 33, 47, 63, 87],
+  ];
+  const heightCm = gridGround([-4, -3, -2, -1, 0, 1, 2, 3, 4], [-2, -1, 0, 1, 2], level);
+  const corner = (i, j, dh = .06) => V(1.5 * i, heightCm(i, j) / 100 + dh, 1.8 * j);
+  // Half-brick cells put the same vertices on both sides of every joint.
+  // Offset the colour alone so adjacent courses agree on a sloping walk.
+  const clay = [0xb5907b, 0xad8371, 0xbb9882, 0xb38c7b];
+  for (let j = -12; j < 12; j++) for (let i = -24; i < 24; i++) {
+    const a = i / 6, b = (i + 1) / 6, c = j / 6, d = (j + 1) / 6;
+    const brick = (i + (j & 1)) >> 1;
+    const hex = a === -4 || b === 4 || c === -2 || d === 2 ? 0xd3caba : clay[(brick * (j | 1) + j * 3) & 3];
+    A.b.stone.pushQuad(...corner(b, c), ...corner(a, c), ...corner(a, d), ...corner(b, d), ...A.rgb(hex));
+  }
+
+  A.koreanRoof(0, 8.2, 0, 2 * o.hw, 2 * o.hd, 3.6, o.ry, blue, green, blue);
+  beam(0, 7.29, 0, 24.8, .1, 12.4, green);
+  beam(0, 4.96, 0, 25.2, .43, 11.2, green);
+  for (let i = -5; i <= 5; i++) beam(i * 2, 4.69, 0, .31, .32, 10.9, i % 2 ? red : blue);
+  const { pedestal: p, kiosk: k, planter: a } = o;
+  for (const s of [-1, 1]) {
+    // Skirt the outside of the apron on the downhill side, too.
+    const edge = (i, h) => {
+      const x = s * Math.min(i - 4, 4), z = s * Math.min(10 - i, 2);
+      return corner(x, z, h);
+    };
+    for (let i = 0; i < 12; i++)
+      A.b.stone.pushQuad(...edge(i, -.2), ...edge(i + 1, -.2), ...edge(i + 1, .06), ...edge(i, .06), ...A.rgb(0xcbc5bb));
+    beam(0, 4.59, s * 1.17, 24.6, .4, .46, red);
+
+    // Both pier heads reach the same lintel above two different plinths.
+    const x = s * o.footX, y = s < 0 ? -.45 : 2.38;
+    box('stone', x, -2, 0, p.w, y + 2, p.d, 0xcbc5bb);
+    for (const t of [-1, 1]) {
+      col(x, y - .02, t * 1.17, .56, 5.08 - y, red);
+      beam(x, 4.54, t * 1.17, 1.4, .45, 1.4, green);
     }
-  };
-  const g = A.b.stone, NX = 8, NZ = 4;
-  for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
-    const x0 = -o.hw + (2 * o.hw) * i / NX, x1 = -o.hw + (2 * o.hw) * (i + 1) / NX;
-    const z0 = -o.hd + (2 * o.hd) * j / NZ, z1 = -o.hd + (2 * o.hd) * (j + 1) / NZ;
-    orientedQuad(g, V(x0, ground(x0, z0) + 0.06, z0), V(x1, ground(x1, z0) + 0.06, z0), V(x1, ground(x1, z1) + 0.06, z1), V(x0, ground(x0, z1) + 0.06, z1), [0, 1, 0], ...A.rgb((i + j) % 2 ? 0xbdb7ad : 0xc9c3b9, 1), 0.64, 0.68);
-  }
-  for (let i = 0; i < NX; i++) {
-    const x0 = -o.hw + (2 * o.hw) * i / NX, x1 = -o.hw + (2 * o.hw) * (i + 1) / NX, xm = (x0 + x1) / 2;
-    box('stone', xm, ground(xm, o.hd) - 0.9, o.hd - 0.2, x1 - x0, 1.05, 0.4, 0xa9a397);
-  }
-  const pd = o.pedestal, bands = [0xe2483d, 0xf2b632, 0x3aa655, 0x2f7fc1];
-  for (const s of [-1, 1]) {
-    const lx = s * o.footX, gMin = minGround(lx, 0, pd.w, pd.d) - 1;
-    box('stone', lx, gMin, 0, pd.w, pd.top - gMin, pd.d, 0xd6d0c4);
-    box('stone', lx, pd.top, 0, pd.w + 0.3, 0.22, pd.d + 0.3, 0xe6e0d5);
-    bands.forEach((hex, k) => box('accent', lx, pd.top - 0.32 - k * 0.2, 0, pd.w + 0.06, 0.12, pd.d + 0.06, hex));
-  }
-  const k = o.crown / (o.footX * o.footX), archY = x => o.crown - k * x * x, SEG = 24, x0a = -Math.sqrt((o.crown - pd.top + 0.4) / k);
-  const pts = Array.from({ length: SEG + 1 }, (_, i) => { const x = x0a + (-2 * x0a) * (i / SEG); return [x, archY(x)]; });
-  for (const zr of [-o.ribZ, o.ribZ]) for (let i = 0; i < SEG; i++) {
-    const [xa, ya] = pts[i], [xb, yb] = pts[i + 1], th = 0.32 + 0.16 * (Math.abs((xa + xb) / 2) / -x0a);
-    A.beam('metal', ...V(xa, ya, zr), ...V(xb, yb, zr), th, 0xeef1f4);
-    A.beam('glow', ...V(xa, ya - th * 0.95, zr), ...V(xb, yb - th * 0.95, zr), 0.05, 0xfff1d6);
-  }
-  for (let i = 2; i < SEG - 1; i += 2) A.beam('metal', ...V(pts[i][0], pts[i][1], -o.ribZ), ...V(pts[i][0], pts[i][1], o.ribZ), 0.12, 0xdfe3e8);
-  const pY = archY(0) - 2.7;
-  box('accent', 0, pY, 0, 7, 1.2, o.ribZ * 2 - 0.5, 0x1f6fb8);
-  box('accent', 0, pY + 0.15, 0, 6.4, 0.9, o.ribZ * 2 - 0.42, 0xf6f3ea);
-  for (const dy of [-0.07, 1.17]) box('glow', 0, pY + dy, 0, 7.1, 0.08, o.ribZ * 2 - 0.45, 0xffe2a8);
-  for (const s of [-1, 1]) A.beam('metal', ...V(s * 3, pY + 1.2, 0), ...V(s * 3, archY(s * 3) - 0.3, 0), 0.05, 0xc8ced6);
-  for (const f of [-1, 1]) [-2.25, -0.75, 0.75, 2.25].forEach((xx, i) => vDisc('accent', xx, pY + 0.6, f * (o.ribZ - 0.18), 0.3, bands[i], f));
-  const canH = (u, v) => 6.5 + 0.9 * (1 - 4 * u * u) - 0.35 * (4 * v * v), CW = 14, CD = 9.2;
-  A.curvedShell('accent', 0, 0, 0, CW, CD, 0.16, 10, 6, ry, canH, 0xf4f2ec);
-  for (const xx of [-6, -3, 0, 3, 6]) for (const s of [-1, 1]) A.beam('metal', ...V(xx, archY(xx) - 0.3, s * o.ribZ), ...V(xx, canH(xx / CW, s * 0.5) - 0.02, s * CD / 2), 0.035, 0x9aa3ad);
-  for (const xx of [-5, -1.7, 1.7, 5]) for (const zz of [-2.4, 2.4]) box('glow', xx, canH(xx / CW, zz / CD) - 0.3, zz, 0.42, 0.1, 0.42, 0xfff0d0);
-  for (const s of [-1, 1]) {
-    for (const tx of o.turnstileX) {
-      const lx = s * tx, gy = ground(lx, o.turnstileZ);
-      box('metal', lx, gy, o.turnstileZ, 0.32, 1, 1.1, 0xb7bec6);
-      box('glow', lx, gy + 1, o.turnstileZ + 0.4, 0.2, 0.05, 0.2, 0x9cf0a8);
+    // The leaves are parked against the piers. The park has free entry.
+    beam(x, y, 0, 1.92, 5 - y, 1.3, green);
+    for (let j = -2; j <= 2; j++) beam(x, y, j * .25, 2.02, 5 - y, .09, red);
+
+    const u = s * k.x, sill = s < 0 ? .25 : 1.4;
+    box('stone', u, -2, k.z, k.w + .2, sill + 2, k.d + .2, 0xcbc5bb);
+    box('glass', u, sill, k.z, k.w, 3.1 - sill, k.d, 0x9fc0d4);
+    beam(u, 3.1, k.z, 2.64, .2, 2.1, green);
+    beam(u, 2.58, k.z, 2.26, .08, 1.78, green);
+    for (const t of [-1, 1]) {
+      col(u + t * .82, 3.28, k.z, .2, 1.74, red);
+      beam(u + t, sill, k.z, .18, 3.11 - sill, 1.76, red);
     }
-    const kk = o.kiosk, lx = s * kk.x, gB = minGround(lx, kk.z, kk.w, kk.d), gT = ground(lx, kk.z);
-    box('stone', lx, gB - 0.6, kk.z, kk.w + 0.2, gT + 0.35 - (gB - 0.6), kk.d + 0.2, 0xcbc5bb);
-    box('glass', lx, gT + 0.35, kk.z, kk.w, kk.h - 0.35, kk.d, 0x9fc0d4);
-    box('accent', lx, gT + kk.h, kk.z, kk.w + 0.7, 0.22, kk.d + 0.7, s < 0 ? 0xf2b632 : 0x2f7fc1);
-    box('glow', lx, gT + kk.h - 0.18, kk.z + kk.d / 2 + 0.36, kk.w + 0.4, 0.08, 0.04, 0xfff0d0);
+
+    const b = s * (a.x0 + a.x1) / 2;
+    box('stone', b, -2, 0, a.x1 - a.x0, y + 2, a.d, 0xcbc5bb);
+    for (let i = -2; i <= 2; i++) box('dark', b, y, i * 1.9, 1.5, .63 + .16 * (i & 1), 1.85, 0x477238);
+
+    for (const [y0, h, c] of [[5.34, .19, red], [6.16, .17, red], [6.33, .07, gold], [6.95, .35, green]]) {
+      beam(0, y0, s * 5.5, 24.6, h, .34, c);
+      beam(s * 12, y0, 0, .34, h, 10.66, c);
+    }
+    for (let i = -30; i <= 30; i++) beam(i * .4, 5.5, s * 5.5, .088, .67, .09, red);
+    for (let i = -3; i <= 3; i++) {
+      col(i * 4, 5.35, s * 5.2, .31, 2.04, red);
+      beam(i * 4, 6.67, s * 5.27, .92, .34, 1.1, blue);
+      beam(i * 4, 7, s * 5.42, 1.36, .31, 1.44, red);
+    }
+    // Wrap the painted balustrade and bracket course around the end bays.
+    for (let j = -13; j <= 13; j++) beam(s * 12, 5.5, j * .4, .09, .67, .088, red);
+    for (let j = -1; j <= 1; j++) {
+      col(s * 12, 5.35, j * 2.6, .31, 2.04, red);
+      beam(s * 12, 6.67, j * 2.6, 1.1, .34, .92, blue);
+      beam(s * 12, 7, j * 2.6, 1.44, .31, 1.36, red);
+    }
+    for (let j = -8; j <= 8; j++)
+      A.beam('heritage', ...V(s * 12, 7.34, j * .72), ...V(s * 15.4, 9.136, j * .93), .13, j % 2 ? green : red);
+    // Use the four segments of the roof edge for the soffit and bargeboard.
+    const center = V(0, 7.42, 0);
+    let prev = V(-s * 15.4, 9.136, -s * 8.1);
+    for (let i = -16; i <= 16; i++) {
+      const q = Math.abs(i) / 16, lift = .936 * (q < .5 ? .466 * q : 1.534 * q - .534);
+      const z = s * 8.1 * (.96 + .04 * (q < .5 ? .5 * q : 1.5 * q - .5));
+      const end = V(s * i * .9625, 8.2 + lift, z);
+      if (i % 8 === 0) {
+        A.b.heritage.pushTri(...center, ...end, ...prev, ...A.rgb(green));
+        A.beam('heritage', ...prev, ...end, .15, green);
+        prev = end;
+      }
+      A.beam('heritage', ...V(s * i * .75, 7.34, z * .74), ...end, .13, i % 2 ? green : red);
+      if (q < 1) {
+        const pt = (t, d) => V(s * (i / 16 + d) * (15.4 - 8.624 * t), 8.27 - (d ? .13 : 0) + 3.6 * t ** 1.55 + lift * (1 - t), z * (1 - t));
+        for (const a of [-.012, 0]) for (let t = 0; t < 1; t += .25) {
+          const b = a + .012;
+          A.b.heritage.pushQuad(...pt(t, a), ...pt(t, b), ...pt(t + .25, b), ...pt(t + .25, a), ...A.rgb(0x638aa3));
+        }
+      }
+    }
+    beam(0, 4.925, s * 4.8, 22, .06, .2, gold, 'glow');
   }
-  const pl = o.planter;
-  for (const s of [-1, 1]) {
-    const lx = s * (pl.x0 + pl.x1) / 2, w = pl.x1 - pl.x0, gB = minGround(lx, 0, w, pl.d) - 0.6, gT = ground(lx, 0);
-    box('stone', lx, gB, 0, w, gT + pl.h - gB, pl.d, 0xc4beb2);
-    box('dark', lx, gT + pl.h, 0, w - 0.3, 0.12, pl.d - 0.3, 0x3f5f2e);
-    for (let i = 0; i < 4; i++) box('dark', lx, gT + pl.h + 0.1, -3.6 + i * 2.4, w - 0.6, 0.55 + (i % 2) * 0.2, 1.6, 0x4a7034);
+
+  // Six hand-drawn syllables, 어린이대공원. The station is on the +Z side.
+  beam(0, 5.63, 5.88, 7.8, 1.52, .5, red);
+  beam(0, 5.7, 6.15, 7.62, 1.38, .08, ink);
+  const disc = verticalDisc(A, V, 'heritage');
+  for (const [x, y, r] of [[3, 5, 2.6], [27, 5, 2.6], [53, 8, 1.9], [63, 2, 1.9]]) {
+    disc((x - 35) / 10, 6.9 - y / 10, 6.2, r / 10, 0, Math.PI * 2, 16, gold);
+    disc((x - 35) / 10, 6.9 - y / 10, 6.21, (r - .94) / 10, 0, Math.PI * 2, 16, ink);
   }
-  for (const s of [-1, 1]) for (const lz of [o.hd - 0.8, -o.hd + 0.8]) {
-    const lx = s * (o.hw - 0.7), gy = ground(lx, lz) - 0.3, [px, pz] = P(lx, lz);
-    A.frustum('metal', px, gy, pz, 0.11, 0.11, 0.07, 0.07, 6.2, 8, ry, 0x4a5058, 0, 0, true, false);
-    box('metal', lx, gy + 6.15, lz, 0.5, 0.16, 0.5, 0x4a5058);
-    box('glow', lx, gy + 6, lz, 0.4, 0.14, 0.4, 0xffe6b8);
+  for (const line of [
+    [9, 0, 9, 10],
+    [6.5, 5, 9, 5],
+    [12, 0, 17, 0, 17, 2, 12, 2, 12, 5, 17, 5],
+    [21, 0, 21, 6],
+    [13, 7, 13, 10, 21, 10],
+    [33, 0, 33, 10],
+    [40, 1, 36, 1, 36, 9, 40, 9],
+    [42, 0, 42, 10],
+    [45, 0, 45, 10],
+    [42, 5, 45, 5],
+    [49, 0, 57, 0, 57, 3],
+    [53, 2, 53, 5],
+    [48, 5, 58, 5],
+    [60, 5, 66, 5],
+    [63, 5, 63, 7],
+    [66, 6, 69, 6],
+    [69, 0, 69, 8],
+    [61, 7, 61, 10, 69, 10],
+  ]) {
+    for (let i = 2; i < line.length; i += 2) {
+      const [x, y, u, v] = line.slice(i - 2, i + 2);
+      beam((x + u - 70) / 20, 6.85 - Math.max(y, v) / 10, 6.2, (Math.abs(x - u) + 1) / 10, (Math.abs(y - v) + 1) / 10, .026, gold);
+    }
   }
 }

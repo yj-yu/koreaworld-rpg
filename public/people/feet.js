@@ -2,7 +2,7 @@
 // the spot or changes its stance, the foot that is furthest from its place takes a step. Works on the joint matrices of pose.js
 // after the pose, so it costs two small leg triangles and only while a foot is off the pose.
 // All limits are estimates: a hand's width before somebody standing moves a foot, a third of a second for that step.
-const LIMIT = .1, TWIST = .45, STRIDE = .45, STEP = .3, LIFT = .045, LAND = .03, SOLE = .012, LETGO = 14, { abs, cos, sin, sqrt, hypot, atan2, max, min, PI, exp } = Math;
+const LIMIT = .1, TWIST = .45, STRIDE = .45, STEP = .3, LIFT = .045, LAND = .03, SOLE = .012, LETGO = 14, TOES = .02, TREAD = 22, { abs, cos, sin, sqrt, hypot, atan2, max, min, PI, exp } = Math;
 const wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), smooth = t => t * t * (3 - 2 * t);
 // The ground along the path of a walker: heights every PART metres, HALF parts behind and ahead. One new height is asked for each PART
 // walked, all of them only after a turn or a jump. Asking is the dear part (several microseconds), so the feet read from here.
@@ -12,7 +12,7 @@ const near = (f, ask, who, d, y) => { const h = ask(who, f.x + f.sin * d, f.z + 
 export function createFooting() {
   const H = new Float64Array(FULL); let u = 0, lx = NaN, lz = 0, face = 0, aside = 0, rest = 0;
   const f = {
-    y: 0, drop: 0, on: false, x: 0, z: 0, sin: 0, cos: 1,
+    tread: null, y: 0, drop: 0, on: false, x: 0, z: 0, sin: 0, cos: 1,
     reset() { lx = NaN; f.on = false; f.drop = rest = 0; },
     // height d metres ahead of the person; the grade there: none at a kerb, where the foot stands on one side of the edge
     at(d) { const k = max(0, min(FULL - 1, HALF + (u + d) / PART)), i = min(FULL - 2, k | 0); return H[i] + (H[i + 1] - H[i]) * (k - i) + rest; },
@@ -50,11 +50,11 @@ export function createFeet(bones) {
   const at = n => bones.findIndex(b => b.name === n), above = (i, top, stop) => { for (; i >= 0 && i !== stop; i = at(bones[i].parent)) if (i === top) return true; return false; };
   const legs = ['L', 'R'].map(s => {
     const [u, l, f, t] = ['UpperLeg.', 'LowerLeg.', 'Foot.', 'Toe.'].map(n => at(n + s)), of = (top, stop) => bones.flatMap((b, i) => (above(i, top, stop) ? [i * 12] : []));
-    return { u: u * 12, l: l * 12, f: f * 12, t: t * 12, upper: of(u, l), lower: of(l, f), foot: of(f, -1), rest: bones[t]?.bindP[1] ?? 0, px: 0, pz: 0, lift: 0, down: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, turn: 0, step: 0, fx: 0, fz: 0, fturn: 0, up: 0, tilt: 0, tip: 0, base: 0, off: 0, held: false };
+    return { u: u * 12, l: l * 12, f: f * 12, t: t * 12, upper: of(u, l), lower: of(l, f), foot: of(f, -1), rest: bones[t]?.bindP[1] ?? 0, px: 0, pz: 0, lift: 0, down: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, turn: 0, step: 0, fx: 0, fz: 0, fturn: 0, up: 0, tilt: 0, tip: 0, base: 0, off: 0, tread: 0, held: false };
   });
   let lx = NaN, lz = 0;
   const feet = {
-    legs, reset() { lx = NaN; for (const g of legs) { g.down = false; g.step = g.ox = g.oz = g.turn = g.up = g.tilt = g.tip = g.off = 0; g.held = false; } },
+    legs, reset() { lx = NaN; for (const g of legs) { g.down = false; g.step = g.ox = g.oz = g.turn = g.up = g.tilt = g.tip = g.off = g.tread = 0; g.held = false; } },
     // W: joints with the person at x, y, z, counted from an origin that moves along with the camera (ox, oz in the world).
     // walking: the clip strides. steady: and has done so for a moment. Then a toe that skims the ground in the middle of a step is
     // told from one that stands by its speed.
@@ -80,8 +80,13 @@ export function createFeet(bones) {
       if (ground?.on) {
         let low = 0; const k = min(1, dt * 14);
         for (const g of legs) {
-          const d = (W[g.t + 3] + ox + g.ox - ground.x) * ground.sin + (W[g.t + 11] + oz + g.oz - ground.z) * ground.cos, h = ground.at(d);
-          if (g.down) { if (!g.held) { g.held = true; g.base = h + g.off; } g.off = g.base - h; } else { g.held = false; g.off *= 1 - k; g.tilt += (ground.grade(d) - g.tilt) * k; } // a foot that stands keeps its height
+          const d = (W[g.t + 3] + ox + g.ox - ground.x) * ground.sin + (W[g.t + 11] + oz + g.oz - ground.z) * ground.cos; let h = ground.at(d), steps = false;
+          if (ground.tread) { // stairs: the slope they are walked as lies up to half a step off the tread under the foot. Across an edge the upper one counts
+            const tx = W[g.t + 3] + ox + g.ox, tz = W[g.t + 11] + oz + g.oz, a = ground.tread(tx + ground.sin * TOES * size, tz + ground.cos * TOES * size, h), b = ground.tread(W[g.f + 3] + ox + g.ox, W[g.f + 11] + oz + g.oz, h);
+            if (a === a || b === b) { steps = true; h = a === a && b === b ? max(a, b) : a === a ? a : b; }
+          }
+          if (steps || abs(g.tread) > .002) { const slope = ground.at(d); g.tread += ((steps ? h - slope : 0) - g.tread) * (1 - exp(-TREAD * dt)); h = slope + g.tread; if (g.held && steps) g.off *= 1 - k; }
+          if (g.down && !steps) { if (!g.held) { g.held = true; g.base = h + g.off; } g.off = g.base - h; } else { g.held = false; g.off *= 1 - k; g.tilt += ((steps ? 0 : ground.grade(d)) - g.tilt) * k; } // a foot that stands keeps its height
           g.up = h + g.off - oy - y; low = min(low, h + g.off - ground.y);
         }
         ground.drop += (max(-.12, low * .8) - ground.drop) * min(1, dt * 8);  // the hips come down so that the lower foot gets there

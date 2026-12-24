@@ -80,7 +80,8 @@ export class Temporal extends Node {
     }
     this.lastDepth.depthTexture.format = depth.value.format;
     this.lastDepth.depthTexture.type = depth.value.type;
-    const gl = camera.coordinateSystem === WebGLCoordinateSystem;
+    // Asked of the renderer: before the first picture the camera has not been told yet, and this shader is built once.
+    const gl = builder.renderer.coordinateSystem === WebGLCoordinateSystem;
     const history = this.past, lastDepth = texture(this.lastDepth.depthTexture);
 
     this.material.contextNode = context(builder.getSharedContext());

@@ -21,6 +21,7 @@ const PYTHON = process.env.PYTHON || 'python3';
 // Each step: the files it writes, the inputs that make it necessary, the commands.
 const playgrounds = { writes: ['public/chunks/manifest.json'], after: [], run: [['node', 'scripts/build-playgrounds.mjs']] };
 const STEPS = [
+  { writes: ['public/data/han-park-trees.bin'], after: [], run: [['node', 'scripts/build-han-park-trees.mjs']] },
   playgrounds,
   { writes: ['data/real-shops.json', 'public/data/worker-tables.json'], after: [],
     run: [['node', 'scripts/bake-real-shops.mjs'], ['node', 'scripts/gen-worker-tables.mjs']] },

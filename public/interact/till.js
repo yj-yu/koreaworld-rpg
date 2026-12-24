@@ -4,7 +4,7 @@
 // it, a step back before the payment calls it off, and nothing goes on when the shop is gone.
 import { goodOf, wearable } from '../people/goods.js';
 import { shapeOf } from '../people/props.js';
-import { tillOf, faceOf } from './shop-floor.js';
+import { tillOf, faceOf, staffOnly } from './shop-floor.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI } = Math, ang = a => atan2(sin(a), cos(a));
 const OFF = Symbol('off'), SHOWN = 6, BAG = 100;      // BAG: the price of a paper carrier bag, an estimate
@@ -62,9 +62,15 @@ export function createTill(io) {
   async function errand(body) {
     if (run || !F) return false; const r = run = { wait: null, fast: false, off: false, paid: false, press: null, drive: true, look: 1.1, t: 0 }; let ok = false;
     try { ok = await body(r); } catch (e) { if (e !== OFF) console.warn('[till]', e); }
-    if (run === r) run = null; for (const m of [...meshes]) if (m !== cup?.mesh) clear(m); if (screen) screen.m.visible = false; reach = extra = null; dirty = true; ask(); const c = io.crew(); if (c && !order?.serving) c.cmd = null; return ok;
+    if (run === r) run = null; for (const m of [...meshes]) if (m !== cup?.mesh) clear(m); if (screen) screen.m.visible = false; reach = extra = null; dirty = true; ask(); const c = io.crew(); c?.quit?.(); if (c && !order?.serving) c.cmd = null; return ok;
   }
-  async function toTill(r) { const c = io.crew(); if (c) c.cmd = { to: F.post, look: [F.x, F.z] }; r.drive = true; for (let i = 0; i < 24 && (r.drive || c?.busy); i++) { if (c?.busy) c.hurry = true; await wait(.06); } r.drive = false; }
+  // Who came later stands behind the others and moves up with them. E asks the clerk to be quick.
+  async function inLine(r) {
+    const c = io.crew(); if (!c?.join?.()) return; let was = -1;
+    for (let i = 0; i < 450 && c.ahead; i++) { if (c.ahead !== was) { was = c.ahead; r.goal = c.spot; r.drive = true; r.press = null; } if (!r.press) ask('🧍', fmt(T.lineNow, { n: was }), () => { c.hurry = true; }); await wait(.1); }
+    r.goal = null; r.look = .8; ask();
+  }
+  async function toTill(r) { await inLine(r); const c = io.crew(); if (c) c.cmd = { to: F.post, look: [F.x, F.z] }; r.drive = true; for (let i = 0; i < 24 && (r.drive || c?.busy); i++) { if (c?.busy) c.hurry = true; await wait(.06); } r.drive = false; }
   const clerk = cmd => { const c = io.crew(); if (c) c.cmd = { to: F.post, look: [F.x, F.z], ...cmd }; };
   const at = ([x, z], up = .10) => world(x, F.y + up, z);
   async function card(r, sum, confirm) {
@@ -132,13 +138,15 @@ export function createTill(io) {
     if (seated && cup == null && carried.length === 1 && carried[0].use === 'sip') { const c = carried[0]; carried = []; dirty = true; io.serve(c.name); }
     slide(dt); if (dirty) { dirty = false; compose(); }
     const r = run; if (!r) return null; r.t += dt; let go = null;
-    if (r.drive) { const dx = F.x - x, dz = F.z - z, d = hypot(dx, dz), stuck = r.last != null && r.last - d < dt * .4; r.stuck = stuck ? (r.stuck || 0) + dt : 0; r.last = d; if (d < .06 || r.stuck > .3) r.drive = false; else go = { yaw: atan2(dx, dz), d }; }
-    if (!go) st.yaw += ang(F.yaw - st.yaw) * min(1, dt * 9);
+    const G = r.goal || F; if (r.drive) { const dx = G.x - x, dz = G.z - z, d = hypot(dx, dz), stuck = r.last != null && r.last - d < dt * .4; r.stuck = stuck ? (r.stuck || 0) + dt : 0; r.last = d; if (d < .06 || r.stuck > .3) r.drive = false; else go = { yaw: atan2(dx, dz), d }; }
+    if (!go) st.yaw += ang(G.yaw - st.yaw) * min(1, dt * 9);
     // the camera looks over the shoulder on the open side of the room
     if (r.look > 0) { r.look -= dt; const side = (F.x * F.r[0] + F.z * F.r[1]) > 0 ? -1 : 1; st.camYaw += ang(F.yaw + PI + .72 * side - st.camYaw) * min(1, dt * 3.4); }
     const w = r.wait; if (w && (w.t -= dt) <= 0) { r.wait = null; w.done(); } return go;
   }
+  let toldAt = -9;
   return {
+    behind: (x, z) => staffOnly(F, x, z), told() { const t = performance.now() / 1000; if (t - toldAt > 6) { toldAt = t; say(tr(T.staffSay), 2.6); } },
     F, sale, cafe, pickup, pick, press, update, handsFor,
     get busy() { return !!run; }, get prompt() { return prompt; }, get hands() { return hands; }, get pending() { return !!order; }, get order() { return order; }, get carried() { return carried; }, get total() { return total; }, meshes,
     moved() { const r = run; if (!r) return; if (r.paid) { r.fast = true; if (r.wait) r.wait.t = min(r.wait.t, .05); } else cancel(); },

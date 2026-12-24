@@ -23,7 +23,7 @@ export function detectMobileGpuInfo(renderer) {
 
 export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subway, map, quests, avatar, onToggleCar, onActionG, onToast } = {}) {
   const qs = new URLSearchParams(location.search), cq = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
-  const qT = qs.get('touch'), forceLow = qs.get('lowspec') === '1';
+  const qT = qs.get('touch'), forceLow = qs.get('lowspec') === '1' || !!globalThis.__koopLite;
   let gpuCache = null, enabled = qT === '1' ? true : qT === '0' ? false : !!cq.matches;
   let lowSpecActive = false, lowSpecReason = '', disposed = false, lookDrag = null, pinchDist = 0;
   let running = false, runTap = null, lastMode;
@@ -53,7 +53,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if (disposed) return false;
     lowSpecActive = true; lowSpecReason = reason;
     env?.setQuality?.('low');
-    if (renderer) { renderer.setPixelRatio(Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1)); renderer.shadowMap.enabled = false; }
+    if (renderer) { renderer.setPixelRatio(Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, globalThis.__koopLite?.cap?.() || 1)); renderer.shadowMap.enabled = false; }
     if (sun) sun.castShadow = false;
     avatar?.setShadowCast?.(false);
     if (!quiet) onToast?.('📱 모바일 최적화 적용 (DPR ≤ 1.0, 그림자 OFF, 저화질)');

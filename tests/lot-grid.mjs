@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { lotGrid, layLots, LOT_CELL } from '../src/lot-grid.js';
+import { lotGrid } from '../src/lot-grid.js';
+import { layLots as lay, LOT_CELL } from '../public/app-ext/lot-lay.js';
+
+const layLots = (...a) => lay(lotGrid, ...a);
 
 const box = (x, z, w, d, deg) => {
   const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), pts = [];
@@ -35,4 +38,14 @@ assert.equal(at(1060, 1060)[1], 0);
 layLots(4, 4, [], [{ c: 1, pts: [[2000, 2060], [2125, 2060]] }]);
 assert.equal(at(2060, 2060)[2], 0);
 assert.equal(at(2300, 2300)[2], 255);
+// Halls count in every texel they reach. Modelled landmarks bring paved ground, palaces sand, hanok quarters small blocks.
+layLots(4, 4, [box(2125, 2060, 200, 90, 0)]);
+assert.equal(at(2060, 2060)[2], 0);
+assert.equal(at(2170, 2060)[2], 0);
+const laid = id => { layLots(4, 4, [], [], undefined, [{ id, x: 2060, z: 2060, r: 80, poly: new Float64Array([2000, 2000, 2125, 2000, 2125, 2125, 2000, 2125]) }]); return [...at(2060, 2060)].slice(1); };
+assert.deepEqual(laid('coex'), [0, 0, 0]);
+assert.deepEqual(laid('palace-deoksugung'), [laid('palace-gate-east')[0], 255, 255]);
+assert.equal(laid('palace-gate-east')[2], 0, 'a gate has no court');
+assert.equal(laid('palace-hanok-bukchon-1')[0], 2);
+assert.equal(at(2400, 2400)[3], 0);
 console.log('[PASS] lot grid');

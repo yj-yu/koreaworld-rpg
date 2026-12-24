@@ -622,7 +622,7 @@ export async function shuttle(io) {
 
 function run() {
   const told = new Map(), started = Date.now();
-  const script = () => git('rev-parse', mainNow() + ':scripts/merge-train.mjs'), mine = git('rev-parse', 'HEAD:scripts/merge-train.mjs');
+  const at = commit => git('rev-parse', ...['merge-train.mjs', 'lib/json-merge.mjs'].map(file => `${commit}:scripts/${file}`)), script = () => at(mainNow()), mine = at('HEAD');
   return shuttle({
     say, sendBack, assemble,
     base: mainNow,

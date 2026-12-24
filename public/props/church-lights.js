@@ -1,5 +1,6 @@
 // 지방 교회 십자가: 밤 붉은 네온 십자가 + 이름으로 찾은 교회의 옥상 십자가 탑,작은 예배당 종탑. 절차적 추정(실측 아님: 탑 위치,크기,네온 유무 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 지방 청크(manifest에 없는 청크)만
+//   서울 청크는 1번의 밤 네온만(이름 교회는 scripts/bake-church-crosses.mjs가 구운 십자가 몫)
 // 1. civic-props 첨탑 십자가(종교 k=5, h 6~25m, 해시 r2 < 0.6, src/civic-props.js 규칙 사본: 탑 자리 = 중심~꼭짓점0 중간, 탑 높이 4 + 0.3h,
 //    십자가 세로 0.3 × 3.4 × 0.3 + 가로 1.7 × 0.3 × 0.3(탑 위 2.1m))에 밤 네온 상자를 겹침(낮 십자가는 civic이 그대로 그림). 사본이 civic과 같은지는 검사가 확인
 // 2. 이름으로 찾은 교회: 지방 청크 POI 이름(korea-stream buildChunk().signs, 브라우저에선 벡터 타일 POI 이름이 들어옴)이 교회,성당(버스 정류장,입구,주차장 이름 제외)
@@ -95,7 +96,7 @@ export function make(L) {
       }
       lit = +on;
       // 교회 자리(탑마다 하나, 8 m 칸으로 겹침 지움): 지방 거리 사람(npc/regional-crowd.js churchK)이 일요일, 성탄에 씀
-      { const seen = new Set(), ch = []; for (const it of items) { const k = Mround(it.x / 8) + ',' + Mround(it.z / 8); if (!seen.has(k)) { seen.add(k); ch.push([it.x, it.z]); } } o.scene.userData.churches = ch; }
+      { const seen = new Set(), ch = []; for (const it of items) if (it.kr !== false) { const k = Mround(it.x / 8) + ',' + Mround(it.z / 8); if (!seen.has(k)) { seen.add(k); ch.push([it.x, it.z]); } } o.scene.userData.churches = ch; }
       nmat.emissive.setRGB(...NEON.map(v => v * Mmin(1.4, 0.4 + g)));
       all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
     };
@@ -118,7 +119,7 @@ export function make(L) {
     };
     const api = createStreetProps({
       ...o, geometry: unit(), maxCount: MAX[0], radius: [900, 520], move: 80, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? (yield* civicCrossesSteps(ctx)).map(neon) : []; }, write: () => {},
+      compute: function* (ctx) { const kr = isKr(o, ctx.tx, ctx.tz); return (yield* civicCrossesSteps(ctx)).map(it => ({ ...neon(it), kr })); }, write: () => {},
       onRebuild: (placed, x, z, r) => { lx = x; lz = z; lr = r; fetchPoi(); draw(placed); },
       onDispose: () => { gone = true; if (o.scene.userData.churches) o.scene.userData.churches = []; o.scene.remove(nm); nm.dispose(); nm.geometry.dispose(); nmat.dispose(); },
     });

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
-import { STYLES, between, doorAmong, doorPlace, faceFins, lobbyParts, lobbyWall, stoneSurface, towerStyle } from '../public/props-ext/tower-fins.js';
+import { STYLES, between, doorAmong, doorPlace, entranceLight, entranceRow, faceFins, lobbyParts, lobbyWall, stoneSurface, towerStyle } from '../public/props-ext/tower-fins.js';
 
 const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).px[1][1];
 for (const s of ['ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0', 'fract(vMapUv.x*.5)-.5', 'abs(pu.y-.27)', '.055,.195', 'mod(fl,3.)'])
@@ -95,5 +95,28 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   const sh = { vertexShader: '#include <beginnormal_vertex>', fragmentShader: '#include <color_fragment>#include <roughnessmap_fragment>#include <metalnessmap_fragment>' };
   stoneSurface(sh);
   assert.ok(sh.vertexShader.includes('vStP =') && ['stoneOn = step', 'roughnessFactor = mix', 'metalnessFactor *='].every(s => sh.fragmentShader.includes(s)));
+}
+// After dark: the shader finds canopy, lamps and plate by size, so exactly one box each may have those sizes, and the row for the light map.
+{
+  const w = lobbyWall(wall(TINT[0]), 0, () => 50.1);
+  for (const [grand, lamps] of [[true, 4], [false, 2]]) {
+    const door = doorPlace(w, grand), all = [];
+    lobbyParts(w, door, [], true, (...b) => all.push(b));
+    const slab = all.filter(b => b[9] > 1.2 && Math.abs(b[8] - .1) < .002);
+    assert.equal(slab.length, 1, 'one canopy');
+    assert.equal(slab[0][9] > 2, grand);
+    const lit = all.filter(b => b[10] > 1.2);
+    assert.equal(lit.length, lamps);
+    for (const b of lit) assert.ok(Math.abs(b[0] - door[0]) + .09 < slab[0][7] / 2 && b[1] < slab[0][1] && Math.abs(b[2] - 7 - slab[0][9] * .55) < .01, 'a lamp under the canopy, where the shader paints its light');
+    assert.equal(all.filter(b => Math.abs(b[9] - .006) < .0008).length, 3);
+    assert.equal(all.filter(b => Math.abs(b[9] - .025) < .0008).length, 1);
+    const row = entranceRow(w, door);
+    assert.deepEqual([row[0], row[1], row[5], row[6], row[7]].map(v => +v.toFixed(3)), [+door[0].toFixed(3), 7, 0, 1, 1]);
+    assert.ok(Math.abs(row[2] - 53) < 1e-6 && row[8] > 0 && row[8] < 2);
+  }
+  STYLES.forEach((s, i) => assert.ok(fins(wall(TINT[i]), 8, 20).every(b => b[9] < 1 && b[10] < 1.2 && Math.abs(b[9] - .006) > .001 && Math.abs(b[9] - .025) > .001), 'no bar is taken for a lamp'));
+  const sh = { uniforms: {}, fragmentShader: '#include <emissivemap_fragment>' }, night = { value: 1 };
+  entranceLight(sh, night);
+  assert.ok(sh.uniforms.uStNight === night && sh.fragmentShader.includes('totalEmissiveRadiance += glow') && !/undefined|NaN/.test(sh.fragmentShader));
 }
 console.log('tower fins: five styles follow the painted grid');

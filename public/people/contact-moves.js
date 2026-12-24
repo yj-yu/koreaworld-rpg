@@ -110,6 +110,18 @@ const LIST = {
     o.head(-.10 * k); o.hand(o.side, { point: a.point, palm: [-.2, -.2, 1], fingers: [-.3, .2, 1], pole: [.8, -.6, -.4], hand: 'thumb', via: 'thumb', k }); o.hand(o.other, { at: 'knee', off: [0, .06, .03], palm: [0, -.6, -.8], fingers: [-.3, -.8, .3], pole: [1, -.2, -.2], hand: 'rest', k });
     o.mood({ round: .5 * k, open: .12 * k * (.5 + .5 * sin(t * 9)), blink: .3 * k });
   }, .1],
+  // Over a wall or a railing: arg.u from 0 to 1 is the way, arg.over how much of it is above the thing. arg.hand and arg.other: spots on
+  // its top, arg.rim: its height. The hand on arg side carries the body, the legs go over it on the other side, the outer one first.
+  vault: [(o) => {
+    const a = o.arg || {}, u = a.u || 0, q = o.side === 'L' ? 1 : -1, w = smooth(clamp((a.over || 0) * 1.25 - .12, 0, 1)), rim = a.rim?.[1]; if (rim == null) return;
+    const grip = smooth(u / .14) * (1 - smooth((u - .60) / .16)), down = smooth((u - .80) / .1) * (1 - smooth((u - .92) / .08)), up = smooth(u / .12) * (1 - smooth((u - .12) / .14));
+    if (up + down > .01) o.hips(0, -(.09 * up + .13 * down) * o.scale, 0);
+    o.tilt(.14 * w, 0, -.46 * q * w); o.spine(.34 * w + .16 * up + .20 * down, -.18 * q * w, .20 * q * w); o.head(-.30 * w, .1 * q * w, .20 * q * w);
+    if (w > .01) for (const s of 'LR') { const outer = (s === 'L' ? 1 : -1) !== q, z = -.34 + 1.0 * clamp((u - .16) / .66, 0, 1) + (outer ? .14 : -.08); o.foot(s, [-q * (outer ? .50 : .32) * o.scale, rim + (outer ? .20 : .13) * o.scale, z * o.scale], null, w, [-q * .55, .7, .6]); }
+    if (grip > .01) o.hand(o.side, { point: a.hand, palm: [0, -1, 0], fingers: [.35, 0, 1], pole: [.8, .1, -.6], hand: 'palm', k: grip });
+    const free = a.two ? smooth(u / .16) * (1 - smooth((u - .34) / .14)) : 0; if (free > .01) o.hand(o.other, { point: a.other, palm: [0, -1, 0], fingers: [.2, 0, 1], pole: [.8, .1, -.6], hand: 'palm', k: free });
+    const fly = w * (1 - free); if (fly > .01) o.hand(o.other, { off: [.62, -.12, .25], palm: [0, -1, .2], fingers: [.8, .1, .5], pole: [.4, -.9, -.4], hand: 'palm', k: fly * .85 }); o.mood({ frown: .35 * w });
+  }, .06],
   // On a bar: arg.L, arg.R where the hands are, arg.k from hanging to the chin above it
   pull_up: [(o, t) => {
     const a = o.arg || {}, k = smooth(clamp(a.k ?? 0, 0, 1)); if (!a.L) return; const neck = o.joint('UpperArm.L')[1] - o.joint('Hips')[1];

@@ -7,23 +7,14 @@ import { modelModule } from '../model-module.js';
 // the ordinary buildings do. Lamp places, strengths and colours are estimates.
 const HOOK = '#include <emissivemap_fragment>', BEGIN = '#include <begin_vertex>', COLOR = '#include <color_fragment>';
 
-// Lamps stand at the foot of the wall and point up. k: strength, h: height in metres where
-// the light has dropped to about a third, s: lamp spacing, c: linear lamp colour, y: ground.
-const FLOOD = {
-  'myeongdong-cathedral': { name: /^(Brickwork|Night_Glow_Brick_Wash)$/, k: 2.1, h: 10, s: 4.2, y: 0, c: [1, .82, .58] },
-};
-// These already carry painted lamp pools, but the masonry under the light was left out,
-// so the blocks looked like plaster. The value is about 1 / the mean albedo.
-const STONE = {
-  sungnyemun: ['Granite facade', 2.3], heunginjimun: ['Granite facade', 2.3], gwanghwamun: ['Granite facade', 2.3],
-};
-
-function flood(m, o, f) {
-  m.emissive.setRGB(...f.c);
+// Cathedral lamps fade with height. Strength, falloff height in metres,
+// spacing and base elevation are shared by both brick materials.
+function flood(m, o) {
+  m.emissive.setRGB(1, .82, .58);
   m.emissiveIntensity = 1;
   m.emissiveMap = null; // painted lamp pools are too narrow for stone: buttresses shone like bronze
   m.userData.receiveShadow = true;
-  const at = { value: o.matrixWorld.clone() }, lamps = { value: [f.k, f.h, f.s, f.y] };
+  const at = { value: o.matrixWorld.clone() }, lamps = { value: [2.1, 10, 4.2, 0] };
   m.customProgramCacheKey = () => 'lm-flood';
   m.onBeforeCompile = shader => {
     shader.uniforms.uFloodAt = at;
@@ -154,10 +145,11 @@ export function lightPalace(name, model, owner = () => null) {
   return done.size;
 }
 
-function stone(m, k) {
-  m.customProgramCacheKey = () => 'lm-stone-' + k;
+// Multiply painted light by the masonry albedo scaled by its inverse mean.
+function stone(m) {
+  m.customProgramCacheKey = () => 'lm-stone-2.3';
   m.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(HOOK, HOOK + `\n  totalEmissiveRadiance *= min(diffuseColor.rgb * ${k.toFixed(2)}, vec3(1.6));`);
+    shader.fragmentShader = shader.fragmentShader.replace(HOOK, HOOK + `\n  totalEmissiveRadiance *= min(diffuseColor.rgb * 2.30, vec3(1.6));`);
   };
 }
 
@@ -177,31 +169,28 @@ export function roomQuads(position, color, index, matrix) {
   for (let i = 0; i < n; i++) { up[i] = i; v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(P, i * 3); }
   const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < index.length; i += 3) { up[find(index[i])] = find(index[i + 1]); up[find(index[i + 2])] = find(index[i + 1]); }
-  const parts = new Map(), rooms = new Map();
+  const parts = new Map();
   for (let i = 0; i < n; i++) { const r = find(i), a = parts.get(r); if (a) a.push(i); else parts.set(r, [i]); }
   for (const [r, a] of parts) {
     if (a.length !== 4) continue;
     a.sort((i, j) => P[i * 3 + 1] - P[j * 3 + 1]);
     const [y0, y1, y2, y3] = a.map(i => P[i * 3 + 1]);
-    if (y3 - y0 < 2.6 || y3 - y0 > 3.35 || y1 - y0 > .05 || y3 - y2 > .05) continue;
-    // Plant floors are painted much darker at the sill and hold no rooms.
-    if (color.getX(a[3]) > color.getX(a[0]) * 1.6) continue;
-    rooms.set(r, a);
+    // Dark mechanical floors are not rooms.
+    if (y3 - y0 < 2.6 || y3 - y0 > 3.35 || y1 - y0 > .05 || y3 - y2 > .05 || color.getX(a[3]) > color.getX(a[0]) * 1.6)
+      parts.delete(r);
   }
-  const rest = [], out = [], seen = new Set();
+  const rest = [], out = [], normal = new THREE.Vector3(), edge = new THREE.Vector3();
   for (let i = 0; i < index.length; i += 3) {
-    const r = find(index[i]), q = rooms.get(r);
-    if (!q) { rest.push(index[i], index[i + 1], index[i + 2]); continue; }
-    if (seen.has(r)) continue;
-    seen.add(r);
-    const [a, b, c] = [0, 1, 2].map(k => index[i + k] * 3);
-    const ax = P[b] - P[a], ay = P[b + 1] - P[a + 1], az = P[b + 2] - P[a + 2], bx = P[c] - P[a], by = P[c + 1] - P[a + 1], bz = P[c + 2] - P[a + 2];
-    let nx = ay * bz - az * by, nz = ax * by - ay * bx;
-    const l = Math.hypot(nx, nz) || 1;
-    nx /= l; nz /= l;
+    const r = find(index[i]), q = parts.get(r);
+    if (q === null) continue; // both triangles belong to the room already emitted
+    if (q?.length !== 4) { rest.push(index[i], index[i + 1], index[i + 2]); continue; }
+    parts.set(r, null);
+    v.fromArray(P, index[i] * 3);
+    normal.fromArray(P, index[i + 1] * 3).sub(v).cross(edge.fromArray(P, index[i + 2] * 3).sub(v));
+    const l = Math.hypot(normal.x, normal.z) || 1, nx = normal.x / l, nz = normal.z / l;
     const side = i => P[i * 3] * nz - P[i * 3 + 2] * nx, order = (i, j) => side(i) - side(j);
     const [b0, b1] = [q[0], q[1]].sort(order), [t0, t1] = [q[2], q[3]].sort(order), at = [b0, b1, t1, t0];
-    out.push({ v: at, w: side(b1) - side(b0), n: [nx, 0, nz], p: at.map(i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]) });
+    out.push({ v: at, w: side(b1) - side(b0), n: [nx, 0, nz], p: at.map(i => v.fromArray(P, i * 3).toArray()) });
   }
   return { rooms: out, rest };
 }
@@ -295,14 +284,22 @@ async function plantCampus(e, streamer) {
 
 export function prepareNight(e, scene, streamer) {
   const { id } = e, lit = [];
-  if (id === 'kaist-campus' && streamer?.addTrees) plantCampus(e, streamer).catch(console.warn);
-  if (id === 'kaist-campus') return campus().then(M => M.prepareCampus(THREE, scene));
+  if (id === 'kaist-campus') {
+    if (streamer?.addTrees) plantCampus(e, streamer).catch(console.warn);
+    return campus().then(M => M.prepareCampus(THREE, scene));
+  }
   if (TOWERS[id]) return openRooms(scene, TOWERS[id]);
+  const church = id === 'myeongdong-cathedral', gate = /^(sungnyemun|heunginjimun|gwanghwamun)$/.test(id);
   scene.traverse(o => {
     if (!o.isMesh) return;
-    if (FLOOD[id]?.name.test(o.material.name)) { flood(o.material, o, FLOOD[id]); lit.push(o); }
-    else if (STONE[id]?.[0] === o.material.name) { stone(o.material, STONE[id][1]); lit.push(o); }
-    else if (FLOOD[id] && o.material.name === 'Stone_Lead_and_Joinery') slate(o.material, o);
+    const m = o.material;
+    if (church && /^(Brickwork|Night_Glow_Brick_Wash)$/.test(m.name)) flood(m, o);
+    else if (gate && m.name === 'Granite facade') stone(m);
+    else {
+      if (church && m.name === 'Stone_Lead_and_Joinery') slate(m, o);
+      return;
+    }
+    lit.push(o);
   });
   if (lit.length && e.x != null) spill(lit, e);
   return lit.length;

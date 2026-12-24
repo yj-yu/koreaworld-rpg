@@ -46,7 +46,7 @@ const LIST = {
   grab: [(o) => { const k = o.arg?.k ?? 1; o.hips(0, -.05 * o.scale, -.05 * k * o.scale); o.spine(.52 - .42 * k); o.head(-.12 + .12 * k); both((s, z) => o.hand(s, { off: [-.20, -.34 + .10 * k + z * .03, .92 - .30 * k], palm: [-.85, -.1, -.2], fingers: [-.25, .1, 1], pole: [.8, -.8, -.2], hand: 'fist' })); o.mood({ frown: .7 }); }, .12],
   duck: [(o) => { const k = o.arg?.k ?? 1; o.hips(0, -.16 * k * o.leg, -.06 * k * o.scale); o.spine(.55 * k); o.head(.10 * k); o.knee('R', .55 * k, .55 * k); o.hand('L', { off: [.02, -.10, .64], palm: [-.2, -.7, -.6], fingers: [-.2, .4, .8], pole: [.8, -.6, -.2], hand: 'shaft', k }); }, .15],
   // sitting at the wheel: the back leans on the seat and the right foot is on the pedal
-  drive: [(o) => { o.spine(-.17); o.head(.15); GESTURES.steer.run(o, 0, 0); }, .3],
+  drive: [(o) => { const back = o.arg?.back ?? .17; o.spine(-back); o.head(back * .9); GESTURES.steer.run(o, 0, 0); }, .3],
 
   // ---- in the water. arg.y: how high the hips are above the player's own spot, which swim.js keeps below the surface
   breaststroke_swim: [(o, t, u) => { lay(o, .30); GESTURES.breaststroke.run(o, t, u); }, .5],

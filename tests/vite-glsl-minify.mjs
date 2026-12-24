@@ -2,6 +2,8 @@
 // Exercise the shipped string transform before Three expands the #includes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { threeShaderAssetsPlugin } from '../scripts/vite-three-shader-assets.mjs';
 import { MeshStandardMaterial, ShaderLib } from 'three';
 import { minifyGLSL, minifyGLSLInCode } from '../scripts/vite-glsl-minify.mjs';
 
@@ -65,3 +67,34 @@ for (const source of [
   assert.ok(mod.patch.startsWith('\nuniform ') && mod.patch.endsWith(';\n'));
 }
 console.log('[PASS] Landmark shader joins and GLSL preprocessor line boundaries');
+
+// Exercise the build plugin, including the index indirection and emitted JSON.
+// The compiler also patches these strings by exact match for snow and night.
+const pack = threeShaderAssetsPlugin();
+let data;
+const emitFile = asset => {
+  assert.equal(asset.name, 'three-shaders.json');
+  data = JSON.parse(asset.source);
+  return 'preload';
+};
+let count = 0;
+for (const name of [
+  'landmarks/night.js', 'tree-distance.js', 'tree-wind.js', 'props/streetlights.js',
+  'props/park-props.js', 'props/sidewalk-props.js', 'props/boulevard-grates.js',
+]) {
+  const file = fileURLToPath(new URL('../src/' + name, import.meta.url));
+  const source = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+  const built = pack.transform.call({ emitFile }, source, file);
+  const restored = built.slice(built.indexOf('\n') + 1).replace(/threeShaderData\[(\d+)\]/g, (_, i) => {
+    assert.equal(typeof data[i], 'string');
+    count++;
+    return '`' + data[i] + '`';
+  });
+  const expected = source.replace(/\/\* glsl \*\/\s*(`[^`]*`)/g, (_, literal) => {
+    const code = 'export default ' + literal + ';';
+    return (minifyGLSLInCode(code) || code).slice('export default '.length, -1);
+  });
+  assert.equal(restored, expected, name);
+}
+assert.equal(count, 28);
+console.log('[PASS] Street, landmark and park materials match all 28 inline shader fragments');

@@ -34,17 +34,17 @@ const argv = process.argv.slice(2), ai = argv.indexOf('--dir'), CHECK = argv.inc
 const DIR = ai >= 0 ? path.resolve(argv[ai + 1]) : path.join(ROOT, 'public/chunks'), PUB = path.dirname(DIR);
 const MAN = path.join(DIR, 'manifest.json'), man = JSON.parse(fs.readFileSync(MAN, 'utf8'));
 const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-// The sum of the SHA-256 of every input: like one hash, it changes with any input, but the changes of two branches add up (scripts/lib/json-merge.mjs).
+// A sum over every input: like one hash, it changes with any input, but the changes of two branches add up (scripts/lib/json-merge.mjs).
 let sum = 0n;
 const fp = { update(line) { sum += BigInt('0x' + crypto.createHash('sha256').update(line).digest('hex')); } };
 
 // ── 피복(런타임 coverAt과 같은 식)
-// 리뷰 P2: 지문에 경로 문자열만이 아니라 개요,읽은 타일의 내용 SHA(없는 타일은 'missing')를 정렬해 넣음 → 피복만 바뀌어도 --check가 잡음
+// 리뷰 P2: 지문에 경로 문자열만이 아니라 개요와 읽은 타일의 내용(없는 타일은 'missing')도 넣음 → 피복만 바뀌어도 --check가 잡음
 const sha = b => crypto.createHash('sha256').update(new Uint8Array(b)).digest('hex'), OVB = buf(path.join(PUB, man.terrain.overview));
-const OV = decodeTerrainOverview(OVB), TL = new Map(), TH = new Map();
+const OV = decodeTerrainOverview(OVB), TL = new Map();
 const tile = (x, z) => {
   const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz;
-  if (!TL.has(k)) { const f = path.join(PUB, man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)), b = fs.existsSync(f) ? buf(f) : null; TL.set(k, b && decodeTerrainTile(b)); TH.set(k, b ? sha(b) : 'missing'); }
+  if (!TL.has(k)) { const f = path.join(PUB, man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)), b = fs.existsSync(f) ? buf(f) : null; TL.set(k, b && decodeTerrainTile(b));  }
   return TL.get(k);
 };
 const coverAt = (x, z) => {
@@ -220,8 +220,20 @@ if (OS) {
   }
   fp.update('osm:' + sha(Buffer.from(osmText)) + '\n');
 }
-fp.update('overview:' + sha(OVB) + '\n');
-for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');
+// Terrain: the height and cover of every cell count by themselves, so that the changes of two branches in one file add up too.
+const cells = (name, t) => {
+  const n = t ? t.cover.length : 0, seed = crypto.createHash('sha256').update(name).digest().readUInt32LE(0);
+  fp.update(name + ':' + (t ? n : 'missing') + '\n');
+  let part = 0;
+  for (let i = 0; i < n * 2; i++) {
+    let h = Math.imul(i + 1, 0x9e3779b1) ^ seed;
+    h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35);
+    part += (i < n ? Math.round(t.heights[i] * 10) : t.cover[i - n]) * ((h ^ h >>> 16) >>> 0); // below 2 ** 47
+    if (!(i + 1 & 31) || i === n * 2 - 1) { sum += BigInt(part); part = 0; }
+  }
+};
+cells('overview', OV);
+for (const [k, t] of TL) cells('tile ' + k, t);
 const playgrounds = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
 const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.3 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSum: BigInt.asUintN(256, sum).toString(16).padStart(64, '0') };
 if (OS) Object.assign(meta, { source: meta.source + '; B85: field centre/axis/size and school-site filter from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0, data/osm-school-fields.json)', osm: osmN });

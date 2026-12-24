@@ -4,13 +4,15 @@ import { roadWorker, terrainY } from '../scripts/lib/seoul-road-worker.mjs';
 import { inspectProfile } from '../scripts/lib/deck-grades.mjs';
 import { applyRiverGrades } from '../scripts/lib/han-approaches.mjs';
 import { segmentGrid } from '../scripts/lib/road-reference.mjs';
+import { SEONGSU_PIERS } from '../public/structs/road-structs.js';
 import { HAN_BRIDGE_PROFILES as bridges, deckYAt, offsetAt, pushBridgeWalls } from '../src/han-geo.js';
 
 const { abs, hypot, max, min }=Math;
 const build=await roadWorker(), grid=segmentGrid(52), rows=[];
 for (const [tx,tz] of [
   [-5,7],[-5,8],[-5,9],[-4,9],[-3,10],[-2,10],
-  [14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13]]) {
+  [14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13],
+  [9,4],[9,5],[9,6],[10,5],[10,6],[9,7],[10,7],[11,7]]) {
   const { roads, roadSegs }=build(tx,tz,true);
   for (const r of roads) if (!(r.flags&1) && r.c<=4) grid.add(r);
   for (const {pts:P,ys,w,c} of roadSegs) {
@@ -22,8 +24,18 @@ for (const [tx,tz] of [
     grid.add(r);
   }
 }
+// The surveyed piers of Seongsu Bridge stand under their own ramp, clear of every carriageway and lower deck.
+for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
+  let own=0;
+  const base=terrainY(x+dx,z+dz);
+  grid.near(x,z,1.5,(s,d,t)=>{ if (d<1.5 && s.r.Y && abs(height(s,t,x,z)-y)<1) own++; });
+  assert.ok(own,`pier at ${x},${z} is not under its ramp`);
+  assert.ok(y-base>6,`pier at ${x},${z} has no room`);
+  grid.near(x+dx,z+dz,20,(s,d,t)=>{ if (d<s.r.w/2+r) assert.ok(height(s,t,x,z)>y-4,`pier at ${x},${z} blocks a road`); });
+}
+
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),54);
+assert.equal(applyRiverGrades(fitted),84);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;
@@ -47,7 +59,8 @@ function overlap(a,b,x,z,ux,uz,order) {
     probes++;
     gap=min(gap,(ya-yb)*order);
   }
-  assert.ok(Number.isFinite(gap) && gap>=5.86,'Separation '+gap+' at '+[x,z]);
+  assert.ok(Number.isFinite(gap) && gap>=5.65, // 1.1 m of slab leaves 4.55 m, over the 4.5 m a road needs
+   'Separation '+gap+' at '+[x,z]);
   smallest=min(smallest,gap);
 }
 
@@ -103,5 +116,30 @@ for (const id of [3,4,5,17]) {
     }
   }
 }
-assert.equal(openings,7);
+assert.equal(openings,10); // seven fitted by hand, three from src/han-exits.js
+
+// Seongsu: two approaches at each end and four riverside slips meet the deck.
+{
+  const b=bridges[16], d=b.decks[0], met=[];
+  for (const r of rows) for (const k of [0,-1]) {
+    const x=r.P.at(k)[0]-b.x1, z=r.P.at(k)[1]-b.z1;
+    const s=x*b.ux+z*b.uz, t=z*b.ux-x*b.uz;
+    if (s<d.sA || s>d.sB || abs(t)>d.w*.5+2) continue;
+    assert.ok(abs(r.Y.at(k)-deckYAt(d,s,t))<.17,'Seongsu joint '+[s,t,r.Y.at(k)]);
+    met.push(s);
+  }
+  assert.ok(met.filter(s=>s<30).length===2 && met.filter(s=>s>800).length===2);
+  for (const [a,z] of [[180,215],[685,730]]) assert.ok(met.filter(s=>s>a && s<z).length>=2);
+  function wall(s,side) {
+    const p={x:b.x1+s*b.ux-side*b.uz*d.w*.5,z:b.z1+s*b.uz+side*b.ux*d.w*.5};
+    return pushBridgeWalls(p,.8,deckYAt(d,s),{});
+  }
+  for (const side of [-1,1]) {
+    const gaps=d.exits[side<0?0:1];
+    for (let i=0;i<gaps.length;i+=2) {
+      assert.ok((gaps[i]===d.sA || wall(gaps[i]-2,side)) && wall(gaps[i+1]+2,side));
+      for (let s=gaps[i]+.5;s<gaps[i+1];s++) assert.ok(!wall(s,side),'Blocked slip '+[s,side]);
+    }
+  }
+}
 console.log('Han north bank and Tancheon',joints,'joints',openings,'openings',checks,'crossing directions',probes,'samples',smallest.toFixed(2),'m minimum');

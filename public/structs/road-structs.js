@@ -10,6 +10,7 @@ import {junctionMark,roadMarkings} from './road-markings.js';
 import {busWords} from './bus-words.js';
 import {stripeSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
 import { prepareRamp, donghoArm, donghoGrade } from './ramp-curves.js';
+import { deckFrame, deckTop, joinDeck, joinHeights } from './han-ramps.js';
 import { deckCap, easeGrade, sadangGrade, supportSpan } from './overpass-grades.js';
 import { deckKey, applyProfile } from './deck-profiles.js';
 import grades from './grades.js';
@@ -360,6 +361,7 @@ export function mk(I, b, h) {
   };
   f.curve = (r,pts,near) => {
     prepareRamp(r,pts,near,han[15]);
+    joinDeck(r,pts,han);
     return outsidePavement(r,pts);
   };
   f.g = (y,d,g,p) => easeGrade(y,d,g,p,han);
@@ -506,14 +508,16 @@ export function mk(I, b, h) {
     const before=I.deckPins && Y.slice();
     localOverpass(P,Y,r,crossing);
     if (r.f & 128) {
+      if (seongsuRamp(P,r)) r.g=SEONGSU_RED;
       if (r.c===0 && P[0][0]<-1990 && P[0][0]>-2582) noryangWest(P,Y);
       if (before && before.some((h,i)=>h!==Y[i])) I.deckPins.add(deckKey(P,r));
+      if (r.pts?.joins) joinHeights(P,Y,r.w,r.pts.joins,(x,z)=>ht(x,z)+.2,(x,z)=>ht(x,z,1)===3);
       const p=profiles[deckKey(P,r)];
       if (p) applyProfile(P,Y,p);
     }
     if (r.b && r.c<=1) raiseSeaDeck(P,Y,r.w);
   };
-  f.piers = buildPiers; f.p = piers; f.e = k => DECK[k]; f.cap = deckCap; f.x = P => loop(P) || han[15] && donghoArm(P);
+  f.piers = buildPiers; f.p = piers; f.e = k => DECK[k]; f.cap = deckCap; f.x = P => P.joins || loop(P) || han[15] && donghoArm(P);
   const palaceFootprints=new Set([
     '-42.8,-1099.6,8','-724,-338.7,8','-889,-586,12','-892.3,-590.7,16',
     '-836.9,-499.3,22','-904.5,-575.6,44','-912.1,-530.7,8','-921.6,-552.2,8','-888.1,-569.3,16',
@@ -1016,6 +1020,15 @@ function banpoGrade(P, Y, b) {
   return true;
 }
 
+// Ramps and approaches of Seongsu Bridge: red steel girders under a concrete parapet. Photographs of October 2022,
+// commons.wikimedia.org/wiki/File:Seongsu_Bridge1.jpg to Seongsu_Bridge5.jpg (Glabb, CC BY-SA 4.0, used for
+// measuring only). Approximate linear RGB.
+const SEONGSU_RED=[136,28,28].map(v=>(v/255)**2.2);
+function seongsuRamp(P,r) {
+  if (!(r.c===1 && r.w>10 || r.c===0 && r.w<8)) return false;
+  const inside=([x,z])=>x>4770 && x<5440 && z>2700 && z<3830;
+  return inside(P[0]) || inside(P.at(-1));
+}
 function localOverpass(P, Y, r, crossing) {
   if (P[0][0] < -5800 && P[0][0] > -6100 && P[0][1] > 3600 && P[0][1] < 4000 && yeouiGrade(P,Y,r,ht,TB[5][0])) return;
   if (P.approach) return supportSpan(P, Y, ht, TB[5][0]);
@@ -1890,8 +1903,11 @@ function dressDeck(B, P, ys, r, wi, eAt, hanHit, onGround) {
         if (!Y) return true;
         for (let i=1;i<path.length;i++) { const p=path[i-1],e=path[i],h=onDeck(x,z,p[0],p[1],e[0],e[1],Y[i-1],Y[i],q.w/2); if (h!=null && abs(h-y)<3) return true; }
       }
-      const h=hanHit ? hanHit(x,z,nz,-nx,-.2) : null;
-      return h!=null && abs(h-y)<3;
+      // No rail where the ramp already lies on the deck of a Han bridge.
+      if (hanHit) for (const b of han) if (x>b.x0 && x<b.x1b && z>b.z0 && z<b.z1b) {
+        const [s,l]=deckFrame(b,x,z);
+        if (s>b.sA && s<b.sB && abs(l)<b.w/2-.25 && abs(deckTop(b,s)-y)<3) return true;
+      }
     };
     // Rows with no other deck in their grid cells need no test between them.
     const free=[];
@@ -1999,14 +2015,41 @@ function buildPiers(B, P, ys, w, wi, eAt, hanHit, onGround) {
     return h != null && h <= y + 2.6;
   }, onGround);
 }
+// Pier positions of the southern ramps of Seongsu Bridge: [x, z, deck height, shaft radius, half width of the coping].
+// Each is where the line of sight to a pier in those photographs meets the surveyed centre line of its ramp. Piers seen
+// in two photographs agree to 1 to 5 m. The third one is hidden and set midway. Radii are estimates.
+export const SEONGSU_PIERS = [
+  [4970.4,3521.5,30.4,1.5,4.2], [4937.3,3540.5,30.3,1.5,3.4],                         // west slip
+  [5043.3,3569.7,30.2,1.5,3.4], [5025,3532.9,30.3,1.5,3.4], [5070.4,3600.9,30.3,1.5,3.4], // east slip
+  [4943.2,3567.3,29.1,1.2,3], [4962,3599,29.4,1.2,3],                                 // west loop
+  [5017.4,3619.3,29.2,1.2,3], [5049,3607.9,29.1,1.2,3], [5058.5,3692.2,24.7,1.2,3], [5043.9,3695.7,23.9,1.2,3], [5013.2,3695.7,22.5,1.2,3], // east loop, the third moved 7 m to clear the ramp below
+  [5127.3,3655.7,30.2,1.5,9,5.8,.7],                                                  // one wide coping under two ramps, offset to its middle
+  [4964.9,3638.7,28.7,0,0], [5000.6,3643.4,28.9,0,0],                                // none here: the wide portal of the bridge carries both loops (east side assumed)
+];
 function piers(B, P, ys, w, openFn, onGround) {
   const conc = TB[8], cap = TB[8].map(v => min(1, v * 1.08)), brg = [.16, .16, .17];
+// 코핑: 윗면 폭 W, 아래 기둥 쪽으로 좁아짐 (깊이 1.9 m). 거더 밑(-1.38)과 코핑 사이 0.19 m에 받침이 보인다. 윗면은 빗물 자국으로 어둡다
+  const coping = (px, pz, ux, uz, capY, W, bw) => {
+    prism(B, px, pz, ux, uz, capY - .4, [[-W, 1.28], [-W, .9], [-bw, 0], [bw, 0], [W, .9], [W, 1.28]].reverse(), 1.9, cap, .6);
+    for (const o of [-W * .6, -W * .2, W * .2, W * .6]) post(B, px - uz * o, pz + ux * o, .3, capY + .88, capY + 1.08, ux, uz, brg);
+  };
+  const known = P[0][0] > 4500 && P[0][0] < 5500 && P[0][1] > 3300 && P[0][1] < 4000 ? SEONGSU_PIERS : [];
+  for (const [x, z, y, r, W, dx = 0, dz = 0] of known) if (r) for (let i = 1; i < P.length; i++) {
+    const [ax, az] = P[i - 1], [ux, uz, len] = dir(P[i - 1], P[i]), t = (x - ax) * ux + (z - az) * uz;
+    if (t < 0 || t >= len || abs((z - az) * ux - (x - ax) * uz) > 1.5) continue;
+    const top = ys[i - 1] + (ys[i] - ys[i - 1]) * t / len;
+    if (abs(top - y) > 4) continue;
+    coping(x + dx, z + dz, ux, uz, top - 2.45, W, r + .4);
+    shaft(B, x + dx, z + dz, r, ht(x + dx, z + dz), top - 2.75, conc, false, ux, uz, false, i);
+    break;
+  }
   for (let i = 1, acc = 0, nextP = 18; i + 1 < P.length; i++) {
     acc += dir(P[i - 1], P[i])[2];
     const [px, pz] = P[i];
     if (acc < nextP || ys[i] - ht(px, pz) < 3.4) continue;
     nextP = acc + 32;
     if (insideYeoui(px,pz)) continue;
+    if (known.some(k => hypot(px-k[0],pz-k[1])<22 && abs(ys[i]-k[2])<4)) continue;
     // Never plant an expressway pier on either line 7 track.
     if (px>7750 && px<8130 && pz>3070 && pz<4030 &&
         abs((px-7443.7)*.94192+(pz-4939.5)*.33583 - (cdStation(P[i])*.01-3))<7) continue;
@@ -2015,10 +2058,8 @@ function piers(B, P, ys, w, openFn, onGround) {
     if (openings && cols.some(o=>overOpening(px+nx*o,pz+nz*o,1.65))) continue;
     // 기둥은 아래 차도(지상 도로 c<=4) 위에 세우지 않는다. 기둥 둘짜리(넓은 상판)도 기둥마다 본다 (서울로7017 아래 차로 한가운데 기둥)
     if (curV?.has(Math.round(px * 2) + ',' + Math.round(pz * 2)) || op(px, pz) || (two ? cols.some(co => onGround?.(px + nx * co, pz + nz * co, 1.4)) : onGround?.(px, pz, 1.4))) continue;
-// 코핑: 윗면 폭 W, 아래 기둥 쪽으로 좁아짐 (깊이 1.9 m). 거더 밑(-1.38)과 코핑 사이 0.19 m에 받침이 보인다. 윗면은 빗물 자국으로 어둡다
-    const W = min(w * .78, 13.5) / 2, bw = two ? W : min(W, 1.6);
-    prism(B, px, pz, ux, uz, capY - .4, [[-W, 1.28], [-W, .9], [-bw, 0], [bw, 0], [W, .9], [W, 1.28]].reverse(), 1.9, cap, .6);
-    for (const o of [-W * .6, -W * .2, W * .2, W * .6]) post(B, px + nx * o, pz + nz * o, .3, capY + .88, capY + 1.08, ux, uz, brg);
+    const W = min(w * .78, 13.5) / 2;
+    coping(px, pz, ux, uz, capY, W, two ? W : min(W, 1.6));
     for (const co of cols) {
       const cx = px + nx * co, cz = pz + nz * co;
       if (op(cx, cz)) continue;

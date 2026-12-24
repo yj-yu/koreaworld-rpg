@@ -1,8 +1,8 @@
 // Sun shadows in several boxes around the player, each about four times wider than the last. All boxes share one
 // depth texture, two in a row, because CSMShadowNode binds one texture per box and the wall and ground
 // materials already use most of the 16 a shader may read. Far boxes are redrawn less often.
-import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, RendererUtils, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
-import { Fn, If, Loop, float, int, ivec2, max, mix, normalWorld, renderGroup, screenCoordinate, shadowPositionWorld, texture, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
+import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, PhongLightingModel, PhysicalLightingModel, QuadMesh, RenderTarget, RendererUtils, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
+import { Break, Fn, If, Loop, float, int, ivec2, lightTargetDirection, max, mix, normalView, normalWorld, renderGroup, screenCoordinate, shadowPositionWorld, texture, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { MAX_CASCADES } from './tiers.js';
 import { onlyCasters, projectCasters } from '../cull/casters.js';
 import { StillCasters } from '../cull/still-casters.js';
@@ -10,6 +10,9 @@ import { StillCasters } from '../cull/still-casters.js';
 // The two boxes nearest to the player keep the shadows of what stands still in a second map. A box then stays in place until
 // the view has gone on by a twelfth of its half width, and only what moves is drawn over a copy of the kept map.
 const KEEP = 2, STAY = 1 / 12, WAIT = 9; // pictures before a change among the still things is taken up
+// Whether the light formula of a material gives nothing where its surface faces away from the sun. Skin, hair, plates and a
+// lacquer with waves of its own (their patches replace direct(), see ports/facade-patch.js) also use the sun behind it.
+const endsAtEdge = ({ lightingModel: m }) => !!m && !m.clearcoat && (m.direct === PhysicalLightingModel.prototype.direct || m.direct === PhongLightingModel.prototype.direct);
 const GRID = 2, UP = new Vector3(0, 1, 0), EDGE = 4;
 export class SunCascades extends ShadowNode {
   static get type() { return 'SunCascades'; }
@@ -32,6 +35,7 @@ export class SunCascades extends ShadowNode {
     this.pushNode = uniformArray(this.push).setGroup(renderGroup);
     this.count = uniform(0, 'int').setGroup(renderGroup);
     this.rows = uniform(GRID).setGroup(renderGroup);
+    this.shines = uniform(1).setGroup(renderGroup); // 0 while the sun is black
     this.view = null; this.tier = null; this.tick = 0; this.drawn = 0;
     // A render pass can only clear a whole texture, so one box is cleared with a quad at the far plane.
     this.wipe = new QuadMesh(new NodeMaterial());
@@ -47,23 +51,30 @@ export class SunCascades extends ShadowNode {
       // One or two boxes need one row, more need two.
       this.shadow.mapSize.set(tier.shadowMap * GRID, tier.shadowMap * Math.ceil(tier.cascades.length / GRID));
       this.rows.value = this.shadow.mapSize.y / tier.shadowMap;
-      for (const b of this.boxes) { b.due = 0; b.seen.setScalar(Infinity); if (b.index >= tier.cascades.length) b.toMap.makeTranslation(9, 9, 9); }
+      this.renew();
+      for (const b of this.boxes) if (b.index >= tier.cascades.length) b.toMap.makeTranslation(9, 9, 9);
       this.count.value = tier.cascades.length;
     }
   }
+  // What the boxes hold is out of date. All of them are drawn next time.
+  renew() { for (const b of this.boxes) { b.due = 0; b.half = 0; b.kept = -1; b.seen.setScalar(Infinity); } }
   setupShadowCoord() {
     const inset = EDGE / 1024 / GRID;
-    const pick = Fn(() => {
-      const found = vec4(2, 2, 2, 1).toVar();
-      // From the widest box to the nearest, so the sharpest one that holds the point is kept.
-      Loop({ start: int(0), end: this.count, type: 'int', condition: '<' }, ({ i }) => {
-        const k = this.count.sub(1).sub(i).toVar(), push = this.pushNode.element(k).toVar();
-        const p = this.toMap.element(k).mul(vec4(shadowPositionWorld.add(normalWorld.mul(push.x)), 1)).xyz.toVar();
-        // From the middle of the box, a quarter at its edge.
-        const away = p.xy.mul(vec2(1, this.rows.mul(.5))).sub(push.yz).abs().toVar(), side = max(away.x, away.y).toVar();
-        If(side.lessThan(.25 - inset).and(p.z.lessThan(1)), () => {
-          // Only the edge of the widest box fades out. The others hand over to the next box.
-          found.assign(vec4(p, i.equal(0).select(side.smoothstep(.21, .25 - inset), float(0))));
+    const pick = Fn((_, builder) => {
+      // Outside of every box, where Three takes no samples.
+      const found = vec4(2, 2, 2, 1).toVar(), shines = this.shines.greaterThan(0);
+      If(endsAtEdge(builder.context) ? shines.and(normalView.dot(lightTargetDirection(this.light)).greaterThan(0)) : shines, () => {
+        // The nearest box that holds the point is the sharpest.
+        Loop({ start: int(0), end: this.count, type: 'int', condition: '<' }, ({ i: k }) => {
+          const push = this.pushNode.element(k).toVar();
+          const p = this.toMap.element(k).mul(vec4(shadowPositionWorld.add(normalWorld.mul(push.x)), 1)).xyz.toVar();
+          // From the middle of the box, a quarter at its edge.
+          const away = p.xy.mul(vec2(1, this.rows.mul(.5))).sub(push.yz).abs().toVar(), side = max(away.x, away.y).toVar();
+          If(side.lessThan(.25 - inset).and(p.z.lessThan(1)), () => {
+            // Only the edge of the widest box fades out. The others hand over to the next box.
+            found.assign(vec4(p, k.equal(this.count.sub(1)).select(side.smoothstep(.21, .25 - inset), float(0))));
+            Break();
+          });
         });
       });
       return found;
@@ -90,6 +101,10 @@ export class SunCascades extends ShadowNode {
   }
   draw(renderer, scene) {
     this.makeMap(renderer);
+    // A black sun throws no shadow. When it is back, nothing in the boxes is of use any more.
+    const { light: { color, intensity } } = this, shines = intensity * Math.max(color.r, color.g, color.b) !== 0;
+    this.shines.value = +shines;
+    if (!shines) { this.renew(); this.drawn = 0; return; }
     // Three keeps the renderer settings of a shadow in one place for all shadows. Another light that draws its own in
     // the middle of this one, a lamp at home, would leave the sun shadow set as the target of everything after it.
     this.kept = RendererUtils.saveRendererAndSceneState(renderer, scene, this.kept);
@@ -129,6 +144,8 @@ export class SunCascades extends ShadowNode {
     this.middle(half);
     return box.half === half && at.distanceTo(box.place) < half * STAY && dir.distanceToSquared(box.from) < 1e-6;
   }
+  // Whether a box that should move on still covers what is near. Asked right after stays().
+  serves(box, half) { return box.half === half && at.distanceTo(box.place) < half / 6 && dir.distanceToSquared(box.from) < 1e-4; }
   aim(box, half) {
     const { view } = this, m = this.shadow.mapSize.width / GRID, texel = 2 * half / m, reach = 600 + half, cam = box.camera;
     this.middle(half);
@@ -170,7 +187,7 @@ export class SunCascades extends ShadowNode {
     // sent the lists again, and the picture had to undo it. WebGLRenderer does not call them for shadows either.
     // Cars are the exception: their places are written there, and a shadow must not trail behind its car.
     scene.onBeforeRender = (r, s, camera, target) => { scene.onSunView?.(camera); if (!apart) scene.onShadowView?.(r, s, camera, target); };
-    let drawn = 0, apart = false; // the houses are in the kept map
+    let drawn = 0, anew = false, apart = false; // the houses are in the kept map
     const pipe = renderer.drawingPipeline, kept = Object.getOwnPropertyDescriptor(pipe, 'project');
     pipe.project = projectCasters;
     try {
@@ -178,14 +195,17 @@ export class SunCascades extends ShadowNode {
         const box = this.boxes[i], half = tier.cascades[i] * Math.min(wide, i === tier.cascades.length - 1 ? 2.5 : 12);
         const moved = box.seen.distanceTo(view.position) > half * .12 || box.half !== half;
         if (!moved && this.tick < box.due) continue;
+        const keep = this.keeps && i < KEEP, stays = keep && this.stays(box, half);
+        // Two boxes never fill their kept map in one picture. The farther one goes on with what it has until the next,
+        // or is drawn as a whole when that is of no use.
+        if (anew && keep && !stays && !box.moved && this.serves(box, half)) continue;
         box.due = this.tick + tier.shadowEvery[i] + (this.tick < 4 ? i : 0);
         box.camera.coordinateSystem = view.coordinateSystem;
         box.camera.layers.mask = light.shadow.camera.layers.mask & ~1 ? light.shadow.camera.layers.mask : view.layers.mask;
         box.camera.viewer = view; // hooks that pick what to draw pick for the view, not for the box
-        const keep = this.keeps && i < KEEP, stays = keep && this.stays(box, half);
         if (!stays) { this.aim(box, half); box.kept = -1; } else box.seen.copy(view.position);
         // A box that moves in every picture, as in flight, is drawn as a whole.
-        const whole = !keep || !stays && box.moved; box.moved = !stays;
+        const whole = !keep || !stays && box.moved || anew && box.kept < 0; box.moved = !stays;
         const x = (i % GRID) * m, y = (i >> 1) * m;
         map.viewport.set(x, y, m, m); map.scissor.set(x, y, m, m);
         const fill = (target, quad, casters) => {
@@ -200,7 +220,8 @@ export class SunCascades extends ShadowNode {
         if (whole) fill(map, this.wipe, null);
         else {
           const { still } = this;
-          if (box.kept < 0 || box.stamp !== still.stamp && this.tick - box.kept > WAIT) {
+          if (box.kept < 0 || !anew && box.stamp !== still.stamp && this.tick - box.kept > WAIT) {
+            anew = true;
             const { keptMap } = this, before = scene.onBeforeRender;
             keptMap.viewport.set(x, y, m, m); keptMap.scissor.set(x, y, m, m);
             scene.onBeforeRender = (r, s, camera, target) => { if (still.city) scene.onShadowView?.(r, s, camera, target); };

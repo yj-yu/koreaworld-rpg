@@ -51,34 +51,67 @@ export function pickTier({ quality = 'high', handheld = false, webgpu = true } =
 export function createPacer(goal, fallback = goal) {
   // Tests run on a software renderer, where every frame is slow and the picture would always end up at its coarsest.
   if (globalThis.navigator?.webdriver) return { step: (ms, scale) => scale };
-  let sum = 0, count = 0, good = 0, patience = 4, raised = false, targetMs = goal, tries = 0, easy = 0, wait = 16;
+  const N = 30, gaps = new Float64Array(N), ticks = new Float64Array(N);
+  let count = 0, good = 0, patience = 4, raised = false, aim = goal, targetMs = goal, tries = 0, easy = 0, wait = 16;
+  let seen = 0, refresh = 1000 / 60, even = 0, steady = 0;
+  // Which rhythm the screen allows. A cap skips refreshes until 3 ms before its interval (loop in main.js).
+  const reach = cap => Math.max(goal, refresh, cap ? Math.ceil((1000 / cap - 3) / refresh - .05) * refresh : 0);
   return {
     get target() { return targetMs; },
-    // Returns the new scale. ms is the time since the last frame, work the part of it that scripts took.
-    step(ms, scale, tier, work = 0) {
+    get refresh() { return refresh; },
+    // Every animation frame, drawn or not: the time since the last one. Whole refreshes, more than one when frames are heavy.
+    tick(ms) {
+      if (!(ms > 0) || ms > 250) return;
+      ticks[seen] = ms;
+      if (++seen < N) return;
+      seen = 0; ticks.sort();
+      // Short steps that come often. A few odd ones after a hitch say nothing about the screen.
+      let sum = 0, n = 0;
+      const low = ticks[N >> 2];
+      for (const t of ticks) if (Math.abs(t - low) < 1.5) { sum += t; n++; }
+      // A chip that is too slow mixes one and two refreshes. All the same, but for the two longest, is the screen.
+      even = ticks[N - 3] - ticks[0] < 3 ? sum / n : 0;
+      // A chip near 33 ms looks like a screen at 30 for a while, so that takes several windows without one exception.
+      steady = ticks[N - 1] - ticks[0] < 3 ? steady + 1 : 0;
+      refresh = even && even < 21.5 ? even : Math.min(refresh, sum / n);
+    },
+    // Returns the new scale. ms is the time since the last frame, work the part of it that scripts took,
+    // cap the most frames a second the player allows, 0 for no limit.
+    step(ms, scale, tier, work = 0, cap = 0) {
       // A pause this long is loading or a hidden tab, not the GPU.
       if (!(ms > 0) || ms > 250) return scale;
-      sum += ms;
-      if (++count < 30) return scale;
-      const mean = sum / count;
-      sum = count = 0;
-      if (targetMs !== goal) {
+      gaps[count] = ms;
+      if (++count < N) return scale;
+      count = 0; gaps.sort();
+      // One or two hitches are streaming or the system. Fewer pixels do not cure them.
+      let mean = 0;
+      for (let i = 0; i < N - 2; i++) mean += gaps[i] / (N - 2);
+      const now = reach(cap);
+      if (Math.abs(now - aim) > 1) { targetMs = now; tries = easy = good = 0; } else if (targetMs === aim) targetMs = now;
+      aim = now;
+      if (targetMs > aim) {
         // Try the faster rhythm again when the full picture leaves half of the time unused, less often after each miss.
-        if (mean < goal * 1.18) targetMs = goal;
-        else if (scale >= tier.scale && work < goal * .6 && ++easy >= wait) { targetMs = goal; easy = 0; wait = Math.min(256, wait * 2); return scale; }
+        if (mean < aim * 1.12) targetMs = aim;
+        else if (scale >= tier.scale && work < aim * .6 && ++easy >= wait) { targetMs = aim; easy = 0; wait = Math.min(256, wait * 2); return scale; }
       }
-      if (mean > targetMs * 1.18) {
+      if (mean > targetMs * 1.12) {
         const busy = work > mean * .75;
-        if (targetMs !== fallback && (busy || scale <= tier.minScale) && ++tries >= 3) { targetMs = fallback; tries = easy = good = 0; return scale; }
+        // The slower rhythm: that of a phone, or a screen that shows 24 or 30 pictures whatever the size.
+        const screen = steady >= 5 && even > aim * 1.12 && even < 42 ? even : 0, slower = fallback > aim ? fallback : screen;
+        if (targetMs === aim && slower && (busy || scale <= tier.minScale) && ++tries >= 3) {
+          targetMs = slower; tries = easy = good = 0;
+          if (screen) wait = 256;
+          return scale;
+        }
         // Fewer pixels do not help when the scripts take the time.
         if (busy) return scale;
         // A raise that made frames slow again earns a longer wait before the next try.
-        if (raised) patience = Math.min(64, patience * 2);
+        if (raised) patience = Math.min(64, patience * 4);
         raised = false; good = 0;
         return Math.max(tier.minScale, scale - .08);
       }
       tries = 0;
-      if (mean < targetMs * 1.04 && scale < tier.scale && ++good >= patience) {
+      if (mean < targetMs * 1.02 && scale < tier.scale && ++good >= patience) {
         good = 0; raised = true;
         return Math.min(tier.scale, scale + .05);
       }

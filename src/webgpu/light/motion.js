@@ -11,6 +11,7 @@ import { followsObject } from '../still.js';
 // Traffic is drawn as many copies of a few models. Copies change their place in the list from frame to frame.
 const MOST = 128, movers = /^(traffic-(?!light|road)|scooter|seoul-cyclists)/;
 export const isMover = o => o.isInstancedMesh === true && o.instanceMatrix.count <= MOST && movers.test(o.name);
+const HERE = .3 ** 2; // square metres. Nothing else stands this close, so the search ends here
 const NEAR = 4; // metres. Nothing on the street goes further in a frame, so a longer step is a new thing or a jump
 
 // How far back each copy was in the last frame, in metres. Their meshes stand unturned in the world.
@@ -19,7 +20,7 @@ export function copySteps(d, matrices, count) {
   for (let i = 0; i < count; i++) {
     const x = matrices[i * 16 + 12], y = matrices[i * 16 + 13], z = matrices[i * 16 + 14];
     let best = NEAR * NEAR, from = -1;
-    for (let k = 0; k < d.count; k++) {
+    for (let k = 0; k < d.count && best > HERE; k++) {
       const j = (i + k) % d.count, dx = last[j * 3] - x, dy = last[j * 3 + 1] - y, dz = last[j * 3 + 2] - z, l = dx * dx + dy * dy + dz * dz;
       if (l < best) { best = l; from = j; }
     }
@@ -49,15 +50,20 @@ export function createMotion() {
     return d.moves ? step.copy(d.now).invert().premultiply(d.last).multiply(inverse).premultiply(view) : step.copy(still);
   });
   const nowP = uniform(projection).setGroup(renderGroup), toLast = uniform(before).setGroup(renderGroup), turn = uniform(view).setGroup(renderGroup);
-  const steps = uniformArray(Array.from({ length: MOST }, () => new Vector4()), 'vec4').onObjectUpdate(({ object }) => {
+  const steps = uniformArray(Array.from({ length: MOST }, () => new Vector4()), 'vec4');
+  // Only the copies that are drawn are filled in here and sent by quick.js.
+  steps.koopUsed = MOST * 4;
+  steps.updateBuffer = () => { const { array, value, koopUsed } = steps; for (let i = 0; i < koopUsed; i += 4) array[i / 4].toArray(value, i); };
+  steps.onObjectUpdate(({ object }) => {
     let d = copies.get(object);
     if (!d) copies.set(object, d = { frame: -1, count: 0, places: new Float32Array(MOST * 3), last: new Float32Array(MOST * 3), steps: Array.from({ length: MOST }, () => new Vector4()) });
+    const count = Math.min(MOST, object.count);
     if (d.frame !== frame) {
       // Not drawn in the last frame: these copies have no history.
       if (d.frame !== frame - 1) d.count = 0;
-      copySteps(d, object.instanceMatrix.array, Math.min(MOST, object.count)); d.frame = frame;
+      copySteps(d, object.instanceMatrix.array, count); d.frame = frame;
     }
-    steps.array = d.steps;
+    steps.array = d.steps; steps.koopUsed = count * 4;
   });
 
   // One value for both readers below. Cars have no room for a second one, see varyings.js.

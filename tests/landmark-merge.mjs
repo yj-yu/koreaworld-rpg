@@ -19,6 +19,17 @@ assert.ok(new THREE.Box3().setFromObject(g).equals(before), 'same bounds');
 // 부품 번호, 뒤집힌 부품은 감기 방향을 바꿈
 const L = m.geometry.attributes.lmI.array;
 assert.deepEqual([L[0], L[24], L[48]], [0, 1, 2]);
+// All three parts still have a coherent normal after reflection and
+// rebasing the index buffer, including triangles beyond the first part.
+{
+  const { index, attributes: { position, normal } } = m.geometry;
+  const read = (a, i) => new THREE.Vector3().fromBufferAttribute(a, index.getX(i));
+  for (let i = 0; i < index.count; i += 3) {
+    const p = read(position, i);
+    const n = read(position, i + 1).sub(p).cross(read(position, i + 2).sub(p)).normalize();
+    for (let j = i; j < i + 3; j++) assert.ok(n.dot(read(normal, j)) > .99999);
+  }
+}
 const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
 m.material.onBeforeCompile(sh);
 for (const s of ['lmT[li]', 'lmTe[li]']) assert.ok(THREE.ShaderChunk.uv_vertex.includes('mapTransform') && sh.vertexShader.includes('#include <uv_vertex>') === false || sh.vertexShader.includes(s), s);

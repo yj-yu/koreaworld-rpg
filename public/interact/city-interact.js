@@ -20,6 +20,7 @@ import { createStreetView } from './street-view.js';
 import { createLoose } from './loose.js';
 import { createHands, THINGS, GYM, spotOf } from './hands.js';
 import { createContact } from './contact.js';
+import { createVault } from './vault.js';
 export { restEv };
 export { lunarLate };
 const { busEtaMin, crowdDayMul, cultureDay, eventMul, dayType, hoursFor, inCore, roadKmh, isOpenAt, LUNCH, lunchOf, martOff, subKind, weeklyOff } = shopHours;
@@ -126,8 +127,8 @@ export async function createCityInteract(g) {
   const catRe = (J.byCat || []).map(([w, c, k]) => [new RegExp(w), c, k]); // 이름만으로 모를 때 간판 분류(cat)와 이름 정규식으로 가게 종류
   const providers = [], st = g.st;
   // 몸으로 하는 일: 손이 물건에 닿고(hands.js) 사람과 부딪히면 서로 밀린다(contact.js). 다른 모듈은 __game.hands, __game.contact로 쓴다
-  const hands = createHands(g), contact = createContact(g);
-  if (window.__game) { window.__game.hands = hands; window.__game.contact = contact; }
+  const hands = createHands(g), contact = createContact(g), vault = createVault(g);
+  if (window.__game) { window.__game.hands = hands; window.__game.contact = contact; window.__game.vault = vault; }
   // 말을 걸면 그 사람 쪽으로 돌아 가볍게 고개를 숙이고, 한마디 할 때마다 손짓을 한다
   let talker = null;
   function talking() {
@@ -1562,7 +1563,7 @@ export async function createCityInteract(g) {
     const ox = at.x - room.door[0], oz = at.z - room.door[1];
     let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = Math.max(y, g.heightAt(ox + a * room.W / 2, oz + b * room.D / 2));
     // 실내는 따로 만든 장면에 자기 조명으로 그린다. 바깥 장면의 해, 밤 조명, 환경맵에 기대면 폰(iOS)에서 바닥과 천장이 까맣게 나온 적이 있다
-    const rs = new THREE.Scene(), hemi = new THREE.HemisphereLight('#fffaf2', '#cfc6ba', 1.25), sun = new THREE.DirectionalLight('#ffffff', 1.1);
+    const rs = new THREE.Scene(), hemi = new THREE.HemisphereLight('#fffaf2', '#cfc6ba', 1.25 * (room.light || 1)), sun = new THREE.DirectionalLight('#ffffff', 1.1 * (room.light || 1));
     sun.position.set(2, 6, 4); hemi.layers.set(mod.LAYER); sun.layers.set(mod.LAYER); rs.add(hemi, sun);
     room.group.position.set(ox, y, oz); rs.add(room.group); room.group.updateMatrixWorld(true);
     sun.position.add(room.group.position); sun.target.position.copy(room.group.position); rs.add(sun.target);
@@ -1615,7 +1616,9 @@ export async function createCityInteract(g) {
     }, { __ci: 1 });
     const hw = room.W / 2 - 0.35, hd = room.D / 2 - 0.35;
     let streetElapsed = 0, windowT = 0;
-    const hit = (x, z) => Math.abs(x) > hw || Math.abs(z) > hd || room.solid.some(([a, b, c2, d2]) => x > a - 0.3 && x < c2 + 0.3 && z > b - 0.3 && z < d2 + 0.3);
+    // The clerk asks customers not to come behind the counter. Whoever already is there can walk out.
+    const staffSide = (x, z) => tillFor?.room === room && !!till?.behind(x, z) && !till.behind(lx, lz) && (till.told(), true);
+    const hit = (x, z) => Math.abs(x) > hw || Math.abs(z) > hd || room.solid.some(([a, b, c2, d2]) => x > a - 0.3 && x < c2 + 0.3 && z > b - 0.3 && z < d2 + 0.3) || staffSide(x, z);
     // Arrive in the doorway and walk on to the clear spot. Any movement key takes over at once.
     let goal = shopEntry(room, people), [lx, lz] = room.door;
     if (hit(lx, lz) || !globalThis.requestAnimationFrame) { [lx, lz] = goal; goal = null; } else lz = Math.max(goal[1], lz - .35);
@@ -1759,6 +1762,7 @@ export async function createCityInteract(g) {
 
   function use() {
     if (st.metro) return st.metro.action();
+    if (st.stay) return true; // 실려 가거나 유치장, 응급실에 있다: 자기 카드가 E를 받는다 (life/carried.js, life/stay-room.js)
     if (entering || leaving || stopSong || inside && g.npc?.()?.open) return true;
     if (open) { close(); return true; }
     if (seatAt && !cur) { if (seatAt.path) seatAt.leave ||= Math.max(.05, seatAt.t); else stand(); return true; }
@@ -1821,8 +1825,8 @@ export async function createCityInteract(g) {
     use, close, beforeBody, run: c => (c.run || act[c.kind])?.(c), exitRoom: () => exit(), get inside() { return !!inside; }, get floor() { return inside?.room; }, room: () => inside && { name: inside.c.name, sk: inside.c.sk, counter: inside.cw }, people: () => inside?.people?.info(), peopleNear: (x, z) => { const o = []; inside?.people?.near(x, z, o); return o; },
     critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
-      hands.step(dt); contact.step(dt); loose.step(dt, !!inside || !!st.home?.active); talking();
-      if (st.metro) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
+      hands.step(dt); contact.step(dt); vault.step(); loose.step(dt, !!inside || !!st.home?.active || !!st.stay); talking();
+      if (st.metro || st.stay) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
       if (inside && st.mode !== 'walk') exit();
       if (!inside) outOfShop(dt);
       if (!door.afterCamera() && inside) door.view(inside.room, dt, control.focusY);

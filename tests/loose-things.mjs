@@ -69,6 +69,16 @@ for (const m of ['pick_up', 'carry_thing', 'toss', 'sit_up', 'carry_box', 'carry
   d = settle((x, z) => z * .3); assert.ok(legs.every(l => l.tip > .25 && l.tip < .33), 'soles follow the slope'); d = settle(x => x * .4); assert.ok(Math.abs(d + .04) < .005 && Math.abs(legs[0].up - .08) < .01 && legs[1].up < .005, 'across a slope the upper knee bends');
   put(0, .1, .3); d = settle((x, z) => (z > .2 ? .16 : 0)); assert.ok(Math.abs(legs[0].up - .16) < .01 && Math.abs(d) < .01 && Math.abs(legs[0].tip) < .01, 'one foot on the step'); d = settle((x, z) => (z > .2 ? -3 : 0)); assert.ok(Math.abs(d) < .01, 'a foot over an edge does not pull the body down');
 }
+// ---- a box that stands there
+{
+  const v = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } }), size = { w: .5, h: .36, d: .38 }, put = (w, x, z) => { const m = { position: v(x, .19, z), rotation: v(), parent: {}, visible: true }; w.loose.solid(m, size); return m; };
+  const walk = (w, speed, s) => { for (let i = 0; i < s * 60; i++) { w.velVec.set(0, 0, speed); w.st.pos.z += speed / 60; w.loose.block(w.st.pos, .26, true); w.loose.step(1 / 60); } w.velVec.set(0, 0, 0); };
+  const w = world(), m = put(w, 0, 1); walk(w, 1.4, 1); assert.ok(m.position.z - w.st.pos.z > .44, `the body stays outside, ${m.position.z - w.st.pos.z}`); assert.ok(m.position.z > 1.1, 'and shoves it along'); assert.ok(w.st.pos.z < 1.2, 'slower than without it');
+  const z = m.position.z; w.go(1); assert.ok(m.position.z - z < .2, 'it stops by itself'); const b = { x: .1, y: 0, z: m.position.z - .2 }; w.loose.block(b); assert.ok(b.z < m.position.z - .4, 'somebody else is kept out too'); const z2 = m.position.z; w.go(.2); assert.equal(m.position.z, z2, 'without moving it');
+  const over = { x: 0, y: .5, z: z2 }; w.loose.block(over); assert.equal(over.z, z2, 'a jump goes over'); const other = { x: 0, y: 5, z: z2 }; w.loose.block(other); assert.equal(other.z, z2);
+  const r = world(), n = put(r, 0, 1); walk(r, 5, .4); assert.equal(r.st.doing?.do, 'bumped', 'running into it throws the body forward'); const side = world(), k = put(side, .2, 1); walk(side, 1.4, .8); assert.ok(k.rotation.y > .05, 'hit off the middle it turns');
+  void r.loose.lift(n, size, true); const free = { x: n.position.x, y: 0, z: n.position.z }, was = free.z; r.loose.block(free); assert.equal(free.z, was, 'a carried box stops nobody'); m.parent = null; w.go(.1); const gone = { x: 0, y: 0, z: z2 }; w.loose.block(gone); assert.equal(gone.z, z2, 'nor one that is gone');
+}
 // ---- the single steps of stairs
 {
   treadsOf({ P: [[0, 0], [3, 0]], Y: [2, .5], w: 2 }); assert.equal(rows.length, 10); assert.ok(Math.abs(treadAt(.15, 0, 2) - 1.945) < 1e-6); assert.equal(treadAt(.02, .5, 2), treadAt(.28, -.5, 2), 'level across one step'); assert.ok(treadAt(.5, 0, 2) < treadAt(.2, 0, 2) - .1); assert.ok(Number.isNaN(treadAt(.15, 1.2, 2))); assert.ok(Number.isNaN(treadAt(.15, 0, 9)));

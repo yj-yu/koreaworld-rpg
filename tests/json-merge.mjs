@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encodeHLOD } from '../src/chunk-format.js';
-import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, SKYLINE } from '../scripts/lib/json-merge.mjs';
+import { encode } from '../scripts/build-han-park-trees.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, PARK_TREES, SKYLINE } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -50,6 +51,33 @@ const real = readFileSync(new URL('../' + SKYLINE, import.meta.url)), one = Buff
 one[12 + 24 * 9 + 20] ^= 1; two[12 + 24 * 20000 + 20] ^= 1;
 const both = Buffer.from(one); both[12 + 24 * 20000 + 20] ^= 1;
 assert.ok(skyline(real, one, two).data.equals(both), 'the real file, one colour changed on each side');
+
+// Terrain: cells of both sides are kept, one cell changed in two ways is a conflict. The real files.
+for (const [file, head] of [['public/chunks/height_4_3.bin', 16], ['public/chunks/terrain_overview.bin', 20]]) {
+  assert.ok(isSharedList(file));
+  const real = readFileSync(new URL('../' + file, import.meta.url)), cells = (real.length - head) / 3;
+  const change = (...places) => { const b = Buffer.from(real); for (const [at, by = 1] of places) b[at] ^= by; return b; };
+  const height = i => head + 2 * i, cover = i => head + 2 * cells + i;
+  const land = (main, branch) => mergeShared(file, real, change(...main), change(...branch));
+  assert.ok(land([[height(3)], [cover(9)]], [[height(4) + 1], [cover(8)]]).data.equals(change([height(3)], [cover(9)], [height(4) + 1], [cover(8)])));
+  assert.ok(land([[height(3)]], [[height(3)], [cover(3)]]).data.equals(change([height(3)], [cover(3)])), 'the same answer twice');
+  assert.deepEqual(land([[height(3)]], [[height(3) + 1]]).conflicts, ['(height of cell 3)'], 'both bytes belong to one height');
+  assert.deepEqual(land([[cover(5)]], [[cover(5), 2]]).conflicts, ['(cover of cell 5)']);
+  assert.equal(land([[6]], [[height(1)]]).conflicts.length, 1, 'another place or grid');
+  assert.equal(mergeShared(file, real, real, real.subarray(0, -1)).conflicts.length, 1, 'a damaged file');
+}
+
+// Park trees: whole tiles, in the order of the script.
+{
+  const grove = (...tiles) => encode(tiles.map(([i, j, ...xs]) => ({ i, j, trees: xs.map(x => [i * 250 + x, 1, j * 250 + 5, 0, 4]) }))), trees = (...sides) => mergeShared(PARK_TREES, ...sides);
+  const base = grove([-2, 1, 3], [0, 0, 1, 2], [4, 4, 9]);
+  assert.ok(isSharedList(PARK_TREES));
+  assert.ok(trees(base, grove([-3, 7, 1], [-2, 1, 3], [0, 0, 1], [4, 4, 9]), grove([-2, 1, 3, 8], [0, 0, 1, 2], [2, 1, 6])).data.equals(grove([-3, 7, 1], [-2, 1, 3, 8], [0, 0, 1], [2, 1, 6])));
+  assert.deepEqual(trees(base, grove([-2, 1, 3], [0, 0, 1], [4, 4, 9]), grove([-2, 1, 3], [0, 0, 2], [4, 4, 9])).conflicts, ['(tile 0,0)']);
+  assert.equal(trees(base, base, base.subarray(0, 20)).conflicts.length, 1, 'a damaged file');
+  const real = readFileSync(new URL('../' + PARK_TREES, import.meta.url));
+  assert.ok(trees(grove(), real, grove()).data.equals(real), 'the real file is read and written as it is');
+}
 
 // Files that scripts make from the lists: every made part is found in the real files, and only those parts are replaced.
 for (const group of GENERATED) {

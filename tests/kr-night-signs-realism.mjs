@@ -15,12 +15,12 @@ import { ChunkCollider } from '../src/streamer.js';
   assert.deepEqual(WINDOW_LIGHT_RATES.night, [0.20, 0.20, 0.22, 0.86]);
 
   const seed = windowBuildingSeed(320, 480);
-  // 평일 업무/상가 위층: 19:30~21:00 밝음 -> 23:00 대부분 소등 -> 02:00 소수 야근 층만 잔류
+  // 평일 업무/상가 위층: 19:30에 절반쯤, 21:00에 4할쯤 (창이 너무 많이 켜지면 가게 불을 이긴다) -> 23:00 대부분 소등 -> 02:00 소수 야근 층만 잔류
   const off1930 = windowRatesForHour(19.5, false)[2];
   const off2100 = windowRatesForHour(21, false)[2];
   const off2300 = windowRatesForHour(23, false)[2];
   const off0200 = windowRatesForHour(2, false)[2];
-  assert.ok(off1930 >= 0.7 && off2100 >= 0.55, `weekday evening office lit: 19:30=${off1930}, 21:00=${off2100}`);
+  assert.ok(off1930 >= 0.5 && off1930 <= 0.6 && off2100 >= 0.35 && off2100 < off1930, `weekday evening office lit: 19:30=${off1930}, 21:00=${off2100}`);
   assert.ok(off2300 <= 0.20 && off2300 < off2100 * 0.35, `office dims by 23:00: ${off2300}`);
   assert.ok(off0200 > 0.03 && off0200 < off2300, `scattered overtime offices at 02:00: ${off0200}`);
 

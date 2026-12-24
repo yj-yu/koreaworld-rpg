@@ -7,7 +7,7 @@
 // own place, with its own colour and highlight. There the map only stands for the light that the street gives back.
 // Keep SPREAD, EVEN and STRENGTH equal to the map, so that nothing shows where one hands over to the other.
 // The WebGL 2 backend has no storage buffers and keeps the map alone.
-import { DirectionalLight, DirectionalLightNode, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
+import { DirectionalLight, DirectionalLightNode, PointLight, PointLightNode, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import { Break, Fn, If, Loop, cameraPosition, cameraViewMatrix, cross, exp, float, int, max, mix, normalView, normalWorld, normalize, positionWorld, renderGroup, smoothstep, storage, texture, uniform, uint, vec2, vec3, vec4 } from 'three/tsl';
 import { CELL, HALF, LAMP, MOST, MOVING, PANEL, ROW, SIDE, STILL, createClusters } from './clusters.js';
 import { SPREAD, WANTED, drivingCars, movingLamps, screens, stillLamps } from './lamp-sources.js';
@@ -62,12 +62,34 @@ function arriving(id, p) {
   return { way, color: b.rgb.mul(light) };
 }
 
+// A black light adds nothing, so leave its gloss and scatter out for every pixel. Whatever is worked out in here stays in
+// here: Three writes a value again when a later light needs it outside of these braces.
+function unlessBlack(color, builder, light) {
+  const { reflectedLight } = builder.context;
+  reflectedLight.directDiffuse.toStack();
+  reflectedLight.directSpecular.toStack();
+  Fn(() => { If(color.greaterThan(0).any(), light); }, 'void')();
+}
+
+// The lamp of the palace halls (src/hall.js) is part of every material outdoors too, and black there.
+class HallLightNode extends PointLightNode {
+  static get type() { return 'HallLightNode'; }
+  setup(builder) {
+    if (this.light.castShadow || this.shadowNode) return super.setup(builder);
+    unlessBlack(this.colorNode, builder, () => { super.setup(builder); });
+  }
+}
+
 export class CityLightNode extends DirectionalLightNode {
   static get type() { return 'CityLightNode'; }
   setup(builder) {
     if (this.light.name === 'far-shadow') return;
-    super.setup(builder);
-    if (WANTED && this.light.decay < 0 && builder.renderer.backend.isWebGPUBackend) this.setupLamps(builder);
+    if (!(this.light.decay < 0)) return super.setup(builder);
+    unlessBlack(this.colorNode, builder, () => {
+      const map = this.setupDirect(builder);
+      If(map.lightColor.greaterThan(0).any(), () => { builder.lightsNode.setupDirectLight(builder, this, map); });
+    });
+    if (WANTED && builder.renderer.backend.isWebGPUBackend) this.setupLamps(builder);
   }
   // 1 where single lamps light the street, 0 where the map does.
   nearShare() { return smoothstep(reach.x.sub(FADE), reach.x, positionWorld.distance(cameraPosition)).oneMinus(); }
@@ -109,9 +131,8 @@ export class CityLightNode extends DirectionalLightNode {
     this.level ??= uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.position.y);
     const at = this.toMap.mul(vec4(positionWorld, 1)).xy.toVar();
     const inside = at.sub(.5).abs().lessThan(.5).all();
-    // By day the light is black. Skip the map for every pixel.
     const seen = vec3(0).toVar();
-    If(this.colorNode.greaterThan(0).any().and(inside), () => {
+    If(inside, () => {
       // A drawn texture starts at the top here, at the bottom in the GLSL original.
       const spot = texture(light.map, vec2(at.x, at.y.oneMinus())).level(0).toVar();
       const sum = max(spot.r, 1e-5).toVar();
@@ -124,10 +145,10 @@ export class CityLightNode extends DirectionalLightNode {
       seen.assign(spot.rgb.mul(lit).div(sum.mul(.3).add(1)).mul(share));
     });
     const up = cameraViewMatrix.transformDirection(vec3(0, 1, 0));
-    return { lightDirection: normalize(up.mul(1.2).add(normalView)), lightColor: this.colorNode.mul(seen) };
+    return { lightDirection: normalize(up.mul(1.2).add(normalView)), lightColor: this.colorNode.mul(seen).toVar() };
   }
 }
-export const useCityLights = () => DirectionalLight.registerNode(CityLightNode);
+export const useCityLights = () => { DirectionalLight.registerNode(CityLightNode); PointLight.registerNode(HallLightNode); };
 
 // Runs before the world is drawn.
 const seen = { version: -1, low: [], signs: 0, open: 1, time: -1e9, looked: -1e9 }, eye = new Vector3(), cars = [];

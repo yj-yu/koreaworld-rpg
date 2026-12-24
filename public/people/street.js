@@ -4,6 +4,7 @@ import { citizenAvatar, NOBODY } from '../npc/citizen-avatar.js';
 import { createDriver, inSkirt, seedOf } from './actor.js';
 import { createHabits, DRAWN } from './habits.js';
 import { createFooting, createWeight } from './feet.js';
+import { treadAt } from './treads.js';
 import { lookFrom, piece } from './wardrobe.js';
 import { getStage, air } from './stage.js';
 
@@ -12,12 +13,14 @@ const KEEP = 30; // seconds a person out of the list keeps their shape, in case 
 
 // What somebody at work in a shop wears over a shirt: the colour of the shop, an apron where food is made or served.
 const APRON = /cook|server|barista|cafe|baker|staff/, WHITE = /doctor|pharm|nurse/;
+const CLOTHES = { pharm: ['shirt #dfe6ee', 'coat #f4f5f3'], doctor: ['shirt #c9d8e6', 'coat #f4f5f3'], nurse: ['shirt-short #a8c4cc'], trainer: ['tee #22252b'] };   // no apron: a white coat, a tunic, a dark tee
 const SLIPPERS = ['#8a8d90', '#4a5568', '#b8a78e', '#5f5148'];
 const indoors = () => { const a = air(); return a.season === 'w' ? { season: 'm', temp: 16 } : { ...a, wet: false }; };
 export function dressFor(a) {
   if (!a.duty) return { ...(a.inside ? indoors() : air()), job: a.arch?.split('-')[1] };          // coats come off indoors
   const c = a.avatar?.colors?.top || '#3f4a55', white = WHITE.test(a.duty), chest = [['name']]; if (!white && APRON.test(a.duty)) chest.unshift(['apron', c]);
   if (a.duty === true) return { gear: { chest }, dye: { top: c, legs: '#23262d', feet: '#1c1d20' } };          // airports: a uniform shirt in the colour of the desk
+  const wear = CLOTHES[a.duty]; if (wear) return { gear: { chest, wear }, dye: { legs: a.duty === 'nurse' ? '#a8c4cc' : '#2b2d32', feet: a.duty === 'nurse' ? '#ecebe6' : '#1c1d20' } };
   return { gear: { chest, sleeve: white ? '#f1f1ee' : '#e9e6df' }, dye: { top: '#e9e6df', legs: '#2b2d32', feet: '#1c1d20' } };
 }
 // The plain figure under it: no coat of the season and no trim of the profile.
@@ -61,7 +64,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
 
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
   function step(dt, all, px, pz, selected, lowNow, speaker) {
-    if (off || !levels) return; clock += dt; turn++; stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
+    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
       if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id), same = false;
@@ -76,7 +79,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       const since = dt + e.owed; e.owed = 0; const line = a === speaker ? a._bt || '' : a.murmur || ''; /* people in a shop talk among themselves */ const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, !(a.kdT > 0) && (a.gaitMode > 0 || on.speed > .3) ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; let y = a._gy;
       // Somebody drawn with joints of their own stands on the slope, step or kerb under each foot. Only those the street puts on the ground: _syT.
-      if (foot && body.row >= 0 && body.seen && body.grounded && a._syT != null && !a.buskLift && !a.inside && !a.guestScene) { const g = body.footing = e.footing ||= createFooting(); y = g.step(dt, on.x, on.z, on.yaw, a._gy, foot, a) + g.drop; } else if (body.footing) { body.footing.reset(); body.footing = null; }
+      if (foot && body.row >= 0 && body.seen && body.grounded && a._syT != null && !a.buskLift && !a.inside && !a.guestScene) { const g = body.footing = e.footing ||= createFooting(); g.tread = treadAt; y = g.step(dt, on.x, on.z, on.yaw, a._gy, foot, a) + g.drop; } else if (body.footing) { body.footing.reset(); body.footing = null; }
       body.position.set(on.x, y, on.z); body.yaw = on.yaw;
       // Back into the sofa, as far as the thighs reach: a child stays at the front edge.
       const deep = a.deep ? Math.max(0, Math.min(a.deep, .43 * body.leg * e.size - .2)) : 0; if (a.st) a.st.back = deep > .15; e.deep = deep ? Math.min(deep, e.deep + dt) : Math.max(0, e.deep - dt);
@@ -91,7 +94,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     stage.dogs.end();
     for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { gone(e); fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }
   }
-  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); stage?.room(scene); }
+  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); stage?.room(stage.guest || scene); }
   function dispose() { off = true; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
   return { step, set soft(k) { soft = k; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }

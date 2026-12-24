@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { project, shift } from '../src/regional-atlas.js';
+import { project, shift } from '../public/app-ext/regional-atlas.js';
 import { groundPixels } from '../src/atlas-ground.js';
 
 const bounds={x0:-256000,x1:440000,z0:-624000,z1:504000};

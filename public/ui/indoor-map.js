@@ -335,7 +335,7 @@ function rideLayer(g,pt,half,st) {
 export function installIndoorMap(root=globalThis) {
   if(root.__indoorMap) return;
   root.__indoorMap=(g,size,st)=>{
-    const plan=indoorPlan(st,root.__game?.interact?.floor);
+    const plan=indoorPlan(st,st.stay?.solid ? st.stay : root.__game?.interact?.floor); // life/stay-room.js
     if(plan) drawIndoor(g,size,st,plan);
     return !!plan;
   };

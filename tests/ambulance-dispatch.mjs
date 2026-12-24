@@ -9,6 +9,7 @@ import { stopsNear, routesTo, createDispatch } from '../public/traffic-ext/dispa
 import { clear, findPath } from '../public/traffic-ext/emergency-crew.js';
 import { cutRear, createStretcher, BED, FLOOR, LEAF } from '../public/traffic-ext/ambulance-kit.js';
 import { createService } from '../public/traffic-ext/ambulance.js';
+import { witness } from '../public/life/witness.js';
 import { createCasualties } from '../public/life/casualties.js';
 
 // ---- 길: 동쪽으로 뻗은 두 토막과 곁길 하나 ----
@@ -72,25 +73,28 @@ const van = M.parkedGeometry('suv_mid', 'amb');
 }
 
 // ---- 현장: 가짜 차와 몸으로 도착부터 떠날 때까지 ----
-async function visit({ who, at, blocked = () => false, stop }) {
+async function visit({ who, at, blocked = () => false, stop, base }) {
   const C = globalThis.__koopCasualties = createCasualties(), log = [], toasts = [], acts = new Set();
   const body = () => ({ size: 1, obj: new THREE.Object3D(), dispose() {}, step() {}, acts: { start(name) { acts.add(name); return { g: { name } }; } } });
   globalThis.__game = { avatar: { makeDouble: async () => body() } };
   const g = van.clone(); g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(4), 1));
   const inst = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 4); inst.rIM = inst; inst.sigA = new Float32Array(4);
   const ag = { im: inst, slot: 1, active: true, motion: new Float64Array(16), len: 5.3, wid: 1.85 }; ag.motion[8] = 1; // 북쪽(+z)을 보고 (0, 0)에 선다
-  const scene = new THREE.Scene(), hidden = []; let call = null, over = null;
+  const scene = new THREE.Scene(), hidden = []; let call = null, over = null, drive = null;
   const dispatch = { why: '', free: () => !call, call(o) { call = o; return run; } };
-  const run = { ag, state: 'drive', quiet: false, place: (s, a) => [s, a], release(o) { over = { ...o }; run.state = 'end'; call.onEnd(run, 'done'); }, cancel() { run.state = 'end'; call.onEnd(run, 'cancel'); }, aim() {} };
+  const run = { ag, state: 'drive', quiet: false, place: (s, a) => [s, a], release(o) { over = { ...o }; run.state = 'end'; call.onEnd(run, 'done'); }, cancel() { run.state = 'end'; call.onEnd(run, 'cancel'); }, aim() {}, left: 900 };
+  if (base) { run.base = base; run.goTo = (p, o) => { drive = { p, o }; run.state = 'drive'; }; }
   const push = (p, r) => { let hit = false; if (blocked(p.x, p.z)) hit = true; return hit; };
   const S = createService({ THREE, scene, st: { pos: { x: 0, y: 0, z: 0 } }, dispatch, toast: x => toasts.push(x), agents: [ag], coll: { push }, surf: () => 0, veil: (a, on) => hidden.push(on) });
   C.on(ev => log.push(ev));
   const e = C.collapse({ who, key: who === 'player' ? 'player' : 'x1', pos: at }); let t = 0, top = 0, draws = 0;
-  const go = async (sec, until) => { for (let i = 0; i < sec * 30 && !until?.(); i++) { t += 1 / 30; C.step(1 / 30); S.frame(1 / 30, t, () => {}); { let n = 0; scene.traverseVisible(o => { if (o.isMesh) n++; }); draws = Math.max(draws, n); } if (e.bed) top = Math.max(top, e.bed.y); if (i % 15 === 0) await new Promise(r => setImmediate(r)); } };
-  await go(3); assert.equal(call?.kind, 'ambulance'); assert.equal(e.state, 'claimed');
-  run.state = 'there'; call.onStop(run); await go(1); if (stop) { await go(stop); run.state = 'end'; call.onEnd(run, 'gone'); await go(2); } else await go(140, () => over);
-  const left = scene.children.length; S.dispose?.();
-  return { C, e, log, toasts, acts, over, t, top, hidden, left, draws };
+  const P = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; if (base) globalThis.__game.st = { mode: 'walk', pos: P, camYaw: 0, camDist: 5, seat: null };
+  const go = async (sec, until) => { for (let i = 0; i < sec * 30 && !until?.(); i++) { t += 1 / 30; C.step(1 / 30); witness.step(1 / 30); S.frame(1 / 30, t, () => {}); { let n = 0; scene.traverseVisible(o => { if (o.isMesh) n++; }); draws = Math.max(draws, n); } if (e.bed) top = Math.max(top, e.bed.y); if (i % 15 === 0) await new Promise(r => setImmediate(r)); } };
+  witness.calls.clear(); await go(3); assert.equal(call, null, '아직 아무도 신고하지 않았다'); await go(20, () => call); assert.equal(call?.kind, 'ambulance'); assert.equal(e.state, 'claimed');
+  run.state = 'there'; call.onStop(run); await go(1); if (stop) { await go(stop); run.state = 'end'; call.onEnd(run, 'gone'); await go(2); } else await go(140, () => over || drive);
+  const seat = globalThis.__game.st?.seat; if (drive) { seat?.(1 / 30); await go(2); }
+  const left = scene.children.length, ended = over; S.dispose?.();
+  return { drive, seat, P, C, e, ended, log, toasts, acts, over, t, top, hidden, left, draws };
 }
 { // 시민: 치료하고, 들것에 싣고, 병원으로
   const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -9, yaw: .7 } });
@@ -101,6 +105,11 @@ async function visit({ who, at, blocked = () => false, stop }) {
 { // 플레이어: 그 자리에서 치료받고 일어난다
   const r = await visit({ who: 'player', at: { x: 2.5, y: 0, z: -9, yaw: 2 } });
   assert.deepEqual(r.log, ['down', 'claimed', 'treating', 'recovered']); assert.deepEqual(r.over, { siren: false }); assert.equal(r.left, 0); assert.ok(r.toasts.length >= 3);
+}
+{ // 플레이어, 나온 병원을 아는 곳(서울): 들것에 실려 그 병원으로 떠나고, 건너뛰거나 도착할 때까지 차와 함께 움직인다
+  const base = { kind: 'hospital', name: '시험병원', grade: '지역응급의료센터', x: 500, z: 0 }, r = await visit({ who: 'player', at: { x: 2.5, y: 0, z: -9, yaw: 2 }, base });
+  assert.deepEqual(r.log, ['down', 'claimed', 'treating', 'gone']); assert.equal(r.drive.p, base); assert.ok(r.drive.o.siren, '사이렌을 켜고 간다'); assert.ok(!r.ended, '병원에 닿기 전에는 끝나지 않는다');
+  assert.equal(typeof r.seat, 'function', '차에 실려 있다'); assert.ok(Math.abs(r.P.x) < 1 && r.P.z < 0, '환자실에 누워 있다'); assert.equal(r.C.hp('player'), 40);
 }
 { // 담 너머: 닿지 못하면 돌아가고, 맡은 사람을 놓아준다
   const r = await visit({ who: 'citizen', at: { x: 20, y: 0, z: -9, yaw: 0 }, blocked: x => x > 9 && x < 11 });
@@ -114,4 +123,4 @@ if (doc === undefined) delete globalThis.document;
 {
   const t0 = performance.now(); cutRear(van); assert.ok(performance.now() - t0 < 400, '한 번 자르는 데 걸리는 시간');
 }
-console.log('ambulance dispatch ok: stops, routes, one call, paths, rear doors, four kinds of visit');
+console.log('ambulance dispatch ok: stops, routes, one call, paths, rear doors, five kinds of visit');

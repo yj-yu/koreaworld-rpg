@@ -7,6 +7,7 @@
 //                             반대쪽(-sin yaw, -cos yaw) 0.7 m쯤. 매번 지금 자리를 읽는다
 //   claim(id, by)             구급차가 맡는다 (state 'claimed'). 이미 남이 맡았으면 false
 //   release(id, by)           못 가게 됐다: 다시 'down'으로
+//   near(id, by)              구급차가 섰고 대원이 걸어온다 (기다리는 시간을 다시 센다)
 //   treat(id, by)             곁에서 치료를 시작 (state 'treating')
 //   place(id, by, pose|null)  들것에 실은 동안 허리가 놓일 자리 { x, y(들것 윗면), z, yaw }. null이면 그 자리 땅에 내려놓는다
 //   finish(id, by, opts)      치료 끝: 일어난다 (state 'recovered'). { away: true }면 병원으로 실려 간다 (state 'gone', 몸이 사라진다)
@@ -27,7 +28,7 @@ export const harmOf = (speed, age = 40) => (speed > BUMP ? 100 * (speed / FLOOR)
 // 치료 뒤 체력, 치료 없이 일어난 체력, 다치지 않고 REST초가 지나면 1초에 HEAL씩 낫는다 (놀이를 위해 빠르게 둔 값)
 export const TREATED = 80, ALONE = 30, REST = 10, HEAL = 1.5;
 // 맡은 구급차가 없을 때, 맡았지만 오지 못할 때, 치료가 끝나지 않을 때 기다리는 최대 시간(초)
-export const LIMIT = { player: { down: 45, claimed: 120, treating: 60 }, other: { down: 240, claimed: 240, treating: 90 } };
+export const LIMIT = { player: { down: 45, claimed: 120, treating: 120 /* 들것에 실려 구급차에 탈 때까지 */ }, other: { down: 240, claimed: 240, treating: 90 } };
 
 export function createCasualties() {
   const list = [], health = new Map(), hear = new Set();
@@ -79,8 +80,10 @@ export function createCasualties() {
     hp, hurt, setHp, collapse, get now() { return now; },
     of: key => list.find(e => e.key === key) || null,
     down: () => list.filter(e => e.state === 'down'),
-    claim(id, by) { const e = find(id); if (!e || by == null || e.state !== 'down') return !!e && e.by === by && by != null; e.by = by; set(e, 'claimed'); tell('claimed', e); return true; },
+    claim(id, by) { const e = find(id); if (!e || by == null || e.state !== 'down') return !!e && e.by === by && by != null; e.by = by; e.near = false; set(e, 'claimed'); tell('claimed', e); return true; },
     release(id, by) { const e = mine(id, by); if (!e) return false; e.by = null; e.bed = null; set(e, 'down'); tell('released', e); return true; },
+    // 구급차가 섰다: 이제 걸어서 온다. 기다리는 시간을 다시 센다
+    near(id, by) { const e = mine(id, by); if (!e) return false; if (e.state === 'claimed') { e.at = now; e.near = true; } return true; },
     treat(id, by) { const e = mine(id, by); if (!e) return false; if (e.state !== 'treating') { set(e, 'treating'); tell('treating', e); } return true; },
     place(id, by, pose) { const e = mine(id, by); if (!e) return false; e.bed = pose || null; return true; },
     finish(id, by, { away = false } = {}) { const e = mine(id, by); return !!e && end(e, away ? 'gone' : 'recovered', away ? 100 : TREATED); },

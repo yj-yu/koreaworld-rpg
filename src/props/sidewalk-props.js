@@ -116,7 +116,7 @@ if(abs(aPart-aType)>.5)transformed=vec3(0.);
 #endif
 ${SWAY_GLSL_M}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
+      .replace('#include <common>', /* glsl */ `#include <common>
 uniform float uGlow;
 varying float vKind;
 varying vec2 vPropUv;
@@ -125,7 +125,7 @@ float isKind(float k){return 1.-step(.5,abs(vKind-k));}`)
       // 울타리 세로살: 패널 면을 2m당 22살로 절개(살 폭 ~3cm), 상하 2cm 띠는 남김
       // 주철 보호판: 중앙 수간 구멍 + 방사 슬롯 + 동심 링, 슬롯은 토양(어두움)이 보임
       // 잎: 정점 위치 기반 저주파 명암으로 덩어리감
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
 if(isKind(2.)>.5&&fract(vPropUv.x*22.)>.34&&vPropUv.y>.03&&vPropUv.y<.97)discard;
 if(isKind(3.)>.5){
 vec2 q=vPropPos.xz;
@@ -145,17 +145,17 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.09,.07),step(.93,hs)*.85);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.12,.06),(1.-smoothstep(.0,.16,vPropPos.y))*(.5+.4*hn));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.15,.07),step(.82,hn)*(1.-smoothstep(.2,.46,vPropPos.y))*.6);
 }
-${ext.color || ''}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+` + (ext.color || ''))
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
 roughnessFactor=mix(roughnessFactor,.3,isKind(1.));
 roughnessFactor=mix(roughnessFactor,.85,isKind(3.)+isKind(4.));
 roughnessFactor=mix(roughnessFactor,.68,isKind(10.));`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
 metalnessFactor=mix(metalnessFactor,0.,isKind(4.)+isKind(1.)+isKind(10.));
-${ext.pbr || ''}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+` + (ext.pbr || ''))
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
 totalEmissiveRadiance+=vColor.rgb*(.9*uGlow)*isKind(1.);
-${ext.emissive || ''}`);
+` + (ext.emissive || ''));
   };
   mat.customProgramCacheKey = () => JSON.stringify(ext);
   return mat;

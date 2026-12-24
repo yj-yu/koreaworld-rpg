@@ -25,7 +25,7 @@ import { facadeGrid } from './facade-grid.js';
 import { TILE, wasRead } from './spent.js';
 import { boulevardGrates } from './props/boulevard-grates.js';
 import { roomLayer, useRooms } from './window-interior.js';
-import { lotGrid, layLots } from './lot-grid.js';
+import { lotGrid, lots } from './lot-grid.js';
 import { wallMap, layWalls } from './wall-map.js';
 import { work } from './frame-work.js';
 import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePass, windowRates, eveningFill } from './surface-highlights.js';
@@ -2452,7 +2452,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // their rows pending while the widths load, without holding up the street.
   let signWidthsReady = false;
   fetch(assetUrl('data/sign-brands.json'), { signal: globalThis.AbortSignal?.timeout?.(8000) })
-    .then(r => r.ok && r.json()).then(j => j && setSignBrands(j.brands))
+    .then(r => r.ok && r.json()).then(j => j && setSignBrands(j.brands, j.look))
     .catch(() => {}).finally(() => { signWidthsReady = true; });
   const sCtx = (g, b, k) => {
     const shop = g.userData.shopGeo;
@@ -2568,11 +2568,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return true;
   }
 
-  // The ground between houses reads four texels a near tile (src/lot-grid.js). Lay them on the tick after the
+  // The ground between houses reads four texels a near tile (public/app-ext/lot-lay.js). Lay them on the tick after the
   // commit, in commit order: a tile 4 km away shares the texels, so the latest must stay the last one written.
   const lotQ = new Map();
-  const lotNext = () => { for (const [k, j] of lotQ) { lotQ.delete(k); layLots(...j, krMod?.lotOf); return; } };
-  const lotFlush = () => { while (lotQ.size) lotNext(); };
+  const lotNext = () => { if (lots.lay) for (const [k, j] of lotQ) { lotQ.delete(k); lots.lay(lotGrid, ...j, krMod?.lotOf, lmEx); return; } };
+  const lotFlush = () => { while (lots.lay && lotQ.size) lotNext(); };
   let spikeSeq = 0;
   function presentTiles(batch, camera) {
     // Include the deferred mask/swap work in the flight CPU gate, separately

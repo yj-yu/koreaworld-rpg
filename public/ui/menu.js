@@ -4,6 +4,7 @@ import { frameGuard } from '../lib/frame-guard.js';
 import { weakChip } from '../lib/weak-chip.js';
 import { levelInfo } from '../god/levels.js';
 import { nextStreak, alive, streakWon, WARP, GO } from '../lib/streak.js';
+import { reopen, LEAST, PIXELS } from '../lib/lite.js';
 import { graphicsChoice } from '../lib/graphics-choice.js';
 const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
@@ -41,15 +42,22 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // the menu still offers every preset, and a chosen one is kept.
   const weakGpu = !touch && weakChip(window.__game?.renderer);
   const defaultQuality = touch || weakGpu ? 'low' : desktop ? 'ultra' : 'high';
-  if (!levels.includes(s.q)) s.q = '';
-  if (s.q || desktop || weakGpu) env.setQuality(s.q || defaultQuality);
+  // The lowest preset (lib/lite.js) is Low with a cap on pixels, plain shaders and a small city, fixed when the page opens.
+  const lite = !!globalThis.__koopLite;
+  if (lite) s.q = 'lite'; else if (!levels.includes(s.q)) s.q = '';
+  if (s.q || desktop || weakGpu) env.setQuality(lite ? 'low' : s.q || defaultQuality);
   // 끊김 보호 (lib/frame-guard.js): 몇 초 동안 느리면 CPU와 GPU 중 어느 쪽이 막혔는지 보고 한 단계씩 낮추고,
   // 한동안 여유가 있으면 거꾸로 되돌린다. 화질을 직접 고른 경우에는 반사 갱신만 늦춘다.
   let slowSaid = 0;
   const qDown = { ultra: 'high', high: 'med', med: 'low' }, aim = touch ? 28 : 33; // PC: a steady 37 to 45 fps keeps the chosen look; only clearly uneven play steps down
-  const guard = frameGuard({ aim, grace: 20, actions: {
+  const guard = frameGuard({ aim: lite ? 28 : aim, grace: 20, deep: lite, actions: {
     dpr(f) {
-      const r = G()?.renderer; if (s.q || !r) return null;
+      const r = G()?.renderer; if (s.q && !lite || !r) return null;
+      if (lite) {
+        const was = r.getPixelRatio(), now = Math.max(Math.min(was, globalThis.__koopLite.cap?.() * Math.sqrt(LEAST / PIXELS) || .4), was * f); if (now >= was - .01) return null;
+        r.setPixelRatio(now);
+        return () => { if (Math.abs(r.getPixelRatio() - now) < .01) r.setPixelRatio(was); };
+      }
       // The WebGPU renderer lowers the world's resolution itself. Far behind even so, the canvas shrinks too:
       // rebuilding and sharpening the full picture costs a fifth of the frame on a UHD 770.
       if (r.ownsPace) {
@@ -88,6 +96,25 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   if (globalThis.__koopLeaner) toast('📱 휴대폰 메모리가 모자라 먼 곳의 건물을 줄였습니다 (메뉴, 설정에서 화질을 고르면 되돌아갑니다)');
   // The guard judges the typical frame of each second (median gap and work), so a few loading or streaming
   // hitches do not count as a slow device. Those have their own fixes (zero-hitch, sliced jobs).
+  // Still under 18 fps for 20 seconds after the guard had its turn: offer the lowest preset, once a visit. Never switched unasked,
+  // because the page has to open again. Not for who chose a preset above Low.
+  let crawl = 0, age = 0, lastSlow = 0;
+  if (lite && s.lited === 1) { s.lited = 2; save(); if (!globalThis.__koopBack) toast('🪶 최저 화질로 열었습니다. 메뉴, 설정에서 언제든 바꿀 수 있습니다', true); }
+  function offerLite(fps) {
+    if (lite || crawl < 0 || !fps || navigator.webdriver && !/[?&]offer=1/.test(location.search)) return;
+    // seconds by the clock: at one frame a second or less not every tick has a frame to judge
+    const now = performance.now() / 1e3, dt = Math.min(5, now - (lastSlow || now)); lastSlow = now;
+    if ((age += dt) < 45) return;
+    if (s.q && s.q !== 'low') { crawl = 0; return; }
+    if ((crawl = fps < 18 ? crawl + dt : 0) < 20 || isOpen || isBusy()) return;
+    crawl = -1;
+    const box = D.createElement('div'); box.id = 'ui-lite'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-label', '최저 화질');
+    box.innerHTML = '<p>화면이 많이 끊기네요. 최저 화질로 다시 열면 훨씬 가볍습니다. 있던 자리에서 이어집니다.</p><div><button type="button" class="ui-b pri">최저 화질로 열기</button><button type="button" class="ui-b">그대로 하기</button></div>';
+    const [yes, no] = box.querySelectorAll('button');
+    yes.onclick = () => { yes.disabled = true; pickLite('lite'); }; no.onclick = () => box.remove();
+    D.body.append(box);
+  }
+  function pickLite(q) { save(); if (q !== 'lite') globalThis.__koopFull?.(); if (!reopen(q)) toast('이 브라우저가 설정을 저장하지 못해 화질을 바꿀 수 없습니다', true); else toast('🖥️ 있던 자리에서 다시 엽니다', true); }
   const choice = graphicsChoice(), gaps = [], works = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
   let lastT = 0;
   const watch = t => {
@@ -103,6 +130,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
     const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
     guard.sample(D.hidden || !gap ? 0 : 1000 / gap, work, st.fpsCap || 0);
+    offerLite(D.hidden || !gap || !(g?.worldFrames > 0) ? 0 : 1000 / gap);
   }, 1e3);
   apply();
 
@@ -126,7 +154,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     ['기본 조작', [
       ['이동', '왼쪽 아래를 누른 채 원하는 방향으로 끌어요.'],
       ['시점과 거리', '오른쪽 화면을 끌어 둘러보고 두 손가락으로 거리를 조절해요. 메뉴의 이동과 여행에서 시점을 전환해요.'],
-      ['달리기, 점프', '이동 중 달리기를 누르거나 점프를 탭하세요.'],
+      ['달리기, 점프', '이동 중 달리기를 누르거나 점프를 탭하세요. 낮은 담이나 난간 앞에서 점프하면 손으로 짚고 넘어가요.'],
       ['상호작용', '가까운 대상을 눌러요. 행동이 여러 개면 길게 누르거나 더보기를 눌러 선택해요.'],
       ['위치와 이동 정보', '현재 위치를 누르면 가까운 역과 높이가 보여요.'],
       ['몰입 모드', '설정에서 화면 숨기기를 선택하고 한 번 탭하면 돌아와요.'],
@@ -205,7 +233,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     for (const g of root.querySelectorAll('.ui-seg[data-s]')) for (const b of g.children) { const on = b.dataset.v === String(s[g.dataset.s]); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     const hint = $('cinema-hint');
     hint.hidden = s.q !== 'cinematic';
+    $('lite-hint').hidden = !lite;
     hint.previousElementSibling.hidden = !hint.hidden;
+    $('pref-1').nextElementSibling.hidden = lite;
     $('ui-favs').innerHTML = s.places.slice(0, 6).map((q, i) => `<button type="button" class="ui-b" data-go="${i}">⭐ ${esc(q.n)}</button>`).join('');
     for (const b of root.querySelectorAll('[data-g]')) { b.classList.toggle('on', !!s[b.dataset.g]); b.setAttribute('aria-pressed', !!s[b.dataset.g]); }
     const r = root.querySelector('[data-r]'); r.value = s.sens; r.nextElementSibling.textContent = s.sens.toFixed(1);
@@ -214,7 +244,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (t === 'set') {
       showSky();
       const next = $('ui-next'), on = choice.isNew(), b = next.querySelector('button');
-      next.hidden = !choice.offered(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+      next.hidden = lite || !choice.offered(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
       G()?.screens?.settings(root, snap);
     }
     if (t === 'quick') hub();
@@ -429,7 +459,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     next() { $('ui-next').querySelector('button').classList.toggle('on', !choice.isNew()); if (choice.change()) toast('🖥️ 있던 자리에서 다시 엽니다', true); },
     ossJoin() { window.open('https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-CREDITS.md', '_blank', 'noopener'); },
     ossAll() { window.open(new URL('../project/#leaderboard', import.meta.url).href, '_blank', 'noopener'); },
-    reset() { env.pinTod(''); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); save(); env.setQuality(defaultQuality); apply(); render(); },
+    reset() { env.pinTod(''); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); if (lite) { s.q = 'lite'; return pickLite(''); } save(); env.setQuality(defaultQuality); apply(); render(); },
   };
 
   root.addEventListener('click', e => {
@@ -457,6 +487,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       return;
     }
     if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
+    if (g === 'q' && (lite || d.v === 'lite')) return d.v !== s.q && pickLite(d.v);
     if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') { globalThis.__koopFull?.(); env.setQuality(d.v || defaultQuality); } apply(); return render(); }
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
@@ -723,7 +754,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
 
   return {
-    cycleQuality() { s.q = env.cycleQuality(levels); save(); },
+    cycleQuality() { if (lite) return toast('최저 화질입니다. 메뉴, 설정에서 바꿀 수 있습니다', true); s.q = env.cycleQuality(levels); save(); },
     open, close, startGuide, settings: s, photo, preview, daily, share,
     onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
     get isOpen() { return isOpen; },

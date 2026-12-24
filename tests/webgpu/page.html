@@ -19,7 +19,10 @@ window.draw = async (mode, name) => {
   const old = console.error; console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
   const rt = new T[gl ? 'WebGLRenderTarget' : 'RenderTarget'](W, H), shots = {};
   try {
-    const { scene, views } = await SCENES[name](T, gl, r);
+    // The game makes this lamp before every other light. It is part of each material and black outdoors (src/hall.js).
+    const hall = new T.PointLight(0xffebca, 0, 19, 2);
+    if (!gl) (await import('/src/webgpu/light/city-lights.js')).useCityLights();
+    const { scene, views } = await SCENES[name](T, gl, r); scene.add(hall);
     for (const [key, camera, set] of views) {
       set?.();
       // As in src/webgpu/pipeline.js, two shots can share a browser frame.

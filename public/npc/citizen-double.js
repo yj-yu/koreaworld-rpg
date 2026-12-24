@@ -17,6 +17,12 @@ export function policeWear(profile, look) {
     dye: { top: { [shirt]: cloth, Worker_Vest: '#b4d61e', Worker_Yellow: '#dfe5e8' }, legs: { Suit: slacks, Black: slacks }, feet: { Skin: '#17181b' } } } };
 }
 
+/** 쫓던 경찰관(id 'police-foot-...')과 같은 사람, 같은 근무복: 경찰서 안이나 순찰차 곁에 새로 세울 때 */
+export function officerWear(look, id) {
+  const seed = look.hashOf(id), age = 21 + seed % 42, profile = look.archAvatar({ uuid: id, age }, 'kr-office' + (seed & 256 ? '-f' : '-m'), { ht: (seed >>> 10) % 3 - 1 });
+  return { profile, opts: { ...policeWear(profile, look), id, age } };
+}
+
 /** 경찰특공대 전투복: 위아래와 장갑 조끼, 방탄 헬멧, 얼굴 가리개까지 검은색이고 앞뒤에 흰 POLICE 글자를 단다. 멘 소총은 겉모습이다.
  *  공개된 출동 사진을 보고 그린 일반형이고 부대 표장은 넣지 않는다(추정) */
 export function swatWear(profile, look) {
@@ -54,16 +60,18 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
 }
 
 // uniform: 없으면 사복, POLICE_TOP이면 경찰 근무복, SWAT_TOP이면 경찰특공대 전투복, 그 밖의 색(버스 기사)이면 그 색 윗옷
-export function loadCitizen(n, uuid, uniform, game) {
-  return loadPerson(n, look => {
+export function loadCitizen(n, uuid, uniform, game) { return loadPerson(n, citizenWear(uuid, uniform), game); }
+/** 그 사람의 얼굴과 옷: loadPerson에 넘기는 dress(look) */
+export function citizenWear(uuid, uniform) {
+  return look => {
+    if (uniform === POLICE_TOP) return officerWear(look, uuid);
     const seed = look.hashOf(uuid), age = 21 + seed % 42;
     const arch = 'kr-' + (uniform || age >= 34 ? 'office' : 'youth') + (seed & 256 ? '-f' : '-m');
     const profile = look.archAvatar({ uuid, age }, arch, { ht: (seed >>> 10) % 3 - 1 });
     if (uniform === SWAT_TOP) return { profile, opts: { ...swatWear(profile, look), id: uuid, age } };
-    if (uniform === POLICE_TOP) return { profile, opts: { ...policeWear(profile, look), id: uuid, age } };
     if (uniform) { delete profile.trim; Object.assign(profile.colors, { top: uniform, bottom: POLICE_BOTTOM }); }
     return { profile, opts: { id: uuid, age, job: uniform ? undefined : arch.split('-')[1] } };
-  }, game);
+  };
 }
 
 // What somebody goes on doing: one gesture of people/gestures.js, or null to stop. True when this body can do it

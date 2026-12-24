@@ -1,10 +1,21 @@
 // Draws only the instances that the player's camera sees (forest floor of hill-cover.js).
 // The full lists stay in plain arrays. The buffer of each mesh holds the instances in view, in their own order, so the picture stays the same.
 // What a turn of a few degrees or a short step could bring into view is in the buffer too, so a walking or turning player fills it only now and then.
-// Any other camera (a picture for the phone) and the WebGPU renderer get the full lists. Nothing runs while the camera rests.
+// Any other camera (a mirror, a picture for the phone) gets the full lists. Nothing runs while the camera rests.
 // `ends` names meshes whose shader folds an instance away beyond a distance in metres: those are left out as well.
 // Only for meshes without a shadow: a shadow would need the instances behind the camera too.
 const STEP = 1.5, TURN = .12; // metres and radians (7 degrees) the camera moves before the buffers are filled again
+// The WebGPU renderer shifts the picture by another part of a pixel in every frame (src/webgpu/light/temporal.js). This is the projection
+// without that shift, rounded so that a camera at rest gives the same numbers each time. Read it before the next call.
+const calm = new Float64Array(16);
+export function steady(camera) {
+  const p = camera.projectionMatrix.elements, v = camera.view;
+  if (!v?.enabled || v.width !== v.fullWidth || v.height !== v.fullHeight) return p;
+  for (let i = 0; i < 16; i++) calm[i] = p[i];
+  calm[8] -= 2 * v.offsetX / v.fullWidth; calm[9] += 2 * v.offsetY / v.fullHeight;
+  for (const i of [0, 5, 8, 9]) calm[i] = Math.round(calm[i] * 1e9) / 1e9;
+  return calm;
+}
 export function onlyInView(scene, meshes, ends = {}, game = () => globalThis.__game) {
   const V = new Float64Array(20), seenBy = new Float64Array(32), slack = 2 * Math.sin(TURN / 2), room = STEP * (1 + slack);
   const lists = meshes.map(mesh => {
@@ -72,13 +83,13 @@ export function onlyInView(scene, meshes, ends = {}, game = () => globalThis.__g
     for (let i = 0; i < 11; i++) trace += m[i] * seenBy[i + 16];
     return trace < 1 + 2 * Math.cos(TURN) || Math.hypot(m[12] - seenBy[28], m[13] - seenBy[29], m[14] - seenBy[30]) > STEP;
   }
-  function look(renderer, camera) {
-    if (api.everything || camera !== game()?.camera || renderer?.drawsLists !== undefined) {
+  function look(camera) {
+    if (api.everything || camera !== game()?.camera) {
       if (!whole || fresh) all();
       whole = true; fresh = false;
       return;
     }
-    const p = camera.projectionMatrix.elements, w = camera.matrixWorldInverse.elements, m = camera.matrixWorld.elements;
+    const p = steady(camera), w = camera.matrixWorldInverse.elements, m = camera.matrixWorld.elements;
     fresh ||= whole;
     if (!fresh && !moved(p, m)) return;
     seenBy.set(p); seenBy.set(m, 16);
@@ -95,7 +106,7 @@ export function onlyInView(scene, meshes, ends = {}, game = () => globalThis.__g
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
     if (dead) return;
-    look(renderer, camera);
+    look(camera);
     // A mesh that was never drawn stays visible, so that its shader compiles before it is needed (warm in src/street-props.js).
     for (const { mesh, shown } of lists) { mesh.count = shown; mesh.visible = shown > 0 || !mesh.frustumCulled; }
   }

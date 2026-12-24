@@ -19,6 +19,8 @@ import { pickStyle, styPose, switchOk, STY, strideOf, paceOf, pushesStroller, se
 import { hypot as hy } from '../lib/hyp.js';
 import { sunPhase } from '../lib/sun-times.js';
 import { street } from './street-events.js';
+import { witness } from '../life/witness.js';
+import { createCallers } from '../life/callers.js';
 import { createReacts } from './street-reacts.js';
 import { createStreetScenes } from './street-scenes.js';
 // 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
@@ -272,6 +274,7 @@ export function createNpcManager(
   const courtesy = sidewalkCourtesy(paved), umbrella = rainWalk(paved, id => sharedRain(id, Date.now()));
   const flow = pedestrianFlow((x, z, a) => {
     if (a.ch?.sky) return pl.skyStep(a,x,z,segProj);
+    if (a.ch?.bridge) return bridgeM.onBridge(a.ch, x, z);
     // A sidestep to pass an oncoming walker must also stay off the stop bar.
     const pad = a._np?.via?.[6], sy = swA(x, z, pad && !onCrossing(pad,x,z) ? 1 : 2);
     if (!fitsKerb(pad,x,z)) return false;
@@ -509,6 +512,7 @@ export function createNpcManager(
     return swOk(x, z, 2) ? [x, z] : [g.x - sin(g.yaw) * .95, g.z - cos(g.yaw) * .95];
   };
 
+  let bridgeM = null, overBridges = null;
   const sidewalks = sidewalkQueue(chunkNets, hRd, netSteps, connectNets);
   function* netSteps(tx, tz, k, pk) {
     // A border sample may touch the adjoining road grid. Avoid building it
@@ -685,7 +689,7 @@ export function createNpcManager(
     }
     if (reg) return { tx, tz, pk, chs, bars: null };
     const chs2 = yield* trimAlleys(chs,coll,heightAt,coverAt,bldgs,BG), bars = yield* paintedCrossings(pk);
-    cutAtZebras(chs2, bars);
+    cutAtZebras(chs2, bars); if (overBridges) { yield; bridgeM.addBridges(chs2, overBridges, tx, tz, CS, swA, heightAt); } // stairs and decks of footbridges (bridge-walks.js)
     return { tx, tz, pk, chs: chs2, bars, fw };
   }
 
@@ -962,6 +966,7 @@ export function createNpcManager(
             if (d >= 4.8 && (A.trail?.plaza || B.trail?.plaza)) continue;
             if (d > 18.5 || !lvlOk(ax, az, ea ? A.y1 : A.y0, bx, bz, eb ? B.y1 : B.y0, aReg && bReg)) continue;
             const link = pedestrianLink(coll, A.deck || B.deck ? deckRoof : rfA, coverAt, ax, az, bx, bz, d, checkRoad, stripes?.paint, heightAt, seoul && !checkRoad);
+            if ((A.bridge || B.bridge) && (d > 9 || link === 2)) continue; // the foot of a stair joins the pavement beside it, not one over the road
             if (link) { lk.push(ea, eb, link === 2); far.push(d); }
             // Recheck the frame budget between finely sampled links.
             if (checkRoad && d > 5.2 && link) yield;
@@ -2019,7 +2024,7 @@ export function createNpcManager(
     if (a._np) { if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; a.xg = a._np.gates[ni] || 0; return; } return navDone(a, true); }
     if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
     availableWays.length = preferredWays.length = 0;
-    for (const l of (ni >= nV ? a.ch?.n1 : a.ch?.n0) || []) if (hRd(l[0].tx, l[0].tz)) {
+    for (const l of (ni >= nV ? a.ch?.n1 : a.ch?.n0) || []) if (hRd(l[0].tx, l[0].tz) && (!l[0].bridge || a._g || bridgeM.goesUp(a))) {
       availableWays.push(l);
       if (l[0] !== a.pCh) preferredWays.push(l);
     }
@@ -2071,6 +2076,7 @@ export function createNpcManager(
 
   // 일상 동작 (Utility AI): 꼭짓점마다 활동별 확률로 멈춰 가게를 들여다보거나 폰을 보고, 고개를 돌린다. 표: templates.json ib
   const idle = (a, partner) => {
+    if (a.ch?.bridge) return; // nobody stops to look around on a stair
     const b = !a.xg && !a.wt && !a._np?.via && !a._np?.back && !a._np?.meal && T.ib[a.activity];
     const r = pauseAtWaypoint(a, partner, simT, b, a.zone === NT[4] ? .36 : .6);
     if (r !== undefined) {
@@ -2110,6 +2116,7 @@ export function createNpcManager(
     turn: turnStride, steer: (a, x, z, v, dt) => a._walk ? flow.steer(a, x, z, v, dt) : null,
     free(a) { pl?.free(a.st?.k); }, join: a => { if (a.pts === a.ch?.p) navDone(a); }, witness(a) { deed(a.npc?.uuid, 'w'); },
   });
+  const callers = createCallers({ witness, reacts, open: (x, z) => rfA(x, z) <= -1e8, player: () => st?.pos }); // 119, 112에 신고하는 시민
   function pedestrianHit(p, dt) {
     const hit = touch(PC,p,.32,dt);
     if (!hit || hit.speed <= 2.2) return;
@@ -2436,7 +2443,7 @@ export function createNpcManager(
   const ambYd = { CS, ground: (x, z) => ambE.ground(x, z), groundLow: lowY, foot: (x, z) => { const cv = coverAt?.(x, z), r = cv === 3 ? 'water' : rfA(x, z) > -1e9 ? 'roof' : (coll.inTrafficLane ? coll.inTrafficLane(x, z, heightAt(x, z)) : coll.kindAt?.(x, z) === 1) ? 'road' : cv === 1 && heightAt(x, z) >= 55 ? 'hill' : ''; if (r && ambYd.dbg) ambYd.dbg[r] = (ambYd.dbg[r] || 0) + 1; return !r; }, park: (x, z) => { const g = (x, z) => { const v = coverAt?.(x, z); return v === 1 || v === 2; }; if (!g(x, z)) return false; if (coverAt?.(x, z) === 2) return true; let n = 0; for (const [a, b] of [[40, 0], [-40, 0], [0, 40], [0, -40]]) n += g(x + a, z + b); return n >= 3 && heightAt(x, z) < 55; }, kind: (x, z) => coll.kindAt?.(x, z) };
   const ambE = {
     nets: [], yd: ambYd, px: 0, pz: 0, oldShare: .17, netsChanged: false, hurry: 1, oth: ambOth, nOth: 0, avoid: null, car: null,
-    ok: c => c.kp ? inNorth : !!hRd(c.tx, c.tz),
+    ok: c => c.kp ? inNorth : !c.bridge && !!hRd(c.tx, c.tz), // the far crowd keeps to the ground
     // people per metre on a chain: the chunk's people per unit weight x the chain's weight per metre (v x class)
     density: c => { const d = ((ambRho.get(c.tx + ',' + c.tz) || 0) + (ambHub.get(c) || 0)) * (c.v || .5) * ambM.classWeight(c.c); return c.yd && c.zn === 'park' && ambPkM ? max(d, c.pkK ? ambPkM * c.pkK * (globalThis.__game?.news?.crowd?.(c.x, c.z) ?? 1) : ambPkM) : d; }, // pkK: stream walkways (stream-walks.js), with the festival crowd of the day
     flow: c => ambFlow.get(c.tx + ',' + c.tz) || null,
@@ -2852,7 +2859,7 @@ export function createNpcManager(
       propGh.push(p);
     }
     flow.frame(all, dt, shopper, px-pvX, pz-pvZ, ambGh, propGh);
-    carFrame(dt); casualtyFrame(); hitCd -= dt; reacts.frame(all, simT);
+    carFrame(dt); casualtyFrame(); hitCd -= dt; reacts.frame(all, simT); callers.frame(all);
     steps++; stepped = 0; for (const k of kinds.values()) k.n = 0;
     let passReply = false, bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, visibleEvent, visitor, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === NK[26];
@@ -3235,6 +3242,7 @@ export function createNpcManager(
           if (a.gaitSpeed > .4) a._wkT = simT;
           if (!rw && !g && !a._np && !a.xg && !a._crossWalk && !sideBySide && !a.ch?.sky && simT - a._wkT < .4 && rem > .6 &&
             !(simT - a._tbT < 5) && lx * sin(a.yaw) + lz * cos(a.yaw) < -.5) { a._tbT = simT; a.wt = max(a.wt || 0, 1 + (a.hs0 >>> 4) % 10 * .1); speed = 0; }
+          if (a.ch?.bridge) speed *= bridgeM.stairPace(a);
           const steer = !rw && !g && flow.steer(a, lx, lz, speed, dt, sideBySide ? pair.shoulder : 0, playerPos, dxP, dzP);
           if (steer) {
             lx = steer.fx; lz = steer.fz;
@@ -3398,13 +3406,13 @@ export function createNpcManager(
       // 유모차 미는 사람 (walk-style.js pushesStroller, 추정). 가게 일 하는 사람과 앉은 사람은 빼고, 정해지면 그 사람은 계속 민다
       a.xl = a.sit && !a.stall && a.st?.tableYaw == null ? seatCross(a.hs0, n?.age ?? 30, n?.sex !== T.ch.sx[0], simT) : 0; // 벤치에서 다리 꼬기 (추정)
       a.sph = a.sit && !a.stall && seatPhoneOn(a.hs0, n?.age ?? 30, simT); // 벤치에 앉으면 꽤 많은 시간 휴대폰을 본다 (추정, 두 손으로 든다)
-      a.strl = !a.stall && (a.sit ? !!a.strl : a.arch !== 'kr-senior-m' && pushesStroller(a.hs0, n?.age ?? 0, h, isR, a.activity, curSido)); // 앉아 쉬는 동안에도 유모차는 옆에 세워 둔다
+      a.strl = !a.stall && !a.ch?.bridge && (a.sit ? !!a.strl : a.arch !== 'kr-senior-m' && pushesStroller(a.hs0, n?.age ?? 0, h, isR, a.activity, curSido)); // 앉아 쉬는 동안에도 유모차는 옆에 세워 둔다
       a.wet = isR && !(a.soloCanopy || a.sharedCanopy || a.passGrip || a.liftGrip) && !a.sit; // 우산 없이 비를 맞는 중 (손으로 머리를 가린다)
       // 낮은 해 눈부심 (추정): 맑은 날 해가 3~18도 높이에 있고 그쪽으로 35도 안을 보고 걸으면 25%가 몇 초씩 손 차양을 한다 (사람마다 해시, 15초 주기 가운데 6초)
       a.vis = !!sunLow && !a.wet && !a.sit && a.gaitMode === 1 && !a.carry && !a.strl && !a.trl && !a.sbg && !a.hih && !isKid(a.npc) && (Math.imul(a.hs0 ^ 0x3c6ef372, 0x85ebca6b) >>> 0) % 100 < 25 &&
         sin(a.yaw) * sunLow[0] + cos(a.yaw) * sunLow[1] > .82 && ((simT + (a.hs0 & 15)) % 15) < 6;
       const marketNearby = !a.stall && !a.strl && inTradMk(a);
-      a.trl = !a.stall && !a.strl && (a.sit ? !!a.trl : pullsTrolley(a.hs0, n?.age ?? 0, n?.sex !== T.ch.sx[0], h, isR, a.activity, marketNearby)); // 장바구니 끌개 (walk-style.js, 추정)
+      a.trl = !a.stall && !a.ch?.bridge && !a.strl && (a.sit ? !!a.trl : pullsTrolley(a.hs0, n?.age ?? 0, n?.sex !== T.ch.sx[0], h, isR, a.activity, marketNearby)); // 장바구니 끌개 (walk-style.js, 추정)
       a.sbg = !a.stall && !a.strl && !a.trl ? shopBag(a.hs0, a.activity, marketNearby, h, isR) || (a.sit ? 0 : takeoutCup(a.hs0, a.activity, h, isR, n?.age, SLEEVE.value >= 1)) : 0; // 장 본 봉지, 테이크아웃 컵 (walk-style.js, 추정)
       // 한잔한 사람 (추정): 금토 밤 번화가에서 먼 군중과 같은 몫(ambE.tipsy, 22시 넘어 늘어 새벽 1시 무렵 가장 많음). 20~65세, 사람마다 고정
       a.tps = !!a.drunk || !a.stall && !a.sit && !a.strl && (n?.age ?? 30) >= 20 && (n?.age ?? 30) <= 65 && (Math.imul(a.hs0, 0x27d4eb2d) >>> 0) % 1000 < (ambE.tipsy || 0) * 1000;
@@ -3746,6 +3754,7 @@ export function createNpcManager(
   // [BLDG-B] promM: the regional-crowd module once loaded; promL: the beach and seafront promenade lines (props/promenades.json beaches,
   // props/seafronts.json fronts), [] until fetched or when missing
   let promM = null, promL = null, pedL = null, wallL = null;
+  import('./bridge-walks.js').then(async m => { const list = await m.load(assetUrl('data/road-structures.bin')); if (!disposed) { bridgeM = m; overBridges = list; if (!active.length && !crowd.length) { sidewalks.clear(); lastKey = ''; } } }).catch(() => {}); // without them people stay on the ground; loaded late, streets with people on them stay as they are
   let busSeats;
   // Either rider flow can load first. Both must see the same offers and
   // both must stop seeing them when the player changes bodies.

@@ -13,11 +13,16 @@
 //   m.local(x, y, z) -> [x, y, z]             a point of the world in this person's own space, for hold_at, touch, tend
 //   m.hold = { x, z, y, yaw, v }              carried along by something else (behind a stretcher): no walking of its own. null ends it
 //   m.down                                    hit by the player's car. It gets up by itself; wait for it
+//   m.mortal = 'driver'                       how casualties.js names this person: hit hard enough, they stay down until paramedics come
+//   m.away                                    taken to hospital: the body is gone, call remove()
 //   m.remove()                                aboard again, or gone
+//   crew.adopt({ o, d, pose }, { id, x, y, z, yaw })   somebody who already stands there joins with the body they have
+//   crew.give(m) -> { o, d, pose }            leaves the crew but keeps the body, for whoever moves it from now on
 //   crew.frame(dt, addOb)                     once a frame: moves everybody and makes traffic wait for them
 //   crew.dispose()
 // createWalker(env, o) is the walking alone (a stretcher uses it): { x, y, z, yaw, v, go, step }.
 import { drivingBody, touch, strikePerson } from './street-contact.js';
+import { casualties as CA, harmOf, feetOf } from '../life/casualties.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, round, ceil } = Math;
@@ -156,31 +161,44 @@ export function createCrew(c) {
   function add({ id, dress, x, z, y = 0, yaw = 0, color = 0xd8571c, r = .28 }) {
     const o = new THREE.Group(), n = { o, pose: { gesture: 'none', yaw } };
     o.name = 'emergency-crew'; o.position.set(x, y, z); o.rotation.y = yaw;
-    const m = createWalker(env, { x, y, z, yaw, r });
+    const m = member(id, n, { x, y, z, yaw, r });
+    loadPerson(n, look => dress(look, id)).then(() => { if (m.gone) return; if (!n.d) standIn(o, color); m.ready = true; scene.add(o); });
+    return m;
+  }
+  function member(id, n, at) {
+    const o = n.o, m = createWalker(env, at);
     Object.assign(m, {
       id, n, o, ready: false, down: null, hold: null, gone: false,
       act(name, options) { return keepDoing(n, name, options); },
       local(px, py, pz) { const dx = px - m.x, dz = pz - m.z, s = sin(m.yaw), k = cos(m.yaw), b = 1 / (n.d?.body?.size || 1); return [(dx * k - dz * s) * b, (py - m.y) * b, (dx * s + dz * k) * b]; },
-      remove() { if (m.gone) return; m.gone = true; const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); o.removeFromParent(); releaseCitizen(n); },
+      remove() { if (m.gone) return; m.gone = true; const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); if (m.ca) { m.ca = null; CA.drop(m.key); } o.removeFromParent(); releaseCitizen(n); },
     });
-    loadPerson(n, look => dress(look, id)).then(() => { if (m.gone) return; if (!n.d) standIn(o, color); m.ready = true; scene.add(o); });
     list.push(m);
     return m;
   }
+  /** 이미 서 있는 사람(쫓던 경찰관)을 그 몸 그대로 이어받는다. n: { o, d, pose } */
+  function adopt(n, { id = '', x = n.o.position.x, y = n.o.position.y, z = n.o.position.z, yaw = n.o.rotation.y, r = .28 } = {}) {
+    n.pose = { gesture: 'none', yaw }; const m = member(id, n, { x, y, z, yaw, r }); m.ready = true; if (!n.o.parent) scene.add(n.o); return m;
+  }
+  /** 몸은 남기고 명단에서만 뺀다(차에 앉은 사람은 차가 움직인다). 돌려받은 n은 부른 쪽이 releaseCitizen으로 치운다 */
+  function give(m) { const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); m.gone = true; m.act(null); return m.n; }
   function struck(m, dt, car, PC) {
     const hit = touch(PC, m, .32, dt);
     if (!(hit?.speed > 2.2)) return;
     const k = strikePerson(car, PC, hit);
     m.down = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0 };
+    if (m.mortal && CA.hurt(m.key ??= 'crew-' + m.id, harmOf(hit.speed)) <= 0) m.ca = CA.collapse({ who: m.mortal, key: m.key, pos: m, feet: () => !m.n.d?.acts, // 실제 시민 몸은 허리를 축으로 눕는다
+      onUp: () => { m.ca = null; }, onAway: () => { m.ca = null; m.away = true; } });
     globalThis.__game?.traffic?.wanted?.add?.(hit.speed > 9 ? 2 : 1, c.said?.('hitCrew') || '출동 대원을 차로 침');
   }
   function fly(m, dt) {
-    const d = m.down; d.t += dt;
-    if (d.vy || m.y > env.height(m.x, m.z, m.y) + .02) {
+    const d = m.down, bed = m.ca?.bed && (m.n.d?.acts ? m.ca.bed : feetOf(m.ca.bed)); d.t = m.ca ? min(3, d.t + dt) : d.t + dt;
+    if (bed) { m.x = bed.x; m.y = bed.y; m.z = bed.z; m.yaw = bed.yaw; d.vx = d.vy = d.vz = d.spin = 0; }
+    else if (d.vy || m.y > env.height(m.x, m.z, m.y) + .02) {
       m.x += d.vx * dt; m.z += d.vz * dt; d.vy -= 9.8 * dt; m.y += d.vy * dt;
       const gy = env.height(m.x, m.z, m.y); if (m.y <= gy) { m.y = gy; d.vy = 0; d.vx *= .4; d.vz *= .4; }
     } else { d.vx *= .9; d.vz *= .9; }
-    const falls = m.act(d.t < 3.6 ? 'knocked_down' : null);
+    const falls = m.act(bed ? 'on_stretcher' : d.t < 3.6 ? 'knocked_down' : null);
     m.o.position.set(m.x, m.y + (falls ? 0 : .11), m.z); m.o.rotation.set(falls ? 0 : -min(1.5, d.t * 4 + .6), m.yaw + d.spin * min(.6, d.t), 0, 'YXZ');
     m.n.pose.yaw = m.yaw; m.n.d?.step(dt, 0, undefined, m.n.pose);
     if (d.t > 4.6) { m.down = null; if (falls) m.yaw += d.spin * .6; m.path = null; m.v = 0; }
@@ -204,5 +222,5 @@ export function createCrew(c) {
       addOb?.(m.x, m.y, m.z, .5, 1, m);
     }
   }
-  return { list, env, add, frame, dispose() { for (const m of [...list]) m.remove(); for (const x of own) x.dispose?.(); own.length = 0; plain = null; } };
+  return { list, env, add, adopt, give, frame, dispose() { for (const m of [...list]) m.remove(); for (const x of own) x.dispose?.(); own.length = 0; plain = null; } };
 }

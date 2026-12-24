@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { clock, decodeTile, schedule, tileKey, EARLY, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
-import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT } from '../public/npc/population-clock.js';
+import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, dayRows } from '../public/npc/population-clock.js';
 import { occOf } from '../public/lib/kr-wage.js';
 import { restoreCensus } from '../public/npc/census-return.js';
 import { censusCitizen, fieldJob, inWorkwear, WEAR_LUNCH, WEAR_TRIP } from '../public/npc/npc-sim.js';
@@ -102,6 +102,21 @@ assert(!unique.has(0));
   assert.equal(censusCitizen({...row,id:7,age:45,female:true,work:9,job:'한식 조리사'}).occupation,'한식 조리사');
   const seek=censusCitizen({...row,id:7,age:45,female:true,work:0,job:'전직 한식 조리사, 현재 구직중'});
   assert(seek.occupation.startsWith('전직') && storyRole(seek)==='j' && !earns(seek) && seek.sim.workplace_id===null);
+}
+// 쉬는 날 외출은 서울 모형이 생활인구에 맞춘 값을 쓴다: 낮 1~2시에 가장 많고 오후 4시에도 거리에 사람이 있다
+{
+  const { WEEKEND: W } = await import('../public/npc/citizen-sim.js');
+  for (const k of ['o1','o2']) assert.deepEqual(WEEKEND_OUT[k],W[k].slice(0,WEEKEND_OUT[k].length),'the same values as citizen-sim.js');
+  const out=Array(24).fill(0);
+  for (let c=0;c<64;c++) {
+    const p=schedule(c,3,true,false,6);
+    assert(p.at(-1)[0]===96 && p.every(([end],i)=>end>(p[i-1]?.[0]||0)));
+    for (let h=0;h<24;h++) out[h]+=(p.find(([end])=>end>h*4+2)[1]===OUT)/64;
+    const rows=dayRows(p);
+    assert(rows.every((r,i)=>r[0]===(rows[i-1]?.[1]??0) && r[1]>r[0]) && rows.at(-1)[1]===24);
+    assert(rows.every(r=>r[2]!=='errand_shop' || r[1]-r[0]<=2.25),'a long outing is more than shopping');
+  }
+  assert(out[13]>.28 && out[13]<.45 && out[16]>.12 && out[9]<.15 && out[19]>.18 && out[3]===0 && out[23]<.05,out.map(x=>x.toFixed(2)).join(' '));
 }
 // 작업복은 현장 직업만, 점심 길에 절반, 출퇴근길에 일부, 볼일 볼 때는 입지 않는다
 {

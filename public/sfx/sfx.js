@@ -10,6 +10,8 @@ import { createWorldSounds } from './world-sounds.js';
 import { createReacts } from './street-reacts.js';
 
 const TAU = .12, MASTER = .55;
+/** 사이렌 소리. 2026-12-11 요청으로 끈다. 경광등과 길 비켜 주기는 그대로다. true로 바꾸면 다시 난다 */
+const SIRENS = false;
 // 다른 모듈이 자기 합성음 대신 부르는 짧은 표본: 켤 때 미리 받아 둔다(첫 소리부터 녹음으로)
 export const CUES = ['horn', 'horn_street', 'kiosk_tap', 'card_pay', 'shop_chime', 'lift_ding', 'shop_door', 'home_door', 'shower', 'sizzle', 'suit_clink', 'sonic_boom', 'descend', 'ripple_chime',
   'race_beep', 'race_go', 'race_cp', 'race_fanfare', 'phone_ring', 'firework', 'pond_splash', 'temple_bell', 'yaho', 'laugh_m', 'laugh_f', 'note', 'shutter', 'reward', 'subway_arrive', 'door_open', 'door_close', 'puddle', 'switch', 'wings'];
@@ -331,8 +333,8 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       if (A?.length) for (const a of A) {
         const m = a.motion; if (!m || !a.active) continue;
         const d = Math.hypot(m[4] - L.x, m[6] - L.z);
-        // 사이렌: 출동 중인 구급차, 소방차(sr)와 쫓는 순찰차(pursuit). 가장 가까운 하나, 500 m 안
-        if ((a.sr && !a.quiet || a.pursuit) && d < sb) { sb = d; siren = { d, name: a.kind === 'ambulance' ? 'siren_ambulance' : a.kind === 'firetruck' ? 'siren_fire' : 'siren_police' }; }
+        // 사이렌(SIRENS): 출동 중인 구급차, 소방차(sr)와 쫓는 순찰차(pursuit). 가장 가까운 하나, 500 m 안
+        if (SIRENS && (a.sr && !a.quiet || a.pursuit) && d < sb) { sb = d; siren = { d, name: a.kind === 'ambulance' ? 'siren_ambulance' : a.kind === 'firetruck' ? 'siren_fire' : 'siren_police' }; }
         // 버스와 대형 트럭이 막 섰을 때 공기 브레이크. 35 m 안
         const was = lastV.get(a) || 0, v1 = Math.abs(m[1]); lastV.set(a, v1);
         if (d < 60 && v1 > .5 && passBy(a).air) sample('air_brake');
@@ -345,7 +347,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       street.update(g, now, { indoor: indoor || !!st.hallEye, driving, riding, flying: flying || mode === 'fly' }); if (!st.metro && !st.space) reacts.update(g, now); // 거리의 반응: street-reacts.js
     }
 
-    for (const k of ['siren_ambulance', 'siren_fire', 'siren_police']) {
+    if (SIRENS) for (const k of ['siren_ambulance', 'siren_fire', 'siren_police']) {
       if (siren?.name === k) ramp(loop(k, synthAvas).g.gain, distGain(siren.d, 25, 500) * .45 * (indoor ? .3 : driving ? .7 : 1), .3); else quiet(k);
     }
 

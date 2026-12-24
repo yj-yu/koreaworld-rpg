@@ -10,6 +10,8 @@
 //   paint and pierced vent blocks. The depth also carries a number that tells the pieces apart.
 //   Shop backs (shop-ac.js): a depth of 343.7 mm is a galvanised sheet duct with flanged joints 0.9 m apart.
 //   Service drops (drop-fittings.js): a depth of 27.3 mm is a coil of spare telephone cable tied up on the wall.
+//   Civic entrances (civic-fronts.js): a depth of 61.3 mm is a glazed double door with side lights and a transom, 61.8 mm the same with
+//   the hall lit after dark; 15.7 mm is the national flag, 16.2 mm a flag of one colour, 66.5 mm the triangular board of a gable.
 //   Doors (house-walls.js): a depth of 187.3 mm is a pair of glass door leaves: the lobby behind it, the sky in the glass, a frosted strip at eye height.
 //   After dark some of the barred windows are lit: four to six tenths of the share of the front windows of the same hour (wet rooms are used for
 //   minutes, kitchens longer; the shares are 추정). The light of the room stands behind the obscured glass, the bars stay dark.
@@ -133,6 +135,51 @@ vec3 gardenWall(vec3 base, vec3 laid, vec3 p, vec3 S, vec3 n, vec3 v, float px) 
   return mix(c, c * mix(vec3(.5, .52, .44), vec3(.4, .43, .29), smoothstep(.45, .75, broad)), damp * .85);
 }
 `;
+// q: metres from the lower left corner of a glazed front of size S, v toward the eye. base: colour of its metal.
+const CIVIC = `
+vec3 doorFront(vec3 base, vec2 q, vec2 S, vec3 v, float px, float lit) {
+  float aa = max(px, .001), leaf = min(.95, S.x * .26), rail = min(2.12, S.y - .3), x = abs(q.x - S.x * .5), door = step(x, leaf) * step(q.y, rail);
+  // side lights of about a metre
+  float side = max(S.x * .5 - leaf, .01), n = max(1., floor(side / 1.05 + .5)), sx = fract((x - leaf) / side * n) * side / n;
+  float e = x < leaf ? leaf - x : min(sx, side / n - sx), d = min(min(e - .035, abs(q.y - rail) - .035), min(q.y - .05, S.y - q.y - .06));
+  if (door > .5) d = min(min(d, min(x - .045, leaf - x - .075)), min(q.y - .2, rail - q.y - .09));
+  float frame = 1. - smoothstep(-aa * .5, aa * .5, d), gap = door * (1. - smoothstep(.004, .004 + aa, min(x, abs(leaf - x - .037)))) * min(1., .008 / aa);
+  // the hall behind the glass: pale floor, side walls, a rear wall with a notice board, strip lights on the ceiling
+  vec3 w = v / max(v.z, .05);
+  float deep = 4.2, tf = w.y > 0. ? q.y / w.y : 99., tc = w.y < 0. ? (q.y - S.y - .1) / w.y : 99., t = min(deep, min(tf, tc));
+  vec2 h = q - w.xy * t;
+  float dim = 1. - .72 * t / deep, wall = step(deep - .001, t), roof = step(tc, t + .001) * (1. - wall);
+  vec3 room = mix(vec3(.17, .165, .15), vec3(.2, .2, .185), wall) * mix(1., 1.2, roof);
+  vec2 b = abs(vec2(fract(h.x / 3.4) - .5, h.y - 1.55)) - vec2(.3, .42);
+  room = mix(room, vec3(.1, .13, .09), wall * step(max(b.x, b.y), 0.));
+  float strip = roof * step(abs(fract(h.x / 1.8) - .5), .09);
+  float up = 1. - clamp(v.z / max(length(v), .001), 0., 1.), sheen = .1 + .6 * up * up;
+  vec3 glass = mix(room * (.25 + .5 * dim), vec3(.2, .25, .3) * (.55 + .45 * smoothstep(.2, 2.6, q.y)), sheen);
+  glass *= mix(.6, 1., smoothstep(0., .16, S.y - q.y));
+  vec3 c = mix(glass, base * (.92 + .1 * smoothstep(0., .02, d + .03)), frame);
+  c = mix(c, vec3(.02), gap);
+  // pull handles, and the frosted band at eye height
+  float pull = door * (1. - smoothstep(.014, .014 + aa, abs(x - .12))) * step(.75, q.y) * step(q.y, 1.5);
+  c = mix(c, vec3(.55, .56, .57), pull * min(1., .028 / aa));
+  c = mix(c, vec3(.42, .45, .46), (1. - frame) * step(abs(q.y - 1.34), .045) * .5 * (1. - pull));
+  if (lit > .5) boxLit = (1. - frame) * (1. - pull) * vec3(1., .95, .84) * (room * 2.6 * dim + strip * .9) * smoothstep(.3, .85, uBoxNight);
+  return c;
+}
+// white field, red over blue taegeuk turned to the diagonal, a trigram towards each corner; the bars in sixths of the disc
+vec3 nationalFlag(vec2 p, float H) {
+  p /= H; float aa = max(fwidth(p.x), .002);
+  vec2 k = normalize(vec2(3., -2.)), r = vec2(dot(p, k), dot(p, vec2(-k.y, k.x)));
+  float R = .25, red = smoothstep(-aa, aa, r.y);
+  red = max(red * step(R * .5, length(r - vec2(R * .5, 0.))), 1. - smoothstep(R * .5 - aa, R * .5 + aa, length(r + vec2(R * .5, 0.))));
+  vec3 c = mix(vec3(.86, .86, .84), mix(vec3(.02, .06, .28), vec3(.55, .02, .035), red), 1. - smoothstep(R - aa, R + aa, length(p)));
+  vec2 g = normalize(vec2(3., 2.)) * vec2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.), q = vec2(dot(p, g) - .4583, dot(p, vec2(-g.y, g.x)));
+  float i = floor((q.x + .0833) / .0625), y = abs(q.x + .0833 - (i + .5) * .0625 + .0104) - .0208;
+  // broken bars: 건 none, 곤 all, 감 the outer two, 리 the middle one
+  float split = p.x < 0. ? (p.y > 0. ? 0. : 1. - step(.5, abs(i - 1.))) : (p.y < 0. ? 1. : step(.5, abs(i - 1.)));
+  float bar = step(-.5, i) * step(i, 2.5) * (1. - smoothstep(-aa * .5, aa * .5, max(y, abs(q.y) - .125))) * (1. - split * (1. - smoothstep(.0104, .0104 + aa, abs(q.y))));
+  return mix(c, vec3(.02), bar);
+}
+`;
 export function boxSurface(m) {
   m.onBeforeCompile = sh => {
     sh.uniforms.uBoxNight = night; sh.uniforms.uBoxHomes = homes;
@@ -151,7 +198,7 @@ vBxP = position * vBxS; vBxN = normal; vBxV = vec3(0., 0., 1.);
   if (s.x < .13 && abs(s.x - s.z) < .002 && s.y > s.x * 4. && abs(normal.y) < .5) objectNormal = vec3(position.x, 0., position.z);
   else if (s.y < .13 && abs(s.y - s.z) < .002 && s.x > s.y * 4. && abs(normal.x) < .5) objectNormal = vec3(0., position.y, position.z);
   else if (s.x < .13 && abs(s.x - s.y) < .002 && s.z > s.x * 4. && abs(normal.z) < .5) objectNormal = vec3(position.x, position.y, 0.); }`);
-    sh.fragmentShader = HEAD + MASONRY + SIDE + GARDEN + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = HEAD + MASONRY + SIDE + GARDEN + CIVIC + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 float boxLamp = max(0., diffuseColor.r - 4.) * .25;
 if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
 { vec2 bw = vec2(abs(vBxN.x) > .5 ? vBxP.z : vBxP.x, vBxP.y + vBxS.y * .5);
@@ -160,6 +207,15 @@ if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
   float wall = min(abs(vBxS.z - .1317), abs(vBxS.z - .0417)), step1 = max(fwidth(bw.x), fwidth(bw.y));
   if (wall < .0002) diffuseColor.rgb = sideWall(diffuseColor.rgb, pier, vBxP, vBxS, vBxN, vBxV, step1);
   if (vBxS.z > .2001 && vBxS.z < .2099 && abs(vBxS.y - 2.1) < .001) diffuseColor.rgb = gardenWall(diffuseColor.rgb, pier, vBxP, vBxS, vBxN, vBxV, step1);
+  float glazed = abs(vBxS.z - .06155);
+  if (glazed < .0004 && vBxN.z > .5) diffuseColor.rgb = doorFront(diffuseColor.rgb, vBxP.xy + vBxS.xy * .5, vBxS.xy, vBxV, step1, step(.06155, vBxS.z));
+  if (abs(vBxS.z - .01595) < .0004) {
+    if (vBxS.z < .01595 && abs(vBxN.z) > .5) diffuseColor.rgb = nationalFlag(vBxP.xy, vBxS.y);
+    // folds of the cloth, deeper towards the loose end
+    float t = vBxP.x / vBxS.x + .5;
+    diffuseColor.rgb *= .84 + .2 * sin(t * 11. + vBxP.y * 2.4 + vBxK * 6.) * (.35 + .65 * t);
+  }
+  if (abs(vBxS.z - .0665) < .0002 && abs(vBxP.x) / vBxS.x * 2. + vBxP.y / vBxS.y > .5) discard;
   if (abs(vBxS.z - .3437) < .0002) {
     // every section its own zinc, a shallow cross fold, the flange with its shadow, brown grease and dirt drawn down from the joint
     float up = bw.y / .9, sec = floor(up), y = fract(up) * .9, wide = abs(vBxN.x) > .5 ? vBxS.z : vBxS.x, x = bw.x + sec * 3.1 + vBxK * 40., aa = max(step1, .0015);

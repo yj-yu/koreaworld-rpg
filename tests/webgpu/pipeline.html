@@ -10,6 +10,7 @@ import { uniformOf, uniformValue } from '/src/webgpu/ports/facade-glsl.js';
 import { useCityLights } from '/src/webgpu/light/city-lights.js';
 import { displayColour } from '/src/webgpu/light/display.js';
 import { TIERS } from '/src/webgpu/light/tiers.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { createPrecip } from '/public/app-ext/precip.js';
 if (!document.querySelector('base')) document.head.append(Object.assign(document.createElement('base'), { href: '/public/' }));
 import { paceBuilds } from '/src/webgpu/build-pace.js';
@@ -80,11 +81,17 @@ window.start = async mode => {
       const { _nodes } = r, make = api.make ||= _nodes._createNodeBuilder; api.built = 0;
       _nodes._createNodeBuilder = function (o, ...a) { if (o.scene === scene) api.built++; return make.call(this, o, ...a); };
     },
+    // New objects share the frames, as in renderer.js. back() ends it.
+    pace(...limits) {
+      const { _nodes, _objects, _geometries, _pipelines, backend } = r, own = [[_nodes, 'getForRender'], [_objects, 'createRenderObject'], [_geometries, 'deleteNodeAttributes'], [_pipelines, 'updateForRender'], [backend, 'createRenderPipeline'], [backend, 'createAttribute'], [backend, 'updateTexture'], [r, '_renderObjectDirect']].map(([on, k]) => [on, k, Object.getOwnPropertyDescriptor(on, k)]);
+      const builds = r.builds = paceBuilds(r, ...limits), draw = r._renderObjectDirect;
+      r._renderObjectDirect = function (...a) { if (builds.waits(...a)) return; const mine = builds.begin(a[2]); try { draw.apply(this, a); } finally { if (mine) builds.end(a[1]); } };
+      return { builds, back() { for (const [on, k, was] of own) if (was) Object.defineProperty(on, k, was); else delete on[k]; delete r.builds; } };
+    },
     // Ten new kinds of object at once, as on arrival in a new street. Returns the shaders built in each picture.
     arrive(budget) {
       const cover = Object.assign(document.createElement('div'), { id: 'loading' }); cover.style.display = 'none'; document.body.append(cover);
-      r.builds = paceBuilds(r, budget); const draw = r._renderObjectDirect;
-      r._renderObjectDirect = function (...a) { if (!r.builds.waits(...a)) draw.apply(this, a); };
+      const { back } = api.pace(budget);
       api.draw(31); api.count();
       const made = Array.from({ length: 10 }, (_, i) => { const k = new T.MeshStandardNodeMaterial(); k.colorNode = vec3(.1 * i, .5, .2).mul(i + 1); return box(-4 + i, 4, -8, .5, .5, .5, k); }); scene.add(...made);
       // Two meshes share a material. The first gets colours while it waits for its shader, the second stays plain.
@@ -100,18 +107,18 @@ window.start = async mode => {
         if (i === 60) scene.add(pair[1]);
         const was = api.built; api.draw(1); return api.built - was;
       }), left = r.builds.skipped;
-      scene.remove(...made, ...pair); cover.remove(); delete r.builds; r._renderObjectDirect = draw;
+      scene.remove(...made, ...pair); cover.remove(); back();
       return { each, left };
     },
     // Shaders made outside of the compile for an object that is compiled ahead and loses its material or its shape before the shader is there.
     async gone(part) {
       const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0x80a020, flatShading: true, side: part === 'material' ? T.FrontSide : T.DoubleSide })), { _nodes } = r, ask = _nodes.getForRenderAsync, make = _nodes._createNodeBuilder; let stray = 0;
       _nodes.getForRenderAsync = function (o, ...a) { if (o.object === mesh) { const state = r._precompilationState; r._precompilationState = null; mesh[part].dispose(); r._precompilationState = state; } return ask.call(this, o, ...a); };
-      const draw = r._renderObjectDirect; r.builds = paceBuilds(r);
+      const { back } = api.pace();
       scene.add(mesh); mesh.updateMatrixWorld();
       _nodes._createNodeBuilder = function (o, ...a) { if (o.object === mesh && !r._precompilationState) stray++; return make.call(this, o, ...a); };
       try { await r.compileAsync(mesh, camera, scene); return stray; }
-      finally { _nodes.getForRenderAsync = ask; _nodes._createNodeBuilder = make; scene.remove(mesh); delete r.builds; r._renderObjectDirect = draw; r.setRenderTarget(null); r.setMRT(null); }
+      finally { _nodes.getForRenderAsync = ask; _nodes._createNodeBuilder = make; scene.remove(mesh); back(); r.setRenderTarget(null); r.setMRT(null); }
     },
     // Two copies in one mesh that fills its own list, and only its shadow changes that list. A draw may not start before
     // the new list is on the card. Returns such early draws, all draws and the changes of the list.
@@ -164,6 +171,46 @@ window.start = async mode => {
       const still = count(), creeping = count(() => { sun.intensity += 1e-5; });
       sun.intensity = was; scene.remove(row); api.draw(2);
       return { still, creeping };
+    },
+    // Ten houses in the cluster store. Counts how often it chooses, for the camera and for the shadows, in 80 pictures from a
+    // camera that was moved, in 40 more at rest, after a house was hidden, and at rest again.
+    async parked() {
+      const { createClusterPool } = await import('/src/webgpu/cull/pool.js'), root = new T.Group(), vis = [], handles = []; scene.add(root);
+      const pool = createClusterPool(root, scene, null, null, {}, r), wall = new T.MeshStandardMaterial({ color: 0x907060, roughness: .9 });
+      for (let i = 0; i < 10; i++) {
+        const g = new T.BoxGeometry(3, 8, 3).translate(-18 + i * 4, 4, -16 - i % 3 * 5), v = new T.Object3D(), it = pool.prepare('wall', wall, true, true, { pos: g.attributes.position.array, norm: g.attributes.normal.array, idx: new Uint32Array(g.index.array) }, v, null);
+        let step; do step = it.next(); while (!step.done); vis.push(v); handles.push(step.value);
+      }
+      pool.stage(handles, 0, 0, 100, () => { for (const h of handles) h.ok = 1; });
+      const wait = async () => { do { await new Promise(requestAnimationFrame); api.draw(1); } while (pool.pending || r.asyncPipelines.waiting); }, count = n => { const was = pool.gpu.passes; api.draw(n); return pool.gpu.passes - was; };
+      await wait(); camera.position.x += .5; const out = [count(80), count(40)]; vis[4].visible = false; out.push(count(80), count(40));
+      const drawn = (await pool.stats(camera)).reduce((n, p) => n + p.drawnTriangles, 0); camera.position.x -= .5; scene.remove(root);
+      return { out, drawn };
+    },
+    // The glow of the last picture beside the one BloomNode of Three makes from the same light: brightest value, the
+    // largest and the mean difference.
+    async glow() {
+      const { glow, upscale } = picture.chain(scene), node = bloom(T.TSL.texture(upscale.latest.value), glow.strength, glow.radius, glow.threshold);
+      node.setResolutionScale(glow.scale); node.smoothWidth.value = glow.smoothWidth.value;
+      const aside = new T.RenderTarget(W, H), pipe = new T.RenderPipeline(r, node.getTextureNode()); r.setRenderTarget(aside); pipe.render(); r.setRenderTarget(null);
+      const theirs = node._renderTargetsHorizontal[0], ours = glow.result, read = async t => Array.from(await r.readRenderTargetPixelsAsync(t, 0, 0, t.width, t.height), half);
+      const a = await read(ours), b = await read(theirs); let top = 0, far = 0, sum = 0;
+      for (let i = 0; i < b.length; i++) if (i % 4 < 3) { const d = Math.abs(a[i] - b[i]); top = Math.max(top, b[i]); far = Math.max(far, d); sum += d; }
+      const same = ours.width === theirs.width && ours.height === theirs.height && a.length === b.length;
+      const { queue } = r.backend.device, { submit } = queue; let submits = 0;
+      queue.submit = function (...a) { submits++; return submit.apply(this, a); };
+      try { glow.updateBefore({ renderer: r }); } finally { delete queue.submit; }
+      node.dispose(); pipe.dispose(); aside.dispose();
+      return { submits, same, top, far, mean: sum / b.length };
+    },
+    // What n pictures hand to the graphics card, on average. each changes the scene before a picture.
+    sends(n, each) {
+      const { queue } = r.backend.device, { submit, writeBuffer } = queue, got = { submits: 0, writes: 0, bytes: 0 };
+      queue.submit = function (...a) { got.submits++; return submit.apply(this, a); };
+      queue.writeBuffer = function (buffer, at, data, from = 0, size) { const one = data.BYTES_PER_ELEMENT || 1; got.writes++; got.bytes += size === undefined ? data.byteLength - from * one : size * one; return writeBuffer.apply(this, arguments); };
+      try { api.draw(n, each); } finally { delete queue.submit; delete queue.writeBuffer; }
+      for (const k in got) got[k] /= n;
+      return got;
     },
     // How red a board is whose texture is blue in full detail and red in every smaller step, with the world drawn at two sizes.
     async steps() {
@@ -250,6 +297,76 @@ window.start = async mode => {
     };
   };
   return { ok: true };
+};
+// The game's own renderer, and a material that changes the way snow-cover.js and house-walls.js do it. In the picture where
+// it changes, new kinds of object arrive too and use up the time for new things. For each way: the pictures without the
+// object, and the pipelines and shaders built inside the picture of the change. Then a crowd of new objects.
+window.behind = async () => {
+  const { GameRenderer, rendererReady } = await import('/src/webgpu/renderer.js'), { asyncPipelines } = await import('/src/webgpu/cull/async-pipelines.js'), errors = [], old = console.error;
+  console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+  const R = new GameRenderer({ canvas: Object.assign(document.createElement('canvas'), { width: 240, height: 135 }) }), scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 16 / 9, .3, 24000), sun = new T.DirectionalLight(0xfff3de, 3.2);
+  R.setSize(240, 135, false); await rendererReady(); R.setOutputRenderTarget(new T.RenderTarget(240, 135));
+  sun.position.set(-300, 500, 200); scene.background = new T.Color(.4, .5, .6); camera.position.set(0, 1.7, 2); camera.lookAt(0, 1, -8);
+  scene.add(new T.HemisphereLight(0xcfe3ff, 0x5a5444, 1.3), sun, sun.target, box(0, -.5, 0, 400, 1, 400, new T.MeshStandardMaterial({ color: 0x8a8a8a })));
+  R.setSun(sun); asyncPipelines(R, scene);
+  globalThis.__game = { THREE: T, renderer: R, camera, scene, env: { quality: 'high' } };
+  document.body.append(Object.assign(document.createElement('div'), { id: 'loading', style: 'display:none' }));
+  const wall = extra => { const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0x204080, ...extra }), 3); for (let i = 0; i < 3; i++) m.setMatrixAt(i, new T.Matrix4().makeTranslation(i * 1.5 - 1.5, 1, -7)); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; };
+  const { backend, _nodes: nodes } = R; let inside = false, count = null;
+  const draw = backend.draw, make = backend.createRenderPipeline, build = nodes._createNodeBuilder;
+  backend.draw = function (o, ...a) { if (count && o.object === count.mesh && !o.material.isShadowPassMaterial) count.draws++; return draw.call(this, o, ...a); };
+  backend.createRenderPipeline = function (o, promises) { if (inside && count && !promises && o.object === count.mesh) count.pipelines++; return make.call(this, o, promises); };
+  nodes._createNodeBuilder = function (o, ...a) { if (inside && count && o.object === count.mesh) count.shaders++; return build.call(this, o, ...a); };
+  const frame = async () => { await new Promise(requestAnimationFrame); inside = true; try { R.render(scene, camera); } finally { inside = false; } };
+  let n = 0;
+  const red = m => { const k = 'red' + ++n; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb=vec3(1.,${(n / 100).toFixed(2)},0.);`); }; m.customProgramCacheKey = () => k; return m; };
+  const out = {};
+  for (const way of ['in place', 'taken over', 'two sides', 'no stand-in']) {
+    const mesh = wall(way === 'two sides' ? { transparent: true, opacity: .9, side: T.DoubleSide, forceSinglePass: false } : {}), sides = way === 'two sides' ? 2 : 1; scene.add(mesh);
+    count = { mesh, draws: 0, pipelines: 0, shaders: 0 };
+    for (let i = 0; i < 400 && count.draws < 5 * sides; i++) await frame();
+    const first = { pipelines: count.pipelines };
+    let stand = null, waited = 0, turned = null;
+    if (way !== 'no stand-in') {
+      const change = red; // one name for the copy and the real one
+      turned = change(mesh.material.clone());
+      stand = new T.InstancedMesh(mesh.geometry, turned, 1); stand.receiveShadow = true;
+      R.compile(stand, camera, scene);
+      while (!(R.properties.get(turned).currentProgram?.isReady() ?? true) && waited < 2000) { waited++; await frame(); }
+    } else turned = red(mesh.material.clone());
+    const crowd = Array.from({ length: 6 }, (_, i) => { const k = new T.MeshStandardNodeMaterial(); k.colorNode = vec3(.1 * i, .5, .01 * n).mul(i + 1); const b = box(-4 + i, 3, -5, .5, .5, .5, k); b.renderOrder = -1; return b; });
+    // Already asked for, so that they start in the picture of the change and not one later.
+    R.asyncPipelines.on = false; scene.add(...crowd);
+    if (way === 'taken over') mesh.material = turned;
+    else { mesh.material.onBeforeCompile = turned.onBeforeCompile; mesh.material.customProgramCacheKey = turned.customProgramCacheKey; mesh.material.needsUpdate = true; }
+    let blinks = 0; count.pipelines = count.shaders = 0;
+    for (let i = 0; i < 12; i++) { count.draws = 0; await frame(); R.asyncPipelines.on = true; if (count.draws < sides) blinks++; }
+    const px = await R.readOutput(), at = (px.width * (px.height >> 1) + (px.width >> 1)) * 4;
+    out[way] = { first: first.pipelines, waited, blinks, pipelines: count.pipelines, shaders: count.shaders, colour: [...px.data.slice(at, at + 3)] };
+    scene.remove(mesh, ...crowd);
+  }
+  // 200 boxes with one shader, each with a picture of 128 KB, come into view at once. For each picture of the renderer:
+  // boxes seen for the first time, pictures sent, pipelines built inside it, and boxes that were seen before and are gone.
+  const crowds = [];
+  for (const [budget, most] of [[], [Infinity, 1 << 20], [0, 1 << 30]]) {
+    const { builds } = R, usual = [builds.budget, builds.most, builds.share]; builds.share = 0; if (most) Object.assign(builds, { budget, most });
+    const now = new Set(), seen = new Set(), each = [], boxes = Array.from({ length: 200 }, (_, i) => {
+      const map = new T.DataTexture(new Uint8Array(256 * 128 * 4).fill(i), 256, 128), b = box(-5 + i % 20 * .5, .5 + (i / 20 | 0) * .4, -8, .3, .3, .3, new T.MeshStandardMaterial({ map })); map.needsUpdate = true; return b;
+    }), maps = new Set(boxes.map(b => b.material.map)), { updateTexture } = backend, { createRenderPipeline } = backend; let row;
+    backend.updateTexture = function (t, ...a) { if (maps.has(t)) row.sent++; return updateTexture.call(this, t, ...a); };
+    backend.createRenderPipeline = function (o, promises) { if (inside && !promises && boxes.includes(o.object)) row.pipelines++; return createRenderPipeline.call(this, o, promises); };
+    backend.draw = function (o, ...a) { if (!o.material.isShadowPassMaterial && maps.has(o.material.map)) now.add(o.object); return draw.call(this, o, ...a); };
+    scene.add(...boxes);
+    for (let i = 0; i < (budget === 0 ? 40 : 450) && (now.size < 200 || builds.skipped || R.asyncPipelines?.waiting); i++) {
+      now.clear(); each.push(row = { fresh: 0, sent: 0, pipelines: 0, gone: 0, ...builds.took }); await frame(); Object.assign(row, builds.took);
+      for (const b of seen) if (!now.has(b)) row.gone++;
+      for (const b of now) if (!seen.has(b)) { seen.add(b); row.fresh++; }
+    }
+    Object.assign(backend, { draw, updateTexture, createRenderPipeline }); [builds.budget, builds.most, builds.share] = usual;
+    scene.remove(...boxes); for (const b of boxes) { b.geometry.dispose(); b.material.map.dispose(); b.material.dispose(); } await frame();
+    crowds.push({ each, seen: seen.size });
+  }
+  return { webgpu: backend.isWebGPUBackend === true, out, crowds, errors, failed: R.picture.failed };
 };
 window.ready = true;
 </script>

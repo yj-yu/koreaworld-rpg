@@ -12,6 +12,7 @@ const avatar = { makeDouble: async (...a) => { const d = personDouble(...a), off
 const scene = new THREE.Scene(), G = globalThis.__game = { avatar, ensureAvatar: async () => avatar, scene, st: { mode: 'walk', pos: { x: 0, y: 0, z: 0 }, car: { pos: { x: 900, y: 0, z: 0 }, yaw: 0, speed: 0 } } };
 
 const { createService, secondsFor } = await import('../public/traffic-ext/fires.js');
+const { witness } = await import('../public/life/witness.js');          // 시민이 없는 시험: 안 보이는 사람이 신고한다
 const DT = 1 / 20, calls = [], said = [], tended = new Map();
 let fires = [], refuse = null, now = 0;
 globalThis.__koopWear = { recs: new Map(), fx: null, fires: () => fires.filter(f => f.strength > 0).map(f => ({ ...f })), douse: (id, k) => { const f = fires.find(q => q.id === id); return f ? (f.strength = Math.max(0, f.strength - k)) : 0; }, tend: (id, v) => tended.set(id, v) };
@@ -27,7 +28,7 @@ const dispatch = {
 };
 const ctx = { THREE: three, scene, coll: { push: () => false }, surf: () => 0, agents: [], toast: s => said.push(s), dispatch, G: () => G };
 const S = createService(ctx), waits = [], obs = [];
-const tick = async (n = 1) => { for (let i = 0; i < n; i++) { now += DT; const r = dispatch.run; if (r?.state === 'drive' && (r.t += DT) > 10) r.stop(); S.frame(DT, now, (...a) => obs.push(a)); if (i % 20 === 0) await new Promise(f => setTimeout(f)); } };
+const tick = async (n = 1) => { for (let i = 0; i < n; i++) { now += DT; const r = dispatch.run; if (r?.state === 'drive' && (r.t += DT) > 10) r.stop(); witness.step(DT); S.frame(DT, now, (...a) => obs.push(a)); if (i % 20 === 0) await new Promise(f => setTimeout(f)); } };
 const until = async (f, max = 120) => { const t = now; while (!f() && now - t < max) await tick(); assert.ok(f(), 'in time: ' + f); return now - t; };
 const phase = p => () => S.crew?.phase === p;
 
@@ -36,7 +37,7 @@ const phase = p => () => S.crew?.phase === p;
 }
 { // 터진 차 하나와 옆 차: 신고 뒤 한 대만 와서 차례로 끈다
   const a = { id: 'a', x: 20, y: 0, z: 10, strength: 1, length: 4.6, wrecked: true }, b = { id: 'b', x: 24, y: 0, z: 14, strength: 1, length: 4.6, wrecked: true };
-  fires = [a, b]; await tick(20); assert.equal(calls.length, 0, 'not in the first second'); await until(() => calls.length); assert.equal(calls[0].kind, 'firetruck'); await tick(2); assert.ok(said[0].includes('신림119안전센터에서'), 'says which station sent it');
+  fires = [a, b]; await tick(200); assert.equal(calls.length, 0, 'nobody has called yet'); await until(() => calls.length); assert.equal(calls[0].kind, 'firetruck'); await tick(2); assert.ok(said[0].includes('신림119안전센터에서'), 'says which station sent it');
   const first = calls[0].x === 20 ? a : b, second = first === a ? b : a; assert.equal(tended.get(first.id), true, 'it keeps burning until somebody comes');
   await until(phase('advance')); assert.equal(S.crew.hose.visible, true); assert.equal(alive, 3, 'three people'); assert.equal(first.strength, 1);
   await until(phase('spray')); const [n, k] = S.crew.crew, d = Math.hypot(n.x - first.x, n.z - first.z); assert.ok(d > 4 && d < 10, 'nozzle at ' + d.toFixed(1) + ' m'); assert.ok(Math.hypot(n.x - k.x, n.z - k.z) < 2.2, 'the second right behind');

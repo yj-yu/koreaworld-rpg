@@ -19,6 +19,7 @@
 //   leaves are dense up close and cheap far away. Lamps are one more draw call. Benches, fences, kerbs and boards use the shared box pool.
 //   Planning runs 3 ms a frame. Lamps draw their pool of light on the path in the same call (added light, no real light source). Out of the main bundle (sign-extras.js).
 import { hash, pip } from './alley-life.js';
+import { steady } from '../props/hill-view.js';
 import { boxPool } from './box-pool.js';
 import { edgeD, edgeWalk, area, OPEN_LAWN } from './small-parks-seoul.js';
 import { bench, bins, board } from './park-furniture.js';
@@ -421,7 +422,7 @@ export function createParkPlanting({ THREE }, scene) {
     tex.needsUpdate = true;
     const mat = patch(new THREE.MeshLambertMaterial({ map: tex, alphaTest: .42, side: THREE.DoubleSide }), U, false);
     layers = [false, true].map(light => {
-      const geo = plantGeometry(THREE, light), mesh = new THREE.InstancedMesh(geo, mat, MAXF), L = { mesh, near: 0, n: 0, ring: 0, seen: 0, m: new Float32Array(MAXF * 16), c: new Float32Array(MAXF * 3), t: new Float32Array(MAXF) }; mesh.name = light ? 'park-plants-light' : 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+      const geo = plantGeometry(THREE, light), mesh = new THREE.InstancedMesh(geo, mat, MAXF), L = { mesh, near: 0, n: 0, ring: 0, seen: 0, sent: 0, m: new Float32Array(MAXF * 16), c: new Float32Array(MAXF * 3), t: new Float32Array(MAXF) }; mesh.name = light ? 'park-plants-light' : 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
       const IBA = mesh.instanceMatrix.constructor; mesh.instanceColor = new IBA( /* not in the app's THREE namespace */ new Float32Array(MAXF * 3), 3);
       geo.setAttribute('aType', new IBA(new Float32Array(MAXF), 1));
       // only the nearest plants cast. The depth material is a patched copy of the renderer's own, made at the first shadow draw (skipped)
@@ -581,24 +582,24 @@ export function createParkPlanting({ THREE }, scene) {
   // What the camera sees goes to the front of the buffers, the nearest rings (they cast) first. The view is taken wider than it is: by 5 m, for the
   // shadows that fall into it, and by an eighth of the distance, so that the order holds until the camera has turned 3 degrees or gone 2 m.
   let eye = null; const view = new Float64Array(20);
-  function toFront(camera, every) {
-    const p = camera.projectionMatrix.elements, w = camera.matrixWorldInverse.elements, at = camera.matrixWorld.elements;
-    if (eye && eye.every === every) {
+  function toFront(camera) {
+    const p = steady(camera), w = camera.matrixWorldInverse.elements, at = camera.matrixWorld.elements;
+    if (eye) {
       let turn = 0, zoom = 0; for (let i = 0; i < 11; i++) turn = Math.max(turn, Math.abs(w[i] - eye.w[i])); for (let i = 0; i < 16; i++) zoom = Math.max(zoom, Math.abs(p[i] - eye.p[i]));
-      if (every || turn < .05 && zoom < .01 && Math.hypot(at[12] - eye.x, at[13] - eye.y, at[14] - eye.z) < 2) return;
+      if (turn < .05 && zoom < .01 && Math.hypot(at[12] - eye.x, at[13] - eye.y, at[14] - eye.z) < 2) return;
     }
-    eye = { every, w: w.slice(), p: p.slice(), x: at[12], y: at[13], z: at[14] };
+    eye = { w: w.slice(), p: p.slice(), x: at[12], y: at[13], z: at[14] };
     viewPlanes(p, w, view);
     for (const L of layers) {
       const { mesh, m, c, t, n } = L, M1 = mesh.instanceMatrix, C1 = mesh.instanceColor, T1 = mesh.geometry.attributes.aType; let a = 0, b = n;
       for (let i = 0; i < n; i++) {
-        const q = i * 16, o = every || inWide(view, m[q + 12], m[q + 13], m[q + 14], eye.x, eye.y, eye.z) ? a++ : --b;
+        const q = i * 16, o = inWide(view, m[q + 12], m[q + 13], m[q + 14], eye.x, eye.y, eye.z) ? a++ : --b;
         for (let j = 0; j < 16; j++) M1.array[o * 16 + j] = m[q + j];
         C1.array[o * 3] = c[i * 3]; C1.array[o * 3 + 1] = c[i * 3 + 1]; C1.array[o * 3 + 2] = c[i * 3 + 2]; T1.array[o] = t[i];
         if (i === L.ring - 1) L.near = a;
       }
       if (!L.ring) L.near = 0;
-      L.seen = a;
+      L.seen = a; L.sent = n;
       for (const at of [M1, C1, T1]) { at.clearUpdateRanges(); if (n) { at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; } }
     }
   }
@@ -606,11 +607,18 @@ export function createParkPlanting({ THREE }, scene) {
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
     if (!layers) return;
-    // a mirror, or a picture for the phone, looks elsewhere: it gets all of them. The WebGPU renderer (it alone has drawsLists) keeps its shadows, so there too
-    const own = camera === G()?.camera; if (own || !eye) toFront(camera, renderer?.drawsLists !== undefined);
+    // a mirror, or a picture for the phone, looks elsewhere: it gets all of them
+    const own = camera === G()?.camera; if (own || !eye) toFront(camera);
     for (const L of layers) L.mesh.count = own ? L.seen : L.n;
   }
-  scene.onBeforeRender = prepare;
+  // The WebGPU renderer (it alone has drawsLists) does not ask for the shadow's own count, and draws the shadows before the picture.
+  // Between two pictures the lists are therefore whole, and every plant casts.
+  const after = scene.onAfterRender;
+  function restore(renderer, ...rest) {
+    after?.call(this, renderer, ...rest);
+    if (layers && renderer?.drawsLists !== undefined) for (const L of layers) L.mesh.count = L.sent;
+  }
+  scene.onBeforeRender = prepare; scene.onAfterRender = restore;
   function fillBoxes(px, pz) {
     const lo = low(), cap = lo ? 1500 : MAXB, rs = lo ? [30, 70] : [55, 150]; let n = 0;
     for (let k = 0; k < 2; k++) { const a = k ? rs[0] ** 2 : -1, b = rs[k] ** 2; for (const d of done.values()) for (const L of sea.straw ? [d.b, d.w] : [d.b]) for (let i = 0; i < L.length && n < cap; i += 19) { const q = (L[i + 12] - px) ** 2 + (L[i + 14] - pz) ** 2; if (q <= a || q > b) continue; for (let j = 0; j < 16; j++) BM[n * 16 + j] = L[i + j]; BC[n * 3] = L[i + 16]; BC[n * 3 + 1] = L[i + 17]; BC[n * 3 + 2] = L[i + 18]; n++; } }
@@ -632,7 +640,7 @@ export function createParkPlanting({ THREE }, scene) {
   return {
     get count() { return stats.drawn; }, done, stats,
     dispose() {
-      dead = 1; clearInterval(tick); told?.pathLamps?.([]); if (scene.onBeforeRender === prepare) scene.onBeforeRender = before; cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
+      dead = 1; clearInterval(tick); told?.pathLamps?.([]); if (scene.onBeforeRender === prepare) scene.onBeforeRender = before; if (scene.onAfterRender === restore) scene.onAfterRender = after; cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
       for (const m of [layers?.[0].mesh, layers?.[1].mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
       tex?.dispose(); if (pool) { pool.clear('park-planting'); pool.release(); } delete scene.userData.parkPlanting; delete scene.userData.riverTree;
     },

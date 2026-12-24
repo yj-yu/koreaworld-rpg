@@ -280,6 +280,24 @@ def inset(pts, d):
     return out
 
 
+class Moving:
+    """Parts of a ride that move. They are drawn round the origin and go to a file of their own (public/rides)."""
+    parts = []
+
+    def __init__(self, name, x, y, z, **more):
+        self.bucket = Bucket(name, .7, 0)
+        self.info = {'name': name, 'at': [round(v, 3) for v in (x, y, z)], **more}
+
+    def __enter__(self):
+        global P
+        self.still, P = P, self.bucket
+        self.parts.append(self)
+
+    def __exit__(self, *a):
+        global P
+        P = self.still
+
+
 class Face:
     """Wall frame: s along it (left to right seen from outside), y up, d outward."""
 
@@ -1099,13 +1117,19 @@ def atlantis():
 
 # ---------------------------------------------------------------- rides
 def seats(x, z, y, radius, count, back=0x2c3a4c, seat=0xd28b32):
+    """Ring of seats that face outwards: cushion, high back with a head rest, and the raised shoulder bars."""
     for k in range(count):
         a = TAU * k / count
         u, v = math.sin(a), math.cos(a)
-        c = (x + u * radius, z + v * radius)
-        box(c[0], c[1], -a, .72, .62, y - .2, y + .15, seat)
-        b = (x + u * (radius - .36), z + v * (radius - .36))
-        lathe(b[0], b[1], [(.4, y - .1), (.34, y + 1.15)], back, 3, phase=a)
+        at = lambda out, side: (x + u * (radius + out) + v * side, z + v * (radius + out) - u * side)
+        box(*at(.02, 0), -a, .56, .5, y - .02, y + .14, seat)
+        box(*at(-.3, 0), -a, .56, .12, y + .1, y + .86, back)
+        box(*at(-.29, 0), -a, .3, .14, y + .86, y + 1.1, back)
+        for e in (.24, -.24):
+            p, q = at(-.24, e), at(.12, e)
+            beam((p[0], y + .8, p[1]), (q[0], y + 1.28, q[1]), .07, .07, YELLOW)
+        p, q = at(.12, .24), at(.12, -.24)
+        beam((p[0], y + 1.28, p[1]), (q[0], y + 1.28, q[1]), .07, .07, YELLOW)
 
 
 def rides():
@@ -1115,8 +1139,7 @@ def rides():
     for k in range(12):
         a = TAU * k / 12
         c = [(x + r * math.sin(a), z + r * math.cos(a)) for r in (3.9, 1.8)]
-        beam((c[0][0], G + 1.4, c[0][1]), (c[1][0], G + 4.2, c[1][1]), .28, .28, YELLOW)
-        beam((c[0][0], G + 1.4, c[0][1]), (c[0][0], G + 3.0, c[0][1]), .3, .3, YELLOW)
+        beam((c[0][0], G + 1.6, c[0][1]), (c[1][0], G + 1.75, c[1][1]), .28, .28, YELLOW)
     r = 1.62
     for j in range(20):                  # checkered lower part, one square every 30 degrees
         for k in range(12):
@@ -1130,8 +1153,9 @@ def rides():
         a = TAU * k / 4 + .4
         u, v = math.sin(a), math.cos(a)
         beam((x + 1.75 * u, G + 2, z + 1.75 * v), (x + 1.55 * u, 68.4, z + 1.55 * v), .24, .22, STEEL_DARK)
-    lathe(x, z, [(1.8, G + 5.2), (4.3, G + 5.4), (5.1, G + 5.9), (5.1, G + 6.3), (1.8, G + 6.9)], [YELLOW, YELLOW, STEEL, STEEL, WHITE], 24)
-    seats(x, z, G + 5.6, 5.0, 28)
+    with Moving('drop', x, G + 2.3, z, seats=[5.0, .15, 28]):
+        lathe(0, 0, [(1.8, -.42), (4.3, -.3), (5.1, .2), (5.1, .6), (1.8, 1.3)], [YELLOW, YELLOW, STEEL, STEEL, WHITE], 24)
+        seats(0, 0, 0, 5.0, 28)
     lathe(x, z, [(1.5, 67.4), (3.6, 68.0), (3.7, 68.3), (3.7, 73.2), (0, 73.3)], WHITE, 14)
     lathe(x, z, [(3.74, 68.4), (3.74, 69.0)], 0xb44a4a, 14)
     lathe(x, z, [(3.74, 72.4), (3.74, 73.0)], 0xb44a4a, 14)
@@ -1146,6 +1170,7 @@ def rides():
 
     # great swing: four splayed legs, two motor boxes, the arm and its disc of seats
     x, z = RIDES['n6002107497']
+    x, z = x - 1.27, z + .8              # a step away from the houses, so that the disc passes them with room to spare
     a = -.56                             # the axle lies across the arms of the mapped platform
     c, s = math.cos(a), math.sin(a)
     q = lambda u, v, y: (x + c * u - s * v, y, z + s * u + c * v)
@@ -1162,12 +1187,15 @@ def rides():
         o = q(u * 3.2, 1.76, 25.6)
         lathe(*q(u * 5.0, 0, 0)[::2], [(0, 24.6), (.9, 25.6), (0, 26.6)], GOLD, 8)
     beam(q(-2, 0, 25.6), q(2, 0, 25.6), 1.5, 1.5, STEEL_DARK)
-    lathe(x, z, [(.62, G + 4.6), (.7, 14), (.8, 25.4)], [0xbf8f86, WHITE, WHITE], 10)
-    lathe(x, z, [(0, G + 1.5), (2.4, G + 1.6), (4.9, G + 2.0), (5.0, G + 2.4), (4.4, G + 3.2), (1.6, G + 4.4), (.6, G + 5.2)], [STEEL_DARK, STEEL_DARK, STEEL, WHITE, WHITE, 0xbf8f86, 0xbf8f86], 24)
-    for k in range(20):
-        t = TAU * k / 20
-        beam((x + 4.5 * math.sin(t), G + 3.25, z + 4.5 * math.cos(t)), (x + 1.7 * math.sin(t), G + 4.45, z + 1.7 * math.cos(t)), .14, .16, STEEL)
-    seats(x, z, G + 1.9, 5.3, 24)
+    h = G - 25.6                         # the arm hangs from the axle
+    with Moving('swing', x, 25.6, z, axis=[round(c, 4), round(s, 4)]):
+        lathe(0, 0, [(.62, h + 4.6), (.7, 14 - 25.6), (.8, -.2)], [0xbf8f86, WHITE, WHITE], 10)
+    with Moving('disc', x, 25.6, z, seats=[5.3, round(h + 2.05, 3), 24]):
+        lathe(0, 0, [(0, h + 1.5), (2.4, h + 1.6), (4.9, h + 2.0), (5.0, h + 2.4), (4.4, h + 3.2), (1.6, h + 4.4), (.6, h + 5.2)], [STEEL_DARK, STEEL_DARK, STEEL, WHITE, WHITE, 0xbf8f86, 0xbf8f86], 24)
+        for k in range(20):
+            t = TAU * k / 20
+            beam((4.5 * math.sin(t), h + 3.25, 4.5 * math.cos(t)), (1.7 * math.sin(t), h + 4.45, 1.7 * math.cos(t)), .14, .16, STEEL)
+        seats(0, 0, h + 1.9, 5.3, 24)
     solid(rect(x, z, 0, 9.6, 9.6), G + 4)
 
     # smaller drop tower: white lattice shaft
@@ -1185,23 +1213,31 @@ def rides():
     box(x, z, 0, 1.0, 1.0, G, 34.4, 0xc6c8c6)
     box(x, z, 0, 2.6, 2.6, 34.4, 36.4, WHITE, bottom=True)
     finial(x, z, 36.4, 3.0, STEEL)
-    lathe(x, z, [(1.4, G + 3.0), (2.6, G + 3.2), (2.6, G + 3.8), (1.4, G + 4.2)], 0x8f4f38, 12)
-    seats(x, z, G + 3.4, 2.9, 12)
+    with Moving('bungee', x, G + 1.4, z, seats=[2.9, .15, 12]):
+        lathe(0, 0, [(1.4, -.4), (2.6, -.2), (2.6, .4), (1.4, .8)], 0x8f4f38, 12)
+        seats(0, 0, 0, 2.9, 12)
     lot(rect(x, z, 1.02, 9.6, 5.2), G + .8)
     solid(rect(x, z, 0, 2.2, 2.2), 36)
 
     # flying chairs under a green tent
     x, z = RIDES['n11266772108']
     lathe(x, z, [(1.5, G), (1.2, G + .8), (.7, G + 1.4), (.6, G + 6.2)], 0x8f6a4c, 10)
-    lathe(x, z, [(5.9, G + 5.7), (6.0, G + 6.3), (5.0, G + 7.4), (3.0, G + 8.6), (.5, G + 9.3)], [0x2f6e50, GREEN, GREEN, 0x5a9f7c, 0x5a9f7c], 20, 'tile')
-    lathe(x, z, [(.6, G + 6.2), (5.9, G + 5.7)], 0x5d5148, 20, shade=.7)
-    finial(x, z, G + 9.2, 1.5)
-    for k in range(20):
-        a = TAU * k / 20
-        u, v = math.sin(a), math.cos(a)
-        beam((x + 5.2 * u, G + 1.5, z + 5.2 * v), (x + 5.2 * u, G + 5.7, z + 5.2 * v), .05, .05, STEEL)
-        box(x + 5.2 * u, z + 5.2 * v, -a, .5, .45, G + .95, G + 1.5, (0xb0413c, 0x3d78b0, YELLOW)[k % 3])
-        lathe(x + 5.95 * u, z + 5.95 * v, [(0, G + 5.75), (.14, G + 5.9), (0, G + 6.05)], LAMP, 4, b=E)
+    with Moving('tent', x, G, z):
+        lathe(0, 0, [(5.9, 5.7), (6.0, 6.3), (5.0, 7.4), (3.0, 8.6), (.5, 9.3)], [0x2f6e50, GREEN, GREEN, 0x5a9f7c, 0x5a9f7c], 20)
+        lathe(0, 0, [(.6, 6.2), (5.9, 5.7)], 0xb09a78, 20)
+        lathe(0, 0, [(.12, 9.2), (.2, 9.9), (0, 10.7)], GOLD, 5)
+        for k in range(20):
+            a = TAU * k / 20
+            lathe(5.95 * math.sin(a), 5.95 * math.cos(a), [(0, 5.75), (.14, 5.9), (0, 6.05)], 0xfff0c8, 4)
+    # the chains hang from the tent and end at the chairs, which swing out by themselves
+    with Moving('chairs', x, G, z, seats=[5.2, 1.0, 20], hang=5.7):
+        for k in range(20):
+            a = TAU * k / 20
+            u, v = math.sin(a), math.cos(a)
+            for e in (.24, -.24):
+                beam((5.2 * u + v * e, 1.0, 5.2 * v - u * e), (5.2 * u + v * e, 5.7, 5.2 * v - u * e), .035, .035, STEEL)
+            box(5.2 * u, 5.2 * v, -a, .5, .45, .9, 1.0, (0xb0413c, 0x3d78b0, YELLOW)[k % 3], bottom=True)
+            box(4.98 * u, 4.98 * v, -a, .5, .06, 1.0, 1.55, (0xb0413c, 0x3d78b0, YELLOW)[k % 3])
     solid(rect(x, z, 0, 2.4, 2.4), G + 6)
 
     # spinning disc on a yellow half pipe
@@ -1224,23 +1260,33 @@ def rides():
                 beam((e[0], G, e[2]), e, .3, .3, YELLOW, .9)
                 f = path[min(17, i + 2) if i < 9 else max(0, i - 2)] + n * sg
                 beam((f[0], G, f[2]), e, .2, .2, GOLD)
-    p = path[8]
-    lathe(p[0], p[2], [(0, G + 1.7), (4.4, G + 2.0), (4.6, G + 2.5), (3.6, G + 2.9), (1.6, G + 3.0), (1.2, G + 4.0), (0, G + 4.3)], [0xa8543c, 0xa8543c, YELLOW, YELLOW, 0xb8543c, YELLOW, YELLOW], 24)
-    seats(p[0], p[2], G + 2.7, 4.2, 16, 0x8a3a30, YELLOW)
+    p = path[9]
+    with Moving('spin', *p, seats=[4.2, 1.45, 16], path=[[round(float(v), 3) for v in q] for q in path]):
+        lathe(0, 0, [(0, 0.3), (4.4, 0.6), (4.6, 1.1), (3.6, 1.5), (1.6, 1.6), (1.2, 2.6), (0, 2.9)], [0xa8543c, 0xa8543c, YELLOW, YELLOW, 0xb8543c, YELLOW, YELLOW], 24)
+        seats(0, 0, 1.3, 4.2, 16, 0x8a3a30, YELLOW)
     solid(rect(p[0], p[2], .6, 9, 9), G + 3)
+
+
+def in_ride(x, z):
+    """Ground that a moving ride sweeps over: under the flying chairs and in the path of the great swing."""
+    if math.hypot(x - 43.74, z + 14.91) < 9:
+        return True
+    u, v = x + 14.96, z - 100.91
+    c, s = math.cos(-.56), math.sin(-.56)
+    return abs(c * u + s * v) < 9 and abs(-s * u + c * v) < 20
 
 
 def furniture():
     """Lamps, parasols, benches, carts and flower beds of the squares."""
     spots = [(-26, 100), (-31, 104), (-22, 92), (-14, 80), (6, 92), (12, 100), (22, 101), (36, 101), (50, 92), (64, 82), (70, 68), (78, 58), (92, 53), (99, 40), (106, 22), (66, 24), (52, 20), (56, 12), (46, 13), (35, 14), (26, -8), (30, -24), (36, -31), (54, -20), (80, -2), (88, 0), (-20, 34), (-22, 44), (-28, 34), (-44, 28), (-56, 20), (-66, 20), (-8, 66), (8, 65), (24, 62), (42, 49), (49, 47), (-8, 24), (28, 26), (22, 16), (-10, 40), (12, 52)]
     for x, z in spots:
-        if not any(pip((x, z), q) for q in SOLIDS):
+        if not any(pip((x, z), q) for q in SOLIDS) and not in_ride(x, z):
             lamp(x, z)
     for cx, cz, n, sp in ((56, 22, 7, 3.4), (33, -8, 6, 3.2), (52, -11, 5, 3.0), (30, 60, 5, 2.8), (12, 63.4, 5, 2.7), (94, 30, 7, 3.6), (-8, 78, 4, 3.0)):
         for k in range(n):
             a = TAU * k / n + cx
             x, z = cx + sp * math.sin(a) * (1 + .25 * (k % 2)), cz + sp * math.cos(a) * (1 + .25 * (k % 2))
-            if any(pip((x, z), q) for q in SOLIDS):
+            if any(pip((x, z), q) for q in SOLIDS) or in_ride(x, z):
                 continue
             col = (0xc65a5a, 0x3f7fb8, 0xd9b13c, 0x4c9a78, 0xd38a9c)[(k + n) % 5]
             lathe(x, z, [(1.45, G + 2.15), (0, G + 2.85)], col, 7, smooth=False)
@@ -1255,7 +1301,7 @@ def furniture():
         solid(rect(x, z, a, 3.0, 1.8), G + 2.4)
     beds = [(24, 27.0, 1.2), (-12, 30, 1.2), (24, 40, 1.6), (14, 53, 1.3), (30, 6, 1.6), (47, 3, 1.4), (56, 36, 1.3), (-24, 40, 1.2), (12, 95, 1.6), (62, 26.5, 1.4), (-3, 71, 1.2), (87, 26, 1.5), (45, 18.6, 1.6)]
     for x, z, r in beds:
-        if any(pip((x, z), q) for q in SOLIDS):
+        if any(pip((x, z), q) for q in SOLIDS) or in_ride(x, z):
             continue
         lathe(x, z, [(r, G), (r, G + .5), (r - .25, G + .5), (r - .25, G + .45)], STONE_LIGHT, 10)
         lathe(x, z, [(r - .25, G + .45), (r * .6, G + .85), (0, G + .95)], [0x5c7a42, 0xb85c78 if r < 1.4 else 0xc9a83c, 0x6b8a4a], 10)
@@ -1280,6 +1326,34 @@ def planting():
         walk += f.L
     for x, z, h, kind in ((-22, 26, 7.5, 'pine'), (-25, 30.5, 6.5, 'pine'), (-52, 22, 7, 'pine'), (-60, 20, 6.5, 'pine'), (30, -29, 8, 'zelk'), (27, -33, 7, 'zelk'), (44, -46, 7.5, 'zelk'), (64, -53, 8, 'zelk'), (72, -40, 7.5, 'zelk'), (74, -26, 7, 'zelk'), (27, 33, 7, 'zelk'), (-9, 47.4, 6.5, 'zelk'), (47, 20, 7, 'zelk'), (94, 0, 8, 'zelk'), (102, 6, 9, 'zelk'), (105, 14, 9, 'zelk'), (66, 28, 5.5, 'zelk')):
         trees.append([x, z, h, kind])
+
+
+def save_moving():
+    """public/rides/magic-island.bin: a JSON line with the parts, then positions (cm), normals, colours and corners."""
+    info, pos, nor, col, idx = [], [], [], [], []
+    for m in Moving.parts:
+        b, seen, first, start = m.bucket, {}, len(pos), len(idx)
+        for f in b.f:
+            ids = []
+            for i in f:
+                (x, y, z), (a, c, d) = b.v[i], b.n[i]   # Blender axes back to x east, y up, z south
+                n = math.sqrt(a * a + c * c + d * d) or 1
+                key = (round(x * 100), round(z * 100), round(-y * 100), round(a / n * 127), round(d / n * 127), round(-c / n * 127),
+                       *(round(255 * min(1, v)) for v in b.c[i][:3]))
+                if key not in seen:
+                    seen[key] = len(pos)
+                    pos.append(key[:3]); nor.append((*key[3:6], 0)); col.append((*key[6:], 255))
+                ids.append(seen[key])
+            for k in range(1, len(ids) - 1):
+                idx += [ids[0], ids[k], ids[k + 1]]
+        info.append({**m.info, 'verts': [first, len(pos)], 'corners': [start, len(idx)]})
+    head = json.dumps({'origin': DATA['origin'], 'level': 11.6, 'n': len(pos), 'i': len(idx), 'parts': info}, separators=(',', ':')).encode()
+    head += b' ' * (-(len(head) + 1) % 4) + b'\n'
+    pad = np.zeros((len(pos), 1), '<i2')
+    blob = head + np.hstack((np.array(pos, '<i2'), pad)).tobytes() + np.array(nor, 'i1').tobytes() + np.array(col, 'u1').tobytes() + np.array(idx, '<u2').tobytes()
+    Path('public/rides').mkdir(exist_ok=True)
+    Path('public/rides/magic-island.bin').write_bytes(blob)
+    print('[magic-island] moving parts', len(idx) // 3, 'triangles,', len(blob), 'bytes')
 
 
 def build(out):
@@ -1311,6 +1385,7 @@ def build(out):
         bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_yup=True, export_normals=True,
                                   export_vertex_color='ACTIVE', export_materials='EXPORT', export_texcoords=True,
                                   export_animations=False, export_cameras=False, export_lights=False)
+    save_moving()
     tidy = [[round(t[0], 2), round(t[1], 2), round(t[2], 1), t[3], round(11.6 + (t[4] if len(t) > 4 else G), 2)] for t in trees]
     with open(SITE, 'w', encoding='utf-8') as f:
         shore = [[round(x, 2), round(z, 2)] for x, z in inset(turn(RING + TAIL), -6)]

@@ -167,17 +167,15 @@ const passing = [...sfx4.street.voices.values()][0]; assert.ok(passing.tg.gain.v
 g4.traffic.agents[0].motion[4] = 300; await new Promise(r => setTimeout(r, 300)); await run4(2); assert.equal(sfx4.street.voices.size, 0, 'gone once out of earshot'); g4.traffic = {};
 sfx4.cue('shutter'); await run4(); assert.ok(asked.includes('shutter'));
 S.mode = 'walk'; await run4(); sfx4.cue('door_open'); sfx4.cue('door_close'); const s6 = started; S.mode = 'drive'; await run4(); assert.equal(started - s6 <= 2, true, 'no second door right after a carjack');
-// 사이렌: 출동 중인 구급차와 쫓는 순찰차, 가까운 하나만
+// 사이렌은 끈다(sfx.js SIRENS): 출동 중인 구급차와 쫓는 순찰차가 곁에 있어도 조용하다
 g4.traffic = { agents: [{ active: true, kind: 'ambulance', sr: true, motion: Float64Array.from([0, 12, 0, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }, { active: true, kind: 'police', pursuit: true, motion: Float64Array.from([0, 15, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }] };
 await new Promise(r => setTimeout(r, 300)); await run4(2);
-assert.ok(sfx4.loops.siren_police.g.gain.value > 0 && !(sfx4.loops.siren_ambulance?.g.gain.value > 0), 'nearest siren only');
-g4.traffic.agents[1].pursuit = false; await new Promise(r => setTimeout(r, 300)); await run4(2); assert.ok(sfx4.loops.siren_ambulance.g.gain.value > 0 && sfx4.loops.siren_police.g.gain.value === 0);
-g4.traffic = {}; await new Promise(r => setTimeout(r, 300)); await run4(2); assert.equal(sfx4.loops.siren_ambulance.g.gain.value, 0, 'run over');
+assert.deepEqual(Object.keys(sfx4.loops).filter(k => k.startsWith('siren')), [], 'no siren sound'); assert.ok(!asked.some(k => k.startsWith('siren')), 'siren files are not fetched'); g4.traffic = {};
 // 다른 모듈의 합성음 바꾸기: 표본이 있으면 소리 내고 참, 효과음을 끄면 거짓(그쪽 합성음)
 assert.ok(sfx4.cue('horn', .5, undefined, undefined, { own: true }), 'recorded horn');
 assert.ok(sfx4.cue('note', .5, undefined, undefined, { own: true, rate: 1.5 }));
 assert.equal(sfx4.cue('no_such_sound', .5, undefined, undefined, { own: true }), false, 'unknown sound leaves the caller its synth');
 sfx4.set(false); assert.equal(sfx4.cue('horn', .5, undefined, undefined, { own: true }), false, 'sound effects off');
-console.log('[PASS] sfx: grass, snow and indoor steps, indoor rain, wind, one thunder per flash, door and ignition, scooter start, rotor, splash and strokes, bike chain, explosion and fire by distance, pedestrian, pole and hydrant impacts, bus, parachute, police helicopter, passing cars and cues, sirens, recorded replacements');
+console.log('[PASS] sfx: grass, snow and indoor steps, indoor rain, wind, one thunder per flash, door and ignition, scooter start, rotor, splash and strokes, bike chain, explosion and fire by distance, pedestrian, pole and hydrant impacts, bus, parachute, police helicopter, passing cars and cues, no sirens, recorded replacements');
 console.log('[PASS] sfx: samples listed in the manifest exist and replace synth loops without padding gaps');
 console.log('[PASS] sfx: steps follow the leg swing, 4 upshifts with rpm drops, EV warning under 20 km/h, rain scales with mm/h, crash once per 0.35 s, hidden tab and off stop everything');

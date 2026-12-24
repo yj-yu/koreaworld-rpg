@@ -13,7 +13,7 @@ const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json'
 const { buildInterior } = await import('../public/interact/interiors.js');
 const { shopPeople } = await import('../public/interact/shop-people.js');
 const { createTill, handsFor } = await import('../public/interact/till.js');
-const { tillOf, standsOf, queueOf, blocked } = await import('../public/interact/shop-floor.js');
+const { tillOf, standsOf, queueOf, blocked, staffOnly } = await import('../public/interact/shop-floor.js');
 const { goodOf } = await import('../public/people/goods.js');
 const { gesture } = await import('../public/people/gestures.js');
 const { HELD } = await import('../public/people/props.js');
@@ -77,7 +77,29 @@ const shop = async (n, during) => { const c = counter('conv'); c.w.basket = Arra
     // The player walks up to the counter: the place is given up and the clerk stands across and looks over
     for (let i = 0; i < 300; i++) { sp.update(1 / 30, F.x, F.z); if (i % 4 === 0) await tick(); }
     const near = sp.info().list.filter(r => r[2] === 'cust' && r[4] === 'stand' && hypot(r[5] - F.x, r[6] - F.z) < .45); assert.equal(near.length, 0, kind + ': nobody stands where the player stands');
+    for (let i = 0; i < 120 && !(sp.crew.brewing > 0) && hypot(sp.crew.keeper.x - F.post[0], sp.crew.keeper.z - F.post[1]) >= .2; i++) sp.update(1 / 30, F.x, F.z); // on the way back from the coffee machine
     const k = sp.crew.keeper; assert.ok(sp.crew.brewing > 0 || hypot(k.x - F.post[0], k.z - F.post[1]) < .2, kind + ': the clerk is at the till'); sp.dispose();
   }
+}
+// 6. Behind the counter is for the staff, and the strip never covers a place for customers
+for (const kind of ['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe', 'laundry', 'cloth', 'hair', 'photo']) {
+  const room = roomOf(kind), F = tillOf(room), off = (x, z, what) => assert.ok(!staffOnly(F, x, z), `${kind}: ${what} is open to customers`);
+  assert.ok(staffOnly(F, ...F.post), kind + ': the clerk stands behind the counter'); off(F.x, F.z, 'the till'); off(...room.door, 'the door');
+  for (const s of standsOf(room)) off(s.x, s.z, 'a shelf'); for (const s of queueOf(room)) off(s.x, s.z, 'the line'); for (const [x, z, k] of room.spots) off(x, z, k); for (const [x, z] of room.seats) off(x, z, 'a seat');
+}
+// 7. Who comes later queues: the player stands behind the others, moves up and pays when it is their turn
+{
+  const citizens = Array.from({ length: 160 }, (_, i) => ({ uuid: 'c' + i, displayName: '시민' + i, age: 20 + (i * 7) % 50, sex: i % 2 ? '남자' : '여자', plan: [] }));
+  const room = roomOf('conv'), N = { pool: () => citizens, citizens, meshes: [], guests: [], nearAv: { ownShade: true } }, st = { yaw: 0, camYaw: 0 };
+  const sp = shopPeople({ G: {}, N, room, O: room.group.position, name: '가게', kind: 'conv', sk: 'conv', J: { ...J, crowd: { ...J.crowd, conv: [[0, 24, .9]], def: [[0, 24, .9]] } }, hourNow: () => 12.5, T: J.t, fmt, THREE, LAYER: 5, low: false, dayMul: 1 });
+  const crew = sp.crew, F = crew.F; let x = 2, z = 2.6, basket = [['감자칩', 1700]], paidAt = -1, ok = null, clock = 0, most = 0; const labels = new Set();
+  const till = createTill({ THREE, layer: 5, room, kind: 'conv', st, crew: () => crew, basket: () => basket, T: J.t, tr: s => s, fmt, sfx() {}, toast() {}, buzz() {}, poke() {}, serve() {} });
+  const frame = async () => { sp.update(1 / 30, x, z); const go = till.update(1 / 30, x, z, false); if (go) { x += Math.sin(go.yaw) * Math.min(go.d, 2.2 / 30); z += Math.cos(go.yaw) * Math.min(go.d, 2.2 / 30); } await tick(); clock += 1 / 30; };
+  for (let i = 0; i < 9000 && crew.waiting < 2; i++) await frame(); const before = crew.waiting; assert.ok(before >= 2, 'a line has formed');
+  const t0 = clock; till.sale({ items: basket.slice(), confirm: async () => { assert.equal(crew.ahead, 0, 'nobody is passed over'); paidAt = clock; basket = []; return true; } }).then(r => { ok = r; });
+  while (ok === null && clock - t0 < 60) { await frame(); most = Math.max(most, crew.ahead); if (till.prompt?.icon === '🧍') labels.add(till.prompt.label); }
+  assert.equal(ok, true); assert.equal(most, before); assert.ok(labels.size >= 2, [...labels].join()); assert.ok(paidAt - t0 < 35, `the turn comes after ${(paidAt - t0).toFixed(1)} s`);
+  do { x = 2; z = 2.6; await frame(); } while (crew.waiting < 2 && clock < 600); const n = crew.waiting; till.sale({ items: [['젤리', 1200]], confirm: async () => true }).then(r => { ok = r; }); await frame(); assert.equal(crew.waiting, n + 1); till.moved(); for (let i = 0; i < 6; i++) await frame(); assert.equal(ok, false, 'walking off leaves the line'); assert.ok(crew.waiting <= n);
+  sp.dispose();
 }
 console.log('shop-till ok');

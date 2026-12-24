@@ -69,7 +69,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
   function reset() {
     warned = 0; wreckT = 0; left = false; lastX = NaN; restore(); // 바꿔 탄 차는 옮겨 온 것이 아니다. 상한 거리 차를 빼앗으면 상한 그대로다
     const c = car(); if (!c) return;
-    c.hp = 100; c.wrecked = false; c.fire = 0; clock.wet = clock.steam = 0; clock.tended = false;
+    c.hp = 100; c.wrecked = false; c.fire = 0; clock.wet = clock.steam = 0; clock.tended = clock.kept = false;
   }
 
   // 충돌 세기 imp(m/s)와 부딪힌 방향(nx,nz: 차에서 바깥쪽, 월드)으로 내구도를 깎고 그 자리에 파편 먼지를 날린다.
@@ -182,7 +182,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
       if (wreckT > .6 && st.mode === 'drive' && (c.smoke ? was <= .6 : wreckT > 4 || abs(c.speed) < 1.5 && !c.impactAir)) onWreck?.();
       if (!c.boat && (charT -= dt) <= 0) { charT = .4; char(model?.()); }
       refresh();
-      if (left && wreckT > CLEAR && c.pos.y > -1000 && unseen(c.pos)) c.pos.y -= 5000; // 견인(carjack.js tow 와 같은 자리)
+      if (left && !clock.kept && wreckT > CLEAR && c.pos.y > -1000 && unseen(c.pos)) c.pos.y -= 5000; // 견인(carjack.js tow 와 같은 자리)
     }
     const flame = flameOf(c, wreckT, clock), haze = hazeOf(c, wreckT, clock);
     c.fire = flame;
@@ -210,6 +210,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
     // 내 차의 불 (vehicle-wear.js fires, douse 가 묻는다)
     mine() { const c = car(); return c?.pos && !c.boat && c.pos.y > -1000 ? { x: c.pos.x, y: c.pos.y, z: c.pos.z, strength: flameOf(c, wreckT, clock), length: spec?.()?.length || 4.6, wrecked: !!c.wrecked, aloft: c.agl > 1 } : null; },
     tendMine(on) { clock.tended = on; },
+    keepMine(on) { clock.kept = on; },
     douseMine: part => douse(car(), wreckT, clock, part),
     /** 탈것이 아닌 불: 건물 앞면(바깥쪽 nx, nz)의 1층 창에서 나오는 불길, 연기, 물이 닿으면 김. f { x, y, z, nx, nz, yaw, length, height, strength, wet 물이 닿고 있는가 } */
     blaze(f, dt) {

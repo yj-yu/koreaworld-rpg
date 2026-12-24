@@ -42,6 +42,20 @@ function shiftDay(code, day, weekend, dow) {
   if (!rows.length || rows.at(-1)[0] < 96) rows.push([96, HOME]);
   return rows;
 }
+// 쉬는 날의 외출. 서울 모형이 주말 생활인구에 맞춘 값(citizen-sim.js WEEKEND)과 같은 분포를 쓴다: 나가는 몫, 나가는 시각의 평균과 흩어짐, 머무는 시간의 최소와 폭(h).
+//   예전엔 모두가 아침 8:30~14:45에 75분, 17:00~20:45에 한 시간씩 나가 오후 4시 거리가 비었다. 가족은 부호가 같아 함께 나간다
+//   시작 화면이 이 파일을 받으므로 큰 citizen-sim.js를 불러오지 않고 값을 적어 둔다(같은 값인지는 tests/population-stream.mjs가 본다)
+export const WEEKEND_OUT = { o1: [.768, 12.158, 2.664, 1.896, 3.566], o2: [.364, 18.743, .896, 1.854, 1.648] };
+function restDay(v) {
+  const [p1, m1, s1, d1, w1] = WEEKEND_OUT.o1, [p2, m2, s2, d2, w2] = WEEKEND_OUT.o2;
+  const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4);
+  const rows = [];
+  let last = 28;
+  const go = (from, hours) => { const a = Math.max(last + 1, from), b = Math.min(94, a + Math.max(3, q(hours))); if (b - a < 3) return; rows.push([a, HOME], [b, OUT]); last = b; };
+  if (u(37, 11) < p1) go(q(m1 + s1 * spread(u(23, 7))), d1 + w1 * u(13, 29));
+  if (u(45, 3) < p2) go(q(m2 + s2 * spread(u(29, 17))), d2 + w2 * u(51, 41));
+  return [...rows, [96, HOME]];
+}
 // dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
 export function schedule(code, day, weekend, vacation, dow) {
   if (shiftOf(code)) return shiftDay(code, day, weekend, dow);
@@ -66,18 +80,26 @@ export function schedule(code, day, weekend, vacation, dow) {
     }
     return [...rows, [96, HOME]];
   }
+  if (weekend) return restDay(v);
   const t = 34 + v % 26, evening = 68 + (v >> 2);
   return [[t, HOME], [t + 5, OUT], [evening, HOME], [evening + 4, OUT], [96, HOME]];
 }
 
 // One resident's day as routine rows: [from h, to h, activity, place, crowd, indoors, activity]
+// 두 시간 넘는 외출은 한 가지 일이 아니다: 장보기, 카페, 공원으로 나눈다 (순서와 길이는 추정)
+const LONG_OUT = ['errand_shop','cafe_break','park_leisure'];
 export function dayRows(steps) {
   let start = 0;
-  return steps.map(([end,a]) => {
+  return steps.flatMap(([end,a]) => {
+    if (a === OUT && end - start*4 > 8) {
+      const from = start*4, n = Math.min(3, Math.round((end-from)/6)), cut = i => (from + Math.round((end-from)*i/n))/4;
+      start = end/4;
+      return Array.from({length:n}, (_,i) => [cut(i), cut(i+1), LONG_OUT[i], 'home', 1, 0, LONG_OUT[i]]);
+    }
     const moving = a >= LEAVE && a <= BACK;
     const row = [start, end/4, actions[a], (moving ? a <= ARRIVE : atDestination[a]) ? 'work' : 'home', moving ? 1.3 : 1, +!visible[a], actions[a]];
     start = end/4;
-    return row;
+    return [row];
   });
 }
 

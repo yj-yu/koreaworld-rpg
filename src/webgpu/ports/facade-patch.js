@@ -223,15 +223,16 @@ export function portPatched(node, shader, material, each = false) {
     program.run([...late, ...after], scope);
     return position;
   });
-  if (loose) {
+  if (loose || shader.casts) {
     // Shadows use a plain material. Without this every entry of the list would be drawn at one spot.
     material.castShadowPositionNode = TSL.Fn((_, builder) => {
       casting = true;
       try {
-        const { program, before, scope } = vertexProgram(builder);
+        const { program, before, scope, instance } = vertexProgram(builder);
         program.begin();
         program.run(before, scope);
-        return scope.get('transformed').n;
+        const at = scope.get('transformed').n;
+        return instance ? instance.mul(vec4(at, 1)).xyz : at;
       } finally { casting = false; }
     })();
     node.castShadowPositionNode = material.castShadowPositionNode;

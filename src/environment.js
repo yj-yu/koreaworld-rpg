@@ -403,7 +403,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const q = quality = QO.includes(level) ? level : 'high';
     if (B && !disposed && (previous === 'cinematic') !== (q === 'cinematic') && balanced(curP)) applyLighting(ocv, dsv);
     const [, cap, sm] = QUALITY[q];
-    dpr.set(Math.min(window.devicePixelRatio || 1, cap), automatic);
+    dpr.set(Math.min(window.devicePixelRatio || 1, globalThis.__koopLite?.cap?.() || cap), automatic);
     // 그림자를 켜고 끄면 모든 재질의 셰이더가 바뀐다. 바뀐 셰이더를 먼저 비동기로 컴파일한 뒤 적용해 한 프레임에 수십 개를 컴파일하는 멈춤을 막는다.
     renderer.shadowMap.never = q === 'low'; // src/zero-hitch.js warms one shadow variant only
     const sh = q !== 'low', tok = ++qTok, sw = v => { renderer.shadowMap.enabled = sun.castShadow = v; }, go = () => {

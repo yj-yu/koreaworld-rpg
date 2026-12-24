@@ -42,6 +42,9 @@ try {
       const k = now / was, same = [0, 1, 2].every(c => Math.abs(full[i + c] - empty[i + c] * k) < 14); if (same && k > .3 && k < .92 && (mode === 'webgl2' ? H - 1 - (i / 4 / W | 0) : i / 4 / W | 0) > H * .5) shade++; else body++;
     }
     assert.ok(body > 6000, `${mode}: only ${body} pixels of people`); assert.ok(shade > 1200, `${mode}: only ${shade} pixels of shadow`);
+    // The picture is full everywhere, so the browser need not blend the page behind the canvas into it.
+    assert.ok(full.every((v, i) => i % 4 < 3 || v === 255), `${mode}: the picture lets the page shine through`);
+    if (mode === 'webgpu') assert.equal(await page.evaluate(() => api.canvas()), 'opaque');
     assert.deepEqual(await page.evaluate(() => api.errors), [], mode);
     console.log(`[PASS] ${mode}: layers ${Object.keys(layers).join(' and ')}, ${body} pixels of people, ${shade} of shadow`); await page.close();
   }));

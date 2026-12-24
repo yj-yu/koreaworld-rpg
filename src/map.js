@@ -1,4 +1,7 @@
-import { regionalAtlas } from './regional-atlas.js';
+// The country map lives outside the bundle. A failed download is asked for again under another address, because browsers remember it.
+let regionalModule, regionalTries = 0;
+const loadRegional = () => regionalModule ||= import(/* @vite-ignore */ new URL('app-ext/regional-atlas.js' + (regionalTries++ ? '?again=' + regionalTries : ''), document.baseURI).href)
+  .catch(e => { regionalModule = null; throw e; });
 import { paintSeoul } from './seoul-atlas.js';
 // 미니맵, 다중 스케일 큰 지도 ([서울, 수도권, 전국] + Zero-Hitch 지형 크롭 + 실시간 스트리밍 도로/라벨 + 초성 검색)
 import { makeMiniBase } from './map-base.js';
@@ -424,7 +427,15 @@ export function makeMap(manifest, streamer = null, cfg) {
       big.parentElement.classList.toggle('regional',wide);
       regionalBase=null;
       if(wide) {
-        regional ||= regionalAtlas(big,assetUrl,redrawRegion);
+        if(!regional) {
+          loadRegional().then(m=>{
+            if(disposed) return;
+            regional ||= m.regionalAtlas(big,assetUrl,redrawRegion,
+              ()=>new Worker(new URL('./regional-worker.js',import.meta.url),{type:'module'}));
+            if(api.bigOpen && scope===next) setScope(next,st,locate);
+          }).catch(e=>console.warn('Country map',e));
+          return;
+        }
         big.style.width='100%';
         big.style.height='100%';
         big.style.touchAction='none';
@@ -723,6 +734,7 @@ export function makeMap(manifest, streamer = null, cfg) {
         bigYaw = st.yaw; bigGoals = pins; bigX = x; bigZ = z; bigCX = cx; bigCZ = cz;
         if (nv) [nv.href, kk.href] = ext(O.lat - z / O.kz, O.lon + x / O.kx);
       } else bigX = undefined;
+      if (scope !== S[21] && api.bigOpen && !regional?.active) return; // the country map is on its way
       const base = displayed = regional?.active ? regionalMap() : ensureBigBase(scope);
       if (base.cv !== big) {
         if (bigBases.get(S[21])?.cv === big) bigBases.delete(S[21]);

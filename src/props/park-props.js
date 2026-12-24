@@ -134,7 +134,7 @@ function buildFurnitureGeometry() {
 // buildMaterial 확장(kind 0 금속 도장, 1 재귀반사 → 글로브 발광, 2 살대 절개 공유) + kind 5~9 분기:
 // 목재 결, 기와 골/단 줄눈, 단청(뇌록+주홍,감청 머리초), 안내지도(녹색 머리띠,잔디/숲,연못,산책로,현위치 적점), 화강석 반점
 const EXT = {
-  color: `vec3 r5c=diffuseColor.rgb,r5p=vPropPos;
+  color: /* glsl */ `vec3 r5c=diffuseColor.rgb,r5p=vPropPos;
 if(isKind(5.)>.5)r5c*=.9+.1*sin(r5p.y*140.+r5p.z*84.+sin(r5p.x*9.));
 if(isKind(6.)>.5)r5c*=.72+.4*smoothstep(.35,.5,abs(fract((abs(r5p.x)>abs(r5p.z)?r5p.z:r5p.x)*4.2)-.5))-.18*step(.9,fract(max(abs(r5p.x),abs(r5p.z))*3.4));
 if(isKind(7.)>.5){float t=fract((r5p.x+r5p.z)*1.6);r5c=t<.12?vec3(.55,.12,.08):t<.2?vec3(.9,.82,.55):t<.3?vec3(.1,.2,.42):r5c;}
@@ -149,8 +149,8 @@ r5c=mix(r5c,vec3(.08,.32,.22),step(.84,u.y));
 }
 if(isKind(9.)>.5)r5c*=.86+.22*fract(sin(dot(floor(r5p*40.),vec3(12.9,78.2,34.6)))*43758.5);
 diffuseColor.rgb=r5c;`,
-  pbr: `if(vKind>4.5){metalnessFactor=0.;roughnessFactor=.9-.55*isKind(8.)-.2*(isKind(5.)+isKind(7.));}`,
-  emissive: `totalEmissiveRadiance+=uGlow*(1.6*vColor.rgb*isKind(1.)+.25*r5c*isKind(8.));`,
+  pbr: /* glsl */ `if(vKind>4.5){metalnessFactor=0.;roughnessFactor=.9-.55*isKind(8.)-.2*(isKind(5.)+isKind(7.));}`,
+  emissive: /* glsl */ `totalEmissiveRadiance+=uGlow*(1.6*vColor.rgb*isKind(1.)+.25*r5c*isKind(8.));`,
 };
 
 // parkData = seoul-park-boundaries.json 의 parks 배열(테스트 주입용). 생략 시 public/data/seoul-park-boundaries.json 을 지연 fetch, 도착 전까지 소품 0개.

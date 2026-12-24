@@ -110,8 +110,8 @@ vec3 fall=vTone<.34?vec3(1.9,1.02,.36):vTone<.54?vec3(1.62,1.08,.48):vTone<.74?v
 if(vMapUv.x>.5)fall=vec3(2.3,1.62,.24);
 diffuseColor.rgb=mix(raw,raw.g*fall*(.74+.3*hue),uAut);
 }`;
-export const TWIG_F = 'diffuseColor.rgb=raw0.rgb*(.27+vColor.g*.8)*mix(vec3(.98,.98,.96),vec3(.82,.9,.98),fract(vTone*7.3));';
-export const PINE_F = 'diffuseColor.rgb*=mix(vec3(.8,.9,1.02),vec3(1.22,1.08,.88),fract(vTone*7.3));';
+export const TWIG_F = /* glsl */ `diffuseColor.rgb=raw0.rgb*(.27+vColor.g*.8)*mix(vec3(.98,.98,.96),vec3(.82,.9,.98),fract(vTone*7.3));`;
+export const PINE_F = /* glsl */ `diffuseColor.rgb*=mix(vec3(.8,.9,1.02),vec3(1.22,1.08,.88),fract(vTone*7.3));`;
 
 // One picture for all distant trees, 512 px: a broad oak-like crown and the
 // slimmer ginkgo above, two pines below. rgb is neutral, the hue comes from

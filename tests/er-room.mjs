@@ -1,0 +1,26 @@
+// 응급실(public/life/er-room.js, er-build.js): 병원비, 침대와 통로, 삼각형 수.
+// Emergency room: the bill, the way from the bed past the cashier to the door, and what the room costs to draw.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { feeOf, settle, WEAR } from '../public/life/er-room.js';
+import { buildEr, BEDS, DOOR, DESK, W, D } from '../public/life/er-build.js';
+import { findPath } from '../public/traffic-ext/emergency-crew.js';
+import { inside } from '../public/life/stay-room.js';
+import * as look from '../public/avatar/look.js';
+
+// 병원비: 등급마다 다르고, 모자라면 나라가 먼저 내고 남는다. 빚은 다음에 함께 낸다
+assert.ok(feeOf('권역응급의료센터') > feeOf('지역응급의료센터') && feeOf('지역응급의료센터') > feeOf('지역응급의료기관')); assert.equal(feeOf(''), feeOf('지역응급의료기관'));
+assert.deepEqual([1, 2, 3, 4, undefined].map(feeOf), [130000, 60000, 40000, 40000, 40000], '거점 자료의 등급 번호');
+assert.deepEqual(settle(100000, 60000), { pay: 60000, owe: 0 }); assert.deepEqual(settle(25000, 60000), { pay: 25000, owe: 35000 }); assert.deepEqual(settle(0, 60000, 35000), { pay: 0, owe: 95000 }); assert.deepEqual(settle(1e6, 60000, 35000), { pay: 95000, owe: 0 });
+
+const x = new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : t[k] ?? (() => {}), set: (t, k, v) => (t[k] = v, true) });
+const page = { createElement: () => ({ getContext: () => x }) }, R = buildEr(THREE, { full: [4, 6], mine: 1, name: '병원', D: page });
+assert.ok(R.triangles() < 60000, `${R.triangles()} triangles`); assert.ok(R.group.children.length <= 5, '그리기 다섯 번');
+const wall = (a, b) => Math.abs(a) > W / 2 - .28 || Math.abs(b) > D / 2 - .28 || inside(R.solid, a, b, .28), end = (from, to) => findPath(from, to, wall, { cell: .2, margin: 4, limit: 20000 })?.at(-1);
+const pay = [DESK.x, DESK.z - .75];
+for (const b of BEDS) { const s = [b.x - b.head * .3, b.z + .86]; assert.ok(!wall(...s), '침대 옆에 설 자리'); const p = end(s, pay); assert.ok(p && Math.hypot(p[0] - pay[0], p[1] - pay[1]) < .5, `침대 ${b.x}, ${b.z}에서 수납 창구까지`); }
+{ const p = end(pay, DOOR); assert.ok(Math.hypot(p[0] - DOOR[0], p[1] - DOOR[1]) < .5, '수납 창구에서 문까지'); }
+for (let i = 0; i < BEDS.length; i++) for (let k = i + 1; k < BEDS.length; k++) if (BEDS[i].head === BEDS[k].head) assert.ok(Math.abs(BEDS[i].z - BEDS[k].z) - .84 > 1.5, '병상 사이 1.5 m');
+for (const k in WEAR) for (const id of ['a', 'b', 'c', 'd']) { const { profile, opts } = WEAR[k](look, id); assert.ok(profile.top && opts.gear.chest.includes('name')); }
+R.dispose();
+console.log('emergency room ok: bill, way out, size');

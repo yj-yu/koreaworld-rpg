@@ -4,7 +4,7 @@
 //     건물 밖 3m 점 → 가장 가까운 건물, 같은 건물 두 이름 → 하나, 정류장,입구 이름,교회 아닌 이름 → 없음, civic 첨탑 건물 → 없음.
 //     탑 자리는 그 건물 변에서 1.0/1.2m 안, 밑면 = 처마, 십자가마다 네온 상자(+0.08m) 하나
 //  3. 런타임(manifest에 없는 청크, streamer.korea.buildChunk 모의): 낮엔 네온 0, 밤(발광 1.15)엔 네온 = civic 십자가 + 이름 교회 십자가, 노을(0.52)도 켜짐,
-//     네온 밝기 = 0.4 + 발광, manifest에 있는 청크면 모두 0. 번들 URL 적재: civicProps.life
+//     네온 밝기 = 0.4 + 발광, manifest에 있는 청크(서울)는 이름 교회 없이 civic 십자가 네온만. 번들 URL 적재: civicProps.life
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -154,7 +154,7 @@ assert.ok(dusk.neon === n1.neon, 'neon on at dusk');
 assert.ok(Math.abs(n1.col - CL.NEON[0] * 1.4) < 1e-6 && Math.abs(dusk.col - CL.NEON[0] * 0.92) < 1e-6, 'neon brightness follows the shop glow');
 assert.equal(d1.neon, 0, 'off again by day');
 const { res: rs } = await runtime({ [`${hw.tx},${hw.tz}`]: { tx: hw.tx, tz: hw.tz } }, [1.15]);
-assert.equal(rs[0].neon + rs[0].day, 0, 'Seoul-listed chunk: none');
+assert.deepEqual([rs[0].day, rs[0].neon], [0, 2], 'Seoul-listed chunk: only the neon of the civic cross');
 // 번들 URL 적재
 {
   globalThis.document = { baseURI: pathToFileURL(path.resolve('public') + '/').href, createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: new Uint8ClampedArray(4), width: 1 }) }), width: 0, height: 0, style: {} }) };

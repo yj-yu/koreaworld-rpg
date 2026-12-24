@@ -51,3 +51,17 @@ export function flatPoly(A, bucket, P, tri, y, hex, uv = null) {
     else g.pushTri(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], r, gr, bl, a[0] / UV_METRIC, a[1] / UV_METRIC, b[0] / UV_METRIC, b[1] / UV_METRIC, c[0] / UV_METRIC, c[1] / UV_METRIC);
   }
 }
+
+// The sign on local x mirrors both the relief and its face winding.
+export function verticalDisc(A, V, bucket = 'accent') {
+  return (x, y, z, r, start, end, n, hex, sign = 1) => {
+    const center = V(sign * x, y, z), color = A.rgb(hex);
+    const rim = i => {
+      const a = start + (end - start) * (i / n);
+      return V(sign * (x + Math.cos(a) * r), y + Math.sin(a) * r, z);
+    };
+    for (let i = 0; i < n; i++) {
+      A.b[bucket].pushTri(...center, ...rim(i), ...rim(i + 1), ...color);
+    }
+  };
+}

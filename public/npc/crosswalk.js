@@ -444,7 +444,7 @@ export function cutAtZebras(chs, bars) {
   }
 }
 // the part of chain c between arc lengths s0 and s1
-function piece(c, s0, s1) {
+export function piece(c, s0, s1) {
   const P = c.p, n = P.length >> 1, pts = [], out = [];
   for (let i = 0; i < n; i++) pts.push([P[2 * i], P[2 * i + 1], c.u[i]]);
   const at = s => {

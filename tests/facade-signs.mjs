@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts, bakeGlyphSign } from '../src/signs.js';
+import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts, bakeGlyphSign, setSignBrands } from '../src/signs.js';
+setSignBrands({}, JSON.parse(fs.readFileSync(new URL('../public/data/sign-brands.json', import.meta.url))).look);
 import { cleanSignName } from '../scripts/lib/sign-names.mjs';
 
 function pip(x, z, P) {
@@ -315,6 +316,32 @@ for (const c of builtChunks) {
   const stacked = planChunkSigns(twoShops, { shop: narrowShop, blds: [narrowBld], heightAt: () => 0, pip });
   assert.equal(stacked.length, 2, 'two shops on narrow tall facade should stack cleanly onto 1F + 2F');
   assert.deepEqual(stacked.map(s => s[6]).sort(), [1, 2]);
+}
+
+// The window film and a normal sign share the quad writer. Verify that
+// the stripe sits above the film and that only the ink uses glyph UVs.
+{
+  const wall = [0, 0, 0, 4, 4, 6.5, 0, 1, 1, 0, 12, { glassLobby: true }];
+  wall[19] = .27;
+  const slot = [wall, 6, 1.75, .7, 4.2, 4.9, 2, 0, '가 가'];
+  const b = { v: 0, i: 0, pos: [], norm: [], uv: [], em: [], col: [], idx: [] };
+  const atlas = {
+    solidUv(a) { a[0] = .1; a[1] = .2; },
+    glyph(c) { return c; },
+    uv(c, a) { a[0] = .3; a[1] = .4; a[2] = .5; a[3] = .6; },
+    adv() { return 1; },
+  };
+  bakeGlyphSign(b, slot, atlas);
+  assert.deepEqual(countSignVerts([slot]), [16, 24]);
+  assert.deepEqual([b.v, b.i], [16, 24]);
+  for (let i = 0; i < 16; i++) {
+    const depth = i < 4 ? .29 : i < 8 ? .299 : .30;
+    assert.ok(Math.abs(b.pos[i * 3 + 2] - depth) < 1e-6);
+    assert.equal(b.em[i], i < 4 ? 0 : i < 8 ? .6 : 1);
+  }
+  assert.deepEqual(b.uv.slice(0, 16), Array(8).fill([.1, .2]).flat());
+  assert.deepEqual(b.uv.slice(16), Array(2).fill([.3,.6, .5,.6, .5,.4, .3,.4]).flat());
+  assert.ok(b.pos[12 * 3] > b.pos[9 * 3], 'keep the space between the two letters');
 }
 
 // A mounted sign bridges the light mullions with a closed dark tray.

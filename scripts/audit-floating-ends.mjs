@@ -2,7 +2,9 @@
 // 허공에서 끊기는 고가 감사: 명시 교량 조각(c <= 5)의 끝이 '이어짐'(CONT 비트)으로 표시되어 있는데
 // 그 끝 2 m 안에 다른 도로(교량 조각이든 지상 도로든, 이웃 청크 포함)가 닿지 않는 곳을 찾는다.
 // 그런 끝은 워커가 상판 높이로 띄우므로 고가가 공중에서 뚝 끊겨 보인다 (염창동 2026-12-12 제보).
-//   node scripts/audit-floating-ends.mjs [--near=lat,lon,r] [--json=out.json] [--top=20] [--check=MAX]
+// --drawn 은 청크 자료 대신 실제 워커가 그린 도로를 본다: 한강 다리 옆에서 잘린 램프, 강 위에서 끝나는 길, 높이가 어긋난 이음,
+// 여유가 3.2 m보다 작은 교차. 전 도시는 10분쯤 걸리므로 보통 --near 와 함께 쓴다.
+//   node scripts/audit-floating-ends.mjs [--near=lat,lon,r] [--drawn [--check-drawn=MAX]] [--json=out.json] [--top=20] [--check=MAX]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +22,20 @@ if (arg('near')) {
   keys = keys.filter(k => { const [tx, tz] = k.split(',').map(Number); return Math.abs((tx + .5) * 500 - x) < r + 1000 && Math.abs((tz + .5) * 500 - z) < r + 1000; });
 }
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+if (process.argv.includes('--drawn')) {
+  const { drawnRoads, openEnds, tightCrossings } = await import('./lib/drawn-ends.mjs');
+  const roads = await drawnRoads(manifest, keys), inside = o => !area || Math.hypot(o.x - area[0], o.z - area[1]) <= area[2];
+  const place = o => ({ ll: toLL(o.x, o.z), ...o, x: Math.round(o.x), z: Math.round(o.z) });
+  // chunks at the rim of the read area lack their neighbours, so --near reads 1 km more than it reports
+  const ends = openEnds(roads, manifest).filter(inside).map(place), tight = tightCrossings(roads).filter(inside).map(place);
+  const count = k => ends.filter(o => o.kind === k).length;
+  console.log(JSON.stringify({ drawn: roads.length, air: count('air'), water: count('water'), step: count('step'), tight: tight.length }));
+  for (const k of ['air', 'water', 'step']) for (const o of ends.filter(o => o.kind === k).slice(0, +(arg('top') ?? 20))) console.log(JSON.stringify(o));
+  for (const o of tight.slice(0, +(arg('top') ?? 20))) console.log(JSON.stringify(o));
+  if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify({ ends, tight }));
+  if (arg('check-drawn') != null && ends.length > +arg('check-drawn')) { console.error(`drawn road ends that meet nothing: ${ends.length} > ${arg('check-drawn')}`); process.exit(1); }
+  process.exit(0); // the row check below loads its own worker
+}
 const roads = [], seen = new Set();
 for (const k of keys) {
   const f = path.join(CH, `c_${k.replace(',', '_')}.bin`);

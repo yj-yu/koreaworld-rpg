@@ -100,6 +100,19 @@ export async function mayStart() {
   addEventListener('visibilitychange', note); addEventListener('pageshow', note);
   addEventListener('pagehide', () => noteOpen(false, false));
 }
+// Runs the start itself. The graphics card may still refuse or stay silent after it said yes. Whole seconds are counted, so a
+// script that blocks the page for long counts as one.
+export async function begin(start, patience = PATIENCE) {
+  if (!guarded()) return start();
+  let timer, seconds = 0;
+  const late = new Promise((_, no) => { timer = setInterval(() => { if (++seconds * 1000 >= patience) no(Error('late')); }, 1000); });
+  try { return await Promise.race([start(), late]); }
+  catch (e) {
+    console.error('[webgpu] start', e);
+    if (!leave('start ' + String(e?.message || e).slice(0, 80)) && !left) throw e;
+    await new Promise(() => {});
+  } finally { clearInterval(timer); }
+}
 // After the start: Three may have fallen back by itself, and the device can still go away.
 export function watch(renderer) {
   if (!guarded()) return;

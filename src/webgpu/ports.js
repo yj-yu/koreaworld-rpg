@@ -3,8 +3,9 @@ import * as ground from './ports/ground.js';
 import * as facade from './ports/facade.js';
 import * as water from './ports/water.js';
 import * as life from './ports/life.js';
+import { NodeMaterial } from 'three/webgpu';
 import { float, positionView, uniform } from 'three/tsl';
-import { portEach } from './ports/facade-patch.js';
+import { portEach, portPatched } from './ports/facade-patch.js';
 import { portText } from './ports/water-glsl.js';
 import { patchOf } from './ports/patch-source.js';
 
@@ -30,4 +31,20 @@ export function portPatch(node, material, renderer) {
   const port = patched.find(([is]) => is(shader, material))?.[1] || (EACH.has(material.type) && portEach);
   if (port) port(node, shader, material);
   else missing('patch ' + (material.name || Object.keys(shader.uniforms).join(',') || material.type).slice(0, 80));
+}
+
+// Three draws all shadows with one material and passes customDepthMaterial by. Things that take their shape from it alone get
+// their points from its shader here: the dogs and the parts of windows. The others have a rule in their own port or need none.
+const SHAPED = new Set(['people-dog-shadow', 'facade-relief-depth1']), asked = new WeakSet();
+export function portShadow({ customDepthMaterial: dark }, material, renderer) {
+  if (asked.has(material)) return;
+  asked.add(material);
+  if (!SHAPED.has(dark.customProgramCacheKey())) return;
+  const shader = patchOf(dark, renderer);
+  // There is no way out of the picture for a point here, so copies without a shadow (outer layers of fur) fold into one spot.
+  shader.vertexShader = shader.vertexShader.replace(/(#include <project_vertex>)\s*(if \(.+?\)) gl_Position = vec4\(2\., 2\., 2\., 1\.\);/, '$2 transformed = vec3(0.);\n$1');
+  shader.casts = true;
+  portPatched(new NodeMaterial(), shader, dark);
+  material.castShadowPositionNode = dark.castShadowPositionNode;
+  material.version++; // Three keeps what it found for the shadow of a material until this changes
 }

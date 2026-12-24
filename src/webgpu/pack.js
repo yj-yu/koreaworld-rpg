@@ -1,5 +1,6 @@
-// Block compression of finished pictures on the graphics card, as lib/tex-pack.js does it for WebGL: ASTC 4x4, one byte a
-// texel instead of four. Phones close the page when memory runs out, and most of the game's graphics memory is pictures.
+// Block compression of finished pictures on the graphics card, as lib/tex-pack.js does it for WebGL: ASTC 4x4 on phones,
+// BC7 on computers, one byte a texel instead of four. Phones close the page when memory runs out, and most of the game's
+// graphics memory is pictures. A computer whose chip shares its memory reads a quarter of the bytes in every picture.
 // A compute shader encodes every level, the blocks are copied into a new picture, and the new one takes the place of the
 // old one in every bind group. A picture that would lose more than LIMIT keeps its full form, and one that is drawn again
 // goes back to it first (pictures.js).
@@ -8,8 +9,9 @@ import { LIMIT, tables } from '../../public/lib/tex-pack.js';
 const PART = 65536; // blocks in one step, a picture of 1024 x 1024
 const SCALE = 65536; // steps of the error sum. A block counts for .2 at most, so the sum of a whole sheet fits
 
-// The same search as FS in lib/tex-pack.js: 192 ends with 16 or 8 weights, 256 ends with 8, or two sets of 4 weights with 160.
-const CODE = /* wgsl */`
+// The same search as FS in lib/tex-pack.js. ASTC: 192 ends with 16 or 8 weights, 256 ends with 8, or two sets of 4 weights with 160.
+// BC7: mode 6 with 16 weights, or mode 5 with two sets of 4.
+const CODE = bc7 => /* wgsl */`
 struct Job { size: vec2i, blocks: vec2u, base: u32, stride: u32, level: i32, srgb: u32, first: u32, count: u32 };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var lut: texture_2d<u32>;
@@ -26,12 +28,19 @@ fn put(v: u32, at: u32, n: u32) {
   if (s + n > 32u) { bits[k + 1u] |= v >> (32u - s); }
 }
 fn enc(c: vec3f) -> vec3f { return mix(c * 12.92, 1.055 * pow(max(c, vec3f(1e-6)), vec3f(1. / 2.4)) - .055, step(vec3f(.0031308), c)); }
-fn q192(v: f32) -> vec3u { return textureLoad(lut, vec2i(i32(clamp(v + .5, 0., 255.)), 0), 0).rgb; }
+${bc7 ? `// Ends a BC7 block can hold: seven bits and a last bit that all four channels share, or seven bits with the first one repeated.
+fn odd(v: vec4f) -> vec4f { return clamp(floor((v - 1.) / 2. + .5) * 2. + 1., vec4f(1.), vec4f(255.)); }
+fn shared7(v: vec4f) -> vec4f {
+  let e = min(floor(v / 2. + .5) * 2., vec4f(254.)); let o = odd(v);
+  return select(o, e, dot(e - v, e - v) < dot(o - v, o - v));
+}
+fn own7(v: f32) -> f32 { let c = floor(v * 127. / 255. + .5); return c * 2. + step(64., c); }
+fn weight(t: f32, n: f32) -> f32 { return floor(t * 64. / (n - 1.) + .5); }` : `fn q192(v: f32) -> vec3u { return textureLoad(lut, vec2i(i32(clamp(v + .5, 0., 255.)), 0), 0).rgb; }
 fn q160(v: f32) -> vec3u { return textureLoad(lut, vec2i(i32(clamp(v + .5, 0., 255.)), 2), 0).rgb; }
 fn weight(t: f32, n: f32) -> f32 {
   let w = select(select(t * 21., t * 9., n > 4.), t * 4. + floor(t / 4.), n > 8.);
   return select(w, w + 1., w > 32.);
-}
+}`}
 fn assign2(a: vec4f, b: vec4f, c: i32) -> f32 {
   var k = vec4f(1., 1., 1., 0.); k[c] = 0.;
   let d = (b - a) * k; let l = dot(d, d); let D = b[c] - a[c]; var e = 0.;
@@ -98,7 +107,16 @@ fn fit(a: ptr<function, vec4f>, b: ptr<function, vec4f>, n: f32) {
   let A = clamp(m + v * t0, vec4f(0.), vec4f(255.)); let B = clamp(m + v * t1, vec4f(0.), vec4f(255.));
   let solid = lo.a > 254.5;
   var best = 1e9; var ba = A; var bb = B; var fine = false; var bw = W; var bv = V;
-  for (var mode = 0; mode < 2; mode++) {
+${bc7 ? `  {
+    var a = A; var b = B;
+    for (var r = 0; r < 3; r++) {
+      var x = shared7(a); var y = shared7(b);
+      if (solid) { x = vec4f(odd(a).rgb, 255.); y = vec4f(odd(b).rgb, 255.); }
+      let e = assign(x, y, 16.);
+      if (e < best) { best = e; ba = x; bb = y; bw = W; }
+      a = x; b = y; fit(&a, &b, 16.);
+    }
+  }` : `  for (var mode = 0; mode < 2; mode++) {
     if (mode == 0 && !solid) { continue; }
     let n = select(8., 16., mode == 0); let q = mode == 0 || !solid;
     var a = A; var b = B;
@@ -111,7 +129,7 @@ fn fit(a: ptr<function, vec4f>, b: ptr<function, vec4f>, n: f32) {
       if (e < best) { best = e; ba = x; bb = y; fine = mode == 0; bw = W; }
       a = x; b = y; fit(&a, &b, n);
     }
-  }
+  }`}
   var two = -1;
   if (solid && best > 64.) { for (var c = 0; c < 3; c++) {
     let g = select(0, 1, c == 0); let h = select(2, 1, c == 2);
@@ -124,15 +142,32 @@ fn fit(a: ptr<function, vec4f>, b: ptr<function, vec4f>, n: f32) {
     a[g] = e0.x; a[h] = e0.y; b[g] = e1.x; b[h] = e1.y; a[c] = lh.x; b[c] = lh.y;
     for (var r = 0; r < 3; r++) {
       var x = vec4f(255.); var y = x;
-      for (var j = 0; j < 3; j++) { x[j] = f32(q160(a[j]).b); y[j] = f32(q160(b[j]).b); }
-      if (dot(x.rgb, vec3f(1.)) > dot(y.rgb, vec3f(1.))) { let s = x; x = y; y = s; }
+${bc7 ? `      for (var j = 0; j < 3; j++) { x[j] = select(own7(a[j]), floor(a[j] + .5), j == c); y[j] = select(own7(b[j]), floor(b[j] + .5), j == c); }` : `      for (var j = 0; j < 3; j++) { x[j] = f32(q160(a[j]).b); y[j] = f32(q160(b[j]).b); }
+      if (dot(x.rgb, vec3f(1.)) > dot(y.rgb, vec3f(1.))) { let s = x; x = y; y = s; }`}
       let e = assign2(x, y, c);
       if (e < best) { best = e; ba = x; bb = y; bw = W; bv = V; two = c; }
       a = x; b = y; fit2(&a, &b, c);
     }
   } }
   bits = vec4u(0u);
-  if (two >= 0) {
+${bc7 ? `  // The first weight of a block is stored without its top bit: where it is set, the ends change places.
+  if (two >= 0) { // mode 5: the separate channel travels as alpha
+    let sa = ba[two]; let sb = bb[two]; let turn = bv[0] > 1;
+    if (bw[0] > 1) { let t = ba; ba = bb; bb = t; for (var i = 0; i < 16; i++) { bw[i] = 3 - bw[i]; } }
+    if (turn) { for (var i = 0; i < 16; i++) { bv[i] = 3 - bv[i]; } }
+    put(32u, 0u, 6u); put(u32(two + 1), 6u, 2u);
+    for (var j = 0; j < 3; j++) { let at = 8u + u32(j) * 14u; put(select(u32(ba[j]) >> 1u, 127u, j == two), at, 7u); put(select(u32(bb[j]) >> 1u, 127u, j == two), at + 7u, 7u); }
+    put(u32(select(sa, sb, turn)), 50u, 8u); put(u32(select(sb, sa, turn)), 58u, 8u);
+    put(u32(bw[0]), 66u, 1u); put(u32(bv[0]), 97u, 1u);
+    for (var i = 1u; i < 16u; i++) { put(u32(bw[i]), 65u + i * 2u, 2u); put(u32(bv[i]), 96u + i * 2u, 2u); }
+  } else {
+    if (bw[0] > 7) { let t = ba; ba = bb; bb = t; for (var i = 0; i < 16; i++) { bw[i] = 15 - bw[i]; } }
+    put(64u, 0u, 7u);
+    for (var j = 0; j < 4; j++) { let at = 7u + u32(j) * 14u; put(u32(ba[j]) >> 1u, at, 7u); put(u32(bb[j]) >> 1u, at + 7u, 7u); }
+    put(u32(ba.a) & 1u, 63u, 1u); put(u32(bb.a) & 1u, 64u, 1u); put(u32(bw[0]), 65u, 3u);
+    for (var i = 1u; i < 16u; i++) { put(u32(bw[i]), 64u + i * 4u, 4u); }
+    best *= top / 255.; // colour nobody sees does not count
+  }` : `  if (two >= 0) {
     put(0x442u, 0u, 11u); put(8u, 13u, 4u); put(u32(two), 62u, 2u);
     var at = 17u; var ends = array<f32, 6>(ba.r, bb.r, ba.g, bb.g, ba.b, bb.b);
     for (var g = 0; g < 6; g += 3) {
@@ -160,8 +195,8 @@ fn fit(a: ptr<function, vec4f>, b: ptr<function, vec4f>, n: f32) {
     } }
     let wb = select(3u, 4u, fine);
     for (var i = 0u; i < 16u; i++) { for (var j = 0u; j < wb; j++) { put(u32(bw[i] >> j) & 1u, 127u - i * wb - j, 1u); } }
-    best *= top / 255.; // colour nobody sees does not count
-  }
+    best *= top / 255.;
+  }`}
   out[job.base + at0.y * job.stride + at0.x] = bits;
   // The error of the finest level decides.
   if (job.level == 0) { atomicAdd(&miss, u32(min(best / (64. * 65025.), .2) * ${SCALE}. + .5)); }
@@ -178,13 +213,15 @@ const CHECK = /* wgsl */`
   atomicAdd(&miss, u32(dot(d, d) / 4. * ${SCALE}. + .5)); return d;
 }`;
 
-export function createEncoder(device) {
-  if (!device.features.has('texture-compression-astc')) return null;
-  const U = GPUBufferUsage, lut = device.createTexture({ label: 'pack.tables', size: [256, 4], format: 'rgba8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-  device.queue.writeTexture({ texture: lut }, tables(), { bytesPerRow: 1024 }, [256, 4]);
+// handheld: prefer ASTC where the card has both. Computers rarely read it.
+export function createEncoder(device, { handheld = true } = {}) {
+  const astc = device.features.has('texture-compression-astc'), bc7 = device.features.has('texture-compression-bc') && !(handheld && astc);
+  if (!astc && !bc7) return null;
+  const U = GPUBufferUsage, FORM = bc7 ? 'bc7-rgba-unorm' : 'astc-4x4-unorm', lut = !bc7 && device.createTexture({ label: 'pack.tables', size: [256, 4], format: 'rgba8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  if (lut) device.queue.writeTexture({ texture: lut }, tables(), { bytesPerRow: 1024 }, [256, 4]);
   const pipe = code => device.createComputePipelineAsync({ label: 'pack', layout: 'auto', compute: { module: device.createShaderModule({ label: 'pack', code }), entryPoint: 'main' } });
-  const main = pipe(CODE); main.catch(() => {});
-  const group = (p, list) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: list.map((resource, binding) => ({ binding, resource })) });
+  const main = pipe(CODE(bc7)); main.catch(() => {});
+  const group = (p, list) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: list.map((resource, binding) => ({ binding, resource })).filter(e => e.resource) });
   const buffer = (size, usage) => device.createBuffer({ label: 'pack', size, usage });
   // Reads one number back. The frame goes on meanwhile.
   async function read(from) {
@@ -212,13 +249,13 @@ export function createEncoder(device) {
         const job = make(48, U.UNIFORM | U.COPY_DST);
         device.queue.writeBuffer(job, 0, new Uint32Array([a, b, w, h, at / 16, stride, level, srgb ? 1 : 0, first, count, 0, 0]));
         const pass = encoder.beginComputePass({ label: 'pack' });
-        pass.setPipeline(p); pass.setBindGroup(0, group(p, [view, lut.createView(), { buffer: job }, { buffer: out }, { buffer: miss }])); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(count / 8)); pass.end();
+        pass.setPipeline(p); pass.setBindGroup(0, group(p, [view, lut && lut.createView(), { buffer: job }, { buffer: out }, { buffer: miss }])); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(count / 8)); pass.end();
         left -= w * count; first += count;
       }
       send();
       const error = await read(miss) / (levels[0].w * levels[0].h);
       if (error > limit) return { error };
-      const next = device.createTexture({ label, size: [width, height], mipLevelCount, format: srgb ? 'astc-4x4-unorm-srgb' : 'astc-4x4-unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      const next = device.createTexture({ label, size: [width, height], mipLevelCount, format: srgb ? FORM + '-srgb' : FORM, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       levels.forEach(({ w, h, stride, at }, mipLevel) => encoder.copyBufferToTexture({ buffer: out, offset: at, bytesPerRow: stride * 16, rowsPerImage: h }, { texture: next, mipLevel }, [w * 4, h * 4]));
       send();
       if (!trusted) {
@@ -233,13 +270,13 @@ export function createEncoder(device) {
       return { error, texture: next };
     } finally { for (const x of old) x.destroy(); }
   }
-  return { encode, free() { lut.destroy(); } };
+  return { encode, free() { if (lut) lut.destroy(); } };
 }
 
 // Packs each picture once it has been left alone for a while, one after the other. A canvas that is drawn again is packed
 // again after a longer rest, and one that keeps changing stays as it is.
-export function packPictures(renderer, shares, { limit = LIMIT, rest = 1500, tick = 60, now = () => performance.now() } = {}) {
-  const { device } = renderer.backend, encoder = createEncoder(device), stats = { packed: 0, kept: 0, saved: 0, list: [] };
+export function packPictures(renderer, shares, { handheld = true, limit = LIMIT, rest = 1500, tick = 60, now = () => performance.now() } = {}) {
+  const { device } = renderer.backend, encoder = createEncoder(device, { handheld }), stats = { packed: 0, kept: 0, saved: 0, list: [] };
   if (!encoder) return stats;
   const wait = new Map(), times = new WeakMap();
   let busy = false, off = false;

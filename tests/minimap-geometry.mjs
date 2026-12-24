@@ -116,6 +116,7 @@ const elements = {
   },
 };
 globalThis.document = {
+  baseURI: new URL('../public/', import.meta.url).href, // the country map is fetched from there
   exitPointerLock() { this.pointerLockElement = null; },
   createElement: () => new Surface(),
   getElementById: (id) => elements[id] || null,

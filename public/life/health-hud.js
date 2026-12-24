@@ -1,6 +1,6 @@
 // 내 체력 표시: 다쳤을 때만 작은 막대, 쓰러지면 화면 아래 가운데에 지금 무엇을 기다리는지 (carjack/carjack.js가 매 프레임 부른다).
 //   쓰러져 있는 동안 같은 자리에 뜨는 동네 소식 카드(news.js #nw-here)는 숨긴다. 소식은 폰 뉴스 앱에 남는다.
-const LINE = { down: '119에 신고했어요. 구급대를 기다리는 중', claimed: '구급차가 오고 있어요', treating: '구급대원이 치료하고 있어요' };
+const LINE = { down: '119에 신고했어요. 구급대를 기다리는 중', claimed: '구급차가 오고 있어요', near: '구급대원이 오고 있어요', treating: '구급대원이 치료하고 있어요' };
 const HEART = 'M12 20.5 4.6 13.2a4.9 4.9 0 0 1 0-6.9 4.9 4.9 0 0 1 6.9 0l.5.5.5-.5a4.9 4.9 0 0 1 6.9 6.9z';
 const CSS = `#health{position:fixed;z-index:44;pointer-events:none;right:var(--end-x,16px);top:calc(var(--profile-top,16px) + 68px);width:150px;color:var(--task-text,#f6f9fd);
 font:600 12px/1.3 var(--task-font,"Pretendard Variable",system-ui,sans-serif);filter:drop-shadow(0 1px 2px #041228) drop-shadow(0 1px 4px #0c1927c7)}
@@ -27,12 +27,12 @@ export function createHealthHud(D) {
   // CA: life/casualties.js 목록, me: 내가 쓰러져 있을 때의 항목
   return (CA, me, mode) => {
     if (!CA) return;
-    const hp = Math.ceil(CA.hp('player')), key = me ? me.state : hp < 100 && mode !== 'fly' ? 'hp' + hp : '';
+    const hp = Math.ceil(CA.hp('player')), state = me && (me.state === 'claimed' && me.near ? 'near' : me.state), key = me ? state : hp < 100 && mode !== 'fly' ? 'hp' + hp : '';
     if (key === shown) return;
     shown = key; if (!el) make();
     el.hidden = !key; el.classList.toggle('down', !!me);
     el.style.setProperty('--hp', hp + '%'); num.textContent = hp;
     el.setAttribute('aria-label', '체력');
-    line.textContent = me ? LINE[me.state] || '' : '';
+    line.textContent = me ? LINE[state] || '' : '';
   };
 }

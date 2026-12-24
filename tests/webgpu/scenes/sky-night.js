@@ -129,6 +129,7 @@ async function cityLights(T, gl, renderer) {
   sun.castShadow = true; glow.update(3, 0, 5, 1e4, game);
   Object.defineProperty(glow.light, 'visible', { get: () => true, set() {} }); renderer.shadowMap.enabled = shadows; sun.castShadow = false;
   const street = camera(T, [2, 1.7, 34], [0, 4, 0]), top = camera(T, [60, 130, 140], [0, 0, 0]);
-  return { scene, views: [['street', street], ['from above', top], ['dusk', street, () => { glow.light.intensity = 3; }], ['day', top, () => { glow.light.intensity = 0; sun.intensity = 2; }]] };
+  return { scene, views: [['street', street], ['from above', top], ['dusk', street, () => { glow.light.intensity = 3; }], ['day', top, () => { glow.light.intensity = 0; sun.intensity = 2; }],
+    ['in a hall', street, () => { const lamp = scene.children.find(o => o.isPointLight); lamp.position.set(3, 4, 14); lamp.intensity = 60; sun.intensity = .3; }]] };
 }
 export default { cityLights, nightSky, stars, weatherLight, lightPools, flightLights };

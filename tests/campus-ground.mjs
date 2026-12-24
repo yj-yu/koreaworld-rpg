@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { readGround, shapeGround, coverGround, dressTile, onTrees, lotOf } from '../public/app-ext/campus-ground.js';
 import { COVER_COL } from '../src/chunk-format.js';
-import { layLots, lotGrid } from '../src/lot-grid.js';
+import { lotGrid } from '../src/lot-grid.js';
+import { layLots as lay } from '../public/app-ext/lot-lay.js';
 
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url));
 const file = read('public/data/campus-ground-kaist.bin'), tiles = readGround(new Uint8Array(zlib.inflateRawSync(file)));
@@ -65,6 +66,7 @@ for (const [x, z, , kind, foot] of planted.get('34,132')) assert.ok(Math.abs(foo
 stop();
 const [gx, gz] = [271, 1061], how = lotOf(gx, gz);
 assert.ok(how, 'the middle of the campus is paved');
+const layLots = (...a) => lay(lotGrid, ...a);
 const texel = () => [...lotGrid.image.data.subarray((gz % 32 * 32 + gx % 32) * 4, (gz % 32 * 32 + gx % 32) * 4 + 3)];
 layLots(gx >> 2, gz >> 2); assert.equal(texel()[2], 255, 'without buildings it counts as bare land');
 layLots(gx >> 2, gz >> 2, [], [], lotOf); assert.deepEqual(texel(), [...how, 0]);

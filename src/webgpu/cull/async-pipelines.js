@@ -12,8 +12,9 @@ export function asyncPipelines(renderer, scene) {
   if (!pipelines || renderer.asyncScene !== undefined) return;
   renderer.asyncScene = scene;
   // Objects left out of this frame, with a score. The best of them start in the next one.
-  // turns is how many may start in one frame. It follows the time the last ones took.
-  let waiting = new Map(), chosen = new Set(), frame = -1, spent = 0, turns = 8;
+  // turns is how many may start in one frame. It follows the time the last ones took. In play build-pace.js ends the
+  // turn of a frame, and turns follows how many got through, so that the best ones are not behind others in the list.
+  let waiting = new Map(), chosen = new Set(), frame = -1, spent = 0, turns = 8, started = 0, refused = false;
   const noted = { push() {} };
   const stats = renderer.asyncPipelines = { on: true, waiting: 0, built: 0 };
 
@@ -35,23 +36,27 @@ export function asyncPipelines(renderer, scene) {
     if (sc !== renderer.asyncScene || !stats.on || object.isQuadMesh) { object.onReady?.(this._currentRenderContext); return draw.apply(this, arguments); }
     const now = renderer.info.frame;
     if (now !== frame) {
-      turns = Math.max(1, Math.min(256, spent > BUILD_MS ? turns >> 1 : turns * 2));
-      frame = now; spent = 0;
+      if (!this.builds?.on) turns = spent > BUILD_MS ? turns >> 1 : turns * 2;
+      else if (refused) turns = started;
+      else if (started >= turns) turns *= 2;
+      turns = Math.max(1, Math.min(256, turns));
+      frame = now; spent = started = 0; refused = false;
       chosen = new Set([...waiting].sort((a, b) => b[1] - a[1]).slice(0, turns).map(e => e[0]));
       stats.waiting = waiting.size;
       waiting = new Map();
     }
     // An object needs one pipeline per picture it appears in. Once it is visible there, a changed
     // material is built at once, because a missing frame would show as a flicker.
-    const here = tokens(object, this._currentRenderContext), key = group ? material : null;
+    // Clear things with two sides are drawn twice, back first, and each side has a pipeline of its own.
+    const here = tokens(object, this._currentRenderContext), key = (group ? group.materialIndex : 0) * 2 + (passId === 'backSide' ? 1 : 0);
     let token = here.get(key);
     if (!token) here.set(key, token = { started: false });
     if (!token.started) {
       if (!chosen.has(token)) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
-      // build-pace.js may have no time left for its shader. It keeps its place in the queue. Marked as started, it would
+      // build-pace.js may have no time left for it. It keeps its place in the queue. Marked as started, it would
       // come back as an object that is already visible, and its pipeline would be built inside the frame after all.
-      if (this.builds?.waits(object, material, sc, camera, lightsNode, group, clippingContext, passId)) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
-      token.started = true; stats.built++;
+      if (this.builds?.waits(object, material, sc, camera, lightsNode, group, clippingContext, passId)) { refused = true; waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
+      token.started = true; stats.built++; started++;
       const t = performance.now(), update = pipelines.updateForRender;
       pipelines.updateForRender = ro => pipelines.getForRender(ro, noted);
       try { return draw.apply(this, arguments); } finally { pipelines.updateForRender = update; spent += performance.now() - t; }

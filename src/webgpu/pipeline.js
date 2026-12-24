@@ -6,6 +6,7 @@ import { BlendMode, MaterialBlending, RenderPipeline, UnsignedByteType, HalfFloa
 import { tracePass } from '../surface-highlights.js';
 import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { bloom as rawBloom } from './light/bloom.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
 import { createMotion } from './light/motion.js';
 import { withAirLight } from './light/air.js';
@@ -69,7 +70,7 @@ function createChain(renderer, scene, camera, tier) {
   const image = upscale.getTextureNode();
   // Only what is brighter than white paper on the final picture glows: lamps, signs, the sun on glass.
   const threshold = uniform(1.6), strength = uniform(.1);
-  const glow = tier.bloom ? bloom(image, strength, .55, threshold) : null;
+  const glow = tier.bloom ? (renderer.backend.isWebGPUBackend ? rawBloom : bloom)(image, strength, .55, threshold) : null;
   if (glow) { glow.setResolutionScale(tier.bloom); glow.smoothWidth.value = 1.2; }
   const exposure = createExposure(renderer, upscale.latest);
   const haze = createSunHaze(renderer, world, camera);
@@ -131,6 +132,10 @@ export function createPicture(renderer) {
   let uncovered = false;
   const handheld = isHandheld(), webgpu = renderer.backend.isWebGPUBackend === true;
   const pacer = handheld ? createPacer(1000 / 60, 1000 / 30) : createPacer(1000 / 60);
+  // The refresh of the screen has to be seen on every animation frame. The game draws only some of them under a battery cap.
+  let ticked = 0;
+  const tick = now => { if (failed) return; pacer.tick(now - ticked); ticked = now; requestAnimationFrame(tick); };
+  if (pacer.tick && !pinnedTier) requestAnimationFrame(tick);
   let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0, spare = true, limit = Infinity;
   // Storage buffers in the vertex stage need WebGPU. The WebGL 2 backend keeps the rain and snow of the game.
   const weather = webgpu ? createWeather(renderer) : null;
@@ -195,10 +200,11 @@ export function createPicture(renderer) {
       frames++; choose();
       // Behind the loading screen everything is built at once.
       const { builds } = renderer;
-      if (builds) { builds.next([scene, ...others]); builds.on = uncovered ||= frames % 30 === 0 && isUncovered(); }
-      const now = performance.now();
+      if (builds) { builds.next([scene, ...others]); builds.on = uncovered ||= isUncovered(); }
+      // The time of the refresh, the same for the whole animation frame. How late the scripts draw in it is not a slow frame.
+      const now = document.timeline?.currentTime ?? performance.now();
       const before = scale;
-      if (!pinnedTier) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs);
+      if (!pinnedTier) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs, globalThis.__game?.st?.fpsCap);
       // Mirror images go when not even the lowest resolution holds the rhythm, and return with the full one.
       if (scale >= tier.scale) spare = true; else if (scale <= tier.minScale) spare = false;
       renew = scale !== before || frames < 4 ? 3 : renew - 1;

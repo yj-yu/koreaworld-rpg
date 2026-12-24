@@ -3,7 +3,8 @@
 import { createKit, ramp } from '../room-kit.js';
 import * as A from '../room-goods.js';
 import { frame, PIH } from '../gym-parts.js';
-const { PI, sin, cos, floor, max, abs } = Math;
+const { PI, sin, cos, floor, min, max, abs } = Math;
+const LINES = ['서울의 밤거리를', '천천히 걸어가요', '강바람이 불어오면', '우리 같이 걸어요', '오늘도 수고했어요', '창밖으로 불빛이 지나']; // from the three songs made for the game
 
 export function kara({ THREE, name, fit, variant, opt }) {
   const plan = /코인|혼코노/.test(name) ? 1 : /단체|파티|노래바|노래빠|가요/.test(name) ? 2 : variant, low = opt.low, W = [5.6, 4.4, 6.4][plan], D = [5.6, 5.2, 6][plan], H = 2.65, bk = -D / 2;
@@ -21,7 +22,7 @@ export function kara({ THREE, name, fit, variant, opt }) {
   box(0, H - .06, D / 2 - .06, W - .2, .09, .12, '#2c2933', 'plastic', { cast: false }); glow(0, H - .1, D / 2 - .12, W - .5, .03, .03, hue2, 1.8);
 
   // ---- the wall with the screen: frame, speakers, the song machine, amplifier, microphones in their cleaner
-  const sw = [3.1, 2.7, 3.5][plan], sh = sw / 2, sy = 1.02 + sh / 2 + .06, screen = { x: 0, y: sy, z: bk + .125, w: sw, h: sh, paint };
+  const sw = [3.1, 2.7, 3.5][plan], sh = sw / 2, sy = 1.02 + sh / 2 + .06, screen = { x: 0, y: sy, z: bk + .125, w: sw, h: sh, paint, strip };
   box(0, H / 2, bk + .02, W - .1, H - .02, .04, '#2a2730', 'cloth', { cast: false }); box(0, sy, bk + .08, sw + .1, sh + .1, .08, '#0d0e10', 'plastic', { cast: false }); glow(0, sy, bk + .05, sw + .22, sh + .22, .01, hue, .35);
   K.glow(0, sy, bk + .118, sw, sh, .004, '#8fa0ff', .8);
   const cw = plan === 1 ? 2.6 : 3.4; box(0, .42, bk + .25, cw, .8, .42, '#2b2a30', 'wood2'); box(0, .84, bk + .25, cw + .06, .03, .46, '#3a3840', 'lacquer'); solid.push([-cw / 2, bk, cw / 2, bk + .48]); glow(0, .025, bk + .47, cw - .1, .02, .02, hue, .6);
@@ -82,7 +83,17 @@ export function kara({ THREE, name, fit, variant, opt }) {
     for (let i = 0; i < 40; i++) { const x = i * 26, b = 40 + r(i + 7) * 92, y = 300 - b; g.fillStyle = i % 2 ? '#1b1d3a' : '#23254a'; g.fillRect(x, y, 25, b); for (let k = 0; k < b / 9; k++) for (let q = 0; q < 3; q++) if (r(i * 31 + k * 7 + q) > .55) { g.fillStyle = ['#ffd98a', '#ffeec0', '#9fc4ff'][q]; g.fillRect(x + 4 + q * 7, y + 5 + k * 9, 4, 4); } }
     g.fillStyle = '#1a2148'; g.fillRect(0, 300, w, 212); for (let i = 0; i < 120; i++) { g.fillStyle = ['rgba(255,214,130,.4)', 'rgba(255,130,150,.35)', 'rgba(130,170,255,.35)'][i % 3]; g.fillRect(r(i + 3) * w, 304 + r(i + 40) * 120, 14 + r(i) * 44, 2); } g.fillStyle = '#3a3560'; g.fillRect(0, 286, w, 10); g.fillStyle = '#ffcf7a'; for (let x = 6; x < w; x += 34) g.fillRect(x, 281, 5, 5); g.fillStyle = '#3a3560'; for (let x = 60; x < w; x += 170) g.fillRect(x, 294, 16, 30);
     g.fillStyle = 'rgba(8,10,28,.72)'; g.fillRect(0, 0, w, 58); g.fillRect(0, 462, w, 50); A.words(g, title, 24, 30, 560, 30, '#ffffff', { align: 'left' }); A.words(g, '예약 0곡   음정 0   템포 0', 1000, 30, 380, 24, '#cfe0ff', { align: 'right', weight: 600 });
-    A.words(g, '노래 고르기', w / 2, 372, 900, 84, '#ffe14a', { line: '#1a1030' }); A.words(g, '노래를 고르면 리듬게임이 시작돼요', w / 2, 436, 900, 36, '#ffffff', { line: '#1a1030' }); A.words(g, '번호를 누르고 시작 버튼을 눌러 주세요', w / 2, 488, 900, 24, '#d9c8ff', { weight: 600 });
+    A.words(g, '노래 고르기', w / 2, 206, 700, 60, '#ffe14a', { line: '#1a1030' }); A.words(g, '노래를 고르면 리듬게임이 시작돼요', w / 2, 436, 900, 36, '#ffffff', { line: '#1a1030' }); A.words(g, '번호를 누르고 시작 버튼을 눌러 주세요', w / 2, 488, 900, 24, '#d9c8ff', { weight: 600 });
+  }
+  // Between two songs the machine plays by itself: a line of a song of ours, coloured in from the left as it would be sung.
+  // Drawn on a strip of its own, so that the big picture is sent to the graphics card once only. False: nothing has changed.
+  let shown = -1;
+  function strip(g, w, h, t) {
+    const step = floor(t * 8); if (step === shown) return false; shown = step;
+    const line = LINES[floor(t / 5) % LINES.length], u = min(1, max(0, (t % 5 - .6) / 3.4)); g.clearRect(0, 0, w, h);
+    A.words(g, line, w / 2, h * .5, w * .94, 58, '#ffffff', { line: '#1a1030' });
+    const wide = g.measureText(line).width + 16;
+    g.save(); g.beginPath(); g.rect(0, 0, w / 2 + wide * (u - .5), h); g.clip(); A.words(g, line, w / 2, h * .5, w * .94, 58, '#ffd23a', { line: '#8a1f4a' }); g.restore(); return true;
   }
   const art = (at, r) => {
     const R = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, O = (g, c, x, y, a, b = a) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };

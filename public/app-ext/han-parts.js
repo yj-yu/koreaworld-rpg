@@ -6,7 +6,7 @@ const seq = (a, d, n) => Array.from({ length: n }, (_, i) => Math.round((a + d *
 // River piers by bridge, metres along its axis, read off satellite pictures (about 2 m). The reflections in the water
 // (scripts/patches/han-water.mjs: run it again after a change here) and the fittings of public/nature/han-bridge.js use the same list.
 export const SPANS = {
-  0: [184, 244, 332, 420, 600, 780, 960, 1048, 1136], // Banghwa: three 180 m bays below the 540 m arch truss (bays estimated)
+  0: [96, 184, 284, 372, 552, 732, 912, 1000, 1088, 1176], // Banghwa: three 180 m bays below the 540 m arch truss (bays estimated)
   2: [...seq(75, 50, 6), 435, 615, ...seq(725, 50, 6)], // Gayang: 180 m main span, 110 m beside it, 50 m beyond (those under the ramps estimated)
   3: [78, 111, 191, 285, 632, 735, 820], // World Cup: 225 m main span north of the pylon at 413
   4: [82, ...seq(124, 120, 8)], // Seongsan, 120 m spans
@@ -38,8 +38,8 @@ const PIER = 0, DECK = 1, STEEL = 2;
 
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
-// Vertex colours are linear. Pale, slightly faded paint on most of them, orange red on Seongsu.
-const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x647d74, 16: 0x7c2a14, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
+// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu (photographs of 2022).
+const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x647d74, 16: 0x7c0a08, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.
@@ -167,6 +167,27 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     shafts.push([s, top, yT, half, twin ? spread + r : stem, wT, vee ? wT : sT]); // no drain pipe between the legs
   };
 
+  // Seongsu: a wall across the deck, wider at the top, with a passage above the footing. Proportions from the photograph
+  // named in han-river.js. Fitted to the narrower game deck.
+  const wallPier = (s, yT) => {
+    const bot = waterY - 4, wT = waterY + 1.2, top = yT - .35, half = b.w * .5; if (top < wT + 9) return;
+    const mid = wT + 6.2, base = half * .87, gap = 2.9, leg = (base - gap) / 2, R = 2.5;
+    lid(loft(s, 0, bot, base + .8, R + .8, wT, base + .7, R + .7, conc)[1], conc, up);
+    for (const e of S) loft(s, e * (gap + leg), wT - .1, leg, R, mid, leg, R, conc, mul(conc, .9));
+    lid(loft(s, 0, mid, base, R, top, half, R, mul(conc, .9), mul(conc, .7))[0], mul(conc, .45), down);
+    lid(loft(s, 0, top - .05, half, R, top, half, R, mul(conc, .7))[1], mul(conc, .5), up);
+    shafts.push([s, top, yT, half, base, wT, mid]);
+  };
+
+  // Seongsu, south bank: a portal of two or four legs under a head that widens to the deck edges.
+  // The wide one also carries the two loops beside the deck.
+  const bent = (s, yT, legs) => {
+    const bot = waterY - 4, top = yT - .35, wide = legs > 2, half = wide ? 21 : b.w * .5 - .4, base = wide ? 14 : 8, r = wide ? 1.9 : 2.4, mid = top - 6.5, R = 1.5;
+    for (let i = 0; i < legs; i++) loft(s, -base + r + (base - r) * 2 * i / (legs - 1), bot, r, R, mid + .1, r, R, conc, mul(conc, .85));
+    lid(loft(s, 0, mid, base, R, top, half, R, mul(conc, .85), mul(conc, .7))[0], mul(conc, .4), down);
+    lid(loft(s, 0, top - .05, half, R, top, half, R, mul(conc, .7))[1], mul(conc, .5), up);
+  };
+
   // Parts that only matter within a few hundred metres. Called later, for one bridge at a time.
   const detail = (sides = (e, d, K) => [K], q1 = q, pr1 = pr) => {
     const box = (P, Q, w, h, c, k = STEEL) => pr1(P, Q, w, h, c, 0, 0, w, h, uv(k, 1, 1.5, .4, .5));
@@ -211,6 +232,6 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, strip, cut, detail, haunch };
+  return { deck, pier, wallPier, bent, strip, cut, detail, haunch };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];

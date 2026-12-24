@@ -1,7 +1,8 @@
 // node tests/webgpu-memory.mjs
 // 1. Buffers of instanced meshes hold what is drawn (src/webgpu/memory.js), and the picture is the same as with whole ones.
 // 2. Pictures are packed into blocks on the graphics card (src/webgpu/pack.js): they look the same, poor fits stay whole, and
-//    a canvas that is drawn again shows its new picture at once.
+//    a canvas that is drawn again shows its new picture at once. ASTC on phones, BC7 on computers, whose blocks of the ground
+//    pictures are also decoded here and compared with the files and with the blocks of lib/tex-pack.js.
 // 3. Pictures of the palace halls have only the levels the screen can show on the card, packed (now() in src/webgpu/pack.js).
 // 4. Still shapes leave the page's memory once the card has them (public/lib/geometry-rest.js) and come back exactly, at once.
 // 5. Shapes in floats and shapes in whole numbers are both drawn when they share a material, whichever comes first.
@@ -18,6 +19,7 @@ const server = http.createServer((q, r) => {
   const rel = q.url.split('?')[0].replace(/^\/three\//, '/node_modules/three/build/'), file = path.join(root, rel);
   if (rel === '/') { r.setHeader('content-type', 'text/html'); return void r.end('<!doctype html><script type="importmap">{"imports":{"three":"/three/three.webgpu.js","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>'); }
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void r.writeHead(404).end();
+  if (rel.endsWith('.webp')) { r.setHeader('content-type', 'image/webp'); return void fs.createReadStream(file).pipe(r); }
   r.setHeader('content-type', 'text/javascript');
   // As the build ships them.
   const change = rel.endsWith('/three.core.js') ? restingCore : rel.endsWith('/three.webgpu.js') ? askKinds : null;
@@ -63,10 +65,11 @@ try {
     assert.ok(new Set(rooms.lit).size > 3 && rooms.stats.grown >= 3 && rooms.room === 4000);
     console.log('webgpu instance rooms: ok');
   }
-  const out = await page.evaluate(async () => {
+  for (const [handheld, need, name] of [[true, 'astc', 'astc-4x4-unorm'], [false, 'bc', 'bc7-rgba-unorm']]) {
+  const out = await page.evaluate(async ([handheld, need]) => {
     const T = await import('three/webgpu'), { sharePictures } = await import('/src/webgpu/pictures.js'), { packPictures } = await import('/src/webgpu/pack.js');
     const r = new T.WebGPURenderer({ canvas: document.createElement('canvas') }); await r.init();
-    if (!r.backend.isWebGPUBackend || !r.hasFeature('texture-compression-astc')) return null;
+    if (!r.backend.isWebGPUBackend || !r.hasFeature('texture-compression-' + need)) return null;
     const errors = []; r.backend.device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 300)));
     const S = 256, shares = sharePictures(r.backend), scene = new T.Scene(), camera = new T.OrthographicCamera(-2.5, 2.5, .5, -.5, 0, 2), target = new T.RenderTarget(S * 5, S); camera.position.z = 1;
     const cv = Object.assign(document.createElement('canvas'), { width: S, height: S }), pen = cv.getContext('2d', { willReadFrequently: true });
@@ -79,7 +82,7 @@ try {
     Object.values(list).forEach((map, i) => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, toneMapped: false })); m.position.x = i - 2; scene.add(m); });
     const shot = async () => { r.setRenderTarget(target); r.render(scene, camera); r.setRenderTarget(null); return r.readRenderTargetPixelsAsync(target, 0, 0, S * 5, S); };
     const off = (a, b, i) => { let e = 0, n = 0; for (let y = 0; y < S; y++) for (let x = i * S; x < (i + 1) * S; x++) for (let c = 0; c < 3; c++) { e += (a[(y * S * 5 + x) * 4 + c] - b[(y * S * 5 + x) * 4 + c]) ** 2; n++; } return Math.sqrt(e / n); };
-    const pack = packPictures(r, shares, { rest: 0, tick: 5 }), idle = async () => { const t = performance.now(); do await new Promise(ok => setTimeout(ok, 30)); while (pack.waiting() && performance.now() - t < 60000); };
+    const pack = packPictures(r, shares, { handheld, limit: handheld ? undefined : 2e-4, rest: 0, tick: 5 }), idle = async () => { const t = performance.now(); do await new Promise(ok => setTimeout(ok, 30)); while (pack.waiting() && performance.now() - t < 60000); };
     const formats = () => Object.fromEntries(Object.entries(list).map(([k, t]) => [k, r.backend.get(t).texture.format]));
     const before = await shot(); await idle();
     const packed = formats(), after = await shot(), misses = Object.keys(list).map((k, i) => +off(before, after, i).toFixed(2));
@@ -92,23 +95,23 @@ try {
     for (const k in list) list[k].dispose(); await idle(); await shot(); await r.backend.device.queue.onSubmittedWorkDone(); await new Promise(ok => setTimeout(ok, 1200)); await shot(); pack.stop();
     const px = (a, i) => [...a.slice((mid[1] * S * 5 + i * S + mid[0]) * 4).slice(0, 3)];
     return { packed, misses, again: [px(again, 0), px(again, 4)], whole, last: px(last, 4), end, list: pack.list, errors };
-  });
-  if (!out) console.log('[SKIP] no ASTC on this adapter');
+  }, [handheld, need]);
+  if (!out) console.log('[SKIP] no ' + need + ' on this adapter');
   else {
     console.log(JSON.stringify(out));
     assert.deepEqual(out.errors, []);
-    const s = 'astc-4x4-unorm-srgb', l = 'astc-4x4-unorm';
+    const s = name + '-srgb', l = name;
     assert.deepEqual(out.packed, { drawn: s, holes: l, three: l, noise: 'rgba8unorm', clone: s });
     assert.ok(out.misses.every(m => m < 4) && out.misses[3] === 0, 'packed pictures differ by ' + out.misses);
     for (const p of [...out.again, out.last]) assert.ok(p[0] > 235 && p[1] < 5 && p[2] < 5, 'a canvas drawn again shows ' + p);
     assert.equal(out.whole.drawn, 'rgba8unorm-srgb'); assert.equal(out.whole.clone, 'rgba8unorm-srgb');
     assert.equal(out.end.drawn, s); assert.equal(out.end.clone, s);
-    console.log('webgpu picture packing: ok');
+    console.log(`webgpu picture packing, ${need}: ok`);
   }
-  const streamed = out && await page.evaluate(async () => {
+  const streamed = out && await page.evaluate(async handheld => {
     const T = await import('three/webgpu'), { sharePictures } = await import('/src/webgpu/pictures.js'), { packPictures } = await import('/src/webgpu/pack.js');
     const r = new T.WebGPURenderer({ canvas: document.createElement('canvas') }); await r.init(); const errors = []; r.backend.device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 300)));
-    const S = 64, pack = packPictures(r, sharePictures(r.backend), { rest: 1e6 }), camera = new T.OrthographicCamera(-1, 1, .5, -.5, 0, 2), target = new T.RenderTarget(S * 2, S); camera.position.z = 1;
+    const S = 64, pack = packPictures(r, sharePictures(r.backend), { handheld, rest: 1e6 }), camera = new T.OrthographicCamera(-1, 1, .5, -.5, 0, 2), target = new T.RenderTarget(S * 2, S); camera.position.z = 1;
     const cv = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), pen = cv.getContext('2d'), d = pen.createImageData(256, 256);
     for (let i = 0; i < 65536; i++) d.data.set([i % 256, i >> 8, 128 + 90 * Math.sin(i % 256 / 11), 255], i * 4); pen.putImageData(d, 0, 0);
     const make = () => Object.assign(new T.CanvasTexture(cv), { colorSpace: T.SRGBColorSpace }), map = make(), twin = make(), scene = new T.Scene();
@@ -123,12 +126,78 @@ try {
     map.dispose(); map.needsUpdate = true; r.initTexture(map); const late = pack.now(map, 1); map.dispose(); const gone = await late, none = await pack.now(map, 1);
     await shot(); await new Promise(ok => setTimeout(ok, 1200)); await shot(); pack.stop();
     return { runs, gone, none, errors };
-  });
+  }, handheld);
   if (streamed) {
     console.log(JSON.stringify(streamed));
     assert.deepEqual(streamed.errors, []); assert.deepEqual([streamed.gone, streamed.none], [false, false]);
-    for (const q of streamed.runs) { assert.deepEqual([q.ok, q.size, q.levels, q.format], [true, 256 >> q.skip, 9 - q.skip, 'astc-4x4-unorm-srgb']); assert.ok(q.off < 4, 'a streamed picture differs: ' + q.off); }
-    console.log('webgpu streamed pictures: ok');
+    for (const q of streamed.runs) { assert.deepEqual([q.ok, q.size, q.levels, q.format], [true, 256 >> q.skip, 9 - q.skip, name + '-srgb']); assert.ok(q.off < 4, 'a streamed picture differs: ' + q.off); }
+    console.log(`webgpu streamed pictures, ${need}: ok`);
+  }
+  }
+  const ground = await page.evaluate(async limit => {
+    const T = await import('three/webgpu'), { sharePictures } = await import('/src/webgpu/pictures.js'), { packPictures } = await import('/src/webgpu/pack.js'), { createEncoder } = await import('/public/lib/tex-pack.js');
+    const r = new T.WebGPURenderer({ canvas: document.createElement('canvas') }); await r.init(); const { device } = r.backend; if (!device?.features.has('texture-compression-bc')) return null;
+    const make = device.createTexture.bind(device), errors = []; device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 300)));
+    device.createTexture = d => make(d.format.startsWith('bc7') ? { ...d, usage: d.usage | GPUTextureUsage.COPY_SRC } : d); // to read the blocks back
+    // BC7 modes 5 and 6 by the specification, on their own: nothing here comes from the encoder.
+    const W2 = [0, 21, 43, 64], W4 = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64], modes = {};
+    const decode = (block, out) => {
+      let at = 0; const bits = n => { let v = 0; for (let i = 0; i < n; i++, at++) v |= (block[at >> 3] >> (at & 7) & 1) << i; return v; }, mix = (a, b, w) => a * (64 - w) + b * w + 32 >> 6;
+      let mode = 0; while (!bits(1)) mode++; modes[mode] = (modes[mode] || 0) + 1;
+      const e = [], ix = (n, i) => bits(n - (i === 0)), pair = n => [bits(n), bits(n)];
+      if (mode === 6) {
+        for (let c = 0; c < 4; c++) e.push(pair(7)); const p = pair(1);
+        for (let i = 0; i < 16; i++) { const w = W4[ix(4, i)]; for (let c = 0; c < 4; c++) out[i * 4 + c] = mix(e[c][0] << 1 | p[0], e[c][1] << 1 | p[1], w); }
+      } else if (mode === 5) {
+        const turn = bits(2); for (let c = 0; c < 3; c++) e.push(pair(7).map(v => v << 1 | v >> 6)); e.push(pair(8));
+        const u = [], v = []; for (let i = 0; i < 16; i++) u.push(W2[ix(2, i)]); for (let i = 0; i < 16; i++) v.push(W2[ix(2, i)]);
+        for (let i = 0; i < 16; i++) { for (let c = 0; c < 4; c++) out[i * 4 + c] = mix(e[c][0], e[c][1], c < 3 ? u[i] : v[i]); if (turn) { const k = i * 4 + turn - 1, t = out[k]; out[k] = out[i * 4 + 3]; out[i * 4 + 3] = t; } }
+      } else throw new Error('mode ' + mode);
+    };
+    const pack = packPictures(r, sharePictures(r.backend), { handheld: false, limit, rest: 0, tick: 5 }), list = [], gl = document.createElement('canvas').getContext('webgl2'), today = gl && createEncoder(gl, { bc7: true });
+    for (const name of ['street_grain', 'street_wear', 'turf', 'road_age', 'scan_tint', 'scan_relief', 'seoul-night']) {
+      const image = new Image(); image.src = `/public/textures/${name}.webp`; await image.decode(); const { width: w, height: h } = image;
+      const pen = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); pen.setTransform(1, 0, 0, -1, 0, h); pen.drawImage(image, 0, 0); const px = pen.getImageData(0, 0, w, h).data;
+      const map = Object.assign(new T.Texture(image), { name, needsUpdate: true }); r.initTexture(map); // as loadPbr in src/streamer.js: none of these is a colour picture for three
+      const whole = r.backend.get(map).texture, count = whole.mipLevelCount;
+      do await new Promise(ok => setTimeout(ok, 30)); while (pack.waiting());
+      const card = r.backend.get(map).texture, row = { name, size: w, levels: count, db: pack.list.at(-1)?.[3], packed: card.format === 'bc7-rgba-unorm', before: 0, after: 0 };
+      for (let l = 0; l < count; l++) { const a = Math.max(1, w >> l), b = Math.max(1, h >> l); row.before += a * b * 4; row.after += row.packed ? (a + 3 >> 2) * (b + 3 >> 2) * 16 : a * b * 4; }
+      if (row.packed) {
+        const wide = w >> 2, high = h >> 2, to = device.createBuffer({ size: wide * high * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder();
+        e.copyTextureToBuffer({ texture: card }, { buffer: to, bytesPerRow: wide * 16 }, [w, h]); device.queue.submit([e.finish()]); await to.mapAsync(GPUMapMode.READ);
+        const blocks = new Uint8Array(to.getMappedRange()), t = new Uint8Array(64), miss = data => {
+          let sum = 0;
+          for (let n = 0; n < wide * high; n++) { decode(data.subarray(n * 16, n * 16 + 16), t); for (let i = 0; i < 64; i++) { const x = n % wide * 4 + (i >> 2 & 3), y = (n / wide | 0) * 4 + (i >> 4); sum += (t[i] - px[(y * w + x) * 4 + (i & 3)]) ** 2; } }
+          return sum / (w * h * 4 * 65025);
+        };
+        row.miss = miss(blocks);
+        row.blocks = blocks.slice(); row.of = miss;
+        to.destroy();
+      }
+      const { blocks, of } = row; delete row.blocks; delete row.of;
+      if (today) { // the same picture through today's encoder, which must decide the same
+        const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        const job = today.encode(tex, w, h, 1, false, 'bytes'); while (!job.done()) await new Promise(ok => setTimeout(ok, 10));
+        const packed = job.finish(limit); row.today = { packed, db: +(-10 * Math.log10(job.error + 1e-9)).toFixed(1) }; gl.deleteTexture(tex);
+        if (packed && blocks) { const { data } = job.levels[0]; let n = 0; for (let k = 0; k < data.length; k += 16) { let same = true; for (let i = 0; i < 16; i++) same &&= data[k + i] === blocks[k + i]; n += same; } row.today.miss = of(data); row.today.equal = +(n * 16 / data.length).toFixed(4); }
+      }
+      list.push(row); map.dispose();
+    }
+    pack.stop(); return { list, modes, errors };
+  }, 2e-4);
+  if (ground) {
+    for (const q of ground.list) console.log(JSON.stringify(q)); console.log(JSON.stringify(ground.modes));
+    assert.deepEqual(ground.errors, []);
+    for (const q of ground.list) {
+      assert.equal(q.packed, -10 * Math.log10(2e-4) <= q.db, q.name); // what the shader measured decides
+      if (q.today) { assert.equal(q.today.packed, q.packed, q.name); assert.ok(Math.abs(q.today.db - q.db) < .15, `${q.name}: today's encoder measures ${q.today.db} dB, not ${q.db}`); }
+      if (!q.packed) continue;
+      assert.ok(q.miss <= 2.1e-4 && Math.abs(-10 * Math.log10(q.miss) - q.db) < .3, `${q.name} decodes to ${q.miss}, measured ${q.db} dB`);
+      if (q.today) assert.ok(Math.abs(q.miss / q.today.miss - 1) < .01, `${q.name}: today's encoder loses ${q.today.miss}`);
+    }
+    assert.ok(ground.list.filter(q => q.packed).length >= 1 && ground.modes[5] && ground.modes[6]);
+    console.log('webgpu ground pictures in BC7: ok');
   }
   const rest = await page.evaluate(async () => {
     const T = await import('three/webgpu'), { releaseUploads } = await import('/src/webgpu/memory.js'); await import('/public/lib/geometry-rest.js');

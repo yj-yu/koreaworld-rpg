@@ -55,17 +55,14 @@ const { WATER_UV, paintGlass } = await glassPaint;
 export { WATER_UV };
 
 function createGlassFacadeTextures() {
-  const [dc, ec] = paintGlass();
-  const map = new THREE.CanvasTexture(dc);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-
-  const emissiveMap = new THREE.CanvasTexture(ec);
-  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-
-  return { map, emissiveMap };
+  const tiles = paintGlass().map(canvas => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  });
+  tiles[0].anisotropy = 4;
+  return tiles;
 }
 
 // Push 5: World-space Korean granite ashlar masonry (장대석/화강석) + mortar normal/roughness relief + base weathering AO (0 extra textures, 0 extra DC)
@@ -98,7 +95,7 @@ function createSharedMaterials(glassTex) {
     if (em != null) { o.emissive = new THREE.Color(em); o.emissiveIntensity = ei; }
     if (ns != null) o.normalScale = new THREE.Vector2(ns, ns);
     if (env != null) o.envMapIntensity = env;
-    if (k === 'glass') { o.map = glassTex.map; o.emissiveMap = glassTex.emissiveMap; }
+    if (k === 'glass') [o.map, o.emissiveMap] = glassTex;
     if (k === 'metal') o.roughness = Math.max(.42, roughness);
     out[k] = new THREE.MeshStandardMaterial(o);
     if (k === 'glass' || k === 'metal') prepareLandmarkMaterial(out[k], k === 'glass');
@@ -186,6 +183,26 @@ function prismFaces(A, bucket, base, top, y0, y1, w, d, length, hex, bayW, floor
   if (capBottom) quad(g, p00, p10, p11, p01, back, w / UV_METRIC, d / UV_METRIC);
 }
 
+// The soffit follows the same facets as the top. Close the ends of an open arc.
+function shellFaces(g, section, segs, outer, inner, rim, h, edgeV, bayW, floorH, closed) {
+  const v = h / (floorH > 0 ? 4 * floorH : UV_METRIC);
+  let [base, top, inside, lip] = section(0);
+  for (let i = 0; i < segs; i++) {
+    const [b, t, a, l] = section((i + 1) / segs);
+    const width = Math.hypot(b[0] - base[0], b[2] - base[2]);
+    const u = width / (bayW > 0 ? 4 * bayW : UV_METRIC);
+    quad(g, b, base, top, t, outer, u, v);
+    quad(g, inside, a, l, lip, inner, u, v);
+    quad(g, t, top, lip, l, rim, width / UV_METRIC, edgeV);
+    quad(g, a, inside, base, b, inner, u, edgeV);
+    if (!closed) {
+      if (i === 0) quad(g, base, inside, lip, top, inner, edgeV, h / UV_METRIC);
+      if (i === segs - 1) quad(g, a, b, t, l, inner, edgeV, h / UV_METRIC);
+    }
+    base = b; top = t; inside = a; lip = l;
+  }
+}
+
 export class LandmarkAssembler {
   constructor() {
     this.b = {};
@@ -206,144 +223,99 @@ export class LandmarkAssembler {
   }
   // 테이퍼 다각기둥 / 원통 / 팔각 타워
   frustum(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, ry, hex, bayW = 0, floorH = 0, capTop = true, capBot = false) {
-    const g = this.b[bucket];
-    const y1 = y0 + h;
-    const point = localPoint(cx, cz, ry);
-    const ring = (rx, rz, y) => {
-      const out = [];
-      for (let i = 0; i < segs; i++) {
-        const a = (i / segs) * Math.PI * 2 + Math.PI / segs;
-        const lx = Math.cos(a) * rx, lz = Math.sin(a) * rz;
-        out.push(point(lx, y, lz));
-      }
-      return out;
-    };
-    const bPts = ring(rx0, rz0, y0);
-    const tPts = ring(rx1, rz1, y1);
-    const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
+    const g = this.b[bucket], point = localPoint(cx, cz, ry), y1 = y0 + h;
+    const bottom = [], top = [], cos = [], sin = [];
     for (let i = 0; i < segs; i++) {
-      const j = (i + 1) % segs;
-      const p0 = bPts[i], p1 = bPts[j], q1 = tPts[j], q0 = tPts[i];
-      const segLen = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
-      const uS = bayW > 0 ? segLen / (bayW * 4) : segLen / UV_METRIC;
-      const shade = 0.88 + 0.12 * Math.abs(Math.cos((i / segs) * Math.PI * 2));
-      const wall = this.rgb(hex, shade);
-      quad(g, p1, p0, q0, q1, wall, uS, vH);
+      const a = (i / segs) * Math.PI * 2, theta = a + Math.PI / segs;
+      const x = Math.cos(theta), z = Math.sin(theta);
+      bottom.push(point(x * rx0, y0, z * rz0));
+      top.push(point(x * rx1, y1, z * rz1));
+      // The cap texture uses the unshifted angle.
+      cos.push(Math.cos(a));
+      sin.push(Math.sin(a));
     }
-    if (capTop) {
-      const lid = this.rgb(hex, 1.04);
-      const uR = rx1 / UV_METRIC, vR = rz1 / UV_METRIC;
+    const v = h / (floorH > 0 ? floorH * 4 : UV_METRIC);
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs, a = bottom[i], b = bottom[j];
+      const u = Math.hypot(b[0] - a[0], b[2] - a[2]) / (bayW > 0 ? bayW * 4 : UV_METRIC);
+      const color = this.rgb(hex, 0.88 + 0.12 * Math.abs(cos[i]));
+      quad(g, b, a, top[i], top[j], color, u, v);
+    }
+    const cap = (ring, y, rx, rz, up) => {
+      const color = this.rgb(hex, up ? 1.04 : 0.78);
+      const u = rx / UV_METRIC, v = rz / UV_METRIC;
       for (let i = 0; i < segs; i++) {
-        const j = (i + 1) % segs;
-        const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
-        g.pushTri(cx, y1, cz, ...tPts[j], ...tPts[i], ...lid, 0, 0, Math.cos(a1) * uR, Math.sin(a1) * vR, Math.cos(a0) * uR, Math.sin(a0) * vR);
+        const j = (i + 1) % segs, a = up ? j : i, b = up ? i : j;
+        g.pushTri(cx, y, cz, ...ring[a], ...ring[b], ...color, 0, 0, cos[a] * u, sin[a] * v, cos[b] * u, sin[b] * v);
       }
-    }
-    if (capBot) {
-      const base = this.rgb(hex, 0.78);
-      const uR = rx0 / UV_METRIC, vR = rz0 / UV_METRIC;
-      for (let i = 0; i < segs; i++) {
-        const j = (i + 1) % segs;
-        const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
-        g.pushTri(cx, y0, cz, ...bPts[i], ...bPts[j], ...base, 0, 0, Math.cos(a0) * uR, Math.sin(a0) * vR, Math.cos(a1) * uR, Math.sin(a1) * vR);
-      }
-    }
+    };
+    if (capTop) cap(top, y1, rx1, rz1, true);
+    if (capBot) cap(bottom, y0, rx0, rz0, false);
   }
   // 분할 테이퍼 날개(롯데월드타워 상부 분할 크라운 등)
   splitArcWall(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, aStart, aEnd, segs, thick, ry, hex, bayW = 0, floorH = 0) {
-    const g = this.b[bucket];
-    const y1 = y0 + h;
-    const point = localPoint(cx, cz, ry);
-    const outer = this.rgb(hex, 0.95), inner = this.rgb(hex, 0.85);
-    const pt = (r0, r1, a, y) => point(Math.cos(a) * r0, y, Math.sin(a) * r1);
-    const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
-    for (let i = 0; i < segs; i++) {
-      const t0 = aStart + (aEnd - aStart) * (i / segs);
-      const t1 = aStart + (aEnd - aStart) * ((i + 1) / segs);
-      const bo0 = pt(rx0, rz0, t0, y0), bo1 = pt(rx0, rz0, t1, y0);
-      const to0 = pt(rx1, rz1, t0, y1), to1 = pt(rx1, rz1, t1, y1);
-      const bi0 = pt(Math.max(1, rx0 - thick), Math.max(1, rz0 - thick), t0, y0);
-      const bi1 = pt(Math.max(1, rx0 - thick), Math.max(1, rz0 - thick), t1, y0);
-      const ti0 = pt(Math.max(1, rx1 - thick), Math.max(1, rz1 - thick), t0, y1);
-      const ti1 = pt(Math.max(1, rx1 - thick), Math.max(1, rz1 - thick), t1, y1);
-      const segLen = Math.hypot(bo1[0] - bo0[0], bo1[2] - bo0[2]);
-      const uS = bayW > 0 ? segLen / (bayW * 4) : segLen / UV_METRIC;
-      quad(g, bo1, bo0, to0, to1, outer, uS, vH);
-      quad(g, bi0, bi1, ti1, ti0, inner, uS, vH);
-      quad(g, to1, to0, ti0, ti1, outer, segLen / UV_METRIC, thick / UV_METRIC);
-      if (i === 0) quad(g, bi0, bo0, to0, ti0, inner, thick / UV_METRIC, h / UV_METRIC);
-      if (i === segs - 1) quad(g, bo1, bi1, ti1, to1, inner, thick / UV_METRIC, h / UV_METRIC);
-    }
+    const point = localPoint(cx, cz, ry), outer = this.rgb(hex, 0.95);
+    const section = t => {
+      const angle = aStart + (aEnd - aStart) * t;
+      const x = Math.cos(angle), z = Math.sin(angle);
+      const inset = r => Math.max(1, r - thick);
+      return [
+        point(x * rx0, y0, z * rz0), point(x * rx1, y0 + h, z * rz1),
+        point(x * inset(rx0), y0, z * inset(rz0)), point(x * inset(rx1), y0 + h, z * inset(rz1)),
+      ];
+    };
+    shellFaces(this.b[bucket], section, segs, outer, this.rgb(hex, 0.85), outer, h, thick / UV_METRIC, bayW, floorH, false);
   }
   // 중공 타원/원형 그릇,캔틸레버 링 (잠실,상암 스타디움, 예술의전당)
   ringShell(bucket, cx, y0, cz, rIn0, rOut0, rIn1, rOut1, h, segs, aspectZ, ry, hex) {
-    const g = this.b[bucket];
-    const y1 = y0 + h;
     const point = localPoint(cx, cz, ry);
-    const pt = (rad, a, y) => point(Math.cos(a) * rad, y, Math.sin(a) * rad * aspectZ);
-    const outer = this.rgb(hex, 0.96);
-    const inner = this.rgb(hex, 0.86);
-    const rim = this.rgb(hex, 1.04);
-    const vH = h / UV_METRIC;
-    const uTh = Math.max(0.2, Math.abs(rOut1 - rIn1) / UV_METRIC);
-    for (let i = 0; i < segs; i++) {
-      const a0 = (i / segs) * Math.PI * 2;
-      const a1 = ((i + 1) / segs) * Math.PI * 2;
-      const bo0 = pt(rOut0, a0, y0), bo1 = pt(rOut0, a1, y0);
-      const to0 = pt(rOut1, a0, y1), to1 = pt(rOut1, a1, y1);
-      const bi0 = pt(rIn0, a0, y0), bi1 = pt(rIn0, a1, y0);
-      const ti0 = pt(rIn1, a0, y1), ti1 = pt(rIn1, a1, y1);
-      const uS = Math.hypot(bo1[0] - bo0[0], bo1[2] - bo0[2]) / UV_METRIC;
-      quad(g, bo1, bo0, to0, to1, outer, uS, vH);
-      quad(g, bi0, bi1, ti1, ti0, inner, uS, vH);
-      quad(g, to1, to0, ti0, ti1, rim, uS, uTh);
-      quad(g, bi1, bi0, bo0, bo1, inner, uS, uTh);
-    }
+    const section = t => {
+      const x = Math.cos(t * Math.PI * 2), z = Math.sin(t * Math.PI * 2);
+      return [
+        point(x * rOut0, y0, z * rOut0 * aspectZ), point(x * rOut1, y0 + h, z * rOut1 * aspectZ),
+        point(x * rIn0, y0, z * rIn0 * aspectZ), point(x * rIn1, y0 + h, z * rIn1 * aspectZ),
+      ];
+    };
+    const width = Math.max(0.2, Math.abs(rOut1 - rIn1) / UV_METRIC);
+    shellFaces(this.b[bucket], section, segs, this.rgb(hex, 0.96), this.rgb(hex, 0.86), this.rgb(hex, 1.04), h, width, 0, 0, true);
   }
   // 타원 돔 + 선택적 스탠딩심 리브,큐폴라 랜턴 (국회의사당, 구 서울역, 시청 도서관, 더현대 아트리움)
   dome(bucket, cx, y0, cz, rx, ryH, rz, segs, rings, hex, opts = null) {
-    const g = this.b[bucket];
-    const [rC, gC, bC] = this.rgb(hex, 1.0);
+    const g = this.b[bucket], [red, green, blue] = this.rgb(hex);
     const uStep = (Math.PI * 2 * rx) / (segs * UV_METRIC);
     const vStep = (Math.PI * 0.5 * ryH) / (rings * UV_METRIC);
-    // 선택적 평면 회전 opts.ry (box/frustum/ringShell과 동일 규약, ry=0이면 기존 정점과 동일)
-    const P = localPoint(cx, cz, opts?.ry || 0);
+    const point = localPoint(cx, cz, opts?.ry || 0);
+    // Use the same latitude and longitude for the shell and the raised ribs.
+    const sample = (longitude, latitude, offset = 0) => {
+      const a = longitude * Math.PI * 2, phi = latitude * (Math.PI * 0.5), scale = Math.cos(phi);
+      return point(Math.cos(a) * (rx + offset) * scale, y0 + Math.sin(phi) * ryH, Math.sin(a) * (rz + offset) * scale);
+    };
+    const row = j => {
+      const points = [];
+      for (let i = 0; i <= segs; i++) points.push(sample(i / segs, j / rings));
+      return points;
+    };
+    let lower = row(0);
     for (let j = 0; j < rings; j++) {
-      const phi0 = (j / rings) * (Math.PI * 0.5);
-      const phi1 = ((j + 1) / rings) * (Math.PI * 0.5);
-      const yA = y0 + Math.sin(phi0) * ryH, yB = y0 + Math.sin(phi1) * ryH;
-      const cA = Math.cos(phi0), cB = Math.cos(phi1);
-      const sh = 0.88 + 0.14 * (j / rings);
+      const upper = j === rings - 1 ? null : row(j + 1);
+      const tint = 0.88 + 0.14 * (j / rings);
+      const color = [red * tint, green * tint, blue * tint];
+      const width = uStep * Math.cos((j / rings) * (Math.PI * 0.5));
       for (let i = 0; i < segs; i++) {
-        const a0 = (i / segs) * Math.PI * 2;
-        const a1 = ((i + 1) / segs) * Math.PI * 2;
-        const p00 = P(Math.cos(a0) * rx * cA, yA, Math.sin(a0) * rz * cA);
-        const p10 = P(Math.cos(a1) * rx * cA, yA, Math.sin(a1) * rz * cA);
-        const p11 = P(Math.cos(a1) * rx * cB, yB, Math.sin(a1) * rz * cB);
-        const p01 = P(Math.cos(a0) * rx * cB, yB, Math.sin(a0) * rz * cB);
-        if (j === rings - 1) {
-          g.pushTri(...p10, ...p00, cx, y0 + ryH, cz, rC * sh, gC * sh, bC * sh, uStep, 0, 0, 0, uStep * 0.5, vStep);
-        } else {
-          g.pushQuad(...p10, ...p00, ...p01, ...p11, rC * sh, gC * sh, bC * sh, uStep * cA, vStep);
-        }
+        const a = lower[i + 1], b = lower[i];
+        if (upper) quad(g, a, b, upper[i], upper[i + 1], color, width, vStep);
+        else g.pushTri(...a, ...b, cx, y0 + ryH, cz, ...color, uStep, 0, 0, 0, uStep * 0.5, vStep);
       }
+      lower = upper;
     }
     if (opts?.ribs > 0) {
-      const ribBucket = opts.ribBucket || 'metal';
-      const ribHex = opts.ribHex ?? 0x2a6156;
-      const ribThick = opts.ribThick ?? Math.max(0.14, rx * 0.018);
+      const thick = opts.ribThick ?? Math.max(0.14, rx * 0.018);
       for (let i = 0; i < opts.ribs; i++) {
-        const a = (i / opts.ribs) * Math.PI * 2;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        for (let j = 0; j < rings; j++) {
-          const p0 = (j / rings) * (Math.PI * 0.5);
-          const p1 = ((j + 1) / rings) * (Math.PI * 0.5);
-          this.beam(
-            ribBucket,
-            ...P(ca * (rx + ribThick * 0.5) * Math.cos(p0), y0 + Math.sin(p0) * ryH, sa * (rz + ribThick * 0.5) * Math.cos(p0)),
-            ...P(ca * (rx + ribThick * 0.5) * Math.cos(p1), y0 + Math.sin(p1) * ryH, sa * (rz + ribThick * 0.5) * Math.cos(p1)),
-            ribThick, ribHex
-          );
+        let prev = sample(i / opts.ribs, 0, thick * 0.5);
+        for (let j = 1; j <= rings; j++) {
+          const next = sample(i / opts.ribs, j / rings, thick * 0.5);
+          this.beam(opts.ribBucket || 'metal', ...prev, ...next, thick, opts.ribHex ?? 0x2a6156);
+          prev = next;
         }
       }
     }
@@ -376,73 +348,35 @@ export class LandmarkAssembler {
     const lift = Math.min(1.6, Math.max(0.55, h * 0.26)); // 추녀 처마 반전 곡률
     const nx = 4, ny = 4;
 
-    // 처마-용마루 곡면 사면 샘플러 (t=0 처마 ~ t=1 용마루, s=-1..+1 좌우)
-    const slopePt = (sideZ, s, t) => {
-      const eaveX = s * hw;
-      const ridgeX = s * rhw;
-      const lx = eaveX + (ridgeX - eaveX) * t;
-      const eaveZ = sideZ * hd * (0.96 + 0.04 * s * s);
-      const lz = eaveZ * (1 - t);
-      const cornerLift = lift * Math.pow(Math.abs(s), 2.1) * (1 - t);
-      const sag = Math.pow(t, 1.55) * h; // 전통 기와 현수선 곡률
-      return pt(lx, y0 + sag + cornerLift, lz);
+    // Sample the two curved slopes once. Their boundary rows also form the gables and ribs.
+    const slope = side => Array.from({ length: nx + 1 }, (_, i) => {
+      const s = -1 + (2 * i) / nx;
+      const x = s * hw, z = side * hd * (0.96 + 0.04 * s * s);
+      const rise = lift * Math.pow(Math.abs(s), 2.1);
+      return Array.from({ length: ny + 1 }, (_, j) => {
+        const t = j / ny;
+        return pt(x + (s * rhw - x) * t, y0 + Math.pow(t, 1.55) * h + rise * (1 - t), z * (1 - t));
+      });
+    });
+    const a = slope(1), b = slope(-1), u = w / (nx * 4.5), v = h / (ny * 3);
+    const strip = (left, right, tiles, width, base, gain) => {
+      for (let j = 1; j <= ny; j++) {
+        quad(g, left[j - 1], right[j - 1], right[j], left[j], tiles, width, v, base + gain * (j / ny));
+      }
     };
-
-    const uTile = w / (nx * 4.5), vTile = h / (ny * 3.0);
-    // 전면(+Z), 후면(-Z) 곡면 기와 사면
-    for (const sideZ of [1, -1]) {
-      const tiles = sideZ > 0 ? front : back;
-      for (let ix = 0; ix < nx; ix++) {
-        const s0 = -1 + (2 * ix) / nx, s1 = -1 + (2 * (ix + 1)) / nx;
-        for (let iy = 0; iy < ny; iy++) {
-          const t0 = iy / ny, t1 = (iy + 1) / ny;
-          const p00 = slopePt(sideZ, s0, t0), p10 = slopePt(sideZ, s1, t0);
-          const p11 = slopePt(sideZ, s1, t1), p01 = slopePt(sideZ, s0, t1);
-          const sh = 0.92 + 0.10 * t1;
-          if (sideZ > 0) {
-            quad(g, p00, p10, p11, p01, tiles, uTile, vTile, sh);
-          } else {
-            quad(g, p10, p00, p01, p11, tiles, uTile, vTile, sh);
-          }
-        }
-      }
-    }
-
-    // 좌(-1), 우(+1) 합각 사면 및 박공 합각벽
-    for (const sideX of [-1, 1]) {
-      for (let iy = 0; iy < ny; iy++) {
-        const t0 = iy / ny, t1 = (iy + 1) / ny;
-        const f0 = slopePt(1, sideX, t0), b0 = slopePt(-1, sideX, t0);
-        const f1 = slopePt(1, sideX, t1), b1 = slopePt(-1, sideX, t1);
-        const sh = 0.86 + 0.12 * t1;
-        if (sideX < 0) {
-          quad(g, b0, f0, f1, b1, back, d / 4.5, vTile, sh);
-        } else {
-          quad(g, f0, b0, b1, f1, back, d / 4.5, vTile, sh);
-        }
-      }
-    }
-
-    // 처마 밑면 (서까래 그늘)
-    const e00 = slopePt(-1, -1, 0), e10 = slopePt(-1, 1, 0);
-    const e11 = slopePt(1, 1, 0), e01 = slopePt(1, -1, 0);
-    quad(g, e11, e01, e00, e10, soffit, w / 4, d / 4);
+    for (let i = 0; i < nx; i++) strip(a[i], a[i + 1], front, u, 0.92, 0.10);
+    for (let i = 0; i < nx; i++) strip(b[i + 1], b[i], back, u, 0.92, 0.10);
+    strip(b[0], a[0], back, d / 4.5, 0.86, 0.12);
+    strip(a[nx], b[nx], back, d / 4.5, 0.86, 0.12);
+    quad(g, a[nx][0], a[0][0], b[0][0], b[nx][0], soffit, w / 4, d / 4);
 
     // 용마루 + 양단 취두 장식 + 4개 추녀마루(내림마루) 리브
     this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex);
-    const rL = pt(-rhw - 0.35, y0 + h + 0.25, 0), rR = pt(rhw + 0.35, y0 + h + 0.25, 0);
-    this.box('heritage', rL[0], rL[1], rL[2], 0.85, 0.95, 0.85, ry, ridgeHex);
-    this.box('heritage', rR[0], rR[1], rR[2], 0.85, 0.95, 0.85, ry, ridgeHex);
-    // 추녀마루를 기와 사면과 같은 구간으로 나누어 곡면에서 뜨지 않도록 한다.
-    for (const sideZ of [-1, 1]) {
-      for (const sideX of [-1, 1]) {
-        let prev = slopePt(sideZ, sideX, 0);
-        for (let i = 1; i <= ny; i++) {
-          const next = slopePt(sideZ, sideX, i / ny);
-          this.beam('heritage', ...prev, ...next, 0.26, ridgeHex);
-          prev = next;
-        }
-      }
+    for (const side of [-1, 1]) {
+      this.box('heritage', ...pt(side * (rhw + 0.35), y0 + h + 0.25, 0), 0.85, 0.95, 0.85, ry, ridgeHex);
+    }
+    for (const edge of [b[0], b[nx], a[0], a[nx]]) {
+      for (let i = 1; i <= ny; i++) this.beam('heritage', ...edge[i - 1], ...edge[i], 0.26, ridgeHex);
     }
   }
   // 3D 구조 트러스,케이블,다이아그리드 빔
@@ -453,153 +387,130 @@ export class LandmarkAssembler {
     const g = this.b[bucket];
     const color = this.rgb(hex, 0.96);
     const ux = dx / len, uy = dy / len, uz = dz / len;
-    let ax = 0, ay = 1, az = 0;
-    if (Math.abs(uy) > 0.92) { ax = 1; ay = 0; az = 0; }
-    let px = uy * az - uz * ay, py = uz * ax - ux * az, pz = ux * ay - uy * ax;
-    const pl = Math.hypot(px, py, pz) || 1;
-    px = (px / pl) * thick; py = (py / pl) * thick; pz = (pz / pl) * thick;
-    let qx = uy * pz - uz * py, qy = uz * px - ux * pz, qz = ux * py - uy * px;
-    const ql = Math.hypot(qx, qy, qz) || 1;
-    qx = (qx / ql) * thick; qy = (qy / ql) * thick; qz = (qz / ql) * thick;
-
-    const a0 = [x0 + px, y0 + py, z0 + pz], a1 = [x0 + qx, y0 + qy, z0 + qz];
-    const a2 = [x0 - px, y0 - py, z0 - pz], a3 = [x0 - qx, y0 - qy, z0 - qz];
-    const b0 = [x1 + px, y1 + py, z1 + pz], b1 = [x1 + qx, y1 + qy, z1 + qz];
-    const b2 = [x1 - px, y1 - py, z1 - pz], b3 = [x1 - qx, y1 - qy, z1 - qz];
-
-    const uB = (thick * 2) / UV_METRIC, vB = len / UV_METRIC;
-    quad(g, a0, a1, b1, b0, color, uB, vB);
-    quad(g, a1, a2, b2, b1, color, uB, vB, 0.9);
-    quad(g, a2, a3, b3, b2, color, uB, vB, 0.85);
-    quad(g, a3, a0, b0, b3, color, uB, vB, 0.95);
+    const normal = (ax, ay, az) => {
+      const x = uy * az - uz * ay, y = uz * ax - ux * az, z = ux * ay - uy * ax;
+      const scale = Math.hypot(x, y, z) || 1;
+      return [(x / scale) * thick, (y / scale) * thick, (z / scale) * thick];
+    };
+    const p = Math.abs(uy) > 0.92 ? normal(1, 0, 0) : normal(0, 1, 0);
+    const q = normal(...p);
+    const ends = (x, y, z) => [
+      [x + p[0], y + p[1], z + p[2]], [x + q[0], y + q[1], z + q[2]],
+      [x - p[0], y - p[1], z - p[2]], [x - q[0], y - q[1], z - q[2]],
+    ];
+    const a = ends(x0, y0, z0), b = ends(x1, y1, z1);
+    const shades = [1, 0.9, 0.85, 0.95];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      quad(g, a[i], a[j], b[j], b[i], color, (thick * 2) / UV_METRIC, len / UV_METRIC, shades[i]);
+    }
   }
   // 파라메트릭 곡면 셸 (DDP, 서울시청 웨이브, COEX 웨이브, KTX 역 지붕)
   curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null, panelled = false) {
     const g = this.b[bucket];
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
-    const [rT, gT, bT] = this.rgb(hex, 1.03);
-    const under = this.rgb(hex, 0.78);
-    const edge = this.rgb(hex, 0.91);
-    const uStep = (lenX / segX) / UV_METRIC;
-    const vStep = (lenZ / segZ) / UV_METRIC;
-    const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
-    const stride = segZ + 1;
-    const surfaceNormals = height => Array.from({ length: (segX + 1) * stride }, (_, i) => {
-      const u = Math.floor(i / stride) / segX - 0.5, v = (i % stride) / segZ - 0.5;
-      const u0 = Math.max(-0.5, u - 0.5 / segX), u1 = Math.min(0.5, u + 0.5 / segX);
-      const v0 = Math.max(-0.5, v - 0.5 / segZ), v1 = Math.min(0.5, v + 0.5 / segZ);
-      const dx = (height(u0, v) - height(u1, v)) / ((u1 - u0) * lenX);
-      const dz = (height(u, v0) - height(u, v1)) / ((v1 - v0) * lenZ);
-      return new THREE.Vector3(dx * cs + dz * sn, 1, -dx * sn + dz * cs).normalize();
-    });
-    const roofNormals = panelled ? surfaceNormals(hFn) : null;
-    const soffitNormals = panelled ? surfaceNormals((u, v) => hFn(u, v) - th(u, v)) : null;
+    const cs = Math.cos(ry), sn = Math.sin(ry), point = localPoint(cx, cz, ry);
+    const [red, green, blue] = this.rgb(hex, 1.03), under = this.rgb(hex, 0.78), edge = this.rgb(hex, 0.91);
+    const uStep = (lenX / segX) / UV_METRIC, vStep = (lenZ / segZ) / UV_METRIC;
+    const th = (u, v) => thickFn ? thickFn(u, v) : thick;
+    const below = (u, v) => hFn(u, v) - th(u, v);
     const panelNormal = new THREE.Vector3(), cornerNormal = new THREE.Vector3();
-    // Shared vertex normals remove the triangle seam while retaining each aluminum panel’s tilt.
-    const panelNormals = (normals, corners, side) => {
+    const blend = (corners, key, side) => {
       panelNormal.set(0, 0, 0);
-      for (const index of corners) panelNormal.add(normals[index]);
+      for (const corner of corners) panelNormal.add(corner[key]);
       panelNormal.normalize();
-      return corners.map(index => cornerNormal.copy(normals[index]).lerp(panelNormal, 0.45)
+      return corners.map(c => cornerNormal.copy(c[key]).lerp(panelNormal, 0.45)
         .normalize().multiplyScalar(side).toArray());
     };
-    // [SENTINEL-14a] 윗면 해석적 정점 법선(중앙차분) + 정점별 음영 → 삼각 패싯 대신 매끈한 알루미늄 곡면
-    const eps = 1e-3;
-    const nrm = (u, v) => {
-      const dydx = (hFn(u + eps, v) - hFn(u - eps, v)) / (2 * eps * lenX);
-      const dydz = (hFn(u, v + eps) - hFn(u, v - eps)) / (2 * eps * lenZ);
-      const il = 1 / Math.hypot(dydx, 1, dydz);
-      const lx = -dydx * il, lz = -dydz * il;
-      return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
+    // Panel edges use bounded differences. The smooth surface keeps its finer sample interval.
+    const slope = (fn, t, steps, length) => {
+      if (!panelled) return -(fn(t + 1e-3) - fn(t - 1e-3)) / (2e-3 * length);
+      const low = Math.max(-0.5, t - 0.5 / steps), high = Math.min(0.5, t + 0.5 / steps);
+      return (fn(low) - fn(high)) / ((high - low) * length);
     };
-    const soffitColors = Array(4).fill(under);
-    const tc = (u, v, tint = 0) => {
-      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2) + tint;
-      return [rT * sh, gT * sh, bT * sh];
+    const gradient = (height, u, v) => {
+      let x = slope(t => height(t, v), u, segX, lenX);
+      let z = slope(t => height(u, t), v, segZ, lenZ);
+      if (panelled) return new THREE.Vector3(x * cs + z * sn, 1, -x * sn + z * cs).normalize();
+      const up = 1 / Math.hypot(x, 1, z);
+      x *= up; z *= up;
+      return [x * cs + z * sn, up, -x * sn + z * cs];
     };
+    // Retain the two rows bounding the current strip. Neighbours share their samples.
+    const row = ix => {
+      const u = ix / segX - 0.5;
+      return Array.from({ length: segZ + 1 }, (_, iz) => {
+        const v = iz / segZ - 0.5, y = y0 + hFn(u, v);
+        return {
+          top: point(u * lenX, y, v * lenZ),
+          base: point(u * lenX, y - th(u, v), v * lenZ),
+          up: gradient(hFn, u, v),
+          down: panelled ? gradient(below, u, v) : null,
+          shade: 0.96 + 0.06 * Math.cos((u + v) * 3.2),
+        };
+      });
+    };
+    const bottom = Array(4).fill(under);
+    const close = (a, b, span) => quad(g, a.base, a.top, b.top, b.base, edge, span, thick / UV_METRIC);
+    let left = row(0);
     for (let ix = 0; ix < segX; ix++) {
-      const u0 = ix / segX - 0.5, u1 = (ix + 1) / segX - 0.5;
+      const right = row(ix + 1);
       for (let iz = 0; iz < segZ; iz++) {
-        const v0 = iz / segZ - 0.5, v1 = (iz + 1) / segZ - 0.5;
-        const x0 = u0 * lenX, x1 = u1 * lenX, z0 = v0 * lenZ, z1 = v1 * lenZ;
-        const y00 = y0 + hFn(u0, v0), y10 = y0 + hFn(u1, v0), y11 = y0 + hFn(u1, v1), y01 = y0 + hFn(u0, v1);
-        const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
-        const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
-        const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
+        const a = left[iz], b = right[iz], c = right[iz + 1], d = left[iz + 1];
+        const top = [d, c, b, a];
+        const tint = panelled ? ((ix * 3 + iz * 5) % 7 - 3) * 0.008 : 0;
+        const colors = top.map(p => {
+          const sh = p.shade + tint;
+          return [red * sh, green * sh, blue * sh];
+        });
+        g.pushQuadSmooth(top.map(p => p.top), panelled ? blend(top, 'up', 1) : top.map(p => p.up), colors, uStep, vStep);
         if (panelled) {
-          const i00 = ix * stride + iz, i10 = i00 + stride;
-          const tint = ((ix * 3 + iz * 5) % 7 - 3) * 0.008;
-          g.pushQuadSmooth([t01, t11, t10, t00],
-            panelNormals(roofNormals, [i00 + 1, i10 + 1, i10, i00], 1),
-            [tc(u0, v1, tint), tc(u1, v1, tint), tc(u1, v0, tint), tc(u0, v0, tint)], uStep, vStep);
-          g.pushQuadSmooth([d00, d10, d11, d01],
-            panelNormals(soffitNormals, [i00, i10, i10 + 1, i00 + 1], -1), soffitColors, uStep, vStep);
-        } else {
-          g.pushQuadSmooth([t01, t11, t10, t00],
-            [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
-            [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
-          quad(g, d00, d10, d11, d01, under, uStep, vStep);
-        }
-        if (iz === 0) quad(g, d00, t00, t10, d10, edge, uStep, thick / UV_METRIC);
-        if (iz === segZ - 1) quad(g, d11, t11, t01, d01, edge, uStep, thick / UV_METRIC);
-        if (ix === 0) quad(g, d01, t01, t00, d00, edge, vStep, thick / UV_METRIC);
-        if (ix === segX - 1) quad(g, d10, t10, t11, d11, edge, vStep, thick / UV_METRIC);
+          const low = [a, b, c, d];
+          g.pushQuadSmooth(low.map(p => p.base), blend(low, 'down', -1), bottom, uStep, vStep);
+        } else quad(g, a.base, b.base, c.base, d.base, under, uStep, vStep);
+        if (iz === 0) close(a, b, uStep);
+        if (iz === segZ - 1) close(c, d, uStep);
+        if (ix === 0) close(d, a, vStep);
+        if (ix === segX - 1) close(b, c, vStep);
       }
+      left = right;
     }
   }
   // 보행 통과형 다중 반원 홍예문 석축 (6분할 반원 아치 스팬드럴 + 천장 볼트 + 이맛돌 키스톤)
   archPortalWall(cx, y0, cz, w, h, d, ry, openings, stoneHex, darkHex) {
-    const cs = Math.cos(ry), sn = Math.sin(ry), hz = d * 0.5;
-    const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
-    const gs = this.b.stone, gd = this.b.dark;
-    const front = this.rgb(stoneHex, 1.0);
-    const back = this.rgb(stoneHex, 0.93);
-    // 홍예 천장: 예전엔 거의 검은 darkHex(선형 0.7 %)라 낮에도 구멍처럼 새까맸음. 실제 홍예 안은 그늘진 화강석이라 석재색의 절반 밝기로(아래를 보는 면이라 조명이 더 어둡게 함)
+    const hz = d * 0.5, pt = localPoint(cx, cz, ry);
+    const front = this.rgb(stoneHex), back = this.rgb(stoneHex, 0.93);
     const vault = this.rgb(stoneHex, 0.5);
+    const pier = (left, right) => {
+      if (right > left + 0.05) {
+        this.box('stone', ...pt((left + right) * 0.5, y0, 0), right - left, h, d, ry, stoneHex);
+      }
+    };
     let cursor = -w * 0.5;
-
     for (const op of openings) {
-      if (op.x0 > cursor + 0.05) {
-        const pw = op.x0 - cursor;
-        const pcx = (cursor + op.x0) * 0.5;
-        this.box('stone', cx + pcx * cs, y0, cz - pcx * sn, pw, h, d, ry, stoneHex);
-      }
-      const ow = op.x1 - op.x0;
-      const ocx = (op.x0 + op.x1) * 0.5;
-      const rArch = Math.min(ow * 0.5, op.h * 0.42);
-      const springY = y0 + op.h - rArch;
-      const crownY = y0 + op.h;
-
-      // 아치 상부 인방 석축
+      pier(cursor, op.x0);
+      const width = op.x1 - op.x0, center = (op.x0 + op.x1) * 0.5;
+      const radius = Math.min(width * 0.5, op.h * 0.42), crown = y0 + op.h;
       if (h > op.h + 0.15) {
-        this.box('stone', cx + ocx * cs, crownY, cz - ocx * sn, ow, h - op.h, d, ry, stoneHex);
+        this.box('stone', ...pt(center, crown, 0), width, h - op.h, d, ry, stoneHex);
       }
-      // 6분할 반원 홍예 스팬드럴 + 어두운 홍예 천장 볼트
-      const segs = 6;
-      for (let i = 0; i < segs; i++) {
-        const a0 = Math.PI - (i / segs) * Math.PI;
-        const a1 = Math.PI - ((i + 1) / segs) * Math.PI;
-        const ax0 = ocx + Math.cos(a0) * (ow * 0.5), ay0 = springY + Math.sin(a0) * rArch;
-        const ax1 = ocx + Math.cos(a1) * (ow * 0.5), ay1 = springY + Math.sin(a1) * rArch;
-        const segU = Math.abs(ax1 - ax0) / UV_METRIC;
-        // 전면(+hz) & 후면(-hz) 곡선 스팬드럴
-        const f0 = pt(ax0, ay0, hz), f1 = pt(ax1, ay1, hz), ft1 = pt(ax1, crownY, hz), ft0 = pt(ax0, crownY, hz);
-        const k0 = pt(ax0, ay0, -hz), k1 = pt(ax1, ay1, -hz), kt1 = pt(ax1, crownY, -hz), kt0 = pt(ax0, crownY, -hz);
-        quad(gs, f0, f1, ft1, ft0, front, segU, rArch / UV_METRIC);
-        quad(gs, k1, k0, kt0, kt1, back, segU, rArch / UV_METRIC);
-        // 홍예 천장 볼트 (내부 아치 곡면)
-        quad(gd, f1, f0, k0, k1, vault, segU, d / UV_METRIC);
+      // Adjacent arch sections share the ends of the vault and the two spandrels.
+      const section = i => {
+        const angle = Math.PI - (i / 6) * Math.PI;
+        const x = center + Math.cos(angle) * (width * 0.5), y = crown - radius + Math.sin(angle) * radius;
+        return { x, f: pt(x, y, hz), ft: pt(x, crown, hz), b: pt(x, y, -hz), bt: pt(x, crown, -hz) };
+      };
+      let left = section(0);
+      for (let i = 1; i <= 6; i++) {
+        const right = section(i), u = Math.abs(right.x - left.x) / UV_METRIC;
+        quad(this.b.stone, left.f, right.f, right.ft, left.ft, front, u, radius / UV_METRIC);
+        quad(this.b.stone, right.b, left.b, left.bt, right.bt, back, u, radius / UV_METRIC);
+        quad(this.b.dark, right.f, left.f, left.b, right.b, vault, u, d / UV_METRIC);
+        left = right;
       }
-      // 중앙 이맛돌(키스톤) 돌출 강조
-      this.box('stone', cx + ocx * cs, crownY - 0.35, cz - ocx * sn, 0.95, 1.15, d + 0.38, ry, 0xddd6ca);
+      this.box('stone', ...pt(center, crown - 0.35, 0), 0.95, 1.15, d + 0.38, ry, 0xddd6ca);
       cursor = op.x1;
     }
-    if (w * 0.5 > cursor + 0.05) {
-      const pw = w * 0.5 - cursor;
-      const ocx = (cursor + w * 0.5) * 0.5;
-      this.box('stone', cx + ocx * cs, y0, cz - ocx * sn, pw, h, d, ry, stoneHex);
-    }
+    pier(cursor, w * 0.5);
   }
   // ── OSM 실측 다각형 외곽 프리미티브 (A03 고척스카이돔 등, 중심 기준 별모양 다각형) ──
   // 외곽 [[x,z],...]을 음의 부호 면적(= pushQuad 외향 법선) 순서로 정렬하고 k배 등방 스케일
@@ -614,21 +525,18 @@ export class LandmarkAssembler {
   }
   // 다각형 직립 압출 (측벽 외향 + 선택적 상단 팬 캡), P는 orientPoly 결과
   polyPrism(bucket, P, y0, h, hex, capTop = true) {
-    const g = this.b[bucket];
-    const y1 = y0 + h, n = P.length, vH = h / UV_METRIC;
-    for (let i = 0; i < n; i++) {
-      const a = P[i], b = P[(i + 1) % n];
-      const sh = 0.88 + 0.12 * Math.abs(Math.cos(Math.atan2(b[1] - a[1], b[0] - a[0])));
-      const [r, gr, bl] = this.rgb(hex, sh);
-      const uS = Math.hypot(b[0] - a[0], b[1] - a[1]) / UV_METRIC;
-      g.pushQuad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], r, gr, bl, uS, vH);
+    const g = this.b[bucket], y1 = y0 + h;
+    for (let i = 0; i < P.length; i++) {
+      const [x, z] = P[i], [u, v] = P[(i + 1) % P.length];
+      const dx = u - x, dz = v - z;
+      const wall = this.rgb(hex, 0.88 + 0.12 * Math.abs(Math.cos(Math.atan2(dz, dx))));
+      g.pushQuad(x, y0, z, u, y0, v, u, y1, v, x, y1, z, ...wall, Math.hypot(dx, dz) / UV_METRIC, h / UV_METRIC);
     }
     if (capTop) {
-      const [rT, gT, bT] = this.rgb(hex, 1.04);
-      for (let i = 0; i < n; i++) {
-        const a = P[i], b = P[(i + 1) % n];
-        g.pushTri(0, y1, 0, a[0], y1, a[1], b[0], y1, b[1], rT, gT, bT,
-          0, 0, a[0] / UV_METRIC, a[1] / UV_METRIC, b[0] / UV_METRIC, b[1] / UV_METRIC);
+      const cap = this.rgb(hex, 1.04);
+      for (let i = 0; i < P.length; i++) {
+        const [x, z] = P[i], [u, v] = P[(i + 1) % P.length];
+        g.pushTri(0, y1, 0, x, y1, z, u, y1, v, ...cap, 0, 0, x / UV_METRIC, z / UV_METRIC, u / UV_METRIC, v / UV_METRIC);
       }
     }
   }
@@ -640,26 +548,22 @@ export class LandmarkAssembler {
   polyDome(bucket, P, y0, H, ax, az, rings, hex, hexTop = hex, expo = 2.2) {
     const g = this.b[bucket];
     const n = P.length;
+    const base = this.rgb(hex), top = this.rgb(hexTop);
     let prev = this.domeRing(P, ax, az, 1, y0, H, expo);
     for (let k = 1; k <= rings; k++) {
       const t = k / rings;
       const cur = this.domeRing(P, ax, az, 1 - t, y0, H, expo);
-      _tmpCol.setHex(hex, THREE.SRGBColorSpace);
-      const c0 = [_tmpCol.r, _tmpCol.g, _tmpCol.b];
-      _tmpCol.setHex(hexTop, THREE.SRGBColorSpace);
       const mix = Math.min(1, t * 1.25), sh = 0.9 + 0.12 * t;
-      const r = Math.min(1, (c0[0] + (_tmpCol.r - c0[0]) * mix) * sh);
-      const gr = Math.min(1, (c0[1] + (_tmpCol.g - c0[1]) * mix) * sh);
-      const bl = Math.min(1, (c0[2] + (_tmpCol.b - c0[2]) * mix) * sh);
+      const color = base.map((v, i) => Math.min(1, (v + (top[i] - v) * mix) * sh));
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const a = prev[i], b = prev[j], c = cur[j], d = cur[i];
         const uS = Math.hypot(b[0] - a[0], b[2] - a[2]) / UV_METRIC;
         const vS = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / UV_METRIC;
         if (k === rings) {
-          g.pushTri(...a, ...b, ...c, r, gr, bl, 0, 0, uS, 0, uS * 0.5, vS);
+          g.pushTri(...a, ...b, ...c, ...color, 0, 0, uS, 0, uS * 0.5, vS);
         } else {
-          g.pushQuad(...a, ...b, ...c, ...d, r, gr, bl, uS, vS);
+          quad(g, a, b, c, d, color, uS, vS);
         }
       }
       prev = cur;
@@ -702,6 +606,23 @@ if (BOSINGAK_SPEC?.roof1 && !BOSINGAK_SPEC.roof) {
   b.c2z = b.c1z;
 }
 
+// Fit two flights and a 1.25 m landing to the existing 5.7 m rise.
+// The treads and both decks are also the walk surfaces before the model loads.
+export function nodeulSteps() {
+  const slabs = [
+    ['accent', -2, 5.88, 0, 12.6, .18, 6.4, 0xb08052, 0, 0, true],
+    ['accent', -2, -1.2, 17.4, 72.96, 1.56, 8.8, 0xb08052],
+  ];
+  for (let i = 0; i < 3; i++) slabs.push(['accent', -2, -1, 22.4 + i * 1.15, 71 - i * 2, 1.32 - i / 10, 1.2, 0xba8856]);
+  let z = 3.2;
+  for (let i = 1; i < 32; i++) {
+    const run = i === 16 ? 1.25 : .285;
+    slabs.push(['stone', -6.25, -.44, z + run / 2, 2.5, 6.5 - i * 5.7 / 32, run, i === 16 ? 0xb08052 : 0xd2ccc0]);
+    z += run;
+  }
+  return slabs;
+}
+
 // The National Museum map pin sits on the middle step of the east wing.
 // Use the same stone boxes for walking and drawing, even before the near mesh loads.
 export function museumPlatforms({ x0, x1, z0, z1, dir }) {
@@ -738,7 +659,10 @@ export function localFrame(A, ry) {
   const cs = Math.cos(ry), sn = Math.sin(ry);
   const P = (lx, lz) => [lx * cs + lz * sn, -lx * sn + lz * cs];
   const V = (lx, y, lz) => { const [x, z] = P(lx, lz); return [x, y, z]; };
-  const box = (b, lx, y, lz, w, h, d, hex, bayW = 0, floorH = 0) => { const [x, z] = P(lx, lz); A.box(b, x, y, z, w, h, d, ry, hex, bayW, floorH); };
+  const box = (b, lx, y, lz, w, h, d, hex, bayW = 0, floorH = 0, capBottom = false) => {
+    const [x, z] = P(lx, lz);
+    A.box(b, x, y, z, w, h, d, ry, hex, bayW, floorH, capBottom);
+  };
   const boxes = list => { for (const a of list) box(...a); };
   const col = (lx, y0, lz, r, h, hex = 0xa22d20) => { const [x, , z] = V(lx, 0, lz); A.frustum('heritage', x, y0, z, r, r, r * 0.9, r * 0.9, h, 10, 0, hex, 0, 0, false, false); };
   const stairs = (lx0, lx1, z0, dir, yTop, yBot, run, hex) => {
@@ -796,14 +720,46 @@ const FAR_OP = { f: 'frustum', b: 'box', r: 'ringShell' };
 function buildFarSilhouette(id, mat) {
   const A = new LandmarkAssembler();
   const shapes = LM.farShapes[id];
-  if (shapes) {
+  // gen_a62_jongno_tower.py uses three cores and a hollow upper floor.
+  // Work in the same local axes as the near mesh, with the catalog palette.
+  if (id === 'jongno-tower' && shapes?.length === 4) {
+    const ry = shapes[0][7], { box, V } = localFrame(A, ry);
+    A.frustum('glass', ...V(0, -4, .45), 28.8, 18.5, 28.8, 15.3, 91.5, 12, ry, shapes[0][8]);
+    for (const [x, z] of [[-29.3, 2.54], [29.54, 4.42], [.64, -15.22]])
+      box('glass', x, -4, z, 8.5, 137, 7.6, shapes[1][8]);
+    A.ringShell('glass', 0, 122, 0, 13.4, 32.4, 13.4, 32.4, 11.5, 12, .635, ry, shapes[3][8]);
+  } else if (id === 'kyobo-tower' && shapes?.length === 3) {
+    const ry = shapes[0][7], brick = shapes[0][8], glass = shapes[2][8];
+    const { box, V } = localFrame(A, ry);
+    for (const s of [-1, 1]) {
+      const z = s * 19.95;
+      box('glass', 0, -4, z, 48.4, 112, 22, brick);
+      // The two crowns have an opening above the recessed glazing.
+      for (const x of [-15.7, 15.7]) box('glass', x, 108, z, 17, 9.9, 22, brick);
+      A.box('glass', ...V(0, 115.1, s * 29.53), 14.4, 2.8, 2.76, ry, brick, 0, 0, true);
+      A.box('glass', ...V(s * 22.15, 10.96, 0), 4.01, 6.92, 17.9, ry, brick, 0, 0, true);
+    }
+    box('glass', 0, -4, 0, 35.4, 17, 17.9, glass);
+    box('glass', 0, .45, 0, 14.66, 91.64, 18.66, glass);
+    A.box('glass', 0, 91.96, 0, 20.59, 14.72, 18.9, ry, glass, 0, 0, true);
+  } else if (shapes) {
     // A positive wall tag measures V down from the eaves, a negative tag up from
     // the foot of a multi-part building so the courses meet at the seams.
     // Reserve negative U bands 64 units apart in the existing UV buffer.
     const walls = LM.skyline?.walls[id], { uv, nor } = A.b.glass;
+    const wang = id === 'wangsimni-station';
+    // One continuous deck in sky_wangsimni.py, slightly narrower than
+    // the annex above it. Keep the slots at the west facade open.
+    if (wang) {
+      const ry = shapes[0][7];
+      A.box('glass', ...localFrame(A, ry).V(-5, 9, -14), 65, 1.2, 221, ry, shapes[0][8], 0, 0, true);
+    }
     let i = 0;
     for (const [op, ...args] of shapes) {
       const start = uv.length, finish = walls?.[i++];
+      // Only the slabs above the tracks need a downward face.
+      if (op === 'b' && (wang && args[1] === 8.6 ||
+          id === 'seoul-station' && (args[1] === 9 || args[1] === 9.1))) args[10] = true;
       A[FAR_OP[op]]('glass', ...args);
       if (!finish) continue;
       for (let j = start; j < uv.length; j += 6) {
@@ -857,11 +813,7 @@ function buildFarSilhouette(id, mat) {
     return null;
   }
   const geo = A.b.glass.toGeometry();
-  if (!geo) return null;
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  return mesh;
+  return geo && new THREE.Mesh(geo, mat);
 }
 
 // ── 동적 충돌 폴리곤 생성 (광화문 3홍예문 보행 통과 포함) ────────────────
@@ -1076,8 +1028,20 @@ function buildLandmarkFootprints(lm, gy) {
     return [roundFootprint(x, z, o.drumR + 0.5, o.segs, gy + o.topY)];
   }
   if (id === 'nodeul-island') {
-    // 중앙 통경광장,남측 노들마당,북측 한강 보드워크 완전 개방, 동측 라이브하우스,서측 노들서가 본체만 충돌 처리
-    return wingFootprints(x, z, gy, NODEUL_SPEC);
+    // 동서 건물 사이 통로와 계단 입구는 비우고 계단 옆면과 상부 난간을 막는다.
+    const o = NODEUL_SPEC;
+    const wall = (l, r, a, b, h) => rotPolyFootprint(x, z, l, r, a, b, o.ry, gy + h);
+    const guard = (l, z) => Object.assign(wall(l, 3.5, z - .05, z + .05, 7.2), { low: gy + 6 });
+    // Close the solid north end below the top step. The passage under the deck stays open.
+    return [
+      ...wingFootprints(x, z, gy, o), wall(-7.5, -5, 3.2, 3.32, 5.4),
+      guard(-7.5, -3.05), guard(-5.08, 3.05),
+      ...[[3.05,7.475,7.14], [7.475,8.725,4.29], [8.725,13,4.29]].map(([a,b,h], i) => {
+        const fp = wall(-5.13, -5.03, a, b, h);
+        if (i !== 1) fp.ridge = [...fp.pts.subarray(0, 4), 2.85, b - a, 0];
+        return fp;
+      }),
+    ];
   }
   if (id === 'dmc-mbc') {
     const o = DMC_MBC_SPEC;
@@ -1113,7 +1077,9 @@ function buildLandmarkFootprints(lm, gy) {
   }
   if (id === 'daehanmun') {
     // 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단,계단은 보행)
-    const o = DAEHANMUN_SPEC, out = [];
+    const o = DAEHANMUN_SPEC, out = [], { R } = localFrame(null, o.ry);
+    lm.plat = [[6.9, -3.75, 3.75, .1], [6, 3.74, 5.76, .08]].map(([w, a, b, h]) =>
+      ({ pts: R([[-w, a], [w, a], [w, b], [-w, b]]), h }));
     for (const lx of o.colX) for (const lz of o.colZ) out.push(rotPolyFootprint(x, z, lx - 0.38, lx + 0.38, lz - 0.38, lz + 0.38, o.ry, gy + o.D + o.colH));
     return out;
   }
@@ -1127,13 +1093,13 @@ function buildLandmarkFootprints(lm, gy) {
     return [r(o.ver, t), r(o.porS, t), r(o.porW, t), r(o.porE, t), r(o.corr, gy + 4.5), localPolyFootprint(x, z, o.mus, o.ry, gy + o.musTop)];
   }
   if (id === 'cgp-gate') {
-    // 중앙 아치 통로(받침대 사이 ±10.6m)를 비우고 아치 받침대,매표 키오스크,양단 화단만 회전 폴리곤 충돌 처리
+    // 누각 아래 중앙 통로는 비우고 기둥과 관리실, 양쪽 높이가 다른 화단만 막는다.
     const o = CGP_GATE_SPEC, pd = o.pedestal, kk = o.kiosk, pl = o.planter, out = [];
     for (const s of [-1, 1]) {
       const fx = s * o.footX, kx = s * kk.x;
-      out.push(rotPolyFootprint(x, z, fx - pd.w / 2, fx + pd.w / 2, -pd.d / 2, pd.d / 2, o.ry, gy + pd.top + 0.22));
+      out.push(rotPolyFootprint(x, z, fx - pd.w / 2, fx + pd.w / 2, -pd.d / 2, pd.d / 2, o.ry, gy + 4.96));
       out.push(rotPolyFootprint(x, z, kx - kk.w / 2 - 0.1, kx + kk.w / 2 + 0.1, kk.z - kk.d / 2 - 0.1, kk.z + kk.d / 2 + 0.1, o.ry, gy + kk.h + 0.6));
-      out.push(rotPolyFootprint(x, z, Math.min(s * pl.x0, s * pl.x1), Math.max(s * pl.x0, s * pl.x1), -pl.d / 2, pl.d / 2, o.ry, gy + pl.h + 0.6));
+      out.push(rotPolyFootprint(x, z, Math.min(s * pl.x0, s * pl.x1), Math.max(s * pl.x0, s * pl.x1), -pl.d / 2, pl.d / 2, o.ry, gy + (s < 0 ? .34 : 3.17)));
     }
     return out;
   }
@@ -1376,12 +1342,15 @@ export function* landmarkSteps({
         const z = baseD / 2 + .2 + i * run;
         return { pts: R([[-half,z],[half,z],[half,z+run],[-half,z+run]]), h: D - i * rise };
       });
-    } else if (meta.id === 'national-museum') {
-      const { east, west, ry } = NMK_SPEC, { R } = localFrame(null, ry);
-      entry.plat = [east, west].flatMap(museumPlatforms).map(([, x, y, z, w, h, d]) => {
+    } else if (meta.id === 'national-museum' || meta.id === 'nodeul-island') {
+      const island = meta.id === 'nodeul-island';
+      const { east, west, ry } = island ? NODEUL_SPEC : NMK_SPEC, { R } = localFrame(null, ry);
+      const floors = island ? nodeulSteps() : [east, west].flatMap(museumPlatforms);
+      entry.plat = [...(entry.plat || []), ...floors.map(([, x, y, z, w, h, d]) => {
         const l = x - w / 2, r = x + w / 2, a = z - d / 2, b = z + d / 2;
-        return { pts: R([[l,a],[r,a],[r,b],[l,b]]), h: y + h };
-      });
+        // Match the Float32 edges of the drawn treads even on a rotated riser.
+        return { pts: R([[l,a],[r,a],[r,b],[l,b]]).map(p => p.map(Math.fround)), h: y + h };
+      })];
     }
     entries.push(entry);
 
@@ -1476,10 +1445,10 @@ export function* landmarkSteps({
     }
   }
 
-  // 부팅/지연 로드 시 반투명 Cutaway 셰이더 변형 사전 예열 (런타임 토글 히치 0)
+  // 실제 건물에 쓰는 재질만 프레임별로 나눠 준비한다.
   yield;
   if (zeroHitch?.prewarmSteps) {
-    yield* zeroHitch.prewarmSteps(allMats, [glassTex.map, glassTex.emissiveMap], allMats);
+    yield* zeroHitch.prewarmSteps(allMats, glassTex);
   }
 
   // [SENTINEL-08] 히어로 빌더 지연 로드: 청크 도착 → 기존과 동일한 조립,머티리얼,그림자 규칙으로 nearGroup을 채운다.
@@ -1876,8 +1845,7 @@ export function* landmarkSteps({
     root.clear();
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
     for (const detach of borrowedBindings) detach();
-    glassTex.map?.dispose?.();
-    glassTex.emissiveMap?.dispose?.();
+    for (const tex of glassTex) tex.dispose?.();
     if (wetFrontage.value === frontage) wetFrontage.value = null;
     frontage?.dispose();
     if (streetIrradiance.value === probes) streetIrradiance.value = null;
@@ -1912,6 +1880,7 @@ export function* landmarkSteps({
     for (let index = 0; index < platE.length; index++) {
       const e = platE[index], lx = x - e.x, lz = z - e.z;
       if (lx * lx + lz * lz > e.r * e.r) continue;
+      if (e.id === 'daehanmun' && e.khs?.[0]?.obj) continue; // use the streamed gate's paving
       // The streamed Seokjojeon stair starts closer to the facade than the
       // fallback model. Blend its bottom landing into the garden path.
       if(e.id==='seokjojeon'&&e.khs?.[0]?.obj){

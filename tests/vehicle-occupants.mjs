@@ -26,7 +26,7 @@ for (const id of ids) assert.ok(CABIN[id], `${id}: 좌석표에 없으면 밖에
 
 // 2. 머리는 천장 아래에
 const scene = new THREE.Scene(), P = new THREE.Vector3();
-let seated = 0;
+let seated = 0, held = 0;
 for (const id of ids) {
   const model = Models.create(id); if (!model) continue;
   scene.add(model);
@@ -39,11 +39,17 @@ for (const id of ids) {
     const at = b => model.worldToLocal(tall.obj.getObjectByName(b).getWorldPosition(new THREE.Vector3())), head = at('Head'), [x, y, z] = cabin.seats[i];
     assert.ok(Math.abs(head.x - x) < .08, `${id} 자리 ${i}: 머리가 옆으로 ${(head.x - x).toFixed(2)}`);
     assert.ok(head.y > y + .45 && head.y + .16 < cabin.roofOver(x)(head.z) + .02, `${id} 자리 ${i}: 머리 높이 ${head.y.toFixed(2)}, 천장 ${cabin.roofOver(x)(head.z).toFixed(2)}`);
+    // 운전자는 등받이에 기대고 두 손이 모형의 운전대 테를 쥔다. pickup_ev의 운전대는 좌석에서 1 m 앞이라 닿지 않는다
+    if (drives && cabin.wheel && id !== 'pickup_ev') {
+      const lean = cabin.lean ?? -.41, rim = cabin.grip || cabin.rim || .175, far = id === 'plane_4s' ? .16 : .11;
+      for (const s of 'LR') { const k = model.worldToLocal(tall.joints[`Middle1.${s}`].getWorldPosition(new THREE.Vector3())), dy = k.y - cabin.wheel[0], dz = k.z - cabin.wheel[1], gap = Math.hypot(Math.hypot(k.x - x, dy * Math.cos(lean) + dz * Math.sin(lean)) - rim, dz * Math.cos(lean) - dy * Math.sin(lean)); assert.ok(gap < far, `${id}: 손(${s})과 운전대 테 사이 ${gap.toFixed(2)} m`); }
+      assert.ok(cabin.wheel[1] - model.worldToLocal(tall.joints['UpperArm.L'].getWorldPosition(new THREE.Vector3())).z > .15, `${id}: 가슴이 운전대에 닿는다`); held++;
+    }
     seated++;
   }
   model.removeFromParent();
 }
-assert.ok(seated > 20, `앉혀 본 자리 ${seated}`);
+assert.ok(seated > 20 && held > 14, `앉혀 본 자리 ${seated}, 운전대를 쥔 사람 ${held}`);
 
 // 3. 유리: 켜면 투명한 메시 하나, 끄면 차의 형상과 보임이 그대로 돌아온다 (기체의 유리는 모형이 이미 비친다)
 const state = m => { const l = []; m.traverse(o => { if (o.isMesh) l.push([o, o.geometry, o.visible]); }); return l; };

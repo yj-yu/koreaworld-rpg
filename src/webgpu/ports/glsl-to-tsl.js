@@ -160,7 +160,7 @@ class Parser {
       }
       const d = this.declarators(type);
       if (q.has('uniform')) for (const v of d.list) g.uniforms.set(v.name, { type, size: v.size && v.size.v });
-      else if (q.has('varying') || q.has('in') || q.has('out') || q.has('attribute')) for (const v of d.list) g.varyings.set(v.name, { type, attribute: q.has('attribute') });
+      else if (q.has('varying') || q.has('in') || q.has('out') || q.has('attribute')) for (const v of d.list) g.varyings.set(v.name, { type, size: v.size && v.size.v, attribute: q.has('attribute') });
       else g.consts.push(d);
     }
     return g;
@@ -255,6 +255,8 @@ export class Shader {
     return type === 'bool' ? val(TSL.bool(false), type) : isMat(type) ? val(TSL[type](TSL.float(0)), type) : val(TSL[type](TSL.float(0)), type);
   }
 
+  // Whether the text reads or writes a varying that is a list.
+  lists(body) { let found = false; walk(body, x => { found ||= x.k === 'index' && x.a.k === 'name' && !!this.g.varyings.get(x.a.v)?.size; }); return found; }
   statement(s, scope) {
     switch (s.k) {
       case 'declare': for (const d of s.list) scope.vars.set(d.name, this.store(d.init ? this.eval(d.init, scope) : this.zero(s.type), this.g.structs.has(s.type) ? undefined : s.type)); return;
@@ -266,8 +268,14 @@ export class Shader {
         return;
       }
       case 'for': {
+        const from = this.eval(s.from, scope), to = this.eval(s.to, scope);
+        // The stages pass no lists. Each entry travels on its own and is reached by number, so such a loop is written out.
+        if (s.op === '<' && from.c !== undefined && to.c !== undefined && this.lists(s.body)) {
+          for (let k = from.c; k < to.c; k++) { const turn = this.child(scope); turn.vars.set(s.v, num(k, s.type)); this.statement(s.body, turn); }
+          return;
+        }
         const name = 'k' + this.loops++;
-        Loop({ start: this.eval(s.from, scope).n, end: this.eval(s.to, scope).n, type: s.type, condition: s.op, name }, args => {
+        Loop({ start: from.n, end: to.n, type: s.type, condition: s.op, name }, args => {
           const inner = this.child(scope); inner.vars.set(s.v, val(args[name], s.type)); this.statement(s.body, inner);
         });
         return;

@@ -66,7 +66,10 @@
         if (old.play && old.lat && t0 - old.t < (old.hid ? 36e5 : 3e5) && !S.getItem('koop.resume'))
           S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3 }));
       }
-      const ask = new URLSearchParams(location.search).get('lean'); if (ask) W.__koopLean = lean = Math.min(2, ask | 0);
+      // 최저 화질 (public/lib/lite.js): 도시를 올려 두는 범위도 가장 작은 단계로 연다. 모듈이 읽기 전에 정해 둔다. ?lite=1로 시험.
+      const Q = new URLSearchParams(location.search), ask = Q.get('lean'), lite = Q.get('lite') || +(read(localStorage, 'seoulworld.ui.v1')?.q === 'lite');
+      if (+lite) { D.documentElement.classList.add('lite'); W.__koopLite = 1; W.__koopLean = lean = 2; }
+      if (ask) W.__koopLean = lean = Math.min(2, ask | 0);
       const save = () => { try { S.setItem(K, JSON.stringify(run)); } catch {} };
       const at = W.__koopRun = () => {
         const g = W.__game, P = g?.st?.pos, O = g?.manifest?.origin, I = g?.renderer?.info;
@@ -265,6 +268,11 @@
     .ld-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ld-mute); font-variant-numeric: tabular-nums; }
     .ld-pick b { color: var(--ld-ink); font-weight: 700; }
     .ld-pick button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--ld-line); color: var(--ld-mute); font-size: 11px; font-weight: 600; transition: background .14s, color .14s, border-color .14s; }
+    #ld-lite { all: unset; align-self: flex-start; cursor: pointer; padding: 6px 14px; margin: 2px 0 6px; border-radius: 999px; border: 1px solid rgba(244, 241, 234, .3); color: var(--ld-ink); font-size: 12.5px; font-weight: 700; }
+    #ld-lite[hidden] { display: none; }
+    #ld-lite:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    /* 최저 화질: 화면 전체를 다시 읽는 흐림 효과는 내장 그래픽에 무겁다. */
+    .lite *, .lite *::before, .lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
     .ld-pick button:hover { background: rgba(244, 241, 234, .08); border-color: rgba(244, 241, 234, .3); color: var(--ld-ink); }
     #ld-rst { display: none; }
     /* 시작 버튼 자리는 미리 비워 두어, 준비가 끝나 버튼이 나올 때 화면이 밀리지 않는다. */
@@ -733,7 +741,7 @@
         <div class="ui-row"><div><b id="pref-7">몰입 모드</b><small class="uc-kb">F4 또는 Esc로 화면 표시 복원</small><small class="uc-tc">화면을 한 번 탭해 표시 복원</small></div><button type="button" class="ui-b" data-a="immerse">화면 숨기기</button></div>
       </section>
       <section><h3>그래픽과 소리</h3>
-        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
+        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small><small id="lite-hint" hidden>오래된 컴퓨터용. 흐리고 단순하게 그리는 대신 가장 가볍습니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="lite">최저</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
         <div class="ui-row" id="ui-next" hidden><div><b id="pref-next">새 그래픽 (시험)</b><small>WebGPU로 그립니다. 바꾸면 있던 자리에서 다시 열리고, 이 기기에서 더 느리면 다음부터 지금 그래픽으로 엽니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-next" data-a="next"><i></i></button></div>
         <div class="ui-row" id="ui-sky" hidden>
           <div><b id="pref-2">시간대 고정</b><small>혼자 할 때 하늘과 조명을 고정합니다. 시민의 일과는 계속됩니다.</small></div>
@@ -813,6 +821,7 @@
           <span id="ld-pct" translate="no" aria-hidden="true">0%</span>
         </div>
         <div id="ld-tip" aria-live="polite"></div>
+          <button type="button" id="ld-lite" hidden>오래 걸리나요? 최저 화질로 열기</button>
         <div class="ld-pick"><span>스폰 위치:</span><b id="ld-loc">서울대입구역 (기본)</b><button type="button" id="ld-last" title="지난번에 있던 곳에서 시작">지난 자리</button><button type="button" id="ld-gps" title="현재 GPS 위치로 스폰">GPS</button><button type="button" id="ld-rst">기본값</button></div>
         <div class="ld-cta"><button id="start">누군가의 하루 살아보기</button><button type="button" id="start-new">새 사람 선택</button></div>
       </div>
@@ -1268,6 +1277,16 @@
       const app = { id: 'twin', e: '🛰️', l: '트윈', c: '#0891b2', render: ui => ui.card('🛰️ 디지털 트윈', ui.m('지금 이곳의 실제 날씨, 대기질, 해 위치와 게임을 맞추고, 건물마다 어떤 공공데이터에서 왔는지, 모형이 공식 통계와 얼마나 맞는지 봅니다.')) + [['now', '🌤️ 지금 실제'], ['here', '🏢 이 건물 출처'], ['val', '📏 통계 검증']].map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('컴퓨터에서는 Shift+T 로도 엽니다.') };
       (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); if (auto) setTimeout(() => load().catch(() => {}), 20000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     })();
+  </script>
+  <script>
+    // 로딩이 40초를 넘으면 최저 화질로 다시 여는 단추를 보인다 (public/lib/lite.js)
+    if (!window.__koopLite) setTimeout(() => {
+      const b = document.getElementById('ld-lite'), start = document.getElementById('start');
+      if (start.style.display === 'block' || window.__game?.worldFrames > 0) return;
+      b.hidden = false;
+      b.addEventListener('click', () => { b.disabled = true; import(new URL('lib/lite.js', document.baseURI).href).then(m => { if (!m.reopen('lite')) b.textContent = '이 브라우저가 설정을 저장하지 못해 화질을 바꿀 수 없습니다'; }).catch(() => { b.disabled = false; }); });
+      new MutationObserver(() => { if (start.style.display === 'block') b.hidden = true; }).observe(start, { attributes: true, attributeFilter: ['style'] });
+    }, 40e3);
   </script>
   <script>
     // WebGPU 화면에서 넘어온 경우에만 받는다 (public/lib/come-back.js)

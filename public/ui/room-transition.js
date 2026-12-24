@@ -103,7 +103,8 @@ async function present(kind, name, prepare) {
   panel.id = 'room-transition';
   panel.setAttribute('aria-labelledby', 'room-destination');
   panel.setAttribute('aria-describedby', 'room-state');
-  const icon = kind === 'home' ? 'M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9'
+  const icon = kind === 'home' ? 'M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9' : kind === 'custody' ? 'M12 2.5 20 5.5v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10v-6zM8.5 12l2.5 2.5 4.5-5'
+    : kind === 'er' ? 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'
     : 'M4 4h16l2 6a3 3 0 0 1-5 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-2zM4 14v7h16v-7M9 21v-5h5v5';
   panel.innerHTML = `<style>${style}</style>${skyline}
     <div class="arrival"><div class="sign" aria-hidden="true">

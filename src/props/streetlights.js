@@ -209,7 +209,7 @@ export function postFoot(s) {
   ]);
   s.fragmentShader = patchShader(s.fragmentShader, [
     ['common', '#include <common>\nvarying float vPostY;\nvarying vec2 vPostA;\nfloat pH(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}'],
-    ['roughnessmap_fragment', `#include <roughnessmap_fragment>
+    ['roughnessmap_fragment', /* glsl */ `#include <roughnessmap_fragment>
         vec2 pa=vec2(vPostA.x*6.,vPostY*14.);
         float sp=pH(floor(pa)+floor(vPostA.y)),sp2=pH(floor(pa*vec2(2.,3.))+7.);
         float band=1.-smoothstep(.12+.16*sp,.3+.06*sp2,vPostY);
@@ -228,7 +228,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     streetLight(s);
     s.uniforms.uGlow = uGlow;
     // Pavement grime fades up the post. Keep it off the light and arm.
-    s.fragmentShader = patchShader(s.fragmentShader, [['roughnessmap_fragment', `#include <roughnessmap_fragment>
+    s.fragmentShader = patchShader(s.fragmentShader, [['roughnessmap_fragment', /* glsl */ `#include <roughnessmap_fragment>
         float grit=1.-smoothstep(.04,.78,vPostY);
         diffuseColor.rgb*=1.-grit*vec3(.39,.45,.51);
         roughnessFactor=mix(roughnessFactor,.84,grit);`]]);
@@ -250,7 +250,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   poolMat.uniforms.uTrace = tracePass;
   poolMat.uniforms.uPool = { value: 1 };
   poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'uniform float uTrace,uPool;varying float vK;void main(){')
-    .replace('#include <tonemapping_fragment>', `
+    .replace('#include <tonemapping_fragment>', /* glsl */ `
       gl_FragColor.rgb*=vK;
       // The city light map (app-ext/street-glow.js) lights the ground
       // and draws the lamp heads.

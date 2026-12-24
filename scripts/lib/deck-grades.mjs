@@ -39,7 +39,8 @@ function graph(rows) {
         if(end)joints.set(k,v);
         all.push(v);
       }
-      if(abs(v.base-value)>.12)throw Error('Deck joint already split '+k);
+      // Regraded ground can part two deck ends by a few centimetres. They share one node, so the fit joins them again.
+      if(abs(v.base-value)>.25)throw Error('Deck joint already split '+k);
       if(r.pinned || r.constrained || end && (!(r.f&(i===0?8:16)) || r.f>=224))v.low=v.high=v.base;
       v.arms.push(r);
       return v;
@@ -152,11 +153,11 @@ function relax(points,scale) {
 
 // Piecewise linear vertical curves. Keep both ends and recursively bound
 // the maximum difference from the solved profile in metres.
-function simplify(d,y) {
+export function simplify(d,y,slack=.009) {
   const last=d.length-1,out=[0,round(y[0]*1000)];
   function part(a,b) {
     const slope=(y[b]-y[a])/(d[b]-d[a]);
-    let split=-1,err=.009;
+    let split=-1,err=slack;
     for(let i=a+1;i<b;i++) {
       const delta=abs(y[i]-y[a]-slope*(d[i]-d[a]));
       if(delta>err) {err=delta;split=i;}
@@ -168,7 +169,21 @@ function simplify(d,y) {
   return out;
 }
 
-function sample(path,d) {
+// Profiles are stored in steps of 0.1 m along the road and 1 cm in height.
+export function coarse(path) {
+  const out=[];
+  for(let i=0;i<path.length;i+=2) {
+    const s=round(path[i]/100)*100,y=round(path[i+1]/10)*10;
+    if(i && s<=out.at(-2)) {
+      if(i+2<path.length || out.length===2)continue;
+      out.length-=2;
+    }
+    out.push(s,y);
+  }
+  return out;
+}
+
+export function sample(path,d) {
   let j=2;
   return d.map((m,i)=>{
     if(i===0)return path[1]/1000;

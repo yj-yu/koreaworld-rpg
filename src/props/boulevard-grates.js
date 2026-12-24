@@ -7,7 +7,7 @@ export function boulevardGrates(root, coll, heightAt, night) {
   const iron = new MeshStandardMaterial({ color: 0x575652, roughness: .72, metalness: .35 });
   if (night) iron.emissive = night; // the road's own night fill, so the iron is not pitch black on lit paving
   iron.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
       #include <color_fragment>
       #ifdef USE_UV
       vec2 p = vUv-.5;

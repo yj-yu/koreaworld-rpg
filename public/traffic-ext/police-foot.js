@@ -311,6 +311,13 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     get near() { return near; },
     get stunned() { return stunT > 0; },
     get officers() { return officers; },
+    /** 체포가 끝난 뒤 그 차의 경찰관들을 몸째 넘긴다(traffic-ext/custody.js). 아직 몸을 못 받은 사람은 차에 남는다 */
+    take(ag) {
+      const mine = officers.filter(o => o.car === ag), L = mine.filter(o => o.n.d && !o.down && !o.ca);
+      for (const o of mine) if (L.includes(o)) { keepDoing(o.n, null); officers.splice(officers.indexOf(o), 1); } else if (!o.down) remove(o);
+      if (hold && L.includes(hold)) hold = null; ag.ofc = null; ag.pk = null;
+      return L;
+    },
     dispose() {
       for (const o of [...officers]) remove(o);
       if (G().st?.doing === STUNNED) G().st.doing = null;

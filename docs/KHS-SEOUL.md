@@ -112,3 +112,16 @@ node scripts/survey-walks.mjs http://localhost:5173/ build/precincts 4562 4563 4
 Korea Heritage Service, Digital Heritage Service. Adaptations of Geunjeongmun, Geunjeongjeon and Injeongjeon include materials, shading, animated entrances and estimated walk surfaces. Only the central passage is accessible at Geunjeongmun.
 
 Run scripts/survey-walks.mjs, scripts/royal-walk.mjs, scripts/hall-walk.mjs and scripts/heritage-walk.mjs with Node, a running game URL and a separate output directory for each. The survey test starts at each of the 82 approaches. The royal test starts at the two palace entrances.
+
+## 종묘와 성균관의 지도 대조 및 왕복 보행
+
+[국가유산청 종묘 관람코스](https://royal.khs.go.kr/ROYAL/contents/R701000000.do?schGroupCode=jms&schGroupCodeNm=%EC%A2%85%EB%AC%98)와 [국사편찬위원회 성균관 배치도 3쪽](https://contents.history.go.kr/data/pdf/eh/eh_r0240_0010.pdf#page=3)에서 주요 건물의 상대 위치를 대조했습니다. 성균관 경내의 연결 구간은 게임에서 정한 경로입니다. 두 곳의 보행 검사는 실제 개방 범위나 관람 허용 시간을 나타내지 않습니다.
+
+- [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 지도 자료를 ODbL에 따라 사용했습니다. `survey.js`의 `footprint`는 건물 윤곽의 way 번호입니다. 22개 모델은 서울 좌표계로 투영한 면적 중심과 최소 회전 사각형의 축을 사용합니다. 축 중 어떤 방향이 정면인지는 기존 모델을 기준으로 정했습니다. 복수의 건물을 묶은 윤곽, 출입문 위치가 따로 필요한 복합 모델 등은 기존 배치를 유지했습니다.
+- [종묘 서쪽 길](https://www.openstreetmap.org/way/379994148)은 기존 도로 타일에 빠져 있던 부분을 지형에 맞춰 표시합니다. 남신문과 재궁 연결부의 장애물을 피해 선형 일부를 조정했습니다. 폭은 추정값입니다.
+- 게임이 읽은 지면을 2m 간격으로 표본화한 뒤, 두 궁역 GLB의 수직 면 하단을 따라 0.5m 이하 간격으로 지면과의 틈을 검사했습니다. 해당 면의 아랫점을 지면과 겹치도록 내렸습니다. 기존 지형의 절대 표고와 실측 건물의 원본 메시에는 손대지 않았습니다.
+- 개발 서버에서 `node scripts/precinct-walks.mjs http://127.0.0.1:5173/ build/precinct-walks`를 실행합니다. 각 정문 앞에서 시작해 이동 입력으로 첫 지점에 돌아옵니다. 결과 폴더에는 화면과 `report.json`이 저장됩니다.
+
+### Map alignment and walking checks
+
+Map geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. The footprint field records way IDs. The regression test compares the 22 projected centroids with the OSM footprints in `data/palaces/overture-palaces.json`. The tolerance measures agreement with the stored map. Real-world positional error is unknown. The western path follows way 379994148 with local adjustments. Game terrain samples informed the lower edges of the background walls and plinths. These estimates cannot establish the actual ground elevation or legal visitor access.

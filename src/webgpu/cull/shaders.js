@@ -3,7 +3,7 @@ export const PYRAMID_W = 512, PYRAMID_H = 256, LEVELS = 9;
 export const BLOCK = 64; // clusters per workgroup of cull.choose
 export const CLUSTER_BYTES = 32, RANGE_BYTES = 8, VIEW_BYTES = 208, ARGS_BYTES = 48, DISPATCH_AT = 32;
 // Bits of view.mode.
-export const OCCLUDERS = 1, TEST_DEPTH = 2, KEEP_SEEN = 4, SKIP_TINY = 8;
+export const OCCLUDERS = 1, TEST_DEPTH = 2, KEEP_SEEN = 4, SKIP_TINY = 8, ADD_SEEN = 16;
 
 const shared = /* wgsl */`
 struct Cluster { lo: vec3f, first: u32, hi: vec3f, info: u32 }; // info: triangles * 3, bit 9 occluder, bits 10+ range
@@ -39,6 +39,7 @@ fn visible(c: Cluster, id: u32) -> bool {
   if ((range.state & view.need) != view.need) { return false; }
   let occluders = (view.mode & ${OCCLUDERS}u) != 0u;
   if (occluders && (c.info & 512u) == 0u) { return false; }
+  if ((view.mode & ${ADD_SEEN}u) != 0u && seen[id] != 0u) { return true; }
   for (var i = 0u; i < 6u; i++) {
     let p = view.planes[i];
     // The box corner furthest along the plane normal. A little slack covers float rounding.

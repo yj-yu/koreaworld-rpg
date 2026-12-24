@@ -35,6 +35,37 @@ function rig({ ext = true, gl = null } = {}) {
 let n = 0;
 const test = async (name, fn) => { skew = 0; await fn(); n++; console.log('[PASS]', name); };
 
+await test('scene and stepped warmup submit live materials only and release their probe geometry', () => {
+  const { zh, scene, renderer } = rig();
+  const wall = new THREE.MeshStandardMaterial(), pane = new THREE.MeshBasicMaterial({ transparent: true });
+  const calls = [], textures = [], released = new Set();
+  renderer.initTexture = t => textures.push(t);
+  renderer.compile = root => root.traverse(o => {
+    if (!o.isMesh) return;
+    calls.push(o.material);
+    o.geometry.addEventListener('dispose', event => released.add(event.target));
+  });
+  const map = new THREE.Texture();
+  zh.prewarmShaders([wall, pane], [map]);
+  assert.deepEqual(calls, [wall, pane]);
+  assert.deepEqual(textures, [map]);
+  assert.equal(scene.children.length, 0);
+  assert.equal(released.size, 1);
+  const steps = zh.prewarmSteps([wall, pane], [map]);
+  assert.equal(steps.next().done, false);
+  assert.equal(calls.at(-1), wall);
+  assert.equal(steps.next().done, false);
+  assert.equal(calls.at(-1), pane);
+  assert.equal(steps.next().done, false);
+  assert.equal(steps.next().done, true);
+  assert.deepEqual(calls, [wall, pane, wall, pane]);
+  assert.deepEqual(textures, [map, map]);
+  assert.equal(released.size, 2);
+  assert.equal(wall.transparent, false);
+  assert.equal(pane.transparent, true);
+  zh.dispose();
+});
+
 await test('ordinary, shadow and proven vehicle draws preserve the renderer and all six arguments', () => {
   const scene = new THREE.Scene(), camera = new THREE.Camera(), geo = {}, group = {}, obj = { visible: true };
   const surface = {}, car = { plain: {} }, program = {}, draws = [];

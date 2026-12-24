@@ -292,13 +292,14 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
   }
 
   // 직원과 고정 손님(약국, 은행 ATM, 편의점 둘러보기, 헬스 러닝머신 등): buildInterior의 cast
+  const JOB = { pharm: 'pharm', hosp: 'nurse', gym: 'trainer', bank: 'clerk', cloth: 'clerk', book: 'clerk', photo: 'clerk' }[kind] || 'staff'; // what they wear: people/street.js
   const staffCol = parseInt(String(room.c1 || '#555555').slice(1), 16);
   room.cast.forEach((cs, i) => {
     const staff = cs.role !== 'cust'; if (!staff && cs.m !== 'sit' && CREW.has(kind)) return; // shop-crew.js sends its own customers
     const c = staff ? pickCit(c => { const a = +c.age || 40; return a >= 20 && a <= 64 ? 1 : 0; }, name + ':staff:' + i) : pickCit(c => fitW(c, hourAt()));
     const run = cs.m === 'run', sit = cs.m === 'sit' || cs.m === 'eat' || cs.m === 'type';
     add(c, { x: cs.x, z: cs.z, yaw: cs.yaw, y0: cs.y0, role: cs.role, mode: run ? 'walk' : sit ? 'sit' : 'stand', an: run ? 2 : cs.m === 'stand' && random() < 0.4 ? -1 : undefined, st: staff ? (cs.role === 'cook' ? 'cook' : 'work') : run ? 'run' : cs.path ? 'browse' : 'wait',
-      q: staff ? { duty: cs.role, col: cs.role === 'cook' ? 0x34404a : staffCol } : {}, p: { base: cs.yaw, path: cs.path, ph: random() * 6.28 } });
+      q: staff ? { duty: cs.role === 'staff' ? JOB : cs.role, col: cs.role === 'cook' ? 0x34404a : staffCol } : {}, p: { base: cs.yaw, path: cs.path, ph: random() * 6.28 } });
   });
   // 식당 홀 직원: 주문 받고 음식 나르기 (배식 창구 앞에서 기다린다)
   const pass = kind === 'rest' ? [-1.4, -room.D / 2 + 2.15] : null;

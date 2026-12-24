@@ -450,7 +450,7 @@ void main() {
         if (!m.done()) return false;
         if (trusted) return true;
         if (probe) return probe.done();
-        if (!check || gl.getProgramParameter(check, parallel.COMPLETION_STATUS_KHR)) { probe = compare(); clean(); }
+        if (!check || !parallel || gl.getProgramParameter(check, parallel.COMPLETION_STATUS_KHR)) { probe = compare(); clean(); }
         return false;
       },
       // true: the texture now holds blocks. false: it kept its picture.

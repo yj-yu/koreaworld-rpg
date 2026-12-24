@@ -1,5 +1,6 @@
 // 일정 따라가기: 집에 온 사람은 문 앞을 맴돌지 않고 머문다. 공원에서는 앞으로 이어 걷는다. 돌아가는 길이 너무 길면 산책하지 않는다.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../public/', import.meta.url).href;
@@ -93,5 +94,7 @@ for (const blocked of [false, true]) {
   assert.ok(stops < 20, 'does not stop for each new chunk: ' + stops);
   assert.ok(blocked ? far > 4 : far < 1.5, 'goes round a new wall only: ' + far);
 }
+// 집 안의 하루 (life-home.mjs). 전역 문서를 따로 꾸미므로 다른 프로세스에서 돌린다
+execFileSync(process.execPath, [new URL('./life-home.mjs', import.meta.url).pathname], { stdio: 'inherit' });
 console.log('life-stay ok');
 process.exit(0);

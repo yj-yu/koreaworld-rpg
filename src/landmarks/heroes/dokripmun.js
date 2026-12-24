@@ -1,4 +1,5 @@
 // 독립문과 영은문 주초. https://encykorea.aks.ac.kr/Article/E0015980 및 E0037622
+import { verticalDisc } from '../shapes.js';
 import { DOKRIPMUN_SPEC, localFrame } from '../index.js';
 
 export function buildDokripmun(A) {
@@ -6,14 +7,7 @@ export function buildDokripmun(A) {
   const W = o.W, D = o.D, hw = W / 2, hd = D / 2, halfPass = o.passW / 2, ry = o.ry, sides = [-1, 1], { P, V } = localFrame(A, ry);
   const box = (x, y, z, w, h, d, c = 0xe6e0d5, b = 'stone') => A.box(b, ...V(x, y, z), w, h, d, ry, c, 0, 0, true);
   // Mirroring x changes both the view direction and the triangle winding.
-  const vDisc = (x, y, z, r, start, end, n, c, s) => {
-    const center = V(s * x, y, z), color = A.rgb(c);
-    const rim = i => {
-      const a = start + (end - start) * (i / n);
-      return V(s * (x + r * Math.cos(a)), y + r * Math.sin(a), z);
-    };
-    for (let i = 0; i < n; i++) A.b.accent.pushTri(...center, ...rim(i), ...rim(i + 1), ...color);
-  };
+  const vDisc = verticalDisc(A, V);
   const phw = o.plinthW / 2, base = 2 * o.pillarR + 0.5, lip = o.corniceH / 2;
   A.archPortalWall(0, -1, 0, W, cY + 1, D, ry, [{ x0: -halfPass, x1: halfPass, h: h + 1 }], granite, 0x393633);
   const shieldY = h + 0.18, shieldZ = hd + 0.19, stone = A.b.stone;

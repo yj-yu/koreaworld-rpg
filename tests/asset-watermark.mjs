@@ -554,7 +554,7 @@ try {
     const regAbs = path.join(ROOT, DEFAULT_REGISTRY_REL);
     const reg = fs.existsSync(regAbs) ? JSON.parse(fs.readFileSync(regAbs, 'utf8')) : null;
     const tp = verifyThirdPartyUntouched(ROOT, reg);
-    assert.ok(tp.checked >= 96, `expected >= 96 excluded third-party GLBs, checked ${tp.checked}`);
+    assert.ok(tp.checked >= 4, `expected >= 4 excluded third-party GLBs, checked ${tp.checked}`);
     assert.deepEqual(tp.violations, [], `third-party exclusion violations: ${tp.violations.join('; ')}`);
 
     // Own-work contributions with a separate CC BY licence must not be

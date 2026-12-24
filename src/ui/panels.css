@@ -134,6 +134,7 @@ html body #npc-drawer .npc-switch { display: none; }
 #ui-menu .pref-col .ui-row > div:first-child { min-width: 0; flex: 1 1 145px; }
 #ui-menu .pref-col .ui-seg { max-width: 100%; flex: 1 1 auto; }
 #ui-menu .pref-col .ui-seg button { min-height: calc(var(--tap) - 6px); flex: 1; text-align: center; white-space: nowrap; padding-inline: 8px; }
+#ui-menu .pref-col .ui-seg[data-s=q] button { flex-basis: auto; padding-inline: 6px; } /* six choices, as wide as their words */
 #ui-menu .pref-col .ui-ctl { max-width: 58%; min-width: 0; }
 #ui-menu .pref-col input { min-width: 0; accent-color: var(--hint); }
 #ui-menu .pref-col .ui-tog.on { background: #91d8ff; }

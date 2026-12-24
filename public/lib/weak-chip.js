@@ -4,6 +4,11 @@
 // draws WebGPU on that one: then the maker differs and the name of the first chip says nothing.
 export const weakName = name => /intel/i.test(name) && /\bU?HD Graphics/i.test(name) && !/iris|arc/i.test(name);
 
+export function chipName(renderer, own = null) {
+  const gl = own || renderer?.getContext?.(), e = gl?.getExtension('WEBGL_debug_renderer_info');
+  return String(gl ? gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : '');
+}
+
 export function weakChip(renderer, doc = globalThis.document) {
   let own = null;
   try {
@@ -12,7 +17,6 @@ export function weakChip(renderer, doc = globalThis.document) {
       if (maker && maker !== 'intel') return false;
       own = doc.createElement('canvas').getContext('webgl2');
     }
-    const gl = own || renderer?.getContext?.(), e = gl?.getExtension('WEBGL_debug_renderer_info');
-    return weakName(String(gl ? gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : ''));
+    return weakName(chipName(renderer, own));
   } catch { return false; } finally { own?.getExtension('WEBGL_lose_context')?.loseContext(); }
 }

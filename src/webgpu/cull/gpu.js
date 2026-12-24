@@ -5,7 +5,7 @@ import { Frustum, Matrix4, Vector2, WebGPUCoordinateSystem } from 'three/webgpu'
 import * as wgsl from './shaders.js';
 
 const { BLOCK, PYRAMID_W, PYRAMID_H, LEVELS } = wgsl;
-const matrix = new Matrix4(), frustum = new Frustum(), size = new Vector2();
+const matrix = new Matrix4(), steady = new Matrix4(), frustum = new Frustum(), size = new Vector2();
 // A camera that stopped drawing gives its buffers back after this many culls of other views.
 const IDLE = 900;
 
@@ -63,7 +63,7 @@ export class CullGPU {
     if (!v) {
       const uniform = () => this.buffer('view', wgsl.VIEW_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
       const data = new ArrayBuffer(wgsl.VIEW_BYTES);
-      this.views.set(camera, v = { pages: new Map(), main: uniform(), occluders: uniform(), F: new Float32Array(data), U: new Uint32Array(data), last: new Float32Array(20), revision: -1, settle: 0, born: this.clock });
+      this.views.set(camera, v = { pages: new Map(), main: uniform(), occluders: uniform(), F: new Float32Array(data), U: new Uint32Array(data), last: new Float32Array(20), shifts: new Set(), revision: -1, settle: 0, born: this.clock });
       v.depthGroup = this.device.createBindGroup({ layout: this.depthLayout, entries: [{ binding: 0, resource: { buffer: v.occluders } }] });
     }
     v.used = this.clock;
@@ -77,6 +77,9 @@ export class CullGPU {
     p = {
       index: this.buffer('index', page.indexCap * 4, U.INDEX | U.STORAGE | U.COPY_SRC),
       args: this.buffer('args', wgsl.ARGS_BYTES, U.INDIRECT | U.STORAGE | U.COPY_SRC),
+      // The cover and the wall are drawn in one pass. Safari before 27.3 can hang the graphics chip when a pass takes two
+      // indirect draws from one buffer (WebKit bug 321876), so the cover reads a copy.
+      coverArgs: page.covers ? this.buffer('cover args', 20, U.INDIRECT | U.COPY_DST) : null,
       seen: this.buffer('seen', page.clusterCap * 4, U.STORAGE),
     };
     const choose = uniform => this.bind(this.choose, { 0: uniform, 1: page.clusterBuffer, 2: page.rangeBuffer, 3: p.seen, 4: page.local, 5: page.blocks, 6: this.pyramid });
@@ -92,7 +95,7 @@ export class CullGPU {
     const p = view.pages.get(page);
     if (!p) return;
     page.unwrap(p);
-    for (const b of [p.index, p.args, p.seen]) b.destroy();
+    for (const b of [p.index, p.args, p.coverArgs, p.seen]) b?.destroy();
     view.pages.delete(page);
   }
 
@@ -126,16 +129,28 @@ export class CullGPU {
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     // A one-off camera is drawn once. Its occluder pass would cost more than it saves.
     const occlude = on && options.occlusion && perspective && !shadow && !camera.isArrayCamera && view.born !== this.clock;
-    const { F, U, last } = view, e = matrix.elements;
+    // light/temporal.js shifts the lens by another part of a pixel in every frame. That does not count as a move.
+    const { F, U, last, shifts } = view, e = matrix.elements, lens = camera.view;
+    const shifted = !!lens?.enabled && lens.width === lens.fullWidth && lens.height === lens.fullHeight, dx = shifted ? lens.offsetX : 0, dy = shifted ? lens.offsetY : 0;
+    if (shifted) {
+      steady.copy(camera.projectionMatrix);
+      steady.elements[8] -= 2 * dx / lens.width; steady.elements[9] += 2 * dy / lens.height;
+      steady.multiply(camera.matrixWorldInverse);
+    } else steady.copy(matrix);
     const key = [size.x, size.y, +on, +occlude];
     let same = view.revision === revision && view.pageCount === live.length;
-    for (let i = 0; same && i < 16; i++) same = last[i] === e[i];
+    // last holds floats, and taking the shift out leaves a rest in the last digits.
+    for (let i = 0; same && i < 16; i++) same = Math.abs(last[i] - steady.elements[i]) <= 1e-7 * (1 + Math.abs(last[i]));
     for (let i = 0; same && i < 4; i++) same = last[16 + i] === key[i];
     // The snapped sun and a parked camera keep their lists. Occlusion needs two more
     // frames after a change, because occluders are those seen in the frame before.
     view.settle = same ? view.settle + 1 : 0;
-    if (same && view.settle > (occlude ? 2 : 0)) return;
-    last.set(e); last.set(key, 16); view.revision = revision; view.pageCount = live.length;
+    const settled = view.settle - (occlude ? 2 : 0), shift = dx + ' ' + dy;
+    if (settled <= 0) shifts.clear();
+    // Each shift of the lens looks past other edges. The clusters add up over all shifts, then the lists hold for every one.
+    if (shifts.has(shift)) return;
+    shifts.add(shift);
+    last.set(steady.elements); last.set(key, 16); view.revision = revision; view.pageCount = live.length;
 
     F.set(e);
     F.fill(0, 16, 40);
@@ -148,7 +163,7 @@ export class CullGPU {
     }
     F[44] = size.x; F[45] = size.y; U[47] = shadow ? 3 : 1;
     const { queue } = this.device;
-    U[46] = (occlude ? wgsl.TEST_DEPTH | wgsl.KEEP_SEEN : 0) | (options.tiny ? wgsl.SKIP_TINY : 0);
+    U[46] = (occlude ? wgsl.TEST_DEPTH : 0) | (occlude || shifted ? wgsl.KEEP_SEEN : 0) | (settled > 0 ? wgsl.ADD_SEEN : 0) | (options.tiny ? wgsl.SKIP_TINY : 0);
     queue.writeBuffer(view.main, 0, F);
     const encoder = this.device.createCommandEncoder({ label: 'cull' });
     if (occlude) {
@@ -171,6 +186,7 @@ export class CullGPU {
       far.end();
     }
     this.run(encoder, view, live, 'chooseMain');
+    if (perspective && !shadow) for (const page of live) if (page.covers) { const p = view.pages.get(page); encoder.copyBufferToBuffer(p.args, 0, p.coverArgs, 0, 20); }
     queue.submit([encoder.finish()]);
     this.passes++;
     for (const [cam, v] of this.views) if (this.clock - v.used > IDLE) {

@@ -164,8 +164,14 @@ console.log('[PASS] 3. create: five instanced meshes (shrubs, rocks, double-side
   draw(cam); assert.equal(mesh.instanceMatrix.version, version, 'nothing to upload while the camera rests');
   draw(other); assert.equal(mesh.count, 3000); assert.equal(rows().join(), items.map((_, i) => i).join());
   draw(cam); assert.ok(mesh.count < 1200); assert.equal(first, 403, 'the hook of the scene still runs');
-  scene.onBeforeRender({ drawsLists: false }, null, cam); assert.equal(mesh.count, 3000, 'WebGPU draws the full list');
-  view.dispose(); scene.onBeforeRender(); assert.equal(first, 405);
+  // WebGPU draws no more. It shifts the picture by another part of a pixel each time: that is no new view, and nothing is sent for it.
+  const still = mesh.count, held = mesh.instanceMatrix.version, plain = cam.projectionMatrix.elements[8];
+  for (let i = 0; i < 16; i++) {
+    cam.setViewOffset(640, 360, (i * .37) % 1 - .5, (i * .61) % 1 - .5, 640, 360); assert.notEqual(cam.projectionMatrix.elements[8], plain);
+    scene.onBeforeRender({ drawsLists: true }, null, cam); assert.deepEqual([mesh.count, mesh.instanceMatrix.version], [still, held]);
+  }
+  cam.clearViewOffset(); draw(cam); assert.equal(mesh.instanceMatrix.version, held);
+  view.dispose(); scene.onBeforeRender(); assert.equal(first, 421);
   // A mesh that ends at 40 m leaves out what lies beyond it, and nothing nearer.
   mesh.name = 'near'; scene.onBeforeRender = () => {};
   const near = onlyInView(scene, [mesh], { near: 40 }, () => ({ camera: cam })), seen = new Set(rows());

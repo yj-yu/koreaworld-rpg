@@ -23,7 +23,8 @@
  *   Cover is not changed.
  * Order: after raise-han-levee and smooth-stream-banks, before bakes that read terrain heights. Rerun after chunk rebuilds or any
  *   terrain step. Then scripts/audit-road-terrain.mjs shows what is left (decks, protected and capped vertices).
- * Usage: node scripts/grade-road-terrain.mjs [--check] [--near=lat,lon,r] [--passes=N] [--only=<file.json>,<m>]
+ * Usage: node scripts/grade-road-terrain.mjs [--check] [--near=lat,lon,r] [--passes=N] [--only=<file.json>,<m>] [--decks]
+ *   --decks: only the bumps that bury a raised road (3b), after scripts/build-deck-profiles.mjs; ground roads are left alone.
  *   --only ([BLDG-A] V50, scripts/repair-prop-terrain.mjs): lower only vertices within m metres (square) of the world [x, z, ...]
  *   points in the JSON file, so a local repair does not also carry the rest of the chunks' pending grading.
  */
@@ -34,10 +35,11 @@ import { decodeTerrainOverview } from '../src/chunk-format.js';
 import { roadTiles } from './lib/road-tiles.mjs';
 import { gradeSurface } from './lib/grade-surface.mjs';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
+import { isIn, settledGround } from './lib/settled-decks.mjs';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
-const A = process.argv, arg = k => A.find(a => a.startsWith(`--${k}=`))?.split('=')[1], CHECK = A.includes('--check');
+const A = process.argv, arg = k => A.find(a => a.startsWith(`--${k}=`))?.split('=')[1], CHECK = A.includes('--check'), DECKS = A.includes('--decks');
 const CELL = 10, EPS = .015, MARGIN = 0, CLIFF = 8, UNDER_MAX = 4, PASSES = +(arg('passes') ?? 8);
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
@@ -77,6 +79,12 @@ const prot = new Uint8Array(N);
 }
 // [BLDG-A] V49 and the ground under placed community props (scripts/lib/prop-terrain-protect.mjs): they were slope-checked on it
 { const P = propTerrainVertices(ROOT); for (let i = 0; i < P.length; i += 2) { const g = gIdx(P[i], P[i + 1]); if (g >= 0) prot[g] = 1; } }
+// The ground that carries the end of a Han bridge stays: decks land on it.
+setHanBridgePacked(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8')).packed);
+for (const b of HAN_BRIDGE_PROFILES) for (const d of b.decks) for (const s of [d.sA, d.sB]) for (let a = -30; a <= 30; a += 5) for (let l = -d.w / 2 - 10; l <= d.w / 2 + 10; l += 5) {
+  const g = gIdx(b.x1 + b.ux * (s + a) - b.uz * l, b.z1 + b.uz * (s + a) + b.ux * l);
+  if (g >= 0) prot[g] = 1;
+}
 let only = null;
 if (arg('only')) {
   const [f, m = '30'] = arg('only').split(','), P = JSON.parse(fs.readFileSync(f, 'utf8')), r = Math.floor(Number(m) / CELL) * CELL;
@@ -124,6 +132,13 @@ async function scan(tx, tz, need, deckNeed) {
   if (!res?.road) return 0;
   const { pos, norm, detail, idx } = res.road, decks = (res.roadSegs || []).filter(s => s.ys);
   const onDeck = (x, z) => decks.some(s => { for (let i = 1; i < s.pts.length; i++) { const [ax, az] = s.pts[i - 1], [bx, bz] = s.pts[i], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < s.w / 2 + .6) return true; } return false; });
+  // where a deck lands on a ground road both must keep one height, so the ground around that end stays
+  const tips = decks.flatMap(s => [0, s.pts.length - 1].map(i => [s.pts[i][0], s.pts[i][1], s.ys[i]]));
+  tips.forEach(([x, z, y], i) => {
+    const g = gIdx(x, z);
+    if (g < 0 || y - H[g] / 10 > 2 || tips.some((o, j) => j !== i && Math.hypot(o[0] - x, o[1] - z) < .3)) return;
+    for (let a = -20; a <= 20; a += CELL) for (let b = -20; b <= 20; b += CELL) { const q = gIdx(x + a, z + b); if (q >= 0 && !deckTry.has(q)) deckBlock.add(q); }
+  });
   let pokes = 0;
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2];
@@ -192,7 +207,7 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
   // step, which is what bends the ground up between road samples) drops to that mean. Lowering every vertex alike would just let
   // the road drape lower with it.
   const tgt = new Map(), cand = new Set();
-  for (const [g] of need) for (const q of [g, g - 1, g + 1, g - nx, g + nx]) cand.add(q); // the ridge vertex can sit just outside the poking triangle
+  if (!DECKS) for (const [g] of need) for (const q of [g, g - 1, g + 1, g - nx, g + nx]) cand.add(q); // the ridge vertex can sit just outside the poking triangle
   for (const g of cand) {
     const nb = [g - 1, g + 1, g - nx, g + nx].filter(q => V[q]);
     if (nb.length < 4) continue;
@@ -202,6 +217,8 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
   // needs more than half of that next pass, put it back and leave it
   for (const [g, d] of CHECK ? [] : deckNeed) {
     if (only && !only[g]) continue;
+    if (isIn(settledGround, gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL)) continue;
+    if (d > UNDER_MAX) continue; // a whole hill, not a bump: the deck height is wrong there
     if (prot[g] || tgt.has(g) || deckBlock.has(g)) { if (prot[g]) kept++; continue; }
     const t = deckTry.get(g);
     if (t) { if (d > t.d * .5) { H[g] = t.h; changed.push(g); deckBlock.add(g); } continue; }

@@ -1,0 +1,181 @@
+// 응급실 (번들 밖 모듈): 구급차에 실려 온 플레이어가 치료받고 병원비를 내고 걸어 나온다. 응급의료기관 앞에서는 걸어서도 들어간다.
+// 부르는 곳: traffic-ext/ambulance.js. 방의 모양은 er-build.js, 걷기와 카메라와 사람들은 stay-room.js가 맡는다.
+//   arrive({ base, at, by })   base { name, x, z, grade }. at: 내린 자리 [x, z], 없으면 병원 앞으로 옮긴다. by: 'ambulance' | 'walk'
+//   admit(entry, base)         구급차가 데려간 시민. 그 병원 응급실 침대에 한동안 누워 있다
+// 병원비: 국민건강보험을 적용한 뒤 본인이 내는 평균(보건복지부 2024년 발표를 바탕으로 한 어림값). 권역응급의료센터 13만 원, 지역응급의료센터 6만 원.
+//   지역응급의료기관 4만 원은 추정. 119 구급차는 실제처럼 돈을 받지 않는다. 지갑이 모자라면 응급의료비 대지급 제도처럼 나라가 먼저 내고 다음에 갚는다.
+// 치료 시간과 회복은 놀이를 위해 몇십 초로 줄였다(실제 응급실에는 보통 몇 시간 머문다).
+import { buildEr, BEDS, BED_Y, DOOR, DESK, TRIAGE, HUB, SEATS } from './er-build.js';
+import { openStay } from './stay-room.js';
+import { citizenAvatar } from '../npc/citizen-avatar.js';
+import { logSpend } from '../lib/spend-log.js';
+
+const { PI, hypot, min, max, atan2, round, sin, cos } = Math;
+const G = () => globalThis.__game;
+const DEBT = 'seoulworld-rpg.er-debt.v1', STAYS = 15 * 60e3; // 데려온 시민이 침대에 머무는 시간(ms, 추정)
+const LOOK = 11, CURE = 13, EDGE = 2.6;                     // 진찰, 처치, 침대에 걸터앉은 시간(초)
+export const FEE = { '권역응급의료센터': 130000, '지역응급의료센터': 60000, '지역응급의료기관': 40000, '응급의료시설': 40000 };
+/** 거점 자료의 등급(1~4)이나 이름을 등급 이름으로 */
+export const rankOf = grade => { const L = Object.keys(FEE); return L[grade - 1] || L.find(k => String(grade || '').includes(k)) || L[2]; };
+export const feeOf = grade => FEE[rankOf(grade)];
+/** 지갑 b원에서 f원과 밀린 돈 d원을 낸다: { pay 지금 내는 돈, owe 나라가 먼저 내고 남는 빚 } */
+export const settle = (b, f, d = 0) => { const pay = max(0, min(f + d, Math.floor(b) || 0)); return { pay, owe: f + d - pay }; };
+const debt = v => { try { if (v === undefined) return max(0, +localStorage.getItem(DEBT) || 0); v > 0 ? localStorage.setItem(DEBT, String(v)) : localStorage.removeItem(DEBT); } catch {} return 0; };
+const PAY = [DESK.x, DESK.z - .75];
+const won = n => n.toLocaleString('ko-KR') + '원';
+
+// ---- 옷차림(추정): 의사는 수술복 위에 흰 가운, 간호사는 수술복, 원무과는 셔츠에 이름표 ----
+const worker = (look, id, over, gear, dye) => {
+  const f = look.hashOf(id) & 256, p = look.archAvatar({ uuid: id, age: 27 + look.hashOf(id) % 26 }, f ? 'kr-office-f' : 'kr-office-m'); delete p.trim; delete p.outer;
+  Object.assign(p, { top: f ? 'f-adventurer-top' : 'm-adventurer-top', legs: f ? 'f-suit-legs' : 'm-suit-legs', feet: f ? 'f-casual-feet' : 'm-casualhoodie-feet' }, f ? { hair: 'f-lowpony' } : { hair: 'm-crop' }); p.acc = {};
+  Object.assign(p.colors, over); return { profile: p, opts: { id, age: 27 + look.hashOf(id) % 26, gear, dye } };
+};
+export const WEAR = {
+  doctor: (look, id) => worker(look, id, { top: '#3d6f78', bottom: '#2f565e', shoes: '#e9ebe8' }, { wear: ['scrubs *', 'lab-coat #f3f4f0'], chest: ['name'], dye: { top: { a: '#3d6f78' }, legs: { a: '#2f565e' }, feet: { a: '#e9ebe8' } } }),
+  nurse: (look, id) => worker(look, id, { top: '#4f86a6', bottom: '#3f6f8c', shoes: '#f1f1ee' }, { wear: ['scrubs *'], chest: ['name'], dye: { top: { a: '#4f86a6' }, legs: { a: '#3f6f8c' }, feet: { a: '#f1f1ee' } } }),
+  desk: (look, id) => worker(look, id, { top: '#e9e6df', bottom: '#2b2d32', shoes: '#1c1d20' }, { chest: ['name'], sleeve: '#e9e6df', dye: { top: { a: '#e9e6df' }, legs: { a: '#2b2d32' }, feet: { a: '#1c1d20' } } }),
+};
+const indoorsOf = p => { const q = { ...p, acc: { ...p.acc } }; delete q.outer; delete q.acc.back; delete q.acc.hat; if (q.trim === 'puffer') delete q.trim; return q; };
+const plain = (look, id, age) => { const f = look.hashOf(id) & 256, p = look.archAvatar({ uuid: id, age }, 'kr-' + (age >= 65 ? 'senior' : age >= 34 ? 'office' : 'youth') + (f ? '-f' : '-m')); delete p.outer; if (p.trim === 'puffer') delete p.trim; return { profile: p, opts: { id, age } }; };
+const lying = b => ({ x: b.x - b.head * .04, z: b.z, y: BED_Y - .05, yaw: -b.head * PI / 2 }); // 머리는 yaw의 반대쪽
+
+export function createEr({ dispatch = null, toast = null } = {}) {
+  const ward = []; let S = null, busy = false, asked = false, spots = [], spotT = 0;
+  const CA = () => globalThis.__koopCasualties;
+  const heal = v => { if (CA()) CA().setHp('player', max(CA().hp('player'), v)); };
+  const here = base => { const t = Date.now(); for (let i = ward.length; i--;) if (t - ward[i].at > STAYS) ward.splice(i, 1); return ward.filter(w => w.base === base.name); };
+  function admit(e, base) {
+    if (!base || e?.who === 'player') return; const n = G()?.npc, N = typeof n === 'function' ? n() : n, npc = e.who === 'citizen' ? (N?.pool?.(e.x, e.z) || N?.citizens || []).find(c => c?.uuid === e.key) : null;
+    ward.push({ id: String(e.key), npc, name: e.who === 'citizen' ? e.name : '', base: base.name, at: Date.now() }); if (ward.length > 12) ward.shift();
+  }
+
+  // 병원 앞 길가: 지도에 찍힌 자리는 건물 한가운데일 때가 많다
+  function front(base) {
+    const g = G(), r = g.streamer?.nearestRoad?.(base.x, base.z, 120); if (!r) return [base.x, base.z];
+    const dx = base.x - r.x, dz = base.z - r.z, d = hypot(dx, dz) || 1, k = min(d, 5); return [r.x + dx / d * k, r.z + dz / d * k];
+  }
+
+  // 차도 위라면 가장 가까운 보도로: 사방 .5 m가 보도인 자리
+  function kerb(x, z) {
+    const g = G(), C = g.streamer?.collider, on = (a, b) => C.sidewalkAt(a, b) > -1e8; if (!C?.sidewalkAt) return [x, z];
+    for (let d = 0; d <= 20; d += .8) for (let i = 0, n = d ? 16 : 1; i < n; i++) {
+      const a = x + sin(i / n * 2 * PI) * d, b = z + cos(i / n * 2 * PI) * d;
+      if (!on(a, b) || !on(a + .5, b) || !on(a - .5, b) || !on(a, b + .5) || !on(a, b - .5)) continue;
+      return [a, b];
+    }
+    return [x, z];
+  }
+
+  async function arrive({ base, at = null, by = 'ambulance' }) {
+    const g = G(), st = g?.st; if (busy || S || !st || !base) return false;
+    busy = true;
+    try {
+      let [x, z] = at || front(base);
+      if (hypot(x - st.pos.x, z - st.pos.z) > 40) await g.teleport(x, z);
+      [x, z] = kerb(x, z);
+      { st.pos.x = x; st.pos.z = z; st.pos.y = g.surfaceAt?.(st.pos.x, st.pos.z, st.pos.y + 1) ?? st.pos.y; }
+      if (st.mode !== 'walk') return false;
+      return await room(base, by);
+    } catch (e) { console.warn('[er]', e); return false; } finally { busy = false; }
+  }
+
+  async function room(base, by) {
+    const g = G(), patients = here(base).slice(-3), mine = 1, taken = [4, 6, 2]; // 내 침대는 언제나 비어 있다
+    const seedOf = s => { let h = 7; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }, seed = seedOf(base.name);
+    while (patients.length < 2) patients.push({ id: `er-${seed}-${patients.length}`, name: '' });
+    const R = buildEr(g.THREE, { full: taken.slice(0, patients.length), mine, name: base.name, rank: rankOf(base.grade) });
+    const bed = BEDS[mine], sick = by === 'ambulance', lie = lying(bed);
+    let J = null;
+    const s = await openStay({ kind: 'er', name: base.name, room: R, hemi: 3.1, sun: .9, start: sick ? { x: lie.x, z: lie.z, yaw: lie.yaw } : { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], onGone: () => done(), ready: setup });
+    if (!s) R.dispose();
+    return !!s;
+    async function setup(s) {
+    S = s;
+
+    if (sick) { const v = g.st; v.camYaw = atan2(-bed.head, .55); v.camPitch = .42; } // 발치에서 침대를 내려다본다
+    // ---- 사람들 ----
+    const put = (id, dress, x, z, yaw) => { const [wx, wz] = s.at(x, z); return s.crew.add({ id, dress, x: wx, z: wz, y: s.y, yaw }); };
+    const fix = (m, x, y, z, yaw) => { const [wx, wz] = s.at(x, z); m.hold = { x: wx, z: wz, y: s.y + y, yaw, v: 0 }; };
+    const go = (m, x, z, o = {}) => { const [wx, wz] = s.at(x, z), f = o.face; return m.go(wx, wz, { ...o, face: Array.isArray(f) ? s.at(...f) : f }); };
+    const low = b => b.x - b.head * .42;
+    const doctor = put(`er-doc-${seed}`, WEAR.doctor, sick ? low(bed) : HUB.x - 1.8, sick ? bed.z + .84 : HUB.z + .4, sick ? PI : -PI / 2), nurse = put(`er-nur-${seed}`, WEAR.nurse, sick ? low(bed) + .15 : HUB.x + 1.75, sick ? bed.z - .84 : HUB.z - .6, sick ? 0 : PI / 2);
+    const nurse2 = put(`er-nub-${seed}`, WEAR.nurse, low(BEDS[4]), BEDS[4].z - .84, 0), clerk = put(`er-clk-${seed}`, WEAR.desk, DESK.x + .62, DESK.z + .68, PI), triage = put(`er-tri-${seed}`, WEAR.nurse, TRIAGE.x - .1, TRIAGE.z + .75, PI);
+    const inBed = patients.map((p, i) => {
+      const b = BEDS[taken[i]], q = lying(b), age = +p.npc?.age || 24 + seedOf(p.id) % 58;
+      const m = put(p.id, look => p.npc ? { profile: indoorsOf(citizenAvatar(p.npc)), opts: { id: p.id, age } } : plain(look, p.id, age), q.x, q.z, q.yaw); fix(m, q.x, q.y, q.z, q.yaw); return { m, b, p };
+    });
+    const waiting = [0, 4].map((k, i) => { const [x, z, yaw] = SEATS[k], id = `er-wait-${seed}-${i}`, m = put(id, look => plain(look, id, 26 + seedOf(id) % 50), x, z, yaw); fix(m, x, 0, z, yaw); m.n.pose.sit = true; m.n.pose.st = { seatHeight: .46 }; return m; });
+
+    // ---- 순서: 'look' 진찰, 'cure' 처치, 'edge' 걸터앉기, 'free' 걸어 다니기 ----
+    J = { phase: sick ? 'look' : 'free', t: 0, due: sick ? feeOf(base.grade) : 0, paid: !sick, hp0: CA()?.hp('player') ?? 100, cured: false, busy: false }; s.job = J;
+    const next = phase => { J.phase = phase; J.t = 0; };
+    const cured = () => { if (J.cured) return; J.cured = true; heal(100); toast?.('🏥 치료가 끝났어요. 수납 창구에서 병원비를 내고 나가세요'); };
+    function begin() { J.hp0 = CA()?.hp('player') ?? 100; J.due = feeOf(base.grade); J.paid = J.cured = false; next('look'); }
+    async function pay(out) {
+      if (J.busy) return; J.busy = true;
+      try {
+        const q = await g.ensureQuests?.(), has = q?.addWon ? q.stats?.().won ?? q.state?.won ?? 0 : Infinity, { pay: n, owe } = q?.addWon ? settle(has, J.due, debt()) : { pay: 0, owe: 0 };
+        if (n > 0 && q.addWon(-n) === false) return;
+        if (n > 0) { logSpend('🏥', base.name, n); globalThis.__koopSfx?.cue?.('kiosk_tap', .35); }
+        debt(owe); J.paid = true;
+        toast?.(owe > 0 ? `🏥 지갑이 모자라 나라가 먼저 냈어요(응급의료비 대지급). 남은 ${won(owe)}은 다음에 갚아요` : `🏥 병원비 ${won(n)}을 냈어요. 구급차는 무료예요`);
+      } finally { J.busy = false; }
+      if (out && J.paid) s.close();
+    }
+    const staff = (m, on) => { m.act('prep', on ? { arg: { height: .74 } } : undefined); };
+
+    s.pose = () => {
+      if (J.phase === 'look' || J.phase === 'cure') return { ...lie, doing: { do: 'on_stretcher', still: true, lie: true, off: true } };
+      if (J.phase === 'edge') return { x: bed.x - bed.head * .30, z: bed.z + .33, y: 0, yaw: 0, doing: { sit: BED_Y - .06, still: true, off: true } };
+      return null;
+    };
+    s.tick = dt => {
+      J.t += dt;
+      // 플레이어 곁의 의사와 간호사
+      const near = J.phase !== 'free';
+      if (near) {
+        const a = go(doctor, J.phase === 'edge' ? bed.x - bed.head * 1.35 : low(bed), J.phase === 'edge' ? bed.z + 1.02 : bed.z + .84, { speed: 1.5, near: .12, face: [lie.x, lie.z] }), b = go(nurse, low(bed) + .15, bed.z - .84, { speed: 1.5, near: .12, face: [lie.x, lie.z] });
+        if (J.phase === 'edge') { doctor.act('talk_hand'); nurse.act(null); } else { if (a) J.t % 9 < 6.2 ? staff(doctor, 1) : doctor.act('think'); if (b) staff(nurse, 1); }
+      } else {
+        if (go(doctor, HUB.x - 1.72, HUB.z + .4, { speed: 1.3, near: .15, face: PI / 2 })) doctor.act('counter', { arg: { height: 1.06 } }); else doctor.act(null);
+        if (go(nurse, HUB.x + 1.72, HUB.z - .6, { speed: 1.3, near: .15, face: -PI / 2 })) nurse.act('counter', { arg: { height: 1.06 } }); else nurse.act(null);
+      }
+      staff(nurse2, 1); triage.act('type', { arg: { height: .74 } }); s.near(...PAY, 1.6) ? clerk.act('talk_hand') : clerk.act('type', { arg: { height: 1.0 } });
+      for (const q of inBed) q.m.act('on_stretcher'); waiting[0].act('phone'); waiting[1].act('hands_lap');
+      s.focus(J.phase === 'free' ? 1.6 : J.phase === 'edge' ? 1.2 : .35); s.dist = near ? 3.4 : 3.2;
+
+      const skip = () => { cured(); next('edge'); };
+      if (J.phase === 'look') { heal(J.hp0 + (70 - J.hp0) * min(1, J.t / LOOK)); s.offer({ title: '응급실에서 치료받고 있어요', line: '의사가 상태를 살피고 있어요', button: '건너뛰기', run: skip }); if (J.t > LOOK) next('cure'); }
+      else if (J.phase === 'cure') { heal(70 + 30 * min(1, J.t / CURE)); s.offer({ title: '응급실에서 치료받고 있어요', line: '상처를 치료하고 수액을 맞고 있어요', button: '건너뛰기', run: skip }); if (J.t > CURE) skip(); }
+      else if (J.phase === 'edge') { s.offer({ title: '이제 걸어도 괜찮아요', line: '천천히 일어나세요' }); if (J.t > EDGE) { next('free'); s.pose = () => { s.pose = null; return { x: bed.x - bed.head * .30, z: bed.z + .86, y: 0, yaw: 0 }; }; } }
+      else free();
+    };
+    function free() {
+      const hp = CA()?.hp('player') ?? 100, total = J.due + debt();
+      if (s.near(DOOR[0], DOOR[1], 1.5)) return J.paid ? s.offer({ title: base.name, button: '밖으로 나가기', run: () => s.close() }) : s.offer({ title: '아직 병원비를 내지 않았어요', line: `본인 부담 ${won(total)}`, button: '내고 나가기', run: () => pay(true) });
+      if (s.near(...PAY, 1.2)) {
+        if (!J.paid) return s.offer({ title: '접수 수납', line: `본인 부담 ${won(total)}`, button: '병원비 내기', run: () => pay(false) });
+        if (hp < 95) return s.offer({ title: '접수 수납', line: `다친 곳을 치료받을 수 있어요. 본인 부담 ${won(feeOf(base.grade))}`, button: '진료받기', run: again });
+        if (debt() > 0) return s.offer({ title: '접수 수납', line: `나라가 먼저 낸 응급의료비 ${won(debt())}`, button: '갚기', run: () => { J.due = 0; pay(false); } });
+      }
+      const q = inBed.find(q => q.p.name && s.near(q.b.x - q.b.head * 1.3, q.b.z, 1.5)); if (q) return s.offer({ title: `${q.p.name} 님이 치료받고 있어요`, line: '119 구급차로 왔어요' });
+      s.offer(J.paid ? null : { title: '병원비를 내고 나가세요', line: '접수 수납 창구는 들어오는 문 옆에 있어요' });
+    }
+    const posed = s.pose; function again() { s.pose = posed; begin(); }
+    if (!sick) s.pose = null;
+    // 사람들이 옷을 입고 나타난 뒤에 화면을 연다
+    for (let t = performance.now(); performance.now() - t < 3000 && !s.crew.list.every(m => m.ready);) await new Promise(ok => setTimeout(ok, 50));
+    }
+    function done() { if (!J) return void (S = null); if (!J.cured && sick) heal(80); if (!J.paid) debt(debt() + J.due); S = null; }
+  }
+  // stay-room이 스스로 닫힌 뒤(S.over)에도 다시 들어갈 수 있게
+  const free = () => { if (S?.over) S = null; return !S && !busy; };
+
+  // ---- 걸어서 들어가기: 응급의료기관 앞 ----
+  function near(x, z, out) {
+    if (!free()) return; const now = performance.now();
+    if (now > spotT) { spotT = now + 4000; const L = dispatch?.bases?.('hospital') || []; spots = L.filter(b => hypot(b.x - x, b.z - z) < 400).map(b => { const [px, pz] = kerb(...front(b)); return { b, x: px, z: pz }; }); }
+    for (const q of spots) { const d = hypot(q.x - x, q.z - z); if (d < 9) out.push({ kind: 'er', x: q.x, z: q.z, d, r: 9, low: 1, icon: '🏥', name: q.b.name, label: '응급실 들어가기', run: () => { const p = G().st.pos; void arrive({ base: q.b, at: [p.x, p.z], by: 'walk' }); } }); }
+  }
+  return { arrive, admit, near, ward, get stay() { return S; }, frame() { if (S) { if (!S.over) S.check(); else S = null; } if (!asked) { const I = G()?.interact; if (I?.register) { asked = true; I.register({ near }); } } } };
+}

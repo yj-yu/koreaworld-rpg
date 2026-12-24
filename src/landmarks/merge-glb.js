@@ -72,8 +72,8 @@ function build(parts) {
     const g = o.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, c = g.attributes.color, m = o.material, ix = g.index, cnt = ix ? ix.count : p.count;
     o.updateMatrix(); nm.getNormalMatrix(o.matrix);
     for (let i = 0, j = o0; i < p.count; i++, j++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); P[j * 3] = v.x; P[j * 3 + 1] = v.y; P[j * 3 + 2] = v.z;
-      v.fromBufferAttribute(n, i).applyMatrix3(nm); Nn[j * 3] = v.x; Nn[j * 3 + 1] = v.y; Nn[j * 3 + 2] = v.z;
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrix).toArray(P, j * 3);
+      v.fromBufferAttribute(n, i).applyMatrix3(nm).toArray(Nn, j * 3);
       if (UV) { UV[j * 2] = u.getX(i); UV[j * 2 + 1] = u.getY(i); }
       if (C) { C[j * cs] = c.getX(i); C[j * cs + 1] = c.getY(i); C[j * cs + 2] = c.getZ(i); if (cs > 3) C[j * cs + 3] = c.getW(i); }
       L[j] = k;

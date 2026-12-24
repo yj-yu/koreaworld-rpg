@@ -21,7 +21,10 @@ export function treeWind(W, out = [0, 0]) {
 export const SWAY_U = { uWind: { value: new Float32Array(2) }, uSwayT: { value: 0 }, uWave: { value: 1 }, uBloom: { value: 0 }, uChShare: { value: .18 }, uAut: { value: 0 }, uIce: { value: 0 } };
 export const SWAY_HEAD = 'uniform vec2 uWind;uniform float uSwayT;';
 const PHASE = '(.825+.175*sin(uSwayT*2.5+instanceMatrix[3].x*.21+instanceMatrix[3].z*.17))';
-export const SWAY_GLSL = '#ifdef USE_INSTANCING\n{float sy=max(transformed.y-.3,0.),w2=max(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),1e-4);vec3 iw=vec3(uWind.x,0.,uWind.y)*(.825+.175*sin(uSwayT*2.5+instanceMatrix[3].x*.21+instanceMatrix[3].z*.17));transformed.xz+=(transpose(mat3(instanceMatrix))*iw).xz*sy*sy*inversesqrt(w2);}\n#endif\n';
+export const SWAY_GLSL = /* glsl */ `#ifdef USE_INSTANCING
+{float sy=max(transformed.y-.3,0.),w2=max(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),1e-4);vec3 iw=vec3(uWind.x,0.,uWind.y)*(.825+.175*sin(uSwayT*2.5+instanceMatrix[3].x*.21+instanceMatrix[3].z*.17));transformed.xz+=(transpose(mat3(instanceMatrix))*iw).xz*sy*sy*inversesqrt(w2);}
+#endif
+`;
 // 인도 가로수(sidewalk-props, 미터 단위 모형 높이 TREE_BASE_H 8 m, 인스턴스 가로 축척 1): 잎(aKind 4)만
 export const SWAY_GLSL_M = `#ifdef USE_INSTANCING
 if(abs(aKind-4.)<.5){float sy=max(transformed.y/8.-.3,0.);vec3 iw=vec3(uWind.x,0.,uWind.y)*8.*${PHASE};transformed.xz+=(transpose(mat3(instanceMatrix))*iw).xz*sy*sy;}
@@ -33,16 +36,21 @@ export const WAVE_MIN = .45, WAVE_PER_MS = .153, WAVE_MAX = 2;
 export const waveK = W => Math.min(WAVE_MAX, WAVE_MIN + WAVE_PER_MS * Math.min(SWAY_MAX_MS, swayWindMs(W)));
 // 물 셰이더(streamer-shaders.json lake, hanWater f)에 배율을 넣는다. 찾는 줄이 없으면 그대로(예전 물)
 // 호수 얼음(uIce, weather.lakeIce): 큰 얼룩 노이즈가 uIce 아래인 곳이 얼음. 얼음은 물결 없이 흐린 회백색(밤엔 어둡게), 햇빛 반사는 약하게(추정)
-export const ICE_F = 'vec3 iC=mix(vec3(.56,.62,.66),vec3(.08,.1,.14),uNight)*(.82+.18*lwN(vW.xz*.3).x)+uSunCol*pow(nh,12.)*.12*(1.-uNight);col=mix(col,iC,ic);';
+export const ICE_F = /* glsl */ `vec3 iC=mix(vec3(.56,.62,.66),vec3(.08,.1,.14),uNight)*(.82+.18*lwN(vW.xz*.3).x)+uSunCol*pow(nh,12.)*.12*(1.-uNight);col=mix(col,iC,ic);`;
 export const waveLake = f => f.replace('uniform float uTime,', 'uniform float uWave,uIce;uniform float uTime,').replace('void main(){float t=uTime,', 'void main(){float ic=uIce>0.?1.-smoothstep(uIce*1.3-.25,uIce*1.3-.2,lwN(vW.xz*.006).x):0.;float t=uTime,').replace('vec3(g.x*.44,1.,g.y*.44)', 'vec3(g.x*.44*uWave*(1.-ic),1.,g.y*.44*uWave*(1.-ic))').replace('float fg=smoothstep(uFogNear', ICE_F + 'float fg=smoothstep(uFogNear');
 export const waveHan = f => 'uniform float uWave;\n' + f.replace('vec3(g.x*.16,1.,g.y*.16)', 'vec3(g.x*.16*uWave,1.,g.y*.16*uWave)');
 // 나무 위 눈: 가지 그림(알파)의 바로 아래쪽이 가지인 곳, 곧 가지 윗선에만 흰 줄을 얹어 가지 밑과 속은 어둡게 남는다. 가지가 한 화소보다
 // 가늘어지는 먼 곳은 가지 넓이의 일부만 희게. 잎이나 솔잎이 있으면 다발 윗면에 덩어리로 얹는다. 두께, 비율은 눈대중(추정)
 // 눈 덮임 세기 공용 유니폼(내리는 눈, 실황 쌓인 눈 중 큰 값): streamer _px.uSnow(땅, 벽, 나무)와 인도, 공원 소품(sidewalk-props buildMaterial)이 같이 씀
 export const SNOW_U = { value: 0 };
-export const SNOW_V = '#ifdef USE_INSTANCING\nvSnUp=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal)).y;\n#else\nvSnUp=normalize(mat3(modelMatrix)*objectNormal).y;\n#endif\n';
+export const SNOW_V = /* glsl */ `#ifdef USE_INSTANCING
+vSnUp=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal)).y;
+#else
+vSnUp=normalize(mat3(modelMatrix)*objectNormal).y;
+#endif
+`;
 const SNOW_A = 'float snA=uSnow;';
-export const SNOW_F = `if(uSnow+uSnowL.y>0.){${SNOW_A}
+export const SNOW_F = `if(uSnow+uSnowL.y>0.){${SNOW_A}` + /* glsl */ `
 vec3 snV=normalize(vViewPosition),snW=cameraPosition-vec3(dot(viewMatrix[0].xyz,vViewPosition),dot(viewMatrix[1].xyz,vViewPosition),dot(viewMatrix[2].xyz,vViewPosition));
 float snD=dot(snV,viewMatrix[1].xyz),snN=.5+.5*sin(snW.x*4.7+2.*sin(snW.z*3.1))*sin(snW.z*5.3+snW.y*6.1),snG=smoothstep(.004,.03,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
 float snC=smoothstep(.86-.32*snA,1.06-.24*snA,vSnUp+.7*snN-.35)*smoothstep(-.75,.05,snD)*min(1.,1.6*snA);
@@ -63,7 +71,7 @@ export const SNOW_LF = 'float snA=max(uSnow,uSnowL.y*smoothstep(uSnowL.x,uSnowL.
 export const snowLineTrees = s => { s.vertexShader = s.vertexShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;').replace(SNY_I, SNY_I + 'vSnY=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).y;').replace(SNY_N, SNY_N + 'vSnY=(modelMatrix*vec4(0.,0.,0.,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;uniform vec2 uSnowL;').replace(SNOW_A, SNOW_LF); return s; };
 // 줄기와 굵은 가지(가지 GLB): 위를 보는 쪽에만 띠처럼 얹힌다. 법선이 정해진 뒤에 붙임
 // 젖은 껍질은 눈 밑에서 더 어둡다
-export const SNOW_BARK = '{float u=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*min(1.,1.5*uSnow)),vec3(.8,.84,.9),smoothstep(.62-.34*uSnow,.72-.24*uSnow,u)*min(1.,2.5*uSnow));}';
+export const SNOW_BARK = /* glsl */ `{float u=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*min(1.,1.5*uSnow)),vec3(.8,.84,.9),smoothstep(.62-.34*uSnow,.72-.24*uSnow,u)*min(1.,2.5*uSnow));}`;
 // 소품 위 눈, 빗물(app-ext/snow-cover.js)은 처음 젖거나 눈이 쌓일 때 받는다
 let cover;
 const coverSync = () => { if (globalThis.document?.baseURI && (cover || SNOW_U.value > .01 || carWet.value > .05)) (cover ||= import(/* @vite-ignore */ new URL('app-ext/snow-cover.js', document.baseURI).href).then(m => m.default(SNOW_U, carWet), () => null)).then(f => f?.()); };
@@ -73,6 +81,11 @@ export const iceSync = W => { const v = W?.lakeIce; SWAY_U.uIce.value = Number.i
 // 벚꽃 (season.js cherryBloom): 활엽 수관 가운데 vCh가 uChShare 아래인 나무만 연분홍으로. vCh는 x 자리의 1/8 m 아래 자투리라 숲에서는 고르게 퍼지고,
 // 수종을 아는 가로수는 markCherry가 자리를 최대 6.25 cm 옮겨 벚나무인지 적어 둔다. 가지 끝 꽃이라 윗면, 옆면 모두 (단순화)
 export const markCherry = (x, cherry) => (Math.round(x * 8 + .03 - (cherry ? .08 : .6)) + (cherry ? .08 : .6) - .03) / 8;
-export const BLOOM_V = '#ifdef USE_INSTANCING\nvCh=fract(instanceMatrix[3].x*8.+.03);\n#else\nvCh=1.;\n#endif\n';
+export const BLOOM_V = /* glsl */ `#ifdef USE_INSTANCING
+vCh=fract(instanceMatrix[3].x*8.+.03);
+#else
+vCh=1.;
+#endif
+`;
 // 가을에는 같은 벚나무가 붉은 주황으로 물든다(은행, 느티 금빛과 섞여 한 가지 색이 아니게, uAut = treeSeason 단풍 짙기)
-export const BLOOM_F = 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.84,.89)*1.1,uBloom*.88*step(vCh,uChShare));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.26,.12),uAut*.8*step(vCh,uChShare));';
+export const BLOOM_F = /* glsl */ `diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.84,.89)*1.1,uBloom*.88*step(vCh,uChShare));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.26,.12),uAut*.8*step(vCh,uChShare));`;

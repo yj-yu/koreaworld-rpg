@@ -129,6 +129,23 @@ const [[bounceTarget,gather],[,apply]] = frames;
 assert.equal(bounceTarget.texture.type, THREE.HalfFloatType);
 assert.equal(gather.uniforms.image.value,target.texture);
 assert.equal(gather.defines.COLOR_BOUNCE,1);
+// The full-size depth lookup uses the sampler to clamp the outer taps.
+// Keep the selected texel identical for fractional footprints and screen edges.
+const depth = apply.uniforms.sceneDepth.value;
+assert.equal(depth.minFilter, THREE.NearestFilter);
+assert.equal(depth.magFilter, THREE.NearestFilter);
+assert.equal(depth.wrapS, THREE.ClampToEdgeWrapping);
+assert.equal(depth.wrapT, THREE.ClampToEdgeWrapping);
+const f32 = Math.fround;
+for (const [width, cells] of [[1,1], [1201,601], [3456,1120], [2234,724], [3840,1200], [2160,675]]) {
+  const step = f32(1 / width);
+  for (let i = -2; i <= cells + 1; i++) {
+    const pixel = Math.floor(f32(f32((i + .5) * width) / cells));
+    const uv = f32((pixel + .5) * step);
+    const clamp = x => Math.min(width - 1, Math.max(0, x));
+    assert.equal(clamp(Math.floor(uv * width)), clamp(pixel));
+  }
+}
 assert.equal(apply.defines.COLOR_BOUNCE,1);
 assert.equal(ao.defines.COLOR_BOUNCE,undefined);
 assert.equal(bounceTarget.textures.length, 2);

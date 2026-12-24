@@ -12,6 +12,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// --only=이름,이름: 그 교량의 줄만 바꾼다 (다른 교량의 접지점을 오늘 지형으로 다시 맞추지 않는다). --out=DIR: DIR에 쓴다. --dry-run, --check
+const opt = k => process.argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+const ONLY = opt('only')?.split(','), OUT = opt('out') ? path.resolve(opt('out')) : ROOT, CHECK = process.argv.includes('--check'), DRY = CHECK || process.argv.includes('--dry-run');
+const current = f => fs.readFileSync(fs.existsSync(path.join(OUT, f)) ? path.join(OUT, f) : path.join(ROOT, f), 'utf8');
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
 const { HAN_RIVER_SPINE, HAN_BRIDGES, HAN_WATER_Y, HAN_DECK_CLEAR, HAN_LOWER_CLEAR } = await imp('src/han-bridges-src.js');
@@ -328,12 +332,26 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   if (name === '동호대교') Object.assign(decks[0], {
     D:29.3, yA:29, yB:29.1, gA:.3/40, gB:.2/28, viaductA:true, viaductB:true
   });
+  // Seongsu: both ends continue onto viaducts over the expressways. Mean A2
+  // lane heights (28.0 m south, 31.5 m crown, 30.7 m north). Full profile
+  // between the ends in src/han-geo.js.
+  if (name === '성수대교') Object.assign(decks[0], {
+    D:31.3, yA:28, yB:30.7, gA:3.3/50, gB:.6/54, viaductA:true, viaductB:true
+  });
   // Cheongdam north continues onto viaducts, not the DEM. OSM ways
   // 46709876/565664982 (layer 2) above 787102145/787102146 (layer 1).
   // Estimated rise to the two rail tile anchors at s=1026 (bases 20.3,
   // 20.5) and an elevated interchange, keeping a common grade on both decks.
   if (name === '청담대교') {
     for (const d of decks) Object.assign(d,{sb:650, sB:1006, yB:r1(d.D+11), gB:-11/356, viaductB:true});
+  }
+  // These bridges run on over the riverside expressways as viaducts (OSM layers 2 above 1). Begin the climb over the
+  // river, so the approach roads leave the deck at its own height. They used to jump up to 11 m within 30 m. Estimated.
+  const climb=({올림픽대교:[215,27.5,900,29], 잠실대교:[260,19.5,880,28.5], 반포대교:[,,880,27.8], 양화대교:[150,23.4]})[name];
+  if (climb) {
+    const d=decks[0],[a,yA,b,yB]=climb;
+    if (a!=null) Object.assign(d,{sa:a,yA,gA:(d.D-yA)/(a-d.sA),viaductA:true});
+    if (b!=null) Object.assign(d,{sb:b,yB,gB:(d.D-yB)/(d.sB-b),viaductB:true});
   }
   // 이중 상판 상호 간섭: 하층 상면 > 상층 하면이면 하층 램프를 상층 아래로 재클램프 (경사 상향)
   if (decks.length === 2) {
@@ -376,15 +394,26 @@ const packed = out.map(b => [STYLE.indexOf(b.style), b.w, b.x1, b.z1, +b.ux.toFi
 // 출처: src/han-bridges-src.js 스파인,양단 좌표(순서 동일), public/chunks 10m DEM 타일(국토지리정보원 DEM 가공, 공공누리 1유형), 청크 건물(OSM/Overture ODbL)
 // 상판 고도와 램프 경사는 실측 종단도가 아닌 시각용 추정치(estimated). 진단 리포트: audit/han-bridges.json
 // packed: [style(0 beam,1 arch,2 cable,3 truss,4 double), w, x1, z1, ux, uz, sw0, sw1, (D, sA, yA, sa, sb, sB, yB) × decks]
-const rail = spans(packed, bends, offsetAt);
-const body = JSON.stringify({ spine: HAN_RIVER_SPINE, bridges: HAN_BRIDGES, packed, rail, hangang: hangangSupports(packed,rail) }) + '\n';
-fs.writeFileSync(path.join(ROOT, 'public/data/han-river.json'), body);
-fs.mkdirSync(path.join(ROOT, 'audit'), { recursive: true });
-fs.writeFileSync(path.join(ROOT, 'audit/han-bridges.json'), JSON.stringify({
-  task: 'SENTINEL-10', estimated: true, waterY: HAN_WATER_Y,
-  method: '10m DEM 수면 피복 최장 구간 + 교대 30m → 5~13% 경사 하강, 폭 3점 최저 지형 접지 후 8~40m 지중 매입, 청크 건물 관통 최소 경사 선택',
-  landmarkClearance: lmCheck, bridges: out,
-}, null, 1) + '\n');
+const DATA = 'public/data/han-river.json', AUDIT = 'audit/han-bridges.json';
+let body, note;
+if (ONLY) {
+  const pick = HAN_BRIDGES.flatMap(([name], i) => ONLY.includes(name) ? [i] : []);
+  if (pick.length !== ONLY.length) throw Error('Unknown bridge in --only');
+  const data = JSON.parse(current(DATA)), audit = JSON.parse(current(AUDIT));
+  for (const i of pick) { data.packed[i] = packed[i]; data.bridges[i] = HAN_BRIDGES[i]; audit.bridges[i] = out[i]; }
+  body = JSON.stringify(data) + '\n'; note = JSON.stringify(audit, null, 1) + '\n';
+} else {
+  const rail = spans(packed, bends, offsetAt);
+  body = JSON.stringify({ spine: HAN_RIVER_SPINE, bridges: HAN_BRIDGES, packed, rail, hangang: hangangSupports(packed,rail) }) + '\n';
+  note = JSON.stringify({
+    task: 'SENTINEL-10', estimated: true, waterY: HAN_WATER_Y,
+    method: '10m DEM 수면 피복 최장 구간 + 교대 30m → 5~13% 경사 하강, 폭 3점 최저 지형 접지 후 8~40m 지중 매입, 청크 건물 관통 최소 경사 선택',
+    landmarkClearance: lmCheck, bridges: out,
+  }, null, 1) + '\n';
+}
+const changed = [[DATA, body], [AUDIT, note]].filter(([f, t]) => current(f) !== t);
+if (!DRY) for (const [f, t] of changed) { fs.mkdirSync(path.dirname(path.join(OUT, f)), { recursive: true }); fs.writeFileSync(path.join(OUT, f), t); }
 console.log(report.join('\n'));
 console.log('landmark clearance:', JSON.stringify(lmCheck));
-console.log(`wrote public/data/han-river.json (${body.length / 1024 | 0} KB) + audit/han-bridges.json`);
+console.log(`${DRY ? 'would write' : 'wrote'} ${changed.map(c => c[0]).join(' + ') || 'nothing'} (${body.length / 1024 | 0} KB)`);
+if (CHECK && changed.length) process.exit(1);

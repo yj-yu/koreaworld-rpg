@@ -28,7 +28,8 @@ export const HAN_RIVER_SPINE = [
 // 서울 한강 교량 27개 실제 양단 좌표 [name, lat1, lon1, lat2, lon2, width, style]
 // style: 'beam' | 'arch' | 'cable' | 'truss' | 'double'
 export const HAN_BRIDGES = [
-  ['방화대교',     37.5835, 126.8216, 37.5944, 126.8280, 28, 'arch'],
+  // Midway between the two mapped carriageways (c_-28_-5 and the regional roads north of it).
+  ['방화대교',     37.58440, 126.82165, 37.59157, 126.83090, 28, 'arch'],
   ['마곡철교',     37.5772796, 126.8365860, 37.5916465, 126.8495510, 14, 'truss'],
   ['가양대교',     37.56552, 126.85827, 37.57415, 126.86462, 28, 'beam'],
   ['월드컵대교',   37.55117, 126.88269, 37.56048, 126.88746, 30, 'cable'],

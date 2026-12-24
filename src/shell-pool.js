@@ -92,7 +92,7 @@ function rebaseIndices(dst, src, base, start, end) {
 // Phone memory (2026-12-22, phone setting at Gangnam): the pages held 210 MB of GPU buffers for 34 MB of tiles, four of them
 // empty since a shadow setting change at start, and iOS reloads the page when memory runs out. Phones get half-size pages
 // (one wall page still holds Gangnam), and a page left empty for EMPTY_MS is released; the next tile there makes a new one.
-export const SMALL = typeof matchMedia === 'function' && !/[?&]touch=0/.test(globalThis.location?.search || '')
+export const SMALL = globalThis.__koopLite || typeof matchMedia === 'function' && !/[?&]touch=0/.test(globalThis.location?.search || '')
   && (/[?&](touch|lowspec)=1/.test(globalThis.location?.search || '') || matchMedia('(pointer: coarse)').matches) ? 1 : 0;
 export const EMPTY_MS = 30e3;
 

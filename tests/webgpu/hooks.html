@@ -1,0 +1,98 @@
+<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/src/webgpu/three.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<canvas id=c width=480 height=270></canvas>
+<script type=module>
+// What WebGLRenderer does for a material and the node renderer does not: calls before a draw, letters sent alone, shadows
+// with a shape of their own. Checked by tests/webgpu-guard.mjs.
+import * as T from 'three';
+import { RenderTarget } from 'three/webgpu';
+import { rendererReady } from '/src/webgpu/renderer.js';
+import { getSignAtlas, getSignMaterial } from '/src/sign-glyphs.js';
+import { createDogs, dogOf } from '/public/people/dogs.js';
+import { createFacadeRelief } from '/public/props-ext/facade-relief.js';
+const W = 480, H = 270, errors = [], old = console.error;
+console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+const R = new T.WebGLRenderer({ canvas: document.getElementById('c') }); R.setPixelRatio(1); R.setSize(W, H, false);
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(40, W / H, .1, 500), sun = new T.DirectionalLight(0xffffff, 3);
+scene.background = new T.Color(.45, .55, .65); sun.position.set(20, 30, 0); sun.castShadow = true;
+const floor = new T.Mesh(new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x888888, roughness: .9 })); floor.receiveShadow = true;
+scene.add(new T.HemisphereLight(0xffffff, 0x888888, 1), sun, sun.target, floor);
+await rendererReady(); R.setSun(sun); R.setOutputRenderTarget(new RenderTarget(W, H));
+globalThis.__game = { renderer: R, camera, scene, env: { quality: 'high' } };
+camera.position.set(0, 6, .01); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+const pause = ms => new Promise(ok => setTimeout(ok, ms)), step = async each => { each?.(); R.render(scene, camera); await pause(1); };
+// First until nothing waits for its shader any more: on a busy machine that takes more pictures. Then n pictures.
+const draw = async (n, each) => { for (let k = 0, calm = 0; k < 600 && calm < 3; k++) { await step(each); calm = R.builds?.skipped || R.asyncPipelines?.waiting ? 0 : calm + 1; } for (let i = 0; i < n; i++) await step(each); };
+// The eye getting used to a new picture would change it as well.
+await draw(3); R.picture.chain(scene).exposure.measure = () => {};
+const shot = async () => { const d = (await R.readOutput()).data; return R.backend.isWebGPUBackend ? d : Uint8Array.from(d, (_, i) => d[(H - 1 - (i / 4 / W | 0)) * W * 4 + i % (W * 4)]); };
+// Where two pictures differ, in metres on the floor below the camera.
+const M = 2 * 6 * Math.tan(20 * Math.PI / 180) / H;
+function apart(a, b, by = 12) {
+  let n = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > by) { const x = i / 4 % W - W / 2, z = (i / 4 / W | 0) - H / 2; n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  return { n, x: [x0 * M, x1 * M], z: [z0 * M, z1 * M] };
+}
+window.api = {
+  errors, webgpu: R.backend.isWebGPUBackend === true,
+  // Two boxes with one patched material, long enough on screen for the quick path, and a hook that changes the value.
+  async hook() {
+    const glow = { value: 0 }, m = new T.MeshBasicMaterial({ color: 0 }), seen = { calls: 0, objects: new Set(), camera: 0 }; let want = 0;
+    m.onBeforeCompile = s => { s.uniforms.uGlow = glow; s.fragmentShader = 'uniform float uGlow;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vec3(uGlow);'); };
+    m.customProgramCacheKey = () => 'hook-test';
+    m.onBeforeRender = (r, s, c, g, o) => { seen.calls++; seen.objects.add(o); if (r === R && s === scene && c === camera && g === o.geometry) seen.camera++; glow.value = want; };
+    const boxes = [-1, 1].map(x => { const b = new T.Mesh(new T.BoxGeometry(1, .1, 1), m); b.position.set(x, .1, 0); b.castShadow = true; return b; }); scene.add(...boxes);
+    await draw(40); const dark = await shot(), quick = R.picture.quick.drawn; seen.calls = seen.camera = 0;
+    for (let i = 0; i < 12; i++) await step(); const { calls } = seen; want = 1; await draw(24); const lit = await shot(), at = (H / 2 * W + W / 2 + Math.round(1 / M)) * 4;
+    scene.remove(...boxes);
+    return { calls, right: seen.camera === seen.calls, objects: seen.objects.size, quick: R.picture.quick.drawn > quick, dark: dark[at], lit: lit[at] };
+  },
+  // A letter that comes later. Returns the bytes and copies sent for it, and how far the picture is from one with the whole sheet sent again.
+  async letters() {
+    const A = getSignAtlas(), material = getSignMaterial(.5), uv = [0, 0, 0, 0], sent = { bytes: 0, copies: 0 };
+    const letter = (ch, x) => {
+      const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), s = A.glyph(ch); A.uv(s, uv);
+      g.setAttribute('uv', new T.Float32BufferAttribute([uv[0], uv[1], uv[2], uv[1], uv[0], uv[3], uv[2], uv[3]], 2));
+      g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(12).fill(1), 3)); g.setAttribute('aSgEm', new T.Float32BufferAttribute([1, 1, 1, 1], 1));
+      const m = new T.Mesh(g, material); m.position.set(x, .05, 0); m.castShadow = true; scene.add(m); return m;
+    };
+    const first = letter('가', -1); A.flush(); await draw(40);
+    const { backend } = R, one = backend.updateTexture, spy = (host, name, count) => { const was = host[name]; host[name] = function (...a) { count(...a); return was.apply(this, a); }; return () => { host[name] = was; }; };
+    const undo = [spy(backend, 'updateTexture', t => { if (t === A.texture) { sent.copies++; sent.bytes += t.image.data.byteLength; } })];
+    if (api.webgpu) undo.push(spy(backend.device.queue, 'writeTexture', (to, data, layout, size) => { if (to.texture === backend.get(A.texture).texture) { sent.copies++; sent.bytes += size[0] * size[1]; } }));
+    else undo.push(spy(backend.gl, 'texSubImage2D', (...a) => { if (a.length === 9 && a[8] === A.texture.image.data) { sent.copies++; sent.bytes += a[4] * a[5]; } }));
+    const time = material.userData.uSgT.value, empty = await shot(), second = letter('나', 1); A.flush(); await draw(64); const part = await shot();
+    undo.forEach(f => f());
+    A.texture.needsUpdate = true; await draw(64); const whole = await shot();
+    scene.remove(first, second);
+    return { ...sent, sheet: A.texture.image.data.byteLength, shown: apart(empty, part, 60).n, off: apart(part, whole, 60).n, moves: material.userData.uSgT.value > time };
+  },
+  // The shadow of a dog of each of two breeds, and of the parts of a window, by the pixels it darkens. The sun comes from +x.
+  async dogs() {
+    const D = createDogs({ THREE: T, group: scene, camera, url: '/public/avatar-assets/dogs.bin' }), out = {}, who = {};
+    for (let s = 0; Object.keys(who).length < 2; s += 8) { const { kind } = dogOf(s); if (['jindo', 'maltese'].includes(kind)) who[kind] ??= s; }
+    for (const [kind, seed] of Object.entries(who)) {
+      const a = { x: -.5, y: 0, z: 0, yaw: 0, gaitMode: 0 }, walk = () => { D.begin(); D.walk(kind, a, seed, 0); D.end(); };
+      while (!D.ready) { walk(); await pause(20); }
+      await draw(48, walk); const with_ = await shot(), [mesh] = D.meshes; mesh.castShadow = false;
+      await draw(48, walk); const without = await shot(); mesh.castShadow = true;
+      out[kind] = { ...apart(with_, without), at: [mesh.instanceMatrix.array[12], mesh.instanceMatrix.array[14]] };
+      D.begin(); D.end();
+    }
+    D.dispose(); return out;
+  },
+  async window() {
+    globalThis.__koopLib = { T3: T }; const wall = new T.MeshStandardMaterial({ color: 0x777777 }); wall.onBeforeCompile = () => {}; wall.customProgramCacheKey = () => 'wall-test';
+    __game.streamer = { relief: { wall, tiles: new Map(), mask: new Uint32Array(8), at: new T.Vector2() } };
+    const relief = createFacadeRelief({ THREE: T }, scene); relief.tick(1);
+    const m = scene.children.find(o => o.name === 'facade-relief-near'), g = m.geometry; relief.dispose(); scene.add(m);
+    m.material = new T.MeshStandardMaterial({ color: 0x777777 }); // the wall shader of the game is not here, and the shadow has its own
+    // Two metres wide, one to two metres above the ground, across the light.
+    for (const [n, v] of Object.entries({ iAt: [0, -1, 0, 2], iRise: [1, 2, .1, 10], iUv: [0, 0, 1, 1], iTint: [.5, .5, .5, 0], iBody: [.5, .5, .5, 1], iBars: [-1, -1, -1, .1] })) { g.attributes[n].array.set(v); g.attributes[n].needsUpdate = true; }
+    g.instanceCount = 1; m.visible = true; m.castShadow = true;
+    await draw(48); const with_ = await shot(); m.castShadow = false; await draw(48); const without = await shot(); scene.remove(m);
+    return apart(with_, without);
+  },
+};
+window.ready = true;
+</script>

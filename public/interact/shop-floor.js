@@ -37,6 +37,12 @@ export function tillOf(room) {
   return { x, z, y, yaw, n, r, k, clerk, post, screen, screenY: high ? room.till.y : y + .17, screenYaw: Number.isFinite(T?.yaw) ? T.yaw : yaw + PI, hasScreen: !!T, in: i => at(k * (.14 + .13 * i), .17 + .10 * (i & 1)), scan: at(0, .24), out: i => at(-k * (.12 + .07 * i), .30), give: at(0, .12) };
 }
 
+// The strip of floor behind the counter where only the staff goes. Customers are asked to stay out, as in a real shop.
+export function staffOnly(F, x, z) {
+  if (!F?.post) return false; const along = (p, q) => (p - F.x) * F.n[0] + (q - F.z) * F.n[1], side = (p, q) => (p - F.x) * F.r[0] + (q - F.z) * F.r[1], d = along(x, z) - along(...F.post);
+  return d > -.45 && d < .7 && abs(side(x, z) - side(...F.post)) < 1.2;
+}
+
 // Where people look at goods: { x, z, yaw, at: [x, y, z] of something on the shelf }
 export function standsOf(room) {
   const out = [], add = (x, z, yaw, d = .5) => {

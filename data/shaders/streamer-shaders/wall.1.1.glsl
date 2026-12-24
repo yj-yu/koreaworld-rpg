@@ -499,6 +499,16 @@ eA=eF.a;
 diffuseColor.rgb=eC*(.94+.08*pxH(vec2(floor(wU*1.4),wB.x)));
 wRg=wA==3?.84:mix(.74,.42,eA);
 wMt=.24*step(.9,eA);
+// The same slabs, tiles or sheets as on the wall below. Reveals, sills and copings are single pieces.
+#ifdef FACADE_RELIEF
+poured=1.;
+#else
+if(wA!=3&&wA!=0){
+wKind=eA;
+wBk=eC;
+if(eA<.3&&uR01Fac>.5)wQt=1.;
+}
+#endif
 }
 }
 /* /roof edge */
@@ -858,7 +868,7 @@ float seed=trH(vec2(float(wCl.x),floor(vColor.r*83.)));
 float id;
 if(rPl>.5)id=seed<.52?4.:5.;
 else if(wQb>.5)id=seed<.64?0.:1.;
-else if(wQt>.5)id=seed<.48?2.:3.;
+else if(wQt>.5)id=wBk.r>wBk.b*1.35?3.:2.; // brown tile is laid like brick, pale tile in squares (estimated)
 else if(poured>.5)id=6.;
 else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>.9?8.:a>.4?4.:3.;}
 else if(wKind>=0.)id=wKind>.7?8.:4.;
@@ -868,14 +878,15 @@ float k=id==0.?.53125:id==1.?.71875:id==3.?1.09375:id==4.?.84375:id==5.?1.25:(id
 stMix=(1.-S(.012,.052,stFoot*max(1.,k)))*(1.-wWm)*(1.-wS)*(1.-wTrim);
 // Further away the scan is gone, but the slab joints still draw a faint grid. Their share of a pixel sets how dark they are.
 if(id==4.&&stMix<.99){
-vec2 slab=stFacade*vec2(.875,1.75)+vec2(seed,.06),cut=min(fract(slab),1.-fract(slab))/vec2(.875,1.75);
+vec2 slab=stFacade*vec2(.875,1.75)+vec2(.31,.06),cut=min(fract(slab),1.-fract(slab))/vec2(.875,1.75);
 vec2 px=max(vec2(length(vec2(stFX.x,stFY.x)),length(vec2(stFX.y,stFY.y))),vec2(.004));
 vec2 line=(1.-S(px*.4,px,cut))*min(vec2(1.),.011/px);
 float far=(1.-stMix)*(1.-S(.045,.065,stFoot))*(1.-wWm)*(1.-wTrim)*(1.-wS);
 diffuseColor.rgb*=1.-far*(.7*max(line.x,line.y)-.14*(trH(mod(floor(slab),vec2(7168.,14336.))+1.3)-.5));
 }
 if(stMix>.001){
-vec2 finish=exteriorCell(id,stFacade*k,stFX*k,stFY*k);
+// Granite slabs take the plain grain cell. The joints are drawn below, one straight grid (about 1.14 by 0.57 m, estimated).
+vec2 finish=exteriorCell(id==4.?7.:id,stFacade*k,stFX*k,stFY*k);
 float relief=finish.r-.502;
 stRelief=relief*(id<2.?.032:.016);
 stRough=finish.g;
@@ -883,22 +894,24 @@ vec3 body=diffuseColor.rgb;
 if(rPl>.5)body=mix(body,mix(vec3(.20,.195,.19),vColor.rgb*.60,.35),.80);
 else if(wQb>.5)body=mix(body,wBk*vec3(.88,.82,.79),.84);
 else if(wQt>.5)body=mix(body,wBk,.74);
-vec3 finishColor=body*max(.38,1.+relief*(wQt>.5?1.:id<6.?2.75:1.85));
+vec3 finishColor=body*max(.38,1.+relief*(wQt>.5?1.:id<6.&&id!=4.?2.75:1.85));
 if(id<2.)finishColor=mix(finishColor,vec3(.45,.414,.374),S(.17,.31,relief));
 // Pores, mineral flecks and vertical weathering follow the same
 // scanned coordinates, including the dominant-axis frame on side walls.
 vec2 panelRate=id==4.?vec2(.875,1.75):id==7.?vec2(.5,.625):vec2(.75,1.);
-vec2 panel=stFacade*panelRate+vec2(seed,.06);
+vec2 panel=stFacade*panelRate+vec2(id==4.?.31:seed,.06);
 vec2 panelID=mod(floor(panel),8192.*panelRate);
 if(uCladding>.5){
 // Preserve contiguous brick courses. Granite can change at panel cuts.
 // Quantised metres per repeat avoid a pop when the 8192 m anchor moves.
 bool brick=id<2., stone=id==4.||id==5., render=id==6.||id==9.||id==3.;
-vec2 tile=brick?vec2(0.,1.):stone?vec2(1.):render?vec2(0.):vec2(1.,0.);
+// The scan of split stone brings its own small joints: they broke every slab into rubble. Slabs take the plain scan.
+vec2 tile=brick?vec2(0.,1.):id==5.?vec2(1.):render||stone?vec2(0.):vec2(1.,0.);
 float scale=brick?1.:stone?.43505859375:render?.5:.462890625;
 vec2 phase=vec2(seed,fract(seed*13.7));
 if(id==4.)phase+=vec2(trH(panelID+1.3),trH(panelID+8.1));
 SurfaceSample finishScan=readScan(tile,stFacade*scale+phase,stFX*scale,stFY*scale);
+if(id==4.)finishScan.tint*=1.+.3*relief;
 float influence=(1.-S(.018,.06,stFoot))*(wQt>.5?.28:1.);
 vec3 mineral=clamp(finishScan.tint*finishScan.tint,.24,2.45);
 vec3 base=brick?mix(body,vec3(.255,.142,.1),.5):body;
@@ -938,7 +951,7 @@ float tint=trH(cell+3.7)-.5;
 float drip=trN(vec2(stFacade.x*4.,mod(cell.y,1024.)));
 float trail=S(.48,.88,drip)*(1.-S(.01,.64,1.-uv.y));
 // Break the uniform grey with stone grain and oxidised vertical runs.
-finishColor*=vec3(1.+.14*tint,1.+.044*tint,1.-.08*tint)*(1.+.21*cut);
+finishColor*=vec3(1.+.14*tint,1.+.044*tint,1.-.08*tint)*(1.+(id==4.?.11:.21)*cut);
 finishColor*=1.-trail*vec3(.18,.21,.24);
 // Opposed bevels catch different light at each panel joint.
 vec2 dir=sign(.5-uv);

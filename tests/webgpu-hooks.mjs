@@ -1,0 +1,45 @@
+// What WebGLRenderer does for a material and Three's node renderer does not (src/webgpu/renderer.js, ports.js), on both
+// backends: calls before a draw, also on the quick path, new letters of the signs sent alone, and shadows with a shape of
+// their own for dogs and window parts. node tests/webgpu-hooks.mjs [--gl or --target]
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { launch } from './helpers/webgpu-browser.mjs';
+import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
+
+const root = process.cwd(), plugin = webgpuPlugin(), types = { '.js': 'text/javascript', '.html': 'text/html' };
+const server = http.createServer((req, res) => {
+  const file = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/^\/three\//, '/node_modules/three/build/'));
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
+  res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+  if (/build\/three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const browser = await launch(), only = ['target', 'gl'].filter(m => process.argv.includes('--' + m));
+try {
+  for (const mode of only.length ? only : ['target', 'gl']) {
+    const page = await browser.newPage(); page.on('pageerror', e => console.log('PE', e.message)); page.on('console', m => m.type() === 'error' && console.log('   ', m.text().slice(0, 600)));
+    await page.goto(`http://127.0.0.1:${server.address().port}/tests/webgpu/hooks.html?touch=0&tier=high&gpu=${mode}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
+    if (mode === 'target' && !await page.evaluate('api.webgpu')) { console.log('[SKIP] webgpu: no adapter'); continue; }
+    const hook = await page.evaluate('api.hook()'); console.log(mode, 'hook', JSON.stringify(hook));
+    assert.ok(hook.quick && hook.right && hook.objects === 2); assert.equal(hook.calls, 24, mode + ': once for each object and picture, not for shadows');
+    assert.ok(hook.dark < 20 && hook.lit > 180, mode + ': a value that a hook changes is not drawn');
+    const letters = await page.evaluate('api.letters()'); console.log(mode, 'letters', JSON.stringify(letters));
+    // The edges of letters tremble a little between two pictures. A letter that was not sent would differ everywhere.
+    assert.ok(letters.shown > 200 && letters.off < letters.shown * .08 && letters.moves, mode + ': a new letter looks different when it is sent alone');
+    assert.ok(letters.copies === 1 && letters.bytes === 64 * 64, mode + ': more than the new letter was sent');
+    const dogs = await page.evaluate('api.dogs()'); console.log(mode, 'dogs', JSON.stringify(dogs));
+    // The sun stands to the right at 56 degrees, so a shadow lies to the left of its dog by two thirds of its height.
+    for (const [kind, long, tall] of [['maltese', .5, .35], ['jindo', 1.05, .66]]) {
+      const { n, x, z, at: [dx, dz] } = dogs[kind];
+      assert.ok(n > 150 && Math.abs(z[1] - z[0] - long) < .25 && Math.abs((z[0] + z[1]) / 2 - dz) < .25 && x[0] - dx < -.2 && x[0] - dx > -tall - .3 && x[1] - dx < .25, `${mode}: the shadow of the ${kind} is not its own`);
+    }
+    const part = await page.evaluate('api.window()'); console.log(mode, 'window', JSON.stringify(part));
+    // A pane two metres wide, one to two metres up.
+    [[part.x, [-1.33, -.6]], [part.z, [-1, 1]]].forEach(([got, want]) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < .15), mode + ': the shadow of a window part is not its own'));
+    assert.deepEqual(await page.evaluate('api.errors'), [], mode); await page.close();
+    console.log(`[PASS] ${mode}: hooks run, one new letter sends ${letters.bytes} bytes and not ${letters.sheet}, dogs and window parts cast their own shadow`);
+  }
+} finally { await browser.close(); server.close(); }

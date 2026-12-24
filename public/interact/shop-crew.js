@@ -10,6 +10,8 @@ export const CREW = new Set(['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe'
 const CHORES = { conv: ['shelve', 'text', 'wipe', 'till', ''], cafe: ['brew', 'wipe', 'brew', 'till', ''], bakery: ['shelve', 'wipe', 'till', ''], pharm: ['shelve', 'till', 'text', ''], book: ['shelve', 'till', 'text', ''], flower: ['shelve', 'wipe', ''], rest: ['till', 'wipe', 'text', ''] };
 const NOD = 1.1, ROUND = [0, .9, -.9, 1.6, -1.6];
 
+const ME = { me: true, slot: null }; // the player's place in the line, see join
+
 export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, occ, low, inDoor, say }) {
   const F = tillOf(room), shops = CREW.has(kind), stands = shops && kind !== 'cafe' ? standsOf(room) : [], line = shops ? queueOf(room, 5) : [], Q = [], cap = kind === 'cafe' ? (low ? 2 : 3) : low ? 4 : 7;
   const keeper = F?.clerk && P.filter(p => p.role === 'staff').sort((a, b) => hypot(a.x - F.clerk.x, a.z - F.clerk.z) - hypot(b.x - F.clerk.x, b.z - F.clerk.z))[0] || null;
@@ -18,7 +20,10 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
   let clock = 0, serving = null, chore = { k: '', t: 2, side: 0 }, arrive = rnd(3, 8), aim = 0, aimT = 0, met = false, hello = -99, brewing = 0, player = { x: 0, z: 0, till: false }, shown = null;
   const crew = {
     F, keeper, stands, line, cmd: null, stop: false, hurry: false,       // cmd: what till.js wants { to, look: [x, z], yaw, task, handAt, scanAt }
-    get busy() { return !!serving; }, get waiting() { return Q.length; }, onCounter: null,      // onCounter(good or null): draws what a customer has put on the counter
+    get busy() { return !!serving; }, get waiting() { return Q.length; },
+    // The player joins the end of the line when others were first. ahead: how many are still before them, spot: where to stand
+    join() { if (player.till || !Q.length || Q.includes(ME)) return false; ME.slot = null; Q.push(ME); return true; }, quit() { const i = Q.indexOf(ME); if (i >= 0) Q.splice(i, 1); },
+    get ahead() { return max(0, Q.indexOf(ME)); }, get spot() { return line[min(line.length - 1, crew.ahead)]; }, onCounter: null,      // onCounter(good or null): draws what a customer has put on the counter
     say: (text, sec) => keeper && say(keeper, text, sec),
     brew(sec) { brewing = sec; }, get brewing() { return brewing; }, update, extra, shoppers: () => P.filter(p => p.shop),
   };
@@ -90,8 +95,8 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     if ((aimT -= dt) <= 0) { aimT = 25; aim = min(cap, Math.round(occ() * cap * rnd(.8, 1.4))); }
     if ((arrive -= dt) <= 0) { arrive = rnd(6, 14); if (P.filter(p => p.shop).length < aim) enter(false); }
     // whoever stands at the till first is served first; the player holds the place while standing there
-    const first = Q[0], atTill = first && first.slot === 0 && first.mode === 'stand' && hypot(first.x - F.x, first.z - F.z) < .3; player.till = hypot(player.x - F.x, player.z - F.z) < .95 && !(first?.slot === 0);
-    Q.forEach((p, i) => { if (serving?.p === p) return; const n = min(line.length - 1, i + (player.till || crew.cmd && first?.slot !== 0 ? 1 : 0)); if (p.slot !== n && !(p.mode === 'walk' && !p.pts)) { p.slot = n; p.face = p.spot = null; go(p, line[n].x, line[n].z, () => { p.face = line[n].yaw; p.spot = [line[n].x, line[n].z]; }); } });
+    const first = Q[0], mine = Q.includes(ME), atTill = first && !first.me && first.slot === 0 && first.mode === 'stand' && hypot(first.x - F.x, first.z - F.z) < .3; player.till = hypot(player.x - F.x, player.z - F.z) < .95 && !(first?.slot === 0);
+    Q.forEach((p, i) => { if (serving?.p === p || p.me) return; const n = min(line.length - 1, i + (!mine && (player.till || crew.cmd && first?.slot !== 0) ? 1 : 0)); if (p.slot !== n && !(p.mode === 'walk' && !p.pts)) { p.slot = n; p.face = p.spot = null; go(p, line[n].x, line[n].z, () => { p.face = line[n].yaw; p.spot = [line[n].x, line[n].z]; }); } });
     if (atTill && !serving && !crew.cmd && !crew.stop && brewing <= 0) { serving = { p: first, t: 0 }; first.st = 'pay'; }
   }
   // Out of the player's way, and back to their place afterwards. Nobody stands inside anybody else.

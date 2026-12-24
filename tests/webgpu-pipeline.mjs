@@ -65,6 +65,18 @@ try {
       const turned = await look(32), truly = await look(32, () => { api.picture.cascades.keeps = false; });
       assert.ok(diff(straight, turned) > .6, `${mode}: the signs in the test do not turn`);
       assert.ok(diff(turned, truly) < .6, `${mode}: signs turned where they stand and their shadows did not, ${diff(turned, truly)}`);
+      // The sun goes on by a hair and both near boxes need a new kept map: never in one picture, but in two that follow.
+      const fills = await cold.evaluate(() => {
+        const { r, sun, picture: { cascades: c } } = api, own = r.setRenderTarget, x = sun.position.x, out = []; let n = 0; c.keeps = true; api.draw(24);
+        r.setRenderTarget = function (t, ...a) { if (t && t === c.keptMap) n++; return own.call(this, t, ...a); };
+        api.draw(80, i => { out.push(n); n = 0; if (i % 20 === 5) sun.position.x += 2; });
+        delete r.setRenderTarget; sun.position.x = x; return [Math.max(...out), out.filter(Boolean).length];
+      });
+      assert.ok(fills[0] === 1 && fills[1] === 8, `${mode}: ${fills[0]} kept maps filled in one picture, in ${fills[1]} of 80 pictures`);
+      // A black sun has no shadow to draw. Back again, it has all of them in its first picture.
+      const boxes = await cold.evaluate(() => { const c = api.picture.cascades, was = api.sun.intensity, out = []; for (const v of [0, 0, was]) { api.sun.intensity = v; api.draw(1); out.push(c.drawn); } return [...out, c.tier.cascades.length]; });
+      assert.deepEqual(boxes.slice(0, 3), [0, 0, boxes[3]], `${mode}: shadow boxes drawn without sun and at its return: ${boxes}`);
+      await look(24, () => { api.picture.cascades.keeps = false; });
       // The same for signs that move a little.
       await look(32, () => { api.picture.cascades.keeps = true; });
       await look(32, () => { api.boards.forEach(b => { b.position.z += 1.5; }); });
@@ -127,6 +139,12 @@ try {
       {
         const { still, creeping } = await small.evaluate(() => api.creep());
         assert.ok(creeping < still + 40, `${mode} ${tier}: a sun that creeps writes the city again, ${creeping} objects in 10 pictures against ${still}`);
+      }
+      // The city is not chosen again for a camera at rest, although its lens moves by part of a pixel in every picture.
+      if (mode === 'webgpu') {
+        const { out, drawn } = await small.evaluate(() => api.parked());
+        console.log(`       city chosen ${out} times in 80 and 40 pictures from one place, the same again after a house left`);
+        assert.ok(drawn > 0 && out[0] >= 32 && out[0] < 80 && out[2] >= 32 && out[2] < 80 && !out[1] && !out[3], `the city is chosen again for a camera at rest: ${out}, ${drawn} triangles`);
       }
       assert.deepEqual(await small.evaluate(() => [api.picture.failed, api.errors.length]), [false, 0], `${mode}: errors while things stood still`);
       await small.close();
@@ -237,6 +255,23 @@ try {
       // x scale of the camera times metres over distance to the front face
       assert.ok(Math.abs(move.box / (.974 * .1 / 8.5) - 1) < .1, `${mode} ${tier}: a moving box, ${move.box}`);
       assert.ok(Math.abs(move.copies / (.974 * .15 / 13.7) - 1) < .1, `${mode} ${tier}: moving copies, ${move.copies}`);
+      // The glow is made in one go with the numbers of BloomNode, by day and by night. It takes one
+      // submit, and cars that drive send the steps of the copies that are drawn, 16 bytes each, not the whole list of 2 KB.
+      if (mode === 'webgpu') {
+        const day = await page.evaluate(() => api.glow());
+        const dark = await page.evaluate(async () => {
+          const air = api.scene.children.find(o => o.isHemisphereLight), was = [api.sun.intensity, air.intensity, api.scene.background];
+          api.sun.intensity = air.intensity = 0; api.scene.background = new api.T.Color(0, 0, 0); api.draw(12);
+          const got = await api.glow();
+          [api.sun.intensity, air.intensity, api.scene.background] = was; api.draw(12);
+          return got;
+        });
+        for (const [when, g] of [['by day', day], ['by night', dark]]) assert.ok(g.same && g.top > .01 && g.far < .01 * g.top, `${mode} ${tier}: another glow than before ${when}, ${JSON.stringify(g)}`);
+        const { still, drive } = await page.evaluate(() => { const still = api.sends(16), drive = api.sends(16, i => { api.place(3 - i * i * .003); }); api.place(3); api.draw(12); return { still, drive }; });
+        assert.ok(drive.bytes - still.bytes < 1000, `${mode} ${tier}: three driving copies send ${drive.bytes - still.bytes} bytes a picture`);
+        assert.equal(day.submits, 1, `${mode} ${tier}: the glow takes ${day.submits} submits`);
+        console.log(`       ${tier}: glow differs by ${day.far.toExponential(1)} of ${day.top.toFixed(3)}, at night ${dark.far.toExponential(1)} of ${dark.top.toFixed(3)}; a picture sends ${JSON.stringify(still)}, with driving copies ${JSON.stringify(drive)}`);
+      }
       // A room in front of the city: both show, and both go on moving. One tier is enough.
       if (tier === 'medium') {
         await page.evaluate(() => api.inside(8));
@@ -267,6 +302,34 @@ try {
       assert.deepEqual(await small.evaluate(() => api.errors), [], mode + ': small picture');
       await small.close();
       console.log(`[PASS] ${mode}: textures stay sharp in a small world (${whole.toFixed(0)}, ${less.toFixed(0)}), a small moving lamp keeps its light (${rest}, ${moving}, else ${silent})`);
+    }
+    if (!part || part === 'first') {
+      // The game's own renderer. A material that changes behind a stand-in, and 200 new objects at once.
+      const own = await browser.newPage(); own.on('pageerror', e => console.log('PE', e.message));
+      await own.goto(`http://127.0.0.1:${server.address().port}/tests/webgpu/pipeline.html?touch=0&tier=medium&gpu=${mode === 'webgl2' ? 'gl' : 'target'}`); await own.waitForFunction('window.ready');
+      const { webgpu, out, crowds, errors, failed } = await own.evaluate(() => window.behind());
+      assert.equal(webgpu, mode === 'webgpu'); assert.deepEqual([errors, failed], [[], false], mode + ': the renderer of the game');
+      for (const [way, { first, waited, blinks, pipelines, shaders, colour }] of Object.entries(out)) {
+        assert.equal(blinks, 0, `${mode}, ${way}: gone for ${blinks} pictures while its material changed`);
+        assert.ok(colour[0] > 3 * colour[2], `${mode}, ${way}: the change does not show, ${colour}`);
+        if (webgpu) assert.equal(first, 0, `${mode}, ${way}: ${first} pipelines built inside a picture for a new object`);
+        if (way === 'no stand-in') { assert.ok(shaders > 0, `${mode}: the test changed nothing`); continue; }
+        assert.ok(waited > 0, `${mode}, ${way}: the stand-in was ready before it was built`);
+        assert.deepEqual([pipelines, shaders], [0, 0], `${mode}, ${way}: built inside the picture, behind a stand-in`);
+      }
+      const one = 132 << 10; // a box and its picture
+      for (const [i, [most, objects]] of [[8 << 20, Infinity], [1 << 20, Infinity], [Infinity, 2]].entries()) {
+        const { each, seen } = crowds[i], top = k => Math.max(...each.map(e => e[k]));
+        if (i < 2) assert.equal(seen, 200, `${mode}: ${seen} of 200 new objects came`);
+        assert.ok(top('bytes') <= most + one && top('sent') * (128 << 10) <= most + one, `${mode}: ${top('bytes')} bytes for new objects in one picture`);
+        assert.ok(top('objects') <= objects, `${mode}: ${top('objects')} new objects in a picture without time`);
+        // Whatever the time, something comes in every picture until all are here.
+        const from = each.findIndex(e => e.sent), to = each.findLastIndex(e => e.sent);
+        assert.ok(each.slice(from, to).every(e => e.sent > 0), `${mode}: a picture without any new object, ${each.map(e => e.sent)}`);
+        assert.deepEqual([top('gone'), webgpu ? top('pipelines') : 0], [0, 0], `${mode}: new objects went away again or were built inside a picture`);
+      }
+      await own.close();
+      console.log(`[PASS] ${mode}: materials change behind a stand-in, 200 new objects took ${crowds.map(c => c.each.filter(e => e.sent).length)} pictures, at most ${crowds.map(c => Math.max(...c.each.map(e => e.sent)))} in one`);
     }
     if (part && part !== 'top') continue;
     // What players get today: contact shadows, but no mirror and none of its work.

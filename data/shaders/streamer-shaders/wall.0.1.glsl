@@ -182,7 +182,7 @@ vec3 r11Col(int sd,int bay,int row,int kind){\
 float dw=S(.40,.88,uNight);\
 if(kind==1){\
 float ft=t45Sample(sd,-19,row),st=t45Sample(sd,int(floor(float(bay)/3.)),row+157),ct=st<.68?ft:fract(ft+st*.73);\
-vec3 c=ct<.52?vec3(.90,.95,1.):ct<.82?vec3(1.,.89,.70):vec3(1.,.74,.44);\
+vec3 c=ct<.34?vec3(.93,.96,1.):ct<.80?vec3(1.,.89,.70):vec3(1.,.74,.44);\
 return mix(vec3(1.,.86,.64),c,dw);\
 }\
 float th=t45Sample(sd,bay>>1,row+131),wt=t45Sample(sd,bay,row+211),ct=wt<.72?th:fract(th+wt);\

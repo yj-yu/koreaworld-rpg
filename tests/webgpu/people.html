@@ -54,6 +54,6 @@ async function ahead() {
   await R.compileAsync(scene, camera); scene.onBeforeRender = begin; scene.onAfterRender = end;
   return heard.join();
 }
-window.api = { ahead, shot, layers, people, errors, webgpu: R.backend.isWebGPUBackend === true, hide: on => { L.group.visible = !on; }, lacking: () => R.lacking() };
+window.api = { canvas: () => R.backend.context.getConfiguration().alphaMode, ahead, shot, layers, people, errors, webgpu: R.backend.isWebGPUBackend === true, hide: on => { L.group.visible = !on; }, lacking: () => R.lacking() };
 window.ready = true;
 </script>

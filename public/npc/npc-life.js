@@ -10,6 +10,7 @@ import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life
 import { trTpl } from './life-text.js';
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
+import { nextAtHome, homeDoor } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = globalThis.document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'];
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -283,6 +284,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   };
   const clearTask = () => {
     if (task?.meeting) clearThought();
+    if (task?.ph === 'home') g.home?.stopAuto?.();
     W.stop(); task?.chat?.release(); cancelOrder(task); st.lifeChat = false;
     task = null; decT = waitS = 0;
     if (WL) WL.cur = null;
@@ -580,7 +582,61 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       me.fin = () => { if (me.q.plan) c.fin?.(a.npc.displayName); };
       return;
     }
-    if (D0.home && D0.fx) { me.t = 15; me.say = L(W2.at[D0.fx] || W2.at.heal); say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
+    const door = homeward(me, c);
+    if (door) return void goInside(me, c, door);
+    outsideHome(me, c);
+  }
+  // 집에 왔으면 문 앞에 서 있지 않고 들어간다. 집이 30 m 안이 아니거나 문을 열 수 없으면 예전처럼 문 앞에 머문다
+  const ldPhone = () => { try { return JSON.parse(localStorage.getItem('seoulworld-rpg.phone.v1') || '{}'); } catch { return null; } };
+  let stayOut = '', roomJob = null, homeFx = null, doorT = 0;
+  // 지금 하는 일이 집에서 하는 일이면 집 문을 돌려준다. homeFx: 다른 일과 중에 씻거나 쉬려고 잠깐 들렀다
+  const homeward = (me, c) => {
+    const D0 = me.q?.do || {}, fx = D0.home && D0.fx;
+    if (!(fx || D0.stay && c.b[3] === 'home') || c.ff > 1 || stayOut === tk || !g.enterHome) return null;
+    return homeDoor(st.pos, xz(c.n.anchors?.home), ldPhone());
+  };
+  async function goInside(me, c, door) {
+    me.ph = 'enter'; me.say = null;
+    if (!door.near) {
+      await W.go(door.x, door.z, { r: 20 });
+      if (task !== me) return;
+      door = homeDoor(st.pos, xz(c.n.anchors?.home), ldPhone());
+    }
+    const ok = door?.near && await Promise.resolve(g.enterHome()).catch(() => false);
+    if (task !== me) return;
+    if (!ok) { stayOut = tk; return outsideHome(me, last); }
+    homeFx = me.q.do.home && me.q.do.fx || null;
+    task = null; WL.cur = null; // 집 안의 일은 stepHome이 이어 간다
+  }
+  // 집 안: 한 가지 일을 마칠 때마다 집에 더 있을지, 나갈지, 무엇을 할지 다시 고른다
+  function stepHome(dt, c) {
+    const H = g.home;
+    if (!task || task.ph !== 'home') { if (task) { if (task.ph === 'enter') return; clearTask(); } task = { ph: 'home', q: { do: { stay: 1, home: 1 } }, left: 0, slp: c.sleeping }; }
+    const me = task;
+    if (c.meeting) { homeFx = null; clearTask(); H.exit(); return; }
+    if (me.slp !== c.sleeping) { me.slp = c.sleeping; me.left = 0; me.fin = null; }
+    if (me.busy) return;
+    const visit = !!me.fin; // 다른 일과 중에 씻거나 쉬러 들렀으면 그 일은 마치고 나간다
+    if ((visit || c.b[3] === 'home') && (me.left -= dt) > 0) return;
+    me.fin?.(); me.fin = null;
+    const q = c.sleeping ? null : WL.choose(c, { need: g.life?.state?.n, won: wallet?.state?.won ?? 0, home: xz(c.n.anchors?.home), p: st.pos });
+    if (c.b[3] !== 'home') homeFx ||= q?.do.home && q.do.fx !== me.did && q.do.fx || null; // 씻고 나서 쉬고도 싶으면 나갔다 다시 들어오지 않는다
+    if (c.b[3] !== 'home' && !homeFx) { clearTask(); H.exit(); return; }
+    if (!homeFx && q && !q.do.home && !q.do.stay) { clearTask(); H.exit(); return; } // 배고픔, 약속처럼 나갈 일이 생겼다
+    const can = H.uses(), fx = homeFx || q?.do.home && q.do.fx, bath = fx === 'wash' && ['shower', 'bath', 'wash'].find(k => can.has(k));
+    const next = bath ? { k: bath, s: 15 } : nextAtHome({ sleeping: c.sleeping, b: c.b, h: c.h, age: c.n.age }, can, me.k) || { k: 'rest', s: 60 };
+    homeFx = null; me.did = fx;
+    const job = roomJob = {}; me.busy = 1;
+    if (fx) say(me.say = L(W2.at[fx] || W2.at.heal));
+    H.settle(next.k).then(ok => {
+      if (roomJob !== job || task !== me) return;
+      me.busy = 0; me.k = next.k; me.left = ok ? next.s : 4;
+      if (ok && fx) me.fin = () => fire(fx, { icon: fx === 'wash' ? '🫧' : '🛋️' });
+    });
+  }
+  function outsideHome(me, c) {
+    const D0 = me.q.do || {};
+    if (D0.home && D0.fx) { me.ph = 'do'; me.t = 15; me.say = L(W2.at[D0.fx] || W2.at.heal); say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
     if (D0.stroll) { if (D0.fx) me.fin = () => { fire(D0.fx, { icon: '🏃' }); if (me.q.plan) c.fin?.(); }; return strollStart(me, 25, 70); }
     // 잠들거나 일하는 동안은 집이나 일터 주변을 무작위로 맴돌지 않는다.
     if (c.sleeping || c.b[2] === 'work_focus') {
@@ -698,6 +754,8 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       if (task?.chat && (st.mode !== 'walk' || st.seat || g.traffic?.riding || !task.chat.present(contacts ?? active()))) {
         abandon(task); th.style.opacity = 0; hT = 0;
       }
+      if (on && g.home?.active) return WL ? stepHome(dt, c) : void ensureWill(n);
+      if (task?.ph === 'home') { stayOut = tk; task = null; WL.cur = null; } // 사람이 직접 나갔다. 이 일과 동안은 다시 들어가지 않는다
       if (!on || st.mode !== 'walk' || st.seat || g.traffic?.riding) {
         if (task?.meeting) go(false);
         else if (W.on) clearTask();
@@ -733,6 +791,12 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       W.run(!c.meeting && WL.pace(dt, c, task, W.job, active()));
       { const ws = W.waiting ? 1 : W.yielding ? 2 : 0; if (ws !== waitS) { waitS = ws; if (ws === 1) say(L(W2.sig)); else if (ws === 2 && W2.car) say(L(W2.car)); } } // 보행 신호, 다가오는 차 기다리기
       if (c.meeting) return;
+      // 집 문 앞까지 왔으면 들어간다. 지도에 찍힌 집은 건물 안이라, 그 점에 닿으려고 건물을 빙빙 돌았다
+      if (task?.ph === 'go' && !W.waiting && !W.yielding && (doorT -= dt) <= 0) {
+        doorT = .5;
+        const door = homeward(task, c);
+        if (door?.near) { const inside = task = { ...task }; W.stop(); void goInside(inside, c, door); return; }
+      }
       const me = task;
       if (me) {
         if (me.ph === 'do' && (me.t -= dtt) <= 0) return done(me);

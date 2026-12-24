@@ -11,13 +11,13 @@ export const CABIN = {
   suv_c: { wheel: [.932, .56] }, suv_mid: { wheel: [.962, .54] }, suv_ev: { wheel: [.911, .68] }, kcar_box: { wheel: [.878, .80] },
   pickup_ev: { wheel: [.993, 1.36] }, roadster: { wheel: [.674, .42], floor: .16 }, roadster_open: { wheel: [.71, .20], floor: .18 },
   cab_2s: {}, // 자율주행차라 운전대가 없다
-  ambulance: { wheel: [1.025, 1.805], roof: 2.0, floor: .5 },
-  truck_1t: { wheel: [1.24, 1.77], roof: 1.92, floor: .66, seats: [[.5, .67, 1.27], [-.5, .67, 1.27]] },
-  firetruck: { wheel: [1.65, 3.60], roof: 2.42, floor: 1.14, seats: [[.62, 1.22, 3.0], [-.62, 1.22, 3.0]] },
-  swat: { wheel: [1.70, .80], roof: 2.36, floor: .97, seats: [[.5, 1.2, .30], [-.5, 1.2, .30]] },
+  ambulance: { wheel: [1.025, 1.805], rim: .2, lean: -.95, roof: 2.0, floor: .5 },
+  truck_1t: { wheel: [1.24, 1.77], rim: .2, lean: -.95, roof: 1.92, floor: .66, seats: [[.5, .67, 1.27], [-.5, .67, 1.27]] },
+  firetruck: { wheel: [1.65, 3.60], rim: .2, lean: -.95, roof: 2.42, floor: 1.14, seats: [[.62, 1.22, 3.0], [-.62, 1.22, 3.0]] },
+  swat: { wheel: [1.70, .80], rim: .2, lean: -.95, roof: 2.36, floor: .97, seats: [[.5, 1.2, .30], [-.5, 1.2, .30]] },
   shuttle: { wheel: [1.20, 4.66], roof: 2.7, floor: .46 },
   // 기체 좌석과 조종간: scripts/lib/craft/aircraft-models.mjs
-  plane_4s: { wheel: [1.33, 1.60], grip: .11, roof: 1.98, floor: .77, seats: [[.26, .88, .78], [-.26, .88, .78], [.24, .88, -.12], [-.24, .88, -.12]] },
+  plane_4s: { wheel: [1.33, 1.60], grip: .11, lean: 0, back: .05, roof: 1.98, floor: .77, seats: [[.26, .88, .78], [-.26, .88, .78], [.24, .88, -.12], [-.24, .88, -.12]] },
   heli: { stick: [1.16, 1.46], roof: 2.02, floor: .72, seats: [[.4, .84, .98], [-.4, .84, .98], [.5, .84, -.12], [0, .84, -.12], [-.5, .84, -.12]] },
   airliner: { roof: 5.17, floor: 3.65, seats: [[.55, 3.95, 17.45], [-.55, 3.95, 17.45]] }, // 옆 조종간이라 손은 무릎께에 둔다
   // 어선: 조타실이 방으로 된 모형만 userData.seat(앉는 면)과 있으면 userData.wheel(타륜 [y, z])을 준다. 없으면 앉히지 않는다
@@ -64,14 +64,24 @@ export function placeAt(THREE, o, model, x, y = 0, z = 0) {
   if (!up) return;
   up.updateWorldMatrix(true, false); up.worldToLocal(o.position); o.quaternion.premultiply(up.getWorldQuaternion(q).invert());
 }
+// 운전자는 등받이에 기대앉는다: 엉덩이를 좌석 안쪽으로 BACK만큼 들이고 등을 recline만큼 눕힌다. 두 손은 모형의 운전대 테를 잡는다
+// (public/people/gestures.js steer). rim: 반지름, lean: 테 위쪽이 앞으로 누운 각도(모형 그대로), wheel이 REACH보다 멀면 손은 편한 자리에 둔다.
+const SIT = .3, RIM = .175, LEAN = -.41, BACK = .07, REACH = .95;
+/** 앉은 자리: 모델 좌표의 발밑 { x, y, z, sit }과 운전 자세의 값 arg. size: 몸의 크기 */
+export function seatSpot(cabin, i, drives, size = 1) {
+  const seat = cabin.seats[i], car = drives && cabin.wheel && !cabin.roof, far = car ? min(1, max(0, (cabin.wheel[1] - seat[2] - .42) / .2)) : 0, back = cabin.back ?? (car ? .6 - .25 * far : .35), z = seat[2] - (drives ? BACK * (1 - far) : 0); // 운전대가 멀면 몸을 세워 다가앉는다
+  // 앉은 머리(관절이 발밑에서 1.07 m, 앞으로 .3 m, 기대앉으면 .05 m, 머리끝까지 .16 m)가 천장에 닿으면 그만큼 좌석에 더 깊이 앉는다
+  const free = seat[1] + .09 - SIT, y = free - min(.34, max(0, free + 1.23 * size - cabin.roofOver(seat[0])(z + (car ? .05 : .3) * size)));
+  const at = cabin.wheel && cabin.wheel[1] - z < REACH ? cabin.wheel : null, arg = { back };
+  if (drives && at) Object.assign(arg, { hub: [0, (at[0] - y) / size, (at[1] - z) / size], rim: (cabin.grip || cabin.rim || RIM) / size, lean: cabin.lean ?? LEAN });
+  return { x: seat[0], y, z, sit: SIT, arg };
+}
 /** n { o: 놓을 물체, d: 아바타 한 벌(avatar.js makeDouble) }을 i번 자리에 앉힌다. 앉는 자세는 몸이 스스로 정한다. 앉혔으면 true */
-export function sitIn(THREE, n, model, cabin, i, drives, dt) {
+export function sitIn(THREE, n, model, cabin, i, drives, dt, turn = 0) {
   const { o, d } = n, seat = cabin.seats[i]; if (!d || !seat) return false;
-  // 앉은 머리(관절이 발밑에서 1.07 m, 앞으로 .3 m, 머리끝까지 .16 m)가 천장에 닿으면 그만큼 좌석에 더 깊이 앉는다
-  const sit = .3, size = d.obj.scale.y; let y = seat[1] + .09 - sit;
-  if (n.seat !== seat) { n.seat = seat; n.sink = min(.34, max(0, y + 1.23 * size - cabin.roofOver(seat[0])(seat[2] + .3 * size))); }
-  y -= n.sink; placeAt(THREE, o, model, seat[0], y, seat[2]);
-  if (drives && !n.atWheel) n.atWheel = d.acts.start('drive');
+  if (n.seat !== seat || n.drives !== drives) { n.seat = seat; n.drives = drives; n.spot = seatSpot(cabin, i, drives, d.obj.scale.y); }
+  const { x, y, z, sit, arg } = n.spot; placeAt(THREE, o, model, x, y, z);
+  if (drives) { arg.turn = turn; n.atWheel ||= d.acts.start('drive'); if (n.atWheel) n.atWheel.arg = arg; }
   d.step(dt, 0, undefined, { sit: true, st: { seatHeight: sit }, gesture: 'none', yaw: 0 });
   return true;
 }

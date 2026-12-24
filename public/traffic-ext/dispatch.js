@@ -10,31 +10,35 @@
 //     along   where the vehicle stops, metres along its road from the place: -6 = 6 m past it (rear towards it), 15 = 15 m short of it
 //     min     never stop closer than this (m), default 0.   reach: how far the road may be from the place (m), default 90
 //     wide    when no road there leads to the station: stop on a bigger road up to this far away (m), default 240
+//     lane    (edge, s) => lane number to stop in, 0 at the middle of the road. Without it the vehicle pulls over to the kerb
+//     side    (edge, s) => false where it must not stop, such as the other side of the road
 //     onStop(run)       it has stopped: put the crew out
 //     onEnd(run, why)   the call is over: 'done' (after release), 'far' (player left), 'gone' (vehicle taken, wrecked or replaced),
 //                       'stuck' (could not get through), 'cancel'. Take away crew and tools here. Called exactly once.
-//   run.state  'drive' | 'there' | 'end'.   run.ag: the traffic vehicle (ag.motion).   run.left: metres still to drive
+//   run.state  'drive' | 'there' | 'haul' | 'end'.   run.ag: the traffic vehicle (ag.motion).   run.left: metres still to drive
 //   run.place(side, ahead) -> [x, z]   a spot by the vehicle in its own axes: side > 0 is its left (road side), ahead from its middle
 //   run.aim(x, z)      the place moved. A new stop is only worked out while it is still driving
 //   run.quiet = true   lights on, siren off (set by itself on arrival)
-//   run.base   { kind, name, x, z, grade } the station it comes from and goes back to, or null (outside Seoul, tow trucks)
+//   run.base   { kind, name, x, z, grade } the station it comes from and goes back to, or null (no station of that kind on file, tow trucks)
 //   run.away   true while it is still too far to be seen: run.ag is reserved but not on the road, so leave run.ag.motion and run.place() alone. run.left is right
 //   run.goTo({ x, z }, { along, reach, siren, onStop(run), onFail(run, why) })   while 'there': drive on, any distance, the player may be aboard.
 //                      onFail leaves it standing ('there') where it got to
 //   run.release({ siren, home })   everybody is aboard again: it drives back to run.base (home: false: just off), siren: true with lights and siren
+//   run.haul()         while 'there': it drives off along the traffic but stays yours (state 'haul', a towed car behind it) until release()
 //   run.cancel()       call it off
 // dispatch.adopt(ag, { x, z, along, min, reach, siren, onStop, onEnd })   the same for a vehicle already on the road that call() did not send -> run (never ends as 'far')
-// dispatch.bases(kind), dispatch.nearest(kind, x, z, max) -> base with d (m, straight) | null.   kind 'fire' | 'hospital' | 'police' | 'box' (police boxes). Empty outside Seoul
+// dispatch.bases(kind), dispatch.nearest(kind, x, z, max) -> base with d (m, straight) | null.   kind 'fire' | 'hospital' | 'police' | 'box' (police boxes). Empty where no file has rows
 // dispatch.front(base) -> [[e, s, d], ...]   the road spots nearest to a station (d m away), both directions
 // dispatch.startAt(kind, x, z, { max, len }) -> { e, s, x, z, base } | null   a free road spot out of sight at the nearest station, for spawnAgent's at = [e, s]
 // dispatch.why after a null: 'busy' (all vehicles out), 'road' (no road near the place, or none leads there), 'wait' (try again in a few seconds)
+import { createBases } from './bases.js';
 const { min, max, abs, hypot, floor } = Math;
 /** 차 종류마다: 길이(m), 사이렌, 길이 막혔다고 보는 시간(초), 거점 종류 */
 export const KINDS = {
   ambulance: { len: 5.5, siren: true, still: 45, base: 'hospital' },
   firetruck: { len: 8.5, siren: true, still: 45, base: 'fire' },
   police: { len: 5, siren: true, still: 45, base: 'police' },
-  tow: { len: 7, siren: false, still: 60, base: null },
+  tow: { len: 8, siren: false, still: 130, base: null },
 };
 const LIMIT = 6;                  // 한꺼번에 나와 있는 출동 차
 const SPAN = 1500;                // 거슬러 올라가 출발 자리를 찾는 길이(m)
@@ -47,11 +51,17 @@ const AWAY = 22, CRUISE = 12;     // 플레이어에게서 먼 구간을 줄이�
 const SIGHT = 800;                // 거점이 플레이어에게서 이 안이면(m) 실제로 거점에서 나온다
 const TURN = 13;                  // 차고 앞에서 길로 꺾어 나오고 들어가는 데 길 따라 쓰는 길이(m)
 const YARD = 48;                  // 거점 건물이 길에서 이 안이면(m) 건물 앞에서 나오고 들어간다
+const LEGS = 90;                  // 멀리 갈 때 나눠 달리는 토막 수의 끝
+const INLAND = 1500;              // 받아 둔 길의 끝이 아니라 안쪽 길에서 멈추는 것을 몇 m로 치나
 const RIDE = 100;                 // 사람을 태우고 멀리 가는 차가 길이 막힌 것으로 보는 시간(초)
 const NEARLY = [[5, 28], [14, 75]]; // 막힌 지 이만큼(초) 됐고 이만큼(m) 가까우면 거기서 내린다
 const BESIDE = [8, 24];           // 설 자리로 가는 길을 바로 그 사고 차가 막았다: 이만큼(초) 섰고 신고 자리가 이만큼(m) 안에 보이면 거기서 내린다
 const JAM = 18;                   // 안 보이는 데서 이만큼(초) 막히면 막힌 줄 앞에서 이어 온다
 const HOLD = 1e6;
+// 서울 밖은 둘레 1.2 km의 길만 있고 900 m쯤마다 다시 만들어진다(src/traffic/index.js). 먼 거점으로는 지금 있는 길 가운데 거기에 가장 가까워지는 데까지 가고, 길이 바뀔 때마다 이어 간다
+const REACH = [12000, 60000];     // 거점을 찾는 거리(m): 서울, 서울 밖
+const STAGE = 25;                 // 토막 끝이 이만큼(m) 남으면 다음 토막을 찾는다
+const RIM = 800;                  // 길을 받은 자리에서 이만큼(m) 넘게 떨어진 막다른 끝은 받아 둔 길의 끝이다
 const HURRY = 4, HELD = 20;        // 우선신호: 건너편 녹색을 몇 배 더 빨리 넘기나, 이쪽 녹색을 붙잡는 한도(초)
 const GO = 0, GO_LEFT = .25;        // src/traffic/signals.js SIGNAL_VEH
 
@@ -131,20 +141,30 @@ export function createDispatch(c) {
   const around = (x, z, r) => { const L = [], seen = new Set(); c.eachNear(x, z, e => { if (!e.dead && !seen.has(e)) { seen.add(e); L.push(e); } }, r); return L; };
   const at = (e, s) => { const o = [s, 0, 0, 0]; c.sample(e, o, o); return o; };
   const no = w => { why = w; stats.refused[w] = (stats.refused[w] || 0) + 1; return null; };
-  // ---- 서울의 거점 ----
-  let DB = null, into = null, intoN = 0, intoAt = 0;
+  // ---- 거점: 서울은 seoul-bases.json, 다른 지역은 그 둘레에 갔을 때 data/bases/<지역>.json (bases.js) ----
+  let DB = null, isles = [], into = null, intoN = 0, intoAt = 0;
   const fronts = new Map();
   if (typeof document !== 'undefined' && document.baseURI) Promise.resolve().then(() => fetch(c.asset ? c.asset('data/seoul-bases.json') : new URL('data/seoul-bases.json', document.baseURI))).then(r => r?.ok ? r.json() : null).then(j => { if (j) setBases(j); }).catch(() => {});
-  function setBases(j) { DB = {}; for (const kind of ['fire', 'hospital', 'police', 'box']) DB[kind] = (j[kind] || []).map(([name, x, z, grade]) => ({ kind, name, x, z, grade })); }
-  const basesNear = (kind, x, z, max = Infinity) => (DB?.[kind] || []).map(b => [hypot(b.x - x, b.z - z), b]).filter(b => b[0] <= max).sort((a, b) => a[0] - b[0]);
+  function setBases(j, region = 'seoul') {
+    DB ||= {}; isles = [...isles.filter(q => q.region !== region), ...(j.islands || []).map(box => ({ region, box }))]; for (const kind of ['fire', 'hospital', 'police', 'box']) DB[kind] = [...(DB[kind] || []).filter(b => b.region !== region), ...(j[kind] || []).map(([name, x, z, grade]) => ({ kind, name, x, z, grade, region }))];
+  }
+  let regions = null, regionT = 0;
+  function lookAround(px, pz) {
+    const O = G()?.manifest?.origin; if (!O || !c.asset || clock < regionT && clock >= regionT - 3) return; regionT = clock + 2;
+    regions ||= createBases({ origin: O, get: p => fetch(c.asset(p)).then(r => { if (r.ok) return r.json(); throw Error(p); }), onLoad: (id, j) => { if (!c.closed()) setBases(j, id); } });
+    regions.near(px, pz);
+  }
+  /** 길로 이어지지 않은 섬(자료의 islands 상자). 뭍은 undefined: 섬과 뭍 사이로는 차를 보내지 않는다 */
+  const isle = (x, z) => isles.find(({ box: [a, b, d, e] }) => x > a && x < d && z > b && z < e);
+  const basesNear = (kind, x, z, max = Infinity, here = isle(x, z)) => (DB?.[kind] || []).filter(b => !isles.length || isle(b.x, b.z) === here).map(b => [hypot(b.x - x, b.z - z), b]).filter(b => b[0] <= max).sort((a, b) => a[0] - b[0]);
   const nearest = (kind, x, z, max) => { const n = basesNear(kind, x, z, max)[0]; return n ? { ...n[1], d: n[0] } : null; };
   // 거점 앞 길: 가장 가까운 차도(양쪽 방향)의 [길, s, 거리]. 건물이 길에서 떨어져 있으면 가장 가까운 큰길이다
-  function front(b, len = 6) {
-    const k = b.x + ',' + b.z + ',' + (len > 7), was = fronts.get(k); if (was && was.every(f => !f[0].dead)) return was;
+  function front(b, len = 6, kr = null) { // kr: 서울 길(false)이나 지방 길(true)만
+    const k = b.x + ',' + b.z + ',' + (len > 7) + ',' + kr, was = fronts.get(k); if (was && was.every(f => !f[0].dead)) return was;
     let out = [];
     for (const r of [1, 2, 3]) {
       for (const e of around(b.x, b.z, r)) {
-        if (e.kr || e.cf || e.ys || e.ring || e.L < len + 8) continue;
+        if (kr != null && !!e.kr !== kr || e.cf || e.ys || e.ring || e.L < len + 8) continue;
         let bs = 0, bd = Infinity;
         for (let s = len / 2 + 3; s <= e.L - len / 2 - 4; s += 3) { const q = at(e, s), d = hypot(q[0] - b.x, q[1] - b.z); if (d < bd) { bd = d; bs = s; } }
         if (bd < 520) out.push([e, bs, bd]);
@@ -171,7 +191,7 @@ export function createDispatch(c) {
   // ---- 긴 길 찾기: 여러 프레임에 나눠 ----
   function* route(e, s, goal) {
     const list = c.edges?.() || around(P.x, P.z, 8);
-    if (!into || intoN !== list.length || clock - intoAt > 40 || into.kr !== !!e.kr) { const kr = !!e.kr, m = yield* incoming(list, a => !!a.kr === kr); m.kr = kr; into = m; intoN = list.length; intoAt = clock; }
+    if (!into || intoN !== list.length || clock - intoAt > 40 || into.kr !== !!e.kr || into.last !== list[list.length - 1]) { const kr = !!e.kr, m = yield* incoming(list, a => !!a.kr === kr); m.kr = kr; m.last = list[list.length - 1]; into = m; intoN = list.length; intoAt = clock; }
     return yield* searchTo(e, s, into, c.banned, LONG, goal, UTURN);
   }
   /** 설 자리 후보를 차례로 시도해 goal에 닿는 길을 찾는다: { e, s, tree, end } */
@@ -193,7 +213,7 @@ export function createDispatch(c) {
 
   function stopsFor(o) {
     const near = around(o.x, o.z, max(1, Math.ceil(((o.reach || 90) - 90) / 250))), spec = { along: o.along, min: o.min, reach: o.reach, len: KINDS[o.kind]?.len ?? 5.5 };
-    return stopsNear(o, near, c.sample, spec).filter(([e, s]) => { const q = at(e, s); return abs(c.surf(q[0], q[1], o.y) - o.y) < (o.far ? 25 : 5); });
+    return stopsNear(o, near, c.sample, spec).filter(([e, s]) => { const q = at(e, s); return abs(c.surf(q[0], q[1], o.y) - o.y) < (o.far ? 25 : 5) && (!o.side || o.side(e, s)); });
   }
   function plan(o, from, S = stopsFor(o)) {
     if (!S.length) return null;
@@ -242,6 +262,7 @@ export function createDispatch(c) {
       aim(x, z) { if (hypot(x - o.x, z - o.z) > 4 && run.state === 'drive') run.look = 1; run.x = o.x = x; run.z = o.z = z; },
       goTo(place, q) { return goTo(run, place, q); },
       release({ siren = false, home = true } = {}) { if (run.state !== 'end') { end(run, 'done', siren, home); } },
+      haul() { if (run.state !== 'there') return; run.state = 'haul'; ag.way = ag.hl = null; ag.nf = ag.n2e = null; ag.sig = 0; ag.motion[2] = .6; },
       cancel() { end(run, 'cancel'); },
       ...extra,
     };
@@ -250,16 +271,16 @@ export function createDispatch(c) {
   }
   function call(o) {
     if (!c.ready()) return no('wait');
-    if (runs.length >= LIMIT || !agents.some(a => a.kind === o.kind && usable(a))) return no('busy');
+    if (!KINDS[o.kind] || runs.length >= LIMIT || !agents.some(a => a.kind === o.kind && usable(a))) return no('busy');
     o = { y: c.ground(o.x, o.z), along: 0, min: 0, reach: 90, ...o };
-    const S = stopsFor(o), from = o.from || KINDS[o.kind]?.base, near = from && S.length && !S[0][0].kr ? basesNear(from, o.x, o.z, 12000).slice(0, 5).map(b => b[1]) : [];
-    if (near.length) { // 서울: 실제 거점에서
+    const S = stopsFor(o), from = o.from || KINDS[o.kind]?.base, kr = !!S[0]?.[0].kr, near = from && S.length ? basesNear(from, o.x, o.z, REACH[+kr]).slice(0, 5).map(b => b[1]) : [];
+    if (near.length) { // 실제 거점에서
       const ag = idle(o.kind) || idle(o.kind, true);
       if (!ag) return no('busy');
       c.hide(ag); ag.home = null; ag.sr = true; // sr: 다른 데서 빌려 가지 않게
       const run = make(o, ag, { base: near[0], away: true });
       run.left = hypot(near[0].x - o.x, near[0].z - o.z) * 1.35;
-      const gates = new Map(), rank = new Map(near.map((b, i) => [b, i])); for (const b of near) for (const [e, s, d] of front(b, ag.len)) if (!gates.has(e)) gates.set(e, { b, s, d });
+      const gates = new Map(), rank = new Map(near.map((b, i) => [b, i])); for (const b of near) for (const [e, s, d] of front(b, ag.len, kr)) if (!gates.has(e)) gates.set(e, { b, s, d });
       // 신고 자리와 같은 길에 거점이 있으면 바로 거기서 나온다
       const same = S.slice(0, 3).map(([e, s]) => [e, s, gates.get(e)]).find(([, s, g]) => g && g.s < s - 25);
       // 길 자료가 군데군데 끊겨 있어 길로 잰 거리는 실제보다 길다: 직선으로 가까운 거점부터 고르되, 가장 먼저 닿은 곳보다 너무 돌아가면 먼저 닿은 곳으로
@@ -305,9 +326,21 @@ export function createDispatch(c) {
   }
   // 신고 자리의 길이 큰길과 이어져 있지 않다(길 자료에 사이의 좁은 길이 없는 동네): 좁은 길로 들어온 셈치고 그 동네 안의 안 보이는 자리에 나타난다(단순화)
   const island = ([[e, s]]) => ({ plan: { e, s, tree: whole(searchTo(e, s, into, c.banned, 700)).tree } });
-  function fallback(run, S) {
-    stats.fallback = (stats.fallback || 0) + 1;
-    Object.assign(run, island(S)); run.leave = clock; run.total = run.left;
+  /** 설 자리 후보 가운데 차가 안 보이게 나타날 수 있고 다시 멀리 나갈 수도 있는 자리. 없으면 나타날 수만 있는 자리, 그것도 없으면 첫 자리. 몇 프레임에 나눠 고른다 */
+  function* pick(run, S) {
+    const seen = new Set(), next = new Map(); let shy = null, n = 0, out = 0; if (!into) yield* route(S[0][0], S[0][1], () => true);
+    for (const L of into.values()) { if (!(++n & 1023)) yield; for (const a of L) { const q = next.get(a.u); if (q) q.push(a); else next.set(a.u, [a]); } }
+    const goes = e => { const was = new Set([e]), Q = [e]; while (Q.length && was.size < 120) for (const f of next.get(Q.pop().v) || []) if (!was.has(f) && !f.cf) { was.add(f); Q.push(f); } return was.size >= 120; };
+    for (const reach of [0, 150, run.o.wide || 240]) for (const q of reach ? stopsFor({ ...run.o, reach }) : S) {
+      if (seen.has(q[0])) continue; seen.add(q[0]); if (++out > 40) return shy || S[0];
+      yield; const i = island([q]); if (!hidden({ ...i, from: null }).length) continue;
+      if (goes(q[0])) return q; shy ||= q;
+    }
+    return shy || S[0];
+  }
+  function fallback(run, S) { // 거점이 지금 있는 길 밖에 멀리 있을 때(서울 밖)도 여기로 온다
+    stats.fallback = (stats.fallback || 0) + 1; run.from = null; run.job = pick(run, S);
+    run.found = q => { if (q[0].dead) { run.plan ||= { e: q[0], s: q[1], tree: new Map() }; return; } Object.assign(run, island([q])); run.leave ??= clock; run.total ??= run.left; };
   }
   /** 거점에서 신고 자리까지의 길 위 자리를 거점 쪽부터: [남은 m, 길, s] */
   function along(run, step = 14) {
@@ -333,6 +366,10 @@ export function createDispatch(c) {
   // 아직 안 보이는 먼 구간: 시간만 지나고, 때가 되면 거점 앞이나 가까운 길에 차를 놓는다
   function distant(run) {
     if (run.job || !run.plan || run.retry > clock) return;
+    if (run.plan.e.dead) { // 오는 동안 둘레의 길이 다시 만들어졌다
+      const S = stopsFor(run.o); if (!S.length) { run.retry = clock + .5; if (clock - run.leave > AWAY + 20) end(run, 'stuck'); return; }
+      run.from = null; run.found = () => fallback(run, S); run.job = seek(S.slice(0, 1), () => false); return;
+    }
     const { base: b, from: g, ag } = run, near = g && hypot(b.x - P.x, b.z - P.z) < SIGHT && run.total < 1900, gone = clock - run.leave;
     if (near) {
       if (gone < 1.5) return;
@@ -357,21 +394,57 @@ export function createDispatch(c) {
     if (run.state !== 'there' && !run.fresh || run.away) return false;
     run.fresh = false;
     const o = { kind: run.kind, x: to.x, z: to.z, y: c.ground(to.x, to.z), along, min: gap, reach, far: true, onEnd: run.o.onEnd };
-    let S = stopsFor(o); if (!S.length) S = (to.name ? front(to, run.ag.len) : stopsFor({ ...o, reach: 520 })).slice(0, 4);
+    const S = goals(run, o, to);
     const m = run.ag.motion;
-    Object.assign(run, { o, x: o.x, z: o.z, y: o.y, state: 'drive', carry: true, plan: null, still: 0, lost: 0, look: 0, quiet: !siren, trip: null, stops: S, there: onStop, fail: onFail, left: hypot(o.x - m[4], o.z - m[6]) * 1.35 });
+    Object.assign(run, { o, to, x: o.x, z: o.z, y: o.y, state: 'drive', carry: true, stage: null, plan: null, still: 0, lost: 0, look: 0, quiet: !siren, trip: null, trail: null, sat: 0, stops: S, there: onStop, fail: onFail, left: hypot(o.x - m[4], o.z - m[6]) * 1.35 });
     run.ag.sr = siren; run.ag.sig = 0; if (siren) c.barNow(run.ag);
-    if (!S.length) { failed(run, 'road'); return false; }
+    if (!S.length && !run.ag.edge?.kr) { failed(run, 'road'); return false; }
     again(run);
-    return true;
+    return run.state === 'drive';
+  }
+  const goals = (run, o, to) => { const kr = !!run.ag.edge?.kr, S = stopsFor(o).filter(q => !!q[0].kr === kr); return S.length ? S : (to.name ? front(to, run.ag.len, kr) : stopsFor({ ...o, reach: 520 }).filter(q => !!q[0].kr === kr)).slice(0, 4); };
+  const beyond = ({ plan: p, x, z }) => { const q = at(p.e, p.s); return hypot(x - q[0], z - q[1]) * 1.35; }; // 토막 끝에서 목적지까지(직선으로 어림)
+  /** 목적지가 지금 받아 둔 길 밖이다: 차가 선 길에서 갈 수 있는 길 가운데 목적지에 가까워지는 길까지의 한 토막. 없으면 null.
+   *  받아 둔 길이 끊기는 데(edge)를 먼저 고른다: 거기까지 가면 다음 길을 받는다. 고속도로처럼 잠깐 멀어져야 하는 길도 간다. 한 번 갔던 끝은 다시 고르지 않는다 */
+  function stage(run) {
+    const { ag, to } = run, from = ag.edge, m = ag.motion, next = new Map(), Q = heap(), cost = new Map([[from, 0]]), back = new Map(), all = around(m[4], m[6], 7);
+    for (const e of all) if (!e.cf && !!e.kr === !!from.kr) { const L = next.get(e.u); if (L) L.push(e); else next.set(e.u, [e]); }
+    const map = c.edges?.() || all, now = map[map.length - 1], trail = run.trail ||= []; if (trail.length > LEGS) return null;
+    if (run.mapAt?.now !== now) run.mapAt = { now, x: m[4], z: m[6] }; const { x: cx, z: cz } = run.mapAt; // 지금 길을 받은 자리: 여기서 멀리 떨어진 막다른 끝만 이어지는 길로 본다
+    let best = null, bestK = Infinity, n = 0; Q.push(0, from);
+    while (Q.size && ++n < 6000) {
+      const [k, e] = Q.pop(); if (k > cost.get(e)) continue;
+      let open = false;
+      for (const f of next.get(e.v) || []) {
+        const uturn = f.v === e.u; if (f === e) continue; if (!uturn) open = true;
+        if (c.banned?.(e, f)) continue;
+        const dot = e.dx1 * f.dx0 + e.dz1 * f.dz0; if (!uturn && (dot < -.6 || e.laneRoutes && !e.laneRoutes.some(r => r?.includes(f)))) continue;
+        const w = k + f.L * (f.c <= 2 ? 1 : 1.25) + (uturn ? UTURN : dot < .8 ? 40 : 0); if (w >= (cost.get(f) ?? Infinity)) continue;
+        cost.set(f, w); back.set(f, e); Q.push(w, f);
+      }
+      if (e === from) continue;
+      const [x, z] = at(e, e.L - 1), g = hypot(x - to.x, z - to.z) + k * .5 + (e.c <= 2 ? 0 : 60) + (open || max(abs(x - cx), abs(z - cz)) < RIM ? INLAND : 0);
+      if (g < bestK && !trail.some(t => (t.done || t.map !== now) && hypot(t.x - x, t.z - z) < 60)) { bestK = g; best = [e, x, z]; }
+    }
+    if (!best) return null;
+    const [end, x, z] = best, last = trail[trail.length - 1]; if (last?.map === now && !last.done) Object.assign(last, { x, z }); else trail.push({ x, z, map: now });
+    const tree = new Map(); let e = back.get(end), nx = end, d = end.L - 2;
+    while (e) { tree.set(e, { n: nx, d }); d += e.L; nx = e; e = back.get(e); }
+    return { e: end, s: end.L - 2, tree, end: from, stage: true };
   }
   /** 지금 있는 길에서 다시 찾는다. 찾는 동안 선다 */
   function again(run) {
-    const { ag } = run; run.job = seek(run.stops, t => t === ag.edge);
+    const { ag } = run;
+    if (ag.edge?.dead) return; // 옛 길 위다: 새 길로 옮겨 탄 뒤에
+    if (ag.edge?.kr || run.stage) run.stops = goals(run, run.o, run.to);
+    run.stage = null;
+    const onward = () => { const p = ag.edge.kr && stage(run); if (!p) return false; run.stage = p; run.job = run.found = null; set(p); return true; };
+    if (!run.stops.length) { if (!onward()) failed(run, 'road'); return; }
+    run.job = seek(run.stops, t => t === ag.edge);
     // 같은 길 앞쪽이 설 자리면 찾을 것도 없다
     const here = run.stops.find(([e, s]) => e === ag.edge && s > ag.motion[0] - 1); if (here) { run.job = null; run.found = null; set({ e: here[0], s: here[1], tree: new Map() }); return; }
-    run.found = r => { if (r) set(r); else failed(run, 'road'); };
-    function set(p) { run.plan = p; const d = left(ag, p); if (d < 0) { if ((run.tries = (run.tries || 0) + 1) < 6) again(run); else failed(run, 'stuck'); return; } run.tries = 0; run.left = run.d0 = d; run.still = 0; follow(run); if (ag.motion[2] > 0) ag.motion[2] = .01; }
+    run.found = r => { if (r) set(r); else if (!onward()) failed(run, 'road'); };
+    function set(p) { run.plan = p; const d = left(ag, p); if (d < 0) { if ((run.tries = (run.tries || 0) + 1) < 6) again(run); else failed(run, 'stuck'); return; } run.tries = 0; run.d0 = d; run.left = p.stage ? d + beyond(run) : d; run.still = 0; follow(run); if (ag.motion[2] > 0) ag.motion[2] = .01; }
   }
   function failed(run, w) {
     if (!run.fail) { end(run, 'stuck'); return; }
@@ -457,6 +530,7 @@ export function createDispatch(c) {
     const { ag, plan: p } = run;
     ag.way = wayOf(p.tree); ag.em = run;
     ag.nf = ag.n2e = null; ag.hl = null;
+    run.on = p.e; run.lane = run.o.lane ? run.o.lane(p.e, p.s) : -1; // 교통이 묻는다: 이 길에서는 이 차로로
   }
   function end(run, w, siren, home) {
     if (run.state === 'end') return;
@@ -501,7 +575,7 @@ export function createDispatch(c) {
   /** 교통이 매 걸음 묻는 속도 한도: 설 자리 앞에서 고르게 줄인다 */
   function speed(ag, e, s, sp) {
     const run = ag.em || ag.home, p = run?.plan;
-    if (!run || run.state && run.state !== 'drive') return run?.state === 'there' ? 0 : sp;
+    if (!run || run.state && run.state !== 'drive') return run?.state === 'there' ? 0 : run?.state === 'haul' ? min(sp, 11) : sp; // 끌고 가는 차는 시속 40 km까지
     if (!p || run.state && run.job) return run.state ? 0 : sp;
     if (e !== p.e) return sp;
     const d = p.s - s;
@@ -523,7 +597,7 @@ export function createDispatch(c) {
     for (const [L, w] of waves) if (clock - w.at > 1) { const d = w.base - L[4], k = dt * .4; L[4] += max(-k, min(k, d)); if (abs(d) <= k) waves.delete(L); }
   }
   function frame(dt, now, px, pz, addOb) {
-    clock = now; F?.frame(dt, now, px, pz); priority(dt);
+    clock = now; lookAround(px, pz); F?.frame(dt, now, px, pz); priority(dt);
     for (const h of [...homes]) returning(h, dt);
     for (const a of agents) if (a.yard) { const Y = a.yard; if (!a.active) { a.yard = null; continue; } if (Y.shut || Y.gate && Y.gate.open < .5) continue; /* 앞을 막은 차는 먼저 지나가게 둔다 */ for (const k of [0, 6, 12, 18]) { if (Y.s + k > Y.L) break; const p = onPath(Y, Y.s + k); if (!Y.gate || (p[0] - Y.gate.x) * Y.gate.nx + (p[1] - Y.gate.z) * Y.gate.nz > 5) addOb?.(p[0], a.motion[5], p[1], 1.4, 1, Y); } } // 지나던 차들이 멈춰 준다
     for (const run of [...runs]) {
@@ -531,7 +605,7 @@ export function createDispatch(c) {
       run.t += dt;
       if (run.job) { work(run); if (run.state === 'end') continue; }
       if (ag.em !== run) { end(run, 'gone'); continue; }
-      if (!run.carry && hypot(run.x - px, run.z - pz) > LOST) { end(run, 'far'); continue; }
+      if (!run.carry && run.state !== 'haul' && hypot(run.x - px, run.z - pz) > LOST) { end(run, 'far'); continue; }
       if (run.away) { distant(run); continue; }
       if (!ag.active || ag.spawnN !== run.spawn || ag.condition === 0) { end(run, 'gone'); continue; }
       ag.quiet = run.quiet;
@@ -540,7 +614,10 @@ export function createDispatch(c) {
       const p = run.plan;
       let d = left(ag, p);
       // 길 그래프가 다시 만들어졌거나 다른 길로 들어섰거나 신고 자리가 옮겨졌다: 지금 있는 데서 다시 찾는다
-      if (run.carry) { if (d < 0 || p.e.dead) { again(run); continue; } }
+      if (run.carry) {
+        if (d < 0 || p.e.dead) { if (ag.edge?.dead && (run.lost += dt) > 30) failed(run, 'road'); else again(run); continue; }
+        if (run.stage && d < STAGE && ag.edge === p.e) { const t = run.trail?.[run.trail.length - 1]; if (t) t.done = true; again(run); /* 길이 새로 받아지기 전에 토막 끝에 닿았다 */ if (run.job || !run.plan || run.state !== 'drive') continue; d = left(ag, run.plan); }
+      }
       else if (d < 0 || p.e.dead || run.look === 1) {
         if ((run.lost += dt) > 12) { end(run, 'stuck'); continue; }
         if (run.wait > now) continue;
@@ -549,12 +626,14 @@ export function createDispatch(c) {
         if (!q) continue;
         run.plan = q; run.look = 0; run.lost = 0; follow(run); d = q.d;
       }
-      run.lost = 0; run.left = d;
-      if (ag.edge === run.plan.e && !ag.hl && d < 90) ag.hl = { a: run, s: run.plan.s, t: 0 };   // 길가 차로로 붙인다
+      run.lost = 0; run.left = run.stage ? d + beyond(run) : d;
+      if (!run.stage && run.lane < 0 && ag.edge === run.plan.e && !ag.hl && d < 90) ag.hl = { a: run, s: run.plan.s, t: 0 };   // 길가 차로로 붙인다
+      if (run.carry) { if (hypot(m[4] - run.sx, m[6] - run.sz) < 2) run.sat += dt; else { run.sat = 0; run.sx = m[4]; run.sz = m[6]; } } // 토막을 다시 고를 때마다 still이 0이 되므로 따로 잰다
       if (abs(d - run.d0) > 2) { run.d0 = d; run.still = 0; } else run.still += dt;
       const near = hypot(m[4] - run.x, m[6] - run.z);
+      if (run.stage) { if (d < 3 || run.sat > RIDE) failed(run, 'stuck'); continue; } // 더 갈 길이 없다
       if (d < 1.2 && m[1] < .4 || NEARLY.some(([t, r]) => run.still > t && d < r) && ag.edge === run.plan.e && near >= run.o.min || run.still > BESIDE[0] && near < BESIDE[1] && abs(m[5] - run.y) < 3) arrive(run);
-      else if (run.carry) { if (run.still > RIDE) failed(run, 'stuck'); }
+      else if (run.carry) { if (run.sat > RIDE) failed(run, 'stuck'); }
       else if (run.still > JAM && d > 90 && c.canRetire(ag, px, pz) && !(run.hop > now)) hop(run, now);
       else if (run.still > (KINDS[run.kind]?.still ?? 45)) end(run, 'stuck');
     }
@@ -578,5 +657,8 @@ export function createDispatch(c) {
   if (c.coll?.hits && c.scene) import('./station-front.js').then(m => { if (!c.closed()) F = m.createStationFronts(c, { bases: () => DB?.fire || [], front, at }); }).catch(e => console.warn('[dispatch]', e));
   join(import('./ambulance.js'));
   join(import('./fires.js'));
+  join(import('./accident.js'));
+  join(import('./wrecks.js'));
+  join(import('./custody.js'));   // 체포된 플레이어를 경찰서로 (api.custody)
   return api;
 }

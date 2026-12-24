@@ -348,9 +348,10 @@ void main() {
   if(sparse && gather && mask<=.035) gather=!emptyLight(first,size);
 #endif
   if (gather) {
-    vec2 fullSize = vec2(textureSize(sceneDepth, 0));
     float blocked = 0.;
 #ifdef COLOR_BOUNCE
+    vec2 fullSize = vec2(textureSize(sceneDepth, 0));
+    vec2 pixelSize = 1. / fullSize;
     vec3 indirect=vec3(0.);
     vec4 ray=vec4(0.);
     float rayWeights=0.;
@@ -361,10 +362,10 @@ void main() {
       vec2 cell = first + vec2(x,y) + .5;
       vec4 tap = textureLod(obscurance, cell / size, 0.);
 #ifdef COLOR_BOUNCE
-      // Match the full-resolution texel selected by the half pass, including
-      // odd viewport sizes. Reusing the scene depth leaves alpha free for AO.
-      vec2 samplePixel = clamp(floor(cell * fullSize / size), vec2(0.), fullSize - 1.);
-      float depthAtTap = linearDepth(texelFetch(sceneDepth, ivec2(samplePixel), 0).x);
+      // Match the gather pass even when a cell lands on a pixel boundary.
+      // Sample at its centre and let the depth sampler clamp the outer taps.
+      vec2 depthUV = (floor(cell * fullSize / size) + .5) * pixelSize;
+      float depthAtTap = linearDepth(textureLod(sceneDepth, depthUV, 0.).x);
 #else
       float depthAtTap = dot(tap.gb, vec2(1., 1./255.)) * rangeEnd;
       tap.a = tap.r;

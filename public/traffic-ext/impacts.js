@@ -280,13 +280,16 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         // Contact patch seen from the player's centre, for the dent (app-ext/car-dents.js).
         car.hitAt = { x: hit.nz * hit.armA, z: -hit.nx * hit.armA, half: hit.half };
         car.onHit?.(j / a.mass, hit.nx, hit.nz, damage(j / a.mass));
-        globalThis.__koopAfterCrash?.hit(ag, hit.closing, true, a.x, a.z); // after-crash.js
         if (hit.closing > 2.5) globalThis.__koopStreetEvents?.post('crash', b.x, b.z, { y: b.y, power: Math.min(1, hit.closing / 14), who: ag }); // public/npc/street-events.js
         if (copRam && ramming?.() && hit.closing > 2) {
           car.speed *= .6;
           if (Math.abs(hit.nx * b.fz - hit.nz * b.fx) > .7)
             car.yaw += Math.sign((a.x - b.x) * b.fz - (a.z - b.z) * b.fx) * Math.min(.5, hit.closing * .03);
         }
+        // 접촉사고 처리와 뺑소니(accident.js). 경찰이 들이받은 것은 사고가 아니다
+        const crash = { ag, car, closing: hit.closing, mine: approach, theirs: incoming, lossMe: damage(j / a.mass), lossThem: damage(j / b.mass) };
+        if (!copRam && globalThis.dispatchEvent && globalThis.CustomEvent) dispatchEvent(new CustomEvent('koop:crash', { detail: crash }));
+        if (!crash.taken) globalThis.__koopAfterCrash?.hit(ag, hit.closing, true, a.x, a.z); // after-crash.js: every crash accident.js does not settle
         if (hit.closing > 3 && !copRam && (!ag.police || approach > .7)) report(ag, hit.closing);
       }
     });

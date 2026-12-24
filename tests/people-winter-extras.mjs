@@ -3,7 +3,7 @@
 // the earlier people had; who wears them is an estimate. Plain node: node tests/people-winter-extras.mjs
 import { citizenAvatar } from '../public/npc/citizen-avatar.js';
 import { lookFrom } from '../public/people/wardrobe.js';
-import { castLooks, memberFor, outerKind } from '../public/people/walkers.js';
+import { apart, castLooks, memberFor, outerKind } from '../public/people/walkers.js';
 import { lookFor } from '../public/npc/citizen-avatar.js';
 import { beanieShare, maskShare, scarfShare } from '../public/npc/walk-style.js';
 
@@ -134,6 +134,15 @@ ok(n('scarf') >= 3 && n('beanie') >= 2 && n('mask') >= 2 && n('crossbody') >= 3,
   // the shade of a fold or of the seam between two padded tubes closes off sheen and glint, not only the cloth's colour
   const seam = /float seam = smoothstep\(([\d.]+), 1\., vColor\.g\); reflectedLight\.directSpecular \*= seam; reflectedLight\.indirectSpecular \*= seam;/.exec(cloth.sh.fragmentShader);
   ok(!!seam && +seam[1] > .5 && +seam[1] < .775 && cloth.sh.fragmentShader.indexOf(seam[0]) > cloth.sh.fragmentShader.indexOf('#include <lights_fragment_end>'), 'in a seam the sheen of the sky and the glint of the sun go out with the fold shade (which is .775 at its darkest, 1 and more on open cloth)');
+}
+
+// ---- doubles: whoever comes in next to their own body and clothes gets another body of the same kind
+{
+  const body = (top, mesh = true) => ({ look: { dye: { top } }, shape: { mesh } }), a = body('puffer'), b = body('puffer'), c = body('puffer-long'), d = body('coat'), late = body('puffer', false), pool = [a, late, d, b, c], w = { x: 0, z: 0 }, at = (m, x) => ({ m, x, z: 0 });
+  ok(apart(a, pool, [at(a, 40)], 1, w) === a, 'a double 40 m away does not matter');
+  ok(apart(a, pool, [at(a, 4)], 1, w) === b, 'a double 4 m away: the next padded jacket whose body is loaded, no wool coat');
+  ok(apart(a, pool, [at(a, 4), at(b, 9), at(c, 15)], 3, w) === c, 'everybody is there already: the one whose double is furthest');
+  ok(apart(a, pool, [at(a, 4), at(b, 9)], 0, w) === a, 'only the walkers of this and the last frame count');
 }
 
 console.log(bad ? `people-winter-extras: ${bad} failed` : 'people-winter-extras: ok');
