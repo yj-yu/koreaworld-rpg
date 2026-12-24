@@ -1,6 +1,7 @@
 // 통합환승할인: 내린 지 30분(21~07시 60분) 안 다시 타면 기본운임 차액만, 4번까지 (city-interact.js xferOf)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import * as THREE from 'three';
 import { loadBusReal } from '../public/journey/seoul-transit-core.js';
 import { createCityInteract } from '../public/interact/city-interact.js';
@@ -68,6 +69,45 @@ await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 });
 const eta = text();
 assert.match(eta, /101번/); assert.match(eta, /303번/); assert.match(eta, /404번/); assert.doesNotMatch(eta, /202번/, '지나간 버스');
 assert.equal((eta.match(/101번/g) || []).length, 1, '노선마다 한 줄'); assert.match(eta, /101번[^|]*\(100m\)/, '가장 가까운 101번(100 m)');
+// A nearby bus can lack a matching route. Never show a bare 번 or reuse a hidden number.
+{
+  const panel = async () => {
+    await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 });
+    const rows = all('ci-sub').map(e => e.textContent);
+    ci.close();
+    return rows;
+  };
+  const unknown = { ...bus0('5515', 5, 0, 1, 0), showNo: '', showName: '시내버스 (노선 추정)' };
+  tr.agents = [unknown, { ...bus0(0, 10, 0, 1, 0), showName: '지선' }, { ...bus0('종로01', 15, 0, 1, 0), showName: '마을' }];
+  assert.deepEqual((await panel()).slice(-3), [
+    '시내버스 (노선 추정), 약 1분 뒤 도착 (5m)', '0번 지선, 약 1분 뒤 도착 (10m)', '종로01번 마을, 약 1분 뒤 도착 (15m)',
+  ]);
+  const prior = globalThis.__i18n, win = {};
+  const english = file => fs.readFileSync(new URL('../public/i18n/' + file, import.meta.url), 'utf8');
+  vm.runInNewContext(english('i18n.js'), {
+    window: win, document: { documentElement: { lang: 'en', nodeType: 0 }, baseURI: D.baseURI },
+    MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } },
+    URL, fetch: async () => ({ ok: true, json: async () => JSON.parse(english('en.json')) }),
+  });
+  await win.__i18n.enable();
+  try {
+    globalThis.__i18n = win.__i18n;
+    assert.deepEqual((await panel()).slice(-3), [
+      'Local bus (route estimate), arriving in about 1 min (5m)',
+      'Bus 0 (branch), arriving in about 1 min (10m)',
+      'Bus Jongno 01 (Village), arriving in about 1 min (15m)',
+    ]);
+    const codes = ['110A고려대', '110B국민대', '5522A난곡', '5522B호암'];
+    tr.agents = codes.map((no, i) => bus0(no, 5 + i, 0, 1, 0));
+    const arrivals = (await panel()).slice(-4);
+    for (const [i, no] of ['110A Korea Univ.', '110B Kookmin Univ.', '5522A Nangok', '5522B Hoam'].entries())
+      assert.ok(arrivals[i].startsWith('Bus ' + no + ' ('), arrivals[i]);
+  } finally { globalThis.__i18n = prior; }
+  tr.agents = [{ ...unknown, showNo: '  ', showName: '' }, { ...bus0(null, 20, 0, 1, 0), showName: '지선' }];
+  const grouped = await panel();
+  assert.ok(grouped.includes('시내버스 (노선 추정), 약 1분 뒤 도착 (5m)'));
+  assert.ok(!grouped.some(row => row.includes('(20m)')));
+}
 tr.agents = [];
 // 7. 지하철 거리 추가운임(J.fare.dist): 나갈 때 탄 곳과의 직선거리 x 1.25가 운임 거리
 const ride = async (dx, steps = 1) => {

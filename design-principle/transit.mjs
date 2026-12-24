@@ -164,7 +164,7 @@ export async function run({ page, device, url, side, capture }) {
     const ci = await window.__game.ensureInteract();
     await ci.run({ kind: 'bus', s: { name: '서울역버스환승센터' }, x: -454, z: 1222.7 });
   });
-  await shot('stop', '.ci-panel');
+  await ready(() => document.querySelector('.ci-panel .ci-row')?.offsetHeight);
   if (!before) {
     const panel = await page.locator('.ci-panel').innerText();
     if (!panel.includes('02006 예상 도착') || !panel.includes('103 → 숭례문') ||
@@ -192,6 +192,25 @@ export async function run({ page, device, url, side, capture }) {
     else await quit.tap();
     await ready(() => !document.querySelector('.ci-panel .ci-card'));
   } else await page.evaluate(async () => (await window.__game.ensureInteract()).close());
+  // Reopen the same stop with an unnumbered local bus five metres away.
+  // Only this paused comparison uses a fixed vehicle, so the two builds agree.
+  await page.evaluate(async () => {
+    const g = window.__game, ci = await g.ensureInteract();
+    const bus = g.traffic.agents.find(a => a.isBus && !a.off);
+    if (!bus) throw Error('Missing bus for the arrival board');
+    const { active, respawn, showNo, showName, motion } = bus;
+    try {
+      Object.assign(bus, { active: true, respawn: 0, showNo: '', showName: '시내버스 (노선 추정)' });
+      bus.motion = [0, 0, 0, 0, -459, 0, 1222.7, 1, 0];
+      await ci.run({ kind: 'bus', s: { name: '서울역버스환승센터' }, x: -454, z: 1222.7 });
+    } finally { Object.assign(bus, { active, respawn, showNo, showName, motion }); }
+  });
+  const nearby = page.locator('.ci-panel .ci-sub').filter({ hasText: '시내버스 (노선 추정)' });
+  await nearby.scrollIntoViewIfNeeded();
+  if (!before && (await nearby.innerText()) !== '시내버스 (노선 추정), 약 1분 뒤 도착 (5m)')
+    throw Error('Missing bus number should not leave a suffix');
+  await shot('stop', '.ci-panel');
+  await page.evaluate(async () => (await window.__game.ensureInteract()).close());
   await locate((129.05917 - 126.978) * 88237.38064, (37.5665 - 35.15778) * 110950);
   await phone('sub', 'busan');
   await locate((129.138875 - 126.978) * 88237.38064, (37.5665 - 35.551145) * 110950);

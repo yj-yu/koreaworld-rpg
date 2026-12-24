@@ -1790,6 +1790,8 @@
   "fare_youth": "🎒 청소년 요금 {n}원",
   "busNone": "근처에 다니는 버스가 없어요",
   "busEta": "{no}번 {name}, 약 {m}분 뒤 도착 ({d}m)",
+  "busEtaUnnumbered": "{name}, 약 {m}분 뒤 도착 ({d}m)",
+  "busEstimated": "시내버스 (노선 추정)",
   "busSchedule": "정류장 {s} 예상 도착 (게임 시각)",
   "busScheduleOnly": "근처에 버스가 없어 배차 기준으로만 안내해요.",
   "busScheduleLine": "{no} → {next}, 약 {m}분",

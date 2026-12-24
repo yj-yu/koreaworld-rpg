@@ -1,7 +1,6 @@
 import { loadRoom } from '../ui/room-transition.js';
 import { hypot } from '../lib/hyp.js';
 import { loadedBusReal } from '../journey/seoul-transit-core.js';
-import { trTpl } from '../npc/life-text.js';
 import { pointAt } from '../traffic-ext/terminals.js';
 import * as shopHours from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
@@ -1231,19 +1230,23 @@ export async function createCityInteract(g) {
     },
     bus(c) {
       const tr = g.traffic(), rows = [];
+      // Translate the whole template before inserting route codes such as 종로01.
+      const I = globalThis.__i18n;
+      const label = s => I?.on ? I.place(s) : s;
+      const say = (template, args) => fmt(I?.tr?.(template) ?? template, args);
       // 노선마다 이 정류장으로 다가오는 가장 가까운 버스 (지나가서 멀어지는 버스는 뺀다: 진행 방향 motion[7], [8]과 정류장 쪽의 내적. 30 m 안은 정차 중으로 봄)
       const near = new Map();
       for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !ag.off && !(ag.respawn > 1)) {
         const M = ag.motion, dx = c.x - M[4], dz = c.z - M[6], d = hypot(dx, dz);
         if (d >= 900 || d > 30 && dx * M[7] + dz * M[8] < 0) continue;
-        const line = ag.showNo ?? ag.lineNo;
+        const line = String(ag.showNo ?? ag.lineNo ?? '').trim();
         const o = near.get(line); if (!o || d < o[0]) near.set(line, [d, ag]);
       }
-      for (const [d, ag] of near.values()) {
-        rows.push([d, trTpl(T.busEta, {
-          no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName,
+      for (const [no, [d, ag]] of near) {
+        rows.push([d, say(no ? T.busEta : T.busEtaUnnumbered, {
+          no: label(no), name: label((ag.showName ?? ag.lineName) || T.busEstimated),
           m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!regionSido(c), J.taxiSpeed), d: Math.round(d),
-        }, ['name'])]);
+        })]);
       }
       rows.sort((a, b) => a[0] - b[0]);
       // Show nearby traffic separately. Vehicles choose roads as they go,
@@ -1253,18 +1256,16 @@ export async function createCityInteract(g) {
       const { h, nt, af, ez, fw, free: fb, xs, fare } = busQuote();
       const platform = !edge?.kr && loadedBusReal()?.platform(c.x, c.z, tx, tz, Math.floor(h * 60));
       const sub = nt ? [T.busNight, af?.say, xferSay(xs)].filter(Boolean) : [fb && T.busFree, fw > 0 && T.busFlat?.replace('{n}', fw), xferSay(xs), !fb && af?.say, ez && T.early].filter(Boolean);
-      const I = globalThis.__i18n;
-      const label = s => I?.on ? I.place(s) : s;
       if (platform) {
         // Adjacent platforms often share a name. Keep the published stop
         // number as text so a leading zero survives English translation.
         const { name, ars } = platform.stop;
         const stop = ars && name === c.s.name ? ars : [label(name), ars].filter(Boolean).join(' ');
-        sub.push(fmt(I?.tr?.(T.busSchedule) ?? T.busSchedule, { s: stop }));
+        sub.push(say(T.busSchedule, { s: stop }));
         const calls = platform.active.filter(row => !nt || row.route.type === 10).slice(0, 4);
         if (!calls.length) sub.push(T.busQuiet);
-        for (const { route, next, wait } of calls) sub.push(trTpl(wait ? T.busScheduleLine : T.busScheduleSoon,
-          { no: route.no, next: next.name, m: wait }, ['next']));
+        for (const { route, next, wait } of calls) sub.push(say(wait ? T.busScheduleLine : T.busScheduleSoon,
+          { no: label(route.no), next: label(next.name), m: wait }));
       }
       if (!nt) {
         if (rows.length) sub.push(T.busNearby, ...rows.slice(0, platform ? 2 : 4).map(r => r[1]));
