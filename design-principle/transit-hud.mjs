@@ -42,7 +42,22 @@ export async function run({ page, device, url, side, capture }) {
     await npc.readyPromise;
     const citizen = npc.citizens.find(n => n.uuid === '017238ac13e74e82b16a7a39c6439e29');
     if (!citizen) throw Error('Missing citizen for the profile comparison');
-    await npc.liveAs(citizen, true, 8 + 59 / 60);
+    // liveAs starts the citizen's daily needs in the background. The portrait
+    // can appear first, before those values replace the default meters.
+    const needsReady = new Promise((resolve, reject) => {
+      function onNeeds({ detail }) {
+        if (detail?.fx !== 'possess' || !detail.need || npc.life?.n?.uuid !== citizen.uuid) return;
+        clearTimeout(timer);
+        removeEventListener('koop:act', onNeeds);
+        resolve();
+      }
+      const timer = setTimeout(() => {
+        removeEventListener('koop:act', onNeeds);
+        reject(Error('Missing initial needs for the selected citizen'));
+      }, 45000);
+      addEventListener('koop:act', onNeeds);
+    });
+    await Promise.all([needsReady, npc.liveAs(citizen, true, 8 + 59 / 60)]);
     if (npc.life?.n?.uuid !== citizen.uuid) throw Error('Citizen switch failed');
   });
   // The portrait arrives asynchronously. Capturing just one face changes the width of the name button.
