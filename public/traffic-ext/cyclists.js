@@ -59,10 +59,11 @@ export function bikeObstacles(riders) {
 export function createCyclists(data, ctx) {
   const { THREE } = ctx, N = ctx.lowSpec ? 4 : 8;
   const paths = [];
-  for (const r of data?.rivers || []) for (const p of r.paths) {
+  // decks: ways over a bridge, { p, y: height of the floor at each point }; the ground counts where it is higher
+  for (const r of data?.rivers || []) for (const { p, y } of [...r.paths.map(p => ({ p })), ...(r.decks || [])]) {
     const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum.at(-1) + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
-    paths.push({ river: r.id, p, cum, L: cum.at(-1), box: [x0, x1, z0, z1] });
+    paths.push({ river: r.id, p, y, cum, L: cum.at(-1), box: [x0, x1, z0, z1] });
   }
   // 길 끝에서 이어지는 길(끝점끼리 LINK m 안): 서울 한강처럼 OSM 길이 갈림길마다 끊긴 곳에서 보이는 자리에 사라지지 않고 다음 길로 간다.
   // 이어지는 길이 없으면 안 보일 때만 내리고, 보이면 돌아선다(막다른 길)
@@ -76,6 +77,7 @@ export function createCyclists(data, ctx) {
   const riders = Array.from({ length: N }, (_, i) => ({ i, on: false, path: null, s: 0, dir: 1, v: 5 }));
   const stats = { riding: 0, near: 0, spawns: 0 };
   const at = (pa, s) => { const c = pa.cum; let lo = 0, hi = c.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= s) lo = m; else hi = m; } const t = (s - c[lo]) / ((c[hi] - c[lo]) || 1), p = pa.p, a = lo * 2, b = hi * 2; return [p[a] + (p[b] - p[a]) * t, p[a + 1] + (p[b + 1] - p[a + 1]) * t, p[b] - p[a], p[b + 1] - p[a + 1]]; };
+  const floorAt = (pa, s, ground) => { if (!pa.y) return ground; const c = pa.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; return Math.max(ground, pa.y[i - 1] + (pa.y[i] - pa.y[i - 1]) * Math.min(1, Math.max(0, (s - c[i - 1]) / ((c[i] - c[i - 1]) || 1)))); };
   const near = (pa, px, pz, r) => px > pa.box[0] - r && px < pa.box[1] + r && pz > pa.box[2] - r && pz < pa.box[3] + r;
   function ensureMesh() {
     if (mesh) return mesh;
@@ -126,7 +128,7 @@ export function createCyclists(data, ctx) {
       if (r.on) {
         // keep right: 0.9 m to the right of the travel direction
         const [x, z, dx, dz] = at(r.path, r.s), l = Math.hypot(dx, dz) || 1, fx = dx / l * r.dir, fz = dz / l * r.dir, ox = x - fz * 0.9, oz = z + fx * 0.9;
-        const y = ctx.heightAt(ox, oz);
+        const y = floorAt(r.path, r.s, ctx.heightAt(ox, oz));
         bikePose(r, ox, y, oz, fx, fz, r.v);
         fleet.place(r, ox, y, oz, Math.atan2(fx, fz), dt, Math.hypot(ox - px, oz - pz)); riding++;
       } else fleet.clear(r);

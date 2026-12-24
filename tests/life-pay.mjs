@@ -10,6 +10,11 @@ import { NOJOB, noWork } from '../public/lib/kr-occupation.js';
 import { fromNpc } from '../public/npc/psyche.js';
 import { roleDay } from '../public/npc/work-day.js';
 
+// 공휴일에는 휴일 가산이 붙으므로 평일(2026-12-23 수요일 정오)부터 흐르는 시계로 검사한다.
+// Public holidays add holiday pay, so the clock runs from an ordinary Wednesday noon.
+const realNow = Date.now, startedAt = realNow();
+Date.now = () => Date.UTC(2026, 11, 23, 3) + realNow() - startedAt;
+
 const ci = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8'));
 const cafe = ci.menu.cafe.find(m => m[0] === '아메리카노')[1], lunch = ci.meal.food[1], errand = ci.menu.mart.find(m => /라면/.test(m[0]))[1];
 const server = { uuid: 'x1', age: 20, occupation: '음식 서비스 종사원', district: '서울-마포구' };

@@ -33,6 +33,12 @@ Add `--figure`, or `&figure` in the address, for a plain jointed figure. Set `PL
 - `public/avatar/motion-clips.js`: `loadMotion`, `samplePose`, `mixPose`, `applyPose` and `clipHands` for one character, `bakeCrowd` for a texture that a crowd shader reads. `phaseStep` ties the walk to the ground speed.
 - `public/npc/motion-pick.js`: turns today's walk styles, age and posture into a clip, and keeps neighbours off the same clip.
 
+### Gestures measured on recordings
+
+`public/people/gestures.js` stays hand written, because a gesture has to work on either side, while walking, with something in the other hand and on every body size. Compared with the Microsoft Rocketbox takes, three were changed to measured values: clapping (3.5 claps a second instead of 2.4, one hand across the other), yawning (5 s, the head turns away, goes back, then sinks) and waving (half a second to raise the arm, quick swings that die away). Drinking stayed ours, since the recorded hand misses the mouth on our bodies.
+
+손동작은 어느 손으로든, 걸으면서도, 어떤 체격에서도 되어야 하므로 녹화를 그대로 틀지 않습니다. 박수, 하품, 손 흔들기는 녹화에서 잰 박자와 흐름으로 바꾸었고, 음료 마시기는 녹화한 손이 우리 몸의 입에서 벗어나 원래 것을 씁니다.
+
 ## Known limits
 
 - The walk itself comes from CMU takes. The style comes from 100STYLE as a difference from its neutral walk. How much of it is used is our choice, not a measurement.

@@ -104,18 +104,27 @@ export function dayRows(steps) {
 }
 
 // clock.bin: 40만 명의 평일 부호, 쉬는 날 부호, 근무 시간대. 셋째 줄이 없는 예전 파일은 모두 낮 근무로 읽는다
+// The built game reads only the head: how many people have each code (two rows of 768 u32, scripts/pack-chunks-v2.mjs). The codes of
+// the people near the player then come with their home tiles (put, codeBlock).
 export function clock(bytes) {
-  const total = 400000, CODES = 768;
-  if (bytes.length !== 2 * total && bytes.length !== 3 * total) throw Error('Invalid census length');
+  const total = 400000, CODES = 768, head = bytes.length === CODES * 8;
+  if (!head && bytes.length !== 2 * total && bytes.length !== 3 * total) throw Error('Invalid census length');
   // A daily timeline is a pure function of its code. Precount once, then
   // advance exactly the same population in one operation per code.
   const shift = bytes.subarray(2 * total);
-  const sets = [bytes.subarray(0,total), bytes.subarray(total,2*total)].map(set => Uint16Array.from(set, (code,i) => code + 256 * (shift[i] || 0)));
-  const sizes = sets.map(set => {
+  const sets = head ? [new Uint16Array(total), new Uint16Array(total)] : [bytes.subarray(0,total), bytes.subarray(total,2*total)].map(set => Uint16Array.from(set, (code,i) => code + 256 * (shift[i] || 0)));
+  const sizes = sets.map((set, k) => {
+    if (head) return new Uint32Array(bytes.slice(k * CODES * 4, (k + 1) * CODES * 4).buffer);
     const n = new Uint32Array(CODES);
     for (const code of set) n[code]++;
     return n;
   });
+  // rows: weekday, day off and shift bytes of the people of one tile, in the order of the tile
+  function put(index, rows) {
+    const n = index.length;
+    if (rows?.length !== 3 * n) throw Error('Invalid census codes');
+    for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) sets[k][index[i]] = rows[k * n + i] + 256 * rows[2 * n + i];
+  }
   const lookup = new Uint8Array(CODES);
   let prev, stats, plans, codes;
   function advance({ day, slot, weekend, vacation, dow }) {
@@ -138,7 +147,17 @@ export function clock(bytes) {
     return stats;
   }
   const plan = index => dayRows(plans[codes[index]]);
-  return { stateAt: index => lookup[codes[index]], advance, plan, codesOf: index => sets.map(set => set[index]) };
+  return { head, put, stateAt: index => lookup[codes[index]], advance, plan, codesOf: index => sets.map(set => set[index]) };
+}
+
+// Codes of the people of 2 x 2 tiles in one file: u32 number of tiles, for each i32 x, z and u32 people, then the rows of put()
+export const codeBlock = key => 'c' + key.split('_').map(v => Math.floor(v / 2)).join('_');
+export function decodeCodes(buf) {
+  const h = new Int32Array(buf, 0, 1 + 3 * new Int32Array(buf, 0, 1)[0]), out = new Map();
+  let at = h.byteLength;
+  for (let i = 1; i < h.length; i += 3) { out.set(h[i] + '_' + h[i+1], new Uint8Array(buf, at, 3 * h[i+2])); at += 3 * h[i+2]; }
+  if (at !== buf.byteLength) throw Error('Invalid census codes');
+  return out;
 }
 
 export function decodeTile(buf) {

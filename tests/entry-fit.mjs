@@ -14,3 +14,9 @@ const rows = JSON.parse(fs.readFileSync(new URL('../public/chunks/bake.json', im
 for (const [x, z] of [[-4789.1, 1241.7], [3969.9, 6165.6]]) assert.ok(!rows.some(r => Math.hypot(r[1] - x, r[3] - z) < 1), 'tower on the shop front at ' + x);
 assert.ok(rows.length > 150000, rows.length + ' entrances on homes');
 console.log('[PASS] stair entrances', rows.length);
+
+// Loose awning sets give way where the wall already has a shop front (tops: the upper edge of each front, by wall).
+const { onShopWall } = await import('../public/app-ext/rooftops.js'), shop = [{ pts: [0, 0, 20, 0, 20, 10, 0, 10], tops: { 0: 4.2 } }, { pts: [30, 0, 40, 0, 40, 10] }];
+assert.ok(onShopWall(shop, 5, -.3), 'on the shop wall');
+for (const [x, z, why] of [[5, 10.3, 'the back of the shop'], [25, 0, 'past the corner'], [5, -2, 'out in the street'], [35, 0, 'a house without a shop']]) assert.ok(!onShopWall(shop, x, z), why);
+assert.ok(!onShopWall(undefined, 0, 0), 'a tile that is not here yet');

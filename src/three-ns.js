@@ -30,6 +30,7 @@ export {
   Group,
   OrthographicCamera,
   HemisphereLight,
+  InstancedBufferAttribute,
   InstancedMesh,
   LineBasicMaterial,
   LineSegments,

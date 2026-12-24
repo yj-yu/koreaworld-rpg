@@ -10,6 +10,11 @@ import { createTrafficManager } from '../src/traffic/index.js';
 import { WORLD_STATIC } from '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 
+// 공휴일에는 길 위의 차가 달라지므로 평일(2026-12-23 수요일 정오)부터 흐르는 시계로 검사한다.
+// Traffic differs on public holidays, so the clock runs from an ordinary Wednesday noon.
+const realNow = Date.now, startedAt = realNow();
+Date.now = () => Date.UTC(2026, 11, 23, 3) + realNow() - startedAt;
+
 const read = name => fs.readFileSync(new URL('../public/' + name, import.meta.url));
 const json = name => JSON.parse(read(name));
 const fetch0 = globalThis.fetch;

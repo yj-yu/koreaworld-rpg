@@ -141,6 +141,35 @@ function birthday(n) {
   return year + '.' + birth.replace('-', '.');
 }
 
+// While the player reads the start screen: get ready what run() waits for, one thing at a time and in the order it asks.
+// Nobody is chosen or moved here. A press of Start (stop) ends it, and run() shares whatever is under way.
+export async function ahead(G, bs, { avatar, places }, stop) {
+  const rest = () => new Promise(r => globalThis.requestIdleCallback ? requestIdleCallback(r, { timeout: 400 }) : setTimeout(r, 60));
+  const steps = [
+    () => G.ensureNpc(),
+    () => import(new URL('npc/npc-ui.js', D.baseURI).href),
+    () => Promise.all([import(new URL('god/body.js', D.baseURI).href), import(new URL('god/descend.js', D.baseURI).href), prepareLifeControls()]),
+    async () => {
+      const [m, { citizenAvatar }, n] = await Promise.all([avatar(), import('./citizen-avatar.js'), G.npc?.resolveCitizen(bs.u, bs)]);
+      if (n?.uuid === bs.u && !stop()) await m.preload(n.profile ?? citizenAvatar(n));
+    },
+    ...places,
+  ];
+  // No frame is drawn yet, so nothing else hands the queued shaders and pictures to the graphics card before the first one.
+  // A flush alone may be put off by the driver. A fence is not. It goes on until the press.
+  const gl = G.renderer?.getContext?.();
+  const send = gl?.fenceSync && setInterval(() => {
+    if (stop() || gl.isContextLost()) return clearInterval(send);
+    gl.deleteSync(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+    gl.flush();
+  }, 400);
+  for (const step of steps) {
+    await rest();
+    if (stop()) return;
+    try { await step(); } catch (e) { console.warn('[start]', e); }
+  }
+}
+
 export async function run(G, bs, toast, onReady) {
   // The Start button committed to a citizen. Fetch navigation alongside
   // the citizen models, then let liveAs bind it to the verified identity.

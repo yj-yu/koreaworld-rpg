@@ -8,7 +8,8 @@ import { sculpt } from '../nature/kit.js';
 // id: [lat, lon, R]
 export const SIGHTS = {
   banpo: [37.5112, 126.9955, 700], mulbit: [37.5312, 126.9284, 700], sixtythree: [37.51981, 126.94028, 260], 'hyundai-seoul': [37.5259, 126.9284, 260],
-  seonyudo: [37.5434, 126.8998, 700], ttukseom: [37.5296, 127.0690, 800], seoulsup: [37.5444, 127.0374, 800], seouldal: [37.5253, 126.9225, 700],
+  seonyudo: [37.5434, 126.8998, 700], ttukseom: [37.5296, 127.0690, 800], seoulsup: [37.5444, 127.0374, 800], seouldal: [37.5253, 126.9225, 700], insecthouse: [37.54143, 127.03935, 260],
+  windhill: [37.5426, 127.0329, 400], jamsu: [37.5148, 126.9962, 620],
   picnic: [37.5300, 126.9900, 22000], pedalo: [37.5300, 126.9900, 22000], // all the river parks
 };
 const { hypot, min } = Math;

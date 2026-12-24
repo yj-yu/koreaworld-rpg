@@ -36,9 +36,9 @@ export function createFerryCars({ THREE, scene }) {
     m.userData.wheel = src.material.wR || 0.33;
     scene.add(m); meshes.push(m); return m;
   };
-  // the street batches, once the traffic manager has made them (again after it was made anew)
+  // the street batches, once the traffic manager has made them (again after it was made anew, or near-cars.js brought a close shape)
   const ready = () => {
-    if (sets && root.parent === scene) return true;
+    if (sets && root.parent === scene && Object.keys(sets).every(k => sets[k].src[0].name === `traffic-${k}-lo` && sets[k].src[0].parent === root)) return true;
     if (sets) clear();
     root = scene.children.find(o => o.name === 'seoul-ai-traffic');
     if (!root) return false;

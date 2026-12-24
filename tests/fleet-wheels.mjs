@@ -94,6 +94,37 @@ for (const [id, r] of Object.entries(radii)) {
   assert.ok(disposed);
   assert.ok(body(fleet.root).attributes.position.array.every((v, i) => v === p.array[i]));
 }
+fleet.selectVehicle('sedan_c', true);
+for (const shift of ['ShiftLeft', 'ShiftRight']) {
+  Object.assign(car, { speed: 10, nitro: 1, fuel: 10 });
+  step(shift);
+  assert.ok(car.boosting && car.speed > 10 && car.nitro < 1);
+  const { speed, nitro } = car;
+  step();
+  assert.ok(!car.boosting && car.speed < speed && car.nitro > nitro);
+  for (const key of ['KeyS', 'Space']) {
+    car.speed = 10;
+    step(shift, key);
+    assert.ok(!car.boosting && car.speed < 10);
+  }
+  for (const initial of [-5, 0]) {
+    car.speed = initial;
+    step(shift);
+    assert.ok(!car.boosting && car.speed <= 0);
+  }
+  car.speed = 0;
+  step('KeyW', shift);
+  assert.ok(car.boosting && car.speed > 0);
+}
+car.raceMode = true;
+step('ShiftLeft');
+assert.ok(!car.boosting);
+step('KeyW', 'KeyN');
+assert.ok(car.boosting);
+car.raceMode = false;
+car.fuel = 0;
+step('ShiftLeft');
+assert.ok(!car.boosting);
 fleet.dispose();
 // Measure tread clearance from the actual transformed triangles on the terrain,
 // a raised street and a bridge, then test that both turns lean inward.

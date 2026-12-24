@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { createCityInteract } from '../public/interact/city-interact.js';
 
+// 공휴일에는 사진관이 쉬므로 평일 낮(2026-12-23 수요일 정오)부터 흐르는 시계로 검사한다.
+// Shops close on public holidays, so the clock runs from an ordinary Wednesday noon.
+const realNow = Date.now, startedAt = realNow();
+Date.now = () => Date.UTC(2026, 11, 23, 3) + realNow() - startedAt;
+
 const ctx = new Proxy({ measureText: () => ({ width: 30 }), createLinearGradient: () => ({ addColorStop() {} }) },
   { get: (o, k) => o[k] ?? (() => {}) });
 const element = () => ({

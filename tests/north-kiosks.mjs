@@ -341,6 +341,7 @@ try{
     const cx=createCrossings({THREE:T,scene:new T.Scene()});
     scene.userData.trainsApi=()=>({crossings:cx});
     const display=hut({T,scene,collider,sites:[chimchon]});
+    await display.ready;
     const mesh=scene.getObjectByName('KP Chimchon hut');
     const {position,normal}=mesh.geometry.attributes;
     const {tris,bytes,getReleased}=measure(scene,false);
@@ -480,6 +481,7 @@ try{
       globalThis.matchMedia=()=>({matches:true});
       cx.list[0].on=true;
       const still=hut({T,scene,collider,sites:[chimchon]});
+      await still.ready;
       still.watch(12);
       const pixels=scene.getObjectByName('KP Chimchon hut').material.emissiveMap.image.data;
       assert.equal(pixels[4],255);

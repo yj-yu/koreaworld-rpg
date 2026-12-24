@@ -45,10 +45,11 @@ export function wallStyle(run) {
 }
 
 // boxes [x, y middle, z, yaw, sx, sy, sz, colour] that make the walls among these civic items. fences: gets the stretches that carry one
-export function wallTrim(items, styleOf = wallStyle, fences = []) {
+// gates: gets the middle of the pieces that house-gates.js may use
+export function wallTrim(items, styleOf = wallStyle, fences = [], gates = []) {
   const out = [];
   for (const run of wallRuns(items)) {
-    const ends = [], { kind, red, col, fence } = styleOf(run), gate = red && run.length > 1 ? run[run.length >> 1] : null;
+    const ends = [], { kind, red, col, fence } = styleOf(run), gate = red && run.length > 1 ? run[run.length >> 1] : null; if (gate) gates.push([gate.x, 0, gate.z, 0, gate.s[0]]);
     for (const w of run) {
       const c = Math.cos(w.yaw), s = Math.sin(w.yaw), h = w.s[0] / 2, top = w.y + 2.1;
       out.push([w.x, top + .025, w.z, w.yaw, w.s[0], .05, .27, CAP], [w.x, w.y + 1.05, w.z, w.yaw, w.s[0], 2.1, .2 + .002 * kind + .00002 * (Math.floor(60 * hash(w.x % 97, w.z % 89)) + 10.5), col]);
@@ -168,8 +169,8 @@ export function createHouseWalls({ THREE }, scene) {
       const g = globalThis.__game, L = g?.civicProps, items = L?.items;
       if (!items) return;
       if (items !== last) {
-        const next = [], coll = g.streamer?.collider, walls = wallTrim(items, wallStyle, next).concat(gateTrim(items, g.heightAt, coll?.push && ((x, z, y) => !!coll.push({ x, z, y }, .05, y))));
-        last = items; fences = next; cell = '';
+        const next = [], gates = [], coll = g.streamer?.collider, walls = wallTrim(items, wallStyle, next, gates).concat(gateTrim(items, g.heightAt, coll?.push && ((x, z, y) => !!coll.push({ x, z, y }, .05, y))));
+        last = items; fences = next; cell = ''; globalThis.__koopWallsTaken = [next, gates];       // nobody climbs there (carjack/street-tops.js)
         if (pool || walls.length) { pool ||= boxPool(THREE, scene); put('house-walls', walls); }
       }
       if (!pool) return;
@@ -184,7 +185,7 @@ export function createHouseWalls({ THREE }, scene) {
     dispose() {
       if (pool) { pool.clear('house-walls'); pool.clear('wall-pickets'); pool.release(); pool = null; }
       if (mesh && mesh.material === stand?.material) mesh.material = old;
-      stand?.material.dispose(); stand = null; last = null;
+      stand?.material.dispose(); stand = null; last = null; delete globalThis.__koopWallsTaken;
     },
   };
 }

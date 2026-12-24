@@ -677,6 +677,9 @@
       index.forEach((names, i) => {
         if (q ? names.some(name => name.includes(q)) : i < count) matches.push(i);
       });
+      // An individual tower and its block often share the same name.
+      const exact = q ? matches.findIndex(i => index[i].slice(0, 2).includes(q)) : -1;
+      if (exact > 0) matches.unshift(matches.splice(exact, 1)[0]);
       if (q && matches.length) select(matches.includes(preferred) ? preferred : matches[0]);
       else {
         atlas.selectSite(null);

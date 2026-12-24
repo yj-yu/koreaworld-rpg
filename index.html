@@ -45,7 +45,7 @@
       const note = (why, r) => { try {
         const a = read(localStorage, 'koop.ends') || [];
         a.push({ at: new Date().toISOString().slice(0, 19), why, sec: Math.round((r.t - r.t0) / 1e3), play: !!r.play, tex: r.tex, geo: r.geo, heap: r.heap, build: r.build,
-          ch: r.ch, scr: r.scr, lean: r.lean, n: r.n });
+          ch: r.ch, scr: r.scr, lean: r.lean, mode: r.mode, n: r.n });
         localStorage.setItem('koop.ends', JSON.stringify(a.slice(-20)));
       } catch {} };
       // 휴대폰 브라우저가 노는 중에 페이지를 닫았으면 메모리가 모자랐다고 보고, 다음 판은 한 단계 가볍게 연다: 도시를 올려 두는
@@ -79,6 +79,7 @@
         if (run.play && O && isFinite(P.x) && isFinite(P.z)) { run.lat = +(O.lat - P.z / O.kz).toFixed(5); run.lon = +(O.lon + P.x / O.kx).toFixed(5); }
         if (I) { run.tex = I.memory.textures; run.geo = I.memory.geometries; }
         run.lean = W.__koopLean; run.ch = g?.streamer?.committedCount; run.scr = innerWidth + 'x' + innerHeight + '@' + (g?.renderer?.getPixelRatio?.() || devicePixelRatio);
+        if (run.play) run.mode = g.st.mode;
         if (run.play) run.n = read(localStorage, 'seoulworld.lastpos.v1')?.n;
         run.heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined;
         save(); return run;
@@ -104,7 +105,7 @@
       try { en = localStorage.getItem(K) !== 'ko'; } catch {}
       const q = new URLSearchParams(location.search).get('lang');
       if (q === 'en' || q === 'ko') en = q === 'en';
-      const load = () => (p ||= new Promise((ok, no) => { const e = D.createElement('script'); e.src = new URL('i18n/i18n.js', D.baseURI).href; e.onload = ok; e.onerror = no; D.head.appendChild(e); }));
+      const load = () => (p ||= new Promise((ok, no) => { const e = D.createElement('script'); e.src = new URL('i18n/i18n.js', D.baseURI).href; e.fetchPriority = 'high'; e.onload = ok; e.onerror = no; D.head.appendChild(e); }));
       const ready = () => H.classList.remove('i18n-wait');
       const paint = () => {
         for (const b of D.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String((b.dataset.lang === 'en') === en));
@@ -117,7 +118,7 @@
       };
       window.__koopLang = set;
       if (en) {
-        H.lang = 'en'; H.classList.add('i18n-wait'); setTimeout(ready, 2500);
+        H.lang = 'en'; H.classList.add('i18n-wait'); setTimeout(ready, 20000); // i18n.js ends the wait, at 11 s on a 1.6 Mbit line: sooner showed Korean first
         window.__i18nDict = fetch(new URL('i18n/en.json', D.baseURI));
         load().then(() => en && window.__i18n.enable()).then(ready, ready);
       }
@@ -1220,6 +1221,8 @@
       { const db = () => (window.__game && window.__game.scene ? gm('day.js').then(m => m.boot()).catch(() => {}) : setTimeout(db, 2000)); setTimeout(db, 5000); }
       // 길에서 만나는 일(public/street/encounters.js): E 키 둘러보기가 준비되면 한 번 건다
       { const sb = () => (window.__game && window.__game.interact ? import(new URL('street/encounters.js', document.baseURI).href).then(m => m.start()).catch(() => {}) : setTimeout(sb, 4000)); setTimeout(sb, 9000); }
+      // 이름난 동네에서 할 거리(public/places): E 키 둘러보기가 준비되면 한 번 건다
+      { const pb = () => (window.__game && window.__game.interact ? import(new URL('places/places.js', document.baseURI).href).then(m => m.start()).catch(() => {}) : setTimeout(pb, 3000)); setTimeout(pb, 7000); }
       if (s.m) { const bt = () => (window.__game && window.__game.scene ? gm('me.js').then(m => m.boot()).catch(() => {}) : setTimeout(bt, 3000)); setTimeout(bt, 6000); }
       addEventListener('koop:act', e => { if (e.detail?.fx === 'possess' && !e.detail.quiet) setTimeout(() => window.__game?.ensureNpc?.().then(n => { const c = n.life?.n; return c && gm('descend.js').then(m => m.play(window.__game, c.displayName)).catch(() => {}).then(() => n.life?.n === c && gm('vignette.js').then(m => m.start(c))); }).catch(() => {}), 1200); });
       const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social', KeyL: 'space', KeyM: 'heart' };
@@ -1354,6 +1357,11 @@
       addEventListener('error', e => { if (!e.message) return; same = e.message === last ? same + 1 : 1; last = e.message; if (same === 30) check(1); });
       addEventListener('unhandledrejection', e => { if (/dynamically imported module|importing a module script|does not provide an export|import .*not found/i.test(e.reason?.message)) check(1); });
       document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 6e5) { hidAt = 0; check(0); } });
+      // 놀이가 시작되고 30초 뒤, 이번에 받은 파일을 다음 방문을 위해 기기에 남긴다 (public/sw.js, 끄기 ?sw=0)
+      const keep = setInterval(() => {
+        if (document.getElementById('loading')?.style.display !== 'none') return;
+        clearInterval(keep); setTimeout(() => import(new URL('lib/keep-files.js', document.baseURI).href).then(m => m.start()).catch(() => {}), 3e4);
+      }, 5e3);
     })();
   </script>
 </body>

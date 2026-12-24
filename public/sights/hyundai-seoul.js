@@ -90,7 +90,7 @@ export async function create(ctx) {
   const ROUNDS = { 0: [[[-19, 12], [-6, 14], [9, 15], [18, 11], [27, 5], [27, -6], [18, -12], [4, -13.5], [-8, -13.4], [-19, -11.6], [-27.4, -4], [-27.4, 6]]], 1: [[[-24.4, 9], [-10, 15], [8, 15], [22, 11], [28.4, 0], [22, -11], [6, -15], [-10, -15], [-24.4, -9]]],
     4: [[[-23, -4], [-20.6, 9], [-5, 12.4], [11.4, 12.2], [14.4, 3], [14.4, -4], [10, -12.4], [-5, -12.4], [-19, -11]], [[20.4, -4.6], [20.6, -12], [26.4, -10], [28.6, -4.4], [28.8, 4.8], [26.4, 10], [20.6, 12], [20.4, 5.4]]] };
   function people(c, N) {
-    if (!N?.meshes?.length || !N.pool) return; const n = now(), num = crowd(ctx.hour, n.wd, ctx.low), pool = (N.pool(c.O.x, c.O.z) || N.citizens || []).filter(p => p?.uuid), out = [], used = new Set([N.life?.n?.uuid]);
+    if (!N?.citizens?.length || !N.pool) return; const n = now(), num = crowd(ctx.hour, n.wd, ctx.low), pool = (N.pool(c.O.x, c.O.z) || N.citizens || []).filter(p => p?.uuid), out = [], used = new Set([N.life?.n?.uuid]);
     const S = SEATS.map((s, i) => [s, i]).filter(([s]) => s.l !== 1), pick = i => { for (let k = 0; k < 40; k++) { const p = pool[floor(Math.random() * pool.length)]; if (p && !used.has(p.uuid) && (+p.age || 30) > 12) { used.add(p.uuid); return p; } } return null; };
     for (let i = 0; i < num; i++) {
       const p = pick(i); if (!p) break; const q = { npc: p, guestScene: c.scene, inside: true, guestLow: ctx.low, id: p.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'stand', p: Math.random() }, w = { q, l: [4, 0, 4, 1, 0][i % 5] };
@@ -100,7 +100,7 @@ export async function create(ctx) {
     }
     // the clerk of the cafe
     const s = pick(0); if (s) { const q = { npc: s, guestScene: c.scene, inside: true, guestLow: ctx.low, duty: 'clerk', col: 0x34404a, id: s.uuid, x: c.O.x + CAFE.x - CAFE.w / 2 - .5, y: c.O.y + Y[4], z: c.O.z + CAFE.z, yaw: PI / 2, mode: 'stand', p: 0 }; out.push(q); }
-    c.guests = out; c.meshes = N.meshes; N.guests = out; N.guestOnly = true;
+    c.guests = out; N.guests = out; N.guestOnly = true;
   }
   function stepPeople(c, dt) {
     for (const w of c.crew) {
@@ -206,8 +206,8 @@ export async function create(ctx) {
       const draw0 = R.render; c.render = R.render = function (sc, cam) {
         if (cur !== c || sc !== g.scene) return draw0.call(R, sc, cam);
         const person = g.getPerson?.() || null, par = person?.parent, t = performance.now(), dt = min(.1, (t - (c.last || t)) / 1000); c.last = t; animate(c, dt); frame(c, cam, person);
-        if (person) scene.add(person); for (const m of c.meshes) scene.add(m); const e = R.toneMappingExposure; R.toneMappingExposure = .72;
-        try { draw0.call(R, scene, cam); } finally { R.toneMappingExposure = e; for (const m of c.meshes) g.scene.add(m); if (person && par) par.add(person); }
+        if (person) scene.add(person); const e = R.toneMappingExposure; R.toneMappingExposure = .72;
+        try { draw0.call(R, scene, cam); } finally { R.toneMappingExposure = e; if (person && par) par.add(person); }
       }; c.draw0 = draw0;
       document.body.classList.add('hm-in', 'hs-in'); draw(c); ctx.say(xmas ? '더현대 서울에 들어왔어요. 5층 숲에 크리스마스 마을이 있어요' : '더현대 서울에 들어왔어요. 폭포 정원을 지나 5층 숲까지 올라가 보세요');
     } catch (e) { console.warn('[hyundai-seoul]', e); if (cur) leave(); } finally { busy = false; fade.style.opacity = 0; }
@@ -216,7 +216,7 @@ export async function create(ctx) {
   /** out of the door, back to where the visitor came in. stay: the visitor is already somewhere else */
   function leave(stay = false) {
     const c = cur; if (!c) return; cur = null; const s = ctx.st, g = G(), R = g.renderer, N = npc();
-    if (R.render === c.render) R.render = c.draw0; if (N && c.guests && N.guests === c.guests) { N.guests = []; N.guestOnly = false; } for (const m of c.meshes) g.scene.add(m);
+    if (R.render === c.render) R.render = c.draw0; if (N && c.guests && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
     try { c.src?.stop?.(); } catch { /* already silent */ }
     if (s.home === c.home) s.home = null; if (s.seat === control) s.seat = null; document.body.classList.remove('hm-in', 'hs-in'); flash.style.opacity = 0; s.camDist = c.back.camDist; g.camera.near = c.back.near; g.camera.updateProjectionMatrix();
     if (stay !== true) { s.pos.set(c.from.x, c.from.y, c.from.z); s.yaw = atan2(OUT[0], OUT[1]); s.camYaw = s.yaw + PI; s.camPitch = c.back.camPitch; s.vy = 0; fade.style.opacity = 1; setTimeout(() => { fade.style.opacity = 0; }, 260); ctx.cue('door_close', .35); }

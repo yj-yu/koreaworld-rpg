@@ -148,10 +148,11 @@ await test('placed shop signs key at most ten ground-floor bays without changing
   for (let i = 12; i < 24; i += 3) assert.deepEqual([...packed.slice(i, i + 3)], [-38, 0x54e21, 0xbf876]);
   const other = [[0, '서울식당'], [2, '약국'], [3, '어학원'], [0, '단팥빵'], [0, '골목호프'],
     [1, '패션안경'], [1, '문구잡화'], [0, '왕갈비탕'], [0, '떡볶이'], [1, '떡집']];
+  // An optician has room 15 and a stationer the book room 4, not the pharmacy shelves.
   planChunkSigns(other.map(([cat, name], i) => [(i + .5) * 4.5, 11, 0, cat, name]),
     { ...wall(45, 10), rooms: a => seen.push(a) });
   assert.equal(seen.length, 2);
-  for (let i = 12; i < 24; i += 3) assert.deepEqual([...seen[1].slice(i, i + 3)], [-38, 0xdcba9, 0xc99aa]);
+  for (let i = 12; i < 24; i += 3) assert.deepEqual([...seen[1].slice(i, i + 3)], [-38, 0xdcba9, 0xc994f]);
 
   // Use the final snapped centre, not the POI. On a single narrow wall the
   // second sign goes upstairs, and on a wider one it moves to the next bay.

@@ -12,11 +12,13 @@ const thirdParty = new Set(['lib/gltf-loader.js', 'lib/meshopt_decoder.js']);
 // a content key behind each address: an import map covers every import on the page, fetch() adds the key for the data
 // tables, and workers, which read neither, get it in their import strings here.
 const roadEntry = 'structs/road-structs.js';
-const skipped = /(?:^|\/)vendor\/|^(?:contribute|project)\//;
-const dataFiles = /^(?:data|props|props-ext|traffic-ext|app-ext|structs|avatar-assets|i18n|models|models\/(?:citizens|fleet-light))\/[^/]+\.(?:json|bin|fmb)$|^data\/(?!arch-inst\/|lm-coll\/).+\.json$/;
+const skipped = /(?:^|\/)vendor\/|^(?:contribute|project)\/|^sw\.js$/; // sw.js: its address must never change
+const dataFiles = /^(?:data|props|props-ext|traffic-ext|app-ext|structs|avatar-assets|i18n|models|models\/(?:citizens|fleet-light))\/[^/]+\.(?:json|bin|fmb)$|^data\/(?!arch-inst\/|lm-coll\/).+\.json$|^data\/(?:citizens|economy)\/[^/]+\.bin$|^models\/tree-[a-z]+\.glb$|^textures\/[^/]+\.webp$|^(?:zones|models\/citizens)\/[^/]+\.(?:json|glb)$|^population-v1\/(?:index|clock)\.bin$|^chunks\/(?:manifest\.json|(?:hlod|terrain_overview)\.bin)$/;
 const toolchain = ['pack-chunks-v2', 'meshopt-lite-glbs', 'gzip-lite-glbs'];
-// Pages use the fetch wrapper for JSON. Workers need literal data URLs keyed here as well as their imports.
-const workerUrl = /(import\s*\(\s*)?new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.(?:js|json))\2\s*,\s*import\.meta\.url/g;
+// new URL('./x.js', import.meta.url), except inside import(): those addresses reach a worker.
+const moduleUrl = /(import\s*\(\s*)?new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.js)\2\s*,\s*import\.meta\.url/g;
+// Style sheets, tables and pictures a module names the same way.
+const fileUrl = /new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.(?:css|json|bin|webp))\1\s*,\s*import\.meta\.url/g;
 // aside(import.meta.url, ...) of lib/aside.js: the module sends itself to the shared helper worker.
 const asides = /\baside\(\s*import\.meta\.url/;
 const digest = (...parts) => parts.reduce((h, p) => h.update(p), createHash('sha256')).digest('base64url').slice(0, 6);
@@ -38,9 +40,15 @@ export function publicVersions(dir, salt = '') {
   }
   visit('');
   const resolve = (file, ref) => path.posix.join(path.posix.dirname(file), ref);
-  const urls = (file, includeData = false) => [...modules.get(file).text.matchAll(workerUrl)].filter(m => !m[1])
-    .map(m => [m.index + m[0].indexOf(m[3], m[0].indexOf(m[2])) + m[3].length, resolve(file, m[3])])
-    .filter(([, dep]) => modules.has(dep) || (includeData && data[dep]));
+  const urls = file => [...modules.get(file).text.matchAll(moduleUrl)].filter(m => !m[1])
+    .map(m => [m.index + m[0].indexOf(m[3], m[0].indexOf(m[2])) + m[3].length, resolve(file, m[3])]).filter(([, dep]) => modules.has(dep));
+  // The key of such a file is the hash of its bytes, the same one scripts/content-keys.mjs gives the page.
+  const kept = new Map(), fileKey = file => {
+    if (!kept.has(file)) kept.set(file, fs.existsSync(path.join(dir, file)) ? digest(fs.readFileSync(path.join(dir, file))) : null);
+    return kept.get(file);
+  };
+  const files = file => [...modules.get(file).text.matchAll(fileUrl)]
+    .map(m => [m.index + m[0].indexOf(m[2], m[0].indexOf(m[1])) + m[2].length, fileKey(resolve(file, m[2]))]).filter(([, key]) => key);
   const imports = file => {
     const { text, mod } = modules.get(file);
     const refs = [...mod.staticImports, ...mod.staticExports.flatMap(e => e.entries)].map(e => e.moduleRequest).filter(Boolean)
@@ -60,26 +68,35 @@ export function publicVersions(dir, salt = '') {
     open.push(...imports(file).map(([, dep]) => dep));
   }
   // Positions where the build writes a key, so an edited leaf also changes the files that name it.
-  const edits = file => new Map([...urls(file, inWorker.has(file)), ...(inWorker.has(file) ? imports(file) : [])]);
+  const edits = file => new Map([...urls(file), ...(inWorker.has(file) ? imports(file) : [])]);
   const keys = new Map();
   for (const file of modules.keys()) {
     const reach = new Set([file]);
-    // A table is a leaf. When it changes, invalidate the worker and the module that starts it.
-    for (const f of reach) {
-      if (modules.has(f)) for (const dep of edits(f).values()) reach.add(dep);
-    }
-    keys.set(file, digest(...[...reach].sort().map(f => modules.get(f)?.text ?? data[f])));
+    for (const f of reach) for (const dep of edits(f).values()) reach.add(dep);
+    keys.set(file, digest(...[...reach].sort().flatMap(f => [modules.get(f).text, ...files(f).map(([, key]) => key)])));
   }
-  return { modules: keys, data, classic, edits };
+  // [position, key] of every address to complete in a file
+  const inserts = file => [...[...edits(file)].map(([at, dep]) => [at, keys.get(dep)]), ...files(file)].sort(([a], [b]) => b - a);
+  return { modules: keys, data, classic, inserts };
 }
 
 // Runs before anything else on the page. The address must match the preload links below.
-// A module shared with a worker can already have the right key.
 // Map chunks, models and other files keep plain addresses, so after a change of build the browser may still hold the old
 // ones for ten minutes. During that time they are revalidated, which costs a short answer when they did not change.
+// A page that hands an address to a worker gives it __koopKeyed(address), or the worker downloads the same file again.
 const versionedFetch = (data, build) => '<script>(()=>{const V=' + JSON.stringify(data) + `,B=new URL('.',document.baseURI).href,f=fetch;let T=0;
 try{const k='koop.build',[b,t]=(localStorage.getItem(k)||'').split(' ');T=b==='${build}'?+t:b?Date.now()+6e5:0;localStorage.setItem(k,'${build} '+T)}catch{}
-window.fetch=function(u,o){try{const q=u instanceof Request,a=new URL(q?u.url:u,B);if(a.href.startsWith(B)){const v=!q&&V[a.pathname.slice(new URL(B).pathname.length)];if(v){if(!a.search||!a.searchParams.has(v))a.search+=(a.search?'&':'?')+v;u=a.href}else if(Date.now()<T&&!o?.cache&&(!q||u.cache==='default'))o={...o,cache:'no-cache'}}}catch{}return f.call(this,u,o)}})()</script>`;
+const K=window.__koopKey=u=>{const a=new URL(u,B),v=a.href.startsWith(B)&&!/[?&][\\w-]{4,6}$/.test(a.search)&&V[a.pathname.slice(new URL(B).pathname.length)];return v?a.href+(a.search?'&':'?')+v:u};
+window.__koopKeyed=u=>new URL(K(u),B).href;
+window.fetch=function(u,o){try{const q=u instanceof Request,s=q?u.url:u,k=K(s),a=new URL(s,B);if(k!==s)u=q?new Request(k,u):k;else if(a.href.startsWith(B)&&Date.now()<T&&!/[?&][\\w-]{4,6}$/.test(a.search)&&!o?.cache&&(!q||u.cache==='default'))o={...o,cache:'no-cache'}}catch{}return f.call(this,u,o)}})()</script>`;
+
+// Before the page asks for anything: with copies on the device (public/sw.js), three starts in a row that never reached play, or
+// ?sw=0, delete the copies, and everything comes from the network again. Browsers look for a new sw.js by themselves only now and then, so each visit asks: that
+// is how its switch reaches every device. The list of loaded files is longer than the browser's default.
+const guardCopies = `<script>(()=>{try{performance.setResourceTimingBufferSize(4000);const L=localStorage,N=navigator.serviceWorker,s=/[?&]sw=([01])/.exec(location.search)?.[1],O='koop.sw.off',T='koop.sw.try';
+if(s==='1'){L.removeItem(O);L.removeItem(T)}let n=N?.controller?(+L.getItem(T)||0)+1:0;if(n)L.setItem(T,n);if(s==='0'||n>3){L.setItem(O,s?9e15:Date.now()+864e5);L.removeItem(T);
+caches.delete('koop-files-1');N?.getRegistration().then(r=>r?.unregister())}
+else if(n)setTimeout(()=>N.getRegistration().then(r=>r?.update()).catch(()=>{}),5e3)}catch{}})()</script>`;
 
 export function versionHtml(html, { modules, data, classic }) {
   const map = JSON.stringify({ imports: Object.fromEntries([...modules].map(([f, k]) => ['./' + f, './' + f + '?' + k])) });
@@ -89,7 +106,7 @@ export function versionHtml(html, { modules, data, classic }) {
   for (const file of classic) html = html.replaceAll("new URL('" + file + "'", "new URL('" + file + '?' + modules.get(file) + "'");
   // The page itself names the bundle, so any change in code, modules or data tables is another build.
   const build = digest(html, map, JSON.stringify(data));
-  const head = '<script type="importmap" data-build="' + build + '">' + map + '</script>\n' + versionedFetch(data, build);
+  const head = '<script type="importmap" data-build="' + build + '">' + map + '</script>\n' + guardCopies + '\n' + versionedFetch(data, build);
   // Before any script or module link. An import map that comes later is ignored.
   const start = /<meta charset[^>]*>/i.exec(html) || /^\s*<!doctype html>/i.exec(html);
   const at = start ? start.index + start[0].length : 0;
@@ -161,10 +178,8 @@ export function publicModulesPlugin() {
           if (!mod.hasModuleSyntax) continue;
           let input = text;
           // One address for a module, whether a worker or the page asks for it.
-          if (versions.modules.has(file)) for (const [at, dep] of [...versions.edits(file)].sort(([a], [b]) => b - a)) {
-            const key = versions.modules.get(dep) ?? versions.data[dep];
-            input = input.slice(0, at) + '?' + key + input.slice(at);
-          }
+          const key = versions.modules.get(file);
+          if (key) for (const [at, dep] of versions.inserts(file)) input = input.slice(0, at) + '?' + dep + input.slice(at);
           const { code, errors } = minifySync(file, input, {
             module: true,
             compress: { keepNames: { function: true, class: true } },
@@ -172,9 +187,8 @@ export function publicModulesPlugin() {
             codegen: { legalComments: 'inline' },
           });
           if (errors.length) throw new Error(file + ' ' + errors[0].message);
-          const delta = Buffer.byteLength(text) - Buffer.byteLength(code);
-          if (delta <= 0 && input === text) continue;
-          const result = Buffer.byteLength(code) < Buffer.byteLength(input) ? code : input;
+          // The last line repeats the key, so that public/sw.js can tell that a file belongs to its address.
+          const result = (Buffer.byteLength(code) < Buffer.byteLength(input) ? code : input).trimEnd() + (key ? '\n//' + key : '');
           fs.writeFileSync(dest, result);
           saved += Buffer.byteLength(text) - Buffer.byteLength(result);
           count++;

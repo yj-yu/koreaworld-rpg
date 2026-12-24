@@ -13,6 +13,7 @@
 // 수치(편안한 가속 1.6 m/s², 감속 2.2 m/s², 횡가속 2.4 m/s², 차간 시간 1.3초)는 도심 운전 연구에서 흔한 범위로 고른 추정값이다.
 import { dayType } from '../lib/shop-hours.js';
 import { wetSpeed, bridgeSpeed } from './regional.js';
+import { humpsOf, humpAhead, HUMP_SPEED, HUMP_SPEED_BIG } from './humps.js';
 
 // 앞으로 움직이는 차가 끼어들면 차간 시간만으로는 과하게 제동할 수 있다.
 // 앞차가 즉시 8 m/s²로 제동하면 정지까지 v²/16 m 이동한다고 추정한다.
@@ -166,7 +167,7 @@ export function segmentCells(edges, size) {
 
 export function createAutopilot(X) {
   const { min, max, abs, sqrt, hypot, sin, cos, atan2, acos, floor, ceil, sign } = Math;
-  const FREE = [22, 19, 16, 13.5, 10], A_MAX = 1.6, B_COMF = 2.2, A_LAT = 2.4, T_GAP = 1.3, S0 = 2.2, STEP = 2.5, MIN_LANE_CHANGE_M = 6;
+  const FREE = [22, 19, 16, 13.5, 10], A_MAX = 1.6, B_COMF = 2.2, A_LAT = 2.4, T_GAP = 1.3, S0 = 2.2, STEP = 2.5, MIN_LANE_CHANGE_M = 6, FIXED_GAP = 0.4;
   const AP = { on: false, path: [], off: [], ix: [], iz: [], k: 0, s: 0, lat: 0, lane: 0, pl: 0, dest: null, goalS: -1, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, lvT: 0, ov: null, cte: 0, v: 0 };
   const o6 = new Float64Array(6), m1 = [0];
   const spec = () => X.spec(X.st.car.id) || { length: 4.6, width: 1.9, steer: 0.52, accel: 10, brake: 16, maxSpeed: 34 };
@@ -554,6 +555,18 @@ export function createAutopilot(X) {
   // 지역 도로망을 다시 짜면 간선 번호가 바뀌므로 양 끝 자리로 기억한다(번호로 두면 금지가 풀리고 엉뚱한 길이 막혔다).
   const BAN = new Map(), banKey = e => [e.pts[0], e.pts[1], e.pts.at(-2), e.pts.at(-1)].map(Math.round).join();
   const banned = e => { if (!BAN.size) return false; const t = BAN.get(banKey(e)); return t !== undefined && performance.now() - t < 3e5; };
+  // Can this vehicle get through a one-lane road at all? Drawn alleys can be half taken by a building (Daejeon: 3.3 m left of 5.2 m).
+  // Looked at from the junction before it, once a minute per road, so that the car never turns into one it has to back out of.
+  const FIT = new Map(), FITS_AT = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4], FIT_ROOM = 0.1;
+  function tooNarrow(e, s0, y, r) {
+    if (e.al || e.ys || X.laneCount(e) > 1) return false;
+    const k = banKey(e), now = performance.now();
+    if (now - FIT.get(k) < 6e4) return false;
+    if (FIT.size > 500) FIT.clear();
+    FIT.set(k, now);
+    for (let s = s0 + 4; s < e.L - 4; s += 2) if (FITS_AT.every(o => { pt(e, s, o); return X.hit(o6[0], o6[1], y, r); })) return true;
+    return false;
+  }
   function nearestEdge(x, z, fx, fz) {
     let best = null, bd = 1600, bs = 0;
     const consider = id => {
@@ -1057,6 +1070,15 @@ export function createAutopilot(X) {
       const kap = acos(max(-1, min(1, (ax * bx + az * bz) / (la * lb)))) / ((la + lb) * 0.5);
       if (kap > 1e-3) cap((k - 1) * STEP - hl * 0.5, max(3.5, sqrt(A_LAT / kap)));
     }
+    // 과속방지턱: 앞바퀴가 닿기 전에 줄이고 뒷바퀴가 넘을 때까지 그대로 간다
+    if (X.scene) {
+      const rows = humpsOf(X.scene).near(c.pos.x, c.pos.z), d = rows.length ? humpAhead(rows, rx, rz, ns, STEP, c.pos, len * .3) : null;
+      if (d != null) {
+        const vc = len > 6 ? HUMP_SPEED_BIG : HUMP_SPEED, need = (vc * vc - spd * spd) / (2 * max(1, d - 1));
+        cap(d, vc);
+        if (need < -1.5) turnA = min(turnA, max(-3.5, need)); // 희망 속도만 낮추면 늦게 따라와 35 km/h로 넘었다
+      }
+    }
     // --- 정지 대상(IDM 가상 앞차): [앞 범퍼에서 거리, 그 대상 속도, 최소 간격]
     const stops = [];
     if (AP.dest) { let d = -AP.s; for (let i = AP.k; i < AP.path.length - 1; i++) d += AP.path[i].L - (i > AP.k ? OFF(i) : 0); d += AP.goalS - (AP.path.length - 1 > AP.k ? OFF(AP.path.length - 1) : 0) - hl; stops.push([d, 0, 0.3]); AP.goalD = d; }
@@ -1303,6 +1325,8 @@ export function createAutopilot(X) {
     if ((AP.sT = (AP.sT || 0) + dt) > 0.2) {
       // 여유 0.15 m로 닿으면(sw) 비켜 갈 길을 찾고 천천히, 실제 충돌 원에 닿으면(sb) 그 앞에 선다.
       AP.sT = 0; AP.waitLanes = 0; AP.sb = AP.sw = Infinity;
+      if (AP.dest && !AP.kt) for (let i = AP.k + 1, d = rem, ed = E(i); ed && d < 60; d += ed.L - OFF(i), ed = E(++i))
+        if (tooNarrow(ed, OFF(i), cy, cr + FIT_ROOM)) { reroute(ed); return; }
       const kn = min(ns - 1, ceil((spd * spd / (2 * B_COMF) + 45) / STEP));
       for (let k = 1; k <= kn; k++) if (X.hit(rx[k], rz[k], cy, cr)) { if (AP.sw === Infinity) AP.sw = k * STEP; if (X.hit(rx[k], rz[k], cy, cr - 0.12)) { AP.sb = k * STEP; break; } }
       if (AP.sw < Infinity && (!AP.ov || !AP.ov.st || AP.ov.l === AP.lane) && !AP.nud && AP.s + AP.sw < e.L - 2) {
@@ -1334,7 +1358,7 @@ export function createAutopilot(X) {
       // MOBIL이 첫 변경을 보류했거나 다음 차로를 기다리는 동안에는
       // 1 m 간격으로 계속 전진하지 않고 변경 한 번마다 planLat의 최소 거리 6 m를 남긴다.
       const wait = AP.waitLanes || (AP.ov?.st ? abs(AP.ov.l - AP.lane) : 0), gap = AP.sb - STEP - hl;
-      stops.push([wait ? gap - MIN_LANE_CHANGE_M * wait : max(min(gap, 1), gap - MIN_LANE_CHANGE_M), 0, 0.4]);
+      stops.push([wait ? gap - MIN_LANE_CHANGE_M * wait : max(min(gap, 1), gap - MIN_LANE_CHANGE_M), 0, FIXED_GAP]);
       if (spd < 0.3 && !AP.sp && !AP.nud && !(AP.ov && AP.ov.st) && AP.dest) {
         if ((AP.bT = (AP.bT || 0) + dt) > 6) { AP.bT = 0; reroute(ref(AP.sb) && E(W.i) || e); return; } // 막은 것이 다음 간선에 있으면 그 간선을 뺀다. 지금 간선을 빼면 돌아갈 길이 없어 늘 되돌려졌다(서면)
       } else AP.bT = 0;
@@ -1366,9 +1390,10 @@ export function createAutopilot(X) {
     if (AP.ov && AP.ov.s > -1e8 && AP.s > AP.ov.s + (AP.ov.st && fitLane(e, AP.ov.l) !== AP.ov.l ? 15 : PASS_HOLD)) AP.ov = null;
     if (AP.nud && AP.s > AP.nud[1]) AP.nud = null;
     // 비켜 가려다 벽과 뒤차 사이에 낀 차는 앞뒤로 몇십 cm씩만 움직여 위의 6초 재기가 돌지 않는다(대전, 서면에서 몇 분).
+    // A red light far down the road (AP.hold) does not excuse standing at a wall: only one within 25 m does (Daejeon, a truck at a narrow corner).
     // 고정 장애물 앞이나 차도 밖에서 20초 동안 8 m를 못 나가면 그 간선을 빼고 다시 짜고, 또 20초면 운전을 돌려준다.
     if (!AP.pg || hypot(c.pos.x - AP.pg.x, c.pos.z - AP.pg.z) > 8) AP.pg = { x: c.pos.x, z: c.pos.z, t: 0, n: 0 };
-    else if ((AP.sb < 10 || !e.al && !X.road(c.pos.x, c.pos.z)) && !AP.waitLanes && !AP.hold && (AP.pg.t += dt) > 20) {
+    else if ((AP.sb < 10 || !e.al && !X.road(c.pos.x, c.pos.z)) && !AP.waitLanes && (!AP.hold || firstStop > 25 && AP.why?.[2] === FIXED_GAP) && (AP.pg.t += dt) > 20) {
       AP.pg.t = 0;
       if (AP.pg.n++ || !AP.dest) { set(false); return; }
       const be = AP.sb < Infinity && ref(AP.sb) && E(W.i) || e; AP.nud = AP.ov = AP.rv = null; reroute(be); return;

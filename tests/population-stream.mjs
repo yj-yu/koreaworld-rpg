@@ -300,3 +300,24 @@ try {
   assert.ok(Math.abs(first/workers - EARLY) < .01, 'resident-weighted departure share');
   console.log('Weekday departures before 07:00', first, 'of', workers);
 }
+
+// The built game splits the codes by home tile (scripts/lib/population-codes.mjs): the same people do the same things, without clock.bin
+{
+  const { splitCodes } = await import('../scripts/lib/population-codes.mjs');
+  const buf = k => gunzipSync(readFileSync(new URL('../public/population-v1/'+k+'.bin',import.meta.url)));
+  const { index, blocks } = splitCodes(buf), asked = [];
+  const built = async k => {
+    asked.push(k);
+    if (k === 'index') return new TextEncoder().encode(JSON.stringify(index)).buffer;
+    const b = blocks.get(k); return b ? b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength) : load(k);
+  };
+  const run = async (load, at) => { const out=[], ask=populationStream(m=>out.push(m),load); for (const m of at) await ask(m); return out; };
+  const near = (x,z) => [-1,0,1].flatMap(a => [-1,0,1].map(b => [x+a,z+b]));
+  const at = [[sample.x,sample.z],[-5,18],[sample.x,sample.z]].flatMap(([x,z]) => [[36,false,2],[60,true,0],[94,false,5]].map(([slot,weekend,dow]) => ({key:[x,z,slot].join(),day:20000+dow,slot,weekend,vacation:false,dow,tiles:near(x,z)})));
+  const [a,b] = [await run(async k => load(k), at), await run(built, at)];
+  assert.equal(a.length,at.length); assert.ok(a.some(m => Object.keys(m.rows).length));
+  assert.deepEqual(b,a);
+  assert.ok(!asked.includes('clock') && asked.some(k => k[0]==='c'));
+  const failed = await run(async k => { if (blocks.has(k)) throw Error('offline'); return built(k); }, at.slice(0,1));
+  assert.ok(failed[0].error, 'a missing block is reported like a missing tile');
+}

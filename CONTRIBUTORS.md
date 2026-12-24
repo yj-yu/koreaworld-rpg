@@ -8,25 +8,23 @@ Who built KO-OP and how much, as of 2026-12-24. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 3234.7 | 73.1% | 22.9% | 4851 | Pillar |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 3234.7 | 73.3% | 22.9% | 4851 | Pillar |
 | 2 | [lastdefiance20](https://github.com/lastdefiance20) | 601.6 | 13.6% | 0.0% | 499 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 434.3 | 9.8% | 11.3% | 973 | Core contributor |
+| 3 | [eetaekim](https://github.com/eetaekim) | 436.9 | 9.9% | 12.0% | 975 | Core contributor |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 109.5 | 2.5% | 0.0% | 18 | Core contributor |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.5% | 0.0% | 6 | Thanks list |
-| 6 | Codex | 12.3 | 0.3% | 0.0% | 2 | Thanks list |
-| 7 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
+| 6 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
 
 ### This week (2026-12-18 to 2026-12-24)
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1255.7 | 57.2% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 550.2 | 25.0% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 268.9 | 12.2% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1255.7 | 57.4% |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 550.2 | 25.2% |
+| 3 | [eetaekim](https://github.com/eetaekim) | 271.5 | 12.4% |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 77.0 | 3.5% |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 1.1% |
-| 6 | Codex | 12.3 | 0.6% |
-| 7 | yj-yu | 8.3 | 0.4% |
+| 6 | yj-yu | 8.3 | 0.4% |
 
 Share is each person's points over all people's points. "With AI" is the part done through AI agents or machines working for that person. Recognition: Pillar 500+, Core contributor 100+, Thanks list 10+ points.
 
@@ -176,13 +174,6 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
   - 2026-12-19 [e005eed](https://github.com/yj-yu/koreaworld-rpg/commit/e005eed4c785f7d897353b3532bc45736c3871cf) Open 13 regional beach walks and shopping streets from place search
   - 2026-12-18 [b36f08a](https://github.com/yj-yu/koreaworld-rpg/commit/b36f08aa2bc39e173a45abc5857a457b127d34d0) Connect the east walk at Gwanghwamun Square to the existing sidewalk
 
-### Codex
-
-- Main areas: `scripts`, `tests`, `scripts/lib`, `src`
-- Biggest pieces of work:
-  - 2026-12-23 [caad0a8](https://github.com/yj-yu/koreaworld-rpg/commit/caad0a81049aeb9594b0356cac939aaf32ba61ce) Open Jongmyo gate passages, support Jeongjeon stairs and test both heritage walks from their entrances
-  - 2026-12-23 [3eb83b7](https://github.com/yj-yu/koreaworld-rpg/commit/3eb83b7140fe35e42734a017e513b244df5b81d9) Keep Seoul City Tower's plaza-facing glass clear of extra storefronts
-
 ### yj-yu
 
 - Main areas: `public/app-ext`, `tests`, `public/carjack`
@@ -206,25 +197,23 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 3234.7 | 73.1% | 22.9% | 4851 | 기둥 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 3234.7 | 73.3% | 22.9% | 4851 | 기둥 |
 | 2 | [lastdefiance20](https://github.com/lastdefiance20) | 601.6 | 13.6% | 0.0% | 499 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 434.3 | 9.8% | 11.3% | 973 | 핵심 기여자 |
+| 3 | [eetaekim](https://github.com/eetaekim) | 436.9 | 9.9% | 12.0% | 975 | 핵심 기여자 |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 109.5 | 2.5% | 0.0% | 18 | 핵심 기여자 |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.5% | 0.0% | 6 | 감사 명단 |
-| 6 | Codex | 12.3 | 0.3% | 0.0% | 2 | 감사 명단 |
-| 7 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
+| 6 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
 
 ### 이번 주 (2026-12-18 ~ 2026-12-24)
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1255.7 | 57.2% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 550.2 | 25.0% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 268.9 | 12.2% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1255.7 | 57.4% |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 550.2 | 25.2% |
+| 3 | [eetaekim](https://github.com/eetaekim) | 271.5 | 12.4% |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 77.0 | 3.5% |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 1.1% |
-| 6 | Codex | 12.3 | 0.6% |
-| 7 | yj-yu | 8.3 | 0.4% |
+| 6 | yj-yu | 8.3 | 0.4% |
 
 비율은 전체 점수 가운데 그 사람의 점수입니다. "AI와 함께"는 그 사람을 위해 AI 에이전트나 기기가 한 부분입니다. 인정 단계: 기둥 500+, 핵심 기여자 100+, 감사 명단 10+점.
 
@@ -373,13 +362,6 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
   - 2026-12-18 [87aa5ea](https://github.com/yj-yu/koreaworld-rpg/commit/87aa5ea8b98439b83d720dfd420ccfc15179d836) Reuse sidewalk triangle runs across pedestrian queries
   - 2026-12-19 [e005eed](https://github.com/yj-yu/koreaworld-rpg/commit/e005eed4c785f7d897353b3532bc45736c3871cf) Open 13 regional beach walks and shopping streets from place search
   - 2026-12-18 [b36f08a](https://github.com/yj-yu/koreaworld-rpg/commit/b36f08aa2bc39e173a45abc5857a457b127d34d0) Connect the east walk at Gwanghwamun Square to the existing sidewalk
-
-### Codex
-
-- 주로 한 곳: `scripts`, `tests`, `scripts/lib`, `src`
-- 가장 큰 작업:
-  - 2026-12-23 [caad0a8](https://github.com/yj-yu/koreaworld-rpg/commit/caad0a81049aeb9594b0356cac939aaf32ba61ce) Open Jongmyo gate passages, support Jeongjeon stairs and test both heritage walks from their entrances
-  - 2026-12-23 [3eb83b7](https://github.com/yj-yu/koreaworld-rpg/commit/3eb83b7140fe35e42734a017e513b244df5b81d9) Keep Seoul City Tower's plaza-facing glass clear of extra storefronts
 
 ### yj-yu
 

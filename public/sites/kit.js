@@ -33,6 +33,8 @@ export function createKit(g, api) {
       return true;
     },
     done: (site, key) => !!book[site]?.[key],
+    /** small things carried from one site to another, such as an invitation */
+    carry: (key, value) => kit.note('all', key, value),
     /** free record of a site (kept in localStorage): kit.note('namsan', 'locks', value) or read without a value */
     note(site, key, value) { const b = book[site] ||= {}; if (value !== undefined) { b[key] = value; save(); } return b[key]; },
     /** solids for walking and cars. boxes: { x, z, w, d, yaw, y0, y1, roof } metres; roof: one can stand on it. Returns a remove function. */
@@ -47,6 +49,11 @@ export function createKit(g, api) {
     },
     /** keep a material's emissive light in step with the evening: full = emissiveIntensity at night */
     glow(material, full = 1, day = 0) { const o = { material, full, day }; nights.add(o); night = -1; return () => nights.delete(o); },
+    /** light of lamps on the ground, people and walls: rows of { x, y, z, k: strength, r: radius }. Answers light(on, other rows) */
+    spill(id, rows) {
+      const put = list => list.map(q => [q.x, q.z, q.y, '', 0, 0, 1, 1, q.k ?? 1, q.r ?? 5, 1]); let list = put(rows), on = null;
+      return (want, next) => { const l = G()?.streetlights; if (next) { list = put(next); on = null; } if (!l || want === on) return; on = want; if (want) (l.areaFronts ||= new Map()).set(id, list); else l.areaFronts?.delete(id); };
+    },
     /** put the player on something that moves. at(t, dt) gives { x, y, z, yaw } or null to get off; the camera stays free to look around.
      *  sit: seat height in metres, or 0 to stand. Moving keys end it only with leave: true. Returns { stop() }. */
     ride({ at, sit = 0, leave = false, eye = 1.6, done }) {
@@ -70,7 +77,7 @@ export function createKit(g, api) {
     face: (ax, az, bx, bz) => atan2(bx - ax, bz - az),
     step() { const n = nightNow(); if (Math.abs(n - night) < .01) return; night = n; for (const o of nights) o.material.emissiveIntensity = o.day + (o.full - o.day) * n; },
     /** the same kit with this site's id filled in for once, done and note */
-    scope(id) { return { ...kit, id, once: (k, xp, won) => kit.once(id, k, xp, won), done: k => kit.done(id, k), note: (k, v) => kit.note(id, k, v) }; },
+    scope(id) { return { ...kit, id, once: (k, xp, won) => kit.once(id, k, xp, won), done: k => kit.done(id, k), note: (k, v) => kit.note(id, k, v), spill: rows => kit.spill(id, rows) }; },
   };
   return kit;
 }

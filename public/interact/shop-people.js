@@ -98,6 +98,8 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
 
   // 자리: 같은 탁자 자리끼리 묶는다(일행이 같은 탁자에 앉게)
   const seats = room.seats.map(([x, z, yaw, h], i) => ({ x, z, yaw, h, i, who: null, g: i }));
+  // Of the chairs before the mirrors of a hairdresser the last stays free for the player. The one between belongs to a customer of the room (interiors.js)
+  { const c = kind === 'hair' ? seats.filter(s => s.h > .55) : []; if (c.length > 1) c.at(-1).held = true; }
   // Floor plans own dining assignments. Only older or non-dining rooms need proximity grouping.
   const tables = room.seatTables?.length === seats.length ? room.seatTables : null;
   const th = kind === 'cafe' ? 1.8 : 1.35;
@@ -309,7 +311,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
   const occ = h => { for (const [a, b, v] of curve) if (h >= a && h < b) return min(0.95, v * dayMul); return 0; }; // dayMul: 요일 배율 (lib/shop-hours.js crowdDayMul)
   const pickN = () => { let r = random(), s = 0; for (let i = 0; i < party.length; i++) if ((s += party[i]) >= r) return i + 1; return 1; };
   function freeTable(n, initial) {
-    const tbs = [...groups.values()].filter(t => t.every(s => !s.who) && t.length >= n);
+    const tbs = [...groups.values()].filter(t => t.every(s => !s.who && !s.held) && t.length >= n);
     const any = tbs.length ? tbs : [...groups.values()].filter(t => t.filter(s => !s.who).length >= n && t.length > 3);
     if (!any.length) return null;
     const i = floor(random() * any.length);
@@ -526,7 +528,25 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
   }
 
 
+  // The hairdresser comes to the player's chair and stands behind it to one side. working: hands at the hair. null: back to the old place
+  let dresser = null;
+  function attend(seat, working = false) {
+    if (!seat) { const p = dresser?.p, h = dresser?.home; dresser = null; if (p) { p.task = p.handAt = null; go(p, h[0], h[1], () => { p.base = p.yaw = h[2]; }); } return; }
+    if (dresser) { dresser.working = working; return; }
+    const p = P.filter(p => p.role === 'staff' && p !== crew.keeper && p.st === 'work').sort((a, b) => hypot(a.x - seat.x, a.z - seat.z) - hypot(b.x - seat.x, b.z - seat.z))[0]; if (!p) return;
+    const fx = sin(seat.yaw), fz = cos(seat.yaw), x = seat.x - fx * .4 + fz * .4, z = seat.z - fz * .4 - fx * .4;
+    dresser = { p, working, seat, home: [p.x, p.z, p.base] }; const d = dresser; go(p, x, z, () => { p.base = p.yaw = atan2(seat.x + fx * .1 - p.x, seat.z + fz * .1 - p.z); d.there = true; });
+  }
+  let own = null; const pairUp = () => { // the hairdresser who already works on somebody
+    if (kind === 'hair') for (const c of P) if (c.role === 'cust' && c.mode === 'sit' && !c.seat) { const p = P.find(p => p.role === 'staff' && p !== crew.keeper && hypot(p.x - c.x, p.z - c.z) < 1); if (p) return { p, seat: { x: c.x, z: c.z, h: .61 } }; } return {};
+  };
+  function dressing({ p, seat, there = true, working = true }) { // one hand moves about the head
+    const t = clock * 2.6; if (!there) return; p.task = 'hand'; const k = working ? 1 : .35;
+    p.handAt = { x: O.x + seat.x + sin(t * .7) * .1 * k + (p.x - seat.x) * .1, y: O.y + seat.h + .77 + sin(t * 1.7) * .06 * k, z: O.z + seat.z + cos(t) * .09 * k + (p.z - seat.z) * .1 };
+  }
+
   function update(dt, lx, lz) {
+    if (dresser) dressing(dresser); own ??= pairUp(); if (own.p && dresser?.p !== own.p && own.p.mode === 'stand') dressing({ ...own, working: sin(clock * .5) > -.6 });
     clock += dt; crew.update(dt, lx, lz); if (said) { const on = clock < said.end; said.p.q.murmur = on ? '.' : ''; if (!on) said = null; }
     if (porder?.stage === 'cook' && (porder.t -= dt) <= 0) porder.stage = 'ready';
     if ((tgtT -= dt) <= 0) { tgtT = 20; reTarget(); }
@@ -551,7 +571,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
       if (p === crew.keeper) { pose(p, dt); continue; } // shop-crew.js
       if ((p.st === 'work' || p.st === 'cook') && p.mode !== 'walk' && p.role !== 'server') { // 직원은 가까이 온 손님(플레이어) 쪽으로 몸을 돌린다. 요리사는 화구를 오간다
         if (p.st === 'cook') { if ((p.t -= dt) <= 0) { p.t = 6 + random() * 8; p.tx = -3.3 + floor(random() * 3) * 0.9; } p.x += max(-dt * 0.6, min(dt * 0.6, (p.tx ?? p.x) - p.x)); pose(p); p.q.mode = abs((p.tx ?? p.x) - p.x) > 0.02 ? 'walk' : 'stand'; continue; }
-        const want = hypot(lx - p.x, lz - p.z) < 5 ? atan2(lx - p.x, lz - p.z) : p.base + sin(clock * 0.3 + p.ph) * 0.4;
+        const want = p.task === 'hand' ? p.base : hypot(lx - p.x, lz - p.z) < 5 ? atan2(lx - p.x, lz - p.z) : p.base + sin(clock * 0.3 + p.ph) * 0.4;
         const d = max(-1.2, min(1.2, ang(want - p.base))); p.yaw += ang(p.base + d - p.yaw) * min(1, dt * 3);
       }
       if (p.talkT > 0 && p.mode === 'stand') { p.talkT -= dt; p.yaw += ang(atan2(lx - p.x, lz - p.z) - p.yaw) * min(1, dt * 5); }
@@ -614,11 +634,11 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
 
   // Whoever stands in front of a wall of mirror shows in it (public/people/mirror.js), the player too.
   let mirror = null, shut = false; const seenBy = [];
-  if (room.mirror) import('../people/mirror.js').then(m => m.createMirror({ plane: O.z - room.D / 2, player: () => G.scene?.getObjectByName('seoul-quaternius-avatar') })).then(m => { if (shut) m.dispose(); else mirror = m; }).catch(e => console.warn('mirror', e));
+  if (room.mirror) import('../people/mirror.js').then(m => m.createMirror({ axis: room.mirror.axis, plane: (room.mirror.axis ? O.z : O.x) + room.mirror.at, player: () => G.scene?.getObjectByName('seoul-quaternius-avatar') })).then(m => { if (shut) m.dispose(); else mirror = m; }).catch(e => console.warn('mirror', e));
 
   N.guests = out; N.guestOnly = true;
   return {
-    update, near, label, orderFor, sit, stand, taken, ticket, welcome, tableTalk,
+    update, near, label, orderFor, sit, stand, taken, attend, ticket, welcome, tableTalk,
     usual: () => mine && same() ? last?.[4] : null,
     seatLabel: (x, z) => familiar && !familiar.who && x === familiar.x && z === familiar.z && same() ? tr(guest ? T.sitWith : T.sitAgain) : T.sitIn,
     crew, get live() { return !!crew.keeper && drawn(); }, thank() { const c = crew.keeper || P.find(p => p.role === 'staff' && p.c); if (c) { c.talkT = 3; } }, // 계산대 직원이 플레이어 쪽을 본다

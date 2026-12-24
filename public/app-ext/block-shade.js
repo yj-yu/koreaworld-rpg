@@ -84,8 +84,10 @@ void main() {
   }
 
   // A tile holds up to a thousand buildings. A few are worked out in each frame, about a millisecond, and drawn as one part.
+  // Fast flight (globalThis.__koopRush) only lets go of tiles: a new tile is far behind before its houses are all in.
   function sync(collider) {
     for (const [key, t] of tiles) if (collider.byChunk.get(key) !== t.list || t.list.length !== t.size) { drop(key, t); return true; }
+    if (globalThis.__koopRush) return false;
     for (const [key, list] of collider.byChunk) {
       let t = tiles.get(key);
       if (!t) tiles.set(key, t = { list, size: list.length, next: 0, parts: [] });

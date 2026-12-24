@@ -495,6 +495,25 @@ if (plaza) {
   for (let i=0;i<10;i++) npc.update(1/30,st.pos,'day','rain');
   assert.ok(npc.crowd.includes(stop) && stop.x===stopped && stop.wt>0);
   assert.ok(Math.abs(stop._gy-floor)<.02,'stopped sole '+stop._gy+' vs '+floor);
+  // Start with the full 34.8 cm change between the two plaza surfaces.
+  // This also covers a last footstep that falls between floor samples.
+  for (const hz of [30,60,120]) {
+    for (const sign of [1,-1]) {
+      stop.y = floor + sign * (.478 - .13);
+      stop._syX = stop.x; stop._syZ = stop.z; stop._syT = floor;
+      stop.wt = 6;
+      let gap = Math.abs(stop.y - floor);
+      for (let i=0;i<hz/3;i++) {
+        npc.update(1/hz,st.pos,'day','rain');
+        const next = sign * (stop._gy - floor);
+        assert.ok(next >= -1e-6 && next <= gap + 1e-6,'no bounce on the last step');
+        assert.ok(gap-next <= 4.5/hz+1e-6,'no jump on the last step');
+        gap = next;
+      }
+      assert.equal(stop.x,stopped);
+      assert.ok(gap<.02,'stationary foot clearance at '+hz+' Hz: '+gap);
+    }
+  }
   npc.crowd.splice(0,npc.crowd.length,...group);
   // Floors above the plaza and below grade must not be pulled onto a planter.
   for (const offset of [4,.8,-.3]) {

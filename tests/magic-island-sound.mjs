@@ -1,7 +1,7 @@
 // What is heard on Magic Island: it follows the motion of the rides, riders are only heard when there are some, files and credits are in step, and the player on a make-believe audio context.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { LENGTH, STAY, drop, swing, bungee, stage } from '../public/rides/ride-motion.js';
+import { LENGTH, STAY, drop, swing, bungee, boat, stage } from '../public/rides/ride-motion.js';
 import { FILES, NEAR, createRideSound, due, events, moving, rush, take } from '../public/rides/ride-sound.js';
 import { createVisitors } from '../public/rides/visitors.js';
 
@@ -18,7 +18,7 @@ for (const f of FILES) assert.ok(licence.includes(f.split('_')[0]), f);
 // ---- in step with the motion ----
 for (const kind of KINDS) {
   const E = events(kind), T = LENGTH[kind]; assert.ok(E.length < 40 && E[0].name === 'lock' && E[0].t < 0 && E.at(-1).name === 'air' && E.at(-1).t > T, kind);
-  assert.ok(E.some(e => e.voice), 'riders on ' + kind); for (const e of E) for (let n = -3; n < 9; n++) assert.ok(FILES.includes(take(e, n)), e.name);
+  assert.ok(E.some(e => e.voice), 'riders on ' + kind); for (const e of E) for (let n = -3; n < 9; n++) assert.ok([...FILES, 'splash'].includes(take(e, n)), e.name);
   const still = moving(kind, 0); assert.equal(still.work + still.speed, 0);
   for (let t = 0; t <= T; t += .25) { const m = moving(kind, t); for (const v of Object.values(m)) assert.ok(Number.isFinite(v)); assert.ok(m.work >= 0 && m.work <= 1 && m.rate > .5 && m.rate < 1.6 && m.speed < 30, `${kind} at ${t}`); }
 }
@@ -33,7 +33,7 @@ assert.equal(due('swing', 5, 60).length + due('swing', 60, 5).length, 0);
 
 // ---- who sits there ----
 const parts = JSON.parse(readFileSync(new URL('public/rides/magic-island.bin', root)).toString('latin1').split('\n')[0]), by = Object.fromEntries(parts.parts.map(p => [p.name, p])); let hour = 15;
-const crew = createVisitors({ X: 0, Y: 0, Z: 0, walk: parts.walk, phone: false, hour: () => hour, mine: () => null, parts: { drop: by.drop, swing: by.disc, bungee: by.bungee, chairs: by.chairs, spin: by.spin }, seat: () => null });
+const crew = createVisitors({ X: 0, Y: 0, Z: 0, walk: parts.walk, phone: false, hour: () => hour, mine: () => null, parts: { drop: by.drop, swing: by.disc, bungee: by.bungee, chairs: by.chairs, spin: by.spin }, tours: Object.fromEntries(['boat', 'boat2', 'rail', 'rail2'].map(k => [k, { seats: k[0] === 'b' ? 6 : 18, size: 6, out: () => true }])), seat: () => null });
 assert.ok(KINDS.every(k => crew.aboard(k, 1.8e9) >= 2)); hour = 23; assert.ok(KINDS.every(k => crew.aboard(k, 1.8e9) === 0));
 
 // ---- the player ----
@@ -43,7 +43,7 @@ const node = kind => () => ({ kind, connect(n) { return n; }, disconnect() {}, s
 const ctx = { state: 'running', get currentTime() { return now; }, createGain: node('gain'), createBiquadFilter: node('filter'), createStereoPanner: node('pan'), createBufferSource: node('src'), decodeAudioData: async () => ({ duration: 3 }) };
 const asked = [], fetch0 = globalThis.fetch; globalThis.fetch = async u => { asked.push(u); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; };
 let people = 5, room = false; const sfx = globalThis.__koopSfx = { on: true, port: () => ({ ctx, out: {}, edges: () => [0, 3], sample: () => ({ duration: 9 }) }) };
-const S = createRideSound({ url: u => '/' + u, X: 0, Y: 0, Z: 0, at: { drop: [57, 51], swing: [-15, 101] }, now: k => stage(k, now), crowd: () => 1, riders: () => people, mine: () => null, room: () => room });
+const S = createRideSound({ url: u => '/' + u, X: 0, Y: 0, Z: 0, at: { drop: [57, 51], swing: [-15, 101] }, ways: { boat: t => boat(t).p }, now: k => stage(k, now), crowd: () => 1, riders: () => people, mine: () => null, room: () => room });
 const P = { x: 20, y: 2, z: 60 }, play = async sec => { for (let i = 0; i < sec * 10; i++) { now += .1; S.update(.1, P, [1, 0]); } };
 P.x = NEAR + 200; await play(1); assert.equal(asked.length, 0, 'nothing is fetched far away'); P.x = 20;
 await play(.2); await new Promise(r => setTimeout(r, 20)); assert.equal(asked.length, FILES.length);

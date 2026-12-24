@@ -1,0 +1,166 @@
+﻿# Prepares and opens the Unreal version of KO-OP on Windows 10 or 11.
+# start-unreal.cmd runs this. Nothing is installed or downloaded before you agree.
+param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT)
+$ErrorActionPreference='Stop'
+$source='https://github.com/yj-yu/koreaworld-rpg.git'
+
+function Say($korean,$english,$colour='Gray') {
+  Write-Host $korean -ForegroundColor $colour
+  Write-Host ('  '+$english) -ForegroundColor DarkGray
+}
+function Agree($korean,$english) {
+  Say $korean $english 'Yellow'
+  return (Read-Host '  [Y/N]') -match '^\s*[yY]'
+}
+function Run($exe,[string[]]$list) {
+  & $exe @list
+  if ($LASTEXITCODE -ne 0) { throw "$exe $($list[0]) ($LASTEXITCODE)" }
+}
+# A new installation is on the PATH of new windows only.
+function Update-Path {
+  $env:Path=(@([Environment]::GetEnvironmentVariable('Path','Machine'),[Environment]::GetEnvironmentVariable('Path','User'),$env:Path) |
+    Where-Object { $_ }) -join ';'
+}
+function Read-Version($exe,[string[]]$list) {
+  if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { return $null }
+  try { $text=(& $exe @list 2>$null | Out-String) } catch { return $null }
+  if ($text -match '(\d+)\.(\d+)(?:\.(\d+))?') { return [version]('{0}.{1}.{2}' -f $Matches[1],$Matches[2],[int]$Matches[3]) }
+}
+# python.exe of a bare Windows only opens the Store, so ask for a version.
+function Find-Python {
+  foreach ($try in @(@('python'),@('py','-3'))) {
+    $rest=@($try | Select-Object -Skip 1)
+    $found=Read-Version $try[0] ($rest+'--version')
+    if ($found -ge [version]'3.10') { return (& $try[0] @($rest+@('-c','import sys;print(sys.executable)')) | Out-String).Trim() }
+  }
+}
+function Find-Compiler {
+  $where=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+  if (-not (Test-Path $where)) { return $null }
+  $path=& $where -latest -products * -version '[17.8,)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+  return ($path | Select-Object -First 1)
+}
+function Read-Engine($root) {
+  $file=Join-Path $root 'Engine/Build/Build.version'
+  if (-not (Test-Path $file) -or -not (Test-Path (Join-Path $root 'Engine/Binaries/Win64/UnrealEditor.exe'))) { return $null }
+  $v=Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json
+  return [version]('{0}.{1}.{2}' -f $v.MajorVersion,$v.MinorVersion,$v.PatchVersion)
+}
+# The launcher lists engines on any drive.
+function Find-Engine($chosen) {
+  $roots=@()
+  if ($chosen) { $roots+=$chosen } else {
+    $list=Join-Path $env:ProgramData 'Epic/UnrealEngineLauncher/LauncherInstalled.dat'
+    if (Test-Path $list) {
+      $roots+=(Get-Content $list -Raw -Encoding UTF8 | ConvertFrom-Json).InstallationList |
+        Where-Object { $_.AppName -match '^UE_5' } | ForEach-Object { $_.InstallLocation }
+    }
+    $usual=Join-Path $env:ProgramFiles 'Epic Games'
+    if (Test-Path $usual) { $roots+=Get-ChildItem $usual -Directory -Filter 'UE_5*' | ForEach-Object { $_.FullName } }
+  }
+  $best=$null
+  foreach ($root in $roots) {
+    $v=Read-Engine $root
+    if ($v -and $v.Major -eq 5 -and $v.Minor -ge 6 -and (-not $best -or $v -gt $best.version)) { $best=@{root=$root;version=$v} }
+  }
+  return $best
+}
+function Get-State {
+  $node=Read-Version 'node' @('--version')
+  @{
+    git=Read-Version 'git' @('--version')
+    node=$(if ($node -ge [version]'22.18') { $node })
+    python=Find-Python
+    compiler=Find-Compiler
+    engine=Find-Engine $Engine
+  }
+}
+function Show-State($s) {
+  $names=[ordered]@{git='Git';node='Node.js 22.18+';python='Python 3.10+';compiler='Visual Studio 2022 C++';engine='Unreal Engine 5.6+'}
+  foreach ($key in $names.Keys) {
+    $value=$s[$key]
+    if ($value -is [hashtable]) { $value="$($value.version)  $($value.root)" }
+    if ($value) { Write-Host ('  [O] {0,-24} {1}' -f $names[$key],$value) -ForegroundColor Green }
+    else { Write-Host ('  [ ] {0,-24} 없음 / missing' -f $names[$key]) -ForegroundColor Yellow }
+  }
+}
+function Install-Missing($s) {
+  $packs=[ordered]@{git='Git.Git';node='OpenJS.NodeJS.22';python='Python.Python.3.12';compiler='Microsoft.VisualStudio.2022.BuildTools'}
+  $need=@($packs.Keys | Where-Object { -not $s[$_] })
+  if (-not $need.Count) { return }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    throw '위의 빠진 프로그램을 직접 설치한 뒤 다시 실행하세요. / Install the missing programs above, then run this again.'
+  }
+  if (-not (Agree "빠진 프로그램을 설치할까요? $($need -join ', ') (Visual Studio 도구는 수 GB이고 관리자 확인 창이 뜹니다)" `
+    'Install the missing programs? The Visual Studio tools take several GB and ask for administrator approval.')) { throw '설치하지 않았습니다. / Nothing installed.' }
+  foreach ($key in $need) {
+    $list=@('install','--id',$packs[$key],'--exact','--source','winget')
+    if ($key -eq 'compiler') {
+      $list+=@('--override','--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Workload.ManagedDesktopBuildTools --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.Net.Component.4.6.2.TargetingPack --includeRecommended')
+    }
+    # winget also reports a needed restart with a code, so look at the result instead.
+    & winget @list
+  }
+  Update-Path
+}
+function Get-Game {
+  $game=Join-Path $Folder 'koreaworld-rpg'
+  if (Test-Path (Join-Path $game '.git')) {
+    # Never touch files or commits somebody has made here.
+    $mine=(& git -C $game status --porcelain --untracked-files=no) -or
+      ((& git -C $game rev-parse HEAD) -ne (& git -C $game rev-parse refs/remotes/origin/main))
+    if ($mine) {
+      Say '이 폴더에 고친 내용이 있어 새 버전을 받지 않고 그대로 엽니다.' 'This folder has your own changes, so it opens as it is without an update.' 'Yellow'
+    } else {
+      & git -C $game fetch --depth 1 origin '+refs/heads/main:refs/remotes/origin/main'
+      if ($LASTEXITCODE -eq 0) { Run 'git' @('-C',$game,'reset','--hard','refs/remotes/origin/main') }
+      else { Say '새 버전을 받지 못해 지금 있는 버전으로 엽니다.' 'No update received. Opening the version you have.' 'Yellow' }
+    }
+  } elseif (Test-Path $game) { throw "$game 폴더가 이미 있습니다. 옮긴 뒤 다시 실행하세요. / This folder already exists. Move it and run this again." }
+  else {
+    New-Item -ItemType Directory -Force $Folder | Out-Null
+    Run 'git' @('-c','core.longpaths=true','clone','--depth','1','--config','core.autocrlf=false','--config','core.longpaths=true',$source,$game)
+  }
+  return $game
+}
+
+try {
+  Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
+  $state=Get-State
+  Show-State $state
+  if ($Check) { return }
+  Install-Missing $state
+  $state=Get-State
+  $left=@('git','node','python','compiler' | Where-Object { -not $state[$_] })
+  if ($left.Count) {
+    Show-State $state
+    throw "아직 없습니다: $($left -join ', '). 컴퓨터를 다시 시작한 뒤 이 파일을 다시 실행하세요. / Still missing. Restart the computer and run this again."
+  }
+  if (-not $state.engine) {
+    Say '언리얼 엔진만 직접 설치하면 됩니다. Epic Games 계정이 필요합니다.' 'Only Unreal Engine is left. It needs your Epic Games account.' 'Yellow'
+    Say '1. 열리는 페이지에서 Epic Games Launcher를 설치하고 로그인합니다.' 'Install the Epic Games Launcher from the page that opens and sign in.'
+    Say '2. Unreal Engine > 라이브러리에서 5.8을 설치합니다. 수십 GB입니다.' 'Under Unreal Engine > Library install 5.8. It takes tens of GB.'
+    Say '3. 이 파일을 다시 실행합니다.' 'Run this file again.'
+    Start-Process 'https://www.unrealengine.com/download'
+    return
+  }
+  $free=[math]::Round((Get-Item $HOME).PSDrive.Free/1GB)
+  if (-not (Agree "게임 원본(약 4 GB)을 $Folder 에 받고 언리얼로 빌드할까요? 남은 공간 $free GB, 40 GB 이상을 권합니다. 처음에는 오래 걸립니다." `
+    'Download the game source (about 4 GB) and build it? 40 GB free is advised. The first time takes long.')) { return }
+  $game=@(Get-Game)[-1]
+  $env:PYTHON=$state.python
+  $env:UE_ROOT=$state.engine.root
+  Push-Location $game
+  try {
+    Run 'npm.cmd' @('ci','--no-audit','--no-fund')
+    Run 'npx.cmd' @('playwright','install','chromium')
+    Say '게임 창과 언리얼 창이 함께 열립니다. 게임 창에서 시작을 누르고, 언리얼 창에서 WASD와 마우스로 움직입니다. G는 비행 슈트, F는 차입니다.' `
+      'The game window and the Unreal window open together. Press Start in the first, then move in the second with WASD and the mouse. G is the flight suit, F a car.' 'Cyan'
+    Run 'npm.cmd' @('run','pc:dev')
+  } finally { Pop-Location }
+} catch {
+  Write-Host ''
+  Write-Host ('멈췄습니다 / Stopped: '+$_.Exception.Message) -ForegroundColor Red
+  Say '이 창의 글을 복사해 스레드에 붙여 주시면 고치겠습니다.' 'Copy the text of this window into the thread and we will fix it.'
+  exit 1
+}

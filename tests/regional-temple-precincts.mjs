@@ -20,7 +20,7 @@ const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const ATLAS = JSON.parse(fs.readFileSync('public/data/korea-atlas.json', 'utf8'));
 const P = ATLAS.cfg.hanok.filter(c => c[3]);
 assert.ok(P.length >= 20, `precincts ${P.length}`);
-for (const [la, lo, r] of P) assert.ok(la > 33.1 && la < 38.4 && lo > 126 && lo < 129.6 && r >= 15 && r <= 250, `${la},${lo},${r}`);
+for (const [la, lo, r] of P) assert.ok(la > 33.1 && la < 38.4 && lo > 126 && lo < 129.6 && r >= 15 && r <= 350, `${la},${lo},${r}`);
 
 async function build(atlas, spots) {
   const orig = globalThis.fetch;

@@ -40,7 +40,7 @@ export function air() { const w = globalThis.__game?.weather, t = w?.liveData?.t
 
 async function open() {
   const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
-  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
+  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: globalThis.__koopKeyed?.(MOTION) ?? MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
   // long recordings of standing, talking and sitting. The world comes first, and without them everybody moves as before.
   if (!lite()) void later.then(() => closed || loadMotion(MORE).then(m => addMotion(bank, m))).catch(e => console.warn('[people] long recordings', e.message));
   const held = createHeld({ THREE, props, group: levels.group, people: 224 + (levels.room >> 1) }), dogs = createDogs({ THREE, group: levels.group, camera, url: DOGS }), far = createFarThings({ THREE, bank, props, held, levels }); scene.add(levels.group);
@@ -95,7 +95,7 @@ async function open() {
       };
       const e = {
         away: null, obj, look, body, driver, acts: driver.acts, ...extra,
-        step(dt, speed = 0, move, c, line = '') { dt = dt > 0 ? Math.min(dt, .25) : 0; driver.mind.close = body.row >= 0; driver.think(dt, speed > 0 ? speed : 0, move, c, line, body.leg * size); body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; citizen = c; step = { dt: (step?.dt || 0) + dt }; },
+        step(dt, speed = 0, move, c, line = '') { dt = dt > 0 ? Math.min(dt, .25) : 0; driver.mind.close = body.row >= 0; driver.think(dt, speed > 0 ? speed : 0, move, c, line, body.leg * size); body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; body.falls = driver.acts.playing('knocked_down'); citizen = c; step = { dt: (step?.dt || 0) + dt }; },
         still() { step = 0; }, // from now on the joints as somebody else sets them, no clip
         // where the object stands now, whoever moved it
         follow() {

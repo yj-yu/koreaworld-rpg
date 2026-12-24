@@ -18,6 +18,7 @@ import { alignShaderKeys, groupOf, isSharedList, keepParts, mergeShared } from '
 export const label = 'ready to merge';
 // Works on branches that are older than the script too.
 const MERGE_MAIN = '```\ngit fetch origin main && mkdir -p /tmp/koop && git archive origin/main scripts/merge-main.mjs scripts/lib/json-merge.mjs | tar -x -C /tmp/koop && node /tmp/koop/scripts/merge-main.mjs\n```';
+const OWN_CHECK = 'its own full check is not finished';
 const urgent = 'urgent'; // Published as soon as it lands.
 const repo = 'repos/yj-yu/koreaworld-rpg/';
 const lanes = 2; // Combined results checked side by side. Each one takes up to eight of about twenty runners.
@@ -58,7 +59,7 @@ export function admit(pr, runs, labelled) {
   const run = deciding(runs);
   // GitHub starts no checks for a PR that conflicts with main, so waiting for them would never end.
   if (!run && pr.mergeable === false) return { out: 'It conflicts with `main`, so its checks cannot start. Run `node scripts/merge-main.mjs` on the branch and push.' };
-  if (!run || run.status !== 'completed') return { wait: 'its own full check is not finished' };
+  if (!run || run.status !== 'completed') return { wait: OWN_CHECK };
   if (run.conclusion !== 'success') return { out: (run.conclusion === 'cancelled' ? 'Its own check was cancelled or ran out of time: ' : 'Its own checks failed: ') + run.html_url };
   // Someone outside could push after a maintainer has read and labelled the PR. The label starts a run too, so the first one counts.
   if (pr.head.repo?.full_name !== pr.base.repo.full_name && !(Date.parse(labelled) >= Date.parse(runs.at(-1).created_at)))
@@ -159,7 +160,7 @@ export function missing(ours, theirs) {
   return { done: !tests.length && !phases.length && !build, tests, phases, build };
 }
 
-function join(base, head, message) {
+function join(base, head, message, waits = false) {
   let tree;
   try { tree = git('-c', 'merge.renames=false', 'merge-tree', '--write-tree', '--no-messages', '-z', base, head).split('\0')[0]; }
   catch (e) {
@@ -169,7 +170,10 @@ function join(base, head, message) {
     catch (error) { console.error(`Could not settle ${head} onto ${base}: ${error.message}`); return null; }
     if (!tree) return null;
   }
-  return git('commit-tree', tree, '-p', base, '-p', head, '-m', message);
+  const said = tidy(base, tree);
+  if (said.clash) console.log(`Two English texts for ${said.clash} with ${head}`);
+  if (said.clash && waits) return null;
+  return git('commit-tree', said.tree, '-p', base, '-p', head, '-m', message);
 }
 
 // Conflicts that need no decision, settled as scripts/merge-main.mjs does: shared lists keep the entries of both sides,
@@ -238,17 +242,76 @@ export function within(commit, base) {
   try { git('merge-base', '--is-ancestor', commit, base); return true; } catch (e) { if (e.status === 1) return false; throw e; }
 }
 
+// Two PRs can each add the same Korean text to the dictionary. Git joins that without a word, on two lines apart, and the tests of the
+// dictionary then fail for the whole group (2026-12-24: PR 1417 with 1424, and 1441). The same line twice is kept once. With two
+// different English texts the second PR waits (`clash`).
+const DICTIONARY = 'public/i18n/en.json';
+export function sayOnce(text) {
+  const seen = new Map(), lines = [];
+  let clash;
+  for (const line of text.split('\n')) {
+    const [, key, value, comma] = /^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")(,?)\s*$/.exec(line) || [];
+    if (key && seen.get(key) === value) {
+      if (!comma) lines.push(lines.pop().replace(/,\s*$/, '')); // the last entry went, so the one before it ends the list
+      continue;
+    }
+    if (key && seen.has(key)) clash ??= JSON.parse(key);
+    if (key) seen.set(key, value);
+    lines.push(line);
+  }
+  return { text: lines.join('\n'), clash };
+}
+// The tree of `tree` with every text once. `clash` names a text with two meanings.
+function tidy(base, tree) {
+  if (!git('diff', '--name-only', base, tree, '--', DICTIONARY)) return { tree };
+  const text = execFileSync('git', ['show', `${tree}:${DICTIONARY}`], options), once = sayOnce(text);
+  if (once.text === text) return { tree, clash: once.clash };
+  const dir = mkdtempSync(join_(tmpdir(), 'koop-words-'));
+  try {
+    const run = (input, ...args) => execFileSync('git', args, { ...options, input, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, GIT_INDEX_FILE: join_(dir, 'index') } }).trim();
+    const oid = run(once.text, 'hash-object', '-w', '--stdin');
+    run('', 'read-tree', tree);
+    run('', 'update-index', '--cacheinfo', `100644,${oid},${DICTIONARY}`);
+    return { tree: run('', 'write-tree', '--missing-ok'), clash: once.clash };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
 // Merge commits in order, exactly as they will land. A PR that conflicts with an earlier one waits for the next train.
 export function assemble(base, prs) {
   const aboard = [], alone = [], later = [];
   let tip = base;
   for (const pr of prs) {
-    const next = join(tip, pr.head.sha, `Merge pull request #${pr.number} from ${pr.head.label.replace(':', '/')}\n\n${pr.title}`);
+    const next = join(tip, pr.head.sha, `Merge pull request #${pr.number} from ${pr.head.label.replace(':', '/')}\n\n${pr.title}`, tip !== base);
     if (next) { tip = next; aboard.push(pr); }
     else if (tip === base || !join(base, pr.head.sha, 'try')) alone.push(pr);
     else later.push(pr);
   }
   return { tip, aboard, alone, later };
+}
+
+// Who came first goes first. An older PR that merges by itself and only waits for its own check would be sent back if a younger one
+// that conflicts with it landed meanwhile, and again after the next merge of `main` (2026-12-24: PR 1434 six times). So the younger
+// one waits, for at most 45 minutes after the last commit of the older one, and never when it is urgent.
+// `waits`: PRs whose own check is still running, `clash(a, b)`: whether b no longer joins once a is in.
+export function reserve(ready, waits, clash, now = Date.now(), patience = 45 * 60e3) {
+  const held = new Map();
+  for (const pr of ready) {
+    if (pr.labels.some(l => l.name === urgent)) continue;
+    const first = waits.find(w => w.pr.number < pr.number && now - w.since < patience && clash(w.pr, pr));
+    if (first) held.set(pr.number, first.pr.number);
+  }
+  return held;
+}
+// Trees of pairs that were already joined, so that the train asks once for each state of the two and of `main`.
+const pairs = new Map();
+export function clashes(base, a, b) {
+  const key = [base, a.head.sha, b.head.sha].join();
+  if (!pairs.has(key)) {
+    const files = pr => new Set(git('diff', '--name-only', base + '...' + pr.head.sha).split('\n')), mine = files(a);
+    const first = [...files(b)].some(f => mine.has(f)) && join(base, a.head.sha, 'try');
+    pairs.set(key, !!first && !!join(base, b.head.sha, 'try') && !join(first, b.head.sha, 'try', true));
+  }
+  return pairs.get(key);
 }
 
 function say(text) {
@@ -640,15 +703,18 @@ function run() {
       try { return await findBad(lane, t.base, t.aboard, id); } catch (e) { say('No names: ' + String(e.stderr || e).slice(-300)); return {}; }
     },
     ready() {
-      const ready = new Map();
+      const ready = new Map(), checking = [];
       for (const w of waiting().sort((a, b) => rank(a.pr) - rank(b.pr))) {
         if (w.out) sendBack(w.pr, w.out, '자세한 이유는 위 영어 문장에 있습니다.');
         else if (w.go) ready.set(w.pr.number, w.pr);
-        else if (told.get(w.pr.number) !== w.wait) { told.set(w.pr.number, w.wait); say(`#${w.pr.number} waits: ${w.wait}`); }
+        else {
+          if (w.wait === OWN_CHECK) checking.push(w.pr);
+          if (told.get(w.pr.number) !== w.wait) { told.set(w.pr.number, w.wait); say(`#${w.pr.number} waits: ${w.wait}`); }
+        }
       }
       if (!ready.size) return ready;
       const base = mainNow();
-      git('fetch', '--quiet', 'origin', ...[...ready.keys()].map(n => `pull/${n}/head`));
+      git('fetch', '--quiet', 'origin', ...[...ready.keys(), ...checking.map(pr => pr.number)].map(n => `pull/${n}/head`));
       for (const [n, pr] of ready) {
         // The workflow token may not change workflows, and a change to the checks deserves a person.
         const files = git('diff', '--name-only', base + '...' + pr.head.sha).split('\n');
@@ -657,6 +723,12 @@ function run() {
         if (!files.some(f => f.startsWith('.github/'))) continue;
         ready.delete(n);
         sendBack(pr, 'It changes `.github/`, so it is merged by hand with `npm run ci:fresh`.', '`.github/`를 바꾸는 PR은 `npm run ci:fresh`로 직접 병합합니다.');
+      }
+      const waits = checking.map(pr => ({ pr, since: +git('log', '-1', '--format=%ct', pr.head.sha) * 1000 }));
+      for (const [n, first] of reserve(ready.values(), waits, (a, b) => clashes(base, a, b))) {
+        ready.delete(n);
+        const why = `#${first} came first and changes the same lines`;
+        if (told.get(n) !== why) { told.set(n, why); say(`#${n} waits: ${why}`); }
       }
       return ready;
     },

@@ -9,8 +9,11 @@
   const HAN = /[가-힣]/, ATTRS = ['title', 'placeholder', 'aria-label'];
   const SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, CANVAS: 1 };
   // dist en.json (scripts/pack-chunks-v2.mjs): 자리 없는 키는 '~h' 아래 53비트 해시(36진수)로 들어 있다. 같은 해시를 셈해 찾는다
-  const hk = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
-  const ex = new Map(), exH = new Map(), exact = { set: (k, v) => ex.set(k, v), get: k => ex.get(k) ?? (exH.size ? exH.get(hk(k)) : undefined), has: k => ex.has(k) || exH.size > 0 && exH.has(hk(k)) }, pats = [];
+  const h53 = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return 4294967296 * (2097151 & b) + (a >>> 0); }, hk = s => h53(s).toString(36);
+  // dist en-pack.json: the last 36 bits of the same number as six characters, all keys in one text ('~k') beside the list of values ('~v').
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', hs = s => { let n = h53(s), o = ''; for (let i = 0; i < 6; i++) { o += B64[n % 64]; n = Math.floor(n / 64); } return o; };
+  const ex = new Map(), exH = new Map(), exact = { set: (k, v) => ex.set(k, v), get: k => ex.get(k) ?? (exH.size ? exH.get(key(k)) : undefined), has: k => ex.has(k) || exH.size > 0 && exH.has(key(k)) }, pats = [];
+  let key = hk;
   const cache = new Map();
   const orig = new Map(); // Text node -> Korean source
   const outs = new WeakMap(); // Text node -> what we wrote
@@ -31,6 +34,7 @@
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   function compile(d) {
+    if (d['~k']) { key = hs; const k = d['~k']; d['~v'].forEach((v, i) => exH.set(k.slice(i * 6, i * 6 + 6), v)); delete d['~k']; delete d['~v']; }
     if (d['~h']) { for (const k in d['~h']) exH.set(k, d['~h'][k]); delete d['~h']; }
     for (const k of Object.keys(d)) {
       const key = sq(k), v = d[k];
@@ -579,31 +583,51 @@
       else for (const n of m.addedNodes) walk(n);
     }
   }
+  // dist: the words of the start screen travel in this file (scripts/pack-chunks-v2.mjs), so it reads English before the dictionary is here.
+  // The screen is uncovered early only when no Korean is left on it.
+  let early = 0;
+  function startWords() {
+    const d = window.__i18nStart, page = d && !early && !dictP && document.getElementById('loading');
+    if (!page) return;
+    early = 1; compile(d); watch(); walk(page);
+    if (!HAN.test(shown(page))) document.documentElement.classList.remove('i18n-wait');
+  }
+  const shown = root => { let t = ''; const w = document.createTreeWalker(root, 5, { acceptNode: n => (n.nodeType === 1 && (SKIP[n.nodeName] || n.getAttribute('translate') === 'no') ? 2 : 1) }); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeType === 3) t += n.data; return t; };
+  // Everything written with the start words alone is translated again with the whole dictionary.
+  function again() {
+    if (!early) return;
+    early = 0; cache.clear(); fmemo.clear();
+    for (const [n, v] of [...orig]) if (n.isConnected && outs.get(n) === n.data) { outs.delete(n); n.data = v; doText(n); }
+    for (const [el, o] of [...attrOrig]) for (const a in o) if (el.isConnected) { el.setAttribute(a, o[a]); doAttr(el, a); }
+  }
   function load() {
     return (dictP ||= Promise.resolve(window.__i18nDict || fetch(new URL('i18n/en.json', document.baseURI)))
       .then(r => { if (!r.ok) throw new Error('en.json ' + r.status); return r.json(); })
-      .then(compile)
+      .then(d => { if (early) { ex.clear(); pats.length = 0; } compile(d); })
       .catch(e => { dictP = null; throw e; }));
   }
   async function enable() {
     if (on) return;
-    // Live boards can refresh during the first fetch. Keep them in Korean
-    // until the dictionary is ready so a fallback never enters the cache.
-    pending = true;
-    try { await load(); }
-    catch (e) { pending = false; document.documentElement.lang = 'ko'; throw e; }
-    if (!pending) return;
-    pending = false;
     on = true;
     document.documentElement.lang = 'en';
+    startWords();
+    // Live boards can refresh during the first fetch. Keep them in Korean until the dictionary is ready (tr below), so that
+    // a fallback never enters the cache.
+    pending = !early;
+    try { await load(); again(); }
+    catch (e) { early = 0; disable(); throw e; }
+    if (!on) return;
+    pending = false;
     walk(document.documentElement);
+    watch();
+  }
+  function watch() {
     obs ||= new MutationObserver(onMut);
     obs.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   }
   function disable() {
-    if (!on && !pending) return;
-    pending = false;
-    on = false;
+    if (!on) return;
+    on = pending = false;
     document.documentElement.lang = 'ko';
     if (obs) { obs.takeRecords(); obs.disconnect(); }
     for (const [n, v] of orig) if (n.isConnected && outs.get(n) === n.data) n.data = v;
@@ -630,15 +654,15 @@
   }
   window.__i18n = {
     enable, disable, dispose,
-    tr: s => (on ? tr(s) : s),
-    place: (s, dflt) => (on && typeof s === 'string' && HAN.test(s) ? placeEn(s, dflt) : s),
+    tr: s => (on && !pending ? tr(s) : s),
+    place: (s, dflt) => (on && !pending && typeof s === 'string' && HAN.test(s) ? placeEn(s, dflt) : s),
     en: searchName,
-    shop: s => (on && typeof s === 'string' && HAN.test(s) ? shopEn(s) : s),
-    person: s => (on && typeof s === 'string' && HAN.test(s) ? personEn(s) : s), // 19차 비평: 알림에서 '박현'이 'Bakhyeon', 이름표는 'Park Hyeon'
+    shop: s => (on && !pending && typeof s === 'string' && HAN.test(s) ? shopEn(s) : s),
+    person: s => (on && !pending && typeof s === 'string' && HAN.test(s) ? personEn(s) : s), // 19차 비평: 알림에서 '박현'이 'Bakhyeon', 이름표는 'Park Hyeon'
     // 장소와 상태가 붙은 짧은 꼬리표 ('💧 평창 대관령 스키장 붐빔'): 상태 낱말이 사전에 있으면 장소와 따로 옮긴다 (17차 비평)
     tag: s => { if (!on || typeof s !== 'string' || !HAN.test(s)) return s; const t = sq(s), e = exact.get(t); if (e != null && !HAN.test(e)) return e; const m = /^([^\p{L}\p{N}]*)(.+)\s(\S+)$/u.exec(t), st = m && exact.get(m[3]); return st != null && !HAN.test(st) ? m[1] + nameKo(placeEn, m[2]) + ', ' + st.toLowerCase() : tr(s); },
     // 목록과 검색에 보일 이름: 로마자로 읽었으면 '(한국어)'를 함께 (k: 'shop' 또는 'place')
-    name: (s, k) => (on && typeof s === 'string' && HAN.test(s) ? nameKo(k === 'shop' ? shopEn : placeEn, s) : s),
+    name: (s, k) => (on && !pending && typeof s === 'string' && HAN.test(s) ? nameKo(k === 'shop' ? shopEn : placeEn, s) : s),
     get on() { return on; },
   };
 })();

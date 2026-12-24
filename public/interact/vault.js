@@ -32,7 +32,7 @@ export function mountPath(u, high = 1) {
 }
 
 export function createVault({ st, keys, velVec, coll, G = () => globalThis.__game }) {
-  const P = st.pos, q = { x: 0, y: 0, z: 0 }; let job = null, was = true, left = false;
+  const P = st.pos, q = { x: 0, y: 0, z: 0 }; let job = null, was = true, left = false, foot = P.y;             // foot: the height the feet last stood at
   const water = (x, z) => !!G()?.swim?.waterAt?.(x, z)?.deep;
   const solid = (x, z, y, r) => { q.x = x; q.z = z; q.y = y; coll?.push?.(q, r, y); if (abs(q.x - x) + abs(q.z - z) > 1e-4) return true; const props = G()?.cj?.pushProps; return !!props?.(q, r, y); };
   const ground = (x, z, y) => (water(x, z) ? NaN : G()?.surfaceAt?.(x, z, y, 1.2));
@@ -47,9 +47,9 @@ export function createVault({ st, keys, velVec, coll, G = () => globalThis.__gam
   // Up onto something and to stay there (the bonnet, boot or roof of a car). o.now() says where the place is, also while the car moves
   // a little. High ones take both hands and a knee, low ones a hand and a long step.
   function beginMount(o, dx, dz, speed) {
-    left = !left; const side = left ? 1 : -1, to = o.now({}), from = { x: P.x, y: P.y, z: P.z }, rise = to.y - P.y, high = clamp((rise - .75) / .5, 0, 1);
-    const at = { hand: {}, other: {}, step: {}, trail: {}, rim: {}, lead0: ground0(from, dx, dz, side * -.10), trail0: ground0(from, dx, dz, side * .10), near: ground0({ x: P.x + dx * max(0, o.edge - .22), y: P.y, z: P.z + dz * max(0, o.edge - .22) }, dx, dz, side * .10) }, doing = { do: 'climb_on', side: left ? 'L' : 'R', still: true, off: true, fresh: true, arg: { u: 0, high, top: rise }, at };
-    job = { mount: o, to, from, rise, high, side, dx, dz, u: 0, T: .85 + .75 * high + .2 * max(0, rise - .6) + .3 * max(0, o.edge - .35), speed: 0, doing, yaw: Math.atan2(dx, dz), hit: false }; spots(job); st.vy = 0; st.onGround = true; st.seat = control; keys.delete('Space');
+    left = !left; const side = left ? 1 : -1, to = o.now({}), from = { x: P.x, y: P.y, z: P.z }, rise = to.y - P.y, high = clamp((rise - .75) / .5, 0, 1), low = clamp((.66 - rise) / .14, 0, 1);      // low: a seat or a planter needs no hands
+    const at = { hand: {}, other: {}, step: {}, trail: {}, rim: {}, lead0: ground0(from, dx, dz, side * -.10), trail0: ground0(from, dx, dz, side * .10), near: ground0({ x: P.x + dx * max(0, o.edge - .22), y: P.y, z: P.z + dz * max(0, o.edge - .22) }, dx, dz, side * .10) }, doing = { do: 'climb_on', side: left ? 'L' : 'R', still: true, off: true, fresh: true, arg: { u: 0, high, low, top: rise }, at };
+    job = { mount: o, to, from, rise, high, side, dx, dz, u: 0, T: .85 - .1 * low + .75 * high + .2 * max(0, rise - .6) + .3 * max(0, o.edge - .35), speed: 0, doing, yaw: Math.atan2(dx, dz), hit: false }; spots(job); st.vy = 0; st.onGround = true; st.seat = control; keys.delete('Space');
   }
   const ground0 = (p, dx, dz, k) => ({ x: p.x + dz * k, y: p.y, z: p.z - dx * k });
   function spots(j) {
@@ -59,7 +59,7 @@ export function createVault({ st, keys, velVec, coll, G = () => globalThis.__gam
   function mounting(j, dt) {
     j.u = min(1, j.u + dt / j.T); j.mount.now(j.to); spots(j); const { from, to } = j, p = mountPath(j.u, j.high);
     P.x = from.x + (to.x - from.x) * p.on; P.z = from.z + (to.z - from.z) * p.on; P.y = from.y + (to.y - from.y) * p.up; velVec.set(0, 0, 0); const d = j.yaw - st.yaw; st.yaw += Math.atan2(sin(d), cos(d)) * min(1, dt * 16); j.doing.arg.u = j.u; st.vy = 0; st.onGround = true;
-    if (!j.hit && j.u > .16) { j.hit = true; thud(1.4); }
+    if (!j.hit && j.u > .16) { j.hit = true; if (!j.doing.arg.low) thud(1.4); }
     const me = G()?.getPerson?.(); if (me) { me.position.copy(P); me.rotation.set(0, st.yaw, 0); }
     if (j.u >= 1) { P.x = to.x; P.y = to.y; P.z = to.z; j.mount.stand?.(); stop(); } return true;
   }
@@ -80,10 +80,12 @@ export function createVault({ st, keys, velVec, coll, G = () => globalThis.__gam
     get busy() { return !!job; }, find,
     // Called after the walk of this frame: a jump that has just begun is taken over before the feet have left the ground by much.
     step() {
-      const up = st.vy > 5 && !st.onGround, now = was && up; was = st.onGround;
+      const up = st.vy > 5 && !st.onGround, now = was && up; was = st.onGround; if (was) foot = P.y;
       if (!now || job || st.mode !== 'walk' || st.seat || st.bike || st.coast || !keys.has('Space')) return false; if (G()?.loose?.load || G()?.interact?.inside || st.home?.active) return false;
-      const v = hypot(velVec.x, velVec.z), dx = v > .3 ? velVec.x / v : sin(st.yaw), dz = v > .3 ? velVec.z / v : cos(st.yaw), o = find(dx, dz, v); if (o) { begin(o, dx, dz, v); return true; }
-      const m = G()?.cj?.ledgeAt?.(dx, dz, .75 + .08 * v); if (!m) return false; beginMount(m, dx, dz, v); return true;
+      const v = hypot(velVec.x, velVec.z), dx = v > .3 ? velVec.x / v : sin(st.yaw), dz = v > .3 ? velVec.z / v : cos(st.yaw), o = find(dx, dz, v), m = G()?.cj?.ledgeAt?.(dx, dz, .75 + .08 * v, foot);
+      // A bench or a planter can be both: on the run it is cleared, otherwise the person steps up on it. Whatever stands in front of it counts first.
+      if (o && !(m && v < 2.6 && m.edge < o.near + .35)) { begin(o, dx, dz, v); return true; }
+      if (!m) return false; beginMount(m, dx, dz, v); return true;
     },
   };
 }

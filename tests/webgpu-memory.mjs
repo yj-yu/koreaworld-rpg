@@ -123,13 +123,18 @@ try {
       map.dispose(); map.needsUpdate = true; r.initTexture(map);
       const ok = await pack.now(map, skip), card = r.backend.get(map).texture; runs.push({ skip, ok, size: card.width, levels: card.mipLevelCount, format: card.format, off: off(await shot()) });
     }
+    // Two pictures of one material: one is thrown away while the other is packed. The packer goes on, and both are right after it.
+    const both = [make(), make()], pair = new T.Mesh(new T.PlaneGeometry(2, 1), new T.MeshBasicMaterial({ map: both[0], alphaMap: both[1], toneMapped: false })), pairs = new T.Scene().add(pair), paired = async () => { r.setRenderTarget(target); r.render(pairs, camera); r.setRenderTarget(null); return r.readRenderTargetPixelsAsync(target, 0, 0, S * 2, S); };
+    const whole = await paired(), half = pack.now(both[0], 0); both[1].dispose(); const swapped = await half; both[1].needsUpdate = true; r.initTexture(both[1]);
+    const then = await paired(), pairOff = +Math.sqrt(whole.reduce((e, v, i) => e + (v - then[i]) ** 2, 0) / whole.length).toFixed(2), going = !!pack.now;
     map.dispose(); map.needsUpdate = true; r.initTexture(map); const late = pack.now(map, 1); map.dispose(); const gone = await late, none = await pack.now(map, 1);
     await shot(); await new Promise(ok => setTimeout(ok, 1200)); await shot(); pack.stop();
-    return { runs, gone, none, errors };
+    return { runs, gone, none, swapped, going, pairOff, errors };
   }, handheld);
   if (streamed) {
     console.log(JSON.stringify(streamed));
     assert.deepEqual(streamed.errors, []); assert.deepEqual([streamed.gone, streamed.none], [false, false]);
+    assert.ok(streamed.swapped && streamed.going && streamed.pairOff < 4, 'a picture thrown away beside a packed one stops the packer');
     for (const q of streamed.runs) { assert.deepEqual([q.ok, q.size, q.levels, q.format], [true, 256 >> q.skip, 9 - q.skip, name + '-srgb']); assert.ok(q.off < 4, 'a streamed picture differs: ' + q.off); }
     console.log(`webgpu streamed pictures, ${need}: ok`);
   }

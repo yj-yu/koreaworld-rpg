@@ -9,8 +9,8 @@ const mk = (tag, props, ...kids) => { const e = Object.assign(D.createElement(ta
 const cap = (el, id) => { try { el.setPointerCapture?.(id); } catch {} };
 
 export function detectMobileGpuInfo(renderer) {
-  let gpuRenderer = '';
-  try {
+  let gpuRenderer = renderer?.gpuName || ''; // main.js asked at the start: right after Start the answer waits for every shader still being made
+  if (!gpuRenderer) try {
     const gl = renderer?.getContext?.();
     if (gl) {
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');

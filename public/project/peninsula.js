@@ -431,6 +431,7 @@
       hit = 0;
     }
     function choose(p, note) {
+      if (!p) canvas.closest('.kr-map').classList.remove('from-model');
       chosen = p;
       thumbnail();
       tip.hidden = true;
@@ -605,12 +606,23 @@
       }
     }
     new ResizeObserver(() => { prepare(destination); draw(); }).observe(canvas);
-    return site => {
+    return (site, fromModel = false) => {
       clearSearch();
       filter(-1);
       focus(pts.find(p => p.s === site));
       go.focus({preventScroll:true});
-      canvas.scrollIntoView({block:'start'});
+      if (!fromModel) return canvas.scrollIntoView({block:'start'});
+      canvas.closest('.kr-map').classList.add('from-model');
+      // The controls are below the map in portrait. Wait for the preview to
+      // update, then show the pin and the route into the game together.
+      requestAnimationFrame(() => {
+        if (document.activeElement !== go) return;
+        const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+        const rect = canvas.getBoundingClientRect();
+        const end = go.getBoundingClientRect().bottom + 12 - innerHeight;
+        const pin = rect.top + rect.height / 2 - top - 42;
+        window.scrollBy({top:Math.min(pin, Math.max(rect.top - top, end)), behavior:'instant'});
+      });
     };
   }
 
@@ -764,6 +776,20 @@
     new ResizeObserver(draw).observe(svg);
   }
 
+  // A 3D viewer can open from a direct link before the map has entered the viewport.
+  // Keep its requested name through a failed fetch. New typing always takes priority.
+  let reveal, pendingModel, errorPanel;
+  box.addEventListener('koop:locate-model', event => {
+    const label = event.detail;
+    if (typeof label !== 'string' || !label) return;
+    event.preventDefault();
+    if (reveal) return reveal(label);
+    pendingModel = label;
+    (errorPanel || box).scrollIntoView({block:'start'});
+    errorPanel?.querySelector('button')?.focus({preventScroll:true});
+  });
+  $('#kr-find').addEventListener('input', () => { pendingModel = null; });
+
   async function load() {
     let loaded = false;
     box.setAttribute('aria-busy','true');
@@ -775,11 +801,26 @@
       const locateSite = map(data);
       skyline(data, locateSite);
       reach(data);
+      reveal = label => {
+        const site = data.sites.find(s => siteName(s) === label);
+        if (site) return locateSite(site, true);
+        // A cached copy may have an older catalogue. Offer its search instead.
+        const field = $('#kr-find');
+        field.value = label;
+        field.dispatchEvent(new Event('input'));
+        field.scrollIntoView({block:'center'});
+        field.focus({preventScroll:true});
+      };
+      if (pendingModel) {
+        reveal(pendingModel);
+        pendingModel = null;
+      }
     } catch (error) {
       console.warn('Peninsula figures', error);
       const note = document.createElement('p');
       note.className = 'minor';
       note.id = 'kr-error';
+      errorPanel = note;
       note.setAttribute('role','status');
       note.textContent = text(loaded ? 'The map data could not load. Please refresh the page.' : 'The map data could not load.');
       if (!loaded) {
@@ -792,6 +833,7 @@
         retry.onclick = () => {
           retry.disabled = true;
           note.remove();
+          errorPanel = null;
           box.hidden = false;
           $('#kr-find').focus({preventScroll:true});
           load();
@@ -822,10 +864,12 @@
       observer = null;
       link?.removeEventListener('click',start);
       box.removeEventListener('focusin',start);
+      box.removeEventListener('koop:locate-model',start);
       load();
     }
     link?.addEventListener('click',start);
     box.addEventListener('focusin',start);
+    box.addEventListener('koop:locate-model',start);
     observer.observe(box);
   }
 })();

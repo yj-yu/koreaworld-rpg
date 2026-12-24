@@ -25,7 +25,7 @@ assert.deepEqual([info.width, info.height, info.channels], [1024, 1024, 3]);
 
 // The loader flips the rows before the typed-array upload. Cell zero (red brick) is at the top left in the file.
 assert.equal(new DataTexture().flipY,false);
-assert.ok(loader.includes('ctx.setTransform(1, 0, 0, -1, 0, size)'));
+assert.ok(loader.includes('ctx.setTransform(1, 0, 0, -1, 0, height)'));
 assert.ok(wall[0][1].includes('vec2(mod(id,4.),3.-floor(id*.25))'));
 for (let i = 0; i < 16; i++) {
   let sum = 0, min = 255, max = 0, rough = 0;

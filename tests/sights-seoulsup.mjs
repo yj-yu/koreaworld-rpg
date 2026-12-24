@@ -13,10 +13,13 @@ assert.deepEqual([1, 4, 5, 7, 9, 12].map(D.antlers), ['hard', 'none', 'none', 'v
 assert.ok(D.winterCoat(12) && !D.winterCoat(7));
 
 // manners: they come to somebody who stands still, run from a runner, and never leave the yard
-const spots = N.RACKS.map(([x, z]) => [x + 1.4, z]), P = { x: 5022, z: 2559.8 }, herd = () => { const H = D.newHerd(N.YARD, spots); H.obs = N.RACKS.map(([x, z]) => [x, z, .75]); return H; }, run = (H, s, p, v, o) => { for (let i = 0; i < s * 30; i++) { D.herdStep(H, 1 / 30, p, v, o); for (const d of H.D) { assert.ok(Number.isFinite(d.x + d.z + d.yaw + d.neck + d.ear + d.phase)); assert.ok(D.inside(d.x, d.z, N.YARD), 'a deer outside the fence'); } } return H; };
+const spots = N.RACKS.map(([x, z]) => [x + 1.4, z]), P = { x: 5026, z: 2580.6 }, herd = () => { const H = D.newHerd(N.YARD, spots); H.obs = N.RACKS.map(([x, z]) => [x, z, .75]); return H; }, run = (H, s, p, v, o) => { for (let i = 0; i < s * 30; i++) { D.herdStep(H, 1 / 30, p, v, o); for (const d of H.D) { assert.ok(Number.isFinite(d.x + d.z + d.yaw + d.neck + d.ear + d.phase)); assert.ok(D.inside(d.x, d.z, N.YARD), 'a deer outside the fence'); } } return H; };
 assert.ok(!D.inside(P.x, P.z, N.YARD) && D.fenceAt(P.x, P.z, N.YARD).d < 2.8);
 let H = run(herd(), 45, P, 0, { still: true }); assert.ok(H.came >= 2, `${H.came} came`); const first = H.D[H.order[0]]; assert.ok(Math.hypot(first.x - P.x, first.z - P.z) < 3.2, 'the first one stands at the hand');
 const before = Math.hypot(first.x - P.x, first.z - P.z); run(H, 2, P, 6); assert.ok(H.calm === 0 && Math.hypot(first.x - P.x, first.z - P.z) > before + 4, 'a runner scares them'); run(H, 240, { x: 5300, z: 2500 }, 0);
+{ // somebody stands on the footbridge over the yard: they come to stand in front of it and lift their heads
+  const q = { x: 5030, z: 2562 }, h = run(herd(), 40, q, 0, { up: 5.6 }), d = h.D[h.order[0]]; assert.ok(h.came >= 2 && Math.hypot(d.x - q.x, d.z - q.z) < 7.5 && d.head < -.4 && d.neck < .1, 'heads up under the bridge');
+}
 assert.ok(run(herd(), 45, P, 1.4).came === 0, 'nobody comes to somebody who walks up and down'); assert.ok(D.trust(.5, .1, 1, 0, true) > D.trust(.5, .1, 1, 0, false) && D.trust(1, .1, 1, 5) === 0);
 
 // opening rules
@@ -32,7 +35,7 @@ assert.equal(S.heading(0, -5), '북쪽'); assert.equal(S.heading(5, 5), '남동�
 const env = { H: () => 10, free: () => true, winter: true, bare: true }, L = N.sites(null, 5300, 2500, 1e4), solid = []; assert.deepEqual(L.map(s => s.k), N.sites(null, 5300, 2500, 1e4).map(s => s.k));
 for (const s of L) for (const bare of [true, false]) { const o = { far: sculpt(), near: sculpt(), text() {}, path() {}, solid(x, z, r) { if (bare) solid.push([x, z, r, s.k]); } }; for (const _ of N.build(s, { ...env, bare, winter: bare }, o)); assert.ok(o.far.tris + o.near.tris < 3700, `${s.k}: ${o.far.tris + o.near.tris} triangles`); }
 const clear = (x, z, d, m) => { for (const [a, b, r, k] of solid) assert.ok(Math.max(Math.abs(a - x), Math.abs(b - z)) > r + d, `${m}: ${k} stands there`); };
-const G = N.GIANT, spot = (u, v) => [G.x + Math.cos(G.yaw) * u + Math.sin(G.yaw) * v, G.z - Math.sin(G.yaw) * u + Math.cos(G.yaw) * v]; clear(...spot(0, -6.9), .1, 'foot of the stairs'); clear(...spot(1, 9.9), .1, 'end of the slide'); clear(5011, 2568.4, .2, 'feed machine');
+const G = N.GIANT, spot = (u, v) => [G.x + Math.cos(G.yaw) * u + Math.sin(G.yaw) * v, G.z - Math.sin(G.yaw) * u + Math.cos(G.yaw) * v]; clear(...spot(0, -6.9), .1, 'foot of the stairs'); clear(...spot(1, 9.9), .1, 'end of the slide'); clear(4989.2, 2563.8, .2, 'feed machine');
 for (const [x, z, a] of N.POSTS) for (const e of [-1, 1]) clear(x + Math.cos(a) * e * 1.3 + Math.sin(a) * 1.1, z - Math.sin(a) * e * 1.3 + Math.cos(a) * 1.1, .3, 'O and X plate');
 const WAYS = [[[5683.5, 2474.3], [5680.3, 2483.4], [5667.3, 2521], [5665.1, 2527.5], [5650, 2571.1]], [[5650.5, 2462.9], [5647.7, 2471], [5634.7, 2509.3], [5632.5, 2515.8], [5625.9, 2535.4], [5613, 2573.4]], [[5604.2, 2477], [5535.8, 2453.1], [5521.6, 2450.8]], [[5532.5, 2686.1], [5473.9, 2665.5]], [[5003.8, 2573.6], [5081.2, 2539.4]], [[5557.8, 2567.4], [5510.4, 2592.9]], [[5497.7, 2585.9], [5464.3, 2562.9], [5441.1, 2548.9], [5388.4, 2525.1]], [[5597.6, 2496], [5667.3, 2521], [5709.2, 2535.9]]];
 for (const w of WAYS) for (let i = 0; i + 1 < w.length; i++) { const l = Math.hypot(w[i + 1][0] - w[i][0], w[i + 1][1] - w[i][1]); for (let d = 0; d <= l; d += .5) clear(w[i][0] + (w[i + 1][0] - w[i][0]) * d / l, w[i][1] + (w[i + 1][1] - w[i][1]) * d / l, .45, 'on a way'); }

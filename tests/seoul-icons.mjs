@@ -57,6 +57,16 @@ const GROUP=[
   ['aviation-museum','국립항공박물관','National Aviation Museum of Korea','-30_2',[266],[263,264]],
   ['salvation-army-hall','구세군중앙회관','Salvation Army Central Hall','-1_-1',[125,126,128],[134]],
   ['kimkoo-museum','백범김구기념관','Kim Koo Museum & Library','-4_4',[22]],
+  ['baekje-museum','한성백제박물관','Seoul Baekje Museum','25_11',[26]],
+  ['soma-museum','소마미술관','SOMA Museum of Art','24_10',[17,20]],
+  ['soma-museum','소마미술관','SOMA Museum of Art','24_11',[24]],
+  ['blue-square','블루스퀘어','Blue Square','4_5',[95]],
+  ['assembly-library','국회도서관','National Assembly Library','-11_7',[13]],
+  ['gyeonggyojang','경교장','Gyeonggyojang House','-2_-1',[159]],
+  ['baejae-hall','배재학당역사박물관','Appenzeller Noble Memorial Museum','-1_0',[209]],
+  ['buk-seoul-museum','서울시립 북서울미술관','Buk-Seoul Museum of Art','15_-17',[36,43],[42,64]],
+  ['sewoon-plaza','세운상가','Sewoon Plaza','3_-1',[0]],
+  ['nam-seoul-museum','서울시립 남서울미술관','Nam-Seoul Museum of Art','0_20',[213]],
 ];
 for(const [id,name,english,tile,kept,gone=[]] of GROUP) {
   const roof=site(id,name,english), all=lots(tile);

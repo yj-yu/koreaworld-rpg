@@ -540,6 +540,22 @@ for (const c of builtChunks) {
   }
 }
 
+// An office tower of glass without shop fronts keeps its glass clear: small names low on the lobby front, on a slope above
+// people's heads, none on upper floors and no blades. The same walls with rows of windows keep ordinary boards.
+{
+  const pts = [0, 0, 40, 0, 40, 30, 0, 30], tower = { x0: 0, x1: 40, z0: 0, z1: 30, pts, top: 60, k: 3, fl: false, win: 12 };
+  const rows = ['가나식당', '다라의원', '마바커피', '사아약국', '자차학원', '카타분식'].map((n, i) => [6 + i * 5, 31, 0, 0, n]), H = x => x * .03;
+  const plan = b => planChunkSigns(rows, { shop: null, blds: [b], heightAt: H, pip, plain: () => true });
+  const glass = plan(tower), windows = plan({ ...tower, fl: 14 });
+  assert.equal(glass.length, 6, 'every tenant keeps a name to walk up to');
+  for (const [f, t, hw, h, yB, , fl] of glass) {
+    assert.ok(fl === 1 && h < .5 && hw <= 1.3, 'small and on the ground floor');
+    for (const s of [t - hw, t, t + hw]) { const over = yB - H(f[0] + f[8] * s); assert.ok(over > 2.2 && over < 3, 'above heads, below the first floor ' + over); }
+  }
+  assert.deepEqual(planChunkSigns(rows, { shop: null, blds: [tower], heightAt: H, pip, plain: () => false }).map(s => s[3]), planChunkSigns(rows, { shop: null, blds: [tower], heightAt: H, pip }).map(s => s[3]), 'a modelled building keeps its boards');
+  assert.ok(windows.some(s => s[3] > .6 && s[4] - H(20) > 2.8), 'windowed walls keep their boards');
+}
+
 console.log('[PASS] Facade-flush 3D channel-letter signage regression (0 floating signs, 0 overhang, 0 overlap, bar/panel/halo + createChannelSign OK):');
 for (const s of summary) {
   console.log(`  ${s.chunk}: total=${s.total} (real=${s.real}, fallback=${s.fallback}, droppedOrphans=${s.droppedOrphans}), vertical=${s.vertical} (stacked ${s.stacked}), plaques=${s.plaques.length}${process.env.PLQ ? " " + JSON.stringify(s.plaques.slice(0, 6).map(p => [p[8], +(p[0][0] + p[0][8] * p[1]).toFixed(1), +(p[0][1] + p[0][9] * p[1]).toFixed(1), +p[0][6].toFixed(2), +p[0][7].toFixed(2)])) : ""}, maxWallGap=${s.maxWallGapMm}mm, plan=${s.planMs}ms`);

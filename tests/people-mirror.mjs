@@ -23,4 +23,5 @@ names.forEach((n, j) => {
 });
 for (let i = 0; i < start; i++) assert.equal(seen[i], 7); for (let i = start + names.length * 12; i < seen.length; i++) assert.equal(seen[i], 7);
 const back = seen.slice(); reflect(back, start, pair, plane); back.forEach((v, i) => assert.ok(Math.abs(v - real[i]) < 1e-5, 'a mirror in a mirror shows the person again'));
+const side = real.slice(); reflect(side, start, pair, -3.3, 0); names.forEach((n, j) => { const a = put(real, start + pair[j] * 12, [.12, .4, -.07]), b = put(side, start + j * 12, [-.12, .4, -.07]); assert.ok(Math.abs(a[0] + b[0] + 6.6) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5 && Math.abs(a[2] - b[2]) < 1e-5, n + ' in a mirror on a side wall'); });
 console.log('people-mirror: ok');

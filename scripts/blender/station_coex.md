@@ -99,6 +99,10 @@ node tests/station-coex.mjs
 node tests/station-artium.mjs
 ```
 
+The ground floor (`shopfront`) follows the paving. Heights at each 6 m bay are listed in `PAVING`, read in the game. Read them again after the ground around the hall is rebuilt. Stone piers, door positions and canopies are estimates, and the doors do not open.
+
+1층(`shopfront`)은 보도 높이를 따라갑니다. 6 m 칸마다의 높이는 게임에서 읽어 `PAVING`에 적었으므로 주변 지면을 다시 만들면 다시 읽어야 합니다. 돌기둥, 문 위치와 차양은 추정이며 문은 열리지 않습니다.
+
 ## North entrance from Bongeunsa / 봉은사에서 본 북문
 
 [This view from the temple](https://commons.wikimedia.org/wiki/File:COEX_as_seen_from_Bongeunsa_temple.jpg)

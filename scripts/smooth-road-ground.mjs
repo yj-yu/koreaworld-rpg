@@ -8,7 +8,7 @@
  *   height. Where a road has a kink, the grid points that carry its carriageway move onto that line.
  *   The bank of an expressway may rise up to BANK to carry both edges of the road, ground under raised roads only falls, UNDER at most.
  *   Beside a street it rises less, down to STREET halfway between the two kerbs, so the street does not tilt.
- *   Never moved: points at buildings, water, railway ballast, landmarks, placed props, at the ends of decks
+ *   Never moved: points at buildings, water, railway ballast, landmarks, placed props, tunnel portals, the old city wall, at the ends of decks
  *   and Han bridges, places fitted by hand (settled-decks.mjs). Points of the Han levee only rise. A point farther than FAR from the line stays (real walls and cliffs).
  *   estimated: road levels are not published, the line comes from the elevation data around it.
  * Usage: node scripts/smooth-road-ground.mjs [--dry] [--near=lat,lon,r]
@@ -25,6 +25,7 @@ import { isIn, settledGround } from './lib/settled-decks.mjs';
 import { sites } from './lib/approach-grade.mjs';
 import { banpoGrade } from './lib/banpo-grade.mjs';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
+import { groundPins } from './lib/ground-pins.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), DIR = path.join(PUB, 'chunks');
 const DS = 5, ROUNDS = 40, KINK = .012, SPREAD = 8, SHOULDER = 14.2, FAR = 4, MOVE = 2.5, BANK = 6, UNDER = 2, STREET = .6, NEAR = 7, PASSES = 6, FOOT = 2, WATER = 3, BALLAST = 33;
@@ -104,7 +105,19 @@ for (const [p, w] of raised) {
   for (let k = 0; k + 3 < p.length; k += 2) around(p[k], p[k + 1], p[k + 2], p[k + 3], w / 2 + 6, q => { under[q] = 1; });
   for (const k of [0, p.length - 2]) { hold(p[k], p[k + 1], 8); circle(p[k], p[k + 1], w / 2 + 12); }
 }
-for (let k = 0; k < H.length; k++) if (cover[k] === WATER || cover[k] === BALLAST || Number.isNaN(H[k]) || isIn(settledGround, x0 + k % nx * cell, z0 + floor(k / nx) * cell)) keep[k] = 1;
+// The Seoul National University campus: its paving and buildings (public/zones/snu.json) are models cut to this ground.
+const snu = read('public/zones/snu.json'), ring = [], onCampus = (x, z) => {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[j];
+    if (az > z !== bz > z && x < (bx - ax) * (z - az) / (bz - az) + ax) hit = !hit;
+  }
+  return hit;
+};
+for (let i = 0; i < snu.poly.length; i += 2) ring.push([(snu.origin[0] - O.lon) * O.kx + snu.poly[i] * 111320 * Math.cos(snu.origin[1] * Math.PI / 180) / O.kx, (O.lat - snu.origin[1]) * O.kz + snu.poly[i + 1] * 111327.28 / O.kz]);
+const snuAt = snu.relief.slice(1, 5), campus = (x, z) => x >= snuAt[2] - 20 && x <= snuAt[2] + snuAt[0] * 10 + 20 && z >= snuAt[3] - 20 && z <= snuAt[3] + snuAt[1] * 10 + 20 &&
+  [0, 20, -20].some(a => [0, 20, -20].some(b => onCampus(x + a, z + b)));
+for (let k = 0; k < H.length; k++) if (cover[k] === WATER || cover[k] === BALLAST || Number.isNaN(H[k]) || campus(x0 + k % nx * cell, z0 + floor(k / nx) * cell) || isIn(settledGround, x0 + k % nx * cell, z0 + floor(k / nx) * cell)) keep[k] = 1;
 // Tiles whose riverside lanes were graded from the survey (grade-river-lanes.mjs), with their borders and a crest's reach around them.
 for (const { tile } of sites) {
   const [tx, tz] = tile.split('_').map(v => v * 1000);
@@ -120,6 +133,7 @@ for (const b of HAN_BRIDGE_PROFILES) for (const d of b.decks) for (const s of [d
 }
 const meta = read('public/data/landmarks-meta.json').meta, size = new Map(meta.map(m => [m.id, m.r]));
 for (const m of [...meta, ...read('public/data/world-static.json').heroLandmarks]) if (Number.isFinite(m.lat)) circle((m.lon - O.lon) * O.kx, (O.lat - m.lat) * O.kz, max(30, min(size.get(m.id) || 0, 180)));
+for (const [x, z, r] of await groundPins(ROOT)) { circle(x, z, r); hold(x, z, r); }
 const index = (x, z) => round((z - z0) / cell) * nx + round((x - x0) / cell);
 { const v = propTerrainVertices(ROOT); for (let i = 0; i < v.length; i += 2) keep[index(v[i], v[i + 1])] = 1; }
 { // the levee step puts its points back whenever it runs, so they may only rise

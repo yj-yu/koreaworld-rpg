@@ -59,8 +59,22 @@ const DREAM_FOREST_OUTLINE = [
 // 부팅 시 매니페스트와 병렬로 받아 setSeoulHeroLandmarks()로 주입(ES live binding, SEOUL_DONGS와 같은 방식).
 // Node 스크립트,테스트는 scripts/lib/world-static.mjs의 loadWorldStatic()으로 같은 JSON을 동기 주입.
 // exclusionOutline,exclusionPoly의 "@이름" 표식은 위 외곽 상수(동일 객체)로 복원한다.
-export const WORLD_STATIC_URL = 'data/world-static.json';
+// The build writes a copy with shorter outlines beside it (scripts/pack-chunks-v2.mjs). Pages from an earlier build still ask for the first.
+export const WORLD_STATIC_URL = import.meta.env?.PROD ? 'data/world-pack.json' : 'data/world-static.json';
 export let SEOUL_HERO_LANDMARKS = [];
+// Outlines in the built world-pack.json (scripts/pack-chunks-v2.mjs): the number of decimals, then the step from point to point,
+// low digit first, five bits to a character with a sixth for "more follows".
+const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+export function unpackOutline(s) {
+  const k = 10 ** DIGITS.indexOf(s[0]), out = [], at = [0, 0];
+  for (let i = 1, n = 0; i < s.length; n++) {
+    let v = 0, m = 1, d;
+    do { d = DIGITS.indexOf(s[i++]); v += (d & 31) * m; m *= 32; } while (d & 32);
+    at[n & 1] += v % 2 ? -(v + 1) / 2 : v / 2;
+    if (n & 1) out.push([at[0] / k, at[1] / k]);
+  }
+  return out;
+}
 const HERO_SHAPE_REFS = { CGP_GATE_OUTLINE, SEOUL_FOREST_BRIDGE_CORRIDOR, DREAM_FOREST_OUTLINE, GOCHEOK_DOME_FOOTPRINT };
 export function setSeoulHeroLandmarks(list) {
   SEOUL_HERO_LANDMARKS = (Array.isArray(list) ? list : []).map(l => {
@@ -70,7 +84,7 @@ export function setSeoulHeroLandmarks(list) {
         const ref = HERO_SHAPE_REFS[o[k].slice(1)];
         if (!ref) throw new Error(`world-static heroLandmarks: unknown shape ref ${o[k]} (${o.id})`);
         o[k] = ref;
-      }
+      } else if (typeof o[k] === 'string' && k.startsWith('exclusion')) o[k] = unpackOutline(o[k]);
     }
     return o;
   });

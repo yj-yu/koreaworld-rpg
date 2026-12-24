@@ -165,6 +165,7 @@ const AC = [
 export const AC_BOXES = AC.length;
 const MOVE = 7; // m, the furthest a unit goes from its first place, the way along the wall plus the way up or down
 // The units of a street round its shop signs. units: B.units of wallKit() with y as a world height, in a fixed order. signs: wallSigns().
+//   u.low: upper edge of the shop front on this wall (its board is painted, so signs does not know it). A unit hangs above it.
 //   taken: [x, y, z] of units of other layers. Returns [unit, along, up] for those that hang; a unit without a free place is left out.
 export function placeUnits(units, signs, taken = []) {
   const out = [], grid = new Map(), cell = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2);
@@ -175,7 +176,7 @@ export function placeUnits(units, signs, taken = []) {
   // those that can stay do; then the others look for what is left
   for (const home of [true, false]) for (const u of home ? units : late) {
     // casing and pipe reach from .8 m before to .4 m past the middle; a little air above and below, so the board stays readable from the street
-    const ok = (a, h) => { const x = u.x + u.ux * a, z = u.z + u.uz * a, y = u.y + h; return !busy(x, y, z) && !signs.hit(x - u.ux * .2, z - u.uz * .2, u.nx, u.nz, y - .25, y + .85, .65); };
+    const ok = (a, h) => { const x = u.x + u.ux * a, z = u.z + u.uz * a, y = u.y + h; return !(y < u.low + .1) && !busy(x, y, z) && !signs.hit(x - u.ux * .2, z - u.uz * .2, u.nx, u.nz, y - .25, y + .85, .65); };
     const m = home ? ok(0, 0) && [0, 0] : u.moves.find(m => ok(m[0], m[1]));
     if (m) put(u, m); else if (home) late.push(u);
   }
@@ -260,7 +261,7 @@ export function wallKit(P, top, g, cls, inOther, seed, avoid = [], shop = false)
         moves.sort((a, b) => far(a) - far(b));
         while (moves.length && far(moves[moves.length - 1]) > MOVE) moves.pop();
       }
-      units.push({ x, y, z, ux, uz, nx, nz, moves });
+      units.push({ x, y, z, ux, uz, nx, nz, moves, edge: i });
       avoid.push([xi + ux * t, zi + uz * t]);
     }
     break;
@@ -596,7 +597,7 @@ export function createAlleyLife({ THREE }, scene) {
       if (B) { const y0 = Math.min(H(B[0][0], B[0][2]), gy); for (const q of B) q[1] += y0; R0.push([cx, cz, B, sd]); }
       const K = wallKit(b.pts, b.top, gy, cls, (x, z) => inB(x, z, b), sd, taken, shop);
       if (K) { const y0 = Math.min(H(K[0][0], K[0][2]), gy); for (const q of K) q[1] += y0;
-        if (K.units.length) { K.length -= K.units.length * AC_BOXES; for (const u of K.units) { u.y += y0; u.cx = cx; u.cz = cz; u.shop = shop; U0.push(u); } }
+        if (K.units.length) { K.length -= K.units.length * AC_BOXES; for (const u of K.units) { u.y += y0; u.cx = cx; u.cz = cz; u.shop = shop; u.low = b.tops?.[u.edge]; U0.push(u); } }
         if (K.length) R0.push([cx, cz, K, sd]);
       }
       // only plain houses have such walls (k 2), and on a slope nothing may sink into the uphill ground

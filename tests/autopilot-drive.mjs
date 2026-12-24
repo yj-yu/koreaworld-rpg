@@ -158,7 +158,8 @@ try {
       yield* l;
     }
   } };
-  const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: worldStatic.busLines });
+  const scene = new THREE.Scene();
+  const traffic = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: worldStatic.busLines });
   await traffic.readySignals;
   const G = traffic.graph;
   const spec = FleetSpecs.sedan_c;
@@ -249,6 +250,13 @@ try {
         acc += e.L - AP.off[i];
       }
     }
+    // 과속방지턱(public/traffic-ext/humps.js): 첫 길의 긴 간선 가운데에 하나를 놓고 넘는 빠르기를 본다
+    let hump = null, humpV = 0;
+    if (name === '강남역') {
+      const e = AP.path.find((e, i) => i && i < AP.path.length - 1 && e.L - AP.off[i] > 150 && !e.ys), o = [];
+      traffic.apm.X.sample(e, [e.L - 60], o); hump = [o[0], 0, o[1], Math.atan2(o[2], o[3]), 40, 0, 0];
+    }
+    scene.userData.speedHumpRows = (a, b) => (hump && a === Math.floor(hump[0] / 500) && b === Math.floor(hump[2] / 500) ? [hump] : []);
     let sHits = 0, inHit = false;
     let busT = 0, alT = 0, t = 0, n = 0, off = 0, walk = 0, ovl = 0, own = 0, latSum = 0, latMax = 0, lnN = 0, lcN = 0, lcE = null, lcL = -1, stradN = 0, stradT = 0, stradL = 0, centreN = 0, jerk = 0, prevSt = 0, reds = 0, crosses = 0, stopped = 0, hard = 0, prevV = 0, errs = 0, maxLatAcc = 0;
     let arrived = false, prevK = -1, prevEdge = 0, dist = 0;
@@ -283,6 +291,7 @@ try {
       if (process.env.AP_TRACE && k % 120 === 0) console.log(name, 'tr', Math.round(t), Math.round(car.pos.x), Math.round(car.pos.z), car.yaw.toFixed(2), car.speed.toFixed(1), AP.path[AP.k]?.id, Math.round(AP.s), AP.k, AP.path.length, JSON.stringify(AP.kt));
       { const h = stepCar(car, spec, dt); if (h && !inHit) { sHits++; if (process.env.AP_DEBUG) console.log(name, 'pierhit', Math.round(car.pos.x), Math.round(car.pos.z), AP.path[AP.k]?.id, Math.round(AP.s), car.speed.toFixed(1), JSON.stringify(AP.rv), AP.nud, AP.ov, JSON.stringify(AP.kt), JSON.stringify(car.ai), AP.sb); } inHit = !!h; } st.pos.copy(car.pos); t += dt; dist += Math.hypot(car.pos.x - px, car.pos.z - pz);
       if (k % 15 === 0) loadAround(car.pos.x, car.pos.z);
+      if (hump && Math.hypot(car.pos.x - hump[0], car.pos.z - hump[2]) < 6 && Math.abs((car.pos.x - hump[0]) * Math.sin(hump[3]) + (car.pos.z - hump[2]) * Math.cos(hump[3])) < 2.5) humpV = Math.max(humpV, car.speed);
       const v = car.speed, a = (v - prevV) / dt; prevV = v;
       if (a < -6 && Math.abs(v - a * dt) > 1) { const w = AP.why, kk = pushed ? 'push' : !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[4] ? 'Pred' : '') + (w[3].kind ? 'P' : '') : 'other'; hb[kk] = (hb[kk] || 0) + 1; if (!pushed) hard++; if (process.env.AP_HB) console.log(name, "HB", kk, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), a.toFixed(1), "e", AP.path[AP.k].id, Math.round(AP.s), "goalD", AP.goalD | 0, JSON.stringify(AP.why?.slice?.(0, 3)), JSON.stringify(car.ai), spec.accel, spec.brake, !!AP.rv); }
       const yr = car.steer * v / Math.max(3, spec.length * 0.85) / (1 + Math.abs(v) / 30);
@@ -351,6 +360,7 @@ try {
     if (traffic.autopiloting) traffic.autopilot(false);
     const r = { name, route: Math.round(route), reach: AP.reach, km: +(dist / 1000).toFixed(2), arrived, sec: Math.round(t), kmh: +(dist / Math.max(1, t) * 3.6).toFixed(1), stoppedSec: Math.round(stopped), offPct: +(100 * off / Math.max(1, n)).toFixed(1), laneDevAvg: +(latSum / Math.max(1, n)).toFixed(2), straddlePct: +(100 * stradN / Math.max(1, lnN)).toFixed(1), longStraddlePct: +(100 * stradL / Math.max(1, lnN)).toFixed(1), centrePct: +(100 * centreN / Math.max(1, lnN)).toFixed(1), lcPerKm: +(lcN / Math.max(0.1, dist / 1000)).toFixed(2), maxLatAcc: +maxLatAcc.toFixed(1), hardBrakesPerKm: +(hard / 30 / Math.max(0.1, dist / 1000)).toFixed(2), reds, crosses, hits: ovl, own, alley: Math.round(alT), busLane: Math.round(busT), tail: [AP.tail, AP.tN, +(AP.gd || 0).toFixed(0)], goalM: +Math.hypot(car.pos.x - gx, car.pos.z - gz).toFixed(1), piers: piers.length, pierHits: sHits, errs, hb, why: Object.fromEntries(Object.entries(why).map(([a, b]) => [a, Math.round(b)])) };
     rows.push(r);
+    if (hump) { console.log('[autopilot-drive] 과속방지턱', (humpV * 3.6).toFixed(1), 'km/h'); assert.ok(humpV > 1 && humpV < 27 / 3.6, name + ': over the speed hump at ' + (humpV * 3.6).toFixed(1) + ' km/h'); }
     if (mode === 'out') {
       // 신촌에서 고가 기둥을 피하려고 옮긴 오른쪽 차로에 자전거가 있었다.
       // 같은 지점, 속도와 방향에서 2초간 실제 범퍼 판정으로 간격을 확인한다.

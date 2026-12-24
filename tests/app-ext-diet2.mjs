@@ -99,8 +99,8 @@ for (const f of walk('src').filter(f => f.endsWith('.js') && f !== 'src/props/mo
     if (BUNDLED.has(f)) assert.ok(!to.startsWith('public/') || /^public\/lib\/(?:canvas|geometry)-rest\.js$/.test(to), `${f} imports ${to} (would bundle it)`);
   }
 }
-// 번들 안 src 파일의 node 전용 받기(최상위 await)는 Vite PROD 에서 빠지는 조건 안에만
-for (const [n, [src]] of Object.entries(MODS)) if (n !== 'decks') assert.ok(/^if \(!import\.meta\.env\?\.PROD\) await load\w+\(\);$/m.test(rd(src)) && (rd(src).match(/\bawait\b/g) || []).length === 1, src + ' awaits only in node');
+// 번들 안 src 파일의 node 전용 받기(최상위 await)는 Vite PROD 에서 빠지는 조건 안에만 (함수 안의 await 는 들여 쓴 줄)
+for (const [n, [src]] of Object.entries(MODS)) if (n !== 'decks') assert.ok(/^if \(!import\.meta\.env\?\.PROD\) await load\w+\(\);$/m.test(rd(src)) && rd(src).split('\n').filter(l => /^\S.*\bawait\b/.test(l)).length === 1, src + ' awaits only in node');
 
 console.log('[PASS] app-ext diet 2: subway, rooftop props, guide signs, arch instancing and mountain decks bodies live in public/app-ext; the json fetches stay in the src files (same urls, handed in as J), src files keep their names (+ load*), every __lib name is handed, the game loads each body before creating, nothing bundled imports public');
 process.exit(0);

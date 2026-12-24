@@ -1,5 +1,6 @@
 import { propBounds } from './scripts/prop-bounds.mjs';
 import { publicModulesPlugin } from './scripts/vite-public-modules.mjs';
+import { roadBundlePlugin } from './scripts/vite-road-bundle.mjs';
 import { threeQuietPlugin } from './scripts/vite-three-quiet.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -97,7 +98,7 @@ export default {
     // Roll down the original ESM modules so unused Three.js exports can be removed individually.
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
   },
-  plugins: [projectDirectory, shaderPlugin(), bankHeightsPlugin(), threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), bootPreloadPlugin(), sharedChunkWorkerPlugin(), publicModulesPlugin()],
+  plugins: [projectDirectory, shaderPlugin(), bankHeightsPlugin(), threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), bootPreloadPlugin(), sharedChunkWorkerPlugin(), publicModulesPlugin(), roadBundlePlugin()],
   build: {
     target: 'es2022',
     // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원, 폴리필(index 청크 ~1KB) 미포함

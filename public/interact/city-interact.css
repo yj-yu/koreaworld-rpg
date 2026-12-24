@@ -181,3 +181,23 @@ body:has(.ci-panel:not(:empty)) .ci-tag:not(.ci-say) { visibility: hidden; }
   body.ci-inside #npc-drawer.open.at-table .npc-shell { width: var(--talk-w); height: 100%; }
   body.ci-inside #npc-drawer.open.at-table .npc-pane:first-child { height: 100%; }
 }
+/* having one's hair done (public/interact/salon.js): a strip at the foot of the picture, the mirror stays free */
+.ci-salon { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; width: min(760px, 94vw); box-sizing: border-box; padding: 10px 12px 12px; border-radius: 16px; color: #f1f5f9;
+  font: 13px Pretendard Variable, system-ui, sans-serif; background: rgba(13, 19, 30, .86); border: 1px solid rgba(148, 163, 184, .25); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.ci-salon-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ci-salon-hd b { flex: 1; font-size: 15px; }
+.ci-salon-hd button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 9px; background: #334155; color: #fff; font: inherit; cursor: pointer; }
+.ci-salon-hd button:disabled { opacity: .45; cursor: default; }
+.ci-salon-hd .ci-salon-ok { background: #ca8a04; font-weight: 700; }
+.ci-salon-row { display: flex; gap: 7px; overflow-x: auto; padding: 2px 2px 5px; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.ci-salon-row button { flex: none; border: 2px solid rgba(148, 163, 184, .25); border-radius: 12px; color: inherit; font: 12px inherit; cursor: pointer; }
+.ci-salon-row button:is(:hover, :focus-visible) { border-color: #facc15; }
+.ci-salon-row button[aria-pressed=true] { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; }
+.ci-salon-cut { width: 84px; padding: 3px 3px 6px; background: #1c2a36; font-family: inherit; }
+.ci-salon-cut i { display: block; aspect-ratio: 1; margin-bottom: 5px; border-radius: 8px; background: url(../avatar/people-hair.webp) 0 0 / 400% 400%; }
+.ci-salon-dye { width: 46px; height: 46px; }
+.ci-salon-busy .ci-salon-row { opacity: .55; pointer-events: none; }
+body.mb-touch .ci-salon-row { scrollbar-width: none; }
+body.mb-land .ci-salon { padding: 6px 10px 8px; }
+body.mb-land .ci-salon-cut { width: 64px; }
+body:has(.ci-salon) #ci-ui { display: none !important; }

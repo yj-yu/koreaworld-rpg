@@ -157,6 +157,6 @@ export function gym({ THREE, name, fit, variant, opt }) {
     at(...WORDS, A.sign(plan ? '무게는 거짓말하지 않는다' : '어제보다 한 번 더', plan ? '#a9a9a7' : '#d5d6d6', plan ? '#24272b' : main));
     at(...SCREEN, A.screenArt); at(...PLATE, (g, w, h) => { g.fillStyle = '#c9a06b'; g.fillRect(0, 0, w, h); A.words(g, '60', w / 2, h / 2, w * .8, 70, '#3a2a1a'); });
   };
-  return { kit: K, art, mirror: M, W, D, H, solid, seats, spots, cast, counter, c1: main };
+  return { kit: K, art, W, D, H, solid, seats, spots, cast, counter, c1: main };
 }
 const min1 = v => Math.min(1, max(.02, v));

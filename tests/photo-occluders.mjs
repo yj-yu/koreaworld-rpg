@@ -15,7 +15,7 @@ const { ChunkCollider } = await import('../src/streamer.js');
 const box = (x0, z0, x1, z1, top) => ({ pts: new Float32Array([x0, z0, x1, z0, x1, z1, x0, z1]), x0, z0, x1, z1, top, name: '' });
 const colliderWith = list => { const c = new ChunkCollider(), by = new Map(); for (const b of list) { const k = `${Math.floor(b.x0 / 500)},${Math.floor(b.z0 / 500)}`; (by.get(k) || by.set(k, []).get(k)).push(b); } for (const [k, l] of by) c.setChunk(k, l); return c; };
 // 게임과 같은 판정(city-discovery sceneBlocked)
-const blockedOf = c => { const t = { x: 0, y: 0, z: 0 }; return (x, y, z) => { if (c.roofAt(x, z, Infinity) > y) return true; t.x = x; t.y = y; t.z = z; const w = c.push(t, 0.3, y); return !!(w && !w.b?._landmark); }; };
+const blockedOf = c => { const t = { x: 0, y: 0, z: 0 }; return (x, y, z) => { if (c.roofAt(x, z, Infinity, .6, y) > y) return true; t.x = x; t.y = y; t.z = z; const w = c.push(t, 0.3, y); return !!(w && !w.b?._landmark); }; };
 const camAt = (T, yaw, p, d) => ({ x: T.x + Math.sin(yaw) * Math.cos(p) * d, y: T.y + Math.sin(p) * d, z: T.z + Math.cos(yaw) * Math.cos(p) * d });
 // 따로 재기: clearShot 보다 촘촘한 격자(가로 17 x 세로 9, 세로는 화면 반까지) 광선을 0.25 m 간격으로 6 m 까지, 가운데는 사람까지
 const FOV = 65, AR = 16 / 9;
@@ -104,7 +104,7 @@ pm = true; tick(); if (st.camDist !== 7) { st.camDist = 11; pm = false; tick(); 
 // 충돌체가 없으면(시작 직후 등) 전처럼 방향만
 G.streamer.collider = null; st.camDist = 7; pm = false; tick(); pm = true; tick();
 assert.deepEqual([st.camDist, +st.camPitch.toFixed(6)], [7, +fJ.pitch.toFixed(6)]); pm = false; tick();
-assert.ok(rd('public/journey/city-discovery.js').includes('c.roofAt(x, z, Infinity) > y') && rd('public/app-ext/shot.js').includes('coll.roofAt(x, z, Infinity) > y'), 'same building test as the game shot helper');
+assert.ok(rd('public/journey/city-discovery.js').includes('c.roofAt(x, z, Infinity, .6, y) > y') && rd('public/app-ext/shot.js').includes('coll.roofAt(x, z, Infinity, .6, y) > y'), 'same building test as the game shot helper');
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/scenic-core.js')));
 
 console.log(`[PASS] photo occluders: clearShot ray grid (9 across the full view x 5 up and down to half view, every 0.5 m to ${CLEAR_M} m; centre ray to the player) on the real ChunkCollider; hanok wall beside the camera (shots-1212-l) moved to pitch ${r1.pitch.toFixed(2)} dist ${r1.dist}, wall across the view, camera inside a building, hill, alley best effort; independently re-measured 6 m clear; distance restored after photo mode`);

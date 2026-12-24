@@ -117,9 +117,9 @@ function wander(H, d, far) { // a new place to go: a feeding spot of the yard or
   for (let n = 0; n < 12; n++) { const s = !far && rnd(d) < .55 ? H.spots[floor(rnd(d) * H.spots.length)] : null, x = s ? s[0] + (rnd(d) - .5) * 5 : H.box[0] + rnd(d) * (H.box[2] - H.box[0]), z = s ? s[1] + (rnd(d) - .5) * 5 : H.box[1] + rnd(d) * (H.box[3] - H.box[1]); if (!inside(x, z, H.L) || fenceAt(x, z, H.L, F).d < 1.4) continue; if (far && hypot(x - far.x, z - far.z) < 16 && n < 11) continue; if (H.obs?.some(o => hypot(o[0] - x, o[1] - z) < o[2] + .5)) continue; d.tx = x; d.tz = z; return true; }
   return false;
 }
-/** one step of the herd. P: { x, z } the person, v: their speed, still: hand held out, food: something to eat in it, away: nobody near */
-export function herdStep(H, dt, P, v, { still = false, food = false } = {}) {
-  const f = H.f = fenceAt(P.x, P.z, H.L, H.f || {}), run = v > SHY && f.d < HEAR; H.calm = trust(H.calm, dt, f.d, v, still); H.came = 0; let turn = 0;
+/** one step of the herd. P: { x, z } the person, v: their speed, still: hand held out, food: something to eat in it, up: metres the person stands above the ground (on the footbridge) */
+export function herdStep(H, dt, P, v, { still = false, food = false, up = 0 } = {}) {
+  const f = H.f = fenceAt(P.x, P.z, H.L, H.f || {}), over = up > 1.5 && inside(P.x, P.z, H.L); if (over) below(H, P, f); const run = v > SHY && f.d < HEAR; H.calm = trust(H.calm, dt, f.d, v, still); H.came = 0; let turn = 0;
   for (const i of H.order) {
     const d = H.D[i], dx = P.x - d.x, dz = P.z - d.z, dist = hypot(dx, dz), slot = turn++; d.t -= dt;
     const want = H.calm > .55 + slot * .09 && slot < (food ? 5 : 4), near = d.mode === 'come' || d.mode === 'visit';
@@ -127,15 +127,15 @@ export function herdStep(H, dt, P, v, { still = false, food = false } = {}) {
     else if (want && !near && d.mode !== 'flee') d.mode = 'come';
     else if (near && H.calm < .3) { d.mode = 'walk'; d.t = 12; wander(H, d); }
     let speed = 0, neck = -.05, head = 0, look = 0, go = false;
-    if (d.mode === 'come' || d.mode === 'visit') { const o = (slot % 2 ? 1 : -1) * ((slot + 1) >> 1) * .82, r = .92 * d.k + .10 + (slot > 2 ? .15 : 0); d.tx = f.x + f.nx * r - f.nz * o; d.tz = f.z + f.nz * r + f.nx * o; if (!inside(d.tx, d.tz, H.L)) { d.tx = f.x + f.nx * (r + .4); d.tz = f.z + f.nz * (r + .4); } }
+    if (d.mode === 'come' || d.mode === 'visit') { const o = (slot % 2 ? 1 : -1) * ((slot + 1) >> 1) * (over ? 1.15 : .82), r = .92 * d.k + .10 + (slot > 2 ? .15 : 0); d.tx = f.x + f.nx * r - f.nz * o; d.tz = f.z + f.nz * r + f.nx * o; if (!inside(d.tx, d.tz, H.L)) { d.tx = f.x + f.nx * (r + .4); d.tz = f.z + f.nz * (r + .4); } }
     const gx = d.tx - d.x, gz = d.tz - d.z, gd = hypot(gx, gz);
     if (d.mode === 'graze') { neck = 1.58; head = -.22; if (d.t < 0) { d.mode = 'look'; d.t = 2 + rnd(d) * 3.5; d.gaze = (rnd(d) - .5) * 1.5; } }
-    else if (d.mode === 'look') { const w = dist < 14; look = w ? max(-1.1, min(1.1, wrap(atan2(dx, dz) - d.yaw))) : d.gaze; if (d.t < 0) { if (rnd(d) < .6 && wander(H, d)) { d.mode = 'walk'; d.t = 22; } else { d.mode = 'graze'; d.t = 5 + rnd(d) * 9; } } }
+    else if (d.mode === 'look') { const w = dist < 14; look = w ? max(-1.1, min(1.1, wrap(atan2(dx, dz) - d.yaw))) : d.gaze; if (w && up > 1.5) head = -.5; if (d.t < 0) { if (rnd(d) < .6 && wander(H, d)) { d.mode = 'walk'; d.t = 22; } else { d.mode = 'graze'; d.t = 5 + rnd(d) * 9; } } }
     else if (d.mode === 'walk') { if (gd < .35 || d.t < 0) { d.mode = 'graze'; d.t = 5 + rnd(d) * 9; } else { speed = .85; go = true; neck = .28; } }
     else if (d.mode === 'flee') { if (d.t < 0 || gd < .8) { d.mode = 'look'; d.t = 3; } else { speed = 5.6; go = true; neck = .55; } }
     else { // coming to the person, slower on the last metres
       if (gd > (d.mode === 'visit' ? .7 : .14)) { d.mode = 'come'; speed = min(1.25, .3 + gd * .55); go = true; neck = .3; look = max(-.6, min(.6, wrap(atan2(dx, dz) - d.yaw))); }
-      else { d.mode = 'visit'; H.came++; const to = atan2(P.x - d.x, P.z - d.z); turnTo(d, to, dt, 2.6); look = max(-.7, min(.7, wrap(to - d.yaw))); const n = .5 + .5 * sin(d.phase + (d.step += dt) * (food ? 7.5 : 1.3)); neck = food ? .72 + .05 * n : slot < 2 ? .52 + .16 * n : .2; head = food ? -.28 + .10 * n : slot < 2 ? -.34 + .12 * n : 0; }
+      else { d.mode = 'visit'; H.came++; const to = atan2(P.x - d.x, P.z - d.z); turnTo(d, to, dt, 2.6); look = max(-.7, min(.7, wrap(to - d.yaw))); const n = .5 + .5 * sin(d.phase + (d.step += dt) * (food ? 7.5 : 1.3)); neck = food ? .72 + .05 * n : slot < 2 ? .52 + .16 * n : .2; head = food ? -.28 + .10 * n : slot < 2 ? -.34 + .12 * n : 0; if (over) { neck = -.1; head = -.62 + .08 * n; } }
     }
     if (go) { let ax = gx / (gd || 1), az = gz / (gd || 1); if (H.obs) for (const o of H.obs) { const ex = d.x - o[0], ez = d.z - o[1], l = hypot(ex, ez), R = o[2] + .75; if (l < R && l > .01) { const w = (R - l) / R * 2.2, c = ax * ez - az * ex > 0 ? -1 : 1; ax += ex / l * w - c * ez / l * w * .5; az += ez / l * w + c * ex / l * w * .5; } } for (const e of H.D) if (e !== d) { const ex = d.x - e.x, ez = d.z - e.z, l = hypot(ex, ez); if (l < 1.3 && l > .01) { const w = (1.3 - l) * 1.1; ax += ex / l * w; az += ez / l * w; } } turnTo(d, atan2(ax, az), dt, speed > 2 ? 6 : 2.4); const off = abs(wrap(atan2(ax, az) - d.yaw)); speed *= off > 1.2 ? .25 : 1; }
     d.v += (speed - d.v) * (1 - exp(-dt * (speed > 2 ? 5 : 3))); const nx = d.x + sin(d.yaw) * d.v * dt, nz = d.z + cos(d.yaw) * d.v * dt;
@@ -147,4 +147,6 @@ export function herdStep(H, dt, P, v, { still = false, food = false } = {}) {
   }
   H.clock += dt; return H;
 }
+/** a person right over the yard: the deer gather in front of them, on the side with more room, where they can see up past the railing */
+function below(H, P, f) { const mx = (H.box[0] + H.box[2]) / 2 - P.x, mz = (H.box[1] + H.box[3]) / 2 - P.z, l = hypot(mx, mz) || 1; f.nx = mx / l; f.nz = mz / l; f.x = P.x + f.nx * 5; f.z = P.z + f.nz * 5; f.d = 1; }
 function turnTo(d, to, dt, rate) { const a = wrap(to - d.yaw); d.yaw += sign(a) * min(abs(a), rate * dt); }

@@ -7,7 +7,7 @@
 //   on a painted crossing, or where the carriageway of a main road (class 0 to 2) covers an alley's line. The map data has such lines
 //   along the riverside motor roads, and a hump lay across one of their lanes.
 //   Drawing: one instanced mesh, a 9 by 3 cell curved strip, its ends run out to the gutter, whose stripes come from the shader (no texture), +1 draw call within R.
-//   Visual only: cars and walkers pass over it as before (simplification).
+//   The player's vehicle rides over it (public/traffic-ext/humps.js, which repeats LEN and H); street cars and walkers pass through as before (simplification).
 //   After dark it takes the same street light as the road's own paint, and snow lies on it as on the road (before, it was a black slab at
 //   night and bare paint in a snowed up street).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).

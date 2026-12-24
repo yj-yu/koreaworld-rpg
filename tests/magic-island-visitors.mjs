@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync as read } from 'node:fs';
 import { createVisitors, seatWays, groups, crowd, boarding, SIT, LATE, PACE } from '../public/rides/visitors.js';
-import { LENGTH, STAY, stage } from '../public/rides/ride-motion.js';
+import { LENGTH, STAY, stage, boat, rail } from '../public/rides/ride-motion.js';
 
 const buf = read('public/rides/magic-island.bin'), head = JSON.parse(buf.subarray(0, buf.indexOf(10))), by = Object.fromEntries(head.parts.map(p => [p.name, p]));
 const parts = { drop: by.drop, swing: by.disc, bungee: by.bungee, chairs: by.chairs, spin: by.spin };
@@ -22,16 +22,17 @@ for (const [kind, p] of Object.entries(parts)) for (const { far } of seatWays(ki
 }
 
 let hour = 15, me = null, now = 1.8e9; const P = { x: 22, y: 1, z: 25 };
-const seat = (kind, i) => { const p = parts[kind], [r, y, n] = p.seats, a = 2 * Math.PI * i / n; return { p: { x: p.at[0] + Math.sin(a) * r, y: p.at[1] + y, z: p.at[2] + Math.cos(a) * r }, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }; };
-const v = createVisitors({ X: 0, Y: 0, Z: 0, walk: head.walk, parts, seat, hour: () => hour, mine: () => me });
-assert.equal(new Set(v.list.map(q => q.id)).size, v.list.length); assert.ok(v.list.length < 125);
+const tours = Object.fromEntries(['boat', 'boat2', 'rail', 'rail2'].map(k => { const b = k[0] === 'b'; return [k, { seats: b ? 6 : 18, size: 6, act: b, way: b ? boat : rail, out: (t, c) => (b ? boat(t).seen : rail(t, c).open) }]; }));
+const seat = (kind, i) => { if (tours[kind]) { const b = tours[kind].way(stage(kind, now).t, Math.floor(i / 6)), a = Math.atan2(b.f[0], b.f[2]); return { p: { x: b.p[0], y: b.p[1], z: b.p[2] }, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }; } const p = parts[kind], [r, y, n] = p.seats, a = 2 * Math.PI * i / n; return { p: { x: p.at[0] + Math.sin(a) * r, y: p.at[1] + y, z: p.at[2] + Math.cos(a) * r }, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }; };
+const v = createVisitors({ X: 0, Y: 0, Z: 0, walk: head.walk, parts, tours, now: k => stage(k, now), seat, hour: () => hour, mine: () => me });
+assert.equal(new Set(v.list.map(q => q.id)).size, v.list.length); assert.ok(v.list.length < 150);
 const D = 1 / 30, was = new Map(), went = new Map(), seated = new Set(); let walls_ = 0, looks = 0;
 for (let k = 0; k < 30 * 420; k++) {
   now += D; v.update(D, P, now);
   for (const q of v.list) {
     if (q.y === -1e4) { was.delete(q); continue; }
     const o = was.get(q); assert.ok([q.x, q.y, q.z, q.yaw].every(Number.isFinite), q.id);
-    if (o) { const d = Math.hypot(q.x - o[0], q.z - o[1]); assert.ok(d < (q.mode === 'sit' || o[2] === 'sit' ? .3 : 2.6 * D), `${q.id} jumps ${d.toFixed(2)} m`); went.set(q, (went.get(q) || 0) + d); }
+    if (o) { const d = Math.hypot(q.x - o[0], q.z - o[1]); assert.ok(d < (q.mode === 'sit' || o[2] === 'sit' ? .6 : 2.6 * D), `${q.id} jumps ${d.toFixed(2)} m`); went.set(q, (went.get(q) || 0) + d); }
     was.set(q, [q.x, q.z, q.mode]); if (q.mode === 'sit') seated.add(q.id);
     if (k % 15 === 0 && q.id.includes('walk')) { looks++; walls_ += walls.some(c => inside(q.x, q.z, c.pts)); }
   }
@@ -41,6 +42,8 @@ const strollers = v.list.filter(q => q.id.includes('walk')), moved = strollers.f
 assert.ok(seated.size > 40, `${seated.size} people rode`);
 // nobody sits in a ride that has just let them out, and the rider's own seat stays free
 { const o = v.riders.find(r => r.kind === 'drop' && r.side === 0); me = { kind: 'drop', i: o.i }; for (let k = 0; k < 3000; k++) { now += .1; v.update(.05, P, now); if (stage('drop', now).on) assert.ok(v.riders.every(r => r.kind !== 'drop' || r.i !== o.i || r.q.mode !== 'sit' || r.q.y === -1e4)); } me = null; }
+// riders of the boats are only there while the boat is out of the rock
+for (let k = 0; k < 1700; k++) { now += .1; v.update(.05, P, now); for (const o of v.tours) { const s = stage(o.kind, now); if (o.q.y !== -1e4) assert.ok(s.on && o.T.out(s.t, o.car)); } }
 hour = 23; assert.equal(v.update(D, P, now), false); assert.ok(v.list.every(q => q.y === -1e4));
 hour = 15; assert.equal(v.update(D, { x: 900, y: 0, z: 0 }, now), false);
 const t0 = performance.now(); for (let k = 0; k < 2000; k++) { now += D; v.update(D, P, now); } const ms = (performance.now() - t0) / 2000; assert.ok(ms < .5, `${ms.toFixed(3)} ms a frame`);

@@ -109,11 +109,32 @@ export function parseGlbGeometries(buf, pre) {
   return out;
 }
 
-export async function loadGlbGeometries(url, options) {
+async function download(url, options) {
   // Models may wait longer than city tiles: nothing else needs their place in the queue.
   let buf = await steadyBuffer(url, options?.signal, { quiet: 20000 });
   // 빌드가 gzip으로 바꿔 둔 GLB(scripts/gzip-lite-glbs.mjs): 1f 8b로 시작하면 풀어서 읽는다
   if (buf.byteLength >= 2 && new Uint8Array(buf, 0, 2).join() == '31,139') buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return buf;
+}
+export async function readGlb(buf) {
   const pre = split(buf);
   return parseGlbGeometries(0, pre[0].extensionsUsed?.includes('EXT_meshopt_compression') ? await unpack(...pre) : pre);
+}
+export const loadGlbGeometries = async (url, options) => readGlb(await download(url, options));
+
+// Small models that the build joined into one file (scripts/gzip-lite-glbs.mjs): a list of names and lengths, then the models.
+// Returns name => bytes. Each model is handed out once, so the file leaves memory with the last one.
+export async function loadGlbPack(url) {
+  const buf = await download(url), n = new DataView(buf).getUint32(0, true), left = new Map();
+  let at = 4 + n;
+  for (const [name, size] of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)))) { left.set(name, [at, size]); at += size; }
+  let all = at === buf.byteLength ? buf : (left.clear(), null);
+  return name => {
+    const e = left.get(name);
+    if (!e) return null;
+    const part = all.slice(e[0], e[0] + e[1]);
+    left.delete(name);
+    if (!left.size) all = null;
+    return part;
+  };
 }

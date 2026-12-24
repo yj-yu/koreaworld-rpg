@@ -6,8 +6,13 @@ const names = ['stops','signals','bumps','crossings','links','lanes'];
 const widths = [4,3,5,5,6,6];
 const cache = new Map();
 
+// The first tiles share a slow line with everything else the start needs. Given up too early, they came up without their
+// surveyed paint and were all built a second time.
+let quiet=1800;
+export function patience(ms=1800) { quiet=ms; }
+
 async function get(name,retry=true) {
-  const signal = typeof globalThis.AbortSignal?.timeout === 'function' ? AbortSignal.timeout(retry?1800:900) : undefined;
+  const signal = typeof globalThis.AbortSignal?.timeout === 'function' ? AbortSignal.timeout(retry?quiet:quiet/2) : undefined;
   try {
     const res = await fetch(new URL(name,dir), {signal});
     if(retry && res.status>=500)return get(name,false);

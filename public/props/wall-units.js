@@ -77,6 +77,8 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
     const facadeH = b.top - (b.ridge ? b.ridge[4] : 0) - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / FL)), fh = facadeH / rows;
     if (fh < 2.4) continue;
     // 창 칸 폭을 실측 값이나 유리 면 규칙으로 바꾼 건물은 여기 격자와 창이 어긋난다: 워커가 센 창 수(b.win)와 같을 때만 창 사이로 긴 배관을 올린다
+    // 1층 창은 거의 모두 창살이 있고 2층은 집마다 다르다: 열 채 중 여섯(추정)
+    const low = rnd(Mround(cx * 23), Mround(cz * 29)) < .6;
     let grid;
     const fits = () => {
       let c = 0;
@@ -102,18 +104,19 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
       // 워커가 상가 층띠와 간판에 남긴 면(b.sg)은 중앙 최대 12m, 변 끝 1.6m 안쪽에 실외기 반폭 0.45m 여유를 둔다.
       // 워커 층 격자와 최대 1.1m 어긋나는 동이 있어 2~5층선까지 비운다.
       const sw = b.sg?.includes(i) && Mmin(6, L / 2 - 1.6) + 0.45;
-      for (let f = 1; f < rows; f++) {
+      // 1층 창살(f = 0, 실외기 없음): 필로티(b.pil)와 상가 면은 제외. 현관(villa-stair-entry) 앞 창살은 놓은 뒤 wr가 숨긴다
+      for (let f = Q && !b.pil ? 0 : 1; f < rows; f++) {
         const y = gc + f * fh + 0.05; // 본체 0.05~0.65m: 창 아래를 거의 가리지 않음
-        if (facing && y < gc + 4.5 || y < b.tops?.[i] + .15) continue; // 도로 쪽 1층 상가 띠,차양 높이 피함
+        if (facing && !Q && y < gc + 4.5 || y < b.tops?.[i] + .15) continue; // 도로 쪽 1층 상가 띠,차양 높이 피함
         for (let k = 0; k < bays && out.length < maxCount; k++) {
           const t = (k + 0.5) / bays * L, x = xi + ux * t, z = zi + uz * t;
           // 2층(f=1) 창마다 세로 창살 판, 실외기 해시,검사 전에(실외기 유무와 무관). 조건:
           //  , 워커 창 칸 수 = 실외기 칸 수(round(L/3.3))인 변만 → 칸 중심 = 워커 창 중심(창 폭 = 칸 × 0.656, 판 0.68배). 다르면 창과 어긋나므로 생략(정렬 96%, 표본 검사)
-          // , 도로 쪽 면(facing) 제외 + 워커 상가 띠 판정과 같은 거리(앞 4,10,16m, c≤4, 여유 2m)에 길이 있으면 제외 → 상가 띠,창 간판 면을 피함
+          // , 상가가 열린 면(b.tops)만 뺀다. 도로 쪽 면을 모두 빼던 때엔 망원동 다세대 앞면에 방범창이 하나도 없었다. 간판과 겹치는 창살은 wr가 숨긴다
           //  , 높이: 실외기 층선(y = 층 바닥 + 0.05) + 층고 0.22 = 창 아래(유리 v 0.28~0.77), 판 높이 층고 × 0.5. 1층은 필로티(워커 50%) 판정 바이트 때문에 이번엔 제외
           //  , s z = −1(거울): 이 항목에선 실외기 부품이 벽 속으로 접혀 안 보이고 창살(벽 뒤 −0.09 → 앞 +0.09)만 보임. 실외기 항목(s 없음)에선 창살이 벽 속
-          if (f < 2 && Q && !facing && !pw && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4)) && ![0.02, 0.2].some(d => [0, -0.4, 0.4].some(e => inRoof(x + nx * d + ux * e, z + nz * d + uz * e, y + fh * 0.22, b)))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); //
-          if (hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
+          if (f < 2 && Q && !pw && (f ? low : 1) && (f || heightAt(x, z) < y + fh * .2) && !b.tops?.[i] && ![0.02, 0.2].some(d => [0, -0.4, 0.4].some(e => inRoof(x + nx * d + ux * e, z + nz * d + uz * e, y + fh * 0.22, b)))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); //
+          if (!f || hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝,중앙: 차도 위,다른 건물 안이면 생략
           const fx = x + nx * 0.45, fz = z + nz * 0.45, hw = 0.8 / 2 + 0.05;
           const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);
@@ -133,14 +136,25 @@ const placeUnits = opts => run(placeUnitsSteps(opts));
 // 로컬: 벽면 z=0, +Z 바깥, y=0 = 본체 바닥. 모양은 public/models/wall-ac-unit.glb 세 버전 + 벽 뒤로 접은 방범창 살(public/props/shop-alley-dress.js units), 한 메시라 DC 1
 const createWallUnits = o => {
   // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기)과 위층 간판, 업종 글씨, 돌출 간판에 걸리는 실외기는 숨김(크기 0). 자리는 props-ext/wall-signs.js가 간판 메시에서 읽음
+  // Entrances of villas (rooftops.js) stand on the wall after the bars: a cage in front of a door is folded away.
+  const doors = new Map(), cell = (x, z) => Math.floor(x / 4) * 65536 + Math.floor(z / 4), way = () => o.scene.getObjectByName('villa-stair-entry');
+  const entries = () => { doors.clear(); const m = way(), a = m?.instanceMatrix?.array; for (let i = 0; i < (m?.count || 0); i++) { const x = a[i * 16 + 12], z = a[i * 16 + 14], k = cell(x, z); doors.set(k, [...doors.get(k) || [], x, z]); } };
+  const atDoor = it => {
+    const c = Math.cos(it.yaw), n = Math.sin(it.yaw);
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+      const d = doors.get(cell(it.x + i * 4, it.z + j * 4)) || [];
+      for (let k = 0; k < d.length; k += 2) { const u = d[k] - it.x, v = d[k + 1] - it.z; if (Math.abs(u * c - v * n) < it.s[0] / 2 + 1.5 && Math.abs(u * n + v * c) < 1.6) return true; }
+    }
+    return false;
+  };
   const wr = (it, i, m) => {
-    if (!i) signs = wallSigns(o.streamer);
+    if (!i) { signs = wallSigns(o.streamer); entries(); }
     if (!i) runs.forEach(m => { m.count = 0; });
     const hide = signs.hit(it.x, it.z, Math.sin(it.yaw), Math.cos(it.yaw), it.y - .5, it.y + .8, .5);
     const s = it.s, h = hash(it.x * 3.1 + it.y, it.z * 2.7), q = h * 7 % 1;
     // [AC-AGE] 창턱(층고의 0.16부터)을 덜 가리게 0.1m 낮춘다. 크기(소형~중형)와 색(새것, 누렇게 바랜 것, 때 탄 것)은 해시 추정
     M4.makeRotationY(it.yaw).setPosition(it.x, s ? it.y : it.y - .1, it.z);
-    if (hide) M4.scale(V3.setScalar(0));
+    if (hide || s && doors.size && atDoor(it)) M4.scale(V3.setScalar(0));
     else if (s) M4.scale(V3.set(s[0], s[1], s[2]));
     else M4.scale(V3.set(.92 + .14 * q, .94 + .18 * q, .92 + .14 * q));
     m.setMatrixAt(i, M4);
@@ -183,7 +197,7 @@ if (position.z * determinant(mat3(instanceMatrix)) < 0.) transformed = vec3(0.);
     return levels(o.scene, m, () => g(2), g(0));
   });
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
-  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); flush(); w.instanceMatrix.needsUpdate = w.instanceColor.needsUpdate = true; } };
+  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6 + (way()?.instanceMatrix?.version || 0) * 1e6; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); flush(); w.instanceMatrix.needsUpdate = w.instanceColor.needsUpdate = true; } };
   return api;
 };
 // body tints (linear, times the model's warm white): new, usual, usual, yellowed, yellowed, grey, grimy, old and dark

@@ -288,6 +288,7 @@ export function prepareNight(e, scene, streamer) {
     if (streamer?.addTrees) plantCampus(e, streamer).catch(console.warn);
     return campus().then(M => M.prepareCampus(THREE, scene));
   }
+  if (id.startsWith('daejeon-district-')) return campus().then(M => M.prepareDistrict(THREE, scene));
   if (TOWERS[id]) return openRooms(scene, TOWERS[id]);
   const church = id === 'myeongdong-cathedral', gate = /^(sungnyemun|heunginjimun|gwanghwamun)$/.test(id);
   scene.traverse(o => {

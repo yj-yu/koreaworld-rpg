@@ -16,6 +16,8 @@ galleries around the statue, which stands in for the real surroundings.
 Five meshes: Granite_Terrace_Buddha (vertex colours), Palace_Atlas and Palace_Giwa (shared pictures tex/palace-*.jpg,
 referenced by uri), Gilt_Bronze_Accents, Night_Glow_Temple_Lanterns.
 
+Afterwards node scripts/move-bongeunsa-maitreya.mjs in.glb out.glb puts the Maitreya court at its true place, 95 m west of the hall.
+
 Usage: python scripts/blender/gen_a52_bongeunsa.py [-- out.glb]   (bpy as a module or blender --python)
 """
 import json

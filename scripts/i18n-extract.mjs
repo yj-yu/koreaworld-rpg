@@ -21,9 +21,10 @@ const ROOT = path.resolve(path.dirname(SCRIPT), '..');
 const HAN = /[가-힣]/;
 const PLACE = /^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)$|(?:특별시|광역시|특별자치도|특별자치시|[가-힣]{2}도|시|군|구|동|읍|면|리|로|길|역|궁|문|산|천|강|섬|봉|공원|광장|시장)$/;
 const SKIP_DIRS = new Set(['node_modules', 'lib', 'chunks', 'korea', 'models', 'textures', 'i18n', 'llm', 'rooms']); // rooms: public/interact/rooms draws only 3D writing inside shops, which stays Korean
+const DRAWN = /places[\\/][a-z-]+-(?:art|shapes)\.js$/; // the same for the drawn signs of public/places: words for the screen belong in the other files
 // Data files whose Korean strings reach the screen (menus, apps, quests, rooms, dialogue, news).
 export const DATA = [
-  'public/phone', 'public/interact', 'public/quests', 'public/racing', 'public/life', 'public/news', 'public/god',
+  'public/phone', 'public/interact', 'public/quests', 'public/racing', 'public/life', 'public/news', 'public/god', 'public/places',
   'public/data/npc', 'public/data/god', 'public/data/news', 'public/data/gov', 'public/data/economy', 'public/data/twin',
   'public/data/social/seoul-social.json', 'public/data/social/korea-social.json',
   'public/data/phone.json', 'public/data/phone-feed.json', 'public/data/city-interact.json', 'public/data/quests-catalog.json', 'public/data/world-static.json',
@@ -43,6 +44,7 @@ function walk(dir, ext, out = []) {
   try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of ents) {
     const p = path.join(dir, e.name);
+    if (DRAWN.test(p)) continue;
     if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(p, ext, out); }
     else if (ext.some(x => e.name.endsWith(x))) out.push(p);
   }

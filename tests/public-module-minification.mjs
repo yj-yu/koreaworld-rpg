@@ -44,8 +44,8 @@ try {
   const html = read('dist/index.html');
   assert.ok(html.includes(classic));
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 3);
-  scripts.shift(); // the versioned fetch()
+  assert.equal(scripts.length, 4);
+  scripts.splice(0, 2); // the guard of the kept copies and the versioned fetch()
   assert.ok(scripts[1][1].length < hud.length - '<script data-minify></script>'.length);
   const window = {};
   runInNewContext(scripts.map(s => s[1]).join('\n'), { window });

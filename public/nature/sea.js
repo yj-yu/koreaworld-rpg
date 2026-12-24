@@ -223,6 +223,8 @@ export function createSea({ THREE }) {
     tick(x, z) {
       const st = G()?.streamer, now = performance.now();
       if (busy || dead || !U || now < next || !st?.korea || !st.hasTerrainAt) return;
+      // Tiles come and go all the time in fast flight. The map reaches 2.5 km, so there it follows the place alone.
+      if (globalThis.__koopRush && hypot(x - X, z - Z) < 1500) return;
       // Built again after 700 m, and when the ground tiles around have come or changed: the land cover at 625 fixed places tells.
       let sig = 7; for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) { const a = (round(x / 700) * 3.5 + i) * 200, b = (round(z / 700) * 3.5 + j) * 200; sig = (sig * 31 + (st.hasTerrainAt(a, b) ? G().coverAt(a, b) + 1 : 0)) | 0; }
       if (sig === seen && hypot(x - X, z - Z) < 700) return;

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { joinBikePaths } from './lib/join-bike-paths.mjs';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
+import { bikeWay } from '../public/nature/jamsu.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/traffic-ext/bike-paths-seoul.json');
@@ -118,7 +119,7 @@ function bake() {
   return {
     version: 1, estimated: false,
     source: 'scripts/bake-seoul-bike-paths.mjs: OpenStreetMap (ODbL) path, footway and cycleway lines of the Seoul near chunks (c 7) along the Han river (public/data/hangang-water.json spine), cycle and walking paths of the riverside parks together',
-    rivers: [{ id: 'hangang', name: '한강', city: '서울', paths }],
+    rivers: [{ id: 'hangang', name: '한강', city: '서울', paths, decks: [bikeWay()] }], // 차가 다니지 않는 잠수교 위
     km: Math.round(paths.reduce((t, p) => t + len(p), 0) / 100) / 10,
   };
 }

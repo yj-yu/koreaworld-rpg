@@ -7,9 +7,10 @@ import { createKit } from './kit.js';
 
 export const SITES = [
   ['namsan-cable', 37.5545, 126.9853, 600, () => import('./namsan-cable.js')],
-  ['namsan-summit', 37.55145, 126.98822, 420, () => import('./namsan-summit.js')],
+  ['namsan-summit', 37.55145, 126.98822, 320, () => import('./namsan-summit.js')],
   ['namsan-tower', 37.55117, 126.98822, 7000, () => import('./namsan-tower.js')],
   ['myeongdong-stalls', 37.5631, 126.9853, 420, () => import('./myeongdong-stalls.js')],
+  ['myeongdong-alley', 37.5628, 126.9847, 330, () => import('./myeongdong-alley.js')],
   ['shinsegae-square', 37.5612, 126.9808, 290, () => import('./shinsegae-square.js')],
   ['myeongdong-cathedral', 37.56327, 126.98731, 130, () => import('./shinsegae-square-cathedral.js')],
   ['namdaemun-market', 37.5592, 126.9776, 420, () => import('./namdaemun-market.js')],

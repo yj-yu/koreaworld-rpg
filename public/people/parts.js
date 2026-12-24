@@ -113,7 +113,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     }
   }
 
-  function sitDown(g, pose) { const i = Math.max(0, g.poses.indexOf(pose)); for (const k of ['position', 'normal']) { const a = g.attributes[k].array, d = g.morphAttributes[k][i].array; for (let j = 0; j < a.length; j++) a[j] += d[j]; } }
+  function sitDown(g, pose) { g.upright = g.attributes.position.array.slice(); const i = Math.max(0, g.poses.indexOf(pose)); for (const k of ['position', 'normal']) { const a = g.attributes[k].array, d = g.morphAttributes[k][i].array; for (let j = 0; j < a.length; j++) a[j] += d[j]; } }
 
   function merge(kind, list) {
     let n = 0, t = 0; for (const { g } of list) { n += g.attributes.position.count; t += g.index.length; }

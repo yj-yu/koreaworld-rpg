@@ -7,13 +7,13 @@ import { farNames } from './pose.js';
 
 // The reflection of a pose. Mirroring the joints alone would turn the shape inside out, so left and right change places as
 // well: what comes out is a proper body whose right hand moves where the left one was. m: 3x4 joint matrices in rows, plane:
-// the z of the glass in the same space, pair: for each joint the one on the other side.
+// where the glass stands on that axis in the same space (0: x, 2: z), pair: for each joint the one on the other side.
 const keep = [];
-export function reflect(m, at, pair, plane) {
+export function reflect(m, at, pair, plane, axis = 2) {
   const n = pair.length * 12; for (let i = 0; i < n; i++) keep[i] = m[at + i];
   for (let j = 0; j < pair.length; j++) {
     const f = pair[j] * 12, o = at + j * 12;
-    for (let r = 0; r < 3; r++) { const s = r === 2 ? -1 : 1, a = f + r * 4, b = o + r * 4; m[b] = -s * keep[a]; m[b + 1] = s * keep[a + 1]; m[b + 2] = s * keep[a + 2]; m[b + 3] = r === 2 ? 2 * plane - keep[a + 3] : keep[a + 3]; }
+    for (let r = 0; r < 3; r++) { const s = r === axis ? -1 : 1, a = f + r * 4, b = o + r * 4; m[b] = -s * keep[a]; m[b + 1] = s * keep[a + 1]; m[b + 2] = s * keep[a + 2]; m[b + 3] = r === axis ? 2 * plane - keep[a + 3] : keep[a + 3]; }
   }
 }
 const across = name => name.replace(/([LR])$/, s => (s === 'L' ? 'R' : 'L'));
@@ -25,17 +25,17 @@ function pairsOf(body, bank) {
   const far = pairs(farNames(bank, body.names)); for (let i = 0; i < FAR_BONES; i++) p.push(n + (far[i] ?? i)); known.set(body.names, p); return p;
 }
 
-// plane: the z of the glass in the world. player(): the body of the player as player.js drew it, or null.
-export async function createMirror({ plane, player }) {
+// plane: the x (axis 0) or z (axis 2) of the glass in the world. player(): the body of the player as player.js drew it, or null.
+export async function createMirror({ axis, plane, player }) {
   const { levels, bank } = await getStage(), twins = new Map(); let me = null, off = false;
 
   function twin(p) {
-    const t = levels.add(p.look, Symbol('mirror'), { shape: p.shape }); if (!t) return null; t.of = p; t.size = p.size;
+    const t = levels.add(p.look, Symbol('mirror'), { shape: p.shape }); if (!t) return null; t.of = p; t.size = p.size; t.least = p === me?.src ? 1 : 2; // a mirror stands farther off than the people themselves
     t.follow = () => {
-      const q = p.position; t.visible = !p.dead && !off && (p.visible || p === me?.src) && Math.abs(q.z - plane) < 20; if (!t.visible) return;
-      t.position.set(q.x, q.y, 2 * plane - q.z); t.yaw = Math.PI - p.yaw; t.clip = p.clip; t.phase = p.phase; t.farClip = p.farClip; t.footing = p.footing; t.pose = p.pose;
+      const q = p.position; t.visible = !p.dead && !off && (p.visible || p === me?.src) && Math.abs((axis ? q.z : q.x) - plane) < 20; if (!t.visible) return;
+      t.position.copy(q); t.position.setComponent(axis, 2 * plane - q.getComponent(axis)); t.yaw = axis ? Math.PI - p.yaw : -p.yaw; t.clip = p.clip; t.phase = p.phase; t.farClip = p.farClip; t.footing = p.footing; t.pose = p.pose;
     };
-    t.turn = (m, at, origin) => reflect(m, at, pairsOf(p.body, bank), plane - origin.z);
+    t.turn = (m, at, origin) => reflect(m, at, pairsOf(p.body, bank), plane - origin.getComponent(axis), axis);
     return t;
   }
   const drop = (p, t) => { levels.remove(t.id); twins.delete(p); };

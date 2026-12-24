@@ -10,6 +10,7 @@ import { spent, whole, onCard } from './spent.js';
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
 import { regroup, split } from './clusters.js';
+import { packNormals, STEP, RUN, FEW, SPAN } from '../public/lib/tile-ready.js';
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 const MAXD = 4096; // 페이지,패스당 최대 드로우(64² ID 텍스처)
@@ -30,24 +31,6 @@ export const inSphere = (P, x, y, z, r) => {
 };
 // Normals go to the card in 8 bytes instead of 12, 16 bits an axis. Uploads count in 32-bit words, so the numbers travel as such.
 const WORDS = { normal: 2 };
-// Handled between two pauses. With 4096 one slice in a few hundred took about 2 ms, probably before the browser had compiled the loop.
-const STEP = 1024;
-function* packNormals(norm, sliced) {
-  const n = norm.length / 3, out = new Int16Array(n * 4), step = sliced ? STEP : Math.max(1, n);
-  for (let k = 0; k < n; k += step) {
-    packRange(out, norm, k, Math.min(n, k + step));
-    if (k + step < n) yield;
-  }
-  return new Uint32Array(out.buffer);
-}
-function packRange(out, src, k, end) {
-  for (let i = k * 3, j = k * 4; k < end; k++, i += 3, j += 4) {
-    out[j] = Math.max(-1, Math.min(1, src[i])) * 32767; out[j + 1] = Math.max(-1, Math.min(1, src[i + 1])) * 32767; out[j + 2] = Math.max(-1, Math.min(1, src[i + 2])) * 32767;
-  }
-}
-// Large packs are cut into runs of neighbouring triangles, so a tile you stand in does not also draw what is behind you.
-// A run ends at RUN triangles, or earlier when it would stretch past SPAN metres. The drawing order never changes.
-const RUN = 512, FEW = 96, SPAN = 60;
 // Every run is a call for the driver: draw through a hidden gap shorter than this many indices.
 const GAP = 384;
 const inBox = (P, B, o) => {
@@ -385,11 +368,11 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     let pool = pools.get(key), page, vs, is;
     if (!pool) pools.set(key, pool = { mat, recv, attrs, pages: [] });
     const nv = pack.pos.length / 3, ni = pack.idx.length;
-    let src = pack.idx, cut = null;
+    let src = pack.idx, cut = pack.cut || null; // the builder may have cut it already (tile-ready.js)
     const large = ni > RUN * 6, flat = name === 'terrain' || name === 'plaza';
     // In a fast flight the ground has to arrive first: such tiles go up whole and are cut later.
-    const wait = large && sliced && fast?.();
-    if (large && !wait) {
+    const wait = large && !cut && sliced && fast?.();
+    if (large && !cut && !wait) {
       if (sliced) yield;
       [src, cut] = yield* runs(pack.pos, src, flat, sliced);
     }
@@ -419,7 +402,8 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
           if (j + step < ni) yield;
         }
       }
-      const norm = pack.norm && (yield* packNormals(pack.norm, sliced));
+      const norm = pack.norm && (pack.packed || (yield* packNormals(pack.norm, sliced)));
+      pack.packed = null;
       const mine = f => !!spare?.includes(f) && whole(pack[f]) && !(wait && f === 'pos');
       r.q = attrs.map(([an, f, sz]) => [G.attributes[an], vs * (WORDS[an] || sz) * 4, WORDS[an] ? norm : pack[f], false, !!WORDS[an] || mine(f)]);
       const ours = !wait && (src !== pack.idx || mine('idx')); // the indices, sorted anew or as they came
@@ -483,5 +467,5 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     upload(renderer, camera);
     return upB > 0;
   }
-  return { prime, advance, prepare, stage, free, recolor, sweep, pools, get pending() { return pending.size; } };
+  return { ready: 1, prime, advance, prepare, stage, free, recolor, sweep, pools, get pending() { return pending.size; } };
 }

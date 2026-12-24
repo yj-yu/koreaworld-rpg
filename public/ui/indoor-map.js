@@ -185,7 +185,7 @@ function cached(key,make) {
 }
 
 export function indoorPlan(st,shop) {
-  const t=st.metro, home=st.home?.active && st.home.room;
+  const t=st.metro, home=st.home?.active && st.home.room?.built && st.home.room;
   if(t) {
     if(t.ride) return null;
     const byStorey=(key,make,label)=>{

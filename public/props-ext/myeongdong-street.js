@@ -14,6 +14,7 @@
 //   Estimates: pole spots, sizes, spacing and looks, what the screens show (own drawings, no real weather or advert), furniture counts, planters.
 //   Drawing: one mesh (+1 draw call on PC and phones, no shadow pass) for signs, posters and screens. Pole bodies and furniture are
 //   boxes in the shared box pool. Built once within RANGE of the area, 4 ms per frame, hidden beyond it.
+import { bandsOf, windowRows } from './window-words.js';
 import { boxPool } from './box-pool.js';
 import { hash, inside, streetWall } from './floor-signs.js';
 import { buffers, FIELDS, signWriter, tenants, wallPlan, drawArt, ART, STYLES } from './myeongdong-signs.js';
@@ -169,19 +170,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     for (const o of models) { while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; ray.far = far; const hit = ray.intersectObject(o, false)[0]; if (hit) far = hit.distance; yield; }
     return models.length && far < 7 ? 3.5 - far : 0;
   }
-  // Panels of the floor signs already drawn on a wall. Their module has no list, so the larger quads of its mesh are read.
-  function* floorPanels(o, B) {
-    const p = o?.geometry.attributes.position?.array, out = [];
-    if (!p) return out;
-    for (let i = 0, k = 0; i + 11 < p.length; i += 12) {
-      if (!(++k & 1023)) yield;
-      const h = p[i + 7] - p[i + 1], w = Math.hypot(p[i + 3] - p[i], p[i + 5] - p[i + 2]);
-      if (h > .5 && w > .5 && p[i] > B[0] && p[i] < B[1] && p[i + 2] > B[2] && p[i + 2] < B[3]) out.push([p[i], p[i + 2], p[i + 3], p[i + 5], p[i + 1], p[i + 7]]);
-    }
-    return out;
-  }
-
-  function* house(b, shops, info, all, models, panels, air, roads) {
+  function* house(b, shops, info, all, models, panels, air, roads, faces) {
     const st = G().streamer, B = buffers(), main = streetWall(b, info.signInfo || []), list = tenants(shops, style), r = info.rects || [], v = info.blades || [];
     const glow = [];
     let count = 0, turn = 0;
@@ -198,7 +187,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       }
       for (const q of info.signInfo || []) { const t = along(q[0], q[1]); if (t > -1 && t < wall.len + 1 && q[2] - ground < 4.4) low.push(q[3]); }
       for (let i = 0; i < v.length; i += 4) { const t = along(v[i], v[i + 1]); put(t - .12, t + .12, v[i + 2], v[i + 3]); }
-      for (const q of panels) put(along(q[0], q[1]), along(q[2], q[3]), q[4], q[5]);
+      for (const q of panels) { const t = along(q[0], q[1]); put(t - q[4], t + q[4], q[2], q[3]); }
       for (const a of air) { const t = along(a.x, a.z); put(t - .45, t + .45, a.y - .4, a.y + .75); }
       yield;
       const near = all.filter(o => o !== b && o.pts && o.k !== undefined && o.top > ground + 4 && o.x1 > b.x0 - 3 && o.x0 < b.x1 + 3 && o.z1 > b.z0 - 3 && o.z0 < b.z1 + 3);
@@ -212,7 +201,8 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       // A modelled front has its own windows and boards.
       const mid = hero.length ? yield* wallOffset(hero, wall, wall.len / 2, ground + 2) : 0, plain = Math.abs(mid) < .03;
       const front = hasShopfront(wall, roads);
-      const plan = wallPlan(wall.len, height, [...names.slice(rot), ...names.slice(0, rot)], taken, { open, glass: !area.plain && plain && !front && b.fl === false, seed, low, front: plain && front, trade: !wall.side && more, style });
+      const bands = faces && !hero.length && names.length ? bandsOf(windowRows(faces, wall), ground + 3.5).map(y => y - ground) : [];
+      const plan = wallPlan(wall.len, height, [...names.slice(rot), ...names.slice(0, rot)], taken, { open, glass: !area.plain && plain && !front && b.fl === false, seed, low, front: plain && front, trade: !wall.side && more, style, bands });
       const probed = new Map();
       let lamps = 0;
       for (const s of plan) {
@@ -296,10 +286,13 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
   }
 
   function* build(tiles, all, models, floor, air, tag) {
-    const panels = yield* floorPanels(floor, [X0, X1, Z0, Z1]);
+    // Boards and window words of the floor signs already drawn: [x, z, y0, y1, half width]
+    const panels = [], R = floor && globalThis.__floorSigns?.rects || [];
+    for (let i = 0; i < R.length; i += 7) if (R[i] > X0 && R[i] < X1 && R[i + 1] > Z0 && R[i + 1] < Z1) panels.push(R.slice(i, i + 5));
+    yield;
     let changed = !mesh, count = 0;
     const live = new Set();
-    for (const { shops, blds, info, id, ways } of tiles) {
+    for (const { shops, blds, info, id, ways, faces } of tiles) {
       const of = new Map(), roads = [];
       let n = 0;
       for (const r of ways) if (r.c <= 6) for (let i = 0; i + 1 < r.pts.length; i++) {
@@ -321,10 +314,10 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
         live.add(b);
         const close = panels.filter(q => q[0] > b.x0 - 2 && q[0] < b.x1 + 2 && q[1] > b.z0 - 2 && q[1] < b.z1 + 2), old = houses.get(b);
         // Signs stay where they are when the floor signs go out of range again.
-        const seen = Math.max(old?.seen || 0, close.length), sig = [id, names.length, seen, tag].join();
+        const seen = Math.max(old?.seen || 0, close.length), sig = [id, names.length, seen, tag, !!faces || !!old?.faces].join();
         if (old?.sig !== sig) {
           const cold = air.filter(a => a.x > b.x0 - 2 && a.x < b.x1 + 2 && a.z > b.z0 - 2 && a.z < b.z1 + 2);
-          houses.set(b, { sig, seen, ...yield* house(b, names, info, all, models, close, cold, roads) }); changed = true;
+          houses.set(b, { sig, seen, faces: !!faces || !!old?.faces, ...yield* house(b, names, info, all, models, close, cold, roads, faces) }); changed = true;
         }
         yield;
       }
@@ -402,7 +395,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     try {
       if (!material) { makeMaterial(near[0][2].signMesh.material); W = signWriter(THREE, atlas); }
       const tiles = [];
-      for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], info: e.signMesh.userData, ways: st.roadsOfChunk(tx, tz) || [] });
+      for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], info: e.signMesh.userData, ways: st.roadsOfChunk(tx, tz) || [], faces: globalThis.__reliefStats?.of?.(tx + ',' + tz) });
       const run = build(tiles, tiles.flatMap(t => t.blds), models, floor, g.wallUnits?.items || [], tag);
       await new Promise((done, fail) => {
         const step = () => {

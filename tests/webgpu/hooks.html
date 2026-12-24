@@ -8,6 +8,7 @@ import * as T from 'three';
 import { RenderTarget } from 'three/webgpu';
 import { rendererReady } from '/src/webgpu/renderer.js';
 import { getSignAtlas, getSignMaterial } from '/src/sign-glyphs.js';
+import { createStrips } from '/src/webgpu/light/street-glass.js';
 import { createDogs, dogOf } from '/public/people/dogs.js';
 import { createFacadeRelief } from '/public/props-ext/facade-relief.js';
 const W = 480, H = 270, errors = [], old = console.error;
@@ -46,6 +47,24 @@ window.api = {
     for (let i = 0; i < 12; i++) await step(); const { calls } = seen; want = 1; await draw(24); const lit = await shot(), at = (H / 2 * W + W / 2 + Math.round(1 / M)) * 4;
     scene.remove(...boxes);
     return { calls, right: seen.camera === seen.calls, objects: seen.objects.size, quick: R.picture.quick.drawn > quick, dark: dark[at], lit: lit[at] };
+  },
+  // A view for the glass (light/street-glass.js), read by a shader of the game: red above, green below, blue on the right.
+  async glass() {
+    const flat = (c, x, y, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c })); m.position.set(x, 50 + y, -10); scene.add(m); return m; };
+    const walls = [flat(0xff0000, -5, 5, 10, 10), flat(0x00ff00, -5, -5, 10, 10), flat(0x0000ff, 5, 0, 10, 20)], view = new T.PerspectiveCamera(90, 1, 1, 100); view.position.set(0, 50, 0);
+    await draw(8); const before = await shot(), strips = createStrips(R), S = 64, one = strips.target(4 * S, S), two = strips.target(4 * S, S), { aside } = R.picture.chain(scene), stats = { made: 0 };
+    const { createRenderObject: make } = R._objects; R._objects.createRenderObject = function (...a) { if (walls.includes(a[4])) stats.made++; return make.apply(this, a); };
+    // The walls are out of the usual view, so the first turns only build them.
+    const { picture } = R, takes = picture.takes; picture.takes = () => false; let done = false;
+    for (let i = 0; i < 40; i++) { done = strips.face(scene, view, aside.world, aside.targets, aside.context(), one, 1, S); strips.blend(one, two, 1); picture.takes = takes; await step(); picture.takes = () => false; }
+    picture.takes = takes; R._objects.createRenderObject = make;
+    const target = R.getRenderTarget(); await draw(24); const after = await shot(), m = new T.MeshBasicMaterial({ color: 0 });
+    m.onBeforeCompile = s => { s.uniforms.uStrip = { value: two.texture }; s.vertexShader = 'varying vec2 vAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = uv;'); s.fragmentShader = 'varying vec2 vAt;\nuniform sampler2D uStrip;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = textureLod(uStrip, vAt, 0.).rgb;'); };
+    m.customProgramCacheKey = () => 'strip-test';
+    const sheet = new T.Mesh(new T.PlaneGeometry(4, 1).rotateX(-Math.PI / 2), m); sheet.position.y = .05; scene.add(sheet); await draw(24); const seen = await shot();
+    const at = (u, v) => { const i = ((H / 2 - Math.round((v - .5) / M)) * W + W / 2 + Math.round((u - .5) * 4 / M)) * 4; return [...seen.slice(i, i + 3)]; };
+    scene.remove(sheet, ...walls); strips.dispose();
+    return { done, target, made: stats.made, off: apart(before, after).n, red: at(.32, .8), green: at(.32, .2), blue: at(.45, .5) };
   },
   // A letter that comes later. Returns the bytes and copies sent for it, and how far the picture is from one with the whole sheet sent again.
   async letters() {

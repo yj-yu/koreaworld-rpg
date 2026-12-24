@@ -33,7 +33,7 @@ export function createShelf(base, fetcher = get) {
   const shelf = {
     small: () => false, path: (name, type) => `${name}.${type}`,
     ready: fetcher(`${base}list.json`, 'json').catch(() => null).then(l => {
-      if (l?.small) { const has = { kpl: new Set(l.small.kpl), webp: new Set(l.small.webp) }; shelf.small = (name, type = 'webp') => has[type].has(name); shelf.path = (name, type, small = false) => `${small && has[type].has(name) ? 'small/' : ''}${name}.${type}?v=${l.v}`; }
+      if (l?.small) { const has = { kpl: new Set(l.small.kpl), webp: new Set(l.small.webp) }; shelf.small = (name, type = 'webp') => has[type].has(name); shelf.path = (name, type, small = false) => { const file = `${small && has[type].has(name) ? 'small/' : ''}${name}.${type}`; return `${file}?${l.k?.[file] || 'v=' + l.v}`; }; } // k: a key for each file, from the build
       return shelf;
     }),
   };

@@ -3,6 +3,8 @@
 // cars or per-car work could land unseen; PR 708 added about 70 cars there, which cost about 2 ms a frame on the reference Mac.
 // The update time is divided by a fixed reference loop timed in the same process, so a slow or busy runner moves both.
 // Raise a limit here only together with a Mac measurement in the PR (frame JS with the change on and off).
+// The day is fixed: Seoul weekends and holidays run a fuller noon (dayLevel, RX.rushDensity weekend curve), so with the real date the count
+// went from 157 to 170 on Christmas and every weekend and the nightly failed without any change. Wednesday first, then a Sunday with its own limit.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -12,7 +14,7 @@ import { loadTrafficPack } from '../src/fleet/models.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 
-const LIMIT = { cars: 165, update: .5 }; // 2026-12-23 cloud: 157 cars, update 0.28 to 0.35 reference loops (0.09 to 0.25 on a busy machine); before PR 797 and 805 0.52 to 0.68
+const LIMIT = { cars: 165, weekend: 178, update: .5 }; // 2026-12-23 cloud: 157 cars, update 0.28 to 0.35 reference loops (0.09 to 0.25 on a busy machine); before PR 797 and 805 0.52 to 0.68
 
 const rd = f => fs.readFileSync(f), js = f => JSON.parse(rd(f));
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -31,7 +33,7 @@ globalThis.fetch = async url => {
 globalThis.postMessage = () => {};
 setTrafficMeta(meta);
 await loadTrafficPack('models/traffic-pack.fmb');
-globalThis.__game = { env: { tod: 'noon' } };
+globalThis.__game = { env: { tod: 'noon' }, weekday: 3, month: 12 }; // a Wednesday in December, whatever the date of the run
 globalThis.__koopTrafficX = 1; // every extra slot in service, as on a desktop with room
 
 const coll = { hasRoad: () => true, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
@@ -50,7 +52,15 @@ for (let r = 0; r < 6; r++) {
 }
 refs.sort((a, b) => a - b); ms.sort((a, b) => a - b); // medians: another process on the machine stretches a few updates a lot
 const per = ms[150], avg = cars / 300, refMs = refs[3], upd = per / refMs;
-console.log(`[traffic-cost] Gangnam Station, all extra slots: ${avg.toFixed(1)} cars (peak ${peak}), update ${per.toFixed(2)} ms, reference ${refMs.toFixed(2)} ms, ${upd.toFixed(2)} reference loops (limits ${LIMIT.cars} cars, ${LIMIT.update})`);
+// Sunday noon (2026-12-24 cloud: 170 cars, update cost the same as on Wednesday within noise): the weekend curve fills the ring again
+globalThis.__game.weekday = 0;
+for (let i = 0; i < 600; i++) traffic.update(1 / 30, st.pos, null, []);
+let we = 0; const msW = [];
+for (let i = 0; i < 150; i++) { const t = performance.now(); traffic.update(1 / 30, st.pos, null, []); msW.push(performance.now() - t); we = Math.max(we, traffic.agents.reduce((k, a) => k + (a.active ? 1 : 0), 0)); }
+msW.sort((a, b) => a - b); const updW = msW[75] / refMs;
+console.log(`[traffic-cost] Gangnam Station, all extra slots: ${avg.toFixed(1)} cars (peak ${peak}), update ${per.toFixed(2)} ms, reference ${refMs.toFixed(2)} ms, ${upd.toFixed(2)} reference loops (limits ${LIMIT.cars} cars, ${LIMIT.update}); Sunday peak ${we}, ${updW.toFixed(2)} reference loops (limit ${LIMIT.weekend} cars)`);
 assert.ok(peak <= LIMIT.cars, `Gangnam runs ${peak} cars, limit ${LIMIT.cars}: measure frame JS on a real machine before raising it`);
+assert.ok(we <= LIMIT.weekend, `Gangnam runs ${we} cars on a Sunday, limit ${LIMIT.weekend}: measure frame JS on a real machine before raising it`);
+assert.ok(updW <= LIMIT.update, `one Sunday traffic update at Gangnam costs ${updW.toFixed(2)} reference loops, limit ${LIMIT.update}`);
 assert.ok(upd <= LIMIT.update, `one traffic update at Gangnam costs ${upd.toFixed(2)} reference loops, limit ${LIMIT.update}: measure frame JS on a real machine`);
 process.exit(0);

@@ -34,6 +34,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from hero_output import export_hero  # noqa: E402
+import atlantis_way  # noqa: E402
 
 DATA = json.load(open(os.path.join(HERE, 'data', 'a79-magic-island-osm.json'), encoding='utf-8'))
 SITE = os.path.join(HERE, 'data', 'a79-magic-island-site.json')
@@ -93,6 +94,37 @@ class Bucket:
         self.f.append(tuple(range(k, k + len(pts))))
         self.c += [linear(h, s) for h, s in zip(cols, sh)]
         self.uv += uv or [(0, 0)] * len(pts)
+
+    def pierce(self, planes, first=0):
+        """Cut a convex hole through the faces from number `first` on. planes: (point, normal pointing out of the hole)."""
+        old, self.f, k0 = self.f, self.f[:first], len(self.v)
+        planes = [(np.array((p[0], -p[2], p[1]), float), np.array((n[0], -n[2], n[1]), float)) for p, n in planes]
+        for f in old[first:]:
+            row = [np.array((*self.v[i], *self.n[i], *self.c[i], *self.uv[i]), float) for i in f]
+            if any(all((q[:3] - p) @ n >= 0 for q in row) for p, n in planes):
+                self.f.append(f)
+                continue
+            nc, rest = len(self.c[f[0]]), row
+            for p, n in planes:
+                out, inn = [], []
+                for a, b in zip(rest, rest[1:] + rest[:1]):
+                    da, db = (a[:3] - p) @ n, (b[:3] - p) @ n
+                    (out if da > 0 else inn).append(a)
+                    if (da > 0) != (db > 0):
+                        m = a + (b - a) * (da / (da - db))
+                        out.append(m)
+                        inn.append(m)
+                if len(out) > 2:
+                    k = len(self.v)
+                    for q in out:
+                        self.v.append(tuple(q[:3]))
+                        self.n.append(tuple(q[3:6]))
+                        self.c.append(tuple(q[6:6 + nc]))
+                        self.uv.append(tuple(q[6 + nc:]))
+                    self.f.append(tuple(range(k, k + len(out))))
+                rest = inn
+                if len(rest) < 3:
+                    break
 
     def obj(self, image):
         me = bpy.data.meshes.new(self.name)
@@ -816,24 +848,58 @@ def monorail():
     for x, z in pts:
         t = min(1, max(0, (z + 106) / 88))
         path.append((x, 16.6 + (9.6 - 16.6) * t, z))
-    path = smooth_path(path, 8.5)
+    path = smooth_path(path, 4.0)
+    boats = atlantis_way.way()['p']
     for i, (a, b) in enumerate(zip(path, path[1:])):
         beam(a, b, .8, .8, RAIL)
         beam(a + (0, .45, 0), b + (0, .45, 0), 1.35, .16, RAIL_HI)
-        if i % 2 and a[2] > -72 and not any(pip((a[0], a[2]), q) for q in SOLIDS):
+        # the posts keep clear of the water ride
+        a = next((q for q in (a + (b - a) * k for k in (0, .5, 1, -.5, -1, 1.5)) if np.hypot(boats[:, 0] - q[0], boats[:, 2] - q[2]).min() > 2.2), None) if i % 4 == 3 else None
+        if a is not None and a[2] > -72 and not any(pip((a[0], a[2]), q) for q in SOLIDS):
             lathe(a[0], a[2], [(.42, BED), (.36, a[1] - .35)], STEEL, 7)
             beam((a[0] - .8, a[1] - .5, a[2]), (a[0] + .8, a[1] - .5, a[2]), .5, .4, STEEL)
-    # two trains of four cars
-    for start in (12, 40):
-        for k in range(4):
-            i = min(len(path) - 2, start + k)
-            a, b = path[i], path[i + 1]
-            c, d = (a + b) / 2, b - a
-            ang = math.atan2(d[2], d[0])
-            L = float(np.linalg.norm(d)) * .93
-            box(c[0], c[2], ang, L, 1.9, c[1] + .5, c[1] + 1.25, 0xb94a44 if start == 22 else 0x3f7fb8, bottom=True)
-            box(c[0], c[2], ang, L * .94, 1.75, c[1] + 1.25, c[1] + 2.1, GLASS, top=False)
-            box(c[0], c[2], ang, L, 1.95, c[1] + 2.1, c[1] + 2.35, WHITE)
+    Path('public/rides/rail-way.js').write_text(
+        '// Written by scripts/blender/gen_a79_magic_island.py: the top of the monorail beam from end to end, x, y, z in metres of the island (outline: OpenStreetMap, heights: estimate).\n'
+        'export const RAIL = ' + json.dumps([[round(float(v), 2) for v in (q[0], q[1] + .53, q[2])] for q in path], separators=(',', ':')) + ';\n')
+    # openings in the wall of the indoor park (outline in gen-lotte-adventure.mjs). They stand still, but belong to the moving mesh: it shows
+    # one side only, so whoever waits in the train looks out through them
+    f = Face((-77.2, -129.7), (-46.7, -139.2))
+    with Moving('gates', 0, 0, 0):
+        for a, b in ((path[0], path[2]), (path[-1], path[-3])):
+            d0, d1 = (sum((q[k] - o) * m for k, o, m in ((0, f.o[0], f.n[0]), (2, f.o[1], f.n[1]))) for q in (a, b))
+            c = a + (b - a) * (d0 / (d0 - d1))
+            s = min(f.L - 1.5, max(1.25, (c[0] - f.o[0]) * f.t[0] + (c[2] - f.o[1]) * f.t[1]))
+            P.poly([f.at(s + u, c[1] + v, .16) for u, v in ((-1.25, -.9), (1.25, -.9), (1.25, 3.3), (-1.25, 3.3))], 0x0b0c0f, [(0, v_of('plain', .5))] * 4)
+            for u in (-1.25, 1.25):
+                beam(f.at(s + u, c[1] - .9, .3), f.at(s + u, c[1] + 3.3, .3), .22, .4, STEEL_DARK, ends=True)
+            beam(f.at(s - 1.36, c[1] + 3.4, .45), f.at(s + 1.36, c[1] + 3.4, .45), .8, .24, STEEL_DARK, ends=True)
+            print('[magic-island] monorail gate at', round(s, 1), 'of', round(f.L, 1), 'm, nearest approach', round(float(d0), 1), round(float(d1), 1))
+    # two trains of three open cars, 18 seats in all. Every car is drawn round the place where it stands on the beam, front towards z
+    for t, body_col in (('rail', 0x3f7fb8), ('rail2', 0xb94a44)):
+        for k in range(3):
+            with Moving(f'{t}-{k}', 0, 0, 0, rows=[[x, .86, z] for z in (1.25, 0, -1.25) for x in (.42, -.42)]):
+                a90 = math.pi / 2
+                box(0, 0, a90, 4.3, 1.72, .28, .42, STEEL_DARK, bottom=True)
+                for g in (1, -1):
+                    box(g * .82, 0, a90, 4.3, .09, .42, 1.12, body_col)
+                    box(g * .82, 0, a90, 4.3, .12, 1.12, 1.19, WHITE)
+                    box(g * .72, 0, a90, 3.2, .12, -.62, .3, STEEL_DARK)            # skirts that hold the guide wheels to the beam
+                    for z in (-2.05, -.62, .62, 2.05):
+                        beam((g * .82, 1.19, z), (g * .74, 2.28, z), .07, .07, WHITE)
+                    box(0, g * 2.12, a90, .08, 1.72, .42, 1.12, body_col)
+                box(0, 0, a90, 4.6, 1.95, 2.28, 2.36, WHITE, bottom=True)
+                box(0, 0, a90, 4.2, 1.5, 2.36, 2.46, body_col)
+                for z in (1.25, 0, -1.25):
+                    box(0, z, a90, .44, 1.5, .42, .8, 0xd9cdb4)
+                    box(0, z - .28, a90, .1, 1.5, .8, 1.32, 0xd9cdb4)
+                if k == 0:                      # rounded nose with a lamp each side
+                    P.poly([(-.84, .3, 2.16), (.84, .3, 2.16), (.6, .36, 2.75), (-.6, .36, 2.75)], STEEL_DARK, [(0, v_of('plain', .5))] * 4)
+                    P.poly([(-.6, .36, 2.75), (.6, .36, 2.75), (.6, .8, 2.7), (-.6, .8, 2.7)], body_col, [(0, v_of('plain', .5))] * 4)
+                    P.poly([(-.6, .8, 2.7), (.6, .8, 2.7), (.84, 1.19, 2.16), (-.84, 1.19, 2.16)], body_col, [(0, v_of('plain', .5))] * 4, 1.05)
+                    for g in (1, -1):
+                        q = [(g * .6, .36, 2.75), (g * .84, .3, 2.16), (g * .84, 1.19, 2.16), (g * .6, .8, 2.7)]
+                        P.poly(q if g > 0 else q[::-1], body_col, [(0, v_of('plain', .5))] * 4, .95)
+                        P.poly([(g * .42 + u, .58 + v, 2.76) for u, v in ((-.1, -.07), (.1, -.07), (.1, .07), (-.1, .07))], BULB, [(0, v_of('plain', .5))] * 4)
 
 
 def pip(p, r):
@@ -997,6 +1063,7 @@ def hanok():
 
 def atlantis():
     """Sandstone temple on a cliff, its towers, the low dome beside the pond and the blue water track."""
+    first = len(P.f), len(E.f)
     base = turn([(-80.6, 28.0), (-82.6, 39.0), (-77.0, 49.4), (-64.0, 55.4), (-51.5, 55.4), (-45.2, 50.6), (-44.2, 39.0), (-53.6, 30.2), (-63.6, 27.4), (-70.0, 24.6), (-75.4, 22.8)])
     ring = []
     for f in faces(base):
@@ -1047,8 +1114,8 @@ def atlantis():
     lathe(dx, dz, [(1.8, y - .3), (1.8, y + 1.6), (2.2, y + 1.7), (1.9, y + 2.6), (1.0, y + 3.5), (.3, y + 4.0)], WHITE, 12)
     finial(dx, dz, y + 3.9, 2.4)
     # towers in front, white with gilded onion caps
-    for x, z, r, h, k in ((-52.4, 43.6, 1.9, 19.5, 1), (-55.6, 48.6, 1.3, 14.5, 1), (-49.8, 47.6, 1.2, 12.5, 1), (-55.0, 38.6, 1.2, 13.5, 1), (-50.0, 39.6, 1.0, 10.5, 0), (-59.4, 51.6, 1.0, 11.0, 0), (-75.6, 47.0, 1.0, 11.0, 0), (-77.6, 31.6, 1.0, 11.0, 0)):
-        t0, y = Y - 2, Y + h
+    for x, z, r, h, k in ((-52.4, 43.6, 1.9, 19.5, 1), (-56.0, 46.6, 1.3, 14.5, 1), (-49.8, 47.6, 1.2, 12.5, 1), (-55.0, 38.6, 1.2, 13.5, 1), (-50.0, 39.6, 1.0, 10.5, 0), (-62.6, 51.8, 1.0, 11.0, 0), (-75.6, 47.0, 1.0, 11.0, 0), (-77.6, 31.6, 1.0, 11.0, 0)):
+        t0, y = Y - .7, Y + h
         lathe(x, z, [(r * 1.15, t0), (r, Y + h * .5), (r, y - 1.0), (r * 1.4, y - .5), (r * 1.4, y)], WHITE, 10, shade=.98)
         capc = WHITE if k else 0x7fa7ad
         lathe(x, z, [(r * 1.1, y), (r * 1.3, y + r * .8), (r * .9, y + r * 1.7), (r * .25, y + r * 2.5)], capc, 10)
@@ -1097,29 +1164,170 @@ def atlantis():
     cap(r, G + 13.0, STONE)
     solid(r, G + 13)
     SOLIDS.append(r)
-    high = [(-51.5, 14.6, 50.5), (-44, 14.6, 56.5), (-36, 14.8, 64.5), (-30.2, 14.8, 72.4), (-24.6, 14.6, 74.0), (-20.6, 14.0, 69.8), (-22.2, 12.8, 63.4), (-28.6, 10.8, 57.6), (-36.8, 7.8, 51.8), (-43.6, 5.4, 47.0), (-50, 4.6, 44)]
-    low = [(-45.5, 5.0, 52.5), (-40, 3.4, 58.2), (-33.4, 2.6, 65.5), (-27.6, 2.4, 74.6), (-23.8, 2.4, 78.4), (-21.0, 2.4, 74.2), (-16.4, 2.4, 68.0), (-17.2, 2.4, 61.4), (-23.0, 2.6, 53.8), (-30.6, 3.2, 47.4), (-38.0, 4.2, 47.4), (-46.5, 5.2, 46.5)]
-    for path, w, legs in ((high, 2.2, 3), (low, 1.7, 3)):
-        path = smooth_path(path, 2.4)
-        side = []
-        for i, p in enumerate(path):
-            d = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
-            side.append(np.array((-d[2], 0, d[0])) / math.hypot(d[0], d[2]) * w / 2)
-        up = np.array((0, .75, 0))
-        flat_uv = [(0, v_of('plain', .5))] * 4
-        for i in range(len(path) - 1):
-            a, b, s, t = path[i], path[i + 1], side[i], side[i + 1]
-            P.poly((a + s, b + t, b - t, a - s), TRACK, flat_uv)
-            P.poly((a - s - up * .3, b - t - up * .3, b + t - up * .3, a + s - up * .3), STEEL_DARK, flat_uv)
-            for g in (1, -1):
-                o = (a + s * g - up * .3, b + t * g - up * .3, b + t * g + up, a + s * g + up)
-                P.poly(o if g > 0 else o[::-1], TRACK_HI, flat_uv)
-            if i % legs == 1 and not pip((a[0], a[2]), base) and not pip((a[0], a[2]), r):
-                for g in (.8, -.8):
-                    beam((a[0] + s[0] * g, G, a[2] + s[2] * g), a + s * g, .22, .22, STEEL)
-        i = len(path) // 2 + (3 if path is not low else 0)
-        a, b = path[i], path[i + 1]
-        box((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, math.atan2(b[2] - a[2], b[0] - a[0]), 3.4, 1.4, min(a[1], b[1]) + .1, max(a[1], b[1]) + 1.1, YELLOW)
+    flume(base, r, first)
+
+
+def flume(base, block, first_face):
+    """The trough of the water ride. It is one closed way (atlantis_way.py): the boats go up inside the rock, out round the block, back in, and out again through the pond."""
+    own, glow = len(P.f), len(E.f)      # up to here rock and temple, which the way goes through
+    w = atlantis_way.way()
+    p, lean, n = w['p'][:-1], w['lean'][:-1], len(w['p']) - 1
+    (first, last), rock, hall = w['wet'], turn(base), inset(turn(base), 3.4)
+    at = lambda i: p[i % n]
+    ahead = [(at(i + 1) - at(i - 1)) / np.linalg.norm(at(i + 1) - at(i - 1)) for i in range(n)]
+    left = []
+    for i in range(n):
+        a = np.array((ahead[i][2], 0, -ahead[i][0])) / math.hypot(ahead[i][0], ahead[i][2])
+        left.append(a * math.cos(lean[i]) - np.cross(ahead[i], a) * math.sin(lean[i]))
+    up = [np.cross(ahead[i], left[i]) for i in range(n)]
+    out = [not pip((q[0], q[2]), hall if q[1] > 12 else rock) for q in p]
+    flat_uv = [(0, v_of('plain', .5))] * 4
+    W, H = atlantis_way.WIDE, atlantis_way.WALL
+    station = lambda i: i % n < 5 or i % n > n - 6
+    # the bed is blue paint, and pale where the water is churned up
+    def foam(i):
+        k = min(1, max(0, min(i - first + 5, last + 18 - i) / 6))
+        return sum(round((TRACK >> b & 255) * (1 - k) + (0x86bccd >> b & 255) * k) << b for b in (16, 8, 0))
+    near = lambda i: 1.15 if station(i) else 1.3 - .3 * abs((i % n - .5 + 2.5) % 5 - 2.5)        # walls are lighter by a lamp, one every 6 m
+    for i in range(n):
+        k = (i + 1) % n
+        a, b, s, t = p[i], p[k], left[i] * W, left[k] * W
+        # normals run on from one length to the next, so the bends look smooth
+        P.poly((a + s, a - s, b - t, b + t), [foam(i), foam(i), foam(i + 1), foam(i + 1)], flat_uv, 1, [up[i], up[i], up[k], up[k]])
+        for g in (1, -1):
+            if station(i) and g > 0:
+                continue
+            if out[i] or out[k]:                    # outer face and rim: the sides are 7 cm thick, or they would shade themselves
+                e, f = left[i] * g * .07, left[k] * g * .07
+                o = (a + s * g + e - up[i] * .2, b + t * g + f - up[k] * .2, b + t * g + f + up[k] * H, a + s * g + e + up[i] * H)
+                side = [left[i] * g, left[k] * g, left[k] * g, left[i] * g]
+                P.poly(o if g > 0 else o[::-1], TRACK_HI, flat_uv, 1, side)
+                o = (a + s * g + up[i] * H, a + s * g + e + up[i] * H, b + t * g + f + up[k] * H, b + t * g + up[k] * H)
+                P.poly(o[::-1] if g > 0 else o, TRACK_HI, flat_uv, 1, [up[i]] * 4)
+                if i % 2:                           # a small lamp on the outer face, lit after dark
+                    c, d, w2 = (a + b) / 2 + (s + t) / 2 * g + left[i] * g * .085 + up[i] * .35, ahead[i] * .16, up[i] * .08
+                    o = (c - d - w2, c + d - w2, c + d + w2, c - d + w2)
+                    E.poly(o if g > 0 else o[::-1], LAMP, None)
+            m = (a + s * g, a + s * g + up[i] * H, b + t * g + up[k] * H, b + t * g)
+            P.poly(m if g > 0 else m[::-1], TRACK_HI, flat_uv, .8, [v * -1 for v in (left[i], left[i], left[k], left[k])])
+        if out[i] or out[k]:
+            P.poly((a + s - up[i] * .2, b + t - up[k] * .2, b - t - up[k] * .2, a - s - up[i] * .2), STEEL_DARK, flat_uv)
+        else:                                       # the tunnel in the rock, seen from the boat. In the station it is wider, with a platform on the left
+            box_at = lambda q, j: [p[q] + np.array((ahead[q][2], 0, -ahead[q][0])) / math.hypot(ahead[q][0], ahead[q][2]) * u + (0, v, 0) for u, v in ((3.8 if station(j) else 1.75, -.5), (3.8 if station(j) else 1.75, 3.1), (-1.75, 3.1), (-1.75, -.5))]
+            c, d = box_at(i, i), box_at(k, i + 1)
+            for q in range(4):
+                e = (q + 1) % 4
+                P.poly((c[q], c[e], d[e], d[q])[::-1], (0x6b625a, 0x4a4540, 0x6b625a, 0x35322f)[q], flat_uv, [near(j) * h for j, h in zip((i, i, i + 1, i + 1), ((.6, 1.15, 1.15, .6), (1.15,) * 4, (1.15, .6, .6, 1.15), (.6,) * 4)[q])][::-1])
+            if station(i) and station(i + 1):
+                f = lambda q, u, v: p[q] + left[q] * u + (0, v, 0)
+                P.poly((f(i, 3.8, .55), f(i, W, .55), f(k, W, .55), f(k, 3.8, .55)), 0x8d8478, flat_uv)
+                P.poly((f(i, W, .55), f(i, W, -.2), f(k, W, -.2), f(k, W, .55)), YELLOW, flat_uv, .9)
+                E.poly((f(i, 2.6, 3.0), f(k, 2.6, 3.0), f(k, 2.2, 3.0), f(i, 2.2, 3.0))[::-1], LAMP, None)
+            elif i % 5 == 0:
+                f = lambda q, u, v: p[q] + left[q] * u + (0, v, 0)
+                E.poly((f(i, .15, 3.0), f(k, .15, 3.0), f(k, -.15, 3.0), f(i, -.15, 3.0))[::-1], LAMP, None)
+        a0 = (a[0], a[2])
+        if i % 3 == 1 and out[i] and out[(i + 2) % n] and out[i - 2] and not pip(a0, block):
+            for g in (.8, -.8):
+                foot = a + s * g
+                under = min((math.hypot(q[0] - foot[0], q[2] - foot[2]) for q in p if q[1] < a[1] - 2), default=9)
+                if under > 2 and not pip((foot[0], foot[2]), block):
+                    beam((foot[0], G, foot[2]), foot - up[i] * .22, .22, .22, STEEL)
+                    BLOCKS.append((foot[0], foot[2], .3))
+    # mouths of the tunnels: a hole through rock and wall, with a stone frame round the dark, wherever the way goes through the wall
+    for i in range(n):
+        k = (i + 1) % n
+        if out[i] == out[k]:
+            continue
+        c, f = (p[i] + p[k]) / 2, ahead[i] if out[k] else -ahead[i]
+        ang, u = math.atan2(f[2], f[0]), np.array((f[0], 0, f[2])) / math.hypot(f[0], f[2])
+        v, e = np.array((u[2], 0, -u[0])), c + u * 1.1
+        hole = [(c + v * g * 1.75, v * g) for g in (1, -1)] + [(c + (0, 3.25, 0), np.array((0, 1, 0))), (c - (0, .85, 0), np.array((0, -1, 0))), (c + u * 3.2, u), (c - u * 3.2, -u)]
+        for bucket, k0, k1 in ((P, first_face[0], own), (E, first_face[1], glow)):
+            tail, bucket.f = bucket.f[k1:], bucket.f[:k1]
+            bucket.pierce(hole, k0)
+            k1 = len(bucket.f)
+            bucket.f += tail
+            if bucket is P:
+                own = k1
+            else:
+                glow = k1
+        for g in (1, -1):
+            q = e + v * g * 2.15
+            box(q[0], q[2], ang, 2.6, .8, c[1] - 1.6, c[1] + 3.3, SAND, 'ashlar')
+        box(e[0], e[2], ang, 2.8, 5.5, c[1] + 3.3, c[1] + 4.1, STONE_LIGHT, bottom=True)
+        box(e[0], e[2], ang, 2.6, 5.1, c[1] - 2.0, c[1] - .85, SAND, 'ashlar', bottom=True)
+    # way in for people: a stone porch on the side of the bridge
+    f = min(faces(rock), key=lambda f: math.dist(f.at(f.L / 2, 0)[::2], (-58.6, 28.8)))
+    m, ang = f.L / 2, math.atan2(f.t[1], f.t[0])
+    for g in (-1, 1):
+        q = f.at(m + g * 1.9, 0, 1.2)
+        box(q[0], q[2], ang, .9, 3.0, G, G + 3.6, SAND, 'ashlar')
+        lathe(*f.at(m + g * 1.9, 0, 2.3)[::2], [(.5, G + 3.6), (.62, G + 4.3), (.4, G + 4.9), (0, G + 5.6)], [WHITE, WHITE, GOLD, GOLD], 8)
+    q = f.at(m, 0, 1.2)
+    box(q[0], q[2], ang, 4.9, 3.2, G + 3.6, G + 4.3, STONE_LIGHT, bottom=True)
+    q = f.at(m, 0, 2.95)
+    box(q[0], q[2], ang, 3.4, .16, G + 3.0, G + 3.6, TRACK, bottom=True)
+    quad('plain', f.at(m - 1.5, G, 2.0), f.at(m + 1.5, G, 2.0), f.at(m + 1.5, G + 3.6, 2.0), f.at(m - 1.5, G + 3.6, 2.0), 0x14161a, .3)
+    lot([f.at(m + a, 0, d)[::2] for a, d in ((-2.4, 0), (-2.4, 2.7), (2.4, 2.7), (2.4, 0))], G + 4)
+    print('[magic-island] way into the water ride', [round(v, 2) for v in f.at(m, G, 4.2)])
+
+    # two boats, bow towards z, and the drops they throw up
+    for name in ('boat', 'boat2'):
+        with Moving(name, 0, 0, 0, rows=[[x, .66, z] for z in (.6, -.28, -1.16) for x in (.29, -.29)]):
+            hull = [(-.62, -1.62), (.62, -1.62), (.62, 1.0), (.36, 1.55), (-.36, 1.55), (-.62, 1.0)]
+            for (x0, z0), (x1, z1) in zip(hull, hull[1:] + hull[:1]):
+                lift = lambda z: .16 * max(0, z - .6)
+                o = [(x0 * .93, .1 + lift(z0), z0 * .98), (x1 * .93, .1 + lift(z1), z1 * .98), (x1, .62 + lift(z1), z1), (x0, .62 + lift(z0), z0)]
+                P.poly(o[::-1], YELLOW, flat_uv)
+                P.poly([(a * .93, y, c * .95) for a, y, c in o], 0x6b5a2c, flat_uv, .8)
+                q = [(x0, .62 + lift(z0), z0), (x1, .62 + lift(z1), z1), (x1 * 1.05, .74 + lift(z1), z1 * 1.02), (x0 * 1.05, .74 + lift(z0), z0 * 1.02)]
+                P.poly(q[::-1], TRACK, flat_uv)
+                P.poly([(a * .93, y, c * .95) for a, y, c in q], TRACK, flat_uv, .8)
+            P.poly([(x * .84, .24, z * .94) for x, z in hull][::-1], 0x3a3d42, [(0, v_of('plain', .5))] * 6)
+            P.poly([(.36, .8, 1.55), (-.36, .8, 1.55), (-.62, .72, 1.04), (.62, .72, 1.04)][::-1], YELLOW, flat_uv)
+            for z in (.6, -.28, -1.16):
+                box(0, z, math.pi / 2, .42, 1.06, .24, .62, 0x2c3a4c)
+                box(0, z - .27, math.pi / 2, .1, 1.06, .62, 1.14, 0x2c3a4c)
+                beam((-.5, .92, z + .42), (.5, .92, z + .42), .05, .05, STEEL)
+    for q in range(6):
+        with Moving('spray%d' % q, 0, 0, 0):        # a place in metres here is a speed in metres a second (see spray() in ride-motion.js)
+            for k in range(150):                    # thin streaks along their flight: many low and wide, some high
+                g, e = 1 if k % 2 else -1, RND.random()
+                c = np.array((g * RND.uniform(1.0, 3.6), RND.uniform(1.2, 2.6) + 3.2 * e ** 3, RND.uniform(-.8, 4.2)))
+                f, r = c / np.linalg.norm(c), RND.uniform(.02, .045)
+                q = np.cross(f, (0, 0, 1))
+                t = (c - f * r * 8, c + q * r, c - q * r)
+                P.poly(t, 0xf4f8f9, flat_uv[:3], 1, [(0, 1, 0)] * 3)
+                P.poly(t[::-1], 0xf4f8f9, flat_uv[:3], 1, [(0, 1, 0)] * 3)
+    # The wave at the bow stands still beside the boat: strands of water that leave the hull and fall in a curve, with foam where they land and behind the stern.
+    # The part keeps the shape of a boat at full speed, the game makes it smaller as the boat slows down.
+    with Moving('wave', 0, 0, 0):
+        spot = [(0, v_of('plain', .5))]
+        for k in range(46):
+            g, e = 1 if k % 2 else -1, RND.random()
+            c, u = np.array((g * RND.uniform(.5, .66), .22, 1.35 - 1.9 * e)), np.array((g * RND.uniform(1.0, 2.6), RND.uniform(2.0, 3.6) * (1 - .5 * e), -RND.uniform(1.5, 5.0)))
+            T, wide = 2 * u[1] / 9.81 + .05, RND.uniform(.03, .1)
+            at = [c + u * t + np.array((0, -4.905 * t * t, 0)) for t in (0, T * .3, T * .65, T)]
+            half = [np.array((0, .25, 1)) * wide * f for f in (.6, 1, .8, .15)]
+            for a, b, ha, hb in zip(at, at[1:], half, half[1:]):
+                q, col = (a - ha, b - hb, b + hb, a + ha), 0xf4f8f9 if RND.random() < .7 else 0xcfe3ea
+                P.poly(q, col, spot * 4, 1, [(0, 1, 0)] * 4)
+                P.poly(q[::-1], col, spot * 4, 1, [(0, 1, 0)] * 4)
+        for k in range(46):                     # foam on the bed, thinning out behind
+            z, turn_by, r = 1.2 - 5.2 * RND.random() ** 1.3, RND.uniform(0, TAU), RND.uniform(.06, .22)
+            c = (RND.uniform(-.98, .98), .05 + .0004 * k, z)
+            P.poly([(c[0] + r * RND.uniform(.6, 1) * math.sin(turn_by + TAU * j / 6), c[1], c[2] + 1.7 * r * RND.uniform(.6, 1) * math.cos(turn_by + TAU * j / 6)) for j in range(6)], 0xeef5f6, spot * 6, 1, [(0, 1, 0)] * 6)
+    row = lambda i: [round(float(v), 3) for v in (*w['p'][i], w['lean'][i], w['t'][i])]
+    first_out = next(i for i in range(n) if out[i])
+    spans = [i for i in range(n) if out[i] != out[i - 1]]
+    assert len(spans) == 4 and spans[0] == first_out
+    text = lambda v: json.dumps(v, separators=(',', ':'))
+    Path('public/rides/boat-way.js').write_text(
+        '// Written by scripts/blender/gen_a79_magic_island.py from atlantis_way.py: the way of the boats of the water ride, in metres of the island.\n'
+        '// A row is x, y, z, lean in radians (left turns lean left), seconds since the start. OPEN: when a boat is out of the rock. WET: when it splashes.\n'
+        'export const WAY = ' + text([row(i) for i in range(n + 1)]) + ';\n'
+        'export const OPEN = ' + text([[row(spans[0])[4], row(spans[1])[4]], [row(spans[2])[4], row(spans[3])[4]]]) + ', WET = ' + text([row(first)[4], row(last)[4]]) + ';\n')
 
 
 # ---------------------------------------------------------------- rides

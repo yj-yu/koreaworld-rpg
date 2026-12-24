@@ -484,7 +484,7 @@
     },
     {
       "id": "eetaekim-heritage-codex",
-      "name": "Codex (heritage surveys, PRs #593 and #972)",
+      "name": "Codex (PRs #593, #972, #992, #1006 and #1376)",
       "kind": "machine",
       "owner": "eetaekim",
       "match": [],
@@ -494,7 +494,10 @@
           "8c21e04f4322632a9ffa614ba2ab635f24e0bbcf",
           "a1b227f301aa3e92bf90f8cd522031701690f724",
           "fa3a74fe3f5ddb3af4df6ff4fd1e7bb5e8ffdc88",
-          "7bc81247cb0e9f95adadcb718696d85a90a167f8"
+          "7bc81247cb0e9f95adadcb718696d85a90a167f8",
+          "3eb83b7140fe35e42734a017e513b244df5b81d9",
+          "caad0a81049aeb9594b0356cac939aaf32ba61ce",
+          "6e79a986d56c298780a29fce4217debbeb8ad12a"
         ]
       }
     },

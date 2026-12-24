@@ -47,10 +47,19 @@ await test('scene and stepped warmup submit live materials only and release thei
   });
   const map = new THREE.Texture();
   zh.prewarmShaders([wall, pane], [map]);
-  assert.deepEqual(calls, [wall, pane]);
+  // The first picture does not wait for the single materials: they follow one per step, once 300 steps have passed.
+  assert.deepEqual(calls, []);
   assert.deepEqual(textures, [map]);
   assert.equal(scene.children.length, 0);
+  for (let i = 0; i < 300; i++) zh.updateLabels([]);
+  assert.deepEqual(calls, []);
+  zh.updateLabels([]);
+  assert.deepEqual(calls, [wall]);
+  zh.updateLabels([]);
+  assert.deepEqual(calls, [wall, pane]);
   assert.equal(released.size, 1);
+  zh.updateLabels([]);
+  assert.deepEqual(calls, [wall, pane]);
   const steps = zh.prewarmSteps([wall, pane], [map]);
   assert.equal(steps.next().done, false);
   assert.equal(calls.at(-1), wall);

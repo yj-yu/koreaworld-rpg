@@ -13,6 +13,20 @@ import zlib from 'node:zlib';
 const ROOT = path.resolve(import.meta.dirname, '..'), DIST = path.resolve(process.argv[2] || path.join(ROOT, 'dist'));
 import { liteGeometryPaths } from './lib/lite-geometry-paths.mjs';
 let n = 0, a = 0, b = 0;
+// Street and roof props: 313 requests of a few KB each took many round trips. The game reads these two files instead
+// (src/props/rooftop-props.js). The single files stay for everything else that asks for one.
+{
+  const read = f => { const p = path.join(DIST, 'models', f); if (!fs.existsSync(p)) return null; const x = fs.readFileSync(p); return x[0] === 0x1f && x[1] === 0x8b ? zlib.gunzipSync(x) : x; };
+  const { files } = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/rooftop-props-meta.json'), 'utf8')), levels = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/prop-levels.json'), 'utf8'));
+  for (const [k, tag] of [['near', ''], ['far', '-far']]) {
+    const list = [...new Set(files)].filter(f => !tag || levels[f]?.far).map(f => [f, read(f + tag + '.glb')]).filter(e => e[1]);
+    if (!list.length) continue;
+    const head = Buffer.from(JSON.stringify(list.map(([f, x]) => [f, x.length]))), size = Buffer.alloc(4); size.writeUInt32LE(head.length);
+    const gz = zlib.gzipSync(Buffer.concat([size, head, ...list.map(e => e[1])]), { level: 9 });
+    fs.writeFileSync(path.join(DIST, 'models/props-' + k + '.pack'), gz);
+    console.log(`[gzip-lite-glbs] props-${k}.pack ${list.length} models ${(gz.length / 1e3) | 0} KB`);
+  }
+}
 for (const f of liteGeometryPaths(ROOT, DIST)) {
   const p = path.join(DIST, f);
   if (!fs.existsSync(p)) continue;

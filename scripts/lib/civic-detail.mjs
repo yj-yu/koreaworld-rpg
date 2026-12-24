@@ -1,14 +1,15 @@
 // Finely detailed public buildings: painted rooms behind real panes of glass,
 // slatted bands, frames, walkways and struts. Every wall keeps a flat drawing of
 // its parts, and the solid parts are marked as detail that ends some way off.
+import { civicTexture } from './civic-texture.mjs';
 import { hash } from './namsan-hotels.mjs';
 import { kit, mix, pair } from './severance-towers.mjs';
 
 const {floor,round,max,min,hypot,sin,cos,PI,abs}=Math;
 const grain=(i,j,k=0)=>.94+.12*hash(i*7+k,j*13+5);
 
-export function civicKit(site,extra=[],{rows=1024,opacity=.3,within=170,units=300,glass=0x8cc4ac,lights=1,bare=false}={}) {
-  const k=kit(site,extra,.55,rows,units,{panelOpacity:opacity,detailWithin:within});
+export function civicKit(site,extra=[],{rows=1024,opacity=.3,within=170,units=300,glass=0x8cc4ac,lights=1,bare=false,...more}={}) {
+  const k=kit(site,extra,.55,rows,units,{panelOpacity:opacity,detailWithin:within,...more});
   // A bare kit draws none of the shared pictures. The building brings its own on a smaller sheet.
   const {uv,strip,face,put,tiled}=k, cell=bare?()=>{}:k.cell, ceiling=j=>j<9;
   // Rooms of one storey, 12 m long and 4.1 m high, seen through the glass. lights makes up for dense glass at night.
@@ -57,7 +58,7 @@ export function civicKit(site,extra=[],{rows=1024,opacity=.3,within=170,units=30
     return pair(day,post?[30,30,28]:lamp?[250,238,206]:mix([170,152,118],[70,62,50],v));
   });
   // Panes are plain colours: the green inner glass, the pale outer skin, dark doors.
-  const panes={glass,skin:0xe2f6ee,dim:0x24302f}, pane=(points,name)=>k.pane(points,panes[name]), end=(s,l,r)=>[max(0,l),min(s.length,r)];
+  const panes={glass,skin:0xe2f6ee,dim:0x24302f}, pane=(points,name)=>k.pane(points,panes[name]??name), end=(s,l,r)=>[max(0,l),min(s.length,r)];
   // Beam of square section between two points.
   function beam(p,q,w,name,sides=4) {
     const d=q.map((v,i)=>v-p[i]), n=hypot(...d), t=d.map(v=>v/n), up=abs(t[1])>.95?[1,0,0]:[0,1,0];
@@ -113,5 +114,6 @@ export function civicKit(site,extra=[],{rows=1024,opacity=.3,within=170,units=30
     for(let i=0;i<n;i++)face([at(i,r,y),at(i,R,Y),at(i+1,R,Y),at(i+1,r,y)],uv(name,i/n,(i+1)/n));
     if(top)for(let i=0;i<n;i++)face([[x,Y,z],at(i+1,R,Y),at(i,R,Y)],uv(top,.2,.8).slice(0,3));
   }
-  return {...k,pane,beam,box,office,glassy,corner,hedge,drum,end};
+  const png=async options=>civicTexture(await k.png(options));
+  return {...k,png,pane,beam,box,office,glassy,corner,hedge,drum,end};
 }

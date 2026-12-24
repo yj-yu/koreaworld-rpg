@@ -1,15 +1,16 @@
 // 해돋이, 해넘이 도장 (DOM 없음, node 테스트 가능). 자리는 이미 있는 데이터에서 이름으로 찾음(city-data 명소와 역, photo-data, view-top 정상):
-// 동해,남해 바다 쪽 해돋이 5곳, 서해 쪽 해넘이 2곳(바라보는 쪽은 바닷가 방향으로 정한 추정). 게임 시간대(T 키, world-static todPresets)가
+// 동해,남해 바다 쪽 해돋이 6곳, 서해 쪽 해넘이 2곳(바라보는 쪽은 바닷가 방향으로 정한 추정). 게임 시간대(T 키, world-static todPresets)가
 // 해돋이 자리면 'morning', 해넘이 자리면 'sunset' 이고 카메라가 그쪽(동 +x, 서 -x)을 60° 안으로 HOLD 번(0.5 s 폴) 이어 바라보면 도장.
 // 카드에는 그 자리의 실제 오늘 해 뜨는,지는 시각(KST)을 NOAA 일출 공식으로 계산해 보여 줌(대기 굴절 0.833°, 높이 보정 없음)
 export const SUN_R = { rise: 300, set: 300, peak: 400 }, HOLD = 3, FACE_COS = 0.5;
-// [이름, 'rise' 또는 'set', 자료(city 도시 명소, photo 사진 명소, view 정상 자리), 찾을 이름]
+// [이름, 'rise' 또는 'set', 자료(city 도시 명소, photo 사진 명소, view 정상 자리, at 좌표), 찾을 이름]
 export const SUN_SPOTS = [
   ['정동진', 'rise', 'city', '강릉 정동진역'],
   ['경포대', 'rise', 'city', '강릉 경포대'],
   ['대왕암공원', 'rise', 'photo', '대왕암공원'],
   ['이기대', 'rise', 'photo', '이기대'],
   ['성산일출봉', 'rise', 'view', '성산일출봉'],
+  ['해동용궁사', 'rise', 'at', [35.188419, 129.2230983]],
   ['월미공원', 'set', 'photo', '월미공원'],
   ['강화 마니산', 'set', 'view', '강화 마니산'],
 ];
@@ -34,6 +35,7 @@ export function createSunSpots(src, toXZ, saved, list = SUN_SPOTS) {
   if (!saved.sun || typeof saved.sun !== 'object' || Array.isArray(saved.sun)) saved.sun = {};
   const S = saved.sun;
   const find = (from, nm) => {
+    if (from === 'at') return nm;
     if (from === 'city') { for (const c of src.cities) for (const s of c.spots) if (s[0] === nm) return [s[2], s[3]]; }
     if (from === 'photo') { for (const c of src.photo) for (const s of c.spots) if (s[0] === nm) return [s[2], s[3]]; }
     if (from === 'view') { const t = src.tops?.[nm]; if (t) return [t[0], t[1]]; const v = src.views.find(w => w[0] === nm); if (v) return [v[2], v[3]]; }

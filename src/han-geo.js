@@ -18,9 +18,9 @@ export const corners = {
   8: [[-75,1],[1142,2.6],[1448,4.3]],
   9: [[-113,-4.5],[85,-4.1],[1258,3.25],[1380,5.4]],
   11: [[0,-13],[449,4.5],[550,4.5],[1024,-13.275]],
-  // Cheongdam: two arcs, within 0.7 m of the centre between the mapped carriageways from station 40 north
-  // (c_14_9, c_15_9). South of 0 the slab is inside the hill, so its line there is an estimate.
-  18: [[-132,60],[-22.3,88.7,41],[112.3,-2.4,92],[875,3]],
+  // Cheongdam: within 1 m of the centre between the mapped carriageways (c_14_9, c_15_9). The slab ends at
+  // station 4, where both carriageways run on as viaducts.
+  18: [[-20,91.5],[102.5,-2,100],[875,3]],
   // 광진교, c_24_5에서 c_23_4까지의 양방향 차도 중앙선.
   23: [[195,5],[453,4],[538,-1],[602,-3],[666,-2],[729,1],[870,2],[918,2],[1043,0],[1071,-1]]
 };

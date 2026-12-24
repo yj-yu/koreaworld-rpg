@@ -1,61 +1,27 @@
+// Jamsil Sigma Tower: a slab under a pointed roof, pink bays behind it, a lower house with a bowed front. Fine near by, light from 170 m on.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { decodeChunk } from '../src/chunk-decode.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { NodeIO } from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { decodeChunk } from '../src/chunk-format.js';
 
-const bytes = path => readFileSync('public/' + path);
-const origin = JSON.parse(bytes('chunks/manifest.json')).origin;
-const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
-const worldStatic = JSON.parse(bytes('data/world-static.json'));
-const en = JSON.parse(bytes('i18n/en.json'));
+const read=p=>readFileSync('public/'+p), json=p=>JSON.parse(read(p)), id='jamsil-sigma-tower';
+const inside=(p,a,b)=>{let hit=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [c,d]=p[i],[e,f]=p[j];if((d>b)!==(f>b)&&a<(e-c)*(b-d)/(f-d)+c)hit=!hit;}return hit;};
+const m=json('data/landmarks-meta.json').meta.find(m=>m.id===id), O=json('chunks/manifest.json').origin;
+assert.ok(m?.approxDims&&m.approxFacade&&m.far&&!m.yOff); assert.equal(m.name,'잠실시그마타워'); assert.equal(json('i18n/en.json')[m.name],'Jamsil Sigma Tower');
+// Metres along the street front from its right end, and back from it: the same turn as in gen-office-towers.mjs.
+const top=(a,d)=>{const x=29.9-.922*a-.389*d,z=8.1+.389*a-.922*d;return Math.max(0,...m.coll.filter(c=>inside(c.pts,x,z)).map(c=>c.h));};
+assert.ok(top(26,8)>115&&top(26,8)<118,'the slab carries the roof');
+assert.ok(top(48,25)>100&&top(48,25)<108&&top(5,20)>100&&top(5,20)<108,'bays behind both ends stop below it');
+assert.ok(top(26,-1)>34&&top(26,-1)<41,'the lower house bows out to the street');
+assert.equal(top(22,24),0,'the yard between the rear bays is open'); assert.equal(top(26,-6),0,'the pavement is free');
 
-function checkJamsilLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, maxBytes, minTopMargin }) {
-  const chunk = decodeChunk(new Uint8Array(bytes(chunkFile)).buffer);
-  const matches = chunk.buildings.filter(b => Math.abs(b.h - h) < 0.2 && b.pts.length === ptsLen);
-  assert.equal(matches.length, 1, `${id}: expected unique chunk footprint`);
-  const fp = matches[0];
-  const n = fp.pts.length / 2;
-  let cx = 0, cz = 0;
-  for (let i = 0; i < n; i++) { cx += fp.pts[2 * i]; cz += fp.pts[2 * i + 1]; }
-  cx /= n; cz /= n;
+const x=(m.lon-O.lon)*O.kx,z=(O.lat-m.lat)*O.kz, b=decodeChunk(read('chunks/c_21_11.bin')).buildings[19];
+assert.ok(b.h<=10,'the old block is gone');
+for(let i=0;i<b.pts.length;i+=2)assert.ok(m.coll.some(c=>c.h>b.h&&inside(c.pts,b.pts[i]-x,b.pts[i+1]-z)),'old wall outside the model');
 
-  const entries = meta.filter(e => e.id === id);
-  assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
-  const [asset] = entries;
-  assert.equal(asset.name, name);
-  assert.equal(en[name], enName);
-  assert.ok(typeof worldStatic.landmarkDemY[id] === 'number', `${id}: missing landmarkDemY`);
-  assert.ok(asset.inline && asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 0);
-  assert.ok(Math.abs(asset.h - fp.h) < 0.2);
-  assert.ok(Math.abs((asset.lon - origin.lon) * origin.kx - cx) < 0.02, `${id}: lon mismatch`);
-  assert.ok(Math.abs((origin.lat - asset.lat) * origin.kz - cz) < 0.02, `${id}: lat mismatch`);
-
-  const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
-  assert.equal(manifest.id, id);
-  assert.equal(manifest.license, 'CC-BY-SA-4.0');
-  assert.deepEqual(manifest.files, [asset.glb]);
-
-  const glb = bytes(asset.glb);
-  const model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
-  const draws = model.meshes.flatMap(m => m.primitives);
-  const triangles = draws.reduce((sum, p) => sum + model.accessors[p.indices].count / 3, 0);
-  assert.equal(draws.length, 2, `${id}: expected 2 draw calls (panel + glow)`);
-  assert.ok(triangles <= maxTris && glb.length <= maxBytes, `${id}: budget exceeded (${triangles} tris, ${glb.length} bytes)`);
-  assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 1, `${id}: expected 1 emissive material`);
-
-  let minY = Infinity, maxY = -Infinity;
-  for (const node of model.nodes) {
-    const a = model.accessors[model.meshes[node.mesh].primitives[0].attributes.POSITION];
-    const yAt = y => (node.translation?.[1] || 0) + (node.scale?.[1] || 1) * y / (a.normalized ? 32767 : 1);
-    minY = Math.min(minY, yAt(a.min[1]));
-    maxY = Math.max(maxY, yAt(a.max[1]));
-  }
-  assert.ok(minY >= -0.05 && minY <= 0.05, `${id}: corner pilasters should ground at y=0 (got ${minY})`);
-  assert.ok(maxY < fp.h - minTopMargin, `${id}: leave rooftop sign space visible`);
-  return { id, triangles, bytes: glb.length };
-}
-
-const sigma = checkJamsilLandmark({
-  id: 'jamsil-sigma-tower', chunkFile: 'chunks/c_21_11.bin', name: '잠실시그마타워', enName: 'Jamsil Sigma Tower',
-  h: 116.2, ptsLen: 30, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
-});
-console.log('[PASS] Jamsil Station facade (Jamsil Sigma Tower)', sigma);
+const manifest=JSON.parse(readFileSync(`contributions/assets/${id}.json`,'utf8')); assert.equal(manifest.license,'CC-BY-SA-4.0'); assert.deepEqual(manifest.files,[m.glb]); assert.ok(existsSync('public/'+m.glb));
+const nodes=(await new NodeIO().registerExtensions([KHRMeshQuantization]).readBinary(read(m.glb))).getRoot().listNodes().filter(n=>n.getMesh());
+const total=nodes.map(n=>n.getMesh().listPrimitives()[0].getIndices().getCount()), kept=nodes.map((n,i)=>n.getExtras().standardCount??total[i]), sum=a=>a.reduce((x,y)=>x+y,0)/3;
+assert.equal(nodes.length,2); assert.ok(sum(total)>5000&&sum(total)<7200&&sum(kept)<3700,`${sum(total)} near, ${sum(kept)} far`);
+console.log('jamsil sigma tower ok');

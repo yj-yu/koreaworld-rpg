@@ -344,6 +344,9 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // 20.5) and an elevated interchange, keeping a common grade on both decks.
   if (name === '청담대교') {
     for (const d of decks) Object.assign(d,{sb:650, sB:1006, yB:r1(d.D+11), gB:-11/356, viaductB:true});
+    // South: the road runs on as two viaducts along the bank (OSM layer 2), it does not come down into the hill. The slab
+    // used to climb 130 m further inside the ground. Estimated climb of 5.7% to the height of the viaducts.
+    Object.assign(decks[0],{sA:4, yA:27, sa:170, gA:(decks[0].D-27)/166, viaductA:true});
   }
   // These bridges run on over the riverside expressways as viaducts (OSM layers 2 above 1). Begin the climb over the
   // river, so the approach roads leave the deck at its own height. They used to jump up to 11 m within 30 m. Estimated.

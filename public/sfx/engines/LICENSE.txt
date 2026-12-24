@@ -1,0 +1,25 @@
+Recorded engines of KO-OP (yj-yu/koreaworld-rpg): a petrol car, a diesel and a scooter at several engine speeds
+
+These loops are cut from recordings that their authors published on Freesound
+and that the FSD50K dataset (https://zenodo.org/records/4060432) redistributes.
+Each file keeps the licence of its source:
+  CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+  CC BY 3.0    https://creativecommons.org/licenses/by/3.0/
+The ElevenLabs terms in ../LICENSE.txt do not apply to this folder.
+
+File           Source on Freesound (freesound.org/s/ID)            Author         Licence
+car_idle       269771  car idle                                     Sevin7         CC0
+car_pull_1..3  152661  Car Acceleration Inside Car.wav              alexftw123     CC0
+car_coast_1..3 425656  renault kangoo 1.6 16v onboard engine gas... Soundholder    CC BY 3.0
+diesel_idle    401552  SFX_Car_Engine_Outside_Idle.wav              GiocoSound     CC0
+diesel_mid     401555  SFX_Car_Engine_Outside_RPMMed.wav            GiocoSound     CC0
+diesel_high    401551  SFX_Car_Engine_Outside_RPMHigh.wav           GiocoSound     CC0
+moto_pull_1    97159   CPI Scooter Fast Start and acceleration.wav  loljames       CC BY 3.0
+moto, others   343686  Moto accelerating.WAV                        ElementRS2     CC BY 3.0
+
+"moto, others" are moto_idle, moto_pull_2, moto_pull_3, moto_coast_1 and moto_coast_2.
+
+Changes: cut, stretched in time so that the engine speed stays level, joined,
+filtered to one tone per engine, set to one loudness, looped and encoded as MP3
+(scripts/sfx/build_engine_sounds.py). The recorded makes are not named or shown
+in the game; no vehicle in it stands for them.

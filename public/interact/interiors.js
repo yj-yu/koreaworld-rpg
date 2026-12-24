@@ -2324,7 +2324,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
     setStreetHour: layout ? setStreetHour : undefined,
-    till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.mirror, openFront: shell?.openFront, light: shell?.light,
+    till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
     dispose() {
       if (closed) return;
       closed = true;

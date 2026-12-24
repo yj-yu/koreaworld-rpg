@@ -327,7 +327,7 @@ export function createHanBanks({ THREE, scene, assetUrl }) {
       const U = mat.userData.uniforms; U.bankWet.value = g.weather?.wet || 0; U.bankSnow.value = g.weather?.snowCover || 0;
       if (soil) mat.emissive.copy(soil.emissive); // the same night fill as the lawn beside it
       if (!job) {
-        const moved = !(hypot(eye.x - cx, eye.z - cz) < MOVE);
+        const moved = !(hypot(eye.x - cx, eye.z - cz) < (globalThis.__koopRush ? MOVE * 3 : MOVE)); // fast flight: the 760 m strip still reaches 430 m ahead
         if (moved || retry && (retry -= dt) <= 0) { retry = 0; cx = eye.x; cz = eye.z; job = build(cx, cz, g.heightAt, g.streamer.hasTerrainAt); }
       }
       if (job) for (const t = performance.now(); performance.now() - t < 2;) if (job.next().done) { job = null; break; }

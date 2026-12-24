@@ -6,6 +6,8 @@ import { runInNewContext } from 'node:vm';
 import { parseSync } from 'vite';
 import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import { publicVersions, versionHtml } from '../scripts/vite-public-modules.mjs';
+import { keyOf } from '../scripts/content-keys.mjs';
+import { tileKeys, unpackChunkIndex } from '../src/chunk-format.js';
 
 const html = fs.readFileSync('dist/index.html', 'utf8');
 const map = JSON.parse(/<script type="importmap" data-build="[\w-]{6,12}">(.*?)<\/script>/.exec(html)[1]).imports;
@@ -14,13 +16,20 @@ assert.ok(html.indexOf('importmap') < html.search(/rel="modulepreload"|type="mod
 // Every module outside the bundle has a content key.
 const keyed = new Map(Object.entries(map).map(([from, to]) => [from.slice(2), to.slice(2)]));
 for (const [file, to] of keyed) assert.match(to.slice(file.length), /^\?[\w-]{6}$/, file);
-let modules = 0, sent = 0;
+let modules = 0, named = 0, sent = 0;
 for (const file of publicScriptsIn('dist').map(f => f.replaceAll('\\', '/'))) {
-  if (/(?:^|\/)vendor\/|^(?:contribute|project)\//.test(file)) continue;
+  if (/(?:^|\/)vendor\/|^(?:contribute|project)\/|^sw\.js$/.test(file)) continue;
   assert.ok(keyed.has(file), file + ' is loaded without a content key');
   modules++;
   // Workers do not read the map. Each address they get in their code must equal the one in the map.
-  const text = fs.readFileSync('dist/' + file, 'utf8');
+  const text = fs.readFileSync('dist/' + file, 'utf8'), key = keyed.get(file).slice(-6);
+  // public/sw.js keeps a module only when its last line or its bytes confirm the key.
+  assert.ok(text.endsWith('\n//' + key) || keyOf(text) === key, file + ' does not confirm its key');
+  // Tables, pictures and style sheets a module names: the key of the bytes that are published.
+  for (const [, , ref] of text.matchAll(/new URL\(\s*(["'`])([\w./-]+\.(?:css|json|bin|webp)\?[\w-]+)\1\s*,\s*import\.meta\.url/g)) {
+    const { pathname, search } = new URL(ref, 'http://x/' + file); named++;
+    assert.equal(search, '?' + keyOf(fs.readFileSync('dist' + pathname)), file + ' -> ' + ref);
+  }
   const keep = [...text.matchAll(/new URL\(\s*(["'`])([\w./-]+\.js(?:\?[\w-]+)?)\1\s*,\s*import\.meta\.url/g)]
     .filter(m => !/import\s*\(\s*$/.test(text.slice(0, m.index))).map(m => m[2]);
   const refs = parseSync(file, text).module.staticImports.map(i => i.moduleRequest.value).filter(v => v.includes('?'));
@@ -34,7 +43,7 @@ for (const file of publicScriptsIn('dist').map(f => f.replaceAll('\\', '/'))) {
     assert.equal(pathname.slice(1) + search, keyed.get(pathname.slice(1)), file + ' -> ' + ref);
   }
 }
-assert.ok(modules > 600);
+assert.ok(modules > 600 && named > 20);
 assert.ok(sent >= 2, 'rock domes and hero signs use the helper worker');
 for (const f of fs.readdirSync('dist/assets').filter(f => f.endsWith('.js')))
   for (const [ref] of fs.readFileSync('dist/assets/' + f, 'utf8').matchAll(/structs\/road-structs\.js[?\w-]*/g)) assert.equal(ref, keyed.get('structs/road-structs.js'));
@@ -44,13 +53,21 @@ const wrap = /<script>(\(\(\)=>\{const V=[^]*?)<\/script>/.exec(html)[1];
 const asked = [], page = 'https://example.com/koreaworld-rpg/?lang=ko';
 const window = { fetch: u => asked.push(u) };
 const kept = {}, localStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } };
-runInNewContext(wrap, { window, fetch: u => asked.push(String(u)), document: { baseURI: page }, URL, Request, Date, localStorage });
+runInNewContext(wrap, { window, fetch: u => asked.push(u.url || String(u)), document: { baseURI: page }, URL, Request, Date, localStorage });
 const get = u => (window.fetch(u), asked.at(-1));
-const links = [...html.matchAll(/rel="preload"[^>]*href="(\.\/data\/[^"]+)"/g)].map(m => new URL(m[1].replaceAll('&amp;', '&'), page).href);
-assert.ok(links.length >= 6);
+const links = [...html.matchAll(/rel="preload"[^>]*href="(\.\/[^"]+\?[^"]+)"/g)].map(m => new URL(m[1].replaceAll('&amp;', '&'), page).href);
+assert.ok(links.length >= 10);
+for (const link of links) { const { pathname, search } = new URL(link); assert.equal(search.slice(-6), keyOf(fs.readFileSync('dist' + pathname.replace('/koreaworld-rpg', ''))), link); }
 for (const link of links) assert.equal(get(link.replace(/[?&][\w-]{6}$/, '')), link);
 assert.match(get('data/traffic-meta.json'), /\/data\/traffic-meta\.json\?[\w-]{6}$/);
-assert.equal(get('chunks/manifest.json'), 'chunks/manifest.json');
+assert.match(get('chunks/manifest.json'), /\/chunks\/manifest\.json\?[\w-]{6}$/);
+assert.equal(get(get('data/traffic-meta.json')), get('data/traffic-meta.json'), 'one key, never two');
+assert.equal(get('chunks/c_0_0.bin?AbC1'), 'chunks/c_0_0.bin?AbC1');
+assert.equal(get('index.html.id'), 'index.html.id');
+assert.match(get(new Request(new URL('zones/snu-roads.glb', page))), /\/zones\/snu-roads\.glb\?[\w-]{6}$/, 'model loaders pass a Request');
+// Map tiles: the manifest gives each its key.
+const manifest = JSON.parse(fs.readFileSync('dist/chunks/manifest.json')), tile = tileKeys(manifest, unpackChunkIndex(manifest.chunksP));
+for (const f of ['c_0_0.bin', 's_0_0.json', 'height_0_0.bin']) assert.equal(tile(f), '?' + keyOf(fs.readFileSync('dist/chunks/' + f), 4));
 assert.equal(get('https://other.example/data/traffic-meta.json'), 'https://other.example/data/traffic-meta.json');
 
 // Files without a key: an old copy may be in the cache only in the ten minutes after the build changed.
@@ -68,6 +85,7 @@ assert.equal(mode('older 0', new Request(new URL(chunk, page))), 'no-cache', 'mo
 assert.equal(mode('older 0', chunk, { cache: 'reload' }), 'reload');
 assert.equal(mode('older 0', 'https://other.example/x'), undefined);
 assert.equal(mode('older 0', 'data/traffic-meta.json'), undefined, 'a key is enough');
+assert.equal(mode('older 0', chunk + '?AbC1'), undefined);
 assert.equal(mode(id + ' ' + (Date.now() + 1e5), chunk), 'no-cache', 'also after a reload');
 assert.equal(mode(id + ' ' + (Date.now() - 1), chunk), undefined);
 assert.equal(fs.readFileSync('dist/index.html.id', 'utf8'), id);
@@ -79,7 +97,7 @@ for (const table of ['subway-stations', 'seoul-bus-real', 'seoul-subway-real']) 
   const { search } = new URL(get(file), page);
   assert.match(search, /^\?[\w-]{6}$/);
   assert.ok(commute.includes('../' + file + search), table);
-  assert.equal(get(file + search), get(file), 'shared worker and page URL');
+  assert.equal(new URL(get(file + search), page).href, new URL(get(file), page).href, 'shared worker and page URL');
   const filtered = get(file + '?view=all');
   assert.equal(get(filtered), filtered, 'keep other parameters and append the key only once');
 }
@@ -104,7 +122,7 @@ try {
   put('data/routes.json', '[2]');
   const after = publicVersions(dir);
   assert.deepEqual([...before.modules.keys()].filter(f => before.modules.get(f) !== after.modules.get(f)).sort(),
-    ['page.js', 'worker.js']);
+    ['page-only.js', 'page.js', 'worker.js']);
   assert.match(versionHtml("<!doctype html><script>s.src = new URL('classic.js', b)</script>", one), /new URL\('classic\.js\?[\w-]{6}'/);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 

@@ -10,8 +10,10 @@ import { hillHome, hillTile, hillView } from '../structs/hill-paint.js';
 import { groundOf, coverGround, dressTile, lotOf } from './campus-ground.js';
 import { beachGround, MARGIN as BEACH_M } from './beach-ground.js';
 export default function make(__lib) {
-const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
+const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
 const { detectSeoulDistrictStrict, heroLandmarkExclusion, overlapsHeroLandmark } = Dist;
+// The page may have asked for a file of the first tiles already (src/streamer.js firstRegion).
+const first = async u => { const b = await firstFile?.(u); return b ? new Response(b) : null; };
 const KOREA_ATLAS_URL = 'data/korea-atlas.json';
 const KOREA_OVERVIEW_URL = 'data/korea-overview.bin';
 const BUMP_FLAT = [25, 45], BUMP_OFF = [[0, 0], [1e3, 0], [-1e3, 0], [0, 1e3], [0, -1e3], [700, 700], [-700, 700], [700, -700], [-700, -700]];
@@ -766,7 +768,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   // Build a complete catalogue before publishing it. A bad pattern or
   // truncated list must leave the old region and place arrays untouched.
   const loadAtlas = tileFiles(1, async (_, signal) => {
-    const r = await fetch(assetUrl(KOREA_ATLAS_URL), { signal });
+    const r = await first(KOREA_ATLAS_URL) || await fetch(assetUrl(KOREA_ATLAS_URL), { signal });
     if (!r.ok) throw Error('Missing map catalogue');
     const at = await r.json();
     if (!at || ![at.mTiles, at.rTiles, at.xwTiles, at.regions].some(Array.isArray))
@@ -799,7 +801,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     return at;
   });
   const overview = tileFiles(1, async (_, signal) => {
-    const r = await fetch(assetUrl(KOREA_OVERVIEW_URL), { signal });
+    const r = await first(KOREA_OVERVIEW_URL) || await fetch(assetUrl(KOREA_OVERVIEW_URL), { signal });
     if (!r.ok) throw Error('Missing terrain overview');
     const buf = await r.arrayBuffer(), grid = decodeTerrainOverview(buf);
     const { x0, z0, nx, nz, cell } = grid;
@@ -869,7 +871,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   };
   const regionFiles = buildings => tileFiles(18, async (key, signal) => {
     const type = buildings ? 'm' : 'r';
-    const r = await fetchR(assetUrl(`korea/${type}_${key}.bin`), signal, 240);
+    const r = await first(`korea/${type}_${key}.bin`) || await fetchR(assetUrl(`korea/${type}_${key}.bin`), signal, 240);
     if (!r.ok) throw Error('Regional map unavailable');
     const stream = new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     return regionPack(await new Response(stream).arrayBuffer(), buildings);
@@ -894,7 +896,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   // school and pitch classes use 10 m cells (build-korea-school-grounds.py).
   const groundFiles = school => tileFiles(school ? 6 : 12, async (mk, signal) => {
     const file = school ? `korea/sg_${mk}.bin` : `korea/lc_${mk}.bin`;
-    const r = await fetchR(assetUrl(file), signal, 240);
+    const r = await first(file) || await fetchR(assetUrl(file), signal, 240);
     if (!r.ok) throw Error('Missing ground map');
     const stream = new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     const u8 = new Uint8Array(await new Response(stream).arrayBuffer()), dv = new DataView(u8.buffer);
@@ -908,7 +910,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   const coverFiles = groundFiles(false), schoolFiles = groundFiles(true);
   // National mid-block crossings are loaded with their 16 km road macro only when a regional chunk needs them.
   const crossingPack = tileFiles(18, async (key, signal) => {
-    const r = await fetchR(assetUrl(`korea/xw_${key}.bin`), signal, 240);
+    const r = await first(`korea/xw_${key}.bin`) || await fetchR(assetUrl(`korea/xw_${key}.bin`), signal, 240);
     if (!r.ok) throw Error('Crossings unavailable');
     const raw = new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     return crossingIndex(await new Response(raw).arrayBuffer());

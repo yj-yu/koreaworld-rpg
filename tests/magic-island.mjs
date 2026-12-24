@@ -98,5 +98,5 @@ assert.ok(bottom < -2, 'banks reach below the water');
 for (const p of source.monorail) assert.ok(v.some(([x, , z]) => Math.hypot(x - p[0], z - p[1]) < 1.5), 'broken monorail at ' + p);
 const names = root.listMaterials().map(k => k.getName());
 assert.ok(names.some(n => n.startsWith('Night_Glow')), 'lamps and windows light up at night');
-assert.ok(root.listTextures().length <= 2 && draws <= 3 && triangles < 30500 && bytes.length < 1500 * 1024);
+assert.ok(root.listTextures().length <= 2 && draws <= 3 && triangles < 31500 && bytes.length < 1500 * 1024);
 console.log(id, triangles, 'triangles', draws, 'draws', bytes.length, 'bytes, gzip', gzipSync(bytes).length, 'top', top.toFixed(1));

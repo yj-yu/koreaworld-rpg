@@ -1089,13 +1089,13 @@
    [
     "남자 커트",
     13000,
-    "wardrobe"
+    "cut"
    ],
-   ["여자 커트", 24500, "wardrobe"],
+   ["여자 커트", 24500, "cut"],
    [
     "염색",
     50000,
-    "wardrobe"
+    "dye"
    ]
   ],
   "cloth": [
@@ -1942,6 +1942,15 @@
   "seatOrderTalk": "주문 또는 대화",
   "seatPc": "이 자리에서 게임하기",
   "seatHair": "머리 해 달라고 하기",
+  "salonGo": "머리 시작하기",
+  "salonSeat": "거울 앞 빈 의자에 앉으면 바로 시작해요",
+  "salonCut": "어떤 머리로 할까요?",
+  "salonDye": "어떤 색으로 할까요?",
+  "salonColour": "머리 색",
+  "salonUndo": "원래대로",
+  "salonOk": "이대로 할게요",
+  "salonDone": "새 머리가 마음에 쏙 들어요",
+  "salonLater": "요금은 냈으니 마음이 정해지면 다시 앉아 주세요",
   "sitIn": "자리에 앉기",
   "seatBusy": "다른 손님이 먼저 왔어요.",
   "payUnavailable": "지갑을 열지 못했어요. 잠시 후 다시 결제해 주세요.",

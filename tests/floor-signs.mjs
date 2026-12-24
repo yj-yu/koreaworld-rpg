@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { cellsOf, createRays } from '../public/props-ext/ray-cells.js';
-import { BOARD_H, LETTER, SIDE, clearOf, faded, inside, isChannel, isTenant, layout, lines, streetWall } from '../public/props-ext/floor-signs.js';
+import { BOARD_H, LETTER, SIDE, clearOf, faded, inside, isChannel, isTenant, layout, lines, streetWall, upstairs } from '../public/props-ext/floor-signs.js';
 
 const shop = (cat, name) => [0, 0, 0, cat, name];
 assert.ok(isTenant(shop(2, '가나성형외과의원')) && isTenant(shop(3, '다라영어학원')));
@@ -21,6 +21,11 @@ for (const pts of [box, [0, 0, 0, 10, 20, 10, 20, 0]]) {
   assert.ok(!inside(w.ax + w.rx * 10 + w.nx * .3, w.az + w.rz * 10 + w.nz * .3, pts), 'outward is outside');
 }
 assert.equal(streetWall({ pts: box }, []), null, 'no street signs, no guess');
+assert.ok(streetWall({ pts: box, tops: { 0: 4 } }, []), 'a wall with a shop front will do');
+{ // Shops of the building without a board at street level go upstairs, but not a kind that needs the street door or a cut off name
+  const up = (name, cat = 0) => upstairs([0, 0, 0, cat, name], new Set(['가나식당']));
+  assert.ok(up('다라포차') && up('마바상사', 1)); for (const [n, c] of [['가나식당'], ['사아약국', 1], ['GS25자차점', 1], ['카타빌딩', 6], ['열한글자로잘린상호이름', 0]]) assert.ok(!up(n, c), n);
+}
 
 const wall = { len: 20 }, names = ['가의원', '나다치과', '라마피부과의원', '바사안과', '아자학원', '차카한의원', '타파내과', '하거네일'];
 const taken = [[2, 9, 3.2, 4], [.2, 1, 4.7, 8]], start = taken.length, out = layout(wall, 40, names, taken);

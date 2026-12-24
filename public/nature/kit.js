@@ -11,17 +11,17 @@ const norm = v => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2]
 
 // Every shape is placed through the current frame: at(x, y, z, yaw) moves the origin, +z is the way a piece faces, y up, metres.
 export function sculpt() {
-  let P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0;
+  let P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0, sway = 0;
   const w = p => [ox + c * p[0] + s * p[2], oy + p[1], oz - s * p[0] + c * p[2]], wn = n => [c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2]];
   const S = {
     get tris() { return P.length / 9; },
     at(x, y, z, yaw = 0) { ox = x; oy = y; oz = z; s = sin(yaw); c = cos(yaw); return S; },
-    // flat things lying on the ground get the street light fill of the ground at night (ground 1); lamps and lit panels glow at night (glow 0..1)
-    mark(g = 0, l = 0) { ground = g; glow = l; return S; },
+    // flat things lying on the ground get the street light fill of the ground at night (ground 1); lamps and lit panels glow at night (glow 0..1). w: grass moves in the wind, fully at w metres over its foot
+    mark(g = 0, l = 0, w = 0) { ground = g; glow = l; sway = w; return S; },
     // counter clockwise seen from outside; n: normals per corner for smooth shading
     tri(a, b, d, col, n = null) {
       const f = n || (q => [q, q, q])(norm(cross(sub(b, a), sub(d, a))));
-      [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow); });
+      [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow, sway ? max(0, min(1, p[1] / sway)) ** 2 : 0); });
       return S;
     },
     quad(a, b, d, e, col, n = null) { S.tri(a, b, d, col, n && [n[0], n[1], n[2]]); return S.tri(a, d, e, col, n && [n[0], n[2], n[3]]); },
@@ -61,7 +61,7 @@ export function sculpt() {
     },
     // grass blade or leaf: one triangle, drawn from both sides by turning it twice (2 triangles)
     blade(x, y, z, h, wd, yaw, lean, col) { const u = [cos(yaw) * wd / 2, -sin(yaw) * wd / 2], t = [x + sin(yaw) * lean, y + h, z + cos(yaw) * lean], a = [x - u[0], y, z - u[1]], b = [x + u[0], y, z + u[1]], n = [0, 1, 0]; S.tri(a, b, t, col, [n, n, n]); return S.tri(b, a, t, col, [n, n, n]); },
-    done() { const n = P.length / 3, o = { n, p: new Float32Array(P), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4) }; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127); o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255); } o.k[i * 4] = K[i * 2] * 255; o.k[i * 4 + 1] = K[i * 2 + 1] * 255; o.c[i * 4 + 3] = 255; } P = N = C = K = null; return o; },
+    done() { const n = P.length / 3, o = { n, p: new Float32Array(P), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4) }; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127); o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255); } o.k[i * 4] = K[i * 3] * 255; o.k[i * 4 + 1] = K[i * 3 + 1] * 255; o.k[i * 4 + 3] = K[i * 3 + 2] * 255; o.c[i * 4 + 3] = 255; } P = N = C = K = null; return o; },
   };
   return S;
 }
@@ -74,7 +74,7 @@ if (ink < .42) discard;
 #endif`;
 export const CAP = 30000, LOW = 15000; // corners: 10,000 triangles at most (20,000 with their shadow), 5,000 on low settings, nearest sites first
 export function naturePool(THREE, scene, wear = m => m, atlas = null) {
-  const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 } };
+  const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 }, uNatT: { value: 0 } };
   if (atlas) U.uNatV.value = atlas.vScale;
   const at = { position: new BA(new Float32Array(CAP * 3), 3), normal: new BA(new Int8Array(CAP * 4), 4, true), color: new BA(new Uint8Array(CAP * 4), 4, true), aNat: new BA(new Uint8Array(CAP * 4), 4, true), aNatUv: new BA(new Uint16Array(CAP * 2), 2, true) };
   for (const k in at) { at[k].usage = THREE.DynamicDrawUsage; geo.setAttribute(k, at[k]); }
@@ -82,14 +82,14 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null) {
   const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); Object.assign(s.uniforms, U);
-    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * uNatV, aNat.z);');
+    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * uNatV, aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + position.x * .22 + position.z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
     s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + s.fragmentShader
       .replace('#include <alphatest_fragment>', INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
   };
-  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-2';
+  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-3';
   const mesh = new THREE.Mesh(geo, mat); mesh.name = 'nature-details'; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
   // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
-  let first = true; mesh.onBeforeRender = r => { if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };
+  let first = true; mesh.onBeforeRender = r => { U.uNatT.value = performance.now() / 1000 % 1e4; if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };
   let sig = '';
   return {
     mesh, U, get count() { return geo.drawRange.count; },

@@ -40,8 +40,8 @@ export async function joinBuildings(THREE, nodes) {
   const first = nodes[0].geometry, turn = turns(), items = [];
   let vertices = 0, indices = 0;
   for (const o of nodes) {
-    const g = o.geometry, all = g.index.count, standard = o.userData.standardCount || all;
-    items.push({ base: vertices, first: indices, all, standard, box: new THREE.Box3(), d: 0, i: items.length });
+    const g = o.geometry, all = g.index.count, standard = o.userData.standardCount || all, skip = o.userData.nearStart || 0; // the first ones are only for the distance
+    items.push({ base: vertices, first: indices, all, standard, skip, box: new THREE.Box3(), d: 0, i: items.length });
     vertices += g.attributes.position.count; indices += all;
   }
   const g = new THREE.BufferGeometry(), index = new Uint32Array(indices), box = new THREE.Box3();
@@ -101,8 +101,9 @@ export function campusMesh({ THREE, geometry, items, nodes, material }) {
     for (const e of queue) {
       if (e.d === Infinity) break;
       if (ids[k] !== e.i) { ids[k] = e.i; changed = true; }
-      mesh._multiDrawStarts[k] = e.first * 4;
-      mesh._multiDrawCounts[k++] = e.d < reach ? e.all : e.standard;
+      const near = e.d < reach;
+      mesh._multiDrawStarts[k] = (e.first + (near ? e.skip : 0)) * 4;
+      mesh._multiDrawCounts[k++] = near ? e.all - e.skip : e.standard;
     }
     mesh._multiDrawCount = k;
     if (changed) order.needsUpdate = true;
@@ -122,10 +123,46 @@ export function campusMesh({ THREE, geometry, items, nodes, material }) {
 // `scene` is the freshly loaded model. Its nodes make way for the one mesh.
 export async function prepareCampus(THREE, scene, renderer = globalThis.__koopRenderer || globalThis.__game?.renderer) {
   const mesh = await prepareBuildings(THREE, scene, renderer);
+  if (mesh) delete mesh.userData.campus;
   // The lobbies behind the open doorways. A page without them still has its campus.
   // Take the mesh now: by the time the rooms are here it has left this scene.
   let shell = null; scene.traverse(o => { if (o.isMesh) shell ||= o; });
   if (shell && globalThis.document?.baseURI) import(/* @vite-ignore */ new URL('campus/rooms.js', document.baseURI).href).then(m => m.openLobbies(THREE, shell)).catch(console.warn);
+  // Courts and bicycle stands around the buildings.
+  if (shell && globalThis.document?.baseURI) import(/* @vite-ignore */ new URL('campus/yard.js', document.baseURI).href).then(m => m.openYard(THREE, shell)).catch(console.warn);
+  return mesh;
+}
+
+// A district of a city (scripts/gen-daejeon-districts.mjs): the same single draw, but its buildings stand far apart, so each one is
+// set on the terrain as the game has it: `feet` are points of its outline, `share` which of their heights counts (0 lowest, 1 highest).
+export async function prepareDistrict(THREE, scene, { game = () => globalThis.__game, renderer = globalThis.__koopRenderer || globalThis.__game?.renderer } = {}) {
+  const homes = [];
+  scene.traverse(o => { if (o.isMesh) homes.push({ ...o.userData }); });
+  const mesh = await prepareBuildings(THREE, scene, renderer);
+  if (!mesh) return null;
+  const at = new THREE.Vector3(), { items, places } = mesh.userData.campus;
+  mesh.userData = { district: scene.name };
+  homes.forEach((h, i) => { h.y = places.image.data[i * 16 + 13]; h.box = items[i].box.clone(); h.up = 0; });
+  mesh.settle = () => {
+    let top = mesh; while (top.parent) top = top.parent;
+    const g = game(); if (!top.isScene || !g?.heightAt) return 0;
+    mesh.getWorldPosition(at);
+    let moved = 0;
+    homes.forEach((h, i) => {
+      if (!h.feet) return;
+      const H = []; for (let k = 0; k < h.feet.length; k += 2) { const y = g.heightAt(at.x + h.feet[k], at.z + h.feet[k + 1]); if (Number.isFinite(y)) H.push(y); }
+      if (!H.length) return;
+      H.sort((a, b) => a - b);
+      const up = H[Math.round((H.length - 1) * (h.share ?? .25))] - at.y - h.floor;
+      if (Math.abs(up - h.up) < .03) return;
+      h.up = up; places.image.data[i * 16 + 13] = h.y + up; items[i].box.copy(h.box).translate(at.clone().set(0, up, 0)); moved++;
+    });
+    if (moved) places.needsUpdate = true;
+    return moved;
+  };
+  // Terrain tiles come and go around the walker.
+  const timer = setInterval(mesh.settle, 1200); timer.unref?.();
+  mesh.geometry.addEventListener('dispose', () => clearInterval(timer));
   return mesh;
 }
 
@@ -139,6 +176,7 @@ async function prepareBuildings(THREE, scene, renderer) {
   if (nodes.length < 2 || nodes.some(o => o.material !== material) || !(renderer?.drawsLists || renderer?.extensions?.has?.('WEBGL_multi_draw'))) return null;
   const { geometry, items } = await joinBuildings(THREE, nodes);
   const mesh = campusMesh({ THREE, geometry, items, nodes, material });
+  mesh.userData.campus = { items, places: mesh._matricesTexture };
   // Send the numbers a megabyte a turn instead of all in the frame that first shows them.
   const gl = renderer.isWebGLRenderer && renderer.getContext();
   if (gl) for (const [a, target] of [...Object.values(geometry.attributes).map(a => [data(a), gl.ARRAY_BUFFER]), [geometry.index, gl.ELEMENT_ARRAY_BUFFER]])

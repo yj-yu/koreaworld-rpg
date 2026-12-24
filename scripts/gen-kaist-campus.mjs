@@ -28,7 +28,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.resolve(process.argv[2] || '../kaist-rpg');
 const HEROES = path.join(ROOT, 'public/models/heroes');
 const SKIRT = 1.5;             // metres of plinth below the lowest ground at the walls
-const TILE = {                // metres covered by one repeat of the shared textures
+export const TILE = {                // metres covered by one repeat of the shared textures
   brick: [2.04, 1.44], stone: [4.6, 2.64], panel: [4.8, 2.4],
 };
 const FINISH = { brick: 0, stone: 128, panel: 255 };   // second value of TEXCOORD_1: which colour channel of the wall picture
@@ -90,7 +90,7 @@ async function writeTextures() {
 const KIND = k => k === 1 ? 'brick' : k === 2 ? 'stone' : k === 3 ? 'panel' : k >= 4 && k < 4.5 ? 'glass' : 'plain';
 
 // A third of the rooms, the same share as the source.
-const lit = c => {
+export const lit = c => {
   const s = Math.sin(Math.floor(c[0] / 3.2) * 12.9898 + Math.floor(c[1] / 3.6) * 78.233 + Math.floor(c[2] / 3.2) * 37.719) * 43758.5453;
   return s - Math.floor(s) > .66;
 };
@@ -200,7 +200,7 @@ function markFine(tris) {
   }
 }
 
-function startCampus() {
+export function startCampus(name = 'kaist-campus') {
   const doc = new Document(); doc.createBuffer();
   doc.createExtension(KHRMeshQuantization).setRequired(true);
   const shared = f => doc.createTexture(f).setURI('tex/' + f).setMimeType(f.endsWith('png') ? 'image/png' : 'image/jpeg').setImage(fs.readFileSync(path.join(HEROES, 'tex', f)));
@@ -209,10 +209,11 @@ function startCampus() {
     .setEmissiveFactor([1, 1, 1]).setEmissiveTexture(shared('campus-rooms.png')).setMetallicRoughnessTexture(shared('campus-gloss.png'));
   for (const i of [mat.getEmissiveTextureInfo(), mat.getMetallicRoughnessTextureInfo()]) i.setTexCoord(1).setMagFilter(9728).setMinFilter(9728).setWrapS(33071).setWrapT(33071);
   mat.getBaseColorTextureInfo().setExtension('KHR_texture_transform', doc.createExtension(KHRTextureTransform).createTransform().setScale([UV_SPAN, UV_SPAN]));
-  return { doc, mat, scene: doc.createScene('kaist-campus') };
+  return { doc, mat, scene: doc.createScene(name) };
 }
 
-function addBuilding({ doc, mat, scene }, name, tris, skin, place) {
+// `more` goes into the extras of the node. Triangles marked `far` come first and are drawn only in the distance (nearStart).
+export function addBuilding({ doc, mat, scene }, name, tris, skin, place, more = {}) {
   const buffer = doc.getRoot().listBuffers()[0];
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (const t of tris) for (const p of t.p) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
@@ -221,10 +222,10 @@ function addBuilding({ doc, mat, scene }, name, tris, skin, place) {
   // tiny pictures (gloss and night light) and the finish.
   const wall = t => t.kind === skin ? t.uv.map(([u, v]) => [u / TILE[skin][0], v / TILE[skin][1]]) : t.uv.map(() => [.004, .004]);
   const pos = [], nor = [], col = [], uv = [], room = [], idx = [], seen = new Map(), finish = FINISH[skin] ?? 0;
-  const parts = [[], []];
-  markFine(tris);
-  for (const t of tris) parts[+t.fine].push(t);
-  let standard = 0;
+  const parts = [[], [], []];
+  markFine(tris.filter(t => !t.far && !t.near));
+  for (const t of tris) parts[t.far ? 0 : t.fine || t.near ? 2 : 1].push(t);
+  let standard = 0, nearStart = 0;
   for (const part of parts) {
     for (const t of part) {
       const q = wall(t), du = Math.floor(Math.min(...q.map(a => a[0]))), dv = Math.floor(Math.min(...q.map(a => a[1])));
@@ -240,7 +241,8 @@ function addBuilding({ doc, mat, scene }, name, tris, skin, place) {
       });
       if (new Set(tri).size === 3) idx.push(...tri);
     }
-    if (part === parts[0]) standard = idx.length;
+    if (part === parts[0]) nearStart = idx.length;
+    if (part === parts[1]) standard = idx.length;
   }
   const acc = (type, array, norm = false) => doc.createAccessor().setType(type).setArray(array).setNormalized(norm).setBuffer(buffer);
   const prim = doc.createPrimitive().setMaterial(mat)
@@ -249,12 +251,12 @@ function addBuilding({ doc, mat, scene }, name, tris, skin, place) {
     .setAttribute('TEXCOORD_1', acc('VEC2', new Uint8Array(room), true))
     .setIndices(acc('SCALAR', pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx)));
   scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)).setTranslation(mid.map((x, i) => x + place[i])).setScale([half, half, half])
-    .setExtras(standard && standard < idx.length ? { standardCount: standard } : {}));
-  return { triangles: idx.length / 3, standard: standard / 3, vertices: pos.length / 3 };
+    .setExtras({ ...(standard && standard < idx.length && { standardCount: standard }), ...(nearStart && { nearStart }), ...more }));
+  return { triangles: (idx.length - nearStart) / 3, standard: standard / 3, vertices: pos.length / 3 };
 }
 
 // Meshopt without reordering: the thin parts must stay last. The shared pictures are left as files of their own.
-async function writeCampus({ doc }, file) {
+export async function writeCampus({ doc }, file) {
   await MeshoptEncoder.ready;
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   const io = new NodeIO().registerExtensions([KHRMeshQuantization, KHRTextureTransform, EXTMeshoptCompression]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
@@ -285,7 +287,7 @@ function externalise(glb) {
 }
 
 // ---------- names ----------
-const slug = s => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const slug = s => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // Company names on buildings stay out of the asset files. The map keeps a plain description.
 const PLAIN = { '김병호\u00b7김삼열 IT융합 빌딩': ['김병호 김삼열 IT융합 빌딩', 'Kim Beang-Ho and Kim Sam-Youl ITC Building'],
   'LG세미콘홀': ['반도체동', 'Semiconductor Hall'], 'LOTTE-KAIST 디자인센터': ['디자인센터', 'Design Center'],
@@ -342,7 +344,7 @@ function terrainPads(data, terrain, plans, KX, KZ, lobbies) {
 // twelve directions; the sheet must be closed from the ground up over the whole width of the plan (src/horizon.js uses the result
 // to leave out what stands behind). Open ground floors and passages give 0.
 const CELL = .25;
-function closedHeight(tris, plan, ground, top) {
+export function closedHeight(tris, plan, ground, top) {
   const rows = Math.floor((top - ground) / CELL);
   let closed = rows;
   for (let k = 0; k < 12 && closed > 0; k++) {
@@ -568,4 +570,4 @@ async function main() {
   if (process.env.DEBUG) console.log(built.map(b => `${b.id} ${b.h} ${b.closed} ${!!b.wall}`).join('\n'));
   console.table(archetypes.sort((a, b) => b.triangles - a.triangles).slice(0, 12).map(a => ({ id: a.id, tris: a.triangles, afar: a.standard, panes: a.panes, skin: a.skin })));
 }
-main().catch(e => { console.error(e); process.exit(1); });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(e => { console.error(e); process.exit(1); });

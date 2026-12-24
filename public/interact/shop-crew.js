@@ -35,7 +35,19 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     const p = keeper; p.go = false; p.task = null; p.handAt = p.scanAt = null; p.look = null; const c = crew.cmd, near = hypot(player.x - F.x, player.z - F.z), up = F.yaw + PI;
     if (c && !serving) { const there = !c.to || walk(p, c.to[0], c.to[1], dt, 1.5); if (there || abs(ang(p.yaw - up)) < 2) turn(p, c.yaw ?? (c.look ? atan2(c.look[0] - p.x, c.look[1] - p.z) : up), dt, 8); if (there) { p.task = c.task || null; p.handAt = c.handAt; p.scanAt = c.scanAt; } p.look = c.look; return; }
     if (serving) return serve(dt);
-    if (brewing > 0 && machine) { brewing -= dt; if (walk(p, machine.x, machine.z, dt, 1.3)) { turn(p, machine.yaw, dt); p.task = 'prep'; } return; }
+    if (brewing > 0 && machine) {
+      // The timer includes bringing the order back. The same walking speed
+      // applies on both legs, even when the next customer is already waiting.
+      const speed = 1.3, [x,z] = F.post;
+      brewing = max(0, brewing - dt);
+      if (brewing * speed <= hypot(machine.x - x, machine.z - z)) {
+        if (walk(p, x, z, dt, speed)) turn(p, up, dt);
+      } else if (walk(p, machine.x, machine.z, dt, speed)) {
+        turn(p, machine.yaw, dt);
+        p.task = 'prep';
+      }
+      return;
+    }
     if (near < 1.7 || p.talkT > 0) { if (p.talkT > 0) p.talkT -= dt; if (walk(p, F.post[0], F.post[1], dt)) turn(p, atan2(player.x - p.x, player.z - p.z), dt); p.look = [player.x, player.z]; return; } // somebody stands at the till
     if (clock - hello < 1.8) { p.look = [player.x, player.z]; return; }
     if ((chore.t -= dt) <= 0) { const list = CHORES[kind] || ['till', '']; let k = chore.k; while (k === chore.k && list.length > 1) k = list[floor(random() * list.length)]; chore = { k, t: k ? rnd(5, 10) : rnd(2, 4), side: rnd(-.45, .45) }; if (blocked({ ...room, solid: room.solid.filter(([a, b, x, y]) => abs(x - a - .6) > .01 || abs(y - b - .6) > .01) }, F.post[0] + F.r[0] * chore.side, F.post[1] + F.r[1] * chore.side, .12)) chore.side = 0; }

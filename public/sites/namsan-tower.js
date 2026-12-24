@@ -78,6 +78,7 @@ export function create(kit) {
     const say = [now === 'early' ? '아직 문을 열지 않았어요. 오전 10시에 열어요' : now === 'closed' ? '오늘은 문을 닫았어요' : now === 'last' ? '오늘 마지막 입장이 끝났어요. 문 닫기 30분 전까지만 올라가요' : kit.fill('오늘 {h}까지 열어요. 지금 위에서는 {n} km 앞까지 보여요', { h: rest() ? '23:00' : '22:30', n: round(q.km) }),
       kit.fill('공기: {a}. 밤에 타워가 {c}으로 켜져요', { a: kit.tr(grade.air), c: kit.tr(grade.ko) })];
     const rows = []; if (now === 'open') rows.push(ticket ? ['엘리베이터 타기', '표 있음', () => { ride(1); }] : ['전망대 어른 표', R.ADULT, async () => { if (await kit.pay(R.ADULT, '표를 받았어요. 엘리베이터로 오세요')) { ticket = true; ride(1); } }]);
+    if (now === 'open' && !ticket && kit.carry('tower')) rows.unshift(['초대권으로 올라가기', '1장', () => { kit.carry('tower', 0); ticket = true; ride(1); }]);
     rows.push([kit.fill('망원경으로 찾은 곳 {n} / {m}', { n: seen, m: R.SIGHTS.length }), null, () => { album(); return false; }]);
     if (mail) rows.push([kit.fill('느린 엽서가 {n}장 도착했어요', { n: mail }), '읽기', () => { read(); return false; }]);
     kit.menu('남산서울타워 전망대', say, rows);

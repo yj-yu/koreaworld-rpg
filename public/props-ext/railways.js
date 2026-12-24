@@ -1128,7 +1128,8 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
         } }, () => ST.delete(t)).finally(()=>pending--);
       }
       const k = Math.round(px / 250) + ',' + Math.round(pz / 250) + ',' + (window.__game?.streamer?.rail?.version || 0), now = performance.now();
-      if (k != key) { key = k; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
+      // Fast flight crosses a cell sooner than a build ends. Finish the one at hand first, or none ever would.
+      if (k != key && !(gen && globalThis.__koopRush)) { key = k; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
       if (gen) { sliceT = performance.now(); if (gen.next().done) gen = null; }
       // 타일이 도착하면 만들던 것을 끝낸 뒤 다시 만든다(도착할 때마다 처음부터 다시 하면 끝나지 않는다)
       if (!gen && dirty) { dirty = 0; gen = buildGen(px, pz); lastProbe = now; kick(); return; }

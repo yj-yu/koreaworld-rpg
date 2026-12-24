@@ -69,18 +69,18 @@ try {
   assert.deepEqual(toasts.filter(x => x.startsWith('🌅 이기대')), [`🌅 이기대: 해돋이 명소예요. T 키로 아침 시간대로 바꾸고 동쪽 바다를 바라보면 도장 (실제 오늘 해돋이 ${tt}, 계산)`], 'hint once');
   env.tod = 'morning'; for (let i = 0; i < HOLD; i++) poll();
 } finally { Date.now = RD; }
-assert.ok(toasts.at(-1).startsWith('🌅 해돋이 도장: 이기대 (1/7)')); assert.deepEqual(rewards.at(-1), REWARD.sun);
+assert.ok(toasts.at(-1).startsWith('🌅 해돋이 도장: 이기대 (1/8)')); assert.deepEqual(rewards.at(-1), REWARD.sun);
 assert.equal(env.tod, 'morning'); assert.equal(st.camYaw, -Math.PI / 2, 'time of day and camera untouched');
 assert.ok(JSON.parse(mem.get('koreaCityStamps')).sun['이기대']);
 // 다 모으면 완성 보상
 for (const s of cd.sun.spots) if (s.name !== '강화 마니산') cd.sun.saved[s.id] = 1;
 const mn = cd.sun.spots.find(s => s.name === '강화 마니산'); st.pos.x = mn.x; st.pos.z = mn.z; env.tod = 'sunset'; st.camYaw = Math.PI / 2;
 for (let i = 0; i < HOLD; i++) poll();
-assert.ok(toasts.includes(`🏆 해돋이, 해넘이 7곳 모두! +${REWARD.sunAll[0]} XP, ${REWARD.sunAll[1].toLocaleString()}원`));
+assert.ok(toasts.includes(`🏆 해돋이, 해넘이 8곳 모두! +${REWARD.sunAll[0]} XP, ${REWARD.sunAll[1].toLocaleString()}원`));
 assert.deepEqual(rewards.at(-1), [REWARD.sun[0] + REWARD.sunAll[0], REWARD.sun[1] + REWARD.sunAll[1]]);
 // 카드
 const card = cd.sunCard(0, 0, Date.UTC(2025, 11, 31, 16));
-assert.equal(card.title, '🏆 해돋이, 해넘이 (7/7)'); assert.ok(card.desc.includes('✅ 🌅 <span>정동진</span> <span>해돋이 07:39</span>'));
+assert.equal(card.title, '🏆 해돋이, 해넘이 (8/8)'); assert.ok(card.desc.includes('✅ 🌅 <span>정동진</span> <span>해돋이 07:39</span>'));
 assert.equal(card.btns.length, 0, 'nothing left to mark');
 assert.deepEqual(warns, []); console.warn = cw;
 assert.ok(fs.readFileSync(path.join(ROOT, 'public/quests/quests.js'), 'utf8').includes('if (cd.sunCard) {'));
@@ -94,5 +94,5 @@ vm.runInContext(fs.readFileSync(path.join(ROOT, 'public/i18n/i18n.js'), 'utf8'),
 await win.__i18n.enable();
 const tr = s => win.__i18n.tr(s);
 for (const x of [...toasts, card.title, '해돋이 07:39', '해넘이 17:20', ...cd.sun.spots.map(s => s.name)]) assert.ok(!/[가-힣]/.test(tr(x)), tr(x));
-assert.equal(tr('🌇 해넘이 도장: 강화 마니산 (7/7) +40 XP'), '🌇 Sunset stamp: ' + tr('강화 마니산') + ' (7/7) +40 XP');
+assert.equal(tr('🌇 해넘이 도장: 강화 마니산 (8/8) +40 XP'), '🌇 Sunset stamp: ' + tr('강화 마니산') + ' (8/8) +40 XP');
 console.log('[PASS] sun spots: 7 coastal sunrise and sunset spots from repo data, NOAA times (Seoul solstice 05:11, Jeongdongjin New Year 07:39), time of day plus facing the sun for 1.5 s, hint once, not flying, camera untouched, card with real times, English');

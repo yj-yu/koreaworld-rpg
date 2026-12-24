@@ -139,10 +139,11 @@ function iron(up, mine, seam, index, push, rounds) {
   for (let i = 0; i < push.length; i++) push[i] = at[i] - was[i];
 }
 
-// A skirt on somebody lying down does not keep its bell: it comes to rest on the legs and spreads on the ground beside them.
+// A skirt or a long coat on somebody lying down does not keep its bell: it comes to rest on the legs and spreads on the ground beside them.
 // The legs are taken as they stand, seen from the front, as a map of heights. Returns what lying adds to every point.
-const SQUARE = .025, SLOPE = 1.3, LOOSE = .02, FOLDS = .08, GROUND = .13; // metres: squares of the map, air over the skin, from the hip joint to the ground behind; how steeply cloth falls from a leg, what is left of its folds
-export function resting({ position: q }, { position: v, joints }, list) {
+// over: how much higher a coat lies than the skirt or trousers under it. Its sleeves stay with the arms.
+const SQUARE = .025, SLOPE = 1.3, LOOSE = .02, FOLDS = .08, GROUND = .13, ARM = 64; // metres: squares of the map, air over the skin, from the hip joint to the ground behind; how steeply cloth falls from a leg, what is left of its folds; from a quarter of its weight (of 255) on a point goes with the arm
+export function resting({ position: q, joints: own, weights }, { position: v, joints }, list, over = 0) {
   const at = n => list.find(b => b.name === n).bindP, [, y0, z0] = at('UpperLeg.L'), top = y0 + .12, other = list.map(b => /Arm|Hand|Wrist|Thumb|Index|Middle|Ring|Pinky|Finger|Foot|Toe/.test(b.name)); // toes point forwards here, not up
   const W = 64, H = Math.ceil((top + .2) / SQUARE), map = new Float32Array(W * H).fill(-GROUND), out = new Float32Array(q.length), col = x => x / SQUARE + W / 2, row = y => (top - y) / SQUARE;
   for (let i = 0; i < v.length; i += 3) { const r = Math.round(row(v[i + 1])), c = Math.round(col(v[i])); if (r >= 0 && r < H && c >= 0 && c < W && !other[joints[i / 3 * 4]]) map[r * W + c] = Math.max(map[r * W + c], v[i + 2] - z0 + LOOSE); }
@@ -152,8 +153,8 @@ export function resting({ position: q }, { position: v, joints }, list) {
   for (let n = 0, from; n < 2; n++) { from = map.slice(); for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) { let sum = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) sum += from[(r + a) * W + c + b]; map[r * W + c] = sum / 9; } } // no steps from square to square
   const clamp = (x, m) => Math.min(m, Math.max(0, x));
   for (let i = 0; i < q.length; i += 3) {
-    const k = clamp((top - q[i + 1]) / .15, 1); if (!k) continue; const x = clamp(col(q[i]), W - 1.001), y = clamp(row(q[i + 1]), H - 1.001), c = Math.floor(x), r = Math.floor(y), a = x - c, b = y - r, m = r * W + c;
-    const high = (map[m] * (1 - a) + map[m + 1] * a) * (1 - b) + (map[m + W] * (1 - a) + map[m + W + 1] * a) * b, z = q[i + 2] - z0, to = z > high ? high + (z - high) * FOLDS : z < -GROUND ? -GROUND + (z + GROUND) * FOLDS : z;
+    const k = clamp((top - q[i + 1]) / .15, 1); if (!k) continue; let arm = 0; if (over) for (let j = i / 3 * 4, e = j + 4; j < e; j++) if (other[own[j]]) arm += weights[j]; if (arm > ARM) continue; const x = clamp(col(q[i]), W - 1.001), y = clamp(row(q[i + 1]), H - 1.001), c = Math.floor(x), r = Math.floor(y), a = x - c, b = y - r, m = r * W + c;
+    const high = (map[m] * (1 - a) + map[m + 1] * a) * (1 - b) + (map[m + W] * (1 - a) + map[m + W + 1] * a) * b + over, z = q[i + 2] - z0, low = -GROUND - over / 3, to = z > high ? high + (z - high) * FOLDS : z < low ? low + (z - low) * FOLDS : z;
     out[i + 2] = (to - z) * k * k * (3 - 2 * k);
   }
   return out;

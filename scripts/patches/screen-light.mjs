@@ -24,7 +24,7 @@ for (const [key, expression] of Object.entries({
   else pairs.push([tag, body]);
 }
 if (!data.terrain[0].includes(uniform)) data.terrain[0] = uniform + '\n' + data.terrain[0];
-data.terrain[4] = mask('.61*wM');
+data.terrain[4] = mask('.61*wM*(1.-.8*seaK)');
 const next = JSON.stringify(data);
 if (process.argv.includes('--write')) writeFileSync(file,next);
 else assert.ok(next===source,'run node scripts/patches/screen-light.mjs --write');

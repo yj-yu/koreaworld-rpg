@@ -63,7 +63,7 @@ export function retailMesh(id,x0,z0,windows={}){
   if(windows.panelOpacity!=null){
     const alpha=windows.panelOpacity;
     assert.ok(Number.isFinite(alpha) && alpha>0 && alpha<1,'panel opacity');
-    panes=batch('panes',.21,.09);
+    panes=batch('panes',windows.panelRoughness??.21,windows.panelMetallic??.09);
     panes.mat.setAlphaMode('BLEND').setBaseColorFactor([1,1,1,alpha]);
   }
   function pane(points,color){

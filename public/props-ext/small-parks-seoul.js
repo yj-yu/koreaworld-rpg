@@ -15,8 +15,8 @@ import { boxPool } from './box-pool.js';
 import { bench } from './park-furniture.js';
 import { kindOf, levelOf, maker, pergola, yard } from './small-park-sets.js';
 import { hash as hash3 } from '../nature/kit.js';
-// not neighbourhood parks: an open lawn with its own plaza model (no trees, pergola or exercise yard on it)
-export const OPEN_LAWN = new Set(['서울광장']);
+// not neighbourhood parks: an open lawn with its own plaza model, or the front garden of a museum (no pergola or exercise yard on it)
+export const OPEN_LAWN = new Set(['서울광장', '서울시립 남서울미술관']);
 const R = 380, MAXB = 9000;
 export const area = P => { let a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) a += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; return Math.abs(a) / 2; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };

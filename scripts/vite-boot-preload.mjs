@@ -14,11 +14,13 @@ export function shaderQuery(src = (() => { try { return fs.readFileSync('src/seo
 const BOOT_DATA = [
   ['chunks/manifest.json', true],
   ['data/streamer-shaders.json' + shaderQuery(), true],
-  ['data/world-static.json', false],
+  ['data/world-pack.json', false],
   ['data/seoul-dongs.json', false],
   ['data/han-river.json', false],
   ['data/cheonggyecheon.json', true],
   ['data/seoul-district-boundaries.json', false],
+  // The index of each kind of surveyed road paint (public/traffic-ext/hd-roads.js). The packs named in them follow in one step.
+  ...['hd', 'paint', 'seoul-lines', 'hd-guides', 'lane-arrows'].map(d => ['data/' + d + '/index.json', false]),
 ];
 
 export function bootPreloadLinks(assetBase, manifest) {

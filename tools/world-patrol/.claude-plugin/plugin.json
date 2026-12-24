@@ -1,0 +1,14 @@
+{
+  "name": "world-patrol",
+  "version": "0.1.0",
+  "description": "World patrol for KO-OP: agents that walk the 3D world on foot, record what is built wrong, check it against real sources, and open evidence-based fix PRs.",
+  "repository": "https://github.com/yj-yu/koreaworld-rpg",
+  "license": "MIT",
+  "keywords": [
+    "patrol",
+    "qa",
+    "3d-world",
+    "korea",
+    "playwright"
+  ]
+}

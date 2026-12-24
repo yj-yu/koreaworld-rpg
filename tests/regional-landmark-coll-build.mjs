@@ -30,8 +30,12 @@ try {
   assert.ok(split.length >= 50 && split.some(e => e.id === 'palace-kr-hanok-hahoe-1'), `split ${split.length} entries incl. hahoe-1`);
   for (const e of split) {
     assert.ok(!e.coll && orig.get(e.id)?.coll, e.id + ': outline moved out of the meta');
-    assert.equal(fs.readFileSync(`${DIST}data/lm-coll/${e.id}.json`, 'utf8'), JSON.stringify(orig.get(e.id).coll), e.id + ': lm-coll file = original outline');
+    // short outlines of one area share a file (collG), and nothing one can stand on is late
+    const file = JSON.parse(fs.readFileSync(`${DIST}data/lm-coll/${e.collG || e.id}.json`, 'utf8'));
+    assert.equal(JSON.stringify(e.collG ? file[e.id] : file), JSON.stringify(orig.get(e.id).coll), e.id + ': lm-coll file = original outline');
+    assert.ok(!e.collG || !e.walkableRoof && !e.plat, e.id + ': a roof or deck to walk on stays in the meta');
   }
+  assert.ok(split.some(e => e.collG), 'short outlines are shared by area');
   // 2
   globalThis.document = null;
   globalThis.document = { baseURI: pathToFileURL(PUB).href, createElement: () => ({ getContext: () => ({ fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }), drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) }), width: 0, height: 0, style: {} }), createElementNS: () => { const L = {}; return { style: {}, width: 1, height: 1, addEventListener(k, f) { (L[k] ||= []).push(f); }, removeEventListener() {}, set src(v) { setTimeout(() => (L.load || []).forEach(f => f.call(this, {})), 0); } }; } };
@@ -64,7 +68,7 @@ try {
   }
   const bad = E.filter(e => e.collF !== 3 || JSON.stringify(e.coll) !== JSON.stringify(orig.get(e.id).coll) || e.footprints.length !== e.coll.length);
   assert.deepEqual(bad.map(e => `${e.id}:${e.collF}:${e.collErr || ''}`), [], 'every collF: 1 entry got its outline back through the loader');
-  assert.ok(E.every(e => asked.has(e.id)), 'each outline was fetched from data/lm-coll');
+  assert.ok(E.every(e => asked.has(e.collG || e.id)), 'each outline was fetched from data/lm-coll');
   assert.equal(extra.length - extra0, E.reduce((s, e) => s + e.coll.length, 0), 'outline footprints added to the collider');
   console.log(`[PASS] regional-landmark-coll-build: scripts/pack-chunks-v2.mjs split ${split.length} outlines; all came back through the landmark loader (${extra.length - extra0} footprints)`);
 } finally {

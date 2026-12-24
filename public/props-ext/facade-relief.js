@@ -304,6 +304,7 @@ float rIn=place.z<0.?1.:0.;
 vec3 rCol=rGlass?iTint.rgb:rK<1.5?iBody.rgb*mix(.74,.5,rIn):rK<2.5?iBody.rgb*mix(.98,.76,rIn):rK<3.5?iBody.rgb*mix(.94,.66,rIn)
 :rK<6.5?vec3(.96,.99,1.02)*min(iBody.w,.5):iRise.y<=iRise.x?iBody.rgb:iBody.r-iBody.b>.125*(iBody.r+iBody.g+iBody.b)?vec3(.27,.245,.215):iBody.rgb*.72+.1;
 vPane=vec4(rS*length(iAt.zw),rT*(iRise.y-iRise.x),length(iAt.zw),iRise.y-iRise.x);
+if(rK>.5&&rK<3.5)vPane=vec4(-rAx.y,0.,rAx.x,-1.); // a reveal: which way its wall faces, for BOUNCE
 vJoin=vec4(iBars.xyz,iBody.w<1.||rK>.5&&rK<3.5||rK>6.5?0.:rGlass?iBody.w:-iBody.w);`;
 // The joinery, back to front. p and the profiles are in metres. Layers further back shift with the view.
 const JOINERY = `
@@ -371,6 +372,12 @@ wRg=.5;wMt=jT<1.5?0.:.18;
 wQb=wQt=stMix=0.;stRough=.5;wallSlope=vec2(0.);sillProfile=vec3(0.);
 }
 `;
+// In full sun the wall round an opening throws light into it. Without that a reveal turned from the sun is black beside a bright wall.
+// 8 percent of the sun on the wall is an estimate. Whether a neighbour shades the wall is not asked.
+const BOUNCE = `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+if(vPane.w<-.5)reflectedLight.indirectDiffuse+=directionalLights[0].color*max(0.,dot((viewMatrix*vec4(vPane.xyz,0.)).xyz,directionalLights[0].direction))*.08*diffuseColor.rgb;
+#endif`;
 const SHAPE = '\n#define position rPos\n#define normal rNor\n', LOOK = '#define uv rUv\n#define color rCol\n#define surfaceDetail rDet\n';
 const main = (src, code) => src.replace(/void main\(\)\s*\{/, m => HEAD + '\n' + m + code);
 
@@ -409,9 +416,10 @@ export function createFacadeRelief({ THREE }, scene) {
       // The wall paints its bars in short form (street-facades.mjs). Here the pane is glass throughout and the joinery is laid over it.
       const at = '#include <roughnessmap_fragment>', i = s.fragmentShader.indexOf(at);
       if (i > 0) s.fragmentShader = JOINERY + '\n' + s.fragmentShader.slice(0, i).replace('wWm=gMk*wFc;', 'gMk=1.;wWm=wFc;') + FRAMES + s.fragmentShader.slice(i);
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', BOUNCE);
     };
     const key = wall.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + '-relief3';
+    mat.customProgramCacheKey = () => key + '-relief4';
     let depth = null;
     if (T3?.MeshDepthMaterial) {
       depth = new T3.MeshDepthMaterial({ depthPacking: 3201 });
@@ -552,7 +560,7 @@ export function createFacadeRelief({ THREE }, scene) {
       }
       const r = job.it.next();
       if (r.done) {
-        if (job.t) { const t = job.t; t.F = r.value; t.by = indexed(t.F); drain(R, t.e); stats.faces += t.F.length / FACE; touch(t); dirty = true; }
+        if (job.t) { const t = job.t; t.F = r.value; t.by = t.F.by = indexed(t.F); drain(R, t.e); stats.faces += t.F.length / FACE; touch(t); dirty = true; }
         job = null;
         if (cells.size === 0) break;
       }
@@ -581,9 +589,11 @@ export function createFacadeRelief({ THREE }, scene) {
     return before?.call(this, r, s, camera, ...rest);
   };
   if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop);
+  const facesOf = k => tiles.get(k)?.F || null;
+  stats.of = facesOf; // for floor-signs.js, which is made elsewhere
   return {
     tick, stats,
-    faces: k => tiles.get(k)?.F || null, // wall faces of a tile "x,z", for house-gates.js
+    faces: facesOf, // wall faces of a tile "x,z", for house-gates.js
     dispose() {
       dead = true; cancelAnimationFrame?.(raf);
       const mask = G()?.streamer?.relief?.mask;

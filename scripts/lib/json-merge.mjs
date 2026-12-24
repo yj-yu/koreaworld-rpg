@@ -165,8 +165,49 @@ export function mergeParkTrees(...sides) {
   return { conflicts: [], data: Buffer.concat([head, ...tiles]) };
 }
 
+// scripts/ci-tests.mjs: long tables with one entry a line. Git calls it a conflict when two PRs change neighbouring lines.
+// Here only a line that both sides changed is one. New entries of both sides stay, those of main first. Anything that is not an
+// entry (indented, with a comma at its end) is still a conflict, because the order of statements matters.
+export const TABLE = 'scripts/ci-tests.mjs';
+export function mergeTable(...sides) {
+  const [base, main, branch] = sides.map(side => String(side).split('\n')), entry = line => /^\s+\S.*,$/.test(line);
+  // For every line of the base what a side made of it, and what it put in front of it.
+  const changes = side => {
+    const n = base.length, m = side.length, width = m + 1, common = new Uint16Array((n + 1) * width);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+      common[i * width + j] = base[i] === side[j] ? common[(i + 1) * width + j + 1] + 1 : Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
+    }
+    const lines = base.map(line => [line]), front = Array.from({ length: n + 1 }, () => []);
+    for (let i = 0, j = 0; i < n || j < m;) {
+      if (i < n && j < m && base[i] === side[j]) { i++; j++; continue; }
+      const from = i, start = j;
+      while ((i < n || j < m) && !(i < n && j < m && base[i] === side[j])) {
+        if (j >= m || i < n && common[(i + 1) * width + j] >= common[i * width + j + 1]) i++; else j++;
+      }
+      // As many lines as before: each one was changed in its place. Otherwise lines went or came.
+      const now = side.slice(start, j), same = now.length === i - from;
+      for (let k = from; k < i; k++) lines[k] = same ? [now[k - from]] : [];
+      if (!same) front[from] = now;
+    }
+    return { lines, front };
+  };
+  const a = changes(main), b = changes(branch), out = [], conflicts = [];
+  const is = (x, y) => x.length === y.length && x.every((line, i) => line === y[i]);
+  for (let i = 0; i <= base.length; i++) {
+    const x = a.front[i], y = b.front[i];
+    if (x.length && y.length && !is(x, y) && ![...x, ...y].every(entry)) conflicts.push(`(line ${i + 1})`);
+    out.push(...x, ...y.filter(line => !x.includes(line)));
+    if (i === base.length) break;
+    const was = [base[i]], p = a.lines[i], q = b.lines[i];
+    if (!is(p, was) && !is(q, was) && !is(p, q)) conflicts.push(`(line ${i + 1})`);
+    out.push(...is(p, was) ? q : p);
+  }
+  return conflicts.length ? { conflicts } : { conflicts, data: Buffer.from(out.join('\n')) };
+}
+
 // One shared file from the bytes of its three sides.
 export function mergeShared(file, ...sides) {
+  if (file === TABLE) return mergeTable(...sides);
   if (TERRAIN.test(file)) return mergeTerrain(...sides);
   if (file === PARK_TREES) return mergeParkTrees(...sides);
   if (file === SKYLINE) return mergeSkyline(...sides);
@@ -179,7 +220,7 @@ const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json
   'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json',
   SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
-export const isSharedList = file => LISTS.includes(file) || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
+export const isSharedList = file => LISTS.includes(file) || file === TABLE || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
 
 // Files that a script makes from those lists. A PR need not make them again. When a PR and main both changed a group,
 // the copy of main is kept whole, so that pictures, labels and counts always belong together, and a PR of its own
@@ -195,6 +236,17 @@ export const GENERATED = [
     // tests/phone-ai-oracle.mjs --fresh compares the repository context with what its script builds.
     from: ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'scripts/project-atlas/', 'public/models/', 'src/landmarks/'],
     check: ['tests/project-atlas.mjs', '--fresh'] },
+  // Northern districts change independently of the atlas image. Refresh
+  // the small catalogue without rendering the entire contact sheet.
+  { name: 'the project model viewer', run: [['node', 'scripts/project-atlas/models.mjs']],
+    whole: ['public/project/models.json', ...[
+      'bosingak', 'botanic-greenhouse', 'cgp-gate', 'cheongwadae', 'daehanmun',
+      'dmc-mbc', 'dokripmun', 'dream-forest-tower', 'eunpyeong-hanok', 'national-museum',
+      'nodeul-island', 'peace-gate', 'seokjojeon', 'seoul-forest', 'war-memorial'
+    ].map(id => 'public/project/geometry/' + id + '.bin')], parts: {},
+    from: ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/north/atlas.bin',
+      'public/app-ext/north-world.js', 'src/landmarks/', 'scripts/project-atlas/models.mjs', 'scripts/project-atlas/labels.json'],
+    check: ['scripts/project-atlas/models.mjs', '--check'] },
   { name: 'the repository context of the phone', run: [['node', 'scripts/build-repo-context.mjs']],
     whole: ['public/data/repo-context.json'], parts: {} },
 ];

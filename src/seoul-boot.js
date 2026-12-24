@@ -1,7 +1,7 @@
 import { setPlateFinish } from './fleet/exterior.js';
 import { startBuffer, startJson } from './steady-fetch.js';
 import { assetUrl, setStreamerShaders } from './streamer.js';
-import { decodeMapRoads, unpackChunkIndex } from './chunk-format.js';
+import { decodeMapRoads, tileKeys, unpackChunkIndex } from './chunk-format.js';
 import {
   SEOUL_DONGS_URL, WORLD_STATIC_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
   setSeoulDongs, setSeoulDistricts, setLandmarkDemY, setSeoulHeroLandmarks, setSeoulDistrictBoundaries,
@@ -14,7 +14,7 @@ export const getJ = (u, m = 'json') => (m === 'json' ? startJson : startBuffer)(
 
 export function loadSeoulBootData(boot) {
   return Promise.all([
-    getJ(assetUrl('chunks/manifest.json')).then(m => (m.chunksP && (m.chunks = unpackChunkIndex(m.chunksP), delete m.chunksP), m)).then(m => m.mapRoadsBin ? getJ(assetUrl('chunks/' + m.mapRoadsBin), 'arrayBuffer').then(b => (m.mapRoads = decodeMapRoads(new Uint8Array(b)), delete m.mapRoadsBin, m)) : m),
+    getJ(assetUrl('chunks/manifest.json')).then(m => (m.chunksP && (m.chunks = unpackChunkIndex(m.chunksP), delete m.chunksP), m.tileKey = tileKeys(m, m.chunks), delete m.tileKeys, m)).then(m => m.mapRoadsBin ? getJ(assetUrl('chunks/' + m.mapRoadsBin), 'arrayBuffer').then(b => (m.mapRoads = decodeMapRoads(new Uint8Array(b)), delete m.mapRoadsBin, m)) : m),
     // The road shader and the worker's packed paint bits must change together.
     getJ(assetUrl('data/streamer-shaders.json') + '?paint=22').then(s => { boot.ui = s.ui; setStreamerShaders(s); setPlateFinish(s.plate); setHanWaterShader(s.hanWater); setSkyFrag(s.skyFrag); }),
     getJ(SEOUL_DONGS_URL).then(setSeoulDongs),

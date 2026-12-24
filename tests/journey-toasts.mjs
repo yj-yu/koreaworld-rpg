@@ -78,7 +78,7 @@ assert.ok(toasts.slice(n0).some(t => t.startsWith('🌅 해돋이 도장: 정동
 for (const s of cd.sun.spots) if (s.name !== '경포대') cd.sun.saved[s.id] = cd.sun.saved[s.id] || 1;
 const gp = cd.sun.spots.find(s => s.name === '경포대'); n0 = toasts.length;
 at(gp, 0); poll(); poll(); poll(); flush();
-assert.ok(toasts.slice(n0).some(t => t.startsWith('🏆 해돋이, 해넘이 7곳 모두!')), 'quiet: completion from a poll timer shows');
+assert.ok(toasts.slice(n0).some(t => t.startsWith('🏆 해돋이, 해넘이 8곳 모두!')), 'quiet: completion from a poll timer shows');
 // 조용히: 지역 라디오 칸 안 뜸, 도시 퀴즈 안 물음(물은 것으로 치지 않음)
 const radio = made.find(e => e.id === 'journey-radio');
 const { CITY_DATA } = await import('../public/journey/city-data.js');

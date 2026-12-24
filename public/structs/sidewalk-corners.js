@@ -39,7 +39,7 @@ export const reset = (b, ways, ch, T, h, hd, station, register) => {
     if (r.c < 1 || (r.c > 4 && !r.entrance) || r.b) return;
     const pad=MAX_REACH+13+r.w*.5;
     for (let i=1;i<r.pts.length;i++) {
-      const [x,z]=r.pts[i-1],[u,v]=r.pts[i],row=[x,z,u,v,r.w*.5,wi,r.entrance];
+      const [x,z]=r.pts[i-1],[u,v]=r.pts[i],row=[x,z,u,v,r.w*.5,wi,r.entrance,r.c];
       for (let a=Math.floor((min(x,u)-pad)/64);a<=Math.floor((max(x,u)+pad)/64);a++)
         for (let b=Math.floor((min(z,v)-pad)/64);b<=Math.floor((max(z,v)+pad)/64);b++) {
           const key=gridKey(a,b), group=S.get(key);
@@ -55,7 +55,7 @@ const cr = (ax, az, bx, bz) => ax * bz - az * bx;
 function corner(E, S) {
   const [d1x, d1z] = E.d, [m1x, m1z] = E.m, [kx, kz] = E.k;
   let best = null;
-  for (const [ax, az, bx, bz, half, wi, entrance] of S) {
+  for (const [ax, az, bx, bz, half, wi, entrance, cls] of S) {
     if (wi === E.wi) continue;
     const ux0 = bx - ax, uz0 = bz - az, L = hypot(ux0, uz0);
     if (L < .5) continue;
@@ -87,7 +87,7 @@ function corner(E, S) {
     // Prefer the one containing the true tangent, then the nearer kerb.
     const outside = max(0, -sT, sT - L);
     if (adjacent && (outside > best.outside || outside === best.outside && t >= best.t)) continue;
-    best = { entrance, wi, outside, neighbour: wi === -1, t, K, d2, m2: [m2x, m2z], R, Lt, R0: R, Lt0: Lt, tn, wm: entrance ? 1.5 : min(wOf(E.W), wOf(hw * 2)) };
+    best = { entrance, wi, cls, outside, neighbour: wi === -1, t, K, d2, m2: [m2x, m2z], R, Lt, R0: R, Lt0: Lt, tn, wm: entrance ? 1.5 : min(wOf(E.W), wOf(hw * 2)) };
   }
   // Surveyed zebras end at the real kerb: the curve may not start before a zebra that lands on either kerb line
   if (best && XS) for (const row of XS) {
@@ -251,6 +251,9 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
         }
       }
     }
+    // The corner belongs to the larger road, whose asphalt is darker. In the tone of a small street it lay there as a pale triangle.
+    const tone = TB[4][c.cls]?.map(v => v ** 2.2);
+    if (tone && tone[0] < E.col[0]) E.col = tone;
     draw(E, c, g);
     out = q2;
   }
@@ -496,7 +499,7 @@ function clear(g, street, hitsBldg, nbHit) {
 }
 
 // TB: worker tables (6 paving colour, 7 kerb colour, 17[16][11] kerb profile, the same as the straight strips)
-function draw(E, { K }, g) {
+function draw(E, { K, entrance, cls }, g) {
   // A long tangent before the fillet can span multiple DEM triangles.
   // Split the accepted strip and its kerb together, leaving the footprint,
   // the curved fan and the width checks at the junction unchanged.
@@ -550,18 +553,28 @@ function draw(E, { K }, g) {
   if(g.apex)K=g.apex;
   const RINGS = 4;
   g.c.push(B.p.length/3);
-  fitWalk?.(B.p.length / 3, g.arc.length * (RINGS + 1), wy);
+  // The other road draws the second half of the wedge along its own sidewalk. A narrow street often has none, and paving showed
+  // through as a triangle in the mouth. Go on to the far end of the curve in a few rows: under a sidewalk they stay hidden.
+  const rows = g.arc.slice(), n = rows.length;
+  if (cls === 4 && !entrance && !g.apex && n > 1) {
+    const l = hypot(g.c[0] - K[0], g.c[1] - K[1]), u = (g.c[0] - K[0]) / l, v = (g.c[1] - K[1]) / l;
+    for (const i of n > 2 ? [n >> 1, 0] : [0]) {
+      const x = rows[i][0] - K[0], z = rows[i][1] - K[1], d = 2 * (x * u + z * v);
+      rows.push([K[0] + d * u - x, K[1] + d * v - z]);
+    }
+  }
+  fitWalk?.(B.p.length / 3, rows.length * (RINGS + 1), wy);
   let q = -1;
-  for (const [x, z] of g.arc) {
+  for (const [x, z] of rows) {
     const v0 = B.p.length / 3;
     for (let r = 0; r <= RINGS; r++) {
       const px = x + (K[0] - x) * r / RINGS, pz = z + (K[1] - z) * r / RINGS;
       B.v(px, ht(px, pz) + wy, pz, ...up, E.col, 0, .06, -9); // -9 along the road: the shader gives it the tone of a carriageway
     }
-    if (q >= 0) for (let r = 0; r < RINGS; r++) B.q(q + r, q + r + 1, v0 + r + 1, v0 + r);
+    if (q >= 0) for (let r = 0; r < RINGS; r++) B.q(v0 + r + 1, v0 + r, q + r, q + r + 1);
     q = v0;
   }
-  g.c.push(B.p.length/3);
+  g.c.push(B.p.length / 3 - (rows.length - n) * (RINGS + 1)); // paint is laid on the first half only
 }
 
 // Only the asphalt triangles between the arc and the road. Keep

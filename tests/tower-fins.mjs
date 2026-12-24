@@ -55,6 +55,7 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   assert.ok(cut.length > plain.length && cut.filter(crosses).length > 0);
   assert.deepEqual(other, plain, 'a board on another wall changes nothing');
   assert.deepEqual(between(0, 10, [[4, 5], [.2, 1]]), [[1, 4], [5, 10]]);
+  assert.deepEqual(between(0, 10, [[4, 5], [70, 75], [-9, -7]]), [[0, 4], [5, 10]], 'a board on the next building stretches nothing');
 }
 // The ground storey: foot, band, piers and one entrance, on the same bays.
 {

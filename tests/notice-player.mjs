@@ -76,7 +76,7 @@ const PI = Math.PI, { abs, hypot } = Math;
   const lines = set => set && Object.keys(LINES).find(k => LINES[k].includes(set)), kinds = new Set(), cues = new Set();
   for (let k = 0; k < 8; k++) for (const what of ['swim', 'perch', 'rain']) {
     const w = world(); for (let i = 0; i < 24; i++) w.add(3.5 * Math.sin(i), 3.5 * Math.cos(i), i, { stand: 1, hs0: 77 + k * 131 + i * 7919, soloCanopy: what === 'rain' ? {} : undefined });
-    w.run(3); if (what === 'swim') { w.p.swim = true; w.run(5); w.p.swim = false; } else if (what === 'perch') { w.p.up = .45; w.p.ground = true; } else { w.p.rain = true; w.run(9); }
+    w.run(3); if (what === 'swim') { w.p.swim = true; w.run(5); w.p.swim = false; } else if (what === 'perch') { w.p.up = k % 2 ? .45 : 1.55; w.p.ground = true; } else { w.p.rain = true; w.run(9); }
     w.run(6); for (const s of w.said) kinds.add(lines(s[1])); for (const a of w.people) cues.add(a.ntG);
   }
   for (const k of ['soaked', 'perch', 'rain']) assert.ok(kinds.has(k), k + ': ' + [...kinds]); assert.ok(cues.has('photo'), 'somebody films');

@@ -77,10 +77,13 @@ export class GameRenderer extends WebGPURenderer {
       this.picture = createPicture(this);
       if (timed) installMeasure(this);
       if (this.sun) this.picture.setSun(this.sun);
+      if (this.city) this.picture.setCity(this.city);
     })));
   }
   empty = new WeakSet();
   async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } } return this; }
+  // What the look of walls and the day sky needs from the game, for light/street-glass.js.
+  setCity(city) { this.city = city; this.picture?.setCity(city); }
   setSun(light) { this.sun = light; this.picture?.setSun(light); }
   // The tier owns the resolution. Requests from the game are answered with the current value.
   setPixelRatio(ratio) { super.setPixelRatio(this.main ? this.picture?.pixelRatio ?? ratio : ratio); }

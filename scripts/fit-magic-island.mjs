@@ -109,11 +109,14 @@ const TILE = '21_12';
 {
   const path = 'data/landmark-tree-clear.json', trees = json('public/' + path), NOTE = '롯데월드 매직아일랜드로 가는 긴 다리';
   const { bridgeLine: line } = json('scripts/blender/data/a79-magic-island-osm.json');
+  // The row keeps its place in the list, so circles that others add after it do not make it stale.
+  const old = trees.circles.findIndex(c => c[3] === NOTE), at = old < 0 ? trees.circles.length : old, row = [];
   trees.circles = trees.circles.filter(c => c[3] !== NOTE);
   for (let z = -130; z <= -44; z += 7) {
     const i = line.findIndex((p, n) => n && p[1] >= z), [ax, az] = line[i - 1], [bx, bz] = line[i], x = ax + (bx - ax) * (z - az) / (bz - az);
-    trees.circles.push([+(o.lat - (CZ + z) / o.kz).toFixed(7), +(o.lon + (CX + x) / o.kx).toFixed(7), 11, NOTE]);
+    row.push([+(o.lat - (CZ + z) / o.kz).toFixed(7), +(o.lon + (CX + x) / o.kx).toFixed(7), 11, NOTE]);
   }
+  trees.circles.splice(at, 0, ...row);
   save(path, JSON.stringify(trees, null, 2) + '\n');
 }
 console.log('Magic Island,', stale.length ? (write ? 'rewrote ' : 'stale: ') + stale.join(', ') : 'nothing to change');

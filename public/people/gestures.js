@@ -30,7 +30,8 @@ const LIST = {
   neck: [3.4, (o, t, u) => { const k = o.side === 'R' ? 1 : -1; o.hand(o.side, { at: 'nape', off: [.018, .0 + .012 * sin(t * 6), -.004], palm: [-.25, .1, 1], fingers: [-.80, .1, -.35], pole: [.8, -.15, .6], hand: 'loose', via: 'palm' }); o.head(.18 + .05 * sin(t * 2), 0, .13 * k * sin(t * 1.8)); }],
   rub: [3.4, (o, t) => { both(o, (s, k) => o.hand(s, { off: [-.345, -.36, .46 + .035 * k * sin(t * 13)], palm: [-1, .02 * k, 0], fingers: [0, .42, .90], pole: [.7, -.9, -.2], hand: 'flat' })); o.spine(.06); o.shoulders(.05); o.head(.12); }],
   warm: [3.6, (o, t) => { const b = hold(t, .7, 2.9); both(o, (s, k) => o.hand(s, { at: 'mouth', off: [.030, -.045, .055], palm: [-1, .05, -.45], fingers: [-.22, .92, .10], pole: [.7, -1, .1], hand: 'cup', via: 'palm' })); o.spine(.08); o.shoulders(.08); o.head(.14); o.mood({ round: .55 * b }); }],
-  yawn: [3.6, (o, t) => { const k = hold(t, .5, 2.7, .6); o.spine(-.07 * k); o.shoulders(.05 * k); o.head(-.12 * k); o.hand(o.side, { at: 'mouth', off: [.0, -.012, .022], palm: [-.15, .05, -1], fingers: [-.75, .75, -.05], pole: [.6, -1, .15], hand: 'flat', via: 'palm' }); o.mood({ open: .95 * k, blink: .85 * k, brows: .4 * k }); }],
+  // measured on recorded yawns (scripts/motion/README.md): the head turns away from the hand, goes back for the breath and sinks forward after it
+  yawn: [5.0, (o, t) => { const k = hold(t, .9, 3.6, .9), up = hold(t, 0, 4.7, 1.05), z = o.side === 'R' ? 1 : -1, back = hold(t, .3, 2.7, .9), sink = hold(t, 2.5, 4.9, 1.1); o.spine(-.08 * back + .07 * sink, .10 * z * up); o.shoulders(.05 * k); o.head(-.12 * back + .20 * sink, .24 * z * up, .05 * z * k); o.hand(o.side, { at: 'mouth', off: [.004, -.036, .024], palm: [-.15, -.05, -1], fingers: [-.92, .34, -.05], pole: [.75, -1, .2], hand: 'flat', via: 'palm', k: up }); o.mood({ open: .95 * k, blink: .85 * k, brows: .4 * k }); }],
   cough: [2.2, (o, t) => { const c = pulse(t, .45, .22) + pulse(t, .78, .22) + pulse(t, 1.25, .24) * .8; o.spine(.10 + .10 * c); o.shoulders(.05 * c); o.head(.10 + .10 * c); o.hand(o.side, { at: 'mouth', off: [.004, -.005, .035], palm: [-.35, -.25, -1], fingers: [-.85, .35, -.25], pole: [.7, -1, .1], hand: 'fist', via: 'grip' }); o.mood({ open: .45 * c, blink: .5 + .4 * c }); }],
   hips: [4.2, (o, t) => { both(o, s => o.hand(s, { at: 'side', off: [.004, -.02, .015], palm: [-.80, -.45, -.1], fingers: [-.25, -.45, .85], pole: [1, .05, -.45], hand: 'loose', via: 'palm', follow: 1 })); o.spine(-.04, .05 * sin(t * .9)); }],
   bounce: [3.2, (o, t) => { const k = .5 - .5 * cos(t * 11); o.hips(0, -.030 * k * o.scale, 0); o.shoulders(.09); o.spine(.05); both(o, s => o.hand(s, { off: [-.30, -.45, .36], palm: [-1, 0, -.3], fingers: [-.4, .1, .9], pole: [.5, -1, -.3], hand: 'loose', k: .9 })); }],
@@ -47,7 +48,8 @@ const LIST = {
   car_seat: [0, (o) => { const k = max(0, min(1, o.arg?.k ?? 1)), fold = sin(PI * min(1, k * 1.15) ** .9); o.hips(0, -.44 * k * o.leg, -(.34 * k + .10 * fold) * o.scale); o.spine(.62 * fold - .10 * k * k); o.head(.12 * fold); const low = smooth(k * 4); o.hand('R', { at: 'knee', off: [.0, .03, -.05], palm: [0, -1, 0], fingers: [-.2, -.2, 1], pole: [1, -.5, -.3], hand: 'rest', k: low }); o.hand('L', { off: [.10, -.30, .52], palm: [-.4, -.5, -.5], fingers: [-.2, .2, .9], pole: [.8, -.7, -.3], hand: 'loose', k: low }); }, { ease: .12 }],
 
   // ---- with others
-  wave: [2.4, (o, t) => { const k = sin(t * 10.5); o.hand(o.side, { off: [.34 + .05 * k, .30, .42], palm: [-.05, .02, 1], fingers: [.05 + .36 * k, 1, .02], pole: [.75, -1, -.05], hand: 'palm' }); o.head(-.03, 0, o.side === 'R' ? .05 : -.05); o.mood({ smile: .45 }); }],
+  // measured on recorded waves: the arm takes half a second, the swings are quick and die away, and the back leans away from the arm
+  wave: [2.4, (o, t) => { const up = hold(t, 0, 2.35, .5), k = sin(t * 14.5) * (.35 + .65 * smooth((1.9 - t) / 1.3)), z = o.side === 'R' ? 1 : -1; o.spine(-.02 * up, .06 * z * up, -.07 * z * up); o.hand(o.side, { off: [.34 + .04 * k, .34, .44], palm: [-.05, .02, 1], fingers: [-.04 + .36 * k, 1, .06], pole: [.75, -1, -.05], hand: 'palm', k: up }); o.head(-.03, 0, .07 * z * up); o.mood({ smile: .45 }); }],
   wave_small: [1.9, (o, t) => { const k = sin(t * 12); o.hand(o.side, { off: [.10, .02, .46], palm: [0, .05, 1], fingers: [.05 + .30 * k, 1, .05], pole: [.6, -1, -.15], hand: 'palm' }); o.mood({ smile: .35 }); }],
   beckon: [2.2, (o, t) => { const k = .5 - .5 * cos(t * 11); o.hand(o.side, { off: [.10, .04, .80], palm: [-.05, -1, -.2 - .4 * k], fingers: [-.05, -.10 - .9 * k, 1], pole: [.8, -.8, 0], hand: k > .5 ? 'loose' : 'flat', via: 'wrist' }); o.mood({ smile: .3 }); }],
   nod: [1.5, (o, t) => { o.head(.24 * pulse(t, .05, .55) + .18 * pulse(t, .6, .55)); }],
@@ -61,7 +63,8 @@ const LIST = {
   talk_hand: [2.8, (o, t) => { const a = sin(t * 3.1), b = sin(t * 4.7 + 1); o.hand(o.side, { off: [.04 + .06 * a, -.42 + .05 * b, .48], palm: [-.45 + .3 * a, .75, -.1], fingers: [-.10, .30, 1], pole: [.4, -1, -.35], hand: 'loose' }); o.head(.03 * b, .04 * a); o.mood({ talk: 1 }); }],
   talk_both: [3.2, (o, t) => { both(o, (s, k) => o.hand(s, { off: [.02 + .07 * sin(t * 2.6 + k * .4), -.44 + .05 * sin(t * 3.9 + k), .46], palm: [-.7, .55, 0], fingers: [-.05, .25, 1], pole: [.4, -1, -.35], hand: 'loose' })); o.mood({ talk: 1 }); }],
   think: [4.0, (o, t) => { o.hand(o.other, { at: 'belly', off: [.02, .05, .03], palm: [-.1, .1, -1], fingers: [-1, .05, .05], pole: [.8, -1, -.2], hand: 'loose' }); o.hand(o.side, { at: 'chin', off: [.012, -.018, .012], palm: [-.45, .35, -.8], fingers: [-.25, .92, -.12], pole: [.40, -1, .75], hand: 'point', via: 'index' }); o.head(.05, 0, .05); }],
-  clap: [2.8, (o, t) => { const k = .5 + .5 * cos(t * 15); both(o, (s, z) => o.hand(s, { off: [-.335 + .13 * k, -.16, .48], palm: [-1, 0, z > 0 ? .25 : 0], fingers: [-.1, .70, .70], pole: [.8, -.8, -.1], hand: 'flat' })); o.mood({ smile: .5 }); }],
+  // measured on recorded clapping: three and a half claps a second, one hand beats across the palm of the other
+  clap: [2.8, (o, t) => { const k = .5 + .5 * cos(t * 22), far = k * (.88 + .12 * sin(t * 5.3)), y = -.20 + .02 * sin(t * 2.3), l = o.joint('UpperArm.L'), r = o.joint('UpperArm.R'), mid = Math.hypot(l[0] - r[0], l[1] - r[1], l[2] - r[2]) / 2 / o.arm; both(o, s => { const lead = s === o.side, z = lead ? 1 : -1; o.hand(s, { off: [-mid + (lead ? .17 : .09) * far, y + .03 * z * far, .50], palm: [-.9, -.42 * z, .12 * z], fingers: lead ? [-.42 + .16 * k, .68, .60] : [-.20, .36, .92], pole: [.6, -1, -.1], hand: 'flat' }); }); o.head(.02 * sin(t * 3.1), .03 * sin(t * 2.1)); o.mood({ smile: .5 }); }],
   cheer: [2.4, (o, t) => { const k = .5 + .5 * sin(t * 12); both(o, s => o.hand(s, { off: [.18, .86 + .10 * k, .14], palm: [-.4, 0, 1], fingers: [.05, 1, 0], pole: [1, -.3, -.1], hand: 'fist' })); o.hips(0, -.02 * (1 - k) * o.scale, 0); o.mood({ smile: .8, open: .3 }); }],
   v_sign: [2.6, (o) => { o.hand(o.side, { at: 'cheek', off: [.13, -.005, .05], palm: [0, .05, 1], fingers: [.10, 1, 0], pole: [.6, -1, .1], hand: 'v' }); o.head(0, 0, o.side === 'R' ? -.09 : .09); o.mood({ smile: .5 }); }],
   thumb_up: [2.0, (o, t) => { o.hand(o.side, { off: [-.06, -.16 + .03 * pulse(t, .45, .5), .56], palm: [-1, 0, .1], fingers: [-.25, .05, 1], pole: [.6, -1, -.2], hand: 'thumb' }); o.head(.10 * pulse(t, .4, .6)); o.mood({ smile: .5 }); }],
@@ -198,8 +201,8 @@ const LIST = {
     step(near, smooth((k - .72) / .28), S * .05); step(far, smooth((k - .08) / .5), 0);
     both(o, (s, c) => o.hand(s, { point: [X + c * .275, G + 1.022, Z + .358], palm: [0, -1, .15], fingers: [-.1, -.1, 1], pole: [.8, -.8, -.4], hand: 'shaft', via: 'grip', k: smooth((k - .35) / .3) })); }, { ease: .08 }],
   // arg.k: how far down somebody else says the fall is. On the way up they sit first, the hands behind them, and then stand (getUp).
-  knocked_down: [0, (o, t) => { const w = o.w, off = o.off || 0, k = o.arg?.k ?? smooth(t / .75), flat = 1 - smooth(off / .45); if (off) getUp(o, off, flat); o.w = w * flat; if (o.w < .002) return;
-    o.tilt(-1.5 * k, 0, 0, 0); o.height((o.floor + .125 * o.scale) * k + o.joint('Hips')[1] * (1 - k)); o.knee('L', .14 * k, .30 * k, .04); o.knee('R', .06 * k, .12 * k, .05); both(o, s => o.hand(s, { off: [.62, -.55, -.10], palm: [0, .3, 1], fingers: [.7, -.65, 0], pole: [.6, 0, -1], hand: 'loose', k })); o.mood({ blink: k, open: .15 * k }); }, { ease: .1, out: .9 }],
+  knocked_down: [0, (o, t) => { const w = o.w, off = o.off || 0, k = o.arg?.k ?? smooth(t / .75), flat = 1 - smooth(off / .45), legs = off && getUp(o, off, flat); o.w = w * flat; if (o.w < .002) return legs && legs(w);
+    o.tilt(-1.5 * k, 0, 0, 0); o.height((o.floor + .125 * o.scale) * k + o.joint('Hips')[1] * (1 - k)); o.knee('L', .14 * k, .30 * k, .04); o.knee('R', .06 * k, .12 * k, .05); both(o, s => o.hand(s, { off: [.62, -.55, -.10], palm: [0, .3, 1], fingers: [.7, -.65, 0], pole: [.6, 0, -1], hand: 'loose', k })); o.mood({ blink: k, open: .15 * k }); if (legs) legs(w); }, { ease: .1, out: .9 }],
   dragged: [0, (o, t) => { o.tilt(-.45, 0, 0, -.18 * o.scale); o.spine(.35); both(o, s => { o.hand(s, { off: [.28, .30 + .06 * sin(t * 8), .52], palm: [-.4, 0, .8], fingers: [.1, .9, .4], pole: [.8, -1, 0], hand: 'palm' }); o.knee(s, .5 + .2 * sin(t * 8 + (s === 'L' ? 0 : PI)), .6); }); o.mood({ open: .5, brows: .8, sad: .4 }); }],
 
   // ---- water and air
@@ -219,10 +222,17 @@ const GRASP = { // palm, fingers, shape of the hand, what touches, elbow
 function crouch(o, down_, lean) { o.hips(0, -down_ * .62 * o.leg, -.10 * down_ * o.scale); o.spine(lean); o.head(-.25 * lean); }
 // both knees on the ground, thighs leaning back by `sit`, shins flat behind
 function kneel(o, sit = .4) { const h = o.joint('Hips')[1], a = o.joint('UpperLeg.L'), b = o.joint('LowerLeg.L'), len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); o.height(o.floor + .055 * o.scale + len * cos(sit) + h - a[1]); for (const s of ['L', 'R']) o.knee(s, sit, sit + PI / 2, .10); }
-// From lying on the back to standing. off: 0 to 1, flat: how much of the lying is left
-function getUp(o, off, flat) { const S = o.scale, k = 1 - smooth((off - .35) / .65), H = o.joint('Hips')[1], floor = o.floor + .02;
-  o.hips(0, (o.floor + .115 * S - H) * k, -.40 * S * k * (1 - flat)); o.spine((-.20 * k + 3.2 * k * (1 - k)) * (1 - flat)); o.head(.25 * k);
-  both(o, (s, q) => o.hand(s, { point: [q * .27 * S, floor, -.66 * S], palm: [-.1, -1, 0], fingers: [.45, -.1, .7], pole: [.5, 0, -1], hand: 'flat', k: Math.max(0, Math.min(1, k * 1.5 - .4)) })); }
+// From lying on the back to standing. off: 0 to 1, flat: how much of the lying is left. The back comes up while the legs still lie, then the
+// feet slide in along the ground, and only when they stand under the knees does the body rise over them. Returns what sets the legs, last of all.
+function getUp(o, off, flat) {
+  const S = o.scale, k = 1 - smooth((off - .42) / .58), H = o.joint('Hips')[1], floor = o.floor + .02, pull = smooth((off - .08) / .42), stand = SIDES.map(s => [o.joint(`Foot.${s}`).slice(), o.turned(`Foot.${s}`)]);
+  o.hips(0, (o.floor + .115 * S - H) * k, -.34 * S * k * (1 - flat), false); o.spine((-.20 * k + 3.2 * k * (1 - k)) * (1 - flat)); o.head(.25 * k);
+  both(o, (s, q) => o.hand(s, { point: [q * .27 * S, floor, -.60 * S], palm: [-.1, -1, 0], fingers: [.45, -.1, .7], pole: [.5, 0, -1], hand: 'flat', k: Math.max(0, Math.min(1, k * 1.5 - .4)) }));
+  return w => { o.w = w; const e = w * smooth(off / .12), up = 1.45 * (1 - smooth((off - .18) / .27)) / 2, c = cos(up), n = -sin(up); // toes up while the heels lie on the ground
+    SIDES.forEach((s, i) => { const hip = o.joint(`UpperLeg.${s}`), [p, [x, y, z, r]] = stand[i], q = i ? -1 : 1, u = i ? smooth((off - .12) / .42) : pull, out = hip[2] + .965 * o.leg;
+      o.foot(s, [hip[0] + q * .04 * S + (p[0] - hip[0] - q * .04 * S) * u, p[1] + .03 * S * (1 - u) * u * 4, out + (p[2] - out) * u], [c * x + n * r, c * y - n * z, c * z + n * y, c * r - n * x], e, [q * .12, 1, .5]); }); };
+}
+const SIDES = ['L', 'R'];
 function prone(o, pitch, roll = 0) { o.tilt(pitch, 0, roll, 0); }
 const down = o => { const f = o.joint('Foot.R'), g = o.joint('Foot.L'), k = o.side === 'L' ? 1 : -1; return [k * .16 * o.scale, o.floor + .05, max(f[2], g[2]) + .28 * o.scale]; };
 const tie = (o, k, t) => { const f = o.joint(`Foot.${o.side}`); return [f[0] + k * (.022 + .018 * abs(sin(t * 5))), f[1] + .055 * o.scale, f[2] + .085 * o.scale]; };

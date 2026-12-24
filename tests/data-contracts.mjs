@@ -206,7 +206,8 @@ const sources = [...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'p
 ]);
 const urls = new Map();
 for (const [, source] of sources) {
-  for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);
+  // A build may read a packed copy (scripts/pack-chunks-v2.mjs): the source file is the contract.
+  for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*(?:import\.meta\.env\?\.PROD\s*\?\s*['"][^'"]+['"]\s*:\s*)?['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);
 }
 const observed = new Map();
 for (const [path, source] of sources) {

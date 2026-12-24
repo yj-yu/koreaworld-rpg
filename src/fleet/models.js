@@ -71,7 +71,7 @@ function parsePack(raw, keep = true) {
     raw.transfer?.(0); // no other reader: the traffic file is parsed once
     raw = null;
   };
-  return { models: meta.models, getGeo, trim };
+  return { models: meta.models, near: meta.near, getGeo, trim };
 }
 
 const join = (a, b) => {
@@ -83,7 +83,7 @@ const join = (a, b) => {
 let fleetPack = null, trafficPack = null;
 const cache = new Map(), stand = new Map(); // stand: traffic shapes that stand in for a car still loading
 const fmb = bufferedDecoder(modelModule('lib/fmb2.js'));
-async function readPack(url, keep) {
+export async function readPack(url, keep) {
   const res = await fetch(url);
   if (!res.ok) throw Error(res.status);
   let ab = await res.arrayBuffer();
@@ -113,7 +113,9 @@ export async function loadFleetFull() {
   return (fleetPack = await full());
 }
 export const hasFleetModel = id => !!fleetPack?.models[id];
-export const loadTrafficPack = modelTask(async u => (trafficPack = await readPack(u, false)));
+// The built game starts with the shapes drawn from 25 m on (traffic-core.fmb, scripts/meshopt-lite-glbs.mjs). traffic-ext/near-cars.js fetches the rest
+export const loadTrafficPack = modelTask(async u => (trafficPack = await (import.meta.env?.PROD ? readPack(u.replace('-pack', '-core'), false).catch(() => readPack(u, false)) : readPack(u, false))));
+export const nearFiles = () => trafficPack?.near;
 
 function buildNode(n, pack, id = n.n) {
   const o = n.g !== undefined ? new T.Mesh(pack.getGeo(n.g), getMat(n.m || 0)) : new T.Group();

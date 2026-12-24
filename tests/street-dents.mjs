@@ -54,7 +54,7 @@ globalThis.__game = { st: { pos: { x: 0, z: 0 } } };
   assert.equal(im.rIM.own.length, 1); assert.ok(im.rIM.own[0].press(new T.BoxGeometry(S.width, 1, S.length)).attributes.position.count > 24, 'lettering follows the dent');
   d.dispose(); assert.equal(root.children.length, 1); assert.equal(im.rIM.own.length, 0);
 }
-{ const { im } = kind('scooter_125'); assert.equal(createStreetDents(T, specs).hit(car(im, 0), 12, ...rear), false); }
+{ const { im } = kind('scooter_125'); const d = createStreetDents(T, specs); assert.equal(d.hit(car(im, 0), 5, ...rear), false, 'a two-wheeler that stays up'); assert.equal(d.hit(car(im, 0), 12, ...rear), true); frame(d); frame(d); assert.ok(d.cars.values().next().value.list[0].tip, 'it lies on one side'); }
 { // the real crash: hit from behind on the right half, repaired with the car
   const { im } = kind(), target = car(im, 0); target.motion[6] = 4.7; target.motion[4] = -.6;
   const me = { id: 'sedan_c', speed: 20, yaw: Math.PI, pos: new T.Vector3(), hp: 100 };
@@ -102,5 +102,21 @@ globalThis.__game = { st: { pos: { x: 0, z: 0 } } };
     for (const [t0, n] of all) { assert.ok(t0 >= end && n > 50, k); end = t0 + n; } assert.ok(end <= D.tris, k);
     if (/^(sedan|suv|kcar|police)/.test(k)) { assert.equal(all.length, 4, k); assert.ok(D.more[3][2] < 0 && D.more[2][2] > 0 && D.more[1][2] < 0, k); }
   }
+}
+{ // the box of a delivery scooter: the real shape opens at the seam, shows an inside, and goes back to the batch once it is shut
+  const read = p => fs.readFileSync(new URL('../public/' + p, import.meta.url)), was = globalThis.fetch; globalThis.fetch = async url => new Response(read(url));
+  const { loadTrafficPack, parkedGeometry } = await import('../src/fleet/models.js'); await loadTrafficPack('models/traffic-pack.fmb'); globalThis.fetch = was;
+  const geo = parkedGeometry('scooter_125', 'dlv', true), { im, root } = kind('scooter_125'), n = geo.attributes.position.count, tris = (geo.index || geo.attributes.position).count / 3;
+  for (const k of ['aSig', 'aPool']) geo.setAttribute(k, im.rIM.geometry.attributes[k]); im.rIM.geometry = geo;
+  const d = createStreetDents(T, specs), a = car(im, 2), show = f => { assert.equal(d.door(a, 'lid', f), true); frame(d); frame(d); draw(im, 2); return root.children[1]; };
+  const top = g => { const p = g.attributes.position; let y = 0, z = 0; for (let i = 0; i < p.count; i++) if (p.getZ(i) < -.45 && p.getY(i) > y) { y = p.getY(i); z = p.getZ(i); } return [y, z]; };
+  assert.equal(d.door(a, 'lid', 0), false, 'shut and never opened: nothing to draw');
+  const m = show(1), g = m.geometry, [y, z] = top(g); assert.ok(y > 1.55 && y < 1.7 && z > -.75, `the lid stands up, ${y} ${z}`); assert.ok(g.index.count / 3 - tris < 60, 'a few faces more');
+  const p = g.attributes.position, N = g.attributes.normal; let floor = 0, under = 0; const v = [0, 1, 2].map(() => new T.Vector3());
+  for (let t = tris; t < g.index.count / 3; t++) { v.forEach((o, j) => o.fromBufferAttribute(p, g.index.array[t * 3 + j])); const k = new T.Vector3().crossVectors(v[1].clone().sub(v[0]), v[2].clone().sub(v[0])).normalize(), i = g.index.array[t * 3];
+    assert.ok(k.dot(new T.Vector3().fromBufferAttribute(N, i)) > .99, 'a face looks where its normal does'); if (v.every(o => Math.abs(o.y - .93) < 1e-4)) { floor++; assert.ok(k.y > .99); } else if (v.every(o => o.y > 1.19 && o.z > -.65) && Math.abs(k.y) < .5) { under++; assert.ok(k.z < -.9, 'the underside looks at the rider'); } else assert.ok(k.y > .99 || k.x * v[0].x < 0 || k.z * (v[0].z + .735) < 0, 'the walls look inwards'); }
+  assert.ok(floor === 6 && under >= 6, `${floor} ${under}`);
+  show(.5); assert.ok(top(g)[0] > 1.45); draw(im, 2); d.door(a, 'lid', 0); assert.equal(root.children.length, 1, 'shut: back in the batch'); assert.equal(geo.attributes.position.count, n);
+  im.rIM.geometry = kind('scooter_125').im.rIM.geometry; assert.equal(d.door(a, 'lid', 1), false, 'a scooter without the box has no lid');
 }
 console.log('[PASS] street dents');

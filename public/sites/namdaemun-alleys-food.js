@@ -157,7 +157,17 @@ export function createFood(kit, net) {
       solids.push([HOT, 0, 0, 2.5, .95, 2.4, -1, y]);
     }
     yield;
-    mesh = s.mesh({ roughness: .72 }); off.push(kit.glow(mesh.material, 1.5, .16)); mesh.visible = false; mesh.name = 'site-namdaemun-food'; kit.scene.add(mesh);
+    // after closing: sheets before the stoves, last in the index, hairtail first since that alley opens later and both close at 21:00
+    range.push(s.i.length);
+    for (let i = 0; i < 4; i++) {
+      const sd = i & 1 ? 1 : -1, a = 6.6 + i * 6.2, u = at(GAL, sd), y = Y(GAL, a, sd * 1.6), rev = sd < 0;
+      for (let j = 0; j < 3; j++) { const e = a - 1.65 + j * 1.08, w = [0, .05, -.03][j]; u.face(e, e + 1.08, y - .2, y + 1.02, 1.26 + w, { cell: C.blue }); const p = [u.P(e + 1.08, y + 1.02, 1.26 + w), u.P(e, y + 1.02, 1.26 + w), u.P(e, y + 1.22, 2.12), u.P(e + 1.08, y + 1.22, 2.12)]; s.quad(...(rev ? [p[1], p[0], p[3], p[2]] : p), { cell: C.blue, normal: [0, 1, 0] }); }
+      for (let j = 0; j < 12; j++) u.face(a - 2, a + 2, y + 1.2 + j * .117, y + 1.31 + j * .117, 2.12, { color: j & 1 ? 0x8d9396 : 0x7c8286 }); // roller shutter
+    }
+    range.push(s.i.length); yield;
+    for (let i = 0; i < KU * 2; i++) { const sd = i & 1 ? 1 : -1, a = (i >> 1) * UNIT + 2.3, u = at(KAL, sd), y = Y(KAL, a, sd * 1.4); for (let j = 0; j < 5; j++) { const e = a - 1.96 + j * .784, w = [0, .04, -.03, .05, .01][j]; u.face(e, e + .784, y + .56, y + 2.27, 1.24 + w, { cell: C.blue, color: j & 1 ? 0xffffff : 0xe4e4e4 }); } }
+    range.push(s.i.length); yield;
+    mesh = s.mesh({ roughness: .72 }); light(1); mesh.visible = false; mesh.name = 'site-namdaemun-food'; kit.scene.add(mesh);
     off.push(kit.solid(solids.map(([f, a, d, w, dp, h, sd, y]) => ({ x: f.X(a, sd * d), z: f.Z(a, sd * d), w, d: dp, yaw: f.yaw, y0: y - .5, y1: y + h })))); yield;
     yield* dishes();
     for (const [k, v] of Object.entries(people)) for (const [i, p] of v.entries()) Object.assign(p, { id: `ndm-${k}-${i}`, uid: `ndm-${k}-${i}`, sex: rnd(i * 7 + v.length) < .8 ? '여자' : '남자', age: 48 + floor(rnd(i * 3 + 5) * 20), mode: 'stand', duty: 'cook', task: 'serve', inside: k === 'kal', col: [0xa93226, 0x2e5d8c, 0x3f6b46, 0x8a5a2b][i % 4] });
@@ -201,7 +211,7 @@ export function createFood(kit, net) {
   function plumes() {
     const cam = globalThis.__game?.camera?.position || st.pos, [a0] = parts.steam, wind = sin(now * .7) * .05;
     for (let i = 0; i < steam.length; i++) {
-      const q = steam[i], dx = cam.x - q[0], dz = cam.z - q[2], d = hypot(dx, dz) || 1, on = q[3] && d < 30, rx = dz / d, rz = -dx / d;
+      const q = steam[i], dx = cam.x - q[0], dz = cam.z - q[2], d = hypot(dx, dz) || 1, on = q[3] && d < 30 && (i >= mine || doors[q[0] > -70 ? 'kal' : hypot(q[0] - HOT.x, q[2] - HOT.z) < 3 ? 'hotteok' : 'galchi']), rx = dz / d, rz = -dx / d;
       for (let k = 0; k < 2; k++) {
         const v = a0 + (i * 2 + k) * 4, u = (now * .34 + k * .5 + i * .37) % 1, w = on ? q[3] * (.65 + .75 * u) : 0, h = w * 1.6, y = q[1] - .06 + u * q[3] * 1.1, sx = wind * u + sin(i * 9 + k) * .03, al = on ? round(250 * sin(PI * u) * min(1, d / 1.4)) : 0;
         for (let e = 0; e < 4; e++) { const j = (v + e) * 3, side = e === 1 || e === 2 ? .5 : -.5; pos[j] = q[0] + rx * w * side + sx; pos[j + 1] = y + (e > 1 ? h : 0); pos[j + 2] = q[2] + rz * w * side; col[(v + e) * 4 + 3] = al; }
@@ -213,8 +223,16 @@ export function createFood(kit, net) {
   // ---------------------------------------------------------------- people: owners behind the counters, guests on the benches, the hotteok queue
   const hr = () => kit.hour(), info = () => net.date();
   const slotXZ = (i, o) => { const a = -.3 - i * .72, b = -1.12 - (i ? .12 * (i % 2) : 0); o.x = HOT.X(a, b); o.z = HOT.Z(a, b); return o; };
+  // closed alleys look closed: sheets down, lamps nearly out, no steam
+  const range = [], doors = { kal: true, galchi: true, hotteok: true }; let shut = '', unlight = null, lit = -1;
+  function light(on) { if (on === lit) return; lit = on; unlight?.(); unlight = kit.glow(mesh.material, on ? 1.5 : .12, on ? .16 : 0); }
+  function closing(near) {
+    const h = hr(), { day } = info(); for (const k in doors) doors[k] = openFood(k, h, day);
+    const key = `${doors.kal}${doors.galchi}`; if (key !== shut) { shut = key; mesh.geometry.setDrawRange(0, range[!doors.kal ? 2 : !doors.galchi ? 1 : 0]); }
+    light(+(near ? doors.galchi || doors.hotteok : doors.kal));
+  }
   function company() {
-    const h = hr(), P = st.pos, ds = SPOTS.map(([x, z]) => hypot(P.x - x, P.z - z)), k = ds.indexOf(min(...ds));
+    const h = hr(), P = st.pos, ds = SPOTS.map(([x, z]) => hypot(P.x - x, P.z - z)), k = ds.indexOf(min(...ds)); closing(k);
     if (ds[k] > 42) { list = null; return net.people(null); }
     const { day } = info(), wants = k ? [1, 2].filter(i => ds[i] < 42) : [0], open = wants.map(i => openFood(['kal', 'galchi', 'hotteok'][i], h, day)); // the lane and the cart are neighbours
     const key = [wants, open, floor(h * 2), eating?.seat && seats.indexOf(eating.seat), wants.includes(2) ? line.map(q => q.id) : 0].join('/');
@@ -314,6 +332,6 @@ export function createFood(kit, net) {
       if (eating) eat(dt);
       if (snack > 0) { snack -= dt; if (snack <= 0 || st.mode !== 'walk') { snack = 0; hide('hotteok'); } else { const y = st.yaw; put('hotteok', st.pos.x + sin(y) * .3 - cos(y) * .12, st.pos.y + 1.12, st.pos.z + cos(y) * .3 + sin(y) * .12, y); } }
     },
-    dispose() { ride?.stop(); eating = me = null; for (const f of off) f(); shape?.dispose(); live?.dispose(); },
+    dispose() { ride?.stop(); eating = me = null; for (const f of off) f(); unlight?.(); shape?.dispose(); live?.dispose(); },
   };
 }

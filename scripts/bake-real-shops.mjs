@@ -6,7 +6,7 @@
 // Many shop points stand on the street face, just outside: those go to the nearest wall within 2 m, whatever kind of building it belongs to.
 // Writes data/real-shops.json: { "tx,tz": [step, step, ...] }. The running sum of the steps, starting at -1, gives the index of each building.
 // Shop buildings on an open yard have no road close to any wall. A negative entry ~w after such a building names the wall that opens anyway:
-// a long one with free ground before it, on the side of the nearest road. That these buildings have a shop on that wall is an estimate.
+// a long one with free ground before it, on the side of the nearest road. So does the main street side of a building whose other walls open onto alleys only. That these buildings have a shop on that wall is an estimate.
 // A chunk with shops but no such building keeps an empty row, so that nothing is guessed there. Rerun after a chunk rebuild: tests/real-shops.mjs checks it.
 // Usage: node scripts/bake-real-shops.mjs [--check], then node scripts/gen-worker-tables.mjs
 import fs from 'node:fs';
@@ -85,19 +85,22 @@ function modelled(key, i, [x0, z0, x1, z1]) {
 // The road test of src/chunk-worker.js: does any wall of a shop building open by itself? Roads of the next chunk count up to class 4.
 const seen = (lanes, x, z, most) => lanes.at(x, z).some(([r, own]) => r.c <= (own ? most : 4) && toLine(x, z, r.pts) < r.w / 2 + 2);
 function yardWall({ pts: p, h }, listed, lanes, built) {
-  let area = 0, best = -1, top = -Infinity;
+  let area = 0, best = -1, top = -Infinity, side = -1, most = -Infinity, open = false;
   for (let i = 0, n = p.length; i < n; i += 2) area += p[i] * p[(i + 3) % n] - p[(i + 2) % n] * p[i + 1];
   for (let i = 0; i < p.length; i += 2) {
     const j = (i + 2) % p.length, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], L = Math.hypot(dx, dz);
     if (L < 3) continue;
     const s = area < 0 ? -1 : 1, at = d => [(p[i] + p[j]) / 2 + s * dz / L * d, (p[i + 1] + p[j + 1]) / 2 - s * dx / L * d];
-    const road = (d, most = listed ? 7 : 6) => seen(lanes, ...at(d), most);
-    if (road(4) || road(10) || road(15, 4) || h < 20 && road(22, 4) && ![4, 9, 14].some(d => built(...at(d)))) return -1;
+    const wide = h < 20 && ![4, 9, 14].some(d => built(...at(d))), road = (c, far) => seen(lanes, ...at(4), far) || seen(lanes, ...at(10), far) || seen(lanes, ...at(15), c) || wide && seen(lanes, ...at(22), c);
+    if (road(3, 3)) return -1;
+    if (road(4, listed ? 7 : 6)) { open = true; continue; }
     if (L < 5 || [1, 2.5, 5, 8].some(d => built(...at(d)))) continue;
-    const far = Math.min(40, ...lanes.at(...at(5)).map(([r]) => toLine(...at(5), r.pts))), score = Math.min(L, 14) - far * .4;
-    if (score > top) { top = score; best = i / 2; }
+    const reach = c => Math.min(40, ...lanes.at(...at(5)).filter(([r]) => r.c <= c).map(([r]) => toLine(...at(5), r.pts))), main = reach(3), length = Math.min(L, 14);
+    if (length - reach(9) * .4 > top) { top = length - reach(9) * .4; best = i / 2; }
+    // Set back behind the pavement of a main street: this side opens even if another one opens onto an alley.
+    if (listed && main < 30 && length - main * .4 > most) { most = length - main * .4; side = i / 2; }
   }
-  return best;
+  return side < 0 && !open ? best : side;
 }
 
 const table = {};
@@ -145,7 +148,7 @@ for (const [key, c] of Object.entries(chunks)) {
     total[k] = (total[k] || 0) + 1;
     const listed = holds.has(i) && (!enough[k] || enough[k]({ n: holds.get(i), box: boxes[i], pts: b.pts, roads }));
     if (!listed && k !== 3 || modelled(key, i, boxes[i])) return;
-    const wall = k === 3 && b.h < 20 ? yardWall(b, listed, lanes, built) : -1;
+    const wall = listed || k === 3 ? yardWall(b, listed, lanes, built) : -1;
     if (!listed && wall < 0) return;
     row.push(i - last); last = i;
     if (listed) found[k] = (found[k] || 0) + 1;

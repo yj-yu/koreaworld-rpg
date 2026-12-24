@@ -144,6 +144,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (c.b) orphan(c.b, true);
     dents()?.gone?.(c.ag, false);
     if (c.door && c.ph !== 'taken') setDoor(c, c.doorSide, 0);
+    if (c.lid) dents()?.door?.(c.ag, 'lid', c.lid = 0);
     bubble(c, null);
     if (cases.get(c.ag) === c) cases.delete(c.ag);
     saddle(c, true);
@@ -153,6 +154,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     const { ag } = c, m = ag.motion;
     if (!ag.active || ag.spawnN !== c.n || ag.respawn === 3 || !ag.edge) return end(c);
     if (c.ph === 'taken') return;
+    if (c.lid || c.lidUp) lid(c, dt);
     if (!c.b) dents()?.gone?.(ag, false);
     if (c.door && !c.b) setDoor(c, c.doorSide, max(0, c.door - dt * 2)); // nobody is coming back to it
     if (ag.condition === 0) { // it has blown up: nothing left to drive
@@ -290,6 +292,11 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     c.doorSide = side; c.door = f; const ok = dents()?.door?.(c.ag, side, f), p = player(), m = c.ag.motion, d = p ? hypot(p.x - m[4], p.z - m[6]) : 99;
     if (ok && d < 24 && (!was || !f)) globalThis.__koopSfx?.cue?.(f ? 'door_open' : 'door_close', .5 * (1 - d / 26));
   }
+  // The lid of the box behind the saddle: up while its rider reaches in (lidUp is set anew on every frame of that), otherwise it comes down
+  function lid(c, dt) {
+    const was = c.lid || 0, f = c.lid = max(0, min(1, was + (c.lidUp ? dt : -dt) / .55)), p = player(), m = c.ag.motion, d = p ? hypot(p.x - m[4], p.z - m[6]) : 99; c.lidUp = false;
+    if (dents()?.door?.(c.ag, 'lid', ease(f)) && d < 20 && was && !f) globalThis.__koopSfx?.cue?.('door_close', .22 * (1 - d / 22));
+  }
   // Which of the eight places round the car can be stood on
   function places(ag) {
     const m = ag.motion, st = G().st, car = st?.mode === 'drive' || st?.car?.pos && hypot(st.car.pos.x - m[4], st.car.pos.z - m[6]) < 14 ? st.car : null, S = car && spec(), cy = car ? car.yaw + PI : 0, coll = G().streamer?.collider;
@@ -313,7 +320,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (c.how === 'parcel') {
       if (!way(b.door, 6, ok) || !ok[5]) return false;
       const { at } = c;
-      b.q = [{ k: 'out', t: 1.9 }, { k: 'go', i: 6 }, { k: 'do', t: 2, act: 'take', face: 'car', box: 'take' }, { k: 'go', i: 5, box: 'hold' }, { k: 'run', x: at.x0, z: at.z0, v: 1.15, box: 'hold' }, { k: 'run', x: at.x, z: at.z, v: 1.15, box: 'hold' },
+      b.q = [{ k: 'out', t: 1.9 }, { k: 'go', i: 6 }, { k: 'do', t: c.bike ? 2.6 : 2, act: 'take', face: 'car', box: 'take' }, { k: 'go', i: 5, box: 'hold' }, { k: 'run', x: at.x0, z: at.z0, v: 1.15, box: 'hold' }, { k: 'run', x: at.x, z: at.z, v: 1.15, box: 'hold' },
         { k: 'do', t: 1.7, act: 'pick_up', yaw: at.yaw, box: 'put' }, { k: 'do', t: .9, act: null }, { k: 'do', t: 2.6, act: 'photo', yaw: at.yaw }, { k: 'run', x: at.x0, z: at.z0, v: 1.7 }];
       stats.parcels++; back(b); return true;
     }
@@ -429,9 +436,10 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       }
       if (c && c.t > LONGEST) b.hurry = 1;
       let act = b.act, arg = act === 'car_seat' ? { k: b.seat } : act === 'saddle' ? b.on : undefined;
+      if (q.box === 'take' && c?.bike) c.lidUp = b.t > .1 && b.t < 1.9;
       if (q.box) { const L = b.load, HOLD = { two: 1, wide: L.w / 2, deep: L.d, hold: 'carry_box' }; // the box goes from the load bed to the hands to the ground
         const k = q.box !== 'put' ? 0 : b.t < .9 ? doorway(.22 + .52 * b.t / .9)[1] : 1;
-        if (q.box === 'hold' || q.box === 'put' && b.t < .9 || q.box === 'take' && b.t > .8) { holdBox(b, k); act = 'carry_box'; arg = HOLD; }
+        if (q.box === 'hold' || q.box === 'put' && b.t < .9 || q.box === 'take' && b.t > (c?.bike ? 1.2 : .8)) { holdBox(b, k); act = 'carry_box'; arg = HOLD; }
         if (q.box === 'put') { act = 'pick_up'; arg = { ...HOLD, point: [0, b.box ? b.box.position.y - b.y : L.h / 2, .5], k: b.t < .9 ? k : 1 - min(1, (b.t - .9) / .7), got: b.t < .9 }; }
       }
       keepDoing(n, act, arg ? { arg } : undefined); o.rotation.set(0, b.yaw, 0);

@@ -26,22 +26,24 @@ const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'
 // The deployment metadata omits coordinates for over a thousand rows.
 const heroes = new Map(SEOUL_HERO_LANDMARKS.map(l => [l.id, l]));
 // Flat boxes a few centimetres in front of an ordinary building, which by now has real windows and night lights. Never loaded.
-const COVERS = /^(jamsil-sigma-tower|ara-tower|pagoda-tower)$/;
+const COVERS = /^(ara-tower|pagoda-tower)$/;
 export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : { ...heroes.get(m.id), ...m }));
 
 // The landmark manager and nearby street layers need the same packed
 // footprints. Share in-flight reads and successful results, never failures.
 const collReads = new Map();
-export function readLandmarkColl(id) {
-  if (!collReads.has(id)) collReads.set(id, modelTask(async () => {
-    const r = await fetch('data/lm-coll/' + id + '.json');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const c = await r.json();
-    if (!Array.isArray(c)) throw new Error('lm-coll ' + id + ': not an array');
-    return c;
-  }));
-  return collReads.get(id)();
-}
+const collTask = (key, load) => (collReads.has(key) || collReads.set(key, modelTask(load)), collReads.get(key)());
+const collFile = async file => {
+  const r = await fetch('data/lm-coll/' + file + '.json');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+};
+// Short outlines of one area share a file, by landmark id (collG)
+export const readLandmarkColl = (id, area) => collTask(id, async () => {
+  const c = area ? (await collTask(area, () => collFile(area)))[id] : await collFile(id);
+  if (!Array.isArray(c)) throw new Error('lm-coll ' + id + ': not an array');
+  return c;
+});
 
 // The model and the exclusion share the surveyed OSM outline.
 const GOCHEOK_META = heroes.get('gocheok-dome');
@@ -51,7 +53,7 @@ export const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 ]);
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
-const { WATER_UV, paintGlass } = await glassPaint;
+const { WATER_UV, paintGlass, clearGlassCaps } = await glassPaint;
 export { WATER_UV };
 
 function createGlassFacadeTextures() {
@@ -573,6 +575,7 @@ export class LandmarkAssembler {
     for (const [op, ...a] of list) this[op](...a);
   }
   buildGroup(mats, name, castShadow = true) {
+    clearGlassCaps(this.b.glass);
     const group = new THREE.Group();
     group.name = name;
     for (const k of BUCKETS) {
@@ -1519,7 +1522,7 @@ export function* landmarkSteps({
   // 빠진 충돌 외곽 받기(collF 1 → 받는 중 2 → 다 받으면 3). 실패하면 10초 뒤 다시. 받으면 충돌 상자를 만들고, near GLB가 기다리고 있으면(e.fitMs) 맞춤 시작
   function loadColl(e, now) {
     e.collF = 2;
-    readLandmarkColl(e.id).then(c => {
+    return e.collP = readLandmarkColl(e.id, e.collG).then(c => {
       if (disposed) return;
       e.coll = c; e.collF = 3;
       const f = e.footprints = buildLandmarkFootprints(e, e.y);
@@ -1565,7 +1568,7 @@ export function* landmarkSteps({
               if (e.id.startsWith('gangnam-')) eveningWall(m);
             }
           });
-          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|kaist-campus)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
+          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
           if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
@@ -1652,11 +1655,15 @@ export function* landmarkSteps({
   // 촬영,텔레포트용: pos 기준 프리페치 반경 안 히어로 메시가 모두 준비될 때까지 대기
   function ensureNear(pos) {
     if (disposed || !pos) return Promise.resolve([]);
-    const jobs = [];
+    const jobs = [], walls = [];
     for (const e of entries) {
-      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius * nk() + e.pre) jobs.push(loadNear(e));
+      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius * nk() + e.pre) {
+        jobs.push(loadNear(e));
+        // An arrival must not end inside a building whose outline is still on its way
+        if (e.collG && e.collF < 3) walls.push(e.collF === 1 ? loadColl(e, performance.now()) : e.collP);
+      }
     }
-    return Promise.all(jobs);
+    return Promise.all(walls).then(() => Promise.all(jobs));
   }
 
   function showTrim() {

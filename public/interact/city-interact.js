@@ -492,7 +492,8 @@ export async function createCityInteract(g) {
       const rk = inside.room.kind, c = inside.c;
       if (!open && seatAt && rk === 'conv' && ramen) out.push({ kind: 'slurp', d: 0, r: 1, icon: ramen, label: T.slurp });
       if (!open && seatAt && rk === 'book') out.push({ kind: 'read', d: 0, r: 1, icon: '📖', label: T.seatRead });
-      if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk)) {
+      if (!open && hairDue?.shop === c.name && rk === 'hair' && inSalonChair()) out.push({ kind: 'hairdo', d: -1, r: 1, icon: '💇', label: T.salonGo, run: hairGo });
+      else if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk) && (rk !== 'hair' || inSalonChair())) {
         const paired = !!(T.seatOrderTalk && inside.people?.tableTalk?.(true));
         const label = rk === 'pc' ? T.seatPc : rk === 'hair' ? T.seatHair : paired ? T.seatOrderTalk : T.seatOrder;
         out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label, paired });
@@ -892,6 +893,7 @@ export async function createCityInteract(g) {
   function effect(fx, icon, track, at = seatAt) {
     const fr = fx === 'fuel' ? regionSido(st.pos) ?? '서울' : '', fo = fuelOf(J.fuelPrice, st.car?.vid, fr, (inside?.c || cur)?.name ?? ''), fp = fo.p, I = globalThis.__i18n, fk = J.fuelPrice.kindKo[fo.k], fkn = I?.tr?.(fk) ?? fk, fT = fo.self ? T.fuel : T.fuelFull; // 그 시도 그 연료 평균값
     const fw = fx === 'fuel' && Number.isFinite(track) ? track : J.menu.fuel[0][1]; // 가득 넣기는 낸 값(track), 아니면 메뉴 5만 원
+    const hairdo = fx === 'cut' || fx === 'dye' ? fx : null; if (hairdo) fx = 'wardrobe'; // paid at the hairdresser's: interact/salon.js
     const say = fx === 'fuel' ? fmt(I?.tr?.(fT) ?? fT, { k: fkn, l: (fw / fp).toFixed(1), p: fp.toLocaleString(), r: I?.on ? I.en(fr) : fr }) : T[fx]; // 주유: 산 금액 / 시도 휘발유 평균값 = 넣은 리터
     dispatchEvent(new CustomEvent('koop:act', { detail: { fx, icon, k: (inside?.c || cur)?.sk } })); // 나의 생활(public/life) 욕구, 기분
     if ((fx === 'eat' || fx === 'boost') && inside && seatAt && seatAt === at) { const o = inside.room.group.position; inside.room.serve?.(seatAt.x - o.x, seatAt.z - o.z, seatAt.yaw - (J.seatYaw ?? 0), track); }
@@ -899,6 +901,7 @@ export async function createCityInteract(g) {
     if (fx === 'game' && inside && seatAt) pop('🎮');
     if (fx === 'eat' || fx === 'heal' || fx === 'wash' || fx === 'gift') { pop(fx === 'eat' ? icon : fx === 'heal' ? '💚' : fx === 'wash' ? '✨' : '💐'); g.toast(say); return; }
     if (fx === 'boost' || fx === 'fit') { boostT = 120; st.walkMul = 1.3; pop('⚡'); g.toast(fx === 'fit' ? say : T.boost); return; }
+    if (hairdo && inside?.room.kind === 'hair' && inside.room.mirror) { hairDue = { fx: hairdo, shop: inside.c.name }; if (inSalonChair()) hairGo(); else g.toast(I?.tr?.(T.salonSeat) ?? T.salonSeat); return; }
     if (fx === 'wardrobe') { g.toast(say); g.avatar()?.toggleWardrobe?.(true); return; }
     if (fx === 'repair' || fx === 'fuel') {
       const c = st.car;
@@ -1476,9 +1479,22 @@ export async function createCityInteract(g) {
   // 앉아서 하는 일(먹기, 마시기, 노래, 게임). 실제 비율 몸(public/people/player.js)만 읽는다
   let busy = null;
   const SEAT_WORK = { eat: ['eat', 26], boost: ['sip', 14], game: ['type', 12], song: ['sing', 20] };
-  Object.defineProperty(control, 'doing', { get: () => door.doing || (busy && busy.seat === seatAt && performance.now() < busy.end ? busy : (busy = null)) });
+  const SITTING = { do: 'hands_lap' }; // before the hairdresser's mirror: no hand in the face, no turning about
+  Object.defineProperty(control, 'doing', { get: () => door.doing || salon && SITTING || (busy && busy.seat === seatAt && performance.now() < busy.end ? busy : (busy = null)) });
   function work(fx) { const w = SEAT_WORK[fx]; if (w && inside && seatAt) busy = { do: w[0], end: performance.now() + w[1] * 1e3, seat: seatAt }; }
-  function stand() { inside?.people?.stand?.(); seatAt = null; }
+  function stand() { salon?.end(); inside?.people?.stand?.(); seatAt = null; }
+  // A paid cut or colour waits until the player sits before a mirror. The chairs there are higher than those of the waiting corner.
+  let salon = null, hairDue = null, salonP = null;
+  const inSalonChair = () => !!seatAt && seatAt.seatHeight > .55;
+  async function hairGo() {
+    const at = seatAt, due = hairDue, r = inside; if (!due || salon || salonP) return;
+    try {
+      salonP = import(new URL('interact/salon.js', D.baseURI).href + retry); const m = await salonP; if (at !== seatAt || r !== inside || open) return;
+      const tr = t => globalThis.__i18n?.tr?.(t) ?? t, o = r.room.group.position;
+      const s = await m.openSalon({ D, camera: g.camera, room: r.room, dye: due.fx === 'dye', sex: g.avatar()?.profile?.body, seat: { x: at.x - o.x, z: at.z - o.z, yaw: at.yaw, h: at.seatHeight }, avatar: g.avatar(), people: r.people, T, tr, toast: g.toast, cue: (n, v, rate) => globalThis.__koopSfx?.cue?.(n, v, undefined, undefined, { rate }), done: changed => { salon = null; open = false; scanT = 0; if (changed) hairDue = null; } });
+      if (!s) { hairDue = null; g.avatar()?.toggleWardrobe?.(true); return; } salon = s; open = true; openAt = [st.pos.x, st.pos.z]; if (at !== seatAt || r !== inside) s.end();
+    } catch (e) { console.warn('salon', e); hairDue = null; g.avatar()?.toggleWardrobe?.(true); } finally { salonP = null; }
+  }
   function sit(c, msg, lean) {
     // A prompt from the previous street can survive until the next scan.
     if (!inside && c.r != null && hypot(c.x - st.pos.x, c.z - st.pos.z) > c.r + .1) { scanT = 0; return; }
@@ -1738,6 +1754,7 @@ export async function createCityInteract(g) {
     if (inside.room.kind === 'kara') close();
     if (open) close();
     cur = held = lastPh = null; scanT = 0; prompt.style.display = 'none';
+    salon?.end();
     const r = inside; inside = null; seatAt = null; control.focusY = undefined; r.out(walking === true); D.body.classList.remove('ci-inside');
     D.getElementById('mini')?.setAttribute('aria-label', (globalThis.__i18n?.tr ?? String)('전국 지도'));
     // 계산 안 하고 나가면 문 앞에서 계산한 것으로 (먹튀는 두지 않는다). 돈이 모자라면 다음에 달라는 말
@@ -1832,7 +1849,7 @@ export async function createCityInteract(g) {
   import('../sites/index.js').then(m => { sites = m.createSites(g, { register: p => providers.push(p), pay, show, sfx, hour: hourNow }); if (window.__game) window.__game.sites = sites; }).catch(e => console.warn('[sites]', e));
   return {
     metroQuote, metroEnter, metroExit, busQuote, busEnter, metroHour:hourNow,
-    register: p => providers.push(p),
+    register: p => providers.push(p), show,
     mealStops(x,z) {
       const out = [];
       shopNear(x,z,out,false,true);
@@ -1847,7 +1864,7 @@ export async function createCityInteract(g) {
       if (st.metro || st.stay) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
       if (inside && st.mode !== 'walk') exit();
       if (!inside) outOfShop(dt);
-      if (!door.afterCamera() && inside) door.view(inside.room, dt, control.focusY);
+      if (!door.afterCamera() && inside) { door.view(inside.room, dt, control.focusY); salon?.view(g.camera, dt || 1 / 60, g.getPerson()); }
       // 안전장치: 실내가 아닌데 그리기가 실내에 묶여 있거나 카메라가 실내 층만 보면 바깥으로 되돌린다
       if (!inside && !entering) { const GR = window.__game?.renderer; if (GR?.render?.__ci && baseRender) GR.render = baseRender; if (baseMask != null) { g.camera.layers.mask = baseMask; baseMask = baseRender = null; } }
       if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); if (warmed !== 1) warmUp();

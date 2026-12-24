@@ -26,6 +26,7 @@ export function chunkSourceKey(read = url => readFileSync(url, 'utf8')) {
     if (url.href === workerUrl.href) {
       checked = source.replaceAll('import(/* @vite-ignore */ m.sm)', '')
         .replaceAll('import(/* @vite-ignore */ m.walls)', '')
+        .replace('m.also.map(u => fetch(u))', '') // a browser only asks early for tables of m.sm
         .replaceAll("import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url))", '');
       visit(new URL('./station-spans.js', url));
     }

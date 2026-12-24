@@ -112,27 +112,50 @@ async function fmbSame(b, enc) {
   }
   return true;
 }
-// 시작용 코어 팩: 전체 차량 팩(17대)에서 기본 차(streamer-shaders ui.fltC[4]) 1대의 지오메트리만 담은 fleet-core.fmb.
-//   src/fleet/models.js가 처음엔 이것만 받고 다른 차는 필요할 때 fleet-pack을 받는다. 같은 바이트를 그대로 옮기고 번호만 다시 매긴다
+// 팩에서 고른 모델의 지오메트리만 담은 작은 FMB1을 만든다. 같은 바이트를 그대로 옮기고 번호만 다시 매긴다. models: {이름: 노드 또는 번호(들)}
+const geoSize = ([v, n, fl]) => v * 6 + (fl & 2 ? v * 4 : 0) + n * 2 + v * 3 + (fl & 1 ? v * 3 : 0);
+function cutPack(raw, want, extra) {
+  const jl = raw.readUInt32LE(4), J = JSON.parse(raw.subarray(8, 8 + jl)), body = raw.subarray(8 + jl);
+  const map = new Map(), geos = [], parts = []; let off = 0;
+  const geo = i => { if (!map.has(i)) { const g = J.geos[i], len = geoSize(g), pad = (4 - len % 4) % 4; map.set(i, geos.length); geos.push([g[0], g[1], g[2], off]); parts.push(body.subarray(g[3], g[3] + len), Buffer.alloc(pad)); off += len + pad; } return map.get(i); };
+  const walk = nd => { if (typeof nd === 'number') return geo(nd); if (Array.isArray(nd)) return nd.map(geo); const c = { ...nd }; if (nd.g !== undefined) c.g = geo(nd.g); if (nd.c) c.c = nd.c.map(walk); return c; };
+  const models = Object.fromEntries(Object.entries(want(J.models)).map(([k, m]) => [k, walk(m)]));
+  let js = Buffer.from(JSON.stringify({ ...J, ...extra, geos, models })); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
+  const h = Buffer.from('FMB1xxxx'); h.writeUInt32LE(js.length, 4);
+  const out = Buffer.concat([h, js, ...parts]);
+  // 확인: 각 지오메트리 바이트가 전체 팩의 같은 지오메트리와 같다
+  for (const [g0, g1] of map) if (Buffer.compare(body.subarray(J.geos[g0][3], J.geos[g0][3] + geoSize(J.geos[g0])), out.subarray(8 + js.length + geos[g1][3], 8 + js.length + geos[g1][3] + geoSize(geos[g1])))) throw new Error('pack cut mismatch');
+  return out;
+}
+const fmb1 = p => { const raw = fs.existsSync(p) && fs.readFileSync(p); return raw && raw.subarray(0, 4).toString() === 'FMB1' ? raw : null; };
+// 시작용 코어 팩: 전체 차량 팩(17대)에서 기본 차(streamer-shaders ui.fltC[4]) 1대만 담은 fleet-core.fmb.
+//   src/fleet/models.js가 처음엔 이것만 받고 다른 차는 필요할 때 fleet-pack을 받는다
 {
-  const p = path.join(DIST, 'models/fleet-pack.fmb'), sh = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/streamer-shaders.json'), 'utf8'));
-  const raw = fs.existsSync(p) && fs.readFileSync(p), id = sh.ui?.fltC?.[4];
-  if (raw && raw.subarray(0, 4).toString() === 'FMB1' && id) {
-    const jl = raw.readUInt32LE(4), J = JSON.parse(raw.subarray(8, 8 + jl)), body = raw.subarray(8 + jl), sz = ([v, n, fl]) => v * 6 + (fl & 2 ? v * 4 : 0) + n * 2 + v * 3 + (fl & 1 ? v * 3 : 0);
-    if (!J.models[id]) throw new Error('fleet-core: no model ' + id);
-    const map = new Map(), geos = [], parts = []; let off = 0;
-    const walk = nd => { const c = { ...nd }; if (nd.g !== undefined) { if (!map.has(nd.g)) { const g = J.geos[nd.g], len = sz(g); map.set(nd.g, geos.length); geos.push([g[0], g[1], g[2], off]); const pad = (4 - len % 4) % 4; parts.push(body.subarray(g[3], g[3] + len), Buffer.alloc(pad)); off += len + pad; } c.g = map.get(nd.g); } if (nd.c) c.c = nd.c.map(walk); return c; };
-    const models = { [id]: walk(J.models[id]) };
-    let js = Buffer.from(JSON.stringify({ ...J, geos, models })); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
-    const h = Buffer.from('FMB1xxxx'); h.writeUInt32LE(js.length, 4);
-    const core = Buffer.concat([h, js, ...parts]);
-    // 확인: 코어의 각 지오메트리 바이트가 전체 팩의 같은 지오메트리와 같다
-    for (const [g0, g1] of map) if (Buffer.compare(body.subarray(J.geos[g0][3], J.geos[g0][3] + sz(J.geos[g0])), core.subarray(8 + js.length + geos[g1][3], 8 + js.length + geos[g1][3] + sz(geos[g1])))) throw new Error('fleet-core mismatch');
-    fs.writeFileSync(path.join(DIST, 'models/fleet-core.fmb'), core);
+  const raw = fmb1(path.join(DIST, 'models/fleet-pack.fmb')), id = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/streamer-shaders.json'), 'utf8')).ui?.fltC?.[4];
+  if (raw && id) fs.writeFileSync(path.join(DIST, 'models/fleet-core.fmb'), cutPack(raw, M => { if (!M[id]) throw new Error('fleet-core: no model ' + id); return { [id]: M[id] }; }));
+}
+// 길거리 차: 처음에는 25 m 밖에서 쓰는 형상만 든 traffic-core.fmb로 달리고, 가까운 차의 디테일은 그 차종이 다가올 때
+//   traffic-near/<차종>.fmb로 받는다(public/traffic-ext/near-cars.js). 드문 큰 차(RARE)는 처음에 먼 형상만 싣는다
+const nearDir = path.join(DIST, 'models/traffic-near');
+{
+  const raw = fmb1(path.join(DIST, 'models/traffic-pack.fmb')), RARE = /^(truck_1t:(dump|excav|container|mixer|tow|crane)|firetruck|swat)/;
+  if (raw) {
+    const near = {}, M = JSON.parse(raw.subarray(8, 8 + raw.readUInt32LE(4))).models;
+    const core = {};
+    for (const k in M) {
+      if (k.includes('~')) { if (!/~std$/.test(k)) core[k] = M[k]; continue; }
+      const std = M[k + '~std'], far = M[k + '~far'], first = RARE.test(k) ? far : std;
+      core[k] = first ?? M[k];
+      if (first != null) near[k] = [k.replace(':', '_'), +RARE.test(k)];
+    }
+    fs.mkdirSync(nearDir, { recursive: true });
+    for (const k in near) fs.writeFileSync(path.join(nearDir, near[k][0] + '.fmb'), cutPack(raw, () => ({ near: M[k], ...(RARE.test(k) && M[k + '~std'] != null && { std: M[k + '~std'] }) })));
+    fs.writeFileSync(path.join(DIST, 'models/traffic-core.fmb'), cutPack(raw, () => core, { near }));
   }
 }
 const light = path.join(DIST, 'models/fleet-light');
-for (const f of ['fleet-core', 'fleet-pack', 'traffic-pack', ...(fs.existsSync(light) ? fs.readdirSync(light).map(v => 'fleet-light/' + v.slice(0, -4)) : [])]) {
+const inside = (d, n) => fs.existsSync(d) ? fs.readdirSync(d).map(v => n + '/' + v.slice(0, -4)) : [];
+for (const f of ['fleet-core', 'fleet-pack', 'traffic-core', 'traffic-pack', ...inside(nearDir, 'traffic-near'), ...inside(light, 'fleet-light')]) {
   const p = path.join(DIST, 'models', f + '.fmb');
   if (!fs.existsSync(p)) continue;
   const raw = fs.readFileSync(p); if (raw.subarray(0, 4).toString() !== 'FMB1') continue;

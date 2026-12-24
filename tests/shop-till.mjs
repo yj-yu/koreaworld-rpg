@@ -12,6 +12,7 @@ globalThis.innerWidth = 960; globalThis.innerHeight = 600;
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
 const { buildInterior } = await import('../public/interact/interiors.js');
 const { shopPeople } = await import('../public/interact/shop-people.js');
+const { createCrew } = await import('../public/interact/shop-crew.js');
 const { createTill, handsFor } = await import('../public/interact/till.js');
 const { tillOf, standsOf, queueOf, blocked, staffOnly } = await import('../public/interact/shop-floor.js');
 const { goodOf } = await import('../public/people/goods.js');
@@ -58,6 +59,26 @@ const shop = async (n, during) => { const c = counter('conv'); c.w.basket = Arra
   const c = await order(), wait = await c.run(12, () => !c.till.order.ready); assert.ok(wait > 3 && wait < 9, `ready after ${wait.toFixed(1)} s`); assert.ok(c.beeps.includes('steam') && c.beeps.includes('buzz')); assert.ok(c.said.at(-1).includes('아메리카노')); assert.equal(c.till.meshes.length, 1, 'the cup stands on the counter');
   c.till.pickup(); await c.run(2); assert.equal(c.w.taken, 1); assert.equal(c.till.hands[0].need, 'cup'); c.w.seated = true; await c.run(.2); assert.equal(c.w.served, '아메리카노'); assert.equal(c.till.hands, null);
   const d = await order(), out = d.till.leave(); assert.equal(d.w.taken, 1, 'handed over at the door'); assert.equal(out[0].need, 'cup'); assert.equal(d.till.leave(), null);
+}
+
+// A customer is waiting while the previous drink is made. Finish the
+// round trip before handing it over, without snapping back to the till.
+for (const hz of [15,30,60,120]) {
+  const room = roomOf('cafe'), F = tillOf(room), [x,z] = F.post;
+  const p = { role:'staff', x, z, yaw:F.yaw, q:{} };
+  const crew = createCrew({ room, kind:'cafe', O:room.group.position, P:[p], J, T:J.t,
+    tr:s=>s, say:()=>{}, occ:()=>0 });
+  crew.brew(6);
+  let prep = 0, away = 0;
+  for (let i=0; i<6*hz; i++) {
+    const before = [p.x,p.z];
+    crew.update(1/hz,F.x,F.z);
+    assert.ok(hypot(p.x-before[0], p.z-before[1]) <= 1.3/hz + 1e-8);
+    if (p.task==='prep') prep++;
+    away = Math.max(away,hypot(p.x-x,p.z-z));
+  }
+  assert.ok(prep >= hz && away > 1.5, 'prepare the drink at the machine');
+  assert.ok(hypot(p.x-x,p.z-z)<.04, 'return to the waiting customer at '+hz+' Hz');
 }
 
 // 5. A shop at noon for three minutes: people browse, take, queue and pay; nobody stands in anybody; they make room

@@ -369,3 +369,16 @@ export function unpackChunkIndex([X, Z, by, b, r, mh, f]) {
   }
   return out;
 }
+
+// Files of the Seoul map tiles in the order of manifest.tileKeys (scripts/content-keys.mjs writes four characters for each):
+// all chunk files, all shop files, all ground tiles.
+export const tileFiles = (m, chunks) => {
+  const list = Object.values(chunks);
+  return [...list.map(c => c.file), ...list.filter(c => c.sFile).map(c => c.sFile), ...(m.terrain?.tiles || []).map(k => `height_${k.replace(',', '_')}.bin`)];
+};
+// The key behind the address of a tile, '' when the build gave none.
+export function tileKeys(m, chunks) {
+  if (!m.tileKeys) return () => '';
+  const at = new Map(tileFiles(m, chunks).map((f, i) => [f, i * 4])), keys = m.tileKeys;
+  return file => { const i = at.get(file), k = i === undefined ? '----' : keys.slice(i, i + 4); return k === '----' ? '' : '?' + k; };
+}

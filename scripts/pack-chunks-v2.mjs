@@ -14,7 +14,9 @@ import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
 import { decodeTerrainOverview, decodeHLOD, decodeMapRoads, unpackChunkIndex } from '../src/chunk-format.js';
 import { packRoadStructures } from './lib/road-structure-codec.mjs';
 import { encodeMapRoads } from './lib/map-road-codec.mjs';
+import { splitCodes } from './lib/population-codes.mjs';
 import { parseTransitPoints } from '../src/transit-points.js';
+import { unpackOutline } from '../src/districts.js';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
@@ -134,19 +136,52 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     }
   }
 }
+// world-pack.json: world-static.json with the outlines of the landmark grounds as steps from point to point (src/districts.js unpackOutline, exact), 60 % of the file before.
+{
+  const p = path.join(DIST, 'data', 'world-static.json');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p, 'utf8'), j = JSON.parse(raw), D = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const pack = P => {
+      for (let q = 0; q < 9; q++) {
+        const at = [0, 0]; let s = D[q];
+        for (const pt of P) for (let c = 0; c < 2; c++) {
+          const v = Math.round(pt[c] * 10 ** q), d = v - at[c]; at[c] = v;
+          let z = d < 0 ? -2 * d - 1 : 2 * d;
+          while (z >= 32) { s += D[z % 32 + 32]; z = Math.floor(z / 32); }
+          s += D[z];
+        }
+        if (JSON.stringify(unpackOutline(s)) === JSON.stringify(P)) return s;
+      }
+      return P;
+    };
+    for (const l of j.heroLandmarks) for (const k of ['exclusionPoly', 'exclusionOutline']) if (Array.isArray(l[k])) l[k] = pack(l[k]);
+    const js = JSON.stringify(j);
+    fs.writeFileSync(path.join(DIST, 'data', 'world-pack.json'), js);
+    console.log(`[pack-chunks-v2] world-static gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
+  }
+}
+// landmark-tree-clear.json: the game reads latitude, longitude and radius. The name of each place is for the authors.
+{
+  const p = path.join(DIST, 'data', 'landmark-tree-clear.json');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p, 'utf8'), js = JSON.stringify({ circles: JSON.parse(raw).circles.map(c => c.slice(0, 3)) });
+    fs.writeFileSync(p, js);
+    console.log(`[pack-chunks-v2] landmark-tree-clear gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
+  }
+}
 // 영어 사전(dist i18n/en.json): 자리({0}) 없는 키 7천여 개는 한국어 원문 대신 53비트 해시(36진수)로 '~h' 아래에 둔다. public/i18n/i18n.js hk가 같은 해시로 찾는다
 {
   const p = path.join(DIST, 'i18n', 'en.json');
   if (fs.existsSync(p)) {
     const raw = fs.readFileSync(p, 'utf8'), d = JSON.parse(raw);
     if (!d['~h']) {
-      const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'i18n', 'i18n.js'), 'utf8'), a = src.indexOf('const hk = '), hk = new Function(src.slice(a, src.indexOf('\n', a)) + ' return hk;')();
+      const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'i18n', 'i18n.js'), 'utf8'), a = src.indexOf('const h53 = '), [hk, hs] = new Function(src.slice(a, src.indexOf('const ex = ', a)) + ' return [hk, hs];')();
       const sq = s => s.replace(/\s+/g, ' ').trim(), h = {}, out = { '~h': h }, who = new Map();
       // Keep labels used anywhere else, even if the same text is on an
       // optional 3D model. The models already carry their own translations.
       const { embeddedCaptions } = await import('./north/gallery-labels.mjs');
       const { collect } = await import('./i18n-extract.mjs');
-      const embedded = embeddedCaptions(d, collect(), new URL('../', import.meta.url));
+      const uses = collect(), embedded = embeddedCaptions(d, uses, new URL('../', import.meta.url));
       for (const [k, v] of Object.entries(d)) {
         const key = sq(k);
         if (embedded.has(key)) continue;
@@ -156,8 +191,31 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
         who.set(x, key); h[x] = v;
       }
       const s = JSON.stringify(out);
-      fs.writeFileSync(p, s);
-      console.log(`[pack-chunks-v2] en.json gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(s).length / 1e3).toFixed(0)} KB (${who.size} hashed keys)`);
+      fs.writeFileSync(p, s); // for pages that opened before this build
+      // en-pack.json: the hashes shortened to 36 bits and written as one text, a third of the download. The page asks for this one.
+      const short = new Map(), keys = [], vals = [];
+      for (const [x, key] of who) {
+        const k = hs(key);
+        if (short.has(k)) { out[key] = h[x]; continue; } // the first of two that meet keeps the hash, the other its text
+        short.set(k, h[x]); keys.push(k); vals.push(h[x]);
+      }
+      const { '~h': _, ...plain } = out, pack = JSON.stringify({ '~k': keys.join(''), '~v': vals, ...plain }), back = JSON.parse(pack), at = new Map(keys.map((k, i) => [k, i]));
+      for (const [key, v] of [...who.values()].map(key => [key, h[hk(key)]])) if ((back[key] ?? back['~v'][at.get(hs(key))]) !== v) throw new Error('en-pack.json round trip mismatch: ' + key);
+      fs.writeFileSync(path.join(DIST, 'i18n', 'en-pack.json'), pack);
+      // The words of the start screen go into i18n.js, so that the screen need not wait for the dictionary.
+      const ip = path.join(DIST, 'i18n', 'i18n.js'), hp = path.join(DIST, 'index.html'), page = fs.readFileSync(path.join(import.meta.dirname, '..', 'index.html'), 'utf8');
+      const from = page.indexOf('<div id="loading">'), to = page.indexOf('<script type="module"', from);
+      if (from < 0 || to < 0) throw new Error('index.html: the start screen has moved');
+      const main = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'main.js'), 'utf8');
+      const said = [...main.matchAll(/ld-scene'\)\.textContent = '([^']+)'/g)].map(m => m[1]).join('\n') + JSON.parse(fs.readFileSync(path.join(DIST, 'data', 'streamer-shaders.json'), 'utf8')).ui.st.join('\n'), screen = sq(page.slice(from, to));
+      const first = Object.fromEntries(Object.entries(d).filter(([k]) => { const text = uses.get(sq(k))?.has('index.html') ? screen + said : said, bits = sq(k).split(/\{\w+\}/).filter(b => /[가-힣]/.test(b)); return bits.length && bits.every(b => text.includes(b)) && bits.join('').length > 1; }));
+      fs.writeFileSync(ip, 'window.__i18nStart=' + JSON.stringify(first) + ';\n' + fs.readFileSync(ip, 'utf8'));
+      for (const f of [ip, hp]) {
+        const t = fs.readFileSync(f, 'utf8');
+        if (!t.includes('i18n/en.json')) throw new Error(f + ' does not ask for i18n/en.json');
+        fs.writeFileSync(f, t.replaceAll('i18n/en.json', 'i18n/en-pack.json'));
+      }
+      console.log(`[pack-chunks-v2] en.json gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(s).length / 1e3).toFixed(0)} KB (${who.size} hashed keys) -> en-pack.json ${(zlib.gzipSync(pack).length / 1e3).toFixed(0)} KB, start words ${(zlib.gzipSync(JSON.stringify(first)).length / 1e3).toFixed(1)} KB`);
     }
   }
 }
@@ -173,8 +231,8 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     fs.writeFileSync(path.join(dir, 'map-roads.bin'), bin); fs.writeFileSync(p, js);
     // The app asks for this file right after the manifest. Preload it next to the manifest (scripts/vite-boot-preload.mjs).
     const hp = path.join(DIST, 'index.html'), html = fs.existsSync(hp) ? fs.readFileSync(hp, 'utf8') : '';
-    const link = html.match(/<link rel="preload" as="fetch" crossorigin="anonymous" href="[^"]*chunks\/manifest\.json">/)?.[0];
-    if (link && !html.includes('chunks/map-roads.bin"')) fs.writeFileSync(hp, html.replace(link, link + '\n    ' + link.replace('manifest.json', 'map-roads.bin')));
+    const link = html.match(/<link rel="preload" as="fetch" crossorigin="anonymous" href="[^"]*chunks\/manifest\.json(?:\?[\w-]+)?">/)?.[0];
+    if (link && !/href="[^"]*chunks\/map-roads\.bin/.test(html)) fs.writeFileSync(hp, html.replace(link, link + '\n    ' + link.replace(/manifest\.json[^"]*/, 'map-roads.bin')));
     console.log(`[pack-chunks-v2] manifest+mapRoads gzip ${(before / 1e3).toFixed(0)} KB -> ${((zlib.gzipSync(js).length + zlib.gzipSync(bin).length) / 1e3).toFixed(0)} KB`);
   }
 }
@@ -230,9 +288,30 @@ function tileRows(file, sub, pre, rowsOf, xz, keep) {
       if (fs.readFileSync(f, 'utf8') !== s) throw new Error('lm-coll round trip ' + e.id);
       delete e.coll; e.collF = 1; n++;
     }
+    // 짧은 외곽은 가까운 것끼리(약 4 km 칸) 한 파일로 묶고 칸 이름을 collG에 단다. 걸어 오르는 지붕은 처음부터 있어야 해서 그대로 둔다
+    const at = new Map(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'public/data/world-static.json'), 'utf8')).heroLandmarks.map(l => [l.id, l])), areas = {};
+    for (const e of j.meta) {
+      const c = { ...at.get(e.id), ...e };
+      if (!e.coll || e.walkableRoof || e.plat || c.lat == null || !/^[\w-]+$/.test(e.id)) continue;
+      const k = `area_${Math.floor(c.lat * 25)}_${Math.floor(c.lon * 20)}`;
+      (areas[k] ||= {})[e.id] = e.coll; delete e.coll; e.collF = 1; e.collG = k; n++;
+    }
+    for (const k in areas) fs.writeFileSync(path.join(d, k + '.json'), JSON.stringify(areas[k]));
     const js = JSON.stringify(j);
     fs.writeFileSync(p, js);
     console.log(`[pack-chunks-v2] landmarks-meta: ${n} collision outlines split, start gzip ${(before / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
+  }
+}
+// 전국 인구 표본의 하루 부호(population-v1/clock.bin, 40만 명 전체)는 거리에서 근처 사람 것만 쓴다: 부호마다 몇 명인지만 index.bin에 넣고,
+//   사람마다의 부호는 집 칸 2 x 2개씩 c{x}_{z}.bin으로 나눈다. clock.bin은 되돌아온 시민 한 명을 찾는 census-return.js가 쓴다
+{
+  const d = path.join(DIST, 'population-v1'), read = k => zlib.gunzipSync(fs.readFileSync(path.join(d, k + '.bin')));
+  if (fs.existsSync(path.join(d, 'clock.bin'))) {
+    const { index, blocks } = splitCodes(read);
+    let most = 0;
+    for (const [b, raw] of blocks) { const z = zlib.gzipSync(raw, { level: 9 }); most = Math.max(most, z.length); fs.writeFileSync(path.join(d, b + '.bin'), z); }
+    fs.writeFileSync(path.join(d, 'index.bin'), zlib.gzipSync(JSON.stringify(index), { level: 9 }));
+    console.log(`[pack-chunks-v2] population clock ${(fs.statSync(path.join(d, 'clock.bin')).size / 1e3).toFixed(0)} KB -> ${blocks.size} blocks of ${(most / 1e3).toFixed(0)} KB at most`);
   }
 }
 tileRows('apt-dong-numbers.json', 'apt', 'a_', j => j, r => [r[0], r[1]], () => ({}));

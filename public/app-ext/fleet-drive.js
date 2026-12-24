@@ -91,9 +91,9 @@ export function follow(I, c, spec) {
 
 export function createDrive() {
   const S = { gear: 1, rpm: .13, shift: 0, shiftUp: false, kick: 0, thr: 0, brk: 0, r: 0, ax: 0, ay: 0, slide: 0, spin: 0, lockT: 0,
-    z: 0, vz: 0, p: 0, vp: 0, q: 0, vq: 0, gy: NaN, gv: 0, abs: 0, want: NaN };
+    z: 0, vz: 0, p: 0, vp: 0, q: 0, vq: 0, gy: NaN, gv: 0, hz: 0, hp: 0, hv: 0, hw: 0, abs: 0, want: NaN };
   const out = { vx: 0, vz: 0 }; let rear = 1.3;
-  function reset() { Object.assign(S, { gear: 1, rpm: .13, shift: 0, kick: 0, thr: 0, brk: 0, r: 0, ax: 0, ay: 0, slide: 0, spin: 0, lockT: 0, z: 0, vz: 0, p: 0, vp: 0, q: 0, vq: 0, gy: NaN, gv: 0, abs: 0, want: NaN }); }
+  function reset() { Object.assign(S, { gear: 1, rpm: .13, shift: 0, kick: 0, thr: 0, brk: 0, r: 0, ax: 0, ay: 0, slide: 0, spin: 0, lockT: 0, z: 0, vz: 0, p: 0, vp: 0, q: 0, vq: 0, gy: NaN, gv: 0, hz: 0, hp: 0, hv: 0, hw: 0, abs: 0, want: NaN }); }
 
   /** 페달: 자판은 눌림과 뗌뿐이라 발이 움직이는 시간을 준다. 화면 페달의 중간 값은 그대로 따른다 */
   function pedals(acc, brk, dt) {
@@ -252,5 +252,16 @@ export function createDrive() {
     }
     S.p = clamp(S.p, -.09, .09); S.q = clamp(S.q, two && wrecked ? -1.5 : -lim2, two && wrecked ? 1.5 : lim2);
   }
-  return { S, step, bounce, ride, reset, put };
+  /**
+   * 과속방지턱을 밟는 바퀴: 차가 오른 높이 lift(m)와 앞뒤 기울기 tip(라디안). ride 바로 앞에 부른다.
+   * 스프링 위 차체의 자리는 땅에서 잰 값이므로 땅이 움직인 빠르기만큼 거꾸로 밀어 둔다. 바퀴가 받은 충격(m/s)을 돌려준다.
+   */
+  function hump(lift, tip, dt, two = false) {
+    if (!lift && !S.hz && !S.hv && !S.hw && !tip) return 0;
+    const v = clamp((lift - S.hz) / dt, -3, 3), w = clamp((tip - S.hp) / dt, -2, 2), dv = v - S.hv, dw = w - S.hw;
+    S.hz = lift; S.hp = tip; S.hv = v; S.hw = w;
+    if (!two) { S.vz -= dv; S.vp -= dw; }
+    return abs(dv) + abs(dw) * 1.35;
+  }
+  return { S, step, bounce, ride, hump, reset, put };
 }

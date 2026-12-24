@@ -35,7 +35,7 @@ globalThis.__game = { weekday: 0 }; assert.equal(P.postOn(11, 0, 20000), false, 
 globalThis.__game = { weekday: 6 }; assert.equal(P.postOn(11, 0, 20000), false, '토요일');
 globalThis.__game = { weekday: 3, weather: { mode: 'snow' } }; assert.equal(P.postOn(11, 0, 20000), false, '눈');
 const src = fs.readFileSync('src/traffic/index.js', 'utf8');
-assert.match(src, /ag\.kind === 'meal' \|\| ag\.kind === 'post'\) && ag !== ridingAgent\) sp = hail\(/, '길가에 서기(hail)');
+assert.match(src, /ag\.kind === 'meal' \|\| ag\.kind === 'post'\) && ag !== ridingAgent && !ag\.em\) sp = hail\(/, '길가에 서기(hail)');
 assert.match(src, /ag\.kind === 'moto' \|\| ag\.kind === 'post'\)/, '고속도로 못 들어감');
 const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p });
 await kr.readyP;

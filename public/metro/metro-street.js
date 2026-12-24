@@ -131,8 +131,9 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
   function update(pos) {
     const near=scene.userData.railNear;
     if(!near?.trainPose) return;
-    const here=key(pos.x,pos.z);
-    if(here!==cell) {
+    // Over 90 m/s in the air a service is left behind before it is laid out, and each try made up to 3 MB of garbage.
+    const rush=globalThis.__koopRush, here=key(pos.x,pos.z);
+    if(here!==cell && !rush) {
       cell=here;
       planning=null; // the world origin may have moved
       const nearby=new Set();
@@ -147,7 +148,7 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
       queue=[...wanted].filter(l=>!active.has(l));
       if(queue.length) clock.sync();
     }
-    if(queue.length) {
+    if(queue.length && !rush) {
       // A service takes up to 45 ms to lay out. Give it 2 ms a frame.
       const leg=queue.at(-1), t0=performance.now();
       if(planning?.leg!==leg) planning={leg,steps:table.planSteps(leg)};

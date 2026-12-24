@@ -16,7 +16,7 @@ export function createShotChecks({ scene, streamer, camera, heightAt, coll, poin
   const shotBlocked = (x, z, eye) => {
     const y = heightAt(x, z) + eye;
     const hit = coll.push(point.set(x, y, z), clearance, y);
-    return coll.roofAt(x, z, Infinity) > y || !!(hit && !hit.b?._landmark);
+    return coll.roofAt(x, z, Infinity, .6, y) > y || !!(hit && !hit.b?._landmark);
   };
   // Tree trunks have no collider. Read the visible trunk instances directly.
   const shotTrunk = (x, z) => {
@@ -75,7 +75,7 @@ export function createShotChecks({ scene, streamer, camera, heightAt, coll, poin
   }
   const shotView = (x, z, eye, h) => {
     const y = heightAt(x, z) + eye;
-    return ahead(x, z, h, (px, pz) => coll.roofAt(px, pz, Infinity) > y);
+    return ahead(x, z, h, (px, pz) => coll.roofAt(px, pz, Infinity, .6, y) > y);
   };
   const shotSlab = (x, z, eye, h) => {
     const slab = scene.userData.railNear?.slab;
@@ -89,14 +89,14 @@ export function createShotChecks({ scene, streamer, camera, heightAt, coll, poin
     const y = heightAt(x, z) + eye, hf = Matan(Mtan(fov * PI / 360) * camera.aspect), tp = Mtan(p);
     for (let k = -2; k <= 2; k++) {
       const a = h + k * hf * .5, fx = Ms(a), fz = -Mc(a);
-      for (let d = 3; d <= 15; d += 3) { const px = x + fx * d, pz = z + fz * d, ry = y + d * tp; if (ry < heightAt(px, pz)) break; if (coll.roofAt(px, pz, Infinity) > ry) return false; }
+      for (let d = 3; d <= 15; d += 3) { const px = x + fx * d, pz = z + fz * d, ry = y + d * tp; if (ry < heightAt(px, pz)) break; if (coll.roofAt(px, pz, Infinity, .6, ry) > ry) return false; }
     }
     return true;
   };
   // Near the camera, sample nine rays across the view and test the angular span of each prop.
   const shotNear = (L, x, z, eye, h, fov) => {
     const y = heightAt(x, z) + eye, hf = Matan(Mtan(fov * PI / 360) * camera.aspect);
-    for (let k = -4; k <= 4; k++) { const a = h + k * hf * .245, fx = Ms(a), fz = -Mc(a); for (let d = .5; d <= SHOT_NEAR; d += .5) if (coll.roofAt(x + fx * d, z + fz * d, Infinity) > y) return true; }
+    for (let k = -4; k <= 4; k++) { const a = h + k * hf * .245, fx = Ms(a), fz = -Mc(a); for (let d = .5; d <= SHOT_NEAR; d += .5) if (coll.roofAt(x + fx * d, z + fz * d, Infinity, .6, y) > y) return true; }
     for (const b of L) {
       const dx = Mx(b[0] - x, 0, x - b[3]), dz = Mx(b[2] - z, 0, z - b[5]);
       if (dx * dx + dz * dz > SHOT_NEAR * SHOT_NEAR) continue;

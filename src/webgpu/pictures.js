@@ -30,6 +30,9 @@ export function sharePictures(backend) {
       for (const group of textures.get(t).bindGroups || []) {
         const kept = backend.get(group); if (!kept.group) continue;
         kept.groups = {}; kept.versions = {}; kept.group = null;
+        // Another picture of the group was just thrown away (lib/picture-stream.js). Three makes the group again at its next
+        // draw. Made here it would fail halfway, and what it had listed so far would spoil the next group of any object.
+        if (group.bindings.some(b => b.isSampler && !b.texture)) continue;
         kept.group = bind.createBindGroup(group, bind.createBindingsLayout(group));
       }
     }

@@ -2,7 +2,7 @@
 // which doubles the draws. This reads the depth of the last frame instead: each surface looks up where it was,
 // and ignores the shade if something else stood there.
 import { HalfFloatType, LinearFilter, RenderPipeline, RenderTarget, RGBAFormat, RGFormat, Vector2 } from 'three/webgpu';
-import { Fn, If, abs, context, exp2, float, floor, fract, ivec2, max, mix, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { Fn, If, abs, context, exp2, float, floor, fract, ivec2, max, mix, renderGroup, uniform, uv, vec2, vec4 } from 'three/tsl';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
 
 export function createOcclusion(renderer, scenePass, camera, motion, contact) {
@@ -14,7 +14,8 @@ export function createOcclusion(renderer, scenePass, camera, motion, contact) {
   node.scale.value = 1.15;
   node.useTemporalFiltering = true;
   const raw = node.getTextureNode(), viewZ = scenePass.getViewZNode();
-  const strength = uniform(0), size = uniform(new Vector2(2, 2)), canvas = new Vector2();
+  // One value for the whole picture, so that a change of it does not touch the values of every object.
+  const strength = uniform(0).setGroup(renderGroup), size = uniform(new Vector2(2, 2)), canvas = new Vector2();
 
   // The noise repeats every few pixels. Average one repeat without crossing a depth edge, and keep the distance.
   const blur = Fn(() => {
@@ -34,6 +35,7 @@ export function createOcclusion(renderer, scenePass, camera, motion, contact) {
   const pipeline = new RenderPipeline(renderer, blur);
   pipeline.outputColorTransform = false;
 
+  let kept = 0;
   return {
     target, strength,
     // Shade for the surface being drawn: x for the sky, y for the sun at arm's length (contact.js). 1 is open.
@@ -56,6 +58,8 @@ export function createOcclusion(renderer, scenePass, camera, motion, contact) {
       });
       return left;
     })().toVar(),
+    // True while a view from elsewhere is drawn: this shade is not its own.
+    rest(yes) { if (yes) { kept = strength.value; strength.value = 0; } else strength.value = kept; },
     render(tier, scale) {
       node.samples.value = tier.ao;
       // GTAONode sizes itself from the canvas. The depth it reads is smaller by scale.

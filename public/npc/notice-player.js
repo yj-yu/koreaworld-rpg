@@ -68,7 +68,7 @@ export function createNotice({ floor, known = () => false }) {
     hops = max(0, hops - dt * .22); if (foot && wasGround && !p.ground && p.vy > 2) hops += 1; wasGround = !!p.ground;
     turn *= exp(-dt / 5);
     if (foot && v > .8 && p.ground) { const d = atan2(p.vx, p.vz); if (dirWas != null) turn += wrap(d - dirWas); dirWas = d; } else if (!foot) dirWas = null;
-    perch = foot && p.ground && v < .3 && p.up > .3 && p.up < 1.5 ? perch + dt : 0;
+    perch = foot && p.ground && v < .3 && p.up > .3 && p.up < 1.7 ? perch + dt : 0;
     const antic = hops > 2.6 || abs(turn) > 8 || perch > 1.5;
     if (p.down) { if (S.kind !== 'down' || now - S.last > 1) show('down', 16); S.last = now; }
     else if (p.swim) wasSwim = true;

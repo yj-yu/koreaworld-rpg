@@ -7,10 +7,10 @@
 //   ESTIMATES and play: how fast deer trust somebody, their names, the season and hours of the fountain (May to September, 10 to 20 h) and its
 //   rhythm, posts with O and X, speed on the slide.
 import { HERD, herdMesh, newHerd, herdStep, fenceAt, inside, winterCoat } from './seoulsup-deer.js';
-import { YARD, RACKS, POSTS, GIANT, SLIDE_X, JETS, FOUNTAIN, giantForm } from '../nature/seoulsup.js';
+import { YARD, SAND_Y, RACKS, POSTS, GIANT, SLIDE_X, JETS, FOUNTAIN, giantForm } from '../nature/seoulsup.js';
 const { hypot, sin, cos, atan2, min, max, floor, round, PI, abs, sqrt } = Math;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'], AHEAD = ['KeyW', 'ArrowUp'], BACK = ['KeyS', 'ArrowDown'];
-const MID = [5019, 2536], FEED = [5011, 2566.5];
+const MID = [5019, 2536], FEED = [4990.9, 2562.9];
 
 // ---- rules, plain arithmetic
 export const forestOpen = h => h >= 5.5 && h < 21.5;
@@ -48,13 +48,13 @@ export function create(ctx) {
   let herd = null, brain = null, shown = false, holding = false, fed = 0, tock = 0, greeted = 0, said = 0; const F = {}, body = HERD.map((h, i) => ({ i }));
   function showDeer(on) {
     if (on === shown) return; if (!on) { shown = false; herd.mesh.removeFromParent(); return; }
-    if (!herd) { const h = herdMesh(ctx.THREE, ctx.month); brain = newHerd(YARD, RACKS.map(([x, z, a]) => [x + sin(a) * 1.4, z + cos(a) * 1.4])); brain.obs = [...RACKS.map(([x, z]) => [x, z, .75]), [4999.2, 2523.4, 1.5], [5046.7, 2533, 1.5], [5025.3, 2517, .5], [5030.7, 2516, .5]]; for (const d of brain.D) d.y = H(d.x, d.z); h.mesh.position.set(MID[0], 0, MID[1]); h.mesh.updateMatrixWorld(); herd = h; }
+    if (!herd) { const h = herdMesh(ctx.THREE, ctx.month); brain = newHerd(YARD, RACKS.map(([x, z, a]) => [x + sin(a) * 1.4, z + cos(a) * 1.4])); brain.obs = [...RACKS.map(([x, z]) => [x, z, .75]), [4999.2, 2523.4, 1.5], [5046.7, 2533, 1.5], [5025.3, 2517, .5], [5030.7, 2516, .5], [5050.9, 2552.8, .5], [5031.7, 2561.3, .5], [5012.4, 2569.7, .5]]; for (const d of brain.D) d.y = H(d.x, d.z); h.mesh.position.set(MID[0], 0, MID[1]); h.mesh.updateMatrixWorld(); herd = h; }
     ctx.scene.add(herd.mesh); shown = true;
   }
   function deer(dt, P) {
-    const f = fenceAt(P.x, P.z, YARD, F), food = holding && keeperHour(Date.now(), ctx.hour); herdStep(brain, dt, P, ctx.st.mode === 'walk' ? speed : max(speed, 4), { still: holding, food });
+    const f = fenceAt(P.x, P.z, YARD, F), food = holding && keeperHour(Date.now(), ctx.hour); herdStep(brain, dt, P, ctx.st.mode === 'walk' ? speed : max(speed, 4), { still: holding, food, up: P.y - H(P.x, P.z) });
     const A = herd.U.uDeerAt.value, B = herd.U.uDeerGo.value, C = herd.U.uDeerSee.value; tock++;
-    for (const d of brain.D) { if ((tock + d.i) % 3 === 0) d.gy = H(d.x, d.z); d.y += ((d.gy ?? d.y) - d.y) * min(1, dt * 12); const run = d.v > 2 ? abs(sin(d.phase)) * .09 : 0; const o = d.i * 4; A[o] = d.x - MID[0]; A[o + 1] = d.y + run + .02; A[o + 2] = d.z - MID[1]; A[o + 3] = d.yaw; B[o] = d.phase; B[o + 1] = d.amp; B[o + 2] = d.neck; B[o + 3] = d.head; C[o] = d.look; C[o + 1] = d.tail; C[o + 2] = d.ear; C[o + 3] = d.k; }
+    for (const d of brain.D) { if ((tock + d.i) % 3 === 0) d.gy = H(d.x, d.z); d.y += ((d.gy ?? d.y) - d.y) * min(1, dt * 12); const run = d.v > 2 ? abs(sin(d.phase)) * .09 : 0; const o = d.i * 4; A[o] = d.x - MID[0]; A[o + 1] = d.y + run + SAND_Y - .02; A[o + 2] = d.z - MID[1]; A[o + 3] = d.yaw; B[o] = d.phase; B[o + 1] = d.amp; B[o + 2] = d.neck; B[o + 3] = d.head; C[o] = d.look; C[o + 1] = d.tail; C[o + 2] = d.ear; C[o + 3] = d.k; }
     if (!holding || !brain.came) return; const n = brain.D[brain.order[0]]; if (!greeted) { greeted = 1; const nm = tr(HERD[n.i].name); if (food) say('{name} 코가 손바닥에 닿았어요. 사료를 오물오물 먹어요.', { name: nm }); else say('{name} 다가와 철망 너머로 손 냄새를 맡아요. 촉촉한 코가 닿았어요.', { name: nm }); cue('note', .35); once('friend', 30, '꽃사슴과 친해지기'); }
     if (food && (fed += dt) > 6 && rec().fed !== day()) { rec().fed = day(); ctx.keep(); ctx.xp(40, '사육사와 사슴 먹이 주기'); say('사료 한 줌을 다 먹었어요. 손을 씻고 가세요.'); }
   }
@@ -69,7 +69,7 @@ export function create(ctx) {
     if (!fresh) say('{name} 사진을 한 장 더 찍었어요.', { name: nm }); else { say('{name} 사진을 찍었어요. 사슴 사진첩 {n}/{all}', { name: nm, n, all: HERD.length }); ctx.xp(10, '꽃사슴 사진'); if (n === HERD.length) { cue('reward', .5); once('album6', 80, '꽃사슴 여섯 마리 사진첩'); say('여섯 마리를 모두 찍었어요. 이제 사슴들이 얼굴을 알아봐요.'); } }
   }
   function nearDeer(x, z, out) {
-    if (!shown || !ctx.foot && !holding) return; if (near2(x, z, ...FEED, 2)) push(out, ...FEED, 1.9, '🪙', '먹이 기계 살펴보기', () => { cue('switch', .3); say('비어 있어요. 2020년 1월부터 먹이를 팔지 않아요. 5월과 6월 화, 목요일 오전 10시 30분 사육사 시간에만 먹이를 줄 수 있어요.'); }, 'feed');
+    if (!shown || !ctx.foot && !holding || ctx.P.y - H(x, z) > 1.5) return; if (near2(x, z, ...FEED, 2)) push(out, ...FEED, 1.9, '🪙', '먹이 기계 살펴보기', () => { cue('switch', .3); say('비어 있어요. 2020년 1월부터 먹이를 팔지 않아요. 5월과 6월 화, 목요일 오전 10시 30분 사육사 시간에만 먹이를 줄 수 있어요.'); }, 'feed');
     const f = fenceAt(x, z, YARD, {}); if (f.d > 2.8 || inside(x, z, YARD)) return;
     if (!forestOpen(ctx.hour)) { push(out, f.x, f.z, 2.9, '🌙', '생태숲은 5시 30분부터 21시 30분까지', () => say('사슴도 쉬는 시간이에요. 아침에 다시 오세요.'), 'deer', 1); return; }
     const a = rec().album || {}; let best = null, bd = 2.6; for (const d of brain.D) { const l = hypot(d.x - x, d.z - z) + (a[d.i] ? .8 : 0); if (l < bd) { bd = l; best = d; } }

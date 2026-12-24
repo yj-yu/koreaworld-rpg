@@ -11,4 +11,5 @@ assert.equal(shaderQuery("getJ(assetUrl('data/streamer-shaders.json') + '?paint=
 const links = bootPreloadLinks('', null);
 assert.ok(links.includes('./data/streamer-shaders.json' + q), 'the shader preload carries the same query as the fetch');
 assert.ok(!links.some(h => /streamer-shaders\.json$/.test(h)), 'no shader preload without the query');
+assert.ok(links.includes('./' + fs.readFileSync('src/districts.js', 'utf8').match(/PROD \? '([^']+)'/)[1]), 'the landmark table preload is the file the built app asks for');
 console.log('[PASS] boot preload: shader link', './data/streamer-shaders.json' + q);

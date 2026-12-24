@@ -37,12 +37,12 @@ const FIXED = [
   ...[[-8424, -157], [-8351, -103], [-8279, -47], [-8204, 9], [-8130, 65]].map((p, i) => ['mill', p[0] - 6, p[1] + 9, 3.6 + i * .04, 260]),
   ['stone', -7995, -304, 2.2, 0, '하늘공원', 1], ['stone', -8752, -902, 1.6, 0, '노을공원', 1], ['stone', -4968, 4632, .9, 0, '여의도공원', 0], ['stone', -5226, 8026, 2.9, 0, '보라매공원', 0], ['stone', 5240, 10752, .3, 0, '매헌시민의숲', 0],
   ['stone', 410, 5092, .1, 0, '용산가족공원', 0], ['stone', 5663, 2588, 1.7, 0, '서울숲', 1], ['stone', 5858, -5903, 1.5, 0, '북서울꿈의숲', 0], ['stone', -6672, 2680, 1.9, 0, '선유도공원', 1],
-  ['sign', -7913, 397, .9, 0], ['sign', -8690, -98, -.7, 0], ['feed', 5011, 2566.5, -.41, 0],
+  ['sign', -7913, 397, .9, 0], ['sign', -8690, -98, -.7, 0], ['feed', 4990.9, 2562.9, -1.08, 0],
   // retired aircraft of the Boramae air park: places and headings as they stand from above; the two of the north row between trees and the noses of the small ones are the best guess
   ['craft', -5158, 8006.2, 2.09, 0, 'c123'], ['craft', -5076.5, 8018.3, .8, 0, 'f4', 1], ['craft', -5071.5, 8000, -2.99, 0, 'f86', 1], ['craft', -5110.8, 8001.2, .37, 0, 'f5'], ['craft', -5137.3, 8020, 2.85, 0, 't33', 1], ['craft', -5121.5, 8023, 2.94, 0, 't37'], ['craft', -5107, 8025.5, 2.92, 0, 'o2'], ['craft', -5127.3, 7997, 1.37, 0, 'uh1'],
   ['craft', -5016.5, 4559, -.68, 40, 'c47'],
 ];
-const RUN = [[4968, 2516], [4988, 2508.5], [5007, 2505], [5030, 2507.8], [5047, 2513.5], [5058, 2521.5], [5070, 2534], [5040, 2549.5], [5006, 2564.5], [4995, 2568], [4982, 2543.5]]; // deer fence, 4 m inside the paths round it
+const RUN = [[4968, 2516], [4988, 2508.5], [5007, 2505], [5030, 2507.8], [5047, 2513.5], [5058, 2521.5], [5070, 2534], [5066, 2560], [5044, 2571], [5012, 2586], [5002.5, 2577], [4995, 2568], [4982, 2543.5]]; // deer fence, 4 m inside the paths round it; the footbridge of Wind Hill (windhill.js) crosses its south end
 
 // kinds that are drawn from less than R: a negative radius shortens the distance, their small parts are a site of their own
 const SPLIT = { stair: -194, pale: -178, run: -200, well: -192 };

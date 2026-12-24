@@ -156,6 +156,7 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
     jegi: record({ best: map(count), rounds: count, goal: optional(stamp) }),
     yut: record({ cities: map(record({ w: count, p: count, t: stamp })), games: count }),
     pigeons: record({ cities: map(stamp) }),
+    visit: record({ done: map(stamp), best: map(best) }),
     kite: record({ cities: map(stamp), flights: count }),
     fish: record({ log: map(catchRecord), casts: count }),
     busk: record({ cities: map(record({ t: stamp, title: name }, first)), heard: count, claps: count }),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encodeHLOD } from '../src/chunk-format.js';
 import { encode } from '../scripts/build-han-park-trees.mjs';
-import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, PARK_TREES, SKYLINE } from '../scripts/lib/json-merge.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, PARK_TREES, SKYLINE, TABLE } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -110,5 +110,20 @@ assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('publ
   assert.equal(alignShaderKeys(key(9), key(8), key(12) + key(1)), null);
   assert.equal(alignShaderKeys(key(9), 'x\n', key(12)), null);
   assert.deepEqual(alignShaderKeys(key(9), key(8), key(12)), [key(9), key(9), key(9)], 'the same answer when asked again');
+}
+// The table of tests: neighbouring lines and new entries of both sides are kept, the same line changed twice is a conflict.
+{
+  const table = (...lines) => ['const t = [', ...lines.map(l => `  ${l},`), '];', 'run();', ''].join('\n'), merge = (...sides) => mergeShared(TABLE, ...sides);
+  const base = table('a', 'b', 'c');
+  assert.ok(isSharedList(TABLE));
+  assert.equal(String(merge(base, table('a', 'b2', 'c'), table('a', 'b', 'c2')).data), table('a', 'b2', 'c2'));
+  assert.equal(String(merge(base, table('a', 'b', 'c', 'd'), table('a', 'b', 'c', 'e')).data), table('a', 'b', 'c', 'd', 'e'));
+  assert.equal(String(merge(base, table('a', 'b', 'c', 'd'), table('a', 'b', 'c', 'd', 'e')).data), table('a', 'b', 'c', 'd', 'e'), 'the same entry once');
+  assert.equal(String(merge(base, table('a', 'c'), table('a', 'b', 'c', 'd')).data), table('a', 'c', 'd'), 'an entry that one side took out');
+  assert.equal(merge(base, table('a', 'b2', 'c'), table('a', 'b3', 'c')).conflicts.length, 1);
+  assert.ok(merge(base, base.replace('run();', 'one();\nrun();'), base.replace('run();', 'two();\nrun();')).conflicts.length, 'statements are not entries');
+  const real = readFileSync(new URL('../' + TABLE, import.meta.url), 'utf8');
+  assert.equal(String(merge(real, real, real).data), real);
+  assert.equal(String(merge(real, real, real + '// end\n').data), real + '// end\n');
 }
 console.log('[PASS] json merge');

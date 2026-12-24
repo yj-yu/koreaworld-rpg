@@ -112,8 +112,8 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
     }
     // A jacket, coat or skirt of a seated person, lifted out of the trousers or the knees. The crowd asks for the one shape it is about to draw.
     // The one for somebody lying on the ground is made here, for the few who need it.
-    const rested = () => { for (const { p, g, ...upper } of worn) if (isSkirt(p) && g.poses && !g.poses.includes('lie')) {
-      const change = resting(upper, { position: v, joints: body.a.joints }, list), n0 = g.attributes.normal.array, n = normals(upper.position.map((x, j) => x + change[j]), upper.index, upper.weld);
+    const rested = () => { for (const { p, g, ...upper } of worn) if (rests(p) && g.poses && !g.poses.includes('lie')) {
+      const change = resting(upper, { position: v, joints: body.a.joints }, list, isSkirt(p) ? 0 : OVER), n0 = g.attributes.normal.array, n = normals(upper.position.map((x, j) => x + change[j]), upper.index, upper.weld);
       g.poses = [...g.poses, 'lie']; g.morphAttributes.position.push(attr(change, 3)); g.morphAttributes.normal.push(attr(n.map((x, j) => x - n0[j]), 3));
     } };
     const drape = pose => { if (pose === 'lie') return rested(); for (const _ of draping(pose)); };
@@ -142,7 +142,7 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
 
     const P = Object.fromEntries(list.map(b => [b.name, b.bindP])), far = (a, b) => Math.hypot(...P[a].map((x, i) => x - P[b][i])), sole = pieces.at(-1).sole ?? -Math.min(...Array.from({ length: pieces.at(-1).a.position.length / 3 }, (_, i) => pieces.at(-1).a.position[i * 3 + 1]));
     if (pictures) { const done = new Map(); for (const m of [...group.children]) { shorten(THREE, m.geometry, done); await rest(); } }
-    const person = { group, bones, drape, skeleton, skirted: pieces.some(p => p.skirt), seats: pieces.reduce((a, p) => (Object.keys(p.poses || {}).length > Object.keys(a).length ? p.poses : a), {}), knees: Math.min(9, ...pieces.map(p => p.knees ?? 9)), slack: Math.max(0, ...pieces.map(p => p.slack || 0)), lies: worn.some(o => isSkirt(o.p)), leg: far('UpperLeg.L', 'LowerLeg.L') + far('LowerLeg.L', 'Foot.L'), bodyY: P.Body[1] + sole, look, face, hands: createHands(list, bones, { seed: look.seed, age: look.shape?.old || 0 }), dispose: ending({ disposables, used, pictures, skeleton, group }) };
+    const person = { group, bones, drape, skeleton, skirted: pieces.some(p => p.skirt), seats: pieces.reduce((a, p) => (Object.keys(p.poses || {}).length > Object.keys(a).length ? p.poses : a), {}), knees: Math.min(9, ...pieces.map(p => p.knees ?? 9)), slack: Math.max(0, ...pieces.map(p => p.slack || 0)), lies: worn.some(o => rests(o.p)), leg: far('UpperLeg.L', 'LowerLeg.L') + far('LowerLeg.L', 'Foot.L'), bodyY: P.Body[1] + sole, look, face, hands: createHands(list, bones, { seed: look.seed, age: look.shape?.old || 0 }), dispose: ending({ disposables, used, pictures, skeleton, group }) };
     const cloth = group.children.filter(m => /^cloth-/.test(m.name)).map(({ geometry: g }) => ({ position: g.attributes.position.array, sit: g.poses && g.morphAttributes.position[Math.max(0, g.poses.indexOf('sit'))].array, joints: g.attributes.skinIndex.array, weights: g.attributes.skinWeight.array }));
     person.lap = measureLap(Object.fromEntries(list.map(b => [b.name, { p: b.bindP, q: b.bindQ }])), list.map(b => b.name), cloth); const lay = createLap(bones, list, person.lap);
     const hang = skirts(THREE, bones, list, Math.max(0, ...pieces.map(p => p.slack || 0)), seats, person.knees, person.lies); const under = ground?.make(person); if (under) disposables.push(under); 
@@ -205,9 +205,11 @@ export function unpack(o) { // two bytes to a unit vector
   return out;
 }
 
+// What comes to rest on the legs of somebody lying down: skirts, and coats that hang below the hips, which lie over what is worn beneath (metres).
+const rests = p => p.skirt && (isSkirt(p) || p.legs), OVER = .018;
 // Coat and skirt fronts hang from the leg that is ahead, backs from the leg behind, each pulling the other side along.
 // Seated, they turn with the thighs and fade into the shape they were draped in (scripts/people/sit.py); a skirt keeps the knees within `knees`.
-// lies: it is a skirt with a shape for lying down ('lie'), in which it rests on the legs.
+// lies: a skirt or a long coat with a shape for lying down ('lie'), in which it rests on the legs.
 export function skirts(THREE, bones, list, slack = 0, seats = [], knees = 9, lies = false) {
   const at = Object.fromEntries(list.map(b => [b.name, b])), rest = {}; for (const s of 'LR') rest[s] = turn(conj(at[`UpperLeg.${s}`].bindQ), at[`LowerLeg.${s}`].bindP.map((x, i) => x - at[`UpperLeg.${s}`].bindP[i]));
   const shin = {}; for (const s of 'LR') shin[s] = turn(conj(at[`LowerLeg.${s}`].bindQ), at[`Foot.${s}`].bindP.map((x, i) => x - at[`LowerLeg.${s}`].bindP[i]));

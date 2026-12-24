@@ -360,8 +360,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       for (const ring of [yard.east, yard.north])
         mine.push(ring.flatMap(([x,z]) => [yard.x+x, yard.z+z]));
     }
-    // A landmark's mown or paved ground (landmark-tree-clear.json) grows grass at most.
-    const open = seoul ? [] : clear.filter(c => c[0] > X0 - c[2] && c[0] < X0 + C0 + c[2] && c[1] > Z0 - c[2] && c[1] < Z0 + C0 + c[2]);
+    // A landmark's mown or paved ground (landmark-tree-clear.json) grows grass at most, in Seoul, where most of it is paved, nothing.
+    const open = clear.filter(c => c[0] > X0 - c[2] && c[0] < X0 + C0 + c[2] && c[1] > Z0 - c[2] && c[1] < Z0 + C0 + c[2]);
     const inCampus = (x, z) => mine.some(p => pip(x, z, p));
     for (let gz = Z0; gz < Z0 + C0; gz += STEP, yield) for (let gx = X0; gx < X0 + C0; gx += STEP) {
       const x = gx + hash(gx * 0.31 + 1.1, gz * 0.17) * STEP, z = gz + hash(gz * 0.23, gx * 0.41 + 2.9) * STEP;
@@ -380,7 +380,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       if (seoul && t < 0) t = 2;
       // Little grass grows in the shade of a closed canopy.
       if (cv === 1 && t === 2) { const q = hash(x * .71, z * 1.9 + 4.4); if (q > .36) t = q > .92 ? 4 : 3; }
-      if (t < 0 || t !== 2 && open.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2])) continue;
+      if (t < 0 || (seoul || t !== 2) && open.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2])) continue;
       const big = t === 3 ? 1.6 + 2.2 * k * k : t === 4 ? .7 + 1.1 * k : t === 1 ? (0.4 + 1.8 * k * k * (0.6 + 0.4 * steep)) * (cv === 1 ? 1.25 : 1)
         : t === 0 ? (0.9 + 1.5 * k) * (seoul ? .78 : 1) : 0.45 + 0.5 * k;
       // The shared road index is padded by 30 cm. Probe the rim as well

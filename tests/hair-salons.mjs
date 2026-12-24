@@ -7,6 +7,8 @@ import { shopEntry } from '../public/interact/city-interact.js';
 const ctx = new Proxy({ measureText: () => ({ width: 100 }) }, { get: (o,k) => o[k] ?? (() => {}) });
 globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 
+// triangles that finish() in room-kit.js put behind the glass
+const inGlass = (o, M) => { const ix = o.geometry.index, p = o.geometry.attributes.position; let n = 0; if (M && ix) for (let i = 0; i < ix.count; i += 3) if ([0, 1, 2].some(q => p.getComponent(ix.getX(i + q), M.axis) < M.at - .12)) n++; return n; };
 function verify(name, x, low) {
   const room = buildInterior(THREE, 'hair', name, [], 'hair', { real: true, low, shop: { x, z: -300 } });
   const [sx,sz] = shopEntry(room);
@@ -24,20 +26,21 @@ function verify(name, x, low) {
   const reachable = ([a,b]) => assert.ok(clear(a,b) && seen.has(Math.round(a * 10) * 200 + Math.round(b * 10)), name + ' unreachable ' + [a,b]);
   reachable(room.door);
   reachable(room.counter);
-  assert.ok(room.seats.length >= 4 && room.seats.length <= 5, name + ' seat count');
+  assert.ok(room.seats.length >= 4 && room.seats.length <= 8, name + ' seat count');
   for (const [a,b,yaw] of room.seats) {
     const sides = [1,-1].map(side => [a + Math.sin(yaw) * .75 * side, b + Math.cos(yaw) * .75 * side]);
     assert.ok(sides.some(([u,v]) => clear(u,v) && seen.has(Math.round(u * 10) * 200 + Math.round(v * 10))), name + ' unreachable seat ' + [a,b]);
   }
 
-  let calls = 0, triangles = 0;
+  let calls = 0, triangles = 0, mirrored = 0; // the room itself, and its picture in the mirrors
   room.group.traverse(o => {
     if (!o.isMesh) return;
     assert.ok(o.layers.isEnabled(LAYER));
     calls++;
-    triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.count ?? 1);
+    const behind = inGlass(o, room.mirror); mirrored += behind;
+    triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.count ?? 1) - behind;
   });
-  assert.ok(calls <= 12 && triangles < (low ? 60000 : 90000), name + ' geometry budget ' + [calls, triangles]);
+  assert.ok(calls <= 12 && triangles < (low ? 60000 : 90000) && mirrored < (low ? 60000 : 90000) / 2, name + ' geometry budget ' + [calls, triangles, mirrored]);
   const plan = JSON.stringify([room.solid, room.counter, room.seats]);
   room.dispose();
   return { plan, triangles };

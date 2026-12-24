@@ -1,4 +1,4 @@
-import { clock, decodeTile, localRows, tileKey } from './population-clock.js';
+import { clock, codeBlock, decodeCodes, decodeTile, localRows, tileKey } from './population-clock.js';
 
 export async function readPopulation(key) {
   const r = await fetch(new URL('../population-v1/' + key + '.bin', import.meta.url));
@@ -10,9 +10,15 @@ export async function readPopulation(key) {
 export function populationStream(send, load = readPopulation) {
   let sim, meta, pending, busy = false;
   const cache = new Map();
+  let block, blockKey;
   async function tile(key) {
     let t = cache.get(key);
-    if (!t) t = decodeTile(await load(key));
+    if (!t) {
+      const want = codeBlock(key), near = sim.head && (blockKey === want ? block : load(want).then(decodeCodes));
+      const [bytes, codes] = await Promise.all([load(key), near]);
+      t = decodeTile(bytes);
+      if (codes) { sim.put(t.index, codes.get(key)); block = codes; blockKey = want; }
+    }
     cache.delete(key);
     cache.set(key,t);
     if (cache.size > 8) cache.delete(cache.keys().next().value);
@@ -24,8 +30,9 @@ export function populationStream(send, load = readPopulation) {
     busy = true;
     try {
       if (!sim) {
-        const [idx, bytes] = await Promise.all([load('index'),load('clock')]);
+        const idx = await load('index');
         meta = JSON.parse(new TextDecoder().decode(idx));
+        const bytes = meta.clock ? Uint8Array.from(atob(meta.clock), c => c.charCodeAt(0)) : await load('clock');
         meta.tiles = new Set(meta.tiles);
         sim = clock(new Uint8Array(bytes));
       }

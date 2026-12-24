@@ -282,7 +282,7 @@ export function make(L) {
     const [world, entries] = lm ? [lm.SEOUL_TOP15_META, lm.SEOUL_TOP15_META]
       : await Promise.all([read('world-static').then(w => w.heroLandmarks), read('landmarks-meta').then(l => l.meta)]);
     const matches = row => area.quarters.some(q => q[4].test(row.id));
-    const load = lm?.readLandmarkColl || (id => read('lm-coll/' + id));
+    const load = lm?.readLandmarkColl || ((id, area) => read('lm-coll/' + (area || id)).then(c => area ? c[id] : c));
     const rows = entries.filter(matches);
     const missing = rows.filter(m => m.collF);
     // Only retry missing files. Keep the other quarters usable during an outage.
@@ -290,7 +290,7 @@ export function make(L) {
     for (let pass = 0; pass < 2 && outlines.size < missing.length; pass++) {
       if (pass) await new Promise(done => setTimeout(done, 300));
       await Promise.allSettled(missing.filter(m => !outlines.has(m.id)).map(async m => {
-        const coll = await load(m.id);
+        const coll = await load(m.id, m.collG);
         if (Array.isArray(coll)) outlines.set(m.id, coll);
       }));
     }

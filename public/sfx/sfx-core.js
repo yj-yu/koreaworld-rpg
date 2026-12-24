@@ -50,7 +50,7 @@ export function engineMix(kind, speed, maxSpeed, throttle = 0, eng) {
     return { rate: .9 + Math.min(1, v / AVAS_MS) * .35, gain: 0, avas, road };
   }
   const rpm = eng ?? gearRpm(v, maxSpeed).rpm, base = kind === 'diesel' ? .62 : kind === 'moto' ? .9 : .75, span = kind === 'diesel' ? .7 : kind === 'moto' ? 1.4 : 1.1;
-  return { rate: base + rpm * span, gain: .35 + .4 * t + .25 * rpm, avas: 0, road };
+  return { rate: base + rpm * span, gain: .35 + .4 * t + .25 * rpm, avas: 0, road, rpm, throttle: t };
 }
 
 // 비: 날씨 모드와 강수량(mm/h)으로 세기 0..1. weather.js 의 rainK 와 같은 곡선. 강수량을 모르면 보통 비(0.6)

@@ -40,6 +40,8 @@ export function towerStyle(r, g, b) {
 export function between(y0, y1, boards) {
   const out = [];
   for (const [a, b] of [...boards].sort((p, q) => p[0] - q[0])) {
+    // a board further along may hang on another building in the same line
+    if (a >= y1) break;
     if (a - y0 > .5) out.push([y0, a]);
     y0 = Math.max(y0, b);
   }

@@ -3,7 +3,8 @@
 // 탈취 동작 단계(접근, 문 열기, 손 뻗기, 끌어내기, 타기, 문 닫기)와 끌려 나온 운전자가 넘어지는 흐름은
 // yj-yu/kaist-rpg vehicles.js beginEntry/animateEntry, combat.js ejectDriver (@de93cb56) 를 옮겨
 // 이 게임의 교통 인스턴스 차량(src/traffic agents)과 플레이어 차(src/fleet)에 맞게 다시 썼습니다.
-import { createStanding, ledge, spot as spotOn, topOf } from './car-climb.js';
+import { createStanding, ledge, local as localOn, spot as spotOn, topOf } from './car-climb.js';
+import { createStreetTops } from './street-tops.js';
 
 export function createCarjack(g) {
   const { THREE, st, keys, camera, velVec, toast } = g, P = st.pos, C = st.car, D = document;
@@ -64,6 +65,8 @@ export function createCarjack(g) {
   // 차의 실제 겉모양(보닛, 앞유리, 지붕, 트렁크)은 car-climb.js 가 안다. 표에 없는 차종은 평평한 상자로 본다.
   let lastDt = 1 / 60, fling = null;
   const tops = createStanding({ P, st }), near8 = []; let nearN = 0, surfed = null;
+  // 벤치, 화분, 탁자, 분수 턱처럼 사람이 올라설 수 있는 거리 물건(street-tops.js). 차와 같은 방법으로 딛고 선다
+  const things = createStreetTops({ P, st, coll: () => G().streamer?.collider, tops, dt: () => lastDt, ground: (x, z) => G().surfaceAt(x, z), moving: velVec });
   // 치이는 것은 차가 제 속도(vx, vz)로 플레이어 쪽으로 HIT(시속 8 km, 추정) 넘게 다가와 부딪힐 때만이다.
   // 서 있거나 슬금슬금 구르는 차, 지나가는 차의 옆면은 플레이어가 뛰어가 부딪혀도 막기만 한다.
   const HIT = 2.2;
@@ -208,6 +211,7 @@ export function createCarjack(g) {
     if (sp && sp.kind !== 'boat' /* 배는 갑판을 걷는다: moving-solids.js */ && st.mode === 'walk' && !(jack && jack.swapped)) {
       solidBox(C.pos.x, C.pos.y - 0.1, C.pos.z, C.yaw + PI, sp.length * 0.5, (sp.body || sp.width) * 0.5, sp.height || 1.5, coast ? -sin(C.yaw) * coast.v : 0, coast ? -cos(C.yaw) * coast.v : 0, 'me', fl()?.currentId); // 사양에 길이,폭이 없는 차(기본 차 등)는 승용차 크기로: 없으면 위치가 NaN이 되어 화면이 검게 됨
     }
+    if (st.mode === 'walk') things.step();
     onCar();
     if (!G().hands?.within) pushProps(P, 0.36, P.y); if (!G().hands?.busy) G().loose?.block?.(P, .26, true);
     if (fling) {
@@ -223,15 +227,16 @@ export function createCarjack(g) {
   const minded = new WeakSet();
   // v: how hard the feet came down on the metal
   function tread(who, v) {
+    if (who?.flat) { if (v > .5) globalThis.__koopSfx?.cue?.('step_land', min(.5, .12 + v * .08), P.x, P.z); return; }
     if (v > 1) globalThis.__koopSfx?.impact?.('prop', v * .6, P.x, P.z);
     if (v > 1.5 && typeof who === 'object' && !who.maxSpeed && !minded.has(who) && random() < .35) { minded.add(who); alarmAt(who); }
   }
   // 달리는 지붕 위에서는 무릎을 굽히고 팔을 벌려 균형을 잡는다. 차가 서거나 도는 힘을 몸을 기울여 받는다
-  const RIDE = { do: 'balance', over: true, still: false, arg: { k: 0, ahead: 0, left: 0 } }; let rideX = 0, rideZ = 0;
+  const RIDE = { do: 'balance', over: true, still: false, arg: { k: 0, ahead: 0, left: 0, walk: false } }; let rideX = 0, rideZ = 0;
   function balance() {
-    const v = tops.on ? hypot(tops.vx, tops.vz) : 0, a = RIDE.arg, go = v > 2 && hypot(velVec.x, velVec.z) < .3, e = min(1, lastDt * 6), ax = (tops.vx - rideX) / lastDt, az = (tops.vz - rideZ) / lastDt; rideX = tops.vx; rideZ = tops.vz;
+    const v = tops.on ? hypot(tops.vx, tops.vz) : 0, a = RIDE.arg, pace = hypot(velVec.x, velVec.z), wall = !!tops.on?.who.thin, go = wall || v > 2 && pace < .3, e = min(1, lastDt * 6), ax = (tops.vx - rideX) / lastDt, az = (tops.vz - rideZ) / lastDt; rideX = tops.vx; rideZ = tops.vz;
     if (!go) { if (st.doing === RIDE) st.doing = null; a.k = a.ahead = a.left = 0; return; } if (!st.doing) { st.doing = RIDE; RIDE.fresh = true; }
-    const s = sin(st.yaw), c = cos(st.yaw); a.k += (min(1, .35 + v / 14) - a.k) * e; if (hypot(ax, az) < 15) { a.ahead += (ax * s + az * c - a.ahead) * e; a.left += (ax * c - az * s - a.left) * e; }
+    const s = sin(st.yaw), c = cos(st.yaw); a.walk = wall; a.k += ((wall ? .45 + .5 * min(1, pace) : min(1, .35 + v / 14)) - a.k) * e; if (hypot(ax, az) < 15) { a.ahead += (ax * s + az * c - a.ahead) * e; a.left += (ax * c - az * s - a.left) * e; }
   }
   function onCar() {
     const o = tops.on, who = o?.who; if (lastDt > 0) balance();
@@ -251,9 +256,14 @@ export function createCarjack(g) {
   }
   function alarmAt(q) { const m = q.motion, kind = q.im && imKind(q.im)?.kind; toast(T.alarm); for (let i = 0; i < 9; i++) setTimeout(() => globalThis.__koopHorn?.(m[4], m[6], { style: 'tap', kind }), 250 + i * 850); }
   // 걸어서 다가가 손으로 짚고 올라갈 수 있는 차(interact/vault.js). 서 있는 차만. now(): 차가 움직이면 자리도 따라간다
-  function ledgeAt(dx, dz, reach) {
-    let best = null, B = null;
+  function ledgeAt(dx, dz, reach, foot = P.y) {     // foot: height of the ground the jump began on
+    let best = null, B = null; const at = { x: P.x, y: foot, z: P.z };
     for (let i = 0; i < nearN; i++) { const c = near8[i]; if (hypot(c.vx, c.vz) > .6 || abs(c.y - P.y) > 1.2) continue; const l = ledge(c, P, dx, dz, reach); if (l && !(best?.edge <= l.edge)) { best = l; B = { ...c }; } }
+    // 등받이 뒤에서는 못 올라가고, 누가 앉아 있거나 서 있는 자리도 비켜 둔다
+    for (const c of things.look()) {
+      if (abs(c.y - P.y) > 1.2 || c.back && localOn(c, P.x, P.z).s < -c.hw) continue; const l = ledge(c, at, dx, dz, reach); if (!l || best?.edge <= l.edge) continue;
+      const q = spotOn(c, l.a, l.s); if (!(G().npc?.active || []).some(p => hypot(p.x - q.x, p.z - q.z) < .5)) { best = l; B = c; }
+    }
     if (!best) return null; const who = B.who, m = typeof who === 'object' ? who.motion : null;
     return { ...best, now(o = {}) { if (m) { B.x = m[4]; B.y = m[5]; B.z = m[6]; B.yaw = m[9]; m[2] = who.maxSpeed ? max(m[2], .3) : m[2]; } spotOn(B, best.a, best.s, o); o.y = topOf(B, best.a, best.s); return o; }, stand() { tops.put(B, best.a, best.s); tread(who, 2); } };
   }
@@ -385,7 +395,7 @@ export function createCarjack(g) {
     if (finite3(P)) goodP.copy(P); else { P.copy(goodP); st.vy = 0; fling = null; g.getPerson()?.position.copy(P); console.warn('[carjack] player position was NaN, restored'); }
     if (finite3(C.pos)) goodC.copy(C.pos); else { C.pos.copy(goodC); C.speed = 0; coast = null; }
   }
-  function onWalk(person, mv) { st.bikeDt = lastDt; otherWalk?.(person, mv); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(lastDt); person.position.copy(P); } guardNaN(); }
+  function onWalk(person, mv) { st.bikeDt = lastDt; otherWalk?.(person, mv); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(lastDt); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
 
   // ---- 2. 탈취할 차 찾기 ----
   function nearest(r = 3.4) {
@@ -1356,6 +1366,8 @@ export function createCarjack(g) {
     if (chauffeur) ride(chauffeur, F, cabin, 0, true, dt);
     if (taxi?.onboard) ride(taxi.pax.userData.body, F, cabin, cabin ? oc.guestSeat(cabin) : -1, false, dt);
   }
+  // 옆이 눌려 들어온 만큼 운전자도 안쪽으로 밀린다. 그대로 두면 팔꿈치와 신발이 문을 뚫고 나온다. 운전석은 왼쪽(root 의 -x)
+  const shoved = list => { let d = 0; for (const k of list || []) if (abs(k.ox) > .7 && abs(k.z - .2) < k.w + .4) { const q = min(.12, k.d * 1.1) * (k.ox > 0 ? 1 : -.4); if (abs(q) > abs(d)) d = q; } return d; };
   function stepRider() {
     const p = g.getPerson(), F = fl(); if (!p || !F?.root) return;
     const cabin = cabinNow(F);
@@ -1367,7 +1379,8 @@ export function createCarjack(g) {
     if (car) {
       clearRider(); st.doing = AT_WHEEL; AT_WHEEL.sit = car.sit; AT_WHEEL.at = null; AT_WHEEL.arg = { turn: -(C.steer || 0) * 1.4 };
       if (cabin?.seats[0]) sitAtWheel(cabin, F.root.children.find(seatModel)); else F.root.localToWorld(rv.set(car.x, car.y, car.z));
-      p.position.copy(rv); F.root.getWorldQuaternion(p.quaternion).multiply(rq); p.visible = true; riding = true;
+      p.position.copy(rv); F.root.getWorldQuaternion(p.quaternion);
+      const shove = shoved(C.dents); if (shove) p.position.add(rv.set(shove, abs(shove) * .3, 0).applyQuaternion(p.quaternion)); p.quaternion.multiply(rq); p.visible = true; riding = true;
     } else if (on) {
       const w = p.children.find(isRider);
       if (pose && (pose.w !== w || !pose.scale.equals(w.scale))) clearRider();

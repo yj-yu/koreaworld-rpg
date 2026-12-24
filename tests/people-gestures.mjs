@@ -37,6 +37,10 @@ for (const [i, p] of people.entries()) {
   assert.ok(dist(run('call'), head()) < .20 * size + .05, `the ${p.name} holds the phone away from the head`);
   assert.ok(dist(run('sip'), head()) < .30 * size + .06, `the ${p.name} does not drink`); assert.ok(run('wave')[1] > head()[1] - .12 * size, `the ${p.name} waves too low`);
   const r = run('wave', 'R'), l = run('wave', 'L'); assert.ok(r[0] < 0 && l[0] > 0 && Math.abs(r[1] - l[1]) < .08, `waving is not mirrored on the ${p.name}`);
+  // clapping: three to four claps a second, and the hands really meet; a yawn is covered from the breath in until the head sinks
+  const gap = []; for (let t = .8; t < 2.4; t += 1 / 60) gap.push(dist(run('clap', 'R', t), where(p, 'Middle2.L')));
+  const claps = gap.filter((g, i) => i && i < gap.length - 1 && g <= gap[i - 1] && g < gap[i + 1]).length; assert.ok(claps >= 5 && claps <= 6, `the ${p.name} claps ${claps} times in 1.6 s`); assert.ok(Math.min(...gap) < .10 * size + .02 && Math.max(...gap) > .13 * size, `the hands of the ${p.name} do not clap (${Math.min(...gap).toFixed(3)} to ${Math.max(...gap).toFixed(3)} m)`);
+  for (const t of [1.4, 2.4, 3.2]) assert.ok(dist(run('yawn', 'R', t), head()) < .22 * size + .05, `the ${p.name} yawns uncovered at ${t} s`);
   const low = run('pick_up', 'R', GESTURES.pick_up.seconds / 2); assert.ok(low[1] < .32 * size + .05, `the ${p.name} does not reach the floor (${low[1].toFixed(2)})`);
   const foot = () => where(p, 'Foot.L'); run('phone'); const f0 = foot(); run('talk_both'); assert.ok(dist(f0, foot()) < .02, 'feet slide while the hands talk');
 }
@@ -79,5 +83,10 @@ for (const p of people) {
   for (const name of NAMES.filter(x => prop(x).worn)) { kit.wear([{ name, colour: '#445566' }]); assert.ok(kit.worn.meshes.length <= 2, `${name} costs more than two draws`); assert.ok(kit.worn.meshes.length || /beard/.test(name), `${name} made nothing on the ${p.name}`);
     for (const m of kit.worn.meshes) { const a = m.geometry.attributes; for (const k of ['position', 'normal']) assert.ok(a[k].array.every(Number.isFinite), `${name}: broken ${k}`); assert.ok(m.geometry.index.count / 3 < 16000 || name === 'beard-full', `${name}: ${m.geometry.index.count / 3} triangles`); const w = a.skinWeight.array; for (let i = 0; i < w.length; i += 4) assert.ok(Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 255) <= 2, `${name}: loose point`); } }
   kit.wear([{ name: 'beanie' }, { name: 'glasses-round' }, { name: 'mask' }, { name: 'scarf' }, { name: 'backpack' }]); assert.equal(kit.worn.meshes.length, 2, 'five things must share one draw, plus one for the lenses'); kit.dispose(); assert.equal(p.group.children.length, children); assert.deepEqual(hair.geometry.attributes.position.array, before, 'taking a hat off must give the hair back');
+}
+// the rise from the ground: the feet stay on it, and the back comes up before the knees do, or a coat turns over like a bucket
+for (const [i, p] of people.entries()) {
+  const poser = actors[i], pose = off => { poser.apply({ clip: 'stand', phase: .3 }, [at('knocked_down', 3, off == null ? { w: 0 } : { off })]); const y = n => where(p, n)[1]; return { foot: Math.max(y('Foot.L'), y('Foot.R')), low: Math.min(y('Foot.L'), y('Foot.R')), knee: y('LowerLeg.L') - y('UpperLeg.L'), chest: y('Chest') }; }, up = pose(null);
+  for (let off = .05; off <= 1; off += .05) { const r = pose(off), size = p.marks.size || 1; assert.ok(r.foot < up.foot + .10 * size && r.low > 0, `${p.name} rises at ${off.toFixed(2)} with feet at ${r.low.toFixed(2)} and ${r.foot.toFixed(2)}, standing ${up.foot.toFixed(2)}`); if (off < .15) assert.ok(r.knee < .16 * size, `${p.name} pulls the knees up while lying: ${r.knee.toFixed(2)}`); }
 }
 console.log(`people gestures ok: ${Object.keys(GESTURES).length} gestures, ${poses} poses on ${people.length} bodies, ${NAMES.length} props (largest held ${most} triangles)`);

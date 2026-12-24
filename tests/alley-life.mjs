@@ -123,6 +123,7 @@ assert.ok(acs > 300 && acs < 700, 'about 0.4 units per upper floor ' + acs);
     }
     assert.equal(placeUnits(K.units, wallSigns(street([3, 12.1, 0, 14, 9, 0, 1]))).length, 0, 'a wall full of boards carries none');
     assert.deepEqual(placeUnits(K.units, wallSigns(street([]))).map(q => [q[1], q[2]]), K.units.map(() => [0, 0]), 'no signs, nothing moves');
+    for (const [v, , up] of placeUnits(K.units.map(v => ({ ...v, low: 4.2 })), wallSigns(street([])))) assert.ok(v.y + up >= 4.3, 'above the painted board of a shop front');
     const [u] = K.units, [[, a, h]] = placeUnits([u], wallSigns(street([])), [[u.x + .3, u.y, u.z]]);
     assert.ok(a || h, 'aside of a unit of another layer');
   }

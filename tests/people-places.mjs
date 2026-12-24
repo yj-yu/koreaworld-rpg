@@ -106,6 +106,10 @@ assert.equal(dressFor({ duty: true, avatar: { colors: { top: '#287582' } } }).dy
   for (let y = .2; y < .95; y += .05) for (let a = 0; a < 6.28; a += .1) { const r = .16 + (.95 - y) * .4; bell.push(r * Math.cos(a), y, r * Math.sin(a)); }
   const add = resting({ position: bell }, { position: skin, joints: new Uint8Array(skin.length / 3 * 4) }, list); let tall = 0, knee = 1;
   for (let i = 0; i < bell.length; i += 3) if (bell[i + 1] < .8) { const z = bell[i + 2] + add[i + 2]; tall = Math.max(tall, z); if (Math.abs(Math.abs(bell[i]) - .1) < .03 && bell[i + 2] > .1) knee = Math.min(knee, z); }
+  // a long coat does the same a little above it, but its sleeves stay with the arms
+  const hand = list.length, sleeved = [...list, bone('LowerArm.L', 'Hips', [.3, 1, 0])], at = bell.length / 3, own = new Uint8Array(at * 4), weights = new Uint8Array(at * 4).map((_, i) => (i % 4 ? 0 : 255)); own[8] = hand;
+  const coat = resting({ position: bell, joints: own, weights }, { position: skin, joints: new Uint8Array(skin.length / 3 * 4) }, sleeved, .018); assert.equal(coat[2 * 3 + 2], 0, 'a sleeve was pulled down');
+  for (let i = 0; i < at; i++) if (i !== 2 && bell[i * 3 + 1] < .8 && bell[i * 3 + 2] > .05) assert.ok(coat[i * 3 + 2] > add[i * 3 + 2] + .01 && bell[i * 3 + 2] + coat[i * 3 + 2] < .15, 'the coat lies over the skirt');
   assert.ok(tall < .13, `the skirt stands ${tall} m high`); assert.ok(knee > .07, `a leg comes through, ${knee}`);
 }
 console.log('people places ok: shop work, clothes, sofas, scooters, police, laps, skirts in a run and on the ground');

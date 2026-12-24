@@ -6,6 +6,9 @@ import { getWorkerBridges } from '../src/han-geo.js';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { initTerrainOverview, resumeCommit } from '../src/streamer.js';
+import { Group, MeshBasicMaterial, Object3D, Scene } from 'three';
+import { createShellPool } from '../src/shell-pool.js';
+import { facadeGrid } from '../src/facade-grid.js';
 
 const read = file => new Uint8Array(fs.readFileSync(new URL('../public/' + file, import.meta.url))).buffer;
 const { grid, terrain, mapRoads } = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
@@ -15,11 +18,12 @@ let msg;
 globalThis.self = { postMessage: r => { msg = r; } };
 globalThis.postMessage = self.postMessage;
 await import('../src/chunk-worker.js');
-await self.onmessage({data:{
+const first = {
   type:'init', grid, overview:decodeTerrainOverview(ov), hanBridges:getWorkerBridges(),
   roofPalette:ROOF_PALETTE, tables:WORKER_TABLES, structs:read('data/road-structures.bin'),
   sm:new URL('../public/structs/road-structs.js', import.meta.url).href
-}});
+};
+await self.onmessage({ data: { ...first } });
 assert.equal(msg.type, 'ready');
 
 // Slices go on until the deadline. A late finish waits for the next frame, once, and the tile is not prepared again.
@@ -59,4 +63,30 @@ for (const lod of ['near', 'mid']) {
 const same = [...glass.near].filter(c => glass.mid.has(c)).length;
 console.log('[info] glass tones near', glass.near.size, 'mid', glass.mid.size, 'shared', same);
 assert.ok(same > glass.near.size / 2, 'the same towers at both levels');
+
+// The builder finishes a tile for the shared buffers, with the very numbers the page would work out in its own frames.
+{
+  const file = f => read('chunks/' + f), box = JSON.stringify, floats = a => a && [...new Uint32Array(a.buffer, a.byteOffset, a.byteLength / 4)];
+  const ask = { type:'build', id:1, key: tx + ',' + tz, lod:'near' };
+  const files = () => ({ buffer: file(`c_${tx}_${tz}.bin`), demBuf: file(`height_${Math.floor(tx / 2)}_${Math.floor(tz / 2)}.bin`) });
+  await self.onmessage({ data:{ ...ask, ...files() } });
+  const plain = msg;
+  assert.ok(!plain.wall.cut && !plain.wall.packed && !plain.facadeGrid, 'other readers of the builder get what they always got');
+  await self.onmessage({ data:{ ...first, ready:1 } });
+  await self.onmessage({ data:{ ...ask, ...files() } });
+  const done = msg, scene = new Scene();
+  const settle = g => { let s; do s = g.next(); while (!s.done); return s.value; };
+  assert.deepEqual(done.facadeGrid, settle(facadeGrid([plain.wall, plain.det, plain.glass, plain.shop], true)));
+  let cut = 0;
+  for (const k of ['wall', 'det', 'glass', 'shop', 'road']) {
+    if (!plain[k]) { assert.ok(!done[k]); continue; }
+    for (const a of ['pos', 'norm', 'col', 'uv', 'idx']) assert.equal(box(floats(done[k][a])), box(floats(plain[k][a])), k + ' ' + a);
+    const [a, b] = [plain[k], done[k]].map(p => settle(createShellPool(new Group(), scene).prepare(k, new MeshBasicMaterial(), true, true, p, new Object3D(), true)));
+    assert.equal(box(floats(b.runs)), box(floats(a.runs)), k + ' runs');
+    assert.deepEqual(b.q.map(j => floats(j[2]).length), a.q.map(j => floats(j[2]).length));
+    a.q.forEach((j, i) => assert.equal(box(floats(b.q[i][2])), box(floats(j[2])), k + ' stream ' + i));
+    if (b.runs) cut++;
+  }
+  assert.ok(cut >= 3, 'large packs are cut: ' + cut);
+}
 console.log('[PASS] flight-streaming');

@@ -3,13 +3,36 @@ import { restPixels } from '../public/lib/geometry-rest.js';
 
 // Match the old Image upload's vertical flip. The inputs are opaque, so
 // reading RGBA bytes does not lose colour to premultiplied alpha.
-function readPixels(image, size) {
+function readPixels(image, width, height = width) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.setTransform(1, 0, 0, -1, 0, size);
+  ctx.setTransform(1, 0, 0, -1, 0, height);
   ctx.drawImage(image, 0, 0);
-  return ctx.getImageData(0, 0, size, size).data;
+  return ctx.getImageData(0, 0, width, height).data;
+}
+
+// The ground scans as they look two mip levels down (scripts/textures/build-scan-start.mjs): 0.3 MB instead of 4.2 before the start.
+// Six grey 512 px planes: tint left, relief right, red to blue downwards. Resolves with [tint, relief] or null.
+const SCAN = 512;
+export async function startScans(load, read = readPixels) {
+  const sheet = await load('textures/scan_start.webp', false, 1);
+  if (!sheet) return null;
+  let d;
+  try {
+    if (sheet.image.width !== SCAN * 2 || sheet.image.height !== SCAN * 3) return null;
+    d = read(sheet.image, SCAN * 2, SCAN * 3);
+  } catch { return null; } finally { sheet.dispose(); }
+  return [0, SCAN].map(x0 => {
+    const data = new Uint8Array(SCAN * SCAN * 4).fill(255);
+    // The picture is upside down here, so blue comes first.
+    for (let c = 0; c < 3; c++) for (let y = 0, i = c; y < SCAN; y++) for (let x = 0, j = (((2 - c) * SCAN + y) * SCAN * 2 + x0) * 4; x < SCAN; x++, i += 4, j += 4) data[i] = d[j];
+    const t = new DataTexture(data, SCAN, SCAN);
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter;
+    t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+    return t;
+  });
 }
 
 // Preserve the source pixels and mip chains across context restores. Each
@@ -67,7 +90,8 @@ function facadeLayers(u, register, read) {
 // Bound the startup wait, never the lifetime of an image request. Commit each dependent
 // pair together so a slow layer cannot suppress an unrelated wall, shop or road map.
 export function installPbrTextures({ ui, load, mats, uniforms, street, normalMap, register, read = readPixels }, timeout = 4000) {
-  const maps = ui.pbr.map(name => load('textures/' + name + '.webp', name.endsWith('o'), name.startsWith('b') ? 2.5 : 1));
+  const whole = !!globalThis.__koopRenderer; // the WebGPU page has no way to bring in the finer levels softly
+  const maps = ui.pbr.map(name => !whole && name.startsWith('scan_') ? null : load('textures/' + name + '.webp', name.endsWith('o'), name.startsWith('b') ? 2.5 : 1));
   const bind = (material, slot, tex) => {
     if (!tex) return;
     material[slot] = tex;
@@ -112,13 +136,15 @@ export function installPbrTextures({ ui, load, mats, uniforms, street, normalMap
     register(brick);
   }));
   // Keep the original procedural materials until both halves have arrived.
-  jobs.push(pair(ui.pbr.indexOf('scan_tint'), ui.pbr.indexOf('scan_relief'), (tint, relief) => {
+  const scans = (tint, relief) => {
     street.tScanTint.value = tint;
     street.tScanRelief.value = relief;
     street.uScans.value = 1;
     register(tint);
     register(relief);
-  }));
+  };
+  // The full pair follows once play has begun (public/lib/ground-scans.js).
+  jobs.push(whole ? pair(index('scan_tint'), index('scan_relief'), scans) : startScans(load, read).then(both => both && scans(...both)));
   for (const [set, flag, color, relief, i, j] of ui.pbrB) {
     jobs.push(pair(i, j, (a, b) => {
       const u = uniforms[set];

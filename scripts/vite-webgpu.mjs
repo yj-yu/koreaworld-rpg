@@ -12,7 +12,7 @@ const own = f => path.join(root, 'src/webgpu', f);
 const EDITS = {
   'src/main.js': [
     // src/webgpu/pipeline.js replaces the GLSL passes of street-ao.js.
-    ["const aoMode = qP.get('ao');", "const aoMode = '0';"],
+    ["const aoMode = qP.get('ao');", "const aoMode = '0'; renderer.setCity({ THREE, renderer, scene, camera, env, cityLight, loadPbr, facadeTiles: streamer.facadeTiles, anchor: v => lightAnchor(v) });"],
     // src/webgpu/pipeline.js splits this light's shadow into boxes.
     ["scene.add(hemi, sun, sun.target, hallLight);", "scene.add(hemi, sun, sun.target, hallLight); renderer.setSun(sun);"],
     // The city, the river and the far shade look at the graphics card when they are made. A computer that is slow to open the

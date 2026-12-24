@@ -42,9 +42,10 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   것이라도 움직임 데이터 자체를 팔 수 없습니다.
 - Long recordings of standing, waiting, talking, laughing and sitting (`public/avatar-assets/motion-more.bin`), retargeted,
   shortened and looped by KO-OP from the animations of the Microsoft Rocketbox Avatar Library
-  (https://github.com/microsoft/Microsoft-Rocketbox, MIT). None of its characters, faces or clothes are used. Its licence:
+  (https://github.com/microsoft/Microsoft-Rocketbox, MIT). None of its characters, faces or clothes are used.
+  The rhythm and course of waving, clapping and yawning in `public/people/gestures.js` were measured on the same library. Its licence:
   서기, 기다리기, 대화, 웃음, 앉기를 길게 녹화한 움직임입니다. Microsoft Rocketbox(MIT)의 동작만 옮겨 다듬었고 인물, 얼굴,
-  옷은 쓰지 않았습니다. 원문 라이선스:
+  옷은 쓰지 않았습니다. `public/people/gestures.js`의 손 흔들기, 박수, 하품도 같은 녹화에서 박자와 흐름을 쟀습니다. 원문 라이선스:
 
   ```
   MIT License

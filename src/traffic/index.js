@@ -9,7 +9,7 @@ import { BOARD_RADIUS, WAVE_RADIUS, canWaveToBus, waveToBus, stepBusDoors, frame
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
 import { finishCar, fleetTurn, carWet, carSnow } from '../fleet/exterior.js';
-import { parkedGeometry, packTraffic, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
+import { parkedGeometry, packTraffic, nearFiles, readPack, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
 import { setTrafficMeta, getTrafficMeta, patchShader, colorPart, dressRoad, postFoot } from '../props/streetlights.js';
 import { key as cellKey } from '../props/streetlight-placement.js';
@@ -100,6 +100,38 @@ function boxParts(specs) {
 
 const buildTrafficPoleGeometry = () => boxParts(getTrafficMeta().trafficPoleSpecs || [[0.22, 5.7, 0.22, 0, 2.85, 0, 0x2b313a]]);
 
+// Two roads that join without lights: whoever already has its body in the other's lane goes, and the other lets it in. Right of way by
+// time alone led through a car that was still nosing in (Yeongdeungpo rotary, 3 m deep). With both bodies in, the car with the freer lane
+// goes, so never both and never neither. 1: ag goes, -1: o goes, 0: neither body is in the way yet.
+export function joinTurn(ag, o) {
+  const e = ag.edge, f = o.edge, m = ag.motion, q = o.motion;
+  if (!e || !f || e === f || !(e.el < 0) || f.v !== e.v || !ag.nx || ag.nx !== o.nx || e.ring || f.ring) return 0;
+  const cr = Math.abs(m[7] * q[8] - m[8] * q[7]), dot = Math.abs(m[7] * q[7] + m[8] * q[8]);
+  if (cr <= .3) return 0;
+  const dx = q[4] - m[4], dz = q[6] - m[6];
+  // how far the other body reaches into this lane, 25 cm margin
+  const mine = (ag.wid + dot * o.wid + cr * o.len) * .5 + .25 - Math.abs(dx * m[8] - dz * m[7]);
+  const his = (o.wid + dot * ag.wid + cr * ag.len) * .5 + .25 - Math.abs(dx * q[8] - dz * q[7]);
+  if (mine <= 0 && his <= 0) return 0;
+  return Math.abs(mine - his) > 1e-6 ? mine < his ? 1 : -1 : ag.order < o.order ? 1 : -1;
+}
+// Seconds a ring of waiting cars stands before one of them goes (estimate).
+const RING_WAIT = 3;
+// After 15 s in a ring a car makes do with 3 cm less room every second, 1.5 m at most, at walking pace (estimates).
+const SQUEEZE_AFTER = 15, SQUEEZE_RATE = .03, SQUEEZE_MAX = 1.5, RING_CREEP = 1.4;
+export const ringSqueeze = (ag, o, now) => ag.goT > now - 1 && ag.goQ === o ? ag.goS : Math.min(SQUEEZE_MAX, Math.max(0, (ag.blockT - SQUEEZE_AFTER) * SQUEEZE_RATE));
+// Does the chain of standing cars that starts at `o` end at `ag` again? Only one car of such a ring goes at a time: the one that can
+// use the turn notes it in goT, and keeps it past the car it gave way to (goQ) while that one stands.
+export function waitRing(ag, o, now) {
+  const mine = ag.goT > now - 1;
+  if (mine && ag.goQ === o) return true;
+  if (!mine && !(ag.blockT > RING_WAIT)) return false;
+  for (let q = o, i = 0; i < 12; i++) {
+    if (!q?.active || !(q.motion?.[1] < .3) || q.goT > now - 1) return false;
+    if ((q = q._who === 0 ? q._wr : q._who < 0 && q.gw) === ag) return true;
+  }
+  return false;
+}
 // 겹친 두 차 중 ag가 상대를 무시하고 가도 되는가. 상대가 ag 뒤 간선에 있으면 간다. 같은 간선이면 칸,순번으로 한 대만.
 // 상대가 ag 다음 간선에 있으면 선다. 둘 다 같은 노드에서 갈라지면 더 나간 차, 같은 노드로 모이면 끝에 가까운 차가 간다(둘 다 서는 교착 방지).
 export function overlapGo(ag, o, oe = o.edge) {
@@ -398,7 +430,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         serviceRoll: isBus ? (i * .6180339887 + .29) % 1 : (i * .618 + .41) % 1,
         kind: k, model, slot: i, order: agents.length, im, isBus, bi: isBus ? busOrd - 1 : -1, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, l0: r || null, edge: null,
         maxSpeed: NaN, active: false, off: i >= cap, c0: i >= cap && i < cnt, xtra: i >= base0 && i < cnt ? ((i - base0) * .7548776662 + k.length * .1) % 1 + 1e-6 : 0, police: k === 'police' || k === 'swat', hw, fz: fx?.z || 0, emg: k === 'ambulance' || k === 'firetruck', len: NaN, wid: NaN,
-        lane: 0, otT: 0, otL: 0, otE: null, shut: null, shiftE: null, rampExit: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, bq: 0, bs: 0, pv: NaN, py: NaN, blockT: 0, blockRecycle: 0, honkCd: 0, ease: 999, shy: 0, lamp: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, rtH: null, turn: 0, pt: 0, cv: null, jq: null, brk: false,
+        lane: 0, otT: 0, otL: 0, otE: null, shut: null, shiftE: null, rampExit: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, bq: 0, bs: 0, pv: NaN, py: NaN, blockT: 0, goT: -9, goS: 0, blockRecycle: 0, honkCd: 0, ease: 999, shy: 0, lamp: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, rtH: null, turn: 0, pt: 0, cv: null, jq: null, brk: false,
         rsv: i >= cnt ? 1 : 0, ci: -1, cuT: 0, uT: 0, rb: 0, // 수배: 예비 순찰차, 추격 차례, 다시 합류할 수 있는 시각, 차단선에 서 있을 시각
         jrT: 0, jrF: 0, // [BLDG-B] rush hour recycle time and queue start flag (declared here so the agents keep one shape)
         // [BLDG-B] intercity express coach (traffic-ext/intercity.js): coach slots 4 and up run only the estimated routes between the metro
@@ -421,7 +453,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       //   per-car property reads stay monomorphic; undefined reads exactly like a missing field. Added by assignment because an object literal of 128 or more
       //   properties starts in dictionary mode.
       ag.rankFare = false;
-      ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag._u = ag.spawnN = ag.sr = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag.n3 = ag.n3e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair = ag.sdR = ag.goR =
+      ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag._u = ag.spawnN = ag.sr = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag.n3 = ag.n3e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair = ag.sdR = ag.goR = ag.goQ = ag.gw =
         ag._pE = ag._pH = ag._pN = ag._pC = ag.rc = ag.rc0 = ag.doorAt = ag.waitUntil = ag.servedStop = ag.showNo = ag.showName = ag.spT = ag.pk = ag.kb = ag.kri = ag.kro = ag.krt = ag.rkE = ag.rkS = ag.rent = ag.pN =
         ag.icHx = ag.icHz = ag.icN = ag.icS = ag._whoH = ag._srN = ag._srT = ag._rs = ag._gd = ag._gn = ag._ckT = ag._ckZ = ag._rwL = ag._rwP = ag._rwS = ag._rwT = ag._rwZ = ag._ms0 = ag._b = ag._ut = ag._rtX =
         ag._rtZ = ag._c0 = ag._c0d = ag._dw = ag._bs = ag._ls = ag.reck = ag.skid = ag.condition = ag.draped = ag.fr = ag.pull = ag.homeEdge = ag.byHome = ag._ps = ag.hz = undefined;
@@ -2043,7 +2075,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const mergingRight = ag.turn === 2 && ag.edge?.ow && ag.edge.el < 0 && ag.nx?.sep && ag.edge.L - m[0] < 25;
     const cx = Mfloor((x + tx * look * 0.5) / OB), cz = Mfloor((z + tz * look * 0.5) / OB), rr = look > 34 || mergingRight ? 3 : look > 14 ? 2 : 1;
     const join = ag.edge?.laneRoutes && ag.nf === ag.edge && ag.edge.L - m[0] < 50;
-    let who = -1, whoV = 0;
+    let who = -1, whoV = 0, ring = null;
     // 급각 갈림길에서 맞은편 차가 내 정지선 앞을 지나는 출구로 돌아 나가는 중이고 분기점에 더 가까우면 멀리서도 미리 양보한다.
     // 시선이 닿는 거리(저속에서 20 m 안팎)에서야 알아채면 둘 다 상자 안에 들어와 코를 맞대고 섰다(왕십리, 버스와 해치백).
     const fx = ag.edge?.forkExit, rem = fx != null && ag.nf === ag.edge && !ag.cv ? ag.edge.L - m[0] : 0;
@@ -2094,7 +2126,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           if (left > ag.len * .5 && left < 25 && front < Mmax(7, om[1] * 2.2)) {
             const free = left - ag.len * .5 - 8;
             const cap = Msqrt(5 * Mmax(0, free));
-            if (cap < sp) { sp = cap; who = 0; whoV = 9; ag._wr = o.ref; }
+            // The through car stands behind this turning car, which waits for it (Yeongdeungpo rotary, over 4 minutes): the one in front goes.
+            if (joinTurn(ag, o.ref) > 0) continue;
+            if (om[1] < .3 && along < 0 && waitRing(ag, o.ref, simTime)) ring = o.ref;
+            else if (cap < sp) { sp = cap; who = 0; whoV = 9; ag._wr = o.ref; }
             continue;
           }
         }
@@ -2202,7 +2237,16 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
             // A car held at a line (red light, full box, full exit) will not take its turn yet, and what it waits for may be
             // this very car inside the junction: pass, unless its body is in the way (서울대입구, 14727 and 14723 froze for 100 s).
             if (ag.bx >= 0 && o.ref.hold && lat > side) continue;
-            const stopped = om[1] < 0.3 && ag.edge.el >= 0 && ag.edge.el === o.ref.edge?.el && o.ref.edge.u === ag.edge.v && lat < side;
+            // Cars that wait for each other in a ring stand for good (Yeongdeungpo rotary: a bus gave way to an SUV whose queue
+            // ended behind that bus). The first one whose lane is clear of the car it gives way to goes, the others keep waiting.
+            // In a full junction no lane may be clear. Drivers then shuffle past each other or back up: simplified to a slow squeeze that
+            // needs less room the longer the ring has stood (ringSqueeze), so at worst a corner is brushed instead of the junction staying shut.
+            if (om[1] < .3 && lat > side - ringSqueeze(ag, o.ref, simTime) && waitRing(ag, o.ref, simTime)) {
+              ring = o.ref; if (lat <= side) sp = Mmin(sp, RING_CREEP); continue;
+            }
+            const turn = joinTurn(ag, o.ref);
+            if (turn > 0) continue;
+            const stopped = turn < 0 || om[1] < 0.3 && lat < side && ag.edge.el >= 0 && ag.edge.el === oe2?.el && oe2.u === ag.edge.v;
             // A right turn into an inner lane crosses the outer through lane.
             // Let the other vehicle finish crossing even if we arrived first.
             const crossingTurn = !ag.turn && o.ref.turn === 2 && o.ref.cv && oe !== me && oe?.v === me.v &&
@@ -2273,6 +2317,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         }
       }
     }
+    if (ring && sp > .5) { ag.goS = ringSqueeze(ag, ring, simTime); ag.goQ = ring; ag.goT = simTime; } // nothing else holds it: it takes the turn
     ag._who = who; ag._whoV = whoV;
     return sp;
   }
@@ -2538,6 +2583,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
+    ag.gw = null; // the car whose tail keeps this one out of the next road (see waitRing)
     // 다음 길은 150m 앞에서 미리 골라(회전 차로로 옮길 거리 확보) 깜빡이와 차로 변경을 일찍 시작한다.
     if (e.laneRoutes && !ag.isBus && !ag.pursuit && !ag.cv && ag.nf === e &&
         ag.nx !== e.laneRoutes[ag.lane]?.[0]) ag.nf = ag.n2e = null;
@@ -2602,7 +2648,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           (m[4] - dest.pts[0]) * dest.dx0 + (m[6] - dest.pts[1]) * dest.dz0 > hl + 1;
         // 입구에 걸린 차가 달리고 있으면 그 속도만큼은 따라 들어간다(둘 다 같은 감속도로 서면 닿지 않는 속도).
         // 예전에는 앞차가 교차점을 지나는 순간마다 뒤차가 정지 곡선으로 급히 줄였다가 0.3초 뒤 다시 급가속했다(서울대입구 3분 783회).
-        if (!clear) { const lead = gate.speed || 0; sp = Mmin(sp, Msqrt(lead * lead + 3 * Mmax(0, rem - hl - 0.5))); }
+        if (!clear) { const lead = gate.speed || 0; sp = Mmin(sp, Msqrt(lead * lead + 3 * Mmax(0, rem - hl - 0.5))); if (sp < .3) ag.gw = gate.ref; }
       }
     }
     // 교차로를 빠져나가면(신호 중심에서 멀어지면) 진입 순번을 지운다.
@@ -2793,8 +2839,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 제동등: 속도는 목표를 초당 12배로 따라가므로 감속도는 12 x 차이다. 1.3 m/s²부터 켜고(UN R13-H가 회생제동에 점등을 요구하는 값)
     // 0.7 아래로 0.25초 이어지면 끈다. 멈추기 직전(1 m/s 미만)에는 천천히 줄어도 켠 채 둔다. 정지선까지 기어가는 동안(목표 2 m/s 미만, 추정)에도 발이 브레이크에 있다. 예전 문턱(0.4 m/s 차이)은 4.8 m/s²라서 보통 제동에는 등이 켜지지 않았다.
     const slow = 12 * (m[1] - sp);
-    ag.bkT = slow > 1.3 ? .25 : ag.bkT > 0 ? slow > (m[1] < 1 ? sp < 2 ? -24 : 0 : .7) ? ag.bkT : ag.bkT - dt : 0;
-    ag.brk = ag.bkT > 0 || m[1] < 0.3;
+    // Below 0: the foot has just left the pedal of a car creeping off (under 1 m/s). Going back to it takes .25 s (estimate), so the lamps do not blink.
+    if (ag.bkT < 0 && m[1] < 1) ag.bkT = Mmin(0, ag.bkT + dt);
+    else {
+      const lit = ag.brk;
+      ag.bkT = slow > 1.3 ? .25 : ag.bkT > 0 ? slow > (m[1] < 1 ? sp < 2 ? -24 : 0 : .7) ? ag.bkT : ag.bkT - dt : 0;
+      ag.brk = ag.bkT > 0 || m[1] < 0.3;
+      if (lit && !ag.brk && m[1] < 1) ag.bkT = -.25;
+    }
     const dv = (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     // 가속은 차종의 발진 가속도(launchAcc, 추정)까지만. 제동은 겹침을 막는 안전 장치라 그대로 둔다.
     // 예전에는 목표 속도를 0.18초 시정수로 따라가 신호가 바뀌면 정지 상태에서 0.5초 만에 시속 47 km가 됐다.
@@ -3673,7 +3725,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   let APM = null, apP = null;
   let apEid = -1e6;
   const apHP = { x: 0, y: 0, z: 0 }, apPO = { kind: 0, pk: 1, x: 0, y: 0, z: 0, ref: null };
-  const apX = {
+  const apX = { scene,
     busLanes: data => matchingBusLanes(manifest?.mapRoads, data, manifest?.mapOW, manifest?.mapW),
     THREE, fleetTurn, fleetRoot: () => globalThis.__game?.fleet?.root,
     mkEdge: (c, w, pts) => mkEdge(--apEid, -1, -1, c, w, Float32Array.from(pts)), ways: (x, z, r) => streamer?.roadWaysAround ? streamer.roadWaysAround(x, z, r) : [],
@@ -3795,6 +3847,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   if (st?.pos) yield* initSteps(st.pos.x, st.pos.z);
   // Most kinds and levels are not drawn at any one time: every finished shape waits as the small numbers of its file (fleet/packed-shape.js)
   for (const m of [...meshList.flatMap(im => [im.rIM, im.rIM.far, im.rIM.std]), riders, riders?.far]) if (m) { packTraffic(m.geometry); yield; }
+  if (nearFiles()) trafficExt('near-cars.js').then(m => m.nearCars({ files: nearFiles(), read: f => readPack(assetUrl(`models/traffic-near/${f}.fmb`), false), specs: TM.agentSpec, meshList, makeIM, wheelMat: (g, name) => wheelMat(trafficMat, g, name), pack: packTraffic, warm: warmHidden, sun, gone: () => disposed }), () => {});
 
   // [BLDG-A] V41 shot helper (gpu-a): the nearest active ambulance or fire engine (or police car) to the player runs with its light bar on
   // (or off). Idle emergency vehicles drive with the bar dark (spawn lights 30 %, regional runs every 3 to 5 min from a base 120 to 850 m

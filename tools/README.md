@@ -33,6 +33,7 @@ Most tools are Node 22 scripts with no setup beyond `npm install`. Comments in o
 | [`scripts/audit-trees-on-roads.mjs`](../scripts/audit-trees-on-roads.mjs) | Counts procedural trees whose trunk or crown sits on a road. | `node scripts/audit-trees-on-roads.mjs --all` |
 | [`tests/perf-budget.mjs`](../tests/perf-budget.mjs) | Download, gzip, draw call, heap and frame time budgets; `--static-only` checks the build without a browser. | `npm run perf:quick`, `npm run perf` |
 | [`scripts/boot-smoke.mjs`](../scripts/boot-smoke.mjs) | Starts the built game headless, walks for a few seconds, fails on console errors or a broken camera. | `npm run smoke` |
+| [`tools/world-patrol`](world-patrol/README.md) | World patrol: agents walk the running game at eye level with real walking and collisions, capture what a citizen sees, record places built wrong, check them against real sources, and open draft fix PRs with evidence and before/after captures. Records stay in the ignored `out/agent-walk/`. Needs Node Playwright with Chromium; nothing in the build or the game uses it. | `npm run agent:walk -- help`; skills and agents load with `claude --plugin-dir tools/world-patrol` |
 | [`scripts/strip-middle-dot.mjs`](../scripts/strip-middle-dot.mjs), [`check-conflict-markers.mjs`](../scripts/check-conflict-markers.mjs) | Repository text hygiene used by CI. | `node scripts/strip-middle-dot.mjs` |
 
 ## Simulation and research

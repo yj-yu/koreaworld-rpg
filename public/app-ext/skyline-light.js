@@ -1,3 +1,4 @@
+import { sendInStrips } from '../lib/picture-strips.js';
 // A measured sky contributes to the environment convolution only. Retain the
 // game's visible clouds, directional sun, night sky and time-of-day exposure.
 function measuredDay(T, map) {
@@ -92,115 +93,9 @@ function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
   return result;
 }
 
-// Sending a 3072 px picture at once held the frame for 114 to 214 ms on an M5 Mac, unpacked or not: the time goes by the bytes.
-// Resolves with 1 when it is on the card, null when the context or the owner went away meanwhile, and 0 when nothing was sent: on phones public/lib/tex-pack.js needs three's own upload to pack the picture later.
-export const STRIP = 128;
-export async function sendInStrips(renderer, texture, stopped = () => false) {
-  const gl = renderer.getContext(), {image, source, mipmapsAutoUpdate} = texture, {width, height} = image;
-  if (globalThis.__koopTexUp !== undefined || !globalThis.createImageBitmap || gl.isContextLost()) return 0;
-  source.dataReady = false; texture.mipmapsAutoUpdate = false;
-  renderer.initTexture(texture); // room only
-  source.dataReady = true; texture.mipmapsAutoUpdate = mipmapsAutoUpdate;
-  const held = renderer.properties.get(texture).__webglTexture;
-  const bind = () => !stopped() && !gl.isContextLost() && renderer.properties.get(texture).__webglTexture === held && (renderer.state.bindTexture(gl.TEXTURE_2D, held), true);
-  for (let y = 0; y < height; y += STRIP) {
-    const strip = await createImageBitmap(image, 0, y, width, Math.min(STRIP, height - y), {premultiplyAlpha:'none', colorSpaceConversion:'none'});
-    await globalThis.__koopWork?.turn();
-    if (!bind()) { strip.close(); return null; }
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip);
-    renderer.state.unbindTexture(); strip.close();
-  }
-  await globalThis.__koopWork?.turn();
-  if (!bind()) return null;
-  gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture();
-  return 1;
-}
-
-// Four 90 degree perspective views for upright glazing. Render one face
-// per update, never expose a partial panorama or sample the active target.
-// The centre follows the character when the caller provides one, so that
-// turning the orbit camera does not move it. A finished strip is blended
-// into the displayed one over the next cycle instead of replacing it at once:
-// the pane shader assumes a 38 m ball, and a hard swap between two centres
-// makes every nearer reflection jump.
-// ticks: ms per face at 512 px, Ultra and High. restMs: per face once the view is still.
-// stepM: below driving speed a face waits until the centre has moved this far, up to slowMs. The strip
-// then lags the same 6 m at most (four faces), but walking takes a face every 250 ms instead of every
-// 100: each face is a whole extra render of the city, about a tenth of all script time on a busy street.
-export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor, ticks=[48,66,100], restMs=2000, stepM=1.5, slowMs=250}) {
-  const view = new T.PerspectiveCamera(90,1,1.15,165);
-  const origin = new T.Vector3(), centre = new T.Vector3(), next = new T.Vector3();
-  const frustum = new T.Frustum(), clip = new T.Matrix4(), box = new T.Box3();
-  let coverage=CAPTURE;
-  let size = 256;
-  function target() {
-    const rt = new T.WebGLRenderTarget(4*size,size,{
-      colorSpace: renderer.outputColorSpace, internalFormat: 'RGBA8',
-    });
-    rt.isXRRenderTarget = true;
-    rt.scissorTest = true;
-    return rt;
-  }
-  const yaw=[-Math.PI/2,Math.PI/2,Math.PI,0];
-  // Materials only ever sample `show`. `write` receives faces and `done`
-  // holds the last complete strip while it is blended in.
-  let show=target(), done=target(), write=target(), face=0, due=0, preset, stopped=false, dome;
-  let fading=false, fadeLast=0, fadeEnd=0, rest=true;
-  // Cars, people and street furniture are a few pixels of a 256 px face and
-  // move faster than a strip refreshes, while each costs a draw per face.
-  // The capture keeps buildings, terrain, water, signs on walls and lamps.
-  // people (the realistic citizens) and player came after this list: a body at the centre of the capture is inside the near plane or a few pixels.
-  const SMALL=/^(people|player|news-closure|seoul-ai-traffic|ambient-crowd|seoul-cyclists|pedestrian-|npc|street-clutter|seoul-street-furniture|speed-|street-boxes|ground-boxes|docked-bikes|road-covers|conv-tables|alley-mirrors|exit-nosmoke|bus-stops|bus-boards|school-|recycling-bins|power-wires)/;
-  const hidden=[];
-  // A still view keeps its strip: the same origin, sun and time of day give the
-  // same faces. Refresh slowly then, for lit windows and the moving sun.
-  const stillAt=new T.Vector3(1e9,0,0);
-  let stillSun='', still=0, missing=0, retries=0;
-  const paceAt=new T.Vector3(1e9,0,0); let paceT=0, speed=0;
-  const blend = new T.ShaderMaterial({
-    uniforms: { strip: { value: null }, weight: { value: 1 } },
-    vertexShader: `
-      varying vec2 at;
-      void main(){
-        at=uv;
-        gl_Position=vec4(position.xy,0.,1.);
-      }`,
-    fragmentShader: `
-      varying vec2 at;
-      uniform sampler2D strip;
-      uniform float weight;
-      void main(){
-        gl_FragColor=vec4(textureLod(strip,at,0.).rgb,weight);
-      }`,
-    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-  });
-  const quad = new T.Mesh(new T.PlaneGeometry(2,2),blend);
-  quad.frustumCulled = false;
-  const flat = new T.OrthographicCamera();
-  let warmBlend = true;
-  // Display RGB is copied as stored. The alpha written here is unused.
-  function mix(weight) {
-    const previous=renderer.getRenderTarget(), clear=renderer.autoClear;
-    blend.uniforms.strip.value=done.texture;
-    blend.uniforms.weight.value=weight;
-    try {
-      renderer.autoClear=false;
-      renderer.setRenderTarget(show);
-      renderer.render(quad,flat);
-    } finally {
-      renderer.setRenderTarget(previous);
-      renderer.autoClear=clear;
-    }
-  }
-  // Equal steps of the remaining difference give a linear blend in place.
-  function settle(now) {
-    const left=fadeEnd-fadeLast, weight=left>0 ? Math.min(1,(now-fadeLast)/left) : 1;
-    if (weight<=0) return;
-    mix(weight);
-    u.uBlockEye.value.lerp(next,weight);
-    fadeLast=now;
-    if (weight>=1) fading=false;
-  }
+// The measured sky for the environment light and the photographed facade materials. src/webgpu/light/city-scans.js uses this alone.
+export function createCityScans(T, renderer, {env, cityLight: u, loadPbr, onDrop}) {
+  let stopped=false, dome;
   const load = (key,apart) => loadPbr('textures/'+key+'.webp',false,1,apart);
   load('urban_light').then(map => {
     if (!map) return;
@@ -226,7 +121,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     u.uCladding.value=1;
   });
   function noSheets() {
-    warmBlend = true;
+    onDrop?.();
     u.tScanTint?.dispose(); u.tScanRelief?.dispose();
     delete u.tScanTint; delete u.tScanRelief; delete u.uScans;
     u.uCladding.value=0;
@@ -237,6 +132,153 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     canvas.addEventListener('webglcontextrestored',sheets);
   }
   sheets();
+  return {
+    dispose() {
+      stopped=true;
+      if (dome) { env.setDaylight(null); dome.dispose(); }
+      if (canvas) {
+        canvas.removeEventListener('webglcontextlost',noSheets);
+        canvas.removeEventListener('webglcontextrestored',sheets);
+      }
+      noSheets();
+    },
+  };
+}
+
+// Four 90 degree perspective views for upright glazing. Render one face
+// per update, never expose a partial panorama or sample the active target.
+// The centre follows the character when the caller provides one, so that
+// turning the orbit camera does not move it. A finished strip is blended
+// into the displayed one over the next cycle instead of replacing it at once:
+// the pane shader assumes a 38 m ball, and a hard swap between two centres
+// makes every nearer reflection jump.
+// ticks: ms per face at 512 px, Ultra and High. restMs: per face once the view is still.
+// stepM: below driving speed a face waits until the centre has moved this far, up to slowMs. The strip
+// then lags the same 6 m at most (four faces), but walking takes a face every 250 ms instead of every
+// 100: each face is a whole extra render of the city, about a tenth of all script time on a busy street.
+// paint: how another renderer draws a view and blends strips (src/webgpu/light/street-glass.js). It has nothing to hold back for the
+// capture: its shadows are drawn elsewhere, and glass shows the strip on display, never the one being written.
+export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor, paint, ticks=[48,66,100], restMs=2000, stepM=1.5, slowMs=250}) {
+  const view = new T.PerspectiveCamera(90,1,1.15,165);
+  const origin = new T.Vector3(), centre = new T.Vector3(), next = new T.Vector3();
+  const frustum = new T.Frustum(), clip = new T.Matrix4(), box = new T.Box3();
+  let coverage=CAPTURE;
+  let size = 256;
+  const none = paint?.none ?? null;
+  if (paint) u.uBlock.value ??= none;
+  function target() {
+    if (paint) return paint.target(4*size,size);
+    const rt = new T.WebGLRenderTarget(4*size,size,{
+      colorSpace: renderer.outputColorSpace, internalFormat: 'RGBA8',
+    });
+    rt.isXRRenderTarget = true;
+    rt.scissorTest = true;
+    return rt;
+  }
+  const yaw=[-Math.PI/2,Math.PI/2,Math.PI,0];
+  // Materials only ever sample `show`. `write` receives faces and `done`
+  // holds the last complete strip while it is blended in.
+  let show=target(), done=target(), write=target(), face=0, due=0, preset, stopped=false;
+  let fading=false, fadeLast=0, fadeEnd=0, rest=true;
+  // Cars, people and street furniture are a few pixels of a 256 px face and
+  // move faster than a strip refreshes, while each costs a draw per face.
+  // The capture keeps buildings, terrain, water, signs on walls and lamps.
+  // people (the realistic citizens) and player came after this list: a body at the centre of the capture is inside the near plane or a few pixels.
+  const SMALL=/^(people|player|news-closure|seoul-ai-traffic|ambient-crowd|seoul-cyclists|pedestrian-|npc|street-clutter|seoul-street-furniture|speed-|street-boxes|ground-boxes|docked-bikes|road-covers|conv-tables|alley-mirrors|exit-nosmoke|bus-stops|bus-boards|school-|recycling-bins|power-wires)/;
+  const hidden=[];
+  // A still view keeps its strip: the same origin, sun and time of day give the
+  // same faces. Refresh slowly then, for lit windows and the moving sun.
+  const stillAt=new T.Vector3(1e9,0,0);
+  let stillSun='', still=0, missing=0, retries=0;
+  const paceAt=new T.Vector3(1e9,0,0); let paceT=0, speed=0;
+  const blend = !paint && new T.ShaderMaterial({
+    uniforms: { strip: { value: null }, weight: { value: 1 } },
+    vertexShader: `
+      varying vec2 at;
+      void main(){
+        at=uv;
+        gl_Position=vec4(position.xy,0.,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 at;
+      uniform sampler2D strip;
+      uniform float weight;
+      void main(){
+        gl_FragColor=vec4(textureLod(strip,at,0.).rgb,weight);
+      }`,
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  const quad = !paint && new T.Mesh(new T.PlaneGeometry(2,2),blend);
+  if (quad) quad.frustumCulled = false;
+  const flat = new T.OrthographicCamera();
+  let warmBlend = true;
+  // Display RGB is copied as stored. The alpha written here is unused.
+  function mix(weight) {
+    if (paint) return paint.blend(done,show,weight);
+    const previous=renderer.getRenderTarget(), clear=renderer.autoClear;
+    blend.uniforms.strip.value=done.texture;
+    blend.uniforms.weight.value=weight;
+    try {
+      renderer.autoClear=false;
+      renderer.setRenderTarget(show);
+      renderer.render(quad,flat);
+    } finally {
+      renderer.setRenderTarget(previous);
+      renderer.autoClear=clear;
+    }
+  }
+  // Equal steps of the remaining difference give a linear blend in place.
+  function settle(now) {
+    const left=fadeEnd-fadeLast, weight=left>0 ? Math.min(1,(now-fadeLast)/left) : 1;
+    if (weight<=0) return;
+    mix(weight);
+    u.uBlockEye.value.lerp(next,weight);
+    fadeLast=now;
+    if (weight>=1) fading=false;
+  }
+  const scans=createCityScans(T,renderer,{env,cityLight:u,loadPbr,onDrop:() => { warmBlend=true; }});
+  function hide() {
+    // globalThis.__koopReflectAll = 1 keeps everything in the capture for an A/B.
+    if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
+    // Per-camera detail choices (prop-levels.js) keep the main view's.
+    globalThis.__koopCapture=true;
+  }
+  function unhide() {
+    globalThis.__koopCapture=false;
+    for (const o of hidden.splice(0)) o.visible=true;
+  }
+  function drawFace() {
+    write.viewport.set(face*size,0,size,size);
+    write.scissor.copy(write.viewport);
+    const shadow=renderer.shadowMap, auto=shadow.autoUpdate, pending=shadow.needsUpdate;
+    const previous=renderer.getRenderTarget(), weight=u.uBlockMix.value;
+    try {
+      // Exclude last cycle's reflections from this capture. Otherwise two
+      // opposing panes repeatedly feed back into one another.
+      u.uBlockMix.value=0;
+      // This target has one sample per texel. Without a firm cut every faint
+      // twig texel turns solid and bare crowns look leafy in the glass.
+      if (u.uTwigCut) u.uTwigCut.value=.6;
+      shadow.autoUpdate=shadow.needsUpdate=false;
+      renderer.setRenderTarget(write);
+      // The four faces are drawn on different frames. Queue their blend program
+      // during the first one, with the same target format, before mix needs it.
+      if (warmBlend) {
+        renderer.compile?.(quad,flat);
+        warmBlend = false;
+      }
+      hide();
+      // Leave out what still waits for its shader (src/zero-hitch.js) instead of stopping the game for it.
+      const draw=() => renderer.render(scene,view), z=globalThis.__game?.zeroHitch;
+      missing=z?.partial ? z.partial(draw) : (draw(),0);
+    } finally {
+      unhide();
+      u.uBlockMix.value=weight;
+      if (u.uTwigCut) u.uTwigCut.value=0;
+      renderer.setRenderTarget(previous);
+      shadow.autoUpdate=auto; shadow.needsUpdate=pending;
+    }
+  }
   function update(now=performance.now()) {
     if (stopped) return;
     const nextSize = env.quality === 'cinematic' ? 512 : 256;
@@ -246,7 +288,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       face = due = 0;
       fading = false;
       u.uBlockMix.value = 0;
-      u.uBlock.value = null;
+      u.uBlock.value = none;
       show.setSize(4*size,size);
       done.setSize(4*size,size);
       write.setSize(4*size,size);
@@ -292,40 +334,9 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     view.position.copy(origin);
     // local -Z points along +X, -X, +Z and -Z in that order.
     view.rotation.y=yaw[face];
-    write.viewport.set(face*size,0,size,size);
-    write.scissor.copy(write.viewport);
-    const shadow=renderer.shadowMap, auto=shadow.autoUpdate, pending=shadow.needsUpdate;
-    const previous=renderer.getRenderTarget(), weight=u.uBlockMix.value;
-    try {
-      // Exclude last cycle's reflections from this capture. Otherwise two
-      // opposing panes repeatedly feed back into one another.
-      u.uBlockMix.value=0;
-      // This target has one sample per texel. Without a firm cut every faint
-      // twig texel turns solid and bare crowns look leafy in the glass.
-      if (u.uTwigCut) u.uTwigCut.value=.6;
-      shadow.autoUpdate=shadow.needsUpdate=false;
-      renderer.setRenderTarget(write);
-      // The four faces are drawn on different frames. Queue their blend program
-      // during the first one, with the same target format, before mix needs it.
-      if (warmBlend) {
-        renderer.compile?.(quad,flat);
-        warmBlend = false;
-      }
-      // globalThis.__koopReflectAll = 1 keeps everything in the capture for an A/B.
-      if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
-      // Per-camera detail choices (prop-levels.js) keep the main view's.
-      globalThis.__koopCapture=true;
-      // Leave out what still waits for its shader (src/zero-hitch.js) instead of stopping the game for it.
-      const draw=() => renderer.render(scene,view), z=globalThis.__game?.zeroHitch;
-      missing=z?.partial ? z.partial(draw) : (draw(),0);
-    } finally {
-      globalThis.__koopCapture=false;
-      for (const o of hidden.splice(0)) o.visible=true;
-      u.uBlockMix.value=weight;
-      if (u.uTwigCut) u.uTwigCut.value=0;
-      renderer.setRenderTarget(previous);
-      shadow.autoUpdate=auto; shadow.needsUpdate=pending;
-    }
+    if (paint) {
+      try { hide(); if (!paint.face(view,write,face,size)) return sparse; } finally { unhide(); }
+    } else drawFace();
     // Keep the last complete strip while a reflection-only shader warms up.
     if (missing && retries++ < (u.uBlockMix.value<1 ? 60 : 3)) return sparse;
     retries=0;
@@ -357,15 +368,10 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     update,
     dispose() {
       stopped=true;
-      if (dome) { env.setDaylight(null); dome.dispose(); }
+      scans.dispose();
       u.uBlock.value=null; u.uBlockMix.value=0;
       show.dispose(); done.dispose(); write.dispose();
-      blend.dispose(); quad.geometry.dispose();
-      if (canvas) {
-        canvas.removeEventListener('webglcontextlost',noSheets);
-        canvas.removeEventListener('webglcontextrestored',sheets);
-      }
-      noSheets();
+      if (!paint) { blend.dispose(); quad.geometry.dispose(); }
     },
   };
 }

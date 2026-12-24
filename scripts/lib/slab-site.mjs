@@ -82,7 +82,8 @@ function regrade(levels,updates) {
 // Houses that made way for the real building. They keep their index as a point.
 // rows: [{index, key, now?}] of one tile. key is the hash of the source record.
 // now is the height of a lot that rebuildParcels has already given to its successor.
-export function hideParcels(tile,rows) {
+// keepSigns false also drops the shop signs that only this lot carried.
+export function hideParcels(tile,rows,keepSigns=true) {
   const manTxt=read('chunks/manifest.json').toString(), manifest=JSON.parse(manTxt), ck=tile.replace('_',',');
   const meta=manifest.chunks[ck], buf=read('chunks/'+meta.file), dec=decodeChunk(buf), targets=[];
   for(const {index,key,now} of rows) {
@@ -94,7 +95,7 @@ export function hideParcels(tile,rows) {
   }
   if(!targets.length)return;
   assert.ok(process.argv.includes('--write'),'old houses still stand in '+tile);
-  hideBuildings({ROOT:process.cwd(),manifest,manTxt,chunks:new Map([[ck,{ck,meta,buf,dec}]]),targets,tag:'old houses',keepSigns:true});
+  hideBuildings({ROOT:process.cwd(),manifest,manTxt,chunks:new Map([[ck,{ck,meta,buf,dec}]]),targets,tag:'old houses',keepSigns});
 }
 
 // Give a retired parcel the outline and height of the building that replaced it.

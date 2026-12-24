@@ -1,0 +1,105 @@
+{
+ "pad": 0.08,
+ "car": [
+  {
+   "file": "car_idle.mp3",
+   "hz": 29.33,
+   "load": null,
+   "len": 1.772971
+  },
+  {
+   "file": "car_pull_1.mp3",
+   "hz": 66.54,
+   "load": 1,
+   "len": 1.442676
+  },
+  {
+   "file": "car_pull_2.mp3",
+   "hz": 99.93,
+   "load": 1,
+   "len": 3.522381
+  },
+  {
+   "file": "car_pull_3.mp3",
+   "hz": 129.86,
+   "load": 1,
+   "len": 1.447687
+  },
+  {
+   "file": "car_coast_1.mp3",
+   "hz": 62.37,
+   "load": 0,
+   "len": 1.731587
+  },
+  {
+   "file": "car_coast_2.mp3",
+   "hz": 103.74,
+   "load": 0,
+   "len": 2.19771
+  },
+  {
+   "file": "car_coast_3.mp3",
+   "hz": 140.15,
+   "load": 0,
+   "len": 0.884785
+  }
+ ],
+ "diesel": [
+  {
+   "file": "diesel_idle.mp3",
+   "hz": 27.92,
+   "load": null,
+   "len": 2.578617
+  },
+  {
+   "file": "diesel_mid.mp3",
+   "hz": 66.95,
+   "load": null,
+   "len": 2.27034
+  },
+  {
+   "file": "diesel_high.mp3",
+   "hz": 85.0,
+   "load": null,
+   "len": 1.505873
+  }
+ ],
+ "moto": [
+  {
+   "file": "moto_idle.mp3",
+   "hz": 13.3,
+   "load": null,
+   "len": 1.504218
+  },
+  {
+   "file": "moto_pull_1.mp3",
+   "hz": 37.9,
+   "load": 1,
+   "len": 1.583129
+  },
+  {
+   "file": "moto_pull_2.mp3",
+   "hz": 56.31,
+   "load": 1,
+   "len": 1.491678
+  },
+  {
+   "file": "moto_pull_3.mp3",
+   "hz": 67.09,
+   "load": 1,
+   "len": 2.131565
+  },
+  {
+   "file": "moto_coast_1.mp3",
+   "hz": 45.69,
+   "load": 0,
+   "len": 1.575669
+  },
+  {
+   "file": "moto_coast_2.mp3",
+   "hz": 58.58,
+   "load": 0,
+   "len": 1.160839
+  }
+ ]
+}

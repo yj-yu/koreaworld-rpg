@@ -10,6 +10,7 @@ export function chipName(renderer, own = null) {
 }
 
 export function weakChip(renderer, doc = globalThis.document) {
+  if (renderer?.gpuName && !renderer.ownsPace) return weakName(renderer.gpuName); // asked by main.js while the card was idle
   let own = null;
   try {
     if (renderer?.ownsPace) {

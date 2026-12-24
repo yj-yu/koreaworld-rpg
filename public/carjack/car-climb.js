@@ -29,8 +29,8 @@ export function ledge(c, P, dx, dz, reach = .9) {
   const { a, s } = local(c, P.x, P.z), fx = sin(c.yaw), fz = cos(c.yaw), da = dx * fx + dz * fz, ds = dx * -fz + dz * fx;
   const inside = (d, m) => abs(a + da * d) < c.hl - m && abs(s + ds * d) < c.hw - m; let edge = -1;
   for (let d = 0; d <= reach + .36; d += .04) if (inside(d, 0)) { edge = d; break; } if (edge < 0) return null;
-  for (let d = edge + .24; d < edge + .95; d += .05) {
-    if (!inside(d, .16)) continue; const A = a + da * d, S = s + ds * d, rise = topOf(c, A, S) - P.y; if (rise > MOST || rise < LEAST) continue;
+  for (let d = edge + min(.24, c.hw); d < edge + .95; d += .05) {
+    if (!inside(d, min(.16, c.hw * .6))) continue; const A = a + da * d, S = s + ds * d, rise = topOf(c, A, S) - P.y; if (rise > (c.most ?? MOST) || rise < (c.least ?? LEAST)) continue;
     const [ga, gs] = slopeAt(c.model, A, S, c.hl, c.hw); if (hypot(ga, gs) < STEEP * .8) return { a: A, s: S, edge, rise };
   }
   return null;
@@ -58,7 +58,7 @@ export function createStanding({ P, st, slip = () => {} }) {
         }
       }
       const { a, s } = local(c, P.x, P.z, q), here = mine && last;
-      if (c.hw < .55 && !TOPS[c.model]) return P.y > c.y + 1.1 ? 'over' : 'beside';                    // nobody stands on a scooter
+      if (c.hw < .55 && !c.flat && !TOPS[c.model]) return P.y > c.y + 1.1 ? 'over' : 'beside';                    // nobody stands on a scooter
       if (abs(a) > c.hl + .05 || abs(s) > c.hw + .05) return P.y + 1.7 < c.y || P.y > topOf(c, a, s) - (st.onGround && !here ? 0 : .02) ? 'over' : 'beside';
       const top = topOf(c, a, s), up = here ? .5 : .25;
       if (P.y > top + (here && !rising ? .35 : 0)) return 'over';

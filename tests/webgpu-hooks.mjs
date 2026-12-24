@@ -1,6 +1,6 @@
 // What WebGLRenderer does for a material and Three's node renderer does not (src/webgpu/renderer.js, ports.js), on both
 // backends: calls before a draw, also on the quick path, new letters of the signs sent alone, and shadows with a shape of
-// their own for dogs and window parts. node tests/webgpu-hooks.mjs [--gl or --target]
+// their own for dogs and window parts, and the street that glass mirrors. node tests/webgpu-hooks.mjs [--gl or --target]
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -26,6 +26,9 @@ try {
     const hook = await page.evaluate('api.hook()'); console.log(mode, 'hook', JSON.stringify(hook));
     assert.ok(hook.quick && hook.right && hook.objects === 2); assert.equal(hook.calls, 24, mode + ': once for each object and picture, not for shadows');
     assert.ok(hook.dark < 20 && hook.lit > 180, mode + ': a value that a hook changes is not drawn');
+    const glass = await page.evaluate('api.glass()'); console.log(mode, 'glass', JSON.stringify(glass));
+    assert.ok(glass.done && glass.target === null && glass.off < 60, mode + ': a view for the glass disturbs the picture');
+    for (const [name, i] of [['red', 0], ['green', 1], ['blue', 2]]) assert.ok(glass[name][i] > 120 && glass[name].every((v, k) => k === i || v < glass[name][i] * .9), `${mode}: ${name} is not where the glass shader looks for it`);
     const letters = await page.evaluate('api.letters()'); console.log(mode, 'letters', JSON.stringify(letters));
     // The edges of letters tremble a little between two pictures. A letter that was not sent would differ everywhere.
     assert.ok(letters.shown > 200 && letters.off < letters.shown * .08 && letters.moves, mode + ': a new letter looks different when it is sent alone');

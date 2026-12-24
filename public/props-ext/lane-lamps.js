@@ -150,7 +150,7 @@ export function createLaneLamps({ THREE }, scene) {
     const g = G(), P = g?.st?.pos;
     if (dead || !P || !g.streamer || !g.heightAt) return;
     const t0 = performance.now();
-    if (!job) start(P);
+    if (!job && !globalThis.__koopRush) start(P); // in fast flight the lanes are gone before their lamps are placed
     while (job) {
       const r = job.next();
       if (r.done) { job = null; list = r.value; }

@@ -268,9 +268,9 @@ def atlas():
         for x in (799,962):
             d.rectangle((x,y+68,x+14,y+164),fill='#bb8955' if index else '#65818a')
             d.rectangle((x+15,y+68,x+21,y+164),fill='#473733' if index else '#334e5e')
+        # A dark notice board. A bright picture here repeated in every bay.
         d.rectangle((826,y+107,866,y+140),fill='#102339')
-        d.rectangle((829,y+110,863,y+136),fill='#5088b6' if index else '#38658a')
-        d.line((828,y+123,846,y+129,864,y+119),fill='#ccdddf',width=3)
+        d.rectangle((829,y+110,863,y+136),fill='#2b4254' if index else '#2a4555')
         d.rectangle((887,y+136,981,y+166),fill='#392f28' if index else '#304454')
         d.rectangle((891,y+136,976,y+139),fill='#ffc985' if index else '#8fa8aa')
         for x in (782,839,898,959,1012):
@@ -521,12 +521,94 @@ def curtain(p,left,right,lo,hi,floors,upper=None,z=0,bay=2.0,pane=None,tenants=N
                         pane or 'glass',uv,tenants or 'offices',offset)
 
 
-def podium(cx,cz,w,d,top):
+# Paving height above the model base, read in the game .3 m outside the wall
+# at each seam between 6 m bays (surfaceAt, December 2026). The terrain under
+# it is an estimate, so read these again after the ground is rebuilt.
+# Walls in the order of podium(): south, east, north, west. The north wall of
+# the hall is hidden behind coex-north.glb.
+PAVING = {
+    'hall': [
+        (.95,.73,.63,.50,.36,.14,.04,.18,-.39,-.78,-.26,0,-.37,-1.2,-2.08,-1.79,-1.1,
+         -.69,-.27,-.05,.11,.15,.19,.2,.2,.2,.17,.11,-.46,-1,-1.47,-1.67,-1.61),
+        (-1.59,-1.44,-1.4,-1.68,-1.78,-1.69,-1.77,-3.66,-5,-4.48,-4.37,-4.55,-4.72,-4.32,
+         -3.14,-1.86,-2.96,-3.87,-2.53,-2.23,-1.75,-1.12,-.45,.31,.47,.48,.45),
+        None,
+        (1.1,1.17,1.23,1.46,1.7,1.85,1.55,1.59,1.45,.01,-.3,-.3,-.36,-.4,-.36,-.3,-.3,
+         .48,1.62,1.3,1,1,.96,.95,1,1,.96)],
+    'tower': [
+        (1.31,1.53,1.66,1.77,.95,.07,-.81,-1.12,-.19),
+        (-.24,-.8,.03,.78,.01,-.24,-.3,-.36),
+        (-.38,-.39,-.24,-.16,-.1,.42,.74,.78,.72),
+        (.69,.11,.24,.57,.69,.67,.95,1.29)]}
+# Stretches (from, to) along those walls that other parts already fill: the
+# main entrances, the two service shafts, the east lobby, and the library
+# door that public/places draws.
+TAKEN = {
+    'hall': [[(-48.2,-42.2),(-15.6,5.2),(31.8,37.8)],[(-57.1,15.1)],[],[]],
+    'tower': [[(-9,9)],[(-7.2,7.2)],[],[(-9.6,1.4)]]}
+
+
+def shopfront(p,a,b,g0,g1,top,i):
+    """Real depth at eye level for one 6 m bay: a granite plinth that follows
+    the paving, mullions, a transom, a stone pier on every second seam and a
+    pair of doors under a canopy in every fourth bay. The rhythm, the stone
+    and the number of doors are estimates."""
+    low,high = min(g0,g1),max(g0,g1)
+    mid,w,foot = (a+b)/2,b-a,low-.5
+    doors = i%4==2 and high-low<.3
+    head = high+2.72
+
+    def rail(layer,l,r,y0,y1,out,key,over=True,under=True):
+        """Only the faces of a long bar that someone on the pavement can see."""
+        layer.panel([p(l,y0,out),p(r,y0,out),p(r,y1,out),p(l,y1,out)],direction(p),key)
+        for y,s,seen in ((y1,1,over),(y0,-1,under)):
+            if seen:
+                layer.panel([p(l,y,0),p(r,y,0),p(r,y,out),p(l,y,out)],(0,s,0),key)
+
+    def post(x,y,w,h,out,key='silver'):
+        trim.box(x,y,out/2,w,h,out,key,p,wall=True,ends=False)
+
+    if i%2==0:
+        mass.box(a,foot,.18,.92,top-.68-foot,.36,'concrete',p,wall=True,ends=False)
+    # A closed frieze gives the ground floor a storey height of its own.
+    rail(trim,a,b,top-1.5,top-.64,.11,'silver',False,False)
+    rail(trim,a,b,top-1.62,top-1.5,.2,'ink',False)
+    rail(trim,a,b,head,head+.13,.16,'silver',head<1.7+low,True)
+    if not doors:
+        for k in (1,2,3):
+            post(a+w*k/4,low,.075,top-1.6-low,.12)
+        rail(mass,a,b,foot,high+.42,.22,'seam',False,False)
+        rail(trim,a,b,high+.42,high+.47,.26,'silver',True,False)
+        return
+    for s in (-1,1):
+        post(mid+s*w/4,head,.075,top-1.6-head,.12)
+        # Two leaves to a door, clear glass over the lit vestibule.
+        x,u = mid+s*1.13,.02+.33*(s>0)
+        glass.panel([p(x-1.1,low-.1,.1),p(x+1.1,low-.1,.1),p(x+1.1,head,.1),p(x-1.1,head,.1)],
+                    direction(p),'entry',[(u,0),(u+.29,0),(u+.29,1),(u,1)],'entryLit')
+        post(x+s*1.12,low-.2,.12,head-low+.2,.25)
+        post(x,low-.1,.09,head-low+.1,.19,'bright')
+        rail(trim,x-1.1,x+1.1,low-.1,low+.14,.18,'silver',True,False)
+        for h in (-.13,.13):
+            trim.box(x+h,low+.72,.2,.04,.86,.06,'bright',p,wall=True,ends=False)
+        l,r = sorted((mid+s*2.3,mid+s*w/2))
+        rail(mass,l,r,foot,high+.42,.22,'seam')
+        lamp.panel([p(mid+s*1.5+q*.25,head+.15,1+q*v*.09) for q,v in ((-1,1),(1,-1),(1,1),(-1,-1))],
+                   (0,-1,0),'amber')
+    post(mid,low-.2,.1,head-low+.2,.24)
+    trim.box(mid,head+.2,.86,5.3,.2,1.72,'silver',p,wall=True)
+    lamp.panel([p(mid+u,head+y,1.725) for u,y in ((-2.55,.26),(2.55,.26),(2.55,.31),(-2.55,.31))],
+               direction(p),'white')
+
+
+def podium(cx,cz,w,d,top,name=None):
     # Keep the lobby on the mapped wall, continuing below the local DEM.
     mass.box(cx,-6,cz,w-.36,top+6,d-.36,'navy')
     for s in (-1,1):
-        for p,length in [(frame(cx,cz+s*d/2,0 if s==1 else math.pi),w),
-                         (frame(cx+s*w/2,cz,s*math.pi/2),d)]:
+        for wall,(p,length) in enumerate([(frame(cx,cz+s*d/2,0 if s==1 else math.pi),w),
+                                          (frame(cx+s*w/2,cz,s*math.pi/2),d)]):
+            wall += 1-s
+            paving = PAVING[name][wall] if name else None
             n = round(length/6)
             for i in range(n):
                 a,b = length*(i/n-.5),length*((i+1)/n-.5)
@@ -536,8 +618,13 @@ def podium(cx,cz,w,d,top):
                     glass.panel([p(a,-6.1),p(b,-6.1),p(b,-1.6),p(a,-1.6)],
                                 direction(p),'lobby',uv,'lantern')
                 bottom = -6.1 if cx<0 and s==1 and length==d else -2
-                trim.box(a+.11,bottom,.01,.22,top-bottom,.24,'seam',p,
-                         wall=True,ends=False)
+                front = paving and all(b<=lo or a>=hi for lo,hi in TAKEN[name][wall])
+                # Not behind a stone pier, nor where the north hall covers the wall.
+                if not (front and i%2==0) and (paving or not name):
+                    trim.box(a+.11,bottom,.01,.22,top-bottom,.24,'seam',p,
+                             wall=True,ends=False)
+                if front:
+                    shopfront(p,a,b,paving[i],paving[i+1],top,i)
             # A continuous transom. The old row of boxes created two
             # coincident end caps at each seam behind the glazing.
             trim.box(0,top-.36,0,length,.35,.27,'silver',p,wall=True)
@@ -582,7 +669,7 @@ def entrance(p,width,base,label=None):
 def tower():
     cx,cz = 40,98
     p = frame(cx,cz)
-    podium(cx,cz,50.2,41.8,8)
+    podium(cx,cz,50.2,41.8,8,'tower')
     podium(70.15,cz,10.18,13.7,7.56)
     entrance(frame(75.24,cz,math.pi/2),11,-.17)
     entrance(frame(cx,118.9),15,.82)
@@ -980,7 +1067,7 @@ def convention():
     left,right,north,south = -128,62.4,-116,42
     w,d = right-left,south-north
     x,z = (left+right)/2,(north+south)/2
-    podium(x,z,w,d,6.92)
+    podium(x,z,w,d,6.92,'hall')
     mass.box(x,6.83,z,w-.36,25.32,d-.36,'concrete')
     front = frame(x,south)
     side = frame(right,z,math.pi/2)
@@ -1034,7 +1121,7 @@ def export(out):
         bpy.ops.export_scene.gltf(filepath=str(raw),export_format='GLB',export_yup=True,
                                   export_animations=False,export_cameras=False,export_lights=False)
         subprocess.run(['node_modules/.bin/gltfpack','-i',raw,'-o',out,
-                        '-km','-vp','16','-vt','14','-vn','8'],check=True)
+                        '-cc','-km','-vp','16','-vt','14','-vn','8'],check=True)
 
 
 if __name__=='__main__':

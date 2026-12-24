@@ -101,8 +101,9 @@ export function shape(name, kind, salt = 0) {
 // All signs of one wall. len and height in metres, list from tenants(), taken [t0, t1, y0, y1] of things already on the wall.
 //   glass: true when the street level is a plain glass wall. front: true when it has a shop front with an empty name band,
 //   low: names that already have a sign there, trade: fill gaps with trade words. open(t): false where a neighbour stands in front.
+//   bands: middle heights of the solid wall between the windows from the second floor up, where they are known.
 //   Returns { t, y, w, h, form, name, kind } with y the bottom edge above base; form box, tall, wide, disc, small, flat, film, window.
-export function wallPlan(len, height, list, taken, { open = () => true, glass = false, front = false, low = [], trade = false, seed = 0, style = STYLES.myeongdong } = {}) {
+export function wallPlan(len, height, list, taken, { open = () => true, glass = false, front = false, low = [], trade = false, seed = 0, style = STYLES.myeongdong, bands = [] } = {}) {
   const out = [], top = Math.min(TOP_Y, height - .9), TRADE = style.trade;
   const look = name => { const r = hash(name + 'look') % 10; return r < style.neon ? 'neon' : r < style.neon + style.paint ? 'paint' : ''; };
   const free = (t0, t1, y0, y1, g = GAP) => !taken.some(o => t0 < o[1] + g && t1 > o[0] - g && y0 < o[3] + g && y1 > o[2] - g);
@@ -151,12 +152,14 @@ export function wallPlan(len, height, list, taken, { open = () => true, glass = 
     // Wide names on the bands between floors: two thirds of the names, up to 45 % of each band.
     const wide = list.filter(([n], i) => list.length < 3 || (hash(n) + i) % 3);
     for (let f = 2, i = 0; f <= 6 && i < wide.length; f++) {
+      if (bands.length && !bands[f - 2]) break;
+      const y = bands.length ? bands[f - 2] - .41 : GROUND + (f - 1) * FLOOR - .5;
       let used = 0;
       for (const at of [.32, .68, .5]) {
         if (i >= wide.length) break;
         const [name, kind] = wide[i], w = Math.min(6, len * .5, [...name].length * .66 + .6);
         if (used + w > len * style.band + 1.2 || w < 1.5 || !open(len * at)) continue;
-        if (add(len * at, GROUND + (f - 1) * FLOOR - .5, w, .82, 'flat', name, kind, w / 2)) { used += w; i++; }
+        if (add(len * at, y, w, .82, 'flat', name, kind, w / 2)) { used += w; i++; }
       }
     }
   }
