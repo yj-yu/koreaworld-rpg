@@ -54,6 +54,9 @@ export async function run({ page, device, url, side, capture }) {
     window.__loopHook = () => {};
     // Start the visible need meters at the game's default in both fresh profiles.
     const life = window.__game.life;
+    // Consume the clock change from selecting a citizen before resetting
+    // the meters. The one-second life timer can run during capture.
+    life.needStep();
     life.act('possess', { need: Object.fromEntries(Object.keys(life.state.n).map(key => [key, 80])) });
     const name = document.querySelector('#life-pill .explore-name');
     // The clock refreshes and the meters replace their mood span, even during a screenshot.
@@ -92,7 +95,7 @@ export async function run({ page, device, url, side, capture }) {
   if (await page.locator('#ui-clock i').textContent() !== '08:59') throw Error('Clock moved during capture');
   const levels = await page.locator('#life-pill .life-meters i').evaluateAll(bars =>
     bars.map(el => el.style.getPropertyValue('--v')));
-  if (!levels.length || levels.some(value => value !== '80%')) throw Error('Meters changed during capture');
+  if (levels.length !== 5 || levels.some(value => value !== '80%')) throw Error('Meters changed during capture: ' + levels.join(', '));
   if (await page.locator('#life-pill .lp-m').textContent() !== '😆') throw Error('Mood changed during capture');
   if (await page.locator('#life-pill [data-pn]').textContent() !== 'Nam Gyeongmi' ||
       await page.locator('#life-pill .explore-name b').textContent() !== 'Lv.1' ||
