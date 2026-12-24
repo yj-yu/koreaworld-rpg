@@ -72,6 +72,9 @@ function gallery(solid,glass,route,mouth,accent,footing) {
         const p=points[k],q=points[k-1];
         section({...q,y:p.y},p,-1.53,1.53,-abs(p.y-q.y)-.04,.01,sill);
       }
+      // The newel between the two escalators.
+      section(a,b,-.36,.36,-.1,.86,sill);
+      section(a,b,-.39,.39,.86,.94,frame);
     } else {
       section(a,b,-1.54,1.54,-.019,.01,sill);
       section(a,b,-.15,.15,.01,.025,0xe6b344);

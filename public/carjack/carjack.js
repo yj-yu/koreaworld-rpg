@@ -202,7 +202,11 @@ export function createCarjack(g) {
     const tree = !n && pn === 'chunk-streamer', metro = pn === 'seoul-metro-network';
     const pole = !n && !pn && o.material?.type === 'MeshLambertMaterial';
     if (!tree && !metro && !pole) return 0;
-    const g = o.geometry; g.computeBoundingBox?.(); const b = g.boundingBox;
+    // Several street instances can share the same shape after its vertices have left RAM.
+    // Use an existing local box only while the position buffer is still the original.
+    const g = o.geometry;
+    if (!g.boundingBox || g.attributes?.position?.version) g.computeBoundingBox?.();
+    const b = g.boundingBox;
     if (!b) return 0;
     if (tree && b.min.y < 0 && b.max.y < 0.9 && b.max.x < 0.36 && b.max.x - b.min.x < 0.7) return 3; // 가로수 줄기
     if (metro && b.max.x - b.min.x > 3.5 && b.max.z - b.min.z > 5 && b.min.y < 0) return 4; // 출입구 캐노피

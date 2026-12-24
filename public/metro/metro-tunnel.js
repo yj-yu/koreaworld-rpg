@@ -4,6 +4,7 @@ import { makePlate } from './metro-signs.js';
 import { lineBore } from './metro-finish.js';
 import { shift } from './metro-rail.js';
 import { BOX } from './metro-path.js';
+import { balustrade, beltSteps, LANE } from './metro-escalator.js';
 
 // See docs/metro-platforms/transfers.tsv. The palette describes the
 // photographed passage or landing, not every wall in the station.
@@ -103,6 +104,8 @@ export function doorway(link,reverse=false) {
   return {points:link.points.slice(0,last+1),length:link.points[last].d,at:link.at};
 }
 
+const still=[0,0,0];
+
 // Sweep a cross-section along the very same centreline the player uses.
 // One indexed mesh per visible section, no draw call per sleeper or light.
 function sweep(T,curve,walk,stripe,style,range) {
@@ -111,7 +114,8 @@ function sweep(T,curve,walk,stripe,style,range) {
   const twin=!walk && !curve.single;
   let far=false;
   const joined=p=>twin && p.gap<=6.1;
-  const vertices=[],sections=[],daylight=[],colors=[],indices=[],color=new T.Color();
+  const vertices=[],sections=[],daylight=[],colors=[],glides=[],indices=[],color=new T.Color();
+  const escalators=walk && !stripe;
   function quad(a,b,c,d,hex) {
     const i=vertices.length/3;
     color.setHex(hex);
@@ -120,6 +124,7 @@ function sweep(T,curve,walk,stripe,style,range) {
       sections.push(p.d,p.u,p.h);
       daylight.push(p.day?1:0);
       colors.push(color.r,color.g,color.b);
+      if(escalators) glides.push(...(p.glide || still));
     }
     indices.push(i,i+1,i+2,i+2,i+3,i);
   }
@@ -145,7 +150,8 @@ function sweep(T,curve,walk,stripe,style,range) {
     if (walk) {
       const w=stripe ? 1.15 : 1.74;
       const step=b.step;
-      if (step) {
+      if (b.belt) for(const strut of balustrade) strip(...strut);
+      else if (step) {
         const c={...b,y:a.y};
         quad(point(a,-w,0),point(a,w,0),point(c,w,0),point(c,-w,0),0x9aa7ae);
         quad(point(c,-w,0),point(c,w,0),point(b,w,0),point(b,-w,0),0x526473);
@@ -179,7 +185,7 @@ function sweep(T,curve,walk,stripe,style,range) {
           if(!step) strip(s*.38,.009,s*.46,.009,s===1?stripe:0x707a80);
         } else {
           strip(x-s*.015,1.44,x-s*.015,1.65,curve.accent || 0x35647b);
-          if(step) {
+          if(step && !b.belt) {
             strip(x-s*.14,.89,x-s*.14,.95,0x566676);
             strip(x-s*.14,.95,x-s*.04,.95,0xe4e9f1);
           }
@@ -260,11 +266,18 @@ function sweep(T,curve,walk,stripe,style,range) {
       far=false;
     }
   }
+  // One long section is enough while a belt keeps its slope.
+  const even=(points,i)=>{
+    const a=points[i-1],b=points[i],c=points[i+1];
+    return a.belt===b.belt && c.belt===b.belt &&
+      Math.abs((b.y-a.y)*(c.run-b.run)-(c.y-b.y)*(b.run-a.run))<1e-6;
+  };
   let p=sample(start);
   for (let i=first;i<curve.points.length-1;i++) {
     const next=curve.points[i];
     if(next.d>end) break;
     if(next.d<=start) continue;
+    if(walk && next.belt && even(curve.points,i)) continue;
     if(!walk && !!p.kind!==!!next.kind) {
       // Cast concrete liner at the daylight end of the cut.
       const lip=p.kind?p:next;
@@ -277,7 +290,56 @@ function sweep(T,curve,walk,stripe,style,range) {
     tube(p,next);
     p=next;
   }
-  if(p.d<end) tube(p,curve.points.at(-1).step?curve.points.at(-1):sample(end));
+  if(p.d<end) {
+    const last=curve.points.at(-1);
+    tube(p,last.step || last.belt?last:sample(end));
+  }
+  if(escalators) belts();
+  // Moving steps of the part shown here, and the ends of each belt.
+  function belts() {
+    const spans=new Map(), {points}=curve;
+    for(let i=1;i<points.length;i++) {
+      const {belt,run}=points[i];
+      if(!belt) continue;
+      const before=points[i-1].belt===belt?points[i-1].run:0;
+      const span=spans.get(belt);
+      if(!span) spans.set(belt,{lo:before,hi:run,from:points[i-1],to:points[i]});
+      else {span.hi=run; span.to=points[i];}
+    }
+    for(const [belt,{lo,hi,from,to}] of spans) {
+      beltSteps(belt,lo,hi,(quad4,hex,up)=>{
+        // A height below the floor tells the finish that this is a step.
+        for(const p of quad4) {p.d=from.d; p.h=up?-9:-8;}
+        quad(...quad4,hex);
+      });
+      for(const [open,p,out] of [[lo===0,from,-1],[hi===belt.length,to,1]]) if(open) {
+        const face=(l,r,b,t,hex,dz=0)=>{
+          const q={...shift(p,0,out*dz),d:p.d};
+          quad(point(q,l,b),point(q,r,b),point(q,r,t),point(q,l,t),hex);
+        };
+        // The rails close over the end of each balustrade.
+        face(-.35,.35,0,.86,0xb7c1c5); face(-.39,.39,.82,.94,0x1c2226);
+        for(const s of [-1,1]) {
+          face(s*1.39,s*1.74,0,.86,0xb7c1c5); face(s*1.35,s*1.74,.82,.94,0x1c2226);
+          // Green for the belt that leaves from this end, red for the other.
+          const go=s===out, x=s*.19;
+          face(x-.1,x+.1,.56,.76,0x10171b,.004);
+          if(go) for(const k of [-1,1]) {
+            const q={...shift(p,0,out*.008),d:p.d};
+            quad(point(q,x,.73),point(q,x,.68),point(q,x+k*.07,.61),point(q,x+k*.07,.66),0x3dff9a);
+          } else face(x-.065,x+.065,.64,.68,0xff4a35,.008);
+          // Comb plate in front of the steps. The street lip has its own.
+          const a=p.d+out*.42;
+          if(a>0 && a<curve.length) {
+            const u=s*LANE, q={...shift(p,0,out*.42),d:a}, r={...shift(p,0,out*.05),d:p.d};
+            quad(point(p,u-.41,.012),point(p,u+.41,.012),point(q,u+.41,.012),point(q,u-.41,.012),0x68747b);
+            quad(point(p,u-.41,.015),point(p,u+.41,.015),point(r,u+.41,.015),point(r,u-.41,.015),0xf0bd32);
+          }
+        }
+      }
+    }
+  }
+  const onBelt=d=>curve.points.some((p,i)=>p.belt && d<p.d+.02 && d>curve.points[i-1]?.d-.02);
   // Keep the phase of sleepers, piers and truss diagonals across cuts.
   function firstAt(base,pitch) {
     const i=Math.max(0,Math.floor((start-base)/pitch));
@@ -288,6 +350,7 @@ function sweep(T,curve,walk,stripe,style,range) {
     for(let j=firstAt(origin+.4,pitch);!stripe;j++) {
       const d=origin+.4+j*pitch;
       if(d>=end) break;
+      if(walk && onBelt(d)) continue;
       const u=walk?1.72:1.18, h=walk ? .008:-1.11;
       const len=walk ? .012:.13;
       const a=sample(d-len), b=sample(d+len);
@@ -359,6 +422,7 @@ function sweep(T,curve,walk,stripe,style,range) {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geometry.setAttribute('section',new T.Float32BufferAttribute(sections,3));
   geometry.setAttribute('daylight',new T.Float32BufferAttribute(daylight,1));
+  if(escalators) geometry.setAttribute('glide',new T.Float32BufferAttribute(glides,3));
   geometry.setIndex(indices);
   return geometry;
 }

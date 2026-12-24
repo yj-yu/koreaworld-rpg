@@ -19,6 +19,7 @@ import { createTimetable, trainAtPlatform, regionalServices, otherFace, passingT
 import { WALL, stationDoors, nearestPortal, mouth, otherDoor, transferPath, betweenDecks, paidBranches } from './metro-transfer.js';
 import { doorReach, doorway, removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
 import { createFinishes } from './metro-finish.js';
+import { beltAhead, beltAt, carry, stepUnder, turnBelts, LANE } from './metro-escalator.js';
 import { createHall, createOpening } from './metro-hall.js';
 
 const {sin,cos,abs,PI} = Math;
@@ -524,6 +525,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     cancel();
   }
   const nearby=[];
+  let turned;
   function approach(pos, main, extra, disabled) {
     opening?.hide();
     if(!trip && scene.userData.railNear && services?.length) {
@@ -573,6 +575,9 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       if (s) consider({...a,s,scale:1});
     }
     if (!nearby.length) return;
+    const seen=performance.now();
+    turnBelts(Math.min(.1,(seen-(turned ?? seen))/1000));
+    turned=seen;
     opening ||= createOpening(T,boxes,scene,renderer,camera,stationPath(),holes,pavement);
     if (closest && abs(pos.y-closest.y)>3) closest=null;
     const p=closest && entrancePoint(closest,pos);
@@ -744,6 +749,40 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const p=shift(frame,x,0);
     return out.set(p.x,p.y+height,p.z);
   }
+  // Escalators between the street and the hall. Standing still is enough to
+  // be carried, and walking adds to the speed of the belt.
+  function onBelt(t) {
+    return !t.ride && !t.cross && t.z<t.path.hall ? beltAt(t.path.route,t.z-t.path.lip) : null;
+  }
+  function rideBelt(t,dt) {
+    const {path}=t, belt=onBelt(t);
+    if(!belt) return;
+    t.lane ||= 1;
+    const d=t.z-path.lip, next=d+carry(belt,d,t.lane,dt);
+    // Step off just past the comb. At the street that is out on the pavement.
+    t.z=path.lip+(t.lane>0 ? Math.min(next,belt.to+.01) :
+      belt.from<.01 ? (next>0 ? next : -.45) : Math.max(next,belt.from-.01));
+  }
+  function keepLane(t,from,dt,side) {
+    if(t.z>=t.path.hall || t.ride || t.cross) { t.lane=0; t.sink=0; return; }
+    const {route,lip}=t.path, belt=onBelt(t), way=Math.sign(t.z-from);
+    let goal=0, slack=0, reach=abs(t.z-from)*.4;
+    if(belt) {
+      // Whoever comes from the street end belongs on the belt running in.
+      if(!t.lane) t.lane=from-lip>=belt.to-.02 ? -1 : 1;
+      goal=-t.lane*LANE; slack=side?.24:.04; reach=2.6*dt;
+    } else {
+      t.lane=0;
+      const ahead=way && beltAhead(route,t.z-lip,way,3);
+      if(ahead) goal=-way*LANE;
+      if(side) reach=0;
+    }
+    const x=clamp(t.x,goal-slack,goal+slack);
+    t.x+=clamp(x-t.x,-reach,reach);
+    // Stand on the tread itself rather than on the slope through the steps.
+    const sink=belt ? stepUnder(belt,t.z-lip,t.lane) : 0;
+    t.sink=(t.sink || 0)+(sink-(t.sink || 0))*Math.min(1,dt*14);
+  }
   function follow(t,yaw) {
     const delta=Math.atan2(sin(yaw-t.yaw),cos(yaw-t.yaw));
     st.camYaw+=delta;
@@ -913,6 +952,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     place(t,t.x,t.z,0,passenger);
     t.view.elevator.update(t.lift);
     if(t.lift) passenger.y=t.base.y+t.lift.y;
+    else if(t.sink) passenger.y+=t.sink;
     st.pos.copy(passenger);
     posePerson(passenger);
     // Turn the view into the diagonal approach, but keep the steering
@@ -1071,7 +1111,13 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (st.mode!=='walk') { leave(t); return; }
     if (t.cross) return crossStep(t,dt,fwd,side,run);
     if (t.ride) return carriage(t,now,dt,fwd,side,run);
-    const train=nextTrain(t,now);
+    const train=nextTrain(t,now), begun=t.z;
+    turnBelts(dt);
+    const free=!modal() && !document.body.classList.contains('ui-modal');
+    if(free && !t.lift && !t.alighting) {
+      rideBelt(t,dt);
+      if(t.z<path.lip-.42) { leave(t); return; }
+    }
     if (t.lift) {
       if(t.lift.step(dt)) t.lift=null;
       return updateView(t,dt,now,train);
@@ -1082,7 +1128,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       t.x=x+(door(x,t.line.brand)-x)*Math.min(1,u*3);
       t.z=z+(path.edge-1.68-z)*Math.max(0,(u-.3)/.7);
       if (u===1) t.alighting=null;
-    } else if (!modal() && !document.body.classList.contains('ui-modal') && (fwd||side)) {
+    } else if (free && (fwd||side)) {
       const a=st.camYaw+PI-Math.atan2(side,fwd), speed=run?5:2.1;
       const dx=sin(a-t.yaw)*speed*dt,dz=cos(a-t.yaw)*speed*dt;
       if((t.transfer || t.barrier.ticket) && t.z>path.gate && t.z<path.landing && abs(t.x+dx)>path.width(t.z)) {
@@ -1305,6 +1351,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         t.aisle=null;
       }
     }
+    keepLane(t,begun,dt,side);
     follow(t,path.frame(t.z).yaw);
     updateView(t,dt,now,train);
   }

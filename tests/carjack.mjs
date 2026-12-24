@@ -48,10 +48,18 @@ assert.ok(cj.obstacles.length >= 1, 'streetlight obstacle indexed');
     group.add(obj); observed.push([obj, tag]);
   };
   add('chunk-streamer', '', [.3, 1, .3], 3, true);
+  const trunk = observed.at(-1)[0], shared = trunk.geometry;
+  shared.computeBoundingBox();
+  shared.computeBoundingBox = () => assert.fail('static bounds read back a shared trunk');
+  const clone = trunk.clone(); trunk.parent.add(clone); observed.push([clone, 3]);
   add('chunk-streamer', 'wall', [.3, 1, .3], 0, false);
   add('seoul-metro-network', 'entry', [4, 3, 6], 4, true);
   add('seoul-metro-network', 'wayfinding', [.4, 9, .4], 5, true);
   add('', '', [.4, 17, .4], 1, true, true);
+  const pole = observed.at(-1)[0].geometry;
+  pole.computeBoundingBox();
+  pole.boundingBox.max.y = 0;
+  pole.attributes.position.needsUpdate = true; // a changed shape must refresh its old box
   add('', '', [.4, 17, .4], 0, false);
   add('', 'bus-stops', [4, 4, 2], 2, false);
   add('', 'traffic-light-poles', [.4, 9, .4], 1, false);

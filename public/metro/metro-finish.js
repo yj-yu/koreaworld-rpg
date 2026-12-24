@@ -1,3 +1,5 @@
+import { glideShader } from './metro-escalator.js';
+
 // One local, mipmapped sample holds aggregate, brushed grain, flecks and
 // low-frequency mottling. Never use world coordinates on the moving car.
 function grainMap(T) {
@@ -324,6 +326,7 @@ export function lineBore(material,finishes,walk,detail) {
   material.customProgramCacheKey=()=>detail?'metro-change-'+detail:walk?'metro-passage':'metro-bore';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,finishes.uniforms);
+    if(walk && !detail) glideShader(shader);
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute vec3 section;
       attribute float daylight;
@@ -382,6 +385,12 @@ function gallery(detail) {
   `;
 }
 const passage=/* glsl */`
+  if(h< -7.) {
+    // Cleats run along the steps. Fade them out before they alias.
+    float cleat=vSection.y*36., soft=1.-smoothstep(.15,.6,fwidth(cleat));
+    float groove=smoothstep(.2,.35,abs(fract(cleat)-.5))*soft;
+    diffuseColor.rgb*=(h< -8.5?.92-.42*groove:.75)+noise*.4;
+  } else {
   float wall=smoothstep(.25,.7,h)*(1.-smoothstep(3.1,3.25,h));
   float seam=joints(grainUV,vec2(.60,mix(.6,.3,wall)),.004);
   float lamp=1.-smoothstep(.0,1.35,abs(mod(d,2.2)-1.1));
@@ -390,6 +399,7 @@ const passage=/* glsl */`
   diffuseColor.rgb*=mix((.75+.29*lamp+noise*.55-.38*seam)*corner,2.45,bright);
   if(h>3.21 && bright<.5) diffuseColor.rgb*=.7;
   if(h<.03 && u<.18) diffuseColor.rgb*=1.-.23*step(.6,fract(u*28.));
+  }
 `;
 const tunnel=/* glsl */`
   if(vDay>.5) {

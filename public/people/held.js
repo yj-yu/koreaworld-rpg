@@ -27,6 +27,8 @@ export function createHeld({ THREE, props, group, people = 224, vertices = 6e3 }
     const renew = like => {
       const old = store; if (old) { old.mesh.removeFromParent(); old.mesh._matricesTexture = dataTexture(THREE, new Float32Array(4), 1, 1); old.dispose(); }
       store = new Store(THREE, Object.fromEntries(Object.entries(like.attributes).map(([k, x]) => [k, [x.array.constructor, x.itemSize, x.normalized ? 1 : 0]])), room, room * 4, people, material); const m = store.mesh; m._matricesTexture.dispose(); m._matricesTexture = matrices;
+      // Store.put appends to the indices too. Keep them writable between new props.
+      m.geometry.index.setUsage(THREE.DynamicDrawUsage);
       m.name = name; m.castShadow = name === 'held'; if (name !== 'held') m.renderOrder = 4; for (const o of group.children) m.layers.mask |= o.layers.mask; group.add(m); for (const [k, s] of shapes) if (clock - s.seen > KEEP) shapes.delete(k); else s.range = store.put(arrays(s.g));
     };
     const shape = g => {

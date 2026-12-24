@@ -1,5 +1,7 @@
 import { entrySlope } from './metro-concourse.js';
 import { facilities } from './seoul-facilities.js';
+import { phase as beltPhase, LANE, TREAD } from './metro-escalator.js';
+export { beltPhase };
 
 export function roofCode(station,exit,type) {
   const slope=entrySlope({s:station,number:exit?.[3],pin:exit});
@@ -38,14 +40,11 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
     add(0,[.227,2.62,.274,x,1.312,-2.799,steel],
       [.236,.32,.287,x,.16,-2.799,dark],[.118,2.13,.022,x,1.443,-2.94,light],
       [.162,.28,.035,x,1.34,-2.963,dark],[.105,.085,.04,x,1.39,-2.968,0xfac632],
-      // Continue the underground handrail up to the tactile strip.
-      [.072,.072,.32,s*1.47,.88,-2.76,steel],
       // Stainless channel for the flood boards: 60 cm of boards as at the
       // low-lying Seoul stations, above a sill (section estimated).
       [.045,.78,.14,s*1.644,.54,-2.8,0xc3cacd],[.01,.77,.052,s*1.619,.545,-2.8,dark]);
-    add(6,
-      [.072,.072,Math.hypot(1.5,.85),s*1.47,.455,-1.85,steel,Math.atan2(.17,.30)]);
-    for(const u of [.12,.94]) add(6,[.19,.05,.05,s*1.54,.86-u*.17/.30,-2.6+u,dark]);
+    // The escalator rails come up to the pavement at the lip.
+    for(const x of [.345,1.4]) add(6,[.09,.09,1.75,s*x,.46,-1.84,dark,Math.atan2(.17,.30)]);
     add(1,[.123,.15,5.68,x,2.715,-.01,dark],[.053,.09,5.68,s*1.868,2.75,-.01,steel],
       [.082,.026,4.92,s*.996,2.646,.06,0x00ff00]);
     add(1,[.115,1.76,.13,x,1.84,2.609,steel]);
@@ -58,6 +57,7 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
     add(3,[.34,3.829,1.9,s*1.857,1.903,1.93,0xa0533b],
       [.41,.38,2.01,s*1.827,.19,1.9,0x545756]);
   }
+  add(6,[.6,.8,1.75,0,.02,-1.84,light,Math.atan2(.17,.30)]);
   // Split the roof and end ribs so older bowed sheets have a real arc.
   for(let j=0;j<8;j++) {
     const x=(j-3.5)*.482;
@@ -75,14 +75,17 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
   for(const s of [-1,1]) add(3,[.129,2.83,.15,s*1.673,1.417,.96,steel]);
   // Instances flagged as elevated show a rising first flight through
   // the head frame. Keep the tactile strip and real exit number level.
-  for(let i=0;i<14;i++) {
-    const z=-2.6+(i+.5)*.30, y=(i+1)*4.5/28;
-    add(5,[3.12,.17,.302,0,y-.085,z,i%2?0xb1b9bc:0x949da4],
-      [3.11,.018,.046,0,y+.009,z-.12,i===0||i===13?0xffbf28:0x39454d]);
+  // The belt into the station keeps to the right as seen from the street.
+  for(let i=-1;i<=10;i++) for(const lane of [1,-1]) {
+    const z=-2.6+(i+.5)*.42, y=(i+1)*.225;
+    if(i===(lane>0?10:-1)) continue;
+    add(lane>0?10:11,[2*TREAD,.23,.422,-lane*LANE,y-.115,z,i%2?0x7d878d:0x929ca2]);
   }
   add(5,[3.12,.19,1.05,0,2.155,2.115,0x969ea1]);
-  for(const s of [-1,1]) add(5,[.076,.08,4.77,s*1.45,2.01,-.5,steel,-Math.atan2(2.25,4.2)],
-    [.076,.08,1.05,s*1.45,3.135,2.11,steel]);
+  add(5,[.68,.8,4.77,0,1.5,-.5,light,-Math.atan2(2.25,4.2)],
+    [.76,.08,4.77,0,1.98,-.5,dark,-Math.atan2(2.25,4.2)]);
+  for(const s of [-1,1]) add(5,[.09,.08,4.77,s*1.4,1.98,-.5,dark,-Math.atan2(2.25,4.2)],
+    [.09,.08,1.05,s*1.4,3.135,2.11,dark]);
   // Level access has a threshold, a recessed vestibule and glazed
   // entrance doors. No cut in the pavement or descending handrails.
   add(7,[3.16,.062,5.1,0,.046,-.04,0x959b9c],
@@ -103,12 +106,20 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
 }
 
 export const roofVertex=[
-  ['common','attribute float aPart,aRoof;'],
+  ['common','attribute float aPart,aRoof;uniform float beltPhase;'],
   ['begin_vertex',`
     float roof=mod(aRoof,16.);
     bool up=aRoof>=16. && aRoof<32.;
     if (aPart==5.) {
       if(!up) transformed=vec3(0.);
+    }
+    else if (aPart>9.5) {
+      // Escalator steps slide under the landing at the top and the kerb below.
+      if(!up) transformed=vec3(0.);
+      else {
+        transformed.yz+=(aPart>10.5?-1.:1.)*beltPhase*vec2(.225,.42);
+        transformed.y=min(transformed.y,2.245);
+      }
     }
     else if (aPart==6.) { if(aRoof>=16.) transformed=vec3(0.); }
     else if (aPart==8.) { if(aRoof>=16. || roof<.5 || roof==5. || roof==8.) transformed=vec3(0.); }
@@ -123,7 +134,7 @@ export const roofVertex=[
       if(roof==4.) transformed.y+=.34*(.5-position.z/5.8);
       if(roof==5.) transformed.y+=.11*(1.-f*f);
     }
-    if(up && aPart!=5. && transformed.z> -2.6) {
+    if(up && aPart!=5. && aPart<9.5 && transformed.z> -2.6) {
       float rise=clamp((position.z+2.6)/4.2,0.,1.)*2.25;
       if(position.y>.12 || abs(position.x)>1.55) transformed.y+=rise;
     }

@@ -14,6 +14,7 @@ import { BOX, PLATFORM_SPAN } from './metro-path.js';
 import { createTunnels, doorReach, doorway, removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
 import { approachSteps, WALL } from './metro-transfer.js';
 import { tagFinish } from './metro-finish.js';
+import { fitBelts, glideShader, stepGeometry } from './metro-escalator.js';
 import { shift, HALF_TRACKS } from './metro-rail.js';
 
 function tread(specs,f,i) {
@@ -780,13 +781,24 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
 export function createOpening(T, boxes, world, renderer, camera, path, holes, pavement) {
   const stairs=new T.Scene(), specs=[], trim=[];
   stairs.background=new T.Color(0x172839);
+  // The same pair of escalators as inside, at the level of the pavement.
+  const run=[{x:0,y:0,z:0,yaw:0}];
   for (const f of path.flights.slice(0,2)) {
-    for (let i=0;i<f.count;i++) tread(specs,f,i);
-    const end=f.z+f.length, b=f.y-f.count*f.step;
-    specs.push([3.55,.15,1.68,0,b-.075,end+.83,0x748795]);
+    if(f.z) run.push({x:0,y:f.y,z:f.z,yaw:0});
+    for(let i=1;i<=f.count;i++) run.push({x:0,y:f.y-i*f.step,z:f.z+i*.3,yaw:0,step:true});
+  }
+  const [belt]=fitBelts(run).belts;
+  const [upper,lower]=path.flights;
+  const foot={z:lower.z+lower.length,y:lower.y-lower.count*lower.step};
+  // One even slope from the first flight over its landing to the hall.
+  const second={z:upper.length,y:lower.y,length:foot.z-upper.length};
+  second.step=(second.y-foot.y)*.3/second.length;
+  for (const f of [upper,second]) {
+    const end=f.z+f.length, b=f.y-f.length*f.step/.3, tail=f.z?1.65:0;
+    if(tail) specs.push([3.55,.15,1.68,0,b-.075,end+.83,0x748795]);
     for(const s of [-1,1]) {
       const a=Math.atan2(f.step,.3), len=f.length/Math.cos(a), mid=f.z+f.length/2;
-      const h=.115-b, depth=f.length+1.65;
+      const h=.115-b, depth=f.length+tail;
       // Cut off the wall at pavement height. A wall protruding above
       // the portal obscures the treads from oblique street views.
       specs.push([.18,h,depth,1.8*s,b+h/2,f.z+depth/2,0xd0d3cc]);
@@ -794,16 +806,13 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
         specs.push([.015,h,.012,1.709*s,b+h/2,f.z+u,0x939994]);
       for(let u=.3;u<h;u+=.3)
         specs.push([.014,.012,depth,1.709*s,b+u,f.z+depth/2,0x939994]);
-      for(const height of [.19,.88]) {
-        specs.push([.062,.062,len,s*1.47,(b+f.y)/2+height,mid,0x707b82,a],
-          [.068,.062,1.65,s*1.47,b+height,end+.825,0x707b82]);
+      // Balustrades of the two belts: [x, width, foot, height, colour].
+      for(const [x,w,y,h,hex] of [[s*.17,.35,.42,.84,0xb7c1c5],[s*1.57,.36,.42,.84,0xb7c1c5],
+        [s*.345,.09,.88,.09,0x1c2226],[s*1.4,.09,.88,.09,0x1c2226]]) {
+        specs.push([w,h,len,x,(b+f.y)/2+y,mid,hex,a]);
       }
-      for(let j=0;j<4;j++) {
-        const u=.43+1.18*j;
-        specs.push([.26,.051,.058,s*1.59,f.y-u*f.step/.3+.86,f.z+u,0x808993]);
-      }
-      trim.push([.038,.145,len,s*1.69,(b+f.y)/2+1.48,mid,0xffffff,a],
-        [.038,.145,1.65,s*1.69,b+1.48,end+.825,0xffffff]);
+      trim.push([.038,.145,len,s*1.69,(b+f.y)/2+1.48,mid,0xffffff,a]);
+      if(tail) trim.push([.038,.145,tail,s*1.69,b+1.48,end+tail/2,0xffffff]);
     }
   }
   specs.push([3.55,3.65,.18,0,-3.36,path.hall+1.62,0x827e77],
@@ -813,7 +822,15 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     specs.push([3.6,.08,.25,0,-.25,z,0x414a50],[2.97,.047,.15,0,-.302,z,0xf5faff]);
   }
   const stripe=new T.Mesh(boxes(trim),new T.MeshStandardMaterial({roughness:.38}));
-  const steps=new T.Mesh(boxes(specs),new T.MeshStandardMaterial({vertexColors:true}));
+  const moving=stepGeometry(T,belt);
+  const steps=new T.Mesh(boxes(specs,[moving.geometry]),new T.MeshStandardMaterial({vertexColors:true}));
+  if(steps.geometry.attributes.position) {
+    const glide=new Float32Array(steps.geometry.attributes.position.count*3);
+    glide.set(moving.glide,glide.length-moving.glide.length);
+    steps.geometry.setAttribute('glide',new T.BufferAttribute(glide,3));
+    steps.material.onBeforeCompile=glideShader;
+    steps.material.customProgramCacheKey=()=>'metro-escalator';
+  }
   // Skylight falls off below the sidewalk. Keep the leading edge of
   // each step distinct from the tiled side walls even in a small opening.
   const {position,color}=steps.geometry.attributes;

@@ -642,6 +642,29 @@ try {
   forward(Math.ceil(out.path.route.length*4)+10);
   assert.ok(!st.metro && st.pos.distanceTo(eight.lip)<1.4);
   assert.equal(entries,beforeFares);
+  {
+    // Stand still on the escalators: in on one belt, out on the other.
+    enter(exits.findIndex(e=>Math.hypot(e.x-pin('8').x,e.z-pin('8').z)<.1));
+    const belted=st.metro, still=()=>belted.step(.05,[0,0,false]);
+    const [streetBelt,hallBelt]=belted.path.route.belts;
+    for(let j=0;j<200 && belted.z-belted.path.lip<streetBelt.to;j++) still();
+    assert.ok(Math.abs(belted.z-belted.path.lip-streetBelt.to)<.05,'carried off the first belt');
+    belted.z=belted.path.lip+hallBelt.from+.1;
+    still();
+    for(let j=0;j<20;j++) still();
+    assert.ok(belted.x<-.7,'the belt into the station runs on the right');
+    for(let j=0;j<200;j++) still();
+    assert.ok(Math.abs(belted.z-belted.path.lip-hallBelt.to)<.05);
+    st.camYaw=belted.yaw;
+    for(let j=0;j<40 && belted.z-belted.path.lip>hallBelt.to-4;j++) belted.step(.05,[1,0,false]);
+    assert.ok(belted.x>0,'the way out uses the other belt');
+    for(let j=0;j<200;j++) still();
+    assert.ok(Math.abs(belted.z-belted.path.lip-hallBelt.from)<.05);
+    st.camYaw=belted.yaw;
+    for(let j=0;j<80 && belted.z-belted.path.lip>streetBelt.to-.5;j++) belted.step(.05,[1,0,false]);
+    for(let j=0;j<200 && st.metro;j++) still();
+    assert.ok(!st.metro,'carried out to the pavement');
+  }
   if(!sample) assert.deepEqual(surfaceStations,new Set(Object.keys(openPlatforms).map(k=>k.split('/')[0])));
   console.log('[PASS] surface exteriors',surfaceStations.size,'stations,',surfaceExits,'approaches');
   console.log('[PASS] two street stairs, one public concourse, no charge');

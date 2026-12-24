@@ -442,9 +442,11 @@ void main() {
         if (limit < 0) { m.drop(); free(); this.error = 1; return false; } // stale upload, no readback
         const blind = limit === Infinity && trusted;
         let error, ok;
-        if (m.accepted && verified && trusted) {
+        if (m.accepted && test && verified && trusted && limit === threshold) {
           ok = !!m.accepted();
-          this.log = entry => { m.log(entry); m.drop(); };
+          // Array sheets only need the decision. They have no per-layer score history.
+          if (into) m.drop();
+          else this.log = entry => { m.log(entry); m.drop(); };
         } else {
           error = blind ? 0 : m.value(); ok = error <= limit;
           if (blind) m.drop();
@@ -591,7 +593,12 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     return {
       tex,
       // Starts one sheet. Ask finish() once done() is true: false when the sheet would lose too much.
-      put(t, layer) { renderer.initTexture(t); const e = encoder.encode(handle(t), size, size, levels, srgb, [tex, layer]); clean(); return { done: e.done, finish() { const ok = e.finish(stats.limit); clean(); return ok; } }; },
+      put(t, layer) {
+        renderer.initTexture(t);
+        const e = encoder.encode(handle(t), size, size, levels, srgb, [tex, layer], 0, stats.limit);
+        clean();
+        return { done: e.done, finish() { const ok = e.finish(stats.limit); clean(); return ok; } };
+      },
     };
   };
   // A finished texture of fixed storage (a DataTexture filled in parts, an array) gets a packed one in its place.

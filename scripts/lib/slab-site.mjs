@@ -24,7 +24,7 @@ function lowerParcels({tile,parcels},manifest,updates) {
   const raw=read(path), {tx,tz,buildings,roads}=decodeChunk(raw);
   const encode=()=>Buffer.from(encodeChunk(tx,tz,buildings,roads));
   assert.ok(raw.equals(encode()) && raw.length===info.bytes);
-  const far=manifest.hlod.file, sky=read(far), blocks=decodeHLOD(Uint8Array.from(sky).buffer);
+  const far=manifest.hlod.file, sky=updates.get(far)??read(far), blocks=decodeHLOD(Uint8Array.from(sky).buffer);
   const packed=()=>Buffer.from(encodeHLOD(blocks));
   assert.ok(packed().equals(sky));
   for(const {index,was,key,h,pts,at,tint} of parcels) {
@@ -50,7 +50,7 @@ function lowerParcels({tile,parcels},manifest,updates) {
   info.bytes=next.length;
   info.maxH=Math.round(Math.max(...buildings.map(t=>t.h)));
 
-  const table='data/arch-map/index.json', data=read(table).toString();
+  const table='data/arch-map/index.json', data=(updates.get(table)??read(table)).toString();
   const inst='data/arch-inst/'+tile+'.bin', bytes=read(inst);
   const from=hash(raw),to=hash(next);
   assert.equal(JSON.parse(data).chunks[info.file].chunkSha256,from);
@@ -204,6 +204,8 @@ export function installSlab(site,asset,coll,shapes,walls) {
   assert.equal(JSON.stringify(manifest),source,'preserve manifest formatting');
   const fitHeight=updates=>{
     if(site.parcels)lowerParcels(site,manifest,updates);
+    // Neighbours in other tiles: [{tile, parcels}].
+    for(const more of site.neighbours??[])lowerParcels(more,manifest,updates);
     if(site.levels)regrade(site.levels,updates);
     // Map pins: {name, x, z, h, previous?} where previous is the name on record.
     for(const p of site.pins) {
