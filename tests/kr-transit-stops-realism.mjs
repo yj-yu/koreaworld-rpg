@@ -11,7 +11,7 @@ import { createKoreaStops } from '../public/props-ext/korea-stops.js';
 // 1. 도시철도 운행 시간, 배차 간격, 지역 노선(부산,대구,대전,광주,인천), noT GPU 해제
 {
   const subSrc = fs.readFileSync('public/app-ext/subway.js', 'utf8');
-  assert.match(subSrc, /fascT, noT, pG/, 'noT exit-number atlas texture disposed in subway.dispose');
+  assert.match(subSrc, /names, noT, pG/, 'noT exit-number atlas texture disposed in subway.dispose');
   assert.ok(!/[\u00b7\u2013\u2014]/.test(subSrc), 'no forbidden punctuation in subway.js');
 
   // subway.js make() 실행을 위한 최소 모의 환경

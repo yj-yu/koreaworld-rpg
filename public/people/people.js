@@ -12,7 +12,7 @@ import { createGround } from './ground.js';
 import { createLap, measureLap } from './lap.js';
 import { lengthen, lifting, resting } from './drape.js';
 import { INK, isSkirt, needsShorts, hemOf, shortsFrom, openBelow, covers, sunk, overShirt, tuckedIn, underCoat, dyedTights } from './shorts.js';
-import { shapeBody, follow, normals, fitBones, bareSkin, bareCloth, shadeOf, conj, turn, mulQ, panelsOf } from './shape.js';
+import { shapeBody, follow, normals, fitBones, bareSkin, bareCloth, shadeOf, conj, turn, mulQ, panelsOf, cuffs } from './shape.js';
 
 const ARMS = body => body.bones.map(n => /Arm|Hand|Wrist|Thumb|Index|Middle|Ring|Pinky|Finger|Shoulder/.test(n)); // sleeves are no part of what hangs around the legs
 const hexLin = c => (typeof c === 'number' ? [c >> 16 & 255, c >> 8 & 255, c & 255].map(x => (x / 255 <= .04045 ? x / 255 / 12.92 : ((x / 255 + .055) / 1.055) ** 2.4)) : c);
@@ -93,17 +93,19 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
     const worn = [], lapped = pieces.find(p => p.skirt && p.layer < 2 && Object.keys(p.poses || {}).length)?.poses;
     for (const [i, p] of pieces.entries()) {
       await rest(); const q = tucked(follow(p, moved), p, pieces.filter(o => o.a.tuck && o.layer > p.layer), v, bn, body.a), g = new THREE.BufferGeometry(), f = new Float32Array(p.a.fold);
-      if (isSkirt(p)) { const coats = pieces.filter(o => o.legs && o.skirt && o.layer > p.layer); if (coats.length) { const hips = list.find(b => b.name === 'Hips').bindP; underCoat(q, coats.map(o => ({ at: follow(o, moved), joints: o.a.joints })), ARMS(body), [hips[0], hips[2]], deep, body.a.joints); } } // a wide skirt stays inside a long coat
+      if (isSkirt(p)) { const coats = pieces.filter(o => o.legs && o.skirt && o.layer > p.layer); if (coats.length) { const hips = list.find(b => b.name === 'Hips').bindP, cut = q.slice(), over = coats.map(o => ({ at: follow(o, moved), joints: o.a.joints, t: o.a.lod0 })); if (underCoat(q, over, ARMS(body), [hips[0], hips[2]], deep, body.a.joints) && lowest(q) < Math.min(...over.map(o => lowest(o.at))) - .04) q.cut = cut; } } // a wide skirt stays inside a long coat
+      cuffs(q, q.joints ||= p.a.joints.slice(), q.weights ||= p.a.weights.slice(), list);
       g.setAttribute('position', attr(q, 3)); g.setAttribute('normal', attr(normals(q, p.a.lod0, p.a.weld), 3)); await rest(); g.setAttribute('uv', attr(p.a.uv, 2)); g.setAttribute('color', attr(f, 3)); g.setAttribute('skinIndex', attr(new Uint16Array(q.joints || p.a.joints), 4)); g.setAttribute('skinWeight', attr(q.weights || p.a.weights, 4, true));
       g.setIndex(Array.from(tuckedIn(bareCloth(p.a.lod0, p, covers(p, pieces)), p, pieces, body)));
       const poses = Object.keys(p.poses || {}); // the same piece draped on a seated person, as differences
+      const cut = q.cut || q, change = k => (isSkirt(p) ? p.a[k].map((x, j) => (j % 3 ? cut[j] + x : onSeat(cut[j] + x)) - q[j]) : p.a[k].slice()); // a skirt gathered under a coat is as wide as it was cut again once it lies on the lap, or the knees come through
       if (!poses.length && p.layer >= 1 && lapped) { // a loose top over a skirt: its front edge stays on the lap instead of hanging down between the knees
         const up = tail(q, q.joints || p.a.joints, list), shape = q.map((x, j) => x + up[j]), n = normals(shape, p.a.lod0, p.a.weld), n0 = g.attributes.normal.array, seat = Object.keys(lapped); await rest();
         g.morphTargetsRelative = true; g.morphAttributes.position = seat.map(() => attr(up, 3)); g.morphAttributes.normal = seat.map(() => attr(n.map((x, j) => x - n0[j]), 3)); g.poses = seat;
       }
       if (poses.length) {
-        const n0 = g.attributes.normal.array, turned = []; for (const k of poses) { await rest(); turned.push(attr((p.a[k + '.n'] ? unpack(p.a[k + '.n']) : normals(q.map((x, j) => x + p.a[k][j]), p.a.lod0, p.a.weld)).map((x, j) => x - n0[j]), 3)); }
-        g.morphTargetsRelative = true; g.morphAttributes.position = poses.map(k => attr(p.a[k].slice(), 3)); g.morphAttributes.normal = turned;
+        const n0 = g.attributes.normal.array, turned = []; for (const k of poses) { await rest(); turned.push(attr((p.a[k + '.n'] ? unpack(p.a[k + '.n']) : normals((q.cut || q).map((x, j) => x + p.a[k][j]), p.a.lod0, p.a.weld)).map((x, j) => x - n0[j]), 3)); }
+        g.morphTargetsRelative = true; g.morphAttributes.position = poses.map(k => attr(change(k), 3)); g.morphAttributes.normal = turned;
       }
       if (wear[i].pattern) g.panels = p.panels ||= panelsOf(p.a.uv.length / 2, p.a.lod0, p.a.lod1, p.a.lod2); // the pieces of cloth it was cut in
       const m = add('cloth-' + p.name, g, cloths[i]); worn.push({ p, g, position: q, index: g.index.array || g.index, weld: p.a.weld, joints: g.attributes.skinIndex.array, weights: g.attributes.skinWeight.array }); if (poses.length) g.poses = poses; if (g.poses) seats.push({ mesh: m, at: Object.values(poses.length ? p.poses : lapped) });
@@ -193,6 +195,9 @@ function tucked(q, p, over, v, n, skin) {
   return q;
 }
 
+// How far to the side the cloth of a seated skirt lies: past the thighs a wide one is folded in, not spread like a table top. Estimates (추정).
+const THIGH = .23, FOLD = .3, onSeat = x => (Math.abs(x) > THIGH ? Math.sign(x) * (THIGH + (Math.abs(x) - THIGH) * FOLD) : x);
+const lowest = q => { let y = 9; for (let i = 1; i < q.length; i += 3) if (q[i] < y) y = q[i]; return y; };
 const withSway = (t, s) => { const n = t.length / 3, o = new Float32Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = t[i * 3]; o[i * 4 + 1] = t[i * 3 + 1]; o[i * 4 + 2] = t[i * 3 + 2]; o[i * 4 + 3] = s ? s[i] / 255 : 0; } return o; };
 export function unpack(o) { // two bytes to a unit vector
   const n = o.length / 2, out = new Float32Array(n * 3);

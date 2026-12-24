@@ -42,7 +42,7 @@ const picture = away => { // the game tells the traffic what the camera saw; fro
   scene.onBeforeRender({ getRenderTarget: () => null, info: { render: {} }, shadowMap: {} }, scene, cam);
 };
 for (const away of [false, true]) {
-  const last = new Map(); let n = 0, hops = 0, turns = 0, spins = 0, back = 0, speed = 0, glides = 0;
+  const last = new Map(); let n = 0, hops = 0, turns = 0, spins = 0, back = 0, speed = 0, glides = 0, moving = 0;
   for (let i = 0; i < 50 * HZ; i++) {
     traffic.update(dt, st.pos, null, []); picture(away);
     if (i < 10 * HZ) continue;
@@ -51,7 +51,7 @@ for (const away of [false, true]) {
       if (l && l.on && a.active) {
         const dx = m[4] - l.x, dz = m[6] - l.z, d = Math.hypot(dx, dz), w = Math.abs(Math.atan2(Math.sin(m[9] - l.w), Math.cos(m[9] - l.w)));
         if (d < 5) { // farther: placed again
-          n++; speed += d / dt; glides += a._hs > 0;
+          n++; speed += d / dt; if (m[1] > .5) { moving++; glides += a._hs > 0; } // a car waiting at a light says nothing about gliding
           if (Math.abs(d - m[1] * dt) > .1) hops++;
           if (w > .052) turns++;
           if (w > .16) spins++;
@@ -61,9 +61,9 @@ for (const away of [false, true]) {
       last.set(a, { x: m[4], z: m[6], w: m[9], fx: m[7], fz: m[8], on: a.active });
     }
   }
-  const per = v => v / n * 1e5, line = `${away ? 'outside the picture' : 'in the picture'}: ${(glides / n * 100).toFixed(0)}% of ${n} car frames glide, mean ${(speed / n).toFixed(2)} m/s, per 100,000: ${per(hops).toFixed(1)} hops, ${per(turns).toFixed(1)} turns over 3 deg, ${per(spins).toFixed(1)} over 9 deg, ${per(back).toFixed(1)} back`;
+  const per = v => v / n * 1e5, line = `${away ? 'outside the picture' : 'in the picture'}: ${(glides / moving * 100).toFixed(1)}% of ${moving} moving car frames glide (${n} in all), mean ${(speed / n).toFixed(2)} m/s, per 100,000: ${per(hops).toFixed(1)} hops, ${per(turns).toFixed(1)} turns over 3 deg, ${per(spins).toFixed(1)} over 9 deg, ${per(back).toFixed(1)} back`;
   console.log('[traffic-glide]', line);
-  assert.ok(glides / n > (away ? .6 : .4), `cars no longer take turns: ${line}`);
+  assert.ok(moving > n * .3 && glides / moving > (away ? .6 : .4), `cars no longer take turns: ${line}`);
   assert.ok(per(hops) < 60 && per(turns) < 40 && per(spins) < 4 && per(back) < 40, line);
   assert.ok(speed / n > 3 && speed / n < 8, line);
 }

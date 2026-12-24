@@ -145,5 +145,18 @@ ok(n('scarf') >= 3 && n('beanie') >= 2 && n('mask') >= 2 && n('crossbody') >= 3,
   ok(apart(a, pool, [at(a, 4), at(b, 9)], 0, w) === a, 'only the walkers of this and the last frame count');
 }
 
+// ---- cuffs: a sleeve ends round the forearm, also when it was modelled lying on the hand
+{
+  const { cuffs } = await import('../public/people/shape.js');
+  const bone = (name, parent, x) => ({ name, parent, bindP: [x, 0, 0] }), list = [bone('Chest', null, -.3), bone('LowerArm.L', 'Chest', 0), bone('Wrist.L', 'LowerArm.L', .25), bone('Index1.L', 'Wrist.L', .3)];
+  const at = [], joints = [], weights = [], ring = (x, r, j, w) => { for (let i = 0; i < 12; i++) { const a = Math.PI * i / 6; at.push(x, Math.cos(a) * r, Math.sin(a) * r); joints.push(...j); weights.push(...w); } };
+  ring(.10, .05, [1, 0, 0, 0], [255, 0, 0, 0]); ring(.23, .035, [1, 2, 0, 0], [200, 55, 0, 0]); ring(.29, .06, [2, 3, 0, 0], [155, 100, 0, 0]); const before = at.slice();
+  cuffs(at, joints, weights, list); const r = i => Math.hypot(at[i * 3 + 1], at[i * 3 + 2]);
+  ok(weights.every((w, k) => !w || joints[k] === 1) && Array.from({ length: 36 }, (_, i) => weights.slice(i * 4, i * 4 + 4).reduce((a, b) => a + b)).every(x => x === 255), 'a sleeve follows the forearm alone, with its whole weight');
+  ok(at.slice(0, 72).every((x, i) => Math.abs(x - before[i]) < 1e-6), 'above the wrist a sleeve keeps its shape');
+  ok(r(30) < .0351 && at[90] < .272 && at[90] > .25, 'past the wrist a cuff is as wide as at the wrist and half as long');
+  const once = at.slice(0, 72); cuffs(at, joints, weights, list); ok(once.every((x, i) => Math.abs(x - at[i]) < 1e-6), 'a second time leaves the sleeve alone');
+}
+
 console.log(bad ? `people-winter-extras: ${bad} failed` : 'people-winter-extras: ok');
 process.exit(bad ? 1 : 0);

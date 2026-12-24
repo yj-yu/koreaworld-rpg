@@ -13,8 +13,9 @@ import { limbs,rest as resting } from './suit-pose.mjs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const suitId='crowd/sky_suit';
+// The armour takes its paint from the game's own material.
 const profile={
-  Armour:[.37,.38], Trim:[.32,.66], Rubber:[.78,.08],
+  Trim:[.32,.66], Rubber:[.78,.08],
   Ice:[.3,.18,[.12,.78,.94]], Amber:[.38,.24,[1,.25,.04]],
   Exhaust:[.21,.1,[.23,.72,1]]
 };
@@ -129,14 +130,14 @@ function hardware(rig,part) {
 }
 
 function mesh(doc,buffer,scene,part) {
-  const {name,kind,xyz,normals,colours,indices}=part;
+  const {name,kind,finish,xyz,normals,colours,indices}=part;
   const attr=(type,values)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(Float32Array.from(values));
   const prim=doc.createPrimitive()
     .setAttribute('POSITION',attr('VEC3',xyz)).setAttribute('NORMAL',attr('VEC3',normals))
     .setAttribute('COLOR_0',attr('VEC4',colours))
     .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(Uint32Array.from(indices)));
   if(kind){
-    const [rough,metal,glow=[0,0,0]]=profile[kind];
+    const [rough,metal,glow=[0,0,0]]=finish ?? profile[kind];
     prim.setMaterial(doc.createMaterial(kind).setRoughnessFactor(rough).setMetallicFactor(metal)
       .setEmissiveFactor(glow).setDoubleSided(true).setAlphaMode(kind==='Exhaust'?'BLEND':'OPAQUE'));
   }
@@ -184,7 +185,9 @@ export async function skySuit(add,detail){
       const limb=limbs.map(name=>u[name]).find(l=>l===p.parent) ?? null;
       const section=limb===u.la?'LeftArm':limb===u.ra?'RightArm':limb===u.ll?'LeftLeg':limb===u.rl?'RightLeg':'Shell';
       const kind=p.material.isMeshBasicMaterial?'Ice':'Armour';
-      part(section+kind,kind,limb).append(p.geometry,p.matrixWorld);
+      const shell=part(section+kind,kind,limb);
+      if(kind==='Armour') shell.finish=[p.material.roughness,p.material.metalness];
+      shell.append(p.geometry,p.matrixWorld);
     });
     for(const jet of u.flames){
       jet.scale.set(1,.64,1);
@@ -197,7 +200,7 @@ export async function skySuit(add,detail){
     for(const [name,p] of parts){
       mesh(art,buffer,scene,p);
       if(p.joint) joints[name]=p.joint;
-      if(profile[p.kind][2]) lights.push(name);
+      if(profile[p.kind]?.[2]) lights.push(name);
     }
     detail.set(suitId,{glb:await new NodeIO().writeBinary(art),joints,lights});
   } finally { disposeSuit(suit); }

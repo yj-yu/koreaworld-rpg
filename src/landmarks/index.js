@@ -1156,19 +1156,24 @@ export function* landmarkSteps({
   // One shared, lazy elevation atlas for the station blocks only.
   let frontage, probes;
   function streetTexture(path, uniform, linear = false) {
-    const image = new Image();
-    const texture = new THREE.Texture(image);
+    const texture = new THREE.Texture();
     texture.flipY = false;
     if (linear) {
       texture.generateMipmaps = false;
       texture.minFilter = THREE.LinearFilter;
     }
-    image.onload = () => {
+    const use = image => {
       if (disposed) return;
+      texture.image = image;
       texture.needsUpdate = true;
       uniform.value = texture;
     };
-    image.src = path;
+    // Decoded off the main thread. Sent as an image, the picture was decoded in the frame that first drew it. The same pixels.
+    fetch(path).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(use, () => {
+      const image = new Image();
+      image.onload = () => use(image);
+      image.src = path;
+    });
     return texture;
   }
   function gangnamFrontage() {

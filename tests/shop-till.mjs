@@ -99,7 +99,8 @@ for (const kind of ['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe', 'laundr
   const t0 = clock; till.sale({ items: basket.slice(), confirm: async () => { assert.equal(crew.ahead, 0, 'nobody is passed over'); paidAt = clock; basket = []; return true; } }).then(r => { ok = r; });
   while (ok === null && clock - t0 < 60) { await frame(); most = Math.max(most, crew.ahead); if (till.prompt?.icon === '🧍') labels.add(till.prompt.label); }
   assert.equal(ok, true); assert.equal(most, before); assert.ok(labels.size >= 2, [...labels].join()); assert.ok(paidAt - t0 < 35, `the turn comes after ${(paidAt - t0).toFixed(1)} s`);
-  do { x = 2; z = 2.6; await frame(); } while (crew.waiting < 2 && clock < 600); const n = crew.waiting; till.sale({ items: [['젤리', 1200]], confirm: async () => true }).then(r => { ok = r; }); await frame(); assert.equal(crew.waiting, n + 1); till.moved(); for (let i = 0; i < 6; i++) await frame(); assert.equal(ok, false, 'walking off leaves the line'); assert.ok(crew.waiting <= n);
+  do { x = 2; z = 2.6; await frame(); } while (crew.waiting < 2 && clock < 600); till.sale({ items: [['젤리', 1200]], confirm: async () => true }).then(r => { ok = r; }); await frame(); assert.equal(crew.join(), false, 'the player already has a place in the line'); till.moved(); for (let i = 0; i < 6; i++) await frame(); assert.equal(ok, false, 'walking off leaves the line');
+  assert.ok(crew.join(), 'the player has no place in the line any more'); crew.quit(); // both not by the number waiting: another shopper may join the line in these frames
   sp.dispose();
 }
 console.log('shop-till ok');

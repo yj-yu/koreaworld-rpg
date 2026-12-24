@@ -155,6 +155,11 @@ assert.equal(route.step().arrived,false);
     assert.throws(()=>execFileSync(bin,[join(dir,'frame')],{input:'',stdio:'pipe'}),{status:2});
     feel.stop();
     assert.equal(feel.body,null);
+    // The baked armour has the finish of the game's own material.
+    const { skySuit }=await import('./suit.mjs'),{ NodeIO }=await import('@gltf-transform/core'),art=new Map();
+    await skySuit(()=>{},art);
+    const paint=suit.userData.la.children[0].material,baked=(await new NodeIO().readBinary([...art.values()][0].glb)).getRoot().listMaterials().filter(m=>m.getName()==='Armour');
+    assert.ok(baked.length>=5 && baked.every(m=>m.getRoughnessFactor()===paint.roughness && m.getMetallicFactor()===paint.metalness),'suit paint');
     console.log('[PASS] The suit in Unreal stands as in the browser,',points,'points, at most',worst.toFixed(4),'cm off');
   } finally { disposeSuit(suit);disposeSuit(still);rmSync(dir,{recursive:true,force:true}); }
 }

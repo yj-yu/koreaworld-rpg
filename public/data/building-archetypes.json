@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 169609,
+    "records": 169602,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 4875004
+    "bytes": 4874808
   },
   "safetyAudit": {
     "checked": 349263,
@@ -657,11 +657,11 @@
     }
   },
   "activation": {
-    "additional": 64715,
+    "additional": 64713,
     "shrunk": 89815,
     "additionalPercentagePoints": 9.83,
-    "combined": 169609,
-    "combinedPercent": 25.77
+    "combined": 169602,
+    "combinedPercent": 25.76
   },
   "tallCoverage": {
     "checked": 37535,
@@ -697,8 +697,8 @@
       "building": 5180
     },
     "additionalPercentagePointsFromRecovery": 1.06,
-    "accepted": 6189,
-    "activated": 6189,
+    "accepted": 6188,
+    "activated": 6188,
     "additionalPercentagePoints": 0.94
   },
   "archetypes": [
@@ -4353,7 +4353,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 17484,
+      "activatedAdditional": 17482,
       "estimatedAdditional": 37467,
       "estimatedAdditionalPercentOfAll": 5.69,
       "estimatedAdditionalPercentOfResidual": 9.78
@@ -6044,8 +6044,8 @@
       "kind": 2,
       "status": "ready",
       "count": 6846,
-      "safetyAccepted": 1664,
-      "activatedAdditional": 1664,
+      "safetyAccepted": 1663,
+      "activatedAdditional": 1663,
       "stats": {
         "w": {
           "p10": 7.818,

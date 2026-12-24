@@ -47,6 +47,12 @@ for (const [s, c] of [['skirt-long', 'coat-long'], ['skirt-pleats', 'coat-long']
   ok(legs[1] <= legs[0] + 12, `  and the legs stay inside the gathered skirt below the coat (${legs[0]} points of skin outside it before, ${legs[1]} now, right under the hem; here on legs as thick as without a skirt)`);
   const hem = lowest(at), end = lowest(q); if (end < hem - .05) ok(width(q, end, end + .03) >= width(q, hem, hem + .03) - .002 && width(q, end, end + .03) <= width(was, end, end + .03) + 1e-6, `  below the coat it hangs on and opens a little: ${(width(q, end, end + .03) * 200).toFixed(0)} cm wide at its hem, ${(width(q, hem, hem + .03) * 200).toFixed(0)} cm where the coat ends`);
 }
+// the light shapes of people further away have so few points that a skirt came out where no point of the coat was close
+for (const [s, c] of [['skirt-pleats', 'coat-mac'], ['skirt-long', 'coat-mac'], ['skirt-pleats', 'coat-long']]) {
+  const wide = async (get, t) => { const skirt = await get(s + '-f'), coat = await get(c + '-f'), q = follow(skirt, still); underCoat(q, [{ at: follow(coat, still), joints: coat.a.joints, t: t && coat.a.lod0 }], arm, mid, body.a.position, body.a.joints); const rows = {}; for (const v of new Set(skirt.a.lod0)) { const y = Math.floor(q[v * 3 + 1] / .08); rows[y] = Math.max(rows[y] || 0, round(q[v * 3], q[v * 3 + 2])[1]); } return rows; };
+  const full = await wide(store, true), light = await wide(store.small, true), loose = await wide(store.small, false), more = r => Math.max(...Object.keys(r).filter(y => full[y]).map(y => r[y] - full[y]));
+  ok(more(light) < .02, `${s} under ${c}, light shapes: at most ${(more(light) * 100).toFixed(1)} cm wider than the full ones (${(more(loose) * 100).toFixed(1)} cm when only the points of the coat are looked at)`);
+}
 { // nothing to do where nothing hangs over the skirt, and a skirt that is narrower than the coat stays as it was cut
   const skirt = await store('skirt-long-f'), q = follow(skirt, still); ok(underCoat(q, [], arm, mid, body.a.position, body.a.joints) === 0 && q.every((x, i) => x === follow(skirt, still)[i]), 'a skirt without a coat stays as it is');
 }

@@ -129,6 +129,13 @@ if (packs) {
   { const { holes } = await import('./helpers/cloth-holes.mjs');
     for (const over of ['coat', 'coat-mac', 'jacket-denim', 'jacket-fur']) for (const l of [1, 2]) { const h = await P.harvest({ ...look, wear: ['leggings', 'skirt-plaid', 'top-crop', over].map(name => ({ name })) }, '', l > 1), cloth = P.reduce(h, l).cloth;
       for (let s = 1; s < h.slots.length; s++) if (h.slots[s].kind === 'cloth') { const f = holes(h.kinds.cloth, cloth, s, .015); assert(f < .02, `${over} over a pleated skirt: piece ${s} has holes in ${(f * 100).toFixed(1)}% at level ${l}`); } } }
+  // a wide skirt is gathered under a long coat, but on the lap it lies as wide as without one (the knees came through), and past the thighs it is folded in
+  for (const skirt of ['skirt-pleats', 'skirt-long']) for (const light of [true, false]) {
+    const seated = async over => { const h = await P.harvest({ ...look, wear: ['leggings', skirt, 'sweater', over].map(name => ({ name })) }, 'sit', light), c = h.kinds.cloth, s = h.slots.findIndex(u => u.map?.startsWith?.(skirt)), x = []; for (let i = 0; i < c.slot.length; i++) if (c.slot[i] === s) x.push(c.position.slice(i * 3, i * 3 + 3)); assert(x.length > 100, `${skirt}: ${x.length} points found`); return x; };
+    const under = await seated('puffer-long'), free = await seated('puffer-short'), wide = Math.max(...free.map(p => Math.abs(p[0]))); assert.equal(under.length, free.length);
+    // positions are those before the legs bend: the front below y .62 covers the knees. Measured 1.5 cm for 95 of 100 points, 12 to 14 before the fix; the crease at the hip, under the coat, may differ more
+    const off = under.map((p, i) => (free[i][1] < .62 && free[i][2] > 0 ? Math.hypot(...p.map((v, k) => v - free[i][k])) : -1)).filter(d => d >= 0).sort((m, n) => m - n), most = off[Math.floor((off.length - 1) * .95)];
+    assert(off.length > 100 && most < .025, `${skirt} over the knees under a long coat: ${(most * 100).toFixed(1)} cm off the skirt without a coat`); assert(wide < .3, `a seated ${skirt} reaches ${(wide * 100).toFixed()} cm to the side`); }
   // stripes and sleeves of another colour reach every shape
   { const plain = { ...look, wear: [{ name: 'jeans' }, { name: 'hoodie', tint: 0x115533 }] }, dyed = { ...plain, wear: [plain.wear[0], { ...plain.wear[1], pattern: 'varsity' }] };
     for (const l of [0, 1, 2]) { const k = (await P.build(dyed, l)).kinds.cloth, n = k.position.length / 3; let sleeve = 0; assert.equal(k.pat.length, n * 4); for (let i = 0; i < n; i++) if (k.color[i * 4 + 3] >= 128 && k.pat[i * 4 + 3]) sleeve++; assert(sleeve > n * .05 && sleeve < n * .6, `level ${l}: ${sleeve} of ${n} points on sleeves`); assert((await P.build(plain, l)).kinds.cloth.pat.every(x => !x)); }

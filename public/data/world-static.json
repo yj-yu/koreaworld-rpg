@@ -115620,7 +115620,7 @@
     "uni-khu-gate": 37.4,
     "uni-ewha-gate": 44.45,
     "seoul-finance-center": 40.54,
-    "sk-seorin": 39.92,
+    "sk-seorin": 39.922,
     "s-trenue": 20.74,
     "the-k-tower": 20.18,
     "seoul-square": 45.63,
@@ -116157,7 +116157,7 @@
     "hapjeong-delight-tower": 19.3,
     "cheonan-independence-hall": 101.22,
     "tongyeong-cablecar-station": 39.1,
-    "ls-yongsan-tower": 16.69,
+    "ls-yongsan-tower": 16.6867,
     "yongsan-prugio-summit": 18.85,
     "jeju-gwandeokjeong": 11,
     "gyeongju-bunhwangsa-pagoda": 62.02,
@@ -117713,7 +117713,9 @@
     "yoido-gospel-church": 17.5,
     "jeoldusan": 14.12,
     "photography-museum": 27.1,
-    "robot-museum": 28.18
+    "robot-museum": 28.18,
+    "dongjak-gu-office": 39.2,
+    "guro-gu-office": 20.24
   },
   "jumpSpots": [
     [

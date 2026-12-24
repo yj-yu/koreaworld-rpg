@@ -53,7 +53,8 @@ export function drawExitNumbers(g, pt, radius, boxes, compact, stations, exits) 
 
 export default function make(__lib) {
 const { capitalNetwork, entrances, createMetroWalk, THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n3, matchKorean, J } = __lib;
-const { wearProp = m => m } = __lib; // an older page hands over none
+// an older page hands over none of these
+const { wearProp = m => m, freshSheet = (first, make, show) => { const t = make(); show(t); return { changed() { t.needsUpdate = true; }, dispose() { first.dispose(); t.dispose(); } }; } } = __lib;
 
 let META, metaP, LINE_ROUTES = {}, LINE_LINKS = {};
 let SEOUL_METRO_LINES = {};
@@ -169,9 +170,13 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const cellFor = (s, keep) => {
     let c = cell.get(s); if (c != null) return c;
     if (cell.size < BL) c = cell.size; else { const k = lru.findIndex(o => !keep.has(o)); if (k < 0) return BL; const o = lru.splice(k, 1)[0]; c = cell.get(o); cell.delete(o); }
-    cell.set(s, c); lru.push(s); plate(s, s._i, c); fascT.needsUpdate = true; return c;
+    cell.set(s, c); lru.push(s); plate(s, s._i, c); names.changed(); return c;
   };
-  const fascT = cTex(fCv, 1), L = 0xff00ff, E = 0x00ff00;
+  // Until the names are on the card (lib/fresh-sheet.js) every board shows the empty plate.
+  const [eCv, ec] = mkCv(4, 4), named = []; ec.fillStyle = '#20272d'; ec.fillRect(0, 0, 4, 4);
+  let nameT = cTex(eCv, 1);
+  const names = freshSheet(nameT, () => cTex(fCv, 1), t => { nameT = t; for (const m of named) m.map = t; });
+  const L = 0xff00ff, E = 0x00ff00;
   const sV = [['common', 'attribute float aIdx,aNo;varying float vIdx,vNo;'], ['begin_vertex', 'vIdx=aIdx;vNo=aNo;'], ...SH.subV];
   // A constant instance index can interpolate just below an integer.
   // At the start of a row (8, 16, ...) that samples the *previous* row.
@@ -208,7 +213,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     ['emissivemap_fragment', 'float cLit=uWell*uNight*(1.-qB)*(1.-sbLn)*(1.-sbLd)*(1.-sbIn)*step(abs(vSubP.x),1.72)*smoothstep(-2.99,-2.7,vSubP.z)*step(vSubP.z,2.6)*(.3+.3*smoothstep(0.,2.5,vSubP.y));totalEmissiveRadiance+=diffuseColor.rgb*(qB*(.08+uNight)+vec3(.6,.45,.25)*sbIn*uNight+vec3(1.,.95,.86)*cLit);'],
     ...SH.subF,
   ];
-  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), u ? [...sV,...roofVertex] : sV, sF, SUB.k[0] + 'lit' + u + FC + FR, { uWell: { value: u }, uNo: { value: noT }, beltPhase });
+  const lit = o => (named.push(o), o);
+  const mkM = (r, m, u) => wM(lit(sm({ vertexColors: true, map: nameT, roughness: r, metalness: m })), u ? [...sV,...roofVertex] : sV, sF, SUB.k[0] + 'lit' + u + FC + FR, { uWell: { value: u }, uNo: { value: noT }, beltPhase });
   const bnPl = (w, h, y, z, d) => [0, 1].map(k => colGeo(new THREE.PlaneGeometry(w, h), 0x00ffff).rotateY(k * PI).translate(0, y, z + (k ? -d : d)));
   const {solid:canG,glass:glG} = entranceShell(THREE,mBoxes,MG,
     bnPl(3.94,.564,2.86,-2.88,.111),[-1,1].map(s=>colGeo(new THREE.PlaneGeometry(.915,.915),0xffff00)
@@ -887,7 +893,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     setOrigin: projectAll, refreshHeights, getNearestStation,
     interactAtEntrance: pos => { const n = getNearestStation(pos.x, pos.z, 45); return n ? (toggleCutawayPlatform(cutOn ? false : n.station), true) : false; },
     toggleCutawayPlatform, toggleModal, rideTo, departures:underground?.departures, update, openPlanner,
-    dispose: () => { request++; panel?.remove(); underground?.dispose(); detach(); scene.remove(root); [...insts, canG, canFar, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, noT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
+    dispose: () => { request++; panel?.remove(); underground?.dispose(); detach(); scene.remove(root); [...insts, canG, canFar, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, names, noT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
   };
 }
 return { SEOUL_METRO_LINES, loadSubwayMeta, createSubwaySystem };

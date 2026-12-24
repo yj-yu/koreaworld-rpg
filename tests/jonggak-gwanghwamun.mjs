@@ -55,48 +55,6 @@ const sfc = checkLandmark({
   id: 'seoul-finance-center', name: '서울파이낸스센터', enName: 'Seoul Finance Center',
   h: 124.4, ptsLen: 26, maxTris: 5900, maxBytes: 129000, minTopMargin: -4.2, openFront: true
 });
-const sk = checkLandmark({
-  id: 'sk-seorin', name: 'SK 서린빌딩', enName: 'SK Seorin Building',
-  h: 160.2, ptsLen: 8, maxTris: 2000, maxBytes: 37000, minTopMargin: 2.0
-});
-
-// Read the embedded textures from the delivered, meshopt-packed asset.
-// Compare suites on the lit floorplan. A regular diagonal used to repeat
-// every few panes, even in broad daylight.
-{
-  const { json, bin } = parseGlbBuffer(bytes('models/heroes/sk-seorin.glb'));
-  const glass = json.materials.find(m => m.emissiveTexture);
-  assert.equal(glass.emissiveTexture.texCoord, 1);
-  const mesh = json.meshes.flatMap(m => m.primitives)
-    .find(p => json.materials[p.material] === glass);
-  for (const slot of ['TEXCOORD_0', 'TEXCOORD_1', 'COLOR_0']) assert.ok(slot in mesh.attributes);
-  const pixels = index => {
-    const im = json.images[json.textures[index].source];
-    const { byteOffset = 0, byteLength } = json.bufferViews[im.bufferView];
-    return PNG.sync.read(bin.subarray(byteOffset, byteOffset + byteLength));
-  };
-  const day = pixels(glass.pbrMetallicRoughness.baseColorTexture.index);
-  const glow = pixels(glass.emissiveTexture.index);
-  assert.ok(day.width >= 48 && day.height >= 64);
-  const columns = 17 + 11;
-  assert.equal(glow.width, columns * 16);
-  assert.equal(glow.height, 34 * 20);
-  const suites = new Set();
-  let pairs = 0;
-  for (let y = 0; y < glow.height; y += 20) {
-    let row = '';
-    for (let x = 0; x < glow.width; x += 16) {
-      const i = 4 * ((y + 11) * glow.width + x);
-      assert.ok(glow.data[i] < 20, 'light spills across the vertical frame');
-      row += glow.data[i + 28] > 60 ? '1' : '0';
-    }
-    if (row.includes('111')) pairs++;
-    suites.add(row);
-  }
-  assert.ok(suites.size >= 18 && pairs > 8, 'vary floors and leave neighbouring suites lit');
-  const signs = JSON.parse(bytes('data/tower-names.json'));
-  assert.ok(!signs.some(([x,z,,,,,,label]) => label === 'SK 서린빌딩' && Math.hypot(x-203,z+366) < 10));
-}
 
 // The west flight spans a sloping pavement. Check the compressed surfaces
 // after the loader has applied both the node transforms and the site yaw.
@@ -147,4 +105,4 @@ const sk = checkLandmark({
   }
 }
 
-console.log('[PASS] Jonggak and Gwanghwamun facades (SFC, SK Seorin, Kyobo)', sfc, sk);
+console.log('[PASS] Jonggak and Gwanghwamun facades (SFC, Kyobo)', sfc);

@@ -44,7 +44,6 @@ const blocked = new Set();
 let tested = 0;
 for (const [tx, tz, id, ids, minimum] of [
   [-12, 3, 'hapjeong-mecenat-homes', [140, 149], 15],
-  [-2, 8, 'ls-yongsan-tower', [94], 5],
   [-3, 8, 'yongsan-prugio-summit', [211], 2]
 ]) {
   const key = tx + ',' + tz, cm = chunks[key];

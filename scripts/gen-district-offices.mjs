@@ -1,10 +1,12 @@
 // District offices. Each whole site stood as one block of the height of its tower:
 // Mapo-gu 58 m over 6,300 m2, Dobong-gu 86 m over 5,800 m2, Seongbuk-gu 55 m with its open gate
-// closed, Seongdong-gu 65 m over 2,200 m2.
+// closed, Seongdong-gu 65 m over 2,200 m2. The new Dongjak-gu Office replaces the old market of Sangdo-dong.
 import { gzipSync } from 'node:zlib';
 import { heightAt } from './bake-props.mjs';
-import { installSlab, pruneSigns } from './lib/slab-site.mjs';
+import { hideParcels, installSlab, pruneSigns } from './lib/slab-site.mjs';
 import { dobongOffice } from './lib/dobong-office.mjs';
+import { dongjakOffice } from './lib/dongjak-office.mjs';
+import { guroOffice } from './lib/guro-office.mjs';
 import { mapoOffice } from './lib/mapo-office.mjs';
 import { seongbukOffice } from './lib/seongbuk-office.mjs';
 import { seongdongOffice } from './lib/seongdong-office.mjs';
@@ -104,5 +106,63 @@ const facing=([bx,bz],[ax,az],x,z)=>{
   report(site.name,asset);
   installSlab(site,asset,coll,[block(box(...tower),L.top,0x86aea0),block(box(0,wide,0,back),L.podium,0xb0a898),block(box(wing[0],wing[1],back,wing[2]),L.wing,0xb0a898)],[2,2,2]);
 }
+{
+  const x=-3331,z=6916,{wide,at,box,lot}=facing([-3361.7,6958.9],[-3380.8,6912],x,z), D=84.6;
+  // The market halls stood on a slope. The plaza is one level, so the ground nodes under it follow.
+  const level=39.2, dem=level, ground=.06;
+  const slope={'-3380':[6910,37.6,37.4,37.5],'-3370':[6900,37.5,37.8,38.8,39.3,39.7,39.1],'-3360':[6900,38,38,38.8,39.3,39.8,40.5,40.8],'-3350':[6900,38,38,38.8,39.3,39.8,40.2],'-3340':[6890,38,38.1,38.2,38.8,39.3,39.8,40],'-3330':[6890,38.3,38.5,38.8,39.2,39.5,39.8,40.2],'-3320':[6900,38.9,39,39.6,39.9,40],'-3310':[6930,40.1,40.2]};      // x: first z, then heights every 10 m
+  const site={
+    id:'dongjak-gu-office',name:'동작구청',english:'Dongjak-gu Office',gu:'동작구',x,z,dem,h:ground+49.6,r:90,
+    at,wide,back:D,rear:95,tower:[1.4,32.6,8.4,56.6],hall:[0,59.9],tail:[19.9,43.3,95],
+    levels3:{ground,low:15,mid:29.4,box:24.6,top:49.6,row:4.15},
+    yards:[[[-4,-5],[54,-5],[54,7],[-4,7]],[[44,5],[59,5],[59,58],[44,58]]],lawns:[[-4,45,-15,-5.4],[60.5,69,10,56]],flags:[[14,-2.6],[17,-2.6],[20,-2.6]],
+    beds:[[-3,6,-9,-6],[8,17,-9,-6],[19,28,-9,-6],[30,39,-9,-6],[59,62,28,40],[59,62,42,54]],pines:[[52.5,-7,7.6],[42,-9,8.6],[33,-10.5,8],[14,-10,8.4],[2,-10,7.4]],
+    tile:'-7_13',levels:Object.entries(slope).flatMap(([a,[b,...r]])=>r.map((h,i)=>[+a,b+i*10,h,level])),pins:[{x,z,h:50,name:'동작구청',english:'Dongjak-gu Office'}],
+    parcels:[{index:442,was:7,h:11,tint:[176,170,160],at:[0,0],key:'082e7a8c788b1f46293fc8048e61182880be15379cdf50e467035d3bae8d2ee1',pts:lot(5,40,12,80)}],
+  };
+  const {asset,coll}=await dongjakOffice(site), L=site.levels3;
+  report(site.name,asset);
+  installSlab(site,asset,coll,[block(box(...site.tower),L.top,0xb0aaa0),block(box(0,34,5.9,14),L.mid,0xb0aaa0),block(box(32.6,57,14,60),L.box,0xa8a49c),block(box(0,59.9,57,D),L.low,0xb0aaa0)],[2,2,2,2]);
+  hideParcels(site.tile,[
+    {index:439,key:'69e896463e3eeef95869ee3fde8517c7c6d23f9c5e00945266195b567e9d9ee5'},
+    {index:440,key:'71520924323a2a2af856b59a303ec52e7f9317431cef33d154ec6a073614a23c'},
+    {index:445,key:'9817faed484f1a9f3e9790c67e3429fbcb84111d4c7897940860a4c55f7a93d9'},
+    {index:446,key:'53f3d7fe70f171254a19dda1a242f53174877fedc6e333fc802c11457ab10761'},
+    {index:447,key:'029ee888db77babf2cb7ebf8599b9d17bb16aafda4d75e0c865b2097d8230570'},
+    {index:448,key:'c54d23d322b9cb63b6877c380a621fd84c829b48e4b507c3645b531bef1b61a9'},
+    {index:449,key:'475cd45153a8be23db62a7c9ee7c9edf5cc359bdd1140c51ba8642042b747583'},
+    {index:450,key:'781901bddfe69cfe4b87887b1872be349158396d05e93066f6cb04232d92ac98'},
+    {index:451,key:'efb8501996e34888ad09dddfd7c2cb35b9a6b1f3ea0da8cdfcfe6ea183853862'},
+    {index:452,key:'03398b16e55ae0bd418db9e35676dd1e02388649800e542df782af2bdbe7c856'},
+    {index:453,key:'4ccf8a95f79bbf507ad93e6650016531a156f6ce00d7304777de737337606493'},
+    {index:454,key:'a9403abdd420ead22ac887d96a9efd1ec432f1d27a11751a57720d700c2062fd'},
+    {index:455,key:'82516d4eecf78a968b741aa83f6a754ae4d3168b3afcf47b42872da34a0aa52a'},
+    {index:456,key:'87b600bdc6b6b1afc3dcde5f96afce8f7341e7f29bd28cb2b01e364a57152f69'},
+    {index:457,key:'a7810d68c3e1aa74ff275d13c26db49904f17569fb8adbf2cb9376409c6ea98b'},
+    {index:458,key:'c936087fe17c7f85b5f207891509b22c334f563c6ec66063d0309ed21111cf8c'},
+    {index:459,key:'6b6b6da9076f7efad8a6e31d84499751f05c94c187a579320d9329fa621ebefe'},
+    {index:461,key:'4893ace1fba5c3acf26ed96cab3b54caecb76c996abc0264d4f1510c588118e9'},
+    {index:462,key:'5e17bbd9e93c835924a760496a409fb93def901f78a73949b297b11686f84738'},
+    {index:465,key:'c715ca9439e2b162bcb4c93d7fc56da05355dccd41b0f744d6476d670a81ac06'},
+    {index:464,key:'886b066816ee9a9426e390c290398cdf2ff0859f2d95a453dcf214a593d1400a'},
+  ]);
+}
+{
+  const x=-7992,z=7895,dem=heightAt(x,z),ground=+(20.2-dem).toFixed(2),up=v=>+(ground+v).toFixed(2);
+  const m=facing([-7941.9,7863],[-8024.2,7916.9],x,z), a=facing([-8025.6,7923.3],[-8001,7959.9],x,z);
+  const site={
+    id:'guro-gu-office',name:'구로구청',english:'Guro-gu Office',gu:'구로구',x,z,dem,h:up(32),r:95,
+    main:{...m,back:20},annex:{...a,back:13},levels3:{ground},
+    yard:[[8,-10],[40,-10],[40,-4.6],[8,-4.6]],flags:[[46,-3.4],[48.5,-3.4],[51,-3.4]],beds:[[2,11,-4,-1.4],[36,43,-4,-1.4],[53,70,-3.4,-1.4],[80,96,-3,-1],[4,26,-58,-56.6],[42,90,-58,-56.6]],
+    pines:[[6,-53,8],[14,-54.5,9],[22,-52.5,8.4],[45,-54,7.4]],lawns:[[1,28,-56.6,-50],[41,91,-56.6,-51]],
+    tile:'-16_15',pins:[{x,z,h:35,name:'구로구청',english:'Guro-gu Office'}],
+    parcels:[{index:183,was:17.5,h:14,tint:[186,186,182],at:[0,0],key:'88d6d8020ef3436d3ef640f33fb5a2afd760b3a4449d73425f8069fba157b7cd',pts:m.lot(3,95,3,17)}],
+  };
+  const {asset,coll}=await guroOffice(site);
+  report(site.name,asset);
+  installSlab(site,asset,coll,[block(m.box(0,m.wide,0,20),up(21),0xb8b8b4),block(a.box(0,a.wide,0,13),up(31),0x8c9290)],[2,2]);
+  // Two old blocks on what is a parking lot today (open satellite imagery, photographs).
+  hideParcels(site.tile,[{index:180,key:'20a94ba5dbff7080c2ad7310553abbb253f48856a644d000641864e1fc5ee753'},{index:181,key:'1d6ba5ccc16e9beebbfc54af595fd0a57ade252e0ad6df360ac80581937bbe1a'}]);
+}
 // Shop signs that hung on the old blocks.
-for(const tile of ['-14_0','-14_-1','12_-23','6_-6','10_0'])pruneSigns(tile);
+for(const tile of ['-14_0','-14_-1','12_-23','6_-6','10_0','-7_13','-16_15'])pruneSigns(tile);

@@ -1,0 +1,40 @@
+// Office towers of Seoul that stood as low-poly boxes. LS Yongsan Tower was one block of 122 m over its whole lot, without its steps.
+// node scripts/gen-office-towers.mjs --write | --check
+import { gzipSync } from 'node:zlib';
+import { heightAt } from './bake-props.mjs';
+import { installSlab, pruneSigns } from './lib/slab-site.mjs';
+import { ROOF, skSeorin } from './lib/sk-seorin.mjs';
+import { PARTS, levelOf, lsYongsan } from './lib/ls-yongsan.mjs';
+
+const report=(name,{buffer,tris,low})=>console.log(name,{tris,low,bytes:buffer.length,gzip:gzipSync(buffer).length});
+{
+  const x=-900.71,z=4267.32,dem=heightAt(x,z), lot=q=>q.map(([a,b])=>[+(a+x).toFixed(1),+(b+z).toFixed(1)]);
+  const site={
+    id:'ls-yongsan-tower',name:'LS용산타워',english:'LS Yongsan Tower',gu:'용산구',x,z,dem,h:121.7,r:62,low:15,
+    canopies:[{from:[-27.8,-1.2],to:[-29.1,-10.3],y:3.7,deep:4.5},{from:[-30.4,15],to:[-26.9,10.2],y:3.7,deep:4}],
+    yard:[[-38,-19],[-30.6,-21.7],[-29.1,-10.3],[-27.8,-1.2],[-26.4,9.5],[-39.7,28.2],[-47,33],[-68,21]],
+    beds:[[[-44,-8],[-41,-6],[-46,1],[-49,-1]],[[-52,3],[-49,5],[-55,13],[-58,11]]], pines:[],
+    tile:'-2_8',pins:[{x,z,h:122,name:'LS용산타워',english:'LS Yongsan Tower'}],
+    parcels:[{index:94,was:121.7,h:10,tint:[190,194,198],at:[-900.72,4267.31],key:'a096685b4ee3331a3ce7c5bfeb41ca4c1317fbf7b8d5457b64b8e6a3920b9303',pts:lot([[-12,-6],[16,-9],[34,0],[36,14],[0,20],[-18,8]])}],
+  };
+  const {asset,coll}=await lsYongsan(site);
+  report(site.name,asset);
+  // Far blocks: a rectangle round each step, given as middle, width, depth and turn. The last one is the bowl on the roof.
+  const far=(cx,cz,w,d,turn,n,color=0xb4bac2)=>[cx,-6,cz,w,levelOf(n-1)+5.6+6,d,turn,color];
+  installSlab(site,asset,coll,[far(9,3,64,30,-.14,25),far(-25,20,24,17,.93,20),far(42,-12,11,11,.95,20),[3,110,1,27,site.h-110,20,0,0xb9bec4]],[2,2,2,0]);
+}
+{
+  // Metres along the south wall from its right end as seen, and metres back from it.
+  const x=203.02,z=-366.3,dem=heightAt(x,z),at=(a,d)=>[+(25.7-a).toFixed(2),+(16.75-d).toFixed(2)], lot=q=>q.map(([a,d])=>at(a,d)).map(([a,b])=>[+(a+x).toFixed(1),+(b+z).toFixed(1)]);
+  const site={
+    id:'sk-seorin',name:'SK 서린빌딩',english:'SK Seorin Building',gu:'종로구',x,z,dem,h:160.2,r:48,at,wide:51.4,back:33.4,
+    yards:[[[-3,-9],[54.4,-9],[54.4,2],[-3,2]],[[-3,2],[1,2],[1,35],[-3,35]],[[51,2],[54.4,2],[54.4,35],[51,35]],[[-3,32],[54.4,32],[54.4,37.4],[-3,37.4]]],
+    beds:[[2,17,-8,-6],[34,49,-8,-6]],pines:[],
+    tile:'0_-1',pins:[{x,z,h:160,name:'SK 서린빌딩',english:'SK Seorin Building'}],
+    parcels:[{index:64,was:160.2,h:8,tint:[92,94,94],at:[203.02,-366.3],key:'be04fad4da66d445fb0e928dbafc3cd9682ad331b5dd8c91e8c40edbbbbfd74c',pts:lot([[10,9],[41,9],[41,24],[10,24]])}],
+  };
+  const {asset,coll}=await skSeorin(site);
+  report(site.name,asset);
+  installSlab(site,asset,coll,[[0,-6,0,51.4,ROOF+7,33.4,0,0x64686a],[0,ROOF-6,0,43,site.h-ROOF+6,22,0,0x55524d]],[2,2]);
+}
+for(const tile of ['-2_8','0_-1'])pruneSigns(tile);

@@ -54,12 +54,8 @@ function checkYongsanLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris,
   return { id, triangles, bytes: glb.length };
 }
 
-const lsTower = checkYongsanLandmark({
-  id: 'ls-yongsan-tower', chunkFile: 'chunks/c_-2_8.bin', name: 'LS용산타워', enName: 'LS Yongsan Tower',
-  h: 121.7, ptsLen: 20, maxTris: 2000, maxBytes: 90000, minTopMargin: -8
-});
 const summit = checkYongsanLandmark({
   id: 'yongsan-prugio-summit', chunkFile: 'chunks/c_-3_8.bin', name: '용산 푸르지오 써밋', enName: 'Yongsan Prugio Summit',
   h: 155.0, ptsLen: 8, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
 });
-console.log('[PASS] Sinyongsan & Yongsan Station facades (LS Yongsan Tower, Yongsan Prugio Summit)', lsTower, summit);
+console.log('[PASS] Sinyongsan & Yongsan Station facades (Yongsan Prugio Summit)', summit);

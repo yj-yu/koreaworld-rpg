@@ -22,7 +22,8 @@ const body = () => (bP ||= Promise.all([
   import(/* @vite-ignore */ appExtUrl('../metro/metro-entrance.js')),
   import(/* @vite-ignore */ appExtUrl('../metro/capital-network.js')),
   import(/* @vite-ignore */ appExtUrl('prop-wear.js')),
-]).then(([m, { createMetroWalk }, entrances, { capitalNetwork }, { wearProp }]) => (B = m.default({ capitalNetwork, entrances, createMetroWalk, THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n3, matchKorean, J, wearProp }))));
+  import(/* @vite-ignore */ appExtUrl('../lib/fresh-sheet.js')),
+]).then(([m, { createMetroWalk }, entrances, { capitalNetwork }, { wearProp }, { freshSheet }]) => (B = m.default({ capitalNetwork, entrances, createMetroWalk, THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n3, matchKorean, J, wearProp, freshSheet }))));
 export let SEOUL_METRO_LINES = {};
 export const loadSubwayMeta = () => body().then(b => b.loadSubwayMeta());
 if (!import.meta.env?.PROD) await loadSubwayMeta();

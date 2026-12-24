@@ -117,6 +117,31 @@ export function bareCloth(t, piece, above) {
   const keep = []; for (let i = 0; i < t.length; i += 3) if (!(gone[t[i]] && gone[t[i + 1]] && gone[t[i + 2]])) keep.push(t[i], t[i + 1], t[i + 2]);
   return keep;
 }
+// Sleeves end round the forearm. Cloth that also follows the hand is torn open at the cuff as soon as the hand bends or turns,
+// so what a sleeve gave to the hand and its fingers goes to the forearm, and a cuff that lay on the ball of the hand is drawn
+// in to the width it has at the wrist. at: points of the piece, list: fitBones(). Changes the lists it gets.
+export function cuffs(at, joints, weights, list) {
+  const up = list.map(b => list.findIndex(o => o.name === b.parent)), wrist = list.map((b, i) => { while (i >= 0 && !/^Wrist/.test(list[i].name)) i = up[i]; return i; });
+  const sides = new Map(), side = w => { if (!sides.has(w)) { const p = list[w].bindP, a = list[up[w]].bindP; sides.set(w, { p, along: unit(sub(p, a)), near: [], past: [] }); } return sides.get(w); };
+  for (let i = 0; i < joints.length; i += 4) {
+    let hand = 0, w = -1, slot = -1;
+    for (let k = i; k < i + 4; k++) if (weights[k] && wrist[joints[k]] >= 0) { hand += weights[k]; w = wrist[joints[k]]; weights[k] = 0; slot = k; }
+    if (!hand) continue;
+    for (let k = i; k < i + 4; k++) if (weights[k] && joints[k] === up[w]) slot = k;
+    joints[slot] = up[w]; weights[slot] += hand; side(w);
+  }
+  for (let w = 0; w < list.length; w++) if (/^Wrist/.test(list[w].name)) side(w);
+  for (const [w, s] of sides) {
+    for (let i = 0; i < at.length; i += 3) {
+      let lead = i / 3 * 4; for (let k = lead + 1; k < i / 3 * 4 + 4; k++) if (weights[k] > weights[lead]) lead = k;
+      if (joints[lead] !== up[w]) continue;
+      const d = [at[i] - s.p[0], at[i + 1] - s.p[1], at[i + 2] - s.p[2]], t = dot(d, s.along), r = [d[0] - s.along[0] * t, d[1] - s.along[1] * t, d[2] - s.along[2] * t], l = Math.hypot(...r);
+      if (t > -.035 && t < -.008) s.near.push(l); if (t > -.008) s.past.push([i, t, r, l]);
+    }
+    if (s.near.length < 8 || !s.past.length) continue; const most = s.near.sort((a, b) => a - b)[Math.floor(s.near.length * .8)];
+    for (const [i, t, r, l] of s.past) { const k = Math.min(1, most / (l || 1)), e = t > 0 ? t * .5 : t; for (let c = 0; c < 3; c++) at[i + c] = s.p[c] + s.along[c] * e + r[c] * k; }
+  }
+}
 // Light that still reaches every body point after hair and clothes are on.
 export function shadeOf(body, pieces) {
   const s = body.a.shade.slice(); for (const p of pieces) { const q = p.a.shade; for (let i = 0; i < q.length; i++) s[i] *= q[i]; } return s;

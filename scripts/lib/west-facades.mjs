@@ -18,7 +18,7 @@ const models = {
   },
   hongdae: { l7: ['l7-hongdae'], lg: ['lg-palace-hongdae'] },
   sinchon: { hyundai: ['sinchon-dept-store'], uplex: ['uplex-sinchon'] },
-  yongsan: { prugio: ['yongsan-prugio-summit'], residence: ['yongsan-summit-residence'], ls: ['ls-yongsan-tower'] }
+  yongsan: { prugio: ['yongsan-prugio-summit'], residence: ['yongsan-summit-residence'] }
 };
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'inherit' });
 
@@ -47,7 +47,7 @@ export function buildStation(station) {
         // L7 packs its vertex colours in its generator. LG is already plain
         // glTF. Registered facades retain the community format (no meshopt).
         if (source === 'lg') copyFileSync(raw[i], path);
-        else if (i === 0 && ['hyundai', 'uplex', 'ls', 'prugio', 'mecenat', 'delight'].includes(source)) {
+        else if (i === 0 && ['hyundai', 'uplex', 'prugio', 'mecenat', 'delight'].includes(source)) {
           run(process.execPath, ['node_modules/gltfpack/cli.js', '-i', raw[i], '-o', path,
             '-km', '-vpi', '-vp', '16', '-vt', '13', '-vn', '8']);
         } else if (source !== 'l7') {

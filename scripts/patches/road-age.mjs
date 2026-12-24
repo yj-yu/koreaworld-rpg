@@ -349,8 +349,22 @@ if(uRoadAge>.5&&far<900.&&tU>.01&&tAs<.5&&ballast<.5){
   court=S(.27,.45,lotAt.a+.3*(tMs-.5)+.1*(tMi-.5))*swept;
   bare=S(.12,.5,lotAt.b)*swept*(1.-court);
   if(court>.001){
-    float grain=uFw<.03?(trN(r03(vTrL.xz,97.,1024.))-.5)*(1.-S(.005,.03,uFw)):0.,pack=S(.42,.62,tMs+.15*(tMi-.5));
-    tB=mix(tB,mix(vec3(.305,.262,.202),vec3(.235,.197,.148),pack)*(.86+.2*tMc+.1*tMi)*(1.+.5*grain),court);
+    // Each size of grain lies on a lattice turned its own way and stops before a pixel holds two cells, or they line up as a weave.
+    float pack=S(.42,.62,tMs+.15*(tMi-.5)),grit=.24*(trN(mat2(.6,.8,-.8,.6)*r03(vTrL.xz,4.3,1024.)+1500.)-.5)*(1.-S(.04,.11,uFw));
+    if(uFw<.03){
+      grit+=.5*(trN(mat2(.8,.6,-.6,.8)*r03(vTrL.xz,17.,1024.)+1500.)-.5)*(1.-S(.012,.03,uFw));
+      if(uFw<.017)grit+=.95*(trN(mat2(.28,.96,-.96,.28)*r03(vTrL.xz,41.,1024.)+1500.)-.5)*(1.-S(.007,.017,uFw))+.8*(trN(mat2(-.6,.8,-.8,-.6)*r03(vTrL.xz,103.,1024.)+1500.)-.5)*(1.-S(.003,.008,uFw));
+      // Small stones, a few to the square metre, each lit on one side.
+      vec2 bed=mat2(.96,.28,-.28,.96)*r03(vTrL.xz,6.,1024.)+1500.,cel=floor(bed);
+      float pick=trH(cel+7.);
+      vec2 off=bed-cel-.25-.5*vec2(trH(cel+19.),trH(cel+43.));
+      float size=.05+.09*fract(pick*37.);
+      grit+=step(.8,pick)*(1.-S(size*.7,size,length(off)))*(.35+4.*off.x+.8*(fract(pick*91.)-.5))*(1.-S(.006,.025,uFw));
+    }
+    // Faint strokes of the broom.
+    vec2 stroke=mat2(.8,-.6,.6,.8)*r03(vTrL.xz,1.,1024.)+1500.;
+    grit+=.09*(trN(stroke*vec2(.45,9.)+tMs*2.)-.5)*(1.-pack)*(1.-S(.02,.06,uFw));
+    tB=mix(tB,mix(vec3(.305,.262,.202),vec3(.235,.197,.148),pack)*(.86+.2*tMc+.1*tMi)*(1.+.6*grit),court);
   }
   if(bare>.001){
     float old=S(.40,.45,tMc+.2*(tMs-.5)+.07*(tMi-.5));

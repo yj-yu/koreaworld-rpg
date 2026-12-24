@@ -1,15 +1,12 @@
-// Roofs and facade relief for two finished towers: LS Yongsan Tower and Meritz
-// Tower. Their Blender exporters (west_ls.py, block_meritz.py) made the walls
-// and textures. This adds geometry to those files, keeps both draws and both
-// textures, and always starts from the walls in commit BASE, so it can be rerun.
+// Roof and facade relief for Meritz Tower. Its Blender exporter (block_meritz.py)
+// made the walls and textures. This adds geometry to the file, keeps both draws and
+// both textures, and always starts from the walls in commit BASE, so it can be rerun.
 //
 // Satellite view (Esri World Imagery, looked at only):
 //   Meritz, a green waterproof roof with a pale parapet, a white helipad ring in
 //   the north-western part and packed cooling plant along the south-eastern half.
-//   LS, a white faceted bowl around the helipad on the long axis and a blue glazed
-//   slope framed in white at the head of the south front.
-// The size of the plant, bowl height, glazing height, ledges and frames are estimates.
-// The game draws the blocks below: roof deck at 121.15 m (LS) and 143.3 m (Meritz).
+// The size of the plant, ledges and frames are estimates.
+// The game draws the block below: roof deck at 143.3 m.
 //
 // node scripts/gen-hero-tower-roofs.mjs [output folder] [id]
 import { execFileSync } from 'node:child_process';
@@ -79,43 +76,6 @@ function meritz(kit) {
 const SWATCH = Object.fromEntries(['ivory', 'satin', 'shade', 'slate', 'iron', 'edge', 'deep', 'gold', 'light', 'strut', 'reveal', 'pane']
   .map((k, i) => [k, [(768+i%4*64+32)/1024, (486+Math.floor(i/4)*72+36)/1024]]));
 
-function yongsan(kit, tag) {
-  const ring = footprint('-2_8', 121.7, 10), H = 121.15, t = tag;
-  const podium = 12.65, pitch = 4.18;
-  ring.forEach((p, i) => {
-    const w = new Wall(kit, ring, i);
-    // A hood at the head of every ribbon window. Storey 15 is the louvre belt.
-    for (let f = 5; f < 20; f++) if (f !== 15) {
-      const y = podium + (f-4)*pitch;
-      w.ledge(0, w.w, y-.04, y+.22, .17, .52, t.ivory, { under: t.reveal });
-    }
-    if (w.w < 60) return;
-    // South front: blue glazed slope inside the white gable, below the name.
-    const c = w.w/2, [y0, y1] = [108.7, 114.6], [b, a] = [10.2, 4.7], d = .34;
-    w.pane(c-b-.7, c+b+.7, y0-.5, y1+.5, d-.04, t.ivory, 0, c-a-.7, c+a+.7);
-    w.pane(c-b, c+b, y0, y1, d, t.pane, 0, c-a, c+a);
-    for (let k = 1; k < 8; k++) { const q = k/4-1; w.fin(c+q*b, .12, y0, y1, d, d+.1, t.satin, t.edge, c+q*a); }
-    for (const k of [1/3, 2/3]) { const h = b+(a-b)*k, y = y0+(y1-y0)*k; w.pane(c-h, c+h, y-.05, y+.05, d+.07, t.satin); }
-  });
-  // White coping, then the faceted bowl that carries the helipad.
-  kit.parapet(ring, H-1.5, H+1.15, .3, .45, t.ivory, t.satin);
-  kit.deck(offset(ring, -.45), H+.05, t.strut);
-  const long = ring.map((p, i) => [p, ring[(i+1)%10]]).sort((p, q) => Math.hypot(q[1][0]-q[0][0], q[1][1]-q[0][1]) - Math.hypot(p[1][0]-p[0][0], p[1][1]-p[0][1]))[0];
-  const ax = unit(...(long[0][0] < long[1][0] ? long : [long[1], long[0]])), at = place([0, 3.5], ax);
-  const hex = (u, v, s) => [[-u, 0], [-s, -v], [s, -v], [u, 0], [s, v], [-s, v]].map(p => at(...p));
-  const foot = hex(27, 13, 14), rim = hex(23, 11.7, 12), lip = hex(21.6, 10.8, 11.2), floor = H+3.3, y = H+5;
-  foot.forEach((p, i) => {
-    const j = (i+1)%6, q = foot[j], n = [(p[0]+q[0])/2, 2, (p[1]+q[1])/2-3.5];
-    kit.face([[p[0],H,p[1]], [q[0],H,q[1]], [rim[j][0],y,rim[j][1]], [rim[i][0],y,rim[i][1]]], n, t.ivory);
-    kit.face([[lip[i][0],floor,lip[i][1]], [lip[j][0],floor,lip[j][1]], [lip[j][0],y,lip[j][1]], [lip[i][0],y,lip[i][1]]], [-n[0], 0, -n[2]], t.satin);
-  });
-  kit.band(lip, rim, y, t.ivory);
-  kit.deck(lip, floor, t.strut);
-  kit.helipad(...at(3, 0), ax, floor+.06, 7.4, t.ivory, 20);
-  kit.box(...at(-12.5, 0), ax, 6, 9, floor, floor+3, t.satin, { top: t.shade });
-  for (const [u, v] of [[-31, 15], [-26.6, 15.6], [30.5, -2], [30.5, 3.4], [34.5, .5]]) kit.unit(...at(u, v), ax, 3.6, 3.4, H+.05, 1.9, t.satin);
-  kit.box(...at(-20, 14.6), ax, 7, 3.6, H, H+2.6, t.satin, { top: t.shade });
-}
 
 // Swatch names pass through Kit as colours; the writer turns them into UVs.
 const tags = {}, uvOf = new Map();
@@ -179,5 +139,4 @@ async function extend(id, build, textured) {
   console.log(id, '+', triangles(kit)[0], 'triangles', readFileSync(file).length, 'bytes');
 }
 
-await extend('ls-yongsan-tower', yongsan, true);
 await extend('meritz-tower', meritz, false);

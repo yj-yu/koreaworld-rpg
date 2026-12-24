@@ -28,7 +28,7 @@ node scripts/grade-mojeongyo.mjs --write
 node scripts/patches/mojeongyo.mjs --write
 node scripts/gen-mojeongyo.mjs --write
 node scripts/fit-mojeongyo-crossings.mjs
-node scripts/gen-jonggak-gwanghwamun.mjs sk-seorin --check
+node scripts/gen-office-towers.mjs --check
 node tests/mojeongyo.mjs
 node tests/road-paint.mjs
 node tests/citizen-outing.mjs

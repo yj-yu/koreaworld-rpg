@@ -54,7 +54,7 @@ const YARD = 48;                  // 거점 건물이 길에서 이 안이면(m)
 const LEGS = 90;                  // 멀리 갈 때 나눠 달리는 토막 수의 끝
 const INLAND = 1500;              // 받아 둔 길의 끝이 아니라 안쪽 길에서 멈추는 것을 몇 m로 치나
 const RIDE = 100;                 // 사람을 태우고 멀리 가는 차가 길이 막힌 것으로 보는 시간(초)
-const CIRCLE = 180;               // 태우고 가는 차가 이만큼(초) 목적지에 100 m도 가까워지지 못하면 그만 달린다
+const CIRCLE = 480;               // 태우고 가는 차가 이만큼(초) 목적지에 100 m도 가까워지지 못하면 그만 달린다
 const NEARLY = [[5, 28], [14, 75]]; // 막힌 지 이만큼(초) 됐고 이만큼(m) 가까우면 거기서 내린다
 const BESIDE = [8, 24];           // 설 자리로 가는 길을 바로 그 사고 차가 막았다: 이만큼(초) 섰고 신고 자리가 이만큼(m) 안에 보이면 거기서 내린다
 const JAM = 18;                   // 안 보이는 데서 이만큼(초) 막히면 막힌 줄 앞에서 이어 온다
@@ -62,7 +62,9 @@ const HOLD = 1e6;
 // 서울 밖은 둘레 1.2 km의 길만 있고 900 m쯤마다 다시 만들어진다(src/traffic/index.js). 먼 거점으로는 지금 있는 길 가운데 거기에 가장 가까워지는 데까지 가고, 길이 바뀔 때마다 이어 간다
 const REACH = [12000, 60000];     // 거점을 찾는 거리(m): 서울, 서울 밖
 const STAGE = 25;                 // 토막 끝이 이만큼(m) 남으면 다음 토막을 찾는다
-const RIM = 800;                  // 길을 받은 자리에서 이만큼(m) 넘게 떨어진 막다른 끝은 받아 둔 길의 끝이다
+const WAYS = 1200;                // 교통이 길을 받아 오는 거리(m, src/traffic/index.js roadWaysAround)
+const KEEP = 400;                 // 고른 토막 끝을 바꾸려면 이만큼(m)은 나아야 한다
+const RIM = 800;                  // 길을 받은 자리에서 이만큼(m) 넘게 떨어진 막다른 끝은 받아 둔 길의 끝이다(칸을 물어볼 수 없을 때)
 const HURRY = 4, HELD = 20;        // 우선신호: 건너편 녹색을 몇 배 더 빨리 넘기나, 이쪽 녹색을 붙잡는 한도(초)
 const GO = 0, GO_LEFT = .25;        // src/traffic/signals.js SIGNAL_VEH
 
@@ -397,7 +399,7 @@ export function createDispatch(c) {
     const o = { kind: run.kind, x: to.x, z: to.z, y: c.ground(to.x, to.z), along, min: gap, reach, far: true, onEnd: run.o.onEnd };
     const S = goals(run, o, to);
     const m = run.ag.motion;
-    Object.assign(run, { o, to, x: o.x, z: o.z, y: o.y, state: 'drive', carry: true, stage: null, plan: null, still: 0, lost: 0, look: 0, quiet: !siren, trip: null, trail: null, sat: 0, best: Infinity, lag: 0, stops: S, there: onStop, fail: onFail, left: hypot(o.x - m[4], o.z - m[6]) * 1.35 });
+    Object.assign(run, { o, to, x: o.x, z: o.z, y: o.y, state: 'drive', carry: true, stage: null, plan: null, still: 0, lost: 0, look: 0, quiet: !siren, trip: null, trail: null, bound: null, sat: 0, best: Infinity, lag: 0, stops: S, there: onStop, fail: onFail, left: hypot(o.x - m[4], o.z - m[6]) * 1.35 });
     run.ag.sr = siren; run.ag.sig = 0; if (siren) c.barNow(run.ag);
     if (!S.length && !run.ag.edge?.kr) { failed(run, 'road'); return false; }
     again(run);
@@ -405,13 +407,19 @@ export function createDispatch(c) {
   }
   const goals = (run, o, to) => { const kr = !!run.ag.edge?.kr, S = stopsFor(o).filter(q => !!q[0].kr === kr); return S.length ? S : (to.name ? front(to, run.ag.len, kr) : stopsFor({ ...o, reach: 520 }).filter(q => !!q[0].kr === kr)).slice(0, 4); };
   const beyond = ({ plan: p, x, z }) => { const q = at(p.e, p.s); return hypot(x - q[0], z - q[1]) * 1.35; }; // 토막 끝에서 목적지까지(직선으로 어림)
+  /** 길 e의 끝 너머가 아직 받지 않은 칸인가. 바닷가나 막다른 골목의 끝은 아니다 */
+  function rim(e, x, z, cx, cz) {
+    const roads = G()?.streamer?.roadsOfChunk, i = floor((x + e.dx1 * 60) / 500), j = floor((z + e.dz1 * 60) / 500), out = (k, o) => k < floor((o - WAYS) / 500) || k > floor((o + WAYS) / 500);
+    return out(i, cx) || out(j, cz) || (roads ? roads(i, j, true) === null : max(abs(x - cx), abs(z - cz)) > RIM);
+  }
   /** 목적지가 지금 받아 둔 길 밖이다: 차가 선 길에서 갈 수 있는 길 가운데 목적지에 가까워지는 길까지의 한 토막. 없으면 null.
    *  받아 둔 길이 끊기는 데(edge)를 먼저 고른다: 거기까지 가면 다음 길을 받는다. 고속도로처럼 잠깐 멀어져야 하는 길도 간다. 한 번 갔던 끝은 다시 고르지 않는다 */
   function stage(run) {
     const { ag, to } = run, from = ag.edge, m = ag.motion, next = new Map(), Q = heap(), cost = new Map([[from, 0]]), back = new Map(), all = around(m[4], m[6], 7);
     for (const e of all) if (!e.cf && !!e.kr === !!from.kr) { const L = next.get(e.u); if (L) L.push(e); else next.set(e.u, [e]); }
     const map = c.edges?.() || all, now = map[map.length - 1], trail = run.trail ||= []; if (trail.length > LEGS) return null;
-    if (run.mapAt?.now !== now) run.mapAt = { now, x: m[4], z: m[6] }; const { x: cx, z: cz } = run.mapAt; // 지금 길을 받은 자리: 여기서 멀리 떨어진 막다른 끝만 이어지는 길로 본다
+    if (run.mapAt?.now !== now) run.mapAt = { now, x: m[4], z: m[6] }; const last = run.bound; for (const t of trail) if (hypot(t.x - m[4], t.z - m[6]) < 150) t.done = true; // 가 본 끝
+    const { x: cx, z: cz } = run.mapAt; // 지금 길을 받은 자리: 여기서 멀리 떨어진 막다른 끝만 이어지는 길로 본다
     let best = null, bestK = Infinity, n = 0; Q.push(0, from);
     while (Q.size && ++n < 6000) {
       const [k, e] = Q.pop(); if (k > cost.get(e)) continue;
@@ -420,15 +428,20 @@ export function createDispatch(c) {
         const uturn = f.v === e.u; if (f === e) continue; if (!uturn) open = true;
         if (c.banned?.(e, f)) continue;
         const dot = e.dx1 * f.dx0 + e.dz1 * f.dz0; if (!uturn && (dot < -.6 || e.laneRoutes && !e.laneRoutes.some(r => r?.includes(f)))) continue;
-        const w = k + f.L * (f.c <= 2 ? 1 : 1.25) + (uturn ? UTURN : dot < .8 ? 40 : 0); if (w >= (cost.get(f) ?? Infinity)) continue;
+        const w = k + f.L * (f.c <= 2 ? 1 : f.c === 3 ? 1.15 : 1.4) + (uturn ? UTURN : dot < .8 ? 40 : 0); if (w >= (cost.get(f) ?? Infinity)) continue;
         cost.set(f, w); back.set(f, e); Q.push(w, f);
       }
       if (e === from) continue;
-      const [x, z] = at(e, e.L - 1), g = hypot(x - to.x, z - to.z) + k * .5 + (e.c <= 2 ? 0 : 60) + (open || max(abs(x - cx), abs(z - cz)) < RIM ? INLAND : 0);
-      if (g < bestK && !trail.some(t => (t.done || t.map !== now) && hypot(t.x - x, t.z - z) < 60)) { bestK = g; best = [e, x, z]; }
+      const [x, z] = at(e, e.L - 1), g = hypot(x - to.x, z - to.z) + k * .5 + (e.c <= 2 ? 0 : e.c === 3 ? 90 : 200) + (open || !rim(e, x, z, cx, cz) ? INLAND : 0) - (last && !last.done && hypot(last.x - x, last.z - z) < 250 ? KEEP : 0); // 길을 새로 받아도 가던 쪽으로
+      if (g < bestK && !trail.some(t => t.done && hypot(t.x - x, t.z - z) < 60)) { bestK = g; best = [e, x, z]; }
     }
     if (!best) return null;
-    const [end, x, z] = best, last = trail[trail.length - 1]; if (last?.map === now && !last.done) Object.assign(last, { x, z }); else trail.push({ x, z, map: now });
+    const [end, x, z] = best;
+    if (last && !last.done && hypot(last.x - x, last.z - z) < 250) Object.assign(last, { x, z });
+    else { // 다른 끝으로 바꾼다. 두 끝 사이를 오가지 않게, 세 번째 고르는 끝은 가 본 것으로 친다
+      const old = trail.find(t => !t.done && hypot(t.x - x, t.z - z) < 250), t = old || { x, z, n: 0 }; if (!old) trail.push(t);
+      Object.assign(t, { x, z }); if (++t.n > 2) { t.done = true; return stage(run); } run.bound = t;
+    }
     const tree = new Map(); let e = back.get(end), nx = end, d = end.L - 2;
     while (e) { tree.set(e, { n: nx, d }); d += e.L; nx = e; e = back.get(e); }
     return { e: end, s: end.L - 2, tree, end: from, stage: true };
@@ -620,7 +633,7 @@ export function createDispatch(c) {
       // 길 그래프가 다시 만들어졌거나 다른 길로 들어섰거나 신고 자리가 옮겨졌다: 지금 있는 데서 다시 찾는다
       if (run.carry) {
         if (d < 0 || p.e.dead) { if (ag.edge?.dead && (run.lost += dt) > 30) failed(run, 'road'); else again(run); continue; }
-        if (run.stage && d < STAGE && ag.edge === p.e) { const t = run.trail?.[run.trail.length - 1]; if (t) t.done = true; again(run); /* 길이 새로 받아지기 전에 토막 끝에 닿았다 */ if (run.job || !run.plan || run.state !== 'drive') continue; d = left(ag, run.plan); }
+        if (run.stage && d < STAGE && ag.edge === p.e) { const t = run.bound; if (t) t.done = true; again(run); /* 길이 새로 받아지기 전에 토막 끝에 닿았다 */ if (run.job || !run.plan || run.state !== 'drive') continue; d = left(ag, run.plan); }
       }
       else if (d < 0 || p.e.dead || run.look === 1) {
         if ((run.lost += dt) > 12) { end(run, 'stuck'); continue; }

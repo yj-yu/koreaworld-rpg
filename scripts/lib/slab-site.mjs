@@ -225,7 +225,7 @@ export function installSlab(site,asset,coll,shapes,walls) {
     }
   };
   installRetail({x,z,dem:heightAt(x,z),fitHeight,origin:manifest.origin,addresses:site.pins},{
-    id,name,gu:site.gu,h,r,near:1250,pre:330,ev:750,emissiveNight:1.05,walkableRoof:true,
+    id,name,gu:site.gu,h,r,near:1250,pre:330,ev:750,emissiveNight:1.05,walkableRoof:true,yOff:undefined, // a lift of the model it replaces does not fit this one
     coll:coll.map(c=>({...c,pts:c.pts.map(p=>p.map(v=>+v.toFixed(2)))})),
   },asset,shapes.map(([cx,y,cz,w,H,d,ry,color])=>
     ['b',fixed(cx),y,fixed(cz),fixed(w),fixed(H),fixed(d),fixed(ry),color]),english,walls);

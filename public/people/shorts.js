@@ -50,13 +50,21 @@ export function sunk(v, normal, t, pieces) {
 // Below the coat's hem it hangs on almost straight, as cloth does that a coat holds together, opens slowly and stays off the legs. The room it keeps and how fast it opens are estimates (추정).
 // q: points of the skirt (changed in place), coats: [{ at: points, joints }] of what hangs over it, arm: per bone of the body,
 // middle: [x, z] of the hips, skin: points of the body, skinJoints: their joints.
+const STEP = .02; // metres between two points of the coat that are looked at
 const ROWS = .03, AROUND = 64, ROOM = .01, OPEN = .18, CLEAR = .006; // metres a row is high, cells around the body, metres between skirt and coat, how much wider a metre further down, metres the skirt stays off the legs
 export function underCoat(q, coats, arm, middle, skin = null, skinJoints = null) {
   if (!coats.length) return 0;
   const [cx, cz] = middle, side = (x, z) => Math.floor((Math.atan2(x - cx, z - cz) / (2 * Math.PI) + 1) * AROUND) % AROUND, row = y => Math.floor(y / ROWS), W = 80, far = new Float32Array(W * AROUND).fill(9), legs = new Float32Array(W * AROUND), low = new Float32Array(AROUND).fill(9); let top = 0, bottom = 9;
   for (let i = 1; i < q.length; i += 3) { top = Math.max(top, q[i]); bottom = Math.min(bottom, q[i]); }
-  for (const { at, joints } of coats) for (let i = 0; i < at.length; i += 3) {
-    const y = at[i + 1], r = row(y); if (arm[joints[i / 3 * 4]] || y > top + ROWS || r < 0 || r >= W) continue; const k = side(at[i], at[i + 2]), c = r * AROUND + k; far[c] = Math.min(far[c], Math.hypot(at[i] - cx, at[i + 2] - cz)); low[k] = Math.min(low[k], y);
+  const inside = (x, y, z) => { const r = row(y); if (y > top + ROWS || r < 0 || r >= W) return; const k = side(x, z), c = r * AROUND + k; far[c] = Math.min(far[c], Math.hypot(x - cx, z - cz)); low[k] = Math.min(low[k], y); };
+  for (const { at, joints, t = [] } of coats) {
+    for (let i = 0; i < at.length; i += 3) if (!arm[joints[i / 3 * 4]]) inside(at[i], at[i + 1], at[i + 2]);
+    // the light shapes have so few points that whole cells stayed empty and the skirt came out there: go along the cloth between them
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [t[i] * 3, t[i + 1] * 3, t[i + 2] * 3]; if (arm[joints[a / 3 * 4]] || arm[joints[b / 3 * 4]] || arm[joints[c / 3 * 4]] || Math.min(at[a + 1], at[b + 1], at[c + 1]) > top + ROWS) continue;
+      const n = Math.min(12, Math.ceil(Math.max(Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]), Math.hypot(at[a] - at[c], at[a + 1] - at[c + 1], at[a + 2] - at[c + 2]), Math.hypot(at[b] - at[c], at[b + 1] - at[c + 1], at[b + 2] - at[c + 2])) / STEP)); if (n < 2) continue;
+      for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) { const p = u / n, q = v / n, w = 1 - p - q; inside(at[a] * w + at[b] * p + at[c] * q, at[a + 1] * w + at[b + 1] * p + at[c + 1] * q, at[a + 2] * w + at[b + 2] * p + at[c + 2] * q); }
+    }
   }
   if (skin) for (let i = 0; i < skin.length; i += 3) { const y = skin[i + 1], r = row(y); if (arm[skinJoints[i / 3 * 4]] || y > top || y < bottom - ROWS || r < 0 || r >= W) continue; const c = r * AROUND + side(skin[i], skin[i + 2]); legs[c] = Math.max(legs[c], Math.hypot(skin[i] - cx, skin[i + 2] - cz)); }
   // a cell and the ones around it: nothing is known between two points of the coat, and a padded coat is narrower at every seam

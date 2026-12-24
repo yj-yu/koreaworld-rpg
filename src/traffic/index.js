@@ -487,10 +487,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (first) { r.initTexture(signTex); w = r.properties.get(signTex).__webglTexture; if (!w) return; }
     const gl = r.getContext(), cx = sCv.getContext('2d');
     r.state.bindTexture(3553, w); r.state.pixelStorei(37440, true); r.state.pixelStorei(37441, false);
-    // 한 프레임에 칸 3개까지만(새 이름이 몰려도 글자 그리기, 업로드, 밉맵을 여러 프레임에 나눈다). 처음 한 번은 64칸 모두
+    // 한 프레임에 칸 1개만(칸 하나에 휴대폰에서 2~3 ms, 새 이름이 몰려도 글자 그리기, 업로드, 밉맵을 여러 프레임에 나눈다). 처음 한 번은 64칸 모두
     let n = 0;
     for (const [c, v] of sQ) {
-      if (!first && n++ >= 3) break;
+      if (!first && n++) break;
       sQ.delete(c);
       const x = (c & 3) * 512, y = (c >> 2) * 128;
       cx.setTransform(1, 0, 0, 1, -x, -y);
