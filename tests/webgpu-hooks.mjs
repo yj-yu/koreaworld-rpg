@@ -39,6 +39,11 @@ try {
       const { n, x, z, at: [dx, dz] } = dogs[kind];
       assert.ok(n > 150 && Math.abs(z[1] - z[0] - long) < .25 && Math.abs((z[0] + z[1]) / 2 - dz) < .25 && x[0] - dx < -.2 && x[0] - dx > -tall - .3 && x[1] - dx < .25, `${mode}: the shadow of the ${kind} is not its own`);
     }
+    const sheet = await page.evaluate('api.sheet()'); console.log(mode, 'sheet', JSON.stringify(sheet));
+    for (const [turn, want] of [['first', [0, 1, 2]], ['second', [2, 0, 1]]]) assert.deepEqual(sheet[turn].map(c => c.indexOf(Math.max(...c))), want, mode + ': a board still shows its old picture');
+    const rooms = await page.evaluate('api.rooms()'); console.log(mode, 'rooms', JSON.stringify(rooms));
+    assert.ok(rooms.count === 1 && rooms.on[0].lit > .8 && rooms.on[0].tones > 5, mode + ': no furniture behind the lit window');
+    assert.ok(rooms.on[1].lit === 0 && rooms.off.every(p => p.lit === 0), mode + ': furniture where there is no room');
     const part = await page.evaluate('api.window()'); console.log(mode, 'window', JSON.stringify(part));
     // A pane two metres wide, one to two metres up.
     [[part.x, [-1.33, -.6]], [part.z, [-1, 1]]].forEach(([got, want]) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < .15), mode + ': the shadow of a window part is not its own'));

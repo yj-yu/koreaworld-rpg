@@ -76,10 +76,10 @@ vec3 officeInterior(vec2 uv,vec2 slope,float seed,float aa){
 `;
 
 // Shared by the street windows and the landmark glazing. The additional
-// pass runs only for a perspective WebGL view at cinematic quality.
+// pass runs only for a perspective view at cinematic quality.
 export const roomLayer = { uRooms: { value: null }, uRoomScale: { value: [0, 0, 0, 0] } };
 export function useRooms(shader, renderer) {
-  if (!renderer?.isWebGLRenderer) return;
+  if (!renderer?.isWebGLRenderer && !renderer?.isWebGPURenderer) return;
   Object.assign(shader.uniforms, roomLayer);
   shader.fragmentShader = /* glsl */ `#define ROOM_LAYER
 uniform sampler2D uRooms;

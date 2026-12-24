@@ -12,5 +12,12 @@ const LIST = {
   wish: [(o, t) => {
     o.spine(.05); o.head(.20); for (const s of ['L', 'R']) o.hand(s, { off: [-.228, -.13 + .003 * sin(t * 1.6), .33], palm: [-1, 0, 0], fingers: [-.04, 1, .25], pole: [.9, -1, -.1], hand: 'flat', via: 'palm' }); o.mood({ blink: .92, smile: .25 });
   }, .4],
+  // palms together while walking (hands.js carry)
+  palms: [o => { for (const s of ['L', 'R']) o.hand(s, { off: [-.228, -.15, .33], palm: [-1, 0, 0], fingers: [-.04, 1, .25], pole: [.9, -1, -.1], hand: 'flat', via: 'palm' }); o.head(.10); }, .4],
+  // down on the heels, a stone between both hands. arg.point: the stone, in the person's own space
+  stack: [o => {
+    o.hips(0, -.62 * o.leg, -.10 * o.scale); const p = o.arg?.point; o.spine(.42 + max(0, min(.5, .55 - (p?.[1] ?? .5)))); o.head(.10); if (!p) return;
+    for (const s of ['L', 'R']) { const k = s === o.side ? -1 : 1; o.hand(s, { point: [p[0] + k * (o.arg.r || .08), p[1], p[2] - .02], palm: [-1, -.1, 0], fingers: [-.1, -.35, 1], pole: [.9, -.6, -.3], hand: 'pinch', via: 'index' }); } o.mood({ frown: .15 });
+  }, .35],
 };
 for (const [name, [run, ease]] of Object.entries(LIST)) GESTURES[name] ||= { name, seconds: 0, run, ease, need: null };

@@ -8,8 +8,8 @@ import { kit, mix, pair } from './severance-towers.mjs';
 const {floor,round,max,min,hypot,sin,cos,PI,abs}=Math;
 const grain=(i,j,k=0)=>.94+.12*hash(i*7+k,j*13+5);
 
-export function civicKit(site,extra=[],{rows=1024,opacity=.3,within=170,units=300,glass=0x8cc4ac,lights=1,bare=false,...more}={}) {
-  const k=kit(site,extra,.55,rows,units,{panelOpacity:opacity,detailWithin:within,...more});
+export function civicKit(site,extra=[],{rows=1024,opacity=.3,within=170,units=300,glass=0x8cc4ac,lights=1,bare=false,rough=.55,panes:clear=true,...more}={}) {
+  const k=kit(site,extra,rough,rows,units,{...(clear&&{panelOpacity:opacity}),detailWithin:within,...more});
   // A bare kit draws none of the shared pictures. The building brings its own on a smaller sheet.
   const {uv,strip,face,put,tiled}=k, cell=bare?()=>{}:k.cell, ceiling=j=>j<9;
   // Rooms of one storey, 12 m long and 4.1 m high, seen through the glass. lights makes up for dense glass at night.

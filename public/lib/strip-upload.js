@@ -22,10 +22,11 @@ function pump() {
 }
 
 // Resolves true once the whole picture is on the card (also when it was already), false when it is not sent in bands here
-// (no WebGL2, a picture three would resize or convert, a lost context, the texture disposed or redrawn on the way).
+// (the WebGPU renderer, no WebGL2, a picture three would resize or convert, a lost context, the texture disposed or redrawn on the way).
 // On false three sends it whole when it is next drawn, as before.
 export function sendInStrips(texture, { renderer = globalThis.__game?.renderer, px = ROW_PX } = {}) {
   const image = texture?.image, gl = renderer?.getContext?.(), state = renderer?.state;
+  if (renderer?.isWebGPURenderer) return Promise.resolve(false); // its context is a stand-in: the empty storage would count as the sent picture
   if (!image || !gl || !state?.pixelStorei || !state.bindTexture || !renderer.properties?.has || !renderer.initTexture) return Promise.resolve(false);
   if (onCard(renderer, texture)) return Promise.resolve(true);
   const W = image.width, H = image.height, max = renderer.capabilities?.maxTextureSize || 4096;

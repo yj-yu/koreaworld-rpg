@@ -88,9 +88,10 @@ export function shapes(ox = 0, oz = 0) {
     // solid outline for walking, corners in the local frame, y the top in the local frame
     solid(pts, y, walk = false) { const Q = pts.map(([x, z]) => { const w = W(x, 0, z); return [w[0] + ox, w[2] + oz]; }), xs = Q.map(p => p[0]), zs = Q.map(p => p[1]); solids.push({ pts: new Float32Array(Q.flat()), x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), top: ty + y * sc, ...(walk && { walkableRoof: true }) }); },
     // a flight along a ground line (world metres), never sinking on the way up. riser: one colour or a list, side: walls [height, colour].
+    //   wide: rests on the highest ground across its width, where the slope runs sideways too. walk: the feet stand on the treads
     //   Returns at(t) = [x, y, z, ux, uz], t 0 at the foot, 1 at the top
-    stairs(ground, line, { w = 1.4, n = 0, tread = [0xa9a59b, 0xb3aea3], riser = 0x918d84, rail = 0, side = null, y0 = null, y1 = null, lift = .06 } = {}) {
-      const pts = walk(line, .5), Y = pts.map(p => ground(p[0], p[1])); if ((y1 ?? Y.at(-1)) < (y0 ?? Y[0])) { pts.reverse(); Y.reverse(); for (const p of pts) { p[2] *= -1; p[3] *= -1; } }
+    stairs(ground, line, { w = 1.4, n = 0, tread = [0xa9a59b, 0xb3aea3], riser = 0x918d84, rail = 0, side = null, y0 = null, y1 = null, lift = .06, wide = false, walk: treads = false } = {}) {
+      const pts = walk(line, .5), Y = pts.map(p => Math.max(...(wide ? [0, -.5, .5] : [0]).map(q => ground(p[0] + p[3] * q * w, p[1] - p[2] * q * w)))); if ((y1 ?? Y.at(-1)) < (y0 ?? Y[0])) { pts.reverse(); Y.reverse(); for (const p of pts) { p[2] *= -1; p[3] *= -1; } }
       for (let i = 1; i < Y.length; i++) Y[i] = Math.max(Y[i], Y[i - 1]);
       const m = pts.length, len = m * .5, rise = Y[m - 1] - Y[0], N = n || Math.max(6, Math.round(rise / .17)), d = len / N;
       const at = t => { const q = Math.min(m - 1.001, t * (m - 1)), j = Math.floor(q), f = q - j, p = pts[j]; return [p[0] + p[2] * f * .5, Y[j] + (Y[j + 1] - Y[j]) * f + lift, p[1] + p[3] * f * .5, p[2], p[3]]; };
@@ -99,6 +100,7 @@ export function shapes(ox = 0, oz = 0) {
         K.at(x, a, z, Math.atan2(ux, uz), () => {
           K.quad([-w / 2, h, e], [w / 2, h, e], [w / 2, h, 0], [-w / 2, h, 0], tread[k % 3 ? 0 : 1]);
           K.quad([w / 2, -.3, 0], [-w / 2, -.3, 0], [-w / 2, h, 0], [w / 2, h, 0], Array.isArray(riser) ? riser[(k >> 1) % riser.length] : riser);
+          if (treads) K.solid([[-w / 2, 0], [w / 2, 0], [w / 2, e], [-w / 2, e]], h, true);
           const [sh, sc] = side || [0, 0x9b978d];
           for (const s of [-1, 1]) {
             const u = s * w / 2, v = s * (w / 2 + .22), f = (A, B, C2, D) => s > 0 ? K.quad(A, B, C2, D, sc) : K.quad(B, A, D, C2, sc);

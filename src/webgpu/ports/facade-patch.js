@@ -98,7 +98,7 @@ const uniforms = new WeakMap();
 function uniformsOf(material) {
   if (!uniforms.has(material)) {
     const s = { uniforms: {}, vertexShader: '', fragmentShader: '', defines: {} };
-    material.onBeforeCompile(s);
+    material.onBeforeCompile(s, globalThis.__koopRenderer); // some patches ask which renderer it is
     uniforms.set(material, s.uniforms);
   }
   return uniforms.get(material);
@@ -256,7 +256,7 @@ export function portPatched(node, shader, material, each = false) {
   const ownLight = /#define\s+RE_Direct\s+(\w+)/.exec(shader.fragmentShader)?.[1];
   node.setupDiffuseColor = orPlain(node.setupDiffuseColor, function (builder) {
     const defines = definesFor(material, builder), found = lightsOf(builder), sheds = {}, environment = node.setupEnvironment(builder) || builder.environmentNode;
-    program = new Program(treeOf(shader.fragmentShader.replace(COMMON, LIGHT + COMMON), defines), (n, g, args) => {
+    program = new Program(treeOf(shader.fragmentShader.replace(COMMON, LIGHT + COMMON).replaceAll('gl_FragCoord.w', 'kgNear'), defines), (n, g, args) => {
       switch (n) {
         case 'BRDF_Lambert()': return { t: 'vec3', n: args[0].n.mul(1 / Math.PI) };
         case 'RE_Direct_Physical()': usual(args[0], args[6]); return { t: 'void' };
@@ -269,6 +269,7 @@ export function portPatched(node, shader, material, each = false) {
         case 'vNormal': return { t: 'vec3', n: defines.FLIP_SIDED ? normalViewGeometry.negate() : normalViewGeometry };
         case 'vFogDepth': return { t: 'float', n: positionView.z.negate() };
         case 'gl_FrontFacing': return { t: 'bool', n: frontFacing };
+        case 'kgNear': return { t: 'float', n: positionView.z.negate().reciprocal() }; // one over the distance along the view
         case 'gl_FragCoord': return { t: 'vec4', n: vec4(screenCoordinate, 0, 1) };
         case 'fogColor': return uniformValue('vec3', fogSource(builder.scene, 'color'));
         case 'fogNear': case 'fogFar': case 'fogDensity': return uniformValue('float', fogSource(builder.scene, n[3].toLowerCase() + n.slice(4)));

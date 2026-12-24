@@ -11,7 +11,7 @@ export const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function createKit({ G, toast, toXZ, reward, saved, save }) {
-  const st = G.st, P = st.pos, loops = new Set(), props = createProps(G.THREE, G.scene, (x, z) => G.surfaceAt(x, z, G.heightAt(x, z) + 2, 2.8)), people = new Set(); let raf = 0, tf = 0;
+  const st = G.st, P = st.pos, loops = new Set(), props = createProps(G.THREE, G.scene, (x, z) => G.surfaceAt(x, z, G.heightAt(x, z) + 2, 2.8), (x, z) => !!coll()?.hits?.({ x, z }, .12)), people = new Set(); let raf = 0, tf = 0;
   const coll = () => G.streamer?.collider, kit = {
     G, st, P, toXZ, props, people, saved, say: s => toast?.(s), cue: (n, g = .4, x, z, o) => globalThis.__koopSfx?.cue?.(n, g, x, z, o),
     ground: (x, z, y = P.y) => G.surfaceAt(x, z, y + 1, 2), water: (x, z) => G.coverAt?.(x, z) === 3 && !(G.surfaceAt(x, z, P.y + 2, 2.8) > G.heightAt(x, z) + .3),
@@ -44,7 +44,7 @@ export function createKit({ G, toast, toXZ, reward, saved, save }) {
     done(key, xp, won) { const S = book(), first = !S.done[key]; if (first) { S.done[key] = Date.now(); save?.(); } if (xp || won) reward?.(first ? xp : Math.ceil(xp / 5), first ? won : 0); return first; },
     has: key => !!book().done[key], best(key, v) { const S = book(); if (!(v > (S.best[key] || 0))) return false; S.best[key] = v; save?.(); return true; }, bestOf: key => book().best[key] || 0, give: (xp, won) => reward?.(xp, won),
     /** Keeps the player on the spot until the function answers false. focusY as for a bench */
-    hold(f) { const seat = dt => { if (st.mode !== 'walk' || f(dt) === false) { if (st.seat === seat) st.seat = null; return false; } const p = G.getPerson?.(); if (p) { p.position.copy(P); p.position.y -= st.sink || 0; p.rotation.set(0, st.yaw, 0); } return true; }; seat.visit = true; st.seat = seat; return () => { if (st.seat === seat) st.seat = null; }; },
+    hold(f) { G.hands?.stop?.(); const seat = dt => { if (st.mode !== 'walk' || f(dt) === false) { if (st.seat === seat) st.seat = null; return false; } const p = G.getPerson?.(); if (p) { p.position.copy(P); p.position.y -= st.sink || 0; p.rotation.set(0, st.yaw, 0); } return true; }; seat.visit = true; st.seat = seat; return () => { if (st.seat === seat) st.seat = null; }; },
     /** The picture is taken from elsewhere for a while: f(camera, target, dt) moves both */
     view(f) { if (st.airView) return () => {}; const v = { model: null, apply: f, act: () => false, next() {}, step() {}, dispose() {} }; st.airView = v; return () => { if (st.airView === v) st.airView = null; }; },
     /** The body that is seen: an older one may still hang beside it */

@@ -216,7 +216,7 @@ export function createOfficeRooms(T,scene,towers) {
          target.height===Math.round(screen.y*lastScale)){
         stats.count=Math.min(LIMIT,chosen.length);
         stats.reused=true;
-        bind(camera);
+        bind(r,camera);
         return;
       }
       if(!chosen.length) return;
@@ -259,19 +259,20 @@ export function createOfficeRooms(T,scene,towers) {
     target.setSize(Math.max(1,Math.round(screen.x*scale)),Math.max(1,Math.round(screen.y*scale)));
     try {
       r.setRenderTarget(target);
-      r.setClearColor(0,0); r.autoClear=false; r.clear();
-      r.render(pass,camera);
+      r.setClearColor(0,0);
+      if(r.aside){r.autoClear=true; r.aside(()=>r.render(pass,camera));} // src/webgpu/renderer.js
+      else{r.autoClear=false; r.clear(); r.render(pass,camera);}
     } finally {
       r.setRenderTarget(previous); r.setClearColor(clear,alpha); r.autoClear=auto;
     }
-    bind(camera);
+    bind(r,camera);
   }
-  function bind(camera){
+  function bind(r,camera){
     uniforms.uRooms.value=target.texture;
     uniforms.uRoomScale.value[0]=1/screen.x;
     uniforms.uRoomScale.value[1]=1/screen.y;
     uniforms.uRoomScale.value[2]=(camera.projectionMatrix.elements[8]-lens.elements[8])*.5;
-    uniforms.uRoomScale.value[3]=(camera.projectionMatrix.elements[9]-lens.elements[9])*.5;
+    uniforms.uRoomScale.value[3]=(camera.projectionMatrix.elements[9]-lens.elements[9])*(r.isWebGPURenderer?-.5:.5); // rows count from above on the new renderer
   }
   function release(){
     if(!target) return;
@@ -292,7 +293,7 @@ export function createOfficeRooms(T,scene,towers) {
     stats.count=stats.draws=stats.triangles=0; stats.reused=false;
     if(game.env?.quality!=='cinematic' || game.mobile?.lowSpecActive){release();return;}
     if(relief.tracePass?.value<1.5) return;
-    if(camera===game.camera && camera.isPerspectiveCamera && r.isWebGLRenderer && !scene.overrideMaterial)
+    if(camera===game.camera && camera.isPerspectiveCamera && (r.isWebGLRenderer || r.isWebGPURenderer) && !scene.overrideMaterial)
       draw(r,camera,relief);
   }
   scene.onBeforeRender=render;

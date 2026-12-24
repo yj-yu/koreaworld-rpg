@@ -73,3 +73,21 @@ export const SETS = [
 ];
 /** What is worn: women jeogori and chima, men jeogori and baji, or a coat (durumagi) over a plain top */
 export function hanbokWear(set, sex) { return sex === 'f' ? [['jeogori', set.f[0]], ['chima', set.f[1]]] : set.coat ? [['sweater', '#f1f0ec'], ['baji', set.m[1]], ['durumagi', set.m[2]]] : [['jeogori', set.m[0]], ['baji', set.m[1]]]; }
+
+// ---- a stairway climbed against the clock: 148 steps, the plan of the stairs is a line of points
+export const CLIMB = { steps: 148, off: 9, xp: 25, won: 800, quick: 45 };
+/** How far along the line (0..1) the nearest point is, and how far away */
+export function along(line, x, z) { let L = 0, b = { u: 0, d: Infinity }; const at = []; for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], l = hypot(bx - ax, bz - az) || 1e-6, t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (l * l), 0, 1), d = hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z); at.push([L + l * t, d]); L += l; } for (const [s, d] of at) if (d < b.d) b = { u: s / L, d }; return b; }
+
+// ---- walking round a pagoda: clockwise as seen from above, the right shoulder towards it, three times
+export const ROUND = { turns: 3, in: 2.5, out: 12, xp: 30, won: 0 };
+/** Bearing step of a walker around (0, 0), radians, clockwise is positive. North is -z */
+export const turned = (x0, z0, x1, z1) => { const d = atan2(x1, -z1) - atan2(x0, -z0); return atan2(sin(d), cos(d)); };
+
+// ---- small stones on one another. Radii in metres, flat river stones (estimates).
+export const STACK = { r: [.150, .130, .112, .096, .082, .070, .059], base: .20, flat: .34, sway: .15, wish: 5, lives: 3 };
+/** Where the hand is over the middle of the tower, metres, t seconds after it took stone n: higher up it is less steady */
+export const swayAt = (n, t) => STACK.sway * (.62 + .07 * n) * sin(t * (1.9 + .22 * n)) + .012 * sin(t * 7.3 + n);
+/** The stone that cannot carry what is on it (-1: the rock below), or null when the tower stands. xs: middle of every stone */
+export function gives(xs) { for (let i = xs.length - 2; i >= -1; i--) { let m = 0, c = 0; for (let j = i + 1; j < xs.length; j++) { const w = STACK.r[j] ** 3; m += w; c += w * xs[j]; } if (abs(c / m - (i < 0 ? 0 : xs[i])) > (i < 0 ? STACK.base : STACK.r[i]) * .56) return i; } return null; }
+export const stackReward = n => n >= 7 ? [45, 1500] : n >= 5 ? [25, 700] : n >= 3 ? [10, 0] : [3, 0];

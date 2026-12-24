@@ -1,15 +1,16 @@
 // What a visitor can do at the sights (public/journey/visit): the rules, without a page.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import * as C from '../public/journey/visit/core.js';
-import { SITES, TOURS } from '../public/journey/visit/sites.js';
+import { SITES, TOURS, STAIRS } from '../public/journey/visit/sites.js';
 
 const XZ = (la, lo) => [(lo - 126.978) * 88237.38, (37.5665 - la) * 110950], m = (a, b) => Math.hypot(XZ(...a)[0] - XZ(...b)[0], XZ(...a)[1] - XZ(...b)[1]);
 // sites: names of their own, everything within reach, nobody at two sites at once
 assert.equal(new Set(SITES.map(s => s.id)).size, SITES.length);
 for (const s of SITES) {
   assert.ok(Object.keys(s.do).length, s.id);
-  for (const [k, v] of Object.entries(s.do)) { if (Array.isArray(v)) assert.ok(m(s.at, v) < s.r || SITES.some(o => o !== s && String(o.do[k]) === String(v)), `${s.id} ${k} inside the site, or the same spot as a neighbour's`); if (k === 'photo') assert.equal(v.length, 3, 'a photo spot knows which way to look'); }
+  for (const [k, w] of Object.entries(s.do)) for (const v of Array.isArray(w?.[0]) ? w : [w]) { if (Array.isArray(v)) assert.ok(m(s.at, v) < s.r || SITES.some(o => o !== s && String(o.do[k]) === String(v)), `${s.id} ${k} inside the site, or the same spot as a neighbour's`); if (k === 'photo') assert.equal(v.length, 3, 'a photo spot knows which way to look'); }
   if (s.do.tour) for (const t of TOURS[s.do.tour].stops) assert.ok(m(s.at, [t[2], t[3]]) < s.r, `${t[1]} inside ${s.id}`);
   for (const o of SITES) if (o !== s) assert.ok(m(s.at, o.at) > Math.max(s.r, o.r), `${s.id} and ${o.id} apart`);
 }
@@ -45,4 +46,20 @@ assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
 const packs = new Set(fs.readdirSync(new URL('../public/people-packs/', import.meta.url)));
 for (const s of C.SETS) for (const sex of ['f', 'm']) { const w = C.hanbokWear(s, sex), names = w.map(x => x[0]); for (const [n, hex] of w) { assert.ok(packs.has(`${n}-${sex}.kpl`), `${n}-${sex}`); assert.match(hex, /^#[0-9a-f]{6}$/); } assert.ok(!(names.includes('durumagi') && (names.includes('chima') || names.includes('jeogori')))); }
 assert.ok(packs.has('gomusin-f.kpl') && packs.has('gomusin-m.kpl'));
-console.log(`[PASS] visit: ${SITES.length} sites, surf, sunrise, archery, stamps, hanbok`);
+// stairs: the line runs within the site, from one end to the other
+{ const s = SITES.find(s => s.do.climb), [x, z] = XZ(...s.at), l = STAIRS[s.do.climb].line; for (const p of l) assert.ok(Math.hypot(p[0] - x, p[1] - z) < s.r); assert.equal(C.along(l, ...l[0]).u, 0); assert.equal(C.along(l, ...l.at(-1)).u, 1); let u = -1; for (const p of l) { const q = C.along(l, ...p); assert.ok(q.u > u && q.d < 1e-6); u = q.u; } assert.ok(C.along(l, l[0][0], l[0][1] + 20).d > C.CLIMB.off); }
+
+// round the pagoda: clockwise from above counts up, whichever side one starts on
+{ const go = dir => { let s = 0; for (let i = 0; i < 100; i++) { const a = dir * i / 100 * 2 * Math.PI, b = dir * (i + 1) / 100 * 2 * Math.PI; s += C.turned(5 * Math.sin(a + 3), -5 * Math.cos(a + 3), 5 * Math.sin(b + 3), -5 * Math.cos(b + 3)); } return s / 2 / Math.PI; }; assert.ok(Math.abs(go(1) - 1) < 1e-9 && Math.abs(go(-1) + 1) < 1e-9); assert.ok(C.turned(0, -5, 1, -5) > 0, 'from the north side towards the east'); }
+
+// stones: a straight tower stands, one far off falls, a lean adds up; each stone can be missed and each can be put down well
+{ const n = C.STACK.r.length; assert.equal(C.gives(Array(n).fill(0)), null); assert.equal(C.gives([.13]), -1); assert.equal(C.gives([0, .09]), 0); assert.equal(C.gives(Array.from({ length: n }, (_, i) => i * .045)) == null, false, 'a lean adds up');
+  for (let i = 1; i < n; i++) { let good = 0, bad = 0; for (let t = .35; t < 30; t += 1 / 60) C.gives([...Array(i).fill(0), C.swayAt(i, t)]) == null ? good++ : bad++; assert.ok(good > 150 && bad > 150, `stone ${i}: ${good} good, ${bad} bad moments`); }
+  assert.ok(C.stackReward(7)[0] > C.stackReward(5)[0] && C.stackReward(5)[0] > C.stackReward(3)[0]); }
+
+// filled messages read as whole English
+{ const rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), win = { __i18nStrict: false, __i18nDict: Promise.resolve({ ok: true, json: async () => JSON.parse(rd('public/i18n/en.json')) }) };
+  vm.runInContext(rd('public/i18n/i18n.js'), vm.createContext({ window: win, document: { documentElement: { lang: 'en', nodeType: 0 }, baseURI: 'http://x/' }, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } }, URL, fetch: () => win.__i18nDict, console, setTimeout: () => 0, clearTimeout() {}, Promise })); await win.__i18n.enable();
+  for (const [ko, en] of [['💫 148칸을 52초에 올랐어요. +25 XP, 800원', '💫 148 steps climbed in 52 s. +25 XP, 800 won'], ['💫 148칸을 40초에 올랐어요. 새 기록!', '💫 148 steps climbed in 40 s. New record!'], ['🪨 돌 5개를 쌓고 소원을 빌었어요. +25 XP, 700원', '🪨 5 stones high, and a wish made. +25 XP, 700 won'], ['🪨 돌 3개를 쌓았어요', '🪨 Stones stacked: 3'],
+    ['🙏 석가탑을 오른쪽에 두고 세 바퀴 돌아요', '🙏 Keep Seokgatap Pagoda on your right and walk around it three times'], ['🙏 다보탑 탑돌이 세 바퀴를 마치고 소원을 빌었어요. +30 XP', '🙏 You walked three times around Dabotap Pagoda and made a wish. +30 XP'], ['돌 놓기 (3/7)', 'Let go of the stone (3/7)'], ['최고 기록 52초', 'Best time: 52 s']]) assert.equal(win.__i18n.tr(ko), en); }
+console.log(`[PASS] visit: ${SITES.length} sites, surf, sunrise, archery, stamps, hanbok, stairs, pagodas, stones`);

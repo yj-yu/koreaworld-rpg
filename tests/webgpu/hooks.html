@@ -11,6 +11,9 @@ import { getSignAtlas, getSignMaterial } from '/src/sign-glyphs.js';
 import { createStrips } from '/src/webgpu/light/street-glass.js';
 import { createDogs, dogOf } from '/public/people/dogs.js';
 import { createFacadeRelief } from '/public/props-ext/facade-relief.js';
+import { freshSheet } from '/public/lib/fresh-sheet.js';
+import { createOfficeRooms } from '/public/props-ext/office-rooms.js';
+import { roomLayer, useRooms } from '/src/window-interior.js';
 const W = 480, H = 270, errors = [], old = console.error;
 console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
 const R = new T.WebGLRenderer({ canvas: document.getElementById('c') }); R.setPixelRatio(1); R.setSize(W, H, false);
@@ -99,6 +102,35 @@ window.api = {
       D.begin(); D.end();
     }
     D.dispose(); return out;
+  },
+  // A sheet of names that is drawn on and shown as a new picture each time (lib/fresh-sheet.js), on a board already on screen.
+  async sheet() {
+    const page = c => { const v = document.createElement('canvas'), x = v.getContext('2d'); v.width = c ? 256 : 4; v.height = c ? 64 : 4; x.fillStyle = c || '#000'; x.fillRect(0, 0, 256, 64); const t = new T.CanvasTexture(v); t.anisotropy = 4; return t; };
+    const boards = ['#f00', '#0f0', '#00f'].map((c, i) => { const m = new T.MeshStandardMaterial({ map: page(), roughness: .6 }), b = new T.InstancedMesh(new T.BoxGeometry(1, .1, 1), m, 2);
+      if (i) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = texture2D(map, vMapUv).rgb;'); }; m.customProgramCacheKey = () => 'sheet-test'; }
+      b.setMatrixAt(0, new T.Matrix4().makeTranslation(i * 1.5 - 1.5, .1, 0)); b.setMatrixAt(1, new T.Matrix4().makeTranslation(i * 1.5 - 1.5, .1, 1.2)); b.frustumCulled = false; b.receiveShadow = true; scene.add(b); return b; });
+    const look = async () => { const d = await shot(); return boards.map((b, i) => { const at = (H / 2 * W + W / 2 + Math.round((i * 1.5 - 1.5) / M)) * 4; return [...d.slice(at, at + 3)]; }); };
+    await draw(40); const blank = await look();
+    const turn = async colours => { boards.forEach((b, i) => freshSheet(b.material.map, () => page(colours[i]), t => { b.material.map = t; }).changed()); await draw(30); return look(); };
+    const first = await turn(['#f00', '#0f0', '#00f']), second = await turn(['#00f', '#f00', '#0f0']);
+    scene.remove(...boards);
+    return { blank, first, second };
+  },
+  // Desks behind a lit window (props-ext/office-rooms.js): drawn aside and read by the shader of the glass at the same pixel and
+  // distance. Of two panes, one above on the left and one below on the right, only the first has a room.
+  async rooms() {
+    const { position, quaternion } = camera, was = [position.clone(), quaternion.clone()], game = { ...__game }, near = new T.Object3D(), m = new T.MeshBasicMaterial({ color: 0 });
+    position.set(0, 200, 8); quaternion.identity(); camera.updateMatrixWorld();
+    m.onBeforeCompile = (s, r) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n#ifdef ROOM_LAYER\nvec4 room = furnishedRoom(vViewPosition); diffuseColor.rgb = room.rgb * room.a;\n#endif').replace('varying vec2 vUv;', ''); useRooms(s, r); };
+    m.customProgramCacheKey = () => 'rooms-test';
+    const pane = (x, y) => { const g = new T.PlaneGeometry(2, 2.25), p = new T.Mesh(g, m); p.position.set(x, y, -.125); scene.add(p); return p; }, panes = [pane(-1.5, 201.5), pane(1.5, 198.5)];
+    near.name = 'facade-relief-near'; near.geometry = { instanceCount: 1, attributes: Object.fromEntries(Object.entries({ iAt: [-2.5, 0, 2, 0], iRise: [200.375, 202.625, .125, 2], iUv: [0, 528.25, 1, 529] }).map(([k, v]) => [k, { array: new Float32Array(v) }])) }; scene.add(near);
+    Object.assign(__game, { env: { quality: 'cinematic' }, streamer: { relief: { roomLayer, tracePass: { value: 2 }, strips: {} } } });
+    const rooms = createOfficeRooms(T, scene, {}), k = H / 2 / 8.125 / Math.tan(20 * Math.PI / 180);
+    const look = async () => { await draw(48); const seen = await shot(); return panes.map(p => { let n = 0, sum = 0, own = new Set(); for (let a = 0; a < 400; a++) { const x = (a % 20 - 9.5) / 11, y = ((a / 20 | 0) - 9.5) / 11; const i = ((H / 2 - Math.round((p.position.y - 200 + y) * k) | 0) * W + (W / 2 + Math.round((p.position.x + x) * k) | 0)) * 4, v = seen[i] + seen[i + 1] + seen[i + 2]; n += v > 30; sum += v; own.add(v >> 4); } return { lit: n / 400, tones: own.size }; }); };
+    const on = await look(), { count } = globalThis.__roomStats; __game.env = { quality: 'high' }; const off = await look();
+    rooms.dispose(); scene.remove(near, ...panes); Object.assign(__game, game); position.copy(was[0]); quaternion.copy(was[1]); camera.updateMatrixWorld(); await draw(8);
+    return { on, off, count };
   },
   async window() {
     globalThis.__koopLib = { T3: T }; const wall = new T.MeshStandardMaterial({ color: 0x777777 }); wall.onBeforeCompile = () => {}; wall.customProgramCacheKey = () => 'wall-test';
