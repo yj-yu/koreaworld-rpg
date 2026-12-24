@@ -26,6 +26,20 @@ try {
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const out = await page.evaluate(async () => {
+    let workers = 0, stopped = 0, hideDuring = false;
+    const hide = hidden => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    hide(false);
+    window.Worker = class extends Worker {
+      constructor(...args) { super(...args); workers++; }
+      terminate() { stopped++; super.terminate(); }
+      postMessage(...args) {
+        super.postMessage(...args);
+        if (hideDuring) { hide(true); res.during = stopped; }
+      }
+    };
     const T = await import('/three.module.js'), M = await import('/canvas-rest.js');
     const renderer = new T.WebGLRenderer({ preserveDrawingBuffer: true, premultipliedAlpha: false }), gl = renderer.getContext(); renderer.setSize(64, 64, false); renderer.setClearColor(0, 0);
     const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
@@ -53,6 +67,13 @@ try {
     const next = shot(view(new T.CanvasTexture(plain)));
     res.redrawn = shot(scene) === next && next !== want && await rests() && shot(scene) === next;
     map.needsUpdate = true; res.latest = await until(() => shot(scene) === next) && await rests() && shot(scene) === next; // the new file, not the first
+    res.reused = workers;
+    hide(true); res.hidden = stopped;
+    hide(false); hideDuring = true;
+    M.redraw(map); paint(120); map.needsUpdate = true;
+    res.resumed = await rests() && shot(scene) === next;
+    res.after = [workers, stopped];
+    hideDuring = false; hide(false);
     res.direct = direct;
     // A worker that cannot read back an image must release the slot and leave the same fallback file.
     const F = await import('/fallback.js');
@@ -61,6 +82,6 @@ try {
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { unseen: true, same: true, stays: true, copy: true, back: true, size: 64, redrawn: true, latest: true, direct: 0, fallback: true });
+  assert.deepEqual(out, { unseen: true, same: true, stays: true, copy: true, back: true, size: 64, redrawn: true, latest: true, reused: 1, hidden: 1, during: 1, resumed: true, after: [2, 2], direct: 0, fallback: true });
   console.log('canvas rest ok');
 } finally { await browser.close(); server.close(); }

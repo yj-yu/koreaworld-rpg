@@ -405,7 +405,16 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     const m = /^COPY\s+(\S+)\s+(\S+)/.exec(line.trim());
     if (m) copyPairs.push([m[1], m[2]]);
   }
-  assert.ok(copyPairs.length >= 28, `expected >= 28 COPY lines in Dockerfile.rtx5080, got ${copyPairs.length}`);
+  assert.ok(copyPairs.length >= 46, `expected >= 46 COPY lines in Dockerfile.rtx5080, got ${copyPairs.length}`);
+  const copySrcs = new Set(copyPairs.map(([s]) => s));
+  for (const reqPath of [
+    'research/seoulsim/housing-credit-live.mjs',
+    'research/seoulsim/transit-logistics-live.mjs',
+    'public/data/seoul-metro-hours.json',
+    'public/data/port-freight.json',
+  ]) {
+    assert.ok(copySrcs.has(reqPath), `Dockerfile.rtx5080 missing required COPY line for ${reqPath}`);
+  }
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-r11-docker-live-'));
   fs.chmodSync(tmpDir, 0o700);
@@ -544,12 +553,34 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(spRes.data.guCount, 25);
     assert.equal(spRes.data.estimated, true);
 
+    const epiRes = await reqJson(`${backboneUrl}/api/epidemiology`, { headers: authHeaders });
+    assert.equal(epiRes.status, 200);
+    assert.equal(epiRes.data.ok, true);
+    assert.equal(epiRes.data.guCount, 25);
+    assert.equal(epiRes.data.sidoCount, 17);
+    assert.equal(epiRes.data.estimated, true);
+
     const ceRes = await reqJson(`${backboneUrl}/api/climate-energy`, { headers: authHeaders });
     assert.equal(ceRes.status, 200);
     assert.equal(ceRes.data.ok, true);
     assert.equal(ceRes.data.guCount, 25);
     assert.equal(ceRes.data.sidoCount, 17);
     assert.equal(ceRes.data.estimated, true);
+
+    const hcRes = await reqJson(`${backboneUrl}/api/housing-credit`, { headers: authHeaders });
+    assert.equal(hcRes.status, 200);
+    assert.equal(hcRes.data.ok, true);
+    assert.equal(hcRes.data.guCount, 25);
+    assert.equal(hcRes.data.sidoCount, 17);
+    assert.equal(hcRes.data.estimated, true);
+
+    const tlRes = await reqJson(`${backboneUrl}/api/transit-logistics`, { headers: authHeaders });
+    assert.equal(tlRes.status, 200);
+    assert.equal(tlRes.data.ok, true);
+    assert.equal(tlRes.data.estimated, true);
+    assert.equal(tlRes.data.dataSources?.seoulMetroLoaded, true, 'isolated Docker tree must load real seoul-metro-hours.json');
+    assert.equal(tlRes.data.dataSources?.portFreightLoaded, true, 'isolated Docker tree must load real port-freight.json');
+    assert.equal(tlRes.data.dataSources?.regionalRailLoaded, true, 'isolated Docker tree must load real regional_rail.json');
 
     const paRes = await reqJson(`${backboneUrl}/api/policy/advise`, {
       method: 'POST',
@@ -576,7 +607,11 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     const auditRes = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
     assert.equal(auditRes.status, 200);
     assert.equal(auditRes.data.ok, true);
-    assert.ok(Array.isArray(auditRes.data.checks) && auditRes.data.checks.length >= 10);
+    assert.ok(Array.isArray(auditRes.data.checks) && auditRes.data.checks.length >= 16);
+    const domains = new Set(auditRes.data.checks.map(c => c.domain));
+    for (const d of ['epidemiology', 'climate_energy', 'housing_credit', 'transit_logistics']) {
+      assert.ok(domains.has(d), `isolated Docker audit must include domain ${d}`);
+    }
 
     const oracleRes = await reqJson(`${backboneUrl}/api/oracle`, {
       method: 'POST',
@@ -608,6 +643,10 @@ await test('6. Zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 
     'docker/Dockerfile.rtx5080',
     'research/seoulsim/climate-energy-live.mjs',
     'tests/climate-energy-live.mjs',
+    'scripts/bench-multibranch.mjs',
+    'research/seoulsim/housing-credit-live.mjs',
+    'research/seoulsim/transit-logistics-live.mjs',
+    'tests/housing-transit-multibranch.mjs',
   ];
   for (const rel of files) {
     const abs = path.join(REPO_ROOT, rel);

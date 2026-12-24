@@ -20,7 +20,9 @@ globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 const built = [];
 try {
   await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES } });
+  // The road structures bring the rooftop tanks along, as in the game.
+  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES,
+    structs: new Uint8Array(fs.readFileSync('public/data/road-structures.bin')).buffer, sm: new URL('../public/structs/road-structs.js', import.meta.url).href } });
   await ready;
   for (const [tx, tz] of [[0, 0], [7, 12], [2, -6]]) {
     const bin = fs.readFileSync(`public/chunks/c_${tx}_${tz}.bin`);

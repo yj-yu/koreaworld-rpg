@@ -1,0 +1,19 @@
+{
+  "id": "one-centinel",
+  "kind": "landmark",
+  "name": "One Centinel at 70 Yeoui-daero (여의대로 70 원센티널)",
+  "files": [
+    "models/heroes/one-centinel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92420193884,
+    37.52485060838
+  ],
+  "notes": "Original procedural model for parcel -10_9 #12. Kept the 134 m game height and 30 floors. Compared https://www.openstreetmap.org/way/681805763 (OpenStreetMap contributors) with the stepped granite elevations and floor plate at https://www.officefind.co.kr/여의도동23-2원센티널구신한투자증권빌딩. The glazed street frontage and curved display follow a public refurbishment comparison at https://www.etoday.co.kr/news/view/2502775 from 2025-09-03. The display uses original district lettering. Compared the round mechanical crown and offset deck with Esri World Imagery Wayback 13851, 12718 and 51127. Checked access against NGII HD Map A223BG017221 and B223BG018639 via V-World. The storefront grid and the first two rows of recessed square windows were compared with the published renovation view at https://img.etoday.co.kr/pto_db/2025/09/20250903120325_2220682_1200_800.png. The entrance transom follows the glazed shop grid. The lower panes obscured in the street view, the metal window reveals and the radial screen details are estimates. Exact doors, signs, canopy, setbacks, colours, equipment and lighting are estimates. The lift serves gameplay. No photos, map pixels, advertisements or logos are embedded. Rebuild with scripts/gen-yeouido-station-offices.mjs."
+}

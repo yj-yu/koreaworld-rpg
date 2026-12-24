@@ -30,6 +30,14 @@ const direct = createBlockShade({ THREE, renderer }), many = { byChunk: new Map(
 let calls = 0, built = 0;
 for (; calls < 50; calls++) { direct.update(0, 5, 0, sky(.6), many, calls * 16); const n = direct.tiles.get('0,0').next; assert.ok(n - built <= 100, 'a full tile is spread over frames'); built = n; }
 assert.ok(built >= 1000);
+// A shot or a memory count waits until every building of the near tiles has its shade (perf-budget.mjs took the parts still
+// being made for a leak of the avatar).
+const waits = createBlockShade({ THREE, renderer });
+assert.equal(waits.prepare(many), false, 'nothing is made while no shade is drawn');
+waits.update(0, 5, 0, sky(.6), many, 0); let steps = 0; while (waits.prepare(many)) assert.ok(++steps < 50, 'comes to an end');
+const parts = waits.tiles.get('0,0').parts.length; assert.equal(parts, 12); assert.equal(waits.prepare(many), false);
+for (let i = 1; i < 9; i++) waits.update(0, 5, 0, sky(.6), many, i * 2000);
+assert.equal(waits.tiles.get('0,0').parts.length, parts, 'and no part is added after that');
 
 const glow = createStreetGlow({ THREE, scene, sun, renderer }), light = glow.light, lights = { glow: 0, version: 1, lamps: [], lowLamps: [[], []] };
 const game = { streetlights: lights, clockH: () => 13, streamer: { collider } };

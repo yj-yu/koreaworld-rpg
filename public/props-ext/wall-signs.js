@@ -5,29 +5,51 @@
 const OUT = 1.2, BLADE = .15, C = 8, key = (i, j) => i * 65536 + j;
 let last = null;
 // What wallSigns() would find now. Changes when a sign mesh comes or a street tile is replaced.
-export const signsRev = st => [st?.signRev, st?.committedCount, globalThis.__floorSigns?.rev].join();
+const part = v => v == null ? '' : '' + v; // same as Array.prototype.join, without the array
+export const signsRev = st => part(st?.signRev) + ',' + part(st?.committedCount) + ',' + part(globalThis.__floorSigns?.rev);
+// The grid keeps no small array per sign: source lists in src (board flag in sB), every sign an index into sI (list) and sO (offset),
+//   sorted by cell (cell c holds cS[c] to cS[c + 1]); cells maps the cell key to c.
 export function wallSigns(st) {
   const rev = signsRev(st), root = st?.root;
   if (last && last.rev === rev && last.root === root) return last;
-  const grid = new Map(), none = [];
-  let reach = 0;
-  const add = (x, z, r) => { const k = key(Math.floor(x / C), Math.floor(z / C)), c = grid.get(k); if (c) c.push(r); else grid.set(k, [r]); };
-  const boards = r => { for (let i = 0; i + 6 < (r?.length || 0); i += 7) { reach = Math.max(reach, r[i + 4]); add(r[i], r[i + 1], [r, i, true]); } };
-  for (const g of root?.children || []) for (const { userData: { rects, blades: b } } of g.children) {
-    boards(rects);
-    for (let i = 0; i + 3 < (b?.length || 0); i += 4) add(b[i], b[i + 1], [b, i, false]);
+  const src = [], sB = [];
+  let N = 0, reach = 0;
+  const take = (r, board) => { const k = (r?.length || 0) / (board ? 7 : 4) | 0; if (k) { src.push(r); sB.push(board); N += k; } };
+  for (const g of root?.children || []) for (const { userData: { rects, blades } } of g.children) { take(rects, true); take(blades, false); }
+  take(globalThis.__floorSigns?.rects, true);
+  const cells = new Map(), cellOf = new Int32Array(N), cnt = [], sI = new Int32Array(N), sO = new Int32Array(N);
+  for (let s = 0, t = 0; s < src.length; s++) {
+    const r = src[s], board = sB[s], w = board ? 7 : 4;
+    for (let i = 0; i + w - 1 < r.length; i += w, t++) {
+      if (board) reach = Math.max(reach, r[i + 4]);
+      const k = key(Math.floor(r[i] / C), Math.floor(r[i + 1] / C));
+      let c = cells.get(k);
+      if (c === undefined) { cells.set(k, c = cnt.length); cnt.push(0); }
+      cnt[c]++; cellOf[t] = c;
+    }
   }
-  boards(globalThis.__floorSigns?.rects);
+  const cS = new Int32Array(cnt.length + 1);
+  for (let c = 0; c < cnt.length; c++) cS[c + 1] = cS[c] + cnt[c];
+  const fill = cS.slice(0, cnt.length);
+  for (let s = 0, t = 0; s < src.length; s++) {
+    const r = src[s], w = sB[s] ? 7 : 4;
+    for (let i = 0; i + w - 1 < r.length; i += w, t++) { const q = fill[cellOf[t]]++; sI[q] = s; sO[q] = i; }
+  }
   return last = {
     rev, root,
     // Is there a sign within hw m along the wall of the point x, z of a wall that faces nx, nz, between the heights y0 and y1?
     hit(x, z, nx, nz, y0, y1, hw) {
       const n = Math.ceil((Math.max(OUT, reach) + hw) / C), a = Math.floor(x / C), b = Math.floor(z / C);
-      for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) for (const [r, o, board] of grid.get(key(i, j)) || none) {
-        if (y0 >= r[o + 3] || y1 <= r[o + 2]) continue;
-        // a board counts along its own wall, so one round the corner keeps its end free too
-        const dx = x - r[o], dz = z - r[o + 1], px = board ? r[o + 5] : nx, pz = board ? r[o + 6] : nz;
-        if (Math.abs(dx * px + dz * pz) < OUT && Math.abs(dx * pz - dz * px) < hw + (board ? r[o + 4] : BLADE)) return true;
+      for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) {
+        const c = cells.get(key(i, j));
+        if (c === undefined) continue;
+        for (let q = cS[c], qe = cS[c + 1]; q < qe; q++) {
+          const s = sI[q], r = src[s], o = sO[q], board = sB[s];
+          if (y0 >= r[o + 3] || y1 <= r[o + 2]) continue;
+          // a board counts along its own wall, so one round the corner keeps its end free too
+          const dx = x - r[o], dz = z - r[o + 1], px = board ? r[o + 5] : nx, pz = board ? r[o + 6] : nz;
+          if (Math.abs(dx * px + dz * pz) < OUT && Math.abs(dx * pz - dz * px) < hw + (board ? r[o + 4] : BLADE)) return true;
+        }
       }
       return false;
     },

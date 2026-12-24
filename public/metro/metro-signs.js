@@ -4,9 +4,39 @@ import { restCanvas, redraw } from '../lib/canvas-rest.js';
 // for long destinations and never use fillText's width scaling.
 const paper='#eef0e9', ink='#20262a', yellow='#ffc932';
 const grey='#394349';
+
+// Numbered exits around the middle of their bounding box, north up, in units
+// of the board height. x and z are metres, k scales them. Markers which would
+// cover each other or the station name are nudged apart, so dense ones are approximate.
+export function exitMap(list) {
+  const exits=list.filter(e=>e[3]).sort((a,b)=>parseFloat(a[3])-parseFloat(b[3])).slice(0,16);
+  if(!exits.length) return {at:[],k:.004};
+  const mid=j=>(Math.min(...exits.map(e=>e[j]))+Math.max(...exits.map(e=>e[j])))/2;
+  const lat=mid(0), lon=mid(1), east=111320*Math.cos(lat*Math.PI/180);
+  const at=exits.map(e=>({no:e[3],x:(e[1]-lon)*east,z:(lat-e[0])*110950}));
+  const k=Math.min(.0044,...at.map(p=>.33/Math.max(1,Math.abs(p.x))),...at.map(p=>.29/Math.max(1,Math.abs(p.z))));
+  for(const p of at) { p.u=p.x*k; p.v=p.z*k; }
+  for(let pass=0;pass<240;pass++) {
+    let moved=false;
+    at.forEach((p,i)=>{
+      for(const q of at.slice(i+1)) {
+        const d=Math.hypot(q.u-p.u,q.v-p.v);
+        if(d>=.0735) continue;
+        const a=d>1e-5?Math.atan2(q.v-p.v,q.u-p.u):i, gap=(.0745-d)/2;
+        p.u-=gap*Math.cos(a); p.v-=gap*Math.sin(a);
+        q.u+=gap*Math.cos(a); q.v+=gap*Math.sin(a);
+        moved=true;
+      }
+      if(Math.abs(p.u)<.182 && Math.abs(p.v)<.082) { p.v=p.v<0?-.083:.083; moved=true; }
+      p.u=Math.max(-.35,Math.min(.35,p.u)); p.v=Math.max(-.33,Math.min(.31,p.v));
+    });
+    if(!moved) break;
+  }
+  return {at,k};
+}
 export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
   const canvas=document.createElement('canvas');
-  const density=kind==='banner'?102:kind==='speed' || kind==='cabRoute'?1400:['caution','boarding'].includes(kind)?768:['coachScreen','safety','crew'].includes(kind)?640:320;
+  const density=kind==='banner'?102:kind==='speed' || kind==='cabRoute'?1400:['caution','boarding'].includes(kind)?768:['coachScreen','safety','crew'].includes(kind)?640:kind==='info'?360:320;
   canvas.width=Math.min(1536,Math.round(w*density));
   canvas.height=Math.round(canvas.width*h/w);
   const c=canvas.getContext('2d'), W=canvas.width,H=canvas.height;
@@ -66,6 +96,71 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
     box(0,0,1,1,'#30383a');
     box(.005,.021,.99,.956,'#818888');
     box(.009,.039,.982,.913,bg);
+  }
+  // Wall board as at Suyu: a blue heading over three glazed sheets. The map
+  // sheet plots the exits from the station data. No streets are drawn, as none are known here.
+  function info(stop,run,line,index) {
+    const blue='#1f3f93', pale='#f3f3ec', rule='#c9cdc8', col=line.color;
+    box(0,0,1,1,'#8d9598');
+    box(.008,.012,.984,.158,blue);
+    disc(.055,.091,.052,paper);
+    text('i',.055,.095,.03,.088,blue,900);
+    text('역 주변 안내도',.27,.093,.33,.088,paper,800);
+    text('Station Area Guide',.592,.096,.24,.05,paper,500);
+    text(stop.labelName || stop.name,.853,.074,.25,.074,paper,800);
+    text(stop.signEn,.853,.136,.25,.036,paper,500);
+    for(const [x,w] of [[.012,.226],[.25,.5],[.762,.226]]) box(x,.187,w,.795,pale);
+
+    // Stops either side on the line that calls here.
+    const order=run.order, first=Math.max(0,Math.min(index-4,order.length-9));
+    const stops=order.slice(first,first+9);
+    box(.012,.187,.226,.072,col);
+    text(line.name || line.id,.125,.226,.2,.046,paper,800);
+    const pitch=.7/Math.max(1,stops.length), top=.272+pitch/2;
+    box(.045,top,.011,pitch*(stops.length-1),col);
+    stops.forEach((s,i)=>{
+      const v=top+pitch*i, here=first+i===index;
+      disc(.0505,v,here?.024:.017,here?'#d0322e':col);
+      disc(.0505,v,here?.011:.008,pale);
+      text(s.labelName || s.name,.15,v-.012,.16,here?.045:.036,here?'#ad291f':ink,here?800:600);
+      text(s.signEn,.15,v+.021,.16,.02,grey,500);
+    });
+
+    const {at,k:scale}=exitMap(stop.exits || []), k=scale*H, n=at.length || 1;
+    const cx=.5*W, cy=.585*H;
+    c.save();
+    c.beginPath(); c.rect(W*.25,H*.187,W*.5,H*.795); c.clip();
+    c.strokeStyle='#dfe4dc'; c.lineWidth=H*.004;
+    for(let m=-600;m<=600;m+=50) {
+      c.beginPath(); c.moveTo(cx+m*k,0); c.lineTo(cx+m*k,H); c.moveTo(0,cy+m*k); c.lineTo(W,cy+m*k); c.stroke();
+    }
+    c.lineWidth=H*.013; c.strokeStyle='#a9b6c6';
+    for(const p of at) { c.beginPath(); c.moveTo(cx,cy); c.lineTo(cx+p.u*H,cy+p.v*H); c.stroke(); }
+    c.restore();
+    box(.415,.54,.17,.09,col);
+    text(stop.labelName || stop.name,.5,.588,.16,.062,paper,800);
+    for(const p of at) {
+      const u=(cx+p.u*H)/W, v=(cy+p.v*H)/H;
+      disc(u,v,.036,ink); disc(u,v,.031,yellow);
+      text(p.no,u,v+.004,.034,.042,ink,800);
+    }
+    text('N',.727,.225,.03,.042,ink,800);
+    c.fillStyle=ink; c.beginPath(); c.moveTo(W*.727,H*.247); c.lineTo(W*.717,H*.298); c.lineTo(W*.737,H*.298); c.fill();
+    box(.262,.953,50*k/W,.008,ink);
+    text('50 m',.262+25*k/W,.93,.08,.03,ink,600);
+
+    // Which way each numbered exit lies from the middle of the station.
+    box(.762,.187,.226,.072,yellow);
+    text('나가는 곳 Exit',.875,.226,.2,.043,ink,800);
+    const ways=['동쪽 E','남동쪽 SE','남쪽 S','남서쪽 SW','서쪽 W','북서쪽 NW','북쪽 N','북동쪽 NE'];
+    const step=Math.min(.082,.69/n);
+    at.forEach((p,i)=>{
+      const v=.272+step*(i+.5);
+      box(.774,v+step*.48,.2,.003,rule);
+      disc(.795,v,Math.min(.03,step*.42),yellow);
+      text(p.no,.795,v+.003,.036,Math.min(.04,step*.62),ink,800);
+      text(ways[(Math.round(Math.atan2(p.z,p.x)*4/Math.PI)+8)%8],.892,v+.003,.14,Math.min(.036,step*.56),ink,600);
+    });
   }
   let previous;
   function paint(main,sub,line,code) {
@@ -172,6 +267,8 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
         text(main,.56,.36,.62,.378,ink,800);
         text(sub,.56,.694,.64,.202,grey,600);
       }
+    } else if(kind==='info') {
+      info(main,sub,line,code);
     } else if (kind==='fire') {
       box(0,0,1,1,'#bac1c1');
       text(main,.5,.357,.89,.59,'#a61810');

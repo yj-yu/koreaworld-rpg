@@ -27,7 +27,8 @@ const src = fs.readFileSync(new URL('../public/app-ext/fleet.js', import.meta.ur
 assert.match(src, /ai = c\.ai, gk = ai \? 1 : roadGrip\(\);/);
 assert.match(src, /spec\.brake \* 1\.4 \* gk/);
 assert.match(src, /spec\.accel \* acc \* min\(1, 2 \* gk\)/);
-assert.match(src, /steerRoad\(c, spec, steerIn, dt, dr, gk\)/);
+assert.match(src, /mu: gk \* land\.mu/);
+assert.match(src, /steerRoad\(c, spec, steerIn, dt, dr, gk \* \.78\)/);
 console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
 // 눈길, 언 길 알림(한 번)
 { const { GRIP_MSG } = await import('../public/app-ext/fleet.js'); const en = JSON.parse(fs.readFileSync('public/i18n/en.json'));

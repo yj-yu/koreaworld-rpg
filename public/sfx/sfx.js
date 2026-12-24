@@ -284,7 +284,8 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     // 차
     if (driving) {
       const spec = fleet.currentSpec, kind = engineKind(spec), v = car.speed || 0, acc = dt ? (Math.abs(v) - Math.abs(lastSpeed)) / dt : 0;
-      const mix = engineMix(kind, v, spec?.maxSpeed, car.wrecked ? 0 : Math.max(0, Math.min(1, acc / 4 + (car.boosting ? .6 : 0))));
+      const E = fleet.motion; // 손으로 몰 때의 실제 페달, 회전수, 미끄러짐(app-ext/fleet-drive.js)
+      const mix = engineMix(kind, v, spec?.maxSpeed, car.wrecked ? 0 : E ? Math.min(1, Math.max(0, E.thr) * (E.shift > 0 ? .3 : 1) + (car.boosting ? .3 : 0)) : Math.max(0, Math.min(1, acc / 4 + (car.boosting ? .6 : 0))), E?.rpm);
       if (mix.gain > 0 && !car.wrecked) {
         const name = kind === 'moto' ? 'engine_moto' : kind === 'diesel' ? 'engine_diesel' : 'engine_car', L = loop(name, synthEngine(kind === 'moto' ? 70 : kind === 'diesel' ? 32 : 45));
         for (const k of ['engine_car', 'engine_moto', 'engine_diesel']) if (k !== name) quiet(k);
@@ -292,8 +293,12 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       } else for (const k of ['engine_car', 'engine_moto', 'engine_diesel']) quiet(k);
       if (mix.avas > 0) { const L = loop('ev_avas', synthAvas); ramp(L.g.gain, mix.avas * .16, .15); setRate(L, mix.rate); } else quiet('ev_avas');
       ramp(loop('road', synthRain).g.gain, mix.road * .18, .3);
-      const slide = Math.abs(car.drift || 0), skid = Math.abs(v) > 6 && slide > .12 ? Math.min(1, (slide - .12) * 3) : 0;
-      if (skid > 0) ramp(loop('skid', synthSkid).g.gain, skid * .3, .06); else quiet('skid');
+      // 타이어: 마른 포장에서는 끼익, 젖은 길에서는 작게, 눈과 흙에서는 울지 않고 바닥 긁는 소리만 커진다
+      const slide = Math.max(Math.abs(car.slip ?? car.drift ?? 0), 0), wet = Math.max(W?.wet || 0, W?.wetCover || 0) > .3, loose = (W?.snowCover || 0) > .35 || (E?.ground || 0) > .5;
+      const squeal = E ? Math.max(Math.abs(v) > 4 ? E.slide * E.slide * .8 : 0, E.spin * .9, E.abs && Math.abs(v) > 5 ? .3 : 0) : Math.abs(v) > 6 && slide > .12 ? Math.min(1, (slide - .12) * 3) : 0;
+      const skid = loose ? 0 : squeal * (wet ? .3 : 1);
+      if (skid > .03) { const L = loop('skid', synthSkid); ramp(L.g.gain, skid * .3, .06); setRate(L, .82 + Math.min(.3, Math.abs(v) / 90)); } else quiet('skid');
+      if (loose) ramp(loop('road', synthRain).g.gain, Math.min(.4, mix.road * .3 + squeal * .2), .12);
       lastSpeed = v;
     } else {
       // 버스를 타고 있으면 실내에서 듣는 디젤 엔진과 바닥 소음
@@ -386,6 +391,13 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     shot(c.big ? 'crash_big' : 'crash_small', c.gain, (o, t) => synthCrash(o, t, c.big));
   }
 
+  // 턱을 넘거나 떨어져 스프링이 바닥을 칠 때: 둔한 쿵 소리 k 0..1
+  let lastThump = 0;
+  function thump(k) {
+    const now = performance.now(); if (!on || !(k > .05) || now - lastThump < 160) return;
+    lastThump = now; shot('door_close', Math.min(.6, .12 + k * .5), (o, t) => synthCrash(o, t, false), .55 + Math.random() * .08);
+  }
+
   function set(v) {
     on = !!v;
     if (on) {
@@ -402,6 +414,6 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       setTimeout(() => { if (on) return; for (const L of Object.values(loops)) { try { L.src?.stop(); } catch {} L.src?.disconnect(); L.g.disconnect(); } for (const k in loops) delete loops[k]; }, 600);
     }
   }
-  const api = { set, hit, impact, blast, cue, tick, announce, get on() { return on; }, get loops() { return loops; }, get street() { return street; } };
+  const api = { set, hit, thump, impact, blast, cue, tick, announce, get on() { return on; }, get loops() { return loops; }, get street() { return street; } };
   return api;
 }

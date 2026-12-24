@@ -1,4 +1,5 @@
 // Shared outdoor HUD. Existing buttons keep their original handlers and keyboard bindings.
+import { levelOf } from '../god/levels.js';
 import { mountNearby } from './nearby.js';
 
 import { instruments } from './instruments.js';
@@ -212,7 +213,7 @@ export function mount(game, ensureLife) {
       lastName = name;
     }
     const xp = game.quests?.stats?.()?.xp || 0;
-    const lv = Math.floor(Math.sqrt(xp / 150)) + 1;
+    const lv = levelOf(xp);
     if (lv !== lastLevel) profile.lastChild.textContent = 'Lv.' + (lastLevel = lv);
     const avatar = game.avatar;
     if (avatar?.ready && !avatar.wardrobeOpen && (canvas.hidden || !avatar.portraitImage || avatar.portraitImage !== lastFace)) {

@@ -69,10 +69,10 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     const parts = new Map();
     for (const b of list) if (b.bx !== undefined && !b.rl) { // rl = 이 층이 넣은 충돌체(아래), 다시 계산할 때 무시
     const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
-    const out = [], kinds = new Map(); // 건물 상자 → 용도(두겁 색)
+    const out = [], kinds = new Map(); // 건물 상자 → 용도(두겁 색). 두겁은 부속(parts)이 있는 건물에서만 찾으므로 그런 건물만 둠
     let nb = 0;
     for (const b of list) {
-      if (b.bx === undefined && !b.tank && !b.ledge) kinds.set(b.x0 + ',' + b.z0, b.k);
+      if (b.bx === undefined && !b.tank && !b.ledge) { const bk = b.x0 + ',' + b.z0; if (parts.has(bk)) kinds.set(bk, b.k); }
       if (b.bx !== undefined || b.tank || b.ledge || b.ridge || b.gw || !(b.pts?.length >= 6)) continue;
       const k = b.k;
       if (k === undefined || k === 5 || k === 6) continue;
@@ -252,20 +252,22 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       for (let i = o0; i < out.length; i++) {
         const it = out[i], [w, hh, d] = it.s || [];
         if (it.t > 1 && it.t !== 9) continue; // 6, 7은 워커 충돌체가 이미 있다
-        const c = Math.cos(it.yaw), si = Math.sin(it.yaw), pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([a, e]) => [it.x + c * a * w / 2 + si * e * d / 2, it.z - si * a * w / 2 + c * e * d / 2]);
-        const X = pts.filter((_, j) => !(j & 1)), Z = pts.filter((_, j) => j & 1);
-        it.sl = list; it.sc = { pts, x0: Mmin(...X), z0: Mmin(...Z), x1: Mmax(...X), z1: Mmax(...Z), top: it.y + hh, bx: b.x0, bz: b.z0, rl: 1, tank: it.t ? undefined : 1 };
+        // 네 모서리 (-1,-1), (1,-1), (1,1), (-1,1): 크기 8 배열 하나만(중간 배열 없음), 값은 예전 식과 같음
+        const c = Math.cos(it.yaw), si = Math.sin(it.yaw), cw = c * w / 2, sd = si * d / 2, sw = si * w / 2, cd = c * d / 2;
+        const x0 = it.x - cw - sd, z0 = it.z + sw - cd, x1 = it.x + cw - sd, z1 = it.z - sw - cd, x2 = it.x + cw + sd, z2 = it.z - sw + cd, x3 = it.x - cw + sd, z3 = it.z + sw + cd;
+        it.sl = list; it.sc = { pts: [x0, z0, x1, z1, x2, z2, x3, z3], x0: Mmin(x0, x1, x2, x3), z0: Mmin(z0, z1, z2, z3), x1: Mmax(x0, x1, x2, x3), z1: Mmax(z0, z1, z2, z3), top: it.y + hh, bx: b.x0, bz: b.z0, rl: 1, tank: it.t ? undefined : 1 };
       }
     }
     // 7) 파라펫 두겁: 워커가 세운 파라펫(충돌체 in, 변마다 네 점: 바깥 둘, 안쪽 둘, top = 윗면)마다 하나. 양끝은 0.07 m 더 나와 모서리에서 이웃 변과 만난다. 충돌체 없음
     for (const p of list) if (p.in && p.pts?.length >= 8 && !p.rl) {
       if (++nb % 16 === 0) yield;
       const k = kinds.get(p.bx + ',' + p.bz), q = rnd(Mround(p.bx * 331), Mround(p.bz * 337)), c = CAP_COL[k === 2 ? (q < 0.36 ? 0 : q < 0.66 ? 1 : q < 0.86 ? 2 : q < 0.93 ? 3 : 4) : q < 0.22 ? 0 : q < 0.42 ? 1 : q < 0.5 ? 2 : q < 0.65 ? 3 : q < 0.85 ? 4 : 5];
-      for (let i = 0; i + 7 < p.pts.length; i += 8) {
-        const [ax, az, bx, bz, ...inn] = p.pts.slice(i, i + 8), dx = bx - ax, dz = bz - az, L = Mhypot(dx, dz);
+      const Q = p.pts;
+      for (let i = 0; i + 7 < Q.length; i += 8) {
+        const ax = Q[i], az = Q[i + 1], bx = Q[i + 2], bz = Q[i + 3], dx = bx - ax, dz = bz - az, L = Mhypot(dx, dz);
         if (L < 0.3) continue;
         // 바깥 방향 = 안쪽 두 점의 반대. 모서리에서 겹치는 윗면이 깜박이지 않게 변마다 3 mm씩 높이를 바꾼다
-        const sg = (inn[0] - ax) * -dz + (inn[1] - az) * dx > 0 ? -1 : 1, nx = -dz / L * sg, nz = dx / L * sg;
+        const sg = (Q[i + 4] - ax) * -dz + (Q[i + 5] - az) * dx > 0 ? -1 : 1, nx = -dz / L * sg, nz = dx / L * sg;
         out.push({ t: 8, x: (ax + bx) / 2 - nx * 0.07, y: p.top - 0.1 + (i / 8 % 3) * 0.003, z: (az + bz) / 2 - nz * 0.07, yaw: Matan2(nx, nz), s: [L + 0.14, 1, 1], col: c, r: CAP_R });
       }
     }

@@ -70,7 +70,8 @@ async function measure(browser, name, view, query, quality) {
   if (quality) await page.addInitScript(q => { try { localStorage.setItem('seoulworld.ui.v1', JSON.stringify({ q })); } catch {} }, quality);
   await page.goto(`${base}?server=off&lang=en&${query}&lat=${AT[0]}&lon=${AT[1]}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__game && getComputedStyle(document.getElementById('start')).display !== 'none', null, { timeout: 120e3 });
-  await page.click('#start');
+  // As long as the wait above: with another browser test beside it on a slow runner, the page answered after more than the usual 30 s.
+  await page.click('#start', { timeout: 120e3 });
   const r = await page.evaluate(async ([lat, lon, headings]) => {
     const g = window.__game, delay = ms => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < 400 && !(g.worldFrames > 2); i++) await delay(100);

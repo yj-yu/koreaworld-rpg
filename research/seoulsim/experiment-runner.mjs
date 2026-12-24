@@ -28,6 +28,7 @@ const SUPPORTED_SHOCK_KINDS = new Set([
   'influenza_surge',
   'fine_dust',
   'cold_wave',
+  'port_disruption',
 ]);
 
 const SEOUL_SHARE_KEYS = new Set(govModel.SECTORS.map(([id]) => id));
@@ -591,6 +592,8 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
     ...(liveEngine.socialProblemsData ? { socialProblemsData: liveEngine.socialProblemsData } : {}),
     ...(liveEngine.epidemiologyData ? { epidemiologyData: liveEngine.epidemiologyData } : {}),
     ...(liveEngine.climateEnergyData ? { climateEnergyData: liveEngine.climateEnergyData } : {}),
+    ...(liveEngine.housingCreditData ? { housingCreditData: liveEngine.housingCreditData } : {}),
+    ...(liveEngine.transitLogisticsData ? { transitLogisticsData: liveEngine.transitLogisticsData } : {}),
   };
   const anchorsCopy = JSON.parse(JSON.stringify(liveEngine.anchors));
 
@@ -745,6 +748,48 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
   const ctrlClimate = summarizeClimate(ctrlClimateSnap);
   const treatClimate = summarizeClimate(treatClimateSnap);
 
+  const ctrlHousingSnap = typeof control.getHousingCreditSnapshot === 'function' ? control.getHousingCreditSnapshot() : null;
+  const treatHousingSnap = typeof treatment.getHousingCreditSnapshot === 'function' ? treatment.getHousingCreditSnapshot() : null;
+  const summarizeHousing = h => (h && h.seoul && h.nation ? {
+    seoulJeonseIdx: h.seoul.jeonseIdx ?? 1,
+    seoulWolseIdx: h.seoul.wolseIdx ?? 1,
+    seoulDivergencePp: h.seoul.divergencePp ?? 0,
+    seoulConversionRatePct: h.seoul.conversionRatePct ?? 0,
+    seoulWolseSharePct: h.seoul.wolseSharePct ?? 0,
+    seoulDsrStressPct: h.seoul.dsrStressPct ?? 0,
+    seoulHighDsrSharePct: h.seoul.highDsrSharePct ?? 0,
+    seoulYouthRirPct: h.seoul.youthRirPct ?? 0,
+    seoulOneRoomWolseKrw: h.seoul.oneRoomWolseKrw ?? 0,
+    nationJeonseIdx: h.nation.jeonseIdx ?? 1,
+    nationWolseIdx: h.nation.wolseIdx ?? 1,
+    nationDivergencePp: h.nation.divergencePp ?? 0,
+    nationConversionRatePct: h.nation.conversionRatePct ?? 0,
+    nationWolseSharePct: h.nation.wolseSharePct ?? 0,
+    nationDsrStressPct: h.nation.dsrStressPct ?? 0,
+    nationHighDsrSharePct: h.nation.highDsrSharePct ?? 0,
+    nationYouthRirPct: h.nation.youthRirPct ?? 0,
+    seoulNonCapitalRirGapPp: h.nation.seoulNonCapitalRirGapPp ?? 0,
+  } : null);
+  const ctrlHousing = summarizeHousing(ctrlHousingSnap);
+  const treatHousing = summarizeHousing(treatHousingSnap);
+
+  const ctrlTransitSnap = typeof control.getTransitLogisticsSnapshot === 'function' ? control.getTransitLogisticsSnapshot() : null;
+  const treatTransitSnap = typeof treatment.getTransitLogisticsSnapshot === 'function' ? treatment.getTransitLogisticsSnapshot() : null;
+  const summarizeTransit = t => (t && t.seoul && t.ports && t.rail && t.supplyChain ? {
+    seoulPeakSubwayCrowdingPct: t.seoul.peakSubwayCrowdingPct ?? 0,
+    seoulBusCrowdingPct: t.seoul.busCrowdingPct ?? 0,
+    seoulTransitDelayMin: t.seoul.transitDelayMin ?? 0,
+    portThroughputIndex: t.ports.throughputIndex ?? 100,
+    portDwellDays: t.ports.dwellDays ?? 0,
+    ktxReliabilityPct: t.rail.ktxReliabilityPct ?? 0,
+    ktxDelayMin: t.rail.ktxDelayMin ?? 0,
+    supplyChainResilienceIndex: t.supplyChain.resilienceIndex ?? 0,
+    freightCostIndex: t.supplyChain.freightCostIndex ?? 100,
+    backlogIndex: t.supplyChain.backlogIndex ?? 0,
+  } : null);
+  const ctrlTransit = summarizeTransit(ctrlTransitSnap);
+  const treatTransit = summarizeTransit(treatTransitSnap);
+
   const ate = {
     seoul: {
       cpiYoY: r2(treatCity.cpiYoY - ctrlCity.cpiYoY),
@@ -840,6 +885,42 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
         storageSharePct: r2(treatClimate.storageSharePct - ctrlClimate.storageSharePct),
         carbonIntensityGPerKwh: r1(treatClimate.carbonIntensityGPerKwh - ctrlClimate.carbonIntensityGPerKwh),
         carbonIntensityIndex: r2(treatClimate.carbonIntensityIndex - ctrlClimate.carbonIntensityIndex),
+      },
+    } : {}),
+    ...(ctrlHousing && treatHousing ? {
+      housingCredit: {
+        seoulJeonseIdx: r4(treatHousing.seoulJeonseIdx - ctrlHousing.seoulJeonseIdx),
+        seoulWolseIdx: r4(treatHousing.seoulWolseIdx - ctrlHousing.seoulWolseIdx),
+        seoulDivergencePp: r2(treatHousing.seoulDivergencePp - ctrlHousing.seoulDivergencePp),
+        seoulConversionRatePct: r2(treatHousing.seoulConversionRatePct - ctrlHousing.seoulConversionRatePct),
+        seoulWolseSharePct: r2(treatHousing.seoulWolseSharePct - ctrlHousing.seoulWolseSharePct),
+        seoulDsrStressPct: r2(treatHousing.seoulDsrStressPct - ctrlHousing.seoulDsrStressPct),
+        seoulHighDsrSharePct: r2(treatHousing.seoulHighDsrSharePct - ctrlHousing.seoulHighDsrSharePct),
+        seoulYouthRirPct: r2(treatHousing.seoulYouthRirPct - ctrlHousing.seoulYouthRirPct),
+        seoulOneRoomWolseKrw: cleanZero(Math.round(treatHousing.seoulOneRoomWolseKrw - ctrlHousing.seoulOneRoomWolseKrw)),
+        nationJeonseIdx: r4(treatHousing.nationJeonseIdx - ctrlHousing.nationJeonseIdx),
+        nationWolseIdx: r4(treatHousing.nationWolseIdx - ctrlHousing.nationWolseIdx),
+        nationDivergencePp: r2(treatHousing.nationDivergencePp - ctrlHousing.nationDivergencePp),
+        nationConversionRatePct: r2(treatHousing.nationConversionRatePct - ctrlHousing.nationConversionRatePct),
+        nationWolseSharePct: r2(treatHousing.nationWolseSharePct - ctrlHousing.nationWolseSharePct),
+        nationDsrStressPct: r2(treatHousing.nationDsrStressPct - ctrlHousing.nationDsrStressPct),
+        nationHighDsrSharePct: r2(treatHousing.nationHighDsrSharePct - ctrlHousing.nationHighDsrSharePct),
+        nationYouthRirPct: r2(treatHousing.nationYouthRirPct - ctrlHousing.nationYouthRirPct),
+        seoulNonCapitalRirGapPp: r2(treatHousing.seoulNonCapitalRirGapPp - ctrlHousing.seoulNonCapitalRirGapPp),
+      },
+    } : {}),
+    ...(ctrlTransit && treatTransit ? {
+      transitLogistics: {
+        seoulPeakSubwayCrowdingPct: r2(treatTransit.seoulPeakSubwayCrowdingPct - ctrlTransit.seoulPeakSubwayCrowdingPct),
+        seoulBusCrowdingPct: r2(treatTransit.seoulBusCrowdingPct - ctrlTransit.seoulBusCrowdingPct),
+        seoulTransitDelayMin: r2(treatTransit.seoulTransitDelayMin - ctrlTransit.seoulTransitDelayMin),
+        portThroughputIndex: r2(treatTransit.portThroughputIndex - ctrlTransit.portThroughputIndex),
+        portDwellDays: r2(treatTransit.portDwellDays - ctrlTransit.portDwellDays),
+        ktxReliabilityPct: r2(treatTransit.ktxReliabilityPct - ctrlTransit.ktxReliabilityPct),
+        ktxDelayMin: r2(treatTransit.ktxDelayMin - ctrlTransit.ktxDelayMin),
+        supplyChainResilienceIndex: r2(treatTransit.supplyChainResilienceIndex - ctrlTransit.supplyChainResilienceIndex),
+        freightCostIndex: r2(treatTransit.freightCostIndex - ctrlTransit.freightCostIndex),
+        backlogIndex: r2(treatTransit.backlogIndex - ctrlTransit.backlogIndex),
       },
     } : {}),
   };
@@ -1028,6 +1109,8 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
       ...(ctrlSocial ? { finalSocialProblems: ctrlSocial } : {}),
       ...(ctrlEpi ? { finalEpidemiology: ctrlEpi } : {}),
       ...(ctrlClimate ? { finalClimateEnergy: ctrlClimate } : {}),
+      ...(ctrlHousing ? { finalHousingCredit: ctrlHousing } : {}),
+      ...(ctrlTransit ? { finalTransitLogistics: ctrlTransit } : {}),
     },
     treatment: {
       policy: {
@@ -1043,6 +1126,8 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
       ...(treatSocial ? { finalSocialProblems: treatSocial } : {}),
       ...(treatEpi ? { finalEpidemiology: treatEpi } : {}),
       ...(treatClimate ? { finalClimateEnergy: treatClimate } : {}),
+      ...(treatHousing ? { finalHousingCredit: treatHousing } : {}),
+      ...(treatTransit ? { finalTransitLogistics: treatTransit } : {}),
     },
     ate,
     seoulGuAte,

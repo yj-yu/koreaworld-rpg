@@ -1,7 +1,7 @@
 // Exercise the browser modules in Chromium, independent of the PC adapter.
 // Only these local resources exist in this test. No server or live game needed.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { runtimeFiles } from './runtime-index.mjs';
@@ -27,10 +27,10 @@ function checkProjection(web, pc) {
   assert.equal(Math.round(web.meanWageMonth), Math.round(pc.meanWageMonth));
 }
 
-const files = new Set(['/npc/citizen-sim.js', '/lib/kr-holidays.js', '/lib/kr-occupation.js', '/lib/sun-times.js', '/lib/shop-hours.js',
-  '/economy/job-rules.js', '/economy/job-shift.js', '/npc/leisure-places.js', '/lib/meal-options.js', '/data/city-interact.json',
-  '/journey/skip-core.js', '/journey/save-code.js', '/journey/save-activities.js', '/economy/econ-core.js', '/economy/economy.js', '/data/citizens/capacity.bin',
-  '/data/economy/base.json', '/data/economy/national.json', '/data/economy/chunks.bin']);
+// Data the checks may read. Scripts are not listed: a module that gains an import used to break this check (recovery.js, 2026-12-24).
+const files = new Set(['/data/city-interact.json', '/data/citizens/capacity.bin', '/data/economy/base.json',
+  '/data/economy/national.json', '/data/economy/chunks.bin']);
+const script = name => /^\/[\w/-]+\.js$/.test(name) && existsSync(new URL('../../public' + name, import.meta.url));
 const origin = 'https://ko-op.test';
 const rules = new Set(runtimeFiles().filter(f=>/\.m?js$/.test(f)).map(f=>'/'+f));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
@@ -42,7 +42,10 @@ try {
     if (rules.has(url.pathname))
       return route.fulfill({ path: fileURLToPath(new URL('../..' + url.pathname, import.meta.url)), contentType: 'text/javascript' });
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<title>KO-OP</title>' });
-    if (!files.has(url.pathname)) return route.abort();
+    if (!files.has(url.pathname) && !script(url.pathname)) {
+      console.warn('Not served:', url.pathname);
+      return route.abort();
+    }
     return route.fulfill({ path: fileURLToPath(new URL('../../public' + url.pathname, import.meta.url)) });
   });
   await page.goto(origin);

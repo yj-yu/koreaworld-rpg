@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judge, lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, left, missing, nextTrials, onward, publishing, rank, repeatTests, settled, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
+import { admit, assemble, blame, failedTests, left, missing, nextTrials, onward, publishing, rank, repeatTests, settled, shuttle, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -88,6 +88,107 @@ assert.deepEqual(nextTrials([1, 2, 3, 4], [], 2, [2, 4]), { trials: [[2, 4], [1,
 assert.deepEqual(nextTrials([1, 2, 3, 4, 5], [[3], [5]], 2, [2]), { trials: [[2], [3]], later: [[5]] }, 'the rest comes back by itself');
 assert.deepEqual(nextTrials([1, 2], [], 1, [2]), { trials: [[2]], later: [] });
 assert.deepEqual(nextTrials([2], [], 2, [2]).trials, [[2]]);
+
+// The real loop with pretend PRs. A result is the list of PRs in it, a check takes some ticks, and time only moves when everybody waits.
+async function world({ arrive, takes = 10, behind = takes, breaks = () => false, leave = {}, names = true, urgent = [], leaving = () => false, broken = false }) {
+  let now = 0, main = [], sleepers = [];
+  const gone = new Set(), landedAt = {}, sent = [], checks = [];
+  const sleep = ticks => new Promise(done => sleepers.push({ at: now + ticks, done }));
+  const open = () => Object.keys(arrive).map(Number).filter(n => arrive[n] <= now && !main.includes(n) && !gone.has(n) && !(leave[n] <= now));
+  const same = (a, b) => a.join() === b.join();
+  const io = {
+    say() {}, idle: () => now > 300, wait: () => sleep(1), base: () => main, leaving: () => leaving(now, main),
+    within: pr => main.includes(pr.number),
+    ready: () => new Map(open().map(n => [n, { number: n, head: { sha: 's' + n }, labels: urgent.includes(n) ? [{ name: 'urgent' }] : [] }])),
+    sendBack: pr => { sent.push(pr.number); gone.add(pr.number); },
+    assemble: (base, prs) => ({ tip: [...base, ...prs.map(p => p.number)], aboard: prs, alone: [] }),
+    async check(lane, t) {
+      const record = { lane, at: now, prs: t.aboard.map(p => p.number), base: t.base, tip: t.tip, behind: !!t.lead };
+      checks.push(record);
+      for (let i = 0; i < (t.lead ? behind : takes); i++) {
+        await sleep(1);
+        const left = record.prs.filter(n => leave[n] <= now);
+        if (left.length || t.lead && (t.lead.failed || t.lead.over && !t.lead.over.landed)) { record.stopped = now; return { cancelled: true, gone: left }; }
+      }
+      return { ok: !breaks(t.tip) };
+    },
+    async blame(lane, t) {
+      await sleep(5);
+      if (broken) return { main: ['tests/x.mjs'] };
+      return names ? { bad: t.aboard.map(p => p.number).filter(n => breaks([n])).map(number => ({ number, tests: ['tests/x.mjs'], beside: [] })) } : {};
+    },
+    land(t) {
+      if (!same(t.base, main) || t.aboard.some(p => leave[p.number] <= now)) return false;
+      for (const n of t.tip.slice(main.length)) landedAt[n] = now;
+      main = t.tip;
+      return true;
+    },
+    onward: t => same(t.base, main) ? undefined : { aboard: t.aboard, base: main, tip: [...main, ...t.aboard.map(p => p.number)] },
+  };
+  let end, error;
+  shuttle(io).then(() => { end = true; }, e => { end = true; error = e; });
+  while (!end) {
+    for (let i = 0; i < 50; i++) await null;
+    if (end) break;
+    assert.ok(sleepers.length && now < 1000, 'the train must end');
+    now = Math.min(...sleepers.map(s => s.at));
+    const due = sleepers.filter(s => s.at <= now);
+    sleepers = sleepers.filter(s => s.at > now);
+    due.forEach(s => s.done());
+  }
+  assert.equal(new Set(main).size, main.length, 'nobody lands twice');
+  return { landedAt, sent, checks, main, error };
+}
+{
+  const late = { 1: 0, 2: 0, 3: 0, 4: 2, 5: 2, 6: 2 };
+  // Those who come during a check follow at once, on top of it, and land without another check.
+  const good = await world({ arrive: late });
+  assert.deepEqual(good.main, [1, 2, 3, 4, 5, 6]);
+  assert.equal(good.checks.length, 2);
+  assert.deepEqual([good.checks[1].base, good.checks[1].behind], [[1, 2, 3], true]);
+  assert.ok(good.landedAt[4] <= 13, 'not 20: ' + good.landedAt[4]);
+  // Two latecomers are not worth eight runners.
+  const two = await world({ arrive: { 1: 0, 2: 2, 3: 2 } });
+  assert.deepEqual(two.checks.map(c => [c.prs, c.behind]), [[[1], false], [[2, 3], false]]);
+  // The one ahead breaks something: the followers are never blamed, start again at once, and land.
+  for (const names of [true, false]) {
+    const bad = await world({ arrive: late, names, breaks: set => set.includes(2) });
+    assert.deepEqual(bad.sent, [2]);
+    assert.deepEqual([...bad.main].sort(), [1, 3, 4, 5, 6]);
+    assert.ok(bad.checks.filter(c => c.behind)[0].stopped <= 12, 'stopped before the names are known');
+  }
+  // Also when the follower fails first: that result says nothing about its own PRs.
+  const early = await world({ arrive: late, behind: 3, names: false, breaks: set => set.includes(2) });
+  assert.deepEqual(early.checks.filter(c => c.prs.includes(4)).map(c => c.prs), [[4, 5, 6], [4, 5, 6]]);
+  // A follower that breaks something is judged once the group ahead has landed.
+  const tail = await world({ arrive: late, breaks: set => set.includes(5) });
+  assert.deepEqual(tail.sent, [5]);
+  assert.deepEqual([...tail.main].sort(), [1, 2, 3, 4, 6]);
+  // Somebody leaves the group ahead: the others do not wait for the other lane.
+  const quit = await world({ arrive: late, leave: { 1: 6 } });
+  assert.deepEqual([...quit.main].sort(), [2, 3, 4, 5, 6]);
+  assert.ok(Math.max(...Object.values(quit.landedAt)) <= 18, JSON.stringify(quit.landedAt));
+  // An urgent PR never rides behind anybody.
+  const hurry = await world({ arrive: { 1: 0, 2: 0, 3: 0, 9: 3 }, urgent: [9] });
+  assert.deepEqual([hurry.checks[1].prs, hurry.checks[1].behind], [[9], false]);
+  assert.deepEqual([...hurry.main].sort(), [1, 2, 3, 9]);
+  // A new script: whoever is on the way lands first, and nobody else starts.
+  const over = await world({ arrive: { ...late, 7: 14, 8: 14, 9: 14 }, leaving: t => t >= 5 && 'new script' });
+  assert.deepEqual(over.main, [1, 2, 3, 4, 5, 6]);
+  // Many PRs, some bad, some arriving late: every good one lands, every bad one is sent back.
+  for (let seed = 1; seed <= 40; seed++) {
+    let x = seed; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647;
+    const arrive = {}, bad = new Set();
+    for (let n = 1; n <= 24; n++) { arrive[n] = Math.floor(rnd() * 80); if (rnd() < .15) bad.add(n); }
+    const all = await world({ arrive, names: rnd() < .7, breaks: set => set.some(n => bad.has(n)) });
+    assert.deepEqual(all.sent.sort((a, b) => a - b), [...bad].sort((a, b) => a - b), 'seed ' + seed);
+    assert.deepEqual([...all.main].sort((a, b) => a - b), Object.keys(arrive).map(Number).filter(n => !bad.has(n)), 'seed ' + seed);
+  }
+  // Main itself is broken: the train stops with the reason and blames nobody.
+  const broken = await world({ arrive: late, breaks: () => true, broken: true });
+  assert.match(broken.error.message, /main itself fails tests\/x\.mjs/);
+  assert.deepEqual(broken.sent, []);
+}
 
 // A missing or stale dist used to make both the PR and main fail scene-cost before any measurement.
 {

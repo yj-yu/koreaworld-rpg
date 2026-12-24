@@ -185,7 +185,16 @@ export function buildSeoul(T,boxes,parent,station,indoor,hall=0) {
     solid.push([2.91,4.36,.14,x,h+8.06,back-.23,0x374e60],
       [.058,1.17,.083,x,h+6.19,back-3.77,metal]);
     lights.push([2.69,.11,.12,x,h+5,back-2.64,0xffe9b8]);
+    // The food hall upstairs is lit. A few bays stay dark between units.
+    const bay=(x+39)/3;
+    if(bay%7===3) continue;
+    lights.push([2.74,2.9,.02,x,h+7.42,back-.305,[0xa98a5f,0x8f9797,0xb0946c,0x9c7a55][bay%4]],
+      [2.3,.06,.02,x,h+8.62,back-.32,0xfff0cf]);
+    solid.push([1.9,.5,.05,x,h+8.05,back-.34,[0x5c3b2a,0x2c4b55,0x6e5a36,0x3f4a3f][(bay*3)%4]]);
   }
+  // Joints of the tall cladding panels above the gallery.
+  for(let x=-36;x<=36;x+=4) solid.push([.05,7.9,.03,x,h+14.6,back-.19,0x8f999d]);
+  for(const y of [12.6,14.6,16.6]) solid.push([80,.05,.03,0,h+y,back-.19,0x8f999d]);
   panes.push([80,1.09,.04,0,h+6.19,back-3.75,0x79a9b3]);
   if(!indoor) solid.push([80,.26,depth,0,h-.13,run+depth/2,stone]);
   batch(solid,shell);

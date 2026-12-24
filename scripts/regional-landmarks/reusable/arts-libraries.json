@@ -59,7 +59,8 @@
     "culture-pohang-hall": "culture-hall"
   },
   "standalone": {
-    "culture-yeosu-jinnam": "culture-hall"
+    "culture-yeosu-jinnam": "culture-hall",
+    "arts-gwangju-center": "arts-center"
   },
   "landmarks": [
     {
@@ -124,70 +125,6 @@
       "i18n": {
         "인천문화예술회관": "Incheon Culture and Arts Center",
         "인천 남동구": "Namdong-gu, Incheon"
-      }
-    },
-    {
-      "category": "arts-libraries",
-      "variant": "arts-center",
-      "hero": {
-        "id": "arts-gwangju-center",
-        "name": "광주예술의전당",
-        "gu": "광주 북구",
-        "lat": 35.1774,
-        "lon": 126.8794,
-        "h": 18.87,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 36.35,
-      "meta": {
-        "id": "arts-gwangju-center",
-        "r": 32,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-arts-center.glb",
-        "ry": 0.3,
-        "scale": 1.02,
-        "coll": [
-          [
-            -17.54,
-            17.54,
-            -15.1,
-            2.86,
-            18.87
-          ],
-          [
-            -23.05,
-            -17.54,
-            -10.71,
-            1.53,
-            10
-          ],
-          [
-            17.54,
-            23.05,
-            -10.71,
-            1.53,
-            10
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.1774,
-        126.8794,
-        28,
-        "문예 광주예술의전당"
-      ],
-      "i18n": {
-        "광주예술의전당": "Gwangju Arts Center",
-        "광주 북구": "Buk-gu, Gwangju"
       }
     },
     {

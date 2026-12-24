@@ -68,10 +68,10 @@ for (const b of 'fm') for (const heightM of [.95, 1.2, 1.5, 1.6, 1.75, 1.95, 2.2
 assert.ok(check({ ...set('f'), heightM: 1.2 }).shape.child > .5 && !check({ ...set('f'), heightM: 1.6 }).shape.child);
 
 // people of the street, all year round; damaged or foreign data still gives a dressed person
-const seasons = 'wms'; const wear = new Set(), FIT = { pin: /^(blazer|shirt)/, check: /^(blazer|shirt)/, herringbone: /^coat/, stripe: /^(tee|sweater|cardigan)$/, argyle: /^(sweater|sweater-v|cardigan)$/, varsity: /^hoodie$/, track: /^hoodie$/ }; let street = 0, patterned = 0;
+const seasons = 'wms'; const wear = new Set(), FIT = { pin: /^(blazer|shirt)/, check: /^(blazer|shirt)/, herringbone: /^coat/, stripe: /^(tee|sweater|cardigan)$/, argyle: /^(sweater|sweater-v|cardigan)$/, varsity: /^hoodie$/, track: /^hoodie$/ }; let street = 0, patterned = 0, down = 0;
 for (const arch in ARCH) for (let i = 0; i < 60; i++) for (const season of seasons) {
   const job = arch.split('-')[1], age = { child: 9, youth: 26, office: 40, senior: 71, worker: 46 }[job], n = { uuid: arch + i, age }, look = archLook(n, arch), raw = archAvatar(n, arch, { heightM: job === 'child' ? 1.3 : 1.66 }, look);
-  const l = check(raw, { id: n.uuid, age, season, job }); l.wear.forEach(w => wear.add(w.name)); wear.add(l.shoes.name); street++; patterned += l.wear.some(w => w.pattern);
+  const l = check(raw, { id: n.uuid, age, season, job }); l.wear.forEach(w => wear.add(w.name)); wear.add(l.shoes.name); street++; patterned += l.wear.some(w => w.pattern); down += /^puffer|^fleece/.test(l.wear.at(-1).name);
   assert.ok(!l.wear.some(w => w.name === 'jacket-field') || !l.wear.some(w => /skirt/.test(w.name)), 'the hips of a skirt come through the hem of a field jacket');
   for (const w of l.wear) if (w.pattern) assert.match(w.name, FIT[w.pattern], w.pattern + ' cloth is not made into a ' + w.name);
   if (season === 's') assert.ok(!l.wear.some(w => /coat|puffer|fleece|leggings/.test(w.name))); if (season === 'w') assert.ok(!l.wear.some(w => /shorts|tee/.test(w.name)) && l.shoes.name !== 'slides');
@@ -86,7 +86,8 @@ const frost = crowd({ season: 'w', temp: -8 }), mild = crowd({ season: 'w', temp
 assert.ok(frost('puffer-long') > 1.8 * mild('puffer-long') && !frost('puffer-light') && mild('puffer-light') > 100 && !frost('jacket-varsity')); assert.ok(rain('windbreaker') > 1.3 * dry('windbreaker')); assert.ok(frost('fur-boots') && !snow('fur-boots')); assert.ok(dry('jeans-wide') > dry('jeans-skinny') * 2);
 // what teens and people in their twenties wear now is on the street, but not on everybody
 const now = n => ['jacket-field', 'jacket-shearling', 'jacket-fur', 'jacket-suede', 'sweatshirt-number'].reduce((a, k) => a + n(k), 0) / 1500; assert.ok(now(mild) > .06 && now(mild) < .3 && now(frost) < now(mild), `${now(mild)} in this winter's jackets`); assert.ok(!snow('jacket-fur') && !rain('jacket-suede') && dry('jacket-suede'));
-assert.ok(patterned > street * .02 && patterned < street * .15, `${patterned} of ${street} people wear a pattern, most should be in plain cloth`);
+// padded jackets and fleece are sold plain, so the lower bound counts the others
+assert.ok(patterned > (street - down) * .02 && patterned < street * .15, `${patterned} of ${street} people wear a pattern, most should be in plain cloth`);
 for (const raw of [null, undefined, 5, {}, { body: 'x' }, { body: 'f', head: 'm-suit-head', top: 'zz', hair: 7, acc: { hat: 'cap', nope: [1] }, colors: { top: 'red' } }, { face: 99, mouth: -1, heightM: 'tall', version: 1, acc: null, colors: null }]) check(raw);
 // every reward outfit is sewn, and keeps its painted colours until one is chosen
 for (const [k, wear, props] of [['m-spacesuit', 'suit-space trousers-space', 'space-rig helmet-space'], ['m-king', 'tunic-king', 'plate-armour crown'], ['m-swat', 'vest-tactical', 'pouches knee-pads helmet-tactical'], ['f-scifi', 'jacket-scifi trousers-scifi', ''], ['f-medieval', 'tunic-medieval', 'hood'], ['f-witch', 'dress-witch', 'pointed'], ['f-soldier', 'vest-tactical', 'pouches knee-pads']]) {

@@ -50,7 +50,7 @@ console.log('[PASS] 1. folkLanes: minor and service lanes inside the folk villag
   const tFd = c => Math.min(1, Math.max(0, (c[0] - c[2] - 0.12) * 7));
   assert.ok(tFd(COVER_COL[4]) > 0.9 && tFd(COVER_COL[12]) < 0.2, `${tFd(COVER_COL[4])} ${tFd(COVER_COL[12])}`);
   const ks = rd('public/app-ext/korea-stream.js');
-  assert.ok(/folkGround\(n, cell, x0, z0, cover, heroEx\(\)\);\n(?:    await brk\(\);\n)?    folkYards\(n, cell, x0, z0, cover, heroEx\(\)\);/.test(ks), 'folkYards right after folkGround');
+  assert.ok(/folkGround\(n, cell, x0, z0, cover, folkEx\(\)\);\n(?:    await brk\(\);\n)?    folkYards\(n, cell, x0, z0, cover, folkEx\(\)\);/.test(ks), 'folkYards right after folkGround');
 }
 console.log('[PASS] 2. folkYards: bare cells inside the folk village become packed earth (the shader draws 12 as paving, 4 as earth)');
 

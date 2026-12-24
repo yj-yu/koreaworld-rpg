@@ -1,12 +1,14 @@
 // The player's own body with the realistic people. avatar-motion.js still decides what the player is doing (its `mo`: in the
 // air, landing, sitting, swimming, fidgeting); this turns that into recorded clips and gestures. What a place wants done with
-// the hands comes from the place itself: `st.seat.doing`, or `st.doing` at the wheel, as { do: 'stir', side, arg, table, height, sit, lie, upright, still, off }.
+// the hands comes from the place itself: `st.seat.doing`, or `st.doing` at the wheel, as { do: 'stir', side, arg, table, height, sit, lie, upright, still, off }. With `at` = { point, L, R, ... } (spots of
+// the world) the hands go exactly there; `over` is a passing movement laid over the walk (public/interact/hands.js).
 // Today's avatar ignores both.
 import { getStage, air } from './stage.js';
 import { createSolo } from './actor.js';
 import { lookFrom } from './wardrobe.js';
 import { gesture } from './gestures.js';
 import { createStroke, STROKE, HOME } from './player-moves.js';
+import './contact-moves.js';
 import { pickCitizenArchetype } from '../npc/core.js';
 import { createWeight } from './feet.js';
 import { current } from '../god/body.js';
@@ -50,6 +52,12 @@ export async function createPlayer(host, localSkin) {
     o.scale.setScalar(size); o.position.y = 0;
   }
 
+  // a spot of the world as the body sees it: metres of its own size, x to its left, z ahead
+  function own(p) {
+    const at = host.position, k = 1 / ((body.obj.scale.x || 1) * (host.scale.x || 1)), s = Math.sin(host.rotation.y), c0 = Math.cos(host.rotation.y), x = p.x - at.x, z = p.z - at.z;
+    return [(x * c0 - z * s) * k - body.obj.position.x * k, (p.y - at.y) * k, (x * s + z * c0) * k - body.obj.position.z * k];
+  }
+
   // Rooms are drawn on a layer of their own. Everything of the body, and whatever it picks up later, follows the player's.
   function layer() { const n = body.obj.children.length + body.person.group.children.length, k = host.layers.mask * 64 + n; if (k === layers) return; layers = k; body.obj.traverse(o => { o.layers.mask = host.layers.mask; }); }
 
@@ -65,7 +73,7 @@ export async function createPlayer(host, localSkin) {
     // speed in m/s over the ground. gait: 0 standing, 1 walking, 2 running
     update(dt, mo, state, { speed, gait, wave, air }) {
       state0 = state; if (want && !!state.seat?.indoors !== indoors0) { indoors0 = !!state.seat?.indoors; dress(want, indoors0).catch(e => console.warn('[people]', e)); }
-      if (!body) return false; const asked = state.doing || state.seat?.doing || null, job = asked?.pose ? { ...HOME[asked.k], lie: asked.pose === 'lie' } : asked, falling = mo.fallW > .3, sitting = mo.sitW > .02 || !!job?.sit, swim = mo.swW > .1, fly = state.mode === 'fly', busy = !!job?.do;
+      if (!body) return false; const asked = state.doing || state.seat?.doing || null, job = asked?.pose ? { ...HOME[asked.k], lie: asked.pose === 'lie' } : asked, falling = mo.fallW > .3, sitting = mo.sitW > .02 || !!job?.sit, swim = mo.swW > .1, fly = state.mode === 'fly', busy = !!job?.do && !job.over;
       const climb = state.swimP?.climb, prone = swim && climb == null;
       keep('leap', mo.jumpW > .15 && !falling && !busy, { arg: { v: (mo.vy || 0) / 5, kind: mo.jv, lead: mo.lead } }); keep('fall', falling && !air && !busy); keep('parachute', air);
       // in flight the whole person is already tipped forwards from outside, so the body itself stays straight
@@ -73,16 +81,16 @@ export async function createPlayer(host, localSkin) {
       const n = swim ? stroke(mo.swPh) : 0, b = keep('breaststroke_swim', prone && mo.swB >= .5), k = keep('crawl_swim', prone && mo.swC >= .5); if (b) b.t = n * STROKE.breaststroke - dt; if (k) k.t = n * STROKE.crawl - dt;
       keep('tread', prone && mo.swB < .5 && mo.swC < .5); keep('climb_out', climb != null, { arg: { k: climb } }); keep('book', (mo.readF || 0) > .2);
       // the place's own movements. Those with an end start over for as long as they are asked for
-      const list = job?.do ? [].concat(job.do) : []; for (const x of jobs) if (!list.includes(x)) { jobs.delete(x); body.acts.stop(x); }
-      for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; }
+      const list = job?.do ? [].concat(job.do) : []; if (job?.at) for (const k in job.at) job.arg[k] = own(job.at[k]); for (const x of jobs) if (!list.includes(x)) { jobs.delete(x); body.acts.stop(x); }
+      for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; if (job.fresh) a.t = 0; } if (job?.fresh) job.fresh = false;
       if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
-      const now = mo.fid && !busy && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
+      const now = mo.fid && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
       const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high; if (c.sit) { c.st.seatHeight = high; c.st.table = job?.table ?? (mo.tableYaw != null ? .72 : undefined); }
       const chat = state.lifeChat, calm = mo.idleW > .1 && !busy; c.hdY = (mo.listenYaw || 0) + (calm ? mo.lookC[0] * mo.idleW : 0) + (busy ? 0 : mo.turn * .3); c.chatGaze.head = (mo.listenPitch || 0) + (calm ? mo.lookC[1] * mo.idleW : 0); c.eyeYaw = chat?.yaw || 0; c.chatGaze.eye = chat?.eye || 0; c.chat = !!chat;
       // a lean of the whole person about their toes: this body bends its back instead
       body.obj.rotation.x = job?.upright ? -host.rotation.x : 0; ground(!(swim || fly || air || job?.lie || state.bike || state.mode === 'drive' || job?.off), state);
       // Position and camera answer the keys at once; only the body is up to a hand's breadth or two behind and settles.
-      const afoot = !still && !sitting && !job, at = host.position, yaw = host.rotation.y; if (!afoot) weight.set(at.x, at.z, yaw); else weight.step(dt, at.x, at.z, yaw);
+      const afoot = !still && !sitting && (!job || !!job.over), at = host.position, yaw = host.rotation.y; if (!afoot) weight.set(at.x, at.z, yaw); else weight.step(dt, at.x, at.z, yaw);
       const dx = weight.x - at.x, dz = weight.z - at.z, s = Math.sin(yaw), k0 = Math.cos(yaw); body.obj.position.x = dx * k0 - dz * s; body.obj.position.z = dx * s + dz * k0; body.afoot = afoot && !!state.onGround && !falling;
       const pace = still || sitting ? 0 : !afoot ? speed : gait > 0 || weight.speed > .3 ? Math.max(.05, weight.speed) : 0;
       c.pace = speed; body.step(dt, pace, wave ? 'wave' : undefined, c, chat?.line || ''); layer(); return true;

@@ -56,7 +56,8 @@
     "npark-gayasan-baekundong": "trailhead",
     "npark-jirisan-baekmudong": "trailhead",
     "npark-sobaeksan-huibang": "visitor",
-    "npark-hallyeohaesang-mireuksan": "trailhead"
+    "npark-hallyeohaesang-mireuksan": "trailhead",
+    "npark-songnisan-beopjusa": "iljumun"
   },
   "standalone": {
     "npark-hallasan-seongpanak": "visitor",
@@ -576,91 +577,6 @@
       "i18n": {
         "월악산 국립공원 송계 탐방지원센터": "Woraksan National Park Songgye Trailhead Center",
         "충북 제천시": "Jecheon, Chungbuk"
-      }
-    },
-    {
-      "park": "songnisan",
-      "variant": "iljumun",
-      "hero": {
-        "id": "npark-songnisan-beopjusa",
-        "name": "속리산 국립공원 법주사 탐방안내소",
-        "gu": "충북 보은군",
-        "lat": 36.53308,
-        "lon": 127.82229,
-        "h": 11.45,
-        "exclusionRadius": 18,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 338,
-      "meta": {
-        "id": "npark-songnisan-beopjusa",
-        "r": 17,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-npark-iljumun.glb","groundOffset":[-7.94,-7.95,0],
-        "ry": -0.45,
-        "scale": 1.06,
-        "coll": [
-          [
-            -4.45,
-            -2.44,
-            -1.7,
-            1.27,
-            11.45
-          ],
-          [
-            2.44,
-            4.45,
-            -1.7,
-            1.27,
-            11.45
-          ],
-          [
-            -11.87,
-            -5.51,
-            -1.91,
-            -1.06,
-            1.91
-          ],
-          [
-            5.51,
-            11.87,
-            -1.91,
-            -1.06,
-            1.91
-          ],
-          [
-            -9.54,
-            -5.72,
-            3.6,
-            6.36,
-            2.76
-          ],
-          [
-            6.15,
-            9.54,
-            3.82,
-            5.72,
-            3.6
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.53308,
-        127.82229,
-        20,
-        "국립공원 속리산 국립공원 법주사 탐방안내소"
-      ],
-      "i18n": {
-        "속리산 국립공원 법주사 탐방안내소": "Songnisan National Park Beopjusa Entrance",
-        "충북 보은군": "Boeun, Chungbuk"
       }
     },
     {

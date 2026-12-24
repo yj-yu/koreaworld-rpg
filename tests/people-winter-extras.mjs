@@ -30,6 +30,9 @@ ok(Math.abs(mask - maskShare(1, 12)) < .03, `masks in winter ${pct(mask)} (walk-
 const coats = walk.filter(p => /^coat/.test(over(p))), down = walk.filter(p => /^puffer(-long)?$/.test(over(p)));
 ok(coats.length > 300 && down.length > 300 && share(coats, 'scarf') > 2.5 * share(down, 'scarf'), `a scarf goes with a coat (${pct(share(coats, 'scarf'))}) rather than a padded jacket's collar (${pct(share(down, 'scarf'))})`);
 const young = walk.filter(p => p.job === 'youth'), office = walk.filter(p => p.job === 'office');
+const padded = list => list.filter(p => /puffer|fleece/.test(over(p))).length / list.length, wool = list => list.filter(p => /^coat/.test(over(p))).length / list.length, bitter = street({ season: 'w', temp: -8 }).filter(p => p.job === 'office');
+ok(padded(office) > .45 && wool(office) > .35, `office workers near freezing: padded jackets ${pct(padded(office))}, wool coats ${pct(wool(office))}`);
+ok(padded(bitter) > padded(office) + .1 && wool(bitter) > .15, `at 8 below zero more of them are padded: ${pct(padded(bitter))}, wool coats ${pct(wool(bitter))}`);
 ok(share(young, 'beanie') > 2 * share(office, 'beanie'), `knitted hats sit on the young (${pct(share(young, 'beanie'))}) more than on office workers (${pct(share(office, 'beanie'))})`);
 const workers = cold.filter(p => p.job === 'worker');
 ok(workers.every(p => !has(p, 'scarf') && !has(p, 'beanie') && has(p, 'cap')), 'site workers keep their cap and wear no scarf over the vest');

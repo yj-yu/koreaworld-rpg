@@ -55,6 +55,7 @@
   },
   "standalone": {
     "waterfall-seogwipo-jeongbang": "columnar-cliff-deck",
+    "waterfall-seogwipo-cheonjeyeon": "waterfall-deck",
     "cliff-seogwipo-daepo-jusangjeolli": "columnar-cliff-deck"
   },
   "landmarks": [
@@ -438,7 +439,12 @@
         "approxFacade": true,
         "approxDims": true,
         "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-natural-cave-entry.glb","groundOffset":[16.16,-14.31,22.41],
+        "glb": "models/heroes/shared-kr-natural-cave-entry.glb",
+        "groundOffset": [
+          16.16,
+          -14.31,
+          22.41
+        ],
         "ry": 0.5,
         "scale": 0.96,
         "coll": [
@@ -486,63 +492,6 @@
     },
     {
       "category": "caves-waterfalls",
-      "variant": "waterfall-deck",
-      "hero": {
-        "id": "waterfall-seogwipo-cheonjeyeon",
-        "name": "서귀포 천제연폭포 선임교 광장",
-        "gu": "제주 서귀포시",
-        "lat": 33.2508,
-        "lon": 126.4184,
-        "h": 10.5,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 76.24,
-      "meta": {
-        "id": "waterfall-seogwipo-cheonjeyeon",
-        "r": 21,
-        "far": false,
-        "near": 1200,
-        "pre": 240,
-        "ev": 480,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.15,
-        "glb": "models/heroes/shared-kr-waterfall-deck.glb",
-        "ry": -0.35,
-        "scale": 1,
-        "coll": [
-          [
-            5,
-            12.5,
-            -6.5,
-            1,
-            10.5
-          ],
-          [
-            -13.5,
-            -7.5,
-            2.5,
-            8,
-            4.8
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.2508,
-        126.4184,
-        22,
-        "동굴 폭포 서귀포 천제연폭포 선임교 광장"
-      ],
-      "i18n": {
-        "서귀포 천제연폭포 선임교 광장": "Seogwipo Cheonjeyeon Waterfall Seonimgyo Plaza",
-        "제주 서귀포시": "Seogwipo, Jeju"
-      }
-    },
-    {
-      "category": "caves-waterfalls",
       "variant": "columnar-cliff-deck",
       "hero": {
         "id": "waterfall-pocheon-bidulginang",
@@ -566,7 +515,12 @@
         "approxFacade": true,
         "approxDims": true,
         "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb","groundOffset":[-2.25,-4.84,0.03],
+        "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb",
+        "groundOffset": [
+          -2.25,
+          -4.84,
+          0.03
+        ],
         "ry": -0.45,
         "scale": 0.98,
         "coll": [

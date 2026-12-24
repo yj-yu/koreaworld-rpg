@@ -124,7 +124,7 @@ function Citizen() {
   this.outingRoute = undefined; this.plazaLook = undefined; this.rainBit = undefined; this.rainGreeting = undefined; this.rainHeard = undefined;
   this.rainUntil = undefined; this.restCue = undefined; this.rsS = undefined; this.snack = undefined; this.snackAt = undefined; this.spT = undefined;
   this.spX = undefined; this.spZ = undefined; this.stall = undefined; this.stallDone = undefined; this.strollUntil = undefined; this.txS = undefined;
-  this.meetTurn = undefined; this.walkBack = undefined; this.sight = undefined;
+  this.meetTurn = undefined; this.walkBack = undefined; this.sight = undefined; this.shv = undefined;
 }
 export function createNpcManager(
   scene, camera, detectDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec, onToast,
@@ -1107,18 +1107,24 @@ export function createNpcManager(
       onToast?.(fmtTpl(ui.lv.um,[n.displayName]));
     }
   }
+  const FALLEN = ['아야... 그렇게 뛰어들면 어떡해요.', '으악! 앞 좀 보고 뛰세요.', '아야야, 나 좀 일으켜 줘요.'];
+  const isDown = a => !!a?.shv?.fall && a.kdT > 1.5;
   function apologize() {
     const a = nearest, hit = contact;
     contact = null; offering = false;
     show(promptEl, 0);
     if (open || disposed || guestOnly || ride || st?.mode !== 'walk' ||
         !canApologize(hit,a,st.pos,simT)) return false;
+    // A hand for somebody who fell, a small bow for everybody else.
+    const fell = isDown(a);
+    if (fell) void globalThis.__game?.contact?.help?.(a);
+    else globalThis.__game?.hands?.react?.('bow', { seconds: 1.9 });
     const id = hit.id, before = pAff.get(id) || 0;
     const result = settleBump(hit,deeds[id],before);
     if (result.record) { deeds[id] = result.record; svJ(deedKey,deeds); }
     if (before !== result.affinity) { pAff.set(id,result.affinity); saveMem(a.npc); }
     a.wv = 1.5; a.gm = simT + 5; a.gw = simT + 90;
-    a.gl = apologyLine(a.activity,result.affinity > .3,effW() === NK[26]);
+    a.gl = fell ? '고마워요. 저는 괜찮아요, 천천히 다니세요.' : apologyLine(a.activity,result.affinity > .3,effW() === NK[26]);
     // The person may be behind the player when they turn to answer.
     if (bub._u === id && bub.style.display === 'block') bub.textContent = bub._line = a.gl;
     else onToast?.(a.gl);
@@ -3072,13 +3078,16 @@ export function createNpcManager(
       } else a.psT = 0;
       // 부딪힘: 걷는 플레이어가 빠르게 몸을 부딪치면 밀려 비틀하고 돌아보며 한마디 한다 (아는 사이면 웃어넘긴다)
       const dh = flyH || walking && pvS > 1.3 ? hy(a.x - px, a.z - pz) : Infinity;
-      if (walking && pvS > 1.3 && dh < .62 && !(a.bkT > simT - 4) && !(a._sbs > simT - .5) && !a.sit && !a.kdT && a.npc && sameLevel(a,playerPos)) {
-        const k = a.wt > 99 ? 0 : .3 / max(dh, .1); a.x += (a.x - px) * k; a.z += (a.z - pz) * k; a.bkT = simT; a.wt = max(a.wt || 0, 1.1); a.ph = 0;
+      // 몸이 밀리고 넘어지는 힘은 interact/contact.js가 정한다(a.shv). 그 모듈이 없을 때만 여기서 한 걸음 비킨다
+      const shv = a.shv?.fresh ? a.shv : null, down = !!shv?.fall; if (shv) shv.fresh = false;
+      if (walking && (shv ? shv.hard > .1 : pvS > 1.3 && dh < .62 && !globalThis.__game?.contact) && !(a.bkT > simT - 4 && !down) && !(a._sbs > simT - .5) && !a.sit && (!a.kdT || down) && a.npc && sameLevel(a,playerPos)) {
+        const k = shv || a.wt > 99 ? 0 : .3 / max(dh, .1); a.x += (a.x - px) * k; a.z += (a.z - pz) * k; a.bkT = simT; a.wt = max(a.wt || 0, 1.1); a.ph = 0;
         const stamp = deed(a.npc.uuid, 'b');
         const af = pAff.get(a.npc.uuid) || 0, B = ui.rc?.b; if (B) { a.gm = simT + 2.6; a.gl = B[af > .3 ? 2 : (a.mo || 0) < 0 || (a.b5?.[3] ?? (a.hs0 % 3 ? 1 : -1)) < -.5 ? 1 : 0][a.hs0 % 2]; }
-        const after = af <= .3 ? max(0, af - .01) : af;
+        if (down) { a.gm = simT + 4; a.gl = FALLEN[af > .3 ? 2 : a.hs0 % 2]; }
+        const after = af <= .3 ? max(0, af - (down ? .03 : .01)) : af;
         if (after !== af) pAff.set(a.npc.uuid,after);
-        if (!open && !ride && !hl && a.npc.age >= 19 && a.npc.uuid && canStop(a))
+        if (!open && !ride && !hl && a.npc.age >= 19 && a.npc.uuid && (canStop(a) || down))
           contact = {id:a.npc.uuid, hit:simT, stamp, before:af, after};
       }
       // 하늘을 나는 플레이어 (게임적 허용, 40m 아래로 낮게 날 때만 시민을 그린다): 45m 안 사람 몇몇은 멈춰 올려다보고, 일부는 휴대폰으로 찍는다
@@ -3636,7 +3645,7 @@ export function createNpcManager(
     show(promptEl, onP);
     offering = !!(onP && apology);
     if (onP) {
-      const label = offering ? `<kbd>E</kbd><b>${esc(bestA.npc.displayName)}</b> <span>사과하기</span>`
+      const label = offering ? `<kbd>E</kbd><b>${esc(bestA.npc.displayName)}</b> <span>${isDown(bestA) ? '일으켜 주기' : '사과하기'}</span>`
         : bestA.hl && !ride ? fmtTpl(roadDriver() ? RD.prCar : RD.prWalk, [esc(bestA.npc.displayName), esc(bestA.rd?.l || bestA.npc.districtShort)])
         : f(0, [esc(bestA.npc.displayName), esc(bestA.npc.districtShort), esc(bestA.spawnTag || occOf(bestA.npc))]);
       // Keep the same tap target and translated text while the action hasn't changed.

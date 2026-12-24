@@ -6,7 +6,8 @@
 //   Placement stays as modelled (an estimate), with three repairs: a set is kept or removed whole at a kerb, never half of it; one that
 //   touches a wall moves out by up to 1.2 m, one deeper inside a building is left out; the feet stand on the pavement. A set that
 //   stood by itself in the open, more than NEAR metres from any building, belongs to no cafe and is left out, and one on the yellow guide
-//   strip (2.35 m behind the kerb, road.1.1.glsl) steps back from the road or is left out.
+//   strip (2.35 m behind the kerb, road.1.1.glsl) steps back from the road or is left out. A set also needs a cafe, bakery or bar of the
+//   real shop list within SERVES metres on the same side of the street; the list gives a point per building, not a door, so that distance is an estimate.
 //   Winter: from December to early April (lib/tree-season.js bareAt) the parasols are closed and strapped (an estimate of common use).
 //   Shapes, colours and which cloth stands where are estimates (추정) of common plain cafe furniture, no maker or shop print.
 //   Drawing: no draw call of its own. The sets use the paint of the parked delivery motorbikes (street-clutter.js), so prop-levels.js
@@ -22,6 +23,15 @@ import { soften, wearProp } from '../app-ext/prop-wear.js';
 const { PI, sin, cos, hypot, atan2, floor, max, min, abs } = Math;
 // farthest a cafe's own seats stand from its wall (estimate)
 export const NEAR = 7;
+// farthest the shop point of the cafe the seats belong to may be (estimate), and what its name says. Study cafes and PC rooms have no such seats
+export const SERVES = 12;
+const CAFE = /커피|카페|까페|cafe|coffee|에스프레소|로스터|찻집|티하우스|공차|베이커리|bakery|제과|제빵|빵|베이글|도넛|디저트|케이크|케익|와플|크루아상|크로와상|젤라또|빙수|파티세리|팡도르|뚜레쥬르|파리바게|스타벅스|이디야|투썸|할리스|폴바셋|메가MGC|컴포즈|빽다방|매머드|엔제리너스|파스쿠찌|탐앤탐스|호프|맥주|비어|브루어리|브루잉|포차|주점|이자카야|와인|칵테일|펍|(^|[^a-z])(bar|pub|beer|brewery|brewing|wine)([^a-z]|$)/i;
+const NOT = /스터디|독서실|PC|피씨|키즈카페|만화카페|보드게임|인테리어|창업|아카데미|학원|비어(드|스)|붕어빵|비빔밥/i;
+export const isCafe = name => CAFE.test(name) && !NOT.test(name);
+// is there carriageway between two points? A cafe does not set its tables out across the street
+const across = (coll, x, z, u, v) => { const n = Math.ceil(hypot(u - x, v - z) / .8); for (let i = 1; i < n; i++) if (coll?.kindAt?.(x + (u - x) * i / n, z + (v - z) * i / n) === 1) return true; return false; };
+/** Does a shop of the list [[x, z, direction, category, name]..] that would set out seats stand near, on this side of the street? True where the list is not known */
+export const served = (shops, x, z, coll) => !shops || shops.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < SERVES * SERVES && isCafe(String(s[4] ?? '')) && !across(coll, x, z, s[0], s[1]));
 const PAINT = [1, 1, 1], IRON = [.045, .046, .05], EDGE = [.09, .085, .08], WOOD = [.33, .19, .1], TOP = [.56, .53, .48], SLAB = [.3, .295, .28], POLE = [.42, .4, .37];
 const lin = c => c.map(v => v ** 2.2);
 // ivory twice, bottle green, wine, charcoal, sand
@@ -209,8 +219,9 @@ function offStrip(coll, x, z, r) {
   const u = x - cos(a) * back, v = z - sin(a) * back;
   return coll.kindAt(u, v) !== 1 && !coll.hits?.({ x: u, z: v }, r) ? [u, v] : null;
 }
-/** Where a set can stand: on the pavement and off the wall, or null inside a building, out in the open or on the guide strip */
-export function settle(s, coll, heightAt) {
+/** Where a set can stand: on the pavement and off the wall, or null inside a building, out in the open, on the guide strip or with no cafe near */
+export function settle(s, coll, heightAt, shops) {
+  if (!served(shops, s.x, s.z, coll)) return null;
   const p = { x: s.x, z: s.z }, r = s.kind ? .95 : .85;
   coll?.push?.(p, r);
   if (hypot(p.x - s.x, p.z - s.z) > 1.2) return null;

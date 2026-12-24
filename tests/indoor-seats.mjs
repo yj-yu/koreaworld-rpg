@@ -51,8 +51,13 @@ const city = await createCityInteract({ st, keys, getPerson, velVec, avatar: () 
   pos.set(11, 3, 2.78);
   city.run({ ...bench, r: 1.75 });
   assert.equal(st.seat(1 / 60), true);
+  // Close by nobody jumps onto the bench: the body walks, turns and lowers itself, and gets up before it walks off.
+  let last = pos.clone(), sat = 0;
+  for (; sat < 240 && pos.distanceTo(new THREE.Vector3(11, 3, 2)) > .001; sat++) { assert.ok(st.seat(1 / 60)); assert.ok(pos.distanceTo(last) < .06); last.copy(pos); }
+  assert.ok(sat > 30 && sat < 240, `sat down after ${sat} frames`);
   keys.add('KeyW');
-  assert.equal(st.seat(1 / 60), false);
+  let up = 0; while (st.seat?.(1 / 60) && up < 120) up++;
+  assert.ok(up > 10 && up < 60, `stood up after ${up} frames`);
   keys.delete('KeyW');
   delete st.tpFrom;
   pos.set(0, 0, 0);
@@ -148,7 +153,7 @@ for (const outfit of outfits) for (const ht of [-2, 0, 2]) {
   assert.equal(av.profile.ht, ht);
   for (const [x, z, yaw, seatHeight] of [seats.food[0], seats.meat[2], seats.cafe[0]]) {
     city.run({ kind: 'seat', x, z, y: floor, yaw, seatHeight });
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 240; i++) {
       assert.ok(st.seat(dt));
       av.update(dt, st, {}, velVec);
       city.update(dt);
@@ -158,7 +163,7 @@ for (const outfit of outfits) for (const ht of [-2, 0, 2]) {
     assert.equal(person.rotation.y, yaw);
     support(person, seatHeight, outfit.body + ' ht=' + ht, true);
     keys.add('KeyW');
-    assert.equal(st.seat(dt), false);
+    for (let i = 0; st.seat?.(dt); i++) assert.ok(i < 60, 'stands up within a second');
     keys.clear();
     for (let i = 0; i < 60; i++) av.update(dt, st, {}, velVec);
     assert.ok(person.getObjectByName('UpperLegL').getWorldPosition(point).y > floor + .74, 'stands after walking');

@@ -751,18 +751,18 @@ function updateCamera(dt) {
   }
   const drv = st.mode === 'drive' && !fleet.isAircraft;
   if (!st.airView?.inside && st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
-    const d = C.yaw - (drv ? (C.drift || 0) * .42 : 0) - st.camYaw;
-    st.camYaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * (drv ? 3.2 : 2.5));
+    const d = (drv ? fleet.view.yaw : C.yaw) - st.camYaw;
+    st.camYaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * (drv ? fleet.view.rate : 2.5));
     st.camPitch += (.22 + (drv ? THREE.MathUtils.clamp(-(C.pitch || 0) * .45, -.08, .1) : 0) - st.camPitch) * Mn(1, dt * 2.2);
   }
   const spr = st.mode === 'walk' && axes(keys)[2] && velVec.lengthSq() > 9;
-  const tf = drv ? 65 + THREE.MathUtils.clamp((Ma(C.speed) * 3.6 - 55) / 125, 0, 1) * 14 + (C.boosting ? 5 : 0) : spr ? 69.5 : st.mode === 'fly' && !photo ? 65 + Mn(1, Mx(0, (st.flyVel.length() - 40) / (FLY_MAX - 40))) * 17 : 65; // 비행 속도감: 1000km/h에서 시야각 82도
+  const tf = drv ? fleet.view.fov : spr ? 69.5 : st.mode === 'fly' && !photo ? 65 + Mn(1, Mx(0, (st.flyVel.length() - 40) / (FLY_MAX - 40))) * 17 : 65; // 비행 속도감: 1000km/h에서 시야각 82도
   if (Ma(camera.fov - tf) > .02) { camera.fov += (tf - camera.fov) * Mn(1, dt * (drv ? 4.5 : 7)); upCam(); }
   else if (camera.fov !== tf) { camera.fov = tf; upCam(); }
   if (vistaT > 0) { vistaT = UI.mvK.some(k => keys.has(k)) ? 0 : vistaT - dt; st.camYaw += dt * PI / 3; }
   const tgt = tmp.copy(P), rawY = P.y + (st.mode === 'drive' ? 1.8 : st.seat?.focusY ?? suitCine.focusY);
   tgt.y = camSY = drv && Number.isFinite(camSY) && Ma(rawY - camSY) < 12 ? camSY + (rawY - camSY) * Mn(1, dt * 11) : rawY;
-  const rd = traffic.riding, pt = rd ? Mx(st.camPitch, .4) : st.camPitch, d = rd ? Mx(st.camDist, 15) : suitCine.distance(st, dt), cp = Mc(pt); // 21차: 버스에 탄 동안은 지붕 위 뒤에서
+  const rd = traffic.riding, pt = rd ? Mx(st.camPitch, .4) : st.camPitch, d = rd ? Mx(st.camDist, 15) : suitCine.distance(st, dt) + (drv ? fleet.view.pull : 0), cp = Mc(pt); // 21차: 버스에 탄 동안은 지붕 위 뒤에서
   camera.position.set(tgt.x + Ms(st.camYaw) * cp * d, tgt.y + Ms(pt) * d, tgt.z + Mc(st.camYaw) * cp * d);
   camera.position.y = Mx(camera.position.y, surfaceAt(camera.position.x, camera.position.z, P.y, 1.5) + .8, st.camFloor ?? -1e9);
   if (drv) R.tunnels?.fitCamera?.(camera.position, tgt, sampleTerrainPair);
@@ -777,6 +777,7 @@ function updateCamera(dt) {
   if(!st.airView?.inside)st.airRide?.view(camera,tgt);
   st.airView?.apply(camera,tgt,dt);
   camera.lookAt(tgt);
+  if (drv) fleet.view.apply(camera);
   camera.up.set(0,1,0);
   _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
@@ -913,7 +914,7 @@ function enterCity(pk, bs, named, loading) {
   if (isCL && qP.get('npc') !== '0' && !R.npc) setTimeout(() => void ensureNpc(), 5e3);
   setTimeout(() => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {}), 6e3);
   const ensureLife = once(() => import(/* @vite-ignore */ new URL('life/life.js', D.baseURI).href).then(m => m.createLife({ toast })));
-  setTimeout(() => ensureLife().catch(() => {}), 9e3);
+  setTimeout(() => ensureLife().catch(() => {}), bs?.u ? 2e3 : 9e3); // 26차: 깃든 몸으로 시작하면 욕구(생활 모듈)가 18초 동안 비어 있었다
   import(/* @vite-ignore */ new URL('ui/exploration.js', D.baseURI).href)
     .then(m => { exploration = m.mount(G, ensureLife); }).catch(e => console.warn('[HUD]', e));
   if (!pk && !bs) { let o = 0; try { o = localStorage.getItem('seoulworld-rpg:hi25'); localStorage.setItem('seoulworld-rpg:hi25', 1); } catch {} if (!o) toast(tch() ? UI.tc[4] : T[8]); } // 환영 알림은 처음 한 번만

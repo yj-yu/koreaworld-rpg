@@ -54,7 +54,8 @@
     "tea-jeju-seogwang": "tea-terrace",
     "rural-suncheon-garden-east": "rural-eco-park",
     "rural-hampyeong-eco-park": "rural-eco-park",
-    "ranch-jeju-songdang": "highland-ranch"
+    "ranch-jeju-songdang": "highland-ranch",
+    "rural-damyang-metasequoia": "rural-eco-park"
   },
   "landmarks": [
     {
@@ -283,63 +284,6 @@
       "i18n": {
         "영동 와인터널 광장": "Yeongdong Wine Tunnel Plaza",
         "충북 영동군": "Yeongdong, Chungbuk"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "rural-eco-park",
-      "hero": {
-        "id": "rural-damyang-metasequoia",
-        "name": "담양 메타세쿼이아 가로수광장",
-        "gu": "전남 담양군",
-        "lat": 35.3242,
-        "lon": 127.0052,
-        "h": 13.77,
-        "exclusionRadius": 23,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 56.66,
-      "meta": {
-        "id": "rural-damyang-metasequoia",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
-        "ry": 0.45,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.83,
-            5.61,
-            -9.69,
-            2.55,
-            13.77
-          ],
-          [
-            8.67,
-            16.83,
-            -8.67,
-            3.06,
-            9.18
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.3242,
-        127.0052,
-        26,
-        "농촌공원 담양 메타세쿼이아 가로수광장"
-      ],
-      "i18n": {
-        "담양 메타세쿼이아 가로수광장": "Damyang Metasequoia Tree-Lined Plaza",
-        "전남 담양군": "Damyang, Jeonnam"
       }
     },
     {

@@ -444,10 +444,17 @@ export function* planSignsGen(shops, ctx) {
           if (cm[0] !== null) f[19] = (cm[0] ?? cm) / 100;
           f[20] = (cm[1] || 0) / 100;
           f[4] -= (cm[2] || 0) / 100;
-          // A fitted glass wall can continue above the street shell.
-          // Its extra headroom applies to single projecting signs only.
-          if (own.glassLobby && cm[3]) f[21] = cm[3] / 100;
-          if (cm[4]) f[22] = cm[4];
+          // The extra headroom on a fitted glass wall only applies to
+          // single projecting signs. A column bracket keeps this height.
+          const bracket = Array.isArray(cm[4]);
+          if (bracket) f[24] = cm[4];
+          if (own.glassLobby && cm[3]) {
+            f[21] = cm[3] / 100;
+            // A numeric slot gives the full width in cm. Use metres
+            // from the centre plane for both the casing and the letters.
+            if (!bracket && cm[4]) f[22] = cm[4] / 200;
+            if (cm[5]) f[23] = cm[5] / 100;
+          }
         }
       }
       hasFaces = true;
@@ -657,7 +664,7 @@ export function* planSignsGen(shops, ctx) {
 }
 
 function bladeBottom(f, y, h) {
-  const mount = f[22];
+  const mount = f[24];
   if (!mount || mount.length < 3) return y;
   const bottom = f[3] + mount[1] / 100, top = f[3] + mount[2] / 100;
   return y < top && y + h > bottom ? top : y;
@@ -689,8 +696,8 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed) {
     if (!(i & 63)) yield;
     const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
-    const L = f[10], vh = n * .44 + .3, y0 = bladeBottom(f, (fl >= 2 ? yT : f[3]) + .45, vh);
-    const y1 = y0 + vh, vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
+    const L = f[10], vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
+    let vh = n * .44 + .3, y0 = bladeBottom(f, (fl >= 2 ? yT : f[3]) + .45, vh), y1 = y0 + vh;
     // 실제 서울 상가 건물처럼 위층 세입자 세로 간판은 같은 모서리 기둥에 층층이 쌓음
     const col = vc.find(c => Mabs(c[0] - t) < hw + 4 && c[1] + vh + .75 < f[5] && c[2] < 4);
     if (col) {
@@ -699,7 +706,18 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed) {
         col[1] = s0 + vh; col[2]++; extra.push([f, col[0], .3, vh, s0, s0 + vh, 5, cat, name, 1]); continue;
       }
     }
-    if (f[5] + (f[21] || 0) < y1 + .5 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
+    // Only compact an overheight blade on a measured shopfront.
+    // Leave the shop itself, clearance above it and stacked signs alone.
+    if (f[23] && fl === 1 && f[5] + f[21] < y1 + .5) {
+      vh = n * f[23] + .3;
+      y1 = Mmin(y0 + vh, f[5] + f[21] - .5);
+      y0 = y1 - vh;
+      if (y0 < yT + .18 || y0 < f[3] + .08) continue;
+    }
+    // A surveyed shopfront can fit more individual blades when both
+    // the casing and lettering shrink. Keep the wider of the two ratios.
+    const spacing = f[22] && f[23] ? 6 * Mmax(f[22] / .31, f[23] / .44) : 6;
+    if (f[5] + (f[21] || 0) < y1 + .5 || vs.length >= Mmax(1, (L / spacing) | 0)) continue;
     for (const te of [t + hw + .5, t - hw - .5]) {
       if (te < .62 || te > L - .62 || vs.some(v => Mabs(v - te) < 1.6)) continue;
       let ok = 1;
@@ -818,7 +836,7 @@ function signStyle(it) {
 }
 
 export function signMount(it) {
-  if (it[6] === 5 && it[0][22]) return it[0][22][0] / 100;
+  if (it[6] === 5 && it[0][24]) return it[0][24][0] / 100;
   return it[0][it[6] === 1 || it[6] === 7 ? 20 : 19] || 0;
 }
 
@@ -913,15 +931,15 @@ function bakeVertical(B, it, atlas) {
   const [f, t, , vh, yB, yT, , , name] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9];
   // Extend the back of a projecting panel to its support. Do not
   // change its lettering or the original shop position used for lookup.
-  const mount = signMount(it);
-  const out = .12 + .31 + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .17;
+  const mount = signMount(it), half = f[22] || .31;
+  const out = .12 + half + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .17;
   frameUv(atlas);
   // 세로 간판은 원색 판에 흰 글자(흰 판이면 빨간 글자)가 대부분이라 어두운 판 대신 원색표에서 고릅니다
   const br = BRAND_STYLE[name], h = hashStr(name), bg = br ? br[0] : V_BG[h % V_BG.length], wht = !br && bg === '#f2efe6';
   const bgC = lin(bg), faceC = lin(br ? br[1] : wht ? '#c92a2a' : '#fbf8f2');
   // box는 (법선 n', 반폭 축 r'=(n'z,-n'x))로 그리므로 n'=외벽 접선, r'=±외벽 법선이 됩니다
   box(B, cx - tx * (th * .5 - .02) - nx * mount / 2, cz - tz * (th * .5 - .02) - nz * mount / 2,
-    tx, tz, .31 + mount / 2, yB, yT, th - .02, bgC, lin(ALU), .5, true);
+    tx, tz, half + mount / 2, yB, yT, th - .02, bgC, lin(ALU), .5, true);
   // Two steel arms from the wall into the box, seen from both sides and from above.
   const steel = lin('#4c5054'), ax = f[0] + tx * t + nx * .06, az = f[1] + tz * t + nz * .06;
   for (const y of [yB + .16, yT - .22]) {
@@ -929,10 +947,11 @@ function bakeVertical(B, it, atlas) {
     // One plate across the wall carries each arm.
     quad(B, ax - nx * .06, az - nz * .06, nx, nz, .012, -.1, .1, y - .06, y + .12, _su, steel, 0);
   }
-  quad(B, cx, cz, -tx, -tz, th * .5, -.31, .31, yB, yT, _fr, bgC, .5); // 뒷면(box는 5면만 그림)
+  quad(B, cx, cz, -tx, -tz, th * .5, -half, half, yB, yT, _fr, bgC, .5); // 뒷면(box는 5면만 그림)
   const chars = [...name];
   if (!chars.length) return;
-  const g = Mmin(.4, (vh - .3) / chars.length), q = g / .78;
+  // Keep the glyph quad inside the narrower face on both sides.
+  const g = Mmin(.4, (vh - .3) / chars.length, half * 1.45), q = g / .78;
   for (const [sx, sz, d] of [[tx, tz, th * .5 + .004], [-tx, -tz, th * .5 + .004]]) {
     for (let k = 0; k < chars.length; k++) {
       if (chars[k] === ' ') continue;

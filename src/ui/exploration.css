@@ -559,7 +559,7 @@ html body.explore.mb-port:has(#god-wake) #god-vg {
 
 /* One outdoor interaction. The original controls still handle indoor and vehicle modes. */
 body.nearby-mode:not(.ci-inside,.hm-in) :is(.ci-prompt,#cj-prompt,#npc-prompt,#seoul-metro-prompt),
-body.nearby-mode #mb-root[data-mode=walk] :is(#mb-btn-auto,#mb-btn-subway,#mb-btn-car),
+body.nearby-mode #mb-root[data-mode=walk] :is(#mb-btn-auto,#mb-btn-subway),
 body:is(.ui-modal,.ui-quiet,.photo-mode,.map-open,.hm-in,.ci-inside) #explore-use,
 body:has(#koop-me,#hud.xp,#ui-menu.open,#god-wish:not(.min)) #explore-use,
 #explore-use [hidden], #explore-use[hidden] { display: none !important; }
@@ -621,6 +621,8 @@ body.mb-touch #explore-use {
 .mb-touch #use-list { right: 0; left: auto; }
 .mb-touch #use-action span { text-align: right; }
 .mb-touch #explore-use:has(#use-more:not([hidden])) #use-action { padding-left: 10px; }
+/* 26차: 걷기 화면 보기 단추(#mb-btn-view, 오른쪽 아래 46 px)가 다시 보이면서 '차 타기' 줄의 오른쪽 끝을 덮었다. 세로에서는 그 단추 왼쪽에서 끝낸다 */
+body.mb-port:has(#mb-root[data-mode=walk] #mb-btn-view:not([style*="none"])) #explore-use { right: calc(66px + var(--mb-r)); max-width: calc(100vw - 228px - var(--mb-r) - var(--mb-l)); }
 body.mb-land #explore-use { right: calc(178px + var(--mb-r)); bottom: calc(76px + var(--mb-b)); max-width: min(290px, 100vw - 330px); }
 body.nearby-mode:not(.mb-touch):has(#god-vg:not(.folded)) #explore-use { top: calc(75dvh - 40px); }
 body.mb-land #use-list { max-height: 42dvh; }

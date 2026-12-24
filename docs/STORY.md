@@ -79,6 +79,8 @@
 - 목격담 (`public/god/sighting.js`): 스카이 슈트로 낮게(지면 4~60 m) 날면 45 m 안 시민 10명 중 4명이 멈춰 올려다보고 사진을 찍습니다. 한 번 나는 동안 5명 넘게 보면 그 동네 소식에 '하늘에 사람이 날아다닌다는 목격담'이 오르고(구마다 하루 한 번), 이름 있는 목격자는 그날 폰 피드에 글을 씁니다. 먼 군중의 이름 없는 행인도 같은 비율로 셉니다.
 - 왜 힘들까: 피드에서 힘든 사람의 글을 누르면, 그리고 깃든 순간 카드에 마음 모형이 그 사람을 힘들게 잡은 입력(혼자 삶, 연락하는 사람이 거의 없음, 주 52시간 넘게 일함, 긴 출퇴근, 또래보다 낮은 소득, 자기 시간 부족)을 두 개까지 보여 줍니다. 모형 추정이라고 밝힙니다. 누구를 도울지 고르면서 세상이 어떻게 돌아가는지 보게 됩니다.
 
+- 길에서 만나는 일(`public/street`): 걷다 보면 하루 최대 6번, 몸으로 풀 일이 생깁니다. 떨어진 지갑, 길 묻는 사람, 굴러가는 귤, 사진 부탁, 길 잃은 아이, 가방 도둑. 모른 척 지나가면 그냥 끝나고, 도와준 시민은 20분 뒤부터 같은 몸을 알아보고 인사합니다. 주운 현금을 가지면 나중에 들킬 수 있습니다. 기록은 신의 `s.en`에 두되 사람과 빚은 몸 이름과 함께 적습니다. 일어나는 비율은 놀이를 위한 추정입니다(소매치기는 실제 거리에서 드뭅니다). 사람은 한 번에 많아야 둘을 세우고, 그리기 예산에 자리가 있을 때만 시작합니다.
+
 ## 나중에 (지금은 하지 않음)
 
 시민의 진화, 학습, 업데이트는 뒤로 미룹니다. 지금 시민은 부하가 없게 둡니다. 나중에 생각해 볼 것들:
@@ -89,6 +91,8 @@
 ## English summary
 
 KO-OP's Korea is a model rebuilt from real maps, buildings, roads and statistics, and its citizens live their days without knowing that. You come from outside. With no body of your own, you wake up inside a random citizen's day, and powers wake up the first time you use them: crossing the map, flying in the Sky Suit, changing the sky and the hour, seeing what the world is made of, peeking at a neighborhood's future, running a district's budget, finding people whom help reaches late, riding a rocket out to the solar system, and finally mending the world, the one power that is real, because a fix you report goes into this repository.
+
+Up to six times a day something happens on the street that you settle with your own body (`public/street`): a dropped wallet, a visitor asking the way, rolling tangerines, a photo request, a lost child, a bag thief. Walking past ends it without a penalty, and people you helped recognise the same body later. How often these happen is a guess made for play.
 
 Granting a wish also ripples outward. Using the effect sizes measured by Fowler and Christakis (BMJ 2008), the helped person's good mood reaches a next-door neighbor 34% of the time, a friend living within a mile 25%, a co-resident spouse 8%, and two steps away about 64% of that; coworkers and distant friends are not reached. It is a model estimate (the study's causal reading is disputed), shown as threads of light at the moment of the wish and as gold lights over the homes involved, visible from the sky and on the big map for 30 days.
 

@@ -15,6 +15,8 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'o2-tower':[0.54,0.62,0.98],
+ 'one-centinel':[-0.72,0.59,1],
  // The lettering on the sand faces inland.
  'beach-busan-gwangalli':[-.45,.35,-1],
  'posco-tower-yeoksam':[-0.82,0.51,-1.03],
@@ -181,6 +183,8 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'o2-tower':{chunk:'-10_9',x:-4813,z:4786,parts:[[17,-4802.8,4809.3,134.5,6.079,-2.001]]},
+ 'one-centinel':{chunk:'-10_9',x:-4747,z:4621,parts:[[12,-4731.6,4608.3,134,5.713,-3.18]]},
  'posco-tower-yeoksam':{chunk:'9_14',x:4925,z:7443,parts:[[335,4938,7449.5,6.5,6.478,-2.052]]},
  'arc-place':{chunk:'10_14',x:5025,z:7406,parts:[[231,5053.7,7383.7,6.5,5.833,-3.781]]},
  'mokdong-hyperion-ii-west':{chunk:'-20_9',x:-9535,z:4676,parts:[[128,-9546.6,4739.1,6.5,5.935,-2.553],[107,-9528,4658.5,6.5,5.494,-3.798],[106,-9513.8,4634.9,6.5,4.753,-4.104]]},

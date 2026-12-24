@@ -23,7 +23,7 @@ assert.equal(SWAY_K, 4e-4);
 assert.match(SWAY_GLSL, /#ifdef USE_INSTANCING/); assert.match(SWAY_GLSL, /transformed\.y-\.3/);
 const src = fs.readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
 assert.match(src, /\[mats\.tree0, mats\.tree1\]\.forEach\(\(m, i\) => hookM\(m, UI\.hk2\[0\] \+ \(i \? '-sway-bl' : '-sway'\)[^\n]*swayV\(s, i === 1\)/);
-assert.match(src, /mats\.far = hookM\([^\n]*'far-tree-sway', s => \{\s*swayV\(s\); sprayVertices\(s\);/);
+assert.match(src, /mats\.far = hookM\([^\n]*'far-tree-sway', s => \{\s*swayV\(s\); sprayVertices\(s, /);
 assert.match(src, /windSync\(globalThis\.__game\?\.weather\);/);
 assert.match(src, /SWAY_U\.uSwayT\.value = now \* \.001/);
 // 5. 인도 가로수(sidewalk-props 공용 재질)도 잎(aKind 4)만, 미터 단위 8 m 모형 기준

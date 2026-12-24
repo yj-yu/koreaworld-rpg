@@ -6,12 +6,14 @@
 //   나머지(괜찮은 사람)는 빛이 없다. 화면을 어지럽히지 않게.
 // 가까이 가서 E로 말을 걸면 외로운 시민은 그날 외로움이 풀린다(npc-ui comfort, 원래 있던 규칙) → 금빛으로 바뀐다.
 // 번들 밖 모듈. 켜져 있는 동안만: 점 두 묶음(그리기 2번), 매 프레임 최대 40명 자리 옮기기, 1초마다 사람 다시 고르기.
+import { giftOf } from './levels.js';
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} };
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const kday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 export const NEED = new Set(['lonely', 'st_work', 'st_money', 'st_family', 'st_health', 'st_study', 'busy', 'low']); // feed.js NEED와 같다
 export const R = 150, MAX = 40;
+export const reach = () => R + giftOf('sight'); // 선물 '멀리 보는 눈'
 const WHY = { lonely: '외로움', st_work: '일 스트레스', st_money: '돈 걱정', st_family: '가족 걱정', st_health: '건강 걱정', st_study: '공부 스트레스', busy: '시간에 쫓김', low: '삶이 버거움' };
 const DIRS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
 
@@ -48,11 +50,11 @@ async function init() {
 function pick() {
   const { g, PY } = S, P = g.st?.pos, npc = g.npc; if (!P || !npc) return { need: [], warm: [] };
   const s = god().s, dy = kday(), mine = u => s.lx?.[u]?.[2] >= dy || s.rp?.[u]?.[0] === dy || s.w?.[u] === dy || s.vs?.[u] === dy;
-  const now = performance.now(), need = [], warm = [];
+  const now = performance.now(), need = [], warm = [], far = reach();
   const me = npc.life?.n?.uuid;
   for (const a of npc.active || []) {
     const n = a.npc; if (!n?.uuid || n.uuid === me || +n.age < 13 || a.isCrowd) continue;
-    const d = Math.hypot(a.x - P.x, a.z - P.z); if (d > R) continue;
+    const d = Math.hypot(a.x - P.x, a.z - P.z); if (d > far) continue;
     let c = S.cache.get(n.uuid);
     if (!c || now - c.t > 10000) { let st = null; try { st = PY?.state(n); } catch {} c = { t: now, sit: st?.t?.sit || 'ok', relief: !!st?.r?.relief }; S.cache.set(n.uuid, c); }
     const k = tone(c.sit, c.relief, mine(n.uuid));
@@ -61,15 +63,15 @@ function pick() {
   need.sort((x, y) => x[0] - y[0]); warm.sort((x, y) => x[0] - y[0]);
   S.blue.list = need.slice(0, MAX).map(x => x[1]); S.gold.list = warm.slice(0, MAX).map(x => x[1]);
   if (S.cache.size > 600) S.cache.clear();
-  // 힘든 사람 12 m 안에 처음 다가가면 한 번: 누구인지, 왜 힘든지, 말 걸기 안내 (같은 사람은 이 켜짐 동안 한 번만)
+  // 힘든 사람 12 m(선물 '멀리 보는 눈'은 단계마다 10 m 더) 안에 처음 다가가면 한 번: 누구인지, 왜 힘든지, 말 걸기 안내 (같은 사람은 이 켜짐 동안 한 번만)
   const nb = need[0];
-  if (nb && nb[0] < 12 && !S.told.has(nb[1].npc.uuid)) { S.told.add(nb[1].npc.uuid); g.toast?.(`💙 ${L(nb[1].npc.displayName)}: ${L(WHY[nb[2]] || '')}. ${L('E로 말을 걸어 보세요')} (${L('모형 추정')})`); }
+  if (nb && nb[0] < 12 + giftOf('sight') / 5 && !S.told.has(nb[1].npc.uuid)) { S.told.add(nb[1].npc.uuid); g.toast?.(`💙 ${L(nb[1].npc.displayName)}: ${L(WHY[nb[2]] || '')}. ${L('E로 말을 걸어 보세요')} (${L('모형 추정')})`); }
   return { need, warm };
 }
 
 function say(r) {
   const g = G(), P = g.st.pos, n0 = r.need[0];
-  let t = `💗 ${L('마음 보기')}: ${L(`둘레 ${R}m에 힘든 사람 ${r.need.length}명, 마음이 풀린 사람 ${r.warm.length}명`)}`;
+  let t = `💗 ${L('마음 보기')}: ${L(`둘레 ${reach()}m에 힘든 사람 ${r.need.length}명, 마음이 풀린 사람 ${r.warm.length}명`)}`;
   if (n0) {
     const a = n0[1], dir = L(DIRS[Math.round(((Math.atan2(a.x - P.x, P.z - a.z) * 57.3 + 360) % 360) / 45) & 7]);
     t += `. ${L('가장 가까운 사람')}: ${L(a.npc.displayName)} (${L(WHY[n0[2]] || '')}) ${Math.round(n0[0])}m ${dir}`;

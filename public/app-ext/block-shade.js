@@ -122,6 +122,9 @@ void main() {
       renderer.setRenderTarget(before); renderer.setClearColor(clear, alpha); renderer.shadowMap.autoUpdate = auto;
       return true;
     },
+    // A few more buildings while a camera shot or a measurement waits for the scene (settle in src/lazy-entry.js).
+    // True while some are left. At night, and with shadow maps, nothing is asked for.
+    prepare(collider) { if (cx > 1e8 || !collider || !sync(collider)) return false; return stale = true; },
     rest() { if (cx < 1e8) { target.dispose(); for (const [k, t] of tiles) drop(k, t); cx = cz = 1e9; } },
   };
 }

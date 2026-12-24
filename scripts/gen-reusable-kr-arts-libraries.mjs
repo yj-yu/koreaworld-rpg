@@ -1038,18 +1038,6 @@ const ARTS_LIBRARY_SITES = [
     scale: 1.02,
   },
   {
-    id: 'arts-gwangju-center',
-    variant: 'arts-center',
-    name: '광주예술의전당',
-    enName: 'Gwangju Arts Center',
-    gu: '광주 북구',
-    enGu: 'Buk-gu, Gwangju',
-    lat: 35.1774,
-    lon: 126.8794,
-    ry: 0.30,
-    scale: 1.02,
-  },
-  {
     id: 'arts-daejeon-center',
     variant: 'arts-center',
     name: '대전예술의전당',

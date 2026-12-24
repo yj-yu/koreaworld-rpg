@@ -8,23 +8,22 @@ import { signText } from './lib/hangul-mesh.mjs';
 
 const b = startModel(3141), id = 'beach-yeosu-manseongni';
 const G = 5, T = G + .75, X0 = -20, X1 = 24, Z0 = -2.5, Z1 = 8;   // pivot ground, deck, deck plan
-const plank = 0x776a5b, plankDark = 0x4a4037, conc = 0xa19e96, stone = 0x616164, sand = 0x474747, steel = 0x7f878b, white = 0xc9c8c2, paint = 0x3d6070, wood = 0x786048;
+const plank = 0x776a5b, plankDark = 0x4a4037, conc = 0xa19e96, stone = 0x616164, sand = 0x5c5954, steel = 0x7f878b, white = 0xc9c8c2, paint = 0x3d6070, wood = 0x786048;
 const slab = (x0, x1, y0, y1, z0, z1, hex, k = 0) => addBox(b, x0, x1, y0, y1, z0, z1, hex, k, { bottom: true });
 
-// Black sand, laid on the ground model (heights above the pivot ground).
-const sx = [-44, -36, -28, -20, -12, -4, 4, 12, 20, 28, 36, 44], sz = [8, 10, 12, 16, 20, 26, 32, 38, 44];
-const sy = [[.6, 0, -.5, -.9, -1.3, -1.5, -1.7, -1.8, -1.8, -1.9, -1.9, -1.8], [-.8, -1.2, -1.6, -1.8, -2.1, -2.2, -2.2, -2.2, -2.1, -2.1, -2, -1.9], [-2.3, -2.5, -2.7, -2.8, -2.7, -2.5, -2.4, -2.3, -2.2, -2.1, -2, -2],
-  [-3.5, -3.3, -3.1, -2.9, -2.8, -2.6, -2.5, -2.4, -2.3, -2.2, -2.1, -2.1], [-3.6, -3.4, -3.2, -3, -2.9, -2.7, -2.6, -2.5, -2.5, -2.4, -2.3, -2.3], [-3.8, -3.5, -3.4, -3.2, -3, -2.9, -2.9, -2.8, -2.7, -2.6, -2.5, -2.5],
-  [-4, -3.7, -3.5, -3.4, -3.2, -3.1, -3, -2.9, -2.9, -2.9, -2.8, -2.8], [-4.1, -3.9, -3.7, -3.5, -3.4, -3.3, -3.2, -3.2, -3.1, -3.1, -3, -3], [-4.2, -4.1, -3.9, -3.7, -3.6, -3.5, -3.4, -3.4, -3.3, -3.3, -3.3, -3.2]];
-const at = (list, v) => { let i = 0; while (i < list.length - 2 && v > list[i + 1]) i++; return [i, Math.min(1, Math.max(0, (v - list[i]) / (list[i + 1] - list[i])))]; };
-const ground = (x, z) => { const [i, t] = at(sx, x), [j, s] = at(sz, z), m = r => sy[r][i] * (1 - t) + sy[r][i + 1] * t; return G + m(j) * (1 - s) + m(j + 1) * s; };
-{ const nx = 20, xs = Array.from({ length: nx + 1 }, (_, i) => -40 + i * 4), zs = [9.6, 11, 12.5, 14.5, 17, 20, 23.5, 27, 31, 35, 39, 42];
+// Black sand on the beach that scripts/bake-river-ground.py brings down to the
+// water: height above y = 0 (3.6 m over the sea) by the distance east of the pivot.
+const RY = 1.5, east = (x, z) => x * Math.cos(RY) + z * Math.sin(RY);
+const slope = [[0, 5], [9.6, 1.7], [19.6, -.3], [29.6, -2.2], [39.6, -3.6]];
+const ground = (x, z) => { const e = Math.min(39.5, Math.max(0, east(x, z))); let i = 0; while (e > slope[i + 1][0]) i++; const [a, c] = [slope[i], slope[i + 1]]; return a[1] + (c[1] - a[1]) * (e - a[0]) / (c[0] - a[0]); };
+{ const nx = 20, xs = Array.from({ length: nx + 1 }, (_, i) => -40 + i * 4), zs = [9.9, 11.4, 13, 15, 17.4, 20, 23, 26, 29.5, 33, 36, 38];
   const end = x => 1 - Math.max(0, Math.abs(x) - 30) / 26;                    // the patch narrows at both ends
-  const h = (x, z, i, j) => ground(x, z) + (i % nx && j < zs.length - 1 ? .13 + .05 * Math.sin(x * .7 + z * .5) + (z < 26 ? .04 * Math.sin(z * 2 + x * .3) : 0) : -.35);
+  const h = (x, z, i, j) => ground(x, z) + (i % nx && j < zs.length - 1 ? .34 + .05 * Math.sin(x * .7 + z * .5) + (z < 26 ? .04 * Math.sin(z * 2 + x * .3) : 0) : -.35);
   const P = (i, j) => { const z = 9.6 + (zs[j] - 9.6) * end(xs[i]); return [xs[i], h(xs[i], z, i, j), z]; };
-  for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < nx; i++) addQuad(b, P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), P(i, j), shade(sand, (j > 7 ? .74 : 1) * (.96 + b.rng() * .08)));
+  const dry = [.62, .57, .47], tone = (i, j) => { const e = Math.min(1, Math.max(0, (Math.abs(xs[i] + 2) - 14) / 26) + (j < 2 ? .35 : 0)), c = shade(sand, (j > 8 ? .72 : 1) * (.97 + b.rng() * .06)); return Array.isArray(c) ? c.map((v, k) => v + (dry[k] * .62 - v) * e * .55) : c; };   // greyer in the middle, into the plain sand at both ends
+  for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < nx; i++) addQuad(b, P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), P(i, j), tone(i, j));
 }
-for (let i = 0; i < 26; i++) { const x = -34 + b.rng() * 68, z = 14 + b.rng() * 17, r = .12 + b.rng() * .3; addPolyFrustum(b, { cx: x, cz: z, y0: ground(x, z) - .1, y1: ground(x, z) + .1 + r * .55, r0: r, r1: r * .55, sides: 6, hex: jitter(b, stone, .2), angleOff: b.rng() * 3 }); }
+for (let i = 0; i < 26; i++) { const x = -34 + b.rng() * 68, z = 19 + b.rng() * 16, r = .12 + b.rng() * .3; addPolyFrustum(b, { cx: x, cz: z, y0: ground(x, z) - .1, y1: ground(x, z) + .1 + r * .55, r0: r, r1: r * .55, sides: 6, hex: jitter(b, stone, .2), angleOff: b.rng() * 3 }); }
 
 // Sea wall: cast panels with a drip edge, above a rubble toe.
 const front = wallFrame('front', Z1);
@@ -44,7 +43,7 @@ slab(X0 - .1, X1 + .1, G - .4, G + .5, Z0 - .4, Z0, conc);                      
 slab(X0 - .1, X1 + .1, G - .4, G + .25, Z0 - .8, Z0 - .4, shade(conc, 1.06));
 
 // Seat steps between two flights down to the sand.
-const S = 8, tiers = 7, dy = (T - (G - 2.3)) / tiers;
+const S = 8, tiers = 12, dy = (T - ground(0, Z1 + 9.6) - .05) / tiers;
 for (let i = 0; i < tiers; i++) {
   const y = T - (i + 1) * dy, z = Z1 + i * .8;
   slab(-S + 2, S - 2, 0, y, z, z + .8, shade(conc, i % 2 ? 1.02 : .93));
@@ -52,7 +51,7 @@ for (let i = 0; i < tiers; i++) {
   for (const x of [-4, 0, 4]) { slab(x - 1.6, x + 1.6, y, y + .05, z + .12, z + .6, jitter(b, plank, .1)); }
   for (const s of BOTH) for (let k = 0; k < 2; k++) { const c = s * (S - 1.1); slab(c - .9, c + .9, 0, y + dy / 2 * (1 - k), z + k * .4, z + (k + 1) * .4, shade(conc, k ? .98 : 1.08)); panel(b, wallFrame('front', z + (k + 1) * .4), c - .9, c + .9, y + dy / 2 * (1 - k) - .05, y + dy / 2 * (1 - k), .005, 0x8d7a3c); }
 }
-for (const s of BOTH) for (const x of [S - 2, S - .1]) handrail(b, [[s * x, T - dy * .5, Z1 + .3], [s * x, G - 2.25, Z1 + 5.5]], { h: .95, step: 1.8, rails: 2, r: .028, hex: steel });
+for (const s of BOTH) for (const x of [S - 2, S - .1]) handrail(b, [[s * x, T - dy * .5, Z1 + .3], [s * x, ground(0, Z1 + 9.6) + .1, Z1 + 9.5]], { h: .95, step: 1.8, rails: 2, r: .028, hex: steel });
 
 // Railing with timber top rail and wires.
 const rail = (x0, z0, x1, z1) => {

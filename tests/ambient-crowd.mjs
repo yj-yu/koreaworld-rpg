@@ -29,6 +29,37 @@ const chain = (pts, c = 2) => { const u = [0]; for (let i = 2; i < pts.length; i
   console.log(`[ambient] about-turns: ${abrupt} sudden in ${metres.toFixed()} m of walking`);
 }
 
+// Both ends can lead into a doorway. A single departure should keep its
+// heading throughout the fade, while a visible walker should come back.
+for (const seed of [83, 88]) for (const visible of [false, true]) {
+  const path = chain([-4, 0, 4, 0]);
+  const crowd = createAmbientSim(1, ambRand(seed));
+  const env = { nets: [{ chs: [path] }], px: 0, pz: 0, ok: () => true, density: () => .25,
+    pairs: 0, oldShare: 0, seen: () => visible, ground: () => 0 };
+  for (let f = 0; !crowd.stats.turned && !crowd.stats.left && f < 180; f++) crowd.frame(.05, env);
+  const walker = crowd.seed[0], direction = crowd.d[0], end = crowd.s[0];
+  assert.equal(crowd.stats.left, visible ? 0 : 1);
+  assert.equal(crowd.stats.turned, visible ? 1 : 0);
+  if (visible) {
+    for (let f = 0; f < 54; f++) crowd.frame(.05, env);
+    assert.equal(crowd.seed[0], walker);
+    assert.ok((crowd.s[0] - end) * direction > .02, 'A visible walker resumes after turning');
+    assert.equal(crowd.stats.left, 0);
+  } else {
+    let fading = 0;
+    while (fading < 30 && crowd.ch[0] && crowd.seed[0] === walker) {
+      const alpha = crowd.fade[0];
+      crowd.frame(.05, env);
+      if (!crowd.ch[0] || crowd.seed[0] !== walker) break;
+      assert.ok(crowd.fade[0] < alpha, 'Departure fades out');
+      assert.equal(crowd.d[0], direction, 'Departure holds its heading');
+      assert.equal(crowd.stats.turned, 0);
+      fading++;
+    }
+    assert.ok(fading > 0 && fading < 30, 'A complete fade was observed');
+  }
+}
+
 // A plaza's custom stride already smooths the turn. When a regular street
 // takes over on the next frame, it must not inherit an unconsumed timer.
 for (const custom of [false, true]) {

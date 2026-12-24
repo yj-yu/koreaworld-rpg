@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { byWall, findSets, NEAR, settle, terraceSet } from '../public/props-ext/cafe-terraces.js';
+import { byWall, findSets, isCafe, NEAR, SERVES, settle, terraceSet } from '../public/props-ext/cafe-terraces.js';
 import { shape } from '../public/props/shop-alley-shapes.js';
 
 await MeshoptDecoder.ready;
@@ -57,4 +57,12 @@ const street = { ...city, kindAt: (x, z) => z > 16 ? 1 : z > 10 ? 2 : 0, sidewal
 const back = settle({ x: 5, y: 0, z: 13.4, kind: 0 }, street, () => 0);
 assert.ok(back.z < 13.5 - .74 && back.z > 12.3, 'off the guide strip: ' + back.z);
 assert.equal(settle({ x: 5, y: 0, z: 11.6, kind: 0 }, street, () => 0).z, 11.6);
+// a cafe, bakery or bar of the real shop list has to be near; without a list nothing is judged
+const spot = { x: 5, y: 0, z: 12, kind: 0 }, row = (d, name) => [[5, 12 + d, 0, 0, name]];
+assert.ok(settle(spot, city, () => 0, row(SERVES - 1, '동네커피')) && settle(spot, city, () => 0, null));
+assert.equal(settle(spot, city, () => 0, row(SERVES + 1, '동네커피')), null, 'the cafe is too far');
+assert.equal(settle(spot, city, () => 0, row(2, '편의점')), null, 'no cafe'); assert.equal(settle(spot, city, () => 0, []), null);
+assert.equal(settle(spot, { ...city, kindAt: (x, z) => z > 15 && z < 19 ? 1 : 0 }, () => 0, row(SERVES - 1, '동네커피')), null, 'the cafe is across the street');
+for (const n of ['메이크커피', '자연도소금빵', '소프트바 bar', '와인공간', 'Cafe 7']) assert.ok(isCafe(n), n);
+for (const n of ['본죽앤비빔밥카페', '스터디카페', '비어드 이발관', 'Barber shop', '연무장붕어빵', 'CU']) assert.ok(!isCafe(n), n);
 console.log('[PASS] cafe terraces: whole sets found, shapes within budget, placed off the wall');

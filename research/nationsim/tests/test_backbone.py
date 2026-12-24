@@ -2296,6 +2296,162 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
         finally:
             close_service(proc)
 
+    def test_wave3_housing_transit_parity_oracle_and_hardening(self):
+        """Wave 3: port_disruption parity (10 kinds), housing/transit HTTP/WS/Oracle enrichment, routing preservation, hostile sanitization."""
+        import asyncio
+        import math
+        import types
+
+        # 1. port_disruption accepted across shock/experiment/policy-advise validators (10 shock kinds)
+        self.assertEqual(len(backbone._EXPERIMENT_SHOCK_KINDS), 10)
+        self.assertIn("port_disruption", backbone._EXPERIMENT_SHOCK_KINDS)
+        self.assertIsNone(backbone._validate_shock_payload({"kind": "port_disruption", "region": "부산", "severity": 0.85, "durationDays": 14}))
+        self.assertIsNone(backbone._validate_experiment_payload({
+            "weeks": 8,
+            "treatment": {"shocks": [{"kind": "port_disruption", "region": "all", "severity": 0.8}]},
+        }))
+        self.assertIsNone(backbone._validate_policy_advise_payload({
+            "objective": "balanced",
+            "weeks": 6,
+            "shocks": [{"kind": "port_disruption", "region": "부산", "severity": 0.8}],
+        }))
+
+        # 2. Oracle routing preservation + Wave 3 keyword enrichment
+        self.assertEqual(backbone._infer_oracle_policy_objective("물가와 월세 안정 방안"), "inflation")
+        self.assertEqual(backbone._infer_oracle_policy_objective("서울 전세와 전월세전환율, 가계 DSR 부담 완화"), "inflation")
+        self.assertEqual(backbone._infer_oracle_policy_objective("지하철 혼잡도와 부산항 물류 공급망 파업 대응"), "social_resilience")
+        self.assertEqual(backbone._infer_oracle_policy_objective("서울 도시열섬과 초미세먼지 대응 정책"), "climate_energy")
+        self.assertIsNone(backbone._infer_oracle_policy_objective("오늘 날씨가 맑네요"))
+
+        # 3. Hostile NaN/Inf/10**5000/-0.0/banned-punctuation scrubbing across _macro_summary, _oracle_local_reply,
+        #    _format_oracle_policy_advice, _get_housing_credit_payload, _get_transit_logistics_payload, WS
+        stub = backbone.BackboneServer.__new__(backbone.BackboneServer)
+        stub.macro_url = "http://127.0.0.1:8788"
+        stub.macro_client = object()
+        stub.http_pool = None
+        stub.coupler = types.SimpleNamespace(
+            macro_state={
+                "week": 4,
+                "city": {"economy": {"cpiYoY": 2.6}, "governance": {"sat": 60.0}},
+                "nation": {"economy": {"cpiYoY": 2.5}, "governance": {"sat": 58.0}},
+                "housingCredit": {
+                    "schema": "koop-housing-credit-live-v1",
+                    "guCount": 25,
+                    "sidoCount": 17,
+                    "seoul": {
+                        "jeonseIdx": 0.96,
+                        "wolseIdx": float("nan"),
+                        "divergencePp": -0.0,
+                        "conversionRatePct": 4.65,
+                        "wolseSharePct": 10**5000,
+                        "dsrStressPct": 37.2,
+                        "highDsrSharePct": 21.7,
+                        "youthRirPct": 31.0,
+                        "highestStressGu": "강남구\u2014역삼",
+                        "rateHikeStressActive": True,
+                    },
+                    "nation": {
+                        "jeonseIdx": 0.97,
+                        "wolseIdx": 1.03,
+                        "dsrStressPct": float("inf"),
+                        "seoulNonCapitalRirGapPp": 6.4,
+                    },
+                    "estimated": True,
+                },
+                "transitLogistics": {
+                    "schema": "koop-transit-logistics-live-v1",
+                    "hubCount": 12,
+                    "seoul": {
+                        "peakSubwayCrowdingPct": 152.3,
+                        "busCrowdingPct": float("nan"),
+                        "transitDelayMin": -0.0,
+                        "crowdingLevel": "high\u2013test",
+                        "mostCrowdedHub": "서울역\u00b7본선",
+                    },
+                    "ports": {"throughputIndex": 88.2, "dwellDays": 5.1},
+                    "rail": {"ktxReliabilityPct": 91.5, "ktxDelayMin": 10**5000},
+                    "supplyChain": {
+                        "resilienceIndex": 74.2,
+                        "freightCostIndex": 114.0,
+                        "backlogIndex": 28.0,
+                        "logisticsAlertLevel": "warning",
+                        "logisticsAlertLevelKo": "주의\u2014물류",
+                        "portDisruptionActive": True,
+                        "transitStrikeActive": False,
+                    },
+                    "estimated": True,
+                },
+            },
+            audit_report=None,
+            news=None,
+            calibration=None,
+        )
+
+        msum = stub._macro_summary()
+        self.assertIn("housingCredit", msum)
+        self.assertIn("transitLogistics", msum)
+        self.assertIsNone(msum["housingCredit"]["seoulWolseIdx"])
+        self.assertIsNone(msum["housingCredit"]["seoulWolseSharePct"])
+        self.assertIsNone(msum["housingCredit"]["nationDsrStressPct"])
+        self.assertIsNone(msum["transitLogistics"]["busCrowdingPct"])
+        self.assertIsNone(msum["transitLogistics"]["ktxDelayMin"])
+        msum_wire = json.dumps(msum, ensure_ascii=False, allow_nan=False)
+        self.assertNotIn("-0.0", msum_wire)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, msum_wire)
+
+        stub._repo_context = {}
+        stub._calibration_summary = lambda: {}
+        reply = stub._oracle_local_reply(
+            prompt="서울 전월세 전환율과 항만 물류 현황 알려줘",
+            scope="city",
+            world={"agents": 4000, "clock": {"day": 1, "hhmm": "09:00"}, "macro_summary": msum},
+        )
+        self.assertIn("주거, 가계부채 [모형 추정]:", reply)
+        self.assertIn("교통, 국가물류 [모형 추정]:", reply)
+        self.assertNotIn("nan", reply.lower())
+        self.assertNotIn("inf", reply.lower())
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, reply)
+
+        # HTTP payload getters and WS commands sanitize NaN/Inf/10**5000, -0.0, and banned punctuation
+        code_hc, hc_http = asyncio.run(stub._get_housing_credit_payload())
+        self.assertEqual(code_hc, 200)
+        self.assertIsNone(hc_http["seoul"]["wolseIdx"])
+        self.assertIsNone(hc_http["seoul"]["wolseSharePct"])
+        self.assertEqual(math.copysign(1.0, hc_http["seoul"]["divergencePp"]), 1.0)
+        hc_wire = json.dumps(hc_http, ensure_ascii=False, allow_nan=False)
+        self.assertNotIn("-0.0", hc_wire)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, hc_wire)
+
+        code_tl, tl_http = asyncio.run(stub._get_transit_logistics_payload())
+        self.assertEqual(code_tl, 200)
+        self.assertIsNone(tl_http["seoul"]["busCrowdingPct"])
+        self.assertIsNone(tl_http["rail"]["ktxDelayMin"])
+        self.assertEqual(math.copysign(1.0, tl_http["seoul"]["transitDelayMin"]), 1.0)
+        tl_wire = json.dumps(tl_http, ensure_ascii=False, allow_nan=False)
+        self.assertNotIn("-0.0", tl_wire)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, tl_wire)
+
+        ws_hc = stub._command({"housing_credit": 1, "rid": 88})
+        self.assertEqual(ws_hc["rid"], 88)
+        self.assertTrue(ws_hc["housing_credit"]["ok"])
+        ws_tl = stub._command({"transit_logistics": 1, "rid": 89})
+        self.assertEqual(ws_tl["rid"], 89)
+        self.assertTrue(ws_tl["transit_logistics"]["ok"])
+
+        # Offline 503 when macro_url is empty
+        stub.macro_url = ""
+        stub.macro_client = None
+        c503_hc, r503_hc = asyncio.run(stub._get_housing_credit_payload())
+        c503_tl, r503_tl = asyncio.run(stub._get_transit_logistics_payload())
+        self.assertEqual(c503_hc, 503)
+        self.assertEqual(r503_hc["error"], "macro_not_configured")
+        self.assertEqual(c503_tl, 503)
+        self.assertEqual(r503_tl["error"], "macro_not_configured")
+
 
 if __name__ == "__main__":
     unittest.main()

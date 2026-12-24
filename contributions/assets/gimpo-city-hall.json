@@ -1,0 +1,19 @@
+{
+  "id": "gimpo-city-hall",
+  "kind": "landmark",
+  "name": "Gimpo City Hall (김포시청)",
+  "files": [
+    "models/heroes/gimpo-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7156,
+    37.6152
+  ],
+  "notes": "Original Blender model of the three linked office blocks and the annex behind them. Plan and position follow public map outlines (OpenStreetMap and Overture Maps, ODbL). The green and teal roofs, the red roofed penthouse, the deep upright fins toward the hill, the planted west roof, the raised strip of the east block, the narrow bridges and the red gable with its pale stair block follow Esri World Imagery, viewed only. A press article gives 1987 as the year of completion (https://m.go.seoul.co.kr/news/2021/01/07/20210107500100). No photograph of the front was seen, so the entrance porch, the glazed bay above it and all window patterns are plain estimates, as are heights, storeys, cladding colours, base levels of the annex and lighting. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_gimpo_city_hall.py."
+}

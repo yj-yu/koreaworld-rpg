@@ -25,13 +25,16 @@ export async function taxiTrip({quest}) {
     q.update(.25);
     check(q.activeMission?.phase!==phase && q.activeMission?.x===toX &&
       q.activeMission?.z===toZ && summary().won===empty.won,'Failed pickup or early payment');
+    // Cover the ground in short steps. One jump would pay the smaller share.
+    const n=Math.ceil(Math.hypot(toX-x,toZ-z)/20);
+    for(let i=1;i<n-1;i++){ pos.x=x+(toX-x)*i/n;pos.z=z+(toZ-z)*i/n;q.update(.25); }
     pos.x=toX;pos.z=toZ;
     // Discovering a new district can also grant XP. Count that independently.
     q.visitDistrictAt(toX,toZ);
     const before=summary();
     q.update(.25);
     const paid=summary();
-    check(!paid.activeKind && paid.won-before.won===fare && paid.xp>before.xp &&
+    check(!paid.activeKind && !trip.paid.jumped && paid.won-before.won===trip.paid.won && trip.paid.won>=fare && paid.xp>before.xp &&
       paid.count===before.count+1,'Delivery and fare disagree');
     q.update(.5);
     check(JSON.stringify(paid)===JSON.stringify(summary()),'Repeated dropoff rewarded twice');

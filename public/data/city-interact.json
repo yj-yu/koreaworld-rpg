@@ -51,7 +51,8 @@
    -0.28,
    0,
    "벤치에 앉기",
-   "🪑"
+   "🪑",
+   0.47
   ],
   [
    "park-bench-illustrative-front-stretcher-gussets-vc",
@@ -60,7 +61,8 @@
    0,
    0,
    "벤치에 앉기",
-   "🪑"
+   "🪑",
+   0.47
   ],
   [
    "seoul-park-seat-block-illustrative-tapered-supports",
@@ -69,7 +71,8 @@
    0,
    0,
    "앉기",
-   "🪑"
+   "🪑",
+   0.46
   ],
   [
    "seoul-park-picnic-table-illustrative-slat-fasteners",
@@ -78,7 +81,8 @@
    0,
    0.75,
    "피크닉 테이블에 앉기",
-   "🧺"
+   "🧺",
+   0.48
   ],
   [
    "seoul-wall-hip-rest-illustrative-anchor-washers",

@@ -11,11 +11,15 @@ const settings={
   interface:['koop.app','koreaJourneyToasts','koreaworld.lighting.v1',
     'seoulworld.lang.v1','seoulworld.ui.v1','seoulworld_recent_tp_v1','seoulworld.lastpos.v1',
     'seoulworld-rpg.dock.v1','seoulworld-rpg.soundtrack.v1','seoulworld-rpg:hi25',
-    'seoulworld-rpg:drive-control','seoulworld-rpg:people-start','seoulworld-rpg.population.v1','seoulworld-rpg.ci.aim'],
+    'seoulworld-rpg:drive-control','seoulworld-rpg:people-start','seoulworld-rpg.population.v1','seoulworld-rpg.ci.aim',
+    'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1'],
+  // How this browser and its graphics chip fared at the last starts. Another device has its own.
+  device:['koop.run','koop.lean','koop.resume','koop.ends','seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
+    'seoulworld-rpg.gpu.why','seoulworld-rpg.speed.v1'],
   connection:['nationsim','minds','univ.passport.v1','seoulsim.nim.key.llm',
     'seoulworld-rpg.online.v1','seoulworld-rpg.ai-oracle.cfg.v1',
     'seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.twin.v1','seoulworld-rpg.share.v1'],
-  private:['seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1'],
+  private:['seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1'],
   cache:['seoulworld-rpg.feed.v1','seoulworld-rpg.news']
 };
 const local=new Map(Object.entries(settings).flatMap(([reason,names])=>names.map(key=>[key,reason])));

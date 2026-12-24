@@ -1198,7 +1198,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     //   (오늘의 목적지는 Esc 메뉴 홈에 그대로 있다)
     const lp = lifePin();
     if (lp) return [lp.label, dist(dd(lp)), () => go('map'), lp.shop ? 'data-ps' : lp.talk ? 'data-pn' : 'data-pl', T.pinGoal];
-    if (g && !g.hidden && !g.done) return [g.label, g.distance, () => G.map.preview({ ...g, daily: true, detail: '도착 보상 10,000원' }, close), 'data-pl'];
+    if (g && !g.hidden && !g.done) return [g.label, g.distance, () => G.map.preview({ ...g, daily: true, detail: '오늘의 목적지' }, close), 'data-pl'];
     return ['다음 퀘스트', '', () => { close(); G.quests.toggle(true); }];
   }
   function render() {

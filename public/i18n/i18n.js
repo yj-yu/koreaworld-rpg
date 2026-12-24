@@ -63,9 +63,11 @@
   // A slot's runtime value: translate it if known, else it is a name (person, place, shop) and gets romanized.
   // A route name "A ~ B" (regional bus: first and last stop) is two names: each side translated or romanized on its own (gpu-a shots-1213-l)
   const route = (t, f) => / ~ /.test(t) && t.split(' ~ ').length === 2 ? t.split(' ~ ').map(p => exact.get(p) ?? find(p) ?? f(p)).join(' ~ ') : null;
-  const part = x => { const t = sq(x), pm = /^([^\p{L}\p{N}]+)([가-힣][\s\S]*)$/u.exec(t); let e = exact.get(t) ?? (pm && exact.get(pm[2]) != null ? pm[1] + exact.get(pm[2]) : null) ?? slotPat(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) { const ws = e.match(/[가-힣]+/g); e = route(e, p => romanize(p, 1)) ?? (!nameLike(e) && ws.some(w => COMMONW.test(w) || NOTNAME.test(w)) ? e.replace(/[가-힣][가-힣\d]*/g, wordKo).replace(/\s{2,}/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '') : romanize(e, 1)); if (HAN.test(e) && keepKo(e)) e = placeEn(e); } e = flr(e); return e !== t ? x.replace(t, e) : x; };
+  // 26차: 이미 '영어 (한국어)'로 적힌 이름('Yeokjeon Sundae Guk (역전순대국)')은 그대로 둔다 (괄호 원문을 다시 로마자로 읽지 않게)
+  const BILING = /^[^가-힣()]*[A-Za-z][^가-힣()]*\s\([^()]*[가-힣][^()]*\)$/;
+  const part = x => { const t = sq(x); if (BILING.test(t)) return x; const pm = /^([^\p{L}\p{N}]+)([가-힣][\s\S]*)$/u.exec(t); let e = exact.get(t) ?? (pm && exact.get(pm[2]) != null ? pm[1] + exact.get(pm[2]) : null) ?? slotPat(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) { const ws = e.match(/[가-힣]+/g); e = route(e, p => romanize(p, 1)) ?? (!nameLike(e) && ws.some(w => COMMONW.test(w) || NOTNAME.test(w)) ? e.replace(/[가-힣][가-힣\d]*/g, wordKo).replace(/\s{2,}/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '') : romanize(e, 1)); if (HAN.test(e) && keepKo(e)) e = placeEn(e); } e = flr(e); return e !== t ? x.replace(t, e) : x; };
   // 22차: 자리 값 자체가 짧은 틀 문장일 때('배우자, 자녀랑 같이') 그 틀로 옮긴다. 틀의 한국어가 두 글자 이상이고 결과에 한글이 없을 때만
-  const slotPat = t => { if (t.length > 30 || !/[가-힣]{2}/.test(t) || !/[가-힣]$/.test(t)) return null; const k = lastP, r = look(t, 2); lastP = k; return r != null && !HAN.test(r) ? r : null; };
+  const slotPat = t => { if (t.length > 30 || !/[가-힣]{2}/.test(t) || !/[가-힣]\)?$/.test(t)) return null; /* 26차: '경기 강추위 (게임 날씨)'처럼 괄호로 끝나는 짧은 틀도 */ const k = lastP, r = look(t, 2); lastP = k; return r != null && !HAN.test(r) ? r : null; };
   // '망원동 floor 12 Apartment' -> '망원동 Apartment, floor 12' (집 이름 '망원동 12층 아파트': 층은 끝에 한 번, 10차 비평)
   const flr = s => s.replace(/\bfloor (\d+) ([^,?!.]+?)(?=$|[,?!.])/, '$2, floor $1');
   // hmin: only patterns whose own Korean is at least this many syllables (a key written for the whole text, not a short "🏆 {0}!")

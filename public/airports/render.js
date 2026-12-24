@@ -151,7 +151,7 @@ export function buildAirport(T,scene,collider,field,time) {
   for(const t of field.terminals) {
     const half=t.w/2, high=t.bent?11:t.w>=300?16:t.w>=150?11:8;
     // A bent landmark brings its own wings on the +x side of the axis.
-    const right=t.bent?-t.core:half, front=(right-half)/2, wide=right+half;
+    const right=t.bent?-t.core:t.end, left=t.whole?t.core:-half, front=(right+left)/2, wide=right-left;
     const core=t.core;
     // Approximate roof bays on the new wings. Keep the older landmark
     // skyline visible and continue Jeju's undulating roof to either side.
@@ -159,8 +159,8 @@ export function buildAirport(T,scene,collider,field,time) {
     const fins=['GMP','CJJ','USN','KWJ','TAE'].includes(field.code);
     // Retain the original landmark in the middle. Build only the side
     // concourses around it and fill the full frontage at new terminals.
-    if(!t.shell)for(const dir of t.bent?[-1]:[-1,1]) {
-      const len=half-core, mid=dir*(core+len/2);
+    if(!t.shell)for(const dir of t.bent?[-1]:t.whole?[1]:[-1,1]) {
+      const len=t.end-core, mid=dir*(core+len/2);
       const lo=mid-len/2, hi=mid+len/2;
       const outside=x=>Math.abs(x-t.door)>hallHalf;
       // Cut through the actual envelope and its collision footprint.
@@ -212,7 +212,7 @@ export function buildAirport(T,scene,collider,field,time) {
     if(street) {
       flat(t,front,35.8,wide,11,.081,0x505257,paving);
       for(const k of [30.8,40.8])flat(t,front,k,wide,.22,.093,white);
-      for(let d=-half+4;d<right-2;d+=10)
+      for(let d=left+4;d<right-2;d+=10)
         if(doors.every(p=>Math.abs(p-d)>6))flat(t,d,35.8,4,.2,.093,white);
     }
     for(const d of doors) {
@@ -224,7 +224,7 @@ export function buildAirport(T,scene,collider,field,time) {
     }
     // Keep the concourse connected while a streamed landmark is still
     // loading. The recessed wall sits inside the central model.
-    if(core && !t.shell && !t.bent)box(t,0,0,core*2,10,0,high*.74,0x426077,glass);
+    if(core && !t.shell && !t.bent && !t.whole)box(t,0,0,core*2,10,0,high*.74,0x426077,glass);
     const d=t.door, z=28.12, h=1.92, w=2.1*h;
     const base=5.18;
     box(t,d,27.92,w*2,.32,base,h*2,0x123553);

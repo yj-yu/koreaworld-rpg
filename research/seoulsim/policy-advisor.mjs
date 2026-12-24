@@ -43,6 +43,7 @@ const SUPPORTED_SHOCK_KINDS = new Set([
   'influenza_surge',
   'fine_dust',
   'cold_wave',
+  'port_disruption',
 ]);
 
 const SEOUL_POLICY_KEYS = new Set(['wfh', 'fare', 'transitFare', 'tax', 'localTax', 'housing', 'equity', 'share']);
@@ -862,6 +863,18 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
         gridReserveMarginPct: exp.control.finalClimateEnergy?.gridReserveMarginPct ?? null,
         renewableSharePct: exp.control.finalClimateEnergy?.renewableSharePct ?? null,
         carbonIntensityGPerKwh: exp.control.finalClimateEnergy?.carbonIntensityGPerKwh ?? null,
+        seoulJeonseIdx: exp.control.finalHousingCredit?.seoulJeonseIdx ?? null,
+        seoulWolseIdx: exp.control.finalHousingCredit?.seoulWolseIdx ?? null,
+        seoulConversionRatePct: exp.control.finalHousingCredit?.seoulConversionRatePct ?? null,
+        seoulWolseSharePct: exp.control.finalHousingCredit?.seoulWolseSharePct ?? null,
+        seoulDsrStressPct: exp.control.finalHousingCredit?.seoulDsrStressPct ?? null,
+        seoulYouthRirPct: exp.control.finalHousingCredit?.seoulYouthRirPct ?? null,
+        nationDsrStressPct: exp.control.finalHousingCredit?.nationDsrStressPct ?? null,
+        seoulPeakSubwayCrowdingPct: exp.control.finalTransitLogistics?.seoulPeakSubwayCrowdingPct ?? null,
+        seoulBusCrowdingPct: exp.control.finalTransitLogistics?.seoulBusCrowdingPct ?? null,
+        portThroughputIndex: exp.control.finalTransitLogistics?.portThroughputIndex ?? null,
+        ktxReliabilityPct: exp.control.finalTransitLogistics?.ktxReliabilityPct ?? null,
+        supplyChainResilienceIndex: exp.control.finalTransitLogistics?.supplyChainResilienceIndex ?? null,
       };
     }
 
@@ -893,6 +906,27 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
       gridReserveMarginPct: 0,
       renewableSharePct: 0,
       carbonIntensityGPerKwh: 0,
+    };
+    const ateHousing = exp.ate.housingCredit || {
+      seoulJeonseIdx: 0,
+      seoulWolseIdx: 0,
+      seoulDivergencePp: 0,
+      seoulConversionRatePct: 0,
+      seoulWolseSharePct: 0,
+      seoulDsrStressPct: 0,
+      seoulYouthRirPct: 0,
+      nationDsrStressPct: 0,
+      seoulNonCapitalRirGapPp: 0,
+    };
+    const ateTransit = exp.ate.transitLogistics || {
+      seoulPeakSubwayCrowdingPct: 0,
+      seoulBusCrowdingPct: 0,
+      seoulTransitDelayMin: 0,
+      portThroughputIndex: 0,
+      portDwellDays: 0,
+      ktxReliabilityPct: 0,
+      supplyChainResilienceIndex: 0,
+      freightCostIndex: 0,
     };
 
     const paretoVector = {
@@ -956,6 +990,32 @@ export function advisePolicies(liveEngine, rawSpec = {}) {
         gridReserveMarginPctDelta: ateClimate.gridReserveMarginPct,
         renewableSharePctDelta: ateClimate.renewableSharePct,
         carbonIntensityGPerKwhDelta: ateClimate.carbonIntensityGPerKwh,
+        seoulJeonseIdx: exp.treatment.finalHousingCredit?.seoulJeonseIdx ?? null,
+        seoulJeonseIdxDelta: ateHousing.seoulJeonseIdx,
+        seoulWolseIdx: exp.treatment.finalHousingCredit?.seoulWolseIdx ?? null,
+        seoulWolseIdxDelta: ateHousing.seoulWolseIdx,
+        seoulDivergencePpDelta: ateHousing.seoulDivergencePp,
+        seoulConversionRatePct: exp.treatment.finalHousingCredit?.seoulConversionRatePct ?? null,
+        seoulConversionRatePctDelta: ateHousing.seoulConversionRatePct,
+        seoulWolseSharePct: exp.treatment.finalHousingCredit?.seoulWolseSharePct ?? null,
+        seoulWolseSharePctDelta: ateHousing.seoulWolseSharePct,
+        seoulDsrStressPct: exp.treatment.finalHousingCredit?.seoulDsrStressPct ?? null,
+        seoulDsrStressPctDelta: ateHousing.seoulDsrStressPct,
+        seoulYouthRirPct: exp.treatment.finalHousingCredit?.seoulYouthRirPct ?? null,
+        seoulYouthRirPctDelta: ateHousing.seoulYouthRirPct,
+        nationDsrStressPctDelta: ateHousing.nationDsrStressPct,
+        seoulNonCapitalRirGapPpDelta: ateHousing.seoulNonCapitalRirGapPp,
+        seoulPeakSubwayCrowdingPct: exp.treatment.finalTransitLogistics?.seoulPeakSubwayCrowdingPct ?? null,
+        seoulPeakSubwayCrowdingPctDelta: ateTransit.seoulPeakSubwayCrowdingPct,
+        seoulBusCrowdingPctDelta: ateTransit.seoulBusCrowdingPct,
+        seoulTransitDelayMinDelta: ateTransit.seoulTransitDelayMin,
+        portThroughputIndex: exp.treatment.finalTransitLogistics?.portThroughputIndex ?? null,
+        portThroughputIndexDelta: ateTransit.portThroughputIndex,
+        portDwellDaysDelta: ateTransit.portDwellDays,
+        ktxReliabilityPctDelta: ateTransit.ktxReliabilityPct,
+        supplyChainResilienceIndex: exp.treatment.finalTransitLogistics?.supplyChainResilienceIndex ?? null,
+        supplyChainResilienceIndexDelta: ateTransit.supplyChainResilienceIndex,
+        freightCostIndexDelta: ateTransit.freightCostIndex,
         seoulSatDelta: exp.ate.seoul.sat,
         nationSatDelta: exp.ate.nation.sat,
         governanceSatDelta: r2(0.5 * exp.ate.seoul.sat + 0.5 * exp.ate.nation.sat),

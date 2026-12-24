@@ -756,6 +756,25 @@ Esri World Imagery를 눈으로만 대조해 세 터미널을 고쳤습니다. �
 
 The three Seoul terminals were corrected by eye against Esri World Imagery. The express terminal's red sign tower now stands on the south projection, and its top storey is a long thin slab between roof gardens. Dong Seoul has unbroken white bands, ribbon windows and a green waterproofed roof. Nambu has a pitched roof of light blue metal and a lower strip of gates. Heights, window modules, sign sizes and places, and roof plant sizes are estimates. No imagery is stored in the repository.
 
+#### Ground stations, depots and station interiors / 지상역, 차량기지와 역 실내
+
+지상역 건물: `public/props-ext/station-house.js`가 서울 선로 위 역 건물 20동(노량진, 구로, 회기, 수색, 망우 등)에 처마, 바닥보, 벽기둥, 계단탑, 채광창, 실외기와 역 이름판을 더하고, 다각형이 승강장 지붕인 9곳(한남, 신이문, 광운대, 도봉산 등)은 기둥 위 열린 지붕으로 그린다. 위치와 다각형은 OSM(ODbL)이고 지붕의 꼴과 색은 위성사진을 눈으로 보고 맞췄다. 처마 깊이, 옥상 설비 자리, 이름판 크기와 자리는 추정이다.
+
+Ground level stations: `public/props-ext/station-house.js` adds eaves, floor beams, wall piers, stair heads, rooflights, air conditioning units and station name boards to 20 Seoul station buildings over the tracks (Noryangjin, Guro, Hoegi, Susaek, Mangu and others), and draws the 9 outlines that are really platform roofs (Hannam, Sinimun, Gwangwoon University, Dobongsan and others) as open roofs on columns. Positions and outlines are OSM (ODbL); roof shapes and colours were matched by eye to satellite imagery. Eave depth, roof plant positions and name board size and place are estimates.
+
+- 서울 차량기지 검수고(`public/props-ext/depot-sheds.js`): 창동, 수서, 신정, 군자(용답 포함)의 검수고 12동. 자리와 크기는 청크 건물 바닥면, 지붕 색과 용마루, 환기 지붕, 태양광 줄은 위성사진을 눈으로 대조. 출입문, 벽, 창 띠, 낮은 자료의 처마 높이는 추정. 창동 구내 선로는 공개 선로 자료에 없어 줄 수와 방향만 맞춘 추정 배치.
+- Seoul depot sheds (`public/props-ext/depot-sheds.js`): 12 maintenance sheds at Changdong, Suseo, Sinjeong and Gunja (with Yongdap). Position and size follow the chunk footprints. Roof colour, ridges, ridge vents and solar rows were compared by eye with satellite imagery. Doors, walls, window bands and the raised eaves are estimates. The Changdong yard tracks are missing from the open rail data, so their number and direction are an estimated layout, not a survey.
+
+지하철 승강장의 천장과 스크린도어 상부 외함은 수유역 승강장 사진의 밝기에 맞춰 흰색에 가깝게 조정했습니다. 벽면이 막힌 승강장에는 역 주변 안내도를 겁니다. 출구 위치와 방위, 앞뒤 정차역은 게임의 역 자료에서 그리며 도로는 그리지 않습니다. 안내도의 크기와 거는 위치는 추정입니다. 사진은 저장소에 넣지 않습니다.
+
+Subway platform ceilings and the headers over the screen doors are now close to white, matched by eye to a photograph of Suyu station. Platforms with a solid wall carry an area guide board. Exit positions, compass directions and neighbouring stops come from the game's station data. No streets are drawn. The board size and mounting bay are estimates. No photograph ships with the game.
+
+#### Metro fare hall and Seoul Station interiors / 지하철 대합실과 서울역 실내
+
+지하철 대합실 벽(`public/metro/metro-fittings.js`)에 광고판, 물품보관함, 무인민원발급기, 소화전과 소화기, 노선도와 주변 안내도, AED, 긴 의자가 출입구 사이에 놓입니다. 인쇄면은 그림 한 장을 나눠 써서 대합실마다 그리기가 1번 늘어납니다. 철도 역사(`public/metro/rail-terminal.js`, `public/metro/seoul-terminal.js`)는 밝은 화강석 바닥, 불 켜진 상점 안쪽, 승차권 자동발매기를 갖추고 서울역에는 대기 의자와 2층 식당가 불빛이 더 있습니다. 배치, 크기, 문구, 상점 구성은 추정이거나 지어낸 것이고 실제 광고와 상표는 없습니다. 노선도는 모양만 흉내 낸 약식 그림입니다.
+
+The walls of metro fare halls (`public/metro/metro-fittings.js`) carry light boxes, lockers, a certificate machine, hydrants and extinguishers, network and area maps, AED boxes and benches between the exits. All prints share one atlas, one extra draw a hall. Mainline stations (`public/metro/rail-terminal.js`, `public/metro/seoul-terminal.js`) have pale granite floors, lit shop interiors and ticket machines, and Seoul Station also has waiting seats and a lit upper food hall. Layout, sizes, wording and shop types are estimates or invented, with no real campaigns or brands. The network map is a loose schematic.
+
 #### Gimpo Airport / 김포국제공항
 
 **김포국제공항 국내선 청사와 관제탑** (`gimpo-airport.glb`, `scripts/blender/gen_hero_gimpo_airport.py`, CC-BY-SA-4.0). 앞쪽은 평평하고 뒤로 갈수록 휘어 올라가는 2단 지붕, 비스듬한 양 끝, 전면 유리 홀과 가는 흰 기둥, 유리 앞의 국내선 간판을 위키미디어 공용 사진("GMP domestic.jpg")과 위성 사진을 눈으로 대조해 자체 제작했습니다. 처마 선과 지붕 끝은 위성 사진을 따르되, 지붕 뒤쪽 끝은 앞으로 4 m, 북서쪽 끝은 안쪽으로 16 m 줄였습니다. 높이, 외벽 간격, 경사로, 출입구 수, 관제탑의 위치와 윤곽은 추정이고, 중정 뒤의 후면 홀은 만들지 않았습니다. 간판 글자는 Noto Sans CJK Bold (SIL OFL 1.1) 윤곽입니다.

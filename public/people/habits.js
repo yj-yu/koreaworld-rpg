@@ -1,6 +1,7 @@
 // What a citizen of npc.js does with hands and head, and what they carry, on the realistic people. npc.js and npc-places.js
 // decide (umbrella open, on the phone, holding a child's hand, a shopping bag); this turns their fields into gestures.js.
 import { STYLES } from '../npc/walk-style.js';
+import './contact-moves.js';
 
 export const DRAWN = { umbrella: 1, stroller: 2, trolley: 4, bag: 8, dog: 16 };          // things we draw ourselves, so npc-places.js leaves them out
 const HANDS = { phone: 2, sleeve: 2, rub: 2, warm: 2, hips: 2, stretch: 2, bounce: 2, shrug: 2, breathe: 0, look: 0 };          // hands a small habit takes, one when not listed
@@ -33,7 +34,10 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
       const once = (name, hands = 1, options = {}) => { const side = hands ? pick() : 'R'; if (side && (hands < 2 || free.L && free.R) && !acts.playing(name)) acts.start(name, { side, ...options }); };
       const near = p => { const x = p.x - c.x, z = p.z - c.z, k = 1 / (c._size || 1); return [(x * cy - z * sy) * k, (p.y - (c._gy ?? c.y)) * k, (x * sy + z * cy) * k]; };
 
-      if (c.kdT > 0) { if (c.kdT > 1) keep('down', 'knocked_down', 'both'); }
+      // met by the player (public/interact/contact.js): pushed aside, off the feet, or taking the hand that helps up
+      const met = c.shv; if (met && !met.fall) { const a = keep('met', 'bumped', null, { arg: met }); if (a && a.hit !== met) { a.hit = met; a.t = 0; } }
+      if (c.kdT > 0 && met?.fall) { keep('down', 'tumble', 'both', { arg: met }); if (met.held && met.k > .2) keep('up', 'hand_up', null, { side: 'R', arg: { point: near(met.held()), held: true, k: Math.min(1, met.k * 2) } }); }
+      else if (c.kdT > 0) { if (c.kdT > 1) keep('down', 'knocked_down', 'both'); }
       else {
         // At a table the spoon and the cup lie on it already: whoever eats lifts exactly those. street.js moves them with the hand.
         const s = c.spoon, cup = c.cup, k = 1 / (c._size || 1);

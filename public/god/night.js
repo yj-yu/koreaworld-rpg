@@ -80,6 +80,7 @@ export async function check(n, sit0, tomorrow) {
   if (d.mind) li.push(L(T[d.mind]));
   let html = `<div class="k" translate="no">${esc(L(T.kick).replace('{0}', nm))}</div><div class="t" translate="no">${li.map(x => `<div>- ${esc(x)}</div>`).join('')}</div><p class="r" translate="no">${esc(L(T[d.end]))}</p>`;
   if (d.tom) html += `<div class="m" translate="no">${esc(L(T.tom).replace('{0}', `${d.tom[0]} ${L(d.tom[1])}`))}</div>`;
+  const hk = globalThis.__koopDay?.hook?.(n.uuid); if (hk) html += `<div class="m" translate="no">📖 ${esc(hk)}</div>`; // 이어지는 이야기의 내일 (god/day.js)
   const ch = [
     { t: '📸 ' + L(T.share), go: () => g.ensureUi?.().then(u => u.share?.(`${L(T.kick).replace('{0}', nm)}: ${L(T[d.end])}`)) },
     { t: '💗 ' + L(T.next), go: () => { if (!H.state().on) globalThis.__heart?.(); setTimeout(() => g.map && !g.map.bigOpen && g.map.toggleBig(g.st), 2500); } },

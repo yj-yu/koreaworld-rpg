@@ -11,7 +11,14 @@
 // 생략: 바닥 조각 가운데가 건물 안(그 조각 소품도), 소품,볼라드 부분 자리 중 하나라도 건물 안이거나 차도(등급 ≤ 5) 0.15 m 안
 // 밤: 가로등마다 등 머리 밑 빛 웅덩이(8 × 6m, 길 가로등 웅덩이 재질 같이 씀, ped-street-light-pools DC +1 밤에만), 볼라드 반사 띠 둘(흰색 1.0)
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 ped-streets. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
+// 관목: 상자 대신 다듬은 회양목 다섯 포기(shop-alley-kit.js shrubby, 종류와 크기는 추정). 배달 오토바이, 카페 자리와 같은 도장을 써서
+//   prop-levels.js가 한 번에 그린다(DC +0). 게임 밖(검사)에서는 상자 자리만 쓴다
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+import { shade, shrubby, toGeometry } from './shop-alley-kit.js';
+import { shape } from './shop-alley-shapes.js';
+import { levels } from './prop-dress.js';
+import { sharedPaint } from './parked-scooter.js';
+import { wearProp } from '../app-ext/prop-wear.js';
 import { PED_STREETS } from './ped-streets-data.js';
 // [BLDG-B] more streets (scripts/bake-ped-streets.mjs --set more, street numbers 4 on): Cheongju Seongan-gil (gpu-a shots-1215-d sa0 to
 //   sa4: the car-free pedestrian street read as a plain road), banner colours deep green and cream
@@ -20,6 +27,12 @@ import { PED_STREETS_CHUNCHEON } from './ped-streets-chuncheon-data.js';
 // Keep the paving and the shop-front exclusion slots on the same set of streets.
 const streets = [PED_STREETS, PED_STREETS_MORE, PED_STREETS_CHUNCHEON];
 const pieces = streets.flatMap(s => s.p), ends = streets.flatMap(s => s.e);
+// A row of clipped evergreens 1.8 m long along z, on soil at height 0
+export function planting(k) {
+  const lv = k.lv;
+  for (let i = 0; i < 5; i++) shrubby(k, (i & 1 ? .02 : -.02), -.03, -.72 + i * .36, .36, .44 + (i * 7 % 5) * .022, .235, [0, 80, 190][lv], [0, .1, .068][lv], shade([.062, .088, .026], lv ? 1.25 : 2.4), 31 + i * 17, { n: [5, 6, 8][lv], m: [2, 3, 4][lv] });
+}
+const rows = [], row = (T, lv) => rows[lv] ||= toGeometry(T, shape(planting, lv));
 export const IDS = ['dongseong', 'gwangbok', 'chungjang', 'eunhaeng', 'seongan', 'chuncheon'];
 // [BLDG-B] the prop slots of pieces P (placeSteps' rule, before its free checks): [x, z, r] circles of the planter (r 1.05), the bench
 //   2.3 m along from it (0.85), the banner lamp pole (0.8: its banner arm) and the end bollards (E, 0.75: room to pass a 1.8 m delivery bike, a 0.45 m circle in shop-fronts.js); public/props/shop-fronts.js keeps its floor
@@ -91,7 +104,7 @@ export function make(L) {
         if (![[-0.45, -1], [0.45, -1], [-0.45, 1], [0.45, 1], [0, 0]].every(([a, b]) => free(...at(a, b)))) continue;
         const [px, pz] = at(0, 0);
         box(px, g + 0.3 - 0.075, pz, yaw, [0.9, 0.6 + 0.15, 2.0], CONC);
-        box(px, g + 0.85, pz, yaw, [0.75, 0.5, 1.8], SHRUB);
+        box(px, g + 0.85, pz, yaw, [0.75, 0.5, 1.8], SHRUB); out[out.length - 1].plant = g + 0.6;
         st.planters++; st.props.push({ k: 'planter', x: px, z: pz, sd, d, street: si });
         // 의자: 화분대 앞 2.3 m, 등판은 바깥(+e), 가운데를 봄
         if ([[-0.25, 1.5], [0.25, 1.5], [-0.25, 3.1], [0.25, 3.1]].every(([a, b]) => free(...at(a, b)))) {
@@ -136,25 +149,40 @@ export function make(L) {
     placeSteps.last = st;
     return out;
   }
-  const PMAX = 400;
+  const PMAX = 400, PLANTS = 240;
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
     const pg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     pg.deleteAttribute('uv'); pg.deleteAttribute('normal');
     let pools = null, src = null, pl = [], dirty = false;
+    // the leafy rows. The game's own THREE has the material they share with the other props
+    const T = globalThis.__game?.THREE, soil = lin([0.27, 0.2, 0.15]);
+    let bed = null, near = null;
+    const plant = list => {
+      if (!bed) {
+        if (!list.length) return;
+        bed = new T.InstancedMesh(row(T, 1), sharedPaint(T, o.scene, wearProp), PLANTS);
+        bed.name = 'ped-street-shrubs'; bed.castShadow = bed.receiveShadow = true; bed.count = 0; bed.setColorAt(0, new T.Color(1, 1, 1)); bed.instanceColor.array.fill(1);
+        o.scene.add(bed); near = levels(o.scene, bed, () => row(T, 2), row(T, 0));
+      }
+      bed.count = Math.min(PLANTS, list.length);
+      for (let i = 0; i < bed.count; i++) { const it = list[i]; bed.setMatrixAt(i, M4.compose(V.set(it.x, it.plant, it.z), Q.setFromAxisAngle(UP, it.yaw + (i % 2 ? Math.PI : 0)), S.set(1, 1, 1))); }
+      bed.instanceMatrix.needsUpdate = true; bed.computeBoundingSphere();
+    };
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: 4500, radius: [600, 380], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? placeSteps(ctx) : []; },
       write: (it, i, m) => {
         Q.setFromAxisAngle(UP, it.yaw);
         if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p));
-        M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s));
+        if (it.plant && T) M4.compose(V.set(it.x, it.plant, it.z), Q, S.set(it.s[0], 0.03, it.s[2])); // soil under the leafy rows
+        else M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s));
         if (it.bank) M4.elements[1] = -it.bank * it.s[0];
         m.setMatrixAt(i, M4);
-        m.setColorAt(i, CC.setRGB(...it.col));
+        m.setColorAt(i, CC.setRGB(...(it.plant && T ? soil : it.col)));
       },
-      onRebuild: placed => { pl = placed.filter(it => it.pool).map(it => it.pool); dirty = true; },
-      onDispose: () => { if (pools) o.scene.remove(pools); pg.dispose(); },
+      onRebuild: placed => { pl = placed.filter(it => it.pool).map(it => it.pool); dirty = true; if (T) plant(placed.filter(it => it.plant)); },
+      onDispose: () => { near?.dispose(); if (bed) { bed.removeFromParent(); bed.dispose(); } if (pools) o.scene.remove(pools); pg.dispose(); },
     });
     // 메시 이름(gpu-a 촬영,__game 장면 검색용)
     api.mesh.name = 'ped-streets';

@@ -2,6 +2,8 @@
 // stay over the planter, keep a dull evergreen colour, and the three versions stay cheap. Run: node tests/planter-shrubs.mjs
 import assert from 'node:assert/strict';
 import { Kit, shrubby } from '../public/props/shop-alley-kit.js';
+import { shape } from '../public/props/shop-alley-shapes.js';
+import { planting } from '../public/props/ped-streets.js';
 import { build } from '../scripts/gen-shop-alley-props.mjs';
 
 for (const cone of [false, true]) {
@@ -18,4 +20,10 @@ for (const cone of [false, true]) {
 }
 const t = [0, 1, 2].map(lv => build('commercial-awning', lv).tris);
 assert.ok(t[0] <= 300 && t[1] <= 1200 && t[2] <= 2200, 'triangles ' + t);
+// the rows of the regional pedestrian streets keep to their planter (2.0 x .9 m) and stand on its soil
+for (const lv of [0, 1, 2]) {
+  const k = shape(planting, lv); assert.ok(k.tris <= [120, 650, 1300][lv], 'planting ' + k.tris);
+  assert.ok(k.v.every(v => Math.abs(v[0]) < .5 && Math.abs(v[2]) < 1.05 && v[1] > -.1 && v[1] < .65), 'leaves off the planter');
+}
+const g = [0, 1, 2].map(lv => build('apt-gate', lv).tris); assert.ok(g[0] <= 900 && g[1] <= 3000 && g[2] <= 6000, 'gate ' + g);
 console.log('[PASS] planter shrubs', t.join(' / '));

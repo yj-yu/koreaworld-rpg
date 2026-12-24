@@ -70,7 +70,7 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
       if (e.a !== a) { if (e.a) e.a._av = e.a._held = 0; e.a = a; } e.listed = true; e.at = clock; e.dt = Math.min(.25, e.dt + dt);
       const { body, driver } = e; body.visible = soft > .02; if (e.soft !== soft) { e.soft = soft; levels.fade(body, soft); }
       if (aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
-      const since = dt + e.owed; e.owed = 0; const line = a === speaker ? a._bt || '' : ''; const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, a.gaitMode > 0 || on.speed > .3 ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
+      const since = dt + e.owed; e.owed = 0; const line = a === speaker ? a._bt || '' : ''; const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, !(a.kdT > 0) && (a.gaitMode > 0 || on.speed > .3) ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; body.position.set(on.x, a._gy, on.z); body.yaw = on.yaw;
       // Back into the sofa, as far as the thighs reach: a child stays at the front edge.
       const deep = a.deep ? Math.max(0, Math.min(a.deep, .43 * body.leg * e.size - .2)) : 0; if (a.st) a.st.back = deep > .15; e.deep = deep ? Math.min(deep, e.deep + dt) : Math.max(0, e.deep - dt);

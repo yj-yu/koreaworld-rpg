@@ -661,9 +661,27 @@ async function checkModes(p, sample, setTag, res, log) {
   const until = (m, timeout = 40000) => p.waitForFunction(x => window.__game.st.mode === x, m, { timeout, polling: 250 });
   const scan = async tag => { await setTag(tag); const n = await p.evaluate(modeScan, MODE_BOXES); await sample(tag); return n; };
   await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; });
-  // 차: 걷는 화면에 보이는 버튼 한 번 (가려지지 않았는지도 본다)
+  // 26차 비평: 근처 행동 모드(body.nearby-mode, 밖에서 걸을 때)의 정리 규칙이 차 버튼을 숨겼다 (24차 고친 것이 되돌아감).
+  //   근처 행동 줄(#use-action)이 떠 있는 걷기 화면에서도 차 버튼이 44px 이상, 맨 위, 다른 핵심 조작과 겹치지 않는지 본다
   await setTag('car-call');
-  await p.evaluate(() => { const u = window.__uo, el = u.shown('#mb-btn-car'), r = el.getBoundingClientRect(); if (!el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) throw Error('car button covered on foot'); });
+  await p.waitForFunction(() => document.body.classList.contains('nearby-mode') && document.getElementById('explore-use'), null, { timeout: 30000, polling: 250 })
+    .catch(() => { throw Error('nearby mode never started on foot'); });
+  const carOk = () => p.evaluate(() => {
+    const u = window.__uo, el = u.shown('#mb-btn-car'), r = el.getBoundingClientRect();
+    if (r.width < 44 || r.height < 44) throw Error('car button smaller than 44 px on foot: ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    if (!el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) throw Error('car button covered on foot');
+  });
+  await carOk();
+  const fake = await p.evaluate(() => {
+    const root = document.getElementById('explore-use'), b = document.getElementById('use-action');
+    if (!root.hidden) return false; // a real nearby action is already on screen
+    root.hidden = false; b.querySelector('span').textContent = 'Go into my home'; return true;
+  });
+  await p.waitForTimeout(300);
+  await setTag('car-call+use'); await carOk();
+  await p.evaluate(modeScan, MODE_BOXES); await sample('car-call+use');
+  if (fake) await p.evaluate(() => { document.getElementById('explore-use').hidden = true; });
+  await setTag('car-call');
   const t0 = Date.now();
   await p.locator('#mb-btn-car').tap();
   await until('drive');

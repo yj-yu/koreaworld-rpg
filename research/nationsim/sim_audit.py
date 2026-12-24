@@ -2960,6 +2960,737 @@ class RealityAuditor:
             action="Verify renewable/storage shares, carbon intensity clamping, guCount=25, sidoCount=17, and estimated: true flags in climate-energy-live.mjs.",
         )
 
+    def _eval_housing_credit(self, checks: list[dict], gaps: list[dict], macro_state: dict) -> None:
+        hc = macro_state.get("housingCredit")
+        if not isinstance(hc, dict):
+            self._add_check(
+                checks,
+                gaps,
+                check_id="housing_credit_provenance",
+                domain="housing_credit",
+                status="alert",
+                measured={
+                    "gu_count": 25,
+                    "sido_count": 17,
+                    "requires_estimated_true": True,
+                    "measured": False,
+                    "source": "Housing credit snapshot structural integrity and provenance invariant",
+                },
+                estimated=None,
+                delta=None,
+                unit="pct",
+                note="housingCredit snapshot payload is not a JSON object.",
+                action="Inspect macro-service GET /housing-credit serialization and bridge payload integrity.",
+            )
+            return
+
+        structural_issues: list[str] = []
+        seoul_raw = hc.get("seoul")
+        if seoul_raw is not None and not isinstance(seoul_raw, dict):
+            structural_issues.append("invalid_seoul_container")
+        seoul_hc = seoul_raw if isinstance(seoul_raw, dict) else {}
+
+        nation_raw = hc.get("nation")
+        national_raw = hc.get("national")
+        if nation_raw is not None and not isinstance(nation_raw, dict):
+            structural_issues.append("invalid_nation_container")
+        if national_raw is not None and not isinstance(national_raw, dict):
+            structural_issues.append("invalid_national_container")
+        nation_hc = nation_raw if isinstance(nation_raw, dict) else {}
+        national_hc = national_raw if isinstance(national_raw, dict) else {}
+
+        macro_raw = hc.get("macro")
+        if macro_raw is not None and not isinstance(macro_raw, dict):
+            structural_issues.append("invalid_macro_container")
+        macro_hc = macro_raw if isinstance(macro_raw, dict) else {}
+
+        def _nz(v: float | None, digits: int = 2) -> float | None:
+            if v is None:
+                return None
+            r = round(v, digits)
+            return 0.0 if r == 0.0 else r
+
+        def _extract_all_metrics(paths: tuple[tuple[str, dict, tuple[str, ...]], ...]) -> tuple[list[tuple[str, float]], list[str]]:
+            valid_vals: list[tuple[str, float]] = []
+            invalid_labels: list[str] = []
+            for label, container, keys in paths:
+                if not isinstance(container, dict):
+                    continue
+                for k in keys:
+                    if k in container:
+                        v = _to_strict_json_float(container.get(k))
+                        if v is None:
+                            invalid_labels.append(f"{label}.{k}")
+                        else:
+                            valid_vals.append((f"{label}.{k}", 0.0 if v == 0.0 else v))
+            return valid_vals, invalid_labels
+
+        containers = (("seoul", seoul_hc), ("nation", nation_hc), ("national", national_hc), ("root", hc))
+
+        # 1. Jeonse & Wolse 1.0-centered index bounds and divergence
+        idx_vals, idx_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("jeonseIdx", "wolseIdx")) for lbl, cont in containers)
+        )
+        div_vals, div_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("divergencePp",)) for lbl, cont in containers)
+        )
+        if idx_vals or idx_bad or div_vals or div_bad:
+            jw_status = "ok"
+            jw_issues: list[str] = []
+            for lbl in (*idx_bad, *div_bad):
+                jw_status = "alert"
+                jw_issues.append(f"invalid:{lbl}")
+            for lbl, v in idx_vals:
+                if v < 0.40 or v > 2.50:
+                    jw_status = "alert"
+                    jw_issues.append(f"idx_oob:{lbl}={v:.4f}")
+                elif (v < 0.70 or v > 1.80) and jw_status != "alert":
+                    jw_status = "drift"
+                    jw_issues.append(f"idx_drift:{lbl}={v:.4f}")
+            for lbl, v in div_vals:
+                if v < -80.0 or v > 80.0:
+                    jw_status = "alert"
+                    jw_issues.append(f"div_oob:{lbl}={v:.2f}")
+                elif (v < -40.0 or v > 40.0) and jw_status != "alert":
+                    jw_status = "drift"
+                    jw_issues.append(f"div_drift:{lbl}={v:.2f}")
+            primary_idx = idx_vals[0][1] if idx_vals else None
+            est_idx = _nz(primary_idx, 4)
+            delta_idx = _nz(primary_idx - 1.0, 4) if primary_idx is not None else None
+            note_jw = (
+                f"Seoul and national 1.0-based Jeonse/Wolse rent indices ({est_idx}) and divergence are within plausible bounds."
+                if not jw_issues
+                else f"Housing Jeonse/Wolse index check flagged issues ({', '.join(jw_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="housing_jeonse_wolse_bounds",
+                domain="housing_credit",
+                status=jw_status,
+                measured={
+                    "baseline_index": 1.0,
+                    "ok_index_range": [0.70, 1.80],
+                    "measured": False,
+                    "source": "KO-OP 1.0-centered residential rent index anchored to Dabang 2026-06 Seoul one-room 640,000 KRW and KREB 2022 divergence pattern",
+                },
+                estimated=est_idx,
+                delta=delta_idx,
+                unit="index",
+                note=note_jw,
+                action="Inspect Jeonse/Wolse rate elasticity and clamping in housing-credit-live.mjs.",
+            )
+
+        # 2. Jeonse-to-Wolse conversion rate & Wolse shift share
+        conv_vals, conv_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("conversionRatePct",)) for lbl, cont in containers)
+        )
+        wsh_vals, wsh_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("wolseSharePct",)) for lbl, cont in containers)
+        )
+        if conv_vals or conv_bad or wsh_vals or wsh_bad:
+            cw_status = "ok"
+            cw_issues: list[str] = []
+            for lbl in (*conv_bad, *wsh_bad):
+                cw_status = "alert"
+                cw_issues.append(f"invalid:{lbl}")
+            for lbl, v in conv_vals:
+                if v < 0.5 or v > 15.0:
+                    cw_status = "alert"
+                    cw_issues.append(f"conv_oob:{lbl}={v:.2f}")
+                elif (v < 2.0 or v > 9.5) and cw_status != "alert":
+                    cw_status = "drift"
+                    cw_issues.append(f"conv_drift:{lbl}={v:.2f}")
+            for lbl, v in wsh_vals:
+                if v < 0.0 or v > 100.0:
+                    cw_status = "alert"
+                    cw_issues.append(f"wolse_share_oob:{lbl}={v:.2f}")
+                elif (v < 25.0 or v > 92.0) and cw_status != "alert":
+                    cw_status = "drift"
+                    cw_issues.append(f"wolse_share_drift:{lbl}={v:.2f}")
+            primary_conv = conv_vals[0][1] if conv_vals else None
+            est_conv = _nz(primary_conv, 2)
+            delta_conv = _nz(primary_conv - 4.08, 2) if primary_conv is not None else None
+            note_cw = (
+                f"Jeonse-to-Wolse conversion rate ({est_conv}%) and renter Wolse share are within Korean historical and Census reference bounds."
+                if not cw_issues
+                else f"Conversion rate or Wolse share check flagged issues ({', '.join(cw_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="housing_conversion_wolse_shift",
+                domain="housing_credit",
+                status=cw_status,
+                measured={
+                    "kb_seoul_conversion_mar2023_pct": 4.08,
+                    "census_2025_seoul_renter_wolse_share_pct": 60.83,
+                    "census_2025_national_renter_wolse_share_pct": 66.16,
+                    "measured": True,
+                    "source": "KB Seoul apartment conversion rate 4.08% (2023-03) and Statistics Korea 2025 Census Table 44 tenure mix",
+                },
+                estimated=est_conv,
+                delta=delta_conv,
+                unit="pct",
+                note=note_cw,
+                action="Verify conversion-rate statutory cap and Wolse share bounds in housing-credit-live.mjs.",
+            )
+
+        # 3. Household DSR stress & youth RIR burden
+        dsr_vals, dsr_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("dsrStressPct",)) for lbl, cont in containers)
+        )
+        hdsr_vals, hdsr_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("highDsrSharePct",)) for lbl, cont in containers)
+        )
+        rir_vals, rir_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("youthRirPct",)) for lbl, cont in containers)
+        )
+        if dsr_vals or dsr_bad or hdsr_vals or hdsr_bad or rir_vals or rir_bad:
+            dr_status = "ok"
+            dr_issues: list[str] = []
+            for lbl in (*dsr_bad, *hdsr_bad, *rir_bad):
+                dr_status = "alert"
+                dr_issues.append(f"invalid:{lbl}")
+            for lbl, v in dsr_vals:
+                if v < 0.0 or v > 90.0:
+                    dr_status = "alert"
+                    dr_issues.append(f"dsr_oob:{lbl}={v:.2f}")
+                elif (v < 12.0 or v > 55.0) and dr_status != "alert":
+                    dr_status = "drift"
+                    dr_issues.append(f"dsr_drift:{lbl}={v:.2f}")
+            for lbl, v in hdsr_vals:
+                if v < 0.0 or v > 100.0:
+                    dr_status = "alert"
+                    dr_issues.append(f"high_dsr_oob:{lbl}={v:.2f}")
+                elif v > 65.0 and dr_status != "alert":
+                    dr_status = "drift"
+                    dr_issues.append(f"high_dsr_drift:{lbl}={v:.2f}")
+            for lbl, v in rir_vals:
+                if v < 0.0 or v > 85.0:
+                    dr_status = "alert"
+                    dr_issues.append(f"rir_oob:{lbl}={v:.2f}")
+                elif (v < 8.0 or v > 50.0) and dr_status != "alert":
+                    dr_status = "drift"
+                    dr_issues.append(f"rir_drift:{lbl}={v:.2f}")
+            primary_dsr = dsr_vals[0][1] if dsr_vals else None
+            est_dsr = _nz(primary_dsr, 2)
+            delta_dsr = _nz(primary_dsr - 40.0, 2) if primary_dsr is not None else None
+            note_dr = (
+                f"Household DSR stress ({est_dsr}% vs FSC 40% cap) and youth RIR burden are within plausible bounds."
+                if not dr_issues
+                else f"Household DSR or youth RIR check flagged issues ({', '.join(dr_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="housing_dsr_rir_stress",
+                domain="housing_credit",
+                status=dr_status,
+                measured={
+                    "fsc_regulatory_dsr_cap_pct": 40.0,
+                    "ok_dsr_range_pct": [12.0, 55.0],
+                    "ok_youth_rir_range_pct": [8.0, 50.0],
+                    "measured": True,
+                    "source": "FSC regulatory DSR 40% threshold and KOSIS DT_1L9U105 / Dabang rent-to-income anchors",
+                },
+                estimated=est_dsr,
+                delta=delta_dsr,
+                unit="pct",
+                note=note_dr,
+                action="Inspect variable-rate DSR sensitivity and youth RIR formula in housing-credit-live.mjs.",
+            )
+
+        # 4. Structural & provenance invariant (always emitted)
+        prov_status = "ok"
+        prov_issues: list[str] = list(structural_issues)
+        if structural_issues:
+            prov_status = "alert"
+        if hc.get("estimated") is not True:
+            prov_status = "alert"
+            prov_issues.append("estimated_flag_not_true")
+        if "guCount" in hc:
+            gu_c = _to_strict_json_float(hc.get("guCount"))
+            if gu_c is None or not gu_c.is_integer() or int(gu_c) != 25:
+                prov_status = "alert"
+                prov_issues.append("guCount_ne_25")
+        if "sidoCount" in hc:
+            sido_c = _to_strict_json_float(hc.get("sidoCount"))
+            if sido_c is None or not sido_c.is_integer() or int(sido_c) != 17:
+                prov_status = "alert"
+                prov_issues.append("sidoCount_ne_17")
+        if "baseRatePct" in macro_hc:
+            br = _to_strict_json_float(macro_hc.get("baseRatePct"))
+            if br is None or br < 0.0 or br > 20.0:
+                prov_status = "alert"
+                prov_issues.append("invalid_macro_baseRatePct")
+        rate_val = _to_strict_json_float(macro_hc.get("baseRatePct")) if "baseRatePct" in macro_hc else None
+        est_rate = _nz(rate_val, 2)
+        delta_rate = _nz(rate_val - 3.25, 2) if rate_val is not None else None
+        note_prov = (
+            "Housing-credit 25-gu/17-sido counts, macro rate anchor, and estimated provenance verified."
+            if not prov_issues
+            else f"Housing-credit provenance or structure check flagged issues ({', '.join(prov_issues)})."
+        )
+        self._add_check(
+            checks,
+            gaps,
+            check_id="housing_credit_provenance",
+            domain="housing_credit",
+            status=prov_status,
+            measured={
+                "bok_base_rate_pct": 3.25,
+                "gu_count": 25,
+                "sido_count": 17,
+                "requires_estimated_true": True,
+                "measured": True,
+                "source": "BOK base rate 3.25% (2026-11-26), 2025 Census Table 44/45 tenure, and KO-OP housing-credit schema invariant",
+            },
+            estimated=est_rate,
+            delta=delta_rate,
+            unit="pct",
+            note=note_prov,
+            action="Verify guCount=25, sidoCount=17, macro baseRatePct, and estimated: true flags in housing-credit-live.mjs.",
+        )
+
+    def _eval_transit_logistics(self, checks: list[dict], gaps: list[dict], macro_state: dict) -> None:
+        tl = macro_state.get("transitLogistics")
+        if not isinstance(tl, dict):
+            self._add_check(
+                checks,
+                gaps,
+                check_id="transit_logistics_provenance",
+                domain="transit_logistics",
+                status="alert",
+                measured={
+                    "hub_count": 12,
+                    "metro_station_count": 305,
+                    "port_terminal_count": 7,
+                    "port_ic_count": 31,
+                    "ktx_corridor_count": 8,
+                    "regional_rail_line_count": 21,
+                    "requires_estimated_true": True,
+                    "measured": False,
+                    "seoul_metro_taps_measured": True,
+                    "port_and_rail_topology_measured": False,
+                    "source": "Transit and logistics snapshot structural integrity and provenance invariant",
+                },
+                estimated=None,
+                delta=None,
+                unit="index",
+                note="transitLogistics snapshot payload is not a JSON object.",
+                action="Inspect macro-service GET /transit-logistics serialization and bridge payload integrity.",
+            )
+            return
+
+        structural_issues: list[str] = []
+        seoul_raw = tl.get("seoul")
+        if seoul_raw is not None and not isinstance(seoul_raw, dict):
+            structural_issues.append("invalid_seoul_container")
+        seoul_tl = seoul_raw if isinstance(seoul_raw, dict) else {}
+
+        ports_raw = tl.get("ports")
+        if ports_raw is not None and not isinstance(ports_raw, dict):
+            structural_issues.append("invalid_ports_container")
+        ports_tl = ports_raw if isinstance(ports_raw, dict) else {}
+
+        rail_raw = tl.get("rail")
+        if rail_raw is not None and not isinstance(rail_raw, dict):
+            structural_issues.append("invalid_rail_container")
+        rail_tl = rail_raw if isinstance(rail_raw, dict) else {}
+
+        sc_raw = tl.get("supplyChain")
+        if sc_raw is not None and not isinstance(sc_raw, dict):
+            structural_issues.append("invalid_supplyChain_container")
+        sc_tl = sc_raw if isinstance(sc_raw, dict) else {}
+
+        nation_raw = tl.get("nation")
+        national_raw = tl.get("national")
+        if nation_raw is not None and not isinstance(nation_raw, dict):
+            structural_issues.append("invalid_nation_container")
+        if national_raw is not None and not isinstance(national_raw, dict):
+            structural_issues.append("invalid_national_container")
+        nation_tl = nation_raw if isinstance(nation_raw, dict) else {}
+        national_tl = national_raw if isinstance(national_raw, dict) else {}
+
+        def _nz(v: float | None, digits: int = 2) -> float | None:
+            if v is None:
+                return None
+            r = round(v, digits)
+            return 0.0 if r == 0.0 else r
+
+        def _extract_all_metrics(paths: tuple[tuple[str, dict, tuple[str, ...]], ...]) -> tuple[list[tuple[str, float]], list[str]]:
+            valid_vals: list[tuple[str, float]] = []
+            invalid_labels: list[str] = []
+            for label, container, keys in paths:
+                if not isinstance(container, dict):
+                    continue
+                for k in keys:
+                    if k in container:
+                        v = _to_strict_json_float(container.get(k))
+                        if v is None:
+                            invalid_labels.append(f"{label}.{k}")
+                        else:
+                            valid_vals.append((f"{label}.{k}", 0.0 if v == 0.0 else v))
+            return valid_vals, invalid_labels
+
+        # 1. Seoul peak subway/bus crowding bounds & crowdingLevel consistency
+        sub_vals, sub_bad = _extract_all_metrics((
+            ("seoul", seoul_tl, ("peakSubwayCrowdingPct",)),
+            ("root", tl, ("peakSubwayCrowdingPct",)),
+        ))
+        bus_vals, bus_bad = _extract_all_metrics((
+            ("seoul", seoul_tl, ("busCrowdingPct",)),
+            ("root", tl, ("busCrowdingPct",)),
+        ))
+        del_vals, del_bad = _extract_all_metrics((
+            ("seoul", seoul_tl, ("transitDelayMin",)),
+            ("root", tl, ("transitDelayMin",)),
+        ))
+        crowd_level_present = any(
+            isinstance(c, dict) and "crowdingLevel" in c
+            for _, c in (("seoul", seoul_tl), ("root", tl))
+        )
+        if sub_vals or sub_bad or bus_vals or bus_bad or del_vals or del_bad or crowd_level_present:
+            cr_status = "ok"
+            cr_issues: list[str] = []
+            for lbl in (*sub_bad, *bus_bad, *del_bad):
+                cr_status = "alert"
+                cr_issues.append(f"invalid:{lbl}")
+            for lbl, v in sub_vals:
+                if v < 15.0 or v > 260.0:
+                    cr_status = "alert"
+                    cr_issues.append(f"subway_oob:{lbl}={v:.2f}")
+                elif (v < 40.0 or v > 195.0) and cr_status != "alert":
+                    cr_status = "drift"
+                    cr_issues.append(f"subway_drift:{lbl}={v:.2f}")
+            for lbl, v in bus_vals:
+                if v < 10.0 or v > 220.0:
+                    cr_status = "alert"
+                    cr_issues.append(f"bus_oob:{lbl}={v:.2f}")
+                elif (v < 30.0 or v > 165.0) and cr_status != "alert":
+                    cr_status = "drift"
+                    cr_issues.append(f"bus_drift:{lbl}={v:.2f}")
+            for lbl, v in del_vals:
+                if v < 0.0 or v > 90.0:
+                    cr_status = "alert"
+                    cr_issues.append(f"delay_oob:{lbl}={v:.2f}")
+                elif v > 30.0 and cr_status != "alert":
+                    cr_status = "drift"
+                    cr_issues.append(f"delay_drift:{lbl}={v:.2f}")
+
+            valid_crowd_levels = {"normal", "elevated", "high", "severe"}
+
+            def _expected_crowd_level(pct: float) -> str:
+                if pct >= 170.0:
+                    return "severe"
+                if pct >= 145.0:
+                    return "high"
+                if pct >= 120.0:
+                    return "elevated"
+                return "normal"
+
+            seen_crowd_levels: set[str] = set()
+            for c_label, cont in (("seoul", seoul_tl), ("root", tl)):
+                if isinstance(cont, dict) and "crowdingLevel" in cont:
+                    raw_lvl = cont.get("crowdingLevel")
+                    if not isinstance(raw_lvl, str) or raw_lvl.strip().lower() not in valid_crowd_levels:
+                        cr_status = "alert"
+                        cr_issues.append(f"invalid_crowdingLevel:{c_label}")
+                    else:
+                        lvl_norm = raw_lvl.strip().lower()
+                        seen_crowd_levels.add(lvl_norm)
+                        checked_pcts: list[tuple[str, float]] = []
+                        if "peakSubwayCrowdingPct" in cont:
+                            local_pct = _to_strict_json_float(cont.get("peakSubwayCrowdingPct"))
+                            if local_pct is not None:
+                                checked_pcts.append((f"{c_label}.peakSubwayCrowdingPct", local_pct))
+                        for s_lbl, s_pct in sub_vals:
+                            checked_pcts.append((s_lbl, s_pct))
+                        for p_lbl, pct in checked_pcts:
+                            if lvl_norm != _expected_crowd_level(pct):
+                                cr_status = "alert"
+                                cr_issues.append(f"crowdingLevel_contradicts_pct:{c_label}:{p_lbl}")
+                                break
+            if len(seen_crowd_levels) > 1:
+                cr_status = "alert"
+                cr_issues.append(f"crowdingLevel_sibling_disagreement:{','.join(sorted(seen_crowd_levels))}")
+
+            primary_sub = sub_vals[0][1] if sub_vals else None
+            est_sub = _nz(primary_sub, 2)
+            delta_sub = _nz(primary_sub - 140.0, 2) if primary_sub is not None else None
+            note_cr = (
+                f"Seoul peak subway crowding ({est_sub}%), bus crowding, and transit delay are within expected bounds."
+                if not cr_issues
+                else f"Seoul transit crowding check flagged issues ({', '.join(cr_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="transit_seoul_crowding_bounds",
+                domain="transit_logistics",
+                status=cr_status,
+                measured={
+                    "seoul_metro_stations": 305,
+                    "system_daily_taps": 11356836,
+                    "ok_subway_crowding_pct": [40.0, 195.0],
+                    "measured": False,
+                    "seoul_metro_taps_measured": True,
+                    "crowding_conversion_measured": False,
+                    "source": "Seoul Open Data OA-12252 card taps across 305 stations (measured: true; crowding % conversion and bounds are synthetic proxy, measured: false)",
+                },
+                estimated=est_sub,
+                delta=delta_sub,
+                unit="pct",
+                note=note_cr,
+                action="Inspect peak hub crowding conversion and WFH/transit/strike elasticities in transit-logistics-live.mjs.",
+            )
+
+        # 2. Busan port freight throughput & container dwell days
+        pt_containers = (("ports", ports_tl), ("nation", nation_tl), ("national", national_tl), ("root", tl))
+        tp_vals, tp_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("throughputIndex", "portThroughputIndex")) for lbl, cont in pt_containers)
+        )
+        dw_vals, dw_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("dwellDays", "portDwellDays")) for lbl, cont in pt_containers)
+        )
+        if tp_vals or tp_bad or dw_vals or dw_bad:
+            pt_status = "ok"
+            pt_issues: list[str] = []
+            for lbl in (*tp_bad, *dw_bad):
+                pt_status = "alert"
+                pt_issues.append(f"invalid:{lbl}")
+            for lbl, v in tp_vals:
+                if v < 10.0 or v > 180.0:
+                    pt_status = "alert"
+                    pt_issues.append(f"throughput_oob:{lbl}={v:.2f}")
+                elif (v < 55.0 or v > 140.0) and pt_status != "alert":
+                    pt_status = "drift"
+                    pt_issues.append(f"throughput_drift:{lbl}={v:.2f}")
+            for lbl, v in dw_vals:
+                if v < 0.2 or v > 30.0:
+                    pt_status = "alert"
+                    pt_issues.append(f"dwell_oob:{lbl}={v:.2f}")
+                elif (v < 0.8 or v > 12.0) and pt_status != "alert":
+                    pt_status = "drift"
+                    pt_issues.append(f"dwell_drift:{lbl}={v:.2f}")
+            primary_tp = tp_vals[0][1] if tp_vals else None
+            est_tp = _nz(primary_tp, 2)
+            delta_tp = _nz(primary_tp - 100.0, 2) if primary_tp is not None else None
+            note_pt = (
+                f"Busan port throughput index ({est_tp}) and container dwell days are within normal operating bounds."
+                if not pt_issues
+                else f"Port freight throughput or dwell check flagged issues ({', '.join(pt_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="logistics_port_throughput_bounds",
+                domain="transit_logistics",
+                status=pt_status,
+                measured={
+                    "baseline_throughput_index": 100.0,
+                    "busan_terminal_count": 7,
+                    "busan_total_area_ha": 911,
+                    "busan_ic_count": 31,
+                    "measured": False,
+                    "source": "OSM/ODbL port-freight.json 7 Busan terminal footprints (911 ha) + 31 motorway ICs; throughput/dwell are synthetic proxies",
+                },
+                estimated=est_tp,
+                delta=delta_tp,
+                unit="index",
+                note=note_pt,
+                action="Inspect Busan port cluster throughput/dwell equations and port_disruption sensitivity in transit-logistics-live.mjs.",
+            )
+
+        # 3. KTX/SRT rail reliability & national supply-chain resilience bounds + logisticsAlertLevel tier check
+        rail_containers = (("rail", rail_tl), ("nation", nation_tl), ("national", national_tl), ("root", tl))
+        sc_containers = (("supplyChain", sc_tl), ("nation", nation_tl), ("national", national_tl), ("root", tl))
+        rel_vals, rel_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("ktxReliabilityPct",)) for lbl, cont in rail_containers)
+        )
+        rdel_vals, rdel_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("ktxDelayMin",)) for lbl, cont in rail_containers)
+        )
+        res_vals, res_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("resilienceIndex", "supplyChainResilienceIndex")) for lbl, cont in sc_containers)
+        )
+        fc_vals, fc_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("freightCostIndex",)) for lbl, cont in sc_containers)
+        )
+        bl_vals, bl_bad = _extract_all_metrics(
+            tuple((lbl, cont, ("backlogIndex",)) for lbl, cont in sc_containers)
+        )
+        alert_level_present = any(
+            isinstance(c, dict) and "logisticsAlertLevel" in c
+            for _, c in sc_containers
+        )
+        if rel_vals or rel_bad or rdel_vals or rdel_bad or res_vals or res_bad or fc_vals or fc_bad or bl_vals or bl_bad or alert_level_present:
+            rr_status = "ok"
+            rr_issues: list[str] = []
+            for lbl in (*rel_bad, *rdel_bad, *res_bad, *fc_bad, *bl_bad):
+                rr_status = "alert"
+                rr_issues.append(f"invalid:{lbl}")
+            for lbl, v in rel_vals:
+                if v < 20.0 or v > 100.0:
+                    rr_status = "alert"
+                    rr_issues.append(f"ktx_rel_oob:{lbl}={v:.2f}")
+                elif v < 65.0 and rr_status != "alert":
+                    rr_status = "drift"
+                    rr_issues.append(f"ktx_rel_drift:{lbl}={v:.2f}")
+            for lbl, v in rdel_vals:
+                if v < 0.0 or v > 90.0:
+                    rr_status = "alert"
+                    rr_issues.append(f"ktx_delay_oob:{lbl}={v:.2f}")
+                elif v > 30.0 and rr_status != "alert":
+                    rr_status = "drift"
+                    rr_issues.append(f"ktx_delay_drift:{lbl}={v:.2f}")
+            for lbl, v in res_vals:
+                if v < 0.0 or v > 100.0:
+                    rr_status = "alert"
+                    rr_issues.append(f"resilience_oob:{lbl}={v:.2f}")
+                elif v < 55.0 and rr_status != "alert":
+                    rr_status = "drift"
+                    rr_issues.append(f"resilience_low:{lbl}={v:.2f}")
+            for lbl, v in fc_vals:
+                if v < 40.0 or v > 260.0:
+                    rr_status = "alert"
+                    rr_issues.append(f"freight_cost_oob:{lbl}={v:.2f}")
+                elif (v < 70.0 or v > 165.0) and rr_status != "alert":
+                    rr_status = "drift"
+                    rr_issues.append(f"freight_cost_drift:{lbl}={v:.2f}")
+            for lbl, v in bl_vals:
+                if v < 0.0 or v > 100.0:
+                    rr_status = "alert"
+                    rr_issues.append(f"backlog_oob:{lbl}={v:.2f}")
+                elif v > 75.0 and rr_status != "alert":
+                    rr_status = "drift"
+                    rr_issues.append(f"backlog_high:{lbl}={v:.2f}")
+
+            valid_alert_levels = {"normal", "warning", "alert"}
+
+            def _expected_alert_level(r_val: float) -> str:
+                if r_val < 55.0:
+                    return "alert"
+                if r_val < 75.0:
+                    return "warning"
+                return "normal"
+
+            seen_alert_levels: set[str] = set()
+            for c_label, cont in sc_containers:
+                if isinstance(cont, dict) and "logisticsAlertLevel" in cont:
+                    raw_al = cont.get("logisticsAlertLevel")
+                    if not isinstance(raw_al, str) or raw_al.strip().lower() not in valid_alert_levels:
+                        rr_status = "alert"
+                        rr_issues.append(f"invalid_logisticsAlertLevel:{c_label}")
+                    else:
+                        al_norm = raw_al.strip().lower()
+                        seen_alert_levels.add(al_norm)
+                        checked_res: list[tuple[str, float]] = []
+                        for rk in ("resilienceIndex", "supplyChainResilienceIndex"):
+                            if rk in cont:
+                                rv = _to_strict_json_float(cont.get(rk))
+                                if rv is not None:
+                                    checked_res.append((f"{c_label}.{rk}", rv))
+                        for r_lbl, r_val in res_vals:
+                            checked_res.append((r_lbl, r_val))
+                        for r_lbl, r_val in checked_res:
+                            if al_norm != _expected_alert_level(r_val):
+                                rr_status = "alert"
+                                rr_issues.append(f"logisticsAlertLevel_contradicts_resilience:{c_label}:{r_lbl}")
+                                break
+            if len(seen_alert_levels) > 1:
+                rr_status = "alert"
+                rr_issues.append(f"logisticsAlertLevel_sibling_disagreement:{','.join(sorted(seen_alert_levels))}")
+
+            primary_res = res_vals[0][1] if res_vals else None
+            est_res = _nz(primary_res, 2)
+            delta_res = _nz(primary_res - 75.0, 2) if primary_res is not None else None
+            note_rr = (
+                f"KTX/SRT corridor reliability and national supply-chain resilience ({est_res}/100) are within normal bounds."
+                if not rr_issues
+                else f"Intercity rail or supply-chain resilience check flagged issues ({', '.join(rr_issues)})."
+            )
+            self._add_check(
+                checks,
+                gaps,
+                check_id="logistics_rail_resilience_bounds",
+                domain="transit_logistics",
+                status=rr_status,
+                measured={
+                    "ktx_corridor_count": 8,
+                    "regional_rail_line_count": 21,
+                    "warning_resilience_threshold": 75.0,
+                    "alert_resilience_threshold": 55.0,
+                    "measured": False,
+                    "source": "regional_rail.json 8 KTX/SRT corridors (assumed 170 km/h) and synthetic supply-chain resilience thresholds",
+                },
+                estimated=est_res,
+                delta=delta_res,
+                unit="index",
+                note=note_rr,
+                action="Inspect KTX reliability, supply-chain resilience derivation, and logisticsAlertLevel thresholds in transit-logistics-live.mjs.",
+            )
+
+        # 4. Structural & provenance invariant (always emitted)
+        prov_status = "ok"
+        prov_issues: list[str] = list(structural_issues)
+        if structural_issues:
+            prov_status = "alert"
+        if tl.get("estimated") is not True:
+            prov_status = "alert"
+            prov_issues.append("estimated_flag_not_true")
+
+        expected_int_counts = (
+            ("hubCount", 12),
+            ("metroStationCount", 305),
+            ("portClusterCount", 3),
+            ("portTerminalCount", 7),
+            ("portIcCount", 31),
+            ("ktxCorridorCount", 8),
+            ("regionalRailLineCount", 21),
+        )
+        for field, target in expected_int_counts:
+            if field in tl:
+                fv = _to_strict_json_float(tl.get(field))
+                if fv is None or not fv.is_integer() or int(fv) != target:
+                    prov_status = "alert"
+                    prov_issues.append(f"{field}_ne_{target}")
+
+        hub_c = _to_strict_json_float(tl.get("hubCount")) if "hubCount" in tl else None
+        est_hub = _nz(hub_c, 0)
+        delta_hub = _nz(hub_c - 12.0, 0) if hub_c is not None else None
+        note_prov = (
+            "Transit/logistics dataset counts (12 hubs, 305 stations, 7 terminals, 31 ICs, 8 KTX/SRT corridors, 21 lines) and estimated provenance verified."
+            if not prov_issues
+            else f"Transit/logistics provenance or structure check flagged issues ({', '.join(prov_issues)})."
+        )
+        self._add_check(
+            checks,
+            gaps,
+            check_id="transit_logistics_provenance",
+            domain="transit_logistics",
+            status=prov_status,
+            measured={
+                "hub_count": 12,
+                "metro_station_count": 305,
+                "port_terminal_count": 7,
+                "port_ic_count": 31,
+                "ktx_corridor_count": 8,
+                "regional_rail_line_count": 21,
+                "requires_estimated_true": True,
+                "measured": False,
+                "seoul_metro_taps_measured": True,
+                "port_and_rail_topology_measured": False,
+                "source": "OA-12252 305 stations (measured: true), OSM port-freight 7 terminals / 31 ICs & regional_rail 21 lines / 8 KTX-SRT corridors & curated 12 hubs (measured: false)",
+            },
+            estimated=est_hub,
+            delta=delta_hub,
+            unit="count",
+            note=note_prov,
+            action="Verify dataset counts and estimated: true flags in transit-logistics-live.mjs.",
+        )
+
     def evaluate(
         self,
         world_snapshot: dict,
@@ -3005,6 +3736,10 @@ class RealityAuditor:
                     self._eval_epidemiology(checks, gaps, macro_state)
                 if "climateEnergy" in macro_state and macro_state.get("climateEnergy") is not None:
                     self._eval_climate_energy(checks, gaps, macro_state)
+                if "housingCredit" in macro_state and macro_state.get("housingCredit") is not None:
+                    self._eval_housing_credit(checks, gaps, macro_state)
+                if "transitLogistics" in macro_state and macro_state.get("transitLogistics") is not None:
+                    self._eval_transit_logistics(checks, gaps, macro_state)
 
             # Domain 4
             if isinstance(sentiment, dict) and sentiment:

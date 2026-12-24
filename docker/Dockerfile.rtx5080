@@ -41,6 +41,8 @@ COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
 COPY research/seoulsim/social-problems-live.mjs research/seoulsim/social-problems-live.mjs
 COPY research/seoulsim/epidemiology-live.mjs research/seoulsim/epidemiology-live.mjs
 COPY research/seoulsim/climate-energy-live.mjs research/seoulsim/climate-energy-live.mjs
+COPY research/seoulsim/housing-credit-live.mjs research/seoulsim/housing-credit-live.mjs
+COPY research/seoulsim/transit-logistics-live.mjs research/seoulsim/transit-logistics-live.mjs
 COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
 COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
@@ -54,6 +56,8 @@ COPY public/data/world-static.json public/data/world-static.json
 COPY public/data/korea-atlas.json public/data/korea-atlas.json
 COPY public/data/seoul-dongs.json public/data/seoul-dongs.json
 COPY public/data/subway-stations.json public/data/subway-stations.json
+COPY public/data/seoul-metro-hours.json public/data/seoul-metro-hours.json
+COPY public/data/port-freight.json public/data/port-freight.json
 COPY public/data/tunnel-roads.json public/data/tunnel-roads.json
 COPY public/data/repo-context.json public/data/repo-context.json
 COPY public/data/social/korea-social.json public/data/social/korea-social.json

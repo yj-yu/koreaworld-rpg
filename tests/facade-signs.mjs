@@ -381,6 +381,20 @@ for (const c of builtChunks) {
     return Math.max(...b.pos.filter((_,i) => i%3 === 2));
   }
   assert.ok(Math.abs(tip(first)-tip(oldFirst)-.30) < 1e-5);
+  // A numeric width on a glass lobby and a separate column mount
+  // are both encoded at index 4. Neither may change the other's tip.
+  const glass = { ...host, glassLobby:true };
+  const front = cm => blades(planChunkSigns(rows, {shop, blds:[glass], heightAt:()=>0, pip,
+    signMountCm:{'0,100':cm}}))[0];
+  const plain = front([28,0,0,120]);
+  const narrow = front([28,0,0,120,47,36]);
+  const column = front([28,0,0,0,[58,320,660]]);
+  const tallColumn = front([28,0,0,120,[58,320,660]]);
+  assert.equal(tallColumn[0][21], 1.2);
+  assert.equal(tip(tallColumn), tip(column));
+  assert.ok(Math.abs(tip(narrow)-tip(plain)+.15) < 1e-5);
+  assert.ok(Math.abs(tip(column)-tip(plain)-.30) < 1e-5);
+  assert.equal(tip(column),tip(first));
 }
 
 // An uphill wall can lose its sign band when a streamable high-rise

@@ -73,11 +73,28 @@ if(vTone>.5)vMapUv.x=(floor(uv.x*2.)+.5)-uv.x;
 }
 #endif
 vTone+=0.;`;
-export function sprayVertices(s) {
+// Sun that comes through the crown. A spray faces the eye, so with the sun
+// behind it the diffuse term is nil and the tree stood as a black ball beside
+// lime green near ones, whose leaves let light through (misc.fol.2.1.glsl).
+// Bark and bare twigs let nothing through, and the moon is too weak. The strengths are matched by eye
+// to near trees in the same picture.
+export const THROUGH_F = `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS>0
+if(vMapUv.y>0.){
+vec3 sun=directionalLights[0].color;
+float away=max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction));
+reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.35,1.2,.6)*sun/(1.+.23*sun)*(.12+.42*away)*(1.-uNight)*smoothstep(0.,.012,diffuseColor.g-diffuseColor.b);
+}
+#endif`;
+// uNight: the night uniform of the city, for leaves only.
+export function sprayVertices(s, uNight) {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 corner;varying float vTone;')
     .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + CROWN_V)
     .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=sprayAt;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTone;');
+  if (!uNight) return;
+  s.uniforms.uNight = uNight;
+  s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader.replace('#include <lights_fragment_end>', THROUGH_F);
 }
 
 // Colour of a distant crown before snow. tone: the leaf tint of the season

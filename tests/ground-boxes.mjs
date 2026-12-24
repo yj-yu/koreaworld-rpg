@@ -22,4 +22,7 @@ assert.ok(Math.abs(lc / gn - .5) < .12, 'local street half ' + (lc / gn).toFixed
 assert.deepEqual(slots(way(1), .7, 5), slots(way(1), .7, 5));
 for (const [x] of slots(way(1), 1, 3)) assert.ok(x >= 15 - 7 && x <= 10000 - 15 + 7);
 assert.equal(slots({ c: 1, w: 9, pts: [[0, 0], [30, 0]] }, 1, 1).length, 0, 'short way has no slot');
+// the plinth is even on all four sides and reaches down past the largest fall that a box is placed on (.3 m, less the 2 cm it is sunk)
+const THREE = await import('three'), { roadModel } = await import('../public/app-ext/road-models.js');
+for (const lv of [0, 1, 2]) { const g = roadModel(THREE, 'cabinet', lv); g.computeBoundingBox(); const { min, max } = g.boundingBox; assert.ok(min.y <= -.28 && Math.abs(min.x + max.x) < 1e-6 && Math.abs(min.z + max.z) < 1e-6, 'plinth ' + lv); }
 console.log('PASS ground-boxes', { gangnam: +gn.toFixed(2), gangbuk: +gb.toFixed(2), local: +lc.toFixed(2) });

@@ -7,6 +7,7 @@
 //   API: window.__game.life = { open(tab), close, toggle, state, act(fx, detail), mood() }
 // 문구, 수치, 가구 목록: public/data/life.json (놀이용 설계값)
 import { loadRoom } from '../ui/room-transition.js';
+import { giftOf } from '../god/levels.js';
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const { max, min, round, floor, hypot, sqrt } = Math;
 const cl = (v, a = 0, b = 100) => max(a, min(b, v));
@@ -91,7 +92,7 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   // 인생 목표 진행 값
   let guN = 0;
   const metric = id => id === 'eatK' ? sv.cnt.eatK.length : id === 'talkU' ? sv.cnt.talkU.length : id === 'decor' ? (sv.dec || 0) : id === 'gu' ? guN : id === 'skillSum' ? skillSum() : 0;
-  const refreshGu = () => Q()?.then(q => { const s = q?.stats?.(); guN = (s?.visitedDistricts || 0) + (ldJ(UKEY, {})?.rg?.length || 0); }, () => {});
+  const refreshGu = () => Q()?.then(q => { const s = q?.stats?.(); guN = (s?.visitedDistricts || 0) + Object.keys(ldJ(UKEY, {})?.rg || {}).length; }, () => {});
   const checkGoal = async () => {
     const a = J.asp.find(x => x[0] === sv.asp); if (!a || sv.ast >= a[5].length) return;
     if (metric(a[4]) < a[5][sv.ast]) return;
@@ -121,7 +122,8 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
 
   // 실제 시간 흐름: 1초마다 욕구 감소와 주변 상황
   const lastWarn = {}, P0 = { x: 0, z: 0 }; let nagT = -1e9, lowMore = 0, lastSh = NaN, hpT = 0, lastMood = null, moodT = 0, gT = 0, saveT = 0;
-  const RATE = { hun: has => has('belly') ? 0.7 : 1, ene: has => has('iron') ? 0.6 : 1, hyg: has => has('clean') ? 0.6 : 1 };
+  const ease = () => 1 - giftOf('body') / 100; // 신의 선물 '든든한 몸'
+  const RATE = { hun: has => (has('belly') ? 0.7 : 1) * ease(), ene: has => (has('iron') ? 0.6 : 1) * ease(), hyg: has => has('clean') ? 0.6 : 1 };
   // 21차 비평: 빨리 감기(npc-ui skipBand)가 한 칸(15분)마다 불러 욕구가 일과 사이사이 줄고 찬다 (한꺼번에 6시간을 빼면 식사로 채운 몫이 100에서 잘렸다)
   const needStep = (moving = false) => {
       const N = G.npc, sh = N?.simH, lk = N?.life?.k || '', inSlot = N?.life?.done?.has?.(lk), slp = inSlot && (N.life.atBed || /sleep/.test(lk)), rest = inSlot && /home_rest/.test(lk);

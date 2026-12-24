@@ -93,7 +93,8 @@ let start, drive, first, second, canvases;
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}/?server=off&lang=en&touch=1&lat=${HOME[0]}&lon=${HOME[1]}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__game && getComputedStyle(document.getElementById('start')).display !== 'none', null, { timeout: 120e3 });
-  await page.click('#start');
+  // As long as the wait above: with another browser test beside it on a slow runner, the page answered after more than the usual 30 s.
+  await page.click('#start', { timeout: 120e3 });
   await wait(4000);
   await page.evaluate(() => { if (__game.frameGuard) __game.frameGuard.sample = () => null; });
   await go(HOME);

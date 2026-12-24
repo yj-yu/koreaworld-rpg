@@ -1,6 +1,6 @@
 # KO-OP apps
 
-Store builds of the game. Each app is a thin shell that opens the web game at
+Store builds of the game, and the Unreal project. Each store app is a thin shell that opens the web game at
 https://yj-yu.github.io/koreaworld-rpg/, so a push to `main` updates the web, Android and desktop
 players together. Rebuild an app only when its shell changes (icon, name, permissions, version).
 
@@ -8,6 +8,7 @@ players together. Rebuild an app only when its shell changes (icon, name, permis
 |---|---|---|
 | `android/` | Google Play | Trusted Web Activity (Chrome engine, full screen). Starts with `?app=android`. |
 | `desktop/` | Mac, Windows, Linux | Electron. Adds `KOOPApp` to the user agent, which unlocks the Ultra quality tier, ignores the GPU blocklist, prefers the discrete GPU and keeps a 4 GB disk cache. |
+| `unreal/` | High-end PC, in development | Unreal Engine 5 project. Not a shell: it draws the shared game data itself. See [its guide](unreal/README.md). |
 | `store/` | Store listing | Listing text (Korean, English), Play icon and feature graphic. |
 
 `.github/workflows/apps.yml` builds all of them when `apps/` changes and attaches the files to the run.

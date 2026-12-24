@@ -1,0 +1,80 @@
+// 이어지는 이야기 (public/god/story.js), 자리를 비운 사이 (public/god/lately.js), 연속 기록 (public/lib/streak.js)
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as S from '../public/god/story.js';
+import * as A from '../public/god/lately.js';
+import { nextStreak, alive, streakWon, GO, WARP, TOP } from '../public/lib/streak.js';
+import { fill } from '../public/lib/josa-fill.js';
+const J = JSON.parse(fs.readFileSync(new URL('../public/data/god/stories.json', import.meta.url)));
+const en = JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url)));
+const CI = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
+const day = n => new Date(Date.UTC(2026, 11, 20 + n)).toISOString().slice(0, 10);
+
+// 글: 이야기마다 사흘, 결말 셋, 모든 글에 영어. 할 일은 게임에서 실제로 할 수 있는 것
+const sold = new Set(Object.values(CI.menu).filter(Array.isArray).flat().map(r => r[2]).concat('talk', 'jeong', 'flash'));
+const texts = [];
+for (const [k, K] of Object.entries(J.k)) {
+  assert.equal(K.s.length, 3, k); for (const f of ['end', 'e', 'p']) assert.equal(K[f].length, 3, k + f);
+  texts.push(K.t, K.h0, ...K.end, ...K.e, ...K.p);
+  K.s.forEach((c, i) => {
+    texts.push(c.t, c.a, c.r, c.h); if (c.am) texts.push(c.am); if (i < 2) texts.push(c.y, c.n);
+    if (c.k === 'act') for (const f of c.fx) assert.ok(sold.has(f), `${k} ${f}`); else if (c.k === 'earn') assert.ok(c.v > 0); else assert.ok(['h', 'l', 'w'].includes(c.to));
+  });
+}
+for (const t of [...texts, ...Object.values(A.T), ...Object.values(A.BED), ...A.THANKS.map(x => x[0])]) {
+  assert.ok(en[t], 'en ' + t); assert.ok(!/[가-힣]/.test(en[t]), t);
+  assert.deepEqual((en[t].match(/\{\w+\}/g) || []).sort(), (t.match(/\{\w+\}/g) || []).sort(), 'slots ' + t);
+}
+assert.ok(Object.keys(J.k).length >= 6);
+assert.ok(J.gift[0][0] > 0 && J.gift[2][1] > J.gift[1][1], 'skipping is not punished, helping pays more');
+
+// 사람에게 맞는 이야기
+const an = { home: { lat: 37.5, lon: 127, label: '집' }, work: { lat: 37.51, lon: 127, label: '일터' }, leisure: { lat: 37.52, lon: 127, label: '서울숲' } };
+const P = (uuid, age, occupation, family_type = '혼자 거주') => ({ uuid, age, occupation, family_type, displayName: '김하나', anchors: an });
+const f = (n, sit) => S.fits(n, S.snap(n, '이두리'), sit);
+assert.equal(f(P('a', 30, '전직 바텐더, 현재 구직중'))[0], 'interview');
+assert.ok(!f(P('a', 70, '무직')).includes('interview') && f(P('a', 70, '무직')).includes('walk'));
+assert.equal(f(P('a', 45, '소규모 상점 경영자'))[0], 'shop');
+assert.ok(f(P('a', 45, '사무 보조원', '배우자,자녀와 거주')).includes('parent') && !f(P('a', 45, '사무 보조원', '어머니와 동거')).includes('parent'));
+assert.equal(f(P('a', 45, '사무 보조원'), 'st_family')[0], 'parent');
+assert.deepEqual(f(P('a', 15, '학생')), []);
+const all = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url))).citizens;
+for (const n of all) assert.ok(+n.age < 19 || S.fits(n, S.snap(n, '친구')).length, 'every adult has a story ' + n.uuid);
+
+// 사흘 내내 도운 이야기, 다 놓친 이야기, 며칠 안 들어온 이야기
+const run = plan => {
+  const s = {}, n = P('u1', 30, '무직'); let d = 0;
+  assert.ok(S.cast(s, [{ n, p: S.snap(n, '이두리') }], day(d))); assert.equal(s.st.u1.i, -1);
+  assert.equal(S.cast(s, [{ n: P('u2', 30, '무직'), p: S.snap(n, 'x') }], day(d)), null, 'one new story a day');
+  assert.deepEqual(S.roll(s, day(d), J), [], 'same day keeps still');
+  for (const [away, help] of plan) { d += away; assert.equal(S.roll(s, day(d), J).length, 1); if (help) { assert.ok(S.hit(s.st.u1, day(d))); assert.ok(!S.hit(s.st.u1, day(d)), 'once a day'); } }
+  S.roll(s, day(++d), J); return { s, x: s.st.u1, d };
+};
+let r = run([[1, 1], [1, 1], [1, 1]]); assert.equal(r.x.end, 3); assert.deepEqual(r.x.g, [1, 1, 1]);
+r = run([[1, 1], [1, 0], [1, 1]]); assert.equal(r.x.end, 2);
+r = run([[5, 1], [9, 1], [30, 1]]); assert.equal(r.x.end, 3, 'days away do not count as missed');
+r = run([[1, 0], [1, 0], [1, 0]]); assert.equal(r.x.end, 1);
+{ const { s, d, x } = r, n = P('u1', 30, '무직'), p = S.snap(n, '이두리'), k = x.k;
+  assert.equal(S.view(x, J).gift[1], 0);
+  S.roll(s, day(d + 1), J); assert.ok(!s.st.u1);
+  assert.equal(S.cast(s, [{ n, p }], day(d + 1)), null, 'rest between stories');
+  assert.notEqual(S.cast(s, [{ n, p }], day(d + S.REST)).k, k, 'a different story next time'); }
+// 어제 한 일에 따라 오늘 글이 달라진다
+{ const mk = g => S.view({ k: 'exam', i: 1, g: [g], p: {} }, J); assert.notEqual(mk(1).was, mk(0).was); }
+// 한꺼번에 둘까지, 사람마다 하나
+{ const s = {}; for (let i = 0; i < 6; i++) { S.roll(s, day(i), J); S.cast(s, [0, 1, 2, 3].map(j => { const n = P('m' + j, 30, '무직'); return { n, p: S.snap(n, '이두리') }; }), day(i)); assert.ok(Object.values(s.st).filter(x => !x.end).length <= S.MAX); } }
+
+// 연속: 하루 빠져도 이어지고 이틀이면 끊긴다. 보너스는 정해진 데서 멈춘다
+assert.equal(nextStreak(day(0), 4, day(1)), 5); assert.equal(nextStreak(day(0), 4, day(2)), 5); assert.equal(nextStreak(day(0), 4, day(3)), 1); assert.equal(nextStreak('', 0, day(0)), 1); assert.equal(nextStreak(day(0), 4, day(0)), 4);
+assert.equal(alive(day(0), 4, day(2)), 4); assert.equal(alive(day(0), 4, day(3)), 0);
+assert.equal(streakWon(1), 0); assert.ok(streakWon(3) > streakWon(2)); assert.equal(streakWon(TOP), streakWon(99)); assert.ok(GO > WARP);
+
+// 어젯밤, 그사이, 도운 사람 소식: 같은 날에는 늘 같다
+const n = { ...P('z', 40, '사무 보조원'), plan: [[0, 8, 'home_rest', 'home'], [9, 18, 'work_focus', 'work'], [18.5, 19.5, 'park_leisure', 'leisure'], [20, 24, 'home_rest', 'home']] }, at = Date.parse('2026-12-10T10:00:00+09:00');
+assert.equal(A.night(n, { sit: 'st_work', now: at }).k, 'walk'); assert.equal(A.night(n, { sit: 'st_work', now: at }).bed, 'st_work'); assert.equal(A.night({ ...n, plan: [[9, 20.5, 'work_focus', 'work']] }, { now: at }).v.t, '20:30');
+assert.equal(A.night(n, { now: Date.parse('2026-11-25T10:00:00+09:00') }).k, 'pay'); assert.equal(A.since(n, 12).k, 'nWork'); assert.equal(A.since(n, 23).k, 'nHome');
+const o = { day: day(3), sit: () => 'lonely', need: new Set(['lonely']) }; assert.equal(A.helped([], o), null);
+const kinds = new Set(); for (let i = 0; i < 60; i++) { const h = A.helped(['p' + i], o); assert.deepEqual(h, A.helped(['p' + i], o)); kinds.add(h.k); } assert.ok(kinds.has('thanks') && kinds.has('bad'));
+for (let i = 0; i < 20; i++) assert.notEqual(A.helped(['p' + i], { ...o, told: () => true }).k, 'thanks'); // 같은 도움에 두 번 고맙다고(돈을) 보내지 않는다
+assert.equal(fill('{f}랑 {n}를', { f: '김하늘', n: '이두리' }), '김하늘이랑 이두리를');
+console.log('[PASS] stories, news while away, streaks, en keys');

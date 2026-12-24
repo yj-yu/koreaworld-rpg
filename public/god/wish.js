@@ -5,6 +5,8 @@
 // 글: public/data/god/wishes.json (놀이용 글)
 import { isRestDay } from '../lib/kr-holidays.js';
 import { noWork } from '../lib/kr-occupation.js';
+import { wishXp } from './levels.js';
+import { nextStreak } from '../lib/streak.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
@@ -477,7 +479,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     // 인연: 같은 사람의 소원을 다른 날 들어줄수록 깊어진다 (s.b[uuid] = [횟수, 마지막 날]). 피드에 그 뒤 이야기가 이어지고 보너스가 커진다
     const B = s.b ||= {}, bn = (B[n.uuid]?.[0] || 0) + 1; delete B[n.uuid]; B[n.uuid] = [bn, day()]; // 맨 뒤로 옮겨 오래된 것부터 지운다
     const kb = Object.keys(B); if (kb.length > 200) delete B[kb[0]];
-    const xp = J.xp + (J.bondXp || 0) * (Math.min(bn, 3) - 1);
+    const xp = wishXp(J.xp + (J.bondXp || 0) * (Math.min(bn, 3) - 1)); // 선물 '소원의 기쁨'
     if (w.comfort || bn >= 2) import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => {
       if (npc.life === life) P.comfort(n);
     }).catch(() => {});
@@ -493,9 +495,9 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     // 하루 목표(J.goal명): 채운 날 연속 일수(s.ws = { d: 마지막 달성일, n })에 따라 보너스
     let gl = '';
     if (s.wd[day()] === J.goal) {
-      const y = new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10), ws = s.ws ||= { d: '', n: 0 };
-      ws.n = ws.d === y ? ws.n + 1 : 1; ws.d = day(); god().sv();
-      const gx = J.goalXp * Math.min(ws.n, 5);
+      const ws = s.ws ||= { d: '', n: 0 };
+      ws.n = nextStreak(ws.d, ws.n, day()); ws.d = day(); god().sv();
+      const gx = wishXp(J.goalXp * Math.min(ws.n, 5));
       G()?.ensureQuests?.().then(q => q.addXp?.(gx, J.goalWon), () => {});
       gl = fill(L(J.ui.goal), { s: ws.n, x: gx, w: J.goalWon.toLocaleString() });
     }

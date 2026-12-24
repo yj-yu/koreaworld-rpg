@@ -119,7 +119,10 @@ for (const [key, name, index, count] of sites) {
   assert.equal(manager.activeMission, null);
   step(x, z);
   assert.equal(manager.state.jobsDone.delivery, before.jobsDone.delivery + 1);
-  assert.equal(manager.state.won, before.won + m.fare);
+  // Two teleports finish the job for a plainly smaller share and never build a streak.
+  assert.ok(m.paid.jumped && m.paid.won === Math.round(m.fare * .25 / 100) * 100);
+  assert.equal(manager.state.won, before.won + m.paid.won);
+  assert.ok(!manager.state.shift, 'no streak from a jump');
 
   // An unrelated name inside the polygon or the same name elsewhere is not a match.
   for (const other of [[bx, bz, dst[2], 'other'], [bx + (bx >= row[0] ? 180 : -180), bz, dst[2], name]]) {
@@ -200,7 +203,7 @@ for (const [key, name, index, count] of sites) {
   assert.deepEqual(go(), [x, z]);
   assert.equal(st.camYaw, .25);
   step(x, z);
-  assert.equal(saves.get(key).won, 500 + m.fare);
+  assert.equal(saves.get(key).won, 500 + m.paid.won);
   const xp = manager.state.xp;
   saves.set(key, { ...saves.get(key), won: oldWallet });
   dispatchEvent(new Event('koop:body'));
@@ -273,7 +276,7 @@ manager.dispose();
   };
   await outward();
   const paid = q.stats();
-  assert.equal(q.state.xp, 180, 'jumping to the destination outside the quest HUD is not travel');
+  assert.equal(q.state.xp, 45, 'jumping to the destination outside the quest HUD pays 25%');
   assert.ok(notes.at(-1).includes('알바 앱'));
   q.dispose(); q = reload();
   move(bx + 86, bz);
@@ -297,8 +300,9 @@ manager.dispose();
   move(bx, bz);
   assert.deepEqual(go(), [ax, az]);
   move(ax, az); move(ax, az);
-  assert.equal(q.state.won, paid.won + again.fare);
-  assert.equal(q.state.xp, 360, 'HUD travel preserves full fares but not the carrying bonus');
+  assert.equal(q.state.won, paid.won + again.paid.won);
+  assert.equal(q.state.xp, 90, 'HUD travel pays the same 25% and no carrying bonus');
+  assert.equal(again.paid.won, Math.round(again.fare * .25 / 100) * 100);
   assert.equal(q.state.jobsDone.delivery, 2);
   assert.equal(q.returnOffer, null);
   assert.equal(saves.get(key).returnTrip, undefined);
@@ -316,6 +320,8 @@ manager.dispose();
   for (let i = 274; i >= 0; i--) walk(i);
   for (let i = 1; i <= 1100; i++) walk(i);
   assert.equal(q.state.xp - beforeWalk, 240, 'unhurried delivery earns the full bonus once');
+  assert.deepEqual([snack.paid.jumped, snack.paid.won, snack.paid.tip], [false, snack.fare, 0], 'full fare on foot, no tip when late');
+  assert.equal(q.state.shift.n, 1);
   assert.ok(notes.at(-1).includes('또 와 주셨네요'));
   await outward();
   const fetchRows = globalThis.fetch;

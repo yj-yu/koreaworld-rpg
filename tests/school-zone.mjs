@@ -42,4 +42,11 @@ const [w, len] = MARK, h = (x, z) => .06 * x + .02 * z, m = layMark(5, 1, 1, 0, 
 for (const [a, b] of [[.5, .5], [-.5, .5], [.5, -.5]]) assert.ok(Math.abs(m[1] + m[5] * a * w + m[6] * b * len - h(5 + b * len, 1 + a * w)) < 1e-9, 'in the road plane');
 assert.equal(layMark(5, 1, 1, 0, w, (x, z) => x > 9 ? null : 0), null, 'paint or kerb under it');
 assert.equal(layMark(5, 1, 1, 0, w, x => -.01 * (x - 5) ** 2), null, 'crest');
+// every version of the fence panel carries one plate that reads the right way round from both sides, marked in uv for the shader to fold
+const THREE = await import('three'), { PLATE_UV, roadModel } = await import('../public/app-ext/road-models.js');
+for (const lv of [0, 1, 2]) {
+  const { position: P, normal: N, uv: U } = roadModel(THREE, 'fence', lv).attributes, side = { 1: [], '-1': [] };
+  for (let i = 0; i < P.count; i++) if (U.getX(i) > -.5) side[Math.sign(N.getZ(i))].push([P.getX(i), U.getX(i), U.getY(i)]);
+  for (const s of [1, -1]) { const a = side[s].sort((p, q) => s * (p[0] - q[0])); assert.ok(a.length >= 4 && a[0][1] < a.at(-1)[1], 'reads left to right'); assert.ok(a.every(v => v[1] >= PLATE_UV[0] - 1e-6 && v[1] <= PLATE_UV[2] + 1e-6 && v[2] >= PLATE_UV[1] - 1e-6 && v[2] <= PLATE_UV[3] + 1e-6)); }
+}
 console.log('PASS school-zone');

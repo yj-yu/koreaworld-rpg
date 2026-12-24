@@ -1,0 +1,19 @@
+{
+  "id": "gunpo-city-hall",
+  "kind": "landmark",
+  "name": "Gunpo City Hall (군포시청)",
+  "files": [
+    "models/heroes/gunpo-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.935255,
+    37.361415
+  ],
+  "notes": "Original Blender model of the main building, the hall and the round ended wing. Site and plan follow OpenStreetMap and Overture Maps outlines (ODbL). The four storey front with its top window band, recess with round columns, stepped balcony bands, blind end, stone tiles, roof house with a clock and the three bay portico follow a Wikimedia Commons photo of 2014 (File:Gunpo_City_Hall.JPG), viewed only; heights are scaled from the front length in that photo, not from the 36.5 m of the game map. Solar decks, green roofs, stair towers, skylight strips, the dark hall roof with its lattice and the wing follow Esri World Imagery, viewed only. Back and side walls, walls and height of the hall and wing, basin, doors and lighting are estimates. Banners and lettering are left out. Generated via scripts/blender/gen_hero_gunpo_city_hall.py with vertex colours only, without emblem or lettering."
+}

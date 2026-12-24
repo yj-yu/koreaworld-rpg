@@ -44,7 +44,8 @@ for (const [id, r] of Object.entries(radii)) {
   assert.notEqual(g, base, id);
   assert.equal(g.groups.length, base.groups.length);
   const p = base.attributes.position, q = g.attributes.position;
-  const changed = i => Math.hypot(q.getX(i) - p.getX(i), q.getY(i) - p.getY(i), q.getZ(i) - p.getZ(i)) > 1e-6;
+  let ref = p;
+  const changed = i => Math.hypot(q.getX(i) - ref.getX(i), q.getY(i) - ref.getY(i), q.getZ(i) - ref.getZ(i)) > 1e-6;
   const moved = () => {
     const a = g.index.array;
     let n = 0;
@@ -69,19 +70,23 @@ for (const [id, r] of Object.entries(radii)) {
     assert.ok(Math.abs(g.attributes.normal.getY(i) - n.getY(i) * Math.cos(angle) + n.getZ(i) * Math.sin(angle)) < .0001, id + ' normal');
     const axles = id === 'firetruck' ? [front, rear, -1.24] : [front, rear];
     assert.equal(q.getX(i), p.getX(i));
-    assert.ok(axles.some(a => Math.abs(q.getY(i) - (r + (y - r) * Math.cos(angle) - (z - a) * Math.sin(angle))) < .001), id + ' rotation ' + i);
+    assert.ok(axles.some(a => Math.abs(q.getY(i) - (r + (y - r) * Math.cos(angle) - (z - a) * Math.sin(angle))) < .004), id + ' rotation ' + i);
   }
   car.speed = -3;
   step();
-  assert.equal(moved(), 0, id + ' reverse');
+  // 되돌아오면 거의 제자리(구름 저항과 스프링 때문에 몇 mm 남는다)
+  let left = 0; for (let i = 0; i < p.count; i++) left = Math.max(left, Math.hypot(q.getX(i) - p.getX(i), q.getY(i) - p.getY(i), q.getZ(i) - p.getZ(i)));
+  assert.ok(left < (id === 'scooter_125' ? .08 : .02), id + ' reverse ' + left); // 스쿠터는 발로 밀어 뒤로 간다(1.4 m/s까지)
   car.speed = 0;
+  for (let i = 0; i < 400; i++) step();
+  ref = q.clone();
   step('KeyA');
   assert.ok(car.steer > 0);
   assert.equal(moved(), solidWheels[id]?.[1] ?? perWheel * (id === 'scooter_125' ? 1 : 2), id + ' steering');
   for (let i = 0; i < p.count; i++) if (changed(i)) {
     const dz = p.getZ(i) - front;
     assert.ok(Math.abs(dz) <= r + .001);
-    if (Math.abs(dz) > .8 * r) assert.ok((q.getX(i) - p.getX(i)) * dz > 0, id + ' left turn');
+    if (Math.abs(dz) > .8 * r) assert.ok((q.getX(i) - ref.getX(i)) * dz > 0, id + ' left turn');
   }
   let disposed = false;
   g.addEventListener('dispose', () => { disposed = true; });

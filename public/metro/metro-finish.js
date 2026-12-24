@@ -153,6 +153,8 @@ const surface=/* glsl */`
     traceWeight=.12;
     diffuseColor.rgb*=.94+.07*(grain.g-.5);
     baseShade=.63+.37*smoothstep(.0,.36,y);
+    // The enamel header over the doors faces both rows of platform lights.
+    if(metroCentre>5. && y>2.24 && localAxis.z<-.9) baseShade*=1.42;
   } else if(kind>17.5) {
     // The joints continue along the length of the station across
     // individual facets of the swept vault.
@@ -162,7 +164,9 @@ const surface=/* glsl */`
     float seam=joints(vec2(localPoint.x,across),pitch,ribbed?.011:.004);
     float falloff=smoothstep(3.31,4.73,abs(across));
     float glow=1.-smoothstep(.08,1.62,abs(abs(across)-metroPlatform.w));
-    diffuseColor.rgb*=(.86+.27*glow-.42*falloff)*(.98+.14*micro-.59*seam);
+    // The pale floor and walls light the soffit from below. It reads almost
+    // as bright as the screens in station photographs, never as shade.
+    diffuseColor.rgb*=(1.5+.42*glow-.3*falloff)*(.98+.14*micro-.59*seam);
     roughnessFactor=.47+.34*seam;
     h=.00015*micro-.005*seam;
   } else if(kind>14.5) {

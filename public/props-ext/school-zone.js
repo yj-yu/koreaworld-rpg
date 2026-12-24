@@ -19,6 +19,7 @@ import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
 const R = 450, PAD = 18, MAXF = 900, MAXS = 60, MAXD = 60;
+const PLATED = 1.004; // height scale that marks a fence panel with a name plate (4 mm)
 export const inZone = (z, x, y, shrink = 0) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] - shrink && Math.abs(-dx * z[3] + dy * z[2]) < z[5] - shrink; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
 
@@ -193,7 +194,7 @@ export function createSchoolZone({ THREE }, scene) {
           if (k % 8 === 7) continue;
           const [ax, az] = run[k], [bx, bz] = run[k + 1], y0 = coll.sidewalkAt(ax, az), y1 = coll.sidewalkAt(bx, bz);
           if (!(y0 > -1e8 && y1 > -1e8) || Math.abs(y0 - y1) > .5) continue;
-          F.push([(ax + bx) / 2, Math.min(y0, y1), (az + bz) / 2, bx - ax, bz - az]);
+          F.push([(ax + bx) / 2, Math.min(y0, y1), (az + bz) / 2, bx - ax, bz - az, k % 8 === 1]); // one name plate in each stretch between two openings (estimate)
         }
         for (const [x, y, ux, uz] of entries(w, z)) {
           const rx = -uz, rz = ux, ww = w.w || 6;
@@ -239,16 +240,31 @@ export function createSchoolZone({ THREE }, scene) {
     colls = [];
     const t0 = performance.now();
     if (!fence) {
-      const fm = new THREE.MeshLambertMaterial({ vertexColors: true });
-      fence = new THREE.InstancedMesh(roadModel(THREE, 'fence'), fm, MAXF); fence.name = 'school-fences'; fence.frustumCulled = false;
       const st = new THREE.CanvasTexture(signCanvas()); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 4;
       const sm = new THREE.MeshLambertMaterial({ vertexColors: true, map: st });
       // body parts carry uv -1: show the plain vertex colour there
       // after dark the faces, reflective sheeting on real signs, keep some of the street light so that they can be read (amount by eye)
-      sm.onBeforeCompile = s => {
+      const faces = s => {
         s.uniforms.uFill = groundFill;
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFill;').replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) { diffuseColor *= texture2D(map, vMapUv); totalEmissiveRadiance += uFill * vec3(4., 3.4, 2.2) * diffuseColor.rgb; }\n#endif');
       };
+      sm.onBeforeCompile = faces;
+      // The fence shares that picture for its plates. A panel without one is not scaled up by PLATED: its plate folds into the top rail
+      const fm = new THREE.MeshLambertMaterial({ vertexColors: true, map: st });
+      fm.onBeforeCompile = s => {
+        faces(s);
+        s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#if defined(USE_INSTANCING)
+float plated = length(instanceMatrix[1].xyz);
+#elif defined(USE_BATCHING)
+float plated = length(batchingMatrix[1].xyz);
+#else
+float plated = 2.;
+#endif
+if ((uv.x > -.5 || uv.x < -1.5) && plated < ${1 + (PLATED - 1) / 2}) transformed = vec3(0., .945, 0.);`);
+      };
+      fm.customProgramCacheKey = () => 'school-fence-plates-v1';
+      fence = new THREE.InstancedMesh(roadModel(THREE, 'fence'), fm, MAXF); fence.name = 'school-fences'; fence.frustumCulled = false;
       sign = new THREE.InstancedMesh(roadModel(THREE, 'school'), sm, MAXS); sign.name = 'school-signs'; sign.frustumCulled = false;
       levels = [roadLevels(THREE, scene, fence, 'fence'), roadLevels(THREE, scene, sign, 'school')];
       const mt = restCanvas(new THREE.CanvasTexture(markCanvas())); mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
@@ -278,10 +294,10 @@ totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
       if (!per.has(i) && performance.now() - t0 > 4) { cold = true; more = 1; continue; }
       const it = zoneItems(i);
       if (!it) { cold = true; continue; }
-      for (const [x, y, zz, dx, dz] of it.F) {
+      for (const [x, y, zz, dx, dz, plate] of it.F) {
         if (nf >= MAXF) break;
         const L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
-        o3.position.set(x, y - .02, zz); o3.rotation.set(0, Math.atan2(-uz, ux), 0); o3.scale.set(L / 2, 1, 1); o3.updateMatrix();
+        o3.position.set(x, y - .02, zz); o3.rotation.set(0, Math.atan2(-uz, ux), 0); o3.scale.set(L / 2, plate ? PLATED : 1, 1); o3.updateMatrix();
         fence.setMatrixAt(nf++, o3.matrix);
         colls.push(box(x, zz, ux, uz, L / 2, .06, y + 1.05));
       }

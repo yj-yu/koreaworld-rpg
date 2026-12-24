@@ -1862,11 +1862,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // V zero marks the trunk. Keep it opaque and independent of the leaf atlas, season tint, blossom and autumn colour.
   const SNOW_AT = 'if(uSnow+uSnowL.y>0.){', farBark = 'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb*(1.-.45*min(1.,1.5*uSnow)),1.);\n';
   mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: cTex, alphaTest: .2 }), 'far-tree-sway', s => {
-    swayV(s); sprayVertices(s);
+    swayV(s); sprayVertices(s, _px.uNight);
     s.fragmentShader = s.fragmentShader.replace(SNOW_AT, PINE_F + SNOW_AT).replace('#include <alphatest_fragment>', farBark + '#include <alphatest_fragment>');
   });
   mats.farLeaf = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: cTex, alphaTest: .2 }), 'far-tree-leaf', s => {
-    swayV(s, true); sprayVertices(s);
+    swayV(s, true); sprayVertices(s, szn.k !== 'bare' && _px.uNight);
     // Cherries among them blossom in April. Their autumn red is part of the mix in LEAF_F.
     s.fragmentShader = s.fragmentShader.replace(SNOW_AT, (szn.k === 'bare' ? 'vec4 raw0=texture2D(map,vMapUv);' + TWIG_F : LEAF_F) + SNOW_AT)
       .replace(BLOOM_F, BLOOM_F.slice(0, BLOOM_F.indexOf(';') + 1))

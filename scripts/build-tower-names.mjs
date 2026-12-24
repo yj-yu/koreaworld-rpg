@@ -8,6 +8,7 @@
  *   항목: [cx, cz, ux, uz, a(긴 축 반길이), b(짧은 축 반폭), h, "이름"]
  * 사용: node scripts/build-tower-names.mjs [--check]
  */
+import { fitLots } from '../src/station-spans.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../src/chunk-decode.js';
@@ -15,7 +16,19 @@ import { decodeChunk } from '../src/chunk-decode.js';
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/overture/tower-names.json'), OUT = path.join(ROOT, 'public/data/tower-names.json');
 if (!fs.existsSync(RAW)) { console.log('[tower-names] raw/overture/tower-names.json 없음, python3 scripts/fetch-overture-tower-names.py 먼저 (건너뜀)'); process.exit(0); }
 const O = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
-const cache = new Map(), chunk = k => { if (!cache.has(k)) { const f = path.join(ROOT, `public/chunks/c_${k}.bin`); cache.set(k, fs.existsSync(f) ? decodeChunk(new Uint8Array(fs.readFileSync(f)).buffer) : null); } return cache.get(k); };
+// Use the same exposed walls as the worker. An authored tower carries
+// its own upper sign, even when the source lot keeps the full height.
+const { roofParts } = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json')));
+const cache = new Map();
+function chunk(k) {
+  if (!cache.has(k)) {
+    const f = path.join(ROOT, `public/chunks/c_${k}.bin`);
+    const data = fs.existsSync(f) ? decodeChunk(new Uint8Array(fs.readFileSync(f)).buffer) : null;
+    if (data) fitLots(data.buildings, roofParts?.[k.replace('_', ',')]);
+    cache.set(k, data);
+  }
+  return cache.get(k);
+}
 const pip = (x, z, p) => { let c = false; for (let i = 0, n = p.length / 2, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;

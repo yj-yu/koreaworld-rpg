@@ -40,7 +40,8 @@ export function engineKind(spec) {
 export const AVAS_MS = 20 / 3.6;
 
 // 엔진 소리 재생 속도(표본 원래 높이 = 1)와 크기. throttle 0..1
-export function engineMix(kind, speed, maxSpeed, throttle = 0) {
+// eng: 손으로 모는 차의 실제 회전수 0..1(app-ext/fleet-drive.js). 없으면 속도로 어림한다
+export function engineMix(kind, speed, maxSpeed, throttle = 0, eng) {
   const v = Math.abs(Number(speed) || 0), t = Math.max(0, Math.min(1, throttle));
   if (kind === 'air') return { rate: 1, gain: 0, avas: 0, road: 0 };
   const road = Math.min(1, v / 30) ** 1.4 * .5; // 타이어, 바람
@@ -48,7 +49,7 @@ export function engineMix(kind, speed, maxSpeed, throttle = 0) {
     const avas = v > .3 && v < AVAS_MS ? 1 - v / AVAS_MS * .5 : 0;
     return { rate: .9 + Math.min(1, v / AVAS_MS) * .35, gain: 0, avas, road };
   }
-  const { rpm } = gearRpm(v, maxSpeed), base = kind === 'diesel' ? .62 : kind === 'moto' ? .9 : .75, span = kind === 'diesel' ? .7 : kind === 'moto' ? 1.4 : 1.1;
+  const rpm = eng ?? gearRpm(v, maxSpeed).rpm, base = kind === 'diesel' ? .62 : kind === 'moto' ? .9 : .75, span = kind === 'diesel' ? .7 : kind === 'moto' ? 1.4 : 1.1;
   return { rate: base + rpm * span, gain: .35 + .4 * t + .25 * rpm, avas: 0, road };
 }
 

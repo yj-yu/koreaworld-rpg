@@ -1,4 +1,5 @@
 import { clearBuildings, airTree, outsidePavement } from '../airports/clearance.js';
+import { roofGear } from './roof-gear.js';
 import { clearPavilions } from './pavilion-lots.js';
 import { metroBuildings } from './metro-buildings.js';
 import {aewoljeong} from './aewoljeong.js';
@@ -496,6 +497,7 @@ export function mk(I, b, h) {
     clearPavilions(buildings,veto);
   };
   f.airTree=airTree;
+  f.roof=o=>roofGear(I.tables,o);
   f.outside = outside; f.sw = strip; f.zx = zebra; f.deck = deckPaint;
   const profiles=I.deckProfiles??grades;
   f.h = (P,Y,r,crossing) => {

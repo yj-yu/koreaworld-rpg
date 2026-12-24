@@ -342,7 +342,8 @@ float bare=0.,far=distance(vTrW,cameraPosition);
 // Railway yards (cover 33 in src/chunk-format.js, dark with r / b = 1.23): crushed stone, browner under brake dust and oil.
 float hue=vColor.r/max(vColor.b,1e-3),ballast=S(1.13,1.18,hue)*(1.-S(1.29,1.36,hue))*(1.-S(.16,.2,vColor.r+.03*(tMi-.5)))*tU;
 if(uRoadAge>.5&&far<900.&&tU>.01&&tAs<.5&&ballast<.5){
-  bare=S(.12,.5,surfaceRead(tLots,vTrW.xz/4000.,vec2(0.),vec2(0.)).b)*tU*(1.-S(550.,900.,far));
+  // Paved squares (cover 6, green 1.2 % above red) are swept: no gravel and weeds, however few houses stand around them.
+  bare=S(.12,.5,surfaceRead(tLots,vTrW.xz/4000.,vec2(0.),vec2(0.)).b)*tU*(1.-S(550.,900.,far))*(1.-S(1.003,1.009,vColor.g/max(max(vColor.r,vColor.b),1e-3)));
   if(bare>.001){
     float old=S(.40,.45,tMc+.2*(tMs-.5)+.07*(tMi-.5));
     float way=abs(trN(r03(vTrL.xz,.023,1024.))-.5),ruts=(1.-S(.004,.012+.02*uFw,abs(way-.017)))*(1.-S(1.,4.,uFw));

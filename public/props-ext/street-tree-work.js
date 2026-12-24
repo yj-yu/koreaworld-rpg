@@ -96,10 +96,16 @@ if (typeof WorkerGlobalScope === 'function' && globalThis instanceof WorkerGloba
 // { run(job, ...args), close() }
 export function treeWork() {
   let worker = null, next = 0, nap = 0, book = null, can = typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
-  const open = new Map();
+  const open = new Map(), page = globalThis.document;
   const send = (job, ...args) => new Promise((ok, fail) => { open.set(++next, [ok, fail]); worker.postMessage([next, job, ...args]); });
-  // The trees grow in the first minute and again only when the season turns, so the worker leaves after 10 s without a job.
-  const rest = () => { if (!open.size) { worker?.terminate(); worker = null; } };
+  // After ten idle seconds Chrome can spend a frame tearing down the worker.
+  // Keep the small tree book until the page leaves the foreground.
+  const rest = () => {
+    if (open.size) return;
+    if (page?.hidden === false) { page.addEventListener('visibilitychange', rest); return; }
+    page?.removeEventListener?.('visibilitychange', rest);
+    worker?.terminate(); worker = null;
+  };
   const start = () => {
     try { worker = new Worker(new URL('./street-tree-work.js', import.meta.url), { type: 'module' }); } catch { can = false; return; }
     worker.onmessage = ({ data: [id, v, error] }) => {
@@ -111,11 +117,12 @@ export function treeWork() {
   if (can) start();
   return {
     run(job, ...args) {
+      page?.removeEventListener?.('visibilitychange', rest);
       const here = () => can ? send(job, ...args) : JOBS[job](...args);
       if (can && !worker) { start(); book &&= [can ? send('open', ...book[1]) : JOBS.open(...book[1]), book[1]]; } // a new worker reads the trees again
       if (job === 'open') { const heads = Promise.resolve().then(here); book = [heads, args]; return heads; }
       return (job === 'grow' && book ? book[0] : Promise.resolve()).then(here);
     },
-    close() { can = false; clearTimeout(nap); worker?.terminate(); worker = null; open.clear(); },
+    close() { can = false; page?.removeEventListener?.('visibilitychange', rest); clearTimeout(nap); worker?.terminate(); worker = null; open.clear(); },
   };
 }

@@ -6,9 +6,12 @@ const REAR = -.66, FRONT = .655;                                        // 앞�
 /** 모델을 받기 전 자리만 잡는 빈 모양 */
 export const scooterStub = T => new T.BoxGeometry(.001, .001, .001);
 /** 도색 면(정점색 1)만 인스턴스 색으로 칠한다. 셰이더를 처음 짜기 전에 부른다 */
-export const scooterPaint = mat => patch(mat, 'parked-scooter', '', [['color_vertex', tint('step(.985, min(color.r, min(color.g, color.b)))')]]);
-/** 길가 소품이 함께 쓰는 도색 재질 하나(장면마다). 재질이 같은 소품은 prop-levels.js가 한 번에 그린다: 세워 둔 오토바이(street-clutter.js), 카페 바깥 자리(cafe-terraces.js) */
-export const sharedPaint = (T, scene, wear) => scene.userData.streetPaint ||= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1 }); scooterPaint(m); return wear(m, { amount: .6, rust: false }); })();
+const PAINTED = [['color_vertex', tint('step(.985, min(color.r, min(color.g, color.b)))')]];
+export const scooterPaint = mat => patch(mat, 'parked-scooter', '', PAINTED);
+// 잎 색(초록이 빨강과 파랑보다 뚜렷이 큰 면)은 도장처럼 번쩍이지 않는다: 낮은 겨울 해에 잎이 하얗게 떴다(화분대 관목, ped-streets.js)
+const MATT = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vColor.g > vColor.r * 1.1 && vColor.g > vColor.b * 2.) roughnessFactor = 1.;'); };
+/** 길가 소품이 함께 쓰는 도색 재질 하나(장면마다). 재질이 같은 소품은 prop-levels.js가 한 번에 그린다: 세워 둔 오토바이(street-clutter.js), 카페 바깥 자리(cafe-terraces.js), 보행 거리 화분대 관목(ped-streets.js) */
+export const sharedPaint = (T, scene, wear) => scene.userData.streetPaint ||= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1 }); patch(m, 'street-paint', '', PAINTED, MATT); return wear(m, { amount: .6, rust: false }); })();
 /** 메시에 모델을 입힌다. 반환 { dispose } */
 export function dressScooter(T, scene, mesh) {
   let L, dead = false, std;

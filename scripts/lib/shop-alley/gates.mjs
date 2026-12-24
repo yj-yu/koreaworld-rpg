@@ -1,5 +1,5 @@
 // 아파트 문주, 한옥 대문
-import { C, GLOW, bush, courses, ground, range, shade, mix } from './common.mjs';
+import { C, GLOW, bush, shrubby, courses, ground, range, shade, mix } from './common.mjs';
 
 /** 아파트 단지 문주: 돌 기둥 둘, 금속 루버, 얇은 금속 보, 빛나는 글자(단지 이름 없음) */
 export function aptGate(k) {
@@ -20,7 +20,8 @@ export function aptGate(k) {
     } else for (const z of [.623, -.623]) { const a = x0 + .1, b = x0 + .24; k.face(z > 0 ? [[a, .5, z], [b, .5, z], [b, 3.4, z], [a, 3.4, z]] : [[b, .5, z], [a, .5, z], [a, 3.4, z], [b, 3.4, z]], mix(M, GLOW.white, .2)); }
     k.box(3.36, 3.9, .34, .5, -.8, .8, lv ? shade(G, .8) : G, 'b');
     if (lv) k.face([[3.42, .505, .74], [3.84, .505, .74], [3.84, .505, -.74], [3.42, .505, -.74]], C.soil);
-    for (const [z, h] of lv ? [[-.5, .3], [0, .38], [.5, .3]] : [[0, .34]]) bush(k, 3.62, .5 + h * .6, z, .24, h, lv ? .3 : .75, lv > 1 ? 9 : lv ? 7 : 5, lv > 1 ? 5 : lv ? 4 : 3, z ? C.leaf : C.leaf2, 11 + z * 10 | 0);
+    // clipped evergreens in the bed (box or spindle, an estimate), leafy up close
+    for (const [z, h] of [[-.48, .5], [0, .62], [.48, .52]]) shrubby(k, 3.63, .47, z, .235, h, .3, [0, 90, 165][lv], [0, .09, .064][lv], shade(C.box, lv ? 1.25 : 2.4), 11 + z * 10 + s * 5 | 0, { n: [5, 6, 8][lv], m: [2, 3, 4][lv] });
     if (lv > 1) k.cb(2.6, .34, .72, .14, .1, .1, C.iron, 'b');
   }, { ry: s > 0 ? 0 : Math.PI });
   // 보: 짙은 금속 몸통, 돌색 띠, 아래로 비추는 빛 줄

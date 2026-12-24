@@ -33,7 +33,7 @@ const _wq = [];
 let _wf = 0;
 export const warmHidden = o => { if (o) { _wq.push(o); _wf = 0; } };
 export function createZeroHitch({ renderer, scene, camera }) {
-  const cA = o => {
+  const cA = (o, alternate = false) => {
     try {
       if (!skipOk || !gl?.fenceSync || !renderer.isWebGLRenderer) return Promise.resolve(renderer.compileAsync?.(o, camera, scene)).catch(() => {});
       // Keep both shadow variants. Three's compileAsync polls immediately, while earlier
@@ -41,14 +41,18 @@ export function createZeroHitch({ renderer, scene, camera }) {
       const programs = new Set();
       for (const m of renderer.compile(o, camera, scene)) {
         const p = props.get(m).currentProgram;
-        if (p?.program && p.isReady) programs.add(p);
+        if (!p?.program || !p.isReady || checked.has(p)) continue;
+        // Both variants were submitted. Under load let the unused lighting
+        // variant finish in the background without holding up the landmark.
+        if (alternate && !covered && backlog) continue;
+        programs.add(p);
       }
       if (programs.size) return new Promise(resolve => {
         const start = performance.now();
         const poll = () => {
           if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
           try {
-            for (const p of programs) if (!p.program || p.isReady()) programs.delete(p);
+            for (const p of programs) if (!p.program || checked.has(p) || !waiting(p) && p.isReady()) programs.delete(p);
           } catch { return resolve(); }
           if (programs.size) setTimeout(poll, 16); else resolve();
         };
@@ -59,7 +63,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   };
   // On Low the sun never casts (environment.js sets shadowMap.never): the other variant would be built for nothing, about a fifth of
   // all shaders at the start (cloud count, Gangnam). It is built on first use if the preset goes up later.
-  warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); if (sm.never && !e) return a; sm.enabled = !e; const b = cA(o); sm.enabled = e; return Promise.all([a, b]); };
+  warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); if (sm.never && !e) return a; sm.enabled = !e; const b = cA(o, true); sm.enabled = e; return Promise.all([a, b]); };
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum();
   let frOk = false, prewarmMs = 0, prewarmed = false;
 
@@ -70,7 +74,14 @@ export function createZeroHitch({ renderer, scene, camera }) {
   let asyncOk = !!(props && renderer.compile && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || (typeof location !== 'undefined' && /[?&]hz=1/.test(location.search))));
   const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
   const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
-  const pending = new Set();
+  const pending = new Set(), needed = new Set(), checked = new WeakSet();
+  // A landmark may be waiting for the very program the next frame prepares.
+  // Share that read, but let the timer keep working if rendering has stopped.
+  const waiting = p => {
+    if (!skipOk || covered || !p.getUniforms || performance.now() - lastBegin >= 100) return false;
+    needed.add(p);
+    return true;
+  };
   let capturing = false;
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
@@ -85,11 +96,11 @@ export function createZeroHitch({ renderer, scene, camera }) {
       if (performance.now() - t0 > 4000) return open();
       for (const m of ms) {
         const p = props.get(m).currentProgram;
-        if (p && !p.isReady()) { tid = setTimeout(poll, 10); return; }
+        if (p && !checked.has(p) && !p.isReady()) { tid = setTimeout(poll, 10); return; }
       }
       if (skipOk) for (const m of ms) {
         const p = props.get(m).currentProgram;
-        if (p?.program) pending.add(p);
+        if (p?.program && !checked.has(p)) pending.add(p);
       }
       open();
     };
@@ -115,12 +126,16 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 유니폼을 묻는 호출은 GPU 프로세스에 밀린 일이 끝날 때까지 돌아오지 않는다(M5 맥에서 호출 하나가 80 ~ 190 ms). 그래서 앞서 낸 화면이 다
   // 그려졌을 때만(fence) 새 셰이더를 쓰고, 첫 그리기에서 GPU가 파이프라인을 만드는 시간은 여기서 보이지 않으므로 한 프레임에 FEW개까지만 쓴다.
   const FIRST = 5, FEW = 3; let firstMs = 0, firstN = 0, covered = false, fence = null, fenceAt = 0, behind = false;
+  let submitted = 0, backlog = false, lastBegin = -Infinity;
   const ask = () => {
     if (!gl?.fenceSync || !gl.getSyncParameter) return;
     if (fence && (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.UNSIGNALED || performance.now() - fenceAt > 1000)) { gl.deleteSync(fence); fence = null; }
     behind = !!fence;
+    // A signalled fence can belong to a much older frame. Later submissions
+    // are still queued, so don't read back metadata just for hidden objects.
+    backlog = behind || frameN - submitted > 1;
   };
-  const mark = () => { if (!fence && gl?.fenceSync && !gl.isContextLost?.()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceAt = performance.now(); } };
+  const mark = () => { if (!fence && gl?.fenceSync && !gl.isContextLost?.()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); submitted = frameN; fenceAt = performance.now(); } };
   if (renderer?.debug && gl?.getProgramParameter) renderer.debug.checkShaderErrors = false; // 로그 세 번의 동기 왕복 대신 아래에서 링크 결과만 본다
   const linked = p => {
     if (!gl?.getProgramParameter || !p.program || gl.getProgramParameter(p.program, gl.LINK_STATUS) !== false || gl.isContextLost()) return;
@@ -136,26 +151,31 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (skipOk && !catching && p.program && p.isReady && born > 0 && !covered) pending.add(p);
     p.getUniforms = () => {
       if (skipOk && catching) { // 바로 아래 rbd가 받을 때만 던진다
-        if (freshDraw && born === frameN) { pending.add(p); throw SKIP; }
+        // If a much older frame finished, this draw can still sit behind
+        // several frames of newer work. Query before submitting the next
+        // frame instead of draining that queue in the middle of this one.
+        if ((freshDraw && born === frameN) || (backlog && !covered && p.program && p.isReady && performance.now() - t0 < 4000)) {
+          needed.add(p); throw SKIP;
+        }
         const t = performance.now(), ok = !p.isReady || p.isReady();
         if (ok) readyAt = t;
         if (!ok && (patient || t - Math.max(t0, readyAt) < 4000 && t - t0 < 30000) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) {
-          if (p.program) pending.add(p);
+          if (p.program) needed.add(p);
           throw SKIP;
         }
       }
-      pending.delete(p);
+      needed.delete(p); pending.delete(p);
       p.getUniforms = gu;
       const t = performance.now();
-      try { return gu.call(p); } // Three.js stores first-use diagnostics on the program.
+      try { const uniforms = gu.call(p); checked.add(p); return uniforms; } // Three.js stores first-use diagnostics on the program.
       finally { linked(p); firstMs += performance.now() - t; firstN++; }
     };
   };
   // three는 새 프로그램을 info.programs에 push한다. 컨텍스트가 복구되면 배열이 새로 생기므로 프레임마다 같은 배열인지 본다.
   const hookPrograms = () => {
     const a = renderer?.info?.programs; if (!a || a === hooked) return;
-    pending.clear();
-    if (hooked) { fence = null; behind = false; }
+    needed.clear(); pending.clear();
+    if (hooked) { fence = null; behind = backlog = false; submitted = frameN; }
     hooked = a;
     a.push = (...ps) => { const n = Array.prototype.push.apply(a, ps); ps.forEach(hold); return n; };
   };
@@ -208,22 +228,32 @@ export function createZeroHitch({ renderer, scene, camera }) {
     return whole;
   };
   const unhook = () => { if (renderer?.renderBufferDirect === rbd) renderer.renderBufferDirect = rbd0; };
-  const skipOff = () => { pending.clear(); if (!skipOk) return; skipOk = false; if (!gl) unhook(); if (hooked) delete hooked.push; };
+  const skipOff = () => { needed.clear(); pending.clear(); if (!skipOk) return; skipOk = false; if (!gl) unhook(); if (hooked) delete hooked.push; };
   if (skipOk || rbd0 && gl) renderer.renderBufferDirect = rbd;
   hookPrograms();
-  // Do one pending read before this frame submits shadows, reflections and the street.
+  // Prioritize first draws over background work. Share the existing budget when
+  // several materials of the same landmark are waiting for this frame.
   // The draw path still handles programs used immediately and enforces the original first-use budget.
   let prepared = false;
   function beginFrame() {
     hookPrograms(); firstMs = firstN = 0; ask();
-    prepared = true;
-    if (!skipOk || !pending.size || behind || gl?.isContextLost?.()) return;
-    for (const p of pending) {
-      pending.delete(p);
+    prepared = true; lastBegin = performance.now();
+    if (!skipOk || !(pending.size || needed.size) || behind || gl?.isContextLost?.()) return;
+    if (backlog && !covered && !needed.size) {
+      // Never keep a destroyed prewarm program alive during a long drive.
+      for (const p of pending) if (!p.program) pending.delete(p);
+      return;
+    }
+    for (const p of needed.size ? needed : pending) {
+      needed.delete(p); pending.delete(p);
       if (!p.program) continue;
-      try { if (p.isReady()) p.getUniforms(); }
-      catch (e) { console.warn('Shader warmup failed', e); }
-      break;
+      try {
+        if (p.isReady()) {
+          p.getUniforms();
+          checked.add(p); // also for programs created before the hook was installed
+        } else pending.add(p);
+      } catch (e) { console.warn('Shader warmup failed', e); }
+      if (!needed.size || firstMs >= FIRST || firstN >= FEW) break;
     }
   }
   function renderFrame() {

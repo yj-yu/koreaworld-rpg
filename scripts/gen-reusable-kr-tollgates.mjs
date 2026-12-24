@@ -844,7 +844,6 @@ const TOLLGATE_SITES = [
   { id: 'toll-daegu-buk', name: '북대구영업소', enName: 'Bukdaegu Tollgate', gu: '대구 북구', enGu: 'Buk-gu, Daegu', variant: 'mainline', lat: 35.9154, lon: 128.5673, ry: 1.18, scale: 1.00 },
   { id: 'toll-incheon-main', name: '인천영업소', enName: 'Incheon Tollgate', gu: '인천 부평구', enGu: 'Bupyeong-gu, Incheon', variant: 'mainline', lat: 37.4926, lon: 126.7429, ry: 1.52, scale: 1.02 },
   { id: 'toll-daejeon-ic', name: '대전영업소', enName: 'Daejeon Tollgate', gu: '대전 대덕구', enGu: 'Daedeok-gu, Daejeon', variant: 'mainline', lat: 36.3652, lon: 127.4480, ry: 0.72, scale: 1.00 },
-  { id: 'toll-gwangju-dong', name: '동광주영업소', enName: 'Donggwangju Tollgate', gu: '광주 북구', enGu: 'Buk-gu, Gwangju', variant: 'mainline', lat: 35.1820, lon: 126.9429, ry: -0.78, scale: 1.00 },
   { id: 'toll-ulsan-main', name: '울산영업소', enName: 'Ulsan Tollgate', gu: '울산 남구', enGu: 'Nam-gu, Ulsan', variant: 'mainline', lat: 35.5453, lon: 129.2471, ry: 1.48, scale: 1.00 },
 
   // 5 Traditional Giwa-Roof Regional Heritage Tollgates

@@ -2,6 +2,8 @@
 // 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
 import { frameGuard } from '../lib/frame-guard.js';
 import { weakChip } from '../lib/weak-chip.js';
+import { levelInfo } from '../god/levels.js';
+import { nextStreak, alive, streakWon, WARP, GO } from '../lib/streak.js';
 import { graphicsChoice } from '../lib/graphics-choice.js';
 const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
@@ -221,7 +223,6 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
 
   // 홈: 내 기록 카드, 오늘의 목적지(날마다 바뀜, 도착하면 보상), 무작위 여행(무작위 명소), 세계 시뮬레이션 창 바로 열기
   const G = () => window.__game, day = (o = 0) => new Date(Date.now() + 324e5 - o * 864e5).toISOString().slice(0, 10);
-  const TITLE = ['서울 새내기', '동네 탐험가', '골목 여행자', '도시 탐험가', '서울 가이드', '서울 마스터', '전국 유랑자'];
   // 전국: 오늘의 목적지는 예전 바로 가기 26곳(서울 16, 전국 10, 잘 그려지는 곳만), 무작위 여행은 여기에 전국 지도 명소와 공원(korea-atlas l, p)까지
   const spots = () => window.__jumpSpots || [];
   const doorSpots = () => [...spots(), ...(G()?.streamer?.korea?.places || []).filter(p => p.kind === 'l' || p.kind === 'p').map(p => [p.name.split(',')[0], p.x, p.z])];
@@ -254,8 +255,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const g = daily(), card = $('ui-today');
     if (!g) return;
     $(g.hidden ? 'ui-goal-shelf' : 'ui-goal-slot').append(card);
-    const line = g.done ? '도착 완료, 10,000원 받음' : '도착 보상 10,000원';
-    card.innerHTML = `<div><small>오늘의 목적지${s.ds > 1 ? ` <em>🔥 ${s.ds}일 연속</em>` : ''}</small>
+    const list = window.__koopDay?.html(g, s); if (list) { card.innerHTML = list; return; } // 오늘 할 일 한 장 (god/day.js). 아직 못 받았으면 목적지만
+    const line = g.done ? '다녀왔어요' : (window.__i18n?.tr?.('직접 가면 {a}원, 순간이동은 {b}원') ?? '직접 가면 {a}원, 순간이동은 {b}원').replace('{a}', GO.toLocaleString()).replace('{b}', WARP.toLocaleString());
+    card.innerHTML = `<div><small>오늘의 목적지${alive(s.dd, s.ds, day()) > 1 ? ` <em>🔥 ${s.ds}일 연속</em>` : ''}</small>
       <b><span translate="no">${esc(window.__i18n?.place?.(g.label.replace(/,(?=\S)/g, ', ')) ?? g.label)}</span>${g.done ? '' : ` <span>${g.distance}</span>`}</b><small>${line}</small></div>
       <div class="ui-acts">${g.done ? '<button type="button" class="ui-b pri" data-k="KeyJ">다음 퀘스트</button>'
         : '<button type="button" class="ui-b pri" data-a="mark">목적지 보기</button>'}
@@ -265,13 +267,13 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     G()?.streamer?.enableKorea?.();
     showGoal();
     const me = (q = {}) => {
-      const xp = q.xp || 0, lv = Math.floor(Math.sqrt(xp / 150)) + 1, a = 150 * (lv - 1) ** 2, b = 150 * lv * lv;
+      const xp = q.xp || 0, { lv, to, pct, title } = levelInfo(xp);
       $('ui-me').innerHTML = `<div class="ui-mi">
-        <b>Lv.${lv} <span>${TITLE[Math.min(6, lv - 1)]}</span></b><small>XP ${xp.toLocaleString()} / ${b.toLocaleString()}</small>
-        <i><u style="width:${Math.round((xp - a) / (b - a) * 100)}%"></u></i></div>`
+        <b>Lv.${lv} <span>${title}</span></b><small>XP ${xp.toLocaleString()} / ${to.toLocaleString()}</small>
+        <i><u style="width:${pct}%"></u></i></div>`
         + `<div class="ui-st"><span><b>${(q.won || 0).toLocaleString()}원</b>지갑</span><span><b>${(q.visitedDistricts || 0) + Object.keys(s.rg).length}/${RTOT()}</b>지역 도감</span><span><b>${s.places.length}</b>내 장소</span><span><b>${s.pt.m}분</b>오늘</span></div>`;
     };
-    me(); G()?.ensureQuests?.().then(q => isOpen && me(q.stats())).catch(() => {});
+    me(); G()?.ensureQuests?.().then(q => { if (isOpen) { me(q.stats()); import('../god/gift-ui.js').then(m => m.menu($('ui-me'))).catch(() => {}); } }).catch(() => {});
     oss();
   }
   // Open source leaderboard (public/data/credits.json, made by scripts/credits.mjs from merged git history)
@@ -291,16 +293,18 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
   let awarding = false;
   setInterval(async () => {
+    window.__koopDay?.tick();
     const g = goal(), today = day();
     if (!g || awarding || s.dd === today || Math.hypot(g[1] - P.x, g[2] - P.z) > 80) return;
     awarding = true;
     try {
       const q = await G().ensureQuests();
-      if (day() !== today || !q.addWon(1e4)) return;
-      s.ds = s.dd === day(1) ? (s.ds || 1) + 1 : 1; s.dd = today; save();
+      const n = nextStreak(s.dd, s.ds, today), pay = (window.__koopDay?.arrive(g[1], g[2]) ?? GO) + streakWon(n);
+      if (day() !== today || !q.addWon(pay)) return;
+      s.ds = n; s.dd = today; save();
       if (map.dest?.daily) G().phone().then(p => { if (p.nav?.daily) p.setNav(null); });
       if (isOpen && tab === 'quick') hub();
-      toast(`🎉 오늘의 목적지 ${g[0]} 도착! 10,000원${s.ds > 1 ? `, ${s.ds}일 연속` : ''}`, true);
+      toast(`🎉 오늘의 목적지 ${g[0]} 도착! ${pay.toLocaleString()}원${s.ds > 1 ? `, ${s.ds}일 연속` : ''}`, true);
       if (!s.hideGoal) toast('메뉴에서 다음 퀘스트를 확인하세요', true);
     } catch { /* Retry on the next tick if the quest module is still unavailable. */ }
     finally { awarding = false; }
@@ -408,7 +412,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     guide() { close(); startGuide(); },
     mark() {
       const g = daily();
-      if (g && !g.done) preview({ ...g, detail: '도착 보상 10,000원', daily: true }, close);
+      if (g && !g.done) preview({ ...g, detail: '오늘의 목적지', daily: true }, close);
       else showGoal();
     },
     goal() {

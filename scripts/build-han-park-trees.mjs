@@ -36,7 +36,7 @@ const chunkAt = (tx, tz) => { const k = tx + '_' + tz; if (!chunks.has(k)) { con
 const box2 = P => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = min(x0, P[k]); x1 = max(x1, P[k]); z0 = min(z0, P[k + 1]); z1 = max(z1, P[k + 1]); } return { P, x0, z0, x1, z1 }; };
 const world = L => { const o = []; for (let i = 0; i < L.length; i += 2) o.push((L[i + 1] - O.lon) * O.kx, (O.lat - L[i]) * O.kz); return box2(o); };
 const DRY = 4.6; // metres, a metre above the water (3.55)
-const COVER = { 1: 1, 2: 1, 5: 1, 6: 1 }, over = (p, x0, z0, x1, z1) => p.x1 > x0 && p.x0 < x1 && p.z1 > z0 && p.z0 < z1;
+const COVER = { 1: 1, 2: 1, 5: 1 }, over = (p, x0, z0, x1, z1) => p.x1 > x0 && p.x0 < x1 && p.z1 > z0 && p.z0 < z1;
 const parks = json('public/data/han-parks.json').parks.flatMap(p => { const holes = p.h.map(world); return p.o.map(o => ({ ...world(o), holes })); });
 
 export function build() {

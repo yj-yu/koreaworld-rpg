@@ -383,6 +383,9 @@ export function inWide(V, x, y, z, ex, ey, ez) {
 }
 const WRAP = .029; // sleeve width by tree height
 const F = 18; // floats per stored plant: matrix, tint, type
+// Is the plant after i, which is left out further off, the next piece of the same hedge or bed? Then this one is drawn twice as long and stands for
+// both. Without that a hedge fell apart into a row of single dark boxes 24 m away.
+export const joined = (f, i) => i + F < f.length && f[i + 17] < 2.5 && f[i + 17] === f[i + F + 17] && (f[i + 12] - f[i + F + 12]) ** 2 + (f[i + 14] - f[i + F + 14]) ** 2 < 1.4;
 export function createParkPlanting({ THREE }, scene) {
   const G = () => globalThis.__game, done = new Map(), wait = new Map(), jobs = new Map(), far = new Map(), Z = [];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -462,7 +465,7 @@ export function createParkPlanting({ THREE }, scene) {
       if (deck) for (const [a, b] of r > 1 ? [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]] : [[0, 0]]) if (deck(x + a, z + b) > -1e3) return false;
       return true;
     };
-    const COVER = job.P || green ? null : { 1: 1, 2: 1, 5: 1, 6: 1 }, at = { x: 0, z: 0 };
+    const COVER = job.P || green ? null : { 1: 1, 2: 1, 5: 1 }, at = { x: 0, z: 0 };
     const free = (x, z, r) => {
       if (!job.P && (x < x0 || x >= x1 || z < z0 || z >= z1)) return false; // a way crosses tiles: each tile keeps its own part
       if (wayD(x, z) < r + .12 || !inside(x, z)) return false;
@@ -548,10 +551,11 @@ export function createParkPlanting({ THREE }, scene) {
         const f = d.f; for (let i = 0; i < f.length && n < cap; i += F) {
           const q = (f[i + 12] - px) ** 2 + (f[i + 14] - pz) ** 2; if (q <= a || q > b) continue;
           if (thin && k > 1 && i / F & 1) continue; // every other plant beyond 24 m
-          const w = k > 1 || isTuft(f[i + 17]) ? 1 : 0, L = layers[w], [m, c, ty] = to[w];
+          const w = k > 1 || isTuft(f[i + 17]) ? 1 : 0, L = layers[w], [m, c, ty] = to[w], long = thin && k > 1 && joined(f, i);
           for (let e = 0; e < copies[k] && n < cap; e++, n++, L.n++) {
             const o = L.n * 16, s = SGN[e][0], t = SGN[e][1];
             for (let j = 0; j < 16; j++) m[o + j] = f[i + j] * (j < 4 ? s : j > 7 && j < 12 ? t : 1);
+            if (long) for (let j = 0; j < 3; j++) { m[o + j] *= 2; m[o + 12 + j] = (f[i + 12 + j] + f[i + F + 12 + j]) / 2; }
             c[L.n * 3] = c[L.n * 3 + 1] = c[L.n * 3 + 2] = f[i + 16]; ty[L.n] = f[i + 17] + (e ? 8 : 0);
           }
         }

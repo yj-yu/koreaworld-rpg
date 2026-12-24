@@ -1,0 +1,19 @@
+{
+  "id": "incheon-dohobu",
+  "kind": "landmark",
+  "name": "Incheon Dohobu Government Office (인천도호부관아)",
+  "files": [
+    "models/heroes/incheon-dohobu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6877,
+    37.439
+  ],
+  "notes": "Original Blender model of the office halls rebuilt and opened in October 2001. Michuhol-gu gives the address, the opening date and a guest hall that was about 30 m long with wings on both sides (https://www.michuhol.go.kr/eng/content.do?sq=770), the Encyclopedia of Korean Culture the original range of 15 to 16 buildings (https://encykorea.aks.ac.kr/Article/E0047074). Places, turns, ridge directions, roof outlines, raised centres of the guest hall and the gates, walls, terraced banks, slab paths and stairs follow Esri World Imagery (viewed only, no pixels copied) together with the building outlines of the game map. No photograph of the halls was available, so bays, column heights, doors, brackets, colours, stone bases, the west wall behind the trees and the use of the side halls are estimates. The courts follow the terrain of the game, the real ones are levelled. Two small service buildings by the street are left out. No name board, lettering or emblem."
+}

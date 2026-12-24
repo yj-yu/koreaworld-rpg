@@ -17,8 +17,8 @@
 
 | 상태 | 주인 | 저장 |
 |---|---|---|
-| 권능, 프롤로그, 성향 검사(Big Five), 인연(도와준 시민), 흔적, 소원 수, 나의 분신 | 신 | `seoulworld-rpg.god.v1` |
-| 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수 | 신 | `seoulworld.quests.v1`의 `won` 말고 전부 |
+| 권능, 레벨마다 고른 선물(`gf`), 프롤로그, 성향 검사(Big Five), 인연(도와준 시민), 흔적, 소원 수, 나의 분신 | 신 | `seoulworld-rpg.god.v1` |
+| 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수, 일의 연속(`shift`)과 순간이동으로 마친 횟수(`jumps`) | 신 | `seoulworld.quests.v1`의 `won` 말고 전부 |
 | 플레이 기록 | 신 | `seoulworld-rpg.playlog.v1` |
 | 폰 설정(배경, 소리, 음성), 찍은 사진, 업적 (깃든 몸이 원래 가진 지인과 집은 업적에 세지 않음) | 신 | `seoulworld-rpg.phone.v1`의 몸 필드 말고 전부 |
 | 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기 | 몸 | `seoulworld-rpg.life.v1` 전체 |
@@ -73,6 +73,7 @@
 ## 지켜야 할 것
 
 - 경험치와 돈을 줄 때는 저장 키를 직접 고치지 말고 `quests.addXp(xp, won)`이나 `addWon(w)`을 부릅니다. 경험치는 신에게, 돈은 지금 몸에게 갑니다.
+- 레벨은 `public/god/levels.js`의 `levelOf` 하나로만 계산합니다. 레벨마다 선물을 하나 고르고, 효과를 쓰는 곳은 `giftOf(id)`만 부릅니다. 일의 보수, 팁, 연속, 등급은 `public/quests/shift.js`의 표 하나로 셈하고 `quests.finishJob`으로 줍니다.
 - 깃든 시민은 거리에 또 한 명 나오지 않습니다 (`npc.js` 명단에서 뺍니다).
 - 이 몸이 원래 알던 사람과의 대화는 처음 만남으로 치지 않습니다.
 - 나의 생활 창 맨 위에 지금 몸이 누구인지와, 무엇이 몸의 것이고 무엇이 신의 것인지 한 줄로 보입니다.
@@ -102,7 +103,7 @@ The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key
 | State | Owner | Storage |
 |---|---|---|
 | Powers, prologue, personality, bonds, wishes and avatar | God | `seoulworld-rpg.god.v1` |
-| XP, level, exploration, photos, gates and job counts | God | Everything except `won` in `seoulworld.quests.v1` |
+| XP, level, exploration, photos, gates, job counts, the job streak (`shift`) and jobs finished by teleport (`jumps`) | God | Everything except `won` in `seoulworld.quests.v1` |
 | Play history | God | `seoulworld-rpg.playlog.v1` |
 | Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
 | Needs, mood, skills, traits, goals, diary and furnishings | Body | `seoulworld-rpg.life.v1` |

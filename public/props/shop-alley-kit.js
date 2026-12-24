@@ -47,10 +47,15 @@ export class Kit {
   /** 이 안의 부품을 옮기고(x,y,z) 돌린다(ry, 그다음 rx는 부품 쪽 먼저) */
   at(x, y, z, fn, { ry = 0, rx = 0, rz = 0, s = 1 } = {}) {
     const old = this.m, [cy, sy, cx, sx, cz, sz] = [Math.cos(ry), Math.sin(ry), Math.cos(rx), Math.sin(rx), Math.cos(rz), Math.sin(rz)];
-    const r = (p, w) => { let [a, b, c] = w ? p.map(v => v * s) : p; [a, b] = [a * cz - b * sz, a * sz + b * cz]; [b, c] = [b * cx - c * sx, b * sx + c * cx]; [a, c] = [a * cy + c * sy, -a * sy + c * cy]; return w ? [a + x, b + y, c + z] : [a, b, c]; };
+    // 임시 배열 없이 같은 순서로 계산한다
+    const r = (p, w) => {
+      let a = w ? p[0] * s : p[0], b = w ? p[1] * s : p[1], c = w ? p[2] * s : p[2], t = a * cz - b * sz;
+      b = a * sz + b * cz; a = t; t = b * cx - c * sx; c = b * sx + c * cx; b = t; t = a * cy + c * sy; c = -a * sy + c * cy; a = t;
+      return w ? [a + x, b + y, c + z] : [a, b, c];
+    };
     this.m = old ? (p, w) => old(r(p, w), w) : r; fn(this); this.m = old;
   }
-  put(p, n, c) { if (this.m) { p = this.m(p, 1); n = this.m(n, 0); } return this.v.push([...p, ...n, ...c, this.ex]) - 1; }
+  put(p, n, c) { if (this.m) { p = this.m(p, 1); n = this.m(n, 0); } return this.v.push([p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], this.ex]) - 1; }
   /** 면 하나(볼록, 바깥에서 볼 때 반시계). ns: 꼭짓점 법선, cs: 꼭짓점 색 */
   face(pts, col, ns, cs) {
     let n = [0, 0, 0]; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); }
@@ -131,13 +136,49 @@ export class Kit {
   get tris() { return this.idx.length / 3; }
   /** 같은 정점을 합쳐 { P, N, C, X, I } */
   pack() {
-    const at = new Map(), P = [], N = [], C = [], X = [], I = [];
-    for (const i of this.idx) {
-      const v = this.v[i], k = v.map((a, j) => Math.round(a * (j < 3 ? 1e5 : 1e3))).join();
-      if (!at.has(k)) { at.set(k, P.length / 3); P.push(v[0], v[1], v[2]); N.push(v[3], v[4], v[5]); C.push(v[6], v[7], v[8]); X.push(v[9]); }
-      I.push(at.get(k));
-    }
+    const { src, idx } = this.weld(), P = [], N = [], C = [], X = [], I = Array.from(idx);
+    for (const i of src) { const v = this.v[i]; P.push(v[0], v[1], v[2]); N.push(v[3], v[4], v[5]); C.push(v[6], v[7], v[8]); X.push(v[9]); }
     return { P, N, C, X, I };
+  }
+  /** 합칠 정점 찾기: src는 남는 정점마다 원래 번호, idx는 새 번호의 삼각형 목록. 문자열 열쇠 대신 반올림 값을 해시 표에 둔다 */
+  weld() {
+    const V = this.v, nv = V.length, ni = this.idx.length;
+    if (V.some(v => v.length !== 10)) return this.weldText();
+    const to = new Int32Array(nv).fill(-1), idx = new Uint32Array(ni);
+    let cap = 16; while (cap < nv * 2) cap *= 2;
+    const table = new Int32Array(cap).fill(-1), R = new Float64Array(nv * 10), src = new Int32Array(nv), mask = cap - 1;
+    let n = 0;
+    for (let q = 0; q < ni; q++) {
+      const i = this.idx[q];
+      if (to[i] < 0) {
+        const v = V[i], o = n * 10;
+        let h = 0;
+        for (let j = 0; j < 10; j++) {
+          const r = Math.round(v[j] * (j < 3 ? 1e5 : 1e3)) + 0; // -0 → 0, 문자열과 같게
+          R[o + j] = r;
+          h = Math.imul(h ^ (r | 0), 0x9E3779B1) ^ Math.imul((r / 4294967296) | 0, 0x85EBCA6B);
+        }
+        let s = (h ^ h >>> 15) & mask, hit = -1;
+        for (let e; (e = table[s]) >= 0; s = (s + 1) & mask) {
+          let j = 0; for (const b = e * 10; j < 10; j++) { const x = R[b + j], y = R[o + j]; if (x !== y && (x === x || y === y)) break; }
+          if (j === 10) { hit = e; break; }
+        }
+        if (hit < 0) { table[s] = hit = n; src[n++] = i; }
+        to[i] = hit;
+      }
+      idx[q] = to[i];
+    }
+    return { src: src.subarray(0, n), idx };
+  }
+  // 길이가 다른 정점이 있을 때: 예전 문자열 열쇠
+  weldText() {
+    const at = new Map(), src = [], idx = new Uint32Array(this.idx.length);
+    this.idx.forEach((i, q) => {
+      const v = this.v[i], k = v.map((a, j) => Math.round(a * (j < 3 ? 1e5 : 1e3))).join();
+      if (!at.has(k)) { at.set(k, src.length); src.push(i); }
+      idx[q] = at.get(k);
+    });
+    return { src, idx };
   }
 }
 /** 울퉁불퉁한 덤불 덩어리(각진 면). n: 둘레 수, m: 높이 단 수 */
@@ -171,19 +212,30 @@ export function shrubby(k, x, y, z, rx, h, rz, leaves, size, col, seed, { cone, 
 /** Kit → THREE 지오메트리. scale: 축마다 나눌 값(폭 1, 층고 1 단위 소품), flip: z를 뒤집어 벽 뒤에 접음(거울 인스턴스용), extra: ex를 담을 속성 이름.
  *  A front part and a flipped one make a pair: userData.pair is where the flipped one starts, so prop-levels.js draws only the half in front of the wall. */
 export function toGeometry(THREE, kits, { extra } = {}) {
-  const P = [], N = [], C = [], X = [], I = [];
-  let pair = 0;
-  for (const { k, scale: [a, b, c] = [1, 1, 1], flip } of [kits].flat().map(e => e.k ? e : { k: e })) {
-    const g = k.pack(), o = P.length / 3, f = flip ? -1 : 1;
-    if (flip) pair ||= I.length;
-    for (let i = 0; i < g.P.length; i += 3) {
-      P.push(g.P[i] / a, g.P[i + 1] / b, g.P[i + 2] / c * f);
-      const n = unit([g.N[i] * a, g.N[i + 1] * b, g.N[i + 2] * c * f]); N.push(...n);
+  const list = [kits].flat().map(e => e.k ? e : { k: e }), W = list.map(e => e.k.weld());
+  let nv = 0, ni = 0, top = 0, pair = 0;
+  for (const w of W) nv += w.src.length;
+  // 처음부터 크기를 세어 Float32Array에 바로 쓴다
+  const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), X = extra ? new Float32Array(nv) : null;
+  for (const w of W) ni += w.idx.length;
+  // setIndex(배열)과 같은 형: 모든 정점이 한 번은 쓰이므로 가장 큰 번호는 nv - 1, 65535 이상이면 Uint32
+  const I = nv - 1 >= 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let o = 0;
+  list.forEach(({ k, scale: [a, b, c] = [1, 1, 1], flip }, e) => {
+    const { src, idx } = W[e], f = flip ? -1 : 1;
+    if (flip) pair ||= top;
+    for (let q = 0; q < src.length; q++) {
+      const v = k.v[src[q]], p = (o + q) * 3;
+      P[p] = v[0] / a; P[p + 1] = v[1] / b; P[p + 2] = v[2] / c * f;
+      const x = v[3] * a, y = v[4] * b, z = v[5] * c * f, l = Math.hypot(x, y, z) || 1;
+      N[p] = x / l; N[p + 1] = y / l; N[p + 2] = z / l;
+      C[p] = v[6]; C[p + 1] = v[7]; C[p + 2] = v[8]; if (X) X[o + q] = v[9];
     }
-    C.push(...g.C); X.push(...g.X); for (const i of g.I) I.push(i + o);
-  }
-  const g = new THREE.BufferGeometry(), A = (v, n) => new THREE.BufferAttribute(new Float32Array(v), n);
+    for (let q = 0; q < idx.length; q++) I[top++] = idx[q] + o;
+    o += src.length;
+  });
+  const g = new THREE.BufferGeometry(), A = (v, n) => new THREE.BufferAttribute(v, n);
   g.setAttribute('position', A(P, 3)); g.setAttribute('normal', A(N, 3)); g.setAttribute('color', A(C, 3)); if (extra) g.setAttribute(extra, A(X, 1));
-  g.setIndex(I); if (pair) g.userData.pair = pair;
+  g.setIndex(new THREE.BufferAttribute(I, 1)); if (pair) g.userData.pair = pair;
   return g;
 }

@@ -1,0 +1,19 @@
+{
+  "id": "incheon-station",
+  "kind": "landmark",
+  "name": "Incheon Station house (인천역)",
+  "files": [
+    "models/heroes/incheon-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.616983,
+    37.475883
+  ],
+  "notes": "Original Blender model of the station house of 1960. Korean Wikipedia (https://ko.wikipedia.org/wiki/인천역) gives completion on 17 September 1960 and a refit in 2015 that kept the building. The plan and its turn follow the building outline of the game map and Esri World Imagery (viewed only, no pixels copied). The front with eight bays, three narrow lights in each, the doors, the thin awning, roof edge, sign stand and flagpoles follows a photograph of January 2009 (https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Incheon_Station.jpg, viewed only). The present beige paint, green glass, downpipes, the single storey link on the north side and the granite engine in the square follow a later photograph (https://commons.wikimedia.org/wiki/File:인천역_한국철도_탄생역_상징물.jpg, viewed only), the tall lights of the platform side an interior photograph of 2023 (https://commons.wikimedia.org/wiki/File:Incheon_Station_20230430_001.jpg, viewed only). The engine is reduced to plain masses without inscription. Heights, the platform side below, the south wing after the refit, roof slopes, the paving slope and lighting are estimates. No lettering, logo or operator mark."
+}

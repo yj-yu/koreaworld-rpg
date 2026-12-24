@@ -876,7 +876,7 @@ async function run() {
   assert.equal(JSON.stringify(liveEng.getState()), liveBefore, 'policy-advisor must not mutate live engine');
 
   // 12. Live HTTP GET /climate-energy (401/200), POST /shock fine_dust & cold_wave, clearKind scrubbing
-  assert.equal(SUPPORTED_SHOCK_KINDS.length, 9);
+  assert.equal(SUPPORTED_SHOCK_KINDS.length, 10);
   assert.ok(SUPPORTED_SHOCK_KINDS.includes('fine_dust'));
   assert.ok(SUPPORTED_SHOCK_KINDS.includes('cold_wave'));
 

@@ -11,6 +11,7 @@ import { isMeal } from '../lib/meal-options.js';
 import { trTpl, commuteAnchor } from './life-text.js';
 import { slotReward, workPay, hourly, accrue, noteAdvance, paidIv, newWageDay, dayPaidH, NEAR_WORK } from './life-pay.js';
 import { spotAt, placeAt, nearLeisure, prepareLifeControls } from './life-spawn.js';
+import { resumeRecord } from './resume-spot.js';
 export { nearLeisure, prepareLifeControls };
 import { createLifeGoals, SHOP_KINDS } from './life-goal.js';
 import { dailyNeeds, homeMealSlot, plannedMeal, sleepPeriod, syncDay, dayTurn, onlineHour, hourSeconds, lifeHour, lifeTravel, storedLifeHour, advanceLife } from './daily-life.js';
@@ -796,23 +797,17 @@ export function create(X) {
   //   (index.html이 12시간 안의 칸이면 첫 단추를 '이어서 살기'로 바꾸고 npc-spawn.js가 그 시각, 그 자리로 다시 깃든다)
   const CONT_KEY = 'seoulworld-rpg.cont.v1', NEED_KEY = 'seoulworld-rpg.needs.v1';
   const hereGu = () => (S.curGu === life.leftGu ? '' : S.curGu); // 옮긴 직후에는 앞 자리의 동네 이름이 남아 있다
-  const saveCont = () => { try {
-    const p = G()?.st?.pos;
-    if (!life || life.online || life.moving || !p || S.disposed || !Number.isFinite(p.x)) return; // 옮기는 중의 자리는 이 사람의 자리가 아니다
-    // Memory locations default to four decimals. Resuming needs the
-    // actual pavement, including when the player returns from a PC trip.
-    const [lat, lon] = toLL(p.x, p.z, 6);
-    svJ(CONT_KEY, { u: life.n.uuid, cell: life.cell, nm: life.n.displayName, pl: hereGu() || life.n.districtShort || '', h: storedLifeHour(S.simClockH ?? effH()), t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
-  } catch {} };
+  // 26차 비평: 옮기는 동안(길게는 45초) 아무것도 적지 않았다. 옮기는 중에는 가는 자리를 적는다 (resume-spot.js)
+  const contRec = () => !life || S.disposed ? null : resumeRecord(life, G()?.st?.pos, { toLL, gu: hereGu(), h: storedLifeHour(S.simClockH ?? effH()) });
+  const saveCont = () => { try { const r = contRec(); if (r) svJ(CONT_KEY, r); } catch {} };
   // 시작 화면의 '이전 인물' (who-deck.js): 깃들 때, 떠날 때, 탭을 닫을 때 그 사람을 적는다
   let deck = null;
   const deckP = import(/* @vite-ignore */ new URL('npc/who-deck.js', D.baseURI).href).then(m => (deck = m)).catch(() => null);
   const keepLife = () => { try {
-    const p = G()?.st?.pos, n = life?.n;
-    if (!deck || !n || life.online || life.moving || !p || S.disposed || !Number.isFinite(p.x)) return;
-    const [lat, lon] = toLL(p.x, p.z, 6), bs = globalThis.__bootSpawn, home = n.anchors.home?.label || n.districtShort || n.region || '';
-    deck.remember({ a: n.age, s: +/여/.test(n.sex), o: n.occupation || '', p: [n.province && !home.startsWith(n.province) ? n.province : '', home].filter(Boolean).join(' '), ...(bs?.u === n.uuid && bs.who),
-      u: n.uuid, cell: life.cell, nm: n.displayName, pl: hereGu() || n.districtShort || '', h: storedLifeHour(S.simClockH ?? effH()), t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
+    const n = life?.n, r = deck && n && contRec();
+    if (!r) return;
+    const bs = globalThis.__bootSpawn, home = n.anchors.home?.label || n.districtShort || n.region || '';
+    deck.remember({ a: n.age, s: +/여/.test(n.sex), o: n.occupation || '', p: [n.province && !home.startsWith(n.province) ? n.province : '', home].filter(Boolean).join(' '), ...(bs?.u === n.uuid && bs.who), ...r });
   } catch {} };
   // 미리 찍어 둔 얼굴이 없는 사람(길에서 깃든 사람, 내 이름의 시민)은 게임이 한가할 때 작은 사진을 한 장 남긴다
   const keepFace = async mine => {
@@ -933,6 +928,7 @@ export function create(X) {
       }
       const mk = 'seoulworld-rpg.mind.v1', mm = ldJ(mk, {}) || {}, dk = new Date(Date.now() + 324e5).toISOString().slice(0, 10), seenMind = mm[n.uuid] === dk;
       if (tx && !quiet && !seenMind) { mm[n.uuid] = dk; for (const k of Object.keys(mm)) if (mm[k] !== dk) delete mm[k]; svJ(mk, mm); }
+      if (need && !G()?.life) try { const lv = ldJ(LIFE_KEY, {}) || {}; lv.n = { ...lv.n, ...need }; svJ(LIFE_KEY, lv); } catch {} // 생활 모듈이 오기 전에 탭을 닫아도 이 몸의 욕구가 남는다 (26차)
       { const go = (k = 0) => active === life && (G()?.life || k > 30 ? dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })) : setTimeout(go, 1e3, k + 1)); go(); } /* 시작 때는 생활 모듈이 아직 없어 욕구가 기본값 80에 머물렀다 */ quiet || !tx || seenMind || setTimeout(() => active === life && onToast?.(tx), 2600); }); });
     // 12차 비평: 깃든 몸은 그 시각 일과의 자리(일터, 집, 가게, 출퇴근길이면 그 비율만큼 간 곳) 둘레 보도에서 시작한다 (public/npc/life-spawn.js).
     //   시각을 정해 깃들 때와 서랍에서 고를 때만 옮기고, 조용한 이어하기는 지금 자리 그대로
@@ -950,8 +946,11 @@ export function create(X) {
     // 이전 인물을 이어서 살 때: 부팅한 자리와 다르면 떠난 자리로 옮긴다
     const back = arrival?.keep && Number.isFinite(arrival.keep.lat) && g?.safeTeleport && [toX(arrival.keep.lon), toZ(arrival.keep.lat)];
     const away = back && Math.hypot(back[0] - g.st.pos.x, back[1] - g.st.pos.z) > 30;
+    // 깃들자마자 이 사람을 적는다: 이름, 가는 자리, 시각 (지갑과 욕구는 body.switchTo가 이미 이 몸 칸으로 옮겼다)
+    if (sp || away) life.moving = sp ? { lat: +sp.lat, lon: +sp.lon } : { lat: +arrival.keep.lat, lon: +arrival.keep.lon };
+    saveCont(); { const mine = life; void deckP.then(() => life === mine && keepLife()); }
     if (sp || away) {
-      life.moving = true; const from = { ...g.st.pos }, gu = S.curGu;
+      const from = { ...g.st.pos }, gu = S.curGu;
       try { await (sp ? placeAt(g, toX(sp.lon), toZ(sp.lat)) : g.safeTeleport(...back)); } catch {}
       active.moving = false; if (Math.hypot(g.st.pos.x - from.x, g.st.pos.z - from.z) > 5e3) active.leftGu = gu;
       if (active !== life || S.disposed) return;

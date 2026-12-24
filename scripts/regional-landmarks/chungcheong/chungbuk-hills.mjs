@@ -1,7 +1,7 @@
 // Chungbuk hills and lakes: towers, dams, fortresses and one very old bridge. Outlines and headings come from the map where it
 // has them, dimensions from public records. Every place says in its notes what is documented and what is estimated.
 // Run: node scripts/regional-landmarks/chungcheong/chungbuk-hills.mjs [id ...]
-import { createHeritageBuilder, latLonToXZ, addBox, addPaljakRoof } from '../../lib/heritage-park-kit.mjs';
+import { createHeritageBuilder, latLonToXZ, addBox, addPaljakRoof, addMatbaeRoof, addPolyFrustum, addDancheongBand } from '../../lib/heritage-park-kit.mjs';
 import {
   WALL, GLASS, LIT, rect, ellipse, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, windowsAll, lathe, dome, tube, sheet, stairs, flagpole,
   letters, finishSite, toWorld, groundAt,
@@ -470,6 +470,36 @@ sites['cablecar-jecheon-cheongpung'] = async () => {
   letters(b, '청풍호반 케이블카', { x: 12, y: 11.75, z: 25.3, h: 1.35, bucket: LIT, hex: '#3b7c9c', depth: .2, dir: [.995, .1] }); for (const x of [6.5, 12, 17.5]) box(b, x - .05, x + .05, 11.1, 11.8, 24.95 + (x - 12) * .1, 25.15 + (x - 12) * .1, fr);
   await site(b, { id: 'cablecar-jecheon-cheongpung', name: '제천 청풍호반 케이블카', en: 'Jecheon Cheongpung Lake Cablecar', gu: '충북 제천시', enGu: 'Jecheon, Chungbuk', lat: 37.001336, lon: 128.166634, ry: -.434, town: false, near: 2200, lines: true,
     footprint: [[-20.8, -27.3], [16, -26.8], [16, -21.3], [19.8, -21.3], [20.4, -12], [35.5, -12], [35.5, -4.4], [20.6, -4], [22.5, 31], [0, 32.5], [-21, 29.5]], coll: [{ pts: base.flat(), h: M }, { pts: [-20, -26.5, 15.2, -26, 19, -20.5, 19.7, -4.5, 20.2, 4.8, -18.9, 4.4], h: H }, [9.9, 20.8, 4.8, 21, H], [-14.6, -.7, 13.6, 19.3, 9.8]], notes: 'Documented: lower station Multae-ri at 166 Munhwajae-gil, open since 29 March 2019, 2.3 km line to the top of Bibongsan, cafe in the station, https://www.ktriptips.com/kor/tourspot/2606296 . The cabins were compared with public photographs ( https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=4472cfa8-4d96-448f-acf6-05ef0147b8f6 ), which confirm dark rounded glass in red and yellow frames on bent hangers; no photograph of the station front was found. Position, heading, plan, the flat brown roof terrace with pale edges, the link to the road in the east, the bright sloping glass canopies in the south-west with the gap for the cabins, the white plant rooms and the pergola compared with satellite imagery; the mapped outline is turned by about 20 degrees against the real building. The direction of the ropes follows the band seen on the ground. Heights, window bands, colours of the walls, bull wheel, cabins, terrace furniture and lettering are estimates; only short stubs of the ropes are shown. Modelled by hand, no imagery used in the model.' });
+};
+
+// ---- One pillar gate of Beopjusa: a single bay over the forest path, two thick columns with raking posts -------------------
+sites['npark-songnisan-beopjusa'] = async () => {
+  const b = createHeritageBuilder({ seed: 5530, matteOpts: { rough: .74, metal: .04 }, emissive: [.82, .64, .3] }), red = '#7c3226', stone = '#aaa498', Y = 5.1;
+  // The mapped path runs through the gate, so only a low paved strip belongs to the model.
+  box(b, -4.1, 4.1, -3.2, .06, -2.3, 2.3, '#8d877c'); box(b, -2.1, 2.1, .05, .1, -2.3, 2.3, '#b0a99c');
+  for (const s of [-1, 1]) {
+    const x = s * 2.75;
+    addPolyFrustum(b, { cx: x, cz: 0, y0: 0, y1: .5, r0: .72, r1: .55, sides: 10, hex: stone });
+    addPolyFrustum(b, { cx: x, cz: 0, y0: .5, y1: Y, r0: .42, r1: .36, sides: 14, hex: red, capTop: false });
+    for (const f of [-1, 1]) {
+      addPolyFrustum(b, { cx: x, cz: f * 1.45, y0: 0, y1: .36, r0: .3, r1: .24, sides: 8, hex: stone });
+      tube(b, [[x, .34, f * 1.45], [x, Y - .5, f * 1.02]], .13, red, { sides: 8 });
+    }
+    box(b, x - .11, x + .11, Y - .85, Y - .5, -1.15, 1.15, red);
+  }
+  box(b, -3.3, 3.3, Y - .55, Y - .12, -.17, .17, red); // tie beam through both columns
+  addDancheongBand(b, { cx: 0, cz: 0, halfX: 3.35, halfZ: .75, y0: Y - .1, height: 1.15, dapoCountX: 5, dapoCountZ: 2 });
+  for (const f of [-1, 1]) {
+    // Stepped bracket arms that reach out under the eaves, and round rafter ends.
+    for (let i = -3; i <= 3; i++) { if (abs(i) < 2 && i) continue; for (const [k, d] of [[0, .95], [1, 1.2], [2, 1.45]]) { const x = i * 1.08, y = Y + .42 + k * .2; box(b, x - .07, x + .07, y, y + .15, min(f * .6, f * d), max(f * .6, f * d), k % 2 ? '#8b3528' : '#3e6d5a'); box(b, x - .26, x + .26, y + .03, y + .13, min(f * d, f * (d - .12)), max(f * d, f * (d - .12)), k % 2 ? '#3e6d5a' : '#a8843c'); } }
+    for (let i = -11; i <= 11; i++) tube(b, [[i * .38, Y + 1.12, f * .9], [i * .38, Y + .86 + i * i * .0012, f * 2.62]], .055, '#3e6d5a', { sides: 6 });
+  }
+  for (const f of [-1, 1]) { const z = f * 1.52; box(b, -1.15, 1.15, Y + .02, Y + .82, min(z, z - f * .1), max(z, z - f * .1), '#8a6a34'); box(b, -1.05, 1.05, Y + .1, Y + .74, min(z, z + f * .03), max(z, z + f * .03), '#191b1c'); }
+  addMatbaeRoof(b, { ridgeHalf: 4.55, slopeHalf: 2.75, eaveH: Y + .95, ridgeH: Y + 2.75, topH: Y + 3.2, addGlow: false, gableHex: red, addJapsang: false });
+  box(b, -4.45, 4.45, Y + 2.6, Y + 3.05, -.14, .14, '#2b3036'); // body of the ridge
+  await site(b, { id: 'npark-songnisan-beopjusa', name: '속리산 법주사 일주문', en: 'One-pillar Gate of Beopjusa, Songnisan', gu: '충북 보은군', enGu: 'Boeun, Chungbuk', lat: 36.538994, lon: 127.830459, ry: -.685, town: false, near: 1200, night: .5,
+    footprint: rect(-4.6, 4.6, -2.8, 2.8), coll: [[-3.45, -2.05, -1.75, 1.75, Y + 3], [2.05, 3.45, -1.75, 1.75, Y + 3]],
+    notes: 'Moved about 1 km up the valley from a stream junction in the village to the entrance point named Iljumun in OpenStreetMap (ODbL), with the heading of the path through it. Documented: the first gate of the temple on the Oritsup forest path, one row of columns, a name board reading the first temple of Hoseo (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001481424). Estimated, no usable photo or measured drawing was found: span, height, raking posts, brackets, gable roof and colours follow the usual form of such gates. The board carries no lettering.' });
 };
 
 for (const [id, f] of Object.entries(sites)) if (!only.length || only.includes(id)) await f();

@@ -50,6 +50,10 @@ npm install
 npm run dev            # http://localhost:5199
 ```
 
+### PC version in Unreal
+
+A high-end PC version is being built in the same repository. It shows the same Korea and runs the same rules, drawn by Unreal Engine 5. It is a developer project for now, without a download. Start with the [Unreal project](apps/unreal/README.md) and [what is connected and what is still missing](docs/PC-HANDOFF.md#connected).
+
 ## How to contribute
 
 Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details. Everyone's share of the work and our thanks are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
@@ -176,6 +180,10 @@ cd koreaworld-rpg
 npm install
 npm run dev            # http://localhost:5199
 ```
+
+### 언리얼 PC 버전
+
+같은 저장소에서 고사양 PC 버전을 함께 만들고 있습니다. 같은 한국과 같은 규칙을 언리얼 엔진 5로 그립니다. 아직은 개발용 프로젝트이고 내려받아 바로 하는 판은 없습니다. [언리얼 프로젝트](apps/unreal/README.md#한국어)와 [이어진 것과 남은 것](docs/PC-HANDOFF.md#connected)부터 보세요.
 
 ## 참여하는 방법
 

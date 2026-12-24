@@ -439,8 +439,11 @@ export function reverseWalk(route,o,alreadyHere) {
 //   식당과 공원은 실제 자료(가게: 상가정보 청크 간판과 목록, 공원: OpenStreetMap 공원 면)에서 지금 문을 연 곳. 그 시민의 단골인지는 모른다 (추정)
 export const NEAR_M = 1000;
 const nearM = d => d < 1000 ? `${Math.max(50, Math.round(d / 50) * 50)}m` : `${(d / 1000).toFixed(1)}km`;
-export function nearbyAnswer(stop, { eat, park, stopD } = {}) {
+// 26차 비평: 영어 화면에서 가게 이름이 로마자로만('Beogeoking') 나왔다. 영어일 때는 목록 이름 규칙(__i18n.name: 'Burger King', 'Yeokjeon Sundae Guk (역전순대국)')으로
+const nameOf = (l, k) => (globalThis.__i18n?.on && globalThis.__i18n.name ? globalThis.__i18n.name(l, k) : l);
+export function nearbyAnswer(stop, { eat: e0, park: p0, stopD } = {}) {
   const ok = p => p?.label && Number.isFinite(p.d) && p.d <= NEAR_M;
+  const eat = e0?.label ? { ...e0, label: nameOf(e0.label, 'shop') } : e0, park = p0?.label ? { ...p0, label: nameOf(p0.label, 'place') } : p0;
   if (ok(eat)) return ok(park) && park.label !== eat.label ? `밥은 ${eat.label}에서 자주 먹어요. 여기서 ${nearM(eat.d)}쯤이에요. 산책은 ${park.label} 쪽을 걸어요.` : `밥은 ${eat.label}에서 자주 먹어요. 여기서 ${nearM(eat.d)}쯤이에요.`;
   if (ok(park)) return `산책은 ${park.label} 쪽을 자주 걸어요. 여기서 ${nearM(park.d)}쯤이에요.`;
   if (stop?.label && Number.isFinite(stopD) && stopD <= NEAR_M) return `${stop.label} 쪽에 자주 가요. 여기서 ${nearM(stopD)}쯤이에요.`;

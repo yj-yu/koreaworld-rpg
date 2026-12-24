@@ -79,8 +79,80 @@ function buildRoom(p,shell,lights,H,half,hall,mid,back,accent) {
     shell.push([r*.134,.009,.118,r*Math.sin(a),H+.007,mid+r*Math.cos(a),oak,0,a]);
   }
   // Slab seams and stone inlay lead to the central fare bank.
-  for(let z=hall+.3;z<back;z+=1.65) shell.push([half*2,.009,.022,0,H+.004,z,0x797e7d]);
+  for(let z=hall+.3;z<back;z+=1.65) shell.push([half*2,.009,.022,0,H+.004,z,0x94928a]);
   for(const x of [-3.15,3.15]) shell.push([.116,.011,depth,x,H+.006,mid,wood?oak:ink]);
+}
+
+// Pale polished granite over the common floor slab. Kind 1 keeps the
+// platform shader's stone grain and lamp reflections.
+const granite=(shell,H,half,hall,back,tone)=>
+  shell.push([half*2-.3,.012,back-hall,0,H-.004,(hall+back)/2,tone,0,0,0,1]);
+
+// Self-service ticket machine facing the street doors. No operator marks.
+function kiosk(shell,lights,H,x,z,tone) {
+  shell.push([.64,.08,.46,x,H+.04,z,0x2b353d],[.6,1.02,.4,x,H+.58,z,0xe2e5e4],
+    [.6,.62,.1,x,H+1.36,z+.02,0xe2e5e4],[.52,.5,.03,x,H+1.36,z-.045,0x16212a],
+    [.6,.17,.2,x,H+1.755,z-.02,tone],[.62,.03,.2,x,H+1.1,z-.12,0xa6b1b9],
+    [.17,.24,.03,x+.16,H+.88,z-.21,0x2b353d],[.24,.09,.03,x-.13,H+.72,z-.21,0x2b353d]);
+  lights.push([.46,.4,.012,x,H+1.38,z-.062,0x3f7f9a],[.42,.07,.014,x,H+1.52,z-.066,0x9cc7d6]);
+  for(let i=0;i<3;i++) lights.push([.12,.09,.014,x+(i-1)*.14,H+1.33,z-.066,i?0x9fb4b8:0xb08a3a]);
+}
+
+// Rows of steel-framed seats, back to back in pairs.
+function seating(shell,H,x,z,n,tone) {
+  const steel=0xa6b1b9,w=n*.6;
+  shell.push([w,.07,.1,x,H+.36,z,steel]);
+  for(let i=0;i<=n;i+=3) shell.push([.06,.36,.07,x-w/2+Math.min(i,n-.2)*.6+.06,H+.18,z,steel],
+    [.07,.03,1.02,x-w/2+Math.min(i,n-.2)*.6+.06,H+.03,z,steel]);
+  for(let i=0;i<n;i++) {
+    const u=x+(i-(n-1)/2)*.6;
+    for(const k of [-1,1]) shell.push([.54,.055,.46,u,H+.44,z+k*.31,tone,k*.06],
+      [.54,.5,.05,u,H+.72,z+k*.1,tone,-k*.16]);
+  }
+  for(let i=0;i<=n;i++) shell.push([.04,.035,1,x+(i-n/2)*.6,H+.63,z,steel]);
+}
+
+// A lit interior behind the mullions of each concourse shop.
+function shopfront(shell,lights,kind,u,H,z) {
+  const warm=kind===0?0x6d5338:kind===2?0x5f676a:0x68706d;
+  lights.push([6.5,2.5,.02,u,H+1.4,z-.3,warm]);
+  const f=z-.325;
+  if(kind===2) {
+    // Luggage lockers, large doors at the bottom.
+    for(let i=0;i<10;i++) for(let j=0,y=.2;j<4;j++) {
+      const h=[.92,.62,.44,.44][j];
+      shell.push([.6,h-.03,.03,u+(i-4.5)*.632,H+y+h/2,f,(i+j*2)%5?0xd3d7d6:0x4f7f98],
+        [.03,.1,.03,u+(i-4.5)*.632+.22,H+y+h/2,f-.02,0x253647]);
+      y+=h;
+    }
+    return;
+  }
+  // Counter across the front, with fittings on the wall behind it.
+  shell.push([5.9,.94,.05,u,H+.6,f,[0x7a5335,0xe0e3df,0,0xd8dcdb,0x36566b,0xe0d3bd][kind]],
+    [6,.05,.09,u,H+1.09,f,0xe8e4d8]);
+  for(let i=0;i<5;i++) {
+    const x=u+(i-2)*1.25;
+    if(kind===0) {
+      lights.push([.86,.5,.012,x,H+2.24,f,i%2?0x23160f:0x2d1c12],[.6,.04,.014,x,H+2.36,f-.002,0xb7a27c],
+        [.6,.03,.014,x,H+2.24,f-.002,0x8d7a5c],[.6,.03,.014,x,H+2.14,f-.002,0x8d7a5c],
+        [.15,.12,.02,x+.6,H+1.86,f,0xffe2ae]);
+      shell.push([.44,.36,.05,x,H+1.31,f,[0xb7bdbf,0x3b3f43,0xb7bdbf,0x8a5a3a,0x3b3f43][i]]);
+    } else if(kind===1) {
+      for(let j=0;j<3;j++) {
+        shell.push([1.16,.03,.04,x,H+1.3+j*.42,f,0xf0f1ee]);
+        for(let k=0;k<4;k++) shell.push([.2,.18+.04*((k+i+j)%3),.03,x-.42+k*.28,H+1.42+j*.42,f,
+          [0x3f8d72,0xd9b04a,0x4d7fae,0xc7604d][(i*2+j+k)%4]]);
+      }
+    } else if(kind===5) {
+      lights.push([1,.92,.012,x,H+2,f,[0x3b6f7d,0x8f6a3a,0x3f6b4a,0x7b4a44,0x425d86][i]],
+        [.7,.05,.014,x,H+1.72,f-.002,0xc4c8c2],[.44,.16,.014,x+.2,H+2.12,f-.002,0xb6c3c0]);
+    } else {
+      shell.push([.46,.32,.05,x,H+1.33,f,0x253647],[.05,1.3,.04,x+.62,H+1.78,f,0xa6b1b9]);
+      lights.push([.4,.26,.012,x,H+1.33,f-.03,0x56839b]);
+      if(kind===4) lights.push([.9,.16,.012,x,H+2.4,f,0x8f6d25]);
+      else if(i%2) lights.push([1.5,.62,.012,x,H+2.15,f,0x2f5f86]);
+    }
+  }
 }
 
 export function furnishTerminal({root,face,station,path,shell,lights,H,mid,back,half}) {
@@ -90,6 +162,8 @@ export function furnishTerminal({root,face,station,path,shell,lights,H,mid,back,
   const timber=plan?.ceiling==='timber'||plan?.ceiling==='slats';
   const accent=timber?warm:style==='srt'?0x613651:plan?parseInt(station.primaryColor.slice(1),16):0x164d83;
   const {hall}=path;
+  granite(shell,H,half,hall,back,
+    ['wood','sand','pine','brick','clay','rose','vermilion'].includes(plan?.cladding)?0xcdc3b0:0xc9c7c0);
   if(plan) buildRoom(plan,shell,lights,H,half,hall,mid,back,accent);
   // Recess services along the rear of each wing. The straight axis,
   // central cross aisle and both paths to the transfer door stay open.
@@ -99,9 +173,10 @@ export function furnishTerminal({root,face,station,path,shell,lights,H,mid,back,
       // Alternate shop fronts and glazed office bays along the gallery.
       for(let i=0;i<3;i++) {
         const u=side*(19.5+i*6.9),tone=[0x754b36,0x23515a,0x42495c][i];
-        shell.push([6.76,3.61,.34,u,H+1.81,z,tone],[6.54,2.63,.18,u,H+1.36,z-.2,0x4f6c7a],
+        shell.push([6.76,3.61,.34,u,H+1.81,z,tone],[6.54,2.63,.18,u,H+1.36,z-.2,0x26333b],
           [6.82,.13,.85,u,H+3.47,z-.33,steel],[6.7,.23,.24,u,H+.13,z-.28,steel]);
         for(let j=-2;j<=2;j++) shell.push([.065,2.63,.19,u+j*1.28,H+1.36,z-.31,steel]);
+        shopfront(shell,lights,i+(side<0?3:0),u,H,z);
         lights.push([6.55,.05,.073,u,H+2.65,z-.36,0xffdcaa]);
         const [name,en]=[['카페','Coffee'],['약국','Pharmacy'],['물품보관함','Lockers'],
           ['종합안내','Information'],['매표소','Tickets'],['여행센터','Travel Center']][i+(side<0?3:0)];
@@ -186,6 +261,7 @@ export function furnishTerminal({root,face,station,path,shell,lights,H,mid,back,
         for(let i=.36;i<width;i+=1.19)
           shell.push([.061,2.53,.11,x-width/2+i,H+1.28,back-.7,steel]);
         const info=k===plan.tickets;
+        if(info && half>=23.4) for(let i=0;i<4;i++) kiosk(shell,lights,H,k*(16.5+i*.76),back-1.08,accent);
         face(root,'office',Math.min(3.8,width-.1),.51,x,H+2.84,back-.669,Math.PI)
           .paint(info?'종합안내':'카페',info?'Information':'Coffee');
       }
@@ -211,12 +287,23 @@ export function furnishTerminal({root,face,station,path,shell,lights,H,mid,back,
     const sign=face(root,'office',width,1.12,x,y,z+.096);
     sign.paint('나가는 곳   서울역광장','Exit   /   Seoul Station Square');
     // Inlaid granite seams and bronze perimeter strips on the main floor.
-    for(let u=-39;u<40;u+=2) shell.push([.018,.008,back-hall,u,H+.003,(hall+back)/2,0x70777c]);
-    for(let v=hall+1;v<back;v+=2) shell.push([80,.008,.018,0,H+.003,v,0x737c82]);
+    for(let u=-39;u<40;u+=2) shell.push([.018,.008,back-hall,u,H+.003,(hall+back)/2,0x99968d]);
+    for(let v=hall+1;v<back;v+=2) shell.push([80,.008,.018,0,H+.003,v,0x99968d]);
+    // Waiting seats and ticket machines clear of the door axes, the cross
+    // aisle at mid and the fare gates.
+    for(const side of [-1,1]) for(const v of [mid+5,mid+8.4]) {
+      seating(shell,H,side*25.4,v,14,0x41586b);
+      for(const [i,tone] of [0x3f7d5b,0x4d7fae,0x8a9298].entries())
+        shell.push([.4,.86,.42,side*(30.4+i*.42),H+.43,v,tone],[.42,.06,.44,side*(30.4+i*.42),H+.89,v,dark]);
+    }
+    for(let i=0;i<6;i++) kiosk(shell,lights,H,-14.8-i*.78,back-7,accent);
+    shell.push([4.8,.5,.12,-16.75,H+2.3,back-6.98,dark],[.07,2.05,.07,-14.4,H+1.03,back-6.8,steel],
+      [.07,2.05,.07,-19.1,H+1.03,back-6.8,steel]);
+    face(root,'office',4.7,.44,-16.75,H+2.3,back-7.05,Math.PI).paint('승차권 자동발매기','Ticket Machines');
     for(const side of [-1,1]) {
       const u=side*11;
       shell.push([.25,.009,back-hall,u,H+.005,(hall+back)/2,0x887358],
-        [1.04,15.58,.98,u,H+7.75,mid+4,0xb8bfc5],
+        [1.04,15.58,.98,u,H+7.75,mid+4,0xd3d6d6],
         [1.18,.98,1.12,u,H+.49,mid+4,steel]);
       for(const z of [mid-2,mid+7]) {
         shell.push([3.65,6,.125,u,H+9.3,z,side<0?0x10496a:0x4f807d]);

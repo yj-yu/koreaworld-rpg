@@ -138,7 +138,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       for (const z of [start,end]) {
         if (z===edge || (z===start && end===landing) || (z===landing && s>0)) continue;
         if (end===edge) {
-          shell.push([half-1.72,.44,.21,s*(half+1.72)/2,b+3.43,z,0x5c666a]);
+          shell.push([half-1.72,.44,.21,s*(half+1.72)/2,b+3.43,z,0xb4b9b6]);
           const marker=face(building,'passage',2.45,.55,s*4.8,b+2.935,z+.135);
           islandSigns.push(marker);
           const span=half-1.72,mid=s*(half+1.72)/2;
@@ -474,7 +474,6 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     [.102,.102,.04,-4.98,y+1.302,platform+.39,0xf83018],
     [.19,.062,.05,-4.65,y+1.302,platform+.358,ink]);
   for(let i=0;i<4;i++) safety.push([.285,.012,.016,-4.8,y+.344+.036*i,platform+.343,ink]);
-  mesh(hydrant,safety);
 
   for (const s of [-1,1]) {
     const x=s>0 ? 4.8 : -9.6;
@@ -503,8 +502,14 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     moulding.name='metro-waiting-seats';
     moulding.position.set(x,y,platform-.146);
     (s>0?furniture:building).add(moulding);
-    if(s>0) mesh(furniture,seats);
   }
+  // Area map and exit guide, one sheet and one draw for every bay.
+  const guide=face(platformRoom,'info',2.4,1.4,0,0,0);
+  guide.panel.removeFromParent();
+  const guides=new T.InstancedMesh(guide.panel.geometry,guide.panel.material,2);
+  guides.name=guide.panel.name;
+  guides.frustumCulled=false;
+  platformRoom.add(guides);
   const architecture=createArchitecture({T,parent:platformRoom,standard,mesh,lamps,y,platform,line,stripe});
   const board=suspended(building,'led',2.62,.406,-2.4,y+2.917,edge-2.16,y+3.55,false);
   const deckShell=mesh(building,shell);
@@ -719,7 +724,17 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       screen?.route(run,index);
       furniture.position.x=p.island?4.8:0;
       hydrant.visible=!p.island;
-      architecture.dock(run.order[index],p);
+      // The hydrant cabinet and seat frames share the draw of the walls.
+      architecture.dock(run.order[index],p,[...(p.island?[]:safety),
+        ...(p.island?seats.map(([w,h,d,x,...rest])=>[w,h,d,x+4.8,...rest]):seats)]);
+      const {boards}=architecture;
+      guides.visible=!!boards.length;
+      if(boards.length) {
+        guides.count=boards.length;
+        boards.forEach((x,i)=>guides.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y+1.67,platform+.172)));
+        guides.instanceMatrix.needsUpdate=true;
+        guide.paint(run.order[index],run,line,index);
+      }
       clerestory.visible=frames.visible=!!p.openAir;
       // Sinchon and Unyeon have daylight at the ends but run under
       // station buildings. Keep the solid wall opposite the platform.
@@ -765,6 +780,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       if(connectionPreview) removeTransfer(connectionPreview);
       screen?.dispose();
       benchMaterial.dispose();
+      guides.dispose();
       shadows.dispose();
       coach.dispose();
       approaches.clear();

@@ -183,7 +183,7 @@ export function replayAll() {
       assert.deepEqual([pay.hourlyWon, pay.firstHourEstimate], expected, occupation);
     }
   }
-  let worked = 0, changed = 0, unpaid = 0, allowances = 0;
+  let worked = 0, changed = 0, unpaid = 0, allowances = 0, owners = 0;
   for (const region of regions) for (const n of residents(region.key, now)) {
     assert.ok(!seen.has(n.uuid), 'citizen shared across areas');
     seen.add(n.uuid);
@@ -204,7 +204,9 @@ export function replayAll() {
       assert.equal(next.hourlyWon,rate);
       allowances++;
     } else if (selfEmployed) {
+      // A shop owner has no wage floor. The new year's minimum leaves the takings as they were.
       assert.equal(next.hourlyWon, past.hourlyWon, 'self-employed income for ' + n.uuid);
+      owners++;
     } else {
       assert.ok(past.hourlyWon >= minWageAt(midnight-1));
       assert.equal(next.hourlyWon, Math.max(past.hourlyWon, minWageAt(midnight)));
@@ -227,7 +229,7 @@ export function replayAll() {
   }
   const full = nation(sample);
   assert.equal(full.count, seen.size);
-  assert.ok(worked > 0 && unpaid > 0 && allowances > 0);
+  assert.ok(worked > 0 && unpaid > 0 && allowances > 0 && owners > 0);
   assert.ok(changed > 0 && changed < seen.size, 'hourly estimates follow the replay date');
   assert.equal(provinces.length, 17);
   assert.deepEqual(new Set(full.economy.map(r => r.sido)), new Set(provinces));

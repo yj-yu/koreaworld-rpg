@@ -23,7 +23,7 @@ import { thinLine } from '../public/lib/thin-line.js';
 
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
-export const POLE = { H: 11.6, SPACING: 40, START: 17, EDGE: 1.2, JUNCTION: 8, TRANSFORMER_P: 0.25, CLS: [4, 5, 6] };
+export const POLE = { H: 11.6, SPACING: 40, START: 10, EDGE: 1.2, JUNCTION: 8, JUNCTION_ALLEY: 5, TRANSFORMER_P: 0.25, CLS: [3, 4, 5, 6], C3_MAX_W: 9 };
 // Wires (spans, telecom bundles, service drops) and the bank of three transformers: public/app-ext/service-drops.js, outside the bundle
 
 // 순수 배치(three 비의존, 노드 검사용). roads: 전봇대를 세울 roadSegs({c,w,bridge,pts:[[x,z],…]}),
@@ -54,9 +54,11 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
   const out = [];
   for (const r of roads) {
     yield;
-    if (![4, 5, 6].includes(r.c) || r.bridge || !r.pts || r.pts.length < 2) continue;
+    // Two lane tertiary streets (c3, up to 9 m drawn) keep their overhead lines in Seoul too: Garosu-gil, Seongsu, Haebangchon,
+    //   Sinchon side streets all show poles in street view. Wider ones are mostly underground (estimate; KEPCO line records not used).
+    if (!([4, 5, 6].includes(r.c) || r.c === 3 && r.w <= 9) || r.bridge || !r.pts || r.pts.length < 2) continue;
     const side = hash(r.pts[0][0], r.pts[0][1]) < 0.5 ? 1 : -1, off = r.w / 2 + 1.2;
-    let a = 17, last = null, ends = [r.pts[0], r.pts.at(-1)]; // last: 이 길에서 직전에 선 기둥
+    let a = 10, last = null, ends = [r.pts[0], r.pts.at(-1)]; // last: 이 길에서 직전에 선 기둥
     for (let i = 1; i < r.pts.length && out.length < maxCount; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Mhypot(bx - ax, bz - az);
       if (L < 0.01) continue;
@@ -76,7 +78,7 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
         if (!found) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
         //, 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
-        const J = 8;
+        const J = r.c > 3 ? 5 : 8; // alley poles often stand right at the corner, outside both road surfaces
         const endNear = (ex, ez, s) => Mhypot(ex - x, ez - z) < J && !(Mabs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Mhypot(e[0] - ex, e[1] - ez) < 0.5));
         if (near(qx, qz, J, s => s.r !== r && (Mabs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
         const y = heightAt(x, z);

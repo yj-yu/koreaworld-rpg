@@ -37,6 +37,11 @@ body:is(.ui-modal,.photo-mode,.map-open) #quest-hud,
 body:has(#quest-modal[style*="flex"],#ui-menu.open,#ph.on,#hud.xp,#koop-mot-hud,#ui-nearby[open],#koop-bd) #quest-hud { visibility:hidden; }
 @media(max-width:1290px) {
   body.explore #quest-hud { top:calc(var(--profile-top) + 68px); right:var(--end-x); left:auto; }
+  /* 같은 오른쪽 자리에 뜨는 하루 장면 카드는 일 카드 바로 아래에 둔다. */
+  @supports (top:anchor(bottom)) {
+    body.explore:not(.mb-touch) #quest-hud { anchor-name:--quest-hud; }
+    body.explore:not(.mb-touch):has(#quest-hud[style*="block"]) #god-vg { top:calc(anchor(--quest-hud bottom) + 8px); }
+  }
 }
 body.explore.mb-port #quest-hud {
   left:var(--edge-x); right:auto; top:calc(var(--follow-y,var(--hud-top)) + 10px);
@@ -164,3 +169,15 @@ body.mb-touch #quest-modal #q-body[data-section=guide] kbd+span {display:block;m
 #quest-hud button[data-qact=auto] { background: #fbbf24; color: #172033; }
 #quest-hud[data-hotkey=Z] button[data-qact=auto]::after { content: 'Z'; margin-left: 6px; padding: 0 4px; border: 1px solid #92400e70; border-radius: 4px; }
 #quest-hud button:active { transform: scale(.96); }
+/* 일의 한 줄(연속, 팁)과 영수증: 조각마다 줄바꿈되고 버튼 위에 작게 선다 */
+#quest-hud .qh-shift { display:flex; flex-wrap:wrap; gap:0 10px; margin-top:4px; font-size:var(--detail-type,12px); line-height:1.5; }
+#quest-hud .qh-shift span:first-child { color:var(--task-accent); font-weight:700; }
+#quest-hud button[data-qact=more] { background:var(--task-text); color:#09121d; min-height:var(--primary-size); }
+#quest-modal .q-rank { display:flex; flex-wrap:wrap; gap:0 12px; margin-top:6px; }
+#quest-modal .q-rank span:first-child { color:var(--gold,#ffdc8e); font-weight:700; }
+#quest-hud .qh-acts button { white-space:nowrap; }
+body.mb-port #quest-hud .qh-acts { gap:6px; margin-top:7px; }
+body.mb-port #quest-hud .qh-acts button { padding:4px 7px; }
+body.mb-port #quest-hud .qh-acts button[data-qact=cancel] { flex:none; }
+/* 휴대폰 세로: 펼친 퀘스트 칸이 길어지면 접힌 소원 단추는 조이스틱 바로 위로 내려간다 */
+body.mb-touch.mb-port:has(#quest-hud[style*="block"] .qh-top[aria-expanded=true]) #god-wish.min { bottom:calc(env(safe-area-inset-bottom,0px) + 150px); }

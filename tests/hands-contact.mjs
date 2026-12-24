@@ -1,0 +1,63 @@
+// The player's hands and body in the street: how bodies share a push, who falls, how a hand reaches a thing and lets go, and
+// that every park seat tells how high it is (without that the realistic player stood inside the bench).
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { massOf, collide, balance, createContact, TOUCH } from '../public/interact/contact.js';
+import { createHands, spotOf, THINGS, GYM } from '../public/interact/hands.js';
+import { streetPropsNear } from '../public/interact/city-interact.js';
+import { CONTACT_MOVES } from '../public/people/contact-moves.js';
+
+const V = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } });
+const world = () => {
+  const st = { pos: V(), yaw: 0, mode: 'walk', onGround: true, vy: 0, walkPhase: 0, seat: null, doing: null }, velVec = V(), keys = new Set(), npc = { active: [], crowd: [] }, g = { npc, surfaceAt: () => 0, getPerson: () => null };
+  const hands = createHands({ st, keys, velVec, coll: null, G: () => g }), contact = createContact({ st, velVec, coll: null, G: () => g });
+  Object.assign(g, { hands, contact }); return { st, velVec, keys, npc, g, hands, contact };
+};
+const adult = (o = {}) => ({ x: 0, y: 0, z: .4, yaw: 0, hs0: 0, npc: { age: 40, gender: 'm' }, ...o });
+
+// ---- pushes
+{
+  assert.ok(massOf({ age: 8 }) < massOf({ age: 40, gender: 'f' }) && massOf({ age: 40, gender: 'f' }) < massOf({ age: 40, gender: 'm' }));
+  const v = collide(5, 73, 58); assert.ok(Math.abs(v.me * 73 - v.them * 58) < 1e-9, 'what one loses the other gains'); assert.ok(v.them > v.me);
+  assert.equal(balance({ age: 10 }), Infinity, 'children never fall'); assert.ok(balance({ age: 80 }) < balance({ age: 30 }));
+
+  const w = world(), a = adult(); w.npc.active.push(a);
+  w.velVec.set(0, 0, 1.4); const soft = w.contact.meet(a, 1 / 60); assert.ok(soft > .1 && soft < .5, `walking pace ${soft}`); assert.ok(a.shv && !a.shv.fall); assert.equal(w.hands.reacting, 'bumped');
+  const z = a.z; for (let i = 0; i < 90; i++) w.contact.step(1 / 60); assert.ok(a.z - z > .05 && a.z - z < .6, `pushed a step ${a.z - z}`); assert.equal(a.shv, undefined, 'over after a moment');
+
+  const r = world(), b = adult(); r.npc.active.push(b); r.velVec.set(0, 0, 6.5); const hard = r.contact.meet(b, 1 / 60);
+  assert.ok(hard > .8 && b.shv.fall && b.kdT > 7, 'a full run knocks an adult over'); r.contact.walked(1 / 60); assert.ok(r.velVec.z < 4, 'and stops the runner');
+  const kid = adult({ npc: { age: 9 } }), k = world(); k.velVec.set(0, 0, 6.5); k.contact.meet(kid, 1 / 60); assert.ok(!kid.shv.fall && !kid.kdT, 'a child stays on their feet');
+
+  // a hand up: walks over, reaches, and only the touch starts the rise
+  r.velVec.set(0, 0, 0); r.st.pos.z = -.9; for (let i = 0; i < 60; i++) { b.kdT -= 1 / 60; r.contact.step(1 / 60); }
+  let up = null; r.contact.help(b).then(ok => { up = ok; }); let touched = -1;
+  for (let i = 0; i < 400; i++) { if (r.st.seat) r.st.seat(1 / 60); if (b.shv?.held && touched < 0) { touched = i; assert.ok(b.kdT <= 1.5); } b.kdT = Math.max(0, b.kdT - 1 / 60); r.contact.step(1 / 60); }
+  await null; await null; await null; assert.ok(touched > 5, 'the hand needs time to get there'); assert.equal(up, true); assert.equal(r.st.seat, null, 'and lets go');
+  const gap = Math.hypot(b.x - r.st.pos.x, b.z - r.st.pos.z); assert.ok(gap < 1.6 && gap >= TOUCH - .1, `close enough to hold a hand, ${gap} m`);
+}
+// ---- hands
+{
+  const w = world(), p = { x: 0, y: 1.1, z: 2 }, seen = []; let done = null;
+  w.hands.do('use_at', p, { touch: () => seen.push(w.st.seat.doing.arg.k), hold: .3 }).then(ok => { done = ok; });
+  assert.ok(w.hands.busy); assert.equal(w.st.seat.doing, null, 'walks first');
+  let t = 0; while (w.st.seat && t < 6) { w.st.seat(1 / 60); t += 1 / 60; } await null;
+  assert.ok(seen.length === 1 && seen[0] > .9, 'touch comes once, with the hand on the thing'); assert.equal(done, true); assert.ok(t < 4, `took ${t}`); assert.ok(Math.abs(w.st.pos.z - 1.48) < .1); assert.ok(!w.hands.busy);
+
+  let off = null; w.hands.do('use_at', { x: 0, y: 1, z: 4 }).then(ok => { off = ok; }); w.st.seat(1 / 60); w.keys.add('KeyW'); assert.equal(w.st.seat(1 / 60), false, 'moving always wins'); await null; assert.equal(off, false); assert.equal(w.st.seat, null);
+  w.keys.clear(); w.st.mode = 'drive'; assert.equal(await w.hands.do('use_at', p), false); assert.equal(w.hands.react('bow'), false);
+  w.st.mode = 'walk'; assert.ok(w.hands.react('bow', { seconds: .5 })); for (let i = 0; i < 40; i++) w.hands.step(1 / 60); assert.equal(w.st.doing, null, 'a passing movement ends by itself');
+  w.velVec.set(0, 0, 0); w.st.pos.set(0, 0, 0); w.st.yaw = 0; w.hands.look({ x: 2, z: 0 }); for (let i = 0; i < 60; i++) w.hands.step(1 / 60); assert.ok(Math.abs(w.st.yaw - Math.PI / 2) < .1, 'turns to who is spoken to');
+}
+// ---- the things themselves
+{
+  const s = spotOf({ px: 10, pz: 5, y: 1, yaw: Math.PI / 2 }, [0, 1, .5]); assert.ok(Math.abs(s.x - 10.5) < 1e-9 && Math.abs(s.z - 5) < 1e-9 && s.y === 2);
+  for (const [k, m] of [...Object.entries(THINGS), ...Object.entries(GYM)]) assert.ok(CONTACT_MOVES.includes(m.do), `${k}: ${m.do}`);
+  const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url))), seats = J.slots.filter(s => s[1] === 'seat');
+  assert.ok(seats.length >= 4); for (const s of seats) assert.ok(s[7] > .35 && s[7] < .6, `${s[0]} has no seat height`);
+  const m = { name: seats[0][0], count: 1, visible: true, instanceMatrix: { array: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } }, out = [];
+  streetPropsNear(J.slots, n => n === m.name ? m : null, 0, 1, out, 12, 0); assert.equal(out[0].seatHeight, seats[0][7]);
+  const src = fs.readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8'), names = [...src.matchAll(/^ {2}(?:async )?function (\w+)\(/gm)].map(x => x[1]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], 'no function is written over by a later one');
+}
+console.log('hands and contact ok');

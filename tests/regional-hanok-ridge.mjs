@@ -47,7 +47,9 @@ globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 const built = [];
 try {
   await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
+  // The road structures bring the rooftop tanks along, as in the game.
+  await self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE,
+    structs: new Uint8Array(fs.readFileSync('public/data/road-structures.bin')).buffer, sm: new URL('../public/structs/road-structs.js', import.meta.url).href } });
   await ready;
   for (const r of raws) {
     last = null;

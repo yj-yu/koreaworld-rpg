@@ -1117,15 +1117,15 @@ const CAVES_WATERFALLS_SITES = [
   {
     id: 'waterfall-seogwipo-cheonjeyeon',
     variant: 'waterfall-deck',
-    name: '서귀포 천제연폭포 선임교 광장',
-    enName: 'Seogwipo Cheonjeyeon Waterfall Seonimgyo Plaza',
+    name: '서귀포 천제연 제2폭포',
+    enName: 'Seogwipo Cheonjeyeon Second Waterfall',
     gu: '제주 서귀포시',
     enGu: 'Seogwipo, Jeju',
     lat: 33.2508,
     lon: 126.4184,
     scale: 1.0,
     ry: -0.35,
-    tcLabel: '동굴 폭포 서귀포 천제연폭포 선임교 광장',
+    tcLabel: '동굴 폭포 서귀포 천제연 제2폭포',
   },
   {
     id: 'waterfall-pocheon-bidulginang',

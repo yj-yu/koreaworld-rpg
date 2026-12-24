@@ -24,9 +24,8 @@ export class Shape {
   // Everything made inside fn is turned about Y, tilted about X, then moved.
   at(x, y, z, yaw, fn, tilt = 0, roll = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), cr = Math.cos(roll), sr = Math.sin(roll), up = this.stack.at(-1), un = this.turnN.at(-1);
-    const spin = ([a, b, d]) => {
-      [a, b] = [a * cr - b * sr, a * sr + b * cr];
-      const b2 = b * ct - d * st, d2 = b * st + d * ct;
+    const spin = p => {
+      const a = p[0] * cr - p[1] * sr, b = p[0] * sr + p[1] * cr, d = p[2], b2 = b * ct - d * st, d2 = b * st + d * ct;
       return [a * c + d2 * s, b2, -a * s + d2 * c];
     };
     this.stack.push(p => { const q = spin(p); return up([q[0] + x, q[1] + y, q[2] + z]); });
@@ -44,11 +43,18 @@ export class Shape {
     return this;
   }
   tri(a, b, c, col, na, nb, nc) {
-    const f = unit(cross(sub(b, a), sub(c, a)));
-    if (!Number.isFinite(f[0]) || Math.hypot(...cross(sub(b, a), sub(c, a))) < 1e-9) return;
+    const e = cross(sub(b, a), sub(c, a)), f = unit(e);
+    if (!Number.isFinite(f[0]) || Math.hypot(e[0], e[1], e[2]) < 1e-9) return;
     const o = this.P.length / 3, C = rgb(col), m = this.stack.at(-1), t = this.turnN.at(-1);
-    for (const [p, n] of [[a, na ? unit(na) : f], [b, nb ? unit(nb) : f], [c, nc ? unit(nc) : f]]) { this.P.push(...m(p)); this.N.push(...t(n)); this.C.push(...C); this.X.push(Object.fromEntries(Object.entries(this.extra).map(([k, v]) => [k, typeof v === 'function' ? v(p) : v]))); }
+    if (this.exFrom !== this.extra) { this.exFrom = this.extra; this.exList = Object.entries(this.extra); }
+    this.vert(a, na ? unit(na) : f, C, m, t); this.vert(b, nb ? unit(nb) : f, C, m, t); this.vert(c, nc ? unit(nc) : f, C, m, t);
     this.I.push(o, o + 1, o + 2);
+  }
+  vert(p, n, C, m, t) {
+    const q = m(p), r = t(n), L = this.exList, x = {};
+    this.P.push(q[0], q[1], q[2]); this.N.push(r[0], r[1], r[2]); this.C.push(C[0], C[1], C[2]);
+    for (let i = 0; i < L.length; i++) { const v = L[i][1]; x[L[i][0]] = typeof v === 'function' ? v(p) : v; }
+    this.X.push(x);
   }
   quad(a, b, c, d, col, n) { this.tri(a, b, c, col, ...(n ? [n[0], n[1], n[2]] : [])); this.tri(a, c, d, col, ...(n ? [n[0], n[2], n[3]] : [])); }
   // Convex or simple flat outline, seen counterclockwise from its front.
@@ -157,13 +163,34 @@ export class Shape {
   }
   // Vertices shared by position, normal and colour.
   mesh() {
-    const ids = new Map(), P = [], N = [], C = [], I = [], X = [];
-    for (const i of this.I) {
-      const v = [this.P, this.N, this.C].map(a => a.slice(i * 3, i * 3 + 3)), k = v.flat().map(q => Math.round(q * 1e4)).join() + (this.X[i] && Object.keys(this.X[i]).length ? JSON.stringify(this.X[i]) : '');
-      if (!ids.has(k)) { ids.set(k, P.length / 3); P.push(...v[0]); N.push(...v[1]); C.push(...v[2]); X.push(this.X[i]); }
-      I.push(ids.get(k));
-    }
+    const { src, idx } = this.weld(), P = [], N = [], C = [], X = [], I = Array.from(idx);
+    for (const i of src) { const o = i * 3; P.push(this.P[o], this.P[o + 1], this.P[o + 2]); N.push(this.N[o], this.N[o + 1], this.N[o + 2]); C.push(this.C[o], this.C[o + 1], this.C[o + 2]); X.push(this.X[i]); }
     return { P, N, C, I, X };
+  }
+  // Which vertices merge: src is the kept vertex per new number, idx the triangles in new numbers.
+  // Rounded values go in a hash table instead of a text key per vertex; tags still compare as JSON text.
+  weld() {
+    const ni = this.I.length, idx = new Uint32Array(ni), src = new Int32Array(ni), R = new Float64Array(ni * 9), T = [];
+    let cap = 16; while (cap < ni * 2) cap *= 2;
+    const table = new Int32Array(cap).fill(-1), mask = cap - 1, A = [this.P, this.N, this.C];
+    let n = 0;
+    for (let q = 0; q < ni; q++) {
+      const i = this.I[q], o = n * 9, x = this.X[i], tag = x && Object.keys(x).length ? JSON.stringify(x) : '';
+      let h = 0;
+      for (let j = 0; j < 9; j++) {
+        const r = Math.round(A[j / 3 | 0][i * 3 + j % 3] * 1e4) + 0; // -0 counts as 0, as in text
+        R[o + j] = r;
+        h = Math.imul(h ^ (r | 0), 0x9E3779B1) ^ Math.imul((r / 4294967296) | 0, 0x85EBCA6B);
+      }
+      let s = (h ^ h >>> 15) & mask, hit = -1;
+      for (let e; (e = table[s]) >= 0; s = (s + 1) & mask) {
+        let j = 0; for (const b = e * 9; j < 9; j++) { const u = R[b + j], w = R[o + j]; if (u !== w && (u === u || w === w)) break; }
+        if (j === 9 && T[e] === tag) { hit = e; break; }
+      }
+      if (hit < 0) { table[s] = hit = n; src[n] = i; T[n++] = tag; }
+      idx[q] = hit;
+    }
+    return { src: src.subarray(0, n), idx };
   }
 }
 
@@ -171,9 +198,23 @@ export function build(model, level) { const s = new Shape(level); model(s, s.pic
 
 // The same as a geometry. extra: attributes besides position, normal and colour, { name: value where a face was not tagged }.
 export function geometry(THREE, model, level, extra = {}) {
-  const { P, N, C, I, X } = build(model, level), g = new THREE.BufferGeometry(), put = (k, a, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-  put('position', P, 3); put('normal', N, 3); put('color', C, 3);
-  for (const [k, none] of Object.entries(extra)) put(k, X.flatMap(x => x[k] ?? none), Array.isArray(none) ? none.length : 1);
-  g.setIndex(I);
+  const s = new Shape(level); model(s, s.pick);
+  const { src, idx } = s.weld(), n = src.length, g = new THREE.BufferGeometry(), put = (k, a, m) => g.setAttribute(k, new THREE.BufferAttribute(a, m));
+  // written straight into typed arrays of the right size
+  for (const [k, A] of [['position', s.P], ['normal', s.N], ['color', s.C]]) {
+    const out = new Float32Array(n * 3);
+    for (let q = 0; q < n; q++) { const o = src[q] * 3; out[q * 3] = A[o]; out[q * 3 + 1] = A[o + 1]; out[q * 3 + 2] = A[o + 2]; }
+    put(k, out, 3);
+  }
+  for (const [k, none] of Object.entries(extra)) {
+    let len = 0;
+    for (let q = 0; q < n; q++) { const v = s.X[src[q]][k] ?? none; len += Array.isArray(v) ? v.length : 1; }
+    const out = new Float32Array(len);
+    let w = 0;
+    for (let q = 0; q < n; q++) { const v = s.X[src[q]][k] ?? none; if (Array.isArray(v)) for (let j = 0; j < v.length; j++) out[w++] = v[j]; else out[w++] = v; }
+    put(k, out, Array.isArray(none) ? none.length : 1);
+  }
+  // the same type as setIndex(array): every kept vertex is used, so the largest number is n - 1
+  g.setIndex(new THREE.BufferAttribute(n - 1 >= 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
   return g;
 }

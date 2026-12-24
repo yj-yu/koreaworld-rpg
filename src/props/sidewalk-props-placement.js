@@ -337,7 +337,8 @@ export function* placeBoulevardTreesSteps({
         if (a) a.push(v); else g.set(k, [v]);
       }
   };
-  let it = 0;
+  let it = 0, S = new Float64Array(9 * 256), nS = 0;
+  const sR = [];
   for (const r of roads) {
     if (!(++it & 31)) yield;
     if (r.c > 5 || !r.pts || r.pts.length < 2) continue;
@@ -348,7 +349,12 @@ export function* placeBoulevardTreesSteps({
       if (L < 0.5) continue;
       const x0 = Math.min(ax, bx) - m, x1 = Math.max(ax, bx) + m, z0 = Math.min(az, bz) - m, z1 = Math.max(az, bz) + m;
       if (x0 > cx + reach || x1 < cx - reach || z0 > cz + reach || z1 < cz - reach) continue;
-      addG(rGrid, x0, z0, x1, z1, { c: r.c, w: r.w, br: !!r.bridge, ax, az, bx, bz, ux: (bx - ax) / L, uz: (bz - az) / L, r });
+      // 선분은 객체 대신 숫자 표(S)의 번호로 격자에 넣는다: 여러 프레임에 걸쳐 살아 오래된 쓰레기가 되던 선분 객체를 없앤다 (결과 같음)
+      if ((nS + 1) * 9 > S.length) { const T = new Float64Array(S.length * 2); T.set(S); S = T; }
+      const o = nS * 9;
+      S[o] = ax; S[o + 1] = az; S[o + 2] = bx; S[o + 3] = bz; S[o + 4] = (bx - ax) / L; S[o + 5] = (bz - az) / L; S[o + 6] = r.w; S[o + 7] = r.c; S[o + 8] = r.bridge ? 1 : 0;
+      sR.push(r);
+      addG(rGrid, x0, z0, x1, z1, nS++);
     }
   }
   for (const b of blds) {
@@ -362,15 +368,15 @@ export function* placeBoulevardTreesSteps({
   }
   const qOk = (qx, qz, self) => {
     const a2 = rGrid.get(key(Math.floor(qx / CELL), Math.floor(qz / CELL)));
-    if (a2) for (const s of a2) if (s.r !== self && ptSegD(qx, qz, s.ax, s.az, s.bx, s.bz) < s.w * 0.5 + 0.5) return false;
+    if (a2) for (let n = 0; n < a2.length; n++) { const k = a2[n], o = k * 9; if (sR[k] !== self && ptSegD(qx, qz, S[o], S[o + 1], S[o + 2], S[o + 3]) < S[o + 6] * 0.5 + 0.5) return false; }
     return true;
   };
   const rOk = (x, z, ux, uz, self, mx, mz, ox, oz) => {
     const a = rGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-    if (a) for (const s of a) {
-      const d = ptSegD(x, z, s.ax, s.az, s.bx, s.bz), hw = s.w * 0.5;
-      if (s.br && d < hw + 3.5 || d < hw + 0.7) return false;
-      if (s.r !== self && s.c <= 4 && Math.abs(ux * s.ux + uz * s.uz) < 0.85 && d < hw + 10.5) return false;
+    if (a) for (let n = 0; n < a.length; n++) {
+      const k = a[n], o = k * 9, d = ptSegD(x, z, S[o], S[o + 1], S[o + 2], S[o + 3]), hw = S[o + 6] * 0.5;
+      if (S[o + 8] && d < hw + 3.5 || d < hw + 0.7) return false;
+      if (sR[k] !== self && S[o + 7] <= 4 && Math.abs(ux * S[o + 4] + uz * S[o + 5]) < 0.85 && d < hw + 10.5) return false;
     }
     return qOk(mx, mz, self) && qOk(ox, oz, self);
   };

@@ -1,0 +1,19 @@
+{
+  "id": "npark-songnisan-beopjusa",
+  "kind": "landmark",
+  "name": "One-pillar Gate of Beopjusa, Songnisan (속리산 법주사 일주문)",
+  "files": [
+    "models/heroes/npark-songnisan-beopjusa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.830459,
+    36.538994
+  ],
+  "notes": "Moved about 1 km up the valley from a stream junction in the village to the entrance point named Iljumun in OpenStreetMap (ODbL), with the heading of the path through it. Documented: the first gate of the temple on the Oritsup forest path, one row of columns, a name board reading the first temple of Hoseo (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001481424). Estimated, no usable photo or measured drawing was found: span, height, raking posts, brackets, gable roof and colours follow the usual form of such gates. The board carries no lettering."
+}

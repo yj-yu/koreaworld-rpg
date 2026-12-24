@@ -19,7 +19,7 @@ assert.equal(citizenLook(c, { tempC: 30 }).top, citizenLook(c, { month: 7 }).top
 globalThis.__game = g0;
 assert.ok(tops({ month: 1 }).size > 2 && seasonOf(1) === 'w');
 // 겨울 겉옷 (look.js dress, 추정): 거리 시민은 체감 8도 아래에서 검정 위주 패딩, 코트 색. 어두운 겉옷이 절반을 넘고, 한 색(hex)이 13%를 넘지 않고,
-// 살색에 가까운 옷이 없고(avatar-look 시험), 직장인 체형(정장 윗옷)은 누비지 않고, 봄가을과 여름에는 패딩이 없다
+// 살색에 가까운 옷이 없고(avatar-look 시험), 직장인은 패딩과 코트가 반씩이고(예전 몸의 정장 윗옷은 누비지 않고), 봄가을과 여름에는 패딩이 없다
 {
   const { isDark, TIGHTS } = await import('../public/avatar/look.js'), { trimFor, PUFFER } = await import('../public/avatar/collection.js');
   const groups = ['office', 'youth', 'senior', 'worker', 'child'], N = 5000, hex = new Map(), trim = { w: {}, m: {}, s: {} };
@@ -34,7 +34,7 @@ assert.ok(tops({ month: 1 }).size > 2 && seasonOf(1) === 'w');
   assert.ok(dark / N > .5 && dark / N < .75, 'dark winter coats ' + dark / N);
   assert.ok(Math.max(...hex.values()) / N < .13 && hex.size >= 25, 'one coat colour dominates');
   const share = g => (trim.w[g].puffer || 0) / (N / 5);
-  assert.ok(share('youth') > .65 && share('child') > .65 && share('senior') > .5 && !trim.w.office.puffer, 'puffer share by group');
+  assert.ok(share('youth') > .65 && share('child') > .65 && share('senior') > .5 && share('office') > .45 && share('office') < .65, 'puffer share by group');
   assert.ok(!trim.w.youth.track && !trim.w.youth.argyle && !trim.w.youth.varsity && trim.w.office.check > 0, 'knit patterns hidden under coats');
   assert.equal(trimFor('m-casualhoodie-top', 'puffer'), 'puffer'); assert.equal(trimFor('f-casual-top', 'puffer'), 'puffer'); assert.equal(trimFor('m-suit-top', 'puffer'), '');
   assert.ok(PUFFER.includes('ivory') && PUFFER.includes('ink') && /^#[0-9a-f]{6}$/.test(TIGHTS) && isDark(TIGHTS));

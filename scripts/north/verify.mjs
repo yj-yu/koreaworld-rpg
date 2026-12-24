@@ -1326,6 +1326,26 @@ async function checkPromenades(p,collider,px,pz,traffic,bridge) {
     }
   }
   if(steps)assert.ok(turns>0,'No turn exercised');
+  // On short paths everyone can pause at once. Require a real stride
+  // by one of the same people. A replacement or sideways drift cannot pass.
+  if(sim.live && sim.stats.stop===sim.live && !sim.stats.walk) {
+    const paused=[];
+    for(let j=0;j<sim.N;j++)if(sim.ch[j])paused.push({j,seed:sim.seed[j]});
+    // At 20 Hz, allow the 2.5 s turn pause and a four-frame distant update.
+    // An ordinary stop by a building (STOP) may take another 12 seconds.
+    const limit=54+(paused.some(({j})=>sim.st[j]===sim.STATES.STOP)?240:0);
+    let resumed=false;
+    for(let t=0;t<limit && !resumed;t++){
+      for(const a of paused){a.path=sim.ch[a.j];a.s=sim.s[a.j];}
+      sim.frame(.05,env);
+      resumed=paused.some(({j,seed,path,s})=>{
+        if(!path || sim.ch[j]!==path || sim.seed[j]!==seed || sim.st[j]!==sim.STATES.WALK)return false;
+        const stride=(sim.s[j]-s)*sim.d[j];
+        return stride>=.02 && stride<.4;
+      });
+    }
+    assert.ok(resumed,'No stride after pause at '+p.key);
+  }
   assert.ok(sim.live && sim.stats.walk,p.key);
   assert.equal(sim.stats.taxis+sim.stats.hails,0);
   for(let i=0;i<sim.N;i++)if(sim.ch[i]) {

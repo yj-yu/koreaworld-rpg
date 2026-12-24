@@ -1,0 +1,19 @@
+{
+  "id": "hanam-city-hall",
+  "kind": "landmark",
+  "name": "Hanam City Hall (하남시청)",
+  "files": [
+    "models/heroes/hanam-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.21496,
+    37.53934
+  ],
+  "notes": "Original Blender model of the main building with its council hall and front terrace. Site and ground plan from public map outlines (OpenStreetMap and Overture Maps, ODbL). The spindle plan, white lens shaped roof over the curved front, round stair towers, glass domes, square roof lights, green and brown roof yards, stepped rear block, round council hall and star shaped green terrace on the plaza follow Esri World Imagery, viewed only. Main height 19.4 m from Overture; other heights are judged from shadows. No photo from the ground could be viewed: storey pattern, wall materials, windows, main doors, canopies and lighting are plain estimates (est 1, approxDims, approxFacade). No copied imagery, textures, lettering or logos. Generated via scripts/blender/gen_hero_hanam_city_hall.py."
+}

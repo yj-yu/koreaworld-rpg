@@ -390,7 +390,8 @@ function alley(s, pick) {
 // Pad-mounted transformer cabinet: 1.7 x 0.95 x 1.3 m. White parts take the instance colour; long side with the plates faces +Z.
 function cabinet(s, pick) {
   const l = 1.7, d = .95, h = 1.3, SEAM = [.3, .32, .3], VENT = [.42, .44, .42], K = [.12, .12, .12], far = s.level === 2;
-  s.box(0, 0, 0, l + .16, .12, d + .16, [.72, .72, .7], { skip: 'b', bevel: pick(.02, 0, 0) });
+  // The plinth goes .3 m into the ground: the box stands level with the highest corner of a sloping pavement (ground-boxes.js).
+  s.box(0, -.3, 0, l + .16, .42, d + .16, [.72, .72, .7], { skip: 'b', bevel: pick(.02, 0, 0) });
   s.box(0, .12, 0, l - .06, .05, d - .06, SEAM, { skip: 'tb' });
   s.box(0, .17, 0, l, h - .24, far ? d + .022 : d, WHITE, { skip: 'tb' });
   // Low roof falling to both sides, with a drip edge.
@@ -544,7 +545,10 @@ function speed(s, pick) {
   if (!far) for (const q of [-.17, .17]) { s.box(0, y + q - .02, .032, .4, .04, .026, B, { skip: 'f' }); s.box(0, y + q - .025, -.004, .105, .05, .1, B, { skip: 'f' }); if (!s.level) for (const x of [-.042, .042]) s.at(x, y + q, -.055, Math.PI, () => s.disc(0, 0, 0, .009, 6, P)); }
 }
 
-// School zone fence, one 2 m panel stretched to its run: posts at +-0.97, rails, bars and a plain white band towards the kerb.
+// School zone fence, one 2 m panel stretched to its run: posts at +-0.97, rails and bars, and the 어린이 보호구역 plate that a few
+// panels carry (school-zone.js folds it away on the others). The plate faces both ways and shows the name plate of the zone sign's texture.
+// uv: 0 to 1 lettered face, -2 back and clamps of the plate, -1 the fence itself. That a plate hangs on both sides is an estimate.
+export const PLATE_UV = [14 / 256, 1 - 496 / 512, 242 / 256, 1 - 366 / 512];
 function fence(s, pick) {
   const Y = [.95, .76, .06], D = [.72, .55, .04], far = s.level === 2;
   for (const x of [-.97, .97]) {
@@ -553,8 +557,10 @@ function fence(s, pick) {
   }
   s.box(0, .92, 0, 1.94, .05, .045, Y, { skip: 'lr' + (far ? 'b' : '') }); s.box(0, .12, 0, 1.94, .05, .045, Y, { skip: 'lr' + (far ? 'b' : '') });
   for (let i = 0; i < 11; i++) s.box(-.8 + i * .16, .17, 0, .022, .75, .022, Y, { skip: far ? 'tbk' : 'tb' });
-  if (far) s.plate(0, .73, .03, .6, .14, [.98, .98, .95]);
-  else { s.box(0, .655, .024, .62, .15, .014, [.98, .98, .95], { bevel: pick(.004, 0) }); for (const x of [-.24, .24]) s.box(x, .7, .012, .05, .05, .014, D, { skip: 'k' }); }
+  for (const yaw of [0, Math.PI]) {
+    if (!far) s.tag({ uv: [-2, -1] }, () => s.at(0, 0, 0, yaw, () => s.box(0, .455, .027, .5, .286, .008, GALV)));
+    decal(s, 0, .598, yaw ? -.032 : .032, .5, .286, WHITE, PLATE_UV, yaw);
+  }
 }
 // School zone sign: the disc, the triangle and the name plate as separate plates on one post. uv follows signCanvas (256 x 512).
 function school(s, pick) {
@@ -706,7 +712,7 @@ export const MODELS = {
   shelter: [shelter, { aKind: 0, uv: [.5, .5] }],
   alley: [alley, { uv: [.17, .03], aPart: 0, aGlow: 0 }],
   cabinet: [cabinet], kiosks: [kiosks, { uv: NO_UV, aPart: 0 }], speed: [speed, { uv: NO_UV }],
-  fence: [fence], school: [school, { uv: NO_UV }], stall: [stall, { uv: NO_UV, aFlag: 0 }], tower: [tower],
+  fence: [fence, { uv: NO_UV }], school: [school, { uv: NO_UV }], stall: [stall, { uv: NO_UV, aFlag: 0 }], tower: [tower],
   // the stall and the pojangmacha in one geometry (aFlag bit 32 marks the tent): one mesh and one draw for both
   stallPocha: [(s, p) => { stall(s, p); pocha(s, p); }, { uv: NO_UV, aFlag: 0 }],
 };
@@ -826,5 +832,7 @@ export function dress(THREE, scene, mesh, name, split) {
   if (name === 'pole') mesh.morphTargetInfluences = [0, 0]; // two weights: the transformer, the bank
   if (mesh.count) mesh.computeBoundingSphere();
   const levels = roadLevels(THREE, scene, mesh, name, split);
-  mesh.addEventListener('dispose', () => { levels.dispose(); mesh.geometry.dispose(); });
+  let lanes, gone; // lights for the lanes without such a pole
+  if (name === 'pole') import('../props-ext/lane-lamps.js').then(m => { if (!gone) lanes = m.createLaneLamps({ THREE }, scene); }, () => {});
+  mesh.addEventListener('dispose', () => { gone = true; lanes?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
 }

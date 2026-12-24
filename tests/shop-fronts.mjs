@@ -284,3 +284,22 @@ for (const lv of [0, 1, 2]) {
   for (let i = 0; i < p.count; i++) if (p.getY(i) > .3) { door++; assert.ok(p.getZ(i) * deep < -.4, `level ${lv}: hidden door at ${(p.getZ(i) * deep).toFixed(2)} m`); }
   assert.ok(door > 10);
 }
+// Boxes of other street props hide what would stand inside them. The collider's grid and the whole list give the same picture.
+{
+  const layer = sf.createShopFronts({ scene, streamer, coll, isLowSpec: () => false, heightAt: () => 0 });
+  for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+  const boxes = layer.items.filter((_, i) => i % 3 === 0).map(it => ({ x0: it.x - .3, x1: it.x + .3, z0: it.z - .3, z1: it.z + .3, top: 2 }));
+  for (let i = 0; i < 60; i++) boxes.push({ x0: cx + 9000 + i * 40, x1: cx + 9001 + i * 40, z0: cz, z1: cz + 1, top: 2 });
+  const shown = () => layer.meshes.map(m => [m.count, ...m.instanceMatrix.array.slice(0, m.count * 16)].join());
+  const redraw = () => { shopMat.emissiveIntensity = .04; layer.update(1 / 60, p); const day = shown(); shopMat.emissiveIntensity = 1.15; layer.update(1 / 60, p); return [day, shown()].join('|'); };
+  const free = redraw();
+  coll.propObstacles = boxes;
+  let asked = 0; const near = coll.nearbyProps; coll.nearbyProps = q => (asked++, near.call(coll, q));
+  const grid = redraw();
+  assert.ok(asked > 0 && grid !== free, 'the boxes hide some of it, and the grid is asked');
+  coll.nearbyProps = null;
+  assert.equal(redraw(), grid, 'the whole list hides exactly the same');
+  delete coll.nearbyProps; coll.propObstacles = null;
+  assert.equal(redraw(), free);
+  layer.dispose();
+}

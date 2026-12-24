@@ -53,16 +53,23 @@ export function fit(spec, height, n) {
 }
 
 // Scan the handful of registered roofs once, including on tiles with
-// hundreds of parcels. Match the decoded height and footprint as before.
+// hundreds of parcels. The caller owns the freshly decoded buildings array.
+// For surveyed towers keep the source record and substitute a lobby only
+// in this working set, before occlusion, facade and shop calculations.
 export function fitLots(buildings, parts) {
   if (!parts) return;
   const sites = {};
   for (const i in parts) {
     const b = buildings[i], spec = b && fit(parts[i], b.h, b.pts.length >> 1);
     if (!spec) continue;
+    if (spec.fitted && spec.deck != null) {
+      if (!spec.glassLobby || spec.corners !== b.pts.length / 2 ||
+          !Number.isFinite(spec.deck) || spec.deck < 6.5 || spec.deck >= b.h) continue;
+      buildings[i] = { ...b, h: spec.deck, hEst: 1 };
+    }
     // The full-size model starts above this lobby. It supplies the crown
     // (bit 0) and the upper floor count (4-11), but not the shopfront.
-    sites[i] = b.h === 6.5 && spec.glassLobby ? { ...spec, replaced: 0xff1 } : spec;
+    sites[i] = buildings[i].h === 6.5 && spec.glassLobby ? { ...spec, replaced: 0xff1 } : spec;
   }
   return sites;
 }

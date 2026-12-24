@@ -10,7 +10,7 @@
 //   scene.userData.streetGoods, so that air conditioners and shop tables (shop-ac.js) do not stand in it.
 //   Pieces larger than 20 m across are left alone (a whole welded canopy is not cut in half).
 // Out of the main bundle (public/props-ext, loaded by sign-extras.js); it polls the hero landmark group every 2 s.
-import { drawSets, findSets, settle } from './cafe-terraces.js';
+import { drawSets, findSets, SERVES, settle } from './cafe-terraces.js';
 const NAME = /^lm-near-.*-street$/, MAXW = 20, LOW = 4.5;
 
 export function createStreetClear({ THREE }, scene) {
@@ -85,6 +85,17 @@ export function createStreetClear({ THREE }, scene) {
     }
     return { collect, match };
   }
+  // Shops of one chunk: undefined while they load, null where there is no list (then no table set is judged by it)
+  const shopLists = new Map();
+  function shopsOf(st, tx, tz) {
+    if (!st.shopsAt) return null;
+    const k = tx + ',' + tz;
+    if (!shopLists.has(k)) {
+      shopLists.set(k, undefined);
+      Promise.resolve(st.shopsAt(tx, tz)).then(a => shopLists.set(k, Array.isArray(a) ? a : null), () => shopLists.set(k, null));
+    }
+    return shopLists.get(k);
+  }
   // returns false while the roads under the model are not loaded yet. A generator: a big street model has tens of thousands of
   //   vertices and hundreds of pieces, so the work runs in slices of a few ms (pump) instead of one long frame; same result
   function* cleanG(o, entry) {
@@ -105,6 +116,13 @@ export function createStreetClear({ THREE }, scene) {
       return true;
     };
     if (!under()) return false;
+    // the shops under the model and a little beyond, for the cafe tables; one chunk without a list leaves the question open
+    let shops = [], pending = false;
+    for (let tx = Math.floor((bx.min.x - SERVES) / 500); tx <= Math.floor((bx.max.x + SERVES) / 500); tx++) for (let tz = Math.floor((bx.min.z - SERVES) / 500); tz <= Math.floor((bx.max.z + SERVES) / 500); tz++) {
+      const a = shopsOf(st, tx, tz);
+      if (a === undefined) pending = true; else if (!a) shops = null; else if (shops) shops = shops.concat(a);
+    }
+    if (pending) return false;
     let cut = 0, kept = 0;
     const boxes = [], seen = new Set(), roads = new Map();
     const parts = [], terraces = [], low = [], lamps = lampParts();
@@ -153,7 +171,7 @@ export function createStreetClear({ THREE }, scene) {
       const paint = m.geometry.attributes.color, sets = paint ? yield* findSets(bb, i => [paint.getX(i), paint.getY(i), paint.getZ(i)]) : [];
       for (const s of sets) {
         yield;
-        const at = drop.has(s.post) ? null : settle(s, st.collider, g.heightAt);
+        const at = drop.has(s.post) ? null : settle(s, st.collider, g.heightAt, shops);
         if (at) terraces.push(at);
         for (const r of s.roots) drop.add(r);
       }

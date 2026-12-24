@@ -117,7 +117,7 @@ export function introductionTie(a,b) {
 export function canApologize(contact, a, p, now) {
   return !!(a && p && contact && a.npc?.uuid === contact.id && a.bkT === contact.hit &&
     now >= contact.hit && now - contact.hit < 7 && a.npc.age >= 19 &&
-    !a.hl && !a.sit && canStop(a) && sameLevel(a,p) &&
+    !a.hl && !a.sit && (canStop(a) || a.shv?.fall && a.kdT > 1.5 && !a.xg && !a._crossWalk) && sameLevel(a,p) &&
     Math.hypot(a.x - p.x, a.z - p.z) <= 4.5);
 }
 

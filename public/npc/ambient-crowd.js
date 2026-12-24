@@ -622,6 +622,9 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       s[i] = max(0, min(c.l, s[i]));
       const l = plan[i]; plan[i] = null; planD[i] = 0;
       if (!l) {
+        // A walker already leaving through a doorway must not roll a new
+        // choice on every fade frame and turn around halfway through.
+        if (fdir[i] < 0) return;
         // Dead end: a doorway or a shop when nobody watches; in view, turn back (vanishing in front of the camera looks wrong).
         if (rand() < .6 && !seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(c, d[i] * rr[i]); pauseBeforeTurn(i); stats.turned++; }
       } else if (l[2]) {

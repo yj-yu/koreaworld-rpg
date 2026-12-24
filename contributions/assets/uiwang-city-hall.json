@@ -1,0 +1,19 @@
+{
+  "id": "uiwang-city-hall",
+  "kind": "landmark",
+  "name": "Uiwang City Hall (의왕시청)",
+  "files": [
+    "models/heroes/uiwang-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9684,
+    37.344862
+  ],
+  "notes": "Original Blender model of the four joined buildings of the city hall: main building, city council, service hall and new annex. Site and plan follow OpenStreetMap and Overture Maps outlines (ODbL). The two bars with the raised middle block, open court, planted roof terrace, half round south end, ring drum with solar rows on the council, the two footbridges, solar decks and the green and white roofs follow Esri World Imagery, viewed only. Heights start from the game map (17 and 20.5 m) and are fitted to the slope. No street photo was reachable, so wall colours, storeys, window bays, entrances, canopies and lighting are plain estimates. Generated via scripts/blender/gen_hero_uiwang_city_hall.py with vertex colours only, without emblem or lettering."
+}

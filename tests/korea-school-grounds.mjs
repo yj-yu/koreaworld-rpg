@@ -64,3 +64,11 @@ assert.ok(sh.includes('pT=clamp(floor((pR-1.001)*750.+.5)/16.,0.,1.)') && sh.inc
 // Railway yards, car parks and building sites of Seoul stay painted into the terrain tiles.
 const yards = (await import('node:child_process')).spawnSync(process.execPath, ['scripts/paint-yards-seoul.mjs', '--check'], { encoding: 'utf8' });
 assert.equal(yards.status, 0, yards.stdout + yards.stderr);
+// Seoul's squares stay paved, and their colour is the only one that carries the shader's marker (green 1.2 % above red).
+const squares = (await import('node:child_process')).spawnSync(process.execPath, ['scripts/paint-squares-seoul.mjs', '--check'], { encoding: 'utf8' });
+assert.equal(squares.status, 0, squares.stdout + squares.stderr);
+{
+  const mark = c => c[1] / Math.max(c[0], c[2]), paved = COVER_COL.map((c, i) => [i, mark(c)]).filter(([, k]) => k > 1.003 && k < 1.05);
+  assert.deepEqual(paved.map(p => p[0]), [6], 'only squares carry the marker');
+  assert.ok(mark(COVER_COL[6]) > 1.009, 'the marker clears the shader threshold');
+}

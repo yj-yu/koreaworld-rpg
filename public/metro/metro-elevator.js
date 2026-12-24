@@ -1,7 +1,11 @@
+import { fitHall } from './metro-fittings.js';
+
 // The car has opposite doors. Below the paid hall a level passage runs
 // beside the staircase to a shared landing, clear of every stair tread.
 const X=3.05, top=-5.1;
 export function buildElevator({T,root,mesh,face,shell,lights,lamps,path}) {
+  // The hall wall fittings share this batch. Mainline halls have their own.
+  if(!path.room?.terminal) fitHall({T,root,shell,lights,path});
   const {landing,stairEnd,bottom}=path, lower=-bottom, end=stairEnd-1.32;
   const steel=0x8394a0, edge=0x3a464e, wall=0xdbe1e3, white=0xf7fbff;
   const car=new T.Group();

@@ -16,6 +16,7 @@
 //   only while the camera or the sun's shadow box can see it (prop-levels.js). The colour carries (part, tint, board design). One
 //   1024 x 1024 board atlas.
 //   Delivery motorbikes are the parked scooter model the shop fronts and riders use, in one more mesh with its three levels of detail.
+//   The things of households in villa lanes (bags at gates in the evening, pots, a bicycle) are drawn here too: house-goods.js.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player and the game clock by itself.
 import { restCanvas } from '../lib/canvas-rest.js';
 import { dressScooter, scooterStub, sharedPaint } from '../props/parked-scooter.js';
@@ -23,6 +24,8 @@ import { wearProp } from '../app-ext/prop-wear.js';
 import { streetLit } from '../app-ext/prop-wear.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { createLevelPage } from '../app-ext/prop-levels.js';
+import { LAST, createHouseGoods, goodsParts, R as HOME } from './house-goods.js';
+import { districtIndex } from './ground-boxes.js';
 const R = 170, R_LOW = 90, MAX = 1400, PARTS = 8;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const PART = { board: 0, parcels: 1, crates: 2, scooter: 3, bags: 4, moto: 5, xbanner: 6, standpipe: 7, lightbox: 8 };
@@ -421,14 +424,15 @@ export function clutterMaterial(THREE, atlas) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uScA;uniform float uScN;varying vec3 vScI,vScP;varying vec2 vScU;float scH(vec3 p){return fract(sin(dot(floor(p),vec3(12.9898,78.233,37.719)))*43758.5453);}')
       .replace('#include <color_fragment>', `#include <color_fragment>
-{vec3 vc=vColor.rgb;float pt=floor(vScI.r*${PARTS}.+.5),scr=0.;
+{vec3 vc=vColor.rgb;float pt=floor(vScI.r*${PARTS}.+.5),scr=0.,k9=floor(vScI.g*8.+.5);
 if(vc.r<.02&&vc.g>.98&&vc.b>.98){float d=floor(vScI.b*${DESIGNS}.+.5);diffuseColor.rgb=texture2D(uScA,vec2((mod(d,4.)+vScU.x)/4.,1.-(floor(d/4.)+1.-vScU.y)*512./${ATLAS_H}.)).rgb;scr=1.;}
 else if(vc.r>.98&&vc.g>.98&&vc.b<.02){float d=floor(vScI.b*${DESIGNS}.+.5);diffuseColor.rgb=texture2D(uScA,vec2((d+vScU.x)*204./1024.,(128.+vScU.y*612.)/${ATLAS_H}.)).rgb;scr=1.;}
 else if(vc.r>.98&&vc.g<.02&&vc.b>.98){float k=floor(vScI.g*8.+.5);
  vec3 c=pt>2.5?(k<.5?vec3(.42,.72,.08):k<1.5?vec3(.18,.62,.52):k<2.5?vec3(.86,.4,.06):vec3(.86,.86,.84)):(k<.5?vec3(.08,.38,.16):k<1.5?vec3(.82,.64,.06):k<2.5?vec3(.64,.08,.06):vec3(.08,.24,.56));
  diffuseColor.rgb=c;}
 if(pt>1.5&&pt<2.5&&vc.r>.98&&vc.b>.98){float sl=step(.55,fract(vScP.y*14.+.2))*step(abs(fract(vScP.x*7.)-.5),.38)*step(.04,mod(vScP.y,.3));diffuseColor.rgb*=1.-.75*sl;}
-if(pt>3.5&&pt<4.5&&vc.r>.98&&vc.b>.98){
+if(pt>17.5&&vc.r>.98&&vc.b>.98)diffuseColor.rgb=k9<.5?vec3(.05,.08,.17):k9<1.5?vec3(.2,.03,.025):k9<2.5?vec3(.5,.5,.48):vec3(.03,.05,.045);
+if((pt>3.5&&pt<4.5||pt>8.5&&pt<10.5)&&vc.r>.98&&vc.b>.98){
  // the instance tint turns the heap into another one: which of its bags are clear
  float id=floor(vScU.x),k=floor(vScI.g*8.+.5),food=step(1.5,id)*step(id,2.5),clear=(1.-food)*step(.5,mod(id+k,2.));
  vec2 q=vec2((fract(vScU.x)-.09)/.32,(vScU.y-.3)/.36);
@@ -448,9 +452,9 @@ if(pt>3.5&&pt<4.5&&vc.r>.98&&vc.b>.98){
 if(pt>7.5&&scr>.5)totalEmissiveRadiance+=(diffuseColor.rgb*mix(4.6,2.,dot(diffuseColor.rgb,vec3(.2,.7,.1)))+vec3(.004))*uScN;
 diffuseColor.rgb*=.88+.14*scH(vScP*37.)*(1.-scr*.7);
 diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,.12,vScP.y));}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor=vColor.r<.02&&vColor.g>.98?.35:vColor.r>.98&&vColor.g>.98&&vColor.b<.02?.5:abs(floor(vScI.r*${PARTS}.+.5)-4.)<.5&&vColor.r>.98?.3:roughnessFactor;`);
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor=vColor.r<.02&&vColor.g>.98?.35:vColor.r>.98&&vColor.g>.98&&vColor.b<.02?.5:(abs(floor(vScI.r*${PARTS}.+.5)-4.)<.5||abs(floor(vScI.r*${PARTS}.+.5)-9.5)<1.)&&vColor.r>.98?.3:roughnessFactor;`);
   };
-  m.customProgramCacheKey = () => 'street-clutter-v7';
+  m.customProgramCacheKey = () => 'street-clutter-v8';
   return streetLit(m); // or the crates and boards are black at night
 }
 
@@ -483,7 +487,7 @@ export function createStreetClutter({ THREE }, scene) {
   let atDoor;
   const G = () => globalThis.__game, shops = new Map(), sets = new Map(), spots = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
   let key = '', dead = 0, page = null, kinds = null, material = null, atlas = null, shown = 0, moto = null, dress = null, bikes = 0;
-  const rows = Array.from({ length: PARTS + 1 }, () => ({ at: [], color: [] }));
+  const rows = Array.from({ length: LAST + 1 }, () => ({ at: [], color: [] }));
   let making = null, clear = null;
   const keep = coll => (clear ||= keepClear(scene, coll));
   const setup = function* () {
@@ -495,15 +499,17 @@ export function createStreetClutter({ THREE }, scene) {
     yield;
     const parts = clutterParts(THREE);
     yield;
-    const far = farScooter(THREE);
+    const homes = goodsParts(THREE), far = [];
+    homes.forEach(g => { far[parts.length] = g.far; parts.push(g.std); });
+    far[PART.scooter] = farScooter(THREE);
     yield;
-    if (dead) { [...parts, far].forEach(g => g.dispose()); material.dispose(); atlas?.dispose(); return; }
+    if (dead) { [...parts, ...far].forEach(g => g?.dispose()); material.dispose(); atlas?.dispose(); return; }
     kinds = parts.map(g => {
       const m = new THREE.InstancedMesh(g, material, 1);
       m.setColorAt(0, col.setRGB(0, 0, 0)); m.count = 0; holder.add(m);
       return m;
     });
-    page = createLevelPage({ THREE, scene, material, name: 'street-clutter', cap: MAX, own: true, sources: kinds.map((mesh, k) => (k === PART.scooter ? { mesh, far } : { mesh })) });
+    page = createLevelPage({ THREE, scene, material, name: 'street-clutter', cap: MAX, own: true, sources: kinds.map((mesh, k) => ({ mesh, far: far[k] })) });
     page.mesh.castShadow = page.mesh.receiveShadow = true;
     page.show(false);
     const m = sharedPaint(THREE, scene, wearProp); // the cafe tables on the pavement (cafe-terraces.js) share it, and with it the draw call
@@ -567,6 +573,11 @@ export function createStreetClutter({ THREE }, scene) {
     o3.position.set(x, y, z); o3.rotation.order = 'YXZ'; o3.rotation.set(0, yaw + (hash(Math.round(x * 10), Math.round(z * 10)) < .5 ? Math.PI / 2 : -Math.PI / 2), 0);
     o3.updateMatrix(); moto.setMatrixAt(bikes, o3.matrix); moto.setColorAt(bikes++, col.setRGB(...MOTO.paint[tint & 3]));
   };
+  // households of the villa lanes
+  const homes = createHouseGoods(scene, { stairs: (x, z, r) => !!clear?.stairs(x, z, r), blocked });
+  let guAt = null;
+  fetch(new URL('data/seoul-district-boundaries.json', document.baseURI)).then(r => r.json()).then(j => { guAt = districtIndex(j); key = ''; }, () => {});
+  const guOf = (x, z) => guAt?.(37.5665 - z / 110950, 126.978 + x / 88237) || '';
   // The same shops are laid out again on every step of the street: remember their things for this quarter of an hour.
   let setsAt = null;
   const KERB = 'kerb'; // trees and lamp posts instead of a shop
@@ -683,6 +694,16 @@ export function createStreetClutter({ THREE }, scene) {
         put(part, tint, design); n++;
       }
     }
+    keep(coll);
+    const near = [];
+    for (let tx = tx0; tx <= tx1; tx++) for (let tz = tz0; tz <= tz1; tz++) for (const s of chunkShops(tx, tz) || []) if (s[3] <= 5 && Math.abs(s[0] - px) < HOME + 30 && Math.abs(s[1] - pz) < HOME + 30) near.push(s);
+    if (!homes.place({ coll, px, pz, h, dayNo: Math.floor((Date.now() + 9 * 36e5) / 864e5), gu: guOf(px, pz), low: RR === R_LOW, shops: near, segs: g.streamer.roadSegsAround?.(px, pz, HOME + 30, 6) || [], end: Math.max(t0 + 4, performance.now() + 1),
+      taken: (x, z) => used.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < .8),
+      put(part, tint, x, y, z, yaw, s) {
+        if (n >= MAX) return;
+        o3.position.set(x, y - .005, z); o3.rotation.order = 'YXZ'; o3.rotation.set(0, yaw, 0); o3.scale.set(s, s, s);
+        put(part, tint, 0); o3.scale.set(1, 1, 1); n++;
+      } })) cold = true;
     publish(n); scene.userData.clutterRows = rows;
     moto.count = bikes; moto.instanceMatrix.needsUpdate = moto.instanceColor.needsUpdate = true; moto.boundingSphere = null; if (bikes) moto.computeBoundingSphere();
     return !cold;
@@ -692,7 +713,7 @@ export function createStreetClutter({ THREE }, scene) {
     const g = G(), P = g?.st?.pos;
     { const h = hourNow(), glow = g?.streetlights?.glow; uScN.value = Number.isFinite(glow) ? Math.min(1, glow) : h >= 18 || h < 6.5 ? 1 : h >= 17.5 ? (h - 17.5) * 2 : 0; } // light boxes go on with the street lamps
     if (!P || !g.streamer?.shopsAt) return;
-    const h = hourNow(), k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + Math.round(h * 4) + ',' + (g.streamer.committedCount >> 3) + ',' + (g.streamer.collider?.propObstacles?.length || 0) + ',' + (clear?.version || 0); // hydrants, poles, subway exits and guide tiles arrive later
+    const h = hourNow(), k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + Math.round(h * 4) + ',' + (g.streamer.committedCount >> 3) + ',' + (g.streamer.collider?.propObstacles?.length || 0) + ',' + (clear?.version || 0) + ',' + homes.version; // hydrants, poles, subway exits and guide tiles arrive later
     if (k === key || globalThis.__koopRush) return;
     if (!page) { // painted and shaped once, a piece a frame
       const steps = making ? null : setup(), work = globalThis.__koopWork;
@@ -706,6 +727,6 @@ export function createStreetClutter({ THREE }, scene) {
   const tick = setInterval(run, 1000);
   return {
     get count() { return shown + bikes; }, get motorbikes() { return bikes; },
-    dispose() { dead = 1; clearInterval(tick); page?.dispose(); kinds?.forEach(m => m.geometry.dispose()); material?.dispose(); if (moto) { dress.dispose(); moto.removeFromParent(); moto.geometry.dispose(); moto.material.dispose(); } atlas?.dispose(); },
+    dispose() { dead = 1; clearInterval(tick); homes.dispose(); page?.dispose(); kinds?.forEach(m => m.geometry.dispose()); material?.dispose(); if (moto) { dress.dispose(); moto.removeFromParent(); moto.geometry.dispose(); moto.material.dispose(); } atlas?.dispose(); },
   };
 }

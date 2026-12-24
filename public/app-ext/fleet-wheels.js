@@ -56,10 +56,12 @@ export function wheelRig(model) {
   mesh.geometry = mesh.geometry.clone();
   mesh.userData.sharedGeo = false;
   const dst = mesh.geometry.attributes;
-  let angle = 0, last = 0;
-  const turn = (travel, steer) => {
-    if (!travel && last === steer) return;
-    last = steer;
+  let angle = 0, last = 0, sprung = 0;
+  // ride: 차체가 스프링 위에서 움직인 만큼 {z 높이, p 앞이 들림, q 오른쪽이 들림}. 바퀴는 그만큼 거꾸로 움직여 땅에 남는다
+  const turn = (travel, steer, ride) => {
+    const now = ride ? ride.z + ride.p * 2 + ride.q * 3 : 0;
+    if (!travel && last === steer && Math.abs(now - sprung) < 2e-4) return;
+    last = steer; sprung = now;
     angle = (angle + travel / wheels[0].r) % (2 * Math.PI);
     const c = Math.cos(angle), s = Math.sin(angle);
     for (const key of ['position', 'normal']) {
@@ -67,10 +69,11 @@ export function wheelRig(model) {
       for (const wheel of wheels) {
         const turn = wheel.z > 0 ? steer : 0, u = Math.cos(turn), v = Math.sin(turn);
         const pos = key === 'position', x = pos ? wheel.x : 0, y = pos ? wheel.r : 0, z = pos ? wheel.z : 0;
+        const low = pos && ride ? Math.max(-.11, Math.min(.11, ride.z + wheel.z * ride.p - wheel.x * ride.q)) : 0, sag = Math.abs(low) < 5e-4 ? 0 : low;
         for (let i = wheel.i; i < wheel.end; i += 3) {
           const a = src[i] - x, b = src[i + 1] - y, d = src[i + 2] - z, f = b * s + d * c;
           out[i] = x + a * u + f * v;
-          out[i + 1] = y + b * c - d * s;
+          out[i + 1] = y + b * c - d * s - sag;
           out[i + 2] = z + f * u - a * v;
         }
       }

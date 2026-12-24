@@ -704,6 +704,7 @@ _EXPERIMENT_SHOCK_KINDS = frozenset({
     "influenza_surge",
     "fine_dust",
     "cold_wave",
+    "port_disruption",
 })
 _SEOUL_SHARE_KEYS = frozenset({"safety", "health", "edu", "transit", "admin"})
 _NATION_SHARE_KEYS = frozenset({"welfare", "health", "edu", "safety", "soc", "admin", "defense", "industry"})
@@ -1115,7 +1116,15 @@ def _infer_oracle_policy_objective(prompt: str) -> str | None:
         return None
     rules = (
         ("fertility", ("출산", "저출산", "저출생", "보육", "어린이집", "fertility", "birthrate", "childcare", "daycare")),
-        ("inflation", ("물가", "인플레", "금리", "월세", "임대료", "생활비", "inflation", "cpi", "rent", "cost of living", "interest rate")),
+        (
+            "inflation",
+            (
+                "물가", "인플레", "금리", "월세", "임대료", "생활비",
+                "전세", "전월세", "전환율", "월세화", "dsr", "주거비", "주거사다리", "rir",
+                "inflation", "cpi", "rent", "cost of living", "interest rate",
+                "jeonse", "wolse", "housing ladder", "mortgage stress",
+            ),
+        ),
         ("isolation", ("고립", "외로움", "독거", "고독", "어르신", "노인", "isolation", "lonely", "loneliness", "elderly", "senior")),
         ("extinction_risk", ("소멸", "지방균형", "균형발전", "인구감소", "청년유출", "extinction", "regional balance", "rural")),
         (
@@ -1137,9 +1146,11 @@ def _infer_oracle_policy_objective(prompt: str) -> str | None:
                 "폭염", "침수", "반지하", "심정지", "구급", "응급", "119", "출퇴근", "통근", "사회문제", "소아과",
                 "독감", "인플루엔자", "감염", "전염", "유행", "방역", "백신", "접종", "응급실", "병상",
                 "온열질환", "한랭질환", "보건", "공중보건", "역학",
+                "혼잡도", "지하철", "항만", "물류", "공급망", "컨테이너", "ktx", "srt", "파업",
                 "heatwave", "flood", "cardiac", "ems", "commute", "social problem", "resilience",
                 "flu", "influenza", "epidemic", "outbreak", "r_eff", "ili", "vaccine", "vaccination",
                 "hospital surge", "er surge", "public health", "heat illness", "cold illness",
+                "port disruption", "supply chain", "subway crowding", "freight", "logistics",
             ),
         ),
         ("balanced", ("정책", "대안", "최적", "파레토", "반사실", "예산", "재정", "처방", "해법", "policy", "recommend", "pareto", "counterfactual", "trade-off", "budget")),
@@ -1800,6 +1811,67 @@ class BackboneServer:
                 "gridAlertActive": bool(gr_ce.get("alertActive", ce.get("alertActive", False))),
                 "estimated": True,
             }
+        hc = st.get("housingCredit")
+        if isinstance(hc, dict):
+            se_hc = hc.get("seoul") if isinstance(hc.get("seoul"), dict) else {}
+            na_hc = hc.get("nation") if isinstance(hc.get("nation"), dict) else (
+                hc.get("national") if isinstance(hc.get("national"), dict) else {}
+            )
+
+            def _clean_hc_str(val: Any) -> str | None:
+                return (self._sanitize_oracle_text(val, 32) or None) if isinstance(val, str) else None
+
+            out["housingCredit"] = {
+                "seoulJeonseIdx": _clean_json_num(se_hc.get("jeonseIdx")),
+                "seoulWolseIdx": _clean_json_num(se_hc.get("wolseIdx")),
+                "seoulDivergencePp": _clean_json_num(se_hc.get("divergencePp")),
+                "seoulConversionRatePct": _clean_json_num(se_hc.get("conversionRatePct")),
+                "seoulWolseSharePct": _clean_json_num(se_hc.get("wolseSharePct")),
+                "seoulDsrStressPct": _clean_json_num(se_hc.get("dsrStressPct")),
+                "seoulHighDsrSharePct": _clean_json_num(se_hc.get("highDsrSharePct")),
+                "seoulYouthRirPct": _clean_json_num(se_hc.get("youthRirPct")),
+                "seoulOneRoomWolseKrw": _clean_json_num(se_hc.get("oneRoomWolseKrw")),
+                "highestStressGu": _clean_hc_str(se_hc.get("highestStressGu")),
+                "nationJeonseIdx": _clean_json_num(na_hc.get("jeonseIdx")),
+                "nationWolseIdx": _clean_json_num(na_hc.get("wolseIdx")),
+                "nationConversionRatePct": _clean_json_num(na_hc.get("conversionRatePct")),
+                "nationWolseSharePct": _clean_json_num(na_hc.get("wolseSharePct")),
+                "nationDsrStressPct": _clean_json_num(na_hc.get("dsrStressPct")),
+                "nationYouthRirPct": _clean_json_num(na_hc.get("youthRirPct")),
+                "seoulNonCapitalRirGapPp": _clean_json_num(na_hc.get("seoulNonCapitalRirGapPp")),
+                "rateHikeStressActive": bool(se_hc.get("rateHikeStressActive", False)),
+                "estimated": True,
+            }
+        tl = st.get("transitLogistics")
+        if isinstance(tl, dict):
+            se_tl = tl.get("seoul") if isinstance(tl.get("seoul"), dict) else {}
+            pt_tl = tl.get("ports") if isinstance(tl.get("ports"), dict) else {}
+            rl_tl = tl.get("rail") if isinstance(tl.get("rail"), dict) else {}
+            sc_tl = tl.get("supplyChain") if isinstance(tl.get("supplyChain"), dict) else {}
+
+            def _clean_tl_str(val: Any) -> str | None:
+                return (self._sanitize_oracle_text(val, 32) or None) if isinstance(val, str) else None
+
+            out["transitLogistics"] = {
+                "peakSubwayCrowdingPct": _clean_json_num(se_tl.get("peakSubwayCrowdingPct")),
+                "busCrowdingPct": _clean_json_num(se_tl.get("busCrowdingPct")),
+                "transitDelayMin": _clean_json_num(se_tl.get("transitDelayMin")),
+                "crowdingLevel": _clean_tl_str(se_tl.get("crowdingLevel")),
+                "crowdingLevelKo": _clean_tl_str(se_tl.get("crowdingLevelKo")),
+                "mostCrowdedHub": _clean_tl_str(se_tl.get("mostCrowdedHub")),
+                "portThroughputIndex": _clean_json_num(pt_tl.get("throughputIndex")),
+                "portDwellDays": _clean_json_num(pt_tl.get("dwellDays")),
+                "ktxReliabilityPct": _clean_json_num(rl_tl.get("ktxReliabilityPct")),
+                "ktxDelayMin": _clean_json_num(rl_tl.get("ktxDelayMin")),
+                "resilienceIndex": _clean_json_num(sc_tl.get("resilienceIndex")),
+                "freightCostIndex": _clean_json_num(sc_tl.get("freightCostIndex")),
+                "backlogIndex": _clean_json_num(sc_tl.get("backlogIndex")),
+                "logisticsAlertLevel": _clean_tl_str(sc_tl.get("logisticsAlertLevel")),
+                "logisticsAlertLevelKo": _clean_tl_str(sc_tl.get("logisticsAlertLevelKo")),
+                "portDisruptionActive": bool(sc_tl.get("portDisruptionActive", False)),
+                "transitStrikeActive": bool(sc_tl.get("transitStrikeActive", False)),
+                "estimated": True,
+            }
         return out
 
     def _news_items(self, limit: int = 20) -> list[dict]:
@@ -2109,6 +2181,34 @@ class BackboneServer:
                 ce_payload["available"] = True
                 ce_payload["estimated"] = True
             out = {"climate_energy": ce_payload}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
+        if "housing_credit" in req:
+            if not self.macro_url:
+                hc_payload = {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+            elif not isinstance(self.coupler.macro_state, dict) or not isinstance(self.coupler.macro_state.get("housingCredit"), dict):
+                hc_payload = {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+            else:
+                hc_payload = _sanitize_json_numbers(dict(self.coupler.macro_state["housingCredit"]), scrub_banned_punct=True)
+                hc_payload["ok"] = True
+                hc_payload["available"] = True
+                hc_payload["estimated"] = True
+            out = {"housing_credit": hc_payload}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
+        if "transit_logistics" in req:
+            if not self.macro_url:
+                tl_payload = {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+            elif not isinstance(self.coupler.macro_state, dict) or not isinstance(self.coupler.macro_state.get("transitLogistics"), dict):
+                tl_payload = {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+            else:
+                tl_payload = _sanitize_json_numbers(dict(self.coupler.macro_state["transitLogistics"]), scrub_banned_punct=True)
+                tl_payload["ok"] = True
+                tl_payload["available"] = True
+                tl_payload["estimated"] = True
+            out = {"transit_logistics": tl_payload}
             if "rid" in req:
                 out["rid"] = req["rid"]
             return out
@@ -2489,6 +2589,40 @@ class BackboneServer:
         if not isinstance(ce, dict):
             return 503, {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
         out = _sanitize_json_numbers(dict(ce), scrub_banned_punct=True)
+        out["ok"] = True
+        out["available"] = True
+        out["estimated"] = True
+        return 200, out
+
+    async def _get_housing_credit_payload(self) -> tuple[int, dict]:
+        if not self.macro_url or self.macro_client is None:
+            return 503, {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+        hc = None
+        if isinstance(self.coupler.macro_state, dict) and isinstance(self.coupler.macro_state.get("housingCredit"), dict):
+            hc = self.coupler.macro_state.get("housingCredit")
+        if hc is None:
+            loop = asyncio.get_running_loop()
+            hc = await loop.run_in_executor(self.http_pool, self.macro_client.get_housing_credit)
+        if not isinstance(hc, dict):
+            return 503, {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+        out = _sanitize_json_numbers(dict(hc), scrub_banned_punct=True)
+        out["ok"] = True
+        out["available"] = True
+        out["estimated"] = True
+        return 200, out
+
+    async def _get_transit_logistics_payload(self) -> tuple[int, dict]:
+        if not self.macro_url or self.macro_client is None:
+            return 503, {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+        tl = None
+        if isinstance(self.coupler.macro_state, dict) and isinstance(self.coupler.macro_state.get("transitLogistics"), dict):
+            tl = self.coupler.macro_state.get("transitLogistics")
+        if tl is None:
+            loop = asyncio.get_running_loop()
+            tl = await loop.run_in_executor(self.http_pool, self.macro_client.get_transit_logistics)
+        if not isinstance(tl, dict):
+            return 503, {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+        out = _sanitize_json_numbers(dict(tl), scrub_banned_punct=True)
         out["ok"] = True
         out["available"] = True
         out["estimated"] = True
@@ -2892,6 +3026,40 @@ class BackboneServer:
                     f"재생에너지 비중 {_fmt_oracle_num(ce_m.get('renewableSharePct'))}%, "
                     f"탄소집약도 {_fmt_oracle_num(ce_m.get('carbonIntensityGPerKwh'))} gCO2/kWh."
                 )
+            hc_m = msum.get("housingCredit")
+            if isinstance(hc_m, dict):
+                stress_gu = (
+                    self._sanitize_oracle_text(hc_m.get("highestStressGu"), 24)
+                    if isinstance(hc_m.get("highestStressGu"), str)
+                    else "-"
+                ) or "-"
+                lines.append(
+                    f"주거, 가계부채 [모형 추정]: 서울 전세지수 {_fmt_oracle_num(hc_m.get('seoulJeonseIdx'), digits=3)}, "
+                    f"월세지수 {_fmt_oracle_num(hc_m.get('seoulWolseIdx'), digits=3)}, "
+                    f"전월세전환율 {_fmt_oracle_num(hc_m.get('seoulConversionRatePct'))}%, "
+                    f"월세화 비중 {_fmt_oracle_num(hc_m.get('seoulWolseSharePct'))}%, "
+                    f"가계 DSR {_fmt_oracle_num(hc_m.get('seoulDsrStressPct'))}%(고DSR 취약 비중 {_fmt_oracle_num(hc_m.get('seoulHighDsrSharePct'))}%), "
+                    f"청년 RIR {_fmt_oracle_num(hc_m.get('seoulYouthRirPct'))}%(최고 부담 구 {stress_gu})."
+                )
+            tl_m = msum.get("transitLogistics")
+            if isinstance(tl_m, dict):
+                hub_ko = (
+                    self._sanitize_oracle_text(tl_m.get("mostCrowdedHub"), 24)
+                    if isinstance(tl_m.get("mostCrowdedHub"), str)
+                    else "-"
+                ) or "-"
+                alert_ko = (
+                    self._sanitize_oracle_text(tl_m.get("logisticsAlertLevelKo") or tl_m.get("logisticsAlertLevel"), 24)
+                    if isinstance(tl_m.get("logisticsAlertLevelKo") or tl_m.get("logisticsAlertLevel"), str)
+                    else "-"
+                ) or "-"
+                lines.append(
+                    f"교통, 국가물류 [모형 추정]: 서울 출퇴근 지하철 혼잡도 {_fmt_oracle_num(tl_m.get('peakSubwayCrowdingPct'))}%(최혼잡 {hub_ko}), "
+                    f"버스 혼잡도 {_fmt_oracle_num(tl_m.get('busCrowdingPct'))}%, "
+                    f"부산항 물동량 지수 {_fmt_oracle_num(tl_m.get('portThroughputIndex'))}(체류 {_fmt_oracle_num(tl_m.get('portDwellDays'))}일), "
+                    f"KTX/SRT 정시율 {_fmt_oracle_num(tl_m.get('ktxReliabilityPct'))}%, "
+                    f"국가 공급망 회복력 지수 {_fmt_oracle_num(tl_m.get('resilienceIndex'))}/100(상태 {alert_ko})."
+                )
         sent = w.get("sentiment")
         sent_n = _safe_finite_float(sent.get("sampleCount")) if isinstance(sent, dict) else None
         if isinstance(sent, dict) and sent_n is not None and sent_n > 0:
@@ -3012,11 +3180,40 @@ class BackboneServer:
             "carbonIntensityGPerKwhDelta",
         )
         has_ce_to = any(k in to for k in ce_keys)
+        hc_keys = (
+            "seoulJeonseIdxDelta",
+            "seoulWolseIdxDelta",
+            "seoulConversionRatePctDelta",
+            "seoulWolseSharePctDelta",
+            "seoulDsrStressPctDelta",
+            "seoulYouthRirPctDelta",
+        )
+        has_hc_to = any(k in to for k in hc_keys)
+        tl_keys = (
+            "seoulPeakSubwayCrowdingPctDelta",
+            "seoulBusCrowdingPctDelta",
+            "portThroughputIndexDelta",
+            "ktxReliabilityPctDelta",
+            "supplyChainResilienceIndexDelta",
+        )
+        has_tl_to = any(k in to for k in tl_keys)
         if has_ce_to and obj == "climate_energy":
             ce_clause = (
                 f" 전력예비율 변화 {_fmt_oracle_num(to.get('gridReserveMarginPctDelta'))}%p, "
                 f"서울 PM2.5 변화 {_fmt_oracle_num(to.get('seoulPm25UgM3Delta'))} ug/m3, "
                 f"탄소집약도 변화 {_fmt_oracle_num(to.get('carbonIntensityGPerKwhDelta'))} gCO2/kWh입니다."
+            )
+        elif has_hc_to and obj == "inflation":
+            ce_clause = (
+                f" 서울 전세지수 변화 {_fmt_oracle_num(to.get('seoulJeonseIdxDelta'), digits=4)}, "
+                f"월세지수 변화 {_fmt_oracle_num(to.get('seoulWolseIdxDelta'), digits=4)}, "
+                f"가계 DSR 변화 {_fmt_oracle_num(to.get('seoulDsrStressPctDelta'))}%p, "
+                f"청년 RIR 변화 {_fmt_oracle_num(to.get('seoulYouthRirPctDelta'))}%p입니다."
+            )
+        elif has_tl_to and obj == "social_resilience":
+            ce_clause = (
+                f" 서울 지하철 혼잡도 변화 {_fmt_oracle_num(to.get('seoulPeakSubwayCrowdingPctDelta'))}%p, "
+                f"공급망 회복력 변화 {_fmt_oracle_num(to.get('supplyChainResilienceIndexDelta'))}점입니다."
             )
         block = self._sanitize_oracle_text(
             f"[모형 추정 / 반사실 정책 비교] 목표 {obj}, {weeks}주 반사실 비교 결과 "
@@ -3070,6 +3267,29 @@ class BackboneServer:
                             "carbonIntensityGPerKwhDelta": _clean_json_num(to.get("carbonIntensityGPerKwhDelta")),
                         }
                         if has_ce_to
+                        else {}
+                    ),
+                    **(
+                        {
+                            "seoulJeonseIdxDelta": _clean_json_num(to.get("seoulJeonseIdxDelta")),
+                            "seoulWolseIdxDelta": _clean_json_num(to.get("seoulWolseIdxDelta")),
+                            "seoulConversionRatePctDelta": _clean_json_num(to.get("seoulConversionRatePctDelta")),
+                            "seoulWolseSharePctDelta": _clean_json_num(to.get("seoulWolseSharePctDelta")),
+                            "seoulDsrStressPctDelta": _clean_json_num(to.get("seoulDsrStressPctDelta")),
+                            "seoulYouthRirPctDelta": _clean_json_num(to.get("seoulYouthRirPctDelta")),
+                        }
+                        if has_hc_to
+                        else {}
+                    ),
+                    **(
+                        {
+                            "seoulPeakSubwayCrowdingPctDelta": _clean_json_num(to.get("seoulPeakSubwayCrowdingPctDelta")),
+                            "seoulBusCrowdingPctDelta": _clean_json_num(to.get("seoulBusCrowdingPctDelta")),
+                            "portThroughputIndexDelta": _clean_json_num(to.get("portThroughputIndexDelta")),
+                            "ktxReliabilityPctDelta": _clean_json_num(to.get("ktxReliabilityPctDelta")),
+                            "supplyChainResilienceIndexDelta": _clean_json_num(to.get("supplyChainResilienceIndexDelta")),
+                        }
+                        if has_tl_to
                         else {}
                     ),
                 },
@@ -3594,6 +3814,16 @@ class BackboneServer:
 
             if method == "GET" and path == "/api/climate-energy":
                 code, res = await self._get_climate_energy_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/housing-credit":
+                code, res = await self._get_housing_credit_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/transit-logistics":
+                code, res = await self._get_transit_logistics_payload()
                 await self._send_http_json(writer, code, res)
                 return
 

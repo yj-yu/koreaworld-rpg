@@ -270,7 +270,7 @@ void main() {
   });
   const mesh = new THREE.Mesh(geometry, material), stage = new THREE.Scene(), camera = new THREE.OrthographicCamera(), sources = [], black = new THREE.Color(0), clear = new THREE.Color();
   mesh.frustumCulled = false; stage.add(mesh);
-  const shade = createBlockShade({ THREE, renderer });
+  const shade = scene.userData.blockShade = createBlockShade({ THREE, renderer });
   let cx = 1e9, cz = 1e9, cy = 0, drawn = sun.castShadow, version, low = [], fronts = [], shine = 0, open = 1, looked = -1e9;
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { cx = 1e9; });
 

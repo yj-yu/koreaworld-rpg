@@ -64,7 +64,8 @@ export function createLazy(A) {
       const rails = scene.userData.railNear;
       rails?.prepare?.(st.pos.x, st.pos.z);
       const sp = getStreetProps();
-      for (let i = 30; i--; await 0) for (const p of sp) p.update(.05, st.pos);
+      let shading;
+      for (let i = 30; i--; await 0) { for (const p of sp) p.update(.05, st.pos); shading = scene.userData.blockShade?.prepare(streamer.collider); }
       R.busStops?.update(.05, st.pos, env.tod);
       R.rooftops?.update(.05, st.pos, env.tod); R.mountainDecks?.update(.05, st.pos, env.tod);
       const s = streamer.stats(), zs = s.zeroHitch;
@@ -74,7 +75,7 @@ export function createLazy(A) {
       if (pending && frame === renderer.info.render.frame && !streamer.advanceUploads(renderer, camera)) zeroHitch.renderFrame();
       frame = renderer.info.render.frame;
       const busy = pending || s.inFlight || s.queued || s.commitQueueLen || zs.signQueue || zs.pendingDisposals || zs.signFetching
-        || rails?.busy || R.rooftops?.busy || R.busStops?.busy || sp.some(p => p.busy);
+        || shading || rails?.busy || R.rooftops?.busy || R.busStops?.busy || sp.some(p => p.busy);
       settled = busy ? 0 : settled + 1;
       if (settled < 2) await new Promise(r => setTimeout(r, 50));
     }

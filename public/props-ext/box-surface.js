@@ -4,6 +4,7 @@
 //   Side walls (sideKit in alley-life.js): the depth of a box says what it is. 131.7 mm is a small window behind its bar cage, looked
 //   into through the cage; 41.7 mm a window filled in with block or render.
 //   Gates: a leaf of a house gate (house-gates.js), told by its thickness, has ribs or pressed panels between plain rails.
+//   Lamps: a box whose red is over 4 is a lens that shines, by (red - 4) / 4 (lane-lamps.js).
 //   Piers: a box 0.31 m square is a brick or block pier of a garden wall (house-walls.js).
 //   Garden walls (house-walls.js): a depth of 0.2002 to 0.2096 m is brick, cement render or block with rain streaks, a damp foot, flaking
 //   paint and pierced vent blocks. The depth also carries a number that tells the pieces apart.
@@ -149,6 +150,8 @@ vBxP = position * vBxS; vBxN = normal; vBxV = vec3(0., 0., 1.);
   else if (s.y < .13 && abs(s.y - s.z) < .002 && s.x > s.y * 4. && abs(normal.x) < .5) objectNormal = vec3(0., position.y, position.z);
   else if (s.x < .13 && abs(s.x - s.y) < .002 && s.z > s.x * 4. && abs(normal.z) < .5) objectNormal = vec3(position.x, position.y, 0.); }`);
     sh.fragmentShader = HEAD + MASONRY + SIDE + GARDEN + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+float boxLamp = max(0., diffuseColor.r - 4.) * .25;
+if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
 { vec2 bw = vec2(abs(vBxN.x) > .5 ? vBxP.z : vBxP.x, vBxP.y + vBxS.y * .5);
   vec3 pier = masonry(diffuseColor.rgb, bw, vBxS.z > .2 && vBxS.z < .202 ? 1.91 : 99.);
   if (abs(vBxS.x - .31) < .003 && abs(vBxS.z - .31) < .003) diffuseColor.rgb = pier;
@@ -204,8 +207,8 @@ vBxP = position * vBxS; vBxN = normal; vBxV = vec3(0., 0., 1.);
     float n1 = fract(sin(floor(q.x * 23. + vBxS.x * 97.) * 91.7) * 437.5);
     shade *= .9 + .14 * n1;
     diffuseColor.rgb = mix(diffuseColor.rgb * shade, vec3(.13, .075, .045), (1. - smoothstep(.02, .1 + .22 * n1, q.y)) * .7);
-  } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += boxLit;');
+  } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += boxLit + vec3(1., .94, .82) * (boxLamp * 2.);');
   };
-  m.customProgramCacheKey = () => 'box-surface-7';
+  m.customProgramCacheKey = () => 'box-surface-8';
   return m;
 }

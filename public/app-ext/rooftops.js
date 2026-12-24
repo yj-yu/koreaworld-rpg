@@ -688,12 +688,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (!boxes) return;
     const e = m4.elements;
     for (const [cx, cz, hx, hz, h] of boxes) {
-      const pts = [];
+      // the box is kept as an obstacle: an array of exactly 8 doubles (push grew it to 17 slots); .5 makes the literal a double array
+      const pts = [.5, .5, .5, .5, .5, .5, .5, .5];
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let k = 0; k < 4; k++) {
         const u = cx + (k % 3 ? hx : -hx), v = cz + (k < 2 ? -hz : hz);
         const wx = x + e[0] * u + e[8] * v, wz = z + e[2] * u + e[10] * v;
-        pts.push(wx, wz);
+        pts[k * 2] = wx; pts[k * 2 + 1] = wz;
         x0 = Mmin(x0, wx); x1 = Mmax(x1, wx);
         z0 = Mmin(z0, wz); z1 = Mmax(z1, wz);
       }

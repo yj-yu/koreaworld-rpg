@@ -5,6 +5,8 @@
 //   모르는 사람이면 대개 인터폰으로만 답한다. 아파트와 다세대는 공동현관 인터폰부터 거친다. 밤 21시 반부터 아침 8시까지는 초인종을 누르지 않는다.
 //   열어 줄 확률은 모형 추정이다(조사 자료 없음, OPEN 표). 같은 사람에게는 하루 한 번만 해 볼 수 있다(결과가 날마다 같은 해시로 정해진다).
 // 번들 밖 모듈. 찾아갈 사람이 정해졌을 때(arm) 또는 마음 보기가 켜졌을 때(watch)만 1초마다 집과의 거리를 잰다.
+import { giftOf } from './levels.js';
+import { nextStreak } from '../lib/streak.js';
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} }, s0 = () => god().s;
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
@@ -24,8 +26,8 @@ export function tie(n, me, met) {
   if (me && ((n.rel || []).some(r => r[0] === me.uuid) || (me.rel || []).some(r => r[0] === n.uuid) || String(n.uuid).startsWith(me.uuid + ':'))) return 'knows';
   return met ? 'met' : 'stranger';
 }
-/** 오늘 이 사람이 문을 열어 줄지 (사람, 날짜마다 같은 결과) */
-export const opens = (uuid, day, k) => hs(`${uuid}|${day}|door`) < (OPEN[k] ?? OPEN.stranger);
+/** 오늘 이 사람이 문을 열어 줄지 (사람, 날짜마다 같은 결과). more: 신의 선물 '열리는 문'이 모르는 사람에게 더하는 확률 (놀이) */
+export const opens = (uuid, day, k, more = 0) => hs(`${uuid}|${day}|door`) < (OPEN[k] ?? OPEN.stranger) + (k in OPEN && k !== 'stranger' ? 0 : more);
 
 // 장면 글 (짧고 구체적인 일상 말투). 앞은 처지(psyche sit)별 문 연 뒤 이야기
 // 문 앞에서 보낸 시간(분): 외롭거나 버거운 사람과는 길게, 바쁜 사람과는 짧게
@@ -60,11 +62,6 @@ const T = {
   later: '내일 소식 피드에 이 사람의 그 뒤 이야기가 올라와요.',
   share: '이 순간 공유',
   shared: '{n} 씨 집에 찾아가 안부를 물었어요',
-  back: '🌅 다시 오셨네요',
-  backN: '도운 사람 {0}명 중 {1}명은 요즘 괜찮아요.',
-  again: '{0} 씨는 다시 힘들어해요 ({1}).',
-  goAgain: '💙 {0} 씨 다시 찾아가기',
-  feed: '📰 피드에서 근황 보기',
   close: '닫기',
 };
 export const TEXTS = { TALK, T };
@@ -148,7 +145,7 @@ const xp = (g, v) => g.ensureQuests?.().then(q => q.addXp?.(v, 0), () => {});
 
 async function ring(g, n, k, st, head) {
   const dy = kday();
-  if (!opens(n.uuid, dy, k)) {
+  if (!opens(n.uuid, dy, k, giftOf('door') / 100)) {
     mark(n, 'intercom'); xp(g, 10); g.npc.advClock?.(2);
     const el = await card(head + `<p class="r" translate="no">${esc(L(T.intercom))}</p>`, [{ t: L(T.note) }], i => i === 0 && note(g, n, head));
     return el;
@@ -200,40 +197,10 @@ function atDoor(g, n) {
   }, 500);
 }
 
-// 다시 온 날 (KST 날짜가 바뀐 뒤 처음, 마음의 파문 boot가 부른다): 전에 도운 사람들(인연 s.b: 소원, 집 찾아가기)이 요즘 어떤지 한 장으로.
-//   괜찮은 사람 수, 다시 힘들어진 사람(모형 마음 상태가 힘듦), 그 사람 다시 찾아가기나 피드 보기. 하루 한 번(s.wb)
 /** 어제까지 도운 사람 (최근 순, 5명까지) */
 export function backList(s, day) { return Object.entries(s.b || {}).filter(([u, v]) => v?.[1] && v[1] < day && !u.includes(':')).sort((a, b) => (b[1][1] > a[1][1]) - (b[1][1] < a[1][1])).slice(0, 5).map(([u]) => u); }
-export async function welcome() {
-  const g = G(), s = god().s, dy = kday(); if (!g || s.wb === dy) return;
-  const us = backList(s, dy); if (!us.length) return;
-  const quiet = () => !D.hidden && !D.querySelector('#koop-bd, #koop-me.on, #god-dn, #ui-coach.open, #god-vg, #ui-menu.open, body.map-open, body.photo-mode');
-  for (let i = 0; i < 90 && !quiet(); i++) await new Promise(r => setTimeout(r, 2000));
-  if (!quiet() || god().s.wb === dy) return;
-  const [npc, H] = await Promise.all([g.ensureNpc?.(), import(U('god/heart.js'))]).catch(() => []);
-  PY ||= await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).catch(() => null);
-  if (!npc || !PY) return;
-  const ps = us.map(u => npc.who?.(u)).filter(Boolean).map(n => { let st = null; try { st = PY.state(n); } catch {} return { n, sit: st?.t?.sit }; });
-  if (!ps.length) return;
-  const bad = ps.filter(p => H.NEED.has(p.sit)), a = bad[0];
-  const why = a && (PY.why?.(a.n)?.[0] || '');
-  let h = `<div class="k">${esc(L(T.back))}</div><p class="t" translate="no">${esc(L(T.backN.replace('{0}', ps.length).replace('{1}', ps.length - bad.length)))}</p>`;
-  if (a) h += `<p class="r" translate="no">${esc(L(T.again).replace('{0}', L(a.n.displayName)).replace('{1}', L(why || '마음이 버거움')))}</p>`;
-  // 지난밤 일기 한 줄 (god/night.js s.dl): 어제 끝맺은 하루가 오늘로 이어지게
-  const ld = (s.dl || []).at(-1);
-  if (ld && ld[0] < dy) { const Nt = await import(U('god/night.js')).catch(() => null); if (Nt?.T?.[ld[2]]) h += `<p class="r" translate="no">📔 ${esc(L(Nt.T.last).replace('{0}', L(ld[1])))} ${esc(L(Nt.T[ld[2]]))}</p>`; }
-  const yd = new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10), ws = s.ws;
-  if (ws?.d === yd && ws.n >= 1) { WJ ||= await fetch(U('data/god/wishes.json')).then(r => r.json()).catch(() => null); h += `<p class="r">${esc(L('🔥 {0}일 연속 하루 목표를 채웠어요. 오늘도 {1}명을 도우면 이어져요.').replace('{0}', ws.n).replace('{1}', WJ?.goal || 3))}</p>`; }
-  const ch = [...(a ? [{ t: L(T.goAgain).replace('{0}', L(a.n.displayName)), go: () => seekAgain(g, npc, a.n) }] : []), { t: L(T.feed), go: () => g.phone?.().then(ph => { if (!ph.open) ph.toggle(); ph.go('feed'); }) }];
-  const el = await card(h, ch, i => Promise.resolve(ch[i]?.go()).catch(e => console.warn('[visit] welcome', e)), T.close);
-  // 정말 보였을 때만 오늘 본 것으로 친다 (다른 화면에 가려졌으면 조금 뒤 다시)
-  await new Promise(r => setTimeout(r, 1500));
-  const busy = D.querySelector('#koop-bd, #koop-me.on, #god-dn, #ui-coach.open, #ui-menu.open, body.map-open, body.photo-mode');
-  const seen = el?.isConnected && !busy && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'; // 시작 화면이나 다른 창에 가려지지 않았을 때
-  if (seen) { god().s.wb = dy; god().sv(); } else { el?.remove(); if ((W2 = (W2 || 0) + 1) < 6) setTimeout(welcome, 30000); }
-}
-let W2 = 0;
-async function seekAgain(g, npc, n) {
+/** 그 사람이 있는 곳으로 안내한다 (다시 온 날 카드 god/day.js) */
+export async function seekAgain(g, npc, n) {
   const ph = await g.phone?.().catch(() => null), O = g.manifest?.origin; if (!ph || !O) return;
   const ag = npc.active?.find(a => a.npc === n), w = npc.whereNow?.(n), at = (la, lo) => ({ name: n.displayName, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz });
   if (ag) return ph.setNav({ live: 1, name: n.displayName, get x() { return ag.x; }, get z() { return ag.z; }, present: () => npc.active.includes(ag), near: () => npc.canMeet?.(ag) ?? true });
@@ -243,15 +210,15 @@ async function seekAgain(g, npc, n) {
 
 // 하루 목표(wishes.json goal명): 집 찾아가기(문이 열렸거나 쪽지를 남김)도 소원처럼 '오늘 도운 사람'에 센다. 채우면 연속 일수 보너스 (wish.js와 같은 규칙)
 let WJ = null;
-async function countHelp(g) {
+export async function countHelp(g) {
   WJ ||= await fetch(U('data/god/wishes.json')).then(r => r.json()).catch(() => null); if (!WJ) return;
   const s = god().s, dy = kday(), wd = s.wd ||= {}; wd[dy] = (wd[dy] || 0) + 1; for (const k of Object.keys(wd)) if (k !== dy) delete wd[k];
   if (wd[dy] === WJ.goal) {
-    const y = new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10), ws = s.ws ||= { d: '', n: 0 };
-    ws.n = ws.d === y ? ws.n + 1 : 1; ws.d = dy; const gx = WJ.goalXp * Math.min(ws.n, 5);
+    const ws = s.ws ||= { d: '', n: 0 };
+    ws.n = nextStreak(ws.d, ws.n, dy); ws.d = dy; const gx = WJ.goalXp * Math.min(ws.n, 5);
     g.ensureQuests?.().then(q => q.addXp?.(gx, WJ.goalWon), () => {});
     setTimeout(() => g.toast?.(`🎉 ${L(WJ.ui.goal).replace('{s}', ws.n).replace('{x}', gx).replace('{w}', WJ.goalWon.toLocaleString())}`), 2500);
-  } else setTimeout(() => g.toast?.(`🙏 ${L('오늘 도운 사람 {0}/{1}명').replace('{0}', wd[dy]).replace('{1}', WJ.goal)}`), 2500);
+  } else if (wd[dy] < WJ.goal) setTimeout(() => g.toast?.(`🙏 ${L('오늘 도운 사람 {0}/{1}명').replace('{0}', wd[dy]).replace('{1}', WJ.goal)}`), 2500);
   god().sv();
 }
 

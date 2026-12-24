@@ -15,6 +15,8 @@ import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from
 import { restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
 import { AIR_COST, services } from './air-service.js';
+import { createHands, THINGS, GYM, spotOf } from './hands.js';
+import { createContact } from './contact.js';
 export { restEv };
 export { lunarLate };
 const { busEtaMin, crowdDayMul, cultureDay, eventMul, dayType, hoursFor, inCore, roadKmh, isOpenAt, LUNCH, lunchOf, martOff, subKind, weeklyOff } = shopHours;
@@ -120,6 +122,17 @@ export async function createCityInteract(g) {
   const shopRe = J.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]);
   const catRe = (J.byCat || []).map(([w, c, k]) => [new RegExp(w), c, k]); // 이름만으로 모를 때 간판 분류(cat)와 이름 정규식으로 가게 종류
   const providers = [], st = g.st;
+  // 몸으로 하는 일: 손이 물건에 닿고(hands.js) 사람과 부딪히면 서로 밀린다(contact.js). 다른 모듈은 __game.hands, __game.contact로 쓴다
+  const hands = createHands(g), contact = createContact(g);
+  if (window.__game) { window.__game.hands = hands; window.__game.contact = contact; }
+  // 말을 걸면 그 사람 쪽으로 돌아 가볍게 고개를 숙이고, 한마디 할 때마다 손짓을 한다
+  let talker = null;
+  function talking() {
+    const N = g.npc?.(), u = N?.talkingTo || null; if (u === talker) return; talker = u; st.inTalk = !!u; if (!u || inside) return;
+    const a = N.active?.find(x => x?.npc?.uuid === u) || N.crowd?.find?.(x => x?.npc?.uuid === u); if (!a || a.shv?.fall) return;
+    hands.look(a); hands.react('greet_bow', { seconds: 1.3 });
+  }
+  globalThis.addEventListener?.('koop:face-talk', e => { if (e.detail === talker) hands.react('talk_hand', { seconds: 2.4 }); });
   let held = null, ramen = null, basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
 
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
@@ -516,7 +529,7 @@ export async function createCityInteract(g) {
       : streetTarget(keep) && streetTarget(cur) &&
         cur.d + Math.min(.55, .2*hypot(cur.x-keep.x,cur.z-keep.z)) < keep.d);
     if (gs) {} else if (keep && !nearer && (keep.low || 0) <= (cur?.low || 0)) cur = keep;
-    else if (held && !keep && !inside && (cur?.low || !cur) && held.c.kind === 'shop' && now - held.t < 1500 && hypot(p.x - held.x, p.y - held.y, p.z - held.z) < 1.5) cur = held.c;
+    else if (held && !keep && !inside && (cur?.low > 0 || !cur) && held.c.kind === 'shop' && now - held.t < 1500 && hypot(p.x - held.x, p.y - held.y, p.z - held.z) < 1.5) cur = held.c;
     // Some upper floors have the very same point on the map. At the wall
     // take the lower door. Stepping back reaches the higher signs in order.
     // Keep the original anchors for goals, companions and receipts.
@@ -546,7 +559,7 @@ export async function createCityInteract(g) {
     if (keep) held.t = now;
     // 걷는 NPC가 바로 옆이면 낮은 우선순위(택시,보행자 버튼)는 NPC 대화에 양보
     const n = g.npc()?.nearest;
-    if (cur?.low && n && hypot(n.x - p.x, n.z - p.z) < 3) cur = null;
+    if (cur?.low > 0 && n && hypot(n.x - p.x, n.z - p.z) < 3) cur = null;
     // The dock already has a free exit. Keep the key binding and show
     // the prompt if the dock is folded or the bill needs to be visible.
     const duplicate = cur?.kind === 'exit' && cur.label === T.exit &&
@@ -1337,12 +1350,15 @@ export async function createCityInteract(g) {
     if (inside) { const R = inside.room, o = R.group.position; R.update?.(performance.now() / 1000, st.pos.x - o.x, st.pos.z - o.z); inside.tick(dt); }
     // Outdoor travel replaces tpFrom only after the player accepts the trip.
     // Release the old seat before it can move the player back to the bench.
-    if (seatAt && (MOVE.some(k => g.keys.has(k)) || st.mode !== 'walk' || !inside && seatAt.arrival !== st.tpFrom)) stand();
+    // 바깥 자리에는 몸이 옮겨 가며 앉고, 움직이려 하면 먼저 일어선다 (실내 자리는 바로)
+    if (seatAt?.path && !seatAt.leave && MOVE.some(k => g.keys.has(k)) && st.mode === 'walk' && seatAt.arrival === st.tpFrom) { seatAt.leave = Math.max(.05, seatAt.t); }
+    if (seatAt && (MOVE.some(k => g.keys.has(k)) && !seatAt.path || st.mode !== 'walk' || !inside && seatAt.arrival !== st.tpFrom)) stand();
     if (inside) {
       // 앉을 때와 일어날 때 시선도 상체를 따라간다.
       const target = seatAt?.seatHeight != null ? seatAt.seatHeight + .54 : 1.6;
       control.focusY = target + ((control.focusY ?? 1.6) - target) * Math.exp(-10 * (dt || 1 / 60));
     }
+    if (seatAt?.path) return lower(dt || 1 / 60);
     if (seatAt) {
       g.velVec?.set(0, 0, 0);
       st.pos.set(seatAt.x, seatAt.y, seatAt.z);
@@ -1353,6 +1369,23 @@ export async function createCityInteract(g) {
     if (inside) return inside.step(dt || 1 / 60);
     st.seat = null; return false;
   };
+  // 자리 앞까지 걸어가 돌아서고 엉덩이를 내린다. 일어설 때는 거꾸로. t: 앉은 정도 0..1, 앞뒤 0.34 m (추정)
+  const SIT = .62, RISE = .48, FRONT = .34;
+  function lower(dt) {
+    const s = seatAt, p = st.pos, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), ax = s.x + fx * FRONT, az = s.z + fz * FRONT, dx = ax - p.x, dz = az - p.z, d = hypot(dx, dz), turn = (to, k) => { const e = Math.atan2(Math.sin(to - st.yaw), Math.cos(to - st.yaw)); st.yaw += e * (1 - Math.exp(-k * dt)); return Math.abs(e); };
+    let v = 0; s.age += dt;
+    if (s.path === 'walk') {
+      if (s.leave) { stand(); st.seat = null; return false; }
+      if (d > .07 && s.age < 2.6) { v = Math.min(1.25, .4 + d * 2.4); p.x += dx / d * Math.min(d, v * dt); p.z += dz / d * Math.min(d, v * dt); turn(d > .7 ? Math.atan2(dx, dz) : s.yaw, d > .7 ? 9 : 7); g.velVec?.set(dx / d * v, 0, dz / d * v); st.walkPhase += dt * v * 1.7; }
+      else { g.velVec?.set(0, 0, 0); if (turn(s.yaw, 12) < .22 || s.age > 3.2) { s.path = 'sit'; s.t = 0; s.from = { x: p.x, z: p.z }; } }
+    } else {
+      s.t = s.leave ? s.t - dt / RISE : Math.min(1, s.t + dt / SIT); if (s.leave && s.t <= 0) { p.set(ax, s.y, az); stand(); st.seat = null; return false; }
+      const k = s.t * s.t * (3 - 2 * s.t), o = s.leave ? { x: ax, z: az } : s.from; p.set(o.x + (s.x - o.x) * k, s.y, o.z + (s.z - o.z) * k); turn(s.yaw, 14); g.velVec?.set(0, 0, 0);
+      if (s.t === 1 && !s.leave && Math.abs(st.yaw - s.yaw) < .002) st.yaw = s.yaw;
+      if (s.t === 1 && !s.said) { s.said = true; globalThis.__koopSfx?.cue?.('switch', .12, undefined, undefined, { rate: .5 }); }
+    }
+    st.vy = 0; st.onGround = true; const who = g.getPerson(); who?.position.copy(p); who?.rotation.set(0, st.yaw, 0); return true;
+  }
   // 앉아서 하는 일(먹기, 마시기, 노래, 게임). 실제 비율 몸(public/people/player.js)만 읽는다
   let busy = null;
   const SEAT_WORK = { eat: ['eat', 26], boost: ['sip', 14], game: ['type', 12], song: ['sing', 20] };
@@ -1367,6 +1400,8 @@ export async function createCityInteract(g) {
       if (!inside.people.sit(c.x - o.x, c.z - o.z)) { scanT = 0; if (T.seatBusy) g.toast(globalThis.__i18n?.tr?.(T.seatBusy) ?? T.seatBusy); return; }
     }
     seatAt = { x: c.x, z: c.z, y: c.y, seatHeight: c.seatHeight, yaw: c.yaw + (J.seatYaw ?? 0), lean, arrival: st.tpFrom };
+    if (!inside) hands.stop(); // 멀리서 부른 자리(여행 등)는 예전처럼 바로 앉는다
+    if (!inside && hypot(c.x - st.pos.x, c.z - st.pos.z) < 3.5) { Object.assign(seatAt, { path: 'walk', t: 0, age: 0, leave: 0 }); }
     st.seat = control;
     g.toast(msg);
   }
@@ -1561,7 +1596,8 @@ export async function createCityInteract(g) {
   function pose() {
     const p = g.getPerson();
     if (!p) return;
-    const { x, y, z, yaw, lean, seatHeight } = seatAt;
+    if (seatAt.path === 'walk' || seatAt.leave) return;          // 아직 서 있거나 일어서는 중
+    const { y, lean, seatHeight } = seatAt, { x, z } = seatAt.path ? st.pos : seatAt, yaw = seatAt.path ? st.yaw : seatAt.yaw;
     p.rotation.set(0, yaw, 0);
     if (lean) { p.position.set(x, y - .1, z); return; }
     // 골격이 직접 골반을 내린다. 캐릭터 전체까지 내리면 의자를 뚫고 바닥에 앉는다.
@@ -1582,11 +1618,42 @@ export async function createCityInteract(g) {
     if (st.metro) return st.metro.action();
     if (entering || stopSong || inside && g.npc?.()?.open) return true;
     if (open) { close(); return true; }
-    if (seatAt && !cur) { stand(); return true; }
+    if (seatAt && !cur) { if (seatAt.path) seatAt.leave ||= Math.max(.05, seatAt.t); else stand(); return true; }
     if (!cur) return !!inside || !!st.home?.active;
     const c = cur; cur = null; prompt.style.display = 'none'; lastPh = null;
     if (c.kind === 'taxi' && !canHail(st.pos)) return true;
+    if (!inside && !c.run && byHand(c)) return true;
     (c.run || act[c.kind])?.(c);
+    return true;
+  }
+  // 길가 물건: 걸어가 손이 닿은 순간에 일이 일어난다. 움직이면 그만둔다. 손댈 곳을 모르는 물건은 false(예전처럼 바로)
+  function byHand(c) {
+    if (hands.busy) return true;
+    const go = () => act[c.kind]?.(c), H = THINGS[c.kind];
+    if (c.kind === 'taxi') { hands.react('high_hand', { seconds: 1.5 }); return false; }
+    if (c.kind === 'guard') { hands.react('bow', { seconds: 1.9 }); return false; }
+    if (c.kind === 'cross') { hands.react('press', { seconds: 1.2 }); globalThis.__koopSfx?.cue?.('kiosk_tap', .35, undefined, undefined, { delay: .5 }); return false; }
+    if (c.kind === 'shade') { hands.react('shade', { seconds: 2.4 }); return false; }
+    if (c.px == null) return false;
+    if (c.kind === 'phone') { // 수화기를 들어 귀에 대고, 메뉴를 닫으면 내려놓는다
+      let called = false;
+      void hands.do('use_at', spotOf(c, [-.10, 1.36, -.22]), { stand: spotOf(c, [0, 0, .26]), facing: c.yaw + Math.PI, hand: 'shaft', palm: [-1, 0, .1], fingers: [-.2, 1, .2], side: 'L', until: () => called && !open,
+        touch: () => { globalThis.__koopSfx?.cue?.('switch', .4); go(); called = true; }, move: (d, t) => { if (t > .15) d.do = 'call'; } });
+      return true;
+    }
+    if (c.kind === 'gym') return exercise(c, go);
+    if (!H) return false;
+    const s = spotOf(c, [H.stand[0], 0, H.stand[1]]);
+    void hands.do(H.do, spotOf(c, H.at), { ...H, stand: s, points: H.tap && { tap: spotOf(c, H.tap) }, sound: null,
+      touch: () => { const [n, v] = H.cue; for (let i = 0; i < (H.times || 1); i++) globalThis.__koopSfx?.cue?.(n, v, undefined, undefined, { delay: i * .27 }); setTimeout(go, H.do === 'drink_tap' ? 1400 : (H.hold || 0) * 700); } });
+    return true;
+  }
+  function exercise(c, go) {
+    const key = Object.keys(GYM).find(k => c.model?.startsWith(k)), M = GYM[key];
+    if (!M) { hands.react('stretch', { seconds: 3.6 }); return false; }
+    const L = spotOf(c, M.L), R = spotOf(c, M.R), mid = { x: (L.x + R.x) / 2, y: L.y, z: (L.z + R.z) / 2 }, long = M.seconds || M.beat * M.times;
+    void hands.do(M.do, mid, { stand: spotOf(c, [M.stand[0], 0, M.stand[1]]), facing: c.yaw + M.turn, points: { L, R }, own: true, arg: { k: M.do === 'waist' ? 1 : 0, lift: M.lift }, reach: .5, back: .3, hold: long,
+      move: M.beat && ((d, t) => { d.arg.k = .5 - .5 * Math.cos(t / M.beat * 2 * Math.PI); }) }).then(ok => { if (ok) go(); });
     return true;
   }
 
@@ -1605,6 +1672,7 @@ export async function createCityInteract(g) {
     use, close, beforeBody, run: c => (c.run || act[c.kind])?.(c), exitRoom: () => exit(), get inside() { return !!inside; }, get floor() { return inside?.room; }, room: () => inside && { name: inside.c.name, sk: inside.c.sk, counter: inside.cw }, people: () => inside?.people?.info(), peopleNear: (x, z) => { const o = []; inside?.people?.near(x, z, o); return o; },
     critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
+      hands.step(dt); contact.step(dt); talking();
       if (st.metro) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
       if (inside && st.mode !== 'walk') exit();
       // 안전장치: 실내가 아닌데 그리기가 실내에 묶여 있거나 카메라가 실내 층만 보면 바깥으로 되돌린다
@@ -1628,7 +1696,7 @@ export async function createCityInteract(g) {
 }
 
 export function streetPropsNear(slots, objNamed, x, z, out, hour, y) {
-  for (const [name, kind, r, ox, oz, label, icon] of slots) {
+  for (const [name, kind, r, ox, oz, label, icon, seat] of slots) {
     const m = objNamed(name);
     if (!m?.count || !(m.visible || m.streetBatch?.visible)) continue;
     const a = m.instanceMatrix.array;
@@ -1641,7 +1709,8 @@ export function streetPropsNear(slots, objNamed, x, z, out, hour, y) {
         hour != null && shopHours.streetStallOpen?.(px, pz, hour) === false)) continue;
       // 로컬 (ox, oz)를 월드로: 행렬 첫 열 = 로컬 x축, 셋째 열 = 로컬 z축 (회전만, 스케일 1 가정)
       const wx = px + a[o] * ox + a[o + 8] * oz, wz = pz + a[o + 2] * ox + a[o + 10] * oz;
-      const point = { kind, x: wx, z: wz, y: a[o + 13], yaw: Math.atan2(a[o + 8], a[o + 10]), d: hypot(wx - x, wz - z), r, label, icon };
+      const point = { kind, x: wx, z: wz, px, pz, model: name, y: a[o + 13], yaw: Math.atan2(a[o + 8], a[o + 10]), d: hypot(wx - x, wz - z), r, label, icon };
+      if (seat) point.seatHeight = seat; // 좌판 높이(m): 모델에서 잰 값
       if (m.name === 'myeongdong-central') point.central = true;
       out.push(point);
     }

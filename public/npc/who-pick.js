@@ -138,7 +138,8 @@ export function mount() {
   const gather = async (want, most, fits) => { const out = []; for (let i = 0; i < most && out.length < want; i++) out.push(...(await nextPack()).filter(fits)); return out; };
   const go = async (m, work) => { mode = m; self = false; const my = ++turn; for (const b of el.querySelectorAll('.wh-t button')) b.classList.toggle('on', b.dataset.a === m); try { const list = await work(); if (my === turn && !D.getElementById('start')?.disabled) show(list); } catch (e) { if (my === turn) failed(e); } };
   const draw = () => go('re', async () => { if (queue.length < SHOW) queue.push(...await nextPack()); return queue.splice(0, SHOW); });
-  const sad = () => go('sad', async () => { await moodP; return (await gather(SHOW, 12, c => feel(c).hard)).slice(0, SHOW); });
+  // 26차 비평: '마음 힘든 사람' 후보에 웃는 얼굴(🙂, 😄)이 섞였다. 힘든 처지이면서 오늘 기분도 가라앉은 사람을 먼저, 모자라면 힘든 처지인 사람으로 채운다
+  const sad = () => go('sad', async () => { await moodP; const low = c => feel(c).hard && /😞|😐/u.test(c.em || ''); const l = await gather(SHOW, 12, low); if (l.length < SHOW) l.push(...(await gather(SHOW, 4, c => feel(c).hard)).filter(c => !l.some(x => x.u === c.u))); return l.slice(0, SHOW); });
   const like = () => go('like', async () => {
     const mu = (await import(U('god/me.js')).then(m => m.stats()).catch(() => null))?.est?.mu; await moodP;
     const all = (await gather(96, 8, feel)), dist = c => c.b5.reduce((a, v, i) => a + (v - mu[i]) ** 2, 0);

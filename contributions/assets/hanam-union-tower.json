@@ -1,0 +1,19 @@
+{
+  "id": "hanam-union-tower",
+  "kind": "landmark",
+  "name": "Union Tower, Hanam (하남 유니온타워)",
+  "files": [
+    "models/heroes/hanam-union-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.220494,
+    37.547156
+  ],
+  "notes": "Original Blender model of the tower, the S shaped office wing, the oval gym and the stage membrane. Outlines of the wing, the gym and the oval head from public map outlines (OpenStreetMap and Overture Maps, ODbL); Overture traced the tower about 40 m too far east because the building leans in aerial pictures, so its foot is set from its shadow and foot in Esri World Imagery, viewed only. The oval shaft, the head that leans out to the southwest, the blue glass slope, white southern shell, round crown, dark strip in the north face, roofs and solar panels follow the same view, and the heights of head and crown are scaled from the shadow. Height 105 m from Hanam City (https://www.hanam.go.kr/english/contents.do?key=9682) and Overture. The gridded lobby glazing and the round glazed deck follow two interior photos on Wikimedia Commons (유니온 타워.jpg, 유니온 타워2.jpg, 2015), viewed only. No outside photo from the ground could be viewed: facade joints, tints, dark spots under the head, doors, facades of the wing and gym, and lighting are estimates (est 1, approxDims, approxFacade). No copied imagery, textures, lettering or logos. Generated via scripts/blender/gen_hero_hanam_union_tower.py."
+}

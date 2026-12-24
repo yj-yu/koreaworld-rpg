@@ -1,14 +1,18 @@
 // Many thin boxes on walls in one instanced draw call. Used for shop window bars and tower mullions.
 export function boxList() {
-  const M = [], C = [];
+  // Float32Array that doubles when full (the instance buffers are float32 anyway), so no long number arrays are left behind
+  let m = new Float32Array(16 * 256), c = new Float32Array(3 * 256), n = 0;
   return {
-    M, C, get count() { return C.length / 3; },
+    get M() { return m.subarray(0, n * 16); }, get C() { return c.subarray(0, n * 3); }, get count() { return n; },
     // Middle of the box's back face (x, y, z), wall direction r, outward normal n, size along the wall, up and out.
     add(x, y, z, rx, rz, nx, nz, w, h, d, r, g, b) {
       const o = d / 2 + .004;
       if (rx * nz < rz * nx) { rx = -rx; rz = -rz; } // keep the box right-handed, so that its open side is the wall side
-      M.push(rx * w, 0, rz * w, 0, 0, h, 0, 0, nx * d, 0, nz * d, 0, x + nx * o, y, z + nz * o, 1);
-      C.push(r, g, b);
+      if (n * 16 === m.length) { const a = new Float32Array(m.length * 2); a.set(m); m = a; const e = new Float32Array(c.length * 2); e.set(c); c = e; }
+      const i = n * 16, j = n * 3;
+      m[i] = rx * w; m[i + 1] = 0; m[i + 2] = rz * w; m[i + 3] = 0; m[i + 4] = 0; m[i + 5] = h; m[i + 6] = 0; m[i + 7] = 0;
+      m[i + 8] = nx * d; m[i + 9] = 0; m[i + 10] = nz * d; m[i + 11] = 0; m[i + 12] = x + nx * o; m[i + 13] = y; m[i + 14] = z + nz * o; m[i + 15] = 1;
+      c[j] = r; c[j + 1] = g; c[j + 2] = b; n++;
     },
   };
 }

@@ -47,7 +47,9 @@ for (const [,x,,z] of json('chunks/bake_0_0')) assert.ok(!underCanopy(x,z,.15),'
 let result;
 globalThis.self={postMessage:m=>{result=m;}};
 await import('../src/chunk-worker.js');
-self.onmessage({data:{type:'init',grid:manifest.grid,tables:WORKER_TABLES,roofPalette:ROOF_PALETTE}});
+// The road structures bring the rooftop water tanks along, as in the game.
+await self.onmessage({data:{type:'init',grid:manifest.grid,tables:WORKER_TABLES,roofPalette:ROOF_PALETTE,
+  structs:new Uint8Array(readFileSync(new URL('../public/data/road-structures.bin',import.meta.url))).buffer, sm:new URL('../public/structs/road-structs.js',import.meta.url).href}});
 const demBuf=chunk('height_0_0');
 const extraDemBufs=['1_0','0_1','1_1','-1_0','0_-1'].map(k=>chunk('height_'+k));
 function build(buffer,lod) {

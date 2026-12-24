@@ -8,10 +8,18 @@ let packing = false; // one picture at a time
 
 // Reading a GPU-backed canvas into a PNG can stall the main thread even with a toBlob callback.
 // Hand the snapshot to a worker instead. packing keeps only one bitmap in flight.
-let encoder, idle;
+// Chrome can stall the main thread while tearing down an idle worker.
+// Release it off screen, after the current snapshot has a reply.
+let encoder;
+function release() {
+  if (encoder && !encoder.onmessage && globalThis.document?.hidden) {
+    encoder.terminate();
+    encoder = null;
+  }
+}
+globalThis.document?.addEventListener?.('visibilitychange', release);
 async function snapshot(canvas) {
   if (encoder !== false && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
-    clearTimeout(idle);
     let picture, timer;
     try {
       picture = await createImageBitmap(canvas);
@@ -24,7 +32,7 @@ async function snapshot(canvas) {
       });
       if (file) {
         worker.onmessage = worker.onerror = worker.onmessageerror = null;
-        idle = setTimeout(() => { worker.terminate(); encoder = null; }, 5000);
+        release();
         return file;
       }
     } catch { /* keep the original canvas available for toBlob */ }

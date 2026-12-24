@@ -10,7 +10,6 @@ import { colorPart,createPropBlocker,LED_Y,placeStreetlights,lampParts } from '.
 import { shelterPaint } from './shelter-paint.mjs';
 import { shelterId,shelterModel } from './shelter.mjs';
 import { placePoles } from '../../../src/street-poles.js';
-import { hash } from '../../../src/street-props.js';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 
 export const lampId='fixtures/street-led',teeId='fixtures/campus-led';
@@ -172,7 +171,7 @@ export function roadLighting(manifest,region,tx,tz,source) {
     const adjacent=(x,z)=>instances.some(row=>Math.hypot(
       row.location[1]-(x-ox)*100,row.location[0]-(oz-z)*100)<340);
     for(const p of poles) {
-      if(hash(p.x,p.z)>.6 || adjacent(p.x,p.z)) continue;
+      if(adjacent(p.x,p.z)) continue;
       const x=p.x-arm*Math.cos(p.yaw),z=p.z+arm*Math.sin(p.yaw);
       if (!inside(x,z) || coverAt(x,z)===3 || blocked(x,z)) continue;
       instances.push({asset:alleyId,location:point(p.x,p.y,p.z),scale:[1,1,1],yaw:-p.yaw*180/Math.PI});

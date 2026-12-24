@@ -3,6 +3,7 @@
 // 판정은 실제 놀이로만: 가게, 시민 대화가 보내는 koop:act 활동, 지갑이 늘어난 만큼, 집 근처에 머문 시간, 걸은 거리.
 // 20초에 한 번 목록을 다시 보고, 1초 점검은 소원 상자(wish.js)의 것을 같이 쓴다. 그리기 코드 없음.
 import { noWork } from '../lib/kr-occupation.js';
+import { wishXp, giftOf } from './levels.js';
 export { noWork };
 const D = document;
 const G = () => window.__game;
@@ -14,16 +15,17 @@ const seen = new Map(); // `${uuid}:${id}` -> 이룬 시각 (30분 동안 같은
 
 /** box: 붙일 자리(div), J: wishes.json, n: 깃든 시민. 반환 { tick(p, steps), stop(), count() } */
 export function mount(box, J, n, onChange) {
-  const S = J.sm || [], XP = J.smXp || 15, MAX = 3, nw = noWork(n);
+  const S = J.sm || [], nw = noWork(n);
+  const max = () => 3 + giftOf('small'), won1 = () => wishXp(J.smXp || 15); // 선물: 작은 소원 하나 더, 소원의 기쁨
   let list = [], won = null, home = null, tN = 0;
   const O = G()?.manifest?.origin, a = n.anchors?.home;
   if (O && a && Number.isFinite(+a.lat)) home = { x: (+a.lon - O.lon) * O.kx, z: -(+a.lat - O.lat) * O.kz };
   const need = () => G()?.life?.state?.n || null;
   const inH = (r, h) => r[0] <= r[1] ? h >= r[0] && h < r[1] : h >= r[0] || h < r[1];
-  const ok = (c, N, h, w, p) => {
+  const ok = (c, N, h, w, p, loose) => {
     if (c.w && nw) return false;
     if (c.h && !(c.h[0] <= c.h[1] ? h >= c.h[0] && h < c.h[1] : h >= c.h[0] || h < c.h[1])) return false;
-    if (c.need && (!N || !(N[c.need[0]] < c.need[1]))) return false;
+    if (!loose && c.need && (!N || !(N[c.need[0]] < c.need[1]))) return false;
     // 날씨 소원: tc = 지금 기온 [이상, 미만] (실황, 없으면 평년 추정), wx = 지금 날씨 모드 (rain, snow 등)
     if (c.tc) { const t = G()?.weather?.liveData?.tempC; if (!(t >= c.tc[0] && t < c.tc[1])) return false; }
     if (c.wx && G()?.weather?.mode !== c.wx) return false;
@@ -37,16 +39,19 @@ export function mount(box, J, n, onChange) {
     const N = need(), h = hourKST(), p = G()?.st?.pos, keep = list.filter(x => x.ok ? Date.now() - x.ok < 8000 : !x.c.h || inH(x.c.h, h)); // 시각이 지난 소원은 내린다 (아침 소원이 저녁까지 남지 않게)
     const ids = new Set(keep.map(x => x.c.id)), seenG = new Set();
     const cand = S.filter(c => !ids.has(c.id) && ok(c, N, h, won, p)).sort((x, y) => urg(x, N) - urg(y, N));
-    for (const c of cand) { if (keep.length >= MAX) break; if (c.g && (seenG.has(c.g) || keep.some(x => x.c.g === c.g))) continue; if (c.g) seenG.add(c.g); keep.push({ c, t: 0, d: 0 }); }
+    for (const c of cand) { if (keep.length >= max()) break; if (c.g && (seenG.has(c.g) || keep.some(x => x.c.g === c.g))) continue; if (c.g) seenG.add(c.g); keep.push({ c, t: 0, d: 0 }); }
+    // 선물 '작은 소원 하나 더': 급한 바람이 모자라도 그 수만큼은 꼭 더 뜬다 (아직 급하지 않은 바람에서, 급한 순)
+    const room = Math.min(max(), keep.filter(x => !x.more).length + giftOf('small'));
+    if (keep.length < room) for (const c of S.filter(c => ok(c, N, h, won, p, 1)).sort((x, y) => urg(x, N) - urg(y, N))) { if (keep.length >= room) break; if (!keep.some(x => x.c.id === c.id || c.g && x.c.g === c.g)) keep.push({ c, t: 0, d: 0, more: 1 }); }
     if (!keep.length && S.length) { const f = S.find(c => c.k === 'walk'); if (f && ok(f, N, h, won, p)) keep.push({ c: f, t: 0, d: 0 }); }
     list = keep; draw();
   };
   const done = x => {
     if (x.ok) return; x.ok = Date.now(); seen.set(n.uuid + ':' + x.c.id, x.ok);
-    G()?.ensureQuests?.().then(q => q.addXp?.(XP, 0), () => {});
+    const xp = x.xp = won1(); G()?.ensureQuests?.().then(q => q.addXp?.(xp, 0), () => {});
     draw();
   };
-  const sub = x => x.ok ? `+${XP} XP` : x.c.k === 'home' ? (x.t ? `${x.c.s - x.t}s` : '') : x.c.k === 'walk' ? `${Math.round(x.d)}/${x.c.m}m` : x.c.k === 'earn' && won != null && x.w0 != null ? `${Math.max(0, x.c.v - (won - x.w0)).toLocaleString()}` : '';
+  const sub = x => x.ok ? `+${x.xp} XP` : x.c.k === 'home' ? (x.t ? `${x.c.s - x.t}s` : '') : x.c.k === 'walk' ? `${Math.round(x.d)}/${x.c.m}m` : x.c.k === 'earn' && won != null && x.w0 != null ? `${Math.max(0, x.c.v - (won - x.w0)).toLocaleString()}` : '';
   const draw = () => {
     box.innerHTML = list.length ? `<small>${esc(L(J.ui.small))}</small>` + list.map(x => `<div class="sw${x.ok ? ' ok' : ''}"><b>${x.ok ? '✓' : x.c.i}</b><span translate="no">${esc(L(x.c.t))}</span>${sub(x) ? `<em>${esc(sub(x))}</em>` : ''}</div>`).join('') : '';
     onChange?.();

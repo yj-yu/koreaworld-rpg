@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { Scene, ShaderLib } from 'three';
 import * as THREE from '../src/three-ns.js';
 import { createRailways, wangsimniGaps } from '../public/props-ext/railways.js';
+import { ROOF } from '../public/props-ext/station-house.js';
 
 const frames = new Map(), timers = new Map(), requests = [];
 let id = 0;
@@ -91,13 +92,28 @@ for (const [, p] of gaps) {
 }
 
 // Sweep every station house in the Seoul tiles on the low-end path.
-let count = 0;
+let count = 0, roofs = 0;
 for (const file of fs.readdirSync('public/rail').filter(n => /^s_.*[.]json$/.test(n))) {
   const tile = JSON.parse(fs.readFileSync('public/rail/' + file));
   for (const [poly, , deck, top] of Object.values(tile.h || {}).flat()) {
     pos.x = poly[0] / 10; pos.z = poly[1] / 10;
     await follow();
     const { position, aR } = scene.getObjectByName('railways').geometry.attributes;
+    // Platform roofs in the same list are open sheds: no glazed box at deck
+    // height, a lit ceiling above the platform and columns under it.
+    if (ROOF.has(poly[0] + ',' + poly[1])) {
+      const rail = deck / 10 - 7.8;
+      let ceiling = 0, boxed = 0;
+      for (let i = 0; i < position.count; i++) {
+        if (Math.hypot(position.getX(i) - pos.x, position.getZ(i) - pos.z) > 60) continue;
+        const y = position.getY(i) - rail;
+        if (aR.getY(i) < -16 && y > 5 && y < 9) ceiling++;
+        if (aR.getY(i) >= 64 && Math.abs(position.getY(i) - deck / 10 - 1.2) < .01 && Math.hypot(position.getX(i) - pos.x, position.getZ(i) - pos.z) < .01) boxed++;
+      }
+      assert.ok(ceiling && !boxed, JSON.stringify({ file, pos, ceiling, boxed }));
+      count++; roofs++;
+      continue;
+    }
     let roof = false, rail = false, soffit = false, glazing = false, fascia = false;
     for (let i = 0; i < position.count; i++) {
       const d = Math.hypot(position.getX(i) - pos.x, position.getZ(i) - pos.z);
@@ -115,6 +131,7 @@ for (const file of fs.readdirSync('public/rail').filter(n => /^s_.*[.]json$/.tes
   }
 }
 assert.ok(count >= 33);
+assert.equal(roofs, ROOF.size);
 console.log('[PASS] Low-end station houses and nearby rails', count);
 // A train must follow a drawn bridge in either direction, including
 // when the coarse terrain sample is much lower than the rail deck.

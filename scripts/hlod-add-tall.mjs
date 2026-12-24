@@ -24,6 +24,7 @@
  *       node scripts/hlod-add-tall.mjs --dir <청크 폴더> → 그 폴더의 c_*.bin, hlod.bin, manifest.json
  *       node scripts/hlod-add-tall.mjs --min-h 40      → 높이 문턱(m, 기본 40)
  */
+import { fitLots } from '../src/station-spans.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk, decodeHLOD, encodeHLOD } from '../src/chunk-format.js';
@@ -57,6 +58,8 @@ const m = raw && JSON.parse(raw);
 const add = [];
 for (const f of fs.readdirSync(CD).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).sort()) {
   const { tx, tz, buildings } = decodeChunk(ab(path.join(CD, f)));
+  // Do not restore the survey box over a landmark's own distant shape.
+  fitLots(buildings, m?.roofParts?.[tx + ',' + tz]);
   for (const [index, o] of buildings.entries()) {
     if (o.h < MIN_H) continue;
     const P = o.pts, n = P.length >> 1;

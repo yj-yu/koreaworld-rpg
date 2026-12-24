@@ -75,6 +75,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     for (const b of ctx.coll || []) if (b.porch) porches.push(b.porch);
     occ.push(...porches);
     const S7 = Array.from({ length: 7 }, () => [0, 0]); // the points free() asks about, used again for each spot
+    const S5 = S7.slice(0, 5); // the first five of them, for the ground test, without a new list each time
     let k = 0;
     for (const f of faces) {
       if (++k % 8 === 0) yield;
@@ -89,7 +90,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         set(0, t, a0, d0); set(1, t, a1, d0); set(2, t, a1, d1); set(3, t, a0, d1); set(4, t, (a0 + a1) / 2, (d0 + d1) / 2); set(5, t, a0, d1 + 0.3); set(6, t, a1, d1 + 0.3);
         for (let i = 0; i < 7; i++) if (onRoad(S7[i][0], S7[i][1]) || i < 5 && inB(S7[i][0], S7[i][1])) return NaN;
         for (let i = 0; i < 5; i++) for (let j = 0; j < boards.length; j++) if (Mhypot(boards[j][0] - S7[i][0], boards[j][1] - S7[i][1]) < 1.2) return NaN;
-        return G(S7.slice(0, 5));
+        return G(S5);
       };
       for (let j = 0; j < sb; j++) {
         const t = (j + 0.5) * w, [cx, cz] = P(t, 0, 0.2), h = i => hash(cx * (0.71 + i * 0.13) + i, cz * (0.53 + i * 0.07) - i);
@@ -195,7 +196,9 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     let all, L = [], hi, night = -1, last = [];
     const isNight = () => +(o.streamer.mats?.shop?.emissiveIntensity > 0.8);
     // facade 소품 충돌 영역(편의점 정면 등) 0.5m 안 항목은 숨김
-    const blocked = it => (o.coll.propObstacles || []).some(b => it.x > b.x0 - 0.5 && it.x < b.x1 + 0.5 && it.z > b.z0 - 0.5 && it.z < b.z1 + 0.5);
+    // The collider's 32 m grid (boxes with 8 m to spare) holds every box that can be this near; the whole list, 20 ms a redraw in the
+    // city centre, only without it
+    const blocked = it => (o.coll.nearbyProps?.(it) || o.coll.propObstacles || []).some(b => it.x > b.x0 - 0.5 && it.x < b.x1 + 0.5 && it.z > b.z0 - 0.5 && it.z < b.z1 + 0.5);
     // [gpu-a shots-1213-y 충장로 2, 동성로 2] 게임 시계가 있으면 셔터(t 1, ph 1)는 그 가게가 닫힌 시각에만(public/props/shop-hours.js, 도심 시각), 없으면 예전처럼 밤에
     //   밤 탁자(t 2)는 밤이고 연 시각, 낮 진열대(ph 2)는 낮이고 연 시각. 시계 15분 단위가 바뀌면 다시 그림
     let hb = -1, sb = '';

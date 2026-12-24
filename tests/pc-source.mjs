@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync,mkdirSync,rmSync,symlinkSync,writeFileSync } from 'node:fs';
+import { mkdtempSync,mkdirSync,readdirSync,rmSync,symlinkSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assets,assetPath,assetChanges,siteChanges } from '../tools/pc/asset-index.mjs';
 import { addPhase,gamePath,recordLoader } from '../tools/pc/source-trace.mjs';
+import { heroImages } from '../tools/pc/hero-images.mjs';
 import { impact } from '../tools/pc/impact.mjs';
 import { discover,reviewed,sampleStorageNames,storageChanges } from '../tools/pc/storage-index.mjs';
 import { slotKeys } from '../tools/pc/world/progress.mjs';
 import { approachHeight } from '../src/landmarks/ground-reference.js';
+
+// A shared picture the PC importer does not know stops the whole national pack.
+const shared=readdirSync(new URL('../public/models/heroes/tex/',import.meta.url)).map(f=>'tex/'+f);
+assert.deepEqual(shared.filter(f=>!heroImages.includes(f)),[],'Add new shared pictures to tools/pc/hero-images.mjs');
 
 const bridge={x:10,z:30,groundOffset:[2,-5,11]};
 assert.equal(approachHeight(bridge,(x,z)=>x+z),26);

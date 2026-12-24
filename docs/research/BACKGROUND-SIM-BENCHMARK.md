@@ -6,13 +6,14 @@
 
 ## 한국어 요약 및 벤치마크 결과
 
-이 보고서는 브라우저 클라이언트에 부담을 주지 않고(`src/`, `index.html`, `public/economy/`, `public/social/social-model.js` 변경 0) 서버 백그라운드에서 실행되는 KO-OP 3서비스 스택(`macro-service.mjs`, `mind-service.mjs`, `cognitive-controller.mjs`, `demography-live.mjs`, `social-problems-live.mjs`, `experiment-runner.mjs`, `policy-advisor.mjs`)의 24주차 보정 효과, PIANO 인지 제어, 서울 7대 사회문제 반사실 실험, 파레토 정책 자문, EASE 3시드 메커니즘 제거 행렬, 그리고 누수 없는 4주 롤링 표본 외(out-of-sample) 보정 숙련도를 기록합니다.
+이 보고서는 브라우저 클라이언트에 부담을 주지 않고(`src/`, `index.html`, `public/economy/`, `public/social/social-model.js` 변경 0) 서버 백그라운드에서 실행되는 KO-OP 3서비스 스택(`macro-service.mjs`, `mind-service.mjs`, `cognitive-controller.mjs`, `demography-live.mjs`, `social-problems-live.mjs`, `epidemiology-live.mjs`, `climate-energy-live.mjs`, `housing-credit-live.mjs`, `transit-logistics-live.mjs`, `experiment-runner.mjs`, `policy-advisor.mjs`)의 24주차 보정 효과, PIANO 인지 제어, 서울 7대 사회문제 반사실 실험, 파레토 정책 자문, EASE 3시드 메커니즘 제거 행렬, 누수 없는 4주 롤링 표본 외 보정 숙련도, 그리고 Round 12 4개 갈래 다중 시드 반사실 스트레스 벤치마크를 기록합니다.
 
 재현 명령:
 
 ```bash
 node scripts/bench-background-sim.mjs --weeks 24 --minds 120 --seed 2026 --json
 node scripts/bench-ablation-ease.mjs --seeds 2026,2027,2028 --weeks 24 --minds 120 --horizon 4 --json
+node scripts/bench-multibranch.mjs --seeds 2026,2027,2028 --weeks 24 --json
 ```
 
 중요 고지: 아래 표에서 `[실측 / Measured]` (`measured: true`)으로 표시된 항목만 한국 공공 통계 및 학술 조사 원자료이며, 모든 시뮬레이션 궤적, 제거 실험, 반사실 ATE, 파레토 비교, 롤링 표본 외 숙련도 수치는 `[모형 추정 / Model Estimate]` (`estimated: true`)입니다. 이 수치는 재현 가능한 합성 드리프트 시나리오에서의 모형 진단 결과이며, 실시간 인구 조사나 공식 거시경제 예측이 아닙니다.
@@ -37,6 +38,14 @@ node scripts/bench-ablation-ease.mjs --seeds 2026,2027,2028 --weeks 24 --minds 1
 | 사회적 고립도 (60세 이상 / 서울 65세 이상 독거노인) | 60세 이상 `40.7%`, 성인 전체 `33.5%`, 등록 독거노인 `537,710명` | 2023-2025 | 통계청 사회조사 2023, 서울시 `DT_201004_F030013` | `true` |
 | 서울 편도 통근, 통학 시간 | 평균 `32.66분`, 30분 미만 `42.2%`, 60분 초과 `13.8%` | 2025 | 서울서베이 2025 (`DT_201011_I050008`) | `true` |
 | 서울 반지하 주택 및 시간당 100mm 침수 취약 가구 | 반지하 `202,741가구`, 100mm/hr 침수 예측 `15,102가구` | 2021-2023 | 서울연구원 반지하 침수 취약성 연구 | `true` |
+| 계절 독감 유행 기준 및 2024-2025 절기 정점 | 유행 기준 `8.6명`, 정점 `99.8명` (외래 1,000명당) | 2024-2025 | 질병관리청(KDCA) 인플루엔자 표본감시 | `true` |
+| 초미세먼지(PM2.5) 예보 등급 및 전국 연평균 | `<=15 / 16~35 / 36~75 / >=76 ug/m3`, 2024 전국 평균 `15.6 ug/m3` | 2024 | 환경부(MOE), 에어코리아 | `true` |
+| 국가 전력망 여름/겨울 최대전력 및 예비율 기준 | 2024-08 `97.1 GW`, 2025-08 `95.951 GW`, 2022-12 `94.509 GW`, 예비율 `<10%` 주의 / `<5.5%` 경보 | 2022-2025 | 전력거래소(KPX) | `true` |
+| 발전원 비중 및 국가 전력 배출계수 | 원전 `31.7%`, 가스 `28.1%`, 석탄 `28.1%`, 재생 `10.5%`, 배출계수 `417.3 gCO2eq/kWh` | 2023-2024 | 산업통상자원부, 한국전력, 환경부/GIR | `true` |
+| 한국은행 기준금리, 서울 원룸 월세 및 2025 주택 점유형태 | 기준금리 `3.25%`, 서울 원룸 `640,000원`, 서울 임차가구 월세 비중 `60.83%`, 전국 `66.16%` | 2025-2026 | 한국은행, 다방(10개 구 실측), 통계청 2025 인구주택총조사 표 44, 45 | `true` |
+| KB 서울 아파트 전월세전환율 및 금융위 DSR 기준 | 2022-01 `3.13%` -> 2023-03 `4.08%`, 금융위 DSR 규제선 `40.0%` | 2022-2023 | KB국민은행, 한국부동산원, 금융위원회 | `true` |
+| 서울 지하철 1~9호선 시간대별 일평균 승하차 | `305개 역`, 일평균 총 승하차 `11,356,836건` (`OA-12252`) | 2026-11 | 서울 열린데이터광장 (`public/data/seoul-metro-hours.json`) | `true` |
+| 부산항 터미널 면적 및 고속철 노선 위상 프록시 | 부산항 `7개 터미널`(`911 ha`), IC `31곳`, KTX/SRT `8개 간선` (`21개 노선`, 가정 `170 km/h`, TEU 및 승객 수 없음) | 2026 | OpenStreetMap (ODbL), 철도 운영사 노선도 (`port-freight.json`, `regional_rail.json`) | `false` |
 
 ### 2. [모형 추정 / Model Estimate] 거시경제 칼만 이득 보정 (24주, 동일 초기 드리프트 출발)
 
@@ -153,17 +162,32 @@ PIANO 인지 제어기 요약 (`Arm B`, 120명, 24주, 중반 폭염 브리핑 �
 | `h = 4주` | `3.2217` / `3.2232` | `1.5955` / `1.6831` | `0.5049` / `0.4777` | `2.9018` / `2.9668` | `1.7692` / `1.9303` | `0.3961` / `0.3435` |
 | **통합 (`Pooled`, 60지점)** | **`3.2185 +/- 0.1248`** / **`3.2198 +/- 0.1250`** | **`1.5884 +/- 0.0699`** / **`1.6790 +/- 0.0545`** | **`0.5066 +/- 0.0028`** / **`0.4784 +/- 0.0036`** | **`2.8638 +/- 0.7176`** / **`2.9296 +/- 0.7106`** | **`1.8082 +/- 0.5136`** / **`1.9454 +/- 0.4192`** | **`0.3730 +/- 0.0235`** / **`0.3308 +/- 0.0319`** |
 
+### 8. [모형 추정 / Model Estimate] Round 12 다갈래 반사실 스트레스 벤치마크 (`bench:multibranch`)
+
+- EASE 매니페스트 스키마: `koop-multibranch-bench-manifest/1`, 버전 `1.0.0`, 정규 설정 해시 `configHash = 35d6b1c240029bb9`
+- 실행 조건: 시드 `[2026, 2027, 2028]` (3시드), 기본 지평 `24주` (`calibrationMode = "off"`, `liveMutated = false` 전체 확인)
+- 방향성 검증 통과: **`29 / 29` 통과 (`allDirectionalChecksPassed = true`, `allLiveUnmutated = true`)**
+- 실행 성능 및 클라이언트 영향: 전체 `5,314.21 ms` (예산 `15,000 ms` 이내), `heapUsed = 33.79 MB`, `rss = 117.04 MB`, 브라우저 클라이언트 번들 증가 `0 B` (`bootJS +0 B`, `totalJS +0 B`, Draw Calls `+0`)
+
+| 갈래 (`estimated: true`, 3시드 평균 +/- SD) | 검증 통과 | 주요 반사실 인과 효과 (ATE = Treatment - Control) | 소요 시간 (ms) |
+| --- | --- | --- | --- |
+| `epidemiology_wfh_health` (역학, 6주 유행기) | `5 / 5` | 서울 `R_eff -0.065 +/- 0`, 서울 ILI `-41.58 +/- 0` (`91.39 -> 49.81`), 응급실 가동 `-22%p`, 결근/결석 `-5.46%p`, 예방접종 `+9.86%p`, 전국 ILI `-21.81` | `953.85` |
+| `climate_heatwave_pm25_grid` (기후, 전력망) | `8 / 8` | 복합 충격(4주): 서울 PM2.5 `+35.35 ug/m3`, 열스트레스 `+61.22`, 최대전력 `+14.8 GW`, 예비율 `-18.25%p`, 야외활동 `-0.158`, 온열질환 `+59.76`; 청정전력 완화(24주): PM2.5 `-3.92 ug/m3`, 예비율 `+8.25%p`, 재생에너지 `+2.82%p`, 탄소 `-20.2 gCO2/kWh` | `1888.14` |
+| `housing_bok_rate_divergence` (주거, 가계부채, 24주) | `8 / 8` | 기준금리 `+1.5%p` 인상: 서울 전세 `-0.0601 +/- 0`, 월세 `+0.0458 +/- 0.0001`, 분화폭 `+10.5967 +/- 0.0047 pp`, 전환율 `+0.67%p`, 월세화 `+3.82%p`, 가계 DSR `+2.52 +/- 0.0082%p`, 청년 RIR `+3.95%p`; 공급+균형 완화: 청년 RIR `-4.7433 +/- 0.0047%p`, 서울-비수도권 RIR 격차 `-4.7333 +/- 0.0047 pp` | `1964.42` |
+| `transit_strike_port_logistics` (교통, 국가물류, 3주) | `8 / 8` | 파업+항만차질 충격: 서울 지하철 혼잡 `+33.44%p`, 버스 `+27.63%p`, 부산항 물동량 `-29.37`, 체류 `+5.26일`, KTX 정시율 `-16.71%p`, 공급망 회복력 `-71.4`; 재택+교통+SOC 완화: 지하철 혼잡 `-20.94%p`, 버스 `-16.87%p`, 항만 물동량 `+3.32`, 공급망 회복력 `+5.55` | `457.7` |
+
 ---
 
 ## English Summary and Benchmark Results
 
-This report documents reproducible 24-week calibration, PIANO cognitive control, live 7-domain Seoul social-problems counterfactual, Pareto policy advisor, EASE 3-seed mechanism ablation, and zero-leakage rolling 4-week walk-forward calibration skill benchmarks for the KO-OP server-side background simulation stack (`macro-service.mjs`, `mind-service.mjs`, `cognitive-controller.mjs`, `demography-live.mjs`, `social-problems-live.mjs`, `experiment-runner.mjs`, and `policy-advisor.mjs`) with zero browser client overhead (`0 B` diff in `src/`, `index.html`, `public/economy/`, and `public/social/social-model.js`).
+This report documents reproducible 24-week calibration, PIANO cognitive control, live 7-domain Seoul social-problems counterfactual, Pareto policy advisor, EASE 3-seed mechanism ablation, zero-leakage rolling 4-week walk-forward calibration skill, and Round 12 multi-branch counterfactual stress benchmarks for the KO-OP server-side background simulation stack (`macro-service.mjs`, `mind-service.mjs`, `cognitive-controller.mjs`, `demography-live.mjs`, `social-problems-live.mjs`, `epidemiology-live.mjs`, `climate-energy-live.mjs`, `housing-credit-live.mjs`, `transit-logistics-live.mjs`, `experiment-runner.mjs`, and `policy-advisor.mjs`) with zero browser client overhead (`0 B` diff in `src/`, `index.html`, `public/economy/`, and `public/social/social-model.js`).
 
 Reproduction commands:
 
 ```bash
 node scripts/bench-background-sim.mjs --weeks 24 --minds 120 --seed 2026 --json
 node scripts/bench-ablation-ease.mjs --seeds 2026,2027,2028 --weeks 24 --minds 120 --horizon 4 --json
+node scripts/bench-multibranch.mjs --seeds 2026,2027,2028 --weeks 24 --json
 ```
 
 Honest disclosure: Only entries explicitly marked `[Measured]` (`measured: true`) below are published Korean public statistics or survey measurements. Every simulation trajectory, ablation matrix entry, counterfactual ATE, Pareto policy trade-off, and walk-forward skill score is a **model estimate (`estimated: true`)** evaluated on a controlled synthetic drifted scenario, never a real-time census or real-world macroeconomic forecast.
@@ -188,6 +212,14 @@ Honest disclosure: Only entries explicitly marked `[Measured]` (`measured: true`
 | Social Isolation (Age 60+ / Seoul 65+ Solo Seniors) | age 60+ `40.7%`, adult `33.5%`, registered solo seniors `537,710` | 2023-2025 | Statistics Korea Social Survey 2023, Seoul `DT_201004_F030013` | `true` |
 | Seoul One-Way Commute Time | mean `32.66 min`, under 30 min `42.2%`, over 60 min `13.8%` | 2025 | Seoul Survey 2025 (`DT_201011_I050008`) | `true` |
 | Seoul Semi-Basement Households & 100mm/hr Flood | semi-basement `202,741`, 100mm/hr projected `15,102` | 2021-2023 | Seoul Institute semi-basement flood vulnerability study | `true` |
+| Seasonal Influenza Threshold & 2024-2025 Peak | threshold `8.6`, peak `99.8` per 1,000 outpatients | 2024-2025 | KDCA influenza sentinel surveillance | `true` |
+| PM2.5 Forecast Bands & 2024 National Mean | `<=15 / 16-35 / 36-75 / >=76 ug/m3`, 2024 mean `15.6 ug/m3` | 2024 | MOE / AirKorea | `true` |
+| National Power-Grid Peaks & Reserve Thresholds | `97.1 GW` (2024-08), `95.951 GW` (2025-08), `94.509 GW` (2022-12), `<10%` warning / `<5.5%` alert | 2022-2025 | KPX | `true` |
+| Generation Mix & National Grid GHG Factor | nuclear `31.7%`, gas `28.1%`, coal `28.1%`, renewable `10.5%`, `417.3 gCO2eq/kWh` | 2023-2024 | MOTIE / KEPCO / MCEE / GIR | `true` |
+| BOK Base Rate, Seoul One-Room Rent & 2025 Tenure Mix | BOK `3.25%`, Seoul one-room `640,000 KRW`, Seoul renter Wolse share `60.83%`, national `66.16%` | 2025-2026 | Bank of Korea / Dabang (10 measured gus) / Statistics Korea 2025 Census Tables 44 & 45 | `true` |
+| KB Seoul Conversion Rate Episode & FSC DSR Cap | `3.13%` (2022-01) -> `4.08%` (2023-03), FSC regulatory DSR cap `40.0%` | 2022-2023 | KB / KREB / FSC | `true` |
+| Seoul Metro Lines 1 to 9 Hourly Card Taps | `305` stations, `11,356,836` daily taps (`OA-12252`) | 2026-11 | Seoul Open Data Plaza (`public/data/seoul-metro-hours.json`) | `true` |
+| Busan Port Footprints & Regional Rail Topology Proxies | `7` Busan terminals (`911 ha`), `31` ICs, `8` KTX/SRT corridors (`21` lines, assumed `170 km/h`, no TEU/ridership) | 2026 | OpenStreetMap (ODbL), Operator Line Maps (`port-freight.json`, `regional_rail.json`) | `false` |
 
 ### 2. [Model Estimate] Macro Kalman-Gain Assimilation (24 Weeks, Identical Drifted Start)
 
@@ -302,3 +334,17 @@ Across seeds `[2026, 2027, 2028]` at rolling origins `t0 = 4, 8, 12, 16, 20` (`5
 | `h = 3w` | `3.2186` / `3.2199` | `1.5915` / `1.6807` | `0.5056` / `0.4779` | `2.8927` / `2.9547` | `1.7855` / `1.9334` | `0.3878` / `0.3401` |
 | `h = 4w` | `3.2217` / `3.2232` | `1.5955` / `1.6831` | `0.5049` / `0.4777` | `2.9018` / `2.9668` | `1.7692` / `1.9303` | `0.3961` / `0.3435` |
 | **Pooled (60 pts)** | **`3.2185 +/- 0.1248`** / **`3.2198 +/- 0.1250`** | **`1.5884 +/- 0.0699`** / **`1.6790 +/- 0.0545`** | **`0.5066 +/- 0.0028`** / **`0.4784 +/- 0.0036`** | **`2.8638 +/- 0.7176`** / **`2.9296 +/- 0.7106`** | **`1.8082 +/- 0.5136`** / **`1.9454 +/- 0.4192`** | **`0.3730 +/- 0.0235`** / **`0.3308 +/- 0.0319`** |
+
+### 8. [Model Estimate] Round 12 Multi-Branch Counterfactual Stress Benchmark (`bench:multibranch`)
+
+- EASE manifest schema: `koop-multibranch-bench-manifest/1`, version `1.0.0`, canonical `configHash = 35d6b1c240029bb9`
+- Execution settings: seeds `[2026, 2027, 2028]` (3 seeds), nominal horizon `24` weeks (`calibrationMode = "off"`, `liveMutated = false` verified on every run)
+- Directional checks: **`29 / 29` passed (`allDirectionalChecksPassed = true`, `allLiveUnmutated = true`)**
+- Runtime & client impact: total `5,314.21 ms` (within `15,000 ms` budget), `heapUsed = 33.79 MB`, `rss = 117.04 MB`, browser client impact `0 B` (`bootJS +0 B`, `totalJS +0 B`, Draw Calls `+0`)
+
+| Branch (`estimated: true`, 3-Seed Mean +/- SD) | Checks | Key Causal ATE Summary (Treatment - Control) | Duration (ms) |
+| --- | --- | --- | --- |
+| `epidemiology_wfh_health` (6w active outbreak) | `5 / 5` | Seoul `R_eff -0.065 +/- 0`, Seoul ILI `-41.58 +/- 0` (`91.39 -> 49.81`), ER surge `-22%p`, absenteeism `-5.46%p`, vaccination `+9.86%p`, national ILI `-21.81` | `953.85` |
+| `climate_heatwave_pm25_grid` (4w stress / 24w mit) | `8 / 8` | Stress: Seoul PM2.5 `+35.35 ug/m3`, heat stress `+61.22`, peak load `+14.8 GW`, reserve margin `-18.25%p`, outdoor mod `-0.158`, heat illness `+59.76`; Mitigation: PM2.5 `-3.92 ug/m3`, reserve `+8.25%p`, renewables `+2.82%p`, carbon `-20.2 gCO2/kWh` | `1888.14` |
+| `housing_bok_rate_divergence` (24w hike & relief) | `8 / 8` | `+1.5pp` BOK hike: Seoul Jeonse `-0.0601 +/- 0`, Wolse `+0.0458 +/- 0.0001`, divergence `+10.5967 +/- 0.0047 pp`, conversion `+0.67%p`, Wolse share `+3.82%p`, DSR `+2.52 +/- 0.0082%p`, youth RIR `+3.95%p`; Supply + balance relief: youth RIR `-4.7433 +/- 0.0047%p`, Seoul-non-capital RIR gap `-4.7333 +/- 0.0047 pp` | `1964.42` |
+| `transit_strike_port_logistics` (3w disruption) | `8 / 8` | Stress: Seoul subway crowding `+33.44%p`, bus `+27.63%p`, Busan port throughput `-29.37`, dwell `+5.26 d`, KTX reliability `-16.71%p`, supply-chain resilience `-71.4`; WFH+transit+SOC mitigation: subway crowding `-20.94%p`, bus `-16.87%p`, port throughput `+3.32`, resilience `+5.55` | `457.7` |

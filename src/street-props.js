@@ -143,7 +143,8 @@ function* groundIndexG(G, H, tx, tz) {
     }
     return m;
   };
-  return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Mmin(...Y); return Mmax(...Y) - lo > 0.25 ? NaN : lo; };
+  // No array per call: the lowest and highest point in one loop (Math.min and max of two give the same as of the whole list, NaN and -0 included).
+  return P => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < P.length; i++) { const p = P[i], y = g(p[0], p[1]); lo = Mmin(lo, y); hi = Mmax(hi, y); } return hi - lo > 0.25 ? NaN : lo; };
 }
 // 색 부품 [geometry, rgb, x, y, z] 목록 → 지오메트리 하나(비색인 부품이 있으면 전부 비색인). fold [k, x, y, z]: k번 부품부터 정점을 한 점으로 접고 morph 0번(상대값)이 펼친 위치
 export function mergeParts(parts, fold) {

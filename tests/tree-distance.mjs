@@ -5,7 +5,7 @@ import { attachTrees, detachTrees } from '../src/tile-presentation.js';
 import { SWAY_K, SWAY_MAX_MS } from '../src/tree-wind.js';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
 import { broadleafSpecies } from '../src/tree-species.js';
-import { midTreeGeometry, sprayVertices, CROWN_V, LEAF_F } from '../src/tree-distance.js';
+import { midTreeGeometry, sprayVertices, CROWN_V, LEAF_F, THROUGH_F } from '../src/tree-distance.js';
 
 // Keep the original street selection on both sides of the origin.
 for (const x of [-104, -1, 0, 13]) for (const z of [-95, -2, 0, 71]) {
@@ -53,7 +53,7 @@ for (const species of ['pine', 'zelkova', 'ginkgo']) {
 }
 {
   // Every anchor the rules are written over must still be there.
-  const s = { vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+  const s = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
   sprayVertices(s);
   assert.ok(s.vertexShader.includes(CROWN_V) && s.vertexShader.includes('transformed=sprayAt;') && s.vertexShader.includes('attribute vec2 corner;'));
   assert.ok(s.vertexShader.indexOf('#include <uv_vertex>') < s.vertexShader.indexOf(CROWN_V), 'the mirrored picture comes after the plain one');
@@ -257,3 +257,11 @@ assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
 }
 
 console.log('Mid-distance trees', { bytes, samples });
+
+// A crown with the sun behind it is lit through its leaves. Bare twigs are not.
+for (const leafy of [true, false]) {
+  const s = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+  sprayVertices(s, leafy && { value: 0 });
+  assert.equal(s.fragmentShader.includes(THROUGH_F), leafy, 'light through the leaves');
+  assert.equal(s.fragmentShader.split('#include <lights_fragment_end>').length, 2);
+}

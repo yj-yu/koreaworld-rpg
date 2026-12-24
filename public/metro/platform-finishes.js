@@ -45,7 +45,7 @@ export const platformFinishes = {
   'sungshin/4':'Ea0p',
   'sungshin/우이신설':'Px0s',
   'gireum/4':'Nd1p',
-  'suyu/4':'Bd1s',
+  'suyu/4':'Ad1s',
   'changdong/1':'Oa3p',
   'changdong/4':'Oi4s',
   'nowon/4':'Bl4s',

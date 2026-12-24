@@ -10,6 +10,7 @@
  *   --replaced-only를 추가하면 같은 필지에 새 자동 원경까지 확인된 옛 위치만 지운다.
  *   (--before 없이 돌리면 원래 빌드부터 짝이 없던 약 1천 블록까지 지우므로 쓰지 말 것)
  */
+import { fitLots } from '../src/station-spans.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk, decodeHLOD, encodeHLOD } from '../src/chunk-format.js';
@@ -28,7 +29,8 @@ const gk = (x, z) => Math.floor(x / 10) + ',' + Math.floor(z / 10);
 const tiles = dir => fs.readdirSync(dir).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f));
 function index(dir) {
   const grid = new Map(), mf = path.join(dir, 'manifest.json');
-  const centres = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf)).hlod?.centres : null;
+  const meta = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf)) : null;
+  const centres = meta?.hlod?.centres;
   function put(x, z, h) {
     const k = gk(x, z);
     if (!grid.has(k)) grid.set(k, []);
@@ -36,8 +38,10 @@ function index(dir) {
   }
   for (const f of tiles(dir)) {
     const { tx, tz, buildings } = decodeChunk(ab(path.join(dir, f)));
+    const parts = fitLots(buildings, meta?.roofParts?.[tx + ',' + tz]);
     for (const [i, o] of buildings.entries()) {
-      if (o.pts.length < 6 || o.h < 10) continue;
+      // Keep the short box when it belongs to a fitted lobby.
+      if (o.pts.length < 6 || (o.h < 10 && !(parts?.[i]?.fitted && parts[i].deck === o.h))) continue;
       put(...centre(o.pts), o.h);
       const fitted = centres?.[tx + ',' + tz + '#' + i];
       if (fitted) put(...fitted, o.h);

@@ -291,7 +291,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     if (act.dt > 0 && (act.dt -= dt) <= 0) op(dltEl, '0');
     const now = performance.now(), pl = .5 + .5 * Ms(now * .007);
     if (ribM) { ribM.opacity = .28 + pl * .24; trmM.opacity = .78 + pl * .22; chvM.opacity = .62 + pl * .3; }
-    const c = st.car, cps = act.circuit.checkpoints, last = cps.length - 1, kmh = Ma(c.speed) * 3.6, drf = Ma(c.drift || 0), run = act.phase === RI[22];
+    const c = st.car, cps = act.circuit.checkpoints, last = cps.length - 1, kmh = Ma(c.speed) * 3.6, drf = c.slip ?? Ma(c.drift || 0), run = act.phase === RI[22];
     if (act.phase === RI[14]) {
       const stp = Mc(act.cd -= dt);
       if (stp < act.lcd && stp >= 1) { act.lcd = stp; setPods(stp === 3 ? 2 : stp === 2 ? 4 : 5); banner(String(stp), 0, .9); beep(440, .13); }

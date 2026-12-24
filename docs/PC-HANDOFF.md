@@ -1,6 +1,6 @@
 # PC 검증 인계 / Desktop verification handoff
 
-[한국어](#한국어) | [English](#english) | [재현 / Replay](#replay)
+[한국어](#한국어) | [English](#english) | [이어진 것과 남은 것 / Connected](#connected) | [재현 / Replay](#replay)
 
 ## 한국어
 
@@ -33,6 +33,25 @@ As of 2026-12-21, the scope is the whole game. Beon is the river regression site
 - Use the [same model IDs](../apps/unreal/README.md#art). Check the base pack first, then registration, joints, collisions and motion with the optional tier. Adding Hongneung rebuilt one of 1,089 scenery variants. Changes to shared road rendering rebuilt all 17 scenes. Check [regional conversion](https://github.com/yj-yu/koreaworld-rpg/pull/489) and [street fixtures](https://github.com/yj-yu/koreaworld-rpg/pull/494) for current integration status.
 - Seoul and Busan samples used the original managers. A 70 second Seoul Plaza run covered 4,200 steps, two steady walk departures and 28 per-vehicle speed reductions. Dedicated fixtures exercise glances and gesture priority. The wardrobe test checks shirt and hood attachments over 96 source poses. Review the editing interface separately.
 - Follow [device evaluation](../apps/unreal/README.md#evaluate-a-device) on macOS and Ubuntu. Compile with the installed engine. Compare day, night, indoor, flight and face views at matching saves and camera positions. Record frame times, stalls, memory and streaming, then install and run a Development build separately. The data, portable C++ readers and shader checks here do not certify UE rendering, performance, packaging or a Steam release.
+
+## Connected
+
+2026-12-24, `507d368b0` 기준. Linux에서 확인했고 언리얼 에디터는 실행하지 않았습니다. / Checked on Linux at `507d368b0`. The Unreal editor was not run.
+
+| 내용 / What | 웹을 고치면 / After a web change |
+|---|---|
+| 지형, 도로, 일반 건물 / Terrain, roads, ordinary buildings | `pc:sync`가 같은 원본에서 다시 변환 / Converted again from the same source by `pc:sync` |
+| 랜드마크와 큰 건물 1,959곳 / 1,959 landmarks and large buildings | 같은 모델과 위치로 변환. 새 공용 그림은 `tools/pc/hero-images.mjs`에 등록 / Same models and places. Register a new shared picture in `tools/pc/hero-images.mjs` |
+| 차와 시민의 움직임, 날씨, 임금, 저장 / Traffic, citizen movement, weather, pay, saves | 개발 연결이 게임 코드를 그대로 실행 / The development link runs the game's own code |
+| 실사풍 시민과 아바타 (`public/people`) / Realistic citizens and avatar | 아직 안 이어짐. PC는 이전 시민 모델을 씀 / Not connected. The PC version still uses the earlier citizen models |
+| 가까운 외벽의 깊이, 거리 시설물의 낡은 표면, 새 가로수 / Facade depth, worn street furniture, new street trees | PC 도구에 이 모듈을 읽는 코드가 없음. 화면 확인 필요 / No PC tool reads these modules. Check on screen |
+
+### 다음 순서 / Next steps
+
+1. 언리얼이 설치된 기기에서 `prepare.py evaluate`를 한 번 실행해 실제 화면과 속도를 남긴다. / Run `prepare.py evaluate` once on a machine with Unreal and keep its pictures and frame times.
+2. 실사풍 시민을 잇는다. `public/people-packs`를 읽는 변환기를 `tools/pc`에 두고, 몸과 옷의 원본은 하나로 유지한다. 움직임은 지금의 개발 연결로 보낸다. / Connect the realistic people. Read `public/people-packs` in a converter under `tools/pc`, keep one source for bodies and clothes, and send movement through the present link.
+3. 외벽 깊이, 낡은 표면과 가로수는 웹 셰이더를 옮기지 않고 원본 값과 그림을 넘겨 언리얼 재질로 그린다. / For facades, wear and trees, pass the source values and pictures and draw them with Unreal materials. Do not port the web shaders.
+4. 하루 한 번 최신 `main`에서 `pc:sync -- --target unreal`과 `pc:source:check`를 돌려 끊긴 곳을 바로 찾는다. / Run `pc:sync -- --target unreal` and `pc:source:check` on the latest `main` once a day to find breaks early.
 
 ## Replay
 

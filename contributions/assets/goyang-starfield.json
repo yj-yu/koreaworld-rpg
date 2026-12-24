@@ -1,0 +1,19 @@
+{
+  "id": "goyang-starfield",
+  "kind": "landmark",
+  "name": "Shopping mall in Dongsan-dong, Goyang (고양 동산동 복합쇼핑몰)",
+  "files": [
+    "models/heroes/goyang-starfield.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8948,
+    37.6472
+  ],
+  "notes": "Original Blender model. Ground plan and direction follow the outline of Overture Maps and OpenStreetMap (ODbL). The roof layout (long glass roof that swells in the middle, two round roof lights, pool terrace, green court, landing circle, plant strips, car park roof with two round ramps) follows Esri World Imagery, viewed only, corrected for the lean of tall roofs. The south and east fronts (brick prow over two glazed storeys, tan stone volumes, white glass box over the entrance, long dark window, projecting stone field, chequered glass at the base, glazed terraces at the east end) follow photographs of the Korea Tourism Organization at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=048220a0-be4c-4ee0-aec4-eb1e323b3c50, viewed only. The height of 36 m comes from the building height already used by the game map. Storey levels, the north side with its car park openings and gates, the east entrance details, colours of single stones and the night lights are estimates (est 1, approxDims, approxFacade). Signs, banners and sculptures of the real place are left out. Generated via scripts/blender/gen_hero_goyang_starfield.py with vertex colours only, without logos or lettering."
+}
