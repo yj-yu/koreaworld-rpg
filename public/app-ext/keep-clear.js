@@ -24,11 +24,37 @@ export const onStrip = (road, x, z, r = .3) =>
 // It also finds the strips of paved shopping streets, which have no carriageway beside them.
 export const onPaint = (edge, x, z, r = .3) => abs((edge(x, z) ?? 1e9) - MID) < HALF + r || DIR.some(([c, s], k) => k % 2 === 0 && abs((edge(x + c * r, z + s * r) ?? 1e9) - MID) < HALF);
 
-export const onTiles = (rows, x, z, r = .3) => rows.some(q => {
+const onTile = (q, x, z, r) => {
   if (q[4] !== 3 && q[4] !== 4) return false;
   const u = x - q[0], v = z - q[2], c = cos(q[3]), s = sin(q[3]);
   return abs(u * c - v * s) < q[5] / 2 + r && abs(u * s + v * c) < q[6] / 2 + r;
-});
+};
+// Street clutter asks thousands of times per layout: the tiles of a chunk go in 4 m cells once (a row list does not change after it is made;
+// a longer list is indexed again). A tile is in every cell its circle reaches, widened for any r up to TR, so the answer is the same as the full scan.
+const TC = 4, TR = 1, IDX = new WeakMap(), tkey = (i, j) => i * 65536 + j;
+const tileIndex = rows => {
+  let e = IDX.get(rows);
+  if (e && e.n === rows.length) return e;
+  const m = new Map(), wide = [];
+  for (let i = 0; i < rows.length; i++) {
+    const q = rows[i];
+    if (q[4] !== 3 && q[4] !== 4) continue;
+    const h = Math.hypot(q[5], q[6]) / 2 + 1.415 * TR;
+    if (h !== h || !Number.isFinite(q[0]) || !Number.isFinite(q[2])) continue; // never hit: a NaN or endless size or place fails both tests
+    if (!(h < 40)) { wide.push(i); continue; }
+    for (let a = floor((q[0] - h) / TC), a1 = floor((q[0] + h) / TC); a <= a1; a++)
+      for (let b = floor((q[2] - h) / TC), b1 = floor((q[2] + h) / TC); b <= b1; b++) { const k = tkey(a, b), l = m.get(k); if (l) l.push(i); else m.set(k, [i]); }
+  }
+  IDX.set(rows, e = { n: rows.length, m, wide });
+  return e;
+};
+export const onTiles = (rows, x, z, r = .3) => {
+  if (!(r <= TR) || rows.length < 12) { for (let i = 0; i < rows.length; i++) if (onTile(rows[i], x, z, r)) return true; return false; }
+  const e = tileIndex(rows), l = e.m.get(tkey(floor(x / TC), floor(z / TC)));
+  if (l) for (let i = 0; i < l.length; i++) if (onTile(rows[l[i]], x, z, r)) return true;
+  for (let i = 0; i < e.wide.length; i++) if (onTile(rows[e.wide[i]], x, z, r)) return true;
+  return false;
+};
 
 export function keepClear(scene, collider) {
   const all = () => scene.userData.mxSeoul?.() || [];
@@ -42,10 +68,20 @@ export function keepClear(scene, collider) {
     strips.set(k, hit = onStrip(road, x, z, r) || !!edge && onPaint(edge, x, z, r));
     return hit;
   };
-  let exits = [], at = [1e9, 0], from = null;
+  // Exits near a point, kept per 100 m cell (with 30 m around it; a hit needs the exit within 6 m). One list for the last place 150 m away was
+  // filtered again whenever the questions jumped between both sides of the street clutter's 170 m circle.
+  let from = null;
+  const cells = new Map();
   const near = (x, z) => {
     const list = all();
-    if (from !== list || Math.hypot(x - at[0], z - at[1]) > 150) { from = list; at = [x, z]; exits = list.filter(e => abs(e.x - x) < 170 && abs(e.z - z) < 170); }
+    if (from !== list) { from = list; cells.clear(); }
+    const i = floor(x / 100), j = floor(z / 100), k = i * 65536 + j;
+    let exits = cells.get(k);
+    if (!exits) {
+      if (cells.size > 400) cells.clear();
+      const x0 = i * 100 - 30, x1 = i * 100 + 130, z0 = j * 100 - 30, z1 = j * 100 + 130;
+      cells.set(k, exits = list.filter(e => e.x > x0 && e.x < x1 && e.z > z0 && e.z < z1));
+    }
     return exits;
   };
   const tiles = (x, z) => scene.userData.roadCoverRows?.(floor(x / 500), floor(z / 500)) || [];

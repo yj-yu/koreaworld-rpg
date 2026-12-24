@@ -57,6 +57,7 @@ function rendererBuffer(THREE, renderer, T, count, itemSize, normalized, index =
 // second copy of the same size in script memory. After a lost context such a store is empty (empty()), and whoever put something in
 // has to bring it again. Without make three keeps the copy. Buffers of the chip start small and grow up to the full size when somebody
 // needs the room (grow()), because the full size is what the worst crowd needs. warm: draw nothing once, see show().
+let warming = null, warmAt = 0;
 const FIRST = 1 / 8, MORE = 1 / 8; // of the full size: how a store starts, and the least it grows by
 export class Store {
   constructor(THREE, format, vertices, indices, draws, material, { geometry, make, warm = false } = {}) {
@@ -66,8 +67,12 @@ export class Store {
     const m = this.mesh = new THREE.Mesh(g, material), side = Math.ceil(Math.sqrt(draws));
     Object.assign(m, { isBatchedMesh: true, frustumCulled: false, receiveShadow: true, raycast() {}, _multiDrawCounts: new Int32Array(draws), _multiDrawStarts: new Int32Array(draws), _multiDrawCount: 0, _colorsTexture: null,
       _matricesTexture: dataTexture(THREE, new Float32Array(16), 1, 1), _indirectTexture: dataTexture(THREE, new Uint32Array(side * side), side, side, { type: UINT, format: RED_INTEGER }) });
-    this.freed = 0; this.draws = draws; this.fresh = warm; if (warm) m.onAfterRender = () => { this.fresh = false; m.onAfterRender = () => {}; }; this.names = Object.keys(format); this.format = format;
+    this.freed = 0; this.draws = draws; this.fresh = warm; if (warm) m.onAfterRender = () => { if (!m._multiDrawCount) return; this.fresh = false; m.onAfterRender = () => {}; }; this.names = Object.keys(format); this.format = format;
   }
+  // onAfterRender comes after an empty list too, which made no shader: only a list that was drawn ends `fresh`.
+  // One store warms at a time: all eight made their shaders in the same frame when the crowd came in (160 ms on a phone without
+  // background compiling). The next takes its turn once the last has drawn, or after half a second if it never did.
+  turn() { const t = performance.now(); if (warming && warming !== this && warming.fresh && t - warmAt < 500) return false; if (warming !== this) { warming = this; warmAt = t; } return true; }
   static grab(list, n) { for (let k = 0; k < list.length; k++) { const f = list[k]; if (f[1] < n) continue; const at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) list.splice(k, 1); return at; } return -1; }
   static give(list, at, n) { let k = 0; while (k < list.length && list[k][0] < at) k++; list.splice(k, 0, [at, n]); if (list[k + 1] && at + n === list[k + 1][0]) { list[k][1] += list[k + 1][1]; list.splice(k + 1, 1); } if (k && list[k - 1][0] + list[k - 1][1] === at) { list[k - 1][1] += list[k][1]; list.splice(k, 1); } }
   // Larger buffers, one after the other, so that at most one of them is there twice. A new attribute each time: that is how three
@@ -96,7 +101,7 @@ export class Store {
     for (let k = 0; k < n && c < this.draws; k += 2, c++) put(list[k], list[k + 1]);
     const T = this.times; if (T) { T.on = !!many?.length; if (T.on) T.times.fill(1, 0, c); }
     if (many) for (let k = 0; k < many.length; k += 3) { if (T) { if (c >= this.draws) break; put(many[k], many[k + 1]); T.times[c++] = many[k + 2]; } else for (let i = 0; i < many[k + 2] && c < this.draws; i++, c++) put(many[k], many[k + 1] + i); }
-    if (!c && this.fresh) { m._multiDrawStarts[0] = m._multiDrawCounts[0] = 0; c = 1; } // one draw of nothing: shader and pictures are made ready while nobody is close, not when somebody comes
+    if (!c && this.fresh && this.turn()) { m._multiDrawStarts[0] = m._multiDrawCounts[0] = 0; c = 1; } // one draw of nothing: shader and pictures are made ready while nobody is close, not when somebody comes
     m._multiDrawCount = c; if (moved) ids.needsUpdate = true;
   }
   // allows `many` to be drawn in one go

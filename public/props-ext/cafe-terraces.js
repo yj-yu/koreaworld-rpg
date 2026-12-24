@@ -147,25 +147,34 @@ const hash = (x, z) => { const s = sin(floor(x * 4) * 12.9898 + floor(z * 4) * 7
 /** The sets in one mesh of a street model. bb: root -> [x0, y0, z0, x1, y1, z1, vertex] in world metres (street-clear.js), colour(vertex) -> linear rgb.
  *  Returns [{ x, y, z, yaw, kind, roots, post }], post = the root of the table column. A generator, for the callers' time slices. */
 export function* findSets(bb, colour) {
-  const cells = new Map(), tops = [], posts = [];
+  const cells = new Map(), tops = [], posts = [], topCells = new Map(), postCells = new Map();
+  // tops and posts also by 2 m cell, with their place in the list: a match within 7 cm is looked up nearby instead of in the
+  // whole list, and taken in list order, so the result is the same as a walk through the whole list
+  const file = (grid, k, p) => { if (grid.has(k)) grid.get(k).push(p); else grid.set(k, [p]); };
+  const near = (grid, x, z) => {
+    const a = [];
+    for (let i = floor((x - .1) / 2); i <= floor((x + .1) / 2); i++) for (let j = floor((z - .1) / 2); j <= floor((z + .1) / 2); j++) { const l = grid.get(i + ',' + j); if (l) for (const p of l) a.push(p); }
+    return a.length > 1 ? a.sort((p, q) => p.i - q.i) : a;
+  };
   let n = 0;
   for (const [r, b] of bb) {
     if ((++n & 255) === 0) yield;
     const w = b[3] - b[0], h = b[4] - b[1], d = b[5] - b[2], x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2;
     if (max(w, d) > 2.7 || h > 1.7) continue;
-    const p = { r, b, x, z, w, h, d }, k = floor(x / 2) + ',' + floor(z / 2);
-    if (cells.has(k)) cells.get(k).push(p); else cells.set(k, [p]);
-    if (h < .07 && max(w, d) < .86 && min(w, d) > .7) // the files store positions in steps of up to 4 cm
-       tops.push(p);
-    else if (max(w, d) < .11 && h > .6 && h < 1) posts.push(p);
+    const p = { r, b, x, z, w, h, d, i: 0 }, k = floor(x / 2) + ',' + floor(z / 2);
+    file(cells, k, p);
+    if (h < .07 && max(w, d) < .86 && min(w, d) > .7) { // the files store positions in steps of up to 4 cm
+      p.i = tops.length; tops.push(p); file(topCells, k, p);
+    } else if (max(w, d) < .11 && h > .6 && h < 1) { p.i = posts.length; posts.push(p); file(postCells, k, p); }
   }
+  yield;
   const taken = new Set(), out = [];
   for (const t of tops) {
-    if ((++n & 15) === 0) yield;
+    if ((++n & 3) === 0) yield;
     if (taken.has(t.r)) continue;
-    const post = posts.find(p => abs(p.x - t.x) < .07 && abs(p.z - t.z) < .07 && abs(p.b[4] - t.b[1]) < .09);
+    const post = near(postCells, t.x, t.z).find(p => abs(p.x - t.x) < .07 && abs(p.z - t.z) < .07 && abs(p.b[4] - t.b[1]) < .09);
     if (!post) continue;
-    let top = t.b[4]; for (const q of tops) if (abs(q.x - t.x) < .07 && abs(q.z - t.z) < .07 && abs(q.b[4] - top) < .07) top = max(top, q.b[4]);
+    let top = t.b[4]; for (const q of near(topCells, t.x, t.z)) if (abs(q.x - t.x) < .07 && abs(q.z - t.z) < .07 && abs(q.b[4] - top) < .07) top = max(top, q.b[4]);
     const roots = [];
     let c2 = 0, s2 = 0, kind = 0;
     for (let i = floor((t.x - 1.4) / 2); i <= floor((t.x + 1.4) / 2); i++) for (let j = floor((t.z - 1.4) / 2); j <= floor((t.z + 1.4) / 2); j++) for (const p of cells.get(i + ',' + j) || []) {
@@ -231,6 +240,11 @@ export function settle(s, coll, heightAt, shops) {
   [p.x, p.z] = q;
   const walk = coll?.sidewalkAt?.(p.x, p.z), y = walk > -1e8 ? walk : heightAt(p.x, p.z);
   return { ...s, x: p.x, z: p.z, y: abs(y - s.y) < .6 ? y - .004 : s.y };
+}
+/** Builds ahead, one shape a slice, what drawSets will use for these sets (shapes are kept per kind and level), so that drawing them is quick */
+export function* warmSets(THREE, sets) {
+  const closed = bareAt();
+  for (const kind of [0, 1]) if (sets.some(s => s.kind === kind)) for (const lv of [1, 0]) { geometry(THREE, kind && closed ? 2 : kind, lv); yield; }
 }
 /** Draws the sets of one street model. Returns { dispose } */
 export function drawSets(THREE, scene, sets) {

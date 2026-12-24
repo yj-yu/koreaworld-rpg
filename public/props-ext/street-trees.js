@@ -216,14 +216,19 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
       const cells = await work.run('cells', file('street_twigs'), season), at = new THREE.Vector2(), renderer = G()?.renderer;
       t.generateMipmaps = true;
       if (!dead && mine === turn) renderer?.initTexture(t); // empty, with room for the small mips
+      // A cell goes up in four strips of 128 rows, one per pause: a whole 512 px cell held a phone frame for up to 15 ms.
+      const STRIP = 128, cut = (img, y) => globalThis.createImageBitmap ? createImageBitmap(img, 0, y, 512, STRIP, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null) : null;
       for (const [i, img] of cells.entries()) {
-        if (renderer && !dead && mine === turn) { // a newer fill starts again from the first cell
-          const cell = new THREE.CanvasTexture(img);
+        for (let y = 0; y < 512 && renderer && !dead && mine === turn; y += STRIP) { // a newer fill starts again from the first cell
+          const part = await cut(img, y), whole = !part; // no cutting here: the whole cell at once, as before
+          if (dead || mine !== turn) { part?.close(); break; }
+          const cell = new THREE.CanvasTexture(part || img);
           cell.colorSpace = t.colorSpace; cell.flipY = false; cell.generateMipmaps = false;
-          t.generateMipmaps = i === 15; // the small mips once, after the last cell
-          renderer.copyTextureToTexture(cell, t, null, at.set(i % 4 * 512, (3 - (i >> 2)) * 512));
-          cell.dispose();
+          t.generateMipmaps = i === 15 && (whole || y + STRIP >= 512); // the small mips once, after the last strip of the last cell
+          renderer.copyTextureToTexture(cell, t, null, at.set(i % 4 * 512, (3 - (i >> 2)) * 512 + (whole ? 0 : y)));
+          cell.dispose(); part?.close();
           await breathe();
+          if (whole) break;
         }
         img.close();
       }

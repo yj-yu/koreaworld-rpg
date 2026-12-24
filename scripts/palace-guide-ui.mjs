@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {survey} from '../public/palaces/survey.js';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch();
 try{
@@ -18,7 +19,7 @@ try{
     const ui=document.querySelector('#palace-guide'),btn=q=>ui.querySelector(q);
     const check=(v,s)=>{if(!v)throw Error(s)};
     const tick=()=>guide.update(.5);
-    let total=0;
+    const visits={};
     for(const [id,[ko,name,stops]] of Object.entries({...tours,...sideTours})){
       const [x,z]=routes[id][0];P.set(x,0,z);tick();
       check(!ui.hidden&&ui.dataset.site===id,'invite '+id+' '+ui.dataset.site);
@@ -40,11 +41,19 @@ try{
         check(+ui.dataset.stop===j&&ui.dataset.arrived==='true',id+' '+j+' '+JSON.stringify(ui.dataset));
         const r=ui.getBoundingClientRect();check(r.x>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight,'bounds '+id);
       }
-      total+=stops.length;
+      visits[id]=stops.length;
       btn('.go').click();tick();check(ui.hidden,'completion');
     }
-    return total;
+    return visits;
   },en);
-  assert.equal(result,35);console.log(width,height,en,result);await p.close();
+  // Count the original palace walks separately. Each measured model adds
+  // its own approach and arrival, both of which must finish the walk above.
+  const stops=Object.entries(result);
+  const original=stops.filter(([id])=>!id.startsWith('survey-'));
+  assert.equal(original.reduce((n,[,length])=>n+length,0),35);
+  assert.deepEqual(Object.fromEntries(stops.filter(([id])=>id.startsWith('survey-'))),
+    Object.fromEntries(survey.map(({id})=>['survey-'+id,2])));
+  console.log(width,height,en,stops.length,'tours',35+2*survey.length,'stops');
+  await p.close();
  }
 }finally{await browser.close()}

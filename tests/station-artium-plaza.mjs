@@ -330,7 +330,7 @@ for (let i=0;i<=96;i++) {
 }
 for(const [u,v] of [[21.1,117.9],[24.5,121.25],[42.44,124.1],[17.78,121]]) open(u,v);
 // Actual retained tree roots and the near-flush surrounds must agree.
-for(const [u,v] of [[45.8002,70.2354],[56.9117,98.5950],[50.6474,85.6884],[25.9743,79.5771]]) {
+for(const [u,v] of [[45.8002,70.2354],[56.9117,98.5950],[50.6474,85.6884],[33.1035,77.2165]]) {
   const p=pos(u,v);
   contact(p);
   assert.ok(Math.abs(top(p)-ground(p.x,p.z)-.065)<.004);
@@ -338,6 +338,11 @@ for(const [u,v] of [[45.8002,70.2354],[56.9117,98.5950],[50.6474,85.6884],[25.97
     for(let i=12;i<(b[key]?.length ?? 0);i+=16) if(Math.hypot(b[key][i]-p.x,b[key][i+2]-p.z)<.002) return true;
   }),'empty surround');
 }
+// The square now covers the former forest cell. There is ordinary stone
+// where its tree used to grow, with no leftover lip underfoot.
+const paved = pos(25.9743,79.5771);
+contact(paved);
+assert.ok(Math.abs(top(paved)-ground(paved.x,paved.z)-.043)<.004,'old grate on paving');
 const start=pos(77.36,98.76),end=pos(24,32);
 function profile(h) {
   let lo=1e3,hi=-1e3,prev=null,rise=0,fall=0,d=0,first;

@@ -883,6 +883,7 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     }));
     surface.rotation.order='YXZ';
     surface.rotation.x=-Math.PI/2;
+    surface.visible=false;
     world.add(surface);
     return {target,surface,crop};
   }
@@ -917,17 +918,38 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     if (slot>=0 && holes[slot+7]===1) holes.fill(0,slot,slot+8);
     slot=-1;
   }
-  let previews=0;
+  // The escalator steps have a program of their own. Linking it at the first
+  // draw held a phone for about 20 ms as an exit came into range. Ask for the
+  // programs once, with the target's output settings, and show the small
+  // street views only when the driver reports them linked. Without
+  // KHR_parallel_shader_compile every program counts as ready at once.
+  let waiting=null;
+  function ready(target) {
+    if(!waiting) {
+      const last=renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(target);
+        waiting=[...(renderer.compile?.(stairs,view) || [])]
+          .map(m=>renderer.properties?.get(m)?.currentProgram).filter(Boolean);
+      } catch { waiting=[]; }
+      finally { renderer.setRenderTarget(last); }
+    }
+    try { waiting=waiting.filter(p=>p.program && !p.isReady()); } catch { waiting=[]; }
+    return !waiting.length;
+  }
+  let previews=0, made=0;
   return {
     hide(){
       for(const w of windows) if(w) w.surface.visible=false;
-      previews=0;
+      previews=made=0;
       release();
     },
     render(exit,person,peers,preview=false) {
       // Only slot zero can cut the terrain and show people on the stairs.
       if(preview && previews>=3) return;
       const index=preview?previews+1:0;
+      // Set up at most one new small view a frame.
+      if(preview && !windows[index] && made++) return;
       const {surface,target,crop}=windows[index] ||= makeWindow(!preview);
       const {yaw,x,z,scale,y}=exit, width=scale*(exit.width??1);
       if(preview && camera.position.y<=y+.115) return;
@@ -946,6 +968,8 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
       surface.scale.set(width,scale,1);
       surface.visible=frame(surface,crop);
       if(!surface.visible) return;
+      // The entrance underfoot is drawn at once, as before.
+      if(!ready(target) && preview) { surface.visible=false; return; }
       if(preview) previews++;
       // A shallow street sightline runs above the entire flight. Foreshorten
       // depth in the distant cutaway, blending to true scale before entry.

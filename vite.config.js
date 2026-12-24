@@ -68,6 +68,25 @@ function sharedChunkWorkerPlugin() {
   };
 }
 
+// Vite's SPA fallback would start the game for a directory under public/.
+// Match the research page URL on Pages, including a repository base path.
+const projectDirectory = {
+  name: 'project-directory',
+  configureServer(server) {
+    const root = server.config.base + 'project';
+    server.middlewares.use((req, res, next) => {
+      if (!req.url?.startsWith(root) || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+      const route = req.url.split('?', 1)[0];
+      if (route === root) {
+        res.writeHead(302, { Location:root + '/' + req.url.slice(root.length) });
+        return res.end();
+      }
+      if (route === root + '/') req.url = route + 'index.html' + req.url.slice(route.length);
+      next();
+    });
+  },
+};
+
 export default {
   base: './',
   define: {
@@ -78,7 +97,7 @@ export default {
     // Roll down the original ESM modules so unused Three.js exports can be removed individually.
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
   },
-  plugins: [shaderPlugin(), bankHeightsPlugin(), threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), bootPreloadPlugin(), sharedChunkWorkerPlugin(), publicModulesPlugin()],
+  plugins: [projectDirectory, shaderPlugin(), bankHeightsPlugin(), threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), bootPreloadPlugin(), sharedChunkWorkerPlugin(), publicModulesPlugin()],
   build: {
     target: 'es2022',
     // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원, 폴리필(index 청크 ~1KB) 미포함

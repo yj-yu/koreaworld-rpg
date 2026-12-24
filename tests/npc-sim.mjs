@@ -676,7 +676,7 @@ await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchm
 // ---------------------------------------------------------------------------
 // 9.: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
 // ---------------------------------------------------------------------------
-await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest.json pass GLB, TEXCOORD_0 bone, budget, SHA-256 & CC0 checks', () => {
+await test('9a. walk-bones.bin and manifest.json of the nine kinds of citizen, which the PC version reads, pass shape and SHA-256 checks', () => {
   const packManifestPath = path.join(ROOT, 'public/models/citizens/manifest.json');
   assert.ok(fs.existsSync(packManifestPath), 'public/models/citizens/manifest.json must exist');
   const pack = JSON.parse(fs.readFileSync(packManifestPath, 'utf8'));
@@ -714,47 +714,6 @@ await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest
     'kr-worker', 'kr-child-boy', 'kr-child-girl', 'kr-senior-m', 'kr-senior-f',
   ];
   assert.deepEqual(pack.archetypes.map(a => a.id), expectedIds);
-
-  for (const a of pack.archetypes) {
-    const glbPath = path.join(ROOT, 'public', a.file);
-    assert.ok(fs.existsSync(glbPath), `Missing GLB ${a.file}`);
-    const buf = fs.readFileSync(glbPath);
-    assert.equal(buf.readUInt32LE(0), 0x46546c67, `${a.file} invalid glTF magic`);
-    assert.equal(buf.readUInt32LE(4), 2, `${a.file} must be glTF v2`);
-    assert.equal(buf.length, a.bytes, `${a.file} byte length mismatch`);
-    assert.ok(buf.length <= 45 * 1024, `${a.file} exceeds 45 KB budget (${buf.length} B)`);
-    assert.ok(a.tris >= 1200 && a.tris <= 3200, `${a.file} tris out of 1200..3200 range (${a.tris})`);
-    const sha = crypto.createHash('sha256').update(buf).digest('hex');
-    assert.equal(sha, a.sha256, `${a.file} SHA-256 mismatch`);
-    assert.equal(a.license, 'CC0-1.0');
-    assert.ok(Array.isArray(a.quaterniusSourceParts) && a.quaterniusSourceParts.length === 4);
-    for (const part of a.quaterniusSourceParts) {
-      assert.ok(fs.existsSync(path.join(ROOT, 'public/avatar-assets/parts', part)), `Missing Quaternius source part ${part}`);
-    }
-    assert.ok(a.quaterniusAnimSource && fs.existsSync(path.join(ROOT, 'public/avatar-assets', a.quaterniusAnimSource)), `Missing Quaternius anim source ${a.quaterniusAnimSource}`);
-
-    // Verify TEXCOORD_0 bone indices (0..19) & primary weight w0 in [0.5, 1.0]
-    const jLen = buf.readUInt32LE(12);
-    const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8'));
-    const binOff = 20 + jLen + 8;
-    const prim = gltf.meshes[0].primitives[0];
-    assert.ok(prim.attributes.TEXCOORD_0 != null, `${a.file} missing TEXCOORD_0 bone weights`);
-    const acc = gltf.accessors[prim.attributes.TEXCOORD_0];
-    const bv = gltf.bufferViews[acc.bufferView];
-    const uvOff = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
-    const stride = bv.byteStride || 8;
-    const usedBones = new Set();
-    for (let i = 0; i < acc.count; i++) {
-      const u = buf.readFloatLE(uvOff + i * stride);
-      const v = buf.readFloatLE(uvOff + i * stride + 4);
-      const ui = Math.round(u);
-      const b0 = Math.floor(ui / 256), b1 = ui % 256;
-      assert.ok(b0 >= 0 && b0 < 20 && b1 >= 0 && b1 < 20, `${a.file} invalid bone pair (${b0},${b1})`);
-      assert.ok(v >= 0.49 && v <= 1.001, `${a.file} invalid primary bone weight ${v}`);
-      usedBones.add(b0);
-    }
-    assert.ok(usedBones.size >= 14, `${a.file} has too few active locomotion bones (${usedBones.size})`);
-  }
 });
 
 await test('9b. pickCitizenArchetype hits all 9 buckets & daytime multiGen roster spawns kids + seniors + adults with HVR=0%', async () => {

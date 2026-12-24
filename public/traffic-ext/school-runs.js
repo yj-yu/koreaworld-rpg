@@ -95,8 +95,8 @@ export function createSchoolRuns() {
     on: () => on,
     update(dt, now, px, pz, h, ctx) {
       cx = ctx;
-      const w = breakNow() ? 0 : schoolTime(h, weekday()); // 방학에는 등하교 차가 없다 (lib/kr-holidays.js 추정 방학)
-      const sn = suneungNow() ? suneungRun(h) : 0; // 수능일 아침 시험장 앞 부모 차
+      const t = schoolTime(h, weekday()), w = t && breakNow() ? 0 : t; // 방학에는 등하교 차가 없다 (lib/kr-holidays.js 추정 방학)
+      const run = suneungRun(h), sn = run && suneungNow() ? run : 0; // 수능일 아침 시험장 앞 부모 차
       stats.w = w; stats.sn = sn;
       // gates from the yards drawn now (every 2 s; the props rebuild as the player moves)
       if ((yt -= dt) <= 0) {

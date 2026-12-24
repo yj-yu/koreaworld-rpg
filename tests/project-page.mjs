@@ -1,8 +1,33 @@
 // Check the published research page without loading the renderer or rerunning the model.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import sharp from 'sharp';
+import vite from '../vite.config.js';
 import { inflateRawSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { figures } from '../scripts/project-peninsula.mjs';
+
+// A research link under public/ must resolve before Vite's fallback to the game.
+for (const base of ['/', '/koreaworld-rpg/']) {
+  let handler;
+  vite.plugins.find(p => p.name === 'project-directory').configureServer({
+    config:{base}, middlewares:{use(fn) { handler = fn; }}
+  });
+  function resolve(url, method = 'GET') {
+    let result;
+    const req = {url:base+url, method};
+    handler(req, {
+      writeHead(status, {Location}) { result = [status, Location]; }, end() {}
+    }, () => { result = req.url; });
+    return result;
+  }
+  const selection = '?lang=en&view=gangnam&mode=light&split=41';
+  assert.deepEqual(resolve('project'+selection), [302, base+'project/'+selection]);
+  assert.equal(resolve('project/'+selection), base+'project/index.html'+selection);
+  assert.equal(resolve('project/', 'HEAD'), base+'project/index.html');
+  for (const path of ['', 'projects/', 'project/img/seoul-namsan.webp', 'project/tour.html'])
+    assert.equal(resolve(path), base+path);
+}
 
 const file = path => new URL('../' + path, import.meta.url);
 const read = path => readFileSync(file(path), 'utf8').replaceAll('\r\n', '\n');
@@ -25,9 +50,23 @@ for (const [, raw] of html.matchAll(/ (?:src|href)="([^"]+)"/g)) {
   assert(existsSync(file('public/' + url.pathname.slice('/koreaworld-rpg/'.length))), raw);
 }
 for (const [, id] of script.matchAll(/\$\('#([\w-]+)'\)/g)) assert(ids.has(id), id);
-for (const [, scene] of script.matchAll(/\['([a-z]+)', pick\(/g)) {
-  assert(existsSync(file('public/project/img/seoul-' + scene + '.webp')), scene);
+const scenes = Array.from(script.matchAll(/\['([a-z]+)', pick\(/g), m => m[1]);
+assert.equal(new Set(scenes).size, 5);
+for (const scene of scenes) {
+  const name = 'seoul-' + scene + '.webp';
+  const checkImage = async (path, w, h) => {
+    const { format, width, height } = await sharp(readFileSync(file('public/project/img/' + path))).metadata();
+    assert.deepEqual([format, width, height], ['webp', w, h], path);
+  };
+  await checkImage(name, 1920, 768);
+  await checkImage('previews/' + name, 300, 120);
+  for (const light of ['noon', 'night']) await checkImage('light/' + scene + '-' + light + '.webp', 1920, 1080);
+  for (const side of 'frblud') await checkImage('around/' + scene + '-' + side + '.webp', 1536, 1536);
 }
+const portrait = html.match(/<source id="portrait-view" [^>]*srcset="([^"]+)"/)?.[1];
+assert.equal(portrait,'img/seoul-namsan-portrait.webp');
+const mobile = await sharp(readFileSync(file('public/project/' + portrait))).metadata();
+assert.deepEqual([mobile.format, mobile.width, mobile.height], ['webp',1080,1728]);
 const reference = read('public/project/koop.bib').trim();
 assert(html.includes(reference));
 const cff = read('CITATION.cff');
@@ -84,6 +123,38 @@ for (const [, key, value] of html.matchAll(/data-p="(\w+)">([^<]*)/g)) {
 }
 assert.deepEqual([...used].sort(), Object.keys(quoted).sort());
 for (const [, id] of read('public/project/peninsula.js').matchAll(/\$\('#([\w-]+)'\)/g)) assert(ids.has(id), id);
+// Every detailed map image comes from the same centres used for the curves.
+// Check the WebP header and version without decoding millions of pixels in CI.
+const {detail} = land, tileKeys = new Set();
+const width = detail.cell * detail.pixels;
+assert.equal(detail.cell, 100);
+const tileAt = (x,z) => Math.floor((x-detail.x0)/width)+'_'+Math.floor((z-detail.z0)/width);
+let entries = 0;
+for (const [i,j,n,version] of detail.tiles) {
+  assert(Number.isInteger(i) && Number.isInteger(j) && Number.isInteger(n) && n > 0);
+  const key = i+'_'+j;
+  assert(!tileKeys.has(key),key);
+  tileKeys.add(key);
+  entries += n;
+  const image = readFileSync(file('public/project/img/density/'+key+'.webp'));
+  assert.equal(image.toString('ascii',8,16),'WEBPVP8L');
+  const header = image.readUInt32LE(21);
+  assert.equal((header & 16383)+1,detail.pixels);
+  assert.equal(((header>>>14) & 16383)+1,detail.pixels);
+  assert.equal(createHash('sha256').update(image).digest('hex').slice(0,12),version,key);
+}
+assert.equal(entries,land.buildings[0]+land.buildings[1]);
+for (const n of [0,1]) {
+  const south = land.sites.filter(s=>!s[6]);
+  assert.equal(new Set(south.map(s=>s[n])).size,south.length,'Disambiguate duplicate names as in the atlas');
+}
+for (const [ko,,lat,lon] of land.sites) {
+  const [a,b,kx,kz] = land.origin;
+  assert(tileKeys.has(tileAt((lon-b)*kx,(a-lat)*kz)),ko);
+}
+assert(land.reach.km.every((km,i,values) => km>0 && (!i || km>values[i-1])));
+assert(land.reach.km.includes(5) && land.reach.km.includes(20));
+assert(land.reach.share.every(curve => curve.length===land.reach.km.length));
 for (const [ko, en, lat, lon, h, type, side] of land.sites) {
   assert(ko && en && !/[가-힣]/.test(en), ko);
   assert(lat > 33 && lat < 43.1 && lon > 124 && lon < 132 && h >= 0 && land.types[type], ko);

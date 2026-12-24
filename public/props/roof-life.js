@@ -22,12 +22,13 @@
 //   (처마가 더 높은 이웃 건물에 들면 처마 없이 벽 5cm 안쪽, 그래도 들면 생략). 거의 정사각(긴 변 ≤ 짧은 변 × 1.3) 집은 모임(사각뿔) 지붕(같은 메시 모프 대상).
 //   색 = 시골,지방 도시 칼라 강판(파랑 30%, 청록 10%, 빨강 20%, 고동 10%, 초록 30%), 추정(지붕 재질,색 데이터 없음). 이 집엔 다른 옥상 살림을 두지 않음
 // 번들 밖 모듈(public/props, totalJS 밖): 런타임은 src/street-props-bundle.js가 처음 쓸 때 URL로 한 번 받아 make(L)에 공용부를 넘김, 노드 검사는 src/roof-life.js가 같은 L로 묶음
-// L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }
+// L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, lin }
 import { bareAt } from '../lib/tree-season.js';
+import { hypot as Mhypot } from '../lib/hyp.js';
 import { attachLevels } from '../app-ext/prop-levels.js';
 import { tank, stair, condenser, dish, rail, bed, panelTank, unit, coping, room, lid, yard } from './roof-models.js';
-export function make({ THREE, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }) {
-  const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, abs: Mabs, min: Mmin, max: Mmax, round: Mround } = Math;
+export function make({ THREE, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, lin }) {
+  const { atan2: Matan2, floor: Mfloor, abs: Mabs, min: Mmin, max: Mmax, round: Mround } = Math;
 
   // 종류 번호 t = 메시 순서(코드에선 숫자 그대로, 아래 표는 도구,검사용)
   const T = { TANK: 0, STAIR: 1, AC: 2, DISH: 3, RAIL: 4, BED: 5, PANEL: 6, UNIT: 7, COPING: 8, ROOM: 9, LID: 10, YARD: 11 }; // 6, 7 = 워커가 그린 네모 물탱크, 작은 실외기 상자를 감싸는 모양, 8 = 워커 파라펫 두겁
@@ -60,19 +61,40 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     return null;
   }
 
+  // Same answer as insideWithMargin of src/rooftop-props.js (inside the outline and m or more from every wall), which makes lists for each
+  // of the thousands of points asked. The cheap half first: most points that fail are outside.
+  const insideBy = (P, n, x, z, m) => {
+    if (!pip(x, z, P)) return false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (!(Mhypot(x - ax - t * dx, z - az - t * dz) >= m)) return false;
+    }
+    return true;
+  };
+  // Buildings and their parts belong together by the corner of the building's box. Two numbers as the key: a text of both cost several ms a tile.
+  const corners = () => {
+    const X = new Map();
+    return {
+      get: (x, z) => X.get(x)?.get(z),
+      set(x, z, v) { let Z = X.get(x); if (!Z) X.set(x, Z = new Map()); Z.set(z, v); return v; },
+    };
+  };
+  const partsOf = list => {
+    const parts = corners();
+    for (const b of list) if (b.bx !== undefined && !b.rl) (parts.get(b.bx, b.bz) || parts.set(b.bx, b.bz, [])).push(b); // rl = 이 층이 넣은 충돌체(아래), 다시 계산할 때 무시
+    return parts;
+  };
+
   // 순수 배치 생성기(three 비의존, 노드 검사용). 인자 이름 = 공용 compute ctx(coll, bAt, H)
   // 반환 [{ t, x, y, z, yaw, s?, col?, r? }], y = 놓이는 면(옥상 또는 옥탑방 지붕), 로컬 +Z = 앞
   // 한옥 마을(korea-atlas.json cfg.hanok 원) 낮은 k=2 집은 public/props/hanok-roofs.js가 곡선 기와 지붕을 씌움: 옥상 살림,강판 지붕 없음(그쪽 isHanokHouse와 같은 식)
   const hanokCircles = o => { const C = o.streamer?.korea?.atlas?.cfg?.hanok, O = o.manifest?.origin; return C && O ? C.map(([la, lo, r]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, r * r]) : []; };
   const hanokSkip = (hk, b, cx, cz, h) => !!hk?.length && b.k === 2 && b.pts.length >= 8 && h >= 2.5 && h <= 8.5 && hk.some(([x, z, r2]) => (cx - x) ** 2 + (cz - z) ** 2 <= r2);
   function* placeRoofLifeSteps({ coll: list, bAt, H: heightAt, kr, hk }) {
-    const parts = new Map();
-    for (const b of list) if (b.bx !== undefined && !b.rl) { // rl = 이 층이 넣은 충돌체(아래), 다시 계산할 때 무시
-    const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
-    const out = [], kinds = new Map(); // 건물 상자 → 용도(두겁 색). 두겁은 부속(parts)이 있는 건물에서만 찾으므로 그런 건물만 둠
+    const parts = partsOf(list), out = [], kinds = corners(); // 건물 상자 → 용도(두겁 색). 두겁은 부속(parts)이 있는 건물에서만 찾으므로 그런 건물만 둠
     let nb = 0;
     for (const b of list) {
-      if (b.bx === undefined && !b.tank && !b.ledge) { const bk = b.x0 + ',' + b.z0; if (parts.has(bk)) kinds.set(bk, b.k); }
+      if (b.bx === undefined && !b.tank && !b.ledge) { if (parts.get(b.x0, b.z0)) kinds.set(b.x0, b.z0, b.k); }
       if (b.bx !== undefined || b.tank || b.ledge || b.ridge || b.gw || !(b.pts?.length >= 6)) continue;
       const k = b.k;
       if (k === undefined || k === 5 || k === 6) continue;
@@ -82,17 +104,28 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       if (hanokSkip(hk, b, cx, cz, h)) continue;
       const villa = k === 2, com = k === 3 || k === 0, pub = k === 4 || k === 7, apt = k === 1;
       const hr = (a, c) => rnd(Mround(cx * a), Mround(cz * c));
-      const own = parts.get(b.x0 + ',' + b.z0) || [];
+      const own = parts.get(b.x0, b.z0) || [];
       if (kr && metalRoof(b, P, n, s, h, top, hr, own, bAt)) continue; // 지방 강판 박공지붕 집(public/props/metal-roofs.js가 그림)엔 옥상 살림 없음
       if (villa ? h < 3 || h >= 20 || A < 40 : com ? h < 5 || h >= 40 || A < 30 : pub ? h < 5 || h >= 40 || A < 60 : !apt || h < 6 || h >= 15 || A < 40) continue;
-      const inR = (x, z, r) => {
-        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
-          const X = x + i * r, Z = z + j * r, L = bAt(X, Z);
-          for (let q = 0; q < L.length; q++) { const o = L[q]; if (o !== b && o.pts !== P && pip(X, Z, o.pts)) return true; }
+      // Is any of the 3 x 3 points r apart in another building? Only a building whose box holds the point can say yes, and most boxes
+      // miss all nine. The corners name every list needed, as r is far below the 20 m of a cell.
+      const hits = (L, x, z, r) => {
+        for (let q = 0; q < L.length; q++) {
+          const o = L[q];
+          if (x - r > o.x1 + .01 || x + r < o.x0 - .01 || z - r > o.z1 + .01 || z + r < o.z0 - .01 || o === b || o.pts === P) continue;
+          for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+            const X = x + i * r, Z = z + j * r;
+            if (X > o.x0 - .01 && X < o.x1 + .01 && Z > o.z0 - .01 && Z < o.z1 + .01 && pip(X, Z, o.pts)) return true;
+            if (!r) i = j = 2;
+          }
         }
         return false;
       };
-      const inside = (x, z, m) => insideWithMargin(P, n, x, z, m);
+      const inR = (x, z, r) => {
+        const A = bAt(x - r, z - r), B = r ? bAt(x + r, z - r) : A, C = r ? bAt(x - r, z + r) : A, E = r ? bAt(x + r, z + r) : A;
+        return hits(A, x, z, r) || B !== A && hits(B, x, z, r) || C !== A && hits(C, x, z, r) || E !== B && E !== C && hits(E, x, z, r);
+      };
+      const inside = (x, z, m) => insideBy(P, n, x, z, m);
       // 점유 원 [x, z, r]
       const core = bw * bd > 250 && h >= 12 && n >= 4; // 워커 코어 조건 근사(채움 플래그 없음 → 있다고 봄)
       // 중앙 원: 코어 건물,상업,공공(워커 옥상 간판 dm&8 가능)만, 코어 없는 다세대,공동주택 옥상 가운데는 비어 있음(워커 O의 중앙 원은 자리 비움용일 뿐)
@@ -261,7 +294,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     // 7) 파라펫 두겁: 워커가 세운 파라펫(충돌체 in, 변마다 네 점: 바깥 둘, 안쪽 둘, top = 윗면)마다 하나. 양끝은 0.07 m 더 나와 모서리에서 이웃 변과 만난다. 충돌체 없음
     for (const p of list) if (p.in && p.pts?.length >= 8 && !p.rl) {
       if (++nb % 16 === 0) yield;
-      const k = kinds.get(p.bx + ',' + p.bz), q = rnd(Mround(p.bx * 331), Mround(p.bz * 337)), c = CAP_COL[k === 2 ? (q < 0.36 ? 0 : q < 0.66 ? 1 : q < 0.86 ? 2 : q < 0.93 ? 3 : 4) : q < 0.22 ? 0 : q < 0.42 ? 1 : q < 0.5 ? 2 : q < 0.65 ? 3 : q < 0.85 ? 4 : 5];
+      const k = kinds.get(p.bx, p.bz), q = rnd(Mround(p.bx * 331), Mround(p.bz * 337)), c = CAP_COL[k === 2 ? (q < 0.36 ? 0 : q < 0.66 ? 1 : q < 0.86 ? 2 : q < 0.93 ? 3 : 4) : q < 0.22 ? 0 : q < 0.42 ? 1 : q < 0.5 ? 2 : q < 0.65 ? 3 : q < 0.85 ? 4 : 5];
       const Q = p.pts;
       for (let i = 0; i + 7 < Q.length; i += 8) {
         const ax = Q[i], az = Q[i + 1], bx = Q[i + 2], bz = Q[i + 3], dx = bx - ax, dz = bz - az, L = Mhypot(dx, dz);
@@ -316,8 +349,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     return false;
   };
   function* placeMetalRoofsSteps({ coll: list, bAt, H: heightAt, hk, rd = null }) {
-    const parts = new Map(), out = [];
-    for (const b of list) if (b.bx !== undefined && !b.rl) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
+    const parts = partsOf(list), out = [];
     let nb = 0;
     for (const b of list) {
       if (b.bx !== undefined || b.tank || b.ledge || b.ridge || b.gw || b.k !== 2 || !(b.pts?.length >= 6)) continue;
@@ -325,7 +357,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       const P = b.pts, [cx, cz, s, n, gs] = ring(P, heightAt), top = b.top, h = top - Mmin(gs / n, heightAt(cx, cz));
       if (hanokSkip(hk, b, cx, cz, h)) continue;
       if (rd && shopStreet(b, P, list, rd)) continue;
-      const it = metalRoof(b, P, n, s, h, top, (a, c) => rnd(Mround(cx * a), Mround(cz * c)), parts.get(b.x0 + ',' + b.z0) || [], bAt);
+      const it = metalRoof(b, P, n, s, h, top, (a, c) => rnd(Mround(cx * a), Mround(cz * c)), parts.get(b.x0, b.z0) || [], bAt);
       if (it) out.push(it);
     }
     return out;

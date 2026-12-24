@@ -104,20 +104,23 @@ mission.x++;
 api.step(.1);
 assert.ok(!map.moving() && !car.autopiloting);
 
-// All three tracking channels at the same bearing. Reserve the compass
-// letter, the player pointer and enough room for the border of every pin.
-for (const oy of [0,73.6]) for (let a=0; a<2*Math.PI; a+=.05) {
+// A shared destination can have a quest, phone, search, transit stop and
+// final appointment. A displaced arrow must still point along the trip.
+for (const oy of [0, 73.6]) for (let a = 0; a < 2*Math.PI; a += .05) {
   for (const d of [0,1,40,74,120,186,232,50000]) {
-    const used = [[0,-210]];
-    for (let i=0;i<3;i++) {
+    const used = [[0,-206]];
+    for (let i = 0; i < 5; i++) {
       const prev = used.slice();
       const p = placePin(Math.cos(a)*d,Math.sin(a)*d+oy,oy,200,used);
       assert.ok(Math.hypot(p.x,p.y)<=200.01);
-      assert.ok(Math.hypot(p.x,p.y-oy)>=46);
-      for (const [x,y] of prev) assert.ok(Math.hypot(x-p.x,y-p.y)>=52);
+      assert.ok(Math.hypot(p.x,p.y-oy)>=63);
+      for (const [x,y] of prev) assert.ok(Math.hypot(x-p.x,y-p.y)>=56);
       if (d>500) {
         assert.ok(p.off);
-        assert.ok(Math.abs(Math.sin(a-p.angle))<1e-6);
+        assert.ok(Math.abs(Math.hypot(p.x,p.y)-200)<1e-6);
+        assert.ok(Math.cos(a-p.angle)>1-1e-6);
+        assert.ok(Math.abs(Math.hypot(p.tipX,p.tipY)-200)<1e-6);
+        assert.ok(Math.cos(a-Math.atan2(p.tipY-oy,p.tipX))>1-1e-6);
       }
     }
   }

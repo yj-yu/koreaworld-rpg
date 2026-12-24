@@ -7,6 +7,33 @@ import * as THREE from 'three';
 import { clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
 import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wear.js';
 
+// Entrance-relative positions at Gangnam Exit 11 and a rotated regional stop.
+{
+  const { entranceSpace } = await import('../public/props-ext/street-clutter.js');
+  const x = 4370, z = 7515.1, y = 27.14;
+  for (const yaw of [.3577925, 0, Math.PI/2, Math.PI, -2.2]) {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    const pin = { x, z, y, yaw, mx:x-2.6*s, mz:z-2.6*c };
+    const far = { x:x+500, z, get y() { throw Error('distant terrain read'); } };
+    for (const lists of [[[pin,far],undefined], [undefined,[pin]]]) {
+      const free = entranceSpace(x,z,170,...lists);
+      const test = (across, along, part = PART.xbanner, up = 0) =>
+        free(x+across*c+along*s, z-across*s+along*c, y+up, part);
+      for (const part of Object.values(PART)) {
+        assert(!test(0,0,part) && !test(-1.6,-2.8,part) && !test(1.7,2.9,part));
+        assert(!test(0,-4.7,part), 'leave a clear approach');
+        assert(test(4,0,part) && test(-4,0,part) && test(0,5,part), 'keep adjacent shops');
+      }
+      assert(test(0,0,PART.board,5), 'separate upper level');
+      assert(test(2.8,0,PART.xbanner) && !test(2.8,0,PART.moto), 'bike wheels');
+      assert(!test(2.64,0,PART.crates) && test(2.8,0,PART.crates), 'crate edge');
+      assert(test(3.1,0,PART.scooter) && !free(x+3.1*c,z-3.1*s,y,PART.scooter,true), 'fallen scooter stem');
+    }
+  }
+  assert(entranceSpace(x,z,170)(x,z,y,PART.board));
+  console.log('PASS shop and kerb displays clear both ends of the station stairs');
+}
+
 // board designs follow the shop name first, then the category
 assert.equal(designOf(0, '골목 커피'), 0);
 assert.equal(designOf(0, '바삭 치킨'), 2);
@@ -114,3 +141,8 @@ console.log('PASS street-clutter', { food: food.map(v => +v.toFixed(2)), shop: s
     mesh.dispose();
   }
 }
+
+// Placed things live in a Map of 1.25 m cells: every reader goes through the cell helpers (a leftover list read threw on each rebuild).
+{ const src = readFileSync(new URL('../public/props-ext/street-clutter.js', import.meta.url), 'utf8');
+  assert.ok(!/\bused\.(some|find|filter|forEach|length|push)\b/.test(src), 'used is a Map of cells, not a list');
+  assert.match(src, /taken: \(x, z\) => near08\(used, x, z\)/); }

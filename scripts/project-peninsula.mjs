@@ -1,10 +1,11 @@
 // Build the peninsula figures for the project page.
-// node scripts/project-peninsula.mjs --write regenerates public/project/peninsula.json.
+// node scripts/project-peninsula.mjs --write refreshes the figures, JSON and 100 m density tiles.
 // The file is a dated snapshot. It holds landmark points, a 2 km building grid and
 // the distance curves. No resident, population or economic data is read here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { cellOf, O } from './lib/korea-cells.mjs';
 import { decodeTerrainOverview } from '../src/chunk-format.js';
@@ -44,13 +45,25 @@ export function typeOf(id, name) {
 export function sites() {
   const hero = new Map(json('public/data/world-static.json').heroLandmarks.map(m => [m.id, m]));
   const label = { ...json('public/i18n/en.json'), ...json('scripts/project-atlas/labels.json') };
-  const south = json('public/data/landmarks-meta.json').meta.map(m => m.inline ? m : { ...hero.get(m.id), ...m })
-    .map(m => ({ id: m.id, ko: m.name, en: label[m.name], lat: m.lat, lon: m.lon, h: m.h, side: 0 }));
+  const south = json('public/data/landmarks-meta.json').meta.map(m => m.inline ? m : { ...hero.get(m.id), ...m });
+  // Use the atlas convention for temples with the same name in two districts.
+  const seen = new Set(), repeated = new Set();
+  for (const {name} of south) {
+    if (seen.has(name)) repeated.add(name);
+    seen.add(name);
+  }
+  const placed = south.map(({id,name,gu,lat,lon,h}) => {
+    const repeat = repeated.has(name);
+    if (repeat) assert(gu && label[gu],id);
+    const ko = repeat ? name+' ('+gu+')' : name;
+    const en = repeat ? label[name]+' ('+label[gu]+')' : label[name];
+    return {id,ko,en,lat,lon,h,side:0};
+  });
   const atlas = JSON.parse(north('atlas'));
-  // Two border guard posts are invented scenery, so they are not landmarks.
+  // Fictional guard posts are excluded from both the map and the distance statistics.
   const kp = atlas.sites.filter(s => !s.name.includes('(가상)'))
     .map(s => ({ id: s.key, ko: s.name, en: s.en, lat: s.lat, lon: s.lon, h: s.h, side: 1 }));
-  return [...south, ...kp].map(s => ({ ...s, type: typeOf(s.side ? 'kp' : s.id, s.ko) }));
+  return [...placed, ...kp].map(s => ({ ...s, type: typeOf(s.side ? 'kp' : s.id, s.ko) }));
 }
 
 const X0 = -260000, Z0 = -626000, STEP = 2000, NX = 351, NZ = 566;
@@ -184,17 +197,63 @@ export function figures(d) {
   return {
     all: n(d.sites.length), south: n(of(0).length), north: n(of(1).length),
     tallsouth: n(tall(0)), tallnorth: n(tall(1)),
-    halfsouth: d.reach.median[0].toFixed(1), halfnorth: d.reach.median[1].toFixed(1),
+    halfsouth: d.reach.median[0].toFixed(2), halfnorth: d.reach.median[1].toFixed(2),
     nearsouth: within(0), nearnorth: within(1), date: d.asOf,
   };
 }
 
+// Count the same building centres used in the distance figure. Tiles line up
+// with the project projection. A 100 m cell describes density, not a footprint.
+function detailGrid() {
+  const x0 = -75000, z0 = -62000, cell = 100, pixels = 1200, span = cell*pixels;
+  const tiles = new Map();
+  function add(_side, x, z) {
+    const tx = Math.floor((x-x0)/span), tz = Math.floor((z-z0)/span);
+    const key = tx+'_'+tz;
+    if (!tiles.has(key)) tiles.set(key, new Uint16Array(pixels*pixels));
+    const col = Math.floor((x-x0-tx*span)/cell), row = Math.floor((z-z0-tz*span)/cell);
+    tiles.get(key)[row*pixels+col]++;
+  }
+  async function write(total) {
+    const { default: sharp } = await import('sharp');
+    const dest = url('public/project/img/density/');
+    mkdirSync(dest, {recursive:true});
+    const index = { x0, z0, cell, pixels, tiles:[] };
+    let counted = 0;
+    for (const key of [...tiles.keys()].sort()) {
+      const counts = tiles.get(key), raw = Buffer.alloc(3*counts.length);
+      const [tx,tz] = key.split('_').map(Number);
+      let sum = 0;
+      for (let i = 0; i < counts.length; i++) {
+        const n = counts[i];
+        sum += n;
+        // One scale on both sides of the border, with a logarithmic response.
+        const ink = Math.min(.95, Math.sqrt(Math.log2(1+n))*.38);
+        raw[3*i] = Math.round(244-161*ink);
+        raw[3*i+1] = Math.round(247-128*ink);
+        raw[3*i+2] = Math.round(252-88*ink);
+      }
+      const image = await sharp(raw, {raw:{width:pixels,height:pixels,channels:3}})
+        .webp({lossless:true,effort:5}).toBuffer();
+      const version = createHash('sha256').update(image).digest('hex').slice(0,12);
+      writeFileSync(new URL(key+'.webp',dest), image);
+      counted += sum;
+      index.tiles.push([tx, tz, sum, version]);
+    }
+    assert.equal(counted, total);
+    return index;
+  }
+  return {add,write};
+}
+
 if (process.argv[1]?.endsWith('project-peninsula.mjs')) {
-  const data = build();
+  const detail = process.argv.includes('--write') ? detailGrid() : null;
+  const data = build(detail?.add);
+  if (detail) data.detail = await detail.write(data.buildings[0]+data.buildings[1]);
   assert.ok(data.sites.every(s => s[0] && s[1] && s.slice(2, 5).every(Number.isFinite)));
   const asOf = execFileSync('git', ['log', '-1', '--format=%cs'], { encoding: 'utf8' }).trim();
   const text = JSON.stringify({ asOf, ...data }) + '\n';
-  if (process.argv.includes('--write')) {
+  if (detail) {
     writeFileSync(url('public/project/peninsula.json'), text);
     const page = url('public/project/index.html'), values = figures({ asOf, ...data });
     writeFileSync(page, readFileSync(page, 'utf8').replace(/(data-p="(\w+)">)[^<]*/g, (_, tag, key) => tag + values[key]));

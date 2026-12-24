@@ -71,6 +71,8 @@ for (const [english, labels] of [[true, JSON.parse(en)], [false, JSON.parse(ko)]
   const customElements = { define(tag, Component) { atlas = new Component(); atlas.connectedCallback(); } };
   runInNewContext(script, { document, HTMLElement, customElements });
   assert.equal(sheet['aria-valuetext'], labels[0]);
+  const other = atlas.alternateSites();
+  assert.deepEqual(Array.from(other), JSON.parse(english ? ko : en), 'Both languages must index the same tiles');
   const preview = { style: {} };
   const result = atlas.sites.indexOf(labels.at(-1));
   atlas.selectSite(result, preview);

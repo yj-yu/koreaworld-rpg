@@ -2,7 +2,7 @@
 // Only transfer plain XY pairs, never the meshes or the physics objects.
 import { CHUNK_SIZE as S, TERRAIN_TILE_SIZE as T } from './chunk-format.js';
 import { mkCv, getCachedT } from './streamer.js';
-import { paintStreets } from './map-ink.js';
+import { paintStreets, streetInk } from './map-ink.js';
 
 const { min, max, round, ceil, floor, abs } = Math;
 const key = (i, j) => i * 100003 + j;
@@ -73,8 +73,15 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     image,
     buffer,
     marks,
+    markBox,
     extraList,
-    extraN;
+    extraN,
+    extraLast;
+  // Landmarks of the extra list in its order, their bounds four by four (reading them from 10,000 objects takes
+  // some milliseconds on a phone), and the list as it was when they were found
+  const halls = [],
+    spans = [],
+    seen = [];
   const stop = () => {
     can = false;
     clearTimeout(nap);
@@ -133,13 +140,59 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     old.length = 0;
   }
 
-  // The long extra list changes about twice a second while driving, nearly always by boxes the map does not show.
-  // The landmarks in it are the same array as long as nothing about them changed, so the map is not painted again.
-  function landmarks(list) {
-    if (!list || (list === extraList && list.length === extraN)) return list ? marks : undefined;
+  // The long extra list (11,000 boxes and more) changes about twice a second while driving, nearly always by boxes the map
+  // does not show. Boxes already seen are told by identity alone. Only new ones are looked into. Says if a landmark came or went.
+  // A box in the list may be raised or lowered with the ground, which the map does not show. Its outline never changes.
+  function survey(list) {
+    let k = 0,
+      n = 0,
+      h = 0;
+    for (let j = 0; j < seen.length; j++) {
+      const b = seen[j],
+        hall = b === halls[h];
+      if (hall) h++;
+      if (b !== list[k]) continue;
+      if (k < j) seen[k] = b;
+      k++;
+      if (!hall) continue;
+      if (n < h - 1) {
+        halls[n] = b;
+        for (let i = 0; i < 4; i++) spans[n * 4 + i] = spans[h * 4 - 4 + i];
+      }
+      n++;
+    }
+    halls.length = n;
+    spans.length = n * 4;
+    seen.length = k;
+    h -= n;
+    for (; k < list.length; k++) {
+      const b = list[k];
+      seen.push(b);
+      if (!b._landmark) continue;
+      h = halls.push(b);
+      spans.push(b.x0, b.z0, b.x1, b.z1);
+    }
+    return h;
+  }
+
+  // The landmarks within r of x, z (a little more than the painter draws).
+  // They are the same array as long as nothing about them changed, so the map is not painted again.
+  function landmarks(list, x, z, r) {
+    if (!list) return;
+    const n = list.length,
+      last = list[n - 1],
+      box = x + ',' + z + ',' + r;
+    // New boxes go to the end, so one taken out and one added also shows here.
+    const news = (list !== extraList || n !== extraN || last !== extraLast) && survey(list);
     extraList = list;
-    extraN = list.length;
-    const next = pack(list, -2);
+    extraN = n;
+    extraLast = last;
+    if (!news && box === markBox) return marks;
+    markBox = box;
+    const near = [];
+    for (let i = 0, j = 0; i < halls.length; i++, j += 4)
+      if (!(spans[j] > x + r || spans[j + 1] > z + r || spans[j + 2] < x - r || spans[j + 3] < z - r)) near.push(halls[i]);
+    const next = pack(near, -2);
     let i = marks?.length === next.length ? 0 : -1;
     while (i >= 0 && i < next.length) i = marks[i] === next[i] ? i + 1 : -1;
     if (i < 0) marks = next;
@@ -165,10 +218,9 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     const cx = use ? ready.x : round(x * ppm) / ppm,
       cz = use ? ready.z : round(z * ppm) / ppm,
       r = half / ppm;
-    const col = streamer?.collider,
-      extra = landmarks(col?.extra);
+    const col = streamer?.collider;
     const cover = (t) => {
-      if (t) ctx.drawImage(t.night || t.c, (t.x0 - x) * ppm, (t.z0 - z) * ppm, t.cw * t.step * ppm, t.ch * t.step * ppm);
+      if (t) ctx.drawImage(t.c, (t.x0 - x) * ppm, (t.z0 - z) * ppm, t.cw * t.step * ppm, t.ch * t.step * ppm);
     };
     cover(overview);
     cover(local);
@@ -180,6 +232,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
       }
     });
     if (!active) {
+      const extra = landmarks(col?.extra, cx, cz, r + 40);
       cur.length = 0;
       cells(cx - r - 100, cz - r - 100, cx + r + 100, cz + r + 100, S, (i, j) => {
         cur.push(streamer?.roadsOfChunk?.(i, j, true), col?.byChunk.get(i + ',' + j));
@@ -205,7 +258,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
         });
         [old, cur] = [cur, old];
         const state = { x: cx, z: cz, half, ppm },
-          data = { ...state, tiles, holes, fly, roads: cfg.road, ...network(cx, cz, r, holes.length) };
+          data = { ...state, tiles, holes, fly, ...network(cx, cz, r, holes.length) };
         if (can && !worker) start();
         if (worker) {
           active = { ...state, extra };
@@ -227,7 +280,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
       const { links, overview } = network(x, z, rq, true);
       ctx.lineCap = ctx.lineJoin = 'round';
       for (const a of [...overview, ...links]) {
-        ctx.strokeStyle = cfg.road[a[0]];
+        ctx.strokeStyle = streetInk[a[0]];
         ctx.lineWidth = max(2, (a[1] || cfg.rw[a[0]]) * ppm);
         ctx.beginPath();
         for (let j = 2; j < a.length; j += 2) ctx.lineTo((a[j] - x) * ppm, (a[j + 1] - z) * ppm);
@@ -243,7 +296,8 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
       image?.close?.();
       for (const grid of grids) grid.clear();
       old.length = cur.length = 0;
-      ready = image = buffer = marks = extraList = null;
+      halls.length = spans.length = seen.length = 0;
+      ready = image = buffer = marks = extraList = extraLast = null;
     },
   };
 }

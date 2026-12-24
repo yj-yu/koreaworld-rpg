@@ -77,7 +77,10 @@ export const NYE_METRO = 26.1;
 export const nyeMetro = (t = Date.now()) => { if (Number.isInteger(globalThis.__game?.weekday)) return 0; return new Date(t + 3 * 36e5).toISOString().slice(5, 10) === '12-31' ? NYE_METRO : 0; };
 export const kstDay = (t = Date.now()) => new Date(t + 9 * 36e5).getUTCDay();
 // 공휴일은 주말처럼 (다음 날도 쉬면 토요일, 아니면 일요일), 쉬는 날 앞 평일은 금요일처럼 본다 (lib/kr-holidays.js lifeWeekday)
-export const weekday = () => { const w = globalThis.__game?.weekday; return Number.isInteger(w) ? w : lifeWeekday(); };
+// The street services ask about ten times a frame. A calendar answer holds for one Korean day (turning over `late` ms after midnight).
+export const perDay = (fn, late = 0) => { let day, v; return (t = Date.now()) => { const d = Math.floor((t + 9 * 36e5 - late) / 864e5); if (d !== day) { v = fn(t); day = d; } return v; }; };
+const dayType = perDay(lifeWeekday);
+export const weekday = () => { const w = globalThis.__game?.weekday; return Number.isInteger(w) ? w : dayType(); };
 // 0..1 by hour on day wd: Friday and Saturday from 19:30 (full at 20:30) to midnight, and the small hours after them (Saturday and
 // Sunday) full to 01:00, nothing after 01:30
 export function nightTime(h, wd) {

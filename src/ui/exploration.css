@@ -57,6 +57,21 @@ html body.explore #mini {
   inset: var(--edge-y) auto auto var(--edge-x); width: var(--radar); height: var(--radar);
   border: 1.5px solid #ffffffad; box-shadow: 0 0 0 3px #0b162275,0 2px 12px #0006; cursor: pointer;
 }
+/* Keep the expand icon off the distance and the next turn. The button
+   retains its original touch area, including on narrow portraits. */
+body.explore.mb-touch:not(.hm-in,.ci-inside) #mini span {
+  inset: -6px auto auto -5px; width: 17px; height: 17px; padding: 0;
+  justify-content: center; border-radius: 6px; pointer-events: none;
+}
+body.explore.mb-touch #mini span svg { width: 12px; height: 12px; }
+html body.explore #mini { -webkit-touch-callout: none; user-select: none; }
+html body.explore #mini.map-preview {
+  --preview-side: min(280px, 66vw, 64dvh);
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: var(--preview-side); height: var(--preview-side);
+  z-index: 32; box-shadow: 0 0 0 3px #12253ae0, 0 10px 38px #081122aa;
+}
+html body.explore #mini.map-preview span { display: none; }
 body.explore #mini:focus-visible, .explore #mb-top button:focus-visible { outline: 2px solid #8fdafa; }
 html body.explore #ui-clock, html body.explore #nw-pill {
   inset: var(--edge-y) auto auto calc(var(--edge-x) + var(--radar) + 12px);
@@ -568,6 +583,11 @@ body.nearby-mode.mb-port #mb-btn-fly { right: 79px; bottom: 103px; }
 body.nearby-mode.mb-port #mb-btn-boost { right: 109px; bottom: 28px; }
 /* 24차 비평: 걷는 동안 차 버튼이 숨겨져 내 차를 부르는 길이 두 단계 넘었다. 세로에서는 날기 왼쪽 빈자리에, 가로는 기본 자리(날기 오른쪽 위) */
 body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 142px; bottom: 103px; }
+/* Keep both rows to the right of the floating joystick's 46vw touch zone. */
+@media (max-width: 382px) {
+  body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 109px; bottom: 111px; }
+  body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-fly { right: 31px; bottom: 111px; }
+}
 #explore-use {
   position: fixed; z-index: 7; top: 55%; left: max(8px, min(60%, 100vw - 322px));
   display: flex; align-items: center; gap: 4px; max-width: 310px;

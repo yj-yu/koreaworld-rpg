@@ -47,13 +47,13 @@ The right column is what checks the same thing on the people of `public/people`.
 | Looks, saved avatars, styling | avatar-look, avatar-style, npc-look, clothes-weather, north-wardrobe | people-wardrobe. Clothes of North Korean citizens: north-wardrobe |
 | Same person near, far and possessed | citizen-avatar | people-switch, people-levels |
 | Looks sent to friends | online-avatar, kr-twin-share-avatar | people-roles (looks sent). The share card picture: **none yet** |
-| Face and eyes | avatar-eyes, npc-blink | people-faces. Blink timing in the running crowd: **none yet** |
-| Hair | avatar-hair-flow | people-swing |
-| Sleeves, skirts, straps, suits | avatar-sleeve, sleeve-cuff, avatar-skirt, avatar-straps, avatar-suit | **None yet.** Clothing over moving joints is only looked at in pictures |
+| Face and eyes | | people-faces. Blink timing in the running crowd: **none yet** |
+| Hair | | people-swing |
+| Sleeves, skirts, straps, suits | | **None yet.** Clothing over moving joints is only looked at in pictures |
 | Sky suit | suit | **None yet** |
-| Night light on people | avatar-night-fill | **None yet.** The light itself is in `materials.js` (city) |
+| Night light on people | | **None yet.** The light itself is in `materials.js` (city) |
 | Gestures, reading, phone, things held | avatar-motion, home-reading, crowd-grip | people-gestures, people-street |
-| Walking and running | npc-gait, walk-style, motion-clips, citizen-footstep | motion-clips (same recordings). Personal walk styles and feet on the ground: **none yet** |
+| Walking and running | npc-gait, walk-style, motion-clips | motion-clips (same recordings). Feet on the ground: people-feet. Personal walk styles: **none yet** |
 | Seats | indoor-seats, npc-bench-route | people-gestures (the pose). Real chairs and benches: **none yet** |
 | Bicycles | cycle-rider | people-roles |
 | Player on a scooter | scooter-rider | **None yet** |

@@ -59,7 +59,7 @@ export function midTreeGeometry(species = 'pine') {
 // middle to the rim, as on a ball. The lobes stand behind the crown, where they
 // break its outline without a ball in front. Half the trees mirror the picture.
 // vTone is one number a tree, for the mix of species and leaf colours.
-export const CROWN_V = `vec3 sprayAt=position;
+export const CROWN_V = /* glsl */ `vec3 sprayAt=position;
 #ifdef USE_INSTANCING
 vTone=fract(dot(instanceMatrix[3].xz,vec2(.377,.593)));
 if(corner.y!=0.){
@@ -78,7 +78,7 @@ vTone+=0.;`;
 // lime green near ones, whose leaves let light through (misc.fol.2.1.glsl).
 // Bark and bare twigs let nothing through, and the moon is too weak. The strengths are matched by eye
 // to near trees in the same picture.
-export const THROUGH_F = `#include <lights_fragment_end>
+export const THROUGH_F = /* glsl */ `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS>0
 if(vMapUv.y>0.){
 vec3 sun=directionalLights[0].color;
@@ -101,7 +101,7 @@ export function sprayVertices(s, uNight) {
 // lies in the material colour, except in autumn, when a Seoul hillside is a
 // mix: russet and pale brown oaks, ochre, crowns still olive, a few red maples.
 // Shares and colours are estimates from photographs of early November.
-export const LEAF_F = `float hue=fract(vTone*7.3);
+export const LEAF_F = /* glsl */ `float hue=fract(vTone*7.3);
 vec3 raw=diffuseColor.rgb/max(diffuse,vec3(.01));
 diffuseColor.rgb*=mix(vec3(.78,.84,.95),vec3(1.24,1.1,.86),hue)*(.56+.2*fract(vTone*3.7));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(diffuseColor.g*.82),.2);

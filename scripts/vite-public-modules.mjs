@@ -17,6 +17,8 @@ const dataFiles = /^(?:data|props|props-ext|traffic-ext|app-ext|structs|avatar-a
 const toolchain = ['pack-chunks-v2', 'meshopt-lite-glbs', 'gzip-lite-glbs'];
 // Pages use the fetch wrapper for JSON. Workers need literal data URLs keyed here as well as their imports.
 const workerUrl = /(import\s*\(\s*)?new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.(?:js|json))\2\s*,\s*import\.meta\.url/g;
+// aside(import.meta.url, ...) of lib/aside.js: the module sends itself to the shared helper worker.
+const asides = /\baside\(\s*import\.meta\.url/;
 const digest = (...parts) => parts.reduce((h, p) => h.update(p), createHash('sha256')).digest('base64url').slice(0, 6);
 
 export function publicVersions(dir, salt = '') {
@@ -50,7 +52,7 @@ export function publicVersions(dir, salt = '') {
     return refs.filter(([, v]) => v.startsWith('.')).map(([at, v]) => [at, resolve(file, v)]).filter(([, dep]) => modules.has(dep));
   };
   // Everything a worker can load.
-  const inWorker = new Set(), open = [roadEntry, ...[...modules.keys()].flatMap(f => urls(f).map(([, dep]) => dep))];
+  const inWorker = new Set(), open = [roadEntry, ...[...modules].filter(([, m]) => asides.test(m.text)).map(([f]) => f), ...[...modules.keys()].flatMap(f => urls(f).map(([, dep]) => dep))];
   while (open.length) {
     const file = open.pop();
     if (inWorker.has(file) || !modules.has(file)) continue;

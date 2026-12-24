@@ -151,6 +151,14 @@ route retains its previous profile. These values describe a game surface,
 not measured gradients at the station. The four tree surrounds follow the
 remaining procedural trunks and use the same terrain split as the paving.
 
+광장 포장 영역에 들어간 격자점 (7400, 6350)에는 나무가 자라지 않는다.
+네 번째 보호판은 가까운 나무의 밑동 (7406.502, 6345.311)에 맞춘다.
+좌표는 게임에서 생성한 나무의 위치이며 실제 식재 위치는 추정이다.
+
+The paved cell at (7400, 6350) no longer grows a tree. The fourth grate
+follows the nearest remaining trunk at (7406.502, 6345.311). These are
+procedural positions in game coordinates. Real planting positions are estimates.
+
 ## 5번 출구 앞 보행로 / Exit 5 paving
 
 지도에서 5번 출구와 약 1.6m 떨어진 (7440,6390) 격자점 하나가 숲으로

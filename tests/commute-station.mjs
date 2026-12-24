@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const J = f => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
-const { commuteAnchor } = await import('../public/npc/life-text.js');
+const { commuteAnchor, censusWorkplace } = await import('../public/npc/life-text.js');
 const ST = J('public/data/subway-stations.json').stations.map(s => ({ lat: s.lat, lon: s.lon, label: s.name }));
 const C = J('public/data/npc/seoul-citizens.json').citizens, P = J('public/data/npc/routines.json').plans;
 const m = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
@@ -30,4 +30,24 @@ assert.notEqual(commuteAnchor(gp, gp.plan.filter(r => r[2] === 'commute_transit'
 // 역 목록이 아직 없으면 자료 역 그대로, 출퇴근이 아닌 칸은 그 칸의 곳
 assert.equal(commuteAnchor(gp, gp.plan.find(r => r[2] === 'commute_transit')), go.anchors.shelter);
 assert.equal(commuteAnchor(gp, gp.plan.find(r => r[2] === 'work_focus'), ST), go.anchors.work);
+
+// A job title is a person attribute. Use the workplace coordinates,
+// including when a commute ends directly at work without a transfer.
+{
+  const work = {lat:37.525, lon:126.925, label:'교육 및 훈련 사무원'};
+  const person = {occupation:work.label, anchors:{work}, sim:{pop:'census', workplace_id:517, school_id:null}};
+  const find = (lat,lon) => {
+    assert.equal(lat,work.lat);
+    assert.equal(lon,work.lon);
+    return {name:'영등포구'};
+  };
+  const place = censusWorkplace(person,find);
+  assert.deepEqual(place,{...work, label:'영등포구 근무지',est:true});
+  assert.equal(censusWorkplace(person,()=>null).label,'일터');
+  assert.equal(work.label,'교육 및 훈련 사무원');
+  assert.equal(censusWorkplace({...person,occupation:'별도 직종'},find),null);
+  assert.equal(censusWorkplace({...person,sim:{...person.sim,school_id:27}},find),null);
+  assert.equal(censusWorkplace({...person,sim:{pop:'census'}},find),null);
+  assert.equal(censusWorkplace({...person,sim:{...person.sim,pop:'regional'}},find),null);
+}
 console.log(`[PASS] commute station: ${ok}/${n} commute slots (${evening} evening) start at a station near home or work on the way (raw data ${before}/${n})`);

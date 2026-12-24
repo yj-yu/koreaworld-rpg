@@ -10,7 +10,7 @@
 // globalThis.__koopBlocks.enabled = false gives every part back, to compare pictures.
 export const HIDDEN = 27;
 const KIND = { 'Window frames': 'frames', 'Recessed lights': 'frames', Masonry: 'stone', 'Sky glazing': 'glass', 'Station screens': 'screens' };
-const NAME = /^lm-near-gangnam-(?!.*street$)/, WAIT = 1500, SLICE = 1.5, AT_LEAST = 3, REACH = 600;
+const NAME = /^lm-near-gangnam-(?!.*street$)/, WAIT = 1500, SLICE = 1.5, AT_LEAST = 3, REACH = 600, AHEAD = 200, SPARE = 4;
 // Attributes only one kind has, with their size. Where a block lacks one it reads 0.
 const EXTRA = { glass: { aPane: 4 }, stone: { aSoil: 1 } };
 
@@ -97,14 +97,21 @@ vEmissiveMapUv=${lit ? 'uv1' : 'uv'}*blockUv1[blockId].xy+blockUv1[blockId].zw;
 
 const typed = a => (a.isInterleavedBufferAttribute ? a.data.array : a.array);
 const shape = a => a && a.itemSize + (globalThis.__koopRest?.type(a.data || a) ?? typed(a).constructor).name + a.normalized;
+// The loops are plain functions: inside a generator the browser runs them many times slower.
+function spread(dst, to, wide, src, from, step, n, count) {
+  for (let i = 0; i < count; i++, to += wide, from += step) for (let k = 0; k < n; k++) dst[to + k] = src[from + k];
+}
+function shift(dst, to, src, from, end, by) { for (let i = from; i < end; i++) dst[to + i] = src[i] + by; }
 // Copy one attribute into a page, `wide` numbers for each corner (four-byte steps suit the graphics chip).
-function* fill(dst, at, wide, a) {
-  const src = typed(a), step = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize, from = a.isInterleavedBufferAttribute ? a.offset : 0, n = a.itemSize;
-  for (let i = 0; i < a.count; i++) {
-    const s = from + i * step, d = (at + i) * wide;
-    for (let k = 0; k < n; k++) dst[d + k] = src[s + k];
-    if ((i & 4095) === 4095) yield;
-  }
+export function* fill(dst, at, wide, a) {
+  const src = typed(a), step = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize, from = a.isInterleavedBufferAttribute ? a.offset : 0, all = a.count;
+  // The models are packed in the same steps as the page, so their numbers move in one piece.
+  if (step === wide && !from && src.length >= all * wide) { dst.set(src.length === all * wide ? src : src.subarray(0, all * wide), at * wide); yield; return; }
+  for (let i = 0; i < all; i += 4096) { spread(dst, (at + i) * wide, wide, src, from + i * step, step, a.itemSize, Math.min(4096, all - i)); yield; }
+}
+// The index of one model, moved on to where its corners begin in the page.
+export function* join(dst, at, src, count, base) {
+  for (let i = 0; i < count; i += 16384) { shift(dst, at, src, i, Math.min(i + 16384, count), base); yield; }
 }
 
 export function createBlockDraw({ THREE, scene, renderer }) {
@@ -135,10 +142,11 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   // Models are fetched up to 270 m before they are due (landmarks-meta.json: near 586 to 688 m, less on slow machines). Until then
   // they cost nothing here. One that has joined stays until its model leaves.
   const met = new WeakSet();
+  const reach = () => REACH * (globalThis.__game?.env?.quality === 'low' ? .6 : 1);
   function find() {
     const out = [], me = globalThis.__game?.camera?.position;
     if (enabled) for (const near of scene.getObjectByName('seoul-hero-landmarks')?.children || []) {
-      if (!NAME.test(near.name) || !near.visible && !met.has(near) && !(me && Math.hypot(near.position.x - me.x, near.position.z - me.z) < REACH * (globalThis.__game.env?.quality === 'low' ? .6 : 1))) continue;
+      if (!NAME.test(near.name) || !near.visible && !met.has(near) && !(me && Math.hypot(near.position.x - me.x, near.position.z - me.z) < reach())) continue;
       met.add(near);
       for (const o of near.children) if (fits(o)) out.push(o);
     }
@@ -156,13 +164,21 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     renderer.state.unbindTexture();
     tex.addEventListener('dispose', () => { gl.deleteTexture(handle); props.remove(tex); });
   }
+  // Blocks around here whose models are still on their way, or that stand a little further on.
+  function due(want) {
+    const me = globalThis.__game?.camera?.position, all = me && globalThis.__game.landmarks?.entries;
+    return all ? all.filter(e => NAME.test('lm-near-' + e.id) && (!e.nearLoaded || e.nearGroup.children.some(o => KIND[o.material?.name] && o.material.map && !want.has(o.material.map.source))) && Math.hypot(e.x - me.x, e.z - me.z) < reach() + AHEAD).length : 0;
+  }
   // Array texture with one layer for each sheet. Layers of blocks that left are given to new ones. Where lib/tex-pack.js packs the
   // game's pictures (a quarter of the memory), the layers are packed as well, and a sheet that would lose too much stays out.
   function* layers(list) {
     const want = new Map(list.map(o => [o.material.map.source, o.material.map])), first = [...want.values()][0], wide = size(first).width;
     let table = sheets;
+    // A block that has left is not drawn any more, so its layer is free at once.
+    if (table) for (const [source, layer] of table.at) if (!want.has(source) && !pages.some(p => p.items.some(e => e.mesh.parent && e.mesh.material.map?.source === source))) { table.used.delete(layer); table.at.delete(source); }
     if (!table || table.size !== wide || [...want.keys()].filter(s => !table.at.has(s) && !table.bad.has(s)).length > table.free().length) {
-      const depth = want.size, tex = new THREE.DataTexture(null, wide, wide);
+      // An array can't grow. Without room for the blocks to come, each of them would have every sheet unpacked, sent and packed again.
+      const depth = want.size + Math.min(SPARE, due(want)), tex = new THREE.DataTexture(null, wide, wide);
       Object.assign(tex, { isDataTexture: false, isDataArrayTexture: true, layerUpdates: new Set(), clearLayerUpdates() {}, wrapR: 1001, unpackAlignment: 4, flipY: false, generateMipmaps: true, mipmapsAutoUpdate: false });
       for (const k of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'format', 'type']) tex[k] = first[k];
       tex.image = { data: null, width: wide, height: wide, depth }; tex.source.dataReady = false;
@@ -174,7 +190,9 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     let fresh = 0;
     for (const [source, map] of want) {
       if (table.at.has(source) || table.bad.has(source)) continue;
-      while (source.card && !source.card.load(true)) yield true;
+      // Sending a picture and packing it are two pieces of work: one frame each. If the card lost it in between, it is sent again.
+      const here = () => !source.card || source.card.load(true);
+      do { while (!here()) yield true; renderer.initTexture(map); yield true; } while (!here());
       const layer = table.free()[0];
       table.used.add(layer); table.at.set(source, layer);
       if (table.pack) {
@@ -225,8 +243,15 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     for (;;) { const p = props.get(mesh.material).currentProgram; if (!p?.isReady || p.isReady() || performance.now() - t0 > 6000) return; yield true; }
   }
 
-  // The numbers of a block may rest on disk (lib/geometry-rest.js). Fetch them just before they are copied.
-  function* numbers(mesh) { while (!(globalThis.__koopRest?.whole(mesh.geometry) ?? true)) yield true; }
+  // The numbers of a block may rest on the graphics card or on disk (lib/geometry-rest.js). They are fetched from disk just before they
+  // are copied: asking the card for them stops the page until it has caught up. The card is only asked if the disk fails.
+  function* numbers(meshes) {
+    const rest = globalThis.__koopRest, pending = [];
+    if (!rest) return;
+    for (const m of meshes) rest.whole(m.geometry, pending);
+    if (pending.length) { let back = false; Promise.all(pending).then(() => { back = true; }); while (!back) yield true; }
+    for (const m of meshes) while (!rest.whole(m.geometry)) yield true;
+  }
 
   function* build(list) {
     const table = yield* layers(list), made = [];
@@ -240,16 +265,17 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       let nv = 0, ni = 0;
       const items = own.map(mesh => { const g = mesh.geometry, e = { mesh, base: nv, first: ni, count: g.index.count, on: false, soil: null, soilVersion: -1 }; nv += g.attributes.position.count; ni += e.count; return e; });
       const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+      yield* numbers(own);
       for (const k of names) {
-        yield* numbers(own[0]);
+        yield* numbers([own[0]]);
         const a = own[0].geometry.attributes[k], wide = a.itemSize === 3 && typed(a).BYTES_PER_ELEMENT < 4 ? 4 : a.itemSize, array = new (typed(a).constructor)(nv * wide);
-        for (const e of items) { yield* numbers(e.mesh); yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]); }
+        for (const e of items) { yield* numbers([e.mesh]); yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]); }
         g.setAttribute(k, new THREE.BufferAttribute(array, wide, a.normalized));
       }
       for (const [k, wide] of Object.entries(extra)) {
         const array = new Float32Array(nv * wide);
         for (const e of items) if (e.mesh.geometry.attributes[k]) {
-          yield* numbers(e.mesh);
+          yield* numbers([e.mesh]);
           const src = e.mesh.geometry.attributes[k];
           // A new measurement can arrive while fill is yielding.
           if (k === 'aSoil') { e.soil = src; e.soilVersion = src.version; }
@@ -260,7 +286,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
         if (k === 'aSoil') attr.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute(k, attr);
       }
-      for (const e of items) { yield* numbers(e.mesh); const src = e.mesh.geometry.index.array; for (let i = 0; i < e.count; i++) { index[e.first + i] = src[i] + e.base; if ((i & 8191) === 8191) yield; } }
+      for (const e of items) { yield* numbers([e.mesh]); yield* join(index, e.first, e.mesh.geometry.index.array, e.count, e.base); }
       g.setIndex(new THREE.BufferAttribute(index, 1));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3000); // each part is tested by itself
       // Free the copies in main memory once they are on the graphics chip. aSoil stays: it is measured later, block by block.
@@ -279,6 +305,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
         if (!e.mesh.geometry.boundingSphere) e.mesh.geometry.computeBoundingSphere();
         e.ball = new THREE.Sphere(); e.d = 0; e.i = i; e.place = new Float64Array(16).fill(NaN);
       });
+      yield; // the shader text is work of its own, and so is handing it to the driver below
       const look = paint(page);
       if (!look) { g.dispose(); continue; }
       page.text = look.text; page.ready = look.ready; page.queue = [...items];
@@ -289,6 +316,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
         onBeforeRender: (r, s, camera) => draw(page, r, camera),
       });
       mesh.position.copy(home); mesh.updateMatrixWorld();
+      yield true;
       yield* ready(mesh);
       scene.add(mesh); made.push(page); // still draws nothing, but its data goes up
       yield true; yield true;

@@ -354,8 +354,8 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
 
   // full: 이동,반경,커밋으로 인한 재배치. 아니면(분할 작업 이어 가기만) 끝난 청크가 없을 때 인스턴스 쓰기를 건너뜀
   function rebuild(x, z, full) {
-    const prev = placed;
-    placed = []; budget = held ? 0 : 1; pending = false; // 미뤄 둔 쓰기 프레임엔 새 청크 진행 없이 쓰기부터
+    const lists = [];
+    budget = held ? 0 : 1; pending = false; // 미뤄 둔 쓰기 프레임엔 새 청크 진행 없이 쓰기부터
     fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
     const shops = useShop || withShop ? new Map() : null, rms = []; // 도로 메시 목록(ground 레이어만, 서명,rm 공용), 상가 띠 Map과 한 번의 순회로(같은 순서,같은 조건)
     for (const g of streamer.root.children) for (const c of g.children) if (c.geometry?.boundingSphere) {
@@ -364,12 +364,14 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     }
     const t0 = Mfloor((x - radius) / CS), t1 = Mfloor((x + radius) / CS), u0 = Mfloor((z - radius) / CS), u1 = Mfloor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
-      for (const it of chunkItems(tx, tz, shops, rms, x, z) || []) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
+      lists.push(chunkItems(tx, tz, shops, rms, x, z) || []);
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(','); /* [BLDG-A5ag] 문자열 대 수 비교는 수로 변환, map(Number) 생략 */ if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦, 결과 같음)
-    if (!full && !fresh) { placed = prev; return; }
-    if (late() && !held) { held = due = pending = true; placed = prev; return; } // 재리뷰3 nit 1: 마감 뒤 인스턴스 쓰기,onRebuild는 다음 프레임 첫머리로(연속 두 번은 미루지 않음, 굶음 방지)
-    held = false;
+    if (!full && !fresh) return;
+    if (late() && !held) { held = due = pending = true; return; } // 재리뷰3 nit 1: 마감 뒤 인스턴스 쓰기,onRebuild는 다음 프레임 첫머리로(연속 두 번은 미루지 않음, 굶음 방지)
+    held = false; placed = [];
+    // Picked only when something is written: a layer that waits for its next tile used to go through all its items every frame.
+    for (const l of lists) for (const it of l) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
     placed.forEach((it, i) => write(it, i, mesh));
     mesh.count = placed.length;
     if (mesh.morphTexture) mesh.morphTexture.needsUpdate = true;

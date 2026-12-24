@@ -315,9 +315,11 @@ function nearLobbyEdge(x, z, pts) {
 }
 
 // Search a 4 m cell once, preserving the input order for equal-distance faces.
-function nearbyBuildings(real, grid) {
+function* nearbyBuildings(real, grid) {
   const nearB = new Set(), seen = new Set();
+  let i = 0;
   for (const s of real) {
+    if (!(i++ & 127)) yield;
     const x = s[0], z = s[1], cell = ((x * .25) | 0) * 1e5 + ((z * .25) | 0);
     if (seen.has(cell)) continue;
     seen.add(cell);
@@ -480,7 +482,7 @@ export function* planSignsGen(shops, ctx) {
 
   // 2) 실제 상가 주변(17m) 건물(k∈{0,2,3,4,5,6}, 저층 상가주택/골목상권 포함) 보조 외벽 추출
   if (real.length) {
-    const nearB = nearbyBuildings(real, grid);
+    const nearB = yield* nearbyBuildings(real, grid);
     let nb = 0;
     for (const b of nearB) {
       if (!(++nb & 31)) yield;
@@ -1000,6 +1002,12 @@ function bakeWindow(B, it, atlas, S, mount) {
   }
 }
 
+// The atlas entries bakeGlyphSign asks for, in the same order.
+function signLetters(it) {
+  const sp = it[6] < 5 && (it[10] || BRAND_STYLE[it[8]])?.[2], own = sp?.ch || it[8]; // the same brand test as signStyle
+  return sp?.g ? [...own, ...sp.g.map(g => g[0])] : own;
+}
+
 export function bakeGlyphSign(B, it, atlas) {
   if (it[6] === 5) return bakeVertical(B, it, atlas);
   const [f, t, hw, , yB, yT, , cat, name] = it, S = signStyle(it), nx = f[6], nz = f[7], sp = S.sp;
@@ -1149,6 +1157,8 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
       while (cursor < n && drawn < maxPerStep * 8) {
         if (drawn > 0 && performance.now() >= deadlineMs) break;
         const it = items[cursor];
+        // Only a sign with letters nobody has used yet waits for them.
+        if (deadlineMs < Infinity && !atlas.ahead(signLetters(it), deadlineMs)) break;
         bakeGlyphSign(B, it, atlas);
         // Record the shop front while it is in hand. A second pass of
         // map/filter/flatMap here used to finish all 1,500 in one frame.
@@ -1174,6 +1184,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
           scanned = end;
           if (performance.now() >= deadlineMs) return null;
         }
+        if (!atlas.paint(deadlineMs)) return null;
         sphere.radius = Math.sqrt(radius2);
         atlas.flush();
         const mat = getSignMaterial(typeof getEm === 'function' ? getEm() : em);

@@ -291,7 +291,6 @@
     {"n":"신촌로터리 회색 빌딩","lat":37.556104,"lon":126.937268,"r":4.1,"wall":"#8f8d89","roof":"#8a7f70","accent":"#3b3f43","style":"stone","windows":"punched","detail":[],"area":"real-walls"},
     {"n":"신촌로 갈색 빌딩","lat":37.555144,"lon":126.93569,"r":6,"wall":"#a89c86","roof":"#8f8c86","accent":"#8a4038","style":"stone","windows":"ribbon","detail":["fins"],"area":"real-walls"},
     {"n":"홍익대 홍문관","lat":37.553855,"lon":126.923614,"r":6,"wall":"#6f9a92","roof":"#a9a59c","accent":"#b8ab9b","style":"glass","detail":[],"area":"real-walls"},
-    {"n":"롯데월드 어드벤처","lat":37.51087,"lon":127.098432,"r":6,"wall":"#cfccc4","roof":"#4f967c","accent":"#8e3b35","style":"panel","windows":"punched","detail":[],"area":"real-walls"},
     {"n":"샬롯씨어터","lat":37.510741,"lon":127.099895,"r":6,"wall":"#b8a78a","roof":"#96989a","accent":"#8f7e64","style":"stone","windows":"punched","detail":[],"area":"real-walls"},
     {"n":"월드타워","lat":37.515099,"lon":127.099777,"r":6,"wall":"#3f5468","roof":"#3f8f6e","accent":"#c9c9c4","style":"glass","floors":20,"detail":[],"area":"real-walls"},
     {"n":"한국광고문화회관","lat":37.516137,"lon":127.099584,"r":6,"wall":"#a99f92","roof":"#3f8f6e","accent":"#6f675e","style":"stone","windows":"punched","floors":20,"detail":[],"area":"real-walls"},

@@ -1305,7 +1305,7 @@ export function* landmarkSteps({
       console.warn("Palace details",error);
     });
   }
-  let SR = new Float64Array(0), SX = SR, SZ = SR, sK = 0;
+  let SR = new Float64Array(0), SX = SR, SZ = SR, SS, sK = 0;
   const footprints = [], viewWalls = [];
 
   // 1,700 landmarks stand in the list and a few dozen are ever near: the group of one is made when something first asks for it.
@@ -1421,22 +1421,25 @@ export function* landmarkSteps({
     giveUp(G);
     for (const e of fars) e.farMesh.geometry.dispose();
     const mT = tex(n, 4), idT = tex(n, 1, 1), MD = mT.image.data, ids = idT.image.data;
-    // tex()는 모든 원소를 1로 채운다. 이동 이외의 열은 최초 한 번 단위 행렬로 고정한다.
-    MD.fill(0);
-    for (let o = 0; o < n * 16; o += 16) MD[o] = MD[o + 5] = MD[o + 10] = MD[o + 15] = 1;
+    // tex()는 모든 원소를 1로 채운다. 단위 행렬과 자리를 처음 한 번 쓰고, 뒤로는 높이만 바뀐다.
+    const M = fars.map(e => e.farMesh);
+    M.forEach((f, i) => { f.updateMatrix(); f.matrix.toArray(MD, i * 16); });
     const fb = farBatch = new THREE.Mesh(G, farMat);
     root.add(Object.assign(fb, {
       name: 'lm-far-batch', isBatchedMesh: true, frustumCulled: false, raycast() {},
       _matricesTexture: mT, _indirectTexture: idT, _colorsTexture: null, _multiDrawStarts: new Int32Array(n), _multiDrawCounts: new Int32Array(n), _multiDrawCount: 0,
       onBeforeRender() {
         let k = 0;
-        // 매 프레임 배열을 만들지 않고 이동 성분만 쓴다(회전,크기 칸은 처음 한 번 단위 행렬로 채움)
-        for (let i = 0; i < fars.length; i++) {
-          const f = fars[i].farMesh, p = f.position, o = i * 16;
-          MD[o + 12] = p.x; MD[o + 13] = p.y; MD[o + 14] = p.z;
-          if (f.visible) { fb._multiDrawStarts[k] = S[i]; fb._multiDrawCounts[k] = C[i]; ids[k++] = i; }
+        // 높이나 보이는 목록이 바뀐 때만 표를 다시 올린다
+        for (let i = 0; i < n; i++) {
+          const f = M[i], y = Math.fround(f.position.y), o = i * 16 + 13;
+          if (MD[o] !== y) { MD[o] = y; mT.needsUpdate = true; }
+          if (f.visible) {
+            if (ids[k] !== i) { ids[k] = i; idT.needsUpdate = true; }
+            fb._multiDrawStarts[k] = S[i]; fb._multiDrawCounts[k++] = C[i];
+          }
         }
-        fb._multiDrawCount = k; mT.needsUpdate = idT.needsUpdate = true;
+        if (fb._multiDrawCount !== k) { fb._multiDrawCount = k; idT.needsUpdate = true; }
       },
     }));
     // Selected rooftop lamps and facade ribs share the far batch's live
@@ -1729,10 +1732,11 @@ export function* landmarkSteps({
     if(khs)khs.survey(px,pz,entries);
     else if(!pendingPalace&&Math.abs(px-400)<1800&&Math.abs(pz+900)<1600)loadPalace();
     // Idle far entries sleep until the player leaves a circle that keeps them idle (same result, no per-entry object reads)
-    if (SR.length !== entries.length || k !== sK) { SR = new Float64Array(entries.length); SX = new Float64Array(SR.length); SZ = new Float64Array(SR.length); sK = k; }
+    // One with a silhouette keeps its sphere in SS and only looks whether that is in view
+    if (SR.length !== entries.length || k !== sK) { SR = new Float64Array(entries.length); SX = new Float64Array(SR.length); SZ = new Float64Array(SR.length); SS = []; sK = k; }
     for (let i = 0; i < entries.length; i++) {
       const r = SR[i];
-      if (r > 0) { const qx = px - SX[i], qz = pz - SZ[i]; if (qx * qx + qz * qz < r * r) continue; SR[i] = 0; }
+      if (r > 0) { const qx = px - SX[i], qz = pz - SZ[i]; if (qx * qx + qz * qz < r * r) { const s = SS[i]; if (s) s.far.visible = s.on && (!frustum || frustum.intersectsSphere(s)); continue; } SR[i] = 0; }
       const e = entries[i];
       const dx = e.x - px, dz = e.z - pz;
       if(khs) khs.update(e,dx,dz);
@@ -1742,10 +1746,13 @@ export function* landmarkSteps({
       if (e.collF === 1 && distanceSquared < (e.nearRadius + 1500) ** 2 && !(e.collRetry > now)) loadColl(e, now);
 
       const pre = nr + e.pre;
-      if (!e.farMesh && !e.nearPromise && distanceSquared >= pre * pre) {
-        const d = Math.sqrt(distanceSquared), r = Math.min(d - pre, e.collF === 1 || e.collF === 2 ? d - e.nearRadius - 1500 : 1e9) - 1;
+      const far = e.farMesh;
+      if (!e.nearPromise && distanceSquared >= pre * pre) {
+        const d = Math.sqrt(distanceSquared), r = Math.min(d - pre, e.collF === 1 || e.collF === 2 ? d - e.nearRadius - 1500 : 1e9, far ? Math.abs(d - e.farRadius) : 1e9) - 1;
         if (r > 0) { SR[i] = r; SX[i] = px; SZ[i] = pz; e._li = i; }
-        continue;
+        if (!far) continue;
+        const s = SS[i] ??= new THREE.Sphere();
+        s.center.set(e.x, e.y + e.h * 0.5, e.z); s.radius = e.boundR; s.far = far; s.on = d < e.farRadius;
       }
       // A regional terrain tile can start at zoom 12 or the overview and
       // later be replaced by zoom 14. Re-seat its near rigid GLBs on the

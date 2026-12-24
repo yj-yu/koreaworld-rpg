@@ -420,7 +420,7 @@ export function createNpcManager(
         S, T, coll, ui, commutes, social, resolveCitizen, hvr, esc, cls, d2, f, H, el, fmtTpl, fmtClk, fmtA, HONORIFIC_REGISTERS, NemotronBridge, selectHonorificRegister,
         hashString, addMem, mkO, isKid, npkTrait, spkTp, planAt, cl, rd, ldJ, svJ, mkEl, NID, NK, NT, KEY, getKey, getMem, saveMem, chatMap, bondBook:saved,
         pAff, actIds, findAg, findNpc, noOcc, occOf, todOf, effW, effH, destFor, swFor, setNav, track, closeDrawer, setOpen, bump,
-        stepSocialNow, refreshActive, poolFor, toLL, toX, toZ, atWalkingStop, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show, dia: () => curDia,
+        stepSocialNow, refreshActive, poolFor, detectDistrict, toLL, toX, toZ, atWalkingStop, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show, dia: () => curDia,
       });
     }).catch(e => {
       uxP = null;

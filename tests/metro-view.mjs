@@ -30,6 +30,19 @@ const before = scene.onBeforeRender = () => calls++, after = scene.onAfterRender
 const metroView = metro.createSubwaySystem({ scene, stationsRaw, origin, mapRoads, mapW, heightAt: () => y, onToast: s => { toast = s; } });
 const { root, stations } = metroView;
 const [canopy, glass, post, badge] = root.children;
+// A fragment interpolator at an atlas row boundary can deliver 7.9999995
+// for slot 8. Guard the actual shader sent to the canopy and totem.
+for (const mesh of [canopy, post]) {
+  const shader = { ...THREE.ShaderLib.standard, uniforms:{} };
+  mesh.material.onBeforeCompile(shader);
+  const f = shader.fragmentShader;
+  for (const [attribute, slot] of [['vIdx','nameCell'], ['vNo','exitCell']]) {
+    assert(f.includes(slot+'=floor('+attribute+'+.5)'), 'round before indexing '+slot);
+    assert(f.includes('mod('+slot+',8.)') && f.includes('floor('+slot+'/8.)'), 'use the same cell on both axes');
+    assert(!f.includes('mod('+attribute+',') && !f.includes('floor('+attribute+'/'));
+  }
+}
+
 const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), sphere = new THREE.Sphere();
 const center = { x: -93, y: y + 1.6, z: -546 };
 const attrs = mesh => [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.aIdx, mesh.geometry.attributes.aNo, mesh.geometry.attributes.aRoof].filter(Boolean);

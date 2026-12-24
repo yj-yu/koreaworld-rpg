@@ -10,13 +10,13 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
   panel.innerHTML=`<style>
     #palace-guide{position:fixed;z-index:12;top:max(155px,env(safe-area-inset-top));right:16px;
       width:min(300px,calc(100vw - 24px));font:var(--body-type,14px)/1.5 var(--task-font,system-ui);
-      color:var(--task-text,white);text-shadow:none;pointer-events:auto;text-align:left;word-break:keep-all}
+      color:var(--task-text,white);text-shadow:none;pointer-events:none;text-align:left;word-break:keep-all}
     #palace-guide[hidden],#palace-guide [hidden]{display:none!important}
     #palace-guide button{font:700 var(--control-type,14px)/1.25 var(--task-font,system-ui);color:inherit;
       background:#24364a;border:1px solid #ffffff28;border-radius:12px;min-height:var(--control-size,36px);
       min-width:var(--control-size,36px);padding:6px 10px;cursor:pointer;touch-action:manipulation}
     #palace-guide button:hover{filter:brightness(1.25)}
-    #palace-guide .card,#palace-guide .invite{background:var(--task-bg,#0d1929);box-shadow:var(--task-shadow);
+    #palace-guide .card,#palace-guide .invite{pointer-events:auto;background:var(--task-bg,#0d1929);box-shadow:var(--task-shadow);
       border:1px solid #e4c68366;border-radius:16px;padding:10px 12px}
     #palace-guide .invite{float:right;color:#ffe2a6;min-height:44px}
     #palace-guide header,#palace-guide footer,#palace-guide .line{display:flex;gap:6px;align-items:center}
@@ -36,13 +36,60 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
     #palace-guide .auto{width:100%;margin-top:6px;background:#175454}
     #palace-guide .auto[aria-pressed=true]{background:#733c26}
     @media(max-height:540px){#palace-guide{top:78px;right:105px}}
-    @media(min-height:541px){body:has(#ui-coach.open) #palace-guide{top:198px}}
-    @media(max-height:540px){body:has(#ui-coach.open) #palace-guide{top:calc(100vh - 76px)}
-      body:has(#ui-coach.open) #palace-guide[data-open]{top:auto;bottom:12px}}
+    @media(min-height:541px){body:not(.mb-touch):has(#ui-coach.open) #palace-guide{top:198px}}
+    @media(max-height:540px){
+      body:not(.mb-touch):has(#ui-coach.open) #palace-guide{
+        top:198px;top:max(198px,anchor(--palace-coach bottom) + 8px);bottom:8px}
+      body:not(.mb-touch):has(#ui-coach.open) #palace-guide[data-open]{display:flex;flex-direction:column}}
+    /* Keep the first steps and tour independently tappable. Let swipes and
+       movement pass through the empty part of the tour's column. */
+    #ui-coach.open{anchor-name:--palace-coach}
+    body.mb-touch #palace-guide[data-open]{display:flex;flex-direction:column}
+    body.mb-touch #palace-guide .card{max-height:none;overflow:auto;overscroll-behavior:contain}
+    body.mb-touch #palace-guide button{min-height:44px;min-width:44px}
+    body.mb-port #palace-guide{
+      top:max(139px,calc(var(--follow-y,0px) + 6px));right:calc(8px + var(--mb-r));
+      bottom:calc(162px + var(--mb-b))}
+    body.mb-port:has(#ui-coach.open) #palace-guide{
+      top:calc(var(--mb-stack,148px) + var(--mb-nav,0px) + 108px);
+      top:calc(anchor(--palace-coach bottom) + 8px)}
+    body.mb-land #palace-guide{
+      top:calc(66px + var(--mb-t));right:calc(162px + var(--mb-r));
+      bottom:calc(8px + var(--mb-b));width:min(300px,100vw - 300px - var(--mb-l) - var(--mb-r))}
+    body.mb-land:has(#ui-coach.open) #palace-guide{
+      bottom:calc(96px + var(--mb-b));bottom:calc(anchor(--palace-coach top) + 8px)}
+    @media(max-height:700px) and (max-width:960px){
+      body #palace-guide .card{padding:5px 9px;--source-gap:2px}
+      body #palace-guide :is(progress,.line){margin:2px 0}
+      body #palace-guide p{margin:2px 0 4px}
+      body #palace-guide .notes:has(.go[hidden]):has(.aim:not([hidden])){
+        display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);column-gap:6px}
+      body #palace-guide .notes :is(p,a){grid-column:1/-1}
+      body #palace-guide .notes button{padding-inline:6px}
+      body #palace-guide .notes:has(.go[hidden]) .auto{margin:0}
+    }
+    @media(max-height:610px) and (max-width:720px){
+      body:not(.mb-land) #palace-guide .card{
+        display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;column-gap:6px}
+      body:not(.mb-land) #palace-guide header{display:contents}
+      body:not(.mb-land) #palace-guide .fold{grid-area:1/2/3}
+      body:not(.mb-land) #palace-guide .quit{grid-area:1/3/3}
+      body:not(.mb-land) #palace-guide .line{grid-area:2/1;font-size:14px;margin:0}
+      body:not(.mb-land) #palace-guide :is(progress,.notes){grid-column:1/-1}
+    }
+    @media(max-height:350px){
+      body:not(.mb-touch) #palace-guide .notes:has(.go[hidden]) p{order:1;margin-top:6px}
+      body:not(.mb-touch) #palace-guide .notes:has(.go[hidden]) a{order:2}
+    }
+    @media(max-width:800px){
+      body.mb-land:has(#ui-coach.open) #palace-guide{
+        top:calc(148px + var(--mb-t));top:calc(anchor(--palace-coach bottom) + 8px);
+        bottom:calc(8px + var(--mb-b))}
+    }
   </style><button class="invite"></button><div class="card" hidden>
     <header><strong></strong><button class="fold">−</button><button class="quit">×</button></header>
     <progress></progress><div class="line"><span class="dir">↑</span><strong></strong><span class="leg"></span></div>
-    <div class="notes"><p aria-live="polite"></p><footer><button class="aim"></button><button class="go"></button></footer><button class="auto"></button><a style="display:block;color:inherit;font-size:12px;margin-top:6px" target="_blank" rel="noopener" href="https://digital.khs.go.kr/heritage/catalog.do?index=1&order=1">3D 자료 출처 / 국가유산청 ↗</a></div></div>`;
+    <div class="notes"><p aria-live="polite"></p><footer><button class="aim"></button><button class="go"></button></footer><button class="auto"></button><a style="display:block;color:inherit;font-size:12px;margin-top:var(--source-gap,6px)" target="_blank" rel="noopener" href="https://digital.khs.go.kr/heritage/catalog.do?index=1&order=1">3D 자료 출처 / 국가유산청 ↗</a></div></div>`;
 
   const el=q=>panel.querySelector(q), invite=el('.invite'), card=el('.card');
   const put=(q,s)=>{const n=el(q);if(n.textContent!==s)n.textContent=s;};

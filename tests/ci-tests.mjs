@@ -176,9 +176,12 @@ for (const [file, expected] of [
 }
 assert.ok(names(['public/data/world-static.json']).includes('regional-station-halls-v77.mjs'));
 for (const file of ['scripts/build-bank-heights.mjs', 'scripts/lib/bank-heights-fresh.mjs', 'public/structs/bank-heights.js', 'public/structs/pavement.js',
-  'public/chunks/height_2_-3.bin', 'public/data/han-river.json']) {
-  assert.ok(names([file]).includes('road-banks.mjs'), file);
+  'public/chunks/height_2_-3.bin', 'public/chunks/height_-12_38.bin', 'public/data/han-river.json', 'scripts/lib/displayed-ground.mjs']) {
+  const selected = names([file]);
+  assert.ok(selected.includes('road-banks.mjs'), file);
+  assert.ok(selected.includes('bank-heights.mjs'), file);
 }
+assert(!names(['public/chunks/height_notes.txt']).includes('bank-heights.mjs'));
 for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js']) {
   assert.ok(names([file]).includes('vite-glsl-minify.mjs'), file);
 }
@@ -196,13 +199,13 @@ assert.ok(names(['src/korea-stream.js']).includes('fast-terrain-sea.mjs'));
 
 for (const [file, test] of [
   ['north-wardrobe', 'north-wardrobe'], ['citizen-avatar', 'citizen-avatar'],
-  ['npc-geo', 'npc-look'], ['walk-style', 'walk-style'], ['foot-shade', 'foot-shade'],
+  ['walk-style', 'walk-style'], ['foot-shade', 'foot-shade'],
 ]) {
   const appearance = plan(['public/npc/' + file + '.js']);
   assert.ok(!appearance.ui && appearance.selected.has(test + '.mjs'), file);
 }
 assert.equal(plan(['public/npc/north-wardrobe.js', 'public/npc/npc-ui.js']).areas, 'all');
-assert.equal(plan(['public/npc/npc-geo.js', 'public/phone/phone.js']).areas, 'phone');
+assert.equal(plan(['public/npc/foot-shade.js', 'public/phone/phone.js']).areas, 'phone');
 assert.equal(plan(['public/npc/new-feature.js']).areas, 'all');
 
 assert.deepEqual(names(['scripts/share-ngii-layer.mjs']), ['ngii-hdmap-importer.mjs']);

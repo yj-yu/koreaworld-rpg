@@ -8,7 +8,7 @@ import { DataTexture, RedFormat, UnsignedByteType, LinearMipmapLinearFilter } fr
 
 export const GLYPH_CELL = 64;
 const INK = 50;
-const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64;
+const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8;
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 let atlas = null;
@@ -57,30 +57,32 @@ function makeAtlas() {
   // Letters wait here until flush() or grow(). Each one is clipped to its own
   // cell, so the pixels equal those of a separate 64 px canvas per letter.
   let pend = [];
-  const paint = () => {
-    const c = ensureCanvas(), todo = pend;
-    pend = [];
-    if (!c || !c.getImageData) return;
-    for (let i = 0; i < todo.length; i += COLS) {
-      const n = Math.min(COLS, todo.length - i), sw = n * GLYPH_CELL;
+  // Rasterising a full strip takes several ms, so work with a deadline goes SLICE letters at a time.
+  const paint = (until = Infinity) => {
+    const c = ensureCanvas(), size = until < Infinity ? SLICE : COLS;
+    if (!c || !c.getImageData) pend = [];
+    while (pend.length) {
+      const todo = pend.splice(0, size), n = todo.length, sw = n * GLYPH_CELL;
       c.clearRect(0, 0, sw, GLYPH_CELL);
       for (let k = 0; k < n; k++) {
         c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL, GLYPH_CELL); c.clip();
         // 세 글자 이상인 키는 64칸 좌표의 SVG 경로(브랜드 간판 도형)
-        const t = todo[i + k][0];
+        const t = todo[k][0];
         if (t.length > 2) { c.translate(k * GLYPH_CELL, 0); c.fill(new Path2D(t)); }
         else c.fillText(t, k * GLYPH_CELL + GLYPH_CELL / 2, GLYPH_CELL / 2 + 2);
         c.restore();
       }
       const img = c.getImageData(0, 0, sw, GLYPH_CELL).data;
       for (let k = 0; k < n; k++) {
-        const slot = todo[i + k][1], ox = (slot % COLS) * GLYPH_CELL, oy = ((slot / COLS) | 0) * GLYPH_CELL;
+        const slot = todo[k][1], ox = (slot % COLS) * GLYPH_CELL, oy = ((slot / COLS) | 0) * GLYPH_CELL;
         for (let y = 0; y < GLYPH_CELL; y++) {
           const row = (oy + y) * W + ox, src = (y * sw + k * GLYPH_CELL) * 4 + 3;
           for (let x = 0; x < GLYPH_CELL; x++) data[row + x] = img[src + x * 4];
         }
       }
+      if (size < COLS && performance.now() >= until) break;
     }
+    return !pend.length;
   };
 
   function draw(ch, slot) {
@@ -122,6 +124,18 @@ function makeAtlas() {
     },
     // 칸 0(흰색) 중앙 UV
     solidUv(out) { out[0] = 32 / W; out[1] = 32 / (MAX_ROWS * GLYPH_CELL); return out; },
+    // Paint waiting letters until the deadline. True once none wait.
+    paint,
+    // Measure (and paint) the letters a sign needs before it is baked. False when time ran out: call again next frame.
+    // Every call gets at least one letter or slice further.
+    ahead(chars, until) {
+      for (const c of chars) {
+        if (map.has(c)) continue;
+        if (pend.length >= SLICE) { paint(0); if (performance.now() >= until) return false; }
+        if (this.glyph(c) && performance.now() >= until) return false;
+      }
+      return true;
+    },
     get vScale() { return MAX_ROWS / rows; },
     flush() {
       if (!dirty) return false;

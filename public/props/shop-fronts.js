@@ -7,6 +7,7 @@ import { sample } from '../props-ext/facade-relief.js';
 import { shuttered, stairOf, taken } from '../props-ext/shop-frames.js';
 import { roomOf, WORDS } from '../props-ext/shop-words.js';
 import { keepClear } from '../app-ext/keep-clear.js';
+import { hypot as Mhypot } from '../lib/hyp.js';
 import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 // 상가 1층 앞: 셔터(밤에 닫힌 가게), 유리 출입문, 낮 진열대, 밤 플라스틱 탁자,의자(식당,편의점 앞), 배달 오토바이. 절차적 추정(실측 아님: 업종,영업시간,설비 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/shop-fronts.js가 같은 L로 묶음
@@ -58,25 +59,40 @@ export function roomTrade(seed, bay) {
   return room === 9 && Math.floor(word * 5) === 2 || room === 6 && Math.floor(word * 4) === 2 ? -1 : ROOM_TRADE[room] ?? -1;
 }
 
+// Things found by place: add(x, z, reach, thing) puts it in every cell within reach, at(x, z) lists what may be that near.
+function byPlace(C) {
+  const cells = new Map(), NONE = [], key = (i, j) => i * 100003 + j;
+  return {
+    add(x, z, reach, it) {
+      const i1 = Math.floor((x + reach) / C), j0 = Math.floor((z - reach) / C), j1 = Math.floor((z + reach) / C);
+      for (let i = Math.floor((x - reach) / C); i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j), L = cells.get(k); if (L) L.push(it); else cells.set(k, [it]); }
+    },
+    at: (x, z) => cells.get(key(Math.floor(x / C), Math.floor(z / C))) || NONE,
+  };
+}
+
 export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, lin }) {
-  const { max: Mmax, min: Mmin, round: Mround, hypot: Mhypot, atan2: Matan2 } = Math;
+  const { max: Mmax, min: Mmin, round: Mround, atan2: Matan2 } = Math;
   const PLASTIC = [[0.75, 0.12, 0.1], [0.12, 0.3, 0.7], [0.15, 0.5, 0.25], [0.92, 0.92, 0.9]].map(lin), BIKE = [[0.7, 0.1, 0.08], [0.9, 0.9, 0.88], [0.1, 0.1, 0.12], [0.15, 0.3, 0.6]].map(lin), ONE = [1, 1, 1], DULL = lin([0.86, 0.8, 0.74]), DARK = [0.38, 0.4, 0.42];
 
   // 반환 [{ t: 메시, ph: 0 늘 / 1 밤 / 2 낮, x, y, z, yaw, s, col, r }], 로컬 +Z = 벽 바깥, +X = 면 방향
   function* placeSteps(ctx) {
     const { shop, rd, bAt, H, ter, rm, tx, tz, kr } = ctx, faces = facesFromShop(shop), out = [];
     const uv = shop.attributes.uv?.array;
-    const boards = (yield* placeBoardsSteps({ ...ctx, faces })).map(b => [b.x, b.z]);
+    const boards = byPlace(4);
+    for (const b of yield* placeBoardsSteps({ ...ctx, faces })) boards.add(b.x, b.z, 1.21, b);
     const G = yield* groundIndex(rm, H, tx, tz);
-    const ped = ctx.ped || (() => false), onRoad = (x, z) => rd(x, z, 0.3, 9, 0, 1) && !ped(x, z), inB = (x, z) => { const L = bAt(x, z); for (let i = 0; i < L.length; i++) if (isBldg(L[i]) && pip(x, z, L[i].pts)) return true; return false; };
+    const ped = ctx.ped || (() => false), onRoad = (x, z) => rd(x, z, 0.3, 9, 0, 1) && !ped(x, z), inB = (x, z) => { const L = bAt(x, z); for (let i = 0; i < L.length; i++) { const b = L[i]; if (x > b.x0 - .01 && x < b.x1 + .01 && z > b.z0 - .01 && z < b.z1 + .01 && isBldg(b) && pip(x, z, b.pts)) return true; } return false; };
     // [BLDG-B] 보행 쇼핑 거리 소품 자리(ctx.pedSlots, ped-streets.js slotsOf [x, z, r])는 처음부터 차 있음
-    const occ = (ctx.pedSlots || []).filter(([x, z]) => x > tx * 500 - 30 && x < tx * 500 + 530 && z > tz * 500 - 30 && z < tz * 500 + 530); // 놓인 바닥 소품 원 [x, z, r](칸,면 사이 겹침 방지)
+    // Kept by place: with one long list every prop asked about every other one of the tile. WIDE = more than any radius asked for.
+    const occ = byPlace(4), WIDE = 1, hold = o => occ.add(o[0], o[1], o[2] + WIDE, o);
+    for (const o of ctx.pedSlots || []) if (o[0] > tx * 500 - 30 && o[0] < tx * 500 + 530 && o[1] > tz * 500 - 30 && o[1] < tz * 500 + 530) hold(o); // 놓인 바닥 소품 원 [x, z, r](칸,면 사이 겹침 방지)
     const porches = [];
     for (const b of ctx.coll || []) if (b.porch) porches.push(b.porch);
-    occ.push(...porches);
+    porches.forEach(hold);
     const S7 = Array.from({ length: 7 }, () => [0, 0]); // the points free() asks about, used again for each spot
     const S5 = S7.slice(0, 5); // the first five of them, for the ground test, without a new list each time
-    let k = 0;
+    let k = 0, bays = 0;
     for (const f of faces) {
       if (++k % 8 === 0) yield;
       const L = Mhypot(f.bx - f.ax, f.bz - f.az), ux = (f.bx - f.ax) / L, uz = (f.bz - f.az) / L, nx = f.nx, nz = f.nz, yaw = Matan2(nx, nz);
@@ -89,10 +105,11 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       const free = (t, a0, a1, d0, d1) => {
         set(0, t, a0, d0); set(1, t, a1, d0); set(2, t, a1, d1); set(3, t, a0, d1); set(4, t, (a0 + a1) / 2, (d0 + d1) / 2); set(5, t, a0, d1 + 0.3); set(6, t, a1, d1 + 0.3);
         for (let i = 0; i < 7; i++) if (onRoad(S7[i][0], S7[i][1]) || i < 5 && inB(S7[i][0], S7[i][1])) return NaN;
-        for (let i = 0; i < 5; i++) for (let j = 0; j < boards.length; j++) if (Mhypot(boards[j][0] - S7[i][0], boards[j][1] - S7[i][1]) < 1.2) return NaN;
+        for (let i = 0; i < 5; i++) for (let j = 0, B = boards.at(S7[i][0], S7[i][1]); j < B.length; j++) if (Mhypot(B[j].x - S7[i][0], B[j].z - S7[i][1]) < 1.2) return NaN;
         return G(S5);
       };
       for (let j = 0; j < sb; j++) {
+        if (++bays % 8 === 0) yield; // a long wall has dozens of shops
         const t = (j + 0.5) * w, [cx, cz] = P(t, 0, 0.2), h = i => hash(cx * (0.71 + i * 0.13) + i, cz * (0.53 + i * 0.07) - i);
         if (porches.length && porches.some(([x, z, r]) => Mhypot(cx - x, cz - z) < r + w / 2)) continue;
         const r = h(0);
@@ -112,10 +129,10 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         const ps = ped(...P(t, 0, 1.5)), krF = kr && !ps;
         const vac = krF && kind !== 2 && h(16) < 0.15, rc = krF && kind === 1 && h(17) < 0.4;
         // 벽 발치 지면 = 칸 양끝,가운데 벽 앞 0.2m 바닥 중 최저(경사면은 지형 최저)
-        const W = [-w / 2 + 0.3, 0, w / 2 - 0.3].map(a => P(t, a, 0.2)), g0 = G(W) === G(W) ? G(W) : Mmin(...W.map(([x, z]) => H(x, z))), top = f.st - 1.8, hh = top - g0;
+        const W = [-w / 2 + 0.3, 0, w / 2 - 0.3].map(a => P(t, a, 0.2)), gw = G(W), g0 = gw === gw ? gw : Mmin(...W.map(([x, z]) => H(x, z))), top = f.st - 1.8, hh = top - g0;
         const at = (a, d, y, o) => { const [x, z] = P(t, a, d); out.push({ x, y, z, yaw, ...o }); };
         // 바닥 소품 자리(a, d, 반경 r)가 같은 때(ph: 1 밤, 2 낮) 놓인 소품과 안 겹치면 그 원을 등록하고 참
-        const room = (a, d, r, ph) => { const [x, z] = P(t, a, d); for (let i = 0; i < occ.length; i++) { const o = occ[i]; if (!(o[3] && ph && o[3] !== ph || Mhypot(o[0] - x, o[1] - z) > o[2] + r)) return false; } return occ.push([x, z, r, ph]); };
+        const room = (a, d, r, ph) => { const [x, z] = P(t, a, d), near = occ.at(x, z); for (let i = 0; i < near.length; i++) { const o = near[i]; if (!(o[3] && ph && o[3] !== ph || Mhypot(o[0] - x, o[1] - z) > o[2] + r)) return false; } hold([x, z, r, ph]); return true; };
         const foot = shop.attributes.position.array[(k-1)*12+1], up = bay && stairOf(w, ...bay, f.st - foot);
         const stair = up ? [cx - nx * .2, cz - nz * .2, w, uv[(k-1)*8+2] > uv[(k-1)*8] ? j : -1, up.leaf] : null;
         if (hh >= 1.8 && hh <= 3.2) {
@@ -336,9 +353,16 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const S = []; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const l of lines || []) for (let i = 1; i < l.P.length; i++) { const [ax, az] = l.P[i - 1], [bx, bz] = l.P[i]; S.push([ax, az, bx, bz]); x0 = Mmin(x0, ax, bx); x1 = Mmax(x1, ax, bx); z0 = Mmin(z0, az, bz); z1 = Mmax(z1, az, bz); }
     if (!S.length) return null;
+    // Asked for every shop and every spot on the pavement, with the streets of the whole country in S: only those near the point count.
+    const near = new Map(), C = 50, key = (i, j) => i * 100003 + j, D = PED_D + 1;
+    for (const s of S) {
+      const i1 = Math.floor((Mmax(s[0], s[2]) + D) / C), j0 = Math.floor((Mmin(s[1], s[3]) - D) / C), j1 = Math.floor((Mmax(s[1], s[3]) + D) / C);
+      for (let i = Math.floor((Mmin(s[0], s[2]) - D) / C); i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j), L = near.get(k); if (L) L.push(s); else near.set(k, [s]); }
+    }
     return (x, z) => {
       if (x < x0 - PED_D || x > x1 + PED_D || z < z0 - PED_D || z > z1 + PED_D) return false;
-      for (const [ax, az, bx, bz] of S) { const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, t = l2 ? Mmax(0, Mmin(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0; if (Mhypot(ax + vx * t - x, az + vz * t - z) < PED_D) return true; }
+      const L = near.get(key(Math.floor(x / C), Math.floor(z / C)));
+      if (L) for (let i = 0; i < L.length; i++) { const s = L[i], ax = s[0], az = s[1], vx = s[2] - ax, vz = s[3] - az, l2 = vx * vx + vz * vz, t = l2 ? Mmax(0, Mmin(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0; if (Mhypot(ax + vx * t - x, az + vz * t - z) < PED_D) return true; }
       return false;
     };
   }

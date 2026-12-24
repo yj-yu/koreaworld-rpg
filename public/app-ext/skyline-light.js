@@ -149,7 +149,8 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   // Cars, people and street furniture are a few pixels of a 256 px face and
   // move faster than a strip refreshes, while each costs a draw per face.
   // The capture keeps buildings, terrain, water, signs on walls and lamps.
-  const SMALL=/^(seoul-ai-traffic|ambient-crowd|seoul-cyclists|pedestrian-|npc|street-clutter|seoul-street-furniture|speed-|street-boxes|ground-boxes|docked-bikes|road-covers|conv-tables|alley-mirrors|exit-nosmoke|bus-stops|bus-boards|school-|recycling-bins|power-wires)/;
+  // people (the realistic citizens) and player came after this list: a body at the centre of the capture is inside the near plane or a few pixels.
+  const SMALL=/^(people|player|news-closure|seoul-ai-traffic|ambient-crowd|seoul-cyclists|pedestrian-|npc|street-clutter|seoul-street-furniture|speed-|street-boxes|ground-boxes|docked-bikes|road-covers|conv-tables|alley-mirrors|exit-nosmoke|bus-stops|bus-boards|school-|recycling-bins|power-wires)/;
   const hidden=[];
   // A still view keeps its strip: the same origin, sun and time of day give the
   // same faces. Refresh slowly then, for lit windows and the moving sun.

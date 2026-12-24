@@ -5,6 +5,7 @@
 // The letter depth is traced in the shader, so all signs together cost one draw call.
 // Names and plate cells: LABELS in scripts/blender/station_gangnam_*.py, in atlas order.
 // Letter depth, box depth and board colour are estimates.
+import { aside, give } from '../lib/aside.js';
 export const LABELS = {
   'gangnam-avenue': ['YBM강남센터', '글라스타워', '오퍼스407', 'DS타워'],
   'gangnam-cambridge': ['영림빌딩', '강남제일빌딩', '캠브리지 강남빌딩', '대건빌딩'],
@@ -36,6 +37,8 @@ export function labelAt(u, v, count) {
 }
 
 // The slow parts are generators, so that the game can spread them over many frames. finish() runs one to its end.
+// One that yields WAIT has nothing to do before the next frame.
+const WAIT = 'wait';
 export function finish(steps) {
   let r;
   do r = steps.next(); while (!r.done);
@@ -56,7 +59,7 @@ export const bareWindows = (...a) => finish(windowSteps(...a));
 function* windowSteps(mesh, frames, THREE) {
   const list = yield* rooms(mesh, THREE);
   if (!frames || !list.length) return list;
-  const p = frames.geometry.attributes.position, v = new THREE.Vector3(), cells = new Map(), key = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
+  const p = frames.geometry.attributes.position, v = new THREE.Vector3(), cells = new Map(), key = (x, z) => Math.floor(x / 4) * 2 ** 22 + Math.floor(z / 4);
   for (const q of list) {
     for (const a of [-.5, 0, .5]) {
       const x = q.c.x + q.right.x * q.w * a, z = q.c.z + q.right.z * q.w * a;
@@ -68,18 +71,26 @@ function* windowSteps(mesh, frames, THREE) {
     }
   }
   // An upright covers most of the height of the glass. Awnings and sills only touch an edge.
-  const m = frames.matrixWorld, ix = frames.geometry.index, n = ix ? ix.count : p.count;
-  for (let i = 0; i < n; i += 3) {
+  // Most triangles are lower than that for every window: they are left out as soon as their height is known.
+  // The search ends once every window has a bar.
+  const m = frames.matrixWorld, ix = frames.geometry.index, n = ix ? ix.count : p.count, least = list.reduce((a, q) => Math.min(a, q.h), Infinity) * .6;
+  // On a block that stands upright the height alone tells it, before the three corners are placed in the world.
+  const e = m.elements, up = e[1] || e[9] ? Infinity : Math.abs(e[5]);
+  let left = list.length;
+  for (let i = 0; i < n && left; i += 3) {
     if (i % 192 === 0) yield;
+    const a = p.getY(ix ? ix.getX(i) : i), b = p.getY(ix ? ix.getX(i + 1) : i + 1), c = p.getY(ix ? ix.getX(i + 2) : i + 2);
+    if ((Math.max(a, b, c) - Math.min(a, b, c)) * up < least - .001) continue;
     let x = 0, z = 0, low = Infinity, high = -Infinity;
     for (let k = i; k < i + 3; k++) {
       v.fromBufferAttribute(p, ix ? ix.getX(k) : k).applyMatrix4(m);
       x += v.x / 3; z += v.z / 3; low = Math.min(low, v.y); high = Math.max(high, v.y);
     }
+    if (high - low < least) continue;
     for (const q of cells.get(key(x, z)) || []) {
-      if (Math.min(high, q.c.y + q.h / 2) - Math.max(low, q.c.y - q.h / 2) < q.h * .6) continue;
+      if (q.barred || Math.min(high, q.c.y + q.h / 2) - Math.max(low, q.c.y - q.h / 2) < q.h * .6) continue;
       const a = x - q.c.x, b = z - q.c.z;
-      if (Math.abs(a * q.right.x + b * q.right.z) < q.w / 2 - .2 && Math.abs(a * q.out.x + b * q.out.z) < .4) q.barred = true;
+      if (Math.abs(a * q.right.x + b * q.right.z) < q.w / 2 - .2 && Math.abs(a * q.out.x + b * q.out.z) < .4) { q.barred = true; left--; }
     }
   }
   return list.filter(q => !q.barred);
@@ -134,7 +145,7 @@ function* soilSteps(mesh, heightAt, THREE) {
   const g = mesh.geometry, p = g.attributes.position, m = mesh.matrixWorld, v = new THREE.Vector3(), seen = new Map();
   const out = g.attributes.aSoil || new THREE.BufferAttribute(new Float32Array(p.count), 1);
   for (let i = 0; i < p.count; i++) {
-    if (i % 32 === 0) do yield; while (!(globalThis.__koopRest?.whole(g) ?? true)); // its numbers may rest on disk
+    if (i % 32 === 0) { yield; while (!(globalThis.__koopRest?.whole(g) ?? true)) yield WAIT; } // its numbers may rest on disk
     v.fromBufferAttribute(p, i).applyMatrix4(m);
     const k = Math.round(v.x * 4) + ',' + Math.round(v.z * 4);
     if (!seen.has(k)) seen.set(k, heightAt(v.x, v.z));
@@ -142,6 +153,39 @@ function* soilSteps(mesh, heightAt, THREE) {
   }
   out.needsUpdate = true;
   g.setAttribute('aSoil', out);
+}
+
+// First point of a name in the picture.
+const cellAt = i => Math.floor(i / COLS) * CELL_H * W + i % COLS * CELL_W;
+const FACES = [
+  [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
+  [[1, -1, 1], [1, -1, 0], [1, 1, 0], [1, 1, 1]],
+  [[-1, -1, 0], [-1, -1, 1], [-1, 1, 1], [-1, 1, 0]],
+  [[-1, 1, 1], [1, 1, 1], [1, 1, 0], [-1, 1, 0]],
+  [[-1, -1, 0], [1, -1, 0], [1, -1, 1], [-1, -1, 1]],
+];
+// Runs in the helper worker. Names in one channel (the shader reads no more), no taller than needed, and five faces for every box.
+// cells: first point in the picture, width and RGBA pixels of a name. boxes: 16 numbers each, see draw().
+export function signArrays(H, cells, boxes) {
+  const ink = new Uint8Array(W * H);
+  for (const [at, w, px] of cells) for (let y = 0, k = 0; y < CELL_H; y++) for (let x = 0; x < w; x++, k += 4) ink[at + y * W + x] = px[k];
+  const n = boxes.length / 16 * 20, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rt = new Float32Array(n * 3), cell = new Float32Array(n * 4), spot = new Float32Array(n * 4), index = new Uint32Array(n * 1.5);
+  for (let i = 0, o = 0, k = 0; i < boxes.length; i += 16) {
+    const [cx, cy, cz, rx, rz, ox, oz, x, y, hw, hh, B] = boxes.subarray(i, i + 12), face = boxes.subarray(i + 12, i + 16);
+    const normals = [[ox, 0, oz], [rx, 0, rz], [-rx, 0, -rz], [0, 1, 0], [0, -1, 0]];
+    for (let f = 0; f < 5; f++) {
+      index.set([o, o + 1, o + 2, o, o + 2, o + 3], k); k += 6;
+      for (const [a, b, d] of FACES[f]) {
+        const t = x + a * hw;
+        pos.set([cx + rx * t + ox * d * B, cy + y + b * hh, cz + rz * t + oz * d * B], o * 3);
+        nor.set(normals[f], o * 3); rt.set([rx, 0, rz], o * 3);
+        if (!f) cell.set(face, o * 4);
+        spot.set([a * hw, b * hh, hw * 2, hh * 2], o * 4);
+        o++;
+      }
+    }
+  }
+  return give({ ink, pos, nor, rt, cell, spot, index }, [ink, pos, nor, rt, cell, spot, index].map(a => a.buffer));
 }
 
 export function* quads(mesh, pick, THREE) {
@@ -213,7 +257,7 @@ const BOARD = `#include <map_fragment>
   }`;
 
 export function createHeroSigns(scene, THREE) {
-  let mesh = null, ctx = null, key = '', dead = false, lamp = null, job = null, raf = 0;
+  let mesh = null, ctx = null, shown = null, key = '', dead = false, lamp = null, job = null, raf = 0;
   const soiled = new WeakMap(), found = new WeakMap(), bays = new WeakMap(), names = { value: null };
   // budget: milliseconds of work per frame. longest and total: what the last job took.
   const stats = globalThis.__heroSigns = { signs: 0, windows: 0, budget: 1, longest: 0, total: 0, busy: false };
@@ -240,63 +284,43 @@ export function createHeroSigns(scene, THREE) {
     }
     return out;
   };
-  const clear = () => { mesh?.removeFromParent(); mesh?.geometry.dispose(); names.value?.dispose(); mesh = names.value = null; };
+  const clear = () => { mesh?.removeFromParent(); mesh?.geometry.dispose(); names.value?.dispose(); mesh = names.value = shown = null; };
 
-  // Names in one channel (the shader reads no more), one name per step and no taller than needed.
+  // Pixels of the names, one name per step, and only of the part of the cell that has letters on it.
+  // A name that the signs on show already carry is not drawn again.
   function* write(texts) {
     if (!ctx) {
       const canvas = document.createElement('canvas'); canvas.width = CELL_W; canvas.height = CELL_H;
       ctx = canvas.getContext('2d', { willReadFrequently: true });
     }
-    const H = Math.max(1, Math.ceil(texts.length / COLS)) * CELL_H, ink = new Uint8Array(W * H), widths = [];
+    const widths = [], cells = [], kept = [];
     for (const [i, text] of texts.entries()) {
+      const to = cellAt(i), had = shown?.cells.get(text);
+      if (had) { widths.push(had.wide); kept.push([had.at, to]); continue; }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, CELL_W, CELL_H);
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 74px ${FONT}`;
       const wide = ctx.measureText(text).width;
+      yield; // the first measure loads the font
       ctx.translate(CELL_W / 2, CELL_H / 2 + 3);
       ctx.scale(Math.min(1, (CELL_W - 36) / wide), 1);
       ctx.fillText(text, 0, 0);
-      const px = ctx.getImageData(0, 0, CELL_W, CELL_H).data, at = Math.floor(i / COLS) * CELL_H * W + i % COLS * CELL_W;
-      for (let y = 0, k = 0; y < CELL_H; y++) for (let x = 0; x < CELL_W; x++, k += 4) ink[at + y * W + x] = px[k];
+      const half = Math.min(CELL_W / 2, Math.ceil(wide / 2) + 18), x = CELL_W / 2 - half;
+      cells.push([to + x, half * 2, ctx.getImageData(x, 0, half * 2, CELL_H).data]);
       widths.push(Math.min(CELL_W, wide + 36));
       yield;
     }
-    const texture = new THREE.DataTexture(ink, W, H, THREE.RedFormat);
-    texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = true; texture.anisotropy = 8; texture.needsUpdate = true;
-    return { widths, texture, H };
+    return { widths, cells, kept };
   }
 
-  // Flat sided boxes on the walls, five faces each, written straight into the buffers.
-  function* draw(list, open) {
-    const texts = [...new Set(list.map(s => s.text))].slice(0, COLS * ROWS), { widths, texture, H } = yield* write(texts);
-    const origin = (list[0] || open[0]).c, panes = open.map(q => [q, bars(q)]), n = (list.length + panes.reduce((k, p) => k + p[1].length, 0)) * 20;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rt = new Float32Array(n * 3), cell = new Float32Array(n * 4), spot = new Float32Array(n * 4), index = new Uint32Array(n * 1.5);
-    let o = 0, k = 0;
-    const FACES = [
-      [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
-      [[1, -1, 1], [1, -1, 0], [1, 1, 0], [1, 1, 1]],
-      [[-1, -1, 0], [-1, -1, 1], [-1, 1, 1], [-1, 1, 0]],
-      [[-1, 1, 1], [1, 1, 1], [1, 1, 0], [-1, 1, 0]],
-      [[-1, -1, 0], [1, -1, 0], [1, -1, 1], [-1, -1, 1]],
-    ];
-    // Centre, half width and height, depth. Only signs carry a face with letters.
-    const box = ({ c, right: r, out }, x, y, hw, hh, B, face) => {
-      const normals = [[out.x, 0, out.z], [r.x, 0, r.z], [-r.x, 0, -r.z], [0, 1, 0], [0, -1, 0]];
-      for (let f = 0; f < 5; f++) {
-        index.set([o, o + 1, o + 2, o, o + 2, o + 3], k); k += 6;
-        for (const [a, b, d] of FACES[f]) {
-          const t = x + a * hw;
-          pos.set([c.x - origin.x + r.x * t + out.x * d * B, c.y - origin.y + y + b * hh, c.z - origin.z + r.z * t + out.z * d * B], o * 3);
-          nor.set(normals[f], o * 3); rt.set([r.x, 0, r.z], o * 3);
-          if (!f && face) cell.set(face, o * 4);
-          spot.set([a * hw, b * hh, hw * 2, hh * 2], o * 4);
-          o++;
-        }
-      }
-    };
-    for (const [q, rows] of panes) { for (const [x, y, hw, hh] of rows) box(q, x, y, hw, hh, .08); yield; }
+  // Flat sided boxes on the walls. The helper worker makes the picture and the mesh from plain numbers.
+  function* draw(list, open, again = false) {
+    const texts = [...new Set(list.map(s => s.text))].slice(0, COLS * ROWS), { widths, cells, kept } = yield* write(texts);
+    const H = Math.max(1, Math.ceil(texts.length / COLS)) * CELL_H, origin = (list[0] || open[0]).c, rows = [];
+    // Centre, right and outward directions, place on the wall, half width and height, depth. Only signs carry a face with letters.
+    const box = ({ c, right: r, out }, x, y, hw, hh, B, face = [0, 0, 0, 0]) => rows.push(c.x - origin.x, c.y - origin.y, c.z - origin.z, r.x, r.z, out.x, out.z, x, y, hw, hh, B, ...face);
+    for (const q of open) for (const [x, y, hw, hh] of bars(q)) box(q, x, y, hw, hh, .08);
+    yield;
     for (const s of list) {
       const i = texts.indexOf(s.text);
       if (i < 0) continue;
@@ -304,15 +328,28 @@ export function createHeroSigns(scene, THREE) {
       const full = CELL_H * s.w / s.h, across = Math.min(CELL_W, Math.max(widths[i], full)), high = CELL_H * Math.min(1, across / full);
       const u = ((i % COLS + .5) * CELL_W - across / 2) / W, v = ((Math.floor(i / COLS) + .5) * CELL_H - high / 2) / H;
       box(s, 0, 0, s.w / 2, s.h / 2, BOX, [u, v, across / W, high / H]);
-      yield;
     }
+    const boxes = new Float64Array(rows);
+    let made = null, lost = null;
+    aside(import.meta.url, 'signArrays', [H, cells, boxes], [boxes.buffer, ...cells.map(c => c[2].buffer)]).then(m => { made = m; }, e => { lost = e; });
+    while (!made && !lost) yield WAIT;
+    if (lost) { // a worker that died took the pixels along: the second time the job runs on the page
+      if (again) throw lost;
+      return yield* draw(list, open, true);
+    }
+    const { ink, pos, nor, rt, cell, spot, index } = made;
+    for (const [from, to] of kept) for (let y = 0; y < CELL_H; y++) ink.set(shown.ink.subarray(from + y * W, from + y * W + CELL_W), to + y * W);
+    const texture = new THREE.DataTexture(ink, W, H, THREE.RedFormat);
+    texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true; texture.anisotropy = 8; texture.needsUpdate = true;
     const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(a, n);
     g.setAttribute('position', F(pos, 3)); g.setAttribute('normal', F(nor, 3));
     g.setAttribute('aCell', F(cell, 4)); g.setAttribute('aSpot', F(spot, 4)); g.setAttribute('aRight', F(rt, 3)); g.setIndex(F(index, 1));
-    g.setDrawRange(0, k); g.computeBoundingSphere();
+    g.computeBoundingSphere();
     // The old signs stay until the new ones are complete.
     clear();
     names.value = texture;
+    shown = { ink, cells: new Map(texts.map((t, i) => [t, { at: cellAt(i), wide: widths[i] }])) };
     mesh = new THREE.Mesh(g, material);
     mesh.name = 'hero-signs'; mesh.position.copy(origin); mesh.receiveShadow = true;
     // Same night schedule as the plates underneath.
@@ -325,7 +362,7 @@ export function createHeroSigns(scene, THREE) {
     const at = mesh.matrixWorld.elements.join(), rest = globalThis.__koopRest, whole = () => !rest || rest.whole(mesh.geometry) && (!frames || rest.whole(frames.geometry));
     if (found.get(mesh)?.at !== at) {
       let list;
-      do { while (!whole()) yield; list = yield* steps(); } while (!whole()); // the numbers are away for a moment after a lost graphics context
+      do { while (!whole()) yield WAIT; list = yield* steps(); } while (!whole()); // the numbers are away for a moment after a lost graphics context
       found.set(mesh, { at, list });
     }
     return found.get(mesh).list;
@@ -347,7 +384,7 @@ export function createHeroSigns(scene, THREE) {
     if (!glass) return;
     const rest = globalThis.__koopRest, whole = () => !rest || rest.whole(glass.geometry);
     let list;
-    do { while (!whole()) yield; list = yield* baySteps(glass, ground, THREE); } while (!whole());
+    do { while (!whole()) yield WAIT; list = yield* baySteps(glass, ground, THREE); } while (!whole());
     list.stamp = ++stamp;
     bays.set(glass, list);
   }
@@ -370,7 +407,7 @@ export function createHeroSigns(scene, THREE) {
       if (dead) return;
       const t0 = performance.now();
       let r;
-      try { do r = steps.next(); while (!r.done && performance.now() - t0 < stats.budget); }
+      try { do { r = steps.next(); if (r.value === WAIT) break; } while (!r.done && performance.now() - t0 < stats.budget); }
       catch (e) { console.warn('hero signs', e); clearInterval(timer); r = { done: true }; }
       const ms = performance.now() - t0;
       stats.total += ms; stats.longest = Math.max(stats.longest, ms);

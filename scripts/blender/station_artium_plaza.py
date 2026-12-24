@@ -42,7 +42,7 @@ RIM = [(37.5, 47.75), (51.25, 59.5), (63, 72.5)]
 WALLS = [(49.34, 17.63), (51.99, 44.42)]
 PAVERS, GRASS, GRATE = .043, .153, .065
 # Remaining roots sampled from the near worker, not new tree placements.
-ROOTS = [(45.8002,70.2354),(56.9117,98.5950),(50.6474,85.6884),(25.9743,79.5771)]
+ROOTS = [(45.8002,70.2354),(56.9117,98.5950),(50.6474,85.6884),(33.1035,77.2165)]
 grates = [[(u+a,v+b) for a,b in [(-.95,-.95),(.95,-.95),(.95,.95),(-.95,.95)]]
           for u,v in ROOTS]
 # Leave headroom in the one emissive material for glazing and the two
@@ -1006,7 +1006,7 @@ def export(out):
         bpy.ops.export_scene.gltf(filepath=str(raw),export_format='GLB',export_yup=True,export_extras=True,
                                   export_vertex_color='ACTIVE',
                                   export_animations=False, export_cameras=False,export_lights=False)
-        subprocess.run(['node_modules/.bin/gltfpack','-i',raw,'-o',out,'-ke','-km',
+        subprocess.run(['node','node_modules/gltfpack/cli.js','-i',raw,'-o',out,'-ke','-km',
                         '-vp','16','-vt','14','-vn','8'],check=True)
     print('Plaza placement',json.dumps(metadata(coll),separators=(',',':')))
 

@@ -10,6 +10,16 @@ export function trTpl(t, a, pl = [], I = globalThis.__i18n) {
   const e = I.tr(String(t).replace(/\{(\w+)\}/g, (m, k) => ko(a[k]) ? m : String(a[k] ?? '')));
   return String(e).replace(/\{(\w+)\}/g, (_, k) => { const x = a[k]; return !ko(x) ? x ?? '' : pl.includes(k) || pl.includes(+k) ? I.place(x) : I.tr(x); });
 }
+// Census rows store an occupation in the absence of a named work site.
+// Label that destination once at possession. Leave the person, position,
+// named workplaces and school anchors intact.
+export function censusWorkplace(n, detectDistrict) {
+  const w = n?.anchors?.work, sim = n?.sim;
+  if (!w || sim?.pop !== 'census' || !sim.workplace_id || sim.school_id || w.label !== n.occupation) return null;
+  const district = detectDistrict?.(w.lat, w.lon)?.name;
+  return { ...w, label: district ? `${district} 근무지` : '일터', est:true };
+}
+
 const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
 // 18차 비평: 출퇴근 칸의 목표 역(자료의 shelter 역)이 집에서 멀고 일터 쪽도 아니거나(62명 중 12명), 퇴근길에도 집 쪽 역이었다.
 //   출근길은 집에서, 퇴근길은 일터에서 가까운 역 가운데 가는 쪽(도착지까지가 출발지에서보다 300 m 넘게 멀어지지 않는 역)을 고른다.

@@ -282,7 +282,7 @@ void main() {
   if (!(texelFetch(src, ivec2(0), level).r <= threshold)) discard;
   result = vec4(1.);
 }`);
-  let U, lut, vao, check, test, verified = false, trusted = false;
+  let U, lut, vao, check = parallel && program(CHECK), test, verified = false, trusted = false; // compiles in the background where the browser can
   // This program is never relinked. Even asking about an already finished compile can drain the GPU queue.
   let compiled = !parallel;
   const ready = () => compiled ||= gl.getProgramParameter(main, parallel.COMPLETION_STATUS_KHR) && (!judge || gl.getProgramParameter(judge, parallel.COMPLETION_STATUS_KHR));
@@ -432,14 +432,32 @@ void main() {
       for (let l = 0; l < levels; l++) { const [a, b, bw, bh] = dims[l], at = blocks(l); gl.compressedTexSubImage3D(T, l, 0, 0, into[1], a, b, 1, srgb ? FORM_S : FORM, bw * bh * 16, at); }
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.bindTexture(T, null);
     };
+    // The card decodes the new blocks beside the picture. The answer is read later, so no frame waits for it.
+    let probe = null;
+    const compare = () => {
+      const t = gl.createTexture(); put(t); near(); gl.texParameteri(T2, gl.TEXTURE_MAX_LEVEL, levels - 1);
+      state(); check ||= program(CHECK); gl.useProgram(check); gl.uniform1i(uni(check, 'src'), 0); gl.uniform1i(uni(check, 'dec'), 1); gl.uniform2i(uni(check, 'size'), w, h); gl.uniform1i(uni(check, 'level'), skip);
+      gl.activeTexture(gl.TEXTURE2); const r = target(gl.R16F, 64, 64, 7), f = gl.createFramebuffer();
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, r, 0); gl.viewport(0, 0, 64, 64); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.deleteFramebuffer(f);
+      const e = mean(r, 64, 64); gl.deleteTexture(r); gl.deleteTexture(t); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return e;
+    };
     return {
       bytes,
-      done() { if (m) return m.done(); state(); turn(); clean(); return false; },
+      done() {
+        if (!m) { state(); turn(); clean(); return false; }
+        if (!m.done()) return false;
+        if (trusted) return true;
+        if (probe) return probe.done();
+        if (!check || gl.getProgramParameter(check, parallel.COMPLETION_STATUS_KHR)) { probe = compare(); clean(); }
+        return false;
+      },
       // true: the texture now holds blocks. false: it kept its picture.
       finish(limit = LIMIT) {
         while (!m && limit === Infinity) { state(); turn(); }
         if (!m) { drop(); free(); this.error = 1; return false; } // given up half way: the picture has changed
-        if (limit < 0) { m.drop(); free(); this.error = 1; return false; } // stale upload, no readback
+        if (limit < 0) { m.drop(); probe?.drop(); free(); this.error = 1; return false; } // stale upload, no readback
         const blind = limit === Infinity && trusted;
         let error, ok;
         if (m.accepted && test && verified && trusted && limit === threshold) {
@@ -452,15 +470,11 @@ void main() {
           if (blind) m.drop();
         }
         if (ok && !trusted) {
-          const t = gl.createTexture(); put(t); near(); gl.texParameteri(T2, gl.TEXTURE_MAX_LEVEL, levels - 1);
-          state(); check ||= program(CHECK); gl.useProgram(check); gl.uniform1i(uni(check, 'src'), 0); gl.uniform1i(uni(check, 'dec'), 1); gl.uniform2i(uni(check, 'size'), w, h); gl.uniform1i(uni(check, 'level'), skip);
-          gl.activeTexture(gl.TEXTURE2); const r = target(gl.R16F, 64, 64, 7), f = gl.createFramebuffer();
-          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, r, 0); gl.viewport(0, 0, 64, 64); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.deleteFramebuffer(f);
-          const e = mean(r, 64, 64).value(); gl.deleteTexture(r); gl.deleteTexture(t); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          const e = (probe ||= compare()).value(); probe = null;
           trusted = e < Math.min(limit, 1) * 8 + 1e-3; this.check = e;
           if (!trusted) { free(); throw new Error('texture encoder: this card reads the blocks differently (' + e.toExponential(1) + ')'); }
         }
+        probe?.drop(); // not needed: the picture stays, or another texture has answered meanwhile
         if (ok) into === 'bytes' ? this.levels = bytesOf() : into === 'new' ? put(this.tex = gl.createTexture()) : !into ? put(tex) : into.length > 2 ? place(into) : layer();
         free(); this.error = error;
         return ok;

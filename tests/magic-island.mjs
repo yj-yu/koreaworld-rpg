@@ -69,7 +69,8 @@ assert.ok(Math.abs(y - 1) < .3, 'main bridge comes down to the promenade');
 
 const chunk = decodeChunk(read('public/chunks/c_21_12.bin'));
 const [doorX, doorZ] = source.bridgeLine[0];
-assert.ok(chunk.buildings.some(b => b.h > 35 && pointInPoly(cx + doorX, cz + doorZ, b.pts)), 'bridge meets the indoor park');
+const hall = registry.meta.find(k => k.id === 'lotte-adventure'), hx = (hall.lon - m.lon) * o.kx, hz = (m.lat - hall.lat) * o.kz;
+assert.ok(hall.coll.some(b => b.h > 30 && inside([doorX - hx - 1, doorZ - hz - 2], b.pts)), 'bridge meets the indoor park');
 assert.ok(!chunk.buildings.some(b => pointInPoly(cx + xy[0], cz + xy[1], b.pts)), 'generic shell inside castle');
 assert.ok(m.coll.some(b => b.pts && inside([35, 75], b.pts)), 'missing southern village');
 

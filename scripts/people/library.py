@@ -33,7 +33,7 @@ import wear
 import weave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = os.path.join(HERE, '../../public/avatar-assets/parts')
+RIG = os.path.join(HERE, 'rig-source/f-suit-top.glb')  # its skeleton: names, order and axes of the bones
 MM = 1e-3
 
 
@@ -81,7 +81,7 @@ class Library:
 
     def figure(self, s):
         if s not in self.F:
-            F = self.F[s] = figure.Figure(self.base, self.a.makehuman, cast.REF[s], f'{PARTS}/f-suit-top.glb')
+            F = self.F[s] = figure.Figure(self.base, self.a.makehuman, cast.REF[s], RIG)
             F.bv, F.bt, F.bn, F.bw = F.v[:figure.BODY], F.tris['skin'][0], F.n[:figure.BODY], F.W[:figure.BODY]; F.head = F.bv[:, 1] > F.eyes[0][1] - .20
             F.shoes = shoes.pair('sneakers', F.bv, F.bt, F.bw, F.rig.names, F.rig.P)          # trouser hems are draped on these
         return self.F[s]

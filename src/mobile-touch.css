@@ -198,7 +198,7 @@ body.mb-touch #speed #spd-fuel { font-size: 11px; }
 @media (max-width: 359px) {
   html body.mb-touch #speed[style*="block"] { left: calc(60px + var(--mb-l)); font-size: 22px; column-gap: 4px; }
   html body.mb-touch #speed-limit { left: calc(176px + var(--mb-l)) !important; }
-  body.mb-touch:has(#speed[style*="block"]) #mini { width:min(84px,var(--radar,84px)); height:min(84px,var(--radar,84px)); }
+  body.mb-touch:has(#speed[style*="block"]) #mini:not(.map-preview) { width:min(84px,var(--radar,84px)); height:min(84px,var(--radar,84px)); }
 }
 
 /* 양쪽 조작부 사이가 좁은 가로 화면에서는 첫 안내를 위치판 아래 알림 칸에 둔다. */

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { hideStandIn, afterStartPaint, startWhenReady, firstFrames, gpuLead } from '../src/startup.js';
+import { faceArrival, hideStandIn, afterStartPaint, startWhenReady, firstFrames, gpuLead } from '../src/startup.js';
 
 for (const background of [false, true]) {
   let frame, started = 0;
@@ -34,6 +34,36 @@ assert.equal(opens, 4);
 finish();
 await late;
 assert.equal(opens, 4, 'late response cannot start a second game loop');
+
+// The landmark link faces the requested site on a slow first frame too.
+// Finishing late must not turn the camera back after a player looked around.
+{
+  const pick = { lat: 37.5231811, lon: 127.0999102 };
+  const req = bearing => new URLSearchParams({ ...pick, bearing });
+  const st = { pos: { x: -34, z: 76 }, camYaw: 2, yaw: 1, camPitch: .5 };
+  const point = () => [-34, 76];
+  let done;
+  const starting = startWhenReady(() => faceArrival(st, pick, req('163'), point),
+    () => new Promise(resolve => { done = resolve; }), null, 1);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(st.camYaw, -163 * Math.PI / 180);
+  assert.equal(st.yaw, st.camYaw + Math.PI);
+  assert.equal(st.camPitch, Math.PI / 180);
+  st.camYaw = .25;
+  done();
+  await starting;
+  assert.equal(st.camYaw, .25);
+  for (const value of ['', '3.1', '-1', 'NaN', '360', ' 35', '3e2', '0x5']) {
+    faceArrival(st, pick, req(value), point);
+    assert.equal(st.camYaw, .25);
+  }
+  faceArrival(st, { ...pick, lon: 127 }, req('1'), point);
+  faceArrival(st, pick, req('1'), () => [-30, 76]);
+  faceArrival(st, null, req('1'), point);
+  assert.equal(st.camYaw, .25, 'a different landing keeps its own direction');
+  faceArrival(st, pick, req('0'), point);
+  assert.ok(st.camYaw === 0, 'north is a valid direction');
+}
 
 // A first-time mobile player needs the same immediate request as a saved
 // profile. An unfinished outfit must never hold the first playable frame.

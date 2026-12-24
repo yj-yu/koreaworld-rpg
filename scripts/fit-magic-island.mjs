@@ -105,5 +105,16 @@ const TILE = '21_12';
   const ws = 'data/world-static.json', before = read(ws).toString();
   save(ws, before.replace(/("magic-castle": ?)[\d.]+(?=,)/, '$1' + 10.65).replace(/("magic-island": ?)[\d.]+(?=,)/, '$1' + 11.6));
 }
+// 5. no street tree grows through the long bridge where it runs over land and road
+{
+  const path = 'data/landmark-tree-clear.json', trees = json('public/' + path), NOTE = '롯데월드 매직아일랜드로 가는 긴 다리';
+  const { bridgeLine: line } = json('scripts/blender/data/a79-magic-island-osm.json');
+  trees.circles = trees.circles.filter(c => c[3] !== NOTE);
+  for (let z = -130; z <= -44; z += 7) {
+    const i = line.findIndex((p, n) => n && p[1] >= z), [ax, az] = line[i - 1], [bx, bz] = line[i], x = ax + (bx - ax) * (z - az) / (bz - az);
+    trees.circles.push([+(o.lat - (CZ + z) / o.kz).toFixed(7), +(o.lon + (CX + x) / o.kx).toFixed(7), 11, NOTE]);
+  }
+  save(path, JSON.stringify(trees, null, 2) + '\n');
+}
 console.log('Magic Island,', stale.length ? (write ? 'rewrote ' : 'stale: ') + stale.join(', ') : 'nothing to change');
 if (stale.length && !write) process.exit(1);

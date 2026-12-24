@@ -1,6 +1,9 @@
 // All coordinates and line widths are in metres. The same painter runs on
 // an independent canvas in older browsers and in a worker elsewhere.
-export function paintStreets(g, { x, z, half, ppm, fly, roads, links, holes, overview, tiles }) {
+// Keep the same contrast while a freshly streamed tile replaces the overview.
+export const streetInk = ['#f5c269','#e6c989','#aecadc','#9cb8cd','#829cb4','#758da4','#8fa5b3','#95afa9','#529fca'];
+
+export function paintStreets(g, { x, z, half, ppm, fly, links, holes, overview, tiles }) {
   const { min, max } = Math;
   const groups = new Map(),
     shapes = [new Path2D(), new Path2D()];
@@ -22,15 +25,7 @@ export function paintStreets(g, { x, z, half, ppm, fly, roads, links, holes, ove
       const group = groups.get(c);
       if (!group) continue;
       for (const casing of [true, false]) {
-        g.strokeStyle = casing
-          ? c <= 1
-            ? '#c99a2e'
-            : c >= 6
-            ? '#b6ad98'
-            : '#b9b8b0'
-          : c >= 6 && c <= 7
-          ? '#fff9e7'
-          : roads[c];
+        g.strokeStyle = casing ? '#1a2d42' : streetInk[c];
         for (const [w, path] of group) {
           g.lineWidth = w + (casing ? (c >= 5 ? 1.3 : 2) / ppm : 0);
           g.stroke(path);
@@ -83,8 +78,8 @@ export function paintStreets(g, { x, z, half, ppm, fly, roads, links, holes, ove
     }
   }
   for (const i of [0, 1]) {
-    g.fillStyle = i ? '#acc7d9' : '#b9c2c9';
-    g.strokeStyle = i ? '#7899af' : '#a0aab4';
+    g.fillStyle = i ? '#987954' : '#485e75';
+    g.strokeStyle = i ? '#ddbb81' : '#30465d';
     g.lineWidth = 1.2 / ppm;
     g.fill(shapes[i]);
     g.stroke(shapes[i]);

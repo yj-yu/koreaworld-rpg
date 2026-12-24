@@ -526,6 +526,53 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   }
   const nearby=[];
   let turned;
+  // The stairs under the street are a scene of their own, so nothing waits
+  // for their shaders and the first picture stopped a phone for 30 ms.
+  // Hand them to the driver while the nearest entrance is still far away.
+  // One picture is asked for at a made-up mouth in front of the camera and
+  // compiled instead of drawn.
+  let warmed=false, drawFrom=0;
+  const ahead=new T.Vector3();
+  const within=(x,z,pos,d)=>abs(pos.x-x)<d && abs(pos.z-z)<d;
+  function comingUp(main,extra,exits,pos,d) {
+    for(const s of main) if(within(s.exitX,s.exitZ,pos,d)) return true;
+    for(const a of extra) if(within(a.x,a.z,pos,d)) return true;
+    return !!regional && (exits || []).some(a=>within(a.x,a.z,pos,d));
+  }
+  const makeOpening=()=>opening ||= createOpening(T,boxes,scene,renderer,camera,stationPath(),holes,pavement);
+  function warmStairs() {
+    if(!opening) { makeOpening(); return; } // compile in a later frame
+    if(!renderer.compile || !renderer.isWebGLRenderer) { warmed=true; return; }
+    camera.getWorldDirection(ahead).multiplyScalar(9).add(camera.position);
+    const draw=renderer.render;
+    let built=false;
+    renderer.render=(stairs,view)=>{ built=true; renderer.compile(stairs,view); };
+    try {
+      opening.render({x:ahead.x,y:Math.min(ahead.y,camera.position.y-.3),z:ahead.z,yaw:0,scale:1},null,null,true);
+    } catch(e) { warmed=true; console.warn('[metro] stairs not warmed',e); }
+    finally {
+      renderer.render=draw;
+      opening.hide();
+    }
+    // Looking straight up the mouth is out of view: try again next frame.
+    if(built) { warmed=true; drawFrom=performance.now()+250; }
+  }
+  // Pavement height at a mouth, asked again four times a second and for one mouth a frame.
+  const levels=new Map();
+  let asked=0;
+  function levelAt(x,z,now) {
+    const key=x+','+z;
+    let v=levels.get(key);
+    if(!v) {
+      if(levels.size>63) levels.clear();
+      levels.set(key,v={y:surfaceAt(x,z),t:now});
+    } else if(now-v.t>250 && asked!==now) {
+      asked=now;
+      v.t=now;
+      v.y=surfaceAt(x,z);
+    }
+    return v.y;
+  }
   function approach(pos, main, extra, disabled) {
     opening?.hide();
     if(!trip && scene.userData.railNear && services?.length) {
@@ -574,17 +621,20 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       const s=regional.find(r=>r.entries.some(e=>e[1]===a.x && e[2]===a.z));
       if (s) consider({...a,s,scale:1});
     }
+    if (!warmed && comingUp(main,extra,exits,pos,190)) warmStairs();
     if (!nearby.length) return;
     const seen=performance.now();
     turnBelts(Math.min(.1,(seen-(turned ?? seen))/1000));
     turned=seen;
-    opening ||= createOpening(T,boxes,scene,renderer,camera,stationPath(),holes,pavement);
+    makeOpening();
     if (closest && abs(pos.y-closest.y)>3) closest=null;
     const p=closest && entrancePoint(closest,pos);
     if (closest) fitEntranceCamera(closest,pos,p);
     nearby.sort((a,b)=>a.d-b.d);
     for (const {exit} of nearby) {
-      if(!exit.s.intercity) exit.y=Math.max(exit.y,surfaceAt(exit.x,exit.z));
+      if(!exit.s.intercity) exit.y=Math.max(exit.y,exit===closest ? surfaceAt(exit.x,exit.z) : levelAt(exit.x,exit.z,seen));
+      // Just arrived beside a station: a quarter second for the shaders, except at the mouth being walked into.
+      if(seen<drawFrom && exit!==closest) continue;
       if (!exit.s.intercity && entrySlope(exit)<0) {
         exit.accent=lineInfo(entryLine(exit.s,exit.number,exit.pin))?.color;
         opening.render(exit,null,null,exit!==closest);

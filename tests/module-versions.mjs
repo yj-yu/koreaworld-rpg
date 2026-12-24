@@ -14,7 +14,7 @@ assert.ok(html.indexOf('importmap') < html.search(/rel="modulepreload"|type="mod
 // Every module outside the bundle has a content key.
 const keyed = new Map(Object.entries(map).map(([from, to]) => [from.slice(2), to.slice(2)]));
 for (const [file, to] of keyed) assert.match(to.slice(file.length), /^\?[\w-]{6}$/, file);
-let modules = 0;
+let modules = 0, sent = 0;
 for (const file of publicScriptsIn('dist').map(f => f.replaceAll('\\', '/'))) {
   if (/(?:^|\/)vendor\/|^(?:contribute|project)\//.test(file)) continue;
   assert.ok(keyed.has(file), file + ' is loaded without a content key');
@@ -24,12 +24,18 @@ for (const file of publicScriptsIn('dist').map(f => f.replaceAll('\\', '/'))) {
   const keep = [...text.matchAll(/new URL\(\s*(["'`])([\w./-]+\.js(?:\?[\w-]+)?)\1\s*,\s*import\.meta\.url/g)]
     .filter(m => !/import\s*\(\s*$/.test(text.slice(0, m.index))).map(m => m[2]);
   const refs = parseSync(file, text).module.staticImports.map(i => i.moduleRequest.value).filter(v => v.includes('?'));
+  // A module that sends itself to the shared helper worker is loaded there with its imports.
+  if (/import\.meta\.url,\s*["'`]\w+["'`],\s*\[/.test(text)) {
+    sent++;
+    for (const i of parseSync(file, text).module.staticImports) assert.match(i.moduleRequest.value, /\?[\w-]{6}$/, file + ' sends ' + i.moduleRequest.value + ' to the helper worker without a key');
+  }
   for (const ref of [...keep, ...refs]) {
     const { pathname, search } = new URL(ref, 'http://x/' + file);
     assert.equal(pathname.slice(1) + search, keyed.get(pathname.slice(1)), file + ' -> ' + ref);
   }
 }
 assert.ok(modules > 600);
+assert.ok(sent >= 2, 'rock domes and hero signs use the helper worker');
 for (const f of fs.readdirSync('dist/assets').filter(f => f.endsWith('.js')))
   for (const [ref] of fs.readFileSync('dist/assets/' + f, 'utf8').matchAll(/structs\/road-structs\.js[?\w-]*/g)) assert.equal(ref, keyed.get('structs/road-structs.js'));
 

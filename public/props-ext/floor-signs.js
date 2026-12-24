@@ -121,20 +121,32 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   // budget: milliseconds of work per frame. longest and total: what the last build took.
   const stats = globalThis.__floorSigns = { signs: 0, buildings: 0, words: 0, glass: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], rev: 0 };
   let mesh = null, key = '', job = null, raf = 0, dead = false;
-  const color = new THREE.Color(), rgb = (hex, k = 1) => { color.set(hex); return [color.r * k, color.g * k, color.b * k]; };
+  const color = new THREE.Color(), parsed = new Map(); // a dozen paints, asked for by every sign
+  const rgb = (hex, k = 1) => {
+    let c = parsed.get(hex);
+    if (!c) { color.set(hex); parsed.set(hex, c = [color.r, color.g, color.b]); }
+    return [c[0] * k, c[1] * k, c[2] * k];
+  };
   const white = [0, 0], frame = [0, 0, 0, 0], cell = [0, 0, 0, 0], ray = new THREE.Raycaster(), rays = createRays(THREE);
   ray.layers.enable(27); // models drawn together by app-ext/block-draw.js
 
   // Flat rectangle facing (nx, nz), d in front of (x, z), from x0 to x1 to the right as the viewer sees it.
   function quad(B, x, z, nx, nz, d, x0, x1, y0, y1, uv, col, em) {
-    const o = B.pos.length / 3;
+    // Every letter comes through here, so the room is made once and the numbers are written side by side.
+    const P = B.pos.add(12), N = B.nor.add(12), C = B.col.add(12), U = B.uv.add(8), E = B.em.add(4);
+    const pos = B.pos.a, nor = B.nor.a, colors = B.col.a, uvs = B.uv.a, ems = B.em.a, spread = uv.length === 4;
     for (let k = 0; k < 4; k++) {
-      const a = k === 1 || k === 2 ? x1 : x0;
-      B.pos.p3(x + nx * d + nz * a, k < 2 ? y0 : y1, z + nz * d - nx * a);
-      B.nor.p3(nx, 0, nz); B.col.p3(col[0], col[1], col[2]); B.em.p1(em);
-      if (uv.length === 4) B.uv.p2(k === 1 || k === 2 ? uv[2] : uv[0], k < 2 ? uv[3] : uv[1]); else B.uv.p2(uv[0], uv[1]);
+      const right = k === 1 || k === 2, a = right ? x1 : x0, i = P + k * 3, n = N + k * 3, c = C + k * 3, u = U + k * 2;
+      pos[i] = x + nx * d + nz * a; pos[i + 1] = k < 2 ? y0 : y1; pos[i + 2] = z + nz * d - nx * a;
+      nor[n] = nx; nor[n + 1] = 0; nor[n + 2] = nz;
+      colors[c] = col[0]; colors[c + 1] = col[1]; colors[c + 2] = col[2]; ems[E + k] = em;
+      uvs[u] = spread && right ? uv[2] : uv[0]; uvs[u + 1] = spread && k < 2 ? uv[3] : uv[1];
     }
-    B.idx.p3(o, o + 1, o + 2); B.idx.p3(o, o + 2, o + 3);
+    corners(B, P / 3);
+  }
+  function corners(B, o) {
+    const i = B.idx.add(6), v = B.idx.a;
+    v[i] = v[i + 3] = o; v[i + 1] = o + 1; v[i + 2] = v[i + 4] = o + 2; v[i + 5] = o + 3;
   }
   // Lid or underside of a box.
   function cap(B, x, z, nx, nz, hw, d0, d1, y, up, col) {
@@ -145,7 +157,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       B.pos.p3(x + nx * d + nz * a, y, z + nz * d - nx * a);
       B.nor.p3(0, up ? 1 : -1, 0); B.col.p3(col[0], col[1], col[2]); B.em.p1(0); B.uv.p2(white[0], white[1]);
     }
-    B.idx.p3(o, o + 1, o + 2); B.idx.p3(o, o + 2, o + 3);
+    corners(B, o);
   }
   // side: colour of the returns of a raised letter, drawn as a darker copy behind the face. em: glow after dark, for letters that carry no lamp.
   function text(B, x, z, nx, nz, d, str, w, y, h, col, side, em = side ? 1 : col[0] + col[1] + col[2] > 1.2 ? 1.5 : .5) {
@@ -242,21 +254,25 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     return clearOf(top, y0, y1, roof);
   }
 
-  // Finished signs of a building stay as they are until its street signs or the modelled blocks change.
+  // Finished signs of a building stay as they are until its street signs or the modelled blocks around it change.
+  // A landmark that comes or goes elsewhere is no reason to measure a wall again: that was most of the work while moving.
   let made = new Map();
   // The numbers of a part go straight into typed arrays that double when full. Plain arrays of numbers grown over many frames
   // reached the old generation and were most of the garbage behind the long memory clean-up pauses while moving.
   class Grow {
     constructor(T) { this.a = new T(64); this.length = 0; }
     room(n) { if (this.length + n > this.a.length) { const b = new this.a.constructor(Math.max(this.a.length * 2, this.length + n)); b.set(this.a); this.a = b; } }
+    add(n) { this.room(n); const at = this.length; this.length = at + n; return at; } // where to write the next n numbers
     p1(a) { this.room(1); this.a[this.length++] = a; }
     p2(a, b) { this.room(2); const v = this.a, n = this.length; v[n] = a; v[n + 1] = b; this.length = n + 2; }
     p3(a, b, c) { this.room(3); const v = this.a, n = this.length; v[n] = a; v[n + 1] = b; v[n + 2] = c; this.length = n + 3; }
     get view() { return this.a.subarray(0, this.length); }
   }
   const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Float32Array), uv: new Grow(Float32Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
-  function* house(b, names, data, all, models) {
-    const B = empty(), wall = streetWall(b, data.signInfo || []);
+  const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
+  const idsOf = list => list.map(m => m.id).join();
+  function* house(b, wall, close, names, data, all) {
+    const B = empty();
     let count = 0;
     yield;
     if (!wall) return [B, 0];
@@ -273,7 +289,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const x = wall.ax + wall.rx * (t + side) + wall.nx * depth, z = wall.az + wall.rz * (t + side) + wall.nz * depth;
       return others.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inside(x, z, o.pts));
     });
-    const close = models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r), near = close.flatMap(m => m.walls), frames = close.flatMap(m => m.frames), probed = new Map();
+    const near = close.flatMap(m => m.walls), frames = close.flatMap(m => m.frames), probed = new Map();
     // Rows of the worker's facade (b.fl). A modelled building nearby may have rows of its own.
     let cx = 0, cz = 0;
     for (let i = 0; i < b.pts.length; i += 2) { cx += b.pts[i] * 2 / b.pts.length; cz += b.pts[i + 1] * 2 / b.pts.length; }
@@ -295,7 +311,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const LIGHT = rgb('#f3ead6'), DARK = rgb('#26211d');
   // Closed shutters hide the glass (shuttered in shop-frames.js).
   const late = () => { const st = game().streamer, night = st.relief?.night?.value ?? 0; return { night, rate: night > .85 ? Math.round((st.windowRates?.[3] ?? 1) * 5) / 5 : 1 }; };
-  function* build(px, pz, tiles, models, blocks) {
+  function* build(px, pz, tiles, models) {
     const street = empty(), parts = [street], kept = new Map();
     let count = 0, houses = 0, words = 0, glass = 0;
     atlas.solidUv(white);
@@ -318,9 +334,12 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       }
       for (const [b, names] of of) {
         // The range can cut a building in two, so its tenant count is part of the key.
-        const k = id + '|' + names.size + '|' + blocks;
+        const k = id + '|' + names.size;
         let e = made.get(b);
-        if (e?.k !== k) { const [part, signs] = yield* house(b, names, data, all, models); e = { k, part, signs }; }
+        if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
+          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, all);
+          e = { k, wall, close: idsOf(close), part, signs };
+        }
         kept.set(b, e);
         if (!e.signs) continue;
         parts.push(e.part);
@@ -379,10 +398,10 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         if (Math.hypot(x - px, z - pz) < RANGE + r) {
           const walls = [], frames = [];
           o.traverse(m => { if (m.isMesh && /^(Masonry|Sky glazing)$/.test(m.material?.name)) walls.push(m); else if (m.isMesh && m.material?.name === 'Window frames') frames.push(m); });
-          models.push({ walls, frames, x, z, r });
+          models.push({ id: o.id + ':' + walls.length + ':' + frames.length, walls, frames, x, z, r });
         }
       }
-      const g = build(px, pz, tiles, models, heroes.map(o => o.id).join()), material = near[0]?.[2].signMesh?.material;
+      const g = build(px, pz, tiles, models), material = near[0]?.[2].signMesh?.material;
       await new Promise(done => {
         const run = () => {
           if (dead) return done();

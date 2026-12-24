@@ -20,12 +20,15 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   let inT = null, approaching = null, outN = 0; // 지금 안에 있는 터널 {P, Y, w, G(격자)}
   const mkP = (p, q, w, y, t) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz) || 1; return { x: p[0], z: p[1], y, ux: dx / l, uz: dz / l, w, hw: w * .5 + .8, t }; };
   const key = (i, j) => i * 65536 + j;
+  // Which 256 m squares hold a ramp. The map wraps every 65 km, so a mark may stand for another place, but no ramp is ever missed.
+  const coarse = new Uint8Array(65536), at256 = (x, z) => (floor(x / 256) & 255) << 8 | floor(z / 256) & 255;
   // 진입로 선분을 32 m 격자에 [ax, az, bx, bz, ya, yb, 반폭]
   const toGrid = (G, P, Y, hw) => {
     for (let i = 1; i < P.length; i++) {
       const s = [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Y[i - 1], Y[i], hw];
       for (let a = floor((min(s[0], s[2]) - hw) / CELL); a <= floor((max(s[0], s[2]) + hw) / CELL); a++)
         for (let b = floor((min(s[1], s[3]) - hw) / CELL); b <= floor((max(s[1], s[3]) + hw) / CELL); b++) {
+          if (G === grid) coarse[at256(a * CELL, b * CELL)] = 1;
           const k = key(a, b); (G.get(k) || G.set(k, []).get(k)).push(s);
         }
     }
@@ -283,51 +286,59 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   }
   // 진입로 안에 놓인 소품(가로등, 볼라드, 가로수 덮개 등) 숨기기: 인스턴스 위치가 진입로 노면 안이면 크기 0
   // 행렬이 바뀐 메시만 다시 보고, 매 프레임 움직이는 메시(차량, 보행자: 0.4 초 사이 버전이 여러 번 오름)는 멈출 때까지 건너뛴다
-  const seen = new WeakMap();
+  const seen = new WeakMap(); // mesh -> { o, v: version last looked at, b: 1 while it keeps changing }, kept across the list rebuilds
   // 인스턴스 메시 목록은 0.4 초마다 새로 모으고, 버전 확인은 매 프레임 (소품이 다시 놓인 그 프레임에 숨김)
   // 한 프레임에 4 ms까지만 보고, 다 못 보면 다음 프레임에 이어서 본다(빠르게 날 때 소품이 한꺼번에 다시 놓이면 수십 ms 걸렸다)
-  let ims = [], hi = 0, sV = [], sB = [];
-  let cur = null;
-  // the state of each listed mesh also lives in arrays beside ims (no WeakMap lookup or array per mesh per frame); the WeakMap
-  // keeps it across the 0.4 s list rebuilds
-  const mark = (o, v, b, c = ims[hi] === o ? hi : ims.indexOf(o)) => { seen.set(o, [v, b]); if (c >= 0) { sV[c] = v; sB[c] = b; } };
+  let ims = [], hi = 0, cur = null;
   function hideProps(full) {
     if (!scene || !grid.size && !inT) return;
     // The far skyline is already masked by near tiles. Its packed draw
     // slots move with the view and must not receive persistent prop edits.
     if (full) {
-      ims = []; scene.traverse(o => { if (o.isInstancedMesh && o.name !== 'seoul-skyline') ims.push(o); });
-      sV.length = sB.length = ims.length;
-      for (let c = 0; c < ims.length; c++) { const l = seen.get(ims[c]); sV[c] = l ? l[0] : -9; sB[c] = l ? l[1] : 0; }
+      ims = []; scene.traverse(o => {
+        if (!o.isInstancedMesh || o.name === 'seoul-skyline') return;
+        let r = seen.get(o); if (!r) seen.set(o, r = { o, v: -9, b: 0 });
+        ims.push(r);
+      });
     }
     const t0 = performance.now();
     // 인스턴스가 많은 메시(원거리 상자 2만여 개 등) 하나를 한 번에 훑으면 17 ms까지 걸려, 64개마다 시간을 보고 넘으면 다음 호출에서 이어 간다
-    const scan = (o, i, v) => {
-      const im = o.instanceMatrix, a = im.array, e = o.matrixWorld.elements;
+    const scan = (r, i, v) => {
+      const o = r.o, im = o.instanceMatrix, a = im.array, e = o.matrixWorld.elements;
       for (; i < o.count; i++) {
-        if ((i & 63) === 63 && performance.now() - t0 > 4) { cur = { o, i, v }; return false; }
+        if ((i & 63) === 63 && performance.now() - t0 > 4) { cur = { r, i, v }; return false; }
         const k = i * 16, x = a[k + 12], y = a[k + 13], z = a[k + 14], wx = e[0] * x + e[4] * y + e[8] * z + e[12], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (!inT && !coarse[at256(wx, wz)]) continue; // no ramp within 256 m: most of the country
         if (!a[k] && !a[k + 1] && !a[k + 2]) continue;
-        if (rampY(wx, wz, Infinity) < Infinity || (inT && segY(inT.G, wx, wz) != null)) { for (let j = 0; j < 11; j++) a[k + j] = 0; if (im.version === v) im.needsUpdate = true, v++; else im.needsUpdate = true; }
+        if (segY(grid, wx, wz) != null || (inT && segY(inT.G, wx, wz) != null)) { for (let j = 0; j < 11; j++) a[k + j] = 0; if (im.version === v) im.needsUpdate = true, v++; else im.needsUpdate = true; }
       }
-      cur = null; mark(o, v, 0); return true;
+      cur = null; r.v = v; r.b = 0; return true;
     };
-    if (cur && !scan(cur.o, cur.i, cur.v)) return;
+    if (cur && !scan(cur.r, cur.i, cur.v)) return;
     for (let c = 0; c < ims.length && ((c & 15) || performance.now() - t0 < 4); c++) {
-      const o = ims[hi = (hi + 1) % ims.length];
+      const r = ims[hi = (hi + 1) % ims.length];
       // 바뀌지 않았으면 그대로, 많이 바뀌는 중이면 멈출 때까지 기다렸다가 본다
-      const ver = o.instanceMatrix.version, lv = sV[hi], lb = sB[hi];
-      if (ver === lv && !lb) continue;
-      if (ver - lv > 3 && lv >= 0) { if (ver !== lv || !lb) mark(o, ver, 1, hi); continue; }
-      if (lb && !full) continue;
-      mark(o, ver, 0, hi);
-      if (!scan(o, 0, ver)) return;
+      const ver = r.o.instanceMatrix.version, lv = r.v;
+      if (ver === lv && !r.b) continue;
+      if (ver - lv > 3 && lv >= 0) { r.v = ver; r.b = 1; continue; }
+      if (r.b && !full) continue;
+      r.v = ver; r.b = 0;
+      if (!scan(r, 0, ver)) return;
     }
   }
   // Hand-fitted mouths in road-structs.js keep their own walls: Mangwon, Jamsu, the paired Umyeon north ends
   const at = (p, x, z) => abs(p[0] - x) < .3 && abs(p[1] - z) < .3;
   const special = a => mangwon(a.tu.P[0]) || at(a.tu.P[0], 1864.8, 6372.3) ? Infinity : a.tu.P.some(p => at(p, 3019.2, 9305.9) || at(p, 3011.2, 9308.9)) && a.z < 9600 ? 130 : 0;
   const detail = THREE && scene ? createTunnelDetail({ THREE, scene, streamer }) : null;
+  // The portals that can matter around Q. Picked again every 60 m, in the order of L.
+  let close = [], cx = Infinity, cz = Infinity, cn = -1;
+  const portalsBy = Q => {
+    if (cn !== L.length || !(abs(Q.x - cx) < 60 && abs(Q.z - cz) < 60)) {
+      cx = Q.x; cz = Q.z; cn = L.length;
+      close = L.filter(a => abs(a.x - cx) < 70 + a.hw && abs(a.z - cz) < 70 + a.hw);
+    }
+    return close;
+  };
   let cd = 0, tHole = 0, trip, firstMask = true, pend = [];
   const holes = streamer.holes, near = [];
   // 추적 카메라가 낮은 갱문을 관통하지 않도록 타깃부터 눈까지 검사한다.
@@ -425,7 +436,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       }
       // 나란한 터널은 입구 범위가 겹친다. 첫 번째가 아니라 차가 따라온 축을 고른다.
       let nearest = Infinity, choice = null, progress = 0;
-      for (const a of L) {
+      for (const a of portalsBy(Q)) {
         const dx = Q.x - a.x, dz = Q.z - a.z, s = dx * a.ux + dz * a.uz;
         if (s < -8 || s > 8 || Q.y > a.y + 3) continue;
         if (s < .2 && (st.mode !== 'drive' || a.t === 8 || Q.y < a.y - 3)) continue;

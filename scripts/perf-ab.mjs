@@ -47,7 +47,10 @@ const GL = `(() => {
   wrap('texStorage2D', storage); wrap('texStorage3D', storage);
   wrap('deleteTexture', x => tex.delete(x));
   window.__glBytes = () => { let b = 0, t = 0; for (const v of buf.values()) b += v; for (const m of tex.values()) for (const k in m) t += m[k]; return [b, t]; };
-  for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) P[k] = () => {};
+  // Draws inside an occlusion query stay real. Without them the texture encoder (lib/tex-pack.js) sees no pixels and reads every score back, which stalls.
+  let query = false;
+  wrap('beginQuery', () => { query = true; }); wrap('endQuery', () => { query = false; });
+  for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) { const real = P[k]; P[k] = function (...a) { if (query) real.apply(this, a); }; }
   const ext = P.getExtension;
   P.getExtension = function (n) { const e = ext.call(this, n); if (n === 'WEBGL_multi_draw' && e) for (const k of ['multiDrawElementsWEBGL', 'multiDrawArraysWEBGL', 'multiDrawElementsInstancedWEBGL', 'multiDrawArraysInstancedWEBGL']) e[k] = () => {}; return e; };
   Math.random = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(42);

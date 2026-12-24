@@ -314,7 +314,42 @@ function open(group) {
   };
   page.mesh.onBeforeRender = (r, ...a) => can(r) && onBeforeRender(r, ...a);
   page.mesh.onBeforeShadow = (r, ...a) => can(r) && onBeforeShadow(r, ...a);
-  for (const e of sources) if (!e.other) e.mesh.layers.mask = 0; // the page draws it; children of the mesh are still drawn
+  const hand = () => { for (const e of sources) if (!e.other) e.mesh.layers.mask = 0; }; // the page draws it; children of the mesh are still drawn
+  if (!warm(group, page, () => { group.hidden = false; page.mesh.visible = true; hand(); })) hand();
+}
+
+// A page draws its material as a batched mesh, a shader no instanced mesh has needed. Made on first sight, it held the frame
+// (10 to 60 ms for each new kind of prop on a phone without background compiling, 15 kinds on a walk through Gangnam).
+// Ask for it now and change over a few frames later, when the graphics process has linked it. Meanwhile the props stay on their
+// usual meshes if those have drawn already, or wait unseen if they are new. A shader that has drawn before changes over at once.
+// Tiers of a split mesh (traffic) often wait empty until the first vehicle: asking for their shader now leaves the link done by then.
+// Traffic makes its tiers before the game is handed out (window.__game): those ask once it is.
+const linked = new WeakSet(), WARM_FRAMES = 4, WARM_MS = 4000, early = [];
+function ask(mesh, scene) {
+  const g = globalThis.__game, r = g?.renderer;
+  if (!g && typeof document !== 'undefined') {
+    if (early.push([mesh, scene]) === 1) { const t = setInterval(() => { if (globalThis.__game) { clearInterval(t); for (const [m, s] of early.splice(0)) if (m.parent) ask(m, s); } }, 250); }
+    return null;
+  }
+  if (!r?.compile || !r.properties || !g.camera || r.isWebGPURenderer) return null;
+  try { r.compile(mesh, g.camera, scene); return r.properties.get(mesh.material).currentProgram; } catch { return null; }
+}
+function warm(group, page, go) {
+  const r = globalThis.__game?.renderer, mesh = page.mesh;
+  if (!r?.properties || typeof requestAnimationFrame !== 'function' || r.extensions?.has?.('WEBGL_multi_draw') === false) return false;
+  const had = !!r.properties.get(mesh.material).currentProgram && !group.hidden;
+  const p = ask(mesh, group.scene);
+  if (!p?.program || linked.has(p)) return false;
+  mesh.visible = false;
+  if (!had) { group.hidden = true; for (const e of group.sources) if (!e.other) e.mesh.layers.mask = 0; }
+  const t0 = performance.now(); let n = 0;
+  const poll = () => {
+    if (group.page !== page) return;
+    if ((++n < WARM_FRAMES || p.isReady?.() === false) && performance.now() - t0 < WARM_MS) return void requestAnimationFrame(poll);
+    linked.add(p); go();
+  };
+  requestAnimationFrame(poll);
+  return true;
 }
 
 function splitLevels({ THREE: given, scene, mesh, hi, far, get }) {
@@ -336,7 +371,7 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     m.name = (mesh.name || 'prop') + ['-hi', '-std', '-far'][level]; m.count = 0; m.boundingSphere = new THREE.Sphere(); m.raycast = () => {};
     m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
     m.renderOrder = mesh.renderOrder;
-    (mesh.parent || scene).add(m); seen = [];
+    (mesh.parent || scene).add(m); seen = []; ask(m, scene);
     if (level === STD) mesh.layers.mask = 0;
   };
   if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();

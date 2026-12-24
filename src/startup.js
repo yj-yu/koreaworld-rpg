@@ -28,6 +28,19 @@ export function startWhenReady(open, prepare, avatar, limit = 10000) {
   return city.finally(enter);
 }
 
+// Apply the link at first paint, even if dressing or loading a nearby model
+// times out. A later completion must not turn a camera the player has moved.
+export function faceArrival(st, pick, params, toXZ) {
+  const bearing = params.get('bearing');
+  if (!pick || !/^\d{1,3}$/.test(bearing) || +bearing >= 360 ||
+    pick.lat !== +params.get('lat') || pick.lon !== +params.get('lon')) return;
+  const [x, z] = toXZ(pick.lat, pick.lon);
+  if (!(Math.hypot(st.pos.x - x, st.pos.z - z) < 2)) return;
+  st.camYaw = -bearing * Math.PI / 180;
+  st.yaw = st.camYaw + Math.PI;
+  st.camPitch = Math.PI / 180;
+}
+
 // 첫 렌더가 GPU에서 늦게 끝나면 파란 대역만 찍힌 장면이 로딩창 뒤에 남는다.
 // 원래 대역만 가리고, 화면을 연 뒤에도 응답이 없을 때만 되살린다.
 export function hideStandIn(host, avatar) {

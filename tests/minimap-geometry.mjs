@@ -2,6 +2,7 @@
 // These recorders observe drawing inputs, including the worker boundary.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { install as installSchedule } from '../public/npc/goal-pin.js';
 import { drawExitNumbers } from '../public/app-ext/subway.js';
 import { makeMiniBase } from '../src/map-base.js';
 import { paintStreets } from '../src/map-ink.js';
@@ -83,7 +84,9 @@ class Surface {
   arc(...args) {
     this.events.push(['arc', ...args]);
   }
-  setLineDash() {}
+  setLineDash(dash) {
+    if (dash.length) this.events.push(['dash', dash]);
+  }
   clearRect() {}
   fillRect() {}
   rect() {}
@@ -240,6 +243,110 @@ for (const [mode, radius] of [
   map.locate();
   assert.equal(map.scope, 'korea', 'locate returns to the player after browsing a distant area');
   map.toggleBig();
+}
+
+// Clear the waypoint chosen in the expanded map test.
+map.dest = null;
+
+// At the station centre a player and an identically located landmark used
+// to leave no room on any side for the station name.
+map.addStation({ kind: 'station', name: '강남', x, z });
+mini.events.length = 0;
+map.drawMini({ pos: { x, z }, mode: 'walk', camYaw: 0, yaw: Math.PI }, null, true);
+assert.ok(mini.events.some(([k, s]) => k === 'text' && s === '강남역'));
+
+// English labels that cannot fit on one line keep both parts of the name.
+window.__i18n = { on: true, place: () => "Seoul Nat'l Univ. Venture Town Station" };
+let measurements = 0;
+mini.measureText = s => { measurements++; return { width: s.length * 16 }; };
+mini.events.length = 0;
+map.drawMini({ pos:{x,z}, mode:'walk', camYaw:0, yaw:Math.PI }, null, true);
+assert.deepEqual(mini.events.filter(([k,s]) => k === 'text' && s !== 'N').map(e => e[1]),
+  ["Seoul Nat'l Univ.", 'Venture Town Stn.']);
+const initialCount = measurements;
+assert.ok(initialCount > 0);
+map.drawMini({ pos:{x,z}, mode:'walk', camYaw:.1, yaw:Math.PI }, null, true);
+assert.equal(measurements, initialCount, 'panning reuses text widths');
+document.body.classList.contains = s => s === 'mb-touch';
+map.drawMini({ pos:{x,z}, mode:'walk', camYaw:.2, yaw:Math.PI }, null, true);
+assert.ok(measurements > initialCount, 'the touch font is measured separately');
+document.body.classList.contains = () => false;
+delete mini.measureText;
+delete window.__i18n;
+
+// All five destinations due north. Include the real schedule layer and
+// exercise the car offset. Check actual drawn arrows and distance labels.
+{
+  const north = (d) => ({ x, z: z - d });
+  const life = { pin: { ...north(3200), via: north(550) } };
+  installSchedule({ npc: { life } });
+  window.__miniLayers = globalThis.__miniLayers;
+  map.mission = () => north(990);
+  map.phoneGoal = north(1600);
+  map.dest = north(2600);
+  for (const camYaw of [0, .4, Math.PI, -1.7]) {
+    mini.events.length = 0;
+    map.drawMini({ pos: { x, z }, mode: 'drive', camYaw, yaw: camYaw + Math.PI }, null, true);
+    const rim = mini.events.filter(([k, u, v]) => k === 'origin' && Math.abs(Math.hypot(u-230, v-230)-200)<.01);
+    assert.equal(rim.length, 5, 'every destination has an arrow');
+    const compass = mini.events.find(([k, s]) => k === 'text' && s === 'N');
+    const reserved = [compass.slice(2)];
+    for (const [, u, v] of rim) {
+      for (const [a, b] of reserved) assert.ok(Math.hypot(u-a, v-b) >= 56);
+      reserved.push([u, v]);
+    }
+    const distances = mini.events.filter(([k, s]) => k === 'text' && /^(550m|3\.2km)$/.test(s));
+    assert.equal(distances.length, 2, 'via and final distances');
+    const [[, , ax, ay], [, , bx, by]] = distances;
+    assert.ok(Math.abs(ax-bx) >= 99 || Math.abs(ay-by) >= 29, 'distance captions do not cover one another');
+    for (const [, s, u, v] of distances) {
+      const w = mini.measureText(s).width / 2;
+      for (const [a, b] of reserved) assert.ok(Math.abs(u-a)>w+18 || Math.abs(v-b)>31, 'distance covers a marker');
+    }
+  }
+  // The phone trip is the second goal in the list. Its next turn and
+  // distance stay readable, while the quest and search keep their pins.
+  life.pin = null;
+  const walk = { pos: { x, z }, mode: 'walk', camYaw: 0, yaw: Math.PI };
+  map.phoneGoal = { x:x+74, z };
+  const pts = [[x,z], [x,z-46], [x+74,z-46], [x+74,z]];
+  map.walkRoute = () => ({pts, i:1});
+  map.moving = g => g === map.phoneGoal;
+  mini.events.length = 0;
+  map.drawMini(walk, null, true);
+  const path = mini.events.find(([k, p, , c]) => k === 'stroke' && c === '#2563eb' && p.lines[0]?.length === pts.length);
+  assert.ok(path, 'active phone trip draws its route');
+  for (const [i,[u,v]] of path[1].lines[0].entries()) {
+    close(u, 230 + (pts[i][0]-x)*230/185);
+    close(v, 230 + (pts[i][1]-z)*230/185);
+  }
+  assert.equal(mini.events.some(([k]) => k === 'dash'), false, 'no competing dashed guides');
+  assert.ok(mini.events.some(([k,s]) => k === 'text' && s === '74m'));
+  const name = mini.events.find(([k,s]) => k === 'text' && s === '강남역');
+  assert.ok(name && name[3] > 230, 'the name leaves the northbound turn clear');
+
+  map.moving = () => false;
+  map.walkRoute = () => null;
+  mini.events.length = 0;
+  map.drawMini(walk, null, true);
+  assert.equal(mini.events.filter(([k]) => k === 'dash').length, 3, 'stopping restores bearings');
+
+  map.mission = () => null;
+  map.phoneGoal = map.dest = null;
+  const active = new Set();
+  mini.parentElement = { classList: {
+    contains: k => active.has(k),
+    toggle: (k, on) => on ? active.add(k) : active.delete(k),
+  }};
+  life.pin = north(400);
+  map.drawMini({...walk, mode:'drive'}, null, true);
+  assert.ok(active.has('tracking'), 'the appointment alone keeps the radar available');
+  life.pin = null;
+  map.drawMini(walk, null, true);
+  assert.ok(!active.has('tracking'), 'no ghost marker after clearing the schedule');
+  delete globalThis.__miniLayers;
+  delete globalThis.__mapLayers;
+  delete window.__miniLayers;
 }
 map.dispose();
 
@@ -398,5 +505,5 @@ base.dispose();
 assert.equal(killed, 2);
 assert.equal(closed, 6);
 console.log(
-  '[PASS] Minimap terrain samples, world anchors, 24 camera poses, exits, streets, eviction and worker hand-off'
+  '[PASS] Minimap terrain samples, world anchors, 24 camera poses, five goals, route priority, exits, streets, eviction and worker hand-off'
 );

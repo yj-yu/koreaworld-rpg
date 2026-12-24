@@ -4,6 +4,7 @@
 //   Shapes come from public/data/nature/rock-domes.json (scripts/nature/rock-domes.mjs): places and metres from OpenStreetMap, planes, joints and
 //   pines ESTIMATED. The stone picture (dark water streaks, joints, edges of shells) is drawn here once, 384 x 384, and is an estimate too.
 import { hash, sculpt, tint } from './kit.js';
+import { aside, give } from '../lib/aside.js';
 const { hypot, sin, cos, PI, max, min, floor, abs } = Math, AREA = [900, -8300], SEEN = 26000, FINE = 1300, SOLID = 420, SIZE = 384;
 export const LIMIT = 15000;
 const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -51,8 +52,16 @@ export function* assemble(D) {
   }
   return { p: new Float32Array(P), a: new Int8Array(A), k: new Uint8Array(K), i: base < 65536 ? new Uint16Array(I) : new Uint32Array(I), groups };
 }
+/** The whole job for the helper worker: the bytes of rock-domes.json in, shape and picture out. Where it has to run on the page it stops every 2 ms until the next frame */
+export async function make(bytes) {
+  const page = typeof document !== 'undefined', run = async steps => {
+    for (let t0 = performance.now(), r; ;) { r = steps.next(); if (r.done) return r.value; if (page && performance.now() - t0 > 2) { await new Promise(requestAnimationFrame); t0 = performance.now(); } }
+  };
+  const M = await run(assemble(JSON.parse(new TextDecoder().decode(bytes)))), px = await run(picture());
+  return give({ M, px }, [M.p, M.a, M.k, M.i, px.stone, px.slope].map(a => a.buffer));
+}
 export function createDomes(env, scene) {
-  const { THREE } = env, BA = THREE.BufferAttribute, U = { uRock: { value: null }, uRockG: { value: null }, uRockSnow: { value: new THREE.Vector3(9999, 0, 0) }, uRockFill: { value: new THREE.Color(0) } }, solids = new Map(); let state = 0, gen = null, step = 0, M = null, mesh = null, sig = '', dead = 0, coll = null;
+  const { THREE } = env, BA = THREE.BufferAttribute, U = { uRock: { value: null }, uRockG: { value: null }, uRockSnow: { value: new THREE.Vector3(9999, 0, 0) }, uRockFill: { value: new THREE.Color(0) } }, solids = new Map(); let state = 0, M = null, mesh = null, sig = '', dead = 0, coll = null;
   function drop(k) { const s = new Set(solids.get(k)), ex = coll?.extra; solids.delete(k); if (ex) { let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } }
   function build(px) {
     const pic = d => { const t = new THREE.DataTexture(d, SIZE, SIZE, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;return t; }; U.uRock.value = pic(px.stone); U.uRockG.value = pic(px.slope);
@@ -105,13 +114,16 @@ if (vRock.w < .5) {
     for (const { q, lv } of use) { const [a, c] = q[lv]; if (n + c > I.length) continue; I.set(M.i.subarray(a, a + c), n); n += c; for (const [e, v] of [[0, q.x], [1, q.z]]) { lo[e] = min(lo[e], v - q.r); hi[e] = max(hi[e], v + q.r); } }
     geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, n); geo.index.needsUpdate = true; geo.setDrawRange(0, n); geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, 500, (lo[1] + hi[1]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], 700) / 2; mesh.visible = true;
   }
-  const work = () => { if (dead) return; const t0 = performance.now(); let r; do r = gen.next(); while (!r.done && performance.now() - t0 < 2); if (!r.done) return void requestAnimationFrame(work); if (step === 0) { M = r.value; step = 1; gen = picture(); requestAnimationFrame(work); } else { build(r.value); state = 2; } };
+  async function load() {
+    const bytes = await (await fetch(new URL('data/nature/rock-domes.json', document.baseURI))).arrayBuffer(), out = await aside(import.meta.url, 'make', [bytes], [bytes]);
+    if (dead) return; M = out.M; requestAnimationFrame(() => { if (!dead) { build(out.px); state = 2; } });
+  }
   return {
     get mesh() { return mesh; }, solids,
     /** called twice a second with the player's place */
     tick(px, pz, lamp) {
       if (hypot(px - AREA[0], pz - AREA[1]) > SEEN) { if (mesh) mesh.visible = false; for (const k of [...solids.keys()]) drop(k); return; }
-      if (!state) { state = 1; env.json('nature/rock-domes.json').then(j => { gen = assemble(j); requestAnimationFrame(work); }, () => {}); }
+      if (!state) { state = 1; load().catch(() => {}); }
       if (state !== 2) return; show(px, pz);
       const g = globalThis.__game, line = g.weather?.snowLine?.(); U.uRockSnow.value.set(Number.isFinite(line) ? line : 9999, Number.isFinite(line) && line < 3000 ? .85 : 0, min(1, max(0, g.weather?.snow || 0, g.weather?.snowCover || 0))); if (lamp) U.uRockFill.value.copy(lamp).multiplyScalar(.12);
       coll = g.streamer.collider;

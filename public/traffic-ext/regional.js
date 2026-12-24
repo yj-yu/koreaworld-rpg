@@ -1,4 +1,4 @@
-import { createNightlife, NIGHT_TAXI, NIGHT_RANK, weekday } from './nightlife.js';
+import { createNightlife, NIGHT_TAXI, NIGHT_RANK, perDay, weekday } from './nightlife.js';
 import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
@@ -895,7 +895,8 @@ export const SEOUL_BUS_NIGHT = [[0, 0.35], [1, 0.02], [4, 0.02], [5, 0.7], [6, 1
 // 연말 막차 연장(서울시 연말 심야 교통대책, 2025-12-15~31 월~토, 공휴일 빼고): 홍대입구, 강남역 등 11곳을 지나는 87개 노선 1,931대가
 //   새벽 1시까지 -> 0~1시에 버스 YE_SHARE(1,931 / 7,400 = 0.26)는 다님. 해마다 비슷한 날짜로 봄(추정). 요일을 고정한 점검은 __game.yearEnd만
 export const YE_BUS = ['1215', '1231'], YE_SHARE = 0.26;
-export const busYearEnd = (t = Date.now(), g = globalThis.__game) => { if (g?.weekday != null) return !!g.yearEnd; const d = t - 2 * 36e5, md = new Date(d + 9 * 36e5).toISOString().slice(5, 10).replace('-', ''); return md >= YE_BUS[0] && md <= YE_BUS[1] && new Date(d + 9 * 36e5).getUTCDay() !== 0 && !holidayOf(d); }; /* 0~2시는 전날 밤 운행 */
+const yearEnd = perDay(t => { const d = t - 2 * 36e5, md = new Date(d + 9 * 36e5).toISOString().slice(5, 10).replace('-', ''); return md >= YE_BUS[0] && md <= YE_BUS[1] && new Date(d + 9 * 36e5).getUTCDay() !== 0 && !holidayOf(d); }, 2 * 36e5); /* 0~2시는 전날 밤 운행 */
+export const busYearEnd = (t = Date.now(), g = globalThis.__game) => (g?.weekday != null ? !!g.yearEnd : yearEnd(t));
 export const seoulBusShare = (h, ye = busYearEnd()) => {
   if (!Number.isFinite(h)) return 1;
   const x = ((h % 24) + 24) % 24, P = SEOUL_BUS_NIGHT;
@@ -979,11 +980,13 @@ export const snowRoads = (wd = weekday(), mode = globalThis.__game?.weather?.mod
 // 여름 휴가 절정(kr-holidays summerPeak 7/25~8/10) 시내 교통량: 서울시 2018 주간 교통량(만 대) 6월 평균 307에서 8월 1주 286, 2주 292로
 //   줄어든 비의 평균 약 0.94(내손안에서울 2019-07-25). 지방 도시도 같은 비(단순화). __game.weekday로 요일을 정한 점검에서는 __game.summer가 있을 때만
 export const SUMMER_ROADS = 0.94;
-export const summerRoads = (now = Date.now(), g = globalThis.__game) => (g?.weekday != null ? !!g.summer : summerPeak(now)) ? SUMMER_ROADS : 1;
+const summerDay = perDay(summerPeak);
+export const summerRoads = (now = Date.now(), g = globalThis.__game) => (g?.weekday != null ? !!g.summer : summerDay(now)) ? SUMMER_ROADS : 1;
 // 미세먼지 비상저감조치 날 교통량: 서울시 2019-03-02~08 발령 주와 평상 주 비교(104 지점, 내손안에서울 2019-04-03) 평일 -0.8%, 주말 -4.4%.
 //   발령 날은 weather liveData.planDay(한국 날짜, 실황 예보나 평년 모형). 지방 도시도 같은 비(단순화). __game.weekday로 고정한 점검은 __game.dustPlan만
 export const PLAN_ROADS = { wd: 0.992, we: 0.956 };
-export const planDay = (now = Date.now(), g = globalThis.__game) => g?.weekday != null ? !!g.dustPlan : g?.weather?.liveData?.planDay === new Date(now + 9 * 36e5).toISOString().slice(0, 10);
+const isoDay = perDay(t => new Date(t + 9 * 36e5).toISOString().slice(0, 10));
+export const planDay = (now = Date.now(), g = globalThis.__game) => g?.weekday != null ? !!g.dustPlan : g?.weather?.liveData?.planDay === isoDay(now);
 export const planRoads = (wd = weekday(), now = Date.now(), g = globalThis.__game) => planDay(now, g) ? (wd === 0 || wd === 6 ? PLAN_ROADS.we : PLAN_ROADS.wd) : 1;
 export const LUNAR_ROADS = { seoul: [1, 0.75, 0.55], kr: [1, 0.95, 0.8] };
 let lpT = -1e9, lpV = 0;

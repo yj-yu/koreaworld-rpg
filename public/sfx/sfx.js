@@ -17,7 +17,7 @@ export const CUES = ['horn', 'horn_street', 'kiosk_tap', 'card_pay', 'shop_chime
 export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioContext || globalThis.webkitAudioContext, doc = globalThis.document, base = doc?.baseURI, fetchFn = globalThis.fetch?.bind(globalThis), raf = globalThis.requestAnimationFrame?.bind(globalThis) } = {}) {
   let ctx = null, master = null, on = false, frame = 0, manifest = null, noise = null;
   const bufs = new Map(), loading = new Map(), loops = {}, targets = new WeakMap(), lastV = new WeakMap();
-  let lastPhase = NaN, lastT = 0, airT = 0, lastMode = '', lastAir = false, lastFlash = 0, lastSwim = false, lastStroke = 0, lastVy = 0, lastWreck = false, jets = [], lastImpact = {}, lastRide = false, lastChute = false, heliObj = null, heliLook = 0, lastDoor = -1e9, siren = null, nearT = 0, street = null, reacts = null, wasGround = true, lastCrash = -Infinity, lastSpeed = 0, stepI = 0, roofT = 0, roofed = false, roofX = NaN, roofZ = NaN;
+  let lastPhase = NaN, lastT = 0, airT = 0, lastMode = '', lastAir = false, lastFlash = 0, lastSwim = false, lastStroke = 0, lastVy = 0, lastWreck = false, jets = [], lastImpact = {}, lastRide = false, lastChute = false, heliObj = null, heliLook = 0, lastDoor = -1e9, siren = null, nearT = 0, street = null, reacts = null, wasGround = true, lastCrash = -Infinity, lastSpeed = 0, stepI = 0, roofT = 0, roofed = false, roofX = NaN, roofZ = NaN, worldAt = 0;
 
   const ensure = () => {
     if (!AC) return null;
@@ -58,7 +58,9 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     const end = synth(g, t); setTimeout(() => g.disconnect(), (end - ctx.currentTime) * 1e3 + 200);
   }
   // MP3 는 앞뒤에 인코더 무음을 붙인다. 고리는 이음매가 맞춰져 있으니 그 무음만 빼고 돌린다(초)
-  function edges(b) {
+  const seams = new WeakMap(); // 같은 표본은 한 번만 훑는다
+  function edges(b) { let e = seams.get(b); if (!e) seams.set(b, e = findEdges(b)); return e; }
+  function findEdges(b) {
     const d = b.getChannelData(0), n = d.length; let i = 0, j = n - 1;
     while (i < n && Math.abs(d[i]) < 1e-3) i++;
     while (j > i && Math.abs(d[j]) < 1e-3) j--;
@@ -274,8 +276,9 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       quiet(name === 'heli' ? 'plane' : 'heli');
     } else { quiet('heli'); quiet('plane'); }
 
-    // 여객기와 둘레의 열차, 배, 농기계. 지하철 안에서는 바깥이 들리지 않는다
-    if (st.metro) world.stop(); else world.step(now, dt, driving || flying ? car.pos : P, (indoor || st.hallEye) && !st.airRide ? .2 : driving ? .6 : 1);
+    // 여객기와 둘레의 열차, 배, 농기계. 지하철 안에서는 바깥이 들리지 않는다.
+    // 고리는 천천히 바뀌니 0.05초마다. 항공기를 타면 바퀴가 닿는 일이 한 화면에만 적히므로 화면마다
+    if (st.metro) world.stop(); else if (flying || st.airRide || now >= worldAt) { worldAt = now + 50; world.step(now, dt, driving || flying ? car.pos : P, (indoor || st.hallEye) && !st.airRide ? .2 : driving ? .6 : 1); }
 
     // 부러진 소화전 물줄기: 물보라 그림(road-effects, 6초)과 같은 동안, 가장 가까운 것 하나, 끝 1초는 줄어듦
     let jet = 0;

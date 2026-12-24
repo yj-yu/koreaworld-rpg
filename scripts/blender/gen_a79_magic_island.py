@@ -752,19 +752,10 @@ def main_bridge():
     for d in (1.1, -1.1):
         u, w = f.at(1.2, 0, d), f.at(f.L - 1.2, 0, d)
         parapet((u[0], u[2]), (w[0], w[2]), y + .5, y + .5, WHITE, False)
-    # glazed vault over the road
-    p, q = (-74.5, -130.4), (-57.5, -88.5)
-    f, n, m = Face(p, q), 8, 9
-    a = lambda s, t, r: (lambda c: (c[0], deck_y(c[2]) + .2 + r * 1.12 * math.sin(math.pi * t / n), c[2]))(f.at(s, 0, -r * math.cos(math.pi * t / n)))
-    for i in range(m):
-        s0, s1 = f.L * i / m, f.L * (i + 1) / m
-        for t in range(n):
-            col = 0x9fb0b6 if t not in (0, n - 1) else 0xc3c6c2
-            q4 = [a(s0, t, 4.6), a(s1, t, 4.6), a(s1, t + 1, 4.6), a(s0, t + 1, 4.6)]
-            quad('rail', *q4[::-1], col, f.L / m, .85)
-    for s in (0, f.L):
-        for t in range(n):
-            beam(a(s, t, 4.75), a(s, t + 1, 4.75), .5, .5, 0xd8d6cf)
+    # the glass tunnel over the road belongs to the indoor park (scripts/gen-lotte-adventure.mjs)
+    # a strip just under the pavement, too low to touch anyone: no street lamp is set where its pole would come up through the deck
+    c = Face((-74.0, -107.0), (-57.4, -113.8))
+    solid([(p[0], p[2]) for p in (c.at(0, 0, .5), c.at(c.L, 0, .5), c.at(c.L, 0, -.5), c.at(0, 0, -.5))], 2.9)
     # banners on lamp posts along the deck
     for i in range(3, 11):
         z = Z0 + (Z1 - Z0) * (.36 + .058 * i)
@@ -795,9 +786,12 @@ def lamp(x, z, y=G, banner=None):
 
 def monorail():
     pts, path = DATA['monorail'], []
+    # both ends run on into the indoor park, above the glass tunnel over the road
+    into = lambda a, b: (a[0] + (a[0] - b[0]) * 6 / math.dist(a, b), a[1] + (a[1] - b[1]) * 6 / math.dist(a, b))
+    pts = [into(pts[0], pts[1]), *pts, into(pts[-1], pts[-2])]
     for x, z in pts:
-        t = min(1, max(0, (z + 118) / 100))
-        path.append((x, 15.2 + (9.6 - 15.2) * t, z))
+        t = min(1, max(0, (z + 106) / 88))
+        path.append((x, 16.6 + (9.6 - 16.6) * t, z))
     path = smooth_path(path, 8.5)
     for i, (a, b) in enumerate(zip(path, path[1:])):
         beam(a, b, .8, .8, RAIL)

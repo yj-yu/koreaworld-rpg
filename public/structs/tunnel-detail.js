@@ -400,7 +400,7 @@ export function createTunnelDetail({ THREE, scene, streamer }) {
       yield;
       if (a.tu.t === 8 || !a.tu.ends[0] || !a.tu.ends[1]) { a.plain = true; continue; }
       // two bores joined under ground: no face between them
-      a.face = !portals.some(b => b !== a && b.tu !== a.tu && hypot(b.x - a.x, b.z - a.z) < 4 && b.ux * a.ux + b.uz * a.uz < -.5);
+      a.face = !portals.some(b => abs(b.x - a.x) < 4 && b !== a && b.tu !== a.tu && hypot(b.x - a.x, b.z - a.z) < 4 && b.ux * a.ux + b.uz * a.uz < -.5);
     }
     for (const tu of tunnels) { if (tu.ends) tu.pair = tu.t === 2 ? borePair(tubes, tu) : null; yield; }
     for (const a of portals) {

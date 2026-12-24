@@ -38,18 +38,20 @@ export function install(G) {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - s * 1.6, s * .4, 0, 7); g.fill();
   }
   // 미니맵: g(2D 문맥, 단위 변환), pt(x, z) -> 캔버스 [x, y], hR(원 반지름), st(플레이어 상태)
-  function mini(g, pt, hR, st) {
+  function mini(g, pt, hR, st, { reserve, fit, compact, following, protect } = {}) {
     const L = life(), P = L?.pin;
-    if (!P || !Number.isFinite(P.x)) { R.pts = null; return; }
-    const t = P.via || P, px = st.pos.x, pz = st.pos.z;
-    replan(t, st);
+    if (!P || !Number.isFinite(P.x + P.z)) { R.pts = null; return; }
+    const via = P.via && Number.isFinite(P.via.x + P.via.z) ? P.via : null;
+    const t = via || P, px = st.pos.x, pz = st.pos.z;
+    if (!following) replan(t, st);
     g.save();
     g.beginPath(); g.arc(hR, hR, hR - 2, 0, 7); g.clip();
-    if (R.pts && R.key === keyOf(t) && st.mode === 'walk') {
+    if (!following && R.pts && R.key === keyOf(t) && st.mode === 'walk') {
       // 지나온 앞부분은 빼고 플레이어 자리에서 그린다
       let i0 = 0, bd = Infinity;
       R.pts.forEach((q, i) => { const d = hypot(q[0] - px, q[1] - pz); if (d < bd) { bd = d; i0 = i; } });
       const pts = [[px, pz], ...R.pts.slice(i0 + 1)];
+      protect?.(pts, 1);
       g.lineCap = g.lineJoin = 'round';
       for (const [w, c] of [[11, 'rgba(255,255,255,.9)'], [6, PIN]]) {
         g.strokeStyle = c; g.lineWidth = w; g.beginPath();
@@ -58,22 +60,50 @@ export function install(G) {
       }
     }
     g.restore();
-    const one = (q, col, s) => {
-      const [x, y] = pt(q.x, q.z), dx = x - hR, dy = y - hR, r = hypot(dx, dy), lim = hR - 26;
-      if (r <= lim) return marker(g, x, y, col, s);
-      // 원 밖: 가장자리에 바깥을 가리키는 화살표와 거리
-      const ux = dx / r, uy = dy / r, ex = hR + ux * lim, ey = hR + uy * lim, a = atan2(uy, ux);
-      g.save(); g.translate(ex, ey); g.rotate(a);
-      g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.stroke(); g.fill();
+    // Place both symbols before fitting the distance captions. The shared
+    // projection accounts for the car pointer below the centre of the map.
+    function project(q, col, s) {
+      const [x,y] = pt(q.x,q.z);
+      let pin = reserve?.(x,y);
+      if (!pin) {
+        // Older clients that still have the previous map script in cache.
+        const dx=x-hR, dy=y-hR, r=hypot(dx,dy), k=min(1,(hR-26)/(r||1));
+        pin = { x:dx*k, y:dy*k, angle:atan2(dy,dx), off:k<1 };
+      }
+      return { q, col, s, x, y, pin };
+    }
+    const marks = [];
+    if (via) marks.push(project(via, VIA, 10));
+    marks.push(project(P, PIN, 12));
+    g.save();
+    for (const {q,col,s,x,y,pin} of marks) {
+      const ex=hR+pin.x, ey=hR+pin.y;
+      if (!pin.off) {
+        if (hypot(ex-x,ey-y)>1) {
+          g.strokeStyle = col; g.lineWidth = 4;
+          g.beginPath(); g.moveTo(x,y); g.lineTo(ex,ey); g.stroke();
+          g.fillStyle = col; g.beginPath(); g.arc(x,y,6,0,7); g.fill();
+        }
+        marker(g, ex, ey, col, s);
+        continue;
+      }
+      g.save(); g.translate(ex, ey); g.rotate(pin.angle);
+      g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(21, 0); g.lineTo(-14, -17); g.lineTo(-7, 0); g.lineTo(-14, 17); g.closePath(); g.stroke(); g.fill();
       g.restore();
       const m = hypot(q.x - px, q.z - pz), tx = m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
-      g.font = 'bold 22px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const lx = hR + ux * (lim - 36), ly = hR + uy * (lim - 36);
-      g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(tx, lx, ly); g.fillStyle = '#fff'; g.fillText(tx, lx, ly);
-    };
-    if (P.via) one(P.via, VIA, 9);
-    one(P, PIN, 11);
+      const size = compact ? 39 : 29;
+      g.font = 'bold '+size+'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = g.measureText(tx).width/2+6, h = size/2+6, a = atan2(pin.y,pin.x);
+      for (const [r,offset] of [[142,0],[117,0],[143,.32],[143,-.32],[89,0],[124,.62],[124,-.62]]) {
+        const lx=hR+r*Math.cos(a+offset), ly=hR+r*Math.sin(a+offset);
+        if (fit && !fit(lx,ly,w,h)) continue;
+        g.lineWidth = compact ? 10 : 8; g.strokeStyle = '#102039'; g.strokeText(tx,lx,ly);
+        g.fillStyle = col === VIA ? '#9ce7ff' : '#97ffcd'; g.fillText(tx,lx,ly);
+        break;
+      }
+    }
+    g.restore();
   }
   // 큰 지도(M): 같은 핀
   function big(g, X, Z) {

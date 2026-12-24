@@ -11,7 +11,7 @@
 //   scene.userData.streetGoods, so that air conditioners and shop tables (shop-ac.js) do not stand in it.
 //   Pieces larger than 20 m across are left alone (a whole welded canopy is not cut in half).
 // Out of the main bundle (public/props-ext, loaded by sign-extras.js); it polls the hero landmark group every 2 s.
-import { drawSets, findSets, SERVES, settle } from './cafe-terraces.js';
+import { drawSets, findSets, SERVES, settle, warmSets } from './cafe-terraces.js';
 import { drawPlanters, dress, findPlanters } from './street-planters.js';
 const NAME = /^lm-near-.*-street$/, MAXW = 20, LOW = 4.5;
 
@@ -23,18 +23,29 @@ export function createStreetClear({ THREE }, scene) {
   // Pieces on the same stall often ask about the same few metres of
   // street. Share a candidate list within one job. The original 30 m
   // window and the final kerb distance still apply per piece.
+  // cache: { cells, q }; q counts the road queries, so the caller can
+  // end its slice after one. A shared list keeps each segment's extent.
   function onCar(st, cache, x, z) {
     const cx = Math.floor(x / 10) * 10 + 5, cz = Math.floor(z / 10) * 10 + 5;
     const key = cx + ',' + cz;
-    let roads = cache.get(key);
+    let roads = cache.cells.get(key), box;
     if (!roads) {
+      cache.q++;
       // The upper edge of this cell can touch a new 500 m tile. Avoid
       // pulling in a neighbouring tile the original query did not see.
       if ((cx + 35) % 500 === 0 || (cz + 35) % 500 === 0) roads = st.roadSegsAround(x, z, 30, 4);
-      else { roads = st.roadSegsAround(cx, cz, 35, 4); cache.set(key, roads); }
+      else {
+        roads = st.roadSegsAround(cx, cz, 35, 4);
+        box = new Float64Array(roads.length * 4);
+        roads.forEach((s, i) => box.set([Math.min(s.ax, s.bx), Math.max(s.ax, s.bx), Math.min(s.az, s.bz), Math.max(s.az, s.bz)], i * 4));
+        cache.cells.set(key, roads = { roads, box });
+      }
     }
-    for (const s of roads) {
-      if (Math.min(s.ax, s.bx) > x + 30 || Math.max(s.ax, s.bx) < x - 30 ||
+    if (roads.box) ({ roads, box } = roads);
+    for (let i = 0; i < roads.length; i++) {
+      const s = roads[i];
+      if (box) { if (box[i * 4] > x + 30 || box[i * 4 + 1] < x - 30 || box[i * 4 + 2] > z + 30 || box[i * 4 + 3] < z - 30) continue; }
+      else if (Math.min(s.ax, s.bx) > x + 30 || Math.max(s.ax, s.bx) < x - 30 ||
           Math.min(s.az, s.bz) > z + 30 || Math.max(s.az, s.bz) < z - 30) continue;
       const dx = s.bx - s.ax, dz = s.bz - s.az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L));
       if (Math.hypot(s.ax + dx * t - x, s.az + dz * t - z) < s.w / 2 - .2) return true;
@@ -126,7 +137,7 @@ export function createStreetClear({ THREE }, scene) {
     }
     if (pending) return false;
     let cut = 0, kept = 0;
-    const boxes = [], seen = new Set(), roads = new Map();
+    const boxes = [], seen = new Set(), roads = { cells: new Map(), q: 0 };
     const parts = [], terraces = [], planters = [], low = [], lamps = lampParts();
     for (const m of meshes) {
       const P = m.geometry.attributes.position, I = m.geometry.index, n = P.count, par = new Int32Array(n);
@@ -154,13 +165,17 @@ export function createStreetClear({ THREE }, scene) {
       }
       yield;
       const drop = new Set();
+      // a slice ends after 32 pieces, or sooner after a road query
       let np = 0;
       for (const [r, b] of bb) {
-        if ((++np & 31) === 0) yield;
-        const x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, w = Math.max(b[3] - b[0], b[5] - b[2]), gy = g.heightAt(x, z);
+        if (np >= 32) { np = 0; yield; }
+        np++;
+        const q0 = roads.q, x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, w = Math.max(b[3] - b[0], b[5] - b[2]), gy = g.heightAt(x, z);
         if (w > MAXW || !Number.isFinite(gy)) continue;
         lamps.collect(b, x, z, drop, r);
-        if (b[1] - gy < LOW && onCar(st, roads, x, z)) { drop.add(r); continue; }
+        const car = b[1] - gy < LOW && onCar(st, roads, x, z);
+        if (roads.q !== q0) np = 32;
+        if (car) { drop.add(r); continue; }
         if (w > .25 && w < 2.6 && b[4] - b[1] > .2 && b[4] - b[1] < 1.4 && b[1] - gy < .3) low.push([drop, r, [x, z, (b[3] - b[0]) / 2, (b[5] - b[2]) / 2, 0]]);
         // one collider per post (a post is often several pieces: shaft, collar, lamp arm)
         const key = Math.round(x * 3) + ',' + Math.round(z * 3);
@@ -207,13 +222,20 @@ export function createStreetClear({ THREE }, scene) {
       }
       edits.push({ P, moves, g3, index, left });
     }
+    if (terraces.length) yield* warmSets(THREE, terraces);
     // Commit together. If road detail was evicted between slices, a
     // retry still sees the original model. Moving to an existing vertex
     // keeps the original bounding sphere valid.
     if (!under()) return false;
     for (const { P, moves, g3, index, left } of edits) {
       if (index) { g3.index.array.set(index); g3.index.needsUpdate = true; g3.setDrawRange(0, left); }
-      for (let i = 0; i < moves.length; i += 2) {
+      // a plain attribute is copied straight in its array (the same
+      // numbers); interleaved or normalized ones go through get/set as before
+      const A = !P.isInterleavedBufferAttribute && !P.normalized && P.array, w = P.itemSize;
+      if (A) for (let i = 0; i < moves.length; i += 2) {
+        const o = moves[i] * w, k = moves[i + 1] * w;
+        A[o] = A[k]; A[o + 1] = A[k + 1]; A[o + 2] = A[k + 2];
+      } else for (let i = 0; i < moves.length; i += 2) {
         const k = moves[i + 1];
         P.setXYZ(moves[i], P.getX(k), P.getY(k), P.getZ(k));
       }

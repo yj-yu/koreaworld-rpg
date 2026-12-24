@@ -156,21 +156,35 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   };
   const fascT = cTex(fCv, 1), L = 0xff00ff, E = 0x00ff00;
   const sV = [['common', 'attribute float aIdx,aNo;varying float vIdx,vNo;'], ['begin_vertex', 'vIdx=aIdx;vNo=aNo;'], ...SH.subV];
-  // The cell numbers are whole, but a varying comes back a hair under or over: cells 8, 16, 24... then jumped a row back in
-  // floor(v / 8) on some pixels and the name board broke up into specks (Mangwon). Round them first.
-  // White film on the side glass: without its own finish it took the brushed steel of the frame and read black.
+  // A constant instance index can interpolate just below an integer.
+  // At the start of a row (8, 16, ...) that samples the *previous* row.
+  // Round before both the remainder and division, including the side plates.
+  const face = `
+    float film=0.,qB=step(.8,vColor.g*vColor.b-vColor.r);
+    float exitCell=floor(vNo+.5);
+    if(qB>.5) {
+      float nameCell=floor(vIdx+.5);
+      vec2 l=vMapUv;
+      vec2 tile=vec2(mod(nameCell,${FC}.),${FR-1}.-floor(nameCell/${FC}.));
+      diffuseColor.rgb=texture2D(map,(tile+clamp(l,.01,.99))/vec2(${FC}.,${FR}.)).rgb;
+      if(exitCell<62.5 && l.x>.805 && l.x<.91 && l.y>.09 && l.y<.79) {
+        vec2 digit=vec2((l.x-.805)/.105,(l.y-.09)/.7);
+        diffuseColor.rgb=texture2D(uNo,(vec2(mod(exitCell,8.),7.-floor(exitCell/8.))+clamp(digit,.012,.988))/8.).rgb;
+      }
+    }
+  `;
   const sideNumber=`
     if(vColor.r>.98 && vColor.g>.98 && vColor.b<.01) {
-      if(vNo>62.5) discard;
+      if(exitCell>62.5) discard;
       film=1.;
-      vec2 uv=(vec2(mod(cNo,8.),7.-floor(cNo/8.))+clamp(vMapUv,.012,.988))/8.;
+      vec2 uv=(vec2(mod(exitCell,8.),7.-floor(exitCell/8.))+clamp(vMapUv,.012,.988))/8.;
       if(texture2D(uNo,uv).r>.27) discard;
       diffuseColor.rgb=vec3(.94);
     }
   `;
   const sF = [
     ['common', 'varying float vIdx,vNo;uniform sampler2D uNo;'], ['map_fragment', ''],
-    ['color_fragment', 'float film=0.,cId=floor(vIdx+.5),cNo=floor(vNo+.5),qB=step(.8,vColor.g*vColor.b-vColor.r);if(qB>.5)diffuseColor.rgb=texture2D(map,(vec2(mod(cId,' + FC + '.),' + (FR - 1) + '.-floor(cId/' + FC + '.))+clamp(vMapUv,.01,.99))/vec2(' + FC + '.,' + FR + '.)).rgb;vec2 l=vMapUv;if(qB>.5&&vNo<62.5&&l.x>.805&&l.x<.91&&l.y>.09&&l.y<.79)diffuseColor.rgb=texture2D(uNo,(vec2(mod(cNo,8.),7.-floor(cNo/8.))+vec2((l.x-.805)/.105,(l.y-.09)/.7))/8.).rgb;'+sideNumber],
+    ['color_fragment', face+sideNumber],
     ['roughnessmap_fragment', 'roughnessFactor=mix(roughnessFactor,.6,film);'], ['metalnessmap_fragment', 'metalnessFactor*=(1.-qB)*(1.-film);'],
     // The two lamp strips under the roof light the faces turned to the stairs: the inside of the posts and glazing bars, the beams, the
     // portal and the warning strip at the lip. They stood black beside the burning lamps. Strength by eye (estimate).
@@ -311,7 +325,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, sizeOf(x.s,x.e,XB+k)); canI.setMatrixAt(XB + k, _m4); glI.setMatrixAt(XB + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(XB + k, _c); aI.array[XB + k] = x.s._c ?? BL; aN.array[XB + k] = noOf(x.e); };
   const syncX = pos => {
     if (pos) xP = { x: pos.x, z: pos.z }; if (!xP) return false;
-    const nn = []; for (const x of XE) if (x.e[4] !== 0 && Mh(x.x - xP.x, x.z - xP.z) < 900) nn.push(x);
+    const nn = []; for (const x of XE) if (x.e[4] !== 0 && Ma(x.x - xP.x) < 900 && Mh(x.x - xP.x, x.z - xP.z) < 900) nn.push(x);
     if (!nn.length) mapExits = links;
     if (nn.length === xN.length && nn.every((x, k) => x === xN[k])) return false;
     mapExits = nn.concat(links);
@@ -385,15 +399,19 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   }
 
   const sH = new Float64Array(4);
+  let turn = 0;
   function refreshHeights(pos) {
     // Teleports and moving trains call this directly, before the next
     // street-prop tick. The rail index coalesces nearby requests.
     if(pos) scene.userData.railNear?.prepare?.(pos.x,pos.z);
     let ch = syncS(pos) | syncX(pos);
+    // Stations beyond 2 km are not drawn: an eighth of them each time. syncS has already put the ones that came near in a slot.
+    turn = turn + 1 & 7;
     for (const s of stations) {
+      if (s._slot < 0 && (s._i & 7) !== turn) continue;
       let rs = false;
       if (!s._cs && streamer?.isChunkLoaded?.(Mf(s._rx / 500), Mf(s._rz / 500))) { snapSt(s, 1); s._cs = rs = true; }
-      if (sampleTerrainPair) { sH.set([s.exitX, s.exitZ, s.totemX, s.totemZ]); sampleTerrainPair(sH); }
+      if (sampleTerrainPair) { sH[0] = s.exitX; sH[1] = s.exitZ; sH[2] = s.totemX; sH[3] = s.totemZ; sampleTerrainPair(sH); }
       else { sH[0] = hAt(s.exitX, s.exitZ, s.y); sH[1] = hAt(s.totemX, s.totemZ, s.totemY); }
       if (xP && Mh(s.exitX - xP.x, s.exitZ - xP.z) < 900) { sH[0] = onWalk(s.exitX, s.exitZ, sH[0]); sH[1] = onWalk(s.totemX, s.totemZ, sH[1]); }
       if (rs || Ma(sH[0] - s.y) > .04 || Ma(sH[1] - s.totemY) > .04) { s.y = sH[0]; s.totemY = sH[1]; upInst(s); ch = true; }

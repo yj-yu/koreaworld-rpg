@@ -2,7 +2,7 @@ import { regionalAtlas } from './regional-atlas.js';
 import { paintSeoul } from './seoul-atlas.js';
 // 미니맵, 다중 스케일 큰 지도 ([서울, 수도권, 전국] + Zero-Hitch 지형 크롭 + 실시간 스트리밍 도로/라벨 + 초성 검색)
 import { makeMiniBase } from './map-base.js';
-import { placePin } from './map-pins.js';
+import { placePin, drawNames, reserveTurns } from './map-pins.js';
 import { assetUrl, bounds, coverAt, getTerrainOverview, KOREA_WORLD_BOUNDS, mkCv, mkEl, n3 } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_HERO_LANDMARKS } from './districts.js';
 
@@ -20,7 +20,7 @@ export const safeMercator = (la, lo) => {
 };
 
 export function makeMap(manifest, streamer = null, cfg) {
-  const { cov: COV, road: ROAD, cho: CHO, c: C, ext: EU, mb: METRO_B, ord: ORDER, font: FONT, pri: PRI, kc: KC, ico: ICO, kIco: KICO, kKind: KKIND, s: S } = cfg;
+  const { cov: COV, cho: CHO, c: C, ext: EU, mb: METRO_B, ord: ORDER, font: FONT, pri: PRI, kc: KC, ico: ICO, kIco: KICO, kKind: KKIND, s: S } = cfg;
   const mk = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) ||
     (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) ||
     /[ㄱ-ㅎ]/.test(q) && t.replace(/[가-힣]/g, c => CHO[(c.charCodeAt(0) - 44032) / 588 | 0]).includes(q);
@@ -33,8 +33,12 @@ export function makeMap(manifest, streamer = null, cfg) {
     const sx = Mx(1, b.x1 - b.x0), sz = Mx(1, b.z1 - b.z0), s = Mn(.4, pixels / Mx(sx, sz)), w = Mx(64, Mc(sx * s)), h = Mx(64, Mc(sz * s));
     return { b, s, w, h, px: Mx(.45, w / 3600) };
   };
-  const rgb = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
-  const mkCov = (ov, fb) => {
+  // Only the full map needs a lighter fallback while its terrain loads.
+  const light = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const dark = light.map(([r,g,b]) => {
+    return b > g ? [35,84,123] : g > r ? [31,63,60] : [28,43,62];
+  });
+  const mkCov = (ov, fb, rgb = dark) => {
     const use = !!(ov?.cover && (ov.n > 0 || ov.nx > 0 && ov.nz > 0) && ov.cell > 0);
     const x0 = use ? ov.x0 : fb.x0, z0 = use ? ov.z0 : fb.z0, step = use ? ov.cell : Mx(20, Mr(Mx(fb.x1 - fb.x0, fb.z1 - fb.z0) / 480));
     const cw = use ? ov.n || ov.nx : Mx(1, Mc((fb.x1 - fb.x0) / step)), ch = use ? ov.n || ov.nz : Mx(1, Mc((fb.z1 - fb.z0) / step));
@@ -44,21 +48,16 @@ export function makeMap(manifest, streamer = null, cfg) {
       d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255;
     }
     lg.putImageData(img, 0, 0);
-    // A second small land-cover texture keeps the river visible under dark roads.
-    const [night, ctx] = mkCv(cw,ch);
-    for (let k = 0; k < d.length; k += 4) {
-      const water = d[k+2] > d[k+1], green = d[k+1] > d[k];
-      d[k] = water ? 35 : green ? 31 : 28;
-      d[k+1] = water ? 84 : green ? 63 : 43;
-      d[k+2] = water ? 123 : green ? 60 : 62;
-    }
-    ctx.putImageData(img,0,0);
     // coverAt rounds to a sample. The texel centre, not its top left,
     // belongs on the corresponding point of the world grid.
-    return { c, night, x0:x0-step/2, z0:z0-step/2, step, cw, ch };
+    return { c, x0:x0-step/2, z0:z0-step/2, step, cw, ch };
   };
 
-  const seoulLc = mkCov(getTerrainOverview?.(), B);
+  function overviewCover(ov, fb) {
+    let day;
+    return { ...mkCov(ov, fb), get day() { return day ??= mkCov(ov, fb, light).c; } };
+  }
+  const seoulLc = overviewCover(getTerrainOverview?.(), B);
   const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1, inB = (x, z) => inBox(B, x, z);
   const scopeAt = (x, z) => inB(x, z) ? S[21] : inBox(METRO_B, x, z) ? S[22] : S[23];
   let roads = manifest.mapRoads || [];
@@ -161,7 +160,7 @@ export function makeMap(manifest, streamer = null, cfg) {
   function extendKorea(kr) {
     syncCommunity();
     if (!kr || (krAttached && overview === kr.kov)) return false;
-    if (kr.kov) kovLc = mkCov(overview = kr.kov, KOREA_WORLD_BOUNDS);
+    if (kr.kov) kovLc = overviewCover(overview = kr.kov, KOREA_WORLD_BOUNDS);
     if (kr.atlas && !krAttached) {
       catalogue=kr.atlas;
       krAttached = true;
@@ -174,7 +173,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     return krAttached;
   }
 
-  // Night atlas shared by the full map and search. Retain the radar's land colours.
+  // Night atlas shared by the full map and search.
   const atlas = ['#1b2a3e','#245579','#172337','#172337','#ffc961','#61819b','#122035','#17273a','#6e8ca7','#091728','#0b182b','#b7dfff','#bfe3c6','#92acc2','#cedff1','#ffe195','#ffda83','#bfdbfe','#bbf7d0','#c3d6e8'];
   const streets = ['#698ba6','#567790','#475f78','#39516b','#30445b','#30445b','#30445b','#30445b','#4982ac'];
   // Keep clicks tied to the visible image even while newly streamed stations
@@ -297,7 +296,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     const [cv, g] = own ? [big, bg] : mkCv(W, H, { alpha: false });
     if (own) { big.width = W; big.height = H; }
     g.fillStyle = C[isSe ? 0 : 1]; g.fillRect(0, 0, W, H);
-    const drawLc = lc => g.drawImage(lc.night, 0, 0, lc.cw, lc.ch, X(lc.x0), Z(lc.z0), lc.cw * lc.step * scS, lc.ch * lc.step * scS);
+    const drawLc = lc => g.drawImage(lc.c, 0, 0, lc.cw, lc.ch, X(lc.x0), Z(lc.z0), lc.cw * lc.step * scS, lc.ch * lc.step * scS);
     if (isSe) {
       const scale = W / (big.clientWidth || W);
       const { cell, x0, z0 } = manifest.grid || {};
@@ -307,7 +306,7 @@ export function makeMap(manifest, streamer = null, cfg) {
         g.drawImage(terrain,X(x0-cell/2),Z(z0-cell/2),terrain.width*cell*scS,terrain.height*cell*scS);
       } else {
         const lc = seoulLc;
-        g.drawImage(lc.c,X(lc.x0),Z(lc.z0),lc.cw*lc.step*scS,lc.ch*lc.step*scS);
+        g.drawImage(lc.day,X(lc.x0),Z(lc.z0),lc.cw*lc.step*scS,lc.ch*lc.step*scS);
       }
       const placed = paintSeoul(g, { X,Z,scale,s:scS,roads:atlasRoads || roads,places:merged,landmarks:lmPins,
         buildings:manifest.namedBuildings || [],font:FONT,translate:placeText,transit,toXZ,annotations,player:curSt?.pos });
@@ -382,7 +381,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       if(regional.hasGround) {
         g.beginPath();g.rect(0,0,w,Math.max(0,Z(-119000)));g.clip();
       }
-      g.drawImage(lc.c,X(lc.x0),Z(lc.z0),lc.cw*lc.step*s,lc.ch*lc.step*s);
+      g.drawImage(lc.day,X(lc.x0),Z(lc.z0),lc.cw*lc.step*s,lc.ch*lc.step*s);
       g.restore();
     }
     if(pins && b.z0<0 && !streamer?.korea?.north?.routes) {
@@ -565,104 +564,120 @@ export function makeMap(manifest, streamer = null, cfg) {
       n3((dx, dz) => {
         for (const id of lGrid.get((lgx + dx) * 100003 + lgz + dz) || []) {
           const rec = labelRecs[id]; if (st.mode !== 'fly' && rec.kind === 'gu') continue;
-          const d = Mh(rec.x - wx, rec.z - wz); if (d > maxLD) continue;
-          const [qx, qy] = pt(rec.x, rec.z); if (Mh(qx - hR, qy - hR) > hR * .92) continue;
-          const sc = d + rec.pri * 45;
+          const d2 = (rec.x - wx) ** 2 + (rec.z - wz) ** 2;
+          if (d2 > maxLD * maxLD) continue;
+          // Only the driving view has its circle offset from the player.
+          if (oy) {
+            const [qx, qy] = pt(rec.x, rec.z);
+            if ((qx - hR) ** 2 + (qy - hR) ** 2 > (hR * .92) ** 2) continue;
+          }
+          const sc = Math.sqrt(d2) + (rec.kind === S[19] && st.mode === 'walk' ? -1 : rec.pri) * 45;
           if (sc < _pS[MAX_L - 1]) { let p = MAX_L - 1; while (p > 0 && sc < _pS[p - 1]) { _pS[p] = _pS[p - 1]; _pL[p] = _pL[p - 1]; p--; } _pS[p] = sc; _pL[p] = rec; }
         }
       });
-      mg.textAlign = 'center'; mg.textBaseline = 'middle';
-      // Canvas pixels: reserve the player, compass and active route before fitting labels.
-      const boxes = [[hR, hR + oy, 31, 33], [hR + (hR - 20) * sa, hR - (hR - 20) * ca, 14, 16]];
-      // Keep separate channels so a call never erases a mission or a taxi fare.
+      mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.lineJoin = 'round';
+      const compact = D.body.classList.contains('mb-touch');
+      const nx = (hR - 24) * sa, ny = -(hR - 24) * ca;
+      const boxes = [[hR, hR + oy, 34, 36], [hR + nx, hR + ny, 20, 22]];
+      const fit = (x,y,w,h) => {
+        if ((Ma(x-hR)+w)**2 + (Ma(y-hR)+h)**2 > (hR-4)**2) return false;
+        for (const b of boxes) {
+          if (Ma(x-b[0])<w+b[2] && Ma(y-b[1])<h+b[3]) return false;
+        }
+        boxes.push([x,y,w,h]);
+        return true;
+      };
+      // Reserve the compass, the player and every kind of destination on
+      // the same circle. Only symbols move. Paths keep their true bearings.
+      const used = [[nx,ny]];
+      const reserve = (x,y) => {
+        const p = placePin(x-hR,y-hR,oy,hR-30,used);
+        boxes.push([p.x+hR,p.y+hR,27,27]);
+        return p;
+      };
+      const protect = (points,start) => reserveTurns(boxes,pt,hR,hR+oy,points,start);
       const route = api.walkRoute?.(), list = goals();
-      const tracking = list.length>0;
-      if (mini.parentElement?.classList.contains('tracking') !== tracking)
-        mini.parentElement?.classList.toggle('tracking',tracking);
-      const used = [[(hR-20)*sa,-(hR-20)*ca]];
+      const active = list.findIndex(([g]) => api.moving?.(g)), following = active >= 0;
+      if (active > 0) list.unshift(...list.splice(active,1));
       const pins = list.map(([g,color]) => {
         const [x,y] = pt(g.x,g.z);
-        const pin = placePin(x-hR,y-hR,oy,hR-30,used);
-        boxes.push([pin.x+hR,pin.y+hR,26,26]);
-        return {x,y,pin,g,color};
+        return {x,y,pin:reserve(x,y),g,color};
       });
-      const compact = D.body.classList.contains('mb-touch'), size = compact ? 37 : 25;
-      // Anchor the point, not the lettering. Reserve every visible anchor
-      // first so another name can never obscure the actual location.
+      // Anchor station and landmark dots exactly, even when there is no
+      // room for text. A station wins over a landmark at the same junction.
       const labels=[];
       for (const r of _pL) {
-        if(!r) break;
+        if (!r) break;
         const [x,y]=pt(r.x,r.z), lm=r.kind===S[18], station=r.kind===S[19];
         if (lm || station) {
-          if(labels.some(a=>(a.lm||a.station)&&Mh(x-a.x,y-a.y)<13))continue;
-          const color=lm?'#be6910':C[11];
-          dot(mg,x,y,compact?10:8,color);
+          if (labels.some(a => (a.lm || a.station) && Mh(x-a.x,y-a.y)<19)) continue;
+          dot(mg,x,y,compact?10:8,lm?'#faab49':C[11]);
           boxes.push([x,y,10,10]);
         }
         labels.push({r,x,y,lm,station});
       }
-      for(const {r,x,y,lm,station} of labels){
-        const font=mg.font=`${lm ? 800 : 700} ${size}${FONT}`;
-        const text=placeText((compact?r.text.split(',')[0]:r.text).replace(/^★ /,''));
-        const w=mg.measureText(text).width/2+5,h=size/2+4;
-        const color=lm?'#864213':station?C[11]:r.kind==='peak'?C[12]:C[14];
-        // Keep the current side while it fits. Leave space for the player
-        // standing exactly on an entrance, including the approach arrow.
-        const sides=lm||station?[[0,-h-25],[0,h+25],[w+25,0],[-w-25,0]]:[[0,0]];
-        for(let i=0;i<sides.length;i++){
-          const side=((r.side||0)+i)%sides.length;
-          const [dx,dy]=sides[side], tx=x+dx,ty=y+dy;
-          if(Mh(Ma(tx-hR)+w,Ma(ty-hR)+h)>hR-4 ||
-            boxes.some(([bx,by,bw,bh])=>Ma(tx-bx)<w+bw && Ma(ty-by)<h+bh))continue;
-          r.side=side;
-          boxes.push([tx,ty,w,h]);
-          if(dx||dy) {
-            const u=Math.sign(dx),v=Math.sign(dy);
-            mg.beginPath(); mg.moveTo(x+10*u,y+10*v); mg.lineTo(x+24*u,y+24*v);
-            mg.lineWidth=3; mg.strokeStyle=color; mg.stroke();
-          }
-          txt(mg,text,tx,ty,font,6,'#fff',color);
-          break;
-        }
-      }
       if (!fanG) { fanG = mg.createRadialGradient(0, 0, 0, 0, 0, 120); fanG.addColorStop(0, S[10]); fanG.addColorStop(1, S[11]); }
       mg.save(); mg.translate(hR, hR + oy); mg.rotate(ang - camYaw);
       mg.fillStyle = fanG; mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -PI / 2 - .5, -PI / 2 + .5); mg.closePath(); mg.fill(); mg.restore();
-      if (st.mode === 'walk') api.drawExits?.(mg,pt,hR,boxes,compact);
-      if (tracking) {
-        for (const {x,y,pin,g,color} of pins) {
-          mg.save();
-          mg.strokeStyle = color;
-          mg.lineWidth = 6;
-          mg.setLineDash([10,12]);
+      // Draw the actual walking route as a solid line. A dashed line is
+      // just a bearing. Keep both under names, exit numbers and symbols.
+      for (let i=pins.length-1; i>=0; i--) {
+        const {x,y,pin,color} = pins[i];
+        mg.save();
+        if (!following || !i) {
+          const walking = following && route?.pts?.length;
+          if (!walking) mg.setLineDash([11,12]);
           mg.beginPath(); mg.moveTo(hR,hR+oy);
-          if (route?.pts && api.moving?.(g)) {
-            for (let i=route.i;i<route.pts.length;i++) mg.lineTo(...pt(...route.pts[i]));
-          } else if (pin.off) mg.lineTo(hR+pin.x,hR+pin.y);
+          if (walking) {
+            protect(route.pts, route.i);
+            for (let j=route.i;j<route.pts.length;j++) mg.lineTo(...pt(...route.pts[j]));
+          } else if (pin.off) mg.lineTo(hR+pin.tipX,hR+pin.tipY);
           else mg.lineTo(x,y);
-          mg.stroke();
-          if (!pin.off) {
-            mg.setLineDash([]); mg.lineWidth = 4;
-            mg.beginPath(); mg.moveTo(x,y); mg.lineTo(hR+pin.x,hR+pin.y); mg.stroke();
-            if(Mh(x-hR-pin.x,y-hR-pin.y)>24)dot(mg,x,y,6,color);
-          }
-          mg.restore();
+          mg.strokeStyle = walking ? '#f1f6ff' : '#132238';
+          mg.lineWidth = walking ? 14 : 10; mg.stroke();
+          mg.strokeStyle = color;
+          mg.lineWidth = walking ? 8 : 6; mg.stroke();
         }
-        for (const {pin:p,color} of pins) {
-          mg.save(); mg.translate(hR+p.x,hR+p.y); mg.rotate(p.off ? p.angle : PI/4);
-          mg.beginPath();
-          if (p.off) { mg.moveTo(24,0); mg.lineTo(-16,-20); mg.lineTo(-9,0); mg.lineTo(-16,20); mg.closePath(); }
-          else mg.rect(-15,-15,30,30);
-          mg.strokeStyle = '#132238'; mg.lineWidth = 10; mg.stroke();
-          mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.stroke(); mg.fillStyle = color; mg.fill();
-          mg.restore();
+        if (!pin.off && Mh(x-hR-pin.x,y-hR-pin.y)>24) {
+          mg.setLineDash([]); mg.strokeStyle=color; mg.lineWidth = 4;
+          mg.beginPath(); mg.moveTo(x,y); mg.lineTo(hR+pin.x,hR+pin.y); mg.stroke();
+          dot(mg,x,y,6,color);
+        }
+        mg.restore();
+      }
+      for (const f of window.__miniLayers || []) try { f(mg,pt,hR,st,{reserve,fit,compact,following,protect}); } catch {}
+      const tracking = used.length > 1;
+      if (mini.parentElement?.classList.contains('tracking') !== tracking)
+        mini.parentElement?.classList.toggle('tracking',tracking);
+      for (const {pin:p,color} of pins) {
+        mg.save(); mg.translate(hR+p.x,hR+p.y); mg.rotate(p.off ? p.angle : PI/4);
+        mg.beginPath();
+        if (p.off) { mg.moveTo(24,0); mg.lineTo(-16,-20); mg.lineTo(-9,0); mg.lineTo(-16,20); mg.closePath(); }
+        else mg.rect(-15,-15,30,30);
+        mg.strokeStyle = '#132238'; mg.lineWidth = 10; mg.stroke();
+        mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.stroke(); mg.fillStyle = color; mg.fill();
+        mg.restore();
+      }
+      drawNames(mg, labels, { hR, oy, compact, fit, placeText, family: FONT, txt });
+      const goal = pins[0];
+      if (goal && (pins.length === 1 || following)) {
+        const d = Mh(goal.g.x-wx,goal.g.z-wz);
+        const text = d < 1000 ? Mr(d)+'m' : (d/1000).toFixed(1)+'km';
+        const size = compact ? 41 : 31;
+        mg.font = '800 '+size+FONT;
+        const w = mg.measureText(text).width/2+6, h = size/2+5;
+        const x=hR+goal.pin.x, y=hR+goal.pin.y;
+        for (const [dx,dy] of [[w+33,0],[-w-33,0],[0,h+33],[0,-h-33]]) {
+          if (!fit(x+dx,y+dy,w,h)) continue;
+          txt(mg,text,x+dx,y+dy,mg.font,compact?11:8,'#102039','#fff');
+          break;
         }
       }
-      for (const f of window.__miniLayers || []) try { f(mg, pt, hR, st); } catch {} // 번들 밖 층 (public/npc/goal-pin.js 지금 할 일 핀과 걷는 길)
+      if (st.mode === 'walk') api.drawExits?.(mg,pt,hR,boxes,compact);
       mg.save(); mg.translate(hR, hR + oy); mg.rotate(PI - yaw + ang);
       mg.fillStyle = C[st.mode === 'drive' ? 21 : st.mode === 'fly' ? 22 : 20]; mg.strokeStyle = '#fff'; mg.lineWidth = 6;
       mg.beginPath(); mg.moveTo(0, -32); mg.lineTo(22, 24); mg.lineTo(0, 12); mg.lineTo(-22, 24); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
-      mg.fillStyle = C[23]; mg.font = 'bold 24' + FONT; mg.fillText('N', hR + (hR - 20) * sa, hR - (hR - 20) * ca);
+      txt(mg,'N',hR+nx,hR+ny,'bold '+(compact?37:28)+FONT,7,'#142539','#ff8b8b');
     },
     toggleBig(st = curSt) {
       if (st) curSt = st;

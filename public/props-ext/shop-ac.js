@@ -23,13 +23,13 @@
 //   One that would cross a shop board or a projecting sign is left out (wall-signs.js).
 //   Shares, sizes, colours and which wall are estimates (추정): no public data lists them. No gas cylinders: whether a street has a gas main is not known.
 //   Drawing: the shared street box pool, +0 draw calls, at most BACKS boxes (12 triangles each), nearest first. Nothing here is solid.
-import { hash, isBldg, pip, riser, segGrid, wallKit } from './alley-life.js';
+import { hash, isBldg, pip, riser, segGrid, swapExtra, wallKit } from './alley-life.js';
 import { boxPool } from './box-pool.js';
 import { FRAME, wallClass } from './facade-relief.js';
 import { wallReader } from './house-gates.js';
 import { shopFronts } from './shop-frames.js';
 import { signsRev, wallSigns } from './wall-signs.js';
-const R = 200, MAX = 700;
+const R = 200, MAX = 700, PIECE = 16, COLD = 'cold'; // PIECE: shops looked at in the first piece, then 4 at a time
 // Convenience stores by name.
 export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
 export const share = cat => (cat === 0 ? .45 : cat <= 5 ? .3 : 0);
@@ -38,8 +38,11 @@ export const share = cat => (cat === 0 ? .45 : cat <= 5 ? .3 : 0);
 // second pier has glass on both sides (door in shop.1.1.glsl).
 export function piers(fronts, [ax, az, ux, uz, nx, nz, t, L]) {
   let out = null;
-  for (const [x, z, rx, rz, fx, fz, , , width, first, dir, bays] of fronts) {
-    if (fx * nx + fz * nz < .98 || Math.abs((x - ax) * nx + (z - az) * nz) > .8) continue;
+  for (const front of fronts) {
+    // read by index: a chunk has over a thousand fronts and nearly all face another way or stand elsewhere
+    if (front[4] * nx + front[5] * nz < .98) continue;
+    const x = front[0], z = front[1], rx = front[2], rz = front[3], width = front[8], first = front[9], dir = front[10], bays = front[11];
+    if (Math.abs((x - ax) * nx + (z - az) * nz) > .8) continue;
     const s = (x - ax) * ux + (z - az) * uz, way = rx * ux + rz * uz;
     if (Math.max(s, s + way * width * bays) < t - .5 || Math.min(s, s + way * width * bays) > t + .5) continue;
     out ||= [];
@@ -61,20 +64,22 @@ export function frontFace(P, x, z, isPave, isRoad) {
   const n = P.length >> 1;
   let s = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
   const sg = s < 0 ? -1 : 1;
-  let best = null, bd = Infinity;
+  const faces = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, L = Math.hypot(dx, dz);
     if (L < 3) continue;
     const ux = dx / L, uz = dz / L, nx = sg * uz, nz = -sg * ux, t = Math.max(0, Math.min(L, (x - ax) * ux + (z - az) * uz)), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
-    if (d >= bd) continue;
+    faces.push([d, ax, az, ux, uz, nx, nz, t, L]);
+  }
+  // Nearest first (equal ones in the order of the outline), so that the ground is read for no more faces than needed.
+  for (const [, ax, az, ux, uz, nx, nz, t, L] of faces.sort((a, b) => a[0] - b[0])) {
     const px = ax + ux * t, pz = az + uz * t;
     if (!isPave(px + nx * .6, pz + nz * .6) || !isPave(px + nx * 1.8, pz + nz * 1.8)) continue;
     let road = false;
     for (let e = 2.5; e <= 10 && !road; e += .75) road = isRoad(px + nx * e, pz + nz * e);
-    if (!road) continue;
-    bd = d; best = [ax, az, ux, uz, nx, nz, t, L];
+    if (road) return [ax, az, ux, uz, nx, nz, t, L];
   }
-  return best;
+  return null;
 }
 // the unit as boxes in local space (x along the wall, +z out of it, origin 0.2 m off the wall on the ground):
 //   [w, h, d, x, y (bottom), z, linear rgb, tinted]; 0.86 x 0.62 x 0.3 on two steel feet, a round fan,
@@ -146,6 +151,8 @@ export function clearOf(list, x, z, yaw, a, b) {
 // current near building. Keep each layer's placement and drawing separate.
 // An item is [x, y, z, yaw, ..., collider]. With item.fit(stuff, shown) the layer decides once, near the player, whether and where
 //   it stands, once the shop fronts beside it are laid out.
+// place() returns the items, or null to be asked again. As a generator it is worked off in pieces: the first at once, the others in
+//   the time that frames leave over (src/frame-work.js). It yields COLD where the street's surface is not built yet.
 export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }) {
   const tiles = new Map();
   let key = '', dead = false, owner = null, colls = [], wait = 0, open = false, fronts = null, goods = 0;
@@ -162,12 +169,46 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
     Promise.resolve(st.shopsAt(tx, tz)).then(finish, () => finish(null));
   }
 
-  function remove() {
+  // Runs until the items are there (or null: ask again on the next tick, tile.steps then goes on where it stopped).
+  function* pieces(k, tile) {
+    for (;;) {
+      const r = tile.steps.next();
+      if (r.done) { tile.steps = null; return r.value; }
+      if (r.value === COLD) return null;
+      yield;
+      if (dead || tiles.get(k) !== tile) return null; // the chunk has gone meanwhile
+    }
+  }
+  function lay(g, k, tile) {
+    if (!tile.steps) {
+      const made = place(g, tile.own, tile.rows);
+      if (!made?.next) return made;
+      tile.steps = made;
+    }
+    const steps = pieces(k, tile), work = globalThis.__koopWork;
+    let r = steps.next();
+    while (!r.done && !work) r = steps.next();
+    if (r.done) return r.value;
+    tile.job = work.run(steps).then(items => {
+      tile.job = null;
+      if (dead || tiles.get(k) !== tile) return;
+      tile.items = items;
+      key = '';
+      if (items) update();
+    }, e => { tile.job = tile.steps = null; console.warn('[shop furniture]', e.message); });
+    return null;
+  }
+  // Nothing may run into its own box or into others that are about to move.
+  function lift() {
     if (colls.length) owner.removeExtra(colls);
     colls = [];
+  }
+
+  function remove() {
+    lift();
     owner = null;
   }
-  const timer = setInterval(() => {
+  function update() {
     if (dead || globalThis.__koopRush) return;
     const g = globalThis.__game, P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.shopsAt || !sr.collider?.kindAt) return;
@@ -185,7 +226,7 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
       const k = tx + ',' + tz, own = sr.collider.byChunk?.get(k);
       if (own && !tiles.has(k) && sr.isChunkLoaded?.(tx, tz)) request(sr, k, tx, tz, own);
       const tile = tiles.get(k);
-      if (tile?.rows) nearby.push(tile);
+      if (tile?.rows) nearby.push([k, tile]);
     }
     const dark = +(sr.mats?.shop?.emissiveIntensity > .8);
     const k = [Math.round(P.x / 50), Math.round(P.z / 50), x0, x1, z0, z1, dark].join(',');
@@ -196,38 +237,42 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
     if (k === key && !(wait && ++wait > 3) && !(open && now !== fronts)) return;
     key = k;
     wait = 0; open = false; fronts = now;
-    remove();
+    if (owner !== sr.collider) remove();
     owner = sr.collider;
-    const visible = [], start = performance.now();
-    let stuff = null;
-    for (const tile of nearby) {
-      // Only uncached placement needs a time budget. A pending shop
-      // request wakes this layer when it completes.
-      if (!tile.items && performance.now() - start > 6) { key = ''; continue; }
-      tile.items ||= place(g, tile.own, tile.rows);
-      if (!tile.items) { key = ''; continue; }
+    const visible = [], boxes = [];
+    let stuff = null, start = 0;
+    for (const [k, tile] of nearby) {
+      // Only uncached placement needs a time budget, and one chunk always gets its turn.
+      // A pending shop request wakes this layer when it completes.
+      if (tile.job) continue;
+      if (!tile.items && start && performance.now() - start > 3) { key = ''; continue; }
+      if (!tile.items) { start ||= performance.now(); lift(); tile.items = lay(g, k, tile); }
+      if (!tile.items) { if (!tile.job) key = ''; continue; }
       for (const item of tile.items) {
         if (visible.length >= max) break;
         const far2 = (item[0] - P.x) ** 2 + (item[2] - P.z) ** 2;
         if (far2 > radius * radius || item.out) continue;
         if (item.fit && !item.done) {
           stuff ||= shopStuff(g, P);
-          if (far2 > stuff.far ** 2) { open = true; if (far2 < 1e4) wait = 1; if (item.seen) { visible.push(item); colls.push(item[item.length - 1]); } continue; }
+          if (far2 > stuff.far ** 2) { open = true; if (far2 < 1e4) wait = 1; if (item.seen) { visible.push(item); boxes.push(item[item.length - 1]); } continue; }
           // no shop front there yet: look again for a minute and whenever that layer is laid anew; meanwhile it shows where it is
           item.done = stuff.laid(item);
           if (!item.done) open = true;
           if (!item.done && !stuff.none && (item.tries = (item.tries || 0) + 1) < 15) wait = 1;
+          lift();
           if (!item.fit(stuff.out, visible)) { item.out = item.done; continue; }
         }
         item.seen = true;
         if (item.dayOnly && dark) continue;
         visible.push(item);
-        colls.push(item[item.length - 1]);
+        boxes.push(item[item.length - 1]);
       }
     }
-    if (colls.length) owner.addExtra(colls);
+    swapExtra(owner, colls, boxes);
+    colls = boxes;
     draw(visible);
-  }, 1000);
+  }
+  const timer = setInterval(update, 1000);
   return {
     get count() { return colls.length; },
     dispose() {
@@ -252,7 +297,7 @@ export function createShopAc({ THREE }, scene) {
     }
     return [];
   }
-  function place(g, own, rows) {
+  function* place(g, own, rows) {
     const coll = g.streamer.collider;
     const out = [], BG = new Map();
     for (const q of own) if (isBldg(q)) for (let a = Math.floor(q.x0 / 20); a <= Math.floor(q.x1 / 20); a++) for (let b = Math.floor(q.z0 / 20); b <= Math.floor(q.z1 / 20); b++) (BG.get(a * 4099 + b) || BG.set(a * 4099 + b, []).get(a * 4099 + b)).push(q);
@@ -260,11 +305,13 @@ export function createShopAc({ THREE }, scene) {
     const isPave = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05) && g.coverAt?.(x, z) !== 3, isRoad = (x, z) => coll.kindAt(x, z) === 1;
     const yAt = (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 ? y : g.heightAt(x, z); };
     const stores = rows.filter(s => isConv(s[4]));
-    let fronts = null;
+    let fronts = null, looked = 0;
     for (const s of rows) {
       const [x, z, , cat, name] = s, seed = Math.round(x * 10) * 7919 + Math.round(z * 10);
       if (hash(seed, 71) >= share(cat) || isConv(name)) continue;
-      if (coll.warmAt && coll.warmAt(x, z, .4) === false) { return null; }
+      if (++looked >= PIECE && looked % 4 === 0) yield;
+      // Each question builds a little of the street's surface. Come back to this shop, do not start again.
+      while (coll.warmAt && coll.warmAt(x, z, .4) === false) yield COLD;
       const b = (BG.get(Math.floor(x / 20) * 4099 + Math.floor(z / 20)) || []).find(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
       if (!b) continue;
       const f = frontFace(b.pts, x, z, isPave, isRoad);
@@ -280,7 +327,7 @@ export function createShopAc({ THREE }, scene) {
         // Half diagonal of the .96 x .40 m collider, centred on the stand.
         if (atPorch(b, cx + nx * .17, cz + nz * .17, .52)) return null;
         // the whole footprint on plain pavement (no crossing paint), with room to walk past
-        const ok = [[-.5, .05], [.5, .05], [-.5, .4], [.5, .4], [0, 1.8]].every(([a, b2]) => { const px = cx + ux * a + nx * b2, pz = cz + uz * a + nz * b2; return isPave(px, pz) && !(coll.kindAt(px, pz) === 1); });
+        const ok = [[-.5, .05], [.5, .05], [-.5, .4], [.5, .4], [0, 1.8]].every(([a, b2]) => { const px = cx + ux * a + nx * b2, pz = cz + uz * a + nz * b2; return isPave(px, pz); });
         return ok && Math.abs(guideStrip(coll, ax + ux * t, az + uz * t, nx, nz, 3.4) - .37) > .4 ? [cx, cz] : null;
       };
       let tp = 0;

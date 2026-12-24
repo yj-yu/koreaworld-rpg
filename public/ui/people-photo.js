@@ -35,13 +35,16 @@ export function holdStill(face) {
 }
 
 // The studio has lights of its own, so every material needs one more shader. Asking for them ahead and waiting here keeps the picture
-// from stopping the game while the graphics driver builds them. Without a way to ask the driver it does nothing.
+// from stopping the game while the graphics driver builds them. Without a way to ask the driver it waits a moment instead: the graphics
+// process links them meanwhile, and the picture then takes 5 ms a shader, not 15 (ten shaders in one frame on a phone).
 export async function warm(T, renderer, actor, most = 4000) {
-  if (!renderer.extensions?.has?.('KHR_parallel_shader_compile') || !renderer.info?.programs) return;
+  if (!renderer.info?.programs || !renderer.compile) return;
+  const ask = !!renderer.extensions?.has?.('KHR_parallel_shader_compile');
   const scene = new T.Scene(), obj = actor.obj, parent = obj.parent, old = renderer.getRenderTarget(), target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace }), before = new Set(renderer.info.programs);
   try { lightRoom(T, scene); scene.add(obj); renderer.setRenderTarget(target); renderer.compile(scene, new T.PerspectiveCamera()); }
   finally { renderer.setRenderTarget(old); target.dispose(); if (parent) parent.add(obj); else obj.removeFromParent(); }
   const fresh = renderer.info.programs.filter(p => !before.has(p)), t0 = performance.now();
+  if (!ask) { if (fresh.length) await new Promise(r => setTimeout(r, 150)); return; }
   while (fresh.some(p => renderer.info.programs.includes(p) && !p.isReady()) && performance.now() - t0 < most) await new Promise(r => setTimeout(r, 50));
 }
 
