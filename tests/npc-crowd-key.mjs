@@ -61,6 +61,6 @@ console.log('[PASS] 4. preserve a walk only in the current time window');
 // paced the same 22 m); only a jump in time or place clears them.
 assert.match(ra, /if \(!keepWalk && !steady\) liveAct\.clear\(\);/);
 assert.match(ra, /steady = !!camera && moved < 220 && min\(hourGap, 24 - hourGap\) <= \.5/);
-assert.match(ra, /if \(sameStreet\) \{[\s\S]{0,400}prev\.activity = r\.activity/, 'their errand follows the new hour');
+assert.match(ra, /if \(sameStreet[^)]*\) \{[\s\S]{0,400}prev\.activity = r\.activity/, 'their errand follows the new hour');
 console.log('[PASS] 5. named citizens walk on across a time slot');
 console.log('=== NPC CROWD KEY TESTS PASSED ===');
