@@ -12,10 +12,11 @@ export function decodeEmergency(b) {
   return out;
 }
 
-// 서울 거점: public/data/seoul-emergency.json(Overture, carjack 출동 임무와 같은 파일)의 fire 중 소방서, 119안전센터 이름만(가게, '앞', '옆', 상황실,
-// 행정과, 대기실, 해양경찰은 뺀다), 150 m 안 중복은 하나. 병원 목록은 응급실 여부가 없어 쓰지 않는다(서울은 소방서에서만 나감, 단순화).
-// [x, z, 1] (origin: manifest.origin)
+// 서울 거점: public/data/seoul-bases.json(scripts/bake-seoul-bases.mjs)의 소방서, 119안전센터(1)와 응급실 병원(2).
+// 예전 형식(public/data/seoul-emergency.json, Overture)은 fire 중 소방서, 119안전센터 이름만(가게, '앞', '옆', 상황실, 행정과, 대기실, 해양경찰은 뺀다), 150 m 안 중복은 하나.
+// [x, z, 1 | 2] (origin: manifest.origin)
 export function seoulBases(j, O) {
+  if (j?.cols?.[1] === 'x') return [...j.fire.map(b => [b[1], b[2], 1]), ...j.hospital.map(b => [b[1], b[2], 2])];
   const out = [];
   for (const [name, la, lo] of j?.fire || []) {
     const nm = String(name).replace(/\s/g, '');

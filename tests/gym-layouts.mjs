@@ -33,7 +33,7 @@ function verify(name,x,low) {
     assert.ok(o.layers.isEnabled(LAYER)); calls++;
     triangles+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3*(o.count ?? 1);
   });
-  assert.ok(calls<=6 && triangles<9000,name+' geometry budget');
+  assert.ok(calls<=12 && triangles<(low?100000:150000),name+' geometry budget '+[calls,triangles]);
   const plan=JSON.stringify([room.solid,room.counter,room.spots]);
   room.dispose();
   return { plan,triangles,calls };

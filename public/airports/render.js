@@ -4,6 +4,7 @@ import {gateDisplays} from './displays.js';
 import {boarding,jetX,hallHalf,elbow,sill} from './boarding.js';
 import {terminalInterior} from './terminal.js';
 import {cabinMesh} from './cabin.js';
+import {gimpoIntl} from './gimpo-intl.js';
 import { point, distance } from './layout.js';
 
 function aggregate(T) {
@@ -68,7 +69,7 @@ export function buildAirport(T,scene,collider,field,time) {
   // Up to four cells per runway (two numbers and two suffixes),
   // plus eighteen per terminal, including signs facing arriving passengers.
   canvas.width=1024;
-  canvas.height=128*(2*field.strips.length+9*field.terminals.length);
+  canvas.height=128*(2*field.strips.length+9*field.terminals.length+field.terminals.filter(t=>t.plan).length);
   const ctx=canvas.getContext('2d');
   const atlas=new T.CanvasTexture(canvas);
   atlas.colorSpace=T.SRGBColorSpace;
@@ -159,7 +160,8 @@ export function buildAirport(T,scene,collider,field,time) {
     const fins=['GMP','CJJ','USN','KWJ','TAE'].includes(field.code);
     // Retain the original landmark in the middle. Build only the side
     // concourses around it and fill the full frontage at new terminals.
-    if(!t.shell)for(const dir of t.bent?[-1]:t.whole?[1]:[-1,1]) {
+    if(t.plan)gimpoIntl(t,{box,pt,flat,trim,glass,light,label});
+    else if(!t.shell)for(const dir of t.bent?[-1]:t.whole?[1]:[-1,1]) {
       const len=t.end-core, mid=dir*(core+len/2);
       const lo=mid-len/2, hi=mid+len/2;
       const outside=x=>Math.abs(x-t.door)>hallHalf;
@@ -208,7 +210,7 @@ export function buildAirport(T,scene,collider,field,time) {
     // Sidewalk, curb and striped crossing in the passenger forecourt.
     // The Gimpo landmark has its own projecting tower and approach.
     const doors=[t.door];
-    const street=!t.shell && t.id!=='gimpo-airport';
+    const street=!t.shell && !t.plan && t.id!=='gimpo-airport';
     if(street) {
       flat(t,front,35.8,wide,11,.081,0x505257,paving);
       for(const k of [30.8,40.8])flat(t,front,k,wide,.22,.093,white);
@@ -224,7 +226,7 @@ export function buildAirport(T,scene,collider,field,time) {
     }
     // Keep the concourse connected while a streamed landmark is still
     // loading. The recessed wall sits inside the central model.
-    if(core && !t.shell && !t.bent && !t.whole)box(t,0,0,core*2,10,0,high*.74,0x426077,glass);
+    if(core && !t.shell && !t.plan && !t.bent && !t.whole)box(t,0,0,core*2,10,0,high*.74,0x426077,glass);
     const d=t.door, z=28.12, h=1.92, w=2.1*h;
     const base=5.18;
     box(t,d,27.92,w*2,.32,base,h*2,0x123553);
@@ -268,7 +270,7 @@ export function buildAirport(T,scene,collider,field,time) {
     }
     flat(t,t.bent?(240-half)/2:0,-159,t.shell?230:t.bent?half+240:t.w,.36,.09,yellow);
     // A glazed lookout with a cantilevered head where the landmark has no tower.
-    if(!t.shell && (!t.id || (t.w>=300 && field.code!=='GMP' && !t.bent))) {
+    if(!t.shell && !t.plan && (!t.id || (t.w>=300 && field.code!=='GMP' && !t.bent))) {
       const d=-half+13, h=t.w>300?42:24;
       box(t,d,0,8,8,high,h-high,0xc3cbd0);
       box(t,d,0,13,13,h,1.6,0xaebac0);

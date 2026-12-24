@@ -29,9 +29,11 @@ if(rdWater>.001){
   #endif
   float horizonWeight=1.-S(.025,.54,ray.y);
   sky=mix(sky,max(sky,horizon),.68*horizonWeight);
-  vec3 ref=sky*mix(.16,1.,facade)*(.93+.19*stGrain);
+  // At night a low reflected ray ends on the dark street and its fronts, not on the sky glow: standing water is dark between
+  // the lamp streaks. .3 of the sky probe at the horizon is an estimate.
+  vec3 ref=sky*mix(.16,1.,facade)*(.93+.19*stGrain)*(1.-.7*uNight*(1.-S(.2,.75,ray.y)));
   ref+=vec3(.11,.14,.17)*length(rdRing)*(1.-.76*uNight);
-  if(uNight>.2&&rdWater>.15&&uShopEdge[0].w>0.){
+  if(uNight>.2&&rdWater>.15&&isWalk<.5&&uShopEdge[0].w>0.){
     float strength=S(.15,.33,rdWater)*(1.-S(22.,44.,length(vViewPosition)));
     if(strength>.001)ref+=wetShop(ray)*(.86*S(.2,.75,uNight)*strength);
   }

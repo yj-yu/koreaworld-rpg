@@ -1,19 +1,20 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, botanic-greenhouse ([JS-DIET-8] 스펙 셀,존 테이블 활용)
-import { BOTANIC_SPEC, UV_METRIC, LandmarkAssembler } from '../index.js';
+import { BOTANIC_SPEC, UV_METRIC, LandmarkAssembler, WATER_UV } from '../index.js';
 export const GLASS_LIT_CELLS = BOTANIC_SPEC.litCells;
 
 export function buildBotanicGreenhouse(A) {
   const o = BOTANIC_SPEC, N = o.segs, TAU = Math.PI * 2, UP = [0, 1, 0], DOWN = [0, -1, 0];
   const ang = i => (i / N) * TAU, at = (r, a, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
-  const quad = (bucket, a, b, c, d, ref, hex, shade = 1, uvRect = null, hex2 = null) => {
+  const quad = (bucket, a, b, c, d, ref, hex, shade = 1) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const flip = (uy * vz - uz * vy) * ref[0] + (uz * vx - ux * vz) * ref[1] + (ux * vy - uy * vx) * ref[2] < 0;
-    const [r1, g1, b1] = A.rgb(hex, shade), [r2, g2, b2] = hex2 == null ? [r1, g1, b1] : A.rgb(hex2, shade), g = A.b[bucket];
-    const [u0, v0, u1, v1] = uvRect || [0, 0, Math.hypot(ux, uy, uz) / UV_METRIC, Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / UV_METRIC];
-    if (!flip) { g.pushTri(...a, ...b, ...c, r1, g1, b1, u0, v0, u1, v0, u1, v1); g.pushTri(...a, ...c, ...d, r2, g2, b2, u0, v0, u1, v1, u0, v1); }
-    else { g.pushTri(...a, ...c, ...b, r1, g1, b1, u0, v0, u1, v1, u1, v0); g.pushTri(...a, ...d, ...c, r2, g2, b2, u0, v0, u0, v1, u1, v1); }
+    const w = Math.hypot(ux, uy, uz), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
+    if (flip) [a, b, c, d] = [b, a, d, c];
+    A.b[bucket].pushQuad(...a, ...b, ...c, ...d, ...A.rgb(hex, shade), w / UV_METRIC, h / UV_METRIC);
   };
-  const cell = (i, j) => GLASS_LIT_CELLS[(i * 7 + j * 3) % GLASS_LIT_CELLS.length];
+  // Stay inside the unlit pane used for water. Office window emission would
+  // divide the conservatory into unrelated bright and dark triangles.
+  const [cx, cy] = WATER_UV, paneUV = [cx - .085, cy - .064, cx + .085, cy + .064];
   const outward = a => [Math.cos(a), 0, Math.sin(a)];
   const circle = r => Array.from({ length: N }, (_, i) => [Math.cos(ang(i)) * r, Math.sin(ang(i)) * r]);
   A.polyPrism('stone', LandmarkAssembler.orientPoly(circle(o.R0 + 1.4)), o.skirt, o.plinthTop - o.skirt, 0xc2c0ba, false);
@@ -22,49 +23,119 @@ export function buildBotanicGreenhouse(A) {
   for (let i = 0; i < N; i++) {
     const a0 = ang(i), a1 = ang(i + 1), ri = o.R0 + 0.1, ro = o.R0 + 1.4;
     quad('stone', at(ri, a0, o.plinthTop), at(ri, a1, o.plinthTop), at(ro, a1, o.plinthTop), at(ro, a0, o.plinthTop), UP, 0xc2c0ba);
+    // The polygonal sill and the fascia overlap the 159-bay wall.
+    quad('stone', at(ri, a0, o.baseTop), at(ri, a1, o.baseTop), at(ri - .2, a1, o.baseTop), at(ri - .2, a0, o.baseTop), UP, 0xd9d6cf);
     quad('stone', at(ri, a0, o.floorTop), at(ri, a1, o.floorTop), at(ri, a1, o.baseTop), at(ri, a0, o.baseTop), [-Math.cos(a0), 0, -Math.sin(a0)], 0xd9d6cf, 0.92);
   }
   A.polyPrism('glow', LandmarkAssembler.orientPoly(circle(o.R0 + 1.42)), o.plinthTop - 0.2, 0.14, 0xffe2b0, false);
-  const wallTop = o.rimY - o.fascia, wR = t => o.R0 + (o.Rw - o.R0) * t, wY = t => o.baseTop + (wallTop - o.baseTop) * t;
-  for (let j = 0; j < o.wallTiers; j++) {
-    const t0 = j / o.wallTiers, t1 = (j + 1) / o.wallTiers;
-    for (let i = 0; i < N; i++) {
-      const a0 = ang(i), a1 = ang(i + 1);
-      quad('glass', at(wR(t0), a0, wY(t0)), at(wR(t0), a1, wY(t0)), at(wR(t1), a1, wY(t1)), at(wR(t1), a0, wY(t1)), outward((a0 + a1) * 0.5), 0xf4fbff, 1.04 + 0.08 * t1, cell(i, j));
+  // POSCO, "Conservatory: A Symphony of Steel Triangles". The 3,180
+  // panes and ten white supports are documented. Their pitch is estimated.
+  // Each outward-facing triangle shares a whole edge with the next one.
+  // Recess alternate panes to fit the three steel beads without overlays.
+  const wallTop = o.rimY - o.fascia, bays = 159, courses = 10;
+  const gasket = A.rgb(0x92a2a6), bead = A.rgb(0xe2e6e5);
+  const row = j => Array.from({ length: bays }, (_, i) => {
+    const t = j / courses;
+    return at(o.R0 + (o.Rw - o.R0) * t, (i + j * .5) * TAU / bays, o.baseTop + (wallTop - o.baseTop) * t);
+  });
+  function pane(p, q, r, j, inset) {
+    const [u, v, s, t] = paneUV;
+    if (inset) {
+      const pts = [p, q, r];
+      const inner = pts.map(a => a.map((value, k) => {
+        const b = value * .91 + .03 * (p[k] + q[k] + r[k]);
+        return k === 1 ? b : b * .99945;
+      }));
+      for (let k = 0; k < 3; k++) {
+        const n = (k + 1) % 3;
+        A.b.metal.pushQuad(...pts[k], ...pts[n], ...inner[n], ...inner[k], ...(k ? bead : gasket), .32, .01);
+      }
+      [p, q, r] = inner;
     }
+    const tint = A.rgb(inset ? 0xe5f5ec : 0xf7fffa, .7 + .046 * j);
+    A.b.glass.pushTri(...p, ...q, ...r, ...tint, s, inset ? v : t, u, inset ? v : t, (u+s)/2, inset ? t : v);
   }
-  for (let i = 0; i < N; i++) {
-    const a = ang(i);
-    A.beam('metal', ...at(o.R0 + 0.18, a, o.baseTop), ...at(o.Rw + 0.18, a, wallTop), 0.17, 0xeef0f2);
-    for (let j = 1; j < o.wallTiers; j++) { const t = j / o.wallTiers; A.beam('metal', ...at(wR(t) + 0.16, a, wY(t)), ...at(wR(t) + 0.16, ang(i + 1), wY(t)), 0.09, 0xe6e9ec); }
+  let bottom = row(0);
+  for (let j = 0; j < courses; j++) {
+    const top = row(j + 1);
+    for (let i = 0; i < bays; i++) {
+      const n = (i + 1) % bays;
+      pane(bottom[n], bottom[i], top[i], j, true);
+      pane(top[i], top[n], bottom[n], j, false);
+    }
+    bottom = top;
   }
-  const fasciaY0 = o.rimY - o.fascia;
+  // The structural frame stands outside of the glazing.
+  for (let i = 0; i < 10; i++) {
+    const a = i * TAU / 10;
+    const foot = at(o.R0 + .67, a, o.plinthTop - .09), knee = at(o.Rw - .22, a, 16);
+    A.beam('glow', ...foot, ...knee, .48, 0xc1dee1);
+    A.frustum('metal', knee[0], knee[1] - .21, knee[2], .54, .54, .54, .54, .42, 8, a, 0xe0e7ea, 0, 0, true, true);
+    for (const s of [-1, 1])
+      A.beam('glow', ...knee, ...at(o.Rrim - .53, a + s * .085, wallTop + .22), .31, 0xd2e4ef);
+  }
   for (let i = 0; i < N; i++) {
     const a0 = ang(i), a1 = ang(i + 1), am = (a0 + a1) * 0.5;
-    quad('accent', at(o.Rrim, a0, fasciaY0), at(o.Rrim, a1, fasciaY0), at(o.Rrim, a1, o.rimY), at(o.Rrim, a0, o.rimY), outward(am), 0xf2f2ee);
-    quad('accent', at(o.Rw, a0, fasciaY0), at(o.Rw, a1, fasciaY0), at(o.Rrim, a1, fasciaY0), at(o.Rrim, a0, fasciaY0), DOWN, 0xd8dad6, 0.9);
-    quad('glow', at(o.Rrim + 0.04, a0, fasciaY0 + 0.12), at(o.Rrim + 0.04, a1, fasciaY0 + 0.12), at(o.Rrim + 0.04, a1, fasciaY0 + 0.34), at(o.Rrim + 0.04, a0, fasciaY0 + 0.34), outward(am), 0xdff2ff);
+    quad('accent', at(o.Rrim, a0, wallTop), at(o.Rrim, a1, wallTop), at(o.Rrim, a1, o.rimY), at(o.Rrim, a0, o.rimY), outward(am), 0xf2f2ee);
+    quad('accent', at(o.Rw - .1, a0, wallTop), at(o.Rw - .1, a1, wallTop), at(o.Rrim, a1, wallTop), at(o.Rrim, a0, wallTop), DOWN, 0xd8dad6, 0.9);
+    quad('glow', at(o.Rrim + 0.04, a0, wallTop + 0.12), at(o.Rrim + 0.04, a1, wallTop + 0.12), at(o.Rrim + 0.04, a1, wallTop + 0.34), at(o.Rrim + 0.04, a0, wallTop + 0.34), outward(am), 0xdff2ff);
   }
-  const dishY = r => o.dishC + (o.rimY - o.dishC) * Math.pow(Math.max(0, (r - o.oculusR) / (o.Rrim - o.oculusR)), o.dishExp), RINGS = 6;
-  const rr = k => o.oculusR + (o.Rrim - o.oculusR) * (k / RINGS);
-  for (let k = 0; k < RINGS; k++) for (let i = 0; i < N; i++) {
-    const a0 = ang(i), a1 = ang(i + 1), petal = (i + k) % 2 === 0;
-    quad('glass', at(rr(k), a0, dishY(rr(k))), at(rr(k), a1, dishY(rr(k))), at(rr(k + 1), a1, dishY(rr(k + 1))), at(rr(k + 1), a0, dishY(rr(k + 1))), UP, petal ? 0xffffff : 0xe6f1f6, 1.08 + 0.05 * (k / RINGS), cell(i + 11, k + 2), petal ? 0xe6f1f6 : 0xffffff);
-  }
-  A.ringShell('metal', 0, o.dishC - 0.6, 0, o.oculusR - 0.9, o.oculusR + 0.35, o.oculusR - 0.9, o.oculusR + 0.35, 1.25, N / 2, 1, 0, 0xe4e7ea);
-  A.frustum('glass', 0, o.dishC - 0.95, 0, o.oculusR - 0.9, o.oculusR - 0.9, o.oculusR - 0.9, o.oculusR - 0.9, 0.35, N / 2, 0, 0xcfe0e8);
-  A.ringShell('glow', 0, o.dishC + 0.66, 0, o.oculusR - 0.6, o.oculusR + 0.1, o.oculusR - 0.6, o.oculusR + 0.1, 0.06, N / 2, 1, 0, 0xffe6bd);
-  const ST = 8, ribStart = o.oculusR + 0.25, ribEnd = o.Rrim - 0.6;
-  const sr = s => ribStart + (ribEnd - ribStart) * (s / ST), chordY = s => dishY(sr(s)) + 0.22 - 0.32 * (s / ST) ** 2, depth = s => o.truss * Math.pow(Math.sin(Math.PI * (s / ST)), 0.8);
-  for (let k = 0; k < o.ribs; k++) {
-    const a = (k / o.ribs) * TAU;
-    for (let s = 0; s < ST; s++) {
-      const b0 = at(sr(s), a, chordY(s)), b1 = at(sr(s + 1), a, chordY(s + 1)), t0 = at(sr(s), a, chordY(s) + depth(s)), t1 = at(sr(s + 1), a, chordY(s + 1) + depth(s + 1));
-      A.beam('metal', ...b0, ...b1, 0.2, 0xe9ecef); A.beam('metal', ...t0, ...t1, 0.16, 0xf1f3f5);
-      A.beam('metal', ...(s % 2 ? t0 : b0), ...(s % 2 ? b1 : t1), 0.09, 0xdfe3e7);
+  // A hexagonal ETFE cushion field clipped to the lip of the dish.
+  // Keep the original central skylight. Adjacent cells have identical
+  // heights at their shared endpoints, even where the roof changes slope.
+  const size = 7.16, edge = o.Rrim - .8, step = size * Math.sqrt(3);
+  const roofY = r => o.dishC + (o.rimY - .16 - o.dishC) *
+    Math.pow(Math.max(0, (r - o.oculusR) / (edge - o.oculusR)), o.dishExp);
+  const clip = points => {
+    for (let i = 0; i < N && points.length; i++) {
+      const a = ang(i + .5), c = Math.cos(a), s = Math.sin(a);
+      const inside = ([x, z]) => edge * Math.cos(Math.PI / N) - x*c - z*s;
+      const next = [];
+      let p = points.at(-1), d = inside(p);
+      for (const q of points) {
+        const e = inside(q);
+        if ((d < 0) !== (e < 0)) next.push(p.map((v, k) => v + (q[k] - v) * d / (d - e)));
+        if (e >= 0) next.push(q);
+        p = q; d = e;
+      }
+      points = next;
+    }
+    return points;
+  };
+  const radius = Math.ceil(edge / (size * 1.5));
+  for (let i = -radius; i <= radius; i++) for (let j = -radius; j <= radius; j++) {
+    if (!i && !j) continue;
+    const x = i * size * 1.5, z = (j + (i % 2) * .5) * step;
+    const corners = Array.from({ length: 6 }, (_, k) =>
+      [x + size * Math.cos(k * TAU / 6), z + size * Math.sin(k * TAU / 6)]);
+    const polygon = Math.hypot(x, z) + size > edge - .2 ? clip(corners) : corners;
+    if (polygon.length < 3) continue;
+    const ring = polygon.map(([x, z]) => [x, roofY(Math.hypot(x,z)), z]);
+    const mid = [0,1,2].map(k => ring.reduce((s, p) => s + p[k], 0) / ring.length);
+    const lift = Math.min(.64, o.rimY - .12 - mid[1]);
+    const shrink = (t, h) => ring.map(([x, y, z]) => [
+      x + (mid[0]-x)*t, Math.min(o.rimY - .08, y + (mid[1]-y)*t + h), z + (mid[2]-z)*t,
+    ]);
+    const seal = shrink(.035, .015), arc = shrink(.42, lift*.86);
+    mid[1] += lift;
+    const [u, v, U, W] = paneUV;
+    const light = A.rgb(Math.sin(x / 18 + z / 21) > 0 ? 0xa6d6ee : 0xc4c8ef, .77);
+    const sheen = A.rgb((i+j) % 2 ? 0xffffff : 0xeef7f9, 1.15);
+    for (let k = 0; k < ring.length; k++) {
+      const l = (k + 1) % ring.length;
+      A.b.glow.pushQuad(...ring[l], ...ring[k], ...seal[k], ...seal[l], ...light, 1, .04);
+      const g = A.b.glass, a = .5 * (u + U), b = .5 * (v + W);
+      g.pushTri(...seal[l], ...seal[k], ...arc[k], ...sheen, U, v, u, v, u, b);
+      g.pushTri(...seal[l], ...arc[k], ...arc[l], ...sheen, U, v, u, b, U, b);
+      g.pushTri(...arc[l], ...arc[k], ...mid, ...sheen, U, b, u, b, a, W);
     }
   }
-  for (const s of [2, 4, 6]) for (let k = 0; k < o.ribs; k++) A.beam('metal', ...at(sr(s), (k / o.ribs) * TAU, chordY(s)), ...at(sr(s), ((k + 1) / o.ribs) * TAU, chordY(s)), 0.13, 0xe2e6ea);
+  A.ringShell('metal', 0, o.dishC - .6, 0, o.oculusR - .9, o.oculusR + .35, o.oculusR - .9, o.oculusR + .35, 1.25, N/2, 1, 0, 0xe4e7ea);
+  const hub = o.oculusR - .78;
+  const first = A.b.glass.uv.length;
+  A.frustum('glass', 0, o.dishC - .95, 0, hub, hub, hub, hub, .48, N/2, 0, 0xcfe0e8);
+  for (let i = first; i < A.b.glass.uv.length; i++) A.b.glass.uv[i] = WATER_UV[i % 2];
+  A.ringShell('glow', 0, o.dishC + .64, 0, o.oculusR - .6, o.oculusR + .1, o.oculusR - .6, o.oculusR + .1, .06, N/2, 1, 0, 0xffe6bd);
   A.ringShell('metal', 0, o.rimY - 0.3, 0, o.Rrim - 1.2, o.Rrim + 0.05, o.Rrim - 1.2, o.Rrim + 0.05, 0.3, N, 1, 0, 0xf4f5f6);
 }
 
@@ -80,7 +151,7 @@ export function buildGreenhouseFloor(A, o, quad, at, ang, UP) {
         if (kind === 'pond') { if (r0 < 0.01) A.b.stone.pushTri(0, y0 + 0.02, 0, ...at(r1, a1, y0 + 0.02), ...at(r1, a0, y0 + 0.02), ...A.rgb(0x3d6468, 1)); continue; }
         if (kind === 'bed' && !isPath(i)) {
           const g = hash(i, Math.round(r0 * 10)), yt = y0 + 0.32, edgeHex = 0x9c968a;
-          quad('accent', at(r0, a0, yt), at(r0, a1, yt), at(r1, a1, yt), at(r1, a0, yt), UP, g < 0.33 ? 0x4f7a3c : g < 0.66 ? 0x5d8a44 : 0x6b8f3f, 0.95 + 0.1 * g, null);
+          quad('accent', at(r0, a0, yt), at(r0, a1, yt), at(r1, a1, yt), at(r1, a0, yt), UP, g < 0.33 ? 0x4f7a3c : g < 0.66 ? 0x5d8a44 : 0x6b8f3f, 0.95 + 0.1 * g);
           if (k === 0) quad('stone', at(r0, a0, y0), at(r0, a1, y0), at(r0, a1, yt), at(r0, a0, yt), [-Math.cos((a0 + a1) / 2), 0, -Math.sin((a0 + a1) / 2)], edgeHex);
           if (k === nr - 1 && r1 < R - 0.01) quad('stone', at(r1, a0, y0), at(r1, a1, y0), at(r1, a1, yt), at(r1, a0, yt), [Math.cos((a0 + a1) / 2), 0, Math.sin((a0 + a1) / 2)], edgeHex);
           if (isPath(i - 1)) quad('stone', at(r0, a0, y0), at(r1, a0, y0), at(r1, a0, yt), at(r0, a0, yt), [Math.sin(a0), 0, -Math.cos(a0)], edgeHex);

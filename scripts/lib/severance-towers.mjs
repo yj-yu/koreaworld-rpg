@@ -24,21 +24,21 @@ const glyphs={
   스:[14,'61 17/61 b7/0a ca'],병:[14,'11 15 65 61/13 63/b0 b6/82 b2/84 b4/67 97 a8 aa 9b 6b 5a 58 67'],
   원:[14,'31 51 62 63 54 34 23 22 31/06 86/46 48/c0 c9/97 c7/29 2b bb'],연:[14,'31 51 62 65 56 36 25 22 31/b0 b7/82 b2/84 b4/28 2b bb'],
   암:[15,'31 51 62 65 56 36 25 22 31/a0 a6/a3 d3/37 b7 bb 3b 37'],
-  이:[14,'31 51 62 65 56 36 25 22 31/b0 bb'],목:[14,'21 a1 a4 24 21/64 66/06 c6/28 a8 ac'],동:[14,'a1 21 24 a4/64 66/06 c6/57 87 99 8b 5b 49 57'],화:[16,'21 61/03 83/34 54 65 66 57 37 26 25 34/47 4a/0a 8a/b0 bb/b5 d5'],의:[15,'31 51 62 64 55 35 24 22 31/09 89/c0 cb'],료:[14,'20 a0 a3 23 26 a6/46 4a/86 8a/0a ca'],부:[14,'21 26 a6 a1/24 a4/08 c8/68 6c'],지:[15,'11 81/41 43 0a/43 8a/c0 cb'],방:[15,'11 15 65 61/13 63/b0 b6/b3 d3/57 87 99 8b 5b 49 57'],법:[14,'11 15 65 61/13 63/c0 c6/93 c3/37 3b bb b7/39 b9'],공:[14,'21 a1 a4/63 66/06 c6/57 87 99 8b 5b 49 57'],
+  이:[14,'31 51 62 65 56 36 25 22 31/b0 bb'],목:[14,'21 a1 a4 24 21/64 66/06 c6/28 a8 ac'],동:[14,'a1 21 24 a4/64 66/06 c6/57 87 99 8b 5b 49 57'],화:[16,'21 61/03 83/34 54 65 66 57 37 26 25 34/47 4a/0a 8a/b0 bb/b5 d5'],의:[15,'31 51 62 64 55 35 24 22 31/09 89/c0 cb'],료:[14,'20 a0 a3 23 26 a6/46 4a/86 8a/0a ca'],북:[14,'21 25 a5 a1/23 a3/07 c7/67 68/29 a9 ac'],부:[14,'21 26 a6 a1/24 a4/08 c8/68 6c'],지:[15,'11 81/41 43 0a/43 8a/c0 cb'],방:[15,'11 15 65 61/13 63/b0 b6/b3 d3/57 87 99 8b 5b 49 57'],법:[14,'11 15 65 61/13 63/c0 c6/93 c3/37 3b bb b7/39 b9'],공:[14,'21 a1 a4/63 66/06 c6/57 87 99 8b 5b 49 57'],
   S:[11,'81 21 12 14 25 75 86 89 7a 1a'],E:[10,'91 11 1a 9a/15 75'],V:[11,'11 5a 91'],R:[11,'1a 11 71 82 84 75 15/55 9a'],
   A:[11,'1a 51 9a/27 77'],N:[11,'1a 11 9a 91'],C:[11,'81 21 12 19 2a 8a'],H:[11,'11 1a/91 9a/15 95'],O:[11,'21 71 82 89 7a 2a 19 12 21'],
-  U:[11,'11 18 2a 7a 88 81'],P:[11,'1a 11 71 82 84 75 15'],I:[5,'21 2a'],T:[11,'11 91/51 5a'],L:[10,'11 1a 9a'],Y:[11,'11 55 91/55 5a'],' ':[7,''],
+  U:[11,'11 18 2a 7a 88 81'],P:[11,'1a 11 71 82 84 75 15'],I:[5,'21 2a'],T:[11,'11 91/51 5a'],L:[10,'11 1a 9a'],Y:[11,'11 55 91/55 5a'],관:[15,'11 71 74/43 46/16 86/b0 b8/b4 d4/28 2b bb'],악:[15,'31 51 62 64 55 35 24 22 31/a0 a6/a3 d3/28 a8 ac'],종:[14,'21 a1/61 25/61 a5/65 67/07 c7/58 88 9a 8b 5b 4a 58'],합:[15,'40 50/12 82/53 63 74 65 45 34 53/a0 a6/a3 d3/27 2b ab a7/29 a9'],사:[15,'41 08/44 79/a1 ab/a5 d5'],작:[15,'11 81/51 16/51 86/b0 b6/b3 d3/28 b8 bc'],회:[14,'21 61/03 83/34 54 65 66 57 37 26 25 34/47 4a/0a 8a/b0 bb'],G:[11,'81 21 12 19 2a 8a 86 56'],W:[13,'11 3a 65 9a b1'],D:[11,'11 61 83 88 6a 1a 11'],F:[10,'1a 11 91/15 75'],' ':[7,''],
 };
 export const width=(text,k)=>[...text].reduce((s,c)=>s+glyphs[c][0],0)*k;
 
-export function kit(site,extra=[],roughness=.42,rows=512) {
-  const {x,z}=site, atlas=displayAtlas(512,rows), {cell,uv}=atlas;
-  const plain=(name,i,day,night=[3,3,4])=>cell(name,496-i*16,rows-16,14,14,()=>pair(day,night));
+export function kit(site,extra=[],roughness=.42,rows=512,unitsPerMetre=170,{cols=512,...more}={}) {
+  const {x,z}=site, atlas=displayAtlas(cols,rows), {cell,uv}=atlas;
+  const plain=(name,i,day,night=[3,3,4])=>cell(name,cols-16-i*16,rows-16,14,14,()=>pair(day,night));
   plain('light',0,[214,218,222],[150,140,120]); plain('ink',1,[38,52,84],[190,206,240]);
   plain('soffit',2,[126,128,130],[20,18,15]); plain('pale',3,[214,216,214]); plain('grey',4,[132,138,144]);
   plain('dark',5,[44,48,54]); plain('hedge',6,[62,84,44]); plain('bloom',7,[122,74,48]); plain('line',8,[196,208,214],[8,9,12]);
   extra.forEach(([name,day,night],i)=>plain(name,9+i,day,night));
-  const mesh=retailMesh(site.id,x,z,{unitsPerMetre:170,roughness,metallic:.06,receiveShadow:true,meshopt:false,single:true});
+  const mesh=retailMesh(site.id,x,z,{unitsPerMetre,roughness,metallic:.06,receiveShadow:true,meshopt:false,single:true,...more});
   // Viewers read a wall from its far end to its start, so u runs backwards.
   const put=(side,l,r,y,Y,d,name,u=0,U=1,v=0,V=1)=>side.surface(l,r,y,Y,d,uv(name,U,u,1-v,1-V));
   const box=(side,l,r,y,Y,d,D,c)=>side.extrusion(l,r,y,Y,d,D,uv(c));

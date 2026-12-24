@@ -9,12 +9,14 @@
 #include "Materials/MaterialExpressionFresnel.h"
 #include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDepthFade.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVertexInterpolator.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 
@@ -479,65 +481,198 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         // bits of its original V channel travel separately in RoadTag to
         // preserve the identity of each window through Unreal origin shifts.
         // Match src/night-windows.js unsigned sample() even for negative rows.
+        // Vertex alpha carries the wall class and finish written by
+        // tools/pc/world/facade-finish.mjs. The opening sizes and recesses
+        // are the tables of public/props-ext/facade-relief.js.
+        // The glass sits behind the wall: the view ray enters the opening
+        // and ends on the pane, a reveal, the sill or the head. This costs
+        // no triangles, but the outline of a building stays flat.
+        M->bTangentSpaceNormal = false;
         const FString Grid = TEXT(
-            "float3 p=Pcm*.01; float3 g=cross(ddx(p),ddy(p)); float3 n=g*rsqrt(max(.0000000001,dot(g,g)));\n"
+            "float3 p=Pcm*.01; float3 g=cross(ddx(Eye),ddy(Eye)); float3 n=g*rsqrt(max(.0000000001,dot(g,g)));\n"
+            "n*=1.-2.*step(0.,dot(n,Eye)); float3 way=Eye*rsqrt(max(.0001,dot(Eye,Eye)));\n"
             "bool nativeCell=RoadTag.x>=.5; bool retail=RoadTag.y>1.5;\n"
-            "float2 xy=float2(abs(n.x)>abs(n.y)?p.y:p.x,p.z);\n"
-            "float2 q=nativeCell?Ribbon:xy/float2(2.68,3.15);\n"
+            "float2 xy=float2(lerp(p.x,p.y,step(abs(n.y),abs(n.x))),p.z);\n"
+            "float2 q=lerp(xy/float2(2.68,3.15),Ribbon,step(.5,RoadTag.x));\n"
             "int2 ij=int2(floor(q)); int tag=max(0,(int)round(RoadTag.x)-1);\n"
             "uint key=(uint)((tag>>1)+1)*73856093u;\n"
-            "uint2 h=uint2(key^((uint)ij.x*19349663u)^((uint)ij.y*83492791u),key^((uint)(-17)*83492791u));\n"
-            "h=(h^(h>>16u))*0x7feb352du; float2 seed=(float2)((h^(h>>15u))&65535u)/65536.;\n"
-            "float rnd=seed.x; float2 d=abs(frac(q)-.5); float2 pixel=fwidth(q);\n"
+            "uint4 h=uint4(key^((uint)ij.x*19349663u)^((uint)ij.y*83492791u),key^((uint)(-17)*83492791u),\n"
+            " key^((uint)(-53)*19349663u)^((uint)(-59)*83492791u),key^((uint)ij.x*19349663u)^((uint)(ij.y+203)*83492791u));\n"
+            "h=(h^(h>>16u))*0x7feb352du; float4 seed=(float4)((h^(h>>15u))&65535u)/65536.;\n"
+            "float rnd=seed.x; float2 pixel=max(fwidth(q),.00001);\n"
             "bool office=(tag&1)!=0; float4 type=frac(seed.y*float4(51.4,72.84,3.52,9.72));\n"
-            "float2 aa=clamp(pixel*.52,.001,.38); float2 size=retail?float2(.44,.39):\n"
-            " (office?lerp(float2(.343,.292),float2(.475,.387),type.x):lerp(float2(.26,.234),float2(.375,.319),type.y));\n"
-            "float2 pane=1-smoothstep(size-aa,size+aa,d);\n"
-            "float facing=step(abs(n.z),.45)*step(-.1,RoadTag.y);\n"
+            "int code=ClassCode>.99?-1:(int)floor(ClassCode*32.);\n"
+            "int kind=clamp(code>>2,0,7); int skin=code&3; kind=code<0?1+4*(tag&1):kind; kind=retail?8:kind;\n"
+            "// opening from x to 1-x and from y to z, recess in metres\n"
+            "const float4 holes[9]={float4(.07,.16,.90,.12),float4(.21,.23,.80,.18),float4(.02,.24,.79,.16),\n"
+            " float4(.12,.41,.82,.17),float4(.24,.23,.79,.20),float4(.09,.20,.84,.15),float4(.12,.24,.76,.14),\n"
+            " float4(.025,.17,.985,.05),float4(.06,.11,.89,.12)};\n"
+            "// outer frame, gap of the bars from the middle, height of the rail (0 = below the sash) and joinery: 1 sashes, 2 bars, 4 rail\n"
+            "const float4 bars9[9]={float4(.045,0.,0.,6.),float4(.094,0.,.64,7.),float4(.094,0.,0.,7.),float4(.094,.13,0.,3.),\n"
+            " float4(.094,0.,0.,3.),float4(.045,.1667,0.,6.),float4(.094,0.,0.,7.),float4(.03,0.,0.,0.),float4(.045,0.,0.,0.)};\n"
+            "float4 hole=holes[kind]; float4 make=bars9[kind];\n"
+            "float2 lo=hole.xy; float2 hi=float2(1.-hole.x,hole.z);\n"
+            "float service=kind==5?4.:fmod(kind*2.+1.,5.);\n"
+            "bool louvre=nativeCell && !retail && kind!=3 && kind!=4 && kind!=6 && kind<7 && ij.y>=10+(int)service &&\n"
+            " fmod(ij.y-10.-service,12.+service)<.5;\n"
+            "// metres along the wall and up, from the camera-relative position, exact at any distance from the origin\n"
+            "float3 side=normalize(float3(-n.y,n.x,0.)+float3(.00001,0.,0.));\n"
+            "float2 dx=float2(dot(ddx(Eye),side),ddx(Eye).z)*.01; float2 dy=float2(dot(ddy(Eye),side),ddy(Eye).z)*.01;\n"
+            "float2 per=(dx*ddx(q)+dy*ddy(q))/max(dx*dx+dy*dy,.0000000001);\n"
+            "float2 turn=2.*step(0.,per)-1.; per=clamp(abs(per),.05,3.);\n"
+            "float2 px=max(abs(dx)+abs(dy),.0001);\n"
+            "float facing=step(abs(n.z),.45)*step(-.1,RoadTag.y)*(louvre?0.:1.);\n"
             "float roof=smoothstep(.9,.998,abs(n.z)); float2 lod=smoothstep(.27,1.23,pixel);\n"
-            "float filtered=max(lod.x,lod.y); float2 meanPane=(size-float2(.009,0))*2;\n"
-            "pane.x*=smoothstep(.003,.013+aa.x,d.x); float glazing=pane.x*pane.y*facing;\n"
-            "float2 aperture=lerp(pane,meanPane,lod); float glass=aperture.x*aperture.y*facing;\n"
-            "float2 surrounds=1-smoothstep(size+.028-aa,size+.028+aa,d);\n"
-            "float frame=lerp(saturate(surrounds.x*surrounds.y*facing-glazing),.069*facing,filtered);\n"
-            "float shade=1-.45*smoothstep(.14,.22,frac(q.y)-frac(rnd*13.93)*1.3);\n");
+            "float filtered=max(lod.x,lod.y); float2 meanPane=hi-lo;\n"
+            "float2 at=frac(q); float2 rim=min(at-lo,hi-at)/per;\n"
+            "float2 cover=saturate(rim/px+.5); float opening=cover.x*cover.y*facing;\n"
+            "// walk from the wall plane to the depth of the glass\n"
+            "float2 slope=float2(dot(way,side),way.z)*turn/max(.10,-dot(way,n));\n"
+            "float depth=hole.w*(1.-smoothstep(.05,.30,max(pixel.x,pixel.y)));\n"
+            "float2 room=lerp(at-lo,hi-at,step(0.,slope))/per; float2 reach=max(room,0.)/max(abs(slope),.0001);\n"
+            "float stop=min(reach.x,reach.y); bool jamb=reach.x<reach.y;\n"
+            "float across=step(reach.x,reach.y); float soft=max(lerp(px.y,px.x,across),.0005)/max(lerp(abs(slope.y),abs(slope.x),across),.05);\n"
+            "float reveal=saturate((depth-stop)/soft+.5)*step(.002,depth);\n"
+            "float2 f=clamp(at+slope*depth*per,lo,hi); float2 edge=min(f-lo,hi-f)/per;\n"
+            "float inner=min(depth,stop)/max(depth,.001);\n"
+            "// frames, sashes and bars in metres. Thin bars melt into their mean.\n"
+            "int parts=(int)make.w; bool sashes=(parts&1)!=0; float bar=(parts&2)!=0?1.:0.; float cross1=(parts&4)!=0?1.:0.; float width=make.x;\n"
+            "float2 ring=saturate((width-edge)/px+.5)*min(1.,.13/px);\n"
+            "float off=(abs(f.x-.5)-make.y)/per.x;\n"
+            "float post=bar*saturate((.028-abs(off))/px.x+.5)*min(1.,.056/px.x);\n"
+            "float level=lerp(lerp(lo.y,hi.y,.245),make.z,step(.01,make.z));\n"
+            "float rail=cross1*saturate((.026-abs(f.y-level)/per.y)/px.y+.5)*min(1.,.052/px.y);\n"
+            "float joinery=1.-(1.-ring.x)*(1.-ring.y)*(1.-post)*(1.-rail);\n"
+            "float sash=(float)(parts&1); float behind=sash*saturate((.5-f.x)/per.x/px.x+.5);\n"
+            "float groove=(1.-smoothstep(.004,.006+px.x,abs(min(edge.x,edge.y)-.042)))*min(1.,.012/px.x)*sash;\n"
+            "float glazing=opening*(1.-reveal)*(1.-joinery);\n"
+            "float glass=lerp(glazing,meanPane.x*meanPane.y*.86*facing,filtered);\n"
+            "// blinds: more often in offices, let down to a different height in every bay\n"
+            "float cloth=frac(seed.w*7.31+rnd*3.7); float y=saturate((f.y-lo.y)/(hi.y-lo.y));\n"
+            "float drop=lerp(.86,.25,frac(cloth*1.67)); float fold=max(.004,px.y*per.y/(hi.y-lo.y));\n"
+            "float blind=step(cloth,kind==7?.30:office?.61:.34)*smoothstep(drop-fold,drop+fold,y)*(retail?0.:1.);\n"
+            "float head=(1.-smoothstep(.02,.34,(hi.y-f.y)/per.y))*step(.002,depth);\n"
+            "float open=1.-smoothstep(.06,.24,max(pixel.x,pixel.y));\n");
+        const FString Dark = TEXT(
+            "if(NightAmount<.004) return 0.; // by day this pass ends here\n");
+        const FString Room = TEXT(
+            "// a room behind the glass: the ray ends on the back wall, a side wall, the floor or the ceiling\n"
+            "float2 cell=f; float2 view=slope*per; float2 span=lerp(cell,float2(1.,.95)-cell,step(0.,view))/max(abs(view),.0001);\n"
+            "float back=3.+2.2*seed.w; float end=min(back,min(span.x,span.y)); float2 hit=saturate(cell+view*end);\n"
+            "float far=end/back; bool ceiling=span.y<=end && view.y>0.; bool ground=span.y<=end && view.y<=0.;\n"
+            "float3 lampAt=float3(hit.x-.35-.3*seed.w,(hit.y-.95)*.9,(far-.42)*1.3);\n"
+            "float pool=1.2/(1.+5.*dot(lampAt,lampAt)); float bulb=ceiling?1.-smoothstep(.10,.13,max(abs(lampAt.x),abs(lampAt.z))):0.;\n"
+            "float3 interior=(ground?float3(.40,.30,.21):ceiling?float3(.84,.83,.80):lerp(float3(.82,.79,.72),float3(.66,.71,.72),step(.5,frac(rnd*9.7))))\n"
+            " *(span.x<=end&&!ground&&!ceiling?.80:1.)*pool+2.*bulb;\n");
+        // Surfaces in the opening and on the wall itself.
+        const FString Coat = TEXT(
+            "float finish=skin==0?.5:skin==1?.72:skin==2?.42:(kind==4?.90:.79);\n"
+            "float3 tone=!sashes?(seed.z<.3?float3(.36,.37,.38):float3(.05,.053,.058)):\n"
+            " (kind==2||kind==6)?(seed.z<.25?float3(.70,.69,.66):seed.z<.6?float3(.36,.37,.38):float3(.05,.053,.058)):\n"
+            " seed.z<.5?float3(.70,.69,.66):seed.z<.68?float3(.36,.37,.38):seed.z<.9?float3(.105,.068,.045):float3(.05,.053,.058);\n"
+            "// Brick courses, tiles, slabs and sheets fit a whole number of times into a bay and a storey.\n"
+            "float2 unit=kind==4?float2(.20,.067):skin==0?float2(.10,.10):skin==1?float2(.90,.60):float2(1.35,1.55);\n"
+            "float2 fit=max(1.,round(1./(per*unit))); float2 m=frac(q)*fit; float row=floor(m.y);\n"
+            "if(kind==4) m.x+=.5*fmod(row,2.);\n"
+            "float2 pace=max(pixel*fit,.0001); float2 seam=min(frac(m),1.-frac(m));\n"
+            "float gap=kind==4?.010:skin==0?.004:.007; float2 thin=.5*gap/unit;\n"
+            "float2 line2=saturate((thin-seam)/pace+.5)*min(1.,2.*thin/pace);\n"
+            "bool plain=skin==3&&kind!=4; float joint=plain||kind>=7?0.:max(line2.x,line2.y);\n"
+            "uint2 id=uint2(int2(floor(m.x)+ij.x*(int)fit.x,(int)row+ij.y*(int)fit.y)); uint v=(id.x*19349663u)^(id.y*83492791u)^key;\n"
+            "v=(v^(v>>16u))*0x7feb352du; float grain=(((v^(v>>15u))&1023u)/1023.-.5)*(1.-smoothstep(.25,.9,max(pace.x,pace.y)));\n");
         // The roof membrane and drainage seams repeat over 1 km origin shifts.
         // Fade joints and fine grain independently.
-        Data->BaseColor.Connect(0, Custom(TEXT("Facade"), Grid + TEXT(
-            "float3 sky=lerp(float3(.038,.074,.102),float3(.178,.287,.362),.35*type.z+.65*lerp(rnd,.5,filtered));\n"
-            "float lintel=smoothstep(.31,.45,frac(q.y))*facing*(1-lod.y);\n"
-            "float3 wall=lerp(Tint*(.82+.095*type.z-.09*lintel),Tint*.30+.033,frame);\n"
-            "float3 facade=lerp(wall,sky*lerp(shade,.855,filtered),glass)*(1-.13*Wetness);\n"
+        auto* Skin=Custom(TEXT("Facade"), Grid + Room + Coat + TEXT(
+            "float3 body=kind==7?float3(.10,.115,.125):Tint*(plain||kind==8?.93:1.);\n"
+            "body*=1.+(plain?0.:1.)*grain*(kind==4?.30:skin==1?.13:skin==2?.05:.10);\n"
+            "body=lerp(body,kind==4?float3(.24,.22,.20):body*(skin==2?.45:.66),joint*(kind==4?.62:.8));\n"
+            "// a slab line at every floor, a darker foot below the sill where rain runs off, light on the sill edge\n"
+            "float below=(lo.y-at.y)/per.y; float beside=saturate(min(at.x-lo.x,hi.x-at.x)/per.x/px.x+.5);\n"
+            "float ledge=kind==7||retail?0.:step(0.,below)*beside*facing*(1.-smoothstep(.055-px.y,.055+px.y,below))*min(1.,.055/px.y);\n"
+            "float under=step(.055,below)*beside*facing*(1.-smoothstep(.055,.16,below));\n"
+            "float run=beside*facing*step(.055,below)*(1.-smoothstep(.1,.7,below))*(.35+.65*seed.w);\n"
+            "body*=1.-(kind==7||retail?0.:1.-lod.y)*(.38*under+.10*run);\n"
+            "float3 stone=kind==4?float3(.27,.245,.215):kind==0||kind==5||kind==6?float3(.20,.21,.225):float3(.46,.45,.43);\n"
+            "body=lerp(body,stone*1.1,ledge*(1.-lod.y));\n"
+            "if(louvre){ float slat=frac(at.y*22.); float blur=saturate(pixel.y*22.); body=float3(.15,.165,.19)*lerp(.62+.6*slat,.92,blur); }\n"
+            "// the sides of the opening are the wall itself, darker towards the glass\n"
+            "float3 lining=(jamb?body:slope.y<0.?stone:body*.86)*lerp(1.,.72,inner);\n"
+            "float3 deepTone=frac(seed.y*7.7)<.13?float3(.040,.085,.080):frac(seed.y*7.7)<.25?float3(.066,.055,.043):float3(.043,.050,.057);\n"
+            "if(kind==7) deepTone=lerp(deepTone,Tint*.22,.7);\n"
+            "float3 pane=lerp(deepTone,deepTone*(.75+.5*seed.w)+interior*(retail?.10:.055)*(1.-.5*head),open);\n"
+            "float slats=(1.-smoothstep(.08,.3,px.y/.05))*step(.80,frac((hi.y-f.y)/per.y/.05));\n"
+            "float3 fabric=lerp(float3(.34,.37,.37),float3(.61,.55,.46),frac(rnd*5.3))*(1.-.24*slats);\n"
+            "pane=lerp(pane,fabric*(.55+.25*y),blind*.80);\n"
+            "pane=lerp(pane,float3(.075,.080,.085),.45*behind*step(seed.w,.78)*(kind==7?0.:1.)*open);\n"
+            "pane*=1.-.5*head; float3 bars=tone*(1.-.55*groove)*lerp(1.,.74,behind)*(1.-.4*head);\n"
+            "float3 inset=lerp(lerp(pane,bars,joinery),lining,reveal);\n"
+            "float3 near=lerp(body,inset,opening);\n"
+            "float3 away=lerp(body,lerp(deepTone*1.25+.012,fabric*.55,office?.24:.13),meanPane.x*meanPane.y*facing*.9);\n"
+            "float3 facade=lerp(near,away,filtered)*(1.-.13*Wetness*(1.-glass));\n"
             "float2 r=p.xy; float texel=max(length(ddx(r)),length(ddy(r)));\n"
-            "float2 seam=abs(frac(r/float2(5,2.5)+.5)-.5)*float2(5,2.5);\n"
-            "float ridge=1-smoothstep(.012,.06+.45*texel,min(seam.x,seam.y));\n"
+            "float2 lap=abs(frac(r/float2(5,2.5)+.5)-.5)*float2(5,2.5);\n"
+            "float ridge=1-smoothstep(.012,.06+.45*texel,min(lap.x,lap.y));\n"
             "float grit=sin(6.2831853*(r.x*.67+r.y*.31))*cos(6.2831853*(r.y*.72-r.x*.43));\n"
             "float flake=(.041*grit-.17*ridge)*(1-smoothstep(.15,1.28,texel));\n"
             "float drain=sin(6.2831853*(.04*r.x+.07*r.y))*.55+cos(6.2831853*r.x*.13)*.45;\n"
             "drain*=1-smoothstep(1.,5.,texel);\n"
             "float3 deck=Tint*(.83+flake+.074*drain)*(1-Wetness*(.265-.11*drain));\n"
             "deck=lerp(deck,float3(.79,.835,.894),saturate(SnowCover*(.9+.12*drain)));\n"
-            "return lerp(facade,deck,roof);"), -610));
-        auto* Finish=Custom(TEXT("Facade finish"), Grid + TEXT(
-            "float coating=lerp(.79,.4,Wetness); float paneGloss=lerp(.21,.095,Wetness);\n"
-            "float f=lerp(coating,paneGloss,glass);\n"
-            "return lerp(f,lerp(coating,.94,SnowCover),roof);"), 130);
-        Finish->OutputType=CMOT_Float1;
-        Data->Roughness.Connect(0,Finish);
+            "float coating=lerp(finish+.12*joint,.4,Wetness); float paneGloss=lerp(kind==7?.06:.10,.05,Wetness);\n"
+            "float gloss=lerp(coating,.5,opening*joinery*(1.-filtered)); gloss=lerp(gloss,lerp(paneGloss,.62,blind*.35),glass);\n"
+            "return float4(lerp(facade,deck,roof),lerp(gloss,lerp(coating,.94,SnowCover),roof));"), -610);
+        // One pass over the opening for colour and roughness, one for normal and shelter.
+        Skin->OutputType=CMOT_Float4;
+        auto Half=[&](UMaterialExpression* From,bool bLast,int32 Y)
+        {
+            auto* Mask=Node<UMaterialExpressionComponentMask>(M,-170,Y);
+            Mask->Input.Connect(0,From);
+            Mask->R=Mask->G=Mask->B=!bLast;
+            Mask->A=bLast;
+            return Mask;
+        };
+        Data->BaseColor.Connect(0,Half(Skin,false,-610));
+        Data->Roughness.Connect(0,Half(Skin,true,130));
+        // The reveals face each other, the sill faces up and the head down.
+        // Every pane hangs a little out of true, so reflections break at each one.
+        // Light from the sky does not reach the corners of a deep opening.
+        auto* Bent=Custom(TEXT("Facade normal"), Grid + TEXT(
+            "float3 base=normalize(WallNormal);\n"
+            "float3 cheek=jamb?side*turn.x*(slope.x>0.?-1.:1.):float3(0.,0.,slope.y>0.?-1.:1.);\n"
+            "float2 lean=(seed.xw-.5)*.011+(f-.5)*.006;\n"
+            "base=normalize(base+(side*lean.x+float3(0.,0.,lean.y))*glazing*(1.-filtered));\n"
+            "float corner=1.-smoothstep(0.,.22,min(edge.x,edge.y));\n"
+            "float shut=lerp(.30*corner+.42*head,.10+.30*inner,reveal)*step(.002,depth);\n"
+            "return float4(normalize(lerp(base,cheek,reveal*opening*(1.-filtered)*.98)),1.-saturate(shut)*opening*(1.-filtered));"), 530);
+        Bent->OutputType=CMOT_Float4;
         // For a distant pane, integrate its projected area with the same
         // occupancy rate. The nearby grid still uses the web sample per cell.
-        auto* Windows=Custom(TEXT("Evening windows"), Grid + TEXT(
+        auto* Windows=Custom(TEXT("Evening windows"), Dark + Grid + Room + TEXT(
             "float rate=retail?RetailRate:(office?OfficeRate:HomeBase+HomeSpread*seed.y);\n"
             "float lit=1-step(rate,rnd);\n"
             "float3 warm=lerp(float3(1,.395,.153),float3(.98,.745,.524),frac(rnd*11));\n"
             "float3 lamp=(office&&!retail)?lerp(warm,float3(.63,.799,1),.42+.4*type.w):warm;\n"
-            "float3 close=lamp*glazing*lit*shade*(.23+.912*frac(rnd*33.71));\n"
+            "// the lit room, or its lamp through the blind\n"
+            "float3 inside=lerp(float3(.52,.52,.52),interior*1.1,open); inside=lerp(inside,.50*float3(1.,.94,.84),blind*.85);\n"
+            "float3 close=lamp*glazing*lit*inside*(.35+1.1*frac(rnd*33.71));\n"
+            "close+=lamp*opening*(1.-glazing)*lit*reveal*.045;\n"
             "float3 mean=(office&&!retail)?float3(.77,.712,.748):float3(.99,.57,.339);\n"
             "uint floorKey=key^((uint)ij.y*83492791u); floorKey=(floorKey^(floorKey>>16u))*0x7feb352du;\n"
             "float floorShade=((floorKey^(floorKey>>15u))&65535u)/65536.;\n"
             "float light=lerp(.084+.582*floorShade,.375,lod.y);\n"
             "float3 farLight=mean*glass*saturate(rate)*light;\n"
             "return lerp(close,farLight,filtered)*NightAmount;"), -290);
+        auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-850,-1040);
+        Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+        auto* WallNormal=Node<UMaterialExpressionVertexNormalWS>(M,-850,-900);
+        for (auto* Part : {Skin,Bent,Windows})
+        {
+            Input(Part,TEXT("Eye"),Eye);
+            Input(Part,TEXT("ClassCode"),Base,4);
+        }
+        Input(Bent,TEXT("WallNormal"),WallNormal);
+        Data->Normal.Connect(0,Half(Bent,false,530));
+        Data->AmbientOcclusion.Connect(0,Half(Bent,true,330));
         Input(Windows,TEXT("HomeBase"),Param(TEXT("HomeBase"),.36f,2080));
         Input(Windows,TEXT("HomeSpread"),Param(TEXT("HomeSpread"),0,2260));
         Input(Windows,TEXT("OfficeRate"),Param(TEXT("OfficeRate"),.36f,2440));

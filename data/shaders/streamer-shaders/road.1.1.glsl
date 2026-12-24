@@ -1,6 +1,6 @@
 float lanePaint=0.;\
 float pathEdge=1.;\
-float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdSn=0.,rdGrime=0.,rdLie=0.,rdShade=1.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.9),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
+float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdGut=0.,rdSn=0.,rdGrime=0.,rdLie=0.,rdShade=1.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.9),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
 vec3 rdStud=vec3(0.),rdSpill=vec3(0.);
 vec2 uvDx=dFdx(vRdUv)*5.,uvDy=dFdy(vRdUv)*5.;
 float isWalk=step(.5,rdDet)*(1.-step(1.5,rdDet));
@@ -217,7 +217,7 @@ float code=floor(rdDet+.5),flg=mod(code,16.),ow=step(.5,mod(flg,2.)),isBus=step(
 if(uNight>.3&&hw>3.){
   float distanceToEye=length(vR01W-cameraPosition);
   float stationMix=S(300.,430.,distanceToEye);
-  vec3 ambient=vec3(.051,.040,.031)*(.84+.32*mac);
+  vec3 ambient=vec3(.013,.010,.008)*(.84+.32*mac);
   rdSpill=ambient;
   if(stationMix>.0){
     float widthK=S(3.,10.,hw),edge=absA/max(hw,1.);
@@ -261,6 +261,18 @@ float isOne=max(ow,isRbt),island=(1.-isOne)*med*step(.5,vHdPaint.x),sideW=max(2.
 if(sharedRoad)nL=min(nL+max(0.,floor(vRdControl.z/lw+.5)),floor((useW+.5-origin)/lw+.35));\
 float wheel=(abs(laneU-.5)-.23)*3.38,track=max(0.,1.-wheel*wheel),wt=inRoad*mix(track*track*track,.54,S(.22,.82,rdAx))*(1.-max(0.,vRdLine.w))*S(-1.,2.,jDist),boxW=(1.-S(0.,2.,jDist))*(.35+.35*trN(r03(vR01L.xz,.45,1024.)));
 float rdDrain=gtr*(.26+.08*mac);rdPud=wt*.23+rdDrain;
+// Standing water in the gutter. The carriageway falls from the crown to the kerb (cross slope 1.5 to 2.0 % for asphalt in the
+// Rules on Structure and Facilities Standards for Roads, cross slope article, https://www.law.go.kr; article number not
+// rechecked here), so rain runs to the kerb and stands there, deepest at the kerb face. The sheet thins out toward the lane, so its edge is a ragged line that follows the kerb, wide where the gutter sags
+// between two drains and narrow elsewhere. Widths (.2 to 1.5 m), the 20 m sag and the ragged edge are estimates: no survey of
+// gutter levels or drain inlets is packed. As the road dries the sheet narrows and is the last water left.
+if(uWet>.01){
+  float gIn=hw-absA,gSag=trN(vec2(mod(al,4096.)*.05,ac<0.?3.3:11.7)+floor(vR01W.xz/400.));
+  float gW=(.2+1.3*S(.3,.78,.62*gSag+.38*mac))*(.25+.75*uWet);
+  float gRag=.34*(trN(r03(vR01L.xz,1.1,1024.)+5.3)-.5)+.2*(trN(r03(vR01L.xz,4.7,1024.)+1.9)-.5)+.12*stGrain;
+  gRag*=1.-S(.06,.2,rdFw);
+  rdGut=(1.-S(.55,1.,gIn/gW+gRag))*S(1.5,5.,jDist)*S(.02,.22,uWet);
+}
 RoadAge age=RoadAge(1.,0.,0.,0.);
 if(uRoadAge>.5){
     float jl=(laneF-floor(laneF+.5))*lw;
@@ -275,6 +287,19 @@ col*=(1.-.19*wt-.05*boxW)*(1.+stGrain*1.85)*(1.-stWear);\
 rdRough=clamp(.93-.15*wt-.03*boxW+(grit-.5)*.05-.34*age.seam,.55,.96);\
 rdAsp=1.;\
 rdWt=max(wt,boxW*.6);
+// Streets with a kerb end in a concrete channel .3 m wide that carries rain to the drains. Which streets have one is an
+// estimate: those with more than two lanes, away from junctions and expressways.
+if(uRoadAge>.5&&hw>4.6&&isExp<.5){
+  float inset=hw-absA,soft=max(rdFw,.004),lip=.3+.018*(mac-.5);
+  float channel=(1.-S(lip-soft,lip+soft,inset))*step(-.02,inset)*S(1.,3.,jDist)*(1.-step(.5,vRdControl.y))*(1.-S(.06,.2,rdFw));
+  if(channel>.001){
+    // Silt darkens the middle of the channel, tyres and water leave it paler or browner in long stretches
+    vec3 slab=vec3(.31,.302,.283)*(.72+.34*mac+.5*stGrain)*(1.-.30*gtr)*(1.-.22*S(.35,.75,trN(vec2(al*.31,3.7+step(0.,ac)*9.))));
+    slab*=1.-.45*(1.-S(.006,.012+soft,abs(inset-lip+.012)))*(1.-S(.01,.04,rdFw));
+    col=mix(col,slab,channel);
+    wt*=1.-channel;
+  }
+}
 if(hw<8.&&inRoad>.5){float sz=rdSZ(vR01W.xz);if(sz>.001)col=mix(col,vec3(.46,.12,.1)*agg*(1.-.12*wt),sz*.9);}
 if(inRoad>.5&&jDist>3.){\
 float mhN=floor(al/23.),mhL=floor(laneF),mhI=isOne<.5&&ac<0.?-mhL-1.:mhL,mhH=trH(vec2(mhN,mhI)+floor(vR01W.xz/400.));\
@@ -395,22 +420,49 @@ diffuseColor.rgb=col;\
 }
 else if(rdDet>=-.5&&rdDet<=.5){\
 if(rdDet>.005){\
-float pe=rdDet*25.-abs(vRdUv.x)*5.,pn=trN(r03(vR01L.xz,.9,1024.))*.6+trN(r03(vR01L.xz,3.7,1024.)+2.3)*.4;\
-pathEdge=pe-(pn*.9-.12);\
+float pe=rdDet*25.-abs(vRdUv.x)*5.,pn=trN(r03(vR01L.xz,.9,1024.))*.72+trN(r03(vR01L.xz,3.7,1024.)+2.3)*.28;\
+pathEdge=pe-(pn*.3-.06);\
 if(pathEdge<0.)discard;\
 }\
+// Asphalt that fills a rounded junction corner (sidewalk-corners.js) belongs to the carriageways it joins: same tone and age.
+bool fillet=rdDet>=-.005&&rdDet<=.005&&vRdUv.y<-8.;
 diffuseColor.rgb=vColor.rgb*.68;\
 float grit=stNear>.99&&stRoad>.5?.5+stGrain:rdGrit(rdFw);\
-diffuseColor.rgb*=(.76+.08*mac)*(.94+.12*grit);\
+if(fillet)diffuseColor.rgb=vec3(1.03,1.,.96)*(vColor.r*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
+else diffuseColor.rgb*=(.76+.08*mac)*(.94+.12*grit);
 if(uRoadAge>.5&&rdDet>=-.005){
-  vec2 rp=vRdUv*5.;
-  RoadAge age=roadAge(rp,uvDx,uvDy,-1.7,1.7,rp.x,3.,step(rdDet,.005));
+  vec2 rp=fillet?stPos:vRdUv*5.;
+  RoadAge age=roadAge(rp,fillet?stDx:uvDx,fillet?stDy:uvDy,-1.7,1.7,fillet?9.:rp.x,3.,step(rdDet,.005));
   diffuseColor.rgb*=age.tone;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026),.75*age.seam);
   diffuseColor.rgb*=1.-.72*age.crack;
 }
-diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);\
-rdRough=.88+.06*(grit-.5);\
+diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);
+rdRough=.88+.06*(grit-.5);
+// Hillside alleys. Asphalt creeps on a steep grade and tyres slip on it, so Seoul's hill lanes are cast in concrete and stamped
+// with rings while it is still wet. Estimates (추정): no survey of alley surfacing is packed, so the rule is the plain narrow
+// road (class 5 and below or under 5 m, no lane paint) with a grade from 11 % (all concrete from 14 %); rings 9 cm across in
+// rows 12.5 cm apart, every other row shifted by half, a sawn joint every 3.6 m. Aged concrete reflects .20 to .30 of sunlight
+// (https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands). The grade is read off the drawn surface itself.
+// Wider roads share this branch beyond the near tiles (900 m), so the concrete fades back before them (a limit, not a fact).
+if(abs(rdDet)<.005){
+  vec3 fn=cross(dFdx(vR01L),dFdy(vR01L));
+  float ramp=S(.11,.14,length(fn.xz)/max(abs(fn.y),.0001))*(1.-S(600.,850.,length(vR01W-cameraPosition)));
+  if(ramp>.001){
+    vec2 rp=vec2(vRdUv.x*5.,mod(vRdUv.y*5.,4096.))*8.;
+    rp.x+=.5*mod(floor(rp.y),2.);
+    float rf=max(rdAx,rdAz)*8.,rd=abs(length(fract(rp)-.5)-.36);
+    // A ring thinner than a pixel leaves its share of shade (about a fifth of the cell), not a flicker.
+    float ring=mix(1.-S(.049-.5*rf,.051+.5*rf,rd),.22,S(.22,.6,rf));
+    float saw=1.-S(.008,.008+rdAz,abs(fract(vRdUv.y*5./3.6)-.5)*3.6);
+    // Rain runs down the fall line and leaves long streaks.
+    float run=trN(vec2(vRdUv.x*13.,mod(vRdUv.y*5.,4096.)*.13)+9.);
+    vec3 conc=vec3(.315,.305,.28)*(.84+.3*mac)*(.93+.14*grit)*(.9+.2*run)*(1.-.42*ring)*(1.-.55*saw);
+    diffuseColor.rgb=mix(diffuseColor.rgb,conc,ramp);
+    rdRough=mix(rdRough,.9,ramp);
+    stRoad*=1.-ramp;
+  }
+}
 rdAsp=.7;\
 float rdCx=abs(vRdUv.x)*5.+(mac-.5)*.5,rdTk=1.-S(.12,.36,abs(rdCx-.85));\
 rdSn=(.75+.25*mac)*(rdDet>.005?1.:clamp(1.-.45*(1.-S(.9,2.,rdCx))-.45*rdTk,0.,1.));\
@@ -459,7 +511,13 @@ float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.55+3.2*(mac-.5)-.35*rdWt,0.,1.));
 float rdSl=uSnow*max(1.-abs(uSnowAge),0.)*rdAsp*(rdWt*.85+.25)*(1.-rdSn),rdWet=max(wetHere,rdSl*.5);\
 rdPud=max(S(.50,.70,mac+rdPud)*wetHere,rdSl*.45);
 if(isWalk>.5)rdPud*=.45+.25*walkSeal;
-diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.78,.66,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),mix(.72,.5,uNight)*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
+// The gutter sheet outlasts the lanes as the road dries.
+rdGut*=1.-rdSn;wetHere=max(wetHere,rdGut);rdWet=max(rdWet,rdGut);rdPud=max(rdPud,rdGut);
+// Wet asphalt is clearly darker than dry: water fills the pores, so light scattered in the surface is reflected back down at
+// the water to air boundary and absorbed (Lekner and Dorf 1988, Why some things are darker when wet, Applied Optics 27(7),
+// https://doi.org/10.1364/AO.27.001278). .64 under a film and .52 under standing water are estimates inside the range that
+// model gives for a dark rough surface; .78 left a rained-on lane looking nearly dry from close by.
+diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.64,.52,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),mix(.72,.5,uNight)*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
 /* rain film */
 if(uTrace>1.5 && pathEdge<.5 && rdFw<.13){
   float grit=trN(r03(stPos,21.,1024.));
@@ -569,8 +627,14 @@ if(wetHere>.001&&rdAsp>.1&&vR01N.y>.8){
     diffuseColor.rgb*=1.-rim*(.19*pool+.14*(1.-worn));
     rdPud=mix(rdPud,pool,rim*.69);
   }
+  // The gutter sheet is one body of water, not hollows between stones.
+  pool=max(pool,rdGut);rdPud=max(rdPud,rdGut);
   float film=.16+.19*S(-.21,.19,edge);
   rdWater=wetHere*rdAsp*(1.-rdSn)*mix(film,1.,pool)*(1.-S(.14,.65,rdFw));
+  // Rained-on paving blocks carry a film of water over the whole face and more in the joints and low blocks, so the pavement
+  // has a sheen toward the sky and the lit fronts and rain rings like the road, and reads darker (with road.4 about .44 of dry,
+  // .31 in the joints). Film .42, pooled +.30, joint +.28 are estimates: no survey of paving levels is packed.
+  if(isWalk>.5)rdWater=max(rdWater,wetHere*(1.-rdSn)*(.42+.30*rdPud+.28*clamp(-9.*walkHeight,0.,1.))*(1.-S(.14,.65,rdFw)));
   if(uRain>.001&&rdWater>.05&&rdFw<.072){
     rdRing=rainSlope(vR01L.xz,uTime,rdFw*.5)*uRain*(1.-S(.014,.072,rdFw));
   }

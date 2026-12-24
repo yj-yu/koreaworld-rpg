@@ -9,6 +9,7 @@
 // Usage: node scripts/bake-real-shops.mjs [--check], then node scripts/gen-worker-tables.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { inside, retainedLobbies } from './lib/shop-lobbies.mjs';
 import { decodeChunk } from '../src/chunk-decode.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), CHUNKS = path.join(ROOT, 'public/chunks'), OUT = path.join(ROOT, 'data/real-shops.json');
@@ -24,12 +25,6 @@ const tiles = new Map(), decode = key => {
     if (tiles.size > 200) tiles.delete(tiles.keys().next().value);
   }
   return tiles.get(key);
-};
-const inside = (x, z, p) => {
-  let odd = false;
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
-    if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd;
-  return odd;
 };
 const toWall = (x, z, p) => toLine(x, z, p, p.length - 2);
 const toLine = (x, z, p, last = 0) => {
@@ -69,12 +64,20 @@ const walls = p => { const out = []; for (let i = 0; i < p.length; i += 2) { con
 // Buildings under a model of their own already have their entrances and shop fronts.
 const data = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', f), 'utf8'));
 const { meta } = data('landmarks-meta.json'), places = new Map([...data('world-static.json').heroLandmarks, ...meta].filter(m => m.lat).map(m => [m.id, m]));
-const models = meta.filter(m => m.glb && places.has(m.id)).map(({ id, r }) => [(places.get(id).lon - origin.lon) * origin.kx, (origin.lat - places.get(id).lat) * origin.kz, Math.min(r || 20, 60)]);
+const lobbies = retainedLobbies(roofParts, key => chunks[key]?.file && decode(key).buildings);
 const landmarks = grid();
-for (const m of models) landmarks.add([m[0], m[1], m[0], m[1]], m[2], m);
+for (const model of meta) {
+  if (!model.glb || !places.has(model.id)) continue;
+  const { lon, lat } = places.get(model.id);
+  const x = (lon - origin.lon) * origin.kx, z = (origin.lat - lat) * origin.kz;
+  if (lobbies.covers(model, x, z)) continue;
+  const r = Math.min(model.r || 20, 60);
+  landmarks.add([x, z, x, z], r, [x, z, r]);
+}
 function modelled(key, i, [x0, z0, x1, z1]) {
+  if (roofParts[key]?.[i]) return !lobbies.has(key, i);
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  return !!roofParts[key]?.[i] || landmarks.at(cx, cz).some(([x, z, r]) => Math.hypot(cx - x, cz - z) < r);
+  return landmarks.at(cx, cz).some(([x, z, r]) => Math.hypot(cx - x, cz - z) < r);
 }
 
 const table = {};

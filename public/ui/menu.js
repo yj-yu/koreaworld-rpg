@@ -651,7 +651,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   clk.onclick = () => { clk.blur(); env.cycleTod(); };
 
   // 창(메뉴, 지도, 폰, 검색 등)이 열려 있으면 body.ui-modal: 떠 있는 안내, 뉴스 띠, 기분 알약을 숨긴다 (ui.css)
-  setInterval(() => { const m = !!(isOpen || map.bigOpen || isBusy() || D.querySelector('#ph.on')); if (m && quiet) immersive(false); D.body.classList.toggle('ui-modal', m); if (m) window.__meModal = performance.now(); }, 300); // 창이 열린 마지막 시각: 성격 질문 카드는 닫고 20초 쉰다 (god/me.js)
+  setInterval(() => { const m = !!(isOpen || map.bigOpen || isBusy() || D.querySelector('#ph.on')); if (m && quiet) immersive(false); D.body.classList.toggle('ui-modal', m); }, 300); // 창이 열린 마지막 시각: 성격 질문 카드는 닫고 20초 쉰다 (god/me.js)
 
   // 시작 화면의 이어하기용 지난 위치
   setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);

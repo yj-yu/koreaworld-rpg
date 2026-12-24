@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { makeSuit, disposeSuit } from '../../../src/suit.js';
 import { detailShell } from './tailor.mjs';
+import { limbs,rest as resting } from './suit-pose.mjs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const suitId='crowd/sky_suit';
@@ -116,11 +117,12 @@ function hardware(rig,part) {
     arm.hardware(disc(.038,.018),graphite,[side*.071,-.318,.004],[0,0,h],limb.matrixWorld);
     arm.hardware(disc(.026,.019,8),steel,[side*.074,-.318,.004],[0,0,h],limb.matrixWorld);
     arm.hardware(ring(.027,.003),chrome,[side*.084,-.318,.004],[0,h,0],limb.matrixWorld);
-    const leg=(side<0?rig.ll:rig.rl).matrixWorld;
+    const hip=side<0?rig.ll:rig.rl, leg=hip.matrixWorld;
+    const knee=part(side<0?'LeftKnee':'RightKnee','Rubber',hip), boot=part(side<0?'LeftBoot':'RightBoot','Trim',hip);
     for(let i=0;i<3;i++)
-      lining.hardware(box(.111,.012,.014),rubber,[0,-.57-i*.035,-.126],[0,0,.1*side],leg);
+      knee.hardware(box(.111,.012,.014),rubber,[0,-.57-i*.035,-.126],[0,0,.1*side],leg);
     for(let i=0;i<4;i++)
-      trim.hardware(box(.149,.012,.026),graphite,[0,-.88,-.058+i*.052],[],leg);
+      boot.hardware(box(.149,.012,.026),graphite,[0,-.88,-.058+i*.052],[],leg);
   }
   for(let i=0;i<3;i++)
     trim.hardware(ring(.119,.003),i===1?graphite:steel,[0,1.546+i*.008,0],[h,0,0]);
@@ -149,10 +151,7 @@ function mesh(doc,buffer,scene,part) {
 
 function rest(suit) {
   const u=suit.userData;
-  u.la.rotation.set(.25,0,-.18);
-  u.ra.rotation.set(.25,0,.18);
-  u.ll.rotation.x=.05;
-  u.rl.rotation.x=.15;
+  for(const name of limbs) u[name].rotation.set(resting[name][0],0,resting[name][1]);
   suit.updateMatrixWorld(true);
   return u;
 }
@@ -174,7 +173,7 @@ export async function skySuit(add,detail){
     const parts=new Map();
     const part=(name,kind,link)=>{
       if(!parts.has(name)){
-        const joint=link && {kind:u.flames.includes(link)?'jet':'shoulder',
+        const joint=link && {kind:u.flames.includes(link)?'jet':[u.la,u.ra].includes(link)?'shoulder':'hip',
           pivot:[-100*link.position.z,100*link.position.x,100*link.position.y]};
         parts.set(name,surface(name,kind,joint));
       }
@@ -182,8 +181,8 @@ export async function skySuit(add,detail){
     };
     suit.traverseVisible(p=>{
       if(!p.geometry) return;
-      const limb=[u.la,u.ra].includes(p.parent)?p.parent:null;
-      const section=limb===u.la?'LeftArm':limb===u.ra?'RightArm':'Shell';
+      const limb=limbs.map(name=>u[name]).find(l=>l===p.parent) ?? null;
+      const section=limb===u.la?'LeftArm':limb===u.ra?'RightArm':limb===u.ll?'LeftLeg':limb===u.rl?'RightLeg':'Shell';
       const kind=p.material.isMeshBasicMaterial?'Ice':'Armour';
       part(section+kind,kind,limb).append(p.geometry,p.matrixWorld);
     });

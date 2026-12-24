@@ -1,0 +1,377 @@
+// Little scenes of the street: every 20 to 40 s somebody near the player meets an old friend, asks the way, has a photo taken, runs after
+// a stranger who dropped something. A director casts citizens who are walking past anyway, gives each a place to stand (a.st) and
+// gestures (a.act, people/habits.js), and at the end they walk on along their own way. Nobody is added or removed (gather() moves a few along out of sight).
+// Not here because it exists: acquaintances stopping for a chat and walking in pairs (npc-sim.js), queues, stalls, buskers, benches,
+// school gates, delivery riders (npc-places.js), window shopping and smoking (npc.js idle).
+// No THREE and no DOM: tests/street-scenes.mjs runs every scene as it is.
+// How often, at which hour and with how many people is an estimate, not a measurement; what people do (who bows lower, hands on a
+// drunk colleague's arms, waving a flyer away) follows everyday Korean manners.
+const { sin, cos, atan2, hypot, min, max, abs, PI, floor } = Math;
+
+export const EVERY = [20, 40], MOST = 3, SEEN = [5, 44], GONE = 110;   // s between two scenes, scenes at once, m from the player (hands and backs move up to about 40 m: people/levels.js), m where one is given up
+const AGAIN = 260, REST = 170;   // s until the same person, and the same kind of scene, may come again
+const KEEP = 6, QUIET = 12, MOVED = 60;      // people the queues at bus stops and station stairs leave to the street (all of them stood in one before), s until the same person is moved again
+const FEW = 2;                   // fewer free people than this in view: gather() some
+const HEAR = 14;                 // m within which a line is spoken at all (npc.js shows it from 12 m)
+const TWO = new Set(['take', 'hug', 'photo', 'talk_both', 'surprise', 'big_heart', 'cheer']);
+
+// what is worth doing when: weight 0 leaves it out. c: { h, we, wet, shops } hour, day off, rain or snow, a busy street
+const day = (h, a, b) => h >= a && h < b;
+const K = {
+  friend:  { w: c => day(c.h, 8, 23) ? 3 : 0 },
+  bye:     { w: c => c.wet ? 0 : day(c.h, 19.5, 24) ? (c.we ? 2 : 5) : !c.we && day(c.h, 13, 14) ? 1 : 0 },
+  way:     { w: c => c.wet ? 0 : day(c.h, 10, 22) ? 2 : 0 },
+  ask:     { w: c => day(c.h, 8, 22) ? 2.5 : 0 },
+  photo:   { w: c => c.wet || !day(c.h, 10, 21) ? 0 : c.we ? 3 : 1.5 },
+  selfie:  { w: c => c.wet || !day(c.h, 10, 23) ? 0 : 2 },
+  quarrel: { w: c => c.wet ? 0 : day(c.h, 14, 24) ? 1.5 : 0 },
+  dropped: { w: c => c.wet ? 0 : day(c.h, 7, 23) ? 2.5 : 0 },
+  late:    { w: c => c.wet ? 0 : day(c.h, 7, 9.5) && !c.we ? 5 : day(c.h, 7, 23.5) ? 1.5 : 0 },
+  flyer:   { w: c => c.wet || !c.shops || !day(c.h, 11, 20.5) ? 0 : 3 },
+  window:  { w: c => c.wet ? 0 : day(c.h, 10, 20) ? 4 : 0 },
+  tipsy:   { w: c => c.wet ? 0 : c.h >= 22 || c.h < 2 ? 5 : 0 },
+  phone:   { w: c => day(c.h, 8, 23) ? 2 : 0 },
+  seeoff:  { w: c => c.wet ? 0 : c.h >= 20 || c.h < 1 ? 3 : 0 },
+};
+export const KINDS = Object.keys(K);
+export const weights = c => Object.fromEntries(KINDS.map(k => [k, K[k].w(c)]));
+
+const ageOf = a => +a.npc?.age || 35;
+const dist = (a, b) => hypot(a.x - b.x, a.z - b.z);
+const toward = (a, b) => atan2(b.x - a.x, b.z - a.z);
+const empty = a => !a.carry && !a.sbg && !a.soloCanopy && !a.sharedCanopy && !a.liftGrip && !a.passGrip;
+// walking along on their own with nothing else going on
+export const free = (a, t) => !!a.npc && !(a.st || a.sit || a.ab || a.kdT || a.xg || a._crossWalk || a._np || a._cp || a._rd || a._rb || a._escort || a.cmp || a.stall || a.hl || a.rd ||
+  a.ch?.sky || a.ch?.wy || a.strl || a.trl || a.smk || a.meetUntil || a.afterMeet || a.bondRead || a.walkBack || a.marketWalk) &&
+  !(a.talkT > 0 || a.specT > 0 || a.grT > 0 || a.wv > 0 || a.wt > 0 || a.dgT > 0 || a.gm > t || a._cnT > t - 1 || a._kidT > t - 1) &&
+  (!a.isCrowd || a._cid?.startsWith('cr:')) && !a.npc.guardianUuid && a.activity !== 'dog_walk' && a.activity !== 'exercise_run';
+
+// o: ok(x, z, y) a person can stand there, wall(x, z) inside a building, unseen(x, z, y), hidden(x, z, y) also when a
+//    building stands before them, weekend(), wx() weather mode, harsh() too hot
+//    or cold to linger, quiet() no speech bubbles, street the shared events, spots() places on the pavements around as
+//    npc.js starts walkers on them, rand
+export function createStreetScenes(o) {
+  const rand = o.rand || Math.random, live = [], met = new WeakMap(), said = new WeakMap(), last = {}, stats = { started: 0, ended: 0, cancelled: 0, gathered: 0, by: {} }, moved = new WeakMap();
+  let next = 6 + 10 * rand(), T = 0, D = 0, P = [], px = 0, pz = 0, budget = 0, gatherIn = 3, qx = 0, qz = 0, fast = 0;
+  const pick = l => l[floor(rand() * l.length)], roll = (a, b) => a + (b - a) * rand();
+  const ok = (x, z, y) => --budget > 0 && o.ok(x, z, y);
+  // straight way without a wall, a post or the carriageway in it
+  const clear = (a, x, z) => { const d = hypot(x - a.x, z - a.z), n = max(1, Math.ceil(d / .45)); for (let i = 1; i <= n; i++) if (!ok(a.x + (x - a.x) * i / n, a.z + (z - a.z) * i / n, a.y)) return false; return true; };
+  const open = (x, z, cast, r = .75) => !P.some(p => !cast.includes(p) && !p.ab && abs(p.x - x) < r && abs(p.z - z) < r);
+
+  // ---- what a scene can tell its people. s: { kind, cast, held: Map(person -> their a.st) }
+  const put = (s, a, x, z, yaw, v = 0, peer = null) => {
+    a.ph = 0; a.restYaw = null; a.wt = 1;
+    a.st = { x, z, yaw, s: 1, v, go: 0, scene: s.kind, peer: peer || { x: x + sin(yaw) * 3, z: z + cos(yaw) * 3 } }; s.held.set(a, a.st);
+  };
+  const stay = (s, a, b) => put(s, a, a.x, a.z, b ? toward(a, b) : a.yaw, 0, b);
+  const face = (a, yaw, peer) => { if (!a.st) return; a.st.yaw = yaw; a.st.peer = peer || { x: a.st.x + sin(yaw) * 3, z: a.st.z + cos(yaw) * 3 }; };
+  const act = (a, name, more) => { if (TWO.has(name) && !empty(a)) name = name === 'talk_both' ? 'talk_hand' : name === 'take' ? 'give' : name === 'photo' ? 'phone' : 'nod'; a.act = { name, two: TWO.has(name), ...more }; };
+  const calm = a => { if (a.act?.hold) a.act = null; };
+  const map = a => { a.act = { name: 'text', hold: true, two: empty(a), arg: { one: !empty(a) } }; };
+  const nod = a => { a.nodAt = T; }, laugh = a => { a.lauAt = T; act(a, 'laugh'); };
+  const say = (a, line, sec = 2.6) => { if (o.quiet?.() || hypot(a.x - px, a.z - pz) > HEAR) return; said.set(a, a.gm = T + sec); a.gl = line; };
+  const go = (s, a) => { const st = s.held.get(a); s.held.set(a, null); if (st && a.st === st) { a.st = 0; a.wt = 0; } if (a.act?.hold) a.act = null; };
+  const there = s => () => { const r = T - s.since > 5 ? .45 : .08; return s.cast.every(a => !s.held.get(a) || dist(a, a.st) < r); };   // held up by somebody: near enough after a while
+  const near = (a, r = 1.2) => () => { const g = a.st; return !g || dist(a, g) < r; };
+  // follow somebody who walks on: the goal moves with them. Gives up at a wall or a kerb.
+  const after = (s, a, b, gap, v) => () => {
+    const d = dist(a, b); if (d < gap + .25) return true; const k = (d - gap) / d, st = a.st; if (!st) return null;
+    st.x = a.x + (b.x - a.x) * k; st.z = a.z + (b.z - a.z) * k; st.yaw = toward(a, b); st.v = v;
+    if ((s.look = (s.look || 0) - D) <= 0) { s.look = .25; const e = min(1.4, d) / d; if (!clear(a, a.x + (b.x - a.x) * e, a.z + (b.z - a.z) * e)) return null; }
+    return d > 24 ? null : false;
+  };
+  const greet = (a, b) => {
+    const A = ageOf(a), B = ageOf(b);
+    if (A >= 60 && B >= 60) { act(a, 'take'); act(b, 'take'); return; }                                         // hands held in both hands
+    if (abs(A - B) >= 12) { const [y, e] = A < B ? [a, b] : [b, a]; act(y, 'bow'); act(e, 'nod'); return; }      // the younger one bows
+    if (A < 34) { const q = rand(); act(a, q < .35 && empty(a) && empty(b) ? 'hug' : q < .75 ? 'high_five' : 'wave_small'); a.act.side = 'R'; act(b, a.act.name, { side: 'R' }); return; }
+    act(a, 'bow'); act(b, 'bow');
+  };
+  // one speaks with the hands while the others listen, nod and laugh now and then
+  function* chat(s, who, sec) {
+    let i = floor(rand() * who.length); const end = T + sec;
+    while (T < end) {
+      const a = who[i = (i + 1) % who.length]; act(a, rand() < .35 ? 'talk_both' : 'talk_hand');
+      yield roll(.8, 1.5); const b = who[(i + 1) % who.length]; if (rand() < .3) { laugh(b); if (rand() < .5) laugh(a); } else nod(b);
+      yield roll(.9, 1.6);
+    }
+  }
+  // places round a point, everybody facing the middle
+  const ring = (cast, x, z, r, turn = 0) => {
+    const out = []; for (let i = 0; i < cast.length; i++) { const q = turn + i * 2 * PI / cast.length, u = x + sin(q) * r, v = z + cos(q) * r; if (!open(u, v, cast) || !clear(cast[i], u, v)) return null; out.push([u, v, q + PI]); } return out;
+  };
+  // somewhere between them, a little to either side of the line people walk on
+  const meetAt = (cast, r, share = .5) => {
+    const [a, b] = cast, d = dist(a, b) || 1, nx = -(b.z - a.z) / d, nz = (b.x - a.x) / d;
+    for (const f of [share, .3, .7]) for (const q of [0, .8, -.8]) { const x = a.x + (b.x - a.x) * f + nx * q, z = a.z + (b.z - a.z) * f + nz * q, p = ring(cast, x, z, r, atan2(a.x - x, a.z - z)); if (p) return p; }
+    return null;
+  };
+
+  // ---- the scenes. cast(a, L): the people for it with a in the first part, or null. play: a generator; a number waits so many
+  // seconds, a function until it is true (null gives up)
+  const others = (a, L, r0, r1, f = () => true) => L.filter(b => b !== a && dist(a, b) >= r0 && dist(a, b) <= r1 && abs((a.y ?? 0) - (b.y ?? 0)) < .6 && f(b)).sort((p, q) => dist(a, p) - dist(a, q));
+  const like = (a, b, n = 9) => abs(ageOf(a) - ageOf(b)) <= n && ageOf(b) >= 15;
+  const grown = a => ageOf(a) >= 19;
+  const SAY = {
+    young: [['어! 야, 오랜만이다!', '진짜 오랜만이다. 잘 지냈어?'], ['조만간 밥 한번 먹자!', '그래, 연락할게!']],
+    adult: [['아니, 여기서 다 뵙네요!', '그러게요! 잘 지내셨어요?'], ['다음에 식사 한번 해요.', '네, 들어가세요!']],
+    old: [['아이고, 이게 얼마 만이야!', '아유, 그동안 건강하셨어요?'], ['몸 잘 챙기세요.', '네, 살펴 가세요.']],
+  };
+  const SCENES = {
+    // somebody spots a friend from afar, waves, hurries over; they greet by age, talk, and take leave
+    friend: {
+      cast: (a, L) => { const b = grown(a) || ageOf(a) >= 15 ? others(a, L, 5, 20, b => like(a, b, ageOf(a) >= 60 ? 14 : 8))[0] : null; if (!b) return null; const p = meetAt([a, b], .55, .6); return p && { cast: [a, b], p }; },
+      *play(s, [a, b], { p }) {
+        const old = ageOf(a) >= 60 && ageOf(b) >= 60, T3 = SAY[old ? 'old' : ageOf(a) < 33 ? 'young' : 'adult'];
+        stay(s, a, b); yield .35; act(a, 'wave'); say(a, T3[0][0]); yield .8; stay(s, b, a); yield .5; act(b, 'wave');
+        yield .5; put(s, a, ...p[0], old ? 0 : 2.3, b); yield .3; put(s, b, ...p[1], 0, a); yield there(s);
+        yield .25; greet(a, b); say(b, T3[0][1]); yield 2.3;
+        if (old) for (let i = 0; i < 2; i++) { act(pick([a, b]), 'bow'); yield 1.6; }
+        yield* chat(s, [a, b], roll(9, 16) * (old ? 1.6 : 1));
+        say(a, T3[1][0]); if (old) for (let i = 0; i < 3; i++) { act(i & 1 ? b : a, 'bow'); yield 1.1; } else { const y = ageOf(a) < 33; act(a, y ? 'wave_small' : 'bow'); yield .3; act(b, y ? 'wave_small' : 'bow'); }
+        yield 1.1; say(b, T3[1][1]); yield .8;
+      },
+    },
+    // colleagues after dinner: everybody bows to everybody, more than once, and once more while leaving
+    bye: {
+      cast(a, L) { if (ageOf(a) < 24 || ageOf(a) > 64) return null; const m = others(a, L, 0, 9, b => ageOf(b) >= 24 && ageOf(b) <= 64); if (m.length < 2) return null; const cast = [a, m[0], m[1]], x = (a.x + m[0].x + m[1].x) / 3, z = (a.z + m[0].z + m[1].z) / 3, p = ring(cast, x, z, .85) || ring(cast, a.x, a.z, .85, .5) || ring(cast, m[0].x, m[0].z, .85, 1); return p && { cast, p }; },
+      *play(s, cast, { p }) {
+        cast.forEach((a, i) => put(s, a, ...p[i], 1.7, cast[(i + 1) % 3])); yield there(s);
+        const [e, m, y] = [...cast].sort((a, b) => ageOf(b) - ageOf(a)); yield* chat(s, cast, roll(4, 8));
+        for (const a of cast) face(a, a === e ? toward(e, y) : toward(a, e), a === e ? y : e);
+        yield .5; say(y, '오늘 잘 먹었습니다!'); act(y, 'bow_deep'); yield .4; act(m, 'bow'); yield 1.4; act(e, 'nod'); say(e, '조심히 들어가세요!'); yield 1.2; act(e, 'wave_small'); act(m, 'bow'); yield .7; act(y, 'bow'); say(y, '네, 내일 뵙겠습니다!'); yield 2;
+        face(m, toward(m, y), y); face(y, toward(y, m), m); yield .3; act(m, 'bow'); act(y, 'bow'); yield 1.7;
+        go(s, e); yield roll(1.6, 2.4); stay(s, y, e); stay(s, m, e); yield .3; act(y, 'bow'); yield .3; act(m, 'nod'); yield 1.8; go(s, m); yield .8;
+      },
+    },
+    // two friends, one with the map on the phone, one sure it is the other way
+    way: {
+      cast: (a, L) => { const b = grown(a) && ageOf(a) < 60 && others(a, L, 0, 7, b => like(a, b, 9) && ageOf(b) < 60)[0]; if (!b) return null; const p = meetAt([a, b], .5); return p && { cast: [a, b], p }; },
+      *play(s, [a, b], { p }) {
+        const way = a.yaw; put(s, a, ...p[0], 0, b); put(s, b, ...p[1], 0, a); yield there(s);
+        map(a); yield 1.4; say(a, '지도에는 이쪽이라는데?'); face(a, way); yield .6; calm(a); act(a, 'point'); yield 1.2; face(b, way); yield 1.2;
+        face(b, way + PI); yield .5; act(b, 'point'); say(b, '아니야, 저쪽 같은데.'); yield 1; face(a, way + PI); yield 1.6; face(a, toward(a, b), b); map(a); face(b, toward(b, a), a); yield 2.4;
+        face(b, way + PI * .5); act(b, 'look'); yield 2.2; calm(a); face(b, toward(b, a), a); act(b, 'shrug'); yield .4; laugh(a); yield 1.6; say(a, '일단 가 보자.'); act(a, 'beckon'); yield .9;
+      },
+    },
+    // somebody asks a passer-by the way
+    ask: {
+      cast: (a, L) => { const b = grown(a) && others(a, L, 1.5, 7, b => ageOf(b) >= 17 && b.ws !== undefined)[0]; if (!b) return null; const d = dist(a, b), k = max(0, d - 1.2) / d, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k; return clear(a, x, z) && open(x, z, [a, b]) ? { cast: [a, b], x, z } : null; },
+      *play(s, [a, b], { x, z }) {
+        put(s, a, x, z, toward(a, b), 1.8, b); yield .7; say(a, '저기요, 이 근처에 편의점 있어요?'); stay(s, b, a); yield there(s); act(a, 'nod'); yield .9; act(a, 'phone'); yield 1.6; act(b, 'think'); yield 1.7;
+        const way = b.yaw + pick([1.1, -1.1, 2.2, PI]); face(b, way); yield .55; act(b, 'point'); say(b, '저쪽으로 조금만 가시면 있어요.'); yield .5; face(a, way); yield 1.9; face(b, toward(b, a), a); yield .4; act(b, 'talk_hand'); yield 1; face(a, toward(a, b), b); nod(a); yield 1.3;
+        act(a, 'bow'); say(a, '아, 감사합니다!'); yield .5; act(b, 'nod'); yield 1.6;
+      },
+    },
+    // friends ask a stranger to take their picture
+    photo: {
+      cast(a, L) {
+        const m = empty(a) && ageOf(a) >= 15 && others(a, L, 0, 7, b => like(a, b, 9)), g = m?.[0], c = g && others(a, L, 1.5, 11, c => c !== g && grown(c) && ageOf(c) < 65 && empty(c))[0]; if (!c) return null;
+        const u = toward(a, c), sx = cos(u), sz = -sin(u), at = [[a.x + sx * .32, a.z + sz * .32, u], [a.x - sx * .32, a.z - sz * .32, u]], x = a.x + sin(u) * 3, z = a.z + cos(u) * 3, cast = [a, g, c];
+        return clear(g, at[1][0], at[1][1]) && ok(at[0][0], at[0][1], a.y) && clear(c, x, z) && clear(a, x, z) && open(x, z, cast) ? { cast, at, u, x, z } : null;
+      },
+      *play(s, [a, b, c], { at, u, x, z }) {
+        put(s, b, ...at[1], 0, c); stay(s, a, c); act(a, 'wave_small'); yield .6; stay(s, c, a); say(a, '저, 사진 한 장만 찍어 주실 수 있어요?');
+        put(s, c, x, z, u + PI, 0, a); put(s, a, x - sin(u) * .95, z - cos(u) * .95, u, 1.7, c); yield there(s); act(a, 'give', { need: 'phone' }); yield .5; act(c, 'take'); say(c, '네, 그럼요!'); yield 1.4;
+        put(s, a, ...at[0], 1.8, c); yield there(s); yield .3; act(c, 'photo', { hold: true }); yield .9; act(a, 'v_sign'); act(b, pick(['v_sign', 'smile_hair', 'v_sign']), { side: 'L' }); yield .5; say(c, '하나, 둘, 셋!'); yield 2;
+        if (empty(a) && empty(b)) { act(a, 'big_heart'); act(b, 'big_heart'); yield 2.4; } calm(c); act(c, 'thumb_up'); yield .8;
+        put(s, a, x - sin(u) * .95, z - cos(u) * .95, u, 1.7, c); yield there(s); act(c, 'give', { need: 'phone' }); yield .4; act(a, 'take'); yield 1.3; act(a, 'bow'); act(b, 'bow'); say(a, '감사합니다!'); yield .5; act(c, 'nod'); yield 1.2; go(s, c); map(a); put(s, b, a.x + cos(u) * .5, a.z - sin(u) * .5, u + PI + .9, 0, a); yield 2.6; laugh(b); yield 1.4;
+      },
+    },
+    // a picture of the two of them, arm out
+    selfie: {
+      cast(a, L) { const b = empty(a) && ageOf(a) >= 14 && ageOf(a) < 45 && others(a, L, 0, 7, b => like(a, b, 7))[0]; if (!b) return null; for (const q of [0, PI, PI / 2, -PI / 2]) { const u = a.yaw + q, x = a.x - cos(u) * .42, z = a.z + sin(u) * .42; if (open(x, z, [a, b]) && clear(b, x, z) && !o.wall(a.x + sin(u) * 1.2, a.z + cos(u) * 1.2)) return { cast: [a, b], u, x, z }; } return null; },
+      *play(s, [a, b], { u, x, z }) {
+        stay(s, a, b); act(a, 'beckon'); say(a, '여기서 한 장 찍자!'); put(s, b, x, z, u, 1.7, a); yield near(b, .5); face(a, u); yield there(s); face(b, u); yield .3;
+        for (let i = 0; i < 3; i++) { act(a, 'selfie', { side: 'L' }); yield .7; act(b, i === 1 ? 'smile_hair' : 'v_sign'); yield 3.4; if (i === 1) { face(a, toward(a, b), b); face(b, toward(b, a), a); map(a); yield 1.8; laugh(b); yield 1.5; calm(a); face(a, u); face(b, u); yield .6; } }
+        face(b, toward(b, a), a); map(a); yield 2.5; nod(b); yield 1; calm(a);
+      },
+    },
+    // a quarrel: one has had enough and walks off, the other runs after
+    quarrel: {
+      cast: (a, L) => { const b = day(ageOf(a), 19, 42) && others(a, L, 0, 7, b => like(a, b, 8) && ageOf(b) >= 19)[0]; if (!b) return null; const p = meetAt([a, b], .55); return p && { cast: [a, b], p }; },
+      *play(s, [a, b], { p }) {
+        put(s, a, ...p[0], 0, b); put(s, b, ...p[1], 0, a); yield there(s);
+        for (let i = 0; i < 3; i++) { act(i & 1 ? b : a, 'talk_both'); yield 1.5; act(i & 1 ? a : b, i === 2 ? 'hips' : 'shake_head'); yield 1.5; }
+        face(a, toward(a, b) + 2); yield 1.6; act(b, 'talk_both'); yield 1.4; say(a, '됐어, 나 먼저 갈래.'); act(a, 'shake_head'); yield 1; go(s, a); a.act = null; yield 2.6; act(b, 'surprise'); yield .9; say(b, '잠깐만, 얘기 좀 해!'); b.st.v = 3; yield after(s, b, a, .95, 3);
+        stay(s, b, a); stay(s, a, b); act(b, 'reach'); yield 1.8; act(b, 'talk_both'); yield 2; act(a, 'shake_head'); yield 1.4; act(b, 'bow'); say(b, '미안해, 내가 잘못했어.'); yield 2.2; nod(a); yield .9;
+        if (empty(a) && empty(b)) { const d = dist(a, b), k = max(0, d - .5) / d; put(s, b, b.x + (a.x - b.x) * k, b.z + (a.z - b.z) * k, toward(b, a), 0, a); yield there(s); act(a, 'hug'); act(b, 'hug'); yield 2.6; } else { laugh(a); yield 1.8; }
+        walkTogether(a, b);
+      },
+    },
+    // somebody drops a phone and does not notice; a stranger picks it up, runs after them and hands it over
+    dropped: {
+      cast: (a, L) => { const b = day(ageOf(a), 14, 60) && others(a, L, 3, 9, b => { const u = toward(a, b); return cos(u - b.yaw) > .8 && cos(u - a.yaw) > .5 && b.gaitMode === 1; })[0]; return b && clear(a, b.x, b.z) ? { cast: [a, b] } : null; },
+      *play(s, [a, b]) {
+        const x = a.x + sin(a.yaw) * .5, z = a.z + cos(a.yaw) * .5; s.held.set(b, null); put(s, a, ok(x, z, a.y) ? x : a.x, ok(x, z, a.y) ? z : a.z, toward(a, b), 0, b); yield there(s); act(a, 'pick_up'); yield 2.2; act(a, 'surprise'); yield .7;
+        say(a, '저기요! 이거 떨어뜨리셨어요!'); yield after(s, a, b, 1.1, 3.1); stay(s, a, b); stay(s, b, a); yield .5; act(a, 'give', { need: 'phone' }); yield .7; act(b, 'surprise'); yield .9; act(b, 'take'); yield 1.2; act(b, 'bow_deep'); say(b, '어, 감사합니다! 큰일 날 뻔했네요.'); yield .9; act(a, 'nod'); yield 1.1; act(a, 'wave_small'); act(b, 'bow'); yield 1.6;
+      },
+    },
+    // late: a look at the watch, and off they run
+    late: {
+      cast: a => day(ageOf(a), 16, 55) && a.isCrowd && a._tx != null && hypot(a._tx - a.x, a._tz - a.z) > 14 ? { cast: [a] } : null,
+      *play(s, [a]) { stay(s, a); act(a, 'watch'); yield 1.5; say(a, '아, 늦었다!'); act(a, 'surprise'); yield .6; go(s, a); a.act = null; const was = a._rush; s.undo = () => { a._rush = was; }; a._rush = true; yield roll(9, 15); },
+    },
+    // flyers: most people wave them away with a small hand, one in four takes one (estimate)
+    flyer: {
+      cast: a => day(ageOf(a), 25, 72) && empty(a) && ok(a.x, a.z, a.y) ? { cast: [a] } : null,
+      *play(s, [a]) {
+        const done = new Set(), end = T + roll(55, 85), hold = () => { a.act = { name: 'cup', need: 'flyer', hold: true }; }; stay(s, a); hold(); let spoke = 0;
+        while (T < end) {
+          const b = P.find(b => b !== a && !done.has(b) && b.gaitMode === 1 && !b.st && !b.xg && !b._crossWalk && grown(b) && dist(a, b) < 2.7 && cos(toward(b, a) - b.yaw) > .2);
+          if (!b) { yield .2; continue; }
+          done.add(b); face(a, toward(a, b), b); yield .25; act(a, 'give', { need: 'flyer' }); nod(a); if (T > spoke) { spoke = T + 14; say(a, '새로 오픈했어요, 한번 보고 가세요!'); }
+          yield .45; if (!b.st && dist(a, b) < 3) { if (rand() < .25) act(b, 'take'); else { act(b, rand() < .6 ? 'wave_small' : 'shake_head'); if (rand() < .5) nod(b); } }
+          yield 1.3; hold(); yield .4;
+        }
+        calm(a); act(a, 'stretch'); yield 3;
+      },
+    },
+    // a child stops at a shop window; the grown-up comes back for them
+    window: {
+      kids: true,
+      cast(a, L, all) {
+        const g = all.find(b => b.npc?.uuid === a.npc.guardianUuid); if (!g || g.ab || g.st || g.sit || g.xg || g._crossWalk || g.wt > 0 || g.talkT > 0 || g.strl || dist(a, g) > 3 || !day(ageOf(a), 3, 11)) return null;
+        for (const q of [1, -1]) for (let r = 1; r <= 4.5; r += .5) { const u = g.yaw + q * PI / 2, x = a.x + sin(u) * r, z = a.z + cos(u) * r; if (!o.wall(x, z)) continue; const k = r - .75; if (k < .1) break; const X = a.x + sin(u) * k, Z = a.z + cos(u) * k; return clear(a, X, Z) && open(X, Z, [a, g]) ? { cast: [a, g], X, Z, u } : null; }
+        return null;
+      },
+      *play(s, [a, g], { X, Z, u }) {
+        put(s, a, X, Z, u, 1.9); yield .9; stay(s, g, a); yield there(s); act(a, 'point'); say(a, '와, 저거 봐!'); yield 2.2; act(g, 'beckon'); say(g, '늦겠다, 얼른 가자.'); yield 2.4; act(a, 'touch', { hold: true, arg: { point: [-.12, .8, .4] } }); yield 1.2;
+        const d = dist(a, g), k = max(0, d - .62) / d; if (clear(g, g.x + (a.x - g.x) * k, g.z + (a.z - g.z) * k)) put(s, g, g.x + (a.x - g.x) * k, g.z + (a.z - g.z) * k, toward(g, a), 0, a); yield there(s); calm(a); act(g, 'reach'); yield .7; face(a, toward(a, g), g); yield .8;
+      },
+    },
+    // a colleague who has had too much, held up on both sides
+    tipsy: {
+      cast(a, L) { if (!day(ageOf(a), 24, 62) || !empty(a) || a._tx == null || hypot(a._tx - a.x, a._tz - a.z) < 12) return null; const m = others(a, L, 0, 8, b => like(a, b, 22) && ageOf(b) >= 22 && empty(b)); if (m.length < 2) return null; const u = a.yaw, lat = b => (b.x - a.x) * cos(u) - (b.z - a.z) * sin(u), [l, r] = lat(m[0]) > lat(m[1]) ? m : [m[1], m[0]], w = [[1, l], [-1, r]]; for (const [q, b] of w) if (!clear(b, a.x + cos(u) * .5 * q, a.z - sin(u) * .5 * q)) return null; return { cast: [a, l, r] }; },
+      *play(s, [a, b, c]) {
+        s.undo = () => { a.drunk = 0; }; stay(s, a); act(a, 'lean_knees', { hold: true }); const side = (p, q) => { const u = a.yaw; return [a.x + cos(u) * .5 * q, a.z - sin(u) * .5 * q, u, 1.7, a]; };
+        put(s, b, ...side(b, 1)); put(s, c, ...side(c, -1)); yield there(s); calm(a); act(b, 'talk_hand'); yield 1.2; say(a, '나 안 취했어...'); yield 1.2;
+        for (const [p, q] of [[b, 1], [c, -1]]) a.act = null, p.act = { name: 'restrain', hold: true, two: true, arg: { p: [-.5 * q, 1.25, .06] } };
+        yield .5; a.drunk = 1; go(s, a); const end = T + roll(14, 24); let spoke = false;
+        yield Object.assign(() => {
+          if (T > end || a.xg || a._crossWalk) return true;
+          for (const [p, q] of [[b, 1], [c, -1]]) { const u = a.yaw, st = p.st, wide = o.ok(a.x + cos(u) * .5 * q, a.z - sin(u) * .5 * q, a.y); if (!st) return null; const r = wide ? .5 * q : .3 * q, back = wide ? .04 : .7; st.x = a.x + cos(u) * r - sin(u) * back; st.z = a.z - sin(u) * r - cos(u) * back; st.yaw = u; st.go = 1; st.v = 2.2; }
+          if (!spoke && T > end - 11) { spoke = true; say(b, '네, 네. 똑바로 걸으세요.'); } return false;
+        }, { long: 40 });
+        a.drunk = 0; for (const p of [b, c]) { p.act = null; p.st.go = 0; } if (a.xg || a._crossWalk) return; stay(s, a, b); stay(s, b, a); stay(s, c, a); yield 1; act(a, 'bow'); yield 1; act(b, 'wave_small'); act(c, 'bow'); yield 1.6;
+      },
+    },
+    // on the phone, a few steps this way and a few steps back
+    phone: {
+      cast(a) { if (!grown(a) || !empty(a)) return null; const p = [[a.x, a.z]]; for (let i = 0; i < 7 && p.length < 4; i++) { const q = a.yaw + 1 + i * 1.1, x = a.x + sin(q) * 1.5, z = a.z + cos(q) * 1.5; if (open(x, z, [a]) && clear(a, x, z)) p.push([x, z]); } return p.length > 2 ? { cast: [a], p } : null; },
+      *play(s, [a], { p }) {
+        stay(s, a); a.act = { name: 'call', hold: true }; yield 2; say(a, '응, 거의 다 왔어.'); const n = 5 + floor(rand() * 4); let at = 0;
+        for (let i = 0; i < n; i++) { let k = 1 + floor(rand() * (p.length - 1)); k = (at + k) % p.length; if (!at || !k || clear(a, ...p[k])) { put(s, a, ...p[k], atan2(p[k][0] - a.x, p[k][1] - a.z) + roll(-.7, .7), .62); at = k; yield there(s); } yield roll(.6, 3); if (rand() < .4) nod(a); }
+        yield 1;
+      },
+    },
+    // seeing somebody off: a hug or a bow, then waving until they are some way off
+    seeoff: {
+      cast: (a, L) => { const b = day(ageOf(a), 17, 60) && others(a, L, 0, 7, b => like(a, b, 9))[0]; if (!b) return null; const p = meetAt([a, b], .45); return p && { cast: [a, b], p }; },
+      *play(s, [a, b], { p }) {
+        put(s, a, ...p[0], 0, b); put(s, b, ...p[1], 0, a); yield there(s); yield* chat(s, [a, b], roll(4, 7)); const hug = ageOf(a) < 45 && empty(a) && empty(b);
+        act(a, hug ? 'hug' : 'bow'); act(b, hug ? 'hug' : 'bow'); say(a, '들어가면 연락해!'); yield 2.7; act(b, 'wave_small'); say(b, '응, 너도 조심히 가!'); yield 1; go(s, b);
+        for (let i = 0; i < 3; i++) { yield .5; face(a, toward(a, b), b); act(a, 'wave'); if (i === 1 && !b.xg && !b._crossWalk && !b.st) { yield .6; stay(s, b, a); yield .4; act(b, 'wave'); yield 1.8; go(s, b); } else yield 2.1; face(a, toward(a, b), b); }
+      },
+    },
+  };
+  // after making up they leave the same way, side by side: b takes over a's way (as the pairs of npc-sim.js do), without being moved
+  function walkTogether(a, b) { if (!a.pts || !b.pts || !a.isCrowd || !b.isCrowd) return; b.pts = a.pts; b.ch = a.ch; b.vi = a.vi; b.d = a.d; b.zone = a.zone; b.ln = a.ln; b._tv = -1; a._cp = b; b._cp = a; }
+
+  // ---- the director
+  function finish(s, cancelled) {
+    const i = live.indexOf(s); if (i < 0) return; live.splice(i, 1); s.undo?.();
+    for (const a of s.cast) { const st = s.held.get(a); if (st && a.st === st) { a.st = 0; a.wt = 0; } if (cancelled || a.act?.hold) a.act = null; if (cancelled && a.gm > T && said.get(a) === a.gm) a.gm = 0; met.set(a, T); }
+    stats[cancelled ? 'cancelled' : 'ended']++; if (cancelled) stats.why = cancelled;
+  }
+  const upset = (s, taken) => {
+    for (const a of s.cast) {
+      const st = s.held.get(a);
+      if (a.ab || a.kdT > 0 || a.dgT > 0) return 'hurt'; if (a.hl || a.talkT > 0 || a.specT > 0 || taken && a.npc?.uuid === taken) return 'spoken to';
+      if (st ? a.st !== st : a.st) return 'busy';
+    }
+    const a = s.cast[0]; return hypot(a.x - px, a.z - pz) > GONE ? 'far' : null;
+  };
+  function begin(kind, c) {
+    const s = { kind, cast: c.cast, held: new Map(), w: 0, until: null, at: T, it: null, undo: null };
+    for (const a of c.cast) met.set(a, T); s.it = SCENES[kind].play(s, c.cast, c); live.push(s); last[kind] = T; stats.started++; stats.by[kind] = (stats.by[kind] || 0) + 1; run(s); return s;
+  }
+  function run(s) {
+    budget = 60;
+    for (let i = 0; i < 4; i++) {
+      if (s.until) { const r = s.until(); if (r === null || T - s.since > (s.until.long || 14)) return finish(s, 'no way'); if (!r) return; s.until = null; }
+      else if (s.w > 0) return;
+      const q = s.it.next(); if (q.done) return finish(s, null);
+      if (typeof q.value === 'function') { s.until = q.value; s.since = T; } else s.w += q.value;
+    }
+  }
+  function cast(kind, all, any) {
+    const L = [], kids = SCENES[kind].kids; budget = 170;
+    for (const a of all) {
+      const d = hypot(a.x - px, a.z - pz); if (d < SEEN[0] || d > SEEN[1] || T - (met.get(a) ?? -1e9) < AGAIN && !any) continue;
+      if (kids ? !(a.npc?.guardianUuid && !a.st && !a.ab && !a.xg && !a._crossWalk && !(a.kdT > 0) && !(a.wt > 0)) : !free(a, T)) continue;
+      if (Number.isFinite(a.y) && !o.unseen?.(a.x, a.z, a.y) && o.ok(a.x, a.z, a.y)) L.push(a);
+    }
+    for (let i = L.length; i-- > 1;) { const j = floor(rand() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
+    for (const a of L) { if (budget <= 0) return null; const c = SCENES[kind].cast(a, L, all); if (c && c.cast.every(b => b)) return begin(kind, c); }
+    return null;
+  }
+  // A scene needs two or three people within a few steps of each other in view, and the near citizens are spread over 190 m. So when few
+  // of them are about, two or three from over 25 m off, out of sight, go on with their walk just outside the picture, one behind the
+  // other on the same pavement and headed into view (the same quiet move as the pairs of npc-sim.js). Nobody is added or taken away.
+  const hidden = o.hidden || o.unseen;   // out of the picture, or behind a building
+  function gather(all) {
+    let here = 0, kept = 0, crowd = 0; const far = [];
+    for (const a of all) if (a.isCrowd) { crowd++; if (a._own) kept++; }
+    if (kept < min(KEEP, crowd / 3 | 0)) for (const a of all) if (a.isCrowd && !a._own && free(a, T)) { a._own = 1; if (++kept >= KEEP) break; }   // regional-crowd.js idle() passes them over
+    for (const a of all) { const d = hypot(a.x - px, a.z - pz); if (d < SEEN[1] && !hidden(a.x, a.z, a.y)) { if (d > 5 && free(a, T)) here++; } else if (d > 25 && a.isCrowd && free(a, T) && T - (moved.get(a) ?? -1e9) > MOVED && hidden(a.x, a.z, a.y)) far.push(a); }
+    if (crowd < QUIET || here >= FEW || far.length < 2) return false;   // late at night the last few people stay spread out
+    budget = 60;
+    // the pavements whose next 42 m come closest to the player first: along the far edge of the view nobody would get near enough
+    const ways = [];
+    for (const p of o.spots?.() || []) {
+      const d = hypot(p.x - px, p.z - pz), u = sin(p.yaw), v = cos(p.yaw); if (d < 15 || d > 56) continue;
+      let best = 1e9, bx = 0, bz = 0; for (const k of [7, 12, 18, 26, 34, 42]) { const x = p.x + u * k, z = p.z + v * k, r = hypot(x - px, z - pz); if (r > 6 && r < min(best, SEEN[1] - 2) && !o.unseen(x, z)) { best = r; bx = x; bz = z; } }
+      if (best < 1e9) ways.push([best, p, u, v, bx, bz]);
+    }
+    ways.sort((a, b) => a[0] - b[0]);
+    for (const [, p, u, v, bx, bz] of ways) {
+      if (!hidden(p.x, p.z) || hidden(bx, bz) || !ok(p.x, p.z, p.y ?? 0)) continue;
+      // the two nearest in age go together: most scenes are between people who could know each other
+      let first = far[0], gap = 1e9; for (const a of far) if (ageOf(a) >= 19) for (const b of far) if (b !== a && abs(ageOf(a) - ageOf(b)) < gap) { gap = abs(ageOf(a) - ageOf(b)); first = a; }
+      const rest = far.filter(a => a !== first).sort((a, b) => abs(ageOf(a) - ageOf(first)) - abs(ageOf(b) - ageOf(first))), at = [[0, 0]], team = [first];
+      for (const [back, side] of [[3.6, .5], [5.4, -.5], [2.4, -.6]]) { const x = p.x - u * back + v * side, z = p.z - v * back - u * side; if (team.length <= (rand() < .5 ? 2 : 1) && rest.length && ok(x, z, p.y ?? 0) && hidden(x, z)) { team.push(rest.shift()); at.push([back, side]); } }
+      if (team.length < 2) continue;
+      team.forEach((a, i) => { const [back, side] = at[i], x = p.x - u * back + v * side, z = p.z - v * back - u * side; Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x, z, y: null, _tv: -1, _syT: null }); moved.set(a, T); });
+      stats.gathered += team.length; return true;
+    }
+    return false;
+  }
+  // once a frame. all: everybody near (npc.js), taken: the uuid of the citizen the player is talking to
+  function step(t, dt, all, x, z, h, taken = null) {
+    T = t; D = dt; px = x; pz = z; P = all;
+    if (dt > 0) { fast = hypot(x - qx, z - qz) > 7 * dt ? 3 : max(0, fast - dt); qx = x; qz = z; }   // driving past: no time to watch anything
+    for (let i = live.length; i--;) {
+      const s = live[i]; let why = upset(s, taken);
+      if (!why && o.street?.any && o.street.at(s.cast[0].x, s.cast[0].z)) why = 'event';
+      if (!why && (s.n = (s.n || 0) + 1) % 8 === 0 && !s.cast.every(a => all.includes(a))) why = 'gone';
+      if (why) { finish(s, why); continue; }
+      for (const a of s.cast) if (a.st && a.wt < 1) a.wt = 1;   // the place is theirs as long as the scene lasts
+      s.w -= dt; run(s);
+    }
+    if (o.spots && (gatherIn -= dt) <= 0) { gatherIn = 3; if (!fast && !live.length && next < 9) gather(all); }   // just before a scene is due: people close by cost about .1 ms each to draw
+    if ((next -= dt) > 0) return; next = 1.5; if (fast) return;
+    if (live.length >= MOST || o.street?.any && o.street.at(x, z)) return;
+    const wx = o.wx?.() || '', c = { h, we: !!o.weekend?.(), wet: /rain|snow|storm/.test(wx), shops: all.some(a => /com|sub/.test(a.zone || '')) }, w = weights(c);
+    if (o.harsh?.()) for (const k of KINDS) if (k !== 'late' && k !== 'ask') w[k] *= .3;
+    let sum = 0; for (const k of KINDS) { if (T - (last[k] ?? -1e9) < REST || live.some(s => s.kind === k)) w[k] = 0; sum += w[k]; }
+    // what does not fit the people at hand gives way to something else, a few tries at a time
+    for (let i = 0; i < 9 && sum > 1e-6; i++) {
+      let r = rand() * sum, kind = null; for (const k of KINDS) if (w[k] > 0) { kind = k; if ((r -= w[k]) <= 0) break; }
+      if (cast(kind, all)) { next = roll(...EVERY); return; }
+      sum -= w[kind]; w[kind] = 0;
+    }
+  }
+  return { step, live, stats, start: (kind, any = true) => cast(kind, P, any), cancel(why = 'stopped') { for (const s of [...live]) finish(s, why); }, holds: a => live.some(s => s.cast.includes(a)) };
+}

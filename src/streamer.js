@@ -26,6 +26,8 @@ import { TILE, wasRead } from './spent.js';
 import { boulevardGrates } from './props/boulevard-grates.js';
 import { roomLayer, useRooms } from './window-interior.js';
 import { lotGrid, layLots } from './lot-grid.js';
+import { wallMap, layWalls } from './wall-map.js';
+import { work } from './frame-work.js';
 import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePass, windowRates, eveningFill } from './surface-highlights.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
@@ -828,7 +830,7 @@ cityLight.uTwigCut = { value: 0 };
 for (const key of ['tScanTint', 'tScanRelief', 'uScans'])
   facade[key] = { get value() { return cityLight[key] ?? street[key].value; } };
 windowRates.value = WINDOW_LIGHT_RATES.noon;
-const _px = { ...street, tLots: { value: lotGrid }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+const _px = { ...street, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -1299,6 +1301,22 @@ export class ChunkCollider {
       }
     }
     return best;
+  }
+  // Metres from the kerb or open edge of the paving, as the paving shader counts them (guide strip at 2.35), on the top pavement here.
+  walkEdge(x, z) {
+    let best = -Infinity, edge = null;
+    for (const cell of this._rc(x, z)) {
+      const { p, s, uv } = cell, runs = cell.walk ??= this._walkRuns(cell), B = cellBounds(cell);
+      if (uv) for (let j = 0; j < runs.length; j += 3) if (runs[j + 2] === 1) for (let i = runs[j], q = i / 3 * 4; i < runs[j + 1]; i += 3, q += 4) {
+        if (x < B[q] || x > B[q + 1] || z < B[q + 2] || z > B[q + 3]) continue;
+        const a = s[i], b = s[i + 1], c = s[i + 2], y = triHitY(p, a, b, c, x, z);
+        if (!(y > best)) continue;
+        const ex = p[b] - p[a], ez = p[b + 2] - p[a + 2], fx = p[c] - p[a], fz = p[c + 2] - p[a + 2], dx = x - p[a], dz = z - p[a + 2], D = ex * fz - ez * fx;
+        const E = k => uv[k / 3 * 2], u = (dx * fz - dz * fx) / D, v = (dz * ex - dx * ez) / D;
+        best = y; edge = E(a) * (1 - u - v) + E(b) * u + E(c) * v;
+      }
+    }
+    return edge;
   }
   // 보도 2, 차도 1, 없음 0: sidewalkAt(x, z) + roadAt(x, z)를 칸 한 번 훑기로 (br이면 한강 교량 상판도 차도)
   // Prefer surfaces at the car's road height. Preserve the old answer
@@ -2512,6 +2530,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     loaded.set(k, { walls: lod === 'near' && !ARCH_ON && b.wall ? [b.wall, b.det] : null, towers: lod === 'near' && !ARCH_ON && b.glass || null, waitSources: e.waitSources, ground: e.ground, facades, facadeGrid:b.facadeGrid, key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
     visual.replace(loaded.get(k), prev, CHUNK_SIZE);
     collider.setChunk(k, lod === 'near' ? b.coll || [] : null, b.bounds); collider.setRoad(k, b.road, b.roadSegs, b.roadCells); if (lod === 'near') { lotQ.delete(k); lotQ.set(k, [m.tx, m.tz, b.coll || [], b.roadSegs || []]); if (i) lotFlush(); }
+    if (lod === 'near' || prev?.lod === 'near') layWalls(m.tx, m.tz, lod === 'near' && (b.coll || []));
     if (ARCH_ON) archSet(k, b.arch);
     if (!i && lod === 'near' && ps !== null) { if (fast) P[3]++; else if (ps && (!hasP || distL(cx, cz) <= 640)) enqSign(k, m.tx, m.tz, ps); }
     e._dd = defD ? pkBytes(b.det) : 0; return true;
@@ -2552,7 +2571,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // The ground between houses reads four texels a near tile (src/lot-grid.js). Lay them on the tick after the
   // commit, in commit order: a tile 4 km away shares the texels, so the latest must stay the last one written.
   const lotQ = new Map();
-  const lotNext = () => { for (const [k, j] of lotQ) { lotQ.delete(k); layLots(...j); return; } };
+  const lotNext = () => { for (const [k, j] of lotQ) { lotQ.delete(k); layLots(...j, krMod?.lotOf); return; } };
   const lotFlush = () => { while (lotQ.size) lotNext(); };
   let spikeSeq = 0;
   function presentTiles(batch, camera) {
@@ -2656,6 +2675,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !tCur(k, tk)) return;
     stages.dem(k, tk, 'mesh');
     const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k));
+    if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
     if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, ground: pendingGround.get(dr), s: it.s ?? it.d ?? 0, y: upBytes(b) };
     stages.dem(k, tk, 'commit');
@@ -2770,7 +2790,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function evictChunk(e) {
     cancelSign(e.key); if (e.pd) { e.pd = null; pDets = Mx(0, pDets - 1); }
-    visual.evict(e); loaded.delete(e.key);
+    visual.evict(e); loaded.delete(e.key); if (e.lod === 'near') layWalls(e.tx, e.tz);
     collider.setChunk(e.key, null); collider.setRoad(e.key, null); if (ARCH_ON) archSet(e.key, null); inFl.delete(e.key);
   }
 

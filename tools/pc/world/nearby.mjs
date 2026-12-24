@@ -11,8 +11,22 @@ export async function enableCloseups() {
   if (!body) return false;
   const style=await import(new URL('npc/walk-style.js',document.baseURI).href);
   const {TIGHTS}=await import(new URL('avatar/look.js',document.baseURI).href);
+  // What the realistic citizen in the browser wears: same face, same clothes.
+  // Without these modules the saved wardrobe decides (dress-worker.mjs).
+  let people=null;
+  try {
+    const [{lookFrom},{dressFor}]=await Promise.all(['wardrobe','street'].map(n=>
+      import(new URL('people/'+n+'.js',document.baseURI).href)));
+    people={lookFrom,dressFor};
+  } catch { console.warn('Realistic people unavailable'); }
+  const wears=a=>people && a.npc?.uuid ? people.dressFor(a) : null;
+  const person=a=>{
+    const day=wears(a);
+    return day ? people.lookFrom(a.avatar,{id:a.npc.uuid,age:+a.npc.age||undefined,...day}) : undefined;
+  };
   const looks=new WeakMap(),pending=new Map(),seen=new Set();
   let sequence=0;
+  // What the day changes: only a new token starts another fitting.
   function costume(a) {
     return {sleeve:!!style.longSleeve(a.lk),mask:style.masked(a.lk)?'#eef0f1':null,
       hat:style.beanieOf(a.lk),scarf:style.scarfOf(a.lk),
@@ -20,13 +34,13 @@ export async function enableCloseups() {
   }
   function sample(a) {
     const clothes=costume(a);
-    const code=JSON.stringify([a.avatar,clothes]);
+    const code=JSON.stringify([a.avatar,clothes,wears(a)?.season]);
     let record=looks.get(a);
     if (record?.code!==code) {
       record={code,token:++sequence};
       looks.set(a,record);
     }
-    return {token:record.token,clothes};
+    return {token:record.token};
   }
   body.street={
     begin() { pending.clear();seen.clear(); },
@@ -49,7 +63,7 @@ export async function enableCloseups() {
       const a=pending.get(token);
       if (!a || !a.avatar) return;
       const latest=sample(a);
-      if (latest.token===token) return {base:a.avatar,clothes:latest.clothes};
+      if (latest.token===token) return {base:a.avatar,look:person(a)};
     }
   };
   return true;
@@ -96,7 +110,7 @@ export function closeups(folder,session,quality,make=dresser) {
                 mkdirSync(s.folder,{recursive:true,mode:0o700});
                 s.worker=make(s.folder,session,'full');
               }
-              s.worker.follow(look.base,{},look.clothes);
+              s.worker.follow(look.base,{},look.look);
             } catch {
               console.warn('기존 시민 모델 유지 / Keeping the original citizen');
             }

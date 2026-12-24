@@ -45,6 +45,7 @@ export function createFarThings({ THREE, bank, props, held, levels }) {
     show(body, clip, on, needs, parked) {
       const info = body.info; far.drew = false; if (!info) return clip; const c = bank.clips.get(clip), holds = [], hands = new Set();
       for (const a of on) { const name = AS[a.name] || a.name; if (!ARMS.has(name) || a.ending || c.kind === 'sit') continue; const both = name === 'stroller', mine = both ? ['L', 'R'] : [a.side]; if (mine.some(x => hands.has(x))) continue; mine.forEach(x => hands.add(x)); holds.push({ name, side: a.side }); }
+      if (on.some(a => (a.name === 'knocked_down' || a.name === 'on_stretcher') && !a.ending)) holds.splice(0, 9, { name: 'knocked_down', side: 'R' }); // somebody lying in the street is seen lying from afar as well (life/casualties.js)
       holds.sort((a, b) => (a.name < b.name ? -1 : 1)); const still = !(c?.stride > 0), base = holds.length ? (still ? 'stand' : /^(run|jog|sprint|kid)/.test(c.name) ? c.name : 'plain') : clip, play = clipFor(info.rig, base, holds, still) || clip;
       // the spare walk has the umbrella in the right hand: somebody who holds theirs in the left is shown the other way round, with everything they carry
       const turned = holds.length > 0 && bank.clips.get(play).holds === LENT && holds.find(h => h.name.startsWith('umbrella')).side === 'L';

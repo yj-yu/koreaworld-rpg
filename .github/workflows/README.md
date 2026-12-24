@@ -28,7 +28,7 @@
 3. 기능 검사가 실패하면 [짧은 작업](merge-train-blame.yml)이 실패한 검사만 다시 돌리며 PR을 반씩 나눠 원인 PR을 모두 찾습니다. 다른 이유로 실패하면 반으로 나눠 다시 검사합니다. 원인 PR만 라벨이 떨어지고 이유가 댓글로 달립니다. 나머지는 계속 갑니다. `main`만으로도 실패하는 검사는 누구 탓도 하지 않습니다. 모두 자리를 지키고, 고치는 PR이 타면 함께 다시 검사합니다.
 4. 검사하는 동안 다른 병합이 `main`에 들어왔으면, 통과한 묶음은 그대로 두고 새 변경과 겹치는 검사만 새 `main`에서 다시 돌립니다. 겹치지 않으면 바로 들어갑니다.
 
-한 번에 두 묶음까지만 검사해 러너를 남겨 둡니다. 먼저 탄 PR과 같은 줄을 고친 PR은 다음 열차를 기다립니다. 포크에서 온 PR은 라벨을 붙인 뒤 새 커밋이 올라오면 내립니다. `.github/`를 바꾸는 PR은 태우지 않습니다. `node scripts/merge-train.mjs list`는 기다리는 PR을, `node scripts/merge-train.mjs remove PR번호`는 내리기입니다. 검사 중에 내리면 1분 안에 그 검사를 멈추고 나머지끼리 다시 시작합니다. 쓰기 권한이 있는 작업은 `main`의 스크립트만 실행하고 PR 코드는 읽기 권한만 있는 검사에서 실행합니다.
+한 번에 두 묶음까지만 검사해 러너를 남겨 둡니다. 두 묶음은 서로 기다리지 않습니다. 앞 묶음이 도는 동안 세 개 이상이 준비되면 앞 묶음 위에 이어 붙여 바로 검사합니다. 앞 묶음이 실패하면 뒤 묶음의 결과는 버리고 다시 합치며, 누구 탓도 하지 않습니다. 먼저 탄 PR과 같은 줄을 고친 PR은 다음 열차를 기다립니다. 포크에서 온 PR은 라벨을 붙인 뒤 새 커밋이 올라오면 내립니다. `.github/`를 바꾸는 PR은 태우지 않습니다. `node scripts/merge-train.mjs list`는 기다리는 PR을, `node scripts/merge-train.mjs remove PR번호`는 내리기입니다. 검사 중에 내리면 1분 안에 그 검사를 멈추고 나머지끼리 다시 시작합니다. 쓰기 권한이 있는 작업은 `main`의 스크립트만 실행하고 PR 코드는 읽기 권한만 있는 검사에서 실행합니다.
 
 ### main이 움직였을 때
 
@@ -67,6 +67,8 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 
 야간에는 기존 두 러너를 함께 사용합니다. `verify`에서 병렬 실행을 허용한 검사와 나머지 단독 검사를 실행합니다. `browser`에서는 브라우저 검사가 끝난 뒤 지역과 교통 검사를 하나씩 실행합니다. 로컬에서 각각 `npm run ci:nightly -- --hosted verify`와 `npm run ci:nightly -- --hosted browser`로 재현할 수 있습니다. 공통 빌드와 전용 검사는 별도입니다.
 
+예약된 야간 검사가 실패하면 `report`가 실패한 단계와 테스트를 적은 이슈를 엽니다. 이미 열린 이슈가 있으면 댓글을 달고, 다음 야간 검사가 통과하면 닫습니다. 수동 실행은 이슈를 만들지 않습니다. `GITHUB_REPOSITORY=yj-yu/koreaworld-rpg GITHUB_RUN_ID=번호 node scripts/nightly-issue.mjs`는 이슈를 만들지 않고 내용만 보여 줍니다.
+
 [Full regression](full.yml)의 `scenes`는 장면,모바일,메모리만, `flight-stress`는 장거리 비행만 실행합니다. `diagnostic`은 전체 Node 검사와 장면 검사를 실행하고 장면 실패 시에도 짧은 비행을 시도합니다. 로컬 Node 검사는 `npm run ci:nightly`와 `npm run ci:full`로 비교합니다. 온라인 지형을 별도로 재현하려면 `node scripts/ci-tests.mjs terrain nightly` 또는 `node scripts/ci-tests.mjs terrain full`을 실행합니다.
 
 **작업이 끝난 일반 PR만 머지합니다.** Draft는 `verify`가 통과해도 머지하지 않습니다. 현재 PR 커밋에서 Quality Gate CI의 `verify`가 통과하고 병합 열차나 `npm run ci:fresh`가 최신 `main`과도 유효하다고 한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
@@ -97,7 +99,7 @@ Join with `node scripts/merge-train.mjs add PR_NUMBER` (or the label `ready to m
 3. If feature tests fail, a [short job](merge-train-blame.yml) reruns only those tests and halves the group until every PR that breaks them is named. For any other failure the group is halved and checked again. Only a PR that breaks something loses its label and gets a comment with the reason. The rest go on. A test that already fails on `main` is held against nobody. Everyone keeps their place, and the group is checked again once a PR that repairs `main` joins.
 4. If something else was merged into `main` meanwhile, the group that passed stays together and repeats only the checks that see both sides, on the new `main`. If none do, it lands at once.
 
-At most two groups are checked at once to leave runners free. A PR that edits the same lines as an earlier one waits for the next train. A PR from a fork leaves when new commits arrive after the label. PRs that change `.github/` do not board. `node scripts/merge-train.mjs list` shows who is waiting and `node scripts/merge-train.mjs remove PR_NUMBER` leaves. If one leaves during a check, that check stops within a minute and the others start again. The job that can write runs scripts from `main` only. Code from PRs runs in the checks, which can only read.
+At most two groups are checked at once to leave runners free. They do not wait for each other. When three or more PRs become ready while a group is checked, they are joined onto that group and checked at once. If the group ahead fails, the result behind it is thrown away, blamed on nobody, and those PRs are joined again. A PR that edits the same lines as an earlier one waits for the next train. A PR from a fork leaves when new commits arrive after the label. PRs that change `.github/` do not board. `node scripts/merge-train.mjs list` shows who is waiting and `node scripts/merge-train.mjs remove PR_NUMBER` leaves. If one leaves during a check, that check stops within a minute and the others start again. The job that can write runs scripts from `main` only. Code from PRs runs in the checks, which can only read.
 
 ### When main moves
 
@@ -135,6 +137,8 @@ Game sessions in GitHub Actions use Low with shadows disabled. Desktop uses `tou
 Regenerate only stale outputs and commit them with the inputs. Use `node scripts/build-playgrounds.mjs` for playgrounds, `node scripts/build-twin-validation.mjs` for the twin, `node scripts/patches/han-water.mjs --write` for reflections and `python3 scripts/project-atlas/render.py` with Playwright Chromium for the atlas. Compare vehicle lamp anchors with the actual vehicle lenses and run `node tests/regional-night-lights.mjs`.
 
 Nightly runs reuse both runners. `verify` runs the allowlisted parallel checks and the remaining serial checks. After browser probes finish, `browser` runs the regional and transport serial checks one at a time. Reproduce the two Node groups with `npm run ci:nightly -- --hosted verify` and `npm run ci:nightly -- --hosted browser`. Common build and dedicated checks run separately.
+
+When the scheduled nightly run fails, `report` opens an issue that names the failed steps and tests. If one is already open it adds a comment, and the next green night closes it. Manual runs open nothing. `GITHUB_REPOSITORY=yj-yu/koreaworld-rpg GITHUB_RUN_ID=NUMBER node scripts/nightly-issue.mjs` prints the text without posting it.
 
 [Full regression](full.yml) also offers `scenes` for scenes, mobile and memory, `flight-stress` for long flights alone and `diagnostic` for full Node coverage and a short flight even after scene failure. Compare the local Node suites with `npm run ci:nightly` and `npm run ci:full`. Run online terrain separately with `node scripts/ci-tests.mjs terrain nightly` or `node scripts/ci-tests.mjs terrain full`.
 

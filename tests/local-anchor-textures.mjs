@@ -65,8 +65,8 @@ for (const sec of ['wall', 'road', 'plaza', 'shop', 'terrain', 'ground']) assert
 const terrain = SH.terrain.join('\n'), road = secText('road'), wall = secText('wall'), shop = secText('shop');
 const absXZ = (t, v) => [...t.matchAll(new RegExp(`[^;]{0,24}${v}\\.xz[^;]{0,16}`, 'g'))].map(m => m[0]);
 // The Inwangsan zone of woodLow fades over 300 m, so float steps far from Seoul cannot show.
-// tLots holds one texel per 125 m (src/lot-grid.js) and is blended between them.
-const coarseOk = s => /floor\(v\w+W\.xz(\*\.0[0-9]+|\*\.24|\/\d{3}\.)\)|rdSZ\(|-a\.xy|-uPlazaOrigin|tLots,vTrW\.xz\/4000\.|length\(vTrW\.xz\+vec2\(1800\./.test(s);
+// tLots holds one texel per 125 m (src/lot-grid.js) and is blended between them. tWall holds one per 2 m (src/wall-map.js), 32 bit floats keep about 2 mm at 20 km.
+const coarseOk = s => /floor\(v\w+W\.xz(\*\.0[0-9]+|\*\.24|\/\d{3}\.)\)|rdSZ\(|-a\.xy|-uPlazaOrigin|tLots,vTrW\.xz\/4000\.|tWall,vTrW\.xz\/2000\.|length\(vTrW\.xz\+vec2\(1800\./.test(s);
 for (const [t, v] of [[terrain, 'vTrW'], [road, 'vR01W'], [wall, 'vR01W'], [shop, 'vShW']]) for (const s of absXZ(t, v)) assert.ok(coarseOk(s), `${v} absolute x/z only in coarse or zone lookups: ${s}`);
 assert.ok(!/vGdW=\(modelMatrix\*vec4/.test(SH.misc.gl[3]) && /uR01O/.test(SH.misc.gl[3]), 'ground vertex writes the local position');
 assert.match(SH.ground[0], /float gdH\(vec2 p\)\{p=fract\(mod\(p,1024\.\)/, 'ground hash is 1024 periodic like trH');

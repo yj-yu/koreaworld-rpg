@@ -18,6 +18,16 @@ export function fits(n, p, sit = '') {
   if (p.l && (age >= 60 || sit === 'st_health' && age >= 40)) out.push('walk');
   if ((job || HOMEMAKER.test(o)) && age >= 35 && age < 60 && p.h && !/부모|어머니|아버지|3세대/.test(n.family_type || '')) out[sit === 'st_family' ? 'unshift' : 'push']('parent');
   if (p.f && p.h && p.l) out[/^(lonely|low)$/.test(sit) ? 'unshift' : 'push']('quarrel');
+  // 여기부터는 거의 누구에게나 있을 수 있는 일
+  const solo = /^혼자/.test(n.family_type || ''), kid = STUDENT.test(o);
+  if ((RETIRED.test(o) && age >= 55 || away && age >= 60) && p.l) out.splice(1, 0, 'retire');
+  if (kid && age < 35 && p.l) out.splice(1, 0, 'team');
+  if (job && age < 50 && p.w && !SHOP.test(o)) out.push('newjob');
+  if (solo && age >= 23 && age < 45 && p.l) out.push('date');
+  if (p.h && /아파트|다세대|연립/.test(n.housing_type || '')) out.push('noise');
+  if (p.h && age < 60 && /^(혼자|배우자와)/.test(n.family_type || '')) out.push('move');
+  if (p.h && age >= 28) out.push('kimchi');
+  if (p.l) { if (age < 63) out.push('run'); if (age >= 40) out.push('letter'); if (age >= 30 && age < 66) out.push('band'); out.push('cat'); if (age >= 25) out.push('sleep'); }
   return out;
 }
 /** 이야기가 이어지는 동안 그 사람을 다시 찾지 않아도 되게 적어 두는 것: 이름, 친구, 집, 쉬는 곳, 일터 */
@@ -32,12 +42,14 @@ const done = s => s.std || [];
 export function cast(s, people, day) {
   const st = s.st ||= {}, live = Object.values(st).filter(x => !x.end);
   if (live.length >= MAX || live.some(x => x.i < 0) || s.stc === day) return null;
-  for (const { n, p, sit } of people) {
+  // 이미 본 이야기는 다시 꺼내지 않는다: 모두 돌아보고도 새 이야기가 없을 때만 가장 오래전에 본 것부터
+  const told = k => done(s).findLastIndex(r => r[1] === k), busy = new Set(live.map(x => x.k));
+  for (const again of [0, 1]) for (const { n, p, sit } of people) {
     if (!n?.uuid || st[n.uuid]) continue;
     const old = done(s).filter(r => r[0] === n.uuid);
     if (old.length && gap(old.at(-1)[2], day) < REST) continue;
-    const used = new Set([...old.map(r => r[1]), ...live.map(x => x.k)]), ok = fits(n, p, sit).filter(k => !used.has(k)); if (!ok.length) continue;
-    const k = ok[hs(n.uuid + '|' + old.length) % Math.min(2, ok.length)]; // 처지에 가장 맞는 둘 가운데 하나
+    const mine = new Set(old.map(r => r[1])), ok = fits(n, p, sit).filter(k => !busy.has(k) && (again ? !mine.has(k) : told(k) < 0)); if (!ok.length) continue;
+    const k = again ? ok.sort((a, b) => told(a) - told(b))[0] : ok[hs(n.uuid + '|' + old.length) % Math.min(3, ok.length)]; // 처지에 가장 맞는 셋 가운데 하나
     s.stc = day; return st[n.uuid] = { k, i: -1, d: day, ok: 0, g: [], p };
   }
   return null;

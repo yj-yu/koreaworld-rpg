@@ -77,7 +77,7 @@ inline Light World(const KoopLayers::Frame& Layers)
     if (!Layers.HasAir) return {F.Wet,F.Snow,F.Cloud,0,0};
     return {
         Greater(F.Wet,A.Film),
-        Greater(F.Snow,Greater(A.Frost,A.Falling)),
+        Greater(F.Snow,A.Frost), // falling snow greys the sky, the ground whitens as it settles
         Greater(F.Cloud,Greater(F.Wet,.95f*A.Falling)),A.Dust,A.Flash
     };
 }

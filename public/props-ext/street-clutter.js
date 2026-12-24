@@ -31,6 +31,7 @@ const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec')
 export const PART = { board: 0, parcels: 1, crates: 2, scooter: 3, bags: 4, moto: 5, xbanner: 6, standpipe: 7, lightbox: 8 };
 // Delivery motorbikes: paint by tint (white, dark red, black, blue; no fleet or brand livery), and room beside each other. They stand
 // across the pavement, 1.05 m from the kerb to the middle, so that both wheels are on it.
+const OUT = 1.5; // metres from the wall: shops keep their boards and boxes by the door (estimate)
 const MOTO = { max: 160, paint: [[.7, .68, .64], [.36, .03, .02], [.035, .035, .04], [.025, .07, .2]], beside: .85 };
 // Boards, banners, parcels, crates, light boxes and bags: half their size, kept off subway stairs and guide strips (keep-clear.js).
 const LOOSE = { 0: .3, 1: .35, 2: .3, 4: .45, 6: .25, 8: .25 };
@@ -555,6 +556,8 @@ export function createStreetClutter({ THREE }, scene) {
       let kerb = null, wall = null;
       for (let d = .25; d <= 9; d += .25) if (isPave(coll, px + ux * d, pz + uz * d) == null) { kerb = d - .1; break; }
       for (let d = 0; d <= l; d += .1) { const wx = x + ux * d, wz = z + uz * d; if (coll.sidewalkAt(wx, wz) > -1e8 && !blocked(coll, wx, wz, .05, y)) { wall = [wx, wz]; break; } }
+      // Paved shopping streets have no carriageway behind the edge: things of the kerb stand by the wall there, not in the middle of the walkers.
+      if (kerb != null && wall && ![.3, .6, 1].some(e => coll.kindAt(px + ux * (kerb + e), pz + uz * (kerb + e)) === 1)) kerb = -1;
       at = [px, y, pz, ux, uz, kerb, wall]; break search;
     }
     spots.set(seed, at);
@@ -613,7 +616,9 @@ export function createStreetClutter({ THREE }, scene) {
           if (n >= MAX) break;
           if ((from === 1 && kerb == null) || (from === 2 && !wall)) continue;
           // kerb items: dz back from the kerb, but never nearer the shop than the spot; wall items: on the wall face
-          const dz = from === 1 ? Math.max(0, kerb - dz0) : dz0;
+          //   nothing stands farther than OUT from the wall unless it belongs to the kerb
+          const face = wall ? (wall[0] - ax) * ux + (wall[1] - az) * uz : 0;
+          const dz = from === 1 ? (kerb < 0 ? face + (part === PART.moto ? 1.2 : .55) : Math.max(0, kerb - dz0)) : from === 2 || !wall ? dz0 : Math.min(dz0, face + OUT);
           let wx = (from === 2 ? wall[0] : ax) + vx * dx + ux * dz, wz = (from === 2 ? wall[1] : az) + vz * dx + uz * dz;
           if (LOOSE[part]) { const d = keep(coll).back(wx, wz, ux, uz, LOOSE[part], from ? 0 : .75); if (d === null) continue; wx -= ux * d; wz -= uz * d; }
           if (atDoor(wx, wz, part, tipped)) continue;
@@ -708,6 +713,7 @@ export function createStreetClutter({ THREE }, scene) {
     moto.count = bikes; moto.instanceMatrix.needsUpdate = moto.instanceColor.needsUpdate = true; moto.boundingSphere = null; if (bikes) moto.computeBoundingSphere();
     return !cold;
   }
+  let later = 0, wait = 60, tried = '', known = 0; // the one retry on its way while the ground is still coming in
   const run = () => {
     if (dead) return;
     const g = G(), P = g?.st?.pos;
@@ -715,6 +721,8 @@ export function createStreetClutter({ THREE }, scene) {
     if (!P || !g.streamer?.shopsAt) return;
     const h = hourNow(), k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + Math.round(h * 4) + ',' + (g.streamer.committedCount >> 3) + ',' + (g.streamer.collider?.propObstacles?.length || 0) + ',' + (clear?.version || 0) + ',' + homes.version; // hydrants, poles, subway exits and guide tiles arrive later
     if (k === key || globalThis.__koopRush) return;
+    if (later && tried === k) return;
+    if (tried !== k) wait = 60; tried = k;
     if (!page) { // painted and shaped once, a piece a frame
       const steps = making ? null : setup(), work = globalThis.__koopWork;
       if (steps && work) making = work.run(steps).then(run, e => console.warn('street-clutter', e));
@@ -722,11 +730,16 @@ export function createStreetClutter({ THREE }, scene) {
       if (!page) return;
     }
     key = k;
-    if (!rebuild(P.x, P.z, h)) { key = ''; setTimeout(run, 60); }
+    // Not all places found yet: go on soon, or less and less often while nothing new comes in. One timer only: every call of the clock
+    // below used to start another chain of retries, a hundred rebuilds a second after a while in a place with one cell missing.
+    clearTimeout(later); later = 0;
+    if (rebuild(P.x, P.z, h)) return;
+    wait = spots.size !== known ? 60 : Math.min(4000, wait * 1.5); known = spots.size; key = '';
+    later = setTimeout(() => { later = 0; run(); }, wait);
   };
   const tick = setInterval(run, 1000);
   return {
     get count() { return shown + bikes; }, get motorbikes() { return bikes; },
-    dispose() { dead = 1; clearInterval(tick); homes.dispose(); page?.dispose(); kinds?.forEach(m => m.geometry.dispose()); material?.dispose(); if (moto) { dress.dispose(); moto.removeFromParent(); moto.geometry.dispose(); moto.material.dispose(); } atlas?.dispose(); },
+    dispose() { dead = 1; clearInterval(tick); clearTimeout(later); homes.dispose(); page?.dispose(); kinds?.forEach(m => m.geometry.dispose()); material?.dispose(); if (moto) { dress.dispose(); moto.removeFromParent(); moto.geometry.dispose(); moto.material.dispose(); } atlas?.dispose(); },
   };
 }

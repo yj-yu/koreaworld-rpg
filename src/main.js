@@ -9,7 +9,7 @@ import {
 import { SEOUL_DONGS, SEOUL_HERO_LANDMARKS, detectSeoulDistrictStrict } from './districts.js';
 import { work as frameWork } from './frame-work.js';
 import { part, piece, fault, faults, throwFaults, steadyBody } from './steady.js';
-import { afterStartPaint, firstFrames, hideStandIn, startWhenReady } from './startup.js';
+import { afterStartPaint, firstFrames, gpuLead, hideStandIn, startWhenReady } from './startup.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { regionTravel } from './region-travel.js';
@@ -226,6 +226,7 @@ const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
 };
 
 const warmFrames = firstFrames(renderer.getContext());
+const lead = gpuLead(renderer.isWebGLRenderer && renderer.getContext());
 const clock = { elapsedTime: 0, _t: performance.now(), getDelta() { const n = performance.now(), d = (n - this._t) * 1e-3; this._t = n; this.elapsedTime += d; return d; } };
 const autoFly = createAutoFly(coll, heightAt);
 // 번들 밖 모듈(public/app-ext): 비행 효과. 시작할 때 바로 받고, 받기 전에는 효과만 없다
@@ -369,7 +370,10 @@ function startSuitCine() {
   suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { suitCine.launch(st.camDist); setMode('fly', true); st.flyVel.y = 24; });
   toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)');
 }
-const triggerActionG = () => { if (st.metro||st.airRide) return; if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine(); setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
+const triggerActionG = () => { if (st.metro||st.airRide) return; if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine();
+  // 높이 떠 있으면 먼저 내려앉는다. 한 번 더 누르면 그 자리에서 벗는다
+  if (st.mode === 'fly' && !settling && !standUp && st.flight.h > 2.5) { if (autoFly.on) stopAF(); settling = true; return toast('🛬 내려앉는 중, 한 번 더 누르면 바로 벗기'); }
+  setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
   map.bigOpen && map.toggleBig(st); quests?.open && quests.toggle(false); R.npc?.open && R.npc.closeDrawer(); R.interact?.open && R.interact.close();
@@ -495,6 +499,7 @@ function syncDock() {
 }
 function setMode(m, launching = false) {
   if (m === st.mode) return;
+  settling = standUp = false;
   st.modeAt = performance.now(); // 성격 질문 카드(public/god/me.js)가 모드를 바꾼 뒤 20초 쉬고, 떠 있던 카드는 닫는다
   if (autoFly.on) stopAF();
   if (m !== 'walk') { fleet.stowParachute(true); traffic.toggleBusRide(true); }
@@ -504,8 +509,8 @@ function setMode(m, launching = false) {
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
   if (STALE.test(toastCur)) { clearTimeout(toastT); toastNext(1); } // 변신이 끝나면 '건너뛰기' 안내는 바로 내린다
-  if (m === 'fly') { suitUp(true); flightFx?.burst(P); st.flyVel.set(0, 0, 0); if (!launching) P.y += 3; st.camDist = Mx(st.camDist, 12); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
-  else if (st.mode === 'fly') { suitUp(false); flightFx?.burst(P); }
+  if (m === 'fly') { suitUp(true); flightFx?.burst(P); st.flyVel.set(0, launching ? 0 : 14, 0); if (st.flight) st.flight.clear = 0; st.camDist = Mx(st.camDist, 8.5); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
+  else if (st.mode === 'fly') { suitUp(false); flightFx?.feel.stop(); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
   if (m === 'drive') fleet.setupDriver(tch(),R.mobile?.elements.drive.wheelHint);
   st.mode = m;
@@ -653,30 +658,38 @@ function flyTo(d) {
 }
 function nextTour() { const d = tour.shift(); map.dest = d; autoFly.start(d); toast(`🗺 명소 투어 ${tourN - tour.length}/${tourN}: ${d.label}`); }
 const advanceFlight = createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt, clampW);
-let machN = 0;
+let machN = 0, settling = false, standUp = false;
 function updateFly(dt) {
-  const input = axes(keys), manual = input[0] || input[1] || input[3];
+  const feel = flightFx?.feel;
+  if (standUp) { if (feel.rise(person, st, dt) > 0) return; return setMode('walk'); }
+  const input = axes(keys), mb = R.mobile?.moveVector;
+  if (mb?.mag) { // 스틱은 기울인 만큼. 옆으로만 밀면 빠를 때는 선회
+    input[0] = Ma(mb.fwd) < .3 ? (mb.mag > .3 && st.flyVel.length() > 14 ? .01 : 0) : mb.fwd; input[1] = Ma(mb.side) < .12 ? 0 : mb.side;
+  }
+  const manual = input[0] || input[1] || input[3];
+  if (settling && manual) settling = false;
+  if (settling) { input[0] = Mh(st.flyVel.x, st.flyVel.z) > 13 ? -1 : 0; input[3] = input[0] ? 0 : -1; input[2] = st.flight.h > 150; }
   const agl = P.y - heightAt(P.x, P.z), mn = st.flyVel.length() / 340 | 0;
   if (mn > machN && mn > 1) toast(`🚀 마하 ${mn}! 고도 ${Mr(agl)}m`); machN = mn;
   if (autoFly.on && manual) { stopAF(); toast('🕹 수동 비행'); }
   const x = P.x, z = P.z, frame = advanceFlight(dt, input, agl, autoFly);
+  const run = feel?.step(dt, st, coll, weather.liveData);
+  if (run) toast(`🌬 건물 스치기 ${run}번 연속!`);
   if (frame.arrived) { if (autoFly.dest.pass) { if (tour.length) nextTour(); else { stopAF(); toast('🏁 명소 투어 끝! 그대로 떠 있어요'); } return; } const l = autoFly.dest.label; stopAF(); setMode('walk'); trip.landed(); toast('🛬 도착' + (l ? ': ' + l : '')); return; }
   if (autoFly.on) {
     const d = autoFly.dest; flyBadge('자동 ' + (Mh(d.x - x, d.z - z) / 1e3).toFixed(1) + 'km');
   }
   if (frame.land !== null) {
-    setMode('walk');
+    const hold = feel?.land(st), v = st.flyVel, over = frame.run > 3 && !hold;
+    st.coast = over ? { x: v.x, z: v.z } : null;
+    if (hold) { standUp = true; v.set(0, 0, 0); velVec.set(0, 0, 0); feel.rise(person, st, 0); } else setMode('walk');
     if (frame.land > 3) toast('🏙 옥상 착지! 높이 ' + Mr(frame.land) + 'm');
     return;
   }
   skimY = frame.skim;
   if (skimY != null && (skimT -= dt) < 0) { skimT = 25; toast('🌊 수면 스치기! 물보라를 일으키며 날아요'); }
-  const hv = frame.speed;
-  person.position.copy(P); person.rotation.set(0, st.yaw, 0); person.rotateX(Mn(1.3, hv / 30));
-  const u = person.userData, k = Mn(1, st.flyVel.length() / 60);
-  if (u.suit) { u.la.rotation.set(.25 + k * .2, 0, -.18); u.ra.rotation.set(.25 + k * .2, 0, .18); u.ll.rotation.x = .05; u.rl.rotation.x = .15; }
-  else { u.la.rotation.set(0, 0, -1.3); u.ra.rotation.set(0, 0, 1.3); u.ll.rotation.x = u.rl.rotation.x = .1; }
-  setThrust(person, .3 + k * .7, performance.now() / 1e3); $(HP[15]).textContent = Mr(st.flyVel.length() * 3.6);
+  if (feel) feel.pose(person, st, dt); else { person.position.copy(P); person.rotation.set(0, st.yaw, 0); person.rotateX(frame.tilt); }
+  setThrust(person, frame.thrust, performance.now() / 1e3); $(HP[15]).textContent = Mr(st.flyVel.length() * 3.6);
 }
 
 const shot = (...a) => getLazy().then(L => L.shot(...a));
@@ -776,7 +789,10 @@ function updateCamera(dt) {
   }
   if(!st.airView?.inside)st.airRide?.view(camera,tgt);
   st.airView?.apply(camera,tgt,dt);
+  const feel = st.mode === 'fly' && !suitCine.on && flightFx?.feel;
+  if (feel) feel.view(camera, tgt, st, dt, coll);
   camera.lookAt(tgt);
+  if (feel) feel.lean(camera, st, dt);
   if (drv) fleet.view.apply(camera);
   camera.up.set(0,1,0);
   _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
@@ -1030,7 +1046,7 @@ function resumeFrames(n) {
   warmFrames.rearm(n);
 }
 D.addEventListener('visibilitychange', () => { if (!D.hidden) resumeFrames(3); });
-canvas.addEventListener('webglcontextlost', () => { contextLost = true; warmFrames.contextLost(); });
+canvas.addEventListener('webglcontextlost', () => { contextLost = true; warmFrames.contextLost(); lead.reset(true); });
 canvas.addEventListener('webglcontextrestored', () => {
   // 청크 셸은 그래픽 카드에만 있다(shell-pool.js). 모두 내려놓아 스트리머가 땅과 건물을 다시 올리게 한다. 안 그러면 땅이 사라진 채 남았다.
   if (globalThis.__koopLean) streamer.setQuality('low'); // index.html made the next picture lighter (koop.lean)
@@ -1076,10 +1092,14 @@ function drawWorld() {
 let pacer = null;
 if (qP.get('pace') === '1') import(/* @vite-ignore */ new URL('lib/frame-pacer.js', D.baseURI).href).then(m => { pacer = G.pacer = m.framePacer({ phone: isCL }); }, () => {});
 let drawnW = 0, drawnH = 0; // a new canvas size empties it: the next frame must draw, or a blank one flashes by
+function resumeLoop() { loop(performance.now()); }
 function loop(now) {
-  requestAnimationFrame(loop);
-  if (D.hidden || contextLost) return;
   const { width, height } = renderer.domElement, blank = width !== drawnW || height !== drawnH;
+  const paced = !blank && !D.hidden && !contextLost && !st.fpsCap && !pacer && !window.__loopHook && worldFrames >= 12;
+  if (paced && lead.later(resumeLoop)) return;
+  requestAnimationFrame(loop);
+  if (!paced) lead.reset(contextLost);
+  if (D.hidden || contextLost) return;
   if (!warmFrames.ready() && !(blank && drawnW)) return;
   if (pacer) { pacer.cap = st.fpsCap; if (!pacer.due(now) && !blank) return; }
   else if (!blank && st.fpsCap && now - lastF < 1e3 / st.fpsCap - 3) return; lastF = now; // 배터리 절약: 프레임 제한
@@ -1087,11 +1107,13 @@ function loop(now) {
   const raw = clock.getDelta(), dt = Mn(raw, .05), fdt = Mn(raw, 1);
   if (toastCur && now - toastEnd > 400) { clearTimeout(toastT); toastNext(); } // 6차 비평: 타이머가 늦게 와도 알림이 오래 남지 않게 (프레임에서 시각 확인)
   if (window.__loopHook) return window.__loopHook(dt); // 우주(public/space) 같은 번들 밖 장면이 프레임을 넘겨받는다
+  lead.beforeDraw();
   zeroHitch.beginFrame();
   piece('world', stepWorld, dt, fdt, 1); keepBody(); piece('hud', updateHud, dt); piece('minimap', stepMini);
   try { drawWorld(); } catch (e) { fault('picture', e); plainPicture(); }
   if (G.phonePreview) piece('phone', G.phonePreview, renderer.domElement);
   if (exploration) piece('exploration', stepExploration, dt);
+  if (paced) lead.submitted();
   worldFrames++; drawnW = width; drawnH = height; warmFrames.submitted(); env.recordFrame(fdt);
   const work = performance.now() - t0; pacer?.judge(work); G.workMs = (G.workMs || work) * .9 + work * .1; G.workLast = work; // main-thread ms per frame (public/lib/frame-guard.js)
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }
@@ -1100,7 +1122,8 @@ function loop(now) {
 
 const tick = (n = 1, dt = 1 / 60) => { throwFaults(true); try { for (let i = 0; i < n; i++) stepWorld(dt, dt, 0); } finally { throwFaults(false); } zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, 10, st.mode === 'fly'); };
 const G = {
-  get worldFrames() { return worldFrames; }, get faults() { return faults(); },
+  takePortrait: lead.portrait,
+  get worldFrames() { return worldFrames; }, get flightFx() { return flightFx; }, get faults() { return faults(); },
   settleScene: timeout => getLazy().then(lazy => lazy.settle(timeout)),
   get snu() { return zones.get('snu'); }, pacer: null, get perf() { return env.perf; },
   streamer, env, hanRiver, map, toast, place: () => spdWs.split('|'), ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,

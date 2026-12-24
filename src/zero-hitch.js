@@ -32,6 +32,12 @@ const _wq = [];
 // 생성 직후(부팅 중)에는 렌더러 설정이 아직 달라 다른 셰이더 키로 컴파일되므로, 게임 프레임이 90번 돈 뒤 모아서 예열한다.
 let _wf = 0;
 export const warmHidden = o => { if (o) { _wq.push(o); _wf = 0; } };
+// Only materials controlled by the building cutaway can use this variant.
+const cutaway = new WeakMap();
+export function registerCutaway(materials, opacity = .34) {
+  for (const m of materials) if (m) cutaway.set(m, opacity);
+}
+
 export function createZeroHitch({ renderer, scene, camera }) {
   const cA = (o, alternate = false) => {
     try {
@@ -175,7 +181,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const hookPrograms = () => {
     const a = renderer?.info?.programs; if (!a || a === hooked) return;
     needed.clear(); pending.clear();
-    if (hooked) { fence = null; behind = backlog = false; submitted = frameN; }
+    if (hooked) { cuts.length = 0; cutSpace = undefined; fence = null; behind = backlog = false; submitted = frameN; }
     hooked = a;
     a.push = (...ps) => { const n = Array.prototype.push.apply(a, ps); ps.forEach(hold); return n; };
   };
@@ -206,7 +212,47 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (!s) proofs.set(p, s = { a: gl.createQuery(), b: gl.createQuery(), bad: 0 });
     count(s.a, plain); count(s.b, full); s.wait = true;
   };
+  // Compile one visible building variant at a time, with the same lights,
+  // geometry and output target as the real draw. In the postprocessing path
+  // the canvas and the world have different colour spaces and tone mapping.
+  const cuts = [];
+  let cutSpace, observed, queued;
+  function prepareCuts() {
+    const target = renderer.getRenderTarget();
+    const space = target ? target.texture.colorSpace : null;
+    if (space !== cutSpace) {
+      cutSpace = space;
+      cuts.length = 0;
+      observed = new WeakSet();
+      queued = new WeakSet();
+    }
+    // Visible draws take priority. Leave two frames between background links.
+    if (cuts.length && !covered && !needed.size && frameN % 3 === 0) warmCut();
+  }
+  function rememberCut(o, m) {
+    const p = props.get(m).currentProgram;
+    if (!p?.program || m.transparent || o.material !== m || cuts.length >= 48) return;
+    observed.add(m);
+    if (queued.has(p)) return;
+    queued.add(p);
+    cuts.push({ o, m, p });
+  }
+  function warmCut() {
+    const { o, m, p } = cuts.shift();
+    if (!p.program || !inScene(o) || m.transparent || o.material !== m) return;
+    const { side, opacity, depthWrite } = m;
+    try {
+      m.transparent = true; m.depthWrite = false; m.opacity = cutaway.get(m);
+      renderer.compile({ traverse(cb) { cb(o); }, traverseVisible() {} }, camera, scene);
+    } catch (error) {
+      console.warn('Building cutaway warmup skipped', error);
+    } finally {
+      m.transparent = false; m.depthWrite = depthWrite; m.opacity = opacity; m.side = side;
+      m.needsUpdate = true;
+    }
+  }
   const rbd = (cam, sc, geo, mat, obj, grp) => {
+    if (observed && sc === scene && frameOn && cutaway.has(mat) && !observed.has(mat)) rememberCut(obj, mat);
     const seen = capturing ? null : shown.get(obj);
     if (!skipOk || !frameOn || catching || (sc && sc !== scene) || sc && !mat.plain && seen?.has(mat)) return drawn(cam, sc, geo, mat, obj, grp);
     catching = true; patient = !!mat.plain;
@@ -260,6 +306,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (!prepared) beginFrame();
     prepared = false;
     if (!skipOk) { lastSkips = 0; frameN++; return renderer.render(scene, camera); }
+    if (frameN >= 90 && renderer.isWebGLRenderer && renderer.getRenderTarget) prepareCuts();
     skips = 0; frameOn = true;
     try { renderer.render(scene, camera); }
     catch (e) { skipOff(); throw e; }
@@ -394,7 +441,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (patchedAdd && Ob.add === patchedAdd) Ob.add = add0;
     for (const fn of [...gates]) fn();
     gates.clear();
-    _wq.length = todo.length = sweepIn = 0;
+    cuts.length = _wq.length = todo.length = sweepIn = 0;
     warmObj = () => Promise.resolve();
   }
 

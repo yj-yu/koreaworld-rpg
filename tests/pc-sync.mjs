@@ -40,11 +40,10 @@ try {
   assert.deepEqual(results({run(){assert.fail('Unchanged layers must be skipped');}}),['current','current']);
   put('tools/pc/studio/editor.mjs','preview');
   put('tools/pc/world/portrait.mjs','dynamic portrait');
-  put('tools/pc/world/scalp.mjs','dynamic hairline');
   put('tools/pc/world/check-tour.mjs','manual game route');
   put('tools/pc/world/metro-trip.mjs','ride replay');
   put('tools/pc/world/test-closure.mjs','eye geometry checks');
-  for(const t of ['faces','face-fit','test-faces','test-face-webgl'])
+  for(const t of ['faces','test-faces'])
     put('tools/pc/world/'+t+'.mjs','live facial data');
   put('tools/pc/world/palette.mjs','live pigment and finish');
   for(const name of ['scenery','landscape-worker','landscape','test-scenery'])

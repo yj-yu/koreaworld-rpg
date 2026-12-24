@@ -111,7 +111,13 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
 
   const bindHold = (btn, set, code) => {
     const fingers = new Set();
+    let lx = 0, ly = 0;
     held.set(btn, fingers);
+    // In flight the thumb that holds a button can also turn the view by sliding.
+    btn.onpointermove = e => {
+      if (st?.mode !== 'fly' || !fingers.has(e.pointerId)) return;
+      applyLookDelta(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY;
+    };
     const end = e => {
       e.stopPropagation();
       if (!fingers.delete(e.pointerId) || fingers.size) return;
@@ -120,7 +126,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     btn.onpointerdown = e => {
       if (!enabled || btn.hidden) return;
       e.stopPropagation(); e.preventDefault(); cap(btn, e.pointerId);
-      fingers.add(e.pointerId);
+      fingers.add(e.pointerId); lx = e.clientX; ly = e.clientY;
       if (fingers.size === 1) {
         set(true, e); btn.classList.add('held');
         if (code) { buzz(); setKey(code, true); }
@@ -249,6 +255,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     lab(btnBoost, dr ? '🔥 부스트' : fl ? '🔥 가속' : '⚡ 달리기');
     lab(btnJump, dr ? (air ? '⬆️ 상승' : wheel && !vehicles?.isBoat ? '🅿️ 핸드브레이크' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;
+    (fl ? actionsEl : ctxEl).append(btnDescend); btnCar.hidden = fl; // up and down side by side under the thumb
     lab(btnFly, fl ? '🚶 착지' : '🦾 변신');
     btnFly.classList.toggle('accent-fly', fl);
   }

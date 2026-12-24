@@ -1,0 +1,64 @@
+// Wall classes and finishes for the PC pack, decided by the same functions as the browser's relief windows.
+// The finished colour goes into the vertex colour and the class into its alpha, so that the Unreal wall material needs no
+// second copy of the colour rules. Classes, finishes and shares are estimates, as they are in the browser.
+import { wallClass,cladding,finish } from '../../../public/props-ext/facade-relief.js';
+
+export const CURTAIN=7; // glass towers, a class of its own here
+export const TILE=0,STONE=1,METAL=2,PLAIN=3;
+// Five bits survive the 8-bit vertex colour of the engine. Alpha 1 means "no class".
+export const facadeCode=(kind,skin)=>(kind*4+skin+.5)/32;
+export const readFacade=a=>a>=1?null:{kind:Math.floor(a*32)>>2,skin:Math.floor(a*32)&3};
+
+// Skins of the tables in facade-relief.js, by the same steps. Compare claddingOf and finishOf in the wall shader.
+const CLAD=[[-9,TILE],[.16,STONE],[.34,METAL],[.5,STONE],[.66,METAL],[.8,TILE],[.92,METAL]];
+const FINISH=[[-9,METAL],[-.04,STONE],[-.015,STONE],[.003,TILE],[.048,STONE],[.062,TILE],[.074,STONE],[.1,TILE]];
+const pick=(table,v)=>table.findLast(row=>v>=row[0])[1];
+
+// brickTone of the wall shader: fired clay is brown-red, not signal red.
+export function brickTone([r,g,b]) {
+  const l=.2126*r+.7152*g+.0722*b,h=(r-b)/Math.max(r+g+b,1e-4);
+  const k=.68+.12*Math.sin(h*60),m=1+.14*Math.sin(h*41+2);
+  return [r*.93,g,b*1.03].map(v=>(l+(v-l)*k)*m);
+}
+
+function skinned(kind,r,g,b) {
+  const sum=Math.max(r+g+b,1e-4);
+  if (kind===0) return [pick(CLAD,(b-r)*10/sum-.55),cladding(r,g,b)];
+  return [pick(FINISH,(r-b)/sum),finish(r,g,b)];
+}
+
+// part: a wall or detail mesh of the chunk worker, tags: from windowCoordinates. Returns RGBA per vertex.
+export function facadeColours(part,tags,group) {
+  const {pos,norm,col,detail}=part,count=pos.length/3,out=new Float32Array(count*4);
+  for(let i=0;i<count;i++) {
+    const at=i*3,[r,g,b]=[0,1,2].map(k=>Math.min(1,Math.max(0,col[at+k])));
+    let rgb=[r,g,b],alpha=1;
+    const D=detail?detail[i]:0,upright=!norm || Math.abs(norm[at+1])<.45;
+    if (group==='glass') alpha=facadeCode(CURTAIN,METAL);
+    else if (detail && upright && D!==5000) {
+      const windowed=tags?.[i*2+1]===1,edge=D>8500;
+      const seed=windowed?Math.max(0,tags[i*2]-1)>>1:0;
+      const [kind,...body]=wallClass(r,g,b,D,seed,pos[at],pos[at+2],pos[at+1]-(D<5000?D:0));
+      if (edge) {
+        // Roof edges follow their wall. Darker trims stay as they are.
+        const sum=r+g+b;
+        if (sum<(kind===0?1.07:1.25)) { if (kind===0) rgb=rgb.map(v=>v*.42); }
+        else if (kind===3) rgb=[r*.96,g*.95,b*.92];
+        else if (kind!==4) rgb=skinned(kind,r,g,b)[1];
+      } else {
+        let skin=PLAIN;
+        rgb=body;
+        if (kind===4) rgb=brickTone(body);
+        else if (windowed && D<5000 && [0,1,2,5].includes(kind)) {
+          // The regional repaint keeps its own colours, as in the shader.
+          if (kind===0 || body.every((v,k)=>v===[r,g,b][k])) [skin,rgb]=skinned(kind,...body);
+        }
+        // A wall without windows is render, unless it is brick.
+        if (windowed || kind===4) alpha=facadeCode(kind,skin);
+      }
+    }
+    for(let k=0;k<3;k++) out[i*4+k]=Math.min(1,Math.max(0,rgb[k]));
+    out[i*4+3]=alpha;
+  }
+  return out;
+}

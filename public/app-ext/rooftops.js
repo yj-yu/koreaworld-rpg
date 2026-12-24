@@ -805,7 +805,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (at[0] !== x || at[1] !== z) vents.set(key, at); // unmoved: asked again, the roads of the next chunk may still be on their way
     return at;
   };
-  let line = null, waits = 0, seenT, seenL; // waits: planters left out until the trees and lamps beside them are known
+  let line = null, waits = 0, seenT, seenL, seenG; // waits: planters left out until the trees and lamps beside them are known
   if (importExt && coll.kindAt && coll.hasRoad) importExt('kerb-line.js').then(K => { if (!disposed) { line = K.kerbLine(coll); lastC = -1; } }).catch(() => {});
   function* rebuildGen(px, pz) {
     if (!ready) return;
@@ -863,7 +863,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       if (vS > uS) { [uS, vS] = [vS, uS]; [ux, uz] = [-uz, ux]; }
       const yaw = Matan2(-uz, ux);
 
-      if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
+      // The gabled crown with dormers belongs to apartment slabs (use 1). Offices keep a flat roof.
+      if (b.k === 1 && vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
         const sX = clamp(uS * .032, .7, 2.2), sZ = clamp(vS * .064, .6, 1.5);
         if (inRect(P, cx, cz, ux, uz, 10 * sX, 5 * sZ, 0)) {
           stage(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ); continue;
@@ -950,12 +951,15 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const stops = line && globalThis.__game?.busStops?.stops || [], trees = line && streamer.boulevardTrees || [], L = line && globalThis.__game?.streetlights, lamps = L?.lamps || [];
     waits = 0; seenT = streamer.boulevardTrees; seenL = L?.version;
     line?.seen([stops.length, stops[0]?.x, stops.at(-1)?.z] + ',' + (scene.userData.mxSeoul?.() || []).length); // runs laid before the stops and exits came in are laid again
-    const free = (x, z) => !inExit(x, z) && !open.some(a => d2(x, z, a[1], a[3]) < 16) && !stops.some(s => d2(x, z, s.x, s.z) < 49);
+    // The drive of a fire station (public/traffic-ext/station-front.js) stays open for its engine.
+    const gates = globalThis.__koopGates?.spots || [], drive = (x, z) => gates.some(g => d2(g.x, g.z, x, z) < g.r * g.r); seenG = globalThis.__koopGates?.version;
+    const free = (x, z) => !inExit(x, z) && !drive(x, z) && !open.some(a => d2(x, z, a[1], a[3]) < 16) && !stops.some(s => d2(x, z, s.x, s.z) < 49);
     const goods = line ? S.filter(a => a[0] === 11 || a[0] === 22 || a[0] === 23 || a[0] === 26 || a[0] === 27) : [];
     const room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7);
     for (const a of S) {
       if (!(++k & 63) && over()) yield;
       let [i, x, y, z, ...r] = a;
+      if (i !== FENCE && i !== 7 && drive(x, z)) continue;
       if (line && i === FENCE) {
         const run = line.fence(x, y, z, r[0], free);
         if (over()) yield;
@@ -1056,7 +1060,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         // Start the destination batch now, but let an active batch finish.
         const due = dtSum > .75 || (moved > 550 && !gen);
         if (due && (avT > .75 || c != lastC || mv)) { avT = 0; let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++; av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0); }
-        if (due && (c != lastC || av != lastA || mv || waits && (streamer.boulevardTrees !== seenT || globalThis.__game?.streetlights?.version !== seenL))) {
+        if (due && (c != lastC || av != lastA || mv || seenG !== globalThis.__koopGates?.version || waits && (streamer.boulevardTrees !== seenT || globalThis.__game?.streetlights?.version !== seenL))) {
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
         } else if (gen) step(!globalThis.requestAnimationFrame);
       }

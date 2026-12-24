@@ -4,11 +4,12 @@ import { farLamps } from './far-lamps.js';
 
 const vertex = `
   attribute vec4 aHead, aTail;
-  uniform float uHeight, uTime;
+  uniform float uHeight, uTime, uWet;
   uniform vec2 uHaze;
   uniform vec3 uFar;
-  varying vec2 v;
+  varying vec2 v, grain;
   varying vec4 tint;
+  varying vec3 wet;
   varying float cover;
   void main(){
     tint=vec4(0.);cover=0.;
@@ -48,6 +49,28 @@ const vertex = `
     float bits=stream?0.:aHead.w-1.;
     bool amber=mod(floor(bits/(pos.x>0.?1.:2.)),2.)>0.;
     bool stop=mod(floor(bits*.25),2.)>0.;
+    if(!stream&&aTail.w<0.){
+      // The lamp in the wet road. A lamp at height h over a rough wet surface is mirrored not as a point but as a streak on the
+      // ground, on the line from under the lamp to the viewer (the fragment shader finds where along it). The sheet lies in the
+      // plane of the car, so it follows the slope of the road, and is as wide as the lens, never thinner than a pixel.
+      vec3 up=normalize(instanceMatrix[1].xyz),foot=(instanceMatrix*vec4(pos.x,0.,pos.z,1.)).xyz;
+      vec3 lie=cameraPosition-foot;
+      float tall=dot(lie,up);
+      lie-=up*tall;
+      float D=length(lie),reach=min(.92*D,30.+.25*D),s=position.z*reach;
+      lie/=max(.1,D);
+      float w0=(head?.15:.2)+.014*s,w=max(w0,1.1*max(1.,D-s)/(.5*uHeight*projectionMatrix[1][1]));
+      vec3 P=foot+lie*s+cross(up,lie)*(position.x/3.)*w+up*(.03+.0015*D);
+      float show=uWet*smoothstep(side,.5,abs(facing))*(1.-smoothstep(200.,270.,d))*(1.-smoothstep(uHaze.x,uHaze.y,d))*step(.3,tall);
+      // 추정 (estimate): the share of the lamp the wet road returns. A headlamp is aimed down at the road, so it returns more than a tail lamp.
+      tint=vec4((head?vec3(1.,.98,.91)*2.:vec3(1.,.046,.014)*(stop?1.8:1.))*show*w0/w,-1.);
+      v=vec2(position.x/3.,s);
+      wet=vec3(max(.2,pos.y),tall,D);
+      grain=P.xz;
+      cover=1.-smoothstep(12.,40.,d);
+      gl_Position=show>0.?projectionMatrix*viewMatrix*vec4(P,1.):vec4(2.,0.,0.,1.);
+      return;
+    }
     vec4 mv=modelViewMatrix*(stream?vec4(at,1.):instanceMatrix*vec4(pos,1.));
     // Put the light just in front of the cover glass. A wall, a nearer
     // vehicle or the far side of this same car still occludes it.
@@ -61,7 +84,8 @@ const vertex = `
     v=offset/spread;
     tint.w=1.+halfBar/spread;
     vec3 colour=amber?vec3(1.,.29,.015):head?vec3(1.,.98,.91):vec3(1.,.046,.014);
-    float energy=head?1.13:stop?1.04:.61;
+    bool flash=head&&mod(floor(bits*.125),4.)==1.; // headlamp flash (manners.js), or one phase of a siren
+    float energy=flash?2.6:head?1.13:stop?1.04:.61;
     if(amber)energy=.92;
     energy=mix(energy,max(energy,1.05),far); // the brightest thing on a lit road
     float gain=smoothstep(7.,22.,d)*mix(1.,.8,smoothstep(300.,1500.,d))*(1.-smoothstep(uHaze.x,uHaze.y,d));
@@ -75,10 +99,33 @@ const vertex = `
 
 const fragment = `
   uniform float uNight;
-  varying vec2 v;
+  varying vec2 v, grain;
   varying vec4 tint;
+  varying vec3 wet;
   varying float cover;
+  float grit(vec2 p){
+    vec3 q=fract(vec3(p.xyx)*.1031);
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+  }
   void main(){
+    if(tint.w<0.){
+      // How far the road surface must lean to mirror the lamp to the eye at s metres from under the lamp: half the difference of
+      // the two elevations. Wet asphalt leans that far often near the mirror point and seldom far from it.
+      // 추정 (estimate): the spread of surface slopes, about 12 degrees, and the fall of the lamp's light with distance.
+      float s=v.y,lean=.5*(atan(wet.x,s)-atan(wet.y,max(.01,wet.z-s)));
+      // A rough mirror seen at a low angle is brighter, by the distance to the eye over the eye height (the 1/cos of the view angle
+      // in the microfacet law), which is why a far car still shows a short bright streak under it.
+      float streak=exp2(-34.*lean*lean)*clamp((wet.z-s)/(11.*wet.y),.5,4.)/(1.+.022*s*s);
+      float across=1.-v.x*v.x;
+      // The road grain breaks it up: films of water half a metre across hold the light, the stones between them scatter it.
+      vec2 c=grain*1.7,i=floor(c),f=c-i;
+      f*=f*(3.-2.*f);
+      float film=mix(mix(grit(i),grit(i+vec2(1.,0.)),f.x),mix(grit(i+vec2(0.,1.)),grit(i+1.),f.x),f.y);
+      float stone=mix(1.,.35+1.3*grit(floor(grain*14.)),cover);
+      gl_FragColor=vec4(tint.rgb*streak*across*across*(.3+1.4*film*film)*stone,0.)*uNight;
+      return;
+    }
     if(tint.w>0.){
       // A slim emitter under a soft veil. The dim, tapered horizontal tail
       // preserves direction signals without turning a distant lamp into a disc.
@@ -111,7 +158,9 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
   const cap = low ? 4 : 12, range2 = low ? 900 : 2500;
   const near = new Array(cap), dist = new Float32Array(cap);
   const farCap = lenses && road ? low ? 500 : 1800 : 0; let far0 = 0, sent = true; // the far lights lie before all others
-  const count = farCap + cap + (lenses ? Object.values(lenses).reduce((n, l) => n + 2*l[3], 0) : 0);
+  // On a wet road the lamps of the cars near by are also drawn in the road: two more instances of the same draw for a car.
+  const lensCap = lenses ? Object.values(lenses).reduce((n, l) => n + 2*l[3], 0) : 0, wetCap = low ? Math.min(80, lensCap) : lensCap, wetOf = new Uint16Array(wetCap >> 1);
+  const count = farCap + cap + wetCap + lensCap;
   const geo = new T.PlaneGeometry(6, 1).rotateX(-Math.PI / 2).translate(0, 0, .5);
   const pair = name => {
     if (!lenses) return;
@@ -119,9 +168,9 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
     geo.setAttribute(name, a);
     return a;
   };
-  const head = pair('aHead'), tail = pair('aTail'), uHeight = { value: 1 }, uTime = { value: 0 }, uHaze = { value: new T.Vector2(950, 11500) }, uFar = { value: new T.Vector3() };
+  const head = pair('aHead'), tail = pair('aTail'), uHeight = { value: 1 }, uTime = { value: 0 }, uHaze = { value: new T.Vector2(950, 11500) }, uFar = { value: new T.Vector3() }, uWet = { value: 0 };
   const mat = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { uNight, uHeight, uTime, uHaze, uFar },
+    transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { uNight, uHeight, uTime, uHaze, uFar, uWet },
     vertexShader: vertex, fragmentShader: fragment, userData: { lone },
   });
   const mesh = new T.InstancedMesh(geo, mat, count), pose = new T.Object3D();
@@ -143,7 +192,10 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
       if (uNight.value < .05) return;
       const own = globalThis.__game?.streetlights?.own;
       if (far) { uTime.value = road.clock?.() ?? uTime.value + dt; uFar.value.set(x, z, 0); far.step(x, z, share); }
-      let n = 0, lights = far0;
+      // Rain, and the hours after it while the road dries (weather.js). Snow covers the road instead.
+      const sky = globalThis.__game?.weather, damp = sky && sky.mode !== 'snow' ? Math.min(1, 1.6 * Math.max(sky.wet || 0, sky.wetCover || 0)) : 0;
+      uWet.value = damp;
+      let n = 0, lights = far0, pairs = 0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;
         if (!a.active || a.condition === 0) continue; // burnt out
@@ -159,6 +211,7 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
           if (l && d < 1200*1200 && lights+2 <= count-cap) {
             pose.matrix.fromArray(M, at);
             const sig = Math.floor(im.sigA[j]) + 1;
+            if (damp > .03 && d < 270*270 && pairs < wetOf.length) wetOf[pairs++] = lights;
             for (let side = -1; side <= 1; side += 2) {
               head.setXYZW(lights, l[0]*side, l[1], l[2], sig);
               tail.setXYZW(lights, l[4]*side, l[5], l[6], l[7]);
@@ -174,6 +227,13 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
         }
         near[k] = a; dist[k] = d;
         if (n < cap) n++;
+      }
+      const M = mesh.instanceMatrix.array, H = head?.array, L = tail?.array;
+      for (let i = 0; i < pairs; i++) for (let k = wetOf[i], e = k + 2; k < e && lights < count - cap; k++, lights++) {
+        M.copyWithin(lights*16, k*16, k*16 + 16);
+        H.copyWithin(lights*4, k*4, k*4 + 4);
+        L.copyWithin(lights*4, k*4, k*4 + 4);
+        L[lights*4 + 3] *= -1; // the sign tells the shader this one lies in the road
       }
       mesh.count = lights + n;
       for (let i = 0; i < n; i++) {

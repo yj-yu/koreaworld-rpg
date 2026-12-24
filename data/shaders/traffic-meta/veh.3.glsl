@@ -1,5 +1,5 @@
 vec3 p=vP.xyz;\
-float k=vC.a,n=uNight,l=.12+3.2*n,pkd=1.-step(23.5,mod(vS,32.));\
+float k=vC.a,n=uNight,l=.12+3.2*n,pkd=1.-step(23.5,mod(vS,32.)),hf=mod(floor(vS*.125),4.)==1.?1.:0.;\
 if(k<.5&&vC.r>.8&&vC.g>.1&&vC.g<.3&&vC.b<.06)diffuseColor.rgb*=1.+n*vec3(.15,1.3,.6);
 float slot=floor(vP.w+.5);
 bool route=slot<uBusRows.y;
@@ -34,7 +34,7 @@ if(k<2.5){
     float q=min(length(vec2(x-.8,y-.84)),length(vec2(x-1.,y-.86)));
     float strip=step(.96,y),core=(1.-smoothstep(.006,.045,q))*(1.-strip);
     diffuseColor.rgb*=mix(.22,.8,strip)+.4*smoothstep(.034,.044,q)*(1.-strip);
-    totalEmissiveRadiance+=vec3(.94,.97,1.)*pkd*(strip*(.55+1.1*n)+n*(core*4.2+.22*(1.-strip)));
+    totalEmissiveRadiance+=vec3(.94,.97,1.)*pkd*(strip*(.55+1.1*n)+(n+2.*hf)*(core*4.2+(.22+.5*hf)*(1.-strip)));
   }else{
     float q=min(abs(y-1.225),abs(y-1.045));q=length(vec2(abs(x)-1.03,q));
     float ring=1.-smoothstep(.006,.02,abs(q-.052)),brake=mod(floor(vS*.25),2.),cells=.75+.25*sin(p.x*190.)*sin(y*190.);
@@ -49,7 +49,7 @@ if(k<2.5){
     float power=max(edge,cell*.85);
     if(y<.49)power=.25;
     diffuseColor.rgb*=.18+.39*power;
-    totalEmissiveRadiance+=mix(vec3(.43,.54,.67),vec3(.98,.98,1.),power)*(.08+edge*.24+n*pkd*(.36+power*1.85));
+    totalEmissiveRadiance+=mix(vec3(.43,.54,.67),vec3(.98,.98,1.),power)*(.08+edge*.24+(n+2.*hf)*pkd*(.36+power*1.85));
   }else{
     float brake=mod(floor(vS*.25),2.);
     float strip=tall?.95:y>.9?.94:.812;
@@ -89,7 +89,7 @@ if(k>3.5&&k<4.5&&abs(p.x)<.13){
 #ifndef TGLB
 float px=min(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));
 float distanceToEye=length(vViewPosition);
-if(n>.02&&slot<uLens[0].w&&distanceToEye>58.){
+if(n+hf>.02&&slot<uLens[0].w&&distanceToEye>58.){
   float f=smoothstep(58.,96.,distanceToEye)*smoothstep(.075,.23,px)*smoothstep(.25,.81,abs(vNose)/distanceToEye);
   vec3 lamp=vNose>0.?uLens[0].xyz:uLens[1].xyz;
   vec3 q=abs(vec3(abs(p.x),p.y,p.z)-lamp);
@@ -97,7 +97,7 @@ if(n>.02&&slot<uLens[0].w&&distanceToEye>58.){
   vec3 a=1.-smoothstep(vec3(.07,.035,.07),vec3(.23,.09,.17)+w*vec3(.82,1.03,.38),q);
   f*=a.x*a.y*a.z;
   float stop=mod(floor(vS*.25),2.);
-  vec3 led=(vNose>0.?vec3(.98,.98,1.)*3.15*n:vec3(1.,.008,.012)*(1.65*n+stop*2.3))*pkd;
+  vec3 led=(vNose>0.?vec3(.98,.98,1.)*3.15*(n+hf):vec3(1.,.008,.012)*(1.65*n+stop*2.3))*pkd;
   totalEmissiveRadiance=max(totalEmissiveRadiance,led*f);
   diffuseColor.rgb*=1.-.48*f;
 }
@@ -178,7 +178,7 @@ float road=min(abs(q.x+.3*q.y),abs(q.y-.5*q.x-.6));
 totalEmissiveRadiance+=mix(vec3(.35,.5,1.),mix(vec3(.62,.72,.66),vec3(.8,.82,.84),smoothstep(.24,.2,road)),smoothstep(.12,.2,abs(q.x-.4)))*mix(.42,.3,n)*pkd;
 }else if(c.b>.06&&c.b>.4*c.r){
 diffuseColor.rgb=c*.6;
-totalEmissiveRadiance+=vec3(.93,.97,1.)*pkd*(.5+6.*n)*smoothstep(.03,.6,c.r);
+totalEmissiveRadiance+=vec3(.93,.97,1.)*pkd*(.5+6.*(n+hf))*max(smoothstep(.03,.6,c.r),.4*hf);
 }else if(c.g>.12){
 bool on=p.y>.55&&(p.x>0.?mod(vS,2.)>.5:mod(floor(vS*.5),2.)>.5);
 diffuseColor.rgb=vec3(.62,.2,.02)*cell;
@@ -319,7 +319,8 @@ float seed=cabH(vec2(slot,hw*9.)),tb=1e3,kind=0.,who=0.;
 float lod=1.-smoothstep(30.,60.,length(vViewPosition));
 if(lod>0.&&uCab[3]<1.5){
 float xs=clamp(.5*hw,.34,.41),zs=mix(zr,zf,.54),zb=mix(zr,zf,.14),rear=step(2.,zf-zr);
-float oL=pkd,oR=pkd*step(seed,.3),bL=pkd*rear*step(fract(seed*7.3),.18),bR=pkd*rear*step(fract(seed*13.7),.22);
+float crewed=pkd*step(slot,2047.5);
+float oL=crewed,oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
 for(int i=0;i<2;i++){
 float t=abs(d.x)>abs(d.z)?((i==0?xs:-xs)-o.x)/d.x:-1.;
 if(t>0.&&t<tb){

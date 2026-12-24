@@ -103,7 +103,8 @@ let sampled = 0;
 for (const sk of ['food','meat','chicken','cafe','conv']) {
   const room = roomFor(sk,'가게');
   room.group.updateMatrixWorld(true);
-  const table = room.group.children.filter(o => o.isInstancedMesh);
+  const table = [];
+  room.group.traverse(o => { if (o.isInstancedMesh || o.name.startsWith('room-')) table.push(o); });
   for (const [x,z,yaw,h] of room.seats) {
     const rest = J.rooms[sk] === 'rest';
     const top = rest ? .75 : sk === 'conv' ? 1.025 : h > .7 ? 1.02 : .77;

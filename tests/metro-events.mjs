@@ -43,7 +43,7 @@ console.log(`metro events OK: up ${base} -> ${ev} in 5 min at an event`);
 // 6) 가게 안 손님: 행사 가까이 치킨, 호프 붐빔(crowd.event, eventMul), city-interact가 들어간 자리 소식 배율로 곱함
 { const { eventMul } = await import('../public/lib/shop-hours.js'), J = JSON.parse(fs.readFileSync(W + 'public/data/city-interact.json', 'utf8'));
   assert.equal(eventMul('chicken', J.crowd, 2.6), 1.6); assert.equal(eventMul('chicken', J.crowd, 1.4), 1.2); assert.equal(eventMul('bank', J.crowd, 3), 1); assert.equal(eventMul('pub', J.crowd, undefined), 1); assert.equal(eventMul('pub', J.crowd, .8), 1);
-  assert.match(fs.readFileSync(W + 'public/interact/city-interact.js', 'utf8'), /\* eventMul\(J\.crowd\?\.event\?\.\[c\.sk\] \? c\.sk : kind, J\.crowd, \(window\.__game \|\| g\)\.news\?\.crowd\?\.\(ent\.x, ent\.z, 1\)\)/);
+  assert.match(fs.readFileSync(W + 'public/interact/city-interact.js', 'utf8'), /\* eventMul\(J\.crowd\?\.event\?\.\[c\.sk\] \? c\.sk : kind, J\.crowd, \(window\.__game \|\| g\)\.news\?\.crowd\?\.\(at\.x, at\.z, 1\)\)/);
   for (const k of Object.keys(J.crowd.event)) if (k !== 'note') assert.ok(J.rooms[k] || Object.values(J.rooms).includes(k), 'enterable kind ' + k); console.log('event shops OK'); }
 // 7) 경제 앱 가게 붐빔(economy.js busy): 행사 가까이 음식, 소매가 더 붐빔(그 가게 자리의 소식 배율)
 { const src = fs.readFileSync(W + 'public/economy/economy.js', 'utf8');

@@ -45,6 +45,13 @@ const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene
 doc.getRoot().setDefaultScene(scene);
 const add = tileGeometry(doc,buffer,scene,anchor,national);
 
+function plant(species, m) {
+  for (let k = 0; k < (m?.length || 0); k += 16) {
+    trees.push({ asset: 'models/tree-' + species, scale: [m[k+5], m[k+5], m[k+5]],
+      location: [(anchor[2] - m[k+14]) * 100, (m[k+12] - anchor[0]) * 100, m[k+13] * 100],
+      yaw: -Math.atan2(m[k+8], m[k]) * 180 / Math.PI });
+  }
+}
 const send = await localWorker(manifest);
 const lighting = national ? (await import('./world/lamps.mjs')).roadLighting(
   manifest,region,tx,tz,await region.ground(tx,tz)) : null;
@@ -72,6 +79,7 @@ for (let cx = tx - 1; cx <= tx + 1; cx++) for (let cz = tz - 1; cz <= tz + 1; cz
       (meta.districts??=[]).push({...site,name,triangles:part.idx.length/3,tile:[cx,cz]});
     }
   }
+  const planted = await region?.dress(terrain) ?? [];
   if (context) ring.push(terrain);
   else if (!national && tx === 5 && tz === -8) {
     central = terrain;
@@ -97,14 +105,10 @@ for (let cx = tx - 1; cx <= tx + 1; cx++) for (let cz = tz - 1; cz <= tz + 1; cz
     if (context) continue;
     if (central && chunk.road) bankRoads.push(chunk.road);
     const deciduous = chunkSpecies(x, z, chunk.trees1Mats, adjacent);
-    for (const [species, m] of [['pine', chunk.trees0Mats], [deciduous, chunk.trees1Mats]]) {
-      for (let k = 0; k < (m?.length || 0); k += 16) {
-        trees.push({ asset: 'models/tree-' + species, scale: [m[k+5], m[k+5], m[k+5]],
-          location: [(anchor[2] - m[k+14]) * 100, (m[k+12] - anchor[0]) * 100, m[k+13] * 100],
-          yaw: -Math.atan2(m[k+8], m[k]) * 180 / Math.PI });
-      }
-    }
+    plant('pine', chunk.trees0Mats);
+    plant(deciduous, chunk.trees1Mats);
   }
+  for (const [kind, m] of planted) plant({ pine: 'pine', zelk: 'zelkova', gink: 'ginkgo' }[kind], m);
 }
 if (context && ring.length === 8 && manifest.hlod) {
   initTerrainOverview(manifest.grid, read(manifest.terrain.overview));

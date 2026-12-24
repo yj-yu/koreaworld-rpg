@@ -24,7 +24,7 @@ function verify(name, x, low) {
   const reachable = ([a,b]) => assert.ok(clear(a,b) && seen.has(Math.round(a*10)*200+Math.round(b*10)), name + ' unreachable ' + [a,b]);
   reachable(room.door);
   reachable(room.counter);
-  assert.ok(room.seats.length >= 12 && room.seats.length <= 15, name + ' seat count');
+  assert.ok(room.seats.length >= 12 && room.seats.length <= 20, name + ' seat count');
   for (const [a,b,yaw] of room.seats) {
     const sides = [0,Math.PI/2,Math.PI,Math.PI*1.5].map(turn => [a+Math.sin(yaw+turn)*.78,b+Math.cos(yaw+turn)*.78]);
     assert.ok(sides.some(([u,v]) => clear(u,v) && seen.has(Math.round(u*10)*200+Math.round(v*10))), name + ' unreachable seat ' + [a,b]);
@@ -37,7 +37,7 @@ function verify(name, x, low) {
     calls++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count)/3*(o.count ?? 1);
   });
-  assert.ok(calls <= 6 && triangles < 15000, name + ' geometry budget');
+  assert.ok(calls <= 12 && triangles < (low ? 100000 : 150000), name + ' geometry budget ' + [calls,triangles]);
   const plan = JSON.stringify([room.solid,room.counter,room.seats]);
   room.dispose();
   return { plan, triangles };

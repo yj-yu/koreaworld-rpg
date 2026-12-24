@@ -63,12 +63,14 @@ if(n>.02&&slot<uLens[0].w&&distanceToEye>58.){
 // fragment shader already computes pkd for the close head and tail lights.
 const parked = moving.replace('vec3 led=vNose', 'vec3 led=(vNose')
   .replace('stop*2.3);', 'stop*2.3))*pkd;');
+// The headlamp flash (hf, aSig bit 8 alone) lights the far lenses by day too.
+const flash = parked.replace('if(n>.02', 'if(n+hf>.02').replace('3.15*n:', '3.15*(n+hf):');
 const prior = moving.replace('float distanceToEye=length(vViewPosition);\n', '')
   .replace('/distanceToEye', '/length(vViewPosition)').replaceAll('distanceToEye', 'abs(vNose)')
   .replace('vec3(.98,.98,1.)*3.15*n', 'vec3(1.,.95,.84)*3.15*n');
 export function updateRoadLenses(data) {
   const V = data.veh;
-  const light = V[3].includes('pkd=1.-step(23.5,mod(vS,32.))') ? parked : moving;
+  const light = !V[3].includes('pkd=1.-step(23.5,mod(vS,32.))') ? moving : V[3].includes('hf=mod(') ? flash : parked;
   for (const [kind,,,count] of data.agentSpec) {
     if (profile['traffic-' + kind]?.[3] !== count) throw Error('check lamp profile ' + kind);
   }

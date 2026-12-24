@@ -96,3 +96,23 @@ jobs:
           !cancelled() && steps.build.outcome == 'success' &&
           (github.event_name == 'schedule' || inputs.mode == 'nightly')
         run: npm run ci:nightly -- --hosted browser
+
+  # A failed night opens one issue, or adds a comment to the open one. A green night closes it.
+  report:
+    needs: [verify, browser]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/nightly-issue.mjs
+          sparse-checkout-cone-mode: false
+      - run: node scripts/nightly-issue.mjs --post
+        env:
+          GH_TOKEN: ${{ github.token }}

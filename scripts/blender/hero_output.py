@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 
-def export_hero(build, landmark):
+def export_hero(build, landmark, pack='scripts/compress-heroes.mjs'):
     if '--' in sys.argv:
         out = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -20,5 +20,5 @@ def export_hero(build, landmark):
     with TemporaryDirectory() as tmp:
         out = Path(tmp) / (landmark + '.glb')
         build(out)
-        run(['node', 'scripts/compress-heroes.mjs', out], check=True)
+        run(['node', pack, out], check=True)
         copyfile(out, Path('public/models/heroes') / out.name)

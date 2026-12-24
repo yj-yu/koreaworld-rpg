@@ -5,29 +5,31 @@
 //   The pane's own shader draws the joinery in metres: an outer frame, sashes on two tracks that overlap in the middle, an insect
 //   screen over one half, and a fixed light behind the transom. It costs no triangles. Which building has white PVC, silver or
 //   bronze aluminium frames is an estimate from its seed.
-//   Beyond it the painted windows remain, so far streets cost nothing extra.
+//   Beyond it, and from storey 12 up, the painted windows remain, so far streets and tower tops cost nothing extra.
 //   Estimates: recess, sill and frame sizes come from the wall class, not from a survey of each building.
 //   Drawing: one instance per window, two instanced meshes (full parts close by, fewer parts further away).
 //   The idea of cutting openings and shading the reveals follows the open bikenyc facade code. Everything here is written anew
 //   for this game's window grid.
 export const CELL = 32, STRIDE = 24, FACE = 22;
+// Storeys with real windows. The shader cuts the same ones (fl<12. in the wall shader).
+export const STOREYS = 12;
 const MARGIN = 16, NEAR = 40, MAX_NEAR = 7000, MAX_FAR = 26000, EDGE = .01;
 // Metres to which windows get real depth, by quality level. ?relief=40 (or any number from 16) sets it for a comparison.
 export const reach = (quality, asked) => asked >= 16 ? Math.min(+asked, 120) : quality === 'med' ? 48 : 84;
 const cl = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // Openings per wall class, as fractions of a bay and a storey. The same numbers as in the wall shader.
-// 0 dark curtain wall, 1 render or tile, 2 ribbon window, 3 apartment, 4 brick, 5 office thirds, 6 metal panel
-export const FRAME = [.07, .21, .02, .12, .24, .09, .12]; export const SILL = [.16, .23, .24, .41, .23, .20, .24], LINTEL = [.90, .80, .79, .82, .79, .84, .76];
+// 0 dark curtain wall, 1 render or tile, 2 ribbon window, 3 apartment, 4 brick, 5 office thirds, 6 metal panel, 7 upright piers
+export const FRAME = [.07, .21, .02, .12, .24, .09, .12, .18]; export const SILL = [.16, .23, .24, .41, .23, .20, .24, .24], LINTEL = [.90, .80, .79, .82, .79, .84, .76, .92];
 // recess, sill projection (m), upright bars and rail (fractions of the bay and storey, -1 = none), metal brightness
 const PART = [
   [.12, 0, .5, -1, .245, .05], [.18, .07, .5, -1, .64, .30], [.16, .05, .5, -1, .245, .09], [.17, .06, .37, .63, -1, .34],
-  [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10]];
+  [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10], [.24, 0, -1, -1, .245, .05]];
 
 // Frame finish of a building: 1 white PVC, 2 silver aluminium, 3 bronze aluminium, 4 charcoal. Offices (+8) have fixed panes, not sashes.
 export function frameFinish(c, seed) {
   const q = sample(seed, -53, -59);
-  if (c === 0 || c === 5) return q < .3 ? 10 : 12;
+  if (c === 0 || c === 5 || c === 7) return q < .3 ? 10 : 12;
   if (c === 2 || c === 6) return q < .25 ? 1 : q < .6 ? 2 : 4;
   return q < .5 ? 1 : q < .68 ? 2 : q < .9 ? 3 : 4;
 }
@@ -43,7 +45,10 @@ const CHEER = [[.212, .451, .665], [.275, .651, .468], [.888, .637, .147], [.888
 const BRICKS = [[.4, .133, .076], [.279, .071, .043], [.349, .133, .087], [.428, .218, .119]];
 // Wall class and body colour, including the regional recolouring outside Seoul (r12Rg). base = world height of the ground there.
 export function wallClass(r, g, b, D, seed, x, z, base) {
-  if (D >= 5500 && D < 8500) return [D < 6500 ? 6 : D < 7500 ? 1 : 4, r, g, b];
+  if (D >= 5500 && D < 8500) {
+    const windows = Math.round(D % 1000 / 10); // the registered window pattern, else the usual one of the cladding
+    return [windows ? windows - 1 : D < 6500 ? 6 : D < 7500 ? 1 : 4, r, g, b];
+  }
   const rb = (r - b) / Math.max(r + g + b, 1e-4), px = Math.floor(x / 100), pz = Math.floor(z / 100);
   if (!(px > -194 && px < 188 && pz > -150 && pz < 163)) {
     const i = Math.floor(sample(seed, -37, -41) * 8);
@@ -56,8 +61,8 @@ export function wallClass(r, g, b, D, seed, x, z, base) {
 // plant floors with louvres have no windows
 export function louvre(c, row) {
   if (c === 3 || c === 4 || c === 6) return false;
-  const k = c === 5 ? 4 : (c * 2 + 1) % 5, r0 = 10 + k;
-  return row >= r0 && (row - r0) % (12 + k) < .5;
+  const k = c === 5 ? 4 : (c * 2 + 1) % 5, r0 = 20 + k;
+  return row >= r0 && (row - r0) % (22 + k) < .5;
 }
 // Shop and office blocks whose base colour is bluish: ivory tile, granite, metal panel, brown tile, charcoal (estimated shares).
 // The colour itself picks the finish, so walls, roof edges and window reveals agree. Same table as claddingOf in the wall shader.
@@ -77,13 +82,14 @@ export function finish(r, g, b) {
 }
 // colour of the wall inside the opening (the shader's body colour without its fine pattern)
 function body(c, r, g, b, painted) {
-  if (c === 0) return cladding(r, g, b);
+  if (c === 0 && !painted) return cladding(r, g, b);
   if (!painted && (c === 5 || c === 2 || c === 1)) return finish(r, g, b);
   const k = c === 4 ? .88 : 1;
   return c === 1 ? [r * .96, g * .94, b * .9] : [r * k, g * k, b * k];
 }
 
-// Window walls of one tile: upright quads whose u runs along the wall. Vertically stacked quads of one wall become one face.
+// Window walls of one tile: upright quads whose u runs along the wall. Vertically stacked quads of one wall become one face,
+// unless their storeys differ in height (the row above a shop front, src/chunk-worker.js).
 //   face: x0 z0 x1 z1 y0 y1 u0 u1 v0 v1 D0 D1 (at y0) nx nz, colour at y0, colour at y1, seed, top of the roof edge above (or 0)
 export function* wallFaces(pack, det, step = 4000) {
   const { pos, uv, col, detail, norm, idx } = pack, out = [], rails = yield* parapets(det, step);
@@ -120,7 +126,8 @@ export function* wallFaces(pack, det, step = 4000) {
       col[A * 3], col[A * 3 + 1], col[A * 3 + 2], col[E * 3], col[E * 3 + 1], col[E * 3 + 2], 0, 0];
     const block = Math.floor(v1 / 512);
     f[20] = Math.max(0, block - 1) >> 1;
-    if (last && Math.abs(last[5] - y0) < .001 && last[0] === f[0] && last[1] === f[1] && last[2] === f[2] && last[3] === f[3] && Math.abs(last[9] - v0) < .02) {
+    if (last && Math.abs(last[5] - y0) < .001 && last[0] === f[0] && last[1] === f[1] && last[2] === f[2] && last[3] === f[3] && Math.abs(last[9] - v0) < .02 &&
+      Math.abs((last[5] - last[4]) * (v1 - v0) - (y1 - y0) * (last[9] - last[8])) < .02 * (v1 - v0)) {
       // The lower band is only a darker foot. Keep the upper colour, which the wall class uses.
       last[5] = y1; last[9] = v1;
       for (let k = 17; k < 20; k++) last[k] = f[k];
@@ -179,6 +186,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   const D0 = F[o + 10], D1 = F[o + 11], over = D0 >= 5000, seed = F[o + 20];
   const base = y0 - D0, [c, r, g, b] = wallClass(F[o + 17], F[o + 18], F[o + 19], over ? D0 : 0, seed, x0, z0, base);
   const joinery = frameFinish(c, seed), P = PART[c], fr = FRAME[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b, over || r !== F[o + 17]), H = (y1 - y0) / (v1 - v0);
+  const named = over && D0 % 1000 > 5; // a registered window pattern has no plant floor
   const block = Math.floor(v1 / 512), vb = block > 0 ? block * 512 + 16 : 0, ua = Math.min(u0 + du * s0, u0 + du * s1), ub = Math.max(u0 + du * s0, u0 + du * s1);
   // straight pieces: a ledge from s = a to b with its top at y, and an upright pipe
   const ledge = (a, b, y, out, thick, q) => emit(x0 + dx * a, z0 + dz * a, dx * (b - a), dz * (b - a), y, y, 0, 1e4, .06, .5, .06, .5, 0, 0, 0, out, q[0], q[1], q[2], 0, -1, -1, -1, thick);
@@ -188,7 +196,7 @@ export function faceWindows(F, o, cx, cz, emit) {
     const t = .5 * Math.min(fr * L / Math.abs(du), 1) / L;
     if (t >= t0 && t < t1) emit(x0 + dx * t, z0 + dz * t, dx / L * .001, dz / L * .001, y0, y1, 0, 1e4, .06, .5, .06, .5, 0, 0, 0, 0, 0, 0, 0, c === 4 ? .34 : .52, 0, -1, -1, 1);
   }
-  const rowA = Math.floor(v0 - vb + 1e-3), rowB = Math.floor(v1 - vb - 1e-3);
+  const rowA = Math.floor(v0 - vb + 1e-3), rowB = Math.min(STOREYS - 1, Math.floor(v1 - vb - 1e-3));
   for (let bay = Math.floor(ua); bay <= Math.floor(ub); bay++) {
     // opening edges along the wall, left to right as seen from outside
     let sa = (bay + fr - u0) / du, sb = (bay + 1 - fr - u0) / du;
@@ -201,7 +209,7 @@ export function faceWindows(F, o, cx, cz, emit) {
     // the wall is only cut from 1 m above the ground (the stone foot has no windows)
     const foot = over ? -1e9 : y0 + 1 - Math.max(D0 + (D1 - D0) * pa, D0 + (D1 - D0) * pb);
     for (let row = rowA; row <= rowB; row++) {
-      if (louvre(c, row)) continue;
+      if (!named && louvre(c, row)) continue;
       const at = q => y0 + (vb + row + q - v0) * H;
       let ya = at(sill) - EDGE, yb = at(lin) + EDGE, open = 1;
       if (ya < y0) { ya = y0; open = 0; }
@@ -396,7 +404,7 @@ export function createFacadeRelief({ THREE }, scene) {
     sets = [geometry(TEMPLATE.I.length, MAX_NEAR), geometry(TEMPLATE.simple, MAX_FAR)].map((s, i) => {
       const m = new THREE.Mesh(s.g, mat);
       m.name = 'facade-relief-' + (i ? 'far' : 'near');
-      m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !!depth;
+      m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !!depth && !i; // past NEAR a reveal's shadow is thinner than a texel
       if (depth) m.customDepthMaterial = depth;
       m.raycast = () => {};
       m.onBeforeRender = () => { seen = true; };

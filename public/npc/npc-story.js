@@ -13,7 +13,7 @@ const R = Math.PI / 180;
 // 23차 비평: 27세 무직이 '은퇴하고 나니', 구직 중인 사람이 '일이 잘 풀려서'. 55세 아래 일이 없는 사람은 구직(j)
 export function storyRole(n) {
   const oc = String(n.occupation || ''), a = +n.age || 35;
-  if (n.sim && n.sim.role != null) { const r = RL[n.sim.role] || 'w'; return r === 'r' && a < 55 ? 'j' : r === 'h' && UNEMPLOYED.test(oc) ? (a < 55 ? 'j' : 'u') : r; }
+  if (n.sim && n.sim.role != null) { const r = RL[n.sim.role] || 'w'; return r === 'r' && a < 55 ? 'j' : r === 'h' && (UNEMPLOYED.test(oc) || SEEKING.test(oc)) ? (a < 55 ? 'j' : 'u') : r; }
   if (a < 13) return 'c';
   if (a < 20 || STUDENT.test(oc)) return 't';
   if (RETIRED.test(oc)) return 'r';
@@ -89,7 +89,7 @@ export function create(J, o = {}) {
   }
   // 어린 자녀를 키울 만한 사람: 24차 비평, 아버지와 둘이 사는 22세 구직자가 '어린이집 들어가기가 하늘의 별 따기'.
   //   식구 셋 이상이고 28 ~ 49세, 가구 글이 있으면 자녀가 적혀 있어야 한다 (시뮬 'N인 가구'는 나이로만 추정)
-  const young = (n, fz, kid) => { const a = +n.age || 0, t = String(n.family_type || ''); return !kid && fz >= 3 && a >= 28 && a < 50 && (!t || /\d인/.test(t) || /자녀|아이/.test(t)); };
+  const young = (n, fz, kid) => { const a = +n.age || 0, t = String(n.family_type || ''); return !kid && fz >= 3 && n.marital_status !== '미혼' && a >= 28 && a < 50 && (!t || /\d인/.test(t) || /자녀|아이/.test(t)); };
   // 우리 동네 사정: 사회문제 실험실(__game.social.near)이 계산한 집 칸의 사실에서 하나 (없으면 null)
   function labOf(n, hm, rl, fz, kid, d) {
     let L; try { L = hm?.lat != null ? G()?.social?.near?.(hm.lat, hm.lon) : null; } catch { L = null; } if (!L) return null;

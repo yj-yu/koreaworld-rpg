@@ -71,6 +71,7 @@ struct FPartMotion
     bool bSteer = false;
     bool bTail = false;
     bool bShoulder = false;
+    bool bHip = false;
     bool bJet = false;
     TWeakObjectPtr<UMaterialInstanceDynamic> Light,ServiceLight;
     KoopLive::Position Lens{};
@@ -80,18 +81,19 @@ struct FPartMotion
         const FQuat Q(R.X,R.Y,R.Z,R.W);
         return FTransform(Q,Pivot-Q.RotateVector(Pivot));
     }
-    FTransform Flight(float Thrust, double Seconds) const
+    FTransform Flight(const KoopLayers::Frame& Layers) const
     {
-        // The source mesh has its .25 radian arm offset baked. Three's
-        // positive X rotation maps to a negative Y quaternion in UE.
-        const auto Pose = KoopLive::Suit(Thrust,Seconds,Pivot.Y);
-        if (bShoulder)
+        const auto& F = Layers.Base.State;
+        if (!bJet)
         {
-            const auto& R = Pose.Shoulder;
-            const FQuat Q(R.X,R.Y,R.Z,R.W);
+            // Without the pose the limbs keep the baked rest pose.
+            if (!Layers.HasPose) return FTransform::Identity;
+            const float* R = Layers.Posed.Limb(bHip,Pivot.Y);
+            const FQuat Q(R[0],R[1],R[2],R[3]);
             return FTransform(Q,Pivot-Q.RotateVector(Pivot));
         }
-        const FVector Scale(Pose.Width,Pose.Width,Pose.Length);
+        const auto Jet = KoopLive::Jet(F.Thrust,double(F.Simulation)/60.,Pivot.Y);
+        const FVector Scale(Jet.Width,Jet.Width,Jet.Length);
         return FTransform(FQuat::Identity,Pivot-Pivot*Scale,Scale);
     }
 };
@@ -985,6 +987,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     {
                         const FString Kind = Hinge->GetStringField(TEXT("kind"));
                         Motion.bShoulder = Kind == TEXT("shoulder");
+                        Motion.bHip = Kind == TEXT("hip");
                         Motion.bJet = Kind == TEXT("jet");
                     }
                 }
@@ -1227,6 +1230,15 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,0,true);
         if (F.HasWheels) Wheels.FindOrAdd(ID).Emplace(F.Steer,F.Spin);
     }
+    else if (F.Mode == 3 && Layers.HasPose && !bFitted && !bHidden)
+    {
+        // Turned round the waist, swaying, or down on one knee.
+        const auto& P = Layers.Posed;
+        const FString ID = FString(TEXT("crowd/")) + UTF8_TO_TCHAR(F.Model);
+        if (Catalog.Contains(ID))
+            Poses.FindOrAdd(ID).Emplace(FQuat(P.Body[0],P.Body[1],P.Body[2],P.Body[3]),
+                LivePoint(F.Player)+LivePoint(P.Offset),FVector(F.PlayerScale));
+    }
     else if (!bFitted && !bHidden)
         Add(FString(TEXT("crowd/")) + UTF8_TO_TCHAR(F.Model),F.Player,F.Yaw,F.PlayerScale,F.Pitch,F.Roll);
     Crowd.Update(Owner,Layers,[this](const char* Name)
@@ -1295,10 +1307,10 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
             if (!B || !Parts.IsValidIndex(I)) continue;
             const auto& M = Parts[I];
             const TArray<FTransform>* Draw = &Pair.Value;
-            if ((M.bShoulder || M.bJet) && F.Mode == 3)
+            if ((M.bShoulder || M.bHip || M.bJet) && F.Mode == 3)
             {
                 Posed.Reset(Pair.Value.Num());
-                const FTransform PartPose = M.Flight(F.Thrust,double(F.Simulation)/60.);
+                const FTransform PartPose = M.Flight(Layers);
                 for (const auto& Body : Pair.Value) Posed.Add(PartPose*Body);
                 Draw = &Posed;
             }

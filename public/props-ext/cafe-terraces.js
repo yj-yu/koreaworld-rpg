@@ -207,7 +207,7 @@ export function byWall(coll, x, z, d = NEAR) {
   return false;
 }
 // Off the guide strip: [x, z] as it is, further from the kerb, or null where there is no room
-function offStrip(coll, x, z, r) {
+export function offStrip(coll, x, z, r) {
   if (!coll?.kindAt || coll.kindAt(x, z) !== 2) return [x, z];
   let e = 9, a = 0;
   for (let i = 0; i < 12; i++) for (let d = .3; d < min(e, 3.6); d += .3) {

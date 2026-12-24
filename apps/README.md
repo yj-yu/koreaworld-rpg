@@ -11,7 +11,7 @@ players together. Rebuild an app only when its shell changes (icon, name, permis
 | `unreal/` | High-end PC, in development | Unreal Engine 5 project. Not a shell: it draws the shared game data itself. See [its guide](unreal/README.md). |
 | `store/` | Store listing | Listing text (Korean, English), Play icon and feature graphic. |
 
-`.github/workflows/apps.yml` builds all of them when `apps/` changes and attaches the files to the run.
+`.github/workflows/apps.yml` builds all of them when `apps/android/` or `apps/desktop/` changes and attaches the files to the run.
 Pushing a tag `app-v1.0.0` also publishes a GitHub Release with the Mac, Windows and Android files.
 
 ## Signing secrets (repository Settings, Secrets and variables, Actions)

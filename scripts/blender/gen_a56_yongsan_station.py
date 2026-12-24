@@ -2,14 +2,15 @@
 scripts/blender/gen_a56_yongsan_station.py -- Blender 4.3.2 Headless Hero Landmark Generator (MIT License)
 
 A56 Yongsan-gu Hangang-daero 23-gil 55 Yongsan Station & I'Park Mall (용산역 & 아이파크몰 민자역사)
-(37.530007, 126.964924, ry = +0.728 rad, demY = 15.21 m, h = 38.5 m)
+(37.530007, 126.964924, ry = +0.728 rad, demY = 15.21 m, h = 42.4 m)
 Zero-JS GLB Hero Asset (`public/models/heroes/yongsan-station.glb`) loaded via A25 GLTFLoader (`+0 B JS`),
 paired with `farShapes["yongsan-station"]` in `public/data/landmarks-meta.json` (`far: true`, `+0` DC).
 
 OpenStreetMap contributors (https://www.openstreetmap.org/copyright), ODbL 1.0.
 The +X axis follows the tracks northeast. +Z faces the southeast plaza.
 Plan outlines and seven platform axes follow the OSM ways listed below.
-The facade, roof, platform ends and heights are estimates. The station deck
+Roof outlines follow satellite imagery by eye (Esri World Imagery, December 2026).
+The facade, platform ends and heights are estimates. The station deck
 spans the rail corridor so exit 2 and the tracks stay clear at ground level.
 
 6 merged PBR meshes (6 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
@@ -18,7 +19,7 @@ spans the rail corridor so exit 2 and the tracks stay clear at ground level.
   3. Cyan_Concourse_Glass       (roughness 0.19, metallic 0.52, non-emissive)
   4. Night_Glow_Bronze_Wash     (roughness 0.44, metallic 0.35, recessed amber lights)
   5. Night_Glow_Concourse_Warm  (roughness 0.22, metallic 0.06, warm concourse & retail vitrine glow)
-  6. Night_Glow_KTX_Arch_LED    (roughness 0.18, metallic 0.10, white station name, arch ribs and canopy)
+  6. Night_Glow_KTX_Arch_LED    (roughness 0.18, metallic 0.10, white station name and canopy lights)
 
 Usage:
   /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a56_yongsan_station.py
@@ -371,7 +372,7 @@ def roof_plant(clad, steel, x, z, w, top, seed=0):
         u = x-w/2+(i+.5)*w/n
         kind = (i+seed) % 4
         if top > 36:
-            # Nothing on the highest block may rise above the vaulted hall.
+            # Nothing on the highest block may rise above the lattice canopy.
             kind = 1 if kind % 2 else 3
         if kind == 0:
             for du in (-1.3, 1.3):
@@ -439,11 +440,14 @@ def build_yongsan_station(steel, glass, clad, glow_warm, glow_cyan, amber):
     forecourt(granite, steel)
     airship(steel, glass, clad, glow_warm, glow_cyan, amber)
 
-    # 2. Sweeping Vaulted Silver-Steel & Cyan-Glass Barrel-Arch Grand Concourse Roof
+    # 2. Concourse, glazed on both sides, under a flat roof. The satellite view
+    # (Esri World Imagery, December 2026) has no vault over the tracks. A lattice
+    # canopy stands on the roof beside an open court. The roofs in that picture
+    # lean 20 m to the southeast. Outlines below are moved back by that much.
     glass.box(0.0, 9.00, -2.0, 47.4, 12.40, 86.0, GLASS_CYAN, 1.04, cap_top=False)
 
-    # Tall hall windows in both gables: dark glass, a lit upper lobby band and
-    # the floor beams behind it, instead of one glowing sheet.
+    # Tall hall windows: dark glass, a lit upper lobby band and the floor
+    # beams behind it, instead of one glowing sheet.
     for f in (Face("+z", 41.05, -21.6, 21.6), Face("-z", -45.05, -21.6, 21.6)):
         f.front(glass, 0, f.length, 9.6, 20.8, .1, 0x1b2c36, 0x5f8391)
         f.front(amber, 0, f.length, 9.6, 12.7, .13, 0x4c4a42, 0x8b8069)
@@ -451,54 +455,15 @@ def build_yongsan_station(steel, glass, clad, glow_warm, glow_cyan, amber):
         f.front(amber, 0, f.length, 15.3, 16.7, .13, 0x4d5554, 0x87806c)
         f.front(glow_warm, 0, f.length, 16.45, 16.62, .15, DAY_WARM_GLOW)
         curtain(f, 9.2, 20.8, steel, 2.7, .22, .12, STEEL_SILVER, (11.1, 12.8, 17.0, 18.9))
-
-    z_back, z_front = -46.5, 43.5
-    n_bays = 8
-    bay_len = (z_front - z_back) / n_bays
-    n_arch_seg = 18
-    for bi in range(n_bays):
-        zb0 = z_back + bi * bay_len
-        zb1 = zb0 + bay_len
-        if bi % 2 == 0:
-            steel.arch_strip_z(zb0 + 0.35, zb1 - 0.35, 24.6, 21.0, 16.4, n_arch_seg, STEEL_SILVER, 1.04, thick=0.0, smooth=True)
-        else:
-            glass.arch_strip_z(zb0 + 0.35, zb1 - 0.35, 24.4, 21.0, 16.2, n_arch_seg, GLASS_CYAN, 1.08, thick=0.0, smooth=True)
-            glow_warm.arch_strip_z(zb0 + 1.5, zb1 - 1.5, 24.1, 21.0, 15.9, n_arch_seg, DAY_WARM_GLOW, 0.95, thick=0.0, smooth=True)
-
-    # 9 Bold Sculpted Parabolic External Silver-Steel Structural Arch Ribs + Signature KTX Cyan LED Strips
-    for ri in range(n_bays + 1):
-        zr = z_back + ri * bay_len
-        rib_half_t = 0.58 if ri in (0, n_bays) else 0.44
-        steel.arch_strip_z(zr - rib_half_t, zr + rib_half_t, 25.4, 20.8, 17.6, n_arch_seg, STEEL_BRIGHT, 1.08, thick=1.15, smooth=True)
-        if ri % 2 == 0:
-            glow_cyan.arch_strip_z(zr - 0.16, zr + 0.16, 25.58, 21.2, 17.78, n_arch_seg, DAY_CYAN_LED, 1.10, thick=0.0, smooth=True)
-
-    # Longitudinal brushed-steel roof purlins
-    for ang_deg in (25, 60, 90, 120, 155):
-        a = math.radians(ang_deg)
-        steel.box(math.cos(a) * 24.85, 21.0 + math.sin(a) * 16.65 - 0.28, (z_back + z_front) * 0.5,
-                  0.52, 0.56, z_front - z_back, STEEL_DARK, 1.02)
-
-    # Monumental Arched Cyan-Glass Curtainwall Gable Portals closing Front SE (+Z = 42.2) & Rear NW (-Z = -45.2)
     for gz, gsign in ((42.2, 1.0), (-45.2, -1.0)):
-        c_hub = (0.0, 21.0, gz)
-        for i in range(n_arch_seg):
-            a0, a1 = math.pi * (i / n_arch_seg), math.pi * ((i + 1) / n_arch_seg)
-            p0 = (math.cos(a0) * 24.3, 21.0 + math.sin(a0) * 16.1, gz)
-            p1 = (math.cos(a1) * 24.3, 21.0 + math.sin(a1) * 16.1, gz)
-            glass.tri(c_hub, p0, p1, GLASS_CYAN, 1.06) if gsign > 0 else glass.tri(c_hub, p1, p0, GLASS_CYAN, 1.02)
         for mx in (-16.0, -8.0, 0.0, 8.0, 16.0):
-            mh = math.sqrt(max(0.0, 1.0 - (mx / 24.3) ** 2)) * 16.1
-            steel.box(mx, 9.0, gz + gsign * 0.16, 0.44, 12.0 + mh, 0.44, STEEL_DARK, 1.00, cap_top=False)
-        for my in (15.0, 21.0, 27.6, 33.0):
-            mw = math.sqrt(max(0.0, 1.0 - max(0.0, (my - 21.0) / 16.1) ** 2)) * 48.2
-            steel.box(0.0, my, gz + gsign * 0.16, mw, 0.44, 0.44, STEEL_DARK, 1.02, cap_top=False)
-        f = Face("+z", gz, -20.4, 20.4) if gsign > 0 else Face("-z", gz, -20.4, 20.4)
-        f.front(amber, 0, f.length, 22, 26.2, .06, 0x4a5352, 0x86816f)
-        for y in (22.9, 25.5):
-            f.front(glow_warm, .3, f.length-.3, y, y+.17, .09, DAY_WARM_GLOW)
-        curtain(f, 21.6, 27.4, steel, 2.7, .13, .1, STEEL_SILVER)
-        glow_cyan.box(0.0, 20.6, gz + gsign * 0.36, 46.8, 0.72, 0.26, DAY_CYAN_LED, 1.10, cap_top=False)
+            steel.box(mx, 9.0, gz + gsign * 0.16, 0.44, 12.4, 0.44, STEEL_DARK, 1.00, cap_top=False)
+        steel.box(0.0, 15.0, gz + gsign * 0.16, 47.0, 0.44, 0.44, STEEL_DARK, 1.02, cap_top=False)
+        # Metal parapet with a thin line of light under it.
+        clad.box(0.0, 21.3, gz - gsign * 0.6, 48.2, 2.5, 1.6, CLAD_LIGHT, 1.04)
+        steel.box(0.0, 23.8, gz - gsign * 0.6, 48.6, .22, 2.0, STEEL_BRIGHT, 1.06, cap_bot=True)
+        glow_cyan.box(0.0, 20.95, gz + gsign * 0.36, 46.8, 0.3, 0.26, DAY_CYAN_LED, 1.10, cap_top=False)
+    station_roofs(steel, glass, clad, glow_warm)
 
     # Cantilevered Silver-Steel Front Entrance Visor Canopy projecting SE over the stairs
     steel.box(0.0, 19.6, 46.5, 48.6, 0.95, 8.2, STEEL_BRIGHT, 1.08, cap_top=True, cap_bot=True)
@@ -512,40 +477,176 @@ def build_yongsan_station(steel, glass, clad, glow_warm, glow_cyan, amber):
     steel.box(-19, 19, 61, 30, .6, 20, STEEL_SILVER)
 
     # 4. Flanking Terraced Modern Retail Wings: HDC I'Park Mall (SW -X & NE +X)
-    for sx in (-1.0, 1.0):
+    # The southwest wing is only a front building. The open court lies behind it.
+    for sx, wz, wd in ((-1.0, 33.5, 13.0), (1.0, -2.5, 85.0)):
         wx = sx * 44.8
-        clad.box(wx, 9.00, -2.5, 41.0, 14.50, 85.0, CLAD_LIGHT, 1.01)
+        clad.box(wx, 9.00, wz, 41.0, 14.50, wd, CLAD_LIGHT, 1.01)
         for fy in (10.2, 14.8, 19.4):
-            glass.box(wx, fy, -2.5, 41.4, 3.10, 85.4, GLASS_DEEP, 1.03, cap_top=False)
-            clad.box(wx, fy + 3.15, -2.5, 42.2, 0.65, 86.2, CLAD_LOUVER, 1.06)
+            glass.box(wx, fy, wz, 41.4, 3.10, wd+.4, GLASS_DEEP, 1.03, cap_top=False)
+            clad.box(wx, fy + 3.15, wz, 42.2, 0.65, wd+1.2, CLAD_LOUVER, 1.06)
             if fy != 14.8:
                 glow_warm.box(wx, fy + 0.35, 40.32, 37.6, 2.35, 0.22, DAY_WARM_GLOW, 1.00, cap_top=False)
-                glow_warm.box(wx + sx * 20.82, fy + 0.35, -2.5, 0.22, 2.35, 76.0, DAY_WARM_GLOW, 0.96, cap_top=False)
+                glow_warm.box(wx + sx * 20.82, fy + 0.35, wz, 0.22, 2.35, wd-9 if wd > 20 else 8, DAY_WARM_GLOW, 0.96, cap_top=False)
         for fx_off in (-14.0, 0.0, 14.0):
             clad.box(wx + fx_off, 9.20, 40.6, 1.45, 14.60, 1.40, CLAD_WARM_FIN, 1.04)
-        clad.box(wx, 23.50, 31.0, 39.0, 0.35, 18.0, DECK_WOOD, 1.04)
-        glass.box(wx, 23.85, 39.8, 39.4, 1.45, 0.22, GLASS_BAL, 1.06, cap_top=False)
-        steel.box(wx, 25.25, 39.8, 39.6, 0.18, 0.28, STEEL_BRIGHT, 1.08)
-
-        clad.box(wx, 23.50, -11.5, 38.6, 8.30, 65.0, CLAD_LIGHT, 1.02)
-        glass.box(wx, 25.00, -11.5, 39.0, 4.60, 65.4, GLASS_DEEP, 1.04, cap_top=False)
-        glow_warm.box(wx, 25.60, 21.32, 34.0, 3.40, 0.22, DAY_WARM_GLOW, 1.02, cap_top=False)
-        clad.box(wx, 30.20, -11.5, 39.8, 1.65, 66.2, CLAD_LOUVER, 1.06)
-        glow_cyan.box(wx, 31.35, 21.75, 38.2, 0.48, 0.24, DAY_CYAN_LED, 1.06, cap_top=False)
-        louvre_box(clad, wx, 31.80, -18.0, 24.0, 3.00, 34.0, 5)
-        for dz in (-10.5, 0, 10.5):
-            for dx in (-5.4, 5.4):
-                drum(clad, wx+dx, 34.8, -18+dz, 2.6, .55, 0x9aa1a5, 12)
-        roof_plant(clad, steel, wx, 9.5, 34, 31.85, 1 if sx > 0 else 3)
-        # Posts, columns and a handrail around the three lower floors.
-        low, high = sides(wx, -2.5, 41, 85), sides(wx, -11.5, 38.6, 65)
+        glass.box(wx, 23.50, 39.8, 39.4, 1.45, 0.22, GLASS_BAL, 1.06, cap_top=False)
+        steel.box(wx, 24.90, 39.8, 39.6, 0.18, 0.28, STEEL_BRIGHT, 1.08)
+        low = sides(wx, wz, 41, wd)
         for name in ("+z", "-z", "+x" if sx > 0 else "-x"):
             curtain(low[name], 10.2, 23.3, steel, 2.2, .5, .09)
-            curtain(high[name], 25, 30.2, steel, 2.4, .36, .1, STEEL_SILVER)
             for a in range(1, int(low[name].length/8)):
                 low[name].solid(clad, a*8.2-.4, a*8.2+.4, 9.25, 24.1, 0, .85, CLAD_LIGHT, "flr")
             for y in (13.3, 17.9, 22.5):
                 low[name].solid(clad, 0, low[name].length, y-.25, y+.05, .2, .7, 0x3a4148, "fb")
+
+
+SOIL, FIELD, WOOD, ZINC, PAVE = 0x7f6a58, 0x67876a, 0x97806a, 0x8d959a, 0xc6c1b8
+
+
+def flat(mat, x0, x1, z0, z1, y, color, shade=1):
+    quad(mat, (x0,y,z1), (x1,y,z1), (x1,y,z0), (x0,y,z0), color, shade)
+
+
+def block(clad, steel, x0, x1, z0, z1, y, top, roof, wall=CLAD_LIGHT, seams=0):
+    """A low roof building with a coping. seams = pitch of the metal roof ribs."""
+    x, z, w, d = (x0+x1)/2, (z0+z1)/2, x1-x0, z1-z0
+    clad.box(x, y, z, w, top-y, d, wall, cap_top=False)
+    flat(clad, x0, x1, z0, z1, top, roof)
+    for f in sides(x, z, w, d).values():
+        f.solid(steel, -.15, f.length+.15, top-.25, top+.45, -.3, .15, STEEL_BRIGHT, "ftb")
+        if top-y > 2.6:
+            f.front(clad, .8, f.length-.8, y+.9, top-1, .04, 0x39454d, 0x55636b)
+            for i in range(1, max(2, round(f.length/4))):
+                u = f.length*i/max(2, round(f.length/4))
+                f.front(clad, u-.12, u+.12, y+.9, top-1, .08, wall)
+    if seams:
+        for i in range(1, int(d/seams)):
+            clad.box(x, top, z0+i*seams, w-.8, .14, .16, 0x737b80)
+
+
+def court(steel, clad, x0, x1, z0, z1, y, cell=7.2):
+    """Rooftop pitch in a white net frame."""
+    flat(clad, x0, x1, z0, z1, y+.06, FIELD)
+    nx, nz = max(1, round((x1-x0)/cell)), max(1, round((z1-z0)/cell))
+    for i in range(nx+1):
+        x = x0+(x1-x0)*i/nx
+        steel.box(x, y+4.2, (z0+z1)/2, .16, .14, z1-z0, 0xe4e8e6)
+        for z in (z0, z1):
+            steel.box(x, y, z, .16, 4.2, .16, 0xdfe3e2, cap_top=False)
+    for i in range(nz+1):
+        z = z0+(z1-z0)*i/nz
+        steel.box((x0+x1)/2, y+4.2, z, x1-x0, .14, .16, 0xe4e8e6)
+        for x in (x0, x1):
+            steel.box(x, y, z, .16, 4.2, .16, 0xdfe3e2, cap_top=False)
+    for a, b in ((x0+.7, x0+.82), (x1-.82, x1-.7)):
+        flat(clad, a, b, z0+.7, z1-.7, y+.08, 0xe9ece6)
+    for a, b in ((z0+.7, z0+.82), (z1-.82, z1-.7), ((z0+z1)/2-.06, (z0+z1)/2+.06)):
+        flat(clad, x0+.7, x1-.7, a, b, y+.08, 0xe9ece6)
+
+
+def station_roofs(steel, glass, clad, warm):
+    # Hall roof and the light walkway that crosses it to the front.
+    flat(clad, -23.7, 23.7, -45, 41, 21.42, 0xaeaca6)
+    flat(clad, 7, 21, -30, 41, 21.5, PAVE)
+    for z in range(-24, 38, 12):
+        clad.box(19.4, 21.5, z, 1.5, .7, 4.6, 0xe3e0da)
+        clad.box(19.4, 22.2, z, 1.1, .5, 4.2, 0x4f6a46)
+    clad.box(-12, 21.42, 33, 9, 3.6, 11, 0xdcdad4)
+    steel.box(-12, 25.02, 33, 6, .7, 7, STEEL_SILVER)
+    # Lattice canopy: an arch across x with both ends rounded in plan.
+    x0, x1, z0, z1, n, m = -26, 5, -30, 20, 12, 18
+    def shell(i, k, lift=0):
+        t, u = 2*i/n-1, 2*k/m-1
+        span = math.sqrt(max(0, 1-abs(u)**5*.55))
+        return ((x0+x1)/2+(x1-x0)/2*t*span,
+                22.4+8.2*math.sqrt(max(0, 1-t*t*.93))*span**2+lift, (z0+z1)/2+(z1-z0)/2*u)
+    for i in range(n):
+        for k in range(m):
+            quad(glass, shell(i,k+1), shell(i+1,k+1), shell(i+1,k), shell(i,k), 0x33444f if (i*3+k)%7 else 0x3d525e)
+    def strip(p, q, side):
+        quad(steel, tuple(v-w for v, w in zip(p, side)), tuple(v-w for v, w in zip(q, side)),
+             tuple(v+w for v, w in zip(q, side)), tuple(v+w for v, w in zip(p, side)), 0xe8ebec)
+    for i in range(n+1):
+        for k in range(m):
+            w = .42 if i in (0, n) else .2
+            strip(shell(i,k+1,.07), shell(i,k,.07), (-w, 0, 0))
+    for k in range(m+1):
+        for i in range(n):
+            w = .45 if k in (0, m) else .2
+            strip(shell(i,k,.08), shell(i+1,k,.08), (0, 0, -w))
+    for k in range(0, m+1, 3):
+        for i in (0, n):
+            p = shell(i, k)
+            steel.box(p[0], 21.42, p[2], .5, p[1]-21.42, .5, 0xdde1e2, cap_top=False)
+    # Close both ends of the shell down to the roof.
+    for k, back in ((0, 1), (m, 0)):
+        for i in range(n):
+            a, b = shell(i,k), shell(i+1,k)
+            lo = lambda p: (p[0], 21.42, p[2])
+            pts = (lo(a), lo(b), b, a)
+            quad(glass, *(reversed(pts) if back else pts), 0x4a6470)
+
+    # Station building along the tracks. Its glazed side looks onto the court.
+    block(clad, steel, -64, 17, -45, -30, 9.25, 27.4, PAVE, 0xd8d6d0)
+    front = Face("+z", -30, -64, -24)
+    front.front(glass, .8, front.length-.8, 9.9, 25.8, .16, 0x20343f, 0x587d8c)
+    front.front(warm, .8, front.length-.8, 14.2, 14.5, .2, DAY_WARM_GLOW)
+    curtain(front, 9.4, 25.9, steel, 2.6, .4, .12, STEEL_SILVER, (14, 18.4, 22.4))
+    for z in (-42.4, -38.6, -34.8):
+        clad.box(-33, 27.4, z, 33, .5, 2.7, 0x4d565d)
+        for i in range(12):
+            clad.box(-48+i*2.75, 27.9, z, .3, .16, 2.7, 0x9aa2a6)
+    clad.box(-55, 27.4, -38, 11, 1.4, 10, 0x8f8b82)
+    flat(clad, -59.5, -50.5, -42, -34, 28.85, SOIL)
+
+    # Open court on the deck: dark oval floor, planting, timber terrace.
+    flat(clad, -65, -24, -30, 27, 9.3, WOOD)
+    ring = [(-46+17*math.cos(i*math.tau/28), -2+24*math.sin(i*math.tau/28)) for i in range(28)]
+    clad.bm.faces.new([clad._v((x, 9.36, z), (*hex_rgb(0x6d6e6a), 1)) for x, z in reversed(ring)])
+    for x, z, r in ((-51,-13,4.6), (-43,-17,3.8), (-54,1,3.6), (-40,-4,4.2), (-48,10,4.4), (-39,13,3.2)):
+        drum(clad, x, 9.36, z, r, .7, 0xb9b4aa, 12, 0x4c5f3c)
+        for i in range(3):
+            u, v = x+r*.5*math.cos(i*2.1+x), z+r*.5*math.sin(i*2.1+x)
+            clad.box(u, 9.9, v, .24, 2.4, .24, 0x5b4a3b, cap_top=False)
+            tree(clad, u, 13.2+.5*(i%2), v, 1.7+.25*i)
+    # White curved canopy around its southwest side.
+    k, r0, r1 = 12, 18.5, 26
+    def rim(i, r, y):
+        a = math.radians(118+124*i/k)
+        return (-44+r*math.cos(a), y, -2+r*1.12*math.sin(a))
+    for i in range(k):
+        quad(steel, rim(i,r0,22.6), rim(i+1,r0,22.6), rim(i+1,r1,19.6), rim(i,r1,19.6), 0xe9ebea)
+        quad(steel, rim(i,r1,19.35), rim(i+1,r1,19.35), rim(i+1,r0,22.35), rim(i,r0,22.35), 0xbfc4c6)
+        quad(steel, rim(i+1,r0,22.6), rim(i,r0,22.6), rim(i,r0,22.2), rim(i+1,r0,22.2), 0xf0f1f0)
+        if i % 2 == 0:
+            p = rim(i, r0+4, 9.3)
+            steel.box(p[0], 9.3, p[2], .5, 11.6, .5, 0xd6dadb, cap_top=False)
+            b, c = rim(i, r0, 22.68), rim(i, r1, 19.68)
+            quad(steel, (b[0],b[1],b[2]-.12), (b[0],b[1],b[2]+.12), (c[0],c[1],c[2]+.12), (c[0],c[1],c[2]-.12), 0x9da4a8)
+
+    # Northeast wing: planted terraces, a plant yard with fans, metal roofs.
+    flat(clad, 24.3, 65.3, -45, 40, 23.52, PAVE)
+    block(clad, steel, 30, 45, -44, -26, 23.5, 28.4, SOIL)
+    block(clad, steel, 48.5, 64.5, -44, -28, 23.5, 30.2, SOIL)
+    block(clad, steel, 47.5, 64.5, -26, 8, 23.5, 27.2, SOIL)
+    clad.box(56, 27.2, -9, 8, 2.8, 9, CLAD_LIGHT)
+    block(clad, steel, 25, 46, -20, 14, 23.5, 27.6, 0x868a88)
+    for dx, dz in ((29,-14), (33,-12), (30,-8), (35,-6), (31,-2), (36,1), (32,5), (38,-10)):
+        drum(clad, dx+3, 27.6, dz, 1.35, .8, 0xb4b9bb, 10)
+    block(clad, steel, 25, 40, 18, 39, 23.5, 25, SOIL)
+    block(clad, steel, 42, 64.8, 17, 39, 23.5, 28, ZINC, seams=3.6)
+
+
+def tree(mat, x, y, z, r):
+    """Small faceted crown, eight sides over two rings."""
+    c = 0x566345
+    lo = [(x+r*.8*math.cos(i*math.tau/7), y-r*.45, z+r*.8*math.sin(i*math.tau/7)) for i in range(7)]
+    hi = [(x+r*.75*math.cos(i*math.tau/7+.4), y+r*.4, z+r*.75*math.sin(i*math.tau/7+.4)) for i in range(7)]
+    for i in range(7):
+        j = (i+1) % 7
+        mat.tri(lo[i], hi[i], lo[j], c, .82)
+        mat.tri(lo[j], hi[i], hi[j], c, .95)
+        mat.tri(hi[i], (x, y+r*.95, z), hi[j], c, 1.1)
 
 
 def build_complex(granite, steel, glass, clad, warm, amber):
@@ -604,7 +705,7 @@ def build_complex(granite, steel, glass, clad, warm, amber):
                              p(e+.26,y+3.9,-.2), p(e,y+3.9,-.2), 0x7a848e)
             warm.box(x, y+3.83, v, b-a, .17, .28, DAY_WARM_GLOW, cap_bot=True)
 
-    def wing(x, z, w, d, bottom, top, color):
+    def wing(x, z, w, d, bottom, top, color, plain=False):
         # Recessed glazing, staggered night windows, projecting parapets.
         clad.box(x, bottom, z, w, top-bottom, d, color, cap_bot=True)
         faces = sides(x, z, w, d)
@@ -648,19 +749,37 @@ def build_complex(granite, steel, glass, clad, warm, amber):
                 clad.box(x-w/2+j*6, bottom, z+side*(d/2+.4), .65, top-bottom, .92, CLAD_LOUVER)
             for j in range(1, int(d/8)+1):
                 clad.box(x+side*(w/2+.4), bottom, z-d/2+j*8, .92, top-bottom, .85, CLAD_LOUVER)
-            if d > 30:
+            if d > 30 and not plain:
                 roof_plant(clad, steel, x, z+side*d*.35, w*.66, top,
                            (3 if side > 0 else 1)+int(w)%3)
             steel.box(x, top, z+side*(d/2-.3), w, 1.1, .6, STEEL_BRIGHT)
             steel.box(x+side*(w/2-.3), top, z, .6, 1.1, d, STEEL_BRIGHT)
+        if plain:
+            return
         steel.box(x, top, z, w*.54, 1.55, d*.43, CLAD_LOUVER)
         for j in range(-2,3):
             glass.box(x+w*.09*j, top+1.55, z, w*.072, .38, d*.37, GLASS_BAL)
 
     # I'Park Mall, digital / duty-free 492727625, 492727626 and Living Park
     # 492723094. Preserve the approach path and the subway exit at (-67,98).
-    wing(-105, 18, 68, 79, 9, 38, CLAD_LIGHT)
-    wing(-105, -41, 68, 39, 9, 33, 0xa6afb9)
+    wing(-105, 18, 68, 79, 9, 38, CLAD_LIGHT, True)
+    wing(-105, -41, 68, 39, 9, 33, 0xa6afb9, True)
+    # Roof plans from the satellite view: caged pitches, terraces, metal roofs.
+    flat(clad, -138.4, -71.6, -21, 57, 38.03, PAVE)
+    court(steel, clad, -126, -105, -19, 3, 38.03)
+    court(steel, clad, -126, -105, 15, 55, 38.03)
+    flat(clad, -103, -86, -19, -4, 38.06, FIELD, .8)
+    flat(clad, -137, -128, -19, 14, 38.06, SOIL)
+    for z0, z1, top in ((-1, 24, 39.3), (25.5, 56, 39.6)):
+        clad.box(-86, 38, (z0+z1)/2, 22, top-38, z1-z0, ZINC)
+        for x in range(-93, -76, 4):
+            clad.box(x, top, (z0+z1)/2, .16, .1, z1-z0-.8, 0x737b80)
+    flat(clad, -138.4, -71.6, -60, -22, 33.03, PAVE)
+    flat(clad, -137, -112, -58, -42, 33.06, SOIL)
+    block(clad, steel, -96, -76, -58, -40, 33, 36.2, SOIL)
+    court(steel, clad, -126, -105, -38, -23.5, 33.03)
+    louvre_box(clad, -103, 33.2, -50, 9, 2.6, 13, 5)
+    roof_plant(clad, steel, -88, -31, 26, 33, 2)
     digital_mall(steel, glass, clad, warm, amber)
     clad.box(-105, -4, 78, 54, 13, 16, 0x3a3f43, cap_top=False)
     base = sides(-105, 78, 54, 16)
@@ -671,10 +790,28 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     street_wall(base["-x"], (1.7, 1.8), 9, "LDL", *finish)
     # Low station decks on the two ends. Shallow screened edges and skylights.
     for x, z, w, d in [(-174, -2, 68, 99), (103, -4, 44, 111)]:
-        wing(x, z, w, d, 9, 16, CLAD_LOUVER)
-        for side in (-1, 1):
-            steel.box(x, 16, z+side*d*.34, w*.84, .35, 6, STEEL_SILVER)
-            glass.box(x, 16.35, z+side*d*.34, w*.80, .32, 5.5, GLASS_BAL)
+        wing(x, z, w, d, 9, 16, CLAD_LOUVER, True)
+    flat(clad, -207.5, -140.5, -51, 47, 16.03, WOOD)
+    for a in ((-206,-187,-49,3), (-206,-187,7,45), (-183,-144,-49,-29), (-163,-143,-26,2), (-183,-154,27,45)):
+        court(steel, clad, *a, 16.03)
+    for x, z, w, d in ((-174,-12,14,12), (-173,12,13,12), (-148,14,8,14)):
+        block(clad, steel, x-w/2, x+w/2, z-d/2, z+d/2, 16, 19.8, PAVE)
+    # Ribbed metal roofs and the ducts between them on the northeast block.
+    flat(clad, 81.5, 124.5, -59, 51, 16.03, 0x8b8c89)
+    clad.box(98, 16, -38, 31, 1.5, 40, ZINC)
+    for i in range(1, 10):
+        clad.box(98, 17.5, -58+4*i, 30.6, .16, .2, 0x727a80)
+    clad.box(99, 16, 5, 27, 2, 11, 0xa9afb2)
+    clad.box(102, 16, 37, 42, 1.4, 25, 0xaab0b2)
+    for i in range(1, 9):
+        clad.box(79+5*i, 17.4, 37, .16, .12, 24.4, 0x8a9296)
+    for z in (-14, -7, 14, 20):
+        clad.box(103, 16.6, z, 34, 1.5, 1.7, 0xc2c5c4, cap_bot=True)
+    for x in (112, 117, 121):
+        clad.box(x, 16.6, 3, 1.8, 1.9, 34, 0xcfd1cf, cap_bot=True)
+        for z in (-10, 4, 17):
+            drum(clad, x-1.8, 16, z, 1.6, 3.1, 0xbabfc0)
+    roof_plant(clad, steel, 102, 20, 34, 16, 3)
     # Short high-level gallery over the north access road.
     glass.box(73, 15, 20, 18, 6.8, 18, GLASS_CYAN, cap_bot=True)
     steel.box(73, 21.8, 20, 18, .48, 19, STEEL_BRIGHT)
@@ -687,7 +824,19 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     for z in (11, 29):
         warm.box(73, 15, z, 18, .28, .3, DAY_WARM_GLOW)
     # Fashion Park 492722395 and rounded Airship 492705276.
-    wing(36.5, 82.5, 73, 37, 8, 30, CLAD_LIGHT)
+    wing(36.5, 82.5, 73, 37, 8, 30, CLAD_LIGHT, True)
+    # Pergola over dark decking, solar panels and a planted edge.
+    flat(clad, .4, 72.6, 64.5, 100.5, 30.03, 0x7d8180)
+    flat(clad, 6, 60, 65, 72, 30.06, FIELD, .75)
+    for i in range(23):
+        clad.box(12+i*2, 32.2, 91, .5, .22, 17, 0xe8e8e3, cap_bot=True)
+    for z in (83, 99):
+        steel.box(35, 32, z, 48, .2, .3, STEEL_SILVER)
+        for x in range(12, 60, 12):
+            steel.box(x, 30, z, .3, 2, .3, STEEL_SILVER, cap_top=False)
+    for i in range(7):
+        x = 14+i*6.4
+        quad(glass, (x,30.5,81.5), (x+5.6,30.5,81.5), (x+5.6,31.9,75), (x,31.9,75), 0x23305c)
     clad.box(36.5, -4, 82.5, 73, 12, 37, 0x3a3f43, cap_top=False)
     base = sides(36.5, 82.5, 73, 37)
     street_wall(base["+x"], (-.1, -.1), 8, "SSDSLG", *finish)

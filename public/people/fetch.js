@@ -1,5 +1,5 @@
 // Files of the people, fetched with patience: a phone in a lift or a server that hiccups must not cost anybody their clothes.
-// What still fails is a PackError, and switch.js then goes back to the earlier people. Runs in the page and in the worker.
+// What still fails is a PackError; whoever asked for the file asks again later (switch.js, trouble). Runs in the page and in the worker.
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 const online = () => new Promise(ok => { const t = setTimeout(ok, 5000); globalThis.addEventListener?.('online', () => { clearTimeout(t); ok(); }, { once: true }); });
 

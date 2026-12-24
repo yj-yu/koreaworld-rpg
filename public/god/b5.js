@@ -4,7 +4,7 @@
 //   사전분포: 인구 평균(나이, 성별을 알면 public/data/npc/psyche.json b5 문헌 이동), 공분산 I.
 //   1) Mini-IPIP 20문항 (Donnellan et al. 2006, IPIP 공개 문항). 문항 y = lambda * theta_k + e, lambda 0.6
 //      (네 문항 척도 alpha 약 0.70에서 역산한 평균 문항 부하), 응답 중심 3.2, 표준편차 1.0은 가정치(한국 규준 전).
-//   2) 깃든 하루 장면 선택 = 상황판단검사(SJT) 문항. 선택지마다 붙인 열쇠(vignettes.json b5)를 같은 장면 선택지 평균과
+//   2) 실제로 일어난 일에서 고른 말과 행동(moments.js)과 깃든 하루 장면 선택 = 상황판단검사(SJT) 문항. 선택지마다 붙인 열쇠(vignettes.json b5)를 같은 장면 선택지 평균과
 //      비교해 표준화하고, 문항 하나의 타당도 r 0.2로 둔다 (Mussel et al. 2018: SJT 척도와 자기보고 수렴 r 0.4~0.5에서 역산).
 //   3) 플레이 기록 (public/god/playlog.js). 행동 지표 하나와 특성의 상관을 문헌보다 보수적으로 0.08~0.15로 둔다
 //      (Yee et al. 2011 WoW 행동과 성격, Shen et al. PARC 다중 시점 추론, Azucar et al. 2018 디지털 흔적 메타분석 r 약 0.3은 여러 지표를 합친 값).
@@ -72,6 +72,8 @@ export const ITEMS = [
 ];
 export const ITEM = { lambda: 0.6, center: 3.2, sd: 1.0 };
 export const SJT_R = 0.2;
+// 같은 상황을 되풀이해 겪으면 답도 비슷하다. 되풀이한 답끼리의 오차 상관(가정치): 버스에서 열 번 양보해도 독립된 증거 열 개가 아니다
+export const SAME_R = 0.5;
 
 // 플레이 기록 지표: [키, 이름, 변환(log이면 log1p), 가정 평균, 가정 표준편차, {특성: r}, 근거]
 export const FEATS = [
@@ -123,7 +125,7 @@ export function featZ(log) {
 }
 
 /**
- * 추정. ev: { items: {문항번호: 1~5}, sjt: [[열쇠 배열, 고른 번호], ...], log: 플레이 기록 요약, demo }
+ * 추정. ev: { items: {문항번호: 1~5}, sjt: [[열쇠 배열, 고른 번호, 상황 이름(없어도 됨)], ...], log: 플레이 기록 요약, demo }
  * 돌려줌: { mu, S, sd, pct, lo, hi (80% 구간 백분위), rel (1 - 사후분산), n: 갈래별 관측 수 }
  */
 export function estimate(ev, Pb5) {
@@ -133,7 +135,11 @@ export function estimate(ev, Pb5) {
     const y = ((it[1] > 0 ? x : 6 - x) - ITEM.center) / ITEM.sd;
     update(st, unit(it[0], ITEM.lambda), y, 1 - ITEM.lambda ** 2); n.items++;
   }
-  for (const [keys, pick] of ev.sjt || []) for (const [k, y] of sjtObs(keys, pick)) { update(st, unit(k, SJT_R), y, 1 - SJT_R ** 2); n.sjt++; }
+  const same = new Map(); // 셋째 값(상황 이름)이 같은 답은 평균 하나로 묶는다. 오차분산 = (1 - r^2)(rho + (1 - rho) / m)
+  for (const [keys, pick, id] of ev.sjt || []) for (const [k, y] of sjtObs(keys, pick)) {
+    n.sjt++; const g = id == null ? Symbol() : id + '/' + k, q = same.get(g); if (q) { q[1] += y; q[2]++; } else same.set(g, [k, y, 1]);
+  }
+  for (const [k, sum, m] of same.values()) update(st, unit(k, SJT_R), sum / m, (1 - SJT_R ** 2) * (SAME_R + (1 - SAME_R) / m));
   for (const [f, z] of featZ(ev.log)) {
     const h = [0, 0, 0, 0, 0]; let r2 = 0;
     for (const [k, r] of Object.entries(f[5])) { h[IX[k]] = r; r2 += r * r; }
@@ -185,7 +191,7 @@ export function predict(P, est, cond = {}, N = 1500, seed = 7) {
 
 // ---- 플레이가 문항 답을 미리 채우고, 꼭 필요한 문항만 묻는다 (컴퓨터 적응형 검사, CAT) ----
 // 지금 사후분포에서 문항 i의 응답(1~5) 예측 분포: 응답 = center + sd * (방향 * lambda * theta + e) 를 반올림.
-export const MINI = 20; // 깜짝 질문과 기본 검사는 Mini-IPIP 20문항까지만, 정밀 검사는 ITEMS 전체(50)
+export const MINI = 20; // 기본 검사는 Mini-IPIP 20문항까지만, 정밀 검사는 ITEMS 전체(50)
 export const SD_STOP = 0.65; // 이 특성의 사후 표준편차가 이보다 작으면 그 특성 문항은 묻지 않아도 된다
 export function itemPredict(est, i) {
   const it = ITEMS[i], k = IX[it[0]], L = ITEM.lambda, m = ITEM.center + ITEM.sd * L * est.mu[k] * it[1], s = ITEM.sd * Math.sqrt(L * L * est.S[k][k] + 1 - L * L);

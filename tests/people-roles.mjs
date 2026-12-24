@@ -1,5 +1,5 @@
 // Today's code seats people on bicycles and gives a peer's saved look to a stranger's browser. Both have to work on the realistic
-// people as they do on the earlier ones (tests/cycle-rider.mjs, tests/online-avatar.mjs), and so does the way back.
+// people, and somebody who is made again in the saddle (public/people/stand-in.js) keeps their seat.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -8,7 +8,6 @@ import { makeGeo, getSh, lruG } from '../src/streamer.js';
 import { pedalAt, FIT } from '../public/traffic-ext/bicycle.js';
 import { fitCyclist } from '../public/traffic-ext/cycle-rider.js';
 import { collection } from '../public/avatar/collection.js';
-import { archAvatar } from '../public/avatar/look.js';
 import { skeletonView } from '../public/people/actor.js';
 import { standIn } from '../public/people/stand-in.js';
 import { lookFrom } from '../public/people/wardrobe.js';
@@ -49,12 +48,11 @@ for (const raw of [...collection.slice(0, 12), { ...collection[0], face: 16, eye
   const a = lookFrom(mine), b = lookFrom(theirs); for (const k of ['sex', 'wear', 'shoes', 'hair']) assert.deepEqual(JSON.parse(JSON.stringify(b[k])), JSON.parse(JSON.stringify(a[k])), k + ' is lost on the way');
 }
 
-// given up while riding: the earlier body sits on the same saddle with the same hands and feet, as far as its own size allows
-let slip = 0;
-for (const [name, arch] of [['woman', 'kr-office-f'], ['man', 'kr-office-m']]) {
-  const F = FIT.city, d = double(rigs[name]), pose = fitCyclist(THREE, d.obj, F); pose(1); const old = await mgr.makeDouble(archAvatar({ uuid: 'r', age: 30 }, arch)); old.step(0);
-  const before = Object.fromEntries(['FootL', 'FootR', 'WristL', 'WristR', 'UpperLegL'].map(n => [n, (d.obj.updateMatrixWorld(true), at(d.obj, n))])); standIn(THREE, d, old);
-  for (const angle of [1, 1]) { pose(angle); d.obj.updateMatrixWorld(true); }
-  for (const n in before) { const e = at(old.obj, n).distanceTo(before[n]); slip = Math.max(slip, e); assert.ok(e < .16, `${name}: ${n} of the earlier body is ${e.toFixed(2)} m away`); } d.dispose();
+// put away and made again while riding: the new body sits on the same saddle with the same hands and feet
+for (const name of ['woman', 'man']) {
+  const F = FIT.city, d = double(rigs[name], .95), next = double(rigs[name], .95), pose = fitCyclist(THREE, d.obj, F); pose(1); d.obj.updateMatrixWorld(true);
+  const before = Object.fromEntries(['FootL', 'FootR', 'WristL', 'WristR', 'UpperLegL'].map(n => [n, at(d.obj, n)])); standIn(THREE, d, next);
+  for (const angle of [2, 1]) { pose(angle); d.obj.updateMatrixWorld(true); }
+  for (const n in before) { const e = at(next.obj, n).distanceTo(before[n]); assert.ok(e < 1e-6, `${name}: ${n} of the new body is ${e.toFixed(3)} m away`); } d.dispose();
 }
-console.log(`[PASS] people roles: ${riders.length} bodies on 3 bicycles (ankle within ${(worst * 1000).toFixed(0)} mm, knuckles ${(grip * 1000).toFixed(0)} mm), looks sent to a friend, way back in the saddle within ${(slip * 100).toFixed(0)} cm`);
+console.log(`[PASS] people roles: ${riders.length} bodies on 3 bicycles (ankle within ${(worst * 1000).toFixed(0)} mm, knuckles ${(grip * 1000).toFixed(0)} mm), looks sent to a friend, made again in the saddle`);

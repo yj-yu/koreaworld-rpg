@@ -5,12 +5,14 @@
 //   - its footprint centre lies on a carriageway (road class 0 to 4, inside the kerb by 0.2 m) and it starts lower than 4.5 m
 //     above the ground (posts, stalls, low canopies; signs and arches high over the road stay): the piece is folded away
 //   - a post that stays (taller than 2 m, under 0.7 m wide, standing on the ground) gets a small solid collider
-//   The simple cafe tables among the pieces are replaced by proper ones, whole sets at a time (cafe-terraces.js).
+//   The simple cafe tables among the pieces are replaced by proper ones, whole sets at a time (cafe-terraces.js),
+//   and so are the planters and standing signs at the shop doors (street-planters.js).
 //   What stands on the pavement at the shop doors of the model (planter boxes, stools, the new cafe sets) is listed in
 //   scene.userData.streetGoods, so that air conditioners and shop tables (shop-ac.js) do not stand in it.
 //   Pieces larger than 20 m across are left alone (a whole welded canopy is not cut in half).
 // Out of the main bundle (public/props-ext, loaded by sign-extras.js); it polls the hero landmark group every 2 s.
 import { drawSets, findSets, SERVES, settle } from './cafe-terraces.js';
+import { drawPlanters, dress, findPlanters } from './street-planters.js';
 const NAME = /^lm-near-.*-street$/, MAXW = 20, LOW = 4.5;
 
 export function createStreetClear({ THREE }, scene) {
@@ -125,7 +127,7 @@ export function createStreetClear({ THREE }, scene) {
     if (pending) return false;
     let cut = 0, kept = 0;
     const boxes = [], seen = new Set(), roads = new Map();
-    const parts = [], terraces = [], low = [], lamps = lampParts();
+    const parts = [], terraces = [], planters = [], low = [], lamps = lampParts();
     for (const m of meshes) {
       const P = m.geometry.attributes.position, I = m.geometry.index, n = P.count, par = new Int32Array(n);
       // Large GLBs can have a single mesh spanning an entire market.
@@ -175,12 +177,16 @@ export function createStreetClear({ THREE }, scene) {
         if (at) terraces.push(at);
         for (const r of s.roots) drop.add(r);
       }
-      parts.push({ P, n, f, bb, drop, sets, g3: m.geometry });
+      const pots = paint ? yield* findPlanters(bb, i => [paint.getX(i), paint.getY(i), paint.getZ(i)]) : [];
+      yield;
+      planters.push(...dress(pots, q => drop.has(q), st.collider, g.heightAt, shops, boxes).filter(e => !terraces.some(s => Math.hypot(s.x - e.x, s.z - e.z) < .8 + e.r)));
+      for (const s of pots) for (const r of s.roots) drop.add(r);
+      parts.push({ P, n, f, bb, drop, whole: sets.length + pots.length, g3: m.geometry });
     }
     // Emissive faces can precede the shaft in a different mesh.
     yield* lamps.match();
     const edits = [];
-    for (const { P, n, f, bb, drop, sets, g3 } of parts) {
+    for (const { P, n, f, bb, drop, whole, g3 } of parts) {
       if (!drop.size) continue;
       const moves = [];
       for (let i = 0; i < n; i++) {
@@ -189,9 +195,9 @@ export function createStreetClear({ THREE }, scene) {
         if (drop.has(r)) moves.push(i, bb.get(r)[6]);
       }
       cut += drop.size;
-      // Folded pieces still cost their triangles. With whole table sets gone it pays to list only what is left.
+      // Folded pieces still cost their triangles. With whole sets gone it pays to list only what is left.
       let index = null, left = 0;
-      if (sets.length && g3.drawRange.start === 0 && g3.drawRange.count === Infinity && !g3.groups.length) {
+      if (whole && g3.drawRange.start === 0 && g3.drawRange.count === Infinity && !g3.groups.length) {
         const I = g3.index; index = new I.array.constructor(I.count);
         for (let t = 0; t < I.count; t += 3) {
           if (t && t % (3 * 2048) === 0) yield;
@@ -218,10 +224,12 @@ export function createStreetClear({ THREE }, scene) {
       entry.collider.addExtra(boxes);
       entry.boxes = boxes;
     }
-    goods.by.set(o, [...low.filter(([drop, r]) => !drop.has(r)).map(q => q[2]), ...terraces.map(s => [s.x, s.z, .45, .95, s.yaw])]); goods.v++;
+    goods.by.set(o, [...low.filter(([drop, r]) => !drop.has(r)).map(q => q[2]), ...terraces.map(s => [s.x, s.z, .45, .95, s.yaw]), ...planters.map(s => [s.x, s.z, s.r, s.r, 0])]); goods.v++;
     if (terraces.length) entry.terraces = drawSets(THREE, scene, terraces);
+    if (planters.length) entry.planters = drawPlanters(THREE, scene, planters);
     stats[o.name] = { cut, posts: kept };
     if (terraces.length) stats[o.name].terraces = terraces.length;
+    if (planters.length) stats[o.name].planters = planters.length;
     return true;
   }
   // clearNear empties a persistent group. A quick trip away and back can
@@ -232,7 +240,7 @@ export function createStreetClear({ THREE }, scene) {
   }
   function release(o, entry) {
     if (entry.boxes) entry.collider.removeExtra(entry.boxes);
-    entry.terraces?.dispose();
+    entry.terraces?.dispose(); entry.planters?.dispose();
     if (goods.by.delete(o)) goods.v++;
     active.delete(o);
     delete stats[o.name];
@@ -242,6 +250,7 @@ export function createStreetClear({ THREE }, scene) {
     if (root?.parent !== scene) root = scene.getObjectByName('seoul-hero-landmarks') || null;
     for (const [o, entry] of active) if (!current(o, entry)) release(o, entry);
     if (!root) return;
+    for (const e of active.values()) e.planters?.room(G()?.boards?.items, G()?.boards?.life?.items);
     for (const o of root.children) {
       if (!NAME.test(o.name) || !o.children.length || active.has(o)) continue;
       const entry = { parts: o.children.slice(), collider: G()?.streamer?.collider };

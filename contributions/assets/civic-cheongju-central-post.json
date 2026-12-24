@@ -1,0 +1,19 @@
+{
+  "id": "civic-cheongju-central-post",
+  "kind": "landmark",
+  "name": "Cheongju Post Office (청주우체국)",
+  "files": [
+    "models/heroes/civic-cheongju-central-post.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.504963,
+    36.663549
+  ],
+  "notes": "Moved about 3 km from a street in the old centre to the point named Cheongju Post Office in Overture Maps, beside the bus stops named after the tax office and the post office (OpenStreetMap, ODbL). An older listing still gives the central address, where the map now shows a branch office. Walls follow the mapped outline; the two solar roofs, the roof garden and the sports court on the rear part were compared with satellite imagery. Estimated: storeys, heights, fronts, entrance, canopies, colours and sign, no photo was found. The sign is plain lettering without the postal emblem."
+}

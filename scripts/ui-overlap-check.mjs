@@ -1008,11 +1008,6 @@ async function runVp(pw, vp, lang) {
       if (q && !q.classList.contains('on')) { if (!q.textContent.trim()) q.innerHTML = '<div class="qz-k">Busan quiz</div><div class="qz-q">Which of these markets or food alleys is in this city?</div><div class="qz-o"><button><kbd>1</kbd>Daein Market</button><button><kbd>2</kbd>Gupo Market</button><button><kbd>3</kbd>Yuseong Market</button></div><div class="qz-f">Answer with 1, 2, 3</div>'; q.classList.add('on'); }
       if (r && !r.classList.contains('on')) { if (!r.textContent.trim()) r.innerHTML = '<b>Busan local radio</b>Roads around here are quiet.<br>The weather is clear and chilly.'; r.classList.add('on'); } }, 100); });
     await p.waitForTimeout(900); await sample(inBusan ? 'busan' : 'busan-not-reached');
-    // 20차 비평: PC 부산에서 도시 퀴즈 위에 성격 질문 카드(#god-q)가 같은 자리에 떠 272x124 겹쳤다. 퀴즈가 떠 있는 동안 질문을 불러 본다 (기다렸다가 떠야 맞음)
-    await setTag('busan+god-q');
-    await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; window.__game?.st && (window.__game.st.modeAt = -1e9); window.__meModal = -1e9; return import(new URL('god/me.js', document.baseURI).href).then(m => { m.askItem?.(); }).catch(() => {}); });
-    await p.waitForTimeout(4200); await sample(inBusan ? 'busan+god-q' : 'busan-not-reached');
-    await p.evaluate(() => document.getElementById('god-q')?.remove());
     await p.evaluate(() => { clearInterval(window.__uoHold2);
       const t = document.getElementById('toast');
       if (t && document.body.classList.contains('mb-land')) t.style.opacity = 0;

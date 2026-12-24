@@ -10,7 +10,7 @@ const { hypot, abs, min, max, floor } = Math;
 const ENGINE = { car: 'engine_car', diesel: 'engine_diesel', moto: 'engine_moto', ev: 'ev_avas' };
 const LOUD = 1.7; // 내 발소리, 빗소리(sfx.js)와 견준 거리 소리 전체 크기. 6 m 앞을 시속 50 km 로 지나는 차가 보통 비보다 조금 크게(그려서 잰 값으로 맞춤)
 
-export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd = Math.random, say = null }) {
+export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd = Math.random, say = null, running = null }) {
   // 모든 거리 소리는 낮은 통과(실내, 차 안)와 가벼운 눌림(여러 대가 겹쳐도 찢어지지 않게)을 거친다
   const bus = ctx.createGain(), mute = ctx.createBiquadFilter(), comp = ctx.createDynamicsCompressor?.();
   mute.type = 'lowpass'; mute.frequency.value = 18000; bus.gain.value = 0; bus.connect(mute);
@@ -18,7 +18,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
   const set = new WeakMap(), ramp = (p, v, tau = .1) => { const o = set.get(p); if (o !== undefined && abs(o - v) <= abs(v) * .004) return; p.setTargetAtTime(v, ctx.currentTime, tau); set.set(p, v); };
   const MAX = touch ? 4 : 6, voices = new Map(), loops = {}, ears = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };
   let rankAt = 0, voiceAt = 0, bedAt = 0, waterAt = 0, shopAt = 0, wildAt = 0, green = 0, water = null, walkers = [], signals = null, askedSignals = false, lights = [], lightAt = 0, stepped = 0;
-  let coll = null, room = { echo: 0, alley: 0, side: null, deck: false }, roomAt = 0, shade = 0, places = null, placeAt = 0, dogAt = 0, probeAt = 0, spokeAt = -1e9;
+  let coll = null, room = { echo: 0, alley: 0, side: null, deck: false }, roomAt = 0, shade = 0, places = null, placeAt = 0, dogAt = 0, probeAt = 0, spokeAt = -1e9, inside = false;
   const heard = new Map(), busWait = new WeakMap(), gait = new WeakMap();
   let sig = null, chime = null;
 
@@ -160,7 +160,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     const e = g.camera?.matrixWorld?.elements; ears.x = P.x; ears.y = (P.y || 0) + (driving ? 1.1 : 1.6); ears.z = P.z; if (e) { ears.rx = e[0]; ears.rz = e[2]; }
     const height = max(0, (P.y || 0) - (g.heightAt?.(P.x, P.z) ?? P.y ?? 0)), open = driving && g.fleet?.currentSpec?.kind === 'moto';
     if (st.metro || st.space || height > 1500) { if (voices.size || Object.keys(loops).length) silence(); ramp(bus.gain, 0, .3); return; } // 지하철 안, 우주
-    ramp(bus.gain, LOUD * (indoor ? .28 : open ? .8 : driving ? .5 : riding ? .4 : flying ? .55 : 1), .3); ramp(mute.frequency, indoor ? 650 : open ? 18000 : driving || riding ? 1500 : 18000, .3);
+    inside = indoor || driving || riding; ramp(bus.gain, LOUD * (indoor ? .28 : open ? .8 : driving ? .5 : riding ? .4 : flying ? .55 : 1), .3); ramp(mute.frequency, indoor ? 650 : open ? 18000 : driving || riding ? 1500 : 18000, .3);
     const t = ctx.currentTime, wet = W?.wetCover || 0, rain = W?.mode === 'rain' ? 1 : W?.mode === 'snow' ? .5 : 0, hour = Number(g.hour ?? g.clockH?.()) || 0, A = g.traffic?.agents;
 
     if (now >= roomAt) {
@@ -182,7 +182,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
       }
       crossing(g, now, hour);
       walkers = [];
-      if (height < 4 && !driving) for (const L of [g.npc?.active, g.npc?.crowd]) if (L) for (const a of L) { const d = hypot(a.x - P.x, a.z - P.z); if (d < 9 && a.gaitMode > 0) walkers.push([d, a]); }
+      if (height < 4 && !driving) for (const L of [g.npc?.active, g.npc?.crowd]) if (L) for (const a of L) { const d = hypot(a.x - P.x, a.z - P.z); if (d < 9 && a.gaitMode > 0 && !running?.has(a)) walkers.push([d, a]); }
       walkers.sort((p, q) => p[0] - q[0]); walkers.length = min(walkers.length, touch ? 2 : 3);
     }
     if (now >= voiceAt) { voiceAt = now + 50; for (const [a, V] of voices) drive(a, V, t, wet); }
@@ -233,6 +233,8 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
   }
   const dist = a => hypot(a.motion[4] - ears.x, a.motion[6] - ears.z);
   const where = (x, z) => ({ pan: panOf(x - ears.x, z - ears.z, ears.rx, ears.rz), lp: airCut(hypot(x - ears.x, z - ears.z)) });
-  return { update, where, stats, get voices() { return voices; }, get loops() { return loops; }, get heard() { return heard; }, get lights() { return lights; }, get green() { return green; }, get water() { return water; }, get room() { return room; }, get shade() { return shade; }, get echoes() { return echoes; }, bus,
+  // 자리에서 듣는 크기, 낮은 통과, 좌우(건물에 가린 만큼까지). street-reacts.js 가 쓴다
+  const place = (x, z, ref, reach) => { const d = hypot(x - ears.x, z - ears.z), far = behind(hidden(x, ears.y, z), airCut(d)); return { k: distGain(d, ref, reach) * far.gain, lp: far.lp, pan: panOf(x - ears.x, z - ears.z, ears.rx, ears.rz) }; };
+  return { update, where, place, shot, ears, get inside() { return inside; }, stats, get voices() { return voices; }, get loops() { return loops; }, get heard() { return heard; }, get lights() { return lights; }, get green() { return green; }, get water() { return water; }, get room() { return room; }, get shade() { return shade; }, get echoes() { return echoes; }, bus,
     dispose() { silence(); setTimeout(() => { for (const k in loops) { stop(loops[k].s); delete loops[k]; } bus.disconnect(); for (const k in echoes) echoes[k].c.disconnect(); mute.disconnect(); comp?.disconnect(); }, 700); } };
 }

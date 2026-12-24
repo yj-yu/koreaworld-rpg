@@ -1,9 +1,27 @@
 // An open tab may have already loaded an earlier hours module. Keep the
 // room usable even if the new sign classifier is not in that module yet.
 import * as shopHours from '../lib/shop-hours.js';
+import { keeps } from './room-kit.js';
+import { bank } from './rooms/bank.js';
+import { hosp } from './rooms/hosp.js';
+import { laundry } from './rooms/laundry.js';
+import { conv } from './rooms/conv.js';
+import { bakery } from './rooms/bakery.js';
+import { flower } from './rooms/flower.js';
+import { book } from './rooms/book.js';
+import { pharm } from './rooms/pharm.js';
+import { hair } from './rooms/hair.js';
+import { cloth } from './rooms/cloth.js';
+import { photo } from './rooms/photo.js';
+import { gym } from './rooms/gym.js';
+import { pc } from './rooms/pc.js';
+import { kara } from './rooms/kara.js';
 // 가게 실내는 레이어 5만 그린다. 카페와 식당의 정적 가구는 입장 후에만 받아 간이 모형을 교체한다.
 // 치수,배치는 서울 일반 편의점(약 8 x 11m),동네 카페를 참고한 예시이며 특정 가게의 실제 내부가 아닙니다. 식당과 카페의 간접광만 미리 구웠고 글자는 캔버스로 그립니다.
 export const LAYER = 5;
+
+// Rooms built with room-kit.js, one file each. The others are still lists of simple parts below.
+const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara };
 
 // 상차림은 실제 가게 실측이 아닌 주문별 예시. 건물 밖에서는 로드하지 않는다.
 // pack당 메시 3개, 메뉴당 한 메시. 일반 접시로 그리던 손님 한 명당 280삼각형 이내.
@@ -557,7 +575,9 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     ST[5] = accent;
   }
   if (kind === 'conv') ST[5] = ['#276354', '#275978', '#9d432a'][variant];
-  const cafe = kind !== 'conv', W = ST[0], Dp = ST[1], H = kind === 'kara' ? 2.8 : 3.2;
+  const built = ROOMS[kind]?.({ THREE, name, sk, fit, variant, opt, menu });
+  if (built) { ST[0] = built.W; ST[1] = built.D; ST[5] = built.c1; }
+  const W = ST[0], Dp = ST[1], H = built ? built.H : kind === 'kara' ? 2.8 : 3.2;
   // 실제 체인 상호가 같아도 그 브랜드 색과 실내 디자인(트레이드 드레스)은 흉내 내지 않고 업종 기본 색만 씁니다.
   const c1 = ST[5], c2 = ST[6];
   const boxes = [], glow = [], cyl = [], solid = [], cone = [], glowC = [], lights = [], cast = [];
@@ -624,7 +644,11 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     ppl.push({ x, z, yaw, y0, base: yaw, m, parts, path, ph: rnd() * 6.28, u: rnd() });
   }
   const rowSeats = (x0, z, n, yaw, col) => { for (let k = 0; k < n; k++) { const x = x0 + k * 0.6; B(boxes, x, 0.42, z, 0.5, 0.06, 0.45, col); B(boxes, x, 0.72, z + (yaw ? 0.22 : -0.22), 0.5, 0.55, 0.05, col); seats.push([x, z, yaw, .45]); } solid.push([x0 - 0.3, z - 0.3, x0 + n * 0.6 - 0.3, z + 0.3]); };
-  if (kind === 'rest') {
+  if (built) {
+    for (const list of lists) list.length = 0;
+    solid.push(...built.kit.tops(built.solid)); seats.push(...built.seats); spots.push(...built.spots); counter.push(...built.counter);
+    for (const c of built.cast) person(c.x, c.z, c.yaw, c.m, c.top, c.y0, c.path, c.role);
+  } else if (kind === 'rest') {
     // 동네 식당: 안쪽 1.7m는 주방(배식 창구, 천 가림막 출입구), 홀에 4인 테이블 7개, 입구 오른쪽 계산대, 왼쪽 벽 셀프 물 코너, 스탠드 에어컨, 벽걸이 TV.
     //   테이블마다 수저통, 호출벨, 휴지. 고깃집은 불판과 은색 배기 덕트, 둥근 의자. 술집, 치킨집은 초록 병과 갈색 병, 유리 냉장고.
     //   서울 동네 식당에서 흔한 배치를 따른 예시이며 특정 가게의 실제 내부가 아니다.
@@ -1824,78 +1848,6 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       for (const x of [-1.25,0,1.25]) { B(glow,x,H-.04,.35,.16,.035,2.55,x ? '#e1a55f' : '#c66773'); karaLights.push([x,H,.35]); }
       B(glow,0,H-.03,-1.5,3.8,.04,.12,'#f1c586');
     }
-  } else if (!cafe) {
-    // 천장 조명 줄, 진열대 3줄, 뒤쪽 냉장고, 계산대(입구 왼쪽), 담배 진열장
-    for (let i = -1; i <= 1; i++) B(glow, i * 2.6, H - 0.02, -0.5, 0.25, 0.04, Dp - 2, '#ffffff');
-    // Shelf ends face the entrance. Shorten one bay to break up the aisles.
-    const packColors = ['#ae3929', '#efb43b', '#f6e9c4', '#366969', '#536e8d', '#804125', '#719a56'];
-    for (const gx of [-2.4, 0, 2.4]) {
-      const end = 1.4 - (gx === (variant-1)*2.4 ? .72 : 0), length = end+3.8;
-      const z = end - length/2;
-      B(boxes, gx, .75, z, .52, 1.5, length, '#b5afa2');
-      solid.push([gx-.45,-3.8,gx+.45,end+.18]);
-      for (let tier = 0; tier <= 4; tier++) {
-        const y = .18+tier*.335;
-        B(boxes, gx, y, z, .9, .035, length, '#efebe3');
-        if (tier === 4) break;
-        for (const side of [-1,1]) {
-          B(boxes, gx+side*.45, y, z, .01, .035, length, tier%2 ? '#f9d679' : '#edebdd');
-          for (let k = 0; k < 13; k++) {
-            const pos = -3.56+k*.38;
-            if (pos+.15 > end) break;
-            const h = .18+rnd()*.11, col = packColors[(variant+tier+Math.floor(k/3)+Math.round(gx)+4)%7];
-            B(boxes, gx+side*.35, y+.02+h/2, pos, .16, h, .31, col);
-            B(boxes, gx+side*.433, y+.13, pos, .008, .058, .19, '#fff0cb');
-          }
-        }
-        B(boxes, gx, y, end+.088, .9, .04, .176, '#e4e0d9');
-        for (let j = -2; j <= 2; j++) {
-          const x = gx+j*.166, h = .19+.035*(tier%3);
-          const col = packColors[(tier+variant+Math.round(gx)+4)%7];
-          B(boxes, x, y+.02+h/2, end+.08, .142,h,.125,col);
-          B(boxes, x, y+.13, end+.145, .098,.068,.007, '#f8e8bf');
-          B(boxes, x, y+.08, end+.145, .064,.012,.007, accent);
-        }
-      }
-      B(boxes, gx, 1.55, end+.07, .9, .15, .12, c1);
-      B(boxes, gx, .08, z+.08, .85, .16, length+.16, '#676561');
-    }
-    // Place the products in front of the luminous back panel, behind the door rails.
-    B(boxes, 0, 1.1, -Dp/2+.29, W-.4, 2.2, .56, '#676c70');
-    solid.push([-W/2+.2, -Dp/2, W/2-.2, -Dp/2+.89]);
-    for (let k = 0; k < 7; k++) {
-      const x = (k-3)*1.07;
-      B(glow, x, 1.15, -4.92, 1.015, 1.87, .016, '#d5eafa');
-      for (let r = 0; r < 5; r++) {
-        const y = .27+r*.36;
-        B(boxes, x, y, -4.76, 1.035,.032,.31,'#f5f5f1');
-        for (let q = 0; q < 6; q++) {
-          const bx = x-.4+q*.16, col = packColors[(r+k+variant+Math.floor(q/3))%7];
-          B(boxes, bx, y+.128,-4.75, .112,.222,.115,col);
-          B(boxes, bx, y+.13,-4.69, .103,.056,.01,'#f8f4e3');
-          if (r%2) B(boxes,bx,y+.264,-4.75,.069,.052,.07,col);
-        }
-      }
-      B(boxes, x+.43, 1.15,-4.59,.033,.64,.055,'#35383d');
-    }
-    B(boxes, -W / 2 + 1.4, 0.5, Dp / 2 - 2.6, 2.4, 1, 0.7, c1, 1); B(boxes, -W / 2 + 1.4, 1.02, Dp / 2 - 2.6, 2.5, 0.05, 0.8, '#eeeeee');
-    B(boxes, -W / 2 + 1.0, 1.25, Dp / 2 - 2.55, 0.35, 0.4, 0.05, '#222'); // 포스기
-    B(boxes, -W / 2 + 0.3, 1.5, Dp / 2 - 2.6, 0.5, 1.6, 2.4, '#444', 1);
-    for (let r = 0; r < 5; r++) for (let q = 0; q < 10; q++) B(boxes, -W / 2 + 0.58, 0.95 + r * 0.26, Dp / 2 - 3.65 + q * 0.22, 0.04, 0.16, 0.16, `hsl(${Math.floor(rnd() * 360)},30%,${40 + rnd() * 40}%)`);
-    counter.push(-W / 2 + 1.4, Dp / 2 - 1.8);
-    clerk(-W / 2 + 1.0, Dp / 2 - 3.4, 0);
-    // 라면 코너: 창가 바 테이블과 의자, 오른쪽 벽 온수기와 전자레인지
-    B(boxes, 2.5, 1.0, Dp / 2 - 0.4, 2.6, 0.05, 0.45, '#d8d2c4', 1); for (let k = 0; k < 4; k++) { const x = 1.6 + k * 0.6; cyl.push([x, 0.35, Dp / 2 - 0.95, 0.03, 0.7, '#555'], [x, 0.72, Dp / 2 - 0.95, 0.17, 0.05, '#e0b04a']); seats.push([x, Dp / 2 - 0.95, 0, .745]); }
-    B(boxes, W / 2 - 0.35, 0.5, Dp / 2 - 2.2, 0.6, 1, 1.4, '#cfd3d6', 1); B(boxes, W / 2 - 0.4, 1.25, Dp / 2 - 2.55, 0.4, 0.5, 0.4, '#e8e8e8'); B(glow, W / 2 - 0.61, 1.3, Dp / 2 - 2.55, 0.01, 0.12, 0.12, '#ff4d4d');
-    B(boxes, W / 2 - 0.4, 1.17, Dp / 2 - 1.9, 0.45, 0.32, 0.5, '#2b2b2b'); B(glow, W / 2 - 0.63, 1.17, Dp / 2 - 1.95, 0.01, 0.22, 0.3, '#ffcf7a');
-    spots.push([W / 2 - 1.2, Dp / 2 - 2.2, 'water', '♨️']);
-    spots.push([-1.2, -2.6, 'shelf', '🍪', 0], [1.2, -2.6, 'shelf', '🍜', 1], [0, -Dp / 2 + 1.6, 'shelf', '🥤', 2]); // 진열대 둘러보기
-    // 진열대 가격표 띠, 아이스크림 냉동고(위 유리 빛), 계산대 셀프 커피 기계와 컵, 통로 위 분류 표지, 입구 우산꽂이
-    B(boxes, W / 2 - 0.45, 0.42, 2.1, 0.75, 0.84, 0.8, '#f2f4f7', 1); B(glow, W / 2 - 0.45, 0.85, 2.1, 0.68, 0.01, 0.72, '#cfeaff');
-    for (let q = 0; q < 6; q++) B(boxes, W / 2 - 0.65 + (q % 3) * 0.2, 0.8, 1.9 + (q >> 1 & 1) * 0.35, 0.16, 0.05, 0.1, `hsl(${q * 55},70%,62%)`);
-    B(boxes, -W / 2 + 2.1, 1.25, Dp / 2 - 2.6, 0.38, 0.42, 0.38, '#1f1f1f'); B(glow, -W / 2 + 2.1, 1.32, Dp / 2 - 2.4, 0.12, 0.08, 0.005, '#ffcf7a'); cyl.push([-W / 2 + 2.45, 1.12, Dp / 2 - 2.6, 0.04, 0.16, '#f3efe8']);
-    for (const gx of [-2.4, 0, 2.4]) { B(boxes, gx, H - 0.5, 1.2, 0.7, 0.2, 0.03, c1); B(boxes, gx, H - 0.25, 1.2, 0.01, 0.3, 0.01, '#666'); }
-    cyl.push([1.6, 0.3, Dp / 2 - 0.35, 0.14, 0.6, '#5c6b73']);
   } else {
     fixture('cafe-bar', () => {
       // Fluted counter, brass toe kick and back bar. Keep the menu unobstructed.
@@ -1996,7 +1948,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     for (let i = -1; i <= 1; i += 2) B(glow, i * 2.2, H - 0.02, -2.5, 1.4, 0.03, 0.3, '#ffe2b0');
   }
   // 걸레받이: 밝은 방의 세 벽 아래 띠 (식당은 허리 판이 있다)
-  if (!dark && kind !== 'rest' && kind !== 'kara') { B(boxes, 0, 0.05, -Dp / 2 + 0.07, W - 0.2, 0.1, 0.03, '#8f8a84'); for (const sd of [-1, 1]) B(boxes, sd * (W / 2 - 0.07), 0.05, 0, 0.03, 0.1, Dp - 0.2, '#8f8a84'); }
+  if (!built && !dark && kind !== 'rest' && kind !== 'kara') { B(boxes, 0, 0.05, -Dp / 2 + 0.07, W - 0.2, 0.1, 0.03, '#8f8a84'); for (const sd of [-1, 1]) B(boxes, sd * (W / 2 - 0.07), 0.05, 0, 0.03, 0.1, Dp - 0.2, '#8f8a84'); }
   function clerk(x, z, yaw) { person(x, z, yaw, 'staff', c1); solid.push([x - 0.3, z - 0.3, x + 0.3, z + 0.3]); }
 
   // 손님: 좌석 일부에 앉은 사람(자리는 비워 둔 것만 플레이어가 앉음), 종류별로 걷거나 뛰거나 ATM 앞에 선 사람
@@ -2005,7 +1957,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   if (kind === 'hair' && seats[1]) { const [sx, sz, yaw] = seats.splice(1, 1)[0]; person(sx, sz, yaw, 'sit', '#f5f5f5', 0.12); }
   if (kind === 'conv') { person(-1.2, -2, 0, 'walk', 0, 0, [-1.2, -3.4, -1.2, 1.2]); person(1.2, 0, 0, 'walk', 0, 0, [1.2, 1.2, 1.2, -3.4]); }
   if (kind === 'cafe') person(-0.6, -Dp / 2 + 2.6, Math.PI, 'stand');
-  if (kind === 'gym') {
+  if (kind === 'gym' && !built) {
     const k = spots.findIndex(s => s[2] === 'run');
     if (k >= 0) { const [x,z] = spots[k]; person(x,z,Math.PI,'run',c1,.3); spots.splice(k,1); }
   }
@@ -2037,6 +1989,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3();
   const retired = new Set(), batches = [];
   const inst = (geo, m, list, cy) => {
+    if (built) { geo.dispose(); return; }
     const im = new THREE.InstancedMesh(geo, m, Math.max(1, list.length));
     function pack() {
       let i = 0;
@@ -2060,7 +2013,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   if (glowC.length) inst(new THREE.CylinderGeometry(1, 1, 1, 16), gMat, glowC, 1); // 전구, 매입등, 불판 불
   if (!opt.low) for (const [x, y, z, col, it, ds] of lights) { const L = new THREE.PointLight(col, it, ds, 2); L.position.set(x, y, z); L.layers.set(LAYER); g.add(L); } // 실내 장면에만 있는 조명
   inst(new THREE.CylinderGeometry(1, 1, 1, 14), mat, cyl, 1);
-  if (pastry || blooms || laundry) {
+  if (!built && (pastry || blooms || laundry)) {
     const stock = laundry ? laundry.mesh() : blooms ? cutFlowers(THREE, blooms, opt.low) : bakedGoods(THREE, pastry, opt.low);
     const goods = new THREE.Mesh(stock, SH.plate);
     goods.layers.set(LAYER);
@@ -2079,13 +2032,15 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   else { x2.fillStyle = c2; x2.fillRect(0, 118, 1024, 10); }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sw = kind === 'kara' ? 3.6 : big ? 3.2 : pastry ? 3.6 : rest ? 2.9 : W - 1, sh = big ? sw / 2 : sw / 8;
-  const signGeo = rx ? pharmacySigns(THREE, x2, rx) : jackets ? bookSigns(THREE, x2, jackets, '#fff2d6', bookStyle, H) : new THREE.PlaneGeometry(sw, sh);
+  const signGeo = rx && !built ? pharmacySigns(THREE, x2, rx) : jackets ? bookSigns(THREE, x2, jackets, '#fff2d6', bookStyle, H) : new THREE.PlaneGeometry(sw, sh);
   const sign = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   // 간판,화면은 안쪽 벽 위(노래방은 반주기 위 큰 화면)
   if (kind === 'kara') sign.position.set(0, 1.75, -Dp / 2 + 0.07);
   else if (rest) sign.position.set((rest.PW0 + rest.PW1) / 2, 2.62, rest.KZ + 0.07);
   else if (!jackets && !rx) sign.position.set(0, big ? 2.3 : pastry ? 2.79 : kind === 'conv' ? H - 0.45 : H - 0.3, -Dp / 2 + (kind === 'conv' ? 0.9 : 0.07));
-  sign.layers.set(LAYER); g.add(sign);
+  const tv = built?.screen; if (tv) { tv.paint(x2, name); sign.scale.set(tv.w / sw, tv.h / sh, 1); sign.position.set(tv.x, tv.y, tv.z); }   // the song screen of a karaoke room
+  sign.layers.set(LAYER); if (!built || tv) g.add(sign); else { sign.geometry.dispose(); sign.material.dispose(); tex.dispose(); }
+  const shell = built?.kit.finish(LAYER, built.art); if (shell) g.add(shell.group);
   // 판 하나 (캔버스 글자): 메뉴판, 원산지 표시판. 조명을 받는 재질
   const board = (w, h, cw, ch, draw, x, y, z, ry) => {
     const c = document.createElement('canvas'); c.width = cw; c.height = ch; draw(c.getContext('2d'), cw, ch);
@@ -2364,17 +2319,18 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
     setStreetHour: layout ? setStreetHour : undefined,
+    till: built?.till, machine: built?.machine, shelves: built?.shelves, openFront: shell?.openFront,
     dispose() {
       if (closed) return;
       closed = true;
       if (SH.U.room === g) { SH.U.room = null; SH.U.uSheet.value = null; SH.U.uDay.value = -1; }
-      releaseSheet();
+      releaseSheet(); shell?.release();
       atlas?.dispose();
       const owned = new Set();
       g.traverse(o => {
         if (o.isInstancedMesh) o.dispose();
         o.geometry?.dispose();
-        if (o.material && !SH.keep.has(o.material)) owned.add(o.material);
+        if (o.material && !SH.keep.has(o.material) && !keeps(o.material)) owned.add(o.material);
       });
       for (const m of owned) { m.map?.dispose(); m.dispose(); }
     },

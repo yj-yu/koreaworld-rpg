@@ -1,5 +1,5 @@
 // Waiting for a walk signal and crossing on green are separate movement states.
-export const canStop = a => !(a.ab || a.kdT || a.xg || a._crossWalk);
+export const canStop = a => !(a.ab || a.kdT || a.xg || a._crossWalk || a.re?.hot);
 
 // Both census and local cast members can be drawn by the crowd renderer.
 // Only an unoccupied adult on a break may pause for a conversation.

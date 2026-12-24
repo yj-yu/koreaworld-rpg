@@ -1,0 +1,117 @@
+// 구급차 출동(public/traffic-ext/dispatch.js, emergency-crew.js, ambulance.js, ambulance-kit.js):
+// 설 자리와 갈 길, 벽을 돌아 걷기, 뒷문을 잘라 여는 형상, 도착부터 병원으로 떠날 때까지의 순서.
+// Emergency dispatch: where it stops, the way there, walking round walls, the rear doors cut from the baked van, and the whole visit.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as THREE from 'three';
+import { stopsNear, routesTo, createDispatch } from '../public/traffic-ext/dispatch.js';
+import { clear, findPath } from '../public/traffic-ext/emergency-crew.js';
+import { cutRear, createStretcher, BED, FLOOR, LEAF } from '../public/traffic-ext/ambulance-kit.js';
+import { createService } from '../public/traffic-ext/ambulance.js';
+import { createCasualties } from '../public/life/casualties.js';
+
+// ---- 길: 동쪽으로 뻗은 두 토막과 곁길 하나 ----
+const road = (id, u, v, x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / L, dz = (z1 - z0) / L; return { id, u, v, L, w: 6, x0, z0, dx0: dx, dz0: dz, dx1: dx, dz1: dz }; };
+const sample = (e, i, o) => { const s = i[0]; o[0] = e.x0 + e.dx0 * s; o[1] = e.z0 + e.dz0 * s; o[2] = e.dx0; o[3] = e.dz0; };
+const A = road(0, 1, 2, 0, 0, 200, 0), B = road(1, 2, 3, 200, 0, 400, 0), side = road(2, 4, 2, 200, -150, 200, 0), away = road(3, 2, 5, 200, 0, 200, 150), roads = [A, B, side, away];
+{
+  const [e, s] = stopsNear({ x: 300, z: 6 }, roads, sample, { along: -7, min: 3.2, reach: 90 })[0];
+  assert.equal(e, B); assert.ok(Math.abs(s - 107) <= 2, `7 m past the patient, stops at ${s}`);
+  assert.equal(stopsNear({ x: 300, z: 900 }, roads, sample, { reach: 90 }).length, 0, '길에서 너무 멀다');
+  const tree = routesTo(B, 107, roads);
+  assert.equal(tree.get(A).n, B); assert.equal(tree.get(A).d, 107); assert.ok(tree.has(side)); assert.ok(!tree.has(away), '거꾸로 갈 수 없는 길');
+  assert.ok(!routesTo(B, 107, roads, a => a === side).has(side), '금지된 회전');
+}
+
+// ---- 출동 한 번: 부르고, 달리고, 서고, 떠난다 ----
+const doc = globalThis.document; globalThis.__game = {};
+{
+  const ag = { kind: 'ambulance', active: false, motion: new Float64Array(16), len: 5.3 }, ended = [], P = { x: 300, y: 0, z: 6 };
+  const D = createDispatch({
+    THREE, scene: new THREE.Scene(), st: { pos: P }, agents: [ag], sample, eachNear: (x, z, fn) => roads.forEach(fn), surf: () => 0, ground: () => 0, ready: () => true, closed: () => true,
+    unseen: () => true, canRetire: () => true, rider: () => null, barNow() {},
+    spawnAgent(a, px, pz, n, _, __, [e, s]) { a.active = true; a.edge = e; a.motion[0] = s; a.spawnN = (a.spawnN || 0) + 1; },
+  });
+  assert.equal(D.call({ kind: 'firetruck', x: 300, z: 6 }), null); assert.equal(D.why, 'busy');
+  let stopped = 0; const run = D.call({ kind: 'ambulance', x: 300, z: 6, along: -7, min: 3.2, onStop: () => stopped++, onEnd: (r, why) => ended.push(why) });
+  assert.ok(run && ag.sr && ag.em === run && run.left > 150, '안 보이는 데서 출발한다');
+  assert.equal(D.call({ kind: 'ambulance', x: 300, z: 6 }), null, '차가 한 대뿐이다');
+  let t = 0; const o = [0, 0, 0, 0];
+  for (; t < 120 && run.state === 'drive'; t += .05) {
+    const m = ag.motion; m[1] = D.speed(ag, ag.edge, m[0], 14); m[0] += m[1] * .05;
+    if (m[0] > ag.edge.L) { m[0] -= ag.edge.L; ag.edge = ag.way.get(ag.edge); }
+    o[0] = m[0]; sample(ag.edge, o, o); m[4] = o[0]; m[6] = o[1]; m[7] = o[2]; m[8] = o[3];
+    D.frame(.05, t, P.x, P.z);
+  }
+  assert.equal(run.state, 'there'); assert.equal(stopped, 1); assert.ok(run.quiet, '서면 사이렌을 끈다'); assert.ok(Math.abs(ag.motion[4] - 307) < 3); assert.equal(D.speed(ag, ag.edge, 0, 14), 0);
+  run.release({ siren: true }); assert.deepEqual(ended, ['done']); assert.ok(ag.sr && !ag.em && ag.motion[2] < 1); run.release(); assert.equal(ended.length, 1);
+  D.dispose();
+}
+
+// ---- 걷기: 벽을 돌아가고, 갇히면 가장 가까운 데까지 ----
+const wall = (x, z) => Math.abs(x - 5) < .5 && z > -4 && z < 6;
+{
+  const way = findPath([0, 0], [10, 0], wall); let at = [0, 0];
+  for (const p of way) { assert.ok(clear(at, p, wall), '벽을 뚫지 않는다'); at = p; } assert.deepEqual(at, [10, 0]);
+  const box = (x, z) => Math.max(Math.abs(x - 10), Math.abs(z)) > 1.2 && Math.max(Math.abs(x - 10), Math.abs(z)) < 2.2, near = findPath([0, 0], [10, 0], box).at(-1);
+  assert.ok(Math.hypot(near[0] - 10, near[1]) < 3.6 && !box(...near));
+}
+
+// ---- 뒷문: 실제 길거리 구급차 형상에서 ----
+globalThis.fetch = async u => { const b = fs.readFileSync(path.join(process.cwd(), 'public', String(u).replace(/^\.?\//, ''))); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+const M = await import('../src/fleet/models.js'); await M.loadTrafficPack('models/traffic-pack.fmb');
+const van = M.parkedGeometry('suv_mid', 'amb');
+{
+  const c = cutRear(van), wide = Math.max(...LEAF.map(p => p[0]));
+  assert.ok(c.left.length > 1500 && c.right.length > 1500 && c.body.length > 30000, `${c.body.length / 3} ${c.left.length / 3} ${c.right.length / 3}`);
+  assert.equal(c.names[0], 'position');
+  for (const [k, s] of [['left', 1], ['right', -1]]) for (const [x, , z] of c[k]) assert.ok(x * s > -.03 && x * s < wide + .03 && z < -2.1, k + ' leaf stays on its side of the rear');
+  const bed = createStretcher(THREE, new THREE.MeshBasicMaterial()), size = new THREE.Vector3(); bed.set(.84, 0); new THREE.Box3().setFromObject(bed.o).getSize(size);
+  assert.ok(size.x < 2 * wide && size.z < BED + .35, `the stretcher (${size.x.toFixed(2)} x ${size.z.toFixed(2)} m) fits the doorway`);
+}
+
+// ---- 현장: 가짜 차와 몸으로 도착부터 떠날 때까지 ----
+async function visit({ who, at, blocked = () => false, stop }) {
+  const C = globalThis.__koopCasualties = createCasualties(), log = [], toasts = [], acts = new Set();
+  const body = () => ({ size: 1, obj: new THREE.Object3D(), dispose() {}, step() {}, acts: { start(name) { acts.add(name); return { g: { name } }; } } });
+  globalThis.__game = { avatar: { makeDouble: async () => body() } };
+  const g = van.clone(); g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(4), 1));
+  const inst = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 4); inst.rIM = inst; inst.sigA = new Float32Array(4);
+  const ag = { im: inst, slot: 1, active: true, motion: new Float64Array(16), len: 5.3, wid: 1.85 }; ag.motion[8] = 1; // 북쪽(+z)을 보고 (0, 0)에 선다
+  const scene = new THREE.Scene(), hidden = []; let call = null, over = null;
+  const dispatch = { why: '', free: () => !call, call(o) { call = o; return run; } };
+  const run = { ag, state: 'drive', quiet: false, place: (s, a) => [s, a], release(o) { over = { ...o }; run.state = 'end'; call.onEnd(run, 'done'); }, cancel() { run.state = 'end'; call.onEnd(run, 'cancel'); }, aim() {} };
+  const push = (p, r) => { let hit = false; if (blocked(p.x, p.z)) hit = true; return hit; };
+  const S = createService({ THREE, scene, st: { pos: { x: 0, y: 0, z: 0 } }, dispatch, toast: x => toasts.push(x), agents: [ag], coll: { push }, surf: () => 0, veil: (a, on) => hidden.push(on) });
+  C.on(ev => log.push(ev));
+  const e = C.collapse({ who, key: who === 'player' ? 'player' : 'x1', pos: at }); let t = 0, top = 0, draws = 0;
+  const go = async (sec, until) => { for (let i = 0; i < sec * 30 && !until?.(); i++) { t += 1 / 30; C.step(1 / 30); S.frame(1 / 30, t, () => {}); { let n = 0; scene.traverseVisible(o => { if (o.isMesh) n++; }); draws = Math.max(draws, n); } if (e.bed) top = Math.max(top, e.bed.y); if (i % 15 === 0) await new Promise(r => setImmediate(r)); } };
+  await go(3); assert.equal(call?.kind, 'ambulance'); assert.equal(e.state, 'claimed');
+  run.state = 'there'; call.onStop(run); await go(1); if (stop) { await go(stop); run.state = 'end'; call.onEnd(run, 'gone'); await go(2); } else await go(140, () => over);
+  const left = scene.children.length; S.dispose?.();
+  return { C, e, log, toasts, acts, over, t, top, hidden, left, draws };
+}
+{ // 시민: 치료하고, 들것에 싣고, 병원으로
+  const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -9, yaw: .7 } });
+  assert.deepEqual(r.log, ['down', 'claimed', 'treating', 'gone']); assert.deepEqual(r.over, { siren: true }); assert.ok(r.t < 90, `${r.t.toFixed(0)} s`); assert.equal(r.draws, 2, '차 하나, 안쪽과 들것과 가방 하나');
+  for (const a of ['open_door', 'push_bed', 'tend']) assert.ok(r.acts.has(a), a); assert.ok(r.top > FLOOR + .2, '차 안까지 올라간다');
+  assert.deepEqual(r.hidden, [true, false], '문을 연 차 대신 다시 길거리 차'); assert.equal(r.left, 0, '사람도 도구도 남지 않는다');
+}
+{ // 플레이어: 그 자리에서 치료받고 일어난다
+  const r = await visit({ who: 'player', at: { x: 2.5, y: 0, z: -9, yaw: 2 } });
+  assert.deepEqual(r.log, ['down', 'claimed', 'treating', 'recovered']); assert.deepEqual(r.over, { siren: false }); assert.equal(r.left, 0); assert.ok(r.toasts.length >= 3);
+}
+{ // 담 너머: 닿지 못하면 돌아가고, 맡은 사람을 놓아준다
+  const r = await visit({ who: 'citizen', at: { x: 20, y: 0, z: -9, yaw: 0 }, blocked: x => x > 9 && x < 11 });
+  assert.ok(r.over, '떠난다'); assert.ok(!r.log.includes('treating')); assert.equal(r.left, 0); assert.notEqual(r.e.by && r.e.state, 'claimed');
+}
+for (const stop of [4, 22, 34]) { // 도중에 차를 빼앗기거나 멀어져도 깨끗이 끝나고 환자가 갇히지 않는다
+  const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -9, yaw: .7 }, stop });
+  assert.equal(r.left, 0); assert.ok(r.e.state === 'gone' || r.e.state === 'recovered' || r.e.by == null, `${stop} s: ${r.e.state}`);
+}
+if (doc === undefined) delete globalThis.document;
+{
+  const t0 = performance.now(); cutRear(van); assert.ok(performance.now() - t0 < 400, '한 번 자르는 데 걸리는 시간');
+}
+console.log('ambulance dispatch ok: stops, routes, one call, paths, rear doors, four kinds of visit');

@@ -59,6 +59,7 @@ for (const x of [.33, -.33]) { const c = citizen({}); c.passGrip = { ...at(c, x,
   const later = [], levels = { rigs: [rig], walks: { used: 0, has: () => false } }, far = createFarThings({ THREE: lent, bank, props, held: { later: (g, m) => later.push([g, [...m]]) }, levels }), body = { info: { rig: 0, scale: 1 }, size: 1, seen: true, distance: 60, position: spot, yaw: .4, phase: .3 };
   const c = umbrella(.2, { carry: office, gaitMode: 1 }), r = live(c), show = () => { later.length = 0; far.begin(.1); return far.show(body, 'plain', r.acts.active(), r.acts.needs(), r.h.parked); }; let clip; for (let i = 0; i < 6; i++) clip = show();
   assert.equal(clip, 'plain+umbrella.L'); assert.ok(far.drew && later.length === 2, 'umbrella and bag are drawn'); for (const [g, m] of later) { assert.ok(g.index.count / 3 < 700); assert.ok(Math.hypot(m[12] - spot.x, m[14] - spot.z) < .7 && m[13] - spot.y > .4 && m[13] - spot.y < 1.5, `in a hand: ${m.slice(12)}`); }
+  assert.equal(far.show(body, 'stand', [{ name: 'knocked_down', side: 'R' }], [], []), 'stand+knocked_down.R', 'lies on the ground from afar too');
   body.distance = 200; show(); assert.equal(later.length, 1, 'only the umbrella from 200 m'); levels.walks.used = 1e6; assert.equal(far.show(body, 'brisk', [{ name: 'stroller', side: 'R' }], [], []), 'brisk', 'no room for more walks'); far.dispose();
 }
 

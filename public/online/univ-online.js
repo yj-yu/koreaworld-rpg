@@ -248,6 +248,8 @@ export function createOnline(g) {
       let vt = '', xt = ''; for (const t of o.look || []) { let m; if ((m = LOOK_C.exec(t))) { cx = +m[1] - 100; cz = +m[2] - 100; yb = +m[3]; } else if ((m = LOOK_M.exec(t))) { mode = m[1]; car = m[2]; } else if (LOOK_V.test(t)) vt = t; else if (EXTRA.test(t)) xt = t; }
       if (xt) { vt = e.avTok; if (xt !== e.avExtra) { e.avExtra = xt; e.avDelay = e.avRetryAt = 0; } }          // the two halves of a look take turns
       // Walking pose suffixes identify a shared station, carriage or scheduled flight.
+      // 'mwdown': 쓰러져 구급대원을 기다린다 (life/casualties.js). 장소가 아니므로 같은 거리에 그대로 보인다
+      e.down = mode === 'w' && car === 'down'; if (e.down) car = '';
       const room = mode === 'w' ? car : '';
       e.flight = mode === 'a' && car.startsWith('jet') ? car : '';
       if (e.flight) car = 'airliner';
@@ -298,7 +300,7 @@ export function createOnline(g) {
     const ry = p.y - yb * YB; if (ry > 950 || ry < -150) yb = clamp(Math.floor((p.y + 100) / YB), 0, 40);
     const m = ride ? 'p' : st.mode === 'drive' ? (isAircraft?.() ? 'a' : 'd') : st.mode === 'fly' ? 'f' : 'w';
     const av = globalThis.__game?.avatar, vt = av?.status === 'ready' && (av.onlineToken?.() || av.tok?.()) || '', more = av?.realistic && vt[0] === 'v' && turnOf(performance.now()) ? myExtra(av) : '';   // 세 번째 토큰: 내 꾸민 외형
-    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? plainId(st.airPilot?.net.room || st.car?.id) : p.room || ''), ...(more ? [more] : vt ? [vt] : [])];
+    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? plainId(st.airPilot?.net.room || st.car?.id) : p.room || (m === 'w' && globalThis.__koopCasualties?.of('player') ? 'down' : '')), ...(more ? [more] : vt ? [vt] : [])];
   }
   function publish(dt, force) {
     if (state !== 'online') return;
@@ -522,7 +524,7 @@ export function createOnline(g) {
       e.root.position.set(x+offset, y, z);
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       if (e.mode === 'w') {
-        e.person.rotation.set(0, e.yaw, 0);
+        e.person.rotation.set(e.down ? -PI / 2 : 0, e.yaw, 0, 'YXZ');
         e.phase += dt * clamp(sp, 0, 12) * 2.1;
         const amp = clamp(sp / 4, 0, 1) * .65, s = Math.sin(e.phase) * amp, L = e.legs;
         if (L.ll) L.ll.rotation.x = s; if (L.rl) L.rl.rotation.x = -s; if (L.la) L.la.rotation.x = -s * .8; if (L.ra) L.ra.rotation.x = s * .8;
@@ -543,14 +545,12 @@ export function createOnline(g) {
         else e.person.position.y = Math.max(0, Math.sin(e.anim.t * 9)) * .3;
       } else if (e.anim) { e.anim = null; if (e.legs.ra) e.legs.ra.rotation.z = 0; if (e.legs.la) e.legs.la.rotation.z = 0; }
       if (e.lineT > 0) e.lineT -= dt;
-      if (e.av?.acts) {   // the realistic people: recorded walking, and gestures instead of hopping about
+      if (e.av) {   // recorded walking, and gestures instead of hopping about
         const o = e.av.obj, A = e.av.acts, fly = e.mode === 'f', fast = fly && sp > 4; if (e.suit) e.suit.visible = false; o.visible = fly || e.person.visible; o.position.set(0, 0, 0); o.rotation.set(0, e.yaw, 0);
-        const flight = fast ? 'fly' : fly ? 'hover' : ''; if (flight !== (e.air || '')) { if (e.air) A.stop(e.air); e.air = flight; } if (flight) A.start(flight, { arg: { pitch: Math.min(1.35, sp / 14) } });
+        const flight = fast ? 'fly' : fly ? 'hover' : ''; if (flight !== (e.air || '')) { if (e.air) A.stop(e.air); e.air = flight; } if (e.down !== !!e.lies) { e.lies = e.down; if (!e.down) A.stop('knocked_down'); } if (e.down) { A.start('knocked_down'); o.position.set(-Math.sin(e.yaw) * .9, 0, -Math.cos(e.yaw) * .9); }
+        if (flight) A.start(flight, { arg: { pitch: Math.min(1.35, sp / 14) } });
         if (e.anim && !e.anim.shown) { e.anim.shown = true; if (o.visible) A.start(EMOTE_GESTURES[e.anim.k] || 'wave'); }
         if (o.visible) e.av.step(dt, e.mode === 'w' && sp > .15 ? Math.min(sp, 9) : 0, undefined, undefined, e.lineT > 0 ? e.line : '');
-      } else if (e.av) {   // 아바타: 캡슐의 자리, 방향, 몸짓 높이를 따르고 걷기와 달리기 클립은 실제 속도로
-        const o = e.av.obj; o.visible = e.person.visible;
-        if (o.visible) { o.position.set(0, e.person.position.y, 0); o.rotation.set(0, e.person.rotation.y, 0); e.av.step(dt, e.mode === 'w' && sp > .15 ? Math.min(sp, 9) : 0, e.anim?.k === 0 && e.anim.t > 0 ? 'wave' : undefined); }
       }
       // 친구가 모는 어선의 갑판에도 올라서서 함께 다닌다
       if (e.car && e.carId === 'fishingboat' || e.deck) shipDeck(e, x, y, z);

@@ -50,7 +50,8 @@ const outlines={
   딩:'51 11 15 55/81 85/37 77 88 89 7a 3a 29 28 37',
 };
 export function officeKit(site,facade) {
-  const {uv,png}=officeGlass(site.id==='gs-tower'||site.id==='seoul-international-tower',facade);
+  const blue=site.blueGlass??(site.id==='gs-tower'||site.id==='seoul-international-tower');
+  const {uv,png}=officeGlass(blue,facade);
   const mesh=retailMesh(site.id,0,0,{unitsPerMetre:site.unitsPerMetre??180,roughness:.27,metallic:.18,receiveShadow:true,meshopt:false,panelOpacity:site.panelOpacity});
   const {strip,face,roof,block}=mesh;
   const sides=ring=>ring.map((p,i)=>strip(p,ring[(i+1)%ring.length]));

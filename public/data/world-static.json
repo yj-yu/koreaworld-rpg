@@ -3468,91 +3468,43 @@
       "lat": 37.57454,
       "lon": 126.955991,
       "h": 17,
-      "exclusionRadius": 78,
+      "exclusionRadius": 125,
       "exclusionOutline": [
         [
-          22.24,
-          -29.16
+          -5.53,
+          -96.27
         ],
         [
-          54.34,
-          10.47
+          111.31,
+          49.1
         ],
         [
-          14.12,
-          42.79
+          90.12,
+          73.82
         ],
         [
-          7.92,
-          35.71
+          78.92,
+          91.81
         ],
         [
-          -24.97,
-          62.15
+          71.9,
+          97.45
         ],
         [
-          -32.74,
-          52.49
+          52.36,
+          87.5
         ],
         [
-          0,
-          26.17
+          14.28,
+          97.58
         ],
         [
-          -4.89,
-          20.1
+          -12.7,
+          116.69
         ],
         [
-          -44.96,
-          34.09
-        ],
-        [
-          -52.48,
-          24.73
-        ],
-        [
-          -24.89,
-          2.56
-        ],
-        [
-          -79.47,
-          -4.38
-        ],
-        [
-          -78.34,
-          -17.35
-        ],
-        [
-          -24.64,
-          -12.78
-        ],
-        [
-          -50.52,
-          -45.61
-        ],
-        [
-          -39.92,
-          -54.13
-        ],
-        [
-          -6.71,
-          -12.82
-        ],
-        [
-          -4.06,
-          -13.67
-        ],
-        [
-          8.09,
-          1.45
-        ],
-        [
-          12.61,
-          -2.18
-        ],
-        [
-          3.22,
-          -13.88
+          -113.87,
+          -9.19
         ]
       ]
     },
@@ -34924,26 +34876,110 @@
       "id": "sejong-presidential-archives",
       "name": "대통령기록관",
       "gu": "세종특별자치시",
-      "lat": 36.500284,
-      "lon": 127.271184,
-      "h": 17.5,
-      "exclusionRadius": 56,
+      "lat": 36.501583,
+      "lon": 127.273193,
+      "h": 30.4,
+      "exclusionRadius": 120,
       "exclusionOutline": [
         [
-          -47.12,
-          1.66
+          -42,
+          -110
         ],
         [
-          24.47,
-          -46.18
+          -31,
+          -115
         ],
         [
-          55.41,
-          0.14
+          -19,
+          -113
         ],
         [
-          -16.18,
-          47.97
+          8,
+          -115
+        ],
+        [
+          14,
+          -100
+        ],
+        [
+          14,
+          -82
+        ],
+        [
+          32,
+          -60
+        ],
+        [
+          42,
+          -42
+        ],
+        [
+          48,
+          -22
+        ],
+        [
+          49.5,
+          -6
+        ],
+        [
+          47.5,
+          14
+        ],
+        [
+          40,
+          38
+        ],
+        [
+          28,
+          55
+        ],
+        [
+          13,
+          68
+        ],
+        [
+          -6,
+          76
+        ],
+        [
+          -24,
+          78.5
+        ],
+        [
+          -41,
+          76
+        ],
+        [
+          -54,
+          68
+        ],
+        [
+          -46,
+          32
+        ],
+        [
+          -73,
+          -1
+        ],
+        [
+          -83,
+          -41
+        ],
+        [
+          -70,
+          -53
+        ],
+        [
+          -58,
+          -52
+        ],
+        [
+          -44,
+          -40
+        ],
+        [
+          -27,
+          -60
         ]
       ],
       "kr": 1,
@@ -40414,10 +40450,52 @@
       "id": "npark-gyeryongsan-donghaksa",
       "name": "계룡산 국립공원 동학사 탐방안내소",
       "gu": "충남 공주시",
-      "lat": 36.35858,
-      "lon": 127.23892,
-      "h": 10.8,
-      "exclusionRadius": 17,
+      "lat": 36.356803,
+      "lon": 127.232486,
+      "h": 12.05,
+      "exclusionRadius": 36,
+      "exclusionOutline": [
+        [
+          19.36,
+          29.83
+        ],
+        [
+          -7.37,
+          27.95
+        ],
+        [
+          -6.3,
+          12.59
+        ],
+        [
+          -12.2,
+          8.17
+        ],
+        [
+          -10.65,
+          -13.98
+        ],
+        [
+          -1.89,
+          -15.97
+        ],
+        [
+          3.1,
+          -15.62
+        ],
+        [
+          8.11,
+          -12.66
+        ],
+        [
+          6.3,
+          13.07
+        ],
+        [
+          20.47,
+          14.07
+        ]
+      ],
       "kr": 1,
       "est": 1
     },
@@ -52154,10 +52232,56 @@
       "id": "lake-myeongam-cheongju",
       "name": "청주 명암유원지 호수공원",
       "gu": "충북 청주시",
-      "lat": 36.6476,
-      "lon": 127.521,
-      "h": 10.04,
-      "exclusionRadius": 20,
+      "lat": 36.64228,
+      "lon": 127.51188,
+      "h": 9.19,
+      "exclusionRadius": 61,
+      "exclusionOutline": [
+        [
+          -43.5,
+          -13
+        ],
+        [
+          7,
+          -15
+        ],
+        [
+          6,
+          -53
+        ],
+        [
+          30,
+          -53
+        ],
+        [
+          33,
+          -4
+        ],
+        [
+          26,
+          10
+        ],
+        [
+          18,
+          10
+        ],
+        [
+          12,
+          -8
+        ],
+        [
+          -13,
+          -9
+        ],
+        [
+          -13,
+          29
+        ],
+        [
+          -43.5,
+          29
+        ]
+      ],
       "kr": 1,
       "est": 1
     },
@@ -54618,10 +54742,52 @@
       "id": "lib-cheongju-municipal",
       "name": "청주시립도서관",
       "gu": "충북 청주시",
-      "lat": 36.6335,
-      "lon": 127.515,
-      "h": 14,
-      "exclusionRadius": 24,
+      "lat": 36.612435,
+      "lon": 127.505839,
+      "h": 20.3,
+      "exclusionRadius": 47,
+      "exclusionOutline": [
+        [
+          -5.3,
+          40.81
+        ],
+        [
+          -19.47,
+          31.06
+        ],
+        [
+          -34.45,
+          14.12
+        ],
+        [
+          -15.92,
+          -14.91
+        ],
+        [
+          7.06,
+          -25.61
+        ],
+        [
+          12.78,
+          -21.58
+        ],
+        [
+          30.2,
+          -34.99
+        ],
+        [
+          31.43,
+          -34.12
+        ],
+        [
+          25.23,
+          -20.14
+        ],
+        [
+          32.99,
+          -13.44
+        ]
+      ],
       "kr": 1,
       "est": 1
     },
@@ -58809,10 +58975,32 @@
       "id": "bike-chungju-tangeumdae",
       "name": "충주 탄금대 자전거길 인증센터",
       "gu": "충북 충주시",
-      "lat": 36.9794,
-      "lon": 127.8931,
-      "h": 7.35,
-      "exclusionRadius": 16,
+      "lat": 36.989312,
+      "lon": 127.903374,
+      "h": 4.09,
+      "exclusionRadius": 11,
+      "exclusionOutline": [
+        [
+          -3.55,
+          -7.04
+        ],
+        [
+          -0.23,
+          -5.09
+        ],
+        [
+          8.26,
+          4.43
+        ],
+        [
+          4.08,
+          9.54
+        ],
+        [
+          -8.81,
+          0.03
+        ]
+      ],
       "kr": 1,
       "est": 1
     },
@@ -64100,8 +64288,8 @@
       "id": "waterfall-pocheon-bidulginang",
       "name": "포천 비둘기낭폭포 전망대",
       "gu": "경기 포천시",
-      "lat": 38.0793,
-      "lon": 127.2116,
+      "lat": 38.07993,
+      "lon": 127.217145,
       "h": 10.78,
       "exclusionRadius": 20,
       "kr": 1,
@@ -66350,10 +66538,44 @@
       "id": "civic-cheongju-central-post",
       "name": "청주우체국",
       "gu": "충북 청주시",
-      "lat": 36.63848,
-      "lon": 127.48997,
-      "h": 15.5,
-      "exclusionRadius": 22,
+      "lat": 36.663549,
+      "lon": 127.504963,
+      "h": 15.89,
+      "exclusionRadius": 66,
+      "exclusionOutline": [
+        [
+          -35.9,
+          -13.67
+        ],
+        [
+          -26.95,
+          -9.94
+        ],
+        [
+          -21.56,
+          -22.86
+        ],
+        [
+          15.08,
+          -7.58
+        ],
+        [
+          19.43,
+          -18.01
+        ],
+        [
+          60.41,
+          -0.93
+        ],
+        [
+          37.82,
+          53.25
+        ],
+        [
+          -48.76,
+          17.16
+        ]
+      ],
       "kr": 1,
       "est": 1
     },
@@ -69037,8 +69259,8 @@
       "id": "craft-icheon-ceramic",
       "name": "이천 도자예술마을",
       "gu": "경기 이천시",
-      "lat": 37.3088,
-      "lon": 127.4192,
+      "lat": 37.29523,
+      "lon": 127.38524,
       "h": 13.52,
       "exclusionRadius": 23,
       "kr": 1,
@@ -114869,6 +115091,271 @@
       ],
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "hanam-starfield",
+      "name": "하남 신장동 복합쇼핑몰",
+      "gu": "경기 하남시",
+      "lat": 37.54541,
+      "lon": 127.22382,
+      "h": 32.2,
+      "exclusionRadius": 206.2,
+      "exclusionOutline": [
+        [
+          -66.3,
+          -121.3
+        ],
+        [
+          -68.7,
+          -120.5
+        ],
+        [
+          -71.6,
+          -112.8
+        ],
+        [
+          -73.6,
+          -111.9
+        ],
+        [
+          -149.9,
+          -138.9
+        ],
+        [
+          -152.2,
+          -138.4
+        ],
+        [
+          -196.4,
+          -14.3
+        ],
+        [
+          -196.1,
+          -12.2
+        ],
+        [
+          -118.9,
+          15.5
+        ],
+        [
+          -118.4,
+          17.3
+        ],
+        [
+          -120.3,
+          22.5
+        ],
+        [
+          -125.3,
+          24.7
+        ],
+        [
+          -132.7,
+          46.3
+        ],
+        [
+          -131.5,
+          48.8
+        ],
+        [
+          -46.6,
+          78.3
+        ],
+        [
+          -41.7,
+          75.9
+        ],
+        [
+          -20.5,
+          83.2
+        ],
+        [
+          -19.5,
+          85.3
+        ],
+        [
+          -22.5,
+          91.6
+        ],
+        [
+          -20,
+          94
+        ],
+        [
+          -15.2,
+          92.3
+        ],
+        [
+          -1.7,
+          96.5
+        ],
+        [
+          -0.2,
+          99.8
+        ],
+        [
+          2.5,
+          100.8
+        ],
+        [
+          4.4,
+          99.8
+        ],
+        [
+          6,
+          95.9
+        ],
+        [
+          7.6,
+          95.5
+        ],
+        [
+          67.6,
+          116
+        ],
+        [
+          72.2,
+          114.1
+        ],
+        [
+          81.6,
+          117.4
+        ],
+        [
+          84.1,
+          120.3
+        ],
+        [
+          135.8,
+          137.8
+        ],
+        [
+          137.8,
+          137.4
+        ],
+        [
+          146.5,
+          112.8
+        ],
+        [
+          143.5,
+          108
+        ],
+        [
+          154.1,
+          76.8
+        ],
+        [
+          155.8,
+          75.8
+        ],
+        [
+          161.8,
+          77.7
+        ],
+        [
+          163.9,
+          76.8
+        ],
+        [
+          181.9,
+          24.2
+        ],
+        [
+          188.6,
+          21.7
+        ],
+        [
+          193.3,
+          18.1
+        ],
+        [
+          196.4,
+          12.1
+        ],
+        [
+          196.6,
+          5.9
+        ],
+        [
+          194.2,
+          -2.2
+        ],
+        [
+          190.3,
+          -9.5
+        ],
+        [
+          175.8,
+          -25.8
+        ],
+        [
+          154.9,
+          -39.5
+        ],
+        [
+          146.3,
+          -42.8
+        ],
+        [
+          138.6,
+          -43.9
+        ],
+        [
+          130.7,
+          -42.6
+        ],
+        [
+          125.3,
+          -37.9
+        ],
+        [
+          122.9,
+          -31.7
+        ],
+        [
+          124.6,
+          -20.6
+        ],
+        [
+          121.6,
+          -14.3
+        ],
+        [
+          68.9,
+          -32.4
+        ],
+        [
+          67.9,
+          -34.7
+        ],
+        [
+          80.6,
+          -70.8
+        ],
+        [
+          79.7,
+          -73.1
+        ],
+        [
+          63.9,
+          -81.5
+        ],
+        [
+          32.2,
+          -92.6
+        ],
+        [
+          -33.8,
+          -113.9
+        ],
+        [
+          -38.5,
+          -111.7
+        ]
+      ],
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -115214,7 +115701,7 @@
     "gvalley-gasan": 13.27,
     "platform-changdong61": 28.64,
     "mangwoo-space": 122.06,
-    "magic-castle": 15.39,
+    "magic-castle": 10.65,
     "cheonggye-spring": 39.59,
     "mmca-seoul": 46.41,
     "sejong-center": 40.7,
@@ -115641,7 +116128,7 @@
     "dongdaegu-station-ktx": 50,
     "gwangju-songjeong-station-ktx": 20.03,
     "incheon-airport-t1": 7,
-    "sejong-presidential-archives": 22.7,
+    "sejong-presidential-archives": 24.03,
     "jeju-airport-terminal": 28,
     "suwon-station": 35,
     "gyeongju-tower": 112,
@@ -115793,7 +116280,7 @@
     "npark-sobaeksan-huibang": 673.9,
     "npark-woraksan-songgye": 207.84,
     "npark-songnisan-beopjusa": 361.23,
-    "npark-gyeryongsan-donghaksa": 152.96,
+    "npark-gyeryongsan-donghaksa": 179.89,
     "npark-deogyusan-gucheondong": 604.79,
     "npark-naejangsan-naejangsa": 194.58,
     "npark-gayasan-baekundong": 531.08,
@@ -116005,7 +116492,7 @@
     "lake-gwanggyo-suwon": 58.2,
     "lake-ilsan-goyang": 5.3,
     "lake-sejong-park": 22.77,
-    "lake-myeongam-cheongju": 223.24,
+    "lake-myeongam-cheongju": 92.89,
     "lake-bomun-gyeongju": 102.09,
     "lake-uiam-chuncheon": 81.05,
     "lake-yongji-changwon": 33.09,
@@ -116060,7 +116547,7 @@
     "lib-busan-library": 7.2,
     "lib-suwon-gwanggyo-hongjae": 67.48,
     "lib-chuncheon-municipal": 135.7,
-    "lib-cheongju-municipal": 108.81,
+    "lib-cheongju-municipal": 67.88,
     "lib-jeonju-kkotsim": 54.8,
     "lib-jeju-halla": 150.04,
     "culture-gyeonggi-arts": 43.7,
@@ -116131,7 +116618,7 @@
     "marina-hwaseong-jeongok": 5,
     "bike-incheon-jeongseojin": 4.8,
     "bike-yangpyeong-dumulmeori": 31.48,
-    "bike-chungju-tangeumdae": 71,
+    "bike-chungju-tangeumdae": 84.66,
     "bike-sangju-sangpunggyo": 55.25,
     "bike-daegu-gangjeong": 18.27,
     "bike-changnyeong-hamanbo": 20.91,
@@ -116230,7 +116717,7 @@
     "waterfall-seogwipo-jeongbang": 0,
     "waterfall-seogwipo-cheonjeyeon": 19.4,
     "cliff-seogwipo-daepo-jusangjeolli": 0,
-    "waterfall-pocheon-bidulginang": 85.27,
+    "waterfall-pocheon-bidulginang": 108.3,
     "waterfall-cheorwon-jiktang": 147,
     "waterfall-cheongsong-yongchu": 328.84,
     "waterfall-gurye-surak": 559.56,
@@ -116270,7 +116757,7 @@
     "civic-incheon-central-post": 13.8,
     "civic-gwangju-central-post": 57.98,
     "civic-daejeon-central-post": 53.86,
-    "civic-cheongju-central-post": 49.57,
+    "civic-cheongju-central-post": 62.77,
     "sky-paju-majang-bridge": 128.8,
     "sky-nonsan-tapjeong-bridge": 27.91,
     "sky-yesan-yedang-bridge": 21.9,
@@ -117210,7 +117697,15 @@
     "suwon-digital-city-r5": 39.8,
     "uiwang-city-hall": 75.4,
     "yongin-city-hall": 130.8,
-    "yongin-mireu-stadium": 148.4
+    "yongin-mireu-stadium": 148.4,
+    "jamsil-tower-730": 19.19,
+    "jamsil-sds-west": 18.8,
+    "jamsil-sds-east": 17.05,
+    "hanam-starfield": 25.35,
+    "tp-tower": 18.9,
+    "centerfield": 50.6,
+    "seongbuk-gu-office": 34.86,
+    "seongdong-gu-office": 23.16
   },
   "jumpSpots": [
     [

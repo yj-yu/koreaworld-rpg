@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { setImmediate as tick } from 'node:timers/promises';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { makeGeo, getSh, lruG } from '../src/streamer.js';
+import { getSh, lruG } from '../src/streamer.js';
 import { airports } from '../public/airports/layout.js';
 import { passengerTrip, period, schedule } from '../public/airports/service.js';
 import { seatPeer,standPeer } from '../public/online/seated.js';
@@ -12,6 +11,7 @@ import { seats } from '../public/airports/cabin.js';
 import { aircrew, attitude, flightPose } from '../public/online/aircrew.js';
 import { createOnline } from '../public/online/univ-online.js';
 import { collection } from '../public/avatar/collection.js';
+import { personDouble } from './helpers/person-double.mjs';
 
 const element = () => ({
   style: {}, classList: { add() {}, toggle() {} }, children: [],
@@ -22,10 +22,7 @@ globalThis.addEventListener = () => {};
 globalThis.document = { getElementById: element, body: element(), head: element(), createElement: element, addEventListener() {} };
 const read = p => fs.readFileSync(new URL('../public/' + p, import.meta.url));
 globalThis.fetch = async p => new Response(read(p));
-class FileLoader extends GLTFLoader {
-  async loadAsync(p) { const b = read(p); return this.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); }
-}
-globalThis.__koopLib = { THREE, GLTFLoader: FileLoader, lruG, getSh, makeGeo, ldJ: () => null, mkEl: element };
+globalThis.__koopLib = { THREE, lruG, getSh, ldJ: () => null, mkEl: element };
 const AV = await import('../public/avatar/avatar.js');
 await AV.loadAvatarMeta();
 AV.setAvatarUi(JSON.parse(read('data/world-static.json')).avatarUi);
@@ -62,7 +59,7 @@ for (const look of [detailed, classic]) {
   globalThis.__game = { ensureAvatar: async () => ({
     ensureReady() { return ready = cold.ensureReady(); },
     untok: cold.untok,
-    makeDouble(p) { count++; return build = cold.makeDouble(p); },
+    makeDouble(p) { count++; return build = Promise.resolve(personDouble(p)); },
   }) };
   receive(look);
   await tick();
@@ -74,14 +71,15 @@ for (const look of [detailed, classic]) {
   await tick();
   assert.ok(online.peers()[0].av);
   assert.ok(scene.getObjectByName('mp-peers').getObjectById(double.obj.id));
-  if (look === detailed) assert.deepEqual(double.profile, outfit);
-  else assert.equal(double.profile.face, 12);
+  assert.ok(await cold.apply(double.profile, false));
+  if (look === detailed) assert.deepEqual(cold.profile, outfit);
+  else assert.equal(cold.profile.face, 12);
   receive(look);
   await tick();
   assert.equal(count, 1, '10 Hz snapshots reuse the same double');
   receive(null);
 }
-console.log('[PASS] cold online avatar, both 16-character formats, real GLB reconstruction');
+console.log('[PASS] cold online avatar, both 16-character formats');
 
 // Simulate a manifest failure and a slow replacement model without sleeping.
 const clock = globalThis.performance;
@@ -300,7 +298,7 @@ console.log('[PASS] manual airliner, two passengers, pilot loss and disembarkati
 
 // Exercise the same seated double and seat anchor used by the live peer loop.
 {
-  const av=await sender.makeDouble(outfit);
+  const av=personDouble(outfit);
   const jet=new THREE.Group(), root=new THREE.Group(), person=new THREE.Group();
   const label=new THREE.Group();
   root.add(person,av.obj,label);

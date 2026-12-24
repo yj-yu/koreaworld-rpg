@@ -1,10 +1,10 @@
-// Real avatar rig and home layout, no WebGL or network required.
+// Reading at home: every place to read has room for the book, and the player's hands bring it up, hold it and put it away.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { makeGeo, getSh, lruG } from '../src/streamer.js';
-import { collection } from '../public/avatar/collection.js';
+import { createMotion } from '../public/avatar/avatar-motion.js';
+import { gesture } from '../public/people/gestures.js';
+import { personDouble } from './helpers/person-double.mjs';
 
 const ctx = new Proxy({ measureText: () => ({ width: 60 }), createLinearGradient: () => ({ addColorStop() {} }) },
   { get: (o, k) => o[k] ?? (() => {}) });
@@ -17,28 +17,10 @@ globalThis.addEventListener = () => {};
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, getElementById: element, body: element(), head: element(), createElement: element, addEventListener() {} };
 const read = p => fs.readFileSync(new URL(p, document.baseURI));
 globalThis.fetch = async p => new Response(read(p));
-class FileLoader extends GLTFLoader {
-  async loadAsync(p) { const b = read(p); return this.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); }
-}
-globalThis.__koopLib = { THREE, GLTFLoader: FileLoader, lruG, getSh, makeGeo, ldJ: () => null, mkEl: element };
-const AV = await import('../public/avatar/avatar.js');
-await AV.loadAvatarMeta();
-AV.setAvatarUi(JSON.parse(read('data/world-static.json')).avatarUi);
-const dt = 1 / 30;
-const pos = new THREE.Vector3(), person = new THREE.Group(), velVec = new THREE.Vector3();
-const st = { home: { room:{} }, mode: 'walk', pos, onGround: true, vy: 0, yaw: 0 };
-const getPerson = () => person;
-const av = AV.createAvatarManager({ st, skins: { casual: person }, getPerson });
-
-const { homeBook, homeGeometry, homeHit, homeReadingAt } = await import('../public/home/home.js');
+const { homeGeometry, homeHit, homeReadingAt } = await import('../public/home/home.js');
 const catalog = JSON.parse(read('data/life-ui.json'));
 const items = Object.fromEntries(catalog.items.map(row => [row[0], row]));
 const { build } = homeGeometry(THREE, items, () => new THREE.MeshBasicMaterial());
-const book = homeBook(THREE);
-assert(!book.visible && !book.parent && !book.material.transparent && book.material.vertexColors);
-assert.equal(book.material.emissive.getHex(), 0);
-assert(book.geometry.attributes.position.count / 3 <= 180 && !book.geometry.groups.length);
-
 const spots = new Map();
 for (const type of ['studio', 'villa', 'apt59', 'apt84']) {
   const home = build({ type, items: Object.keys(items) });
@@ -59,94 +41,18 @@ for (const type of ['studio', 'villa', 'apt59', 'apt84']) {
 }
 assert.equal(spots.size, 7);
 
-const twin = new THREE.Group(), twinState = { ...st, home: { room: {} }, lifeChat: {} };
-const control = AV.createAvatarManager({ st: twinState, skins: { casual: twin }, getPerson: () => twin });
-function advance(frames, seat) {
-  for (let j = 0; j < frames; j++) {
-    if (seat) { av.sit(seat); control.sit(seat); }
-    av.update(dt, st, {}, velVec);
-    control.update(dt, twinState, {}, velVec);
-    if (st.home.room.act) st.home.room.act.t += dt;
-  }
-  person.updateMatrixWorld(true);
+// people/player.js shows the book once the hands are a fifth of the way up
+const dt = 1 / 30, motion = createMotion(), mo = motion.mo; let held = 0;
+for (const [sex, key] of [['m', 'studio/bed'], ['f', 'apt59/bed2'], ['f', 'apt84/bed2'], ['m', 'apt84/shelf'], ['f', 'villa/shelf']]) {
+  const at = spots.get(key), body = personDouble({ body: sex }), st = { home: { room: {} }, mode: 'walk', onGround: true, vy: 0, yaw: at.yaw }, c = { sit: false, gaitMode: 0, st: { seatHeight: .45 } }; let on = false;
+  const advance = (n, seat) => { for (let j = 0; j < n; j++) { if (seat) motion.sit(seat); motion.step(dt, st, null, 0, true); const want = mo.readF > .2; if (want) body.acts.start('book'); else if (on) body.acts.stop('book'); on = want; c.sit = mo.sitW > .02 && !!mo.seatHeight; c.st.seatHeight = mo.seatHeight; body.step(dt, 0, undefined, c); if (st.home.room.act) st.home.room.act.t += dt; } body.obj.updateMatrixWorld(true); };
+  const where = n => body.obj.getObjectByName(n).getWorldPosition(new THREE.Vector3());
+  advance(14, at.h); const rest = (where('WristL').y + where('WristR').y) / 2; st.home.room.act = { book: true, k: 'read', dur: 6, t: 0 };
+  advance(3, at.h); assert(!body.acts.playing('book'), 'no book before the hands are on their way');
+  advance(45, at.h); assert(body.acts.playing('book') && mo.readF === 1 && !mo.fid);
+  const L = where('WristL'), R = where('WristR'), head = where('Head'); assert(L.x > 0 && R.x < 0 && L.distanceTo(R) < .4 && Math.abs(L.y - R.y) < .08, 'both hands on one book ' + [L.toArray(), R.toArray()]);
+  assert(head.y - L.y > .15 && head.y - L.y < .75 && L.z > head.z - .05, 'in front, below the eyes'); assert((L.y + R.y) / 2 > rest - .05); held++;
+  st.home.room.act = null; advance(40, at.h); assert(!body.acts.playing('book') && mo.readF === 0); body.dispose(); motion.step(dt, { mode: 'walk', onGround: true }, null, 2, false); for (let i = 0; i < 30; i++) motion.step(dt, { mode: 'walk', onGround: true }, null, 0, false);
 }
-
-const p = new THREE.Vector3();
-let checks = 0;
-function checkGrip() {
-  assert(book.visible && person.getObjectByName(book.name) === book);
-  const inv = book.matrixWorld.clone().invert(), top = [1, 1], bottom = [1, 1];
-  for (const side of ['L', 'R']) {
-    const wrist = person.getObjectByName('Wrist' + side);
-    p.setFromMatrixPosition(wrist.matrixWorld).applyMatrix4(inv);
-    assert(Math.abs(p.x - (side === 'L' ? .12 : -.12)) < .003 && Math.abs(p.z + .172) < .003);
-  }
-  person.traverseVisible(mesh => {
-    if (!mesh.isSkinnedMesh) return;
-    const transform = inv.clone().multiply(mesh.matrixWorld);
-    const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    for (let j = 0; j < skinIndex.count; j++) {
-      let k = 0;
-      for (let i = 1; i < 4; i++) if (skinWeight.getComponent(j, i) > skinWeight.getComponent(j, k)) k = i;
-      const bone = mesh.skeleton.bones[skinIndex.getComponent(j, k)].name;
-      if (!/^(Wrist|Thumb|Index|Middle|Ring|Pinky|LowerArm)/.test(bone)) continue;
-      mesh.getVertexPosition(j, p).applyMatrix4(transform);
-      const x = Math.abs(p.x), z = Math.abs(p.z), y = p.y - .145 * x;
-      if (x > .15 || z > .105) continue;
-      const pages = x <= .146 && z <= .101, depth = pages ? .013 : .003;
-      assert(Math.min(y, depth - y) <= .001, bone + ' inside cover or pages');
-      const side = bone.endsWith('L') ? 0 : 1;
-      if (pages && bone.startsWith('Thumb3')) top[side] = Math.min(top[side], y - depth);
-      if (/^(Index|Middle|Ring|Pinky)/.test(bone)) bottom[side] = Math.min(bottom[side], -y);
-      checks++;
-    }
-  });
-  assert([...top, ...bottom].every(d => d >= -.001 && d < .010), 'two thumbs on pages, fingers supporting cover');
-}
-
-const outfits = [collection[0], collection[1], collection.find(p => p.legs === 'f-formal-legs')];
-for (const [n, ht, bw, key] of [
-  [0, 2, 2, 'studio/bed'], [1, -2, -2, 'apt59/bed2'], [2, 0, 0, 'apt84/bed2'],
-  [0, -2, 2, 'apt84/shelf'], [1, 2, -2, 'villa/shelf'],
-]) {
-  const profile = { ...outfits[n], ht, bw }, at = spots.get(key);
-  assert(await av.apply(profile, false) && await control.apply(profile, false));
-  person.position.set(at.x, 3, at.z);
-  twin.position.copy(person.position);
-  person.rotation.y = twin.rotation.y = st.yaw = twinState.yaw = at.yaw;
-  advance(14);
-  st.home.room.act = { book, k: 'read', dur: 6, t: 0 };
-  advance(4, at.h);
-  assert(!book.visible, 'book must not float before the hands arrive');
-  for (const frames of [6, 10, 12]) { advance(frames, at.h); checkGrip(); }
-  const deviation = name => person.getObjectByName(name).quaternion.angleTo(twin.getObjectByName(name).quaternion);
-  assert(deviation('Head') > .2, 'look down at the pages');
-  for (const hand of ['L', 'R']) {
-    const [shoulder, elbow, wrist, finger] = ['UpperArm', 'LowerArm', 'Wrist', 'Middle2']
-      .map(name => person.getObjectByName(name + hand).getWorldPosition(new THREE.Vector3()));
-    const forearm = wrist.clone().sub(elbow);
-    const bend = forearm.angleTo(elbow.sub(shoulder));
-    assert(bend > 1.3 && bend < 2.4, 'relaxed elbows during reading');
-    assert(forearm.angleTo(finger.sub(wrist)) < .63, 'no folded wrist');
-  }
-  if (n === 2) {
-    st.home.room.act.t = 5.72;
-    advance(5, at.h);
-    checkGrip();
-  }
-  st.home.room.act = null;
-  book.removeFromParent();
-  book.visible = false;
-  advance(22);
-  assert(!book.parent);
-  // Compare to the same clip time in the control, since an idle clip moves fingers too.
-  assert(deviation('Head') < .15, 'release the downward gaze');
-  for (const hand of ['L', 'R']) {
-    for (const name of ['UpperArm', 'LowerArm', 'Wrist']) assert(deviation(name + hand) < .02, name + hand + ' stayed posed');
-    for (let i = 1; i <= 3; i++) {
-      const name = 'Thumb' + i + hand;
-      assert(deviation(name) < .001, name + ' did not release');
-    }
-  }
-}
-console.log('[PASS] home reading', spots.size, 'places,', checks, 'deformed hand samples and release');
+assert(gesture('book'));
+console.log('[PASS] home reading', spots.size, 'places,', held, 'readers');

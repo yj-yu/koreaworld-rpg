@@ -41,7 +41,7 @@ async function translator() {
 
 async function deck() {
   const gz = k => { const b = zlib.gunzipSync(read('public/population-v1/' + k + '.bin')); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const meta = JSON.parse(new TextDecoder().decode(gz('index'))), codes = new Uint8Array(gz('clock')), sim = clock(codes), en = await translator();
+  const meta = JSON.parse(new TextDecoder().decode(gz('index'))), sim = clock(new Uint8Array(gz('clock'))), en = await translator();
   sim.advance({ day: 4, slot: 40, weekend: false, vacation: false }); // 마음 모형에는 평일 하루의 근무와 통근 시간을 넣는다
   const adults = [];
   for (const cell of meta.tiles) {
@@ -53,7 +53,7 @@ async function deck() {
   const place = ko => { const [sido, ...rest] = ko.split(' '); return [SIDO[sido], ...rest].join(' ').replaceAll(String.fromCharCode(0xb7), '.').replace(/시(?=\S+구( |$))/, '시 '); };
   const resident = ([dong, age, id, cell, t, i]) => {
     const n = censusCitizen(censusRow(t, meta, sim, i)), d = fromNpc(n), at = ({ lat, lon }) => [+lat.toFixed(5), +lon.toFixed(5)], p = place(dong), j = t.index[i];
-    return { u: 'census:' + id, nm: n.displayName, a: age, s: +(n.sex === '여자'), o: plain(n.occupation), oe: en.job(plain(n.occupation)), p, pe: en.spot(p), f: t.unit[i] & 7, d: brief(d), c: cell, k: [codes[j], codes[meta.count + j]], h: at(n.anchors.home), ...(t.work[i] ? { w: at(n.anchors.work) } : {}) };
+    return { u: 'census:' + id, nm: n.displayName, a: age, s: +(n.sex === '여자'), o: plain(n.occupation), oe: en.job(plain(n.occupation)), p, pe: en.spot(p), f: t.unit[i] & 7, d: brief(d), c: cell, k: sim.codesOf(j), h: at(n.anchors.home), ...(n.sim.workplace_id ? { w: at(n.anchors.work) } : {}) };
   };
   const brief = d => [d.fz, d.emp ? 1 : 0, Math.round(d.inc), +d.workH.toFixed(2), +d.commH.toFixed(2), d.ties];
   const pool = json('public/data/npc/spawn-pool.json'), pick = json('public/data/npc/who-pick.json'), cards = new Map(pick.c.map(c => [c[0], c])), cast = new Map(json('public/data/npc/seoul-citizens.json').citizens.map(n => [n.uuid, n]));

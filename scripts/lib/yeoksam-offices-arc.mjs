@@ -119,10 +119,19 @@ function cores(k,base){
         // Isolated punched windows have a narrow light reveal, without
         // the double transom on the bowed curtain wall beside them.
         const t=((n*5+i*4+end+11)%32)/32;
-        surface(a,b,y+.72,y+2.9,.081,silver);
+        // Return the silver reveal from the glass to the dark stone.
+        const rim=(l,r,low,high,d)=>[
+          w.p(l,low,d),w.p(l,high,d),w.p(r,high,d),w.p(r,low,d),
+        ];
+        const back=rim(a-.02,b+.02,y+.70,y+2.92,.039);
+        const front=rim(a+.067,b-.067,y+.79,y+2.83,.107);
+        for(let j=0;j<4;j++){
+          const q=(j+1)%4;
+          k.face([back[j],back[q],front[q],front[j]],silver);
+        }
         surface(a+.067,b-.067,y+.79,y+2.83,.107,
           k.uv('blue',t+.004,t+.029,(rows-n-.43)/rows,(rows-n-.91)/rows));
-        k.detail(()=>w.cap(a,b,y+.724,.082,.209,silver));
+        k.detail(()=>w.cap(a,b,y+.724,.034,.209,silver));
       }
       rib(...span(0,4.79),roof-.38,roof,0,1.33,white,silver);
       rib(-.1,l+.1,base-.43,base+.018,.007,.48,steel,silver);

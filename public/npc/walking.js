@@ -32,7 +32,7 @@ export function pedestrianFlow(canStep) {
     const { x, z } = a;
     const w = a._walk ??= { x, z, y: a.y, vx: 0, vz: 0, pair, next: null,
       intentX: undefined, intentZ: undefined, headingX: undefined, headingZ: undefined,
-      avQ: null, passX: null, passZ: null, passSide: 0, avS: 0, blocked: 0, yielding: false,
+      avQ: null, passX: null, passZ: null, passSide: 0, avS: 0, lean: 0, room: 1, by: null, blocked: 0, yielding: false,
       fx: undefined, fz: undefined, scale: undefined };
     const dx = x - w.x, dz = z - w.z, k = cell(floor(x / 4), floor(z / 4));
     const inv = dx * dx + dz * dz <= limit ? rate : 0;
@@ -80,8 +80,9 @@ export function pedestrianFlow(canStep) {
     const me = a._walk, x = floor(me.x / 4), z = floor(me.z / 4);
     me.intentX = fx; me.intentZ = fz;
     const oncoming = a.marketWalk && visitor.headingX*fx + visitor.headingZ*fz < -.88;
+    if (!(me.lean <= 9)) { me.lean = 0; me.room = 1; me.avS ||= 0; } // a record made elsewhere, without these
     let meet = 0, queueAt = 0, queueSide = 1.65;
-    let turn = 0, brake = 1, offset = 0, facing = false, stopped = null, tq = null;
+    let turn = 0, brake = 1, offset = 0, facing = false, stopped = null, tq = null, left = 0, right = 0, still = false;
     const ext = a.strl ? .7 : 0; // 유모차를 미는 사람은 유모차 앞에서부터 앞사람과의 거리를 잰다
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       for (let q = heads[cell(x + i, z + j)]; q; q = q.next) {
@@ -89,6 +90,7 @@ export function pedestrianFlow(canStep) {
         if (q === visitor && (!a.ch?.sky && (!a.marketWalk || a.ch?.c !== 6) || !canStop(a) || a._rd || a._np || a._g ||
             a._escort || a.cmp || shoulder || a.afterMeet?.room || !sameLevel(a,q))) continue;
         const dx = q.x - me.x - fx * ext, dz = q.z - me.z - fz * ext, ahead = dx * fx + dz * fz;
+        if (q === me.by && dx * dx + dz * dz < 2.25) still = true;
         if (ahead <= 0 || dx * dx + dz * dz > 16) continue;
         if (oncoming && q !== visitor && !q.vx && !q.vz) {
           const gap = (q.x-visitor.x)*visitor.headingZ - (q.z-visitor.z)*visitor.headingX;
@@ -108,6 +110,7 @@ export function pedestrianFlow(canStep) {
         const side = dz * fx - dx * fz;
         if (oncoming && q === visitor) meet = t;
         const strength = min(1, ((yieldTo ? 1.3 : .95) - miss) * 1.5) / (.45 + t) * (keep ? .4 : 1);
+        if (q.vx || q.vz) { if (side > .1) right = max(right, strength); else left = max(left, strength); }
         if (strength > abs(turn)) {
           turn = side > .1 ? -strength : strength;
           offset = abs(side); tq = q;
@@ -122,7 +125,20 @@ export function pedestrianFlow(canStep) {
           brake = min(brake, max(0, (ahead - .62) / .95));
       }
     }
-    if (!turn && brake === 1 && !shoulder) {
+    // Two people coming by on both sides: dodging each in turn is a tremble. Keep to one side of a pair
+    // walking together, and let two strangers pass by going straight and slowing down for them.
+    if (min(left, right) > .5 * max(left, right) && !stopped && tq !== visitor && !shoulder)
+      turn = tq.pair && !me.pair && me.avQ ? me.avS * abs(turn) : 0;
+    // Already squeezed past somebody at arm's length: stand rather than turn round to dodge the next one.
+    else if (still && tq && tq !== me.by && brake < .3 && !stopped && tq !== visitor && !shoulder && turn * me.avS < 0) { turn = 0; tq = me.by; }
+    if (tq) me.by = tq; else if (!still) me.by = null;
+    // People slow at once but pick up their pace over about .4 s (estimated). Somebody on the edge of
+    // being in the way would otherwise stop and start this walker every other frame.
+    me.room = brake = me.by && !shoulder ? min(brake, me.room + 2.5 * dt) : brake;
+    // The same for the sidestep: ease into it and out of it (about .12 s, estimated), at once for the player.
+    const ease = shoulder || tq === visitor ? 1 : min(1, 8 * dt);
+    if (!turn && brake === 1 && !shoulder && abs(me.lean) < .1) {
+      me.lean = 0;
       me.avQ = me.passX = null;
       me.blocked = 0; me.yielding = false;
       me.fx = fx; me.fz = fz; me.scale = 1;
@@ -140,10 +156,13 @@ export function pedestrianFlow(canStep) {
       if (me.avQ === tq) turn = abs(turn) * me.avS;
       else { me.avQ = tq; me.avS = turn > 0 ? 1 : -1; }
     } else if (!turn) me.avQ = null;
+    // Round a standing person too, unless they are clearly on that side.
+    else if (me.avQ === tq && offset < .35) turn = abs(turn) * me.avS;
+    else { me.avQ = tq; me.avS = turn > 0 ? 1 : -1; }
     let side = 0;
     if (!stopped || !me.headingX && !me.headingZ) me.passX = null;
     const minTurn = .12;
-    if (turn) {
+    if (turn || me.lean) {
       // 보도 끝에 멈춰 있는 사람은 바로 옆 한 걸음이 열려 있어도 지나갈 폭이
       // 부족할 수 있다. 아직 거리가 있을 때 그 사람 옆의 통과 공간을 확인한다.
       if (stopped && me.passX === stopped.x && me.passZ === stopped.z) {
@@ -158,6 +177,7 @@ export function pedestrianFlow(canStep) {
           turn = -turn;
         }
       }
+      turn = me.lean += (turn - me.lean) * ease;
       // 보도 가장자리에서는 옆걸음을 줄인다. 이미 비켜선 사람 쪽으로 방향을 뒤집지 않는다.
       const look = max(.15, speed * dt), forward = max(.25, brake);
       for (let s = turn; abs(s) > minTurn; s *= .5) {
@@ -165,7 +185,7 @@ export function pedestrianFlow(canStep) {
         const x = me.x + fx * forward * d, z = me.z + fz * forward * d;
         if (canStep(x - fz * s * d, z + fx * s * d, a)) { side = s; break; }
         if (offset < .1 && canStep(x + fz * s * d, z - fx * s * d, a)) {
-          side = -s;
+          side = me.lean = -s; me.avS = -me.avS;
           // On a skew crossing the normal passing side can face a red
           // signal. Keep the safe side until past the person at the kerb.
           if (stopped && a.xg === 1) {
@@ -208,7 +228,8 @@ export function pedestrianFlow(canStep) {
     const inv = 1 / (sqrt(forward * forward + side * side) || 1);
     me.fx = (fx * forward - fz * side) * inv;
     me.fz = (fz * forward + fx * side) * inv;
-    me.scale = side ? .72 + .28 * brake : brake;
+    // Pace grows with the sidestep, so that a slight one never switches between standing and .72.
+    me.scale = brake + .72 * (1 - brake) * min(1, abs(side) * 2);
     return me;
   }
   return { frame, steer };

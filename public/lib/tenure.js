@@ -28,13 +28,13 @@ const sidoOf = regId => TENURE_SIDO[regId === 'gangnam' ? 'seoul' : regId] || TE
 //   자가: 2025년 주택소유통계(국가데이터처 2026-11-16) 가구주 30세 미만 9.0%, 50대 65.9, 60대 68.4, 70대 71.2, 1인 가구 32.9, 2인 67.9(소유 449.8만 / 662.4만 가구).
 //     30대 36, 40대 58, 80세 이상 68, 3인 이상 75.3(나머지 가구로 계산)은 추정. 전국 값을 서울 자가 42.0% 로 옮겨 거리 시민의 나이와 가구원 수 분포에서 함께 맞춘 로그 승산
 //   전세 / 월세: 2026년 3분기 가계동향조사 1인 가구(세계일보 2026-11-29 분석) 20대 18.0 / 75.0, 30대 24.1 / 57.7. 나머지는 서울 합계가 그대로이게
-export const OWN_AGE = [-2.25, -.96, -.1, .34, .62, .89, .69], OWN_SIZE = [-1.16, .51, .65], JEONSE_SOLO = [.47, .82], JEONSE_REST = 1.14;
+export const OWN_AGE = [-2.33, -1.04, -.18, .26, .54, .81, .61], OWN_SIZE = [-1.16, .51, .65], JEONSE_SOLO = [.47, .82], JEONSE_REST = 1.14;
 /** [가구주 나이대(0: 30세 미만 ... 6: 80세 이상), 가구원 수(0: 1인, 1: 2인, 2: 3인 이상)]. 나이나 가구를 모르면 null */
 export function homeGroup(n) {
   const ft = String(n?.family_type || ''), age = +n?.age;
   if (!ft || !(age > 0)) return null;
   const sz = /혼자|1인 가구/.test(ft) ? 0 : /^부부 가구$|^배우자와 거주$|2인 가구|^(어머니|아버지|자녀|손자녀|형제자매)와 (거주|동거)/.test(ft) ? 1 : 2;
-  const parents = sz && (age < 40 && /부모|어머니|아버지/.test(ft) || age < 30 && /^[3-9]인/.test(ft)) || age < 19; /* 부모 집: 집 주인은 한 세대 위 */
+  const parents = sz && (age < 40 && /부모|어머니|아버지/.test(ft) || (age < 30 && /^[3-9]인/.test(ft) && n.marital_status !== '배우자있음' || age < 40 && /^[2-9]인/.test(ft) && n.marital_status === '미혼')) || age < 19; /* 부모 집: 집 주인은 한 세대 위 */
   return [Math.min(6, Math.max(0, Math.floor((age + (parents ? 31 : 0)) / 10) - 2)), sz];
 }
 /** 시도(regId)와 거처 종류(ht), 시민(n)의 나이와 가구에서 점유 형태 확률 [자가, 전세, 월세, 무상] (합 1) */

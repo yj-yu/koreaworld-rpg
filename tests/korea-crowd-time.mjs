@@ -97,10 +97,11 @@ for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(global
 const { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } = THREE;
 globalThis.__koopLib = { THREE, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh, loadGlbGeometries, wanted, lifeText, FleetSpecs, T3: { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } };
 const { createNpcManager } = await import('../public/npc/npc.js');
+const { farWalkers } = await import('./helpers/far-walkers.mjs');
 // a camera for the citizens' out-of-view checks (borrowed people appear only where it does not look)
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3000); camera.position.set(st.pos.x, 1.7, st.pos.z); camera.lookAt(st.pos.x, 1.7, st.pos.z - 10); camera.updateMatrixWorld();
 let lowSpec = process.env.NPC_LOW_BOOT === '1';
-const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => lowSpec, () => {});
+const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => lowSpec, () => {}, farWalkers);
 await npc.readyPromise;
 
 // Check the same clock override traffic uses, before the simulation starts advancing.
@@ -207,15 +208,13 @@ lowSpec = true;
 await frames(30);
 const lite = npc.countInView(), n = npc.refreshCount;
 assert.ok(lite.lowSpec && !lite.hidden && lite.crowd > 0 && lite.crowd <= 7 && lite.active <= 5);
-assert.ok(npc.meshes.some(m => m.visible && m.count > 0) && npc.meshes.every(m => !m.castShadow));
-const versions = npc.meshes.map(m => m.instanceMatrix.version);
-await frames(1);
-npc.meshes.forEach((m, i) => assert.equal(m.instanceMatrix.version - versions[i], +m.visible));
+const posed = () => npc.active.concat(npc.crowd).some(a => npc.visualPose(a));
+assert.ok(posed(), 'the pose of a body is known for the people in view');
 await frames(30);
 assert.ok(npc.refreshCount - n < 3, 'quality changes do not rebuild the crowd each frame');
 lowSpec = false;
 await frames(30);
-assert.ok(npc.countInView().crowd > 7 && npc.meshes.every(m => m.castShadow));
-console.log('[PASS] 4. low spec: ' + lite.active + ' named, ' + lite.crowd + ' walkers; one upload per mesh, normal density restored');
+assert.ok(npc.countInView().crowd > 7 && posed());
+console.log('[PASS] 4. low spec: ' + lite.active + ' named, ' + lite.crowd + ' walkers; normal density restored');
 console.log('=== KOREA CROWD TIME TESTS PASSED ===');
 process.exit(0);

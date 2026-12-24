@@ -14,7 +14,7 @@ import { SPREAD, WANTED, drivingCars, movingLamps, screens, stillLamps } from '.
 
 const UP = 1000; // metres from the glow light to the ground under the viewer, as in street-glow.js
 const WALK = 16, SIGHT = 165, FADE = 35; // metres: walk before still lamps are sorted again, reach of single lamps, hand-over to the map
-const STRENGTH = 18; // as in street-glow.js: the light of one street lamp on the pavement below it
+const STRENGTH = 4.5; // as in street-glow.js: the light of one street lamp on the pavement below it
 const STORAGE = 3; // AttributeType.STORAGE of Three, which it does not export
 
 const grid = createClusters();

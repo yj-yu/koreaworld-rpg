@@ -1,19 +1,28 @@
 
-/* Wet asphalt is as dark by lamp light as by day: road.1 eases the wet darkening by .35 at night, which left a rained-on road pale grey under the lamps. Restore the day ratio (.78 film, .66 puddle) before the night light reads the colour. */
-diffuseColor.rgb*=1.-uNight*uWet*rdAsp*(1.-rdSn)*mix(.09,.15,rdPud);
-/* Rained-on paving blocks and kerbs: porous concrete soaks water and reads about a third darker (road.1 alone took off 13 %, so the pavement looked dry beside a wet road). .26 film to .32 pooled is an estimate; with road.1 the wet block is about .64 of dry. */
-if(isWalk>.5)diffuseColor.rgb*=1.-uWet*(1.-rdSn)*mix(.26,.32,rdPud);
+/* Wet asphalt is as dark by lamp light as by day: road.1 eases the wet darkening by .35 at night, which left a rained-on road pale grey under the lamps. Restore the day ratio (.64 film, .52 puddle) before the night light reads the colour. */
+diffuseColor.rgb*=1.-uNight*uWet*rdAsp*(1.-rdSn)*mix(.16,.24,rdPud);
+/* Rained-on paving blocks and kerbs: porous concrete soaks water and reads about a third darker (road.1 alone takes off 22 %, so the pavement looked dry beside a wet road). .18 film to .24 pooled is an estimate; with road.1 the wet block is about .64 of dry. */
+if(isWalk>.5)diffuseColor.rgb*=1.-uWet*(1.-rdSn)*mix(.18,.24,rdPud);
+/* Soaked blocks: with the film above a wet face is about .44 of dry, uneven from block to block, and the joints hold water after the faces have shed it (about .31). Wet to dry albedo near one half for porous concrete follows Lekner and Dorf 1988 (https://doi.org/10.1364/AO.27.001278); .24, its .2 spread and .2 for the joints are estimates. */
+if(isWalk>.5)diffuseColor.rgb*=(1.-wetHere*(1.-rdSn)*(.24+.2*(mac-.5)))*(1.-.2*wetHere*(1.-rdSn)*clamp(-9.*walkHeight,0.,1.));
 if(uNight>.3){
   float wash=S(.30,.93,uNight);
   float rdFill=rdDet>=9.5?1.:0.;
   if(rdDet>1.5&&rdDet<5.5)rdFill=mix(.70,.52,rdWet)*(1.-.25*rdSn);
-  rdSpill+=vec3(.049,.055,.071)*(.43+.65*mac)*rdFill;
+  // Sky glow on asphalt and paint, on top of the ground fill every surface takes (environment.js groundFill). At .049,.055,.071 an
+  // unlit carriageway read 54 on screen, blue, beside 30 to 33 for a yard with the fill alone, and Gangnam-daero under its lamps 76
+  // against 35 to 69 on a night photograph (https://commons.wikimedia.org/wiki/File:Gangnam-daero.jpg). Now 39 and 60. The wide road
+  // term of road.1 (ambient) came down with it. Estimates (추정).
+  rdSpill+=vec3(.015,.017,.021)*(.43+.65*mac)*rdFill;
   // From the air: alleys and pavements beyond the reach of the placed alley lamps (estimate, one weak lamp every 35 m or so).
   if(rdDet<.5){
     float away=S(120.,260.,length(vR01W-cameraPosition))*S(20.,90.,cameraPosition.y-vR01W.y),lane=trN(r03(vR01L.xz,1./19.,1024.)+3.7);
     rdSpill+=vec3(1.,.74,.48)*(away*(.10+.95*lane*lane));
   }
-  vec3 bounce=mix(vec3(.092,.063,.043),vec3(.067,.079,.101),mac)*isWalk;
+  // Light that paving takes back from lit walls and windows beside it, lamp or no lamp. Fitted when lamps were four times as strong
+  // (street-glow.js STRENGTH 18): unlit paving read 49 to 56, as bright as asphalt under an alley lamp. Half of it leaves unlit
+  // paving at 42 to 48, just above unlit asphalt (estimate, 추정).
+  vec3 bounce=mix(vec3(.046,.0315,.0215),vec3(.0335,.0395,.0505),mac)*isWalk;
   totalEmissiveRadiance+=wash*(rdSpill*(.18+diffuseColor.rgb*5.6)+bounce*diffuseColor.rgb*2.);
 }
 totalEmissiveRadiance+=rdStud*S(.12,.65,uNight)*1.45;\

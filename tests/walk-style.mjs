@@ -1,9 +1,11 @@
-// 걸음걸이 개성(public/npc/walk-style.js): 스타일 번호 인코딩, 사람마다 고르는 비율, 군중 셰이더 팔 행렬의 수학을 브라우저 없이 확인한다.
-// 셰이더 팔 계산은 같은 식을 JS로 따라 해서 walk-bones.bin 위에서 관절이 붙어 있는지, 팔 흔들기 폭이 스타일 순서대로인지 본다.
+// 걸음걸이 개성(public/npc/walk-style.js): 스타일 번호 인코딩, 사람마다 고르는 비율, 버릇과 소지품의 몫을 브라우저 없이 확인한다.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import * as T from 'three';
-import { STYLES, STY, styPose, styOf, pickStyle, phoneShare, crowdPerson, walkStyleShader, nearPose, bakeArmStyles, BAKED, BAKE_WIDTH, strideOf, paceOf, neutralPhases, switchOk, ROWS, styBlend, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeRate, smokeBeat, sleeveShare, longSleeve, SLEEVE, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, crossOk, takeoutCup, crossLook, HOME_CARE, careK } from '../public/npc/walk-style.js';
+import { STYLES, STY, styPose, pickStyle, phoneShare, crowdPerson, nearPose, strideOf, paceOf, switchOk, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeRate, smokeBeat, sleeveShare, longSleeve, SLEEVE, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, crossOk, takeoutCup, crossLook, HOME_CARE, careK } from '../public/npc/walk-style.js';
+
+// styPose를 푸는 식 (walk-style.js 설명, PC판): 스타일 번호, 섞는 중인 직전 스타일과 무게
+const parts = y => { const u = (y - Math.floor(y + .5)) / .38 * 64, a = (u - Math.floor(u)) * 16, b = (a - Math.floor(a)) * 16; return [a, b, (b - Math.floor(b)) * 8].map(v => Math.floor(v)); };
+const styOf = y => parts(y)[0] & 15, styBlend = y => { const [, p, w] = parts(y); return [p & 15, w / 7]; };
 
 // 1. 인코딩: 자세 경계(0.5)와 번호가 그대로 남는다
 for (let s = 0; s < 16; s++) for (const q of [0, .2, .49, .4999, .5, .51, .8, .99]) for (const mode of [-1, 0, 1, 2]) {
@@ -57,137 +59,12 @@ const cp = crowdPerson('kr-senior-m', 123);
 assert.ok(cp.age > 60 && cp.male && cp.cane);
 assert.ok(nearPose(STY.power, .25).a && nearPose(STY.plain, .25) === null);
 
-// 3. 팔 행렬 굽기(walk-bones.bin)와 셰이더 패치: 관절이 붙어 있는지, 팔 흔들기 폭이 스타일 순서대로인지
-const tpl = JSON.parse(fs.readFileSync('public/data/npc/templates.json'));
-const man = JSON.parse(fs.readFileSync('public/models/citizens/manifest.json')), ba = man.boneAnimation, ids = man.archetypes.map(a => a.id);
-const raw = new Int16Array(Uint8Array.from(fs.readFileSync('public/' + ba.file)).buffer);
-const f32 = new Float32Array(raw.length + 720);
-for (let i = 0; i < raw.length; i++) f32[i] = raw[i] / ba.quantScale;
-for (let i = 0; i < tpl.grip.length; i++) f32[raw.length + i] = tpl.grip[i] / ba.quantScale;
-const t0 = performance.now(), baked = bakeArmStyles(f32, ba.texWidth, ids, f32.subarray(raw.length)), bakeMs = performance.now() - t0;
-assert.equal(baked.length, BAKE_WIDTH * 4 * ROWS * ids.length * 16);
-assert.ok(bakeMs < 400, 'bake time ' + bakeMs);
-// A streamed crowd receives styles in batches. Scratch matrices must never
-// alias a cached pose or change rows already emitted for another archetype.
-{
-  const grip = f32.subarray(raw.length), cache = {};
-  const out = bakeArmStyles(f32, ba.texWidth, ids, grip, { raw: true });
-  for (const s of STYLES.keys()) for (let a = 0; a < ids.length; a += 3) {
-    const arches = [a, a + 1, a + 2].filter(i => i < ids.length);
-    bakeArmStyles(f32, ba.texWidth, ids, grip, { styles: [s], arches, out, cache });
-  }
-  assert.deepEqual(new Uint8Array(out.buffer), new Uint8Array(baked.buffer));
-}
-const M4 = (row, b) => { const o = (row * ba.texWidth + b * 3) * 4; return new T.Matrix4().set(...f32.subarray(o, o + 12), 0, 0, 0, 1); };
-const W4 = (s, ar, c, b) => { const o = (((s * ids.length + ar) * ROWS + c) * BAKE_WIDTH + BAKED.indexOf(b) * 3) * 4; return new T.Matrix4().set(...baked.subarray(o, o + 12), 0, 0, 0, 1); };
-// plain에 가방도 지팡이도 없으면 원래 걷기 행과 같다
-for (let c = 0; c < ROWS; c++) for (const b of BAKED) assert.ok(W4(0, ids.indexOf('kr-youth-m'), c, b).equals(M4(ids.indexOf('kr-youth-m') * 48 + c, b)), 'plain is the raw walk');
-for (let c = 0; c < 16; c++) for (const b of [11, 12, 13]) assert.ok(W4(STY.lively, ids.indexOf('kr-senior-m'), c, b).equals(M4(ids.indexOf('kr-senior-m') * 48 + c, b)), 'cane arm untouched');
-// 관절 위치(바인드 공간)는 grip 행의 어깨, 팔꿈치, 손목
-const jointAt = (ar, L, k) => { const n2 = 2 * ar + (L ? 0 : 1), o = raw.length + (Math.floor(n2 / 8) * ba.texWidth + n2 % 8 * 7 + k) * 4; return new T.Vector3(f32[o], f32[o + 1], f32[o + 2]); };
-let worstGap = 0;
-const swingOf = {};
-for (const [ar, id] of ids.entries()) for (let s = 0; s < 16; s++) {
-  let lo = Infinity, hi = -Infinity;
-  for (let c = 0; c < 16; c++) {
-    for (const L of [true, false]) {
-      const sb = L ? 6 : 10, chain = [M4(ar * 48 + c, sb), ...[1, 2, 3].map(k => W4(s, ar, c, sb + k))];
-      for (let k = 0; k < 3; k++) { const j = jointAt(ar, L, k); worstGap = Math.max(worstGap, j.clone().applyMatrix4(chain[k]).distanceTo(j.clone().applyMatrix4(chain[k + 1]))); }
-    }
-    const z = jointAt(ar, true, 2).applyMatrix4(W4(s, ar, c, 9)).z;
-    lo = Math.min(lo, z); hi = Math.max(hi, z);
-  }
-  (swingOf[id] ||= {})[STYLES[s][0]] = +(hi - lo).toFixed(3);
-}
-assert.ok(worstGap < .006, 'arm joints stay attached, worst gap ' + worstGap);
-// 다리와 머리: 관절(원래 장면들에서 최소제곱으로 구한 점)이 붙어 있고, 보폭 배 순서대로 발목이 앞뒤로 움직이며, 발이 바닥에 크게 묻히지 않는다
-const jLS = (ar, p, c) => {
-  const A = new T.Matrix3().set(0, 0, 0, 0, 0, 0, 0, 0, 0), v = new T.Vector3(), m = new Array(9).fill(0);
-  for (let f = 0; f < 20; f++) { const P = M4(ar * 48 + f, p).elements, C = M4(ar * 48 + f, c).elements; for (let r = 0; r < 3; r++) { const a = [P[r] - C[r], P[4 + r] - C[4 + r], P[8 + r] - C[8 + r]], b = C[12 + r] - P[12 + r]; for (let i = 0; i < 3; i++) { v.setComponent(i, v.getComponent(i) + a[i] * b); for (let k = 0; k < 3; k++) m[i * 3 + k] += a[i] * a[k]; } } }
-  return v.applyMatrix3(A.set(...m).invert());
-};
-let legGap = 0, sink = 0;
-const ankle = {};
-for (const [ar, id] of ids.entries()) {
-  const J = { 5: jLS(ar, 4, 5), 15: jLS(ar, 14, 15), 16: jLS(ar, 15, 16), 18: jLS(ar, 17, 18), 19: jLS(ar, 18, 19) };
-  let raw0 = Infinity;
-  for (let c = 0; c < 16; c++) raw0 = Math.min(raw0, J[16].clone().applyMatrix4(M4(ar * 48 + c, 16)).y, J[19].clone().applyMatrix4(M4(ar * 48 + c, 19)).y);
-  for (let s = 0; s < 16; s++) {
-    let lo = Infinity, hi = -Infinity, low = Infinity;
-    for (let c = 0; c < 16; c++) {
-      for (const [p, b] of [[4, 5], [15, 16], [18, 19]]) { const P = b === 5 ? M4(ar * 48 + c, 4) : W4(s, ar, c, p); legGap = Math.max(legGap, J[b].clone().applyMatrix4(P).distanceTo(J[b].clone().applyMatrix4(W4(s, ar, c, b)))); }
-      const a = J[16].clone().applyMatrix4(W4(s, ar, c, 16)), b2 = J[19].clone().applyMatrix4(W4(s, ar, c, 19));
-      lo = Math.min(lo, a.z); hi = Math.max(hi, a.z); low = Math.min(low, a.y, b2.y);
-    }
-    sink = Math.max(sink, raw0 - low);
-    (ankle[id] ||= {})[STYLES[s][0]] = +(hi - lo).toFixed(3);
-  }
-}
-assert.ok(legGap < .01, 'leg and head joints stay attached, worst gap ' + legGap);
-assert.ok(sink < .03, 'feet sink below the raw walk by at most 3 cm, got ' + sink);
-for (const [id, w] of Object.entries(ankle)) assert.ok(w.power > w.plain && w.plain > w.screen && w.screen > w.shuffle, id + ' stride order ' + JSON.stringify(w));
+// 3. 보폭과 속도, 팔짱 끼는 원형, 스타일을 바꿔도 되는 때
 for (let s = 0; s < 16; s++) assert.ok(Math.abs(strideOf(s) * 1 - STYLES[s][6]) < 1e-9 && paceOf(s) <= 1 && paceOf(s) > .8);
-// 자세 행: 주머니 손은 엉덩이 옆, 뒷짐 손은 등 뒤, 화면 손은 가슴 앞, 화면 볼 때 고개를 숙인다
-const om = ids.indexOf('kr-youth-m');
-const wristAt = (s, L, c = 4) => jointAt(om, L, 2).applyMatrix4(W4(s, om, c, L ? 9 : 13));
-const shoulderAt = L => jointAt(om, L, 0).applyMatrix4(M4(om * 48 + 16, L ? 7 : 11));
-for (const L of [true, false]) {
-  const sh0 = shoulderAt(L), pk = wristAt(STY.pocket, L), bh = wristAt(STY.behind, L);
-  assert.ok(pk.y < sh0.y - .3 && pk.y > wristAt(0, L).y - .05 && pk.z > sh0.z - .05 && Math.abs(pk.x) < Math.abs(sh0.x) + .06, 'pocket hand at the hip ' + pk.toArray());
-  assert.ok(bh.z < sh0.z - .08 && bh.y < sh0.y - .25 && Math.abs(bh.x) < Math.abs(sh0.x), 'hands behind the back ' + bh.toArray());
-}
-const sc = wristAt(STY.screen, true), sh0 = shoulderAt(true);
-assert.ok(sc.z > sh0.z + .15 && sc.y > wristAt(0, true).y + .15 && sc.y < sh0.y, 'screen hand in front of the chest ' + sc.toArray());
-// 팔짱: 서 있는 조용한 걸음(reserved)은 두 손목이 몸 가운데를 건너 반대쪽 가슴 아래 앞에 온다. 걷는 동안과 가방 든 원형은 그대로
-for (const L of [true, false]) {
-  const cr = wristAt(STY.reserved, L, 17), shq = shoulderAt(L), wk = wristAt(STY.reserved, L, 4);
-  assert.ok(Math.sign(cr.x) === -Math.sign(shq.x) && cr.z > shq.z + .05 && cr.y < shq.y - .1 && cr.y > wristAt(0, L, 17).y + .2, 'standing reserved arms crossed ' + cr.toArray());
-  assert.ok(Math.sign(wk.x) === Math.sign(shq.x), 'walking reserved arms swing at the sides');
-}
-{ const of = ids.indexOf('kr-office-m'); assert.ok(W4(STY.reserved, of, 17, 9).equals(M4(of * 48 + 17, 9)) || !crossOk('kr-office-m'), 'bag archetype keeps its arms'); assert.ok(!crossOk('kr-office-m') && crossOk('kr-youth-m') && !crossOk('kr-senior-m')); }
-const nose = (s, c = 4) => new T.Vector3(0, 0, 1).transformDirection(W4(s, om, c, 5));
-if (process.env.WS_DBG) console.log('nose', nose(STY.screen).toArray(), nose(0).toArray(), nose(STY.low).toArray());
-assert.ok(nose(STY.screen).y < nose(STY.plain).y - .25, 'head down over the screen');
-for (const [id, w] of Object.entries(swingOf)) {
-  assert.ok(w.lively > w.plain && w.plain > w.reserved && w.reserved > w.shuffle && w.shuffle > w.pocket, id + ' swing order ' + JSON.stringify(w));
-  assert.ok(w.pocket < .3 * w.plain && w.behind < .3 * w.plain, id + ' still hands');
-}
-const sh = { vertexShader: T.ShaderLib.standard.vertexShader, uniforms: {} };
-for (const q of tpl.ui.gl.slice(0, 4)) sh.vertexShader = sh.vertexShader.replace(...q);
-const { blendPoses } = await import('../public/npc/gait.js');
-const geo = (await import('../public/npc/npc-geo.js')).create(T);
-blendPoses(sh, true); geo.blink(sh); geo.look(sh); walkStyleShader(sh, { value: null }, ids.length);
-assert.match(sh.vertexShader, /void bM0\(int b,int y0,int y1,float f,out vec4 r0,out vec4 r1,out vec4 r2\)\{\nint x=b\*3;\nint upper=/, 'grip code stays in the raw fetch');
-assert.match(sh.vertexShader, /_bw\(x,\(_sty\(\)\*9\+ar\)\*20,c,c1,f,r0,r1,r2\)/);
-assert.match(sh.vertexShader, /if\(_pw\.y>0\.\)/, 'blends with the previous style');
-assert.match(sh.vertexShader, /b==5\|\|b>=7&&b!=10/, 'head, arms and legs read the baked rows');
-assert.ok(sh.uniforms.uSw.value.length === 16 && sh.uniforms.uW);
-assert.ok((sh.vertexShader.match(/_h3\.z/g) || []).length >= 2, 'sway pivots at the waist');
-// 3a. 서 있을 때(Idle 16~19행): plain은 원래 Idle, 뒷짐과 주머니는 자세를 유지하고 다리는 그대로다
-for (let c = 16; c < 20; c++) {
-  const ar = ids.indexOf('kr-youth-m');
-  for (const b of [7, 8, 9, 14, 15, 16]) assert.ok(W4(STY.lively, ar, c, b).equals(M4(ar * 48 + c, b)), 'idle rows ignore swing and stride');
-  for (const b of [14, 15, 16, 17, 18, 19]) assert.ok(W4(STY.behind, ar, c, b).equals(M4(ar * 48 + c, b)), 'idle legs untouched');
-  const wr = jointAt(ar, true, 2).applyMatrix4(W4(STY.behind, ar, c, 9)), sh1 = jointAt(ar, true, 0).applyMatrix4(M4(ar * 48 + 16, 7));
-  assert.ok(wr.z < sh1.z - .08, 'standing with hands behind the back');
-}
-
-// 3b. 스타일을 바꾸는 순간 튀는 폭: 팔다리가 몸 옆을 지나는 위상(switchOk)에서 바꾸면 아무 때나 바꿀 때보다 손목이 덜 튄다(흔들기 폭만 다른 스타일끼리).
-// 달리기 팔(brisk, power)로 바뀔 때 팔꿈치 굽힘은 위상과 무관하게 7~11 cm 튄다(남은 약점).
-neutralPhases(f32, ba.texWidth, ids);
-const swingSt = (process.env.WS_SET || 'plain,reserved,lively,shuffle,stroll,low,tired,heavy,swagger').split(',').map(n => STY[n]);
-let popAny = 0, popOk = 0;
-const Wi = (s, ar, q, b) => { const c = q >> 2, f = (q & 3) / 4, A = W4(s, ar, c, b).elements, B = W4(s, ar, (c + 1) % 16, b).elements; return new T.Matrix4().fromArray(A.map((v, i) => v + (B[i] - v) * f)); };
-for (const [ar] of ids.entries()) for (let q = 0; q < 64; q++) {
-  let worst = 0;
-  for (const a of swingSt) for (const b of swingSt) for (const [b2, L, k] of [[9, true, 2], [13, false, 2]]) worst = Math.max(worst, jointAt(ar, L, k).applyMatrix4(Wi(a, ar, q, b2)).distanceTo(jointAt(ar, L, k).applyMatrix4(Wi(b, ar, q, b2))));
-  popAny = Math.max(popAny, worst);
-  if (switchOk(ids[ar], q / 64)) popOk = Math.max(popOk, worst);
-}
-assert.ok(popOk < .45 * popAny, `switch pop at the neutral phase ${popOk} vs any phase ${popAny}`);
-let okShare = 0; for (let i = 0; i < 1000; i++) okShare += switchOk('kr-office-m', i / 1000);
-assert.ok(okShare > 90 && okShare < 160, 'two windows per cycle ' + okShare);
-assert.ok(switchOk('kr-office-m', .37, false), 'standing switches at once');
+assert.ok(!crossOk('kr-office-m') && !crossOk('kr-senior-m') && !crossOk(undefined) && crossOk('kr-youth-m'), 'hands full, no crossed arms');
+let okShare = 0; for (let i = 0; i < 1000; i++) okShare += switchOk(i / 1000);
+assert.ok(okShare > 200 && okShare < 260 && switchOk(.25) && switchOk(.75) && !switchOk(0) && !switchOk(.5), 'two windows per cycle ' + okShare);
+assert.ok(switchOk(.0, false), 'standing switches at once');
 
 // 4. 걸음 밖 개성: 서 있을 때 버릇이 성격을 따른다 (불안 높으면 자기 접촉, 외향이면 두리번, 성실하면 시계)
 const { idleCue } = await import('../public/npc/gait.js');
@@ -263,19 +140,12 @@ assert.ok(freezing.f('rub') + freezing.f('warm') > .3 && mild.f('rub') + mild.f(
   const up = smokeBeat(1)[0], down = smokeBeat(5)[0], puff = smokeBeat(3)[1];
   assert.ok(up === 1 && down === 0 && puff > .4 && puff < .6 && smokeBeat(1)[1] < 0 && smokeBeat(-10)[0] >= 0, 'smoke beat ' + [up, down, puff]);
 }
-// 긴소매: 체감 8도 아래 모두, 간절기 85%, 여름 12%. 군중 셰이더와 근거리 아바타가 같은 해시로 같은 사람을 고른다
+// 긴소매: 체감 8도 아래 모두, 간절기 85%, 여름 12%. 사람마다 정해진 해시로 고른다
 {
   assert.ok(sleeveShare(-3) === 1 && sleeveShare(15) === .85 && sleeveShare(28) === .12 && sleeveShare(NaN, 12) === 1 && sleeveShare(NaN, 7) === .12, 'sleeve share');
   const share = v => { SLEEVE.value = v; let k = 0; for (let i = 0; i < 20000; i++) { const h = Math.imul(i + 1, 2654435761) >>> 0; k += longSleeve([(h & 0xffffff) * (i & 1 ? -1 : 1), 0, (Math.imul(h, 0x9e3779b1) >>> 8) * (i & 2 ? -1 : 1)]) ? 1 : 0; } return k / 20000; };
   const m = share(.85), s = share(.12), w = share(1); SLEEVE.value = 1;
   assert.ok(Math.abs(m - .85) < .03 && Math.abs(s - .12) < .03 && w === 1 && !longSleeve(null), 'long sleeve hash ' + [m, s, w]);
-  const sh = { uniforms: {}, vertexShader: '#include <common>\nvoid bM(int b,int y0){}\nint _k=int(aCls+.5);bc=_k==1?_lk(aLk.x):x;\n#include <begin_vertex>\ntransformed=vec3(dot(_r0,_p4),dot(_r1,_p4),dot(_r2,_p4));', fragmentShader: '' };
-  walkStyleShader(sh, { value: null, image: {} }, 9);
-  assert.ok(sh.uniforms.uSlv === SLEEVE && sh.vertexShader.includes('mod(abs(aLk.z),997.)') && sh.vertexShader.includes('uniform float uSlv;uniform float uPad;') && sh.uniforms.uPad === PAD && sh.vertexShader.includes('transformed+=normal*uPad'), 'sleeve shader patch');
-  // 손목 고리(손 본이 주인, 둘째가 아래팔)까지 소매: 반팔 원형 3, 4, 6, 7, 8번만. 정장과 후드(0, 1, 2, 5번)는 손이 옷 색으로 물들면 안 된다
-  assert.ok(sh.vertexShader.includes('(_b0==9||_b0==13)&&_b1==_b0-1&&(_ar==3||_ar==4||_ar>5)') && sh.vertexShader.includes('int _ar=int(aAnim.z+.25);'), 'sleeve reaches the wrist ring');
-  assert.ok(sh.uniforms.uMsk === MASK && sh.vertexShader.includes('if(_k==8&&!_msk||'), 'mask shader patch');
-  assert.ok(sh.vertexShader.includes(`_k==9&&_sty()!=${STY.call}&&_sty()!=${STY.screen})transformed=vec3(0.,1.2,0.)`), 'phone shown only for call and screen walkers');
   assert.ok(maskShare(-2, 12) === .1 && maskShare(25, 7) === .05 && Math.abs(maskShare(-2, 12, 2) - .3) < 1e-9 && Math.abs(maskShare(-2, 12, 3) - .45) < 1e-9, "mask share");
   { MASK.value = .1; let k = 0; for (let i = 0; i < 20000; i++) { const h = Math.imul(i + 1, 2654435761) >>> 0; k += masked([h & 0xffffff, Math.imul(h, 0x85ebca6b) >>> 8, 0]) ? 1 : 0; } assert.ok(Math.abs(k / 2e4 - .1) < .02, 'mask hash share ' + k / 2e4); }
   assert.ok(padOf(-2) === .022 && padOf(15) === .006 && padOf(28) === 0 && padOf(NaN, 1) === .022, 'winter padding');
@@ -286,11 +156,8 @@ assert.ok(freezing.f('rub') + freezing.f('warm') > .3 && mild.f('rub') + mild.f(
   assert.ok(Math.abs(k / n - .45 * .65) < .03, 'couple hold share ' + k / n);
   for (let i = 0; i < 500; i++) { const a = Math.imul(i + 1, 2654435761) >>> 0, b = Math.imul(i + 3, 97) >>> 0; assert.ok(!coupleHold(a, b, 27, 29, true, true, 'social_chat', 5) && !coupleHold(a, b, 22, 38, true, false, 'social_chat', 5) && !coupleHold(a, b, 27, 29, true, false, 'commute_transit', 5) && !coupleHold(a, b, 52, 50, true, false, 'park_leisure', 5)); }
 }
-console.log('[PASS] walk styles: encoding, phone share', phone.toFixed(3), 'cold pockets', cold(STY.pocket).toFixed(3), 'joint gap', worstGap.toFixed(4), 'leg gap', legGap.toFixed(4), 'sink', sink.toFixed(3), 'm, bake', bakeMs.toFixed(0), 'ms');
-console.log('  switch pop wrist (m) any phase', popAny.toFixed(3), 'neutral', popOk.toFixed(3));
+console.log('[PASS] walk styles: encoding, phone share', phone.toFixed(3), 'cold pockets', cold(STY.pocket).toFixed(3));
 console.log('  idle habits self-touch anxious/calm', anx.self.toFixed(2), calm.self.toFixed(2), 'look extra/intro', extra.look.toFixed(2), intro.look.toFixed(2));
-console.log('  ankle stride (m):', JSON.stringify(ankle['kr-office-m']));
-console.log('  left wrist swing (m):', JSON.stringify(swingOf['kr-office-m']));
 
 // 일행 걸음: 혼자 1, 둘 3% 남짓, 셋 7% 남짓 느리게 (Moussaid 2010 맞춤식)
 assert.ok(grpPace(0) === 1 && Math.abs(grpPace(1) - 1.18 / 1.22) < 1e-9 && grpPace(2) < grpPace(1) && grpPace(2) > .92 && grpPace(9) === grpPace(5), 'group pace');
@@ -316,7 +183,7 @@ assert.ok(grpPace(0) === 1 && Math.abs(grpPace(1) - 1.18 / 1.22) < 1e-9 && grpPa
     m += ph(pickStyle(p, { t: 100 })); w += ph(pickStyle(p, { t: 100, wait: true })); }
   assert.ok(w / m > 1.15 && w / m < 1.35, 'waiting phone ratio ' + w / m);
   assert.ok(fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8').includes('wait: !!(a.xg && a.wt > 0)'), 'npc.js passes wait'); }
-// 낮은 해 손 차양: 맑은 날 해 높이 3~18도, 해 쪽으로 걸을 때만. 근거리는 이마 앞(shV), 군중은 비 가림과 같은 빈손 칸을 조금 낮게
-{ const src = fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8'), mo = fs.readFileSync(new URL('../public/avatar/avatar-motion.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('el > .05 && el < .31') && src.includes('sin(a.yaw) * sunLow[0] + cos(a.yaw) * sunLow[1] > .82') && src.includes('if ((a.wet || a.vis) && mv'), 'npc.js sun visor gate');
-  assert.ok(mo.includes('ins.shV = (ins.shV || 0) + ((a.vis && !a.wet') && mo.includes('rotW(wL, _Fw, S[i] * 1.3'), 'near visor pose'); }
+// 낮은 해 손 차양: 맑은 날 해 높이 3~18도, 해 쪽으로 걸을 때만. 손은 이마 앞(shV)
+{ const src = fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('el > .05 && el < .31') && src.includes('sin(a.yaw) * sunLow[0] + cos(a.yaw) * sunLow[1] > .82'), 'npc.js sun visor gate');
+}

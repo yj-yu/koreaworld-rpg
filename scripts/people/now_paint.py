@@ -6,7 +6,7 @@ import garment
 import tops_paint
 from fabric import Sheet, folds
 from more_paint import BODY, across, pocket, pocket_lines, shoulder_tabs
-from tops_paint import Trim, creases, edges, ribbing, zip_line
+from tops_paint import Trim, creases, edges, line, middle, overlap, ribbing, shoulder_pads, zip_line
 
 
 def field(q, base, colour=(.60, .585, .565), cord=.62, pixels=2048):
@@ -85,6 +85,23 @@ def suede(q, base, colour=(.60, .585, .565), metal=(.40, .38, .34), pixels=2048)
     return dict(weave='wool', amt=.22, fuzz=.30, rough=.95)
 
 
+def mac(q, base, colour=(.58, .56, .53), button=(.10, .085, .07), fleck=.06, pixels=2048):
+    """Wool coat that closes up to its turned down collar: a row of buttons, slanted welt pockets and a vent."""
+    q['v'] = q['v'].copy(); shoulder_pads(q, .004); T = Trim(q); overlap(T, .022, .0026); f, _ = middle(q, 'R'); low = f[-1][1]; welt = {}
+    for s, g in (('L', 1), ('R', -1)):
+        a, b = np.array([g * .098, -.425]), np.array([g * .150, -.575]); d = b - a; o = np.array([-d[1], d[0]]) / np.linalg.norm(d); o *= np.sign(o[0] * g) * .028; welt[s] = (a, b, o)
+        T.patch('welt' + s, 'front' + s, [('low', np.array([a, b]), 11), ('b', np.array([b, b + o]), 2), ('top', np.array([b + o, a + o]), 11), ('a', np.array([a + o, a]), 2)], .0026, .013, .002)
+    T.buttons('button', [('lap', [-.0005, f[0][1] - .040 - i * .118]) for i in range(5)], r=.0125, thick=.0036, sides=16); T.done(); colour = np.array(colour)
+    S = Sheet(q, colour, pixels); S.trim = T; S.thread = th = colour * .74; S.noise(.012, .008); S.noise(.0016, fleck); S.noise(.0045, fleck * .5, (1, 3))
+    edges(S, skip=('lap', 'button', 'collar', 'weltL', 'weltR'), ends=('hem', 'wrist'), thread=th, gain=.82, dip=-1., ridge=.35, wide=.011)
+    for s, (a, b, o) in welt.items(): S.shade('front' + s, np.array([a, b]), .012, .64, .004); S.shade('front' + s, np.array([a, b]) + o, .006, .60, .002); z = 'welt' + s; [S.stitches(z, S.inside(z, line(q, z, k), .004), th) for k in ('low', 'top', 'a', 'b')]; [S.shade(z, line(q, z, k), .003, .82, .001) for k in ('low', 'top', 'a', 'b')]
+    B = q['panels']['back'].p; hi, lo = B[abs(B[:, 0]) < .02][:, 1].max(), B[:, 1].min(); v = lo + (hi - lo) * .36; c = np.array([[0, hi], [0, lo]]); S.line('back', c, .0018, -.9, soft=.0007); S.shade('back', c, .005, .84, .0015); l = np.array([[0, v], [0, lo]]); S.line('back', l + [.002, 0], .003, -2., soft=.0007); S.shade('back', l + [.004, 0], .009, .62, .002)
+    e = line(q, 'lap', 'out'); S.stitches('lap', S.inside('lap', e, .006), th); S.shade('lap', e, .003, .84, .001); S.shade('frontR', e - [.003, 0], .012, .60, .003); S.stitches('frontL', middle(q, 'L')[0] + [.040, 0], th)
+    for k in ('start', 'top', 'end'): o = line(q, 'collar', k); S.stitches('collar', S.inside('collar', o, .008), th); S.shade('collar', o, .004, .82, .001)
+    tops_paint.button_face(S, button); S.save(base); q['c'] = T.fold(np.clip(1 + folds(q) * 30, .70, 1.15), ('collar',), .7, .02)[:, None] * np.ones(3)
+    return dict(weave='wool', amt=.8, fuzz=.5, rough=.92)
+
+
 # Block figures on a grid of 5 by 7, corners cut like sewn felt.
 DIGITS = {'2': [(0, 7), (5, 7), (5, 3), (1.6, 3), (1.6, 1.5), (5, 1.5), (5, 0), (0, 0), (0, 4.2), (3.4, 4.2), (3.4, 5.5), (0, 5.5)], '7': [(0, 7), (5, 7), (5, 5.2), (3.0, 0), (1.2, 0), (3.2, 5.4), (0, 5.4)]}
 
@@ -105,4 +122,4 @@ def numbered(q, base, colour=(.62, .605, .585), ink=(.045, .055, .085), text='27
     return dict(weave='knit', amt=.3, fuzz=.2, rough=.95)
 
 
-PAINTS = dict(field=field, shearling=shearling, fur=fur, suede=suede, numbered=numbered)
+PAINTS = dict(field=field, shearling=shearling, fur=fur, suede=suede, numbered=numbered, mac=mac)

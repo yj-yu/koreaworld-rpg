@@ -8,6 +8,13 @@ const lowest = a => { let m = 9; for (let i = 1; i < a.length; i += 3) if (a[i] 
 const joint = (body, name) => body.a.joint[[...body.bones, ...(body.tips || [])].indexOf(name) * 3 + 1];
 const heightOf = (body, b) => body.a.position[b * 3 + 1];
 
+// Tights under a long skirt. All of them was drawn, about eleven thousand triangles, for the hand's breadth of ankle that shows
+// below the hem. With a hem this low the tights are the dyed skin instead (materials.js packSock), from the foot up to SEEN above the
+// hem: above the knee, which is as far as a walking, sitting or lying person shows. Higher up, deep inside the skirt, the leg is
+// bare down from the safety shorts, as under a long skirt in summer: a simplification that only a view from the ground straight up
+// the skirt could tell. LONG and SEEN are estimates (추정). Returns how high the dye goes on the reference body, or 0.
+const LONG = .33, SEEN = .3;
+export function dyedTights(pieces, sock) { const low = Math.min(9, ...pieces.filter(isSkirt).map(p => lowest(p.a.position))); return sock && low < LONG && pieces.some(p => p.name === 'leggings') ? low + SEEN : 0; }
 // Where the legs of the shorts end, on the reference body.
 export function hemOf(body, pieces) { return Math.max(joint(body, 'UpperLeg.L') - LENGTH, Math.min(...pieces.filter(isSkirt).map(p => lowest(p.a.position))) + ABOVE_HEM); }
 

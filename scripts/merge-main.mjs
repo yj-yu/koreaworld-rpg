@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared } from './lib/json-merge.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared } from './lib/json-merge.mjs';
 
 // The branch you stand in, so that a branch older than this script can run a copy from elsewhere.
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -49,6 +49,20 @@ for (const file of [...open].filter(isList)) {
   git('add', file);
   open.delete(file);
   console.log(`${file}: entries of both sides kept`);
+}
+
+// Both sides counted up the name of a shader (SHADER_KEY in scripts/lib/json-merge.mjs): main's name, and the rest merged by lines.
+for (const file of [...open].filter(file => /\.m?js$/.test(file) && !groupOf(file))) {
+  const show = commit => { try { return git('show', `${commit}:${file}`); } catch { return null; } }, texts = [main, base, branch].map(show);
+  const sides = texts.includes(null) ? null : alignShaderKeys(...texts), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-merge-'));
+  try {
+    if (!sides) continue;
+    sides.forEach((side, i) => fs.writeFileSync(path.join(dir, String(i)), side));
+    fs.writeFileSync(path.join(ROOT, file), execFileSync('git', ['merge-file', '-p', '0', '1', '2'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }));
+    git('add', file);
+    open.delete(file);
+    console.log(`${file}: both sides renamed a shader, main's name kept`);
+  } catch { /* more than the name conflicts */ } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 // A made group that both sides changed: main's copy, whole. In files that are partly written by hand, only the made parts.

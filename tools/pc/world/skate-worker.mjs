@@ -6,9 +6,9 @@ import { skateKit } from './skate-kit.mjs';
 // Source models use the lower range. Publish complete immutable geometry
 // on the worker and return only the small draw descriptions to the game.
 let next=0x40000000;
-parentPort.on('message',person=>{
+parentPort.on('message',async person=>{
   try {
-    const kit=skateKit(person);
+    const kit=await skateKit(person);
     for (const m of kit.models) {
       m.id=next++;
       publish(join(workerData,'Activity_'+m.id+'.kam'),m.bytes);

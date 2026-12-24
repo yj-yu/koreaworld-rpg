@@ -13,22 +13,22 @@ import { createFarThings } from './far-things.js';
 import { createDogs } from './dogs.js';
 import { lookFrom } from './wardrobe.js';
 import { createDriver, createSolo, skeletonView } from './actor.js';
-import { reason, onGiveUp, giveUp, lacking, starting, createShaderCheck } from './switch.js';
+import { reason, onGiveUp, giveUp, lacking, lite, starting, createShaderCheck } from './switch.js';
 
 const DOGS = new URL('../avatar-assets/dogs.bin', import.meta.url).href;
 const PACKS = new URL('../people-packs/', import.meta.url).href, MOTION = new URL('../avatar-assets/motion.bin', import.meta.url).href;
 const RUSH = 20000; // ms after the first person: until then pictures start in their small version, so the world loads first
 const CITY = [.2, .18, .145]; // see materials.js; in the units of the game's own lights. More on low quality, which has no light map of the street
 let shared = null;
-export const getStage = () => (shared ||= start().catch(e => { shared = null; giveUp('start', e); throw e; }));
+export const getStage = () => (shared ||= start().catch(e => { shared = null; giveUp('start', e, !!e.lacks); throw e; }));
 
-const PATIENCE = 6e4; // ms until a first load that has not ended counts as failed; the earlier people stand in the street until then
+const PATIENCE = 6e4; // ms until a first load that has not ended counts as failed; nobody stands in the street until then
 async function start() {
-  if (reason()) throw new Error(reason()); const missing = lacking(globalThis.__game.renderer); if (missing) throw new Error('this device lacks ' + missing);
+  if (reason()) throw new Error(reason()); const G = globalThis.__game, missing = G?.renderer ? lacking(G.renderer) : 'a running game'; if (missing) throw Object.assign(new Error('this device lacks ' + missing), { lacks: true });
   starting(); let timer; const opened = open();
   try {
     const stage = await Promise.race([opened, new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), PATIENCE); })]);
-    onGiveUp(() => stage.close()); return stage;
+    if (reason()) throw new Error(reason()); const off = onGiveUp(() => { off(); shared = null; stage.close(); }); return stage;
   } catch (e) { opened.then(s => s.close(), () => {}); throw e; } finally { clearTimeout(timer); }
 }
 
@@ -39,8 +39,8 @@ export function season() { const t = globalThis.__game?.weather?.liveData?.tempC
 export function air() { const w = globalThis.__game?.weather, t = w?.liveData?.tempC; return { season: season(), temp: Number.isFinite(t) ? t : undefined, wet: /rain|snow/.test(w?.mode || '') }; }
 
 async function open() {
-  const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: plainView() }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
-  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: MOTION, bank, people, pictures, quality: plainView() ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
+  const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
+  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
   const held = createHeld({ THREE, props, group: levels.group, people: 224 + (levels.room >> 1) }), dogs = createDogs({ THREE, group: levels.group, camera, url: DOGS }), far = createFarThings({ THREE, bank, props, held, levels }); scene.add(levels.group);
   // Skin and cloth live from the light that comes back off walls and ceiling. A room without a picture of itself (shops, stations)
   // gets a plain one here, for people only: bright above, warm in the middle, dark below, weaker where the room's own fill is strong.
@@ -80,7 +80,7 @@ async function open() {
 
       const obj = new THREE.Group(), root = new THREE.Group(), joints = {}, list = body.info.bones, size = look.scale || 1, driver = createDriver(bank, look, opts.seed ?? id), at = new THREE.Vector3(), turned = new THREE.Quaternion(), scale = new THREE.Vector3(), level = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
       for (const b of list) { const o = joints[b.name] = new THREE.Group(); o.position.fromArray(b.offset); o.quaternion.fromArray(b.rest); (b.parent ? joints[b.parent] : root).add(o); }
-      obj.name = 'person'; obj.add(skeletonView(THREE, root, joints, list), root); obj.scale.setScalar(size); let step = 0, lift = 0, hands = null, tilt = false, gone = false, mood = null, citizen = null;
+      obj.name = 'person'; obj.userData.look = look; obj.add(skeletonView(THREE, root, joints, list), root); obj.scale.setScalar(size); let step = 0, lift = 0, hands = null, tilt = false, gone = false, mood = null, citizen = null;
       body.onPose = bones => {
         // stepped: the clip leads. Otherwise the pose is what somebody has put on the joints.
         const stepped = !!step; if (step) { const dt = step.dt; mood = driver.pose({ bones, list, leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, step.dt, true); for (const n in joints) { joints[n].quaternion.copy(bones[n].quaternion); joints[n].position.copy(bones[n].position); joints[n].matrixAutoUpdate = true; } step = 0; const needs = driver.acts.needs(); if (needs.length || hands) (hands ||= held.owner({ bones, list, marks: driver.marks })).show(needs, [], body.position, body.yaw, body.size, dt); }

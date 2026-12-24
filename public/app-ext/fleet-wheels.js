@@ -55,8 +55,7 @@ export function wheelRig(model) {
   // 캐시의 원형은 그대로 두고 운전 중인 차의 메시 하나만 바꾼다. 그림자에도 같은 변형이 적용된다.
   mesh.geometry = mesh.geometry.clone();
   mesh.userData.sharedGeo = false;
-  const dst = mesh.geometry.attributes;
-  let angle = 0, last = 0, sprung = 0;
+  let dst = mesh.geometry.attributes, angle = 0, last = 0, sprung = 0;
   // ride: 차체가 스프링 위에서 움직인 만큼 {z 높이, p 앞이 들림, q 오른쪽이 들림}. 바퀴는 그만큼 거꾸로 움직여 땅에 남는다
   const turn = (travel, steer, ride) => {
     const now = ride ? ride.z + ride.p * 2 + ride.q * 3 : 0;
@@ -83,5 +82,7 @@ export function wheelRig(model) {
     }
   };
   turn.radius = wheels[0].r;
+  // 찌그러진 사본(car-dents.js)으로 바뀌면 그 형상의 바퀴를 돌린다. 바퀴 정점의 번호는 같다
+  turn.aim = geometry => { dst = geometry.attributes; last = NaN; };
   return turn;
 }

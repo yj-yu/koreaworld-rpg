@@ -45,6 +45,7 @@ export function strikePerson(car, body, hit, mass = .073, ux = 0, uz = 0) {
   const normal = min(19, impulse / mass);
   const tangent = max(-4, min(4, ((body.vx-ux)*hit.nz - (body.vz-uz)*hit.nx)*.25));
   recoil(car, body, hit, impulse/body.mass);
+  globalThis.__koopStreetEvents?.post(mass > .08 ? 'crash' : 'hit', body.x, body.z, { y: body.y, power: min(1, hit.speed / 12) }); // public/npc/street-events.js
   globalThis.__koopSfx?.impact?.(mass > .08 ? 'bike' : 'person', hit.speed, body.x, body.z); // public/sfx, when sound effects are on
   return { vx: ux + normal*hit.nx + tangent*hit.nz, vz: uz + normal*hit.nz - tangent*hit.nx,
     vy: min(7, 1.5 + normal*.28), spin: min(7, 2 + normal*.29) };

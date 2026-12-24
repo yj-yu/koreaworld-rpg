@@ -146,6 +146,19 @@ export const GENERATED = [
 ];
 export const groupOf = file => GENERATED.find(group => group.whole.includes(file) || file in group.parts);
 
+// The name a material gives its compiled shader (three's customProgramCacheKey) is told apart from the others only inside one run of the
+// page: nothing keeps it between visits. Threads count its number up with every change to the shader, so two changes to one file meet
+// on that line even when the rest joins. Either number names the joined shader, so main's stays and the rest merges as usual.
+export const SHADER_KEY = /customProgramCacheKey = \(\) => '[\w-]+'/g;
+// The three sides of a file with such names, ready for a merge by lines: [main, common ancestor, branch]. null when it has none or the
+// names do not line up (one was added or removed).
+export function alignShaderKeys(main, old, branch) {
+  if (!SHADER_KEY.test(main)) return null;
+  SHADER_KEY.lastIndex = 0;
+  const sides = [main, keepParts(old, main, [SHADER_KEY]), keepParts(branch, main, [SHADER_KEY])];
+  return sides.includes(null) ? null : sides;
+}
+
 // `text` with every made part replaced by the one that `from` has in the same place. null when the two do not line up.
 export function keepParts(text, from, patterns) {
   for (const pattern of patterns) {

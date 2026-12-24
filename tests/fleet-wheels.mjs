@@ -123,7 +123,8 @@ for (const elevation of [0,.15,4]) for (const grade of [0,.08]) {
   }
   if (!grade && !elevation) for (const speed of [12,-6]) for (const side of ['KeyA','KeyD']) {
     const turn=new Set([side]);
-    for(let i=0;i<30;i++) drive(speed,turn);
+    bike.steer=0; // the wheel was held at full lock while standing
+    for(let i=0;i<45;i++) drive(speed,turn);
     const right=new T.Vector3(Math.cos(bike.yaw),0,-Math.sin(bike.yaw));
     const roll=new T.Vector3(0,1,0).applyQuaternion(f.root.quaternion).dot(right);
     const last=v.clone();

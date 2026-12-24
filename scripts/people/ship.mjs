@@ -1,5 +1,6 @@
 // Turns the built library (library.py) into what the game downloads:
 //   node scripts/people/ship.mjs <library folder> <output folder>
+//   node scripts/people/ship.mjs <library folder> <output folder> coat-f coat-m     only these pieces, into a set that is there already
 // Full packs keep every value and only get shorter. small/ holds light packs and pictures for everybody further away than 8 m,
 // so a street appears after a few hundred kilobytes. list.json says what exists and carries the version of the whole set.
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import { createParts, SHELLS } from '../../public/people/parts.js';
 import { follow } from '../../public/people/shape.js';
 import { openPack } from '../../public/people/pack.js';
 
-const [from, to] = process.argv.slice(2); if (!from || !to || path.resolve(from) === path.resolve(to)) { console.error('usage: node scripts/people/ship.mjs <library folder> <output folder>'); process.exit(1); }
+const [from, to, ...only] = process.argv.slice(2); if (!from || !to || path.resolve(from) === path.resolve(to)) { console.error('usage: node scripts/people/ship.mjs <library folder> <output folder>'); process.exit(1); }
 const SMALL = { cloth: 256, skin: 512, strand: 256, marks: 512, close: 512, hairline: 512 }, STRIPS = 280, RUNGS = 5;
 fs.mkdirSync(path.join(to, 'small'), { recursive: true });
 const get = (p, n) => p.arrays.find(a => a.name === n), rowsOf = (a, pick, name = a.name) => { const w = a.shape.slice(1).reduce((x, y) => x * y, 1), v = new a.v.constructor(pick.length * w); pick.forEach((r, i) => { for (let c = 0; c < w; c++) v[i * w + c] = a.v[r * w + c]; }); return { ...a, name, shape: [pick.length, ...a.shape.slice(1)], v }; };
@@ -66,7 +67,8 @@ async function pack(f, swaps) {
 const swapOf = p => createHash('sha256').update(Buffer.concat(p.arrays.filter(a => /^swap/.test(a.name)).map(a => Buffer.from(a.v.buffer)))).digest('hex');
 if (!isMainThread) { parentPort.on('message', async f => parentPort.postMessage(await pack(f, workerData))); await new Promise(() => {}); }
 
-const names = fs.readdirSync(from).sort(), small = { kpl: [], webp: [] }, swaps = {};
+const names = fs.readdirSync(from).filter(f => !only.length || only.includes(f.replace(/(-[cn])?\.(kpl|webp)$/, ''))).sort(), small = { kpl: [], webp: [] }, swaps = {};
+if (only.some(n => !names.includes(n + '.kpl') || /^hair-/.test(n))) throw new Error('a piece is not in the library, or it is hair, whose way to the other body is shared by all styles');
 for (const f of names.filter(f => /^hair-.*\.kpl$/.test(f))) { const p = readPack(fs.readFileSync(path.join(from, f))); if (swaps[p.head.sex]) continue; swaps[p.head.sex] = swapOf(p); note(`swap-${p.head.sex}.kpl`, writePack({ head: { kind: 'swap' }, arrays: p.arrays.filter(a => /^swap/.test(a.name)) })); }
 const todo = names.filter(f => f.endsWith('.kpl'));
 await Promise.all(Array.from({ length: Math.min(os.availableParallelism(), todo.length) }, () => new Promise((ok, no) => {
@@ -77,6 +79,10 @@ await Promise.all(names.filter(f => f.endsWith('.webp')).map(async f => {
   const name = f.slice(0, -5), src = fs.readFileSync(path.join(from, f)), size = /-[fm]-[cn]$/.test(name) ? SMALL.cloth : /^skin-[fm]$/.test(name) ? SMALL.skin : SMALL[name]; note(f, src); if (!size) return;
   note(`small/${f}`, await sharp(src).resize(size, null, { kernel: 'mitchell' }).webp({ quality: /-n$/.test(name) ? 90 : 84, alphaQuality: 90, smartSubsample: true, effort: 6 }).toBuffer()); small.webp.push(name);
 }));
+if (only.length) { // the rest of the set stays as it is
+  const old = JSON.parse(fs.readFileSync(path.join(to, 'list.json'))).small; for (const k of ['kpl', 'webp']) small[k] = [...new Set([...old[k], ...small[k]])];
+  for (const f of [...fs.readdirSync(to), ...fs.readdirSync(path.join(to, 'small')).map(f => `small/${f}`)]) if (/\.(kpl|webp)$/.test(f) && !files[f]) { const b = fs.readFileSync(path.join(to, f)); files[f] = [b.length, createHash('sha256').update(b).digest('hex')]; }
+}
 const v = createHash('sha256').update(Object.keys(files).sort().map(k => k + files[k][1]).join('\n')).digest('hex').slice(0, 10), sum = t => Object.entries(files).filter(([k]) => t(k)).reduce((a, [, x]) => a + x[0], 0) / 1048576;
 for (const f of [...fs.readdirSync(to), ...fs.readdirSync(path.join(to, 'small')).map(f => `small/${f}`)]) if (/\.(kpl|webp)$/.test(f) && !files[f]) fs.rmSync(path.join(to, f)); // left over from an earlier set
 fs.writeFileSync(path.join(to, 'list.json'), JSON.stringify({ v, small: { kpl: small.kpl.sort(), webp: small.webp.sort() } }));

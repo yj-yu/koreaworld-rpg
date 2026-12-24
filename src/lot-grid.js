@@ -12,7 +12,7 @@ lotGrid.wrapS = lotGrid.wrapT = RepeatWrapping;
 lotGrid.needsUpdate = true;
 
 // Walls repeat every quarter turn, so four times the angle is averaged, each wall by its length.
-export function layLots(tx, tz, list = [], roads = []) {
+export function layLots(tx, tz, list = [], roads = [], known) {
   const wide = new Float64Array(PER * PER), at = v => Math.min(PER - 1, Math.max(0, Math.floor(v / LOT_CELL)));
   for (const r of roads) if (r.c <= 2) for (let i = 1; i < r.pts.length; i++) {
     const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 25);
@@ -49,6 +49,8 @@ export function layLots(tx, tz, list = [], roads = []) {
     const pick = Math.abs(Math.imul(gx * 73856093 ^ gz * 19349663, 0x9e3779b1) >>> 16) % 100;
     data[t + 1] = avenue || sum[o + 3] >= .55 * sum[o + 2] ? 0 : pick < 64 ? 1 : 2;
     data[t + 2] = avenue ? 0 : Math.max(0, 1 - sum[o + 2] / (.13 * LOT_CELL * LOT_CELL)) * 255;
+    const laid = known?.(gx, gz); // mapped ground of a campus: direction and material, never bare
+    if (laid) { data[t] = laid[0]; data[t + 1] = laid[1]; data[t + 2] = 0; }
   }
   lotGrid.needsUpdate = true;
 }

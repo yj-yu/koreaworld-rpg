@@ -71,16 +71,28 @@ vec3 eye=w-cameraPosition;
 float r2=dot(eye,eye);
 if(weight<.002||uShopEdge[0].w<=0.||r2>=5776.)return;
 weight*=1.-smoothstep(3600.,5776.,r2);
-float ao=0.;
-vec3 spill=vec3(0.);
+float ao=0.,reach=uNight>.24?8.*uWet:0.,graze=1.-clamp(-eye.y*inversesqrt(r2),0.,1.);
+vec3 spill=vec3(0.),wet=vec3(0.);
 for(int j=0;j<8;j++){
 vec4 a=uShopEdge[j*2];
 if(a.w<=0.)break;
 vec2 q=w.xz-a.xy;
 float dy=abs(w.y-a.z);
-if(dot(q,q)>(a.w+3.)*(a.w+3.)||dy>1.45)continue;
+if(dot(q,q)>(a.w+3.+reach)*(a.w+3.+reach)||dy>1.45)continue;
 highp vec4 b=uShopEdge[j*2+1];
 float d=dot(q,b.xy),s=dot(q,vec2(-b.y,b.x));
+if(reach>.1&&d>.02&&d<1.+reach){
+float t=d/max(.04,-dot(eye.xz,b.xy)),sh=dy-eye.y*t,sx=s+dot(eye.xz,vec2(-b.y,b.x))*t;
+if(abs(sx)<a.w&&sh<4.8){
+highp int code=int(b.w),n=code&15;
+float bay=(sx+a.w)*(.5*float(n)/a.w);
+int tone=(code>>(4+2*clamp(int(bay),0,n-1)))&3;
+vec3 tint=tone==1?vec3(1.,.58,.27):tone==2?vec3(1.,.78,.54):vec3(.72,.84,1.);
+float pane=(.15+.85*(1.-smoothstep(.12,.5,abs(fract(bay)-.5))))*smoothstep(.05,.7,sh)*(1.-smoothstep(2.3,4.8,sh))
+*smoothstep(0.,1.+.3*abs(sx-s),a.w-abs(sx));
+if(tone>0)wet=max(wet,tint*(b.z*pane*(1.-smoothstep(.5,1.45,dy))*(1.-smoothstep(.6,1.,d/(1.+reach)))));
+}
+}
 if(d<-.24||d>2.9||abs(s)>a.w+.8)continue;
 float f=b.z*(1.-smoothstep(.50,1.45,dy))*smoothstep(-.24,-.02,d);
 float e=max(0.,abs(s)-a.w);
@@ -107,12 +119,13 @@ spill=max(spill,tint*(f*lens*beam));
 float shade=1.-.32*weight*ao;
 base*=shade;
 glow=glow*shade+spill*(weight*smoothstep(.24,.88,uNight))*(.098+min(base*.96,vec3(.21)));
+glow+=wet*(weight*uWet*smoothstep(.24,.88,uNight)*(.035+.6*graze*graze*graze*graze*graze));
 }
 /* /shop spill */
 
 uniform sampler2D tTurf;uniform float uTurf;
 /* road age */
-uniform sampler2D tRoadAge,tLots;uniform float uRoadAge;
+uniform sampler2D tRoadAge,tLots,tWall;uniform float uRoadAge;
 // Coverage of a line w metres wide at distance d, seen through a pixel f metres wide.
 float ageLine(float d,float w,float f){return (1.-S(.5*w,.5*w+f,abs(d)))*min(1.,w/f);}
 // Korean pavements: 200 x 100 mm blocks in herringbone, 300 mm squares, 600 x 300 mm stone.

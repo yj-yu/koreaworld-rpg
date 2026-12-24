@@ -64,3 +64,56 @@ export function firstFrames(gl) {
     },
   };
 }
+
+// WebGL metadata and pixel reads can synchronously drain several expensive
+// frames. When two submissions are still outstanding, give the older one
+// a chance to complete. Never wait inside GL or discard a requested frame.
+export function gpuLead(gl) {
+  let older, latest, deadline = 0, photo;
+  const supported = gl?.fenceSync && gl.clientWaitSync;
+  function reset(lost = false) {
+    if (!lost) {
+      if (older) gl.deleteSync(older);
+      if (latest) gl.deleteSync(latest);
+    }
+    older = latest = null;
+    deadline = 0;
+  }
+  function busy(sync) {
+    return gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED;
+  }
+  function later(resume) {
+    if (!supported || !older) return false;
+    const now = performance.now();
+    if (!deadline) deadline = now + 16;
+    if (now < deadline && busy(older)) {
+      setTimeout(resume, 2);
+      return true;
+    }
+    deadline = 0;
+    gl.deleteSync(older);
+    older = null;
+    return false;
+  }
+  function submitted() {
+    if (!supported) return;
+    older = latest;
+    latest = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  }
+  // The ID photo is serialized by the avatar. Take it before submitting
+  // more geometry. A timer also serves a stopped animation loop.
+  function portrait(take) {
+    if (!supported || !latest || photo) return take();
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        if (photo !== run) return;
+        clearTimeout(timer);
+        photo = null;
+        try { resolve(take()); } catch (e) { reject(e); }
+      };
+      const timer = setTimeout(run, 300);
+      photo = run;
+    });
+  }
+  return { later, submitted, reset, portrait, beforeDraw() { photo?.(); } };
+}

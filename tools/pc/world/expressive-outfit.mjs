@@ -2,10 +2,32 @@
 // remain readable without it. Only the deforming prefix is updated at
 // runtime. Hair, earrings and rigid accessories retain the original upload.
 import { channels,expression } from './expression.mjs';
-import { morphLayers } from './fitting.mjs';
+import { Matrix3,Vector3 } from 'three';
 
 export const hasMotion=part=>!!part.mesh.geometry.morphAttributes.position?.length;
 const frames=18*60;
+// Morph deltas are vectors, never points. The same remap is used when
+// baking world-space GLB targets and head-local Unreal attachments.
+export function* morphLayers({mesh,vertices},matrix) {
+  const g=mesh.geometry;
+  if (!g.morphTargetsRelative || mesh.isSkinnedMesh || !mesh.morphTargetDictionary) return;
+  const vector=new Matrix3().setFromMatrix4(matrix),normal=new Matrix3().getNormalMatrix(matrix);
+  const v=new Vector3(),base=new Vector3();
+  for (const [name,id] of Object.entries(mesh.morphTargetDictionary)) {
+    const channel=channels.indexOf(name);
+    if (channel<0) continue;
+    const p=new Float32Array(3*vertices.length),n=new Float32Array(p.length);
+    const dp=g.morphAttributes.position[id],dn=g.morphAttributes.normal[id];
+    for(let i=0;i<vertices.length;i++) {
+      const j=vertices[i];
+      v.fromBufferAttribute(dp,j).applyMatrix3(vector).toArray(p,3*i);
+      base.fromBufferAttribute(g.attributes.normal,j);
+      v.fromBufferAttribute(dn,j).add(base).applyNormalMatrix(normal);
+      v.sub(base.applyNormalMatrix(normal)).toArray(n,3*i);
+    }
+    yield {channel,name,p,n};
+  }
+}
 export function encodeExpression(rigid,inverse,session,serial,total,indices) {
   const header=64,record=28;
   const motion=channels.map(()=>[]);

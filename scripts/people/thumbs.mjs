@@ -1,6 +1,5 @@
 // PEOPLE_PACKS=<folder with the .kpl packs> node scripts/people/thumbs.mjs
-// Bakes the wardrobe's three sheets of small pictures from the realistic people: looks, hair, eyes. Same order and same sizes
-// as scripts/render-wardrobe.mjs, so public/avatar/avatar-style.css only has to swap the files (class aw-real).
+// Bakes the wardrobe's three sheets of small pictures from the realistic people: looks, hair, eyes (public/avatar/avatar-style.css).
 // Run it again when faces, hair, clothes or wardrobe.js change.
 import fs from 'node:fs';
 import http from 'node:http';

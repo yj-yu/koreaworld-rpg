@@ -1,0 +1,19 @@
+{
+  "id": "jamsil-tower-730",
+  "kind": "landmark",
+  "name": "Tower 730 at 570 Songpa-daero (타워730)",
+  "files": [
+    "models/heroes/jamsil-tower-730.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.09902580474,
+    37.51580148716
+  ],
+  "notes": "Original model for parcel 21_11 #24. Kept its 120 m map height and 27 occupied floors. See https://www.gansam.com/works/work.php?idx=2249&ptype=view for the public space, exterior shading and planted roof and https://www.hdec.kr/HdecToday/333/06_focus.pdf#page=1 for the woven curtain wall and art lobby. The white stone piers, transparent lobby, shops, western shading and office floor spacing follow https://m.dnews.co.kr/m_home/view.jsp?idxno=201803231416040100891. The roof deck and planters are informed by https://www.bluepinrealty.co.kr/blog/tower-730-office-lease-guide. Built from the game footprint, local terrain and published descriptions. The panel pattern, door positions, entrance details, lighting, planting and equipment are estimates. The lift and stairs are designed for gameplay. No photographs, logo artwork or map imagery are embedded. Rebuild with scripts/gen-jamsil-offices.mjs."
+}

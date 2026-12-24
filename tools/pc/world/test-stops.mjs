@@ -84,8 +84,8 @@ async function glyphs(stops,scene,base,street) {
     await prior.prepare();
     assert.deepEqual(prior.write(live,1),base);
     save(manual);
-    // Reserve all ten layer slots. Unknown additions remain skippable.
-    const extra=Object.fromEntries(Array.from({length:8},(_,i)=>['AUX'+i,Buffer.of(i)]));
+    // Reserve all eleven layer slots. Unknown additions remain skippable.
+    const extra=Object.fromEntries(Array.from({length:9},(_,i)=>['AUX'+i,Buffer.of(i)]));
     save(withLayers(base,{...extra,SGN1:labels,STR1:street}));
     assert.throws(()=>withLayers(base,{...extra,SGN1:labels,STR1:street,AUX9:Buffer.of(1)}));
     const control=worldFrame();

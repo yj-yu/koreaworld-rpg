@@ -10,7 +10,12 @@
 //
 // The map travels in a spot light above the viewer. three then binds it for
 // every material without a new uniform. A negative decay marks the light.
-export const STRENGTH = 18;
+// The one knob for how bright lamp light is on the ground everywhere. 18 made a lit boulevard read like an overcast day
+// (Gangnam-daero at 21 h: asphalt 125, paving 197, brighter than the shop windows at 173). At 4.5 asphalt reads 76 and
+// paving 121, against 35 to 69 and 104 to 174 on a night photograph of the same street
+// (https://commons.wikimedia.org/wiki/File:Gangnam-daero.jpg). The value is an estimate fitted to that one photograph.
+// Raise it here (and the copy in src/webgpu/light/city-lights.js) if nights should be brighter.
+export const STRENGTH = 4.5;
 import { createBlockShade } from './block-shade.js';
 
 // Without shadows (phones and Low) the map is 2 m a texel and 1.5 MB instead of 8.
@@ -168,12 +173,25 @@ export const innerCity = (lat, lon) => ((lat - 37.5735) / .0225) ** 2 + ((lon - 
 
 // What a list of fronts gives off together. A change calls for a new map.
 export const frontLight = fronts => fronts.reduce((sum, s) => sum + (s[7] === 1 ? s[8] ?? 1.2 : 0), fronts.length * 1e3);
-export function glowSources(lamps, low, fronts = [], open = 1, out = [], screens = [], inner = false) {
+// ALLEY: light of an alley lamp (보안등, the first list of low lamps) on the ground at its foot, for each unit of its dim. A lamp
+// on a utility pole hangs at 5.2 m against 9.9 m for a boulevard mast, so with about a quarter of the output (40 W against
+// 150 W) the ground right under it is about as bright: (40 / 150) / (5.2 / 9.9) ** 2 = .97. At 1.3 the pool under an alley lamp
+// was .39 of a mast's and a lit alley was hardly brighter than an unlit one once the lamp level came down. Estimate (추정):
+// the wattages are typical LED fittings, no public inventory; 2.4 times the dim of .42 (ALLEY_LAMP in src/props/streetlights.js)
+// gives 1 at the foot.
+export const ALLEY = 2.4;
+// A mast that the placement put under a rail viaduct: the deck is within DECK m of the lamp head and its underside (rail level
+// less the 1.9 m of viaduct-lights.js) is less than ROOM m above the head. Such a street has no 10 m masts; the lamps under the
+// deck light it (viaduct-lights.js), so the mast gives no light to the map. Under Seongsu station the road took 1.0 to 1.4 from
+// masts on top of .7 from the deck lamps and read brighter than an open boulevard. DECK and ROOM are estimates (추정).
+const DECK = 5, ROOM = 3;
+export const underDeck = (near, x, z, y) => { const d = near?.(x, z, DECK); return !!d && d[2] - y > 4 && d[2] - 1.9 - y < LED + ROOM; };
+export function glowSources(lamps, low, fronts = [], open = 1, out = [], screens = [], inner = false, deck = null) {
   out.length = 0;
   // Screens stand upright, so they reach far for their strength. Pale blue is what their changing pictures add up to.
   for (const p of screens) out.push({ x: p.x, z: p.z, y: p.y, h: 5, r: 24, k: .55, w: 2 });
-  for (const p of lamps) out.push({ x: p.tee ? p.x : p.hx, z: p.tee ? p.z : p.hz, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: lampWhite(p.w, inner) });
-  for (const list of low) for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * 1.3, w: 0 });
+  for (const p of lamps) { const x = p.tee ? p.x : p.hx, z = p.tee ? p.z : p.hz; if (!underDeck(deck, x, z, p.y)) out.push({ x, z, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: lampWhite(p.w, inner) }); }
+  low.forEach((list, i) => { for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * (i ? 1.3 : ALLEY), w: 0 }); });
   for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: FRONT * (own ? 1 : open) * share, w: 1 });
   return out;
 }
@@ -288,7 +306,7 @@ void main() {
 
   function draw(lamps, lowLamps, fronts, open, x, y, z, screens, inner) {
     let n = 0;
-    for (const s of glowSources(lamps, lowLamps, fronts, open, sources, screens, inner)) {
+    for (const s of glowSources(lamps, lowLamps, fronts, open, sources, screens, inner, scene.userData.railNear?.deck)) {
       const dx = s.x - x, dz = s.z - z;
       if (n === MAX || Math.abs(dx) > HALF + s.r || Math.abs(dz) > HALF + s.r) continue;
       for (let v = 0; v < 4; v++) { spot.setXYZ(n * 4 + v, dx, -dz, v + 4 * Math.round(s.w * 8)); lamp.setXYZW(n * 4 + v, s.r, s.h, s.k, s.y - y); }
@@ -330,14 +348,15 @@ void main() {
       }
       if (light.decay < -1) { light.decay = -1; light.distance = 0; light.map = target.texture; shade.rest(); }
       if (!on) return false;
-      const next = lights.lowLamps;
+      // Lamps under rail viaducts (props-ext/viaduct-lights.js) are low lamps too. A new list means they were placed again.
+      const deck = scene.userData.viaductLights?.low, next = deck ? [lights.lowLamps[0], lights.lowLamps[1], deck] : lights.lowLamps;
       let shops = false;
       if (now - looked > 3000) {
         const found = shopFronts(cx, cz), share = openShare(game.clockH?.()), sum = frontLight(found) + (lights.screens?.length || 0);
         shops = Math.abs(sum - shine) > .01 || Math.abs(share - open) > .05;
         looked = now; open = share; shine = sum;
       }
-      if (!shops && drawn === sun.castShadow && Math.hypot(x - cx, z - cz) < 40 && version === lights.version && next[0] === low[0] && next[1] === low[1]) return false;
+      if (!shops && drawn === sun.castShadow && Math.hypot(x - cx, z - cz) < 40 && version === lights.version && next[0] === low[0] && next[1] === low[1] && next[2] === low[2]) return false;
       cx = Math.round(x); cz = Math.round(z); cy = Math.round(y); version = lights.version; low = [...next]; drawn = sun.castShadow;
       light.target.position.set(cx, cy, cz); light.position.set(cx, cy + UP, cz);
       const k = .5 / HALF;
@@ -358,3 +377,6 @@ export function createFarShadow({ THREE, scene, sun, renderer }) {
   try { glow = patchGlow(THREE.ShaderChunk) && createStreetGlow({ THREE, scene, sun, renderer }); } catch (e) { console.warn('Street glow', e); }
   return glow ? { light: glow.light, count: 0, update: (x, y, z, altitude, dir) => glow.update(x, y, z, undefined, undefined, dir) } : null;
 }
+
+// Building shade by day also opens the eye: shade-eye.js lifts the exposure there. It starts itself in the game.
+if (globalThis.document) import(new URL('./shade-eye.js', import.meta.url).href).catch(() => 0);

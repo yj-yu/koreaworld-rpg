@@ -39,6 +39,10 @@ boat_engine    55050   ferry_boat_engine_loop.wav                               
 boat_wash      76007   capemay_delawarebay_loop.wav                                NoiseCollector       CC BY 3.0
 boat_horn      261847  Staten Island Ferry Horn (Close).mp3                        nathanvladimirovich  CC0
 fan            219489  Extractor Fan 03.wav                                        JarredGibb           CC0
+can            276505  empty can on a wooden floor (21)                             kwahmah_02           CC BY 3.0
+               276506  empty can on a wooden floor (22)                             kwahmah_02           CC BY 3.0
+               276508  empty can on a wooden floor (20)                             kwahmah_02           CC BY 3.0
+ball           88499   ball tap catch basketball.wav                               shakaharu            CC0
 
 Several sources of one sound are its numbered files in order, except "wind",
 which lays its two recordings over each other.

@@ -69,10 +69,6 @@ export function start() {
     tick10s({ dtSec: 10, x: p.x, z: p.z, newCell: isNewCell, weather: wx, sheltered, crowdDistM, nearNpc25m, onRoad, pedGreen });
     if (tickCount % 6 === 1) void sampleFpsOnce();
     if ((L.h * 360 | 0) % 6 === 0) { sv(); savePsychV2(); } // 1분에 한 번 저장
-    // 성격 문항: 4분(폰은 8분)에 하나까지, 다른 카드가 없고 3분 이상 논 뒤에만 (public/god/me.js askItem이 나머지 조건을 본다)
-    // 8차 비평 (처음 하는 사람으로 다시 해 보기): 첫 소원보다 성격 질문이 먼저 떠서 할 일이 둘로 갈렸다. 누군가를 한 번 돕거나 20분 논 뒤부터 묻는다
-    const gs = window.__god?.s || {}, helped = (gs.wn || 0) + Object.keys(gs.vs || {}).length > 0;
-    if ((helped ? L.h > 0.05 : L.h > 0.33) && Date.now() - (window.__god?.s?.b?.qt || 0) > (D.body.classList.contains('mb-touch') ? 48e4 : 24e4) && !D.getElementById('god-vg') && !D.getElementById('god-q') && !window.__game?.street?.now) import(new URL('god/me.js', D.baseURI).href).then(m => m.askItem()).catch(() => {});
   }, 10000);
   addEventListener('koop:act', e => {
     const f = e.detail?.fx;

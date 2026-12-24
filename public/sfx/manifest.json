@@ -94,6 +94,14 @@
  "fountain": [
   "recorded/fountain.mp3"
  ],
+ "fright": [
+  "reacts/fright.mp3"
+ ],
+ "gasp": [
+  "reacts/gasp_1.mp3",
+  "reacts/gasp_2.mp3",
+  "reacts/gasp_3.mp3"
+ ],
  "gear": [
   "own/gear.mp3"
  ],
@@ -126,8 +134,20 @@
  "horn": [
   "horn.mp3"
  ],
+ "horn_big": [
+  "reacts/horn_big.mp3"
+ ],
+ "horn_sedan": [
+  "reacts/horn_sedan.mp3"
+ ],
+ "horn_small": [
+  "reacts/horn_small.mp3"
+ ],
  "horn_street": [
   "street/horn.mp3"
+ ],
+ "horn_van": [
+  "reacts/horn_van.mp3"
  ],
  "hydrant": [
   "hydrant.mp3"
@@ -178,6 +198,14 @@
  "pond_splash": [
   "recorded/pond_splash.mp3"
  ],
+ "can": [
+  "recorded/can_1.mp3",
+  "recorded/can_2.mp3",
+  "recorded/can_3.mp3"
+ ],
+ "ball": [
+  "recorded/ball.mp3"
+ ],
  "puddle": [
   "recorded/puddle.mp3"
  ],
@@ -207,6 +235,9 @@
  ],
  "roar": [
   "street/roar.mp3"
+ ],
+ "shock": [
+  "reacts/shock.mp3"
  ],
  "shop_chime": [
   "shop_chime.mp3"

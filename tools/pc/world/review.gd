@@ -166,11 +166,10 @@ func batch(stage: Node3D, placements: Dictionary, wheels: Dictionary = {}, thrus
 				if part.has("flight"):
 					var joint: Dictionary = part.flight
 					var pivot := point(joint.pivot,0)*.01
-					var motion := Basis(Vector3.RIGHT,thrust*.2)
+					var motion := Basis.IDENTITY
 					if joint.kind == "jet":
-						var k := .3+.7*thrust
-						var size := .71+.29*k
-						var length := (.25+1.3*k)*(.9+.1*sin(elapsed*40+pivot.x*50))
+						var size := .71+.29*thrust if thrust > .02 else 0.0001
+						var length := (.25+1.3*thrust if thrust > .02 else 0.0001)*(.9+.1*sin(elapsed*40+pivot.x*50))
 						motion = Basis.from_scale(Vector3(size,length/.64,size))
 					pose = pose * Transform3D(motion,pivot-motion*pivot)
 				multi.set_instance_transform(i,pose)

@@ -80,6 +80,7 @@ class LocalTools(unittest.TestCase):
             return dict(material="prop", flight=dict(kind=kind, pivot=point))
         parts = [mount("jet", [24.5, v*12.2, 94]) for v in (-1, 1)]
         parts += [mount("shoulder", [0, v*28.3, 143.5]) for v in (-1, 1)]
+        parts += [mount("hip", [0, v*11.5, 89.3]) for v in (-1, 1)]
         variant = dict(parts=parts + [dict(material="prop", powered=True)], tier="detail")
         prepare.check_flight(group, variant)
         for invalid in [dict(variant, tier="base"), dict(variant, parts=parts[:-1]),

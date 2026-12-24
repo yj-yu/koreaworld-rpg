@@ -13,6 +13,10 @@ export function installActivities(settings) {
     'KP platform passenger','KP exhibition kiosk','KP Seomun florist']);
   const primitives=new WeakMap(),shapes=new Map();
   let next=1;
+  // Riders by look: null while they are being made. KAM1 has room for 64 joints: a toe goes with the foot, the root moves nothing.
+  const riders=globalThis.__koopRiders=new Map(),requests=new Map();
+  let request=0;
+  const carried=bones=>[...bones.keys()].filter(i=>bones[i].name!=='Root' && !bones[i].name.startsWith('Toe'));
   const point=new T.Matrix4(),bone=new T.Matrix4(),tint=new T.Color();
   const packet=new ArrayBuffer(160*1024),out=new Float32Array(packet),ids=new Uint32Array(packet);
   function encode(bytes) {
@@ -81,14 +85,18 @@ export function installActivities(settings) {
     }
     return {id:next++,data:bytes,vertices:flat?count:v.count,indices:count*(1+(flags&1))};
   }
-  // The five nearest bicycles within 110 m whose rider is on the saddle. transport-source.mjs draws the
-  // bicycles and activity-source.mjs their riders. Keep this choice the same in both, so that nobody
+  // The five nearest bicycles within 110 m whose rider is on the saddle and has a body on the PC. transport-source.mjs
+  // draws the bicycles and activity-source.mjs their riders. Keep this choice the same in both, so that nobody
   // floats and no empty bicycle rolls along.
-  function cycling(x,y,z) {
+  function cycling(x,y,z,waiting) {
     const found=[];
     const add=(e,item)=>{
       const d=(e[12]-x)**2+(e[13]-y)**2+(e[14]-z)**2;
-      if (d<110**2) found.push({d,...item});
+      if (d>=110**2) return;
+      const person=item.body.children.find(o=>o.userData.look);
+      if (!person) return;
+      if (riders.get(person.userData.look)) found.push({d,person,...item});
+      else if (!riders.has(person.userData.look)) waiting?.push({d,person});
     };
     for (const root of g.scene.children) {
       if (!root.visible) continue;
@@ -118,9 +126,9 @@ export function installActivities(settings) {
   function frame(x,y,z,ox,oz) {
     let at=0,records=0,total=0,vertices=0,indices=0,bytes=0;
     const live=new Set(),models=[],venues=[];
-    function read(mesh,group,rider=false) {
+    function read(mesh,group) {
       const m=mesh.material;
-      if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map && !rider ||
+      if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map ||
           m.side===T.BackSide || !m.color || group!==!!mesh.isInstancedMesh) return;
       if (!mesh.geometry?.attributes?.position || m.isShaderMaterial || m.alphaMap || m.displacementMap) return;
       const geo=group?rounded(mesh.geometry):mesh.geometry;
@@ -218,31 +226,41 @@ export function installActivities(settings) {
         if (person) emit(person);
       }
     }
-    // Riders of the bicycles that transport-source.mjs draws: the street citizens' own skinned bodies in this
-    // moment's pose. All of a body or none of it. The hair keeps its colour without the strand texture.
-    for (const {body} of cycling(x,y,z)) {
-      const parts=[];
-      let verts=vertices,faces=indices,words=at,size=bytes,whole=true;
-      body.updateWorldMatrix(true,false);
-      body.updateMatrixWorld(true);
-      body.traverseVisible(mesh=>{
-        if (!whole || !mesh.isMesh || !mesh.material.visible) return;
-        const record=read(mesh,false,true);
-        if (!record) { whole=false;return; }
-        verts+=record.info.vertices;faces+=record.info.indices;
-        words+=record.words;size+=record.info.data?.length??0;
-        parts.push(record);
-      });
-      if (!whole || records+parts.length>64 || total+parts.length>2048 || words>out.length ||
-          size>8*1048576 || verts>240000 || faces>1440000) continue;
-      for (const part of parts) emit(part);
+    // Riders of the bicycles that transport-source.mjs draws. The browser keeps a realistic body in its own buffers and gives
+    // others only the joints. rider.mjs builds the same person once, from the look, and here that model gets this moment's pose.
+    const waiting=[],asked=[];
+    for (const {person} of cycling(x,y,z,waiting)) {
+      const model=riders.get(person.userData.look),{bones,boneInverses}=person.children.find(o=>o.name==='joints').skeleton;
+      const list=carried(bones);
+      if (records>=64 || total>=2048 || at+19+12*list.length>out.length ||
+          vertices+model.vertices>240000 || indices+model.indices>1440000) continue;
+      person.updateWorldMatrix(true,true);
+      records++;total++;vertices+=model.vertices;indices+=model.indices;
+      ids.set([model.id,1,list.length,0],at);
+      matrix(at+4,person.matrixWorld,ox,oz);out.fill(1,at+16,at+19);at+=19;
+      point.copy(person.matrixWorld).invert();
+      for (const i of list) {
+        matrix(at,bone.multiplyMatrices(point,bones[i].matrixWorld).multiply(boneInverses[i]),0,0);at+=12;
+      }
+    }
+    for (const {person} of waiting.sort((a,b)=>a.d-b.d).slice(0,5)) {
+      const look=person.userData.look,{bones}=person.children.find(o=>o.name==='joints').skeleton;
+      riders.set(look,null);
+      requests.set(++request,look);
+      asked.push({key:request,look,joints:carried(bones).map(i=>bones[i].name)});
     }
     for (const k of shapes.keys()) if (!live.has(k)) shapes.delete(k);
-    if (!at) return;
-    const result={models,poses:encode(new Uint8Array(packet,0,4*at))};
+    if (!at) return asked.length?{asked}:undefined;
+    const result={models,poses:encode(new Uint8Array(packet,0,4*at)),...(asked.length && {asked})};
     if (venues.length) Object.assign(result,{venues,focus:[x-ox,y,z-oz]});
     return result;
   }
+  // The answer to a request: a model, or false for a rider who could not be made. null asks again when the rider is next seen.
+  globalThis.__koopRiderReady=(key,model)=>{
+    const look=requests.get(key);
+    if (!look) return;
+    if (model===null) { riders.delete(look);requests.delete(key); } else riders.set(look,model);
+  };
   globalThis.__koopActivities=(...args)=>{
     try { return frame(...args); }
     catch { shapes.clear(); return undefined; }

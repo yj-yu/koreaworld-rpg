@@ -1,0 +1,19 @@
+{
+  "id": "lib-cheongju-municipal",
+  "kind": "landmark",
+  "name": "Cheongju Municipal Library (청주시립도서관)",
+  "files": [
+    "models/heroes/lib-cheongju-municipal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.505839,
+    36.612435
+  ],
+  "notes": "Moved about 2.5 km from a road junction to the published address, Yongam-ro 55 (https://wiki.onul.works/w/%EC%B2%AD%EC%A3%BC%EC%8B%9C%EB%A6%BD%EB%8F%84%EC%84%9C%EA%B4%80), which agrees with the library point in Overture Maps. Documented: opened in September 2003. Walls follow the mapped outline; the raised roof, the round dome, the free wall to the north-east and the white colour were compared with satellite imagery. Estimated: storeys, heights, windows, entrance and sign, no photo of the fronts was found."
+}

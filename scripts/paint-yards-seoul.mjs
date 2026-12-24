@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { trackPoints } from './lib/track-points.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), CHECK = process.argv.includes('--check');
 const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
@@ -24,24 +25,7 @@ const tmp = path.join(os.tmpdir(), 'seoul-road-cells.bin');
 execFileSync('node', [path.join(ROOT, 'scripts/lib/seoul-road-cells.mjs'), tmp], { stdio: 'ignore' });
 const taken = fs.readFileSync(tmp);
 
-const track = new Uint8Array(nx * nz);
-for (const f of fs.readdirSync(path.join(PUB, 'rail')).filter(f => /^s_-?\d+_-?\d+\.json$/.test(f))) {
-  for (const pieces of Object.values(read('public/rail/' + f).t || {})) for (const [, a] of pieces) {
-    let x = 0, z = 0, s = 0, px, pz, ps;
-    for (let i = 0; i + 2 < a.length; i += 3) {
-      x += a[i]; z += a[i + 1]; s += a[i + 2];
-      if (i && !(s & 3) && !(ps & 3)) {
-        const ax = px / 10, az = pz / 10, dx = x / 10 - ax, dz = z / 10 - az, l = dx * dx + dz * dz || 1;
-        const [i0, i1] = near(Math.min(ax, ax + dx) - 8, Math.max(ax, ax + dx) + 8, x0, nx), [j0, j1] = near(Math.min(az, az + dz) - 8, Math.max(az, az + dz) + 8, z0, nz);
-        for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) {
-          const qx = x0 + k * cell - ax, qz = z0 + j * cell - az, t = Math.max(0, Math.min(1, (qx * dx + qz * dz) / l));
-          if (Math.hypot(qx - t * dx, qz - t * dz) <= 8) track[j * nx + k] = 1;
-        }
-      }
-      px = x; pz = z; ps = s;
-    }
-  }
-}
+const track = trackPoints(PUB, man.grid);
 const plates = read('public/chunks/bake.json').filter(r => r[0] === 149).map(r => [r[1], r[3]]);
 
 const inside = (x, z, rings) => {

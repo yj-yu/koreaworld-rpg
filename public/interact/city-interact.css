@@ -35,6 +35,8 @@ body.mb-land .ci-store span { max-width:min(270px, 100vw - 338px); }
 .ci-x { margin-left: auto; padding: 6px 14px; border-radius: 8px; border: 0; background: #334155; color: #fff; font: inherit; cursor: pointer; }
 .ci-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
 .ci-fade.on { opacity: 1; }
+/* the moment in a shop door: over the picture, under the controls */
+.ci-dip { position: fixed; inset: 0; z-index: 1; background: #0b0a09; opacity: 0; pointer-events: none; }
 .ci-flash { background: #fff; transition: opacity .12s; }
 .ci-pop { position: fixed; left: 50%; top: 42%; z-index: 9; font-size: 40px; pointer-events: none; transform: translateX(-50%); animation: ci-up 1.6s ease-out forwards; }
 @keyframes ci-up { from { opacity: 0; transform: translate(-50%, 10px) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -10px) scale(1.1); } to { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
@@ -105,6 +107,14 @@ body.mb-touch.ci-inside .ci-prompt.ci-table { min-height: 44px; }
 .ci-kara .ci-game-hud { grid-area: 1 / 1; position: static; align-self: center; padding: 7px 8px; line-height: 1.4; font-size: clamp(13px, 3.6vw, 16px); }
 body:has(.ci-kara) #ci-ui, body:has(.ci-kara) .ci-prompt { visibility: hidden; }
 /* 가게 안 사람 이름표 (shop-people.js): 머리 위에 이름, 나이, 지금 하는 일 */
+/* What somebody in the shop says, over their head */
+.ci-tag.ci-say { padding: 7px 13px; border-radius: 14px; background: rgba(255, 255, 255, .95); color: #1b2430; font-size: 14px; white-space: normal; width: max-content; max-width: min(300px, 78vw); text-align: center; }
+body:has(.ci-panel:not(:empty)) .ci-tag:not(.ci-say) { visibility: hidden; }
+/* Beside the shelf: the player and their hands stay in view */
+.ci-panel.ci-side { background: none; justify-content: flex-end; align-items: center; padding-right: max(14px, 4vw); }
+.ci-side .ci-card { width: min(270px, 62vw); max-height: 62vh; background: rgba(13, 19, 30, .86); }
+.ci-side .ci-row { padding: 8px 10px; }
+@media (max-width: 700px) and (orientation: portrait) { .ci-panel.ci-side { align-items: flex-end; justify-content: center; padding-bottom: 14px; } body.ci-inside .ci-panel.ci-side:not(.ci-song-list) .ci-card { width: min(340px, 92vw); max-height: 36vh; } .ci-side .ci-sub { margin-bottom: 4px; } }
 .ci-tag { position: fixed; z-index: 30; display: none; transform: translate(-50%, -100%); pointer-events: none; padding: 3px 9px; border-radius: 10px; background: rgba(20, 22, 28, .78); color: #fff; font: 600 12px/1.35 Pretendard Variable, system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
 
 /* Keep both diners visible while the drawer still catches taps outside the conversation. */

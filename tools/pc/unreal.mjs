@@ -13,6 +13,8 @@ import { texturePack, surfaceCoordinates } from './ue-textures.mjs';
 import { writeCurrents } from './current.mjs';
 import { cookSkips } from './skip-table.mjs';
 import { lightsFor } from './world/landmark-light.mjs';
+import { treeKinds, treeModel } from './world/tree-art.mjs';
+import { wornProp } from './world/wear-art.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -202,6 +204,17 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         }
         catch (error) { throw Error('Could not convert ' + id + ' ' + tier,{ cause:error }); }
       }
+    }
+    // The browser's grown trees and worn street furniture. The plain model
+    // stays in the pack as the way back.
+    if (id !== manifest.light && !variants.some(v => v.tier === 'detail')) {
+      try {
+        const made = treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
+        const cached = made && cache.get(id,'detail',made.entry);
+        if (cached) for (const part of cached.parts) { triangles += part.indices/3; ++count; }
+        const at = variants.findIndex(v => v.tier === 'base');
+        if (made) variants.splice(at < 0 ? variants.length : at,0,cached ?? await parts(id,'detail',made.entry,'prop',made.glb));
+      } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
     product.groups.push({ id, category: id === manifest.light ? 'studio' : 'prop', variants });
   }

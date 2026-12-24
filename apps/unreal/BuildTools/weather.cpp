@@ -56,7 +56,7 @@ int main(int Argc,char** Argv)
         auto& A=Layers.Atmosphere;
         const auto Air=World(Layers);
         assert(Air.Wet==std::max(F.Wet,A.Film));
-        assert(Air.Snow==std::max(F.Snow,std::max(A.Frost,A.Falling)));
+        assert(Air.Snow==std::max(F.Snow,A.Frost));
         assert(Near(Air.Cloud,std::max(F.Cloud,std::max(F.Wet,.95f*A.Falling))));
         if (std::string(Case)=="Frost") assert(Near(Air.Snow,.89f) && Near(Air.Wet,.71f));
         const bool Active=Motion.Advance(Layers,.016,.001f);

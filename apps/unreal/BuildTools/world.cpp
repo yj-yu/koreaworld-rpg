@@ -81,10 +81,9 @@ int main(int Argc, char** Argv)
               << " indoor " << F.Inside << " lamps " << Lamps;
     if (F.Mode == 3)
     {
-        const auto Left = Suit(F.Thrust,double(F.Simulation)/60.,-12.2);
-        const auto Right = Suit(F.Thrust,double(F.Simulation)/60.,12.2);
-        std::cout << " flight " << Left.Shoulder.Y << ',' << Left.Shoulder.W << ','
-                  << Left.Width << ',' << Left.Length << ',' << Right.Length;
+        const auto Left = Jet(F.Thrust,double(F.Simulation)/60.,-12.2);
+        const auto Right = Jet(F.Thrust,double(F.Simulation)/60.,12.2);
+        std::cout << " flight " << Left.Width << ',' << Left.Length << ',' << Right.Length;
     }
     if (F.HasWheels)
     {

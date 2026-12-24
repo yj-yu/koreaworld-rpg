@@ -31,14 +31,16 @@ export function installTransport(level,staging) {
     if (!ids) slots.set(mesh,ids=[]);
     return ids[index]??=identifier++;
   }
-  // The five nearest bicycles within 110 m whose rider is on the saddle. transport-source.mjs draws the
-  // bicycles and activity-source.mjs their riders. Keep this choice the same in both, so that nobody
+  // The five nearest bicycles within 110 m whose rider is on the saddle and has a body on the PC. transport-source.mjs
+  // draws the bicycles and activity-source.mjs their riders. Keep this choice the same in both, so that nobody
   // floats and no empty bicycle rolls along.
   function cycling(x,y,z) {
     const found=[];
     const add=(e,item)=>{
       const d=(e[12]-x)**2+(e[13]-y)**2+(e[14]-z)**2;
-      if (d<110**2) found.push({d,...item});
+      if (d>=110**2) return;
+      const person=item.body.children.find(o=>o.userData.look);
+      if (person && globalThis.__koopRiders?.get(person.userData.look)) found.push({d,...item});
     };
     for (const root of g.scene.children) {
       if (!root.visible) continue;

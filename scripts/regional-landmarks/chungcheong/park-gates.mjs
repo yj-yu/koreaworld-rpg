@@ -1,7 +1,7 @@
 // Two Chungbuk places that stood as shared stock models at estimated pins: the memorial hall of Goesan National Cemetery
 // and the bicycle path certification booth at Tangeumdae, Chungju. Notes say what is documented and what is estimated.
 // Run: node scripts/regional-landmarks/chungcheong/park-gates.mjs [id ...]
-import { createHeritageBuilder, addBox } from '../../lib/heritage-park-kit.mjs';
+import { createHeritageBuilder, addBox, addMatbaeRoof } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, tube, sheet, flagpole, letters, finishSite } from '../../lib/modern-kit.mjs';
 
 const only = process.argv.slice(2), sites = {};
@@ -127,6 +127,41 @@ sites['bike-chungju-tangeumdae'] = async () => {
     lat: 36.989312, lon: 127.903374, ry: 2.456, town: false, clear: 1, footprint: outward([[7.2, 3.2], [3.4, 3.8], [-9.2, 1.8], [-9.2, -4.8], [6.8, -5.6]]),
     coll: [[-.62, .62, -.2, 1, Y + 2.7], [-7.1, -5.1, -3.86, -3.74, G(-6.1, -3.8) + 2.1], [-6.8, -3.9, -1, -.2, G(-5, -.6) + .7], { pts: [[-8.8, 1.32], [-1.7, 2.52], [-1.7, 2.62], [-8.8, 1.42]], h: G(-5, 2) + 1.1 }, [3, 5.6, -3.6, -3.2, G(4.3, -3.4) + .55], [3, 5.6, -1.2, -.8, G(4.3, -1) + .55]],
     notes: 'The unmanned certification centre stands beside the foot path of Tangeumdae Park near 36.98932, 127.90348, https://www.komoot.com/highlight/1059674 . The earlier pin stood 1.4 km away. The booth follows the common type of the national bicycle paths (red steel frame, glass in three heights, blue header) as in the public photograph of the Damyang Dam centre, https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c7b204ab-63f3-40e8-90f4-f64b47a7312e . Position, heading and outline of the paved corner between the red and the blue path and of the white shape beside it were compared with satellite imagery. Estimated: that the white shape is an arched shelter roof, the exact spot of the booth on the paving, its size (about 1.1 x 1.1 x 2.7 m), benches, bicycle stand, map board and rail. The paving follows the slope of the elevation data here, the real one is probably flatter. No photograph of this booth was found.' });
+};
+
+// ---- Visitor centre of Gyeryongsan National Park at Donghaksa: two gabled wings at right angles, a deck and steps in front ------
+sites['npark-gyeryongsan-donghaksa'] = async () => {
+  const b = createHeritageBuilder({ seed: 5541, emissive: [.9, .74, .45], waterOpts: { rough: .16, metal: .2 } });
+  const stone = '#9d9484', wood = '#8a6748', pale = '#d6cdba', tile = '#4a4640', glass = '#46585c', E = 5.6;
+  const A = rect(-5.7, 6.4, -8.8, 8.8), B = rect(-20, 4, -27, -13.6);
+  const up = 2.2; // the rear wing stands a step higher, on the slope
+  for (const [Q, d] of [[A, 0], [B, up]]) {
+    prism(b, inset(Q, .06), -6, 1.3 + d, stone, { top: false }); prism(b, Q, 1.3 + d, E + .25 + d, pale);
+    outward(Q).forEach((p, i, O) => {
+      const q = O[(i + 1) % 4], f = wallFrame(p, q);
+      if (d || i !== 2) windows(b, p, q, { y0: 1 + d, floors: 1, fh: 4.4, bay: 2.6, style: 'punched', gap: 1, sill: .6, head: 1.1, glass, frame: wood, lit: .45 });
+      for (const [u, v] of [[0, .22], [f.L - .22, f.L]]) rib(b, f, u, v, 1.3 + d, E + .2 + d, 0, .16, wood);
+      rib(b, f, 0, f.L, E - .1 + d, E + .2 + d, 0, .18, wood);
+    });
+  }
+  prism(b, rect(-4.4, 3.4, -13.7, -8.7), -6, 5.2, stone, { roofHex: '#5c5850' });
+  const roof = { eaveH: E, eaveLift: .05, ridgeLift: .02, addGlow: false, addJapsang: false, gableHex: wood, tileHexA: tile, tileHexB: '#524e47' };
+  addMatbaeRoof(b, { ...roof, cx: .35, cz: 0, axis: 'z', ridgeHalf: 9.9, slopeHalf: 7.4, ridgeH: E + 3.7, topH: E + 4.05 });
+  addMatbaeRoof(b, { ...roof, cx: -8, cz: -20.3, axis: 'x', ridgeHalf: 13.2, slopeHalf: 8, eaveH: E + up, ridgeH: E + up + 3.9, topH: E + up + 4.25 });
+  // glazed gable to the yard with the doors, a porch on timber posts, the deck with its rail
+  box(b, -2.6, 3.4, 1.35, 4.6, 8.7, 8.95, glass, LIT); for (const x of [-2.6, -1.1, .4, 1.9, 3.4]) box(b, x - .07, x + .07, 1.3, 4.7, 8.9, 9.05, wood);
+  box(b, -4, 4.8, 4.75, 5, 8.6, 12.2, wood); for (const x of [-3.7, 4.5]) box(b, x - .16, x + .16, 1.3, 4.75, 11.7, 12, wood);
+  for (const [x0, x1, z0, z1] of [[-5.7, 6.4, 8.8, 13], [6.4, 11.4, -8.8, 13]]) { box(b, x0, x1, -4, 1.3, z0, z1, stone); box(b, x0, x1, 1.3, 1.38, z0, z1, '#a5815d'); }
+  for (let k = 0; k < 8; k++) box(b, -1.6, 2.4, -3, 1.3 - k * .162, 13 + k * .32, 13.32 + k * .32, '#b1aa9c');
+  const rail = pts => pts.slice(1).forEach((q, i) => {
+    const p = pts[i], n = max(1, round(hypot(q[0] - p[0], q[1] - p[1]) / 1.6)); tube(b, [[p[0], 2.4, p[1]], [q[0], 2.4, q[1]]], .05, wood, { sides: 5 });
+    for (let k = 0; k <= n; k++) { const x = p[0] + (q[0] - p[0]) * k / n, z = p[1] + (q[1] - p[1]) * k / n; box(b, x - .05, x + .05, 1.3, 2.4, z - .05, z + .05, wood); }
+  });
+  rail([[-5.6, 12.9], [-1.7, 12.9]]); rail([[2.5, 12.9], [11.3, 12.9], [11.3, -8.7]]);
+  letters(b, '계룡산국립공원', { x: .4, y: 5.02, z: 12.05, h: .62, hex: '#efe6d2', depth: .1 });
+  await finishSite(b, { id: 'npark-gyeryongsan-donghaksa', name: '계룡산 국립공원 동학사 탐방안내소', en: 'Gyeryongsan National Park Donghaksa Entrance', gu: '충남 공주시', enGu: 'Gongju, Chungnam', lat: 36.356803, lon: 127.232486, ry: PI - .07, town: false, near: 1400,
+    footprint: [[-21.4, -28.4], [5.4, -28.4], [5.4, -13], [11.6, -9], [11.6, 13.2], [3, 15.8], [-2, 15.8], [-7.2, 13.2], [-7.2, -12.6], [-21.4, -12.6]], coll: [[-5.7, 6.4, -8.8, 8.8, 9], [-20, 4, -27, -13.6, 11], [-4.4, 3.4, -13.7, -8.7, 5]],
+    notes: 'Moved about 600 m up the valley from a car park, where a stock temple gate stood, to the building named Gyeryongsan visitor centre in OpenStreetMap (ODbL). The two wings follow the mapped outlines; the roofs, the timber deck and the yard to the north were compared with satellite imagery, which is partly hidden by trees. Estimated: heights, gable roofs, walls, windows, porch and sign, no photo was found.' });
 };
 
 for (const [id, make] of Object.entries(sites)) if (!only.length || only.includes(id)) await make();

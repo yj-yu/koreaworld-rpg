@@ -5,7 +5,7 @@ import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
 import { eveningWall, prepareLandmarkMaterial, measurePanes, wetFrontage, streetIrradiance } from '../surface-highlights.js';
-import { warmObj } from '../zero-hitch.js';
+import { warmObj, registerCutaway } from '../zero-hitch.js';
 import { approachHeight, hasFixedGround } from './ground-reference.js';
 import { glowName, prepareGlow, skylineGain } from './glow.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
@@ -166,6 +166,26 @@ function localPoint(cx, cz, ry) {
   return (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
 }
 
+function quad(g, a, b, c, d, color, u, v, shade = 1) {
+  g.pushQuad(...a, ...b, ...c, ...d, color[0] * shade, color[1] * shade, color[2] * shade, u, v);
+}
+
+// Ordinary and leaning boxes share winding, shade and UV scales.
+function prismFaces(A, bucket, base, top, y0, y1, w, d, length, hex, bayW, floorH, capTop, capBottom) {
+  const g = A.b[bucket], hx = w * 0.5, hz = d * 0.5;
+  const p00 = base(-hx, y0, -hz), p10 = base(hx, y0, -hz), p11 = base(hx, y0, hz), p01 = base(-hx, y0, hz);
+  const q00 = top(-hx, y1, -hz), q10 = top(hx, y1, -hz), q11 = top(hx, y1, hz), q01 = top(-hx, y1, hz);
+  const span = bayW > 0 ? bayW * 4 : UV_METRIC;
+  const uW = w / span, uD = d / span, vH = length / (floorH > 0 ? floorH * 4 : UV_METRIC);
+  const front = A.rgb(hex, 1), back = A.rgb(hex, 0.94);
+  quad(g, p01, p11, q11, q01, front, uW, vH);
+  quad(g, p10, p00, q00, q10, back, uW, vH);
+  quad(g, p00, p01, q01, q00, A.rgb(hex, 0.89), uD, vH);
+  quad(g, p11, p10, q10, q11, A.rgb(hex, 0.92), uD, vH);
+  if (capTop) quad(g, q01, q11, q10, q00, A.rgb(hex, 1.05), w / UV_METRIC, d / UV_METRIC);
+  if (capBottom) quad(g, p00, p10, p11, p01, back, w / UV_METRIC, d / UV_METRIC);
+}
+
 export class LandmarkAssembler {
   constructor() {
     this.b = {};
@@ -181,27 +201,8 @@ export class LandmarkAssembler {
   }
   // 회전 가능한 직육면체 (bottom y0 ~ y0+h)
   box(bucket, cx, y0, cz, w, h, d, ry, hex, bayW = 0, floorH = 0, capBottom = false) {
-    const g = this.b[bucket];
-    const hx = w * 0.5, hz = d * 0.5, y1 = y0 + h;
     const pt = localPoint(cx, cz, ry);
-    const p00 = pt(-hx, y0, -hz), p10 = pt(hx, y0, -hz), p11 = pt(hx, y0, hz), p01 = pt(-hx, y0, hz);
-    const q00 = pt(-hx, y1, -hz), q10 = pt(hx, y1, -hz), q11 = pt(hx, y1, hz), q01 = pt(-hx, y1, hz);
-    const uW = bayW > 0 ? w / (bayW * 4) : w / UV_METRIC;
-    const uD = bayW > 0 ? d / (bayW * 4) : d / UV_METRIC;
-    const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
-
-    const [rF, gF, bF] = this.rgb(hex, 1.0);
-    const [rB, gB, bB] = this.rgb(hex, 0.94);
-    const [rL, gL, bL] = this.rgb(hex, 0.89);
-    const [rR, gR, bR] = this.rgb(hex, 0.92);
-    const [rT, gT, bT] = this.rgb(hex, 1.05);
-
-    g.pushQuad(...p01, ...p11, ...q11, ...q01, rF, gF, bF, uW, vH);
-    g.pushQuad(...p10, ...p00, ...q00, ...q10, rB, gB, bB, uW, vH);
-    g.pushQuad(...p00, ...p01, ...q01, ...q00, rL, gL, bL, uD, vH);
-    g.pushQuad(...p11, ...p10, ...q10, ...q11, rR, gR, bR, uD, vH);
-    g.pushQuad(...q01, ...q11, ...q10, ...q00, rT, gT, bT, w / UV_METRIC, d / UV_METRIC);
-    if (capBottom) g.pushQuad(...p00, ...p10, ...p11, ...p01, rB, gB, bB, w / UV_METRIC, d / UV_METRIC);
+    prismFaces(this, bucket, pt, pt, y0, y0 + h, w, d, h, hex, bayW, floorH, true, capBottom);
   }
   // 테이퍼 다각기둥 / 원통 / 팔각 타워
   frustum(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, ry, hex, bayW = 0, floorH = 0, capTop = true, capBot = false) {
@@ -226,25 +227,25 @@ export class LandmarkAssembler {
       const segLen = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
       const uS = bayW > 0 ? segLen / (bayW * 4) : segLen / UV_METRIC;
       const shade = 0.88 + 0.12 * Math.abs(Math.cos((i / segs) * Math.PI * 2));
-      const [r, gr, bl] = this.rgb(hex, shade);
-      g.pushQuad(...p1, ...p0, ...q0, ...q1, r, gr, bl, uS, vH);
+      const wall = this.rgb(hex, shade);
+      quad(g, p1, p0, q0, q1, wall, uS, vH);
     }
     if (capTop) {
-      const [rT, gT, bT] = this.rgb(hex, 1.04);
+      const lid = this.rgb(hex, 1.04);
       const uR = rx1 / UV_METRIC, vR = rz1 / UV_METRIC;
       for (let i = 0; i < segs; i++) {
         const j = (i + 1) % segs;
         const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
-        g.pushTri(cx, y1, cz, ...tPts[j], ...tPts[i], rT, gT, bT, 0, 0, Math.cos(a1) * uR, Math.sin(a1) * vR, Math.cos(a0) * uR, Math.sin(a0) * vR);
+        g.pushTri(cx, y1, cz, ...tPts[j], ...tPts[i], ...lid, 0, 0, Math.cos(a1) * uR, Math.sin(a1) * vR, Math.cos(a0) * uR, Math.sin(a0) * vR);
       }
     }
     if (capBot) {
-      const [rB, gB, bB] = this.rgb(hex, 0.78);
+      const base = this.rgb(hex, 0.78);
       const uR = rx0 / UV_METRIC, vR = rz0 / UV_METRIC;
       for (let i = 0; i < segs; i++) {
         const j = (i + 1) % segs;
         const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
-        g.pushTri(cx, y0, cz, ...bPts[i], ...bPts[j], rB, gB, bB, 0, 0, Math.cos(a0) * uR, Math.sin(a0) * vR, Math.cos(a1) * uR, Math.sin(a1) * vR);
+        g.pushTri(cx, y0, cz, ...bPts[i], ...bPts[j], ...base, 0, 0, Math.cos(a0) * uR, Math.sin(a0) * vR, Math.cos(a1) * uR, Math.sin(a1) * vR);
       }
     }
   }
@@ -253,6 +254,7 @@ export class LandmarkAssembler {
     const g = this.b[bucket];
     const y1 = y0 + h;
     const point = localPoint(cx, cz, ry);
+    const outer = this.rgb(hex, 0.95), inner = this.rgb(hex, 0.85);
     const pt = (r0, r1, a, y) => point(Math.cos(a) * r0, y, Math.sin(a) * r1);
     const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
     for (let i = 0; i < segs; i++) {
@@ -266,13 +268,11 @@ export class LandmarkAssembler {
       const ti1 = pt(Math.max(1, rx1 - thick), Math.max(1, rz1 - thick), t1, y1);
       const segLen = Math.hypot(bo1[0] - bo0[0], bo1[2] - bo0[2]);
       const uS = bayW > 0 ? segLen / (bayW * 4) : segLen / UV_METRIC;
-      const [r, gr, bl] = this.rgb(hex, 0.95);
-      const [ri, gi, bi] = this.rgb(hex, 0.85);
-      g.pushQuad(...bo1, ...bo0, ...to0, ...to1, r, gr, bl, uS, vH);
-      g.pushQuad(...bi0, ...bi1, ...ti1, ...ti0, ri, gi, bi, uS, vH);
-      g.pushQuad(...to1, ...to0, ...ti0, ...ti1, r, gr, bl, segLen / UV_METRIC, thick / UV_METRIC);
-      if (i === 0) g.pushQuad(...bi0, ...bo0, ...to0, ...ti0, ri, gi, bi, thick / UV_METRIC, h / UV_METRIC);
-      if (i === segs - 1) g.pushQuad(...bo1, ...bi1, ...ti1, ...to1, ri, gi, bi, thick / UV_METRIC, h / UV_METRIC);
+      quad(g, bo1, bo0, to0, to1, outer, uS, vH);
+      quad(g, bi0, bi1, ti1, ti0, inner, uS, vH);
+      quad(g, to1, to0, ti0, ti1, outer, segLen / UV_METRIC, thick / UV_METRIC);
+      if (i === 0) quad(g, bi0, bo0, to0, ti0, inner, thick / UV_METRIC, h / UV_METRIC);
+      if (i === segs - 1) quad(g, bo1, bi1, ti1, to1, inner, thick / UV_METRIC, h / UV_METRIC);
     }
   }
   // 중공 타원/원형 그릇,캔틸레버 링 (잠실,상암 스타디움, 예술의전당)
@@ -281,9 +281,9 @@ export class LandmarkAssembler {
     const y1 = y0 + h;
     const point = localPoint(cx, cz, ry);
     const pt = (rad, a, y) => point(Math.cos(a) * rad, y, Math.sin(a) * rad * aspectZ);
-    const [rO, gO, bO] = this.rgb(hex, 0.96);
-    const [rI, gI, bI] = this.rgb(hex, 0.86);
-    const [rT, gT, bT] = this.rgb(hex, 1.04);
+    const outer = this.rgb(hex, 0.96);
+    const inner = this.rgb(hex, 0.86);
+    const rim = this.rgb(hex, 1.04);
     const vH = h / UV_METRIC;
     const uTh = Math.max(0.2, Math.abs(rOut1 - rIn1) / UV_METRIC);
     for (let i = 0; i < segs; i++) {
@@ -294,10 +294,10 @@ export class LandmarkAssembler {
       const bi0 = pt(rIn0, a0, y0), bi1 = pt(rIn0, a1, y0);
       const ti0 = pt(rIn1, a0, y1), ti1 = pt(rIn1, a1, y1);
       const uS = Math.hypot(bo1[0] - bo0[0], bo1[2] - bo0[2]) / UV_METRIC;
-      g.pushQuad(...bo1, ...bo0, ...to0, ...to1, rO, gO, bO, uS, vH);
-      g.pushQuad(...bi0, ...bi1, ...ti1, ...ti0, rI, gI, bI, uS, vH);
-      g.pushQuad(...to1, ...to0, ...ti0, ...ti1, rT, gT, bT, uS, uTh);
-      g.pushQuad(...bi1, ...bi0, ...bo0, ...bo1, rI, gI, bI, uS, uTh);
+      quad(g, bo1, bo0, to0, to1, outer, uS, vH);
+      quad(g, bi0, bi1, ti1, ti0, inner, uS, vH);
+      quad(g, to1, to0, ti0, ti1, rim, uS, uTh);
+      quad(g, bi1, bi0, bo0, bo1, inner, uS, uTh);
     }
   }
   // 타원 돔 + 선택적 스탠딩심 리브,큐폴라 랜턴 (국회의사당, 구 서울역, 시청 도서관, 더현대 아트리움)
@@ -367,10 +367,10 @@ export class LandmarkAssembler {
     this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c);
 
     const g = this.b.heritage;
-    const [rt, gt, bt] = this.rgb(tileHex, 1.02);
-    const [rs, gs, bs] = this.rgb(tileHex, 0.90);
+    const front = this.rgb(tileHex, 1.02);
+    const back = this.rgb(tileHex, 0.90);
     // 처마 밑면: 서까래,부연에 칠한 녹청 단청(eaveHex). 예전 0x2a1f1a(짙은 밤색)는 아래를 보는 면이라 낮에도 새까맸음
-    const [ru, gu, bu] = this.rgb(eaveHex, 1.3);
+    const soffit = this.rgb(eaveHex, 1.3);
     const rw = Math.max(2.2, w * 0.44);
     const rhw = rw * 0.5;
     const lift = Math.min(1.6, Math.max(0.55, h * 0.26)); // 추녀 처마 반전 곡률
@@ -391,7 +391,7 @@ export class LandmarkAssembler {
     const uTile = w / (nx * 4.5), vTile = h / (ny * 3.0);
     // 전면(+Z), 후면(-Z) 곡면 기와 사면
     for (const sideZ of [1, -1]) {
-      const [cr, cg, cb] = sideZ > 0 ? [rt, gt, bt] : [rs, gs, bs];
+      const tiles = sideZ > 0 ? front : back;
       for (let ix = 0; ix < nx; ix++) {
         const s0 = -1 + (2 * ix) / nx, s1 = -1 + (2 * (ix + 1)) / nx;
         for (let iy = 0; iy < ny; iy++) {
@@ -400,9 +400,9 @@ export class LandmarkAssembler {
           const p11 = slopePt(sideZ, s1, t1), p01 = slopePt(sideZ, s0, t1);
           const sh = 0.92 + 0.10 * t1;
           if (sideZ > 0) {
-            g.pushQuad(...p00, ...p10, ...p11, ...p01, cr * sh, cg * sh, cb * sh, uTile, vTile);
+            quad(g, p00, p10, p11, p01, tiles, uTile, vTile, sh);
           } else {
-            g.pushQuad(...p10, ...p00, ...p01, ...p11, cr * sh, cg * sh, cb * sh, uTile, vTile);
+            quad(g, p10, p00, p01, p11, tiles, uTile, vTile, sh);
           }
         }
       }
@@ -416,9 +416,9 @@ export class LandmarkAssembler {
         const f1 = slopePt(1, sideX, t1), b1 = slopePt(-1, sideX, t1);
         const sh = 0.86 + 0.12 * t1;
         if (sideX < 0) {
-          g.pushQuad(...b0, ...f0, ...f1, ...b1, rs * sh, gs * sh, bs * sh, d / 4.5, vTile);
+          quad(g, b0, f0, f1, b1, back, d / 4.5, vTile, sh);
         } else {
-          g.pushQuad(...f0, ...b0, ...b1, ...f1, rs * sh, gs * sh, bs * sh, d / 4.5, vTile);
+          quad(g, f0, b0, b1, f1, back, d / 4.5, vTile, sh);
         }
       }
     }
@@ -426,7 +426,7 @@ export class LandmarkAssembler {
     // 처마 밑면 (서까래 그늘)
     const e00 = slopePt(-1, -1, 0), e10 = slopePt(-1, 1, 0);
     const e11 = slopePt(1, 1, 0), e01 = slopePt(1, -1, 0);
-    g.pushQuad(...e11, ...e01, ...e00, ...e10, ru, gu, bu, w / 4, d / 4);
+    quad(g, e11, e01, e00, e10, soffit, w / 4, d / 4);
 
     // 용마루 + 양단 취두 장식 + 4개 추녀마루(내림마루) 리브
     this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex);
@@ -451,7 +451,7 @@ export class LandmarkAssembler {
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.05) return;
     const g = this.b[bucket];
-    const [r, gr, bl] = this.rgb(hex, 0.96);
+    const color = this.rgb(hex, 0.96);
     const ux = dx / len, uy = dy / len, uz = dz / len;
     let ax = 0, ay = 1, az = 0;
     if (Math.abs(uy) > 0.92) { ax = 1; ay = 0; az = 0; }
@@ -468,10 +468,10 @@ export class LandmarkAssembler {
     const b2 = [x1 - px, y1 - py, z1 - pz], b3 = [x1 - qx, y1 - qy, z1 - qz];
 
     const uB = (thick * 2) / UV_METRIC, vB = len / UV_METRIC;
-    g.pushQuad(...a0, ...a1, ...b1, ...b0, r, gr, bl, uB, vB);
-    g.pushQuad(...a1, ...a2, ...b2, ...b1, r * 0.9, gr * 0.9, bl * 0.9, uB, vB);
-    g.pushQuad(...a2, ...a3, ...b3, ...b2, r * 0.85, gr * 0.85, bl * 0.85, uB, vB);
-    g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95, uB, vB);
+    quad(g, a0, a1, b1, b0, color, uB, vB);
+    quad(g, a1, a2, b2, b1, color, uB, vB, 0.9);
+    quad(g, a2, a3, b3, b2, color, uB, vB, 0.85);
+    quad(g, a3, a0, b0, b3, color, uB, vB, 0.95);
   }
   // 파라메트릭 곡면 셸 (DDP, 서울시청 웨이브, COEX 웨이브, KTX 역 지붕)
   curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null, panelled = false) {
@@ -479,8 +479,8 @@ export class LandmarkAssembler {
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
     const [rT, gT, bT] = this.rgb(hex, 1.03);
-    const [rB, gB, bB] = this.rgb(hex, 0.78);
-    const [rE, gE, bE] = this.rgb(hex, 0.91);
+    const under = this.rgb(hex, 0.78);
+    const edge = this.rgb(hex, 0.91);
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
@@ -513,7 +513,7 @@ export class LandmarkAssembler {
       const lx = -dydx * il, lz = -dydz * il;
       return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
     };
-    const soffitColors = Array(4).fill([rB, gB, bB]);
+    const soffitColors = Array(4).fill(under);
     const tc = (u, v, tint = 0) => {
       const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2) + tint;
       return [rT * sh, gT * sh, bT * sh];
@@ -539,12 +539,12 @@ export class LandmarkAssembler {
           g.pushQuadSmooth([t01, t11, t10, t00],
             [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
             [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
-          g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+          quad(g, d00, d10, d11, d01, under, uStep, vStep);
         }
-        if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
-        if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
-        if (ix === 0) g.pushQuad(...d01, ...t01, ...t00, ...d00, rE, gE, bE, vStep, thick / UV_METRIC);
-        if (ix === segX - 1) g.pushQuad(...d10, ...t10, ...t11, ...d11, rE, gE, bE, vStep, thick / UV_METRIC);
+        if (iz === 0) quad(g, d00, t00, t10, d10, edge, uStep, thick / UV_METRIC);
+        if (iz === segZ - 1) quad(g, d11, t11, t01, d01, edge, uStep, thick / UV_METRIC);
+        if (ix === 0) quad(g, d01, t01, t00, d00, edge, vStep, thick / UV_METRIC);
+        if (ix === segX - 1) quad(g, d10, t10, t11, d11, edge, vStep, thick / UV_METRIC);
       }
     }
   }
@@ -553,10 +553,10 @@ export class LandmarkAssembler {
     const cs = Math.cos(ry), sn = Math.sin(ry), hz = d * 0.5;
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
     const gs = this.b.stone, gd = this.b.dark;
-    const [rS, gS, bS] = this.rgb(stoneHex, 1.0);
-    const [rB, gB, bB] = this.rgb(stoneHex, 0.93);
+    const front = this.rgb(stoneHex, 1.0);
+    const back = this.rgb(stoneHex, 0.93);
     // 홍예 천장: 예전엔 거의 검은 darkHex(선형 0.7 %)라 낮에도 구멍처럼 새까맸음. 실제 홍예 안은 그늘진 화강석이라 석재색의 절반 밝기로(아래를 보는 면이라 조명이 더 어둡게 함)
-    const [rD, gD, bD] = this.rgb(stoneHex, 0.5);
+    const vault = this.rgb(stoneHex, 0.5);
     let cursor = -w * 0.5;
 
     for (const op of openings) {
@@ -586,10 +586,10 @@ export class LandmarkAssembler {
         // 전면(+hz) & 후면(-hz) 곡선 스팬드럴
         const f0 = pt(ax0, ay0, hz), f1 = pt(ax1, ay1, hz), ft1 = pt(ax1, crownY, hz), ft0 = pt(ax0, crownY, hz);
         const k0 = pt(ax0, ay0, -hz), k1 = pt(ax1, ay1, -hz), kt1 = pt(ax1, crownY, -hz), kt0 = pt(ax0, crownY, -hz);
-        gs.pushQuad(...f0, ...f1, ...ft1, ...ft0, rS, gS, bS, segU, rArch / UV_METRIC);
-        gs.pushQuad(...k1, ...k0, ...kt0, ...kt1, rB, gB, bB, segU, rArch / UV_METRIC);
+        quad(gs, f0, f1, ft1, ft0, front, segU, rArch / UV_METRIC);
+        quad(gs, k1, k0, kt0, kt1, back, segU, rArch / UV_METRIC);
         // 홍예 천장 볼트 (내부 아치 곡면)
-        gd.pushQuad(...f1, ...f0, ...k0, ...k1, rD, gD, bD, segU, d / UV_METRIC);
+        quad(gd, f1, f0, k0, k1, vault, segU, d / UV_METRIC);
       }
       // 중앙 이맛돌(키스톤) 돌출 강조
       this.box('stone', cx + ocx * cs, crownY - 0.35, cz - ocx * sn, 0.95, 1.15, d + 0.38, ry, 0xddd6ca);
@@ -752,19 +752,9 @@ export function localFrame(A, ry) {
 
 // 축정렬 수평 단면(w×d)을 유지한 채 하단 중심(bx,bz)→상단 중심(tx,tz)으로 기울어진 사선 평행육면체 (box()와 동일 감기 순서)
 export function skewBox(A, bucket, bx, bz, tx, tz, y0, y1, w, d, hex, bayW = 0, floorH = 0, capTop = true) {
-  const g = A.b[bucket], hx = w * 0.5, hz = d * 0.5;
-  const P = (cx, cz, y, sx, sz) => [cx + sx * hx, y, cz + sz * hz];
-  const p00 = P(bx, bz, y0, -1, -1), p10 = P(bx, bz, y0, 1, -1), p11 = P(bx, bz, y0, 1, 1), p01 = P(bx, bz, y0, -1, 1);
-  const q00 = P(tx, tz, y1, -1, -1), q10 = P(tx, tz, y1, 1, -1), q11 = P(tx, tz, y1, 1, 1), q01 = P(tx, tz, y1, -1, 1);
-  const L = Math.hypot(tx - bx, y1 - y0, tz - bz);
-  const uW = bayW > 0 ? w / (bayW * 4) : w / UV_METRIC, uD = bayW > 0 ? d / (bayW * 4) : d / UV_METRIC;
-  const vH = floorH > 0 ? L / (floorH * 4) : L / UV_METRIC;
-  const c = s => A.rgb(hex, s);
-  g.pushQuad(...p01, ...p11, ...q11, ...q01, ...c(1.0), uW, vH);
-  g.pushQuad(...p10, ...p00, ...q00, ...q10, ...c(0.94), uW, vH);
-  g.pushQuad(...p00, ...p01, ...q01, ...q00, ...c(0.89), uD, vH);
-  g.pushQuad(...p11, ...p10, ...q10, ...q11, ...c(0.92), uD, vH);
-  if (capTop) g.pushQuad(...q01, ...q11, ...q10, ...q00, ...c(1.05), w / UV_METRIC, d / UV_METRIC);
+  const plane = (x, z) => (u, y, v) => [x + u, y, z + v];
+  const length = Math.hypot(tx - bx, y1 - y0, tz - bz);
+  prismFaces(A, bucket, plane(bx, bz), plane(tx, tz), y0, y1, w, d, length, hex, bayW, floorH, capTop, false);
 }
 
 export function dreamForestElevatorY(el, z) {
@@ -837,13 +827,22 @@ function buildFarSilhouette(id, mat) {
     A.polyPrism('glass', R, o.skirt, o.eaveY - o.skirt, 0xc6ccd3, false);
     A.polyDome('glass', R, o.eaveY, o.top - o.eaveY, o.apex[0], o.apex[1], 5, 0xc3cbd4, 0xeef2f6, o.expo);
   } else if (id === 'dream-forest-tower') {
-    // 사선 코어 + 2단 캔틸레버 매스 + 경사 엘리베이터 샤프트만 (1 call)
-    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, dk = o.deck2;
-    skewBox(A, 'glass', 0, 0, 0, co.leanZ, co.y0, co.y1, co.w, co.d, 0xc9c6bf);
+    // Use the same shaft height, lower lobby and upper landing at both distances.
+    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, dk = o.deck2, lb = o.lobby, p = o.plinth;
+    A.box('glass', (p.x0 + p.x1) / 2, p.skirt, (p.z0 + p.z1) / 2, p.x1 - p.x0, p.top - p.skirt, p.z1 - p.z0, 0, 0xbdbab3);
+    skewBox(A, 'glass', 0, 0, 0, co.leanZ, co.y0, co.y1, co.w, co.d, 0xc9c6bf, 0, 0, false);
     for (const d of [o.deck1, dk]) {
       A.box('glass', 0, d.y0 - 0.8, (d.z0 + d.z1) * 0.5, d.w, d.y1 - d.y0 + 0.8, d.z1 - d.z0, d.ry, 0xb7cfdf, 0, 0, true);
     }
-    skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0, el.y1, el.w, el.d, 0xc3d8e6);
+    skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0 + lb.h / 2, el.y1, el.w, el.d, 0xc3d8e6, 0, 0, false);
+    A.box('glass', lb.x, lb.skirt, (lb.z0 + lb.z1) / 2, lb.w, el.y0 + lb.h + .35 - lb.skirt, lb.z1 - lb.z0, 0, 0xc0d4e0);
+    const left = o.deck1.w / 2, right = el.x + el.w / 2 + .4;
+    A.box('glass', (left + right) / 2, el.y1 - .5, el.z1 - .3, right - left, 3.7, el.d + 1, 0, 0xd6dade, 0, 0, true);
+    for (const z of o.piers) {
+      // Combine the post and its cap into a single support for the far batch.
+      const head = dreamForestElevatorY(el, z) - 1.1 + .45;
+      A.box('glass', el.x, -2, z, .9, head + 2, .9, 0, 0xbebbb4);
+    }
     A.box('glass', 0, dk.y1, (dk.z0 + dk.z1) * 0.5, dk.w, o.roofTop - dk.y1, dk.z1 - dk.z0, dk.ry, 0xe4e7ea);
     A.frustum('glass', 0, o.roofTop, co.leanZ, 0.3, 0.3, 0.1, 0.1, o.mastTop - o.roofTop, 4, 0, 0xd8dde2);
   } else if (id === 'national-museum') {
@@ -1020,10 +1019,19 @@ function buildLandmarkFootprints(lm, gy) {
   if (id === 'peace-gate') {
     // 중앙 통로(|lx| < passHW − 0.35)와 양면 진입 홈을 비우고 오목 끝단 본체 2동 + 성화대 기단만 충돌 처리
     const o = PEACE_GATE_SPEC, f = o.flame;
+    // Meet the two stone surfaces, leaving the air over the flame clear.
+    const a = f.lz - 3.1, b = f.lz + 3.1, h = f.y0 + .35;
+    const deck = [[-3.1, a], [3.1, a], [3.1, b], [-3.1, b]];
+    const curb = Array.from({ length: 24 }, (_, i) => {
+      const t = (i + .5) * Math.PI / 12;
+      return [2.05 * Math.cos(t), f.lz + 2.05 * Math.sin(t)];
+    });
+    lm.plat = [{ pts: localFrame(null, o.ry).R(deck), h }];
     return [
       localPolyFootprint(x, z, peaceGateBlockPts(-1, -0.35), o.ry, gy + o.bodyTop + 0.65),
       localPolyFootprint(x, z, peaceGateBlockPts(1, -0.35), o.ry, gy + o.bodyTop + 0.65),
-      rotPolyFootprint(x, z, -3.1, 3.1, f.lz - 3.1, f.lz + 3.1, o.ry, gy + f.y0 + 7.5),
+      localPolyFootprint(x, z, deck, o.ry, gy + h),
+      localPolyFootprint(x, z, curb, o.ry, gy + h + .75),
     ];
   }
   if (id === 'national-museum') {
@@ -1273,6 +1281,8 @@ export function* landmarkSteps({
   const blueRoofMaterial = heritageMaterial();
   blueRoofMaterial.emissive.setHex(0x193d78);
 
+  registerCutaway(allMats);
+
   // Zero-GC 프러스텀 컬링 스크래치
   const _projMat = new THREE.Matrix4();
   const _frustum = new THREE.Frustum();
@@ -1353,7 +1363,11 @@ export function* landmarkSteps({
       nearGen: 0,         // 해제 세대: 해제 전 시작된 지연 조립 결과가 늦게 도착해도 다시 붙지 않게 한다
       evictions: 0,
     };
-    if (meta.id === 'bosingak') {
+    if (meta.id === 'seoul-forest') {
+      // Register the cell now. The near model supplies the sloped deck polygons.
+      entry.plat = [];
+      entry.walkSlope = true;
+    } else if (meta.id === 'bosingak') {
       const { ry, baseD, D, steps: [half, run, count, rise] } = BOSINGAK_SPEC;
       const { R } = localFrame(null, ry);
       // Rotate each walkable tread with the plinth. The public approach
@@ -1567,7 +1581,7 @@ export function* landmarkSteps({
               if (e.id.startsWith('gangnam-')) eveningWall(m);
             }
           });
-          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|kaist-campus)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene)).catch(console.warn);
+          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|kaist-campus)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
           if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
@@ -1603,6 +1617,7 @@ export function* landmarkSteps({
             if (e.ride && o.name === 'Ride') e.carriage = o;
           }
           if (MM) e.merged = MM.mergeLandmarkGlb(e.nearGroup, gMats);
+          registerCutaway(gMats);
           e.glbMats = gMats;
           syncGlb(e);
           // meta fitProps(전주 한옥마을 거리 소품, gpu-a shots-1213-z 1)는 소품마다 앉힘(landmark-ground.js prepareProps)
@@ -1624,10 +1639,11 @@ export function* landmarkSteps({
         : e.loadRegion().then(builders => {
           if (disposed || gen !== e.nearGen) return e;
           const asm = new LandmarkAssembler();
-          builders[e.id](asm);
+          const deck = builders[e.id](asm);
           const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
           return warmObj(built).then(() => {
           if (disposed || gen !== e.nearGen) { built.traverse(o => o.geometry?.dispose()); return e; }
+          if (e.id === 'seoul-forest' && !e.nearFetched) e.pendingDeck = deck;
           for (const mesh of [...built.children]) e.nearGroup.add(mesh);
           if (e.id === 'peace-gate') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
@@ -1746,6 +1762,20 @@ export function* landmarkSteps({
           if (e.farMesh) e.farMesh.position.y = liveY + (e.yOff || 0);
           e.demSynced = true;
         }
+      }
+      // The near mesh can arrive before the terrain. Install its walk surface
+      // and guard heights together at the final elevation, once per park.
+      if (e.pendingDeck && e.demSynced) {
+        const { plat, rails } = e.pendingDeck;
+        e.plat = plat;
+        const guards = e.footprints = rails.map(([pts, low, top]) => {
+          const fp = localPolyFootprint(e.x, e.z, pts, 0, e.y + top);
+          fp.low = e.y + low;
+          return fp;
+        });
+        footprints.push(...guards);
+        coll?.addExtra(guards);
+        e.pendingDeck = null;
       }
       // 한옥 마을 GLB: 30프레임마다 집 바닥 지형 표본이 바뀌었으면 다시 앉힘
       // 지형 타일 유무(hasTerrainAt)는 보지 않음: DEM이 없거나 안 오는 곳(gpu-a shots-1213-k 1 하회)은 타일이 끝내 안 생겨 맞춤이 한 번도 안 돌았음.

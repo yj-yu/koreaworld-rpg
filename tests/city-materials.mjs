@@ -80,7 +80,7 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
 {
   const code = sh.road[1][1];
   assert.ok(code.includes('lanePaint=anyP;stRoad*=1.-anyP;'));
-  assert.ok(code.includes('pathEdge=pe-(pn*.9-.12);if(pathEdge<0.)discard;'));
+  assert.ok(code.includes('pathEdge=pe-(pn*.3-.06);if(pathEdge<0.)discard;'));
   assert.ok(code.includes('edge*(1.-rdSn)*(1.-S(.05,.13,rdFw))'));
   const coatingStart = code.indexOf('if(uTrace>1.5',code.indexOf('float coat=0.'));
   assert.ok(coatingStart>0);

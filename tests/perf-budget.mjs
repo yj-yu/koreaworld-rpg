@@ -831,7 +831,7 @@ with sync_playwright() as p:
         };
         await settleStreaming();
         let memAvatar1 = memSnap(), memAvatar2, memAvatarTries = 0;
-        // A leak in the avatar swap grows on every cycle. A near citizen (public/npc/npc-avatars.js, the same avatar system) who
+        // A leak in the avatar swap grows on every cycle. A near citizen (public/people/street.js) who
         // walks into view during one cycle adds geometries and textures once: measure up to three cycles and keep the first
         // pair of snapshots with no growth, or the last pair when every cycle grew.
         do {

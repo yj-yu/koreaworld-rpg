@@ -39,6 +39,13 @@ export const lamps = sh => {
   sh.fragmentShader = 'uniform vec3 uCity;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * uCity * (.8 + .3 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));');
 };
 
+// Socks. The bodies have no sock to put on, so the skin itself is dyed from a height down: what a thin sock or the foot of tights
+// looks like, at no triangle. One number per person: the top in centimetres above the bare sole (6 bits), then the linear colour
+// as three square roots of 6 bits. 0: barefoot.
+export const SOCK = .15;          // metres a sock reaches above the ankle joint: over the hem of any trousers and over the end of tights (estimate, 추정)
+export const packSock = (c, top) => (c ? Math.max(1, Math.min(63, Math.round(top * 100))) * 262144 + c.reduce((n, x) => n * 64 + Math.max(0, Math.min(63, Math.round(Math.sqrt(Math.max(0, x)) * 63))), 0) : 0);
+export const sockOf = n => (n > .5 ? { top: Math.floor(n / 262144) * .01, colour: [4096, 64, 1].map(d => (Math.floor(n / d) % 64 / 63) ** 2) } : null);
+
 export function createMaterials(THREE) {
   const std = (name, o, uniforms, build) => {
     const m = new THREE.MeshStandardMaterial(o); m.name = name; m.defines = { ...m.defines, GLOW_BODY: '' }; m.userData.u = uniforms; m.customProgramCacheKey = () => 'people-' + name;
@@ -58,9 +65,9 @@ export function createMaterials(THREE) {
   // Vertex colour: r scalp under the hair, g blood under the skin, b how open the spot is to the sky.
   // lid: distance to the upper and lower lid edge, wet rim, place along the eye. Map alpha: lips.
   // Light bleeds around the terminator and turns red there, wider on the nose and ears than a plain surface would show.
-  const skin = ({ map, old, fine, tile, hair, tone = [1, 1, 1], age = 0, crease = .5, lips = [1, 1, 1], marks, close, cheek = {}, moles = [], stubble = 0, makeup = 0, nails, face }) => std('skin', { map, roughness: .56, vertexColors: true, envMapIntensity: 1 }, { uHair: vec(hair), uTone: vec(tone), uLips: vec(lips), uDet: { value: fine }, uOld: { value: old || map }, uTile: { value: tile }, uAge: { value: old ? age : 0 }, uCrease: { value: crease }, uMake: { value: makeup }, uMarks: { value: marks }, uClose: { value: close }, uMark: { value: [stubble, cheek.freckles || 0, Math.max(0, (old ? age : 0) * 1.5 - .5), cheek.blush || 0] }, uMole: { value: moles[0] || [0, 0, 0, 0] }, uMole2: { value: moles[1] || [0, 0, 0, 0] }, uNail: { value: [...(nails || [1, 1, 1]), nails ? 1 : 0] } }, sh => {
-    alive(sh, face); sh.vertexShader = 'attribute vec4 lid; varying vec4 vLid;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvLid = lid;');
-    sh.fragmentShader = `uniform vec3 uHair, uTone, uLips; uniform sampler2D uDet, uOld; uniform float uTile, uAge, uCrease, uMake; uniform sampler2D uMarks, uClose; uniform vec4 uMark, uMole, uMole2, uNail; varying vec4 vLid; varying float vShut; float scalp = 0., open = 1., lip = 0., oil = 0.; vec3 smoothN;
+  const skin = ({ map, old, fine, tile, hair, tone = [1, 1, 1], age = 0, crease = .5, lips = [1, 1, 1], marks, close, cheek = {}, moles = [], stubble = 0, makeup = 0, nails, sock = 0, face }) => std('skin', { map, roughness: .56, vertexColors: true, envMapIntensity: 1 }, { uHair: vec(hair), uTone: vec(tone), uLips: vec(lips), uDet: { value: fine }, uOld: { value: old || map }, uTile: { value: tile }, uAge: { value: old ? age : 0 }, uCrease: { value: crease }, uMake: { value: makeup }, uMarks: { value: marks }, uClose: { value: close }, uMark: { value: [stubble, cheek.freckles || 0, Math.max(0, (old ? age : 0) * 1.5 - .5), cheek.blush || 0] }, uMole: { value: moles[0] || [0, 0, 0, 0] }, uMole2: { value: moles[1] || [0, 0, 0, 0] }, uNail: { value: [...(nails || [1, 1, 1]), nails ? 1 : 0] }, uSock: { value: sock } }, sh => {
+    alive(sh, face); sh.vertexShader = 'attribute vec4 lid; varying vec4 vLid; varying float vFoot;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvLid = lid; vFoot = position.y;');
+    sh.fragmentShader = `uniform vec3 uHair, uTone, uLips; uniform sampler2D uDet, uOld; uniform float uTile, uAge, uCrease, uMake, uSock; varying float vFoot; uniform sampler2D uMarks, uClose; uniform vec4 uMark, uMole, uMole2, uNail; varying vec4 vLid; varying float vShut; float scalp = 0., open = 1., lip = 0., oil = 0.; vec3 smoothN;
       const vec4 HEAD = vec4(${[1310, 700, 738, 760].map(x => (x / 2048).toFixed(6))}), HAND = vec4(${[730, 1636, 862, 404].map(x => (x / 2048).toFixed(6))}); float inHand = 0., nail = 0., high = .5; vec2 mu; vec3 mark;
       const vec4 FRONT = vec4(${[1552, 840, 440, 440].map(x => (x / 2048).toFixed(6))}); vec3 near = vec3(.62, .42, .5); float front = 0.; vec2 fu; // close.webp: height of creases, depth of pores, uneven colour
       float moleAt(vec4 m, vec2 at, vec3 p) { // measured on the skin itself, so a mole stays round where the texture is stretched
@@ -105,7 +112,10 @@ export function createMaterials(THREE) {
           diffuseColor.rgb *= 1. + roll * deep * (.10 * exp(-a * a) - vec3(.12, .155, .16) * exp(-b * b)); diffuseColor.rgb *= 1. - uMake * inEye * vec3(.14, .20, .20) * smoothstep(.55, .08, up);
           diffuseColor.rgb *= 1. - uMake * inEye * vec3(.52, .60, .62) * smoothstep(.10, .03, up) * (1. - wet) * smoothstep(.10, .45, vLid.w) * smoothstep(1., .86, vLid.w); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .018, .015), cave);
-        diffuseColor.rgb = mix(diffuseColor.rgb, uHair * (1.1 + .5 * fine.z), scalp * .97);`],
+        diffuseColor.rgb = mix(diffuseColor.rgb, uHair * (1.1 + .5 * fine.z), scalp * .97);
+        if (uSock > .5) { // a sock or the foot of tights (packSock): knitted, matt, and no light bleeds through it as through skin
+          float top = floor(uSock / 262144.) * .01, edge = max(fwidth(vFoot), 1e-4), sock = smoothstep(top + edge, top - edge, vFoot); vec3 dye = mod(floor(uSock / vec3(4096., 64., 1.)), 64.) / 63.;
+          diffuseColor.rgb = mix(diffuseColor.rgb, dye * dye * (1. + .4 * fine.z * fineK), sock); scalp = max(scalp, sock); }`],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness + .16 * fine.z * fineK - .09 * oil + .10 * aged - .05 * made; roughnessFactor = mix(roughnessFactor, .46 - .10 * fine.z * fineK, lip); roughnessFactor = mix(roughnessFactor, .16, wet); roughnessFactor = mix(roughnessFactor, mix(.34, .14, uNail.w), nail); roughnessFactor = mix(roughnessFactor, .95, scalp);`],
       ['#include <normal_fragment_maps>', `fine.xy *= mix(1., 1.8, aged);
         if (front * fineK > .01) { vec2 e = vec2(1. / 1536., 0.); fine.xy += front * mix(.7 + .35 * uAge, 1.7, lip) * 12. * vec2(near.r - texture2D(uClose, fu + e).r, near.r - texture2D(uClose, fu + e.yx).r); }
@@ -137,7 +147,12 @@ export function createMaterials(THREE) {
       ['#include <color_fragment>', `#include <color_fragment>\n${DETAIL} diffuseColor.rgb *= uTint * (1. + fine.z * .22 * uAmt * fineK);`],
       ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMP('.7 * uAmt')}`],
       ['#include <lights_fragment_end>', `#include <lights_fragment_end>
-        { float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5); reflectedLight.indirectDiffuse *= 1. + rim * uFuzz * 1.6; reflectedLight.directDiffuse *= 1. + rim * uFuzz * .9; }`]]);
+        { float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5); reflectedLight.indirectDiffuse *= 1. + rim * uFuzz * 1.6; reflectedLight.directDiffuse *= 1. + rim * uFuzz * .9; }
+        // A fold or the seam between two padded tubes is shaded in the points (vColor, below one there). That shade only darkened the
+        // cloth's own colour: the sheen of the sky and the glint of the sun stayed at full strength down in the seam, which lifted dark
+        // cloth towards grey. They are closed off with the fold, faster than the colour is, because a seam hides more of the sky's
+        // mirror image than of its light from all sides (how much faster is an estimate, 추정).
+        { float seam = smoothstep(.72, 1., vColor.g); reflectedLight.directSpecular *= seam; reflectedLight.indirectSpecular *= seam; }`]]);
   });
 
   // forceSinglePass: three.js otherwise draws a blended two-sided surface twice, once with its normals turned inside out.

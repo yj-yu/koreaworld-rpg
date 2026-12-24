@@ -6,6 +6,12 @@ import { SHOP_EDGES } from '../../src/shop-spill.js';
 // the sill. Fade towards its middle and exclude marked lanes, curbs and paint.
 // Only local street finishes receive this extra light. WORKER_TABLES[4]
 // encodes class 3 as .156 (linear red) and classes 4 to 7 as .199 or more.
+// Rain at night: a lit front is mirrored in the wet paving before it. The eye ray is reflected in the ground and met with the
+// front plane inside the same loop (no second loop, no texture): t is the way to the plane, sh the height and sx the place along
+// the front where the mirrored ray lands; the bay there gives the colour. Paving is rough, so the image is a soft smear that
+// grows with the grazing angle (Schlick, water n = 1.333, base .02; the .035 and .6 weights, the 8 m reach and the soft
+// 2.3 to 4.8 m top and the ends that blur with the length of the mirrored ray are estimates that stand for the roughness of the blocks).
+// Each bay fades toward its edges so a lit bay beside a dark one has no ruled line: one soft column per window.
 const common = `
 uniform highp vec4 uShopEdge[${2*SHOP_EDGES}];
 void shopContact(vec3 w,float weight,inout vec3 base,inout vec3 glow) {
@@ -13,16 +19,28 @@ void shopContact(vec3 w,float weight,inout vec3 base,inout vec3 glow) {
   float r2=dot(eye,eye);
   if(weight<.002||uShopEdge[0].w<=0.||r2>=5776.)return;
   weight*=1.-smoothstep(3600.,5776.,r2);
-  float ao=0.;
-  vec3 spill=vec3(0.);
+float ao=0.,reach=uNight>.24?8.*uWet:0.,graze=1.-clamp(-eye.y*inversesqrt(r2),0.,1.);
+vec3 spill=vec3(0.),wet=vec3(0.);
   for(int j=0;j<${SHOP_EDGES};j++){
     vec4 a=uShopEdge[j*2];
     if(a.w<=0.)break;
     vec2 q=w.xz-a.xy;
     float dy=abs(w.y-a.z);
-    if(dot(q,q)>(a.w+3.)*(a.w+3.)||dy>1.45)continue;
-    highp vec4 b=uShopEdge[j*2+1];
-    float d=dot(q,b.xy),s=dot(q,vec2(-b.y,b.x));
+if(dot(q,q)>(a.w+3.+reach)*(a.w+3.+reach)||dy>1.45)continue;
+highp vec4 b=uShopEdge[j*2+1];
+float d=dot(q,b.xy),s=dot(q,vec2(-b.y,b.x));
+if(reach>.1&&d>.02&&d<1.+reach){
+float t=d/max(.04,-dot(eye.xz,b.xy)),sh=dy-eye.y*t,sx=s+dot(eye.xz,vec2(-b.y,b.x))*t;
+if(abs(sx)<a.w&&sh<4.8){
+highp int code=int(b.w),n=code&15;
+float bay=(sx+a.w)*(.5*float(n)/a.w);
+int tone=(code>>(4+2*clamp(int(bay),0,n-1)))&3;
+vec3 tint=tone==1?vec3(1.,.58,.27):tone==2?vec3(1.,.78,.54):vec3(.72,.84,1.);
+float pane=(.15+.85*(1.-smoothstep(.12,.5,abs(fract(bay)-.5))))*smoothstep(.05,.7,sh)*(1.-smoothstep(2.3,4.8,sh))
+*smoothstep(0.,1.+.3*abs(sx-s),a.w-abs(sx));
+if(tone>0)wet=max(wet,tint*(b.z*pane*(1.-smoothstep(.5,1.45,dy))*(1.-smoothstep(.6,1.,d/(1.+reach)))));
+}
+}
     if(d<-.24||d>2.9||abs(s)>a.w+.8)continue;
     float f=b.z*(1.-smoothstep(.50,1.45,dy))*smoothstep(-.24,-.02,d);
     float e=max(0.,abs(s)-a.w);
@@ -48,7 +66,8 @@ void shopContact(vec3 w,float weight,inout vec3 base,inout vec3 glow) {
   }
   float shade=1.-.32*weight*ao;
   base*=shade;
-  glow=glow*shade+spill*(weight*smoothstep(.24,.88,uNight))*(.098+min(base*.96,vec3(.21)));
+glow=glow*shade+spill*(weight*smoothstep(.24,.88,uNight))*(.098+min(base*.96,vec3(.21)));
+glow+=wet*(weight*uWet*smoothstep(.24,.88,uNight)*(.035+.6*graze*graze*graze*graze*graze));
 }
 `;
 

@@ -63,9 +63,21 @@ function fold(k,base){
   ],color);
   line(-.32,.36,.56,ink);
   line(-.12,.09,.605,satin);
-  for(const [e,d] of [[.36,.56],[-.32,0]])k.face([
-    skin(east+e,base,d),skin(apex+e,roof,d),skin(apex+e,roof,.56-d),skin(east+e,base,.56-d),
-  ],steel);
+  // The folded pane recedes behind the east side of the rail.
+  // Return both edges and close the ends just inside the roof trims.
+  const casing=(l,r,d,a,b)=>{
+    for(const [e,D,E] of [[l,a,d],[r,d,b]])k.face([
+      skin(east+e,base,D),skin(apex+e,roof,D),
+      skin(apex+e,roof,E),skin(east+e,base,E),
+    ],steel);
+    for(const [y,up] of [[base+.018,false],[roof-.018,true]]){
+      const x=joint((y-base)/(roof-base));
+      const cap=[skin(x+l,y,d),skin(x+l,y,a),skin(x+r,y,b),skin(x+r,y,d)];
+      k.face(up?cap:cap.reverse(),steel);
+    }
+  };
+  casing(-.32,.36,.56,0,-.36*recess/(east-apex)-.01);
+  casing(-.12,.09,.605,.56,.56);
   // A continuous pale return on the outside of the vertical west edge.
   w.extrusion(-.12,.57,base,roof,-.15,.52,stone,pale,steel);
   w.extrusion(.56,.94,base,roof,0,.26,ink);

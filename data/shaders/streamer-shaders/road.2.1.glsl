@@ -8,6 +8,8 @@ if(stRoad>.0){
   rdRough=clamp(rdRough+.32*stPbr.b+roadScan.z-stRoad*(polish+.22*stOil),.56,1.);
 }
 float rdFilm=mix(.60,.26,rdPud);
+// The sheet in the gutter is deep enough to hide the stones: nearly smooth (estimate).
+rdFilm=max(rdFilm-.14*rdGut,.08);
 if(rdRough>=0.)roughnessFactor=mix(mix(rdRough,.82-.11*walkSeal,stPaved),mix(.64,rdFilm,stRoad),wetHere);
 if(isWalk>.5){
   float pores=clamp(-stGrain*1.25-walkHeight*.44+dot(walkSlope,walkSlope),-.12,.18);

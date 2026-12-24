@@ -6,6 +6,7 @@ import { FORMAT } from './squeeze.js';
 import { trouble } from './switch.js';
 
 export const WEAVES = 6; // kinds of cloth seen close up, as many as scripts/people/weave.py makes
+const AGAIN = 1e4; // ms until a picture that could not be loaded is asked for again, twice as long each time
 const STEP = 1 / 4, LONG = 2e4; // of all layers: the start and every growth; ms a picture nobody wears stays before the stack would grow for another
 const LINEAR = 1006, LINEAR_MIPMAP = 1008;
 
@@ -51,8 +52,8 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
   const grow = p => { p.growing ||= larger(p).catch(e => { p.failed = e; }).finally(() => { p.growing = null; }); };
 
   // fixed layers: skins and weaves, loaded when somebody needs them
-  const fixed = new Map(); let nextWeave = 0;
-  const once = (s, name, layer) => { if (!fixed.has(name)) { const e = { layer, ready: false }; fixed.set(name, e); e.wait = steps(name, s).then(l => new Promise(ok => jobs.push(() => { upload(s, layer, l, name); e.ready = true; ok(); }))); e.wait.catch(x => { fixed.delete(name); trouble(name, x); }); } return fixed.get(name); };
+  const fixed = new Map(), later = n => new Promise(ok => setTimeout(ok, AGAIN * 2 ** Math.min(n, 5))); let nextWeave = 0, closed = false;
+  const once = (s, name, layer) => { if (!fixed.has(name)) { const e = { layer, ready: false }; fixed.set(name, e); const load = n => steps(name, s).then(l => new Promise(ok => jobs.push(() => { upload(s, layer, l, name); e.ready = true; ok(); }))).catch(x => { trouble(name, x); return later(n).then(() => closed || load(n + 1)); }); e.wait = load(0); } return fixed.get(name); };
   const skinLayer = name => once(skin, name, name === 'skin-m' ? 1 : 0), oldLayer = name => once(old, name, name === 'skin-m-old' ? 1 : 0), weaveLayer = name => (fixed.get(name) || (nextWeave < weave.depth ? once(weave, name, nextWeave++) : fixed.get('weave-pores')));
 
   // changing layers: clothes
@@ -69,7 +70,7 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
         if (!e) {
           if (!free.length && !leave(LONG) && !more() && !leave(0)) return null;
           e = { layer: free.pop(), ready: false, users: 0, last: 0, since: 0, told: new Set() }; kept.set(piece, e); const mine = e;
-          Promise.all([steps(piece + '-c', p.c), steps(piece + '-n', p.n)]).then(async ([c, n]) => { for (let n = 0; mine.layer >= p.c.depth; n++) { if (n > 8) throw p.failed; grow(p); await p.growing; } jobs.push(() => upload(p.c, mine.layer, c, piece + '-c')); jobs.push(() => { upload(p.n, mine.layer, n, piece + '-n'); mine.ready = true; for (const f of mine.told) f(); mine.told.clear(); }); }).catch(e => trouble(piece, e)); // never ready: whoever wears it stays in the plain shape until switch.js has decided
+          const load = n => Promise.all([steps(piece + '-c', p.c), steps(piece + '-n', p.n)]).then(async ([c, n]) => { for (let n = 0; mine.layer >= p.c.depth; n++) { if (n > 8) throw p.failed; grow(p); await p.growing; } jobs.push(() => upload(p.c, mine.layer, c, piece + '-c')); jobs.push(() => { upload(p.n, mine.layer, n, piece + '-n'); mine.ready = true; for (const f of mine.told) f(); mine.told.clear(); }); }).catch(e => { trouble(piece, e); void later(n).then(() => { if (!closed && kept.get(piece) === mine) load(n + 1); }); }); load(0); // whoever wears it stays in the plain shape until then
         }
         e.users++; e.last = ++turn; if (!e.ready && changed) e.told.add(changed); return e;
       },
@@ -80,5 +81,5 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
   return { plain, skin, old, weave, big, small, skinLayer, oldLayer, weaveLayer, bigShelf, smallShelf, get ready() { return Promise.all(waiting); }, get waiting() { return jobs.length + coming; },
     // uploads wait for their turn: `ms` a frame at most, but always one
     work(ms = 1.5) { const t = performance.now(); while (jobs.length) { jobs.shift()(); if (performance.now() - t > ms) break; } },
-    bytes: () => stacks.reduce((a, s) => a + s.w * s.h * (s.depth + (s.next ? s.next.image.depth : 0)) * s.size * 4 / 3, 0) + pictures.bytes(), dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); all.forEach(t => t.dispose()); names.forEach(n => pictures.drop(n)); own?.dispose(); } };
+    bytes: () => stacks.reduce((a, s) => a + s.w * s.h * (s.depth + (s.next ? s.next.image.depth : 0)) * s.size * 4 / 3, 0) + pictures.bytes(), dispose() { closed = true; renderer.domElement?.removeEventListener?.('webglcontextrestored', again); all.forEach(t => t.dispose()); names.forEach(n => pictures.drop(n)); own?.dispose(); } };
 }

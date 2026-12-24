@@ -59,6 +59,35 @@ export function costumeProps(K) {
   }
   const pivots = (B, S, a, e, k, c) => { for (const g of [-1, 1]) { const n = unit([g * sin(a), 0, cos(a)]); B.at(S.at(g * a, e, -.002), facing(n, [0, 0, 1])).ink(c, PLASTIC).lathe([[.021 * k, 0], [.021 * k, .012 * k], [.017 * k, .016 * k], [0, .017 * k]], 16).at(); } };
   return {
+    // ---- fire service. Colours and cut are estimates, and no emblem or lettering is shown
+    // reflective bands of a turnout suit: lime with a silver middle around the chest, the hem, the forearms and the shins
+    'turnout-bands'(B, s, c) {
+      const k = s.k, SHINE = [.32, .35, 0], lay = (draw) => { B.ink(c, [.7, 0, 1]); draw(.062, 0); B.ink('#d6dadb', SHINE); draw(.024, .0022); }, hips = s.J.Hips.p, chest = s.spot('chest');
+      B.on('follow'); for (const y of [chest[1] - .035 * k, hips[1] - .055 * k]) { const H = s.hull([0, y, y > hips[1] ? s.J.Chest.p[2] : hips[2]], [0, 1, 0], [0, 0, 1], { wide: .024 }); lay((w, o) => band(B, H, w * k, .002, { out: .004 + o })); }
+      const ring = (L, w, wide, o) => { for (const f of [0, 1]) B.sheet(18, 1, (u, v) => { const a = u * TAU, W = w + (v - .5) * wide * k / L.len / L.span; return { p: L.put(W, a, max(L.get(W, a), L.get(w, a - .3), L.get(w, a + .3)) + (f ? .003 : .006) + o), u: u * .4, w: v * .06 }; }, { round: true, flip: !f }); };
+      legs(x => { for (const [a, b, up, t0, t1, w] of [['LowerArm', 'Wrist', [0, 1, 0], .25, .95, .55], ['LowerLeg', 'Foot', [0, 0, 1], .15, .85, .5]]) { const L = Object.assign(limb(s, `${a}.${x}`, `${b}.${x}`, up, t0, t1), { span: t1 - t0 }); B.on(`${a}.${x}`); lay((h, o) => ring(L, w, h, o)); } });
+    },
+    // breathing set: a cylinder on a back plate, valve down, with harness and waist strap
+    'air-tank'(B, s, c) {
+      const k = s.k, y = s.spot('chest')[1] - .055 * k, back = min(s.front(0, y, -1, .07), s.front(0, y - .13 * k, -1, .07)), y2 = s.J.Hips.p[1] + .085 * k, o = [0, y - .02 * k, back - .020 * k], black = '#17181a';
+      B.on('Chest').ink(black, MATT).box(o, [.21 * k, .50 * k, .026 * k], .010 * k, q => [q[0] * (1 - .25 * smooth(-.1, .25, q[1] / k)), q[1], q[2]]);
+      const r = .072 * k, h = .25 * k, z = o[2] - .015 * k - r, dome = Array.from({ length: 6 }, (_, i) => { const a = i / 5 * PI / 2; return [r * cos(a), h * .82 + r * .8 * sin(a)]; }); B.at([0, y - .03 * k, z]).ink(c, [.4, 0, 0]).lathe([[.016 * k, -h - .012 * k], [r * .7, -h], [r, -h * .8], [r, -h * .8], ...dome], 22).ink('#e8ebec', [.35, .3, 0]).lathe([[r + .0012, h * .12], [r + .0012, h * .34]], 22).ink('#b9bcbe', METAL).lathe([[0, -h - .060 * k], [.017 * k, -h - .060 * k], [.017 * k, -h - .012 * k], [0, -h - .008 * k]], 12).ink(black, RUBBER).tube([[-.045 * k, -h - .040 * k, 0], [.045 * k, -h - .040 * k, 0]], .012 * k, 8).at();
+      for (const g of [.42, -.52]) B.ink(black, WOVEN).tube(Array.from({ length: 15 }, (_, i) => { const a = PI * i / 14; return [cos(a) * (r + .003), y - .03 * k + h * g, z - sin(a) * (r + .003)]; }), .006 * k, 5, { flat: 2.2 });
+      for (const g of [-1, 1]) { const S = s.hull([g * .110 * k, s.J.Chest.p[1] + .08 * k, s.J.Chest.p[2]], [1, 0, g * .1], [0, 1, 0], { wide: .020, keep: p => p[1] > y2 + .02 }); K.keepArc(B.on('follow').ink(black, WOVEN), S, .044 * k, p => p[1] > y2 + .05); }
+      const H = s.hull([0, y2, s.J.Hips.p[2]], [0, 1, 0], [0, 0, 1], { wide: .026 }); band(B.on('follow').ink(black, WOVEN), H, .044 * k, .004, { out: .007 }); const f = H.pts.reduce((m, q) => (q[2] - abs(q[0]) > m[2] - abs(m[0]) ? q : m)); B.ink('#c9ccd0', METAL).box([0, y2, f[2] + .012], [.058, .046, .010], .003);
+      const gx = -.105 * k, gy = y + .02 * k, gz = s.front(gx, gy, 1, .03); B.on('Chest').ink('#17181a', RUBBER).box([gx, gy - .02 * k, gz + .016], [.044 * k, .078 * k, .022 * k], .006).ink('#7ee06a', K.GLOW).box([gx, gy - .004 * k, gz + .016 + .0115 * k], [.022 * k, .014 * k, .001], .0003);
+    },
+    // helmet for structure fires: a raised comb from front to back, a turned-up clear visor and a cloth over the neck
+    'helmet-fire'(B, s, c, lens) {
+      const k = s.k, e = level(.70, .04, .30); press(s, e); B.ink(c, [.28, 0, 0]);
+      const at = shell(B, s, { edge: e, lift: .030, rows: 14, sides: 52, top: (a, t) => .010 * smooth(0, .4, t) + .011 * smooth(.25, .6, t) * smooth(.34, .10, abs(sin(a))) });
+      brim(B, at, 0, TAU, a => (.010 + .022 * max(0, cos(a)) ** 2 + .026 * max(0, -cos(a)) ** 2) * k, (a, w) => -.010 * k * w, { round: true, n: 48, thick: .003 });
+      B.ink('#e6eaeb', [.32, .35, 0]); for (const g of [-1, 1]) B.sheet(8, 1, (u, w) => plus(at(g * mix(1.15, 1.95, u), .20 + .10 * w), [g * .0022, 0, 0]), { flip: g < 0 }).sheet(8, 1, (u, w) => plus(at(g * mix(1.15, 1.95, u), .20 + .10 * w), [g * .0022, 0, 0]), { flip: g > 0 });
+      const n = s.J.Neck.p; for (const f of [0, 1]) B.ink('#3a3226', WOVEN).sheet(22, 5, (u, w) => { const a = PI + (u - .5) * 3.0, p = at(a, 0), o = f ? 0 : .003, q = [n[0] + sin(a) * (.105 + o) * k, n[1] + .005 * k, n[2] + .010 * k + cos(a) * (.118 + o) * k]; return { p: plus(lerp(p, q, w), [sin(a) * .010 * sin(PI * w), 0, cos(a) * .010 * sin(PI * w)]), u: u * .4, w: w * .12 }; }, { flip: !f });
+      B.ink('#17181a', PLASTIC); for (const g of [-1, 1]) B.ball(plus(at(g * 1.35, .06), [g * .004, 0, 0]), [.008 * k, .017 * k, .017 * k], 10);
+      lens.on('Head').ink([.72, .80, .82], GLOSS); lens.sheet(18, 4, (u, w) => { const a = (u - .5) * 2.5, p = at(a, .10 + .26 * w); return plus(p, [sin(a) * .014 * k, 0, cos(a) * (.014 + .010 * (1 - w)) * k]); }, { flip: true });
+      chinStrap(B, s, '#17181a');
+    },
     'plate-armour'(B, s, c) {
       const k = s.k, steel = lerp(lin(c), [.62, .62, .63], .42), dark = steel.map(x => x * .55), gold = lin('#c79a3a'), y0 = s.J.Hips.p[1] + .115 * k, y1 = s.J.Neck.p[1] - .020 * k, T = trunk(s, y0, y1, 12), ridge = (u, v) => .012 + .026 * smooth(1, .2, abs(u)) * sin(PI * clamp(v * .9 + .12, 0, 1)) + .006 * max(0, 1 - abs(u) * 9);
       const narrow = w => mix(mix(1.30, 1.04, smooth(.35, .70, w)), .66, smooth(.74, .97, w));

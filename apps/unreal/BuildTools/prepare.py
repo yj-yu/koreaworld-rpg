@@ -263,15 +263,15 @@ def check_flight(group, variant):
             continue
         joint = part["flight"]
         ensure(isinstance(joint, dict) and set(joint) == {"kind", "pivot"}
-               and joint["kind"] in ("jet", "shoulder"), "Invalid suit joint")
+               and joint["kind"] in ("jet", "shoulder", "hip"), "Invalid suit joint")
         p = joint["pivot"]
         ensure(isinstance(p, list) and len(p) == 3 and
                all(type(n) in (int, float) and math.isfinite(n) for n in p), "Invalid flight pivot")
-        target = [24.5, 12.2, 94] if joint["kind"] == "jet" else [0, 28.3, 143.5]
+        target = {"jet": [24.5, 12.2, 94], "shoulder": [0, 28.3, 143.5], "hip": [0, 11.5, 89.3]}[joint["kind"]]
         ensure(math.dist([p[0], abs(p[1]), p[2]], target) <= .2, "Flight pivot moved")
         key = joint["kind"], p[1] > 0
         ensure(anchors.setdefault(key, p) == p, "Inconsistent flight pivot")
-    ensure(not anchors or len(anchors) == 4, "Incomplete sky suit rig")
+    ensure(not anchors or len(anchors) == 6, "Incomplete sky suit rig")
 
 
 def check_vehicle(group, variant):

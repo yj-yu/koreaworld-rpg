@@ -38,7 +38,8 @@ try {
     const ray = new Raycaster(new Vector3(p.x, station.y+55, p.z), new Vector3(0,-1,0));
     return (ray.intersectObject(station.farMesh)[0]?.point.y ?? -Infinity) - station.y;
   }
-  assert.ok(silhouette(0, 0) > 38, 'vault above the tracks');
+  assert.ok(silhouette(-10, -5) > 28 && silhouette(15, 10) < 24, 'lattice canopy on a flat concourse roof');
+  assert.ok(silhouette(-46, 0) < 12, 'open court beside it');
   assert.ok(silhouette(-22, 90) > 37, 'round entrance crown');
   assert.ok(silhouette(-5, 107) < 31, 'round entrance has no square corner');
   // 충돌체만 열고 GLB 바닥이 출구를 덮는 경우도 검사한다.

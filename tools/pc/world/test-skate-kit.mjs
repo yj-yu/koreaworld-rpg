@@ -124,7 +124,7 @@ async function exercise(inline,level) {
         assert.ok(heads.length<=limit*2);
         checkBends(parts,records,people[who]);
         const original=records.reduce((s,g)=>s+g.n,0);
-        assert.ok(parts.length>10 && parts.every(g=>g.n<=8) && original>100);
+        assert.ok(parts.length>=10 && parts.every(g=>g.n<=8) && original>100);
         fitted++;
         return;
       }

@@ -255,11 +255,11 @@ function runner(anchors) {
   return solid(f,anchors,{double:true});
 }
 
-export function skateKit(p) {
+export async function skateKit(p) {
   const pair=name=>[p[name+'-1'],p[name+'1']];
   const arms=pair('arm'),legs=pair('leg'),boots=pair('skate');
   const trim=rgb(p.suit0[0][3].colour);
-  const models=[...athletePortrait(p),parka(p),collar(p),
+  const models=[...await athletePortrait(p),parka(p),collar(p),
     pairedSleeves(arms,true,p.inline,trim),pairedSleeves(legs,false,p.inline,trim),
     glove(p,-1),glove(p,1),boot(p)];
   const remove=[];

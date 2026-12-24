@@ -17,10 +17,11 @@ using KoopLive::U32;
 // Advertise only features that can be consumed by this renderer. A new
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
-    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u };
+    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
+    FlightData=4096u,PoseData=8192u };
 inline U32 Supported(bool HasRig,bool HasFaces=false)
 {
-    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData |
+    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
@@ -90,6 +91,44 @@ struct Air
 };
 static_assert(sizeof(Air)==40,"Unexpected weather packing");
 
+// The rest of the flown suit's state. Units and order as in flightBlock,
+// tools/pc/world/layers.mjs. The frame's camera already has its own part.
+struct Flight
+{
+    float Bank,Tilt,Thrust,Height,Hover,Kneel,Wall,Ground,Water;
+    float Felt[3],Wind[3],CameraRoll;
+    bool Valid() const
+    {
+        const auto Near=[](float V,float Most){return V>=-Most && V<=Most;};
+        for (const float V:{Height,Wall,Ground,Felt[0],Felt[1],Felt[2],Wind[0],Wind[1],Wind[2],CameraRoll})
+            if (!Near(V,1e5f)) return false;
+        return Near(Bank,1.31f) && Tilt>=-.61f && Tilt<=2.71f && KoopLive::Level(Thrust) &&
+            KoopLive::Level(Hover) && KoopLive::Level(Kneel) && (Water==0 || Water==1);
+    }
+};
+static_assert(sizeof(Flight)==64,"Unexpected flight packing");
+
+// The suit as the shared game posed it. See poseBlock in tools/pc/world/layers.mjs.
+struct Pose
+{
+    KoopLive::Position Offset; // Body origin from the player's position, cm.
+    float Body[4],Limbs[4][4]; // x y z w. Limbs are turned from the baked rest pose.
+    bool Valid() const
+    {
+        const auto Unit=[](const float* Q)
+        {
+            const float N=Q[0]*Q[0]+Q[1]*Q[1]+Q[2]*Q[2]+Q[3]*Q[3];
+            return N>.995f && N<1.005f;
+        };
+        for (const float V:{Offset.X,Offset.Y,Offset.Z}) if (!(V>=-500.f && V<=500.f)) return false;
+        for (const auto& Q:Limbs) if (!Unit(Q)) return false;
+        return Unit(Body);
+    }
+    // Arms hang from the shoulders and legs from the hips, west one first.
+    const float* Limb(bool Leg,double East) const { return Limbs[(Leg?2:0)+(East>0?1:0)]; }
+};
+static_assert(sizeof(Pose)==92,"Unexpected pose packing");
+
 struct Frame
 {
     KoopLive::Packet Base;
@@ -103,6 +142,10 @@ struct Frame
     U32 LandmarkPhase=3u; // Day, sunset, night, or legacy without a schedule.
     Air Atmosphere{};
     bool HasAir=false;
+    Flight Suit{};
+    bool HasSuit=false;
+    Pose Posed{};
+    bool HasPose=false;
     const Byte* Motion=nullptr;
     U32 Count=0;
     const Byte* Faces=nullptr;
@@ -139,9 +182,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>10 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>11 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[10]{};
+        U32 Seen[11]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -181,6 +224,20 @@ struct Frame
                 std::memcpy(&Result.Atmosphere,Data+Cursor,Bytes);
                 if (!Result.Atmosphere.Valid(Result.Base.State)) return false;
                 Result.HasAir=true;
+            }
+            else if (!std::memcmp(Tag,"FLT1",4))
+            {
+                if (Bytes!=sizeof(Flight) || Result.Base.State.Mode!=3) return false;
+                std::memcpy(&Result.Suit,Data+Cursor,Bytes);
+                if (!Result.Suit.Valid()) return false;
+                Result.HasSuit=true;
+            }
+            else if (!std::memcmp(Tag,"PSE1",4))
+            {
+                if (Bytes!=sizeof(Pose) || Result.Base.State.Mode!=3) return false;
+                std::memcpy(&Result.Posed,Data+Cursor,Bytes);
+                if (!Result.Posed.Valid()) return false;
+                Result.HasPose=true;
             }
             else if (!std::memcmp(Tag,"SGN1",4))
             {

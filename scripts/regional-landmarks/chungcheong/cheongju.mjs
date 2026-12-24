@@ -1,5 +1,6 @@
 // Cheongju landmarks. Outlines and headings come from the mapped buildings, storeys and dates from the public sources in each note.
 // Run: node scripts/regional-landmarks/chungcheong/cheongju.mjs [id ...]
+import fs from 'node:fs';
 import { createHeritageBuilder, latLonToXZ, addPaljakRoof, addMatbaeRoof, addStonePodium, addDancheongBand, addStoneWall, addKoreanPine, addHongsalmun } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, inset, flat, prism, parapet, wallFrame, pane, rib, windows, windowsAll, tube, sheet, lathe, letters, stairs, flagpole, toWorld, groundAt, finishSite } from '../../lib/modern-kit.mjs';
 
@@ -513,6 +514,119 @@ sites['hyanggyo-cheongju'] = async () => {
   await finishSite(b, { id: 'hyanggyo-cheongju', name: '청주향교', en: 'Cheongju Hyanggyo Confucian School', gu, enGu, lat, lon, ry, town: false, near: 1400, night: 1.1,
     footprint: [[-8, 58], [4, 58], [6, 48], [24, 46], [24, 39], [13, 36], [11, 6], [18.5, 1], [18.5, -47], [-18, -47], [-18, 1], [-9, 6], [-13, 30], [-10, 42]], coll,
     notes: 'Teaching hall Myeongnyundang of six bays in front and shrine hall Daeseongjeon behind, flanked by two side halls (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%B2%AD%EC%A3%BC%ED%96%A5%EA%B5%90, https://encykorea.aks.ac.kr/Article/E0056766). Place from the address Daeseong-ro 122beon-gil 81 and its published coordinates (https://www.koreatriptips.com/tourist-attractions/125909.html); an earlier version stood on another group of buildings 480 m further north. Position, size and direction of the outer gate, teaching hall, inner gate, side halls and shrine hall compared with satellite imagery and the mapped outlines. Which building is which is read from the usual order of such schools. Front of the shrine hall compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=3d2ad40b-6366-4dfc-823c-eba43da4e479): three wide bays behind an open row of four red columns, pale lattice doors over green panels, low stone base, three flights of steps from a paved court, rubble walls with tiles behind. The other fronts were not in the photographs; heights, roof pitch, their doors, stairs, walls and colours are estimates. No imagery.' });
+};
+
+// Municipal library in Yongam-dong: a tall narrow bar and a wide lower block on the mapped outline, a free wall beside the way in.
+sites['lib-cheongju-municipal'] = async () => {
+  const b = builder(5031), white = '#d9d8d2', pale = '#c6c5be', dark = '#4b5358', glass = '#45606e';
+  const bar = [[-17.1, 29], [-9.1, 30], [-5.6, 28], [-5.6, -36], [-17.1, -36]], low = [[-5.6, 11], [2, 11], [1.5, 20.8], [8.9, 24.4], [21, 3], [19.8, -31], [-2.6, -26], [-5.6, -26]], H = 16.4, B = 12.4;
+  prism(b, bar, -6, H, white, { roofHex: '#cfcfca' }); parapet(b, bar, H, .9, white, { t: .35 }); prism(b, low, -6, B, pale, { roofHex: '#d3d2cc' }); parapet(b, low, B, .9, white, { t: .35 });
+  windowsAll(b, bar, { y0: .4, floors: 4, fh: 4, bay: 3.2, style: 'ribbon', sill: 1, head: .8, glass, frame: '#b9bdbd', lit: .3, minEdge: 9 });
+  windowsAll(b, low, { y0: .4, floors: 3, fh: 4, bay: 3, style: 'punched', gap: 1, sill: 1, head: .8, glass, frame: '#b9bdbd', lit: .3, minEdge: 7 });
+  // long shading blade along the south-east eaves
+  for (const y of [H + .6, H - 3.4]) box(b, -19, -17.1, y, y + .35, -36, 29.5, white); for (let z = -35; z < 30; z += 6.4) box(b, -19, -18.6, -4, H + .6, z - .2, z + .2, pale);
+  // raised middle roof, plant rooms, round dome and tank on the lower block
+  box(b, -15.5, -4.5, H, H + 2.6, -29, 4, '#cdccc6'); box(b, -14, -8, H, H + 3.4, 9, 17, '#aeb1b0'); for (let k = 0; k < 6; k++) box(b, -13.6 + k * .9, -13.1 + k * .9, H + 3.4, H + 3.9, 9.6, 16.4, dark);
+  { const p = []; for (let k = 0; k <= 7; k++) p.push([3.3 * cos(k / 7 * PI / 2), B + .8 + 3.3 * sin(k / 7 * PI / 2)]); lathe(b, 9, 12, [[3.4, B], [3.4, B + .8], ...p], '#4c6286', { sides: 20 }); } box(b, 7, 12, B, B + 1.8, 2.5, 6.5, '#566a8c');
+  for (const [x, z] of [[4, -10], [12, -18], [15, -6]]) box(b, x - 1.3, x + 1.3, B, B + 1.2, z - .9, z + .9, '#a9adac');
+  // free wall that leads visitors in from the crossing, glazed hall between the two blocks
+  box(b, -5.5, -4.9, -5, 9.6, 28, 45, white); box(b, -4.9, 1.6, -5, .3, 11, 24, '#b1ada3'); box(b, -4.9, 1.8, 4.6, 5, 11, 19, '#e4e3de');
+  { const f = wallFrame([-5.4, 11], [2, 11]); pane(b, f, .1, f.L - .1, .3, 11.4, .1, '#6f8b96', LIT); for (let k = 0; k <= 5; k++) rib(b, f, max(0, k * f.L / 5 - .08), min(f.L, k * f.L / 5 + .08), .3, 11.4, .1, .3, '#dfe1df', { under: false }); for (const y of [3.6, 7.6]) rib(b, f, 0, f.L, y, y + .25, .1, .28, '#dfe1df'); }
+  stairs(b, -4.9, 1.6, 24, 0, .3, '#b8b4aa'); letters(b, '청주시립도서관', { x: -12.6, y: H - 2.2, z: 30.05, h: .85, hex: '#3f4a52', depth: .15, dir: [1, 0] });
+  await finishSite(b, { id: 'lib-cheongju-municipal', name: '청주시립도서관', en: 'Cheongju Municipal Library', gu, enGu, lat: 36.612435, lon: 127.505839, ry: 2.527, near: 1800, footprint: [[-19.2, -36.4], [-2, -36.6], [20, -31.4], [21.6, 3], [9, 25], [2, 25], [-4.5, 46], [-6, 46], [-9, 31], [-19.2, 30]],
+    coll: [{ pts: bar.flat(), h: H }, { pts: low.flat(), h: B }, [-5.6, -4.8, 28, 45, 9.6]],
+    notes: 'Moved about 2.5 km from a road junction to the published address, Yongam-ro 55 (https://wiki.onul.works/w/%EC%B2%AD%EC%A3%BC%EC%8B%9C%EB%A6%BD%EB%8F%84%EC%84%9C%EA%B4%80), which agrees with the library point in Overture Maps. Documented: opened in September 2003. Walls follow the mapped outline; the raised roof, the round dome, the free wall to the north-east and the white colour were compared with satellite imagery. Estimated: storeys, heights, windows, entrance and sign, no photo of the fronts was found.' });
+};
+
+// Post office in the north of the city: a long building with solar roofs and a sports court on its lower rear part.
+sites['civic-cheongju-central-post'] = async () => {
+  const b = builder(5032), wall = '#cfc8ba', base = '#a39a8b', glass = '#47616d', H = 12.6, D = 8.4;
+  const main = [[-38, 29.3], [55, 29.3], [55, 1.6], [11.5, 1.6], [11.5, -7.4], [-28.3, -7.4], [-28.3, 1.6], [-38, 1.6]], rear = rect(11.5, 54.8, -23.7, 1.6);
+  prism(b, main, -6, H, wall, { roofHex: '#b9b39f' }); parapet(b, main, H, .9, wall, { t: .35 }); prism(b, inset(main, .06), -6, .7, base, { top: false }); prism(b, rear, -6, D, wall, { roofHex: '#a94f38' }); parapet(b, rear, D, .6, wall, { t: .3 });
+  windowsAll(b, main, { y0: .5, floors: 3, fh: 4, bay: 3, style: 'ribbon', sill: 1, head: .9, glass, frame: '#b5b8b6', lit: .3, minEdge: 9 }); windowsAll(b, rear, { y0: .5, floors: 2, fh: 3.9, bay: 3.6, style: 'punched', gap: 1.4, sill: 1.2, head: .9, glass, frame: '#b5b8b6', lit: .25, minEdge: 9 });
+  // sports court with its fence, roof garden beds, solar roofs on posts, glazed stair head
+  box(b, 20, 46, D, D + .06, -20.5, -5.5, '#4f7a56'); for (const x of [20.4, 33, 45.6]) box(b, x - .06, x + .06, D + .06, D + .1, -20.3, -5.7, '#e6e6e0'); for (const z of [-20.3, -5.7]) box(b, 20.4, 45.6, D + .06, D + .1, z - .06, z + .06, '#e6e6e0');
+  for (let x = 13; x <= 54; x += 8.2) for (const z of [-23.2, 1]) box(b, x - .06, x + .06, D, D + 4, z - .06, z + .06, '#7c8583'); for (const y of [D + 2, D + 4]) for (const z of [-23.2, 1]) box(b, 13, 54, y - .05, y + .05, z - .04, z + .04, '#7c8583');
+  for (const [x0, x1, z0, z1] of [[-34.8, -6.7, 5.5, 14.5], [19.5, 46, 14, 23]]) {
+    box(b, x0, x1, H + 3, H + 3.25, z0, z1, '#27303f'); for (let k = 1; k * 2 < x1 - x0; k++) box(b, x0 + k * 2 - .04, x0 + k * 2 + .04, H + 3.25, H + 3.29, z0, z1, '#56606e');
+    for (const x of [x0 + 1, (x0 + x1) / 2, x1 - 1]) for (const z of [z0 + .6, z1 - .6]) box(b, x - .13, x + .13, H, H + 3, z - .13, z + .13, '#8b9290');
+  }
+  for (const [x, z, w, d] of [[-24, 20, 11, 3], [-20, -3.5, 7, 2], [24, 7, 9, 2.4], [8, 25, 4, 2], [44, 7, 4, 2]]) box(b, x - w, x + w, H, H + .4, z - d, z + d, '#77794c'); box(b, -4, 11, H, H + 3.2, -1, 4.6, '#b4c2c4'); lathe(b, 3, 14, [[3.6, H + .05], [3.6, H + .1], [0, H + .1]], '#c9bd9e', { sides: 20 });
+  // front to the main road: glazed hall, canopy, red-brown band, sign. Loading canopy behind.
+  { const f = wallFrame([14, 29.3], [-2, 29.3]); pane(b, f, .2, 15.8, .5, 8.6, .16, '#6c8894', LIT); for (let k = 0; k <= 8; k++) rib(b, f, max(0, k * 2 - .08), min(16, k * 2 + .08), .5, 8.6, .16, .36, '#e0e1dd', { under: false }); rib(b, f, 0, 16, 4.3, 4.6, .16, .34, '#e0e1dd'); }
+  box(b, -3, 15, 4.7, 5.1, 29.2, 33.6, '#dcdad2'); for (const x of [-2.4, 14.4]) box(b, x - .2, x + .2, -4, 4.7, 32.8, 33.2, '#8f9596'); box(b, -3, 15, -5, .3, 29.2, 34, '#b1ada3'); stairs(b, -3, 15, 34, 0, .3, '#b8b4aa');
+  box(b, -26, 10, 4.2, 4.7, -12.5, -7.4, '#a8aeae'); for (let x = -25; x < 11; x += 8.5) box(b, x - .15, x + .15, -4, 4.2, -12.2, -11.9, '#8b9290');
+  letters(b, '청주우체국', { x: 6, y: H - 1.9, z: 29.5, h: 1.4, hex: '#a3382c', depth: .18, track: .24 }); for (let k = 0; k < 3; k++) flagpole(b, 20 + k * 2.4, 32, 10);
+  await finishSite(b, { id: 'civic-cheongju-central-post', name: '청주우체국', en: 'Cheongju Post Office', gu, enGu, lat: 36.663549, lon: 127.504963, ry: -.395, near: 1700, footprint: [[-38.4, 1.2], [-28.7, 1.2], [-28.7, -12.8], [11, -12.8], [11, -24.1], [55.4, -24.1], [55.4, 34.6], [-38.4, 34.6]],
+    coll: [{ pts: main.flat(), h: H }, [11.5, 54.8, -23.7, 1.6, D]],
+    notes: 'Moved about 3 km from a street in the old centre to the point named Cheongju Post Office in Overture Maps, beside the bus stops named after the tax office and the post office (OpenStreetMap, ODbL). An older listing still gives the central address, where the map now shows a branch office. Walls follow the mapped outline; the two solar roofs, the roof garden and the sports court on the rear part were compared with satellite imagery. Estimated: storeys, heights, fronts, entrance, canopies, colours and sign, no photo was found. The sign is plain lettering without the postal emblem.' });
+};
+
+// ---- Myeongam lake: the boat landing on the water with its foot bridge, pedal boats, the lakeside deck and the long hall on the bank ------
+// y 0 is the water of the lake in the game (4 m over the bed). The origin lies on the water, so the height is taken at a dry spot behind the hall.
+sites['lake-myeongam-cheongju'] = async () => {
+  const b = builder(3127), deck = '#a89a82', wood = '#9a5f45', rail = '#d8dad6', white = '#e9ecea', blue = '#2f7f9c', pale = '#b9d3da', teal = '#4f9ea3', post = '#8d9291';
+  const railing = (pts, hex, step = 2, h = 1.05) => pts.slice(1).forEach((q, i) => {
+    const p = pts[i], L = hypot(q[0] - p[0], q[2] - p[2]), n = max(1, round(L / step));
+    for (const k of [h, h * .55]) tube(b, [[p[0], p[1] + k, p[2]], [q[0], q[1] + k, q[2]]], .035, hex, { sides: 4 });
+    for (let k = 0; k <= n; k++) { const [x, y, z] = p.map((v, j) => v + (q[j] - v) * k / n); box(b, x - .04, x + .04, y, y + h, z - .04, z + .04, hex); }
+  });
+  // sloping strip of planks between two edges, on posts down to the bed
+  const strip = (L, R, hex) => { for (let i = 0; i + 1 < L.length; i++) {
+    const [a, c, d, e] = [L[i], R[i], R[i + 1], L[i + 1]], lo = p => [p[0], p[1] - .3, p[2]];
+    facing(b, WALL, [a, c, d, e], [0, 1, 0], hex); const mx = (a[0] + c[0]) / 2, mz = (a[2] + c[2]) / 2;
+    for (const [p, q] of [[a, e], [c, d]]) facing(b, WALL, [p, q, lo(q), lo(p)], [(p[0] + q[0]) / 2 - mx, 0, (p[2] + q[2]) / 2 - mz], '#6f5a4c');
+    for (const p of [a, c]) box(b, p[0] - .14, p[0] + .14, -5, p[1] - .1, p[2] - .14, p[2] + .14, post);
+  } };
+  // landing: pontoon, planks, rail on the open sides
+  const y = .7; box(b, -40, -17, -.7, y, -11, 25, '#77797a', { roofHex: deck }); for (const x of [-39, -28.5, -18]) for (const z of [-10, 7, 24]) box(b, x - .2, x + .2, -5.8, 1.5, z - .2, z + .2, post);
+  for (let z = -10; z < 25; z += 2.5) box(b, -39.9, -17.1, y, y + .012, z, z + .05, '#857a68');
+  railing([[-39.8, y, 3], [-39.8, y, -10.8], [-19, y, -10.8]], rail); railing([[-39.8, y, 20], [-39.8, y, 24.8], [-30, y, 24.8]], rail);
+  // sheds: a gable roof of coloured sheeting on posts, walls where the room is closed
+  const shed = (x0, x1, z0, z1, e, hex, room) => {
+    const m = (x0 + x1) / 2, r = e + (x1 - x0) * .16, o = .35;
+    facing(b, WALL, [[x0 - o, e - .1, z0 - o], [m, r, z0 - o], [m, r, z1 + o], [x0 - o, e - .1, z1 + o]], [-1, 3, 0], hex); facing(b, WALL, [[x1 + o, e - .1, z0 - o], [m, r, z0 - o], [m, r, z1 + o], [x1 + o, e - .1, z1 + o]], [1, 3, 0], hex);
+    facing(b, WALL, [[x0 - o, e - .16, z0 - o], [m, r - .06, z0 - o], [m, r - .06, z1 + o], [x0 - o, e - .16, z1 + o]], [1, -3, 0], '#8e9694'); facing(b, WALL, [[x1 + o, e - .16, z0 - o], [m, r - .06, z0 - o], [m, r - .06, z1 + o], [x1 + o, e - .16, z1 + o]], [-1, -3, 0], '#8e9694');
+    for (const [z, s] of [[z0, -1], [z1, 1]]) b.pushTri ? b.pushTri(WALL, ...(s > 0 ? [[x0, e - .1, z], [x1, e - .1, z], [m, r - .05, z]] : [[x1, e - .1, z], [x0, e - .1, z], [m, r - .05, z]]), white) : facing(b, WALL, [[x0, e - .1, z], [x1, e - .1, z], [m, r - .05, z], [m, r - .05, z]], [0, 0, s], white);
+    if (room) { const P = rect(x0, x1, z0, z1); prism(b, P, y, e, white, { top: false }); windowsAll(b, P, { y0: y, floors: 1, fh: e - y, bay: 2.2, style: 'punched', gap: .5, sill: .9, head: .5, glass: '#3e5a66', frame: '#c9cecd', lit: .5 }); }
+    else for (let z = z0; z <= z1 + .1; z += (z1 - z0) / 3) for (const x of [x0, x1]) box(b, x - .07, x + .07, y, e, z - .07, z + .07, white);
+  };
+  shed(-33, -25.6, -5, 5, 3.6, pale, true); shed(-33, -25.6, 5.4, 15, 3.5, blue, true); shed(-24.6, -20.4, -3.4, 14, 3.3, '#d9c3bd', false); shed(-39, -34, -6, 2.6, 3.2, pale, false);
+  // pedal boats along both sides: hull, seats, canopy, the neck and head of a swan
+  const boat = (cx, cz, a, hex) => {
+    const c = cos(a), s = sin(a), T = ([x, h, z]) => [cx + x * c - z * s, h, cz + x * s + z * c], q = (p, n, k) => facing(b, WALL, p.map(T), [n[0] * c - n[2] * s, n[1], n[0] * s + n[2] * c], k);
+    const lo = [[-.5, -.15, -1], [.5, -.15, -1], [.5, -.15, .9], [-.5, -.15, .9]], up = [[-.78, .5, -1.25], [.78, .5, -1.25], [.6, .62, 1.35], [-.6, .62, 1.35]], N = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; q([lo[i], lo[j], up[j], up[i]], N[i], hex); } q(up, [0, 1, 0], '#7f8f96');
+    q([[-.6, .55, -.7], [.6, .55, -.7], [.6, 1.1, -.95], [-.6, 1.1, -.95]], [0, 0, 1], '#5f7f94');
+    const R = [[-.72, 1.75, -1.1], [.72, 1.75, -1.1], [.66, 1.7, .6], [-.66, 1.7, .6]]; q(R, [0, 1, 0], hex); q(R.map(([x, h, z]) => [x, h - .04, z]), [0, -1, 0], '#b9bfbf');
+    for (const [x, z] of [[-.66, -1], [.66, -1], [.6, .5], [-.6, .5]]) tube(b, [T([x, .5, z]), T([x, 1.72, z])], .03, '#c4c9c8', { sides: 3 });
+    tube(b, [[0, .5, 1.1], [0, 1.1, 1.45], [0, 1.65, 1.3], [0, 1.95, 1.4]].map(T), .13, hex, { sides: 5 }); tube(b, [[0, 1.93, 1.28], [0, 1.95, 1.62]].map(T), .17, hex, { sides: 5 }); tube(b, [[0, 1.9, 1.6], [0, 1.86, 1.86]].map(T), .07, '#d9932f', { sides: 4 });
+  };
+  for (let k = 0; k < 10; k++) boat(-15.2, -4.4 + k * 2.3, -PI / 2, white); for (let k = 0; k < 7; k++) boat(-41.8, 4.6 + k * 2.2, PI / 2, white); for (let k = 0; k < 3; k++) boat(-22.6 + k * 2, 27, k * .12, white);
+  for (const [z0, z1, x] of [[-6, 18, -17], [3, 20, -40]]) box(b, x - .12, x + .12, y - .35, y + .05, z0, z1, '#4b4e50');
+  // foot bridge to the bank
+  const bx = [-17, -8, 1, 10, 17.5], by = [.7, 1, 1.4, 1.9, 2.3], bz = x => -11.2 - (x + 17) * .055; strip(bx.map((x, i) => [x, by[i], bz(x) - 1.3]), bx.map((x, i) => [x, by[i], bz(x) + 1.3]), '#b7b8b2');
+  for (const s of [-1.25, 1.25]) railing(bx.map((x, i) => [x, by[i], bz(x) + s]), rail, 1.8);
+  // deck path along the water
+  const W = [[8.6, 4.6, -52], [9.8, 3.9, -43], [11.6, 3, -30], [13.6, 2.35, -18], [15, 2.3, -10], [18, 2.3, -1], [22.5, 2.5, 8]]; strip(W.map(([x, h, z]) => [x - 1.6, h, z]), W.map(([x, h, z]) => [x + 1.6, h, z]), wood);
+  railing(W.slice(0, 4).map(([x, h, z]) => [x - 1.5, h, z]), '#7a4a37'); railing(W.slice(4).map(([x, h, z]) => [x - 1.5, h, z]), '#7a4a37');
+  // long hall with the blue green roof, bending with the shore; a lower part at the south end
+  const H = [[17.4, -43], [27.6, -43.6], [28.6, -17.6], [21.8, -16.4]], S = [[21.8, -16.2], [28.7, -17.2], [31.4, -5.2], [25, -3.2]], f = 4.6;
+  for (const [P, h] of [[H, 3.3], [S, 2.9]]) {
+    prism(b, inset(P, .15), -4.5, f, '#8f8d86', { roofHex: '#a19d93' }); prism(b, P, f, f + h, '#d3d4cc', { top: false });
+    windowsAll(b, P, { y0: f, floors: 1, fh: h, bay: 2.6, style: 'ribbon', sill: .8, head: .6, glass: '#3d5b60', frame: '#aeb4b1', sillHex: '#b4b6ae', lit: .4 });
+    const O = inset(P, .6), n = 8, mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t), A = [O[0], O[3]], B = [O[1], O[2]], at = (t, u) => { const q = mix(mix(A[0], A[1], u), mix(B[0], B[1], u), t); return [q[0], f + h + .1 + sin(t * PI) * 1.15, q[1]]; };
+    for (let i = 0; i < n; i++) { const t = i / n, v = (i + 1) / n; facing(b, WALL, [at(t, 0), at(v, 0), at(v, 1), at(t, 1)], [t < .5 ? -.3 : .3, 1, 0], i % 2 ? teal : '#58a8ab'); for (const u of [0, 1]) { const g = p => [p[0], f + h - .1, p[2]]; facing(b, WALL, [at(t, u), at(v, u), g(at(v, u)), g(at(t, u))], [0, 0, u ? 1 : -1], '#c6cbc6'); } }
+    for (let k = 0; k <= 10; k++) { const u = k / 10; for (let i = 0; i < n; i++) { const p = at(i / n, u), q = at((i + 1) / n, u), d = .05; facing(b, WALL, [[p[0], p[1] + .04, p[2] - d], [q[0], q[1] + .04, q[2] - d], [q[0], q[1] + .04, q[2] + d], [p[0], p[1] + .04, p[2] + d]], [0, 1, 0], '#3f878c'); } }
+  }
+  box(b, 14.6, 21.4, 1.9, 2.35, -13.6, -9.6, wood);
+  await finishSite(b, { id: 'lake-myeongam-cheongju', name: '청주 명암유원지 호수공원', en: 'Cheongju Myeongam Lake Park', gu, enGu, lat: 36.64228, lon: 127.51188, town: false, near: 1100,
+    footprint: [[-43.5, -13], [7, -15], [6, -53], [30, -53], [33, -4], [26, 10], [18, 10], [12, -8], [-13, -9], [-13, 29], [-43.5, 29]],
+    coll: [[-40, -17, -11, 25, .7], [-33, -25.6, -5, 15, 4.8], { pts: H, h: f + 4.4 }, { pts: S, h: f + 4 }],
+    notes: 'The earlier pin stood about 1.1 km north east in the hills. Myeongam reservoir (OpenStreetMap, ODbL): boat landing, foot bridge, rows of pedal boats, lakeside deck and the hall with a blue green roof follow satellite imagery. Estimated: heights, walls, windows, the shape of the boats. The observation tower at the south east shore (62.1 m, 13 floors, 2003) is not modelled, because no usable picture of its form was found.' });
+  // The origin lies on the water: the height comes from the bank 28 m east and 20 m north, 4 m over the water in the game.
+  const file = new URL('../bespoke/lake-myeongam-cheongju.json', import.meta.url), entry = JSON.parse(fs.readFileSync(file)); entry.meta.groundOffset = [28, -20, 4];
+  fs.writeFileSync(file, JSON.stringify(entry, null, 1) + '\n');
 };
 
 for (const [id, f] of Object.entries(sites)) if (!only.length || only.includes(id)) await f();

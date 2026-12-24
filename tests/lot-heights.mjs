@@ -8,7 +8,8 @@ import { decodeHLOD } from '../src/chunk-format.js';
 const { lots } = JSON.parse(readFileSync(new URL('../scripts/lib/seoul-lot-heights.json', import.meta.url)));
 const rows = Object.values(lots).flat();
 for (const [x, z, area, before, h, kind, id] of rows) {
-  assert.ok(before < h * .6 && h < 260 && area > 200 && kind < 8 && /^[wr]\d+$/.test(id), id);
+  // found by the city-wide search (under 60%), or by hand for a named building and then at least 10 m off
+  assert.ok((before < h * .6 || h - before >= 10) && h < 260 && area > 200 && kind < 8 && /^[wr]\d+$/.test(id), id);
   assert.ok(h / Math.sqrt(area) < 8, 'needle ' + id);
 }
 const out = execFileSync(process.execPath, ['scripts/raise-low-lots.mjs', '--check'], { encoding: 'utf8' });

@@ -18,8 +18,7 @@ export function turnStride(a, x, z, dt) {
   return t * t * (3 - 2 * t);
 }
 
-// The detailed rig can nod from any posture. The crowd shader has one
-// signed lean channel, with 1.25 times that angle applied to the head.
+// One signed number for the lean, with 1.25 times that angle at the head.
 // Add the nod in radians so crossing from upright to stooped stays smooth.
 export function stepPosture(a, now, stoop, lift) {
   const q = a.pq = stoop > lift ? .5 + .49 * stoop : .49 * lift;
@@ -52,7 +51,7 @@ export function stepGait(a, distance, dt, moving, idleMode = 0) {
     // stationary steering frame must not turn a full stride into an idle.
     const duration = fadeLength(mode, old, a.st);
     a.fadeTime = a.fadeMode === mode ? Math.max(0, duration - a.fadeTime) : 0;
-    // Only two poses fit the crowd texture. If a third arrives while
+    // Only two poses are mixed. If a third arrives while
     // yielding, keep the dominant pose as the source of the next blend.
     if (a.fadeMode == null || a.fadeMode === mode || a.fadeWeight <= .5) {
       a.fadeMode = old;
@@ -87,103 +86,15 @@ export function stepGait(a, distance, dt, moving, idleMode = 0) {
   return moving ? a.p : a.idlePhase;
 }
 
-// Row indices in the existing bone texture. No extra mesh or draw per pose.
+// The same mix as rows of walk-bones.bin, for the PC version (tools/pc/world/layers.mjs).
 export function writeFade(a, attr, k, arch) {
-  if (attr.itemSize === 4) attr.setW(k,0); // A slot may now be dry or indoors.
+  if (attr.itemSize === 4) attr.setW(k,0);
   const m = a.fadeMode;
   if (m == null) { attr.setZ(k, 0); return; }
   const n = m > 0 ? 16 : 4, base = arch * 48 + (m === 2 ? 32 : m === 1 ? 0 : 16 - m * 4);
   const f = (a.fadePhase || 0) * n, i = Math.floor(f);
   // Keep Float32 rounding from advancing the last frame into the next clip.
   attr.setXYZ(k, base + i % n + Math.min(.9999, f - i), base + (i + 1) % n, a.fadeWeight);
-}
-
-// Mix the same two poses for normals and positions. Only transitioning
-// instances fetch the extra rows, after the merged-mesh archetype check.
-export function blendPoses(sh, grip) {
-  sh.vertexShader = sh.vertexShader
-    // A batch can cover all four reflection views. Reject an entire
-    // out-of-view instance before fetching its pose textures. Use a
-    // generous local sphere for strides, leaning, bags and held objects.
-    .replace(/void\s+main\s*\(\s*\)\s*\{/, `void main(){
-#ifdef USE_INSTANCING
-  if(projectionMatrix[2][3]==-1.){
-    vec4 foot=modelViewMatrix*instanceMatrix[3];
-    vec4 centre=projectionMatrix*foot;
-    vec2 scale=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
-    float radius=4.*max(1.,length(instanceMatrix[1].xyz));
-    if(any(greaterThan(abs(centre.xy),centre.w+(1.1+abs(scale))*radius))){
-      gl_Position=vec4(2.,2.,2.,1.);
-      return;
-    }
-  }
-#endif
-`)
-    .replace('attribute vec3 aAnim;', 'attribute vec3 aAnim; attribute vec4 aFade;')
-    .replace('objectNormal=normalize(vec3(dot(_r0.xyz', `
-if(aFade.z>0.){
-  int row=int(aFade.x), nextRow=int(aFade.y);
-  float f=fract(aFade.x);
-  vec4 r0,r1,r2;
-  bM(_b0,row,nextRow,f,r0,r1,r2);
-  if(_w0<.999 && _b1!=_b0){
-    vec4 s0,s1,s2;
-    bM(_b1,row,nextRow,f,s0,s1,s2);
-    r0=mix(s0,r0,_w0); r1=mix(s1,r1,_w0); r2=mix(s2,r2,_w0);
-  }
-  _r0=mix(_r0,r0,aFade.z); _r1=mix(_r1,r1,aFade.z); _r2=mix(_r2,r2,aFade.z);
-  // Clear the slats with the bag before placing it beside the hip.
-  // Rows 24 to 27 are the seated clip. The bag follows wrist 13.
-  int clip=row%48, model=row/48;
-  if((aAnim.y==-2.||(clip>=24&&clip<28))&&(model==1||model==3||model==8)){
-    float lift=.36*aFade.z*(1.-aFade.z);
-    _r1.w+=lift*(_b0==13 ? 1. : _b0==12 ? .5 : 0.);
-  }
-}
-objectNormal=normalize(vec3(dot(_r0.xyz`);
-  // Only the occupied arm uses these seven baked texels. Each clip
-  // contributes its shoulder position during a fade. Both keep the same
-  // wrist anchor. A straight translation would shorten the forearm on a run.
-  if (grip) sh.vertexShader = sh.vertexShader.replace('void bM(', `
-mat3 axes(vec3 y){
-  vec3 z=normalize(vec3(0.,-y.z,y.y));
-  return mat3(normalize(cross(y,z)),y,z);
-}
-void bM(`).replace('int x=b*3;', `
-int x=b*3;
-int upper=aFade.w>0.?7:11;
-if(aFade.w!=0. && b>=upper && b<upper+3){
-  int n=2*(y0/48)+(upper==7?0:1);
-  ivec2 base=ivec2((n%8)*7,432+n/8);
-  int v=int(abs(aFade.w));
-  vec3 hand=vec3(float((v>>16)-96)/160.,float((v>>8)&255)/128.,float((v&255)-96)/160.);
-  vec4 wrist=texelFetch(uB,base+ivec2(2,0),0);
-  if(b==upper+2){
-    float tip=max(0.,wrist.w-position.y);
-    r0=texelFetch(uB,base+ivec2(4,0),0); r1=texelFetch(uB,base+ivec2(5,0),0); r2=texelFetch(uB,base+ivec2(6,0),0);
-    r0.w+=hand.x-sign(aFade.w)*.76*tip; r1.w+=hand.y; r2.w+=hand.z-1.12*tip;
-    return;
-  }
-  vec4 a=texelFetch(uB,base,0), e=texelFetch(uB,base+ivec2(1,0),0);
-  vec3 start;
-  for(int j=0;j<3;j++){
-    int u=upper*3+j;
-    start[j]=dot(mix(texelFetch(uB,ivec2(u,y0),0),texelFetch(uB,ivec2(u,y1),0),f),vec4(a.xyz,1.));
-  }
-  vec3 end=hand-texelFetch(uB,base+ivec2(3,0),0).xyz;
-  float d=max(.001,length(end-start)), t=(a.w*a.w-e.w*e.w+d*d)/ (2.*d);
-  vec3 dir=(end-start)/d, pole=vec3(.48*sign(aFade.w),-1.,-.6);
-  t=d>a.w+e.w ? d*a.w/(a.w+e.w) : clamp(t,-a.w,a.w);
-  vec3 elbow=start+dir*t+normalize(pole-dir*dot(dir,pole))*sqrt(max(0.,a.w*a.w-t*t));
-  vec3 src=b==upper?a.xyz:e.xyz, dst=b==upper?start:elbow;
-  vec3 to=b==upper?(elbow-start)/a.w:(end-elbow)/e.w;
-  mat3 R=axes(to)*transpose(axes(normalize((b==upper?e.xyz:wrist.xyz)-src)));
-  vec3 p=dst-R*src;
-  R=transpose(R);
-  r0=vec4(R[0],p.x); r1=vec4(R[1],p.y); r2=vec4(R[2],p.z);
-  return;
-}
-`);
 }
 
 // Estimated pauses, in real seconds. One cue per rest, then a quiet gap.

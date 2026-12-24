@@ -323,6 +323,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       abs(x1 - x0 - PG0[4]) < 1 && abs(z1 - z0 - PG0[5]) < 1;
     const fitted = roofParts?.[bIdx];
     const crown = fitted?.pieces;
+    // The lobby GLB already supplies the window sills and fins.
+    const cladLobby = isNear && fitted?.fitted && fitted.deck != null && fitted.glassLobby;
     const gc = ht(cx, cz), base = gmin - 1.2, datum = min(gsum / n, gc);
     const top = max(datum + (fitted?.deck ?? h), gmax + 2.6);
     if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette || [])) continue;
@@ -451,17 +453,19 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const c0 = mul(wc, shade * (sideWall ? .94 : 1));
       const uLo = nw ? sideWall && c0[0] - c0[2] > (c0[0] + c0[1] + c0[2]) / 8 ? -.06 : .06 : u0, uHi = nw ? .06 : u1;
       const gi = W == wallB ? ht(xi, zi) : 0, gj = W == wallB ? ht(xj, zj) : 0, gL = min(gi, gj) || gc;
-      const aoY = gc + 3.2, ao = detailFacade && lo == base && aoY < facadeTop - .5;
+      const up = lo > base, row = round((lo - gc) / floorA);
+      const aoY = gc + 3.2, ao = detailFacade && !up && aoY < facadeTop - .5;
       const pil = ao && piloti, lb = ao && glass && h >= 20;
       // geo.v copies RGB immediately. Reuse the two shades across the wall.
       const foot = ao && !lb ? mul(c0, .62) : c0;
       // The lobby shade boundary is not a storey. Keep the vertical
       // texture scale continuous even through the buried skirt.
-      const wv = (j, y, color = c0) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, color, ovDet || (y - (j ? gj : gi)), j ? uHi : uLo, (y - gc) / floorA + lightV);
+      // A shop front ends anywhere in a storey: the row above it starts there, a little lower or taller, with whole windows.
+      const wv = (j, y, color = c0) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, color, ovDet || (y - (j ? gj : gi)), cladLobby ? .06 : j ? uHi : uLo, (up && y == lo ? row : (y - gc) / floorA) + lightV);
       const A = pil || wv(0, lo, foot), Bv = pil || wv(1, lo, foot);
       let A2 = A, B2 = Bv;
-      if (ao) {
-        const y = min(pil ? gL + 2.6 : lb ? gc + 1.8 * floorA : aoY, facadeTop); // uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
+      if (ao || up) {
+        const y = min(up ? gc + (row + 1) * floorA : pil ? gL + 2.6 : lb ? gc + 1.8 * floorA : aoY, facadeTop); // uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
         // On a slope the opening ends anywhere in a storey. Plain wall reaches up past the lintel of a window it would cut.
         const y2 = pil ? max(y, gc + floorA * (ceil((y - gc) / floorA - 1.2) + .92)) : y;
         A2 = wv(0, y2); B2 = wv(1, y2);
@@ -862,10 +866,10 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
         flush();
       }
       if (runs.length) { r.s = runs; r.so = offsets; }
-    } else if (isNear && c == 6 && !rCode && w >= 4) ribbon(P, w, ry, rCol, 1, 0, 0, 1, 2); // 넓은 보행가(명동 등)는 아스팔트 대신 보도블록, 연석,점자 띠 없이
+    } else if (isNear && c == 6 && !rCode && w >= 4) ribbon(P, w, ry, rCol, 1, 0, 0, 1, 3); // 넓은 보행가(명동 등)는 아스팔트 대신 보도블록, 연석,점자 띠 없이
     else { // 길가 보행로는 보도블록 (road-structs besideRoad): 차도를 건너는 곳만 나눠 그대로 둔다
       const e = c > 6 ? pts.some(p => ht(...p, 1)) && w / 50 : isNear || c < 3 ? rCode : 0; // 산책로: det 0 안에 폭(w*.02)을 실어 셰이더가 가장자리를 잔디에 녹임
-      for (const s of isNear && c > 6 && SM?.fw?.(P, ry) || [P]) s.p ? ribbon(s, w, ry, lin(TB[4][6]), 1, 0, 0, 1, 2) : ribbon(s, w, ry, rCol, e);
+      for (const s of isNear && c > 6 && SM?.fw?.(P, ry) || [P]) s.p ? ribbon(s, w, ry, lin(TB[4][6]), 1, 0, 0, 1, 3) : ribbon(s, w, ry, rCol, e);
     }
   }
   // 교량의 실 렌더 높이가 정해진 뒤 방호벽을 만든다. 다른 층은 그대로 두고

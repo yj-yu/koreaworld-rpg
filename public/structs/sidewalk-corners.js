@@ -556,7 +556,7 @@ function draw(E, { K }, g) {
     const v0 = B.p.length / 3;
     for (let r = 0; r <= RINGS; r++) {
       const px = x + (K[0] - x) * r / RINGS, pz = z + (K[1] - z) * r / RINGS;
-      B.v(px, ht(px, pz) + wy, pz, ...up, E.col, 0);
+      B.v(px, ht(px, pz) + wy, pz, ...up, E.col, 0, .06, -9); // -9 along the road: the shader gives it the tone of a carriageway
     }
     if (q >= 0) for (let r = 0; r < RINGS; r++) B.q(q + r, q + r + 1, v0 + r + 1, v0 + r);
     q = v0;

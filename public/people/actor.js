@@ -122,13 +122,14 @@ export async function createSolo({ THREE, people, props, bank }, look, id = '') 
   obj.add(skeletonView(THREE, person.group, person.bones, list), person.group); obj.scale.setScalar(size);
   let stance = null;
   return {
+    ground: null, get down() { return stance?.down || 0; },  // heights around for feet on a slope or stairs, and how far the body goes down for them
     afoot: false,  // on their own feet on the ground: those stay where they are put (feet.js)
     obj, look, person, kit, driver, acts: driver.acts,
     step(dt, speed = 0, move, c, line = '') { if (gone) return; dt = dt > 0 ? Math.min(dt, .25) : 0; driver.think(dt, speed > 0 ? speed : 0, move, c, line, leg); this.pose(dt, c); },
     pose(dt, c) { person.face.set(driver.pose(person, dt)); person.face.look(...driver.eyes(c)); this.stand(dt); person.settle(dt); kit.hold(driver.acts.needs()); kit.update(dt); },
     stand(dt) {
-      if (!this.afoot) return stance?.reset(); if (!(dt > 0)) return; stance ||= createStance(THREE, person.bones, list); obj.updateWorldMatrix(true, false); const e = obj.matrixWorld.elements;
-      stance?.step(dt, e[12], e[13], e[14], Math.hypot(e[4], e[5], e[6]), driver.mind.clip.stride > 0, driver.mind.clip.stride > 0 && driver.steady);
+      if (!this.afoot) { if (stance) { stance.reset(); stance.down *= Math.exp(-12 * dt); } return; } if (!(dt > 0)) return; stance ||= createStance(THREE, person.bones, list); obj.updateWorldMatrix(true, false); const e = obj.matrixWorld.elements;
+      stance?.step(dt, e[12], e[13], e[14], Math.hypot(e[4], e[5], e[6]), driver.mind.clip.stride > 0, driver.mind.clip.stride > 0 && driver.steady, this.ground);
     },
     dispose() { if (gone) return; gone = true; kit.dispose(); person.dispose(); obj.removeFromParent(); },
   };

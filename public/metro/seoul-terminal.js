@@ -153,33 +153,41 @@ export function buildSeoul(T,boxes,parent,station,indoor,hall=0) {
   for(let x=-40;x<=40;x+=4)
     solid.push([.14,18.8,.22,x,h+9.34,.56,metal]);
   for(let i=0;i<=6;i++) solid.push([80,.118,.29,0,h+i*3.1,.66,metal]);
-  solid.push([80,.23,back,0,h+18.9,back/2,0x87979e]);
+  // Past the glazed front the hall runs under the roof parking, whose deck
+  // is 4 m lower than the entrance roof.
+  const step=17,under=4.4,drop=z=>z>step-1?under:0;
+  solid.push([80,.23,step,0,h+18.9,step/2,0x87979e],
+    [80,.23,back-step,0,h+18.9-under,(step+back)/2,0x87979e],
+    [80,under,.2,0,h+18.9-under/2,step,0xabb4b6]);
   for(let z=2;z<=back;z+=6) {
-    solid.push([80,.18,.21,0,h+15.6,z,steel],[80,.16,.2,0,h+18.5,z,white]);
+    const top=h-drop(z);
+    solid.push([80,.18,.21,0,top+15.6,z,steel],[80,.16,.2,0,top+18.5,z,white]);
     for(let i=0;i<20;i++) {
       const x=i*4-38;
-      solid.push([5,.136,.14,x,h+17.03,z,white,0,0,(i%2?1:-1)*.63]);
+      solid.push([5,.136,.14,x,top+17.03,z,white,0,0,(i%2?1:-1)*.63]);
     }
     for(const x of [-33,-18,-6,6,18,33]) {
-      solid.push([.05,3.1,.05,x,h+14.2,z,metal]);
-      lights.push([2.8,.145,.37,x,h+12.69,z,0xfff6d7]);
+      solid.push([.05,3.1,.05,x,top+14.2,z,metal]);
+      lights.push([2.8,.145,.37,x,top+12.69,z,0xfff6d7]);
     }
   }
-  for(let x=-39;x<=39;x+=6) solid.push([.18,.17,back,x,h+15.42,back/2,steel]);
+  for(let x=-39;x<=39;x+=6) solid.push([.18,.17,step,x,h+15.42,step/2,steel],
+    [.18,.17,back-step,x,h+15.42-under,(step+back)/2,steel]);
   // The upper retail gallery turns along both sides of the hall.
   for(const s of [-1,1]) {
-    solid.push([.31,15.1,back,s*half,h+11.34,back/2,0xabb4b6],
+    solid.push([.31,15.1,step,s*half,h+11.34,step/2,0xabb4b6],
+      [.31,15.1-under,back-step,s*half,h+11.34-under/2,(step+back)/2,0xabb4b6],
       [.31,3.8,run,s*half,h+1.88,run/2,0xabb4b6],
       [6.3,.52,back,s*36.9,h+5.27,back/2,white],
       [.16,1.25,back,s*33.81,h+5.93,back/2,metal],
       [.12,.093,back,s*33.71,h+6.67,back/2,dark]);
     for(let z=3;z<back;z+=6) {
-      solid.push([.85,15.3,.79,s*34.15,h+7.63,z,white],
+      solid.push([.85,15.3-drop(z),.79,s*34.15,h+7.63-drop(z)/2,z,white],
         [.15,5.4,5.33,s*39.62,h+8.43,z,0x3e5965]);
       lights.push([5.26,.1,.17,s*36.74,h+4.95,z,0xfff2d6]);
     }
   }
-  solid.push([80,15.14,.36,0,h+11.35,back,0xc1c9cb],
+  solid.push([80,15.14-under,.36,0,h+11.35-under/2,back,0xc1c9cb],
     [80,.61,4,0,h+5.36,back-1.82,white],[80,.14,.17,0,h+6.78,back-3.77,dark]);
   for(let x=-39;x<40;x+=3) {
     solid.push([2.91,4.36,.14,x,h+8.06,back-.23,0x374e60],
@@ -193,8 +201,8 @@ export function buildSeoul(T,boxes,parent,station,indoor,hall=0) {
     solid.push([1.9,.5,.05,x,h+8.05,back-.34,[0x5c3b2a,0x2c4b55,0x6e5a36,0x3f4a3f][(bay*3)%4]]);
   }
   // Joints of the tall cladding panels above the gallery.
-  for(let x=-36;x<=36;x+=4) solid.push([.05,7.9,.03,x,h+14.6,back-.19,0x8f999d]);
-  for(const y of [12.6,14.6,16.6]) solid.push([80,.05,.03,0,h+y,back-.19,0x8f999d]);
+  for(let x=-36;x<=36;x+=4) solid.push([.05,7.9-under,.03,x,h+14.6-under/2,back-.19,0x8f999d]);
+  for(const y of [11.6,13.2]) solid.push([80,.05,.03,0,h+y,back-.19,0x8f999d]);
   panes.push([80,1.09,.04,0,h+6.19,back-3.75,0x79a9b3]);
   if(!indoor) solid.push([80,.26,depth,0,h-.13,run+depth/2,stone]);
   batch(solid,shell);

@@ -118,6 +118,21 @@ await checkFittedTowers(sites,'4_7',({site,roof,ray,point,coll,close})=>{
   // Shoot along the facade in the space behind the four plates. The
   // post and the back of the plate each need a continuous return.
   const across=point(0,0).sub(point(1,0)).normalize();
+  if(posco){
+    // Look across the fold, then down the sloping mullion from the roof.
+    for(const [u,z,t] of [[9.255,-17.91,.085],[9.04,-18.524,.14]]){
+      const p=point(u,z,67.335);
+      close(ray(p,across).distanceTo(p),t,.015);
+    }
+    const cap=point(-4.69,-18.415,126.62);
+    close(ray(cap,new Vector3(0,-1,0)).distanceTo(cap),1.128,.012);
+  }else{
+    // The jamb must meet the stone and the pane at different depths.
+    for(const [d,t] of [[.063,.221],[.094,.260]]){
+      const p=point(21.33,-10.56-d,25.91);
+      close(ray(p,across.clone().negate()).distanceTo(p),t,.016);
+    }
+  }
   const bracket=(u,y,depths)=>{
     for(const d of depths){
       const p=point(x+u+.16,z-d,y);

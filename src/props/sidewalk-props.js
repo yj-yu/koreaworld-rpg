@@ -218,7 +218,7 @@ export function createSidewalkProps({
   function update(dt, p, tod) {
     if (disposed || !p) return;
     const hubs = getHubs() || [];
-    const keys = [streamer.committedCount, streetlights?.version, busStops?.stops];
+    const keys = [streamer.committedCount, streetlights?.version, busStops?.stops, globalThis.__koopGates?.version];
     for (const h of hubs) keys.push(h.exitX, h.exitZ, h.totemX, h.totemZ);
     const r = gate.tick(dt, p, keys);
     if (r) rebuild(p.x, p.z, r, hubs);

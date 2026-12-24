@@ -96,6 +96,7 @@ export function createLayout(labels, points, heightAt, regional, addPlace, scene
   const context = document.createElement('canvas').getContext('2d');
   let regionalCount = 0;
   const candidates = [], events = [];
+  let close = [], seen = -1, seenRange = 0, seenX = 0, seenZ = 0;
   return function update(cam, cap, fly) {
     const rows = regional();
     while (regionalCount < (rows?.length || 0)) {
@@ -118,7 +119,12 @@ export function createLayout(labels, points, heightAt, regional, addPlace, scene
         w: marker.scale.x * scale / unit, h: marker.scale.y * scale / unit });
     }
     candidates.length = 0;
-    for (const p of points) {
+    // thousands of places, a handful in range: the list of those within 200 m more than the range holds until the camera has gone 200 m
+    if (seen !== points.length || seenRange !== range || Math.abs(cam.position.x - seenX) + Math.abs(cam.position.z - seenZ) > 200) {
+      seen = points.length; seenRange = range; seenX = cam.position.x; seenZ = cam.position.z;
+      close = points.filter(p => (seenX - p.x) ** 2 + (seenZ - p.z) ** 2 < (range + 200) ** 2);
+    }
+    for (const p of close) {
       const d = (cam.position.x - p.x) ** 2 + (cam.position.z - p.z) ** 2;
       if (d > range * range) continue;
       const y = heightAt(p.x, p.z) + (p.h || 22) + 6;

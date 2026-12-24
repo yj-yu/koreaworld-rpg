@@ -10,7 +10,7 @@ import { boxSurface } from './box-surface.js';
 export function boxPool(THREE, scene) {
   let P = scene.userData.boxPool;
   if (P) { P.refs++; return P; }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wearProp(boxSurface(new THREE.MeshLambertMaterial()), { plain: true, foot: false, amount: .8 }), MAX);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wearProp(boxSurface(new THREE.MeshLambertMaterial()), { plain: true, foot: false, amount: .8, where: 'boxWorn' }), MAX);
   mesh.name = 'street-boxes'; mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
   mesh.setColorAt(0, new THREE.Color(1, 1, 1));
   // Writes can be coalesced before a draw. Keep the previous dirty span

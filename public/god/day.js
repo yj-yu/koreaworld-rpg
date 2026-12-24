@@ -39,7 +39,7 @@ export async function boot() {
   const leave = () => { if (!pend && D.hidden) stamp(1); };
   D.addEventListener('visibilitychange', leave); addEventListener('pagehide', () => { if (!pend) stamp(1); });
   D.addEventListener('click', onRow);
-  window.__koopDay = { tick, html, arrive, hook };
+  window.__koopDay = { tick, html, arrive, hook, here };
   if (!pend) stamp(1);
 }
 function stamp(f) { const t = Date.now(); if (f || t - wlT > 6e4) { wlT = t; s0().wl = t; god().sv(); } }
@@ -90,6 +90,7 @@ function tick() {
     const c = x.i >= 0 && !x.end && !x.ok && J.k[x.k].s[x.i]; if (!c) continue;
     if (c.k === 'earn') { const w = g.quests?.state?.won ?? g.quests?.stats?.()?.won; if (w == null) continue; if (x.w0 == null || w < x.w0) x.w0 = w; else if (w - x.w0 >= c.v) did(u); continue; }
     if (c.k === 'act') continue;
+    if (g.street?.now?.tale === u) { x.lp = 0; continue; } // 그 사람을 직접 만나는 중 (street/encounters.js)
     const q = xz(x.p[c.to]); if (!q) continue;
     const d = Math.hypot(q.x - P.x, q.z - P.z);
     if (d > 90) { x.far = 1; x.lp = 0; continue; } // 원래 그 자리에 있던 사람은 조금 걸어야 한다
@@ -103,6 +104,17 @@ function tick() {
   allDone(); tease();
   if (pend && !busy && day0 === kday()) welcome();
   else if (!pend) { stamp(); if (Q.length && quiet()) { const f = Q.shift(); f(); } }
+}
+/** 이야기의 그 사람이 지금 이 근처에 서 있을 이유가 있는가 (street/encounters.js): 오늘 일의 자리이거나, 결말 날 소식을 들려주러 */
+function here(px, pz) {
+  if (day0 !== kday()) return null;
+  for (const [u, x] of Object.entries(s0().st || {})) {
+    if (mine(u) || x.i < 0 || x.ok) continue; const K = J.k[x.k], n = who(u), w = names(x.p); if (!K || !n) continue;
+    if (x.end) { if (!x.m) return { u, n, end: x.end, s1: fill(K.m[x.end - 1], w), did() { x.m = 1; god().sv(); } }; continue; }
+    const c = K.s[x.i], q = c.w && xz(x.p[c.to]); if (!q || Math.hypot(q.x - px, q.z - pz) > 55) continue;
+    return { u, n, q, w: c.w, s: c.s, s1: fill(c.s1, w), s2: fill(c.s2, w), did: () => did(u) };
+  }
+  return null;
 }
 let land = null, tried = '';
 /** 오늘의 목적지에 왔다 (menu.js): 내린 자리가 목적지 300 m 안이면 순간이동, 아니면 직접 온 것 */

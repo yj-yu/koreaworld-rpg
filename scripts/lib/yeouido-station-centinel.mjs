@@ -196,6 +196,17 @@ function masonry(k){
       if(step===0){
         // Return the stone to the chamfer and to the centre slot. The
         // projecting window bands otherwise have open ends at both rows.
+        // Only the last run on the south return projects beyond the
+        // skew shop cornice. Tuck the soffit 17 mm into its bronze face.
+        if(i===16){
+          const fascia=k.strip(k.outline[9],k.outline[10]);
+          const [x,,z]=fascia.p(0,y,.22);
+          const cut=d=>{
+            const t=w.p(0,y,d)[2];
+            return [x+(t-z)*fascia.dx/fascia.dz,y,t];
+          };
+          k.face([cut(.242),w.p(l,y,.242),w.p(l,y),cut(0)],shadow);
+        }
         w.end(0,y,level(4),0,.242,shadow);
         w.end(l,y,level(4),.242,0,shadow);
         for(let j=0;j<2;j++)punched(k,w,n,y+height*j,j,seed);

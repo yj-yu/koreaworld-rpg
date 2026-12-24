@@ -1,7 +1,7 @@
 // Loose shop things keep off subway stairs and guide strips (public/app-ext/keep-clear.js, used by the A-boards of
 // public/props/shop-alley-dress.js and by public/props-ext/street-clutter.js). Run: node tests/keep-clear.mjs
 import assert from 'node:assert/strict';
-import { inStairs, onStrip, onTiles, keepClear, STRIP } from '../public/app-ext/keep-clear.js';
+import { inStairs, onPaint, onStrip, onTiles, keepClear, STRIP } from '../public/app-ext/keep-clear.js';
 
 const exit = { x: 100, z: 50, yaw: 1.633 }, at = (across, along) => [exit.x + Math.cos(exit.yaw) * across + Math.sin(exit.yaw) * along, exit.z - Math.sin(exit.yaw) * across + Math.cos(exit.yaw) * along];
 assert.ok(inStairs([exit], ...at(0, 0)) && inStairs([exit], ...at(1.2, -2.6)) && inStairs([exit], ...at(0, -4)), 'on the stairs and before the mouth');
@@ -13,6 +13,11 @@ for (const turn of [0, .1, .4, 1, 2.5]) {
   assert.ok(on(2.35) && on(2.1) && on(2.6), 'on the strip ' + turn);
   assert.ok(!on(1.2) && !on(3.2) && !on(8), 'off the strip ' + turn);
 }
+// a paved shopping street: no carriageway anywhere, the paving itself knows how far its edge is
+const edge = (x, z) => z < 0 || z > 11 ? null : z;
+assert.ok(onPaint(edge, 0, 2.35) && onPaint(edge, 0, 2.1) && !onPaint(edge, 0, 1.6) && !onPaint(edge, 0, 3.2) && !onPaint(edge, 0, -3));
+const mall = keepClear({ userData: {} }, { kindAt: () => 2, walkEdge: edge });
+assert.ok(mall.tactile(0, 2.35) && !mall.tactile(0, 5) && mall.back(0, 2.4, 0, -1) > 0);
 const pad = [10, 0, 10, 0, 4, 2, .3];
 assert.ok(onTiles([pad], 10.5, 10.1) && !onTiles([pad], 10.5, 11) && !onTiles([[...pad.slice(0, 4), 1, 2, .3]], 10, 10));
 

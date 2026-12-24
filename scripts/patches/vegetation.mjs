@@ -37,7 +37,7 @@ if(uTrace>1.5 && abs(tGq)<.23 && tGs>.1){
   float verge=1.-S(.012,.17,abs(d));
   tG=mix(tG,S(-.084,.084,d),tGs);
   tU=(1.-tG)*(1.-w0)*(1.-tFd);
-  tFm=tG*(1.-S(.38,.44,vColor.g));
+  tFm=tG*(1.-S(.38,.44,vColor.g))*(1.-S(1.5,1.8,vColor.r/max(vColor.b,.001)));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.108,.072)*(.55+.82*fleck),verge*.85*tGs);
   nG=mix(nG,vec3(.14,.11,.048)*(.62+.81*sand),verge*.82*tGs);
 }
@@ -168,14 +168,17 @@ float incidence=clamp(.32-.68*dot(leafNormal,lightDir),0.,1.);
 float back=max(dot(-eye,lightDir),0.);
 float lobe=back*back; lobe*=lobe;
 float shell=1.-abs(dot(leafNormal,eye));
-float through=(.06+.18*incidence+.68*lobe*(.32+.68*incidence))*(.42+.58*vein+.19*shell);
+float through=(.06+.18*incidence+.5*lobe*(.32+.68*incidence))*(.42+.58*vein+.19*shell);
 vec3 sunFlux=directionalLights[0].color;
-vec3 scatter=diffuseColor.rgb*vec3(1.51,1.16,.55)*sunFlux/(1.+.23*sunFlux);
+vec3 scatter=diffuseColor.rgb*vec3(1.42,1.15,.45)*sunFlux/(1.+.26*sunFlux);
 // Forward scattering through the lamina. The narrow peak gives
 // translucent margins against the sky without lifting shaded twigs.
-float rim=shell*shell*(.14+.65*lobe);
+float rim=shell*shell*(.14+.45*lobe);
 float forward=lobe*lobe;
-reflectedLight.indirectDiffuse+=scatter*thin*(through+.37*rim+.5*forward*forward*vein);
+// A blade is glossy, a spray of small ones is not: at a grazing sun the full
+// gloss of the flat card turned whole trees white.
+reflectedLight.directSpecular*=.22;
+reflectedLight.indirectDiffuse+=scatter*thin*(through+.37*rim+.22*forward*forward*vein);
 #ifdef USE_MAP
 vec3 halfDir=normalize(lightDir+eye);
 float highlight=pow(max(0.,dot(leafNormal,halfDir)),62.);

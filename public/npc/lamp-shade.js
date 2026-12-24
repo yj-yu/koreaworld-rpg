@@ -13,8 +13,8 @@
 //
 // The realistic people (public/people) are drawn from joints, and so are their shadows: sixteen joints of the body as
 // it is posed this frame are thrown onto the paving one by one and joined by LIMBS, so legs stride and arms swing in
-// the shadow as they do in the person. Whoever is not posed this frame (out of the picture, far away) and the earlier
-// people keep the standing outline.
+// the shadow as they do in the person. Whoever is not posed this frame (out of the picture, far away)
+// keeps the standing outline.
 import { glowSources, falloff } from '../app-ext/street-glow.js';
 
 export const PER = 2, WALKERS = 24, CARS = 12, QUADS = (WALKERS + CARS) * PER, NEAR = 48;
@@ -307,12 +307,12 @@ export function lampShade(T, scene) {
     distW[j] = d; nearP[j] = who; nearW[j * 6] = x; nearW[j * 6 + 1] = y; nearW[j * 6 + 2] = z; nearW[j * 6 + 3] = h; nearW[j * 6 + 4] = a;
     if (nw < WALKERS) nw++;
   }
-  // lights: the street lamp layer (lamps, lowLamps, glow, version). actors: detailed walkers. crowd: the ambient tier's
+  // lights: the street lamp layer (lamps, lowLamps, glow, version). crowd: the ambient tier's
   // nearby walkers, with the whole simulation in crowd.sim when the tier publishes it. night: false at dusk.
-  // people: the realistic people when they are the ones drawn (people/levels.js), instead of actors. Everybody near and
+  // people: everybody who is drawn (people/levels.js). Everybody near and
   // in the picture is in people.people, citizens and the walkers of the crowd alike; a walker of the crowd who is out of
   // the picture is only in crowd.sim.
-  function update(lights, actors, player, showPlayer, night, game, crowd, people) {
+  function update(lights, player, showPlayer, night, game, crowd, people) {
     count = nw = bodies = stats.walkers = stats.cars = stats.bodies = 0; frame++;
     const glow = lights?.glow || 0, px = player.x, pz = player.z, low = lights?.lowLamps;
     if (!(glow > .01)) return hide();
@@ -326,10 +326,6 @@ export function lampShade(T, scene) {
     // Lamps come up through dusk (glow squared, as the map) while the sky still lights the paving.
     floor = FLOOR[night ? 0 : 1] / max(.05, glow * glow);
     const ground = typeof game?.heightAt === 'function' ? game.heightAt : null;
-    if (actors) for (const a of actors) {
-      if (a._gy == null || a.ab || a.kdT || a.sit || a.dgT > 0 || a.buskLift) continue;
-      walker(a.x, a._gy, a.z, a.hM || 1.7, 1, (a.x - px) ** 2 + (a.z - pz) ** 2);
-    }
     // In a room the crowd is drawn there, away from the street and its lamps.
     const origin = people?.group?.parent === scene ? people.group.position : null;
     if (origin) for (const p of people.people.values()) {
@@ -344,7 +340,7 @@ export function lampShade(T, scene) {
     } else if (crowd) for (const a of crowd) if (a.shade > 0) walker(a.x, a.y, a.z, 1.7, a.shade, (a.x - px) ** 2 + (a.z - pz) ** 2);
     taken.clear();
     if (showPlayer) {
-      const size = people ? playerBody(player) : 0;
+      const size = playerBody(player);
       if (size) joints(size, 1, ground); else figure(px, player.y, pz, 1.7, 1, ground);
     }
     for (let i = 0; i < nw && count < WALKERS * PER; i++) {

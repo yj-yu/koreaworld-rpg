@@ -2,10 +2,12 @@
 // 일과(routines.json)로 짧은 장면 하나와 선택지를 보여 준다. 고른 것은 그 사람의 하루에 남는다:
 //   나의 생활 활동(koop:act), 외로운 시민의 오늘 외로움 풀기(psyche comfort, 상황판 집계에도 반영), 지갑, 그리고 흔적 한 줄.
 //   흔적은 다음에 같은 사람에게 깃들면 보이고, 일과가 바뀌면 그날 뒤에 이어지는 한 줄(f)과 두 번째 장면이 나온다.
-// 번들 밖 모듈. 새로 깃들 때 불러온다(시작 카드, 시민으로 살아보기). 카드는 오른쪽에 작게 뜨고 게임을 멈추지 않으며, 계속 물어보기를 끄면(s.q=0) 더 뜨지 않는다. 깃든 동안만 15초에 한 번 npc.life를 읽는다.
+// 번들 밖 모듈. 새로 깃들 때 불러온다(시작 카드, 시민으로 살아보기). 깃든 동안만 15초에 한 번 npc.life를 읽는다.
+// 장면과 선택지는 불쑥 뜨지 않는다 (사용자 2026-12-24): 폰 심리검사 앱에서 플레이어가 열 때만 scene()이 보여 준다. 놀다가 저절로 나오는 선택은 실제로 벌어진 일(public/street)뿐이다.
 // 글: public/data/god/vignettes.json (놀이용 글, 실제 사람이나 통계가 아님)
 import { isRestDay } from '../lib/kr-holidays.js';
 import { fill } from '../lib/josa-fill.js';
+import { note } from './moments.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const REST = () => isRestDay();
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -82,12 +84,9 @@ body.explore.mb-port #god-vg[role=dialog]:has(.vg-more):not(.show-info) :is(.f,.
 #god-vg .k .s { margin:-5px -6px -5px auto; padding:6px; border-radius:6px; flex:none }
 #god-vg .f { margin-top:6px; display:grid; grid-template-columns:1fr auto; align-items:start;
   color:var(--ink-2,#cbd5e1); font-size:11.5px; font-weight:550 }
-#god-vg .f label, #god-vg summary {
+#god-vg summary {
   min-height:26px; display:flex; align-items:center; gap:6px; cursor:pointer;
 }
-#god-vg .f label { grid-column:2; grid-row:1; justify-self:end }
-#god-vg .f input { margin:0; width:14px; height:14px; accent-color:#a8deff; cursor:pointer }
-#god-vg .f kbd { width:16px; height:16px; font-size:10px }
 #god-vg details { grid-column:1/-1; grid-row:1 }
 #god-vg summary { list-style:none; width:fit-content }
 #god-vg summary::-webkit-details-marker { display:none }
@@ -115,7 +114,7 @@ body.mb-touch #god-vg .w { margin-top:4px }
 body.mb-touch #god-vg .c { margin-top:7px }
 body.mb-touch #god-vg .c button { min-height:44px; font-size:12.5px }
 body.mb-touch #god-vg .f { margin-top:3px }
-body.mb-touch #god-vg .f label, body.mb-touch #god-vg summary { min-height:32px }
+body.mb-touch #god-vg summary { min-height:32px }
 body.mb-land #god-vg { top:calc(10px + var(--mb-t,0px)); right:calc(274px + var(--mb-r,0px)); max-height:calc(100dvh - 185px) }
 body.mb-touch:has(#god-wish:not(.min)) #god-vg { visibility:hidden }
 body.photo-mode #god-vg, body.ui-modal #god-vg, body:has(#npc-drawer.open,#ui-menu.open,#ph.on) #god-vg { display:none }`;
@@ -132,33 +131,19 @@ const trace = () => (god().s.t ||= {});
 export const asking = () => god().s.q !== 0;
 export function setAsking(on) { const g = god(); g.s.q = on ? 1 : 0; g.sv(); if (!on) discard(); }
 // 고른 선택은 성격 추정의 상황판단 문항으로 남는다 (public/god/b5.js, 장면 번호와 고른 번호만): s.b.sjt = [[장면 id, 고른 번호], ...]
-function record(sid, i, rtMs) {
-  const g = god(), b = g.s.b ||= {}, a = b.sjt ||= []; a.push([sid, i]); if (a.length > 400) a.shift(); g.sv();
-  // koop.psych.v2: 반응시간(ms)과 피험자 내 RC-Vignette 조건(lo/hi) 함께 기록
-  const choiceScore = (() => {
-    const [grp, key, idx] = String(sid || '').split('.');
-    const b5 = J?.[grp]?.[key]?.[+idx]?.c?.[i]?.b5;
-    if (!b5) return null;
-    const vals = Object.values(b5).filter(v => typeof v === 'number');
-    return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
-  })();
-  import(U('god/psych-v2.js')).then(m => m.recordVignetteResponse({ sid, choice: i, rtMs, choiceScore })).catch(() => {});
-  // 3, 10, 25, 50번째 선택에서 성향 리포트 알림을 오른쪽에 작게 (public/god/me.js)
-  if ([3, 10, 25, 50].includes(a.length)) setTimeout(() => import(U('god/me.js')).then(m => m.peek()).catch(() => {}), 6500);
-}
+function record(sid, i, rtMs) { const [grp, key, idx] = String(sid || '').split('.'); note(sid, i, rtMs, J?.[grp]?.[key]?.[+idx]?.c?.[i]?.b5); }
 
-// 화면 오른쪽에 작게 뜨는 카드. 게임을 멈추지 않고(마우스 잠금, 멈춤 안 함) 시간이 지나면 저절로 닫힌다.
+// 화면 오른쪽의 작은 카드. 게임을 멈추지 않고(마우스 잠금, 멈춤 안 함) 시간이 지나면 저절로 닫힌다.
 function card(html, choices, onPick, sid, mind = '', summary = '') {
   if (D.querySelector('#god-vg.vs')) return () => {}; // 집 앞 카드(public/god/visit.js)가 떠 있으면 장면은 건너뛴다
   discard();
   const owner = run;
   if (!D.getElementById('god-vg-css')) { const s = D.createElement('style'); s.id = 'god-vg-css'; s.textContent = CSS; D.head.appendChild(s); }
-  const ms = choices ? 14000 : 6000;
+  const ms = choices ? 30000 : 6000; // 플레이어가 연 장면이라 읽을 시간을 넉넉히
   const shownAt = performance.now();
   const el = D.createElement('div'); el.id = 'god-vg'; el.setAttribute('role', choices ? 'dialog' : 'status'); el.style.setProperty('--d', ms + 'ms');
   el.innerHTML = html + (choices ? `<div class="c">${choices.map((c, i) => `<button type="button" data-i="${i}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><span translate="no">${esc(c)}</span></button>`).join('')}</div>`
-    + `<div class="f">${mind ? `<details><summary>마음 상태</summary>${mind}</details>` : ''}
-       <label title="${esc(J.ui.hint)}"><input type="checkbox" checked aria-keyshortcuts="0"><span>${esc(J.ui.ask)}</span><kbd>0</kbd></label></div>` : '') + '<i class="tb" aria-hidden="true"></i>';
+    + (mind ? `<div class="f"><details><summary>마음 상태</summary>${mind}</details></div>` : '') : '') + '<i class="tb" aria-hidden="true"></i>';
   const heading = el.querySelector('.k');
   const title = heading.textContent;
   heading.id = 'vg-title';
@@ -173,7 +158,6 @@ function card(html, choices, onPick, sid, mind = '', summary = '') {
   const kd = e => {
     if (blocked()) return;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
-    if (e.code === 'Digit0') { e.preventDefault(); e.stopImmediatePropagation(); close(); setAsking(false); return; }
     const i = /^Digit[1-3]$/.test(e.code) ? +e.code[5] - 1 : null;
     if (i == null || i >= choices.length) return;
     e.preventDefault(); e.stopImmediatePropagation();
@@ -230,7 +214,6 @@ function card(html, choices, onPick, sid, mind = '', summary = '') {
       el.scrollTop = details.open ? el.scrollHeight : 0;
     };
     el.onclick = e => { const b = e.target.closest('[data-i]'); b && pick(+b.dataset.i); };
-    el.querySelector('.f input').onchange = e => { if (!blocked() && !e.target.checked) setAsking(false); };
   } else el.style.pointerEvents = 'none';
   const auto = setTimeout(close, ms); // 고르지 않고 지나가면 아무것도 바꾸지 않는다
   dismiss = close;
@@ -292,6 +275,9 @@ export async function previewWish(n, npc, hr) {
   return W.preview({ n, npc, hr, sit: situation(PY?.state(n)), v: vars(n, npc, hr), fill });
 }
 
+/** 폰 심리검사 앱에서 연 장면. 보여 줄 것이 없으면 false */
+export const scene = () => { if (!run?.scene?.()) return false; D.querySelector('#god-vg.folded .vg-tease')?.click(); return true; };
+
 /** 새로 깃든 순간. n: 시민 객체. h: 그 사람 시계(시) */
 export async function start(n, h) {
   if (!n || !n.plan || n.age < 19 || !asking()) return;
@@ -302,11 +288,11 @@ export async function start(n, h) {
   run?.stop();
   const k0 = npc.life?.k || '', hr = h ?? (parseFloat(k0) || 12), v = vars(n, npc, hr);
   const st = PY ? PY.state(n) : null, sit = situation(st);
-  const prev = trace()[n.uuid], today = prev?.[0] === day();
+  const prev = trace()[n.uuid];
   // The same citizen can be entered twice. Bind to this specific life,
   // including the time while the wish module is still loading.
   let tm;
-  const me = { n, npc, life, k: k0, t0: Date.now(), beats: 0, f: null, e: null,
+  const me = { n, npc, life, beats: 0, f: null, e: null,
     current: () => run === me && npc.life === life,
     stop() { clearInterval(tm); if (run === me) { run = null; discard(); } } };
   run = me;
@@ -318,30 +304,35 @@ export async function start(n, h) {
     + (NEEDV.has(sit) && PY?.why ? ((y) => y.length ? `<div class="m"><span>${esc(J.ui.why)}</span>: <span translate="no">${esc(y.map(x => window.__i18n?.tr?.(x) ?? x).join(', '))}</span></div>` : '')(PY.why(n)) : '');
   const context = (prev ? `<div class="bk" translate="no">${esc(fill(J.ui.back, { ...v, e: prev[1] }))}</div>` : '')
     + (ws ? `<div class="w wish"><svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="${esc(J.ui.wish)}"><path d="M12 1.5 15.3 8l7.2 1-5.2 5.1 1.3 7.3-6.6-3.5-6.6 3.5 1.3-7.3L1.5 9l7.2-1z"/></svg><span translate="no">${esc(ws)}</span></div>` : '');
-  // 오늘 이미 이 사람의 아침 장면을 골랐으면 다시 묻지 않는다
-  const ok = J.open[sit] ? sit : sit === 'relief' ? 'fine' : 'ok', sc = !today && pickOne(J.open[ok], n, 0, hr);
-  if (sc) card(title + `<p class="t" translate="no">${esc(fill(sc.t, v))}</p>` + context, sc.c.map(c => fill(c.l, v)), async i => {
-    const ch = sc.c[i]; if (!ch) return;
-    me.f = ch.f; await apply(me, ch, v, J.ui.k0);
-  }, `open.${ok}.${J.open[ok].indexOf(sc)}`, mind, sc.preview && fill(sc.preview, v));
-  else if (prev || ws) card(title + mind + context);
+  // 플레이어가 열었을 때 보여 줄 장면: 오늘 이 사람의 첫 장면, 그다음은 지금 일과에 맞는 장면 (한 번 깃들 때 두 장면까지)
+  const ok = J.open[sit] ? sit : sit === 'relief' ? 'fine' : 'ok';
+  me.scene = () => {
+    if (!me.current() || npc.open || D.hidden || !asking() || D.getElementById('god-vg')) return false;
+    const L = npc.life, hh = parseFloat(L.k) || hr, v2 = vars(n, npc, hh);
+    const sc = !me.first && trace()[n.uuid]?.[0] !== day() && pickOne(J.open[ok], n, 0, hh);
+    if (sc) {
+      card(title + `<p class="t" translate="no">${esc(fill(sc.t, v2))}</p>` + context, sc.c.map(c => fill(c.l, v2)), async i => {
+        const ch = sc.c[i]; if (!ch) return;
+        me.first = 1; me.f = ch.f; await apply(me, ch, v2, J.ui.k0);
+      }, `open.${ok}.${J.open[ok].indexOf(sc)}`, mind, sc.preview && fill(sc.preview, v2));
+      return true;
+    }
+    const ak = String(L.k || '').replace(/^[\d.]+/, ''), key = /exercise|hike|dog/.test(ak) ? 'outdoor' : ak === 'home_rest' && hh < 19 ? '' : ak === 'lunch_local' && (hh < 10 || hh >= 16) ? '' : ak; // 점심 장면은 점심때만
+    const b = me.beats < 2 && L.k !== me.told && key && pickOne(J.beat[key], n, me.beats + 1, hh); if (!b) return false;
+    const when = `${Math.floor(hh)}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`, kick = fill(J.ui.k1, { t: when, n: n.displayName });
+    const fol = me.f ? `<div class="bk" translate="no">${esc(fill(me.f, v2))}</div>` : '';
+    card(`<div class="k" translate="no">${esc(kick)}</div>${fol}<p class="t" translate="no">${esc(fill(b.t, v2))}</p>`, b.c.map(c => fill(c.l, v2)), async i => {
+      const ch = b.c[i]; if (!ch) return;
+      me.beats++; me.told = L.k; me.f = null; await apply(me, ch, v2, kick);
+    }, `beat.${key}.${J.beat[key].indexOf(b)}`);
+    return true;
+  };
+  if (prev) card(title + mind + context); // 다시 깃든 사람: 지난번에 남긴 것
   // 깃든 동안: 15초에 한 번 일과가 바뀌었는지만 본다. 떠나면 에필로그 한 줄.
   tm = setInterval(() => {
     const L = npc.life;
     if (!me.current()) { me.stop(); if (asking() && !L?.n) card(`<div class="k">${esc(J.ui.k2)}</div><p class="r" translate="no">${esc(fill(J.ui.left, { ...v, e: me.e || J.ui.none }))}</p>${me.f ? `<div class="bk" translate="no">${esc(fill(me.f, v))}</div>` : ''}`); return; } // 다음 장면 전에 떠나도 고른 일의 뒷이야기(f)는 보여 준다
     // 하루 일기 (god/night.js): 그 사람 시계가 밤 10시를 넘기면 오늘을 한 장으로 끝맺는다
     { const hc = G()?.clockH?.(); if (hc >= 22 || hc < 4) { const r = n.plan?.find(x => x[0] >= 5 && x[2] !== 'home_rest'), tom = r && J.ak[r[2]] ? [`${Math.floor(r[0])}:${String(Math.round(r[0] % 1 * 60)).padStart(2, '0')}`, J.ak[r[2] === 'lunch_local' && r[0] < 10 ? 'breakfast_local' : r[2]]] : null; import(U('god/night.js')).then(Nt => Nt.check(n, sit, tom)).catch(() => {}); return; } }
-    if (!me.k) { me.k = L.k; return; }
-    if (D.hidden || npc.open || G()?.street?.now || D.body.classList.contains('ui-modal') || !asking() || D.getElementById('god-vg') || me.beats >= 2 || L.k === me.k || Date.now() - me.t0 < (me.beats ? 18e4 : 9e4)) return;
-    me.k = L.k;
-    const hh = parseFloat(L.k) || 12, ak = String(L.k).replace(/^[\d.]+/, ''), key = /exercise|hike|dog/.test(ak) ? 'outdoor' : ak === 'home_rest' && hh < 19 ? '' : ak === 'lunch_local' && (hh < 10 || hh >= 16) ? '' : ak; // 점심 장면은 점심때만
-    const b = key && pickOne(J.beat[key], n, me.beats + 1, hh); if (!b) return;
-    me.beats++; me.t0 = Date.now();
-    const v2 = vars(n, npc, hh), when = `${Math.floor(hh)}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`, kick = fill(J.ui.k1, { t: when, n: n.displayName });
-    const fol = me.f ? `<div class="bk" translate="no">${esc(fill(me.f, v2))}</div>` : ''; me.f = null;
-    card(`<div class="k" translate="no">${esc(kick)}</div>${fol}<p class="t" translate="no">${esc(fill(b.t, v2))}</p>`, b.c.map(c => fill(c.l, v2)), async i => {
-      const ch = b.c[i]; if (!ch) return;
-      await apply(me, ch, v2, kick);
-    }, `beat.${key}.${J.beat[key].indexOf(b)}`);
   }, 15e3);
 }

@@ -3,7 +3,8 @@ import { BOSINGAK_SPEC, localFrame } from '../index.js';
 
 export function buildBosingak(A) {
   const o = BOSINGAK_SPEC;
-  const { V, box, stairs } = localFrame(A, o.ry);
+  const { V, box, col, stairs } = localFrame(A, o.ry);
+  const timber = (x,y,z,w,h,d,color) => A.box('heritage', ...V(x,y,z), w,h,d, o.ry,color,0,0,true);
   const D = o.D, SK = o.skirt;
 
   // 1) 화강석 장대석 기단 (지반 경사 대응 −2.4m 스커트) + 갑석 + 전,후면 화강석 계단 및 소맷돌
@@ -46,29 +47,21 @@ export function buildBosingak(A) {
   box('stone', 6.8, D, -(hz - 0.35), 7.2, 0.72, 0.36, 0xd4cdc0);
 
   // 2) 1층 개방 주랑 (정면 5칸 × 측면 4칸 주홍 원기둥 + 화강석 주초석 + 단청 창방)
-  const col = (lx, y0, lz, r, h) => {
-    const [x, , z] = V(lx, 0, lz);
-    A.frustum('heritage', x, y0, z, r, r, r * 0.9, r * 0.9, h, 10, 0, 0xa22e22, 0, 0, false, false);
-  };
   const L1H = 4.1, y1Top = D + L1H;
-  for (let ix = 0; ix < o.c1x.length; ix++) {
-    for (let iz = 0; iz < o.c1z.length; iz++) {
-      const edge = ix === 0 || ix === o.c1x.length - 1 || iz === 0 || iz === o.c1z.length - 1;
-      const core = (ix === 2 || ix === 3) && (iz === 1 || iz === 3);
-      if (!edge && !core) continue; // 아래층 개방 구조 (외주 18본 + 종가 지지 내진주 4본)
-      const lx = o.c1x[ix], lz = o.c1z[iz];
-      box('stone', lx, D, lz, 0.86, 0.34, 0.86, 0xd3ccc0);
-      col(lx, D + 0.32, lz, core ? 0.34 : 0.30, L1H - 0.32);
-    }
+  for (const [i, x] of o.c1x.entries()) for (const [j, z] of o.c1z.entries()) {
+    const core = (i === 2 || i === 3) && (j === 1 || j === 3);
+    if (!core && i > 0 && i < 5 && j > 0 && j < 4) continue; // 외주 18본 + 종가 지지 내진주 4본
+    box('stone', x, D, z, .86, .34, .86, 0xd3ccc0);
+    col(x, D + .32, z, core ? .34 : .30, L1H - .32, 0xa22e22);
   }
   // 1층 외주 창방,평방 단청 보
-  for (const lz of [o.c1z[0], o.c1z[4]]) box('heritage', 0, y1Top - 0.46, lz, o.c1x[5] * 2 + 0.8, 0.46, 0.44, 0x2b6650);
-  for (const lx of [o.c1x[0], o.c1x[5]]) box('heritage', lx, y1Top - 0.46, 0, 0.44, 0.46, o.c1z[4] * 2 + 0.8, 0x2b6650);
+  for (const lz of [o.c1z[0], o.c1z[4]]) timber(0, y1Top - 0.46, lz, o.c1x[5] * 2 + 0.8, 0.46, 0.44, 0x2b6650);
+  for (const lx of [o.c1x[0], o.c1x[5]]) timber(lx, y1Top - 0.46, 0, 0.44, 0.46, o.c1z[4] * 2 + 0.8, 0x2b6650);
   // Projecting balcony and continuous rail. The lower colonnade stays open.
   const y2 = y1Top + .35, L2H = 4.99, y2Top = y2 + L2H;
   const red = 0xa23b2b, pine = 0x226452, jade = 0x489d87, cream = 0xe2be78;
   const rx=10.1, rz=7.54;
-  A.box('heritage',0,y2-.4,0,rx*2+.36,.42,rz*2+.36,o.ry,0x773023,0,0,true);
+  timber(0,y2-.4,0,rx*2+.36,.42,rz*2+.36,0x773023);
   // Painted faces only. Avoid modelling tiny solid caps on every picket.
   const paint = (x,y,z,dx,dz,h,color) => {
     A.b.heritage.pushQuad(...V(x-dx,y,z-dz),...V(x+dx,y,z+dz),
@@ -76,8 +69,8 @@ export function buildBosingak(A) {
   };
   for(const s of [-1,1]) {
     for(const [dy,h,w,color] of [[-.23,.28,.26,red],[.29,.09,.11,pine],[.73,.13,.17,red]]) {
-      box('heritage',0,y2+dy,s*rz,2*rx+w,h,w,color);
-      box('heritage',s*rx,y2+dy,0,w,h,2*rz-w,color);
+      timber(0,y2+dy,s*rz,2*rx+w,h,w,color);
+      timber(s*rx,y2+dy,0,w,h,2*rz-w,color);
     }
     const post = (x,z,side) => {
       box('heritage',x,y2+.02,z,.104,.91,.104,red);
@@ -90,42 +83,63 @@ export function buildBosingak(A) {
     for(let i=-8;i<=8;i++) post(s*rx,i*rz/9,true);
   }
   const eaves = y2Top + .69;
+  // Cover the bell chamber from below. Carry the painted beams along the column grid.
+  timber(0,eaves-.87,0,20.4,.17,15.1,pine);
+  for (const x of o.c2x) timber(x,eaves-1.18,0,.26,.36,13.4,red);
+  for (const z of o.c2z) timber(0,eaves-1.02,z,18.6,.21,.21,jade);
   for(const x of o.c2x) for(const z of o.c2z) {
     if(Math.abs(x)<o.c2x[5] && Math.abs(z)<o.c2z[4]) continue;
-    col(x,y2,z,.35,L2H);
+    col(x,y2,z,.35,L2H, 0xa22e22);
     const [u,,v]=V(x,0,z);
     for(const [offset,h,color] of [[0,.47,pine],[.12,.21,jade],[.35,.045,cream]]) {
       A.frustum('heritage',u,y2Top-1.24+offset,v,.345+offset*.026,.345+offset*.026,
         .345+offset*.026,.345+offset*.026,h,10,0,color,0,0,false,false);
     }
-    box('heritage',x,y2Top-.83,z,.92,.23,.92,0x194c40);
-    box('heritage',x,y2Top-.60,z,1.44,.23,1.44,pine);
-    box('heritage',x,y2Top-.37,z,1.8,.12,1.8,red);
+    timber(x,y2Top-.83,z,.92,.23,.92,0x194c40);
+    timber(x,y2Top-.60,z,1.44,.23,1.44,pine);
+    timber(x,y2Top-.37,z,1.8,.12,1.8,red);
   }
   for(const s of [-1,1]) {
     for(const [offset,h,col] of [[-.78,.35,pine],[-.52,.07,cream],[-.43,.14,red]]) {
-      box('heritage',0,y2Top+offset,s*6.6,19.4,h,.48,col);
-      box('heritage',s*9.2,y2Top+offset,0,.48,h,13.2,col);
+      timber(0,y2Top+offset,s*6.6,19.4,h,.48,col);
+      timber(s*9.2,y2Top+offset,0,.48,h,13.2,col);
     }
     // Paired bracket arms beneath the rafters, with painted end grain.
     for(let i=-10;i<=10;i++) {
       const x=i*.98;
-      box('heritage',x,eaves-.78,s*7.9,.29,.29,1.72,i%2 ? pine : red);
+      timber(x,eaves-.78,s*7.9,.29,.29,1.72,i%2 ? pine : red);
       paint(x,eaves-.68,s*8.77,s*.09,0,.096,cream);
     }
   }
 
-  // 4) 중앙 보신각종 (높이 3.18m, 입지름 2.28m 실측 비례 범종 + 목조 종가 + 당목)
-  box('heritage', 0, y2 + 3.36, 0, 6.2, 0.52, 0.55, 0x7c251c); // 대들보 종가
-  for (const sx of [-2.4, 2.4]) col(sx, y2, 0, 0.28, L2H - 0.35);
+  // 서울문화포털 200147. 현 종은 1985년 주조. 종가와 당목 치수는 외관 추정.
+  // The cornice buries the inner ends of the rafters. Cut the exposed ends
+  // from the same sections as the shafts so oblique views stay closed.
+  const member = (a,b,color,end,both=false) => {
+    const g=A.b.heritage, n=b.length, wood=A.rgb(color), grain=A.rgb(end);
+    for(let i=0;i<n;i++) {
+      const j=(i+1)%n;
+      g.pushQuad(...a[i],...a[j],...b[j],...b[i],...wood);
+    }
+    const cap = p => {
+      for(let j=1;j<n-1;j+=2) g.pushQuad(...p[0],...p[j],...p[j+1],...p[j+2],...grain);
+    };
+    cap(b);
+    if(both) cap(a.reverse());
+  };
+  timber(0, y2 + 3.36, 0, 10.2, .52, .55, 0x7c251c);
+  for (const sx of [-4.8, 4.8]) col(sx, y2, 0, .28, L2H, 0xa22e22);
   // 청동 범종 (용뉴 + 견부 + 유곽 몸통 + 하대 구연, metal 버킷으로 청동 광택)
-  A.frustum('metal', 0, y2 + 0.48, 0, 1.16, 1.16, 1.02, 1.02, 0.72, 14, 0, 0x967348, 0, 0, false, true);
-  A.frustum('metal', 0, y2 + 1.20, 0, 1.02, 1.02, 0.86, 0.86, 1.25, 14, 0, 0xb0905a, 0, 0, false, false);
-  A.frustum('metal', 0, y2 + 2.45, 0, 0.86, 0.86, 0.56, 0.56, 0.52, 14, 0, 0x856438, 0, 0, true, false);
-  A.frustum('metal', 0, y2 + 2.97, 0, 0.24, 0.24, 0.16, 0.16, 0.48, 8, 0, 0x8f7744); // 용뉴 고리
+  const bell = (y, r, t, h, hex, top = false, base = false, n = 14) =>
+    A.frustum('metal', 0, y2 + y, 0, r, r, t, t, h, n, 0, hex, 0, 0, top, base);
+  bell(.48, 1.16, 1.02, .72, 0x967348, false, true);
+  bell(1.20, 1.02, .86, 1.25, 0xb0905a);
+  bell(2.45, .86, .56, .52, 0x856438, true);
+  bell(2.97, .24, .16, .48, 0x8f7744, true, false, 8); // 용뉴 고리
   // 타종 당목 (범종 옆 수평 매달린 나무 막대)
-  A.beam('heritage', ...V(1.65, y2 + 1.25, 0), ...V(4.2, y2 + 1.25, 0), 0.16, 0x7a4a28);
-  for (const lx of [2.1, 3.6]) A.beam('heritage', ...V(lx, y2 + 1.3, 0), ...V(lx, y2Top - 0.5, 0), 0.05, 0x3b322b);
+  const log = x => Array.from({length:8}, (_,i) => V(x,y2+1.25+.18*Math.cos(i*Math.PI/4),.18*Math.sin(i*Math.PI/4)));
+  member(log(1.65),log(4.2),0x7a4a28,0xac814e,true);
+  for (const lx of [2.1, 3.6]) A.beam('heritage', ...V(lx, y2 + 1.3, 0), ...V(lx, y2 + 3.4, 0), 0.05, 0x3b322b);
 
   // The single tiled canopy covers both levels. The ridges follow the same
   // piecewise surface as koreanRoof, including its corner lift.
@@ -144,14 +158,14 @@ export function buildBosingak(A) {
         A.b.heritage.pushQuad(...P.flat(),...A.rgb(0x6489a3));
       }
       // Rafter tails stay visible when looking up from the forecourt.
-      A.beam('heritage',...V(s*w*.435,eaves-.29,z*.86),...V(s*w*.5,eaves+lift-.08,z),.095,i%2?jade:pine);
-      paint(s*w*.5,eaves+lift-.148,z+side*.025,side*.063,0,.125,0xcab88b);
+      const cut = (x,y,z) => [V(x-side*.095,y,z),V(x,y-.095,z),V(x+side*.095,y,z),V(x,y+.095,z)];
+      member(cut(s*w*.43,eaves-.29,z*.79),cut(s*w*.5,eaves+lift-.08,z),i%2?jade:pine,0xcab88b);
     }
   }
   // Gilt right-to-left inscription. Original stroke diagram, not a copied
   // photograph or a font texture. Flush front-facing quads share the timber.
-  box('heritage',0,9.55,8.18,3.36,1.38,.20,0x743425);
-  box('heritage',0,9.62,8.29,3.22,1.24,.055,0x211817);
+  timber(0,9.55,8.18,3.36,1.38,.20,0x743425);
+  timber(0,9.62,8.29,3.22,1.24,.055,0x211817);
   const glyphs = [
     // 閣
     [[0,0,0,16],[0,0,6,0,6,5,0,5],[0,2.5,6,2.5],[10,0,16,0,16,16,14,15],[10,0,10,5,16,5],[10,2.5,16,2.5],
@@ -177,7 +191,7 @@ export function buildBosingak(A) {
   }
   // Bronze mouldings follow the bell instead of two floating light rings.
   for(const [y,r] of [[.55,1.16],[1.1,1.06],[2.34,.898]]) {
-    A.frustum('metal',0,y2+y,0,r,r,r-.01,r-.01,.065,14,0,0xb79860,0,0,false,false);
+    bell(y, r, r - .01, .065, 0xb79860);
   }
   box('glow', 0, D + .035, hz + .08, half * 2, .035, .04, 0xffe0a4);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

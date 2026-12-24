@@ -160,7 +160,7 @@ export function dressHall(quad, { id, n, X, Z, Yd, Yt, b1, b2, ux, uz, bays, nea
 
 // 승강장 지붕: 완만한 활꼴 판, 앞판, 가로보와 기둥. clear(x, z)가 거짓인 자리(선로 옆)에는 기둥을 세우지 않는다.
 // rail = 레일 높이. 두 승강장과 선로를 함께 덮는 넓은 지붕은 전차선 위로 올리고, 좁은 것은 승강장 지붕 높이로 둔다
-export function platformRoof(quad, { n, X, Z, rail, near, ground, clear }) {
+export function platformRoof(quad, { colour = SHEET, n, X, Z, rail, near, ground, clear }) {
   let cx = 0, cz = 0, sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { cx += X(i) / n; cz += Z(i) / n; }
   // 점이 고르지 않으니 변 길이로 무게를 준 축
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, dx = X(j) - X(i), dz = Z(j) - Z(i); sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
@@ -175,7 +175,7 @@ export function platformRoof(quad, { n, X, Z, rail, near, ground, clear }) {
     const w = c[1] - c[0], arc = (q, s) => { const v = q[1] - q[0]; return [q[0] + v * s / seg, y + min(1.3, v * .075) * sin(PI * s / seg)]; };
     if (prev) for (let s = 0; s < seg; s++) {
       const a = arc(prev, s), b = arc(c, s), d = arc(c, s + 1), e = arc(prev, s + 1);
-      quad(P(pt, a[0], a[1] + .22), P(t, b[0], b[1] + .22), P(t, d[0], d[1] + .22), P(pt, e[0], e[1] + .22), SHEET);
+      quad(P(pt, a[0], a[1] + .22), P(t, b[0], b[1] + .22), P(t, d[0], d[1] + .22), P(pt, e[0], e[1] + .22), colour);
       // 밑면: 등 띠가 든 천장(HALL_FINISH)
       const L = (o, h) => [o - c[0], h - t0 - 512];
       quad(P(pt, a[0], a[1]), P(t, b[0], b[1]), P(t, d[0], d[1]), P(pt, e[0], e[1]), UNDER, L(a[0], pt), L(b[0], t), L(d[0], t), L(e[0], pt));

@@ -21,8 +21,8 @@ function person(name) {
 const people = Object.keys(rigs).map(person), sound = (p, what) => { for (const n in p.bones) { const q = p.bones[n].quaternion, l = Math.hypot(q.x, q.y, q.z, q.w); assert.ok(Math.abs(l - 1) < .01, `${what}: ${n} is not a rotation on the ${p.name}`); } p.bones.Body.position.toArray().forEach(x => assert.ok(Number.isFinite(x), what)); };
 const where = (p, n) => { p.group.updateMatrixWorld(true); return new THREE.Vector3().setFromMatrixPosition(p.bones[n].matrixWorld).toArray(); };
 
-// 1. nothing today's characters can do is left without a counterpart
-const motion = text('../public/avatar/avatar-motion.js'), from = motion.indexOf('const FIDS = {'), old = new Set([...motion.slice(from, motion.indexOf('\n  };', from)).matchAll(/^ {4}(\w+): \[/gm)].map(m => m[1])); old.delete('stand');
+// 1. everything the game asks of a person has a movement
+const motion = text('../public/avatar/avatar-motion.js'), from = motion.indexOf('const FIDS = {'), old = new Set([...motion.slice(from, motion.indexOf('\n  };', from)).matchAll(/^ {4}(\w+): [\d.]+,/gm)].map(m => m[1])); old.delete('stand');
 assert.ok(old.size >= 14, `only ${old.size} idle gestures found in avatar-motion.js`);
 for (const n of old) assert.ok(gesture(FROM.idle[n]), `idle gesture ${n} has no counterpart`);
 for (const [kind, map] of Object.entries(FROM)) for (const [a, b] of Object.entries(map)) for (const n of b.split(', ')) assert.ok(gesture(n) || bank.clips.has(n) || n.endsWith('()'), `${kind} ${a} points at ${n}, which does not exist`);

@@ -43,12 +43,12 @@ export function createParts(THREE) {
     },
     // 길거리 순찰차: 교통 배치(rIM)의 인스턴스 행렬을 그대로 같이 쓴다. 그리는 수는 그리기 직전에 맞춘다(한 프레임 어긋난 빈 무늬 방지).
     street(r) {
-      const list = mat && r?.parent ? [r, r.std, r.far].filter(Boolean) : []; // 디테일, 일반, 먼 차 배치
-      for (const m of streets) if (!list.includes(m.src)) m.removeFromParent();
+      const list = mat && r?.parent ? [r, r.std, r.far, ...r.own || []].filter(Boolean) : []; // 디테일, 일반, 먼 차 배치, 찌그러진 차(traffic-ext/street-dents.js)
+      for (const m of streets) if (!list.includes(m.src)) { m.removeFromParent(); if (m.geometry !== all) m.geometry.dispose(); }
       streets = list.map(src => {
         let m = streets.find(x => x.src === src);
         if (!m) {
-          m = new THREE.InstancedMesh(all, mat, 1);
+          m = new THREE.InstancedMesh(src.press?.(all) || all, mat, 1);
           m.name = 'traffic-police-prints'; m.src = src; m.instanceMatrix = src.instanceMatrix;
           m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false;
           m.onBeforeRender = () => { m.count = src.count; };

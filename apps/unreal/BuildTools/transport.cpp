@@ -14,6 +14,11 @@ static Bytes Read(const std::string& Path)
     assert(File);
     return Bytes(std::istreambuf_iterator<char>(File),{});
 }
+static void Put(Bytes& Data,std::size_t At,U32 Value)
+{
+    assert(Data.size()>=4 && At<=Data.size()-4);
+    std::memcpy(Data.data()+At,&Value,4);
+}
 int main(int Argc,char** Argv)
 {
     assert(Argc==2);
@@ -75,7 +80,7 @@ int main(int Argc,char** Argv)
         U32 Invalid=0x7fc00000u;
         if (!K || K==1 || K==15) Invalid=0;
         assert(Offset<=Bad.size() && Bad.size()-Offset>=sizeof(Item));
-        std::memcpy(Bad.data()+Offset+sizeof(Invalid)*K,&Invalid,sizeof(Invalid));
+        Put(Bad,Offset+4*K,Invalid);
         assert(!State.Open(Bad.data(),Bad.size()) && !State.Transport.Count);
         ++Rejected;
     }

@@ -44,9 +44,10 @@ try {
       const pos=new Vector3(x,roof+.25,z);
       const state={pos,flyVel:new Vector3(),camPitch:0,camYaw:0};
       const step=createFlightStep(state,new Vector3(),coll,ground.heightAt,ground.coverAt,ground.surfaceAt,()=>{});
-      const {land}=step(1/60,[0,0,false,-1],pos.y-ground.heightAt(x,z));
+      let land=null;
+      for (let n=0;n<30 && land===null;n++) ({land}=step(1/60,[0,0,false,-1],pos.y-ground.heightAt(x,z)));
       assert.notEqual(land,null,'Failed to land on station');
-      assert.ok(Math.abs(pos.y-roof-1)<.01);
+      assert.ok(Math.abs(pos.y-roof)<.01);
     }
   }
   function detached() {

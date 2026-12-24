@@ -10,6 +10,7 @@
 //   pavilions (most are mapped with one symbol), everything at the springs, board pictures, the direction of benches.
 //   A deck stands on the highest ground under it: the slope of the real ones is kept by winding, the game's 10 m heights leave some stretches steeper.
 import { hash, tint, mix } from './kit.js';
+const TREADS = globalThis.__koopTreads ||= []; // each step built, for the feet of the player (people/treads.js takes them when it is there)
 export const id = 'hill-walks', R = 42, FINE = 3;
 const { hypot, abs, max, min, floor, ceil, sin, cos, PI, atan2, round, sign } = Math, T2 = PI * 2, G = () => globalThis.__game;
 const HW = 1, RUN = 7, BAY = 1.35;
@@ -132,6 +133,7 @@ function* deck(s, env, out) {
       yield; if (skip[i]) continue; const n = steps(i), A = [E(i, -1), E(i, 1)], B = [E(i + 1, -1), E(i + 1, 1)], col = tint(plank, .8 + .1 * h(i, 2));
       if (n) for (let k = 0; k < n; k++) { // treads run level and cross the walked slope in their middle: a foot is never more than half a step off
         const rise = B[0][1] > A[0][1], y = A[0][1] + (B[0][1] - A[0][1]) * (k + .5) / n, a = [0, 1].map(e => mid(A[e], B[e], k / n)), b = [0, 1].map(e => mid(A[e], B[e], (k + 1) / n)), q = p => [p[0], y, p[2]], lo = rise ? a : b, up = rise ? -1 : 1, dx = (B[0][0] - A[0][0]) * up, dz = (B[0][2] - A[0][2]) * up, r = abs(B[0][1] - A[0][1]) / n;
+        const u = b[0][0] - a[0][0] + b[1][0] - a[1][0], v = b[0][2] - a[0][2] + b[1][2] - a[1][2], l = hypot(u, v) || 1; if (TREADS.length > 6000) TREADS.splice(0, 3000); TREADS.push([s.x + (a[0][0] + a[1][0] + b[0][0] + b[1][0]) / 4, s.z + (a[0][2] + a[1][2] + b[0][2] + b[1][2]) / 4, u / l, v / l, l / 4, hypot(a[1][0] - a[0][0], a[1][2] - a[0][2]) / 2, by + y]);
         F.face(q(a[0]), q(a[1]), q(b[1]), q(b[0]), tint(col, 1.12), [0, 1, 0]); F.face(q(lo[0]), q(lo[1]), [lo[1][0], y - r, lo[1][2]], [lo[0][0], y - r, lo[0][2]], tint(col, .74), [dx, 0, dz]);
       } else F.face(A[0], A[1], B[1], B[0], col, [0, 1, 0]);
       for (const e of [0, 1]) {

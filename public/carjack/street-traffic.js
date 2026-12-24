@@ -6,11 +6,13 @@ import { pointAt } from '../traffic-ext/terminals.js';
 import { collectDay } from '../traffic-ext/night-services.js';
 import { dlvStop } from '../traffic-ext/freight.js';
 import { dayType } from '../lib/shop-hours.js';
+import { createAfterCrash } from '../traffic-ext/after-crash.js';
+import { createManners } from '../traffic-ext/manners.js';
 import { curveKmh, edgeRadius, wetSpeed, HARD_SPEED } from '../traffic-ext/regional.js';
 // 거리 교통 생활(번들 밖 모듈, carjack.js가 불러 매 프레임 update): 택시 승강장, 버스 정류장 승차, 배달 오토바이 상가 앞 정차.
 // 교통 매니저(src/traffic)의 기존 동작만 빌려 쓴다: ag.hl = { a: null, s } 이면 그 지점 길가에 비상등 켜고 20~40초 선다(motion[2] 정차 타이머).
 // 시민은 npc.crowd의 군중만 쓰고, 타면 a.ab = 1로 숨긴다(군중은 다시 채워진다). 개별 차량 배정과 승객 동작은 추정이다.
-export function createStreetTraffic() {
+export function createStreetTraffic({ THREE = null } = {}) {
   const G = () => window.__game || {}, { min, max, floor, sin, cos } = Math;
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
   let tick = 0, clock = 0, stations = null;
@@ -41,6 +43,7 @@ export function createStreetTraffic() {
   const rushOf = tod => tod === 'morning' && dayType() === 'wd' || tod === 'sunset';
   const crowdNear = (x, z, r) => (G().npc?.crowd || []).filter(a => a && a.isCrowd && !a._rd && !a.ab && !a.st && !(a.wt > 0) && !travelBlocked(a) && hypot(a.x - x, a.z - z) < r);
   const onWalk = (x, z) => G().streamer?.collider?.sidewalkAt?.(x, z) > -1e8;
+  const manners = createManners({ G, onWalk, road: roadVehicle });
   // 속도: 도로 등급에 맞추고, 출퇴근(아침,해질녘)에는 도시고속도로와 간선도로에 정체 파동을 만든다.
   // 파동은 같은 방향 차들이 공유하는 위치 위상이라 앞차부터 서고 뒤로 약 5 m/s로 번진다(실제 정체 충격파와 같은 방향). 정체 정도는 추정치다.
   function flow(tr, dt) {
@@ -184,7 +187,7 @@ export function createStreetTraffic() {
       m[4] = x; m[6] = z; m[9] = Math.atan2(gx, gz); m[7] = gx / (hypot(gx, gz) || 1); m[8] = gz / (hypot(gx, gz) || 1); m[2] = 0.25; ag.sig = 1;
       if (t >= 1) {
         const p = u.p;
-        ag.edge = p; m[0] = 4; ag.nf = ag.nx = ag.cv = null; ag.turn = ag.pt = 0; ag.lane = 0; ag.lo = -(x - p.pts[0] - p.dx0 * 4) * p.dz0 + (z - p.pts[1] - p.dz0 * 4) * p.dx0; m[2] = 0; m[1] = 4; ag.sig = 0;
+        ag.edge = p; m[0] = u.s ?? 4; /* u.s: turned round in mid road (after-crash.js) */ ag.nf = ag.nx = ag.cv = null; ag.turn = ag.pt = 0; if (!u.lo) ag.lane = 0; ag.lo = u.lo ?? -(x - p.pts[0] - p.dx0 * 4) * p.dz0 + (z - p.pts[1] - p.dz0 * 4) * p.dx0; m[2] = 0; m[1] = 4; ag.sig = 0;
         uturns.delete(ag); uDone++;
       }
     }
@@ -378,11 +381,14 @@ export function createStreetTraffic() {
     spT = 30;
     tr.wanted?.add?.(1, globalThis.__koopLib?.lifeText?.('rSpeed') || '과속');
   }
+  const after = createAfterCrash({ THREE, G, uturns, unseen });
   return {
+    after,
     get limit() { return { loaded: limSt === 2, shown: bK }; },
     get lanes() { return { loaded: lnSt === 2, edges: lnN }; },
     get turnBans() { const b = G().traffic?.graph?.tb; return { loaded: tbSt === 2, pairs: b?.size || 0 }; },
     get routes() { return { idx: !!rtIdx, tiles: [...RTT].map(([k, o]) => k + (o ? '' : '?')).join(' ') }; },
+    manners,
     get uturnList() { return [...uturns]; },
     get stats() { return { pulls: pulls.size, boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
     update(dt) {
@@ -398,7 +404,9 @@ export function createStreetTraffic() {
       flow(tr, dt);
       stops(tr, dt);
       garbage(tr, dt);
+      after.update(dt);
       uturn(tr, dt);
+      manners.update(tr, dt);
       // 탈 사람: 문 앞까지 걸어가면 탄다
       for (const a of boarding) {
         if (a._rd || a.ab || !a.st) { boarding.delete(a); continue; }

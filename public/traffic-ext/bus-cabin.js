@@ -21,7 +21,7 @@ export const STANDS = [[0.74, 0.46], [0.74, 0.06], [0.74, -0.34], [0.74, -0.66]]
 
 /** The other people on one ride, in bus axes. No drawing and no game state, so tests can run it. */
 export function createCompany(seed, fill) {
-  const list = [], taken = new Map(); let n = 0, open = false;
+  const list = [], taken = new Map(); let n = 0, open = false, held = null, elder = null; // held: the player's seat, elder: who is to stand beside it
   const roll = () => rnd(seed * 7.13 + ++n * 1.37);
   function person() {
     const id = `bus/${seed}/${++n}`, r = roll(), age = r < .1 ? 13 + floor(roll() * 6) : r < .72 ? 20 + floor(roll() * 35) : 56 + floor(roll() * 26);
@@ -29,7 +29,7 @@ export function createCompany(seed, fill) {
   }
   const seatFor = age => {
     let best = null, score = -1;
-    for (const s of SEATS) if (!taken.has(s.i)) { const v = roll() + (s.kind === 'priority' ? (age >= 65 ? .8 : -.9) : 0) + (s.kind === 'high' ? (age >= 65 ? -.8 : -.1) : 0) + (s.y > .5 && age >= 65 ? -.3 : 0); if (!best || v > score) { best = s; score = v; } }
+    for (const s of SEATS) if (!taken.has(s.i) && s !== held) { const v = roll() + (s.kind === 'priority' ? (age >= 65 ? .8 : -.9) : 0) + (s.kind === 'high' ? (age >= 65 ? -.8 : -.1) : 0) + (s.y > .5 && age >= 65 ? -.3 : 0); if (!best || v > score) { best = s; score = v; } }
     return best;
   };
   const settle = (q, s) => { Object.assign(q, { lx: s.x, lz: s.z, ly: s.y, turn: 0, mode: 'sit', an: rnd(q.age * 3.7 + s.i) < .45 ? -1 : 0 }); };
@@ -43,19 +43,28 @@ export function createCompany(seed, fill) {
 
   const rear = (DOORS[1].z0 + DOORS[1].z1) / 2, front = (DOORS[0].z0 + DOORS[0].z1) / 2;
   function getOff(q, wait) { q.wait = wait; q.leaving = true; }
-  function getOn(wait) {
-    const q = person(), s = taken.size < SEATS.length - 2 ? seatFor(q.age) : null, p = s ? null : freeStand(); if (!s && !p) return;
+  function getOn(wait, seat, who) {
+    const q = Object.assign(person(), who), s = who ? null : seat || (taken.size < SEATS.length - 2 ? seatFor(q.age) : null), b = who && standBy(held), p = who ? [b.x, b.z] : s ? null : freeStand(); if (!s && !p) return;
     q.wait = wait; q.coming = true; if (s) { q.seat = s; taken.set(s.i, q); } else q.spot = p;
     const at = s ? standBy(s) : { x: p[0], z: p[1] };
-    Object.assign(q, { lx: -HALF - .25, lz: front, ly: 0, turn: PI / 2, mode: 'walk', hidden: true, path: [[-.7, front], [-.2, front - .12], [0, 3.3], [0, at.z], [at.x, at.z]] }); list.push(q);
+    Object.assign(q, { lx: -HALF - .25, lz: front, ly: 0, turn: PI / 2, mode: 'walk', hidden: true, path: [[-.7, front], [-.2, front - .12], [0, 3.3], [0, at.z], [at.x, at.z]] }); list.push(q); return q;
+  }
+  /** Seats an old person would look for before standing beside the player: the low ones for a player in front, all of them behind the steps. */
+  const good = s => s.kind === 'priority' || held.z < -1;
+  /** The people getting on take the last of those seats, and the old person among them is left standing. False when too many are free. */
+  function crowdIn() {
+    const free = SEATS.filter(s => s !== held && !taken.has(s.i) && good(s)); if (free.length > 5) return false;
+    const at = min(2, free.length); free.forEach((s, i) => getOn(.5 + 1.1 * (i + (i >= at)), s));
+    elder.q = getOn(.5 + 1.1 * at, null, { ...elder.who, elder: true }); return true;
   }
   /** doors 0 shut .. 1 open, me: {x, z} of the player or null */
   function step(dt, doors, me) {
     if (doors > .6 && !open) { // the doors have opened: some get off at the back, others get on in front
-      open = true; let k = 0;
-      for (const q of list) if (!q.driver && !q.leaving && !q.coming && roll() < .2) getOff(q, .3 + 1.1 * k++);
+      open = true; let k = 0; const full = !!held && !!elder && !elder.q && crowdIn(); // then nobody leaves one of those seats at this stop
+      for (const q of list) if (!q.driver && !q.leaving && !q.coming && !(q.elder && !q.seat && held) && !(full && q.seat && good(q.seat)) && roll() < .2) getOff(q, .3 + 1.1 * k++);
+      if (full) return;
       const room = round(fill * SEATS.length * (.8 + .4 * roll())) - (list.length - 1 - k); for (let i = 0; i < min(5, max(room, roll() < fill ? 1 : 0)); i++) getOn(.6 + 1.2 * i);
-    } else if (doors < .3 && open) { open = false; for (let i = list.length; i--;) if (list[i].hidden) { const q = list[i]; if (q.seat) taken.delete(q.seat.i); list.splice(i, 1); } }
+    } else if (doors < .3 && open) { open = false; for (let i = list.length; i--;) if (list[i].hidden) { const q = list[i]; if (q.seat) taken.delete(q.seat.i); if (q === elder?.q) elder.q = null; list.splice(i, 1); } }
     for (let i = list.length; i--;) {
       const q = list[i]; q.went = 0;
       if (q.wait > 0) { q.wait -= dt; continue; }
@@ -72,10 +81,18 @@ export function createCompany(seed, fill) {
       q.went = min(go, l); q.ly = floorAt(q.lx, q.lz);
       if (q.path.length) continue;
       if (q.leaving) { list.splice(i, 1); continue; }
-      q.coming = false; if (q.seat) settle(q, q.seat); else stand(q, q.spot);
+      q.coming = false; if (q.seat) settle(q, q.seat); else { stand(q, q.spot); if (q.elder && held) { q.turn = held.x > 0 ? PI / 2 : -PI / 2; q.an = -1; } }
     }
   }
   return { list, taken: s => taken.has(s.i), step,
+    /** the seat the player sits on, or null: nobody else takes it */
+    hold(s) { held = s; },
+    /** at the next stop somebody old gets on and stands beside the player, if no better seat is left */
+    expect(who) { if (!elder) elder = { who, q: null }; },
+    /** that person once they stand there, or null */
+    get beside() { const q = elder?.q; return q && !q.path.length && q.mode === 'stand' && !q.leaving && !q.seat ? q : null; },
+    /** the one who stood beside the seat sits down on it */
+    settle(q, s) { q.spot = null; q.seat = s; taken.set(s.i, q); q.path = [[s.x, s.z]]; },
     /** the player gives this seat to somebody */
     give(s, who) { const q = { ...person(), ...who, seat: s }; taken.set(s.i, q); settle(q, s); list.push(q); },
     inWay: (x, z) => list.some(q => q.mode === 'stand' && !q.hidden && hypot(q.lx - x, q.lz - z) < .34) };
@@ -124,7 +141,7 @@ body.mb-port #bus-walk{top:max(132px,calc(env(safe-area-inset-top) + 118px))}
 body.ui-modal #bus-walk{display:none}`;
 
 let kept = null; // the material stays, so the second ride needs no new shader
-let ride = null;
+let ride = null, lastMeet = -1e12; // when somebody last stood beside the player's seat
 /** Called on boarding. G: the game (window.__game). */
 export function start(G, toast) {
   const traffic = G.traffic, trip = traffic?.busTrip; if (!trip || ride?.trip === trip) return ride;
@@ -135,7 +152,7 @@ function createRide(G, toast, traffic, trip) {
   const { THREE, st, scene, camera, keys } = G, D = document, bus = trip.bus, M = new THREE.Matrix4(), V = new THREE.Vector3(), U = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = new THREE.Matrix4();
   const seoul = new Date(Date.now() + 324e5), no = traffic.riding?.showNo || '', hour = () => G.hour ?? G.clockH?.() ?? seoul.getUTCHours(), day = seoul.getUTCDay();
   const crew = createCompany(trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), share(hour(), day === 0 || day === 6)), me = { x: -.2, z: 4.2, ...(trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
-  let seated = null, outside = false, over = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null;
+  let seated = null, outside = false, over = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null, talk = null, satT = 0, asked = false;
 
   // ---- drawing ----
   const group = new THREE.Group(); group.name = 'bus-cabin'; group.matrixAutoUpdate = false;
@@ -197,9 +214,20 @@ function createRide(G, toast, traffic, trip) {
   function action() {
     if (outside) return; if (seated) return rise();
     if (!aim) return void toast?.('빈 좌석 가까이에서 앉을 수 있어요');
-    seated = aim; aim = null; me.x = seated.x; me.z = seated.z; st.camYaw = yaw + PI; st.camPitch = .06;
+    seated = aim; aim = null; crew.hold(seated); satT = 0; me.x = seated.x; me.z = seated.z; st.camYaw = yaw + PI; st.camPitch = .06;
   }
-  function rise() { if (!seated) return; Object.assign(me, standBy(seated)); seated = null; }
+  function rise() {
+    if (!seated) return; const s = seated, q = crew.beside; Object.assign(me, standBy(s)); seated = null; crew.hold(null);
+    if (q) { walk(me, 0, s.z > 2.5 ? .5 : -.55); crew.settle(q, s); talk?.yielded(!!trip.bell); } // whoever stood there sits down
+  }
+  /** Somebody old gets on a full bus and stands beside the player's seat: ../street/seat.js has the words and the answer. */
+  function meet(dt, N, inside) {
+    if (seated && !asked && (satT += dt) > 12 && doors < .1 && !N?.busSeat?.offer && Date.now() - lastMeet > 6e5) {
+      asked = true; const old = (N?.citizens || []).filter(c => +c.age >= 70 && !String(c.uuid).includes(':')), npc = old[floor(Math.random() * old.length)]; if (npc) crew.expect({ npc, age: +npc.age, sex: npc.sex });
+    }
+    const q = crew.beside; if (q && seated && inside && !talk) { lastMeet = Date.now(); talk = { step() {}, yielded() {}, end() {} }; import('../street/seat.js').then(m => { if (!over && seated && crew.beside === q) talk = m.seatMoment(q, rise); }).catch(() => {}); }
+    talk?.step(dt);
+  }
   function turnView() { outside = !outside; view.inside = trip.cabinInside = !outside && group.visible; buttons(); }
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '') || D.activeElement?.isContentEditable || D.body.classList.contains('ui-modal');
   const plain = e => !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey), mine = e => !over && (e.code === 'KeyF' || e.code === 'KeyE') && plain(e) && !typing();
@@ -240,8 +268,8 @@ function createRide(G, toast, traffic, trip) {
 
     const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0, g = N?.busSeat;
     // "자리 양보하기" on the ride card: the passenger takes the seat the player was on
-    if (g?.guided && g !== given) { given = g; const s = seated; if (s) { rise(); crew.give(s, { id: g.id, uid: g.id, age: 74 }); } }
-    crew.step(dt, doors, inside && !seated ? me : null); people(N, inside);
+    if (g?.guided && g !== given) { given = g; const s = seated; if (s) { rise(); if (!crew.taken(s)) crew.give(s, { id: g.id, uid: g.id, age: 74 }); if (!talk) import('../god/moments.js').then(m => m.record('seat', 0)).catch(() => {}); } }
+    crew.step(dt, doors, inside && !seated ? me : null); people(N, inside); meet(dt, N, inside);
     aim = inside && !seated ? aimSeat(eye, look, crew.taken) : null; point(aim);
     if ((signT -= dt) < 0) { signT = .5; led(); buttons(); const lit = litAt(G.env?.tod); body.userData.lit.value = lit; glow(lit); }
     if (seated || aim) buttons(); else if (bar.endsWith('true')) buttons();
@@ -259,7 +287,7 @@ function createRide(G, toast, traffic, trip) {
     display(head, name || '안전 운행합니다', !!trip.bell);
   }
   function end() {
-    if (over) return; over = true; if (ride?.trip === trip) ride = null;
+    if (over) return; over = true; talk?.end(); if (ride?.trip === trip) ride = null;
     trip.cabin = null; trip.cabinInside = false; globalThis.__keyClaims?.delete(mine); removeEventListener('keydown', press); panel.remove(); D.body.classList.remove('bus-inside');
     if (st.airView === view) st.airView = null; const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0; if (N && guests && N.guests === guests) N.guests = [];
     scene.remove(group); for (const t of trash) t.dispose?.();

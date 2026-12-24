@@ -138,6 +138,11 @@ assert.equal(fam('3인 가구', 45), '아내,첫째');
 assert.equal(fam('5인 이상 가구', 45), '아내,첫째,어머니');
 assert.equal(fam('5인 이상 가구', 70, '여자'), '남편,아들,손주');
 assert.equal(familyOf({ family_type: '부부 가구', age: 50, sex: '남자', marital_status: '이혼' }).map(x => x.k).join(','), 'ch', '배우자가 없는 2인 가구는 자녀와');
+{ /* 혼인 상태를 아는 거리 시민: 미혼은 부모와, 결혼한 20대는 배우자와 */
+  const ks = (family_type, age, marital_status) => familyOf({ family_type, age, sex: '남자', marital_status }).map(x => x.k).join(',');
+  assert.equal(ks('2인 가구', 38, '미혼'), 'mo'); assert.equal(ks('4인 가구', 38, '미혼'), 'mo,fa,sb'); assert.equal(ks('3인 가구', 28, '배우자있음'), 'sp,ch');
+  assert.equal(ks('3인 가구', 45, '이혼'), 'mo,ch'); assert.equal(ks('3인 가구', 75, '사별'), 'gc,ch'); assert.ok(!/mo|fa/.test(ks('3인 가구', 66, '미혼')));
+}
 assert.equal(fam('혼자 거주', 30), '');
 assert.equal(fam('자녀와 거주 (한부모)', 51, '여자'), '첫째', '한부모를 부모로 읽지 않는다');
 assert.equal(fam('배우자,자녀와 거주', 41), '아내,첫째');

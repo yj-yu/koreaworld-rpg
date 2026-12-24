@@ -31,7 +31,7 @@ async function model(id, budget, height, limit = 20000) {
       .intersectObject(scene, true);
 }
 
-const station = await model('yongsan-station', 6, 39.93, 34500);
+const station = await model('yongsan-station', 6, 42.37, 34500);
 for (const x of [-71, -70, -69, -68, -67]) {
   const path = station([x, 1.6, 99], [0, 0, -1], 40);
   assert.equal(path.length, 0, 'clear approach alongside steps at ' + x);

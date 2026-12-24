@@ -4,6 +4,7 @@ Run Blender from the repository root. The output is a single static near asset.
 """
 from math import cos, sin, pi, sqrt
 from pathlib import Path
+from random import Random
 from tempfile import TemporaryDirectory
 import json
 import sys
@@ -726,13 +727,17 @@ def parking(y, z0, z1, x0, x1, seed):
     """Marked roof parking with a scatter of cars, as in the satellite photograph."""
     rows = [z0+3, z0+(z1-z0)*.5-2.6, z0+(z1-z0)*.5+2.6, z1-3]
     count = int((x1-x0)/2.75)
+    taken = Random(seed)
     for r,z in enumerate(rows):
+        left = False
         for i in range(count+1):
             x = x0+2.75*i
             if i%2 == 0:
                 wall.face([(x-.07,y+.03,z-2.4),(x+.07,y+.03,z-2.4),(x+.07,y+.03,z+2.4),(x-.07,y+.03,z+2.4)],
                           'alloy',UP)
-            if i == count or (i*7+r*5+seed)%11 not in (0,4):
+            # About two bays in three are taken in the photograph.
+            full,left = left,i < count and taken.random() < .68
+            if not left:
                 continue
             tone = ['alloy','iron','steel','alloy','dark','alloy'][(i*3+r+seed)%6]
             # Body and cabin. The undersides and backs of panes are never seen.
@@ -740,6 +745,9 @@ def parking(y, z0, z1, x0, x1, seed):
                 cx, cz = x+1.375, z+back
                 p = [(cx-w/2,cz-d/2),(cx+w/2,cz-d/2),(cx+w/2,cz+d/2),(cx-w/2,cz+d/2)]
                 for (a,b),(c,e),normal in zip(p,p[1:]+p[:1],[(0,0,-1),EAST,(0,0,1),(-1,0,0)]):
+                    # The gap between two parked cars hides the lower flank.
+                    if normal == (-1,0,0) and full and low < .5:
+                        continue
                     wall.face([(a,y+low,b),(c,y+low,e),(c,y+high,e),(a,y+high,b)],key,normal)
                 wall.face([(a,y+high,b) for a,b in p],tone if low>.5 else key,UP)
 

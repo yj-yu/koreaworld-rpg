@@ -13,7 +13,7 @@ function decode(text,limit) {
   return data;
 }
 
-function geometry(data) {
+export function geometry(data) {
   if (data.length<32 || data.readUInt32LE()!==0x314d414b || data.readUInt32LE(28))
     throw Error('Invalid activity model');
   const n=data.readUInt32LE(4),m=data.readUInt32LE(8),bones=data.readUInt32LE(12),
@@ -24,14 +24,14 @@ function geometry(data) {
   return {bones,targets,vertices:flags&2?m:n,indices:m*(1+(flags&1))};
 }
 
-export function activityFiles(folder,wardrobe) {
+export function activityFiles(folder,wardrobe,riders) {
   const live=new Map();
   const file=k=>join(folder,'Activity_'+k+'.kam');
   let latest=0,serial=0;
   return input=>{
-    const block=input?decode(input.poses,160*1024):undefined;
+    const block=input?.poses!==undefined?decode(input.poses,160*1024):undefined;
     const models=input?.models??[];
-    if (!Array.isArray(models) || models.length>64 || input && !block.length)
+    if (!Array.isArray(models) || models.length>64 || block && !block.length)
       throw Error('Invalid activity samples');
     const staged=new Map(),used=new Set();
     let last=latest,total=0,bytes=0,vertices=0,indices=0,records=0;
@@ -48,7 +48,7 @@ export function activityFiles(folder,wardrobe) {
     for (let offset=0;offset<(block?.length??0);) {
       if (offset+16>block.length || ++records>64) throw Error('Invalid activity list');
       const id=block.readUInt32LE(offset),count=block.readUInt32LE(offset+4);
-      const shape=staged.get(id)?.description??live.get(id);
+      const shape=staged.get(id)?.description??live.get(id)??riders?.shape(id);
       if (!shape || !count || (total+=count)>2048 || shape.bones!==block.readUInt32LE(offset+8) ||
           shape.targets!==block.readUInt32LE(offset+12) ||
           (vertices+=shape.vertices*count)>240000 || (indices+=shape.indices*count)>1440000)
@@ -67,7 +67,7 @@ export function activityFiles(folder,wardrobe) {
       live.set(id,description);
     }
     latest=last;
-    for (const id of used) live.get(id).seen=serial;
+    for (const id of used) { const shape=live.get(id);if (shape) shape.seen=serial; }
     for (const [id,shape] of live) if (serial-shape.seen>2) {
       try { rmSync(file(id),{force:true}); live.delete(id); }
       catch (e) { if (!['EBUSY','EPERM','EACCES'].includes(e.code)) throw e; }

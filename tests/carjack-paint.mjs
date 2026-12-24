@@ -61,6 +61,24 @@ function take(ag) {
   assert.ok(m,ag.kind+' lost its traffic exterior');
   return m;
 }
+// Cutting the windscreen can finish long after the driver has taken the wheel.
+const {createPanes}=await import('../public/carjack/occupants.js');
+{
+  const source=traffic.agents.find(a=>a.kind==='swat').im.rIM;
+  const shell=new THREE.InstancedMesh(source.geometry.clone(),source.material,1);
+  const original=shell.geometry;
+  const live=new THREE.InstancedBufferAttribute(new Float32Array([8]),1);
+  original.setAttribute('aSig',live);
+  const panes=createPanes(THREE,Infinity);
+  assert.ok(panes.show(shell,'swat'));
+  assert.ok(shell.geometry.attributes.position.count>original.attributes.position.count,'new vertices around the windows');
+  assert.ok(shell.geometry.attributes.aSig===live,'the cut body keeps the live per-instance signal');
+  live.setX(0,16);
+  assert.equal(shell.geometry.attributes.aSig.getX(0),16);
+  panes.hide();
+  assert.ok(shell.geometry===original && original.attributes.aSig===live);
+  shell.dispose(); original.dispose();
+}
 const sedan=traffic.agents.find(a=>a.kind==='sedan' && a.slot===1);
 const car=take(sedan);
 const color=(m,slot=0)=>{const c=new THREE.Color();m.getColorAt(slot,c);return c.toArray();};

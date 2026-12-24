@@ -1,0 +1,23 @@
+Sounds of a street that reacts, KO-OP (yj-yu/koreaworld-rpg)
+
+These files are cut from recordings that their authors published on Freesound
+and that the FSD50K dataset (https://zenodo.org/records/4060432) redistributes.
+Each file keeps the licence of its source:
+  CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+  CC BY 3.0    https://creativecommons.org/licenses/by/3.0/
+The ElevenLabs terms in ../LICENSE.txt do not apply to this folder.
+
+File          Source on Freesound (freesound.org/s/ID)                          Author         Licence
+horn_sedan    381774  2017 Sonata Hybrid Horn.wav                               DomainHunter   CC BY 3.0
+horn_small    94868   small horn.wav                                            tm1000         CC BY 3.0
+horn_van      425848  Renault Master F3500 dCi135 Foley Horn Outside Mono       Soundholder    CC BY 3.0
+horn_big      425848  the same recording, lowered to two notes                  Soundholder    CC BY 3.0
+gasp          324895  Crowd gasp.wav                                            Adam_N         CC0
+shock         333397  Gasp 5 with shock.wav                                     jayfrosting    CC0
+              333399  Gasp 3 with worry.wav                                     jayfrosting    CC0
+fright        150961  Scared_Crowd                                              unchaz         CC BY 3.0
+
+Changes: mixed to mono, cut, high and low passed, levelled and encoded as MP3.
+The horns hold one steady stretch repeated so that the note can last. "shock"
+and "fright" lay two places of their recording over each other so that no words
+stand out. Script: scripts/sfx/build_reaction_sounds.py

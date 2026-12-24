@@ -40,7 +40,7 @@ function verify(name, x, low) {
     calls++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count)/3 * (o.count ?? 1);
   });
-  assert.ok(calls<=6 && triangles<13142, name+' geometry budget');
+  assert.ok(calls<=12 && triangles<(low ? 100000 : 150000), name+' room budget '+[calls,triangles]);
   const plan = JSON.stringify([room.solid,room.spots,room.counter,room.seats]);
   room.dispose();
   return { plan, triangles };

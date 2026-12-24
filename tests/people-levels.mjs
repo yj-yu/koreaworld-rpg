@@ -125,6 +125,10 @@ if (packs) {
     for (const name of sewn) { const low = /^(skirt|chima|jeans|slacks|trousers|leggings)/.test(name), full = /^dress/.test(name), wear = low ? ['leggings', name, 'knit-fit'] : full ? [name] : ['slacks', 'shirt', name];
       for (const l of [1, 2, 3]) { const h = await P.harvest({ ...look, wear: [...new Set(wear)].map(name => ({ name })) }, '', l > 1), all = h.kinds.cloth, whole = area(all), left = l < 3 ? area(P.reduce(h, l).cloth) : area(all, P.garments(all, 1000, [.15, .02, .1, ['Prune']]));
         for (const [s, a] of whole) assert((left.get(s) || 0) > a * .5, `${wear.join(', ')}: piece ${s} keeps ${((left.get(s) || 0) / a * 100).toFixed()}% of its cloth at level ${l}`); } } }
+  // worn over a skirt of woven pleats, a coat or jacket keeps its whole front and shoulders: every point of the full cloth has cloth of the coarse shape close by
+  { const { holes } = await import('./helpers/cloth-holes.mjs');
+    for (const over of ['coat', 'coat-mac', 'jacket-denim', 'jacket-fur']) for (const l of [1, 2]) { const h = await P.harvest({ ...look, wear: ['leggings', 'skirt-plaid', 'top-crop', over].map(name => ({ name })) }, '', l > 1), cloth = P.reduce(h, l).cloth;
+      for (let s = 1; s < h.slots.length; s++) if (h.slots[s].kind === 'cloth') { const f = holes(h.kinds.cloth, cloth, s, .015); assert(f < .02, `${over} over a pleated skirt: piece ${s} has holes in ${(f * 100).toFixed(1)}% at level ${l}`); } } }
   // stripes and sleeves of another colour reach every shape
   { const plain = { ...look, wear: [{ name: 'jeans' }, { name: 'hoodie', tint: 0x115533 }] }, dyed = { ...plain, wear: [plain.wear[0], { ...plain.wear[1], pattern: 'varsity' }] };
     for (const l of [0, 1, 2]) { const k = (await P.build(dyed, l)).kinds.cloth, n = k.position.length / 3; let sleeve = 0; assert.equal(k.pat.length, n * 4); for (let i = 0; i < n; i++) if (k.color[i * 4 + 3] >= 128 && k.pat[i * 4 + 3]) sleeve++; assert(sleeve > n * .05 && sleeve < n * .6, `level ${l}: ${sleeve} of ${n} points on sleeves`); assert((await P.build(plain, l)).kinds.cloth.pat.every(x => !x)); }

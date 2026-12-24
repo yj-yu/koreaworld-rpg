@@ -497,14 +497,14 @@
         "id": "waterfall-pocheon-bidulginang",
         "name": "포천 비둘기낭폭포 전망대",
         "gu": "경기 포천시",
-        "lat": 38.0793,
-        "lon": 127.2116,
+        "lat": 38.07993,
+        "lon": 127.217145,
         "h": 10.78,
         "exclusionRadius": 20,
         "kr": 1,
         "est": 1
       },
-      "demY": 85.27,
+      "demY": 108.3,
       "meta": {
         "id": "waterfall-pocheon-bidulginang",
         "r": 22,
@@ -516,12 +516,7 @@
         "approxDims": true,
         "emissiveNight": 1.2,
         "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb",
-        "groundOffset": [
-          -2.25,
-          -4.84,
-          0.03
-        ],
-        "ry": -0.45,
+        "ry": 2.69,
         "scale": 0.98,
         "coll": [
           [
@@ -542,8 +537,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        38.0793,
-        127.2116,
+        38.07993,
+        127.217145,
         23,
         "동굴 폭포 포천 비둘기낭폭포 전망대"
       ],

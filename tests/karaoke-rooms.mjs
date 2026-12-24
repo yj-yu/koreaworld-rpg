@@ -30,26 +30,26 @@ function verify(name,x,low) {
     assert.ok(sides.some(([u,v])=>clear(u,v)&&seen.has(Math.round(u*10)*200+Math.round(v*10))),name+' unreachable seat '+[a,b]);
   }
 
-  let calls=0,triangles=0,panels=0;
+  // A walkable floor alone misses padding that floats at face height: it has to sit on the side walls and stay above the sofa.
+  const ray=new THREE.Raycaster(); ray.layers.set(LAYER);
+  room.group.updateMatrixWorld(true);
+  for (const side of [-1,1]) for (const z of [-1.05,.2,1.45]) for (const y of [1.3,1.7]) {
+    ray.set(new THREE.Vector3(side*(room.W/2-.9),y,z),new THREE.Vector3(side,0,0));
+    const hit=ray.intersectObject(room.group)[0];
+    assert.ok(hit && Math.abs(Math.abs(hit.point.x)-room.W/2)<.12,name+' detached acoustic panel');
+  }
+  // The song screen hangs on the back wall in sight of the singer, with nothing before it.
+  ray.set(new THREE.Vector3(0,1.7,0),new THREE.Vector3(0,0,-1));
+  const screen=ray.intersectObject(room.group)[0];
+  assert.ok(screen?.object.material.map && !screen.object.name && screen.point.z<-room.D/2+.2,name+' song screen');
+
+  let calls=0,triangles=0;
   room.group.traverse(o=>{
     if (!o.isMesh) return;
     assert.ok(o.layers.isEnabled(LAYER)); calls++;
-    // A walkable floor alone misses floating acoustic panels at face height.
-    if (o.isInstancedMesh && o.geometry.type==='BoxGeometry') {
-      const m = new THREE.Matrix4();
-      for (let i=0; i<o.count; i++) {
-        o.getMatrixAt(i,m);
-        const [w,h,d,x,y] = [0,5,10,12,13].map(j=>m.elements[j]);
-        if (Math.abs(h-1.16)>.001 || Math.abs(d-.5)>.001) continue;
-        assert.ok(Math.abs(Math.abs(x)+w/2-(room.W/2-.05))<.002,name+' detached acoustic panel');
-        assert.ok(y-h/2>1.08,name+' panel cuts into the sofa');
-        panels++;
-      }
-    }
     triangles+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3*(o.count ?? 1);
   });
-  assert.equal(panels,6,name+' three panels on each wall');
-  assert.ok(calls<=6 && triangles<8000,name+' geometry budget');
+  assert.ok(calls<=12 && triangles<(low?100000:150000),name+' geometry budget '+[calls,triangles]);
   const plan=JSON.stringify([room.solid,room.counter,room.seats]);
   room.dispose();
   return { plan,triangles };

@@ -15,6 +15,7 @@ import { seaRailLevel } from '../structs/sea-decks.js';
 import { RAIL_STATIONS } from './rail-corridors.js';
 import { VIADUCT_FINISH, conc, deckSpan, laneIndex, pierMarks, platformKit, setPier, sideGaps } from './rail-viaduct.js';
 import { HALL, ROOF, TOP, dressHall, houseSigns, platformRoof, signSpots } from './station-house.js';
+import { PLATFORM_ROOFS, HOUSE_ROOFS } from './platform-roofs.js';
 import { DEPOT_FINISH, depots } from './depot-sheds.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
 // 가공에서 빠진 것으로 보임)을 잇는다. 다른 조각과 끝점을 나누지 않는 끝(자유 끝) 두 개가 100~450 m 떨어져 있고, 두 끝의 바깥 방향이 서로 마주 보며(각 끝 방향과
@@ -136,6 +137,8 @@ export function yongsanGaps(cells) {
   return out;
 }
 
+// aR.y of the rails themselves: 9.1 to 9.2 up a side, 9.25 to 9.35 across the top. The shader draws the profile of a rail in them
+const SIDE_B = [0, 9.1], SIDE_T = [0, 9.2], TOP_L = [0, 9.25], TOP_R = [0, 9.35];
 const STEP = 5, GAUGE = .7175, CL = 1.3;
 // [BLDG-A] V72 regional surface track (gpu-a shots-1214-o, Gumi station: the track read as a flat painted strip): a raised ballast bed
 //   (base KR_LIFT m over the highest ground at the centre and 2.3 m either side, slopes down to the ground on each side), real concrete
@@ -143,37 +146,52 @@ const STEP = 5, GAUGE = .7175, CL = 1.3;
 //   rails with a foot on the sleepers (rail top stays at bed + 0.47, where trains.js runs), and level crossings (tile state 2) with a dark
 //   deck and generic crossing posts at both ends (striped post, crossbuck, twin lamps, raised boom). Sizes estimated, no marks.
 export const KR_LIFT = .25, SLEEPER_P = .6, SLEEPER_R = 300, SLEEPER_R_LOW = 150, SLEEPER_MAX = 16000;
-const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.18, .17, .155], C_RAIL = [.30, .22, .17], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49], C_GLS = [.16, .21, .25];
+const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.118, .104, .09], C_RAIL = [.30, .22, .17], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49], C_GLS = [.16, .21, .25];
 const C_DECK = [.16, .16, .17], C_POST = [.92, .92, .9], C_STRIPE = [.08, .08, .09], C_LAMP = [.35, .04, .03], C_PANEL = [.085, .085, .09], C_HAZ = [.80, .52, .03], C_FENCE = [.035, .10, .065], C_WALL = [.70, .72, .73], C_KERB = [.31, .31, .295], C_SL = [.56, .55, .53];
 
 // 서울역 본관의 원거리 전환 반경 2.3 km에 갱신 간격 여유를 더한다.
-// 선상역사 외곽과 높이는 타일 원본, 채광창과 창틀 분할은 추정. 선로와 같은 한 메시.
+// 선상역사 외곽과 높이는 타일 원본, 지붕 높이와 창틀 분할은 추정. 선로와 같은 한 메시.
 const seoulRange = (x, z) => (x + 584) ** 2 + (z - 1178) ** 2 < 2600 ** 2;
 const southHall = p => p[0] === -6965 && p[1] === 15702;
 function hallRoof(quad, y, close) {
-  const rib = [.73, .77, .8], frame = [.26, .32, .37], pane = [.17, .33, .45];
-  // 남북 방향으로 긴 지붕 다섯 동. 가운데 채광창은 넓고 높게, 동 사이의 홈은 빗물받이로 남긴다.
-  const edges = [-693, -671, -649, -620, -598, -576];
-  for (let i = 0; i < 5; i++) {
-    const x = edges[i] + .5, w = edges[i + 1] - x - .5, rise = i === 2 ? 4.2 : 2.5;
-    const n = close ? 8 : 4;
-    const pt = (k, z, dy = 0) => [x + w * k / n, y + .4 + rise * Math.sin(Math.PI * k / n) + dy, z];
-    for (let k = 0; k < n; k++) {
-      const glass = Math.abs((k + .5) / n - .5) < .2;
-      quad(pt(k, 1567), pt(k + 1, 1567), pt(k + 1, 1411), pt(k, 1411), glass ? pane : rib);
-      for (const z of [1411, 1567]) {
-        const a = pt(k, z), b = pt(k + 1, z);
-        quad(a, b, [b[0], y, z], [a[0], y, z], glass ? C_GLS : frame);
-      }
-      if (!close) continue;
-      for (let z = 1411; z <= 1567; z += 12) {
-        quad(pt(k, z + .22, .09), pt(k + 1, z + .22, .09), pt(k + 1, z - .22, .09), pt(k, z - .22, .09), glass ? rib : frame);
-      }
+  // 위성 사진(Esri World Imagery, 2026년 12월 열람)의 나눔: 북쪽 가로 동, 양옆 금속 지붕 동, 가운데 유리 지붕과 그 양옆 홈통. 높이는 추정.
+  const metal = [.19, .2, .205], seam = [.15, .16, .165], trim = [.5, .52, .52], pane = [.055, .11, .105], bar = [.15, .22, .21], dark = [.05, .065, .07], gutter = [.2, .195, .18];
+  const N = 1409, B = 1444, S = 1567, base = y + .4;
+  const top = (x0, x1, z0, z1, h, c) => quad([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], c);
+  const rim = (x0, x1, z0, z1, h0, h1, c) => { const P = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]; for (let i = 0; i < 4; i++) { const [a, b] = P[i], [d, e] = P[(i + 1) % 4]; quad([a, h0, b], [d, h0, e], [d, h1, e], [a, h1, b], c); } };
+  // 등이 굽은 천창: 밝은 틀 안의 어두운 유리. along = 긴 쪽이 동서면 1, 남북이면 0
+  const lens = (x, z, l, w, h, along) => {
+    const m = close ? 6 : 2, at = (k, o, dy) => { const t = -l / 2 + l * k / m, q = h + dy + .75 * Math.sin(Math.PI * k / m); return along ? [x + t, q, z + o] : [x + o, q, z + t]; };
+    for (let k = 0; k < m; k++) {
+      quad(at(k, -w / 2, .1), at(k + 1, -w / 2, .1), at(k + 1, w / 2, .1), at(k, w / 2, .1), trim);
+      quad(at(k, -w / 2 + .28, .16), at(k + 1, -w / 2 + .28, .16), at(k + 1, w / 2 - .28, .16), at(k, w / 2 - .28, .16), dark);
+      if (close) for (const o of [-w / 2, w / 2]) { const a = at(k, o, .1), b = at(k + 1, o, .1); quad([a[0], h - .1, a[2]], [b[0], h - .1, b[2]], b, a, trim); }
     }
-    for (const k of [0, n]) {
-      const a = pt(k, 1411), b = pt(k, 1567);
-      quad(a, b, [b[0], y, b[2]], [a[0], y, a[2]], frame);
-    }
+  };
+  // 북쪽 가로 동: 평지붕에 남북으로 난 천창 열일곱 줄
+  top(-693, -576, N, B, base + 2.6, metal); rim(-693, -576, N, B, y, base + 2.9, trim);
+  for (let i = 0; i < 17; i++) lens(-684.6 + i * 6.25, (N + B) / 2 - 1, 27, 1.9, base + 2.6, 0);
+  // 양옆 동: 15 m마다 천창이 하나씩 놓인 금속 지붕
+  for (const [a, b] of [[-693, -657], [-600, -576]]) {
+    top(a, b, B, S, base + 1.4, metal); rim(a, b, B, S, y, base + 1.65, trim);
+    for (let i = 0; i < 9; i++) lens((a + b) / 2, B + 1.6 + i * 14.9, (b - a) * .72, 2.1, base + 1.4, 1);
+    if (close) for (let x = a + 2; x < b - 1; x += 2.4) top(x - .06, x + .06, B, S, base + 1.44, seam);
+  }
+  // 홈통과 가운데 유리 지붕: 완만한 활꼴, 촘촘한 살, 양옆으로 내민 흰 가새
+  for (const [a, b] of [[-657, -650], [-610, -600]]) top(a, b, B, S, base + .2, gutter);
+  const n = close ? 10 : 4, x0 = -650, x1 = -610, pt = (k, z, dy = 0) => [x0 + (x1 - x0) * k / n, base + 1.2 + 2.8 * Math.sin(Math.PI * k / n) + dy, z];
+  for (let k = 0; k < n; k++) {
+    quad(pt(k, S), pt(k + 1, S), pt(k + 1, B), pt(k, B), pane);
+    for (const z of [B, S]) { const a = pt(k, z), b = pt(k + 1, z); quad(a, b, [b[0], y, z], [a[0], y, z], C_GLS); }
+    if (!close) continue;
+    for (let z = B + 4; z < S; z += 4.1) quad(pt(k, z + .08, .06), pt(k + 1, z + .08, .06), pt(k + 1, z - .08, .06), pt(k, z - .08, .06), bar);
+    if (k) { const [x, h] = pt(k, B, .08); top(x - .1, x + .1, B, S, h, bar); }
+  }
+  for (const x of [x0, x1]) { const [, h] = pt(0, B); quad([x, y, B], [x, y, S], [x, h, S], [x, h, B], trim); top(x - .35, x + .35, B, S, h + .1, trim); }
+  if (close) for (let i = 0; i < 4; i++) for (const [x, d] of [[x0, -7], [x1, -7]]) {
+    const z = B + 15 + i * 30, h = base + 3.4;
+    quad([x, h, z + 3.6], [x, h, z + 3], [x + d, h + 1.2, z - .3], [x + d, h + 1.2, z + .3], trim);
+    quad([x, h - .4, z + 3.3], [x, h, z + 3.3], [x + d, h + 1.2, z], [x + d, h + .8, z], trim);
   }
 }
 
@@ -280,6 +298,15 @@ void finishHall(inout vec3 base, inout vec3 emission) {
 }
 `;
 
+const RAIL_MOTT = `
+float railMott(vec2 p){vec2 i=floor(p),f=smoothstep(0.,1.,p-i);vec4 h=fract(sin(vec4(0.,1.,57.,58.)+dot(i,vec2(1.,57.)))*43758.5453);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
+`;
+// 마디 i에서 앞뒤 마디를 잇는 방향의 오른쪽 단위 벡터
+const jointNormal = (S, i) => {
+  const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
+};
+
 export function createRailways({ THREE }, scene, heightAt) {
   // 저사양은 옥상 소품 재배치를 건너뛰므로 선로 로딩과 지형 보정은 별도로 진행한다.
   // 일반 모드에서도 모듈이 늦게 로드되면 다음 재배치까지 정지한 채 기다리지 않는다.
@@ -293,7 +320,7 @@ export function createRailways({ THREE }, scene, heightAt) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR;varying vec2 vR;varying float vNy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vNy=normalize(mat3(modelMatrix)*objectNormal).y;');
     // 고가 상판 밑면(아래를 보는 면)은 반구광 땅색만 받아 거의 검게 보였음. 실제 밑면은 밝은 길바닥에서 튄 빛으로 회색이라, 하늘빛의 일부를 되비춤으로 더함(밤엔 하늘빛을 따라 어두워짐)
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_HEMI_LIGHTS>0\nreflectedLight.indirectDiffuse+=BRDF_Lambert(diffuseColor.rgb)*dot(hemisphereLights[0].skyColor,vec3(.8,1.1,.8))*clamp(-vNy*faceDirection,0.,1.);\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;varying float vNy;').replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>' + HALL_FINISH + VIADUCT_FINISH + DEPOT_FINISH).replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;varying float vNy;').replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>' + RAIL_MOTT + HALL_FINISH + VIADUCT_FINISH + DEPOT_FINISH).replace('#include <color_fragment>', `#include <color_fragment>
 if(vR.y>5.1&&vR.y<8.9){
 // 울타리 그물(5 cm x 20 cm 용접망): 가까우면 철선, 멀면 같은 밀도의 성긴 막. 기둥은 2.5 m마다
 vec2 fp=max(fwidth(vR),vec2(.0005)),fd=vec2(hallSeam(vec2(vR.x),vec2(.05)).x,hallSeam(vec2(vR.y),vec2(.2)).x);
@@ -302,16 +329,37 @@ ivec2 fc=ivec2(gl_FragCoord.xy)&1;bool veil=fc.x+fc.y==0;
 if(max(post,rail)<.5&&(fine>.5?wire<.5:!veil))discard;
 diffuseColor.rgb*=mix(.85,1.,post);
 }else if(abs(vR.y)<5.){float fu=fract(vR.x/.6),aw=clamp(fwidth(vR.x)*1.2,.0,1.),sl=mix(step(fu,.4),.4,clamp(aw*2.-.3,0.,1.))*step(abs(vR.y),1.3);
-float n=fract(sin(dot(floor(vR*vec2(6.,6.)),vec2(12.9898,78.233)))*43758.5453);
-diffuseColor.rgb=mix(diffuseColor.rgb*(.86+.28*n*(1.-clamp(aw*3.,0.,1.))),vec3(.35,.335,.31)*(.88+.24*fract(sin(floor(vR.x/.6)*12.9898)*43758.5453)*(1.-aw)),sl);
+// 자갈: 4 cm 안팎의 깬 돌. 돌마다 밝기가 다르고 한쪽이 밝다. 화소보다 작아지면 얼룩만 남긴다
+float px=max(fwidth(vR.x),fwidth(vR.y)),near=1.-smoothstep(.008,.04,px),tone=.5,lump=0.;
+if(near>.01){
+vec2 q=vR/.038,c=floor(q),lean=vec2(0.);float a=9.;
+for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){vec2 g=c+vec2(i,j),h=fract(sin(vec2(dot(g,vec2(12.9898,78.233)),dot(g,vec2(39.346,11.135))))*43758.5453),e=g+h-q;float d=dot(e,e)*(.7+.6*h.x);if(d<a){a=d;lean=e*(h-.5);tone=fract(h.x*7.+h.y*3.);}}
+lump=clamp(dot(lean,vec2(1.6)),-.35,.35)-.55*smoothstep(.2,.75,a);}
+float mott=railMott(vR*1.3),mid=1.-smoothstep(.03,.12,px);
+if(mid>.01)mott=mix(mott,.5*mott+.5*railMott(vR*vec2(8.,8.)),mid);
+// 돌 하나하나가 사라지는 거리부터는 같은 크기의 거친 알갱이가 이어받아, 자갈이 선 하나를 두고 매끈해지지 않는다
+float grit=0.,fine=(1.-near)*(1.-smoothstep(.03,.1,px)),coarse=(1.-near)*(1.-smoothstep(.06,.3,px));
+if(coarse>.01)grit=coarse*.45*(railMott(vR.yx*9.+3.)-.5)+(fine>.01?fine*.6*(railMott(vR*23.+7.)-.5):0.);
+float n=fract(sin(floor(vR.x/.6)*12.9898)*43758.5453),stone=(1.+(.24+.28*mid)*(mott-.5))*mix(1.,.72+.75*tone+lump,near)*(1.+grit);
+// 침목 가장자리와 끝에는 돌이 조금 올라와 있고, 윗면은 먼지와 녹으로 얼룩진다
+sl*=1.-near*step(.5,tone)*max(smoothstep(.12,.19,abs(fu-.2)),smoothstep(1.15,1.3,abs(vR.y)));
+diffuseColor.rgb=mix(diffuseColor.rgb*stone,vec3(.25,.255,.255)*(.86+.28*n*(1.-aw))*(.9+.2*mott),sl);
 // 레일 둘레 쇳가루로 붉은 자갈
-diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.87,.76),1.-smoothstep(.12,.55,abs(abs(vR.y)-.7175)));
+diffuseColor.rgb*=mix(vec3(1.),vec3(1.12,.84,.64),(1.-.6*sl)*(1.-smoothstep(.12,.55,abs(abs(vR.y)-.7175))));
 float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw),0.,1.)*min(1.,.07/rw);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.28,.22),rl);}
+else if(vR.y>9.05&&vR.y<9.4){
+// 레일: 옆면은 녹슨 복부 위에 머리 아래 그늘과 먼지 앉은 밑동, 윗면은 바퀴가 닦은 좁은 띠만 은회색
+float wide=fwidth(vR.y)*10.;
+if(vR.y<9.22){float h=(vR.y-9.1)*10.;
+diffuseColor.rgb=mix(vec3(.105,.062,.041),vec3(.135,.088,.062),smoothstep(.7-wide,.78+wide,h))*(1.-.62*smoothstep(.5-wide,.6,h)*(1.-smoothstep(.68,.74+wide,h))*(1.-smoothstep(.3,.9,wide)));
+diffuseColor.rgb=mix(vec3(.15,.118,.09),diffuseColor.rgb,smoothstep(.06,.2+wide,h));
+}else{float u=abs((vR.y-9.3)*20.);diffuseColor.rgb=mix(vec3(.43,.435,.44),vec3(.135,.088,.062),smoothstep(.52-wide,.72+wide,u));}
+}
 else if(vR.y>999.) finishShed(diffuseColor.rgb,totalEmissiveRadiance);
 else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadiance);
 else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadiance);`);
   };
-  mat.customProgramCacheKey = () => 'railways-v11';
+  mat.customProgramCacheKey = () => 'railways-v14';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .65, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
   const sgeo = sleeperGeo(THREE), smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
@@ -684,7 +732,10 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
           }
         }
         if (a[3] == 3 || b[3] == 3) continue; // 차량기지,역 구내처럼 여러 선로가 한 차도를 함께 건너는 곳: 실제론 지하,고가차도라 차도 위엔 그리지 않음
-        const O = (s, o, dy) => [s[0] + nx * o, s[2] + dy, s[1] + nz * o];
+        // 서울 선로는 마디마다 앞뒤 방향의 가운데로 벌려 굽은 곳의 노반과 레일이 벌어지지 않게 한다
+        const [ax, az] = p.kr ? [nx, nz] : jointNormal(S, i), [bx, bz] = p.kr ? [nx, nz] : jointNormal(S, i + 1);
+        const O = (s, o, dy) => s === b ? [s[0] + bx * o, s[2] + dy, s[1] + bz * o] : [s[0] + ax * o, s[2] + dy, s[1] + az * o];
+        const stony = (s, o) => Math.abs(gnd(s[0] + nx * o, s[1] + nz * o, s[2]) - s[2]) < .5 && [.35, .5, .65].every(f => window.__game?.coverAt?.(s[0] + nx * o * f, s[1] + nz * o * f) === 33);
         const detail=p.kpTram && a[8]!==undefined ? a[8]||b[8] : near || p.kpTrack && (a[8]||b[8]);
         const paved=p.kpTram ? (a[8]===2||b[8]===2) && a[3]!==1 && b[3]!==1 :
           p.kpTrack && a[8]===2 && b[8]===2;
@@ -701,11 +752,12 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
             const lo = br ? 0 : p.kr && a[6] !== undefined ? Math.min(-.6, (sd < 0 ? a[6] : a[7]) - a[2] - .1) : -.6;
             const ga = joinA?.[sd < 0 ? 0 : 1], gb = joinB?.[sd < 0 ? 0 : 1];
             if (joinA) {
-              // 이웃 선로가 6.4 m 안이면 노반을 가운데까지 자갈로 메우고(두 선로 높이의 평균), 아니면 비탈
+              // 이웃 선로가 6.4 m 안이거나 그 사이 땅이 차량기지 자갈(지표 33)이면 노반을 가운데까지 자갈로 메우고(두 선로 높이의 평균), 아니면 비탈
               if (ga && gb && ga < 2.8 && gb < 2.8) continue;
-              const edge = (s, g, t) => { if (!g || g > 6.4) return O(s, 2.3 * sd, Math.min(-.6, t - .1)); const o = Math.max(CL + .1, g / 2) * sd, q = O(s, g * sd, 0); return O(s, o, t - .05 + Math.max(-.4, Math.min(.4, (gnd(q[0], q[2], s[2]) - s[2]) / 2))); };
+              const edge = (s, g, t) => { if (!g || g > 6.4 && !stony(s, g * sd)) return O(s, 2.3 * sd, Math.min(-.6, t - .1)); const o = Math.max(CL + .1, g / 2 + .1) * sd, q = O(s, g * sd, 0); return O(s, o, t - .05 + Math.max(-.4, Math.min(.4, (gnd(q[0], q[2], s[2]) - s[2]) / 2))); };
               const u = O(a, (CL + .1) * sd, ta), v = O(b, (CL + .1) * sd, tb), eu = edge(a, ga, ta), ev = edge(b, gb, tb), w = 1.4;
-              const ru = [a[4], sd * w], rv = [b[4], sd * w], su = [a[4], sd * 4.9], sv = [b[4], sd * 4.9];
+              const off = (q, s) => sd * Math.max(w + .1, Math.min(4.9, Math.hypot(q[0] - s[0], q[2] - s[1])));
+              const ru = [a[4], sd * w], rv = [b[4], sd * w], su = [a[4], off(eu, a)], sv = [b[4], off(ev, b)];
               if (sd < 0) quad(eu, u, v, ev, C_BAL, su, ru, rv, sv); else quad(u, eu, ev, v, C_BAL, ru, su, sv, rv);
               continue;
             }
@@ -716,9 +768,9 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
         // 레일 2줄: 윗면 + 양 옆면
         const rt = top + .17, rb = top, da = ta - top, db = tb - top;
         if (detail || road) for (const g of [-GAUGE, GAUGE]) {
-          quad(O(a, g - .035, rt + da), O(a, g + .035, rt + da), O(b, g + .035, rt + db), O(b, g - .035, rt + db), C_RAILT);
-          quad(O(a, g - .035, rb + da), O(a, g - .035, rt + da), O(b, g - .035, rt + db), O(b, g - .035, rb + db), C_RAIL);
-          quad(O(a, g + .035, rt + da), O(a, g + .035, rb + da), O(b, g + .035, rb + db), O(b, g + .035, rt + db), C_RAIL);
+          quad(O(a, g - .035, rt + da), O(a, g + .035, rt + da), O(b, g + .035, rt + db), O(b, g - .035, rt + db), C_RAILT, TOP_L, TOP_R, TOP_R, TOP_L);
+          quad(O(a, g - .035, rb + da), O(a, g - .035, rt + da), O(b, g - .035, rt + db), O(b, g - .035, rb + db), C_RAIL, SIDE_B, SIDE_T, SIDE_T, SIDE_B);
+          quad(O(a, g + .035, rt + da), O(a, g + .035, rb + da), O(b, g + .035, rb + db), O(b, g + .035, rt + db), C_RAIL, SIDE_T, SIDE_B, SIDE_B, SIDE_T);
           // [BLDG-A] V72 regional rail foot (0.14 m wide) on the sleeper tops
           if (paved) {
             // Grooved channel and a concrete sill which meets bare
@@ -797,7 +849,7 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
     const gx0p = Math.floor((px - R) / 1000), gx1p = Math.floor((px + R) / 1000), gz0p = Math.floor((pz - R) / 1000), gz1p = Math.floor((pz + R) / 1000);
     for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of SD.p[gx + ',' + gz] || []) { if (performance.now() - sliceT > 3) yield; platform(...a, true); }
     function platform(pp, tri, y10, em, cov, elev, seoul) {
-      const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Y = (elev && platformFloors[pp[0]+","+pp[1]] || y10) / 10, roof = cov || elev && seoul;
+      const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Y = (elev && platformFloors[pp[0]+","+pp[1]] || y10) / 10, bands = PLATFORM_ROOFS.get(pp[0] + ',' + pp[1]), roof = cov || elev && seoul || !!bands;
       if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) return;
       // [BLDG-A] V83 the drawn slab for slabAt: outline, platform top and the roof top when covered
       { const f = pp.map(v => v / 10), xs = f.filter((_, i) => !(i & 1)), zs = f.filter((_, i) => i & 1); nSlab.push({ f, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), y: Y, roof: roof ? Y + 3.85 : 0 }); }
@@ -815,7 +867,7 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
       }
       // 고가 승강장 밑면
       if (elev) for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y - 3.4, [.105, .108, .106], -1);
-      platformKit(quad, { n, X, Z, em, Y, near: (X(0) - px) ** 2 + (Z(0) - pz) ** 2 < (low ? 300 : 500) ** 2, roof, psd: seoul, walls: elev });
+      platformKit(quad, { n, X, Z, em, Y, near: (X(0) - px) ** 2 + (Z(0) - pz) ** 2 < (low ? 300 : 500) ** 2, roof, bands, psd: seoul, walls: elev });
     }
     // 선로 위 역 건물(선상역사, scripts/build-rail-station-houses.mjs): 청크에서 숨긴 건물을 선로 위 바닥판(밑 = 선로 + 7.8 m, 추정)부터 지붕까지 띄우고 기둥으로 받친다.
     // 밑면(아래를 보는 면, 되비춤 셰이더), 옆벽은 아래 띠 콘크리트 + 유리 띠 + 위 난간, 지붕. 같은 메시라 그리기 호출은 늘지 않는다
@@ -828,7 +880,7 @@ else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadianc
       if (hall) hallRoof(quad, Yt, close);
       const id = pp[0] + ',' + pp[1], dressed = HALL[id], detail = (X(0) - px) ** 2 + (Z(0) - pz) ** 2 < (low ? 350 : 700) ** 2;
       if (ROOF.has(id)) {
-        platformRoof(quad, { n, X, Z, rail: Yd - 7.8, near: detail, ground: (x, z) => gnd(x, z, g10 / 10), clear: (x, z) => !gridNear(nTG, x, z, 1.9) && pierSite(streamer, x, z, Yd, .4) });
+        platformRoof(quad, { colour: HOUSE_ROOFS[id], n, X, Z, rail: Yd - 7.8, near: detail, ground: (x, z) => gnd(x, z, g10 / 10), clear: (x, z) => !gridNear(nTG, x, z, 1.9) && pierSite(streamer, x, z, Yd, .4) });
         return;
       }
       if (dressed?.length) newSigns.push({ ko: dressed[0] + '역', en: dressed[1] + ' Station', y: Yt + .5, spots: signSpots(n, X, Z, dressed.slice(2)) });

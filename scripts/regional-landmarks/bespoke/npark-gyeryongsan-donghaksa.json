@@ -1,0 +1,103 @@
+{
+ "hero": {
+  "id": "npark-gyeryongsan-donghaksa",
+  "name": "계룡산 국립공원 동학사 탐방안내소",
+  "gu": "충남 공주시",
+  "lat": 36.356803,
+  "lon": 127.232486,
+  "h": 12.05,
+  "exclusionRadius": 36,
+  "exclusionOutline": [
+   [
+    19.36,
+    29.83
+   ],
+   [
+    -7.37,
+    27.95
+   ],
+   [
+    -6.3,
+    12.59
+   ],
+   [
+    -12.2,
+    8.17
+   ],
+   [
+    -10.65,
+    -13.98
+   ],
+   [
+    -1.89,
+    -15.97
+   ],
+   [
+    3.1,
+    -15.62
+   ],
+   [
+    8.11,
+    -12.66
+   ],
+   [
+    6.3,
+    13.07
+   ],
+   [
+    20.47,
+    14.07
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 179.89,
+ "meta": {
+  "id": "npark-gyeryongsan-donghaksa",
+  "r": 36,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/npark-gyeryongsan-donghaksa.glb",
+  "ry": 3.0716,
+  "coll": [
+   [
+    -5.7,
+    6.4,
+    -8.8,
+    8.8,
+    9
+   ],
+   [
+    -20,
+    4,
+    -27,
+    -13.6,
+    11
+   ],
+   [
+    -4.4,
+    3.4,
+    -13.7,
+    -8.7,
+    5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.356803,
+  127.232486,
+  39,
+  "실제 건물 계룡산 국립공원 동학사 탐방안내소"
+ ],
+ "i18n": {
+  "계룡산 국립공원 동학사 탐방안내소": "Gyeryongsan National Park Donghaksa Entrance",
+  "충남 공주시": "Gongju, Chungnam"
+ }
+}

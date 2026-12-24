@@ -1,4 +1,4 @@
-// WebGPU promises only 8 vertex buffers per draw, and every attribute takes one. A citizen has 11. Here the
+// WebGPU promises only 8 vertex buffers per draw, and every attribute takes one. A car has more. Here the
 // per-vertex floats of such a mesh share one buffer on the GPU. The geometry of the game keeps its own arrays.
 import { BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute } from 'three/webgpu';
 

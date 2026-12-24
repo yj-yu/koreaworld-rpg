@@ -32,8 +32,8 @@ export function displayAtlas(width,height){
     const {x,y,w,h}=rects.get(name);
     return [[l,b],[l,t],[r,t],[r,b]].map(([u,v])=>[(x+2+u*(w-4))/stride,(y+2+v*(h-4))/height]);
   }
-  const png=()=>sharp(pixels,{raw:{width:stride,height,channels:3}})
-    .png({palette:true,colours:192,dither:0,compressionLevel:9}).toBuffer();
+  const png=(options={})=>sharp(pixels,{raw:{width:stride,height,channels:3}})
+    .png({palette:true,colours:192,dither:0,compressionLevel:9,...options}).toBuffer();
   return {cell,uv,png};
 }
 
@@ -152,8 +152,9 @@ export function retailMesh(id,x0,z0,windows={}){
     glass.mat.setBaseColorTexture(texture).setEmissiveTexture(texture).setEmissiveFactor([1,1,1]);
     glass.mat.getEmissiveTextureInfo().setTexCoord(1);
     // One textured batch draws a whole building in a single call.
-    if(windows.single){assert.ok(!stone.idx.length && !stone.fine.length && !panes);stone.mat.dispose();}
-    for(const b of windows.single?[glass]:panes?[stone,glass,panes]:[stone,glass]){
+    // With clear panes it takes a second one for the glass.
+    if(windows.single){assert.ok(!stone.idx.length && !stone.fine.length);stone.mat.dispose();}
+    for(const b of windows.single?panes?[glass,panes]:[glass]:panes?[stone,glass,panes]:[stone,glass]){
       assert.ok(b.idx.length && b.pos.length,'empty material batch '+b.name);
       assert.ok(b.pos.every(n=>Number.isInteger(n) && Math.abs(n)<32768) && b.pos.length/3<65536);
       const accessor=(values,type='VEC3')=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(values);
@@ -170,7 +171,7 @@ export function retailMesh(id,x0,z0,windows={}){
         .setMesh(doc.createMesh(b.name).addPrimitive(primitive));
       if(b.fine.length){
         assert.ok(b.idx.length,'a detail batch needs a standard surface');
-        node.setExtras({standardCount:b.idx.length});
+        node.setExtras({standardCount:b.idx.length,...windows.detailWithin&&{detailWithin:windows.detailWithin}});
       }
       scene.addChild(node);
     }

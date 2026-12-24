@@ -20,12 +20,18 @@ Estimates (no measured drawing was available): every storey height, window size,
 spacing, roof pitch and covering, the ridge monitors, stone quoins, dormers, chimneys, brick bond,
 the plan of the watchtower, the gate leaves, the lesser corner turret and which wall of block 9
 carries the flag.
+Laid out from an aerial view (Esri World Imagery, looked at only): the fan shaped exercise yard, the
+outer wall, the gate, the five lesser buildings and the bare earth yard. The tower
+on the south side stands on an octagon 10.4 m high in the building map. Their heights, openings and
+the brick of the fan are estimates; the names of the lesser buildings were not settled.
 
 Six materials, six draws. Red_Brick_Heritage, Charcoal_Slate_Roofs and Dark_Stone_Brick_Skirt
 carry small repeating procedural pictures; all else is vertex colour. *_Glow lights after sunset.
 """
+import json
 import math
 import os
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -48,6 +54,7 @@ STONE, STONE_LT, STONE_DK = '#a8a295', '#b7b1a4', '#858076'
 FRAME = '#cfc9ba'
 IRON, IRON_LT, PANE = '#25282b', '#41464a', '#1c242b'
 ROOF, ROOF_DK, RIDGE = (1., 1., 1.), (.80, .80, .82), (1.1, 1.1, 1.12)
+COS, SIN = math.cos(.677), math.sin(.677)     # the entry's ry
 LIT, LAMP = '#2c343e', '#d6cdb8'
 
 
@@ -72,7 +79,7 @@ def grain(rng, h, w, n):
 
 def brick_picture(path):
     """English bond: a course of stretchers over a course of headers, 70 mm a course."""
-    n, rng = 512, np.random.default_rng(1908)
+    n, rng = 384, np.random.default_rng(1908)
     img = np.zeros((n, n, 3))
     img[:] = np.array([.60, .56, .50])
     img += rng.normal(0, .02, (n, n, 1))
@@ -99,7 +106,7 @@ def brick_picture(path):
 
 
 def slate_picture(path):
-    n, rng = 256, np.random.default_rng(1923)
+    n, rng = 128, np.random.default_rng(1923)
     img = np.zeros((n, n, 3))
     s = n//8
     for r in range(8):
@@ -116,12 +123,12 @@ def slate_picture(path):
 
 
 def stone_picture(path):
-    n, rng = 256, np.random.default_rng(1907)
+    n, rng = 128, np.random.default_rng(1907)
     img = np.zeros((n, n, 3))
     s = n//4
     for r in range(4):
-        cuts = [0, 78, 170, 256] if r % 2 else [0, 100, 186, 256]
-        off = 38*r
+        cuts = [0, 39, 85, 128] if r % 2 else [0, 50, 93, 128]
+        off = 19*r
         for a, b in zip(cuts, cuts[1:]):
             xs = (np.arange(a, b)+off) % n
             cell = np.ones((s, b-a, 1))*np.array([.44, .425, .395])*(1+rng.normal(0, .07))
@@ -143,7 +150,7 @@ class Mesh:
     def __init__(self, name, rough, metal, picture=None, tile=None, glow=None):
         self.name, self.rough, self.metal = name, rough, metal
         self.picture, self.tile, self.glow = picture, tile, glow
-        self.v, self.f, self.c, self.uv = [], [], [], []
+        self.v, self.f, self.c, self.uv, self.soft = [], [], [], [], {}
 
     def poly(self, pts, col=(1, 1, 1), uv=None, order=None):
         """Flat convex polygon, counter clockwise from outside. col is one colour or one a corner."""
@@ -199,6 +206,18 @@ class Mesh:
         if self.glow:
             bs.inputs['Emission Color'].default_value = (*self.glow[0], 1)
             bs.inputs['Emission Strength'].default_value = self.glow[1]
+        if self.soft:                   # the yard is one smooth sheet, everything else keeps its flat faces
+            n = np.zeros((len(self.v), 3))
+            for p in me.polygons:
+                for i in p.vertices:
+                    n[i] = p.normal
+            same = {}
+            for i, k in self.soft.items():
+                same.setdefault(k, []).append(i)
+            for group in same.values():
+                m = n[group].sum(0)
+                n[group] = m/np.linalg.norm(m)
+            me.normals_split_custom_set_from_vertices(n.tolist())
         me.materials.append(mat)
         bpy.context.collection.objects.link(bpy.data.objects.new(self.name, me))
         print(f'  {self.name}: {len(self.f)} triangles')
@@ -262,6 +281,12 @@ class Block:
 
 class Site:
     def __init__(self):
+        world = json.load(open('public/data/world-static.json'))
+        o = json.load(open('public/chunks/manifest.json'))['origin']
+        h = next(h for h in world['heroLandmarks'] if h['id'] == 'seodaemun-prison')
+        self.pivot = (h['lon']-o['lon'])*o['kx'], (o['lat']-h['lat'])*o['kz']
+        self.dem = world['landmarkDemY']['seodaemun-prison']
+        self.boxes = []             # corners and top of every wall and building of the yard, for the colliders
         self.brick = Mesh('Red_Brick_Heritage', .88, 0., brick_picture, BRICK_TILE)
         self.stone = Mesh('White_Granite_Quoins_Plinth', .82, 0.)
         self.slate = Mesh('Charcoal_Slate_Roofs', .74, .04, slate_picture, SLATE_TILE)
@@ -350,10 +375,10 @@ class Site:
         self.stone.poly([f(a, v-.02, .085), f(b, v-.02, .085), f(u+w/2, v+.05, -dep), f(u-w/2, v+.05, -dep)], STONE_LT)
         self.stone.poly([f(a, v-.16, .012), f(b, v-.16, .012), f(b, v-.02, .085), f(a, v-.02, .085)], STONE)
         if kind == 'cell':
-            n = 3
+            n = 2
             for i in range(n):
                 x = u-w/2+w*(i+1)/(n+1)
-                f.rect(self.iron, x-.014, v, x+.014, v+h['h']-h['rise']*(.02 if i == 1 else .3), -.09, IRON_LT)
+                f.rect(self.iron, x-.014, v, x+.014, v+h['h']-h['rise']*.3, -.09, IRON_LT)
             f.rect(self.iron, u-w/2, v+.52*h['h'], u+w/2, v+.52*h['h']+.035, -.10, IRON_LT)
         else:
             e, d = .065, -dep+.05                      # painted sash proud of the pane
@@ -375,7 +400,7 @@ class Site:
         f.box(self.stone, u-w/2-.15, u+w/2+.15, v-.16, v, d, .16, STONE)
 
     @staticmethod
-    def hole(u, w, v, h, rise=.14, n=3, dep=.24, kind='cell', ring=.22, **kw):
+    def hole(u, w, v, h, rise=.14, n=2, dep=.24, kind='cell', ring=.22, **kw):
         return dict(u=u, w=w, v=v, h=h, rise=rise, n=n, dep=dep, kind=kind, ring=ring, **kw)
 
     # ------------------------------------------------------------ roofs and trim
@@ -769,38 +794,154 @@ class Site:
         self.chimney(1.2, 4.6, 10.4, 14.0, .95)
 
     # ------------------------------------------------------------ perimeter
-    def rampart(self, ax, az, bx, bz, y, ends=(0, 0)):
-        """Brick wall: stone foot, buttresses with weathered heads on both faces, corbels, coping."""
-        L = math.hypot(bx-ax, bz-az)
-        b = Block((ax+bx)/2, (az+bz)/2, L, .62, math.atan2(bz-az, bx-ax))
-        t0, t1 = y+.55, y+4.75
-        n = max(3, round(L/3.6))
-        for f in (b.S, b.N):
-            f.rect(self.skirt, -L/2, -4.5, L/2, y+.02, .20, (.80, .70, .66))
-            f.box(self.stone, -L/2, L/2, y, t0, 0, .14, STONE_DK, 'ft')
-            for i in range(n):                          # one sheet a bay, so weathering can vary
-                a, c = -L/2+i*L/n, -L/2+(i+1)*L/n
-                g = [.80, .88, .84, .92][(i*7+3) % 4]
-                g2 = [.80, .88, .84, .92][(i*7+10) % 4]
-                self.brick.poly([f(a, t0), f(c, t0), f(c, t0+1.1), f(a, t0+1.1)],
-                                [(g*.80,)*3, (g2*.80,)*3, (g2,)*3, (g,)*3])
-                self.brick.poly([f(a, t0+1.1), f(c, t0+1.1), f(c, t1), f(a, t1)],
-                                [(g,)*3, (g2,)*3, (.96, .94, .93), (.96, .94, .93)])
-                if 0 < i:
-                    f.box(self.brick, a-.28, a+.28, t0-.1, t1-1.05, 0, .36, DARK, 'flr')
-                    self.brick.poly([f(a-.28, t1-1.05, .36), f(a+.28, t1-1.05, .36), f(a+.28, t1-.55, 0), f(a-.28, t1-.55, 0)], DARK)
-                    for s in (-1, 1):
-                        q = [f(a+s*.28, t1-1.05, 0), f(a+s*.28, t1-1.05, .36), f(a+s*.28, t1-.55, 0)]
-                        self.brick.poly(q[::-s], DARK)
-            f.box(self.brick, -L/2, L/2, t1-.28, t1-.14, 0, .06, DARK, 'fb')
-            f.box(self.brick, -L/2, L/2, t1-.14, t1, 0, .12, DARK, 'fb')
-            f.box(self.stone, -L/2, L/2, t1, t1+.11, 0, .19, STONE, 'fb')
-            self.stone.poly([f(-L/2, t1+.11, .19), f(L/2, t1+.11, .19), f(L/2, t1+.34, -.31), f(-L/2, t1+.34, -.31)], STONE_DK)
-        for f, e in ((b.Wt, ends[0]), (b.E, ends[1])):
-            if e:
-                f.rect(self.brick, -.31, t0, .31, t1, 0, DARK)
-                f.rect(self.skirt, -.51, -4.5, .51, t0, .01)
-                self.stone.poly([f(-.5, t1, 0), f(.5, t1, 0), f(.5, t1+.11, 0), f(0, t1+.34, 0), f(-.5, t1+.11, 0)], STONE)
+    def rampart(self, line, h=4.5, w=.62, step=9., piers=True, ends=(1, 1)):
+        """Brick wall on the slope: stone foot, piers on both faces, sheet of coping. Returns its boxes."""
+        pts = []
+        for (ax, az), (bx, bz) in zip(line, line[1:]):
+            n = max(1, round(math.hypot(bx-ax, bz-az)/step))
+            pts += [(ax+(bx-ax)*k/n, az+(bz-az)*k/n) for k in range(n)]
+        pts.append(line[-1])
+        g = self.ground(pts)
+        for i, ((ax, az), (bx, bz)) in enumerate(zip(pts, pts[1:])):
+            L = math.hypot(bx-ax, bz-az)
+            b = Block((ax+bx)/2, (az+bz)/2, L, w, math.atan2(bz-az, bx-ax))
+            t = [.84, .94, .89, 1.][(i*7+3) % 4]
+            for f, y0, y1 in ((b.S, g[i], g[i+1]), (b.N, g[i+1], g[i])):
+                self.skirt.poly([f(-L/2, y0-1.5, .1), f(L/2, y1-1.5, .1), f(L/2, y1+.5, .1), f(-L/2, y0+.5, .1)], (.80, .72, .68))
+                self.brick.poly([f(-L/2, y0+.5), f(L/2, y1+.5), f(L/2, y1+h), f(-L/2, y0+h)],
+                                [(t*.80,)*3, (t*.80,)*3, (t,)*3, (t,)*3])
+                self.stone.poly([f(-L/2, y0+h, .14), f(L/2, y1+h, .14), f(L/2, y1+h+.28, -w/2), f(-L/2, y0+h+.28, -w/2)], '#6d6a66')
+                if piers:
+                    f.box(self.brick, -L/2-.28, -L/2+.28, y0-.6, y0+h-.7, 0, .3, DARK, 'ftlr')
+            for f, y, e in ((b.Wt, g[i], i == 0 and ends[0]), (b.E, g[i+1], i == len(pts)-2 and ends[1])):
+                if e:
+                    f.rect(self.brick, -w/2, y-1.5, w/2, y+h+.1, .02, DARK)
+            c = [b.at(lx, lz) for lx, lz in ((-L/2, w/2), (L/2, w/2), (L/2, -w/2), (-L/2, -w/2))]
+            self.boxes.append((c, max(g[i], g[i+1])+h))
+
+    def ground(self, pts):
+        """Height of the game's ground above the landmark's pivot, at points of the model."""
+        x, z = self.pivot
+        q = [[x+u*COS+v*SIN, z-u*SIN+v*COS] for u, v in pts]+[[x, z]]
+        r = json.loads(subprocess.run(['node', 'scripts/palaces/sample-dem.mjs'], input=json.dumps(q),
+                                      text=True, capture_output=True, check=True).stdout)
+        return [a-self.dem for a in r[:-1]]
+
+    def yard(self, outline):
+        """Bare earth inside the walls (a convex outline): the ground's own 10 m triangles, a hand above them, cut to the outline."""
+        x, z = self.pivot
+        W = [(x+u*COS+v*SIN, z-u*SIN+v*COS) for u, v in outline]
+        back = lambda p: ((p[0]-x)*COS-(p[1]-z)*SIN, (p[0]-x)*SIN+(p[1]-z)*COS)
+        area = sum(a[0]*b[1]-b[0]*a[1] for a, b in zip(W, W[1:]+W[:1]))
+        if area < 0:
+            W.reverse()
+        cells = []
+        lo = [math.floor(min(p[k] for p in W)/10) for k in (0, 1)]
+        hi = [math.ceil(max(p[k] for p in W)/10) for k in (0, 1)]
+        for i in range(lo[0], hi[0]):
+            for j in range(lo[1], hi[1]):
+                a, b, c, d = [(10*(i+p), 10*(j+q)) for p, q in ((0, 0), (1, 0), (0, 1), (1, 1))]
+                for tri in ([a, b, c], [b, d, c]):
+                    for (px, pz), (qx, qz) in zip(W, W[1:]+W[:1]):
+                        side = [(qx-px)*(v[1]-pz)-(qz-pz)*(v[0]-px) for v in tri]
+                        out = []
+                        for k, v in enumerate(tri):
+                            m, s0, s1 = tri[k-1], side[k-1], side[k]
+                            if (s0 >= 0) != (s1 >= 0):
+                                t = s0/(s0-s1)
+                                out.append((m[0]+(v[0]-m[0])*t, m[1]+(v[1]-m[1])*t))
+                            if s1 >= 0:
+                                out.append(v)
+                        tri = out
+                    if len(tri) > 2:
+                        cells.append([back(v) for v in tri])
+        g = iter(self.ground([p for c in cells for p in c]))
+        for c in cells:
+            q = [(u, next(g)+.12, v) for u, v in c]
+            col = []
+            for u, _, v in q:
+                t = 1+.07*math.sin(u*.21+v*.13)+.05*math.sin(v*.37-u*.11)
+                col.append((.33*t, .245*t, .155*t))
+            k = len(self.stone.v)
+            self.stone.poly(q[::-1], col[::-1])
+            self.stone.soft.update({k+i: (round(a, 1), round(b, 1)) for i, (a, _, b) in enumerate(q[::-1])})
+
+    def shed(self, cx, cz, L, W, eave, rise, bays, along=True, roof=ROOF):
+        """A plain one or two storey brick building of the yard. Panes and sills are flat sheets."""
+        b = Block(cx, cz, L, W, math.pi/2 if along else 0.)
+        c = [b.at(x, z) for x, z in ((-L/2, W/2), (L/2, W/2), (L/2, -W/2), (-L/2, -W/2), (0, 0))]
+        g = self.ground(c)
+        y, w1 = max(g[4], sum(g)/5)+.15, 0
+        w1 = y+eave
+        self.boxes.append((c[:4], w1+rise*.6))
+        for f, w in b.sides:
+            f.rect(self.skirt, -w/2-.1, min(g)-1., w/2+.1, y+.45, .1, (.92, .92, .92))
+            f.rect(self.brick, -w/2, y+.4, w/2, w1, 0, BRICK)
+        rows = [1.5] if eave < 5.5 else [1.5, 4.5]
+        for k, f in enumerate((b.S, b.N)):
+            for i in range(bays):
+                u = -L/2+(i+.5)*L/bays
+                for v in rows:
+                    lit = (i*2+k) % 4 == 1
+                    f.rect(self.glow if lit else self.iron, u-.5, y+v, u+.5, y+v+1.35, .02, LIT if lit else PANE)
+                    f.rect(self.stone, u-.62, y+v-.16, u+.62, y+v, .06, STONE_LT)
+                    f.rect(self.stone, u-.035, y+v, u+.035, y+v+1.35, .04, FRAME)
+                    f.rect(self.brick, u-.62, y+v+1.35, u+.62, y+v+1.6, .05, ARCH)
+        for f in (b.E, b.Wt):
+            f.rect(self.iron, -.8, y+.4, .8, y+2.7, .03, '#343a3c')
+            f.rect(self.brick, -.98, y+2.7, .98, y+2.98, .05, ARCH)
+            self.triangle(f, W/2, w1, rise)
+        self.gable(b, w1, rise, .45, (.35, .35))
+
+    def fan(self):
+        """The exercise yard: low walls fan out from a watch stand so prisoners could not meet."""
+        A, r0, r1, n, h = (-29.8, 58.8), 2.4, 21.2, 11, 2.7
+        ang = [math.radians(117+i*114/(n-1)) for i in range(n)]
+        at = lambda a, r: (A[0]+math.cos(a)*r, A[1]+math.sin(a)*r)
+        for a in ang:
+            self.rampart([at(a, r0), at(a, r1)], h, .34, 9.5, False)
+        self.rampart([at(a, r1) for a in ang], h, .34, 99, False)
+        g = self.ground([A])[0]
+        b = Block(*A, 2.5, 2.5)
+        for f, _ in b.sides:
+            f.rect(self.skirt, -1.25, g-1, 1.25, g+.9, 0, (.9, .9, .9))
+            for u in (-1.2, 1.12):
+                f.rect(self.iron, u, g+.9, u+.08, g+1.9, 0, IRON_LT)
+            f.rect(self.iron, -1.2, g+1.82, 1.2, g+1.9, 0, IRON_LT)
+        self.stone.poly([b.p(x, g+.9, z) for x, z in ((-1.25, 1.25), (1.25, 1.25), (1.25, -1.25), (-1.25, -1.25))], STONE)
+        self.boxes.append(([b.at(*q) for q in ((-1.25, 1.25), (1.25, 1.25), (1.25, -1.25), (-1.25, -1.25))], g+.9))
+
+    def moved(self, dx, dy, dz, draw):
+        ms = (self.brick, self.stone, self.slate, self.iron, self.skirt, self.glow)
+        at = [len(m.v) for m in ms]
+        draw()
+        for m, a in zip(ms, at):
+            m.v[a:] = [(x+dx, y-dz, z+dy) for x, y, z in m.v[a:]]
+
+    def grounds(self):
+        """Everything of the yard that the aerial view shows."""
+        self.yard([(55, -77.5), (55, 107), (3, 118), (-4, 118), (-50, 98), (-82, 79), (-82, -77.5)])
+        self.rampart([(55, 17.8), (55, -77.5), (-82, -77.5), (-82, -55)])
+        self.rampart([(-82, -22), (-82, 79)])
+        self.rampart([(55, 38.4), (55, 106)])
+        g = self.ground([(55, 23), (55, 36.3), (0, 117.2)])
+        self.moved(20.4, g[0]-.35, 0, self.gate)
+        self.rampart([(55, 28.2), (55, 34.4)], ends=(1, 0))
+        self.tower(55, 36.3, g[1], 2.30, 7.25, 2.75, .72)
+        self.tower(0, 117.2, g[2], 2.30, 7.25, 2.75, .72)
+        for x, z, y in ((55, 36.3, g[1]), (0, 117.2, g[2])):
+            self.boxes.append(([(x+a, z+b) for a, b in ((-2.3, 2.3), (2.3, 2.3), (2.3, -2.3), (-2.3, -2.3))], y+11))
+        for z in (18.8, 27.2):
+            self.boxes.append(([(55+a, z+b) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))], g[0]+6))
+        self.fan()
+        self.shed(16., 85.5, 54.7, 9.6, 4.6, 2.3, 12)
+        self.shed(33.5, -31.4, 41., 7.8, 4.4, 2.0, 10)
+        self.shed(-71.4, -38.8, 31., 10., 7.2, 2.8, 8)
+        self.shed(17.6, -69.5, 10., 8., 4.2, 2.0, 3)
+        self.shed(46., 57.5, 9., 8., 3.6, 1.8, 2)
+        self.shed(-77., 9., 12., 6., 3.4, 1.9, 3)
+        self.rampart([(-81.6, -2), (-71, -2), (-71, 7)], 4.6, .5, 12, False)
+        self.rampart([(-71, 11), (-71, 21), (-81.6, 21)], 4.6, .5, 12, False)
 
     def gate(self):
         for gz, s in ((18.8, 1), (27.2, -1)):
@@ -955,12 +1096,7 @@ class Site:
         self.cells(((-36.4, -7.6), (-55.2, -7.6)), 9.8, 3.75, 5, 5.0, (False, True), chimneys=(3,))
         self.cells(((-56.8, 26.4), (-18.0, 26.4)), 9.5, 2.85, 10, 5.2, flag=True, chimneys=(-10, 8))
 
-        self.rampart(34.6, -6.2, 34.6, 18.03, .30)
-        self.rampart(34.6, 27.97, 34.6, 38.6, .30)
-        self.rampart(-15.15, 40.5, 32.6, 40.5, .55, (1, 0))
-        self.gate()
-        self.tower(34.6, 40.5, .35, 2.30, 7.25, 2.75, .72)
-        self.tower(34.6, -7.5, .30, 1.72, 5.10, 1.45, .28)
+        self.grounds()
         # Forecourt between the exhibition hall and the gate.
         b = Block(32.5, 23., 4.6, 30.)
         for f, w in b.sides:
@@ -982,6 +1118,8 @@ def build(out):
     with TemporaryDirectory() as tmp:
         total = sum(m.build(tmp) for m in (s.brick, s.stone, s.slate, s.iron, s.skirt, s.glow))
         print(f'seodaemun-prison: {total} triangles')
+        if os.environ.get('COLL'):
+            json.dump([{'pts': [[round(a, 2), round(b, 2)] for a, b in c], 'h': round(y, 2)} for c, y in s.boxes], open(os.environ['COLL'], 'w'))
         bpy.ops.export_scene.gltf(
             filepath=str(out), export_format='GLB', export_yup=True, export_apply=True, export_normals=True,
             export_materials='EXPORT', export_texcoords=True, export_tangents=False, export_image_format='JPEG',

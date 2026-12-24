@@ -32,15 +32,26 @@ const linear = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => { v /= 255; 
 const BASE = linear(hex(PLAIN)), DENIM_BASE = linear(hex('#46597a')), bluish = ([r, g, b]) => b >= r * .97 && b >= g * .95 && Math.max(r, g, b) < .5;
 const mixed = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return (n ^ n >>> 13) >>> 0; };
 
+// In winter a citizen's profile says whether the outer layer is a padded jacket or a wool coat, and takes its colour from the
+// palette of that kind (avatar/look.js: PUFF, COAT). The shape used to be drawn from the whole cast, so a quilted shape came out in
+// camel or brown and a wool coat in ivory or light grey down colours. Now the shape is one of the same kind where the cast has one.
+// Other tops (work jackets, a top of one's own) and the other seasons are picked as before.
+export const outerKind = name => (/^(puffer|fleece)/.test(name) ? 'puffer' : /^coat/.test(name) ? 'coat' : '');
+export function memberFor(pool, seed, outer) {
+  const m = pool[mixed(seed) % pool.length], kind = outerKind(m.look.dye.top); if (!outer || !kind || kind === outer) return m;
+  const same = (pool.kinds ||= {})[outer] ||= pool.filter(o => outerKind(o.look.dye.top) === outer); return same.length ? same[mixed(seed) % same.length] : m;
+}
+
 export function castLooks(archs, share = 1, when = { season: 'm' }, dress) {
   const out = [];
   for (const { id } of archs) {
-    const [many, from, to] = CAST[id] || [4, 25, 60], n = Math.max(2, Math.round(many * share));
-    for (let k = 0; k < n; k++) {
-      const age = Math.round(from + (to - from) * (k + .5) / n), job = id.split('-')[1]; let uuid, raw, look, again = 0;
+    const [many, from, to] = CAST[id] || [4, 25, 60], n = Math.max(2, Math.round(many * share)), coats = new Set(), first = out.length, kinds = [];          // kinds: the outer layer each member came out in, before a place dresses them its own way
+    for (let k = 0, redo = false; k < n; k++) {
+      const age = Math.round(from + (to - from) * (k + .5) / n), job = id.split('-')[1], wool = coats.has(k); let uuid, raw, look, again = 0;
       do { // a painted jacket cannot be dyed, and lent to many the same one would be seen everywhere
-        uuid = `walker-${id}-${k}${again ? '-' + again : ''}`; raw = structuredClone(citizenAvatar({ uuid, age }, id)); raw.colors.top = PLAIN; raw.colors.bottom = PLAIN; look = lookFrom(raw, { id: uuid, age, ...when, job });
-      } while (look.wear.some(w => keepsColour(w.name)) && ++again < 9);
+        uuid = `walker-${id}-${k}${again ? '-' + again : ''}`; raw = structuredClone(citizenAvatar({ uuid, age }, id)); raw.colors.top = PLAIN; raw.colors.bottom = PLAIN; if (wool) { raw.outer = 'coat'; if (raw.trim === 'puffer') delete raw.trim; } look = lookFrom(raw, { id: uuid, age, ...when, job });
+      } while ((look.wear.some(w => keepsColour(w.name)) || wool && !/^coat/.test(look.wear.at(-1).name)) && ++again < (wool ? 30 : 9));
+      kinds[k] = outerKind(look.wear.at(-1).name);
       let low = look.wear.find(w => w.name !== 'leggings'); // legs come first
       if (k % 5 < 3 && low.name === 'chinos' && !/worker|office/.test(id)) { raw.colors.bottom = '#46597a'; look = lookFrom(raw, { id: uuid, age, ...when, job }); low = look.wear.find(w => w.name !== 'leggings'); }
       // Select the same face, hair and body before applying any local
@@ -54,6 +65,11 @@ export function castLooks(archs, share = 1, when = { season: 'm' }, dress) {
       const denim = DENIMS.test(low.name), blue = denim || raw.colors.bottom !== PLAIN; low.tint = inColour(low.name, blue ? '#46597a' : PLAIN); top.tint = inColour(top.name, PLAIN);
       look.dye = { top: top.name, bottom: low.name, shoes: own(look.shoes.name) };
       out.push({ arch: id, k, look, female: look.sex === 'f', age, denim, blue, leather: /derby|boots|pumps|flats|loafers/.test(look.shoes.name) });
+      // The young are cast in padded jackets only, yet about one in four of them has the colours of a wool coat (avatar/look.js
+      // PUFF_P), and memberFor found no coat to give them: 9 walkers in 100 were a quilted shape in camel or brown. Where a
+      // winter cast came out without a coat, a fifth of it (an estimate, 추정), spread over the ages, is cast again in one.
+      if (k === n - 1 && !redo && when.season === 'w' && id !== 'kr-worker') { const padded = kinds.flatMap((x, i) => (x === 'puffer' ? [i] : []));
+        if (padded.length && !kinds.includes('coat')) { const want = Math.max(1, Math.round(n * .2)); for (let j = 0; j < want; j++) coats.add(padded[Math.floor((j + .5) * padded.length / want)]); out.length = first; k = -1; redo = true; } }
     }
   }
   return out.sort((a, b) => a.k - b.k); // one of every kind first, so the street is mixed while the rest is being made
@@ -67,16 +83,22 @@ export async function createWalkers({ archs, look: colours, dress }) {
 
   // ---- things done on top of a walk: an umbrella, an arm up for a taxi
   const posers = new Map(), acting = (key, gesture) => { const a = createActor(); a.start(gesture); a.step(5); const g = a.step(0); return { key, g, pose(rig, body) { let p = posers.get(rig); if (!p) posers.set(rig, p = createPoser(bank, { bones: body.bones, list: walks.rigs[rig].bones, leg: body.leg, bodyY: body.bodyY })); p.apply({}, g); } }; };
+  // several gestures at a chosen second each, held
+  const doing = (key, list) => { const act = acting(key, list[0][0]); act.g.splice(0, 9, ...list.flatMap(([name, t]) => { const a = createActor(); a.start(name); a.step(t); return a.step(0); })); return act; };
   const ACTS = { umbrella: acting('umbrella', 'umbrella'), hail: acting('hail', 'high_hand') };
   // The table of baked walks fills up within a minute and gives no row back. A walk under an umbrella baked only when the rain
   // comes found no room then, and everybody walked on with empty hands. The plain walk and the plain stand of every rig are baked
   // with the umbrella at the start, and stand in for any clip that could not be. The arm up for a taxi is only ever raised standing.
   // far-things.js lends the two with the umbrella to the citizens of npc.js who are too far for a body of their own.
   for (let r = 0; r < walks.rigs.length; r++) { for (const n of ['plain', 'stand']) walks.bake(r, n, 9, ACTS.umbrella); walks.bake(r, 'stand', 9, ACTS.hail); }
+  // When something happens in the street (npc/ambient-events.js) many need the same few moves at once: a run, a crouch with the arms
+  // over the head, a telephone held up. They are baked one a frame at the start, so that nobody waits for them then and there is room.
+  ACTS.duck = doing('duck', [['pick_up', 1.1], ['bag_shield', 1]]); ACTS.film = doing('film', [['photo', 1.5]]);
+  const kidRig = r => walks.rigs[r].leg < .72, runOf = w => (w.kid || w.m.shape.info && kidRig(w.m.shape.info.rig) ? 'runKid' : 'run'), warm = walks.rigs.flatMap((_, r) => [[r, kidRig(r) ? 'runKid' : 'run'], [r, 'stand', ACTS.duck], ...(kidRig(r) ? [] : [[r, 'stand', ACTS.film]])]);
 
   // ---- one walker
   function person(archIndex, seed, archId) {
-    const pool = byArch[archIndex], m = pool[mixed(seed) % pool.length], c = colours(archId, seed, m.look.dye.top), h = mixed(seed ^ 0x5bd1e995), low = Math.abs(c.lk?.[2] ?? 0x202020), wish = [low >> 16 & 255, low >> 8 & 255, low & 255].map(x => x / 255);
+    const pool = byArch[archIndex], first = pool[mixed(seed) % pool.length], c = colours(archId, seed, first.look.dye.top), m = memberFor(pool, seed, c.look?.outer), h = mixed(seed ^ 0x5bd1e995), low = Math.abs(c.lk?.[2] ?? 0x202020), wish = [low >> 16 & 255, low >> 8 & 255, low & 255].map(x => x / 255);
     const top = over(linear(c.c), BASE), bottom = m.blue ? over(m.denim && !bluish(wish) ? linear(hex(DENIM[h % DENIM.length])) : wish, DENIM_BASE) : over(wish, BASE), shoes = over(linear(hex((m.leather ? LEATHER : RUBBER)[(h >>> 8) % 4])), BASE);
     return { m, seed, own: timing(seed), kid: m.age < 13, dye: { top, bottom, shoes, packed: [packDye(top), packDye(bottom), packDye(shoes)] }, style: -1, walk: null, name: '', act: null, e: null, row: 0, was: 0, since: -9, slot: -1, still: '', stillFor: -9, born: -1, ready: 0, body: null, seenAt: 0, phase: 0, x: 0, y: 0, z: 0, yaw: 0, show: 1, lean: 0 };
   }
@@ -84,10 +106,13 @@ export async function createWalkers({ archs, look: colours, dress }) {
   const sizeOf = w => w.m.shape.info.scale * (w.m.look.scale || 1);
   const legOf = w => (w.m.shape.info ? walks.rigs[w.m.shape.info.rig].leg * sizeOf(w) : .8);
   // step of this walker: metres in, phase out
-  const phase = (w, p, metres, style) => { const x = p + metres / (walkOf(w, style, false).stride * legOf(w)); return x - Math.floor(x); };
+  const phase = (w, p, metres, style, run) => { const x = p + metres / ((run && w.e?.clip.kind === 'run' ? w.e.clip : walkOf(w, style, false)).stride * legOf(w)); return x - Math.floor(x); };
 
-  // gait: 1 walking, 0 standing, -1 at the phone, -3 arm up. held: an umbrella is open
+  // gait: 1 walking, 2 running, 0 standing, -1 at the phone, -3 arm up, -4 filming, -5 a call, -6 crouched. held: an umbrella is open
+  const DOES = { 2: w => [runOf(w), null], '-4': () => ['stand', ACTS.film], '-5': w => [w.seed & 1 ? 'standCall' : 'standCallR', null], '-6': () => ['stand', ACTS.duck] };
+  function does(w, gait) { const [name, act] = DOES[gait](w); if (w.name === name && w.act === act && w.e) return; const e = walks.soon(w.m.shape.info.rig, name, act); if (w.e) { w.was = w.row; w.since = clock; } w.name = name; w.act = act; w.e = e; }
   function choose(w, gait, style, waiting, held, tipsy) {
+    if (gait > 1 || gait < -3) return does(w, gait);
     let name; if (gait > 0) name = walkOf(w, style, tipsy).name; else if (gait === -1) name = 'standScreen'; else { const slot = Math.floor(clock / 14 + w.own.phase); if (w.slot !== slot || w.stillFor !== style * 2 + waiting) { w.slot = slot; w.stillFor = style * 2 + waiting; w.still = standClip(held ? 'plain' : STYLES[style & 15]?.[0], { seed: w.seed, slot, waiting: !!waiting }); } name = w.still; }
     const act = gait === -3 ? ACTS.hail : held ? ACTS.umbrella : null; if (w.name === name && w.act === act && w.e) return;
     const rig = w.m.shape.info.rig; let e = walks.soon(rig, name, act, false);
@@ -112,7 +137,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
 
   const walkers = {
     person, phase, cast, levels, thing: stage.far.put, get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
-    begin(dt, camera, height) { clock += dt; used = 0; hidden = false; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
+    begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); used = 0; hidden = false; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
     add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, plain = false } = {}) {
       if (!w?.m.shape.mesh) return null; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.seenAt = clock; list[used++] = w; above = plain;
@@ -122,6 +147,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
       w.show = show * arrival(w, clock, d);
       if (w.show >= .99 && !plain && (w.body ? sharp > levels.sharp * KEEP * fit : seen && sharp > levels.sharp * .93 * fit)) { wantClose++; if (!w.body) engage(w); } else if (w.body && (plain || w.show < .9 || sharp < levels.sharp * KEEP * fit)) release(w);
       if (w.body) { const b = w.body; b.position.set(x, y, z); b.yaw = yaw; b.clip = w.e.clip.name; b.phase = rowsOf(w, rows); b.grounded = !fall; }
+      held ||= gait === -4; // the telephone is a thing in the hand too
       if (!held || !w.e.grip || sharp < 4) return null;
       const c = Math.cos(yaw), s = Math.sin(yaw), g = w.e.grip, o = levels.group.position;
       if (own) { hand[0] = own[0] + o.x + x - ox; hand[1] = own[1] + o.y + y - oy; hand[2] = own[2] + o.z + z - oz; return hand; } // the hand of the last picture, moved on by the step since

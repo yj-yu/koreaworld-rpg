@@ -71,7 +71,8 @@ inline bool AddFaces(const Collection& Source,const Byte* P,std::size_t Size,Col
         for (U32 I=0;I<Base+N;++I)
         {
             const Byte Class=P[At++];
-            if (I<Base ? Class>4 : (Class && (Class<5 || Class>8))) return false;
+            // drawn brows take the colour of the hair
+            if (I<Base ? Class>4 : (Class && Class!=2 && (Class<5 || Class>8))) return false;
             if (I<Base) R.Rest[I].Tags[0]=0;
             R.Rest[I].Tags[1]=float(Class);
         }

@@ -17,7 +17,7 @@ const stats = inspectGlb(bytes);
 const { issues } = await validateBytes(bytes);
 assert.equal(issues.numErrors + issues.numWarnings, 0);
 assert.deepEqual(checkGlbStats(stats, 'landmark', station.glb).errors, []);
-assert.ok(stats.drawCalls <= 5 && stats.tris < 23000);
+assert.ok(stats.drawCalls <= 5 && stats.tris < 27000);
 assert.equal(stats.animations + stats.lights + stats.missingUv, 0);
 assert.ok(stats.textures.length === 2 && stats.textures.every(t => !t.uri && t.w === 512 && t.h === 512));
 

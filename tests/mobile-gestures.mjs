@@ -223,6 +223,11 @@ assert.ok(!keys.has('ShiftLeft'));
 assert.ok(!boost.hidden && buttons.descend.hidden);
 st.mode = 'walk'; ui.refreshContextLabels(); vehicles.isAircraft = true; st.mode = 'drive'; ui.refreshContextLabels();
 assert.ok(boost.hidden && !buttons.descend.hidden);
+st.mode = 'walk'; vehicles.isAircraft = false; ui.refreshContextLabels();
+// In flight the thumb on a button also turns the view, and the button stays held.
+ui.clearVirtualInputs(); st.mode = 'fly'; ui.update(.016); st.camYaw = 0;
+boost.onpointerdown(event(70, 100, 100)); boost.onpointermove(event(70, 120, 100)); approx(st.camYaw, -.092); assert.ok(keys.has('ShiftLeft'));
+boost.onpointermove(event(71, 300, 100)); approx(st.camYaw, -.092); release(boost, 70); assert.ok(!keys.has('ShiftLeft'));
 ui.dispose();
 assert.equal(st.touchDrive, null);
 assert.equal(keys.size, 0);

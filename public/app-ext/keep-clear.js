@@ -7,6 +7,7 @@
 // Shop boards left on these tiles are common in Seoul, but the law forbids to block them (장애인등편의법 제17조): they are kept free here.
 const { abs, cos, sin, floor, PI } = Math;
 export const STRIP = [2.2, 2.5];
+const MID = (STRIP[0] + STRIP[1]) / 2, HALF = (STRIP[1] - STRIP[0]) / 2;
 const DIR = Array.from({ length: 16 }, (_, k) => [cos(k * PI / 8), sin(k * PI / 8)]);
 
 // on the canopy or stairs of one of the exits [{ x, z, yaw }]; r: half the size of the thing
@@ -19,6 +20,10 @@ export const inStairs = (exits, x, z, r = .3) => exits.some(e => {
 export const onStrip = (road, x, z, r = .3) =>
   !DIR.some(([c, s]) => road(x + c * (STRIP[0] - r), z + s * (STRIP[0] - r))) && DIR.some(([c, s]) => road(x + c * (STRIP[1] + r), z + s * (STRIP[1] + r)));
 
+// The same from the paving itself, edge(x, z) -> metres behind its edge as the shader counts them (streamer.js walkEdge), null off the paving.
+// It also finds the strips of paved shopping streets, which have no carriageway beside them.
+export const onPaint = (edge, x, z, r = .3) => abs((edge(x, z) ?? 1e9) - MID) < HALF + r || DIR.some(([c, s], k) => k % 2 === 0 && abs((edge(x + c * r, z + s * r) ?? 1e9) - MID) < HALF);
+
 export const onTiles = (rows, x, z, r = .3) => rows.some(q => {
   if (q[4] !== 3 && q[4] !== 4) return false;
   const u = x - q[0], v = z - q[2], c = cos(q[3]), s = sin(q[3]);
@@ -27,14 +32,14 @@ export const onTiles = (rows, x, z, r = .3) => rows.some(q => {
 
 export function keepClear(scene, collider) {
   const all = () => scene.userData.mxSeoul?.() || [];
-  const road = (x, z) => collider.kindAt(x, z) === 1, strips = new Map(); // roads never move: every place is asked once
+  const road = (x, z) => collider.kindAt(x, z) === 1, edge = collider.walkEdge && ((x, z) => collider.walkEdge(x, z)), strips = new Map(); // roads never move: every place is asked once
   const strip = (x, z, r) => {
     const k = Math.round(x * 20) + ',' + Math.round(z * 20) + ',' + r;
     let hit = strips.get(k);
     if (hit !== undefined) return hit;
     if (collider.warmAt?.(x, z, .3) === false) return false; // road grid not in yet
     if (strips.size > 6000) strips.clear();
-    strips.set(k, hit = onStrip(road, x, z, r));
+    strips.set(k, hit = onStrip(road, x, z, r) || !!edge && onPaint(edge, x, z, r));
     return hit;
   };
   let exits = [], at = [1e9, 0], from = null;

@@ -4,9 +4,18 @@
 //   Where: drawn viaduct track points (railways.js decks) over a carriageway or pavement with at least 5 m clear below, one lamp per
 //   12 m of viaduct within 260 m of the player. Spacing, height and colour are estimates (no public lamp inventory); the light is the
 //   street lights' LED colour.
-//   Drawing: lamp heads (one instanced box, unlit, follows the street lights' glow) and ground light pools (one instanced quad,
-//   additive), +2 draw calls only at night near a viaduct, hidden by day. Out of the main bundle (public/props-ext, sign-extras.js).
+//   Drawing: lamp heads (one instanced box, unlit, follows the street lights' glow), +1 draw call only at night near a viaduct.
+//   Light: with the lamp light map (app-ext/street-glow.js, every WebGL renderer) each lamp is one more source in that map
+//   (mapLamps), so it lights road, cars and people alike and is levelled with the street lamps around it. The additive ground
+//   pools (one instanced quad) are drawn only without the map: on top of the map they added the same light a second time, after
+//   tone mapping and three or four pools deep, and the road under Seongsu station read white at night (2026-12-23 probe: road
+//   244 of 255, Gangnam-daero under its masts 125). Out of the main bundle (public/props-ext, sign-extras.js).
 const R = 260, STEP = 12, MAX = 240, CLEAR = 5, POOL = 9;
+// One lamp under the deck against a street mast lamp (street-glow.js gives a low lamp 1.3 times its dim). Estimate (추정): a
+// 40 to 50 W fitting under a deck against a 150 W mast head, no public inventory of either.
+export const DIM = .27;
+// The lamps as sources of the lamp light map: foot on the street, height of the fitting above it.
+export const mapLamps = spots => spots.map(([x, z, y, g]) => ({ hx: x, hz: z, y: g, h: y - g, dim: DIM }));
 
 // lamp spots from viaduct points [x, z, rail y, 1]: one per STEP m (greedy, nearest the player first), y the lamp height under the deck
 export function lampSpots(points, px, pz, groundAt, isStreet) {
@@ -71,7 +80,7 @@ export function createViaductLights({ THREE }, scene) {
     });
     heads.count = pools.count = n;
     heads.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
-    scene.userData.viaductLights = { lamps: n };
+    scene.userData.viaductLights = { lamps: n, low: mapLamps(S) };
     return !cold;
   }
   const tick = setInterval(() => {
@@ -85,13 +94,14 @@ export function createViaductLights({ THREE }, scene) {
       make(glow, lamp.material.uniforms.uColor?.value ? lamp.material.uniforms.uColor.value.toArray() : [1, .82, .64]);
     }
     const lit = glow.value > .02;
-    heads.visible = pools.visible = lit && n > 0;
+    const drawPools = () => { heads.visible = lit && n > 0; pools.visible = heads.visible && !g.streetlights?.mapped; };
+    drawPools();
     if (!lit) return;
     const k = Math.round(P.x / 40) + ',' + Math.round(P.z / 40) + ',' + (scene.userData.railNear?.version | 0);
     if (k === key) return;
     key = k;
     if (!rebuild(g, P.x, P.z)) key = '';
-    heads.visible = pools.visible = n > 0;
+    drawPools();
   }, 1000);
   return {
     get count() { return n; },

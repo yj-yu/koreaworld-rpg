@@ -215,8 +215,8 @@ const roof = () => {
   const attr = scene.getObjectByName('railways').geometry.attributes.position;
   let north = 0, south = 0;
   for (let i = 0; i < attr.count; i++) {
-    if (Math.abs(attr.getX(i) + 634.5) > 1 || Math.abs(attr.getY(i) - 51.4) > .01) continue;
-    if (Math.abs(attr.getZ(i) - 1411) < .01) north++;
+    if (Math.abs(attr.getX(i) + 630) > 1 || Math.abs(attr.getY(i) - 51.2) > .01) continue;
+    if (Math.abs(attr.getZ(i) - 1444) < .01) north++;
     if (Math.abs(attr.getZ(i) - 1567) < .01) south++;
   }
   assert.ok(north && south, 'station skylight from north to south');

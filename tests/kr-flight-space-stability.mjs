@@ -66,7 +66,7 @@ import {
   try {
     const scene = new THREE.Scene();
     const fx = createFlightFx(THREE, scene);
-    assert.equal(scene.children.length, 6, '4 suit effects and the 2 shared vehicle effects added');
+    assert.equal(scene.children.length, 5, '3 suit effects and the 2 shared vehicle effects added');
 
     const P = new THREE.Vector3(0, 100, 0), v = new THREE.Vector3(0, 0, -280);
     // Normal supersonic boom + water skim + night trail
@@ -89,9 +89,9 @@ import {
     }
     fx.dispose();
     assert.equal(scene.children.length, 0, 'All FX objects removed from scene');
-    assert.equal(gD, 6, 'All 6 FX geometries disposed');
-    assert.equal(mD, 6, 'All 6 FX materials disposed');
-    assert.equal(tD, 4, 'All 4 FX canvas textures disposed');
+    assert.equal(gD, 5, 'All 5 FX geometries disposed');
+    assert.equal(mD, 5, 'All 5 FX materials disposed');
+    assert.equal(tD, 3, 'All 3 FX canvas textures disposed');
     console.log('[PASS] Flight FX dt clamping, NaN guards & GPU disposal', { gD, mD, tD });
   } finally {
     globalThis.document = origDoc;

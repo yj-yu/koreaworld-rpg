@@ -427,9 +427,12 @@ export function familyOf(n) {
   //   30세 아래는 부모(4인부터 형제자매도), 그 위는 배우자와 자녀, 5인 이상은 부모나 손주를 더한다.
   const sz = /^부부 가구$/.test(ft) ? 2 : +(ft.match(/^(\d)인(?: 이상)? 가구$/)?.[1] || 0);
   if (sz > 1) {
-    if (sz === 2) out.push(noSpouse(n) ? (age < 35 ? 'mo' : 'ch') : 'sp');
-    else if (age < 30) out.push('mo', 'fa', ...(sz > 3 ? ['sb'] : []));
-    else out.push(...(noSpouse(n) ? [] : ['sp']), 'ch', ...(sz > 4 ? [age >= 60 ? 'gc' : 'mo'] : []));
+    // 결혼한 적 없는 사람은 나이가 들어도 부모와, 사별했거나 이혼한 사람은 자녀와 산다 (168회차, 추정)
+    const un = n.marital_status === '미혼', young = age < 30 && n.marital_status !== '배우자있음';
+    if (un && age >= 60) out.push('sb', ...(sz > 2 ? ['rl'] : []));
+    else if (sz === 2) out.push(un || noSpouse(n) && age < 35 ? 'mo' : noSpouse(n) ? 'ch' : 'sp');
+    else if (un || young) out.push('mo', 'fa', ...(sz > 3 ? ['sb'] : []));
+    else out.push(noSpouse(n) ? (age >= 60 ? 'gc' : 'mo') : 'sp', 'ch', ...(sz > 4 && !noSpouse(n) ? [age >= 60 ? 'gc' : 'mo'] : []));
   }
   for (const [re, k] of FAM) {
     if (k === 'sp' && (noSpouse(n) || /배우자 별거/.test(ft))) continue;

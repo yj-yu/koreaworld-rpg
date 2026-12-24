@@ -7,8 +7,10 @@ import { crossingMarks } from './markings.mjs';
 import { roadInputs } from './streets.mjs';
 import { inflateRawSync } from 'node:zlib';
 import { grade } from '../../../public/airports/layout.js';
-import { decodeChunk, decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
+import { COVER_COL, decodeChunk, decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
 import { SEOUL_DISTRICT_BOUNDARIES_URL,setSeoulDistrictBoundaries } from '../../../src/districts.js';
+import { onTrees } from '../../../public/app-ext/campus-ground.js';
+import { plantGroves } from '../../../src/landmarks/groves.js';
 import { boundary } from '../../../public/app-ext/crossing.js';
 import { possible } from '../../../src/region-travel.js';
 import { createKoreaStreamer } from '../../../src/korea-stream.js';
@@ -125,6 +127,17 @@ export async function openMap() {
       if (!seoul && !tile.lake) tile.lake = kr.getLakeData(tx,tz);
       return tile;
     }
+    // Lawns, paths and trees of a mapped campus, as the game lays them on a finished tile. Only for the near ground:
+    // the distant tier merges triangles, and the pieces lie a few centimetres apart.
+    async function dress(tile) {
+      if (local.has(tile.tx+','+tile.tz)) return [];
+      await kr.dressTile(tile,COVER_COL);
+      const stands=[];
+      onTrees((key,treePts)=>{
+        if (key===tile.tx+','+tile.tz) plantGroves({x:0,z:0,treePts},{addTrees:(kind,mats)=>{ stands.push([kind,mats]);return {}; }});
+      })();
+      return stands;
+    }
     const originals=new Map();
     let districtsLoaded=false;
     function seoulCell(entry) {
@@ -187,7 +200,7 @@ export async function openMap() {
       kr.north?.clearTrees?.(chunk);
       settleBankTrees(chunk,hasTile,height,cover);
     }
-    return { mesh, ground, cell, prepare, restore, buildings, korea:kr, clearTrees };
+    return { mesh, dress, ground, cell, prepare, restore, buildings, korea:kr, clearTrees };
   } catch (e) {
     restore();
     throw e;

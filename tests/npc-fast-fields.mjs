@@ -11,7 +11,7 @@ const listed = new Set([...body.matchAll(/this\.([\w$]+) = undefined;/g)].map(m 
 assert.ok(listed.size > 200, `Citizen lists ${listed.size} fields`);
 assert.match(npc, /Object\.assign\(new Citizen\(\), \{ arch, hs0,/, 'mkA builds on Citizen');
 const missing = [];
-for (const f of ['npc.js', 'walking.js', 'npc-ui.js', 'regional-crowd.js', 'walk-style.js']) {
+for (const f of ['npc.js', 'walking.js', 'npc-ui.js', 'regional-crowd.js', 'walk-style.js', 'notice-player.js']) {
   let s; try { s = read(f); } catch { continue; }
   for (const m of s.matchAll(/\b(?:a|ag)\.([A-Za-z_$][\w$]*)\s*(?:=(?!=)|\|\|=|\?\?=|&&=|\+=|-=|\+\+)/g)) if (!listed.has(m[1])) missing.push(`${f}: ${m[1]}`);
   assert.ok(!/\bdelete (?:a|ag|companion)\.\w/.test(s), `${f}: set a citizen's field to undefined instead of deleting it`);

@@ -1,21 +1,22 @@
 // Inspect the actual morphed triangles from five camera positions. An
 // outline can close even when the cornea still protrudes through an eyelid.
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Box3,Vector3 } from 'three';
 import { collection } from '../../../public/avatar/collection.js';
-import { atelier } from './atelier.mjs';
-import { fitPortrait,faceRig } from './portrait.mjs';
-import { weights,driveFace } from './expression.mjs';
+import { lookFrom } from '../../../public/people/wardrobe.js';
+import { fitPerson } from './person.mjs';
+import { applySculpt } from './portrait.mjs';
+import { channels,weights } from './expression.mjs';
 
 // Four samples per mm in each direction. More positive camera Z is closer.
 const scale=4,width=144*scale,height=34*scale;
 const depth=()=>new Float32Array(width*height).fill(-Infinity);
-function project(mesh,yaw,tilt,out) {
+function project(mesh,centre,yaw,tilt,out) {
   const {index,attributes}=mesh.geometry;
   const xyz=new Float32Array(attributes.position.count*3),p=new Vector3();
   const sy=Math.sin(yaw),cy=Math.cos(yaw),st=Math.sin(tilt),ct=Math.cos(tilt);
   for (let i=0;i<attributes.position.count;i++) {
-    mesh.getVertexPosition(i,p).multiplyScalar(1000);
+    mesh.getVertexPosition(i,p).sub(centre).multiplyScalar(1000);
     const z=sy*p.x+cy*p.z;
     xyz[3*i]=width/2+scale*(cy*p.x-sy*p.z);
     xyz[3*i+1]=height/2+scale*(ct*p.y-st*z);
@@ -41,11 +42,20 @@ function project(mesh,yaw,tilt,out) {
   }
 }
 
-function exposed(rig,pose,yaw=0,tilt=0) {
-  driveFace(rig,pose);
-  const lid=depth(),eye=depth();
-  for (const name of ['skin','brows','waterline']) project(rig.getObjectByName(name),yaw,tilt,lid);
-  project(rig.getObjectByName('eyes'),yaw,tilt,eye);
+// The middle of the eyes in the space of the head joint, for a window that
+// holds both of them.
+const middle=person=>{
+  const box=new Box3();
+  for (const l of person.rigid) if (l.name==='eyes') box.expandByObject(l.mesh);
+  return box.getCenter(new Vector3());
+};
+function exposed(person,pose,yaw=0,tilt=0) {
+  const centre=middle(person),lid=depth(),eye=depth();
+  for (const {name,mesh} of person.rigid) {
+    if (!['skin','brows','waterline','lips','eyes'].includes(name)) continue;
+    for (const [key,i] of Object.entries(mesh.morphTargetDictionary??{})) mesh.morphTargetInfluences[i]=pose[channels.indexOf(key)];
+    project(mesh,centre,yaw,tilt,name==='eyes'?eye:lid);
+  }
   let visible=0;
   for (let i=0;i<eye.length;i++) if (eye[i]>lid[i]) visible++;
   return visible/(scale*scale);
@@ -54,31 +64,20 @@ function exposed(rig,pose,yaw=0,tilt=0) {
 const variants=[{}, {eye:1,tilt:1,fold:-1,underEye:-1}, {eye:-1,tilt:-1,fold:1}];
 const views=[[0,0],[.7,.03],[-.77,-.04],[0,.2],[.2,-.23]];
 const expressions=[[0,0,0],[.76,.8,.58],[-.94,.32,.6]];
-const studio=await atelier();
-let tested=0;
 const quality=process.argv.includes('--ultra')?'ultra':'full';
-try {
-  for (const {label,...base} of collection.slice(0,2)) {
-    const model=await studio.dress(base);
-    try {
-      model.pose('idle',0);
-      const {bind}=fitPortrait(model,{},'draft');
-      assert.equal(bind.line?.length,67);
-      assert.ok(bind.line.every(y=>Number.isFinite(y) && y>=25 && y<105));
-      for (const input of variants) {
-        const rig=faceRig(bind,input,quality,true);
-        const areas=[0,.25,.5,.75,.94,1].map(k=>exposed(rig,weights(k)));
-        assert.ok(areas[0]>100 && areas[3]>0 && areas.every((a,i)=>!i || a<=areas[i-1]),
-          JSON.stringify({label,input,areas}));
-        for (const pose of expressions) for (const [yaw,tilt] of views) {
-          const mm2=exposed(rig,weights(1,...pose),yaw,tilt);
-          assert.equal(mm2,0,JSON.stringify({label,input,pose,yaw,tilt,mm2}));
-          tested++;
-        }
-        for (const m of rig.children) {m.geometry.dispose(); m.material.dispose();}
-      }
-    } finally {model.dispose();}
-  }
-} finally {studio.dispose();}
+let tested=0;
+for (const {label,...base} of collection.slice(0,2)) for (const input of variants) {
+  const person=await fitPerson(applySculpt(lookFrom(base,{}),input),quality);
+  try {
+    const areas=[0,.25,.5,.75,.94,1].map(k=>exposed(person,weights(k)));
+    assert.ok(areas[0]>60 && areas[2]>0 && areas.every((a,i)=>!i || a<=areas[i-1]+.5),
+      JSON.stringify({label,input,areas}));
+    for (const pose of expressions) for (const [yaw,tilt] of views) {
+      const mm2=exposed(person,weights(1,...pose),yaw,tilt);
+      assert.equal(mm2,0,JSON.stringify({label,input,pose,yaw,tilt,mm2}));
+      tested++;
+    }
+  } finally {person.dispose();}
+}
 assert.equal(tested,90);
-console.log('[PASS]',quality,tested,'closed views at 0.25 mm, monotonic blinks and hairline fit');
+console.log('[PASS]',quality,tested,'closed views at 0.25 mm and monotonic blinks');

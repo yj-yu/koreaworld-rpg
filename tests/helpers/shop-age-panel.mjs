@@ -14,7 +14,7 @@ export async function checkShopAge(J, sk, name, message) {
       const nodes = [];
       function element() {
         const el = {
-          style: {}, children: [], setAttribute(key, value) { this[key] = value; },
+          style: {}, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute(key, value) { this[key] = value; },
           appendChild(e) {
             if (e.parentNode) e.parentNode.children = e.parentNode.children.filter(c => c !== e);
             e.parentNode = this;

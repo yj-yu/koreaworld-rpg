@@ -111,7 +111,7 @@ color[1]=color[1].slice(0,spillStart)+`
 if(uNight>.3&&hw>3.){
   float distanceToEye=length(vR01W-cameraPosition);
   float stationMix=S(300.,430.,distanceToEye);
-  vec3 ambient=vec3(.051,.040,.031)*(.84+.32*mac);
+  vec3 ambient=vec3(.013,.010,.008)*(.84+.32*mac);
   rdSpill=ambient;
   if(stationMix>.0){
     float widthK=S(3.,10.,hw),edge=absA/max(hw,1.);
@@ -141,7 +141,7 @@ if(uTrace>1.5){
 `+color[1].slice(drainEnd);
 // Footpaths are a separate ribbon over the terrain. Carry its existing
 // ragged boundary into the material instead of cutting to asphalt at once.
-color[1]=color[1].replace('if(pe<pn*.9-.12)discard;', 'pathEdge=pe-(pn*.9-.12);if(pathEdge<0.)discard;')
+color[1]=color[1].replace('if(pe<pn*.9-.12)discard;', 'pathEdge=pe-(pn*.3-.06);if(pathEdge<0.)discard;')
   .replace('float lanePaint=0.;float rdDet=', 'float lanePaint=0.;float pathEdge=1.;float rdDet=');
 assert.ok(color[1].includes('pathEdge=pe-'));
 edit('color_fragment', `
@@ -253,8 +253,14 @@ if(wetHere>.001&&rdAsp>.1&&vR01N.y>.8){
     diffuseColor.rgb*=1.-rim*(.19*pool+.14*(1.-worn));
     rdPud=mix(rdPud,pool,rim*.69);
   }
+  // The gutter sheet is one body of water, not hollows between stones.
+  pool=max(pool,rdGut);rdPud=max(rdPud,rdGut);
   float film=.16+.19*S(-.21,.19,edge);
   rdWater=wetHere*rdAsp*(1.-rdSn)*mix(film,1.,pool)*(1.-S(.14,.65,rdFw));
+  // Rained-on paving blocks carry a film of water over the whole face and more in the joints and low blocks, so the pavement
+  // has a sheen toward the sky and the lit fronts and rain rings like the road, and reads darker (with road.4 about .44 of dry,
+  // .31 in the joints). Film .42, pooled +.30, joint +.28 are estimates: no survey of paving levels is packed.
+  if(isWalk>.5)rdWater=max(rdWater,wetHere*(1.-rdSn)*(.42+.30*rdPud+.28*clamp(-9.*walkHeight,0.,1.))*(1.-S(.14,.65,rdFw)));
   if(uRain>.001&&rdWater>.05&&rdFw<.072){
     rdRing=rainSlope(vR01L.xz,uTime,rdFw*.5)*uRain*(1.-S(.014,.072,rdFw));
   }
@@ -319,9 +325,11 @@ if(rdWater>.001){
   #endif
   float horizonWeight=1.-S(.025,.54,ray.y);
   sky=mix(sky,max(sky,horizon),.68*horizonWeight);
-  vec3 ref=sky*mix(.16,1.,facade)*(.93+.19*stGrain);
+  // At night a low reflected ray ends on the dark street and its fronts, not on the sky glow: standing water is dark between
+  // the lamp streaks. .3 of the sky probe at the horizon is an estimate.
+  vec3 ref=sky*mix(.16,1.,facade)*(.93+.19*stGrain)*(1.-.7*uNight*(1.-S(.2,.75,ray.y)));
   ref+=vec3(.11,.14,.17)*length(rdRing)*(1.-.76*uNight);
-  if(uNight>.2&&rdWater>.15&&uShopEdge[0].w>0.){
+  if(uNight>.2&&rdWater>.15&&isWalk<.5&&uShopEdge[0].w>0.){
     float strength=S(.15,.33,rdWater)*(1.-S(22.,44.,length(vViewPosition)));
     if(strength>.001)ref+=wetShop(ray)*(.86*S(.2,.75,uNight)*strength);
   }

@@ -480,8 +480,20 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   } catch (e) { console.warn('[news] closures off', e.message); return null; } })();
   const _o = THREE && new THREE.Object3D();
   const put = (m, x, z, yaw, s = 1) => { if (m.count >= m.instanceMatrix.count) return; _o.position.set(x, G.heightAt?.(x, z) ?? 0, z); _o.rotation.set(0, yaw, 0); _o.scale.setScalar(s); _o.updateMatrix(); m.setMatrixAt(m.count++, _o.matrix); };
+  // 상가 화재가 난 자리: 사고 지점에서 가장 가까운 길가 건물 앞면 1층. traffic-ext/fires.js 가 이 불에 소방차를 보내 끈다. 어느 집인지와 크기는 추정(놀이용 소식)
+  function shopFire(e, c) {
+    const L = G.fires ||= [], id = 'news-' + e.id; if (e.fire) return e.fire;
+    const ok = { x: 0, z: 0 };
+    for (let d = c.w * .5 + 1; d < c.w * .5 + 34; d += .5) for (const u of [0, 8, -8, 16, -16]) for (const sd of [1, -1]) {
+      const x = ok.x = c.x - c.dz * sd * d + c.dx * u, z = ok.z = c.z + c.dx * sd * d + c.dz * u, y = G.heightAt?.(x, z) ?? 0;
+      if (!G.streamer?.collider?.hits?.(ok, .1, null)) continue; // 건물만
+      e.fire = { id, x, y, z, nx: c.dz * sd, nz: -c.dx * sd, yaw: atan2(c.dx, c.dz), length: 5, height: 3.6, strength: 1 }; L.push(e.fire); return e.fire;
+    }
+    return null; // 둘레에 건물이 없거나 아직 불러오지 않았다
+  }
   function closureTick() {
     if (!CL) return;
+    if (G.fires?.length) G.fires = G.fires.filter(f => !/^news-/.test(f.id) || act.some(e => e.fire === f));
     CL.cone.count = CL.bar.count = CL.lamp.count = 0; CL.fire = null;
     for (const e of act) {
       const c = e.cp; if (!c || hypot(c.x - P.x, c.z - P.z) > 600) continue;
@@ -491,7 +503,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
         for (let k = 0; k < 9; k++) { const a = -18 + k * 3, off = hw - .5 - min(1, (k + 1) / 5) * min(3.2, hw * .55); put(CL.cone, c.x + c.dx * a + nx * off, c.z + c.dz * a + nz * off, yaw); }
         put(CL.bar, c.x + nx * (hw - 1.6), c.z + nz * (hw - 1.6), yaw); put(CL.bar, c.x + c.dx * 6 + nx * (hw - 1.6), c.z + c.dz * 6 + nz * (hw - 1.6), yaw);
         put(CL.lamp, c.x + nx * (hw - 1.6), c.z + nz * (hw - 1.6) + 0, yaw); put(CL.lamp, c.x - c.dx * 18 + nx * (hw - .5), c.z - c.dz * 18 + nz * (hw - .5), yaw);
-        if (/화재/.test(e.n)) CL.fire = c;
+        if (/화재/.test(e.n)) CL.fire = shopFire(e, c);
       } else {
         // 행사 통제: 양쪽 보도 경계에 바리케이드 줄
         for (const sd of [1, -1]) for (let k = -4; k <= 4; k++) put(CL.bar, c.x + c.dx * k * 2.1 + nx * sd * (hw + .3), c.z + c.dz * k * 2.1 + nz * sd * (hw + .3), yaw);
@@ -505,9 +517,9 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     CL.lm.emissive.setHex((t / 350 | 0) % 2 ? 0xff2020 : 0x2050ff);
     const f = CL.fire;
     CL.smk.forEach((sp, i) => {
-      sp.visible = !!f; if (!f) return;
-      const u = ((t / 1000 + i * .9) % 7.2) / 7.2, y = (G.heightAt?.(f.x, f.z) ?? 0) + 6 + u * 38;
-      sp.position.set(f.x + f.dz * 12 + sin(i * 2.1 + u * 3) * (1 + u * 6), y, f.z - f.dx * 12 + cos(i * 1.7) * (1 + u * 6)); sp.scale.setScalar(4 + u * 16); sp.material.opacity = .75 * (1 - u);
+      sp.visible = f?.strength > 0 && !(f.near > .99); if (!sp.visible) return; // 가까우면 불길과 연기를 fires.js 가 그린다
+      const u = ((t / 1000 + i * .9) % 7.2) / 7.2, y = f.y + 6 + u * 38;
+      sp.position.set(f.x + sin(i * 2.1 + u * 3) * (1 + u * 6), y, f.z + cos(i * 1.7) * (1 + u * 6)); sp.scale.setScalar(4 + u * 16); sp.material.opacity = .75 * (1 - u) * f.strength * (1 - (f.near || 0));
     });
   }
   // 지역 특보 안에 들어가면 하늘도 맞춘다 (비, 태풍 -> 비, 대설 -> 눈). 나가면 들어오기 전 날씨로

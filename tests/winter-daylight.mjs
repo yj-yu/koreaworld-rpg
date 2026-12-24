@@ -33,5 +33,20 @@ try {
   // 노을 프리셋을 한낮에 고르면 전처럼 낮은 해(8도)
   globalThis.__game = { clockH: () => 11 }; env.applyTod(presets.findIndex(p => p.id === 'sunset'));
   ok(Math.abs(Math.asin(sunDir.y) * 180 / Math.PI - 8) < .1, 'the sunset preset picked at 11:00 keeps its low sun');
+  // 해를 가린 구름 (cloudShade): 직사광은 거의 사라지고 그 일부가 하늘빛으로 돌아온다. 그림자는 열리지 않는다:
+  //   건물 그늘에 새는 햇빛이 하늘빛의 5%를 넘지 않고(전에는 하늘빛보다 많아 그늘진 길이 볕 든 길처럼 보였다),
+  //   트인 바닥은 맑을 때의 3분의 1에서 3분의 2, 그늘은 맑을 때보다 밝고(2배 안), 드리운 그림자는 옆 바닥보다 30% 안으로만 어둡다(맑을 때 80% 안팎). 계수는 추정.
+  const u = sky.material.uniforms, cover = c => { u.cloudCoverage.value = c; for (let i = 0; i < 160; i++) env.recordFrame(1 / 30); };
+  for (const [iso, h, name] of [['2026-12-23T13:00:00+09:00', 13, 'winter 13:00'], ['2026-12-23T15:30:00+09:00', 15.5, 'winter 15:30'], ['2026-06-21T12:30:00+09:00', 12.5, 'summer noon']]) {
+    at(iso, h); cover(0); const flat = sunDir.y, leak = () => sun.intensity * (1 - sun.shadow.intensity) * flat;
+    const c = { sun: sun.intensity, fill: hemi.intensity, shade: hemi.intensity + leak(), open: hemi.intensity + sun.intensity * flat, k: sun.shadow.intensity, exp: renderer.toneMappingExposure };
+    cover(1); const shade = hemi.intensity + leak(), open = hemi.intensity + sun.intensity * flat;
+    ok(env.sunShade > .9 && sun.intensity < .25 * c.sun && sun.shadow.intensity === c.k && renderer.toneMappingExposure === c.exp, `${name}: a cloud takes the direct sun (${(sun.intensity / c.sun).toFixed(2)}), shadows stay closed, same exposure`);
+    ok(leak() < .05 * hemi.intensity, `${name}: building shade under a cloud is lit by the sky (leaked sun ${(leak() / hemi.intensity).toFixed(3)} of the fill)`);
+    ok(open / c.open > .3 && open / c.open < .67, `${name}: open ground under a cloud keeps ${(open / c.open).toFixed(2)} of its light`);
+    ok(shade / c.shade > 1 && shade / c.shade < 2.1, `${name}: shade under a cloud is ${(shade / c.shade).toFixed(2)} times clear shade`);
+    ok((open - shade) / open < .3, `${name}: a cast shadow under a cloud is faint (${((open - shade) / open).toFixed(2)} darker than the ground beside it)`);
+    cover(0); ok(Math.abs(sun.intensity / c.sun - 1) < .01 && Math.abs(hemi.intensity / c.fill - 1) < .01, `${name}: the light comes back when the cloud has passed`);
+  }
 } finally { Date.now = now; delete globalThis.__game; if (doc === undefined) delete globalThis.document; else globalThis.document = doc; }
 process.exit(fail);

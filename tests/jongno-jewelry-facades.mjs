@@ -173,7 +173,9 @@ for (const k of ['wall', 'glass', 'shop', 'road']) {
     // Moving it must leave the envelope, roofline and all non-glass intact.
     assert.ok(k === 'glass' && i % 3 === 1 && a[i] < tower.top, k + ' changed position ' + i);
     const vertex = tower.pts.some((x, j) => !(j % 2) && x === a[i - 1] && tower.pts[j + 1] === a[i + 1]);
-    assert.ok(vertex && Math.abs(a[i] - split(10)) < .01 && Math.abs(b[i] - split(13)) < .01, 'lobby split only');
+    // Above a shop front the first row ends at a storey line, which also moves with the number of storeys.
+    const line = (y, n) => { const s = (y - ground) * n / (tower.top - .9 - ground); return y > ground + 3 && Math.abs(s - Math.round(s)) < .01; };
+    assert.ok(vertex && (Math.abs(a[i] - split(10)) < .01 && Math.abs(b[i] - split(13)) < .01 || line(a[i], 10) && line(b[i], 13)), 'lobby split or first row over a shop only');
   }
 }
 const bounds = ({ win, ...rest }) => rest;
@@ -229,19 +231,24 @@ assert.deepEqual(result.coll.filter(c => c !== guard[0] && c !== next), withoutW
 // A lobby vertex below street level must not start in the second
 // storey's window. Check both triangles on every registered facade,
 // including the gradient split, against the height used by the worker.
-let below = 0, above = 0, fronts = 0;
+// The row right above a shop front is squeezed instead: it starts at a storey line, so its windows are whole.
+let below = 0, above = 0, fronts = 0, squeezed = 0;
 const onTower = (a, i) => tower.pts.some((x,j)=>!(j%2) && Math.hypot(x-a[i],tower.pts[j+1]-a[i+2])<.06);
 for (let i=0; i<result.glass.pos.length; i+=3) {
   const {pos,uv}=result.glass;
   const v=uv[i/3*2+1];
   if (v<512 || !onTower(pos,i)) continue;
   const want=(pos[i+1]-ground)*10/(tower.top-.9-ground);
-  assert.ok(Math.abs(v%512-16-want)<.005,'stretched glass at floor '+want);
+  if (Math.abs(v%512-16-want)>.005) {
+    assert.ok(Math.abs(v%512-16-Math.round(want))<.005 && want>0 && want<2,'stretched glass at floor '+want);
+    squeezed++;
+  }
   if (want<0) below++;
   if (want>9.9) above++;
 }
 const p=result.shop.pos;
 for (let i=0; i<p.length; i+=12) if (onTower(p,i) && onTower(p,i+3)) fronts+=2;
+assert.equal(squeezed, fronts, 'only the row above each shop front is squeezed');
 assert.ok(below && fronts && above===tower.pts.length && below+fronts===above,
   'the ground floor is continuous glass except for actual storefronts');
 

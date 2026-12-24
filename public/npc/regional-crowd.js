@@ -766,7 +766,8 @@ function homeward(stats) {
 // A flow handed an empty list is leaving the area. It must release
 // everyone, even when the other flow already has a full roster.
 const noCrowd = new Set();
-const idle = q => !q.ab && !travelBlocked(q) && !q.ch?.sky && !q.st && !q._rd && !(q.wt > 0);
+// _own: somebody street-scenes.js keeps walking, so that not everybody near the player stands in a queue
+const idle = q => !q._own && !q.ab && !travelBlocked(q) && !q.ch?.sky && !q.st && !q._rd && !(q.wt > 0);
 // A turn of the camera should not move the passer-by at your shoulder
 // to a distant exit. Protect a short walking radius (estimated metres)
 // when casting a background passenger, never on a real boarding or return.

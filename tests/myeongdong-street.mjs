@@ -92,7 +92,8 @@ for (let j=1;j<axis.length;j++) {
   const len = Math.hypot(dx,dz);
   for (let i=0;i<=Math.ceil(len/.4);i++) {
     const t = i/Math.ceil(len/.4);
-    for (const u of [-1.5,0,1.5]) {
+    // 3.8 m free. Its middle lies .4 m off the axis: the east row of carts leaves the yellow guide strip free
+    for (const u of [-1.9,-.4,1.1]) {
       const a = x+dx*t+u*dz/len, b = z+dz*t-u*dx/len;
       if (b<279 || b>628) continue;
       assert.ok(!coll.push({x:a,z:b},.4),'blocked walkway at '+[a,b]);

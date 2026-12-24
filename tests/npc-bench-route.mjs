@@ -3,16 +3,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { benchPath, stepBench, slideBench } from '../public/npc/npc-places.js';
-import { turnStride, stepGait, blendPoses } from '../public/npc/gait.js';
+import { turnStride, stepGait } from '../public/npc/gait.js';
 const { sin, cos, hypot, abs } = Math;
 const data = name => JSON.parse(readFileSync(new URL('../public/'+name,import.meta.url)));
 const benches = data('data/npc/places.json').bn;
 assert.equal(benches.length,3);
 const models = data('models/citizens/manifest.json').archetypes;
 assert.deepEqual([1,3,8].map(i=>models[i].id), ['kr-office-f','kr-youth-f','kr-senior-f']);
-const shader = { vertexShader: data('data/npc/templates.json').ui.gl.slice(0,4).map(x=>x[1]).join('\n') };
-blendPoses(shader);
-assert.ok(shader.vertexShader.includes('lift=') && shader.vertexShader.includes('_b0==13'));
 let cases=0, detours=0, largest=0;
 for (const [,ox] of benches) for (const scale of [.95,1,1.125]) for (const hz of [15,30,60,120]) {
   const half = ox ? 1.53 : .9;

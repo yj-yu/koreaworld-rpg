@@ -1,0 +1,19 @@
+{
+  "id": "bike-chungju-tangeumdae",
+  "kind": "landmark",
+  "name": "Chungju Tangeumdae Bike Certification Center (충주 탄금대 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-chungju-tangeumdae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.903374,
+    36.989312
+  ],
+  "notes": "The unmanned certification centre stands beside the foot path of Tangeumdae Park near 36.98932, 127.90348, https://www.komoot.com/highlight/1059674 . The earlier pin stood 1.4 km away. The booth follows the common type of the national bicycle paths (red steel frame, glass in three heights, blue header) as in the public photograph of the Damyang Dam centre, https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c7b204ab-63f3-40e8-90f4-f64b47a7312e . Position, heading and outline of the paved corner between the red and the blue path and of the white shape beside it were compared with satellite imagery. Estimated: that the white shape is an arched shelter roof, the exact spot of the booth on the paving, its size (about 1.1 x 1.1 x 2.7 m), benches, bicycle stand, map board and rail. The paving follows the slope of the elevation data here, the real one is probably flatter. No photograph of this booth was found."
+}

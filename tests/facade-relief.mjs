@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
-import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, wallFaces, faceWindows, reach, cladding, finish } from '../public/props-ext/facade-relief.js';
+import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, finish } from '../public/props-ext/facade-relief.js';
 
 const read = p => readFileSync(new URL('../public/' + p, import.meta.url));
 const { wall } = JSON.parse(read('data/streamer-shaders.json'));
@@ -15,7 +15,7 @@ const { wall } = JSON.parse(read('data/streamer-shaders.json'));
 const copy = structuredClone(wall);
 applyFacadeOpenings(copy);
 assert.deepEqual(copy, wall, 'run node scripts/patches/exterior-finishes.mjs');
-assert.ok(/#ifndef FACADE_RELIEF\nif\(isR<\.5&&wFc>\.5&&vR01D>1\./.test(wall[1][1]));
+assert.ok(/#ifndef FACADE_RELIEF\nif\(isR<\.5&&fl<12\.&&wFc>\.5&&vR01D>1\./.test(wall[1][1]));
 // Both sides use one table of openings.
 const row = (name, re) => {
   const text = wall[1][1].match(new RegExp('float ' + name + '=([^;]*);'))[1], out = [];
@@ -25,7 +25,7 @@ const row = (name, re) => {
     if (value === undefined) rest = +cond;
     else for (const m of cond.matchAll(/wA==(\d)/g)) out[+m[1]] = +value;
   }
-  return Array.from({ length: 7 }, (_, i) => out[i] ?? rest);
+  return Array.from({ length: 8 }, (_, i) => out[i] ?? rest);
 };
 assert.deepEqual(row('frame'), FRAME);
 assert.deepEqual(row('sill'), SILL);
@@ -79,7 +79,7 @@ for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
     const block = Math.floor(v / 512), storey = v - (block > 0 ? block * 512 + 16 : 0), sd = Math.max(0, block - 1) >> 1;
     const [k] = wallClass(mix(col, 3, 0), mix(col, 3, 1), mix(col, 3, 2), D, sd, x, z, y - D);
     const fu = u - Math.floor(u), fv = storey - Math.floor(storey), e = .004;
-    if (louvre(k, Math.floor(storey)) || Math.min(fu, 1 - fu) < FRAME[k] + e || fv < SILL[k] + e || fv > LINTEL[k] - e) continue;
+    if (storey >= STOREYS || louvre(k, Math.floor(storey)) || Math.min(fu, 1 - fu) < FRAME[k] + e || fv < SILL[k] + e || fv > LINTEL[k] - e) continue;
     here++; cut++;
     const nx = norm[t[0] * 3], nz = norm[t[0] * 3 + 2];
     const found = inCell(Math.floor(x / CELL), Math.floor(z / CELL)).some(w => {
@@ -91,6 +91,7 @@ for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
   }
 }
 assert.ok(cut > 3000, 'sampled openings: ' + cut);
+assert.ok(fs.readFileSync('data/shaders/streamer-shaders/wall.1.1.glsl', 'utf8').includes(`&&fl<${STOREYS}.&&wFc>.5`), 'the shader cuts the storeys that get real windows');
 console.log(`facade relief: ${cut} cut points all have glass, ${windows} windows`);
 assert.ok(reach('med', null) < reach('high', null), 'medium quality draws depth over a shorter distance');
 assert.equal(reach('high', '1'), reach('high', null), '?relief=1 only switches it on');

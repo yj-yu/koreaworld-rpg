@@ -103,7 +103,8 @@ const AGE = [[1.14, 1.15, 1.18], [1, 1, 1], [.93, .93, .91], [1.02, .93, .73], [
 export function guideStrip(coll, x, z, nx, nz, most = 8) {
   let paved = false;
   for (let e = .3; e <= most; e += .1) {
-    const k = coll.kindAt(x + nx * e, z + nz * e);
+    const k = coll.kindAt(x + nx * e, z + nz * e), w = k === 2 ? coll.walkEdge?.(x + nx * e, z + nz * e) : null;
+    if (w != null && Math.abs(w - 2.35) < .06) return e; // on the paint: paved shopping streets have no kerb to count from
     if (k === 2) paved = true; else if (k === 1) return paved ? e - 2.35 : Infinity; else if (paved) return Infinity;
   }
   return Infinity;

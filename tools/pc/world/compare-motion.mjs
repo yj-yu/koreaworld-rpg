@@ -37,16 +37,19 @@ try {
     g.tick(1,1/60);
     const {pos,yaw,camYaw,camPitch,mode}=g.st;
     return {x:pos.x,y:pos.y,z:pos.z,yaw,camYaw,camPitch,mode,weather:g.weather?.mode||'clear',
-      airC:g.weather?.liveData?.tempC};
+      airC:g.weather?.liveData?.tempC,
+      wind:{speed:g.weather?.liveData?.windSpeedMs,from:g.weather?.liveData?.windDirDeg}};
   });
   assert.equal(start.mode,'walk');
   assert.ok(Number.isFinite(start.airC),'Expected the shared KMA temperature');
   console.log('First pose',start);
+  // The page asks for reduced motion, so the suit must not shake here either.
+  globalThis.matchMedia=()=>({matches:true});
   play=await openPhysics({...start,utcMs:Date.parse('2026-12-15T03:30:00Z')});
   play.st.camYaw=start.camYaw;
   play.st.camPitch=start.camPitch;
   const errors={};
-  let serial=0;
+  let serial=0,kneel=0;
   const compare=async name=>{
     const a=await page.evaluate(worldFrame), b=play.frame();
     assert.deepEqual(a.tile,b.tile);
@@ -67,6 +70,12 @@ try {
     if (play.st.mode==='fly') {
       const web=await page.evaluate(()=>window.__game.st.flyVel.toArray());
       delta.flightMetresPerSecond=Math.hypot(...web.map((v,i)=>v-play.st.flyVel.getComponent(i)));
+      // Body, arms and legs, once the suit has been posed.
+      assert.equal(!!a.pose,!!b.pose);
+      if (a.pose) {
+        delta.suitPose=Math.max(...a.pose.map((v,i)=>Math.abs(v-b.pose[i])));
+        kneel=Math.max(kneel,a.flight[5]);
+      }
     }
     for (const [key,value] of Object.entries(delta)) errors[key]=Math.max(errors[key]||0,value);
     if (Math.max(...Object.values(delta))>1e-6) console.log('Difference',name,delta);
@@ -111,13 +120,23 @@ try {
   await move(18,'KeyA');
   await move(42);
   await move(36,'ControlLeft');
+  // Dive into the ground: down on one knee, then up and walking.
+  await page.evaluate(()=>{window.__game.st.camPitch=1.3;});
+  play.st.camPitch=1.3;
+  for (let i=0;i<60 && play.st.mode==='fly' && !kneel;i++) await move(6,'KeyW','ShiftLeft','ControlLeft');
+  assert.ok(kneel>.5,'Expected a landing on one knee');
+  await move(75);
+  assert.equal(play.st.mode,'walk');
+  await page.evaluate(()=>window.__game.setMode('fly'));
+  play.suit(true);
+  await move(12,'Space');
   await page.evaluate(()=>window.__game.setMode('walk'));
   play.suit(false);
   await move(4);
   assert.deepEqual(issues,[]);
   assert.deepEqual(external,[]);
   console.log('Maximum difference',errors);
-  assert.ok(Object.hasOwn(errors,'flightMetresPerSecond'));
+  assert.ok(Object.hasOwn(errors,'flightMetresPerSecond') && Object.hasOwn(errors,'suitPose'));
   assert.ok(Math.max(...Object.values(errors))<.0001);
   assert.ok(errors.litres<1e-10,'Different fuel use at the same temperature');
   console.log('[PASS] Web and Node movement',serial);

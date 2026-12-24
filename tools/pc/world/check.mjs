@@ -168,7 +168,12 @@ try {
     await page.evaluate(()=>{delete window.__releasedW; window.__game.ui.close();});
     await page.waitForFunction(()=>!document.body.classList.contains('ui-modal'));
     let previous=0,stamp;
-    for (const {label,...look} of collection.slice(0,2)) {
+    // A ready winter avatar already wears the first preset. Reapplying
+    // identical clothes correctly reuses the outfit, so change looks twice.
+    const looks=collection.slice(0,2);
+    const initialTop=await page.evaluate(()=>window.__game.avatar?.profile?.top);
+    if (!initialTop || initialTop===looks[0].top) looks.reverse();
+    for (const {label,...look} of looks) {
       const base=await page.evaluate(async profile=>{
         const avatar=await window.__game.ensureAvatar();
         if (!await avatar.apply(profile,false)) throw Error('Cannot wear outfit');
@@ -189,7 +194,7 @@ try {
       const current=await stream.tick(!source);
       assert.equal(current.frame,changing.frame);
       const outfit=readFileSync(join(temp,'Outfit.kwo'));
-      assert.ok(stream.outfits.summary?.face);
+      assert.ok(stream.outfits.summary?.paletteBytes);
       assert.equal(current.player.outfit,stream.outfits.ready);
       assert.ok(current.player.outfit>previous);
       previous=current.player.outfit;

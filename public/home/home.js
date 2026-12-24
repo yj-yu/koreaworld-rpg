@@ -906,56 +906,6 @@ export function homeReadingAt({ seat, lie, x, z }) {
   return { x: lie.x + side * .38, z, yaw: side * PI / 2, h: lie.h };
 }
 
-// 펼친 양장본. 책등을 원점으로 표지와 종이, 인쇄면을 한 번에 만든다. 전등갓 색이 바뀌어도 발광하지 않는다.
-export function homeBook(THREE) {
-  const pos = [], rgb = [], color = new THREE.Color();
-  function quad(a, b, c, d, ink) {
-    color.set(ink);
-    for (const p of [a,b,c,c,d,a]) { pos.push(...p); rgb.push(color.r, color.g, color.b); }
-  }
-  const teal = 0x164553, thread = 0xcd9c65;
-  for (const s of [-1, 1]) {
-    const v = (x,z,y) => [s * x, .145 * x + y, z];
-    const flat = (x,X,z,Z,y,c) => quad(v(x,z,y), v(X,z,y), v(X,Z,y), v(x,Z,y), c);
-    const edge = (x,z,a,b,c) => {
-      quad(v(x,-z,a),v(x,z,a),v(x,z,b),v(x,-z,b),c);
-      for (const t of [-z,z]) quad(v(0,t,a),v(x,t,a),v(x,t,b),v(0,t,b),c);
-    };
-    // 양장 표지, 금박 테두리, 표지에 작은 달.
-    flat(0,.15,-.105,.105,0,teal); flat(0,.15,-.105,.105,.003,teal);
-    edge(.15,.105,0,.003,0x0a2530);
-    flat(.014,.018,-.105,.105,-.0005,thread);
-    flat(.139,.141,-.096,.096,-.0005,thread);
-    for (const z of [-.096,.094]) flat(.018,.139,z,z+.002,-.0005,thread);
-    if (s > 0) {
-      const moon = a => v(.078 + .023*cos(a), .025 + .023*sin(a), -.0006);
-      for (let i = 1; i < 11; i += 2) quad(moon(0),moon(i*PI/6),moon((i+1)*PI/6),moon((i+2)*PI/6),0xf2d594);
-    }
-    edge(.146,.101,.003,.006,0xc9ad86); edge(.146,.101,.006,.009,0xf5e9cc); edge(.146,.101,.009,.013,0xd2c3a3);
-    flat(0,.002,-.101,.101,.013,0xaa8d72); flat(.002,.012,-.101,.101,.013,0xdac59f); flat(.012,.146,-.101,.101,.013,0xfff3dc);
-    flat(.026,s > 0 ? .065 : .085,.073,.08,.0136,0xb45a3f);
-    for (let j = 0; j < 10; j++) {
-      const z = .052 - j*.014 - (j > 4 ? .008 : 0);
-      flat(.026, j%5 === 4 ? .073 + s*.012 : .124 + ((j+2)%3)*.003, z,z+.0022,.0136,0x827362);
-    }
-    if (s < 0) flat(.015,.024,-.123,-.1,.005,0xb5473e);
-  }
-  // 등은 타원 단면으로 감싸고 양끝을 안으로 접는다.
-  const spine = (i,z) => [.012*cos(i*PI/6), .012*.145 - .008*sin(i*PI/6), z];
-  for (let i = 0; i < 6; i++) quad(spine(i,-.105),spine(i+1,-.105),spine(i+1,.105),spine(i,.105),0x173342);
-  for (const z of [-.105,.105]) for (let i = 0; i < 6; i += 2)
-    quad([0,0,z],spine(i,z),spine(i+1,z),spine(i+2,z),0x0a2530);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos),3));
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rgb),3));
-  g.computeVertexNormals();
-  const book = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: .86, side: THREE.DoubleSide,
-  }));
-  book.name = 'home-book'; book.visible = false;
-  return book;
-}
-
 export async function createHome(G) {
   if (G.home) return G.home;
   const THREE = G.THREE, st = G.st;
@@ -1392,16 +1342,16 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     /* 가족 시민(family.js): 거리 일과와 같은 일과에서 지금 집에 있는 사람만. 이름, 나이, 성별도 거리의 그 사람과 같다 */
     const FC = F.famCitizens(me, NPC0?.citizens || [], { rest: NPC0?.rest });
     const seats = c.built.spots.filter(sp => sp.seat).sort((a, b) => (/^sofa/.test(b.id) - /^sofa/.test(a.id)));
-    const NPC = typeof G.npc === 'function' ? G.npc() : G.npc; if (!NPC?.meshes?.length) return; // 거리 시민 모델이 아직 없으면 가족도 없다
+    const NPC = typeof G.npc === 'function' ? G.npc() : G.npc; if (!NPC?.ready) return; // 거리 시민이 아직 없으면 가족도 없다
     FC.forEach(fc => {
       if (!F.famHomeAt(fc, h)) return;
       const sp = seats.shift(); if (!sp) return;
       const m = { k: fc.fam.k, l: fc.fam.l, name: fc.displayName };
-      const q = { npc: fc, guestScene: c.scene, inside: 'home', guestLow: low, id: fc.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'sit', p: random() };
+      const q = { npc: fc, guestScene: c.scene, inside: 'home', id: fc.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'sit', p: random() };
       const f = { m, q, c: fc, x: sp.seat.x, z: sp.seat.z, yaw: sp.seat.yaw, seat: sp, mode: 'sit', wait: 8 + random() * 20, t: -1e9 };
       c.fam.push(f); poseFamily(f);
     });
-    NPC.guests = c.fam.map(f => f.q); c.npcMeshes = NPC.meshes; // 거리 시민과 같은 인스턴스 메시에 같이 그린다 (npc.js drawGuests)
+    NPC.guests = c.fam.map(f => f.q); // 거리 시민과 같은 사람으로 그린다 (npc.js drawNear)
   }
   const taken = (sp, me) => (cur?.fam || []).some(f => f !== me && (f.seat === sp || f.goal?.sp === sp)) || cur?.act?.at === sp.seat;
   function goFamily(f, sp, stand) { // 자리(앉을 곳) 또는 서서 하는 곳(부엌)으로 걸어간다
@@ -1534,7 +1484,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       case 'nap': startPose('lie', lie, 5, { done: () => { apply('nap', a[0] + ' ' + a[1]); finish(T.done.nap); } }); return;
       case 'read':
         startPose(seat || lie ? 'sit' : 'stand', homeReadingAt(sp), 6, { fx: 'read', done: () => { apply('read', a[0] + ' ' + a[1]); finish(T.done.read); } });
-        c.act.book = c.book ||= homeBook(THREE);
+        c.act.book = true; // 책을 든 손과 책은 people/player.js가 보여 준다
         return;
       case 'cook': {
         const cost = LU.cookCost; startPose('stand', sp.at, 6, { lock: 1, fx: 'cook', steam: sp.steam, done: async () => { const q = await G.ensureQuests?.().catch(() => null); if (q?.addWon && q.addWon(-cost) === false) return G.toast?.(LU.t.noMoney); apply('cook', a[0] + ' ' + a[1]); c.meal = true; serveMeal(); for (const f of c.fam || []) if (f.mode !== 'walk') f.wait = min(f.wait, 0.5 + random()); /* 밥 다 됐다 부르면 바로 온다 */ finish(fill(T.done.cook, { p: cost.toLocaleString() })); } });
@@ -1611,7 +1561,6 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   }
   function endAct(done) {
     const c = cur, a = c.act; if (!a) return; c.act = null; bar.classList.remove('on'); upB.classList.remove('on'); bar.firstChild.style.transform = 'scaleX(0)';
-    if (a.book) { a.book.visible = false; a.book.removeFromParent(); }
     if (a.fx === 'cook' || a.fx === 'shower' || a.fx === 'sink') { c.steam.at = null; try { snd?.stop(); } catch {} }
     if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; }
     // place는 렌더링 좌표만 바꾸므로 활동 직전의 통로 위치가 그대로 남아 있다.
@@ -1665,15 +1614,12 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     // 두 번 그리기
     const ac = R.autoClear;
     if (person) c.scene.add(person);
-    const nm = c.fam?.length ? c.npcMeshes || [] : [];
     const draw = () => {
       origRender.call(R, scene, camera);
-      for (const m of nm) c.scene.add(m); // 가족(거리 시민과 같은 메시)을 실내 그리기에 잠깐 옮긴다
       R.autoClear = false; R.clearDepth(); origRender.call(R, c.scene, camera); R.autoClear = ac;
     };
     // WebGPU 렌더러는 겹쳐 그리는 장면들을 한 그림으로 받는다 (src/webgpu/pipeline.js)
     if (R.layers) R.layers([c.scene, scene], camera, draw); else draw();
-    for (const m of nm) G.scene.add(m);
     if (person) { G.scene.add(person); person.visible = true; }
   }
 
@@ -1694,8 +1640,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   function exit(silent, keepPos) {
     const c = cur; if (!c) return; if (c.act) { const a = c.act; c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }
     closeMenu(); bar.classList.remove('on'); bar.firstChild.style.transform = 'scaleX(0)'; upB.classList.remove('on'); try { snd?.stop(); } catch {}
-    { const N = typeof G.npc === 'function' ? G.npc() : G.npc; if (N && c.fam?.length) N.guests = []; for (const m of c.npcMeshes || []) G.scene.add(m); c.npcMeshes = null; } // 가족은 집에만 있다
-    if (c.book) { c.book.visible = false; c.book.removeFromParent(); c.book.geometry.dispose(); c.book.material.dispose(); }
+    { const N = typeof G.npc === 'function' ? G.npc() : G.npc; if (N && c.fam?.length) N.guests = []; } // 가족은 집에만 있다
     cur = null; R.render = origRender; st.home = null; if (st.seat === control) st.seat = null;
     clearMeal(); c.scene.traverse(o => { o.geometry?.dispose?.(); if (o.material && !Object.values(MATS).includes(o.material)) o.material.dispose?.(); });
     c.sun.shadow.map?.dispose(); c.env?.dispose(); c.tvS.t.dispose(); c.pcS.t.dispose();

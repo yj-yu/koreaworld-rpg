@@ -1,7 +1,8 @@
 // Same frontage, two seeds that used to emit blank upper-floor and rooftop ads.
 // Exercise worker output, including the floor and bay grid sent to the wall shader.
 import assert from 'node:assert/strict';
-import { encodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
+import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
+import { BFLAG_GLASS, encodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 
 let msg;
@@ -90,4 +91,60 @@ const office = await registered('near', 57.6, bays | (15 << 4) | 1);
 assert.equal(office.coll.find(b => b.glassLobby).fl, 15, 'full-height glass entrances keep their registered floors');
 const shop = await registered('near', 6.5, bays | (3 << 4), false);
 assert.equal(shop.coll.find(b => b.fittedRoof).fl, 3, 'unrelated fitted shops keep their registered floors');
+
+// An authored lobby owns its glazing. Procedural sills on the retained
+// parcel can stick out of the model, even when the signs sit correctly.
+await self.onmessage({ data: { type: 'init', tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
+async function lobbyBlock(deck, retain) {
+  // Two glazed lobbies, then two ordinary neighbours. Test both rendering
+  // paths, with identical low buildings as controls for the retained lots.
+  const lots = [0, BFLAG_GLASS, 0, BFLAG_GLASS].map((flags, i) => {
+    const x = 3120 + i * 40, tall = retain && i < 2;
+    return {
+      k: 3, flags, h: tall ? 73.4 : deck, hEst: tall ? 0 : 1,
+      pts: Float32Array.of(x, 3130, x + 26, 3130, x + 26, 3150, x, 3150),
+    };
+  });
+  const street = { w: 7, c: 3, flags: 0, pts: Float32Array.of(3100, 3157, 3300, 3157) };
+  const lobby = { fitted: true, corners: 4, glassLobby: true, height: lots[0].h };
+  if (retain) lobby.deck = deck;
+  const roofParts = {
+    0: { ...lobby, porch: [3133, 3151, 3.2] },
+    1: { ...lobby, porch: [3173, 3151, 3.2] },
+  };
+  const buffer = encodeChunk(6, 6, lots, [street]);
+  msg = null;
+  await self.onmessage({ data: { type: 'build', lod: 'near', buffer, roofParts } });
+  assert.equal(msg.type, 'built', msg.message);
+  return msg;
+}
+
+function openings(pack) {
+  const detail = pack.detail ?? new Float32Array(pack.pos.length / 3);
+  const it = wallFaces({ ...pack, detail });
+  let row;
+  do row = it.next(); while (!row.done);
+  const faces = row.value, walls = [];
+  for (let i = 0; i < faces.length; i += FACE) walls.push(faces.slice(i, i + FACE));
+  return walls;
+}
+
+for (const deck of [6.5, 13]) {
+  const base = await lobbyBlock(deck, false), fitted = await lobbyBlock(deck, true);
+  assert.ok(fitted.shop.pos.length && fitted.road.pos.length);
+  for (const key of ['shop', 'road', 'det', 'coll']) assert.deepEqual(fitted[key], base[key], key);
+  for (const key of ['wall', 'glass']) {
+    const before = openings(base[key]), after = openings(fitted[key]);
+    // A shop fills its first row. On a taller podium its next row
+    // starts exactly at the shop ceiling and is a separate face.
+    const count = deck === 6.5 ? 3 : 5;
+    assert.equal(before.filter(row => row[0] < 3200).length, count, key + ' without a deck');
+    assert.equal(after.length, count);
+    assert.deepEqual(after, before.filter(row => row[0] >= 3200), key + ' at the neighbours');
+    assert.deepEqual(fitted[key].uv.filter((_, i) => i % 2), base[key].uv.filter((_, i) => i % 2));
+    for (const attr of ['pos', 'norm', 'col', 'idx', 'detail']) {
+      assert.deepEqual(fitted[key][attr], base[key][attr], key + ' ' + attr);
+    }
+  }
+}
 console.log('worker-commercial-trim OK');

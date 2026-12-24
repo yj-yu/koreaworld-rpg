@@ -18,11 +18,10 @@ assert.equal(sunPhase(5.5, 37.57, 126.98, at('2026-06-21')), 'morning');
 assert.equal(sunPhase(12, 37.57, 126.98, at('2026-12-13')), 'noon');
 // 3. 같은 날 서쪽(백령도 쪽 124.7)은 해가 늦게 진다
 assert.ok(sunTimes(37.97, 124.7, at('2026-12-13')).set > sunTimes(37.97, 128.6, at('2026-12-13')).set + 0.2);
-// 4. 연결: 생활 모드 하늘, 시민 불빛
-const ui = readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8'), npc = readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8');
+// 4. 연결: 생활 모드 하늘
+const ui = readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8');
 assert.match(ui, /todIdx = \(h, la, lo\) => SKY_I\[sunPhase\(h, la, lo\)\]/);
 assert.match(ui, /ti = todIdx\(h, \.\.\.toLL\(px, pz\)\)/);
-assert.match(npc, /sp = sunPhase\(h, oLat - pz \/ kz, oLon \+ px \/ kx\)/);
 console.log('sun-times OK');
 // 5. 자전거 타는 시간대(cyclists-city dayRide)도 해를 따른다: 겨울 서울은 18:14 넘어 줄고, 여름은 예전과 같음
 {

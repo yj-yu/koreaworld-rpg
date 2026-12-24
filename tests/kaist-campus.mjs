@@ -10,7 +10,11 @@ const { landmarks } = json('scripts/regional-landmarks/reusable/kaist-campus.jso
 const world = json('public/data/world-static.json'), meta = json('public/data/landmarks-meta.json').meta, en = json('public/i18n/en.json');
 const heroes = new Map(world.heroLandmarks.map(h => [h.id, h])), metas = new Map(meta.map(m => [m.id, m]));
 const campus = landmarks.find(l => l.meta), buildings = landmarks.filter(l => !l.meta);
-assert.ok(buildings.length >= 120, 'the campus lost buildings');
+// PR #1002, fb2339c90eef38578ee12ff8f2657874103f1b5a, excluding E1.
+// Keep the original catalogue and per-file POSITION bounds independent of the packed model.
+const original = json('tests/fixtures/kaist-campus.json');
+assert.equal(buildings.length, 124);
+assert.deepEqual(buildings.map(b => b.hero.id).sort(), Object.keys(original).sort());
 // The main gate is a model of its own and brings the gatehouse (E1).
 const gate = heroes.get('daejeon-kaist-main-gate'), north = 110574, east = 111320 * Math.cos(gate.lat * Math.PI / 180);
 assert.ok(!heroes.has('kaist-e1'), 'the gatehouse would stand twice');
@@ -18,7 +22,9 @@ for (const { hero } of buildings) for (const [lat, lon] of hero.exclusionPoly) a
 assert.equal(new Set(landmarks.map(l => l.hero.name)).size, landmarks.length, 'duplicate names');
 
 const glb = readFileSync('public/' + campus.meta.glb), doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
-const nodes = new Map(doc.nodes.filter(n => n.mesh != null).map(n => [n.name, n]));
+const roots = doc.scenes[doc.scene ?? 0].nodes.map(i => doc.nodes[i]);
+assert.equal(roots.length, buildings.length, 'each building must be a scene root');
+const nodes = new Map(roots.map(n => [n.name, n]));
 assert.equal(nodes.size, buildings.length, 'one node for each building');
 assert.equal(doc.materials.length, 1, 'buildings of more than one material cannot share a draw');
 assert.deepEqual(metas.get(campus.hero.id), campus.meta, 'run register-reusable');
@@ -36,7 +42,9 @@ for (const { hero, demY, i18n } of landmarks) {
   assert.ok(hero.lat > 36.36 && hero.lat < 36.38 && hero.lon > 127.35 && hero.lon < 127.373, `${id}: off campus`);
   assert.ok(demY > 35 && demY < 125, `${id}: ground ${demY}`);
 }
-for (const { hero: { id, exclusionPoly }, demY } of buildings) {
+for (const { hero: { id, lat, lon, h, exclusionRadius, exclusionPoly }, demY } of buildings) {
+  const { bounds, ...site } = original[id];
+  assert.deepEqual({ lat, lon, h, demY, exclusionRadius, exclusionPoly }, site, `${id}: changed site or footprint`);
   assert.ok(!metas.has(id), `${id} would load a model of its own`);
   assert.ok(exclusionPoly.length >= 3);
   const n = nodes.get(id), draws = doc.meshes[n.mesh].primitives, count = doc.accessors[draws[0].indices].count, far = n.extras?.standardCount ?? count;
@@ -45,6 +53,14 @@ for (const { hero: { id, exclusionPoly }, demY } of buildings) {
   triangles += count / 3; afar += far / 3;
   // The walls start below the ground and the roof stands above it.
   const a = doc.accessors[draws[0].attributes.POSITION], [low, high] = [a.min[1], a.max[1]].map(v => campus.demY - demY + n.translation[1] + n.scale[1] * v / 32767);
+  // Undo the campus offset in metres using the original map projection. Bounds are
+  // min XYZ then max XYZ, rounded to 0.1 mm. Allow 1 mm for rounding.
+  const offset = [(lon - campus.hero.lon) * 88237.38064104556, demY - campus.demY, (campus.hero.lat - lat) * 110950];
+  assert.ok(!n.matrix && !n.rotation && a.normalized && a.componentType === 5122, `${id}: unexpected transform or POSITION format`);
+  for (const [i, v] of [...a.min, ...a.max].entries()) {
+    const axis = i % 3, local = n.translation[axis] + n.scale[axis] * v / 32767 - offset[axis];
+    assert.ok(Math.abs(local - bounds[i]) <= 0.001, `${id}: ${i < 3 ? 'min' : 'max'} ${'XYZ'[axis]} ${local} m, expected ${bounds[i]} m`);
+  }
   assert.ok(low < -1 && high > 2, `${id}: ${low} to ${high} m`);
 }
 // The ground is levelled where the models stand.

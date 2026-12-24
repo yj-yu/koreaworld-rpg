@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
 
-const el = () => ({ style: {}, firstChild: {}, lastChild: {}, classList: { contains: () => false }, append() {}, appendChild() {}, blur() {}, set textContent(v) {}, get textContent() { return ''; } });
+const el = () => ({ style: { setProperty() {} }, firstChild: {}, lastChild: {}, classList: { contains: () => false, toggle() {} }, append() {}, appendChild() {}, blur() {}, setAttribute() {}, querySelector: () => el(), set textContent(v) {}, get textContent() { return ''; } });
 globalThis.document = { createElement: el, body: el(), activeElement: null, baseURI: 'http://x/', head: el() };
 globalThis.addEventListener = () => {};
 globalThis.dispatchEvent = () => {};
@@ -58,7 +58,8 @@ console.log('[PASS] reckless driver roll (once per approach, not buses)');
 
 // 2. 시속 43 km 차에 치인 플레이어: 날아가 구르고 쓰러졌다가 일어난다. 보통 운전자는 선다
 st.pos.set(0, 0, 0);
-agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0);
+const CA = globalThis.__koopCasualties;
+agent.motion.set([0, 7, 0, 0, 0, 0, -4, 0, 1, 0], 0); // 7 m/s: 다치지만 체력이 남아 스스로 일어난다
 walk(); agent.reck = false; // 다가올 때 한 번 정한 값을 이 시험에서는 '본 운전자'로 둔다
 let lying = 0, peak = 0, maxD = 0, upAt = 0;
 for (let i = 0; i < 60 * 12; i++) {
@@ -69,16 +70,36 @@ for (let i = 0; i < 60 * 12; i++) {
   if (lying && !st.seat && !upAt) upAt = i * dt;
   assert.ok([st.pos.x, st.pos.y, st.pos.z].every(Number.isFinite));
 }
-console.log(`player hit at 12 m/s: thrown ${maxD.toFixed(1)} m, up to ${peak.toFixed(2)} m high, lay ${(lying * dt).toFixed(1)} s, up at ${upAt.toFixed(1)} s`);
-assert.ok(maxD > 4 && peak > 0.5, 'thrown by the bumper');
+console.log(`player hit at 7 m/s: thrown ${maxD.toFixed(1)} m, up to ${peak.toFixed(2)} m high, lay ${(lying * dt).toFixed(1)} s, up at ${upAt.toFixed(1)} s`);
+assert.ok(maxD > 2.5 && peak > 0.4, 'thrown by the bumper');
+assert.ok(CA.hp('player') > 20 && CA.hp('player') < 60 && !CA.list.length, 'hurt, but on their feet');
 assert.ok(lying * dt > 1.5, 'lies on the ground');
 assert.ok(upAt > 0 && Math.abs(person.rotation.x) < 1e-6 && !st.seat, 'gets up and walks again');
 assert.ok(agent.motion[2] > 0, 'a driver who saw the player stops');
-// 못 본 운전자는 치고 그대로 지나간다
-st.pos.set(0, 0, 0); agent.reck = true;
+// 12 m/s: 체력이 바닥나 쓰러진 채 구급대원을 기다린다. 들것에 실리면 몸이 따라가고, 치료가 끝나면 일어난다
+st.pos.set(0, 0, 0); CA.setHp('player', 100); agent.reck = false;
 agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0);
+const run = sec => { for (let i = 0; i < 60 * sec; i++) { const m = agent.motion; if (!(m[2] > 0)) m[6] += m[1] * dt; cj.update(dt); walk(); } };
+run(20);
+let me = CA.of('player');
+assert.ok(me && me.state === 'down' && st.seat && person.rotation.x < -1.3, 'still down after 20 s');
+assert.ok(Math.abs(Math.hypot(me.x - st.pos.x, me.z - st.pos.z) - .9) < 1e-6 && cj.f(), 'the list knows the place, and no car is taken from the ground');
+assert.ok(CA.claim(me.id, 'amb') && CA.treat(me.id, 'amb') && CA.place(me.id, 'amb', { x: 3, y: .8, z: 5, yaw: 1 })); run(.2);
+assert.ok(Math.hypot(me.x - 3, me.z - 5) < 1e-6 && Math.hypot(st.pos.x - 3 - .9 * Math.sin(1), st.pos.z - 5 - .9 * Math.cos(1)) < 1e-6 && st.pos.y === .8 && Math.abs(person.rotation.x + Math.PI / 2) < 1e-6, 'lies on the stretcher');
+CA.place(me.id, 'amb', null); run(.2); assert.ok(Math.abs(st.pos.y) < 1e-6);
+CA.finish(me.id, 'amb'); run(1.5);
+assert.ok(!st.seat && !cj.down && Math.abs(person.rotation.x) < 1e-6 && CA.hp('player') === 80, 'treated and walking again');
+// 구급차가 오지 않아도 갇히지 않고, 누워 있는 동안 순간이동하거나 날아오르면 그 자리에서 끝난다
+CA.hurt('player', 200); run(1); assert.ok(cj.down); run(46); assert.ok(!cj.down && !st.seat && CA.hp('player') >= 30, 'up alone when no ambulance comes');
+CA.hurt('player', 200); run(1); me = cj.down; CA.claim(me.id, 'amb'); st.pos.x += 500; run(.2); assert.ok(!cj.down && me.state === 'gone' && CA.hp('player') === 30);
+run(2); CA.hurt('player', 200); run(1); st.mode = 'fly'; run(.2); assert.ok(!cj.down && !CA.list.length && !st.seat); st.mode = 'walk';
+CA.setHp('player', 100); run(3); assert.ok(!st.seat);
+console.log('[PASS] player collapses, is carried and treated, and never gets stuck');
+// 못 본 운전자는 치고 그대로 지나간다
+st.pos.set(0, 0, 0);
+agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0); walk(); agent.reck = true;
 let hitRun = 0;
-for (let i = 0; i < 60 * 8; i++) { agent.motion[6] += 12 * dt; cj.update(dt); walk(); if (st.seat) hitRun = 1; }
+for (let i = 0; i < 60 * 8; i++) { agent.motion[6] += 12 * dt; cj.update(dt); walk(); if (st.seat) hitRun = 1; if (i === 200) { assert.ok(cj.down); CA.setHp('player', 100); CA.claim(cj.down.id, 1); CA.finish(CA.list[0].id, 1); } }
 assert.ok(hitRun && agent.motion[2] === 0 && !st.seat, 'hit and run, player back on foot');
 agent.reck = false;
 console.log('[PASS] player knocked down by traffic');
@@ -93,7 +114,7 @@ console.log('[PASS] player knocked down by traffic');
     a.motion.set([0, v, wait, 0, 0, 0, 0, 0, 1, 0], 0);
     if (mode === 'skid') { a.skid = { vx: 0, vz: v }; a.motion[1] = 0; a.motion[2] = 2; }
     if (mode === 'parked') parked.push(a); else __game.traffic.agents = [a];
-    st.pos.set(px, 0, pz); st.vy = 0; st.onGround = true; st.bike = bike; let hit = false, inside = false, fell = false, dropped = false;
+    CA.setHp('player', 100); st.pos.set(px, 0, pz); st.vy = 0; st.onGround = true; st.bike = bike; let hit = false, inside = false, fell = false, dropped = false;
     st.dropBike = () => { fell = dropped = true; st.bike = false; };
     for (let t = 0; t < sec && !hit && !fell; t += dt) {
       if (!wait) a.motion[6] += v * dt;
@@ -103,7 +124,7 @@ console.log('[PASS] player knocked down by traffic');
       if (!hit && !fell && Math.abs(st.pos.x) < wid / 2 + 0.3 && Math.abs(st.pos.z - a.motion[6]) < len / 2 + 0.3) inside = true;
     }
     parked.length = 0; __game.traffic.agents = []; velVec.set(0, 0, 0); st.bike = false;
-    for (let i = 0; i < 60 * 12 && (st.seat || fell); i++) { st.onGround = true; cj.update(dt); walk(); fell &&= i < 60; }
+    for (let i = 0; i < 60 * 12 && (st.seat || fell); i++) { st.onGround = true; if (cj.down) { CA.claim(cj.down.id, 1); CA.finish(cj.down.id, 1); } cj.update(dt); walk(); fell &&= i < 60; }
     assert.ok(!st.seat);
     if (!hit) assert.ok(!inside, 'the body still blocks');
     return hit || dropped;
@@ -170,7 +191,19 @@ for (let i = 0; i < 60 && !flew; i++) {
 }
 assert.ok(flew, 'pulled-out driver knocked over by the player car');
 assert.ok(added.length > before && added.at(-1)[0] >= 1, 'wanted rises for hitting a person');
-console.log('[PASS] pulled-out driver can be run over');
+// 크게 다친 경찰관: 목록에 오르고, 들것을 따라가고, 치료받으면 일어나 걸어간다
+{
+  let d = CA.list[0]; assert.ok(d && d.who === 'officer' && d.state === 'down');
+  const o = scene.getObjectByName('carjack-driver');
+  for (let i = 0; i < 60 * 30; i++) cj.update(dt);
+  assert.ok(o.parent && o.rotation.x < -1.3 && CA.list[0] === d, 'waits for the paramedics');
+  CA.claim(d.id, 'amb'); CA.treat(d.id, 'amb'); CA.place(d.id, 'amb', { x: d.x, y: 1, z: d.z, yaw: 2 }); cj.update(dt);
+  assert.ok(o.position.y === 1 && Math.abs(o.rotation.y - 2) < 1e-9);
+  CA.place(d.id, 'amb', null); for (let i = 0; i < 30; i++) cj.update(dt); assert.ok(o.position.y < .2);
+  CA.finish(d.id, 'amb'); const x0 = o.position.clone(); for (let i = 0; i < 60 * 4; i++) cj.update(dt);
+  assert.ok(Math.abs(o.rotation.x) < 1e-6 && o.position.distanceTo(x0) > 1.5 && !CA.list.length, 'gets up and walks off');
+}
+console.log('[PASS] pulled-out driver can be run over, lies there, is treated and walks away');
 
 // 4. 뛰어 쫓는 경찰관은 거리 시민 아바타를 입는다
 const { createPoliceFoot } = await import('../public/traffic-ext/police-foot.js');
@@ -193,6 +226,24 @@ for (const d of doubles) {
   assert.ok(d.poses.some(p => p.speed > 1), 'runs with the citizen walk cycle');
 }
 assert.ok(!ofc.some(o => o.children.some(c => c.isMesh)), 'no primitive body when the avatar loads');
+// 쓰러진 플레이어는 붙잡지 않고 두 걸음 떨어져 지킨다
+{
+  const meDown = CA.collapse({ who: 'player', key: 'player', pos: { x: 30, y: 0, z: 0, yaw: 0 } });
+  for (let i = 0; i < 60 * 6; i++) { pf.frame(dt, 30, 0, 0, 5, null); assert.ok(!pf.hold && !pf.stunned); }
+  assert.ok(pf.officers.every(o => Math.hypot(o.x - 30, o.z) > 1.2), 'guards at a distance');
+  CA.claim(meDown.id, 1); CA.finish(meDown.id, 1); CA.setHp('player', 100);
+  let held = 0; for (let i = 0; i < 60 * 3; i++) { pf.frame(dt, 30, 0, 0, 1, null); held ||= !!pf.hold; }
+  assert.ok(held, 'caught once treated');
+}
+// 터진 차 곁의 경찰관은 쓰러지고, 병원으로 실려 가면 사라진다
+{
+  const [a, b] = pf.officers; CA.blast(a.x, 0, a.z); pf.frame(dt, 14, 0, 0, 1, null);
+  const e = a.ca; assert.ok(e && CA.list.includes(e) && e.who === 'officer');
+  for (let i = 0; i < 60 * 25; i++) pf.frame(dt, 14, 0, 0, 1, null);
+  assert.ok(pf.officers.includes(a), 'not cleared away while waiting');
+  CA.claim(e.id, 2); CA.finish(e.id, 2, { away: true }); pf.frame(dt, 14, 0, 0, 1, null);
+  assert.ok(!pf.officers.includes(a) && pf.officers.includes(b) || pf.officers.length < 2);
+}
 pf.dispose();
 assert.ok(doubles.every(d => d.gone), 'avatars released');
 console.log('[PASS] officers on foot wear the citizen avatar');

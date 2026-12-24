@@ -67,7 +67,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
   const { char, restore, refresh } = charring();
 
   function reset() {
-    warned = 0; wreckT = 0; left = false; restore();
+    warned = 0; wreckT = 0; left = false; lastX = NaN; restore(); // 바꿔 탄 차는 옮겨 온 것이 아니다. 상한 거리 차를 빼앗으면 상한 그대로다
     const c = car(); if (!c) return;
     c.hp = 100; c.wrecked = false; c.fire = 0; clock.wet = clock.steam = 0; clock.tended = false;
   }
@@ -97,7 +97,9 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
     c.wrecked = true; c.hp = 0; wreckT = 0; left = false; clock.wet = 0;
     if (c.smoke || st.mode !== 'drive') c.speed = 0;
     blast(c.pos, c.boat, floorOf(c), spec?.()?.length);
+    if (!c.boat) globalThis.__koopStreetEvents?.post('blast', c.pos.x, c.pos.z, { y: c.pos.y, who: c }); // public/npc/street-events.js
     if (c.boat) return say('boom');
+    globalThis.__koopCasualties?.blast(c.pos.x, c.pos.y, c.pos.z); // 가까운 사람이 다친다(life/casualties.js)
     // 연료가 한꺼번에 타도 1톤 넘는 차체는 높이 뜨지 않는다. 바퀴가 들썩이는 정도(약 20 cm, 추정)
     if (!(c.agl > 1)) c.vy = max(c.vy || 0, 2);
     say('boom');
@@ -209,6 +211,23 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
     mine() { const c = car(); return c?.pos && !c.boat && c.pos.y > -1000 ? { x: c.pos.x, y: c.pos.y, z: c.pos.z, strength: flameOf(c, wreckT, clock), length: spec?.()?.length || 4.6, wrecked: !!c.wrecked, aloft: c.agl > 1 } : null; },
     tendMine(on) { clock.tended = on; },
     douseMine: part => douse(car(), wreckT, clock, part),
+    /** 탈것이 아닌 불: 건물 앞면(바깥쪽 nx, nz)의 1층 창에서 나오는 불길, 연기, 물이 닿으면 김. f { x, y, z, nx, nz, yaw, length, height, strength, wet 물이 닿고 있는가 } */
+    blaze(f, dt) {
+      const tx = sin(f.yaw || 0), tz = cos(f.yaw || 0), nx = f.nx || 0, nz = f.nz || 0, k = f.strength, lean = (low() ? 1.7 : 1) * fx.crowd(), H = f.height || 3, floor = f.y;
+      const spot = () => { const a = (random() - .5) * f.length, o = .45 + random() * .4; return [f.x + tx * a + nx * o, f.y + H * (.35 + .35 * random()), f.z + tz * a + nz * o]; };
+      f.fireT = (f.fireT || 0) - dt; f.emitT = (f.emitT || 0) - dt;
+      if (k > 0) fx.flat(KIND.glow, f.x + nx * 2, f.y, f.z + nz * 2, 9, 0xff6a1c, 1.6, k * (.05 + .75 * night) * (.82 + .18 * random()));
+      for (let i = 0; k > 0 && f.fireT <= 0 && i < 4; i++) {
+        f.fireT += .036 * lean / max(.25, k);
+        const [x, y, z] = spot(), h = (.8 + .7 * k) * (.7 + random() * .7);
+        fx.emit(x, y + h * .4, z, nx * .5 + (random() - .5) * .4, 1.2, nz * .5 + (random() - .5) * .4, { kind: KIND.flame, s0: h * .85, s1: h * .65, tall: 1.4, life: .62, a: .9, heat: .75 + .4 * k, up: 2.2, drag: 1.6, floor });
+      }
+      for (let i = 0; k > 0 && f.emitT <= 0 && i < 3; i++) {
+        f.emitT += .1 * lean / max(.4, k); const [x, , z] = spot(), pale = f.wet && random() < .5;
+        fx.emit(x, f.y + H * .85, z, nx * 1.1 + (random() - .5) * .5, 1.8 + k, nz * 1.1 + (random() - .5) * .5, pale ? { c: 0xe6eaec, s0: .4, s1: 2.6, life: 2.6, a: .42, up: 1.6, drag: 1.2, floor } : { c: 0x24211f, s0: .7, s1: 3.6, life: 5.6, a: .6, pale: .7, up: 2.2, drag: .9, floor });
+      }
+      f.fireT = max(f.fireT, -.05); f.emitT = max(f.emitT, -.05);
+    },
     blast: r => blast(r, r.boat, r.y, r.length), unseen, charring,
   };
 

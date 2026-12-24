@@ -228,6 +228,7 @@ globalThis.__koopLib = { THREE, Dist, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, s
   svJ:(key,value)=>{if(key.endsWith('.mem')) savedBook=JSON.parse(JSON.stringify(value)); else svJ(key,value);},
   n3, getSh, loadGlbGeometries, wanted, lifeText, FleetSpecs, T3: { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } };
 const { createNpcManager } = await import('../public/npc/npc.js');
+const { farWalkers } = await import('./helpers/far-walkers.mjs');
 // a camera for the citizens' out-of-view checks (borrowed people appear only where it does not look)
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3000); camera.position.set(st.pos.x, st.pos.y+1.7, st.pos.z); camera.lookAt(st.pos.x, st.pos.y+1.7, st.pos.z - 10); camera.updateMatrixWorld();
 const weather = weatherRun ? { mode: 'rain', liveData: {tempC:-6} } : { mode:'clear' };
@@ -237,7 +238,7 @@ let plazaLow = false;
 // same time on fast and slow machines. Use the real clock for the walk.
 let setupMs = 0;
 const setupClock = hongdae && mock.method(performance, 'now', () => setupMs += .04);
-const npc = createNpcManager(scene, camera, () => null, manifest, hAt, cAt, streamer, coll, st, env, weather, () => weatherRun || plazaLow, () => {});
+const npc = createNpcManager(scene, camera, () => null, manifest, hAt, cAt, streamer, coll, st, env, weather, () => weatherRun || plazaLow, () => {}, farWalkers);
 // Do not advance the frame between a confirmed crossing and these checks.
 const destination = { x: 24000, z: -86000 };
 function checkArrival() {
@@ -249,7 +250,6 @@ function checkArrival() {
   assert.equal(npc.inNorth, true);
   assert.equal(npc.active.length + npc.crowd.length, 0);
   assert.equal(npc.nearest, null);
-  assert.ok(npc.meshes.every(m => !m.visible && !m.count));
   assert.equal(npc.openDrawer(), false);
   assert.equal(npc.interactNearest(), false);
   delete streamer.korea;
@@ -1084,20 +1084,6 @@ if(hongdae){
 }
 
 for (let i=0; i<100; i++) step();
-if (!process.argv[2]) {
-  // No renderer has cleared the pending ranges in these 100 frames.
-  // The last complete batch must replace, not append to, earlier writes.
-  const visible = npc.meshes.filter(m => m.visible);
-  assert.ok(visible.some(m => m.count > 0 && m.count < m.instanceMatrix.count));
-  for (const m of visible) {
-    const { aAnim, aFade, aLk } = m.geometry.attributes;
-    for (const a of [m.instanceMatrix, m.instanceColor, aAnim, aFade, ...(aLk ? [aLk] : [])]) {
-      assert.ok(a.version > 0);
-      const ranges = m.count === a.count ? [] : [{ start: 0, count: m.count * a.itemSize }];
-      assert.deepEqual(a.updateRanges, ranges);
-    }
-  }
-}
 const chains=npc.walkNets.flatMap(n=>n.chs);
 const end=(c,e)=>e ? c.p.slice(-2) : c.p.slice(0,2);
 const order=new Map(chains.map((c,i)=>[c,i]));
@@ -1749,7 +1735,7 @@ if (!process.argv[2]) {
   // Rebuild the street roster after the one-friend walk above.
   st.pos.set(X,hAt(X,Z),Z);
   npc.update(1/30,st.pos,env.tod,'clear');
-  assert.ok(npc.active.length && npc.crowd.length && npc.meshes.some(m => m.visible && m.count));
+  assert.ok(npc.active.length && npc.crowd.length && npc.active.some(a => npc.visualPose(a)));
   checkArrival();
   npc.update(1/30,st.pos,env.tod,'clear');
   assert.ok(npc.active.length && npc.crowd.length);

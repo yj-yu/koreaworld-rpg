@@ -3,7 +3,8 @@
 // the earlier people had; who wears them is an estimate. Plain node: node tests/people-winter-extras.mjs
 import { citizenAvatar } from '../public/npc/citizen-avatar.js';
 import { lookFrom } from '../public/people/wardrobe.js';
-import { castLooks } from '../public/people/walkers.js';
+import { castLooks, memberFor, outerKind } from '../public/people/walkers.js';
+import { lookFor } from '../public/npc/citizen-avatar.js';
 import { beanieShare, maskShare, scarfShare } from '../public/npc/walk-style.js';
 
 let bad = 0;
@@ -68,6 +69,58 @@ ok(!role.props.some(x => /scarf|beanie|mask|crossbody/.test(x.name)), 'a uniform
 const cast = castLooks(ARCHS.map(id => ({ id })), 1, { season: 'w' }), names = cast.flatMap(m => m.look.props.map(p => p.name)), n = k => names.filter(x => x === k).length;
 ok(n('scarf') >= 3 && n('beanie') >= 2 && n('mask') >= 2 && n('crossbody') >= 3, `the far crowd's cast of ${cast.length}: ${n('scarf')} scarves, ${n('beanie')} knitted hats, ${n('mask')} masks, ${n('crossbody')} bags across the chest`);
 
+// ---- a far walker's shape follows the kind of outer layer its colour was chosen for (people/walkers.js memberFor): quilted shapes
+// take the colours of padded jackets, wool coats those of coats. Seeds as the street hands them out, 600 per kind of citizen.
+{
+  const mixed = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return (n ^ n >>> 13) >>> 0; }; let all = 0, off = 0, was = 0, both = 0, offBoth = 0, padded = 0, wanted = 0;
+  for (const id of ARCHS) { const pool = cast.filter(m => m.arch === id), kinds = new Set(pool.map(m => outerKind(m.look.dye.top)));
+    for (let i = 0; i < 600; i++) { const seed = mixed(i * 2654435761 + id.length * 97 + 13), want = lookFor(null, id, seed, 1.68).look.outer, m = memberFor(pool, seed, want), k = outerKind(m.look.dye.top), k0 = outerKind(pool[mixed(seed) % pool.length].look.dye.top);
+      all++; if (k && k !== want) off++; if (k0 && k0 !== want) was++; if (k === 'puffer') padded++; if (want === 'puffer') wanted++; if (kinds.has('puffer') && kinds.has('coat')) { both++; if (k && k !== want) offBoth++; } } }
+  const pc = x => (x / all * 100).toFixed(1) + '%';
+  ok(offBoth === 0 && both > all * .5, `where the cast of a kind of citizen has both a padded shape and a coat (${pc(both)} of walkers), none wears the colour of the other`);
+  ok(off === 0 && was > all * .1, `far walkers whose shape and colour disagree: ${pc(was)} drawn blindly, ${pc(off)} now`);
+  // every kind of citizen that wears padded jackets has a wool coat in its winter cast too, at both sizes of the cast, and the cast is no larger for it
+  for (const share of [1, .6]) { const c = castLooks(ARCHS.map(id => ({ id })), share, { season: 'w' }), lacking = ARCHS.filter(id => { const k = c.filter(m => m.arch === id).map(m => outerKind(m.look.dye.top)); return k.includes('puffer') && !k.includes('coat'); }), young = c.filter(m => /youth/.test(m.arch)), wool = young.filter(m => outerKind(m.look.dye.top) === 'coat').length / young.length;
+    ok(!lacking.length && c.length === (share === 1 ? 59 : 35) && wool >= .15 && wool <= .3 && new Set(c.map(m => m.arch + m.k)).size === c.length, `a cast of ${c.length}: no kind of citizen is without a coat shape${lacking.length ? ' (' + lacking + ')' : ''}, ${(wool * 100).toFixed(0)}% of the young cast wear one`); }
+  ok(JSON.stringify(castLooks(ARCHS.map(id => ({ id })), 1, { season: 'm' }).map(m => m.look.dye.top)) === JSON.stringify(castLooks(ARCHS.map(id => ({ id })), 1, { season: 'm', temp: 15 }).map(m => m.look.dye.top)) && castLooks([{ id: 'kr-youth-m' }], 1, { season: 's' }).length === 9, 'outside winter the cast is untouched');
+  ok(Math.abs(padded - wanted) / all < .12, `padded shapes ${pc(padded)} of far walkers, padded colours ${pc(wanted)}: the share of padded jackets stays what the profiles say`);
+  const mild = castLooks([{ id: 'kr-office-f' }], 1, { season: 'm' }), free = Array.from({ length: 200 }, (_, i) => mixed(i * 7919 + 5));
+  ok(free.every(sd => memberFor(mild, sd, undefined) === mild[mixed(sd) % mild.length]), 'outside winter, and for a wardrobe that names no outer layer, the shape is drawn as before');
+}
+
+// ---- the canvas bag on a shoulder hangs as cloth (people/props.js sack): seams at the sides, a mouth the straps pull together, a
+// rounded lower third. It was a board of one thickness. The same box of points, so no triangle more.
+{
+  const { HELD } = await import('../public/people/props.js'), calls = [], B = { ink: () => B, shade: () => B, tube: (path) => { calls.push(['tube', path]); return B; }, box: (o, size, r, f) => { calls.push(['box', o, size, r, f]); return B; } };
+  HELD.tote[1](B); const boxes = calls.filter(c => c[0] === 'box'), [, o, [w, h, d], , f] = boxes[0] || [0, 0, [0, 0, 0]], deep = (x, t) => f([x, (t - .5) * h, d / 2])[2] - f([x, (t - .5) * h, -d / 2])[2];
+  ok(boxes.length === 1 && typeof f === 'function', 'the bag is still one box of points, now shaped');
+  if (f) {
+    const belly = deep(0, .28), mouth = deep(0, 1), seam = Math.max(deep(w / 2, .28), deep(-w / 2, .28)), ends = calls.filter(c => c[0] === 'tube').map(c => c[1][0]);
+    ok(belly > .09 && belly < .13 && mouth < belly * .5 && mouth > .02, `it is ${(belly * 100).toFixed(1)} cm deep where it is full and ${(mouth * 100).toFixed(1)} cm at the mouth`);
+    ok(seam < .025, `and ends in a seam at either side (${(seam * 100).toFixed(1)} cm), not in a wall`);
+    ok(f([0, -h / 2, 0])[1] < f([w / 2, -h / 2, 0])[1] - .01 && f([w / 2, h / 2, 0])[1] < f([0, h / 2, 0])[1] - .02, 'the bottom sags in the middle and the top corners drop away from the straps');
+    ok(ends.length === 2 && ends.every(p => Math.abs(Math.abs(p[2]) - deep(p[0], 1) / 2) < .004 && Math.abs(p[1] - (o[1] + f([p[0], h / 2, 0])[1])) < .012), 'the straps start on the two edges of the mouth');
+  }
+}
+
+// ---- a padded jacket is matt cloth, not polished leather (people/people.js shellRough): with the low winter sun the glint on its
+// tubes outshone its dye, so khaki read bright olive and black read grey. The glint of the standard material (GGX, as three.js
+// counts it) where it is strongest, against the cloth's own colour, for the sun 25 degrees up and seen from eye height.
+{
+  const fs = await import('node:fs'), { createStore, createShelf } = await import('../public/people/pack.js'), { shellRough } = await import('../public/people/people.js');
+  const packs = 'public/people-packs/', read = f => { const b = fs.readFileSync(f.replace(/\?.*/, '')); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, store = createStore(packs, async f => read(f), { shelf: createShelf(packs, async f => read(f)) });
+  const pieces = {}; for (const n of ['puffer', 'puffer-long', 'puffer-short', 'puffer-light', 'vest', 'coat', 'windbreaker', 'vest-knit', 'derby']) pieces[n] = await store(n + '-f');
+  const padded = ['puffer', 'puffer-long', 'puffer-short', 'puffer-light', 'vest'], rest = ['coat', 'windbreaker', 'vest-knit', 'derby'];
+  ok(padded.every(n => pieces[n].fx.weave === 'nylon' && shellRough(pieces[n]) >= .7 && shellRough(pieces[n]) <= .8), `padded shells are matt: roughness ${padded.map(n => shellRough(pieces[n])).join(', ')} (the packs say ${pieces.puffer.fx.rough})`);
+  ok(rest.every(n => shellRough(pieces[n]) === pieces[n].fx.rough), 'wool, knit, a windbreaker and shoe leather keep the finish of their packs');
+  // peak of the glint (half vector on the normal) over the diffuse colour, both under the same sun: D F V / (albedo / pi)
+  const glint = (rough, albedo, deg = 65) => { const a = rough * rough, c = Math.cos(deg * Math.PI / 180), D = 1 / (Math.PI * a * a), V = .5 / (2 * c * Math.sqrt(a * a + (1 - a * a) * c * c)), F = .04 + .96 * (1 - c) ** 5; return D * F * V / (albedo / Math.PI); };
+  const lin = h => [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), lum = h => { const [r, g, b] = lin(h); return .2126 * r + .7152 * g + .0722 * b; };
+  const was = pieces.puffer.fx.rough, now = shellRough(pieces.puffer), khaki = lum('#4d4f3c'), black = lum('#17181b');
+  ok(glint(now, khaki) < glint(was, khaki) / 3 && glint(now, black) < glint(was, black) / 3, `the strongest glint on khaki was ${glint(was, khaki).toFixed(1)} times its colour and is ${glint(now, khaki).toFixed(1)} now, on black ${glint(was, black).toFixed(0)} and ${glint(now, black).toFixed(0)} times`);
+  ok(glint(now, khaki) > glint(.92, khaki), 'a padded shell still shines more than a wool coat');
+}
+
 // ---- at night a scarf, a hat or a bag is lit like the coat under it (people/batch.js): the same lamps and the same light of the city
 {
   const THREE = await import('three'), { createBatches } = await import('../public/people/batch.js');
@@ -78,6 +131,9 @@ ok(n('scarf') >= 3 && n('beanie') >= 2 && n('mask') >= 2 && n('crossbody') >= 3,
   const cloth = built('cloth'), prop = built('prop'), fill = /reflectedLight\.indirectDiffuse \+= diffuseColor\.rgb \* uCity[^;]*;/, same = fill.exec(cloth.sh.fragmentShader)?.[0];
   ok(!!same && fill.exec(prop.sh.fragmentShader)?.[0] === same && prop.sh.uniforms.uCity === cloth.sh.uniforms.uCity, 'worn things take the same light of the city at night as cloth');
   ok('GLOW_BODY' in cloth.m.defines && 'GLOW_BODY' in prop.m.defines, 'and the street lamps light them from the side, as they light a body');
+  // the shade of a fold or of the seam between two padded tubes closes off sheen and glint, not only the cloth's colour
+  const seam = /float seam = smoothstep\(([\d.]+), 1\., vColor\.g\); reflectedLight\.directSpecular \*= seam; reflectedLight\.indirectSpecular \*= seam;/.exec(cloth.sh.fragmentShader);
+  ok(!!seam && +seam[1] > .5 && +seam[1] < .775 && cloth.sh.fragmentShader.indexOf(seam[0]) > cloth.sh.fragmentShader.indexOf('#include <lights_fragment_end>'), 'in a seam the sheen of the sky and the glint of the sun go out with the fold shade (which is .775 at its darkest, 1 and more on open cloth)');
 }
 
 console.log(bad ? `people-winter-extras: ${bad} failed` : 'people-winter-extras: ok');

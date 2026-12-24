@@ -288,7 +288,9 @@ const PLAIN = { '김병호\u00b7김삼열 IT융합 빌딩': ['김병호 김삼�
   '롯데-카이스트 R&D 센터': ['연구개발센터', 'R&D Center'], '크래프톤SoC빌딩': ['SoC빌딩', 'SoC Building'], '캘리포니아 베이커리&카페': ['베이커리 카페', 'Bakery Cafe'] };
 const EN = { E2: 'Industrial Management Building', 'E2-1': 'Knowledge Service Engineering', '폐기물 처리장 및 냉각가스 보관소': 'Waste and Coolant Gas Storage' };
 
-// The levelled ground on the 10 m terrain grid: [tile x, tile z, anchor cell, [[offset, rise in dm]], needs DEM].
+// How much higher the streamed elevation (Terrarium) reads here than the survey of the campus game: the middle of 200 points.
+const DATUM = 3.7;
+// The levelled ground on the 10 m terrain grid: [tile x, tile z, anchor cell, [[offset, rise in dm]], needs DEM, river bed, beach, height of the anchor].
 function terrainPads(data, terrain, plans, KX, KZ) {
   const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin, N = 105, EDGE = 13;
   const { n, v } = data.hm, [x0, z0, x1, z1] = data.bounds;
@@ -320,7 +322,7 @@ function terrainPads(data, terrain, plans, KX, KZ) {
     }
     if (!cells.length || !free.length) continue;
     const [anchor, y] = free.sort((a, b) => a[2] - b[2])[0];   // open, level and untouched ground
-    out.push([tx, tz, anchor, cells.map(([q, h]) => [q - anchor, Math.round((h - y) * 10)]), 1]);
+    out.push([tx, tz, anchor, cells.map(([q, h]) => [q - anchor, Math.round((h - y) * 10)]), 1, [], [], +(y + DATUM).toFixed(2)]);
   }
   return out;
 }

@@ -19,7 +19,7 @@ const { sharedOrder } = await import('../public/npc/bond-greeting.js');
 
 // 가짜 시민 명단: 나이 고르게, 절반은 지금(12~13시) 점심 일과
 const citizens = Array.from({ length: 160 }, (_, i) => ({ uuid: 'c' + i, displayName: '시민' + i, age: 8 + (i * 7) % 80, sex: i % 2 ? '남자' : '여자', plan: i % 2 ? [[12, 13, 'lunch_local', 'work']] : [[9, 18, 'work_focus', 'work']] }));
-const mkN = () => ({ pool: () => citizens, citizens, meshes: [], guests: [], guestOnly: false, open: false, opened: null, openDrawer(u) { this.opened = u; } });
+const mkN = () => ({ pool: () => citizens, citizens, guests: [], guestOnly: false, open: false, opened: null, openDrawer(u) { this.opened = u; } });
 const board = J.board.food.map(r => [r[0], r[1]]);
 function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
   const kind = J.rooms[sk], room = buildInterior(THREE, kind, name, J.menu[kind], sk, { real: true, board }), N = opts.N || mkN();
@@ -35,7 +35,7 @@ function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
   assert.equal(room.seats.length, 28, '7 four-seat tables');
   assert.ok(!room.group.children.some(o => o.isInstancedMesh && o.geometry.type === 'SphereGeometry'), 'no sphere-doll people in real mode');
   assert.ok(room.group.children.some(o => o.isPointLight), 'interior point lights exist');
-  const r2 = buildInterior(THREE, 'conv', 'y', [], 'conv', { real: true }), mOf = r => r.group.children.find(o => o.isInstancedMesh).material;
+  const r2 = buildInterior(THREE, 'cafe', 'y', [], 'cafe', { real: true }), mOf = r => r.group.children.find(o => o.isInstancedMesh).material;
   assert.equal(mOf(room), mOf(r2), 'rooms share one material, so re-entering does not recompile shaders'); r2.dispose(); assert.ok(!mOf(room).__disposed, 'shared material kept');
   assert.ok(!buildInterior(THREE, 'rest', 'z', [], 'food', { real: true, low: true }).group.children.some(o => o.isPointLight), 'phones get no interior point lights');
   const old = buildInterior(THREE, 'rest', 'x', [], 'food');
@@ -166,7 +166,6 @@ function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
   // 점심에 세 명씩 와도 폰의 착석 손님은 여덟 명 이하. 이미 들어온 일행의 자리는 누를 수 없다.
   const busy = visit({ low: true, J: { ...J, crowd: { food: [[0, 24, .95]], party: { food: [0, 0, 1] } } } });
   assert.equal(busy.sp.info().seated, 8);
-  assert.ok(busy.N.guests.every(q => q.guestLow));
   assert.ok(!busy.sp.taken(...s), 'other tables were available at opening');
   const used = busy.room.seats.find(a => busy.sp.taken(...a));
   assert.equal(busy.sp.sit(...used), false);
@@ -242,7 +241,7 @@ function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
   assert.match(src, /shopPeople\(\{ occupied: seatAt/);
   assert.match(src, /shop-people\.js'.*\.href \+ retry\)\.catch\([\s\S]*?peopleMod = null/);
   assert.match(src, /orderSeat\(/); assert.match(src, /T\.exitPay/); assert.match(src, /tabShort/);
-  assert.match(src, /shopPeople\(/); assert.match(src, /rs\.add\(m\)/); assert.match(src, /people\?\.taken/);
+  assert.match(src, /shopPeople\(/); assert.match(src, /people\?\.taken/);
   assert.match(fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8'), /guestOnly \|\|/);
 }
 // Only a diner currently in conversation waits through the departure tick.
@@ -573,10 +572,11 @@ function displayRoute(room) {
   for (const [x,z] of [room.door,room.counter,...room.spots]) {
     assert.ok(seen.has(Math.round(x*10)*1000+Math.round(z*10)), room.kind+' unreachable fixture '+[x,z]);
   }
-  const goods=room.group.children.find(o=>o.isMesh && o.geometry.attributes.color && !o.isInstancedMesh);
+  const meshes=[]; room.group.traverse(o=>{ if (o.isMesh) meshes.push(o); });
+  const goods=meshes.find(o=>o.geometry.attributes.color && o.geometry.index && !o.isInstancedMesh);
   assert.ok(goods?.geometry.index && goods.layers.isEnabled(LAYER));
   assert.ok(goods.geometry.attributes.position.array.every(Number.isFinite));
-  const triangles=room.group.children.reduce((n,o)=>n+(o.isMesh?o.geometry.index.count/3*(o.isInstancedMesh?o.count:1):0),0);
+  const triangles=meshes.reduce((n,o)=>n+o.geometry.index.count/3*(o.isInstancedMesh?o.count:1),0);
   return triangles;
 }
 
@@ -589,7 +589,8 @@ for (const sk of ['food','cafe','conv','meat','bakery','flower']) {
     const a = build(x, true), b = build(x, false);
     assert.deepEqual(a.seats, b.seats);
     assert.deepEqual(a.solid, b.solid);
-    assert.equal(a.group.children.filter(o => o.isMesh).length, { cafe: 6, conv: 4, rest: 8, bakery: 6, flower: 5 }[kind]);
+    if (a.till) { const kit = []; a.group.traverse(o => { if (o.isMesh) kit.push(o); }); assert.ok(kit.length <= 12, sk + ' is few draws: ' + kit.length); assert.ok(kit.every(o => o.layers.isEnabled(LAYER))); assert.ok(a.group.children[0].userData.triangles < 150000); }
+    else assert.equal(a.group.children.filter(o => o.isMesh).length, { cafe: 6, rest: 8 }[kind]);
     if (sk==='bakery' || sk==='flower') {
       assert.deepEqual(a.spots,b.spots);
       assert.deepEqual(a.counter,b.counter);
@@ -597,7 +598,7 @@ for (const sk of ['food','cafe','conv','meat','bakery','flower']) {
       // over the exit when returning from a florist's wrapping counter.
       if (sk==='flower') assert.ok(Math.hypot(a.counter[0]-a.door[0],a.counter[1]-a.door[1]) > 1.8);
       const mobile=displayRoute(a), desktop=displayRoute(b);
-      const [mobileCap, desktopCap] = sk==='flower' ? [14000,25000] : [10500,19000];
+      const [mobileCap, desktopCap] = [100000,150000];
       assert.ok(mobile < mobileCap && desktop < desktopCap && mobile < desktop, [mobile,desktop].join('/'));
     }
     layouts.add(JSON.stringify(a.solid));
@@ -632,9 +633,11 @@ for (const [name,menu] of [
     assert.ok(a.spots.every(v=>v[2]==='wash'));
     assert.equal(a.cast.filter(c=>c.role==='staff').length,menu==='coin'?0:1);
     assert.ok(Math.hypot(a.counter[0],a.counter[1]-a.door[1])>1.8);
-    assert.ok(a.group.children.filter(o=>o.isMesh).length<=5);
+    // a kit room: one draw per material
+    let draws=0; a.group.traverse(o=>{ if (o.isMesh) { draws++; assert.ok(o.layers.isEnabled(LAYER)); } });
+    assert.ok(draws<=12, name+' draws '+draws);
     const mobile=displayRoute(a),desktop=displayRoute(b);
-    assert.ok(mobile<9000 && desktop<12000 && mobile<desktop, [name,mobile,desktop].join('/'));
+    assert.ok(mobile<40000 && desktop<50000 && mobile<desktop, [name,mobile,desktop].join('/'));
     layouts.add(JSON.stringify(a.solid));
     a.dispose(); b.dispose();
   }

@@ -10,6 +10,7 @@
 //   paint and pierced vent blocks. The depth also carries a number that tells the pieces apart.
 //   Shop backs (shop-ac.js): a depth of 343.7 mm is a galvanised sheet duct with flanged joints 0.9 m apart.
 //   Service drops (drop-fittings.js): a depth of 27.3 mm is a coil of spare telephone cable tied up on the wall.
+//   Doors (house-walls.js): a depth of 187.3 mm is a pair of glass door leaves: the lobby behind it, the sky in the glass, a frosted strip at eye height.
 //   After dark some of the barred windows are lit: four to six tenths of the share of the front windows of the same hour (wet rooms are used for
 //   minutes, kitchens longer; the shares are 추정). The light of the room stands behind the obscured glass, the bars stay dark.
 // Brick 190 x 57 mm and block 390 x 190 mm faces with 10 mm joints. Tones are by eye (추정).
@@ -41,6 +42,7 @@ const SIDE = `
 uniform float uBoxNight;
 uniform float uBoxHomes;
 vec3 boxLit = vec3(0.);
+float boxWorn = 1.; // 0 on glass: no rust and chipped paint (box-pool.js)
 float sideH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float sideN(vec2 p) {
   vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f);
@@ -170,6 +172,23 @@ if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
     c *= mix(1., .4, 1. - smoothstep(.012, .012 + aa, abs(y - .85)));
     diffuseColor.rgb = mix(c, diffuseColor.rgb * 1.25, 1. - smoothstep(.014, .014 + aa, abs(y - .88)));
   }
+  if (abs(vBxS.z - .1873) < .0002 && abs(vBxN.z) > .5) {
+    // a lobby 3 m deep and 2.5 m high: where the look through this point meets its floor, ceiling or back wall
+    vec3 d = -vBxV; float y = bw.y, k = vBxK, t = 3. / max(abs(d.z), .05), up = y + d.y * t;
+    if (up < 0.) t = -y / min(d.y, -.001); else if (up > 2.5) t = (2.5 - y) / max(d.y, .001);
+    vec2 at = vec2(vBxP.x + d.x * t, abs(d.z) * t); // across, and in from the glass
+    vec3 room = up < 0. ? vec3(.2, .185, .16) * (.8 + .3 * step(.5, fract(at.y / .6))) : up > 2.5 ? vec3(.4, .39, .36) : vec3(.27, .255, .225) * (.7 + .4 * step(.3, sideN(vec2(at.x * .8 + k * 9., 1.))));
+    float lit = step(k, .45) * smoothstep(.3, .85, uBoxNight);
+    vec3 c = room * mix(.55, .16, clamp(at.y / 3., 0., 1.));
+    float f = pow(1. - clamp(abs(normalize(vBxV).z), 0., 1.), 3.);
+    c = mix(c, vec3(.42, .47, .53) * (.55 + .45 * y / vBxS.y), (.13 + .6 * f) * (1. - uBoxNight * .85));
+    float aa = max(step1, .001), strip = 1. - smoothstep(.05 - aa, .05 + aa, abs(y - 1.35));
+    c = mix(c, vec3(.5, .52, .52), strip * .5);
+    vec2 e = vBxS.xy * .5 - abs(vBxP.xy); float rim = 1. - smoothstep(.045 - aa, .045 + aa, min(min(e.x, e.y), abs(vBxP.x) + .01)); // two leaves meet in the middle
+    boxWorn = rim * .4;
+    diffuseColor.rgb = mix(c, vec3(.3, .305, .31), rim);
+    boxLit += room * vec3(1., .93, .8) * (lit * .75 * (1. - rim));
+  }
   if (abs(vBxS.z - .0273) < .0002) {
     // five or six turns that do not lie quite on each other, held by three ties
     vec2 q = vBxP.xy / vBxS.xy * 2.; float a = atan(q.y, q.x), l = length(q), aa = max(fwidth(l), .004), k = vBxK * 6.28;
@@ -209,6 +228,6 @@ if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
     diffuseColor.rgb = mix(diffuseColor.rgb * shade, vec3(.13, .075, .045), (1. - smoothstep(.02, .1 + .22 * n1, q.y)) * .7);
   } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += boxLit + vec3(1., .94, .82) * (boxLamp * 2.);');
   };
-  m.customProgramCacheKey = () => 'box-surface-8';
+  m.customProgramCacheKey = () => 'box-surface-9';
   return m;
 }

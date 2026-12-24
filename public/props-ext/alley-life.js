@@ -308,17 +308,25 @@ export function sideKit(P, h, near, inOther, seed, avoid = [], up = false) {
 }
 
 // a mirror spot at one end of an alley way: [x, z, yaw] or null. end/prev: the last two points (end is at the junction)
-export function mirrorSpot(end, prev, w, cls, crossAt, free, seed) {
+export function mirrorSpot(end, prev, w, cls, crossAt, free, seed, anchor) {
   const dx = end[0] - prev[0], dz = end[1] - prev[1], L = Math.hypot(dx, dz);
   if (L < 3 || hash(seed, 21) >= .5) return null;
   const ux = dx / L, uz = dz / L, X = crossAt(end[0] + ux * 1.5, end[1] + uz * 1.5, ux, uz);
   if (!X) return null;
   const back = X.w / 2 + .7, side = w / 2 + .35;
+  // Real mirrors stand at the corner on the pavement behind the kerb or against a house wall or fence. Where the drawn corner is
+  //   open asphalt (kerb returns, a parking lot, a pilotis front) the post stood out where turning cars drive (judge, Nonhyeon and
+  //   Mangwon-dong), so with anchor(x, z, ox, oz) the post steps up to 2.4 m out from the alley and 1.6 m back from the street,
+  //   nearest first, until it is on pavement or a wall starts behind it (ox, oz: outward). No such spot: no mirror at that corner.
+  const steps = anchor ? [[0, 0], [.8, 0], [0, .8], [.8, .8], [1.6, 0], [0, 1.6], [1.6, .8], [.8, 1.6], [2.4, 0], [2.4, .8], [1.6, 1.6], [2.4, 1.6]] : [[0, 0]];
   for (const sd of hash(seed, 22) < .5 ? [1, -1] : [-1, 1]) {
-    const x = end[0] - ux * back - uz * side * sd, z = end[1] - uz * back + ux * side * sd;
-    if (cls(x, z, .15) < 9 || !free(x, z)) continue;
-    // face back up the alley, turned 25 degrees toward the street the driver is about to enter
-    return [x, z, Math.atan2(-ux, -uz) + sd * .44];
+    for (const [more, b] of steps) {
+      const o = side + more, k = back + b, x = end[0] - ux * k - uz * o * sd, z = end[1] - uz * k + ux * o * sd;
+      if (cls(x, z, .15) < 9 || !free(x, z)) continue;
+      if (anchor && !anchor(x, z, -uz * sd, ux * sd)) continue;
+      // face back up the alley, turned 25 degrees toward the street the driver is about to enter
+      return [x, z, Math.atan2(-ux, -uz) + sd * .44];
+    }
   }
   return null;
 }
@@ -564,7 +572,10 @@ export function createAlleyLife({ THREE }, scene) {
     // alley mouths: ends of class 4 and 5 ways that meet another street (class 3 to 5) at a real angle
     const ways = st.roadsOfChunk(tx, tz) || [];
     const M0 = [], crossAt = cls.crossUpTo(5), crossAt6 = cls.crossUpTo(6);
-    const free = (x, z) => !inB(x, z, null) && !coll.hits?.({ x, z }, .3);
+    // The drawn carriageway can be wider than the road data (lanes moved onto the survey), so a post placed from the data width
+    //   could stand on asphalt (judge, Mangwon-dong junction): also keep it off drawn road that has no pavement under it.
+    const onRoad = (x, z) => coll.kindAt?.(x, z) === 1 && !(coll.sidewalkAt?.(x, z, 2) > -1e8);
+    const free = (x, z) => !inB(x, z, null) && !coll.hits?.({ x, z }, .3) && !onRoad(x, z);
     const dense = (x, z) => { let n = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const q of BG.get((Math.floor(x / 20) + a) * 4099 + Math.floor(z / 20) + b) || []) if (Math.abs((q.x0 + q.x1) / 2 - x) < 30 && Math.abs((q.z0 + q.z1) / 2 - z) < 30 && ++n >= 8) return true; return false; };
     const C0 = [];
     for (const w of ways) {
@@ -573,7 +584,10 @@ export function createAlleyLife({ THREE }, scene) {
       const P = w.pts, n = P.length;
       for (const [e, p] of [[P[0], P[1]], [P[n - 1], P[n - 2]]]) {
         if (e[0] < tx * 500 || e[0] >= tx * 500 + 500 || e[1] < tz * 500 || e[1] >= tz * 500 + 500) continue;
-        const s = mirrorSpot(e, p, w.w || 4, cls, crossAt, free, Math.round(e[0] * 4) * 7919 + Math.round(e[1] * 4));
+        const s = mirrorSpot(e, p, w.w || 4, cls, crossAt, free, Math.round(e[0] * 4) * 7919 + Math.round(e[1] * 4), (x, z, ox, oz) => {
+          const paved = coll.sidewalkAt?.(x, z, 2) > -1e8 && coll.kindAt?.(x, z) !== 1;
+          return paved || [.6, 1.2].some(d => inB(x + ox * d, z + oz * d, null) || coll.hits?.({ x: x + ox * d, z: z + oz * d }, .1));
+        });
         if (s && !M0.some(q => (q[0] - s[0]) ** 2 + (q[1] - s[1]) ** 2 < 36)) M0.push(s);
       }
     }

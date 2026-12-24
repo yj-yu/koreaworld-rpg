@@ -2,7 +2,7 @@
 // 옆 유리는 차체와 한 메시인 불투명 삼각형이라 안이 보이지 않는다. 사람이 탄 동안만 유리 삼각형을 차체에서 빼
 // 투명한 메시 하나로 모아 그린다. 굽은 모델, 재질, 셰이더는 그대로 두므로 빈 차와 거리의 차는 달라지지 않는다.
 // 좌표는 모델 좌표(m): 앞 +z, 왼쪽(운전석) +x, 위 +y. 좌석은 모델에 구워 둔 userData.seats를 쓴다.
-const { min, max, abs, sqrt, PI } = Math;
+const { min, max, abs } = Math;
 
 // 운전대 중심 [y, z]: scripts/lib/fleet-bake의 cars.js interior(), trucks.js cabin(), buses.js 좌석이 그리는 자리.
 // roof: 앉은 머리가 닿지 않아야 할 천장, floor: 발을 두는 바닥. 없으면 제원에서 어림한다
@@ -57,143 +57,6 @@ function roofLine(model, x, top) {
 /** 택시 손님은 오른쪽 뒤에, 두 번째 손님은 왼쪽 뒤에 앉는다. 뒤가 없으면 조수석 */
 export const guestSeat = (cabin, k = 0) => (cabin.seats.length > 3 ? [3, 2, 1][k] : cabin.seats.length > 1 ? 1 : -1);
 
-// w: 아바타(스킨 메시들이 뼈대 하나를 같이 쓴다). 좌석에 앉은 자세를 한 번 풀고, 매 프레임 apply()로 뼈에 쓴다.
-// 뿌리(발밑)는 좌석의 x, 높이 0, z 0이다. 다른 뼈대(실사풍 인물)면 undefined
-export function fitSeat(THREE, w, cabin, i, drives) {
-  const mesh = w.getObjectByProperty('isSkinnedMesh', true), sk = mesh?.skeleton, root = sk?.bones.findIndex(o => o.name === 'Root');
-  if (!(root >= 0)) return;
-  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), bend = a => Q().setFromAxisAngle(V(1), a);
-  const scale = w.scale.clone(), local = (x, y, z) => V(x, y, z).divide(scale), rest = {}, turn = {}, pos = {};
-  sk.bones.forEach((b, k) => {
-    const point = V(), q = Q();
-    sk.boneInverses[k].clone().invert().premultiply(sk.boneInverses[root]).decompose(point, q, V());
-    rest[b.name] = { point, q };
-  });
-  if (!rest.UpperLegL || !rest.WristR || !rest.Middle2L || !rest.FootL || !rest.Head) return;
-  // 머리카락과 모자까지의 높이
-  let crown = 0;
-  const M = new THREE.Matrix4(), B = new THREE.Box3();
-  w.traverse(o => { if (o.isSkinnedMesh && o.visible) { o.geometry.boundingBox || o.geometry.computeBoundingBox(); crown = max(crown, B.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(sk.boneInverses[root], o.bindMatrix)).max.y); } });
-  const tall = min(.42, max(.2, crown - rest.Head.point.y));
-  const delta = (a, b) => rest[b].point.clone().sub(rest[a].point);
-  // 길이가 정해진 두 뼈를 start에서 target까지, pole 쪽으로 굽혀 놓는다
-  function reach(a, b, c, start, target, pole) {
-    const u = delta(a, b), v = delta(b, c), axis = target.clone().sub(start), l = u.length(), r = v.length();
-    const d = min(max(axis.length(), abs(l - r) + 1e-4), l + r - 1e-4), t = (d * d + l * l - r * r) / (2 * d);
-    axis.normalize();
-    const mid = pole.projectOnPlane(axis).setLength(sqrt(max(0, l * l - t * t))).addScaledVector(axis, t), end = axis.multiplyScalar(d);
-    turn[a] = Q().setFromUnitVectors(u.normalize(), mid.clone().normalize());
-    turn[b] = Q().setFromUnitVectors(v.normalize(), end.clone().sub(mid).normalize());
-    return end.add(start);
-  }
-  const [sx, sy, sz] = cabin.seats[i], roof = cabin.roofOver(sx), hips = rest.UpperLegL.point.clone().lerp(rest.UpperLegR.point, .5);
-  const chain = ['Hips', 'Abdomen', 'Torso', 'Chest', 'Neck'].filter(n => rest[n]);
-  const carried = name => { // 엉덩이에서 등뼈를 따라 올라간 자리
-    const p = delta('Body', 'Hips').add(pos.Body), to = name === 'Head' ? chain : chain.filter(n => n !== 'Neck');
-    for (let k = 0; k < to.length; k++) p.add(delta(to[k], to[k + 1] || name).applyQuaternion(turn[to[k]]));
-    return p;
-  };
-  // 방석에 앉아 등받이에 기댄다. 머리가 천장에 닿으면 먼저 조금 더 가라앉고, 그다음 등받이에 묻히지 않게 엉덩이를 앞으로 빼며 더 눕는다
-  let y = sy + .17, lean = .2, back;
-  const sit = () => {
-    pos.Body = local(0, y, sz + .05 + .5 * Math.sin(lean - .2)).sub(hips).add(rest.Body.point);
-    back = bend(-lean);
-    for (const n of ['Hips', 'Abdomen', 'Torso', 'Chest']) turn[n] = back;
-    turn.Neck = bend(-lean * .4); turn.Head = bend(.03);
-    const head = carried('Head'); return (head.y + tall) * scale.y - roof(head.z * scale.z);
-  };
-  const over = sit();
-  if (over > 0) { y -= min(.09, over); while (sit() > 0 && lean < .5) lean += .03; y -= min(.12, max(0, sit())); sit(); }
-  pos.Root = V();
-  const wheel = drives && (cabin.wheel || cabin.stick);
-  // 운전대가 멀면 엉덩이를 앞으로 당겨 앉는다
-  const arm = delta('UpperArmL', 'LowerArmL').length() + delta('LowerArmL', 'WristL').length() + delta('WristL', 'Middle2L').length() * .8;
-  const palms = { L: Q().setFromAxisAngle(V(0, 1), -PI / 2), R: Q().setFromAxisAngle(V(0, 1), PI / 2) };
-  const rim = cabin.grip || .165;
-  const grip = s => (cabin.wheel ? local(s * rim, wheel[0] + .05, wheel[1] - .01) : s > 0 ? local(.2, wheel[0] - .16, wheel[1] - .22) : local(0, wheel[0], wheel[1]));
-  if (wheel) for (let k = 0; k < 8 && carried('UpperArmL').distanceTo(grip(1)) > arm * .97; k++) { pos.Body.z += .04 / scale.z; }
-  const seatZ = pos.Body.z * scale.z;
-  for (const side of ['L', 'R']) {
-    const s = side === 'L' ? 1 : -1, hand = 'Wrist' + side, upper = 'UpperArm' + side;
-    pos['Shoulder' + side] = delta('Chest', 'Shoulder' + side).applyQuaternion(rest.Chest.q.clone().invert());
-    turn['Shoulder' + side] = back;
-    const palm = turn[hand] = wheel ? bend(-.35).multiply(palms[side]) : bend(.12).multiply(palms[side]);
-    const at = wheel ? grip(s) : local(s * .13, y + .13, seatZ + .27); // 쉬는 손은 허벅지 위에
-    const wrist = at.sub(delta(hand, 'Middle2' + side).applyQuaternion(palm));
-    reach(upper, 'LowerArm' + side, hand, carried(upper), wrist, V(.7 * s, -1, -.3));
-    const curl = wheel ? [0, 0, 1.25, 1.85, 2.45] : [0, 0, .12, .25, .38];
-    for (const finger of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) for (let j = 1; j <= 4; j++) {
-      const a = finger === 'Thumb' ? (wheel ? .6 : .15) : curl[j];
-      turn[finger + j + side] = bend(a).multiply(palm);
-    }
-    // 발은 바닥에, 무릎은 위로
-    const thigh = 'UpperLeg' + side, foot = 'Foot' + side, hip = delta('Body', thigh).add(pos.Body);
-    turn[foot] = bend(drives ? -.3 : -.08);
-    pos[foot] = reach(thigh, 'LowerLeg' + side, foot, hip, local(s * .13, cabin.floor + .1, seatZ + (drives ? .62 : i > 1 ? .42 : .52)), V(.16 * s, 1, .4));
-  }
-  const world = {}, q = n => (world[n] ||= turn[n] ? turn[n].clone().multiply(rest[n].q) : rest[n].q.clone());
-  const joints = sk.bones.map(b => {
-    const up = b.parent.name, t = q(b.name).clone();
-    if (rest[up]) t.premultiply(q(up).clone().invert());
-    return { b, q: t, p: up.startsWith('LowerLeg') ? null : pos[b.name], q0: b.quaternion.clone(), p0: b.position.clone(), auto: b.matrixAutoUpdate };
-  });
-  return {
-    w, i, drives, cabin, scale,
-    apply() { for (const { b, q, p } of joints) { if (p) { b.position.copy(p); b.matrixAutoUpdate = true; } b.quaternion.copy(q); } },
-    pack: () => pack(THREE, w),
-    clear() { unpack(w); for (const { b, q0, p0, auto } of joints) { b.quaternion.copy(q0); b.position.copy(p0); b.matrixAutoUpdate = auto; } },
-  };
-}
-
-// 앉은 몸은 움직이지 않으므로, 무늬 없는 옷과 살, 머리카락, 신발을 지금 자세로 굳혀 한 메시로 그린다(그리기 6회 이상을 1회로).
-// 얼굴과 무늬 있는 옷은 원래 메시를 그대로 둔다. 차 지붕이 해를 가리므로 앉은 사람은 그림자를 따로 그리지 않는다
-const packs = new WeakMap();
-const plain = o => o.isMesh && o.visible && o.material.visible && !o.isInstancedMesh && !o.material.transparent && !o.material.length && o.name !== 'avatar-face' && !o.userData.packed && o.geometry.attributes.position?.count
-  && (o.material.isMeshToonMaterial || o.material.isMeshBasicMaterial && !o.material.map) && /onBeforeCompile/.test(o.material.customProgramCacheKey());
-const look = o => o.material.id + ':' + o.material.color.getHex();
-export function unpack(w) {
-  const p = packs.get(w); if (!p) return; packs.delete(w);
-  for (const o of p.hid) o.visible = true; for (const o of p.shade) o.castShadow = true;
-  p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.dispose();
-}
-/** 앉은 자세가 된 뒤 매 프레임 부른다. 옷이나 색이 바뀌면 다시 굳힌다 */
-export function pack(THREE, w) {
-  const old = packs.get(w);
-  if (old && old.hid.every((o, k) => look(o) === old.look[k] && o.parent)) { if (old.mesh.visible) for (const o of old.hid) o.visible = false; return; }
-  unpack(w);
-  w.updateWorldMatrix(true, true);
-  const list = [], shade = []; w.traverse(o => { if (o.isMesh && o.castShadow) shade.push(o); if (plain(o)) list.push(o); });
-  const toons = list.map(o => o.material).filter(m => m.isMeshToonMaterial), toon = toons.find(m => m.customProgramCacheKey().startsWith('koop-surface-onBefore')) || toons[0]; if (!toon) return;
-  let n = 0; for (const o of list) n += o.geometry.index?.count ?? o.geometry.attributes.position.count;
-  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), inv = new THREE.Matrix4().copy(w.matrixWorld).invert(), M = new THREE.Matrix4(), B = new THREE.Matrix4();
-  let at = 0;
-  for (const o of list) {
-    const g = o.geometry, A = g.attributes, ix = g.index?.array, m = ix ? ix.length : A.position.count, c = o.material.color, bones = o.isSkinnedMesh && o.skeleton;
-    let mats = null;
-    // 스켈레톤의 boneMatrices는 avatar.js가 첫 관절 기준으로 옮겨 두므로 뼈에서 바로 구한다
-    if (bones) mats = bones.bones.map((b, k) => B.multiplyMatrices(inv, b.matrixWorld).multiply(bones.boneInverses[k]).multiply(o.bindMatrix).elements.slice()); else M.multiplyMatrices(inv, o.matrixWorld);
-    const done = new Map(), e = new Float64Array(16);
-    for (let t = 0; t < m; t++, at += 3) {
-      const i = ix ? ix[t] : t, was = done.get(i);
-      if (was !== undefined) { for (let k = 0; k < 3; k++) { P[at + k] = P[was + k]; N[at + k] = N[was + k]; C[at + k] = C[was + k]; } continue; }
-      done.set(i, at);
-      if (mats) { e.fill(0); for (const v of ['getX', 'getY', 'getZ', 'getW']) { const f = A.skinWeight[v](i); if (f) { const q = mats[A.skinIndex[v](i)]; for (let k = 0; k < 16; k++) e[k] += q[k] * f; } } } else e.set(M.elements);
-      const x = A.position.getX(i), y = A.position.getY(i), z = A.position.getZ(i), a = A.normal.getX(i), b = A.normal.getY(i), d = A.normal.getZ(i);
-      for (let k = 0; k < 3; k++) { P[at + k] = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; N[at + k] = e[k] * a + e[4 + k] * b + e[8 + k] * d; }
-      const l = Math.hypot(N[at], N[at + 1], N[at + 2]) || 1; for (let k = 0; k < 3; k++) N[at + k] /= l;
-      const v = o.material.vertexColors && A.color; C[at] = c.r * (v ? v.getX(i) : 1); C[at + 1] = c.g * (v ? v.getY(i) : 1); C[at + 2] = c.b * (v ? v.getZ(i) : 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.BufferAttribute(a, 3));
-  const mat = toon.clone(); mat.onBeforeCompile = toon.onBeforeCompile; mat.customProgramCacheKey = toon.customProgramCacheKey; mat.color.set(0xffffff); mat.map = null; mat.vertexColors = true; mat.side = THREE.DoubleSide;
-  const mesh = new THREE.Mesh(g, mat), p = { mesh, hid: list, look: list.map(look), shade }; mesh.name = 'seated-body'; mesh.userData.packed = true; mesh.raycast = () => {};
-  packs.set(w, p); for (const o of shade) o.castShadow = false;
-  w.add(mesh);
-  // 셰이더를 만드는 동안은 zero-hitch.js가 새 메시를 감춘다. 그동안은 원래 메시가 보인다
-  if (mesh.visible) for (const o of list) o.visible = false;
-}
-
 // 모델 좌표(x, y, z)에 앞을 보고 앉도록 물체를 놓는다. 부모가 차가 아니어도 된다
 export function placeAt(THREE, o, model, x, y = 0, z = 0) {
   const up = o.parent, q = placeAt.q ||= new THREE.Quaternion();
@@ -201,23 +64,16 @@ export function placeAt(THREE, o, model, x, y = 0, z = 0) {
   if (!up) return;
   up.updateWorldMatrix(true, false); up.worldToLocal(o.position); o.quaternion.premultiply(up.getWorldQuaternion(q).invert());
 }
-/** n { o: 놓을 물체, d: 아바타 한 벌(avatar.js makeDouble) }을 i번 자리에 앉힌다. 앉혔으면 true */
+/** n { o: 놓을 물체, d: 아바타 한 벌(avatar.js makeDouble) }을 i번 자리에 앉힌다. 앉는 자세는 몸이 스스로 정한다. 앉혔으면 true */
 export function sitIn(THREE, n, model, cabin, i, drives, dt) {
   const { o, d } = n, seat = cabin.seats[i]; if (!d || !seat) return false;
-  if (d.acts) { // 실사풍 인물은 스스로 앉는다
-    const sit = .3; placeAt(THREE, o, model, seat[0], seat[1] + .09 - sit, seat[2]);
-    if (drives && !n.atWheel) n.atWheel = d.acts.start('drive');
-    d.step(dt, 0, undefined, { sit: true, st: { seatHeight: sit }, gesture: 'none', yaw: 0 });
-    return true;
-  }
-  if (n.fit === undefined || n.fit && (n.fit.w !== d.obj || n.fit.i !== i || n.fit.drives !== drives || n.fit.cabin.seats !== cabin.seats)) {
-    n.fit?.clear(); d.step(0, 0);
-    if (d.obj !== o) { d.obj.position.set(0, 0, 0); d.obj.rotation.set(0, 0, 0); }
-    n.fit = fitSeat(THREE, d.obj, cabin, i, drives) || null;
-    n.fit?.apply(); d.still?.();
-  }
-  if (n.fit) { placeAt(THREE, o, model, seat[0]); n.fit.pack(); }
-  return !!n.fit;
+  // 앉은 머리(관절이 발밑에서 1.07 m, 앞으로 .3 m, 머리끝까지 .16 m)가 천장에 닿으면 그만큼 좌석에 더 깊이 앉는다
+  const sit = .3, size = d.obj.scale.y; let y = seat[1] + .09 - sit;
+  if (n.seat !== seat) { n.seat = seat; n.sink = min(.34, max(0, y + 1.23 * size - cabin.roofOver(seat[0])(seat[2] + .3 * size))); }
+  y -= n.sink; placeAt(THREE, o, model, seat[0], y, seat[2]);
+  if (drives && !n.atWheel) n.atWheel = d.acts.start('drive');
+  d.step(dt, 0, undefined, { sit: true, st: { seatHeight: sit }, gesture: 'none', yaw: 0 });
+  return true;
 }
 
 // ---- 유리 ----
@@ -345,7 +201,9 @@ function* openWalls(THREE, list, rels, glass, parts) {
     if (!to) { to = new THREE.BufferGeometry(); to.boundingSphere = g.boundingSphere; to.boundingBox = g.boundingBox; parts.set(m, { to, own: false }); }
     const size = P.count, more = bits.length;
     for (const k in g.attributes) {
-      const A = g.attributes[k], z = A.itemSize; if (!more) { to.setAttribute(k, A); continue; }
+      const A = g.attributes[k], z = A.itemSize;
+      // 바퀴와 경광등 값은 차 한 대마다 갱신된다. 창틀 정점에 복사하면 움직임이 멈춘다.
+      if (!more || A.isInstancedBufferAttribute) { to.setAttribute(k, A); continue; }
       const out = new A.array.constructor((size + more) * z); out.set(A.array.subarray(0, size * z));
       // 재질 번호(aCoat)는 섞지 않는다
       for (let i = 0; i < more; i++) { const [c, w] = bits[i]; for (let j = 0; j < z; j++) out[(size + i) * z + j] = k === 'aCoat' ? A.array[c[0] * z + j] : A.array[c[0] * z + j] * w[0] + A.array[c[1] * z + j] * w[1] + A.array[c[2] * z + j] * w[2]; }
@@ -362,7 +220,11 @@ const made = new Map(), KEEP = 4;
 function free(r) {
   if (r.uses) return; // 쓰는 중이면 hide()가 놓는다
   r.glass?.dispose(); r.glass = null;
-  for (const { to, own } of r.parts.values()) if (to) { if (!own) for (const n in to.attributes) to.deleteAttribute(n); to.dispose(); } // 정점 자료는 차체와 같이 쓴다
+  for (const { to, own } of r.parts.values()) if (to) {
+    // 차체에서 빌린 버퍼는 잘라 낸 형상과 함께 해제하지 않는다.
+    for (const n in to.attributes) if (!own || to.attributes[n].isInstancedBufferAttribute) to.deleteAttribute(n);
+    to.dispose();
+  }
   r.parts.clear();
 }
 function store(key, r, list) {

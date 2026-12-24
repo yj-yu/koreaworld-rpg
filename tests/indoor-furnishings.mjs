@@ -337,7 +337,8 @@ async function shops() {
   assert.equal(clear(),0,'clearing the water should not cast a sunbeam through snow');
   cafe.setStreetHour(13,{wet:0,cloudO:0});
   assert.equal(clear(),1);
-  assert.equal(boundSheet(store),undefined,'stale light in a convenience store');
+  // The convenience store has its own materials: nothing in it may ask for the sheet of a dining room.
+  store.group.traverse(o => assert.ok(!o.isMesh || o.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile, 'a store surface reads the dining light'));
   const current=sheetReader(rest);
   assert.equal(current(),meal.texture);
   leave(cafe);
@@ -406,27 +407,23 @@ async function shops() {
   assert.deepEqual(requests,fetched,'layouts must reuse the same packs');
   assert.ok(textures.every(t=>t.disposed()===1),'leaked lighting sheet');
 
-  // All three illustrative bakery layouts share one oven download. The two
-  // facing meshes keep controls and handles toward the customer aisle.
-  const bakeries=[], layouts=new Set(), bakeryRequests=requests.length;
+  // The bakery is built on the spot with the room kit: three layouts, no download, and an oven room behind a wall that
+  // nobody walks into (the glowing oven windows lie behind the partition).
+  const layouts=new Set(), bakeryRequests=requests.length;
   for(let x=0;x<24 && layouts.size<3;x++) {
     const room=enter('bakery','food',x%2===0,{x,z:125});
     const key=JSON.stringify(room.spots);
-    if(layouts.has(key)) { leave(room); continue; }
-    layouts.add(key); bakeries.push(room);
-  }
-  assert.equal(layouts.size,3,'bakery layout count');
-  assert.equal(requests.length,bakeryRequests+1,'bakery oven in-flight cache');
-  await settle('bakery-oven');
-  for(const room of bakeries) {
-    const oven=node(room,'bakery-oven');
-    assert.ok(oven?.geometry.index.count>0,'bakery oven installation');
-    oven.geometry.computeBoundingBox();
-    const box=oven.geometry.boundingBox;
-    assert.ok(Math.min(Math.abs(box.min.x),Math.abs(box.max.x))>2.9,'bakery oven wall position');
-    assert.ok(fallback(room)>0,'bakery fallback retirement removed unrelated stock');
+    if(!layouts.has(key)) {
+      layouts.add(key);
+      const back=room.solid.find(([a,b,c,d]) => c-a>room.W-.1 && b<=-room.D/2 && d<0);
+      assert.ok(back && back[3]>-room.D/2+1.2,'bakery oven room');
+      const lit=[]; room.group.traverse(o=>{ if(o.name==='room-print') lit.push(...o.geometry.attributes.position.array.filter((v,i)=>i%3===2)); });
+      assert.ok(lit.filter(z=>z<back[3]-.2).length>=12,'bakery oven windows');
+    }
     leave(room);
   }
+  assert.equal(layouts.size,3,'bakery layout count');
+  assert.equal(requests.length,bakeryRequests,'bakery needs no download');
 }
 
 async function homes() {

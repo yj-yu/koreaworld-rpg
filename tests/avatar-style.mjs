@@ -74,8 +74,7 @@ for (const p of collection) {
   assert.equal(trimFor(p.top, p.trim), p.trim);
 }
 assert.equal(trimFor('m-suit-top', 'varsity'), '');
-for (const key of ['looks', 'eyes', 'hair']) {
-  const b = fs.readFileSync(new URL('../public/avatar/' + key + '.webp', import.meta.url));
-  assert.equal(b.toString('ascii', 8, 12), 'WEBP');
-  assert.ok(b.length < 64000);
-}
+// the pictures of the wardrobe panel (scripts/people/thumbs.mjs): every sheet its style sheet names is there and light
+const css = fs.readFileSync(new URL('../public/avatar/avatar-style.css', import.meta.url), 'utf8'), sheets = [...new Set([...css.matchAll(/url\(["']?([^"')]+\.webp)/g)].map(m => m[1]))];
+assert.ok(sheets.length >= 3, sheets.join());
+for (const f of sheets) { const b = fs.readFileSync(new URL('../public/avatar/' + f, import.meta.url)); assert.equal(b.toString('ascii', 8, 12), 'WEBP'); assert.ok(b.length < 64000, f + ' ' + b.length); }

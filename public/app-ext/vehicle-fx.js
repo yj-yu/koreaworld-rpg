@@ -166,6 +166,48 @@ export function createVehicleFx(THREE, scene, src = movers()) {
     }
   }
 
+  // 슈트(flight-feel.js): 분사가 땅을 때리는 바람, 닿거나 부딪힌 순간의 먼지, 급선회 때 어깨에 맺히는 김
+  const kindAt = (P, y) => { const g = globalThis.__game, c = g?.coverAt?.(P.x, P.z) ?? 0, roof = y > (g?.heightAt?.(P.x, P.z) ?? y) + 1.5; return groundState(roof && c !== WATER ? 0 : c, g?.weather); };
+  const downLook = s => LOOK[s === 'water' || s === 'wet' ? 'mist' : s === 'snow' ? 'snow' : s === 'dust' ? 'dust' : 'grit'];
+  function wash(P, y, k, speed, v, dt) {
+    if (k <= .03) return;
+    const o = downLook(kindAt(P, y)), run = clamp(speed / 30), l = speed || 1, bx = v.x / l, bz = v.z / l;
+    for (let i = times('suit', 46 * k * (1 + run), dt); i > 0; i--) { // 멈춰 있으면 고리로, 빠르면 뒤로 두 갈래로 퍼진다
+      const a = random() * 2 * PI, s = random() < .5 ? -1 : 1, q = (2.4 + random() * 3) * (.5 + k), d = .5 + random() * .7, back = run * (1 + random() * speed * .05);
+      const vx = cos(a) * q * (1 - run) + (-bz * s * q + bx * speed * .12) * run, vz = sin(a) * q * (1 - run) + (bx * s * q + bz * speed * .12) * run;
+      puff(P.x + cos(a) * d - bx * back, y + .15 + random() * .2, P.z + sin(a) * d - bz * back, vx, .3 + random() * .8, vz, { ...o, s0: o.s0 * .5, s1: o.s1 * .55, a: o.a * (.35 + .65 * k), life: o.life * .8, floor: y + .06 });
+    }
+  }
+  // wall: 벽에 부딪힘. nx, nz 는 벽이 보는 쪽이고 가루가 벽면을 따라 퍼진다
+  function thump(P, y, k, wall) {
+    const o = downLook(kindAt(P, y)), n = (low ? 12 : 26) * (.4 + k) | 0;
+    for (let i = 0; i < n; i++) {
+      const a = (i + random()) / n * 2 * PI, q = (2 + random() * 5) * (.4 + k), c = cos(a) * q, s = sin(a) * q;
+      if (wall) puff(P.x - wall.nx * .5 - wall.nz * c * .1, P.y + 1 + s * .1, P.z - wall.nz * .5 + wall.nx * c * .1, wall.nx * 1.4 - wall.nz * c * .7, s * .7, wall.nz * 1.4 + wall.nx * c * .7, { ...o, s0: o.s0 * .5, s1: o.s1 * (.35 + .4 * k), a: min(.5, o.a * (1 + k)), floor: y + .06 });
+      else puff(P.x + cos(a) * .5, y + .15, P.z + sin(a) * .5, c, .5 + random() * 2 * k, s, { ...o, s0: o.s0 * .6, s1: o.s1 * (.5 + .5 * k), a: min(.5, o.a * (1 + k)), floor: y + .06 });
+    }
+  }
+  function tips(P, v, f, dt) {
+    const s = hypot(v.x, v.y, v.z), k = clamp((abs(f.bank) - .75) * 3) * clamp((s - 95) / 80); if (k <= .05) return;
+    const ux = v.x / s, uy = v.y / s, uz = v.z / s, l = hypot(ux, uz) || 1, n = min(low ? 2 : 4, Math.ceil(s * dt / 1.1));
+    for (const e of [-1, 1]) for (let i = 0; i < n; i++) {
+      const b = .4 + (i + random()) / n * s * dt, w = .34 * e;
+      puff(P.x - uz / l * w * cos(f.bank) - ux * b, P.y + 1 - uy * b - w * sin(f.bank), P.z + ux / l * w * cos(f.bank) - uz * b, 0, 0, 0, { ...LOOK.vapour, s0: .16, s1: .7, a: .3 * k, life: .45 });
+    }
+  }
+
+  // 물 위 스침: 몸 뒤로 솟는 물보라. 지나온 길을 고르게 채우고, 물살 띠는 배의 것(wakes)을 같이 쓴다
+  let trace = null;
+  function skim(P, y, h, v, dt) {
+    const s = hypot(v.x, v.z), k = clamp(1 - (h - 1) / 6) * clamp((s - 12) / 60), ux = v.x / (s || 1), uz = v.z / (s || 1);
+    if (k <= .03) return;
+    if (h < 3.5) { trace ||= { id: 'suit', len: 2.4, wid: .8 }; Object.assign(trace, { x: P.x, y, z: P.z, fx: ux, fz: uz, v: min(9, s * .1), moved: true, t: 0 }); }
+    for (let i = times('skim', (low ? 220 : 420) * k, dt); i > 0; i--) {
+      const back = 1.2 + random() * s * dt, e = random() < .5 ? -1 : 1, q = (1.2 + random() * 3.4) * (.4 + .6 * k), w = random();
+      puff(P.x - ux * back - uz * e * .25, y + .1, P.z - uz * back + ux * e * .25, ux * s * .16 - uz * e * q, (2 + w * w * 7) * k, uz * s * .16 + ux * e * q, { ...LOOK.jetSpray, s0: .22, s1: 1.1 + 1.9 * (1 - w), a: .2 + .22 * k, life: .75, fall: 7, floor: y + .03 });
+    }
+  }
+
   // 차의 뒷바퀴. 내 차는 미끄러질 때 연기나 흙먼지, 젖은 길에서는 모든 가까운 차가 물보라
   function wheels(key, x, y, z, fx, fz, v, slide, ground, wid, len, dt) {
     const wet = ground === 'wet' || ground === 'water', big = wid > 2.1 ? 1.5 : 1;
@@ -213,7 +255,8 @@ export function createVehicleFx(THREE, scene, src = movers()) {
   const tracks = new Map();
   function wakes(m, dt, P) {
     const near = [], seen = new Set();
-    for (const b of m.boats) {
+    const boats = trace && (trace.t += dt) < 14 ? [...m.boats, trace] : m.boats; if (trace?.t > .1) trace.v = 0;
+    for (const b of boats) {
       seen.add(b.id);
       let t = tracks.get(b.id); if (!t || !b.moved) tracks.set(b.id, t = { pts: [], run: 0, k: 0 });
       t.k += (min(1, max(0, b.v - .6) / 5) - t.k) * min(1, dt * .8);
@@ -267,7 +310,7 @@ export function createVehicleFx(THREE, scene, src = movers()) {
   }
 
   return {
-    parts: [puffs, wake], get alive() { return alive; }, puffs, wake,
+    parts: [puffs, wake], wash, thump, tips, skim, get alive() { return alive; }, puffs, wake,
     update(dt, g = globalThis.__game) {
       if (!g?.st || !(dt > 0)) return;
       dt = min(.1, dt);

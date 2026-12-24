@@ -30,7 +30,7 @@ export function trimFor(top, trim) {
 
 // The quantized GLBs store the garment in normalized bind coordinates.
 // Stitch before skinning so cuffs and ribbing move with the arms. No extra mesh.
-// 패딩 누빔 (조각 셰이더 토막: x = abs(vCloth.x), y = vCloth.y, diffuseColor를 읽고 ivory, ink를 낸다). 묶어 그리는 옷(outfit-batch.js)도 같은 토막을 쓴다
+// 패딩 누빔 (조각 셰이더 토막: x = abs(vCloth.x), y = vCloth.y, diffuseColor를 읽고 ivory, ink를 낸다).
 export const PUFFER = `
     // 가로 누빔: 몸통은 위아래로, 소매는 팔 길이를 따라 칸을 나눈다. 솔기는 어둡게, 칸 가운데는 조금 밝게 (부푼 칸의 그늘과 윤기).
     // 밝은 옷은 솔기 그늘이 옅고, 검은 옷은 그늘이 안 보이므로 칸의 윤기를 더한다. 멀어져 칸이 화소보다 작아지면 사라진다

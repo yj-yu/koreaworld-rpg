@@ -355,7 +355,8 @@ if(pane>0.){
     if(lod>0.&&uCab[3]<1.5){
       // car: front seats half way along the glass, a rear bench near its end
       float xs=clamp(.5*hw,.34,.41),zs=mix(zr,zf,.54),zb=mix(zr,zf,.14),rear=step(2.,zf-zr);
-      float oL=pkd,oR=pkd*step(seed,.3),bL=pkd*rear*step(fract(seed*7.3),.18),bR=pkd*rear*step(fract(seed*13.7),.22);
+      float crewed=pkd*step(slot,2047.5); // slot 2048 and up: everybody has got out (traffic-ext/ambulance-kit.js)
+      float oL=crewed,oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
       for(int i=0;i<2;i++){
         float t=abs(d.x)>abs(d.z)?((i==0?xs:-xs)-o.x)/d.x:-1.; // one card at a time: the side card edge on cut a dark slit through the face
         if(t>0.&&t<tb){

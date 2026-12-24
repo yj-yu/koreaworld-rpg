@@ -58,9 +58,13 @@ function glass(k){
   function course(y,Y,color,lit=false){
     for(const [i,w] of lip.entries()){
       const n=(i+1)%outline.length;
-      const at=(path,j)=>[path[j][0],y,path[j][1]];
+      const at=(path,j,h=y)=>[path[j][0],h,path[j][1]];
       w.surface(0,w.length,y,Y,0,color);
-      if(lit)w.surface(0,w.length,y+.08,y+.137,.007,k.uv('liner'));
+      if(lit){
+        w.surface(0,w.length,y+.08,y+.137,.007,k.uv('liner'));
+        // Close the outer lip against the edge of the roof deck.
+        k.face([at(outline,i,Y),at(outline,n,Y),at(outer,n,Y),at(outer,i,Y)],silver);
+      }
       k.detail(()=>k.face([at(outer,i),at(outer,n),at(outline,n),at(outline,i)],edge));
     }
   }
@@ -131,8 +135,11 @@ function crown(k,h){
       for(let j=0;j<=8;j++){
         const s=.3+(l-.6)*j/8;
         w.extrusion(s-.081,s+.081,top+.78,top+2.94,-.18,.002,edge,silver);
+        // Close the faces seen from the service path between the rails.
+        w.surface(s+.081,s-.081,top+.86,top+2.7,-.18,edge);
       }
       w.extrusion(0,l,top+2.7,top+2.98,-.2,.046,edge,silver);
+      w.surface(l,0,top+2.7,top+2.98,-.2,edge);
       continue;
     }
     // The frame above the mechanical screen is open to the sky.

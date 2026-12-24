@@ -456,63 +456,6 @@
       "category": "dam-lake",
       "variant": "pavilion",
       "hero": {
-        "id": "lake-myeongam-cheongju",
-        "name": "청주 명암유원지 호수공원",
-        "gu": "충북 청주시",
-        "lat": 36.6476,
-        "lon": 127.521,
-        "h": 10.04,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 223.24,
-      "meta": {
-        "id": "lake-myeongam-cheongju",
-        "r": 23,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.3,
-        "glb": "models/heroes/shared-kr-dam-pavilion.glb",
-        "ry": 1.38,
-        "scale": 0.98,
-        "coll": [
-          [
-            -5.88,
-            3.53,
-            -6.76,
-            2.65,
-            10.04
-          ],
-          [
-            6.08,
-            9.21,
-            -9.02,
-            -7.84,
-            2.94
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.6476,
-        127.521,
-        22,
-        "댐 호수공원 청주 명암유원지 호수공원"
-      ],
-      "i18n": {
-        "청주 명암유원지 호수공원": "Cheongju Myeongam Lake Park",
-        "충북 청주시": "Cheongju, Chungbuk"
-      }
-    },
-    {
-      "category": "dam-lake",
-      "variant": "pavilion",
-      "hero": {
         "id": "lake-uiam-chuncheon",
         "name": "춘천 의암호 공지천 호수공원",
         "gu": "강원 춘천시",
@@ -574,6 +517,7 @@
     "lake-bomun-gyeongju": "pavilion",
     "dam-andong": "observatory",
     "dam-hapcheon": "observatory",
-    "dam-imha": "observatory"
+    "dam-imha": "observatory",
+    "lake-myeongam-cheongju": "pavilion"
   }
 }

@@ -1,3 +1,4 @@
+import { SEEKING } from '../lib/kr-occupation.js';
 // Weekday and family-day codes per resident, shared activity lookup. A quarter hour
 // is one tick. Trips occupy the origin and destination halves of the trip.
 export const HOME = 0, WORK = 1, SCHOOL = 2, OUT = 3, LEAVE = 4, ARRIVE = 5, RETURN = 6, BACK = 7, LUNCH = 8;
@@ -6,21 +7,58 @@ const atDestination = [false,true,true,false,false,true,true,false,true];
 const visible = [false,false,false,true,true,true,true,true,true];
 
 export const EARLY = .315, STAY = [34, 36, 38, 40];
-export function schedule(code, day, weekend, vacation) {
-  const role = code >> 6, v = (code + day * 13) & 63;
+// 역할 부호: 0 동네, 1 평일에 일함, 2 학생, 3 주말에도 일함. 3은 토요일마다 일하고 SUNDAY 몫은 일요일과 공휴일에도 일한다.
+// 대신 평일에 하루(일요일에도 일하면 이틀)를 쉰다. 누가 3인지는 scripts/bake-work-hours.mjs가 정한다.
+// 일요일이 토요일의 .4인 것은 2023년 근로환경조사(토 26.9 %, 일 10.7 %)
+export const WEEKEND = 3, SUNDAY = .4;
+export const sundayWorker = code => ((code * 23) & 63) < Math.round(SUNDAY * 64);
+export const earlyWorker = code => ((code * 37) & 63) < Math.round(EARLY * 64);
+function works(code, weekend, dow) {
+  const role = (code >> 6) & 3;
+  if (role !== WEEKEND) return role === 1 && !weekend;
+  const sunday = sundayWorker(code), off = (code & 255) % 5;
+  if (weekend) return dow === 6 || sunday;
+  return dow !== 1 + off && !(sunday && dow === 1 + (off + 2) % 5);
+}
+// 근무 시간대(code의 9번째 비트부터): 0 낮, 1 저녁까지, 2 밤새. 자정을 넘는 근무라 96을 넘는 칸까지 적고 schedule이 오늘과 어제에서 잘라 쓴다.
+//   저녁조는 13:30~14:45에 시작해 22:15~23:00에, 야간조는 21:30~22:15에 시작해 이튿날 6:30~7:15에 끝난다 (시각은 추정)
+export const LATE = 1, NIGHT = 2;
+export const shiftOf = code => code >> 8;
+function shiftRows(code, day) {
+  const v = (code + day * 13) & 63, trip = 1 + ((v >> 2) % 3), late = shiftOf(code) === LATE;
+  const start = late ? 54 + v % 6 : 86 + v % 4, end = late ? 89 + (v >> 4) : start + 36;
+  const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
+  if (late) rows.push([71 + v % 5, WORK], [73 + v % 5, LUNCH]);
+  return [...rows, [end, WORK], [end + trip, RETURN], [end + 2*trip, BACK]];
+}
+function shiftDay(code, day, weekend, dow) {
+  const v = (code + day * 13) & 63, known = Number.isInteger(dow), before = known ? (dow + 6) % 7 : undefined;
+  const today = works(code, weekend, dow) ? shiftRows(code, day) : [];
+  // 어제가 평일인 공휴일이었는지는 모른다: 요일로만 본다
+  const night = works(code, known ? before % 6 === 0 : weekend, before) ? shiftRows(code, day - 1).filter(([end]) => end > 96).map(([end, a]) => [end - 96, a]) : [];
+  const rows = [...night], next = today[0]?.[0] ?? 96, out = shiftOf(code) === LATE ? 40 + v % 6 : 64 + v % 6;
+  if (v % 3 === 0 && out + 3 < next && out > (rows.at(-1)?.[0] ?? 0)) rows.push([out, HOME], [out + 3, OUT]);
+  for (const [end, a] of today) { rows.push([Math.min(end, 96), a]); if (end >= 96) break; }
+  if (!rows.length || rows.at(-1)[0] < 96) rows.push([96, HOME]);
+  return rows;
+}
+// dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
+export function schedule(code, day, weekend, vacation, dow) {
+  if (shiftOf(code)) return shiftDay(code, day, weekend, dow);
+  const work = works(code, weekend, dow), role = work ? 1 : code >> 6, v = (code + day * 13) & 63;
   const trip = role === 2 ? 1 : 1 + ((v >> 2) % 3);
   // 일하는 사람이 집을 나서는 시각(start - 2 trip): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 약 1,220만 명; 2024-12-20 보도)
   //   아침 7시 이전 출근 31.5 %. 사람마다(code) EARLY 몫은 6:00~6:45, 나머지는 7:00~8:45에 나선다(15분 칸 고르게, 추정).
   //   예전엔 도착이 8~10시 고르게라 7시 전에 나서는 사람이 7 %뿐이었다. 직장에 머무는 시간 STAY는 8.5~10시간(평균 9.25, 같은 자료 평균 9.3시간; 고르게, 추정):
   //   64개 코드 7일 기준으로 일터를 나서는 시각은 5시 전 27 %, 5~6시 31, 6~7시 28, 7시 넘어 14 %(같은 자료 6~7시 28.3 %가 가장 많고 5~6시 26.1 %)
-  const early = role === 1 && ((code * 37) & 63) < Math.round(EARLY * 64);
+  const early = work && earlyWorker(code);
   const shift = v % 5, start = role === 2 ? 32 + shift % 3 : (early ? 24 + v % 4 : 28 + v % 8) + 2 * trip;
   const end = start + (role === 2 ? 24 + (v % 4) * 3 : STAY[(v >> 4) % STAY.length]);
   const lunch = 47 + shift;
-  if (role === 1 && !weekend || role === 2 && !weekend && !vacation) {
+  if (work || role === 2 && !weekend && !vacation) {
     const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
-    if (role === 1) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
-    rows.push([end, role === 1 ? WORK : SCHOOL], [end + trip, RETURN], [end + 2*trip, BACK]);
+    if (work) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
+    rows.push([end, work ? WORK : SCHOOL], [end + trip, RETURN], [end + 2*trip, BACK]);
     if (v % 3 === 0 && end + 2*trip < 86) {
       // A return at 20:45 goes straight into the evening errand.
       if (end + 2*trip < 83) rows.push([83, HOME]);
@@ -43,26 +81,28 @@ export function dayRows(steps) {
   });
 }
 
+// clock.bin: 40만 명의 평일 부호, 쉬는 날 부호, 근무 시간대. 셋째 줄이 없는 예전 파일은 모두 낮 근무로 읽는다
 export function clock(bytes) {
-  const total = 400000;
-  if (bytes.length !== 2 * total) throw Error('Invalid census length');
+  const total = 400000, CODES = 768;
+  if (bytes.length !== 2 * total && bytes.length !== 3 * total) throw Error('Invalid census length');
   // A daily timeline is a pure function of its code. Precount once, then
-  // advance exactly the same population in 256 operations per time step.
-  const sets = [bytes.subarray(0,total), bytes.subarray(total)];
+  // advance exactly the same population in one operation per code.
+  const shift = bytes.subarray(2 * total);
+  const sets = [bytes.subarray(0,total), bytes.subarray(total,2*total)].map(set => Uint16Array.from(set, (code,i) => code + 256 * (shift[i] || 0)));
   const sizes = sets.map(set => {
-    const n = new Uint32Array(256);
+    const n = new Uint32Array(CODES);
     for (const code of set) n[code]++;
     return n;
   });
-  const lookup = new Uint8Array(256);
+  const lookup = new Uint8Array(CODES);
   let prev, stats, plans, codes;
-  function advance({ day, slot, weekend, vacation }) {
-    const key = [day,+weekend,+vacation].join('/');
+  function advance({ day, slot, weekend, vacation, dow }) {
+    const key = [day,+weekend,+vacation,dow].join('/');
     if (key === prev && stats.slot === slot) return stats;
     const index = weekend ? 1 : 0;
     if (key !== prev) {
       codes = sets[index];
-      plans = Array.from({ length: 256 }, (_, c) => schedule(c, day, weekend, vacation));
+      plans = Array.from({ length: CODES }, (_, c) => schedule(c, day, weekend, vacation, dow));
     }
     const counts = new Uint32Array(actions.length);
     for (let c = 0; c < plans.length; c++) {
@@ -76,7 +116,7 @@ export function clock(bytes) {
     return stats;
   }
   const plan = index => dayRows(plans[codes[index]]);
-  return { stateAt: index => lookup[codes[index]], advance, plan };
+  return { stateAt: index => lookup[codes[index]], advance, plan, codesOf: index => sets.map(set => set[index]) };
 }
 
 export function decodeTile(buf) {
@@ -119,9 +159,11 @@ export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i])) {
   const O = meta.origin, id = t.id[i];
   const point = (x,z,label) => ({ lat: O.lat-z/O.kz, lon: O.lon+x/O.kx, label });
   const dong = meta.dong[t.dong[i]], school = meta.school[t.school[i]], job = meta.job[t.job[i]];
+  // 표본은 '전직 ..., 현재 구직중'인 사람에게도 직장을 적어 둔다. 다니는 직장이 아니므로 비운다(출근 부호는 clock.bin에서 뺐다)
+  const work = SEEKING.test(job) ? 0 : t.work[i], [dx,dz] = t.work[i] && !work ? [t.x[i],t.z[i]] : [t.dx[i],t.dz[i]];
   return { id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
     name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
-    spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work:t.work[i],
+    spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work,
     unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i]),
-    anchors:{ home:point(t.x[i],t.z[i],dong), work:point(t.dx[i],t.dz[i],meta.schoolName[t.school[i]] || (t.work[i]?job:dong)) } };
+    anchors:{ home:point(t.x[i],t.z[i],dong), work:point(dx,dz,meta.schoolName[t.school[i]] || (work?job:dong)) } };
 }

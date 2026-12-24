@@ -6,6 +6,7 @@
 // 교각 형식과 간격, 방음벽 구간(실제 방음벽 목록이 없어 위치로 정한 추정), 지붕 높이와 기둥 간격은 모두 추정이다. 상표와 운영사 표시는 없다.
 // aR.y 부호화(셰이더): -12 ~ -5.2 콘크리트(줄눈, 빗물 자국), -16 ~ -12 방음벽, 9.5 ~ 12 스크린도어, 그 아래 -16은 HALL_FINISH 천장(등 포함).
 import { pierClear } from '../metro/metro-clearance.js';
+import { roofAt } from './platform-roofs.js';
 export const LANE_GAP = 9.5, PIER_STEP = 25;
 const MOD = 5, FLAT = [0, 9];
 const CON = [.50, .50, .48], CAP = [.45, .45, .435], PIER = [.45, .45, .435], STEEL = [.30, .33, .36], ROOF = [.42, .45, .48], PAD = [.13, .13, .14], WHITE = [.70, .72, .73];
@@ -221,7 +222,7 @@ export function setPier(quad, { x, z, y, ux, uz, slope, lanes, near, ok, floor, 
 
 // 승강장 위 구조: 지붕(완만한 박공, 밑면은 등이 든 천장), 가로보와 가새, 기둥, 스크린도어, 바깥벽.
 // X, Z = 다각형 점, em = 변마다 선로 쪽이면 '1', near = 자세히, psd = 스크린도어를 세우는 역(서울)
-export function platformKit(quad, { n, X, Z, em, Y, near, roof, psd, walls }) {
+export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, walls }) {
   let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += X(i); cz += Z(i); } cx /= n; cz /= n;
   let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = X(i) - cx, dz = Z(i) - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
   const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th), nx = -uz, nz = ux;
@@ -260,12 +261,14 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, psd, walls }) {
   for (let k = 0; k <= bays; k++) {
     const t = t0 + .2 + (t1 - t0 - .4) * k / bays, c = cut(t); if (!c) { prev = null; continue; }
     const rise = Math.min(.75, (c[1] - c[0]) * .09), w = c[1] - c[0];
-    if (prev) {
+    // 이 칸의 지붕 색. null이면 지붕이 없는 구간이라 앞뒤 끝막이만 남긴다
+    const tone = i => i < 0 || i >= bays ? null : bands ? roofAt(bands, (i + .5) / bays) : ROOF, paint = prev && tone(k - 1), after = tone(k);
+    if (paint) {
       const q = prev, r0 = Math.min(.75, (q[1] - q[0]) * .09);
       for (const s of [0, 1]) {
         // 지붕 윗면과 처마 띠
         const A = P(pt, q[s], E + .3), B = P(t, c[s], E + .3), C = P(t, c[2], E + .3 + rise), D = P(pt, q[2], E + .3 + r0);
-        if (s) quad(A, B, C, D, ROOF); else quad(D, C, B, A, ROOF);
+        if (s) quad(A, B, C, D, paint); else quad(D, C, B, A, paint);
         quad(P(pt, q[s], E), P(t, c[s], E), B, A, WHITE);
         // 밑면: 길이 방향 등 띠가 든 천장(HALL_FINISH)
         const lamp = (o, m, tt) => [o - m + 2.25, -512 + tt - t0];
@@ -274,8 +277,8 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, psd, walls }) {
         else quad(a, b, d, e, WHITE, lamp(q[0], q[2], pt), lamp(c[0], c[2], t), lamp(c[2], c[2], t), lamp(q[2], q[2], pt));
       }
     }
-    if (!prev || k === bays) for (const s of [0, 1]) quad(P(t, c[s], E), P(t, c[2], E + rise), P(t, c[2], E + .3 + rise), P(t, c[s], E + .3), WHITE);
-    if (near) {
+    if (!paint !== !after) for (const s of [0, 1]) quad(P(t, c[s], E), P(t, c[2], E + rise), P(t, c[2], E + .3 + rise), P(t, c[s], E + .3), WHITE);
+    if (near && (paint || after)) {
       // 가로보(지붕 물매를 따름)와 두 칸마다 기둥, 가새
       for (const s of [0, 1]) quad(P(t, c[s], E - .1), P(t, c[2], E - .16 + rise), P(t, c[2], E + .02 + rise), P(t, c[s], E + .02), STEEL);
       if (k % 2 === 0 && k && k < bays && w > 2.6) {

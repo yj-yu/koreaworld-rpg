@@ -1,0 +1,208 @@
+// 출동 대원 공용 부분 (번들 밖 모듈): 구급대원(ambulance.js)과 소방대원이 함께 쓴다.
+// 거리 시민과 같은 아바타(npc/citizen-double.js)에 옷을 입혀 차에서 내리고, 벽과 선 차를 돌아 걸어가고, 일하고, 돌아와 탄다.
+//
+// Shared crew helper for emergency services.
+//   const crew = createCrew(ctx);            // ctx: what createService() gets from dispatch.js
+//   const m = crew.add({ id, dress, x, z, y, yaw });
+//        dress(look, id) -> { profile, opts } as in npc/role-people.js WEAR. m.ready: the body has loaded (or a plain one stands in)
+//   m.go(x, z, { speed = 1.5, near = .35, face })   walk there; true once it stands there (call it every frame or once; face: a yaw or [x, z])
+//   m.at                                      it has arrived. m.lost: no way found, it walks straight for the place instead
+//   m.avoid = (x, z) => boolean              more ground to walk round, such as where a stretcher comes out
+//   m.stop(); m.face(yawOr[x, z])
+//   m.act(name, options)                      a gesture of people/gestures.js that goes on until act(null). Hands: options.arg
+//   m.local(x, y, z) -> [x, y, z]             a point of the world in this person's own space, for hold_at, touch, tend
+//   m.hold = { x, z, y, yaw, v }              carried along by something else (behind a stretcher): no walking of its own. null ends it
+//   m.down                                    hit by the player's car. It gets up by itself; wait for it
+//   m.remove()                                aboard again, or gone
+//   crew.frame(dt, addOb)                     once a frame: moves everybody and makes traffic wait for them
+//   crew.dispose()
+// createWalker(env, o) is the walking alone (a stretcher uses it): { x, y, z, yaw, v, go, step }.
+import { drivingBody, touch, strikePerson } from './street-contact.js';
+import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
+
+const { sin, cos, atan2, hypot, min, max, abs, round, ceil } = Math;
+const CELL = .6, MARGIN = 14, NODES = 9000, SLICE = 260;
+const turn = (a, b) => atan2(sin(b - a), cos(b - a));
+
+/** 두 점 사이 직선에 막힌 데가 없나 */
+export function clear(a, b, blocked, step = .4) {
+  const n = max(1, ceil(hypot(b[0] - a[0], b[1] - a[1]) / step));
+  for (let i = 1; i <= n; i++) if (blocked(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)) return false;
+  return true;
+}
+
+/** 격자 위의 A*. 한 번에 SLICE 칸씩 나눠 찾는 생성기: 끝나면 [[x, z], ...] 또는 null. 목표가 막혔으면 닿을 수 있는 가장 가까운 데까지 */
+export function* pathSteps(from, to, blocked, { cell = CELL, margin = MARGIN, limit = NODES, slice = SLICE } = {}) {
+  const x0 = min(from[0], to[0]) - margin, z0 = min(from[1], to[1]) - margin;
+  const W = ceil((max(from[0], to[0]) + margin - x0) / cell) + 1, H = ceil((max(from[1], to[1]) + margin - z0) / cell) + 1;
+  const at = i => [x0 + (i % W) * cell, z0 + (i / W | 0) * cell], id = p => round((p[1] - z0) / cell) * W + round((p[0] - x0) / cell);
+  const g = new Map(), prev = new Map(), shut = new Map(), open = [], end = to, h = i => { const p = at(i); return hypot(p[0] - end[0], p[1] - end[1]); };
+  const push = (c, v) => { let i = open.length; open.push([c, v]); while (i) { const p = (i - 1) >> 1; if (open[p][0] <= open[i][0]) break; [open[p], open[i]] = [open[i], open[p]]; i = p; } };
+  const pop = () => { const t = open[0], l = open.pop(); if (open.length) { open[0] = l; for (let i = 0; ;) { let k = i * 2 + 1; if (k >= open.length) break; if (k + 1 < open.length && open[k + 1][0] < open[k][0]) k++; if (open[i][0] <= open[k][0]) break; [open[k], open[i]] = [open[i], open[k]]; i = k; } } return t; };
+  const wall = i => { let b = shut.get(i); if (b === undefined) { const p = at(i); shut.set(i, b = !!blocked(p[0], p[1])); } return b; };
+  const start = id(from), goal = id(to);
+  g.set(start, 0); push(h(start), start);
+  let best = start, bh = h(start), done = new Set(), n = 0;
+  while (open.length && n < limit) {
+    const i = pop()[1];
+    if (done.has(i)) continue;
+    done.add(i); if (++n % slice === 0) yield null;
+    const d = h(i); if (d < bh) { bh = d; best = i; }
+    if (i === goal) break;
+    const cx = i % W, cz = i / W | 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      if (!a && !b || cx + a < 0 || cz + b < 0 || cx + a >= W || cz + b >= H) continue;
+      const j = (cz + b) * W + cx + a;
+      if (done.has(j) || wall(j) || a && b && (wall(cz * W + cx + a) || wall((cz + b) * W + cx))) continue;
+      const c = g.get(i) + (a && b ? 1.414 : 1) * cell;
+      if (c < (g.get(j) ?? Infinity)) { g.set(j, c); prev.set(j, i); push(c + h(j), j); }
+    }
+  }
+  if (bh > hypot(from[0] - to[0], from[1] - to[1]) - cell) return null;
+  const raw = [at(best)]; for (let i = best; prev.has(i);) { i = prev.get(i); raw.push(at(i)); }
+  raw.reverse(); raw[0] = from; if (bh < cell * 1.5 && !blocked(to[0], to[1])) raw.push(to);
+  // 곧게 갈 수 있는 데까지 잇는다
+  const out = [raw[0]];
+  for (let i = 0; i < raw.length - 1;) { let k = raw.length - 1; while (k > i + 1 && !clear(raw[i], raw[k], blocked)) k--; out.push(raw[k]); i = k; }
+  return out.slice(1);
+}
+export function findPath(from, to, blocked, o) { const it = pathSteps(from, to, blocked, o); for (; ;) { const r = it.next(); if (r.done) return r.value; } }
+
+/** 벽(coll.push)과 서 있는 차를 피하는 자리 검사 */
+export function groundFor(c) {
+  const probe = { x: 0, z: 0 };
+  return {
+    // 둘레의 선 차 목록. 길을 찾을 때만 새로 모은다
+    cars(x, z, r = 40) {
+      const L = [];
+      for (const a of c.agents || []) if (a.active && a.motion[1] < .8 && abs(a.motion[4] - x) < r && abs(a.motion[6] - z) < r) L.push([a.motion[4], a.motion[6], a.motion[7], a.motion[8], (a.len || 4.6) / 2, (a.wid || 1.85) / 2]);
+      const me = globalThis.__game?.st?.car; if (me && abs(me.speed || 0) < .5) L.push([me.pos.x, me.pos.z, sin(me.yaw), cos(me.yaw), 2.4, .95]);
+      return L;
+    },
+    test(y, r, cars) {
+      return (x, z) => {
+        for (const q of cars) { const dx = x - q[0], dz = z - q[1]; if (abs(dx * q[2] + dz * q[3]) < q[4] + r && abs(dx * q[3] - dz * q[2]) < q[5] + r) return true; }
+        probe.x = x; probe.z = z;
+        return !!c.coll?.push?.(probe, r, y + .6);
+      };
+    },
+    push(p, r, y) { return !!c.coll?.push?.(p, r, y + .6); },
+    height: (x, z, y) => c.surf(x, z, y + .5),
+  };
+}
+
+/** 걷는 일만: 목표까지 곧게, 막히면 돌아서 */
+export function createWalker(env, o = {}) {
+  const w = {
+    x: 0, y: 0, z: 0, yaw: 0, v: 0, r: .3, at: true, lost: false, goal: null, look: null, path: null, job: null, turnRate: 9, ...o,
+    go(x, z, { speed = 1.5, near = .35, face = null } = {}) {
+      const g = w.goal;
+      if (!g || hypot(g.x - x, g.z - z) > .25) { w.goal = { x, z, speed, near }; w.at = false; w.path = null; w.job = null; w.lost = false; w.plan = 0; w.t = 0; } else { g.speed = speed; g.near = near; }
+      w.look = face;
+      return w.at;
+    },
+    stop() { w.goal = null; w.path = w.job = null; w.at = true; },
+    face(f) { w.look = f; },
+    route() {
+      const g = w.goal, cars = env.cars((w.x + g.x) / 2, (w.z + g.z) / 2, 24 + hypot(g.x - w.x, g.z - w.z) / 2), wall = env.test(w.y, w.r, cars), a = [w.x, w.z], b = [g.x, g.z];
+      const free = (x, z) => w.avoid?.(x, z) || hypot(x - a[0], z - a[1]) > .7 && wall(x, z); // 지금 선 자리가 벽에 살짝 걸려도 나갈 수 있게
+      if (clear(a, b, free)) { w.path = [b]; w.job = null; } else w.job = pathSteps(a, b, free);
+    },
+    step(dt) {
+      const g = w.goal; let want = 0, yaw = w.look == null ? w.yaw : Array.isArray(w.look) ? atan2(w.look[0] - w.x, w.look[1] - w.z) : w.look;
+      if (g && !w.at) {
+        w.t += dt;
+        if (!w.path && !w.job) w.route();
+        if (w.job) { const r = w.job.next(); if (r.done) { w.job = null; w.path = r.value || [[g.x, g.z]]; w.lost = !r.value; } }
+        const p = w.path;
+        if (p) {
+          while (p.length > 1 && hypot(p[0][0] - w.x, p[0][1] - w.z) < .3) p.shift();
+          const dx = p[0][0] - w.x, dz = p[0][1] - w.z, d = hypot(dx, dz), full = hypot(g.x - w.x, g.z - w.z);
+          if (full < g.near || p.length < 2 && d < .3) { w.at = true; w.lost = full > g.near + 1.2; w.path = null; }
+          else {
+            yaw = atan2(dx, dz);
+            const off = abs(turn(w.yaw, yaw)); want = off > 1.4 ? 0 : min(g.speed, (p.length < 2 ? .35 + d * 1.6 : g.speed)) * (1 - off * .5);
+            // 제자리에 막혔다: 다시 찾고, 그래도 안 되면 거기까지로 친다
+            const moved = hypot(w.x - (w.px ?? w.x), w.z - (w.pz ?? w.z)); w.stuck = moved < .15 * dt && off < .5 ? (w.stuck || 0) + dt : 0;
+            if (w.stuck > 1.2) { w.stuck = 0; w.path = null; if (++w.plan > 3) { w.at = true; w.lost = true; } }
+          }
+        }
+      }
+      w.px = w.x; w.pz = w.z;
+      w.yaw += turn(w.yaw, yaw) * min(1, dt * w.turnRate);
+      w.v += max(-6 * dt, min(4 * dt, want - w.v)); if (w.at || !g) w.v = max(0, w.v - 5 * dt);
+      const n = { x: w.x + sin(w.yaw) * w.v * dt, z: w.z + cos(w.yaw) * w.v * dt };
+      if (w.v > .02) env.push(n, w.r * .9, w.y);
+      w.x = n.x; w.z = n.z; w.settle(dt);
+      return w.at;
+    },
+    settle(dt) { const y = env.height(w.x, w.z, w.y); if (Number.isFinite(y)) { const d = y - w.y; w.y += abs(d) > 3 ? 0 : d * min(1, dt * 12); } },
+  };
+  return w;
+}
+
+export function createCrew(c) {
+  const { THREE, scene } = c, env = groundFor(c), list = [], own = [];
+  let plain = null;
+  // 아바타를 못 받을 때만 쓰는 단순한 몸
+  function standIn(o, hex) {
+    if (!plain) {
+      const parts = [[new THREE.CylinderGeometry(.2, .17, .66, 8), 0, 1.16, 0], [new THREE.CylinderGeometry(.16, .12, .84, 8), 0, .42, 0], [new THREE.SphereGeometry(.115, 8, 6), 0, 1.62, 0]];
+      plain = parts.map(([g, x, y, z]) => { g.translate(x, y, z); own.push(g); return g; });
+    }
+    const m = new THREE.MeshStandardMaterial({ color: hex, roughness: .8 }); own.push(m);
+    for (const g of plain) { const q = new THREE.Mesh(g, m); q.castShadow = true; o.add(q); }
+  }
+  function add({ id, dress, x, z, y = 0, yaw = 0, color = 0xd8571c, r = .28 }) {
+    const o = new THREE.Group(), n = { o, pose: { gesture: 'none', yaw } };
+    o.name = 'emergency-crew'; o.position.set(x, y, z); o.rotation.y = yaw;
+    const m = createWalker(env, { x, y, z, yaw, r });
+    Object.assign(m, {
+      id, n, o, ready: false, down: null, hold: null, gone: false,
+      act(name, options) { return keepDoing(n, name, options); },
+      local(px, py, pz) { const dx = px - m.x, dz = pz - m.z, s = sin(m.yaw), k = cos(m.yaw), b = 1 / (n.d?.body?.size || 1); return [(dx * k - dz * s) * b, (py - m.y) * b, (dx * s + dz * k) * b]; },
+      remove() { if (m.gone) return; m.gone = true; const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); o.removeFromParent(); releaseCitizen(n); },
+    });
+    loadPerson(n, look => dress(look, id)).then(() => { if (m.gone) return; if (!n.d) standIn(o, color); m.ready = true; scene.add(o); });
+    list.push(m);
+    return m;
+  }
+  function struck(m, dt, car, PC) {
+    const hit = touch(PC, m, .32, dt);
+    if (!(hit?.speed > 2.2)) return;
+    const k = strikePerson(car, PC, hit);
+    m.down = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0 };
+    globalThis.__game?.traffic?.wanted?.add?.(hit.speed > 9 ? 2 : 1, c.said?.('hitCrew') || '출동 대원을 차로 침');
+  }
+  function fly(m, dt) {
+    const d = m.down; d.t += dt;
+    if (d.vy || m.y > env.height(m.x, m.z, m.y) + .02) {
+      m.x += d.vx * dt; m.z += d.vz * dt; d.vy -= 9.8 * dt; m.y += d.vy * dt;
+      const gy = env.height(m.x, m.z, m.y); if (m.y <= gy) { m.y = gy; d.vy = 0; d.vx *= .4; d.vz *= .4; }
+    } else { d.vx *= .9; d.vz *= .9; }
+    const falls = m.act(d.t < 3.6 ? 'knocked_down' : null);
+    m.o.position.set(m.x, m.y + (falls ? 0 : .11), m.z); m.o.rotation.set(falls ? 0 : -min(1.5, d.t * 4 + .6), m.yaw + d.spin * min(.6, d.t), 0, 'YXZ');
+    m.n.pose.yaw = m.yaw; m.n.d?.step(dt, 0, undefined, m.n.pose);
+    if (d.t > 4.6) { m.down = null; if (falls) m.yaw += d.spin * .6; m.path = null; m.v = 0; }
+  }
+  function frame(dt, addOb) {
+    if (!dt) return;
+    const g = globalThis.__game, st = g?.st, car = st?.mode === 'drive' && st.car, sp = car && g.fleet?.currentSpec;
+    const PC = sp && /car|bus|moto/.test(sp.kind || 'car') && hypot(car.speed || 0, car.kickX || 0, car.kickZ || 0) > 1.2 ? drivingBody(car, { length: +sp.length || 4.6, width: +sp.width || 1.85, mass: +sp.mass || 1.5 }) : null;
+    for (const m of [...list]) {
+      if (!m.ready) continue;
+      if (PC && !m.down) struck(m, dt, car, PC);
+      if (m.down) { fly(m, dt); addOb?.(m.x, m.y, m.z, .6, 1, m); continue; }
+      const h = m.hold;
+      if (h) { m.x = h.x; m.z = h.z; m.v = h.v || 0; m.yaw += turn(m.yaw, h.yaw) * min(1, dt * 10); if (h.y != null) m.y = h.y; else m.settle(dt); m.at = true; m.goal = null; }
+      else {
+        m.step(dt);
+        for (const q of list) if (q !== m && q.ready && !q.down && !(m.at && q.at)) { const ex = m.x - q.x, ez = m.z - q.z, e = hypot(ex, ez); if (e < .55 && e > 1e-3) { m.x += ex / e * (.55 - e) * .5; m.z += ez / e * (.55 - e) * .5; } }
+      }
+      m.o.position.set(m.x, m.y, m.z); m.o.rotation.set(0, m.yaw, 0);
+      m.n.pose.yaw = m.yaw; m.n.d?.step(dt, m.v, undefined, m.n.pose);
+      addOb?.(m.x, m.y, m.z, .5, 1, m);
+    }
+  }
+  return { list, env, add, frame, dispose() { for (const m of [...list]) m.remove(); for (const x of own) x.dispose?.(); own.length = 0; plain = null; } };
+}

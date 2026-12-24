@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join as join_ } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan, readsBuild } from './ci-tests.mjs';
-import { groupOf, isSharedList, keepParts, mergeShared } from './lib/json-merge.mjs';
+import { alignShaderKeys, groupOf, isSharedList, keepParts, mergeShared } from './lib/json-merge.mjs';
 
 export const label = 'ready to merge';
 // Works on branches that are older than the script too.
@@ -39,13 +39,23 @@ function api(path, ...args) {
   }
 }
 
+// A push and a label in the same second start two runs, and one cancels the other. The one that goes on decides.
+function deciding(runs) {
+  const full = runs.filter(r => r.conclusion !== 'skipped' && !/^Quick, /.test(r.display_title));
+  return full.find(r => r.conclusion === 'success') || full.find(r => r.status !== 'completed') || full.find(r => r.conclusion !== 'cancelled') || full[0];
+}
+
+// The runs of a PR, with the one that only waits for a runner to sum up its jobs already answered (see settled below).
+export function answered(runs, jobsOf) {
+  const run = deciding(runs), early = run && run.status !== 'completed' && settled(jobsOf(run.id));
+  return early ? runs.map(r => r === run ? { ...r, status: 'completed', conclusion: early } : r) : runs;
+}
+
 // May this PR board now? { go }, { wait: reason } or { out: reason }. `runs` are its CI runs on this commit, newest first.
 export function admit(pr, runs, labelled) {
   if (pr.draft) return { wait: 'draft' };
   if (pr.base.ref !== 'main') return { out: 'The PR does not target main.' };
-  const full = runs.filter(r => r.conclusion !== 'skipped' && !/^Quick, /.test(r.display_title));
-  // A push and a label in the same second start two runs, and one cancels the other. The one that goes on decides.
-  const run = full.find(r => r.conclusion === 'success') || full.find(r => r.status !== 'completed') || full.find(r => r.conclusion !== 'cancelled') || full[0];
+  const run = deciding(runs);
   // GitHub starts no checks for a PR that conflicts with main, so waiting for them would never end.
   if (!run && pr.mergeable === false) return { out: 'It conflicts with `main`, so its checks cannot start. Run `node scripts/merge-main.mjs` on the branch and push.' };
   if (!run || run.status !== 'completed') return { wait: 'its own full check is not finished' };
@@ -146,7 +156,7 @@ function changes(from, to) {
 export function missing(ours, theirs) {
   const { rerun, tests, phases, build } = overlap(ours, theirs);
   if (rerun.length) return null;
-  return { done: !tests.length && !phases.length && !build, tests, phases };
+  return { done: !tests.length && !phases.length && !build, tests, phases, build };
 }
 
 function join(base, head, message) {
@@ -165,7 +175,7 @@ function join(base, head, message) {
 // Conflicts that need no decision, settled as scripts/merge-main.mjs does: shared lists keep the entries of both sides,
 // and a made group that both sides changed stays as `base` has it (see GENERATED). Anything else: null.
 function settle(base, [tree, ...rows]) {
-  const open = new Map(), put = new Map(), groups = new Set();
+  const open = new Map(), put = new Map(), groups = new Set(), keyed = [];
   for (const row of rows) {
     const found = /^(\d+) ([0-9a-f]+) ([123])\t(.+)$/s.exec(row);
     if (!found) break;
@@ -183,10 +193,20 @@ function settle(base, [tree, ...rows]) {
       const { conflicts, data } = mergeShared(file, ...[1, 2, 3].map(stage => bytes(stages[stage])));
       if (conflicts.length) return null;
       put.set(file, save(data));
-    } else return null;
+    } else if (all(stages) && /\.m?js$/.test(file)) keyed.push(file);
+    else return null;
   }
   const dir = mkdtempSync(join_(tmpdir(), 'koop-settle-'));
   try {
+    // Both sides counted up the name of a shader (see SHADER_KEY): with main's name on all sides the rest has to merge by itself.
+    for (const file of keyed) {
+      const stages = open.get(file), sides = alignShaderKeys(blob(stages[2]), blob(stages[1]), blob(stages[3]));
+      if (!sides) return null;
+      sides.forEach((side, i) => writeFileSync(join_(dir, String(i)), side));
+      const merged = spawnSync('git', ['merge-file', '-p', '0', '1', '2'], { ...options, cwd: dir });
+      if (merged.status !== 0) return null;
+      put.set(file, save(merged.stdout));
+    }
     for (const group of groups) {
       for (const file of group.whole) put.set(file, git('rev-parse', `${base}:${file}`));
       for (const [file, patterns] of Object.entries(group.parts)) {
@@ -253,7 +273,8 @@ function labelled() {
   }
 }
 
-// One request lists up to 100 PRs. The token may make 1,000 requests an hour, and a commit that passed stays passed.
+// One request lists up to 100 PRs, and one the newest runs of all of them. The token may make 1,000 requests an hour, and a commit
+// that passed stays passed.
 const passedOnce = new Set();
 function waiting() {
   const found = [];
@@ -262,10 +283,15 @@ function waiting() {
     found.push(...list.filter(pr => pr.labels.some(l => l.name === label)));
     if (list.length < 100) break;
   }
+  const newest = api('actions/workflows/ci.yml/runs?event=pull_request&per_page=100').workflow_runs;
   return found.map(pr => {
     const { number, head } = pr, fork = head.repo?.full_name !== pr.base.repo.full_name;
     if (!fork && passedOnce.has(head.sha) && !pr.draft && pr.base.ref === 'main') return { pr, go: true };
-    const runs = api(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${head.sha}&per_page=30`).workflow_runs;
+    // Older runs of this commit matter only when none is on the way.
+    const going = deciding(newest.filter(r => r.head_sha === head.sha));
+    let runs = !fork && going && going.status !== 'completed' ? [going] :
+      api(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${head.sha}&per_page=30`).workflow_runs;
+    runs = answered(runs, id => api(`actions/runs/${id}/jobs?per_page=100`).jobs);
     const since = fork && api(`issues/${number}/events?per_page=100`).filter(e => e.event === 'labeled' && e.label.name === label).pop()?.created_at;
     // Only a single PR's answer says whether it conflicts.
     if (!runs.length) pr.mergeable = api('pulls/' + number).mergeable;
@@ -405,9 +431,9 @@ async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
 const doomed = t => !!(t.failed || t.over && !t.over.landed);
 
 // Check one combined result. The commit has one parent, main or the group ahead, so the plan sees the files of every PR aboard.
-// `only` limits it to the checks that a pass on an earlier main does not cover. The build and boot always run.
+// `only` limits it to the checks that a pass on an earlier main does not cover. The build always runs, the boot only when something that is shipped can differ.
 async function check(lane, { base, tip, aboard, only, lead }) {
-  const message = 'Merge train check' + (only ? '\n\nOnly: ' + JSON.stringify({ phases: only.phases, tests: only.tests }) : '');
+  const message = 'Merge train check' + (only ? '\n\nOnly: ' + JSON.stringify({ phases: only.phases, tests: only.tests, build: only.build }) : '');
   const commit = git('commit-tree', tip + '^{tree}', '-p', base, '-m', message);
   const run = await dispatch('checks.yml', 'merge-train/' + lane, commit, aboard, () => lead && doomed(lead));
   return { ok: run.conclusion === 'success', cancelled: run.conclusion === 'cancelled', gone: run.gone, url: run.html_url, id: run.id };

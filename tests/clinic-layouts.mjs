@@ -33,7 +33,9 @@ function verify(name,x,low) {
     assert.ok(o.layers.isEnabled(LAYER)); calls++;
     triangles+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3*(o.count ?? 1);
   });
-  assert.ok(calls<=6 && triangles<9000,name+' geometry budget');
+  // Rooms of the kit: one draw per material, triangles far below the 150k a room may have.
+  assert.ok(calls<=12 && triangles<(low?45000:60000),name+' geometry budget');
+  for (const seat of room.seats) assert.ok([...seen].some(key=>{ const a=Math.round(key/300); return Math.hypot(a/10-seat[0],(key-a*300)/10-seat[1])<.75; }),name+' seat without floor in front '+seat);
   const plan=JSON.stringify([room.solid,room.counter,room.seats,room.spots]);
   room.dispose();
   return { plan,triangles,calls };

@@ -64,7 +64,7 @@ ci.close();
 step(2);
 const z = pos.z;
 keys.add('KeyW');
-step(74);
+step(100); // from the doorway, around the corner of the table and on
 keys.clear();
 assert.ok(z - pos.z > 2.5, 'walk past the central table');
 assert.equal(ci.current?.sk, 'kara');

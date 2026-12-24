@@ -26,6 +26,7 @@ import { installScenes } from './scene-source.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
+import { cycleRiders } from './riders.mjs';
 import { installTransport } from './transport-source.mjs';
 import { transportFiles,liveryBlock } from './transport.mjs';
 import { validTile } from './terrain.mjs';
@@ -102,16 +103,34 @@ export async function installBody() {
     }
     return revision;
   }
+  // The player's realistic body, as public/people/player.js dresses it: a
+  // citizen keeps the clothes seen in the street until the player changes
+  // them. Without these modules the saved wardrobe decides (dress-worker.mjs).
+  let people=null,wearer,first;
+  try {
+    const [{lookFrom},{air}]=await Promise.all(['wardrobe','stage'].map(n=>import(new URL('people/'+n+'.js',base).href)));
+    people={lookFrom,air};
+  } catch { console.warn('Realistic people unavailable'); }
+  function person(profile) {
+    if (!people || !profile) return;
+    const n=g.npc?.life?.n,key=JSON.stringify(profile),who=n ? n.streetId||n.uuid : '';
+    if (who!==wearer) { wearer=who;first=key; }
+    if (!n) return people.lookFrom(profile,{});
+    const a=g.npc.crowd?.find?.(x=>x.npc?.uuid===who),arch=a?.arch||look.pickCitizenArchetype(n);
+    return people.lookFrom(profile,{id:who,age:+n.age||undefined,
+      ...(key===first && {...people.air(),job:arch?.split('-')[1]})});
+  }
   g.residentBody={look,heights,version,read(stamp) {
     if (stamp!==version()) return null;
-    return {owner,base:generation?current.profile:null,legacy:generation===-1};
+    const profile=generation?current.profile:null;
+    return {owner,base:profile,look:person(profile),legacy:generation===-1};
   }};
 }
 
 export function connect(page, folder, queue, budget, records,model) {
   const session = randomInt(1,0xffffffff);
   const layers=frameWriter(folder,session);
-  let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe;
+  let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
   let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
   const minds=mindChannel(budget,page,model);
   const outfits=budget && dresser(folder,session,budget.name);
@@ -190,11 +209,15 @@ export function connect(page, folder, queue, budget, records,model) {
       delete frame.boards;
     }
     if (activity && frame) {
-      try { frame.activities=activity(frame.player.inside?undefined:frame.activity); }
+      try {
+        riders?.ask(frame.activity?.asked);
+        frame.activities=activity(frame.player.inside?undefined:frame.activity);
+        riders?.sweep();
+      }
       catch (error) {
         console.warn('거리 인물 연결 중지 / Activity layer disabled',error.message);
         activity=null;
-        await page.evaluate(()=>{delete globalThis.__koopActivities;}).catch(()=>{});
+        await page.evaluate(()=>{delete globalThis.__koopActivities;globalThis.__koopRiders?.clear();}).catch(()=>{});
       }
       delete frame.activity;
     }
@@ -210,7 +233,9 @@ export function connect(page, folder, queue, budget, records,model) {
         console.warn('경기장 기본 의상 사용 / Original skate fittings',error.message);
       }
       if (await page.evaluate(installActivities,settings).catch(()=>false)) {
-        activity=activityFiles(folder,wardrobe);
+        riders=cycleRiders(folder,(key,model)=>
+          page.evaluate(([key,model])=>globalThis.__koopRiderReady?.(key,model),[key,model]).catch(()=>{}));
+        activity=activityFiles(folder,wardrobe,riders);
       }
     }
     if (rides && frame && !frame.player.inside && !frame.scene) {
@@ -277,7 +302,7 @@ export function connect(page, folder, queue, budget, records,model) {
         inspected=fitted?frame.wardrobe:-1;
         // Earlier packs cannot notify us when the same person gets dressed.
         inspectAt=fitted?.legacy?performance.now()+250:Infinity;
-        outfits.follow(fitted?.base??null,fitted?.base?edits[fitted.owner]:undefined);
+        outfits.follow(fitted?.base??null,fitted?.base?edits[fitted.owner]:undefined,fitted?.look);
       }
       outfits.apply(frame);
       published=frame.player.outfit??0;
@@ -292,7 +317,7 @@ export function connect(page, folder, queue, budget, records,model) {
   }
   return { tick, session, layers, outfits, minds, get residents(){return residents;}, release: async () => {
     try { await receive(null,Infinity); }
-    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close(),scenes?.close()]); }
+    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close(),riders?.close(),scenes?.close()]); }
   }};
 }
 

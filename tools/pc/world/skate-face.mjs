@@ -1,75 +1,98 @@
-// Build a fitted portrait once on the development worker. The original
-// head and skin swatches establish the pivot, size and tone. The same
-// sculpt and expression curves used by the wardrobe animate the face.
-import { faceRig } from './portrait.mjs';
+// The head of a skater: one of the realistic people, built once on the
+// development worker. The original head, skin and hair swatches keep the pivot,
+// the size and the tones, and the expression curves of the wardrobe move it.
+import { BufferGeometry,Color,Float32BufferAttribute,Group,Matrix3,Mesh,Vector3 } from 'three';
 import { fabric,model,rgb,mix,tint } from './activity-kit.mjs';
+import { fitPerson } from './person.mjs';
+import { lookFrom } from '../../../public/people/wardrobe.js';
 
-const {PI,sin,cos,pow,max}=Math,tau=2*PI;
-const ring=(n,at)=>Array.from({length:n+1},(_,j)=>at(j/n));
+const {PI,sin,cos,pow}=Math,tau=2*PI;
+const css=c=>'#'+(c>>>0).toString(16).padStart(6,'0');
+// Where the eyes of the course's own head are, metres from its middle.
+const EYES=new Vector3(0,.013,.088);
 
-export function athletePortrait(p) {
-  const [head,hair]=p.head0[0],tone=rgb(head.colour),id=p.id;
-  const seed=(id+1)*132.73+(p.inline?13.5:8.7);
-  const long=p.head0[0].length>3,brown=rgb(hair.colour);
-  const shade=mix(brown,[.12,.041,.016],.12+.14*sin(seed));
-  const bind={profile:{body:long||id%4===0?'f':'m',fs:[1,2,3,4][id%4],
-    face:1+(id+3)%9,ns:1+id%4,brow:1+id%5,mouth:[1,3,6,7][id%4]},
-    skin:tone,hair:shade,eye:[0,.013,.088],temples:true};
-  const portrait=faceRig(bind,{
-    jaw:sin(seed)*.53,chin:.4*cos(2*seed),warmth:.13,eye:.26+.17*cos(seed),
-    tilt:.3*sin(2*seed),arch:.34*sin(seed+.4),mouth:.19*cos(seed),lipRatio:.23,
-    tip:.21*sin(seed-.6),underEye:.32,tint:.12,smile:.46,flush:.28,alar:-.15
-  },'crowd',true);
+const REF=[.103,.138,.106];
+
+export async function athletePortrait(p) {
+  const [head,hair]=p.head0[0],long=p.head0[0].length>3,hat=p.inline || p.cap0[0].length>0;
+  const look=lookFrom({body:long||p.id%4===0?'f':'m',colors:{skin:css(head.colour)}},
+    {id:'skater-'+(p.inline?'park-':'rink-')+p.id,age:18+p.id*7%19});
+  look.hair={style:long?'pony-low':look.hair.style,colour:new Color(...mix(rgb(hair.colour),[.12,.041,.016],.2)).getHex()};
+  look.mood={...look.mood,smile:.35};
+  // The knitted hat of the wardrobe only presses the hair down. What is drawn
+  // over it is the course's own hat or helmet.
+  look.props=hat?[{name:'beanie',colour:'#222222'}]:[];
+  const person=await fitPerson(look,'rink');
   try {
-    const surface=portrait.getObjectByName('skin');
-    const features=portrait.children.filter(m=>m!==surface);
-    const ref=[.103,.138,.106];
-    const solid=model([surface]);
-    const detail=model(features,{double:true});
-    const trim=cap(p,shade,long,seed);
-    return [solid,detail,trim].map(part=>({...part,ref,anchors:[head]}));
-  } finally {
-    for (const m of portrait.children) {m.geometry.dispose();m.material.dispose();}
-  }
+    const parts=person.rigid.filter(l=>l.name!=='prop'),v=new Vector3();
+    let x=0,y=0,n=0,front=-Infinity;
+    for (const {mesh:{geometry:{attributes:{position}}}} of parts.filter(l=>l.name==='eyes'))
+      for (let i=0;i<position.count;i++,n++) {
+        v.fromBufferAttribute(position,i);
+        x+=v.x;y+=v.y;front=Math.max(front,v.z);
+      }
+    if (!n) throw Error('A skater without eyes');
+    const group=new Group();
+    group.position.set(EYES.x-x/n,EYES.y-y/n,EYES.z-front);
+    const moving=[],still=[neck(person)];
+    for (const l of parts) {
+      l.mesh.geometry.setAttribute('color',new Float32BufferAttribute(l.colours,3));
+      (l.mesh.morphTargetDictionary?moving:still).push(l.mesh.morphTargetDictionary?l.mesh:weld(l));
+    }
+    group.add(...moving,...still);
+    const list=[model(moving,{double:true}),model(still,{double:true})];
+    if (hat) list.push(cap(p));
+    return list.map(part=>({...part,ref:REF,anchors:[head]}));
+  } finally {person.dispose();}
 }
 
-function cap(p,hair,long,seed) {
-  const {grid,cord,oval,finish}=fabric(),beanie=!p.inline && p.cap0[0].length>0;
-  const coverage=beanie || p.inline,black=rgb(0x18222e),kit=p.cap0[0];
-  const strand=(a,v)=>{
-    const ca=cos(a),front=max(0,ca);
-    const hem=1.69-.43*front+.97*max(0,-ca)+.035*sin(a*7+seed)-.06*front*cos(a*4+.55);
-    const polar=hem*(1-v)+.005,swirl=a+.18*v+.08*sin(PI*v);
-    const r=sin(polar)*(1+.027*sin(a*12+seed)+.014*sin(a*31));
-    const x=(.094+v*.002)*sin(swirl)*r;
-    const y=.019+(coverage?.113:.124)*cos(polar);
-    const z=-.002+(.111+.006*front)*cos(swirl)*r;
-    return [x,y,z];
-  };
-  grid(112,26,(u,v)=>{
-    const a=tau*u,shine=.19*pow(max(0,sin(a*15+v*3)),2);
-    return [...strand(a,v),tint(hair,.74+.52*v+shine+.12*sin(234*a))];
-  });
-  // Fine, gently curved locks over the brow and beside the ears.
-  for(let k=0;k<(coverage?25:52);k++) {
-    const a=1.94*sin(k*3.8352),light=tint(hair,.8+.24*cos(seed+k*4));
-    const end=.012+.024*pow(cos(a),4);
-    grid(3,10,(u,v)=>{
-      const t=(1-v)*.41,angle=a+.16*v+.07*sin(seed+k)*v;
-      const [x,y,z]=strand(angle+.068*(u-.5)*(1-v*v),t);
-      return [x*1.005,y-end*pow(v,3.2),z+.0025*sin(PI*v)+.0015,light];
-    },false,true);
+function solid(position,normal,color,index) {
+  const g=new BufferGeometry();
+  for (const [name,a] of Object.entries({position,normal,color})) g.setAttribute(name,new Float32BufferAttribute(a,3));
+  g.setIndex(Array.from(index));
+  return new Mesh(g);
+}
+// Locks of hair are cut one by one. Equal points of neighbours become one.
+function weld({mesh:{geometry:{attributes:{position:p,normal:n}}},colours,index}) {
+  const seen=new Map(),out=[[],[],[]],to=new Uint32Array(p.count);
+  for (let i=0;i<p.count;i++) {
+    const row=[p.array,n.array,colours].map(a=>a.subarray(3*i,3*i+3)),key=row.map(a=>Array.from(a,x=>x.toFixed(5)).join()).join();
+    if (!seen.has(key)) { seen.set(key,seen.size);row.forEach((a,k)=>out[k].push(...a)); }
+    to[i]=seen.get(key);
   }
-  if(long) {
-    oval([0,-.044,-.116],[.057,.092,.046],hair,22);
-    oval([0,-.119,-.148],[.042,.084,.036],tint(hair,.87),18);
-    for(let j=0;j<28;j++) {
-      const a=tau*j/28;
-      cord(ring(6,t=>[.042*sin(a+t)*(.98-.58*t),-.058-.147*t,
-        -.116-.039*t+.038*cos(a+t)]),v=>.0046*(1-v*.92),tint(hair,1+.29*sin(j*11)),5);
+  return solid(...out,Array.from(index,i=>to[i]));
+}
+// The neck bends with the body of a citizen. Here it stands still under the
+// chin and ends inside the collar of the parka.
+function neck(person) {
+  const back=person.pose('idle',0).clone().invert(),turn=new Matrix3().getNormalMatrix(back),v=new Vector3();
+  const position=[],normal=[],colour=[],index=[];
+  for (const l of person.body.filter(x=>x.name==='skin')) {
+    const count=l.colours.length/3,p=new Float32Array(3*count),n=new Float32Array(3*count),to=new Map();
+    person.place(l,p,n);
+    for (let i=0;i<count;i++) {
+      v.fromArray(p,3*i).applyMatrix4(back).toArray(p,3*i);
+      v.fromArray(n,3*i).applyNormalMatrix(turn).toArray(n,3*i);
     }
-    oval([0,-.112,-.141],[.046,.008,.044],black,16);
+    const near=i=>p[3*i+1]>-.13 && Math.hypot(p[3*i],p[3*i+2])<.078;
+    for (let i=0;i<l.index.length;i+=3) {
+      const t=Array.from(l.index.slice(i,i+3));
+      if (!t.every(near)) continue;
+      for (const i of t) {
+        if (!to.has(i)) {
+          to.set(i,position.length/3);
+          for (const [a,b] of [[position,p],[normal,n],[colour,l.colours]]) a.push(...b.subarray(3*i,3*i+3));
+        }
+        index.push(to.get(i));
+      }
+    }
   }
+  if (!index.length) throw Error('A skater without a neck');
+  return solid(position,normal,colour,index);
+}
+
+function cap(p) {
+  const {grid,cord,oval,finish}=fabric(),black=rgb(0x18222e),kit=p.cap0[0];
   if (p.inline) {
     const shell=rgb(kit[0].colour);
     // Vents follow the curvature of the original protective shell.
@@ -92,7 +115,7 @@ function cap(p,hair,long,seed) {
         [.074*side,-.064,.039],[.043*side,-.098,.048],[0,-.111,.042]],.0042,black);
     }
     oval([0,-.109,.043],[.015,.008,.006],tint(black,1.8));
-  } else if (beanie) {
+  } else {
     const wool=rgb(kit[0].colour),band=rgb(kit[1].colour);
     grid(96,22,(u,v)=>{
       const a=tau*u,r=cos(v*PI*.497)*(1+.0082*cos(a*32));

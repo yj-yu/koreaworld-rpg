@@ -5,8 +5,8 @@ export const AGAIN_MS = 20 * 60e3;             // 도와준 사람을 다시 만
 export const REWARD_RATE = .1;                 // 유실물법 제4조: 찾아 준 물건 값의 5~20 % (여기서는 10 %)
 export const FINE = 50000;                     // 주운 돈을 가졌다가 들켰을 때 더 무는 돈 (추정)
 // 일어나는 비율 (추정이자 놀이. 소매치기는 실제 한국 거리에서 드물어 가장 낮고 하루 한 번까지)
-export const WEIGHT = { wallet: 2, way: 3, fruit: 3, photo: 3, child: 1.5, thief: 1, again: 6 };
-export const HOURS = { wallet: [0, 24], way: [8, 22], fruit: [8, 21], photo: [9, 18], child: [9, 19], thief: [0, 24], again: [7, 23] };
+export const WEIGHT = { wallet: 2, way: 3, fruit: 3, photo: 3, child: 1.5, thief: 1, again: 6, sorry: 6 };
+export const HOURS = { wallet: [0, 24], way: [8, 22], fruit: [8, 21], photo: [9, 18], child: [9, 19], thief: [0, 24], again: [7, 23], sorry: [7, 23] };
 
 export const inHours = (k, h) => h >= HOURS[k][0] && h < HOURS[k][1];
 /** 다음 일까지 기다리는 시간(초) */
@@ -34,6 +34,13 @@ export function remember(en, u, k, body, now) {
 }
 /** 다시 만나 고마워할 사람: 같은 몸이 도왔고, 20분이 지났고, 아직 인사하지 않은 사람 */
 export const thankful = (en, body, now) => Object.entries(en.p || {}).filter(([, v]) => v[1] === body && !v[3] && now - v[2] >= AGAIN_MS).map(([u, v]) => ({ u, k: v[0] }));
+
+/** 폐를 끼친 사람을 기억한다 (최근 6명, 한 사람은 한 번). k: 'car' 차를 빼앗겼다, 'hit' 차에 치였다 */
+export function wrong(en, u, k, body, now) { const w = (en.w ||= []).filter(x => x.u !== u); w.push({ u, k, b: body, t: now }); en.w = w.slice(-6); }
+/** 다시 마주쳐 따질 사람: 같은 몸이 한 일이고, 5분이 지났고, 하루가 지나지 않았고, 아직 따지지 않았다 */
+export const wronged = (en, body, now) => (en.w || []).filter(x => x.b === body && !x.d && now - x.t >= SORRY_MS && now - x.t < 864e5);
+export const SORRY_MS = 5 * 60e3;
+export const PAY = { car: 200000, hit: 300000 }; // 물어 주는 돈(원): 차 하루 빌리는 값과 진료비를 어림한 추정
 
 /** 지갑 속 현금(원). 요즘은 카드를 많이 써서 적다 (추정) */
 export const cashOf = r => 1000 * Math.round(20 + 130 * r * r);

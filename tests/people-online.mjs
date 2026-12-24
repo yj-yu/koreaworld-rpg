@@ -38,7 +38,8 @@ async function meet(realistic) {
   a.state(X); await wait(5); assert.equal(a.made.length, 1); const [p, o] = a.made[0]; assert.equal(p.token, V); assert.equal(p.hair, 'f-layer'); assert.equal(p.acc.hat[0], 'beret'); assert.equal(o.seed, 'peer');
   for (const t of [V, X, V, V, X]) a.state(t); await wait(5); assert.equal(a.made.length, 1, 'taking turns dresses nobody again');
   a.state(packExtra({ ...peer, hair: 'f-curl' })); await wait(5); assert.equal(a.made.length, 2); assert.equal(a.made[1][0].hair, 'f-curl');
-  a.state(V, 'mf'); a.online.update(.1); assert.ok(a.played.includes('hover')); a.state(V, 'mw'); a.online.update(.1); assert.ok(a.played.includes('-hover')); assert.ok(a.steps() > 1); }
+  a.state(V, 'mf'); a.online.update(.1); assert.ok(a.played.includes('hover')); a.state(V, 'mw'); a.online.update(.1); assert.ok(a.played.includes('-hover'));
+  a.state(V, 'mwdown'); a.online.update(.1); assert.ok(a.played.includes('knocked_down') && a.online.peers()[0].shown, 'a friend who collapsed is seen lying in the same street'); a.state(V, 'mw'); a.online.update(.1); assert.ok(a.played.includes('-knocked_down')); assert.ok(a.steps() > 1); }
 { const a = await meet(false); a.state(V); await wait(5); assert.equal(a.made.length, 1, 'the present people do not wait'); a.state(X); a.state(V); a.state(X); await wait(5); assert.equal(a.made.length, 1, 'and pass over the second half'); assert.equal(a.made[0][0].hair, undefined); assert.equal(a.online.peers()[0].avTok, V); }
 console.log('people online ok: 3000 looks through two tokens, 8 emotes');
 process.exit(0);

@@ -47,4 +47,17 @@ for (let seed = 1; seed < 40; seed++) {
 }
 // the seat the player gives up
 { const c = createCompany(5, .3), s = SEATS.find(q => !c.taken(q)); c.give(s, { id: 'x', age: 74 }); assert.ok(c.taken(s)); }
+// Somebody old gets on a full bus and stands beside the seated player: nobody takes the player's seat, and the elder sits down when the player gets up.
+{ let met = 0;
+  for (let seed = 1; seed < 60; seed++) for (const front of [true, false]) {
+    const c = createCompany(seed, .92), s = SEATS.find(q => !c.taken(q) && (q.kind === 'priority') === front); if (!s) continue;
+    c.hold(s); c.expect({ age: 74, npc: { uuid: 'old' } });
+    for (let stop = 0; stop < 4 && !c.beside; stop++) { for (let t = 0; t < 14; t += 1 / 30) c.step(1 / 30, 1, null); for (let t = 0; t < 12; t += 1 / 30) { c.step(1 / 30, 0, null); if (c.beside) break; } }
+    assert.ok(!c.taken(s), 'the seat of the player stays theirs'); const q = c.beside; if (!q) continue; met++;
+    const at = standBy(s); assert.ok(Math.hypot(q.lx - at.x, q.lz - at.z) < .1 && q.npc.uuid === 'old', 'right beside the seat');
+    assert.ok(!SEATS.some(o => o !== s && o.kind === 'priority' && !c.taken(o)), 'no low seat was free');
+    c.hold(null); c.settle(q, s); for (let t = 0; t < 3; t += 1 / 30) c.step(1 / 30, 0, null);
+    assert.ok(q.mode === 'sit' && q.lx === s.x && q.lz === s.z && c.taken(s) && !c.beside, 'and sits down');
+  }
+  assert.ok(met > 20, 'it does happen: ' + met); }
 console.log(`ok bus-cabin: ${tris} triangles, ${SEATS.length} seats`);

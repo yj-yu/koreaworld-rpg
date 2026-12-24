@@ -184,7 +184,7 @@ export function createPoser(bank, person) {
     mood(m) { for (const k in m) mood[k] = (mood[k] || 0) + m[k] * o.w; },
     // a direction of the modelled pose, gone along with a bone by the part k
     along: (n, v, k = 1) => turn(slerp([0, 0, 0, 1], since(at[n]), k), v),
-    spot: n => spot(n).p, joint: n => wp[known(n)], floor: 0,
+    spot: n => spot(n).p, joint: n => wp[known(n)], turned: n => wq[known(n)].slice(), floor: 0,
   };
 
   // state: { clip, phase, from: { clip, phase, k } } to play a clip, or without `clip` whatever pose the bones hold. Also

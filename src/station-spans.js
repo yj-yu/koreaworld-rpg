@@ -64,7 +64,9 @@ export function fitLots(buildings, parts) {
     if (!spec) continue;
     if (spec.fitted && spec.deck != null) {
       if (!spec.glassLobby || spec.corners !== b.pts.length / 2 ||
-          !Number.isFinite(spec.deck) || spec.deck < 6.5 || spec.deck >= b.h) continue;
+          !Number.isFinite(spec.deck) || spec.deck < 6.5 ||
+          // A decoded decimetre height can round above the same decimal in JSON.
+          spec.deck >= Math.min(b.h, spec.height)) continue;
       buildings[i] = { ...b, h: spec.deck, hEst: 1 };
     }
     // The full-size model starts above this lobby. It supplies the crown

@@ -126,8 +126,12 @@ int main(int Argc,char** Argv)
              <<MaxError<<" cm, normal "<<MaxNormal<<std::endl;
     assert(MaxError<.001f && MaxNormal<.00005f);
     // A frame with a nonzero fade, using both clips and the wrist lift.
-    const auto* R=C.Find(F.Base.At(A.Index).Model,Row);
-    assert(R && R->Bag);
+    const auto* Found=C.Find(F.Base.At(A.Index).Model,Row);
+    assert(Found);
+    // Bags in the hand depend on who stands for this kind of citizen, the lift does not.
+    Rig Carrying=*Found;
+    Carrying.Bag=true;
+    const auto* R=&Carrying;
     const auto Expected=Read(Path+"/Transition.bin");
     assert(Expected.size()==24*R->Rest.size());
     const auto Motion=R->Sample(Row,A);

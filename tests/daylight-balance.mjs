@@ -153,16 +153,22 @@ try {
   env.setOvercast(0);
   assert.deepEqual(light(), noon, 'clearing restores noon');
   assert.deepEqual(fill(), clear, 'clearing restores tint and shadows');
-  // Use the actual moving sky. A passing cloud should affect only direct
-  // light and shadow contrast. The probe must not be baked per frame.
+  // Use the actual moving sky. A passing cloud changes the direct light and
+  // the sky fill, never the exposure. The probe must not be baked per frame.
   const count = bakes.length, u = sky.material.uniforms;
   const density = u.cloudCoverage.value;
   u.cloudCoverage.value = 1;
   for (let i = 0; i < 60; i++) env.recordFrame(1 / 30);
-  assert.ok(env.sunShade > .9 && sun.intensity < noon[0] && sun.shadow.intensity < clear[2]);
-  // The cloud takes its share from the direct light. People and cars keep a readable shadow.
-  assert.ok(sun.shadow.intensity > .7 * clear[2] && sun.intensity < .65 * noon[0]);
-  assert.deepEqual(light().slice(1), noon.slice(1));
+  // The cloud takes the direct beam and gives part of it back as diffuse sky light. Shadows stay closed and fade
+  // because the sun is weak: opened to .7 they let more sun into building shade than the sky fill there, and a
+  // street wholly in shade looked sunlit without a single cast shadow.
+  assert.ok(env.sunShade > .9 && sun.intensity < .25 * noon[0] && sun.shadow.intensity === clear[2]);
+  assert.ok(hemi.intensity > 1.5 * noon[1] && hemi.intensity < 3 * noon[1], 'diffuse light rises under the cloud');
+  assert.ok(sun.intensity * (1 - sun.shadow.intensity) < .15 * hemi.intensity, 'building shade is lit by the sky, not by leaked sun');
+  // Open ground loses most of its light (the preset sun is 44 degrees high: use its horizontal share).
+  { const flat = Math.sin(44 * Math.PI / 180), under = sun.intensity * flat + hemi.intensity, open = noon[0] * flat + noon[1];
+    assert.ok(under / open > .25 && under / open < .5, 'open ground under a cloud ' + under / open); }
+  assert.deepEqual(light().slice(2), noon.slice(2));
   // Climbing sets the light anew. The cloud stays in front of the sun: no frame of full sun in between.
   for (let h = 35, last = sun.intensity; h < 200; h += 5) {
     env.setAltitude(h); const now = sun.intensity;
@@ -171,7 +177,7 @@ try {
   env.setAltitude(0);
   u.cloudCoverage.value = 0;
   for (let i = 0; i < 120; i++) env.recordFrame(1 / 30);
-  assert.ok(env.sunShade < .01 && sun.intensity > noon[0] * .99);
+  assert.ok(env.sunShade < .01 && sun.intensity > noon[0] * .99 && hemi.intensity < noon[1] * 1.01);
   assert.equal(bakes.length, count);
   u.cloudCoverage.value = density;
   // Other presets keep their overcast response.

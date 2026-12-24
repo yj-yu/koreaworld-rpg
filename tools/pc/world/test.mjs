@@ -293,20 +293,14 @@ try {
     f.frame=341;
     const payload = encodeFrame(f,1,10);
     writeFileSync(kwf,payload);
-    const [sy,sw,w,l,r] = execFileSync(exe,[kwf,kwr],{encoding:'utf8'}).split('flight ')[1].split(',').map(Number);
+    const [w,l,r] = execFileSync(exe,[kwf,kwr],{encoding:'utf8'}).split('flight ')[1].split(',').map(Number);
     const k = Math.min(1,speed/60);
-    setThrust(suit,.3+.7*k,f.frame/60);
+    setThrust(suit,k,f.frame/60);
     const [left,right]=suit.userData.flames;
+    if (k<=.02) { assert.ok(!left.visible && !w && !l && !r); continue; }
     assert.ok(Math.abs(w-left.scale.x)<1e-5);
     assert.ok(Math.abs(l*.64-left.scale.y)<1e-5 && Math.abs(r*.64-right.scale.y)<1e-5,
-      JSON.stringify({speed,sy,sw,w,l,r,expected:[left.scale.y/.64,right.scale.y/.64]}));
-    const hinge=new Quaternion(0,sy,0,sw);
-    for(const side of [-.18,.18]) {
-      const hand=new Vector3(.03,-.71,.08);
-      const atRest=axis(hand.clone().applyEuler(new Euler(.25,0,side)));
-      const original=axis(hand.clone().applyEuler(new Euler(.25+.2*k,0,side)));
-      assert.ok(atRest.applyQuaternion(hinge).distanceTo(original)<1e-5);
-    }
+      JSON.stringify({speed,w,l,r,expected:[left.scale.y/.64,right.scale.y/.64]}));
   }
   disposeSuit(suit);
   for (const basis of [[1,0,0],[0,1,0],[0,0,1]]) {

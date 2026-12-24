@@ -15,8 +15,10 @@ const PUB = path.join(import.meta.dirname, '../public');
 const manifest = JSON.parse(fs.readFileSync(path.join(PUB, 'chunks/manifest.json'), 'utf8')), O = manifest.origin;
 const ATLAS = JSON.parse(fs.readFileSync(path.join(PUB, 'data/korea-atlas.json'), 'utf8'));
 const circles = ATLAS.cfg.hanok.filter(c => c[3] === 3).map(([la, lo, r, , paved]) => ({ x: (lo - O.lon) * O.kx, z: (O.lat - la) * O.kz, r, paved }));
-assert.equal(circles.filter(c => !c.paved).length, 2);
-assert.equal(circles.filter(c => c.paved).length, 1);
+// Kind 3 also marks single thatched houses (r 15 m), which have no lanes of their own.
+const villages = circles.filter(c => c.r > 100);
+assert.equal(villages.filter(c => !c.paved).length, 2);
+assert.equal(villages.filter(c => c.paved).length, 1);
 globalThis.fetch = async url => {
   const m = String(url).match(/(korea-overview\.bin|korea-atlas\.json|korea\/.*)$/), f = m && path.join(PUB, m[1].startsWith('korea/') ? m[1] : 'data/' + m[1]);
   if (!f || !fs.existsSync(f)) return { ok: false, status: 404 };
@@ -26,7 +28,7 @@ globalThis.fetch = async url => {
 const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
 await kr.readyP;
 const inside = (c, x, z) => Math.hypot(x - c.x, z - c.z) < c.r;
-for (const c of circles) {
+for (const c of villages) {
   let earth = 0, paved = 0, through = 0;
   for (let tx = Math.floor((c.x - c.r) / CHUNK_SIZE); tx <= Math.floor((c.x + c.r) / CHUNK_SIZE); tx++) for (let tz = Math.floor((c.z - c.r) / CHUNK_SIZE); tz <= Math.floor((c.z + c.r) / CHUNK_SIZE); tz++) {
     for (const r of decodeChunk((await kr.buildChunk(tx, tz)).raw).roads) {
@@ -51,7 +53,7 @@ assert.match(W, /c == 6 && !rCode && w >= 4\) ribbon/);
 // a village chunk builds in the real worker with the served tables
 let last = null, ready; const up = new Promise(r => ready = r);
 globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { last = v; if (v.type === 'ready') ready(); } };
-const v = circles[0], raw = (await kr.buildChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))).raw;
+const v = villages[0], raw = (await kr.buildChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))).raw;
 await import('../src/chunk-worker.js');
 self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: JSON.parse(fs.readFileSync(path.join(PUB, 'data/worker-tables.json'), 'utf8')), roofPalette: ROOF_PALETTE } });
 await up; last = null;

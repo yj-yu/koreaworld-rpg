@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPaths } from '../tools/review/fresh.mjs';
-import { shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, plan as buildPlan, phaseFor, regressionGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
+import { shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
 // The suite on disk stays the same across all these change sets. Read it
@@ -175,7 +175,8 @@ for (const [file, expected] of [
   assert.deepEqual(derived.filter(name => picked.has(name + '.mjs')), expected, file);
 }
 assert.ok(names(['public/data/world-static.json']).includes('regional-station-halls-v77.mjs'));
-for (const file of ['scripts/build-bank-heights.mjs', 'public/structs/bank-heights.js', 'public/structs/pavement.js']) {
+for (const file of ['scripts/build-bank-heights.mjs', 'scripts/lib/bank-heights-fresh.mjs', 'public/structs/bank-heights.js', 'public/structs/pavement.js',
+  'public/chunks/height_2_-3.bin', 'public/data/han-river.json']) {
   assert.ok(names([file]).includes('road-banks.mjs'), file);
 }
 for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js']) {
@@ -194,7 +195,7 @@ assert.ok(names(['public/app-ext/fleet.js']).includes('online-taxi-live.mjs'));
 assert.ok(names(['src/korea-stream.js']).includes('fast-terrain-sea.mjs'));
 
 for (const [file, test] of [
-  ['north-wardrobe', 'north-wardrobe'], ['citizen-avatar', 'citizen-avatar'], ['npc-avatars', 'citizen-avatar'],
+  ['north-wardrobe', 'north-wardrobe'], ['citizen-avatar', 'citizen-avatar'],
   ['npc-geo', 'npc-look'], ['walk-style', 'walk-style'], ['foot-shade', 'foot-shade'],
 ]) {
   const appearance = plan(['public/npc/' + file + '.js']);
@@ -236,10 +237,15 @@ assert.equal(plan(['README.md', 'docs/guide.md']).docsOnly, true);
 assert.equal(plan(['public/new.js']).docsOnly, false);
 assert.ok(names(['public/npc/npc.js']).includes('npc-sim.mjs'));
 assert.ok(names(['public/chunks/c_-1_1.bin']).includes('traffic-smooth.mjs'), 'road tables follow the roads in the chunks');
-// A test that checks the text of a shared file runs with it. Main broke when tree-lamps.mjs was left out for npc.js.
-assert.ok(names(['public/npc/npc.js']).includes('tree-lamps.mjs'));
+// A test that checks the text of a shared file runs with it. tree-lamps.mjs reads people/materials.js.
+assert.ok(names(['public/people/materials.js']).includes('tree-lamps.mjs'));
 assert.ok(names(['src/streamer.js']).includes('app-ext-diet2.mjs'), 'also when the test reads it through a short helper (PR 817)');
 assert.ok(!names(['public/npc/npc.js']).includes('regional-hwaseong-walls.mjs'), 'a minute of simulation stays with the nightly run');
+// The long PC checks stopped a group of twenty PRs (PR 1267). Nothing but the nightly run may start them.
+for (const name of overnight) {
+  assert.deepEqual(names(['tests/' + name]), [], name);
+  assert.ok(verifySerial.some(e => e.name === name), name + ' runs every night');
+}
 assert.ok(names(['public/racing/racing.css']).includes('kr-racing-walking-realism.mjs'));
 assert.deepEqual(names(['tests/phone.mjs', 'AGENTS.md']), ['phone.mjs']);
 assert.ok(names(['public/npc/npc-ui.js']).includes('citizen-drawer.mjs'));

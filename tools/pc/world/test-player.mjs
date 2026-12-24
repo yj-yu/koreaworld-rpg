@@ -67,11 +67,11 @@ async function visit({place,vehicle,weather,index,capture}) {
     assert.equal(play.st.mode,'walk');
     const takeoff=await step(1,'KeyG');
     assert.equal(takeoff.player.model,'sky_suit');
-    assert.equal(takeoff.player.thrust,0);
+    assert.ok(takeoff.player.thrust<.1,"the jets build up");
     await step(12,'KeyG','Space');
     assert.equal(play.st.mode,'fly','holding G must not retract the suit');
     const lift=await step(18,'Space','ShiftLeft');
-    assert.ok(lift.player.thrust>0 && lift.player.pitch===0);
+    assert.ok(lift.player.thrust>0 && Math.abs(lift.player.pitch)<.05);
     save('lift');
     const forward=await step(16,'KeyW','Space');
     assert.ok(forward.player.thrust>0 && forward.player.pitch>0);

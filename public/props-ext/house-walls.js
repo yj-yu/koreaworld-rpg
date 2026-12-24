@@ -14,6 +14,10 @@
 import { boxPool } from './box-pool.js';
 
 export const isWall = it => it.s?.[1] === 2.1 && it.s[2] === .19;
+// The two posts of a school gate and the slab over the door of a school or office, bare white boxes of the same layer.
+export const isPost = it => it.s?.[1] === 2.2 && it.s[0] === .6 && it.s[2] === .6;
+export const isPorch = it => it.s?.[0] === 5 && it.s[1] === .3 && it.s[2] === 3;
+const GRANITE = [[.43, .42, .4], [.36, .345, .325], [.45, .41, .36]], PLINTH = [.17, .168, .165], STEEL = [.34, .345, .35], LAMP = [.72, .71, .66], GLASS = [.035, .042, .045];
 const CAP = [.4, .39, .36], PIER = .31, STEP = 2.4, PICK = 40, PICKS = 90, GAP = .125;
 const BRICK = [[.5, .24, .16], [.42, .175, .115], [.35, .15, .11], [.47, .27, .2]];
 const RENDER = [[.32, .31, .285], [.46, .435, .38], [.48, .41, .31], [.38, .355, .31], [.41, .335, .285]], BLOCK = [[.38, .37, .345], [.46, .45, .42]];
@@ -76,6 +80,41 @@ export function wallTrim(items, styleOf = wallStyle, fences = []) {
   return out;
 }
 
+// Granite clad posts on a dark plinth, with a shadow gap under the cap. The door slab gets a metal edge, a drip line, two lamps under it, a
+// double glass door behind it and two steel columns to the ground (ground(x, z) -> height, inside(x, z, y) -> true in a building). Shapes, stones and sizes are estimates.
+export function gateTrim(items, ground, inside) {
+  const out = [];
+  for (const it of items || []) {
+    const { x, y, z, yaw } = it, c = Math.cos(yaw), s = Math.sin(yaw), box = (u, v, h, a, b, d, col) => out.push([x + c * u + s * v, y + h, z - s * u + c * v, yaw, a, b, d, col]);
+    if (isPost(it)) {
+      const col = GRANITE[Math.floor(hash(Math.round(x / 20), Math.round(z / 20)) * 3)];
+      box(0, 0, .375, .66, .75, .66, PLINTH);
+      for (const h of [1.03, 1.61]) box(0, 0, h, .6, .55, .6, col); // two courses of slabs, a joint of 3 cm between them
+      box(0, 0, 1.3, .57, 1.25, .57, PLINTH);
+      box(0, 0, 1.98, .72, .12, .72, col);
+    } else if (isPorch(it)) {
+      for (const e of [-1, 1]) {
+        box(2.51 * e, 0, .2, .04, .26, 3.06, STEEL); box(0, 1.51 * e, .2, 5.06, .26, .04, STEEL);
+        box(1.2 * e, 0, -.005, .3, .03, .3, LAMP);
+      }
+      // the wall is behind one long side: the columns stand 1.25 m out on the other
+      const e = [-1, 1].find(e => !inside?.(x + s * 1.8 * e, z + c * 1.8 * e, y - 1) && inside?.(x - s * 1.8 * e, z - c * 1.8 * e, y - 1));
+      // the double glass door that the slab shelters, on the wall 1.5 m behind the middle of the slab. None where the ground falls along it
+      const q = e ? [-1.3, 0, 1.3].map(u => ground(x + c * u - s * 1.3 * e, z - s * u - c * 1.3 * e) - y) : [], f = Math.max(...q);
+      if (e && f - Math.min(...q) < .2 && f < -2.35 && f > -4) {
+        box(0, -1.46 * e, f + 1.13, 2.7, 2.46, .16, STEEL);
+        box(0, -1.45 * e, f + 1.17, 2.46, 2.24, .1873, GLASS);
+        for (const u of [-.11, .11]) box(u, -1.34 * e, f + 1.1, .03, .7, .05, STEEL);
+      }
+      if (e) for (const u of [-2.2, 2.2]) {
+        const f = ground(x + c * u + s * 1.25 * e, z - s * u + c * 1.25 * e), h = y - f;
+        if (h > 1.8 && h < 6) { box(u, 1.25 * e, -h / 2 - .02, .11, h + .1, .11, STEEL); box(u, 1.25 * e, .03 - h, .24, .06, .24, PLINTH); }
+      }
+    }
+  }
+  return out;
+}
+
 // upright bars of the fences, the nearest stretches first: [x, y middle, z, yaw, sx, sy, sz, colour]
 export function pickets(fences, px, pz) {
   const out = [];
@@ -90,15 +129,16 @@ export function pickets(fences, px, pz) {
   return out;
 }
 
-// the plain wall boxes of the shared civic material fold away: the pool draws them
+// the plain wall boxes and gate posts of the shared civic material fold away: the pool draws them
 export function wallMaterial(m) {
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
-if (abs(length(instanceMatrix[1].xyz) - 2.1) < .01 && abs(length(instanceMatrix[2].xyz) - .19) < .004) transformed *= 0.;
+vec2 fold = vec2(length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+if (abs(fold.x - 2.1) < .01 && abs(fold.y - .19) < .004 || abs(fold.x - 2.2) < .004 && abs(fold.y - .6) < .004) transformed *= 0.;
 #endif`);
   };
-  m.customProgramCacheKey = () => 'house-walls-2';
+  m.customProgramCacheKey = () => 'house-walls-3';
   return m;
 }
 
@@ -128,7 +168,7 @@ export function createHouseWalls({ THREE }, scene) {
       const g = globalThis.__game, L = g?.civicProps, items = L?.items;
       if (!items) return;
       if (items !== last) {
-        const next = [], walls = wallTrim(items, wallStyle, next);
+        const next = [], coll = g.streamer?.collider, walls = wallTrim(items, wallStyle, next).concat(gateTrim(items, g.heightAt, coll?.push && ((x, z, y) => !!coll.push({ x, z, y }, .05, y))));
         last = items; fences = next; cell = '';
         if (pool || walls.length) { pool ||= boxPool(THREE, scene); put('house-walls', walls); }
       }

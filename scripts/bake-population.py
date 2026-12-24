@@ -4,6 +4,7 @@ Run at repository root with Python 3.12, DuckDB 2.0.1 and NumPy.
 from pathlib import Path
 import gzip
 import json
+import re
 import numpy as np
 import duckdb
 
@@ -52,8 +53,12 @@ assert meta['school'][0]==''
 for axis,base,scale in [('x','lon',origin['kx']),('z','lat',-origin['kz'])]:
     for key in (axis,'d'+axis):
         data[key] = np.rint((data[key]-origin[base])*scale).astype('i')
-# One byte per NPC. The high bits select local, employed, pupil or preschool.
-role = np.select([data['workplace']>0,data['school']>0,data['age']<7],[1,2,3],0)
+# One byte per NPC. The high bits select local, employed, pupil or weekend worker.
+# This script never writes the last one: run scripts/bake-work-hours.mjs afterwards.
+# A person recorded as "formerly X, now looking for work" keeps a workplace in the
+# source but has no job to go to (SEEKING in public/lib/kr-occupation.js).
+seeking = np.array([bool(re.search(r'(?:^|[\s,(])구직(?:\s*중|자)?\s*\)?\s*$',j)) for j in meta['job']])[data['job']]
+role = np.select([(data['workplace']>0)&~seeking,data['school']>0],[1,2],0)
 clock = (role*64+data['variant']).astype('u1')
 def write(path,buf):
     (out/path).write_bytes(gzip.compress(buf,compresslevel=3,mtime=0))

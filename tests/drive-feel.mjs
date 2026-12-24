@@ -32,12 +32,12 @@ only({ id: 'shuttle' }, ({ car, run }) => { const t = run(30, ['KeyW'], () => ca
 { const at = [30, 60, 120].map(hz => { let r; only({ hz }, ({ car, run }) => { run(5, ['KeyW']); run(2, ['KeyW', 'KeyA']); r = [car.pos.x, car.pos.z, car.yaw]; }); return r; });
   for (const r of at) assert.ok(Math.hypot(r[0] - at[2][0], r[1] - at[2][1]) < 2.5 && Math.abs(r[2] - at[2][2]) < .08, 'same path at every frame rate ' + JSON.stringify(at)); }
 
-// 2) 제동: 시속 100 km 마른 길 약 44.7 m(교통안전공단), 언 길은 몇 배
-for (const [icy, a, b] of [[false, 39, 50], [true, 170, 330]]) only({}, ({ car, run }) => {
+// 2) 제동: 시속 100 km 마른 길 약 40 m(준중형 세단 계측 40.28 m), 언 길은 몇 배
+for (const [icy, a, b] of [[false, 37, 43], [true, 170, 330]]) only({}, ({ car, run }) => {
   globalThis.__game = { weather: { mode: 'clear', icy } }; car.speed = 100 * KMH; run(60, ['KeyS'], () => car.speed < .3); const d = Math.hypot(car.pos.x, car.pos.z); delete globalThis.__game;
   assert.ok(d > a && d < b, `stops from 100 km/h in ${d.toFixed(1)} m`);
 });
-assert.ok(Math.abs(27.7778 ** 2 / 2 / DRY - 44.65) < .1);
+assert.ok(Math.abs(27.7778 ** 2 / 2 / DRY - 40.28) < .1);
 // 세운 뒤 브레이크를 더 밟고 있으면 뒤로 간다. 비탈에 세워도 흘러내리지 않는다
 only({}, ({ car, run }) => { car.speed = 6; run(3, ['KeyS']); assert.ok(car.speed < -1, 'reverse ' + car.speed); run(1, ['KeyW']); assert.ok(car.speed > -.5); });
 only({ height: (x, z) => z * .08 }, ({ car, run }) => { run(2.5, ['KeyS']); assert.ok(car.speed < -2); run(4, ['KeyW']); assert.ok(car.speed > 7, 'drives off again after reversing up a slope ' + car.speed); });
@@ -81,8 +81,25 @@ only({ id: 'suv_ev' }, ({ run, fleet }) => { run(8, ['KeyW'], () => { assert.equ
 // 스쿠터: 도는 쪽으로 눕고, 누운 각도는 도는 힘과 맞는다
 only({ id: 'scooter_125' }, ({ car, run }) => { car.speed = 12; const y0 = car.yaw; run(1, ['KeyW', 'KeyA']); const y1 = car.yaw; run(1 / 60, ['KeyW', 'KeyA']); const want = Math.atan2(car.speed * (car.yaw - y1) * 60, 9.81); assert.ok(y1 > y0 && car.roll > .3 && Math.abs(car.roll - want) < .08, `lean ${car.roll} ${want}`); });
 
-// 7) 자동 주행은 예전 식 그대로, 핸들을 잡으면 이어서 손으로 몬다
-only({}, ({ car, run, fleet }) => { car.ai = { st: 0, a: 1, b: 0 }; run(1); assert.ok(Math.abs(car.speed - 9.6) < .8, 'autopilot ' + car.speed); assert.equal(fleet.motion, null); run(.5, ['KeyW']); assert.equal(car.ai, null); assert.ok(fleet.motion.thr > .9); });
+// 버스 계측(시속 50 km, 마른 길): 급제동 평균 7.96 m/s², 출발 평균 2.03 m/s². 끝까지 꺾으면 바깥 앞 모서리가 13 m 안에서 돈다
+only({ id: 'shuttle' }, ({ car, run }) => { car.speed = 50 * KMH; const t = run(9, ['KeyS'], () => car.speed < .3); assert.ok(Math.abs(50 * KMH / t - 7.4) < 1, 'bus brakes ' + 50 * KMH / t); });
+only({ id: 'shuttle' }, ({ car, run, fleet }) => { car.speed = 3; run(3, ['KeyA']); run(1, ['KeyA', 'KeyW']); const R = car.speed / fleet.motion.r, out = Math.hypot(R + 1.25, 6.5); assert.ok(out < 14 && out > 9, 'bus turning radius ' + out); });
+only({ id: 'scooter_125' }, ({ car, run }) => { const t = run(30, ['KeyW'], () => car.speed > 60 * KMH); assert.ok(t > 5.5 && t < 9, 'scooter to 60 km/h ' + t); car.pos.set(0, 0, 0); car.speed = 60 * KMH; run(9, ['KeyS'], () => car.speed < .3); const d = car.pos.length(); assert.ok(d > 16 && d < 23, 'scooter stops in ' + d); run(1); assert.ok(Math.abs(car.roll) < .02, 'stands up ' + car.roll); });
+
+// 7) 자동 주행: 바라는 가속도를 엔진과 타이어가 낼 수 있는 만큼만 내고, 명령한 반경으로 돌고, 핸들을 잡으면 이어서 손으로 몬다
+only({}, ({ car, run, fleet }) => {
+  car.ai = { st: 0, a: 1, b: 0 }; run(1); assert.ok(car.speed > 3 && car.speed < 7, 'autopilot full throttle ' + car.speed);
+  car.speed = 8; car.ai = { st: 0, a: .1, b: 0 }; run(.5); const v = car.speed; run(1); assert.ok(Math.abs(car.speed - v - 1) < .15, 'asked for 1 m/s2, got ' + (car.speed - v));
+  car.ai = { st: 0, a: 0, b: .1 }; run(4); assert.ok(car.speed === 0 && car.pos.length() < 40, 'autopilot stops ' + car.speed);
+  car.speed = 6; car.ai = { st: .2, a: .001, b: 0 }; run(1.5); const want = .2 / (4.71 * .85) / (1 + car.speed / 30) * car.speed; assert.ok(Math.abs(fleet.motion.r / want - 1) < .12, 'turns as asked ' + fleet.motion.r / want);
+  run(.5, ['KeyW']); assert.equal(car.ai, null); assert.ok(fleet.motion.thr > .9);
+});
+// 빙판에서는 자동 주행도 늦게 선다
+only({}, ({ car, run }) => { globalThis.__game = { weather: { mode: 'clear', icy: true } }; car.speed = 10; car.ai = { st: 0, a: 0, b: 1 }; run(1); delete globalThis.__game; assert.ok(car.speed > 7, 'ice ' + car.speed); });
+
+// 상한 차: 힘이 줄고, 앞 왼쪽을 박으면 왼쪽으로 끌리고, 고치면 곧게 간다
+{ const go = hp => { let v; only({}, ({ car, run }) => { car.hp = hp; run(5, ['KeyW']); v = car.speed; }); return v; }, good = go(100), bad = go(30); assert.ok(bad < good * .9, bad + ' < ' + good); }
+only({}, ({ car, run }) => { car.speed = 14; car.onHit(9, -.5, -.85); assert.ok(car.bent > .002 && car.bent <= .012 && car.hp < 100, 'bent ' + car.bent); run(3, ['KeyW']); assert.ok(car.yaw > .03 && car.yaw < .6, 'pulls left ' + car.yaw); car.hp = 100; run(1); const y = car.yaw; run(2, ['KeyW']); assert.ok(car.bent === 0 && Math.abs(car.yaw - y) < .01, 'repaired'); });
 
 // 자국: 마른 길에서 옆 브레이크를 쓰면 남고, 살살 달리면 남지 않고, 눈길에도 남지 않는다. 시간이 지나면 사라진다
 for (const [keys, W, some] of [[['KeyA', 'Space'], {}, true], [['KeyW'], {}, false], [['KeyA', 'Space'], { snowCover: 1 }, false]]) {

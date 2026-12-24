@@ -32,7 +32,7 @@ bool reliefCell(vec2 cell){
 `);
 insert(wall[1], 'relief openings', 'float span=lintel-sill;', `
 #ifndef FACADE_RELIEF
-if(isR<.5&&wFc>.5&&vR01D>1.&&edgeX>frame&&wFu.y>sill&&wFu.y<lintel&&reliefCell(floor(vR01W.xz*.03125))){discard;return;}
+if(isR<.5&&fl<12.&&wFc>.5&&vR01D>1.&&edgeX>frame&&wFu.y>sill&&wFu.y<lintel&&reliefCell(floor(vR01W.xz*.03125))){discard;return;}
 #endif
 `);
 // Brick windows had a black metal strip over them. Red brick houses here have a weathered stone or concrete head.

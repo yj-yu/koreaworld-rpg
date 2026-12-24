@@ -22,6 +22,9 @@ window.draw = async (mode, name) => {
     const { scene, views } = await SCENES[name](T, gl, r);
     for (const [key, camera, set] of views) {
       set?.();
+      // As in src/webgpu/pipeline.js, two shots can share a browser frame.
+      // Refresh lights that Three updates only once per node frame.
+      if (!gl) r._nodes.nodeFrame.update();
       r.setRenderTarget(rt); r.render(scene, camera);
       const px = gl ? new Uint8Array(W * H * 4) : await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
       if (gl) r.readRenderTargetPixels(rt, 0, 0, W, H, px);

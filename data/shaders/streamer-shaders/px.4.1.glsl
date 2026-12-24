@@ -68,7 +68,7 @@ rc=mix(rc,block,wall);
 float wash=1.-S(.02,.4,abs(hp.y-.875));
 float reveal=(.43*slot+.07*wash)*(1.-cut*.33)+.044*base*inner;
 vec3 warm=mix(vec3(1.,.65,.38),vec3(1.,.89,.72),h1);
-gReflect+=warm*(reveal*wall+cl*.17+.035*rc.r)*pm*(.25+.75*nP)*(1.-S(6400.,19600.,d2));
+gReflect+=warm*(reveal*wall+cl*.17+(.24-.14*nP)*rc.r)*pm*(1.2-.2*nP)*(1.-S(6400.,19600.,d2));
 ib=0.;
 }if(ib>.5)rc=mix(rc,mix(vec3(.64,.66,.68),vec3(.7,.67,.61),h2)*(.86+.14*sin(lu.y*95.)),.85);
 /* eveningRoom */

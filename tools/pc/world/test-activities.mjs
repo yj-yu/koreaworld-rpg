@@ -158,13 +158,17 @@ async function exercise(level) {
     assert.ok(!packet.includes('personal-photo'));
     if (i===0) {
       writeActivityOrders(frame,block,save);
-      // A peer may already be using all seven other slots. Exercise
+      // A peer may already be using all other slots. Exercise
       // skipping unknown blocks both before and after the activity.
-      const extra=Object.fromEntries(Array.from({length:7},(_,k)=>['X00'+k,Buffer.from([k])]));
-      const current=encodeFrame(frame,902,i+2);
+      const current=encodeFrame(frame,902,i+2),extra={};
+      const tag=k=>'X00'+k.toString(36).toUpperCase();
+      const add=k=>withLayers(current,{ACT1:block,...extra,[tag(k)]:Buffer.from([k])});
+      let room=0;
+      for (;room<20;room++) { try { add(room); } catch { break; } extra[tag(room)]=Buffer.from([room]); }
+      assert.ok(room>=7 && room<20,'a frame holds a limited number of blocks');
       const full=withLayers(current,{X000:extra.X000,ACT1:block,...extra});
       save(tags[i]+'.kwf',full);
-      assert.throws(()=>withLayers(current,{ACT1:block,...extra,X007:extra.X000}),'ninth block');
+      assert.throws(()=>withLayers(current,{ACT1:block,...extra,X0ZZ:extra.X000}),'one block too many');
     } else save(tags[i]+'.kwf',packet);
     if (base) {
       const points=[];

@@ -30,6 +30,8 @@ export function loadWorkerData(assetUrl) {
   ]).then(([bc, tc, tables, cm, structs, bldgEra]) => {
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
     const sm = { panel: 1, stone: 2, brick: 3, glass: 4 }, dm = { crown: 1, band: 2, fins: 4, sign: 8 };
+    // Window pattern of a registered building: the tens of the cladding code read by the wall shader and facade-relief.js.
+    const wm = { bays: 1, punched: 2, ribbon: 3, balcony: 4, grid: 6, panel: 7, piers: 8 };
     const signFaces = new Map();
     const toRow = (b, community) => {
       const x = (b.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, z = (SEOUL_ORIGIN.lat - b.lat) * SEOUL_ORIGIN.kz;
@@ -51,7 +53,7 @@ export function loadWorkerData(assetUrl) {
           signFaces.get(key).push([x, z, name, floor, Math.sin(a), -Math.cos(a), share, height, b.floors, [bg, fg], along]);
         }
       }
-      return [x, z, rad * rad, ...wc, ...rc, ...ac, sm[b.style] || 1, m];
+      return [x, z, rad * rad, ...wc, ...rc, ...ac, (sm[b.style] || 1) + (b.style === 'glass' ? 0 : (wm[b.windows] || 0) / 100), m];
     };
     const cmRows = (Array.isArray(cm?.buildings) ? cm.buildings : []).map(b => toRow(b));
     const baseRows = (Array.isArray(bc?.buildings) ? bc.buildings : []).map(b => toRow(b, cmRows)).filter(Boolean);

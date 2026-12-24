@@ -38,14 +38,10 @@ assert.ok(tops({ month: 1 }).size > 2 && seasonOf(1) === 'w');
   assert.ok(!trim.w.youth.track && !trim.w.youth.argyle && !trim.w.youth.varsity && trim.w.office.check > 0, 'knit patterns hidden under coats');
   assert.equal(trimFor('m-casualhoodie-top', 'puffer'), 'puffer'); assert.equal(trimFor('f-casual-top', 'puffer'), 'puffer'); assert.equal(trimFor('m-suit-top', 'puffer'), '');
   assert.ok(PUFFER.includes('ivory') && PUFFER.includes('ink') && /^#[0-9a-f]{6}$/.test(TIGHTS) && isDark(TIGHTS));
-  // 묶어 그리는 옷도 같은 누빔 토막을 쓰고, 패딩 윗옷을 묶음에서 빼지 않는다 (그리기 호출 수)
   const fs = await import('node:fs'), rd = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
-  const ob = rd('avatar/outfit-batch.js'), ws = rd('npc/walk-style.js'), na = rd('npc/npc-avatars.js');
-  assert.ok(ob.includes("p.trim!=='puffer'") && ob.includes('${PUFFER}') && ob.includes('uQM'));
-  assert.ok(ws.includes('_tgt?vec3(') && ws.includes('_b0==14||_b0==15||_b0==17||_b0==18') && na.includes("av.trim === 'puffer' ? PUFF : PAD") && na.includes('tights:'));
   const { puffOf, padOf, PUFF } = await import('../public/npc/walk-style.js');
   assert.ok(puffOf(-2) === .04 && puffOf(15) === padOf(15) && puffOf(28) === 0 && PUFF.k === 'f');
-  // 털모자 (추정): 추운 날에만, 가까운 아바타만. 몫은 해시로 정해 같은 사람이 늘 같다
+  // 털모자 (추정): 추운 날에만. 몫은 해시로 정해 같은 사람이 늘 같다
   const { beanieShare, BEANIE, beanieOf } = await import('../public/npc/walk-style.js');
   assert.ok(beanieShare(10) === 0 && beanieShare(2) === .08 && beanieShare(-8) === .14 && beanieShare(NaN, 1) === .08 && beanieShare(NaN, 7) === 0 && beanieShare(NaN, 4) === 0);
   const lks = []; for (let i = 0; i < 4000; i++) lks.push([-(1000 + i * 37 % 9000), 20000 + i * 7919 % 60000, 30000 + i * 104729 % 50000]);
@@ -54,14 +50,13 @@ assert.ok(tops({ month: 1 }).size > 2 && seasonOf(1) === 'w');
   assert.ok(worn.length > 4000 * .05 && worn.length < 4000 * .11, `beanie share near 8% (${worn.length} of 4000)`);
   assert.ok(worn.every(h => /^#[0-9a-f]{6}$/.test(h)) && new Set(worn).size >= 4 && beanieOf(null) === null);
   assert.equal(beanieOf(lks[0]), beanieOf(lks[0])); BEANIE.value = 0;
-  assert.ok(na.includes('hat: beanieOf(a.lk)') && rd('avatar/avatar.js').includes("hat: ['beanie', hat]") && rd('npc/npc.js').includes('BEANIE.value = beanieShare(fc, mo)'));
-  // 목도리 (추정): 추운 날, 가까운 아바타, 저사양 제외. 꾸미기 화면 항목이 아니라 makeDouble 옵션으로만 들어간다
+  assert.ok(rd('npc/npc.js').includes('BEANIE.value = beanieShare(fc, mo)'));
+  // 목도리 (추정): 추운 날에만
   const { scarfShare, SCARF, scarfOf } = await import('../public/npc/walk-style.js');
   assert.ok(scarfShare(10) === 0 && scarfShare(2) === .12 && scarfShare(-8) === .2 && scarfShare(NaN, 2) === .12 && scarfShare(NaN, 5) === 0);
   SCARF.value = 0; assert.ok(lks.every(l => scarfOf(l) === null));
   SCARF.value = .12; BEANIE.value = .08; const sc = lks.map(scarfOf).filter(Boolean), bothN = lks.filter(l => scarfOf(l) && beanieOf(l)).length;
   assert.ok(sc.length > 4000 * .08 && sc.length < 4000 * .16, `scarf share near 12% (${sc.length} of 4000)`);
   assert.ok(bothN < sc.length * .3, 'scarf and beanie are not tied to the same people'); SCARF.value = 0; BEANIE.value = 0;
-  assert.ok(na.includes('scarf: low ? null : scarfOf(a.lk)') && rd('avatar/avatar.js').includes("scarf: ['wrap', scarf]") && rd('avatar/avatar-style.js').includes('acc.scarf'));
 }
 console.log('clothes-weather OK');

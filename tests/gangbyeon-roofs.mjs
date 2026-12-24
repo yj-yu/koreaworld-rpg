@@ -102,9 +102,11 @@ try {
     const state = { pos:new Vector3(0, ground + 18.73, 0), flyVel:new Vector3(), camYaw:0, camPitch:0 };
     const block = { roofAt:()=>ground + 18.48, roadCeilAt:()=>Infinity, push:()=>false };
     const descend = createFlightStep(state, new Vector3(), block, () => ground, () => 0, () => ground, () => {});
-    const frame = descend(1/60, [0,0,false,-1], 18.73);
+    // The suit sinks the last metre slowly. Half a second is plenty from here.
+    let frame;
+    for (let n = 0; n < 30 && !(frame?.land > 0); n++) frame = descend(1/60, [0,0,false,-1], state.pos.y - ground);
     assert.ok(Math.abs(frame.land - 18.48) < 1e-6);
-    assert.ok(Math.abs(state.pos.y - (ground + 19.48)) < 1e-6);
+    assert.ok(Math.abs(state.pos.y - (ground + 18.48)) < 1e-6);
   }
   assert.ok(withinRoofRange(699.99, -2));
   assert.ok(flight.includes('rf = nearSkyline ? coll.roofAt('));
@@ -112,9 +114,10 @@ try {
   const crown = mall.y + 188.7;
   const airborne = { pos:new Vector3(10364, crown + .25, 3453), flyVel:new Vector3(), camYaw:0, camPitch:0 };
   const step = createFlightStep(airborne, new Vector3(), coll, () => 0, () => 0, () => 0, () => {});
-  const landing = step(1/60, [0,0,false,-1], airborne.pos.y);
+  let landing;
+  for (let n = 0; n < 30 && !(landing?.land > 0); n++) landing = step(1/60, [0,0,false,-1], airborne.pos.y);
   assert.equal(landing.land, crown);
-  assert.equal(airborne.pos.y, crown + 1);
+  assert.equal(airborne.pos.y, crown);
   for (const y of [199, 200, 205, 212, 213]) {
     const p = { x: 10364, z: 3453, y };
     assert.equal(!!coll.push(p, .6, y), y < mall.y + 188.7, 'crown side at ' + y);

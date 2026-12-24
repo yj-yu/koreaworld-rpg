@@ -270,10 +270,16 @@ export function createTowerNames(deps, scene, heightAt) {
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));
+// Places [x, z, radius] of the registered walls too pale for white letters. The first entry that covers a place decides, as for the walls.
+export function paleWalls({ buildings }) {
+  const at = buildings.map(b => [(b.lon - 126.978) * 88237.38, (37.5665 - b.lat) * 110950, b.r, b.style !== 'glass' && [1, 3, 5].reduce((s, i, k) => s + parseInt(b.wall.slice(i, i + 2), 16) * [.2126, .7152, .0722][k], 0) > 165]);
+  return (x, z) => !!at.find(a => (a[0] - x) ** 2 + (a[1] - z) ** 2 < a[2] ** 2)?.[3];
+}
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
-  let D = [], mesh = null, key = '', raf = 0;
+  let pale = () => false, D = [], mesh = null, key = '', raf = 0;
   const uv = [0, 0, 0, 0];
   fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a; key = ''; }, () => {});
+  fetch(new URL('data/building-colors.json', document.baseURI)).then(r => r.json()).then(a => { pale = paleWalls(a); key = ''; }, () => {});
   return {
     get busy() { return !!raf; },
     update(px, pz) {
@@ -289,11 +295,11 @@ function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
     dispose() { cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
   };
   function* build(px, pz) {
-      const P = [], U = [], I = [];
+      const P = [], U = [], I = [], dark = [];
       for (const [cx, cz, ux, uz, a, b, h, t] of D) {
         if ((cx - px) ** 2 + (cz - pz) ** 2 > 2.56e6) continue;
         yield;
-        const g = heightAt(cx, cz), coll = globalThis.__game?.streamer?.collider;
+        const g = heightAt(cx, cz), coll = globalThis.__game?.streamer?.collider, from = P.length;
         // 네 벽: 긴 축 끝(폭 2b), 짧은 축 끝(폭 2a)
         for (const [nx, nz, d, hw] of [[ux, uz, a, b], [-ux, -uz, a, b], [-uz, ux, b, a], [uz, -ux, b, a]]) {
           if (hw < 7) continue;
@@ -303,8 +309,13 @@ function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
           if (coll?.push && !wallSolid(coll, cx, cz, nx, nz, d, hw, g + h - th - 1.6)) continue;
           line(atlas, uv, P, U, I, t, cx + nx * (d + .15), cz + nz * (d + .15), nx, nz, hw * .8, g + h - th - 1.6, th);
         }
+        if (P.length > from && pale(cx, cz)) dark.push(from, P.length);
       }
       mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
-      if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'tower-names', [.96, .96, .94], .55));
+      if (!P.length) return;
+      mesh = legendMesh(atlas, P, U, I, 'tower-names', [.96, .96, .94], .55);
+      // on a pale wall the letters are dark metal
+      for (let i = 0; i < dark.length; i += 2) mesh.geometry.attributes.color.array.fill(.06, dark[i], dark[i + 1]);
+      scene.add(mesh);
   }
 }

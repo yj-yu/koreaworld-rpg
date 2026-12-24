@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createWalking } from '../src/walking.js';
-import { steerRoad } from '../src/fleet/handling.js';
+import { createDrive } from '../public/app-ext/fleet-drive.js';
 import { setFleetSpecs } from '../src/fleet/specs.js';
 
 // 1. 전국 한국 스트리트 레이싱 코스 데이터 검증 (서울 6 + 전국 4: 부산, 제주, 강릉, 대구)
@@ -120,24 +120,21 @@ import { setFleetSpecs } from '../src/fleet/specs.js';
   keys.clear();
 }
 
-// 4. src/fleet/handling.js 차량 조향 경계/NaN 가드
+// 4. public/app-ext/fleet-drive.js 차량 조향 경계/NaN 가드
 {
   const specs = setFleetSpecs(JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8')).fleetSpecs);
   const carSpec = specs.roadster || Object.values(specs).find(s => s.kind === 'car');
   assert.ok(carSpec, 'roadster/car spec loaded');
 
-  // dt <= 0, NaN dt, NaN speed -> 0 반환
-  assert.equal(steerRoad({ speed: 20, steer: 0 }, carSpec, 1, 0, false), 0);
-  assert.equal(steerRoad({ speed: 20, steer: 0 }, carSpec, 1, -0.05, false), 0);
-  assert.equal(steerRoad({ speed: 20, steer: 0 }, carSpec, 1, NaN, false), 0);
-  assert.equal(steerRoad({ speed: NaN, steer: 0 }, carSpec, 1, 0.016, false), 0);
+  const go = (c, steer, dt) => { const D = createDrive(); D.step(c, carSpec, { acc: 0, brk: 0, rev: 0, steer, slope: 0, mu: 1, vmax: 99 }, dt); return D.S.r; };
+  // dt <= 0, NaN dt: 그대로. NaN speed: 선 차로 읽는다
+  for (const dt of [0, -.05, NaN]) { const c = { speed: 20, steer: 0, yaw: 0 }; assert.equal(go(c, 1, dt), 0); assert.deepEqual([c.speed, c.yaw], [20, 0]); }
+  { const c = { speed: NaN, steer: 0, yaw: 0 }; assert.ok(Math.abs(go(c, 1, .016)) < 1e-9 && Math.abs(c.speed) < 1e-9); }
 
-  // NaN steer 자동 복구 및 입력 [-1, 1] 클램프
-  const c1 = { speed: 25, steer: NaN }, c2 = { speed: 25, steer: 0 };
-  const r1 = steerRoad(c1, carSpec, 5, 1 / 60, false);
-  const r2 = steerRoad(c2, carSpec, 1, 1 / 60, false);
-  assert.ok(Number.isFinite(r1) && Number.isFinite(c1.steer) && Math.abs(r1 - r2) < 1e-12, 'NaN steer recovered and input clamped to 1');
+  // NaN steer 자동 복구
+  const c1 = { speed: 25, steer: NaN, yaw: 0 }, c2 = { speed: 25, steer: 0, yaw: 0 };
+  assert.ok(Math.abs(go(c1, 1, 1 / 60) - go(c2, 1, 1 / 60)) < 1e-12 && Number.isFinite(c1.steer), 'NaN steer recovered');
 }
 
-console.log('[PASS] kr-racing-walking-realism: nationwide Korean racing routes, racing guards, walking physics/bounds, fleet steerRoad guards');
+console.log('[PASS] kr-racing-walking-realism: nationwide Korean racing routes, racing guards, walking physics/bounds, vehicle steering guards');
 process.exit(0);

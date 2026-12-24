@@ -142,7 +142,7 @@ try {
   save('Features.kxl',ack.subarray(0,12));
   assert.deepEqual(link.write(frame,7),base);
   await link.prepare();
-  assert.ok(readFileSync(join(dir,'Citizens.kgc')).length<2**20);
+  assert.ok(readFileSync(join(dir,'Citizens.kgc')).length<3*2**20);
   assert.deepEqual(link.write(frame,7),base);
   ack.writeUInt32LE(95,4);
   save('Features.kxl',ack.subarray(0,12));

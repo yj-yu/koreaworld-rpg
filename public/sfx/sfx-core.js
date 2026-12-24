@@ -94,6 +94,12 @@ export function windLevel(ms, mode) {
   return mode === 'wind' ? Math.max(.5, w) : w;
 }
 
+// 슈트 비행: 귀를 스치는 바람, 등 뒤 분사, 물 스침의 크기와 빠르기. 바람은 속도의 제곱에 가깝게 커지고, 옆 건물이 가까우면 되울려 더 커진다(크기는 추정)
+export function suitMix({ speed = 0, thrust = 0, near = 0, skim = 0 } = {}) {
+  const c = v => (v > 0 ? Math.min(1, v) : 0), k = c(speed / 230);
+  return { air: c(.62 * k ** 1.4 * (1 + .7 * c(near)) + .02), airRate: .75 + .75 * k + .12 * c(near), jet: .05 + .3 * c(thrust) * (1 - .35 * k), jetRate: .85 + .5 * c(thrust), skim: c(skim) * c(speed / 60) * .5 };
+}
+
 // 천둥: 번개가 친 뒤 소리가 오는 시간(초). 소리는 초속 343 m, 번개는 0.7 ~ 4 km 밖이라고 어림(추정). 멀수록 작게
 export function thunderAt(r = Math.random()) {
   const km = .7 + r * 3.3;

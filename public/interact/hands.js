@@ -8,13 +8,19 @@ const wrap = a => a - 2 * PI * Math.round(a / (2 * PI));
 export const WALK = 1.25, REACH = .32, BACK = .30;          // m/s for the last steps, seconds for the hand to get there and back
 
 export function createHands({ st, keys, velVec, coll, G = () => globalThis.__game }) {
-  const P = st.pos; let job = null, act = null;          // job: hands on something. act: a passing movement
+  const P = st.pos; let job = null, act = null, load = null;          // job: hands on something. act: a passing movement
   const moving = () => MOVE.some(k => keys.has(k));          // the stick of a phone sets the same keys
 
   // ---- passing movements. They end by themselves and never take the place of something that holds the body.
   function react(name, { arg = null, side = 'R', seconds = 1, over = true, still = false } = {}) {
-    if (st.mode !== 'walk' || st.seat || st.swimP?.climb != null || st.doing && st.doing !== act?.doing) return false;
+    if (st.mode !== 'walk' || st.seat || st.swimP?.climb != null || st.doing && st.doing !== act?.doing && st.doing !== load) return false;
     act = { left: seconds, doing: { do: name, arg, side, over, still, fresh: true } }; st.doing = act.doing; return true;
+  }
+
+  // What the arms do for as long as something is carried. It gives way to everything else and comes back by itself.
+  function carry(name, { arg = null, side = 'R' } = {}) { if (load && st.doing === load) st.doing = null; load = name ? { do: name, arg, side, over: true, still: false } : null; }
+  function carrying() {
+    if (!load) return; const free = st.mode === 'walk' && !st.seat && !job; if (st.doing === load) { if (!free) st.doing = null; } else if (free && !st.doing) st.doing = load;
   }
 
   // Turns to somebody on the spot, as one does when a talk begins. Walking off ends it.
@@ -59,7 +65,7 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
       } else if (turn(face(j), dt, 11) < .16 || j.t > 4) { const p = j.at(); if (hypot(p.x - P.x, p.z - P.z) > (j.o.away ?? .52) + .75 && !j.o.stand) { end(false); return false; } j.phase = 'reach'; j.t = 0; }
     } else {
       turn(face(j), dt, 11);
-      if (j.phase === 'reach') { j.k = min(1, j.t / (j.o.reach ?? REACH)); if (j.k >= 1) { j.phase = 'hold'; j.t = 0; j.touched = true; j.o.touch?.(); if (j.o.sound) globalThis.__koopSfx?.cue?.(j.o.sound, j.o.gain ?? .4, P.x, P.z); } }
+      if (j.phase === 'reach') { j.k = min(1, j.t / (j.o.reach ?? REACH)); if (j.k >= 1) { j.phase = 'hold'; j.t = 0; j.touched = true; j.o.touch?.(j.doing); if (j.o.sound) globalThis.__koopSfx?.cue?.(j.o.sound, j.o.gain ?? .4, P.x, P.z); } }
       else if (j.phase === 'hold') {
         const times = j.o.times || 1, long = j.o.hold ?? .22 * times; if (j.o.push) j.doing.arg.push = j.o.push * max(0, sin(min(1, j.t / long) * PI * times)) ** 2;
         j.o.move?.(j.doing, j.t); if (j.t >= long && (!j.o.until || j.o.until() || j.t > 60)) { j.phase = 'back'; j.t = 0; }
@@ -73,8 +79,8 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
   Object.defineProperty(control, 'doing', { get: () => (job && job.phase !== 'walk' ? job.doing : null) });
 
   function drop() { if (act && st.doing === act.doing) st.doing = null; act = null; }
-  function step(dt) { facingStep(dt); if (act && ((act.left -= dt) <= 0 || st.doing !== act.doing || st.mode !== 'walk' || st.seat)) drop(); }
-  return { do: start, react, look, step, stop: () => { end(false); drop(); }, get busy() { return !!job; }, /* standing in or on the thing itself */ get within() { return !!job?.o.own; }, get reacting() { return act?.doing.do || ''; } };
+  function step(dt) { facingStep(dt); if (act && ((act.left -= dt) <= 0 || st.doing !== act.doing || st.mode !== 'walk' || st.seat)) drop(); carrying(); }
+  return { do: start, react, look, carry, step, stop: () => { end(false); drop(); }, get busy() { return !!job; }, /* standing in or on the thing itself */ get within() { return !!job?.o.own; }, get reacting() { return act?.doing.do || ''; } };
 }
 
 // ---- things in the street: where the hand goes, in the thing's own metres (x to its left when it is looked at from behind, z out
@@ -94,4 +100,5 @@ export const GYM = {
   'park-pull-up-bar': { do: 'pull_up', stand: [-.67, 0], turn: 0, L: [-.44, 2.07, 0], R: [-.90, 2.07, 0], beat: 2.2, times: 4 },
   'park-parallel-bars': { do: 'dip', stand: [0, 0], turn: PI / 2, L: [.05, 1.21, -.32], R: [.05, 1.21, .32], beat: 1.7, times: 5 },
   'seoul-park-waist-twister': { do: 'waist', stand: [0, .17], turn: PI, L: [-.27, 1.03, -.25], R: [.27, 1.03, -.25], lift: .17, seconds: 7 },
+  'park-situp-bench': { do: 'sit_up', stand: [.56, -.12], turn: PI, seat: [0, .52, -.02], bar: [0, .69, -.47], beat: 2.5, times: 6, on: 1.5, off: 1.2 },
 };

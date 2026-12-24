@@ -14,6 +14,6 @@ if (keys.includes('KeyC') || ids.includes('mb-btn-view')) fails.push('the first 
 for (const id of ['mb-btn-car', 'mb-btn-fly', 'fleet-btn']) if (!ids.includes(id)) fails.push(`outdoor button ${id} not hidden indoors`);
 const home = fs.readFileSync('public/home/home.js', 'utf8'), shop = fs.readFileSync('public/interact/city-interact.js', 'utf8');
 if (!/indoor-ui\.js/.test(home) || !/\['x', T\.ui\.out, \(\) => exit\(\)\]/.test(home)) fails.push('home does not use the shared indoor bar with a go-outside button');
-if (!/indoor-ui\.js/.test(shop) || !/\['x', T\.inOut, \(\) => exit\(\)\]/.test(shop)) fails.push('shop interior does not use the shared indoor bar with a go-outside button');
+if (!/indoor-ui\.js/.test(shop) || !/\['x', T\.inOut, \(\) => leave\(\)\]/.test(shop)) fails.push('shop interior does not use the shared indoor bar with a go-outside button');
 if (fails.length) { console.error('[FAIL] indoor UI\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log(`[PASS] indoor UI: ${ids.length} outdoor buttons hidden, ${keys.length} keys blocked, home and shops have a go-outside button`);

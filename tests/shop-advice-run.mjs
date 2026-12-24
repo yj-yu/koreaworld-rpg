@@ -373,7 +373,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   const G = globalThis.__game;
   let savedSeat, serve;
   G.life = { state: {}, save() { savedSeat = JSON.stringify(this.state); } };
-  worker = { life: { n: { uuid: 'visitor', age: 28 } }, meshes: [new THREE.Group()], pool: () => [{ uuid: 'counter', age: 28 }] };
+  worker = { life: { n: { uuid: 'visitor', age: 28 } }, ready: true, pool: () => [{ uuid: 'counter', age: 28 }] };
   for (const receive of [false, true]) {
     await ci.run(cafe);
     const [ox, y, oz] = ci.people().o;

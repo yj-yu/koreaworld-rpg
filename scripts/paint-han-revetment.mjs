@@ -12,6 +12,7 @@
  *   - A land vertex next to water (8 neighbours) and within 70 m of wide water becomes cover 6 if its cover is
  *     0 urban, 1 forest, 2 grass, 8 sand, 11 farmland or 12 bare. Wetland (10), schools, campus and water stay as they are.
  *   - Kept natural: 밤섬 (a protected wetland island with natural banks).
+ *   - Kept natural: the shores of lakes and ponds (lib/still-water.mjs), green in satellite pictures.
  *   - Heights are never changed. Only cover bytes of the tile files that hold the vertex (halo copies included).
  *     The overview (80 to 100 m fallback) is unchanged.
  * Order: after smooth-stream-banks (it reads water cover only, so the order is only for clarity), before bakes that read cover.
@@ -20,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
+import { stillShores } from './lib/still-water.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
 const CHECK = process.argv.includes('--check');
@@ -37,10 +39,10 @@ const tiles = fs.readdirSync(DIR).filter(f => /^height_-?\d+_-?\d+\.bin$/.test(f
 let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
 for (const { d } of tiles) { gx0 = Math.min(gx0, d.x0); gz0 = Math.min(gz0, d.z0); gx1 = Math.max(gx1, d.x0 + (d.n - 1) * CELL); gz1 = Math.max(gz1, d.z0 + (d.n - 1) * CELL); }
 const nx = Math.round((gx1 - gx0) / CELL) + 1, nz = Math.round((gz1 - gz0) / CELL) + 1, N = nx * nz;
-const C = new Uint8Array(N).fill(255); // a halo copy that is not 6 wins, so a merge that kept the paint in only some copies is repainted everywhere
+const Y = new Float32Array(N), C = new Uint8Array(N).fill(255); // a halo copy that is not 6 wins, so a merge that kept the paint in only some copies is repainted everywhere
 for (const { d } of tiles) {
   const oi = Math.round((d.x0 - gx0) / CELL), oj = Math.round((d.z0 - gz0) / CELL);
-  for (let j = 0; j < d.n; j++) for (let i = 0; i < d.n; i++) { const g = (oj + j) * nx + oi + i; const c = d.cover[j * d.n + i]; if (C[g] === 255 || C[g] === 6) C[g] = c; }
+  for (let j = 0; j < d.n; j++) for (let i = 0; i < d.n; i++) { const g = (oj + j) * nx + oi + i; Y[g] = d.heights[j * d.n + i]; const c = d.cover[j * d.n + i]; if (C[g] === 255 || C[g] === 6) C[g] = c; }
 }
 
 function chamfer(seed) {
@@ -65,10 +67,12 @@ const toLand = chamfer(g => C[g] !== 3 && C[g] !== 255);
 const toWide = chamfer(g => isW(g) && toLand[g] >= WIDE);
 const toWater = chamfer(isW);
 
+const { shore } = stillShores({ cover: C, height: Y, nx, nz, x0: gx0, z0: gz0, cell: CELL, O });
+
 const paint = new Set();
 let keptNat = 0;
 for (let g = 0; g < N; g++) {
-  if (!PAINT.has(C[g]) || toWater[g] > 1.5 || toWide[g] > NEAR_WIDE) continue;
+  if (!PAINT.has(C[g]) || toWater[g] > 1.5 || toWide[g] > NEAR_WIDE || shore[g]) continue;
   const x = gx0 + (g % nx) * CELL, z = gz0 + Math.floor(g / nx) * CELL;
   if (KEEP.some(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)) { keptNat++; continue; }
   paint.add(g);

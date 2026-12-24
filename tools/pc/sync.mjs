@@ -7,6 +7,7 @@ import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync,
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { packSeason } from './world/tree-art.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
@@ -33,14 +34,14 @@ const sessionOnly=new Set(['public/god/body.js','public/npc/life-pay.js',
 // portrait. They never enter a cooked region, the rule package or web ZIP.
 // Unclassified tools remain inputs. Do not add a baked asset producer here.
 const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc/impact.mjs','tools/pc/coverage.mjs','tools/pc/storage-index.mjs','tools/pc/asset-index.mjs',...[
-  'check','check-art','visit-art','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','scalp','test-closure',
-  'faces','face-fit','test-faces','test-face-webgl','nearby','test-nearby',
-  'transport','test-transport','test-cyclists',
+  'check','check-art','visit-art','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','test-closure',
+  'faces','test-faces','nearby','test-nearby',
+  'transport','test-transport','test-cyclists','rider','riders','rider-worker',
   'street','street-source','stop-letters','test-stops','check-street',
   'activities','activity-source','activity-kit','test-activities','test-district-paint',
   'skate-bindings','skate-face','skate-kit','skate-wardrobe','skate-worker','test-skate-kit',
   'scenery','trees','test-trees','landscape-worker','landscape','test-scenery','palette',
-  'appearance','atelier','collar','dress-worker','dresser','expression','fabric','fitting','hood','locks','portrait',
+  'appearance','dress-worker','dresser','expression','fitting','portrait',
   'portrait-file','portrait-slot','wardrobe','wear','layers','test-expression','test-outfit','test-wardrobe','test-layers','test-windows'
 ].map(name=>'tools/pc/world/'+name+'.mjs')]);
 function digest(file) {
@@ -77,7 +78,8 @@ function sources(folder,name,cache) {
   const separate=modules && new Set(modules.filter(path=>sessionOnly.has(path)));
   const inputs=record(folder,[...shared,...targets[name].extra],cache,
     separate?new Set([...liveTools,...separate]):null);
-  if (name==='unreal') inputs.vehiclePaint=String(canPaint());
+  // The leaves of the trees turn with the date in Seoul.
+  if (name==='unreal') { inputs.vehiclePaint=String(canPaint());inputs.season=JSON.stringify(packSeason()); }
   // A new import can point at an unchanged source file which was absent
   // in the previous pack. Refresh the roster on additions and removals.
   if (modules) inputs.modules=createHash('sha256').update(JSON.stringify(modules)).digest('hex');
@@ -100,8 +102,13 @@ function products(folder,name) {
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js',...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
-  return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),
+    'public/npc/gait.js',
+    // the crowd is made of the realistic people (world/passer.mjs)
+    'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
+    // the trees are grown from the browser's (world/tree-art.mjs)
+    'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
+    ...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
+  return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),packSeason(),
     record(folder,inputs,new Map(),liveTools)])).digest('hex');
 }
 function receipt(folder,name) {

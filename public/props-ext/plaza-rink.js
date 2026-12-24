@@ -8,14 +8,12 @@
 //   The lawn slopes about 2.5 m across (game terrain), so each rink stands on its own level deck with a skirt, as temporary rinks do.
 //   Drawing: 1 instanced box mesh (its shader adds panel joints, corrugated cabin walls, skate marks and the sign letters by the kind of
 //   each box), 1 instanced mesh of round steel tubes (posts, truss, handrails, masts), 1 unlit mesh for lamps and the lit ice (dark hours
-//   while open), and skaters drawn
-//   with the far crowd's own geometry and material (one draw call per body type, at most 4, 2 on the phone low tier), only within
-//   NEAR m and inside the view. Simplification: the phone low tier has no far crowd yet (npc.js ambFrame, draw call budget), so the
-//   rink stands without skaters there, like the streets around it. Decks and cabins are solid (streamer collider extra list); the rink is ticketed, so the player
+//   while open), and skaters, whom the far crowd (npc/ambient-crowd.js) draws with its own people, half as many on the phone low
+//   tier. Decks and cabins are solid (streamer collider extra list); the rink is ticketed, so the player
 //   stays outside the boards. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { kstMD, inWindow } from './winter-festa.js';
 import { holidayOf } from '../lib/kr-holidays.js';
-import { styPose, STY } from '../npc/walk-style.js';
+import { STY } from '../npc/walk-style.js';
 import { every } from './season-tick.js';
 
 export const SPOT = { x: -1, z: 97.5, near: 600 };
@@ -238,7 +236,7 @@ function partMaterial(THREE, signs) {
 }
 
 export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
-  let D = null, built = null, dead = 0, lit = -1, timer = null, raf = 0, checkAt = 0, skAt = 0;
+  let D = null, built = null, dead = 0, lit = -1, timer = null, checkAt = 0;
   const G = () => globalThis.__game;
   const ground = (x, z) => { const s = G()?.surfaceAt; const v = s ? s(x, z, heightAt(x, z) + 1.5) : heightAt(x, z); return Number.isFinite(v) ? v : heightAt(x, z); };
   fetch(new URL('../data/news/events.json', import.meta.url)).then(r => r.json()).then(j => { D = (j?.fest || []).find(f => f.id === 'plaza-rink') || null; }, () => {});
@@ -249,8 +247,7 @@ export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
   const coll = () => G()?.streamer?.collider;
   function dropSkaters() {
     if (!built?.sk) return;
-    for (const s of built.sk) { s.m.removeFromParent(); s.m.geometry.dispose(); s.m.dispose?.(); }
-    built.sk = null;
+    built.sk = null; scene.userData.moved = null;
   }
   function clear() {
     if (!built) return;
@@ -282,53 +279,20 @@ export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
     const probes = L.rinks.map(r => [r.x + r.hx + WALK, r.z, ground(r.x + r.hx + WALK, r.z)]);
     built = { meshes: [bm, tm, lm], signs, colls: solid, lm, rinks: L.rinks, cabins: L.cabins, probes, sk: null, THREE };
   }
-  // skaters: the far crowd's body meshes (same geometry and material, so the same clothes, seasons and shadows), moved here on loops
+  // Skaters: walkers of the far crowd (npc/ambient-crowd.js draws them with its own), moved here on loops.
   function makeSkaters() {
-    const THREE = built.THREE, src = [];
-    scene.traverse(o => { if (o.isInstancedMesh && o.name === 'ambient-crowd' && o.count > 0 && o.geometry.attributes.aLk && o.instanceColor) src.push(o); });
-    if (!src.length) return;
-    const low = G()?.mobile?.lowSpecActive, pick = src.sort((a, b) => b.count - a.count).slice(0, low ? 2 : 4);
-    const total = built.rinks.reduce((n, r) => n + r.n, 0) * (low ? .5 : 1) | 0, per = Math.ceil(total / pick.length);
-    const sk = [];
-    let id = 0;
-    for (const o of pick) {
-      const g0 = o.geometry, g = new THREE.BufferGeometry();
-      for (const n in g0.attributes) if (!g0.attributes[n].isInstancedBufferAttribute) g.setAttribute(n, g0.attributes[n]);
-      g.setIndex(g0.index); g.setDrawRange(g0.drawRange.start, g0.drawRange.count);
-      const m = new THREE.InstancedMesh(g, o.material, per), IA = m.instanceMatrix.constructor;
-      const an = new IA(new Float32Array(per * 3), 3), fa = new IA(new Float32Array(per * 4), 4), am = new IA(new Float32Array(per).fill(1), 1), la = new IA(new Float32Array(per * 3), 3);
-      an.setUsage(THREE.DynamicDrawUsage);
-      g.setAttribute('aAnim', an); g.setAttribute('aFade', fa); g.setAttribute('aAmb', am); g.setAttribute('aLk', la);
-      // looks: the clothes of people walking nearby right now (their skin, hair, trousers and top colour)
-      const kind = g0.attributes.aAnim.array[2], sl = g0.attributes.aLk.array, sc = o.instanceColor.array, col = new THREE.Color(), who = [];
-      for (let i = 0; i < per; i++) {
-        const j = (hash(id + i, 17) * o.count) | 0;
-        la.array.set([sl[j * 3], sl[j * 3 + 1], sl[j * 3 + 2]], i * 3); m.setColorAt(i, col.setRGB(sc[j * 3], sc[j * 3 + 1], sc[j * 3 + 2]));
-        an.array[i * 3 + 2] = kind;
-        const h = hash(id + i, 23), sty = h < .2 ? STY.behind : h < .4 ? STY.pocket : STY.plain;
-        an.array[i * 3 + 1] = 1 + .38 * styPose(0, sty, sty, 0);
-        who.push(id + i);
-      }
-      id += per;
-      Object.assign(m, { name: 'plaza-rink-skaters', castShadow: true, receiveShadow: true, frustumCulled: true, customDepthMaterial: o.customDepthMaterial });
-      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(SPOT.x, built.rinks[0].y + 1, SPOT.z), 34);
-      scene.add(m); sk.push({ m, an, who });
+    const { rinks } = built, nMain = rinks[0].n, all = nMain + (rinks[1]?.n || 0), n = all * (G()?.mobile?.lowSpecActive ? .5 : 1) | 0, sk = [];
+    for (let id = 0; id < n; id++) {
+      const k = id % all, h = hash(id, 23);
+      sk.push({ id, on: k < nMain || !rinks[1] ? rinks[0] : rinks[1], arch: hash(id, 17) * 97 | 0, seed: hash(id, 29) * 0xffffffff >>> 0, sty: h < .2 ? STY.behind : h < .4 ? STY.pocket : STY.plain, x: 0, y: 0, z: 0, yaw: 0, ph: 0 });
     }
-    built.sk = sk; built.M4 = new THREE.Matrix4(); built.Q = new THREE.Quaternion(); built.V = new THREE.Vector3(); built.S = new THREE.Vector3(1, 1, 1); built.UP = new THREE.Vector3(0, 1, 0);
-  }
-  function frame() {
-    raf = 0;
-    if (dead || !built?.sk) return;
-    const t = (G()?.clock?.elapsedTime ?? performance.now() / 1000), { M4, Q, V, S, UP, rinks } = built, nMain = rinks[0].n, all = nMain + (rinks[1]?.n || 0);
-    for (const s of built.sk) {
-      s.who.forEach((id, i) => {
-        const k = id % all, R = k < nMain || !rinks[1] ? rinks[0] : rinks[1], [x, z, yaw, ph] = skaterAt(R, id, t);
-        s.m.setMatrixAt(i, M4.compose(V.set(x, R.y, z), Q.setFromAxisAngle(UP, yaw), S));
-        s.an.array[i * 3] = ph - Math.floor(ph);
-      });
-      s.m.instanceMatrix.needsUpdate = true; s.an.needsUpdate = true;
-    }
-    raf = requestAnimationFrame(frame);
+    built.sk = sk;
+    scene.userData.moved = () => {
+      const p = G()?.st?.pos; if (p && Math.hypot(p.x - SPOT.x, p.z - SPOT.z) > SPOT.near) return null;
+      const t = G()?.clock?.elapsedTime ?? performance.now() / 1000;
+      for (const s of sk) { const [x, z, yaw, ph] = skaterAt(s.on, s.id, t); s.x = x; s.y = s.on.y; s.z = z; s.yaw = yaw; s.ph = ph - Math.floor(ph); }
+      return sk;
+    };
   }
   const api = {
     get built() { return built; },
@@ -344,12 +308,10 @@ export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
       if (!built) return;
       const op = open(), l = op && glow() > .3 ? 1 : 0;
       if (l !== lit) { built.lm.visible = !!l; lit = l; }
-      if (op && !built.sk && t >= skAt) { skAt = t + 5000; try { makeSkaters(); } catch (e) { skAt = t + 60000; console.warn('[plaza-rink] skaters failed', e?.message || e); } }
-      else if (!op && built.sk) dropSkaters();
-      if (built.sk && !raf) raf = requestAnimationFrame(frame);
-      scene.userData.plazaRink = { open: op, lit: !!l, skaters: built.sk ? built.sk.reduce((n, s) => n + s.who.length, 0) : 0, cabins: built.cabins };
+      if (op && !built.sk) makeSkaters(); else if (!op && built.sk) dropSkaters();
+      scene.userData.plazaRink = { open: op, lit: !!l, skaters: built.sk?.length || 0, cabins: built.cabins };
     },
-    dispose() { dead = 1; timer?.(); cancelAnimationFrame(raf); clear(); },
+    dispose() { dead = 1; timer?.(); clear(); },
   };
   timer = every(500, () => { const p = G()?.st?.pos; if (p) api.update(p.x, p.z); });
   return api;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { lampShade, nearLamps, light, casts, lit, tall, PER, QUADS, WALKERS, CARS, NEAR, FLOOR, DARK, MIN_SHARE, MIN_LIGHT, MAX_LEN, CAR_LEN, REACH, MOVE, JOINTS, LIMBS, LEG, CROWN, PALM, ROW } from '../public/npc/lamp-shade.js';
-import { glowSources, falloff } from '../public/app-ext/street-glow.js';
+import { ALLEY, glowSources, falloff } from '../public/app-ext/street-glow.js';
 import { footShade } from '../public/npc/foot-shade.js';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -42,9 +42,9 @@ lights.lamps = [lamp(10, 0), lamp(0, 0), lamp(3, 40)];
 assert.equal(nearLamps(lights, 3, 0, L), 3); assert.deepEqual([L[0], L[6], L[12]], [0, 10, 3], 'nearest first');
 assert.equal(casts(L, 3, 3, 0, 0, 1.7, FLOOR[0], out), PER);
 near(out[0], 1); near(out[2], 3); near(out[5], -1); near(out[7], 7); assert.ok(out[3] < out[8] && out[4] > out[9] && out[4] + out[9] < 1);
-// a low alley light: weaker, and the same walker throws a longer shadow under it
+// a low alley light: as bright at its foot as a mast (ALLEY), and the same walker throws a longer shadow under it
 lights.lamps = []; lights.lowLamps = [[alley(0, 0)], []];
-assert.equal(nearLamps(lights, 3, 0, L), 1); near(L[1], 5.2); near(L[3], .3 * 1.3); near(L[5], 5.2 * 3.2);
+assert.equal(nearLamps(lights, 3, 0, L), 1); near(L[1], 5.2); near(L[3], .3 * ALLEY); near(L[5], 5.2 * 3.2);
 assert.equal(casts(L, 1, 3, 0, 0, 1.7, FLOOR[0], out), 1); near(out[3], 1.7 * 3 / (5.2 - 1.7));
 // the list keeps the nearest NEAR and nothing past REACH
 lights.lowLamps = [[], []]; lights.lamps = Array.from({ length: 80 }, (_, i) => lamp(i * 2, 0)).concat(lamp(REACH + 5, 0));
@@ -58,12 +58,12 @@ assert.ok(mesh.renderOrder > 0 && mesh.material.transparent && !mesh.material.de
 assert.equal(geo.attributes.position.count, QUADS * 4); assert.equal(QUADS, (WALKERS + CARS) * PER);
 // GLSL reserves these names.
 assert.doesNotMatch(mesh.material.fragmentShader.replace(/\/\/.*$/gm, ''), /\b(half|input|output|sample|filter|common|active|partition)\b/);
-const player = { x: 0, y: 0, z: 0 }, walk = (x, z) => ({ x, z, _gy: 0, hM: 1.7 }), game = { heightAt: () => 0 };
+const player = { x: 0, y: 0, z: 0 }, walk = (x, z) => ({ x, y: 0, z, shade: 1 }), game = { heightAt: () => 0 };
 lights.lamps = [lamp(0, 0)]; lights.version++; lights.glow = 0;
-S.update(lights, [walk(4, 0)], player, false, true, game);
+S.update(lights, player, false, true, game, [walk(4, 0)]);
 assert.ok(!mesh.visible, 'no lamp lit');
 lights.glow = 1;
-S.update(lights, [walk(4, 0), { ...walk(5, 1), sit: true }, { ...walk(5, 2), _gy: null }, walk(60, 0)], player, false, true, game);
+S.update(lights, player, false, true, game, [walk(4, 0), { ...walk(5, 1), shade: 0 }, walk(60, 0)]);
 assert.ok(mesh.visible); assert.equal(geo.drawRange.count, 6); assert.equal(S.stats.walkers, 1); assert.equal(S.stats.lamps, 1);
 const depth = () => geo.attributes.aB.getX(0);
 { // the strip starts at the feet and runs away from the lamp, just above the paving
@@ -74,32 +74,32 @@ const depth = () => geo.attributes.aB.getX(0);
 }
 // dusk: the lamps are dim and the sky still lights the paving, so the same shadow is much shallower
 const night = depth();
-lights.glow = .6; S.update(lights, [walk(4, 0)], player, false, false, game);
+lights.glow = .6; S.update(lights, player, false, false, game, [walk(4, 0)]);
 near(depth(), DARK * e4 / (e4 + FLOOR[1] / .36)); assert.ok(depth() < night * .4);
 lights.glow = 1;
 // rising ground lifts the far end, and only where the terrain is the ground the walker stands on
-S.update(lights, [walk(4, 0)], player, false, true, { heightAt: x => (x - 4) * .1 });
+S.update(lights, player, false, true, { heightAt: x => (x - 4) * .1 }, [walk(4, 0)]);
 assert.ok(geo.attributes.position.getY(2) > geo.attributes.position.getY(0) + .05);
-S.update(lights, [walk(4, 0)], player, false, true, { heightAt: x => 30 + (x - 4) * .1 });
+S.update(lights, player, false, true, { heightAt: x => 30 + (x - 4) * .1 }, [walk(4, 0)]);
 near(geo.attributes.position.getY(2), geo.attributes.position.getY(0));
 // the lamp list is drawn up again when lamps are placed anew or the player has walked on, not every frame
-lights.lamps.push(lamp(6, 3)); S.update(lights, [walk(4, 0)], player, false, true, game); assert.equal(S.stats.lamps, 1, 'same version, same place');
-S.update(lights, [walk(4, 0)], { x: MOVE + 1, y: 0, z: 0 }, false, true, game); assert.equal(S.stats.lamps, 2, 'walked on');
-lights.lamps.pop(); lights.version++; S.update(lights, [walk(4, 0)], { x: MOVE + 1, y: 0, z: 0 }, false, true, game); assert.equal(S.stats.lamps, 1, 'placed anew');
+lights.lamps.push(lamp(6, 3)); S.update(lights, player, false, true, game, [walk(4, 0)]); assert.equal(S.stats.lamps, 1, 'same version, same place');
+S.update(lights, { x: MOVE + 1, y: 0, z: 0 }, false, true, game, [walk(4, 0)]); assert.equal(S.stats.lamps, 2, 'walked on');
+lights.lamps.pop(); lights.version++; S.update(lights, { x: MOVE + 1, y: 0, z: 0 }, false, true, game, [walk(4, 0)]); assert.equal(S.stats.lamps, 1, 'placed anew');
 // the player, the ambient walkers (the whole simulation when it is published) and the limit of the batch
-S.update(lights, [], { x: 3, y: 0, z: 0 }, true, true, game); assert.equal(geo.drawRange.count, 6);
+S.update(lights, { x: 3, y: 0, z: 0 }, true, true, game); assert.equal(geo.drawRange.count, 6);
 const crowd = [{ x: 2, y: 0, z: 2, shade: 1 }, { x: -3, y: 0, z: 1, shade: 0 }];
-S.update(lights, [], player, false, true, game, crowd); assert.equal(S.stats.walkers, 1);
+S.update(lights, player, false, true, game, crowd); assert.equal(S.stats.walkers, 1);
 crowd.sim = { N: 3, x: [2, -3, 5], y: [0, 0, 0], z: [2, 1, -1], fade: [1, 1, 0], ch: [1, 1, 1] };
-S.update(lights, [], player, false, true, game, crowd); assert.equal(S.stats.walkers, 2);
-S.update(lights, Array.from({ length: 200 }, (_, i) => walk(2 + (i % 20) * .3, -3 + (i / 20 | 0) * .6)), player, true, true, game);
+S.update(lights, player, false, true, game, crowd); assert.equal(S.stats.walkers, 2);
+S.update(lights, player, true, true, game, Array.from({ length: 200 }, (_, i) => walk(2 + (i % 20) * .3, -3 + (i / 20 | 0) * .6)));
 assert.ok(S.stats.walkers <= WALKERS * PER && S.stats.quads <= QUADS && geo.drawRange.count === S.stats.quads * 6);
 
 // A car: a box in its own axes that reaches from the body out to the shadow of its roof. Hidden slots cast nothing.
 const im = { instanceMatrix: { array: new Float32Array(48) } }, M = new T.Matrix4();
 M.makeRotationY(Math.PI / 2).setPosition(5, 0, 0).toArray(im.instanceMatrix.array, 16);
 const car = { active: true, im, slot: 1, wid: 1.8, len: 4.4, kind: 'sedan' }, ghost = { active: true, im, slot: 2, wid: 1.8, len: 4.4, kind: 'sedan' };
-S.update(lights, [], player, false, true, { traffic: { agents: [car, ghost], parked: [] } });
+S.update(lights, player, false, true, { traffic: { agents: [car, ghost], parked: [] } });
 assert.equal(S.stats.cars, 1); assert.equal(S.stats.walkers, 0);
 {
   const P = geo.attributes.position, A = geo.attributes.aA, B = geo.attributes.aB, s = H / (H - 1.48), e5 = light(L.fill(0) && (nearLamps(lights, 0, 0, L), L), 0, 5, 0, 0);
@@ -109,7 +109,7 @@ assert.equal(S.stats.cars, 1); assert.equal(S.stats.walkers, 0);
   let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < 4; i++) { x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i)); near(P.getY(i), .04); }
   assert.ok(x0 < 5 - 2.2 && x1 > 5 + 5 * (s - 1) + 2.2 * s, `box ${x0} to ${x1}`);
 }
-S.update(lights, [], { x: 0, y: 20, z: 0 }, false, true, { traffic: { agents: [car] } }); assert.ok(!mesh.visible, 'a road on another level');
+S.update(lights, { x: 0, y: 20, z: 0 }, false, true, { traffic: { agents: [car] } }); assert.ok(!mesh.visible, 'a road on another level');
 
 // The realistic people (public/people) are thrown joint by joint. A stand-in for people/levels.js: everybody near in one
 // list, each with joint(name, m) that hands the rows of a 3x4 matrix about the group's own origin, while they are posed.
@@ -133,9 +133,9 @@ const people = { group, people: new Map() };
   lights.lamps = [lamp(0, 0)]; lights.lowLamps = [[], []]; lights.version++; lights.glow = 1;
   const one = person(4, 0); people.people.set('a', one);
   // drawn in a room, nobody is under the street lamps
-  B.update(lights, [], player, false, true, game, null, people); assert.ok(!mesh.visible, 'the crowd is in a room');
+  B.update(lights, player, false, true, game, null, people); assert.ok(!mesh.visible, 'the crowd is in a room');
   sc.add(group);
-  B.update(lights, [], player, false, true, game, null, people);
+  B.update(lights, player, false, true, game, null, people);
   assert.ok(mesh.visible); assert.equal(geo.drawRange.count, 6); assert.deepEqual([B.stats.bodies, B.stats.walkers], [1, 1]);
   assert.equal(A.getW(0), -1, 'a body of joints'); assert.equal(A.getX(0), 0, 'its row of the table'); assert.ok(table.version > 0);
   // The lamp is at the origin, H up, and the person 4 m east: a joint j high lands H / (H - j) times as far from the foot
@@ -155,55 +155,54 @@ const people = { group, people: new Map() };
   // as deep as the lamp's share of the light at the feet, like any other shadow
   near(geo.attributes.aB.getX(0), DARK * e4 / (e4 + FLOOR[0]));
   // The shadow follows the body where it was posed, not where the simulation has moved it since.
-  one.position.set(4.3, 0, 0); B.update(lights, [], player, false, true, game, null, people); near(at(0, 0)[1], 4 * grow(1.6) - 4, 1e-4);
+  one.position.set(4.3, 0, 0); B.update(lights, player, false, true, game, null, people); near(at(0, 0)[1], 4 * grow(1.6) - 4, 1e-4);
   one.position.set(4, 0, 0);
   // a child: the same joints closer together, so thinner limbs
   const kid = person(4, 3); const grown = kid.joint; kid.joint = function (name, m) { const r = grown.call(this, name, m); if (r) { r.x = (r.x - (4 - origin.x)) * .6 + 4 - origin.x; r.y *= .6; r.z = (r.z - (3 - origin.z)) * .6 + 3 - origin.z; } return r; };
-  people.people.set('kid', kid); B.update(lights, [], player, false, true, game, null, people);
+  people.people.set('kid', kid); B.update(lights, player, false, true, game, null, people);
   assert.equal(B.stats.bodies, 2); near(Math.min(A.getZ(0), A.getZ(4)), .6 * k, 1e-4); people.people.delete('kid');
   // Nobody who is not posed this frame has joints: out of the picture or far away they keep the standing outline.
-  one.own = false; B.update(lights, [], player, false, true, game, null, people);
+  one.own = false; B.update(lights, player, false, true, game, null, people);
   assert.deepEqual([B.stats.bodies, B.stats.walkers, A.getW(0)], [0, 1, 0]); near(A.getX(0), 1.7 * 4 / (H - 1.7));
-  one.own = true; one.visible = false; B.update(lights, [], player, false, true, game, null, people); assert.ok(!mesh.visible, 'hidden');
-  one.visible = true; one.mesh = null; B.update(lights, [], player, false, true, game, null, people); assert.ok(!mesh.visible, 'no shape yet');
+  one.own = true; one.visible = false; B.update(lights, player, false, true, game, null, people); assert.ok(!mesh.visible, 'hidden');
+  one.visible = true; one.mesh = null; B.update(lights, player, false, true, game, null, people); assert.ok(!mesh.visible, 'no shape yet');
   one.mesh = {};
   // two lamps, two rows
   lights.lamps = [lamp(0, 0), lamp(10, 0)]; lights.version++;
-  B.update(lights, [], player, false, true, game, null, people); assert.equal(B.stats.bodies, 2); assert.deepEqual([A.getX(0), A.getX(4)], [0, 1]);
+  B.update(lights, player, false, true, game, null, people); assert.equal(B.stats.bodies, 2); assert.deepEqual([A.getX(0), A.getX(4)], [0, 1]);
   assert.ok(at(0, 0)[1] > 0 && at(1, 0)[1] > 0 && Math.abs(at(0, 2)[2] - at(1, 2)[2]) < 1e-5, 'away from either lamp, grown alike');
   lights.lamps = [lamp(0, 0)]; lights.version++;
   // A walker of the crowd who is one of the people stands exactly where the simulation put them and is drawn once.
   // The others (out of the picture) keep the standing outline.
   const far = [{}]; far.sim = { N: 3, x: Float32Array.of(4, 2, 5), y: new Float32Array(3), z: Float32Array.of(0, 2, -1), fade: Float32Array.of(1, 1, 0), ch: [1, 1, 1] };
-  B.update(lights, [], player, false, true, game, far, people); assert.deepEqual([B.stats.bodies, B.stats.walkers], [1, 2]);
-  sc.remove(group); B.update(lights, [], player, false, true, game, far, people); assert.ok(!mesh.visible, 'in a room the street crowd is not drawn either'); sc.add(group);
+  B.update(lights, player, false, true, game, far, people); assert.deepEqual([B.stats.bodies, B.stats.walkers], [1, 2]);
+  sc.remove(group); B.update(lights, player, false, true, game, far, people); assert.ok(!mesh.visible, 'in a room the street crowd is not drawn either'); sc.add(group);
   // The player's own body is a skinned figure under the group 'player' with the same joints, their names without the dot.
   const host = new T.Group(), figure = new T.Group(), bones = Object.entries(POSE).map(([name, at]) => { const b = new T.Bone(); b.name = name.replace('.', ''); b.position.set(...at); return b; });
   host.name = 'player'; figure.userData.look = {}; const skin = new T.SkinnedMesh(new T.BufferGeometry(), new T.MeshBasicMaterial()); skin.add(...bones); skin.bind(new T.Skeleton(bones)); figure.add(skin); host.add(figure); sc.add(host);
   host.position.set(3, 0, 0); sc.updateMatrixWorld(true);
   people.people.clear(); const me = { x: 3, y: 0, z: 0 };
-  B.update(lights, [], me, true, true, game, null, people);
+  B.update(lights, me, true, true, game, null, people);
   assert.deepEqual([B.stats.bodies, A.getW(0)], [1, -1], 'the player as joints'); near(at(0, 0)[1], 3 * grow(1.6) - 3, 1e-4);
   // the joints are those of the last picture: taken about the figure and set down where the player is now
-  me.x = 3.5; B.update(lights, [], me, true, true, game, null, people); near(at(0, 0)[1], 3.5 * (H / (H - 1.6)) - 3.5, 1e-4); me.x = 3;
-  // without the body (in a car it is hidden, the earlier avatar has none) the player keeps the standing outline
-  host.visible = false; B.update(lights, [], me, true, true, game, null, people); assert.deepEqual([B.stats.bodies, A.getW(0)], [0, 0]);
-  B.update(lights, [], me, true, true, game); assert.deepEqual([B.stats.bodies, A.getW(0)], [0, 0], 'the earlier people');
+  me.x = 3.5; B.update(lights, me, true, true, game, null, people); near(at(0, 0)[1], 3.5 * (H / (H - 1.6)) - 3.5, 1e-4); me.x = 3;
+  // without the body (in a car it is hidden) the player keeps the standing outline
+  host.visible = false; B.update(lights, me, true, true, game, null, people); assert.deepEqual([B.stats.bodies, A.getW(0)], [0, 0]);
   // twenty posed people fill the batch with bodies and never overrun it
   for (let i = 0; i < 40; i++) people.people.set(i, person(2 + (i % 8) * .5, -2 + (i >> 3) * .8));
-  B.update(lights, [], me, false, true, game, null, people); assert.ok(B.stats.bodies === WALKERS && B.stats.quads <= QUADS, `${B.stats.bodies} bodies`);
+  B.update(lights, me, false, true, game, null, people); assert.ok(B.stats.bodies === WALKERS && B.stats.quads <= QUADS, `${B.stats.bodies} bodies`);
   B.dispose(); assert.ok(!sc.getObjectByName('lamp-shade'));
 }
 S.dispose(); assert.equal(scene.children.length, 0);
 
 // Wiring: the contact shadows fetch this batch on the first lit night and hide and dispose it with their own.
 const src = read('../public/npc/foot-shade.js');
-assert.match(src, /street && sun\.castShadow && game\?\.streetlights;/); assert.match(src, /lights\?\.glow > \.01/); assert.match(src, /import\('\.\/lamp-shade\.js'\)/);
+assert.match(src, /sun\.castShadow && game\?\.streetlights;/); assert.match(src, /lights\?\.glow > \.01/); assert.match(src, /import\('\.\/lamp-shade\.js'\)/);
 assert.match(read('../public/npc/npc.js'), /ambGh\.length = 0; ambGh\.sim = S;/);
-// The realistic people bring their own contact shade, so the contact batch is given nobody. The lamps still need them.
-assert.match(src, /lamp\?\.update\(lights,actors,player,real \? real\.onFoot : showPlayer,night,game,real \? real\.crowd : crowd,real\?\.people\);/);
+// The people bring their own contact shade. The lamps still need them.
+assert.match(src, /lamp\?\.update\(lights,player,who\?\.onFoot,night,game,who\?\.crowd,who\?\.people\);/);
 assert.match(read('../public/npc/npc.js'), /lampWho = \{ people: null, crowd: ambGh, onFoot: false \}/);
-assert.match(read('../public/npc/npc.js'), /own \? null : ambGh,own \? \(lampWho\.people = nearAv\.levels, lampWho\.onFoot = onFoot, lampWho\) : null\);/);
+assert.match(read('../public/npc/npc.js'), /lampWho\.people = nearAv\?\.levels;/);
 // what the batch reads of the people is what they offer: the list, the group they are drawn in, the joints of whoever is posed
 { const lv = read('../public/people/levels.js'), ps = read('../public/people/pose.js');
   assert.match(lv, /people: all,/); assert.match(lv, /joint\(name, m\) \{ return this\.row >= 0 && this\.body\.joint\(name, m\); \}/); assert.match(lv, /p\.wasOwn = p\.own; p\.own = own;/);
@@ -211,20 +210,20 @@ assert.match(read('../public/npc/npc.js'), /own \? null : ambGh,own \? \(lampWho
   assert.match(read('../public/people/walkers.js'), /if \(w\.body\) \{ const b = w\.body; b\.position\.set\(x, y, z\);/); assert.match(read('../public/people/player.js'), /next\.obj\.userData\.look = next\.look;/); }
 {
   const sc = new T.Scene(), sun = new T.DirectionalLight(); sc.add(sun); sun.position.set(10, 15, 0);
-  const shade = footShade(T, sc, undefined, true), g = { streetlights: lights, heightAt: () => 0 }, me = { x: 2, y: 0, z: 1 };
-  shade.update([walk(4, 0)], me, true, false, 0); assert.ok(!sc.getObjectByName('lamp-shade'), 'no lamp layer, no batch');
-  shade.update([walk(4, 0)], me, true, true, 0, g);
+  const shade = footShade(T, sc), who = { people: null, crowd: [walk(4, 0)], onFoot: true }, g = { streetlights: lights, heightAt: () => 0 }, me = { x: 2, y: 0, z: 1 };
+  shade.update(me, false, undefined, who); assert.ok(!sc.getObjectByName('lamp-shade'), 'no lamp layer, no batch');
+  shade.update(me, true, g, who);
   await new Promise(r => setTimeout(r, 60));
   assert.ok(!sc.getObjectByName('lamp-shade'), 'low quality, without shadow maps, goes without');
   sun.castShadow = true;
-  shade.update([walk(4, 0)], me, true, true, 0, g);
+  shade.update(me, true, g, who);
   await new Promise(r => setTimeout(r, 60));
-  shade.update([walk(4, 0)], me, true, true, 0, g);
+  shade.update(me, true, g, who);
   const m = sc.getObjectByName('lamp-shade');
   assert.ok(m?.visible && m.geometry.drawRange.count === 12, 'walker and player');
-  lights.glow = 0; shade.update([walk(4, 0)], me, true, true, 0, g); assert.ok(!m.visible, 'lamps off');
-  lights.glow = 1; shade.update([walk(4, 0)], me, true, true, 0, g); assert.ok(m.visible);
-  shade.hide(); assert.ok(!m.visible && !sc.getObjectByName('pedestrian-contact').visible);
-  shade.dispose(); assert.ok(!sc.getObjectByName('lamp-shade') && !sc.getObjectByName('pedestrian-contact'));
+  lights.glow = 0; shade.update(me, true, g, who); assert.ok(!m.visible, 'lamps off');
+  lights.glow = 1; shade.update(me, true, g, who); assert.ok(m.visible);
+  shade.hide(); assert.ok(!m.visible && !sc.getObjectByName('vehicle-contact').visible);
+  shade.dispose(); assert.ok(!sc.getObjectByName('lamp-shade') && !sc.getObjectByName('vehicle-contact'));
 }
 console.log('lamp-shade ok');

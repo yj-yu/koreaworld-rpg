@@ -56,7 +56,8 @@
     "culture-changwon-seongsan": "culture-hall",
     "culture-gyeongju-arts": "culture-hall",
     "lib-busan-library": "library",
-    "culture-pohang-hall": "culture-hall"
+    "culture-pohang-hall": "culture-hall",
+    "lib-cheongju-municipal": "library"
   },
   "standalone": {
     "culture-yeosu-jinnam": "culture-hall",
@@ -424,63 +425,6 @@
       "i18n": {
         "춘천시립도서관": "Chuncheon Municipal Library",
         "강원 춘천시": "Chuncheon, Gangwon"
-      }
-    },
-    {
-      "category": "arts-libraries",
-      "variant": "library",
-      "hero": {
-        "id": "lib-cheongju-municipal",
-        "name": "청주시립도서관",
-        "gu": "충북 청주시",
-        "lat": 36.6335,
-        "lon": 127.515,
-        "h": 14,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 108.81,
-      "meta": {
-        "id": "lib-cheongju-municipal",
-        "r": 27,
-        "far": false,
-        "near": 1700,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-public-library.glb",
-        "ry": -0.45,
-        "scale": 1,
-        "coll": [
-          [
-            -15.6,
-            15.6,
-            -11.6,
-            2.4,
-            14
-          ],
-          [
-            15.6,
-            18,
-            -9.8,
-            1.2,
-            6.8
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.6335,
-        127.515,
-        26,
-        "도서관 청주시립도서관"
-      ],
-      "i18n": {
-        "청주시립도서관": "Cheongju Municipal Library",
-        "충북 청주시": "Cheongju, Chungbuk"
       }
     },
     {

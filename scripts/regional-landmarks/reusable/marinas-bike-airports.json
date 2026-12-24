@@ -60,7 +60,8 @@
     "marina-tongyeong-donam": "marina",
     "bike-busan-eulsukdo": "bike",
     "bike-changnyeong-hamanbo": "bike",
-    "bike-sangju-sangpunggyo": "bike"
+    "bike-sangju-sangpunggyo": "bike",
+    "bike-chungju-tangeumdae": "bike"
   },
   "standalone": {
     "marina-yeosu-ungcheon": "marina",
@@ -259,70 +260,6 @@
       "i18n": {
         "양평 두물머리 자전거길 인증센터": "Yangpyeong Dumulmeori Bike Certification Center",
         "경기 양평군": "Yangpyeong, Gyeonggi"
-      }
-    },
-    {
-      "category": "marina-bike-airport",
-      "variant": "bike",
-      "hero": {
-        "id": "bike-chungju-tangeumdae",
-        "name": "충주 탄금대 자전거길 인증센터",
-        "gu": "충북 충주시",
-        "lat": 36.9794,
-        "lon": 127.8931,
-        "h": 7.35,
-        "exclusionRadius": 16,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 71,
-      "meta": {
-        "id": "bike-chungju-tangeumdae",
-        "r": 16,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-bike-cert-center.glb",
-        "ry": 0.3,
-        "scale": 0.98,
-        "coll": [
-          [
-            -7.45,
-            -4.7,
-            -3.53,
-            -0.78,
-            4.07
-          ],
-          [
-            0.39,
-            9.41,
-            -6.47,
-            -2.35,
-            4.61
-          ],
-          [
-            -10,
-            -1.18,
-            -7.25,
-            -4.31,
-            7.35
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.9794,
-        127.8931,
-        18,
-        "자전거길 인증센터 충주 탄금대 자전거길 인증센터"
-      ],
-      "i18n": {
-        "충주 탄금대 자전거길 인증센터": "Chungju Tangeumdae Bike Certification Center",
-        "충북 충주시": "Chungju, Chungbuk"
       }
     },
     {

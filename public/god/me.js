@@ -1,7 +1,8 @@
-// 나의 성격 리포트, 성격 문항 카드, 나의 분신 NPC (docs/research/PLAYER-B5.md).
-// 추정은 public/god/b5.js: Mini-IPIP 문항 + 깃든 하루 장면 선택(SJT) + 플레이 기록(public/god/playlog.js)을 베이즈 갱신.
+// 나의 성격 리포트, 폰 심리검사 앱, 나의 분신 NPC (docs/research/PLAYER-B5.md).
+// 추정은 public/god/b5.js: Mini-IPIP 문항 + 실제 상황에서 고른 답(moments.js)과 깃든 하루 장면 선택(SJT) + 플레이 기록(public/god/playlog.js)을 베이즈 갱신.
 // 예측은 시민 마음 모형(public/data/npc/psyche.json)과 같은 식. 모두 모형 추정이며 진단이나 심리 검사가 아니다.
 // 기록은 이 브라우저(window.__god.s.b, playlog)에만 남는다. 번들 밖 모듈: 리포트, 문항, 분신이 필요할 때만 불러온다.
+import { momentKeys, recent } from './moments.js';
 import { T5, ITEMS, SD_STOP, estimate, predict, itemPredict, nextItem, scaleScores, profiles, MINI } from './b5.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const god = () => window.__god || { s: {}, sv() {} }, G = () => window.__game;
@@ -49,13 +50,13 @@ const data = async () => {
   J ||= await fetch(U('data/god/vignettes.json')).then(r => r.json());
   P ||= await fetch(U('data/npc/psyche.json')).then(r => r.json()).catch(() => null);
 };
-const sceneKeys = id => { const [g, k, i] = String(id).split('.'); return J?.[g]?.[k]?.[+i]?.c.map(c => c.b5 || {}); };
+const sceneKeys = id => { if (momentKeys(id)) return momentKeys(id); const [g, k, i] = String(id).split('.'); return J?.[g]?.[k]?.[+i]?.c.map(c => c.b5 || {}); };
 
 /** 지금까지의 증거로 추정 */
 export async function stats() {
   await data();
   const b = B(), log = await import(U('god/playlog.js')).then(m => m.summary()).catch(() => null);
-  const sjt = (b.sjt || []).map(([id, i]) => [sceneKeys(id), i]).filter(x => x[0]);
+  const sjt = (b.sjt || []).map(([id, i]) => [sceneKeys(id), i, id]).filter(x => x[0]);
   // 예측으로 확정한 문항(b.pc)은 이미 장면과 기록에서 온 정보라 다시 증거로 세지 않는다 (척도 점수에만 쓴다)
   const items = Object.fromEntries(Object.entries(b.it || {}).filter(([i]) => !b.pc?.[i]));
   const est = estimate({ items, sjt, log, demo: b.demo }, P?.b5);
@@ -83,17 +84,14 @@ const CSS = `#god-me{position:fixed;inset:0;z-index:60;display:grid;place-items:
 #god-me .sl-cap{grid-column:1/3;display:flex;justify-content:space-between;font-size:10px;color:#64748b}
 #god-me .ps2{margin-top:8px;padding:9px 10px;border-radius:10px;background:#312e8126;border:1px solid #6366f144;display:grid;gap:7px}
 #god-me .pre{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#090d14;border:1px solid #ffffff1a;font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cbd5e1;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-word}#god-me .pre[hidden]{display:none}
-#god-me-peek,#god-q{position:fixed;right:14px;top:calc(46% + 120px);z-index:45;width:min(272px,42vw);padding:9px 11px 8px;border-radius:12px;background:linear-gradient(165deg,#221a35e8,#0e131ceb);border:1px solid #fbbf2444;color:#e5e7eb;font:500 12px/1.45 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;opacity:0;transition:opacity .25s;overflow:hidden}
-#god-q{top:46%;transform:translateY(-50%);border-color:#c4b5fd2b}#god-me-peek.on,#god-q.on{opacity:1}#god-me-peek small,#god-q small{color:#fbbf24;font-weight:800;font-size:10.5px}#god-me-peek b{color:#fff}#god-me-peek p{margin:2px 0 0;color:#94a3b8;font-size:11px}
-#god-q p{margin:4px 0 6px;color:#f1f5f9;font-size:12.5px}#god-q .c{display:flex;gap:4px}#god-q button,#god-me-peek button{all:unset;cursor:pointer;padding:3px 0;flex:1;text-align:center;border-radius:7px;background:#ffffff14;color:#fff;font-weight:800;font-size:11.5px}
-#god-me-peek button{flex:none;margin-top:5px;padding:3px 9px;background:#7c3aed}#god-q button:hover{background:#ffffff2a}#god-q button.pd{box-shadow:inset 0 0 0 1.5px #4ade80}#god-q .lk{display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:3px}
-#god-q .f{display:flex;justify-content:space-between;margin-top:4px;font-size:10.5px;color:#64748b}#god-q .f u{cursor:pointer;text-decoration:none;color:#94a3b8}
-#god-q .tb{position:absolute;left:0;bottom:0;height:2px;width:100%;background:#a78bfa;transform-origin:left;animation:god-q-t 15s linear forwards}@keyframes god-q-t{to{transform:scaleX(0)}}
-body.mb-touch #god-me-peek,body.mb-touch #god-q{right:calc(64px + var(--mb-r,0px));top:calc(92px + var(--mb-t,0px));transform:none}body.photo-mode #god-me-peek,body.photo-mode #god-q{display:none}`;
+#god-me-peek{position:fixed;right:14px;top:calc(46% + 120px);z-index:45;width:min(272px,42vw);padding:9px 11px 8px;border-radius:12px;background:linear-gradient(165deg,#221a35e8,#0e131ceb);border:1px solid #fbbf2444;color:#e5e7eb;font:500 12px/1.45 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;opacity:0;transition:opacity .25s;overflow:hidden}
+#god-me-peek.on{opacity:1}#god-me-peek small{color:#fbbf24;font-weight:800;font-size:10.5px}#god-me-peek b{color:#fff}#god-me-peek p{margin:2px 0 0;color:#94a3b8;font-size:11px}
+#god-me-peek button{all:unset;cursor:pointer;margin-top:5px;padding:3px 9px;text-align:center;border-radius:7px;background:#7c3aed;color:#fff;font-weight:800;font-size:11.5px}
+body.mb-touch #god-me-peek{right:calc(64px + var(--mb-r,0px));top:calc(92px + var(--mb-t,0px));transform:none}body.photo-mode #god-me-peek{display:none}`;
 const style = () => { if (D.getElementById('god-me-css')) return; const s = D.createElement('style'); s.id = 'god-me-css'; s.textContent = CSS; D.head.appendChild(s); };
 const lv = p => (p >= 70 ? '높은 편' : p <= 30 ? '낮은 편' : '중간');
 
-/** 선택이나 문항이 몇 번 쌓일 때 오른쪽에 작게 뜨는 리포트 알림 (8초 뒤 저절로 닫힘) */
+/** 선택이 몇 번 쌓일 때 오른쪽에 작게 뜨는 리포트 알림 (8초 뒤 저절로 닫힘) */
 export async function peek() {
   const { est } = await stats(); style();
   const k = T5.map((t, i) => [t, Math.abs(est.mu[i]) * est.rel[i]]).sort((a, b) => b[1] - a[1])[0][0], i = T5.indexOf(k);
@@ -105,52 +103,6 @@ export async function peek() {
   const t = setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 300); }, 8000);
   el.querySelector('button').onclick = () => { clearTimeout(t); el.remove(); report(); };
 }
-
-/** 성격 문항 하나를 오른쪽에 작게. 15초 안에 안 고르면 그냥 사라진다. 1~5 키, 0 키는 그만 묻기.
- *  적응형: 플레이와 장면 선택으로 이미 확실한 특성은 묻지 않고, 정보가 가장 많은 문항 하나만. 플레이로 예측한 답에 표시가 있다 */
-let calm = 0;
-// 6차 비평: 창(폰, 퀘스트, 노선도, 메뉴)을 닫은 지 20초 안도 바쁜 때 (닫자마자 질문 카드가 뜨던 것). 
-const modalNow = () => D.body.classList.contains('ui-modal') || !!D.querySelector('#ph.on, #ui-menu.open');
-window.__meModal ??= -1e9; // 창이 열린 마지막 시각 (ui/menu.js가 0.3초마다 적는다)
-export async function askItem() {
-  const g = god(), b = B(); if (g.s.q === 0 || D.querySelector('#ph.on') || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
-  // 조용한 때만 (4차 비평: 놀다가 불쑥 뜸): 걷기 모드로 3초 동안 서 있고, 열린 창과 알림이 없을 때. 아니면 10초 뒤 playlog가 다시 부른다
-  // 5차 비평: 변신 장면, 권능 카드, 모드를 바꾼 뒤 20초도 바쁜 때 (변신하자마자 비행 중에 뜨던 것)
-  const st = G()?.st, now = () => performance.now();
-  // 역에 도착해 승차할 때는 다음 한가한 순간을 기다린다.
-  const atAction = () => D.body.classList.contains('mb-touch') && !!D.querySelector('.ci-prompt[style*="block"], #hud.xp');
-  const busy = () => modalNow() || atAction() || now() - window.__meModal < 2e4 || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake, #city-quiz.on') /* 20차: 도시 퀴즈가 떠 있으면 기다린다 (숫자 키는 한 카드만) */ || now() - (st?.modeAt ?? -1e9) < 2e4 || now() - (window.__godWakeAt ?? -1e9) < 2e4;
-  if (!st || st.mode !== 'walk' || calm || busy()) return;
-  const x = st.pos.x, z = st.pos.z; calm = 1; let seen = 0; // 가만히 서 있는 3초는 창 밖에서만 잰다
-  for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 250)); if (modalNow()) { seen = 1; window.__meModal = now(); } } calm = 0; if (seen) return;
-  if (Math.hypot(st.pos.x - x, st.pos.z - z) > .5 || st.mode !== 'walk' || busy() || D.getElementById('god-q')) return;
-  const it = b.it ||= {}, { est } = await stats(), i = nextItem(est, it); if (i < 0) { b.qt = Date.now(); g.sv(); return; } // 더 물을 것이 없으면 4분 뒤에 다시 본다
-  if (busy() || st.mode !== 'walk' || D.getElementById('god-q') || D.getElementById('god-vg')) return;
-  const pr = itemPredict(est, i);
-  b.qt = Date.now(); g.sv(); style();
-  const el = D.createElement('div'); el.id = 'god-q'; el.setAttribute('role', 'dialog');
-  el.innerHTML = `<small><span>나를 알아가는 질문</span> ${Object.keys(it).length + 1}</small><p>${esc(ITEMS[i][2])}</p>`
-    + `<div class="c">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}"${x === pr.best && pr.conf > .38 ? ' class="pd"' : ''}>${x}</button>`).join('')}</div><div class="lk"><span>전혀 아니다</span><span>매우 그렇다</span></div>`
-    + `<div class="f"><span>1~5 키, 0 키는 그만 묻기</span><button type="button" data-x="0">그만 묻기</button></div><i class="tb"></i>`;
-  D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
-  let open = true, left = 15e3;
-  const m0 = st.modeAt, close = () => { if (!open) return; open = false; clearInterval(t); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
-  const ans = x => { close(); if (x === 0) { g.s.q = 0; g.sv(); return; } it[i] = x; g.sv(); const n = Object.keys(it).length; if (n === 5 || n === 12) setTimeout(peek, 1500); };
-  const kd = e => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '') ||
-      el.checkVisibility?.({ visibilityProperty: true }) === false) return;
-    const m = /^Digit([0-5])$/.exec(e.code); if (!m) return; e.preventDefault(); e.stopImmediatePropagation(); ans(+m[1]);
-  };
-  addEventListener('keydown', kd, true);
-  el.onclick = e => { const x = e.target.closest('[data-x]'); x && ans(+x.dataset.x); };
-  // 15초는 보이는 동안만 센다 (폰에서 알림이 뜨면 카드가 숨는다). 모드가 바뀌면 닫는다
-  const tb = el.querySelector('.tb'), t = setInterval(() => {
-    if (st.mode !== 'walk' || st.modeAt !== m0) return close();
-    const v = el.checkVisibility?.({ visibilityProperty: true }) ?? true; if (tb) tb.style.animationPlayState = v ? 'running' : 'paused';
-    if (v && (left -= 250) <= 0) close();
-  }, 250);
-}
-
 
 // ---- 여러 평가 한 번에 (b5.js profiles): 4글자 유형과 직업 흥미 유형. 리포트와 폰 앱이 같이 쓴다 ----
 const L4 = { E: '사람 속에서 힘을 얻는', I: '혼자만의 시간에 힘을 얻는', N: '가능성과 아이디어를 보는', S: '눈앞의 사실을 보는', F: '사람 마음을 먼저 보는', T: '논리를 먼저 따지는', J: '계획대로 하는', P: '그때그때 맞추는' };
@@ -165,6 +117,12 @@ export function multiHtml(est) {
     + `<div style="font-size:11px;opacity:.6;margin:4px 0 10px"><span>네 글자가 모두 맞을 확률</span> ${pc(f.sure)}%. <span>흐린 글자는 아직 반반이라 바뀔 수 있어요.</span></div>`
     + `<div style="font-size:12px;opacity:.7;margin-bottom:4px"><span>직업 흥미 유형 (홀랜드 RIASEC, 성격에서 환산한 추정)</span> <b translate="no">${f.code}</b></div>${ri}`
     + `<div style="font-size:11px;opacity:.55;margin-top:6px"><span>성격과 흥미의 상관은 0.2~0.5 정도라 흥미 유형은 약한 추정입니다. 진로 결정에는 실제 흥미 검사를 쓰세요.</span></div>`;
+}
+
+// 실제로 겪은 일에서 무엇을 읽었는지 그대로 보여 준다: 상황, 고른 것, 어느 특성 쪽인지
+function momentsHtml() {
+  const list = recent(B().sjt); if (!list.length) return `<div style="font-size:12px;opacity:.75"><span>아직 없어요. 길이나 버스에서 누가 말을 걸 때 고르는 답이 여기에 쌓여요. 질문이 불쑥 뜨지는 않아요.</span></div>`;
+  return list.map(([t, c, k]) => `<div style="font-size:12px;margin:0 0 6px"><span style="opacity:.7">${esc(t)}</span><br><b>${esc(c)}</b> <small style="opacity:.8">${Object.entries(k).map(([x, v]) => `<span>${esc(TR[x][0])}</span> ${v > 0 ? '↑' : '↓'}`).join(' ')}</small></div>`).join('');
 }
 
 // ---- 폰 심리검사 앱 (phone.js에서 앱을 열 때 불러온다) ----
@@ -182,7 +140,6 @@ export function phoneRender(ui) {
   const order = ITEMS.map((_, i) => i).filter(i => i < max && it[i] == null);
   const q = (i, cur) => { const p = itemPredict(est, i), pd = cur == null && p.conf > .38; return `<div class=card><h4>${esc(ITEMS[i][2])}</h4><div style="display:flex;gap:4px">${[1, 2, 3, 4, 5].map(x => `<button class="btn${x === cur ? ' y' : pd && x === p.best ? ' g' : cur != null ? ' k' : ''}" style="flex:1;padding:6px 0;min-width:0" data-k=${ui.A(ansI(i, x))}>${x}</button>`).join('')}${cur != null ? `<button class="btn k" style="flex:0 0 36px;width:36px;padding:6px 0;min-width:0" data-k=${ui.A(clrI(i))}>✕</button>` : ''}</div>${pd ? ui.m(`<span>초록은 플레이로 예측한 답</span> (${Math.round(p.conf * 100)}%)`) : ''}</div>`; };
   const scale = `<div style="margin-top:6px">${ui.m('<span>1 전혀 아니다, 3 보통, 5 매우 그렇다</span>')}</div>`;
-  D.getElementById('god-q')?.remove(); // 폰에서 몰아서 답하는 중에는 깜짝 질문을 치운다
   let body;
   if (!full) {
     // 기본: 정보가 많은 문항부터. 이미 확실한 특성의 문항은 뒤로 접는다
@@ -212,7 +169,8 @@ export function phoneRender(ui) {
   const edit = done.length ? ui.btn(`✏️ 내 답 고치기 (${done.length}) ${pv.edit ? '▲' : '▼'}`, () => { pv.edit = !pv.edit; ui.refresh(); }, 'k')
     + (pv.edit ? ui.note('노란 칸이 지금 답입니다. 다른 숫자를 누르면 바뀌고, ✕는 그 답을 지웁니다.') + done.map(i => q(i, it[i])).join('') : '') : '';
   const res = T5.map((k, i) => { const s = sc[k]; return ui.row(TE[i], TN[i], `${s ? `<span>척도 점수</span> ${s.m.toFixed(1)}/5 (${s.n}<span>문항</span>), ` : ''}<span>모형 백분위</span> ${Math.round(est.pct[i])} (${Math.round(est.lo[i])}~${Math.round(est.hi[i])})`, '', () => { ui.close?.(); report(); }); }).join('');
-  return body + edit
+  const live = window.__game?.npc?.life?.n && god().s.q !== 0 ? ui.btn('🎬 지금 이 사람의 장면 열어 보기', () => { ui.close?.(); import(U('god/vignette.js')).then(V => V.scene()).then(ok => ok || flash('지금은 열어 볼 장면이 없어요. 일과가 바뀐 뒤 다시 와 보세요')).catch(() => {}); }, 'k') : '';
+  return ui.card('🚏 실제 상황에서 읽은 나', momentsHtml()) + live + body + edit
     + ui.h4('검사 결과') + ui.card('🧩 한 번에 보는 여러 평가', multiHtml(est)) + ui.h4('성격 5요인 (Big Five)') + res + ui.btn('🪞 자세한 리포트와 예측 보기', () => { ui.close?.(); report(); }, 'g')
     + ui.note('Mini-IPIP(Donnellan 외 2006)와 IPIP 5요인 표지 50문항(Goldberg 1992)의 공개 문항을 비공식으로 번역했습니다. 한국 규준이 없어 백분위는 모형 추정이며 진단이 아닙니다. 기록은 이 브라우저에만 남습니다.');
 }
@@ -285,8 +243,9 @@ export async function report() {
     + `</div></div>` : '';
 
   el.innerHTML = `<div class="pn"><h3>나의 성격 리포트<button type="button" data-b="x">닫기</button></h3><div class="sb">성격 5요인 모형 추정 (진단이나 심리 검사가 아닙니다)</div>`
-    + `<div class="ev"><span><span>문항</span> <b>${nItems}</b>/${b.full ? 50 : 20}</span><span><span>장면 선택</span> <b>${nSjt}</b></span><span><span>플레이 기록</span> <b>${hrs.toFixed(1)}</b><span>시간</span>${hrs < 1 / 3 ? ' <span>(20분 뒤부터 반영)</span>' : ''}</span><span><span>추정 확신도</span> <b>${Math.round(relAll * 100)}%</b></span></div>`
+    + `<div class="ev"><span><span>문항</span> <b>${nItems}</b>/${b.full ? 50 : 20}</span><span><span>상황에서 고른 답</span> <b>${nSjt}</b></span><span><span>플레이 기록</span> <b>${hrs.toFixed(1)}</b><span>시간</span>${hrs < 1 / 3 ? ' <span>(20분 뒤부터 반영)</span>' : ''}</span><span><span>추정 확신도</span> <b>${Math.round(relAll * 100)}%</b></span></div>`
     + `<section class="trait-section">${traitPlot(est.pct)}<div><h4>성격 5요인 (백분위, 흰 막대가 추정값, 색 띠가 80% 구간)</h4>${T5.map(trait).join('')}</div></section>`
+    + `<h4>실제 상황에서 읽은 나</h4>${momentsHtml()}`
     + `<h4>한 번에 보는 여러 평가</h4><div style="padding:2px 2px 6px">${multiHtml(est)}</div>`
     + (Object.keys(b.it || {}).filter(i => +i < MINI).length < 20 ? `<div class="bt"><button type="button" data-b="quiz">📝 <span>남은 문항 지금 답하기 (가장 정확해져요)</span> ${20 - Object.keys(b.it || {}).filter(i => +i < MINI).length}</button></div>` : '')
     + `<div class="qz" hidden></div>`
@@ -303,7 +262,7 @@ export async function report() {
     + `</div>${aeSliders}`
     + (traces.length ? `<h4>당신이 남긴 흔적</h4><ul translate="no">${traces.map(t => `<li>${esc(t[1])}</li>`).join('')}</ul>` : '')
     + `<div class="bt"><button type="button" class="y" data-b="copy">${tw ? '🧍 분신을 지금 자리로 옮기기' : '🧍 나를 NPC로 복사하기'}</button>${tw ? '<button type="button" data-b="del">분신 지우기</button>' : ''}<button type="button" data-b="reset">기록 지우기</button><button type="button" data-b="x">닫기</button></div>`
-    + `<div class="bt"><label><input type="checkbox" data-q ${g.s.q !== 0 ? 'checked' : ''}> <span>장면 질문과 성격 문항 계속 받기</span></label></div>`
+    + `<div class="bt"><label><input type="checkbox" data-q ${g.s.q !== 0 ? 'checked' : ''}> <span>실제 상황에서 고른 답으로 성격 읽기</span></label></div>`
     + `<h4>시민과학 연구 참여 (선택, 기본 꺼짐)</h4>`
     + `<div class="bt" style="margin-top:4px"><label><input type="checkbox" data-sci ${sciOn ? 'checked' : ''}> <span>익명 플레이 행동 요약 기록 켜기 (개인식별정보 없음, 500m 단위 집계)</span></label></div>`
     + (sciOn ? `<div class="bt" style="margin-top:6px"><button type="button" data-b="sciprev">🔍 <span>PlayData v1 미리보기</span></button><button type="button" data-b="sciexp">📥 <span>PlayData v1 JSON 내보내기</span></button></div>${stage2Html}<pre class="pre" hidden></pre>` : '')

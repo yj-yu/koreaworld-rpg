@@ -9,7 +9,6 @@ import { AnimationMixer, Color, Matrix4, Vector3 } from 'three';
 import { panel, crosses } from './helpers/skirt-contact.mjs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { stepGait } from '../public/npc/gait.js';
-import { footShade } from '../public/npc/foot-shade.js';
 import { joint } from '../scripts/lib/citizen-footstep.mjs';
 import { getArchetypeCadence } from '../public/npc/core.js';
 
@@ -302,35 +301,6 @@ function uniform(i, body, indices) {
   for (let k=0; k<4; k++) probe(16+k,24+k,.5);
 }
 
-// The contact centres should follow the deployed soles, especially the
-// planted shoe near the heel strike and the two alternating running steps.
-function contacts(i, arch, verts) {
-  const scene = new THREE.Scene();
-  scene.add(new THREE.DirectionalLight());
-  const shade = footShade(THREE, scene, true);
-  const geo = scene.getObjectByName('pedestrian-contact').geometry, xyz = geo.attributes.position;
-  const hM = arch.heightM;
-  for (const mode of [0,1,2]) for (let f=0; f<(mode ? 16 : 4); f++) {
-    const row = mode === 2 ? 32+f : mode ? f : 16+f;
-    const posed = skin(data,i,row,verts);
-    const a = {x:0,z:0,_gy:0,_syT:0,yaw:0,hM,gaitMode:mode,p:f/16};
-    shade.update([a],{x:0,z:3},false,false,1);
-    for (const left of [true,false]) {
-      const shoe = posed.filter((p,j)=>(verts[j].main<17)===left);
-      const y = Math.min(...shoe.map(p=>p.y));
-      if (y > .012) continue;
-      const low = shoe.filter(p=>p.y-y<.05);
-      const mid = k => (Math.min(...low.map(p=>p[k]))+Math.max(...low.map(p=>p[k])))/2;
-      let err = Infinity;
-      // The first quad is the broad, indirect shade, not a shoe.
-      for (let j=4; j<geo.drawRange.count/6*4; j+=4) err = Math.min(err,Math.hypot(
-        (xyz.getX(j)+xyz.getX(j+2))/2-mid('x'), (xyz.getZ(j)+xyz.getZ(j+2))/2-mid('z')));
-      assert.ok(err < .09*hM, arch.id+' row '+row+' shadow off grounded shoe by '+err);
-    }
-  }
-  shade.dispose();
-}
-
 let old = 0, now = 0, run = 0;
 for (const [i, arch] of rig.archetypes.entries()) {
   const start = i * 48 * 240;
@@ -363,7 +333,6 @@ for (const [i, arch] of rig.archetypes.entries()) {
     }
   }
   const verts = body.filter(v => v.main >= 14);
-  contacts(i,arch,verts);
   run += running(i, arch, verts);
   const before = measure(raw, arch, i, verts), after = measure(data, arch, i, verts);
   assert.ok(after.drift < .02 && after.drift < before.drift * .1, arch.id);

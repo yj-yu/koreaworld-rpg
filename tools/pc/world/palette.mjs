@@ -11,6 +11,7 @@ export function surface(part) {
   if (/hair|strands/.test(name)) return surfaces.hair;
   if (name==='earrings' || part.metal>.64) return surfaces.metal;
   if (['lips','eyes','brows','waterline'].includes(name)) return surfaces[name];
+  if (part.mesh?.userData.fabric) return surfaces.fabric;
   const slot=part.mesh?.userData.koopGarment?.slot;
   return ['top','bottom','shoes'].includes(slot) ? surfaces.fabric : surfaces.base;
 }

@@ -53,15 +53,14 @@ struct Lamp { Position At, Colour; float Intensity, Radius; };
 struct Rotation { float Pitch, Yaw, Roll; };
 inline Rotation DrivenMesh(const Frame& F) { return {-F.Pitch,F.Yaw+180.f,-F.Roll}; }
 struct Rotor { double X,Y,Z,W; };
-struct FlightRig { Rotor Shoulder; double Width, Length; };
-// The bind pose contains the .25 radian offset and a .64 metre plume.
-// Local Y is east in cm. The source uses east in metres for the flicker.
-inline FlightRig Suit(double Thrust, double Seconds, double East)
+struct Plume { double Width, Length; };
+// setThrust in src/suit.js. The baked plume is .64 metres long and there is
+// none while the jets are off. Local Y is east in cm, the source uses metres.
+inline Plume Jet(double Thrust, double Seconds, double East)
 {
-    const double K = .3+.7*Thrust;
-    const double Length = (.25+1.3*K)*(.9+.1*std::sin(Seconds*40+East*.5));
-    const double HalfAngle = .1*Thrust;
-    return {{0.,-std::sin(HalfAngle),0.,std::cos(HalfAngle)},.71+.29*K,Length/.64};
+    if (!(Thrust > .02)) return {0.,0.};
+    const double Length = (.25+1.3*Thrust)*(.9+.1*std::sin(Seconds*40+East*.5));
+    return {.71+.29*Thrust,Length/.64};
 }
 // Y steering then X roll in the original model becomes a negative Z
 // rotation multiplied by a negative Y rotation in the UE basis.

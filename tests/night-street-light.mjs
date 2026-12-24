@@ -2,7 +2,8 @@
 // node tests/night-street-light.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { createStreetGlow, FRONT, falloff, glowSources, innerCity, lampHeads, lampWhite } from '../public/app-ext/street-glow.js';
+import { ALLEY, createStreetGlow, FRONT, STRENGTH, falloff, glowSources, innerCity, lampHeads, lampWhite, underDeck } from '../public/app-ext/street-glow.js';
+import { DIM, mapLamps } from '../public/props-ext/viaduct-lights.js';
 
 let failed = 0;
 const check = (ok, text) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${text}`); if (!ok) failed++; };
@@ -70,6 +71,98 @@ check(heads[0][4] === 1 && heads[1][4] === 0 && heads[2][4] === 0 && heads[0][3]
   const c = new THREE.Color(night.groundFill), y = .2126 * c.r + .7152 * c.g + .0722 * c.b;
   check(Math.abs(y - .052) < .003, `night ground fill keeps its level (${y.toFixed(4)})`);
   check(c.b <= c.r && c.r / c.b < 1.2 && Math.abs(c.g / c.r - 1) < .1, `night ground fill is neutral, slightly warm (${[c.r, c.g, c.b].map(v => v.toFixed(3))})`);
+}
+
+// 7. Phones and Low draw no shadow map, so by day the light map's slot carries the shade of buildings while the sun is up.
+// At night the same direction is the moon's, 26 degrees up in the night preset: the lamps keep the slot and give light.
+{
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(); sun.castShadow = false;
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: false }, domElement: {}, getRenderTarget: () => null, setRenderTarget() {}, getClearAlpha: () => 1, getClearColor: c => c, setClearColor() {}, clear() {}, render() {} };
+  const glow = createStreetGlow({ THREE, scene, sun, renderer }), lights = { glow: 1, version: 1, lamps: [mast(22)], lowLamps: [[], []] };
+  const house = { x0: 0, z0: 0, x1: 10, z1: 10, top: 30, pts: [0, 0, 10, 0, 10, 10, 0, 10] };
+  const game = tod => ({ streetlights: lights, clockH: () => 21, env: { tod }, streamer: { collider: { byChunk: new Map([['0,0', [house]]]), quads: b => [b] } } });
+  const moon = new THREE.Vector3().setFromSphericalCoords(1, 64 * Math.PI / 180, 4.9);
+  glow.update(0, 5, 0, 1e5, game('night'), moon);
+  check(glow.light.decay === -1 && glow.light.map === glow.target.texture && glow.light.intensity === STRENGTH, `without shadow maps a night with the moon up keeps the lamp light (${glow.light.intensity})`);
+  lights.glow = 0;
+  glow.update(0, 5, 0, 2e5, game('noon'), moon);
+  check(glow.light.decay === -2 && glow.light.intensity === 0, 'by day the same height of the sun hands the slot to the shade of buildings');
+  lights.glow = 1;
+  glow.update(0, 5, 0, 3e5, game('night'), moon);
+  check(glow.light.decay === -1 && glow.light.intensity === STRENGTH, 'and the lamps get it back at night');
+}
+
+// 8. Lamps under a rail viaduct are sources of the same map, not a second layer of light on top of it.
+{
+  const spots = [[10, 0, 23.7, 18.6], [22, 0, 23.7, 18.6]], low = mapLamps(spots);
+  check(low.length === 2 && low[0].hx === 10 && low[0].y === 18.6 && Math.abs(low[0].h - 5.1) < 1e-9 && low[0].dim === DIM, 'a viaduct lamp stands on the street and hangs 5.1 m above it');
+  const src = glowSources([], [[], [], low]);
+  check(src.length === 2 && Math.abs(src[0].k - 1.3 * DIM) < 1e-9 && src[0].k > .25 && src[0].k < .5, `it gives ${src[0].k.toFixed(2)} of a mast lamp at its foot`);
+  // Under a mast and a viaduct lamp together the road gets less than twice the mast alone, however many lamps overlap.
+  const level = s => s / (1 + .3 * s), both = 1 + src[0].k;
+  check(level(both) / level(1) < 1.3, `mast and viaduct lamp together: ${(level(both) / level(1)).toFixed(2)} times the mast alone`);
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(); sun.castShadow = true;
+  let stage = null, draws = 0;
+  const renderer = { shadowMap: { enabled: true }, domElement: {}, getRenderTarget: () => null, setRenderTarget() {}, getClearAlpha: () => 1, getClearColor: c => c, setClearColor() {}, clear() {}, render(s) { stage = s; draws++; } };
+  const glow = createStreetGlow({ THREE, scene, sun, renderer }), lights = { glow: 1, version: 1, lamps: [], lowLamps: [[], []] }, game = { streetlights: lights, clockH: () => 21 };
+  check(glow.update(0, 18.6, 0, 1e5, game) === true && draws === 0, 'no lamps, nothing drawn into the map');
+  scene.userData.viaductLights = { lamps: 2, low };
+  check(glow.update(0, 18.6, 0, 1e5 + 16, game) === true && draws === 1 && stage.children[0].geometry.drawRange.count === 12, 'the viaduct lamps are drawn into the map as soon as they are placed');
+  check(glow.update(0, 18.6, 0, 1e5 + 32, game) === false, 'and the map is kept while they stay');
+  const pts = scene.getObjectByName('lamp-heads');
+  check(pts.geometry.drawRange.count === 2 && Math.abs(pts.geometry.attributes.position.getY(0) - 23.7) < 1e-4, 'their points of light sit at the fitting under the deck');
+  const code = fs.readFileSync('public/props-ext/viaduct-lights.js', 'utf8');
+  check(code.includes('pools.visible = heads.visible && !g.streetlights?.mapped') && !/heads\.visible = pools\.visible/.test(code), 'the additive pools are drawn only where no light map is');
+}
+
+// 9. An alley lamp hangs at half the height of a boulevard mast, so the ground right under it is about as bright as under a mast.
+{
+  const code = fs.readFileSync('src/props/streetlights.js', 'utf8').match(/ALLEY_LAMP = \[([\d.]+), ([\d.]+)\], SHELTER_LAMP = \[([\d.]+), ([\d.]+)\]/).slice(1).map(Number);
+  const alley = { hx: 0, hz: 0, y: 5, h: code[0], dim: code[1] }, shelter = { hx: 40, hz: 0, y: 5, h: code[2], dim: code[3] };
+  const [a, b, c] = glowSources([], [[alley], [shelter], mapLamps([[80, 0, 23.7, 18.6]])]);
+  check(Math.abs(a.k - ALLEY * code[1]) < 1e-9 && a.k > .9 && a.k < 1.1, `under an alley lamp the ground gets ${a.k.toFixed(2)} of what it gets under a mast`);
+  check(Math.abs(b.k - 1.3 * code[3]) < 1e-9 && Math.abs(c.k - 1.3 * DIM) < 1e-9, 'bus shelter and viaduct lamps keep their weight');
+  // The pool is small: 10 m along the alley the lamp gives under a tenth, so the alley is pools of light with dark between.
+  const at = r => a.k * falloff(r, a.h) * Math.max(0, 1 - (r / a.r) ** 2) ** 2;
+  check(at(10) < .1 && at(3) > .5, `3 m from the foot ${at(3).toFixed(2)}, 10 m away ${at(10).toFixed(2)}`);
+  check(a.k / (1 + .3 * a.k) / (1 / 1.3) > .9, 'after the levelling of the shader it stays level with a mast');
+}
+
+// 10. A mast placed under a rail viaduct gives no light to the map: the lamps under the deck light that road.
+{
+  const rail = (x, z, r) => Math.abs(z) < r && x < 100 ? [x, 0, 17.3, 1] : x >= 100 && x < 200 && Math.abs(z) < r ? [x, 0, 40, 1] : null; // rail 12.3 m over the street, then a bridge 35 m up
+  check(underDeck(rail, 10, 3, 5) && !underDeck(rail, 10, 8, 5), 'under the deck within 5 m of the track, not beside it');
+  check(!underDeck(rail, 150, 0, 5), 'a mast has room under a high bridge');
+  check(!underDeck(null, 10, 3, 5) && !underDeck(() => null, 10, 3, 5), 'no viaduct near, or the rail layer not loaded: every mast lights');
+  check(!underDeck((x, z, r) => [x, z, 6, 1], 10, 3, 5), 'track at street level is not a deck');
+  const m = (hx, hz, tee) => ({ x: hx - 2.2, z: hz, hx, hz, y: 5, w: 12, tee });
+  const src = glowSources([m(10, 3), m(10, 9), m(12.2, 0, true), m(150, 0)], [], [], 1, [], [], false, rail);
+  check(src.length === 2 && src[0].z === 9 && src[1].x === 150, 'glowSources leaves out the two masts under the deck');
+  check(lampHeads([m(10, 3)], []).length === 1, 'its lamp head still glows (the mast stands there)');
+  const code = fs.readFileSync('public/app-ext/street-glow.js', 'utf8');
+  check(/glowSources\(lamps, lowLamps, fronts, open, sources, screens, inner, scene\.userData\.railNear\?\.deck\)/.test(code), 'the map asks the rail layer for decks');
+}
+
+// 11. Paving and wide carriageways with no lamp near: the road shader's own night light (road.4.1 wash) is a small part of the
+// ground fill, so unlit paving sits just above unlit asphalt and a lamp pool stands out against both. Albedos are estimates.
+{
+  const r4 = fs.readFileSync('data/shaders/streamer-shaders/road.4.1.glsl', 'utf8'), r1 = fs.readFileSync('data/shaders/streamer-shaders/road.1.1.glsl', 'utf8');
+  const lum = t => { const [r, g, b] = t.split(',').map(Number); return .2126 * r + .7152 * g + .0722 * b; };
+  const night = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8')).todPresets.find(p => p.id === 'night');
+  const c = new THREE.Color(night.groundFill), fill = .2126 * c.r + .7152 * c.g + .0722 * c.b;
+  const bounce = r4.match(/vec3 bounce=mix\(vec3\(([\d.,]+)\),vec3\(([\d.,]+)\),mac\)\*isWalk;/), ambient = r1.match(/vec3 ambient=vec3\(([\d.,]+)\)\*\(\.84\+\.32\*mac\);/);
+  const sky = r4.match(/rdSpill\+=vec3\(([\d.,]+)\)\*\(\.43\+\.65\*mac\)\*rdFill;/);
+  check(!!bounce && !!ambient && !!sky && r4.includes('totalEmissiveRadiance+=wash*(rdSpill*(.18+diffuseColor.rgb*5.6)+bounce*diffuseColor.rgb*2.);'), 'the night wash of the road shader is where it was');
+  const paving = .35, asphalt = .1, walk = bounce ? (lum(bounce[1]) + lum(bounce[2])) / 2 * paving * 2 : 1, wide = ambient ? lum(ambient[1]) * (.18 + 5.6 * asphalt) : 1;
+  check(walk > .2 * fill && walk < .6 * fill, `unlit paving takes ${(walk / fill).toFixed(2)} of the ground fill on top of it (it was .98: as bright as asphalt under an alley lamp)`);
+  const road = sky ? lum(sky[1]) * .755 * (.18 + 5.6 * asphalt) : 1;
+  check(road > .1 * fill && road < .25 * fill, `unlit asphalt takes ${(road / fill).toFixed(2)} of the ground fill on top of it (it was .60, and blue)`);
+  check(wide < .25 * fill, `the carriageway of a wide road takes another ${(wide / fill).toFixed(2)} (it was .58)`);
+  check(walk > road && walk < road + wide + .35 * fill, 'unlit paving stays above unlit asphalt, by less than a third of the fill');
+  check(fs.readFileSync('scripts/patches/wet-pavement.mjs', 'utf8').includes(ambient?.[0]), 'the generator copy holds the same carriageway value');
+  // Lamp heads are lights seen directly: their glow follows the hour only, not the level of lamp light on the ground.
+  const glow = fs.readFileSync('public/app-ext/street-glow.js', 'utf8');
+  check(glow.includes('light.intensity = on ? STRENGTH * glow * glow : 0;') && glow.includes('material.uniforms.uGlow.value = glow * glow;') && !/STRENGTH/.test(glow.slice(glow.indexOf('function createHeads'), glow.indexOf('export function createStreetGlow'))), 'lamp heads do not dim with STRENGTH');
 }
 
 console.log(failed ? `night street light: ${failed} failed` : 'night street light: ok');

@@ -5,40 +5,23 @@
  *   Satellite land cover read shaded or light paving as lawn, so the plaza of the Peace Gate and the one of Yeouido Park were meadows with trees.
  *   Lawn, wood, field and plain urban ground inside a square -> 6 paved square (the few asphalt ones too: worn asphalt is as light as stone from above).
  *   Only places at least two points (20 m) wide: a narrower strip would come out as a row of dots. Water, bare soil, school yards, campuses and car parks stay.
+ *   TRACED (lib/squares-mask.mjs) adds squares that the map data leaves out.
+ *   A point under a tree whose stone surround is part of a plaza model keeps its wood, or the surround would stand empty (tests/station-artium-plaza.mjs).
  *   Idempotent.
  * Usage: node scripts/paint-squares-seoul.mjs [--check], afterwards node scripts/build-playgrounds.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { squaresMask } from './lib/squares-mask.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), CHECK = process.argv.includes('--check');
 const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
 const { origin: O, terrain: { template, tiles }, grid: { x0, z0, nx, nz, cell } } = read('public/chunks/manifest.json');
 
-const inside = (x, z, rings) => {
-  let c = false;
-  for (const p of rings) for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [ax, az] = p[i], [bx, bz] = p[j];
-    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c;
-  }
-  return c;
-};
+const TREES = [[7400, 6350]]; // COEX north plaza
 
-const want = new Uint8Array(nx * nz);
-for (const [, raw] of read('data/overture-squares.json').rows) {
-  const rings = raw.map(r => { const p = []; for (let i = 0; i < r.length; i += 2) p.push([(r[i] - O.lon) * O.kx, (O.lat - r[i + 1]) * O.kz]); return p; });
-  const X = rings[0].map(p => p[0]), Z = rings[0].map(p => p[1]);
-  const i0 = Math.max(0, Math.ceil((Math.min(...X) - x0) / cell)), i1 = Math.min(nx - 1, Math.floor((Math.max(...X) - x0) / cell));
-  const j0 = Math.max(0, Math.ceil((Math.min(...Z) - z0) / cell)), j1 = Math.min(nz - 1, Math.floor((Math.max(...Z) - z0) / cell));
-  const w = i1 - i0 + 1, h = j1 - j0 + 1;
-  if (w < 2 || h < 2) continue;
-  const hit = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) hit[j * w + i] = inside(x0 + (i0 + i) * cell, z0 + (j0 + j) * cell, rings);
-  for (let j = 0; j + 1 < h; j++) for (let i = 0; i + 1 < w; i++) {
-    const q = j * w + i;
-    if (hit[q] && hit[q + 1] && hit[q + w] && hit[q + w + 1]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) want[(j0 + j + b) * nx + i0 + i + a] = 6;
-  }
-}
+const want = squaresMask({ O, x0, z0, nx, nz, cell });
+for (const [x, z] of TREES) want[Math.round((z - z0) / cell) * nx + Math.round((x - x0) / cell)] = 0;
 
 const OPEN = new Set([0, 1, 2, 11, 15, 32]), was = {};
 let changed = 0;

@@ -21,8 +21,8 @@ bc=vColor.rgb;
 #endif
 vec3 ch=bc/max(bc.r+bc.g+bc.b,1e-4);\
 int gs=ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0;\
-float rK=mod(float(gs)*2.,5.),r0=10.+rK;\
-gRf=step(r0,fl)*(1.-step(.5,mod(fl-r0,12.+rK)));\
+float rK=mod(float(gs)*2.,5.),r0=20.+rK;\
+gRf=step(r0,fl)*(1.-step(.5,mod(fl-r0,22.+rK)));\
 vec3 gEye=normalize(cameraPosition-vPxW);\
 float gR=1.-clamp(dot(gN,gEye),0.,1.),gFr=.04+.96*(gR*gR)*(gR*gR),skB=1.-uNight*.42;\
 if(gRf>.5){\
@@ -197,7 +197,7 @@ diffuseColor.rgb*=1.-room*(1.-recessLight)*.31;
 }
 float screenY=pu.y-.097*gEye.y/max(.32,dot(gN,gEye));
 float cover=S(blindEnd-gFw.y,blindEnd+gFw.y+.004,screenY);
-float curtain=step(.62,variation)*gPm*(1.-uNight)*closeUp*(1.-gFr);
+float curtain=step(.62,variation)*step(.5,abs(fl))*gPm*(1.-uNight)*closeUp*(1.-gFr);
 float weighted=curtain*cover;
 float hem=1.-S(.004,.014+gFw.y,abs(screenY-blindEnd));
 vec3 fabric=mix(vec3(.15,.166,.165),vec3(.27,.244,.202),light);

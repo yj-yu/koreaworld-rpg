@@ -186,8 +186,10 @@ npm run pc:art -- crowd/kr-office-f_16
 
 - [독립 조작과 게임 이어하기](../../docs/PC-WORLD.md#motion)를 따른다. `pc:drive`는 웹을 띄우지 않고 같은 보행, 주행, 비행 함수를 호출한다. 에디터와 Development 패키지 중 하나를 지정한다. 개발 연결은 KWF3를 사용한다. 이전 장면과 프레임을 섞지 말고 원본 코드와 변환 데이터를 함께 갱신한다.
 - See [direct controls and continuation](../../docs/PC-WORLD.md#motion). `pc:drive` runs shared walk, vehicle and suit functions without a web window. Supply either the editor or a Development game. Rebuild both the project and staged data together. The development link requires KWF3 frames.
-- 슈트의 기본 모델과 상세 모델은 어깨와 손목, 추진기 등 움직이는 노드 이름과 회전 중심을 공유한다. 상세형은 마디, 노즐과 장갑을 보강한다. 장갑과 분사 길이를 바꾼 뒤에는 속도별 좌우 자세와 외곽을 다시 검사한다.
-- Base and detailed suits share animated node names and pivots for shoulders, wrists and thrusters. The detailed model adds joints, nozzles and armour. Recheck bounds and both sides at each tested speed when changing armour or exhaust travel.
+- 비행 자세는 웹의 `public/app-ext/flight-feel.js` 하나가 정한다. 몸의 위치와 회전, 두 팔과 두 다리의 각도를 `PSE1`로 보내고 언리얼은 그대로 그린다. 자세를 바꾸면 `npm run test:pc-flight`로 C++ 결과를, `npm run test:pc-motion`으로 웹과의 차이를 확인한다.
+- One file, `public/app-ext/flight-feel.js`, decides the flying pose. `PSE1` carries the body's place and turn and the angles of both arms and legs, and Unreal draws them as they are. After changing the pose check the C++ result with `npm run test:pc-flight` and the difference from the browser with `npm run test:pc-motion`.
+- 슈트의 기본 모델과 상세 모델은 어깨와 손목, 엉덩이, 추진기 등 움직이는 노드 이름과 회전 중심을 공유한다. 상세형은 마디, 노즐과 장갑을 보강한다. 장갑과 분사 길이를 바꾼 뒤에는 속도별 좌우 자세와 외곽을 다시 검사한다.
+- Base and detailed suits share animated node names and pivots for shoulders, wrists, hips and thrusters. The detailed model adds joints, nozzles and armour. Recheck bounds and both sides at each tested speed when changing armour or exhaust travel.
 
 ## Art
 

@@ -985,8 +985,11 @@ export function createAutopilot(X) {
     const dodge = AP.ov?.st && AP.s < AP.ov.s;
     const Ld = dodge ? max(3.5, min(28, 2 + spd * .72)) : max(e.al ? 4 : 6, min(28, 4.5 + spd * 0.55));
     if (!ref(Ld)) return;
-    const tx = o6[0], tz = o6[1];
-    const yt = atan2(c.pos.x - tx, c.pos.z - tz) - c.yaw, al = atan2(sin(yt), cos(yt));
+    // 도는 동안 차체는 가는 쪽보다 덜 돌아가 있고(차마다 뒷바퀴까지 거리만큼) 뒷바퀴가 안쪽을 지난다. 가는 쪽으로 조준하고, 그만큼 바깥으로 돈다
+    const cut = abs(v) > .5 ? (c.drift || 0) * .58 : 0, turning = !dodge && (AP.s > e.L - cornerR(AP.k) - 1 - Ld || AP.k > 0 && AP.s < OFF(AP.k) + cornerR(AP.k - 1));
+    const wide = AP.wide = (AP.wide || 0) + ((turning ? max(-.9, min(.9, cut * len * 2.2)) : 0) - (AP.wide || 0)) * min(1, dt * 10); // 몫은 관악, 강남 모퉁이에서 연석과 중앙선 사이에 들도록 맞춘 추정
+    const tx = o6[0] + fz * wide, tz = o6[1] - fx * wide;
+    const yt = atan2(c.pos.x - tx, c.pos.z - tz) - c.yaw + cut, al = atan2(sin(yt), cos(yt));
     const wb = max(3, len * 0.85), ms = steeringLimit(spd, wb, sp.steer || 0.52);
     // 목표가 옆,뒤(90도 넘게)면 pure pursuit 식은 거의 안 꺾으므로(바로 뒤면 0) 그쪽으로 끝까지 꺾는다.
     const steer = v >= 0 && spd < 4 && abs(al) > 1.57 ? (al < 0 ? -ms : ms) : max(-ms, min(ms, 2 * sin(al) / Ld * wb * (1 + spd / 30) * (v < 0 ? -1 : 1)));

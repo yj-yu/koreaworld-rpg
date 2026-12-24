@@ -1,6 +1,7 @@
 // Turns one look into the numbers the shared batches draw, at any level of detail. Runs in a worker (parts-worker.js) and in node.
 // It calls people.make() itself with stand-in THREE classes, so near and far people come from the same code and cannot drift apart.
 import { createPeople, unpack } from './people.js';
+import { sockOf } from './materials.js';
 import { createHands } from './hands.js';
 import { fit, sourceOf, PATTERNS, patternPoints, patternTone } from './props.js';
 import { KINDS, SLOTS, FAR_BONES, BRIGHT, DYES } from './parts-layout.js';
@@ -36,6 +37,7 @@ export const SHELLS = [[20, 14, .96, .45, .4], [16, 10, .97, .5, .22]];
 // hats, glasses, bags: on top for whoever wears any; further away half of it is taken from the clothes
 export const PROP = [1, 4200, 700, 240];          // a suit of armour or a space helmet with its rig gets up to three times as much
 const propRoom = (m, level, most = 3) => Math.round(PROP[level] * Math.min(most, Math.max(1, m.index.length / 3 / 5000)));
+const COATS = /^cloth-(coat|puffer-long|lab-coat|durumagi)/, FREE = .26, SWAY = .45;          // metres below the hip joint, share of the swing that is left further down
 const SHELL = 'Skirt.', HAND = /^(Wrist|Index|Middle|Ring|Pinky|Thumb)/;
 
 const c01 = x => Math.min(1, Math.max(0, x)), mix = (a, b, k) => a + (b - a) * k, step = (a, b, x) => { x = c01((x - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -71,7 +73,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   // ---- what people.make() built, merged per kind; every point knows which settings row it uses
   // pose: the clothes as they were draped on somebody sitting that way ('' while standing and walking).
   async function harvest(look, pose = '', light = false) {
-    const p = await makers[light ? 1 : 0].make(look), kinds = {}, slots = [{}], names = Object.keys(p.bones); let source = null; if (pose) p.drape(pose);
+    const p = await makers[light ? 1 : 0].make(look), kinds = {}, slots = [{}], names = Object.keys(p.bones); let source = null; const coated = p.group.children.some(m => COATS.test(m.name)); if (pose) p.drape(pose);
     for (const m of p.group.children) {
       const kind = m.material?.name; if (!kind || kind === 'hair-soft') continue;
       if (!KINDS.includes(kind)) throw new Error(`people parts: no batch for "${kind}"`);
@@ -81,6 +83,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
         const which = PATTERNS.indexOf(look.wear?.find(w => m.name === 'cloth-' + w.name)?.pattern) + 1; u.uPattern = which; u.uCuff = 0;
         if (which) { const q = patternPoints(source ||= sourceOf({ ...p, list: joints(p, names) }), m.geometry.attributes.position.array, m.geometry.attributes.uv.array, m.geometry.panels, m.geometry.index), n = q.on.length, all = new Float32Array(n * 5); for (let i = 0; i < n; i++) { for (let c = 0; c < 4; c++) all[i * 5 + c] = q.at[i * 4 + c]; all[i * 5 + 4] = q.on[i]; } m.geometry.setAttribute('pat', new STAND_IN.BufferAttribute(all, 5)); u.uCuff = q.cuff; }
       }
+      if (!pose && kind === 'cloth' && (COATS.test(m.name) || coated && /^cloth-(skirt|dress|chima)/.test(m.name))) hang(m.geometry, p.skeleton, names);
       if (pose && m.geometry.poses && (pose !== 'lie' || m.geometry.poses.includes(pose))) sitDown(m.geometry, pose);
       (kinds[kind] ||= []).push({ g: m.geometry, slot: slots.length }); slots.push(u);
     }
@@ -98,6 +101,18 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     return out;
   }
 
+  // A coat follows the thighs down to about the knee; what is below hangs from there and swings only part of the way, or its hem would
+  // stand out like a board. So the four joints that carry it (Skirt.*) hand over to the hips from there on. Seated shapes were
+  // draped with the full share. A skirt under a coat does the same, to stay inside. How much is left of the swing is judged by eye.
+  function hang(g, skeleton, names) {
+    const at = g.attributes.position.array, J = g.attributes.skinIndex.array, W = g.attributes.skinWeight, w = W.array = W.array.slice(), hips = names.indexOf('Hips'), top = skeleton.inverses[names.indexOf('Skirt.FL')].p[1], skirt = names.map(n => n.startsWith(SHELL));
+    for (let i = 0; i < at.length / 3; i++) {
+      const d = top - at[i * 3 + 1]; if (d <= FREE) continue; const keep = (FREE + (d - FREE) * SWAY) / d; let given = 0, to = -1;
+      for (let j = i * 4; j < i * 4 + 4; j++) { if (skirt[J[j]] && w[j]) { const x = Math.round(w[j] * keep); given += w[j] - x; w[j] = x; } if (J[j] === hips && w[j] || to < 0 && !w[j]) to = j; }
+      if (!given) continue; if (to < 0) { to = i * 4; for (let j = to + 1; j < i * 4 + 4; j++) if (w[j] < w[to]) to = j; } if (J[to] !== hips) { J[to] = hips; } w[to] += given;
+    }
+  }
+
   function sitDown(g, pose) { const i = Math.max(0, g.poses.indexOf(pose)); for (const k of ['position', 'normal']) { const a = g.attributes[k].array, d = g.morphAttributes[k][i].array; for (let j = 0; j < a.length; j++) a[j] += d[j]; } }
 
   function merge(kind, list) {
@@ -105,9 +120,9 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     const o = { position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2), color: new Float32Array(n * 3).fill(1), joints: new Uint8Array(n * 4), weights: new Uint8Array(n * 4), slot: new Uint16Array(n), point: new Uint16Array(n).fill(65535), index: new Uint32Array(t) };
     if (kind === 'skin') o.lid = new Uint8Array(n * 4); if (kind === 'hair') o.strand = new Float32Array(n * 4); if (kind === 'cloth') o.pat = new Float32Array(n * 5); if (kind === 'prop') { o.finish = new Float32Array(n * 4); o.edge = new Float32Array(n); }
     let v = 0, i = 0;
-    for (const { g, slot } of list) {
+    for (const { g, slot } of list) { // the packs open lid marks as shares of one, the copy keeps them as bytes
       const a = g.attributes, c = a.position.count, put = (to, from, w) => { if (from) to.set(from.array, v * w); };
-      put(o.position, a.position, 3); put(o.normal, a.normal, 3); put(o.color, a.color, 3); put(o.joints, a.skinIndex, 4); put(o.weights, a.skinWeight, 4); put(o.point, a.point, 1); if (o.lid) put(o.lid, a.lid, 4); if (o.strand) put(o.strand, a.strand, 4); if (o.pat) put(o.pat, a.pat, 5); if (o.finish) { put(o.finish, a.finish, 4); put(o.edge, a.edge, 1); }
+      put(o.position, a.position, 3); put(o.normal, a.normal, 3); put(o.color, a.color, 3); put(o.joints, a.skinIndex, 4); put(o.weights, a.skinWeight, 4); put(o.point, a.point, 1); if (o.lid && a.lid) for (let j = 0, x = a.lid.array, k = x instanceof Float32Array ? 255 : 1; j < x.length; j++) o.lid[v * 4 + j] = Math.round(x[j] * k); if (o.strand) put(o.strand, a.strand, 4); if (o.pat) put(o.pat, a.pat, 5); if (o.finish) { put(o.finish, a.finish, 4); put(o.edge, a.edge, 1); }
       const norm = a.uv.normalized ? 1 / (2 ** (a.uv.array.BYTES_PER_ELEMENT * 8) - 1) : 1; for (let k = 0; k < c * 2; k++) o.uv[v * 2 + k] = a.uv.array[k] * norm;
       o.slot.fill(slot, v, v + c); for (let k = 0; k < g.index.length; k++) o.index[i++] = g.index[k] + v; v += c;
     }
@@ -115,27 +130,38 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   }
 
   // ---- fewer triangles. Points keep their place, so expressions, joints and settings still fit.
+  // Only full marks count, and hardly: with the soft edges weighed in, few triangles are left for the mouth and the chin tears.
+  const whole = (mark) => (mark === 255 ? 1 / 255 : 0);
   function simplify(m, index, target, w, lock = null) {
     if (index.length <= target * 3) return index;
     const n = m.position.length / 3, W = 5 + (m.lid ? 2 : 1), at = new Float32Array(n * W);
-    for (let i = 0; i < n; i++) { const o = i * W; at[o] = m.normal[i * 3]; at[o + 1] = m.normal[i * 3 + 1]; at[o + 2] = m.normal[i * 3 + 2]; at[o + 3] = m.uv[i * 2]; at[o + 4] = m.uv[i * 2 + 1]; at[o + 5] = m.color[i * 3]; if (m.lid) { at[o + 5] = m.lid[i * 4 + 3] / 255; at[o + 6] = m.lid[i * 4 + 2] / 255; } }
+    for (let i = 0; i < n; i++) { const o = i * W; at[o] = m.normal[i * 3]; at[o + 1] = m.normal[i * 3 + 1]; at[o + 2] = m.normal[i * 3 + 2]; at[o + 3] = m.uv[i * 2]; at[o + 4] = m.uv[i * 2 + 1]; at[o + 5] = m.color[i * 3]; if (m.lid) { at[o + 5] = whole(m.lid[i * 4 + 3]); at[o + 6] = whole(m.lid[i * 4 + 2]); } }
     return S.simplifyWithAttributes(index, m.position, 3, at, W, [w[0], w[0], w[0], w[1], w[1], w[2], ...(m.lid ? [w[2]] : [])], lock, Math.floor(target) * 3, 1, ['Sparse', ...(w[3] || [])])[0];
+  }
+  // Triangles along the edge of a lapel or pocket are listed twice (library.py). Twice they pin their corners in place, and the panels
+  // between them would shrink instead until the coat has holes.
+  function once(t) {
+    const seen = new Set(), out = [];
+    for (let i = 0; i < t.length; i += 3) { const [a, b, c] = [t[i], t[i + 1], t[i + 2]], k = a < b && a < c ? (a * 2 ** 17 + b) * 2 ** 17 + c : b < c ? (b * 2 ** 17 + c) * 2 ** 17 + a : (c * 2 ** 17 + a) * 2 ** 17 + b; if (!seen.has(k)) { seen.add(k); out.push(a, b, c); } }
+    return Uint32Array.from(out);
   }
   // Clothes. Cut together they share the triangles where they matter most. But a skirt of tiers or of woven pleats has so many points
   // that it takes the triangles of sleeves, tights and shoes, or loose bits are dropped until nothing is left. Then each garment gets
   // a share of its own.
+  const size = (p, a, b, c) => { const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], X = p[c] - p[a], Y = p[c + 1] - p[a + 1], Z = p[c + 2] - p[a + 2]; return Math.hypot(y * Z - z * Y, z * X - x * Z, x * Y - y * X); };
   function garments(m, total, w) {
-    const T = m.index, whole = simplify(m, T, total, w); if (whole.length === T.length) return whole;
+    const T = once(m.index), whole = simplify(m, T, total, w); if (whole.length === T.length) return whole;
     const by = new Map(), left = new Map(); for (let t = 0; t < T.length; t += 3) { const q = m.slot[T[t]]; if (!by.has(q)) by.set(q, []); by.get(q).push(T[t], T[t + 1], T[t + 2]); }
     for (const i of whole) left.set(m.slot[i], (left.get(m.slot[i]) || 0) + 1);
-    let sum = 0, fair = true; for (const g of by.values()) sum += Math.sqrt(g.length); const share = g => Math.round(total * Math.sqrt(g.length) / sum);
+    let sum = 0, fair = true; const weight = new Map(); for (const g of by.values()) { let a = 0; for (let i = 0; i < g.length; i += 3) a += size(m.position, g[i] * 3, g[i + 1] * 3, g[i + 2] * 3); const k = g.length ** .4 * Math.sqrt(a); weight.set(g, k); sum += k; } const share = g => Math.min(g.length / 3, Math.round(total * weight.get(g) / sum));
     for (const [q, g] of by) if ((left.get(q) || 0) < .3 * Math.min(g.length, share(g) * 3)) fair = false;
     if (fair) return whole;
     const out = [];
     for (const g of by.values()) {
-      const all = Uint32Array.from(g), many = share(g); let t = simplify(m, all, many, w);
+      const all = Uint32Array.from(g), many = share(g); let t = simplify(m, all, many, [...w.slice(0, 3), ['Permissive']]);
       if (t.length < Math.min(all.length, many * 3) * .6) t = simplify(m, all, many, w.slice(0, 3)); // no dropping of bits
-      if (t.length > many * 4.5) t = S.simplifySloppy(all, m.position, 3, null, many * 3, 1)[0];
+      if (t.length > many * 4.5) { const p = simplify(m, all, many, [...w.slice(0, 3), ['Permissive']]); if (p.length < t.length) t = p; } // points may leave the seams of the picture: a stretched stitch is seen by nobody, a hole by everybody
+      if (t.length > many * 9) t = S.simplifySloppy(all, m.position, 3, null, many * 3, 1)[0]; // tears cloth open, so only for one that nothing else makes lighter
       for (const x of t) out.push(x);
     }
     return Uint32Array.from(out);
@@ -143,7 +169,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   // The face gets most of the skin's triangles: that is where people look. First the rest shrinks while the face stands
   // still, then the face, always as one sheet, so no crack opens between the two.
   function skinIndex(m, total, face, w) {
-    const n = m.position.length / 3, head = new Uint8Array(n), rest = new Uint8Array(n); let f = 0; for (let i = 0; i < n; i++) { head[i] = m.lid[i * 4 + 3] > 0 || m.point[i] < 65535 ? 1 : 0; rest[i] = 1 - head[i]; }
+    const n = m.position.length / 3, head = new Uint8Array(n), rest = new Uint8Array(n); let f = 0; for (let i = 0; i < n; i++) { head[i] = whole(m.lid[i * 4 + 3]) || m.point[i] < 65535 ? 1 : 0; rest[i] = 1 - head[i]; }
     for (let i = 0; i < m.index.length; i += 3) f += head[m.index[i]] | head[m.index[i + 1]] | head[m.index[i + 2]];
     return simplify(m, simplify(m, m.index, f + total * (1 - face), w, head), total, w, rest);
   }
@@ -243,7 +269,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
       parts.push([k, ti, ti + m.index.length, m.slot]); for (let i = 0; i < m.index.length; i++) o.index[ti++] = m.index[i] + v; v += c;
     }
     o.index = lighter(o, o.index.slice(0, ti), parts, names.map((n, i) => (/^(Head|Neck)$/.test(n) ? to[i] : -1))); o.solid = ti; delete o.from;
-    return { rig, scale, mesh: o };
+    return { rig, scale, mesh: o, spans: parts.map(p => p.slice(0, 3)) }; // which triangles are skin, cloth, prop, hair and marks (tools/pc/world/passer.mjs)
   }
   // Eyes and brows of the far shape: two bent strips each, a little in front of the face. A face without them looks like a mask.
   function marks(lash, slots) {
@@ -329,9 +355,9 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     const n = m.position.length / 3; if (kind === 'prop') { for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) out[(v + i) * 4 + k] = Math.round(255 * Math.sqrt(c01(m.color[i * 3 + k]))); out[(v + i) * 4 + 3] = 255; } return; }
     const maps = new Map(), pieces = new Set(); for (let i = 0, l = -1; i < n; i++) if (m.slot[i] !== l) pieces.add(l = m.slot[i]); for (const s of pieces) { const u = slots[s]; maps.set(s, await pixels(u.map)); if (u.uOld && u.uAge > .01) maps.set(-s, await pixels(u.uOld)); }
     // no arrays in here: this runs for every point of everybody, and what it leaves behind would fill the worker's memory
-    const spot = ({ width: W, height: H }, x, y) => (Math.min(H - 1, Math.max(0, Math.floor(y * H))) * W + Math.min(W - 1, Math.max(0, Math.floor(x * W)))) * 4, c = [0, 0, 0]; let of = -1, u, map, old;
+    const spot = ({ width: W, height: H }, x, y) => (Math.min(H - 1, Math.max(0, Math.floor(y * H))) * W + Math.min(W - 1, Math.max(0, Math.floor(x * W)))) * 4, c = [0, 0, 0]; let of = -1, u, map, old, sock;
     for (let i = 0; i < n; i++) {
-      if (m.slot[i] !== of) { of = m.slot[i]; u = slots[of]; map = maps.get(of); old = maps.get(-of); }
+      if (m.slot[i] !== of) { of = m.slot[i]; u = slots[of]; map = maps.get(of); old = maps.get(-of); sock = kind === 'skin' ? sockOf(u.uSock || 0) : null; }
       const x = m.uv[i * 2], y = m.uv[i * 2 + 1], r = m.color[i * 3], g = m.color[i * 3 + 1], b = m.color[i * 3 + 2]; let ao = 1;
       if (kind === 'hair') { for (let k = 0; k < 3; k++) c[k] = u.uHair[k] * .55; ao = .6; }
       else if (kind === 'cloth') { const d = map.data, o = spot(map, x, y), T = u.uTint; c[0] = LIN[d[o]] * T[0] * r; c[1] = LIN[d[o + 1]] * T[1] * g; c[2] = LIN[d[o + 2]] * T[2] * b; if (u.uPattern) { const p = patternTone(PATTERNS[u.uPattern - 1], m.pat.subarray(i * 5, i * 5 + 4), m.pat[i * 5 + 4], u.uCuff, c, g); for (let k = 0; k < 3; k++) c[k] = p[k]; } }
@@ -339,6 +365,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
         const d = map.data, o = spot(map, x, y), hair = step(.15, .75, r), lip = c01((1 - d[o + 3] / 255) * 2.2); for (let k = 0; k < 3; k++) c[k] = LIN[d[o + k]];
         if (old) { const hx = (x * 2048 - 1310) / 738, hy = (y * 2048 - 700) / 760; if (hx > 0 && hx < 1 && hy > 0 && hy < 1) { const q = spot(old, hx, hy); for (let k = 0; k < 3; k++) c[k] = mix(c[k], LIN[old.data[q + k]], u.uAge); } }
         for (let k = 0; k < 3; k++) c[k] = mix(c[k] * u.uTone[k] * mix(1, FLUSH[k], c01(g)) * mix(1, u.uLips[k], lip), u.uHair[k] * .6, hair * .97); ao = b;
+        if (sock && m.position[i * 3 + 1] < sock.top) for (let k = 0; k < 3; k++) c[k] = sock.colour[k];          // socks (materials.js packSock)
       }
       for (let k = 0; k < 3; k++) out[(v + i) * 4 + k] = Math.round(255 * Math.sqrt(c01(c[k]))); out[(v + i) * 4 + 3] = Math.round(255 * c01(ao));
     }

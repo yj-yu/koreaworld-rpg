@@ -16,7 +16,10 @@ const once = (s, a, m) => assert.equal(s.split(a).length - 1, 1, m + ': ' + a);
 const NQ = 'tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*.04-.5,';
 once(T1, NQ, 'edge noise amplitude 0.04');
 once(T1, 'tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98)))', 'threshold and distance fade unchanged');
-once(T1, 'tB=mix(tB,vec3(.6,.6,.56),pL);}{float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,', 'kerb after the paving pattern');
+const PAVING = 'tB=mix(tB,vec3(.6,.6,.56),pL);', KERB = '{float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,';
+once(T1, PAVING, 'paving pattern');
+once(T1, KERB, 'kerb');
+assert.ok(T1.indexOf(PAVING) < T1.indexOf(KERB), 'kerb after the paving pattern');
 // terrain[0] noise is the one the test ports
 once(T0, 'float trH(vec2 p){p=fract(mod(p,1024.)*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}', 'trH');
 once(T0, 'float trN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);}', 'trN');

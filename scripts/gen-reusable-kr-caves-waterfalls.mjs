@@ -1134,10 +1134,10 @@ const CAVES_WATERFALLS_SITES = [
     enName: 'Pocheon Bidulginang Waterfall Observatory',
     gu: '경기 포천시',
     enGu: 'Pocheon, Gyeonggi',
-    lat: 38.0793,
-    lon: 127.2116,
+    lat: 38.07993,
+    lon: 127.217145,
     scale: 0.98,
-    ry: -0.45,
+    ry: 2.69,
     tcLabel: '동굴 폭포 포천 비둘기낭폭포 전망대',
   },
   {

@@ -37,7 +37,9 @@ function verify(name, x, z, low, seats) {
     calls++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count)/3 * (o.count ?? 1);
   });
-  assert.ok(calls<=4 && triangles<=5166,name+' exceeds former geometry budget');
+  assert.ok(calls<=12 && triangles<(low ? 100000 : 150000),name+' room budget '+[calls,triangles]);
+  // Built with the room kit: the till, the places in front of the shelves and somebody behind the counter
+  assert.ok(room.till && room.shelves.length>=4 && room.cast.some(p => p.role==='staff' && p.z<room.counter[1]-.8));
   const plan = JSON.stringify([room.solid,room.spots,room.counter,room.seats,room.cast]);
   room.dispose();
   return { plan, triangles };

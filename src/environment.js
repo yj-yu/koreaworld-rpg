@@ -1,5 +1,6 @@
 // S-Map 환경 컨트롤러: 시간대, 건물 투명화, 화질, F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
+import { registerCutaway } from './zero-hitch.js';
 import { SkyProbe } from './sky-probe.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { presetSun, nightMoon, daySun } from './sun-pos.js';
@@ -97,6 +98,9 @@ export function skyLock(presets, current, apply, offline) {
 }
 
 export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast, here = null }) {
+  const surfaces = streamer?.mats;
+  registerCutaway([surfaces?.wall, surfaces?.glass, surfaces?.shop]);
+  registerCutaway([streamer?.hlod?.mat], .25);
   let qTok = 0, todIndex = 0, cutaway = false, quality = 'high', envRT = null, disposed = false;
   const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 }, airK = { value: 0 }, airC = { value: scene.fog?.color }; // colour of rain, snow or fog air, and the layer height over its length
   const su = sky.material.uniforms;
@@ -309,7 +313,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   // The sky probe already contributes blue light. Use a slightly warm fill for
   // light returned by sunlit walls, and warm pavement bounce at noon. Clouds soften the remaining direct
   // shadow. Tints and strength are visual estimates, not measured irradiance.
-  let direct = 0, contrast = 1, shade = 0, high = 0;
+  let direct = 0, fill = 0, shade = 0, high = 0;
   function applyLighting(o, d) {
     // Interpolate the estimated light gain before applying weather. The visible sky
     // and the exposure used by interiors stay on their original scale.
@@ -331,18 +335,20 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     }
     sun.shadow.intensity = noon ? .94 - .58 * o * o : 1;
     if (import.meta.env?.DEV) lab?.apply(sun, hemi, scene, renderer, G[curP.id]?.[0] || curP.sunColor);
-    direct = sun.intensity; contrast = sun.shadow.intensity;
+    direct = sun.intensity; fill = hemi.intensity;
     if (!noon) shade = 0;
     cloudShade();
   }
-  // A moving cloud dims direct light and softens the remaining shadow. Uniform overcast already
-  // accounts for this in applyLighting. Everything that sets the light anew ends here: a climb through
+  // A moving cloud takes the direct sun and gives part of it back as diffuse light from the whole sky. Uniform overcast
+  // already accounts for this in applyLighting. Everything that sets the light anew ends here: a climb through
   // 30 to 180 m does so many times a second, and each of those frames flashed in full sun.
-  // Cut by half, the shadow of a walker or a car fell below what the eye
-  // picks out on paving while the ground still read as sunlit. Estimate.
+  // Shadows fade because the sun is weak against the sky, not because they let sunlight through: opened to .7 they
+  // put a fifth of the sun into building shade, and a street wholly in shade read as sunlit with no cast shadow.
+  // Under a cumulus the direct beam nearly goes and the cloud scatters part of it down as diffuse light: open ground
+  // keeps a third to a half of its light and shade gets a little brighter. Both factors are estimates (추정).
   function cloudShade() {
-    sun.intensity = direct * (1 - .43 * shade);
-    sun.shadow.intensity = contrast * (1 - .25 * shade);
+    sun.intensity = direct * (1 - .9 * shade);
+    hemi.intensity = fill + .18 * shade * direct * sunDir.y;
   }
 
   // Height of the camera above the ground, every frame.

@@ -125,9 +125,9 @@ export function applyStreetFacades({ wall, px, ui }, section) {
   between(wall[1], 'int wA=1;', 'ivec4 wCl=', 'vec3 wLight=vec3(0.);float wTrim=0.;vec3 sillProfile=vec3(0.);');
   between(wall[1], 'wWm=gMk*wFc;', '{float fF=S(.14,.46', `
     float edgeX=min(wFu.x,1.-wFu.x);
-    float frame=wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:.09;
-    float sill=wA==0?.16:wA==1||wA==4?.23:wA==3?.41:wA==5?.20:.24;
-    float lintel=wA==0?.90:wA==1?.80:wA==3?.82:wA==6?.76:wA==5?.84:.79;
+    float frame=wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
+    float sill=wA==7?.24:wA==0?.16:wA==1||wA==4?.23:wA==3?.41:wA==5?.20:.24;
+    float lintel=wA==7?.92:wA==0?.90:wA==1?.80:wA==3?.82:wA==6?.76:wA==5?.84:.79;
     float span=lintel-sill;
     float yd=wFu.y-sill;
     float salt=fract(float(wCl.x)*.618+.27);
@@ -188,7 +188,7 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         // The bar follows the bay, not a coarse world-space coordinate.
         float aw=clamp(wfw.y*.48,.002,.1);
         float line=y-.245;
-        float transom=(wA==0||wA==5||wA==6||wA==2)?1.:0.;
+        float transom=(wA==0||wA==7||wA==5||wA==6||wA==2)?1.:0.;
         float bar=transom*(1.-S(max(0.,.012-aw),.012+aw,abs(line)*span))*min(1.,.015/aw);
         float seal=1.-S(.002,.018+aw,min(paneY,edgeX-frame));
         float opening=step(.78,w1)*(1.-S(-.02,.02,line))*transom;
@@ -252,7 +252,7 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         // glass differs along the floor: mostly nothing, else chair backs, a monitor, a plant or a blind let down over one sash.
         // Blinds hang exactly where the night picture has them. After dark this fades out. Shares and colours are estimated.
         float sun=clear*(1.-uNight);
-        if(sun>.01&&(wA==0||wA==2||wA==5||wA==6)){
+        if(sun>.01&&(wA==0||wA==2||wA==5||wA==6||wA==7)){
         float tenant=t45Sample(wCl.x,-71,wCl.z),item=t45Sample(wCl.x,wCl.y,wCl.z+601),free=(1.-shut)*sun;
         vec2 mb=(abs(wqX)+abs(wqY))/max(wfw,vec2(1e-6)),pa=max(abs(wqX)+abs(wqY),vec2(.002));
         bool small=(wA==2||wA==6)&&wCl.z<8;
@@ -349,7 +349,7 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         // screen on the same side, so a window keeps its look where the drawn parts take over. Thin bars melt into their mean.
         {
           vec2 mp=abs(wqX)+abs(wqY),mb=mp/max(wfw,vec2(1e-6)),q=margin*mb,pa=max(mp,vec2(.001));
-          bool sashes=wA!=0&&wA!=5;
+          bool sashes=wA!=0&&wA!=5&&wA!=7;
           float pick=t45Sample(wCl.x,-53,-59);
           vec3 tone=(!sashes?pick>.3:wA==2||wA==6?pick>.6:pick>.9)?vec3(.05,.053,.058)
           :sashes&&(wA==2||wA==6?pick<.25:pick<.5)?vec3(.7,.69,.66)
@@ -569,7 +569,7 @@ function applyCurtainGlass(px,section) {
       }
       float screenY=pu.y-.097*gEye.y/max(.32,dot(gN,gEye));
       float cover=S(blindEnd-gFw.y,blindEnd+gFw.y+.004,screenY);
-      float curtain=step(.62,variation)*gPm*(1.-uNight)*closeUp*(1.-gFr);
+      float curtain=step(.62,variation)*step(.5,abs(fl))*gPm*(1.-uNight)*closeUp*(1.-gFr);
       float weighted=curtain*cover;
       float hem=1.-S(.004,.014+gFw.y,abs(screenY-blindEnd));
       vec3 fabric=mix(vec3(.15,.166,.165),vec3(.27,.244,.202),light);
@@ -622,7 +622,7 @@ function applyCurtainGlass(px,section) {
       float wash=1.-S(.02,.4,abs(hp.y-.875));
       float reveal=(.43*slot+.07*wash)*(1.-cut*.33)+.044*base*inner;
       vec3 warm=mix(vec3(1.,.65,.38),vec3(1.,.89,.72),h1);
-      gReflect+=warm*(reveal*wall+cl*.17+.035*rc.r)*pm*(.25+.75*nP)*(1.-S(6400.,19600.,d2));
+      gReflect+=warm*(reveal*wall+cl*.17+(.24-.14*nP)*rc.r)*pm*(1.2-.2*nP)*(1.-S(6400.,19600.,d2));
       ib=0.;
     }
   `);

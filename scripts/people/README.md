@@ -43,7 +43,8 @@ Rules that keep the parts interchangeable:
 - Clothes are painted light and tinted in the game. A piece says which body points it hides, so whatever lies below is left out.
 - `layer` orders clothes: 1 trousers and skirts, 1.5 shirts and blouses, 2 knits, 3 blazers and cardigans, 4 coats and jackets. Shirts go under the V-neck sweater, cardigan and blazer, not under the plain sweater. No hood under a high collar.
 - `hides` marks body points: 1 covered, 2 would poke through, 4 cloth below may go, 8 next to an open edge so the skin stays.
-- Skirts and coats hang on four helper joints (`Skirt.FL`, `FR`, `BL`, `BR`) that `public/people/people.js` moves with the thighs.
+- `coat-mac` is the coat that is buttoned up to the neck (`closed` in `block.py`). `buttoned()` in `wardrobe.js` gives it to most people who wear a coat in the cold. The shares are estimates.
+- Skirts and coats hang on four helper joints (`Skirt.FL`, `FR`, `BL`, `BR`) that `public/people/people.js` moves with the thighs. Under a coat's hip line `hang()` in `parts.js` hands part of that back to the hips, or a long hem would stand out like a board.
 - Clothes that hang around the legs also carry the shapes `sit`, `crossL` and `crossR`: how far each point lies from where the joints alone would put it when somebody sits. `skirts()` fades them in as the thighs rise, and keeps the knees of somebody in a skirt together. `levels.js` fetches a seated shape of its own for the three near levels; people beyond them keep the standing one.
 - `public/people/lap.js` measures how far the clothes stand out from the thigh of a seated person and lifts hands that would sink into them (seated clips know a bare leg only). New trousers need nothing for it. It also measures where the pockets are: people in the clips `pocket` and `standPocket` put their hands under the trousers, or under a coat that covers the whole hand. Who wears neither (`hasPockets()` in actor.js) lets the arms hang.
 - Never give somebody in a skirt or dress the clip `sitChin`: its raised ankle comes through the cloth.
@@ -131,6 +132,8 @@ crowd.update(dt); crowd.remove(id);       // update once a frame, before drawing
 node scripts/people/ship.mjs <library folder> public/people-packs     # half a minute; the same library always gives the same files
 PEOPLE_PACKS=<folder> node tests/people-loading.mjs                    # is the set complete, and the one its list names?
 ```
+
+To replace or add a few pieces, name them after the folders: `node scripts/people/ship.mjs <library folder> public/people-packs coat-mac-f coat-mac-m`. The other files stay as they are and `list.json` gets the version of the whole set.
 
 `ship.mjs` turns the output of `library.py` into the published set. Full packs keep every value and get about a tenth shorter. `small/` holds light packs and pictures for everybody further away than 8 m, about a tenth of the size. `list.json` says which light files exist and carries the version that every address gets as `?v=`. A folder straight from `library.py` works in the game too, only without the light files, so nobody has to ship a set to look at a new coat.
 

@@ -18,11 +18,14 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
+PACKED = {"Facade", "Facade normal"}  # float4 outputs of the pixel stage
+FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
-    "Evening windows": {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
+    "Facade": FACADE, "Facade normal": FACADE | {"WallNormal": "float3"},
+    "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
     "Rain film": {"RainRate":"float"},
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
     "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
@@ -38,7 +41,7 @@ EXTRA = {
     "Occlusion": {"OcclusionMap": "float3", "Amount": "float"},
     "Emission": {"LensRGB": "float3", "GlowMap": "float3"},
 }
-SCALAR = {"District roughness", "District metal", "Weather opacity", "Facade finish", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness", "Rain film",
+SCALAR = {"District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness", "Rain film",
           "Portrait polish", "Portrait reflection", "Portrait jewellery", "Station roughness", "Station metal",
           "Passenger contact"}
 
@@ -60,7 +63,7 @@ def expressions(header=HEADER):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
-        ret = "float4" if name in VERTEX else "float" if name in SCALAR else "float3"
+        ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
         output = "SV_Position" if name == "Weather motion" or name in VERTEX else "SV_Target"
         yield name, f"""
 {ret} Expression({params})
@@ -70,7 +73,7 @@ def expressions(header=HEADER):
 float4 main({inputs}) : {output}
 {{
     {ret} result = Expression({', '.join(args)});
-    return {"result" if name in VERTEX else "float4(result.xxx, 1)" if name in SCALAR else "float4(result, 1)"};
+    return {"result" if name in VERTEX | PACKED else "float4(result.xxx, 1)" if name in SCALAR else "float4(result, 1)"};
 }}
 """
 
@@ -79,7 +82,21 @@ def main():
     shaders = list(expressions())
     compiler = shutil.which(os.environ.get("DXC", "dxc"))
     if not compiler:
-        print(f"{len(shaders)} Custom expressions found. Set DXC to also test DXIL and SPIR-V.")
+        # A second front end finds most mistakes where DXC is missing, but accepts some HLSL that UE refuses.
+        glslang = shutil.which("glslangValidator")
+        if not glslang:
+            print(f"{len(shaders)} Custom expressions found. Set DXC to also test DXIL and SPIR-V.")
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "node.hlsl"
+            for name, source in shaders:
+                path.write_text(source)
+                stage = "vert" if name in VERTEX or name == "Weather motion" else "frag"
+                result = subprocess.run([glslang, "-D", "-V", "-e", "main", "-S", stage, "-o", str(path) + ".spv", str(path)],
+                                        capture_output=True, text=True)
+                if result.returncode:
+                    raise ValueError(name + " failed: " + result.stdout)
+        print(f"glslang: {len(shaders)} Custom expressions compiled. Set DXC for the rules of the engine.")
         return
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)

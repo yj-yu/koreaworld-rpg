@@ -129,6 +129,14 @@ await checkFittedTowers(sites,'-5_4',({site,point,coll,roof,ray,close})=>{
     const endPanel=h=>distance(point(-.445,30,h),point(-.445,29,h));
     assert.ok(endPanel(122.12)>endPanel(121.25)+3.8);
 
+    // From the service path both posts and beams have an inside face.
+    // Look down on the silver lip just outside the flat roof.
+    for(const [x,z,post,beam,lip] of [[-9,-1.63,3.139,3.123,-12.67],[9,-.12,1.661,1.639,11.2]]){
+      const across=(v,y)=>distance(point(x,v,y),point(x*2,v,y));
+      close(across(z,121.55),post,.016);
+      close(across(1.23,122.81),beam,.016);
+      close(ray(point(lip,-1.23,124),new Vector3(0,-1,0)).y,point(0,0,120).y,.012);
+    }
     // The oval does not fill either curved end of the blue outer shell.
     for(const end of [-1,1]){
       roof(-.735,-.94+end*11,132.67);
@@ -165,6 +173,12 @@ await checkFittedTowers(sites,'-5_4',({site,point,coll,roof,ray,close})=>{
   const radial=(u,d)=>point(-1.035+16.54-u*s+d*c,.575+u*c+d*s,126);
   const drum=u=>distance(radial(u,2),radial(u,1));
   close(drum(.88)-drum(.078),.168,.009);
+
+  // The first granite row projects over the skew shopfront here.
+  const corner=point(-17.62,21.671);
+  corner.y=heightAt(corner.x,corner.z)+1.55;
+  assert.ok(!coll.push(corner.clone(),.35,corner.y));
+  close(ray(corner,new Vector3(0,1,0)).y,point(0,0,9.16).y,.012);
 
   // The 2025 corner display starts one full row above the shop cornice.
   // Keep the two recessed panes below its ends visible from the street.

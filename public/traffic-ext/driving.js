@@ -65,17 +65,25 @@ const ROOM = .45, LANE = 2.9;
 // lorries and plant, as in public/carjack/street-traffic.js
 const HEAVY = new Set(['truck', 'container', 'mixer', 'dump', 'tow', 'crane', 'excav', 'garbage', 'sweeper']);
 
+const heavy = ag => ag.isBus || ag.hw || ag.len >= 6.5 || HEAVY.has(ag.kind);
+export const temperOf = (agents, ag) => temper(agents.indexOf(ag), heavy(ag));
+
 export function createDriving(agents) {
   const drivers = new Map();
   const of = ag => {
     let d = drivers.get(ag);
-    if (!d) drivers.set(ag, d = { ...temper(agents.indexOf(ag), ag.isBus || ag.hw || ag.len >= 6.5 || HEAVY.has(ag.kind)), a: 0, v: NaN, held: 0, seen: null, k: 0 });
+    if (!d) drivers.set(ag, d = { ...temperOf(agents, ag), a: 0, v: NaN, held: 0, seen: null, k: 0 });
     return d;
   };
   // Metres off the lane centre. Only where the painted lanes are wide enough on both sides. A single lane keeps to its centre, since
   // the other way starts beside it.
   function side(ag, e, s, laneCount, laneOffset) {
     const o = of(ag).side, n = laneCount(e);
+    // Leaning away from somebody (manners.js): as far as the own lane allows, 20 cm inside its lines
+    if (ag.shy && e.c <= 3) {
+      const w = n < 2 ? 3 : Math.abs(laneOffset(e, ag.lane + (ag.lane ? -1 : 1), ag.wid, s) - laneOffset(e, ag.lane, ag.wid, s));
+      return ag.shy * min(1, max(0, (w - ag.wid) * .5 - .2));
+    }
     if (!o || n < 2 || ag.wid + 2 * ROOM > LANE || e.c > 3) return 0;
     const at = laneOffset(e, ag.lane, ag.wid, s), next = ag.lane + (ag.lane ? -1 : 1);
     return Math.abs(laneOffset(e, next, ag.wid, s) - at) < LANE ? 0 : o;

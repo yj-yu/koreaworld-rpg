@@ -28,6 +28,33 @@ const chain = (pts, c = 2) => { const u = [0]; for (let i = 2; i < pts.length; i
   assert.ok(metres > 1500, `people walked only ${metres.toFixed()} m`); assert.ok(abrupt <= metres / 1000, `${abrupt} sudden about-turns in ${metres.toFixed()} m`);
   console.log(`[ambient] about-turns: ${abrupt} sudden in ${metres.toFixed()} m of walking`);
 }
+// The same street, busier and with companions: stepping off a crossing is one step, not two in one frame (that looked like a dart at
+// over 3 m/s), a crowd waiting at the kerb does not swing to and fro, and a queue does not start and stop by centimetres.
+{
+  let darts = 0, flicker = 0, minutes = 0, crossings = 0;
+  for (const seed of [5, 6, 7]) {
+    const A = chain([0, 0, 60, 0]), B = chain([60, 9, 0, 9]), C = chain([69, 0, 110, 0]);
+    A.n1 = [[B, 0, true, [59, 1, 59, 8]], [C, 0, true, [61, 0, 68, 0]]]; B.n0 = [[A, 1, true, [59, 8, 59, 1]]]; B.n1 = [[A, 0, true, [1, 8, 1, 1]]]; A.n0 = [[B, 1, true, [1, 1, 1, 8]]]; C.n0 = [[A, 1, true, [68, 0, 61, 0]]];
+    let now = 0; const crowd = createAmbientSim(70, ambRand(seed)), past = new Map();
+    const env = { nets: [{ chs: [A, B, C] }], px: 30, pz: 4, ok: () => true, density: () => .4, walk: () => now % 30 < 14, seen: () => true, ground: () => 0 };
+    for (; now < 180; now += 1 / 30) {
+      crowd.frame(1 / 30, env);
+      for (let i = 0; i < crowd.N; i++) {
+        if (!crowd.ch[i] || Math.hypot(crowd.x[i] - env.px, crowd.z[i] - env.pz) > 45) { past.delete(i); continue; }
+        let q = past.get(i); const go = crowd.gait[i] > 0;
+        if (!q || q.seed !== crowd.seed[i]) { past.set(i, { seed: crowd.seed[i], x: crowd.x[i], z: crowd.z[i], go, at: [] }); continue; }
+        if (Math.hypot(crowd.x[i] - q.x, crowd.z[i] - q.z) * 30 > 2.9) darts++;
+        if (go !== q.go) { q.at.push(now); if (q.at.length > 4) q.at.shift(); if (q.at.length === 4 && now - q.at[0] < 2.5) { flicker++; q.at.length = 0; } }
+        q.x = crowd.x[i]; q.z = crowd.z[i]; q.go = go; minutes += 1 / 1800;
+      }
+    }
+    crossings += crowd.stats.crossings;
+  }
+  console.log(`[ambient] street manners: ${darts} darts, ${flicker} stop and go in ${minutes.toFixed()} person minutes, ${crossings} crossings`);
+  assert.ok(crossings > 60, `only ${crossings} crossings`);
+  assert.equal(darts, 0, 'nobody covers more ground in a frame than legs can');
+  assert.ok(flicker <= minutes / 100, `${flicker} people started and stopped again and again in ${minutes.toFixed()} person minutes`);
+}
 
 // Both ends can lead into a doorway. A single departure should keep its
 // heading throughout the fade, while a visible walker should come back.
@@ -486,14 +513,35 @@ console.log('[ambient] ok');
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(90, 1, .01, 800);
   camera.position.set(0, 20, 5);
   camera.lookAt(0, 0, -90);
-  const G = new THREE.BufferGeometry(), mat = new THREE.MeshBasicMaterial();
-  G.setAttribute('aKd', new THREE.Float32BufferAttribute([0,0,0], 1));
-  const make = (tail = 0, umb) => createAmbientCrowd({
-    THREE, scene, G, mat, max: 240, tail, umb, archs: [{ id: 'kr-office-m' }],
-    animName: 'aAnim', look: () => ({ c: 0x112233 }), phase: (p, d) => p + d,
+  // In place of people/walkers.js: writes down who is shown in a frame.
+  let shown = [];
+  const walkers = {
+    person: (k, seed, id) => ({ m: { age: 34, female: false }, seed, id }), phase: (w, p, d) => p + d,
+    begin() { shown = []; }, add(w, x, y, z, yaw, p, gait, style, show, how) { shown.push({ w, style, held: how.held, seen: how.seen }); return how.held ? [x, y + 1, z] : null; },
+    end() {}, hide() { shown = []; }, thing: () => false, stats: () => ({ seen: shown.length }), dispose() { shown = []; },
+  };
+  let away = null;
+  const start = (tail = 0, umb) => createAmbientCrowd({
+    THREE, scene, max: 240, tail, umb, archs: [{ id: 'kr-office-m' }], look: () => ({ c: 0x112233 }),
+    away: () => away, load: async () => ({ createWalkers: async () => walkers }),
   });
+  const files = () => new Promise(ok => setTimeout(ok));
+  const make = async (...a) => { const c = start(...a); c.frame(1/30, { ...E, nets: [] }, camera); await files(); return c; };
+  // Before the files of the people are there nobody walks either, so nobody unseen stands in the way of a car.
+  {
+    const c = start(), step = () => { for (let f = 0; f < 60; f++) c.frame(1/30, { ...E, walk: () => true, red: () => false }, camera); };
+    away = 'a fault'; step(); await files(); step();
+    assert.ok(!c.people && !shown.length && !c.ob.length && !c.sim.ch.some(Boolean));
+    away = null; step(); await files(); step(); assert.ok(shown.length && c.ob.length && c.stats().visible === shown.length);
+    away = 'a fault'; c.reopen(); step(); await files(); step();
+    assert.ok(!c.people && !shown.length && !c.ob.length && !c.sim.ch.some(Boolean), 'everybody is put away');
+    away = null; step(); await files(); step(); assert.ok(shown.length && c.ob.length, 'and comes back');
+    scene.userData.moved = () => [{ arch: 5, seed: 77, x: 0, y: 0, z: -9, yaw: 0, ph: .2, sty: 0 }]; step();
+    assert.equal(shown.filter(p => p.w.seed === 77 && p.seen).length, 1, 'somebody another module moves'); delete scene.userData.moved;
+    c.dispose();
+  }
   // A plaza can have its own paths before any ordinary pavement loads.
-  const plaza = make(), path = { ...chain([0,-16,0,-116], 4), kp: true, plaza: true };
+  const plaza = await make(), path = { ...chain([0,-16,0,-116], 4), kp: true, plaza: true };
   const north = { addPromenades(nets, x, z) {
     if (x === 0 && z === 0) nets.push({ chs: [path] });
   } };
@@ -508,7 +556,7 @@ console.log('[ambient] ok');
   assert.equal(plaza.stats().visible, 0, 'hide only after leaving the last path');
   plaza.dispose();
 
-  const crowd = make();
+  const crowd = await make();
   const env = { ...E, walk: () => true, red: () => false };
   let prior = new Map(), moved = false;
   for (let f = 0; f < 150 && !moved; f++) {
@@ -551,63 +599,34 @@ console.log('[ambient] ok');
   assert.ok(fare.ab, 'release the waiting taxi');
   assert.equal(crowd.ob.length, 0);
 
-  // A turn hides the last walkers as the rain stops. Reuse the same slots
-  // after the turn, including turns where the middle frame was never drawn.
-  mat.userData.grip = true;
-  const rainy = make(120, { mesh: { p: [0,0,0, 1,0,0, 0,0,1], c: [50,50,50], i: [0,1,2] } });
-  const residents = scene.children.find(m => m.name === 'ambient-crowd');
+  // Umbrellas come with the rain and go with it, over people in the picture only.
+  const rainy = await make(120, { mesh: { p: [0,0,0, 1,0,0, 0,0,1], c: [50,50,50], i: [0,1,2] } });
   const parasols = scene.children.find(m => m.name === 'ambient-umbrellas');
-  const fade = residents.geometry.getAttribute('aFade'), mirror = fade.array.slice();
-  let version = -1;
-  const turn = (umb, fov, render = true) => {
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
+  const turn = (umb, fov) => {
+    camera.fov = fov; camera.updateProjectionMatrix();
     rainy.frame(1/30, { ...E, umb, rain: !!umb }, camera);
-    assert.ok(residents.count > 0);
-    assert.equal(parasols.count > 0, !!umb);
-    if (!render) return;
-    if (version !== fade.version) {
-      if (!fade.updateRanges.length || version < 0) mirror.set(fade.array);
-      else for (const { start, count } of fade.updateRanges)
-        mirror.set(fade.array.subarray(start, start + count), start);
-      fade.clearUpdateRanges();
-      version = fade.version;
-      fade.onUploadCallback();
-    }
-    for (let i = 0; i < residents.count; i++)
-      assert.equal(mirror[4 * i + 3], fade.getW(i), 'stale umbrella grip at slot ' + i);
+    assert.ok(shown.length);
+    const under = shown.filter(p => p.held && p.seen).length;
+    assert.equal(parasols.count, under); assert.equal(rainy.stats().umbrellas, under); assert.equal(under > 0, !!umb);
+    return shown.filter(p => p.seen).length;
   };
-  for (const skip of [false, true]) {
-    turn(.65, 90);
-    const full = residents.count;
-    if (skip) turn(.65, 28, false);
-    turn(0, 28);
-    assert.ok(residents.count < full);
-    const dry = fade.version;
-    turn(0, 90);
-    assert.equal(fade.version, dry, 'a dry frame needs no further hand upload');
-  }
+  for (let k = 0; k < 2; k++) { const full = turn(.65, 90); assert.ok(turn(0, 28) < full); turn(.65, 28); turn(0, 90); }
   rainy.dispose();
-  delete mat.userData.grip;
+  assert.ok(!scene.children.includes(parasols));
   camera.fov = 90;
   camera.updateProjectionMatrix();
 
-  // Sample the real per-instance walking clips, including the outer ring
-  // that chooses its style before its first draw.
-  function clips(hour) {
-    const group = make(120);
+  // The way of walking of everybody shown, including the outer ring that chooses its own before its first draw.
+  async function clips(hour) {
+    const group = await make(120);
     group.frame(1/30, { ...E, hour }, camera);
-    const m = scene.children.find(m => m.name === 'ambient-crowd');
-    const a = m.geometry.getAttribute('aAnim');
-    const result = Array.from({ length: m.count }, (_, i) => a.getY(i));
-    assert.ok(group.stats().tailSeen > 0 && group.stats().tailSeen < m.count);
+    const result = shown.map(p => p.style);
+    assert.ok(group.sim.tail.tc.some(Boolean) && group.sim.ch.some(Boolean));
     group.dispose();
     return result;
   }
-  const midnight = clips(0);
-  assert.deepEqual(midnight, clips(23.99));
-  assert.deepEqual(midnight, clips(.01));
-  assert.notDeepEqual(midnight, clips(12));
-  mat.dispose();
-  G.dispose();
+  const midnight = await clips(0);
+  assert.deepEqual(midnight, await clips(23.99));
+  assert.deepEqual(midnight, await clips(.01));
+  assert.notDeepEqual(midnight, await clips(12));
 }

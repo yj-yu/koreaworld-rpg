@@ -1,7 +1,10 @@
 // 주차 자리 고르기 (번들 밖, src/traffic/index.js refreshParked 가 30 m 움직일 때마다 부른다; 번들 줄이기 2026-12-19).
 // 예전에 refreshParked 안에 있던 코드를 그대로 옮겼다: 길가 주차 타일, 지방 아파트 주차칸, 학교 버스, 휴게소와 역 주차장 배우,
 // 플레이어가 훔친 차 자리. 결과는 차종(PK_K 순서)별 후보 [거리 가중, x, z, yaw, y, 표시, 배우, 아파트 칸, 차고] 배열과 아파트 칸 수.
+import { distance, nearby } from '../airports/layout.js';
 const { floor: Mfloor, round: Mround, atan2: Matan2, hypot: Mhypot } = Math;
+// 활주로와 계류장 포장이 옛 서비스 도로를 지운 자리에는 길가 주차도 없다.
+const onAirfield = (x, z) => { const a = nearby(x, z, 0); return !!a && distance(a.area, x, z) < 1; };
 export function parkedSpots(C) {
   const { PK_K, krN, eachNear, edgeBuckets, px, pz, edges, E0, nodes, pkT, pkL, assetUrl, dirty, eve, hagwonNear, hashSeed, CF, pkClr, pkBed, pkN, unseen, scene, STALL_Q, hr, sOff, pkYM, RST, LG, simTime, parked } = C;
     const best = PK_K.map(() => []);
@@ -30,7 +33,7 @@ export function parkedSpots(C) {
         const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, z = Z * T + t.getUint16(o + 2, true) * q, d = (x - px) ** 2 + (z - pz) ** 2, kb = t.getUint8(o + 5) & 127;
         // [BLDG-A] V48 in the evening 30 % of roadside car spots within 150 m of a hagwon hub hold a yellow hagwon van (kind 15) instead
         const kj = eve && D === 'parking-kr' && kb < 6 && hagwonNear(x, z) && hashSeed(Mround(x * 4) + 11, Mround(z * 4)) < 0.3 ? 15 : kb;
-        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z)) && (!CF || D === 'parking' || CF.parkOk(x, z)) && !((D === 'parking' || D === 'parking-kr') && pkClr(x, z)) && !pkBed(x, z) && (kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true)) best[kj]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7, undefined, D === 'parking-kr', D === 'depot-veh-2']);
+        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z)) && (!CF || D === 'parking' || CF.parkOk(x, z)) && !((D === 'parking' || D === 'parking-kr') && (pkClr(x, z) || onAirfield(x, z))) && !pkBed(x, z) && (kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true)) best[kj]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7, undefined, D === 'parking-kr', D === 'depot-veh-2']);
       }
     }
     // [BLDG-A] regional apartment complex stalls (public/props/apt-grounds.js scene.userData.aptStalls, procedural estimate): a stable

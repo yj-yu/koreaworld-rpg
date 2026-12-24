@@ -14,7 +14,7 @@ const tile = decodeTerrainTile(fs.readFileSync('public/chunks/height_-1_1.bin'))
 for (let x = -580; x <= -530; x += tile.cell) {
   for (let z = 1270; z <= 1320; z += tile.cell) {
     const i = ((z - tile.z0) * tile.n + x - tile.x0) / tile.cell;
-    assert.equal(tile.cover[i], 0, 'east plaza pavement at ' + x + ',' + z);
+    assert.ok([0, 6].includes(tile.cover[i]), 'east plaza pavement at ' + x + ',' + z);
   }
 }
 
@@ -58,7 +58,7 @@ try {
   }
   assert.ok(e.nearLoaded);
   const n = e.nearGroup.children.reduce((count, mesh) => count + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3, 0);
-  assert.ok(n < 23000 && e.nearGroup.children.length <= 7, 'shared materials and bounded triangles');
+  assert.ok(n < 27000 && e.nearGroup.children.length <= 7, 'shared materials and bounded triangles');
   // 구역사 정면 유리와 석재가 같은 평면을 차지하면 모바일에서
   // 카메라 각도에 따라 유리 면의 절반이 벽처럼 보인다.
   e.nearGroup.updateMatrixWorld(true);

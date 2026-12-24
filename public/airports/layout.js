@@ -1,4 +1,5 @@
 import { sites } from './sites.js';
+import { plan } from './gimpo-intl.js';
 
 // The same metre grid as the game manifest, including on Jeju.
 const xz = (lat, lon) => [(lon - 126.978) * 88237.38064104556, (37.5665 - lat) * 110950];
@@ -62,7 +63,7 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
       taxi(p,point(s,clamp(local(s,...p)[0],0,s.length)));
     }
   }
-  function terminal(pos,w,id,label,turn=0) {
+  function terminal(pos,w,id,label,turn=0,own=null) {
     const r = code==='CJU' ? strips[0] : closest(pos);
     const [x,z] = pos, sign = Math.sign(local(r,x,z)[1]);
     const u = turn ? turn*r.v : sign*r.u, v = turn ? -turn*r.u : sign*r.v;
@@ -76,7 +77,8 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
     t.whole=!!whole[code];
     t.end=t.whole ? core+ANNEX : w/2;
     t.ramp=shell?.ramp||128;
-    t.door=shell?0:id?(code==='CJU'?-1:1)*(t.end+core)/2:0;
+    t.plan=own;
+    t.door=own?own.door:shell?0:id?(code==='CJU'?-1:1)*(t.end+core)/2:0;
     t.entry=point(t,t.door,41);
     terminals.push(t);
     const ramp = point(t,0,-t.ramp);
@@ -86,6 +88,10 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
       const mid=-(shell.ramp+59)/2;
       aprons.push(segment(point(t,-shell.apron,mid),point(t,shell.apron,mid),shell.ramp+22));
       for(const [a,b,c,d,width] of shell.floor)floors.push(segment(point(t,a,b),point(t,c,d),width));
+    } else if(own) {
+      // The real terminal is drawn at its mapped outline, with paving on the apron side only.
+      aprons.push(segment(point(t,-w*.55,-79),point(t,w*.55,-79),200));
+      for(const [a,b,c,d,width] of own.floor)floors.push(segment(point(t,a,b),point(t,c,d),width));
     } else aprons.push(segment(point(t,-w*.55,-68),point(t,t.bent?245:w*.55,-68),222));
     const link = links.get(r);
     t.link=link; t.runway=r; t.remote=code==="WJU"||code==="KUV";
@@ -105,7 +111,7 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
   }
   terminal(center,span,hero,code==='ICN'?'T1':code,code==='ICN'?1:0);
   if(code==='ICN') terminal(xz(37.4670522,126.4351059),520,'incheon-airport-t2','T2',-1);
-  if(code==='GMP') terminal(xz(37.56606,126.8007),235,null,'INTL');
+  if(code==='GMP') terminal(xz(37.566008,126.800761),plan.w,null,'INTL',1,plan);
   if(code==='PUS') terminal(xz(35.17028,128.94873),166,null,'DOM');
   const area = [...strips,...taxis,...aprons,...floors];
   // Level ground, without paving, for the kerbs in front of the bent terminal.

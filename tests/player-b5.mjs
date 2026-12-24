@@ -17,6 +17,14 @@ ok(ITEMS.length === 50 && T5.every(k => ITEMS.slice(0, 20).filter(i => i[0] === 
 // 4) 모든 장면 선택지에 b5 열쇠
 const J = JSON.parse(readFileSync(new URL('../public/data/god/vignettes.json', import.meta.url)));
 for (const g of ['open', 'beat']) for (const [k, v] of Object.entries(J[g])) for (const sc of v) ok(sc.c.every(c => c.b5 && Object.keys(c.b5).every(t => T5.includes(t))), `b5 keys ${g}.${k}`);
+// 4-1) 실제로 일어난 일의 선택 (public/god/moments.js): 열쇠 형식, 기록 자리, 같은 일이 되풀이되면 증거가 덜 는다
+{ const { MOMENTS, momentKeys, recent } = await import('../public/god/moments.js');
+  for (const [k, [t, c]] of Object.entries(MOMENTS)) ok(t && c.length >= 2 && c.every(([w, b]) => w && Object.entries(b).every(([x, v]) => T5.includes(x) && Math.abs(v) <= 1)) && momentKeys('ev.' + k).length === c.length, 'moment ' + k);
+  ok(momentKeys('open.ok.0') === null && momentKeys('ev.none') === null, 'other scenes are not moments');
+  ok(recent([['ev.seat', 0], ['open.ok.0', 1], ['ev.child', 2], ['ev.seat', 9]], 5).map(x => x[1]).join() === '그냥 갔다,자리를 양보했다', 'recent moments, newest first');
+  const seat = momentKeys('ev.seat'), A = T5.indexOf('A'), est = l => estimate({ sjt: l }), one = est([[seat, 0, 'ev.seat']]), same = est(Array(6).fill([seat, 0, 'ev.seat'])), six = est([...Array(6)].map((_, i) => [seat, 0, 'x' + i]));
+  ok(one.mu[A] > 0 && est([[seat, 1, 'ev.seat']]).mu[A] < 0, 'giving up a seat raises agreeableness, looking away lowers it');
+  ok(same.mu[A] > one.mu[A] && same.sd[A] < one.sd[A] && same.sd[A] > six.sd[A], 'the same situation six times weighs less than six situations'); }
 // 5) 예측: 같은 조건 평균과 비교 가능, 외향 높으면 외로움 확률이 낮다
 const pr0 = predict(P, e0, { band: 1 }), pr1 = predict(P, e1, { band: 1 });
 ok(Math.abs(pr0.ls.m - pr0.ls.base) < 0.15, 'prior prediction ~ population');

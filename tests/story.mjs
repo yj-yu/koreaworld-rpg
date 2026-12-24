@@ -14,10 +14,11 @@ const day = n => new Date(Date.UTC(2026, 11, 20 + n)).toISOString().slice(0, 10)
 const sold = new Set(Object.values(CI.menu).filter(Array.isArray).flat().map(r => r[2]).concat('talk', 'jeong', 'flash'));
 const texts = [];
 for (const [k, K] of Object.entries(J.k)) {
-  assert.equal(K.s.length, 3, k); for (const f of ['end', 'e', 'p']) assert.equal(K[f].length, 3, k + f);
-  texts.push(K.t, K.h0, ...K.end, ...K.e, ...K.p);
+  assert.equal(K.s.length, 3, k); for (const f of ['end', 'e', 'p', 'm']) assert.equal(K[f].length, 3, k + f);
+  for (const c of K.s) assert.equal(c.k === 'meet' || c.k === 'stay', !!(c.w && c.s1 && c.s2), k + ' has words for meeting in person');
+  texts.push(K.t, K.h0, ...K.end, ...K.e, ...K.p, ...K.m);
   K.s.forEach((c, i) => {
-    texts.push(c.t, c.a, c.r, c.h); if (c.am) texts.push(c.am); if (i < 2) texts.push(c.y, c.n);
+    texts.push(c.t, c.a, c.r, c.h); if (c.w) texts.push(c.s1, c.s2); if (c.am) texts.push(c.am); if (i < 2) texts.push(c.y, c.n);
     if (c.k === 'act') for (const f of c.fx) assert.ok(sold.has(f), `${k} ${f}`); else if (c.k === 'earn') assert.ok(c.v > 0); else assert.ok(['h', 'l', 'w'].includes(c.to));
   });
 }
@@ -25,7 +26,7 @@ for (const t of [...texts, ...Object.values(A.T), ...Object.values(A.BED), ...A.
   assert.ok(en[t], 'en ' + t); assert.ok(!/[가-힣]/.test(en[t]), t);
   assert.deepEqual((en[t].match(/\{\w+\}/g) || []).sort(), (t.match(/\{\w+\}/g) || []).sort(), 'slots ' + t);
 }
-assert.ok(Object.keys(J.k).length >= 6);
+assert.ok(Object.keys(J.k).length >= 18);
 assert.ok(J.gift[0][0] > 0 && J.gift[2][1] > J.gift[1][1], 'skipping is not punished, helping pays more');
 
 // 사람에게 맞는 이야기
@@ -40,6 +41,20 @@ assert.equal(f(P('a', 45, '사무 보조원'), 'st_family')[0], 'parent');
 assert.deepEqual(f(P('a', 15, '학생')), []);
 const all = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url))).citizens;
 for (const n of all) assert.ok(+n.age < 19 || S.fits(n, S.snap(n, '친구')).length, 'every adult has a story ' + n.uuid);
+
+// 날마다 오는 사람: 3주 동안 같은 이야기를 두 번 보지 않는다 (예전에는 5일째에 되풀이됐다)
+{ const day = d => new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10), A = all.filter(n => +n.age >= 19), kinds = new Set();
+  for (let run = 0; run < 40; run++) {
+    const s = {}, met = [A[run * 37 % A.length]], seen = [];
+    for (let d = 0; d < 21; d++) {
+      S.roll(s, day(d), J); met.push(A[(run * 101 + d * 733) % A.length]);
+      const x = S.cast(s, [met[0], ...met.slice(-6).reverse()].map(n => ({ n, p: S.snap(n, '친구') })), day(d)); if (x) { seen.push(x.k); kinds.add(x.k); }
+      for (const x of Object.values(s.st)) S.hit(x, day(d));
+    }
+    assert.ok(seen.length >= 9, 'stories keep coming ' + seen.length); assert.equal(new Set(seen).size, seen.length, 'no repeat in three weeks: ' + seen);
+  }
+  assert.ok(kinds.size >= 16, 'most stories turn up ' + [...kinds]);
+}
 
 // 사흘 내내 도운 이야기, 다 놓친 이야기, 며칠 안 들어온 이야기
 const run = plan => {

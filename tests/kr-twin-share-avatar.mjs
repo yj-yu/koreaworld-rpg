@@ -7,7 +7,7 @@ import {
   sunPosition, sunTimes, kst, sceneForSun, meteoUrl, airUrl,
   decodeChunk, ringArea, inRing, ringDist, lineDist, pickBuilding, chunkGeoJSON, rowError,
 } from '../public/twin/twin-core.js';
-import { switchClip, createMotion, clipRateOf } from '../public/avatar/avatar-motion.js';
+import { createMotion } from '../public/avatar/avatar-motion.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -105,42 +105,16 @@ test('twin-core decodeChunk, geometry, GeoJSON, and rowError handle malformed in
   assert.ok(Number.isFinite(badR.err) && badR.cls === 'weak');
 });
 
-// 3. Avatar motion and clip switching resilience
-test('switchClip guards zero-duration clips and non-finite rate', () => {
-  const mkAction = duration => {
-    const a = {
-      time: 0.25,
-      scale: 1,
-      weight: 1,
-      fadedTo: null,
-      getClip: () => ({ duration }),
-      reset() { this.time = 0; return this; },
-      setEffectiveTimeScale(v) { this.scale = v; return this; },
-      setEffectiveWeight(v) { this.weight = v; return this; },
-      play() { return this; },
-      crossFadeTo(n) { this.fadedTo = n; return this; },
-    };
-    return a;
-  };
-  const ins = { cl: 'walk', ac: { walk: mkAction(0), run: mkAction(0), idle: mkAction(1) } };
-  switchClip(ins, 'run', NaN);
-  assert.equal(ins.cl, 'run');
-  assert.equal(ins.ac.run.scale, 1);
-  assert.ok(Number.isFinite(ins.ac.run.time));
-  assert.ok(Number.isFinite(ins.ac.walk.scale));
-});
-
-test('createMotion step and clipRateOf survive NaN, Infinity, and negative dt/spd', () => {
-  const motion = createMotion(THREE);
+// 3. Avatar motion resilience
+test('createMotion step survives NaN, Infinity, and negative dt/spd', () => {
+  const motion = createMotion();
   const res1 = motion.step(NaN, { mode: 'walk', onGround: true, yaw: NaN }, null, NaN, false);
   const res2 = motion.step(Infinity, { mode: 'walk', onGround: false, vy: NaN }, null, -5, false);
   const res3 = motion.step(-1, { mode: 'walk', onGround: true, yaw: 0.5 }, null, 2.0, false);
   assert.ok(typeof res1.hold === 'boolean' && typeof res2.hold === 'boolean' && typeof res3.hold === 'boolean');
-  for (const k of ['t', 'swW', 'swB', 'swC', 'pit', 'air', 'vy', 'landT', 'hitT', 'sitW', 'fallW', 'jumpW', 'moveW', 'runW', 'turn', 'idleW']) {
+  for (const k of ['t', 'swW', 'swB', 'swC', 'air', 'vy', 'landT', 'hitT', 'sitW', 'fallW', 'jumpW', 'moveW', 'runW', 'turn', 'idleW']) {
     assert.ok(Number.isFinite(motion.mo[k]), `mo.${k} must stay finite, got ${motion.mo[k]}`);
   }
-  assert.ok(Number.isFinite(clipRateOf('m', NaN, 0)));
-  assert.ok(Number.isFinite(clipRateOf('f', -10, 1)));
 });
 
 // 4. Static lifecycle and punctuation checks
@@ -156,7 +130,7 @@ test('share.js, twin.js, and avatar.js maintain clean disposal and no banned pun
   assert.ok(twinSrc.includes('function dispose()') && twinSrc.includes('langObs.disconnect()'), 'twin.js must expose clean dispose()');
 
   const avatarSrc = fs.readFileSync('public/avatar/avatar.js', 'utf8');
-  assert.ok(avatarSrc.includes('for (const ins of live) dispInst(ins)'), 'avatar.js dispose must release live doubles');
+  assert.ok(avatarSrc.includes('player?.dispose()'), 'avatar.js dispose must release the body of the player');
 
   for (const file of [
     'public/share/share.js',

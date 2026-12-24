@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { createFeet, createStance, createWeight } from '../public/people/feet.js';
+import { createFeet, createFooting, createStance, createWeight } from '../public/people/feet.js';
 import { createDriver, createMind } from '../public/people/actor.js';
 import { createBody } from '../public/people/pose.js';
 import { createParts } from '../public/people/parts.js';
@@ -77,4 +77,27 @@ for (const name of Object.keys(rigs)) for (const speed of [1.4, 5]) {
   assert.ok(now.late < .4 && Math.min(...now.out.flatMap(o => o.y)) > -.03, `the ${name} falls behind the player`); assert.equal(now.out.find(o => o.t > 4.5 && !/^stand/.test(o.clip))?.t.toFixed(2), '4.52', 'the first step comes with the key');
   console.log('player', name, speed, 'm/s: walk', f(raw, 1, 2, .5), f(now, 1, 2, .5), 'stop', f(raw, 2, 2.6, .9), f(now, 2, 2.6, .9), 'turn', f(was, 3, 3.3, .5), f(turn, 3, 3.3, .5), 'behind', now.late.toFixed(2));
 }
+
+// Hills, kerbs and stairs: each foot stands on the ground under it, and the body goes up and down without steps in its height.
+const toe = Object.fromEntries(['L', 'R'].map(s => [s, info.bones.find(b => b.name === 'Toe.' + s).bindP[1]])), ankle = info.bones.find(b => b.name === 'Foot.L').bindP[1];
+function climb(ground, held, { yaw = 0, still = false } = {}) {
+  const body = createBody(THREE, bank, info), mind = createMind(bank, look, 5), feet = createFeet(info.bones), footing = createFooting(), c = { x: 0, z: 0, yaw, ws: 0, gaitMode: still ? 0 : 1 }, out = []; let asked = 0, own = ground(0, 0), sx = 0, sz = 0, last = null, high = 0;
+  const ask = (who, x, z) => { asked++; return ground(x, z); };
+  for (let i = 0; i < 8 / DT; i++) {
+    if (!still) { c.x += Math.sin(yaw) * 1.34 * DT; c.z += Math.cos(yaw) * 1.34 * DT; } mind.step(DT, still ? 0 : 1.34, c, 0, body.leg);
+    if (Math.hypot(c.x - sx, c.z - sz) > .3) { sx = c.x; sz = c.z; } const to = ground(sx, sz); own += Math.max(-DT * 4.5, Math.min(DT * 4.5, to - own)); // as npc.js has it
+    const y = held ? footing.step(DT, c.x, c.z, yaw, own, ask, c) + footing.drop : own, clip = mind.clip; body.play(clip, mind.phase); body.settle(); const W = body.world(c.x, y, c.z, yaw, 1); feet.step(W, DT, c.x, y, c.z, 0, 0, 1, clip.stride > 0, clip.stride > 0, held ? footing : null, 0);
+    const over = feet.legs.map((g, j) => W[g.t + 7] - toe['LR'[j]] - ground(W[g.t + 3], W[g.t + 11])), heel = feet.legs.map(g => W[g.f + 7] - ankle - ground(W[g.f + 3], W[g.f + 11])), at = feet.legs.map(g => [W[g.t + 3], W[g.t + 11]]), v = last ? at.map((p, j) => Math.hypot(p[0] - last[j][0], p[1] - last[j][1]) / DT) : [0, 0]; last = at;
+    if (i * DT > 1) out.push({ sunk: -Math.min(0, ...over), float: Math.max(0, Math.min(...over)), heel: -Math.min(0, ...heel), slide: Math.min(...v), jerk: Math.abs(y - high) / DT }); high = y; for (const x of W) assert.ok(Number.isFinite(x));
+  }
+  const q = (k, p) => share(out.map(o => o[k]), p); return { sunk: q('sunk', .98), float: q('float', .98), heel: q('heel', .98), slide: q('slide', .9), rise: q('jerk', .995), asked: asked / (8 / DT) };
+}
+const hill = g => (x, z) => z * g, kerb = (x, z) => (z > 5 ? .15 : 0), stairs = (x, z) => Math.floor(Math.max(0, z) / .32) * .16;
+// most: sunk, above the ground, heel sunk, slide, rise of the body in m/s. Stairs are only roughly met: the ground is asked for every 20 cm.
+for (const [name, ground, options, most] of [['flat', hill(0), {}, [.004, .045, .004, .1, .01]], ['up 15%', hill(.15), {}, [.01, .055, .01, .14, .5]], ['down 15%', hill(-.15), {}, [.01, .055, .01, .1, .5]], ['up 30%', hill(.3), {}, [.01, .075, .01, .22, 1]], ['down 30%', hill(-.3), {}, [.01, .055, .01, .1, 1]], ['kerb', kerb, {}, [.01, .055, .01, .1, 1]], ['stairs', stairs, {}, [.12, .14, .05, .4, 2]], ['standing on 25%', hill(.25), { still: true }, [.01, .035, .01, .01, .01]], ['standing across 25%', hill(.25), { still: true, yaw: 1.57 }, [.01, .035, .01, .01, .01]]]) {
+  const now = climb(ground, true, options), raw = climb(ground, false, options), say = o => Object.entries(o).map(([k, v]) => k + ' ' + v.toFixed(3)).join(', ');
+  console.log(name.padEnd(20), say(now), '| before:', say(raw));
+  assert.ok(now.sunk <= most[0] && now.float <= most[1] && now.heel <= most[2], name + ': a foot is in the ground or above it'); assert.ok(now.slide < most[3], name + ': feet slide'); assert.ok(now.rise < most[4], name + ': the body jumps up or down'); assert.ok(now.asked < .16, name + ': the ground is asked for too often');
+}
+{ const f = createFooting(), a = {}, ask = () => 9; assert.equal(f.step(DT, 0, 0, 0, 2, ask, a), 2, 'another level is not the ground of this person'); f.reset(); assert.ok(!f.on && !f.drop); }
 console.log('people-feet: ok');

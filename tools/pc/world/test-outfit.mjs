@@ -53,8 +53,7 @@ try {
         await d.idle();
         d.set(structuredClone(looks[k]),{...sculpt});
         assert.equal(d.ready,serial);
-        const {bytes,triangles,face}=d.summary;
-        assert.equal(face,level!=='shared');
+        const {bytes,triangles}=d.summary;
         assert.ok(triangles>1000 && bytes>1000 && bytes<96*1024**2);
         const data=readFileSync(file);
         assert.equal(data.length,bytes);
@@ -71,16 +70,13 @@ try {
           if(process.platform!=='win32') assert.equal(statSync(movement).mode & 0o077,0);
         }
         const palette=join(root,'Palette.kwp');
-        assert.equal(!!d.summary.paletteBytes,face);
-        if (face) {
-          assert.equal(statSync(palette).size,d.summary.paletteBytes);
-          assert.equal(d.summary.paletteBytes,32+4*d.summary.vertices);
-          if(process.platform!=='win32') assert.equal(statSync(palette).mode & 0o077,0);
-        }
-        const files=face?[file,active?movement:'-',palette]:[file];
+        assert.equal(statSync(palette).size,d.summary.paletteBytes);
+        assert.equal(d.summary.paletteBytes,32+4*d.summary.vertices);
+        if(process.platform!=='win32') assert.equal(statSync(palette).mode & 0o077,0);
+        const files=[file,active?movement:'-',palette];
         execFileSync(exe,files,{stdio:'inherit'});
         // Removing the optional companion does not invalidate the KWO1.
-        if (face && k===1) execFileSync(exe,[file],{stdio:'inherit'});
+        if (k===1) execFileSync(exe,[file],{stdio:'inherit'});
         for (const mode of ['walk','drive','fly','walk']) {
           frame.player.mode=mode;
           d.apply(frame);

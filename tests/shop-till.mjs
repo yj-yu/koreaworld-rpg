@@ -1,0 +1,83 @@
+// The till, the shelf and the queue of a shop (public/interact/till.js, shop-crew.js, shop-floor.js): a purchase is short, a press
+// hurries it, a step back before the payment calls it off and no money goes without goods; customers stand in line, not in
+// each other, and make room for the player.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+
+const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : t[k] ?? (() => {})), set: (t, k, v) => ((t[k] = v), true) });
+const el = () => ({ getContext: () => ctx, style: {}, remove() {}, width: 0, height: 0 });
+globalThis.document = { createElement: el, body: { appendChild() {} }, baseURI: 'http://localhost/' };
+globalThis.innerWidth = 960; globalThis.innerHeight = 600;
+const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
+const { buildInterior } = await import('../public/interact/interiors.js');
+const { shopPeople } = await import('../public/interact/shop-people.js');
+const { createTill, handsFor } = await import('../public/interact/till.js');
+const { tillOf, standsOf, queueOf, blocked } = await import('../public/interact/shop-floor.js');
+const { goodOf } = await import('../public/people/goods.js');
+const { gesture } = await import('../public/people/gestures.js');
+const { HELD } = await import('../public/people/props.js');
+const { hypot } = Math, fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? ''), tick = () => new Promise(r => setImmediate(r));
+const roomOf = kind => { const r = buildInterior(THREE, kind, '가게', J.menu[kind], kind, { real: true }); new THREE.Scene().add(r.group); r.group.position.set(100, 20, 200); return r; };
+
+// 1. Every shelf shop: somewhere to pay, to browse and to queue, all of it on free floor
+for (const kind of ['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe']) {
+  const room = roomOf(kind), F = tillOf(room), Q = queueOf(room), S = standsOf(room);
+  assert.ok(F.post && F.clerk, kind + ' has somebody at the till'); assert.ok((F.post[0] - F.x) * F.n[0] + (F.post[1] - F.z) * F.n[1] > .7, kind + ': the clerk stands across the counter');
+  assert.ok(Q.length >= 3, `${kind} has a line (${Q.length})`); for (const [i, a] of Q.entries()) for (const b of Q.slice(i + 1)) assert.ok(hypot(a.x - b.x, a.z - b.z) > .6, kind + ': nobody queues inside somebody');
+  if (kind !== 'cafe') assert.ok(S.length >= 2, `${kind} has shelves to look at (${S.length})`); for (const s of S) assert.ok(!blocked(room, s.x, s.z, .15), kind + ': customers stand on the floor');
+}
+// Anchors a room gives win over the guesses, also a till given at the height of its screen
+{ const room = roomOf('conv'); room.till = { x: -2.2, y: 1.3, z: 3.0, yaw: 0 }; room.shelves = [[1.18, 0, Math.PI / 2]]; const F = tillOf(room); assert.deepEqual(F.screen, [-2.2, 3.0]); assert.equal(F.screenY, 1.3); assert.ok(F.y < 1.12); assert.equal(standsOf(room).length, 1); }
+
+// 2. Everything on a shelf or a counter has a shape that fits a hand; every hand entry is a movement and a prop that exist
+for (const [kind, shelves] of Object.entries(J.shelf)) if (Array.isArray(shelves)) for (const [, items] of shelves) for (const [name] of items) { const g = goodOf(name); assert.ok(HELD[g.id], name + ' -> ' + g.id); for (const h of [...handsFor([g], kind), ...handsFor([g, g], kind), ...handsFor([g, g, g], kind), ...handsFor([g], kind, true)]) assert.ok(gesture(h.do) && HELD[h.need], name + ': ' + h.do + ' ' + h.need); }
+
+// 3. The errand itself, on a clock of its own
+function counter(kind, wallet = 1e5) {
+  const room = roomOf(kind), F = tillOf(room), said = [], beeps = [], w = { won: wallet, basket: [], taken: 0 }, st = { yaw: 0, camYaw: 0 }, crew = { F, cmd: null, busy: false, say: t => said.push(t), brew() {} };
+  const till = createTill({ THREE, layer: 5, room, kind, st, crew: () => crew, basket: () => w.basket, T: J.t, tr: s => s, fmt, sfx: k => beeps.push(k), toast() {}, buzz() {}, poke() {}, serve(n) { w.served = n; } });
+  const pay = n => async () => { if (w.won < n) return false; w.won -= n; return true; };
+  let x = F.x + .5, z = F.z - F.n[1] * .4; const run = async (sec, on) => { let t = 0; for (; t < sec; t += 1 / 60) { const go = till.update(1 / 60, x, z, w.seated); if (go) { x += Math.sin(go.yaw) * Math.min(go.d, 2.2 / 60); z += Math.cos(go.yaw) * Math.min(go.d, 2.2 / 60); } await tick(); if (on?.(t) === false) break; } return t; };
+  return { room, F, till, w, st, crew, said, beeps, pay, run, at: () => [x, z] };
+}
+const shop = async (n, during) => { const c = counter('conv'); c.w.basket = Array.from({ length: n }, () => ['감자칩', 1700]); let ok = null; c.till.sale({ items: c.w.basket.slice(), confirm: b => c.pay(1700 * n + b)().then(r => { if (r) c.w.basket = []; return r; }) }).then(r => { ok = r; }); c.time = await c.run(20, t => { during?.(c, t); return ok === null; }); await c.run(.05); c.ok = ok; return c; };
+{
+  const one = await shop(1), many = await shop(6), fast = await shop(6, (c, t) => { if (t > .2 && Math.round(t * 60) % 12 === 0 && c.till.prompt?.icon !== '🛍️') c.till.press(); });
+  assert.equal(one.ok, true); assert.ok(one.time < 5, `one thing takes ${one.time.toFixed(1)} s`); assert.ok(many.ok && many.time < 8, `six things take ${many.time.toFixed(1)} s`); assert.ok(fast.ok && fast.time < many.time * .62, `hurried ${fast.time.toFixed(1)} s`);
+  assert.equal(many.beeps.filter(b => b === 'beep').length, 6, 'one beep for each thing'); assert.equal(many.w.won, 1e5 - 6 * 1700, 'no bag unless asked for'); assert.ok(many.said.includes('봉투 필요하세요?') && many.said.includes('카드 앞에 꽂아 주세요'));
+  assert.ok(hypot(one.at()[0] - one.F.x, one.at()[1] - one.F.z) < .1, 'steps up to the till'); assert.equal(one.till.hands.length, 1); assert.equal(one.till.meshes.length, 0, 'the counter is clear again');
+  const bag = await shop(2, c => { if (c.till.prompt?.icon === '🛍️') c.till.press(); }); assert.equal(bag.w.won, 1e5 - 3400 - 100); assert.equal(bag.till.hands[0].need, 'grocery-bag');
+  const off = await shop(3, (c, t) => { if (t > 1) c.till.moved(); }); assert.equal(off.ok, false); assert.equal(off.w.won, 1e5, 'a step back costs nothing'); assert.equal(off.w.basket.length, 3); assert.equal(off.till.hands[0].need, 'shop-basket', 'the goods are back in the basket');
+  let after = 0; const go = await shop(3, c => { if (c.w.won < 1e5) { after++; c.till.moved(); } }); assert.equal(go.ok, true); assert.ok(after < 50, 'walking off after the payment ends it at once');
+  const poor = counter('conv', 100); poor.w.basket = [['젤리', 1200]]; let ok = null; poor.till.sale({ items: poor.w.basket.slice(), confirm: poor.pay(1200) }).then(r => { ok = r; }); await poor.run(9, () => ok === null); assert.equal(ok, false); assert.equal(poor.w.basket.length, 1); assert.equal(poor.till.busy, false);
+}
+// 4. A drink: made after it is paid, called out, picked up, carried or put on the table; paid drinks are never lost
+{
+  const order = async () => { const c = counter('cafe'); let ok = null; c.till.cafe({ name: '아메리카노', price: 3500, confirm: c.pay(3500), taken: () => c.w.taken++ }).then(r => { ok = r; }); await c.run(12, () => ok === null); assert.equal(ok, true); assert.ok(c.till.pending); assert.equal(c.till.hands[0].need, 'pager'); return c; };
+  const c = await order(), wait = await c.run(12, () => !c.till.order.ready); assert.ok(wait > 3 && wait < 9, `ready after ${wait.toFixed(1)} s`); assert.ok(c.beeps.includes('steam') && c.beeps.includes('buzz')); assert.ok(c.said.at(-1).includes('아메리카노')); assert.equal(c.till.meshes.length, 1, 'the cup stands on the counter');
+  c.till.pickup(); await c.run(2); assert.equal(c.w.taken, 1); assert.equal(c.till.hands[0].need, 'cup'); c.w.seated = true; await c.run(.2); assert.equal(c.w.served, '아메리카노'); assert.equal(c.till.hands, null);
+  const d = await order(), out = d.till.leave(); assert.equal(d.w.taken, 1, 'handed over at the door'); assert.equal(out[0].need, 'cup'); assert.equal(d.till.leave(), null);
+}
+
+// 5. A shop at noon for three minutes: people browse, take, queue and pay; nobody stands in anybody; they make room
+{
+  const citizens = Array.from({ length: 160 }, (_, i) => ({ uuid: 'c' + i, displayName: '시민' + i, age: 20 + (i * 7) % 50, sex: i % 2 ? '남자' : '여자', plan: [] }));
+  for (const kind of ['conv', 'cafe']) {
+    const room = roomOf(kind), N = { pool: () => citizens, citizens, meshes: [], guests: [], nearAv: { ownShade: true } };
+    const sp = shopPeople({ G: {}, N, room, O: room.group.position, name: '가게', kind, sk: kind, J: { ...J, crowd: { ...J.crowd, [kind]: [[0, 24, .9]], def: [[0, 24, .9]] } }, hourNow: () => 12.5, T: J.t, fmt, THREE, LAYER: 5, low: false, dayMul: 1 });
+    const F = sp.crew.F, seen = new Set(), tasks = new Set(); let close = 0, frames = 0, paid = 0, was = false;
+    for (let i = 0; i < 5400; i++) {
+      sp.update(1 / 30, 2, 2.6); if (i % 4 === 0) await tick(); const L = sp.info().list; for (const r of L) { seen.add(r[3]); assert.ok(Number.isFinite(r[5]) && Number.isFinite(r[6]), 'a place on the floor'); }
+      for (const q of N.guests) if (q.task) tasks.add(q.task); if (sp.crew.busy !== was) { was = sp.crew.busy; paid += +was; }
+      const S = L.filter(r => r[2] === 'cust' && r[4] === 'stand'); for (let a = 0; a < S.length; a++) for (let b = a + 1; b < S.length; b++) { frames++; if (hypot(S[a][5] - S[b][5], S[a][6] - S[b][6]) < .3) close++; }
+    }
+    assert.ok(seen.has('queue') && seen.has('out') && (kind === 'cafe' || seen.has('browse')), kind + ' states: ' + [...seen]); assert.ok(paid >= 3, `${kind}: ${paid} customers were served`); assert.ok(close < frames * .02, `${kind}: standing in each other ${close}/${frames}`);
+    assert.ok(tasks.size >= 3, kind + ' work seen: ' + [...tasks]);
+    // The player walks up to the counter: the place is given up and the clerk stands across and looks over
+    for (let i = 0; i < 300; i++) { sp.update(1 / 30, F.x, F.z); if (i % 4 === 0) await tick(); }
+    const near = sp.info().list.filter(r => r[2] === 'cust' && r[4] === 'stand' && hypot(r[5] - F.x, r[6] - F.z) < .45); assert.equal(near.length, 0, kind + ': nobody stands where the player stands');
+    const k = sp.crew.keeper; assert.ok(sp.crew.brewing > 0 || hypot(k.x - F.post[0], k.z - F.post[1]) < .2, kind + ': the clerk is at the till'); sp.dispose();
+  }
+}
+console.log('shop-till ok');

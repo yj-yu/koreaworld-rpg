@@ -82,7 +82,7 @@ export function soffit(kit,plan,y,tint) {
     kit.face(triangle.map(i=>[path[i].x,y,path[i].y]),tint);
 }
 
-export function shopfront(kit,site,top,{flushCap=false}={}) {
+export function shopfront(kit,site,top,{flushCap=false,cornice}={}) {
   const {face,strip,uv}=kit;
   const c=Math.cos(site.ry),s=Math.sin(site.ry);
   const {pts}=decodeChunk(readFileSync('public/chunks/c_'+site.tile+'.bin')).buildings[site.index];
@@ -120,8 +120,10 @@ export function shopfront(kit,site,top,{flushCap=false}={}) {
     }
     // On a terrace with a visible lid, meet the glass line exactly.
     // Recessed returns on the original fronts retain their 6 cm lap.
-    w.extrusion(0,len,top-.31,top,flushCap?0:-.06,.054,0x323c44,0x959da3);
+    if(!cornice)w.extrusion(0,len,top-.31,top,flushCap?0:-.06,.054,0x323c44,0x959da3);
   }
+  // A continuous mitred border can replace the separate end caps.
+  if(cornice)cornice(rim);
   kit.roof(rim,top,0x54606a);
   return {pts:ring.map(p=>p.map(v=>+v.toFixed(3))),low:4,h:top};
 }

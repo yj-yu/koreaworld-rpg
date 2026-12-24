@@ -20,6 +20,14 @@ function wall(tint, flip) {
   assert.equal(r.value.length, FACE);
   return r.value;
 }
+// Two rows of one wall become one face only when their storeys are equally high. The row above a shop front can be lower.
+for (const [mid, n] of [[53.8, 1], [52.6, 2]]) {
+  const q = (y0, y1, v) => ({ pos: [0, y0, 7, 16, y0, 7, 0, y1, 7, 16, y1, 7], uv: [0, v, 10, v, 0, v + 1, 10, v + 1] }), a = q(50, mid, 1552), b = q(mid, mid + 3.8, 1553);
+  const it = wallFaces({ pos: [...a.pos, ...b.pos], norm: Array(8).fill([0, 0, 1]).flat(), uv: [...a.uv, ...b.uv], col: Array(24).fill(.3), idx: [0, 3, 1, 0, 2, 3, 4, 7, 5, 4, 6, 7], detail: new Float32Array(8) }, null);
+  let r;
+  do r = it.next(); while (!r.done);
+  assert.equal(r.value.length / FACE, n, 'faces of two rows');
+}
 const fins = (F, x, z, range = 84) => { const out = []; faceFins(F, 0, x, z, range, (...b) => out.push(b)); return out; };
 STYLES.forEach((s, i) => {
   for (const flip of [false, true]) {
@@ -70,6 +78,20 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   assert.ok(parts(null).length < 12 && parts(door, [], false).length < 20, 'little without the door or far away');
   const board = parts(null, [[4, 1, 53.7, 54]]).filter(b => Math.abs(b[8] - .62) < .001);
   assert.ok(board.length === 2 && board.every(b => Math.abs(b[0] - 4) > b[7] / 2 + .99), 'the band leaves a name board free');
+  // a street that climbs 10 cm a metre: a level landing with steps, and one level top of the foot from pier to pier
+  const hill = lobbyWall(F, 0, x => 50 + x * .1), up = doorPlace(hill, false), on = [];
+  lobbyParts(hill, up, [], true, (...b) => on.push(b));
+  const floor = 50 + (up[0] + up[1] * .8) * .1, slab = on.find(b => Math.abs(b[9] - 1.15) < .001 && Math.abs(b[7] - up[1] * 1.6) < .01);
+  assert.ok(slab && Math.abs(slab[1] + slab[8] / 2 - floor) < .02, 'the landing is level with the highest ground at the door');
+  assert.equal(doorPlace(lobbyWall(F, 0, x => 48 + x * .28), false), null, 'no door on a street too steep for a landing');
+  const feet = on.filter(b => Math.abs(b[9] - .21) < .001);
+  assert.ok(feet.length <= 5 && feet.every(b => b[1] + b[8] / 2 > 50 + (b[0] + b[7] / 2) * .1 + .3), 'the foot covers the higher end of each piece');
+  // the lowest storey half under the ground: the door frame reaches above the band, and the band stops beside it
+  const deep = lobbyWall(F, 0, () => 52), door2 = doorPlace(deep, true), all2 = [];
+  lobbyParts(deep, door2, [], true, (...b) => all2.push(b));
+  assert.equal(door2[1], 2);
+  assert.ok(all2.some(b => b[1] + b[8] / 2 > 54.85 && Math.abs(b[0] - door2[0]) < .01), 'a lintel over the tall door');
+  assert.ok(all2.filter(b => Math.abs(b[8] - .62) < .001).every(b => Math.abs(b[0] - door2[0]) > b[7] / 2 + 1.6), 'no band across the door');
   const sh = { vertexShader: '#include <beginnormal_vertex>', fragmentShader: '#include <color_fragment>#include <roughnessmap_fragment>#include <metalnessmap_fragment>' };
   stoneSurface(sh);
   assert.ok(sh.vertexShader.includes('vStP =') && ['stoneOn = step', 'roughnessFactor = mix', 'metalnessFactor *='].every(s => sh.fragmentShader.includes(s)));

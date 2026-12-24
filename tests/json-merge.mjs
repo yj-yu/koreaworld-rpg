@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encodeHLOD } from '../src/chunk-format.js';
-import { GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, SKYLINE } from '../scripts/lib/json-merge.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, SKYLINE } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -72,5 +72,15 @@ assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('publ
     assert.equal(result.conflicts.length, 1);
     assert.equal(result.text, undefined);
   }
+}
+// Shader names line up with main's before a merge by lines; a file without one, or with one more or less, is left alone.
+{
+  const key = n => `x\nm.customProgramCacheKey = () => 'box-surface-${n}';\ny\n`;
+  assert.deepEqual(alignShaderKeys(key(9), key(8), key(12)), [key(9), key(9), key(9)]);
+  assert.deepEqual(alignShaderKeys(key(9), key(8), key(12).replace('x', 'z')), [key(9), key(9), key(9).replace('x', 'z')]);
+  assert.equal(alignShaderKeys('x\n', 'x\n', 'y\n'), null);
+  assert.equal(alignShaderKeys(key(9), key(8), key(12) + key(1)), null);
+  assert.equal(alignShaderKeys(key(9), 'x\n', key(12)), null);
+  assert.deepEqual(alignShaderKeys(key(9), key(8), key(12)), [key(9), key(9), key(9)], 'the same answer when asked again');
 }
 console.log('[PASS] json merge');

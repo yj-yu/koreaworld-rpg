@@ -1,4 +1,4 @@
-// The way between the earlier and the realistic people (public/people/switch.js): one line turns it, any failure turns it back.
+// The way between the earlier and the realistic people (public/people/switch.js): one line turns it, and after a failure they are loaded again.
 // What the running game does with it is checked by scripts/people-check.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -25,24 +25,29 @@ delete globalThis.matchMedia;
 // nobody decides on their own: every file of the game asks the switch
 for (const dir of ['../public/npc/', '../public/avatar/', '../public/people/', '../public/ui/']) for (const f of readdirSync(new URL(dir, import.meta.url))) if (f.endsWith('.js') && f !== 'switch.js') assert.ok(!/people=\[?[01]\b[^\n]*\.test\(/.test(readFileSync(new URL(dir + f, import.meta.url), 'utf8')), f + ' reads ?people itself');
 
-{ // given up once, everybody told once, also those who ask late
-  const S = await open(true); let told = 0, not = 0; S.onGiveUp(() => { throw new Error('one listener fails'); }); S.onGiveUp(() => told++); S.onGiveUp(() => not++)();
-  S.giveUp('test', new Error('x')); S.giveUp('again'); assert.deepEqual([S.wanted(), told, not], [false, 1, 0]); assert.match(S.reason(), /^test: x/); S.onGiveUp(() => told++); assert.equal(told, 2); await S.givenUp;
+{ // put away: everybody is told, also those who ask late, and told again when the people may come back; each rest is longer
+  const timers = globalThis.setTimeout, rests = []; let end = null; globalThis.setTimeout = (f, ms) => { rests.push(ms); end = f; return 0; };
+  const S = await open(true); let told = 0, not = 0, back = 0; S.onGiveUp(() => { throw new Error('one listener fails'); }); S.onGiveUp(() => told++); S.onGiveUp(() => not++)(); S.onAgain(() => back++); await S.calm();
+  S.giveUp('test', new Error('x')); S.giveUp('again'); assert.deepEqual([S.wanted(), told, not, back, S.lite()], [true, 1, 0, 0, false]); assert.match(S.reason(), /^test: x/); S.onGiveUp(() => told++); assert.equal(told, 2);
+  let free = false; const waits = S.calm().then(() => (free = true)); await null; assert.ok(!free); end(); await waits; assert.deepEqual([S.reason(), back], ['', 1]);
+  S.giveUp('test'); assert.ok(told === 4 && S.lite(), 'the second time in their light setting'); for (let i = 0; i < 4; i++) { end(); S.giveUp('test'); } assert.deepEqual(rests, [8e3, 3e4, 12e4, 3e5, 3e5, 3e5]); end();
+  // a file that is missing touches nobody else, an end of the worker everybody, other faults the third time
+  const n = rests.length, P = await open(true); for (let i = 0; i < 9; i++) P.trouble('coat', new Error('PackError coat-f.kpl 404')); P.trouble('a', new Error('odd look')); P.trouble('b', new Error('odd look')); assert.equal(P.reason(), ''); P.trouble('c', new Error('odd look')); assert.match(P.reason(), /odd look/);
+  const W = await open(true); W.trouble('worker', new Error('PackError worker')); assert.match(W.reason(), /worker/); assert.equal(rests.length, n + 2);
+  // a browser that lacks what they need: for the whole visit
+  const L = await open(true); L.giveUp('start', new Error('this device lacks x'), true); assert.ok(!L.wanted() && L.reason() && rests.length === n + 2); await L.calm();
+  globalThis.setTimeout = timers;
 }
-{ // a missing file ends it at once, other faults the third time
-  const S = await open(true); S.trouble('a', new Error('odd look')); S.trouble('b', new Error('odd look')); assert.ok(S.wanted()); S.trouble('c', new Error('odd look')); assert.ok(!S.wanted());
-  const P = await open(true); P.trouble('worker', new Error('PackError coat-f.kpl 404')); assert.ok(!P.wanted());
-}
-{ // two starts that end without a word: the earlier people for a day. A start that goes well, or an ordinary goodbye, counts for nothing
+{ // two starts that end without a word: the light setting for a day. A start that goes well, or an ordinary goodbye, counts for nothing
   const events = {}; globalThis.document = { hidden: false, addEventListener: (k, f) => (events[k] = f), removeEventListener() {} }; globalThis.addEventListener = (k, f) => (events[k] = f); globalThis.removeEventListener = () => {};
   const timers = globalThis.setTimeout; globalThis.setTimeout = f => { events.later = f; return 0; };
-  (await open(true)).starting(); (await open(true, '', true)).starting(); assert.ok(!(await open(true, '', true)).wanted(), 'a page that dies twice stays down'); assert.ok((await open(true, '?people=1', true)).wanted());
-  const now = Date.now; Date.now = () => now() + 25 * 36e5; assert.ok((await open(true, '', true)).wanted(), 'tried again the next day'); Date.now = now;
+  (await open(true)).starting(); assert.ok(!(await open(true, '', true)).lite(), 'once is not a rule'); (await open(true, '', true)).starting(); { const third = await open(true, '', true); assert.ok(third.wanted() && third.lite(), 'after two cut off visits the same people come in their light setting'); third.starting(); events.pagehide(); assert.ok((await open(true, '', true)).lite(), 'for a day, also after a visit that went well'); } assert.ok(!(await open(true, '?people=1', true)).lite()); assert.ok((await open(true, '?people=lite')).lite());
+  const now = Date.now; Date.now = () => now() + 25 * 36e5; assert.ok(!(await open(true, '', true)).lite(), 'in full again the next day'); Date.now = now;
   for (const bye of ['pagehide', 'later', 'visibilitychange']) { (await open(true)).starting(); assert.equal(kept.size, 1); document.hidden = bye === 'visibilitychange'; events[bye](); assert.equal(kept.size, 0, bye); }
   // a phone is watched as long as somebody looks at the page: its browser closes pages in the middle of play, but also while they are hidden, which is ordinary
   finger(true); delete events.later; (await open(true)).starting(); assert.equal(events.later, undefined, 'a phone is never settled'); const at = h => { document.hidden = h; events.visibilitychange(); };
   at(true); assert.equal(kept.size, 0, 'hidden'); at(false); assert.equal(kept.size, 1, 'back in play'); (await open(true, '', true)).starting(); at(true); at(false);
-  assert.equal((await open(true, '', true)).wanted(), false, 'closed twice in a row during play'); events.pagehide(); assert.equal(kept.size, 0); delete globalThis.matchMedia;
+  assert.ok((await open(true, '', true)).lite(), 'closed twice in a row during play'); events.pagehide(); assert.equal(kept.size, 0); delete globalThis.matchMedia;
   globalThis.setTimeout = timers;
 }
 { // what a device needs, and a shader that does not link
@@ -58,19 +63,14 @@ for (const dir of ['../public/npc/', '../public/avatar/', '../public/people/', '
   f = net(404, 404, 200); await assert.rejects(get('a/coat.kpl', 'blob', { ...fast, fetcher: f }), e => e.name === 'PackError' && /coat\.kpl 404/.test(e.message)); assert.equal(f.asked.length, 2);
   f = net(500, 500, 500, 500, 200); await assert.rejects(get('x', 'blob', { ...fast, fetcher: f }), /PackError x 500/);
 }
-{ // somebody on a bicycle, posed from outside, gets the earlier body: same place, same size, same pose; stepping moves it again
-  // the earlier legs are turned differently at rest: the pose must come out the same seen from the ground
-  const rig = (dots, rest = 0) => { const root = new THREE.Bone(), body = new THREE.Bone(), leg = new THREE.Bone(); root.name = 'Root'; body.name = 'Body'; leg.name = dots ? 'UpperLeg.L' : 'UpperLegL'; body.position.y = 1; leg.rotation.x = rest; root.add(body); body.add(leg); root.updateMatrixWorld(true); const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); m.bind(new THREE.Skeleton([root, body, leg])); const g = new THREE.Group(); g.add(root, m); return { obj: g, leg, body, mesh: m }; };
-  const fresh = rig(false), old = rig(true, .5); let gone = 0, steps = 0; const handle = { obj: fresh.obj, step() {}, dispose() { gone++; } }; fresh.obj.scale.setScalar(.8); fresh.obj.position.set(3, 1, 2); old.obj.scale.setScalar(.9);
-  const street = new THREE.Group(); street.add(handle.obj); standIn(THREE, handle, { obj: old.obj, step() { steps++; old.leg.rotation.x = .1; }, dispose() { gone++; } });
-  const size = new THREE.Vector3(), at = new THREE.Vector3(); fresh.leg.rotation.x = 1.2; fresh.body.position.y = .7; street.updateMatrixWorld(true); old.obj.getWorldScale(size); old.obj.getWorldPosition(at);
-  assert.ok(Math.abs(size.x - .9) < 1e-6 && at.distanceTo(new THREE.Vector3(3, 1, 2)) < 1e-6); assert.ok(Math.abs(old.leg.rotation.x - 1.7) < 1e-6 && Math.abs(old.body.position.y - .7) < 1e-6, 'the pose is taken over'); assert.ok(!fresh.mesh.visible && handle.earlier);
-  handle.step(.1); street.updateMatrixWorld(true); street.updateMatrixWorld(true); assert.ok(steps === 1 && Math.abs(old.leg.rotation.x - .1) < 1e-6, 'a step is not overwritten'); fresh.leg.rotation.x = 1; handle.step(.1); street.updateMatrixWorld(true); assert.ok(Math.abs(old.leg.rotation.x - 1.5) < 1e-6, 'a new pose from outside wins'); handle.dispose(); assert.ok(gone === 2 && !handle.obj.parent);
-}
-{ // arms that hang down at rest in one skeleton and stick out in the other point the same way afterwards
-  const arm = angle => { const names = ['Root', 'Body', 'UpperArmL', 'LowerArmL', 'WristL'], b = names.map(n => Object.assign(new THREE.Bone(), { name: n })); b.reduce((a, c) => (a.add(c), c)); b[1].position.y = 1; b[2].position.set(.2, .4, 0); b[2].rotation.z = angle; b[3].position.x = .3; b[4].position.x = .25; const g = new THREE.Group(), m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); g.add(b[0], m); g.updateMatrixWorld(true); m.bind(new THREE.Skeleton(b)); return { obj: g, b, end: () => { const v = b.map(x => x.getWorldPosition(new THREE.Vector3())); return [v[3].sub(v[2]).normalize(), v[4].sub(b[3].getWorldPosition(new THREE.Vector3())).normalize()]; } }; };
-  const a = arm(-1.2), b = arm(-.1), h = { obj: a.obj, step() {}, dispose() {} }; standIn(THREE, h, { obj: b.obj, step() {}, dispose() {} });
-  for (const [x, y] of [[0, 0], [.7, .4], [-1.1, 1.3]]) { a.b[2].rotation.set(x, y, .3); a.b[3].rotation.y = x; a.obj.updateMatrixWorld(true); const p = a.end(), q = b.end(); p.forEach((v, i) => assert.ok(v.distanceTo(q[i]) < 1e-5, `bone ${i} points elsewhere`)); }
+{ // somebody on a bicycle, posed from outside, gets a newly made body: same place, same size, same pose; stepping moves it again
+  const rig = () => { const root = new THREE.Bone(), body = new THREE.Bone(), leg = new THREE.Bone(); root.name = 'Root'; body.name = 'Body'; leg.name = 'UpperLegL'; body.position.y = 1; root.add(body); body.add(leg); root.updateMatrixWorld(true); const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); m.bind(new THREE.Skeleton([root, body, leg])); const g = new THREE.Group(); g.add(root, m); return { obj: g, leg, body, mesh: m }; };
+  const was = rig(), now = rig(); let gone = 0, steps = 0; const handle = { obj: was.obj, look: 'was', step() {}, dispose() { gone++; } }; was.obj.scale.setScalar(.8); was.obj.position.set(3, 1, 2); now.obj.scale.setScalar(.8);
+  const next = { obj: now.obj, look: 'now', step() { steps++; now.leg.rotation.x = .1; }, dispose() { gone++; } }, street = new THREE.Group(); street.add(handle.obj); assert.equal(standIn(THREE, handle, next), handle);
+  const size = new THREE.Vector3(), at = new THREE.Vector3(); was.leg.rotation.x = 1.2; was.body.position.y = .7; street.updateMatrixWorld(true); now.obj.getWorldScale(size); now.obj.getWorldPosition(at);
+  assert.ok(Math.abs(size.x - .8) < 1e-6 && at.distanceTo(new THREE.Vector3(3, 1, 2)) < 1e-6); assert.ok(Math.abs(now.leg.rotation.x - 1.2) < 1e-6 && now.body.position.y === .7, 'the pose is taken over'); assert.ok(!was.mesh.visible && now.mesh.visible && handle.earlier === false);
+  assert.equal(handle.look, 'now'); handle.look = 'other'; assert.equal(next.look, 'other', 'what else a body has comes from the new one');
+  handle.step(.1); street.updateMatrixWorld(true); street.updateMatrixWorld(true); assert.ok(steps === 1 && Math.abs(now.leg.rotation.x - .1) < 1e-6, 'a step is not overwritten'); was.leg.rotation.x = 1; handle.step(.1); street.updateMatrixWorld(true); assert.ok(Math.abs(now.leg.rotation.x - 1) < 1e-6, 'a new pose from outside wins'); handle.dispose(); assert.ok(gone === 2 && !handle.obj.parent);
 }
 console.warn = warn;
-console.log('people-switch: one line, one visit by address, and back at any fault');
+console.log('people-switch: one line, one visit by address, and loaded again after a fault');

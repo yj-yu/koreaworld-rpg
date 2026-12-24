@@ -1,16 +1,16 @@
 name: Store apps (Android, Mac, Windows)
 # 앱 껍데기 빌드. 게임 본체는 웹에서 불러오므로 게임을 고칠 때는 이 빌드가 필요 없다.
-# apps/ 가 바뀌면 빌드해 결과를 Actions 산출물로 올리고, app-v* 태그를 달면 GitHub Release에도 올린다.
+# apps/android, apps/desktop 이 바뀌면 빌드해 (apps/unreal 은 따로 검사한다) 결과를 Actions 산출물로 올리고, app-v* 태그를 달면 GitHub Release에도 올린다.
 # 서명 비밀값이 없으면 서명 없이 빌드한다 (설치 시험용).
 on:
   push:
     branches: [main]
-    paths: ['apps/**', '.github/workflows/apps.yml']
+    paths: ['apps/android/**', 'apps/desktop/**', '.github/workflows/apps.yml']
     tags: ['app-v*']
   # Compares with main, so a branch that only merges main does not build the apps again.
   pull_request:
     branches: [main]
-    paths: ['apps/**', '.github/workflows/apps.yml']
+    paths: ['apps/android/**', 'apps/desktop/**', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:

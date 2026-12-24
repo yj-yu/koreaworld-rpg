@@ -14,7 +14,7 @@ SOURCES = {  # clip: FSD50K split
     404829: 'dev', 249911: 'dev', 398699: 'dev', 398708: 'dev', 398712: 'dev', 398716: 'dev', 215137: 'dev',
     429802: 'dev', 404472: 'dev', 431902: 'dev', 430708: 'dev', 7156: 'dev', 168030: 'eval', 352961: 'dev',
     394754: 'dev', 119145: 'dev', 76007: 'dev', 55050: 'dev', 261847: 'dev', 155113: 'dev', 277011: 'dev',
-    140582: 'dev', 324311: 'dev', 219489: 'dev',
+    140582: 'dev', 324311: 'dev', 219489: 'dev', 88499: 'dev', 276505: 'dev', 276506: 'dev', 276508: 'dev',
 }
 
 
@@ -95,3 +95,7 @@ if __name__ == '__main__':
     put('boat_horn', raw(261847, 70), peak_db=-5, fade=.05)
     # Extractor fan of a kitchen, for alleys behind restaurants
     loop('fan', cut(raw(219489, 50), 6, 13), .8, 48)
+    # Loose things in the street
+    for i, clip in enumerate((276505, 276506, 276508)):
+        put(f'can_{i + 1}', tail(onset(raw(clip, 200)), .1), peak_db=-6, fade=.004, rate=64)
+    takes('ball', raw(88499, 40), 1, .4, .05, -4)

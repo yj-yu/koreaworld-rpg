@@ -43,15 +43,18 @@ As of 2026-12-21, the scope is the whole game. Beon is the river regression site
 | 지형, 도로, 일반 건물 / Terrain, roads, ordinary buildings | `pc:sync`가 같은 원본에서 다시 변환 / Converted again from the same source by `pc:sync` |
 | 랜드마크와 큰 건물 1,959곳 / 1,959 landmarks and large buildings | 같은 모델과 위치로 변환. 새 공용 그림은 `tools/pc/hero-images.mjs`에 등록 / Same models and places. Register a new shared picture in `tools/pc/hero-images.mjs` |
 | 차와 시민의 움직임, 날씨, 임금, 저장 / Traffic, citizen movement, weather, pay, saves | 개발 연결이 게임 코드를 그대로 실행 / The development link runs the game's own code |
-| 실사풍 시민과 아바타 (`public/people`) / Realistic citizens and avatar | 아직 안 이어짐. PC는 이전 시민 모델을 씀 / Not connected. The PC version still uses the earlier citizen models |
-| 가까운 외벽의 깊이, 거리 시설물의 낡은 표면, 새 가로수 / Facade depth, worn street furniture, new street trees | PC 도구에 이 모듈을 읽는 코드가 없음. 화면 확인 필요 / No PC tool reads these modules. Check on screen |
+| 가까운 시민과 플레이어의 실사풍 외형 (`public/people`) / Realistic look of nearby citizens and the player | `tools/pc/world/person.mjs`가 웹과 같은 팩과 옷차림으로 몸, 옷, 머리카락과 기록된 걸음을 변환. 예전 시민은 PC에서 쓰지 않는다. 만들 수 없는 옷은 저장된 옷이나 기본 옷으로 바꾼다 / Bodies, clothes, hair and recorded walks are converted from the browser's own packs and wardrobe. The earlier characters are gone from the PC version. A garment that cannot be built gives way to the saved or the plain clothes |
+| 멀리 있는 시민 / Citizens further away | 실사풍 (`tools/pc/world/passer.mjs`, 종류마다 한 사람을 구움, 언리얼 화면은 미확인) / Realistic (one baked person per kind, not yet seen in Unreal) |
+| 나무 / Trees | 실제 가지와 껍질, 철에 맞는 잎 (`tools/pc/world/tree-art.mjs`, 언리얼 화면은 미확인). 잎은 팩을 만든 날의 서울 날짜를 따름 / Real branches, bark and leaves of the season (not yet seen in Unreal). The leaves follow the Seoul date on which the pack is made |
+| 거리 시설물의 낡은 표면 / Worn street furniture | 모델 153개에 녹, 빗물 자국, 먼지와 밑동 때 (`tools/pc/world/wear-art.mjs`, 언리얼 화면은 미확인) / Rust, rain streaks, dust and dirt on 153 models (not yet seen in Unreal) |
+| 가까운 외벽의 깊이 / Facade depth | 웹과 같은 벽 종류, 색, 창 크기로 창을 벽 안쪽에 그림 (`tools/pc/world/facade-finish.mjs`, `KoopMaterials.h`, 언리얼 화면은 미확인) / Windows sit back in the wall with the browser's wall classes, colours and opening sizes (not yet seen in Unreal) |
 
 ### 다음 순서 / Next steps
 
 1. 언리얼이 설치된 기기에서 `prepare.py evaluate`를 한 번 실행해 실제 화면과 속도를 남긴다. / Run `prepare.py evaluate` once on a machine with Unreal and keep its pictures and frame times.
-2. 실사풍 시민을 잇는다. `public/people-packs`를 읽는 변환기를 `tools/pc`에 두고, 몸과 옷의 원본은 하나로 유지한다. 움직임은 지금의 개발 연결로 보낸다. / Connect the realistic people. Read `public/people-packs` in a converter under `tools/pc`, keep one source for bodies and clothes, and send movement through the present link.
-3. 외벽 깊이, 낡은 표면과 가로수는 웹 셰이더를 옮기지 않고 원본 값과 그림을 넘겨 언리얼 재질로 그린다. / For facades, wear and trees, pass the source values and pictures and draw them with Unreal materials. Do not port the web shaders.
-4. 하루 한 번 최신 `main`에서 `pc:sync -- --target unreal`과 `pc:source:check`를 돌려 끊긴 곳을 바로 찾는다. / Run `pc:sync -- --target unreal` and `pc:source:check` on the latest `main` once a day to find breaks early.
+2. 사람을 더 다듬는다. 멀리 있는 시민은 종류마다 얼굴과 옷 모양이 하나이고 색만 다르며, 눈을 깜빡이거나 웃지 않고, 긴 치마와 외투가 없다. 가까운 인물은 머리카락이 머리와 함께만 움직이고, 부드러운 머리끝, 치아, 모공과 옷감 무늬가 빠져 있다. 머리카락의 밝기는 눈으로 맞춘 추정값이다. / Refine the people. Citizens further away share one face and cut of clothes per kind and differ in colour; they do not blink or smile, and none wears a long skirt or coat. Up close, hair only follows the head, and soft hair tips, teeth, pores and weave are left out. The brightness of hair is an estimate by eye.
+3. 외벽의 창 깊이는 셰이더가 그리므로 건물 윤곽은 평평하고, 깊은 창에 햇빛 그림자가 지지 않는다. 층마다 다른 사무실 물건과 뒤쪽 벽의 얼룩은 아직 없다. 나무와 시설물은 종류마다 모양과 자국이 하나다. 플라타너스와 벚나무 구분, 큰길의 조사된 가로수 줄, 코드로 만든 시설물(가로등 기둥, 신호등, 벤치)은 아직 넘어가지 않는다. / The wall shader draws the depth of the windows, so the outline of a building stays flat and the sun casts no shadow into the recess. Things standing in office windows and stains on blank walls are still missing. Trees and furniture have one shape and one wear pattern per kind. Plane and cherry trees, the surveyed rows along wide roads, and furniture made in code (lamp posts, signals, benches) do not reach Unreal yet.
+4. 매일 밤 `Full regression`이 `tests/pc-full-pack.mjs`로 언리얼 팩 전체를 다시 만들어 끊긴 곳을 찾고, `tests/pc-source-replay.mjs`로 원본을 재생해 비교한다. / Every night `Full regression` rebuilds the whole Unreal pack with `tests/pc-full-pack.mjs` to find breaks, and replays the source with `tests/pc-source-replay.mjs`.
 
 ## Replay
 
@@ -64,7 +67,7 @@ npm run test:pc-detail
 npm run test:pc-city -- --place seoul --profile ultra --crossings
 npm run test:pc-city -- --place busan --profile ultra
 npm run test:pc-minds
-node tests/pc-tailoring.mjs
+node tests/pc-people.mjs
 npm run test:pc-outfit -- --all --sanitize
 npm run test:pc-expression
 npm run pc:sync -- --target unreal
