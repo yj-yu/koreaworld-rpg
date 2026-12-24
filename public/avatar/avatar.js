@@ -739,9 +739,9 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (!player?.body || !fit || !canvas.width || !renderer?.getContext) return;
     if (portraitProfile !== p || portrait?.width !== canvas.width || portrait?.height !== canvas.height) {
       await warm(THREE, renderer, player.body); if (p !== prof) return realPhoto(canvas, renderer);
-      const game = globalThis.__game;
-      const take = () => p === prof && player?.body && fit.still(player.body, () => photograph(THREE, renderer, player.body, canvas, { view: 'id', background: 0xbad0df }));
-      const image = await (game?.renderer === renderer && game.takePortrait ? game.takePortrait(take) : take());
+      const game = globalThis.__game, deferRead = game?.renderer === renderer && game.takePortrait;
+      const take = () => p === prof && player?.body && fit.still(player.body, () => photograph(THREE, renderer, player.body, canvas, { view: 'id', background: 0xbad0df, deferRead }));
+      const image = await (deferRead ? deferRead(take) : take());
       if (p !== prof) return realPhoto(canvas, renderer);
       if (!image) return;
       portrait = image; portraitProfile = p;

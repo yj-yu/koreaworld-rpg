@@ -49,7 +49,7 @@ export async function warm(T, renderer, actor, most = 4000) {
 }
 
 // actor: what stage.solo() or makeDouble(raw, { alone: true }) gives. It must not be in the game's scene.
-export function photograph(T, renderer, actor, canvas, { view = 'half', background = null, yaw = VIEWS[view].yaw || 0 } = {}) {
+export function photograph(T, renderer, actor, canvas, { view = 'half', background = null, deferRead, yaw = VIEWS[view].yaw || 0 } = {}) {
   const V = VIEWS[view], width = canvas.width, height = canvas.height, ctx = canvas.getContext('2d'); if (!ctx || !width || !height) return null;
   const scene = new T.Scene(), obj = actor.obj, was = { parent: obj.parent, yaw: obj.rotation.y, at: obj.position.clone(), seen: unveil(obj) }, image = ctx.createImageData(width, height);
   const old = renderer.getRenderTarget(), auto = renderer.autoClear;
@@ -65,7 +65,7 @@ export function photograph(T, renderer, actor, canvas, { view = 'half', backgrou
     // Strands of hair leave their own coverage in the alpha of the target, so it cannot tell what is see-through. Without a
     // background the picture is taken before black and before white instead: where both agree there is somebody.
     renderer.autoClear = true; renderer.setRenderTarget(target);
-    const take = colour => { scene.background = new T.Color(colour); renderer.clear(); renderer.render(scene, cam); return readTarget(renderer, target, W, H, new Uint8Array(W * H * 4)); };
+    const take = colour => { scene.background = new T.Color(colour); renderer.clear(); renderer.render(scene, cam); return readTarget(renderer, target, W, H, new Uint8Array(W * H * 4), deferRead); };
     return whenRead([take(background ?? 0x000000), background == null ? take(0xffffff) : null], (dark, light) => {
       const out = image.data, all = k * k;
       for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {

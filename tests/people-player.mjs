@@ -6,6 +6,7 @@ import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, gesture, at } from '../public/people/gestures.js';
 import { prop } from '../public/people/props.js';
+import { readTarget } from '../public/ui/read-target.js';
 import { holdStill, unveil } from '../public/ui/people-photo.js';
 import { MOVES, HOME, STROKE, createStroke } from '../public/people/player-moves.js';
 
@@ -38,6 +39,65 @@ each((p, pose) => { for (const [n, depth, top] of [['breaststroke_swim', sink[1]
 
 // The profile picture is not taken in the middle of a blink, and afterwards the person blinks again
 { const life = [.1, 0, .5, 1], face = { uniforms: { uLife: { value: life } }, lively(k) { life[3] = k; } }, wake = holdStill(face); assert.equal(life[3], 0); wake(); assert.deepEqual(life, [.1, 0, .5, 1]); holdStill(undefined)(); }
+
+// Regular stills remain synchronous. WebGPU owns its readback even for the ID.
+{
+  const out = new Uint8Array(4), unexpected = () => assert.fail('unexpected deferred read');
+  const gl = { createBuffer: () => null, fenceSync: unexpected, getBufferSubData: unexpected,
+    readPixels(...args) { args.at(-1).fill(42); } };
+  const renderer = { setRenderTarget() {}, getContext: () => gl };
+  assert.equal(readTarget(renderer, {}, 1, 1, out), out);
+  assert.equal(out[0], 42);
+  assert.equal(readTarget(renderer, {}, 1, 1, out, unexpected), out);
+  renderer.readStill = async () => out;
+  renderer.getContext = unexpected;
+  assert.equal(await readTarget(renderer, {}, 1, 1, out, unexpected), out);
+}
+
+// Only ID photos opt into the deferred pixel transfer. Release the binding
+// before the next world draw, including during retries and on errors.
+for (const mode of ['ready', 'timeout', 'lost', 'error']) {
+  const queue = [], out = new Uint8Array(4), freed = [];
+  let bound = null, polls = 0, reads = 0;
+  const gl = {
+    PIXEL_PACK_BUFFER: 1, TIMEOUT_EXPIRED: 2,
+    createBuffer: () => 'pixels', fenceSync: () => 'fence', flush() {},
+    deleteBuffer: b => freed.push(b), deleteSync: s => freed.push(s),
+    bindBuffer(t, b) { assert.equal(t, 1); bound = b; },
+    bufferData(t, n) { assert.equal(n, out.length); },
+    readPixels(...args) { assert.equal(bound, 'pixels'); assert.equal(args.at(-1), 0); },
+    isContextLost: () => mode === 'lost',
+    clientWaitSync(s, flags, wait) {
+      assert.deepEqual([s, flags, wait], ['fence', 0, 0]);
+      return ++polls === 1 || mode === 'timeout' ? this.TIMEOUT_EXPIRED : 3;
+    },
+    getBufferSubData(t, offset, dst) {
+      assert.equal(bound, 'pixels'); reads++;
+      if (mode === 'error') throw Error('read failed');
+      dst.set([7, 9, 10, 255]);
+    },
+  };
+  const defer = fn => new Promise((resolve, reject) => queue.push(() => {
+    try { resolve(fn()); } catch (e) { reject(e); }
+  }));
+  const renderer = { setRenderTarget() {}, getContext: () => gl };
+  const shot = readTarget(renderer, {}, 1, 1, out, defer);
+  assert.equal(bound, null); assert.equal(reads, 0);
+  let turns = 0;
+  while (queue.length) {
+    assert.ok(++turns <= 6);
+    queue.shift()();
+    assert.equal(bound, null);
+  }
+  if (mode === 'lost' || mode === 'error') await assert.rejects(shot, /Context lost|read failed/);
+  else {
+    assert.equal(await shot, out);
+    assert.deepEqual([...out], [7, 9, 10, 255]);
+    assert.equal(turns, mode === 'timeout' ? 6 : 2);
+  }
+  assert.equal(reads, mode === 'lost' ? 0 : 1);
+  assert.deepEqual(freed, ['fence', 'pixels']);
+}
 
 // 3. a stroke never jumps back when swim.js starts its phase over
 { const s = createStroke(); let last = 0, ph = 0; for (let i = 0; i < 400; i++) { ph = (ph + .017) % 1; const n = s(ph); assert.ok(n >= last && n - last < .03, 'the stroke jumps'); last = n; } assert.ok(Math.abs(last - 6.8) < .1); assert.ok(STROKE.crawl > 1 && STROKE.breaststroke > 1); }
