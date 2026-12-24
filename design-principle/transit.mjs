@@ -199,11 +199,17 @@ export async function run({ page, device, url, side, capture }) {
     const bus = g.traffic.agents.find(a => a.isBus && !a.off);
     if (!bus) throw Error('Missing bus for the arrival board');
     const { active, respawn, showNo, showName, motion } = bus;
+    const x = motion[4], z = motion[6];
     try {
       Object.assign(bus, { active: true, respawn: 0, showNo: '', showName: '시내버스 (노선 추정)' });
-      bus.motion = [0, 0, 0, 0, -459, 0, 1222.7, 1, 0];
+      motion[4] = -459;
+      motion[6] = 1222.7;
       await ci.run({ kind: 'bus', s: { name: '서울역버스환승센터' }, x: -454, z: 1222.7 });
-    } finally { Object.assign(bus, { active, respawn, showNo, showName, motion }); }
+    } finally {
+      motion[4] = x;
+      motion[6] = z;
+      Object.assign(bus, { active, respawn, showNo, showName });
+    }
   });
   const nearby = page.locator('.ci-panel .ci-sub').filter({ hasText: '시내버스 (노선 추정)' });
   await nearby.scrollIntoViewIfNeeded();

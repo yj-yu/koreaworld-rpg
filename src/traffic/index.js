@@ -1622,7 +1622,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // A bus took e.rt, the first route planned through the edge, at spawn and whenever it was off its route, so the first routes drew
   // every bus and a later route sharing their streets ran none (Ulsan 시청앞, route 9: no bus in 6 min; tests/korea-bus-shelters.mjs).
   // bus line number and name of its route (V36: N / 심야 on a night line during night service)
-  function busLine(ag, e) { const r = e.kr ? krR[ag.krt] : ag.l0, nl = e.kr && nbOn && krNR?.has(ag.krt) ? RX.nightLine(r) : r; ag.lineNo = nl?.no || ''; ag.lineName = nl?.name || ''; ag.headwayMin = e.kr && !nbOn && RX?.busHeadway ? RX.busHeadway(r?.headwayMin || 0, rushH, RX.weekdayNow?.(), plK**.5) : r?.headwayMin || 0;
+  function busLine(ag, e) {
+    // Seoul fleet slots carry an example route for the default interval.
+    // Wait for street-traffic to match this spawn to nearby stops.
+    const r = e.kr ? krR[ag.krt] : ag.l0;
+    const nl = !e.kr ? null : nbOn && krNR?.has(ag.krt) ? RX.nightLine(r) : r;
+    ag.lineNo = nl?.no || '';
+    ag.lineName = e.kr ? nl?.name || '' : '시내버스 (노선 추정)';
+    ag.headwayMin = e.kr && !nbOn && RX?.busHeadway ? RX.busHeadway(r?.headwayMin || 0, rushH, RX.weekdayNow?.(), plK**.5) : r?.headwayMin || 0;
     // [BLDG-A] V38 player-facing label (regional: no estimate words; Seoul: none, so the shown label is lineNo / lineName, which street-traffic may renumber)
     const sh = e.kr && RX?.routeShow ? (nl !== r ? RX.nightShow(r) : RX.routeShow(r)) : null; ag.showNo = sh?.no; ag.showName = sh?.name;
   }
@@ -3332,7 +3339,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     nbOn = krN > 0 && !!krNR?.size && !!RX?.nightBus?.(rushH);
     // line numbers follow the service: buses already on a night line when it starts or ends, or when the night lines are planned again
     // the bus the player rides keeps its label (the boarding toast and the ride card name it)
-    if (nbOn !== nbWas) { nbWas = nbOn; for (const a of agents) if (a.isBus && a.active && a.edge && a !== ridingAgent) busLine(a, a.edge); }
+    if (nbOn !== nbWas) { nbWas = nbOn; for (const a of agents) if (a.isBus && a.active && a.edge?.kr && a !== ridingAgent) busLine(a, a.edge); }
     // Update once per service change, including the half-hour start and
     // weekend overrides. Don't turn off a nearby bus just for its slot ID.
     const limit = !north && krN && !nbOn && rushH === rushH && RX?.setDayRoster ? RX.busesOut(busN,rushH,wd,plK**.5) : -1;

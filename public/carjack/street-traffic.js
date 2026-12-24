@@ -202,15 +202,13 @@ export function createStreetTraffic() {
       uturns.set(ag, { e, p, n: ag.spawnN });
     }
   }
-  // 실제 노선 번호: 버스가 새로 나타나거나 1.5 km 넘게 옮겨질 때마다 그 자리 300 m 안(없으면 800 m) 정류장들의 OSM route_ref(public/busb, bus-boards와 같은 타일) 중
-  // 차체 색에 맞는 노선을 고른다. 파랑 간선(3자리), 빨강 광역(9xxx, M), 초록 지선(4자리, 마을버스). 색은 src/traffic/index.js가 같은 칸 나눔으로 칠한다.
-  // 노선 이름 대신 종류(간선, 지선 등)를 붙인다. 배차 간격은 원래 추정값 그대로. 근처에 맞는 노선이 없으면 원래 번호를 둔다.
+  // 서울 버스는 새로 나타날 때 번호를 비운다. 방향이 맞는 앞쪽 정류소나
+  // 250 m 안의 정류소에서 운행 중인 노선을 차체 색에 맞춰 찾는다.
+  // 서울 BIS 자료가 없으면 OSM 정류소의 route_ref를 쓴다.
   let rtIdx = null, rtAsk = 0;
   const RT = {}, RTT = new Map();
   const RCAT = [[/^\d{3}$/, '간선'], [/^(9\d{3}|M\d+)$/, '광역'], [/^([1-8]\d{3}|[가-힣]+\d+[가-힣A-Z]?)$/, '지선']];
   const catOf = ag => ag.kind === 'blueBus' ? (ag.slot < 4 ? 0 : 1) : ag.kind === 'greenBus' ? 2 : -1;
-  // 서울 BIS 실제 노선(public/data/seoul-bus-real.json, journey/seoul-transit-core.js)이 있으면 그것을 먼저 쓴다: 300 m(없으면 800 m) 안 정류소를
-  // 실제로 지나는 노선 중 차체 색이 맞는 것, 이름은 종류(간선, 지선 등), 배차 간격은 그 노선의 실제 배차(분). 없으면 아래 OSM route_ref 로
   const COLC = { blue: 0, red: 1, green: 2 };
   let RB = null, rbAsk = 0;
   // 번호판을 읽을 수 있는 거리에서는 번호를 바꾸지 않는다. 방금 내린 470번이 눈앞에서 212번이 되었다

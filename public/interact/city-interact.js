@@ -1239,13 +1239,17 @@ export async function createCityInteract(g) {
       for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !ag.off && !(ag.respawn > 1)) {
         const M = ag.motion, dx = c.x - M[4], dz = c.z - M[6], d = hypot(dx, dz);
         if (d >= 900 || d > 30 && dx * M[7] + dz * M[8] < 0) continue;
-        const line = String(ag.showNo ?? ag.lineNo ?? '').trim();
-        const o = near.get(line); if (!o || d < o[0]) near.set(line, [d, ag]);
+        const arrival = {
+          d, no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName,
+          m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!regionSido(c), J.taxiSpeed),
+        };
+        const line = String(arrival.no ?? '').trim();
+        const prev = near.get(line);
+        if (!prev || d < prev.d) near.set(line, arrival);
       }
-      for (const [no, [d, ag]] of near) {
+      for (const [no, { d, name, m }] of near) {
         rows.push([d, say(no ? T.busEta : T.busEtaUnnumbered, {
-          no: label(no), name: label((ag.showName ?? ag.lineName) || T.busEstimated),
-          m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!regionSido(c), J.taxiSpeed), d: Math.round(d),
+          no: label(no), name: label(name || T.busEstimated), m, d: Math.round(d),
         })]);
       }
       rows.sort((a, b) => a[0] - b[0]);

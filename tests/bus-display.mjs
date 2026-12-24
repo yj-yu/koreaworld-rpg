@@ -70,6 +70,22 @@ try {
     assert.deepEqual([20, 70].map(shown), [[0,1,0,0], [0,0,0,1]]);
     sun.castShadow = true;
   }
+  // A slot's example route is unrelated to the street where it spawns.
+  // Exercise both first placement and reuse before street traffic assigns a line.
+  for (const x of [220, -270]) {
+    st.pos.x = x;
+    tr.onTeleport(st.pos);
+    tr.update(.016, st.pos, null);
+    const fresh = tr.agents.filter(a => a.isBus && a.active && a.l0?.no);
+    assert.ok(fresh.length);
+    for (const bus of fresh) {
+      assert.equal(bus.showNo ?? bus.lineNo, '', 'wait for a local route before showing a number');
+      assert.equal(bus.showName ?? bus.lineName, '시내버스 (노선 추정)');
+      bus.lineNo = '103';
+      bus.lineName = '간선';
+    }
+  }
+  st.pos.x = 0;
   let disposed=0;
   texture.addEventListener('dispose',()=>disposed++);
   tr.dispose();

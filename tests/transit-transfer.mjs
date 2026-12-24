@@ -77,6 +77,9 @@ assert.equal((eta.match(/101번/g) || []).length, 1, '노선마다 한 줄'); as
     ci.close();
     return rows;
   };
+  // The visible regional label can differ from the data ID at night.
+  tr.agents = [{ ...bus0('심야 추정 2', 5, 0, 1, 0), showNo: 'N2', lineName: '서면 (추정)', showName: '심야 서면' }];
+  assert.ok((await panel()).includes('N2번 심야 서면, 약 1분 뒤 도착 (5m)'));
   const unknown = { ...bus0('5515', 5, 0, 1, 0), showNo: '', showName: '시내버스 (노선 추정)' };
   tr.agents = [unknown, { ...bus0(0, 10, 0, 1, 0), showName: '지선' }, { ...bus0('종로01', 15, 0, 1, 0), showName: '마을' }];
   assert.deepEqual((await panel()).slice(-3), [
