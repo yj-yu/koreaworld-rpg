@@ -705,9 +705,9 @@ No shop is named.
 
 Culture Station Seoul 284 and Seoul Station come from the [generator](../scripts/blender/station_seoul.py) and its [relief pass](../scripts/blender/station_seoul_relief.py): granite courses, quoins, window dressings, eaves brackets, dome lantern, glazing rails and point fittings, podium piers, an outdoor escalator, the west entrance and a covered walk. Sizes and the placing of these features are estimates.
 
-왕십리역 근접 모델은 삼각형 19,576개, 4회 그리기입니다. 상가 전면의 석재 기둥과 굽도리, 유리 앞 멀리언과 문 손잡이, 회랑 아치의 깊이, 루버 날개, 옥상 냉각기와 난간을 형상으로 만들었습니다. 청량리역 전면은 삼각형 18,474개, 6회 그리기이며, 곡면 상업동 1층 상가와 외벽 줄눈, 역사 유리벽의 깊은 멀리언과 출입구 기둥을 더했습니다. 두 모델의 치수와 창 배치는 추정이고 상호는 넣지 않았습니다.
+왕십리역 근접 모델은 삼각형 19,280개, 4회 그리기입니다. 상가 전면의 석재 기둥과 굽도리, 유리 앞 멀리언과 문 손잡이, 회랑 아치의 깊이, 루버 날개, 옥상 냉각기와 난간을 형상으로 만들었습니다. 청량리역 전면은 삼각형 22,840개, 6회 그리기이며, 곡면 상업동 1층 상가와 외벽 줄눈, 역사 유리벽의 깊은 멀리언과 출입구 기둥을 더했습니다. 두 모델의 치수와 창 배치는 추정이고 상호는 넣지 않았습니다.
 
-The Wangsimni near model has 19,576 triangles in 4 draws. Stone piers and plinths, mullions and door hardware, arcade reveals, louvre blades, rooftop chillers and rails are modelled. The Cheongnyangni frontage has 18,474 triangles in 6 draws, with a street storey and cladding ribs on the curved commercial wing, deep mullions and entrance columns on the station. Dimensions and window layouts are estimates. No shop names appear.
+The Wangsimni near model has 19,280 triangles in 4 draws. Stone piers and plinths, mullions and door hardware, arcade reveals, louvre blades, rooftop chillers and rails are modelled. The Cheongnyangni frontage has 22,840 triangles in 6 draws, with a street storey and cladding ribs on the curved commercial wing, deep mullions and entrance columns on the station. Dimensions and window layouts are estimates. No shop names appear.
 
 고가 철도와 고가역 (`public/props-ext/rail-viaduct.js`, `railways.js`가 실행 중에 생성, CC-BY-SA-4.0): 나란한 고가 선로를 한 상판으로 잇고, 중앙분리대 T형 교각 또는 문형 교각, 받침, 방호벽, 난간, 방음벽, 케이블 트로프, 승강장 지붕과 트러스, 스크린도어, 바깥벽을 기존 선로 메시 하나에 넣는다. 선로와 승강장 위치는 OSM(ODbL). 교각 형식과 간격(약 25 m), 방음벽 구간, 지붕, 스크린도어 치수는 추정이다.
 
@@ -715,7 +715,7 @@ Elevated railways and stations (`public/props-ext/rail-viaduct.js`, generated at
 
 #### Suseo Station / 수서역
 
-[Suseo Station / 수서역](../scripts/blender/gen_suseo_station.py): `suseo-station.glb`. Plan: OpenStreetMap contributors (chunk 22,17 building 61). [Construction paper](https://koreascience.kr/article/JAKO201658851733393.pdf): three storeys, highest point 19.05 m, random water drop pattern. [2012 competition text](https://architect-1.blogspot.com/2015/07/architecture-competition-annual-2012.html): aluminium panels, coloured low-e glass, one sloping roof. One sweeping roof over a set-back glazed hall, fork columns, two entrances with doors and canopies, a drop-off shelter. No photograph was opened: roof curve, eaves, doors, drop positions, shelter and lights are estimates. Re-register with `node scripts/register-suseo-station.mjs`.
+[Suseo Station / 수서역](../scripts/blender/gen_suseo_station.py): `suseo-station.glb`. Plan: OpenStreetMap contributors (chunk 22,17 building 61). [Construction paper](https://koreascience.kr/article/JAKO201658851733393.pdf): three storeys, highest point 19.05 m, random water drop pattern. [2012 competition text](https://architect-1.blogspot.com/2015/07/architecture-competition-annual-2012.html): aluminium panels, coloured low-e glass, one sloping roof. A folded roof and a lawn roof (see below) over a set-back glazed hall, fork columns, two entrances with doors and canopies, a drop-off shelter. No photograph was opened: roof curve, eaves, doors, drop positions, shelter and lights are estimates. Re-register with `node scripts/register-suseo-station.mjs`.
 
 하나로 이어진 큰 지붕 아래 유리 대합실, 두 갈래 기둥, 문과 캐노피가 있는 출입구 두 곳, 하차장 캐노피를 만들었습니다. 층수와 최고 높이 19.05 m, 물방울 무늬는 공사 논문을 따랐고, 지붕 곡선, 처마, 문, 물방울 자리, 하차장, 조명은 추정입니다.
 
@@ -727,6 +727,47 @@ Elevated railways and stations (`public/props-ext/rail-viaduct.js`, generated at
 
 After a rebuild of any of these three models run `node scripts/fold-landmark-draws.mjs <glb>` and then the watermark step: it folds the materials into two draws. 세 모델은 다시 만든 뒤 이 스크립트로 재질을 두 번의 그리기로 접고 워터마크를 넣습니다.
 
+#### Stations checked against satellite photographs / 위성사진과 대조한 역
+
+수서, 왕십리, 청량리역을 위성 사진(Esri World Imagery, 열람만)과 대조해 고쳤습니다. 수서역 지붕은 남쪽의 접힌 흰 금속판과 북쪽의 잔디 지붕, 낮은 설비 지붕으로 바꿨고(삼각형 12,543개, 2회 그리기), 왕십리역은 사진에 없는 둥근 중앙 지붕을 없애고 트러스 유리 지붕을 얹은 높은 흰 건물, 옥상 주차장, 부속동과 타원형 경사로로 다시 지었습니다(19,280개, 4회). 청량리역 옥상에는 정원, 긴 검은 지붕의 홀, 원형 구조물, 유리 지붕과 주차면을 놓았습니다(광장 가구까지 22,840개, 6회). 위치와 배치는 위성 사진에서, 높이와 입면은 추정입니다.
+
+Suseo, Wangsimni and Cheongnyangni stations were corrected against the satellite photograph (Esri World Imagery, viewed only). Suseo now has the folded pale metal roof in the south, the lawn roof in the north and low plant decks (12,543 triangles, 2 draws). Wangsimni lost a rounded central roof that does not exist and gained the tall white block under a trussed glass roof, the car deck, the annex and the oval ramp (19,280, 4 draws). Cheongnyangni has its roof garden, long dark hall, round drum, glazed strip and car park (22,840 with the square, 6 draws). Places and layout come from the photograph. Heights and elevations are estimates.
+
+Yeongdeungpo Station / 영등포역:
+The roof garden, slatted pergola, rounded terrace, stair head and rear plant slab follow the plan seen in Esri World Imagery (viewed December 2026). Their heights and planting are estimates. 옥상 정원과 목재 퍼걸러, 둥근 쉼터, 계단실, 뒤쪽 설비동의 배치는 Esri World Imagery(2026년 12월 열람)를 눈으로 대조했고 높이와 나무는 추정입니다.
+
+Yongsan Station:
+The southwest mall block has a wide field of blue grey metal panels, a tan crown with a long louvre and a blank display, and the drum has pale blue glass with light floor bands, after a Korea Tourism Organization photograph dated December 2009 (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=83de588d-9751-4c83-bab6-7a33397e3156). The pale drum dome follows Esri World Imagery (viewed December 2026). Panel module, depths and the display position are estimates.
+용산역 남서쪽 상가 건물의 회청색 금속판 외벽, 긴 환기창이 있는 황갈색 상부, 빈 전광판과 원통형 건물의 옅은 푸른 유리, 밝은 층 띠는 2009년 12월 한국관광공사 사진을 참고했습니다. 원통형 건물의 밝은 지붕은 Esri World Imagery(2026년 12월 열람)와 대조했습니다. 판의 크기와 깊이, 전광판 위치는 추정입니다.
+
+Seoul Station:
+The vault behind the entrance is replaced by flat roof parking and a crescent roof over the concourse to the south, as seen in Esri World Imagery (viewed December 2026). Heights, struts and cars are estimates.
+서울역 대합실 뒤의 둥근 지붕을 Esri World Imagery(2026년 12월 열람)에서 보이는 옥상 주차장과 남쪽의 초승달 지붕으로 바꿨습니다. 높이와 받침, 차는 추정입니다.
+
+#### 서울역과 청량리역 앞 광장 / Squares in front of Seoul and Cheongnyangni stations
+
+서울역 광장에 네 칸 흰 지붕(약 7 x 25 m), 택시 승강장 섬의 긴 지붕과 대기 난간, 의자, 화단, 환기구와 차로 가장자리 볼라드를, 청량리역 광장에 목재 그늘막, 북쪽 가장자리 화단과 등주를 더했다. 놓인 자리와 윤곽은 위성사진(Esri World Imagery, 2026년 12월에 봄)을 눈으로 읽었고, 높이와 기둥, 의자, 색, 볼라드와 등주는 추정이다. 지붕의 실제 용도도 위성사진만으로는 확인하지 못했다. `scripts/fit-station-forecourts.mjs`가 기존 GLB의 메시에 합쳐 그리기 호출은 그대로다.
+
+The Seoul Station square gains a white canopy in four bays (about 7 x 25 m), the long roof of the taxi rank island with queue rails, benches and hedges, a vent block and kerb bollards. The Cheongnyangni square gains a timber pergola, planting along its curved north edge and lamp masts. Plan positions and outlines were read by eye from a satellite view (Esri World Imagery, seen in December 2026). Heights, columns, benches, colours, bollards and lamps are estimates, and the satellite view does not settle what each roof is used for. `scripts/fit-station-forecourts.mjs` merges everything into meshes the two GLBs already draw, so the draw calls are unchanged.
+
+#### Bus terminals checked from above / 위성사진으로 맞춘 버스터미널
+
+Esri World Imagery를 눈으로만 대조해 세 터미널을 고쳤습니다. 서울고속버스터미널은 붉은 간판탑을 실제 자리인 남쪽 끝 돌출부로 옮기고, 꼭대기 층을 옥상 정원 사이의 얇고 긴 건물로 바꿨습니다. 동서울종합터미널은 끊기지 않는 흰 띠와 띠창, 초록 방수 옥상으로, 서울남부터미널은 옅은 파란색 금속 박공지붕과 더 낮은 승차장 동으로 바꿨습니다. 높이, 창 나눔, 간판 크기와 위치, 옥상 설비 크기는 추정값입니다. 사진은 저장소에 없습니다.
+
+The three Seoul terminals were corrected by eye against Esri World Imagery. The express terminal's red sign tower now stands on the south projection, and its top storey is a long thin slab between roof gardens. Dong Seoul has unbroken white bands, ribbon windows and a green waterproofed roof. Nambu has a pitched roof of light blue metal and a lower strip of gates. Heights, window modules, sign sizes and places, and roof plant sizes are estimates. No imagery is stored in the repository.
+
+#### Gimpo Airport / 김포국제공항
+
+**김포국제공항 국내선 청사와 관제탑** (`gimpo-airport.glb`, `scripts/blender/gen_hero_gimpo_airport.py`, CC-BY-SA-4.0). 앞쪽은 평평하고 뒤로 갈수록 휘어 올라가는 2단 지붕, 비스듬한 양 끝, 전면 유리 홀과 가는 흰 기둥, 유리 앞의 국내선 간판을 위키미디어 공용 사진("GMP domestic.jpg")과 위성 사진을 눈으로 대조해 자체 제작했습니다. 처마 선과 지붕 끝은 위성 사진을 따르되, 지붕 뒤쪽 끝은 앞으로 4 m, 북서쪽 끝은 안쪽으로 16 m 줄였습니다. 높이, 외벽 간격, 경사로, 출입구 수, 관제탑의 위치와 윤곽은 추정이고, 중정 뒤의 후면 홀은 만들지 않았습니다. 간판 글자는 Noto Sans CJK Bold (SIL OFL 1.1) 윤곽입니다.
+
+**Gimpo International Airport domestic terminal and control tower** (`gimpo-airport.glb`, `scripts/blender/gen_hero_gimpo_airport.py`, CC-BY-SA-4.0). Own model of the two-tier roof, flat over the hall and swept up behind it, its slanted ends, the glass hall behind slim white posts and the 국내선 sign, checked by eye against a Wikimedia Commons photograph ("GMP domestic.jpg") and a satellite view. The eave line and roof ends follow the satellite view, with the rear edge 4 m and the north-west tip 16 m short. Heights, facade module, ramps, door count, and the place and profile of the tower are estimates. The rear hall across the court is not modelled. Sign letters are Noto Sans CJK Bold outlines (SIL OFL 1.1).
+
+#### Cars, trucks and two-wheelers / 승용차, 트럭, 이륜차
+
+- 승용차, SUV, 택시: 일반 형상(~std)의 문틈과 트렁크 선을 줄어든 철판 위에 다시 얹어 끊기지 않게 하고, SUV와 경차의 지붕 스포일러를 지붕에서 이어지는 쐐기로 바꾸고, 택시 표시등 앞뒤에 "택시" 글자를 넣었습니다. `scripts/bake-fleet-models.mjs`로 굽습니다. 스포일러와 표시등 치수는 추정입니다.
+- Cars, SUVs and taxis: shut lines in the standard level now lie on the reduced panels without breaks, SUV and small car roof spoilers grow out of the roof, and the taxi roof lamp reads "택시" front and back. Baked by `scripts/bake-fleet-models.mjs`. Spoiler and lamp sizes are estimates.
+- 트럭: 먼 형상에서도 거울, 등, 그릴이 남고 덤프 적재함 뒷문에 세로 골을 넣었습니다. / Trucks keep mirrors, lamps and grilles on the far models, and the dump tailgate is ribbed.
+- 이륜차: 배달 기사는 풀페이스나 오픈페이스 헬멧과 장갑을 쓰고, 공유 킥보드는 굽은 발판, 포크, 흙받이, 둥근 바퀴로 다시 그렸습니다. / Delivery riders wear full or open face helmets and gloves, and shared kick scooters have a curved deck, fork, mudguards and rounded tyres.
 #### Express Bus Terminal street fronts / 고속버스터미널 거리 쪽
 
 서울고속버스터미널과 센트럴시티의 호남선 승차장 쪽 1층, 백화점 저층부 유리벽, 경부선 건물 남북 끝 출입구, 옥상 설비를 `scripts/blender/terminal_street.py`가 만듭니다. 문턱은 게임 지형 높이에 맞췄습니다. 창 나눔, 차양 크기, 문 위치, 옥상 설비는 추정값이고 승차문 번호는 게임용입니다. 어디에서도 보이지 않는 삼각형은 생성 때 뺍니다.
@@ -744,6 +785,13 @@ Seoul surface railways (`public/props-ext/railways.js`): ballast is continuous b
 고가 역 대합실(`public/metro/metro-exterior.js`)은 보와 기둥, 중앙분리대 벽 교각, 패널과 창이 번갈아 나오는 외벽, 노선 번호가 든 역명판, 밑면 조명을 가집니다. 전동차(`public/metro/metro-train.js`)는 앞뒤와 옆에 행선지를 띄우고 문 위에도 손잡이가 있습니다. 보 깊이, 기둥 크기, 창 배열, 표시기 자리는 추정입니다.
 
 Elevated metro halls (`public/metro/metro-exterior.js`) have beams, columns, median wall piers, alternating panel and window bays, name boards with the line number and lights below. Metro trains (`public/metro/metro-train.js`) show the destination at both ends and on the sides, with strap handles over the doors. Beam depth, column size, window rhythm and display positions are estimates.
+
+#### Cars, trucks and two-wheelers / 승용차, 트럭, 이륜차
+
+- 승용차, SUV, 택시: 일반 형상(~std)의 문틈과 트렁크 선을 줄어든 철판 위에 다시 얹어 끊기지 않게 하고, SUV와 경차의 지붕 스포일러를 지붕에서 이어지는 쐐기로 바꾸고, 택시 표시등 앞뒤에 "택시" 글자를 넣었습니다. `scripts/bake-fleet-models.mjs`로 굽습니다. 스포일러와 표시등 치수는 추정입니다.
+- Cars, SUVs and taxis: shut lines in the standard level now lie on the reduced panels without breaks, SUV and small car roof spoilers grow out of the roof, and the taxi roof lamp reads "택시" front and back. Baked by `scripts/bake-fleet-models.mjs`. Spoiler and lamp sizes are estimates.
+- 트럭: 먼 형상에서도 거울, 등, 그릴이 남고 덤프 적재함 뒷문에 세로 골을 넣었습니다. / Trucks keep mirrors, lamps and grilles on the far models, and the dump tailgate is ribbed.
+- 이륜차: 배달 기사는 풀페이스나 오픈페이스 헬멧과 장갑을 쓰고, 공유 킥보드는 굽은 발판, 포크, 흙받이, 둥근 바퀴로 다시 그렸습니다. / Delivery riders wear full or open face helmets and gloves, and shared kick scooters have a curved deck, fork, mudguards and rounded tyres.
 
 #### 터널과 지하차도 / Road tunnels and underpasses
 
@@ -905,9 +953,9 @@ The same command without `--write` checks them.
 | [Tower Palace G / 타워팰리스 G동](../scripts/blender/sky_dogok.py) | [CTBUH](https://www.skyscrapercenter.com/building/tower-palace-three-tower-g/733). Retains the 264 m game model and symmetric setbacks. 기존 264m와 대칭 단차를 유지해 실물의 비대칭 상부와 차이가 있습니다. |
 | [Hyperion / 목동 하이페리온](../scripts/blender/sky_hyperion.py) | [CTBUH](https://www.skyscrapercenter.com/complex/216). Three towers with estimated entry directions. The [department store](https://www.ehyundai.com/newPortal/DP/FG/FG000000_V.do?branchCd=B00142000) to the southeast has seven above-ground levels. Its 35 m roof height is estimated at 5 m per level. 주거동 입구 방향은 추정입니다. 남동쪽 백화점은 공식 층별 안내의 지상 7개 층에 층당 5m를 적용해 높이를 추정했습니다. |
 | [Seongsu / 성수](../scripts/blender/sky_seongsu.py) | [ACRO](https://www.acro.co.kr/Posm_main.action?commonMap.CD_BIZ_LND=170263), [Hanwha](https://www.hwenc.co.kr/business/masterpiece/galleria-foret.do). Existing sites differ from OSM. 기존 부지 좌표를 유지해 OSM과 차이가 있습니다. |
-| [Wangsimni / 왕십리역](../scripts/blender/sky_wangsimni.md) | Plaza in 2012, arched roof fitted to the game railway. 2012년 광장 사진과 게임 선로 배치를 사용했습니다. |
+| [Wangsimni / 왕십리역](../scripts/blender/sky_wangsimni.md) | Plaza in 2012 for the street level, satellite view for the roofs. 아래층은 2012년 광장 사진, 지붕은 위성사진과 대조했습니다. |
 | [Cheongnyangni / 청량리역](../scripts/blender/station_cheongnyangni.py) `cheongnyangni-station.glb` | [2010](https://commons.wikimedia.org/wiki/File:Cheongnyangni_Station.jpg), [2019](https://commons.wikimedia.org/wiki/File:Korail-Cheongnyangni-station-building-20191023-105204.jpg). Glazed entrance and truss on the existing 50 m map block. The stairs are omitted to keep the path clear. 지도 건물에 유리 입구와 지붕 트러스를 덧댔습니다. 상층 마감은 추정했고 보행로를 막는 계단은 생략했습니다. |
-| [Yeongdeungpo Station / 영등포역](../scripts/blender/station_yeongdeungpo.py) `yeongdeungpo-station.glb` | [2025 elevation / 정면](https://commons.wikimedia.org/wiki/File:서울특별시_영등포역.jpg), [2011 entrance / 출입구](https://commons.wikimedia.org/wiki/File:영등포역사.JPG). The blue lettering, window strips and round canopy lamps draw on photos taken 14 years apart. The 38 m roof, rooftop plant and air terminals reaching 43.6 m, east wing and lighting are estimates. The track side and both ends (deep-set windows, louvres, glazed stair bays, downpipes), the roof membrane, chillers and tanks, the street doors, the hanging signs and the east canopy are also estimates in a common local idiom. Both passages under the railway deck stay open. 서로 다른 시기의 사진을 참고해 푸른 역명, 띠창과 차양 아래 원형 등을 만들었습니다. 본 지붕 38m와 옥상 설비 상단 43.6m, 동쪽 외관, 점등 방식은 추정했습니다. 선로 쪽과 양 끝 외벽(깊은 창, 환기 루버, 유리 계단실, 홈통), 옥상 방수면과 냉방기, 물탱크, 출입문, 매단 안내판, 동쪽 차양도 흔한 방식으로 추정했습니다. 선로 아래 통로 두 곳을 남겼습니다. |
+| [Yeongdeungpo Station / 영등포역](../scripts/blender/station_yeongdeungpo.py) `yeongdeungpo-station.glb` | [2025 elevation / 정면](https://commons.wikimedia.org/wiki/File:서울특별시_영등포역.jpg), [2011 entrance / 출입구](https://commons.wikimedia.org/wiki/File:영등포역사.JPG). The blue lettering, window strips and round canopy lamps draw on photos taken 14 years apart. The 38 m roof, rooftop plant and air terminals reaching 43.6 m, east wing and lighting are estimates. The track side and both ends (deep-set windows, louvres, glazed stair bays, downpipes), the street doors, the hanging signs and the east canopy are also estimates in a common local idiom. Both passages under the railway deck stay open. 서로 다른 시기의 사진을 참고해 푸른 역명, 띠창과 차양 아래 원형 등을 만들었습니다. 본 지붕 38m와 옥상 설비 상단 43.6m, 동쪽 외관, 점등 방식은 추정했습니다. 선로 쪽과 양 끝 외벽(깊은 창, 환기 루버, 유리 계단실, 홈통), 출입문, 매단 안내판, 동쪽 차양도 흔한 방식으로 추정했습니다. 선로 아래 통로 두 곳을 남겼습니다. |
 | [Times Square / 영등포 타임스퀘어](../scripts/blender/yeongdeungpo_times_square.py) `yeongdeungpo-times-square.glb` | [Site and roof garden / 전경과 옥상 정원](https://www.timessquare.co.kr/web/www/introduce), [night view / 경방 야경](https://www.kyungbang.co.kr/images/bus_retail.jpg), [hotel / 호텔](https://www.marriott.com/en-us/hotels/selcy-courtyard-seoul-times-square/photos/), [2025 glazing / 창호](https://commons.wikimedia.org/wiki/File:경방타임스퀘어_외관_2025.jpg). The original 82-point footprint supports a 27.6 m podium. The existing 7 m hotel entrance block and its stair portal stay in place. Tower A retains the map maximum of 94.8 m. Other heights, the service elevations and lighting are estimates. 외곽선 82점과 호텔 입구의 기존 7m 건물, 계단실을 보존하고 지도의 최고 높이 94.8m를 오피스 A동에 적용했습니다. 원형 유리 입구, 곡면 차양과 은빛 창틀은 사진을 참고했고 저층부 27.6m를 비롯한 나머지 높이와 후면, 야간 불빛은 추정했습니다. |
 | [D-Cube City and Techno Mart / 디큐브시티와 신도림테크노마트](../scripts/blender/sky_sindorim.md) | [JERDE](https://www.jerde.com/projects/7375/d-cube-city). Street shops below 4.8 m come from the map. 4.8m 아래 상점과 출입문은 기존 지도에 있습니다. |
 

@@ -65,7 +65,7 @@ if(n>.05){
 if(totalEmissiveRadiance.r>8.*totalEmissiveRadiance.g&&ctKind!=1.&&vCoat>-.5)totalEmissiveRadiance*=vec3(1.+1.5*n,1.+7.*n,1.+4.*n);
 if(vCoat<-.5&&ctP.z<0.)totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.95,.86)*(.55*n*step(.5,pkd));
 }
-if(ctKind<.5)diffuseColor.rgb=max(diffuseColor.rgb,vec3(.034,.035,.037));
+if(ctKind<.5)diffuseColor.rgb=max(diffuseColor.rgb,vec3(.034,.035,.037)*(diffuseColor.b>1.35*diffuseColor.r&&diffuseColor.b<.05?.2:1.));
 if(ctKind<1.5)diffuseColor.rgb*=mix(.5,1.,smoothstep(.08,.62,ctP.y));
 #ifdef CAR_FINISH
 bool ctGap=ctKind<.5&&vMod.z<-.015;

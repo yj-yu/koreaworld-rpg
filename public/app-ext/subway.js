@@ -42,7 +42,7 @@ let META, metaP, LINE_ROUTES = {}, LINE_LINKS = {};
 let SEOUL_METRO_LINES = {};
 const loadSubwayMeta = () => (metaP ||= J['data/subway-meta.json']().then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => (META = d)));
 
-const { entranceShell, exitProfile, roofVertex } = entrances;
+const { entranceShell, exitProfile, roofVertex, beltPhase = { value: 0 } } = entrances;
 const { min: Mn, max: Mx, abs: Ma, hypot: Mh, floor: Mf, sin: Ms, cos: Mc, atan2: Mat, sqrt: Msq, PI } = Math, D = document;
 // 전국 주요 도시철도 노선 공식 색 (부산, 대구, 대전, 광주, 인천)
 const REGIONAL_METRO_LINES = {
@@ -176,7 +176,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     ['emissivemap_fragment', 'float cLit=uWell*uNight*(1.-qB)*(1.-sbLn)*(1.-sbLd)*(1.-sbIn)*step(abs(vSubP.x),1.72)*smoothstep(-2.99,-2.7,vSubP.z)*step(vSubP.z,2.6)*(.3+.3*smoothstep(0.,2.5,vSubP.y));totalEmissiveRadiance+=diffuseColor.rgb*(qB*(.08+uNight)+vec3(.6,.45,.25)*sbIn*uNight+vec3(1.,.95,.86)*cLit);'],
     ...SH.subF,
   ];
-  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), u ? [...sV,...roofVertex] : sV, sF, SUB.k[0] + 'lit' + u + FC + FR, { uWell: { value: u }, uNo: { value: noT } });
+  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), u ? [...sV,...roofVertex] : sV, sF, SUB.k[0] + 'lit' + u + FC + FR, { uWell: { value: u }, uNo: { value: noT }, beltPhase });
   const bnPl = (w, h, y, z, d) => [0, 1].map(k => colGeo(new THREE.PlaneGeometry(w, h), 0x00ffff).rotateY(k * PI).translate(0, y, z + (k ? -d : d)));
   const {solid:canG,glass:glG} = entranceShell(THREE,mBoxes,MG,
     bnPl(3.94,.564,2.86,-2.88,.111),[-1,1].map(s=>colGeo(new THREE.PlaneGeometry(.915,.915),0xffff00)
@@ -189,7 +189,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // Clear, slightly green float glass (was a flat teal tint) with hand smudges, a dust film low on the panes and on the roof, and the
   // frosted dot band Korean glazing carries at eye height so people see the pane (SH.glF in subway-meta.json; band height estimated)
   const glM = wM(sm({ color:0x7d8f8f,roughness:.12,metalness:.3,transparent:true,opacity:.3,depthWrite:false,side:THREE.DoubleSide }),
-    [...SH.glV,...roofVertex], SH.glF, SUB.k[1]+'roof2'), glI = mkI(glG,glM,0,NI);
+    [...SH.glV,...roofVertex], SH.glF, SUB.k[1]+'roof2', { beltPhase }), glI = mkI(glG,glM,0,NI);
   // Round pole sign: a steel tube on a bolted flange, a slim drum with a bright rim and the lit face set inside it (sizes estimated).
   // Light greys: the shader gives metal only to those.
   // The tube stops under the drum: the old square post stood in front of the face, and the coloured disc behind showed as a slab.

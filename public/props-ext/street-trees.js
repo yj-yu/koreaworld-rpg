@@ -130,6 +130,12 @@ export function createStreetTrees({ THREE }, scene) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBark=aBark;');
       // a needle lets far less sun through than a leaf, and a round one shows no broad glare against the sun
       if (needles) s.fragmentShader = s.fragmentShader.replace('float thin=', 'float thin=.2*').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif(vBark<.5)reflectedLight.directSpecular*=.12;');
+      // Snow on wood: on what faces up and in the forks, broken by the bark, and a thin strip on the north-west side, where winter wind comes from.
+      // The rest is damp and dark. The widths are estimates.
+      s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*min(1.,1.5*snA)', `if(wood){
+vec3 out3=(vec4(normalize(vNormal),0.)*viewMatrix).xyz;float rough=dot(barkColor.rgb,vec3(.5))-.2+.35*(snN-.5);
+snG=0.;snC=max(smoothstep(.5-.22*snA,.66-.22*snA,out3.y+rough*.45),.75*smoothstep(.86,1.02,dot(out3.xz,vec2(-.707))+rough*.3))*min(1.,2.5*snA);}
+diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*min(1.,1.5*snA)`)
       // the card rules of bare twigs (src/streamer.js) do not count for branches
       s.fragmentShader = s.fragmentShader.replace('float away=', 'float away=wood?0.:').replace('float facing=', 'float facing=wood?1.:')
         .replace('#include <common>', '#include <common>\nvarying float vBark;uniform sampler2D tBark,tBarkN;')

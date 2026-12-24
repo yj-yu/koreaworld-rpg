@@ -189,7 +189,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     travel.querySelector('[data-a=vehicle] b').textContent = st.mode === 'drive' ? '내리기' : '차 타기';
     travel.querySelector('[data-k=KeyZ]').hidden = indoor || st.mode !== 'walk';
     const viewButton=travel.querySelector('[data-k=KeyC]');
-    viewButton.hidden = indoor || st.mode === 'fly';
+    viewButton.hidden = st.mode === 'fly';
     travel.querySelector('[data-k=KeyV] kbd').textContent=st.airRide?'Shift+V':'V';
     for (const b of root.querySelectorAll('.ui-tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
     for (const b of root.querySelectorAll('.ui-body')) b.hidden = b.dataset.p !== t;

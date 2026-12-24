@@ -1047,6 +1047,41 @@ function stepSeirvRegionSubstepped({ S, E, I, R, V, betaEff, externalI, importRa
   return cur;
 }
 
+function extractClimateSignals(ctx) {
+  const rawCe = ctx && typeof ctx === 'object' ? ctx.climateEnergy : null;
+  if (!rawCe || typeof rawCe !== 'object' || Array.isArray(rawCe)) return null;
+
+  const guUhiC = new Array(25).fill(0);
+  const guHeatStress = new Array(25).fill(0);
+  const guColdStress = new Array(25).fill(0);
+  const rawDistricts = rawCe.districts;
+  if (Array.isArray(rawDistricts) && rawDistricts.length === 25) {
+    for (let i = 0; i < 25; i++) {
+      if (!Object.hasOwn(rawDistricts, i)) continue;
+      const d = rawDistricts[i];
+      if (!d || typeof d !== 'object') continue;
+      guUhiC[i] = clamp(finiteOr(d.uhiAnomalyC, 0), -2.0, 9.0);
+      guHeatStress[i] = clamp(finiteOr(d.heatStressIndex, 0), 0, 100);
+      guColdStress[i] = clamp(finiteOr(d.coldStressIndex, 0), 0, 100);
+    }
+  }
+
+  const sidoHeatStress = new Array(17).fill(0);
+  const sidoColdStress = new Array(17).fill(0);
+  const rawSido = rawCe.sido;
+  if (Array.isArray(rawSido) && rawSido.length === 17) {
+    for (let i = 0; i < 17; i++) {
+      if (!Object.hasOwn(rawSido, i)) continue;
+      const sd = rawSido[i];
+      if (!sd || typeof sd !== 'object') continue;
+      sidoHeatStress[i] = clamp(finiteOr(sd.heatStressIndex, 0), 0, 100);
+      sidoColdStress[i] = clamp(finiteOr(sd.coldStressIndex, 0), 0, 100);
+    }
+  }
+
+  return { guUhiC, guHeatStress, guColdStress, sidoHeatStress, sidoColdStress };
+}
+
 export function stepEpidemiologyWeek(state, ctx = {}) {
   if (!state || !state.data || !Array.isArray(state.gu) || state.gu.length !== 25 || !Array.isArray(state.sido) || state.sido.length !== 17) {
     throw new Error('Invalid epidemiology state');
@@ -1055,6 +1090,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
   const data = state.data;
   const pol = extractPolicyInputs(ctx);
   const mic = extractMicroPrecaution(ctx);
+  const ceSig = extractClimateSignals(ctx);
   const rawShocks = ctx && typeof ctx === 'object' ? ctx.activeShocks : null;
   const shocks = [];
   if (Array.isArray(rawShocks)) {
@@ -1092,6 +1128,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
   let seoulMaxFluSev = 0;
   let seoulMaxHeatSev = 0;
   let seoulMaxWeatherSev = 0;
+  let seoulMaxColdSev = 0;
   for (let si = 0; si < shocks.length; si++) {
     const s = shocks[si];
     if (!data.gus.some(g => shockMatchesGu(s, g.name, g.code))) continue;
@@ -1099,6 +1136,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
     if (s.kind === 'influenza_surge' && sev > seoulMaxFluSev) seoulMaxFluSev = sev;
     if (s.kind === 'heatwave' && sev > seoulMaxHeatSev) seoulMaxHeatSev = sev;
     if (s.kind === 'weather' && sev > seoulMaxWeatherSev) seoulMaxWeatherSev = sev;
+    if (s.kind === 'cold_wave' && sev > seoulMaxColdSev) seoulMaxColdSev = sev;
   }
 
   // Snapshot previous Seoul infectious fractions for commuter-hub -> residential coupling
@@ -1123,6 +1161,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
     let fluSev = 0;
     let heatSev = 0;
     let weatherSev = 0;
+    let coldSev = 0;
     let strikeSev = 0;
     for (let si = 0; si < shocks.length; si++) {
       const s = shocks[si];
@@ -1131,6 +1170,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
       if (s.kind === 'influenza_surge' && sev > fluSev) fluSev = sev;
       if (s.kind === 'heatwave' && sev > heatSev) heatSev = sev;
       if (s.kind === 'weather' && sev > weatherSev) weatherSev = sev;
+      if (s.kind === 'cold_wave' && sev > coldSev) coldSev = sev;
       if (s.kind === 'transit_strike' && sev > strikeSev) strikeSev = sev;
     }
 
@@ -1184,13 +1224,22 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
       0.45,
       1.35,
     );
+    let ceHeatAdd = 0;
+    let ceColdAdd = 0;
+    if (ceSig) {
+      const hEx = Math.max(0, ceSig.guHeatStress[i] - 20.0);
+      if (hEx > 0) {
+        ceHeatAdd = clamp(hEx * 0.22 + Math.max(0, ceSig.guUhiC[i] - 1.2) * 2.2, 0, 22.0);
+      }
+      ceColdAdd = clamp(Math.max(0, ceSig.guColdStress[i] - 20.0) * 0.22, 0, 20.0);
+    }
     const heatTarget = clamp(
-      (baseHeat + 54.0 * heatSev) * (0.82 + 1.35 * gMeta.senior65Share + 1.10 * localUncShare) * thermalProtection,
+      (baseHeat + 54.0 * heatSev + ceHeatAdd) * (0.82 + 1.35 * gMeta.senior65Share + 1.10 * localUncShare) * thermalProtection,
       0,
       100,
     );
     const coldTarget = clamp(
-      (baseCold + 24.0 * weatherSev) * (0.82 + 1.45 * gMeta.senior65Share) * thermalProtection,
+      (baseCold + 24.0 * weatherSev + 44.0 * coldSev + ceColdAdd) * (0.82 + 1.45 * gMeta.senior65Share) * thermalProtection,
       0,
       100,
     );
@@ -1264,6 +1313,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
     let fluSev = 0;
     let heatSev = 0;
     let weatherSev = 0;
+    let coldSev = 0;
     let strikeSev = 0;
     for (let si = 0; si < shocks.length; si++) {
       const s = shocks[si];
@@ -1272,6 +1322,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
       if (s.kind === 'influenza_surge' && sev > fluSev) fluSev = sev;
       if (s.kind === 'heatwave' && sev > heatSev) heatSev = sev;
       if (s.kind === 'weather' && sev > weatherSev) weatherSev = sev;
+      if (s.kind === 'cold_wave' && sev > coldSev) coldSev = sev;
       if (s.kind === 'transit_strike' && sev > strikeSev) strikeSev = sev;
     }
 
@@ -1311,13 +1362,15 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
       0.50,
       1.35,
     );
+    const ceSdHeatAdd = ceSig ? clamp(Math.max(0, ceSig.sidoHeatStress[i] - 20.0) * 0.22, 0, 20.0) : 0;
+    const ceSdColdAdd = ceSig ? clamp(Math.max(0, ceSig.sidoColdStress[i] - 20.0) * 0.22, 0, 20.0) : 0;
     const heatTarget = clamp(
-      (baseHeat + 54.0 * heatSev) * (0.82 + 1.35 * sdMeta.senior65Share) * thermalProtection,
+      (baseHeat + 54.0 * heatSev + ceSdHeatAdd) * (0.82 + 1.35 * sdMeta.senior65Share) * thermalProtection,
       0,
       100,
     );
     const coldTarget = clamp(
-      (baseCold + 24.0 * weatherSev) * (0.82 + 1.45 * sdMeta.senior65Share) * thermalProtection,
+      (baseCold + 24.0 * weatherSev + 44.0 * coldSev + ceSdColdAdd) * (0.82 + 1.45 * sdMeta.senior65Share) * thermalProtection,
       0,
       100,
     );
@@ -1359,7 +1412,7 @@ export function stepEpidemiologyWeek(state, ctx = {}) {
   );
   state.influenzaAlertActive = seoulMaxFluSev > 0 || seoulIli >= KDCA_ILI_BASELINE_REF.epidemicThresholdPer1000;
   state.heatIllnessAlertActive = seoulMaxHeatSev > 0 || seoulAgg.heatIdx >= 35.0;
-  state.coldIllnessAlertActive = seoulMaxWeatherSev > 0 || seoulAgg.coldIdx >= 22.0;
+  state.coldIllnessAlertActive = seoulMaxWeatherSev > 0 || seoulMaxColdSev > 0 || seoulAgg.coldIdx >= 22.0;
 
   return state;
 }

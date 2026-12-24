@@ -117,7 +117,7 @@ assert.equal(SCOPE['seoulsim.nim.key.citizen-memory'], '*');
   /* 맞벌이: 확률은 연령대 비율, 맞벌이면 배우자와 나눠서 외벌이보다 덜 낸다, 벌지 않는 쪽은 용돈만큼 */
   let dual = 0, dC = 0, sC = 0, nd = 0, ns = 0;
   for (let i = 0; i < 2000; i++) { const m = monthOf({ uuid: 'u' + i, age: 41, occupation: '사무원', family_type: '배우자,자녀와 거주' }); if (m.sp.work) { dual++; dC += m.C; nd++; } else { sC += m.C; ns++; } }
-  assert.ok(Math.abs(dual / 2000 - 0.592) < 0.04, '40대 맞벌이 비율 ' + dual / 2000);
+  assert.ok(Math.abs(dual / 2000 - .613 / ((.912 + .698) / 2)) < 0.04, '일하는 40대(성별 모름)의 배우자가 일하는 비율 ' + dual / 2000);
   assert.ok(dC / nd < sC / ns, '맞벌이 가구의 한 사람은 외벌이 가장보다 생활비를 덜 낸다');
   const hm = monthOf({ uuid: 'h', age: 41, occupation: '주부', family_type: '배우자,자녀와 거주' });
   assert.ok(hm.sp.work && hm.C < 6e5, '벌지 않는 배우자 몸은 가구 생활비를 다 내지 않는다');
@@ -433,12 +433,12 @@ console.log('god-body family and wallet: ok');
   console.log('god-body checkpoint and resume rollback: ok');
 }
 
-// 일하지 않는 65세 이상의 배우자는 65~79세 고용률만큼만 일하고, 일하지 않으면 이 몸과 같은 분포의 노후 소득을 받는다 (추정). 65세 아래는 예전대로다.
+// 일하지 않는 65세 이상의 배우자는 SP_IDLE 만큼만 일하고, 일하지 않으면 이 몸과 같은 분포의 노후 소득을 받는다 (추정). 65세 아래는 예전대로다.
 {
-  const { spouseOf, SP_OLD, SP_OLD80, payOf } = await import('../public/god/body.js');
+  const { spouseOf, SP_IDLE, SP_OLD80, payOf } = await import('../public/god/body.js');
   const t = Date.UTC(2027, 4, 12), mk = (i, age) => ({ uuid: 'sp-old-' + i, age, sex: i % 2 ? '여자' : '남자', occupation: '무직', family_type: '배우자와 거주', district: '서울-마포구' });
   const share = age => { let w = 0; for (let i = 0; i < 2000; i++) w += spouseOf(mk(i, age), undefined, t).work ? 1 : 0; return w / 2000; };
-  assert.ok(Math.abs(share(72) - SP_OLD) < .04, 'spouses of retired people in their seventies working: ' + share(72));
+  assert.ok(Math.abs(share(72) - (SP_IDLE.m + SP_IDLE.f) / 2) < .04, 'spouses of retired people in their seventies working: ' + share(72));
   assert.ok(Math.abs(share(84) - SP_OLD80) < .03, 'spouses at 84 working: ' + share(84));
   assert.equal(share(50), 1, 'a non-working 50 year old keeps a working spouse');
   const idle = Array.from({ length: 2000 }, (_, i) => spouseOf(mk(i, 72), undefined, t)).filter(s => !s.work), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -453,7 +453,7 @@ console.log('god-body family and wallet: ok');
   const { DUAL, spouseOf } = await import('../public/god/body.js');
   assert.deepEqual(DUAL.map(d => d[1]), [0.5, 0.633, 0.613, 0.58, 0.322]);
   const t = Date.UTC(2027, 4, 12), share = age => { let w = 0; for (let i = 0; i < 2000; i++) w += spouseOf({ uuid: 'dual-' + i, age, sex: '남자', occupation: '사무원', family_type: '배우자와 거주', district: '서울-마포구' }, undefined, t).work ? 1 : 0; return w / 2000; };
-  assert.ok(Math.abs(share(35) - .633) < .035 && Math.abs(share(62) - .322) < .035, 'working spouses of workers: ' + share(35) + ' at 35, ' + share(62) + ' at 62');
+  assert.ok(Math.abs(share(35) - .633 / .87) < .035 && Math.abs(share(62) - .322 / .568) < .035, 'working spouses of working men: ' + share(35) + ' at 35, ' + share(62) + ' at 62');
 }
 
 // 일하는 60세 이상은 월급과 따로 연금을 받는다 (2024년 연금통계: 60 ~ 64세 취업자 47.0%, 101.8만 원; 65세 이상 82.7만 원)
@@ -557,4 +557,21 @@ console.log('god-body family and wallet: ok');
   }
   assert.equal(homeIncome({ uuid: 'hi-k', age: 22, occupation: '학생', family_type: '혼자 거주' }), 0);
   assert.equal(homeIncome({ uuid: 'hi-p', age: 28, occupation: '사무원', family_type: '부모와 동거' }), 0);
+}
+// 배우자의 월급도 사람마다 다르고 평균은 그대로다. 166회차.
+{
+  const { spouseOf, familyOf } = await import('../public/god/body.js'), base = { age: 35, sex: '남자', occupation: '총무 사무원', family_type: '배우자와 거주', district: '마포구' };
+  const t = Date.UTC(2026, 6, 1), nets = [];
+  for (let i = 0; i < 3000; i++) { const n = { ...base, uuid: 'spp' + i }, s = spouseOf(n, familyOf(n), t); if (s.work) nets.push(s.net); assert.deepEqual(s, spouseOf(n, familyOf(n), t)); if (!s.work) assert.equal(s.net, 0); }
+  const avg = nets.reduce((a, b) => a + b) / nets.length, one = [...Array(20)].map((_, i) => spouseOf({ ...base, name: 'k' + i }, familyOf(base), t)).find(s => s.work).net;
+  assert.ok(new Set(nets).size > 200, 'spouses earn different pay'); assert.ok(Math.abs(avg / one - 1) < .06, 'mean kept ' + Math.round(avg) + ' ' + one);
+}
+// 맞벌이 부부의 몫은 남편에게 깃들든 아내에게 깃들든 같다: 내 성별의 고용률 x 배우자가 일할 확률 = 맞벌이 비율. 167회차.
+{
+  const { DUAL, EMP_SX, spouseOf } = await import('../public/god/body.js'), t = Date.UTC(2026, 6, 1);
+  for (const age of [35, 45, 55]) {
+    const dual = DUAL.find(d => age < d[0])[1], row = EMP_SX.find(d => age < d[0]), both = ['남자', '여자'].map((sex, j) => {
+      let w = 0; for (let i = 0; i < 3000; i++) w += spouseOf({ uuid: 'bo' + i, age, sex, occupation: '사무원', family_type: '배우자와 거주', district: '마포구' }, undefined, t).work; return w / 3000 * row[j + 1]; });
+    assert.ok(both.every(v => Math.abs(v - dual) < .03), 'couples both working at ' + age + ': ' + both.map(v => v.toFixed(3)) + ' against ' + dual);
+  }
 }

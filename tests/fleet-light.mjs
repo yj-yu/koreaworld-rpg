@@ -34,7 +34,7 @@ const shownSpin = f => {
   const t = Math.atan2(a.getY(i) - w.r, a.getZ(i) - w.z) - Math.atan2(b.getY(i) - w.r, b.getZ(i) - w.z);
   return Math.atan2(Math.sin(t), Math.cos(t));
 };
-const LARGE = /^(truck_1t|shuttle|firetruck)$/, files = fs.readdirSync(new URL('models/fleet-light', dir)).map(f => f.slice(0, -4));
+const LARGE = /^(truck_1t|shuttle|firetruck|swat)$/, files = fs.readdirSync(new URL('models/fleet-light', dir)).map(f => f.slice(0, -4));
 let light = 0;
 for (const id of fleet.order) {
   if (/^(plane|heli|airliner)/.test(id)) continue;

@@ -56,6 +56,14 @@ import {
   serializeEpidemiologyState,
   restoreEpidemiologyState,
 } from './epidemiology-live.mjs';
+import {
+  loadClimateEnergyData,
+  initClimateEnergyState,
+  stepClimateEnergyWeek,
+  summarizeClimateEnergy,
+  serializeClimateEnergyState,
+  restoreClimateEnergyState,
+} from './climate-energy-live.mjs';
 import { advisePolicies as runPolicyAdvisor } from './policy-advisor.mjs';
 
 const DEFAULT_NATION_POLICY = govNation.normNation({});
@@ -78,6 +86,8 @@ export const SUPPORTED_SHOCK_KINDS = Object.freeze([
   'inflation_shock',
   'fiscal_stimulus',
   'influenza_surge',
+  'fine_dust',
+  'cold_wave',
 ]);
 
 export const OPINION_TOPICS = Object.freeze(['tax', 'local', 'jobs', 'wfh']);
@@ -116,6 +126,8 @@ const SHOCK_LABELS = Object.freeze({
   inflation_shock: { ko: '물가 상승 충격', en: 'inflation supply shock', weather: null, event: null },
   fiscal_stimulus: { ko: '재정 경기 부양', en: 'fiscal stimulus package', weather: null, event: null },
   influenza_surge: { ko: '계절 독감 유행 급증', en: 'seasonal influenza surge advisory', weather: null, event: 'influenza_surge' },
+  fine_dust: { ko: '고농도 미세먼지 비상저감조치', en: 'fine dust air-quality advisory', weather: 'dust', event: 'fine_dust' },
+  cold_wave: { ko: '한파 경보', en: 'cold wave advisory', weather: 'cold_wave', event: 'cold_wave' },
 });
 
 const SIDO_EN = Object.freeze({
@@ -268,6 +280,7 @@ export function loadDefaultMacroData(root = REPO_ROOT) {
     demographyData: loadDemographyData(root),
     socialProblemsData: loadSocialProblemsData(root),
     epidemiologyData: loadEpidemiologyData(root),
+    climateEnergyData: loadClimateEnergyData(root),
   };
   if (root === REPO_ROOT) cachedDefaultData = data;
   return data;
@@ -891,6 +904,11 @@ function restoreEconState(B, raw) {
 }
 
 const SEOUL_GU_SET = new Set(SEOUL_GU_NAMES);
+const SEOUL_GU_CODE_SET = new Set([
+  '11110', '11140', '11170', '11200', '11215', '11230', '11260', '11290', '11305', '11320',
+  '11350', '11380', '11410', '11440', '11470', '11500', '11530', '11545', '11560', '11590',
+  '11620', '11650', '11680', '11710', '11740',
+]);
 
 function normalizeShockRegion(region) {
   const trimmed = safeStr(region, 32).trim();
@@ -899,36 +917,53 @@ function normalizeShockRegion(region) {
 
 function extractSeoulGuName(normalizedRegion) {
   if (!normalizedRegion) return '';
-  if (normalizedRegion.startsWith('서울/')) {
-    return normalizedRegion.slice(3).trim();
+  if (
+    normalizedRegion.startsWith('서울/') ||
+    normalizedRegion.startsWith('서울 ') ||
+    normalizedRegion.startsWith('서울특별시/') ||
+    normalizedRegion.startsWith('서울특별시 ')
+  ) {
+    return normalizedRegion.replace(/^서울(?:특별시)?[/\s]+/, '').trim();
   }
   return normalizedRegion;
 }
 
 function isSeoulGuRegion(normalizedRegion) {
   const gu = extractSeoulGuName(normalizedRegion);
-  return Boolean(gu) && SEOUL_GU_SET.has(gu);
+  return Boolean(gu) && (SEOUL_GU_SET.has(gu) || SEOUL_GU_CODE_SET.has(gu));
+}
+
+function isNationalOrSeoulWideRegion(normalizedRegion) {
+  return (
+    normalizedRegion === 'all' ||
+    normalizedRegion === '전국' ||
+    normalizedRegion === 'korea' ||
+    normalizedRegion === '대한민국' ||
+    normalizedRegion === '서울' ||
+    normalizedRegion === '서울특별시' ||
+    normalizedRegion === 'seoul'
+  );
 }
 
 function canonicalShockRegionKey(region) {
   const r = normalizeShockRegion(region);
-  if (r === 'all' || r === '전국') return 'all';
-  if (r === 'seoul' || r === '서울') return '서울';
+  if (r === 'all' || r === '전국' || r === 'korea' || r === '대한민국') return 'all';
+  if (r === 'seoul' || r === '서울' || r === '서울특별시') return '서울';
   if (isSeoulGuRegion(r)) return extractSeoulGuName(r);
   return r;
 }
 
 function shockMatchesSeoul(shock) {
   const r = normalizeShockRegion(shock?.region);
-  return r === 'all' || r === '전국' || r === '서울' || r === 'seoul' || isSeoulGuRegion(r);
+  return isNationalOrSeoulWideRegion(r) || isSeoulGuRegion(r);
 }
 
 function shockMatchesSido(shock, sido) {
   const r = normalizeShockRegion(shock?.region);
-  if (r === 'all' || r === '전국') return true;
+  if (r === 'all' || r === '전국' || r === 'korea' || r === '대한민국') return true;
   const s = safeStr(sido, 32).trim().toLowerCase();
   if (!s) return false;
-  if (s === '서울' && (r === 'seoul' || isSeoulGuRegion(r))) return true;
+  if (s === '서울' && (r === 'seoul' || r === '서울특별시' || isSeoulGuRegion(r))) return true;
   return r === s;
 }
 
@@ -942,6 +977,7 @@ export class MacroEngine {
     this.demographyData = data.demographyData || loadDemographyData(options.root || REPO_ROOT);
     this.socialProblemsData = data.socialProblemsData || loadSocialProblemsData(options.root || REPO_ROOT);
     this.epidemiologyData = data.epidemiologyData || loadEpidemiologyData(options.root || REPO_ROOT);
+    this.climateEnergyData = data.climateEnergyData || loadClimateEnergyData(options.root || REPO_ROOT);
 
     this.seed = sanitizeSeed(options.seed, DEFAULT_SEED);
     this.week = 0;
@@ -952,6 +988,7 @@ export class MacroEngine {
     this.demographyState = initDemographyState(this.demographyData);
     this.socialProblemsState = initSocialProblemsState(this.socialProblemsData);
     this.epidemiologyState = initEpidemiologyState(this.epidemiologyData);
+    this.climateEnergyState = initClimateEnergyState(this.climateEnergyData);
 
     this.seoulPolicy = normalizeSeoulPolicyPatch(govModel.DEFAULT_POLICY, options.seoulPolicy || {});
     this.nationPolicy = govNation.normNation(options.nationPolicy || {});
@@ -1040,7 +1077,7 @@ export class MacroEngine {
         for (const s of seoulActive) {
           const r = normalizeShockRegion(s.region);
           const guTarget = extractSeoulGuName(r);
-          const matches = r === 'all' || r === '전국' || r === '서울' || r === 'seoul' || guTarget === g.name || guTarget === g.code;
+          const matches = isNationalOrSeoulWideRegion(r) || guTarget === g.name || guTarget === g.code;
           if (!matches) continue;
           if (s.kind === 'transit_strike') tMult += 0.35 * s.severity;
           if (s.kind === 'weather') tMult += 0.12 * s.severity;
@@ -1050,6 +1087,13 @@ export class MacroEngine {
           }
           if (s.kind === 'influenza_surge') {
             hMult += 0.20 * s.severity;
+          }
+          if (s.kind === 'fine_dust') {
+            hMult += 0.10 * s.severity;
+          }
+          if (s.kind === 'cold_wave') {
+            hMult += 0.14 * s.severity;
+            fMult += 0.10 * s.severity;
           }
           if (s.kind === 'festival') {
             tMult += 0.08 * s.severity;
@@ -1112,6 +1156,11 @@ export class MacroEngine {
             fMult += 0.12 * s.severity;
           } else if (s.kind === 'influenza_surge') {
             hMult += 0.18 * s.severity;
+          } else if (s.kind === 'fine_dust') {
+            hMult += 0.10 * s.severity;
+          } else if (s.kind === 'cold_wave') {
+            hMult += 0.14 * s.severity;
+            fMult += 0.10 * s.severity;
           } else if (s.kind === 'weather') {
             fMult += 0.08 * s.severity;
           } else if (s.kind === 'transit_strike') {
@@ -1225,10 +1274,7 @@ export class MacroEngine {
       for (let g = 0; g < G; g++) {
         if (scope === 'city') {
           if (
-            normRegion === 'all' ||
-            normRegion === '전국' ||
-            normRegion === '서울' ||
-            normRegion === 'seoul' ||
+            isNationalOrSeoulWideRegion(normRegion) ||
             B.guNames[g] === guTarget ||
             B.gus[g] === guTarget
           ) {
@@ -1276,6 +1322,17 @@ export class MacroEngine {
         for (const g of targetGs) {
           if (foodS >= 0) st.shock[g * S + foodS] = clamp(st.shock[g * S + foodS] - 0.015 * sev, -0.25, 0.25);
           if (artsS >= 0) st.shock[g * S + artsS] = clamp(st.shock[g * S + artsS] - 0.02 * sev, -0.25, 0.25);
+        }
+      } else if (s.kind === 'fine_dust') {
+        for (const g of targetGs) {
+          if (artsS >= 0) st.shock[g * S + artsS] = clamp(st.shock[g * S + artsS] - 0.022 * sev, -0.25, 0.25);
+          if (foodS >= 0) st.shock[g * S + foodS] = clamp(st.shock[g * S + foodS] - 0.012 * sev, -0.25, 0.25);
+        }
+      } else if (s.kind === 'cold_wave') {
+        for (const g of targetGs) {
+          if (utilS >= 0) st.shock[g * S + utilS] = clamp(st.shock[g * S + utilS] + 0.024 * sev, -0.25, 0.25);
+          if (artsS >= 0) st.shock[g * S + artsS] = clamp(st.shock[g * S + artsS] - 0.018 * sev, -0.25, 0.25);
+          if (foodS >= 0) st.shock[g * S + foodS] = clamp(st.shock[g * S + foodS] - 0.010 * sev, -0.25, 0.25);
         }
       }
     }
@@ -1917,23 +1974,34 @@ export class MacroEngine {
       },
       activeShocks: this._activeShocks(),
     });
+    const activeShocksNow = this._activeShocks();
+    stepClimateEnergyWeek(this.climateEnergyState, {
+      seoulPolicy: this.seoulPolicy,
+      nationPolicy: this.nationPolicy,
+      econPolicy: seoulPol,
+      activeShocks: activeShocksNow,
+    });
+    const climateSnap = this.getClimateEnergySnapshot();
+    const demoSnap = this.getDemographySnapshot();
     stepSocialProblemsWeek(this.socialProblemsState, {
       seoulPolicy: this.seoulPolicy,
       nationPolicy: this.nationPolicy,
       econPolicy: seoulPol,
       seoulGovEval: this.seoulGovEval,
-      activeShocks: this._activeShocks(),
+      activeShocks: activeShocksNow,
       micro: this.micro,
-      demography: this.getDemographySnapshot(),
+      demography: demoSnap,
+      climateEnergy: climateSnap,
     });
     stepEpidemiologyWeek(this.epidemiologyState, {
       seoulPolicy: this.seoulPolicy,
       nationPolicy: this.nationPolicy,
       econPolicy: seoulPol,
-      activeShocks: this._activeShocks(),
+      activeShocks: activeShocksNow,
       micro: this.micro,
-      demography: this.getDemographySnapshot(),
+      demography: demoSnap,
       socialProblems: this.getSocialProblemsSnapshot(),
+      climateEnergy: climateSnap,
     });
     this._updateOpinion(3);
     this._emitWeeklyNews(prevCityInd, prevNatInd, prevCitySat, prevNatSat, seoulEvents, natEvents);
@@ -2101,7 +2169,7 @@ export class MacroEngine {
 
     if (action === 'clear') {
       const clearId = typeof spec.id === 'string' ? scrubShockText(spec.id, 64) : '';
-      const clearKind = typeof spec.kind === 'string' ? spec.kind.trim().slice(0, 32) : '';
+      const clearKind = typeof spec.kind === 'string' ? scrubShockText(spec.kind, 32) : '';
       const clearRegion = typeof spec.region === 'string' ? scrubShockText(spec.region, 32) : '';
       const clearRegionKey = clearRegion ? canonicalShockRegionKey(clearRegion) : '';
       const before = this.shocks.length;
@@ -2241,6 +2309,7 @@ export class MacroEngine {
     const demo = this.getDemographySnapshot();
     const socialSnap = this.getSocialProblemsSnapshot();
     const epiSnap = this.getEpidemiologySnapshot();
+    const climateSnap = this.getClimateEnergySnapshot();
     return {
       name: this.seoulGov.city?.name || '서울특별시',
       week: this.week,
@@ -2297,6 +2366,15 @@ export class MacroEngine {
         temperatureIllnessIndex: epiSnap.seoul.temperatureIllnessIndex,
         estimated: true,
       },
+      climateEnergy: {
+        uhiMeanAnomalyC: climateSnap.seoul.uhiMeanAnomalyC,
+        hottestGu: climateSnap.seoul.hottestGu,
+        pm25UgM3: climateSnap.seoul.pm25UgM3,
+        pm25BandKo: climateSnap.seoul.pm25BandKo,
+        outdoorActivityModifier: climateSnap.seoul.outdoorActivityModifier,
+        airQualityAlertActive: climateSnap.seoul.airQualityAlertActive,
+        estimated: true,
+      },
       topStressedGu,
       districts,
       policy: exposeSeoulPolicy(this.seoulPolicy),
@@ -2338,6 +2416,7 @@ export class MacroEngine {
 
     const demo = this.getDemographySnapshot();
     const epiSnap = this.getEpidemiologySnapshot();
+    const climateSnap = this.getClimateEnergySnapshot();
     return {
       name: this.koreaGov.nation?.name || '대한민국',
       week: this.week,
@@ -2388,6 +2467,17 @@ export class MacroEngine {
         temperatureIllnessIndex: epiSnap.nation.temperatureIllnessIndex,
         estimated: true,
       },
+      climateEnergy: {
+        pm25UgM3: climateSnap.nation.pm25UgM3,
+        pm25BandKo: climateSnap.nation.pm25BandKo,
+        peakLoadGw: climateSnap.grid.peakLoadGw,
+        supplyCapacityGw: climateSnap.grid.supplyCapacityGw,
+        reserveMarginPct: climateSnap.grid.reserveMarginPct,
+        reserveStatus: climateSnap.grid.reserveStatus,
+        renewableSharePct: climateSnap.grid.renewableSharePct,
+        carbonIntensityGPerKwh: climateSnap.grid.carbonIntensityGPerKwh,
+        estimated: true,
+      },
       sido,
       policy: exposeNationPolicy(this.nationPolicy),
       activeShocks: this._activeShocks().map(s => ({ ...s })),
@@ -2414,7 +2504,7 @@ export class MacroEngine {
         };
         if (s.weather) {
           entry.weather = s.weather;
-          if (s.severity >= weatherSev) {
+          if (shockMatchesSeoul(s) && s.severity >= weatherSev) {
             weather = s.weather;
             weatherSev = s.severity;
           }
@@ -2428,7 +2518,13 @@ export class MacroEngine {
     }
 
     const natInd = econ.indicators(this.natEcon, this.natEconState);
-    const latest = this.news.length ? this.news[this.news.length - 1] : null;
+    let latest = null;
+    for (let i = this.news.length - 1; i >= 0; i--) {
+      const n = this.news[i];
+      if (n && n.scope === 'shock' && n.region && !shockMatchesSeoul({ region: n.region })) continue;
+      latest = n;
+      break;
+    }
     const topNewsKo = latest
       ? latest.headlineKo
       : `전국 소비자물가 ${natInd.cpiYoY.toFixed(1)}%, 실업률 ${natInd.unemployment.toFixed(1)}%, 서울 만족도 ${this.seoulGovEval.city.sat.toFixed(1)}점입니다.`;
@@ -2440,6 +2536,10 @@ export class MacroEngine {
     const demo = this.getDemographySnapshot();
     const socialSnap = this.getSocialProblemsSnapshot();
     const epiSnap = this.getEpidemiologySnapshot();
+    const climateSnap = this.getClimateEnergySnapshot();
+    if (weather === 'clear' && climateSnap.seoul.airQualityAlertActive) {
+      weather = 'dust';
+    }
 
     return {
       gameDay: this.gameDay,
@@ -2478,6 +2578,20 @@ export class MacroEngine {
           influenzaAlertActive: epiSnap.seoul.influenzaAlertActive,
           heatIllnessAlertActive: epiSnap.seoul.heatIllnessAlertActive,
         },
+        climateEnergy: {
+          uhiMeanAnomalyC: climateSnap.seoul.uhiMeanAnomalyC,
+          pm25UgM3: climateSnap.seoul.pm25UgM3,
+          pm25BandKo: climateSnap.seoul.pm25BandKo,
+          pm25BandEn: climateSnap.seoul.pm25BandEn,
+          outdoorActivityModifier: climateSnap.seoul.outdoorActivityModifier,
+          outdoorModerationPct: climateSnap.seoul.outdoorModerationPct,
+          airQualityAlertActive: climateSnap.seoul.airQualityAlertActive,
+          peakLoadGw: climateSnap.grid.peakLoadGw,
+          reserveMarginPct: climateSnap.grid.reserveMarginPct,
+          reserveStatus: climateSnap.grid.reserveStatus,
+          warningActive: climateSnap.grid.warningActive,
+          alertActive: climateSnap.grid.alertActive,
+        },
         activePolicies: {
           seoul: {
             wfh: r3(this.seoulPolicy.wfh),
@@ -2515,6 +2629,10 @@ export class MacroEngine {
     return summarizeEpidemiology(this.epidemiologyState);
   }
 
+  getClimateEnergySnapshot() {
+    return summarizeClimateEnergy(this.climateEnergyState);
+  }
+
   getNews(limit = 20) {
     const n = Math.floor(clamp(finiteOr(limit, 20), 1, MAX_NEWS));
     return this.news.slice(-n).reverse().map(item => ({ ...item }));
@@ -2542,6 +2660,7 @@ export class MacroEngine {
       demography: this.getDemographySnapshot(),
       socialProblems: this.getSocialProblemsSnapshot(),
       epidemiology: this.getEpidemiologySnapshot(),
+      climateEnergy: this.getClimateEnergySnapshot(),
       opinion: {
         support: { ...this.opinion.support },
         mean: { ...this.opinion.mean },
@@ -2581,6 +2700,7 @@ export class MacroEngine {
       demographyState: serializeDemographyState(this.demographyState),
       socialProblemsState: serializeSocialProblemsState(this.socialProblemsState),
       epidemiologyState: serializeEpidemiologyState(this.epidemiologyState),
+      climateEnergyState: serializeClimateEnergyState(this.climateEnergyState),
       seoulPolicy: { ...this.seoulPolicy, share: { ...this.seoulPolicy.share } },
       nationPolicy: { ...this.nationPolicy, share: { ...this.nationPolicy.share } },
       econPolicy: { ...this.econPolicy },
@@ -2661,6 +2781,7 @@ export class MacroEngine {
     const rawDemographyState = data.demographyState;
     const rawSocialProblemsState = data.socialProblemsState;
     const rawEpidemiologyState = data.epidemiologyState;
+    const rawClimateEnergyState = data.climateEnergyState;
 
     this.seed = nextSeed;
     this.week = cleanZero(rawWeek);
@@ -2768,6 +2889,10 @@ export class MacroEngine {
     this.epidemiologyState = rawEpidemiologyState
       ? restoreEpidemiologyState(rawEpidemiologyState, this.epidemiologyData)
       : initEpidemiologyState(this.epidemiologyData);
+
+    this.climateEnergyState = rawClimateEnergyState
+      ? restoreClimateEnergyState(rawClimateEnergyState, this.climateEnergyData)
+      : initClimateEnergyState(this.climateEnergyData);
 
     this._reevaluateGovernance();
     this.opinion = this._summarizeOpinion();
@@ -2935,6 +3060,7 @@ export async function serveMacro(engine, options = {}) {
         if (pathname === '/demography') return send(res, 200, engine.getDemographySnapshot());
         if (pathname === '/social-problems') return send(res, 200, engine.getSocialProblemsSnapshot());
         if (pathname === '/epidemiology') return send(res, 200, engine.getEpidemiologySnapshot());
+        if (pathname === '/climate-energy') return send(res, 200, engine.getClimateEnergySnapshot());
         if (pathname === '/directives') return send(res, 200, engine.getDirectives());
         if (pathname === '/calibration') return send(res, 200, engine.getCalibrationState());
         if (pathname === '/news') {

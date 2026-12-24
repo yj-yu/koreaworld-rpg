@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Ground patches (cfg.pads in public/data/korea-atlas.json) for three places in Gangwon where the public elevation
+"""Ground patches (cfg.pads in public/data/korea-atlas.json) for three places in Gangwon and one in Jeju where the public elevation
 grid does not show the water's real course:
 
 - jujeongol: a ridge 20 m high blocks the Osaekcheon gorge just below Yongso falls. The stream line is OpenStreetMap's
   (ODbL, read through Overture Maps); its fall from the pool to the open valley is an even slope between two ground samples.
 - goseokjeong: the mapped Hantan river is narrower than the real bend, so the lone rock stood on a hillside.
+- jeongbang: the grid smooths the 23 m sea cliff into a slope, so the shore lay 10 to 20 m above the water. The cliff line
+  follows the OpenStreetMap coast. scripts/gen-waterfall-seogwipo-jeongbang.mjs builds the face over the cut.
 - abai: the radar surface puts both ferry quays 7 to 9 m over the sea; they stand about 1.5 m above it.
 
 Depths and side slopes are estimates. Only land is changed: the game leaves cells it draws as water alone.
-Usage: python3 scripts/bake-river-ground.py [--check] [--hill]   (needs Pillow and the network; --hill prints the
+Usage: python3 scripts/bake-river-ground.py [NAME ...] [--check] [--hill]   (needs Pillow and the network, jujeongol also Blender's bpy; --hill prints the
 hillside table for scripts/blender/gen_hero_waterfall_yangyang_osaek_jujeongol.py)
 """
 import io
@@ -93,9 +95,30 @@ def abai(x, z, h):
     return h + (min(h, 1.25 + max(0, side - 6) * .02) - h) * w
 
 
+# The same line as in scripts/gen-waterfall-seogwipo-jeongbang.mjs, from the west to the east end.
+CLIFF = [(-61, 62.5), (-48, 56), (-36, 47), (-24, 38), (-17, 26), (-12, 16), (-7, 10.6), (-3, 9), (1, 8.5), (7, 8.6), (13, 8.6),
+         (22, 9), (32, 11), (42, 13.6), (52, 16.4), (62, 19.4)]
+
+
+def jeongbang(x, z, h):
+    best, side = 1e9, 1
+    for (ax, az), (bx, bz) in zip(CLIFF, CLIFF[1:]):
+        dx, dz = bx - ax, bz - az
+        t = min(1, max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+        d = math.hypot(x - ax - dx * t, z - az - dz * t)
+        if d < best:
+            best, side = d, 1 if dx * (z - az) - dz * (x - ax) > 0 else -1
+    d = best * side  # metres in front of the cliff
+    if d < -12:  # one cell and a corner, so that the slope down stays behind the modelled face
+        return h
+    low = min(h, 1.7 - 1.3 * ramp(4, 26, d))
+    return h + (low - h) * ramp(-64, -50, x) * (1 - ramp(54, 68, x))
+
+
 # id, latitude, longitude, reach in metres, dry anchor cell (offset), shape
 SITES = [
     ('jujeongol', *YONGSO, 175, (-100, 60), jujeongol),
+    ('jeongbang', 33.2448150, 126.5715169, 90, (-60, -60), jeongbang),
     ('goseokjeong', 38.185292, 127.288413, 85, (-100, -60), goseokjeong),
     ('abai', 38.202971, 128.592638, 90, (-90, 90), abai),
 ]
@@ -103,7 +126,10 @@ SITES = [
 
 def bake():
     out = []
+    named = [a for a in sys.argv[1:] if a[0] != '-']
     for name, lat, lon, reach, (ax, az), shape in SITES:
+        if named and name not in named:
+            continue
         px, pz = (lon - O['lon']) * O['kx'], (O['lat'] - lat) * O['kz']
         tx, tz = math.floor(px / 1000), math.floor(pz / 1000)
         x0, z0 = tx * 1000 - 20, tz * 1000 - 20

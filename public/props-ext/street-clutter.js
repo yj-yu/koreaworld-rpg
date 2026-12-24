@@ -263,6 +263,58 @@ function* boardSteps(cv) { // a cell at a time: the first Korean letters of a si
 
 // ---- geometry: four shapes, each vertex tagged with its part; colour sentinels: cyan = board atlas face, magenta = instance tint ----
 const CY = [0, 1, 1], MG = [1, 0, 1];
+// Shared e-scooter, x ahead, standing on its side stand: 1.2 m long, bar at 1.18 m, 8.5 inch tyres (class sizes, estimates). Painted
+// deck, neck, stem and rear mudguard in the operator's colour (no marks), a blank number plate. fine: up close; else a third of the triangles.
+function kickScooter(THREE, add, fine) {
+  const { sin, cos, PI, sign, abs } = Math, rub = [.045, .045, .05], dark = [.10, .10, .11], metal = [.5, .5, .52], R = .11;
+  // closed rings of points joined into one body; the ends are closed flat
+  const loft = (rgb, rings, caps = true) => {
+    const n = rings[0].length, p = rings.flat(2), t = [], ring = i => i * n;
+    for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < n; j++) { const k = (j + 1) % n, a = ring(i) + j, b = ring(i) + k, c = a + n, d = b + n; t.push(a, b, c, b, d, c); }
+    if (caps) for (const [r, back] of [[rings[0], 0], [rings.at(-1), 1]]) { const o = p.length / 3; p.push(...r.flat()); for (let j = 1; j + 1 < n; j++) back ? t.push(o, o + j, o + j + 1) : t.push(o, o + j + 1, o + j); }
+    let v = 0; for (let i = 0; i < t.length; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3; v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]); }
+    if (v < 0) for (let i = 0; i < t.length; i += 3) [t[i], t[i + 1]] = [t[i + 1], t[i]];
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(t); add(g, rgb);
+  };
+  // a bar along [x, y, z, half width, half depth], its section round (e = 1) or boxy; it runs in the plane of the wheels unless `across`
+  const bar = (rgb, path, n, e = 1, across = false) => loft(rgb, path.map(([x, y, z, w, d = w], i) => {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = across ? [1, 0] : [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+    return Array.from({ length: n }, (_, j) => { const f = 2 * PI * (j + .5) / n, q = c => sign(c) * abs(c) ** e, s = q(cos(f)) * w, o = q(sin(f)) * d; return across ? [x + s, y + o, z] : [x + u[0] * o, y + u[1] * o, z + s]; });
+  }));
+  // a mudguard: a thin curved strip around a wheel from angle a to b (0 ahead, 90 degrees up)
+  const guard = (rgb, x, a, b, r, w) => { const n = fine ? 9 : 4; loft(rgb, Array.from({ length: n + 1 }, (_, i) => { const f = (a + (b - a) * i / n) * PI / 180; return [[-w, -.016], [-w * .75, .001], [w * .75, .001], [w, -.016], [w * .72, -.004], [-w * .72, -.004]].map(([z, o]) => [x + (r + o) * cos(f), R + (r + o) * sin(f), z]); })); };
+  const X = y => .47 - .14 * (y - R), at = (y, w, d) => [X(y), y, 0, w, d];          // the steering axis leans back 8 degrees
+  for (const x of [-.46, .46]) {
+    const turned = (rgb, rows, n) => loft(rgb, rows.map(([z, r]) => Array.from({ length: n }, (_, j) => [x + r * cos(2 * PI * (j + .5) / n), R + r * sin(2 * PI * (j + .5) / n) * (r === R ? 1 / cos(PI / n) : 1), z])));
+    if (fine) { turned(rub, [[-.021, .078], [-.024, .096], [-.013, R], [.013, R], [.024, .096], [.021, .078]], 16); turned(metal, [[-.030, .030], [-.026, .060], [-.0215, .080], [.0215, .080], [.026, .060], [.030, .030]], 12); turned(dark, [[-.040, .012], [.040, .012]], 6); }
+    else { turned(rub, [[-.024, .104], [.024, .104]], 8); turned(metal, [[-.026, .070], [.026, .070]], 6); }
+  }
+  // deck: rounded tray that climbs to the head tube in one piece, grip mat, belly plate
+  bar(MG, fine ? [[-.385, .128, 0, .050, .018], [-.355, .122, 0, .080, .028], [-.30, .120, 0, .088, .031], [.20, .120, 0, .088, .031], [.265, .130, 0, .076, .031], [.315, .165, 0, .050, .028], [.36, .225, 0, .036, .026], [.405, .272, 0, .030, .026], [.445, .288, 0, .028, .026]] : [[-.38, .122, 0, .080, .028], [.24, .122, 0, .085, .031], [.36, .225, 0, .036, .026], [.445, .288, 0, .028, .026]], fine ? 8 : 4, .55);
+  bar([.07, .07, .075], [[-.335, .1500, 0, .060, .004], [-.305, .1505, 0, .072, .004], [.190, .1505, 0, .072, .004], [.235, .1535, 0, .055, .004]], 4, .1);
+  if (fine) bar(dark, [[-.30, .088, 0, .066, .010], [.21, .088, 0, .066, .010]], 4, .5);
+  // fork, head joint, stem, light
+  for (const s of [-1, 1]) bar(MG, [[.462, .092, s * .037, .007, .016], [X(.225), .225, s * .037, .008, .018]], fine ? 6 : 4, .6);
+  bar(MG, [at(.212, .044, .024), at(.245, .038, .028)], fine ? 8 : 4, .6);
+  bar(dark, [at(.245, .034, .034), at(.345, .034, .034)], fine ? 10 : 5);
+  bar(MG, [at(.345, .029, .031), at(.50, .025, .027), at(1.155, .021, .023)], fine ? 10 : 5);
+  guard(dark, .46, 38, 128, .124, .034); guard(MG, -.46, 48, 158, .126, .040);
+  const box = (rgb, [w, h, d], [x, y, z], lean = 0) => { const p = (a, b, c) => [x + a * w / 2 * cos(lean) - b * h / 2 * sin(lean), y + a * w / 2 * sin(lean) + b * h / 2 * cos(lean), z + c * d / 2]; loft(rgb, [-1, 1].map(b => [p(-1, b, -1), p(1, b, -1), p(1, b, 1), p(-1, b, 1)])); };
+  box([.55, .03, .03], [.012, .022, .046], [-.46 - .128 * cos(.42), R + .128 * sin(.42), 0], .3);
+  box([.88, .88, .85], [.004, .10, .085], [X(.90) + .0245, .90, 0], .14);          // blank number plate
+  box(dark, [.030, .046, .042], [X(1.07) + .030, 1.07, 0], .14); box([.95, .95, .85], [.006, .032, .032], [X(1.07) + .047, 1.07, 0], .14);
+  // handlebar with grips, display, brake lever, throttle and bell
+  const Y = 1.165, x = X(Y), rod = fine ? 8 : 4; bar(dark, [[x - .022, Y, -.235, .0115], [x, Y, -.10, .0125], [x, Y, .10, .0125], [x - .022, Y, .235, .0115]], rod, 1, true);
+  for (const s of [-1, 1]) bar(rub, [[x - .006, Y, s * .135, .0165], [x - .022, Y, s * .245, .0165], [x - .023, Y, s * .254, .012]], rod, 1, true);
+  bar(dark, [[x, Y - .004, -.072, .030, .016], [x, Y, -.055, .042, .024], [x, Y, .055, .042, .024], [x, Y - .004, .072, .030, .016]], fine ? 8 : 4, .6, true);
+  if (fine) {
+    box([.03, .05, .07], [.052, .003, .080], [x - .006, Y + .0245, 0]);
+    bar(metal, [[x + .014, Y - .004, .120, .006], [x + .040, Y - .010, .150, .005], [x + .030, Y - .012, .230, .005]], 5, 1, true);
+    box(dark, [.030, .020, .018], [x - .026, Y - .006, -.118]); bar(metal, [[x + .004, Y + .012, .098, .013], [x + .004, Y + .034, .098, .013]], 8);
+  }
+  bar(dark, [[-.075, .098, .070, .009], [-.115, .010, .165, .007], [-.120, .006, .190, .007]], fine ? 5 : 3, 1, true);
+}
+
 function clutterGeometry(THREE) {
   const P = [], N = [], U = [], C = [], A = [];
   const add = (geo, part, rgb, f, smooth) => {
@@ -297,16 +349,7 @@ function clutterGeometry(THREE) {
     for (const s of [-1, 1]) box(.12, .04, .005, x, y + .22, s * .167, 2, [.04, .04, .04]);
   }
   for (let i = 0; i < 6; i++) { const bx = -.12 + (i % 3) * .12, bz = -.07 + Math.floor(i / 3) * .14; cyl(.028, .028, .16, 8, bx, .84, bz, 2, [.1, .3, .15]); cyl(.012, .022, .08, 8, bx, .96, bz, 2, [.1, .3, .15]); } // empty bottles, necks above the rim
-  // 3 shared e-scooter: deck, two wheels, stem, handlebar with grips, kickstand; body tinted per operator colour (no marks)
-  const rub = [.05, .05, .05], dark = [.16, .16, .17];
-  box(.84, .07, .2, 0, .14, 0, 3, MG); box(.72, .006, .16, -.03, .178, 0, 3, [.09, .09, .09]); box(.24, .02, .14, -.5, .24, 0, 3, MG, 0, 0, -.25); // deck, grip tape, rear fender
-  for (const x of [-.46, .46]) { cyl(.11, .11, .055, 14, x, .11, 0, 3, rub, Math.PI / 2); cyl(.05, .05, .065, 8, x, .11, 0, 3, [.55, .55, .57], Math.PI / 2); }
-  box(.22, .03, .06, -.4, .2, 0, 3, MG, 0, 0, -.5);
-  cyl(.032, .032, 1.02, 10, .47, .66, 0, 3, MG, 0, .12); box(.06, .1, .1, .515, .34, 0, 3, [.12, .12, .13]); box(.012, .05, .07, .55, .34, 0, 3, [.95, .95, .85]); // stem, headlight housing and lens
-  cyl(.016, .016, .5, 8, .41, 1.16, 0, 3, dark, Math.PI / 2);
-  for (const s of [-1, 1]) cyl(.02, .02, .11, 8, .41, 1.16, s * .2, 3, rub, Math.PI / 2);
-  box(.12, .06, .1, .43, 1.16, 0, 3, [.1, .1, .1]); box(.1, .14, .012, .4, 1.05, 0, 3, [.85, .85, .82]); // display box and a blank code plate
-  box(.03, .2, .02, -.12, .06, .09, 3, dark, 0, 0, .35);
+  kickScooter(THREE, (geo, rgb) => add(geo, 3, rgb, () => {}, true), true);
   // 4 rubbish bags: a heap of tied bags (one on top) and a flattened carton bundle tied with string; bag colour per instance
   const sph = (r, sx, sy, sz, x, y, z, part, rgb) => add(new THREE.SphereGeometry(r, 14, 10), part, rgb, g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .14 * Math.sin(p.getX(i) * 31 + p.getY(i) * 17) * Math.cos(p.getZ(i) * 23) + .07 * Math.sin(p.getZ(i) * 53 + p.getX(i) * 11), sag = p.getY(i) < 0 ? 1.12 : 1; p.setXYZ(i, p.getX(i) * sx * k * sag, p.getY(i) * sy * k * (p.getY(i) < 0 ? .7 : 1), p.getZ(i) * sz * k * sag); } g.translate(x, y, z); }, true);
   // uv.x carries the number of the bag (0 printed, 1 clear, 2 small food bag, 3 printed on top); v = 0 keeps the print off the knots
@@ -356,6 +399,14 @@ export function clutterParts(THREE) {
   }
   g.dispose();
   return out;
+}
+
+// The scooter from some way off, for the level page.
+export function farScooter(THREE) {
+  const P = [], N = [], C = [];
+  kickScooter(THREE, (geo, rgb) => { geo.computeVertexNormals(); const g = geo.toNonIndexed(), p = g.attributes.position.array; P.push(...p); N.push(...g.attributes.normal.array); for (let i = 0; i < p.length; i += 3) C.push(...rgb); g.dispose(); geo.dispose(); }, false);
+  const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['uv', new Float32Array(P.length / 3 * 2), 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
+  return g;
 }
 
 const uScN = { value: 0 };
@@ -444,13 +495,15 @@ export function createStreetClutter({ THREE }, scene) {
     yield;
     const parts = clutterParts(THREE);
     yield;
-    if (dead) { parts.forEach(g => g.dispose()); material.dispose(); atlas?.dispose(); return; }
+    const far = farScooter(THREE);
+    yield;
+    if (dead) { [...parts, far].forEach(g => g.dispose()); material.dispose(); atlas?.dispose(); return; }
     kinds = parts.map(g => {
       const m = new THREE.InstancedMesh(g, material, 1);
       m.setColorAt(0, col.setRGB(0, 0, 0)); m.count = 0; holder.add(m);
       return m;
     });
-    page = createLevelPage({ THREE, scene, material, name: 'street-clutter', cap: MAX, own: true, sources: kinds.map(mesh => ({ mesh })) });
+    page = createLevelPage({ THREE, scene, material, name: 'street-clutter', cap: MAX, own: true, sources: kinds.map((mesh, k) => (k === PART.scooter ? { mesh, far } : { mesh })) });
     page.mesh.castShadow = page.mesh.receiveShadow = true;
     page.show(false);
     const m = sharedPaint(THREE, scene, wearProp); // the cafe tables on the pavement (cafe-terraces.js) share it, and with it the draw call

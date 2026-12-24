@@ -30,6 +30,12 @@ The second pass covers 193 station and line pairs at 148 stations. Follow `sourc
 | 조명 / Light | s strip, p panel, d downlight, h pendant |
 | 천장색 / Tint | 벽과 같은 팔레트 / same palette as wall |
 
+## 출구 에스컬레이터 / Exit escalators
+
+길에서 대합실까지 높이 차가 있는 모든 지하철 출구에는 들어가는 쪽과 나가는 쪽 에스컬레이터를 한 대씩 둡니다. 실제 역마다 다른 계단과 에스컬레이터 배치를 따르지 않은 게임적 허용입니다. 속도도 편의를 위해 수평 2.7 m/s로 올렸습니다(실제는 약 0.5 m/s). 발판 깊이 0.4 m와 폭은 추정값입니다. 승강장으로 내려가는 계단, 환승 계단과 기차역 출입구는 그대로입니다. 구현은 [metro-escalator.js](../../public/metro/metro-escalator.js), 검사는 `node tests/metro-escalator.mjs`입니다.
+
+Every metro exit with a height difference has one escalator into the station and one out of it. This is a convenience of the game and does not follow the real mix of stairs and escalators at each station. The belts run at 2.7 m/s horizontally, where real ones run at about 0.5 m/s. The 0.4 m step depth and the widths are estimates. Stairs to the platforms, transfer stairs and mainline station entrances are unchanged. See [metro-escalator.js](../../public/metro/metro-escalator.js) and `node tests/metro-escalator.mjs`.
+
 ## 갱신 / Maintenance
 
 사진을 바꾸면 출처와 관찰값을 함께 고치고 [게임 데이터](../../public/metro/platform-finishes.js)에 같은 코드를 반영하세요. [렌더러](../../public/metro/metro-architecture.js)는 현재 정차역만 구성합니다. 새로 관찰한 특징은 사진에서 보이지 않는 요소와 구분하세요.

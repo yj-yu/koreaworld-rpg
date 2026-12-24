@@ -51,6 +51,7 @@ const HILLS = {
   choansan: { name: '동초안산', at: [6770, -7600, 360], cut: 1 },
   iljasan: { name: '일자산 남쪽 능선', at: [15080, 4700, 600], cut: 1 },
   suseo: { name: '대모산 북동 능선 (수서동)', at: [10760, 9250, 420], cut: 1 },
+  naksan: { name: '낙산', at: [2620, -1500, 340], low: 2, off: [2235, -2450, 90], ridge: [2420, -2270, 2500, -2170, 2530, -2010, 2570, -1850, 2600, -1700, 2700, -1560, 2680, -1400, 2685, -1200, 2700, -1000, 2710, -880], cut: 1 },
 };
 for (const q of Object.values(HILLS)) if (q.at) { const [x, z, m] = q.at, f = v => floor(v / 10) * 10, X = q.ridge?.filter((_, i) => !(i % 2)) ?? [x], Z = q.ridge?.filter((_, i) => i % 2) ?? [z]; q.box = [f(min(...X) - m) - 40, f(min(...Z) - m) - 40, f(max(...X) + m) + 40, f(max(...Z) + m) + 40]; }
 const segD = (x, z, a, b, c, d) => { const u = c - a, v = d - b, L = u * u + v * v || 1, t = clamp(((x - a) * u + (z - b) * v) / L); return hypot(a + u * t - x, b + v * t - z); };

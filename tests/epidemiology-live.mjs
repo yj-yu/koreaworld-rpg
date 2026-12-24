@@ -404,7 +404,7 @@ async function runTests() {
   assert.ok(treatExp.ate.epidemiology.seoulVaccinatedSharePct > 0, 'health treatment must raise vaccinated share ATE');
   assert.equal(JSON.stringify(liveEng.getState()), liveSnapBefore, 'live engine must remain completely unmutated');
 
-  // 13. Policy Advisor: influenza_surge shock + liveMutated: false + locked 7-key Pareto contract
+  // 13. Policy Advisor: influenza_surge shock + liveMutated: false + locked 8-key Pareto contract
   const advice = advisePolicies(liveEng, {
     objective: 'social_resilience',
     weeks: 4,
@@ -413,7 +413,7 @@ async function runTests() {
   });
   assert.equal(advice.ok, true);
   assert.equal(advice.liveMutated, false);
-  assert.equal(Object.keys(advice.recommended.paretoVector).length, 7);
+  assert.equal(Object.keys(advice.recommended.paretoVector).length, 8);
   assert.equal(typeof advice.controlBaseline.seoulIliPer1000, 'number');
   assert.equal(typeof advice.controlBaseline.seoulReff, 'number');
   assert.equal(typeof advice.recommended.tradeOffs.seoulIliPer1000Delta, 'number');

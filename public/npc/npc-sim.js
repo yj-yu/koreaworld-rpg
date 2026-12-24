@@ -31,25 +31,32 @@ const jobOf = (ro, sx) => ro === ROLE.HOMEMAKER && !sx ? '무직' : JOB[ro];
 // 역할별 나이 범위와 5세 단위 가중치(마지막은 80세 이상). 전체 나이 구성이 서울 주민등록(행정안전부, 2026년 11월)과 같도록
 // research/seoulsim/fit-ages.mjs 가 맞춘 추정. 일하는 역할은 74 ~ 79세까지 이어진다 (2026년 5월 고령층 조사: 65 ~ 79세 고용률 47.8%). 148회차.
 // 범위는 나이대별 고용률(경제활동인구조사 2025년 11월, 전국)과 차이가 작은 쪽으로 골랐다: 대학생은 26세까지, 집에 있는 사람은 30 ~ 62세(그 뒤는 은퇴). 162회차.
-export const AGE = [[20, 74], [13, 26], [5, 12], [62, 87], [30, 62], [30, 79], [25, 64]];
-const AGE_W = [.0589, .0589, .0637, .737, .557, .938, 1.06, 1.17, 1, 1.04, 1.13, 1.07, .792, .533, .452, .625, .516];
+export const AGE = [[20, 74], [13, 26], [5, 12], [62, 87], [30, 62], [25, 79], [25, 64]];
+const AGE_W = [.0573, .0573, .0621, .718, .549, .898, 1.12, 1.25, 1, 1.05, 1.12, 1.04, .769, .493, .46, .663, .514];
 const ageW = a => AGE_W[Math.min(16, a / 5 | 0)];
+// 가게 사장의 10세 단위 몫(%, 20대부터 70대): 비임금근로 부가조사 2026년 8월 농림어업을 뺀 자영업자 487만 명 가운데 50대 143만, 60세 이상 152만(70세 이상 36만).
+// 40대 아래의 192만 명을 나눈 것은 추정. 이 역할은 위 가중치를 쓰지 않고, 나머지 역할이 전체 나이 구성을 메운다. 164회차.
+export const SHOP_AGE = [3.5, 13, 22.9, 29.4, 23.8, 7.4];
+export const roleAgeW = (ro, a, w) => ro === ROLE.SHOPKEEPER ? SHOP_AGE[(a / 10 | 0) - 2] / (a < 30 ? 5 : 10) : w(a);
 // 나이 표: 뽑은 수를 AGE_N 으로 나눈 나머지의 자리에 있는 나이
-const AGE_N = 1009, AGE_T = AGE.map(([a0, a1]) => {
-  let sum = 0, c = 0, a = a0; for (let x = a0; x <= a1; x++) sum += ageW(x);
-  return Uint8Array.from({ length: AGE_N }, (_, i) => { while (a < a1 && c + ageW(a) / sum <= (i + .5) / AGE_N) c += ageW(a++) / sum; return a; });
+const AGE_N = 1009, AGE_T = AGE.map(([a0, a1], ro) => {
+  const w = x => roleAgeW(ro, x, ageW);
+  let sum = 0, c = 0, a = a0; for (let x = a0; x <= a1; x++) sum += w(x);
+  return Uint8Array.from({ length: AGE_N }, (_, i) => { while (a < a1 && c + w(a) / sum <= (i + .5) / AGE_N) c += w(a++) / sum; return a; });
 });
 // 나이대별 여성 비율: 서울 주민등록(행정안전부, 2026년 11월, 10세 단위, 마지막은 80세 이상). 집에 있는 역할(가사)의 여성 비율은
 // 같은 조사의 남녀 고용률(30대 87.0, 74.0, 40대 91.2, 69.8, 50대 87.4, 68.6%)에서 일하지 않는 사람 중 여성의 몫을 셈한 것(60대는 추정). 162회차.
 export const FEMALE_AGE = [.487, .49, .535, .501, .506, .509, .524, .551, .607], HOME_FEMALE = [.72, .72, .72, .667, .778, .721, .72, .72, .72];
-// 가사 역할이 여성 쪽으로 쏠린 만큼 같은 나이의 다른 역할에서 덜어, 나이대 전체 비율이 통계를 따르게 한다 (추정)
-const HOME_SHARE = Array.from({ length: 100 }, (_, a) => {
+// 가게 사장의 여성 비율: 비임금근로자 662.5만 명 가운데 여성 246.1만(비임금근로 부가조사 2026년 8월, 무급 가족 종사자 포함). 164회차.
+export const SHOP_FEMALE = .371;
+// 두 역할의 성별이 한쪽으로 쏠린 만큼 같은 나이의 다른 역할에서 덜거나 더해, 나이대 전체 비율이 통계를 따르게 한다 (추정)
+const ROLE_AT = Array.from({ length: 100 }, (_, a) => {
   const d = AGE_T.map((t, ro) => ROLE_MIX[ro] * t.reduce((n, x) => n + (x === a), 0) / AGE_N), all = d.reduce((x, y) => x + y, 0);
-  return all ? d[ROLE.HOMEMAKER] / all : 0;
+  return all ? [d[ROLE.HOMEMAKER] / all, d[ROLE.SHOPKEEPER] / all] : [0, 0];
 });
 export const femaleShare = (ro, age) => {
-  const d = Math.min(8, Math.max(0, age / 10 | 0)), f = FEMALE_AGE[d], hf = HOME_FEMALE[d], h = HOME_SHARE[Math.min(99, Math.max(0, age | 0))];
-  return ro === ROLE.HOMEMAKER ? hf : Math.min(1, Math.max(0, (f - h * hf) / (1 - h)));
+  const d = Math.min(8, Math.max(0, age / 10 | 0)), f = FEMALE_AGE[d], hf = HOME_FEMALE[d], [h, s] = ROLE_AT[Math.min(99, Math.max(0, age | 0))];
+  return ro === ROLE.HOMEMAKER ? hf : ro === ROLE.SHOPKEEPER ? SHOP_FEMALE : Math.min(1, Math.max(0, (f - h * hf - s * SHOP_FEMALE) / (1 - h - s)));
 };
 // 가구원수별로 '사는 사람'의 비율(%). 2025 센서스 서울 가구원수별 가구 수(KOSIS DT_1JC1502)에 가구원수를 곱해 사람 기준으로 바꾸고
 // (1인 19.3, 2인 25.2, 3인 26.3, 4인 22.4, 5인 이상 6.8), 3, 4인 가구에 반씩 넣는 20세 미만(13.8%)을 뺀 성인 몫. 137회차.

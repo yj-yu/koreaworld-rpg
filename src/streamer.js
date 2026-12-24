@@ -53,7 +53,7 @@ import { crownMap, midTreeGeometry, sprayVertices, LEAF_F, PINE_F, TWIG_F } from
 import { treeInstances, treePacker } from './tree-shadows.js';
 import { fitTreesToWalls, clearOfSignals } from './tree-walls.js';
 import { treeSeason, seasonTint, cherryBloom, CHERRY_SHARE } from './season.js';
-import { windSync, iceSync, SWAY_GLSL, SWAY_U, SWAY_HEAD, waveLake, SNOW_V, SNOW_F, SNOW_U, SNOW_BARK, BLOOM_V, BLOOM_F, markCherry, snowLineTrees } from './tree-wind.js';
+import { windSync, iceSync, SWAY_GLSL, SWAY_U, SWAY_HEAD, waveLake, SNOW_V, SNOW_F, SNOW_PINE, SNOW_U, SNOW_BARK, BLOOM_V, BLOOM_F, markCherry, snowLineTrees } from './tree-wind.js';
 const { min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => (!p || /^https?:\/\//i.test(p) ? p : ASSET_BASE ? ASSET_BASE + '/' + String(p).replace(/^\/+/, '') : String(p).replace(/^\/+/, ''));
@@ -1815,6 +1815,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     s.fragmentShader = pFrag(s.fragmentShader, [['common', 'uniform float uSnow;varying float vSnUp;' + (bl ? 'uniform float uBloom,uChShare,uAut;varying float vCh;' : '')], ['color_fragment', SNOW_F + (bl ? BLOOM_F : '')]]);
     s.uniforms.uSnowL = SG_U.uSnowL;
     snowLineTrees(s);
+    if (!bl) s.fragmentShader = s.fragmentShader.replace(...SNOW_PINE);
   };
   SWAY_U.uChShare.value = CHERRY_SHARE;
   const lampV = s => { s.uniforms.uLamp = treeLamps; s.uniforms.uTreeNear = treeNear; s.vertexShader = pFrag(s.vertexShader, SH?.misc?.lamp?.[0]); s.fragmentShader = pFrag(s.fragmentShader, SH?.misc?.lamp?.[1]); };
@@ -1859,7 +1860,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   pbrTexs.push(cTex); zeroHitch?.initTexture?.(cTex);
   const farBare = msaa && szn.k === 'bare';
   // V zero marks the trunk. Keep it opaque and independent of the leaf atlas, season tint, blossom and autumn colour.
-  const SNOW_AT = 'if(uSnow+uSnowL.y>0.){', farBark = 'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb,1.);\n';
+  const SNOW_AT = 'if(uSnow+uSnowL.y>0.){', farBark = 'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb*(1.-.45*min(1.,1.5*uSnow)),1.);\n';
   mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: cTex, alphaTest: .2 }), 'far-tree-sway', s => {
     swayV(s); sprayVertices(s);
     s.fragmentShader = s.fragmentShader.replace(SNOW_AT, PINE_F + SNOW_AT).replace('#include <alphatest_fragment>', farBark + '#include <alphatest_fragment>');

@@ -7,6 +7,28 @@ import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaCh
 let sd = 12345; const rand = () => ((sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296);
 // A 4 x 4 block grid (120 m blocks), pavement both sides of every street, crossings at every corner.
 const chain = (pts, c = 2) => { const u = [0]; for (let i = 2; i < pts.length; i += 2) u.push(u.at(-1) + Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1])); return { p: pts, u, l: u.at(-1), c, v: 1, zn: 'commercial', tx: 0, tz: 0, x: (pts[0] + pts.at(-2)) / 2, z: (pts[1] + pts.at(-1)) / 2, y0: 0, y1: 0, n0: [], n1: [], hp0: null, hp1: null }; };
+// Nobody turns about in the middle of a step or backs up into a queue: whoever goes back has stood for a moment. The street has what
+// real ones have: a line that doubles back at its end, a crossing that leads back over the road, a neighbour that starts some metres
+// behind the end, and a light that turns now and then.
+{
+  const A = chain([0, 0, 60, 0, 60.5, .4, 57, .8]), B = chain([57, 9, 0, 9]), C = chain([48, -3, 48, -50]);
+  const zebra = [55, 1, 53, 8]; A.n1 = [[B, 0, true, zebra]]; B.n0 = [[A, 1, true, [53, 8, 55, 1]]]; A.n0 = []; A.hp0 = null; B.n1 = [[A, 0, true]]; A.n0 = [[B, 1, true]];
+  C.n0 = []; C.hp0 = [A, 1, true, 48]; C.n1 = []; let now = 0;
+  const crowd = createAmbientSim(24, ambRand(5)), env = { nets: [{ chs: [A, B, C] }], px: 45, pz: 0, ok: () => true, density: () => .12, walk: () => now % 30 < 14, seen: () => true, ground: () => 0 };
+  const past = new Map(); let abrupt = 0, turns = 0, metres = 0;
+  for (; now < 240; now += 1 / 30) {
+    crowd.frame(1 / 30, env);
+    for (let i = 0; i < crowd.N; i++) {
+      if (!crowd.ch[i]) { past.delete(i); continue; } let q = past.get(i); if (!q || q.seed !== crowd.seed[i]) past.set(i, q = { seed: crowd.seed[i], way: [], still: 9 });
+      const X = crowd.x[i], Z = crowd.z[i], l = q.way.at(-1), m = l ? Math.hypot(X - l[0], Z - l[1]) : 0; metres += m; if (m < .004) q.still += 1 / 30; else if (q.still < .6) q.still = 0; q.way.push([X, Z]); if (q.way.length > 31) q.way.shift();
+      if (q.way.length < 31) continue; const [a, b, c] = [q.way[0], q.way[15], q.way[30]], ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1], U = Math.hypot(ux, uz), V = Math.hypot(vx, vz);
+      if (U > .3 && V > .3 && (ux * vx + uz * vz) / U / V < -.7) { turns++; abrupt++; q.way.length = 0; } else if (q.still >= .6 && m > .02) { q.still = 0; turns++; }
+    }
+  }
+  assert.ok(metres > 1500, `people walked only ${metres.toFixed()} m`); assert.ok(abrupt <= metres / 1000, `${abrupt} sudden about-turns in ${metres.toFixed()} m`);
+  console.log(`[ambient] about-turns: ${abrupt} sudden in ${metres.toFixed()} m of walking`);
+}
+
 // A plaza's custom stride already smooths the turn. When a regular street
 // takes over on the next frame, it must not inherit an unconsumed timer.
 for (const custom of [false, true]) {

@@ -8,8 +8,11 @@ and an arm of gates at the east end. A single-storey temporary building in use
 since 1990. It stands above the pavement, with several flights and ramps at the
 doors: Encyclopedia of Korean Culture, https://encykorea.aks.ac.kr/Article/E0081069
 (text only). 26 gates: https://ko.wikipedia.org/wiki/서울남부버스터미널.
-The map's 8.1 m and 12 m heights become the hall and the raised roof light.
-Panel modules, colours, signs, canopy depth and roof plant are estimates.
+World Imagery (viewed at 0.47 m per pixel, not stored) shows one low-pitched
+roof of light blue metal that bends at the crossing, a lower strip of gates on
+the yard side with a white wall above it, and coaches standing right up to the
+gates. The map's 8.1 m is the eave. Ridge and strip heights, panel modules,
+wall colours, signs and canopy depth are estimates.
 No shop or operator names.
 
 +Z faces Hyoryeong-ro, +X is west, -Z is the bus yard. The yard and the hall
@@ -37,6 +40,7 @@ FRAME, STEEL, DARK = 0x59656b, 0x8b979c, 0x3a4145
 NAVY, SKY, WHITE, ROOF = 0x24569a, 0x5f9ccb, 0xf2f3ee, 0x8e9697
 PANES = (0x3a4d57, 0x425862, 0x33454f, 0x4a5f67)
 FLOOR, TOP = 1., 8.6
+STRIP, RIDGE = 6.4, 10.9       # gate strip parapet, hall ridge
 LOW = -4.2
 
 
@@ -63,11 +67,12 @@ def window(w, u0, u1, y0, y1, n, lit=.5, bar=True, depth=.22):
         w.bar(shell, u0-.05, u1+.05, y0-.1, y0, 0, .09, TRIM, 'tb')
 
 
-def fascia(w, u0, u1):
+def fascia(w, u0, u1, low=False):
     """White eave with the blue band that runs round the whole building."""
-    w.rect(shell, u0, u1, 6.95, 7.35, 0, SKY)
-    w.rect(shell, u0, u1, 7.35, 8.3, 0, NAVY)
-    w.bar(shell, u0, u1, 8.3, TOP, 0, .14, WHITE, 'tb')
+    y = (4.75, 5.05, 6.1, STRIP) if low else (6.95, 7.35, 8.3, TOP)
+    w.rect(shell, u0, u1, y[0], y[1], 0, SKY)
+    w.rect(shell, u0, u1, y[1], y[2], 0, NAVY)
+    w.bar(shell, u0, u1, y[2], y[3], 0, .14, WHITE, 'tb')
 
 
 def doors(w, u, n, height=2.4, d=-.3):
@@ -83,13 +88,14 @@ def doors(w, u, n, height=2.4, d=-.3):
         w.bar(shell, lo+i+s, lo+i+s+.05, FLOOR+.85, FLOOR+1.45, d+.02, d+.09, WHITE, 'lr')
 
 
-def bay(w, a, b, kind, lit=.6):
+def bay(w, a, b, kind, lit=.6, low=False):
     """Pier, shopfront or doors, a wide spandrel and the clerestory above."""
     p, q = a+.3, b-.3
     c = (a+b)/2
     w.rect(shell, a, b, LOW, FLOOR, 0, STONE, (.62, .62, .95, .95))
-    w.rect(shell, a, p, FLOOR, 6.95, 0, PANEL, (.82, .82, 1, 1))
-    w.rect(shell, q, b, FLOOR, 6.95, 0, PANEL, (.82, .82, 1, 1))
+    high = 4.75 if low else 6.95
+    w.rect(shell, a, p, FLOOR, high, 0, PANEL, (.82, .82, 1, 1))
+    w.rect(shell, q, b, FLOOR, high, 0, PANEL, (.82, .82, 1, 1))
     if kind == 'door':
         w.rect(shell, p, c-2, FLOOR, 4.2, 0, PANEL, (.8, .8, 1, 1))
         w.rect(shell, c+2, q, FLOOR, 4.2, 0, PANEL, (.8, .8, 1, 1))
@@ -100,9 +106,12 @@ def bay(w, a, b, kind, lit=.6):
     else:
         panels(w, p, q, FLOOR, 2.1, 2)
         window(w, p, q, 2.1, 4.2, 4, lit)
-    panels(w, p, q, 4.2, 5.35, 2)
-    window(w, p, q, 5.35, 6.95, 4, .4, False)
-    fascia(w, a, b)
+    if low:
+        panels(w, p, q, 4.2, 4.75, 2)
+    else:
+        panels(w, p, q, 4.2, 5.35, 2)
+        window(w, p, q, 5.35, 6.95, 4, .4, False)
+    fascia(w, a, b, low)
 
 
 def canopy(w, u0, u1, y, deep, thick=.5, lamps=2):
@@ -193,36 +202,37 @@ for i in range(3):
 for a, b, n in (((W0, -4.5), (68, -4.5), 3), ((68, -4.5), (68, ZS), 2)):
     w = Wall(a, b)
     for i in range(n):
-        bay(w, i*w.w/n, (i+1)*w.w/n, 'plain', .2)
+        bay(w, i*w.w/n, (i+1)*w.w/n, 'plain', .2, True)
 
 yard = Wall((68, ZS), (-44, ZS))
 GATES, PITCH = 19, 4.1
 start = yard.w-GATES*PITCH          # the yard drops away west of here
 for i in range(6):
     s = start/6
-    bay(yard, i*s, (i+1)*s, 'plain', .2)
+    bay(yard, i*s, (i+1)*s, 'plain', .2, True)
 for i in range(GATES):
     a = start+i*PITCH
     b = a+PITCH
     yard.rect(shell, a, b, LOW, FLOOR, 0, STONE, .8)
-    yard.rect(shell, a, a+.28, FLOOR, 6.95, 0, PANEL, (.8, .8, 1, 1))
-    yard.rect(shell, b-.28, b, FLOOR, 6.95, 0, PANEL, (.8, .8, 1, 1))
+    yard.rect(shell, a, a+.28, FLOOR, 4.75, 0, PANEL, (.8, .8, 1, 1))
+    yard.rect(shell, b-.28, b, FLOOR, 4.75, 0, PANEL, (.8, .8, 1, 1))
     yard.reveal(shell, a+.28, b-.28, FLOOR, 4, .2, FRAME)
     yard.rect(warm if i % 3 else glass, a+.28, b-.28, FLOOR, 4, -.2, 0x5d747c, (1.3, 1.3, .85, .85))
     c = (a+b)/2
     for u in (c-.9, c, c+.9):
         yard.bar(shell, u-.04, u+.04, FLOOR, 3.35, -.2, -.1, STEEL, 'lr')
     yard.bar(shell, a+.28, b-.28, 3.35, 3.47, -.2, -.08, STEEL, 'b')
-    yard.rect(shell, a+.28, b-.28, 4, 5.75, 0, PANEL, .95)
-    yard.rect(glass, a+.28, b-.28, 5.75, 6.95, 0, random.choice(PANES), (1.2, 1.2, .9, .9))
-    fascia(yard, a, b)
+    yard.rect(shell, a+.28, b-.28, 4, 4.75, 0, PANEL, .95)
+    fascia(yard, a, b, True)
 
 # Round corner facing the crossing: tall glazing over concentric steps.
 corner = [(-44, ZS), (-48.65, -12.84), (-50.39, -20.56), (-66.97, -16.63), (-64.19, -3.83), (-59.98, -.35),
           (-60.09, .96), (-58.9, 4.54), (-56.89, 7.29), (-53.2, 9.3), (-49, 10.25), (E0, ZF)]
 for a, b in zip(corner, corner[1:]):
     w = Wall(a, b)
-    if w.w < 1.4:
+    if a == corner[0]:
+        bay(w, 0, w.w, 'plain', .2, True)
+    elif w.w < 1.4:
         w.rect(shell, 0, w.w, LOW, FLOOR, 0, STONE, (.62, .62, .95, .95))
         w.rect(shell, 0, w.w, FLOOR, 6.95, 0, PANEL)
         fascia(w, 0, w.w)
@@ -287,13 +297,13 @@ for index, turn in ((0, 1), (-1, 0)):
 CY = 5.1
 
 
-def boards(w, u, number, deep):
-    w.bar(shell, u-.7, u+.7, CY-.98, CY-.04, deep-.5, deep-.34, NAVY, 'lrb')
+def boards(w, u, number, deep, y=CY):
+    w.bar(shell, u-.7, u+.7, y-.98, y-.04, deep-.5, deep-.34, NAVY, 'lrb')
     p, q = w(u+.7, 0, deep-.5), w(u-.7, 0, deep-.5)
     inner = Wall((p[0], p[2]), (q[0], q[2]))
-    inner.rect(shell, 0, 1.4, CY-.98, CY-.04, 0, NAVY)
-    w.number(warm, number, u, CY-.5, .62, deep-.32, 0xf6f5ee)
-    warm.face([w(u-.12,CY-.02,2), w(u+.12,CY-.02,2), w(u+.12,CY-.02,4.6), w(u-.12,CY-.02,4.6)], 0xe9e9df)
+    inner.rect(shell, 0, 1.4, y-.98, y-.04, 0, NAVY)
+    w.number(warm, number, u, y-.5, .62, deep-.32, 0xf6f5ee)
+    warm.face([w(u-.12,y-.02,2), w(u+.12,y-.02,2), w(u+.12,y-.02,4.6), w(u-.12,y-.02,4.6)], 0xe9e9df)
 
 
 def post(x, z, low=-1.5):
@@ -301,20 +311,23 @@ def post(x, z, low=-1.5):
     shell.box(x-.2, x+.2, low, 2.2, z-.2, z+.2, 0xd3b23a, 'b')
 
 
-CD = 7.2
-yard.bar(shell, start-.3, yard.w, CY, CY+.55, 0, CD, 0xd5dadb, 'lrt')
-shell.face([yard(start-.3,CY,0), yard(yard.w,CY,0), yard(yard.w,CY,CD), yard(start-.3,CY,CD)], TRIM, .72)
-yard.rect(shell, start-.2, yard.w-.1, CY+.1, CY+.45, CD+.012, NAVY)
+# A shallow hood over the gate doors. Coaches stand right up to the wall.
+CD, YC = 1.9, 4.45
+yard.bar(shell, start-.3, yard.w, YC, YC+.34, 0, CD, 0xd5dadb, 'lrt')
+shell.face([yard(start-.3,YC,0), yard(yard.w,YC,0), yard(yard.w,YC,CD), yard(start-.3,YC,CD)], TRIM, .72)
+yard.rect(shell, start-.2, yard.w-.1, YC+.06, YC+.28, CD+.012, SKY)
 for i in range(GATES):
-    boards(yard, start+(i+.5)*PITCH, 26-i, CD)
-for i in range(0, GATES+1, 2):
-    x, _, z = yard(start+i*PITCH, 0, CD-1)
-    post(x, z)
-    u = start+i*PITCH
-    yard.bar(shell, u-.1, u+.1, CY-.28, CY, .02, CD-.2, STEEL, 'lrb')
+    c = start+(i+.5)*PITCH
+    # One column of the arm's boards, close to the wall.
+    yard.bar(shell, c-.7, c+.7, YC-.92, YC, CD-.3, CD-.14, NAVY, 'lrb')
+    yard.number(warm, 26-i, c, YC-.46, .62, CD-.12, 0xf6f5ee)
+    warm.face([yard(c-1,YC-.015,.7), yard(c+1,YC-.015,.7), yard(c+1,YC-.015,.95), yard(c-1,YC-.015,.95)], 0xe9e9df)
+for i in range(GATES+1):
+    u = min(start+i*PITCH, yard.w-.1)
+    yard.bar(shell, u-.05, u+.05, YC+.34, YC+.44, 0, CD-.1, STEEL, 'lrt')
 for u in (start+14, start+56):
-    yard.bar(shell, u-3, u+3, 5.75, 7.05, CD-.5, CD-.28, NAVY, 'lrtb')
-    yard.text(warm, '타는 곳', u, 6.4, .9, CD-.27, .01, 0xf6f5ee, 1.15)
+    yard.bar(shell, u-3, u+3, 5.02, 6.32, .15, .37, NAVY, 'lrtb')
+    yard.text(warm, '타는 곳', u, 5.67, .9, .38, .01, 0xf6f5ee, 1.15)
 
 arm = [(-50.39, -20.62), (-66.97, -16.69), (-68.23, -16.52), (-76.01, -52.13), (-70.05, -53.38), (-63.65, -25.3),
        (-59.58, -23.39), (-46.89, -26.1), (-44.74, -19.6), (-48.9, -13.6)]
@@ -335,40 +348,74 @@ post(-47.6, -24.9)
 post(-58.5, -22.6)
 
 # ---- roofs ----
-outline = [(E0, ZF), (W0, ZF), (W0, -4.5), (68, -4.5), (68, ZS), *corner[:-1]]
-shell.lid(outline, 8.05, ROOF, .92)
-for a, b in zip(outline, outline[1:]+outline[:1]):
-    w = Wall(b, a)
-    if w.w > 1:
-        w.rect(shell, 0, w.w, 8.05, TOP, .02, TRIM, .85)
+METAL, METAL_DARK = 0xa3bccb, 0x86a2b3
+ZW = -4.5                              # wall between the hall and the gate strip
+R0, R1, R2, R3 = (W0+.35, 3.), (-38.4, 3.6), (-53.1, -4.), (-58.7, -18.6)
 
-# The long roof light above the gates keeps the map's 12 m top.
-MX0, MX1, MZ0, MZ1 = -40, 52, ZS+.5, -6.4
-for a, b in (((MX0, MZ1), (MX1, MZ1)), ((MX1, MZ0), (MX0, MZ0))):
-    w = Wall(a, b)
-    n = 16
-    s = w.w/n
-    w.rect(shell, 0, w.w, 8.05, 9.4, 0, PANEL, (.8, .8, 1, 1))
-    w.rect(shell, 0, w.w, 11.2, 11.6, 0, WHITE)
+
+def slope(points, color=METAL, shade=1.):
+    """Roof facet through (x, y, z) points, always facing up."""
+    (ax, _, az), (bx, _, bz), (cx, _, cz) = points[:3]
+    up = (bz-az)*(cx-ax)-(bx-ax)*(cz-az) > 0
+    shell.face(points if up else points[::-1], color, shade)
+
+
+def sheets(e0, e1, r0, r1, n):
+    """Metal sheets from eave to ridge, with a raised seam at every joint."""
+    at = lambda a, b, t, y: (a[0]+(b[0]-a[0])*t, y, a[1]+(b[1]-a[1])*t)
     for i in range(n):
-        w.rect(shell, i*s, i*s+.3, 9.4, 11.2, 0, PANEL)
-        w.rect(shell, i*s+s-.3, i*s+s, 9.4, 11.2, 0, PANEL)
-        window(w, i*s+.3, i*s+s-.3, 9.4, 11.2, 3, .35, False, .15)
-for a, b in (((MX1, MZ1), (MX1, MZ0)), ((MX0, MZ0), (MX0, MZ1))):
-    w = Wall(a, b)
-    panels(w, 0, w.w, 8.05, 11.6, 3)
-shell.box(MX0-.5, MX1+.5, 11.6, 11.95, MZ0-.6, MZ1+.6, 0xc3cacb)
+        t, u = i/n, (i+1)/n
+        slope([at(e0, e1, t, TOP), at(e0, e1, u, TOP), at(r0, r1, u, RIDGE), at(r0, r1, t, RIDGE)],
+              METAL, random.uniform(.93, 1.04))
+        if i:
+            g = .035/math.dist(e0, e1)
+            slope([at(e0, e1, t-g, TOP+.07), at(e0, e1, t+g, TOP+.07), at(r0, r1, t+g, RIDGE+.07),
+                   at(r0, r1, t-g, RIDGE+.07)], METAL_DARK)
 
-for x0, x1, z0, z1, h in ((24, 33, 0, 6, 2), (40, 47, -2, 4, 1.6), (-38, -31, 0, 6, 1.8)):
-    shell.box(x0, x1, 8.05, 8.05+h, z0, z1, 0xc2c5c1, 'b')
-    w = Wall((x0, z1), (x1, z1))
-    for j in range(3):
-        w.bar(shell, .6, w.w-.6, 8.45+j*.36, 8.65+j*.36, 0, .08, DARK, 'tb')
-for x, z in ((-24, 2), (-21, 2), (-18, 2), (12, -1), (15, -1), (18, -1), (-55, -8), (-58, -8)):
-    shell.box(x-1, x+1, 8.25, 9.75, z-.8, z+.8, 0xc9cfcf, 'b')
-    shell.drum(x, z, .6, 9.75, 9.9, 0x5d676b, 8)
-shell.box(-30, 24, 8.5, 9.05, -3.6, -2.9, 0xaeb6b7)
-shell.drum(-55, -13, 1.5, 8.1, 10.4, 0xa7bac0, 12)
+
+west_eave = W0+.35
+sheets((west_eave, ZF+.35), (E0, ZF+.35), R0, R1, 40)
+sheets((west_eave, ZW-.35), (-44, ZW-.35), R0, R1, 40)
+fan = [(E0, ZF+.35), (-49, 10.4), (-53.3, 9.45), (-57., 7.4), (-59.05, 4.6), (-60.25, .96), (-60.1, -.3), (-64.35, -3.8)]
+for i, (a, b) in enumerate(zip(fan, fan[1:])):
+    hub = R1 if i < 3 else R2
+    slope([(a[0], TOP, a[1]), (b[0], TOP, b[1]), (hub[0], RIDGE, hub[1])], METAL, .96+.02*(i % 3))
+    if i == 3:
+        slope([(a[0], TOP, a[1]), (R1[0], RIDGE, R1[1]), (R2[0], RIDGE, R2[1])], METAL, .98)
+sheets((-64.35, -3.8), (-67.2, -16.7), R2, R3, 6)
+sheets((-48.4, -12.8), (-50.2, -20.7), R2, R3, 4)
+slope([(-44, TOP, ZW-.35), (-48.4, TOP, -12.8), (R2[0], RIDGE, R2[1])], METAL, 1.02)
+slope([(-44, TOP, ZW-.35), (R1[0], RIDGE, R1[1]), (R2[0], RIDGE, R2[1])], METAL, 1.02)
+# Ridge cap and the two gable ends.
+for a, b in ((R0, R1), (R1, R2), (R2, R3)):
+    n = math.dist(a, b)
+    nx, nz = -(b[1]-a[1])/n*.22, (b[0]-a[0])/n*.22
+    slope([(a[0]+nx, RIDGE+.1, a[1]+nz), (b[0]+nx, RIDGE+.1, b[1]+nz), (b[0]-nx, RIDGE+.1, b[1]-nz),
+           (a[0]-nx, RIDGE+.1, a[1]-nz)], WHITE)
+shell.face([(W0, TOP-.1, ZF), (W0, TOP-.1, ZW), (W0, RIDGE, R0[1])], PANEL)
+shell.face([(-66.97, TOP-.1, -16.63), (-50.39, TOP-.1, -20.56), (R3[0], RIDGE, R3[1])][::-1], PANEL)
+# White wall standing above the gate strip, with a shallow row of windows.
+upper = Wall((W0, ZW), (-44, ZW))
+n = 16
+for i in range(n):
+    a, b = i*upper.w/n, (i+1)*upper.w/n
+    upper.rect(shell, a, b, 6., 7.05, 0, WHITE)
+    upper.rect(shell, a, a+1.2, 7.05, 7.95, 0, WHITE)
+    upper.rect(shell, b-1.2, b, 7.05, 7.95, 0, WHITE)
+    window(upper, a+1.2, b-1.2, 7.05, 7.95, 3, .3, False, .12)
+upper.bar(shell, 0, upper.w, 7.95, TOP, 0, .3, WHITE, 'b')
+link = Wall((-44, ZW), (-48.65, -12.84))
+link.rect(shell, 0, link.w, 6., TOP, 0, WHITE)
+# Strip roof, falling to the yard behind its parapet.
+slope([(68, 5.85, ZS), (68, 6.5, ZW), (-44, 6.5, ZW), (-44, 5.85, ZS)], METAL, .95)
+slope([(-44, 5.85, ZS), (-44, 6.5, ZW), (-48.65, 5.85, -12.84)], METAL, .95)
+for a, b in (((68, ZS), (68, ZW)), ((-44, ZS), (68, ZS)), ((-48.65, -12.84), (-44, ZS)), ((68, ZW), (W0, ZW))):
+    w = Wall(a, b)
+    w.rect(shell, 0, w.w, 5.8, STRIP, .02, TRIM, .85)
+# Small roof ventilators.
+for x, z in ((36, 6.5), (12, 6), (-12, 6), (-24, 7), (-50, 3)):
+    shell.drum(x, z, .42, 9.7, 11.1, 0xd6dcdd, 8)
+    shell.drum(x, z, .62, 11.1, 11.35, 0xbfc8ca, 8)
 
 # Name board over the main doors, and the corner sign towards the station.
 sign = Wall((-19, ZF-1), (25, ZF-1))
@@ -385,7 +432,7 @@ for i in range(6):
         shell.face(q if s else q[::-1], STEEL, .9)
     shell.box(x-.08, x+.08, 8.05, 8.9, z, z+.2, STEEL, 'tb')
 front.text(warm, '서울남부터미널', 3.5*size, 7.83, .74, .012, .05, 0xf6f5ee, 1.25)
-yard.text(warm, '서울남부터미널', start+35, 7.83, .74, .012, .05, 0xf6f5ee, 1.25)
+yard.text(warm, '서울남부터미널', start+35, 5.57, .74, .012, .05, 0xf6f5ee, 1.25)
 w = Wall(corner[8], corner[9])
 w.text(warm, '매표소', w.w/2, 7.83, .74, .012, .05, 0xf6f5ee, 1.25)
 

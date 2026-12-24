@@ -18,7 +18,7 @@ export const CRAFT = {
   policeHeli: { n: '경찰 헬기', mass: 2.4, length: 10.2, width: 2.4, height: 3.4, smoke: [0, 2.8, -1] },
 };
 const FREIGHT = new Set(['dump', 'container', 'mixer', 'crane', 'excav', 'garbage', 'tow', 'truck', 'kcar_box']);
-const NAME = { police: '경찰차', bus: '버스', ambulance: '구급차', firetruck: '소방차', moto: '오토바이', truck: '화물차', parked: '세워 둔 차', car: '시민 차' };
+const NAME = { police: '경찰차', swat: '경찰특공대 장갑차', bus: '버스', ambulance: '구급차', firetruck: '소방차', moto: '오토바이', truck: '화물차', parked: '세워 둔 차', car: '시민 차' };
 const CHAR = [-1, -1, -1]; // 불탄 거리 차의 표시: 차 셰이더(data/shaders/traffic-meta/veh.3.glsl)가 온몸을 그을린 색으로 칠한다
 
 export function createWear() {
@@ -49,7 +49,7 @@ export function createWear() {
   function traffic(ag, spec, mine, burst) {
     let r = recs.get(ag);
     if (!r) {
-      const k = ag.police ? 'police' : ag.isBus || ag.kind === 'coach' ? 'bus' : NAME[ag.kind] ? ag.kind : spec?.kind === 'moto' ? 'moto' : FREIGHT.has(ag.kind) ? 'truck' : ag.parked ? 'parked' : 'car';
+      const k = ag.kind === 'swat' ? 'swat' : ag.police ? 'police' : ag.isBus || ag.kind === 'coach' ? 'bus' : NAME[ag.kind] ? ag.kind : spec?.kind === 'moto' ? 'moto' : FREIGHT.has(ag.kind) ? 'truck' : ag.parked ? 'parked' : 'car';
       recs.set(ag, r = fresh({ ag, n: NAME[k], length: ag.len, width: ag.wid, height: ag.isBus ? 3.1 : spec?.height || 1.5, kind: spec?.kind, burst }));
     }
     r.hp = ag.condition;

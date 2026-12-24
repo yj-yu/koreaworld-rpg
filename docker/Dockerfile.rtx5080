@@ -40,6 +40,7 @@ COPY research/seoulsim/macro-service.mjs research/seoulsim/macro-service.mjs
 COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
 COPY research/seoulsim/social-problems-live.mjs research/seoulsim/social-problems-live.mjs
 COPY research/seoulsim/epidemiology-live.mjs research/seoulsim/epidemiology-live.mjs
+COPY research/seoulsim/climate-energy-live.mjs research/seoulsim/climate-energy-live.mjs
 COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
 COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs

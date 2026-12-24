@@ -4,12 +4,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
-import { Format, NodeIO } from '@gltf-transform/core';
+import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { stationApron } from './lib/station-apron.mjs';
 import { heightAt } from './bake-props.mjs';
-import { buildGlbBuffer, watermarkGlbBuffer } from './lib/glb-watermark.mjs';
+import { encodeStreet } from './lib/street-glb.mjs';
+import { watermarkGlbBuffer } from './lib/glb-watermark.mjs';
 import { SEOUL_ORIGIN as origin } from '../src/districts.js';
 
 const id = 'models/heroes/seoul-station-street.glb', file = 'public/' + id;
@@ -204,38 +205,6 @@ function bounce(p, matrix) {
   mat.getEmissiveTextureInfo().setTexCoord(1).setWrapS(33071).setWrapT(33071);
 }
 
-// Keep the shared granite external and meshopt's fallback virtual. Put
-// only our station-specific maps in the binary chunk.
-async function encode(doc) {
-  const { json, resources } = await io.writeJSON(doc, { format: Format.GLTF });
-  const main = json.buffers.findIndex(b => resources[b.uri]);
-  assert.ok(json.images.some(i => i.uri === 'tex/plaza-granite.png'));
-  assert.equal(json.buffers.length, 2);
-  assert.ok(main >= 0);
-  const bin = resources[json.buffers[main].uri];
-  delete json.buffers[main].uri;
-  if (main === 1) {
-    json.buffers.reverse();
-    for (const view of json.bufferViews) {
-      view.buffer = 1 - view.buffer;
-      const ext = view.extensions?.EXT_meshopt_compression;
-      if (ext) ext.buffer = 1 - ext.buffer;
-    }
-  }
-  let data = bin;
-  for (const image of json.images) {
-    if (image.uri === 'tex/plaza-granite.png') continue;
-    assert.ok(['Forecourt','StationStone','EastSoffit'].includes(image.name));
-    const png = resources[image.uri], offset = (data.length + 3) & ~3;
-    delete image.uri;
-    image.bufferView = json.bufferViews.length;
-    json.bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: png.length });
-    data = Buffer.concat([data, Buffer.alloc(offset - data.length), png]);
-  }
-  json.buffers[0].byteLength = (data.length + 3) & ~3;
-  return buildGlbBuffer(json, data);
-}
-
 const nodes = doc.getRoot().listNodes().flatMap(n =>
   (n.getMesh()?.listPrimitives() ?? []).map(p => [p, n.getWorldMatrix()]));
 const selected = nodes.filter(([p]) => ['Street_Stone', 'Street_Glow_Emissive'].includes(p.getMaterial().getName()));
@@ -248,6 +217,7 @@ const stone = doc.getRoot().listNodes().find(n =>
 const apron = stationApron(doc, stone, hub, plaza, heightAt);
 const replaceApron = replaceLights || !apron.current || process.argv.includes('--rebake');
 if (replaceApron) apron.detach();
+if (replaceApron) console.log('run node scripts/fit-station-forecourts.mjs --write next');
 if (replaceLights) {
   for (const [p, matrix] of selected) {
     fit(p, matrix, p.getMaterial().getName() === 'Street_Glow_Emissive');
@@ -271,9 +241,9 @@ function save(path, data) {
 }
 if (replaceApron || !forecourt) {
   doc.createExtension(EXTMeshoptCompression).setRequired(true);
-  const marked = watermarkGlbBuffer(await encode(doc), id);
+  const marked = watermarkGlbBuffer(await encodeStreet(io, doc), id);
   console.log(id, marked.bytes, 'bytes', marked.tris, 'tris', marked.matchedBits, 'mark bits');
-  assert.ok(marked.tris < 3700);
+  assert.ok(marked.tris < 13000);
   if (process.argv.includes('--write')) save(file,marked.buffer);
 }
 if (source !== next) {

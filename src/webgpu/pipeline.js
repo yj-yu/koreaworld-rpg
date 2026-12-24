@@ -71,7 +71,7 @@ function createChain(renderer, scene, camera, tier) {
   const threshold = uniform(1.6), strength = uniform(.1);
   const glow = tier.bloom ? bloom(image, strength, .55, threshold) : null;
   if (glow) { glow.setResolutionScale(tier.bloom); glow.smoothWidth.value = 1.2; }
-  const exposure = createExposure(renderer, texture(upscale.history.texture));
+  const exposure = createExposure(renderer, upscale.latest);
   const haze = createSunHaze(renderer, world, camera);
   const finish = createFinish(renderer, image, glow?.getTextureNode(), exposure.gain, haze.light);
   finish.sharpen.value = tier.sharpen;
@@ -79,7 +79,7 @@ function createChain(renderer, scene, camera, tier) {
   const pipeline = new RenderPipeline(renderer, finish.node);
   pipeline.outputColorTransform = false;
   // The river mirrors this picture in the next one. src/hanriver.js asks for it here, as it does with street-ao.js.
-  const mirror = { ready: false, camera, target: world.renderTarget, texture: upscale.history.texture, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
+  const mirror = { ready: false, camera, target: world.renderTarget, get texture() { return upscale.latest.value; }, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
   scene.userData.mirror = mirror;
 
   return {

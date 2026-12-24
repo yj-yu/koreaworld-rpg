@@ -49,7 +49,7 @@ const BD = await import('../public/god/body.js');
 if (BD.monthOf) {
   const jul = Date.UTC(2027, 6, 26, 3), base = { age: 45, occupation: '사무직', family_type: '배우자와 거주', district: '종로구', districtShort: '종로', province: '서울' };
   let own = 0, paid = 0;
-  for (let i = 0; i < 200; i++) { const c = { ...base, uuid: 'p' + i, housing_type: '아파트' }, mo = BD.monthOf(c, jul); if (mo.tenure === '자가') { own++; if (mo.pt < 0) paid++; } else assert.equal(mo.pt, 0, '자가 아니면 재산세 없음'); }
+  for (let i = 0; i < 200; i++) { const c = { ...base, uuid: 'p' + i, housing_type: '아파트' }, mo = BD.monthOf(c, jul); if (mo.tenure === '자가' && mo.head) { own++; if (mo.pt < 0) paid++; } else assert.equal(mo.pt, 0, '자가가 아니거나 배우자가 더 벌면 재산세 없음'); }
   console.log('[info] 7월 서울 아파트 부부 200명 중 자가', own, '재산세', paid);
   assert.ok(own > 60 && paid === own, '자가 시민은 7월에 재산세');
 }

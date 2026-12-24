@@ -187,6 +187,7 @@ try {
     let target = original, face = 4, mip = 2;
     const renderer = {
       getContext: () => gl, properties: { has: t => props.has(t), get: t => props.get(t) },
+      initTexture(t) { if (!props.has(t)) throw Error('missing sheet'); },
       resetState() { unpack.clear(); target = null; face = mip = 0; },
       state: { pixelStorei(k, v) { unpack.set(k, v); gl.pixelStorei(k, v); } },
       setRenderTarget(t, f, l) { target = t; face = f; mip = l; },
@@ -263,6 +264,19 @@ try {
     encoder.ready(); encoder.ready();
     if (polls !== complete) throw Error('ready shader polled again');
     upload(plain, 128, 128, (x, y) => [x, y, 90, 255]); up.length = 0;
+    const room = stats.array(128, 2, true), firstRead = reads;
+    for (const [image, layer, accept] of [[plain, 0, true], [noise, 1, false]]) {
+      const task = room.put(image, layer);
+      while (!task.done()) await new Promise(r => setTimeout(r, 5));
+      if (task.finish() !== accept) throw Error('wrong quality decision for ' + image.name);
+    }
+    if (reads !== firstRead) throw Error('array layers read back their scores');
+    const changed = room.put(plain, 1);
+    while (!changed.done()) await new Promise(r => setTimeout(r, 5));
+    const limit = stats.limit; stats.limit = 0;
+    if (changed.finish() || reads !== firstRead + 1) throw Error('ignored a new quality limit');
+    stats.limit = limit;
+    gl.deleteTexture(room.tex);
     const e = encoder.encode(props.get(plain).__webglTexture, 128, 128, 8, true, 'bytes'); while (!e.done()) await new Promise(r => setTimeout(r, 5));
     e.finish(); props.set(twin, { __webglTexture: gl.createTexture() }); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, props.get(twin).__webglTexture);
     e.levels.forEach((l, i) => gl.compressedTexImage2D(T, i, encoder.format(true), l.width, l.height, 0, l.data));

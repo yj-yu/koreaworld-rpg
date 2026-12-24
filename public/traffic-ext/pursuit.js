@@ -13,7 +13,7 @@ const { min: Mmin, max: Mmax, abs: Mabs, floor: Mfloor, sin: Msin, cos: Mcos, at
 export function createPursuit(ctx) {
   const [THREE, scene, heightAt, coll, lowSpec, WS, edges, nodes, edgeBuckets, eachNear, segProj, sampleEdgeAt, laneOffset, laneCount, pickLane,
     spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, T, R, obs, surf] = ctx;
-  const NEAR_R = [70, 170], FREE_IN = WS.freeIn ?? 70, FREE_OUT = WS.freeOut ?? 130, SEE_R = WS.seeR ?? 1000, probe = { x: 0, z: 0 };
+  const NEAR_R = [70, 170], FREE_IN = WS.freeIn ?? 70, FREE_OUT = WS.freeOut ?? 130, SEE_R = WS.seeR ?? 1000, probe = { x: 0, z: 0 }, SQ = (lowSpec ? WS.swatLow : WS.swat) || [];
   // 순찰차가 플레이어를 보는가(수배가 식지 않음): SEE_R m 안에서 건물에 가리지 않으면(10 m 간격 탐침, 최대 60개) 본다. 0.5초마다,
   //   가까운 차부터 하나라도 보면 그만. 터널, 고가 아래(hid)에서는 보지 못한다. 거리는 사용자 요청 1 km(추정, 실제 시야와 무전 공조를 합친 값)
   let sees = false, seeT = 0;
@@ -33,7 +33,7 @@ export function createPursuit(ctx) {
     for (const [d, m] of seeList) if (d < 30 || clearLine(m[4], m[6], px, pz, Mmax(m[5], py) + 1.5)) { sees = true; return; }
   }
   let pvx = 0, pvz = 0, plX = NaN, plY = 0, plZ = 0, pfx = 0, pfz = 1, lvlNow = 0, carNow = null, freeOk = false;
-  let FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
+  let swSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
   const trail = [], trailNx = new Map(), _lp = new Float64Array(8);
   const trailReset = () => { trail.length = 0; trailNx.clear(); tE = null; tX = NaN; };
   // 플레이어 자리의 간선: 진행 방향이 맞는 가장 가까운 간선(차도 반폭 + 5 m 안)
@@ -186,6 +186,7 @@ export function createPursuit(ctx) {
     writeInstanceMatrix(ag);
     return true;
   }
+  // 경찰특공대 장갑차(8.6 t)는 순찰차보다 둔하다: 최소 회전 반지름 8 m, 옆 가속 6.5, 가속 4, 감속 7 m/s²(추정). 앞을 막는 역할을 맡는다
   function drive(ag, m, dt) {
     if (!dt) return;
     const x = m[4], z = m[6], dx = plX - x, dz = plZ - z, d = Mhypot(dx, dz), go = ag.pursuit && freeOk;
@@ -195,7 +196,7 @@ export function createPursuit(ctx) {
       if (!go || d > FREE_OUT * 1.5) ag.respawn = 1;
     }
     const vp = Mhypot(pvx, pvz), rx = -pfz, rz = pfx, sd = (x - plX) * rx + (z - plZ) * rz < 0 ? -1 : 1;
-    const ram = carNow && lvlNow >= (WS.ram ?? 3), role = ag.ci % 3, hx = m[7], hz = m[8];
+    const ram = carNow && lvlNow >= (WS.ram ?? 3), heavy = ag.kind === 'swat', role = heavy ? 2 - ag.ci % 2 : ag.ci % 3, hx = m[7], hz = m[8];
     const along = (x - plX) * pfx + (z - plZ) * pfz;
     // 목표 자리(플레이어 기준 앞 f m, 옆 r m)와 더 붙는 속도
     let f, r, push = 0, stop = false;
@@ -248,10 +249,10 @@ export function createPursuit(ctx) {
     }
     if (ag.frA === 9) vcap = Mmin(vcap, 3); else want = wrap(want + ag.frA);
     // 운동학 조향과 가감속
-    const err = wrap(want - m[9]), v0 = m[1], rate = Mmin(1.5, v0 / 5.5, 9.5 / Mmax(v0, 1));
+    const err = wrap(want - m[9]), v0 = m[1], rate = heavy ? Mmin(1, v0 / 8, 6.5 / Mmax(v0, 1)) : Mmin(1.5, v0 / 5.5, 9.5 / Mmax(v0, 1));
     if (Mabs(err) > 1.2 && vd > 6) vd = 6;
     const vt = Mmin(vd, vcap), dv = vt - v0;
-    m[1] = Mmax(0, v0 + Mmax(-9 * dt, Mmin(6 * dt, dv)));
+    m[1] = Mmax(0, v0 + Mmax((heavy ? -7 : -9) * dt, Mmin((heavy ? 4 : 6) * dt, dv)));
     const yaw = wrap(m[9] + Mmax(-rate * dt, Mmin(rate * dt, err)));
     ag.sa = Mmax(-0.5, Mmin(0.5, err));
     const sx = Msin(yaw), sz = Mcos(yaw);
@@ -281,9 +282,11 @@ export function createPursuit(ctx) {
       rbT = T() + (roadblock(px, pz) ? 30 : 4);
       if (rbT - T() > 20 && !rbSaid) { rbSaid = 1; onToast?.(lifeText('block')); }
     }
-    if (!lvl) rbSaid = 0;
+    // 경찰특공대가 처음 나오는 단계(wanted.swat, ★4)가 되면 한 번 알린다
+    if (SQ[lvl] && !swSaid) { swSaid = 1; onToast?.(lifeText('swat')); }
+    if (!lvl) rbSaid = swSaid = 0;
     // 걸어서 달아나면 경찰관이 내려 뛰어서 쫓는다(police-foot.js, 처음 걸어서 수배될 때 받는다)
-    if (lvl && !car && !FTp) FTp = import('./police-foot.js').then(m => { FT = m.createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeText, onToast, WS, unseen }); }, () => {});
+    if (lvl && !car && !FTp) FTp = import('./police-foot.js').then(m => { FT = m.createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeText, onToast, WS, unseen, lowSpec }); }, () => {});
     FT?.frame(dt, px, py, pz, lvl, car);
     const on = lvl >= (WS.heli ?? 9);
     if (on && !HE) HE = createPoliceHeli({ THREE, scene, heightAt, coll, spec: WS, lowSpec });

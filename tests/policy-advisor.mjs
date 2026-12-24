@@ -24,6 +24,7 @@ const PARETO_KEYS = [
   'extinctionDefense',
   'socialResilience',
   'governanceSat',
+  'climateEnergy',
 ];
 
 function assertNoNegZero(val, label = 'root') {
@@ -86,7 +87,7 @@ function assertParetoInvariant(res, label) {
 async function run() {
   // 1. Verify all curated & targeted packages strictly pass schema validation (NO seoul.share.welfare!)
   assert.equal(CURATED_POLICY_PACKAGES.length, 5);
-  assert.equal(Object.keys(OBJECTIVE_TARGETED_PACKAGES).length, 5);
+  assert.equal(Object.keys(OBJECTIVE_TARGETED_PACKAGES).length, 6);
   for (const pkg of [...CURATED_POLICY_PACKAGES, ...Object.values(OBJECTIVE_TARGETED_PACKAGES)]) {
     assert.equal(pkg.policy?.seoul?.share?.welfare, undefined, `${pkg.id} must not use invalid seoul.share.welfare`);
     const v = validatePolicyAdviseSpec({
@@ -282,7 +283,7 @@ async function run() {
   assert.equal(advNegZero.ok, true);
   assertNoNegZero(advNegZero, 'advNegZero');
 
-  console.log('PASS policy-advisor (5 curated + 5 targeted, 6 objectives, strict 7-dim Pareto invariant, zero live mutation, -0 clean, hostile 400 guards, HTTP 200/400/401)');
+  console.log('PASS policy-advisor (5 curated + 6 targeted, 7 objectives, strict 8-dim Pareto invariant, zero live mutation, -0 clean, hostile 400 guards, HTTP 200/400/401)');
 }
 
 run().catch(err => {

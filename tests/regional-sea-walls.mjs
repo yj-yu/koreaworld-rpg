@@ -3,6 +3,7 @@
 //  1. 들머리 3 × 3(워커 빌드 + 런타임 지형 타일): 결정적, 쏜 자리 80 m 안 호안 15+, 가로등 4+
 //     선분마다: 면이 높이 LEVEL 등고선을 가름(앞뒤 0.3 m), 바다 쪽 2 m가 물 칸이고 높이 ≤ 0.3, 앞치마 위 = top + 0.06이 면 ~ 뒤 사이 지형 이상(비탈을 덮음), 뒤 끝 지형 ≥ top − 0.08
 //     상자: 길이 = 선분 + 0.3, 밑 −1.5, 가운데,뒤 모서리 건물 밖,길(≤ 9) 0.5 m 밖. 난간 기둥은 위 + 0.525, 가로등 머리(lh)는 위 + 4.85, 기록 수 = 항목 수
+//     위 높이는 HMAX 이하(비탈, 절벽에는 호안 없음)
 //  2. coverAt 없으면 빈 배열, 피할 점(산책로 선)을 선분 가운데마다 주면 0, 안벽(ports) 120 m 안은 0
 //  3. 런타임: promenades create(자료 셋 + coverAt)가 sea-walls 층을 같이 만듦, 낮엔 밤 메시 없음, 밤엔 머리 = 가로등 수(발광 9), 웅덩이 = 길 가로등 재질, dispose 뒤 장면 = 길 웅덩이만
 import assert from 'node:assert/strict';
@@ -87,6 +88,7 @@ for (const c of built.values()) {
     for (const [x, z] of [[px, pz], [mx + s.nx * s.D + ux * l / 2, mz + s.nz * s.D + uz * l / 2], [mx + s.nx * s.D - ux * l / 2, mz + s.nz * s.D - uz * l / 2]]) assert.ok(!inB(x, z) && !rd(x, z, 0.5, 9), 'apron off buildings and roads');
     const blk = items.find(i => Math.hypot(i.x - px, i.z - pz) < 1e-6 && i.s[2] > 0.5);
     assert.ok(blk && Math.abs(blk.s[0] - (l + 0.3)) < 1e-6 && Math.abs(blk.y - blk.s[1] / 2 + 1.5) < 1e-6 && Math.abs(blk.y + blk.s[1] / 2 - (s.top + 0.06)) < 1e-6, 'apron block size');
+    assert.ok(s.top <= SWm.HMAX, 'a high slope or cliff gets no wall');
     segs.push(s);
   }
   for (const it of items.filter(i => i.lh)) { const s = segs.find(q => Math.abs(it.y - (q.top + 0.06 + 4.85)) < 1e-6); assert.ok(s, 'lamp head over the apron top'); }
@@ -105,6 +107,11 @@ assert.equal(SW.place({ tx: c0.tx, tz: c0.tz, bAt, rd, H, cover, quays: QU, avoi
   SW.place({ tx: c0.tx, tz: c0.tz, bAt, rd, H, cover, quays: [[X - 50, Z, X + 50, Z]] });
   const q = SW.placeSteps.last.segs;
   assert.ok(q.length < segs0.length && q.every(s => segD((s.ax + s.bx) / 2, (s.az + s.bz) / 2, X - 50, Z, X + 50, Z) >= 120), 'port quay: none within 120 m');
+}
+{ // 같은 땅을 12배 높인 바닷가(비탈, 절벽): 낮은 곳만 남고 tall로 셈
+  SW.place({ tx: c0.tx, tz: c0.tz, bAt, rd, H: (x, z) => Math.max(H(x, z), H(x, z) * 12), cover, quays: QU });
+  const q = SW.placeSteps.last;
+  assert.ok(q.skip.tall > 0 && q.segs.every(s => s.top <= SWm.HMAX), 'cliff shore: no walls');
 }
 // 3
 const PR = (await import('../public/props/promenades.js')).make(L);

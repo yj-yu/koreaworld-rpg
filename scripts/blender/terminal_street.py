@@ -179,7 +179,7 @@ def curtain_walls(lime, glass, metal, glow):
 
 
 def terminal_ends(lime, glass, metal, stone, glow, blue):
-    """Lobby screens for both short ends and the south pavilion."""
+    """Lobby screens for both short ends and the foot of the south tower."""
     def screen(wall, a, b, ground, top, n, gates, d=0.):
         sill, step = ground+.04, (b-a)/n
         for k in range(n):
@@ -228,18 +228,20 @@ def terminal_ends(lime, glass, metal, stone, glow, blue):
             wall.bar(metal, a+k*step-.06, a+k*step+.06, 10.4, 15.8, -.2, 0, PALE)
         for y in (10.34, 12.6, 15.8):
             wall.bar(metal, a, b, y, y+.09, -.2, .02, STEEL)
-    # Stone joints on the plain upper drum of the pavilion.
-    for y in (9.2, 10.1, 16.6, 17.6):
-        pavilion.bar(metal, 54.6, 71.8, y, y+.05, -.3, -.17, 0x9c988f)
+    # The end wall towards Sinbanpo-ro, one screen in every column bay.
+    # The street rises about 2 m from the coach side to Central Avenue.
+    end = Wall(0, -95.02, 'n')
+    for k, (a, b) in enumerate(((-85, -80.9), (-79.1, -72.4), (-70.6, -63.9), (-62.1, -55.4),
+                                (-53.6, -46.9), (-45.1, -41))):
+        screen(end, a, b, .5+((a+b)/2+56)*.05, 13.7, 2 if k in (0, 5) else 3, () if k in (0, 5) else (1,))
+    end.bar(metal, -79.1, -46.9, 6.6, 6.85, .1, 2.2, STEEL)
+    end.bar(metal, -79.1, -46.9, 6.48, 6.98, 2.1, 2.25, PALE)
 
     # North lobby either side of the sign tower: real glazing in place of a
     # single glowing plate, with doors beneath the entrance canopy.
     north = Wall(0, -92.78, 'n')
     screen(north, -86, -75.2, -.55, 13.7, 4, ())
     screen(north, -50.8, -40, .85, 13.7, 4, ())
-    porch = Wall(0, -98.62, 'n')
-    for u, ground in ((-70, -.2), (-56, .5)):
-        doors(porch, glass, metal, glow, u, ground, 4.3, .06)
 
 
 def roofs(lime, glass, metal, stone, glow):
@@ -278,14 +280,6 @@ def roofs(lime, glass, metal, stone, glow):
                               (0x425a46, 0x657553, 0x536634, 0x43623d)[(k+j) % 4])
     for k in range(6):
         lime.box(-52.8, 46.41, -72.8+k*1.9, 30, .03, .8, 0xa9a297)
-    # Terminal roof: lift overruns, a pipe run and an edge upstand.
-    for x in (44.3, 81.7):
-        stone.box(x, 46.75, -15.5, .3, .8, 134, 0xd9d5c8)
-    for z in (-58, 32):
-        stone.box(54, 46.75, z, 6, 3.1, 7, 0xd2ccba)
-        metal.box(54, 48.2, z, 6.1, .9, 5, DARK)
-    for x in (72.4, 73.2):
-        metal.box(x, 47.0, -12, .28, .28, 90, 0x9ca2a4)
 
 
 def cull(buckets, floor=-2.4):

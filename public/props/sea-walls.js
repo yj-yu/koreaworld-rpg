@@ -5,6 +5,7 @@
 //   앞치마 상자: 면 ~ 면 + D, 위 = top + 0.06(비탈을 덮음), 밑 = −1.5(물 쪽 면이 수직 벽). 길이 = 선분 + 0.3(이웃 선분과 겹침)
 //   땅 꼭짓점 = 포장 덮개이고 높이 ≥ LAND, 또는 모래 덮개(8, 바다 가까운 낮은 땅에서 바뀐 칸)인데 높이 ≥ HSAND(호안 위, 모래 해변은 이보다 낮음)
 //   생략: 상자 가운데,뒤 두 모서리가 건물 안이거나 길(등급 ≤ 9) 0.5 m 안, 앞치마 가운데가 갯벌(9), 산책로,바닷가 선(promenades.js 선 표본)과 카페리 경사로(SLIPS) 8 m 안, 항만 안벽(ports.json) 120 m 안
+//   위 높이가 HMAX m(추정)보다 높은 땅은 호안이 아니라 비탈이나 절벽: 생략(제주 용두암 옆 외딴 10 m 콘크리트 상자, 여수 만성리 해변의 5 ~ 17 m 벽이 서던 곳). 모래 칸이 낀 자리는 SMAX(3 m, 추정)까지만: 그보다 높은 모래는 표고 자료가 들어 올린 해변
 //   난간: 면 + 0.25 m에 기둥(0.07 × 1.05) 2.5 m마다 + 가로대 둘(0.5, 1.0 m). 가로등: 칸 번호 해시 < LAMP_P(0.4), 면 + min(D − 0.6, 3) m, 기둥 5 m + 팔 + 머리(lh)
 // 밤: 머리 Lambert 발광(GLOW × 길 가로등 streetlight-pools uGlow) + 빛 웅덩이(같은 재질). 메시는 첫 호안이 생길 때 장면에 넣음(sea-walls, 밤 sea-wall-lamp-heads, sea-wall-light-pools)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/promenades.js create가 같이 만듦(번들 그대로). o.coverAt 없으면 빈 층
@@ -18,7 +19,7 @@ export const SLIPS = FERRIES.routes.flatMap(r => [r.a, r.b]).flatMap(({ c, land,
   }
   return out;
 });
-export const LEVEL = 0.15, LAND = 1.2, HSAND = 1.5, DMAX = 14, SEA = 0.3, GRID = 10, LAMP_P = 0.4;
+export const LEVEL = 0.15, LAND = 1.2, HSAND = 1.5, DMAX = 14, HMAX = 5.6, SMAX = 3, SEA = 0.3, GRID = 10, LAMP_P = 0.4;
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, min: Mmin, max: Mmax, PI } = Math;
@@ -29,10 +30,10 @@ export function make(L) {
   const paved = c => c === 0 || c === 6 || c === 14 || (c >= 16 && c <= 31);
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
-  // 반환 [{ x, y, z, yaw, s, col, lh? }], 기록 placeSteps.last = { walls, posts, lamps, skip: { bldg, road, sand, prom, port, deep } }
+  // 반환 [{ x, y, z, yaw, s, col, lh? }], 기록 placeSteps.last = { walls, posts, lamps, skip: { bldg, road, sand, prom, port, deep, tall } }
   //   avoid = [[x, z]...](산책로 선 표본), quays = [[ax, az, bx, bz, 거리 = 120]...](항만 안벽, 여객 항구 부두 34 m)
   function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], quays = [] }) {
-    const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0 } };
+    const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0, tall: 0 } };
     placeSteps.last = rec;
     if (!cover) return out;
     const C0 = 500, x0 = tx * C0, z0 = tz * C0, N = C0 / GRID;
@@ -62,6 +63,7 @@ export function make(L) {
         // 면 앞 2 m가 바다(물 칸, 높이 ≤ SEA)여야 함(땅 안 낮은 곳 등고선 아님)
         if (!(H(mx - nx * 2, mz - nz * 2) <= SEA && cover(mx - nx * 2, mz - nz * 2) === 3)) { rec.skip.deep++; continue; }
         const top = Mmax(...h.filter((_, k) => land[k]));
+        if (top > (h.some((_, k) => land[k] && c[k] === 8) ? SMAX : HMAX)) { rec.skip.tall++; continue; }
         let D = 0;
         for (let d = 0.5; d <= DMAX + 1e-9; d += 0.5) if (H(mx + nx * d, mz + nz * d) >= top - 0.08) { D = d; break; }
         if (!D) { rec.skip.deep++; continue; }

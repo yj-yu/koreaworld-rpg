@@ -233,34 +233,172 @@ function getTiesCount(mind) {
   return Math.max(0, Math.floor(safeNum(mind?.p?.ties, 0)));
 }
 
+const BRIEF_SIGNAL_SNAP = Symbol('briefSignalSnap');
+
 function normalizeBriefWeather(wb) {
   if (!wb || typeof wb !== 'object') return parseWeather('clear');
-  if (isPlainObj(wb.weather) && typeof wb.weather.heat === 'boolean') return wb.weather;
-  return parseWeather(wb.weather);
+  if (wb[BRIEF_SIGNAL_SNAP] === true) return wb.weather;
+  const rawW = wb.weather;
+  if (isPlainObj(rawW)) {
+    const rawHeat = rawW.heat;
+    if (typeof rawHeat === 'boolean') {
+      const rain = Boolean(rawW.rain);
+      const dust = Boolean(rawW.dust);
+      const rawSevere = rawW.severe;
+      const severe = typeof rawSevere === 'boolean' ? rawSevere : (rain || rawHeat || dust);
+      const rawLabel = rawW.label;
+      const label = typeof rawLabel === 'string' && rawLabel
+        ? rawLabel
+        : (rawHeat ? '폭염' : rain ? '비' : dust ? '미세먼지' : '맑음');
+      return { rain, heat: rawHeat, dust, severe, label };
+    }
+  }
+  return parseWeather(rawW);
+}
+
+const CC_SEOUL_GU_NAMES = new Set([
+  '종로구', '중구', '용산구', '성동구', '광진구', '동대문구', '중랑구', '성북구', '강북구', '도봉구',
+  '노원구', '은평구', '서대문구', '마포구', '양천구', '강서구', '구로구', '금천구', '영등포구', '동작구',
+  '관악구', '서초구', '강남구', '송파구', '강동구',
+]);
+const CC_SEOUL_GU_CODES = new Set([
+  '11110', '11140', '11170', '11200', '11215', '11230', '11260', '11290', '11305', '11320',
+  '11350', '11380', '11410', '11440', '11470', '11500', '11530', '11545', '11560', '11590',
+  '11620', '11650', '11680', '11710', '11740',
+]);
+
+function isSeoulTargetRegion(rawRegion) {
+  if (rawRegion === undefined || rawRegion === null) return true;
+  if (typeof rawRegion !== 'string') return false;
+  const trimmed = rawRegion.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === 'all' ||
+    lower === '전국' ||
+    lower === 'korea' ||
+    lower === '대한민국' ||
+    lower === '서울' ||
+    lower === '서울특별시' ||
+    lower === 'seoul'
+  ) {
+    return true;
+  }
+  if (CC_SEOUL_GU_NAMES.has(trimmed) || CC_SEOUL_GU_CODES.has(trimmed)) return true;
+  if (
+    trimmed.startsWith('서울/') ||
+    trimmed.startsWith('서울 ') ||
+    trimmed.startsWith('서울특별시/') ||
+    trimmed.startsWith('서울특별시 ')
+  ) {
+    const suffix = trimmed.replace(/^서울(?:특별시)?[/\s]+/, '').trim();
+    return Boolean(suffix) && (CC_SEOUL_GU_NAMES.has(suffix) || CC_SEOUL_GU_CODES.has(suffix));
+  }
+  return false;
+}
+
+function captureShockEntries(rawList, allowString = true) {
+  const out = [];
+  if (!Array.isArray(rawList)) return out;
+  const maxLen = Math.min(rawList.length, 256);
+  for (let i = 0; i < maxLen; i++) {
+    if (!Object.hasOwn(rawList, i)) continue;
+    const item = rawList[i];
+    if (allowString && typeof item === 'string') {
+      out.push({ kind: item, event: '' });
+      continue;
+    }
+    if (!isPlainObj(item)) continue;
+    const rawKind = item.kind;
+    const rawEvent = item.event;
+    const rawRegion = item.region;
+    if (!isSeoulTargetRegion(rawRegion)) continue;
+    const kind = typeof rawKind === 'string' ? rawKind : '';
+    const event = typeof rawEvent === 'string' ? rawEvent : '';
+    if (kind || event) out.push({ kind, event });
+  }
+  return out;
+}
+
+function captureBriefSignals(wb) {
+  if (isPlainObj(wb) && wb[BRIEF_SIGNAL_SNAP] === true) return wb;
+  if (!isPlainObj(wb)) {
+    return {
+      [BRIEF_SIGNAL_SNAP]: true,
+      weather: parseWeather('clear'),
+      gameDay: undefined,
+      weekend: undefined,
+      heatwave: false,
+      transitStrike: false,
+      ceAirQualityAlert: false,
+      activeShocks: [],
+      shocks: [],
+      scheduleOverrides: [],
+      newsText: '',
+    };
+  }
+  const weather = normalizeBriefWeather(wb);
+  const rawGameDay = wb.gameDay;
+  const gameDay = Number.isFinite(rawGameDay) ? (rawGameDay | 0) : undefined;
+  const rawWeekend = wb.weekend;
+  const weekend = rawWeekend !== undefined ? Boolean(rawWeekend) : undefined;
+  const heatwave = Boolean(wb.heatwave);
+  const rawTransitStrike = wb.transitStrike;
+  const transitStrike = Boolean(rawTransitStrike || wb.transit_strike);
+
+  const rawCe = wb.climateEnergy;
+  let ceAirQualityAlert = false;
+  if (isPlainObj(rawCe)) {
+    const rawAirAlert = rawCe.airQualityAlertActive;
+    const rawPm25 = rawCe.pm25UgM3;
+    const pm25Num = safeNum(rawPm25, NaN);
+    const pm25Val = Number.isFinite(pm25Num) ? pm25Num : safeNum(rawCe.seoulPm25UgM3, 0);
+    ceAirQualityAlert = Boolean(rawAirAlert || pm25Val > 35);
+  }
+
+  const activeShocks = captureShockEntries(wb.activeShocks, true);
+  const shocks = captureShockEntries(wb.shocks, true);
+  const scheduleOverrides = captureShockEntries(wb.scheduleOverrides, false);
+  const rawTopNewsKo = wb.topNewsKo;
+  const rawTopNewsEn = wb.topNewsEn;
+  const topNewsKo = typeof rawTopNewsKo === 'string' ? rawTopNewsKo : '';
+  const topNewsEn = typeof rawTopNewsEn === 'string' ? rawTopNewsEn : '';
+  const newsText = `${topNewsKo} ${topNewsEn}`;
+
+  return {
+    [BRIEF_SIGNAL_SNAP]: true,
+    weather,
+    gameDay,
+    weekend,
+    heatwave,
+    transitStrike,
+    ceAirQualityAlert,
+    activeShocks,
+    shocks,
+    scheduleOverrides,
+    newsText,
+  };
 }
 
 function hasShockKind(wb, kind) {
   if (!wb || typeof wb !== 'object') return false;
-  if (kind === 'heatwave' && (wb.heatwave || normalizeBriefWeather(wb).heat)) return true;
-  if (kind === 'transit_strike' && (wb.transitStrike || wb.transit_strike)) return true;
-  if (Array.isArray(wb.activeShocks)) {
-    for (const s of wb.activeShocks) {
-      if (s === kind || (isPlainObj(s) && (s.kind === kind || s.event === kind))) return true;
+  const snap = wb[BRIEF_SIGNAL_SNAP] === true ? wb : captureBriefSignals(wb);
+  if (kind === 'heatwave' && (snap.heatwave || snap.weather.heat)) return true;
+  if (kind === 'transit_strike' && snap.transitStrike) return true;
+  if (kind === 'fine_dust' && (snap.weather.dust || snap.ceAirQualityAlert)) return true;
+  const matchCaptured = list => {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (e.kind === kind || e.event === kind) return true;
     }
-  }
-  if (Array.isArray(wb.shocks)) {
-    for (const s of wb.shocks) {
-      if (s === kind || (isPlainObj(s) && (s.kind === kind || s.event === kind))) return true;
-    }
-  }
-  if (Array.isArray(wb.scheduleOverrides)) {
-    for (const s of wb.scheduleOverrides) {
-      if (isPlainObj(s) && (s.kind === kind || s.event === kind)) return true;
-    }
-  }
-  const text = `${wb.topNewsKo || ''} ${wb.topNewsEn || ''}`;
-  if (kind === 'heatwave' && /폭염|무더위|heatwave/i.test(text)) return true;
-  if (kind === 'transit_strike' && /대중교통.*파업|대중교통.*차질|transit_strike|transit disruption/i.test(text)) return true;
+    return false;
+  };
+  if (matchCaptured(snap.activeShocks)) return true;
+  if (matchCaptured(snap.shocks)) return true;
+  if (matchCaptured(snap.scheduleOverrides)) return true;
+  if (kind === 'heatwave' && /폭염|무더위|heatwave/i.test(snap.newsText)) return true;
+  if (kind === 'transit_strike' && /대중교통.*파업|대중교통.*차질|transit_strike|transit disruption/i.test(snap.newsText)) return true;
+  if (kind === 'fine_dust' && /미세먼지.*나쁨|초미세먼지|비상저감조치|fine_dust|fine dust/i.test(snap.newsText)) return true;
   return false;
 }
 
@@ -270,8 +408,8 @@ function computeInitialNorms(mind, worldBrief = null) {
   const { C, A } = getTraits(mind);
   const bp = mind?.grounding?.biasProfile || {};
   const ops = mind?.opinions || {};
-  const wb = isPlainObj(worldBrief) ? worldBrief : {};
-  const weather = normalizeBriefWeather(wb);
+  const snap = captureBriefSignals(isPlainObj(worldBrief) ? worldBrief : null);
+  const weather = snap.weather;
 
   const jeong = cl(safeNum(ps.jeong, 50), 0, 100) / 100;
   const nunchi = cl(safeNum(ps.nunchi, 50), 0, 100) / 100;
@@ -298,7 +436,7 @@ function computeInitialNorms(mind, worldBrief = null) {
       (age >= 60 ? 0.18 : 0) +
       0.20 * C +
       0.16 * lossAversion +
-      (weather.heat || hasShockKind(wb, 'heatwave') ? 0.10 : 0) +
+      (weather.heat || hasShockKind(snap, 'heatwave') ? 0.10 : 0) +
       jitter(2),
     0.15,
     0.85,
@@ -308,7 +446,7 @@ function computeInitialNorms(mind, worldBrief = null) {
       (commH >= 0.8 ? 0.18 : 0.04) +
       0.22 * nunchi +
       0.18 * C +
-      (hasShockKind(wb, 'transit_strike') ? 0.10 : 0) +
+      (hasShockKind(snap, 'transit_strike') ? 0.10 : 0) +
       jitter(3),
     0.15,
     0.85,
@@ -389,8 +527,10 @@ function mergeConsecutivePlanItems(items) {
 export function buildDailyPlan(mind, worldBrief = null) {
   const p = mind?.p || {};
   const wb = isPlainObj(worldBrief) ? worldBrief : {};
-  const gameDay = Number.isFinite(wb.gameDay) ? (wb.gameDay | 0) : 0;
-  const weekend = wb.weekend !== undefined ? Boolean(wb.weekend) : ((Math.abs(gameDay) % 7) === 5 || (Math.abs(gameDay) % 7) === 6);
+  const rawGameDay = wb.gameDay;
+  const gameDay = Number.isFinite(rawGameDay) ? (rawGameDay | 0) : 0;
+  const rawWeekend = wb.weekend;
+  const weekend = rawWeekend !== undefined ? Boolean(rawWeekend) : ((Math.abs(gameDay) % 7) === 5 || (Math.abs(gameDay) % 7) === 6);
   const blocks = buildFixedBlocks(p, weekend);
   const hourly = [];
   for (const b of blocks) {
@@ -472,14 +612,15 @@ function currentPlanSlot(items, t) {
 }
 
 // Module 1: Goal / Need Arbitration
-export function arbitrateGoals(mind, worldBrief = null) {
+export function arbitrateGoals(mind, worldBrief = null, preSnap = null) {
   const cog = mind?.cognitive;
   const { inc, workH, commH, fz } = resolveDemographics(mind);
   const ps = mind?.psyche || {};
   const { C, E, A } = getTraits(mind);
   const bp = mind?.grounding?.biasProfile || {};
   const wb = isPlainObj(worldBrief) ? worldBrief : {};
-  const weather = normalizeBriefWeather(wb);
+  const snap = preSnap && preSnap[BRIEF_SIGNAL_SNAP] === true ? preSnap : captureBriefSignals(wb);
+  const weather = snap.weather;
 
   const ties = getTiesCount(mind);
   const lossAversion = cl(safeNum(bp.lossAversion, 0.5), 0, 1);
@@ -489,14 +630,14 @@ export function arbitrateGoals(mind, worldBrief = null) {
   const seoulSat = safeNum(wb.seoulSat, 62);
   const hasShock =
     Boolean(weather.heat || weather.rain || weather.dust) ||
-    hasShockKind(wb, 'heatwave') ||
-    hasShockKind(wb, 'transit_strike') ||
-    hasShockKind(wb, 'weather');
+    hasShockKind(snap, 'heatwave') ||
+    hasShockKind(snap, 'transit_strike') ||
+    hasShockKind(snap, 'weather');
 
   const rtNodes = Array.isArray(mind?.reflectionTree?.nodes) ? mind.reflectionTree.nodes : [];
   const l1OrL2CivicCount = rtNodes.filter(n => n && (n.level === 1 || n.level === 2) && n.theme === 'civic_trust').length;
 
-  const normsObj = cog?.norms || computeInitialNorms(mind, wb);
+  const normsObj = cog?.norms || computeInitialNorms(mind, snap);
   const meanCivicNorms = CIVIC_NORMS.reduce((acc, k) => acc + safeNum(normsObj[k], 0.4), 0) / CIVIC_NORMS.length;
 
   const goalScores = {
@@ -579,16 +720,17 @@ export function evaluateRoleAndNorms(mind, worldBrief = null, opts = {}) {
   const ps = mind?.psyche || {};
   const ops = mind?.opinions || {};
   const wb = isPlainObj(worldBrief) ? worldBrief : {};
-  const weather = normalizeBriefWeather(wb);
+  const snap = captureBriefSignals(wb);
+  const weather = snap.weather;
   const { O, E, A } = getTraits(mind);
 
-  const norms = cog?.norms ? { ...cog.norms } : computeInitialNorms(mind, wb);
+  const norms = cog?.norms ? { ...cog.norms } : computeInitialNorms(mind, snap);
   const ties = getTiesCount(mind);
   const jeong = cl(safeNum(ps.jeong, 50), 0, 100) / 100;
 
-  const hasHeat = Boolean(weather.heat || hasShockKind(wb, 'heatwave'));
+  const hasHeat = Boolean(weather.heat || hasShockKind(snap, 'heatwave'));
   const hasRain = Boolean(weather.rain);
-  const hasTransitStrike = Boolean(hasShockKind(wb, 'transit_strike'));
+  const hasTransitStrike = Boolean(hasShockKind(snap, 'transit_strike'));
   const hasShock = hasHeat || hasRain || Boolean(weather.dust) || hasTransitStrike;
 
   const rawScores = {
@@ -664,8 +806,9 @@ export function diffuseCivicNorms(mindA, mindB, layer = 'community', t = 0, seed
   }
 
   const wb = isPlainObj(o.worldBrief) ? o.worldBrief : null;
-  if (!mindA.cognitive) mindA.cognitive = createCognitiveState(mindA, null, wb);
-  if (!mindB.cognitive) mindB.cognitive = createCognitiveState(mindB, null, wb);
+  const snap = wb ? captureBriefSignals(wb) : null;
+  if (!mindA.cognitive) mindA.cognitive = createCognitiveStateWithSnap(mindA, null, wb, snap);
+  if (!mindB.cognitive) mindB.cognitive = createCognitiveStateWithSnap(mindB, null, wb, snap);
 
   const weights = LAYER_NORM_WEIGHTS[layer] || LAYER_NORM_WEIGHTS.community;
   const traitsA = getTraits(mindA);
@@ -675,8 +818,8 @@ export function diffuseCivicNorms(mindA, mindB, layer = 'community', t = 0, seed
 
   const scaleA = (0.5 + 0.5 * traitsA.A) * (0.5 + 0.5 * nunchiA);
   const scaleB = (0.5 + 0.5 * traitsB.A) * (0.5 + 0.5 * nunchiB);
-  const hasHeat = Boolean(wb && (wb.heatwave || normalizeBriefWeather(wb).heat || hasShockKind(wb, 'heatwave')));
-  const hasStrike = Boolean(wb && hasShockKind(wb, 'transit_strike'));
+  const hasHeat = Boolean(snap && (snap.heatwave || snap.weather.heat || hasShockKind(snap, 'heatwave')));
+  const hasStrike = Boolean(snap && hasShockKind(snap, 'transit_strike'));
 
   let updates = 0;
   for (const norm of CIVIC_NORMS) {
@@ -768,17 +911,18 @@ function reflectionIntentionForTheme(theme) {
 export function evaluateDynamicReplanSync(mind, worldBrief = null, t = 0, opts = {}) {
   const o = isPlainObj(opts) ? opts : {};
   const wb = isPlainObj(worldBrief) ? worldBrief : {};
-  const weather = normalizeBriefWeather(wb);
+  const snap = captureBriefSignals(wb);
+  const weather = snap.weather;
   const reflectionEnabled = o.reflectionEnabled !== false && o.reflectionTree !== false;
 
   if (!mind.cognitive) {
-    mind.cognitive = createCognitiveState(mind, null, wb);
+    mind.cognitive = createCognitiveStateWithSnap(mind, null, wb, snap);
   }
   const cog = mind.cognitive;
-  const gameDay = Number.isFinite(wb.gameDay) ? (wb.gameDay | 0) : Math.floor(safeNum(t, 0) / 24);
+  const gameDay = Number.isFinite(snap.gameDay) ? snap.gameDay : Math.floor(safeNum(t, 0) / 24);
 
   if (!Array.isArray(cog.dailyPlan) || !cog.dailyPlan.length || cog.planDay !== gameDay) {
-    cog.dailyPlan = buildDailyPlan(mind, { ...wb, gameDay });
+    cog.dailyPlan = buildDailyPlan(mind, { gameDay, weekend: snap.weekend });
     cog.planDay = gameDay;
   }
 
@@ -811,7 +955,7 @@ export function evaluateDynamicReplanSync(mind, worldBrief = null, t = 0, opts =
   };
 
   // 1. Heatwave trigger
-  if (wb.heatwave || weather.heat || hasShockKind(wb, 'heatwave')) {
+  if (snap.heatwave || weather.heat || hasShockKind(snap, 'heatwave')) {
     const helperRole = cog.role === 'senior_care_ally' || cog.role === 'neighbor_helper';
     const what = helperRole
       ? '무더위쉼터 확인과 어르신 안부 챙기기'
@@ -823,7 +967,7 @@ export function evaluateDynamicReplanSync(mind, worldBrief = null, t = 0, opts =
   }
 
   // 2. Transit strike trigger (updates transit intention without altering time blocks)
-  if (hasShockKind(wb, 'transit_strike')) {
+  if (hasShockKind(snap, 'transit_strike')) {
     const opWfh = safeNum(mind?.opinions?.wfh, 0);
     const what = opWfh >= 0.25
       ? '대중교통 차질로 재택 일정 조율'
@@ -835,13 +979,14 @@ export function evaluateDynamicReplanSync(mind, worldBrief = null, t = 0, opts =
   }
 
   // 3. Rain / dust weather triggers
-  if (weather.rain || (!weather.dust && hasShockKind(wb, 'weather'))) {
+  const dustActive = weather.dust || hasShockKind(snap, 'fine_dust');
+  if (weather.rain || (!dustActive && hasShockKind(snap, 'weather'))) {
     const key = `d${gameDay}:weather_rain`;
     const what = '우산 챙겨 실내로 일정 변경';
     if (!applyTrigger(key, 'weather_rain', { at: 19, len: 1, what, matchRe: FREE_SLOT_RE, actFilter: null })) {
       applyTrigger(key, 'weather_rain', { at: 14, len: 1, what, matchRe: FREE_SLOT_RE, actFilter: null });
     }
-  } else if (weather.dust) {
+  } else if (dustActive) {
     const key = `d${gameDay}:weather_dust`;
     const what = '미세먼지 피해 실내 휴식';
     if (!applyTrigger(key, 'weather_dust', { at: 19, len: 1, what, matchRe: FREE_SLOT_RE, actFilter: null })) {
@@ -924,8 +1069,9 @@ export async function evaluateDynamicReplan(mind, worldBrief = null, t = 0, brai
 // Module 4: Cognitive Bottleneck Action / Speech Selector (Sync core)
 export function selectCognitiveFocusSync(mind, worldBrief = null, t = 0, retrievedMemories = [], beliefSummary = '') {
   const wb = isPlainObj(worldBrief) ? worldBrief : {};
-  const weather = normalizeBriefWeather(wb);
-  const cog = mind?.cognitive || createCognitiveState(mind, null, wb);
+  const snap = captureBriefSignals(wb);
+  const weather = snap.weather;
+  const cog = mind?.cognitive || createCognitiveStateWithSnap(mind, null, wb, snap);
   const slot = currentPlanSlot(cog.dailyPlan, t);
   const activeGoal = cog.activeGoal || 'routine_stability';
   const goalScore = safeNum(cog.goalScores?.[activeGoal], 0.4);
@@ -937,15 +1083,12 @@ export function selectCognitiveFocusSync(mind, worldBrief = null, t = 0, retriev
   let thought = `${actionIntent}에 집중해야겠다`;
   let speechCue = `오늘은 ${actionIntent} 쪽으로 일정을 잡았어요.`;
 
-  const activeShock =
-    wb.heatwave ||
-    weather.heat ||
-    hasShockKind(wb, 'heatwave') ||
-    hasShockKind(wb, 'transit_strike') ||
-    weather.rain ||
-    weather.dust;
+  const heatFocus = snap.heatwave || weather.heat || hasShockKind(snap, 'heatwave');
+  const transitFocus = hasShockKind(snap, 'transit_strike');
+  const dustFocus = weather.dust || hasShockKind(snap, 'fine_dust');
+  const activeShock = heatFocus || transitFocus || weather.rain || dustFocus;
 
-  if (activeShock && (recentReason === 'heatwave' || wb.heatwave || weather.heat || hasShockKind(wb, 'heatwave'))) {
+  if (activeShock && (recentReason === 'heatwave' || heatFocus)) {
     focusModule = 'shock_replan';
     actionIntent = role === 'senior_care_ally' || role === 'neighbor_helper'
       ? '무더위쉼터와 이웃 어르신 안부 살피기'
@@ -954,12 +1097,12 @@ export function selectCognitiveFocusSync(mind, worldBrief = null, t = 0, retriev
       ? '날이 너무 덥네, 이웃 어르신 안부부터 챙겨야겠다'
       : '폭염이라 바깥 일정은 줄이고 쉼터에서 쉬어야지';
     speechCue = '폭염 때문에 오후 일정은 실내 쪽으로 바꿨어요.';
-  } else if (activeShock && (recentReason === 'transit_strike' || hasShockKind(wb, 'transit_strike'))) {
+  } else if (activeShock && (recentReason === 'transit_strike' || transitFocus)) {
     focusModule = 'shock_replan';
     actionIntent = '대중교통 차질 대비 대체 이동 경로 확인';
     thought = '교통 차질이 있으니 대체 노선을 미리 확인해 두자';
     speechCue = '교통편이 평소와 달라서 일찍 움직이려 해요.';
-  } else if (activeShock && (weather.rain || weather.dust)) {
+  } else if (activeShock && (weather.rain || dustFocus)) {
     focusModule = 'shock_replan';
     actionIntent = weather.rain ? '우산 챙겨 실내 중심으로 이동' : '마스크 챙기고 실내 일정 유지';
     thought = weather.rain
@@ -1100,9 +1243,12 @@ export async function selectCognitiveFocus(
   return base;
 }
 
-export function createCognitiveState(mind, saved = null, worldBrief = null) {
+function createCognitiveStateWithSnap(mind, saved = null, worldBrief = null, preSnap = null) {
   const wb = isPlainObj(worldBrief) ? worldBrief : null;
-  const initNorms = computeInitialNorms(mind, wb);
+  const snap = preSnap && preSnap[BRIEF_SIGNAL_SNAP] === true
+    ? preSnap
+    : (wb ? captureBriefSignals(wb) : null);
+  const initNorms = computeInitialNorms(mind, snap);
   const cleanSaved = isPlainObj(saved) ? saved : null;
 
   const norms = { ...initNorms };
@@ -1144,8 +1290,8 @@ export function createCognitiveState(mind, saved = null, worldBrief = null) {
     ? (scrub(cleanSaved.lastReflectionTriggerId, 64) || null)
     : null;
 
-  const gameDay = wb && Number.isFinite(wb.gameDay) ? (wb.gameDay | 0) : 0;
-  const dailyPlan = buildDailyPlan(mind, wb);
+  const gameDay = snap && Number.isFinite(snap.gameDay) ? snap.gameDay : 0;
+  const dailyPlan = buildDailyPlan(mind, snap);
 
   const cog = {
     role: savedRole || 'quiet_observer',
@@ -1176,18 +1322,22 @@ export function createCognitiveState(mind, saved = null, worldBrief = null) {
   const prevCog = target.cognitive;
   target.cognitive = cog;
 
-  const gRes = arbitrateGoals(target, wb);
-  const rRes = evaluateRoleAndNorms(target, wb, { ignoreHysteresis: !savedRole });
+  const gRes = arbitrateGoals(target, wb, snap);
+  const rRes = evaluateRoleAndNorms(target, snap, { ignoreHysteresis: !savedRole });
   if (savedRole) cog.role = savedRole;
   else cog.role = rRes.role;
   if (savedGoal) cog.activeGoal = savedGoal;
   else cog.activeGoal = gRes.activeGoal;
   if (savedSummary) cog.lastPlanSummary = savedSummary;
 
-  selectCognitiveFocusSync(target, wb, gameDay * 24 + 10, [], '');
+  selectCognitiveFocusSync(target, snap, gameDay * 24 + 10, [], '');
   if (prevCog !== undefined) target.cognitive = prevCog;
 
   return cog;
+}
+
+export function createCognitiveState(mind, saved = null, worldBrief = null) {
+  return createCognitiveStateWithSnap(mind, saved, worldBrief, null);
 }
 
 export function serializeCognitiveState(cog) {
@@ -1237,19 +1387,20 @@ export function stepCitizenCognitionSync(mind, worldBrief = null, t = 0, ctx = {
   const c = isPlainObj(ctx) ? ctx : {};
   const o = isPlainObj(opts) ? opts : {};
   const wb = isPlainObj(worldBrief) ? worldBrief : null;
+  const snap = wb ? captureBriefSignals(wb) : null;
 
   if (!mind.cognitive) {
-    mind.cognitive = createCognitiveState(mind, null, wb);
+    mind.cognitive = createCognitiveStateWithSnap(mind, null, wb, snap);
   }
 
-  const goalRes = arbitrateGoals(mind, wb);
+  const goalRes = arbitrateGoals(mind, wb, snap);
   const roleRes = o.normsEnabled === false && o.freezeRoles === true
     ? { role: mind.cognitive.role, roleScores: mind.cognitive.roleScores, norms: mind.cognitive.norms }
-    : evaluateRoleAndNorms(mind, wb, o);
-  const planRes = evaluateDynamicReplanSync(mind, wb, t, o);
+    : evaluateRoleAndNorms(mind, snap, o);
+  const planRes = evaluateDynamicReplanSync(mind, snap, t, o);
   const focus = selectCognitiveFocusSync(
     mind,
-    wb,
+    snap,
     t,
     Array.isArray(c.top) ? c.top : [],
     typeof c.beliefSummary === 'string' ? c.beliefSummary : '',
@@ -1279,19 +1430,20 @@ export async function stepCitizenCognition(mind, worldBrief = null, t = 0, ctx =
   const c = isPlainObj(ctx) ? ctx : {};
   const o = isPlainObj(opts) ? opts : {};
   const wb = isPlainObj(worldBrief) ? worldBrief : null;
+  const snap = wb ? captureBriefSignals(wb) : null;
 
   if (!mind.cognitive) {
-    mind.cognitive = createCognitiveState(mind, null, wb);
+    mind.cognitive = createCognitiveStateWithSnap(mind, null, wb, snap);
   }
 
-  const goalRes = arbitrateGoals(mind, wb);
+  const goalRes = arbitrateGoals(mind, wb, snap);
   const roleRes = o.normsEnabled === false && o.freezeRoles === true
     ? { role: mind.cognitive.role, roleScores: mind.cognitive.roleScores, norms: mind.cognitive.norms }
-    : evaluateRoleAndNorms(mind, wb, o);
-  const planRes = await evaluateDynamicReplan(mind, wb, t, brain, o);
+    : evaluateRoleAndNorms(mind, snap, o);
+  const planRes = await evaluateDynamicReplan(mind, snap, t, brain, o);
   const focus = await selectCognitiveFocus(
     mind,
-    wb,
+    snap,
     t,
     Array.isArray(c.top) ? c.top : [],
     typeof c.beliefSummary === 'string' ? c.beliefSummary : '',

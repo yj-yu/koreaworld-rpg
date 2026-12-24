@@ -1,10 +1,10 @@
 // 실내 공용 화면 (우리 집 public/home, 가게 안 city-interact): 바깥에서만 되는 버튼과 키(변신, 차, 차고, 경주, 지하철,
-// 큰 지도, 자동 비행, 낙하산, 1인칭)를 숨기고 막고, 늘 보이는 아래 줄(어디인지, 밖으로 나가기 등)을 보여 준다.
+// 큰 지도, 자동 비행, 낙하산)를 숨기고 막고, 늘 보이는 아래 줄(어디인지, 밖으로 나가기 등)을 보여 준다.
 // critic(): 실내에서 바깥 버튼이 보이거나, 바깥 키로 실내를 벗어나거나, 실내 버튼끼리 겹치면 문제로 적는다 (빈 배열이어야 함).
 import { indoorDock } from './indoor-dock.js';
 import '../ui/indoor-map.js';
 export const OUT_IDS = ['fleet-btn', 'race-btn', 'ui-tips', 'ui-coach', 'keys', 'bigmap', 'mb-btn-car', 'mb-btn-fly', 'mb-btn-subway', 'mb-btn-auto', 'mb-btn-veh-cycle', 'mb-btn-descend', 'mb-btn-jump', 'mb-btn-boost'];
-export const OUT_KEYS = ['KeyF', 'KeyB', 'KeyV', 'KeyY', 'KeyU', 'KeyL', 'KeyG', 'KeyM', 'KeyX', 'KeyP', 'KeyZ', 'KeyC', 'Space'];
+export const OUT_KEYS = ['KeyF', 'KeyB', 'KeyV', 'KeyY', 'KeyU', 'KeyL', 'KeyG', 'KeyM', 'KeyX', 'KeyP', 'KeyZ', 'Space'];
 const vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.hidden;
 // The minimap stays in every room and shows its floor plan (public/ui/indoor-map.js).
 // The travel map and its teleport actions stay closed inside.
@@ -14,7 +14,7 @@ const over = (a, b) => { const r = a.getBoundingClientRect(), q = b.getBoundingC
 export function indoorUi({ D = document, cls, id, active, isBusy = () => false, toast, noOut }) {
   if (!D.getElementById('indoor-ui-css')) {
     const css = D.createElement('style'); css.id = 'indoor-ui-css';
-    css.textContent = ['hm-in', 'ci-inside'].map(c => OUT_IDS.map(i => `body.${c} #${i}`).join(',') + `,body.${c} #mb-ctx .mb-ext.mb-cap,body.${c} #npc-life .th,body.${c} .mb-ext`).join(',') + `{display:none!important}
+    css.textContent = ['hm-in', 'ci-inside'].map(c => OUT_IDS.map(i => `body.${c} #${i}`).join(',') + `,body.${c} #mb-ctx .mb-ext.mb-cap:not(#mb-btn-view),body.${c} #npc-life .th,body.${c} .mb-ext:not(#mb-btn-view)`).join(',') + `{display:none!important}
 .in-ui{position:fixed;left:12px;bottom:12px;display:none;gap:6px;align-items:center;z-index:39;padding:6px;border-radius:14px;background:#111827d0;backdrop-filter:blur(8px);color:#fff;font:600 13px system-ui;max-width:calc(100vw - 24px)}
 .in-ui b{padding:0 8px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.in-ui button{border:0;border-radius:10px;padding:8px 11px;background:#ffffff18;color:#fff;font:600 13px system-ui;cursor:pointer;white-space:nowrap}.in-ui button:hover{background:#ffffff30}.in-ui button.x{background:#2563eb}
 body.hm-in #hm-ui,body.ci-inside #ci-ui{display:flex}`;
@@ -39,7 +39,7 @@ body.hm-in #hm-ui,body.ci-inside #ci-ui{display:flex}`;
       if (!D.body.classList.contains(cls)) bad.push('body has no ' + cls);
       for (const i of OUT_IDS) if (vis(D.getElementById(i))) bad.push('visible ' + i);
       if (D.getElementById('mini') && !vis(D.getElementById('mini'))) bad.push('indoor minimap hidden');
-      for (const el of D.querySelectorAll('.mb-ext')) if (vis(el)) bad.push('visible .mb-ext ' + (el.id || el.textContent));
+      for (const el of D.querySelectorAll('.mb-ext:not(#mb-btn-view)')) if (vis(el)) bad.push('visible .mb-ext ' + (el.id || el.textContent));
       for (const k of OUT_KEYS.filter(k => k !== 'Space')) {
         for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: k, key: k.slice(3).toLowerCase(), bubbles: true }));
         if (!active()) { bad.push('key ' + k + ' left the room'); break; }

@@ -589,6 +589,29 @@ function extractMicroSignals(ctx) {
   };
 }
 
+function extractClimateHeat(ctx) {
+  const rawCe = ctx && typeof ctx === 'object' ? ctx.climateEnergy : null;
+  if (!rawCe || typeof rawCe !== 'object' || Array.isArray(rawCe)) return null;
+  const rawSeoul = rawCe.seoul;
+  const seoulObj = rawSeoul && typeof rawSeoul === 'object' && !Array.isArray(rawSeoul) ? rawSeoul : null;
+  const seoulHeatStress = seoulObj ? clamp(finiteOr(seoulObj.heatStressIndex, 0), 0, 100) : 0;
+  const seoulHeatwaveAlert = seoulObj ? Boolean(seoulObj.heatwaveAlertActive) : false;
+
+  const guHeatStress = new Array(25).fill(0);
+  const guUhiC = new Array(25).fill(0);
+  const rawDistricts = rawCe.districts;
+  if (Array.isArray(rawDistricts) && rawDistricts.length === 25) {
+    for (let i = 0; i < 25; i++) {
+      if (!Object.hasOwn(rawDistricts, i)) continue;
+      const d = rawDistricts[i];
+      if (!d || typeof d !== 'object') continue;
+      guHeatStress[i] = clamp(finiteOr(d.heatStressIndex, 0), 0, 100);
+      guUhiC[i] = clamp(finiteOr(d.uhiAnomalyC, 0), -2.0, 9.0);
+    }
+  }
+  return { seoulHeatStress, seoulHeatwaveAlert, guHeatStress, guUhiC };
+}
+
 export function stepSocialProblemsWeek(state, ctx = {}) {
   if (!state || !state.data || !Array.isArray(state.gu) || state.gu.length !== 25) {
     throw new Error('Invalid social problems state');
@@ -597,7 +620,24 @@ export function stepSocialProblemsWeek(state, ctx = {}) {
   const data = state.data;
   const pol = extractPolicyDeltas(ctx);
   const sig = extractMicroSignals(ctx);
-  const shocks = Array.isArray(ctx?.activeShocks) ? ctx.activeShocks : [];
+  const ceHeat = extractClimateHeat(ctx);
+  // Single-read dense TOCTOU-safe capture of ctx.activeShocks (cap 256, Object.hasOwn)
+  const rawShocks = ctx && typeof ctx === 'object' ? ctx.activeShocks : null;
+  const shocks = [];
+  if (Array.isArray(rawShocks)) {
+    const maxLen = Math.min(rawShocks.length, 256);
+    for (let i = 0; i < maxLen; i++) {
+      if (!Object.hasOwn(rawShocks, i)) continue;
+      const item = rawShocks[i];
+      if (!item || typeof item !== 'object') continue;
+      const rawKind = item.kind;
+      const kind = typeof rawKind === 'string' ? rawKind.trim() : '';
+      const rawRegion = item.region;
+      const region = typeof rawRegion === 'string' ? rawRegion : 'all';
+      const severity = clamp(finiteOr(item.severity, 0.5), 0, 1);
+      shocks.push({ kind, region, severity });
+    }
+  }
 
   const demoTfr = clamp(finiteOr(ctx?.demography?.seoulTfr, 0.58), 0.1, 10);
   const tfrScaleTarget = clamp(demoTfr / 0.58, 0.85, 1.25);
@@ -609,16 +649,19 @@ export function stepSocialProblemsWeek(state, ctx = {}) {
   let maxHeatSev = 0;
   let maxRainSev = 0;
   let maxStrikeSev = 0;
-  for (const s of shocks) {
-    if (!s || typeof s !== 'object') continue;
+  for (let i = 0; i < shocks.length; i++) {
+    const s = shocks[i];
     if (!data.gus.some(g => shockMatchesGu(s, g.name))) continue;
-    const sev = clamp(finiteOr(s.severity, 0.5), 0, 1);
+    const sev = s.severity;
     if (s.kind === 'heatwave' && sev > maxHeatSev) maxHeatSev = sev;
     if (s.kind === 'weather' && sev > maxRainSev) maxRainSev = sev;
     if (s.kind === 'transit_strike' && sev > maxStrikeSev) maxStrikeSev = sev;
   }
 
-  // Citywide structural levers
+  // Citywide structural levers (coupled cleanly with climateEnergy Seoul heat stress when present)
+  const ceNightBoost = ceHeat
+    ? clamp((Math.max(0, ceHeat.seoulHeatStress - 35) / 65) * 0.15, 0, 0.15)
+    : 0;
   const cprTarget = clamp(
     data.emsBase.bystanderCpr + pol.safetyDelta * 0.08 + pol.healthDelta * 0.05 + sig.helperShare * 0.12 + sig.mutualAidNorm * 0.06,
     0.20,
@@ -630,7 +673,7 @@ export function stepSocialProblemsWeek(state, ctx = {}) {
     0.05,
   );
   const nightOpenTarget = clamp(
-    Math.max(0, pol.welfareDelta * 0.55 + pol.safetyDelta * 0.25 + maxHeatSev * 0.35 + pol.equity * 0.20),
+    Math.max(0, pol.welfareDelta * 0.55 + pol.safetyDelta * 0.25 + maxHeatSev * 0.35 + ceNightBoost + pol.equity * 0.20),
     0,
     1,
   );
@@ -653,7 +696,7 @@ export function stepSocialProblemsWeek(state, ctx = {}) {
   state.tfrScale = r6(state.tfrScale + alphaStruct * (tfrScaleTarget - state.tfrScale));
   state.civicCareIndex = r6(sig.civicCareIndex);
   state.flashFloodAlertActive = maxRainSev >= 0.35;
-  state.heatwaveAlertActive = maxHeatSev >= 0.35;
+  state.heatwaveAlertActive = maxHeatSev >= 0.35 || Boolean(ceHeat && ceHeat.seoulHeatwaveAlert);
   state.transitDisruptionActive = maxStrikeSev >= 0.25;
 
   const recon = data.reconciliationFactor;
@@ -665,9 +708,10 @@ export function stepSocialProblemsWeek(state, ctx = {}) {
     let heatSev = 0;
     let rainSev = 0;
     let strikeSev = 0;
-    for (const s of shocks) {
+    for (let j = 0; j < shocks.length; j++) {
+      const s = shocks[j];
       if (!shockMatchesGu(s, base.name)) continue;
-      const sev = clamp(finiteOr(s.severity, 0.5), 0, 1);
+      const sev = s.severity;
       if (s.kind === 'heatwave' && sev > heatSev) heatSev = sev;
       if (s.kind === 'weather' && sev > rainSev) rainSev = sev;
       if (s.kind === 'transit_strike' && sev > strikeSev) strikeSev = sev;
@@ -699,17 +743,26 @@ export function stepSocialProblemsWeek(state, ctx = {}) {
     }, ASSUME);
     cur.emsSurv = r6(clamp(rawSurv * base.emsScale, 0.02, 0.30));
 
-    // 2. Heatwave shelter gap (65+ solo seniors)
+    // 2. Heatwave shelter gap (65+ solo seniors), coupled with district UHI + heat stress when elevated
+    let ceGuHeatLoad = 0;
+    if (ceHeat) {
+      const heatExcess = Math.max(0, ceHeat.guHeatStress[i] - 25) / 75;
+      if (heatExcess > 0) {
+        const uhiAmp = (Math.max(0, ceHeat.guUhiC[i] - 1.2) / 4.5) * 0.12;
+        ceGuHeatLoad = clamp(heatExcess * 0.24 + uhiAmp, 0, 0.35);
+      }
+    }
     const heatGapMult = clamp(
       1 +
-      heatSev * 0.38 -
+      heatSev * 0.38 +
+      ceGuHeatLoad -
       pol.welfareDelta * 0.28 -
       pol.healthDelta * 0.15 -
       pol.equity * (0.14 + 0.08 * base.equitySlowWeight) -
       sig.careAllyShare * 0.25 -
       sig.seniorCareNorm * 0.15,
       0.30,
-      1.85,
+      2.05,
     );
     const heatUncTarget = clamp(base.heatUnc * heatGapMult, 0, base.heatVuln);
     cur.heatUnc = r4(clamp(cur.heatUnc + alphaShock * (heatUncTarget - cur.heatUnc), 0, base.heatVuln));

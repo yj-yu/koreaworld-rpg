@@ -544,6 +544,13 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(spRes.data.guCount, 25);
     assert.equal(spRes.data.estimated, true);
 
+    const ceRes = await reqJson(`${backboneUrl}/api/climate-energy`, { headers: authHeaders });
+    assert.equal(ceRes.status, 200);
+    assert.equal(ceRes.data.ok, true);
+    assert.equal(ceRes.data.guCount, 25);
+    assert.equal(ceRes.data.sidoCount, 17);
+    assert.equal(ceRes.data.estimated, true);
+
     const paRes = await reqJson(`${backboneUrl}/api/policy/advise`, {
       method: 'POST',
       headers: authHeaders,
@@ -554,6 +561,17 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(paRes.data.liveMutated, false);
     assert.equal(paRes.data.estimated, true);
     assert.ok(Array.isArray(paRes.data.paretoFrontier) && paRes.data.paretoFrontier.length >= 1);
+
+    const paCeRes = await reqJson(`${backboneUrl}/api/policy/advise`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ objective: 'climate_energy', weeks: 4, maxCandidates: 5 }),
+    }, 20000);
+    assert.equal(paCeRes.status, 200);
+    assert.equal(paCeRes.data.ok, true);
+    assert.equal(paCeRes.data.objective, 'climate_energy');
+    assert.equal(paCeRes.data.liveMutated, false);
+    assert.equal(paCeRes.data.estimated, true);
 
     const auditRes = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
     assert.equal(auditRes.status, 200);
@@ -588,6 +606,8 @@ await test('6. Zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 
     'docs/BACKGROUND-SIM-ARCHITECTURE.md',
     'docs/research/AI-SOCIETY.md',
     'docker/Dockerfile.rtx5080',
+    'research/seoulsim/climate-energy-live.mjs',
+    'tests/climate-energy-live.mjs',
   ];
   for (const rel of files) {
     const abs = path.join(REPO_ROOT, rel);

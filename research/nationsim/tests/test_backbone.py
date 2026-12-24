@@ -10,6 +10,7 @@ import base64
 import hashlib
 import http.server
 import json
+import math
 import os
 import re
 import socket
@@ -2091,6 +2092,209 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
 
         parsed = json.loads(body_bytes.decode("utf-8"), parse_constant=_reject_const)
         self.assertEqual(parsed, {"ok": True, "bad": None, "inf": None})
+
+    def test_climate_energy_parity_oracle_and_hardening(self):
+        """Wave 2: fine_dust/cold_wave/climate_energy parity, Oracle routing, hostile sanitization, and offline 503/400."""
+        # 1. Validator parity across experiment, policy advise, and shock validators
+        self.assertIn("fine_dust", backbone._EXPERIMENT_SHOCK_KINDS)
+        self.assertIn("cold_wave", backbone._EXPERIMENT_SHOCK_KINDS)
+        self.assertIn("climate_energy", backbone._POLICY_ADVISE_OBJECTIVES)
+        self.assertIn("clean_grid_and_cool_city", backbone._POLICY_ADVISE_PACKAGE_IDS)
+
+        self.assertIsNone(backbone._validate_shock_payload({"kind": "fine_dust", "region": "서울", "severity": 0.8, "durationDays": 7}))
+        self.assertIsNone(backbone._validate_shock_payload({"kind": " cold_wave ", "region": "all", "severity": 0.7}))
+        self.assertIsNotNone(backbone._validate_shock_payload({"kind": "bogus_dust"}))
+        self.assertIsNotNone(backbone._validate_shock_payload({"action": "", "kind": "fine_dust"}))
+        self.assertIsNotNone(backbone._validate_shock_payload({"action": None, "kind": "fine_dust"}))
+        self.assertIsNotNone(backbone._validate_shock_payload({"action": True, "kind": "fine_dust"}))
+
+        self.assertIsNone(backbone._validate_policy_advise_payload({
+            "objective": "climate_energy",
+            "weeks": 6,
+            "maxCandidates": 5,
+            "packageIds": ["clean_grid_and_cool_city"],
+            "shocks": [{"kind": "fine_dust", "region": "서울", "severity": 0.75}],
+        }))
+        self.assertIsNotNone(backbone._validate_policy_advise_payload({
+            "objective": "climate_energy",
+            "packageIds": ["bogus_climate_pkg"],
+        }))
+        bad_obj_err = backbone._validate_policy_advise_payload({"objective": "bogus_climate"})
+        self.assertIsNotNone(bad_obj_err)
+        self.assertIn("climate_energy", bad_obj_err)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, bad_obj_err)
+
+        # 2. Oracle routing: climate/UHI/PM2.5/power-grid -> climate_energy without breaking social_resilience
+        for p in (
+            "서울 도시열섬과 초미세먼지 대응 정책을 비교해 주세요",
+            "폭염전력 예비율 급락 시 정전 예방과 재생에너지 전환 방안",
+            "Analyze Seoul UHI heat island, PM2.5 air quality, and power grid reserve margin",
+            "How can we reduce grid carbon intensity and boost clean energy?",
+        ):
+            self.assertEqual(backbone._infer_oracle_policy_objective(p), "climate_energy", f"expected climate_energy for: {p}")
+        self.assertEqual(backbone._infer_oracle_policy_objective("폭염 쉼터와 반지하 침수 대책"), "social_resilience")
+        self.assertEqual(backbone._infer_oracle_policy_objective("온열질환과 한랭질환 취약계층 보호 대책"), "social_resilience")
+        self.assertIsNone(backbone._infer_oracle_policy_objective("오늘 날씨가 맑네요"))
+
+        # 3. Hostile NaN/Inf/10**5000/banned-punctuation sanitization across _macro_summary, _oracle_local_reply, _format_oracle_policy_advice, _get_climate_energy_payload, WS
+        stub = backbone.BackboneServer.__new__(backbone.BackboneServer)
+        stub.macro_url = "http://127.0.0.1:8788"
+        stub.macro_client = object()
+        stub.http_pool = None
+        stub.coupler = types.SimpleNamespace(
+            macro_state={
+                "week": 3,
+                "city": {"economy": {"cpiYoY": 2.4}, "governance": {"sat": 61.0}},
+                "nation": {"economy": {"cpiYoY": 2.3}, "governance": {"sat": 59.0}},
+                "climateEnergy": {
+                    "schema": "koop-climate-energy-live-v1",
+                    "guCount": 25,
+                    "sidoCount": 17,
+                    "seoul": {
+                        "uhiMeanAnomalyC": float("nan"),
+                        "uhiMaxAnomalyC": float("inf"),
+                        "pm25UgM3": 10**5000,
+                        "pm25BandKo": "보통\u2014테스트",
+                        "pm25BandEn": 10**5000,
+                        "hottestGu": "중구\u00b7핵심",
+                        "coolestGu": 10**5000,
+                        "worstPm25Gu": "강남구\u2013역삼",
+                        "airQualityAlertActive": False,
+                    },
+                    "grid": {
+                        "peakLoadGw": float("-inf"),
+                        "supplyCapacityGw": 106.5,
+                        "reserveMarginPct": float("nan"),
+                        "reserveStatus": "normal\u2013ok",
+                        "reserveStatusKo": "정상\u00b7안정",
+                        "renewableSharePct": 11.2,
+                        "carbonIntensityGPerKwh": 412.0,
+                    },
+                    "nation": {"pm25UgM3": 17.4},
+                    "estimated": True,
+                },
+            },
+            audit_report=None,
+            news=None,
+            calibration=None,
+        )
+        msum = stub._macro_summary()
+        self.assertIn("climateEnergy", msum)
+        ce_sum = msum["climateEnergy"]
+        self.assertIsNone(ce_sum["uhiMeanAnomalyC"])
+        self.assertIsNone(ce_sum["pm25UgM3"])
+        self.assertIsNone(ce_sum["peakLoadGw"])
+        self.assertIsNone(ce_sum["coolestGu"])
+        self.assertIsNone(ce_sum["pm25BandEn"])
+        msum_json = json.dumps(msum, ensure_ascii=False, allow_nan=False)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, msum_json)
+
+        # _oracle_local_reply with climateEnergy block
+        import asyncio
+        stub._repo_context = {}
+        stub._calibration_summary = lambda: {}
+        reply = stub._oracle_local_reply(
+            prompt="전력망 예비율 현황 알려줘",
+            scope="city",
+            world={"agents": 4000, "clock": {"day": 1, "hhmm": "09:00"}, "macro_summary": msum},
+        )
+        self.assertIn("기후, 대기질, 전력망 [모형 추정]:", reply)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, reply)
+        self.assertNotIn("nan", reply.lower())
+        self.assertNotIn("inf", reply.lower())
+
+        # _format_oracle_policy_advice with climate_energy deltas & hostile fields
+        block, summary = stub._format_oracle_policy_advice({
+            "ok": True,
+            "objective": "climate_energy",
+            "weeks": 6,
+            "candidateCount": 6,
+            "paretoCount": 2,
+            "paretoFrontier": [{"id": "clean_grid_and_cool_city\u20141"}, {"id": 10**5000}],
+            "recommended": {
+                "id": "clean_grid_and_cool_city\u00b7v1",
+                "nameKo": "전력망 안정\u2014저열섬",
+                "nameEn": "Clean Grid\u2013City",
+                "tradeOffs": {
+                    "cpiYoY": 2.3,
+                    "cpiYoYDelta": 0.02,
+                    "gridReserveMarginPctDelta": 3.4,
+                    "seoulPm25UgM3Delta": -2.8,
+                    "carbonIntensityGPerKwhDelta": -18.5,
+                    "seoulUhiAnomalyCDelta": float("nan"),
+                },
+            },
+        })
+        self.assertIn("전력예비율 변화", block)
+        self.assertEqual(summary["recommended"]["tradeOffs"]["gridReserveMarginPctDelta"], 3.4)
+        self.assertIsNone(summary["recommended"]["tradeOffs"]["seoulUhiAnomalyCDelta"])
+        adv_json = json.dumps({"block": block, "summary": summary}, ensure_ascii=False, allow_nan=False)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, adv_json)
+
+        # _get_climate_energy_payload and WS {"climate_energy": 1} sanitize NaN/Inf/10**5000, -0.0, and banned punctuation
+        stub.coupler.macro_state["climateEnergy"]["seoul"]["outdoorActivityModifier"] = -0.0
+        stub.coupler.macro_state["climateEnergy"]["grid"]["storageSharePct"] = -0.0
+        code, ce_http = asyncio.run(stub._get_climate_energy_payload())
+        self.assertEqual(code, 200)
+        self.assertIsNone(ce_http["seoul"]["uhiMeanAnomalyC"])
+        self.assertIsNone(ce_http["seoul"]["pm25UgM3"])
+        self.assertIsNone(ce_http["grid"]["peakLoadGw"])
+        self.assertEqual(math.copysign(1.0, ce_http["seoul"]["outdoorActivityModifier"]), 1.0)
+        self.assertEqual(math.copysign(1.0, ce_http["grid"]["storageSharePct"]), 1.0)
+        ce_http_wire = json.dumps(ce_http, ensure_ascii=False, allow_nan=False)
+        self.assertNotIn("-0.0", ce_http_wire)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, ce_http_wire)
+
+        ws_ce = stub._command({"climate_energy": 1, "rid": 77})
+        self.assertEqual(ws_ce["rid"], 77)
+        self.assertTrue(ws_ce["climate_energy"]["ok"])
+        self.assertIsNone(ws_ce["climate_energy"]["seoul"]["uhiMeanAnomalyC"])
+        self.assertEqual(math.copysign(1.0, ws_ce["climate_energy"]["seoul"]["outdoorActivityModifier"]), 1.0)
+        self.assertEqual(math.copysign(1.0, ws_ce["climate_energy"]["grid"]["storageSharePct"]), 1.0)
+        ws_ce_wire = json.dumps(ws_ce, ensure_ascii=False, allow_nan=False)
+        self.assertNotIn("-0.0", ws_ce_wire)
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, ws_ce_wire)
+
+        # 4. Live loopback without --macro: 503 offline vs 400 invalid
+        proc = None
+        try:
+            proc, host, port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--backend", "numpy",
+                "--synthetic", "2x2",
+                "--agents", "120",
+                "--host", "127.0.0.1",
+                "--port", "0",
+                "--oracle-provider", "local",
+            ])
+            base = f"http://{host}:{port}"
+            st_ce, _, j_ce = _http_req(f"{base}/api/climate-energy")
+            self.assertEqual(st_ce, 503)
+            self.assertEqual(j_ce["error"], "macro_not_configured")
+
+            st_sh_ok, _, _ = _http_req(f"{base}/api/shock", method="POST", body={"kind": "fine_dust", "severity": 0.8})
+            self.assertEqual(st_sh_ok, 503)
+            st_sh_cold, _, _ = _http_req(f"{base}/api/shock", method="POST", body={"kind": "cold_wave", "severity": 0.7})
+            self.assertEqual(st_sh_cold, 503)
+            st_sh_bad, _, _ = _http_req(f"{base}/api/shock", method="POST", body={"kind": "bogus_dust"})
+            self.assertEqual(st_sh_bad, 400)
+
+            st_pa_ok, _, _ = _http_req(f"{base}/api/policy/advise", method="POST", body={"objective": "climate_energy", "weeks": 4})
+            self.assertEqual(st_pa_ok, 503)
+            st_pa_bad, _, _ = _http_req(f"{base}/api/policy/advise", method="POST", body={"objective": "bogus_climate"})
+            self.assertEqual(st_pa_bad, 400)
+
+            st_or, _, j_or = _http_req(f"{base}/api/oracle", method="POST", body={"prompt": "전력예비율과 미세먼지 대응책 알려줘", "scope": "city"})
+            self.assertEqual(st_or, 200)
+            self.assertTrue(j_or["ok"])
+        finally:
+            close_service(proc)
 
 
 if __name__ == "__main__":

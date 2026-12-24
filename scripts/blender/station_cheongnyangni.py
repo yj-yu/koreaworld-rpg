@@ -6,7 +6,8 @@ node scripts/compress-heroes.mjs public/models/heroes/cheongnyangni-station.glb
 
 Blender 4.3, fonts-noto-cjk. Pass -- output.glb to stage the file elsewhere.
 The rail station and commercial wing share one existing map building.
-No independent floor, collider or interior. Geometry is an estimate.
+No independent floor, collider or interior. The roof plan follows the satellite
+photograph, see roofscape(). Other geometry is an estimate.
 
 Visual references only, west approach, Wikimedia Commons:
 File:Cheongnyangni_Station.jpg (2010-05-09), stone portal, green glazing,
@@ -478,6 +479,112 @@ def wing(p,w,i):
         p.panel(aqua,.13,.19,10.79,47.62,.42,CYAN)
 
 
+# Roof plan in the frame of EDGE, read from the satellite photograph (Esri World
+# Imagery, viewed only, 2026-12) after taking out the lean of the block. The photo
+# shows the car deck and the south terrace lower than the main roof. The map block is
+# flat, so everything stands on one level here. Heights above the roof are estimates.
+PAVE, SOIL, SLATE, DECK, STRIPE = 0x94765f, 0x55693a, 0x3d4144, 0xa7a8a3, 0xdad8cb
+TEAL = (0x79c3bd, 0x8dcfc8, 0x6db5b1)
+
+
+def at(px, py):
+    # The tall plaza side leans most in the photograph, the railway side hardly at all.
+    f = min(1, max(0, 1-((px-470)*.872+(py-275)*.489)/470))
+    return (px-600+68*f)*.3, (py-600+36*f)*.3
+
+
+def slab(surface, pts, lo, hi, color, side=None):
+    """A prism on the roof. No underside, as it always rests on something."""
+    if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(pts, pts[1:]+pts[:1])) > 0:
+        pts = pts[::-1]
+    surface.add([(x,TOP+hi,z) for x,z in pts], color)
+    if hi-lo > .1:
+        for k,((x,z),(u,v)) in enumerate(zip(pts, pts[1:]+pts[:1])):
+            surface.add([(x,TOP+lo,z),(u,TOP+lo,v),(u,TOP+hi,v),(x,TOP+hi,z)],
+                        side or color, (.92,.8,.88,.76)[k%4])
+
+
+def quad(a, b, c, d):
+    return [at(*p) for p in (a,b,c,d)]
+
+
+def lerp(a, b, t):
+    return tuple(m+(n-m)*t for m,n in zip(a,b))
+
+
+def roofscape():
+    # Clay paved garden with planted corners.
+    slab(stone, [at(*p) for p in ((548,335),(790,468),(808,515),(648,788),(345,610))], 0, .16, PAVE)
+    for c,r in (((700,505),20),((605,690),17),((770,560),16),((560,350),14),((390,615),15),((560,725),14),((640,590),11)):
+        ring = [at(c[0]+r*math.cos(k*math.tau/8), c[1]+r*math.sin(k*math.tau/8)) for k in range(8)]
+        slab(stone, ring, .06, .55, SOIL, IVORY)
+        for k in (0,3,5):
+            x,z = lerp(at(*c), ring[k], .5)
+            leaf = [(x+1.5*math.cos(j*math.tau/6), z+1.5*math.sin(j*math.tau/6)) for j in range(6)]
+            slab(stone, leaf, .5, 2.4+.4*(k%2), 0x46602f)
+    # Long dark roofed hall, its low ridge along the building.
+    a,b,c,d = quad((620,432),(674,458),(536,700),(480,668))
+    e,f = lerp(a,b,.5), lerp(d,c,.5)
+    for (p,q,r,t) in ((a,e,f,d),(e,b,c,f)):
+        # Counterclockwise from above in a frame where +Z runs south.
+        h = (6.4,7.5,7.5,6.4) if p is a else (7.5,6.4,6.4,7.5)
+        stone.add([(v[0],TOP+y,v[1]) for v,y in list(zip((p,q,r,t),h))[::-1]], SLATE)
+    for (p,q) in ((a,d),(d,c),(c,b),(b,a)):
+        stone.add([(p[0],TOP,p[1]),(q[0],TOP,q[1]),(q[0],TOP+6.4,q[1]),(p[0],TOP+6.4,p[1])], IVORY, .86)
+    for (p,q,m) in ((a,b,e),(c,d,f)):
+        stone.add([(q[0],TOP+6.4,q[1]),(p[0],TOP+6.4,p[1]),(m[0],TOP+7.5,m[1])], IVORY, .86)
+    # Round drum and the square pavilion between the hall and the plaza front.
+    for r,lo,hi,color in ((12,0,6.2,ZINC),(10.6,6.2,6.5,SLATE)):
+        x,z = at(473,510)
+        slab(stone, [(x+r*math.cos(k*math.tau/24), z+r*math.sin(k*math.tau/24)) for k in range(24)], lo, hi, color, ZINC)
+    slab(stone, quad((420,535),(478,570),(442,632),(383,597)), 0, 5.2, ZINC, IVORY)
+    for px,py in ((655,522),(575,655),(790,490),(608,790)):
+        slab(stone, quad((px-17,py-14),(px+14,py+3),(px+1,py+25),(px-30,py+8)), 0, 4.4, ZINC, IVORY)
+    # Plant rows beside the north corner.
+    for k in range(9):
+        p = lerp((492,408),(580,462),k/8)
+        slab(metal, quad(p,(p[0]+9,p[1]+5),(p[0]-3,p[1]+27),(p[0]-12,p[1]+22)), 0, 1.9, ALLOY)
+    # Open louvre frame that carries the plaza front up past the roof edge.
+    a,b = at(478,305),at(326,556)
+    for k in range(15):
+        x,z = lerp(a,b,k/14)
+        slab(metal, [(x-.25,z-.35),(x+9.4,z+4.9),(x+9.1,z+5.5),(x-.55,z+.25)], 2.9, 3.5, ZINC)
+    for off in (0,1):
+        d = (9.2*off,5.2*off)
+        slab(metal, [(a[0]+d[0]-.3,a[1]+d[1]-.2),(a[0]+d[0]+.3,a[1]+d[1]+.2),
+                     (b[0]+d[0]+.3,b[1]+d[1]+.2),(b[0]+d[0]-.3,b[1]+d[1]-.2)], 2.8, 3.7, ZINC)
+        for k in range(0,15,2):
+            x,z = lerp(a,b,k/14)
+            slab(metal, [(x+d[0]+u*.22,z+d[1]+v*.22) for u,v in ((-1,-1),(1,-1),(1,1),(-1,1))], 0, 2.9, ALLOY)
+    # Pale green glazed roof along the railway side.
+    a,b,c,d = (812,520),(880,556),(716,832),(650,792)
+    slab(metal, quad(a,b,c,d), 0, 1.1, ALLOY, IVORY)
+    for i in range(14):
+        for j in range(3):
+            p = [lerp(lerp(a,b,u),lerp(d,c,u),v) for u,v in
+                 ((j/3+.01,i/14+.006),((j+1)/3-.01,i/14+.006),((j+1)/3-.01,(i+1)/14-.006),(j/3+.01,(i+1)/14-.006))]
+            slab(glass, [at(*q) for q in p], 1.1, 1.28, TEAL[(i*2+j)%3])
+    # Two light boxes on the south terrace, with garden beds in front.
+    slab(stone, quad((325,692),(397,733),(357,797),(288,753)), 0, 4.6, ZINC, IVORY)
+    slab(stone, quad((560,838),(622,872),(588,930),(524,892)), 0, 4.6, ZINC, IVORY)
+    slab(stone, quad((290,800),(560,960),(530,1012),(262,850)), 0, .14, DECK)
+    slab(stone, quad((440,880),(520,925),(490,975),(410,930)), .1, .3, PAVE)
+    # Rooftop car park in the north-east. Its plan needs no lean correction.
+    def park(px,py):
+        return (px-600)*.3,(py-600)*.3
+    slab(stone, [park(*p) for p in ((612,290),(660,205),(735,166),(800,170),(1030,302),(915,488),(745,392))], 0, .14, DECK)
+    along,across = (.866,.5),(-.52,.854)
+    for row,(px,py,n) in enumerate(((715,205,24),(690,255,24),(672,290,12),(850,395,9))):
+        x,z = park(px,py)
+        for k in range(n):
+            u,v = x+along[0]*2.6*k, z+along[1]*2.6*k
+            slab(stone, [(u,v),(u+.18,v+.1),(u+.18+across[0]*5,v+.1+across[1]*5),(u+across[0]*5,v+across[1]*5)], .1, .24, STRIPE)
+    for px,py in ((835,262),(800,340)):
+        x,z = park(px,py)
+        slab(stone, [(x+a*along[0]+b*across[0],z+a*along[1]+b*across[1]) for a,b in ((-6,-4),(6,-4),(6,4),(-6,4))],
+             0, 3.6, ZINC, IVORY)
+
+
 def build(output):
     global stone, glass, metal, warm, aqua, navy
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -491,6 +598,7 @@ def build(output):
     )
     stone, glass, metal, warm, aqua, navy = finishes
     widths=dict(skin())
+    roofscape()
     assert 31.1 < widths[10] < 32 and 14.7 < widths[8] < 15.7
     stats={batch.name:batch.emit() for batch in finishes}
     print('Cheongnyangni',stats,sum(stats.values()),'triangles')

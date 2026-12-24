@@ -45,22 +45,25 @@ const SNOW_A = 'float snA=uSnow;';
 export const SNOW_F = `if(uSnow+uSnowL.y>0.){${SNOW_A}
 vec3 snV=normalize(vViewPosition),snW=cameraPosition-vec3(dot(viewMatrix[0].xyz,vViewPosition),dot(viewMatrix[1].xyz,vViewPosition),dot(viewMatrix[2].xyz,vViewPosition));
 float snD=dot(snV,viewMatrix[1].xyz),snN=.5+.5*sin(snW.x*4.7+2.*sin(snW.z*3.1))*sin(snW.z*5.3+snW.y*6.1),snG=smoothstep(.004,.03,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
-float snC=smoothstep(.92-.55*snA,1.06-.55*snA,vSnUp+.7*snN-.35)*smoothstep(-.5,.1,snD)*min(1.,1.6*snA);
+float snC=smoothstep(.86-.32*snA,1.06-.24*snA,vSnUp+.7*snN-.35)*smoothstep(-.75,.05,snD)*min(1.,1.6*snA);
 #ifdef USE_MAP
 vec2 snY=dFdy(vMapUv);
 float snP=length(snY),snB=texture2D(map,vMapUv-snY*max(1.,.0032*(.5+snA)/max(snP,1e-5))).a,snM=smoothstep(.002,.012,snP);
-float snL=min(1.,3.*snA)*mix(clamp((snB-diffuseColor.a)*2.6,0.,1.),.17*snA+.18*snN*snA,snM)*mix(.35,1.,smoothstep(-.6,.5,vSnUp));
+float snL=min(1.,3.*snA)*mix(clamp((snB-diffuseColor.a)*2.6,0.,1.),.12*snA+.2*snN*snA,snM)*mix(.35,1.,smoothstep(-.6,.5,vSnUp));
 diffuseColor.a=max(diffuseColor.a,snB*(1.-snM)*min(1.,3.*snA)*(1.-snG));
-snC=mix(max(snL,.8*snA*smoothstep(.2,.9,snD)),max(snC*(.72+.28*snN),.6*snL),snG);
+snC=mix(max(snL,.8*snA*smoothstep(.2,.9,snD)),max(snC*(.46+.3*snN),.6*snL),snG);
 #endif
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.83,.92),snC);}`;
+diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*min(1.,1.5*snA)*(1.-.35*snG)),vec3(.84,.83,.92),snC);}`;
+// 바늘잎나무는 묵은 갈색 잎까지 모두 덩어리로 얹는다
+export const SNOW_PINE = ['snG=smoothstep(.004,.03,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))', 'snG=1.'];
 // 높은 산 겨울 눈(streamer SG_U.uSnowL: 눈 덮인 해발, 세기): 그 높이 위 나무 꼭대기도 하얗게(땅 눈과 같은 높이, 내리는 눈이 있으면 그쪽이 덮음)
 // 선언 줄을 새로 넣지 않고 기존 문장 뒤에 붙임(빌드가 GLSL 문자열 앞뒤 줄바꿈을 지워 #endif#ifdef가 됨)
 const SNY_I = 'vSnUp=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal)).y;', SNY_N = 'vSnUp=normalize(mat3(modelMatrix)*objectNormal).y;';
 export const SNOW_LF = 'float snA=max(uSnow,uSnowL.y*smoothstep(uSnowL.x,uSnowL.x+150.,vSnY));';
 export const snowLineTrees = s => { s.vertexShader = s.vertexShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;').replace(SNY_I, SNY_I + 'vSnY=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).y;').replace(SNY_N, SNY_N + 'vSnY=(modelMatrix*vec4(0.,0.,0.,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;uniform vec2 uSnowL;').replace(SNOW_A, SNOW_LF); return s; };
 // 줄기와 굵은 가지(가지 GLB): 위를 보는 쪽에만 띠처럼 얹힌다. 법선이 정해진 뒤에 붙임
-export const SNOW_BARK = '{float u=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.84,.9),smoothstep(.62-.34*uSnow,.72-.24*uSnow,u)*min(1.,2.5*uSnow));}';
+// 젖은 껍질은 눈 밑에서 더 어둡다
+export const SNOW_BARK = '{float u=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*min(1.,1.5*uSnow)),vec3(.8,.84,.9),smoothstep(.62-.34*uSnow,.72-.24*uSnow,u)*min(1.,2.5*uSnow));}';
 // 소품 위 눈, 빗물(app-ext/snow-cover.js)은 처음 젖거나 눈이 쌓일 때 받는다
 let cover;
 const coverSync = () => { if (globalThis.document?.baseURI && (cover || SNOW_U.value > .01 || carWet.value > .05)) (cover ||= import(/* @vite-ignore */ new URL('app-ext/snow-cover.js', document.baseURI).href).then(m => m.default(SNOW_U, carWet), () => null)).then(f => f?.()); };

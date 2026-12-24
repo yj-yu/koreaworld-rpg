@@ -65,3 +65,10 @@ const capture = +/uTwigCut\.value=([.\d]+);/.exec(readFileSync('public/app-ext/s
 assert.ok(coverage(twig(1)) > capture && coverage(twig(2)) < capture, 'crowns stay bare in the reflections');
 
 console.log('[PASS] winter twigs: coverage ' + [1, 2, 3].map(l => coverage(twig(l)).toFixed(2)).join(', ') + ' at mip 1 to 3 (old test kept 1, 0, 0)');
+
+// Snow on trees: the wood of the detailed trees has its own rule, and the text it is written over must still be in the shader.
+const wind = readFileSync('src/tree-wind.js', 'utf8'), anchor = /replace\('(diffuseColor\.rgb=mix\(diffuseColor\.rgb\*[^']+)', `if\(wood\)\{/.exec(detailed)[1];
+assert.equal(wind.split(anchor).length, 2, 'the snow rule for wood finds its place');
+const { SNOW_F, SNOW_PINE } = await import('../src/tree-wind.js');
+assert.equal(SNOW_F.split(SNOW_PINE[0]).length, 2, 'brown needles carry clumps too');
+console.log('[PASS] winter twigs: snow lies on top of branches, bark below stays dark');

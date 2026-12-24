@@ -14,9 +14,16 @@ water drops (Korean railway construction paper, KoreaScience JAKO201658851733393
 aluminium panels and coloured low-e glass, zones gathered under one sloping roof
 (competition entry text, Architecture Competition Annual 2012).
 
-No photograph could be opened while this was modelled. The roof curve, eave depth,
-column spacing, doors, panel grid, drop positions, drop-off shelter, colours and
-lights are estimates. No operator emblem, photo texture or third-party geometry.
+Settled from the satellite photograph (Esri World Imagery, viewed only, 2026-12):
+place, direction and outline; five pale metal folds running along the building over
+the southern half with a serrated south eave; a lawn roof with one straight path and
+three planted mounds over the northern half; flat plant roofs on the north tail and
+beside the lawn; one broad white parapet along the whole plaza side.
+
+Still estimates, as no street photograph could be opened: fold height, deck and
+parapet heights, eave depth, column spacing, doors, panel grid, drop positions,
+drop-off shelter, wall colours and lights. No operator emblem, photo texture or
+third-party geometry.
 
 Local frame: +Z runs south along the hall, -X is the plaza side on Bamgogae-ro,
 turned by RY about +Y. y = 0 is the game terrain under the origin, which is also
@@ -67,6 +74,8 @@ GRID = (
 
 ALU, ALU2, ALU3 = 0xb9bfc2, 0xadb4b8, 0xd2d6d7
 ROOF, ROOF2, SEAM = 0x959ea3, 0x9fa8ac, 0x78828a
+METAL, SEAM2, RIBBON = 0xd3d3ce, 0xb9bbb8, 0xe3e2dc      # satellite photo: pale folds, white ribbon
+GRASS, DECKING, PAVING = 0x4e6632, 0x8b877e, 0xa09b8f
 FRAME, DARK, STONE, STONE2 = 0x5c6970, 0x2b353b, 0x9d9a93, 0xb3b0a8
 PANES = (0x4c6873, 0x55727b, 0x445d69, 0x5e7c82, 0x4e6b73)
 TINT = (0x659693, 0x74a097, 0x54869d)
@@ -219,15 +228,33 @@ def west(z):
     return curve(WEST, z)
 
 
+STEP = 4.5                                   # the lawn ends and the folded metal roof begins
+FOLDS = 10                                   # facets across the metal roof, five ridges
+
+
+def level(x, z):
+    """Deck and valley height, without the folds."""
+    if z <= STEP:
+        t = min(1, max(0, (z+60)/40))
+        return curve(RISE, z)-.2-1.3*t*t*(3-2*t)
+    return curve(RISE, z)-.75-1.2*(max(0, x+15)/42)**1.35
+
+
 def roof(x, z):
-    cross = max(0, x+15)/42
-    return curve(RISE, z)-2.9*cross**1.35+.28*math.sin(.085*z+.11*x)
+    if z <= STEP:
+        return level(x, z)
+    f = (x-west(z))/(east(z)-west(z))*FOLDS
+    return level(x, z)+1.3*(1-abs(f % 2-1))
+
+
+def east(z):
+    return MAIN_E-max(0, z-54.7)*.2
 
 
 def roof_grid():
-    """Two sheets of nodes that share the seam at NOTCH."""
-    cuts = (0, .055, .2, .4, .6, .8, .94, 1)
-    tail, main = [], []
+    """Three sheets: the northern tail, the flat decks and the folded metal roof."""
+    cuts = (0, .085, .24, .42, .6, .8, .94, 1)
+    tail, deck, fold = [], [], []
     n = 30
     for i in range(n+1):
         row = []
@@ -236,25 +263,26 @@ def roof_grid():
             z = z0+(NOTCH-z0)*i/n
             row.append((west(z)+(TAIL_E-west(z))*t, z))
         tail.append(row)
-    n = 40
+    n = 16
+    for i in range(n+1):
+        z = NOTCH+(STEP-NOTCH)*i/n
+        deck.append([(west(z)+(TAIL_E-west(z))*t, z) for t in cuts]
+                    + [(TAIL_E+(MAIN_E-TAIL_E)*t, z) for t in (.3, .62, .9, 1)])
+    n = 14
     for i in range(n+1):
         row = []
-        for t in cuts:
-            z1 = 63.3+3.0*t
-            z = NOTCH+(z1-NOTCH)*i/n
-            row.append((west(z)+(TAIL_E-west(z))*t, z))
-        for t in (.3, .62, .9, 1):
-            z1 = 66.3+3.2*t
-            z = NOTCH+(z1-NOTCH)*i/n
-            east = MAIN_E-max(0, z-54.7)*.36
-            row.append((TAIL_E+(east-TAIL_E)*t, z))
-        main.append(row)
-    return tail, main
+        for k in range(FOLDS+1):
+            end = 65.6+(3.4 if k % 2 else 0)                 # serrated south eave
+            z = STEP+.02+(end-STEP-.02)*i/n
+            row.append((west(z)+(east(z)-west(z))*k/FOLDS, z))
+        fold.append(row)
+    return tail, deck, fold
 
 
-TAIL, MAIN = roof_grid()
-EDGE = ([r[0] for r in TAIL]+[r[0] for r in MAIN[1:]]+MAIN[-1][1:]
-        + [r[-1] for r in MAIN[-2::-1]]+MAIN[0][-2:6:-1]+[r[-1] for r in TAIL[-2::-1]]+TAIL[0][-2:0:-1])
+TAIL, DECK, FOLD = roof_grid()
+EDGE = ([r[0] for r in TAIL]+[r[0] for r in DECK[1:]]+[r[0] for r in FOLD]+FOLD[-1][1:]
+        + [r[-1] for r in FOLD[-2::-1]]+[r[-1] for r in DECK[::-1]]+DECK[0][-2:6:-1]
+        + [r[-1] for r in TAIL[-2::-1]]+TAIL[0][-2:0:-1])
 OUTLINE = Polygon(EDGE)
 
 
@@ -273,80 +301,122 @@ HALL = Polygon(LINE+REST)
 def soffit(x, z):
     d = OUTLINE.exterior.distance(Point(x, z))
     t = min(1, d/5)
-    return roof(x, z)-.42-1.0*t*t*(3-2*t)
+    return level(x, z)-.42-1.0*t*t*(3-2*t)
 
 
-SKY = ((2, 34, 3), (2, 34, 8))       # skylight bands over the hall: node rows and column
+LAWN_N, KERB = -57, .75                      # north end of the lawn, parapet above the decks
+
+
+def riser(a, b, lo, hi, color, out):
+    """Upright face between two plan points; lo and hi are height functions."""
+    solid.face([(a[0], lo(*a), a[1]), (b[0], lo(*b), b[1]), (b[0], hi(*b), b[1]), (a[0], hi(*a), a[1])], color, out)
 
 
 def make_roof():
     core = HALL.buffer(-.4)
-    for sheet, rows in (('tail', TAIL), ('main', MAIN)):
+    kerb = lambda x, z: level(x, z)+KERB
+    for name, rows in (('tail', TAIL), ('deck', DECK), ('fold', FOLD)):
         for i in range(len(rows)-1):
             for j in range(len(rows[0])-1):
                 q = [rows[i][j], rows[i][j+1], rows[i+1][j+1], rows[i+1][j]]
-                top = [(x, roof(x, z), z) for x, z in q]
-                sky = sheet == 'main' and j in (3, 8) and 3 <= i < 36
-                if sky:
-                    # A shallow glazed strip with a kerb and glazing bars.
-                    up = [(x, y+.22, z) for x, y, z in top]
-                    a, b = (.18, .82) if j == 3 else (.3, .7)
-                    mix = lambda p, r, t: tuple(m+(n-m)*t for m, n in zip(p, r))
-                    k = [mix(top[0], top[1], a), mix(top[0], top[1], b),
-                         mix(top[3], top[2], b), mix(top[3], top[2], a)]
-                    u = [(x, y+.26, z) for x, y, z in k]
-                    solid.face([top[0], k[0], k[3], top[3]], ROOF, (0, 1, 0))
-                    solid.face([k[1], top[1], top[2], k[2]], ROOF2, (0, 1, 0))
-                    solid.face([k[0], u[0], u[3], k[3]], ALU, (-1, 0, 0))
-                    solid.face([k[1], u[1], u[2], k[2]], ALU, (1, 0, 0))
-                    if i % 5 == 3 and i < 34:
-                        glass.face(u, PANES[3], (0, 1, 0))
-                    else:
-                        glass.face(u, PANES[(i*3+j) % 5], (0, 1, 0))
-                    solid.face([mix(u[0], u[3], .0), mix(u[1], u[2], .0), mix(u[1], u[2], .07), mix(u[0], u[3], .07)]
-                               if i > 3 else [k[0], k[1], u[1], u[0]], ALU2, (0, 1, 0) if i > 3 else (0, 0, -1))
-                    if i > 3:
-                        f = solid.faces.pop(); n = len(f)          # lift the bar off the pane
-                        for v in f:
-                            x, y, z = solid.points[v]
-                            solid.points[v] = (x, y, z+.03)
-                        solid.faces.append(f)
-                    if i == 35:
-                        solid.face([k[3], k[2], u[2], u[3]], ALU2, (0, 0, 1))
+                z = q[0][1]
+                if name == 'fold':
+                    # Folded plates of pale metal with standing seams down the slopes.
+                    # Heights come from the fold number, never from the wrapped remainder.
+                    up = [level(x, zz)+(1.3 if k % 2 else 0) for (x, zz), k in zip(q, (j, j+1, j+1, j))]
+                    top = [(x, y, zz) for (x, zz), y in zip(q, up)]
+                    solid.face(top, METAL, (0, 1, 0), (.97 if j % 2 else 1)-.025*(i % 2))
+                    a, b = np.array(top[0]), np.array(top[1])
+                    lift, w = np.array((0, .07, 0)), np.array((0, 0, .06))
+                    solid.face([a-w, b-w, b+lift, a+lift], SEAM2, (0, 1, -1))
+                    solid.face([a+lift, b+lift, b+w, a+w], SEAM2, (0, 1, 1), .85)
+                elif j == 0:
+                    # The broad white parapet that runs the whole plaza side.
+                    solid.face([(x, kerb(x, zz), zz) for x, zz in q], RIBBON, (0, 1, 0), .98+.02*(i % 2))
+                    riser(rows[i][1], rows[i+1][1], level, kerb, RIBBON, (1, 0, 0))
                 else:
-                    shade = .93+.05*((i*7+j*3) % 3)
-                    if j in (0, len(rows[0])-2):
-                        shade -= .05                  # rain streaks collect at the gutters
-                    solid.face(top, ROOF if (i//2) % 2 else ROOF2, (0, 1, 0), shade)
-                    if i % 2 == 0 and j < len(rows[0])-1:
-                        a, b = np.array(top[0]), np.array(top[1])
-                        up, w = np.array((0, .11, 0)), np.array((0, 0, .09))
-                        solid.face([a-w, b-w, b+up, a+up], SEAM, (0, 1, -1))
-                        solid.face([a+up, b+up, b+w, a+w], SEAM, (0, 1, 1), .8)
+                    drop = .55 if name == 'deck' and j > 6 else 0
+                    green = j <= 6 and q[2][1] > LAWN_N
+                    shade = .94+.04*((i*5+j*3) % 4)
+                    solid.face([(x, level(x, zz)-drop, zz) for x, zz in q],
+                               GRASS if green else DECKING, (0, 1, 0), shade)
                 if not all(core.contains(Point(p)) for p in q):
-                    low = [(x, soffit(x, z), z) for x, z in q]
-                    solid.face(low, ALU3, (0, -1, 0), .80+.04*(i % 2))
+                    solid.face([(x, soffit(x, zz), zz) for x, zz in q], ALU3, (0, -1, 0), .80+.04*(i % 2))
+    # Fascia, and the upstand with its coping where a deck lies behind it.
     n = len(EDGE)
     for i in range(n):
         a, b = EDGE[i], EDGE[(i+1) % n]
         out = (-(b[1]-a[1]), 0, b[0]-a[0])
-        mid = ((a[0]+b[0])/2+.02*out[0], (a[1]+b[1])/2+.02*out[2])
+        size = math.hypot(out[0], out[2])
+        if size < .005:
+            continue
+        mid = ((a[0]+b[0])/2+.02/size*out[0], (a[1]+b[1])/2+.02/size*out[2])
         if OUTLINE.contains(Point(mid)):
             out = (-out[0], 0, -out[2])
-        ya, yb = roof(*a), roof(*b)
-        solid.face([(a[0], soffit(*a), a[1]), (b[0], soffit(*b), b[1]), (b[0], yb+.10, b[1]), (a[0], ya+.10, a[1])],
-                   ALU3, out)
-        # Gutter upstand, seen from the towers opposite.
-        k = .35/math.hypot(out[0], out[2])
+        flat = max(a[1], b[1]) <= STEP+.001
+        hi = kerb if flat else (lambda x, z: roof(x, z)+.10)
+        solid.face([(a[0], soffit(*a), a[1]), (b[0], soffit(*b), b[1]), (b[0], hi(*b), b[1]), (a[0], hi(*a), a[1])],
+                   RIBBON, out)
+        k = (.42 if flat else .35)/size
         c, d = (a[0]-out[0]*k, a[1]-out[2]*k), (b[0]-out[0]*k, b[1]-out[2]*k)
-        solid.face([(a[0], ya+.10, a[1]), (b[0], yb+.10, b[1]), (d[0], roof(*d)+.03, d[1]), (c[0], roof(*c)+.03, c[1])],
-                   ALU2, (0, 1, 0))
-    # Smoke vents and a service hatch between the two skylights.
-    for z in (-14, -2, 10, 22, 34):
-        x = 7.0
-        y = roof(x, z)
-        box((x, z-1.6), (x, z+1.6), 1.1, y-.3, y+.62, ALU2, bottom=False)
-        box((x, z-1.75), (x, z+1.75), 1.25, y+.62, y+.74, SEAM)
+        if flat and a[0] < TAIL_E-5 and abs(out[0]) > abs(out[2]):
+            continue                                       # the ribbon already covers this edge
+        if flat:
+            solid.face([(p[0], kerb(*p), p[1]) for p in (a, b, d, c)], RIBBON, (0, 1, 0))
+            riser(c, d, lambda x, z: level(x, z)-.55, kerb, ALU2, (-out[0], 0, -out[2]))
+        else:
+            solid.face([(a[0], hi(*a), a[1]), (b[0], hi(*b), b[1]), (d[0], roof(*d)+.03, d[1]), (c[0], roof(*c)+.03, c[1])],
+                       ALU2, (0, 1, 0))
+    # Gable of the folds above the decks, and the walls between lawn, plant roof and tail.
+    for j in range(FOLDS):
+        a, b = FOLD[0][j], FOLD[0][j+1]
+        ya, yb = (level(*p)+(1.3 if k % 2 else 0)+.06 for p, k in ((a, j), (b, j+1)))
+        solid.face([(a[0], level(a[0], STEP)-.6, STEP), (b[0], level(b[0], STEP)-.6, STEP), (b[0], yb, STEP), (a[0], ya, STEP)],
+                   RIBBON, (0, 0, -1), .9)
+        # The same step seen from below, where the two soffits part.
+        solid.face([(a[0], soffit(a[0], STEP), STEP+.01), (b[0], soffit(b[0], STEP), STEP+.01),
+                    (b[0], soffit(b[0], STEP+.02)+.1, STEP+.01), (a[0], soffit(a[0], STEP+.02)+.1, STEP+.01)],
+                   RIBBON, (0, 0, 1), .8)
+    for r, t in zip(DECK, DECK[1:]):
+        a, b = r[7], t[7]
+        for x, side in ((-.2, -1), (.2, 1)):
+            p, q = (a[0]+x, a[1]), (b[0]+x, b[1])
+            riser(p, q, lambda x, z: level(x, z)-.55, kerb, RIBBON if side > 0 else ALU2, (side, 0, 0))
+        solid.face([(a[0]-.2, kerb(*a), a[1]), (b[0]-.2, kerb(*b), b[1]), (b[0]+.2, kerb(*b), b[1]), (a[0]+.2, kerb(*a), a[1])],
+                   RIBBON, (0, 1, 0))
+    lay = lambda a, b, half, h0, h1, color: box(a, b, half, tuple(level(*p)+h0 for p in (a, b)),
+                                                tuple(level(*p)+h1 for p in (a, b)), color, bottom=False)
+    lay((west(LAWN_N)+2.4, LAWN_N), (TAIL_E-.45, LAWN_N), .16, -.1, .5, RIBBON)
+    # The lawn: one straight path with three planted mounds beside it.
+    path = [(-9.6+.1*k*.4, -46.5+5.3*k) for k in range(9)]
+    for a, b in zip(path, path[1:]):
+        lay(a, b, .55, -.05, .07, PAVING)
+    lay(path[-1], (-1.5, path[-1][1]), .55, -.05, .075, PAVING)
+    for x, z in ((-6.6, -36), (-6.4, -20.6), (-5.9, -5.6)):
+        y = level(x, z)
+        shrub((x, y-.2, z), 1.9, .75, 0x6f7a44)
+        shrub((x, y+.5, z), 1.05, 2.1, 0x3f5a2c)
+    # Plant yard on the tail and the low plant roof beside the lawn.
+    y = lambda x, z: level(x, z)
+    for x, z, w, d, h in ((-9.4, -66.4, 1.5, 2.6, 1.7), (-5.6, -66.2, 1.3, 2.2, 1.4), (-9.2, -61.6, 1.2, 1.7, 1.2),
+                          (-1.6, -64.8, 1.4, 3.6, 2.1)):
+        box((x, z-d), (x, z+d), w, y(x, z)-.1, y(x, z)+h, ALU2, bottom=False)
+        box((x, z-d*.8), (x, z+d*.8), w*.62, y(x, z)+h, y(x, z)+h+.14, DARK, bottom=False)
+    for x, z, w, d, h in ((9.4, -24.6, 1.6, 2.0, 1.0), (15.2, -24.4, 2.2, 1.6, .8), (21.4, -8.2, 1.1, 2.6, .9)):
+        box((x, z-d), (x, z+d), w, y(x, z)-.6, y(x, z)-.5+h, ALU2, bottom=False)
+        box((x, z-d*.8), (x, z+d*.8), w*.7, y(x, z)-.5+h, y(x, z)-.38+h, DARK, bottom=False)
+    lay((5.0, -18.6), (26.4, -18.6), .15, -.6, .2, RIBBON)
+
+
+def shrub(at, r, h, color):
+    """A low faceted dome."""
+    x, y, z = at
+    ring = lambda k, t: (x+r*t*math.cos(math.tau*k/7), z+r*t*math.sin(math.tau*k/7))
+    for k in range(7):
+        a, b, c, d = ring(k, 1), ring(k+1, 1), ring(k+1, .72), ring(k, .72)
+        out = (a[0]+b[0]-2*x, .6, a[1]+b[1]-2*z)
+        solid.face([(a[0], y, a[1]), (b[0], y, b[1]), (c[0], y+h*.62, c[1]), (d[0], y+h*.62, d[1])], color, out, .85+.05*(k % 3))
+        solid.face([(d[0], y+h*.62, d[1]), (c[0], y+h*.62, c[1]), (x, y+h, z)], color, (0, 1, 0), 1+.05*(k % 2))
 
 
 # ---- walls ---------------------------------------------------------------------
@@ -715,7 +785,7 @@ def build(output):
     n = main.n/20
     l, r = round(l/n)*n, round(r/n)*n
     doorway(main, l, r, y)
-    nameplate(main, l+.6, 9.45, 2.05, .42)
+    nameplate(main, r-9.3, 9.45, 2.05, .42)
     facade(walls[4], clad=((3.4, 99),), count=62)
     # South end, lower forecourt and the north return.
     facade(rest[0], clad=((12, 34),), count=52)
@@ -786,7 +856,7 @@ def build(output):
     for house, h in ((lobby, g+3.9), (south, max(ground(*p) for p in south)+4.5)):
         coll.append({'pts': [[r2(x), r2(z)] for x, z in house], 'h': r2(h)})
     # The roof, in slabs that leave the forecourt walkable below.
-    for sheet, k in ((TAIL, 10), (MAIN, 8)):
+    for sheet, k in ((TAIL, 10), (DECK, 8), (FOLD, 7)):
         for i in range(0, len(sheet)-1, k):
             part = sheet[i:i+k+1]
             pts = [q[0] for q in part]+[q[-1] for q in part[::-1]]
@@ -815,14 +885,18 @@ def far_shapes(lobby, south):
     for z0, z1, x1 in ((-72, -51, 2.4), (-51, -27, 2.4), (-27, 2, 24.2), (2, 31, 24.2), (31, 58, 23)):
         z = (z0+z1)/2
         box_at(west(z)+6.6, x1, z0, z1, -3.5, roof(x1, z)-1.2, 0x4f6f7b)
-    for z0, z1, x1 in ((-99, -72, TAIL_E), (-72, -51, TAIL_E), (-51, NOTCH, TAIL_E), (NOTCH, 2, MAIN_E),
-                       (2, 31, MAIN_E), (31, 50, MAIN_E), (50, 66, 24)):
-        z, half = (z0+z1)/2, (west((z0+z1)/2)+x1)/2
+    for z0, z1, x1, color in ((-99, -72, TAIL_E, DECKING), (-72, -57, TAIL_E, DECKING), (-57, NOTCH, TAIL_E, GRASS),
+                              (NOTCH, STEP, TAIL_E, GRASS), (STEP, 24, MAIN_E, METAL), (24, 46, MAIN_E, METAL),
+                              (46, 67, 25.5, METAL)):
+        z = (z0+z1)/2
+        y = level(0, z)
         if x1 == TAIL_E:
-            box_at(west(z), x1, z0, z1, roof(half, z)-.9, roof(half, z), ROOF)
+            box_at(west(z)+2, x1, z0, z1, y-.9, y+.1, color)
+            box_at(west(z), west(z)+2, z0, z1, y-1.2, y+KERB, RIBBON)
         else:
-            box_at(west(z), half, z0, z1, roof(west(z)+12, z)-1.2, roof(west(z)+12, z), ROOF)
-            box_at(half, x1, z0, z1, roof(x1-12, z)-1.2, roof(x1-12, z), ROOF)
+            box_at(west(z), x1, z0, z1, y-1.2, y+.65, color)
+    y = level(15, -12)
+    box_at(TAIL_E, MAIN_E, NOTCH, STEP, y-1.2, y+.2, DECKING)
     for house, y0, y1 in ((lobby, 1, ground(*lobby[0])+3.9), (south, -1.5, max(ground(*p) for p in south)+4.4)):
         xs, zs = zip(*house)
         k = 1.2 if house is lobby else .8

@@ -225,7 +225,18 @@ const WORN = {
   badge: (B, s, c) => { const p = s.spot('breast.L'); B.on('Chest').at(plus(p, [0, 0, .004]), arc([0, 0, 1], unit([.18, .12, 1]))).ink(c, METAL).sheet(12, 3, (u, w) => { const a = TAU * u, r = .017 * (1 - w * .98) * (1 + .12 * cos(a * 5)); return [sin(a) * r, cos(a) * r * 1.15, .001 + .004 * sqrt(w)]; }, { round: true, flip: true }).at(); },
   'name-tag': (B, s, c) => { const p = s.spot('breast.R'); B.on('Chest').at(plus(p, [0, -.012, .003]), arc([0, 0, 1], unit([-.18, .12, 1]))).ink(c, [.4, 0, 0]).box([0, 0, 0], [.056, .018, .003], .001).ink('#26282c', PLASTIC); for (let i = 0; i < 3; i++) B.box([-.014 + i * .014, 0, .0017], [.009, .009, .0006], .0002); B.at(); },
   radio: (B, s, c) => { const p = s.spot('strap.L'); B.on('Chest').at(plus(p, [.012, -.028, .016]), arc([0, 0, 1], unit([.2, .15, 1]))).ink(c, PLASTIC).box([0, 0, 0], [.048, .072, .024], .006).tube([[.016, .034, 0], [.016, .10, 0]], .0042, 7).ink('#3a3d42', RUBBER); for (let i = 0; i < 4; i++) B.box([0, .018 - i * .007, .0125], [.032, .0025, .001], .0004); B.ink('#c2452d', GLOW).ball([-.014, .037, .002], .003, 6).at(); },
-  'police-mark': (B, s, c) => { const y = s.J.Chest.p[1] + .085 * s.k, G = { P: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, .5], [.8, .5, 0, .5]], O: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, 0], [.8, 0, 0, 0]], L: [[0, 1, 0, 0], [0, 0, .8, 0]], I: [[.4, 0, .4, 1]], C: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0]], E: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0], [0, .5, .65, .5]] }, H = .046 * s.k, W = .040 * s.k; B.on('follow').ink(c, [.35, 0, 0]); [...'POLICE'].forEach((ch, n) => { for (const [a, b, d, e] of G[ch]) { const X = q => (2.9 - n - q * .8) * W, Y = q => y + (q - .5) * H, t = .0042 * s.k, hz = abs(e - b) < .01, i = B.v.length / 3; for (const [q, r] of hz ? [[a, -t], [a, t], [d, -t], [d, t]] : [[a, 0], [a, 1], [d, 2], [d, 3]]) { const x = hz ? X(q) + (q === a ? t : -t) : X(a) + (r % 2 ? t : -t), yy = hz ? Y(b) + r : (r < 2 ? min(Y(b), Y(e)) - t : max(Y(b), Y(e)) + t); { const g = wrap(s, yy, x, -1); B.put(plus(g.p, g.n, .009)); }; } hz ? B.tri(i, i + 2, i + 1, i + 1, i + 2, i + 3) : B.tri(i + 1, i, i + 2, i + 1, i + 2, i + 3); } }); },
+  'police-mark': (B, s, c) => policeMark(B, s, c, -1),
+  // the special unit: white letters on the front and back plates of the vest, above the magazine pouches
+  'swat-mark': (B, s, c) => { for (const side of [1, -1]) policeMark(B, s, c, side, { y: side > 0 ? .150 : .115, size: side > 0 ? .80 : 1.05, lift: .024 }); },
+  // a carbine slung across the front, muzzle down to the person's left (only worn: nobody fires it)
+  carbine(B, s, c) {
+    const k = s.k, y = s.J.Hips.p[1] + .165 * k, X = unit([.80, -.56, .02]), Z = unit(plus([0, .03, 1], X, -dot([0, .03, 1], X))), Y = cross(Z, X);
+    B.on('Chest').at([.015 * k, y, envelope(s, 0, y) + .050 * k], basis(X, Y, Z)).ink(c, RUBBER)
+      .box([-.02, 0, 0], [.21, .052, .034], .006).box([.165, .004, 0], [.17, .040, .036], .008).box([-.215, -.006, 0], [.13, .066, .028], .010).box([-.13, .008, 0], [.09, .024, .022], .004)
+      .box([-.055, -.052, 0], [.032, .076, .026], .007).box([.022, -.072, 0], [.048, .115, .022], .006).box([.01, .042, 0], [.075, .032, .028], .006)
+      .ink('#24262a', METAL).tube([[.24, .006, 0], [.335, .006, 0]], .0085, 8).tube([[.325, .006, 0], [.365, .006, 0]], .0125, 8).at();
+    neckLoop(B.ink('#1c1e21', WOVEN), s, .085 * k, y + .17 * k);
+  },
   // A folded square. Fit the two rolled edges and unequal pointed ends
   // over the shirt before binding all four strips to the chest.
   neckerchief(B, s, c) {
@@ -253,7 +264,21 @@ const WORN = {
 for (const n in HATS) WORN[n] = HATS[n];
 let dressing = null; // costumes are made with the tools above, once they are all there
 const costume = n => (dressing ||= costumeProps({ clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, keepArc, METAL, GLOSS, WOVEN, RUBBER, PLASTIC, LEATHER, GLOW }))[n];
-for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads']) WORN[n] = (...a) => costume(n)(...a);
+for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads', 'helmet-open', 'helmet-full', 'gloves']) WORN[n] = (...a) => costume(n)(...a);
+// POLICE in strokes, bent round the chest (side 1) or the back (side -1)
+const POLICE = { P: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, .5], [.8, .5, 0, .5]], O: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, 0], [.8, 0, 0, 0]], L: [[0, 1, 0, 0], [0, 0, .8, 0]], I: [[.4, 0, .4, 1]], C: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0]], E: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0], [0, .5, .65, .5]] };
+function policeMark(B, s, c, side, { y: up = .085, size = 1, lift = .009 } = {}) {
+  const y = s.J.Chest.p[1] + up * s.k, H = .046 * s.k * size, W = .040 * s.k * size, t = .0042 * s.k * size, X = (n, q) => (2.9 - n - q * .8) * W, Y = q => y + (q - .5) * H;
+  B.on('follow').ink(c, [.35, 0, 0]);
+  [...'POLICE'].forEach((ch, n) => { for (const [a, b, d, e] of POLICE[ch]) {
+    const hz = abs(e - b) < .01, i = B.v.length / 3;
+    for (const [q, r] of hz ? [[a, -t], [a, t], [d, -t], [d, t]] : [[a, 0], [a, 1], [d, 2], [d, 3]]) {
+      const x = hz ? X(n, q) + (q === a ? t : -t) : X(n, a) + (r % 2 ? t : -t), yy = hz ? Y(b) + r : (r < 2 ? min(Y(b), Y(e)) - t : max(Y(b), Y(e)) + t), g = wrap(s, yy, -side * x, side);
+      B.put(plus(g.p, g.n, lift));
+    }
+    for (const [p, q, r] of hz ? [[0, 2, 1], [1, 2, 3]] : [[1, 0, 2], [1, 2, 3]]) side < 0 ? B.tri(i + p, i + q, i + r) : B.tri(i + p, i + r, i + q);
+  } });
+}
 const lobe = (s, x) => { const l = s.layers.skin[0].p, k = x === 'L' ? 1 : -1, ear = s.spot(`ear.${x}`); let best = null; for (let i = 0; i < l.length; i += 3) if (l[i] * k > abs(ear[0]) * .80 && l[i + 1] < ear[1] - .024 * s.k && l[i + 1] > ear[1] - .05 * s.k && abs(l[i + 2] - ear[2]) < .03 && (!best || l[i + 1] < best[1])) best = [l[i], l[i + 1], l[i + 2]]; return best || plus(ear, [-k * .008, -.034 * s.k, .008]); };
 // a cloth in front of the body touches only what stands out most around it
 const envelope = (s, x, y, side = 1) => { const key = `${Math.round(x * 100)},${Math.round(y * 100)},${side}`, m = s.env ||= new Map(); if (!m.has(key)) { let z = -9; for (const [dx, dy, d] of [[0, 0, 0], [.03, 0, .004], [-.03, 0, .004], [0, .03, .004], [0, -.03, .004]]) z = max(z, s.front(x + dx, y + dy, side, .018) * side - d); m.set(key, z * side); } return m.get(key); };

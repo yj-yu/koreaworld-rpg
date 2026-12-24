@@ -1,10 +1,11 @@
 // Smooth edges and full resolution from several jittered frames.
 // Adapted from TAAUNode in Three r187 (three/addons/tsl/display/TAAUNode.js, MIT, Three.js authors). Changes:
 // history remembers which pixels moved on their own, so ground that a walker or car just left does not keep its colour,
-// taps stop at the border of the picture, and a resolution step keeps the history.
+// taps stop at the border of the picture, and a resolution step keeps the history. Two targets take turns as result and
+// history, so the full-size picture is never copied.
 import { DepthTexture, HalfFloatType, LinearFilter, Matrix4, Node, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Vector2, WebGLCoordinateSystem } from 'three/webgpu';
-import { Fn, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, exp, float, ivec2, luminance, max, min, mix, passTexture, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
-import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth, samplePreviousDepth } from 'three/addons/tsl/utils/TAAUtils.js';
+import { Fn, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, exp, float, getViewPosition, ivec2, luminance, max, min, mix, passTexture, texture, uniform, uv, vec2, vec4, viewZToPerspectiveDepth } from 'three/tsl';
+import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth } from 'three/addons/tsl/utils/TAAUtils.js';
 
 const quad = new QuadMesh(), canvas = new Vector2(), offsets = computeHaltonOffsets(32);
 export class Temporal extends Node {
@@ -14,37 +15,46 @@ export class Temporal extends Node {
     this.updateBeforeType = NodeUpdateType.FRAME;
     Object.assign(this, { image, depth, motion, camera, index: 0, saved: undefined });
     const target = name => { const t = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter }); t.texture.name = name; return t; };
-    this.result = target('light.temporal'); this.history = target('light.history');
+    this.result = target('light.temporal.a'); this.history = target('light.temporal.b');
+    // The finished picture for others, and what this step remembers. Both change their texture every frame.
+    this.latest = texture(this.result.texture); this.past = texture(this.history.texture);
     this.lastDepth = new RenderTarget(1, 1, { depthBuffer: false, depthTexture: new DepthTexture() });
     this.material = new NodeMaterial(); this.material.name = 'light.temporal';
     this.jitter = uniform(new Vector2()); this.fresh = uniform(1);
     this.nearFar = uniform(new Vector2());
     this.steady = new Matrix4(); this.lastSteady = new Matrix4();
-    for (const k of ['view', 'world', 'unproject', 'lastWorld', 'lastUnproject', 'here', 'there']) this[k] = uniform(new Matrix4());
+    this.world = new Matrix4(); this.lastWorld = new Matrix4();
+    for (const k of ['unproject', 'lastUnproject', 'back', 'here', 'there']) this[k] = uniform(new Matrix4());
     this.textureNode = passTexture(this, this.result.texture);
   }
   getTextureNode() { return this.textureNode; }
   updateBefore({ renderer }) {
     const { camera } = this;
-    this.lastWorld.value.copy(this.world.value); this.lastUnproject.value.copy(this.unproject.value);
+    const lastWorld = this.lastWorld.copy(this.world);
+    this.lastUnproject.value.copy(this.unproject.value);
     this.nearFar.value.set(camera.near, camera.far);
-    this.world.value.copy(camera.matrixWorld); this.view.value.copy(camera.matrixWorldInverse);
+    this.world.copy(camera.matrixWorld);
+    // From the last view to this one in one step. Through the world, places far from its origin lose their millimetres.
+    this.back.value.multiplyMatrices(camera.matrixWorldInverse, lastWorld);
     this.unproject.value.copy(camera.projectionMatrixInverse);
     // Take a drawn point to its place without jitter, now and in the last frame, as if the world stood still.
     this.here.value.multiplyMatrices(this.steady, camera.projectionMatrixInverse);
-    this.there.value.copy(this.lastWorld.value).invert().premultiply(this.lastSteady).multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+    this.there.value.copy(lastWorld).invert().premultiply(this.lastSteady).multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
     this.lastSteady.copy(this.steady);
     renderer.getDrawingBufferSize(canvas);
     if (this.result.width !== canvas.x || this.result.height !== canvas.y) {
       this.result.setSize(canvas.x, canvas.y); this.history.setSize(canvas.x, canvas.y);
       this.fresh.value = 1;
     }
+    // The last result becomes the history, and its place is free for the new one.
+    [this.result, this.history] = [this.history, this.result];
+    this.past.value = this.history.texture;
     this.saved = RendererUtils.resetRendererState(renderer, this.saved);
     renderer.setRenderTarget(this.result);
     quad.material = this.material; quad.name = this.material.name;
     quad.render(renderer);
     renderer.setRenderTarget(null);
-    renderer.copyTextureToTexture(this.result.texture, this.history.texture);
+    this.textureNode.value = this.latest.value = this.result.texture;
     const from = this.depth.value, { width, height } = from.image;
     if (this.lastDepth.width !== width || this.lastDepth.height !== height) this.lastDepth.setSize(width, height);
     renderer.copyTextureToTexture(from, this.lastDepth.depthTexture);
@@ -71,7 +81,7 @@ export class Temporal extends Node {
     this.lastDepth.depthTexture.format = depth.value.format;
     this.lastDepth.depthTexture.type = depth.value.type;
     const gl = camera.coordinateSystem === WebGLCoordinateSystem;
-    const history = texture(this.history.texture), lastDepth = texture(this.lastDepth.depthTexture);
+    const history = this.past, lastDepth = texture(this.lastDepth.depthTexture);
 
     this.material.contextNode = context(builder.getSharedContext());
     this.material.fragmentNode = Fn(() => {
@@ -87,7 +97,7 @@ export class Temporal extends Node {
       const point = vec4(spot.x.mul(2).sub(1), spot.y.mul(-2).add(1), z, 1).toVar();
       const here = this.here.mul(point), there = this.there.mul(point);
       const own = here.xy.div(here.w).sub(there.xy.div(there.w)).mul(vec2(.5, -.5)).sub(shift).mul(size).length().sub(.1).max(0).toVar();
-      const before = samplePreviousDepth(lastDepth, was, this.lastUnproject, this.lastWorld, this.view, this.nearFar, camera);
+      const before = viewZToPerspectiveDepth(this.back.mul(vec4(getViewPosition(was, lastDepth.sample(was).r, this.lastUnproject), 1)).z, this.nearFar.x, this.nearFar.y);
       const inside = was.greaterThanEqual(0).all().and(was.lessThanEqual(1).all());
       const gap = close.sub(before).toVar();
       const known = inside.and(this.fresh.lessThan(.5)), same = deep.sub(close).greaterThan(.001).or(gap.lessThanEqual(.0005));

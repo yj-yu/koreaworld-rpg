@@ -3,7 +3,7 @@ import { BufferAttribute, ShaderChunk } from '../three-ns.js';
 
 const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box|pickup_ev|roadster(?:_open)?|cab_2s|hatch|taxi|ev|schoolvan|enforce|police(?:_ev)?|ambulance)$/;
 // 트럭과 버스. 유리는 빨강이 초록의 절반인 어두운 청록 계조이고, 칠은 운전실의 밝은 색뿐이다(적재함 회색은 뺀다). 시내버스 유리는 버스 셰이더가 그린다.
-const trucks = /^traffic-(?:truck|garbage|dump|container|mixer|sweeper|tow|crane|excav|coach|firetruck|(?:blue|green)Bus)$/;
+const trucks = /^(?:traffic-(?:truck|garbage|dump|container|mixer|sweeper|tow|crane|excav|coach|firetruck|(?:blue|green)Bus)|(?:traffic-)?swat)$/;
 // 플레이어 차량의 기존 후미등 표면만 제동 때 밝힌다. 교통 차량은 aSig를 쓴다.
 export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 }, carWet = { value: 0 }, carSnow = { value: 0 }; // carWet: streamer.js uWet, carSnow: traffic uVSnow
 let plate;
@@ -11,7 +11,7 @@ export const setPlateFinish = data => { plate = data; };
 const fleetMaterials = new WeakMap();
 // 램프마다 깊이를 그릴 자리를 준다. x 종류, yz 램프 알 하나 안의 자리(-100..100), w 알의 반너비(mm, 0이면 띠, -1은 금속 장식, -2는 문틈).
 // 램프 알을 둘러싼 검은 판은 9(앞), 10(뒤)으로 두어 투명 덮개로 그린다(w 1: 안쪽에 단이 있다, 0: 차폭 전체를 잇는 매끈한 띠).
-function lampParts(g, kind, dy, dz, car, low = .3) { // low: 뒤쪽 검은 판을 찾는 가장 낮은 높이
+function lampParts(g, kind, dy, dz, car, steel, low = .3) { // steel: 푸른 기 도는 무광 검정 철판 차(특공대 장갑차), 그 철판은 등 테두리가 아니다. low: 뒤쪽 검은 판을 찾는 가장 낮은 높이
   const P = g.attributes.position, C = g.attributes.color, n = P.count, ix = g.index?.array, m = ix ? ix.length : n;
   const p = new Float32Array(n * 3), out = new Int8Array(n * 4), mask = new Uint8Array(n);
   g.boundingBox || g.computeBoundingBox();
@@ -22,7 +22,7 @@ function lampParts(g, kind, dy, dz, car, low = .3) { // low: 뒤쪽 검은 판�
     if (k === 3 || k === 4) mask[i] = 1;
     else if (car && !k) {
       const r = C.getX(i), v = C.getY(i), b = C.getZ(i);
-      if (r < .03 && v < .03 && b >= 0 && b < .035 && y + dy > (z + dz < 0 ? low : .3)) mask[i] = 2;
+      if (r < .03 && v < .03 && b >= 0 && b < .035 && !(steel && b > 1.35 * r) && y + dy > (z + dz < 0 ? low : .3)) mask[i] = 2;
       // 문틈의 검은 홈(fleet-bake C.gap). 빛이 들지 않아 다른 검은 부품보다 어둡게 그린다.
       if (r < .0043 && v < .0051 && b >= 0 && b < .006) out[i * 4 + 3] = -2;
       // 그릴 살, 창틀, 엠블럼 없는 장식띠의 은회색. 구르는 바퀴(음수 B)는 셰이더가 따로 안다.
@@ -78,7 +78,7 @@ function lampParts(g, kind, dy, dz, car, low = .3) { // low: 뒤쪽 검은 판�
       }
     }
   });
-  return bumper && low < .5 ? lampParts(g, kind, dy, dz, car, .5) : out;
+  return bumper && low < .5 ? lampParts(g, kind, dy, dz, car, steel, .5) : out;
 }
 export function finishCar(m, g, id, part) {
   const truck = trucks.test(id), bus = /Bus$/.test(id), car = truck || cars.test(id);
@@ -106,7 +106,7 @@ export function finishCar(m, g, id, part) {
     else if (truck && !bus && z > end && v < .0045) kind[i] = 9; // 유광 검정 (그릴, 앞유리 테)
     else if (glass || truck && !bus && y > .9 && v < .17 && Math.abs(v - b) < .0006 && r > v * .4 && r < v * .64 || !bus && y > .76 && (r < .014 && v > .013 && b > v * 1.21 && b < .02 ||
       r > .018 && r < .105 && v > 1.55 * r && b > 1.19 * v && b < 1.6 * v)) kind[i] = 2;
-    else if (z > end && (y < 1.1 || dig) && v > .58 && (b > .73 && b > r * (car ? 1.22 : 1.18) || id === 'firetruck' && b > .94 && r < .91 || id === 'roadster' && z > 2.27 && b > r * 1.1)) kind[i] = 3;
+    else if (z > end && (y < 1.1 || dig || truck && y < 1.4 && id.endsWith('swat')) && v > .58 && (b > .73 && b > r * (car ? 1.22 : 1.18) || id === 'firetruck' && b > .94 && r < .91 || id === 'roadster' && z > 2.27 && b > r * 1.1)) kind[i] = 3;
     else if (z < -end && y > .52 && y < 1.3 && r > .25 && v < .065 && b > v * .58) kind[i] = 4;
     else if ((car || id === 'scooter_125') && Math.max(r, v, b) > (part ? .09 : truck ? .8 : .68) || truck && r > .5 && v < .02) kind[i] = 1;
   }
@@ -124,7 +124,7 @@ export function finishCar(m, g, id, part) {
     // 큰 판에 얹힌 막대 무늬
     else if (at[+(z > 0)] && Math.abs(z - at[+(z > 0)]) < .04 && Math.abs(x) < .22 && h > .012 && h < .1 && c.getX(i) < .06) kind[i] = -7;
   }
-  const coat = lampParts(g, kind, dy, dz, car);
+  const coat = lampParts(g, kind, dy, dz, car, id.endsWith('swat'));
   if (made) made.forEach((t, i) => { if (t === 4) coat[i * 4 + 3] = -1; });
   g.setAttribute('aCoat', new BufferAttribute(coat, 4, false));
   // 플레이어 모델은 원래 재질을 버스 등과 공유한다. 교통 모델은 차종별 바퀴 유니폼을 가진 복제본이다.

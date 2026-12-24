@@ -1,0 +1,19 @@
+{
+  "id": "incheon-airport-transport-center",
+  "kind": "landmark",
+  "name": "Incheon Airport Transportation Center (인천국제공항 교통센터)",
+  "files": [
+    "models/heroes/incheon-airport-transport-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4525426,
+    37.4474219
+  ],
+  "notes": "Transportation Centre in front of terminal 1. Satellite pictures (Esri World Imagery, viewed only) give the smooth metal shell with two horns, a waist and a flat rail end, the three cornered teal glass field with cross ribs, the smaller glass field over the rail end, the row of panes along the front edge, the ribbed leaf shaped pod on struts with its tip toward the terminal, the plain metal wings and the dark vaults with bright noses beside them. The ground outline follows Overture Maps (OpenStreetMap contributors, ODbL). The pod with a glass belly and the stainless steel and glass skin also follow https://landing.midasuser.com/en/application/incheon-international-airport-transportaion-center and https://farrells.com/project/incheon-ground-transportation-centre/ . Heights (crest about 29 m, pod about 40 m), the glass front, entrances, portals, wing windows and night lights are estimates. No names or logos."
+}

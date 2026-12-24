@@ -22,7 +22,7 @@ function anchor(id) {
 }
 const [x0,z0] = anchor(id), y0 = heightAt(x0,z0), [hubX,hubZ] = anchor('seoul-station');
 const file = read(meta.glb);
-assert.ok(file.length < 125000);
+assert.ok(file.length < 190000);
 const { issues } = await validateBytes(file,{externalResourceFunction: async uri => {
   assert.equal(uri,'tex/plaza-granite.png');
   return read('models/heroes/'+uri);
@@ -35,7 +35,7 @@ const faces = doc.getRoot().listNodes().flatMap(n =>
   (n.getMesh()?.listPrimitives() || []).map(p => [p,n.getWorldMatrix()]));
 assert.equal(faces.length,3);
 const triangles = faces.reduce((s,[p]) => s+p.getIndices().getCount()/3,0);
-assert.ok(triangles < 3700);
+assert.ok(triangles < 11000);
 const [p,m] = faces.find(([p]) => p.getMaterial().getName() === 'Street_Stone');
 const { vertices,indices } = p.getExtras().stationApron;
 const pos = p.getAttribute('POSITION'), idx = p.getIndices().getArray(), mat = p.getMaterial();
@@ -134,13 +134,15 @@ assert.ok(r>g && g>b*1.6 && r>178);
 const walk = data('npc/templates').sp.plazas['-2,2'];
 assert.equal(walk.length,8);
 assert.deepEqual(meta.coll[0],[-44.16,-43.56,2.54,3.14,-2.1]);
-assert.equal(meta.coll.length,4);
+// Canopy posts, taxi rank and bollards follow the tree grille and planters.
+const furniture = meta.coll.slice(4);
+assert.ok(p.getExtras().forecourt.nv > 3000 && furniture.length > 60);
 const lines = [...walk,[[-577,1297],[-530,1178]],[[-574.75,1295],[-576.05,1305.52],[-575,1314.5]]];
 for (const bay of [100,110,120,130,140]) {
   const door = [hubX-3.75,hubZ+bay];
   lines.push([door,[hubX+35,door[1]]],[door,[hubX+86,hubZ+148]]);
 }
-for (const [l,r,f,h,top] of meta.coll.slice(1)) {
+for (const [l,r,f,h,top] of meta.coll.slice(1,4)) {
   const x=x0+(l+r)/2, z=z0+(f+h)/2;
   const pot = points.slice(vertices).filter(([u,v])=>Math.hypot(x-u,z-v)<1.2);
   assert.ok(pot.length>=30);
@@ -151,7 +153,12 @@ for (const [l,r,f,h,top] of meta.coll.slice(1)) {
   for (const line of lines) for (let i=1;i<line.length;i++)
     assert.ok(distance(x,z,line[i-1],line[i])>1.8,'blocked station approach');
 }
+for (const [l,r,f,h] of furniture) {
+  const q = [x0+(l+r)/2, z0+(f+h)/2];
+  for (const line of lines) for (let i=1;i<line.length;i++)
+    assert.ok(distance(...q,line[i-1],line[i]) > Math.min(r-l,h-f)/2+.55,'furniture across a walking line at '+q);
+}
 console.log('[PASS] Modern Seoul Station landing', {
   triangles, bytes:file.length, area:area.toFixed(1), clearanceMM:[low,high].map(d=>Math.round(1000*d)),
-  walks:walk.length, planters:meta.coll.length-1,
+  walks:walk.length, planters:3, furniture:furniture.length,
 });

@@ -5,10 +5,10 @@
  "roadster": "396f28fe4dc49dd0",
  "shuttle": "2013fdf454ff794e",
  "scooter_125": "3ab90d582b92aff2",
- "sedan_mid": "68f78768ab55a830",
- "suv_c": "8e9749e132779cd5",
- "suv_mid": "0823ff64d4854d3c",
- "kcar_box": "bdeef3b220ae7f6a",
+ "sedan_mid": "21cf35258a8b3f1e",
+ "suv_c": "12974b11cd9fc1dc",
+ "suv_mid": "20e866b76f0a60f8",
+ "kcar_box": "b041406616ad6e39",
  "truck_1t": "14114afdea55515f",
  "suv_ev": "5340139a00a18cfd",
  "pickup_ev": "455f259ec732360b",
@@ -19,7 +19,8 @@
  "plane_4s": "c8e6236487feeb03",
  "heli": "de1b7ff7a185bf30",
  "airliner": "a358892d42f3c942",
- "job-taxi": "68f78768ab55a830",
+ "job-taxi": "21cf35258a8b3f1e",
  "job-delivery": "3ab90d582b92aff2",
- "job-bus": "69cd8f9d5ac2f6a4"
+ "job-bus": "69cd8f9d5ac2f6a4",
+ "swat": "43927811e096974b"
 }

@@ -60,11 +60,11 @@ for (const id of Object.keys(pack.models)) {
     assert.ok((front ? 1 : -1) * position.getZ(i) > .55 * spec.length / 2, id + ' lamp on wrong end');
     if (position.getX(i)) sides.add(front + ':' + Math.sign(position.getX(i)));
   }
-  const both = ['sedan_c','sedan_l','sedan_mid','suv_c','suv_mid','suv_ev','kcar_box','pickup_ev','roadster','roadster_open','cab_2s','police_ev','ambulance'].includes(id);
+  const both = ['sedan_c','sedan_l','sedan_mid','suv_c','suv_mid','suv_ev','kcar_box','pickup_ev','roadster','roadster_open','cab_2s','police_ev','ambulance','swat'].includes(id);
   const frontOnly = id === 'truck_1t';
   assert.equal(plates.size, both ? 8 : frontOnly ? 4 : 0, id + ' plate corners');
   assert.equal(faces.size, +(both || frontOnly), id + ' front and rear series');
-  assert.equal(placeholders, both ? 56 : frontOnly ? 168 : 0, id + ' placeholder vertices');
+  assert.equal(placeholders, id === 'swat' ? 336 : both ? 56 : frontOnly ? 168 : 0, id + ' placeholder vertices');
   assert.equal(sides.size, 4, id + ' front and rear LED coverage');
   assert.equal(pool.visible, false, id + ' reset');
   assert.equal(fleetBrake.value, 0);

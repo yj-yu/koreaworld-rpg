@@ -10,6 +10,7 @@ const pool = ['index.html', 'public/mobile/mobile.js', 'src/main.js', 'src/map.j
 const fails = [];
 for (const id of ids) if (!new RegExp(`['"#]${id}['"\\s]|id="${id}"`).test(pool)) fails.push(`hidden id "${id}" no longer exists (renamed?)`);
 for (const k of ['KeyG', 'KeyF', 'KeyV', 'KeyY', 'KeyU', 'KeyB', 'KeyM', 'KeyZ', 'KeyP']) if (!keys.includes(k)) fails.push(`outdoor key ${k} not blocked indoors`);
+if (keys.includes('KeyC') || ids.includes('mb-btn-view')) fails.push('the first and third person choice must work indoors');
 for (const id of ['mb-btn-car', 'mb-btn-fly', 'fleet-btn']) if (!ids.includes(id)) fails.push(`outdoor button ${id} not hidden indoors`);
 const home = fs.readFileSync('public/home/home.js', 'utf8'), shop = fs.readFileSync('public/interact/city-interact.js', 'utf8');
 if (!/indoor-ui\.js/.test(home) || !/\['x', T\.ui\.out, \(\) => exit\(\)\]/.test(home)) fails.push('home does not use the shared indoor bar with a go-outside button');

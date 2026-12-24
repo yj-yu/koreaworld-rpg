@@ -55,6 +55,12 @@ assert.notEqual(gone(.45, .1), gone(.45, -.1), 'the rim of paint breaks into gra
 const jn = stmt(road, 'rdSn=S(hw-1.35,hw-.55,abs(ac))', ';}');
 const jv = ac => run(jn, { hw: 5, ac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(jv(4.9) < .01 && jv(4.4) > .9 && jv(2) === 0, 'junction marks: gutter gap, band, centre clear');
+// Snow has no colour of its own at night: the lamps give it theirs, on the road and on the ground beside it.
+for (const [name, text] of [['road', road], ['terrain', J.terrain.flat().find(s => String(s).includes('#define WSN')) || '']]) {
+  const all = [...(name === 'road' ? JSON.stringify(J.road) : text).matchAll(/mix\(vec3\(1\.\),vec3\(([.\d]+),([.\d]+),([.\d]+)\),uNight\)/g)].map(m => m.slice(1).map(Number));
+  assert.ok(all.length, name + ' dims snow at night');
+  for (const c of all) assert.ok(Math.max(...c) - Math.min(...c) < .03 && c[0] >= .55, name + ': grey and bright enough ' + c);
+}
 // A road dries in patches, but fully wet and fully dry ground stay as they were.
 for (const [name, part, noise] of [['road', road, 'mac'], ['terrain', J.terrain.flat().find(s => String(s).includes('float wetHere=')) || '', 'tCn']]) {
   const text = /float wetHere=(.+?);/.exec(part)?.[1]; assert.ok(text, name + ' dries in patches');
