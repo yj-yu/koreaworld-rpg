@@ -118,20 +118,34 @@ function* addWires(poles, bAt) {
   for (const p of poles) {
     if (++k % 16 === 0) yield;
     p.at = bAt; drop?.(p); // 인입선(public/app-ext/service-drops.js)
-    const q = p.prev;
-    if (!q) continue;
-    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity)) continue;
+    if (p.prev) p.wire = span(p.prev, p) || undefined;
+  }
+  // Spans only joined two poles of the same alley, and most alleys are too short for two (17 m start, 35 m apart): in Mangwon-dong
+  //   20 of 159 poles carried wires. Real low voltage lines run on across the junction to the next pole, so a pole without a span
+  //   tries the other poles 12 to 42 m away, nearest first, and takes the first whose span stays out of the buildings. Lines only:
+  //   no pole is added (estimate, KEPCO pole records are not used).
+  for (const p of poles) {
+    if (++k % 8 === 0) yield;
+    if (p.wire) continue;
+    const near = [];
+    for (const q of poles) { const d = Mhypot(q.x - p.x, q.z - p.z); if (q !== p && q.prev !== p && d > 12 && d < 42) near.push([d, q]); }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, q] of near.slice(0, 4)) { const v = span(q, p); if (v) { p.prev = q; p.wire = v; break; } }
+  }
+  return poles;
+  // strands from q to p, or null when the middle or one of the two top strands passes through a building taller than the wire
+  function span(q, p) {
+    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity)) return null;
     const v = new Float32Array(360), sag = 0.12 * Mhypot(p.x - q.x, p.z - q.z);
     let o = 0;
-    if (STRANDS.every(([e, h, f], n) => {
+    return STRANDS.every(([e, h, f], n) => {
       const [ax, az] = arm(q, e), [bx, bz] = arm(p, e);
       const at = t => [ax + (bx - ax) * t, q.y + (p.y - q.y) * t + h - sag * f * t * (1 - t), az + (bz - az) * t];
       for (let k = 1; k < 12; k++) { const [x, y, z] = at(k / 12); if (inColl(x, z, y)) { o += 36; return n > 1; } }
       for (let k = 0; k < 12; k++) { v.set(at((k + 1 >> 1) / 6), o); o += 3; }
       return 1;
-    })) p.wire = v;
+    }) ? v : null;
   }
-  return poles;
 }
 
 let drop; // 모듈이 오기 전에 놓인 기둥은 다음 재배치 때 인입선을 받는다
