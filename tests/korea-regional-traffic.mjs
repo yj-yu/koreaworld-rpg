@@ -145,7 +145,7 @@ assert.equal(T.graph.edges.filter(e => e.kr && !e.dead).length, 0, 'regional gra
 assert.ok(s3.activeBuses > 0 && s3.activeCars >= 40, `Seoul traffic back (cars ${s3.activeCars}, buses ${s3.activeBuses})`);
 const bk = T.agents.filter(a => a.isBus);
 assert.deepEqual(bk.map(a => a.im.getColorAt(a.slot, new THREE.Color()).getHex()), seoulBusCol, 'Seoul bus colours restored');
-assert.ok(bk.filter(a => a.active).every(a => a.lineNo === (a.l0?.no || '') && !a.lineNo.startsWith('추정')), 'Seoul line numbers restored');
+assert.ok(bk.filter(a => a.active).every(a => a.lineNo === '' && a.lineName === '시내버스 (노선 추정)'), 'regional labels cleared; street-traffic numbers a Seoul bus once it matches a stop');
 assert.deepEqual(bk.map(a => a.l0?.no), seoulLines, 'Seoul routes kept');
 assert.equal(T.stats().regionalBus.routes, 0, 'no regional routes in Seoul');
 console.log(`[PASS] 3. back in Seoul: cars ${s3.activeCars}, buses ${s3.activeBuses}, Seoul colours and line numbers`);
