@@ -81,10 +81,15 @@ function load() {
   if (asked || !globalThis.Image || !globalThis.document?.baseURI) return;
   asked = true;
   three.then(THREE => {
-    const img = new Image(), tex = new THREE.Texture(img);
+    const url = new URL('textures/prop_wear.webp', document.baseURI).href, tex = new THREE.Texture();
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
-    img.onload = () => { tex.needsUpdate = true; map.value = tex; on.value = 1; };
-    img.src = new URL('textures/prop_wear.webp', document.baseURI).href;
+    const use = image => { tex.image = image; tex.needsUpdate = true; map.value = tex; on.value = 1; };
+    const plain = () => { const img = new Image(); img.onload = () => use(img); img.src = url; };
+    // Decoded off the main thread and flipped there: sent as an image, the picture was decoded on the frame that first drew it
+    // (7.5 ms on a phone preset). The same pixels: no premultiplying and no colour conversion, as three sends an image.
+    if (!globalThis.createImageBitmap || !globalThis.fetch) return plain();
+    fetch(url).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+      .then(bmp => { tex.flipY = false; use(bmp); }, plain);
   });
 }
 

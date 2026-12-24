@@ -514,7 +514,7 @@ function setMode(m, launching = false) {
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
   if (STALE.test(toastCur)) { clearTimeout(toastT); toastNext(1); } // 변신이 끝나면 '건너뛰기' 안내는 바로 내린다
-  if (m === 'fly') { suitUp(true); flightFx?.burst(P); st.flyVel.set(0, launching ? 0 : 14, 0); if (st.flight) st.flight.clear = 0; st.camDist = Mx(st.camDist, 8.5); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
+  if (m === 'fly') { suitUp(true); flightFx?.burst(P); st.flyVel.set(0, launching ? 0 : 14, 0); if (st.flight) st.flight.clear = 0; st.camDist = Mx(st.camDist, 7.2); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
   else if (st.mode === 'fly') { suitUp(false); flightFx?.feel.stop(); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
   if (m === 'drive') fleet.setupDriver(tch(),R.mobile?.elements.drive.wheelHint);

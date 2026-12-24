@@ -451,8 +451,9 @@ const owners = [
   [/^src\/(?:signs|sign-glyphs)\.js$/, ['sign-letters']],
   [/^src\/landmarks\/index\.js$/, ['landmark-far-sleep']],
   [/^public\/traffic-ext\/(?:nightlife|regional|school-runs)\.js$/, ['traffic-calendar']],
-  [/^public\/lib\/canvas-(?:rest|encode)\.js$/, ['canvas-rest', 'metro-sign-rest']],
+  [/^public\/lib\/(?:canvas-(?:rest|encode)|strip-upload)\.js$/, ['canvas-rest', 'metro-sign-rest', 'strip-upload']],
   [/^public\/metro\/metro-signs\.js$/, ['metro-sign-rest']],
+  [/^public\/ui\/read-target\.js$/, ['read-target', 'stripped-three-calls']],          // stills read a frame later on WebGL2
   [/^(?:public\/lib\/geometry-rest\.js|src\/spent\.js|scripts\/vite-three-lean\.mjs)$/, ['geometry-rest', 'webgpu-memory']],
   [/^(?:src\/fleet\/(?:packed-shape|models)\.js|public\/traffic-ext\/sign-wheel\.js|public\/models\/traffic-pack\.fmb)$/, ['packed-shapes', 'car-draw']],
   [/^(?:public\/palaces\/delivery|src\/palace-guide|public\/lib\/picture-release)\.js$/, ['palace-delivery', 'picture-release']],
@@ -484,6 +485,7 @@ const owners = [
   [/^public\/app-ext\/(?:fleet|fleet-drive|drive-view|tyre-marks)\.js$/, ['drive-feel', 'road-handling', 'road-grip', 'car-wreck', 'car-hits-people', 'tunnel-visibility', 'autopilot-drive', 'hd-traffic-near']],
   [/^public\/app-ext\/(?:fleet|fleet-light|fleet-wheels|fleet-damage|car-dents)\.js$/, ['car-dents', 'fleet-light', 'fleet-wheels', 'car-wreck']],
   [/^public\/(?:traffic-ext\/(?:street-dents|impacts)|app-ext\/car-dents|carjack\/parts)\.js$/, ['street-dents', 'vehicle-impacts', 'carjack']],
+  [/^(?:public\/carjack\/parts\.js|src\/fleet\/models\.js|public\/data\/fleet-meta\.json)$/, ['patrol-lettering']],
   [/^public\/racing\//, ['kr-racing-walking-realism', 'racing-replay']],
   [/^public\/mobile\//, ['citizen-drawer', 'mobile-shop-choice']],
   [/^public\/ui\/(?:screens|menus|room-transition)\./, ['citizen-drawer', 'home-indoor-ui']],

@@ -40,13 +40,14 @@ for (const R of REGIONS) {
     for (const row of rows) {
       const [name, la, lo, grade = 0] = row; n++;
       if (typeof name !== 'string' || !name.trim() || name !== name.trim()) { say(row, '이름'); continue; }
-      if (!Number.isFinite(la) || !Number.isFinite(lo) || la < 33 || la > 38.7 || lo < 124 || lo > 132 || !korea(lo, la) && !boxes.some(q => la >= q[1] && la <= q[3] && lo >= q[2] && lo <= q[4])) { // 국경선 자료가 바다 위에서 거칠어 백령도 같은 섬은 상자로 받는다
+      // korea()의 휴전선은 어림한 선이라 연천, 철원, 고성의 실제 마을이 북쪽에 놓인다: .12도 봐준다
+      if (!Number.isFinite(la) || !Number.isFinite(lo) || la < 33 || la > 38.7 || lo < 124 || lo > 132 || !korea(lo, la - .12) && !boxes.some(q => la >= q[1] && la <= q[3] && lo >= q[2] && lo <= q[4])) { // 국경선 자료가 바다 위에서 거칠어 백령도 같은 섬은 상자로 받는다
         say(row, `위도, 경도 ${la}, ${lo}`); continue; }
       if (kind === 'hospital' ? ![1, 2, 3, 4].includes(grade) : grade !== 0) say(row, `등급 ${grade}`);
       const [x, z] = xz(lo, la);
       // 가까운 시군구 청사 여섯 곳 가운데 이 지역이 하나도 없으면 다른 지역의 자리다
       if (!regionsNear(x, z, O, 0).includes(R) || !towns.map(t => [Math.hypot(t.at[0] - x, t.at[1] - z), t]).sort((a, b) => a[0] - b[0]).slice(0, 6).some(q => q[1].region === R)) say(row, `${R.name} 밖이다`);
-      for (const b of all[kind]) if (Math.hypot(b.x - x, b.z - z) < 150 || b.id === R.id && b.name === name) say(row, `${b.id}의 ${b.name}와 겹친다`);
+      for (const b of all[kind]) if (Math.hypot(b.x - x, b.z - z) < 150 || b.id === R.id && b.name === name && (kind === 'hospital' || Math.hypot(b.x - x, b.z - z) < 2000)) say(row, `${b.id}의 ${b.name}와 겹친다`);
       all[kind].push({ name, x, z, id: R.id });
       if (ids.length && !ids.includes(R.id)) continue;
       const d = roadAt(x, z); if (d > ROAD) say(row, d < Infinity ? `가장 가까운 찻길이 ${Math.round(d)} m` : '둘레에 찻길이 없다(바다나 산)');

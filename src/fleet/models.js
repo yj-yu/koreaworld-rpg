@@ -25,7 +25,7 @@ function markings() {
       c.fillStyle = FC[2]; c.beginPath(); c.arc(0, -3, 12, 0, PI); c.bezierCurveTo(-8, -13, -1, -12, 1, -4); c.bezierCurveTo(4, 3, 9, 1, 12, -3); c.fill();
     }
     c.textAlign = 'center';
-    for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.fillStyle = col; c.font = font; c.fillText(txt, x, y); }
+    for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.textAlign = 'center'; c.fillStyle = col; c.font = font; c.fillText(txt, x, y); } // restore()가 정렬도 되돌린다
   }
   const map = Object.assign(restCanvas(new T.CanvasTexture(cv)), { colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   return (printMat = new T.MeshStandardMaterial({ map, roughness: .59, alphaTest: .16, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));

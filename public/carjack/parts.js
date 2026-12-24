@@ -20,7 +20,7 @@ export function createParts(THREE) {
     for (const s of [-1, 1]) { c.save(); c.scale(s, 1); for (const [col, pts] of M.symPolys) poly(col, pts); c.restore(); }
     poly(...M.crown);
     c.textAlign = 'center';
-    for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.fillStyle = col; c.font = font; c.fillText(txt, x, y); }
+    for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.textAlign = 'center'; c.fillStyle = col; c.font = font; c.fillText(txt, x, y); } // restore()가 정렬도 되돌린다
     const map = Object.assign(restCanvas(new THREE.CanvasTexture(cv)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
     return new THREE.MeshStandardMaterial({ map, roughness: .59, alphaTest: .16, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   }

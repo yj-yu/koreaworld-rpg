@@ -31,7 +31,8 @@ export let warmObj = () => Promise.resolve();
 const _wq = [];
 // 생성 직후(부팅 중)에는 렌더러 설정이 아직 달라 다른 셰이더 키로 컴파일되므로, 게임 프레임이 90번 돈 뒤 모아서 예열한다.
 let _wf = 0;
-export const warmHidden = o => { if (o) { _wq.push(o); _wf = 0; } };
+// The wait starts with the first object of a batch: restarting it on every call let a caller that adds often (car wheels) hold the whole queue back for good.
+export const warmHidden = o => { if (o) { if (!_wq.length) _wf = 0; _wq.push(o); } };
 // Only materials controlled by the building cutaway can use this variant.
 const cutaway = new WeakMap();
 export function registerCutaway(materials, opacity = .34) {

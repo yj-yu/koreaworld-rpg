@@ -18,7 +18,7 @@ const server = createServer((q, r) => {
   if (q.url === '/bad.js') { r.setHeader('content-type', 'text/javascript'); return r.end('onmessage = () => postMessage(null)'); }
   if (!q.url.endsWith('.js')) return r.writeHead(404).end();
   r.setHeader('content-type', 'text/javascript');
-  r.end(readFileSync(['/canvas-rest.js', '/canvas-encode.js'].includes(q.url) ? 'public/lib' + q.url : 'node_modules/three/build' + q.url));
+  r.end(readFileSync(['/canvas-rest.js', '/canvas-encode.js', '/strip-upload.js', '/lib/strip-upload.js'].includes(q.url) ? 'public/lib/' + q.url.split('/').pop() : 'node_modules/three/build' + q.url)); // the game page finds lib/strip-upload.js beside it
 }).listen(0);
 const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
 try {

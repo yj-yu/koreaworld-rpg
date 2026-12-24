@@ -274,5 +274,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
       }
       if (held) follow(); if (mesh && hidden) mesh.visible = false; else if (dirty) draw(); else if (mesh && !hidden && used) mesh.visible = all.some(o => hypot(o.x - P.x, o.z - P.z) < SEEN);
     },
+    // 길 위에서 치운다 (이야기의 공과 캔, street/deeds.js)
+    remove(o) { if (held === o) drop(); const i = all.indexOf(o); if (i >= 0) { all.splice(i, 1); dirty = true; } },
   };
 }

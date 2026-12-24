@@ -28,12 +28,14 @@ export function regionsNear(x, z, O, edge = EDGE) {
 
 /** near(x, z)를 가끔 부르면 필요한 파일을 한 번씩 받아 onLoad(id, 자료)로 준다 */
 export function createBases({ origin, get, onLoad }) {
-  const asked = new Set();
+  const asked = new Set(); let busy = 0;
   return {
+    /** 받는 중인 파일이 있다: 아직 가장 가까운 거점을 알 수 없다 */
+    get busy() { return busy > 0; },
     near(x, z) {
       for (const { id } of regionsNear(x, z, origin)) if (!asked.has(id)) {
-        asked.add(id);
-        Promise.resolve().then(() => get(`data/bases/${id}.json`)).then(j => { if (j) onLoad(id, j); }).catch(() => setTimeout(() => asked.delete(id), 20000));
+        asked.add(id); busy++;
+        Promise.resolve().then(() => get(`data/bases/${id}.json`)).then(j => { if (j) onLoad(id, j); }).catch(() => setTimeout(() => asked.delete(id), 20000)).finally(() => { busy--; });
       }
     },
   };

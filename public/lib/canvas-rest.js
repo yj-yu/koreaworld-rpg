@@ -3,6 +3,9 @@
 // from the file and sent on a following frame. The pixels are the same, so nothing on screen changes.
 // Only for canvases that are drawn once. Code that draws again must redraw everything and call redraw(texture) first.
 // paint: draws the whole picture again on the emptied canvas. Then no file is made and the canvas is back at once.
+// Loaded on first use from the page's lib/ folder, outside the game bundle (src/streamer.js imports this file; the bundle is at its limit).
+let stripsP = null;
+const strips = () => (stripsP ||= import(/* @vite-ignore */ typeof document !== 'undefined' && !/\/public\/lib\//.test(import.meta.url) ? new URL('lib/strip-upload.js', document.baseURI).href : new URL('./strip-upload.js', import.meta.url).href));
 const controls = new WeakMap();
 let packing = false; // one picture at a time
 
@@ -47,7 +50,7 @@ export function restCanvas(texture, { paint = null, after = 5000, renderer = () 
   const canvas = texture?.image, source = texture?.source;
   if (!canvas?.toBlob || !source || controls.has(texture)) return texture;
   const size = { width: canvas.width, height: canvas.height, complete: false }; // three waits for a picture that is not complete
-  let file = null, resting = false, waking = false, turn = 0, last = performance.now(), timer = 0, gone = false;
+  let file = null, resting = false, waking = false, sending = false, banded = false, turn = 0, last = performance.now(), timer = 0, gone = false;
   const arm = (ms = after) => { if (!timer && !gone) timer = setTimeout(rest, ms); };
   const sleep = () => { resting = true; canvas.width = canvas.height = 1; };
   const open = () => { canvas.width = size.width; canvas.height = size.height; resting = false; last = performance.now(); };
@@ -67,7 +70,15 @@ export function restCanvas(texture, { paint = null, after = 5000, renderer = () 
     const r = renderer(), wait = last + after - performance.now();
     if (resting || gone) return;
     if (wait > 0) return arm(wait + 20);
-    if (!r?.initTexture || packing || r.getContext?.()?.isContextLost?.()) return arm(packing ? 200 : after);
+    if (!r?.initTexture || packing || sending || r.getContext?.()?.isContextLost?.()) return arm(packing || sending ? 200 : after);
+    // Not on the card yet (never drawn, or drawn again): the picture goes up in bands over a few frames, then this comes back.
+    // Whole, a 2048 x 1024 sign atlas held a phone frame for 15 ms. If bands do not work here, the next turn sends it whole as before.
+    if (!banded) {
+      banded = sending = true;
+      strips().then(m => m.onCard(r, texture) || m.sendInStrips(texture, { renderer: r }), () => {}).then(() => { sending = false; if (!gone) arm(0); });
+      return;
+    }
+    banded = false;
     try { r.initTexture(texture); } catch { return arm(); } // nothing to do when the card has it already
     if (file) return sleep();
     if (paint) { packing = true; setTimeout(() => { packing = false; }, 30); return sleep(); } // one upload at a time here too

@@ -47,12 +47,24 @@ function kit(T) {
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
     g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
   };
-  return { tube, egg, card, done };
+  // 지금부터 만드는 것을 at 둘레로 x축 회전(tilt)하고 옮긴다
+  const mark = () => P.length, shift = (from, at, tilt, [dx, dy, dz]) => {
+    const c = cos(tilt), s = sin(tilt);
+    for (let i = from; i < P.length; i += 3) { const y = P[i + 1] - at[1], z = P[i + 2] - at[2]; P[i] += dx; P[i + 1] = at[1] + y * c - z * s + dy; P[i + 2] = at[2] + y * s + z * c + dz; }
+  };
+  return { tube, egg, card, done, mark, shift };
 }
 
+// 선 고양이의 등뼈, 꼬리, 머리 옮김. eat 는 앞을 낮추고 그릇에 고개를 숙인 모양
+const STAND = {
+  stand: { spine: [[.272, -.18, .02, .02], [.264, -.158, .042, .05], [.257, -.11, .048, .06], [.25, -.04, .049, .054], [.25, .035, .048, .058], [.262, .088, .043, .052], [.292, .128, .036, .038], [.322, .155, .031, .03]],
+    tail: [[0, .278, -.175, .015], [0, .31, -.215, .0145], [.004, .365, -.245, .014], [.01, .425, -.25, .013], [.018, .478, -.232, .012], [.024, .505, -.208, .007]], head: [0, [0, -.008, .095]] },
+  eat: { spine: [[.262, -.18, .02, .02], [.252, -.158, .042, .05], [.24, -.11, .048, .058], [.218, -.04, .049, .054], [.195, .03, .048, .056], [.172, .085, .043, .049], [.142, .13, .036, .037], [.118, .165, .031, .03]],
+    tail: [[0, .258, -.175, .015], [.01, .215, -.22, .0145], [.025, .15, -.255, .014], [.04, .085, -.29, .013], [.052, .035, -.34, .012], [.056, .02, -.39, .007]], head: [.55, [0, -.23, .115]] },
+};
 /** 앉은 고양이 한 마리. coat 는 cat-core.js COATS 의 한 벌 */
-export function catGeometry(T, coat, level) {
-  const { tube, egg, card, done } = kit(T), fine = level === 2, far = level === 0;
+export function catGeometry(T, coat, level, pose = 'sit') {
+  const { tube, egg, card, done, mark, shift } = kit(T), up = STAND[pose], fine = level === 2, far = level === 0;
   const { id, body: B, mark: M } = coat, W = id === 'white' ? B : coat.paw, tabby = id === 'cheese' || id === 'mackerel', white = tabby ? W : id === 'calico' ? B : W;
   const n = [7, 12, 16][level], k = [1, 4, 6][level];
   // 무늬: 줄무늬는 등에서 옆구리로, 삼색은 얼룩, 턱시도는 가슴과 발만 희다
@@ -62,6 +74,11 @@ export function catGeometry(T, coat, level) {
     return tabby ? stripe(v, true) : B;
   };
   const bib = ([x, y, z], c) => (tabby || id === 'tuxedo') && z > .045 - (y - .2) ** 2 * 4 + abs(x) * .6 && y < .3 ? white : c;
+  if (up) { // 선 자세: 다리는 legGeometry 가 따로 그린다
+    const patch = (p, v) => id === 'calico' ? p[0] > .01 && p[2] < .03 && p[2] > -.12 ? M : p[0] < -.02 && p[2] < -.05 ? W : B : coatAt(p, v);
+    tube(up.spine.map(([y, z, a, b]) => [[0, y, z], [a, b]]), n, k, (t, a, p) => (tabby || id === 'tuxedo') && sin(a) < -.35 && p[2] > -.1 ? white : patch(p, t * 46), [1, 0, 0]);
+    tube(up.tail.map(([x, y, z, r]) => [[x, y, z], [r, r]]), far ? 5 : n - 4, far ? 1 : k, t => tabby ? far ? blend(B, M, .5) : t > .88 || sin(t * 52) > .1 ? M : B : id === 'calico' ? t > .5 ? W : M : B);
+  } else {
   // 몸통: 엉덩이에서 목까지 한 등뼈
   tube([[[0, .045, -.158], [.03, .03]], [[0, .085, -.128], [.08, .07]], [[0, .13, -.08], [.092, .083]], [[0, .18, -.03], [.08, .074]], [[0, .225, .008], [.068, .064]], [[0, .268, .034], [.052, .05]], [[0, .305, .055], [.045, .042]], [[0, .335, .072], [.034, .032]]],
     n, k, (t, a, p) => bib(p, coatAt(p, t * 46)));
@@ -77,6 +94,8 @@ export function catGeometry(T, coat, level) {
   // 꼬리: 몸 옆으로 돌아 앞발 쪽에 끝을 둔다
   tube([[[.01, .05, -.15], [.02, .02]], [[.06, .024, -.182], [.02, .02]], [[.115, .02, -.142], [.019, .019]], [[.135, .019, -.07], [.018, .018]], [[.122, .018, .002], [.0165, .0165]], [[.092, .017, .052], [.013, .013]], [[.078, .016, .066], [.005, .005]]],
     far ? 5 : n - 4, far ? 1 : k, t => tabby ? far ? blend(B, M, .5) : t > .88 || sin(t * 52) > .1 ? M : B : id === 'calico' ? t > .5 ? W : M : B, [0, 1, 0]);
+  }
+  const from = mark();
   // 머리: 납작한 공에 볼, 주둥이
   const H = [0, .345, .078], face = p => {
     if (id === 'calico') return p[1] > .335 && p[2] < .128 ? p[0] > .006 ? W : p[0] < -.006 ? M : B : B;
@@ -113,8 +132,17 @@ export function catGeometry(T, coat, level) {
   if (fine) {
     // 입가 선과 가슴 털
     for (const s of [-1, 1]) card([[0, .3285, .1408], [0, .3272, .1412], [s * .0085, .3218, .1375], [s * .0095, .3232, .1368]], 0x4a3734);
-    for (let r = 0; r < 5; r++) for (let j = -2; j <= 2; j++) { const x = j * .012 + (r & 1) * .006, y = .285 - r * .02, z = .088 - r * .003 - abs(x) * .55; card([[x - .007, y + .012, z - .004], [x + .007, y + .012, z - .004], [x, y - .012, z + .006]], bib([x, y, z + .02], coatAt([x, y, .06], r))); }
+    if (!up) for (let r = 0; r < 5; r++) for (let j = -2; j <= 2; j++) { const x = j * .012 + (r & 1) * .006, y = .285 - r * .02, z = .088 - r * .003 - abs(x) * .55; card([[x - .007, y + .012, z - .004], [x + .007, y + .012, z - .004], [x, y - .012, z + .006]], bib([x, y, z + .02], coatAt([x, y, .06], r))); }
   }
+  if (up) shift(from, H, ...up.head);
+  return done();
+}
+/** 선 고양이의 다리 하나. 엉덩이 관절이 원점이고 아래로 LEG 미터 */
+export const LEG = .235;
+export function legGeometry(T, coat, level) {
+  const { tube, done } = kit(T), { id, body: B, mark: M } = coat, sock = id === 'black' ? B : id === 'calico' ? B : coat.paw;
+  tube([[[0, .045, 0], [.008, .012]], [[0, .02, 0], [.02, .036]], [[0, -.05, .004], [.018, .027]], [[0, -.12, -.008], [.0125, .0145]], [[0, -.195, 0], [.0115, .012]], [[0, -.221, .01], [.0155, .0115]], [[0, -.228, .03], [.01, .007]]], level ? 10 : 5, level ? 3 : 1,
+    t => t > .7 ? sock : /cheese|mackerel/.test(id) && level && sin(t * 40) > .3 ? M : B, [1, 0, 0]);
   return done();
 }
 
@@ -175,7 +203,7 @@ export function wingGeometry(T, level, side = 1) {
 // 무리 안의 털빛: 흔한 회색에 짙은 색, 붉은 갈색, 흰 새가 섞인다 (비율은 추정)
 export const PLUMAGE = [0xffffff, 0xf2f4f8, 0x7d8088, 0xffffff, 0xd8dbe2, 0x8d7a72, 0xffffff, 0xb9bcc4, 0xf6f8ff, 0x9a9da6];
 
-const coatMat = T => new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .9, side: T.DoubleSide });
+export const coatMat = T => new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .9, side: T.DoubleSide });
 // 그릴 때마다 카메라 거리로 버전을 고른다. 줌을 하면 화면에 커 보이는 만큼 가까운 것으로 친다. 고른 모양은 다음 프레임부터 보인다
 function leveled(mesh, at, build, low) {
   const made = [];

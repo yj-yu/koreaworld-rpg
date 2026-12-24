@@ -2,6 +2,7 @@
 //  0. 신고 자리의 첫 길로 들어오는 길이 없는 곳에서도 온다(왜관)
 //  1. 다른 길과 이어지지 않은 길 위에 나타나지 않고 병원까지 달린다(울산 삼산동)
 //  2. 고속도로를 타고 받아 둔 길 밖으로 먼저 나가야 하는 곳에서도 병원에 닿는다(옥천)
+//  3. 소방차가 그 지역 소방서에서 나와 돌아가고, 순찰차가 체포된 사람을 태우고 그 지역 경찰서까지 간다(의정부)
 // Run: node tests/regional-ride.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,5 +53,14 @@ for (const [name, lat, lon, hospital, ride] of [['왜관', 35.9956, 128.4017, nu
     assert.equal(end, 'there', `${name}: ${hospital}까지`); assert.ok(Math.hypot(m[4] - r.base.x, m[6] - r.base.z) < 250);
   }
   r.cancel(); run(5); console.log(`${name} ok, ${Math.round(t)} s`);
+}
+{
+  const X = (127.03661 - O.lon) * O.kx, Z = -(37.73956 - O.lat) * O.kz; await ensure(X, Z); st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(30);
+  const D = T.dispatch, m = kind => async () => { let r = null; for (let k = 0; k < 90 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: 15, min: 5 }); await tick(4); run(15); } assert.ok(r, `${kind}: ${D.why}`); for (let t = 0; r.state === 'drive' && t < 200; t += 1 / 20) { run(1); if (Math.round(t * 20) % 20 === 0) await tick(1); } assert.equal(r.state, 'there', `${kind}: ${r.why}`); return r; };
+  const fire = await m('firetruck')(), home = D.stats.home || 0; assert.equal(fire.base.name, '의정부소방서'); fire.release(); for (let k = 0; k < 6000 && (D.stats.home || 0) === home; k++) run(1); assert.equal(D.stats.home, home + 1, '소방서로 돌아간다');
+  const car = await m('police')(), b = D.nearest('police', X, Z, 60000), ag = car.ag; assert.equal(b.name, '의정부경찰서'); car.release({ home: false });
+  let end = null, n = 0; assert.ok(D.adopt(ag, { x: b.x, z: b.z, base: b, along: 0, reach: 140, siren: false, onStop: () => { end = 'there'; }, onEnd: (_, w) => { end ??= w; } }), '순찰차');
+  for (let t = 0; !end && t < 600; t += 1 / 20) { st.pos.set(ag.motion[4], 0, ag.motion[6]); run(1); if (n++ % 20 === 0) { await ensure(ag.motion[4], ag.motion[6]); await tick(1); } }
+  assert.equal(end, 'there'); assert.ok(Math.hypot(ag.motion[4] - b.x, ag.motion[6] - b.z) < 250); console.log('의정부 소방차와 순찰차 ok');
 }
 process.exit(0);

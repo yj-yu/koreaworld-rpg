@@ -55,7 +55,7 @@ function world({ bases = [{ name: '시험경찰서', x: 900, z: 30 }], mode = 'w
   return { S, st, calls, toasts, go, arrest: (o = {}) => S.arrest(1, { fine: 50000, settle: () => paid++, ...o }), get paid() { return paid; } };
 }
 assert.ok(HOLD.length >= 6 && HOLD.every((s, i) => s <= 90 && (!i || s >= HOLD[i - 1])), '★마다 길어지되 90초를 넘지 않는다');
-for (const o of [{ bases: [] }, { bases: [{ name: '먼 곳', x: 50000, z: 0 }] }, { mode: 'fly' }]) { const w = world(o); assert.equal(w.arrest(), false, '예전처럼 그 자리에서'); assert.equal(w.S.busy, false); assert.equal(w.paid, 0); }
+for (const o of [{ bases: [] }, { bases: [{ name: '먼 곳', x: 80000, z: 0 }] }, { mode: 'fly' }]) { const w = world(o); assert.equal(w.arrest(), false, '예전처럼 그 자리에서'); assert.equal(w.S.busy, false); assert.equal(w.paid, 0); }
 { // 순찰차가 끝내 오지 않으면 바로 경찰서로. 방을 열 수 없는 곳이어도 갇히지 않고 벌금은 한 번
   const w = world(); assert.equal(w.arrest(), true); assert.equal(w.arrest(), false, '두 번 잡히지 않는다');
   await w.go(12, () => w.S.job?.cuffed); assert.ok(w.S.job?.cuffed, '수갑'); assert.equal(w.paid, 0, '아직 내지 않는다'); assert.ok(w.st.seat && w.st.stay, '움직일 수 없다');

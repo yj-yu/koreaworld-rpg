@@ -23,7 +23,7 @@ export function sides(top, P, dx, dz, out) {
 export function createFlightFeel(THREE, craftFx) {
   const calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const lag = new THREE.Vector3(), eye = new THREE.Vector3(), shove = new THREE.Vector3(), up = new THREE.Vector3(), wall = [0, 0], limb = { la: [0, 0], ra: [0, 0], ll: [0, 0], rl: [0, 0] };
-  let body = null, t = 0, kick = 0, roll = 0, pull = 1, near = 0, side = 0, held = false, streak = 0, last = -99, probe = 0, sway = 0, was = false, grit = 0, down = 0, held0 = 1, past = -9;
+  let body = null, t = 0, kick = 0, roll = 0, pull = 1, near = 0, side = 0, held = false, streak = 0, last = -99, probe = 0, sway = 0, was = false, grit = 0, down = 0, held0 = 1, past = -9, sight = 0;
   const cue = (...a) => globalThis.__koopSfx?.cue?.(...a);
   const buzz = ms => { try { if (globalThis.document?.body?.classList.contains('mb-touch')) globalThis.navigator?.vibrate?.(ms); } catch {} };
 
@@ -41,7 +41,7 @@ export function createFlightFeel(THREE, craftFx) {
       const f = st.flight, P = st.pos, v = st.flyVel, s = v.length(), hv = hypot(v.x, v.z);
       f.wind.x = -sin(from) * wind; f.wind.z = cos(from) * wind; // 풍향은 불어오는 쪽
       t += dt; let told = 0;
-      if (!was) { was = true; lag.set(0, 0, 0); shove.set(0, 0, 0); roll = near = side = kick = streak = 0; pull = 1; last = -99; held = true; }
+      if (!was) { was = true; lag.set(0, 0, 0); shove.set(0, 0, 0); roll = near = side = kick = streak = 0; pull = 1; sight = 0; last = -99; held = true; }
       // 스침: 1초에 25번, 낮게 빠르게 날 때만 옆 건물을 본다
       let want = near; probe -= dt;
       if (probe <= 0) {
@@ -139,6 +139,8 @@ export function createFlightFeel(THREE, craftFx) {
       // 시야각이 넓어지는 만큼 다가가 몸의 크기를 지킨다
       camera.position.sub(at).multiplyScalar(ZOOM / tan(camera.fov * PI / 360)).add(at);
       camera.position.add(lag); at.addScaledVector(lag, .4);
+      // 몸을 화면 가운데보다 조금 아래에 두어 앞길이 보이게. 빠를수록 더
+      sight += (clamp(st.flyVel.length() / 30, .3) * .14 * st.camDist - sight) * e;
       if (coll?.roofAt && camera.position.y < 700 + max(0, st.pos.y - f.h)) {
         let free = 1; const keep = coll.lastRoof, dx = camera.position.x - at.x, dy = camera.position.y - at.y, dz = camera.position.z - at.z;
         for (let k = .3; k <= 1.05; k += .1) if (coll.roofAt(at.x + dx * k, at.z + dz * k, 1e5) > at.y + dy * k - .3) { free = max(.25, k - .15); break; }
@@ -152,6 +154,7 @@ export function createFlightFeel(THREE, craftFx) {
           camera.position.add(shove);
         }
       } else pull += (1 - pull) * e;
+      at.y += sight;
     },
     lean(camera, st, dt) {
       const f = st.flight; if (!f) return;

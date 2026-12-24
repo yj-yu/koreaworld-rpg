@@ -12,17 +12,38 @@ wallMap.wrapS = wallMap.wrapT = RepeatWrapping;
 wallMap.needsUpdate = true;
 const data = wallMap.image.data, wrap = v => ((v % N) + N) % N, laid = new Map(), slot = (tx, tz) => (tz & 3) * 4 + (tx & 3);
 
+// Only the band of 6 m along each edge needs a distance. The rest is inside, which the crossings of a row tell, or open ground.
+let near = new Float64Array(4096), odd = new Uint8Array(4096);
 function draw(P, i0, i1, j0, j1) {
-  for (let j = j0; j <= j1; j++) for (let i = i0, z = (j + .5) * STEP, row = wrap(j) * N; i <= i1; i++) {
-    const x = (i + .5) * STEP;
-    let best = REACH * REACH, inside = false;
-    for (let a = 0, b = P.length - 2; a < P.length; b = a, a += 2) {
-      const ax = P[b], az = P[b + 1], dx = P[a] - ax, dz = P[a + 1] - az, l2 = dx * dx + dz * dz;
-      if ((P[a + 1] > z) !== (az > z) && x < dx * (z - az) / dz + ax) inside = !inside;
-      const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
-      best = Math.min(best, (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2);
+  const w = i1 - i0 + 1, n = w * (j1 - j0 + 1), far = REACH * REACH;
+  if (near.length < n) { near = new Float64Array(n); odd = new Uint8Array(n); }
+  near.fill(far, 0, n); odd.fill(0, 0, n);
+  for (let a = 0, b = P.length - 2; a < P.length; b = a, a += 2) {
+    const ax = P[b], az = P[b + 1], ex = P[a], ez = P[a + 1], dx = ex - ax, dz = ez - az, l2 = dx * dx + dz * dz;
+    const lo = Math.min(ax, ex) - REACH, hi = Math.max(ax, ex) + REACH;
+    for (let j = Math.max(j0, Math.floor((Math.min(az, ez) - REACH) / STEP)), jn = Math.min(j1, Math.ceil((Math.max(az, ez) + REACH) / STEP)); j <= jn; j++) {
+      const z = (j + .5) * STEP, row = (j - j0) * w;
+      if ((ez > z) !== (az > z)) {
+        // Every texel left of the crossing changes sides.
+        const cut = dx * (z - az) / dz + ax;
+        for (let i = i0; i <= i1 && (i + .5) * STEP < cut; i++) odd[row + i - i0] ^= 1;
+      }
+      // Along the row, only where the edge can be within reach of it.
+      let u = lo, v = hi;
+      if (Math.abs(dz) > .01) {
+        const s0 = Math.max(0, Math.min(1, (z - REACH - az) / dz)), s1 = Math.max(0, Math.min(1, (z + REACH - az) / dz));
+        u = ax + Math.min(s0 * dx, s1 * dx) - REACH; v = ax + Math.max(s0 * dx, s1 * dx) + REACH;
+      }
+      for (let i = Math.max(i0, Math.floor(u / STEP) - 1), im = Math.min(i1, Math.ceil(v / STEP)); i <= im; i++) {
+        const x = (i + .5) * STEP, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+        const d = (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2, o = row + i - i0;
+        if (d < near[o]) near[o] = d;
+      }
     }
-    const d = Math.sqrt(best), o = row + wrap(i), v = Math.round(Math.max(0, (inside ? -d : d) + 2) * 31.875);
+  }
+  for (let j = j0, k = 0; j <= j1; j++) for (let i = i0, row = wrap(j) * N; i <= i1; i++, k++) {
+    if (near[k] === far && !odd[k]) continue;
+    const d = Math.sqrt(near[k]), o = row + wrap(i), v = Math.round(Math.max(0, (odd[k] ? -d : d) + 2) * 31.875);
     if (v < data[o]) data[o] = v;
   }
 }

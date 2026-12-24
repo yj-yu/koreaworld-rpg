@@ -38,7 +38,7 @@ export function install(G) {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - s * 1.6, s * .4, 0, 7); g.fill();
   }
   // 미니맵: g(2D 문맥, 단위 변환), pt(x, z) -> 캔버스 [x, y], hR(원 반지름), st(플레이어 상태)
-  function mini(g, pt, hR, st, { reserve, fit, compact, following, protect } = {}) {
+  function mini(g, pt, hR, st, { reserve, fit, compact, following, protect, textW, put } = {}) {
     const L = life(), P = L?.pin;
     if (!P || !Number.isFinite(P.x + P.z)) { R.pts = null; return; }
     const via = P.via && Number.isFinite(P.via.x + P.via.z) ? P.via : null;
@@ -93,13 +93,15 @@ export function install(G) {
       g.restore();
       const m = hypot(q.x - px, q.z - pz), tx = m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
       const size = compact ? 39 : 29;
-      g.font = 'bold '+size+'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const w = g.measureText(tx).width/2+6, h = size/2+6, a = atan2(pin.y,pin.x);
+      const font = 'bold '+size+'px system-ui,sans-serif'; // the map draws words off the page: a font set on its own canvas costs a restyle of the page
+      if (!textW) { g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; }
+      const w = (textW ? textW(tx,font) : g.measureText(tx).width)/2+6, h = size/2+6, a = atan2(pin.y,pin.x);
       for (const [r,offset] of [[142,0],[117,0],[143,.32],[143,-.32],[89,0],[124,.62],[124,-.62]]) {
         const lx=hR+r*Math.cos(a+offset), ly=hR+r*Math.sin(a+offset);
         if (fit && !fit(lx,ly,w,h)) continue;
-        g.lineWidth = compact ? 10 : 8; g.strokeStyle = '#102039'; g.strokeText(tx,lx,ly);
-        g.fillStyle = col === VIA ? '#9ce7ff' : '#97ffcd'; g.fillText(tx,lx,ly);
+        const ink = col === VIA ? '#9ce7ff' : '#97ffcd', edge = compact ? 10 : 8;
+        if (put) put(g,tx,lx,ly,font,edge,'#102039',ink);
+        else { g.lineWidth = edge; g.strokeStyle = '#102039'; g.strokeText(tx,lx,ly); g.fillStyle = ink; g.fillText(tx,lx,ly); }
         break;
       }
     }

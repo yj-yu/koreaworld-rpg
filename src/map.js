@@ -1,15 +1,13 @@
-// The country map lives outside the bundle. A failed download is asked for again under another address, because browsers remember it.
-let regionalModule, regionalTries = 0;
-const loadRegional = () => regionalModule ||= import(/* @vite-ignore */ new URL('app-ext/regional-atlas.js' + (regionalTries++ ? '?again=' + regionalTries : ''), document.baseURI).href)
-  .catch(e => { regionalModule = null; throw e; });
-import { paintSeoul } from './seoul-atlas.js';
 // 미니맵, 다중 스케일 큰 지도 ([서울, 수도권, 전국] + Zero-Hitch 지형 크롭 + 실시간 스트리밍 도로/라벨 + 초성 검색)
 import { makeMiniBase } from './map-base.js';
 import { placePin, drawNames, reserveTurns } from './map-pins.js';
 import { assetUrl, bounds, coverAt, getTerrainOverview, KOREA_WORLD_BOUNDS, mkCv, mkEl, n3 } from './streamer.js';
+import { modelModule } from './model-module.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_HERO_LANDMARKS } from './districts.js';
 
 const { min: Mn, max: Mx, floor: Mf, ceil: Mc, round: Mr, abs: Ma, hypot: Mh, PI } = Math;
+const loadLarge = modelModule('app-ext/large-map.js'), loadRegional = modelModule('app-ext/regional-atlas.js');
+const newWorker = () => new Worker(new URL('./regional-worker.js', import.meta.url), { type: 'module' });
 const $ = id => document.getElementById(id), D = document;
 const DEG = PI / 180;
 /** 위도별 경도 축척 비율 (서울 기준 37.5665N 대비 제주 33.3N 약 1.054, 강원 38.5N 약 0.987) */
@@ -23,19 +21,13 @@ export const safeMercator = (la, lo) => {
 };
 
 export function makeMap(manifest, streamer = null, cfg) {
-  const { cov: COV, cho: CHO, c: C, ext: EU, mb: METRO_B, ord: ORDER, font: FONT, pri: PRI, kc: KC, ico: ICO, kIco: KICO, kKind: KKIND, s: S } = cfg;
+  const { cov: COV, cho: CHO, c: C, ext: EU, mb: METRO_B, font: FONT, pri: PRI, kc: KC, ico: ICO, kIco: KICO, kKind: KKIND, s: S } = cfg;
   const mk = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) ||
     (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) ||
     /[ㄱ-ㅎ]/.test(q) && t.replace(/[가-힣]/g, c => CHO[(c.charCodeAt(0) - 44032) / 588 | 0]).includes(q);
 
   const B = bounds(), SCOPES = { [S[21]]: B, [S[22]]: METRO_B, [S[23]]: KOREA_WORLD_BOUNDS };
   let scope = S[21], curSt = null, kovLc = null, krAttached = false, krRoads = [], krPlaces = [], krRegions = [];
-  const bigBases = new Map();
-
-  const dimsOf = (b, pixels = 1520) => {
-    const sx = Mx(1, b.x1 - b.x0), sz = Mx(1, b.z1 - b.z0), s = Mn(.4, pixels / Mx(sx, sz)), w = Mx(64, Mc(sx * s)), h = Mx(64, Mc(sz * s));
-    return { b, s, w, h, px: Mx(.45, w / 3600) };
-  };
   // Only the full map needs a lighter fallback while its terrain loads.
   const light = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
   const dark = light.map(([r,g,b]) => {
@@ -105,14 +97,29 @@ export function makeMap(manifest, streamer = null, cfg) {
     if (!enC.has(t)) enC.set(t, I.place(t));
     return enC.get(t);
   };
-  const txt = (g, t, x, y, f, lw, sc, fc) => { g.font = f; g.lineWidth = lw; g.strokeStyle = sc; g.strokeText(t, x, y); g.fillStyle = fc; g.fillText(t, x, y); };
-  const strokeR = (g, list, X, Z, sc, sw, fc, fw) => {
-    g.beginPath();
-    for (const r of list) { g.moveTo(X(r[2]), Z(r[3])); for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1])); }
-    if (sc) { g.strokeStyle = sc; g.lineWidth = sw; g.stroke(); }
-    g.strokeStyle = fc; g.lineWidth = fw; g.stroke();
+  // Setting a font on a canvas that is part of the page makes the browser work out the styles of the whole page first,
+  // about 3 ms for each small map. Its words are therefore drawn once on small canvases of their own.
+  const words = new Map();
+  D.fonts?.addEventListener?.('loadingdone', () => words.clear());
+  const paper = () => globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : D.createElement('canvas');
+  let ruler;
+  const textW = (t, f) => { ruler ||= paper().getContext('2d'); ruler.font = f; return ruler.measureText(t).width; };
+  const put = (g, t, x, y, f, lw, sc, fc) => {
+    const id = f + lw + sc + fc + t;
+    let cv = words.get(id);
+    if (!cv) {
+      // A distance changes all the time. The oldest word makes room for it.
+      if (words.size > 160) words.delete(words.keys().next().value);
+      cv = paper();
+      const c = cv.getContext('2d'), px = +/(\d+)px/.exec(f)[1];
+      cv.width = Mc(textW(t, f) + lw * 2 + 4); cv.height = Mc(px * 1.5 + lw * 2);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      txt(c, t, cv.width / 2, cv.height / 2, f, lw, sc, fc);
+      words.set(id, cv);
+    }
+    g.drawImage(cv, Mr(x - cv.width / 2), Mr(y - cv.height / 2));
   };
-
+  const txt = (g, t, x, y, f, lw, sc, fc) => { g.font = f; g.lineWidth = lw; g.strokeStyle = sc; g.strokeText(t, x, y); g.fillStyle = fc; g.fillText(t, x, y); };
   function syncCommunity() {
     for (const p of streamer?.getCommunity?.()?.places || []) {
       const [x, z] = toXZ(p.lat, p.lon), s = `${p.reg}, 🤝@${p.by}`;
@@ -121,15 +128,9 @@ export function makeMap(manifest, streamer = null, cfg) {
     }
   }
 
-  let overview, pins, reading, regional, regionalBase, catalogue;
-  function redrawRegion() {
-    if(regionalBase) regionalBase.cv.width=0;
-    regionalBase=null;
-    if(api.bigOpen && regional?.active) api.drawBig(curSt,true);
-  }
+  let overview, pins, reading, catalogue, disposed, atlasRoads;
   function refresh() {
-    regionalBase=null;
-    bigBases.delete(S[22]); bigBases.delete(S[23]);
+    large?.stale(S[22], S[23]);
     api.onExtend?.();
     if (api.bigOpen) { api.drawBig(curSt, true); if (inp?.value) renderChips(); }
   }
@@ -176,241 +177,18 @@ export function makeMap(manifest, streamer = null, cfg) {
     return krAttached;
   }
 
-  // Night atlas shared by the full map and search.
-  const atlas = ['#1b2a3e','#245579','#172337','#172337','#ffc961','#61819b','#122035','#17273a','#6e8ca7','#091728','#0b182b','#b7dfff','#bfe3c6','#92acc2','#cedff1','#ffe195','#ffda83','#bfdbfe','#bbf7d0','#c3d6e8'];
-  const streets = ['#698ba6','#567790','#475f78','#39516b','#30445b','#30445b','#30445b','#30445b','#4982ac'];
-  // Keep clicks tied to the visible image even while newly streamed stations
-  // invalidate the cached base for the next draw.
-  let displayed;
-  const markers = [];
-  // The large Seoul map is painted once, straight onto the visible canvas. Everything that moves goes on
-  // a second canvas that covers only the part on screen, so no copy of the whole map is kept (54 MB on a phone).
-  let pen = bg, top, seen;
-  function cover(base) {
-    const view = big.parentElement, k = base.w / (big.clientWidth || base.w);
-    if (!top) {
-      top = mkEl('canvas', {});
-      top.style.cssText = 'position:absolute;pointer-events:none;margin:0;max-width:none;max-height:none';
-      big.after(top);
-      view.addEventListener('scroll', () => {
-        if (!seen || !curSt?.pos) return;
-        const [l,t,r,b] = part(displayed,0);
-        if (l < seen[0] || t < seen[1] || r > seen[2] || b > seen[3]) drawMarks(displayed,curSt);
-      }, { passive: true });
-    }
-    seen = part(base,.25);
-    const [l,t,r,b] = seen, w = Mx(1,r-l), h = Mx(1,b-t);
-    top.width = w; top.height = h;
-    top.style.display = 'block';
-    top.style.left = big.offsetLeft + l/k + 'px'; top.style.top = big.offsetTop + t/k + 'px';
-    top.style.width = w/k + 'px'; top.style.height = h/k + 'px';
-    pen = top.getContext('2d');
-    pen.translate(-l,-t);
-  }
-  // The visible part of the map in its own pixels, with a margin in screens.
-  function part({w,h}, margin) {
-    const view = big.parentElement, k = w / (big.clientWidth || w);
-    const cut = (from,size,all) => [Mx(0,Math.floor((from-size*margin)*k)),Mn(all,Math.ceil((from+size*(1+margin))*k))];
-    const [l,r] = cut(view.scrollLeft-big.offsetLeft,view.clientWidth,w), [t,b] = cut(view.scrollTop-big.offsetTop,view.clientHeight,h);
-    return [l,t,r,b];
-  }
-  function uncover() {
-    seen = null; pen = bg;
-    if (top) { top.width = top.height = 1; top.style.display = 'none'; }
-  }
-  function marker(x, y, r, color, here) {
-    markers.push({ x, y, r, here });
-    if (!here) return dot(pen,x,y,r,color);
-    pen.save();
-    pen.translate(x,y);
-    pen.rotate(PI - (curSt.yaw || 0));
-    pen.lineJoin = 'round';
-    pen.beginPath();
-    pen.moveTo(0,-1.8*r);
-    pen.lineTo(1.32*r,1.4*r);
-    pen.lineTo(0,.73*r);
-    pen.lineTo(-1.32*r,1.4*r);
-    pen.closePath();
-    pen.fillStyle = '#fff';
-    pen.strokeStyle = '#172840';
-    pen.lineWidth = .42*r;
-    pen.shadowColor = '#17284070';
-    pen.shadowBlur = r*.75;
-    pen.stroke();
-    pen.fill();
-    pen.restore();
-  }
-  function drawMarks(base, st, list = goals()) {
-    markers.length = 0;
-    if (base.cv !== big) uncover();
-    if (!st) return base.cv === big && uncover();
-    if (base.cv === big) cover(base);
-    const X = x => (x - base.b.x0) * base.s, Z = z => (z - base.b.z0) * base.s;
-    for (const f of window.__mapLayers || []) try { f(pen, X, Z, scope); } catch {} // 번들 밖 층 (public/god/ripple.js 마음의 빛)
-    for (const [col, r, p] of [[C[21], 6, st.car?.pos], ['#519dff', 8, st.pos]]) {
-      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-      marker(X(p.x), Z(p.z), r * base.scale, col, p === st.pos);
-    }
-    // Concentric markers keep both colours when two goals share a street.
-    const dots = [], size = scope === S[23] ? 8 : 13;
-    for (const [g,color] of list) {
-      const x = X(g.x), y = Z(g.z);
-      const close = dots.find(p=>Mh(x-p.x,y-p.y)<size*1.65);
-      if (close) close.colors.push(color);
-      else dots.push({ x,y,colors:[color] });
-    }
-    for (const {x,y,colors} of dots) {
-      for (let i=colors.length-1;i>=0;i--) marker(x,y,size*(1+i*.72),colors[i]);
-    }
-  }
-  let terrain, transit, seoulStops, annotations, loading, disposed, atlasRoads;
-  function loadAtlas() {
-    if (loading || disposed || typeof Image === 'undefined' || (terrain && transit && annotations)) return;
-    const img = new Image();
-    img.src = 'data/seoul-atlas.webp';
-    loading = Promise.allSettled([
-      img.decode().then(() => { terrain = img; }),
-      fetch('data/seoul-labels.json').then(r => r.json()).then(data => {
-        if (Array.isArray(data)) annotations = data;
-      }),
-      fetch('data/subway-stations.json').then(r => r.json()).then(data => {
-        if (data.stations && data.lines) {
-          transit = data;
-          seoulStops = data.stations.map(p => [p.name.replace(/역?$/,'역'),...toXZ(p.lat,p.lon),data.lines[p.lines[0]]?.color]);
-        }
-      })
-    ]).then(() => {
-      loading = null;
-      if (disposed) return;
-      bigBases.delete(S[21]);
-      if (api.bigOpen && scope === S[21]) api.drawBig(curSt,true);
-      else redrawRegion();
-    });
-  }
-  function ensureBigBase(sc) {
-    const C = atlas, ROAD = streets;
-    const hit = bigBases.get(sc), en = !!globalThis.window?.__i18n?.on;
-    const pixels = sc === S[21] ? Mn(4096, Mx(1520, Mr(big.clientWidth * Mn(1.5, window.devicePixelRatio || 1)))) : 1520;
-    const dm = hit || dimsOf(SCOPES[sc], pixels), { b: MB, s: scS, w: W, h: H } = dm;
-    if (hit?.en === en) return hit;
-    if (hit) hit.cv.width = 0;
-    const X = x => (x - MB.x0) * scS, Z = z => (z - MB.z0) * scS, isKr = sc === S[23], isSe = sc === S[21];
-    const own = isSe && W > 1520 && api.bigOpen && scope === sc;
-    const [cv, g] = own ? [big, bg] : mkCv(W, H, { alpha: false });
-    if (own) { big.width = W; big.height = H; }
-    g.fillStyle = C[isSe ? 0 : 1]; g.fillRect(0, 0, W, H);
-    const drawLc = lc => g.drawImage(lc.c, 0, 0, lc.cw, lc.ch, X(lc.x0), Z(lc.z0), lc.cw * lc.step * scS, lc.ch * lc.step * scS);
-    if (isSe) {
-      const scale = W / (big.clientWidth || W);
-      const { cell, x0, z0 } = manifest.grid || {};
-      g.fillStyle = '#f8f7f3';
-      g.fillRect(0,0,W,H);
-      if (terrain && cell) {
-        g.drawImage(terrain,X(x0-cell/2),Z(z0-cell/2),terrain.width*cell*scS,terrain.height*cell*scS);
-      } else {
-        const lc = seoulLc;
-        g.drawImage(lc.day,X(lc.x0),Z(lc.z0),lc.cw*lc.step*scS,lc.ch*lc.step*scS);
-      }
-      const placed = paintSeoul(g, { X,Z,scale,s:scS,roads:atlasRoads || roads,places:merged,landmarks:lmPins,
-        buildings:manifest.namedBuildings || [],font:FONT,translate:placeText,transit,toXZ,annotations,player:curSt?.pos });
-      const entry = { ...dm, cv, en, placed, scale, viewW:big.clientWidth, viewH:big.clientHeight };
-      bigBases.set(sc,entry);
-      return entry;
-    }
-    if (kovLc) drawLc(kovLc);
-    const routes = streamer?.korea?.north?.routes;
-    if (isKr && !routes && pins && typeof Path2D === 'function') {
-      g.save();
-      const [x,z] = toXZ(43.25,124);
-      g.translate(X(x),Z(z)); g.scale(scS*O.kx/80.9017,scS*O.kz/100);
-      g.fillStyle = "#1f3f3c"; g.fill(new Path2D(pins));
-      g.restore();
-    }
-    const network = routes ? krRoads.concat(routes) : krRoads;
-    drawLc(seoulLc);
-    g.lineCap = 'butt'; g.lineJoin = 'bevel';
-    if (network.length)
-      for (const c of isKr ? [1, 0] : [2, 1, 0]) {
-        const lw = c === 0 ? (isKr ? 1.8 : 2.6) : c === 1 ? (isKr ? 1.15 : 1.8) : 1.2;
-        strokeR(g, network.filter(r => r[0] === c && r.length >= 6), X, Z, C[c ? 3 : 2], lw + .9, C[c ? 5 : 4], lw);
-      }
-    if (!isKr) {
-      // Bucket each road just once. The half-pixel width is already exact.
-      const widths = [];
-      for (const r of roads) if (r.length >= 6 && r[0] <= 2)
-        pushG(widths[r[0]] ??= new Map(), Mx(.65, Mr(r[1] * scS * 2) / 2), r);
-      for (const c of [2, 1, 0])
-        for (const [lw, list] of widths[c] || []) strokeR(g, list, X, Z, C[c <= 1 ? 6 : 7], lw + 1, ROAD[c], lw);
-    }
-    if (manifest.boundary?.length >= 4) {
-      g.strokeStyle = C[8]; g.lineWidth = Mx(1.5, (isKr ? 2.2 : 3) * dm.px); g.setLineDash(isKr ? [] : [8, 5]); g.beginPath();
-      for (let i = 0; i < manifest.boundary.length; i += 2) i ? g.lineTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1])) : g.moveTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1]));
-      g.closePath(); g.stroke(); g.setLineDash([]);
-    }
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    // 실제 표시 크기로 글자 폭과 여백을 계산한다. 바탕 지도에 한 번만 그린다.
-    const placed = [], scale = Mx(1, W / (big.clientWidth || W), H / (big.clientHeight || H));
-    const tryL = (tx, tz, t, col, bgC, sz, b = 800) => {
-      const size = Mr(sz * scale), font = `${b} ${size}${FONT}`;
-      t = placeText(t);
-      g.font = font;
-      const w = g.measureText(t).width / 2 + 5 * scale, h = size / 2 + 4 * scale;
-      if (tx < w || tx > W - w || tz < h || tz > H - h ||
-          placed.some(q => Ma(q.x - tx) < q.w + w && Ma(q.y - tz) < q.h + h)) return;
-      placed.push({ x: tx, y: tz, w, h, label: t });
-      txt(g, t, tx, tz, font, 3 * scale, bgC, col);
-    };
-    {
-      tryL(X(0), Z(0), S[12], C[15], C[10], isKr ? 14 : 16, 900);
-      const py = krRegions.find(r => r.countryCode === 'KP');
-      if (py && inBox(MB, py.x, py.z)) tryL(X(py.x), Z(py.z), py.sigungu, C[15], C[10], 13, 900);
-      for (const p of krPlaces) if (inBox(MB, p.x, p.z))
-        tryL(X(p.x), Z(p.z), (p.kind === 'l' ? S[17] : p.kind === 'p' ? S[16] : '') + p.name.split(',')[0].trim(), C[{ l: 16, s: 17, p: 18 }[p.kind] || 5], C[10], isKr ? 11 : 12);
-      for (const r of krRegions) if (inBox(MB, r.x, r.z))
-        tryL(X(r.x), Z(r.z), isKr ? r.sigungu.split(' ')[0] : r.sigungu, C[19], C[9], isKr ? 10.5 : 11.5, 700);
-    }
-    const entry = { ...dm, cv, en, placed, scale, viewW: big.clientWidth, viewH: big.clientHeight }; bigBases.set(sc, entry); return entry;
-  }
-
-  function regionalMap() {
-    const en=!!window.__i18n?.on;
-    if(regionalBase?.en===en) return regionalBase;
-    const dm=regional.view(), {w,h,b,s}=dm, [cv,g]=mkCv(w,h,{alpha:false});
-    const X=x=>(x-b.x0)*s,Z=z=>(z-b.z0)*s;
-    g.fillStyle='#a8d2f4';g.fillRect(0,0,w,h);
-    if(kovLc && (!regional.hasGround || streamer?.korea?.north?.routes)) {
-      const lc=kovLc;
-      g.save();
-      if(regional.hasGround) {
-        g.beginPath();g.rect(0,0,w,Math.max(0,Z(-119000)));g.clip();
-      }
-      g.drawImage(lc.day,X(lc.x0),Z(lc.z0),lc.cw*lc.step*s,lc.ch*lc.step*s);
-      g.restore();
-    }
-    if(pins && b.z0<0 && !streamer?.korea?.north?.routes) {
-      const [x,z]=toXZ(43.25,124);
-      g.save();
-      g.translate(X(x),Z(z));g.scale(s*O.kx/80.9017,s*O.kz/100);
-      g.fillStyle='#daebc8';g.fill(new Path2D(pins));g.restore();
-    }
-    if(s/dm.scale>.009 && b.x1>=B.x0 && b.x0<=B.x1 && b.z1>=B.z0 && b.z0<=B.z1 &&
-       !terrain && !regional.requestedSeoul) {
-      regional.requestedSeoul=true;
-      loadAtlas();
-    }
-    const north=streamer?.korea?.north?.routes;
-    const placed=regional.paint(g,dm,{
-      atlas:catalogue,regions:krRegions,places:krPlaces,heroes:lmPins,seoulStops,districts:merged,
-      network:north?krRoads.concat(north):krRoads,translate:placeText,font:FONT,player:curSt?.pos,
-      seoul(ctx,x,z,ppm) {
-        if(b.x1<B.x0 || b.x0>B.x1 || b.z1<B.z0 || b.z0>B.z1) return;
-        if(!terrain) return;
-        const {cell,x0,z0}=manifest.grid;
-        ctx.drawImage(terrain,x(x0-cell/2),z(z0-cell/2),terrain.width*cell*ppm,terrain.height*cell*ppm);
-      }
-    });
-    return regionalBase={...dm,cv,en,placed,viewW:big.clientWidth,viewH:big.clientHeight};
-  }
+  // The large map itself lives outside the bundle. It comes when the dialog first opens or a search shows its picture.
+  let large;
+  const world = {
+    manifest, streamer, cfg, SCOPES, big, bg, seoulLc, merged, lmPins, toXZ, inBox, scopeAt, pushG, placeText, txt, dot,
+    get api() { return api; }, goals: () => goals(), emit: (...row) => emit(...row), setScope, link: (la, lo) => { if (nv) [nv.href, kk.href] = ext(la, lo); },
+    get scope() { return scope; }, get st() { return curSt; }, set st(v) { curSt = v; },
+    get country() { return kovLc; }, get krRoads() { return krRoads; }, krPlaces, krRegions,
+    get roads() { return roads; }, get atlasRoads() { return atlasRoads; }, get outline() { return pins; }, get catalogue() { return catalogue; },
+  };
+  const openLarge = () => loadLarge().then(m => {
+    if (!disposed) return large ||= m.default({ mkCv, mkEl, assetUrl, loadRegional, newWorker }, world);
+  });
   const scBtns = [...D.querySelectorAll(S[3])];
   function setScope(next, st = curSt, locate = false) {
     if (!SCOPES[next]) return;
@@ -418,40 +196,12 @@ export function makeMap(manifest, streamer = null, cfg) {
     if (scope === S[23]) destinations();
     for (const b of scBtns) b.setAttribute('aria-pressed', b.dataset.sc === scope);
     if (scope !== S[21]) loadKorea();
-    if (api.bigOpen) {
-      if (scope === S[21]) loadAtlas();
-      if (renderChips && !inp.value.trim() && chipScope !== scope) renderChips();
-      // Put the complete dialog on screen before the first canvas draw.
-      if (!wrap.open) wrap.showModal();
-      const wide=scope!==S[21];
-      big.parentElement.classList.toggle('regional',wide);
-      regionalBase=null;
-      if(wide) {
-        if(!regional) {
-          loadRegional().then(m=>{
-            if(disposed) return;
-            regional ||= m.regionalAtlas(big,assetUrl,redrawRegion,
-              ()=>new Worker(new URL('./regional-worker.js',import.meta.url),{type:'module'}));
-            if(api.bigOpen && scope===next) setScope(next,st,locate);
-          }).catch(e=>console.warn('Country map',e));
-          return;
-        }
-        big.style.width='100%';
-        big.style.height='100%';
-        big.style.touchAction='none';
-        big.parentElement.scrollTop=big.parentElement.scrollLeft=0;
-        regional.reset(SCOPES[scope],scope===S[23],st?.mode==='drive'?st.car.pos:st?.pos,locate);
-        api.drawBig(st,true);
-        return;
-      }
-      regional?.stop();
-      big.style.height='';
-      big.style.touchAction='';
-      const dm = dimsOf(SCOPES[scope]);
-      if (bigBases.get(scope)?.cv !== big && (big.width !== dm.w || big.height !== dm.h)) { big.width = dm.w; big.height = dm.h; }
-      window.__game?.screens?.centerMap();
-      api.drawBig(st, true);
-    }
+    if (!api.bigOpen) return;
+    if (renderChips && !inp.value.trim() && chipScope !== scope) renderChips();
+    // Put the complete dialog on screen before the first canvas draw.
+    if (!wrap.open) wrap.showModal();
+    if (large) large.show(st, locate);
+    else openLarge().then(map => { if (map && api.bigOpen && scope === next) map.show(st, locate); }).catch(e => console.warn('Large map', e));
   }
   function loadKorea() {
     if (!krAttached && streamer?.enableKorea) streamer.enableKorea().then(extendKorea);
@@ -495,24 +245,20 @@ export function makeMap(manifest, streamer = null, cfg) {
     pickRes = null; api.toggleBig();
     resolve(api.dest = { x, z, label });
   };
-  let bigGoals, bigYaw;
   const goals = () => [[api.mission?.(),'#f59e0b'],[api.phoneGoal,'#2563eb'],[api.dest===api.phoneGoal?null:api.dest,'#e73545']]
     .filter(([g])=>g && Number.isFinite(g.x+g.z));
-  let lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, lastUp, bigX, bigZ, bigCX, bigCZ;
+  let lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, lastUp;
   const api = {
-    // Same projection as big.onclick, in both directions.
-    atlas(x,z) { return ensureBigBase(scopeAt(x,z)); },
-    get regional(){return regional?.active;},
-    zoomRegion(step){regional?.zoom(step);},
-    centerRegion(x,z){if(regional?.active) regional.center(x,z);},
+    // Same projection as a click on the large map, in both directions. Nothing until that map has arrived, then `ready` is called.
+    atlas(x,z,ready) { if (large) return large.atlas(x,z); openLarge().then(map => map && ready?.()).catch(e => console.warn('Large map', e)); },
+    get regional(){return large?.regional;},
+    zoomRegion(step){large?.zoomRegion(step);},
+    centerRegion(x,z){large?.centerRegion(x,z);},
     locate(st = curSt, focus = true) {
       const p = st?.mode === 'drive' ? st.car.pos : st?.pos;
       setScope(p && !inBox(SCOPES[scope], p.x, p.z) ? scopeAt(p.x, p.z) : scope, st, focus);
     },
-    mapPoint(x,z) {
-      const {b,s,w,h} = regional?.active ? regional.view() : dimsOf(SCOPES[scope]);
-      return [(x-b.x0)*s/w,(z-b.z0)*s/h];
-    },
+    mapPoint(x,z) { return large?.mapPoint(x,z) || [.5,.5]; },
     phoneGoal: null,
     dest: null, clearDest() { api.dest = null; },
     searchPlaces(q) {
@@ -535,7 +281,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     addStation(p) {
       if(!inB(p.x,p.z))return;
       merged.push(p); addPlace(p);
-      bigBases.delete(S[21]);
+      large?.stale(S[21]);
     },
     addRoadLinks(links, streets = []) {
       if ((!links.length && !streets.length) || roads !== manifest.mapRoads) return;
@@ -544,7 +290,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       roads = roads.concat(links);
       atlasRoads = roads.concat(streets);
       base.index(links,2);
-      bigBases.delete(S[21]); bigBases.delete(S[22]);
+      large?.stale(S[21],S[22]);
       if (api.bigOpen) api.drawBig(curSt, true);
     },
     get scope() { return scope; },
@@ -656,7 +402,7 @@ export function makeMap(manifest, streamer = null, cfg) {
         }
         mg.restore();
       }
-      for (const f of window.__miniLayers || []) try { f(mg,pt,hR,st,{reserve,fit,compact,following,protect}); } catch {}
+      for (const f of window.__miniLayers || []) try { f(mg,pt,hR,st,{reserve,fit,compact,following,protect,textW,put}); } catch {}
       const tracking = used.length > 1;
       if (mini.parentElement?.classList.contains('tracking') !== tracking)
         mini.parentElement?.classList.toggle('tracking',tracking);
@@ -669,18 +415,18 @@ export function makeMap(manifest, streamer = null, cfg) {
         mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.stroke(); mg.fillStyle = color; mg.fill();
         mg.restore();
       }
-      drawNames(mg, labels, { hR, oy, compact, fit, placeText, family: FONT, txt });
+      drawNames(mg, labels, { hR, oy, compact, fit, placeText, family: FONT, textW, txt: put });
       const goal = pins[0];
       if (goal && (pins.length === 1 || following)) {
         const d = Mh(goal.g.x-wx,goal.g.z-wz);
         const text = d < 1000 ? Mr(d)+'m' : (d/1000).toFixed(1)+'km';
         const size = compact ? 41 : 31;
-        mg.font = '800 '+size+FONT;
-        const w = mg.measureText(text).width/2+6, h = size/2+5;
+        const font = '800 '+size+FONT;
+        const w = textW(text,font)/2+6, h = size/2+5;
         const x=hR+goal.pin.x, y=hR+goal.pin.y;
         for (const [dx,dy] of [[w+33,0],[-w-33,0],[0,h+33],[0,-h-33]]) {
           if (!fit(x+dx,y+dy,w,h)) continue;
-          txt(mg,text,x+dx,y+dy,mg.font,compact?11:8,'#102039','#fff');
+          put(mg,text,x+dx,y+dy,font,compact?11:8,'#102039','#fff');
           break;
         }
       }
@@ -688,7 +434,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       mg.save(); mg.translate(hR, hR + oy); mg.rotate(PI - yaw + ang);
       mg.fillStyle = C[st.mode === 'drive' ? 21 : st.mode === 'fly' ? 22 : 20]; mg.strokeStyle = '#fff'; mg.lineWidth = 6;
       mg.beginPath(); mg.moveTo(0, -32); mg.lineTo(22, 24); mg.lineTo(0, 12); mg.lineTo(-22, 24); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
-      txt(mg,'N',hR+nx,hR+ny,'bold '+(compact?37:28)+FONT,7,'#142539','#ff8b8b');
+      put(mg,'N',hR+nx,hR+ny,'bold '+(compact?37:28)+FONT,7,'#142539','#ff8b8b');
     },
     toggleBig(st = curSt) {
       if (st) curSt = st;
@@ -697,15 +443,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       $('mini').setAttribute('aria-expanded', open);
       wrap.style.display = open ? 'flex' : 'none';
       if (!open) {
-        regional?.stop(); regionalBase=null;
-        displayed = null;
-        // Discard the two large zoom buffers while playing in 3D.
-        big.width = 1;
-        uncover();
-        if (bigBases.get(S[21])?.w > 1520) {
-          bigBases.get(S[21]).cv.width = 1;
-          bigBases.delete(S[21]);
-        }
+        large?.close();
         wrap.close();
         lastP = 0;
         const cancel = pickRes;
@@ -723,80 +461,17 @@ export function makeMap(manifest, streamer = null, cfg) {
       api.locate(st,!!st?.pos && !inB(st.pos.x,st.pos.z));
       scBtns.find(b => b.dataset.sc === scope)?.focus?.({ preventScroll: true });
     },
-    drawBig(st = curSt, force = false) {
-      const list = goals();
-      let pins = '';
-      for (const [g, c] of list) pins += c + Mr(g.x) + ',' + Mr(g.z);
-      if (st) {
-        if (!st.pos || !Number.isFinite(st.pos.x) || !Number.isFinite(st.pos.z)) return;
-        curSt = st; const { x, z } = st.pos, { x: cx, z: cz } = st.car?.pos || st.pos;
-        if (!force && (regional?.active ? regionalBase : bigBases.has(scope)) && pins === bigGoals && (scope !== S[21] || st.yaw === bigYaw) && x === bigX && z === bigZ && cx === bigCX && cz === bigCZ) return;
-        bigYaw = st.yaw; bigGoals = pins; bigX = x; bigZ = z; bigCX = cx; bigCZ = cz;
-        if (nv) [nv.href, kk.href] = ext(O.lat - z / O.kz, O.lon + x / O.kx);
-      } else bigX = undefined;
-      if (scope !== S[21] && api.bigOpen && !regional?.active) return; // the country map is on its way
-      const base = displayed = regional?.active ? regionalMap() : ensureBigBase(scope);
-      if (base.cv !== big) {
-        if (bigBases.get(S[21])?.cv === big) bigBases.delete(S[21]);
-        if (big.width !== base.w || big.height !== base.h) {
-          big.width = base.w;
-          big.height = base.h;
-        }
-        bg.drawImage(base.cv, 0, 0);
-      }
-      drawMarks(base, st, list);
-    },
+    drawBig(st = curSt, force = false) { large?.draw(st, force); },
     dispose() {
       if (api.bigOpen) api.toggleBig();
-      regional?.dispose();
+      large?.dispose();
       disposed = true;
-      resize?.disconnect();
-      big.removeEventListener('wheel', onWheel);
-      for (const e of bigBases.values()) { e.cv.width = 0; e.cv.height = 0; }
-      bigBases.clear(); base.dispose(); lGrid.clear(); fanG = null;
+      base.dispose(); lGrid.clear(); fanG = null;
     },
   };
-  // 기기 회전이나 검색 결과로 지도의 표시 크기가 달라지면 현재 축척만 다시 계산한다.
-  const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
-    const b = displayed;
-    if (!api.bigOpen || !b || b.viewW === big.clientWidth && b.viewH === big.clientHeight) return;
-    regionalBase=null; bigBases.delete(scope); api.drawBig(curSt, true);
-  }) : null;
-  resize?.observe(big);
   wrap.oncancel = wrap.querySelector('.map-x').onclick = () => api.bigOpen && api.toggleBig();
-  let down;
-  big.onpointerdown = e => { down = e; };
-  big.onclick = e => {
-    if (e.defaultPrevented) return;
-    if (e.detail && down && Mh(e.clientX - down.clientX, e.clientY - down.clientY) > 8) return;
-    const r = big.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return;
-    const dm = displayed;
-    if (!dm) return;
-    const u = (e.clientX - r.left) / r.width * dm.w, v = (e.clientY - r.top) / r.height * dm.h;
-    const x = u / dm.s + dm.b.x0, z = v / dm.s + dm.b.z0;
-    if(regional?.active && !inBox(SCOPES[scope],x,z)) return;
-    for (const f of window.__mapHits || []) { const h = f(x, z, dm.w / dm.s / r.width); if (h) return emit(h.x, h.z, h.label); } // 번들 밖 층의 점 누르기 (public/god/heart.js)
-    // A name can span many kilometres. Only snap to labels actually painted at this scale.
-    const hit = markers.findLast(p => Mh(u - p.x, v - p.y) <= p.r) ||
-      dm.placed.find(p => p.stop ? Mh(u-p.x,v-p.y) <= p.w : Ma(u - p.x) < p.w - 4 * dm.scale && Ma(v - p.y) < p.h - 3 * dm.scale);
-    // The player marker covers nearby streets. Keep the exact aim under it.
-    if (hit && !hit.here) emit((hit.tx ?? hit.x) / dm.s + dm.b.x0, (hit.ty ?? hit.y) / dm.s + dm.b.z0, hit.label);
-    else emit(x, z);
-  };
   function dot(g, x, y, r, color) {
     g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r * .35, 0, 7); g.fill();
   }
-  const onWheel = e => {
-    if (!api.bigOpen) return;
-    e.preventDefault();
-    if(regional?.active) {
-      const rect=big.getBoundingClientRect();
-      regional.zoom(e.deltaY>0?-1:1,(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height);
-      return;
-    }
-    const next = ORDER[Mn(2, Mx(0, ORDER.indexOf(scope) + (e.deltaY > 0 ? 1 : -1)))];
-    if (next !== scope) setScope(next);
-  };
-  big.addEventListener('wheel', onWheel, { passive: false });
   return api;
 }

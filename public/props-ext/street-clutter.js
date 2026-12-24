@@ -19,6 +19,7 @@
 //   The things of households in villa lanes (bags at gates in the evening, pots, a bicycle) are drawn here too: house-goods.js.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player and the game clock by itself.
 import { restCanvas } from '../lib/canvas-rest.js';
+import { sendInStrips } from '../lib/strip-upload.js';
 import { dressScooter, scooterStub, sharedPaint } from '../props/parked-scooter.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 import { streetLit } from '../app-ext/prop-wear.js';
@@ -519,6 +520,10 @@ export function createStreetClutter({ THREE }, scene) {
   const setup = function* () {
     const cv = document.createElement('canvas');
     if (yield* boardSteps(cv)) { atlas = restCanvas(new THREE.CanvasTexture(cv)); atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4; }
+    // The atlas (1024 x 1764) goes to the card in bands over a few frames while the parts are made: whole, on the first frame that
+    // draws the boards, it held a phone frame for 10 to 17 ms. The boards show once it is all there.
+    let sent = !atlas;
+    if (atlas) sendInStrips(atlas, { renderer: G()?.renderer }).then(() => { sent = true; });
     material = clutterMaterial(THREE, atlas);
     // One source per part. They only hold the matrices and colours of their part for the page and are never drawn.
     const holder = new THREE.Group();
@@ -543,6 +548,7 @@ export function createStreetClutter({ THREE }, scene) {
     moto.name = 'street-clutter-motorbikes'; moto.count = 0; moto.frustumCulled = false; moto.castShadow = true; moto.receiveShadow = true;
     moto.setColorAt(0, col.setRGB(1, 1, 1)); scene.add(moto);
     dress = dressScooter(THREE, scene, moto);
+    for (let i = 0; i < 600 && !sent && !dead && globalThis.__koopWork; i++) yield; // not when made in one go
   };
   const put = (part, tint, design) => {
     o3.updateMatrix();

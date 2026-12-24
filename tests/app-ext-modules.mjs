@@ -98,6 +98,9 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/flight-fx.js') {
     // Effects of moving craft, and the pose and camera of suit flight.
     assert.deepEqual(imps, ['./vehicle-fx.js', './flight-feel.js']);
+  } else if (f === 'public/app-ext/large-map.js') {
+    // The painter of the Seoul picture, also fetched only with the large map.
+    assert.deepEqual(imps, ['./seoul-atlas.js']);
   } else if (f === 'public/app-ext/campus-draw.js') {
     // Sends its shapes to the graphics card in slices, the way the shadow batch does.
     assert.deepEqual(imps, ['./lm-shadow.js']);

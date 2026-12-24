@@ -444,7 +444,9 @@ export function screens(game, ic) {
     function draw() {
       const canvas = shell.querySelector('.atlas'), pin = shell.querySelector('.atlas-pin');
       const me = pos(), x = focus?.[3] ?? me.x, z = focus?.[4] ?? me.z;
-      const {cv,b,s} = game.map.atlas(x,z);
+      const picture = game.map.atlas(x,z,draw); // comes a moment later the first time
+      if (!picture) return;
+      const {cv,b,s} = picture;
       const w = canvas.width = canvas.clientWidth, h = canvas.height = canvas.clientHeight;
       const g = canvas.getContext('2d');
       const tx = w * (w > 760 || h <= 540 ? .65 : .5), ty = h <= 540 ? h*.55 : w > 760 ? h*.49 : 175 + h*.155;

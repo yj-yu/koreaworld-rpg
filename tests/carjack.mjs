@@ -204,6 +204,14 @@ const start = async () => {
   return pending.shift();
 };
 await Promise.all([import('../public/avatar/look.js'), import('../public/npc/citizen-double.js')]);
+// 두 팔에 짐을 들고 있으면 F로 옆 차에 타지 않는다
+st.mode = 'walk'; st.seat = null; st.pos.set(3, 0, -1.55); agent.active = true; agent.police = true; agent.respawn = 0;
+game.loose = { load: {} }; advance(4);
+assert.ok(cj.f() && !cj.nearCar && !pending.length && st.mode === 'walk' && !st.seat, 'full arms open no car door');
+game.loose = null; game.interact = { current: { kind: 'meet' } }; advance(4);
+assert.equal(cj.nearCar, null, 'the person met on the street comes before the car');
+game.interact = null; advance(4);
+assert.ok(cj.nearCar, 'the car is offered again');
 const late = await start();
 advance(5);
 assert.ok(driver());

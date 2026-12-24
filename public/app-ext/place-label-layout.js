@@ -92,9 +92,15 @@ function paint(sprite, point, english, distance, canvasHeight, anchor) {
   sprite.distanceText = distance;
 }
 
+// Reading the window size makes the browser lay out the page. It changes only with a resize.
+let winW = 0, winH = 0;
+const sized = () => { winW = innerWidth; winH = innerHeight; };
+
 export function createLayout(labels, points, heightAt, regional, addPlace, scene, v, canvasHeight, anchor) {
   const context = document.createElement('canvas').getContext('2d');
   let regionalCount = 0;
+  sized();
+  globalThis.addEventListener?.('resize', sized);
   const candidates = [], events = [];
   let close = [], seen = -1, seenRange = 0, seenX = 0, seenZ = 0;
   return function update(cam, cap, fly) {
@@ -103,7 +109,7 @@ export function createLayout(labels, points, heightAt, regional, addPlace, scene
       const p = rows[regionalCount++];
       addPlace({ ...p, name: p.name.split(',')[0], kind: 'landmark' });
     }
-    const W = innerWidth, H = innerHeight, small = W < 700 || H < 500;
+    const W = winW, H = winH, small = W < 700 || H < 500;
     cap = Math.min(cap, labels.length, small ? 4 : fly ? 8 : 6);
     const scale = small ? .94 : 1;
     const unit = scale * 2 / (H * cam.projectionMatrix.elements[5]);

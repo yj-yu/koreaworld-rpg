@@ -1,4 +1,28 @@
 // 번들 밖 모듈(public/app-ext): src 의 같은 이름 파일(번들 안, 작음)이 자료(JSON) 받기 J 와 의존성을 넘겨 make 를 부르고 같은 이름으로 내보냄(게임은 URL, node 는 파일 경로로 불러옴)
+// Setting a font on a canvas that is part of the page makes the browser work out the styles of the whole page first.
+// Whatever the small map writes is therefore drawn once on a small canvas of its own and copied from there.
+const badges = new Map();
+globalThis.document?.fonts?.addEventListener?.('loadingdone', () => badges.clear());
+function plate(id, w, h, draw) {
+  let cv = badges.get(id);
+  if (cv) return cv;
+  if (badges.size > 80) badges.clear();
+  cv = globalThis.OffscreenCanvas ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const c = cv.getContext('2d');
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  draw(c, w / 2, h / 2);
+  badges.set(id, cv);
+  return cv;
+}
+const badge = (number, size, compact) => plate(size + '|' + number, size*2+4, size*2+4, (c, x, y) => {
+  c.beginPath(); c.arc(x,y,size,0,Math.PI*2);
+  c.fillStyle = '#ffda55'; c.fill();
+  c.strokeStyle = '#253248'; c.lineWidth = 2.5; c.stroke();
+  c.font = '800 ' + (compact ? 33 : 24) + 'px system-ui';
+  c.fillStyle = '#162033'; c.fillText(number,x,y+1,2*size-5);
+});
+
 // Walking mode includes the entire capital commuter network.
 // Show the number at the same point as its entrance canopy. Extra exits
 // can belong to a station outside the visible circle. Never move a badge
@@ -17,21 +41,14 @@ export function drawExitNumbers(g, pt, radius, boxes, compact, stations, exits) 
   for (const s of stations) add(s.exitX,s.exitZ,s.exits?.[0]);
   for (const x of exits) add(x.x,x.z,x.e);
   points.sort((a,b) => a.d-b.d);
-  g.save();
-  g.font = '800 ' + (compact ? 33 : 24) + 'px system-ui';
-  g.textBaseline = 'middle';
-  g.textAlign = 'center';
   let left = compact ? 3 : 5;
   for (const {u,v,number} of points) {
     if (boxes.some(([x,y,w,h]) => Math.abs(u-x)<size+3+w && Math.abs(v-y)<size+3+h)) continue;
     boxes.push([u,v,size+3,size+3]);
-    g.beginPath(); g.arc(u,v,size,0,Math.PI*2);
-    g.fillStyle = '#ffda55'; g.fill();
-    g.strokeStyle = '#253248'; g.lineWidth = 2.5; g.stroke();
-    g.fillStyle = '#162033'; g.fillText(number,u,v+1,2*size-5);
+    const b = badge(number, size, compact);
+    g.drawImage(b, Math.round(u-b.width/2), Math.round(v-b.height/2)); // whole pixels keep the number sharp
     if (!--left) break;
   }
-  g.restore();
 }
 
 export default function make(__lib) {
@@ -851,17 +868,16 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       if(stop) {
         const [x,y]=pt(stop.exitX,stop.exitZ);
         if(Mh(x-r,y-r)<r-42) {
-          g.save();
-          g.fillStyle=stop.primaryColor;
-          g.fillRect(x-36,y-14,72,28);
-          g.fillStyle='#fff';
-          g.font='bold 17px system-ui';
-          g.textAlign='center';
-          g.textBaseline='middle';
-          const brand=railLines[stop.lines[0]].brand;
-          g.fillText(brand==='mugunghwa'?'무궁화호':brand.toUpperCase(),x,y);
+          const brand=railLines[stop.lines[0]].brand, label=brand==='mugunghwa'?'무궁화호':brand.toUpperCase();
+          const sign=plate(stop.primaryColor+'|'+label,160,28,(c,cx,cy)=>{
+            c.fillStyle=stop.primaryColor;
+            c.fillRect(cx-36,0,72,28);
+            c.fillStyle='#fff';
+            c.font='bold 17px system-ui';
+            c.fillText(label,cx,cy);
+          });
+          g.drawImage(sign,Math.round(x-80),Math.round(y-14)); // a long name may run past its plate
           boxes.push([x,y,36,14]);
-          g.restore();
         }
       }
       drawExitNumbers(g,pt,r,boxes,touch,SL,mapExits);

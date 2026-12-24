@@ -17,6 +17,7 @@ export function createService(ctx) {
   const say = s => toast?.(s);
 
   // 지금 타는 것들. 하늘에 떠 있는 것은 빼고, 불마다 douse(몫) 과 tend(켬) 을 붙인다
+  const noPost = new Map(); // 불마다 물을 쏠 자리를 못 찾고 돌아간 횟수
   function list() {
     const W = wear(), out = [];
     for (const f of W.fires?.() || []) if (!f.aloft && f.strength > 0) { const r = W.recs.get(f.id) || G()?.st?.car; out.push({ ...f, yaw: r?.yaw, height: r?.height || 1.4, douse: k => W.douse(f.id, k), tend: v => W.tend(f.id, v) }); }
@@ -41,11 +42,11 @@ export function createService(ctx) {
   function arrived(r) {
     if (r !== run) return;
     const e = engine(r);
-    if (!F || !crew || hypot(F.x - e.x, F.z - e.z) > LONG || !crew.deploy(e, F, wind())) { r.release(); }
+    if (!F || !crew || hypot(F.x - e.x, F.z - e.z) > LONG || !crew.deploy(e, F, wind())) { if (F && crew) r.nopost = noPost.set(F.id, (noPost.get(F.id) || 0) + 1).get(F.id); r.release(); }
   }
   function ended(r, why) {
     if (r !== run) return;
-    run = null; crew?.dismiss(); for (const x of held.values()) x.tend(false); held.clear(); if (F && why !== 'done') F.tend(false); if (F) given.set(F.id, { n: 0, at: dispatch.now + 20 }); F = null; wait = 4;
+    run = null; crew?.dismiss(); for (const x of held.values()) x.tend(false); held.clear(); if (F && (why !== 'done' || r.nopost)) F.tend(false); if (F) given.set(F.id, { n: 0, at: dispatch.now + (r.nopost ? min(600, 60 * 3 ** r.nopost) : 20) }); /* 물을 쏠 자리가 없던 불(건물 사이)에는 한참 뒤에 다시 온다 */ F = null; wait = 4;
   }
 
   function frame(dt, now, addOb) {

@@ -263,6 +263,17 @@ await test('숨은 물체의 셰이더는 시작 뒤 조금씩, 재질마다 한
   assert.equal(night.visible, false); assert.equal(late.visible, false);
   zh.dispose();
 });
+await test('자주 숨은 물체를 더해도 대기열은 첫 물체 뒤 90 프레임에 비워진다', () => {
+  const { scene, camera, renderer, zh } = rig(), took = [];
+  renderer.compile = o => { if (o.isObject3D) return []; o.traverse(c => took.push(c.name)); return []; };
+  const mk = name => Object.assign(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial()), { name, visible: false });
+  for (let i = 0; i < 300; i++) zh.updateLabels([], camera);
+  took.length = 0;
+  const pool = mk('pool'); scene.add(pool); zh.warmHidden(pool);
+  for (let i = 0; i < 200; i++) { if (i % 10 === 5) { const w = mk('wheel'); scene.add(w); zh.warmHidden(w); } zh.updateLabels([], camera); }
+  assert.ok(took.includes('pool'), 'a caller adding every 10 frames (car wheels) no longer holds the street lamp pools back');
+  zh.dispose();
+});
 await test('새 셰이더는 한 프레임에 셋까지만 쓰고, 앞 화면이 아직 그려지는 중이면 다음으로 미룬다', () => {
   const syncs = [], gl = { SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, UNSIGNALED: 3, isContextLost: () => false,
     fenceSync() { const s = { v: 3 }; syncs.push(s); return s; }, getSyncParameter: s => s.v, deleteSync(s) { s.gone = 1; } };

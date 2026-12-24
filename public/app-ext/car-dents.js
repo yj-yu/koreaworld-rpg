@@ -3,7 +3,8 @@
 // 원래 형상은 그대로 두고 찌그러진 사본만 그리므로 그리기 횟수가 늘지 않고, 고치면 바로 원래 모습이 된다.
 // 깊이: 고정 벽 충돌에서 남는 눌림은 빠르기에 비례한다. 소형차 급(축거 2.6~2.8 m) CRASH 계수로 v0 = 3.16 m/s 까지는 남지 않고
 //   그 뒤로 1 m/s 마다 1/22 m (arXiv physics/0511127 표 2). 닿은 폭이 좁으면 받치는 폭도 좁아 깊어진다(강성이 폭에 비례, 같은 글).
-//   옆면의 깊이 한도, 큰 차의 값, 주름의 크기와 간격은 추정이다. 실제로는 부품이 떨어지고 유리가 깨지지만 여기서는 휘기만 한다.
+//   옆면의 깊이 한도, 큰 차의 값, 주름의 크기와 간격은 추정이다. 실제로는 부품이 떨어지지만 여기서는 휘기만 한다.
+// 유리: 옆과 뒤 유리는 창틀이 눌리면 한 장이 통째로 잘게 갈라지고, 앞유리는 앞을 세게 받으면 금이 간다. 한국 차는 대부분 틴팅 필름이 붙어 있어 조각이 쏟아지지 않고 하얗게 붙어 있다. 깨지는 세기는 추정이다.
 import { findWheels } from './fleet-wheels.js';
 
 const { min, max, abs, sqrt, hypot, sin, floor, round } = Math;
@@ -32,9 +33,9 @@ export function addDent(list, spec, v, { x, z, ox, oz, half }, room = [.5, .5]) 
   const old = list.find(k => k.ox * ox + k.oz * oz > .9 && abs((k.x - x) * oz - (k.z - z) * ox) < max(.35, min(k.w, w) * .6));
   if (old) {
     const deep = min(cap, hypot(old.d, d)); if (deep - old.d < .008) return false;
-    old.d = deep; old.w = max(old.w, w); return true;
+    old.d = deep; old.w = max(old.w, w); old.v = max(old.v, v); return true;
   }
-  list.push({ x, z, ox, oz, w, d, seed: (list.length * 2.399 + x * 3.1 + z * 1.7) % 6.283, s: null });
+  list.push({ x, z, ox, oz, w, d, v, seed: (list.length * 2.399 + x * 3.1 + z * 1.7) % 6.283, s: null });
   if (list.length > MOST) list.splice(list.indexOf(list.reduce((a, b) => (b.d < a.d ? b : a))), 1);
   return true;
 }
@@ -83,37 +84,73 @@ const touches = (list, x, z, slack) => list.some(k => {
   return u < reach(k) + slack && abs((x - k.x) * k.oz - (z - k.z) * k.ox) < k.w + .3 + k.d * .9 + slack;
 });
 
+const SCREEN = 13, CELL = [0, .075, .12]; // 앞유리에 금이 가는 빠르기(m/s), 갈라진 조각의 가장 긴 변(m)
+const noise = (a, b, c) => { const v = sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - floor(v); };
+/** 깨질 유리의 정점 표시. 1 옆과 뒤(강화 유리), 2 앞유리. 한 장이 통째로 깨진다. 깨질 것이 없으면 null */
+export function brokenPanes(geo, list, [ax, ay, az] = [0, 0, 0]) {
+  const { position: p, normal: N, aCoat: K, color: C } = geo.attributes; if (!K || !N || !C) return null;
+  // 유리 표시가 없는 소형 트럭은 색으로 안다(빨강이 초록의 절반인 어두운 청록, src/fleet/exterior.js)
+  const isGlass = i => { const k = K.getX(i); if (k) return k === 2; const g = C.getY(i), q = C.getX(i); return g > .004 && g < .17 && abs(g - C.getZ(i)) < .0006 && q > g * .4 && q < g * .64 && p.getY(i) + ay > .9; };
+  const front = list.some(k => k.oz > .9 && k.v >= SCREEN), n = p.count; let any = false;
+  const seed = new Uint8Array(n); // 깨지기 시작하는 정점
+  for (let i = 0; i < n; i++) {
+    if (!isGlass(i)) continue;
+    const x = p.getX(i) + ax, y = p.getY(i) + ay, z = p.getZ(i) + az;
+    if (front && N.getZ(i) > .3 && abs(N.getX(i)) < .5 && z > 0) any = seed[i] = 2;
+    else if (touches(list, x, z, 0)) { press(list, x, y, z); const q = N.getZ(i) > .3 && abs(N.getX(i)) < .5 && z > 0 ? 2 : 1; if (out[3] > (q > 1 ? .6 : .3)) any = seed[i] = q; }
+  }
+  if (!any) return null;
+  const root = new Int32Array(n), at = new Map(), find = i => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+  for (let i = 0; i < n; i++) {
+    root[i] = i; if (!isGlass(i)) continue;
+    const key = `${round(p.getX(i) * 1e3)},${round(p.getY(i) * 1e3)},${round(p.getZ(i) * 1e3)}`;
+    if (at.has(key)) root[i] = at.get(key); else at.set(key, i);
+  }
+  const ix = geo.index?.array, m = ix ? ix.length : n;
+  for (let t = 0; t < m; t += 3) {
+    const a = ix ? ix[t] : t, b = ix ? ix[t + 1] : t + 1, c = ix ? ix[t + 2] : t + 2;
+    if (isGlass(a) && isGlass(b) && isGlass(c)) { root[find(b)] = find(a); root[find(c)] = find(a); }
+  }
+  const pane = new Map(); for (let i = 0; i < n; i++) if (seed[i]) pane.set(find(i), max(seed[i], pane.get(find(i)) || 0));
+  for (let i = 0; i < n; i++) seed[i] = isGlass(i) ? pane.get(find(i)) || 0 : 0;
+  return seed;
+}
+
 /**
  * 찌그러진 사본을 만든다. at 은 차 안에서 이 부품이 놓인 자리, keep(i) 는 건드리지 않는 정점(바퀴).
  * 넓은 판은 꼭짓점이 모서리에만 있어 휘지 않으므로, 자국 둘레의 긴 변만 반으로 나눈다. 나눌지는 변의 두 끝만 보고 정하므로 이웃 판과 틈이 생기지 않는다.
  * 닿지 않은 부품이면 null.
  */
-export function dented(THREE, geo, list, at = [0, 0, 0], keep = null, { high = false, scuff = true, fine = high ? .16 : .12 } = {}) {
+export function dented(THREE, geo, list, at = [0, 0, 0], keep = null, { high = false, scuff = true, fine = high ? .16 : list.some(k => abs(k.ox) > .7) ? .16 : .12 } = {}) {
   const src = geo.attributes, P = src.position.array, n0 = src.position.count, [ax, , az] = at;
   if (!n0) return null;
   // 자국 가까이의 정점. 한 변은 적어도 한 끝이 가까울 때만 나누므로 나머지 정점은 볼 필요가 없다
   let near = new Uint8Array(n0 * 2), hit = 0;
   for (let i = 0; i < n0; i++) hit += near[i] = !keep?.(i) && touches(list, P[i * 3] + ax, P[i * 3 + 2] + az, .25) ? 1 : 0;
-  if (!hit) return null;
+  const panes = brokenPanes(geo, list, at);
+  if (!hit && !panes) return null;
+  let glass = new Uint8Array(n0 * 2); if (panes) glass.set(panes);
   const names = Object.keys(src).filter(k => !src[k].isInstancedBufferAttribute), size = names.map(k => src[k].itemSize), pi = names.indexOf('position'), whole = names.map(k => !(src[k].array instanceof Float32Array));
   let room = n0 * 2, data = names.map((k, i) => { const o = new src[k].array.constructor(room * size[i]); o.set(src[k].array); return o; }), X = data[pi], n = n0;
   let index = geo.index ? geo.index.array : Uint32Array.from({ length: n0 }, (_, i) => i);
-  const wider = () => { room *= 2; data = data.map(o => { const w = new o.constructor(o.length * 2); w.set(o); return w; }); X = data[pi]; const w = new Uint8Array(room); w.set(near); near = w; };
+  const wider = () => { room *= 2; data = data.map(o => { const w = new o.constructor(o.length * 2); w.set(o); return w; }); X = data[pi]; const w = new Uint8Array(room); w.set(near); near = w; const q = new Uint8Array(room); q.set(glass); glass = q; };
   const fine2 = fine * fine;
   let from = Uint32Array.from({ length: index.length / 3 }, (_, i) => i); // 나눈 삼각형이 원래 몇 번째 것이었는지(문짝을 떼어 내는 carjack.js 가 쓴다)
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < (panes ? 7 : 3); pass++) {
     const mids = new Map(), next = [], old = []; let cut = 0;
     const mid = (a, b) => {
-      if (!near[a] && !near[b]) return -1;
+      const pane = glass[a] && glass[b] ? glass[a] : 0;
+      if (!pane && (pass > 2 || !near[a] && !near[b])) return -1;
       const dx = X[a * 3] - X[b * 3], dy = X[a * 3 + 1] - X[b * 3 + 1], dz = X[a * 3 + 2] - X[b * 3 + 2];
-      if (dx * dx + dy * dy + dz * dz <= fine2) return -1;
+      if (dx * dx + dy * dy + dz * dz <= (pane ? CELL[pane] ** 2 : fine2)) return -1;
       const key = a < b ? a * 1048576 + b : b * 1048576 + a; let m = mids.get(key);
       if (m !== undefined) return m;
       m = -1;
-      if (touches(list, (X[a * 3] + X[b * 3]) / 2 + ax, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + az, sqrt(dx * dx + dz * dz) / 2)) {
+      if (pane || touches(list, (X[a * 3] + X[b * 3]) / 2 + ax, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + az, sqrt(dx * dx + dz * dz) / 2)) {
         if (n === room) wider();
-        m = n++; near[m] = 1;
-        for (let k = 0; k < data.length; k++) for (let o = data[k], j = 0, s = size[k]; j < s; j++) { const v = (o[a * s + j] + o[b * s + j]) / 2; o[m * s + j] = whole[k] ? round(v) : v; }
+        m = n++; near[m] = 1; glass[m] = pane ? glass[a] : 0;
+        const lo = a < b ? a : b, hi = a < b ? b : a, s1 = pane ? .3 + .4 * noise(X[lo * 3] + X[hi * 3], X[lo * 3 + 1] + X[hi * 3 + 1], X[lo * 3 + 2] + X[hi * 3 + 2]) : .5; // 유리 조각은 크기가 고르지 않다
+        for (let k = 0; k < data.length; k++) for (let o = data[k], j = 0, s = size[k]; j < s; j++) { const v = o[lo * s + j] * s1 + o[hi * s + j] * (1 - s1); o[m * s + j] = whole[k] ? round(v) : v; }
       }
       mids.set(key, m); return m;
     };
@@ -130,7 +167,42 @@ export function dented(THREE, geo, list, at = [0, 0, 0], keep = null, { high = f
     }
     index = next; from = old; if (!cut) break;
   }
-  const g = new THREE.BufferGeometry();
+  if (panes) { // 갈라진 조각마다 정점을 따로 두어 밝기와 기울기가 조각에서 끊긴다
+    const ci = names.indexOf('color'), ni = names.indexOf('normal'), ki = names.indexOf('aCoat'); index = Array.from(index);
+    // 앞유리의 금은 한 점 둘레에 몰리고 멀수록 드물다
+    const hub = [0, 0, 0]; let hubs = 0; for (let i = 0; i < n; i++) if (glass[i] === 2) { hubs++; for (let e = 0; e < 3; e++) hub[e] += X[i * 3 + e]; }
+    if (hubs) for (let e = 0; e < 3; e++) hub[e] /= hubs; hub[0] += .35 * sin(list[0].seed);
+    const copy = (i, tone) => { // 정점 i 의 사본. 유리가 아니라 흐린 면으로 그린다
+      if (n === room) wider();
+      const m = n++; near[m] = 1;
+      for (let k = 0; k < data.length; k++) for (let w = data[k], j = 0, s = size[k]; j < s; j++) w[m * s + j] = w[i * s + j];
+      const w = data[ci], j = m * size[ci]; w[j] = tone * .93; w[j + 1] = tone; w[j + 2] = tone * .98; data[ki][m * 4] = 0;
+      return m;
+    };
+    const lines = new Set(), end = index.length;
+    for (let i = 0; i < end; i += 3) {
+      const kind = glass[index[i]]; if (!kind || !glass[index[i + 1]] || !glass[index[i + 2]]) continue;
+      if (kind === 1) {
+        const o = index[i] * 3, x = X[o], y = X[o + 1], z = X[o + 2], tone = .13 + .17 * noise(y, x, i), N = data[ni], unit = whole[ni] ? 2 ** (N.BYTES_PER_ELEMENT * 8 - 1) - 1 : 1;
+        const t = [noise(z, x, y + i) - .5, noise(y, z, x + i) - .5]; t.push(t[0] - t[1]);
+        for (let e = 0; e < 3; e++) {
+          const m = index[i + e] = copy(index[i + e], tone), v = t.map((q, k) => data[ni][m * 3 + k] + q * .5 * unit), l = hypot(...v) / unit || 1;
+          for (let k = 0; k < 3; k++) data[ni][m * 3 + k] = v[k] / l;
+        }
+        continue;
+      }
+      // 앞유리는 접합 유리라 성한 채로 붙어 있고 조각의 변을 따라 가는 금만 보인다
+      for (let e = 0; e < 3; e++) {
+        const a = index[i + e], b = index[i + (e + 1) % 3], id = min(a, b) * 1048576 + max(a, b); if (lines.has(id)) continue; lines.add(id);
+        const A = [0, 1, 2].map(k => X[a * 3 + k]), B = [0, 1, 2].map(k => X[b * 3 + k]), q = A.reduce((v, p, k) => v + ((p + B[k]) / 2 - hub[k]) ** 2, 0);
+        if (noise(A[0] + B[0], A[1] + B[1], A[2] + B[2]) > .08 + .9 * Math.exp(-q * 7)) continue;
+        const N = [0, 1, 2].map(k => data[ni][a * 3 + k]), nl = hypot(...N) || 1, d = B.map((v, k) => v - A[k]), c = [N[1] * d[2] - N[2] * d[1], N[2] * d[0] - N[0] * d[2], N[0] * d[1] - N[1] * d[0]], cl = hypot(...c) || 1;
+        const tone = .3 + .3 * noise(A[0], B[1], q), four = [[a, 1], [b, 1], [b, -1], [a, -1]].map(([v, side]) => { const m = copy(v, tone); for (let k = 0; k < 3; k++) X[m * 3 + k] += c[k] / cl * .0022 * side + N[k] / nl * .003; return m; });
+        index.push(four[0], four[2], four[1], four[0], four[3], four[2]);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.userData.cracked = !!panes;
   names.forEach((k, i) => g.setAttribute(k, new THREE.BufferAttribute(data[i].slice(0, n * size[i]), size[i], src[k].normalized)));
   for (const k in src) if (src[k].isInstancedBufferAttribute) g.setAttribute(k, src[k]); // 차마다 하나인 값(등, 바퀴가 돈 각)은 같은 것을 이어 쓴다
   g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));

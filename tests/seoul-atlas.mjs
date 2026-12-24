@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { paintSeoul } from '../src/seoul-atlas.js';
+import { paintSeoul } from '../public/app-ext/seoul-atlas.js';
 
 // No roads needed for the layout test. Exercise both candidate offsets and
 // reserve district labels before placing stops.

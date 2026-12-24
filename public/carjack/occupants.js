@@ -162,7 +162,7 @@ function* build(THREE, ext, id, list) {
   for (let m = 0; m < list.length; m++) {
     const o = list[m], g = o.geometry, A = g.attributes, count = A.position?.count; if (!count) continue;
     const every = o.name === 'windscreen', ix = g.index?.array, n = ix ? ix.length : count, body = [], glass = [], mark = new Uint8Array(count);
-    for (let i = 0; i < count; i++) mark[i] = every || isGlass(g, i, o.position.y, truck) ? 1 : 0;
+    for (let i = 0; i < count; i++) mark[i] = every && !(g.userData.cracked && A.aCoat?.getX(i) === 0) || isGlass(g, i, o.position.y, truck) ? 1 : 0; // 하얗게 갈라진 조각은 비치지 않는다(app-ext/car-dents.js)
     yield;
     for (let t = 0; t < n; t += 3) { const x = ix ? ix[t] : t, y = ix ? ix[t + 1] : t + 1, z = ix ? ix[t + 2] : t + 2; (mark[x] && mark[y] && mark[z] ? glass : body).push(x, y, z); }
     if (!glass.length) continue;

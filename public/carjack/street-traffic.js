@@ -83,7 +83,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
   // 고속도로(c0)에는 갓길이 없어 차로 한가운데 세우게 되므로 단속하지 않는다 (갓길 정차는 단순화로 뺌)
   function stops(tr, dt) {
     for (const q of pulls) {
-      const { pc, car, e, n1, n2 } = q, done = () => { pulls.delete(q); pc._ps = car._ps = 0; pc.hl = car.hl = null; };
+      const { pc, car, e, n1, n2 } = q, done = () => { pulls.delete(q); pc._ps = car._ps = 0; pc.hl = car.hl = null; if (pc._b) pc.maxSpeed = pc._b; /* flow()는 순찰차를 다시 보지 않는다 */ };
       if (!pc.active || !car.active || pc.spawnN !== n1 || car.spawnN !== n2 || pc.pursuit) { done(); continue; }
       if (q.t) { if ((q.t -= dt) <= 0) { done(); pc.motion[2] = car.motion[2] = 0; pc.sig = car.sig = 0; } continue; }
       if (pc.edge !== e || car.edge !== e) { done(); continue; }

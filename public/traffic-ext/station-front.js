@@ -1,6 +1,6 @@
 // 소방서 차고 앞면 (번들 밖 모듈, dispatch.js가 부른다): 플레이어 가까이 있는 실제 소방서와 119안전센터 자리의 건물 벽에
 // 빨간 셔터 두 칸(좁은 벽은 한 칸)과 이름 간판을 붙인다. 소방차가 드나들 때 셔터가 올라간다.
-// 자리와 이름은 실제(data/seoul-bases.json), 건물 어느 벽이 차고인지와 생김새는 추정한 일반형이다(estimated). 휘장과 로고는 넣지 않는다.
+// 자리와 이름은 실제(data/seoul-bases.json, 서울 밖은 data/bases), 건물 어느 벽이 차고인지와 생김새는 추정한 일반형이다(estimated). 휘장과 로고는 넣지 않는다.
 // Draw call: 앞면 하나에 1. 한꺼번에 SHOW곳까지만 세운다.
 //   const F = createStationFronts({ THREE, scene, coll, ground, night }, { bases: () => [...], front: base => [[길, s, d], ...], at: (길, s) => [x, z] })
 //   F.frame(dt, px, pz)          F.gate(base) -> null | { x, z, nx, nz, open, want }   x, z: 문 앞 벽 자리, nx nz: 벽에서 길 쪽, open 0 ~ 1, want를 now + 초로 적으면 연다
@@ -110,7 +110,7 @@ export function createStationFronts({ THREE, scene, coll, ground, night }, { bas
     for (const b of bases()) { const d = hypot(b.x - px, b.z - pz); if (d < bd && !shown.has(b) && !(none.get(b) > clock)) { bd = d; pick = b; } }
     if (!pick) return;
     const spots = front(pick).filter(f => f[2] < 48).map(f => at(f[0], f[1])), S = spots.length && siteOf(pick, spots, hits, wall);
-    if (S) { build(pick, S); keepClear(); } else none.set(pick, clock + (spots.length ? 8 : 60)); // 건물이 아직 안 내려왔을 수 있다
+    if (S) { build(pick, S); keepClear(); } else none.set(pick, clock + 8); // 건물이나 길(서울 밖은 늦게 온다)이 아직 안 왔을 수 있다
   }
   return {
     shown, gate: b => shown.get(b)?.gate || null,

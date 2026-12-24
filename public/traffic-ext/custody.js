@@ -1,8 +1,8 @@
-// 체포된 플레이어를 경찰서로 (번들 밖 모듈, dispatch.js가 부른다. 서울만)
+// 체포된 플레이어를 경찰서로 (번들 밖 모듈, dispatch.js가 부른다)
 // 1) 붙잡은 경찰관이 수갑을 채우고 권리를 알린다. 2) 팔을 잡고 순찰차로 데려가 뒷자리에 태우고 곁에 앉는다. 다른 한 사람이 운전한다.
-// 3) 가장 가까운 실제 경찰서(data/seoul-bases.json)까지 길로 달린다. 4) 유치장(life/custody-room.js)에서 기다렸다가 소지품을 받고 벌금을 내고 나온다.
+// 3) 가장 가까운 실제 경찰서(서울 data/seoul-bases.json, 다른 지역 data/bases)까지 길로 달린다. 4) 유치장(life/custody-room.js)에서 기다렸다가 소지품을 받고 벌금을 내고 나온다.
 // 기다리는 시간은 HOLD초(★마다)이고 어디서든 건너뛸 수 있다. 실제 체포, 조사, 유치는 몇 시간에서 48시간이다: 게임적 단순화.
-// 서울 밖이거나 경찰서 자료가 없으면 arrest()가 false를 돌려주고, 부르는 쪽(carjack.js)이 예전처럼 그 자리에서 벌금만 받는다.
+// FAR 안에 경찰서 자료가 없으면(경찰서 없는 섬도) arrest()가 false를 돌려주고, 부르는 쪽(carjack.js)이 예전처럼 그 자리에서 벌금만 받는다.
 // 차를 못 구하거나 길이 막히면 화면을 덮고 바로 경찰서로 간다. 날아가거나 순간이동하면 끝난다. 어떤 끝이든 벌금은 한 번만 낸다.
 //
 //   traffic.dispatch.custody.arrest(stars, { officer, fine, settle, ready }) -> boolean
@@ -17,7 +17,7 @@ import { officerWear, releaseCitizen } from '../npc/citizen-double.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, ceil, PI } = Math;
 export const HOLD = [15, 20, 30, 45, 60, 90];            // 유치장에서 기다리는 초, ★마다 (놀이가 끊기지 않게 줄인 값)
-const FAR = 12000, NEAR_CAR = 40, WAIT_CAR = 60;         // 경찰서까지, 걸어갈 순찰차까지(m), 부른 순찰차를 기다리는 시간(초)
+const FAR = 60000, MOVE = 600, NEAR_CAR = 40, WAIT_CAR = 60, COMING = 110;         // 경찰서까지, 이보다 멀면 유치장을 열기 전에 그 앞으로 옮긴다, 걸어갈 순찰차까지(m), 부른 순찰차를 기다리는 시간, 오고 있을 때(초)
 const WALK = 1.35;
 const turn = (a, b) => atan2(sin(b - a), cos(b - a));
 
@@ -139,7 +139,7 @@ export function createService(c) {
     // 곁에 순찰차가 없으면 부른다
     if (!j.ag) {
       say(j, '순찰차를 기다리는 중'); let run = null;
-      for (let t = 0, next = 0; t < WAIT_CAR && !j.ag; t += j.dt) {
+      for (let t = 0, next = 0; t < (run ? COMING : WAIT_CAR) && !j.ag; t += j.dt) {
         if (!run && t >= next) { next = t + 3; run = j.call = dispatch.call({ kind: 'police', x: me.x, z: me.z, y: me.y, along: 5, min: 3, reach: 120, onStop: r => { j.ag = r.ag; }, onEnd: () => { run = j.call = null; } }); }
         if (nearCar(me.x, me.y, me.z) && !run) j.ag = nearCar(me.x, me.y, me.z);
         yield;
@@ -184,11 +184,19 @@ export function createService(c) {
   function* jump(j) { yield* cell(j); }
 
   // ---- 유치장 ----
+  // 풀려나 서는 자리: 서울 길이 없으면 지방 길, 길 그래프가 아직 없으면 지도의 가장 가까운 길
+  function outside(base) {
+    const near = []; c.eachNear(base.x, base.z, e => { if (!e.dead && !e.cf) near.push(e); }, 1);
+    const own = near.filter(e => !e.kr); if (near.length) return doorstep(base, own.length ? own : near, c.sample);
+    const q = g()?.streamer?.nearestRoad?.(base.x, base.z, 260); if (!q) return doorstep(base, near, c.sample);
+    const dx = base.x - q.x, dz = base.z - q.z, L = hypot(dx, dz) || 1, off = min(L, 5); return { x: q.x + dx / L * off, z: q.z + dz / L * off, yaw: atan2(-dx, -dz) };
+  }
   function* cell(j) {
     letGo(j); card.hide(); const { base } = j; let S = null, done = false; j.front = null;
     j.room = (async () => {
       const [R, { openStay }] = await Promise.all([import('../life/custody-room.js'), import('../life/stay-room.js')]); if (j.end) return;
-      const near = []; c.eachNear(base.x, base.z, e => { if (!e.dead && !e.cf && !e.kr) near.push(e); }, 1); j.front = doorstep(base, near, c.sample);
+      if (hypot(base.x - st.pos.x, base.z - st.pos.z) > MOVE) { const far = st.camDist; await g()?.teleport?.(base.x, base.z); st.camDist = far; /* 처음 온 도시의 소개 카메라가 멀리 빼 둔다 */ if (j.end) return; } // 멀리서 건너뛰었다: 그곳 땅과 길을 먼저 받는다
+      j.front = outside(base);
       const room = R.custodyRoom(THREE), [x, z, yaw] = R.SPOT.cell;
       S = await openStay({ kind: 'custody', name: base.name, room, start: { x, z, yaw }, lights: R.LIGHTS, at: base, onGone: () => over(j, 'lost'),
         async ready(s) { clear(j); const at = (k, id) => { const [px, pz, py] = R.SPOT[k], [wx, wz] = s.at(px, pz); return s.crew.add({ id: id + base.name, dress: officerWear, x: wx, z: wz, y: s.y, yaw: py }); };
@@ -211,7 +219,7 @@ export function createService(c) {
     }
   }
   function leave(j) {
-    const { S, front } = j; if (!S || S.over) return;
+    const { S } = j; if (!S || S.over) return; const front = j.front = outside(j.base);
     import('../ui/room-transition.js').then(({ loadRoom }) => loadRoom('custody', j.base.name, async () => { if (!S.over) S.close(front); over(j, 'done'); await g()?.streamer?.ensureInitial?.(front.x, front.z); }));
   }
 

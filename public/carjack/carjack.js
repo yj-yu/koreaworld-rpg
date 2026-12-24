@@ -1794,16 +1794,19 @@ export function createCarjack(g) {
     if (jack?.own && st.mode === 'walk') { const p = g.getPerson(); if (!jack.swapped) swapIn(jack); finish(jack, p); return true; }
     if (jack || exitA || tr()?.wanted?.held) return true;
     if (st.mode === 'drive') return exitCar();
+    if (full()) return true;
     const ag = nearest(); if (!ag || !fl()?.selectVehicle) return false;
     begin(ag); return true;
   }
+  // 두 팔에 짐을 들었거나 길에서 만난 사람의 일이 눈앞에 있으면 F는 차가 아니라 그쪽이다
+  const full = () => !!G().loose?.load, met = () => G().interact?.current?.kind === 'meet';
   let scanT = 0, scanT2 = 0, near = null;
   // 거리 교통 생활(택시 승강장, 버스 승차, 배달 오토바이 가게 앞 정차): 같은 폴더의 번들 밖 모듈
   let street = null; import('./street-traffic.js').then(m => { street = m.createStreetTraffic({ THREE }); }).catch(() => {});
   return {
     f, board, shut: hideDoor, // 외장의 형상을 바꾸기 전에 문짝을 되돌린다(app-ext/fleet.js 찌그러짐). 다음 프레임에 다시 열린다
     get busy() { return !!(jack || exitA); }, fitRider, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
-    get nearCar() { return near; }, get down() { return me; },
+    get nearCar() { return full() || met() ? null : near; }, get down() { return me; },
     nearest, pushProps, avoid, get obstacles() { return obs; },
     update(dt) {
       lastDt = min(dt, 0.05);
@@ -1821,7 +1824,7 @@ export function createCarjack(g) {
       if (st.mode !== 'drive' && station >= 0) radioOn(-1);
       if ((scanT -= dt) <= 0) {
         const was = near;
-        scanT = 0.15; near = st.mode === 'walk' && !st.seat && !tr()?.wanted?.held ? nearest() : null;
+        scanT = 0.15; near = st.mode === 'walk' && !st.seat && !tr()?.wanted?.held && !full() && !met() ? nearest() : null;
         if (near && pre) pre.idle = 0;
         if (near && near === was && !jack) warmDriver(near); else if (!near && !jack && pre && (pre.idle = (pre.idle || 0) + 0.15) > 2) warmDriver(null);
         prompt.style.display = near ? 'block' : 'none';

@@ -10,6 +10,7 @@
 //   about 10 % of tree pairs, at least 120 m apart (estimate), notices only (no ads).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { restCanvas } from '../lib/canvas-rest.js';
+import { sendInStrips } from '../lib/strip-upload.js';
 import { streetLit } from '../app-ext/prop-wear.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { boxPool } from './box-pool.js';
@@ -126,7 +127,7 @@ export function createBannerBoards({ THREE }, scene) {
   let clear = null;
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Yax = new THREE.Vector3(0, 1, 0);
   const BM = new Float32Array(MAXB * 16 * 12), BC = new Float32Array(MAXB * 3 * 12);
-  let mesh = null, boxes = null, key = '', dead = 0, colls = [];
+  let mesh = null, boxes = null, key = '', dead = 0, colls = [], sent = false;
   // boards of one chunk: [[x, y, z, yaw, cells[8]]] or null while the chunk is cold
   function chunkBoards(tx, tz) {
     if (G().streamer.korea?.north?.owns(tx, tz)) return [];
@@ -170,6 +171,8 @@ export function createBannerBoards({ THREE }, scene) {
   function make() {
     boxes = boxPool(THREE, scene);
     const tex = atlasTexture(THREE), rows = Math.ceil(CELLS / 2);
+    // the atlas goes to the card in bands over a few frames (whole it held a phone frame for about 5 ms); the banners hang once it is there
+    sendInStrips(tex, { renderer: G()?.renderer }).then(() => { sent = true; if (!dead && mesh?.count && !mesh.parent) scene.add(mesh); });
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     mat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING)\nfloat cI = floor(length(instanceMatrix[2].xyz) - .5);\nvMapUv = vec2((mod(cI, 2.) + uv.x) * .5, 1. - (floor(cI / 2.) + 1. - uv.y) / ' + rows.toFixed(1) + ');\n#endif');
@@ -258,7 +261,7 @@ export function createBannerBoards({ THREE }, scene) {
     if (colls.length) ex.push(...colls);
     boxes.set('banner-boards', BM, BC, nb);
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
-    if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+    if (n && !mesh.parent && sent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
     scene.userData.bannerBoards = { boards: placed.length, trees: nt, last: placed.slice(0, 6) };
     return !cold;
   }

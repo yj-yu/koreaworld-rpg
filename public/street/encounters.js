@@ -20,7 +20,7 @@ const END = Symbol('end');
 let V = null, S = null, gap = R.gapOf(random()), sec = 0, walked = 0, last = null, t0 = 0, retry = 0, noTale = 0, going = new Set(), raf = 0, tf = 0;
 
 // ---- 자리와 사람 ----
-const P = () => G().st.pos, coll = () => G().streamer?.collider, onFoot = () => { const st = G().st; return st.mode === 'walk' && (!st.seat || arms()?.busy) && !st.home?.active && !G().traffic?.riding && !G().interact?.inside; };
+const P = () => G().st.pos, coll = () => G().streamer?.collider, onFoot = () => { const st = G().st; return st.mode === 'walk' && (!st.seat || arms()?.busy || G().hands?.busy) && !st.home?.active && !G().traffic?.riding && !G().interact?.inside; };
 const ground = (x, z, y) => G().surfaceAt(x, z, y + .6, 1.2);
 const away = (a, b = P()) => hypot(a.x - b.x, a.z - b.z);
 const road = p => coll()?.kindAt?.(p.x, p.z, true); // 2 보도, 1 차도
@@ -87,7 +87,7 @@ function stepPerson(A, dt) {
     if (away(A) < .55) { const d = away(A) || 1; A.x = P().x + (A.x - P().x) / d * .55; A.z = P().z + (A.z - P().z) / d * .55; }
   }
   arms()?.block?.(A); const y = ground(A.x, A.z, A.y); A.y += (y - A.y) * min(1, dt * 12);
-  A.o.position.set(A.x, A.y, A.z); A.o.rotation.y = A.yaw; A.pose.yaw = A.yaw;
+  A.o.position.set(A.x, A.y, A.z); A.o.rotation.y = A.yaw; A.pose.yaw = A.yaw; if (A.in) return;
   A.d.step(dt, A.v, undefined, A.pose);
 }
 // 물건: 지갑, 가방 상자와 귤
@@ -293,7 +293,7 @@ const SCENES = {
     const g = G(), n = e.n; if ((g.npc.active || []).some(a => a.npc === n)) return false;
     const q = e.q && { ...e.q, y: g.heightAt(e.q.x, e.q.z) }, p = q && away(q) > 14 && spot(1, 14, 0, q) || spot(12, 24, e.end ? -1 : 0); if (!p) return false;
     S.tale = e.u; const A = await person(p, n), me = { n: n.displayName }; S.on = S.hold = S.own = 1; S.reach = 110; let hey = 0; if (!e.end) { say(fill(T.sHere, me)); dest(A.x, A.z, n.displayName); }
-    const box1 = () => { const m = box(spot(1, 2.5, 0, A) || A, .5, .36, .38, '#b08a5a'); arms()?.solid?.(m, BOX); return m; }, pile = e.w === 'carry' ? [box1(), box1()] : [];
+    const box1 = () => { const m = box(spot(1, 2.5, 0, A) || A, .5, .36, .38, '#b08a5a'); arms()?.solid?.(m, BOX); return m; }, pile = e.w === 'carry' ? [box1(), box1()] : e.w === 'bring' ? [box1()] : [], me0 = S;
     S.each = () => { if (away(A) < 16 && !hey) { hey = 1; act(A, 'wave'); } if (e.end) follow(A, 2.2, 1.6); else A.face = away(A) < 16 ? 1 : 0; };
     if (!await press(A, e.end ? '👋' : '💬', fill(T.sTalk, me), 150, 3)) { leave(A); return true; }
     S.each = null; undest(); stop(A); A.face = 1; act(A, 'nod'); speak(A, e.s1, 7);
@@ -321,16 +321,25 @@ const SCENES = {
       if (!await press(it, '✉️', T.sPick, 240, 2)) return true;
       it.el?.remove(); it.el = null; S.items = []; drop(m); S.things = []; cue('note', .3); S.each = () => follow(A, 1.8, 2.2); await until(() => away(A) < 2.6, 12);
     }
+    const deed = DEEDS.includes(e.w) && (await import('./deeds.js')).default[e.w]; if (S !== me0) throw END;
+    if (deed && !await deed(e, A, KIT, me)) return true;
+    if (e.w === 'bring') { // 이웃에게 나눠 주기: 상자를 들고 가면 이웃이 받는다
+      const h = spot(30, 55, 0, A) || spot(16, 30, 0, A), k = h && someone(k => k !== n), B = k && await person(h, k); if (B) { S.door = spot(.9, 1.6, 0, B) || B; S.who = B; }
+    }
     for (const [i, m] of pile.entries()) {
-      const C = { get x() { return m.position.x; }, get y() { return m.position.y - .18; }, get z() { return m.position.z; }, height: .4 }; if (!i) { S.door = spot(9, 18, 0, A) || spot(5, 12, 0, A) || A; say(fill(T.sBoxH, { m: pile.length })); }
-      if (!await press(C, '📦', T.sBox, 200, 2.2)) return true; cue('note', .2); dest(S.door.x, S.door.z, T.sDoor); const lifts = arms(); S.each = () => follow(A, 2.4, 1.4); await lifts?.lift(m, BOX);
+      const C = { get x() { return m.position.x; }, get y() { return m.position.y - .18; }, get z() { return m.position.z; }, height: .4 }; if (!i) { S.door ||= spot(9, 18, 0, A) || spot(5, 12, 0, A) || A; say(S.who ? L(T.sBringH) : fill(T.sBoxH, { m: pile.length })); }
+      if (!await press(C, '📦', T.sBox, 200, 2.2)) return true; cue('note', .2); dest(S.door.x, S.door.z, S.who ? T.sBringD : T.sDoor); const lifts = arms(); S.each = () => follow(A, 2.4, 1.4); await lifts?.lift(m, BOX);
       if (!lifts) S.each = () => { const y = g.st.yaw; m.position.set(P().x + sin(y) * .46, P().y + 1, P().z + cos(y) * .46); m.rotation.y = y; follow(A, 2.4, 1.4); };
       if (!await press(S.door, '📦', T.sPut, 200, 2.2)) return true;
       S.each = null; stop(A); A.face = 1; undest(); await lifts?.put({ x: S.door.x + i * .56, y: S.door.y, z: S.door.z }, .1 * i); m.position.set(S.door.x + i * .56, S.door.y + .19, S.door.z); m.rotation.y = .1 * i; cue('hit_person_2', .12, S.door.x, S.door.z);
     }
+    if (S.who) { S.who.face = 1; act(S.who, 'bow'); speak(S.who, L(T.sBringR), 5); await pause(1.5); }
     S.each = null; undest(); stop(A); if (!S.people[1]) A.face = 1; act(A, e.w === 'talk' ? 'give' : 'bow'); speak(A, e.s2, 6); cue('reward'); e.did(); await pause(6); for (const x of S.people) leave(x); return true;
   },
 };
+// 직접 하는 일 (deeds.js, 그 일이 있을 때만 받는다)
+const DEEDS = ['feed', 'pet', 'snap', 'ball', 'tidy', 'ride'];
+const KIT = { G, P, S: () => S, T, L, fill, say, speak, act, cue, until, pause, press, away, spot, road, clear, ground, go, stop, follow, dest, undest, box, drop, FW, FH, print: () => print() };
 /** 잘 나온 사진 뒤: 같이 한 장 찍자고 한다 */
 async function together(A, B) {
   await pause(1.6); speak(A, L(T.pUs), 8); const i = await ask(L(T.pUsK), `"${L(T.pUs)}"`, [T.pUs1], T.pUs0, ['photo', [0], 1]); if (i !== 0) return;
@@ -389,7 +398,8 @@ function frame(now) {
 function tick(dt) {
   if (S && !D.hidden) {
     // 차를 타거나, 순간이동하거나, 몸을 바꾸거나, 모른 척 지나가면 끝
-    const far = S.people[0] || S.items[0], jump = last && away(last) > 60, off = S.body !== current() || jump || (S.off = onFoot() ? 0 : (S.off || 0) + dt) > 4;
+    if (S.ride && G().st.mode === 'drive') last = { ...P() }; // 태워 주는 중에는 멀리 가도 된다
+    const far = S.people[0] || S.items[0], jump = last && away(last) > 60, off = S.body !== current() || jump || (S.off = onFoot() || S.ride && G().st.mode === 'drive' ? 0 : (S.off || 0) + dt) > 4;
     if (off || far && (S.hold ? S.reach && !S.people.some(A => away(A) < S.reach) : S.on && away(far) > 60)) { if (S.card) S.card.remove(); if (S.hold && S.body === current()) say(L(T.off)); finish(); }
     else {
       if (S.each) S.each(dt);
@@ -413,7 +423,7 @@ function near(x, z, out) {
   if (!tale && !R.due(R.today(en(), kday()), walked, sec, gap)) return; retry = now + 3000;
   if (!onFoot() || road(P()) === 1 || G().traffic?.wanted?.level || G().zeroHitch?.busy || !G().npc?.citizens?.length || D.querySelector(QUIET)) return;
   // 곁에 다른 시민이 없으면 그리기가 6번쯤 는다: 그리기 예산에 자리가 있을 때만 시작한다
-  if (!R.room(G().renderer?.info?.render?.calls, D.body.classList.contains('mb-touch'))) return;
+  if (!R.room(G().renderer?.info?.render?.calls, D.body.classList.contains('mb-touch'), tale && R.MORE[tale.w])) return;
   if (tale) return void begin('tale', tale);
   const can = Object.keys(R.WEIGHT).filter(k => R.inHours(k, h) && (k !== 'again' || R.thankful(en(), current(), Date.now()).length) && (k !== 'sorry' || R.wronged(en(), current(), Date.now()).length)), k = R.choose(en(), can, random());
   if (k) begin(k);

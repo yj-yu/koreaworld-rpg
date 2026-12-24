@@ -65,9 +65,10 @@ function shellMesh(material, draw) {
 // The offline art baker can tessellate these same sections at higher detail.
 export function makeSuit(shell = shellMesh) {
   const g = new THREE.Group();
-  const armor = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .39, metalness: .44 });
+  const armor = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .37, metalness: .2 });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const navy = 0x233756, joint = 0x101927, steel = 0x557298, ice = 0xc4d5df, glass = 0x06101e;
+  const navy = 0x2f4a72, joint = 0x162234, steel = 0x7294bc, ice = 0xdfe9ee, glass = 0x06101e;
+  // Painted plates rather than bare metal: between dark towers bare metal mirrors the towers and the pilot is lost from sight.
   const cyan = 0x62f5ff, white = 0xdaffff, orange = 0xff8444;
   const sides = [-1, 1];
   // A continuous pressure suit under overlapping breast, waist and pelvic shells.

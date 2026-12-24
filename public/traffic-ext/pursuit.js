@@ -74,7 +74,7 @@ export function createPursuit(ctx) {
     }
     return null;
   }
-  // 서울: 새로 부른 순찰차는 가장 가까운 경찰서나 지구대 앞(traffic-ext/dispatch.js, data/seoul-bases.json)에서 출발한다. 한 번에 한 대(★3부터 두 대)만
+  // 새로 부른 순찰차는 가장 가까운 경찰서나 지구대 앞(traffic-ext/dispatch.js, data/seoul-bases.json, 서울 밖은 data/bases)에서 출발한다. 한 번에 한 대(★3부터 두 대)만
   //   거기서 오고 나머지는 근처를 돌던 차다. 달려올 시간을 주려고 그동안은 가까운 자리로 다시 놓지 않는다. 추격이 끝나면 그 앞으로 돌아간다
   const DP = () => globalThis.__game?.traffic?.dispatch, away = new Map();
   let chase = 0;

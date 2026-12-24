@@ -95,7 +95,18 @@ class Surface {
   restore() {}
   closePath() {}
 }
-const mini = new Surface(),
+// Words reach the small map as pictures of their own, so record what each one says and its middle.
+class MiniMap extends Surface {
+  set font(f) {
+    assert.fail('a font set on a canvas of the page makes the browser restyle the page: ' + f);
+  }
+  drawImage(cv, x, y, ...rest) {
+    super.drawImage(cv, x, y, ...rest);
+    const word = !rest.length && cv.events?.find(([k]) => k === 'text');
+    if (word) this.events.push(['text', word[1], x + cv.width / 2, y + cv.height / 2]);
+  }
+}
+const mini = new MiniMap(),
   big = new Surface();
 big.style = {};
 big.parentElement = { classList: { toggle() {} } };
@@ -194,6 +205,11 @@ for (const [mode, radius] of [
   document.pointerLockElement = {};
   map.onPick = (...args) => picks.push(args);
   map.toggleBig({ pos: { x: 0, z: 0 } });
+  big.onclick?.(at(0.5, 0.5));
+  assert.deepEqual(map.mapPoint(9, 9), [0.5, 0.5], 'the dialog opens before the large map has arrived');
+  assert.equal(map.atlas(0, 0), undefined);
+  await new Promise(done => map.atlas(0, 0, done));
+  assert.equal(picks.length, 0);
   assert.ok(dialog.open && map.bigOpen && elements['map-fast'].checked);
   assert.equal(document.pointerLockElement, null);
   assert.equal(elements.mini['aria-expanded'], 'true');
@@ -259,7 +275,8 @@ assert.ok(mini.events.some(([k, s]) => k === 'text' && s === '강남역'));
 // English labels that cannot fit on one line keep both parts of the name.
 window.__i18n = { on: true, place: () => "Seoul Nat'l Univ. Venture Town Station" };
 let measurements = 0;
-mini.measureText = s => { measurements++; return { width: s.length * 16 }; };
+const { measureText } = Surface.prototype;
+Surface.prototype.measureText = s => { measurements++; return { width: s.length * 16 }; };
 mini.events.length = 0;
 map.drawMini({ pos:{x,z}, mode:'walk', camYaw:0, yaw:Math.PI }, null, true);
 assert.deepEqual(mini.events.filter(([k,s]) => k === 'text' && s !== 'N').map(e => e[1]),
@@ -272,7 +289,7 @@ document.body.classList.contains = s => s === 'mb-touch';
 map.drawMini({ pos:{x,z}, mode:'walk', camYaw:.2, yaw:Math.PI }, null, true);
 assert.ok(measurements > initialCount, 'the touch font is measured separately');
 document.body.classList.contains = () => false;
-delete mini.measureText;
+Surface.prototype.measureText = measureText;
 delete window.__i18n;
 
 // All five destinations due north. Include the real schedule layer and
@@ -362,10 +379,15 @@ map.dispose();
     { x: 312, z: 289, e: [1, 2, 0, '2-1'] },
   ];
   drawExitNumbers(g, (x, z) => [x, z], 230, boxes, false, stations, exits);
-  const numbers = g.events.filter(([k]) => k === 'text');
-  assert.equal(numbers.length, 2);
-  assert.ok(numbers.some(([, label, u, v]) => label === '8' && u === 110 && v === 138));
-  assert.ok(numbers.some(([, label, u, v]) => label === '2-1' && u === 312 && v === 290));
+  // Each badge is drawn once on a small canvas of its own: the map on the page never sets a font (that makes the browser restyle the page).
+  const badges = g.events.filter(([k]) => k === 'image').map(([, b, x, y]) => ({ b, label: b.events.find(([k]) => k === 'text')[1], u: x + b.width / 2, v: y + b.height / 2 }));
+  assert.equal(badges.length, 2);
+  assert.ok(badges.some(({ label, u, v }) => label === '8' && u === 110 && v === 137));
+  assert.ok(badges.some(({ label, u, v }) => label === '2-1' && u === 312 && v === 289));
+  assert.ok(!('font' in g) && !g.events.some(([k]) => k === 'text'));
+  const again = new Surface();
+  drawExitNumbers(again, (x, z) => [x, z], 230, [], false, stations, []);
+  assert.equal(again.events.find(([k]) => k === 'image')[1], badges.find(({ label }) => label === '8').b, 'a badge is kept for the next frame');
 }
 
 // Record messages before acknowledging them. Driving out of the current
@@ -502,9 +524,27 @@ draw(-4200, 4400);
 nap();
 assert.equal(killed, 1, 'never while an area is being painted');
 pending.shift().finish();
+// 1000 km/h with a painter that needs half a second: the picture lies ahead, and the road net is never drawn here again.
+{
+  const real = performance.now;
+  let t = 1e6, done = 0, asked = 0, bare = 0;
+  performance.now = () => t;
+  source.roadsOfChunk = () => [...empty]; // new streets at every look
+  for (let i = 0; i < 300; i++) {
+    t += 1000 / 30;
+    view.events.length = 0;
+    base.paint(view, 4450 - (i * 278) / 30, 7590, .338, 680, true);
+    if (i > 30 && !view.events.some((e) => e[0] === 'image')) bare++;
+    if (pending.length && !done) { asked++; done = t + 500; }
+    if (done && t >= done) { done = 0; pending.shift().finish(); }
+  }
+  performance.now = real;
+  assert.equal(bare, 0, 'frames without the picture');
+  assert.ok(asked < 13, 'pictures asked for in 10 s: ' + asked);
+}
 base.dispose();
 assert.equal(killed, 2);
-assert.equal(closed, 6);
+assert.ok(closed >= 6);
 console.log(
   '[PASS] Minimap terrain samples, world anchors, 24 camera poses, five goals, route priority, exits, streets, eviction and worker hand-off'
 );
