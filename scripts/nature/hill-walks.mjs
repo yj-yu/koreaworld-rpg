@@ -61,6 +61,8 @@ for (const [cls, name, p, L] of raw.pavilions) {
 //   with the rest of their row (a park since). The rest are small shelters or closed boxes on the Namsan and Ansan walks.
 //   Left alone, the picture is too dark or the crowns are closed: -457,-3011; -3325,-1360.
 const ACROSS = [3539, 1544, 881, 1462, 1039, 1911, 1258, 1807, -2530, -1390, -1982, -299, -1383, -1812, -1376, -1781, -1348, -1763, -1310, -1747, -1330, -1729, -1398, -1758, -1323, -1784, -1268, -1788, -1254, -1768, -1283, -1733, -1296, -1727, -1245, -1752];
+// Not on a hill: the low boat house in the river at Ichon, a house in the skate yard and two huts on the event square of Ttukseom, none of them in the satellite picture as drawn
+const RIVER = [-802, 5503, 8271, 4075, 8118, 4098, 8075, 4203];
 const seen = (L, p, r) => L.some(q => hypot(q[0] - p[0], q[1] - p[1]) < r);
 for (const [cls, name, p, tag] of raw.points) {
   if (!hill(p) || house(p)) continue;
@@ -71,9 +73,9 @@ for (const [cls, name, p, tag] of raw.points) {
 }
 const by = (a, b) => a[0] - b[0] || a[1] - b[1]; for (const L of [pav, spring, view, board, guide, bench]) L.sort(by);
 const LOTS_JS = () => `// Written by scripts/nature/hill-walks.mjs. Rest pavilions of Seoul's hills that the building tiles hold as closed houses 3.5 to 9.5 m high
-//   (OpenStreetMap contributors, ODbL). The chunk worker leaves these houses out, public/nature/hill-walks.js builds the open pavilion there. The last ${ACROSS.length / 2} pairs are houses across boardwalks that
+//   (OpenStreetMap contributors, ODbL). The chunk worker leaves these houses out, public/nature/hill-walks.js builds the open pavilion there. The first ${RIVER.length / 2} pairs stand in the river parks, the last ${ACROSS.length / 2} pairs are houses across boardwalks that
 //   the satellite picture does not show (list and reasons in that script).
-const LOTS = [${[...lots, ...ACROSS].join()}], C = new Map(), key = (x, z) => Math.floor(x / 500) * 4096 + Math.floor(z / 500);
+const LOTS = [${[...RIVER, ...lots, ...ACROSS].join()}], C = new Map(), key = (x, z) => Math.floor(x / 500) * 4096 + Math.floor(z / 500);
 for (let i = 0; i < LOTS.length; i += 2) { const k = key(LOTS[i], LOTS[i + 1]); C.get(k)?.push(LOTS[i], LOTS[i + 1]) || C.set(k, [LOTS[i], LOTS[i + 1]]); }
 // buildings of one chunk: the slot stays (building tables go by position), the footprint shrinks to nothing
 export function clearPavilions(buildings, veto) {

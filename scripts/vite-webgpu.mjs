@@ -15,6 +15,9 @@ const EDITS = {
     ["const aoMode = qP.get('ao');", "const aoMode = '0';"],
     // src/webgpu/pipeline.js splits this light's shadow into boxes.
     ["scene.add(hemi, sun, sun.target, hallLight);", "scene.add(hemi, sun, sun.target, hallLight); renderer.setSun(sun);"],
+    // The city, the river and the far shade look at the graphics card when they are made. A computer that is slow to open the
+    // card and quick to load the files made the city first, without the cluster store: every tile was drawn by itself.
+    ["manifest.hlod?.file ? getJ(assetUrl(manifest.hlod.file), 'arrayBuffer') : null,\n  ]);", "manifest.hlod?.file ? getJ(assetUrl(manifest.hlod.file), 'arrayBuffer') : null,\n    rendererReady(),\n  ]);"],
     ["let streetAO, createAO, loadingAO;", "let streetAO, createAO, loadingAO; await rendererReady();"],
     ["import { Sky } from 'three/addons/objects/Sky.js';", "import { Sky } from './webgpu/sky.js'; import { rendererReady } from './webgpu/renderer.js';"],
   ],

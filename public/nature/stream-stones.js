@@ -4,14 +4,17 @@
 // Places, water height and banks come from public/data/nature/stream-stones.json, baked by scripts/nature/stream-stones.mjs from the terrain and paths
 //   of the chunks. Causeways (real) lie on a foot path that crosses the water without a bridge (OpenStreetMap, ODbL). All other sites, and the size,
 //   shape and number of the blocks everywhere, are estimates: blocks 0.8 to 1.2 m with 0.3 m gaps, tops about 0.25 m above the water as usual here.
+//   3 beside the artificial waterfall of Hongjecheon at the foot of Ansan (hongje-falls.js): a water wheel with its thatched mill and a sail boat (Seoul city
+//   news 1278084, Korea Tourism Organization). Estimates: the size and place of wheel, mill and boat.
 // The warning signs carry plain wording, not that of a real board. Cheonggyecheon is not covered (src/cheonggyecheon.js).
 import { hash, tint, mix } from './kit.js';
+import { solidRow } from './hongje-falls.js';
 export const id = 'stream-stones', R = 150, FINE = 55;
 const { max, min, round, floor, sin, cos, PI, hypot } = Math;
 const GRAN = [.60, .585, .555], WARM = [.62, .575, .51], TOP = [.655, .64, .605], WET = [.27, .265, .235], MOSS = [.29, .31, .20], CON = [.63, .62, .59], CONW = [.36, .355, .33], STEEL = [.60, .62, .63], FOAM = [.80, .84, .84];
 export async function load(env) {
   const d = await env.json('nature/stream-stones.json');
-  return d.sites.map(([kind, st, real, ax, az, yaw, L, la, lb, y0, g, w], i) => ({ k: kind + '-' + i, x: ax + cos(yaw) * L / 2, z: az - sin(yaw) * L / 2, r: L / 2 + 4, kind, name: d.streams[st], real, ax, az, yaw, L, la, lb, y0, g, w }));
+  return [{ k: 'falls', x: -3555, z: -1622, r: 40, kind: 3 }, ...d.sites.map(([kind, st, real, ax, az, yaw, L, la, lb, y0, g, w], i) => ({ k: kind + '-' + i, x: ax + cos(yaw) * L / 2, z: az - sin(yaw) * L / 2, r: L / 2 + 4, kind, name: d.streams[st], real, ax, az, yaw, L, la, lb, y0, g, w }))];
 }
 export const sites = (data, x, z, r) => data.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
 
@@ -130,9 +133,35 @@ function* weir(s, out, env) {
   N.mark(); yield;
 }
 
+// ---- beside the waterfall of Hongjecheon: the rock, water and trees are the mesh of hongje-falls.js, here is what stops a walker, the mill and the boat
+function* falls(s, out, env) {
+  const H = (i, j) => hash(i, j, 811);
+  for (let u = 1; u < 60; u += 2) for (const [x, z, y] of solidRow(u, env.H)) out.solid(x, z, 1.4, y);
+  yield; yield* mill(out, env, H); yield; boat(out, H);
+}
+// water wheel of 3.6 m at the upstream end with its thatched mill, and a small sail boat moored in the pool
+function* mill(out, env, H) {
+  const X = -3544.6, Z = -1659, w = 27.55, yaw = -PI / 2, g = max(env.H(X + 2.5, Z), w + .3) - .05, WD = [.40, .30, .2], F = o => o.at(X, w, Z, yaw), S = F(out.far), q = (a, r, z) => [cos(a) * r, 1.45 + sin(a) * r, z], n = 14; // +z looks over the stream
+  S.at(X + 2.9, g, Z, yaw).box(0, -1, 0, 4.4, 1.3, 3.6, [.5, .485, .45]).box(0, .3, 0, 3.6, 2.1, 2.8, [.70, .62, .49]);
+  for (const a of [-1.75, 0, 1.75]) for (const b of [-1.37, 1.37]) S.box(a, .3, b, .2, 2.2, .2, WD); S.box(0, 1.3, 1.42, 3.7, .14, .06, WD).box(-.9, .35, 1.41, .8, 1.7, .05, tint(WD, .8));
+  const T = [.62, .52, .33], R = [[2.5, 2.05, 2.15], [2.2, 1.7, 2.75], [1.3, .75, 3.6], [.9, .12, 3.85]].map(([a, b, y]) => [[-a, y, -b], [a, y, -b], [a, y, b], [-a, y, b]]); // straw roof, rounded at the ridge
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; S.quad(R[k][j], R[k][i], R[k + 1][i], R[k + 1][j], tint(T, .8 + k * .08 + H(i, 600 + k) * .12)); } S.quad(R[3][3], R[3][2], R[3][1], R[3][0], T).quad(R[0][0], R[0][1], R[0][2], R[0][3], tint(T, .5));
+  yield; F(S); for (const z of [-.38, .38]) for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, b = (i + 1) / n * 2 * PI, k = z > 0; const f = k ? [q(a, 1.42, z), q(b, 1.42, z), q(b, 1.72, z), q(a, 1.72, z)] : [q(b, 1.42, z), q(a, 1.42, z), q(a, 1.72, z), q(b, 1.72, z)], c = tint(WD, .85 + H(i, 610) * .3); S.quad(f[0], f[3], f[2], f[1], c).quad(...(k ? [f[1], f[0], f[3], f[2]].reverse() : [f[1], f[0], f[3], f[2]].reverse()), c); S.quad(q(a, 1.72, z - .05), q(b, 1.72, z - .05), q(b, 1.72, z + .05), q(a, 1.72, z + .05), c); if (!(i % 2)) S.bar(q(a, .1, z), q(a, 1.45, z), .045, .04, 4, WD); }
+  for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, A = q(a, 1.3, -.4), B = q(a, 1.3, .4), C = q(a + .06, 1.86, .4), D = q(a + .06, 1.86, -.4), c = tint(WD, .8 + H(i, 620) * .4); S.quad(A, B, C, D, c).quad(D, C, B, A, tint(c, .85)); }
+  S.bar([0, 1.45, -1.6], [0, 1.45, .75], .1, .1, 7, tint(WD, .7), 1); for (const x of [-1, 1]) S.bar([x * .75, -.6, .62], [0, 1.4, .62], .07, .06, 5, WD); S.box(0, 3.32, -1.1, .5, .12, 2.5, WD, { bottom: true });
+  for (const [x, z, r] of [[2.9, 0, 2.2], [0, 0, 1]]) out.solid(X + x, Z + z, r, w + 3.4);
+}
+function boat(out, H) {
+  const S = out.far.at(-3561.5, 27.5, -1621.5, 1.95), B = [.36, .26, .17], P = [[-2.7, .12, .5], [-1.6, .55, .33], [0, .72, .26], [1.6, .6, .33], [2.9, .22, .62]], e = (p, k, y) => [p[0], y, p[1] * k]; // flat bottomed ferry boat with a square sail
+  for (let i = 0; i < 4; i++) { const a = P[i], b = P[i + 1]; for (const k of [-1, 1]) { const q = [e(a, k * .7, -.2), e(b, k * .7, -.2), e(b, k, b[2]), e(a, k, a[2])], c = tint(B, .9 + H(i, 640) * .25); k > 0 ? S.quad(...q, c).quad(...[...q].reverse(), tint(c, .7)) : S.quad(...[...q].reverse(), c).quad(...q, tint(c, .7)); } S.quad(e(a, .85, .1), e(b, .85, .1), e(b, -.85, .1), e(a, -.85, .1), tint(B, 1.15)); }
+  for (const [i, x] of [[0, -2.7], [4, 2.9]]) { const p = P[i]; S.box(x, -.2, 0, .1, p[2] + .25, p[1] * 2, B, { bottom: true }); }
+  S.bar([.3, 0, 0], [.3, 4.3, 0], .06, .04, 6, tint(B, 1.2), 1); const sail = [.72, .53, .28];
+  for (let k = 0; k < 4; k++) { const y = 1.1 + k * .75, w = 1.05 - k * .06, b = t => .3 - .22 * sin(PI * t), q = [[b(k / 4), y, w], [b(k / 4), y, -w], [b((k + 1) / 4), y + .72, -w + .06], [b((k + 1) / 4), y + .72, w - .06]], c = tint(sail, .92 + (k & 1) * .1); S.quad(...q, c).quad(...[...q].reverse(), c).bar([.3, y, -w - .05], [.3, y, w + .05], .025, .025, 4, B); }
+}
+
 export function* build(s, env, out) {
-  yield* [stones, bridge, weir][s.kind](s, out, env);
-  if (s.kind === 2) return;
+  yield* [stones, bridge, weir, falls][s.kind](s, out, env);
+  if (s.kind > 1) return;
   yield; sign(out, env, s, -max(2.2, min(s.la, 3.4)), 1, '위험', '비가 오거나 물이 불면', '건너지 마세요');
   yield; sign(out, env, s, s.L + max(2.2, min(s.lb, 3.4)), -1, '주의', '하천 수위 상승 시', '통행을 금지합니다');
 }

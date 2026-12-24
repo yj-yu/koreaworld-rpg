@@ -90,6 +90,10 @@ assert.equal(st.alleys.length, 1); assert.equal(THEMES[st.alleys[0][2]][0], '커
 const g = m.mesh.geometry, P = g.attributes.position.array, K = g.attributes.aG.array, I = g.index.array; let up = 0, down = 0;
 for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i], I[i + 1], I[i + 2]]; if (K[a * 4] !== 0 && K[a * 4] !== 4) continue; const y = (P[b * 3 + 2] - P[a * 3 + 2]) * (P[c * 3] - P[a * 3]) - (P[b * 3] - P[a * 3]) * (P[c * 3 + 2] - P[a * 3 + 2]); y > 0 ? up++ : down++; }
 assert.ok(up > 10000 && down < up * .01, `paving faces up ${up}, down ${down}`);
+// evergreens in the planters: cards of leaves round a dark core, inside the planter's outline, in the two free cells of the atlas, dull in winter
+const U = g.attributes.uv.array, C5 = g.attributes.color.array; let cards = 0;
+for (let v = 0; v < K.length / 4; v++) if (K[v * 4] === 5) { cards++; const u = U[v * 2] * 1024, w = (1 - U[v * 2 + 1]) * 1024; assert.ok(u > 576 && u < 768 && w > 906 && w < 1024, 'leaf outside its cell'); assert.ok(K[v * 4 + 1] > .3 && K[v * 4 + 1] < 1.25 && C5[v * 3 + 1] < .25, 'leaf too high, low or bright'); }
+assert.ok(cards > 26 * 4 * 4 * 5 && cards % (26 * 4 * 4) === 0, 'leaf corners ' + cards);
 for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), k);
 assert.ok(extra.length > 40 && extra.every(e => e.redRoad), "solids " + extra.length); assert.equal(scene.children.filter(o => o.name === 'red-road').length, 1);
 m.dispose(); assert.equal(lights.areaFronts.size, 0); assert.equal(extra.length, 0); assert.equal(scene.userData.boxPool, undefined); assert.ok(!scene.children.some(o => o.name === 'red-road'));

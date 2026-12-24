@@ -414,6 +414,11 @@
         },
         {
           "date": "2026-12-23",
+          "ko": "카이스트 본원의 이름 있는 건물 125개를 캠퍼스 게임에서 옮겨 와 실제 배치와 땅 높이에 맞춰 세워 주셔서 고맙습니다.",
+          "en": "Thank you for bringing the 125 named buildings of the KAIST main campus over from the campus game and setting them on the real ground."
+          },
+          {
+            "date": "2026-12-23",
           "ko": "주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.",
           "en": "Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays."
         }

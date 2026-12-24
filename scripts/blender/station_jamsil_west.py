@@ -220,30 +220,110 @@ class Skin(Batch):
         self.face(points,key,[(u,a),(v,a),(v,b),(u,b)],light)
 
 
+def entry_bay(e,lo,hi,a,b,ix):
+    # Face the street. Reverse both grade and U with the vertex order.
+    def rise(h):
+        return b+h,a+h
+
+    u,v = ix/8,(ix+1)/8
+    e.wall(hi,lo,-4,rise(.06),.04,'night')
+    e.wall(hi,lo,rise(.06),rise(2.76),.04,'arcade',v,u,.23,.72)
+    e.wall(hi,lo,rise(2.76),SPRING,.04,'arcade',v,u,.72,1)
+    e.wall(hi,lo,rise(-.14),rise(.074),.053,'steel')
+
+    def cap(h,d,f,key):
+        e.m.quad([e.p(lo,a+h,d),e.p(hi,b+h,d),e.p(hi,b+h,f),e.p(lo,a+h,f)],key)
+
+    cap(.074,.035,.053,'steel')
+    e.wall(hi,lo,rise(2.71),rise(2.84),.052,'edge')
+    cap(2.71,.052,.034,'edge')
+    cap(2.84,.034,.052,'edge')
+
+    # The back of every bar meets the glazing. Cap both ends of the pulls.
+    def bar(f,w,pull=False):
+        t,y = lo+(hi-lo)*f,a+(b-a)*f
+        left,right = t-w/e.width,t+w/e.width
+        low,high = (y+.73,y+1.76) if pull else (y-.13,SPRING)
+        e.wall(right,left,low,high,.063,'steel')
+        e.side(left,low,high,.063,.034,'edge')
+        e.side(right,low,high,.034,.063,'edge')
+        if pull:
+            e.sill(left,right,low,.063,.034,'steel')
+            e.sill(left,right,high,.034,.063,'steel')
+
+    # Share the centre jamb. Align pulls to the two painted atlas strokes.
+    for f in ((0,.5,1) if ix else (0,.5)):
+        bar(f,.037 if f == .5 else .061)
+    for column in (29,36):
+        bar((column+64*ix-1.25)*8/509.5-ix,.026,pull=True)
+
+
+def entry_canopy(e):
+    half = min(.465,7.2/e.width)
+    a,b = .5-half,.5+half
+
+    # Anchor to the mitred glazing, then project straight out. Following the
+    # two corner mitres all the way out pushes the lip sideways on short walls.
+    def p(t,y,d):
+        return e.p(t,y,.04)+e.n*(d-.04)
+
+    def band(u,v,y,d,h,f,key):
+        e.m.quad([p(u,y,d),p(v,y,d),p(v,h,f),p(u,h,f)],key)
+
+    def side(t,y,h,d,f,key):
+        e.m.quad([p(t,y,d),p(t,y,f),p(t,h,f),p(t,h,d)],key)
+
+    band(a,b,5.36,1.88,5.36,.025,'edge')
+    band(a,b,5.72,.025,5.72,1.88,'sky')
+    for y,h,key in ((5.36,5.42,'edge'),(5.42,5.62,'opal'),(5.62,5.72,'silver')):
+        band(b,a,y,1.88,h,1.88,key)
+    side(a,5.36,5.72,1.88,.025,'edge')
+    side(b,5.36,5.72,.025,1.88,'edge')
+
+    # The opal panels have a silver rim meeting the underside on four sides.
+    count = round((b-a)*e.width/2.2)
+    for j in range(count):
+        u = a+(b-a)*j/count+.095/e.width
+        v = a+(b-a)*(j+1)/count-.095/e.width
+        band(u,v,5.305,1.69,5.305,.19,'opal')
+        band(u,v,5.305,.19,5.37,.19,'silver')
+        band(v,u,5.305,1.69,5.37,1.69,'silver')
+        side(u,5.305,5.37,1.69,.19,'silver')
+        side(v,5.305,5.37,.19,1.69,'silver')
+
+
 def arcade(e,i,grade):
     # The existing southern return reaches into the tower's envelope. Leave
     # the entire lower join as delivered. Keep the metal framing under 7 cm.
     if i>=17:
         return
     n = len(grade)-1
-    for j,(a,b) in enumerate(zip(grade,grade[1:])):
-        lo,hi = j/n,(j+1)/n
-        doors = i in (3,9,12,14) and j in (n//2-1,n//2)
-        ix = (j+1-n//2)%2 if doors else 2+(i+j)%6
-        e.wall(lo,hi,-4,(a-.26,b-.26),.039,'night')
-        e.wall(lo,hi,(a-.26,b-.26),SPRING,.04,'arcade',ix/8,(ix+1)/8)
+    entry = i in (3,9,12,14)
+    cuts = [j/n for j in range(n+1)]
+    if entry:
+        # Centre the two door bays even on a wall with an odd number of bays.
+        cuts = [t for t in cuts if abs(t-.5)>1/n+1e-8]
+        cuts = sorted(cuts+[.5-1/n,.5,.5+1/n])
+
+    def level(t):
+        j = min(n-1,int(t*n))
+        return grade[j]+(grade[j+1]-grade[j])*(t*n-j)
+
+    for lo,hi in zip(cuts,cuts[1:]):
+        a,b,mid = level(lo),level(hi),(lo+hi)/2
+        if entry and abs(mid-.5)<1/n:
+            entry_bay(e,lo,hi,a,b,int(mid>=.5))
+            continue
+        ix = 2+(i+int(mid*n))%6
+        e.wall(hi,lo,-4,(b-.26,a-.26),.039,'night')
+        e.wall(hi,lo,(b-.26,a-.26),SPRING,.04,'arcade',(ix+1)/8,ix/8)
         t = lo+.14/e.width
-        e.wall(t,t+.17/e.width,min(a,b)-.2,SPRING,.061,'steel')
-    e.fascia(0,1,SPRING-.04,SPRING+.37,.03,.62,'darkglass')
-    if i in (3,9,12,14):
-        half = min(.465,7.2/e.width)
-        a,b = .5-half,.5+half
-        e.sill(a,b,5.36,.029,1.86,'opal')
-        e.sill(a,b,5.72,.029,1.86,'sky')
-        e.wall(a,b,5.36,5.72,1.86,'silver')
-        e.wall(a,b,5.4,5.54,1.88,'lamp')
-        for t in (a,b):
-            e.side(t,5.36,5.72,.029,1.86,'edge')
+        e.wall(t+.17/e.width,t,min(a,b)-.2,SPRING,.061,'steel')
+    e.wall(1,0,SPRING-.04,SPRING+.37,.62,'darkglass')
+    e.sill(0,1,SPRING+.37,.03,.62,'silver')
+    e.sill(0,1,SPRING-.04,.62,.03,'shadow')
+    if entry:
+        entry_canopy(e)
 
 
 def tiles(e,a,b,first):

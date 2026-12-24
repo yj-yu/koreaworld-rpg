@@ -17,6 +17,15 @@ export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul
 export const KIND = [[.9, .9, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide']]; // kind 7: bollard (own mesh). Repairs and cracks belong to the road shader, which snow and rain cover
 import { paintedCrossings } from '../npc/crosswalk.js';
 import { restCanvas } from '../lib/canvas-rest.js';
+import { wearProp } from '../app-ext/prop-wear.js';
+
+// What the street light adds to a flat thing on the road after dark, the same as road.4.1.glsl gives the asphalt and its paint: a flat lift
+//   (streamer.setGroundFill) and a part that grows with how light the surface is. Without the second part white paint stayed as dark as the road.
+//   Speed humps, school zone markings and leaves use it too. GROUND_NIGHT(colour) is the GLSL for a surface of that colour.
+const NONE = { isColor: true, r: 0, g: 0, b: 0 };
+export const groundFill = { get value() { return globalThis.__game?.streamer?.mats?.road?.emissive ?? NONE; } };
+export const groundSnow = { get value() { const w = globalThis.__game?.weather; return Math.min(1, Math.max(0, w?.lying ?? Math.max(w?.snow || 0, w?.snowCover || 0))); } }; // what lies on the road, not what falls: covers were white on a road still bare
+export const GROUND_NIGHT = c => `uFill * (1. + vec3(3., 2.9, 2.2) * ${c})`;
 
 // tactile pads of one painted crossing end: [x, z, yaw, kind, along, across] or null
 //   paved(x, z) -> pavement height or null (pavement, not road or paint, no building, no solid furniture)
@@ -50,6 +59,10 @@ export function tactileEnd(bar, dir, paved, clear = () => true) {
   }
   return null;
 }
+
+// is (x, z) under a speed hump (rows of speed-humps.js, yaw along the road)? Half a cover is added to its 3.6 m, and 0.6 m past the kerb ends.
+//   A grate stuck out of the end of a hump in the alleys south of Gangnam station, so covers keep off them (estimate: none is moved up into the hump)
+export const onHump = (rows, x, z) => rows.some(([hx, , hz, a, w]) => { const dx = x - hx, dz = z - hz, s = Math.sin(a), c = Math.cos(a); return Math.abs(dx * s + dz * c) < 1.8 + .5 && Math.abs(dx * c - dz * s) < w / 2 + .6; });
 
 // candidate covers of one way: [x, z, yaw, kind] (yaw turns local x onto the road direction), before the surface checks
 export function coverSpots(w, seed) {
@@ -120,7 +133,8 @@ export function createRoadCovers({ THREE }, scene) {
   scene.userData.roadCoverRows = chunkCovers;
   function* coversGen(tx, tz) {
     const g = G(), st = g.streamer, coll = st.collider;
-    const out = [];
+    const out = [], humps = scene.userData.speedHumpRows ? scene.userData.speedHumpRows(tx, tz) : [];
+    if (!humps) return null;
     let nS = 0;
     for (const w of st.roadsOfChunk(tx, tz) || []) {
       const p0 = w.pts?.[0];
@@ -150,6 +164,7 @@ export function createRoadCovers({ THREE }, scene) {
           const sd = K[0][2], ix = -nx * sd, iz = -nz * sd, mx = (K[0][0] + K[1][0]) / 2 + ix * .26, mz = (K[0][1] + K[1][1]) / 2 + iz * .26;
           x = mx; z = mz; yaw = Math.atan2(-kz / kl, kx / kl);
         }
+        if (onHump(humps, x, z)) continue;
         const [l, b] = KIND[kind], ca = Math.cos(yaw), sa = Math.sin(yaw), ys = [], pad = .25;
         let ok = true;
         // corners plus 0.25 m (2 cm across a grate, which lies against the kerb): road surface everywhere, no paint (zebra, stop bar), level within 8 cm
@@ -183,9 +198,9 @@ export function createRoadCovers({ THREE }, scene) {
   }
   // Night ground fill: the road, terrain and plaza materials get a flat emissive lift after dark (environment.js groundFill through
   //   streamer.setGroundFill). Without the same lift a cover is a quarter as bright as the asphalt around it at night and reads as
-  //   a black hole in the alley. The lift is scaled by the cover's own shade against the asphalt (.17, estimate), never above the road's.
+  //   a black hole in the alley. The lift follows the cover's own shade (.17 is the asphalt, estimate).
   const uFill = { value: new THREE.Color(0) };
-  // Snow lying on the covers, the same amount as on the road (falling or lying, whichever is more). It packs into the low parts of the iron,
+  // Snow lying on the covers, the same amount as on the road (groundSnow). It packs into the low parts of the iron,
   //   studs and frame stay dark, slots of a grate stay open. Where the ground has snow, the edge and the tactile tiles give way to it. By eye.
   const uSnow = { value: 0 }, uWord = { value: null };
   function make() {
@@ -193,18 +208,19 @@ export function createRoadCovers({ THREE }, scene) {
     {
       const P = [], N = [], C = [];
       const part = (g, rgb, y) => { g.translate(0, y, 0); const q = g.toNonIndexed(); const pa = q.attributes.position.array, na = q.attributes.normal.array; for (let i = 0; i < pa.length; i++) { P.push(pa[i]); N.push(na[i]); } for (let i = 0; i < pa.length / 3; i++) C.push(...rgb); g.dispose(); q.dispose(); };
-      part(new THREE.CylinderGeometry(.068, .0755, 1, 14, 1, true), [.36, .37, .39], .3); // 0.2 m of it below ground, for sloping landings
-      part(new THREE.SphereGeometry(.068, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), [.36, .37, .39], .8);
-      part(new THREE.CylinderGeometry(.071, .071, .07, 14), [.62, .5, .06], .68);
+      part(new THREE.CylinderGeometry(.068, .0755, 1, 14, 1, true), [.5, .51, .52], .3); // 0.2 m of it below ground, for sloping landings
+      part(new THREE.SphereGeometry(.068, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), [.5, .51, .52], .8);
+      part(new THREE.CylinderGeometry(.071, .071, .07, 14), [.8, .56, .04], .68);
       part(new THREE.CylinderGeometry(.09, .09, .12, 14), [.25, .25, .26], -.04);
       const bg = new THREE.BufferGeometry();
       bg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-      const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .35 });
+      const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .1 }); // brushed steel by eye: with more metalness and no reflections it was near black by day
       bm.onBeforeCompile = s => {
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBY = position.y;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat bd = 1. - smoothstep(.04, .26, vBY);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .09, .08), bd * .7);\nroughnessFactor = max(roughnessFactor, bd * .9);');
       };
       bm.customProgramCacheKey = () => 'road-bollard-v1';
+      wearProp(bm, { amount: .6, foot: false }); // also gives it the street light after dark
       bol = new THREE.InstancedMesh(bg, bm, BMAX); bol.name = 'crossing-bollards'; bol.count = 0; bol.frustumCulled = false; bol.castShadow = true; bol.receiveShadow = true;
     }
     // words cast into the covers: sewage, storm water, telecom, power, water valve (generic lettering, 320 x 40 px)
@@ -315,9 +331,9 @@ if (uSnow > .01) {
   }
 }
 diffuseColor.rgb = c;
-totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
+totalEmissiveRadiance += vK > 2.5 ? ${GROUND_NIGHT('c')} : uFill * (min(c / .17, vec3(1.)) + vec3(3., 2.9, 2.2) * c);`);
     };
-    mat.customProgramCacheKey = () => 'road-covers-v6';
+    mat.customProgramCacheKey = () => 'road-covers-v7';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'road-covers'; mesh.frustumCulled = false; mesh.receiveShadow = true;
   }
   function rebuild(px, pz) {
@@ -345,7 +361,7 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
   const tick = setInterval(() => {
     if (dead) return;
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
-    uSnow.value = Math.min(1, Math.max(0, g?.weather?.snow || 0, g?.weather?.snowCover || 0)) * (1 - (g?.weather?.snowAge || 0)); // bare iron clears with the road
+    uSnow.value = groundSnow.value * (1 - (g?.weather?.snowAge || 0)); // what lies on the road; bare iron clears with the road
     if (sr?.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }

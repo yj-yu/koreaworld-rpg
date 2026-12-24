@@ -8,7 +8,9 @@ jambs, revolving doors and suspended canopies. See 111.jpg for the lit crown.
 
 Facade dimensions, rear, podium terraces adapted to game DEM, and lit office
 pattern are estimates. Stair counts, safety rails and panel joints are
-inferred details. The three entrance grades use the 5_7 terrain tile.
+inferred details. The north canopy seams follow the three modeled panes.
+Bronze tones, trim sections and spacing are estimates. The three entrance
+grades use the 5_7 terrain tile.
 Keep the existing colliders, far shape and 208.15 m tip above the local
 datum. No reference imagery is embedded.
 Run blender -b -t 1 --python-exit-code 1 -P scripts/blender/gen_hero_gfc_tower.py
@@ -51,6 +53,49 @@ def drum(t, wall, x, y):
     t.metal.face([arc(2.12, i, 2.65) for i in range(5, -6, -1)], 0x61594D)
     for j in range(-4, 5):
         t.metal.rod(arc(2.06, j, .12), arc(2.06, j, 2.68), .069, 0xC5BAA8)
+
+
+def canopy_trim(t, wall, x, h):
+    """Fold the bronze edging back into the three inclined panes."""
+    def at(u, y, d):
+        return wall.at(x+u, h+y, d)
+
+    def depth(y):
+        return .25+(y-.40)*2.30/2.02
+
+    # Ribs close the 7 cm open joints and frame the outer edges. Their feet
+    # sit inside the flat canopy. Cap each raised nose at the existing rod.
+    for u in [-5.19, -1.775, 1.775, 5.19]:
+        def section(y):
+            d = depth(y)
+            return at(u-.09, y, d-.012), at(u, y, d+.14), at(u+.09, y, d-.012)
+
+        a, b, c = section(.43)
+        p, q, r = section(2.42)
+        t.metal.face([a, b, q, p], 0x68554B, 0xA78662)
+        t.metal.face([b, c, r, q], 0x937450, 0xD2BD9D)
+        t.metal.face([p, q, r], 0xCCB797)
+
+    # The lower fold starts behind the glass. As the pane slopes towards
+    # the street it meets the upper edge of each horizontal blade too.
+    for y in [1.26, 1.94]:
+        top = y+.10
+        d = depth(top)-.012
+        a, b = at(-5.19, y, depth(y)-.012), at(5.19, y, depth(y)-.012)
+        p, q = at(-5.19, y, d), at(5.19, y, d)
+        t.metal.face([a, b, q, p], 0x584738, 0x8B7052)
+        t.metal.face([p, q, at(5.19, top, d), at(-5.19, top, d)], 0x91704E, 0xD7C09A)
+
+    # A turned edge on the canopy, short of the seven projecting beams.
+    def rail(u):
+        return at(u, .319, 5.426), at(u, .392, 5.514), at(u, .461, 5.426)
+
+    a, b, c = rail(-5.49)
+    p, q, r = rail(5.49)
+    t.metal.face([a, p, q, b], 0x635245, 0xAD8C65)
+    t.metal.face([b, q, r, c], 0xDBC8A5, 0xA68D71)
+    t.metal.face([a, b, c], 0xB69B77)
+    t.metal.face([r, q, p], 0xB69B77)
 
 
 def vestibule(t, wall, x, y):
@@ -99,6 +144,8 @@ def vestibule(t, wall, x, y):
         t.glass.face(p, 0x617E86, 0xA3B3B6)
         t.metal.face(p[::-1], 0x84979D)
         t.metal.rod(p[2], p[3], .073, TRIM)
+    if wall.side == 'N':
+        canopy_trim(t, wall, x, h)
 
 
 def portal(t, wall, floor, bays):

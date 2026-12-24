@@ -1,0 +1,19 @@
+{
+  "id": "bundang-1784",
+  "kind": "landmark",
+  "name": "Bundang 1784 office tower (분당 1784 사옥)",
+  "files": [
+    "models/heroes/bundang-1784.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.105221,
+    37.358881
+  ],
+  "notes": "Original Blender model. Height of 135 m and site outline from Overture Maps (ODbL). Roof garden wing, solar rows, raised plant square, landing pad, blue solar field and the position of the tower inside the site follow Esri World Imagery (viewed only, no pixels copied), corrected for the lean of the roof. Design House reports the same height, form and curtain wall as the older tower, louvres between two glass layers and achromatic metal (https://design.co.kr/article/161508/). 28 floors above ground (https://www.etoday.co.kr/news/view/2123860). Window bays, louvre positions, lobby, columns, link, canopies, east wing height and lighting are estimates; no facade photograph could be opened. No sign or logo is included."
+}

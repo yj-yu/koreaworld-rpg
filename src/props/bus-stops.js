@@ -12,8 +12,8 @@ export { stopAnchors, placeBusStops };
 
 export const CANOPY_DX = 2;
 const MAX_SHELTERS = 160; // 반경 420 m 안 간선 정류장 상한 (도심 최대 약 60곳)
-const POOL_SCALE = [SHELTER_LEN * 0.45, SHELTER_DEPTH * 0.4];
-const POOL_PTS = [-1, 0, 1].flatMap(u => [-1, 0, 1].map(v => [u, v]));
+const POOL_SCALE = [SHELTER_LEN * 0.6, SHELTER_DEPTH * 1.1]; // out to the kerb: the roof strips hang 2.5 m up and spill past the canopy
+const POOL_PTS = [-.75, 0, .75].flatMap(u => [-.4, 0, .4].map(v => [u, v]));
 
 export function buildShelterGeometry(TM = getTrafficMeta()) {
   if (!TM.shelterSpecs) return new THREE.BoxGeometry(1, 1, 1);
@@ -118,7 +118,13 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     if (pk !== placedKey) { placedKey = pk; scene.userData.xsP = fit.placed.map(p => ({ x: p.x, z: p.z, tx: p.f.tx, tz: p.f.tz })); scene.userData.xsPV = (scene.userData.xsPV | 0) + 1; }
     // Seoul shelters (placed by the worker) for the people waiting there too, same shape (road direction from the shelter yaw)
     const md0 = (scene.userData.md || []).filter(m => Math.hypot(m.x - x, m.z - z) < Math.min(radius, 300)), sk = placed.slice(0, nCity).concat(md0).map(p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(';');
-    if (sk !== cityKey) { cityKey = sk; scene.userData.xsS = placed.slice(0, nCity).map(p => ({ x: p.x, z: p.z, tx: Math.cos(p.yaw), tz: -Math.sin(p.yaw) })).concat(md0); scene.userData.xsSV = (scene.userData.xsSV | 0) + 1; }
+    if (sk !== cityKey) { cityKey = sk; scene.userData.xsS = placed.slice(0, nCity).map(p => ({ name: p.name, x: p.x, z: p.z, tx: Math.cos(p.yaw), tz: -Math.sin(p.yaw) })).concat(md0); scene.userData.xsSV = (scene.userData.xsSV | 0) + 1; }
+    // Stand on the pavement that is drawn. The placement takes the lowest terrain under the 8 m footprint, which buried the bench and the
+    // display up to 28 cm on a slope. The low end stays within 10 cm of the ground; the posts reach 45 cm down.
+    for (const p of placed) {
+      const at = o => coll?.sidewalkAt?.(p.x + o * Math.cos(p.yaw), p.z - o * Math.sin(p.yaw), 2) ?? NaN, lo = Math.min(at(-3.5), at(0), at(3.5), at(SIGN_DX));
+      if (Math.abs(lo - p.y) < .6) p.y = Math.min(at(0), lo + .1);
+    }
     // 중앙버스전용차로 정류소(public/props-ext/median-stops.js가 scene.userData.md로 넘김): 실측 승강장 위라 자리를 다시 맞추지 않는다
     for (const m of md0) if (streamer.hasTerrainAt(m.x, m.z)) placed.push({ name: '', c: 1, x: m.x, z: m.z, sx: m.x + m.tx * SIGN_DX, sz: m.z + m.tz * SIGN_DX, y: coll.surfaceAt(m.x, m.z, heightAt(m.x, m.z) + .5), yaw: Math.atan2(-m.tz, m.tx), flipped: false });
     if (placed.length > maxCount) placed.length = maxCount;
@@ -126,7 +132,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     placed.forEach((p, i) => {
       shelters.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
       const pm = lowSpec ? null : tiltPool(p.x, p.z, p.yaw, 1, SIDEWALK_LIFT[p.c], POOL_SCALE[0], POOL_SCALE[1], POOL_PTS, 0.08, 0.03);
-      if (pm) pools.setMatrixAt(poolCount++, pm);
+      if (pm) pm.elements[13] = p.y + .05, pools.setMatrixAt(poolCount++, pm);
     });
     shelters.count = placed.length; pools.count = poolCount;
     shelters.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;

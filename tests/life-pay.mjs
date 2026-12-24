@@ -216,3 +216,15 @@ console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} wo
 { const own = { uuid: 'o1', age: 50, occupation: '도소매 가게 사장', district: '마포구' }, r = workPay(own, 10, [[20, 30]], true, 4);
   assert.equal(r.won, Math.round(10 * r.rate / 10) * 10); assert.equal(r.nh, 0); assert.equal(r.ot, 0); assert.equal(r.hol, false); assert.ok(!/50 %|가산/.test(r.t));
   console.log('shop owner no premium OK'); }
+// 월급은 직업을 따른다: 나이와 성별이 같아도 변호사, 사무원, 경비원이 다르다. 직업 비는 월급에 한 번만 들어간다
+{ const { payOf, jobPayK } = await import('../public/god/body.js'), { occOf, OCC_MEAN, OCC_BASE } = await import('../public/lib/kr-wage.js');
+  const at = (occupation, age = 52, sex = '남자') => ({ uuid: 'oc-' + occupation, age, sex, occupation, district: '마포구' });
+  const [law, desk, guard] = ['변호사', '법무 사무원', '아파트 경비원'].map(o => payOf(at(o)));
+  assert.ok(law > desk && desk > guard * 1.5, [law, desk, guard].join(' '));
+  assert.equal(jobPayK(at('회사원')), 1); assert.equal(jobPayK(at('제조 단순노무')), 1); assert.equal(jobPayK(at('도소매 가게 사장')), 1); assert.equal(jobPayK(at('농림어업 숙련 종사자')), 1);
+  assert.equal(hourly(at('변호사')), Math.round(law * 1e4 / 209 / 10) * 10, 'the occupation ratio counts once');
+  const jobs = JSON.parse(fs.readFileSync(new URL('../public/data/npc/ko-personas-tables.json', import.meta.url), 'utf8'));
+  jobs.kscoSido[0].forEach((row, sx) => { const mean = row.reduce((s, w, i) => s + w * OCC_MEAN[jobs.ksco[i]], 0) / row.reduce((a, b) => a + b); assert.ok(Math.abs(mean - OCC_BASE[sx ? 'f' : 'm']) < 1, 'base ' + mean); });
+  for (const [o, k] of [['그 외 금융 사무원', '사무'], ['영업 관련 관리자', '관리자'], ['그 외 일반 영업원', '판매'], ['건물 청소원', '단순노무'], ['웹 프로그래머', '전문가'], ['승용차 및 승합차 운전원', '장치조작'], ['바텐더', '서비스'], ['컴퓨터 설치 및 수리원', '기능원']]) assert.equal(occOf(o), k, o);
+  assert.equal(payOf({ uuid: 'st', age: 26, occupation: '학생', district: '마포구' }), payOf({ uuid: 'st', age: 23, occupation: '학생', district: '마포구' }), 'a student of 26 has the same allowance');
+  console.log('occupation pay OK', law, desk, guard); }

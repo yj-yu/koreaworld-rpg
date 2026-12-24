@@ -6,6 +6,8 @@
 //     above the ground (posts, stalls, low canopies; signs and arches high over the road stay): the piece is folded away
 //   - a post that stays (taller than 2 m, under 0.7 m wide, standing on the ground) gets a small solid collider
 //   The simple cafe tables among the pieces are replaced by proper ones, whole sets at a time (cafe-terraces.js).
+//   What stands on the pavement at the shop doors of the model (planter boxes, stools, the new cafe sets) is listed in
+//   scene.userData.streetGoods, so that air conditioners and shop tables (shop-ac.js) do not stand in it.
 //   Pieces larger than 20 m across are left alone (a whole welded canopy is not cut in half).
 // Out of the main bundle (public/props-ext, loaded by sign-extras.js); it polls the hero landmark group every 2 s.
 import { drawSets, findSets, settle } from './cafe-terraces.js';
@@ -13,6 +15,7 @@ const NAME = /^lm-near-.*-street$/, MAXW = 20, LOW = 4.5;
 
 export function createStreetClear({ THREE }, scene) {
   const G = () => globalThis.__game, active = new Map(), stats = scene.userData.streetClear = {};
+  const goods = scene.userData.streetGoods = { v: 0, by: new Map() };
   let root = null, dead = 0;
   const v = new THREE.Vector3();
   // Pieces on the same stall often ask about the same few metres of
@@ -104,7 +107,7 @@ export function createStreetClear({ THREE }, scene) {
     if (!under()) return false;
     let cut = 0, kept = 0;
     const boxes = [], seen = new Set(), roads = new Map();
-    const parts = [], terraces = [], lamps = lampParts();
+    const parts = [], terraces = [], low = [], lamps = lampParts();
     for (const m of meshes) {
       const P = m.geometry.attributes.position, I = m.geometry.index, n = P.count, par = new Int32Array(n);
       // Large GLBs can have a single mesh spanning an entire market.
@@ -138,6 +141,7 @@ export function createStreetClear({ THREE }, scene) {
         if (w > MAXW || !Number.isFinite(gy)) continue;
         lamps.collect(b, x, z, drop, r);
         if (b[1] - gy < LOW && onCar(st, roads, x, z)) { drop.add(r); continue; }
+        if (w > .25 && w < 2.6 && b[4] - b[1] > .2 && b[4] - b[1] < 1.4 && b[1] - gy < .3) low.push([drop, r, [x, z, (b[3] - b[0]) / 2, (b[5] - b[2]) / 2, 0]]);
         // one collider per post (a post is often several pieces: shaft, collar, lamp arm)
         const key = Math.round(x * 3) + ',' + Math.round(z * 3);
         if (b[4] - b[1] > 2 && w < .7 && b[1] - gy < .5 && !seen.has(key)) {
@@ -148,6 +152,7 @@ export function createStreetClear({ THREE }, scene) {
       }
       const paint = m.geometry.attributes.color, sets = paint ? yield* findSets(bb, i => [paint.getX(i), paint.getY(i), paint.getZ(i)]) : [];
       for (const s of sets) {
+        yield;
         const at = drop.has(s.post) ? null : settle(s, st.collider, g.heightAt);
         if (at) terraces.push(at);
         for (const r of s.roots) drop.add(r);
@@ -195,6 +200,7 @@ export function createStreetClear({ THREE }, scene) {
       entry.collider.addExtra(boxes);
       entry.boxes = boxes;
     }
+    goods.by.set(o, [...low.filter(([drop, r]) => !drop.has(r)).map(q => q[2]), ...terraces.map(s => [s.x, s.z, .45, .95, s.yaw])]); goods.v++;
     if (terraces.length) entry.terraces = drawSets(THREE, scene, terraces);
     stats[o.name] = { cut, posts: kept };
     if (terraces.length) stats[o.name].terraces = terraces.length;
@@ -209,6 +215,7 @@ export function createStreetClear({ THREE }, scene) {
   function release(o, entry) {
     if (entry.boxes) entry.collider.removeExtra(entry.boxes);
     entry.terraces?.dispose();
+    if (goods.by.delete(o)) goods.v++;
     active.delete(o);
     delete stats[o.name];
   }

@@ -1,0 +1,19 @@
+{
+  "id": "suwon-museum-of-art",
+  "kind": "landmark",
+  "name": "Suwon Museum of Art (수원시립미술관)",
+  "files": [
+    "models/heroes/suwon-museum-of-art.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.015766,
+    37.282739
+  ],
+  "notes": "Original Blender model. Outline follows the mapped building in Overture Maps and OpenStreetMap (ODbL). The roof follows Esri World Imagery, viewed only: planted roof plots with pale rims and gravel patches, glazed joints between them, the open court strip behind, the stair slot at the west front and the line of the slanting passage. Bravo My Life reports two floors, a front 75 m wide, exposed concrete cast in pine boards, full-height glass in the lower wall, a passage with two leaning walls, three entrances and outside steps to a roof garden (https://bravo.etoday.co.kr/view/atc_view/14440). Kyeonggi Ilbo reports dark grey board-marked concrete, a slanting curved roof edge after hanok eaves, wide front glazing and a sloping way from the plaza to the open roof (https://kyeonggi.com/article/201510120739507). No ground photograph could be opened: heights, the rise of the eave line, the window layout and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_suwon_museum_of_art.py with three vertex-coloured finishes, no copied imagery, artworks or logos."
+}

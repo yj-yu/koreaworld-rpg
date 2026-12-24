@@ -36,9 +36,13 @@ export function mergeJson(base, main, branch, conflicts = [], path = '') {
 export function mergeJsonText(base, main, branch) {
   const conflicts = [], indent = main.startsWith('{\n  ') ? 2 : 0;
   const write = value => JSON.stringify(value, null, indent) + (main.endsWith('\n') ? '\n' : '');
-  const parsed = parseExact(main);
+  // With several common ancestors git hands over a base that it merged itself, conflict marks and all.
+  // A side that is not JSON is a conflict for a person, like any other, and must not stop the caller.
+  let parsed, old, mine;
+  try { parsed = parseExact(main); old = parseExact(base); mine = parseExact(branch); }
+  catch { return { conflicts: ['(one side is not readable as JSON)'] }; }
   if (write(parsed) !== main) return { conflicts: ['(this file has a layout of its own)'] };
-  const merged = mergeJson(parseExact(base), parsed, parseExact(branch), conflicts);
+  const merged = mergeJson(old, parsed, mine, conflicts);
   return { conflicts, text: write(merged) };
 }
 

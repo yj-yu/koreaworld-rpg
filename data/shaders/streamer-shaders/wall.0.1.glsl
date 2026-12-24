@@ -108,7 +108,7 @@ vec3 r12Rg(vec3 c,int sd,float by,out int a){\
 a=0;\
 vec2 p=floor(vR01W.xz/100.);\
 if(p.x>-194.&&p.x<188.&&p.y>-150.&&p.y<163.)return c;\
-float rb=(c.r-c.b)/max(c.r+c.g+c.b,1e-4),h=t45Sample(sd,-29,-31),g=t45Sample(sd,-37,-41);\
+float rb=(c.r-c.b)/max(c.r+c.g+c.b,1e-4);if(rb<.125&&rb>=-.075)return c;float h=t45Sample(sd,-29,-31),g=t45Sample(sd,-37,-41);\
 int i=int(g*8.);\
 if(rb>=.125){\
 if(p.x>1633.&&p.x<2067.&&p.y>2403.&&p.y<2870.&&h<.7&&by>18.+t45Sample(sd,-43,-47)*20.){\

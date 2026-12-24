@@ -49,6 +49,10 @@ step(70, .1); assert.ok(light.distance > 0 && light.distance < 1);
 lights.glow = 1;
 step(70, .02); assert.equal(light.decay, -1); assert.equal(light.map, glow.target.texture); assert.ok(light.intensity > 1);
 assert.equal(glow.shade.tiles.size, 0, 'nothing kept overnight');
+// The night light comes from the moon, high in the sky or not: the lamps keep the slot.
+game.env = { tod: 'night' };
+step(70, .6); assert.equal(light.decay, -1); assert.ok(light.intensity > 1);
+delete game.env;
 // With shadow maps the slot is never used for this.
 sun.castShadow = renderer.shadowMap.enabled = true;
 step(70, .6); assert.equal(light.decay, -1);

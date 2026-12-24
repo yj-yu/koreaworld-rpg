@@ -9,11 +9,13 @@ References for dimensions, identity and appearance (no images or logos copied):
   https://www.kyobotower.co.kr/intro (April 2003, 25 floors, TPC-RED brick)
   https://www.kyobotower.co.kr/images/main/kyobo-main-day.webp
   https://www.kyobotower.co.kr/images/main/kyobo-main-night.webp
+  https://www.botta.ch/en/SPAZI%20DEL%20LAVORO?idx=13 (three-storey base and lobby)
+  https://architecture-tour.com/world/korea/kyobo-book-center-gangnam/ (entrance gallery)
 
 The two measured footprints are regularized inside the original 48.8 x 62.4 m
 collision envelope. Local +X faces Gangnam-daero, -Z faces Sapyeong-daero.
 Keep the landmark's existing +0.365 rad rotation. Window spacing, grade,
-bridge and illumination are estimates. The poem and sign art are original.
+entry steps, bridge and illumination are estimates. The poem and sign art are original.
 """
 import math
 from pathlib import Path
@@ -239,10 +241,86 @@ def lobby_doors(p, y, floor):
     face(LIGHT,p,-1.298,1.298,y+3.04,.625,.61,'name')
 
 
+def podium(side):
+    """Stone steps between the original striped piers, inside the collision box."""
+    east = side>0
+    if east:
+        back,front,extent,base,level,finish = 13.7,24.3,20,.46,1.94,'grey'
+    else:
+        back,front,extent,base,level,finish = -24.4,24.4,31.2,-4,.52,'basalt'
+    low,high = (base,base),(level,level)
+
+    # Each point is (outward distance, height, southward offset).
+    def panel(points,normal,key):
+        STEEL.panel([(side*d,y,z) for d,y,z in points],normal,key)
+
+    def wall(a,b,u,v,bottom,top,key,sign=side):
+        panel([(u,bottom[0],a),(v,bottom[1],b),(v,top[1],b),(u,top[0],a)],
+              (sign,0,0),key)
+
+    def tread(a,b,u,v,l,r,h,key):
+        panel([(u,h[0],a),(v,h[1],b),(r,h[1],b),(l,h[0],a)],UP,key)
+
+    def cheek(z,d,e,y,sign):
+        panel([(d,y,z),(e,y,z),(e,level,z),(d,level,z)],(0,0,sign),finish)
+
+    def flat(a,b):
+        wall(a,b,front,front,low,high,finish)
+        tread(a,b,front,front,back,back,high,finish)
+
+    def flight(a,b,left,right,grade,count,going,pier=False):
+        previous = low
+        if left<front:
+            cheek(a,front,left,base,1)
+        if right<front:
+            cheek(b,front,right,base,-1)
+        for i in range(count):
+            u,v = left-i*going,right-i*going
+            landing = i==count-1 or (pier and i==4)
+            h = high if landing else [y+(level-y)*(i+1)/count for y in grade]
+            nose = [y-.036 for y in h]
+            wall(a,b,u,v,previous,nose,finish if pier and landing else 'grey')
+            wall(a,b,u,v,nose,h,'basalt')
+            l,r = (back,back) if landing else (u-going,v-going)
+            tread(a,b,u,v,l,r,h,finish if landing else 'stone')
+            if landing:
+                break
+            # Fan the exposed side panels from the upper corner. Each
+            # shares the next step edge even after position quantization.
+            for k,z,d,e,start,sign in [(0,a,u,l,left,1),(1,b,v,r,right,-1)]:
+                first = 0 if east or abs(z)==4.92 else 4
+                if i>=first:
+                    following = grade[k]+(level-grade[k])*(i+2)/count
+                    panel([(start-first*going,level,z),(d,h[k],z),
+                           (e,h[k],z),(e,following,z)],(0,0,sign),finish)
+            previous = h
+
+    wall(-extent,extent,back,back,low,high,finish,-side)
+    panel([(back,base,-extent),(back,base,extent),
+           (front,base,extent),(front,base,-extent)],(0,-1,0),finish)
+    for s in (-1,1):
+        cheek(s*extent,back,front,base,s)
+    flat(-extent,-4.92)
+    flat(4.92,extent)
+    # Approximate flights fitted to height_4_6.bin after the .365 rad yaw.
+    # On Gangnam-daero the south flight follows the sloping pavement.
+    if east:
+        flat(-2.4,-.74)
+        flat(.74,2.4)
+        flight(-4.92,-2.4,front,front,(1.58,1.49),3,.36)
+        flight(-.74,.74,front,front,(1.525,1.525),3,.36)
+        flight(2.4,4.92,23.06,front,(1.05,1.05),5,.32)
+    else:
+        # Four full-width treads below the two piers, then three openings.
+        cuts = (-4.92,-2.4,-.74,.74,2.4,4.92)
+        grades = (-.985,-1.02,-1.01,-1,-.993,-.922)
+        for i in range(5):
+            flight(cuts[i],cuts[i+1],front,front,grades[i:i+2],9,.30,pier=i%2==1)
+
+
 def entrance():
-    STEEL.box(0,-4,0,48.8,4.52,62.4,'basalt')
-    # The east pavement sits about 1.8 m above the centre in the live DEM.
-    STEEL.box(19,.46,0,10.6,1.48,40,'grey')
+    for side in (-1,1):
+        podium(side)
     STEEL.box(0,.47,0,35.12,6.76,58.30,'navy')
     for sign in (-1,1):
         p = frame(17.7*sign,0,sign*math.pi/2)

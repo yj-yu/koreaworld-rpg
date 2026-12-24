@@ -8,9 +8,12 @@
 //   along the riverside motor roads, and a hump lay across one of their lanes.
 //   Drawing: one instanced mesh, a 9 by 3 cell curved strip, its ends run out to the gutter, whose stripes come from the shader (no texture), +1 draw call within R.
 //   Visual only: cars and walkers pass over it as before (simplification).
+//   After dark it takes the same street light as the road's own paint, and snow lies on it as on the road (before, it was a black slab at
+//   night and bare paint in a snowed up street).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash } from './alley-life.js';
 import { inZone } from './school-zone.js';
+import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
 const R = 260, MAX = 500, LEN = 3.6, H = .1;
 // hump spots along one way: [[x, z, ux, uz]], u = way direction; zoneAt(x, z) true inside a school zone
 export function humpSpots(w, zoneAt, seed) {
@@ -52,16 +55,16 @@ function humpGeometry(THREE) {
 
 export function createSpeedHumps({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D();
-  let Z = [], mesh = null, key = '', dead = 0;
-  fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { Z = a || []; per.clear(); key = ''; }, () => {});
+  let Z = null, mesh = null, key = '', dead = 0;
+  fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { Z = a || []; per.clear(); key = ''; }, () => { Z = []; });
   const zoneAt = (x, z) => Z.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z));
-  // humps of one chunk: [[x, y, z, yaw, width]] or null
+  // humps of one chunk: [[x, y, z, yaw, width]] or null while not known. School zone markings keep off them
   function chunkHumps(tx, tz) {
     if (G().streamer.korea?.north?.owns(tx, tz)) return [];
     const k = tx + ',' + tz;
     if (per.has(k)) return per.get(k);
     const g = G(), st = g.streamer, coll = st.collider;
-    if (!st.isChunkLoaded?.(tx, tz)) return null;
+    if (!Z || !st.isChunkLoaded?.(tx, tz)) return null;
     const ways = st.roadsOfChunk(tx, tz) || [], out = [];
     for (const w of ways) {
       const p0 = w.pts?.[0];
@@ -87,15 +90,17 @@ export function createSpeedHumps({ THREE }, scene) {
     per.set(k, out);
     return out;
   }
+  scene.userData.speedHumpRows = chunkHumps;
   function rebuild(px, pz) {
     if (!mesh) {
       const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       mat.onBeforeCompile = s => {
+        s.uniforms.uFill = groundFill; s.uniforms.uSnow = groundSnow;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vHu;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvHu = vec2(uv.x * length(instanceMatrix[0].xyz), uv.y * ' + LEN.toFixed(1) + ');');
         // yellow and white bands 0.45 m wide at 45 degrees, worn through to the asphalt in soft patches
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHu;\nfloat hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat hn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1., 0.)), f.x), mix(hh(i + vec2(0., 1.)), hh(i + 1.), f.x), f.y); }').replace('#include <color_fragment>', '#include <color_fragment>\nfloat bs = (vHu.x + vHu.y) / .9, ba = clamp(fwidth(bs), .004, .4);\nvec3 pc = mix(vec3(.72, .72, .68), vec3(.74, .47, .03), smoothstep(-ba, ba, .25 - abs(fract(bs + .25) - .5)));\nfloat wr = .1 + .6 * smoothstep(.5, .78, .5 * hn(vHu * 2.3) + .3 * hn(vHu * 9.) + .2 * hn(vHu * 41.));\ndiffuseColor.rgb = mix(pc, vec3(.13, .13, .135), wr);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHu;\nuniform vec3 uFill;\nuniform float uSnow;\nfloat hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat hn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1., 0.)), f.x), mix(hh(i + vec2(0., 1.)), hh(i + 1.), f.x), f.y); }').replace('#include <color_fragment>', '#include <color_fragment>\nfloat bs = (vHu.x + vHu.y) / .9, ba = clamp(fwidth(bs), .004, .4);\nvec3 pc = mix(vec3(.72, .72, .68), vec3(.74, .47, .03), smoothstep(-ba, ba, .25 - abs(fract(bs + .25) - .5)));\nfloat wr = .1 + .6 * smoothstep(.5, .78, .5 * hn(vHu * 2.3) + .3 * hn(vHu * 9.) + .2 * hn(vHu * 41.));\ndiffuseColor.rgb = mix(pc, vec3(.13, .13, .135), wr);\nfloat lie = .5 * hn(vHu * 1.7) + .3 * hn(vHu * 7.) + .2 * hn(vHu * 33.);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .835, .89) * (.66 + .3 * lie), smoothstep(.5, .66, .7 * lie + .42 * uSnow - .16 * smoothstep(.5, .15, abs(fract(vHu.x / 1.7) - .5))) * smoothstep(0., .08, uSnow));\ntotalEmissiveRadiance += ' + GROUND_NIGHT('diffuseColor.rgb') + ';');
       };
-      mat.customProgramCacheKey = () => 'speed-humps-v2';
+      mat.customProgramCacheKey = () => 'speed-humps-v3';
       mesh = new THREE.InstancedMesh(humpGeometry(THREE), mat, MAX); mesh.name = 'speed-humps'; mesh.frustumCulled = false; mesh.receiveShadow = true;
     }
     let n = 0, cold = false;
@@ -126,6 +131,6 @@ export function createSpeedHumps({ THREE }, scene) {
   }, 1000);
   return {
     get count() { return mesh ? mesh.count : 0; },
-    dispose() { dead = 1; clearInterval(tick); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
+    dispose() { dead = 1; clearInterval(tick); if (scene.userData.speedHumpRows === chunkHumps) delete scene.userData.speedHumpRows; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
   };
 }

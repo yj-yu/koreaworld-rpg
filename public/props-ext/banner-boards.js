@@ -10,39 +10,44 @@
 //   about 10 % of tree pairs, at least 120 m apart (estimate), notices only (no ads).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { restCanvas } from '../lib/canvas-rest.js';
+import { streetLit } from '../app-ext/prop-wear.js';
+import { keepClear } from '../app-ext/keep-clear.js';
 import { boxPool } from './box-pool.js';
 
 const R = 320, RLOW = 160, MAXB = 120, ROWS = 4, SPAN = 6.5, BW = 5.6, BH = .78, Y0 = 2.25, P_END = .12, MIN_D = 180;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-// [text, background, ink]
+// [headline, background, ink, tag on the left end, small line under the headline, key word (from, to: letters of the headline), its colour]
+//   Printed banners (실사 출력 현수막) are seldom one line in one ink: a tag, a key word in a second colour and a small line with the terms. Layouts are estimates.
 export const BANNERS = [
-  ['겨울철 한파 대비 건강수칙을 지켜 주세요', '#1f5fae', '#fff'],
-  ['어린이 보호구역 시속 30km 서행', '#f4c400', '#111'],
-  ['불법 주정차 단속 구간입니다', '#c8231e', '#fff'],
-  ['쓰레기 무단투기 금지 적발 시 과태료 부과', '#fff', '#c8231e'],
-  ['음주운전 한 잔도 안 됩니다', '#18324f', '#ffd400'],
-  ['보이스피싱 의심되면 바로 112', '#fff', '#1f5fae'],
-  ['자전거 탈 때는 안전모 착용', '#2f8f4e', '#fff'],
-  ['주민센터 겨울 문화강좌 수강생 모집', '#fff7e0', '#7a3b00'],
-  ['수학 전문 학원 겨울방학 특강 모집', '#ffffff', '#0b3d91'],
-  ['헬스 PT 신규 등록 상담 환영', '#111', '#ffd400'],
-  ['영어 회화 초급반 새로 개강', '#e8f4ff', '#004c97'],
-  ['태권도 신입 관원 모집 차량 운행', '#fff', '#c8231e'],
-  ['어린이 수영 교실 신규 모집', '#0a8fc9', '#fff'],
-  ['요가 필라테스 신규 회원 모집', '#f3e6f7', '#6a2c7a'],
-  ['중고 가전 가구 매입 출장 상담', '#ffe600', '#111'],
-  ['에어컨 냉장고 수리 출장 서비스', '#fff', '#205a2c'],
-  ['피아노 학원 원생 모집 체험 수업', '#fff', '#a0175a'],
-  ['재활용품 분리배출 요일을 지켜 주세요', '#3c8d3a', '#fff'],
-  ['겨울철 빙판길 미끄럼 주의', '#fff', '#18324f'],
-  ['공사 중 보행자 우회 안내', '#ff8c1a', '#111'],
+  ['겨울철 한파 대비 건강수칙을 지켜 주세요', '#1f5fae', '#fff', '안내', '외출 전 체감온도 확인   따뜻한 물 자주 마시기', 10, 14, '#ffe14d'],
+  ['어린이 보호구역 시속 30km 서행', '#f4c400', '#111', '주의', '아이들이 다니는 길입니다', 12, 16, '#c8161d'],
+  ['불법 주정차 단속 구간입니다', '#c8231e', '#fff', '단속', '횡단보도   소화전   버스정류소   교차로 모퉁이', 0, 6, '#ffe14d'],
+  ['쓰레기 무단투기 금지 적발 시 과태료 부과', '#fff', '#222', '경고', '종량제 봉투에 담아 정해진 시간에 내놓아 주세요', 4, 11, '#d0201c'],
+  ['음주운전 한 잔도 안 됩니다', '#18324f', '#fff', '단속', '술자리에는 대중교통이나 대리운전을 이용합시다', 0, 4, '#ffd400'],
+  ['보이스피싱 의심되면 바로 112', '#fff', '#1b3f7a', '예방', '돈을 보내라는 전화는 먼저 끊고 확인하세요', 14, 17, '#d0201c'],
+  ['자전거 탈 때는 안전모 착용', '#2f8f4e', '#fff', '안전', '밤에는 전조등과 후미등을 켜 주세요', 9, 12, '#ffe14d'],
+  ['주민센터 겨울 문화강좌 수강생 모집', '#fff7e0', '#5a2c00', '모집', '서예   노래   요가   컴퓨터   선착순 접수', 13, 19, '#d0201c'],
+  ['수학 전문 학원 겨울방학 특강 모집', '#ffffff', '#0b3d91', '특강', '초등   중등   고등   소수 정예', 9, 13, '#d0201c'],
+  ['헬스 PT 신규 등록 상담 환영', '#111', '#fff', '모집', '연중무휴   샤워실   주차 가능', 3, 5, '#ffd400'],
+  ['영어 회화 초급반 새로 개강', '#e8f4ff', '#004c97', '개강', '직장인 저녁반   주말반', 6, 9, '#e0561b'],
+  ['태권도 신입 관원 모집 차량 운행', '#fff', '#1a1a1a', '모집', '유치부   초등부   중고등부', 0, 3, '#c8231e'],
+  ['어린이 수영 교실 신규 모집', '#0a8fc9', '#fff', '모집', '반별 6명   온수 수영장', 4, 9, '#ffee5a'],
+  ['요가 필라테스 신규 회원 모집', '#f3e6f7', '#5a2168', '모집', '새벽반   오전반   저녁반', 3, 7, '#c2307c'],
+  ['중고 가전 가구 매입 출장 상담', '#ffe600', '#111', '매입', '냉장고   세탁기   에어컨   사무용 가구', 9, 11, '#d0201c'],
+  ['에어컨 냉장고 수리 출장 서비스', '#fff', '#1d4f8f', '수리', '설치   이전   청소   가스 충전', 8, 10, '#d0201c'],
+  ['피아노 학원 원생 모집 체험 수업', '#fff', '#333', '모집', '유아   초등   성인 취미반', 0, 3, '#a0175a'],
+  ['재활용품 분리배출 요일을 지켜 주세요', '#3c8d3a', '#fff', '안내', '투명 페트병은 따로   상자는 펼쳐서', 5, 9, '#fff04a'],
+  ['겨울철 빙판길 미끄럼 주의', '#fff', '#18324f', '주의', '내 집 앞 눈은 내가 치웁시다', 4, 7, '#1673c4'],
+  ['공사 중 보행자 우회 안내', '#ff8c1a', '#111', '공사', '통행에 불편을 드려 죄송합니다', 9, 11, '#a30f0f'],
 ];
 const CELLS = BANNERS.length, CW = 512, CH = 72;
 // public notices a district office ties between two street trees by a junction (no ads: those go on the designated boards only)
 export const PUBLIC = [0, 1, 2, 3, 4, 5, 6, 17, 18, 19];
 const T_P = .1, T_MIN = 120, T_H = .9, T_Y = 2.9;
 
+// a lamp post stands in the line of a banner: no banner is hung through a post
+export const crosses = (l, x, z, ux, uz, half) => Math.abs((l.x - x) * ux + (l.z - z) * uz) < half && Math.abs((l.z - z) * ux - (l.x - x) * uz) < .5;
 // banners tied between two street trees 5 to 16 m apart, facing the road: [x, z, ux, uz, span, cell] (u along the banner, its front
 //   normal (-uz, ux) looks at the road), plus the trunk distance. trees: [{x, z}], isRoad(x, z). About 10 % of such pairs, at least T_MIN apart (estimate).
 export function treeBanners(trees, isRoad) {
@@ -93,19 +98,32 @@ function atlasTexture(THREE) {
   const cv = document.createElement('canvas'); cv.width = CW * 2; cv.height = CH * Math.ceil(CELLS / 2);
   const x = cv.getContext('2d'), F = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  BANNERS.forEach(([t, bg, ink], k) => {
+  BANNERS.forEach(([t, bg, ink, tag, sub, from, to, hue], k) => {
     const ox = (k & 1) * CW, oy = (k >> 1) * CH;
     x.fillStyle = bg; x.fillRect(ox, oy, CW, CH);
-    x.strokeStyle = ink; x.globalAlpha = .5; x.lineWidth = 3; x.strokeRect(ox + 5, oy + 5, CW - 10, CH - 10); x.globalAlpha = 1;
-    // grommets at the corners where the ties go
-    x.fillStyle = '#888'; for (const [a, b] of [[10, 10], [CW - 10, 10], [10, CH - 10], [CW - 10, CH - 10]]) { x.beginPath(); x.arc(ox + a, oy + b, 3, 0, 7); x.fill(); }
-    x.fillStyle = ink; x.font = 'bold 40px ' + F; x.fillText(t, ox + CW / 2, oy + CH / 2 + 2, CW - 40);
+    // the tag: a block in the ink of the banner at its left end
+    const pale = bg === '#fff' || bg === '#ffffff', tagInk = pale ? '#fff' : bg, tagBg = pale ? hue : ink;
+    x.fillStyle = tagBg; x.fillRect(ox + 16, oy + 8, 74, CH - 16);
+    x.fillStyle = tagInk; x.font = '900 30px ' + F; x.fillText(tag, ox + 53, oy + CH / 2 + 2, 66);
+    // headline with the key word in the second colour, set as one line, narrowed to fit like the print is
+    x.font = '900 35px ' + F; x.textAlign = 'left';
+    const run = [[t.slice(0, from), ink], [t.slice(from, to), hue], [t.slice(to), ink]], wide = run.reduce((n, [q]) => n + x.measureText(q).width, 0), room = CW - 116, k1 = Math.min(1.12, room / wide);
+    x.save(); x.translate(ox + 98 + (room - wide * k1) / 2, oy + 27); x.scale(k1, 1);
+    let at = 0; for (const [q, f] of run) { x.fillStyle = f; x.fillText(q, at, 0); at += x.measureText(q).width; }
+    x.restore(); x.textAlign = 'center';
+    x.fillStyle = ink; x.font = 'bold 16px ' + F; x.fillText(sub, ox + 98 + room / 2, oy + 57, room);
+    // the sticks sewn into both ends, a hem, and the eyelets the ropes go through
+    for (const e of [0, CW - 11]) { x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(ox + e, oy, 11, CH); x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(ox + e + 3, oy, 3, CH); }
+    x.fillStyle = 'rgba(0,0,0,.14)'; x.fillRect(ox, oy + 3, CW, 1); x.fillRect(ox, oy + CH - 4, CW, 1);
+    x.fillStyle = '#777'; for (const [a, b] of [[6, 7], [CW - 6, 7], [6, CH - 7], [CW - 6, CH - 7]]) { x.beginPath(); x.arc(ox + a, oy + b, 3, 0, 7); x.fill(); }
   });
   const tex = restCanvas(new THREE.CanvasTexture(cv)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
 
 export function createBannerBoards({ THREE }, scene) {
+  const clearAt = (coll, x, z, r) => (clear ||= keepClear(scene, coll)).stairs(x, z, r);
+  let clear = null;
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Yax = new THREE.Vector3(0, 1, 0);
   const BM = new Float32Array(MAXB * 16 * 12), BC = new Float32Array(MAXB * 3 * 12);
   let mesh = null, boxes = null, key = '', dead = 0, colls = [];
@@ -157,6 +175,7 @@ export function createBannerBoards({ THREE }, scene) {
       s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING)\nfloat cI = floor(length(instanceMatrix[2].xyz) - .5);\nvMapUv = vec2((mod(cI, 2.) + uv.x) * .5, 1. - (floor(cI / 2.) + 1. - uv.y) / ' + rows.toFixed(1) + ');\n#endif');
     };
     mat.customProgramCacheKey = () => 'banner-boards';
+    streetLit(mat);
     // a banner sags a little between its ties: 8 segments across, middle 4 cm out
     const pg = new THREE.PlaneGeometry(1, 1, 8, 1), pp = pg.attributes.position;
     for (let i = 0; i < pp.count; i++) pp.setZ(i, .04 * Math.cos(pp.getX(i) * Math.PI));
@@ -189,6 +208,8 @@ export function createBannerBoards({ THREE }, scene) {
           const dx = ax - x, dz = az - z, a = dx * ux + dz * uz, b = -dx * uz + dz * ux;
           if (Math.abs(a) < SPAN / 2 + r && Math.abs(b) < r + .3) { blocked = true; break; }
         }
+        // nor over the stairs of a subway exit
+        for (let a = -SPAN / 2; a <= SPAN / 2 && !blocked; a += SPAN / 4) blocked = clearAt(coll, x + ux * a, z + uz * a, .5);
         if (blocked) continue;
         placed.push([x, z]);
         const top = Y0 + ROWS * (BH + .1) + .15;
@@ -218,7 +239,7 @@ export function createBannerBoards({ THREE }, scene) {
       !north?.owns(Math.floor(t.x / 500), Math.floor(t.z / 500)));
     let nt = 0;
     for (const [x, z, ux, uz, span, c, bd] of treeBanners(near, (a, b) => coll.kindAt(a, b) === 1 && !(coll.sidewalkAt(a, b) > -1e8))) {
-      if (placed.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 3600) || n + 2 > MAXB * ROWS * 2 || nb + 4 > MAXB * 12) continue;
+      if (placed.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 3600) || (g.streetlights?.lamps || []).some(l => crosses(l, x, z, ux, uz, bd / 2)) || n + 2 > MAXB * ROWS * 2 || nb + 4 > MAXB * 12) continue;
       const y = g.heightAt(x, z), cy = y + T_Y, yaw = Math.atan2(ux, uz);
       if (!(y > -1e3)) continue;
       for (const f of [1, -1]) {
@@ -246,7 +267,7 @@ export function createBannerBoards({ THREE }, scene) {
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.roadsOfChunk || !sr.collider?.kindAt || !g.heightAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
-    const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3);
+    const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3) + ',' + (g.streetlights?.version || 0); // the posts
     if (k === key) return;
     key = k;
     if (!rebuild(P.x, P.z)) key = '';

@@ -955,7 +955,7 @@ const ARCHETYPES = {
 
 // ============================================================================
 // 16 Major Regional Korean Civic, Heritage & Flagship University Sites
-// (5 Historic Cathedrals + 5 Open-Port Modern Brick Halls + 8 University Gate Plazas)
+// (5 Historic Cathedrals + 5 Open-Port Modern Brick Halls + 7 University Gate Plazas)
 // ============================================================================
 
 const CIVIC_CAMPUS_SITES = [
@@ -1058,20 +1058,7 @@ const CIVIC_CAMPUS_SITES = [
     scale: 1.08,
   },
 
-  // --- Flagship Regional University Gate Plazas (8) ---
-  {
-    category: 'univ_gate',
-    id: 'daejeon-kaist-main-gate',
-    variant: 'univ_gate',
-    name: '대전 카이스트 정문 광장',
-    enName: 'KAIST Main Gate Plaza, Daejeon',
-    gu: '대전 유성구',
-    enGu: 'Yuseong-gu, Daejeon',
-    lat: 36.3702,
-    lon: 127.3627,
-    ry: 0.62,
-    scale: 1.02,
-  },
+  // --- Flagship Regional University Gate Plazas (7) ---
   {
     category: 'univ_gate',
     id: 'busan-pnu-main-gate',

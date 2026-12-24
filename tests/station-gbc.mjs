@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { Raycaster, Scene } from 'three';
 import { inspectGlb } from '../public/contribute/asset-checks.mjs';
-import { decodeChunk, decodeHLOD, decodeTerrainTile, ROOF_PALETTE } from '../src/chunk-format.js';
+import { decodeChunk, decodeHLOD, decodeTerrainTile, encodeTerrainTile, ROOF_PALETTE } from '../src/chunk-format.js';
 import { ChunkCollider, sampleTri } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { WORLD_STATIC } from '../scripts/lib/world-static.mjs';
@@ -34,6 +34,21 @@ const tiles = [5,6].map(n=>{
   const t = yardTile(input);
   assert.ok(input.equals(t.after) && !input.equals(t.before));
   assert.ok(yardTile(t.before).after.equals(input));
+  // Both copies of this seam row cross from the protected footprint to soil.
+  const tile = decodeTerrainTile(Buffer.from(t.after));
+  const at = (x,z) => ((z-tile.z0)*tile.n + x-tile.x0)/tile.cell;
+  const edge = at(7440,5990);
+  assert.deepEqual(Array.from(tile.cover.slice(edge,edge+2)),[0,12]);
+  assert.equal(decodeTerrainTile(t.before).cover[at(7480,5990)],2);
+  const mixed = () => yardTile(Buffer.from(encodeTerrainTile(tile)));
+  tile.cover[edge] = 12;
+  assert.throws(mixed,/mixed terrain/);
+  tile.cover[edge] = 0;
+  tile.cover[edge+1] = 0;
+  assert.throws(mixed,/mixed terrain/);
+  tile.cover[edge+1] = 12;
+  tile.heights[edge] += 1;
+  assert.throws(mixed,/mixed terrain/);
   return t;
 });
 function sampler(key) {

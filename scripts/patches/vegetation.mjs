@@ -24,7 +24,7 @@ const start = terrain[1].indexOf('float gF2=');
 const end = terrain[1].indexOf('vec3 tB=mix(', start);
 assert.ok(start > 0 && end > start);
 const layer = `float gF2=1.-S(.04,.16,length(fwidth(vTrL.xz)));
-if(gF2>.001){
+if(gF2>.001&&grassy){
   float gm=trN(r03(vTrL.xz,8.,1024.)+trN(r03(vTrL.xz,1.9,1024.)+2.)*1.4)*.6+trN(r03(vTrL.xz,15.,1024.)+3.3)*.4;
   nG*=mix(1.,1.-.55*.5+.55*gm,gF2);
 }}}

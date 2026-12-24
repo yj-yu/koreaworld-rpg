@@ -67,6 +67,56 @@ assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attribut
   at(105, 47); assert.deepEqual(seen(), all, 'a part in the box was left out');
 }
 
+const released = new Set();
+// Resting data must not be read during a periodic check. A rebuild waits
+// for both arrays and keeps the last complete shadow until then.
+{
+  await import('../public/lib/geometry-rest.js');
+
+  for (const b of batches) b.material.addEventListener('dispose', () => released.add(b.material));
+  const g = wall.geometry, pos = g.attributes.position, ix = g.index;
+  const data = new THREE.InterleavedBuffer(pos.array, 3);
+  g.setAttribute('position', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  const sleep = a => {
+    const array = a.array;
+    let finish;
+    a._a = null;
+    a._r = { asleep: true, length: array.length, read: () => new Promise(resolve => { finish = () => resolve(array); }) };
+    Object.defineProperty(a, 'array', { configurable: true, get() { assert.ok(a._a, 'synchronous read'); return a._a; } });
+    return () => finish();
+  };
+  const wakePos = sleep(data), wakeIndex = sleep(ix), normal = g.attributes.normal;
+  normal._r = { asleep: true, read() { assert.fail('shadow loaded unrelated data'); } };
+  const tick = () => { for (let i = 0; i < 100; i++) lms.update(); };
+  tick();
+  assert.equal(data._r.loading, undefined);
+  assert.equal(ix._r.loading, undefined);
+  glow.castShadow = true;
+  tick();
+  assert.equal(lms.parts, 2);
+  assert.ok(batches.every(b => b.parent === root));
+  wakePos();
+  await data._r.loading;
+  tick();
+  assert.equal(lms.parts, 2);
+  wakeIndex();
+  await ix._r.loading;
+  await Promise.resolve();
+  tick();
+  assert.equal(lms.parts, 3);
+  assert.equal(glow.castShadow, false);
+  assert.ok(batches.every(b => b.parent === null));
+  assert.equal(released.size, 0);
+  for (const b of batches) assert.ok(root.children.some(o => o.material === b.material), 'retained program for same side');
+  g.setAttribute('position', pos);
+  Object.defineProperty(ix, 'array', { writable: true, value: ix._a });
+  for (const a of [data, ix, normal]) { globalThis.__koopRest.queue.delete(a); delete a._r; }
+  glow.visible = false;
+  tick();
+  assert.equal(lms.parts, 2);
+  delete globalThis.__koopRest;
+}
+
 // A model whose points are rewritten after loading (props set down on the ground) casts from where they are now.
 {
   const p = wall.geometry.attributes.position;
@@ -117,6 +167,7 @@ globalThis.__koopLmShadow = 0;
 lms.update();
 assert.equal(fins.castShadow, true);
 assert.equal(lms.draws, 0);
+assert.equal(released.size, 2, 'materials released when both sides retire');
 delete globalThis.__koopLmShadow;
 near.removeFromParent();
 for (let i = 0; i < 400; i++) lms.update();

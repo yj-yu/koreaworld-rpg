@@ -104,9 +104,12 @@ def sides(p, u, y, v, w, h, d, key, cheeks=None, rear=None):
         end(p, u+sign*w/2, y, v, h, d, cheeks or key, sign)
 
 
+PAVE = .104  # the paving people see lies this far over the terrain
+
+
 def rubber(p, u, v):
-    # Dark caster with a silver axle. Align the contact edge with the side paving.
-    y0 = dy(p, u, v)+.119
+    # Dark castor, standing on the paving. Its fork is behind the skirt.
+    y0 = dy(p, u, v)+PAVE+.093
     points = [(u+.115*sin(i*pi/3), y0+.093*cos(i*pi/3)) for i in range(6)]
     s = 1 if v>0 else -1
     a, b = v+s*.042, v-s*.042
@@ -117,7 +120,30 @@ def rubber(p, u, v):
                       Vector(p((x+xx)/2-u,(y+yy)/2-y0,0))-Vector(p(0,0,0)), 'rubber')
     pts = [p(x,y,a) for x,y in points]
     row.panel(pts, Vector(p(0,0,s))-Vector(p(0,0,0)), 'rubber', uv=[(.5,.5)]*6)
-    front(p, u, y0-.025, a+s*.006, .108, .351-y0, 'caster', s, 'soft')
+
+
+def skirt(p):
+    # Dark skirt round the body. Its lower edge follows the slope, 6 cm
+    # over the paving, so that no cart seems to hover over its wheels.
+    corners = [(-1.02,-.51), (1.02,-.51), (1.02,.51), (-1.02,.51)]
+    for (a,b), (c,d) in zip(corners, corners[1:]+corners[:1]):
+        low = [p(u, dy(p,u,v)+PAVE+.06, v) for u,v in ((a,b),(c,d))]
+        row.panel(low+[p(c,.361,d), p(a,.361,b)],
+                  Vector(p(a+c,0,b+d))-Vector(p(0,0,0)), 'base')
+
+
+def cylinder(p, u, v):
+    # Grey 10 kg LPG cylinder on the work side: body, shoulder, valve guard.
+    y0 = dy(p,u,v)+PAVE-.01
+    rings = [(.15,0), (.15,.5), (.075,.6), (.075,.69)]
+    for j, ((r,y), (q,h)) in enumerate(zip(rings, rings[1:])):
+        for i in range(8):
+            a, b = i*pi/4, (i+1)*pi/4
+            shade = [(.5, .65-.15*(1-cos(t-.9))) for t in (a,b,b,a)]
+            row.panel([p(u+r*sin(a),y0+y,v+r*cos(a)), p(u+r*sin(b),y0+y,v+r*cos(b)),
+                       p(u+q*sin(b),y0+h,v+q*cos(b)), p(u+q*sin(a),y0+h,v+q*cos(a))],
+                      Vector(p(sin((a+b)/2),0,cos((a+b)/2)))-Vector(p(0,0,0)),
+                      'metal' if j == 2 else 'frame', uv=shade, lit='soft', uv2=[(.5,.5)]*4)
 
 
 def pool(p, w, d, mid):
@@ -195,7 +221,9 @@ def cart(i, pos, operating):
     for u in (-.86,.86):
         for v in (-.4,.4):
             rubber(p, u, v)
-    sides(p, 0,.211,0, 2.04,.15,1.02, 'base')
+    skirt(p)
+    if operating or i%14 == 0:
+        cylinder(p, .82 if i%2 else -.82, -.76)
     sides(p, 0,.361,0, 2.119,.49,1.085, steel, 'grille', 'steel0')
     sides(p, 0,.851,0, 2.2,.089,1.16, 'fascia')
     deck(p, 0,.94,0, 2.2,1.16, 'tile', 'soft')

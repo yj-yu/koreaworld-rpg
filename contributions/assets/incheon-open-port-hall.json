@@ -1,0 +1,19 @@
+{
+  "id": "incheon-open-port-hall",
+  "kind": "landmark",
+  "name": "Incheon Open Port Museum (인천 개항박물관)",
+  "files": [
+    "models/heroes/incheon-open-port-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6205489,
+    37.4732888
+  ],
+  "notes": "Original Blender model. Position and ground plan follow the building outline in Overture Maps and OpenStreetMap (ODbL). The building is the former Japan First Bank branch at Sinpo-ro 23beon-gil 89 (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EA%B5%AC)%EC%9D%B8%EC%B2%9C%EC%9D%BC%EB%B3%B8%EC%A0%9C1%EC%9D%80%ED%96%89%EC%A7%80%EC%A0%90, https://encykorea.aks.ac.kr/Article/E0005988), one granite storey of about 212 m2. The front with its arched centre bay, timber doors, barred windows, dentils, balustrade, capped pedestals, dome, round dormers and green downpipes is scaled from public photos (https://tong.visitkorea.or.kr/cms/resource/59/4102059_image2_1.jpg and /33/4056133, viewed only). A photo of the touch model at the door (/53/4102053) shows the hipped roof with a flat top and that a white two storey block shares the plot; Esri World Imagery, viewed only, shows both roofs. Heights, sides, back, windows of the white block and the rear house are estimates (est 1, approxDims, approxFacade). The bank name above the door is left out. Generated via scripts/blender/gen_hero_incheon_open_port_hall.py with three vertex-coloured finishes, no copied imagery or logos."
+}

@@ -15,6 +15,8 @@ function segment([x,z], [ex,ez], width) {
 const shells = {
   T1: { ramp:350, apron:330, floor:[[-449,265,-363,153,54],[-337,198,-224,112,156],[-242,122,-111,67,156],
     [-131,73,10,54,156],[-10,54,131,73,156],[111,67,242,122,156],[224,112,337,198,156],[363,153,449,265,54]] },
+  T2: { ramp:415, apron:400, floor:[[-305,82,305,82,212],[-342,195,-357,555,52],[-398,621,-256,621,156],
+    [-325,-5,-395,-366,70],[322,195,352,555,52],[250,621,383,621,156],[330,-5,418,-372,76]] },
 };
 const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
 function gap(s,x,z) {
@@ -65,12 +67,12 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
     const shell=code==='ICN' && shells[label];
     const core=shell ? w/2 : id ? ({ICN:70,GMP:100,CJU:78,CJJ:64,USN:40,PUS:84,TAE:44,KPO:69,HIN:36}[code]||26) : 0;
     const t = {x,z,u,v,w,id,label,core,ry:Math.atan2(-v,u)};
-    // The elevated approach runs over one entrance at Jeju
-    // and the outer curb at Incheon T2. Use the ground-level walkways.
+    // The elevated approach runs over one entrance at Jeju. Use the
+    // ground-level walkway.
     t.shell=shell;
     t.ramp=shell?.ramp||128;
     t.door=shell?0:id?(code==='CJU'?-1:1)*(w/2+core)/2:0;
-    t.entry=point(t,t.door,label==='T2'?28:41);
+    t.entry=point(t,t.door,41);
     terminals.push(t);
     const ramp = point(t,0,-t.ramp);
     // The bent landmark at Jeju covers everything east of the west concourse.
@@ -97,7 +99,7 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
     }
   }
   terminal(center,span,hero,code==='ICN'?'T1':code,code==='ICN'?1:0);
-  if(code==='ICN') terminal(xz(37.46805,126.43423),520,null,'T2',-1);
+  if(code==='ICN') terminal(xz(37.4670522,126.4351059),520,'incheon-airport-t2','T2',-1);
   if(code==='GMP') terminal(xz(37.56606,126.8007),235,null,'INTL');
   if(code==='PUS') terminal(xz(35.17028,128.94873),166,null,'DOM');
   const area = [...strips,...taxis,...aprons,...floors];

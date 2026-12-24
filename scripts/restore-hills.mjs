@@ -28,6 +28,9 @@ const HILLS = {
     foot: [-8370, -632, -8460, -505, -8568, -365, -8640, -272, -8660, -165, -8570, -62, -8340, 112, -8160, 248, -8020, 352, -7900, 370, -7782, 200, -7640, -10, -7722, -210, -7842, -378, -7942, -464, -8050, -522, -8140, -582, -8280, -655],
   },
   // hills given by a middle and a radius: the lifted ground is the piece joined to the middle where the source stands well above the game
+  // cut: houses get terraces and slopes beside roads are cut back (second batch)
+  // low: from how many metres of gap on the ground is lifted, LOW when left out
+  // off: circles x, z, radius round apartment towers and schools at the foot, which the source lifts as if they were ground: left alone
   ujangsan: { name: '우장산', at: [-11793, 1484, 620] },
   baebongsan: { name: '배봉산', at: [7612, -1686, 360] },
   godeoksan: { name: '고덕산', at: [14976, 245, 620] },
@@ -37,9 +40,22 @@ const HILLS = {
   umyeonsan: { name: '우면산 동쪽 자락', at: [4708, 9651, 560] },
   onsu: { name: '온수동 산자락', at: [-14158, 7616, 640] },
   hangdong: { name: '항동 산자락', at: [-14157, 10352, 520] },
+  // second batch. Names of the tops from Overture peaks and parks (OpenStreetMap); without a mapped name, the place
+  seodal: { name: '서달산 북동 능선 (갯말산, 국립서울현충원)', at: [-150, 7750, 740], cut: 1, off: [272, 7640, 90, -45, 7990, 55, -58, 7874, 20, 237, 7309, 30, 205, 7780, 50, 90, 8080, 70, -240, 8230, 90, -270, 8110, 45] },
+  segok: { name: '세곡공원 언덕 (대모산 남동 자락)', at: [10480, 10690, 480], cut: 1 },
+  chihyeonsan: { name: '치현산 (행주산)', at: [-14230, -1650, 420], cut: 1, off: [-14099, -1788, 15] },
+  gaehwasan: { name: '개화산 북쪽 자락', at: [-15320, -2400, 330], cut: 1 },
+  ilwon: { name: '일원동 북쪽 언덕', at: [10000, 8760, 560], cut: 1 },
+  sangam: { name: '상암 매봉산 (망봉산)', at: [-7430, -680, 320], cut: 1, off: [-7560, -910, 70, -7675, -790, 40, -7470, -930, 75, -7370, -900, 50, -7280, -870, 50] },
+  seoripul: { name: '서리풀공원 서리골', at: [2660, 7690, 330], cut: 1 },
+  choansan: { name: '동초안산', at: [6770, -7600, 360], cut: 1 },
+  iljasan: { name: '일자산 남쪽 능선', at: [15080, 4700, 600], cut: 1 },
+  suseo: { name: '대모산 북동 능선 (수서동)', at: [10760, 9250, 420], cut: 1 },
 };
-for (const q of Object.values(HILLS)) if (q.at) { const [x, z, m] = q.at, f = v => floor(v / 10) * 10; q.box = [f(x - m) - 40, f(z - m) - 40, f(x + m) + 40, f(z + m) + 40]; }
+for (const q of Object.values(HILLS)) if (q.at) { const [x, z, m] = q.at, f = v => floor(v / 10) * 10, X = q.ridge?.filter((_, i) => !(i % 2)) ?? [x], Z = q.ridge?.filter((_, i) => i % 2) ?? [z]; q.box = [f(min(...X) - m) - 40, f(min(...Z) - m) - 40, f(max(...X) + m) + 40, f(max(...Z) + m) + 40]; }
 const segD = (x, z, a, b, c, d) => { const u = c - a, v = d - b, L = u * u + v * v || 1, t = clamp(((x - a) * u + (z - b) * v) / L); return hypot(a + u * t - x, b + v * t - z); };
+/** metres to the middle of a hill, or to its crest line */
+const reach = ({ at, ridge: R }, x, z) => { if (!R) return hypot(x - at[0], z - at[1]); let m = 1e9; for (let i = 2; i < R.length; i += 2) m = min(m, segD(x, z, R[i - 2], R[i - 1], R[i], R[i + 1])); return m; };
 /** metres to the outline P, below 0 inside */
 export const outline = (x, z, P) => { let m = 1e9, c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { m = min(m, segD(x, z, P[j], P[j + 1], P[i], P[i + 1])); if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; } return c ? -m : m; };
 
@@ -66,11 +82,12 @@ print(json.dumps([round(h(x,z)*10) for z in range(b[1],b[3]+1,10) for x in range
 }
 // metres: tree tops and houses lift the source by about this much, so a gap up to here is not a hill
 const LOW = 4;
+const clear = ({ off = [] }, x, z) => { let k = 1; for (let i = 0; i < off.length; i += 3) k *= smooth((hypot(x - off[i], z - off[i + 1]) - off[i + 2]) / 60); return k; };
 /** the profile of a hill: (x, z, old height in m) -> new height in m */
 export function profile(q, d) {
   const [x0, z0, x1] = d.box, nx = (x1 - x0) / 10 + 1, nz = d.h.length / nx, at = (i, j) => d.h[max(0, min(nz - 1, j)) * nx + max(0, min(nx - 1, i))] / 10;
   const soft = (i, j) => { let s = 0, n = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const w = (3 - Math.abs(a)) * (3 - Math.abs(b)); s += at(i + a, j + b) * w; n += w; } return s / n; };
-  if (q.at) return (x, z, old) => { const g = soft(round((x - x0) / 10), round((z - z0) / 10)) - old; return old + max(0, g) * smooth((g - LOW) / 11) * smooth((q.at[2] - hypot(x - q.at[0], z - q.at[1])) / 90); };
+  if (q.at) return (x, z, old) => { const g = soft(round((x - x0) / 10), round((z - z0) / 10)) - old; return old + max(0, g) * smooth((g - (q.low ?? LOW)) / 11) * smooth((q.at[2] - reach(q, x, z)) / 90) * clear(q, x, z); };
   return (x, z, old) => {
     const f = outline(x, z, q.foot); if (f >= 0) return old;
     const t = outline(x, z, q.top), src = soft(round((x - x0) / 10), round((z - z0) / 10)), up = q.height + (t < 0 ? q.swell * smooth(-t / 90) + .5 * sin(x * .021) * cos(z * .017) * smooth(-t / 60) : 0);
@@ -81,7 +98,7 @@ export function profile(q, d) {
 }
 /** the lifted ground joined to the middle of a hill: metres to its edge, below 0 inside; every other lift in G is taken back */
 function piece(G, was, w, q, B) {
-  const n = G.length, on = new Uint8Array(n), up = k => G[k] - was[k] / 10 > .3, S = []; for (let k = 0; k < n; k++) if (up(k) && hypot(B[0] + k % w * 10 - q.at[0], B[1] + floor(k / w) * 10 - q.at[1]) < 150) { on[k] = 1; S.push(k); }
+  const n = G.length, on = new Uint8Array(n), up = k => G[k] - was[k] / 10 > .3, S = []; for (let k = 0; k < n; k++) if (up(k) && reach(q, B[0] + k % w * 10, B[1] + floor(k / w) * 10) < 150) { on[k] = 1; S.push(k); }
   while (S.length) { const k = S.pop(); for (const o of [1, -1, w, -w]) { const m = k + o; if (m >= 0 && m < n && !on[m] && up(m)) { on[m] = 1; S.push(m); } } }
   const D = Float64Array.from(on, v => v ? 1e6 : 0); for (let k = 0; k < n; k++) if (!on[k]) G[k] = was[k] / 10;
   for (let t = 0; t < 2; t++) { const e = t ? -1 : 1; for (let i = 0; i < n; i++) { const k = t ? n - 1 - i : i; for (const [o, l] of [[-e, 10], [-w * e, 10], [(-w - 1) * e, 14.14], [(-w + 1) * e, 14.14]]) if (k + o >= 0 && k + o < n) D[k] = min(D[k], D[k + o] + l); } }
@@ -101,6 +118,19 @@ function benches(q, ground, foot) {
   let steep = 0; for (const [A, B] of S) steep = max(steep, Math.abs(A.h - B.h) / hypot(A.x - B.x, A.z - B.z)); console.log(`[restore-hills] ${S.length} road pieces benched, steepest ${steep.toFixed(2)}`);
   return (x, z, h) => { let s = 0, v = 0, best = 1e9; for (const [A, B, w] of S) { if (Math.abs(A.x - x) > 45 || Math.abs(A.z - z) > 45) continue; const u = B.x - A.x, y = B.z - A.z, t = clamp(((x - A.x) * u + (z - A.z) * y) / (u * u + y * y || 1)), d = max(0, hypot(A.x + u * t - x, A.z + y * t - z) - w); const k = 1 / (d + .5) ** 4; s += k; v += k * (A.h + (B.h - A.h) * t); best = min(best, d); } return best > 26 ? h : h + (v / s - h) * (1 - smooth((best - 7.5) / 18)); };
 }
+/** the grid points under each house: [those that may move, those that stay, as roads do]; off: 0 on a road, 1 away from it */
+function terraces({ box: [x0, z0, x1, z1] }, w, h, edge, off) {
+  const T = [];
+  for (let a = floor(x0 / 500); a <= floor(x1 / 500); a++) for (let c = floor(z0 / 500); c <= floor(z1 / 500); c++) {
+    const F = path.join(DIR, `c_${a}_${c}.bin`); if (!fs.existsSync(F)) continue;
+    for (const { pts: p } of decodeChunk(new Uint8Array(fs.readFileSync(F)).buffer).buildings) {
+      let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (let i = 0; i < p.length; i += 2) { ax = min(ax, p[i]); bx = max(bx, p[i]); az = min(az, p[i + 1]); bz = max(bz, p[i + 1]); }
+      const K = [], S = []; for (let j = max(0, floor((az - z0) / 10)); j <= min(h - 1, floor((bz - z0) / 10) + 1); j++) for (let i = max(0, floor((ax - x0) / 10)); i <= min(w - 1, floor((bx - x0) / 10) + 1); i++) if (outline(x0 + i * 10, z0 + j * 10, p) < 9) (edge[j * w + i] && off[j * w + i] > .4 ? K : S).push(j * w + i);
+      if (K.length) T.push([K, S]);
+    }
+  }
+  return T;
+}
 const files = fs.readdirSync(DIR).filter(f => /^height_-?\d+_-?\d+\.bin$/.test(f)); let total = 0;
 const ovF = path.join(DIR, 'terrain_overview.bin'), ov = fs.readFileSync(ovF), oc = ov.readUInt16LE(6), ox = ov.readFloatLE(8), oz = ov.readFloatLE(12), on = ov.readUInt16LE(16), om = ov.readUInt16LE(18); let ovDirty = false;
 for (const [id, q] of Object.entries(HILLS)) {
@@ -114,6 +144,11 @@ for (const [id, q] of Object.entries(HILLS)) {
   // the edge against high ground that was never shaved: cells beside the piece are filled too, up to the source
   const edge = inside.map((v, k) => v < (q.at ? 0 : -12) || !!q.at && d.h[k] > d.was[k] && [1, 2, 3].some(m => [m, -m, m * w, -m * w].some(o => inside[k + o] < 0)));
   for (let t = 0; t < 12; t++) { for (let k = w + 1; k < E.length - w - 1; k++) if (edge[k]) for (const [o, l] of ROUND) E[k] = max(E[k], q.at && inside[k] >= 0 ? min(d.h[k] / 10, E[k + o] - .62 * l) : E[k + o] - .62 * l); if (t % 4 === 3) for (let k = 0; k < E.length; k++) if (edge[k]) E[k] = bench(B[0] + k % w * 10, B[1] + floor(k / w) * 10, E[k]); }
+  // second batch: houses stand on terraces, and the hill beside a bench or terrace is cut back too, never below the old ground (the first batch keeps what was merged)
+  if (q.cut) for (let r = 0, off = E.map((_, k) => { const f = h => bench(B[0] + k % w * 10, B[1] + floor(k / w) * 10, h); return f(1) - f(0); }), T = terraces(q, w, hw, edge, off); r < 6; r++) {
+    for (const [K, F] of T) { const M = F.length ? F : K; let v = 0; for (const k of M) v += E[k] / M.length; for (const k of K) E[k] = max(v, min(E[k], d.was[k] / 10)); }
+    for (let t = 0; t < 40; t++) for (let i = w + 1; i < E.length - w - 1; i++) { const k = t % 2 ? E.length - 1 - i : i; if (edge[k]) for (const [o, l] of ROUND) E[k] = max(min(E[k], E[k + o] + .62 * l), min(E[k], d.was[k] / 10)); }
+  }
   let n = 0, up = 0, down = 0;
   const put = (b, o, x, z, cover) => {
     const k = x + ',' + z, was = d.was[(z - B[1]) / 10 * w + (x - B[0]) / 10]; if (cover === 3 || b.readInt16LE(o) !== was) return false;

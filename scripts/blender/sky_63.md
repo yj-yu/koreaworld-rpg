@@ -8,6 +8,8 @@
 
 기단과 계단은 외관용으로 충돌 범위 안에 있다. [공식 소개][site]의 실내 이미지는 디자인 참고용이다. 입구의 형태, 기계실, 창별 점등과 반사는 추정이다. 유리의 하늘 반사를 위해 음영 계산용 법선을 위로 기울였다. 사진은 모델에 포함하지 않았다.
 
+[퐁피두센터 한화 설계사][museum]가 밝힌 별관의 약 150m 유리 외벽과 [간삼건축][design]이 설명한 흰색 외관과 야간 조명을 반영했다. [외장 자료][panels]의 대표 패널 폭 1.375m와 곡률 반경 0.8m를 기준으로 게임의 143m 도로변에 104장을 배치했다. 모서리와 중앙의 12장은 오목한 단면을 모델링하고 나머지는 낮과 밤의 명암을 텍스처에 그렸다. 짧은 두 면에 이어지는 패널 수와 별관 뒤편, 본관과 별관 사이 차양의 보와 조명은 추정이다.
+
 ## English
 
 The [railway bridge][rail] and [river bus][bus] views of the [tower][front] show the flared base, recessed spine, two pairs of service bands and open roof mast. The glass tint follows [sunset from Dongjak Bridge][bridge] and the [official photograph][sun]. The [riverside park][park] and [evening][dark] views informed the lit office runs and red corner lights.
@@ -15,6 +17,8 @@ The [railway bridge][rail] and [river bus][bus] views of the [tower][front] show
 The [height reference][height] gives a 249.6 m roof and a 274 m mast. The long edges of the [building][outline] and [upper plan][top] give a rotation of 0.669 radians in game coordinates. The model sits at 37.519811 N, 126.940283 E, about 5 m southeast of the centre of the mapped footprint. This keeps the adjoining shop, an awning and a clear passage. It retains the game's 52 m width. The two northwestern steps and eight southeastern steps follow this terrain.
 
 The skirt and stairs are visual elements inside the collision box. The [official interiors][site] are design references. Entrances, roof plant, occupancy and reflections are estimates. Skyward shading normals help the facades catch the sky. All textures are generated without using the source photos as assets.
+
+[Wilmotte][museum] describes a backlit facade about 150 m long at Centre Pompidou Hanwha. [Gansam][design] describes its white finish and nighttime glow. The model fits 104 panels on the 143 m street elevation using [published panel dimensions][panels] of 1.375 m width and 0.8 m radius. Twelve panels at the corners and centre have concave profiles. The rest use painted highlights and backlighting. Panel counts on the two short returns, the rear elevation, beams and lighting under the connecting canopy are estimates.
 
 지도 참고 / Map reference © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
 ## 재생성 / Rebuild
@@ -43,3 +47,6 @@ node tests/63-building.mjs
 [height]: https://ko.wikipedia.org/wiki/63빌딩
 [outline]: https://www.openstreetmap.org/way/64989671
 [top]: https://www.openstreetmap.org/way/463188395
+[museum]: https://www.wilmotte.com/en/projects/centre-pompidou-x-hanwha-seoul/
+[design]: https://www.gansam.com/news/news.php?category=52&code=news&featured=Y&idx=4429&page=1&ptype=view
+[panels]: https://www.exteriormagazine.co.kr/ExteriorInsight/?bmode=view&idx=173713620

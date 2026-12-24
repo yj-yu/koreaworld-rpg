@@ -135,6 +135,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-22: Thank you for rooting distant tree trunks on slopes and keeping spring blossoms and autumn foliage off pine needles.
 - 2026-12-22: Thank you for keeping pines, zelkovas and ginkgos recognizable as we approach them on the web and PC.
 - 2026-12-22: Thank you for stopping the Sky Suit at thin walls and bridge rails at speed. Pilots can still glide along a wall and land on a roof from above.
+- 2026-12-23: Thank you for bringing the 125 named buildings of the KAIST main campus over from the campus game and setting them on the real ground.
 - 2026-12-23: Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays.
 
 - Main areas: `tests`, `src`, `scripts`, `research/nationsim`
@@ -332,6 +333,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-22: 멀리서 본 나무도 비탈에 뿌리를 내리도록 맞추고 소나무에 봄꽃과 단풍이 나타나는 문제를 고쳐 주셨습니다. 고맙습니다.
 - 2026-12-22: 웹과 PC에서 가까이 다가가도 소나무는 소나무로, 느티나무와 은행나무도 멀리서 본 수종 그대로 보이도록 고쳐 주셔서 감사합니다.
 - 2026-12-22: 스카이 슈트로 빠르게 날 때 얇은 벽과 다리 난간을 뚫는 문제를 고쳐 주셨습니다. 비스듬히 다가가면 벽을 따라 날 수 있고 위에서 내려오면 옥상에 착지할 수 있습니다. 고맙습니다.
+- 2026-12-23: 카이스트 본원의 이름 있는 건물 125개를 캠퍼스 게임에서 옮겨 와 실제 배치와 땅 높이에 맞춰 세워 주셔서 고맙습니다.
 - 2026-12-23: 주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `src`, `scripts`, `research/nationsim`

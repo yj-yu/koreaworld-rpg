@@ -397,6 +397,29 @@ function smoothRiver(n, cover, heights, inlandW, lakeYG, bltM) {
     else if (!R[q] && c * 2 > t && !bltM[q] && SMOOTH_FLOOD.has(cover[q])) { cover[q] = 3; inlandW[q] = 1; heights[q] = Math.min(heights[q], hw / c); }
   }
 }
+// The public elevation tiles hold stray pixels thousands of metres too low (about one z14 tile in five, 8 pixels each). One drew a pit in a
+// hillside, and carveStreams took it for a river bank, which sank the Nakdong at Andong 100 m under its bridge. A sample PIT_DROP dm or more
+// below all but two of its neighbours takes their middle value; repeated for the few pits that touch. Returns the samples filled.
+const PIT_DROP = 200;
+function fillPits(h, n = 256) {
+  let filled = 0;
+  for (let pass = 0, todo = null; pass < 4; pass++) {
+    const fix = [], look = q => {
+      const t = h[q] + PIT_DROP, x = q % n, y = q / n | 0;
+      if (!(x && h[q - 1] > t || x < n - 1 && h[q + 1] > t || y && h[q - n] > t || y < n - 1 && h[q + n] > t)) return;
+      const nb = [];
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && x + a >= 0 && x + a < n && y + b >= 0 && y + b < n) nb.push(h[q + b * n + a]);
+      nb.sort((a, b) => a - b);
+      const m = nb.length >> 1;
+      if (nb[Math.min(2, m - 1)] > t) fix.push(q, Math.round((nb[m - 1] + nb[m]) / 2));
+    };
+    if (todo) todo.forEach(look); else for (let q = 0; q < h.length; q++) { const t = h[q] + PIT_DROP; if (h[q - 1] > t || h[q + 1] > t || h[q - n] > t || h[q + n] > t) look(q); }
+    if (!fix.length) break;
+    todo = new Set();
+    for (let k = 0; k < fix.length; k += 2) { const q = fix[k]; h[q] = fix[k + 1]; filled++; for (const d of [-n - 1, -n, 1 - n, -1, 1, n - 1, n, n + 1]) if (q + d >= 0 && q + d < h.length) todo.add(q + d); }
+  }
+  return filled;
+}
 // Inland rivers and streams sit in a channel below their banks (gpu-a shots-1214-p, Daejeon Daejeoncheon 36.32966,127.42912: the map river and
 // its waterway line drew a wide water slab at road level, since a 10 m DEM does not resolve a 5 m urban channel and the river lowered it 1.1 m only).
 // River cells: cover 3, inland, not a lake (lakes have their own level) and not sea. Bank level per river cell = lowest land height within
@@ -405,7 +428,7 @@ function smoothRiver(n, cover, heights, inlandW, lakeYG, bltM) {
 // water = min(own height, bank - STREAM_DEPTH) (estimate: urban stream embankments are some 3 to 5 m), never raised. River cells under a non-bridge road
 // (half width + 3 m) go back to land at their height before the water pass (riverside roads stay whole; bridges keep the channel under them).
 // Two 3 x 3 minimum passes over river cells level the surface across the channel. roads: [[ax, az, bx, bz, halfWidth]]
-const STREAM_DEPTH = 3, STREAM_SLACK = .3, STREAM_BANK_R = 30, STREAM_ROAD_M = 8;
+const STREAM_DEPTH = 3, STREAM_SLACK = .3, STREAM_BANK_R = 30, STREAM_ROAD_M = 8, STREAM_FALL = 1;
 function carveStreams(n, cell, x0, z0, cover, heights, h0, inlandW, lakeYG, roads = []) {
   const N = n * n, R = new Uint8Array(N);
   for (let q = 0; q < N; q++) R[q] = cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8 ? 1 : 0;
@@ -425,13 +448,14 @@ function carveStreams(n, cell, x0, z0, cover, heights, h0, inlandW, lakeYG, road
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if (a * a + b * b > r2) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue; const p = jj * n + ii; if (!W(p)) B[q] = Math.min(B[q], heights[p]); }
     if (B[q] < 1e8) loc[q] = 1;
   }
-  const dg = STREAM_SLACK * Math.SQRT2;
+  // The lowest level nearby plus a rise per cell: STREAM_SLACK where no bank is near, STREAM_FALL beside a bank. Without it the only
+  // bank within reach of the outer cells under a gorge wall is the wall itself, and the river climbed the cliff (Gossi cave, Yeongwol).
   for (let it = 0; it < 2; it++) {
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (!R[q] || loc[q]) continue; let v = B[q];
-      if (i && R[q - 1]) v = Math.min(v, B[q - 1] + STREAM_SLACK); if (j && R[q - n]) v = Math.min(v, B[q - n] + STREAM_SLACK);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (!R[q]) continue; let v = B[q]; const s = loc[q] ? STREAM_FALL : STREAM_SLACK, dg = s * Math.SQRT2;
+      if (i && R[q - 1]) v = Math.min(v, B[q - 1] + s); if (j && R[q - n]) v = Math.min(v, B[q - n] + s);
       if (i && j && R[q - n - 1]) v = Math.min(v, B[q - n - 1] + dg); if (j && i < n - 1 && R[q - n + 1]) v = Math.min(v, B[q - n + 1] + dg); B[q] = v; }
-    for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) { const q = j * n + i; if (!R[q] || loc[q]) continue; let v = B[q];
-      if (i < n - 1 && R[q + 1]) v = Math.min(v, B[q + 1] + STREAM_SLACK); if (j < n - 1 && R[q + n]) v = Math.min(v, B[q + n] + STREAM_SLACK);
+    for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) { const q = j * n + i; if (!R[q]) continue; let v = B[q]; const s = loc[q] ? STREAM_FALL : STREAM_SLACK, dg = s * Math.SQRT2;
+      if (i < n - 1 && R[q + 1]) v = Math.min(v, B[q + 1] + s); if (j < n - 1 && R[q + n]) v = Math.min(v, B[q + n] + s);
       if (i < n - 1 && j < n - 1 && R[q + n + 1]) v = Math.min(v, B[q + n + 1] + dg); if (i && j < n - 1 && R[q + n - 1]) v = Math.min(v, B[q + n - 1] + dg); B[q] = v; }
   }
   let carved = 0;
@@ -991,6 +1015,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       ctx.clearRect(0, 0, 256, 256); ctx.drawImage(bmp, 0, 0); bmp.close?.();
       const d = ctx.getImageData(0, 0, 256, 256).data, h16 = new Int16Array(65536);
       for (let i = 0, p = 0; i < 65536; i++, p += 4) h16[i] = Mx(-500, Mn(32700, Mr((d[p] * 256 + d[p + 1] + d[p + 2] / 256 - 32768) * 10)));
+      fillPits(h16);
       return lruS(demC, `${z}/${mx}/${my}`, h16, 96);
     } catch (e) { if (e?.name === 'AbortError') throw e; return null; }
   });
@@ -1927,5 +1952,5 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     demMissed: (tx, tz) => demMiss.has(`${tx},${tz}`), demWait,
   };
 }
-return { KOREA_ATLAS_URL, KOREA_OVERVIEW_URL, BUMP_FLAT, BUMP_R, DEM_RETRY_MS, NO_SEOUL_SIGN, JEJU_BOX, krSigns, NO_GLASS, krPublic, missingBuildings, ringRow, scanInside, PED_WAYS, PED_NEAR, pedWay, REGIONAL_BLDG_CAP, computeLakeLevel, clipTriRect, triangulateLakePoly, decodeMVT, lcWarp, SMOOTH_FLOOD, FOLK_GROUND, folkGround, folkLanes, folkYards, terracePads, smoothRiver, STREAM_DEPTH, carveStreams, shoreSand, minorRoadsFill, clearLaneStalls, nodeRoads, roadReach, createKoreaStreamer, BUMP_OFF, BUMP_S, BUMP_H, BUMP_REL, BUMP_M, BUMP_MAX, BUMP_COV, DEM_RETRY_MAX, DEM_PATCHES_URL, DEM_TIMEOUT_MS, JEJU_OLD, JEJU_LOW_H, JEJU_ROOF, PED_W, PED_STEP, PED_MIN, PED_COS, SMOOTH_EDGE, STREAM_SLACK, STREAM_BANK_R, STREAM_ROAD_M, KOREA_WORLD_BOUNDS };
+return { KOREA_ATLAS_URL, KOREA_OVERVIEW_URL, BUMP_FLAT, BUMP_R, DEM_RETRY_MS, NO_SEOUL_SIGN, JEJU_BOX, krSigns, NO_GLASS, krPublic, missingBuildings, ringRow, scanInside, PED_WAYS, PED_NEAR, pedWay, REGIONAL_BLDG_CAP, computeLakeLevel, clipTriRect, triangulateLakePoly, decodeMVT, lcWarp, SMOOTH_FLOOD, FOLK_GROUND, folkGround, folkLanes, folkYards, terracePads, smoothRiver, STREAM_DEPTH, carveStreams, fillPits, shoreSand, minorRoadsFill, clearLaneStalls, nodeRoads, roadReach, createKoreaStreamer, BUMP_OFF, BUMP_S, BUMP_H, BUMP_REL, BUMP_M, BUMP_MAX, BUMP_COV, DEM_RETRY_MAX, DEM_PATCHES_URL, DEM_TIMEOUT_MS, JEJU_OLD, JEJU_LOW_H, JEJU_ROOF, PED_W, PED_STEP, PED_MIN, PED_COS, SMOOTH_EDGE, STREAM_SLACK, STREAM_BANK_R, STREAM_ROAD_M, KOREA_WORLD_BOUNDS };
 }

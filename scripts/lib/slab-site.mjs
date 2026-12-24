@@ -10,7 +10,9 @@ import { heightAt } from '../bake-props.mjs';
 import { fixed, installRetail } from './retail-install.mjs';
 import { hideBuildings } from './hide-buildings.mjs';
 import { markFittedBlock } from './skyline-lots.mjs';
+import { updateArchStorefrontCoverage } from './arch-storefronts.mjs';
 import { isHiddenFootprint } from './carriageway-buildings.mjs';
+import { minAreaRect } from '../../src/footprint-metrics.js';
 
 const read=path=>readFileSync('public/'+path);
 const hash=raw=>createHash('sha256').update(raw).digest('hex');
@@ -96,22 +98,23 @@ export function hideParcels(tile,rows) {
 }
 
 // Give a retired parcel the outline and height of the building that replaced it.
-// rows: [{index, pts, h, k, tint}]. Its far block is added again.
+// rows: [{index, pts, h, k, tint, turned?}]. Its far block is added again.
+// turned lots do not follow the street grid, so their block takes the angle of the walls.
 export function rebuildParcels(tile,rows) {
   const manTxt=read('chunks/manifest.json').toString(), manifest=JSON.parse(manTxt);
   const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file, raw=read(path);
   const {tx,tz,buildings,roads}=decodeChunk(raw), far=manifest.hlod.file, sky=read(far), blocks=decodeHLOD(Uint8Array.from(sky).buffer);
   const before = JSON.stringify(manifest.hlod.centres);
-  for(const {index,pts,h,k,tint:[r,g,b]} of rows) {
+  for(const {index,pts,h,k,turned,tint:[r,g,b]} of rows) {
     const t=buildings[index], at=centre(t.pts);
     assert.ok(isHiddenFootprint(t.pts) || t.hEst && Math.abs(t.h-h)<.051 && Math.hypot(...centre(pts.flat()).map((v,i)=>v-at[i]))<.1,'review parcel '+index);
     // Boxes of the far city are upright here: these lots follow the street grid.
     const [x0,x1]=[Math.min,Math.max].map(f=>f(...pts.map(p=>p[0]))), [z0,z1]=[Math.min,Math.max].map(f=>f(...pts.map(p=>p[1])));
-    const cx=(x0+x1)/2,cz=(z0+z1)/2;
+    const {cx,cz,w,d,yaw}=turned?minAreaRect(pts.flat()):{cx:(x0+x1)/2,cz:(z0+z1)/2,w:x1-x0,d:z1-z0,yaw:0};
     if(h>=40) markFittedBlock(manifest.hlod,blocks,tile.replace('_',',')+'#'+index,t,cx,cz);
     Object.assign(t,{pts:Float32Array.from(pts.flat()),h,k,hEst:1});
     if(!blocks.some(q=>Math.hypot(q.cx-cx,q.cz-cz)<.1&&Math.abs(q.h-h)<.1))
-      blocks.push({cx,cz,w:x1-x0,d:z1-z0,h,r,g,b,kind:k,yaw:0});
+      blocks.push({cx,cz,w,d,h,r,g,b,kind:k,yaw});
   }
   const next=Buffer.from(encodeChunk(tx,tz,buildings,roads)), sky2=Buffer.from(encodeHLOD(blocks));
   if(next.equals(raw) && sky2.equals(sky) && JSON.stringify(manifest.hlod.centres)===before)return;
@@ -122,6 +125,7 @@ export function rebuildParcels(tile,rows) {
   if(manifest.stats) {
     manifest.stats.hlodBlocks=blocks.length;
     manifest.stats.hlodBytes=sky2.length;
+    if(manifest.stats.totalChunkBytes)manifest.stats.totalChunkBytes+=next.length-raw.length;
     if(manifest.stats.initialBootBytes!=null) manifest.stats.initialBootBytes+=sky2.length-sky.length;
   }
   const from=hash(raw),to=hash(next), table='data/arch-map/index.json', inst='data/arch-inst/'+tile+'.bin';
@@ -130,6 +134,41 @@ export function rebuildParcels(tile,rows) {
   bytes.write(to,16,'hex');
   for(const [f,v] of [[path,next],[far,sky2],[table,text.replace(from,to)],[inst,bytes],['chunks/manifest.json',JSON.stringify(manifest)]])
     writeFileSync('public/'+f,v);
+}
+
+// Correct the recorded use of lots, so that a lecture hall gets no shop front.
+export function setUse(tile,indices,k) {
+  const manifest=JSON.parse(read('chunks/manifest.json').toString()), info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file;
+  const raw=read(path), {tx,tz,buildings,roads}=decodeChunk(raw), wrong=indices.filter(i=>buildings[i].k!==k);
+  if(!wrong.length)return;
+  assert.ok(process.argv.includes('--write'),'use of lots '+wrong+' in '+tile);
+  for(const i of wrong)buildings[i].k=k;
+  const next=Buffer.from(encodeChunk(tx,tz,buildings,roads)), from=hash(raw), to=hash(next);
+  assert.equal(next.length,raw.length);
+  const table='data/arch-map/index.json', inst='data/arch-inst/'+tile+'.bin', text=read(table).toString(), bytes=read(inst);
+  assert.equal(text.split(from).length,2);
+  bytes.write(to,16,'hex');
+  for(const [f,v] of [[path,next],[table,text.replace(from,to)],[inst,bytes]])writeFileSync('public/'+f,v);
+}
+
+// Take the ready-made window fronts off lots that a facade model covers.
+export function bareWalls(tile,indices) {
+  const file='public/data/arch-inst/'+tile+'.bin', table='public/data/building-archetypes.json';
+  const raw=readFileSync(file), text=readFileSync(table,'utf8'), cat=JSON.parse(text), keep=[];
+  const counts=new Map(cat.archetypes.map(a=>[a.id,a.activatedAdditional]));
+  for(let i=48;i<raw.length;i+=28) {
+    const id=raw.readUInt16LE(i+24);
+    if(!indices.includes(raw.readUInt16LE(i+26)))keep.push(raw.subarray(i,i+28));
+    else if(id>=21)counts.set(id,counts.get(id)-1);
+  }
+  const lost=raw.readUInt16LE(12)-keep.length;
+  if(!lost)return;
+  assert.ok(process.argv.includes('--write'),'window fronts under a facade model in '+tile);
+  const head=Buffer.from(raw.subarray(0,48)), {records,files,bytes}=cat.instanceData;
+  head.writeUInt16LE(keep.length,12);
+  updateArchStorefrontCoverage(cat,counts,{},records-lost,files,bytes-28*lost);
+  writeFileSync(file,Buffer.concat([head,...keep]));
+  writeFileSync(table,JSON.stringify(cat,null,text.startsWith('{\n')?2:0)+(text.endsWith('\n')?'\n':''));
 }
 
 // Drop shop signs of retired houses that no wall within 12.5 m can carry.

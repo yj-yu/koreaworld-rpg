@@ -14,7 +14,7 @@ assert.equal(eitc(1200, 'dual'), 3300000); assert.equal(eitc(3050, 'dual'), 1650
 assert.equal(eitc(0, 'single'), 0);
 // body.js: 8월에만, 일하는 사람만
 const { monthOf, settleWallet, payOf } = await import('../public/god/body.js');
-const old = { uuid: 'e1', age: 72, occupation: '경비원', household_type: '1인 가구', district: '전북 전주시 완산구' }; // 70세 넘으면 월 165만 원 x 전북 임금 비(3,521 / 4,294) = 135만 원 -> 연 1,620만 원, 단독
+const old = { uuid: 'e1', age: 72, occupation: '회사원', household_type: '1인 가구', district: '전북 전주시 완산구' }; // 70세 넘으면 월 165만 원 x 전북 임금 비(3,521 / 4,294) = 135만 원 -> 연 1,620만 원, 단독
 assert.equal(payOf(old), 135, 'regional wage');
 assert.equal(monthOf({ ...old, district: '노원구' }, Date.UTC(2026, 7, 10, 3)).ei, 0, 'Seoul 165 x 1.13 = 186 -> 2,232만 원, over the single cap');
 const aug = monthOf(old, Date.UTC(2026, 7, 10, 3)), jul = monthOf(old, Date.UTC(2026, 6, 10, 3));

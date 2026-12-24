@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Raycaster, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { heightAt } from '../scripts/bake-props.mjs';
 import { checkGlbStats, inspectGlb, summary } from '../public/contribute/asset-checks.mjs';
 
 const read = name => readFileSync(new URL('../public/' + name, import.meta.url));
@@ -89,5 +90,43 @@ for (const s of [-1,1]) {
   const deck = new Raycaster(new Vector3(s*21.55,floor+1,0),new Vector3(0,-1,0))
     .intersectObject(scene,true)[0];
   assert.ok(Math.abs(deck.point.y-floor)<.01, 'preserve platform level');
+}
+
+// Sample the three door alignments on each side. The terrain uses the
+// placement rotation while the local ray tests use the unrotated GLB.
+{
+  const world = JSON.parse(read('data/world-static.json'));
+  const site = world.heroLandmarks.find(m => m.id === tower.id);
+  const { origin } = JSON.parse(read('chunks/manifest.json'));
+  const x0 = (site.lon-origin.lon)*origin.kx, z0 = (origin.lat-site.lat)*origin.kz;
+  const c = Math.cos(tower.ry), s = Math.sin(tower.ry);
+  const ground = (x,z) => heightAt(x0+x*c+z*s, z0+z*c-x*s) - world.landmarkDemY[tower.id];
+  const cast = (x,y,z,dx=0,dy=-1) => {
+    const ray = new Raycaster(new Vector3(x,y,z),new Vector3(dx,dy,0));
+    const hit = ray.intersectObject(scene,true)[0];
+    assert.ok(hit, 'open entrance at '+[x,y,z].join(','));
+    return hit.point;
+  };
+  for (const side of [-1,1]) {
+    const level = side>0 ? 1.94 : .52;
+    for (const z of [-4.84,-3.88,-2.48,-.64,0,.64,2.48,3.88,4.84]) {
+      // The south flight on Gangnam-daero starts along a contour.
+      const [toe,count,going] = side<0 ? [24.4,9,.30] :
+        z>2 ? [23.06+(z-2.4)*1.24/2.52,5,.32] : [24.3,3,.36];
+      let y = ground(side*toe,z);
+      for (let i=0; i<count; i++) {
+        const d = toe-i*going;
+        const top = cast(side*(d-going/2),level+.6,z).y;
+        assert.ok(top-y > .09 && top-y < .20, 'step height at '+[side,d,z,top-y].join(','));
+        const riser = cast(side*(d+.08),(top+y)/2,z,-side,0);
+        assert.ok(Math.abs(riser.x-side*d)<.008, 'missing stone riser');
+        y = top;
+      }
+      assert.ok(Math.abs(y-level)<.008);
+    }
+    for (const z of [-1.55,1.55]) {
+      assert.ok(Math.abs(cast(side*23.08,level+.6,z).y-level)<.008, 'pier lost its footing');
+    }
+  }
 }
 console.log('Sinnonhyeon Kyobo Tower', summary(stats));

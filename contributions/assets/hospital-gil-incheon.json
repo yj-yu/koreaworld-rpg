@@ -1,0 +1,19 @@
+{
+  "id": "hospital-gil-incheon",
+  "kind": "landmark",
+  "name": "Gachon University Gil Medical Center, main building (가천대 길병원)",
+  "files": [
+    "models/heroes/hospital-gil-incheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7092497,
+    37.4521415
+  ],
+  "notes": "Original Blender model of one building of the campus, the large block of about 80 by 42 m east of Namdong-daero with a fan-shaped hall on its south side. Position and plan come from the game's open building outlines (OpenStreetMap contributors and Overture Maps, ODbL). It is taken to be the main building because it is the largest one there, no source with a labelled plan was read. The other buildings, among them the cancer centre of 2011 with 18 storeys (https://www.segye.com/newsView/20111011004162), stay as map buildings. The single ward slab without light courts, the green roofs, cooler banks, fan roof and narrow glass porch follow satellite pictures (Esri World Imagery, viewed only). No photograph was available: storeys, the height of about 41 m, cladding, bowed glass front, hall height, porch and roof plant are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_hospital_gil_incheon.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

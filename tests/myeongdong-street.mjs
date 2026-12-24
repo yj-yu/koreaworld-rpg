@@ -118,6 +118,18 @@ for (const [i,[x,z,yaw]] of plan.stalls.entries()) {
   const d = ray(p,away.clone().negate(),1.4)?.distance;
   assert.ok(Math.abs(d-.72)<.012,'counter alignment at '+[i,x,z,d]);
   assert.ok(coll.push(point(0,.38),.28),'missing counter collision '+i);
+  // The body reaches down to a hand's breadth over the paving (.104 m over the terrain) at every corner, on slopes too, and the
+  // wheels stand on the paving: a cart must not hover (scripts/patches/myeongdong-carts.mjs).
+  // One cart on a slope is sunk to its cabinet at the high corner (.76). At the back only the skirt is asked, clear of the gas cylinder.
+  for (const [u,v] of [[-.86,1],[.86,1],[-.45,-1],[.45,-1]]) {
+    const foot = point(u,.51*v), low = h => {
+      const q = point(u,1.3*v);
+      q.y = heightAt(foot.x,foot.z)+.104+h;
+      return ray(q,away.clone().multiplyScalar(-v),1)?.distance;
+    };
+    assert.ok(low(.09)>.74 && low(.09)<.81,'open below the body '+[i,u,v,low(.09)]);
+    if (v>0) assert.ok(low(.03)>.74 && low(.03)<.89,'wheel off the paving '+[i,u,low(.03)]);
+  }
   if (!plan.openCounters.includes(i)) continue;
   for (const [u,v] of [[0,-1.12],[0,1.35],[.78,1.28],[-.78,1.28]]) {
     const q = point(u,v);

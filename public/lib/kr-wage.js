@@ -23,3 +23,22 @@ export const streetWage = (mean, age, fem, z) => {
 export const SHOP_K = 1.2, SHOP_SD = .92, SHOP_MIN = 30;
 /** mean: 업종 평균(만원), z: 사람마다 고정된 표준정규 수 -> 사장의 월 소득(만원, 10만 원 단위) */
 export const shopIncome = (mean, z) => Math.max(SHOP_MIN, Math.round(mean * SHOP_K * Math.exp(SHOP_SD * Math.min(3, Math.max(-3, z)) - SHOP_SD * SHOP_SD / 2) / 10) * 10);
+
+// 직업에 따른 월급: 직업 대분류별 월평균 임금(만원). 지역별고용조사 2023년 하반기 '직업대분류별 임금수준'의 구간 비율
+//   (100, 200, 300, 400만 원 미만)에 로그정규를 맞춰 셈한 평균이라 추정이다. 163회차.
+export const OCC_MEAN = { 관리자: 649, 전문가: 386, 사무: 359, 서비스: 229, 판매: 272, 농림어업: 283, 기능원: 348, 장치조작: 337, 단순노무: 195 };
+// 앞에서부터 먼저 맞는 것. 한국표준직업분류의 세부 이름을 대분류로 읽는다
+const OCC_RE = [['단순노무', /단순|경비원|청소|포장|배달|운반|하역|가사|주차/], ['사무', /사무|비서|경리|총무|상담원|접수|행정/], ['관리자', /관리자|임원|대표이사/],
+  ['판매', /판매|영업|계산원|점원|모집인|설계사|텔레마케터|상점/], ['농림어업', /농림어업|농부|어부/],
+  ['전문가', /전문가|변호사|의사|간호사|약사|회계사|교수|교사|강사|연구원|개발|프로그래머|기술자|엔지니어|관제사|컨설턴트|디자이너|기획자|조명기사|기자|작가/],
+  ['서비스', /서비스|음식|조리|요리|바텐더|바리스타|미용|돌봄|간병|구조대원|소방|경찰|보안/], ['장치조작', /운전|조작|조립|기관사/], ['기능원', /기능|정비|설치|수리|용접|건설|목공/]];
+/** 직업 이름 -> 대분류. 모르면 null */
+export const occOf = job => OCC_RE.find(([, re]) => re.test(job))?.[0] ?? null;
+// 나이와 성별의 평균 임금에는 그 사람들이 주로 하는 일이 이미 들어 있다. 그 몫을 나누어 한 번만 곱하면 나이, 성별 평균은 그대로 남는다.
+//   남, 여는 서울 취업자의 직업 비율(ko-personas-tables.json kscoSido), 65세 이상은 고령층 조사의 직업 비율(ko-personas.js OLD_JOBS)로 셈한 평균
+export const OCC_BASE = { m: 324, f: 302, old: 263 };
+/** 나이와 성별 평균에 곱하는 직업의 비. 모르는 직업은 1. fem: true 여자, false 남자, null 모름 */
+export const occPayK = (job, age, fem = null) => {
+  const o = occOf(job); if (!o) return 1;
+  return OCC_MEAN[o] / (age >= 65 ? OCC_BASE.old : fem == null ? (OCC_BASE.m + OCC_BASE.f) / 2 : fem ? OCC_BASE.f : OCC_BASE.m);
+};

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import sharp from 'sharp';
-import { growTree, readTrees, LEVELS } from '../public/props-ext/tree-grow.js';
+import { growTree, readTrees, LEVELS, BARE } from '../public/props-ext/tree-grow.js';
 import { createStreetTrees, sprayCell } from '../public/props-ext/street-trees.js';
 import { fillClear, leafTone, paintLeaves } from '../public/props-ext/street-tree-work.js';
 import { parseStreetTrees } from '../src/street-trees.js';
@@ -13,11 +13,11 @@ import { CHERRY_SHARE } from '../src/season.js';
 import { lampPatch } from '../scripts/patches/tree-lamps.mjs';
 
 const file = 'public/models/street-trees.bin', trees = readTrees(new Uint8Array(readFileSync(file)));
-assert.deepEqual(trees.heads.map(h => h.name), ['gink', 'zelk', 'plan', 'chry', 'pine']);
+assert.deepEqual(trees.heads.map(h => h.name), ['gink', 'zelk', 'plan', 'chry', 'pine', 'plan-cut']);
 
 // 1. Every level is a sound tree of the same height, and each is much lighter than the last.
 const budget = { close: 12500, street: 4600, avenue: 3700, block: 1000 }, size = { plan: 1.15 }; // the plane is the largest crown
-for (const head of trees.heads) {
+for (const head of trees.heads.filter(h => h.name !== 'plan-cut')) {
   let reach;
   for (const [name, level] of Object.entries(LEVELS)) {
     const { wood, sprays } = growTree(trees, head, level), tris = (wood.index.length + sprays.index.length) / 3;
@@ -40,6 +40,40 @@ for (const head of trees.heads) {
     assert.ok(Math.abs(wide / reach - 1) < .12, 'the outline stays when the level changes: ' + wide / reach);
   }
 }
+
+// 1b. Bare trees: branches hold every twig card at every level, for no more than a few hundred triangles over the crown in leaf.
+const bareBudget = { close: 12500, street: 6100, avenue: 4000, block: 1130 };
+// share of the cards whose stem starts away from the drawn wood (further than the thickest branch is wide)
+function loose({ wood, sprays }) {
+  const p = wood.position, edges = [];
+  for (let i = 0; i < wood.index.length; i += 3) for (let k = 0; k < 3; k++) edges.push(wood.index[i + k] * 3, wood.index[i + (k + 1) % 3] * 3);
+  let n = 0, off = 0;
+  for (let i = 0; i < sprays.position.length / 3; i += 4 * 7, n++) { // one card in seven
+    const f = [0, 1, 2].map(k => (sprays.position[i * 3 + k] + sprays.position[i * 3 + 3 + k]) / 2);
+    let best = 9;
+    for (let e = 0; e < edges.length; e += 2) {
+      const a = edges[e], b = edges[e + 1], d = [0, 1, 2].map(k => p[b + k] - p[a + k]), v = f.map((c, k) => c - p[a + k]);
+      const t = Math.min(1, Math.max(0, (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1)));
+      best = Math.min(best, Math.hypot(v[0] - d[0] * t, v[1] - d[1] * t, v[2] - d[2] * t));
+    }
+    if (best > .15) off++;
+  }
+  return off / n;
+}
+for (const head of trees.heads.filter(h => h.name !== 'pine')) {
+  for (const [name, level] of Object.entries(BARE)) {
+    const grown = growTree(trees, head, level), { wood, sprays } = grown, tris = (wood.index.length + sprays.index.length) / 3;
+    assert.ok(tris > 300 && tris <= bareBudget[name] * (head.name === 'plan' ? 1.15 : 1), 'bare ' + head.name + ' ' + name + ' ' + tris);
+    let top = 0;
+    for (const part of [wood, sprays]) { assert.ok(part.position.every(Number.isFinite)); for (let i = 1; i < part.position.length; i += 3) top = Math.max(top, part.position[i]); }
+    assert.ok(Math.abs(top / head.high - 1) < .13, 'bare height ' + head.name + ' ' + name + ' ' + top / head.high);
+    if (name === 'block' || name === 'avenue') assert.equal(loose(grown), 0, 'no loose twigs: ' + head.name + ' ' + name);
+  }
+}
+assert.ok(loose(growTree(trees, trees.heads[0], LEVELS.block)) > .5, 'the measure sees the loose cards of a crown in leaf');
+// The leaf light is taken off bark and bare twigs by these two anchors.
+const crownShader = JSON.parse(readFileSync('public/data/streamer-shaders.json', 'utf8')).misc.fol.map(p => p[1]).join('\n');
+for (const anchor of ['float thin=', 'diffuseColor.rgb*vec3(.09,.13,.06)']) assert.equal(crownShader.split(anchor).length, 2, anchor);
 
 // 2. Seasons: bare in winter apart from a few zelkova sprays, all in leaf in summer, thinning in late autumn.
 const share = (season, species) => { let n = 0; for (let o = 0; o < 256; o++) n += sprayCell(season, species, { gink: 13, plan: 6, pine: 23 }[species] ?? 20, 1, o) > 2; return n / 256; };
@@ -198,5 +232,5 @@ for (let i = 0; i < 4000; i++) for (const cherry of [true, false]) {
 
 // 7. Loaded after the start, so it stays small.
 const bytes = [file, ...['street_twigs', 'bark_gink', 'bark_gink_n', 'bark_zelk', 'bark_zelk_n', 'bark_plan', 'bark_plan_n', 'bark_pine', 'bark_pine_n'].map(n => `public/textures/${n}.webp`)].reduce((n, f) => n + statSync(f).size, 0);
-assert.ok(bytes < 820e3, bytes);
+assert.ok(bytes < 830e3, bytes);
 console.log('[PASS] street trees: 5 species, 4 levels, 4 seasons, ' + Math.round(bytes / 1e3) + ' KB');

@@ -194,6 +194,53 @@ for (const [i,h] of [[248,30],[252,39.8]]) {
   assert.equal(lot.hEst,0);
 }
 
+// Sinchon-ro entrance and both runs of folded mirrors. Follow the actual
+// street corner regardless of the starting point or winding of the lot.
+{
+  const { site, anchor, cast, meshes } = await load('sinchon-dept-store');
+  assert.ok(read(site.glb).length <= 51200 && meshes.length <= 2);
+  assert.ok(meshes.reduce((n,m) => n+m.geometry.index.count/3,0) <= 1220);
+  const lot = decodeChunk(raw('c_-8_2')).buildings.find(b =>
+    b.h===57 && b.pts.length===54 && pointInPoly(anchor.x,anchor.z,b.pts));
+  assert.ok(lot);
+  const ring = Array.from({length:lot.pts.length/2}, (_,i) =>
+    [lot.pts[2*i]-anchor.x,lot.pts[2*i+1]-anchor.z]);
+  const corner = ring.reduce((i,p,j) => p[1]>ring[i][1] ? j : i,0);
+  const at = i => ring[(corner+ring.length+i)%ring.length];
+  const step = at(-1)[0]<at(1)[0] ? 1 : -1;
+  function edge([x,z],[u,w]) {
+    const length = Math.hypot(u-x,w-z), c = (u-x)/length, s = (w-z)/length;
+    return (a,y,d,up=0) => {
+      const dir = up ? [0,up,0] : [s,0,-c];
+      const hit = cast(x+a*c-d*s,y,z+a*s+d*c,dir)[0];
+      assert.ok(hit, [a,y,d,up].join(', '));
+      return hit;
+    };
+  }
+  const front = edge(at(-step),at(0)), east = edge(at(0),at(step));
+  // The lamp panels meet both the inner stone and the outer black surround.
+  for (const x of [9.6,11.9,15,21,26,32,34.6,37.5]) {
+    const hit = front(x,3,.64,1);
+    close(hit.point.y,3.44,.008);
+    assert.equal(hit.object.material.name,'Sinchon_glow');
+  }
+  for (const x of [9.6,37.5]) close(2-front(x,3.455,2).distance,1.09,.01);
+  close(2-front(23.45,3.9,2).distance,1.48,.01);
+  close(front(23.45,3,1.61,1).point.y,4.51,.01);
+  for (const x of [15.25,19.4,23.55,27.7,31.85]) {
+    close(2-front(x,8.9,2).distance,.94,.01);
+    close(2-front(x+.2,8.9,2).distance,.84,.01);
+  }
+  // Halfway from wall to fold, the two sloped caps return by 13 cm.
+  for (const [ray,xs,b,t] of [[front,[5.42,40.79],10.4,32.93],
+    [front,[12.74,34.1],15,28.52], [east,[10.9,17.55,29.6,34],15.14,30.28]]) {
+    for (const x of xs) {
+      close(ray(x+.1,b-.4,.51,1).point.y,b+.13,.01);
+      close(ray(x+.1,t+.4,.51,-1).point.y,t-.13,.01);
+    }
+  }
+}
+
 // Load all the GLBs before giving the real worker a local fetch bridge.
 globalThis.fetch = async p => p.endsWith('.json') ? Response.json(JSON.parse(read(p))) :
   new Response(null,{ status:404 });

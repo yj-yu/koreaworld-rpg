@@ -1,80 +1,65 @@
 import assert from 'node:assert/strict';
-import { Matrix4, MeshBasicMaterial, OrthographicCamera, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Matrix4, MeshBasicMaterial, OrthographicCamera, ShaderLib, Vector3 } from 'three';
 import { THREE, S, manifest, overviewBuf, createZeroHitch } from '../scripts/stream-test-world.mjs';
 import { attachTrees, detachTrees } from '../src/tile-presentation.js';
 import { SWAY_K, SWAY_MAX_MS } from '../src/tree-wind.js';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
 import { broadleafSpecies } from '../src/tree-species.js';
-import { midTreeGeometry } from '../src/tree-distance.js';
+import { midTreeGeometry, sprayVertices, CROWN_V, LEAF_F } from '../src/tree-distance.js';
 
 // Keep the original street selection on both sides of the origin.
 for (const x of [-104, -1, 0, 13]) for (const z of [-95, -2, 0, 71]) {
   assert.equal(broadleafSpecies(x, z), (x * 31 + z * 17) & 1 ? 'ginkgo' : 'zelkova');
 }
 
-// Keep the old two open five-sided cones' budget. The stem and both
-// layers of needles share one draw and one transform in the forest pool.
+// Keep the old budget of ten triangles: a stem of three and three sprays of two
+// share one draw and one transform in the forest pool.
 const geometry = midTreeGeometry();
-const { position, normal, color, uv } = geometry.attributes;
-assert.equal(geometry.groups.length, 0);
-assert.equal(geometry.index.count, 30);
-assert.equal(color.count, position.count);
-assert.equal(normal.count, position.count);
-assert.equal(uv.count, position.count);
-assert.ok(color.normalized && uv.normalized);
-const rim = new Map();
-let joins = 0;
-const bytes = Object.values(geometry.attributes).reduce((sum, a) => sum + a.array.byteLength,
-  geometry.index.array.byteLength);
-assert.ok(bytes <= 512, bytes);
-
-const p = new Vector3();
-for (let i = 0; i < position.count; i++) {
-  p.fromBufferAttribute(position, i);
-  // Road clearance uses the smaller conifer crown radius. Keep the
-  // existing 15% below-ground culling allowance even on the tallest trees.
-  assert.ok(p.y >= -.15 && p.y <= 1 && Math.hypot(p.x, p.z) <= .28);
-  const n = new Vector3().fromBufferAttribute(normal, i);
-  assert.ok(Math.abs(n.length() - 1) < 1e-5);
-  if (color.getX(i) > color.getY(i)) assert.ok(n.y < .4, 'Snow on the stem');
-  const key = p.toArray().join(',');
-  const prev = rim.get(key);
-  if (prev !== undefined) {
-    assert.notEqual(uv.getX(prev), uv.getX(i));
-    assert.deepEqual(n, p.fromBufferAttribute(normal, prev), 'Visible lighting seam');
-    joins++;
-  } else rim.set(key, i);
-}
-assert.ok(joins > 0);
-const a = new Vector3(), b = new Vector3(), c = new Vector3();
-for (let i = 0; i < geometry.index.count; i += 3) {
-  [a, b, c].forEach((v, j) => v.fromBufferAttribute(position, geometry.index.getX(i + j)));
-  const n = b.sub(a).cross(c.sub(a));
-  assert.ok(n.length() > 1e-5 && n.y > 0, 'Missing or reversed face');
-}
-
 const material = new MeshBasicMaterial({ vertexColors: true });
-const pool = treeInstances(geometry, material, 1);
-pool.count = 1;
-const ray = new Raycaster(), world = new Matrix4();
-let samples = 0;
-for (const height of [6.5, 18]) {
-  world.makeScale(height, height, height).setPosition(2355, 109, -4136);
-  pool.setMatrixAt(0, world);
-  pool.computeBoundingSphere();
-  for (let i = 0; i < 36; i++) {
-    const angle = Math.PI * i / 18;
-    const dir = new Vector3(Math.cos(angle), 0, Math.sin(angle));
-    for (const y of [0, .1, .25, .35, .5, .65, .8, .9]) {
-      const at = new Vector3(0, y, 0).applyMatrix4(world);
-      ray.set(at.addScaledVector(dir, -height), dir);
-      const hit = ray.intersectObject(pool, false)[0];
-      assert.ok(hit && hit.instanceId === 0, `Gap at height ${y} from direction ${i}`);
-      samples++;
+const world = new Matrix4(), p = new Vector3();
+let bytes = 0, samples = 0;
+for (const species of ['pine', 'zelkova', 'ginkgo']) {
+  const g = midTreeGeometry(species), { position, normal, color, uv, corner } = g.attributes;
+  assert.equal(g.groups.length, 0);
+  assert.equal(g.index.count, 27);
+  for (const a of [normal, color, uv, corner]) assert.equal(a.count, position.count);
+  assert.ok(color.normalized && uv.normalized && corner.normalized);
+  bytes = Object.values(g.attributes).reduce((sum, a) => sum + a.array.byteLength, g.index.array.byteLength);
+  assert.ok(bytes <= 576, bytes);
+  // Road clearance uses the smaller conifer crown radius.
+  const reach = species === 'pine' ? .28 : .38;
+  for (let i = 0; i < position.count; i++) {
+    const n = new Vector3().fromBufferAttribute(normal, i);
+    assert.ok(Math.abs(n.length() - 1) < 1e-5);
+    if (i < 4) { assert.equal(corner.getX(i), 0); assert.ok(n.y < .4, 'Snow on the stem'); }
+  }
+  // The same turn as CROWN_V, from the valley, the side and the air.
+  for (const pitch of [-.3, 0, .6, 1.4]) for (let k = 0; k < 12; k++) {
+    const yaw = k * Math.PI / 6, eye = new Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
+    const side = new Vector3(eye.z, 0, -eye.x).normalize(), lift = eye.clone().cross(side);
+    for (let i = 4; i < position.count; i += 4) {
+      const at = [0, 1, 2, 3].map(j => {
+        const c = [corner.getX(i + j), corner.getY(i + j)], mid = new Vector3().fromBufferAttribute(position, i + j).sub(p.set(...c, 0));
+        assert.ok(Math.hypot(mid.x, mid.z) + Math.abs(c[0]) <= reach, 'A crown wider than its clearance');
+        assert.ok(mid.y + Math.abs(c[1]) <= 1.01 && mid.y - Math.abs(c[1]) > .2);
+        samples++;
+        return mid.addScaledVector(side, c[0]).addScaledVector(lift, c[1]);
+      });
+      const face = at[1].sub(at[0]).cross(at[2].sub(at[0]));
+      assert.ok(face.dot(eye) > .01, 'A spray seen from behind or on its edge');
     }
   }
+  g.dispose();
 }
-pool.dispose();
+{
+  // Every anchor the rules are written over must still be there.
+  const s = { vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+  sprayVertices(s);
+  assert.ok(s.vertexShader.includes(CROWN_V) && s.vertexShader.includes('transformed=sprayAt;') && s.vertexShader.includes('attribute vec2 corner;'));
+  assert.ok(s.vertexShader.indexOf('#include <uv_vertex>') < s.vertexShader.indexOf(CROWN_V), 'the mirrored picture comes after the plain one');
+  assert.ok(s.vertexShader.indexOf(CROWN_V) < s.vertexShader.indexOf('#include <defaultnormal_vertex>'));
+  assert.match(LEAF_F, /if\(uAut>0\.\)/, 'the autumn mix ends with the season of the place');
+}
 
 // Keep a sight line between four stands in the same 500 m tile. Aim a
 // narrow camera through every vertex, even at the strongest wind.
@@ -87,14 +72,13 @@ for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']
   assert.ok(mesh.index.count <= 30);
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
-    assert.ok(Math.hypot(p.x, p.z) <= (species ? .38 : .28) && p.y >= -.15 && p.y <= 1);
-    if (species) {
-      const { uv } = mesh.attributes;
-      if (i < 4) assert.equal(uv.getY(i), 0, 'Opaque bark');
-      else {
-        assert.ok(uv.getY(i) > 0);
-        assert.equal(uv.getX(i) > .5, species === 'ginkgo', 'Wrong half of leaf atlas');
-      }
+    assert.ok(Math.hypot(p.x, p.z) <= (species ? .38 : .28) && p.y >= -.15 && p.y <= 1.01);
+    const { uv } = mesh.attributes;
+    if (i < 4) assert.equal(uv.getY(i), 0, 'Opaque bark');
+    else {
+      assert.ok(uv.getY(i) > 0);
+      assert.equal(uv.getY(i) > .5, !!species, 'Pines lie in the lower half of the picture');
+      assert.equal(uv.getX(i) > .5, species === 'ginkgo', 'Wrong half of leaf atlas');
     }
   }
   const forest = { im: far, hs: new Set() }, pack = treePacker([forest]);
@@ -212,15 +196,16 @@ for (const key of ['tree0', 'tree1', 'far', 'farLeaf']) {
   assert.match(shader.fragmentShader, /uSnowL/);
   assert.equal(shader.fragmentShader.includes('uBloom'), key === 'tree1' || key === 'farLeaf');
   assert.equal(shader.fragmentShader.includes('uAut'), key === 'tree1' || key === 'farLeaf');
-  if (key === 'farLeaf') {
+  if (key.startsWith('far')) {
+    assert.ok(shader.vertexShader.includes('transformed=sprayAt;') && shader.fragmentShader.includes('vTone*7.3'), 'round crowns, two or three hues');
     const bark = shader.fragmentShader.indexOf('vMapUv.y==0.');
     assert.ok(bark > 0 && bark < shader.fragmentShader.indexOf('#include <alphatest_fragment>'));
   }
   assert.equal(shader.vertexShader.includes('vCh'), key === 'tree1' || key === 'farLeaf');
 }
-assert.equal(stream.mats.farLeaf.map, stream.mats.tree1.map);
+assert.equal(stream.mats.farLeaf.map, stream.mats.far.map, 'one picture for every distant tree');
 assert.equal(stream.mats.farLeaf.color, stream.mats.tree1.color);
-assert.equal(stream.mats.far.map, stream.mats.tree0.map);
+assert.ok(stream.mats.far.map.image.width <= 512);
 assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
 // A closed forest in a near tile: each tree stands either in the full crown
 // and trunk pools or in the distant pool. Lone trees stay whole much further.

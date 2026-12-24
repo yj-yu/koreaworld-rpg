@@ -25,3 +25,5 @@ dist-webgpu*/
 # Built from data/shaders by scripts/shaders.mjs
 /public/data/streamer-shaders.json
 /public/data/traffic-meta.json
+# Records of the Pangyo 2 models, input of scripts/pangyo2/build.mjs
+!scripts/pangyo2/out/

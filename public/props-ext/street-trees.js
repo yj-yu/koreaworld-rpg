@@ -7,13 +7,18 @@
 //   Only the trees in view are drawn, behind them in the buffer come those whose shadow falls into view, then the rest (inView).
 //   A shadow is drawn only where it can be seen (casts). globalThis.__koopTreeCast = 0 draws them all again for an A/B.
 //   Cost: at most 2 draw calls per species in view. Phones on the low tier use one level (street) only, within 36 m.
-//   Species, heights and the exact branching are estimates; the city's street tree grid only gives the genus.
+//   Bare trees grow from their own levels (BARE in tree-grow.js), where every twig card stands on a drawn branch, and planes are pruned to
+//   their heads. Bark and bare twigs get no leaf light, which had turned them yellow.
+//   Species, heights and the exact branching are estimates, as is that every plane is pruned hard; the city's street tree grid only gives the genus.
 import { treeWork } from './street-tree-work.js';
 
 // species that share a crown material in the streamer
 const CROWNS = [['gink', 'zelk', 'plan', 'chry'], ['pine']], SPECIES = CROWNS.flat();
 const BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk', pine: 'pine' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128], CAP_LOW = 40, RIVER = 22;
 const RED_BARK = [1.5, .95, .7], NEEDLES = [.95, .95, .95]; // by eye
+// Winter tones over the pictures, by eye: low sun and leaf light made bare wood far too yellow. Twigs with little yellow in them also
+// stay under the threshold of the leaf light in the pooled crowns.
+const BARE_TWIG = [.84, .98, 1.27], BARE_WOOD = { gink: [.9, .97, 1.13], zelk: [.95, .98, 1.04], plan: [.8, .81, .84], chry: [.95, .98, 1.04] }, POOL_WOOD = { plan: [.8, .8, .78] };
 const THICKER = .022; // metres added to the radius of the wood in the shadow map
 const STEP = 3; // metres the viewer moves before the trees are sorted again
 const base = new URL('../', import.meta.url).href;
@@ -53,6 +58,7 @@ export function createStreetTrees({ THREE }, scene) {
     for (let i = 0; i < c.length; i++) c[i] = (.3 + .7 * shade[i / 3 | 0] / 255) * tint[i % 3];
     return c;
   };
+  const times = (a, b) => b ? a.map((v, i) => v * b[i]) : a;
   // needles are darker and bluer than the broadleaf greens around them
   const leafColor = (sprays, species, tint) => grey(sprays.shade, species === 'pine' ? tint.map((v, i) => v * NEEDLES[i]) : tint);
   // Red pine: grey plates at the foot, orange red bark from about a third of the height upwards.
@@ -78,17 +84,20 @@ export function createStreetTrees({ THREE }, scene) {
     g.computeBoundingSphere();
     return g;
   }
-  function detailed({ wood, sprays }, high, season, species, tint) {
+  function detailed({ wood, sprays }, high, season, species, tint, bare) {
     const n = wood.position.length / 3, m = sprays.position.length / 3, join = (Type, a, b) => { const o = new Type(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const g = new BufferGeometry();
     g.setAttribute('position', attribute(join(Float32Array, wood.position, sprays.position).map(v => v / high), 3));
     g.setAttribute('normal', attribute(join(Int8Array, wood.normal, sprays.normal), 4, true));
     g.setAttribute('uv', attribute(join(Float32Array, wood.uv, sprayUv(sprays, season, species)), 2));
-    g.setAttribute('color', attribute(join(Float32Array, woodColor(wood, high, species, tint), leafColor(sprays, species, tint)), 3));
+    g.setAttribute('color', attribute(join(Float32Array, woodColor(wood, high, species, times(tint, bare && BARE_WOOD[species])), leafColor(sprays, species, bare && species !== 'pine' ? times(tint, BARE_TWIG) : tint)), 3));
     g.setAttribute('aBark', attribute(new Uint8Array(n + m).fill(1, 0, n), 1));
     g.setIndex(attribute(join(n + m > 65535 ? Uint32Array : Uint16Array, wood.index, sprays.index.map(i => i + n)), 1));
     return g;
   }
+
+  // Bark and bare twigs let no sun through. With the leaf light of the crown material they turned yellow.
+  const noGlow = (shader, bare) => shader.replace('float thin=', `float thin=${bare ? '0.' : '(wood?0.:1.)'}*`).replace('diffuseColor.rgb*vec3(.09,.13,.06)', `diffuseColor.rgb*(${bare ? 'true' : 'wood'}?vec3(.09,.1,.1):vec3(.09,.13,.06))`);
 
   // The pooled pines: a card is a metre wide and 20 pixels on the screen from about 22 m, where its needles and the gaps between them melt into
   // one round pad that reads as a giant leaf. The streamer fills the small mips up on top of that (shrunk), which saves crowns a kilometre off.
@@ -111,7 +120,7 @@ export function createStreetTrees({ THREE }, scene) {
   }
 
   // needles: thin needles melt into blobs in the smaller mips, so read a sharper one and keep only what is well covered
-  function bark(crown, map, normals, needles) {
+  function bark(crown, map, normals, needles, bare) {
     const m = crown.clone(), [before, key] = plain.get(crown) || [crown.onBeforeCompile, crown.customProgramCacheKey()];
     m.emissive = crown.emissive; // the night fill (environment.js) is set on the crown for each time of day; a copy would keep the hour it was made
     m.onBeforeCompile = (s, renderer) => {
@@ -142,8 +151,9 @@ float ts=max(dot(tu,tu),dot(tv,tv));
 normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):bn;}
 #include <emissivemap_fragment>
 if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
+      s.fragmentShader = noGlow(s.fragmentShader, bare && !needles);
     };
-    m.customProgramCacheKey = () => key + '-street-tree' + (needles ? '-needles' : '');
+    m.customProgramCacheKey = () => key + '-street-tree' + (needles ? '-needles' : bare ? '-bare' : '');
     return m;
   }
 
@@ -223,18 +233,21 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
 
   async function load(trunk) {
     const season = trunk.userData.season();
-    const [heads, atlas] = await Promise.all([work.run('open', base + 'models/street-trees.bin'), twigAtlas(season)]);
+    const bare = season.k === 'bare', [heads, atlas] = await Promise.all([work.run('open', base + 'models/street-trees.bin'), twigAtlas(season)]);
     if (dead) return;
     const low = lowSpec(), barks = {};
+    // In winter the planes stand pruned to their heads, lower than their crown in leaf (.86, an estimate).
+    const form = species => bare && heads.some(h => h.name === species + '-cut') ? species + '-cut' : species;
+    const headOf = species => { const h = heads.find(h => h.name === form(species)); return form(species) === species ? h : { ...h, high: h.high / .86 }; };
     // Pools that share a crown material change together: every species gets its coarse level before the new atlas goes in.
     const dress = async list => {
       const crown = crownOf(list), tint = unTint(crown.color), made = {};
       for (const species of list) {
-        const head = heads.find(h => h.name === species), block = await work.run('grow', species, 'block');
+        const head = headOf(species), block = await work.run('grow', form(species), 'block', bare);
         if (dead) return;
         made[species] = { crown, tint,
-          C: coarse(block.sprays, head.high, sprayUv(block.sprays, season, species), leafColor(block.sprays, species, tint)),
-          T: coarse(block.wood, head.high, block.wood.uv.map(v => v / 2.4), woodColor(block.wood, head.high, species, [.5, .46, .4])),
+          C: coarse(block.sprays, head.high, sprayUv(block.sprays, season, species), leafColor(block.sprays, species, bare && species !== 'pine' ? times(tint, BARE_TWIG) : tint)),
+          T: coarse(block.wood, head.high, block.wood.uv.map(v => v / 2.4), woodColor(block.wood, head.high, species, bare && species !== 'pine' ? POOL_WOOD[species] || [.46, .45, .43] : [.5, .46, .4])),
         };
         await breathe();
         if (dead) return;
@@ -245,18 +258,18 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     // Twigs and bark of a species come when its first tree stands in the loaded streets.
     grow = async species => {
       if (!kit[species]) await dress(CROWNS.find(list => list.includes(species)));
-      const head = heads.find(h => h.name === species);
-      const grown = await Promise.all((low ? [null, 'street'] : ['close', 'avenue']).map(level => level && work.run('grow', species, level)));
+      const head = headOf(species);
+      const grown = await Promise.all((low ? [null, 'street'] : ['close', 'avenue']).map(level => level && work.run('grow', form(species), level, bare)));
       const [skin, relief] = await (barks[BARK[species]] ||= Promise.all([texture('bark_' + BARK[species], true), texture('bark_' + BARK[species] + '_n')]));
       if (dead) return;
-      const { C, T, crown, tint } = kit[species], m = bark(crown, skin, relief, species === 'pine');
+      const { C, T, crown, tint } = kit[species], m = bark(crown, skin, relief, species === 'pine', season.k === 'bare');
       m.map = atlas; m.shadowSide = 1; // back faces, or the thicker wood would shade its own bark
       const meshes = [];
       for (const [l, parts] of grown.entries()) {
         if (!parts) { meshes.push(null); continue; }
         await breathe();
         if (dead) return;
-        const im = new InstancedMesh(detailed(parts, head.high, season, species, tint), m, CAP[l]);
+        const im = new InstancedMesh(detailed(parts, head.high, season, species, tint, bare), m, CAP[l]);
         im.instanceMatrix.setUsage(DynamicDrawUsage);
         im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true;
         woodShadow(im, parts.wood.index.length, head.high);

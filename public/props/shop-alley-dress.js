@@ -4,6 +4,8 @@
 import { hex, toGeometry } from './shop-alley-kit.js';
 import * as S from './shop-alley-shapes.js';
 import { INST, glbPart, levels, noModel, patch, tint } from './prop-dress.js';
+import { streetLit } from '../app-ext/prop-wear.js';
+import { keepClear } from '../app-ext/keep-clear.js';
 import { bareAt } from '../lib/tree-season.js';
 
 const swap = (mesh, g) => { mesh.geometry = g; mesh.boundingSphere = null; if (mesh.count) mesh.computeBoundingSphere(); };
@@ -34,14 +36,40 @@ if (h > .75 && abs(to - 1.) > .5 && fract(h * 29.) > slot * .5 - .01) transforme
   return { dispose() { L.dispose(); std.dispose(); } };
 }
 /** A형 입간판(src/sidewalk-boards.js): 인스턴스 색 r = 그림 번호 */
-export function boards(T, { mesh }, { scene }, texts) {
+export function boards(T, { mesh }, { scene, streamer }, texts) {
   const map = mesh.material.map, cv = map.image, c = cv.getContext?.('2d'), K = texts.length;
   if (c) { S.paintBoards(c, texts, cv.width / K, cv.height); map.needsUpdate = true; }
   const g = lv => { const a = geo(T, S.board, lv, null, { extra: 'part' }); a.setAttribute('uv', new T.BufferAttribute(S.boardUv(a), 2)); a.deleteAttribute('part'); return a; }, std = g(1);
   patch(mesh.material, 'sidewalk-boards', '', [['uv_vertex', `#include <uv_vertex>\n${INST}\n#ifdef USE_MAP\nvMapUv.x += floor(iCol.r * ${K}.) / ${K}.;\n#endif`], ['color_vertex', 'vColor = vec4(1.);\n#ifdef USE_COLOR\nvColor.rgb = color;\n#endif']]);
+  streetLit(mesh.material); // 밤에 가로등과 가게 불빛을 받는다. 없으면 낮은 화질에서 새까맣다
   mesh.name = 'sidewalk-boards'; swap(mesh, std);
+  // 지하철 계단과 점자블록은 비운다: 벽 쪽으로 최대 0.5 m 물리고(벽에서 1.1 m → 0.6 m), 그래도 안 되면 뺀다. 출구와 타일 자료가 늦게 오면 다시 맞춘다
+  const clear = streamer?.collider?.kindAt && keepClear(scene, streamer.collider), at = [], known = new Map(), set = mesh.setMatrixAt, O = new T.Matrix4(), none = new T.Matrix4().makeScale(0, 0, 0);
+  const keep = (i, m) => { const e = m.elements, x = e[12], z = e[14]; at[i] = [x, e[13], z, e[8], e[10], x + ',' + z]; };
+  const place = i => { const [x, y, z, s, c, k] = at[i], d = known.get(k)?.d ?? 0; set.call(mesh, i, d < 0 ? none : O.makeRotationY(Math.atan2(s, c)).setPosition(x - s * d, y, z - c * d)); };
+  // 둘레 120 m 안을 한 번에 2 ms씩만 살핀다
+  const look = () => {
+    const P = globalThis.__game?.st?.pos, end = performance.now() + 2, v = clear.version;
+    if (!P) return;
+    if (known.size > 4000) known.clear();
+    let moved = false;
+    for (const far of [40, 120]) for (let i = 0; i < mesh.count && performance.now() < end; i++) { // 가까운 것부터
+      const [x, , z, s, c, k] = at[i], was = known.get(k);
+      if (was?.v === v || Math.hypot(x - P.x, z - P.z) > far || streamer.collider.warmAt?.(x, z, .3) === false) continue;
+      const d = clear.back(x, z, s, c) ?? -1;
+      known.set(k, { d, v });
+      if (d !== (was?.d ?? 0)) { place(i); moved = true; }
+    }
+    if (moved) { mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.needsUpdate = true; }
+  };
+  let timer = 0;
+  if (clear) {
+    for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, O); keep(i, O); }
+    mesh.setMatrixAt = (i, m) => { keep(i, m); place(i); };
+    timer = setInterval(look, 250);
+  }
   const L = levels(scene, mesh, () => g(2), g(0));
-  return { dispose() { L.dispose(); std.dispose(); } };
+  return { dispose() { clearInterval(timer); delete mesh.setMatrixAt; L.dispose(); std.dispose(); } };
 }
 // 차양 천 색(추정: 흔한 캔버스 천 색). 간판 색의 보색은 무채색 간판 옆에서 연보라가 되어 쓰지 않는다
 const CANVAS = [0x34503f, 0x6e3432, 0x2f3f58, 0x44474a, 0x9f9279, 0x8a553f, 0xb8b1a1, 0x48605f].map(hex);

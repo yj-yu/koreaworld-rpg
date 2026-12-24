@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { findSets, settle, terraceSet } from '../public/props-ext/cafe-terraces.js';
+import { byWall, findSets, NEAR, settle, terraceSet } from '../public/props-ext/cafe-terraces.js';
 import { shape } from '../public/props/shop-alley-shapes.js';
 
 await MeshoptDecoder.ready;
@@ -38,7 +38,7 @@ for (const [street, want, under] of [['seongsu', 72, 31], ['gyeongnidan', 67, 35
   assert.equal(left, 0, street + ': no chair leg left behind');
   assert.ok(sets.every(s => Number.isFinite(s.yaw + s.y)));
 }
-for (const kind of [0, 1]) [300, 640, 1900].forEach((most, lv) => {
+for (const kind of [0, 1, 2]) [300, 640, 1900].forEach((most, lv) => {
   const k = shape(terraceSet, lv, kind), y = k.v.map(v => v[1]);
   assert.ok(k.tris < most, `kind ${kind} level ${lv}: ${k.tris} triangles`);
   assert.ok(k.v.flat().every(Number.isFinite)); assert.ok(Math.min(...y) > -.005 && Math.max(...y) < 2.7);
@@ -47,4 +47,14 @@ const wall = d => ({ push(p) { p.x += d; }, kindAt: () => 2, sidewalkAt: () => 1
 assert.equal(settle(set, wall(2), () => 0), null, 'inside a building');
 const moved = settle(set, wall(.4), () => 0);
 assert.equal(moved.x, .4); assert.ok(Math.abs(moved.y - 1.016) < 1e-9, 'feet on the pavement');
+// a set far from every building goes, one near a wall stays
+const shop = { x0: 0, x1: 10, z0: 0, z1: 10, pts: [0, 0, 10, 0, 10, 10, 0, 10] }, city = { byChunk: new Map([['0,0', [shop]]]), kindAt: () => 0, sidewalkAt: () => -1e9 };
+assert.ok(byWall(city, 5, 10 + NEAR - .1) && !byWall(city, 5, 10 + NEAR + .1));
+assert.equal(settle({ x: 5, y: 0, z: 30, kind: 0 }, city, () => 0), null, 'alone in the open');
+assert.ok(settle({ x: 5, y: 0, z: 12, kind: 0 }, city, () => 0));
+// kerb at z = 16: the guide strip runs at z = 13.65, so a set on it steps back and one behind it stays
+const street = { ...city, kindAt: (x, z) => z > 16 ? 1 : z > 10 ? 2 : 0, sidewalkAt: () => 0 };
+const back = settle({ x: 5, y: 0, z: 13.4, kind: 0 }, street, () => 0);
+assert.ok(back.z < 13.5 - .74 && back.z > 12.3, 'off the guide strip: ' + back.z);
+assert.equal(settle({ x: 5, y: 0, z: 11.6, kind: 0 }, street, () => 0).z, 11.6);
 console.log('[PASS] cafe terraces: whole sets found, shapes within budget, placed off the wall');

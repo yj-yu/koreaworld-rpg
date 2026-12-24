@@ -25,6 +25,9 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
 const doc = await io.read('public/models/heroes/gangnam-street.glb');
 const poles = JSON.parse(readFileSync('public/data/landmarks-meta.json')).meta.find(m=>m.id==='gangnam-street').coll;
 assert.equal(poles.length,18);
+// The boxes stand where the table in data/gwanghwamun/streets.json puts the poles, as the model does (checked below).
+const places = JSON.parse(readFileSync('data/gwanghwamun/streets.json')).gangnam.poles;
+poles.forEach(([l,r,a,b,top],i)=>assert.ok(Math.abs((l+r)/2-places[i][0])<.011 && Math.abs((a+b)/2-places[i][1])<.011 && top===places[i][2],'pole '+i));
 const displays = new Map(), bases = new Set();
 for (const node of doc.getRoot().listNodes()) for (const part of node.getMesh()?.listPrimitives() || []) {
   const emissive = part.getMaterial().getName()==='Street_Glow_Emissive';

@@ -211,10 +211,10 @@ def elevation(p, west):
             x=a+j*BAY
             face(GLASS,p,x,x+BAY,1.18,4.86,-.18,"hall",lit="dim" if j%7 else "lit")
             METAL.box(x+.03,1.18,-.12,.058,3.68,.16,"iron",p)
-        METAL.box((a+b)/2,4.61,-.1,b-a,.27,.2,"bronze",p)
+        METAL.box((a+b)/2,4.61,-.112,b-a,.27,.224,"bronze",p)
     for s in (-1,1):
         METAL.box(s*44.99,-4,-.32,.38,4+CROWN,.61,"bronze",p)
-        METAL.box(s*44.87,-4,-.045,.06,4+CROWN,.09,"rim",p)
+        METAL.box(s*44.87,1.18,-.045,.06,CROWN-.04-1.18,.09,"rim",p)
 
 
 def end(p):
@@ -232,8 +232,9 @@ def end(p):
                 METAL.box(x,y+.24,-.11,.22,2.36,.21,"bronze",p)
         for j in range(9):
             METAL.box(a+(b-a)*j/8,-1.1,-.153,.046,87.3,.12,"iron",p)
-        METAL.box(s*16.45,-4,-.24,.6,90.4,.47,"bronze",p)
-        METAL.box(s*3.8,-4,-.18,.6,90.4,.33,"iron",p)
+        # Set the corner post behind the short bronze caps at each floor.
+        METAL.box(s*16.415,-3.94,-.27,.62,90.34,.40,"bronze",p)
+        METAL.box(s*3.8,-4,-.15,.6,90.4,.27,"iron",p)
     for i in range(128):
         y=.14+i*.67
         METAL.panel([p(-3.54,y,-.15),p(3.54,y,-.15),
@@ -242,42 +243,64 @@ def end(p):
     METAL.box(0,-4,-.72,7.2,90.3,.6,"black",p)
     for x in (-3.45,0,3.45):
         METAL.box(x,0,-.1,.11,86,.10,"iron",p)
-    METAL.box(0,86.13,-.22,33.1,CROWN-86.13,.42,"iron",p)
+    METAL.box(0,86.13,-.22,33.1,CROWN-.02-86.13,.42,"iron",p)
     for i in range(20):
         face(METAL,p,-16.5+i*1.65,-16.46+i*1.65,86.13,CROWN,-.008,"shade")
 
 
 def vestibule(p):
-    # The camera can only get as far as the existing solid rectangle.
-    # Three slender risers and two inner planes make the depth legible.
+    # The camera stops at the existing collider. The west pavement slopes
+    # across the entrance. Local heights at the two ends of the flight come
+    # from height_-1_-1.bin with ry=.03 and the 38.64 m landmark datum.
     width = 12.8
-    for i in range(5):
-        METAL.box(0,-.56,-.22-.35*i,width,.17*(i+1),.35,"step",p)
-        METAL.box(0,-.43+.17*i,-.058-.35*i,width,.026,.06,"rim",p)
-    STONE.box(0,-.56,-2.04,width,.85,.61,"step",p)
+    half = 6.09
+    door = -2.25
+    grade = (-.415, -.16)
+    previous = (-.69, -.69)
+    for i in range(4):
+        front = -.08-i*.38
+        back = door if i==3 else front-.38
+        left,right = (y+(.29-y)*(i+1)/4 for y in grade)
+        a,b = previous
+        # Share the nosing and tread edges. The last tread is the level
+        # landing and extends all the way to the glazing.
+        for lo,hi,top,base,key in ((a,b,right-.03,left-.03,"stone"),
+                                  (left-.03,right-.03,right,left,"rim")):
+            METAL.panel([p(-half,lo,front),p(half,hi,front),
+                         p(half,top,front),p(-half,base,front)],direction(p),key)
+        METAL.panel([p(-half,left,front),p(half,right,front),
+                     p(half,right,back),p(-half,left,back)],(0,1,0),"step")
+        previous = left,right
+
+    # Four door pairs. Each leaf uses one glazed light from the three-light
+    # lobby tile. Map only the high lights into the transom above.
+    for i in range(9):
+        x = -6+i*1.5
+        w = .18 if i in (0,8) else .085
+        METAL.box(x,.29,-2.17,w,3.95,.16,"bronze",p,wall=True,ends=False)
     for i in range(8):
-        x = -6.4+i*BAY
-        face(GLASS,p,x,x+BAY,.29,3.42,-2.25,"lobby",lit="lit")
-        face(GLASS,p,x,x+BAY,3.42,4.46,-2.2,"hall",lit="dim")
-        METAL.box(x,.28,-2.17,.11,4.24,.14,"bronze",p)
-        METAL.box(x+.8,.29,-2.19,1.57,.27,.11,"rim",p)
-        h = x + (.19 if i%2 else 1.41)
+        x = -6+i*1.5
+        u = (1+40*(i%3))/122
+        face(GLASS,p,x,x+1.5,.49,3.42,door,"lobby",rect(u,.035,u+39/122,.683),"lit")
+        face(GLASS,p,x,x+1.5,3.42,4.24,door,"hall",rect(.02,.69,.98,.996),"dim")
+        METAL.box(x+.75,.29,-2.20,1.43,.23,.1,"rim",p,wall=True)
+        h = x + (.18 if i%2 else 1.32)
         METAL.box(h,1.17,-2.01,.055,1.15,.065,"rim",p)
         for y in (1.2,2.23):
-            METAL.box(h,y,-2.11,.064,.053,.19,"iron",p)
-    METAL.box(0,3.34,-2.13,width,.17,.13,"bronze",p)
+            METAL.box(h,y,-2.14,.049,.053,.23,"iron",p,wall=True)
+    METAL.box(0,3.34,-2.14,12,.17,.22,"bronze",p,wall=True)
     METAL.box(0,4.24,-1.15,width,.3,2.30,"iron",p)
     for i in range(18):
         METAL.box((i-8.5)*.68,4.17,-1.22,.066,.09,2.1,"rim",p)
     for i in (-1.81,-.48):
         LAMP.box(0,4.176,i,12.52,.069,.085,"white",p)
-    METAL.box(0,4.25,-.105,width,.48,.15,"bronze",p)
+    METAL.box(0,4.25,-.105,width-.16,.48,.15,"bronze",p)
     LAMP.box(0,4.28,-.014,width,.033,.024,"gold",p)
 
 
 def portal(p):
     # The recessed western screen is north of the middle of the long wall.
-    STONE.box(0,-4,-1.41,38.4,3.45,2.69,"bronze",p)
+    STONE.box(0,-4,-1.41,38.30,3.45,2.69,"bronze",p)
     METAL.box(0,-.56,-2.99,38.4,21.47,.8,"shade",p)
     for i in range(6):
         a = (i-3)*6.4
@@ -293,19 +316,21 @@ def portal(p):
                 METAL.box(x,y,-1.52,.083,top-y,.13,"bronze",p)
             if j==0:
                 METAL.box(a+3.2,2.67,-1.48,6.4,.081,.1,"rim",p)
-                STONE.box(a+3.2,-.58,-.84,6.4,.74,1.55,"stone",p)
+                STONE.box(a+3.2,-.58,-.855,6.4,.74,1.54,"stone",p)
     for i in range(7):
         if i==3:
             continue
         x = (i-3)*6.4
-        METAL.box(x,-.56,-1.27,.65,21.46,2.19,"bronze",p)
-        METAL.box(x,-.56,-.127,.76,21.46,.15,"rim",p)
+        METAL.box(x,-.535,-1.27,.65,21.375,2.19,"bronze",p)
+        METAL.box(x,-.55,-.127,.76,21.32,.15,"rim",p)
         STONE.box(x,-.6,-.96,.84,1.21,1.84,"stone",p)
         for s in (-1,1):
             METAL.box(x+s*.28,.62,-.078,.069,19.85,.084,"iron",p)
         LAMP.box(x,1.54,-.042,.126,1.55,.05,"white",p)
     for y, h in [(4.46,.95),(9.11,1.35),(14.25,1.31),(19.5,1.4)]:
-        METAL.box(0,y,-.984,38.43,h,1.55,"bronze",p)
+        # The last head meets the first continuous window sill at 20.9 m.
+        depth,thickness = (-1.015,1.49) if y==19.5 else (-.984,1.55)
+        METAL.box(0,y,depth,38.43,h,thickness,"bronze",p)
         METAL.box(0,y+h-.115,-.166,38.46,.11,.17,"rim",p)
     vestibule(p)
     METAL.box(0,9.36,-.14,20.28,8.52,.26,"iron",p)
@@ -313,15 +338,22 @@ def portal(p):
 
 
 def roof():
-    STONE.box(0,CROWN-.25,0,33.77,.24,90.34,"zinc")
-    STONE.box(0,CROWN-.02,0,24.6,97.22-CROWN,68.4,"iron")
+    # Wrap the coping over the deck. The raised standing seams stop at
+    # the original 97.2 m envelope with 18 cm of relief below them.
+    def cap(layer,x,y,z,w,h,d,key):
+        layer.box(x,y,z,w,h,d,key,ends=False)
+        layer.panel([(u,y+h,v) for u,v in rect(x-w/2,z-d/2,x+w/2,z+d/2)],(0,1,0),key)
+
+    STONE.box(0,CROWN-.25,0,33.74,.22,90.34,"zinc")
+    STONE.box(0,CROWN-.05,0,24.6,97.07-CROWN,68.4,"iron")
     for s in (-1,1):
-        METAL.box(s*16.68,CROWN,0,.33,.19,90.4,"rim")
-        METAL.box(0,CROWN,s*45,33,.19,.37,"rim")
+        cap(METAL,s*16.68,CROWN-.04,0,.33,.23,90.4,"rim")
+        cap(METAL,0,CROWN-.04,s*45,33.03,.21,.37,"rim")
+        cap(STONE,0,97.02,s*34.1,24.6,.18,.2,"iron")
         for j in range(8):
             METAL.box(s*12.34,CROWN+j*.29,0,.1,.125,68.42,"zinc")
     for j in range(8):
-        METAL.box(0,97.07,(j-3.5)*8,24.7,.13,.16,"zinc")
+        cap(METAL,0,97.02,(j-3.5)*8,24.6,.18,.16,"zinc")
 
 
 def build(output):

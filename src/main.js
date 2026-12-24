@@ -797,6 +797,13 @@ const mergeSubwayStations = list => {
 };
 const namedB = manifest.namedBuildings || [];
 
+// Replacing text children on every frame invalidates ancestor :has() selectors.
+// Keep the existing text node. The translator observes characterData as well.
+function setReading(el, text) {
+  const node = el.firstChild;
+  if (node?.nodeType !== 3 || node.nextSibling) el.textContent = text;
+  else if (node.data !== text) node.data = text;
+}
 // 폰 운전, 비행 중 위치판 대신 속도 아래 한 줄 (#spd-w): 바뀔 때만 쓴다 (번역기가 글을 다시 보지 않게)
 let spdWs = '';
 const spdW = (dn, gu) => { if (dn + '|' + gu === spdWs) return; spdWs = dn + '|' + gu; const e = $('spd-w'); if (e) { e.firstChild.textContent = dn; e.lastChild.textContent = gu; } };
@@ -811,11 +818,11 @@ function updateHud(dt) {
     let best = null, bd = Infinity, bG = null, bdG = Infinity;
     for (const p of dong) { const d = Mh(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } if (p.gu === gu && d < bdG) { bdG = d; bG = p; } }
     const dn = (bG && bdG < 3500 ? bG : bd < 3e3 ? best : null)?.name || '';
-    const pl = (dn ? dn + ', ' : '') + gu; $(HP[12]).textContent = pl + ', ' + HP[0].trim(); // 한 가지 순서 '동, 구, 시' (21차: 폰도 지방과 같은 꼴)
+    const pl = (dn ? dn + ', ' : '') + gu; setReading($(HP[12]), pl + ', ' + HP[0].trim()); // 한 가지 순서 '동, 구, 시' (21차: 폰도 지방과 같은 꼴)
     spdW(dn, gu);
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
-    $(HP[12]).textContent = krR ? krR.place : HP[1]; spdW('', $(HP[12]).textContent);
+    setReading($(HP[12]), krR ? krR.place : HP[1]); spdW('', $(HP[12]).textContent);
     if (krR) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
@@ -827,7 +834,7 @@ function updateHud(dt) {
   }
   const nL = ns ? `${ns.regional ? HP[3] + ns.name : ns.name + '역'} ${nd < 1e3 ? Mr(nd) + 'm' : (nd / 1e3).toFixed(1) + 'km'}` : '';
   const nr = $(HP[13]), nk = shel + bn + nL; if (nr.k !== nk) { nr.k = nk; nr.classList.toggle('station', !!ns && !ns.regional && !shel && !bn); nr.replaceChildren(shel, bn ? HP[5] + bn + ', ' : '', nL); } // 조각마다 따로 번역
-  $(HP[14]).textContent = `${HP[2]}${Mr(P.y)}m`;
+  setReading($(HP[14]), `${HP[2]}${Mr(P.y)}m`);
   zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, vistaT > 0 || st.mode === 'fly' ? 10 : 8, st.mode === 'fly');
 }
 
@@ -990,7 +997,7 @@ function stepWorld(dt, fdt, live) {
     return;
   }
   part('avatar', avatar, dt, st, fleet, velVec);
-  if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
+  if (live && st.mode === 'drive') setReading($(HP[15]), String(Ma(Mr(C.speed * 3.6))));
   piece('flight', stepFlightFx, dt);
   piece('camera', updateCamera, dt); flightFx?.shakeCam(camera); part('streamer', streamer, P, velVec, false, camera); part('zones', zones, P); part('landmarks', landmarks, P, camera, clock.elapsedTime);
   if (live) part('river', hanRiver, clock.elapsedTime, su.sunPosition.value, env.tod, isLow(), weather, env.sunShade);

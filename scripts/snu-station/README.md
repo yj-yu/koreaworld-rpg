@@ -36,5 +36,5 @@ An entry of `data/snu-station/<area>.json`, in the list `buildings`:
 
 - Commit `data/snu-station/<area>.json`, your own models and the rebuilt registry. When `main` moved, take its registry and run `build.mjs` again: never merge it by hand.
 - Photographs are looked at, never stored or used as textures. No company logos and no tenant names on models.
-- `building-colors.json` colours the far city only after `scripts/recolor-hlod.mjs`. That is done once, after the last area.
+- `building-colors.json` colours the far city only after `node scripts/recolor-hlod.mjs --area snu-station`. Run it again after changing a wall colour. Without `--area` it also replaces far colours that other landmarks chose by hand.
 - Pictures of the state before: `node scripts/snu-station/look.mjs` on `main`.

@@ -4,7 +4,7 @@
 // 쉘터 자리는 src/props/bus-stops.js의 InstancedMesh('bus-stops')에서 읽고, 30 m 안 가장 가까운 OSM 정류장 글자를 붙인다(서울 밖은 scene.userData.xs).
 // 데이터에 노선이 없으면 이름,번호만 쓴다(도착 시각 등 실시간 정보는 그리지 않음).
 // 글리프 메시 1개(정점 색으로 글자색), 배치 중심 220 m 안 쉘터만. 저사양은 140 m.
-const DARK = [.09, .11, .15], WHITE = [.97, .97, .95];
+const DARK = [.09, .11, .15], WHITE = [.97, .97, .95], LED = [1, .72, .25];
 // 노선 색(서울 버스 체계 근사, LED 톤): 광역 9xxx,M 빨강, 심야 N 하늘, 간선 3자리 파랑, 순환 2자리 노랑, 그 밖(지선,마을) 초록
 const rc = r => /^(9\d{3}|M|P)/.test(r) ? [1, .3, .22] : /^N/.test(r) ? [.5, .8, 1] : /^\d{3}$/.test(r) ? [.35, .6, 1] : /^\d{2}$/.test(r) ? [1, .8, .2] : [.4, .95, .45];
 
@@ -13,13 +13,21 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
   let pending = 0, disposed = false, lastX = Infinity, lastZ = Infinity;
   const uv = [0, 0, 0, 0];
   const clear = () => { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; };
+  // Shelters slide up to 56 m along the road to find room, so the record of the stop can lie past 30 m: those stood without a name.
+  // Then the name the shelter was placed for (xsS) finds its record within 80 m; without one the name alone goes up.
+  // A record without routes borrows those of the same named stop within 120 m, mostly the one across the road (estimate).
   const near = (x, z) => {
-    let best = null, bd = 900;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of T[(Math.floor(x / 1000) + i) + ',' + (Math.floor(z / 1000) + j)] || []) {
-      const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; best = s; }
-    }
+    let best = null, bd = 900, twin = null, td = 120 ** 2;
+    const own = (scene.userData.xsS || []).find(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 1)?.name;
+    const each = fn => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of T[(Math.floor(x / 1000) + i) + ',' + (Math.floor(z / 1000) + j)] || []) fn(s, (s[0] - x) ** 2 + (s[1] - z) ** 2); };
+    each((s, d) => { if (d < bd) { bd = d; best = s; } });
     // 서울 밖: korea-stops.js가 넘긴 정류장 자리(scene.userData.xs), 마을 정류장(v, 유리 쉘터 없음)은 건너뜀
     for (const s of best ? [] : scene.userData.xs || []) { if (s.v) continue; const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = [s.x, s.z, s.name, s.ref, s.routes]; } }
+    if (!best && own) {
+      bd = 6400; each((s, d) => { if (s[2] === own && d < bd) { bd = d; best = s; } });
+      best ||= [x, z, own, '', ''];
+    }
+    if (best && !best[4]) { each((s, d) => { if (s[2] === best[2] && s[4] && d < td) { td = d; twin = s; } }); if (twin) best = [best[0], best[1], best[2], best[3], twin[4]]; }
     return best;
   };
   // update는 소품을 다시 놓을 때만 불리므로 데이터가 오면 마지막 자리로 한 번 더 부른다
@@ -105,6 +113,7 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
             line(atlas, uv, P, U, I, name.slice(cut + 1), x, z, nx, nz, .243, y0 + 2.346, .062);
           } else line(atlas, uv, P, U, I, name, x, z, nx, nz, .243, y0 + (ref ? 2.395 : 2.33), .075);
           if (ref) line(atlas, uv, P, U, I, ref, x, z, nx, nz, .229, y0 + 2.25, .069);
+          if (!routes.length) { line(atlas, uv, P, U, I, '버스 정류소', x, z, nx, nz, .22, y0 + 1.86, .078); line(atlas, uv, P, U, I, 'BUS STOP', x, z, nx, nz, .2, y0 + 1.74, .055); }
           mark(WHITE);
           const row = .66 / Math.max(3, Math.ceil(routes.length / 3));
           routes.forEach((r, j) => {
@@ -121,6 +130,8 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
         for (const sd of [-1, 1]) {
           const [cx, cz] = W(.6, -.42 + sd * .086), [nx, nz] = N(0, sd), tx = nz, tz = -nx;
           line(atlas, uv, P, U, I, name, cx - tx * .344, cz - tz * .344, nx, nz, .3, y0 + 2.276, .07); mark(WHITE);
+          // No routes in the data: the notice such displays run between arrivals, not a made up bus (wording estimated).
+          if (!routes.length) { line(atlas, uv, P, U, I, '버스가 완전히 멈춘 뒤', cx, cz, nx, nz, .8, y0 + 2.12, .085); line(atlas, uv, P, U, I, '타고 내려 주세요', cx, cz, nx, nz, .8, y0 + 2, .085); mark(LED); }
           routes.forEach((r, j) => {
             const off = ((j % 3) - 1) * .568, uy = .75 - ((j / 3 | 0) + .45) * .24;
             line(atlas, uv, P, U, I, r, cx + tx * off, cz + tz * off, nx, nz, .25, y0 + 2.15 + (uy - .5) * .42 - .035, .07); mark(rc(r));

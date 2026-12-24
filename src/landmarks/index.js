@@ -987,6 +987,7 @@ function buildLandmarkFootprints(lm, gy) {
       if (low != null) fp.low = gy + low;
       // Straight blocks that fill their outline up to the roof hide what stands behind them (src/horizon.js).
       else if (/^gangnam-(?!.*street)/.test(id)) fp.solid = true;
+      else if (c.solid) fp.solid = gy + c.solid; // closed only up to here
       // Wings of one complex can have separate entrances and roofs.
       // An overpass or its canopy must not call a lift from the street.
       if (lm.walkableRoof) fp.walkableRoof = true;
@@ -1566,13 +1567,14 @@ export function* landmarkSteps({
               if (e.id.startsWith('gangnam-')) eveningWall(m);
             }
           });
-          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene)).catch(console.warn);
+          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|kaist-campus)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene)).catch(console.warn);
           if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
           const mg = (globalThis.__koopLmMerge ?? (mergeParts?.() ? 1 : 0)) && !e.ride && !/street$/.test(e.id) && !gltf.animations.length && !(FIT_ID.test(e.id) || e.id.startsWith('palace-hanok-bukchon-') || FIT_TILT.has(e.id) || e.fitProps);
           if (e.ride) parkRide ??= await import('./park-motion.js').then(M => M.updateParkRide).catch(console.warn);
           const MM = mg ? await import('./merge-glb.js').catch(() => null) : null;
+          const grow = e.treePts?.length && pbrSource?.addTrees && await import('./groves.js').catch(console.warn);
           await warmObj(gltf.scene);
           const g = gltf.scene;
           e.pics = gltf.pics;
@@ -1616,34 +1618,7 @@ export function* landmarkSteps({
             e.viewBox = new THREE.Box3().setFromObject(e.nearGroup).expandByScalar(.25);
           }
           // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
-          if (e.treePts?.length && pbrSource?.addTrees) {
-            // Group a long park by sightline. Keep the original index for each
-            // tree's height and rotation, even when neighbouring groups are culled.
-            const cells = new Map();
-            // A tree with a fourth value is of another species than the rest.
-            e.treePts.forEach(([x,z,,kind=e.trees||'zelk'], i) => {
-              const k = kind + (e.treePts.length > 32 ? Math.floor(x/128) + ',' + Math.floor(z/128) : '');
-              if (!cells.has(k)) cells.set(k, []);
-              cells.get(k).push(i);
-            });
-            e.groves = [];
-            for (const indices of cells.values()) {
-              const m = new Float32Array(indices.length*16);
-              const bounds = new THREE.Box3(), pt = new THREE.Vector3();
-              let pad = 0;
-              indices.forEach((i,j) => {
-                const [dx,dz,th] = e.treePts[i], x = e.x+dx, z = e.z+dz, y = heightAt(x,z);
-                const h = (th+1.5)*(.94+(i*7%5)*.03), r = i*2.4, cs = Math.cos(r)*h, sn = Math.sin(r)*h;
-                m.set([cs,0,-sn,0,0,h,0,0,sn,0,cs,0,x,y,z,1], j*16);
-                bounds.expandByPoint(pt.set(x,y,z));
-                pad = Math.max(h,pad);
-              });
-              const {center, radius} = bounds.getBoundingSphere(new THREE.Sphere());
-              const bs = [...center, radius+pad], free = pbrSource.addTrees(e.treePts[indices[0]][3] || e.trees || 'zelk', m, bs);
-              if (free.group) free.group.visible = false;
-              e.groves.push({free, bs});
-            }
-          }
+          if (grow) e.groves = grow.plantGroves(e, pbrSource, heightAt);
           return attachNear(e);
         })
         : e.loadRegion().then(builders => {

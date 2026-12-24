@@ -17,6 +17,7 @@ const root = new URL('../', import.meta.url);
 const { VIEW_DATA } = await import(new URL('public/journey/view-data.js', root).href);
 const { VIEW_TOP } = await import(new URL('public/journey/view-top.js', root).href);
 const { encodeDemPatches, decodeDemPatches, PATCH_R, PATCH_CELL } = await import(new URL('src/dem-patches.js', root).href);
+const { fillPits } = await import(new URL('src/korea-stream.js', root).href);
 const OUT = new URL('public/data/dem-patches.bin', root);
 const URL0 = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 // 전망 목록 밖 언덕: 목포 유달산(정상 DEM 198.6 m, gpu-a 1214-y, 1215-c 유달산 yd0 34.7880,126.3780 이 정상에서 동쪽 약 700 m)
@@ -38,6 +39,7 @@ async function tile(z, mx, my) {
   }
   const png = PNG.sync.read(readFileSync(f)), h16 = new Int16Array(65536);
   for (let i = 0, p = 0; i < 65536; i++, p += 4) h16[i] = Math.max(-500, Math.min(32700, Math.round((png.data[p] * 256 + png.data[p + 1] + png.data[p + 2] / 256 - 32768) * 10)));
+  fillPits(h16);
   tiles.set(k, h16);
   return h16;
 }

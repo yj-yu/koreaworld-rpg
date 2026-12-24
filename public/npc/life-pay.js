@@ -6,7 +6,7 @@
 //   돈 흐름: 일한 몫은 근무가 끝날 때 지갑에 들어오고, 다음 월급날 실수령에서 먼저 받은 몫으로 빠진다
 //     (god/body.js settleWallet adv, 저장 칸 seoulworld-rpg.wage.v1). 그래서 월급을 두 번 받지 않는다.
 //   여가, 이웃 만남, 출퇴근, 집에서 쉬기: 경험치만, 돈 0원. 식사, 카페, 장보기: 가게에서 낸 값 그대로(결제 때 이미 지갑에서 나감).
-import { payOf, IND_PAY, SELF } from '../god/body.js';
+import { payOf, IND_PAY, SELF, jobPayK } from '../god/body.js';
 import { earns, SENIOR_JOB, SENIOR_JOB_PAY, SENIOR_JOB_H } from '../lib/kr-occupation.js';
 export { NOJOB } from '../lib/kr-occupation.js';
 import { holidayOf } from '../lib/kr-holidays.js';
@@ -15,7 +15,7 @@ export const MIN_WAGE = 10320, MONTH_H = 209, NEAR_WORK = 150;
 // 최저임금 고시(한국 날짜부터): 2026 10,320원, 2027 10,700원(고용노동부 고시 2026-08-05, economy/econ-core.js LAW와 같은 값)
 export const MIN_WAGES = [['2026-01-01', 10320], ['2027-01-01', 10700]];
 export const minWageAt = (t = Date.now()) => { const d = new Date(t + 9 * 36e5).toISOString().slice(0, 10); return [...MIN_WAGES].reverse().find(([f]) => d >= f)?.[1] ?? MIN_WAGE; };
-// 직업 대분류별 시간당 임금 비(전체 평균 1, 추정). 앞에서부터 먼저 맞는 것
+// 업종만 아는 사람의 직업 대분류별 시간당 임금 비(전체 평균 1, 추정). 앞에서부터 먼저 맞는 것
 const OCC = [[/관리자|임원|대표이사/, 1.9], [/판매|영업|계산원|점원|모집인|설계사|텔레마케터/, .8], [/단순|경비|청소|포장|배달|운반|가사|돌봄|주차/, .6],
   [/음식|조리|서빙|바텐더|바리스타|미용|숙박|여행|서비스/, .65], [/변호사|의사|약사|회계사|교수|교사|연구원|개발|프로그래머|기술자|전문가|엔지니어|관제사|컨설턴트|보안/, 1.3],
   [/사무|비서|경리|총무|상담원|접수|행정|부사관|공무원/, 1.1], [/운전|조작원|장치조작|조립|기계|정비|설치/, .9], [/기능|기사|용접|건설/, .95]];
@@ -26,7 +26,7 @@ export function hourly(n, at) {
   if (n.occupation === SENIOR_JOB) return Math.round(SENIOR_JOB_PAY * 1e4 / SENIOR_JOB_H / 10) * 10;
   /* '음식숙박 서비스'처럼 산업 이름이 앞에 오면 월급에 이미 산업 비가 있어서 직업 비는 뒤의 직업 대분류만 본다(산업 낱말로 두 번 깎지 않게) */
   const o = String(n.occupation || ''), w = o.split(' '), job = IND_PAY[w[0]] && w.length > 1 ? w.slice(1).join(' ') : o;
-  const k = OCC.find(([re]) => re.test(job))?.[1] ?? 1;
+  const k = job === o && jobPayK(n) !== 1 ? 1 : OCC.find(([re]) => re.test(job))?.[1] ?? 1; /* 월급에 직업 비가 이미 있으면 두 번 곱하지 않는다 */
   const won = Math.round(payOf(n, at) * 1e4 / MONTH_H * k / 10) * 10;
   return SELF.test(o) ? won : Math.max(mw, won); /* 가게 사장에게는 최저임금이 없다: 적게 버는 가게는 시간당으로도 적다 */
 }

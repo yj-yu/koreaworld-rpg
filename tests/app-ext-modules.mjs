@@ -91,6 +91,9 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/fleet-boat.js') {
     // The drivable fishing boat uses the moored boats' models and outlines.
     assert.deepEqual(imps, ['../traffic-ext/boat-cabins.js', '../traffic-ext/boat-geometry.js', '../traffic-ext/moving-solids.js', '../traffic-ext/boat-details.js', '../npc/role-people.js', '../npc/citizen-double.js', '../traffic-ext/cycle-rider.js']);
+  } else if (f === 'public/app-ext/campus-draw.js') {
+    // Sends its shapes to the graphics card in slices, the way the shadow batch does.
+    assert.deepEqual(imps, ['./lm-shadow.js']);
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);
@@ -228,9 +231,12 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/han-river.js') {
     // Han River water and bridges (moved 2026-12-23): the bridge structure parts came along.
     assert.deepEqual(imps, ['./han-parts.js']);
+  } else if (f === 'public/app-ext/kerb-line.js') {
+    // Fences stop at the same crossings that the walkers use.
+    assert.deepEqual(imps, ['../npc/crosswalk.js']);
   } else if (f === 'public/app-ext/prop-wear.js') {
     // Only the promise of the page's THREE.
-    assert.deepEqual(imps, ['./prop-levels.js']);
+    assert.deepEqual(imps, ['./prop-levels.js', './street-glow.js']);
   } else assert.ok(imps.every(p => /^\.\/fleet-(wheels|aircraft|damage)\.js$/.test(p)), f + ' imports ' + imps);
   assert.ok(!/[\u00b7\u2013\u2014]/.test(rd(f)));
 }

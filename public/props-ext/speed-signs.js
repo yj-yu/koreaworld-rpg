@@ -45,7 +45,8 @@ function faceTexture(THREE) {
 
 export function createSpeedSigns({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D(), col = new THREE.Color();
-  let J = null, grid = null, mesh = null, levels = null, key = '', dead = 0, colls = [];
+  const sheen = { value: 0 };
+  let lamps = null, J = null, grid = null, mesh = null, levels = null, key = '', dead = 0, colls = [];
   const per = new Map(), why = { cand: 0, notRoad: 0, noKerb: 0, blocked: 0, near: 0, avoid: 0 };
   fetch(new URL('data/speed-limits.json', document.baseURI)).then(r => r.json()).then(j => { J = j; key = ''; }, () => {});
   // map roads by 250 m cell of their sign points (built once): road number x 2 + direction. The spots of a road are worked out
@@ -105,12 +106,15 @@ export function createSpeedSigns({ THREE }, scene) {
   function make() {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: faceTexture(THREE) });
     mat.onBeforeCompile = s => {
+      s.uniforms.uSheen = sheen;
       s.vertexShader = s.vertexShader
         .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color.rgb;\n#endif')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING_COLOR)\nfloat cI = floor(instanceColor.r + .5);\nvMapUv = uv.x >= 0. ? vec2((mod(cI, 3.) + uv.x) / 3., 1. - (floor(cI / 3.) + 1. - uv.y) / 3.) : vec2(-1.);\n#endif');
-      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif');
+      s.fragmentShader = 'uniform float uSheen;\n' + s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif')
+        // retroreflective sheeting: after dark it sends headlights and street light back, as the big guide signs do (amount by eye)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_MAP\nif (vMapUv.x >= 0.) totalEmissiveRadiance += diffuseColor.rgb * uSheen;\n#endif');
     };
-    mat.customProgramCacheKey = () => 'speed-signs';
+    mat.customProgramCacheKey = () => 'speed-signs-2';
     mesh = new THREE.InstancedMesh(roadModel(THREE, 'speed'), mat, MAX); mesh.name = 'speed-signs'; mesh.frustumCulled = false; mesh.castShadow = true;
     mesh.setColorAt(0, col.setRGB(0, 0, 0));
     levels = roadLevels(THREE, scene, mesh, 'speed', true);
@@ -152,6 +156,8 @@ export function createSpeedSigns({ THREE }, scene) {
   const tick = setInterval(() => {
     if (dead || !J) return;
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
+    lamps ||= scene.getObjectByName?.('streetlight-pools') || null;
+    sheen.value = .42 * (lamps?.material?.uniforms?.uGlow?.value || 0);
     if (!P || !sr?.collider?.kindAt || !g.heightAt) return;
     for (const [id, b] of per) if (b && !sr.isChunkLoaded?.(Math.floor(b[0] / 500), Math.floor(b[2] / 500))) per.delete(id);
     const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3) + ',' + (g.streetlights?.version | 0);

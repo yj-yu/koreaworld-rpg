@@ -144,6 +144,53 @@ def _make_mock_macro_server(expected_token: str = ""):
                         "estimated": True,
                     },
                 )
+            elif path == "/epidemiology":
+                if state_box.get("epi_404"):
+                    self._send_json(404, {"ok": False, "error": "not found"})
+                else:
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "schema": "koop-epidemiology-live-v1",
+                            "week": 4,
+                            "guCount": 25,
+                            "sidoCount": 17,
+                            "seoul": {
+                                "rEff": 1.08,
+                                "iliPer1000": 14.2,
+                                "aboveEpidemicThreshold": True,
+                                "epidemicThresholdPer1000": 8.6,
+                                "epidemicThresholdMeasured": True,
+                                "compartments": {"S": 0.50, "E": 0.003, "I": 0.005, "R": 0.142, "V": 0.35},
+                                "erSurgeUtilizationPct": 69.5,
+                                "absenteeismSharePct": 2.9,
+                                "vaccinatedSharePct": 35.0,
+                                "heatIllnessIndex": 2.1,
+                                "coldIllnessIndex": 9.4,
+                                "temperatureIllnessIndex": 10.0,
+                                "hubLeadLagWeeks": 1.2,
+                                "topHubGu": "중구",
+                                "topResidentialLagGu": "강북구",
+                                "estimated": True,
+                            },
+                            "nation": {
+                                "rEff": 1.04,
+                                "iliPer1000": 12.6,
+                                "aboveEpidemicThreshold": True,
+                                "epidemicThresholdPer1000": 8.6,
+                                "epidemicThresholdMeasured": True,
+                                "compartments": {"S": 0.51, "E": 0.0025, "I": 0.0045, "R": 0.143, "V": 0.34},
+                                "erSurgeUtilizationPct": 67.2,
+                                "absenteeismSharePct": 2.6,
+                                "heatIllnessIndex": 2.0,
+                                "coldIllnessIndex": 9.0,
+                                "temperatureIllnessIndex": 9.6,
+                                "estimated": True,
+                            },
+                            "estimated": True,
+                        },
+                    )
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
 
@@ -168,8 +215,11 @@ def _make_mock_macro_server(expected_token: str = ""):
                 self._send_json(200, {"ok": True, "applied": body})
             elif path == "/shock":
                 state_box["shock_received"].append(body)
+                if body.get("force_400"):
+                    self._send_json(400, {"ok": False, "error": "bad_request", "detail": "unsupported shock kind"})
+                    return
                 state_box["directives"]["worldBrief"] = {
-                    "headline": f"Shock alert: {body.get('type', 'typhoon')}",
+                    "headline": f"Shock alert: {body.get('type', body.get('kind', 'typhoon'))}",
                     "kind": "shock",
                 }
                 state_box["directives"]["scheduleOverrides"] = [
@@ -1627,6 +1677,292 @@ class TestWave3ContactsAndDemographyAudit(unittest.TestCase):
             macro_srv.server_close()
             mind_srv.shutdown()
             mind_srv.server_close()
+
+
+class TestWave1EpidemiologyAuditAndBridge(unittest.TestCase):
+    def test_presence_gated_epidemiology_audit_ok_drift_alert_and_nonfinite(self):
+        auditor = RealityAuditor(repo_root=_RESEARCH_DIR.parent)
+        snap = {"clock": {"hour": 14, "weekday": 2}, "agents": 4000, "activities": {}}
+        base_macro = {
+            "city": {"economy": {"cpiYoY": 2.4, "unemployment": 3.4, "rate": 2.5}, "governance": {"sat": 62.0}},
+            "nation": {"economy": {"cpiYoY": 2.4, "unemployment": 3.4, "rate": 2.5}, "governance": {"sat": 61.0}},
+        }
+
+        # Absent epidemiology -> 0 checks with domain == "epidemiology"
+        rep_absent = auditor.evaluate(snap, macro_state=base_macro)
+        self.assertEqual([c for c in rep_absent["checks"] if c["domain"] == "epidemiology"], [])
+
+        # Healthy epidemiology -> all 4 checks "ok"
+        epi_ok = {
+            "ok": True,
+            "guCount": 25,
+            "sidoCount": 17,
+            "seoul": {
+                "rEff": 1.15,
+                "iliPer1000": 14.2,
+                "erSurgeUtilizationPct": 72.0,
+                "absenteeismSharePct": 3.2,
+                "heatIllnessIndex": 3.0,
+                "coldIllnessIndex": 8.5,
+                "compartments": {"S": 0.58, "E": 0.01, "I": 0.02, "R": 0.14, "V": 0.25},
+            },
+            "estimated": True,
+        }
+        rep_ok = auditor.evaluate(snap, macro_state={**base_macro, "epidemiology": epi_ok})
+        checks_ok = {c["id"]: c for c in rep_ok["checks"] if c["domain"] == "epidemiology"}
+        self.assertEqual(len(checks_ok), 4)
+        for cid in ("epi_r_eff_bounds", "epi_ili_rate", "epi_hospital_er_surge", "epi_compartment_and_provenance"):
+            self.assertEqual(checks_ok[cid]["status"], "ok", f"expected {cid} ok, got {checks_ok[cid]}")
+        json.dumps(rep_ok, allow_nan=False)
+
+        # Drifted epidemiology -> "drift"
+        epi_drift = {
+            "guCount": 25,
+            "sidoCount": 17,
+            "seoul": {
+                "rEff": 3.2,
+                "iliPer1000": 110.0,
+                "erSurgeUtilizationPct": 105.0,
+                "absenteeismSharePct": 22.0,
+                "compartments": {"S": 0.60, "E": 0.01, "I": 0.02, "R": 0.155, "V": 0.25},
+            },
+            "estimated": True,
+        }
+        rep_drift = auditor.evaluate(snap, macro_state={**base_macro, "epidemiology": epi_drift})
+        checks_drift = {c["id"]: c for c in rep_drift["checks"] if c["domain"] == "epidemiology"}
+        for cid in ("epi_r_eff_bounds", "epi_ili_rate", "epi_hospital_er_surge", "epi_compartment_and_provenance"):
+            self.assertEqual(checks_drift[cid]["status"], "drift", f"expected {cid} drift, got {checks_drift[cid]}")
+
+        # Alert & non-finite anti-skip guard -> all 4 emit "alert" with JSON allow_nan=False safety
+        epi_nan = {
+            "guCount": 25,
+            "sidoCount": 17,
+            "seoul": {
+                "rEff": float("nan"),
+                "iliPer1000": float("inf"),
+                "erSurgeUtilizationPct": "bad",
+                "absenteeismSharePct": float("-inf"),
+                "compartments": {"S": float("nan"), "E": 0.01, "I": 0.02, "R": 0.14, "V": 0.25},
+            },
+            "estimated": False,
+        }
+        rep_nan = auditor.evaluate(snap, macro_state={**base_macro, "epidemiology": epi_nan})
+        checks_nan = {c["id"]: c for c in rep_nan["checks"] if c["domain"] == "epidemiology"}
+        self.assertEqual(len(checks_nan), 4)
+        for cid in ("epi_r_eff_bounds", "epi_ili_rate", "epi_hospital_er_surge", "epi_compartment_and_provenance"):
+            self.assertEqual(checks_nan[cid]["status"], "alert")
+            self.assertIsNone(checks_nan[cid]["estimated"])
+            self.assertIsNone(checks_nan[cid]["delta"])
+        json.dumps(rep_nan, allow_nan=False)
+
+    def test_epidemiology_bridge_404_400_and_live_backbone_endpoints(self):
+        import asyncio
+
+        token = "epi-bridge-token"
+        macro_srv, _, macro_url, macro_box = _make_mock_macro_server(expected_token=token)
+        mind_srv, _, mind_url, _ = _make_mock_mind_server()
+        try:
+            client = MacroHttpClient(macro_url, token=token)
+            epi = client.get_epidemiology()
+            self.assertIsInstance(epi, dict)
+            self.assertEqual(epi["guCount"], 25)
+            self.assertTrue(client.connected)
+
+            # 404 on older macro-service preserves connected=True
+            macro_box["epi_404"] = True
+            self.assertIsNone(client.get_epidemiology())
+            self.assertTrue(client.connected)
+            macro_box["epi_404"] = False
+
+            # Coupler apply_shock 400 preserves connected=True and returns bad_request
+            coupler = MacroCoupler(macro_client=client)
+            res_400 = coupler.apply_shock({"kind": "influenza_surge", "force_400": True})
+            self.assertFalse(res_400["ok"])
+            self.assertEqual(res_400["error"], "bad_request")
+            self.assertEqual(res_400["_http_status"], 400)
+            self.assertTrue(client.connected)
+
+            # Valid influenza_surge shock returns 200
+            res_ok = coupler.apply_shock({"kind": "influenza_surge", "region": "서울", "severity": 0.6})
+            self.assertTrue(res_ok["ok"])
+
+            # In-process BackboneServer test for GET /api/epidemiology, WS epidemiology, and flu Oracle
+            macro_box["state"]["epidemiology"] = epi
+            from nationsim import backbone as bb_mod, population, regions
+            from nationsim.backend import Backend
+            from nationsim.clock import WorldClock
+            from nationsim.engine import Engine
+            from nationsim.server import TileHub
+
+            reg = regions.synthetic(2, 2)
+            pop = population.build(reg, 160, seed=17)
+            eng = Engine(pop, Backend("numpy"), t_start=8.0 * 3600.0)
+            hub = TileHub(eng, WorldClock())
+            srv = bb_mod.BackboneServer(
+                hub,
+                token=token,
+                macro_url=macro_url,
+                minds_url=mind_url,
+                oracle_provider="local",
+                tick_real_s=0.5,
+                idle_tick_s=2.0,
+                heartbeat_s=30.0,
+                macro_every=60.0,
+                social_every=60.0,
+                audit_every=60.0,
+                calibrate_every=60.0,
+                panel_every=60.0,
+                log=lambda *a, **k: None,
+            )
+            port_box: list[int] = []
+            ready_evt = threading.Event()
+
+            def _ready(bound_port):
+                port_box.append(bound_port)
+                ready_evt.set()
+
+            def _runner():
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+                try:
+                    loop.run_until_complete(srv.run("127.0.0.1", 0, ready=_ready))
+                finally:
+                    loop.close()
+
+            th = threading.Thread(target=_runner, daemon=True)
+            th.start()
+            self.assertTrue(ready_evt.wait(timeout=5.0))
+            bb_port = port_box[0]
+            base = f"http://127.0.0.1:{bb_port}"
+            auth = {"Authorization": f"Bearer {token}"}
+            helper = TestBackboneExperimentAndReflections()
+            try:
+                c_401, _ = helper._http(f"{base}/api/epidemiology")
+                self.assertEqual(c_401, 401)
+                c_200, r_200 = helper._http(f"{base}/api/epidemiology", headers=auth)
+                self.assertEqual(c_200, 200)
+                self.assertTrue(r_200["ok"] and r_200["available"])
+                self.assertEqual(r_200["guCount"], 25)
+                self.assertEqual(r_200["sidoCount"], 17)
+
+                # Seed cached macro_state for WS and Oracle checks
+                srv.coupler.macro_state = dict(macro_box["state"])
+                ws_epi = helper._ws_exchange(bb_port, token, {"epidemiology": 1, "rid": 91})
+                self.assertEqual(ws_epi.get("rid"), 91)
+                self.assertTrue(ws_epi["epidemiology"]["ok"])
+                self.assertEqual(ws_epi["epidemiology"]["guCount"], 25)
+
+                c_orc, r_orc = helper._http(
+                    f"{base}/api/oracle",
+                    method="POST",
+                    body={"prompt": "서울 독감 유행과 응급실 병상 대응을 비교해 주세요", "scope": "city"},
+                    headers=auth,
+                )
+                self.assertEqual(c_orc, 200)
+                self.assertTrue(r_orc["ok"])
+                self.assertIn("공중보건, 역학 [모형 추정]", r_orc["reply"])
+                self.assertIn("[모형 추정 / 반사실 정책 비교]", r_orc["reply"])
+                self.assertEqual(r_orc["policy_advice"]["objective"], "social_resilience")
+                for ch in ("\u2013", "\u2014", "\u00b7"):
+                    self.assertNotIn(ch, r_orc["reply"])
+            finally:
+                srv.stop()
+                th.join(timeout=5.0)
+        finally:
+            macro_srv.shutdown()
+            macro_srv.server_close()
+            mind_srv.shutdown()
+            mind_srv.server_close()
+
+    def test_epidemiology_audit_anti_skip_and_bridge_day_hardening(self):
+        auditor = RealityAuditor(repo_root=_RESEARCH_DIR.parent)
+        snap = {"clock": {"hour": 14, "weekday": 2}, "agents": 4000, "activities": {}}
+        base_macro = {
+            "city": {"economy": {"cpiYoY": 2.4, "unemployment": 3.5}, "governance": {"sat": 62.0}},
+            "nation": {"economy": {"cpiYoY": 2.4, "unemployment": 3.4, "rate": 2.5}, "governance": {"sat": 61.0}},
+        }
+        valid_seoul = {
+            "rEff": 1.05,
+            "iliPer1000": 12.4,
+            "erSurgeUtilizationPct": 64.0,
+            "absenteeismSharePct": 3.1,
+            "heatIllnessIndex": 14.0,
+            "coldIllnessIndex": 11.0,
+            "compartments": {"S": 0.50, "E": 0.002, "I": 0.003, "R": 0.145, "V": 0.35},
+        }
+        valid_nation = {
+            "rEff": 1.02,
+            "iliPer1000": 11.2,
+            "erSurgeUtilizationPct": 60.0,
+            "absenteeismSharePct": 2.8,
+            "heatIllnessIndex": 12.0,
+            "coldIllnessIndex": 10.0,
+            "compartments": {"S": 0.51, "E": 0.002, "I": 0.003, "R": 0.135, "V": 0.35},
+        }
+
+        # Explicit None still skips for legacy snapshots
+        rep_none = auditor.evaluate(snap, macro_state={**base_macro, "epidemiology": None})
+        self.assertEqual([c for c in rep_none["checks"] if c["domain"] == "epidemiology"], [])
+
+        # Non-dict epidemiology payloads must emit alert and stay allow_nan=False safe
+        for bad_root in ("corrupt", [1, 2, 3], True, float("nan"), 123):
+            rep = auditor.evaluate(snap, macro_state={**base_macro, "epidemiology": bad_root})
+            epi_checks = [c for c in rep["checks"] if c["domain"] == "epidemiology"]
+            self.assertGreaterEqual(len(epi_checks), 1, f"expected alert check for root={bad_root!r}")
+            self.assertTrue(any(c["status"] == "alert" for c in epi_checks), f"expected alert for root={bad_root!r}")
+            json.dumps(rep, allow_nan=False)
+
+        # Corrupt seoul/nation/compartments containers and fractional counts must emit alert
+        corrupt_cases = [
+            {"estimated": True, "seoul": "corrupt"},
+            {"estimated": True, "seoul": [], "nation": "bad"},
+            {"estimated": True, "national": 42},
+            {"estimated": True, "seoul": {"compartments": "corrupt"}},
+            {"estimated": True, "seoul": {"compartments": [0.2] * 5}, "nation": dict(valid_nation)},
+            {"estimated": True, "seoul": dict(valid_seoul), "nation": {**valid_nation, "compartments": None}},
+            {"estimated": True, "guCount": 25.9, "sidoCount": 17, "seoul": dict(valid_seoul)},
+            {"estimated": True, "guCount": 25, "sidoCount": 17.9, "seoul": dict(valid_seoul)},
+            {"estimated": True, "seoul": {"rEff": None, "iliPer1000": "10.0", "erSurgeUtilizationPct": "50.0", "compartments": None}},
+        ]
+        for payload in corrupt_cases:
+            rep = auditor.evaluate(snap, macro_state={**base_macro, "epidemiology": payload})
+            epi_checks = [c for c in rep["checks"] if c["domain"] == "epidemiology"]
+            self.assertTrue(any(c["status"] == "alert" for c in epi_checks), f"expected alert for {payload!r}")
+            json.dumps(rep, allow_nan=False)
+
+        # Corrupt nation metrics behind valid seoul must NEVER be masked
+        rep_masked = auditor.evaluate(
+            snap,
+            macro_state={
+                **base_macro,
+                "epidemiology": {
+                    "estimated": True,
+                    "guCount": 25,
+                    "sidoCount": 17,
+                    "seoul": dict(valid_seoul),
+                    "nation": {
+                        "rEff": float("nan"),
+                        "iliPer1000": float("inf"),
+                        "erSurgeUtilizationPct": True,
+                        "heatIllnessIndex": float("nan"),
+                        "compartments": "corrupt",
+                    },
+                },
+            },
+        )
+        checks_m = {c["id"]: c for c in rep_masked["checks"] if c["domain"] == "epidemiology"}
+        for cid in ("epi_r_eff_bounds", "epi_ili_rate", "epi_hospital_er_surge", "epi_compartment_and_provenance"):
+            self.assertEqual(checks_m[cid]["status"], "alert", f"nation corruption masked on {cid}")
+        json.dumps(rep_masked, allow_nan=False)
+
+        # MacroCoupler.apply_shock must not crash on day=inf / nan / bool / 10**400
+        coupler = MacroCoupler(macro_client=None)
+        for bad_day in (float("inf"), float("-inf"), float("nan"), True, 10**400):
+            res = coupler.apply_shock({"kind": "influenza_surge", "day": bad_day})
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["error"], "macro client not configured")
+        res_def = coupler.apply_shock({"kind": "influenza_surge"}, default_day=float("inf"))
+        self.assertFalse(res_def["ok"])
 
 
 class TestPunctuationHygiene(unittest.TestCase):

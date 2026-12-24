@@ -83,11 +83,17 @@ async function checkSinchonCorner(id) {
     }
     check(under(1.74, 1.37), 6, -1, 5.33, 'open lift rim');
   }
-  // The two jambs and the inscription sit above the existing shop row.
-  for (const u of [15, 23.55, 31]) {
-    const p = left.clone().addScaledVector(along, u).addScaledVector(out, 1.23);
-    check(p, 2, 1, u === 23.55 ? 3.46 : 3.44, 'entrance soffit');
-    check(p, 8.5, -1, 7.97, 'entrance sill');
+  // Check both sides of each joint, 4 cm from the jamb. The downlights
+  // share one level across the opening. Only the bronze lip steps up.
+  for (const u of [15, 17.70, 17.78, 23.55, 29.32, 29.40, 31]) {
+    const edge = left.clone().addScaledVector(along, u);
+    const at = d => edge.clone().addScaledVector(out, d);
+    const central = u > 17.74 && u < 29.36;
+    for (const d of [.14, .82, 1.23, 1.42]) {
+      check(at(d), 2, 1, 3.44, `entrance soffit at ${u},${d}`);
+    }
+    check(at(1.60), 2, 1, central ? 4.51 : 3.44, `entrance lip at ${u}`);
+    check(at(1.23), 8.5, -1, 7.97, `entrance sill at ${u}`);
   }
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from '../three-ns.js';
 import { facade, officeNight, windowRates } from '../surface-highlights.js';
+import { modelModule } from '../model-module.js';
 
 // Night look of a few landmark GLBs, loaded with them. No lights are added: the floodlighting
 // is worked out in the shader from height and facing, and office rooms follow the hour like
@@ -273,8 +274,11 @@ export function openRooms(scene, tower) {
   return index.length / 6;
 }
 
+const campus = modelModule('app-ext/campus-draw.js');
+
 export function prepareNight(e, scene) {
   const { id } = e, lit = [];
+  if (id === 'kaist-campus') return campus().then(M => M.prepareCampus(THREE, scene));
   if (TOWERS[id]) return openRooms(scene, TOWERS[id]);
   scene.traverse(o => {
     if (!o.isMesh) return;

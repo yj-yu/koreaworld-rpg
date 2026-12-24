@@ -2,7 +2,9 @@
 // Run: node tests/pole-stickers.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { piecesOf, postR } from '../public/props-ext/pole-stickers.js';
+import * as THREE from 'three';
+import { roadModel } from '../public/app-ext/road-models.js';
+import { billAngle, piecesOf, postR } from '../public/props-ext/pole-stickers.js';
 
 let posts = 0, pieces = 0;
 for (let s = 0; s < 5000; s++) {
@@ -16,7 +18,14 @@ for (let s = 0; s < 5000; s++) {
 }
 assert.ok(posts / 5000 > .4 && posts / 5000 < .5, 'share ' + posts / 5000);
 assert.ok(pieces / posts > 1.7 && pieces / posts < 2.3);
-assert.ok(Math.abs(postR(0) - .17) < 1e-9 && Math.abs(postR(10) - .07) < 1e-9);
+// The bills lie on the shaft of the lamp that is drawn (they once stood 6 cm off it) and clear of its hatch on the model's -X side.
+const post = roadModel(THREE, 'lamp', 1).attributes.position, foot = [];
+for (let i = 0; i < post.count; i++) if (Math.abs(post.getY(i) - .66) < 1e-4) foot.push(Math.hypot(post.getX(i), post.getZ(i)));
+assert.ok(foot.length > 6 && Math.abs(Math.max(...foot) - postR(.66)) < 1e-4, 'radius of the drawn shaft');
+for (const yaw of [0, 1, -2.5]) for (let u = 0; u <= 1; u += .1) {
+  const a = billAngle(yaw, u), dot = Math.sin(a) * -Math.cos(yaw) + Math.cos(a) * Math.sin(yaw); // hatch direction in the world
+  assert.ok(Math.acos(dot) > 1.4 - 1e-6, 'beside the hatch');
+}
 const src = readFileSync(new URL('../public/props-ext/pole-stickers.js', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 assert.ok(!/\b0\d{1,2}-\d{3,4}-\d{4}\b|www\.|https?:\/\//.test(src), 'no phone number or address');
 console.log('PASS pole-stickers', { share: posts / 5000, perPost: +(pieces / posts).toFixed(2) });

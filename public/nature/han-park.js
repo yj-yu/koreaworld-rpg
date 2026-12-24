@@ -7,6 +7,10 @@
 // Courts and fields (kinds 10 to 14): places, sizes and turns are the OpenStreetMap outlines of public/data/han-parks.json; what each one is, how many
 //   courts lie on it, their colours, lamps and the ramps of the Ttukseom skate yard were read off a satellite picture. Heights of fences, nets, lamps
 //   and ramps, the mesh, and the gates where no path leads in are estimates; line sizes follow the rules of each sport.
+// Car parks (kind 15): outlines of the same map, bays beside the service ways of the game or in the direction a satellite picture shows. Tone of the
+//   tarmac by eye, number of bays, line width (12 cm) and the wheel stops are estimates; a bay of 2.5 x 5 m is the common size in Korea (주차장법 시행규칙).
+// Squares and rinks (kind 16): event square at Ttukseom, the square west of Banpo bridge, the roller rinks of Ichon and Gwangnaru. Shapes measured on a
+//   satellite picture (half a metre a pixel), heights of the seat walls and the shade roofs are estimates.
 // Facts: the city asks cyclists in the Hangang parks to keep to 20 km/h (서울시, 2021-11-22, mediahub.seoul.go.kr/archives/2003277).
 // Not drawn here: benches, pergolas, ramen kiosks, lamps and bins (drawn by the game), any brand or phone number except 119.
 import { hash, tint, mix } from './kit.js';
@@ -14,7 +18,7 @@ export const id = 'han-park', R = 170, FINE = 50;
 const { sin, cos, PI, max, min, floor, round, hypot, abs } = Math;
 const ORANGE = [.83, .31, .12], WHITE = [.84, .84, .81], RED = [.68, .15, .13], YELLOW = [.86, .69, .16], BLUE = [.13, .29, .55], NAVY = [.13, .19, .29], INK = [.1, .1, .11];
 const STEEL = [.55, .57, .57], ZINC = [.63, .65, .65], IRON = [.23, .24, .25], CONC = [.58, .57, .54], WOOD = [.52, .39, .27], DIRT = [.42, .36, .27], GREEN = [.16, .33, .27];
-const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack', 'field', 'tennis', 'basket', 'turf', 'skate'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
+const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack', 'field', 'tennis', 'basket', 'turf', 'skate', 'lot', 'plaza'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
 const TW = [1, 0, 0, 0, 0, 1, 1, 1, 0, 1]; // seats and rescue gear may move a little further to find room
 
 export async function load(env) {
@@ -27,8 +31,12 @@ export async function load(env) {
     x /= 10; z /= 10; L /= 10; W /= 10; const k = floor(x / CELL) + ',' + floor(z / CELL);
     (grid.get(k) || grid.set(k, []).get(k)).push({ k: KEYS[kind] + 'C' + i, x, z, r: hypot(L, W) / 2, kind, p, yaw: yaw / 1000, L, W, a, b, c, look, yard: D.yard });
   });
+  for (const [i, [p, tone, o, rows]] of (D.lots || []).entries()) { const P = []; for (let j = 0; j < o.length; j += 2) P.push([o[j], o[j + 1]]); put(grid, { k: 'lotC' + i, kind: 15, p, tone, P, rows, ...ball(P) }); }
+  for (const [i, [p, x, z, r, ops]] of (D.plazas || []).entries()) put(grid, { k: 'plazaC' + i, kind: 16, p, x, z, r, ops });
   return grid;
 }
+const put = (grid, s) => { const k = floor(s.x / CELL) + ',' + floor(s.z / CELL); (grid.get(k) || grid.set(k, []).get(k)).push(s); };
+const ball = P => { const X = P.map(p => p[0]), Z = P.map(p => p[1]), x = (min(...X) + max(...X)) / 2, z = (min(...Z) + max(...Z)) / 2; return { x, z, r: max(...P.map(p => hypot(p[0] - x, p[1] - z))) }; };
 export function sites(grid, x, z, r) {
   const out = []; for (let i = floor((x - r - 80) / CELL); i <= floor((x + r + 80) / CELL); i++) for (let j = floor((z - r - 80) / CELL); j <= floor((z + r + 80) / CELL); j++) for (const s of grid.get(i + ',' + j) || []) if (hypot(s.x - x, s.z - z) - s.r < r) out.push(s);
   return out;
@@ -57,22 +65,53 @@ const SAND = [.71, .62, .48], CLAY = [.69, .52, .36], LINE = [.86, .86, .82], ME
 const LOOKS = [[[.16, .43, .29], [.2, .35, .62]], [[.36, .45, .22], [.2, .31, .6]], [[.5, .6, .44], [.44, .55, .4]], [[.36, .36, .36], [.36, .36, .36]], [[.15, .43, .3], [.13, .39, .27]]]; // court, border
 const up = (S, P, col) => { const [a, b] = P, d = P[2], back = (b[2] - a[2]) * (d[0] - a[0]) < (b[0] - a[0]) * (d[2] - a[2]); for (let i = 1; i + 1 < P.length; i++) back ? S.tri(a, P[i + 1], P[i], col) : S.tri(a, P[i], P[i + 1], col); };
 const cut = (P, a, b, d) => { const o = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], u = a * p[0] + b * p[1] - d, v = a * q[0] + b * q[1] - d; if (u >= 0) o.push(p); if (u * v < 0) { const t = u / (u - v); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return o; };
-function* lay(S, H, P, off, col) { // P: convex outline [[x, z], ...]
+function* lay(S, H, P, off, tone) { // P: convex outline [[x, z], ...], tone: a colour or (cell x, cell z) => colour
   const xs = P.map(p => p[0]), zs = P.map(p => p[1]), g = GRID;
   for (let i = floor(min(...xs) / g); i * g < max(...xs); i++) for (let j = floor(min(...zs) / g); j * g < max(...zs); j++) {
-    const x = i * g, z = j * g, Q = [[1, 0, x], [-1, 0, -x - g], [0, 1, z], [0, -1, -z - g]].reduce((q, c) => q.length > 2 ? cut(q, ...c) : q, P); if (Q.length < 3) continue;
+    const x = i * g, z = j * g, col = typeof tone === 'function' ? tone(i, j) : tone, Q = [[1, 0, x], [-1, 0, -x - g], [0, 1, z], [0, -1, -z - g]].reduce((q, c) => q.length > 2 ? cut(q, ...c) : q, P); if (Q.length < 3) continue;
     const e = .01, a = H(x + e, z + e) + H(x + g - e, z + g - e), b = H(x + g - e, z + e) + H(x + e, z + g - e), m = 2 * H(x + g / 2, z + g / 2), T = q => q.length > 2 && up(S, q.map(([u, v]) => [u, H(u, v) + off, v]), col);
     if (abs(a - b) < .012) T(Q); else { const [u, v, d] = abs(m - a) < abs(m - b) ? [1, -1, x - z] : [1, 1, x + z + g]; T(cut(Q, u, v, d)); T(cut(Q, -u, -v, -d)); } yield;
+  }
+}
+const mark = (H, S, a, b, w, off, col, n = 0) => { // broken where the ground bends
+  const A = H(...a), B = H(...b), M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = hypot(b[0] - a[0], b[1] - a[1]); if (l > 1.2 && n < 5 && (l > 14 || abs(H(...M) - (A + B) / 2) > .012)) { mark(H, S, a, M, w, off, col, n + 1); mark(H, S, M, b, w, off, col, n + 1); return; }
+  const u = -(b[1] - a[1]) / l * w / 2, v = (b[0] - a[0]) / l * w / 2; up(S, [[a[0] - u, A + off, a[1] - v], [b[0] - u, B + off, b[1] - v], [b[0] + u, B + off, b[1] + v], [a[0] + u, A + off, a[1] + v]], col);
+};
+
+const TAR = [[.27, .275, .285], [.42, .415, .395], [.36, .4, .37]], FLOOR = [[.72, .7, .65], [.5, .485, .445], [.37, .37, .345], [.68, .61, .5], [.5, .27, .21], [.17, .25, .46], [.7, .77, .78], [.66, .37, .24], [.24, .47, .41], [.6, .595, .565]];
+function* lot(s, env, out) { // tarmac, white bays, wheel stops
+  const F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0), H = env.H, T = TAR[s.tone], W = tint(LINE, .94); let c = 0;
+  yield* lay(F, H, s.P, .05, (i, j) => tint(T, .98 + .04 * hash(i, j, 7)));
+  for (const [x, z, a, n] of s.rows) {
+    const tx = sin(a / 1000), tz = cos(a / 1000), p = (t, d) => [x + tx * t - tz * d, z + tz * t + tx * d]; // t along the row, d into the bay
+    for (let i = 0; i <= n; i++) { mark(H, F, p(i * 2.5, 0), p(i * 2.5, 5), .12, .064, W, 4); if (++c % 6 === 0) yield; }
+    mark(H, F, p(0, 5), p(n * 2.5, 5), .12, .064, W, 2);
+    for (let i = 0; i < n; i++) { const [u, v] = p(i * 2.5 + 1.25, 4.35), y = H(u, v) + .04; if (hash(round(u), round(v)) < .93) { const C = tint(CONC, 1 + .25 * hash(round(u), round(v), 1)), q = (w, h, d) => { const [e, f] = p(i * 2.5 + 1.25 + w, 4.35 + d); return [e, y + h, f]; }; for (const k of [1, -1]) N.quad(q(-.85 * k, 0, -.09 * k), q(.85 * k, 0, -.09 * k), q(.85 * k, .14, 0), q(-.85 * k, .14, 0), tint(C, k > 0 ? .92 : 1)); } if (++c % 6 === 0) yield; }
+  }
+}
+// ops: ['P', colour, level, outline] | ['R', colour, level, x, z, r0, r1, from, to (degrees, clockwise from east), parts] | ['L', colour, level, width, points] | ['O', the same, closed]
+//   | ['W', colour, height, width, points] seat wall with gaps to walk through | ['T', x, z] shade roof on four posts
+function* plaza(s, env, out) {
+  const F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0), H = env.H, Y = l => .05 + .013 * l, tone = c => (i, j) => tint(FLOOR[c], .985 + .03 * hash(i, j, c));
+  for (const o of s.ops) {
+    const [t, c, l] = o;
+    if (t === 'P') yield* lay(F, H, o[3], Y(l), tone(c));
+    else if (t === 'R') { const [, , , x, z, r0, r1, a0, a1, n] = o, q = (r, i) => { const a = (a0 + (a1 - a0) * i / n) * PI / 180; return [x + r * cos(a), z + r * sin(a)]; }; for (let i = 0; i < n; i++) yield* lay(F, H, r0 ? [q(r0, i), q(r0, i + 1), q(r1, i + 1), q(r1, i)] : [[x, z], q(r1, i), q(r1, i + 1)], Y(l), FLOOR[c]); }
+    else if (t === 'L' || t === 'O') { const L = t === 'O' ? [...o[4], o[4][0]] : o[4]; for (let i = 0; i + 1 < L.length; i++) mark(H, F, L[i], L[i + 1], o[3], Y(l), FLOOR[c], 1); yield; }
+    else if (t === 'W') { const L = o[4]; for (let i = 0; i + 1 < L.length; i++) {
+      const [a, b] = [L[i], L[i + 1]], d = hypot(b[0] - a[0], b[1] - a[1]), e = i % 2 ? 0 : 1.3, n = max(1, round((d - e) / 4.5)), g = v => { const u = (e + (d - e) * v / n) / d; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }; // a gap at every second joint
+      for (let j = 0; j < n; j++) { const p = g(j), q = g(j + 1); if ([.1, .5, .9].some(f => env.road(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, .7))) continue; const u = -(b[1] - a[1]) / d * o[3] / 2, v = (b[0] - a[0]) / d * o[3] / 2, P = [[p, 1], [q, 1], [q, -1], [p, -1]].map(([k, w]) => [k[0] + u * w, H(...k), k[1] + v * w]), at = (k, h) => [P[k][0], P[k][1] + h, P[k][2]], C = FLOOR[c];
+        for (const k of [0, 1, 2, 3]) { const m = (k + 1) % 4; F.quad(at(k, -.1), at(m, -.1), at(m, l), at(k, l), tint(C, .8)); } F.quad(at(0, l), at(1, l), at(2, l), at(3, l), C);
+        out.coll?.push({ pts: new Float32Array(P.flatMap(k => [k[0], k[2]])), x0: min(...P.map(k => k[0])), z0: min(...P.map(k => k[2])), x1: max(...P.map(k => k[0])), z1: max(...P.map(k => k[2])), top: P[0][1] + l }); yield; }
+    } } else if (t === 'T') { const [, x, z] = o, y = H(x, z); if (!env.free(x, z, 2.2)) continue; const k = 1.9, a = 2.35, C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      for (const [i, [u, v]] of C.entries()) { const [m, n] = C[(i + 1) % 4], g = H(x + u * k, z + v * k); F.bar([x + u * k, g - .1, z + v * k], [x + u * k, y + 2.5, z + v * k], .05, .05, 5, tint(ZINC, 1.1)); const p = [x + u * a, y + 2.45, z + v * a], q = [x + m * a, y + 2.45, z + n * a], e = [x, y + 3.7, z]; F.tri(p, e, q, tint(WHITE, i % 2 ? 1.08 : 1)).tri(p, q, e, tint(WHITE, .7)); N.bar(p, q, .03, .03, 4, ZINC); out.solid(x + u * k, z + v * k, .1, y + 2.5); } yield; }
   }
 }
 function* court(s, env, out) {
   const F = out.far.at(0, 0, 0), N = out.near.at(0, 0, 0), H = env.H, { L, W, kind } = s, c = cos(s.yaw), q = sin(s.yaw), h = i => hash(round(s.x), round(s.z), i);
   const m = (t, u) => [s.x + q * t + c * u, s.z + c * t - q * u], P = (t, u, y = 0) => { const [x, z] = m(t, u); return [x, H(x, z) + y, z]; }; // t along the long side, u across
   const rect4 = (t0, t1, u0, u1) => [m(t0, u0), m(t1, u0), m(t1, u1), m(t0, u1)];
-  const line = (S, a, b, w, off, col, n = 0) => { // broken where the ground bends
-    const A = H(...a), B = H(...b), M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = hypot(b[0] - a[0], b[1] - a[1]); if (l > 1.2 && n < 5 && (l > 14 || abs(H(...M) - (A + B) / 2) > .012)) { line(S, a, M, w, off, col, n + 1); line(S, M, b, w, off, col, n + 1); return; }
-    const u = -(b[1] - a[1]) / l * w / 2, v = (b[0] - a[0]) / l * w / 2; up(S, [[a[0] - u, A + off, a[1] - v], [b[0] - u, B + off, b[1] - v], [b[0] + u, B + off, b[1] + v], [a[0] + u, A + off, a[1] + v]], col);
-  };
+  const line = (...a) => mark(H, ...a);
   const post = (S, t, u, y, r, col, n = 5) => { const a = P(t, u, -.1); S.bar(a, [a[0], a[1] + y + .1, a[2]], r, r * .85, n, col); };
   // see through mesh: posts, rails and a few wires, cloth: height of a wind screen. Open where a path or anything else is in the way, and at one more place
   function* fence(a, b, ht, cloth, gate, tone = MESH) {
@@ -153,6 +192,7 @@ function* court(s, env, out) {
 }
 
 export function* build(s, env, out) {
+  if (s.kind > 14) return yield* (s.kind === 15 ? lot : plaza)(s, env, out);
   if (s.kind > 9) return yield* court(s, env, out);
   const F = out.far, N = out.near, { kind, seed } = s, h = i => hash(seed, i, s.p), rad = RAD[kind], c = cos(s.yaw), q = sin(s.yaw);
   // the spot, or the nearest place along the bank or path with room on fairly level ground

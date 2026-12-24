@@ -1,0 +1,125 @@
+// The granite domes on Seoul's skyline: Insubong (Bukhansan), Jaunbong, Manjangbong and
+//   Seoninbong (Dobongsan), the bare east face of Inwangsan (Chimabawi). They stand on the smooth 10 m ground of the game and are seen from the city.
+//   One mesh for all of them, one draw call, no shadow pass, at most 15,000 triangles: the group beside the player is fine, the others coarse.
+//   Shapes come from public/data/nature/rock-domes.json (scripts/nature/rock-domes.mjs): places and metres from OpenStreetMap, planes, joints and
+//   pines ESTIMATED. The stone picture (dark water streaks, joints, edges of shells) is drawn here once, 384 x 384, and is an estimate too.
+import { hash, sculpt, tint } from './kit.js';
+const { hypot, sin, cos, PI, max, min, floor, abs } = Math, AREA = [900, -8300], SEEN = 26000, FINE = 1300, SOLID = 420, SIZE = 384;
+export const LIMIT = 15000;
+const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+// value noise that repeats after nx by ny cells
+const vn = (x, y, nx, ny, s) => { const i = floor(x), j = floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), h = (p, q) => hash((i + p) % nx, (j + q) % ny, s); return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v; };
+/** The stone wall, 44 m wide and 88 m high, repeating: r water streaks, g joints and edges, b patches; and its slopes (8 bit, 1 = 60 degrees) in the same order of points, made from the relief before rounding so that no step shows close by */
+export function* picture() {
+  const n = SIZE, px = 512, o = new Uint8Array(n * n * 4), G = new Uint8Array(n * n * 4), F = new Float32Array(n * n), sm = (a, b, t) => { t = max(0, min(1, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const J = Array.from({ length: 7 }, (_, i) => [(i + .15 + .7 * hash(i, 1)) / 7, hash(i, 2), .35 + .5 * hash(i, 3), .5 + .5 * hash(i, 4)]), E = Array.from({ length: 5 }, (_, i) => [(i + hash(i, 5) * .7) / 5, hash(i, 6), .25 + .4 * hash(i, 7), .03 + .05 * hash(i, 8)]), wrap = d => d - Math.round(d);
+  for (let y = 0; y < n; y++) {
+    const v = y / n;
+    for (let x = 0; x < n; x++) {
+      const u = x / n, w = vn(u * 6, v * 9, 6, 9, 11) - .5, patch = .6 * vn(u * 7, v * 11, 7, 11, 12) + .4 * vn(u * 19, v * 27, 19, 27, 13), grain = vn(u * 128, v * 192, 128, 192, 14);
+      // streaks: fine threads gathered in bands, long upright, starting under an edge
+      const su = u + w * .012 + 1, band = sm(.42, .72, vn(su * 13, v * 3, 13, 3, 15)), thread = .55 * vn(su * 90, v * 5, 90, 5, 16) + .45 * vn(su * 38, v * 4, 38, 4, 17); let streak = band * sm(.35, .75, thread) + .35 * sm(.66, .9, thread);
+      let joint = 0, h = .5 + .22 * (patch - .5) + .1 * (grain - .5);
+      for (const [a, b, l, k] of J) { const d = abs(wrap(u - a - w * .035 - .012 * sin(v * 2 * PI + b * 6))) * px, dv = abs(wrap(v - b)); if (d < 4 && dv < l / 2) joint = max(joint, k * sm(3, .4, d) * sm(l / 2, l / 2 - .05, dv)); }
+      for (const [a, b, l, c] of E) { const du = wrap(u - b), t = du / (l / 2); if (abs(t) < 1) { const d = wrap(v - a - c * (1 - t * t) - w * .03) * px, f = sm(1, .8, abs(t)); if (d > -3 && d < 26) { joint = max(joint, .8 * f * sm(3, .5, abs(d))); h -= .16 * f * sm(-1, 1.5, d) * (1 - d / 26); } } } // the shell above ends here: a step and its shade
+      h -= joint * .3; const q = (y * n + x) * 4; o[q] = 255 * min(1, streak); o[q + 1] = 255 * joint; o[q + 2] = 255 * (.75 * patch + .25 * grain); o[q + 3] = 255; F[y * n + x] = h * 1.5;
+    }
+    if (y % 2) yield;
+  }
+  const m = n - 1, w = (i, j) => F[((j + n) % n) * n + (i + n) % n], by = d => Math.round(127.5 + 127.5 * max(-1, min(1, d / 1.7)));
+  for (let y = 0; y <= m; y++) { for (let x = 0; x <= m; x++) { const q = (y * n + x) * 4; G[q] = by((w(x + 1, y) - w(x - 1, y)) / (88 / n)); G[q + 1] = by((w(x, y + 1) - w(x, y - 1)) / (176 / n)); G[q + 3] = 255; } if (y % 16 === 15) yield; }
+  return { stone: o, slope: G };
+}
+/** All levels as one set of arrays. far, fine: [first index, count] of each group */
+export function* assemble(D) {
+  const P = [], A = [], K = [], I = [], groups = []; let base = 0;
+  const pine = (o, [x, y, z, h], i, fine) => {
+    const a = hash(i, 1, 9) * 6.3, l = h * .2, c = [.25 + .06 * hash(i, 2), .34 + .07 * hash(i, 3), .19]; o.at(x, y, z, a);
+    if (!fine) return o.rock(l * .6, h * .62, 0, h * .42, h * .3, h * .36, c, { seed: i, sides: 4, rows: 1, sunk: .5, rough: .3 });
+    o.bar([0, -.3, 0], [l * .8, h * .55, 0], h * .035, h * .02, 3, [.36, .23, .16]);
+    [[.8, .52, .4, .34], [-.5, .7, -.3, .28], [.45, .93, .3, .25]].forEach(([u, v, w, r], k) => o.rock(l * u, h * v, l * w * 1.6, h * r, h * r * .42, h * r * .85, tint(c, .85 + .15 * k), { seed: i * 5 + k, sides: 7, rows: 2, sunk: .5, rough: .4, top: tint(c, 1.15 + .15 * k) }));
+  };
+  for (const g of D.groups) {
+    const r = { k: g.k, x: g.o[0], z: g.o[2], r: g.r, solid: g.solid };
+    for (const lv of ['fine', 'far']) {
+      const m = g[lv], p = new Int16Array(bytes(m.p)), a = new Int8Array(bytes(m.a)), t = new Uint16Array(bytes(m.i)), from = I.length;
+      for (let i = 0; i < m.n; i++) { for (let j = 0; j < 3; j++) { P.push(p[i * 3 + j] / 50 + g.o[j]); A.push(a[i * 4 + j]); } A.push(0); K.push(a[i * 4 + 3] * 2, 0, 0, 0); if (i % 200 === 199) yield; } for (const i of t) I.push(base + i); base += m.n; yield;
+      for (let e = 0; e < g.pines.length; e += 2) { const o = sculpt(); g.pines.slice(e, e + 2).forEach((q, i) => pine(o, q, e + i, lv === 'fine')); const d = o.done();
+      for (let i = 0; i < d.n; i++) { for (let j = 0; j < 3; j++) { P.push(d.p[i * 3 + j]); A.push(d.v[i * 4 + j]); K.push(d.c[i * 4 + j]); } A.push(0); K.push(255); I.push(base++); } yield; } r[lv] = [from, I.length - from]; yield;
+    }
+    groups.push(r);
+  }
+  return { p: new Float32Array(P), a: new Int8Array(A), k: new Uint8Array(K), i: base < 65536 ? new Uint16Array(I) : new Uint32Array(I), groups };
+}
+export function createDomes(env, scene) {
+  const { THREE } = env, BA = THREE.BufferAttribute, U = { uRock: { value: null }, uRockG: { value: null }, uRockSnow: { value: new THREE.Vector3(9999, 0, 0) }, uRockFill: { value: new THREE.Color(0) } }, solids = new Map(); let state = 0, gen = null, step = 0, M = null, mesh = null, sig = '', dead = 0, coll = null;
+  function drop(k) { const s = new Set(solids.get(k)), ex = coll?.extra; solids.delete(k); if (ex) { let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } }
+  function build(px) {
+    const pic = d => { const t = new THREE.DataTexture(d, SIZE, SIZE, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;return t; }; U.uRock.value = pic(px.stone); U.uRockG.value = pic(px.slope);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new BA(M.p, 3)); geo.setAttribute('normal', new BA(M.a, 4, true)); geo.setAttribute('aRock', new BA(M.k, 4, true)); geo.setIndex(new BA(new M.i.constructor(LIMIT * 3), 1)); geo.index.usage = THREE.DynamicDrawUsage; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    const mat = new THREE.MeshLambertMaterial();
+    mat.onBeforeCompile = s => {
+      Object.assign(s.uniforms, U);
+      s.vertexShader = 'attribute vec4 aRock;\nvarying vec4 vRock;\nvarying vec3 vRockP, vRockN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock; vRockP = position; vRockN = normal;');
+      s.fragmentShader = `uniform sampler2D uRock, uRockG;
+uniform vec3 uRockSnow, uRockFill;
+varying vec4 vRock;
+varying vec3 vRockP, vRockN;
+vec3 rockG = vec3(0.);
+vec4 rockAt(vec3 p, vec3 w, float k) { // upright faces from two sides, flat tops from above (patches and relief only)
+  vec4 s = texture2D(uRock, vec2(p.x, p.y * .5) / 44. * k) * w.z + texture2D(uRock, vec2(p.z + 17., p.y * .5) / 44. * k) * w.x;
+  vec4 t = texture2D(uRock, p.xz / 60. * k); t.r *= .25; return s + t * w.y; }
+vec3 rockSlope(vec3 p, vec3 w, float k) { // the same three looks at the slopes, as a direction in the world
+  vec2 a = texture2D(uRockG, vec2(p.x, p.y * .5) / 44. * k).xy - .5, b = texture2D(uRockG, vec2(p.z + 17., p.y * .5) / 44. * k).xy - .5, c = (texture2D(uRockG, p.xz / 60. * k).xy - .5) * .7;
+  return 3.4 * (vec3(a, 0.) * w.z + vec3(0., b.y, b.x) * w.x + vec3(c.x, 0., c.y) * w.y); }
+` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+if (vRock.w < .5) {
+  vec3 n = normalize(vRockN), w = pow(abs(n), vec3(5., 3., 5.)); w /= w.x + w.y + w.z;
+  vec4 a = rockAt(vRockP, w, 1.); float near = 1. - smoothstep(30., 170., length(vViewPosition)), steep = 1. - smoothstep(.45, .85, n.y);
+  vec4 b = near > .01 ? rockAt(vRockP.zyx + 5., w.zyx, 5.7) : vec4(.3, .1, .5, .5);
+  vec4 wide = rockAt(vRockP, w, .23);
+  vec3 c = mix(vec3(.34, .335, .315), vec3(.52, .505, .475), .5 * a.b + .5 * wide.b);
+  c *= .92 + .28 * near * (b.b - .5);
+  float wet = steep * clamp(a.r * (.6 + 1.3 * wide.b) + .85 * wide.r * wide.r, 0., 1.);
+  c = mix(c, vec3(.09, .089, .085), .68 * wet);
+  c *= 1. - .72 * a.g - .4 * b.g * near * (1. - a.g);
+  // soil, dry grass and shrubs hold on shoulders and in hollows
+  float soil = smoothstep(.62, .86, n.y + .5 * (a.b - .5) + .35 * (wide.b - .5)) * .85;
+  c = mix(c, mix(vec3(.07, .068, .04), vec3(.13, .11, .07), b.b), soil);
+  c *= mix(.34, 1., vRock.x);
+  float cover = max(uRockSnow.z, uRockSnow.y * smoothstep(uRockSnow.x, uRockSnow.x + 150., vRockP.y));
+  c = mix(c, vec3(.72, .76, .82), cover * smoothstep(.5, .8, n.y + .35 * (a.b - .5) + .12 * a.g));
+  diffuseColor.rgb = c; rockG = rockSlope(vRockP, w, 1.) * .8; if (near > .01) rockG += rockSlope(vRockP.zyx + 5., w.zyx, 5.7).zyx * .35 * near;
+} else { diffuseColor.rgb = vRock.rgb; float cover = max(uRockSnow.z, uRockSnow.y * smoothstep(uRockSnow.x, uRockSnow.x + 150., vRockP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.66, .7, .75), cover * .6 * smoothstep(.1, .6, vRockN.y)); }`)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+{ vec3 n = normalize(vRockN); normal = normalize(normal - mat3(viewMatrix) * (rockG - n * dot(rockG, n))); } // relief of the picture`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uRockFill;');
+    };
+    mat.customProgramCacheKey = () => 'rock-domes-4';
+    mesh = new THREE.Mesh(geo, mat); mesh.name = 'rock-domes'; mesh.castShadow = false; mesh.receiveShadow = true; mesh.visible = false; scene.add(mesh);
+  }
+  function show(x, z) {
+    const g = M.groups.map(q => ({ q, d: hypot(q.x - x, q.z - z) - q.r })).sort((a, b) => a.d - b.d), use = g.map(({ q, d }, i) => ({ q, lv: i === 0 && d < (q.near ? FINE + 150 : FINE) ? 'fine' : 'far' })); for (const { q, lv } of use) q.near = lv === 'fine';
+    const s = use.filter(u => u.lv === 'fine').map(u => u.q.k).join(); if (s === sig && mesh.visible) return; sig = s;
+    const geo = mesh.geometry, I = geo.index.array; let n = 0; const lo = [1e9, 1e9], hi = [-1e9, -1e9];
+    for (const { q, lv } of use) { const [a, c] = q[lv]; if (n + c > I.length) continue; I.set(M.i.subarray(a, a + c), n); n += c; for (const [e, v] of [[0, q.x], [1, q.z]]) { lo[e] = min(lo[e], v - q.r); hi[e] = max(hi[e], v + q.r); } }
+    geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, n); geo.index.needsUpdate = true; geo.setDrawRange(0, n); geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, 500, (lo[1] + hi[1]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], 700) / 2; mesh.visible = true;
+  }
+  const work = () => { if (dead) return; const t0 = performance.now(); let r; do r = gen.next(); while (!r.done && performance.now() - t0 < 2); if (!r.done) return void requestAnimationFrame(work); if (step === 0) { M = r.value; step = 1; gen = picture(); requestAnimationFrame(work); } else { build(r.value); state = 2; } };
+  return {
+    get mesh() { return mesh; }, solids,
+    /** called twice a second with the player's place */
+    tick(px, pz, lamp) {
+      if (hypot(px - AREA[0], pz - AREA[1]) > SEEN) { if (mesh) mesh.visible = false; for (const k of [...solids.keys()]) drop(k); return; }
+      if (!state) { state = 1; env.json('nature/rock-domes.json').then(j => { gen = assemble(j); requestAnimationFrame(work); }, () => {}); }
+      if (state !== 2) return; show(px, pz);
+      const g = globalThis.__game, line = g.weather?.snowLine?.(); U.uRockSnow.value.set(Number.isFinite(line) ? line : 9999, Number.isFinite(line) && line < 3000 ? .85 : 0, min(1, max(0, g.weather?.snow || 0, g.weather?.snowCover || 0))); if (lamp) U.uRockFill.value.copy(lamp).multiplyScalar(.12);
+      coll = g.streamer.collider;
+      for (const q of M.groups) { // outlines, one on the other, that stop a walker and carry whoever lands on them
+        const d = hypot(q.x - px, q.z - pz) - q.r; if (d > SOLID + 100 && solids.has(q.k)) drop(q.k); if (d > SOLID || solids.has(q.k)) continue;
+        const B = q.solid.map(([top, L]) => { const xs = L.filter((_, i) => !(i & 1)), zs = L.filter((_, i) => i & 1); return { pts: new Float32Array(L), x0: min(...xs), x1: max(...xs), z0: min(...zs), z1: max(...zs), top, walkableRoof: true }; }); solids.set(q.k, B); coll.extra.push(...B);
+      }
+    },
+    dispose() { dead = 1; for (const k of [...solids.keys()]) drop(k); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } U.uRock.value?.dispose(); U.uRockG.value?.dispose(); },
+  };
+}

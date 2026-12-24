@@ -2,7 +2,12 @@
 //   1. yellow pedestrian guard fences along the kerb of the pavements in front of the school, with gaps at every crossing
 //   2. a sign post on the right hand pavement where a street enters the zone: a 30 speed limit disc, the yellow child warning triangle
 //      and the white 어린이 보호구역 plate (Korean road sign text stays Korean, like real signs)
-//   3. the road marking at the same entry, on the inbound lane: a large 30 and the words 어린이보호구역 in white
+//      on yellow, the ground colour of zone notice signs (10YR 7/14 in the Interior Ministry's guideline, reported in
+//      segye.com/newsView/20230222519617)
+//   3. the road marking at the same entry, once per inbound lane: the 30 in black on white in a red ring, 2.0 x 2.8 m, and 어린이 / 보호구역
+//      in two lines, 2.3 m wide (sizes and colours from the same report of the 2022 rule; which of the two comes first is an estimate).
+//      It lies in the plane of the road, on bare road only: never in a junction, across a crossing, a stop bar, a speed hump or another marking.
+//      Signs keep 3 m from a crossing, so none stands in the tactile paving.
 //   Zone rectangles: public/data/school-zones.json (school ground from OSM plus 18 m, the same estimate the road shader uses).
 //   Fences: classes 2 to 4, only along the school frontage (kerb point within 9 m of the school ground itself), pavements at least
 //   1.2 m wide, gaps of 4 m either side of any painted crossing or stop bar at shop doors (6 m around each real shop point) and a 2 m opening every 16 m, runs of 3 panels or more. Signs and markings: the
@@ -12,6 +17,7 @@
 //   solid (rotated boxes in the collider extra list). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
+import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
 const R = 450, PAD = 18, MAXF = 900, MAXS = 60, MAXD = 60;
 export const inZone = (z, x, y, shrink = 0) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] - shrink && Math.abs(-dx * z[3] + dy * z[2]) < z[5] - shrink; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
@@ -80,6 +86,29 @@ export function entries(way, zone) {
   return out;
 }
 
+// the point d metres further along a way from a point on it, travelling (ux, uz): [x, z, ux, uz], null past the end of the way
+export function ahead(P, x, z, ux, uz, d) {
+  let i = 0, best = Infinity;
+  for (let k = 0; k + 1 < P.length; k++) { const e = segD(x, z, P[k][0], P[k][1], P[k + 1][0], P[k + 1][1]); if (e < best) { best = e; i = k; } }
+  const s = (P[i + 1][0] - P[i][0]) * ux + (P[i + 1][1] - P[i][1]) * uz > 0 ? 1 : -1;
+  for (let k = s > 0 ? i + 1 : i; k >= 0 && k < P.length; k += s) {
+    const dx = P[k][0] - x, dz = P[k][1] - z, L = Math.hypot(dx, dz);
+    if (L >= d && L > 0) return [x + dx / L * d, z + dz / L * d, dx / L, dz / L];
+    d -= L; [x, z] = P[k];
+  }
+  return null;
+}
+// a marking lying in the plane of the road: [x, y, z, yaw, width, rise per metre to the right, rise per metre ahead], null where it does not fit.
+//   road(x, z) -> height of bare road or null
+export const MARK = [2.3, 9.2];
+export function layMark(x, z, ux, uz, w, road) {
+  const L = w * MARK[1] / MARK[0], h = (a, b) => road(x - uz * a * w / 2 + ux * b * L / 2, z + ux * a * w / 2 + uz * b * L / 2), Y = [];
+  for (const [a, b] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [0, -1], [1, 0], [-1, 0], [0, .5], [0, -.5]]) { const y = h(a, b); if (y == null) return null; Y.push(y); }
+  const sx = (Y[1] + Y[3] - Y[2] - Y[4]) / 2 / w, sz = (Y[1] + Y[2] - Y[3] - Y[4]) / 2 / L, y = (Y[1] + Y[2] + Y[3] + Y[4]) / 4;
+  if (Y[0] - y > .06 || y - Y[0] > .06) return null; // over a crest or through a dip a flat marking would sink or float
+  return [x, Math.max(y, Y[0]), z, Math.atan2(ux, uz), w, sx, sz];
+}
+
 function signCanvas() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 512;
   const x = c.getContext('2d');
@@ -91,14 +120,18 @@ function signCanvas() {
   // yellow warning triangle with two walking children
   x.fillStyle = '#d0201a'; x.beginPath(); x.moveTo(128, 168); x.lineTo(232, 342); x.lineTo(24, 342); x.closePath(); x.fill();
   x.fillStyle = '#f5c400'; x.beginPath(); x.moveTo(128, 192); x.lineTo(212, 330); x.lineTo(44, 330); x.closePath(); x.fill();
-  x.fillStyle = '#111';
-  for (const [cx, s] of [[106, 1], [148, .82]]) {
-    x.beginPath(); x.arc(cx, 254 + (1 - s) * 30, 10 * s, 0, 7); x.fill();
-    x.fillRect(cx - 7 * s, 266 + (1 - s) * 30, 14 * s, 34 * s);
-    x.fillRect(cx - 8 * s, 298 + (1 - s) * 22, 6 * s, 26 * s); x.fillRect(cx + 2 * s, 298 + (1 - s) * 22, 6 * s, 26 * s);
+  // the two walking children, hand in hand (drawn by eye after the official sign)
+  x.fillStyle = x.strokeStyle = '#111'; x.lineCap = x.lineJoin = 'round';
+  const limb = (w, ...p) => { x.lineWidth = w; x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); };
+  for (const [cx, s] of [[110, 1], [149, .84]]) {
+    const at = (a, b) => [cx + a * s, 324 + b * s];
+    x.beginPath(); x.arc(...at(1, -78), 9.5 * s, 0, 7); x.fill();
+    limb(15 * s, at(0, -56), at(-1, -38));
+    limb(8 * s, at(1, -34), at(9, -19), at(12, -2)); limb(8 * s, at(-2, -34), at(-6, -18), at(-15, -4));
+    limb(6 * s, at(4, -60), at(14, -47), at(20, -40)); limb(6 * s, at(-4, -60), at(-13, -46), at(-16, -36));
   }
-  // white plate with the zone name
-  x.fillStyle = '#fff'; x.fillRect(14, 366, 228, 130);
+  // yellow plate with the zone name
+  x.fillStyle = '#eda400'; x.fillRect(14, 366, 228, 130);
   x.lineWidth = 6; x.strokeStyle = '#111'; x.strokeRect(20, 372, 216, 118);
   x.fillStyle = '#111'; x.font = 'bold 44px sans-serif'; x.fillText('어린이', 128, 408); x.fillText('보호구역', 128, 458);
   return c;
@@ -106,10 +139,13 @@ function signCanvas() {
 function markCanvas() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 1024;
   const x = c.getContext('2d');
-  x.clearRect(0, 0, 256, 1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  // read by a driver from below: the first word nearest to the driver, letters stretched along the lane like real markings
-  x.save(); x.scale(1, 2.2); x.font = 'bold 120px sans-serif'; x.fillText('30', 128, 395); x.restore();
-  x.save(); x.scale(1, 1.6); x.font = 'bold 34px sans-serif'; x.fillText('어린이보호구역', 128, 190); x.restore();
+  // read by a driver from below. 111 px a metre; every word is stretched along the lane to fill its box, like real road lettering
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const fit = (t, cy, w, h) => { x.save(); x.font = 'bold 100px "Noto Sans KR","Apple SD Gothic Neo",sans-serif'; const m = x.measureText(t), a = m.actualBoundingBoxAscent || 40, d = m.actualBoundingBoxDescent || 40; x.translate(128, cy); x.scale(w / (m.width || 200), h / (a + d)); x.fillText(t, 0, (a - d) / 2); x.restore(); };
+  x.fillStyle = '#fff'; fit('어린이', 130, 226, 222); fit('보호구역', 410, 246, 222);
+  x.fillStyle = '#c3221c'; x.beginPath(); x.ellipse(128, 862, 111, 156, 0, 0, 7); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.ellipse(128, 862, 88, 133, 0, 0, 7); x.fill();
+  x.fillStyle = '#16161a'; fit('30', 862, 122, 150);
   return c;
 }
 
@@ -144,6 +180,9 @@ export function createSchoolZone({ THREE }, scene) {
       if (s === null) return null;
       shops.push(...s);
     }
+    // speed humps of the same streets (speed-humps.js), so that no marking lies under one
+    const humps = [], rows = scene.userData.speedHumpRows;
+    if (rows) for (let tx = Math.floor((z[0] - ext) / 500); tx <= Math.floor((z[0] + ext) / 500); tx++) for (let tz = Math.floor((z[1] - ext) / 500); tz <= Math.floor((z[1] + ext) / 500); tz++) { const h = rows(tx, tz); if (!h) return null; humps.push(...h); }
     const q = (x, y) => coll.kindAt(x, y), paint = (x, y) => coll.kindAt(x, y) === 1 && coll.sidewalkAt(x, y, 2) > -1e8;
     const front = (x, y) => inZone(z, x, y, PAD - 9) && !coll.hits?.({ x, z: y }, .15) && !shops.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 36);
     const F = [], S = [], D = [];
@@ -158,16 +197,35 @@ export function createSchoolZone({ THREE }, scene) {
         }
         for (const [x, y, ux, uz] of entries(w, z)) {
           const rx = -uz, rz = ux, ww = w.w || 6;
-          // sign: 1 m into the zone on the right hand pavement
-          for (const d of [ww / 2 + .7, ww / 2 + 1.2, ww / 2 + 1.8]) {
-            const sx = x + ux + rx * d, sz = y + uz + rz * d;
-            if (q(sx, sz) !== 2 || coll.hits?.({ x: sx, z: sz }, .3)) continue;
-            S.push([sx, coll.sidewalkAt(sx, sz), sz, Math.atan2(-ux, -uz)]);
-            break;
+          // sign: 1 m into the zone on the right hand pavement, further on where a crossing lands there
+          sign: for (const t of [1, 4, 7, 10, 13]) {
+            const p = ahead(w.pts, x, y, ux, uz, t);
+            if (!p) break;
+            const [ax, az, vx, vz] = p;
+            let near = false;
+            for (let a = -3; a <= 3 && !near; a += 1) for (let d = .4; d < ww / 2 && !near; d += .8) near = paint(ax + vx * a - vz * d, az + vz * a + vx * d);
+            if (near) continue;
+            for (const d of [ww / 2 + .7, ww / 2 + 1.2, ww / 2 + 1.8]) {
+              const sx = ax - vz * d, sz = az + vx * d;
+              if (q(sx, sz) !== 2 || coll.hits?.({ x: sx, z: sz }, .3)) continue;
+              S.push([sx, coll.sidewalkAt(sx, sz), sz, Math.atan2(-vx, -vz)]);
+              break sign;
+            }
           }
-          // marking: 12 m in, centred on the inbound lane (the whole road if narrower than 7 m)
-          const off = ww < 7 ? 0 : ww / 4, mx = x + ux * 12 + rx * off, mz = y + uz * 12 + rz * off, ry = coll.roadAt(mx, mz);
-          if (ry > -1e8 && q(mx, mz) === 1 && !paint(mx, mz) && inZone(z, mx, mz)) D.push([mx, ry, mz, Math.atan2(ux, uz), Math.min(3, ww < 7 ? ww * .55 : ww / 2 * .8)]);
+          // marking: from 9 m in, in every inbound lane (the middle of the road if narrower than 7 m)
+          const lanes = ww < 7 ? 1 : Math.max(1, Math.floor(ww / 2 / 3));
+          for (let k = 0; k < lanes; k++) for (let t = 9; t < 46; t += 4) {
+            const p = ahead(w.pts, x, y, ux, uz, t);
+            if (!p) break;
+            const [ax, az, vx, vz] = p, off = ww < 7 ? 0 : ww / 2 * (k + .5) / lanes, mx = ax - vz * off, mz = az + vx * off;
+            if (!inZone(z, mx, mz)) break;
+            // not in the middle of a junction: the road has an edge on both sides all along the marking
+            if ([-4, 0, 4].some(b => [-1, 1].some(e => q(ax + vx * b - vz * e * (ww / 2 + 1.5), az + vz * b + vx * e * (ww / 2 + 1.5)) === 1))) continue;
+            if (D.some(m => { const dx = m[0] - mx, dz = m[2] - mz, d2 = Math.hypot(dx, dz), c = Math.sin(m[3]) * vx + Math.cos(m[3]) * vz; return d2 < 11 && !(c > .97 && Math.abs(dx * vx + dz * vz) < 3 && d2 > 2.6); })) continue;
+            if (humps.some(h => (h[0] - mx) ** 2 + (h[2] - mz) ** 2 < (6.6 + h[4] / 2) ** 2 && Math.abs((h[0] - mx) * vx + (h[2] - mz) * vz) < 6.6)) continue;
+            const m = layMark(mx, mz, vx, vz, Math.min(MARK[0], ww < 7 ? ww * .5 : ww / 2 / lanes * .85), (a, b) => { const h = coll.roadAt(a, b); return h > -1e8 && q(a, b) === 1 && !paint(a, b) ? h : null; });
+            if (m) { D.push(m); break; }
+          }
         }
       }
     }
@@ -186,12 +244,30 @@ export function createSchoolZone({ THREE }, scene) {
       const st = new THREE.CanvasTexture(signCanvas()); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 4;
       const sm = new THREE.MeshLambertMaterial({ vertexColors: true, map: st });
       // body parts carry uv -1: show the plain vertex colour there
-      sm.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif'); };
+      // after dark the faces, reflective sheeting on real signs, keep some of the street light so that they can be read (amount by eye)
+      sm.onBeforeCompile = s => {
+        s.uniforms.uFill = groundFill;
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFill;').replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) { diffuseColor *= texture2D(map, vMapUv); totalEmissiveRadiance += uFill * vec3(4., 3.4, 2.2) * diffuseColor.rgb; }\n#endif');
+      };
       sign = new THREE.InstancedMesh(roadModel(THREE, 'school'), sm, MAXS); sign.name = 'school-signs'; sign.frustumCulled = false;
       levels = [roadLevels(THREE, scene, fence, 'fence'), roadLevels(THREE, scene, sign, 'school')];
       const mt = restCanvas(new THREE.CanvasTexture(markCanvas())); mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
       const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
-      mark = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ map: mt, transparent: true, opacity: .88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MAXD);
+      const mm = new THREE.MeshLambertMaterial({ map: mt, transparent: true, opacity: .92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      // thermoplastic paint: worn in patches, under the snow with the rest of the road, lit after dark like the road's own paint
+      mm.onBeforeCompile = s => {
+        s.uniforms.uFill = groundFill; s.uniforms.uSnow = groundSnow;
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = position.xz * vec2(2.3, 9.2) + fract(instanceMatrix[3].xz * .37) * 40.;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMk;\nuniform vec3 uFill;\nuniform float uSnow;\nfloat mh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat mn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(mh(i), mh(i + vec2(1., 0.)), f.x), mix(mh(i + vec2(0., 1.)), mh(i + 1.), f.x), f.y); }')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+if (vMapUv.y > .33) diffuseColor.rgb = vec3(1.); // the words are plain white: no dark rim from the empty texels
+diffuseColor.rgb *= .78;
+float wr = .5 * mn(vMk * 2.1) + .3 * mn(vMk * 9.) + .2 * mn(vMk * 43.);
+diffuseColor.a *= (1. - .65 * smoothstep(.55, .78, wr)) * (1. - smoothstep(.2, .5, uSnow + .4 * (wr - .5)));
+totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
+      };
+      mm.customProgramCacheKey = () => 'school-markings-v2';
+      mark = new THREE.InstancedMesh(pg, mm, MAXD);
       mark.name = 'school-markings'; mark.frustumCulled = false; mark.renderOrder = 1;
     }
     let nf = 0, ns = 0, nd = 0, cold = false;
@@ -215,9 +291,9 @@ export function createSchoolZone({ THREE }, scene) {
         sign.setMatrixAt(ns++, o3.matrix);
         colls.push(box(x, zz, 1, 0, .06, .06, y + 3.1));
       }
-      for (const [x, y, zz, yaw, w] of it.D) {
+      for (const [x, y, zz, yaw, w, sx, sz] of it.D) {
         if (nd >= MAXD) break;
-        o3.position.set(x, y + .02, zz); o3.rotation.set(0, yaw + Math.PI, 0); o3.scale.set(w, 1, w * 4); o3.updateMatrix();
+        o3.position.set(x, y + .02, zz); o3.rotation.set(0, yaw + Math.PI, 0); o3.scale.set(w, 1, w * MARK[1] / MARK[0]); o3.updateMatrix(); o3.matrix.elements[1] = sx * w; o3.matrix.elements[9] = -sz * w * MARK[1] / MARK[0];
         mark.setMatrixAt(nd++, o3.matrix);
       }
     }

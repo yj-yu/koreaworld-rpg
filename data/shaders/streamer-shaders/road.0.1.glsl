@@ -145,12 +145,14 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
     r.tone*=1.-(.22+.12*a)*track;
   }
   if(dig<.5||coarse>2.5)return r;
-  // Poured tar runs thick and thin and has worn through in places.
-  float pour=trN(p*1.7)*.7+trN(p*5.3)*.3;
   if(coarse<.3){
     // Open cracks follow the seam between paved lanes, and wander inside some lanes.
     float at=p.y/11.+lane*.31,run=floor(at),pick=trH(vec2(mod(run,512.)+3.,lane+21.));
     float ends=S(0.,.16,fract(at))*(1.-S(.6+.3*pick,.7+.3*pick,fract(at)));
+    // Most lanes have no crack here, and one along a seam strays from it by .17 m at most.
+    if(pick<.36?abs(joint)>.51:pick<=.78)return r;
+    // Poured tar runs thick and thin and has worn through in places.
+    float pour=trN(p*1.7)*.7+trN(p*5.3)*.3;
     // Off the seam by up to a hand, the way old joints break up.
     float stray=joint+.16*(trN(vec2(p.y*.31,lane*5.))-.5)+.13*(trN(vec2(p.y*1.9,lane*9.))-.5)+.05*(trN(vec2(p.y*7.,lane*3.))-.5);
     vec2 uv=vec2(.128+clamp(stray,-.33,.33)/3.,p.y/3.);

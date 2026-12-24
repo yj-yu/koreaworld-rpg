@@ -24,6 +24,7 @@ annex its height (17 m above its yard), storeys, windows and roof plant.
 The deck stays flush with the 249.6 m collider. On the real roof it seems to
 stand a few metres above the parapet.
 """
+from functools import cache
 from pathlib import Path
 import math
 import random
@@ -294,6 +295,32 @@ def roof_tiles(d):
         d.line((x,1010,x+17,1010),fill='#805539')
 
 
+# The deck ends on row 956 and the observation slot starts on row 986.
+# Keep gutters on both sides and leave the tower's indexed palette intact.
+def museum_tiles(sheet):
+    colors = sheet.getpalette()
+
+    @cache
+    def nearest(rgb):
+        return min(range(256),key=lambda i: sum((colors[3*i+j]-v)**2 for j,v in enumerate(rgb)))
+
+    # Eight translucent flutes. Paint their curved highlights into the
+    # sheet so they filter together at a distance, including the backlight.
+    for x0,night,key in ((720,False,'frost'),(880,True,'frostLit')):
+        UV[key] = x0,964.5,128,12
+        for i in range(-4,132):
+            x = ((i%16+.5)/16-.5)*1.375/.8
+            z = math.sqrt(1-x*x)
+            k = .50+.47*z+.11*x if night else .60+.35*z-.12*x
+            if i%16==0:
+                k *= .79
+            for j in range(-2,15):
+                v = max(0,min(12,j))/12
+                shade = .84+.16*v if night else 1-.09*v
+                tint = (113,110,106) if night else (236,245,248)
+                sheet.putpixel((x0+i,964+j),nearest(dye(tint,k*shade)))
+
+
 def atlas():
     """One 1024 PNG. 36 bays x 60 storeys, with a second UV for night."""
     im = Image.new('RGB',(1024,1024),'#423e40')
@@ -309,7 +336,9 @@ def atlas():
     for i in range(32):
         colors.extend(dye((135,102,74),i/31))
     palette.putpalette(colors)
-    return im.quantize(palette=palette,dither=Image.Dither.NONE)
+    sheet = im.quantize(palette=palette,dither=Image.Dither.NONE)
+    museum_tiles(sheet)
+    return sheet
 
 
 def face(layer,p,a,b,y,h,r,key,lit=None):
@@ -711,6 +740,68 @@ def roof():
 ANNEX = (-64,-33.5,-77,66)
 
 
+def museum_skin(p,half,panes,west,roof,wall):
+    """Street frontage and short returns of the renovated annex.
+    See Wilmotte's Centre Pompidou Hanwha project and Facade Insight,
+    article 173713620. 104 nominal 1.375 m panels fit the game's 143 m.
+    The two returns, end profiles and the rear elevation are estimates."""
+    # Allow for 5.46 m and 6.346 m courses under the two edge flashings.
+    trim = (wall-7.4-5.46-6.346)/2
+    face(METAL,p,-half,half,7.4,trim,.196,'silver')
+    face(METAL,p,-half,half,wall-trim,trim,.196,'silver')
+    # Opaque return for the shadow pass. Keep the existing roof and the
+    # shop windows beneath, including the soffit of the overhang.
+    STONE.panel([p(-half,7.4,-.5),p(half,7.4,-.5),p(half,roof,-.5),p(-half,roof,-.5)],
+                -direction(p),'wall')
+    pitch = 2*half/panes
+    radius = .8
+    edge = math.sqrt(radius**2-(pitch*.5)**2)
+
+    def section(q):
+        x = -half+pitch*q
+        t = q%1
+        r = .18+edge-math.sqrt(radius**2-((t-.5)*pitch)**2)
+        return [p(x,7.4,r),p(x,wall,r)]
+
+    # Use real concave sections around the two street corners and the
+    # middle of the long frontage. The same texture continues between them.
+    if panes==104:
+        detail = {0,1,50,51,52,53,102,103}
+    else:
+        detail = {0,1} if west else {panes-2,panes-1}
+    i = 0
+    while i<panes:
+        if i in detail:
+            cuts = [j/4 for j in range(5)]
+            n = 1
+        else:
+            end = min((j for j in detail if j>i),default=panes)
+            n = min(8,end-i)
+            cuts = [0,n]
+        for left,right in zip(cuts,cuts[1:]):
+            lo,hi = section(i+left)
+            base,top = section(i+right)
+            ENTRY.panel([lo,base,top,hi],direction(p),'frost',rect(left/8,right/8,0,1),'frostLit')
+        i += n
+
+
+def link_canopy(edge):
+    # The annex windows sit 40 cm behind their wall and the tower glass
+    # is at -25.8 m. Seat both ends behind the panes, clear of the path.
+    a,b = edge-.46,-25.74
+    STONE.box((a+b)*.5,6.6,0,b-a,.4,9,'white')
+    for z in (-4.36,-1.45,1.45,4.36):
+        def fold(layer,z0,h0,z1,h1,key):
+            layer.panel([(a,h0,z+z0),(b,h0,z+z0),(b,h1,z+z1),(a,h1,z+z1)],
+                        (0,z0-z1,h1-h0),key)
+        # Metal edge, chamfered reflector and a thin recessed diffuser.
+        fold(METAL,-.14,6.6,-.14,6.36,'gold' if z<0 else 'bronze')
+        fold(METAL,-.14,6.36,-.04,6.42,'silver')
+        fold(ENTRY,-.04,6.42,.04,6.42,'lining')
+        fold(METAL,.04,6.42,.14,6.36,'silver')
+        fold(METAL,.14,6.36,.14,6.6,'gold' if z>0 else 'bronze')
+
+
 def annex():
     a,b,c,e = ANNEX
     mid,cen = (a+b)/2,(c+e)/2
@@ -720,27 +811,40 @@ def annex():
         p = frame(x,z,turn)
         side = Vector(p(1,0,0))-Vector(p(0,0,0))
         face(STONE,p,-half,half,-4,7.4,0,'stone')
-        for y,h in ((7.4,1.6),(11.4,2.0),(15.6,wall-15.6)):
-            face(STONE,p,-half,half,y,h,0,'wall')
-        # Ribbon windows sit behind the wall face, closed above and below.
-        for y,h in ((3.4,7.4),(9,11.4),(13.4,15.6)):
+        rear = x==b
+        if rear:
+            for y,h in ((7.4,1.6),(11.4,2.0),(15.6,wall-15.6)):
+                face(STONE,p,-half,half,y,h,0,'wall')
+        else:
+            museum_skin(p,half,104 if x==a else 22,x==a or z==e,roof,wall)
+        # Retain all three ribbon windows along the passage to the tower.
+        bands = ((3.4,7.4),(9,11.4),(13.4,15.6)) if rear else ((3.4,7.4),)
+        for y,h in bands:
             for i in range(n):
                 u,v = -half+2*half*i/n,-half+2*half*(i+1)/n
                 k = (i*5%28)/36
                 GLASS.panel([p(u,y,-.4),p(v,y,-.4),p(v,h,-.4),p(u,h,-.4)],direction(p),'blue',
                             rect(0,1,.2,.2+(h-y)/240),'office',rect(k,k+8/36,.45,.45+4/240))
             for k,t in ((y,1),(h,-1)):
-                STONE.panel([p(-half,k,0),p(half,k,0),p(half,k,-.4),p(-half,k,-.4)],(0,t,0),'steel')
+                outer = .18 if not rear and t<0 else 0
+                STONE.panel([p(-half,k,outer),p(half,k,outer),p(half,k,-.4),p(-half,k,-.4)],(0,t,0),'steel')
+        head = wall if rear else 7.4
         for i in range(n+1):
             u = -half+2*half*i/n
             u += .45 if i==0 else -.45 if i==n else 0
-            face(STONE,p,u-.45,u+.45,3.4,wall-3.4,.18,'wall')
+            face(STONE,p,u-.45,u+.45,3.4,head-3.4,.18,'wall')
             for t in (-1,1):
-                STONE.panel([p(u+t*.45,3.4,.18),p(u+t*.45,3.4,-.4),p(u+t*.45,wall,-.4),p(u+t*.45,wall,.18)],
+                STONE.panel([p(u+t*.45,3.4,.18),p(u+t*.45,3.4,-.4),p(u+t*.45,head,-.4),p(u+t*.45,head,.18)],
                             side*t,'wall')
         STONE.panel([p(-half,wall,.18),p(half,wall,.18),p(half,wall,-.5),p(-half,wall,-.5)],UP,'wall')
         STONE.panel([p(-half,roof,-.5),p(half,roof,-.5),p(half,wall,-.5),p(-half,wall,-.5)],
                     direction(p)*-1,'wall')
+    # Fold the cladding across the four 18 cm offsets. Otherwise the
+    # tower shows through the corners when viewed from across the road.
+    for x,s in ((a,-1),(b,1)):
+        for z,t in ((c,-1),(e,1)):
+            METAL.panel([(x+s*.18,3.4,z),(x,3.4,z+t*.18),
+                         (x,wall,z+t*.18),(x+s*.18,wall,z)],(s,0,t),'silver')
     # Dark plant yard on the north-west, pale membrane on the south-east.
     STONE.panel(rect3(a+.5,b-.5,c+.5,-6,roof),UP,'roofing')
     STONE.panel(rect3(a+.5,b-.5,-6,e-.5,roof),UP,'wall')
@@ -761,8 +865,7 @@ def annex():
     for i in range(6):
         machine(-41.5,14+5*i,3.2,2.6,1.3,'violet','violet',roof)
     machine(-55,40,10,14,2.6,'wall','wall',roof)
-    # Light canopy over the way between the annex and the tower.
-    STONE.box(-30.2,6.6,0,6.6,.4,9,'white')
+    link_canopy(b)
 
 
 # Eight bit normals, float positions and texture coordinates on fine grids,

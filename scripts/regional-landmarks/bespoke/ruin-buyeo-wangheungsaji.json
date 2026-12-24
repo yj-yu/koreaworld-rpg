@@ -1,0 +1,84 @@
+{
+ "hero": {
+  "id": "ruin-buyeo-wangheungsaji",
+  "name": "부여 왕흥사지 유적",
+  "gu": "충남 부여군",
+  "lat": 36.296533,
+  "lon": 126.906662,
+  "h": 6.93,
+  "exclusionRadius": 92,
+  "exclusionOutline": [
+   [
+    -85.59,
+    -32.14
+   ],
+   [
+    -59.13,
+    -37.5
+   ],
+   [
+    -19.4,
+    -32.8
+   ],
+   [
+    19.31,
+    -40.65
+   ],
+   [
+    40.93,
+    15.68
+   ],
+   [
+    12.37,
+    43.41
+   ],
+   [
+    5.51,
+    44.8
+   ],
+   [
+    -64.92,
+    37.14
+   ],
+   [
+    -80.92,
+    -9.1
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 14.05,
+ "meta": {
+  "id": "ruin-buyeo-wangheungsaji",
+  "r": 92,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/ruin-buyeo-wangheungsaji.glb",
+  "ry": 0.2,
+  "coll": [
+   [
+    5.7,
+    8.3,
+    13.86,
+    14.14,
+    1.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.296533,
+  126.906662,
+  95,
+  "실제 건물 부여 왕흥사지 유적"
+ ],
+ "i18n": {
+  "부여 왕흥사지 유적": "Wangheungsa Temple Site, Buyeo",
+  "충남 부여군": "Buyeo, Chungnam"
+ }
+}

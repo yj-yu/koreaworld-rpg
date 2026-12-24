@@ -1,7 +1,7 @@
 // The slow part of the near street trees (street-trees.js), done in a worker so that no frame waits for it: decoding, recolouring and
 // flipping the pictures, and growing the branches. The same file is the worker and the module that talks to it. Without workers
 // (old browsers, node tests) the work runs on the calling thread.
-import { growTree, readTrees, LEVELS } from './tree-grow.js';
+import { growTree, readTrees, LEVELS, BARE } from './tree-grow.js';
 
 // leaf colour over the photographed autumn leaves: [r, g, b] of a mid tone, linear, and how much of it (0 keeps the photo)
 export function leafTone(season, species) {
@@ -80,7 +80,7 @@ const JOBS = {
     trees = readTrees(new Uint8Array(await r.arrayBuffer()));
     return trees.heads;
   },
-  grow: (species, level) => growTree(trees, trees.heads.find(h => h.name === species), LEVELS[level]),
+  grow: (species, level, bare) => growTree(trees, trees.heads.find(h => h.name === species), (bare && species !== 'pine' ? BARE : LEVELS)[level]),
 };
 const isBitmap = v => typeof ImageBitmap === 'function' && v instanceof ImageBitmap;
 const transfers = v => isBitmap(v) ? [v] : isBitmap(v?.[0]) ? v

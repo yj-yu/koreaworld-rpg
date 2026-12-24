@@ -16,7 +16,6 @@
 | 학교 | 참고한 특징 | Wikimedia Commons 파일 |
 | --- | --- | --- |
 | 홍익대 | 앞뒤 연결부, 극장동, 세로명판, 정문 표석 | [거리 쪽](https://commons.wikimedia.org/wiki/File:Hongik_University_Gateway_from_Boulevard.jpg), [교정 쪽](https://commons.wikimedia.org/wiki/File:Hongik_University_Gateway_from_inside_campus.jpg), [정면](https://commons.wikimedia.org/wiki/File:Hongik_University_Gate.jpg) |
-| 숭실대 | 정문에서 보이는 형남공학관의 둥근 기둥과 세로 유리면 | [정문 전경](https://commons.wikimedia.org/wiki/File:SoongsilMainEnt070708.jpg) |
 | 건국대 | 상허기념도서관 차양과 반복되는 수직 핀 | [도서관](https://commons.wikimedia.org/wiki/File:상허기념도서관_K148.jpg) |
 | 광운대 | 화도관 박공과 중앙 아치창 | [화도관](https://commons.wikimedia.org/wiki/File:Kwangwoon_university1.jpg) |
 | 국민대 | 북악관 띠창, 단부와 옥상 돌출부 | [북악관](https://commons.wikimedia.org/wiki/File:Bukak.jpg) |

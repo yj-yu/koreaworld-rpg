@@ -68,4 +68,15 @@ for (const c of [0, 1, 2]) {
   }
   assert.ok(edge < inner * 1.8 + 2 * n, 'channel ' + c + ' repeats without a seam: ' + edge / n + ' against ' + inner / n);
 }
+// Plain asphalt skips the crack and the paint work. The skip must be wider than anything it leaves out.
+{
+  const glsl = readFileSync(new URL('../data/shaders/streamer-shaders/road.0.1.glsl', import.meta.url), 'utf8') + readFileSync(new URL('../data/shaders/streamer-shaders/road.1.1.glsl', import.meta.url), 'utf8');
+  const skip = +glsl.match(/if\(pick<\.36\?abs\(joint\)>([\d.]+):pick<=\.78\)return r;/)[1];
+  const stray = [...glsl.match(/float stray=joint(.*);/)[1].matchAll(/\+([\d.]+)\*\(trN\(/g)].reduce((sum, m) => sum + m[1] / 2, 0);
+  assert.ok(stray > .1 && skip >= .33 + stray, `cracks reach ${.33 + stray} m from the seam, the skip starts at ${skip}`);
+  assert.ok(glsl.indexOf(':pick<=.78)return r;') < glsl.indexOf('float pour='), 'the skip comes before the noise it saves');
+  // Studs: radius .06 m and a pixel of at most .24 m.
+  assert.match(glsl, /min\(dCStud,min\(dLnStud,dEd\)\)<\.3\)[\s\S]*?rdAx\),\.03,\.24\)[\s\S]*?float sR=\.06/);
+  assert.match(glsl, /abs\(laneF-nr\)\*lw<max\(\.3,\.075\+aa\)\)/);
+}
 console.log('[PASS] road age: shader installed once, neutral and seamless map');

@@ -45,7 +45,6 @@ GLASS = "537880"
 FRAME = "39444b"
 COPING = "b9b6ac"
 SKIN, PANE, LIFT = .34, .13, .26   # masonry face, glass, extra depth of front features
-KEEP = {"soongsil"}                # model made elsewhere: only its placement is written
 
 # Wall colour and window family, read from the satellite pictures. Sites that
 # are not listed keep the values of campus_city_sites.json.
@@ -528,19 +527,6 @@ def elevation(w, s):
     c, ground = w.w/2, s["grade"]
     if signature(w, s, color, h, c, ground):
         return
-    if style == "hyungnam":
-        # Six rounded piers and a saddle-shaped head at the west campus walk.
-        w.curtain(.3, w.w-.3, 2.1, h-5.6, .34, 15, 12, "537977")
-        for i in range(6):
-            round_column(w, c+(i-2.5)*3, .66, 2.5, h-8.1, 1.14, "e6dfcb")
-        for x in (1.8, w.w-1.8):
-            round_column(w, x, .56, -2.1, h+.25, 1.92, color)
-        w.box(2.1, w.w-2.1, h-5.8, h+.25, .24, .82, color)
-        w.sign("숭 실 대 학 교", c, h-2.68, .87, 14.9, "2d4654", metal)
-        w.curtain(4.1,w.w-4.1,ground-.51,.1,.34,1,11,"506970")
-        w.box(4.05,w.w-4.05,.04,2.23,.26,1.27,color)
-        w.sign("형남공학관",c,1.08,1.33,7.15,"393934",metal)
-        return
     if style in ("myeongjin", "chungang"):
         heritage(w, h, style, color)
         entrance(w, s, c, ground, h, .95 if style == "myeongjin" else .4, color)
@@ -714,7 +700,7 @@ def shell(w, s, main, rich):
     h, base, color, style = s["top"], s["base"], s["color"], s["style"]
     crown = h+1.02
     dark, pale = "8f897d", COPING
-    whole = main and style in ("myeongjin", "hyungnam", "skku", "sahmyook", "sanghuh", "hufs")
+    whole = main and style in ("myeongjin", "skku", "sahmyook", "sanghuh", "hufs")
     pitch, frac, share, lites = FAMILY.get(style, (4.48, .72, .54, 3))
     # Plinth of dressed granite with a sloped-looking lit top.
     foot = .62
@@ -1151,7 +1137,7 @@ def main():
         # Optional work (sills, joints, transoms) steps down on wide plans, so
         # one building stays under its share of the street's triangle budget.
         coll = []
-        for rich in (3, 2, 1, 0) if slug not in KEEP else ():
+        for rich in (3, 2, 1, 0):
             bpy.ops.wm.read_factory_settings(use_empty=True)
             rand = random.Random(slug)
             stone = Batch("Cladding", .79, .025)
@@ -1162,15 +1148,14 @@ def main():
             if triangles() <= LIMIT[slug] or slug == "hongik":
                 break
         stem = "campus-city-" + slug
-        if slug not in KEEP:
-            print(stem, "detail", rich, "triangles", triangles(), "of", LIMIT[slug])
-            for batch in (stone, metal, glass, lamps):
-                batch.emit()
-            bpy.ops.export_scene.gltf(
-                filepath=str(DEST / (stem + ".glb")), export_format="GLB",
-                export_yup=True, export_apply=True, export_normals=True,
-                export_attributes=True, export_texcoords=False,
-                export_lights=False, export_cameras=False, export_animations=False)
+        print(stem, "detail", rich, "triangles", triangles(), "of", LIMIT[slug])
+        for batch in (stone, metal, glass, lamps):
+            batch.emit()
+        bpy.ops.export_scene.gltf(
+            filepath=str(DEST / (stem + ".glb")), export_format="GLB",
+            export_yup=True, export_apply=True, export_normals=True,
+            export_attributes=True, export_texcoords=False,
+            export_lights=False, export_cameras=False, export_animations=False)
         kx = 111320 * math.cos(math.radians(37.5665))
         metadata.append(dict(
             id=stem, name=site["name"], en=site["en"], gu=site["gu"],

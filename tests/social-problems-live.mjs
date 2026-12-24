@@ -563,8 +563,8 @@ async function run() {
     label: { toString: 1 },
     severity: 0.5,
   });
-  assert.equal(shockBadRegion.ok, true);
-  assert.equal(shockBadRegion.shock.region, 'all');
+  assert.equal(shockBadRegion.ok, false);
+  assert.equal(typeof shockBadRegion.error, 'string');
   const shockBadAction = engPad.applyShock({ action: { toString: 1 }, kind: { toString: 1 } });
   assert.equal(shockBadAction.ok, false);
   const calBadUtc = engPad.calibrateNow({ utcMs: { toString: 1 }, force: true });

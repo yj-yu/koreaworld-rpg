@@ -271,7 +271,14 @@ function layDown() {
 // The kind of numbers, without waking them.
 const type = a => (a._r?.asleep ? a._r.Type : (a._r?.mine || a.array).constructor);
 
-globalThis.__koopRest = { up, wake, remove, whole, lay, type, stats, queue };
+// Inspecting a candidate for copying must not bring it back from the card.
+function hasData(a) {
+  if (a.isInterleavedBufferAttribute) a = a.data;
+  const r = a._r;
+  return (r?.asleep ? r.length : (r?.mine || a.array).length) > 0;
+}
+
+globalThis.__koopRest = { up, wake, remove, whole, lay, type, hasData, stats, queue };
 
 // Only once three has sent the latest bytes. Asks again every second until then.
 function putPixels(t) {

@@ -6,8 +6,8 @@
 //     'koop:body-save' : 몸이 바뀌기 직전. 메모리 상태를 즉시 저장하고, 실패하면 preventDefault()로 전환을 멈춘다.
 //     'koop:body' {id, prev, n, fresh, away, at} : 저장소를 새 몸 것으로 바꾼 뒤. 몸 상태를 localStorage 에서 다시 읽는다.
 //   설계와 불변식: docs/GOD-BODY.md
-import { PAY, PAY_SX, payBand } from '../lib/kr-wage.js';
-import { earns, UNEMPLOYED, SENIOR_JOB, SENIOR_JOB_PAY } from '../lib/kr-occupation.js';
+import { PAY, PAY_SX, payBand, occPayK } from '../lib/kr-wage.js';
+import { earns, UNEMPLOYED, STUDENT, SENIOR_JOB, SENIOR_JOB_PAY } from '../lib/kr-occupation.js';
 import { PAY_DOM, isPayDay, daysSincePay, isBenefitDay, daysSinceBenefit } from '../lib/kr-holidays.js';
 import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-economy.js';
 import { tenureOf, publicRent } from '../lib/tenure.js';
@@ -167,6 +167,8 @@ export const IND_ALL = 375;
 // 농림어업 직업(ko-personas '기반산업 농림어업', 지방 시민 '농림어업 숙련 종사자')은 묶음 값 대신 같은 자료의 농림어업 평균 244
 export const IND_AGRI = 244;
 export const indPayK = n => { const o = String(n?.occupation || '').split(' '), k = o[0]; return k === '기반산업' && o[1] === '농림어업' || k === '농림어업' ? IND_AGRI / IND_ALL : IND_PAY[k] ? IND_PAY[k] / IND_ALL : 1; };
+// 직업의 비(lib/kr-wage.js occPayK). 업종을 아는 사람은 업종 비가 그 일을 이미 나타내고, 가게 사장은 임금이 아니라서 곱하지 않는다. 163회차
+export const jobPayK = n => { const o = String(n?.occupation || ''); return SELF.test(o) || IND_PAY[o.split(' ')[0]] ? 1 : occPayK(o, +n.age || 35, femOf(n)); };
 export const placeOf = n => n.district || n.districtShort || n.sido || n.anchors?.home?.label || '';
 // 혼자 사는 일 없는 25~64세(연금 전)는 가족 용돈 대신 기초생활보장 생계급여 1인 가구 최대액(기준 중위소득 32 %; 2026 820,556원, 2027 875,533원,
 //   보건복지부 중앙생활보장위원회). 소득, 재산이 없다고 보고 모두 받는다고 단순화(추정: 실제 수급은 신청과 재산 기준을 거침)
@@ -205,11 +207,11 @@ export function payOf(n, t = Date.now()) {
   if (n.sim?.wageMan) return n.sim.wageMan;
   if (n.occupation === SENIOR_JOB) return oldIncome(n) + SENIOR_JOB_PAY; /* 어르신 일자리: 노후 소득에 공익활동 수당을 더함 (추정) */
   if (earns(n)) {
-    return Math.round(payBand(age, femOf(n)) * wageK(detectRegion(placeOf(n)).id) * indPayK(n));
+    return Math.round(payBand(age, femOf(n)) * wageK(detectRegion(placeOf(n)).id) * indPayK(n) * jobPayK(n));
   }
   const fam = () => dispK(detectRegion(placeOf(n)).id); /* 가족이 주는 돈은 시도 가계소득 비(kr-paycheck dispK) */
   if (age < 19) return Math.round(KID_ALLOW.find(k => age < k[0])[1] * fam() * 10) / 10;
-  if (age < 25) return Math.round(STUDENT_ALLOW * fam());
+  if (age < 25 || age < 30 && STUDENT.test(n.occupation || '')) return Math.round(STUDENT_ALLOW * fam()); /* 거리의 대학생은 26세까지 있다 */
   if (age >= 65) return oldIncome(n);
   if (npOn(age, t)) return NP_AVG_MAN;
   if (!onLivelihood(n, t)) return Math.round(60 * fam());

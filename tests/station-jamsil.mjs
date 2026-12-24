@@ -11,7 +11,7 @@ import { sampleTri } from '../src/streamer.js';
 
 const id = 'lotte-tower';
 const { origin } = JSON.parse(read('public/chunks/manifest.json'));
-const { meta, radMap, farShapes } = JSON.parse(read('public/data/landmarks-meta.json'));
+const { meta, radMap, farShapes, skyline } = JSON.parse(read('public/data/landmarks-meta.json'));
 const { heroLandmarks, landmarkDemY } = JSON.parse(read('public/data/world-static.json'));
 const site = heroLandmarks.find(e => e.id === id);
 const [entry, ...extras] = meta.filter(e => e.id === id);
@@ -51,6 +51,7 @@ const probes = [485, 515, 533, 540.78, 548].map(y => {
   const from = axis.clone().multiplyScalar(-80).setY(y);
   return { ray: new Ray(from, axis), hit: false };
 });
+const belts = new Map([72, 256, 294, 436, 498].map(y => [y, []]));
 const tmp = new Vector3();
 const lit = new Set(['Jamsil_Curtain', 'Jamsil_Crown']);
 let glazing = 0, draws = 0, triangles = 0, top = -Infinity, clearance = Infinity, foundations = 0;
@@ -98,6 +99,9 @@ for (const node of root.listNodes()) {
           const pitch = span(1)*map.getSize()[1]/dy;
           assert.ok(span(0) < .014 && pitch > 3.3 && pitch < 3.55, 'shaft UV pitch ' + pitch);
           glazing++;
+          for (const [y, faces] of belts) {
+            if (Math.min(a.y,b.y,c.y) <= y-.04 && Math.max(a.y,b.y,c.y) >= y-.04) faces.push([a,b,c]);
+          }
         }
       }
       if (Math.max(a.y, b.y, c.y) < 485) continue;
@@ -113,6 +117,24 @@ assert.ok(Number.isFinite(clearance) && clearance > 3.25, 'Canopy over pedestria
 assert.ok(Math.abs(top - site.h) < .05);
 assert.equal(lit.size, 0);
 assert.equal(glazing, 4352);
+// Test the interiors of the segments against actual glazing. Endpoints
+// alone miss a chord buried in the facade. Avoid the top deck by 4 cm.
+for (const [y, faces] of belts) {
+  const lines = skyline.trim.lines[id].filter(line => line[1] === y && line[4] === y);
+  assert.equal(lines.length, 16);
+  for (const [x, , z, X, , Z] of lines) {
+    for (const t of [.03,.125,.25,.375,.5,.625,.75,.875,.97]) {
+      const u = x + t*(X-x), v = z + t*(Z-z);
+      const dir = new Vector3(-u, 0, -v).normalize();
+      const ray = new Ray(new Vector3(u, y-.04, v).addScaledVector(dir, -5), dir);
+      let gap = Infinity;
+      for (const [a,b,c] of faces) {
+        if (ray.intersectTriangle(a, b, c, false, tmp)) gap = Math.min(gap, ray.origin.distanceTo(tmp) - 5);
+      }
+      assert.ok(gap > -.36 && gap < .40, 'Lighting offset at ' + y + ' m is ' + gap);
+    }
+  }
+}
 assert.ok(draws === 3 && triangles <= 36000 && bytes.length <= 460 * 1024);
 // The coated pane is a tinted mirror with tilted sheets. The engine turns any
 // material whose name contains glass or glazing into a dull dielectric.

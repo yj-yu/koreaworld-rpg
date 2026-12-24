@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-government-complex",
+  "kind": "landmark",
+  "name": "Government Complex Daejeon (정부대전청사)",
+  "files": [
+    "models/heroes/daejeon-government-complex.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.384903,
+    36.361268
+  ],
+  "notes": "The four towers stand on their mapped outlines, turned 45 degrees to the streets. The eight-sided hall, its dark glass roof, the open frames in the gaps, the south canopy and the crowns of the towers follow a comparison of position and outline with satellite imagery. Four main buildings of 20 floors, completed in December 1997: https://en.wikipedia.org/wiki/Government_Complex,_Daejeon. About 90 m is the height of the map data. Height of the hall and frames, size of the window grid, wall colour and entrances are estimates. No emblems."
+}

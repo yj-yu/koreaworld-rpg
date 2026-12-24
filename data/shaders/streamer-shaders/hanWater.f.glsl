@@ -465,15 +465,261 @@ skyline(col,vec4(10985.55,5991.30,37.52,569.47),vec3(.48,.59,.78),vec3(1.,.81,.4
     if(dist>reach)continue;
     float station=dot(rel,u);
     #ifndef TONE_MAPPING
-    // Match the regular pier runs in buildHanRiverSystem. The uniform
-    // array omits some rail bridges, so identify exceptions by origin.
+    // Piers come in even runs: first station, spacing, last index. The
+    // uniform array omits some rail bridges, so bridges are known by origin.
     if(dist<57.&&pixel<.32&&b.z>0.&&!(abs(o.x-(-1916.50))<1.||abs(o.x-(1831.80))<1.||abs(o.x-(7443.70))<1.)){
-      bool west=abs(o.x-(-4152.50))<1.||abs(o.x-(-3436.00))<1.;
-      float spacing=abs(o.x-(-7903.40))<1.?120.:88.;
-      float start=west?-26.:b.x+24., end=west?1100.:b.y-16.;
-      float centre=start+spacing*floor((station-start)/spacing+.5);
-      float across=abs(station-centre);
-      if(centre>=start&&centre<end&&across<13.){
+      float centre=0., across=1e3, c, q;
+      if(abs(o.x-(-13800.30))<1.){\
+c=184.00+60.00*clamp(floor((station-(184.00))/60.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=332.00+88.00*clamp(floor((station-(332.00))/88.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=600.00+180.00*clamp(floor((station-(600.00))/180.00+.5),0.,2.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=1048.00+88.00*clamp(floor((station-(1048.00))/88.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-10564.70))<1.){\
+c=75.00+50.00*clamp(floor((station-(75.00))/50.00+.5),0.,5.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=435.00+180.00*clamp(floor((station-(435.00))/180.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=725.00+50.00*clamp(floor((station-(725.00))/50.00+.5),0.,5.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-8409.90))<1.){\
+c=78.00+33.00*clamp(floor((station-(78.00))/33.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=191.00+94.00*clamp(floor((station-(191.00))/94.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=632.00+103.00*clamp(floor((station-(632.00))/103.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=820.00+88.00*clamp(floor((station-(820.00))/88.00+.5),0.,0.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-7903.40))<1.){\
+c=82.00+42.00*clamp(floor((station-(82.00))/42.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=244.00+120.00*clamp(floor((station-(244.00))/120.00+.5),0.,6.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-6849.90))<1.){\
+c=64.00+88.00*clamp(floor((station-(64.00))/88.00+.5),0.,5.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=587.00+112.00*clamp(floor((station-(587.00))/112.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-4893.60))<1.){\
+c=45.00+60.30*clamp(floor((station-(45.00))/60.30+.5),0.,10.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-4152.50))<1.){\
+c=36.70+62.70*clamp(floor((station-(36.70))/62.70+.5),0.,5.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=414.00+69.80*clamp(floor((station-(414.00))/69.80+.5),0.,9.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=1110.00+88.00*clamp(floor((station-(1110.00))/88.00+.5),0.,0.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(-3436.00))<1.){\
+c=62.00+106.00*clamp(floor((station-(62.00))/106.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=268.30+100.30*clamp(floor((station-(268.30))/100.30+.5),0.,9.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(218.80))<1.){\
+c=117.00+80.00*clamp(floor((station-(117.00))/80.00+.5),0.,11.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(3418.30))<1.){\
+c=264.00+88.00*clamp(floor((station-(264.00))/88.00+.5),0.,7.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(4077.10))<1.){\
+c=147.00+80.00*clamp(floor((station-(147.00))/80.00+.5),0.,10.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(4975.70))<1.){\
+c=95.00+120.00*clamp(floor((station-(95.00))/120.00+.5),0.,5.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(6799.60))<1.){\
+c=74.50+50.00*clamp(floor((station-(74.50))/50.00+.5),0.,13.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(10378.50))<1.){\
+c=214.00+88.00*clamp(floor((station-(214.00))/88.00+.5),0.,10.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(11476.20))<1.){\
+c=72.00+85.00*clamp(floor((station-(72.00))/85.00+.5),0.,4.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=712.00+85.00*clamp(floor((station-(712.00))/85.00+.5),0.,4.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(12479.40))<1.){\
+c=384.00+88.00*clamp(floor((station-(384.00))/88.00+.5),0.,7.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(12538.50))<1.){\
+c=334.00+88.00*clamp(floor((station-(334.00))/88.00+.5),0.,7.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(13930.90))<1.){\
+c=250.00+82.00*clamp(floor((station-(250.00))/82.00+.5),0.,4.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=762.00+82.00*clamp(floor((station-(762.00))/82.00+.5),0.,2.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(16578.00))<1.){\
+c=419.00+88.00*clamp(floor((station-(419.00))/88.00+.5),0.,7.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(abs(o.x-(22412.30))<1.){\
+c=117.60+88.00*clamp(floor((station-(117.60))/88.00+.5),0.,6.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+}
+      if(across<13.){
         float lateral=side;
         if(abs(o.x-(-6849.90))<1.)lateral-=(54.00+(-50.00)*C((centre-(-40.00))/292.00)+(-8.00)*C((centre-(252.00))/100.00)+(0.00)*C((centre-(352.00))/63.00)+(26.00)*C((centre-(415.00))/465.00)+(12.00)*C((centre-(880.00))/122.00));
         if(abs(o.x-(-4152.50))<1.)lateral-=(1.00+(1.60)*C((centre-(-75.00))/1217.00)+(1.70)*C((centre-(1142.00))/306.00));
@@ -612,7 +858,7 @@ skyline(col,vec4(10985.55,5991.30,37.52,569.47),vec3(.48,.59,.78),vec3(1.,.81,.4
     // Seongsan has seven crescent arches. The lamps are 20 m from
     // each springing, with a softer amber wash over the intervening steel.
     if(abs(o.x-(-7903.40))<1.){
-      float run=dx-24., pitch=120.;
+      float run=dx-84., pitch=120.;
       float foot=abs(mod(run+60.,pitch)-60.);
       float hot=1.-S(1.3,9.+aa,abs(foot-20.));
       float arch=S(-6.,8.,run)*(1.-S(832.,846.,run));

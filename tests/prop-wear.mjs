@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import sharp from 'sharp';
 import * as THREE from 'three';
-import { wearProp, soften } from '../public/app-ext/prop-wear.js';
+import { nearFronts, soften, streetLit, wearProp } from '../public/app-ext/prop-wear.js';
 
 const compile = material => {
   const base = material.isMeshStandardMaterial ? THREE.ShaderLib.standard : THREE.ShaderLib.lambert;
@@ -32,6 +32,39 @@ assert.equal(worn.uniforms.uStreetFill.value.r, 0);
   globalThis.__game = { streamer: { mats: { road: { emissive } } } };
   assert.equal(worn.uniforms.uStreetFill.value, emissive);
   globalThis.__game = kept;
+}
+// Near a lamp or a lit shop front the side that faces it is brighter. Where the game draws no light map, the lamps come from the list
+// that trees and cars use.
+assert.match(worn.fragmentShader, /#include <lights_fragment_end>\nreflectedLight\.indirectDiffuse \+= [^;]*vStreetNear\.rgb;/);
+assert.match(worn.vertexShader, /#include <project_vertex>\nvStreetNear = /);
+assert.equal(worn.uniforms.uLamp.value.length, 64);
+{
+  const row = (x, z, share, own) => [x, z, 3.9, '', 0, 0, 1, 1, share, 1.3, own], out = new Float32Array(64);
+  const strength = rows => { nearFronts(rows, 0, 0, 1, .5, out); return [3, 11].map(i => +out[i].toFixed(2)); };
+  assert.deepEqual(strength([row(9, 0, 1), row(3, 0, 1, true)]), [1, .5], 'nearest first; a list with its own hours is not dimmed again');
+  assert.deepEqual([...out.slice(0, 3)].map(v => +v.toFixed(1)), [3, 2.5, 0], 'the middle of the pane, 1.5 m above the pavement');
+  const upstairs = row(1, 0, 1); upstairs[7] = 2;
+  assert.deepEqual(strength([upstairs, row(80, 0, 1, true)]), [0, 0], 'only ground floors within reach');
+  nearFronts(Array.from({ length: 12 }, (_, i) => row(2 + i, 0, 1, true)), 0, 0, 1, 1, out);
+  assert.ok(out[3] === 1 && out[7 * 8 + 3] > 0 && out[7 * 8 + 3] < .3, 'the last place fades out before another front takes it');
+  const kept = globalThis.__game, heads = { value: new Float32Array(64).fill(7) }, list = [row(3, 0, 1, true)];
+  const uPool = { value: 1 }, lights = { glow: 1, pools: { material: { uniforms: { uPool } } }, areaFronts: new Map([['a', list]]) };
+  globalThis.__game = { camera: { position: { x: 0, y: 2, z: 0 } }, streetlights: lights, streamer: { mats: {}, lampBody: s => { s.uniforms.uLamp = heads; } } };
+  assert.equal(worn.uniforms.uLamp.value, heads.value);
+  assert.ok(worn.uniforms.uFront.value[3] > .05, 'a lit front counts at night');
+  uPool.value = 0;
+  assert.equal(worn.uniforms.uFront.value[3], 0, 'the light map has the fronts already');
+  uPool.value = 1; lights.glow = 0;
+  assert.equal(worn.uniforms.uFront.value[3], 0, 'nothing by day');
+  globalThis.__game = kept;
+}
+// Props with a look of their own take the light without the wear, and a worn one is not lit twice.
+{
+  const plain = new THREE.MeshLambertMaterial(), sh = compile(streetLit(streetLit(plain)));
+  assert.equal(sh.fragmentShader.split('uniform vec3 uStreetFill').length, 2);
+  assert.ok(sh.uniforms.uFront && !sh.uniforms.uWear);
+  assert.doesNotMatch(compile(streetLit(post)).fragmentShader.replace(/[^]*lights_fragment_end/, ''), /uStreetFill/);
+  assert.equal(streetLit(new THREE.MeshLambertMaterial()).customProgramCacheKey(), plain.customProgramCacheKey());
 }
 // Twice is once.
 wearProp(post);

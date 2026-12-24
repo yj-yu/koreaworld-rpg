@@ -149,6 +149,25 @@ export function bush(k, x, y, z, rx, ry, rz, n, m, col, seed) {
     if (!j) k.face([a, e, d], c); else if (j === m - 1) k.face([a, b, d], c); else if (j & 1) { k.face([a, b, d], c); k.face([b, e, d], c); } else { k.face([a, b, e], c); k.face([a, e, d], c); }
   }
 }
+/** 다듬은 관목이나 왜성 침엽수 하나: 어두운 속(앞이 비치지 않게)과 바깥을 보는 잎 조각 leaves장(장마다 삼각형 하나). 윤곽은 잎이 만든다.
+ *  y는 밑, h는 높이. cone: 뾰족한 침엽수. size: 잎 조각 길이. 잎 하나가 아니라 잔가지 끝 한 줌이라 실제 잎(1.5~3 cm, 회양목과 사철나무)보다 크다(추정) */
+export function shrubby(k, x, y, z, rx, h, rz, leaves, size, col, seed, { cone, n = 6, m = 3 } = {}) {
+  const r = rng(seed), p1 = r() * 6, p2 = r() * 6, { PI, sin, cos, hypot, sqrt } = Math;
+  const R = v => cone ? (v < .12 ? .72 + v * 2.3 : (1 - v) * 1.12 + .02) : sqrt(Math.max(0, 1 - Math.abs(v * 1.9 - .9) ** 2.6)), lump = (a, v) => 1 + .09 * sin(a * 3 + p1 + v * 5) + .07 * sin(a * 5 + p2 - v * 9);
+  const at = (a, v, q) => { const w = R(v) * lump(a, v) * q; return [x + cos(a) * w * rx, y + h * v, z + sin(a) * w * rz]; };
+  const core = (i, j) => at((i + (j & 1) * .5) / n * PI * 2, j / m * (cone ? .97 : .93), .86);
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const c = shade(col, .2 + .22 * j / m), a = core(i, j), b = core(i + 1, j), d = core(i, j + 1), e = core(i + 1, j + 1); if (j & 1) { k.face([a, d, b], c); k.face([b, d, e], c); } else { k.face([a, e, b], c); k.face([a, d, e], c); } }
+  if (!cone) k.face([...Array(n)].map((_, i) => core(n - i, m)), shade(col, .5));
+  for (let i = 0; i < leaves; i++) {
+    const u = (i + r()) / leaves, v = cone ? 1 - sqrt(1 - u * .998) : u ** .85, a = i * 2.39996 + r() * .5, q = .87 + r() * .13, o = at(a, v, q), e = .02;
+    const s = (R(Math.min(1, v + e)) - R(Math.max(0, v - e))) / (2 * e) * (rx + rz) / 2 / h, N = unit([cos(a) / rx * rz, -s, sin(a)]);     // 바깥 방향
+    const T = [-sin(a), 0, cos(a)], B = cross(T, N), t = r() * PI * 2, up = cone ? .75 : .55 + r() * .5, l = size * (.7 + r() * .6);
+    const D = unit(T.map((g, j) => g * cos(t) + B[j] * sin(t) + N[j] * up)), S = unit(cross(D, unit(N.map(g => g + (r() - .5) * .8)))), w = l * (cone ? .3 : .46);
+    const A = o.map((g, j) => g - D[j] * l * .35 + S[j] * w), C = o.map((g, j) => g - D[j] * l * .35 - S[j] * w), E = o.map((g, j) => g + D[j] * l * .65), F = cross(sub(E, A), sub(C, A));
+    const back = F[0] * N[0] + F[1] * N[1] + F[2] * N[2] < 0, c = shade(mix(col, [col[0] * 1.5, col[1] * 1.12, col[2] * .9], r() * .6), (.42 + .5 * v) * (.62 + r() * .75)), nn = N.map((g, j) => g * .8 + (r() - .5) * .7 + (j === 1 ? .15 : 0)), ns = unit(nn);
+    k.face(back ? [A, C, E] : [A, E, C], c, [ns, ns, ns]);
+  }
+}
 /** Kit → THREE 지오메트리. scale: 축마다 나눌 값(폭 1, 층고 1 단위 소품), flip: z를 뒤집어 벽 뒤에 접음(거울 인스턴스용), extra: ex를 담을 속성 이름.
  *  A front part and a flipped one make a pair: userData.pair is where the flipped one starts, so prop-levels.js draws only the half in front of the wall. */
 export function toGeometry(THREE, kits, { extra } = {}) {

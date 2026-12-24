@@ -71,7 +71,9 @@ export function streetChannels(part,regional=true,local) {
 // into actual triangles so the gaps do not become a continuous stripe.
 export function cutPaint(part) {
   const {pos,norm,uv,col,detail,idx}=part;
-  if (!detail.includes(4) && !detail.includes(6) && !detail.includes(7) && !detail.includes(9) &&
+  // Unseen collision faces of the footbridges (public/structs/footbridge-detail.js shells)
+  const unseen=i=>uv[2*i]>99 && detail[i]<.5;
+  if (!detail.some((_,i)=>unseen(i)) && !detail.includes(4) && !detail.includes(6) && !detail.includes(7) && !detail.includes(9) &&
       !col.some((v,i)=>i%3===2 && v<-.39)) return part;
   const extra=[],indices=[];
   const vertex=i=>({i,x:uv[2*i],y:uv[2*i+1],r:col[3*i],g:col[3*i+1],b:col[3*i+2],
@@ -137,6 +139,7 @@ export function cutPaint(part) {
   }
   for (let i=0;i<idx.length;i+=3) {
     const a=idx[i],b=idx[i+1],c=idx[i+2],d=detail[a];
+    if (unseen(a)) continue;
     if (d===4) {
       const f=[vertex(a),vertex(b),vertex(c)];
       if (f.every(v=>v.x<=1)) dashed(f,3);

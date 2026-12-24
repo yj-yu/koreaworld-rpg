@@ -28,8 +28,12 @@ export function buildAirport(T,scene,collider,field,time) {
   root.name='airport-'+field.code;
   root.position.set(field.strips[0].x,field.y,field.strips[0].z);
   const mat=options=>new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.84,...options});
-  const paving=batch(T,root,mat({map:aggregate(T)}));
-  const trim=batch(T,root,mat({}));
+  // The pavement lies 5 cm above graded ground. From the air the depth buffer
+  // cannot tell them apart, so the pavement and then its paint are pulled forward.
+  // Pavement writes no depth: later layers (taxiway, runway) cover earlier ones.
+  const lift=k=>({polygonOffset:true,polygonOffsetFactor:-k,polygonOffsetUnits:-8*k});
+  const paving=batch(T,root,mat({map:aggregate(T),depthWrite:false,...lift(1)}));
+  const trim=batch(T,root,mat(lift(2)));
   const glass=batch(T,root,mat({metalness:.32,roughness:.19,emissive:0x102437}));
   const panes=batch(T,root,mat({transparent:true,opacity:.26,depthWrite:false}));
   const light=batch(T,root,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
@@ -221,11 +225,8 @@ export function buildAirport(T,scene,collider,field,time) {
     // Keep the concourse connected while a streamed landmark is still
     // loading. The recessed wall sits inside the central model.
     if(core && !t.shell && !t.bent)box(t,0,0,core*2,10,0,high*.74,0x426077,glass);
-    // Hang the sign beneath the canopy where an elevated road
-    // passes immediately in front of the building.
-    const low=t.label==='T2';
-    const d=t.door, z=28.12, h=low ? .92 : 1.92, w=2.1*h;
-    const base=low?2.8:5.18;
+    const d=t.door, z=28.12, h=1.92, w=2.1*h;
+    const base=5.18;
     box(t,d,27.92,w*2,.32,base,h*2,0x123553);
     for(let k=0;k<2;k++) {
       const y=base+(1-k)*h;
@@ -277,7 +278,7 @@ export function buildAirport(T,scene,collider,field,time) {
       lamp(t,d,0,h+11,0xff503a);
     }
   }
-  paving.finish(); trim.finish(); glass.finish(); panes.finish(); light.finish();
+  paving.finish().renderOrder=1; trim.finish().renderOrder=2; glass.finish(); panes.finish(); light.finish();
   const labels=new T.BufferGeometry();
   labels.setAttribute('position',new T.Float32BufferAttribute(lp,3));
   labels.setAttribute('uv',new T.Float32BufferAttribute(luv,2));

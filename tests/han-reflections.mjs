@@ -8,6 +8,7 @@ import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
 import { HAN_BRIDGE_PROFILES, deckYAt } from '../src/han-geo.js';
+import { pierStations } from '../public/app-ext/han-parts.js';
 import { hanWater, range, island } from '../scripts/patches/han-water.mjs';
 import { lakeRipples, ripples, riverRipples } from '../scripts/patches/water-ripples.mjs';
 import { waveLake } from '../src/tree-wind.js';
@@ -30,6 +31,15 @@ for(const [code,waves] of [[shader.f,riverRipples],[lake[1],ripples]]) {
 const raw=json('data/han-river.json');
 setHanRiverData(raw);
 setHanWaterShader(shader);
+// The pier reflections of the water stand at the piers of the bridges, to a metre.
+for (const [i,row] of raw.packed.entries()) {
+  const line=shader.f.split('\n').find(l=>l.includes('{c=') && l.includes('abs(o.x-('+row[2].toFixed(2)+'))'));
+  if (!line) { assert.ok([1,6,10,11,13,18,20].includes(i),'no pier reflections '+i); continue; }
+  const at=[...line.matchAll(/c=([-\d.]+)\+([\d.]+)\*clamp\(.*?,0\.,(\d+)\.\);/g)].flatMap(([,a,d,n])=>Array.from({length:+n+1},(_,k)=>+a+d*k));
+  const real=pierStations(i,{sa:row[11],sb:row[12]});
+  for (const s of at) assert.ok(real.some(p=>Math.abs(p-s)<=1),'reflection without a pier '+i+' '+s);
+  for (const s of real) if (s>row[6] && s<row[7]) assert.ok(at.some(p=>Math.abs(p-s)<=1),'pier without a reflection '+i+' '+s);
+}
 const scene=new Scene(), han=buildHanRiverSystem(scene,origin);
 const water=han.group.getObjectByName('han-water');
 const {material,geometry}=water, {uniforms:u}=material;
@@ -78,7 +88,7 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   const {position:p,normal:n,uv}=concrete.geometry.attributes;
   let cap=0;
   for(let i=0;i<p.count;i++){
-    if(Math.hypot(p.getX(i)+3685,p.getZ(i)-3675)>32 || n.getY(i)<.99) continue;
+    if(Math.hypot(p.getX(i)+3661,p.getZ(i)-3649)>32 || n.getY(i)<.99) continue;
     if(Math.abs(p.getY(i)-han.waterY-1.8)<.001) {
       assert.equal(uv.getX(i),0,'missing horizontal concrete tag');
       cap++;
@@ -88,7 +98,7 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   // Rounded piers carry smooth, unit length normals.
   let smooth=0;
   for(let i=0;i<p.count;i++){
-    if(Math.hypot(p.getX(i)+3685,p.getZ(i)-3675)>32) continue;
+    if(Math.hypot(p.getX(i)+3661,p.getZ(i)-3649)>32) continue;
     const l=Math.hypot(n.getX(i),n.getY(i),n.getZ(i));
     assert.ok(Math.abs(l-1)<1e-4,'unnormalised '+l);
     if(uv.getX(i)<0 && uv.getY(i)<1 && Math.abs(n.getY(i))<.01) smooth++;
@@ -98,7 +108,7 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   // No flat soffit: from below, the slab, a girder and a cross beam sit at different heights.
   const near=han.group.getObjectByName('han-bridge-near');
   assert.equal(near.visible,false);
-  han.nearAt(-3685,3675);
+  han.nearAt(-3661,3649);
   assert.ok(near.visible && near.material===concrete.material);
   const tris=near.geometry.index.count/3;
   assert.ok(tris>5000 && tris<40000,'near parts '+tris);
@@ -115,7 +125,7 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   }
   assert.ok(heights.size>=3,'flat soffit '+[...heights]);
   // Away from the river the extra batch is not drawn. The triangle total stays bounded.
-  han.nearAt(-3685,9000);
+  han.nearAt(-3661,9000);
   assert.equal(near.visible,false);
   let total=0;
   han.group.children.forEach(m=>total+=(m.geometry.index?.count||0)/3);
@@ -226,10 +236,10 @@ for(let i=0;i<position.count;i+=4) {
   const x=p.x-seong.x, z=p.z-seong.z;
   const s=x*seong.ux+z*seong.uz;
   const side=z*seong.ux-x*seong.uz;
-  if(s>=seong.a && s<=seong.b && Math.abs(side)<seong.w+1) spots.push({s,side});
+  if(s>=seong.a && s<=seong.b+45 && Math.abs(side)<seong.w+1) spots.push({s,side});
 }
 assert.equal(spots.length,28);
-for(let s=seong.a+24;s<seong.b-132;s+=120) {
+for(let s=124;s<900;s+=120) {
   for(const delta of [20,100]) for(const sign of [-1,1])
     assert.ok(spots.some(p=>Math.abs(p.s-s-delta)<.05 && Math.sign(p.side)===sign));
 }

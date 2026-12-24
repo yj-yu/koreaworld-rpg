@@ -1,0 +1,14 @@
+{
+  "id": "incheon-airport-t2",
+  "kind": "landmark",
+  "name": "Incheon International Airport Terminal 2 (인천국제공항 제2여객터미널)",
+  "files": ["models/heroes/incheon-airport-t2.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.4351059, 37.4670522],
+  "notes": "Whole terminal 2 as one model, 1,071 m from end to end. The plan follows the named building outline of Overture Maps (OpenStreetMap contributors, ODbL) with the two halves averaged. Satellite pictures give the parts of the roof: the dark blue hall with a light band, fifteen ribbed skylights and solar panels, bright ribbed vaults that sweep into the forecourt arms beside a flat green strip, pale green lobes over the hall that run on along the apron piers, and the quilted white and glass field between them. The roof edge on the forecourt follows the pictures and not the wider mapped outline. Heights (crest 35 m), wall glazing, struts, the hall inside, boarding bridges and night lights are estimates. The apron control tower is left out, because the game has an aircraft stand at its place. The hall lines up with the walkable gate hall of public/airports. No names, logos or signs in the model."
+}

@@ -1,5 +1,9 @@
-// Run after gen_streets.py gangnam and apply_streets_meta.py. Keep the
-// original 18 estimated anchors and clearance envelopes. Dimensions,
+// Run after gen_streets.py gangnam and apply_streets_meta.py. The 18
+// places come from gangnam.poles in data/gwanghwamun/streets.json (x and z
+// from the anchor, height of the top) and are written to the collision
+// boxes too. They are estimates: 1.2 m behind the kerb of the game, in the
+// row of trees and lamps, clear of the yellow guide strip (2.2 to 2.5 m),
+// of the nearest trees and lamps, and of the side street at pole 13. Dimensions,
 // original graphics and hardware are estimates from the 2022 photos:
 // https://www.veaminteractive.com/portfolio-collections/works/202205-g-light
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -7,19 +11,30 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { Vector3 } from 'three';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 
 const data = file => JSON.parse(readFileSync(file));
-const site = data('public/data/landmarks-meta.json').meta.find(m=>m.id==='gangnam-street');
-const { pole_h: height } = data('data/gwanghwamun/streets.json').gangnam;
+const metaFile = 'public/data/landmarks-meta.json', metaText = readFileSync(metaFile,'utf8');
+const site = JSON.parse(metaText).meta.find(m=>m.id==='gangnam-street');
+const { pole_h: height, poles } = data('data/gwanghwamun/streets.json').gangnam;
+const before = JSON.stringify(site.coll), cm = v => Math.round(v*100)/100;
+site.coll = poles.map(([x,z,top])=>[cm(x-.8),cm(x+.8),cm(z-.8),cm(z+.8),top]);
+// Only these boxes change. The rest of the file stays as it is written.
+if (before !== JSON.stringify(site.coll)) {
+  const at = metaText.indexOf(before);
+  if (at < 0 || metaText.indexOf(before,at+1) > 0) throw new Error('collision boxes not found once in '+metaFile);
+  writeFileSync(metaFile,metaText.replace(before,()=>JSON.stringify(site.coll)));
+}
 const doc = new Document(), scene = doc.createScene(), buffer = doc.createBuffer();
 const body = [], led = [];
 // Local +Z faces the road. Winding makes the right edge of a display +U
 // when viewed from outside. UV origin is the bottom left, independent of DEM.
 for (const [i,box] of site.coll.entries()) {
-  const [x0,x1,z0,z1,top] = box, pair = site.coll[i^1];
+  const [x0,x1,z0,z1,top] = box;
   const x = (x0+x1)/2, z = (z0+z1)/2, y = top-height;
-  const angle = Math.atan2((pair[0]+pair[1])/2-x,(pair[2]+pair[3])/2-z);
+  // Square to the row on this side: poles across the road are not exactly opposite.
+  const from = poles[i<2 ? i : i-2], to = poles[i>15 ? i : i+2], side = i%2 ? -1 : 1;
+  const angle = Math.atan2(side*(from[1]-to[1]),side*(to[0]-from[0]));
   const s=Math.sin(angle), c=Math.cos(angle);
   const pt=(u,v,h)=>[x+c*u+s*v, y+h, z-s*u+c*v];
   const face=(dest,color,...p)=>dest.push({color, p:p.map(a=>pt(...a))});
@@ -109,4 +124,5 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 if (process.argv[2]) await io.write(process.argv[2],doc);
 await MeshoptEncoder.ready;
 await doc.transform(meshopt({encoder:MeshoptEncoder,level:'medium',quantizePosition:16}));
+rmSync('public/'+site.glb,{force:true});
 await io.write('public/'+site.glb,doc);

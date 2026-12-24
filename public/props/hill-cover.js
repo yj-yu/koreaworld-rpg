@@ -16,7 +16,8 @@ export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, hash, run } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, floor: Mfloor, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
-  const SHRUB = [[0.2, 0.3, 0.13], [0.26, 0.33, 0.15], [0.3, 0.34, 0.17], [0.22, 0.27, 0.12]].map(lin);
+  // Azalea, snowbell and young oak in the shade: dull greens close to each other
+  const SHRUB = [[.215, .285, .15], [.25, .305, .165], [.275, .315, .18], [.225, .265, .145]].map(lin);
   const ROCK = [[0.46, 0.45, 0.42], [0.4, 0.38, 0.34], [0.52, 0.5, 0.46], [0.36, 0.34, 0.31]].map(lin);
   const TUFT = [[0.42, 0.46, 0.22], [0.5, 0.48, 0.26], [0.36, 0.42, 0.18], [0.56, 0.52, 0.32]].map(lin);
   // Leafless wood, by the seasonal tint of the street trees
@@ -41,7 +42,7 @@ export function make(L) {
     g.computeVertexNormals();
     return g;
   }
-  function fan(count, grass) {
+  function fan(count, grass, bare) {
     const p = [], uv = [], colors = [], ix = [];
     for (let i = 0; i < count; i++) {
       const a = i * 2.4, u = Math.cos(a), v = Math.sin(a);
@@ -49,7 +50,7 @@ export function make(L) {
       const spread = (grass ? .77 : .5) * reach;
       const root = grass ? .33 * hash(43, i) : 0;
       const width = grass ? .018 + .029 * hash(i, 8) : .39;
-      const light = (grass ? 1.15 : 2.5) * (.76 + .56 * hash(i, 5));
+      const light = (grass ? 1.15 : bare ? 2.5 : 1.5) * (.76 + .56 * hash(i, 5));
       const vertex = (x, y, z, b, s, t) => {
         p.push(u * x - v * (z + root), y, v * x + u * (z + root));
         colors.push(light * b, light * b, light * b * .93);
@@ -59,8 +60,9 @@ export function make(L) {
       for (let k = 0; k < 2; k++) {
         const y = k ? h * .62 : -.16, z = k ? spread * .34 : 0;
         const w = k ? width : width * .56;
-        vertex(-w, y, z, k ? .96 : .18, 0, k * .62);
-        vertex(w, y, z, k ? .96 : .18, 1, k * .62);
+        const b = !k ? .18 : grass || bare ? .96 : .52; // leaves inside the bush stand in the shade of the outer ones
+        vertex(-w, y, z, b, 0, k * .62);
+        vertex(w, y, z, b, 1, k * .62);
       }
       ix.push(j, j+1, j+2, j+2, j+1, j+3);
       if (grass) {
@@ -72,7 +74,16 @@ export function make(L) {
         ix.push(j+2, j+3, j+4, j+4, j+3, j+5);
       }
     }
-    return finish(p, uv, colors, ix);
+    return grass ? finish(p, uv, colors, ix) : rounded(finish(p, uv, colors, ix), .1);
+  }
+  // Light a bush as one round body, not card by card.
+  function rounded(g, low) {
+    const { position: p, normal: n } = g.attributes;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i) - low + .25, z = p.getZ(i), l = Mhypot(x, y, z) || 1;
+      n.setXYZ(i, x / l, y / l, z / l);
+    }
+    return g;
   }
 
   // Tapered three-sided wood between two points. Its UV stays on the thick
@@ -105,13 +116,13 @@ export function make(L) {
         for (const [side, out] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
           o.p.push(x + c * l * out - e * w * side, y + l * rise * out + side * w * .25, z + e * l * out + c * w * side);
           o.uv.push((side + 1) / 2, out);
-          const b = (bare ? 2.6 : 1.5) * (.8 + .3 * out) * (.8 + .4 * hash(i, 5 * h));
+          const b = bare ? 2.6 * (.8 + .3 * out) * (.8 + .4 * hash(i, 5 * h)) : 1.25 * (.5 + .6 * out) * (.8 + .4 * hash(i, 5 * h));
           o.colors.push(b, b, b * .95);
         }
         o.ix.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
       }
     }
-    return finish(o.p, o.uv, o.colors, o.ix);
+    return rounded(finish(o.p, o.uv, o.colors, o.ix), .45);
   }
   // A fallen bough, 2 m long before scaling, lying along X with broken forks.
   function logGeo() {
@@ -131,6 +142,8 @@ export function make(L) {
       vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = shader => {
       const hook = '#include <lights_fragment_end>';
+      // The normal of the whole bush holds for both sides of a leaf card.
+      if (map) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
       shader.fragmentShader = shader.fragmentShader.replace(hook, hook + `
 #if NUM_DIR_LIGHTS > 0
   vec3 sunDir=directionalLights[0].direction;
@@ -168,7 +181,9 @@ export function make(L) {
           c.fillStyle = 'rgb(' + shade + ',' + shade + ',' + shade + ')';
           c.beginPath(); c.moveTo(0, 0);
           c.quadraticCurveTo(-l * .49, -l * .57, 0, -l);
-          c.quadraticCurveTo(l * .46, -l * .38, 0, 0); c.fill(); c.restore();
+          c.quadraticCurveTo(l * .46, -l * .38, 0, 0); c.fill();
+          // The half beyond the midrib is turned from the light
+          c.fillStyle = 'rgba(20,24,16,.3)'; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * .46, -l * .38, 0, -l); c.fill(); c.restore();
         }
       }
       c.restore();
@@ -402,7 +417,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     let quays = null; import('../harbours/ports.js').then(m => { quays = Object.values(m.PORTS).map(p => [...p.at, p.ship ? 110 : 34]); }).catch(() => { quays = []; });
     let view;
     const api = createStreetProps({
-      ...o, geometry: fan(9, false),
+      ...o, geometry: fan(9, false, bare),
       material: leaves,
       maxCount: MAX[0] + MAX[1] + MAX[2], radius: [R_HI, R_LO], move: 18, target: 'land', col: true, shadow: false,
       // Not 'coll': deep forest tiles hold no building, and need their floor most.

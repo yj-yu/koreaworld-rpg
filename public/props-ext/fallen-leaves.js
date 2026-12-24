@@ -7,6 +7,7 @@
 //   in the tree pit, in clumps in the gutter at the nearest kerb (collider.roadAt) and, a few, blown along the pavement.
 //   ?leaves=1 shows the late November peak. Drawing: one instanced quad folded along the midrib, photographed leaves in
 //   textures/fallen_leaves.webp (scripts/textures/build-fallen-leaves.mjs), +1 draw call within R m. Out of the main bundle, loaded by sign-extras.js.
+import { groundFill } from './road-covers.js';
 const R = 110, MAX = 26000, PEAK = 400;
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const doyOf = t => { const k = new Date(t + 9 * 36e5); return (k - Date.UTC(k.getUTCFullYear(), 0, 1)) / 864e5 + 1; };
@@ -45,12 +46,15 @@ export function createFallenLeaves({ THREE }, scene) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, roughness: .85, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     // The cell on the sheet rides in the instance's y scale (cell + 1). The two halves of the leaf rise from the midrib by .1 to .4 of its width.
     mat.onBeforeCompile = s => {
+      // the street light the ground takes after dark: without it every leaf was a black speck at night
+      s.uniforms.uFill = groundFill;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFill;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFill * (min(diffuseColor.rgb / .17, vec3(1.)) + vec3(3., 2.9, 2.2) * diffuseColor.rgb);');
       const put = (at, code) => { s.vertexShader = s.vertexShader.replace(`#include <${at}>`, `#include <${at}>\n#ifdef USE_INSTANCING\n${code}\n#endif`); };
       put('uv_vertex', '#ifdef USE_MAP\nvMapUv.x=(vMapUv.x+floor(length(instanceMatrix[1].xyz)+.5)-1.)/8.;\n#endif');
       put('beginnormal_vertex', 'float lfW=length(instanceMatrix[0].xyz),lfK=length(instanceMatrix[1].xyz),lfUp=.1+.3*fract(instanceMatrix[3].x*37.);\nobjectNormal=vec3(-sign(position.x)*lfUp*2.*lfW,lfK,0.);');
       put('begin_vertex', 'transformed.y+=abs(position.x)*2.*lfUp*lfW/lfK;');
     };
-    mat.customProgramCacheKey = () => 'fallen-leaves-v2';
+    mat.customProgramCacheKey = () => 'fallen-leaves-v3';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'fallen-leaves'; mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true;
     mesh.setColorAt(0, new THREE.Color(0, 0, 0));
     return true;

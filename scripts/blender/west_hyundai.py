@@ -504,11 +504,15 @@ def envelope(edges):
 
 
 def strip(f,x,b,t,w=1.32):
-    """Folded stainless mirror in a dark vertical reveal."""
-    l,r=x-w/2,x+w/2
-    f.wall(l-.06,r+.06,b,t,.40,'trim')
-    for i,(a,d,c,e) in enumerate([(l,.405,x,.67),(x,.67,r,.405)]):
-        f.curve((a,d),(c,e),b+.03,t-.03,'blade','bladeLit',uvrect(i*.5,(i+1)*.5))
+    """A folded mirror with mitred ends against the porcelain face."""
+    left,right=x-w/2,x+w/2
+    low=(left,b,.35),(x,b+.26,.67),(right,b,.35)
+    high=(left,t,.35),(x,t-.26,.67),(right,t,.35)
+    for i,sign in enumerate((-1,1)):
+        f.panel([low[i],low[i+1],high[i+1],high[i]],(sign,0,1),
+                'blade','bladeLit',uvrect(i*.5,(i+1)*.5))
+    f.panel([low[0],low[2],low[1]],(0,-1,0),'black')
+    f.panel(high,(0,1,0),'nickel')
 
 
 def restaurants(f):
@@ -573,6 +577,67 @@ def restaurants(f):
     f.wall(x0-.75,x0+.75,48.92,49.76,.45,'lunette','lunetteLit',uvrect(.46,.54,0,.3))
 
 
+def entrance(f):
+    """The black surround, recessed glazing and square stone portal."""
+    # The worker's shop signs reach 3.36 m. All three soffits end at one
+    # height above them, including the small returns under the bevels.
+    foot,brow,bevel,head=3.44,9.95,10.19,11.64
+    down=(0,-1,0)
+    # One atlas tile covers the full depth of the inner jamb. Crop the
+    # shallower sections so both light maps meet along the same edges.
+    u,v,h=[(depth-.04)/(1.72-.04) for depth in (.84,1.48,1.09)]
+    # Match the upper course and pin spacing across the lintel and jambs.
+    stone_uv=uvrect(0,.5,1-(7.97-foot)/(2*3.46),1)
+    for outer,rim,glass,jamb,door,sign in [
+            (9.32,10.86,11.1,13.79,17.74,1),
+            (37.78,36.24,36,33.31,29.36,-1)]:
+        f.side(outer,foot,head,.04,1.09,-sign,'reveal')
+        f.panel([(outer,foot,1.09),(rim,foot,1.09),(rim,bevel,1.09),(outer,head,1.09)],
+                (0,0,1),'black')
+        f.panel([(rim,foot,1.09),(glass,foot,.84),(glass,brow,.84),(rim,bevel,1.09)],
+                (sign,0,1),'rail')
+        f.panel([(outer,foot,.04),(rim,foot,.04),(rim,foot,1.09),(outer,foot,1.09)],
+                down,'soffit','spots',uvrect(0,1,0,h))
+        f.panel([(rim,foot,.04),(jamb,foot,.04),(jamb,foot,.84),(glass,foot,.84)],
+                down,'soffit','spots',uvrect(1,0,0,u))
+        f.panel([(rim,foot,.04),(rim,foot,1.09),(glass,foot,.84)],
+                down,'soffit','spots',[(1,0),(1,h),(1,u)])
+
+        f.wall(min(jamb,door),max(jamb,door),foot,7.97,1.72,'entry',uv=stone_uv)
+        f.side(jamb,foot,7.97,.84,1.72,-sign,'reveal')
+        f.side(door,foot,4.51,1.48,1.72,sign,'bronze')
+        # Split at both adjoining soffit depths to keep a shared edge on
+        # the quantized grid and a single continuous pattern of downlights.
+        f.panel([(jamb,foot,.04),(door,foot,.04),(door,foot,1.48),(jamb,foot,.84)],
+                down,'soffit','spots',[(0,0),(1,0),(1,v),(0,u)])
+        f.panel([(jamb,foot,.84),(door,foot,1.48),(door,foot,1.72),(jamb,foot,1.72)],
+                down,'soffit','spots',[(0,u),(1,v),(1,1),(0,1)])
+
+    f.shelf(9.32,37.78,head,.35,1.09,1,'nickel')
+    f.panel([(10.86,bevel,1.09),(36.24,bevel,1.09),(37.78,head,1.09),(9.32,head,1.09)],
+            (0,0,1),'black')
+    f.panel([(11.1,brow,.84),(36,brow,.84),(36.24,bevel,1.09),(10.86,bevel,1.09)],
+            (0,-1,1),'reveal')
+    f.wall(11.1,36,foot,brow,.84,'vestibule','lobby')
+    # Every second pane has a folded mullion between the sill and bevel.
+    tip=brow+(.94-.84)*(bevel-brow)/(1.09-.84)
+    for i in range(1,6):
+        x=11.1+i*24.9/6
+        for sign,key in [(-1,'nickel'),(1,'rail')]:
+            a=x+sign*.075
+            f.panel([(a,7.97,.84),(x,7.97,.94),(x,tip,.94),(a,brow,.84)],(sign,0,1),key)
+
+    f.shelf(13.79,33.31,7.97,.84,1.72,1,'nickel')
+    for i,x in enumerate((17.74,23.55)):
+        f.wall(x,x+5.81,4.51,7.97,1.72,'entry',uv=uvrect(0,.75,.5,1))
+        f.shelf(x,x+5.81,foot,.04,1.48,-1,'soffit','spots',uvrect(1-i,i,0,v))
+    f.shelf(17.74,29.36,4.51,1.48,1.72,-1,'bronze')
+    f.wall(17.74,29.36,foot,3.53,1.48,'lamp','amber')
+    f.wall(17.74,21.53,3.53,4.51,1.48,'deep')
+    f.wall(21.53,25.57,3.53,4.51,1.48,'branch','branch')
+    f.wall(25.57,29.36,3.53,4.51,1.48,'deep')
+
+
 def portal(f):
     b=3.47
     f.frame(0,45.22,b,6.05,.35,.51,'trim')
@@ -584,41 +649,7 @@ def portal(f):
             x=a+i*step+.5
             f.frame(x,x+step-1,3.69,4.28,.52,.59,'vent')
             f.wall(x,x+step-1,4.41,4.50,.57,'nickel','amber')
-    f.frame(9.32,37.78,b,11.58,.35,.81,'black')
-    for x in (9.33,36.09):
-        f.shelf(x,x+1.68,b-.03,.10,.89,-1,'soffit','spots')
-    f.wall(11.1,36,b,b+.09,.99,'bronze')
-    f.wall(11.11,35.99,b,9.96,.84,'vestibule','lobby')
-    for x in (9.34,36.0):
-        f.wall(x,x+1.75,b,9.97,.88,'trim')
-        f.wall(x+.03,x+.14,b,9.97,.96,'rail')
-    f.frame(9.29,37.81,9.95,11.64,.82,1.09,'black')
-    f.wall(9.32,37.79,11.54,11.62,1.11,'rail')
-    for i in range(1,6):
-        x=11.1+i*24.9/6
-        f.wall(x-.052,x+.052,b,9.95,.96,'rail')
-    # The square inner lintel projects over the existing row of shop doors.
-    # Keep the whole shop canvas visible up to 3.36 m above the landmark origin.
-    # Both jambs meet the lighted soffit below and one sill above.
-    for x in (13.79,29.36):
-        f.wall(x,x+3.95,b-.03,7.97,1.72,'entry',uv=uvrect(0,.5,0,.58))
-        f.side(x,b-.03,7.97,.84,1.72,-1,'reveal')
-        f.side(x+3.95,b-.03,7.97,.84,1.72,1,'reveal')
-    for i in range(2):
-        x=17.74+i*5.81
-        f.wall(x,x+5.81,4.51,7.97,1.72,'entry',uv=uvrect(0,.75,.5,1))
-        f.shelf(x,x+5.81,4.51,.03,1.72,-1,'soffit','spots')
-    f.shelf(13.79,33.31,7.97,.84,1.72,1,'nickel')
-    f.wall(17.74,29.36,3.46,4.51,1.48,'deep')
-    for x in (17.74,23.55):
-        f.shelf(x,x+5.81,3.46,.06,1.49,-1,'soffit','spots')
-    for x in (13.79,29.36):
-        f.wall(x,x+3.95,b+.01,b+.17,1.75,'bronze')
-        f.shelf(x,x+3.95,b-.03,.09,1.72,-1,'soffit','spots')
-    f.wall(17.92,29.18,3.54,3.62,1.51,'lamp','amber')
-    f.wall(21.88,25.22,3.66,4.42,1.53,'branch','branch')
-    for x in (17.79,29.14):
-        f.wall(x,x+.16,3.50,4.51,1.54,'bronze')
+    entrance(f)
     f.frame(18.48,28.64,15.00,28.37,.35,.55,'trim')
     f.wall(18.66,28.46,15.18,28.19,.59,'poster','poster')
     f.frame(7.86,10.75,15.06,33.01,.35,.54,'shade')

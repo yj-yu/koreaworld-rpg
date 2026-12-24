@@ -15,9 +15,12 @@
 //   of class 0 to 4 with their pavements. The guide strip (점자블록) of the drawn pavement is repeated in place by the shader.
 //   Drawing: one mesh for paving and furniture (+1 draw call within SHOW metres). Shadows come from slim stand-ins in the shared street
 //   box pool (none of its own). Furniture is solid (collider extra); clothes racks stand out from 11:00 to 22:00 only.
+//   Planter shrubs: low clipped evergreens such as boxwood and spindle, duller from December (plantSeason of park-planting.js). Which kind
+//   stands where, sizes and colours are estimates. Leaves are cards cut out by two cells of the atlas, no texture or draw call more.
 //   Out of the main bundle (public/props-ext, loaded by area-streets.js). No work beyond SHOW metres.
 import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
+import { plantSeason } from './park-planting.js';
 import { kindOf, STYLES } from './myeongdong-signs.js';
 
 // [lat, lon] north to south
@@ -93,6 +96,7 @@ export function mouths(R, a, b, pts) {
 // ---- atlas 1024 x 1024: ground stencils, signpost boards, posters ----
 const GROUND = [[0, 0, 512, 512], [512, 0, 256, 256], [768, 0, 256, 256], [512, 256, 256, 256], [768, 256, 256, 256], [0, 512, 256, 256], [256, 512, 256, 256], [512, 512, 256, 256]];
 const BOARD = i => [i * 80 + 2, 772, 76, 248], POSTER = i => [i < 6 ? 768 + (i % 2) * 128 : 576 + (i - 6) * 96, i < 6 ? 512 + (i >> 1) * 170 : 780, i < 6 ? 126 : 94, i < 6 ? 168 : 126];
+const LEAVES = [[580, 914, 90, 106], [676, 914, 90, 106]]; // two sprigs of small oval leaves (grey, the shrub gives the colour; black is clear)
 export const POSTERS = [['인디 밴드', '라이브', '토요일 저녁 7시'], ['거리 공연', '버스킹', '누구나 참여'], ['어쿠스틱', '나잇', '지하 1층 소극장'], ['댄스 배틀', '예선', '참가자 모집'], ['그림책', '전시', '입장 무료'], ['주말', '벼룩시장', '낮 12시부터'], ['재즈', '트리오', '밤 9시'], ['단편', '영화제', '골목 상영']];
 const PAL = [['#f2c230', '#1c1c1c', '#c5311f'], ['#1f2a44', '#f6efe0', '#e8562a'], ['#e9dfc8', '#3a2b20', '#6e8f6a'], ['#111111', '#ff4f79', '#30d5c8'], ['#f7f4ee', '#22406b', '#e7a43a'], ['#d9482b', '#fff4d6', '#26324f'], ['#0f3d3e', '#f3e9d2', '#d08c60'], ['#ece9f4', '#40326b', '#e05a6d']];
 const word = (g, s, px, col, x, y, w) => { g.fillStyle = col; g.font = `900 ${px}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y, w); };
@@ -124,12 +128,19 @@ export function* drawAtlas(cv) {
     [...SECTIONS[i][2]].forEach((c, k, a) => T(c, 24, '#fff', x + w / 2, y + 84 + k * (a.length > 5 ? 25 : 28), 40));
     T('RED ROAD', 13, '#ffd9d2', x + w / 2, y + h - 12, w - 8);
   }
+  LEAVES.forEach(([x, y, w, h], n) => {
+    for (let k = 0; k < 96; k++) {
+      const a = k * 2.39996 + n, q = Math.sqrt((k + .5) / 96) * (.52 + .48 * Math.abs(Math.sin(a * 2.5 + n))) * (.82 + .18 * hash(k, n + 71)) /* five uneven twigs, no round pad */, v = 95 + 60 * k / 96 + 100 * hash(k, n + 72) | 0; // the last ones lie on top
+      g.save(); g.translate(x + w / 2 + Math.cos(a) * q * (w / 2 - 6), y + h / 2 + Math.sin(a) * q * (h / 2 - 6)); g.rotate(hash(k, n + 73) * 6.283); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(0, 0, 6.2, 3.3, 0, 0, 7); g.fill();
+      g.fillStyle = `rgb(${v * .72 | 0},${v * .72 | 0},${v * .72 | 0})`; g.fillRect(-6, -.5, 12, 1); g.restore();
+    }
+  });
   for (let i = 0; i < POSTERS.length; i++) { yield; drawPoster(g, i, ...POSTER(i)); }
   return true;
 }
 
 // ---- mesh parts: arrays of position, normal, colour, uv and aG = (kind, left edge, right edge, distance to the nearest driveway), aL = (letter start, cell, half width, facing)
-//   kind 0 paving, 1 plain colour, 2 atlas face, 3 plain colour hidden when the shops are shut, 4 painted alley ground
+//   kind 0 paving, 1 plain colour, 2 atlas face, 3 plain colour hidden when the shops are shut, 4 painted alley ground, 5 leaves
 export const newPart = () => ({ P: [], N: [], C: [], U: [], G: [], L: [], I: [] });
 export const vert = (o, x, y, z, nx, ny, nz, c, u, v, g, l) => { o.P.push(x, y, z); o.N.push(nx, ny, nz); o.C.push(c[0], c[1], c[2]); o.U.push(u, v); o.G.push(...g); o.L.push(...l); return o.P.length / 3 - 1; };
 const NOL = [0, -1, 1, 1];
@@ -156,12 +167,19 @@ export function shaper(o, px, py, pz, yaw) {
       if (cap) { const t = [[0, 0], [Math.sin(a) * r1, Math.cos(a) * r1], [Math.sin(b) * r1, Math.cos(b) * r1]].map(([lx, lz]) => { const [wx, wz] = W(x + lx, z + lz); return vert(o, wx, py + y + h, wz, 0, 1, 0, col, 0, 0, [1, y + h, 0, 9], NOL); }); o.I.push(...t); }
     }
   };
-  // a leafy clump: a bumpy low ball
+  // an evergreen shrub: a dark core nobody sees through and 26 cards of small leaves lying on it, tipped out at random so the outline is broken (76 triangles)
   const bush = (x, y, z, rx, ry, rz, col, seed) => {
-    const nu = 8, nv = 4, ix = [];
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const t = j / nv * 2.5, a = (i % nu) / nu * 6.28318, k = j ? .84 + .32 * hash(seed + j * 31, i % nu) : 1, nx = Math.sin(t) * Math.sin(a), ny = Math.cos(t), nz = Math.sin(t) * Math.cos(a), [wx, wz] = W(x + nx * rx * k, z + nz * rz * k), sh = .5 + .5 * ny + .3 * (hash(seed + i % nu, j) - .5);
-      ix.push(vert(o, wx, py + y + ny * ry * k, wz, c * nx + s * nz, ny, -s * nx + c * nz, col.map(v => v * (.55 + .7 * sh)), 0, 0, [1, 1, 0, 9], NOL)); }
-    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = ix[j * (nu + 1) + i], b = ix[(j + 1) * (nu + 1) + i], d = ix[j * (nu + 1) + i + 1], e = ix[(j + 1) * (nu + 1) + i + 1]; o.I.push(a, b, e, a, e, d); }
+    const nu = 6, g = [], L = (px, ny, pz, nx, my, nz, k, u, v, kind) => { const [wx, wz] = W(x + px, z + pz), q = Math.hypot(nx, my, nz) || 1; return vert(o, wx, py + y + ny, wz, (c * nx + s * nz) / q, my / q, (-s * nx + c * nz) / q, col.map(e => e * k), u, v, [kind, y + ny, 0, 9], NOL); };
+    for (let j = 0; j < 3; j++) for (let i = 0; i <= nu; i++) { const t = [.35, 1.15, 2.2][j], a = (i % nu + j * .5) / nu * 6.28318, k = .8 + .14 * hash(seed + j * 31, i % nu), nx = Math.sin(t) * Math.sin(a), nz = Math.sin(t) * Math.cos(a); g.push(L(nx * rx * k, Math.cos(t) * ry * .86, nz * rz * k, nx, Math.cos(t), nz, .3 - .08 * j, 0, 0, 1)); }
+    for (let j = 0; j < 2; j++) for (let i = 0; i < nu; i++) { const a = g[j * (nu + 1) + i], b = g[(j + 1) * (nu + 1) + i], d = g[j * (nu + 1) + i + 1], e = g[(j + 1) * (nu + 1) + i + 1]; o.I.push(a, b, e, a, e, d); }
+    for (let i = 0; i < 26; i++) {
+      const h = q => hash(seed * 3 + i, q) - .5, ny = 1 - (i + .5) / 26 * 1.5, w = Math.sqrt(1 - ny * ny), a = i * 2.39996 + seed, N = [Math.sin(a) * w, ny, Math.cos(a) * w];
+      let M = N.map((v, k) => v + h(51 + k) * 1.1), q = Math.hypot(...M); M = M.map(v => v / q);
+      let A = [Math.cos(a + 1), h(55), -Math.sin(a + 1)]; q = A[0] * M[0] + A[1] * M[1] + A[2] * M[2]; A = A.map((v, k) => v - M[k] * q); q = Math.hypot(...A); A = A.map(v => v / q);
+      const B = [M[1] * A[2] - M[2] * A[1], M[2] * A[0] - M[0] * A[2], M[0] * A[1] - M[1] * A[0]], r = .115 + .04 * h(56), k = (.62 + .38 * ny) * (1 + .3 * h(57)), cell = LEAVES[i & 1], out = .95 + .12 * h(58);
+      const b = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [ex, ey, ez] = [0, 1, 2].map(m => N[m] * [rx, ry, rz][m] * out + (A[m] * u + B[m] * v) * r); return L(ex, ey, ez, N[0] + M[0] * .25, N[1] + M[1] * .25 + .2, N[2] + M[2] * .25, k, (cell[0] + (u + 1) / 2 * cell[2]) / 1024, 1 - (cell[1] + (v + 1) / 2 * cell[3]) / 1024, 5); });
+      o.I.push(b[0], b[1], b[2], b[0], b[2], b[3]);
+    }
   };
   return { W, quad, box, face, cyl, bush };
 }
@@ -170,7 +188,7 @@ export const solid = (pts, top) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e
 // curved seat segments round the stage: [from, to] bearings about the show's facing, open where the street runs through
 export const SEATS = [[2, 20], [20, 38], [38, 56], [56, 74], [-88, -74], [-74, -60]];
 
-const STONE = lin(0xb9b4aa), STONE2 = lin(0x9c978e), DARK = lin(0x33343a), RED = lin(0xa8231c), STEEL = lin(0x8d9094), POT = lin(0x77716a), LEAF = lin(0x4f7038), SOIL = lin(0x3a2c22), WOOD = lin(0x8b6a48);
+const STONE = lin(0xb9b4aa), STONE2 = lin(0x9c978e), DARK = lin(0x33343a), RED = lin(0xa8231c), STEEL = lin(0x8d9094), POT = lin(0x77716a), LEAF = [[.075, .125, .034], [.062, .084, .028]] /* boxwood in summer, dull in winter (estimate) */, SOIL = lin(0x3a2c22), WOOD = lin(0x8b6a48);
 const CLOTH = [0x22262e, 0xe9e4d8, 0x7d8ea6, 0xb9a88c, 0x3d5a45, 0x8f3b3f, 0xd8c9a0, 0x55565c].map(lin);
 
 const HEAD_V = 'attribute vec4 aG;attribute vec4 aL;uniform float uOpen;varying vec4 vG;varying vec4 vL;varying vec2 vR;varying vec3 vRW;\n';
@@ -423,7 +441,8 @@ export function createRedRoad({ THREE }, scene) {
         if (!free(x, z, .8)) continue;
         const col = (p.k + n) % 3 ? POT : lin(0x7c3a31);
         T.box(0, .04, 0, .6, .5, 1.7, col); T.box(0, 0, 0, .5, .05, 1.6, DARK); T.box(0, .54, .82, .64, .05, .08, col); T.box(0, .54, -.82, .64, .05, .08, col); T.box(.29, .54, 0, .07, .05, 1.7, col); T.box(-.29, .54, 0, .07, .05, 1.7, col); T.box(0, .5, 0, .52, .05, 1.6, SOIL);
-        for (let c = 0; c < 5; c++) T.bush((hash(i, c + 20) - .5) * .12, .66, -.62 + c * .31, .26, .22 + .16 * hash(i, c + 30), .24, LEAF.map(v => v * (.75 + .5 * hash(i, c + 40))), i * 7 + c);
+        const leaf = LEAF[+(plantSeason().k === 'bare')];
+        for (let c = 0; c < 4; c++) T.bush((hash(i, c + 20) - .5) * .06, .7, -.6 + c * .4, .29, .2 + .14 * hash(i, c + 30), .27, leaf.map(v => v * (.85 + .3 * hash(i, c + 40))), i * 7 + c);
         shade(x, y, z, yaw, .54, .7, 1.6, col); block(T, 0, 0, .64, 1.74, y + .6); used.push([x, z, 1.1]);
       }
     }
@@ -465,19 +484,23 @@ export function createRedRoad({ THREE }, scene) {
       s.fragmentShader = HEAD_F + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 float rKind=floor(vG.x+.5);
 if(rKind<.5)diffuseColor.rgb=redRoad();
-else if(rKind>3.5)diffuseColor.rgb=alley(diffuseColor.rgb);
+else if(rKind>4.5){
+  // leaves: far off the smallest pictures run together, so less of a leaf is enough to keep the card
+  float l=texture2D(uAtlas,vR).g;if(l<mix(.09,.03,smoothstep(.002,.012,fwidth(vR.x))))discard;
+  diffuseColor.rgb*=.35+2.1*l;
+}else if(rKind>3.5)diffuseColor.rgb=alley(diffuseColor.rgb);
 else if(rKind>1.5&&rKind<2.5)diffuseColor.rgb=texture2D(uAtlas,vR).rgb*(.86+.1*rN(vRW.xy*3.));
 else diffuseColor.rgb*=(.88+.2*rN(vRW.xz*9.+vRW.y*13.))*(.72+.28*smoothstep(0.,.25,vG.y));`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if(rKind<.5||rKind>3.5){
+if(rKind<.5||rKind>3.5&&rKind<4.5){
   // the same night floor light as the road around it, shop light falling in from both sides
   float side=rKind>3.5?.5:exp(-(vR.y+vG.y)*.45)+exp(-(vG.z-vR.y)*.45);
   vec3 dim=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.4,.4,.2))),.42);
   totalEmissiveRadiance+=uFill*min(dim/.17,vec3(1.3))+uGlow*dim*(vec3(.15,.125,.10)+vec3(.55,.42,.27)*side*(.45+.8*rN(vR*vec2(.16,.1)+3.)));
 }else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(rKind>1.5&&rKind<2.5?.42:.16);`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(rKind<.5||rKind>3.5)roughnessFactor=.82+.12*rN(vR*2.);');
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(rKind<.5||rKind>3.5&&rKind<4.5)roughnessFactor=.82+.12*rN(vR*2.);');
     };
-    m.customProgramCacheKey = () => 'red-road-v1';
+    m.customProgramCacheKey = () => 'red-road-v2';
     return m;
   }
   function* merge() {

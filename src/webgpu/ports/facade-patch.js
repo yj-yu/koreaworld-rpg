@@ -184,7 +184,8 @@ export function portPatched(node, shader, material, each = false) {
       if (n === 'color') return { t: color, n: geometry.attributes.color && material.vertexColors ? attribute('color', color) : TSL[color](1) };
       if (n === 'instanceColor') return { t: 'vec3', n: vec3(TSL.referenceAttribute('instanceColor', 'vec3')) };
       if (n === 'instanceMatrix') return { t: 'mat4', n: instance || (own ||= object.isInstancedMesh ? TSL.referenceAttribute('instanceMatrix', 'mat4') : TSL.mat4(1)) };
-      if (n === 'batchingMatrix' && object.isBatchedMesh) return batchPlace ||= { t: 'mat4', n: placeOf(object._matricesTexture, entry(object._indirectTexture, TSL.int(builder.getDrawIndex() === null ? TSL.instanceIndex : TSL.drawIndex))).toVar() };
+      if (loose && n === 'getBatchingMatrix()') return { t: 'mat4', n: placeOf(object._matricesTexture, args[0].n) };
+      if ((n === 'batchingMatrix' || n === 'getBatchingMatrix()') && object.isBatchedMesh) return batchPlace ||= { t: 'mat4', n: placeOf(object._matricesTexture, entry(object._indirectTexture, TSL.int(builder.getDrawIndex() === null ? TSL.instanceIndex : TSL.drawIndex))).toVar() };
       if (loose && n === 'gl_DrawID') return { t: 'int', n: TSL.int(builder.getDrawIndex() === null ? TSL.instanceIndex : TSL.drawIndex) };
       if (loose && n === 'getIndirectIndex()') return { t: 'float', n: entry(object._indirectTexture, args[0].n) };
       if (n === 'getIndirectIndex()') return { t: 'int', lit: 0 };

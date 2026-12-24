@@ -1,13 +1,14 @@
 // 골목 전봇대, 절차적 추정(실측 아님: 한전 전주 위치,변압기 유무 데이터 미사용)
-// 배치: 렌더된 Near 청크의 이면도로(c4 동네길,c5 골목,service,c6 보행로; OSM ODbL 폴리라인,폭)를 따라 35m 간격으로
+// 배치: 렌더된 Near 청크의 이면도로(c4 동네길,c5 골목,service,c6 보행로; OSM ODbL 폴리라인,폭)를 따라 40m 간격으로(추정)
 // (c4 포함 이유: 서울 다세대 골목 대부분이 OSM residential=c4, c5,6만이면 관악 다세대 청크 0개. c≤3 간선은 가로등,지중화, c7 등산로,보도는 제외)
 //   길 한쪽 가장자리 1.2m 바깥에 세운다. 다음 경우 생략:
-//   - 어느 길(차도,다른 골목) 노면 위
+//   - 어느 길(차도,다른 골목) 노면 위, 간선(c0 ~ c2) 노면에서 8 m 안(큰길 보도: 도심 간선은 지중화)
+//   생략한 자리에서는 7 m 뒤에 다시 시도한다(40 m를 통째로 건너뛰면 교차로마다 전선이 끊긴다)
 //   - 건물,물탱크 등 충돌체 위
 //   - 교차로 8m 이내(다른 길이 15° 넘게 꺾여 8m 안을 지나거나, 다른 길 끝점 노드가 8m 안)
 //   - 지형 미로딩,랜드마크,캠퍼스,궁궐 정문
 // 메시: 콘크리트 기둥 + 완목 + 변압기 통을 병합한 InstancedMesh 1개(DC +1).
-//   변압기는 per-instance morph(setMorphAt)로 일부(해시 25%)만 펼친다.
+//   변압기는 per-instance morph(setMorphAt)로 일부(해시 25%)만 펼친다. 둘째 값은 세 대짜리의 바깥 두 대(실제 모델에만).
 //   재질은 기본 MeshLambertMaterial(vertexColors)이고 커스텀 셰이더는 0이다.
 // 워커 바이트 0: 워커 배치안은 최소 구현도 +170B라 15KB 가드 여유(통합 40B)를 넘어, 이미 워커가 보내는 roadSegs만 쓴다.
 // Copy-First: 차단 판정(isBlocked)은 src/props/streetlights.js 구조를 따른다.
@@ -22,13 +23,8 @@ import { thinLine } from '../public/lib/thin-line.js';
 
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
-export const POLE = { H: 10, SPACING: 35, START: 17, EDGE: 1.2, JUNCTION: 8, TRANSFORMER_P: 0.25, CLS: [4, 5, 6] };
-// 전선: 같은 길 다음 기둥(≤45m) 쌍, 아래 STRANDS 10가닥(완목 끝 ±0.8m, 지상 9.3m 포함), 처짐 = 경간 × 3%(현수선 포물선 근사), 6분할
-// 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
-export const WIRE = { MAX: 45, ARM: 0.8, Y: 9.3, SAG: 0.03, SEG: 6 };
-// 한 경간의 가닥 [완목 방향 거리, 지상 높이, 처짐 배율]: 특고압 3, 꼭대기 가공지선, 저압 3, 통신 3 (추정). 자리는 app-ext/road-models.js pole의 애자, 랙크와 같다
-//   앞 두 가닥이 건물에 걸리면 그 경간 전체를, 나머지는 걸린 가닥만 뺀다(원점 한 점으로 접힘)
-const STRANDS = [[-.8, 9.3, 1], [.8, 9.3, 1], [.4, 9.3, 1], [0, 10.2, .7], [.24, 8.2, .8], [.24, 8, .9], [.24, 7.7, 1], [.24, 5.9, .6], [.3, 5.8, .9], [-.24, 5.9, .7]];
+export const POLE = { H: 11.6, SPACING: 40, START: 17, EDGE: 1.2, JUNCTION: 8, TRANSFORMER_P: 0.25, CLS: [4, 5, 6] };
+// Wires (spans, telecom bundles, service drops) and the bank of three transformers: public/app-ext/service-drops.js, outside the bundle
 
 // 순수 배치(three 비의존, 노드 검사용). roads: 전봇대를 세울 roadSegs({c,w,bridge,pts:[[x,z],…]}),
 // index: 노면,교차로 판정에 쓸 주변 길 전체(기본 roads, 런타임은 이웃 3×3 청크)
@@ -65,10 +61,11 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Mhypot(bx - ax, bz - az);
       if (L < 0.01) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side;
-      for (; a < L; a += 35) {
+      for (let s; a < L; a += s) {
+        s = 7;
         const qx = ax + ux * a, qz = az + uz * a, x = qx + nx * off, z = qz + nz * off;
-        // 노면 위(자기 길 포함 모든 길: 폭 절반 + 0.3m)
-        if (near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3)) continue;
+        // 노면 위(자기 길 포함 모든 길: 폭 절반 + 0.3m), 간선은 보도까지 8m
+        if (near(x, z, 9, s => dist(x, z, s) < s.hw + (s.r.c < 3 ? 8 : 0.3))) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
         //, 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
         const J = 8;
@@ -78,8 +75,8 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
         const y = heightAt(x, z);
         if (!Number.isFinite(y)) continue;
         const p = { x, y, z, yaw: Matan2(-nz, nx), tr: hash(x, z) < 0.25 };
-        if (last && Mhypot(x - last.x, z - last.z) <= 45) p.prev = last; // 전선 쌍(생략된 후보가 끼면 70m라 자동으로 끊김)
-        out.push(last = p);
+        if (last && Mhypot(x - last.x, z - last.z) <= 52) p.prev = last; // 전선 쌍
+        out.push(last = p); s = 40;
       }
       a -= L;
     }
@@ -99,9 +96,9 @@ function buildPoleGeometry() {
       i % 2 ? [.85, .51, .04] : [.046, .052, .06], 0, .54 + .13 * i, 0]),
   ];
   return mergeParts([
-    [new THREE.CylinderGeometry(0.13, 0.19, 10 + 0.5, 8), concrete, 0, (10 - 0.5) / 2, 0], // 0.5m 매립
-    [new THREE.BoxGeometry(1.8, 0.1, 0.1), steel, 0, 10 - 0.7, 0],                           // 완목
-    [new THREE.BoxGeometry(1.2, 0.08, 0.08), steel, 0, 10 - 1.5, 0],                         // 아래 완목
+    [new THREE.CylinderGeometry(0.095, 0.18, 12.1, 8), concrete, 0, 5.55, 0], // 0.5m 매립
+    [new THREE.BoxGeometry(1.8, 0.1, 0.1), steel, 0, 10.6, 0],                           // 완목
+    [new THREE.BoxGeometry(1.2, 0.08, 0.08), steel, 0, 9.9, 0],                         // 아래 완목
     ...fittings,
     [new THREE.CylinderGeometry(0.28, 0.28, 1.0, 10), can, 0, 7, -0.48],                     // 변압기 통
   ], [3 + fittings.length, 0, 7, 0]); // 변압기 정점(마지막 부품): 기본 위치는 기둥 속 한 점으로 접고, morph 0번(상대값)이 펼친 위치
@@ -109,33 +106,8 @@ function buildPoleGeometry() {
 
 const edge = (x, z, P) => P.some((v, i) => !(i & 1) && segD(x, z, P[(i || P.length) - 2], P[(i || P.length) - 1], v, P[i + 1]) < 0.4);
 
-// 전선 정점(청크 캐시): 선 중점이 충돌체 안이면 그 쌍 생략
-//   + 지시보다 엄격히: 가닥마다 11점(1/12 간격) 중 그 지점 전선 높이보다 높은 충돌체 안에 든 점이 있으면 생략(전선 아래 낮은 건물은 허용)
-function* addWires(poles, bAt) {
-  const arm = (P, e) => [P.x + Math.cos(P.yaw) * e, P.z - Math.sin(P.yaw) * e]; // 완목 끝 e(±0.8m) 위치
-  const inColl = (x, z, y) => bAt(x, z).some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.top > y && pip(x, z, b.pts));
-  let k = 0;
-  for (const p of poles) {
-    if (++k % 16 === 0) yield;
-    p.at = bAt; drop?.(p); // 인입선(public/app-ext/service-drops.js)
-    const q = p.prev;
-    if (!q) continue;
-    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity)) continue;
-    const v = new Float32Array(360), sag = 0.12 * Mhypot(p.x - q.x, p.z - q.z);
-    let o = 0;
-    if (STRANDS.every(([e, h, f], n) => {
-      const [ax, az] = arm(q, e), [bx, bz] = arm(p, e);
-      const at = t => [ax + (bx - ax) * t, q.y + (p.y - q.y) * t + h - sag * f * t * (1 - t), az + (bz - az) * t];
-      for (let k = 1; k < 12; k++) { const [x, y, z] = at(k / 12); if (inColl(x, z, y)) { o += 36; return n > 1; } }
-      for (let k = 0; k < 12; k++) { v.set(at((k + 1 >> 1) / 6), o); o += 3; }
-      return 1;
-    })) p.wire = v;
-  }
-  return poles;
-}
-
-let drop; // 모듈이 오기 전에 놓인 기둥은 다음 재배치 때 인입선을 받는다
-globalThis.document?.baseURI && modelModule('app-ext/service-drops.js')().then(m => { drop = m.serviceDrop; }, () => {});
+let wire; // 모듈이 오기 전에 놓인 기둥은 다음 재배치 때 전선을 받는다
+globalThis.document?.baseURI && modelModule('app-ext/service-drops.js')().then(m => { wire = m; }, () => {});
 
 export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새로 넘어가는 키는 heightAt뿐이고 이 compute는 ctx H를 안 씀
   const { scene, manifest, heightAt, coverAt } = o;
@@ -159,7 +131,7 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
   const campuses = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   // 전선: LineSegments 1개(기본 LineBasicMaterial, DC +1), 정점 버퍼는 최대치로 한 번 할당 후 drawRange로 개수 조절
-  const wirePos = new Float32Array(600 * 432); // 반경 320 m 안 경간 600개까지, 그 뒤에 기둥마다 인입선 3가닥
+  const wirePos = new Float32Array(259200); // 가까운 기둥부터 채운다
   const wireGeo = new THREE.BufferGeometry();
   wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePos, 3).setUsage(THREE.DynamicDrawUsage));
   wireGeo.setDrawRange(0, 0);
@@ -168,9 +140,8 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
   wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
   scene.add(wires);
   warm(wires); // 전선 지오메트리도 생성 직후 첫 렌더에 GPU로(그리기 범위 0)
-  let wireN = 0;
   const props = createStreetProps({
-    ...o, geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
+    ...o, geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90, mo: { morphTargetInfluences: [0, 0] },
     *compute({ own, roads, bAt, ter }) {
       // 충돌체(0.4m 여유로 안,가장자리, streamer collider.push와 같은 반경),지형,랜드마크,캠퍼스,궁궐 정문
       // Utility lines stop outside the central square and river promenade.
@@ -180,14 +151,12 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
         campuses.some(p => pip(x, z, p)) ||
         gates.some(q => Mabs(x - q.x) < 14 && Mabs(z - q.z) < 6) ||
         bAt(x, z).some(b => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4 && (pip(x, z, b.pts) || edge(x, z, b.pts)));
-      return yield* addWires(yield* placePolesSteps({ roads: own, index: roads, heightAt, isBlocked }), bAt);
+      const poles = yield* placePolesSteps({ roads: own, index: roads, heightAt, isBlocked });
+      for (const p of poles) { p.at = bAt; wire?.lay(p); yield; }
+      return poles;
     },
-    onRebuild(placed, x, z, radius) { // 이번 반경에 둘 다 놓인 쌍만 전선 복사
-      const on = new Set(placed);
-      wireN = 0;
-      for (const p of placed) if (p.wire && on.has(p.prev) && wireN < 600) wirePos.set(p.wire, wireN++ * 360);
-      let end = wireN * 360;
-      if (drop) for (const p of placed) if (end < 600 * 432 - 72) { wirePos.set(p.drop || drop(p), end); end += 72; }
+    onRebuild(placed, x, z, radius) {
+      const end = wire ? wire.fill(placed, x, z, wirePos, props.mesh) : 0;
       wireGeo.setDrawRange(0, end / 3);
       if (end) { // 0개면 갱신 범위를 쌓지 않음(리뷰 nit 1: 숨긴 객체라 렌더러가 범위를 비우지 않음)
         wireGeo.attributes.position.addUpdateRange?.(0, end);
@@ -196,10 +165,9 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
       wireGeo.boundingSphere.center.set(x, heightAt(x, z), z); wireGeo.boundingSphere.radius = radius + 60;
       wires.visible = end > 0 || !wires.frustumCulled;
     },
-    onDispose() { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; },
+    onDispose() { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); },
   });
 
   dressRoad(scene, props.mesh, 'pole');
-  // 읽는 곳 없던 props.wires 노출 제거
-  return Object.defineProperty(props, 'wireCount', { get: () => wireN }); // 전선 쌍 수(쌍당 10가닥)
+  return props;
 }

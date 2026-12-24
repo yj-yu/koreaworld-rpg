@@ -53,12 +53,13 @@ function main() {
 
     for (const entry of entries) {
       const { hero, demY, meta, treeClear, i18n } = entry;
-      if (!hero?.id || !meta?.id) {
+      // A place whose model belongs to a larger one (a building of a campus) has no meta.
+      if (!hero?.id || meta && !meta.id) {
         throw new Error(`${path.basename(fp)}: invalid landmark entry missing hero.id or meta.id`);
       }
 
       // A site that has gained its own model keeps it: rerunning a shared catalog must not put the archetype back.
-      if (lm.meta[metaIdx.get(meta.id)]?.glb === `models/heroes/${meta.id}.glb` && meta.glb.includes('/shared-kr-')) continue;
+      if (meta && lm.meta[metaIdx.get(meta.id)]?.glb === `models/heroes/${meta.id}.glb` && meta.glb.includes('/shared-kr-')) continue;
 
       if (heroIdx.has(hero.id)) {
         ws.heroLandmarks[heroIdx.get(hero.id)] = hero;
@@ -73,7 +74,10 @@ function main() {
         ws.landmarkDemY[hero.id] = demY;
       }
 
-      if (metaIdx.has(meta.id)) {
+      if (!meta) {
+        const at = metaIdx.get(hero.id);
+        if (at !== undefined) lm.meta[at] = null; // it had a model of its own before
+      } else if (metaIdx.has(meta.id)) {
         lm.meta[metaIdx.get(meta.id)] = meta;
       } else {
         metaIdx.set(meta.id, lm.meta.length);
@@ -109,6 +113,8 @@ function main() {
       }
     }
   }
+
+  lm.meta = lm.meta.filter(Boolean);
 
   const stringifyPreserveNegZero = (obj, space) =>
     JSON.stringify(obj, (_k, v) => (Object.is(v, -0) ? '__NEG_ZERO__' : v), space).replaceAll('"__NEG_ZERO__"', '-0');

@@ -15,6 +15,8 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ // The lettering on the sand faces inland.
+ 'beach-busan-gwangalli':[-.45,.35,-1],
  'posco-tower-yeoksam':[-0.82,0.51,-1.03],
  'arc-place':[0.69,0.59,-1.27],
  'mokdong-hyperion-ii-west':[1.55,0.81,0.55],
@@ -349,6 +351,7 @@ async function addPodiums(obj,{chunk,x,z,parts},yaw){
 // Local centers and half-widths of the open cart and the two-story corner
 // windows on 8-gil. The densest part of the mesh is a planted wall.
 const closeups={
+ 'beach-busan-gwangalli':[0,1,0,8,20],
  'mojeongyo':[-14,-1.53,11.32,12.7,9],
  'cheonggye-plaza':[47,-0.85,2,14.3,16],
  // Show a section of the walk at planting scale. The last value is the near-side depth.

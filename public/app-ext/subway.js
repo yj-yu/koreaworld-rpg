@@ -156,22 +156,28 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   };
   const fascT = cTex(fCv, 1), L = 0xff00ff, E = 0x00ff00;
   const sV = [['common', 'attribute float aIdx,aNo;varying float vIdx,vNo;'], ['begin_vertex', 'vIdx=aIdx;vNo=aNo;'], ...SH.subV];
+  // The cell numbers are whole, but a varying comes back a hair under or over: cells 8, 16, 24... then jumped a row back in
+  // floor(v / 8) on some pixels and the name board broke up into specks (Mangwon). Round them first.
+  // White film on the side glass: without its own finish it took the brushed steel of the frame and read black.
   const sideNumber=`
     if(vColor.r>.98 && vColor.g>.98 && vColor.b<.01) {
       if(vNo>62.5) discard;
-      vec2 uv=(vec2(mod(vNo,8.),7.-floor(vNo/8.))+clamp(vMapUv,.012,.988))/8.;
+      film=1.;
+      vec2 uv=(vec2(mod(cNo,8.),7.-floor(cNo/8.))+clamp(vMapUv,.012,.988))/8.;
       if(texture2D(uNo,uv).r>.27) discard;
       diffuseColor.rgb=vec3(.94);
     }
   `;
   const sF = [
     ['common', 'varying float vIdx,vNo;uniform sampler2D uNo;'], ['map_fragment', ''],
-    ['color_fragment', 'float qB=step(.8,vColor.g*vColor.b-vColor.r);if(qB>.5)diffuseColor.rgb=texture2D(map,(vec2(mod(vIdx,' + FC + '.),' + (FR - 1) + '.-floor(vIdx/' + FC + '.))+clamp(vMapUv,.01,.99))/vec2(' + FC + '.,' + FR + '.)).rgb;vec2 l=vMapUv;if(qB>.5&&vNo<62.5&&l.x>.805&&l.x<.91&&l.y>.09&&l.y<.79)diffuseColor.rgb=texture2D(uNo,(vec2(mod(vNo,8.),7.-floor(vNo/8.))+vec2((l.x-.805)/.105,(l.y-.09)/.7))/8.).rgb;'+sideNumber],
-    ['metalnessmap_fragment', 'metalnessFactor*=1.-qB;'],
-    ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*(qB*(.08+uNight)+vec3(.6,.45,.25)*sbIn*uNight);'],
+    ['color_fragment', 'float film=0.,cId=floor(vIdx+.5),cNo=floor(vNo+.5),qB=step(.8,vColor.g*vColor.b-vColor.r);if(qB>.5)diffuseColor.rgb=texture2D(map,(vec2(mod(cId,' + FC + '.),' + (FR - 1) + '.-floor(cId/' + FC + '.))+clamp(vMapUv,.01,.99))/vec2(' + FC + '.,' + FR + '.)).rgb;vec2 l=vMapUv;if(qB>.5&&vNo<62.5&&l.x>.805&&l.x<.91&&l.y>.09&&l.y<.79)diffuseColor.rgb=texture2D(uNo,(vec2(mod(cNo,8.),7.-floor(cNo/8.))+vec2((l.x-.805)/.105,(l.y-.09)/.7))/8.).rgb;'+sideNumber],
+    ['roughnessmap_fragment', 'roughnessFactor=mix(roughnessFactor,.6,film);'], ['metalnessmap_fragment', 'metalnessFactor*=(1.-qB)*(1.-film);'],
+    // The two lamp strips under the roof light the faces turned to the stairs: the inside of the posts and glazing bars, the beams, the
+    // portal and the warning strip at the lip. They stood black beside the burning lamps. Strength by eye (estimate).
+    ['emissivemap_fragment', 'float cLit=uWell*uNight*(1.-qB)*(1.-sbLn)*(1.-sbLd)*(1.-sbIn)*step(abs(vSubP.x),1.72)*smoothstep(-2.99,-2.7,vSubP.z)*step(vSubP.z,2.6)*(.3+.3*smoothstep(0.,2.5,vSubP.y));totalEmissiveRadiance+=diffuseColor.rgb*(qB*(.08+uNight)+vec3(.6,.45,.25)*sbIn*uNight+vec3(1.,.95,.86)*cLit);'],
     ...SH.subF,
   ];
-  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), u ? [...sV,...roofVertex] : sV, sF, SUB.k[0] + u + FC + FR, { uWell: { value: u }, uNo: { value: noT } });
+  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), u ? [...sV,...roofVertex] : sV, sF, SUB.k[0] + 'lit' + u + FC + FR, { uWell: { value: u }, uNo: { value: noT } });
   const bnPl = (w, h, y, z, d) => [0, 1].map(k => colGeo(new THREE.PlaneGeometry(w, h), 0x00ffff).rotateY(k * PI).translate(0, y, z + (k ? -d : d)));
   const {solid:canG,glass:glG} = entranceShell(THREE,mBoxes,MG,
     bnPl(3.94,.564,2.86,-2.88,.111),[-1,1].map(s=>colGeo(new THREE.PlaneGeometry(.915,.915),0xffff00)

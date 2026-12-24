@@ -1,5 +1,5 @@
 // 빌라 현관, 상가 차양, 편의점 앞면, 유리 캐노피
-import { C, GLOW, bush, courses, ground, range, rng, shade, mix } from './common.mjs';
+import { C, GLOW, bush, shrubby, courses, ground, range, shade, mix } from './common.mjs';
 
 /** 빌라 현관만 쓰는 색. 성분 비율이 셰이더(public/app-ext/rooftops.js STAIR_*)가 알아보는 표시라 다른 모델에 쓰지 않고, 밝기만 shade로 바꾼다.
  *  stone 문틀 돌, frame 문틀과 캐노피 테, box 우편함, glass 현관 유리, lamp 캐노피 아래 센서등 */
@@ -158,9 +158,12 @@ export function awning(k) {
     k.prism([[x - pw + .05, -z + .2], [x - pw + .05, -z - .2], [x + pw - .05, -z - .2], [x + pw - .05, -z + .2]], 'y', -.2, t, shade(C.wood2, .9), { caps: '' });
     k.box(x - pw, x + pw, t - .07, t, z - .24, z + .24, C.wood2, lv ? 'b' : 'b');
     if (lv) { k.plate(x - pw + .05, x + pw - .05, .2, .215, z + .203, shade(C.wood, .5)); k.plate(x - pw + .05, x + pw - .05, .02, .035, z + .203, shade(C.wood, .5)); }
-    const m = lv ? 4 : 3, nn = lv > 1 ? 9 : lv ? 7 : 5;
-    for (const [dx, h, r] of lv ? [[-.22, .36, .2], [.02, .46, .22], [.24, .33, .19]] : [[0, .5, .42]]) bush(k, x + dx, t + h * .45, z + (dx ? .02 : -.03), r, h * .62, .21, nn, m, dx > 0 ? C.leaf2 : C.leaf, 7 + dx * 100 + s * 9 | 0);
-    if (lv > 1) { const r = rng(s + 40); for (let i = 0; i < 16; i++) { const a = r() * 6.28, q = .1 + r() * .24, X = x + Math.cos(a) * q * 1.3, Z = z + Math.sin(a) * q * .8, Y = t + .3 + r() * .28; k.face([[X - .025, Y, Z + .03], [X + .025, Y - .01, Z + .04], [X + .03, Y + .05, Z + .02], [X - .01, Y + .06, Z + .015]], i % 3 ? shade(C.leaf2, 1.5) : [.62, .12, .14]); } }
+    // 왼쪽 상자: 둥글게 다듬은 회양목 두 포기. 오른쪽: 왜성 침엽수 하나와 양옆 낮은 사철나무. 겨울에도 푸르되 색이 죽는다. 종류와 크기는 추정
+    k.face([[x - pw + .04, t + .002, z + .2], [x + pw - .04, t + .002, z + .2], [x + pw - .04, t + .002, z - .2], [x - pw + .04, t + .002, z - .2]], C.soil);
+    for (const [dx, h, r, d, cone] of s < 0 ? [[-.18, .35, .23, .21], [.17, .4, .25, .215]] : [[.02, .56, .19, .19, 1], [-.24, .25, .175, .2], [.25, .28, .17, .19]]) {
+      const o = { cone, n: [5, 6, 8][lv], m: [2, 3, 4][lv] };
+      shrubby(k, x + dx, t - .02, z, r, h, d, [0, 108, 215][lv], [0, .084, .061][lv], shade(cone ? C.conifer : C.box, lv ? 1.25 : 2.4), 7 + dx * 100 + s * 9 | 0, o);
+    }
   }
   ground(k, -.05, .4, .75);
 }

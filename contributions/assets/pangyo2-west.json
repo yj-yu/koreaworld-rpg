@@ -1,0 +1,19 @@
+{
+  "id": "pangyo2-west",
+  "kind": "landmark",
+  "name": "Pangyo 2nd Techno Valley, Geumto-ro 40beon-gil (제2판교 금토로40번길)",
+  "files": [
+    "models/heroes/pangyo2-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.090764,
+    37.4072391
+  ],
+  "notes": "Offices of the Pangyo 2nd Techno Valley west of the expressway, on mapped outlines (OpenStreetMap, ODbL). Storey counts are published. Facades follow published photographs and one rendering, looked at but not copied. Storey heights, ground levels, roof machines and lights are estimated. No logos or tenant signs."
+}

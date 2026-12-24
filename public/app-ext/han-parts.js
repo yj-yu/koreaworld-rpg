@@ -2,6 +2,37 @@
 // Everything goes into the existing concrete batch. The surface is marked in uv for the shader (scripts/patches/han-water.mjs):
 //   u = -(1 + metres along the face), v = kind + t, kind 0 pier concrete, 1 deck concrete, 2 painted steel, t .05 at the top to .85 at the foot.
 // 상부 형식, 거더 수, 도장색, 교각 단면은 공개 제원이 확인되지 않아 모두 추정이다 (교량 이름에 맞춘 일반형).
+const seq = (a, d, n) => Array.from({ length: n }, (_, i) => Math.round((a + d * i) * 10) / 10);
+// River piers by bridge, metres along its axis, read off satellite pictures (about 2 m). The reflections in the water
+// (scripts/patches/han-water.mjs: run it again after a change here) and the fittings of public/nature/han-bridge.js use the same list.
+export const SPANS = {
+  0: [184, 244, 332, 420, 600, 780, 960, 1048, 1136], // Banghwa: three 180 m bays below the 540 m arch truss (bays estimated)
+  2: [...seq(75, 50, 6), 435, 615, ...seq(725, 50, 6)], // Gayang: 180 m main span, 110 m beside it, 50 m beyond (those under the ramps estimated)
+  3: [78, 111, 191, 285, 632, 735, 820], // World Cup: 225 m main span north of the pylon at 413
+  4: [82, ...seq(124, 120, 8)], // Seongsan, 120 m spans
+  5: [64, 152, 240, 328, 416, 504, 587, 699], // Yanghwa: 112 m arch opening, the others estimated
+  7: seq(45, 60.3, 11), // Seogang, 60 m spans, the arch is further north
+  8: [...seq(-26, 62.7, 7), ...seq(414, 69.8, 10), 1110, 1208, 1320, 1390], // Mapo: seen in the gap between its two decks. Both lower expressway carriageways stay open
+  9: [-26, 62, ...seq(168, 100.3, 11), 1324], // Wonhyo, 100 m spans
+  11: [80, 144, 208, 272, 336, 400, 568, 640, 712, 784, 856, 928],
+  12: seq(117, 80, 12), // Dongjak, twelve 80 m arches
+  15: seq(147, 80, 11), // Dongho, six 80 m trusses from 387
+  17: seq(74.5, 50, 14), // Yeongdong, 50 m spans
+  18: [84, 126, 176, 225, ...seq(285, 90, 7), 884, 922, 959], // Cheongdam, 90 m spans over the river
+  21: [...seq(72, 85, 5), ...seq(712, 85, 5)], // Olympic: 300 m cable stayed section, the approach spans estimated
+  24: [...seq(250, 82, 5), 762, 844, 926], // Guri Amsa: 180 m arch, the others estimated
+};
+export const pierStations = (bi, { sa, sb }) => {
+  if (SPANS[bi]) return SPANS[bi];
+  const o = [], [a, z, d] = bi === 16 ? [sa + 40, sb - 70, 120] : [sa + 24, sb - 16, 88]; // the 88 m are an estimate
+  for (let s = a; s < z; s += d) o.push(s);
+  return o;
+};
+// Rainbow fountain of Banpo: 570 m along each edge (ko.wikipedia.org), its place along the bridge is an estimate.
+export const JET = [350, 920];
+// Extra depth of the concrete boxes over a pier. Wonhyo is curved over its whole 100 m spans, on V shaped piers
+// (encykorea.aks.ac.kr/Article/E0040909). Depths are estimates, on Wonhyo from the shadow on the water.
+export const haunchAt = (bi, s) => bi === 9 ? s > 100 && s < 1200 ? 4 : 2.4 : TYPE[bi] === 'P' ? 1.3 : 0;
 const S = [1, -1], T = .05, E = .85;
 const PIER = 0, DECK = 1, STEEL = 2;
 
@@ -75,7 +106,7 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
   };
 
   const type = TYPE[bi] || 'B', paint = PAINT[bi] || 0x68787f, conc = bi === 23 ? 0xa89f90 : 0x9b9c9a;
-  const near = [], haunch = type !== 'P' ? 0 : bi === 9 ? 2.4 : 1.3;
+  const near = [], haunch = s => haunchAt(bi, s), reach = bi === 9 ? 50 : 32;
   const deck = (d, K0, piers = []) => {
     const K = cut(K0, 150);
     const h = d.w * .5, t = d.t, kind = t < 1.6 ? 'I' : type, col = kind === 'P' ? conc : paint, id = kind === 'P' ? DECK : STEEL;
@@ -90,14 +121,14 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     const beams = [];
     if (kind === 'P') {
       // Haunched box: deeper over every pier.
-      const at = [...new Set([...K.map(k => k[0]), ...piers.flatMap(p => [-32, -20, -10, 0, 10, 20, 32].map(o => p + o))])]
+      const at = [...new Set([...K.map(k => k[0]), ...piers.flatMap(p => [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1].map(o => p + o * reach))])]
         .filter(s => s >= K[0][0] && s <= K.at(-1)[0]).sort((a, z) => a - z);
       const F = at.map(s => {
         let i = 1; while (i < K.length - 1 && K[i][0] < s) i++;
         const [a, y] = K[i - 1], [z, g] = K[i];
         return [s, y + (g - y) * (s - a) / (z - a || 1)];
       });
-      const foot = s => { let m = 0; for (const p of piers) m = Math.max(m, 1 - Math.abs(s - p) / 32); return -t - haunch * m * m; };
+      const foot = s => { let m = 0; for (const p of piers) m = Math.max(m, haunch(p) * Math.max(0, 1 - Math.abs(s - p) / reach) ** 2); return -t - m; };
       for (const e of S) strip(F, out * e, -slab - .25, h * .47 * e, foot, [col, col, mul(col, .8), mul(col, .8)], [nx * e, -.3, nz * e], DECK);
       strip(F, h * .47, foot, -h * .47, foot, mul(col, .62), down, DECK, .4, .4);
       beams.push([0, h * .47]);
@@ -125,13 +156,15 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     const bot = waterY - 4, h = yT - bot; if (h < 1.2) return;
     const top = yT - .35, capH = Math.min(1.9, h * .2), sT = top - capH, wT = Math.min(sT - .1, waterY + 1.8), half = pw * .47;
     if (wT > bot + .5) lid(loft(s, 0, bot, half * .98, 2.5, wT, half * .92, 2.35, conc)[1], conc, up);
-    const r = twin ? Math.min(1.55, pw * .1) : 1.5, reach = pw * .3, stem = twin ? r : pw * .27;
-    if (sT > wT + .05) for (const l of twin ? [reach, -reach] : [0]) loft(s, l, wT - .1, stem, r, sT, stem, r, conc, mul(conc, .6));
+    const r = twin ? Math.min(1.55, pw * .1) : 1.5, spread = pw * .3, stem = twin ? r : pw * .27;
+    const vee = bi === 9 && sT > wT + 3; // two legs leaning apart from the middle of the footing
+    if (vee) for (const e of S) pr(pt(s, 1.3 * e, wT - .1), pt(s, (half - 1.5) * e, sT + .15), 2, 3, conc, 0, ax, 2.4, 3, uv(PIER, 1, 4));
+    else if (sT > wT + .05) for (const l of twin ? [spread, -spread] : [0]) loft(s, l, wT - .1, stem, r, sT, stem, r, conc, mul(conc, .6));
     // Hammerhead: a tapered soffit below a straight band.
-    const lower = twin ? reach + r : stem, mid = sT + capH * .5, R = 1.75;
+    const lower = vee ? half - .2 : twin ? spread + r : stem, mid = sT + capH * .5, R = 1.75;
     lid(loft(s, 0, sT, lower, 1.65, mid, half, R, mul(conc, .55), mul(conc, .7))[0], mul(conc, .4), down);
     lid(loft(s, 0, mid, half, R, top, half, R, mul(conc, .7), mul(conc, .5))[1], mul(conc, .4), up);
-    shafts.push([s, top, yT, half, twin ? reach + r : stem, wT, sT]);
+    shafts.push([s, top, yT, half, twin ? spread + r : stem, wT, vee ? wT : sT]); // no drain pipe between the legs
   };
 
   // Parts that only matter within a few hundred metres. Called later, for one bridge at a time.

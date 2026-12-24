@@ -465,6 +465,49 @@ export function parkedIn(tx, tz) {
   }))).then(a => a.flat(), () => []);
 }
 
+// The face of a convex mirror (aGlow -1 in road-models.js). It used to be a flat grey disc that caught rust and dust like painted
+// steel, so it read as a slab of concrete. Now each pixel follows its reflected ray down a plain alley around the mirror: road and
+// kerb below, house fronts with windows on both sides, open sky (the colour of the haze, bluer overhead) between them, lit windows after dark. No extra pass,
+// draw or texture. The alley in the mirror is a stand-in (6.4 m wide, fronts 7 to 12 m high, estimate), not the real one behind you.
+const MIRROR_VERTEX = `{
+  vec3 face = vec3(0., 0., 1.);
+#ifdef USE_BATCHING
+  face = mat3(batchingMatrix) * face;
+#endif
+#ifdef USE_INSTANCING
+  face = mat3(instanceMatrix) * face;
+#endif
+  vMirror = vec4(normalize(face), aGlow < -.5 ? 1. : 0.);
+}`;
+const MIRROR = `{
+  vec3 eye = normalize(vViewPosition), seen = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+  float across = dot(seen.xz, vec2(vMirror.z, -vMirror.x)), along = dot(seen.xz, vMirror.xz);
+  float t = 3.2 / max(abs(across), .02), high = 2.3 + seen.y * t, far = along * t, house = floor(far / 9.) + (across > 0. ? 40. : 0.);
+  vec2 dice = fract(sin(vec2(house * 12.99, house * 78.23)) * 43758.5453);
+  float roof = 7. + 5. * dice.x;
+  // windows, 1.8 m apart on 3 m floors; averaged where they get finer than a pixel
+  vec2 grid = vec2(far / 1.8, high / 3.), pixel = fwidth(grid), cell = abs(fract(grid) - .5);
+  float sharp = 1. - smoothstep(.25, .7, max(pixel.x, pixel.y));
+  float pane = mix(.3, (1. - smoothstep(.3 - pixel.x, .3 + pixel.x, cell.x)) * (1. - smoothstep(.26 - pixel.y, .26 + pixel.y, cell.y)), sharp);
+  float lamp = step(.62, fract(sin(dot(floor(grid) + house, vec2(41.3, 289.1))) * 9631.7));
+  vec3 front = mix(mix(vec3(.2, .085, .055), vec3(.42, .38, .31), step(.4, dice.y)), vec3(.25, .26, .27), step(.75, dice.y));
+  vec3 scene = mix(front, vec3(.035, .05, .06), pane * .85);
+  // the road: where the ray comes down, with a lighter strip of paving along each side
+  float down = 2.3 / max(-seen.y, .02), side = abs(across) * down;
+  scene = mix(scene, mix(vec3(.075, .075, .078), vec3(.24, .23, .21), smoothstep(2.3, 2.45, side)), step(high, 0.));
+  float sky = max(step(roof, high), smoothstep(45., 90., abs(far)) * step(0., high)), on = vMirror.w > .5 ? 1. : 0.;
+  vec3 haze = vec3(.55, .62, .7);
+#ifdef USE_FOG
+  haze = fogColor;
+#endif
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(scene, vec3(.02), sky), on);
+  metalnessFactor *= 1. - on;
+  roughnessFactor = mix(roughnessFactor, .3, on);
+  totalEmissiveRadiance += on * haze * mix(scene * 1.3, mix(vec3(.92), vec3(.5, .68, .95), smoothstep(.1, .9, seen.y)), sky);
+  totalEmissiveRadiance += vec3(1., .78, .5) * (on * (1. - sky) * step(0., high) * pane * lamp * uNight * .55);
+}
+`;
+
 export function createAlleyLife({ THREE }, scene) {
   const G = () => globalThis.__game, tiles = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color(), m4 = new THREE.Matrix4();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
@@ -593,13 +636,13 @@ export function createAlleyLife({ THREE }, scene) {
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: .2, map: signTexture(THREE) });
       mat.onBeforeCompile = sh => {
         sh.uniforms.uNight = night;
-        sh.vertexShader = 'attribute float aPart;\nattribute float aGlow;\nvarying float vGlow;\n' + sh.vertexShader
+        sh.vertexShader = 'attribute float aPart;\nattribute float aGlow;\nvarying float vGlow;\nvarying vec4 vMirror;\n' + sh.vertexShader
           .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = aGlow > 1.5 ? mix(mix(vec3(.08, .33, .16), vec3(.07, .2, .5), instanceColor.g), vec3(.62, .45, .08), instanceColor.b) : color.rgb;\n#endif\nvGlow = aGlow > 1.5 ? 0. : aGlow;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (abs(aPart - instanceColor.r * 2.) > .5) transformed = vec3(0.);\n#endif');
-        sh.fragmentShader = 'uniform float uNight;\nvarying float vGlow;\n' + sh.fragmentShader
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .12, .08) * vGlow * uNight * 1.6;');
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (abs(aPart - instanceColor.r * 2.) > .5) transformed = vec3(0.);\n#endif\n' + MIRROR_VERTEX);
+        sh.fragmentShader = 'uniform float uNight;\nvarying float vGlow;\nvarying vec4 vMirror;\n' + sh.fragmentShader
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .12, .08) * max(vGlow, 0.) * uNight * 1.6;\n' + MIRROR);
       };
-      mat.customProgramCacheKey = () => 'alley-props-v4';
+      mat.customProgramCacheKey = () => 'alley-props-v5';
       mirrors = new THREE.InstancedMesh(roadModel(THREE, 'alley'), mat, MAXM); mirrors.name = 'alley-mirrors'; mirrors.frustumCulled = false;
       mirrors.setColorAt(0, col.setRGB(0, 0, 0));
       levels = roadLevels(THREE, scene, mirrors, 'alley', true);

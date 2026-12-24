@@ -295,10 +295,13 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
       if (r.value === 'wait') { budget++; break; }
     }
     if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, r: hit?.r, job, jobSig: sig }); return hit?.items || null; }
+    // A layer returns nothing for a tile it cannot lay out yet, such as one whose terrain has not come.
+    // The signature holds that terrain, so the tile is asked again when it arrives.
+    const items = r.value || [];
     let far = Mmax(R_HI, R_LO);
-    for (const it of r.value) if (it.r > far) far = it.r;
-    cache.set(k, { sig, items: r.value, r: far }); fresh = true;
-    return r.value;
+    for (const it of items) if (it.r > far) far = it.r;
+    cache.set(k, { sig, items, r: far }); fresh = true;
+    return items;
   }
   // 실제 재계산하는 청크만 이웃 목록 복사,격자 구축(리뷰 nit 2), 단계마다 yield(시간 분할)
   function* chunkJob(tx, tz, shop, rm, sig) { // rm: 이 청크 ±12m에 닿는 도로 메시 geometry(groundIndex용), 서명과 같은 목록

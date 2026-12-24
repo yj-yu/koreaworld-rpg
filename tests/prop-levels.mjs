@@ -107,6 +107,30 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   assert.ok(g.index.updateRanges.length === 1 && mesh.geometry.attributes.position.array.buffer === g.attributes.position.array.buffer);
   page.dispose(); scene.remove(mesh);
 }
+// Whoever replaces a mesh's tables (street-clutter.js) starts their versions at 0 again, and a longer table before it moves its places:
+// the new colours and places are sent all the same. Rubbish bags kept the colour of the crates that stood there before.
+{
+  const kinds = [2, 2].map(n => new THREE.InstancedMesh(box(n), new THREE.MeshStandardMaterial(), 1));
+  const lay = (k, n, z, tint) => {
+    const m = new THREE.Matrix4(), M = [];
+    for (let i = 0; i < n; i++) M.push(...m.setPosition(i, 0, z).elements);
+    kinds[k].instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(M), 16);
+    kinds[k].instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(tint), 3); kinds[k].count = n;
+  };
+  lay(0, 1, -5, .5); lay(1, 1, -5, .5);
+  const page = createLevelPage({ THREE, scene, material: kinds[0].material, cap: 64, name: 'laid', own: true, sources: kinds.map(mesh => ({ mesh })) });
+  const tables = [page.mesh._matricesTexture, page.mesh._colorsTexture], sent = () => tables.map(t => { const was = t.version; t.onUpdate(); t.clearUpdateRanges(); return was; });
+  page.sync(); page.show(true); draw(page.mesh);
+  let was = sent();
+  lay(1, 1, -6, .25); page.sync(); draw(page.mesh);
+  assert.ok(tables.every((t, i) => t.version > was[i]), 'the same number of others: places and colours are sent');
+  assert.deepEqual([tables[0].image.data[16 + 14], tables[1].image.data[4]], [-6, .25]);
+  was = sent();
+  lay(0, 3, -7, .75); page.sync(); draw(page.mesh);
+  assert.ok(tables.every((t, i) => t.version > was[i]));
+  assert.deepEqual([tables[0].image.data[3 * 16 + 14], tables[1].image.data[3 * 4], tables[1].image.data[0]], [-6, .25, .75], 'the second kind moved along with its colour');
+  page.dispose();
+}
 // One arrival can replace the page while another is waiting for its arrays. A disposed page must never be written again.
 for (const dispose of [false, true]) {
   const A = make(), B = make(), sources = [

@@ -341,11 +341,12 @@ float mA=min(aa,.16),m=1.-S(.3-mA,.3+mA,absA);\
 col=mix(col,vec3(.21,.17,.12)*(.82+.28*S(.14,.29,absA)),m*yF);\
 }
 float nr=floor(laneF+.5),slot=mod((isOne>.5||ac<0.)?nr-1.:-nr,3.),hdW=slot<.5?vHdPaint.y:slot<1.5?vHdPaint.z:vHdPaint.w;\
-if(vRdLine.w<.5&&hdW<.5&&nL>=2.&&inRoad>.5){\
+if(vRdLine.w<.5&&hdW<.5&&nL>=2.&&inRoad>.5&&abs(laneF-nr)*lw<max(.3,.075+aa)){\
 float style=slot<.5?vRdLine.x:slot<1.5?vRdLine.y:vRdLine.z,isIn=step(.5,nr)*step(nr,nL-.5-narrow/lw),skipB=(1.-isExp)*max(isBus*max(step(6.5,hw),step(1.5,-vRdControl.x))*step(abs(nr-1.),.1),isCb*step(abs(nr-nL+1.),.1)),dLn=abs(laneF-nr)*lw,pt=isRbt>.5?4.4:8.,du=isRbt>.5?.45:.375;\
 wMask=max(wMask,isIn*(1.-skipB)*max(rdDash(al,pt,du,rdAz),style>.5?1.:style<-.5?0.:(1.-isRbt)*(1.-S(11.5,13.5,jDist)))*dashF*(1.-S(.075-aa,.075+aa,dLn)));\
 if(isIn>.5&&skipB<.5)dLnStud=dLn;\
 }
+if(max(max(wMask,blueLine),max(yMask,kMask))>0.){
 // Spread over a pixel wider than itself, a 16 cm line keeps the amount of paint, not its strength.
 float pThin=max(0.,.5-.04/aa);
 float pChip=.86+.14*grit-.11*wt,pAlpha=(.90+.10*S(.25,.72,grit))*(aa>.08?.04/(aa*(.5-pThin+pThin*pThin*pThin*(1.-.5*pThin))):1.);
@@ -358,8 +359,11 @@ if(uRoadAge>.5){
 col=mix(col,vec3(.66,.65,.61)*pChip,wMask*pAlpha);
 col=mix(col,vec3(.70,.44,.03)*pChip,max(yMask,kMask)*pAlpha);
 col=mix(col,vec3(.055,.22,.62)*pChip,blueLine*pAlpha);
-if(hw>=5.5||isExp>.5){\
-float sFw=clamp(max(rdAz,rdAx),.03,.24),alA=abs(fract(al/8.)-.5)*8.,alW=abs(fract(al/8.-.6875)-.5)*8.,dEd=(isExp>.5||hw>=8.5)?abs(absA-(hw-.52)):99.;\
+}
+// Studs show within .3 m of a line.
+float dEd=(isExp>.5||hw>=8.5)?abs(absA-(hw-.52)):99.;
+if((hw>=5.5||isExp>.5)&&min(dCStud,min(dLnStud,dEd))<.3){\
+float sFw=clamp(max(rdAz,rdAx),.03,.24),alA=abs(fract(al/8.)-.5)*8.,alW=abs(fract(al/8.-.6875)-.5)*8.;\
 float sR=.06,sK=sR*sR/((sR+sFw)*(sR+sFw)),cS=(1.-S(.03,sR+sFw,length(vec2(dCStud,alA))))*yF*sK,wS=(1.-S(.03,sR+sFw,length(vec2(min(dLnStud,dEd),alW))))*dashF*sK;\
 col=mix(col,vec3(.22,.23,.25),max(cS,wS)*.4);\
 rdStud=vec3(1.6,.75,.08)*cS+vec3(1.,1.25,1.6)*wS;\

@@ -18,17 +18,17 @@ export function createHorizon(lists, ground) {
   let ex = 0, ey = 0, ez = 0, on = false, walls = [], job = null, wx = NaN, wy = 0, wz = NaN, shown = [];
 
   // Upright, closed, solid outlines only: no stilts, no pitched roofs (their stated height is the ridge), no ledges.
-  // A modelled landmark says so itself (solid).
+  // A modelled landmark says so itself: solid is true, or the height up to which it is closed.
   function outline(b, list) {
     if (!('ridge' in b || b.solid) || b.pil || b.gw || b.proceduralFacade || !(b.pts?.length > 5)) return null;
-    const x = Math.max(b.x0 - ex, ex - b.x1, 0), z = Math.max(b.z0 - ez, ez - b.z1, 0), d = len(x, z);
-    if (d > REACH || b.top < ey + 1.5) return null;
+    const x = Math.max(b.x0 - ex, ex - b.x1, 0), z = Math.max(b.z0 - ez, ez - b.z1, 0), d = len(x, z), top = b.solid > 1 ? b.solid : b.top;
+    if (d > REACH || top < ey + 1.5) return null;
     const q = b.pts, n = q.length / 2, p = new Float64Array(n * 2 + 2);
     let area = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; }
     if (!(Math.abs(area) > 12)) return null;
     for (let i = 0; i <= n; i++) { const j = (area > 0 ? i : n - i) % n; p[i * 2] = q[j * 2]; p[i * 2 + 1] = q[j * 2 + 1]; }
-    return { p, d, list, won: 0, top: b.top, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
+    return { p, d, list, won: 0, top, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
   }
   // Of a thousand houses within reach only the first rows shape the skyline. They are picked anew every MOVE metres, or RISE
   // metres up or down, nearest first, a little per frame. Any choice is safe: a wall left out only means that something more is

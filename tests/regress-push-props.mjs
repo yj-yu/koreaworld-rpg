@@ -45,6 +45,8 @@ const road = { c: 1, w: 18, pts };
 const roadSegs = pts.slice(1).map(([bx, bz], i) => ({ c: 1, w: 18, ax: pts[i][0], az: pts[i][1], bx, bz }));
 const manifest = { origin: { lat: 37.56, lon: 126.98, kx: 88000, kz: 111000 } };
 const coll = new ChunkCollider();
+// the hydrant baked at (36, -10.1) is on asphalt, with paving round it
+const kindAt = coll.kindAt; coll.kindAt = (x, z, ...a) => { const d = Math.hypot(x - 36, z + 10.1); return d < .9 ? 1 : d < 4 ? 2 : kindAt.call(coll, x, z, ...a); };
 const scene = new THREE.Scene();
 const camera = { x: 0, z: 0 };
 let low = false;
@@ -54,8 +56,9 @@ const opts = {
 };
 const originalFetch = globalThis.fetch, originalWarn = console.warn;
 // 도로변,입면 소품(7~12,22~24,27 등)도 빌드 단계(scripts/bake-street-props.mjs), 이 장면에서 옛 런타임 판정(scripts/lib/street-props-place.mjs)이 놓던 자리를 bake 행으로(A50 반올림)
-const streetRows = [[7, 0, 0, 0, 1.57, 0.97], [8, 72.6, 0, -9.7, -1.98], [9, 109.9, 0, 11.4, -0.52], [10, -59, 0.5, -9.6, 0], [10, -59, 0.5, 9.6, 3.14], [10, 77.3, 0.5, -6.8, -0.52], [10, 96.4, 0.5, 4.1, -0.52], [10, 87, 0.5, 20.7, 2.62], [10, 115.5, 0.5, 15, -0.52], [10, 106.1, 0.5, 31.6, 2.62], [10, 134.6, 0.5, 25.9, -0.52], [10, 125.2, 0.5, 42.5, 2.62], [11, -42, 0.5, 10.1, 3.14], [11, 36, 0.5, -10.1, 0], [11, 113.2, 0.5, 13.1, -0.52], [12, -56, 0.5, -10.4, 0], [12, -56, 0.5, 10.4, 3.14], [12, -36, 0.5, -10.4, 0], [12, -36, 0.5, 10.4, 3.14], [12, -16, 0.5, -10.4, 0], [12, -16, 0.5, 10.4, 3.14], [12, 4, 0.5, -10.4, 0], [12, 4, 0.5, 10.4, 3.14], [12, 24, 0.5, -10.4, 0], [12, 24, 0.5, 10.4, 3.14], [12, 44, 0.5, -10.4, 0], [12, 44, 0.5, 10.4, 3.14], [12, 64, 0.5, -10.4, 0], [12, 64, 0.5, 10.4, 3.14], [12, 87.3, 0.5, -2.1, -0.52], [12, 104.7, 0.5, 7.8, -0.52], [12, 94.3, 0.5, 25.9, 2.62], [12, 122.1, 0.5, 17.7, -0.52], [12, 111.7, 0.5, 35.9, 2.62], [12, 139.4, 0.5, 27.6, -0.52], [12, 129.1, 0.5, 45.8, 2.62], [22, -24, 0.5, -10.6, 0], [22, 118.5, 0.5, 40, 2.62], [23, 90.5, 0.5, 24.7, 2.62], [24, -46, 0.5, -11.1, 0], [24, -46, 0.5, 11.1, 3.14], [24, -12, 0.5, 11.1, 3.14], [24, -12, 0.5, -11.1, 0], [24, 56, 0.5, -11.1, 0], [24, 56, 0.5, 11.1, 3.14], [24, 92.8, 0.5, 0.3, -0.52], [24, 81.9, 0.5, 19.5, 2.62], [27, 50, 0.5, 10.3, 3.14], [27, 132.4, 0.5, 23.8, -0.52]];
-const bakeRows = [[15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0], ...streetRows], tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
+const streetRows = [[7, 0, 0, 0, 1.57, 0.97], [8, 72.6, 0, -9.7, -1.98], [9, 109.9, 0, 11.4, -0.52], [10, -59, 0.5, -9.6, 0], [10, -59, 0.5, 9.6, 3.14], [10, 77.3, 0.5, -6.8, -0.52], [10, 96.4, 0.5, 4.1, -0.52], [10, 87, 0.5, 20.7, 2.62], [10, 115.5, 0.5, 15, -0.52], [10, 106.1, 0.5, 31.6, 2.62], [10, 134.6, 0.5, 25.9, -0.52], [10, 125.2, 0.5, 42.5, 2.62], [11, -42, 0.5, 10.1, 3.14], [11, 36, 0.5, -10.1, 0], [11, 113.2, 0.5, 13.1, -0.52], [12, -56, 0.5, -10.4, 0], [12, -56, 0.5, 10.4, 3.14], [12, -36, 0.5, -10.4, 0], [12, -36, 0.5, 10.4, 3.14], [12, -16, 0.5, -10.4, 0], [12, -16, 0.5, 10.4, 3.14], [12, 4, 0.5, -10.4, 0], [12, 4, 0.5, 10.4, 3.14], [12, 24, 0.5, -10.4, 0], [12, 24, 0.5, 10.4, 3.14], [12, 44, 0.5, -10.4, 0], [12, 44, 0.5, 10.4, 3.14], [12, 64, 0.5, -10.4, 0], [12, 64, 0.5, 10.4, 3.14], [12, 87.3, 0.5, -2.1, -0.52], [12, 104.7, 0.5, 7.8, -0.52], [12, 94.3, 0.5, 25.9, 2.62], [12, 122.1, 0.5, 17.7, -0.52], [12, 111.7, 0.5, 35.9, 2.62], [12, 139.4, 0.5, 27.6, -0.52], [12, 129.1, 0.5, 45.8, 2.62], [22, -24, 0.5, -10.6, 0], [22, 118.5, 0.5, 40, 2.62], [23, 95.1, 0.5, 27.4, 2.62], [24, -46, 0.5, -11.1, 0], [24, -46, 0.5, 11.1, 3.14], [24, -12, 0.5, 11.1, 3.14], [24, -12, 0.5, -11.1, 0], [24, 56, 0.5, -11.1, 0], [24, 56, 0.5, 11.1, 3.14], [24, 92.8, 0.5, 0.3, -0.52], [24, 81.9, 0.5, 19.5, 2.62], [27, 45.1, 0.5, 10.3, 3.14], [27, 132.4, 0.5, 23.8, -0.52]];
+// A parcel locker and a post box stand where rooftops.js keeps one (it draws the share of them that Seoul really has).
+const bakeRows = [[23, 90.5, 0.5, 24.7, 2.62], [27, 50, 0.5, 10.3, 3.14], [15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0], ...streetRows], tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 for (const [i,slot] of [15,69,148,148,148,148].entries()) bakeRows.push([slot,121+i*3,0,60,0]);
 const warnings = [];
 let props, pending;
@@ -99,6 +102,9 @@ try {
   assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), 'guardrail blocks movement');
   assert.ok(scene.getObjectByName('park-bench-lamp').visible);
   assert.ok(coll.push({ x: -.28, z: 59.9 }, .3, .5), 'park bench blocks movement');
+  for (const name of ['parcel-locker', 'seoul-postbox']) assert.equal(scene.getObjectByName(name).count, 1, `${name}: only the drawn share stands`);
+  { const m = scene.getObjectByName('seoul-hydrant'), at = Array.from({ length: m.count }, (_, i) => (m.getMatrixAt(i, matrix), Math.hypot(matrix.elements[12] - 36, matrix.elements[14] + 10.1))).filter(d => d < 4);
+    assert.ok(at.length === 1 && at[0] >= 1.2 && at[0] < 2.5, 'a hydrant baked on the asphalt moves to the paving beside it'); }
   for (const name of ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-postbox', 'hanriver-railing', 'hanriver-shade-pergola', 'hanriver-ramen-kiosk']) {
     const m = scene.getObjectByName(name);
     assert.ok(m.count > 0 && m.visible, `${name} should place cleanly`);

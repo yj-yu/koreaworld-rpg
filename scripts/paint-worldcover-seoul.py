@@ -5,6 +5,8 @@ Only urban ground (cover 0) and lawn (2) vertices change, everything else (water
   - 0 -> 1 forest  where 5x5 WorldCover cells around are at least 80 % tree (urban hill woods, Seoul Forest)
   - 0 -> 2 lawn    where 3x3 cells are at least 6/9 tree or grass/shrub (park lawns, Han riverside parks, tree belts),
                    so single street tree canopies over roads do not turn into lawn
+  - 2 -> 1 forest  where 5x5 cells are at least 80 % tree and the ground slopes by 0.12 or more within 50 m: the woods of hill parks,
+                   which map data calls a park and which stood as bare lawn. Level park lawns stay, their trees have a planting plan
   - 0, 2 -> 11 farmland where 3x3 cells are at least 6/9 cropland (Gangseo, Seocho, Gangdong fields)
 Cells within road half width + 6 m or 2 m of a building (scripts/lib/seoul-road-cells.mjs) never become forest or lawn,
 so the procedural trees of those covers stay off streets.
@@ -14,7 +16,7 @@ urban vertices follow the 3x3 WorldCover majority: built-up -> 0 urban, cropland
 bare -> 0; tree and grass next to roads and buildings stay urban. Water, wetland and other covers are left alone.
 Idempotent: a second run changes nothing. Writes only changed cover bytes (halo copies are recomputed from the same world point).
 Afterwards run node scripts/regen-bldg-derived.mjs (bakes read terrain cover).
-Usage: python3 scripts/paint-worldcover-seoul.py [--check]
+Usage: python3 scripts/paint-worldcover-seoul.py [--check] [--woods[=x,z,radius;...]: only the hill park woods, all or round these places]
 """
 import json, os, struct, subprocess, sys, tempfile
 import numpy as np
@@ -23,6 +25,8 @@ from rasterio.windows import from_bounds
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECK = '--check' in sys.argv
+WOODS = next((a for a in sys.argv if a.startswith('--woods')), None)
+HERE = [tuple(map(float, p.split(','))) for p in WOODS[8:].split(';')] if WOODS and '=' in WOODS else []
 URL = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif'
 LA0, LA1, LO0, LO1, D = 37.40, 37.72, 126.75, 127.20, 1 / 12000
 cache = '/tmp/wcd/seoul10.npy'
@@ -57,6 +61,17 @@ RM = np.fromfile(mfp, np.uint8).reshape(G['nz'], G['nx'])
 ifp = os.path.join(tempfile.gettempdir(), 'seoul-inside-mask.bin')
 subprocess.run(['node', os.path.join(ROOT, 'scripts/lib/seoul-inside-mask.mjs'), ifp], check=True)
 IM = np.fromfile(ifp, np.uint8).reshape(G['nz'], G['nx'])
+# slope on the world grid, so that halo copies agree
+HG = np.zeros((G['nz'], G['nx']))
+for k in man['terrain']['tiles']:
+    tx, tz = map(int, k.split(','))
+    b = open(os.path.join(ROOT, 'public', tpl.replace('{tx}', str(tx)).replace('{tz}', str(tz))), 'rb').read()
+    cell, n, halo = struct.unpack_from('<HHH', b, 10)
+    h = np.frombuffer(b, '<i2', n * n, 16).reshape(n, n)[halo:n - halo, halo:n - halo] / 10
+    i, j = round((tx * 1000 - G['x0']) / cell), round((tz * 1000 - G['z0']) / cell)
+    if i < 0 or j < 0: continue
+    c = HG[j:j + h.shape[0], i:i + h.shape[1]]; c[:] = h[:c.shape[0], :c.shape[1]]
+SM = box(np.hypot(*np.gradient(HG, G['cell'])) >= .12, 2)
 changed_tiles, counts = 0, {0: 0, 1: 0, 2: 0, 11: 0}
 for k in man['terrain']['tiles']:
     tx, tz = map(int, k.split(','))
@@ -80,6 +95,8 @@ for k in man['terrain']['tiles']:
     green_ok = urb & free
     new[green_ok & (green3[py, px] >= 6)] = 2
     new[green_ok & (tree5[py, px] >= 20)] = 1
+    steep = SM[gj[:, None], gi[None, :]] >= 13
+    new[lawn & free & steep & (tree5[py, px] >= 20)] = 1
     new[(urb | lawn) & (crop3[py, px] >= 6)] = 11
     out = ok & ~inside & ((cov == 0) | (cov == 1) | (cov == 2) | (cov == 11))
     if out.any():
@@ -90,6 +107,10 @@ for k in man['terrain']['tiles']:
         tgt[(tgt == 2) & ~free] = 0
         sel = out & (top >= 4)
         new[sel] = tgt[sel]
+    if WOODS:
+        wx, wz = G['x0'] + gi[None, :] * G['cell'], G['z0'] + gj[:, None] * G['cell']
+        here = np.any([np.hypot(wx - x, wz - z) < r for x, z, r in HERE], axis=0) if HERE else True
+        new = np.where(here & lawn & (new == 1), new, cov)
     if (new != cov).any():
         changed_tiles += 1
         for c in counts: counts[c] += int(((new != cov) & (new == c)).sum())

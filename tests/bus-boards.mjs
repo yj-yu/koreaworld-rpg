@@ -8,10 +8,11 @@ const meshes = new Set(), requests = new Map();
 const scene = { userData: {}, getObjectByName: () => host, add: mesh => meshes.add(mesh) };
 let label, disposed = 0;
 const deps = {
-  line(atlas, uv, positions, u, i, name) { positions.push(0, 0, 0); label = name; },
+  line(atlas, uv, positions, u, i, name) { positions.push(0, 0, 0); label ||= name; },
   legendMesh(atlas, positions) {
+    const first = label; label = '';
     return {
-      label, removeFromParent() { meshes.delete(this); },
+      label: first, removeFromParent() { meshes.delete(this); },
       geometry: {
         attributes: { aSgEm: { array: [] }, color: { array: new Float32Array(positions.length) } },
         dispose() { disposed++; },
@@ -147,6 +148,24 @@ try {
   low.dispose();
   assert.equal(scene.userData.refreshBusLabels, undefined);
   assert.equal(meshes.size, 0);
+
+  // A shelter that slid 45 m from its record keeps its own name, not that of a nearer stranger, and borrows the routes of the twin
+  // stop across the road. With no routes anywhere it shows the notice of the display, never a made up route.
+  const show = async rows => {
+    const said = []; delete scene.userData.busLabelView; now += 800;
+    host.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, 0, 100, 1]);
+    scene.userData.xsS = [{ name: '성산시장입구', x: 100, z: 100 }];
+    const b = createBusBoards({ ...deps, line(a, u0, p, u, i, name) { said.push(name); p.push(0, 0, 0); } }, scene);
+    b.update(100, 100);
+    await respond('/data/bus-boards.json', { s: [0, 0] });
+    await respond('/busb/b_0_0.json', { '0,0': rows });
+    b.dispose(); return said;
+  };
+  const slid = await show([[100, 145, '성산시장입구', '14001', ''], [135, 100, '다른정류장', '14009', '999'], [190, 145, '성산시장입구', '14002', '271;7013']]);
+  assert.ok(slid.includes('성산시장입구') && slid.includes('14001') && slid.includes('271') && slid.includes('7013'));
+  assert.ok(!slid.includes('다른정류장') && !slid.includes('999'));
+  const bare = await show([]);
+  assert.ok(bare.includes('성산시장입구') && bare.includes('버스 정류소') && !bare.some(t => /^\d/.test(t)));
   console.log('bus-boards: pole layout, mobile signs, tile boundaries, teleport and disposal passed');
 } finally {
   globalThis.fetch = fetch;

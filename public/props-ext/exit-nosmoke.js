@@ -41,6 +41,12 @@ export function createExitNoSmoke({ THREE }, scene) {
     tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const geo = new THREE.PlaneGeometry(SIZE, SIZE); geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: .05, roughness: .8, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
+    // the street light that the road and paving take after dark (streamer.setGroundFill, as prop-wear.js): without it the mark was a black disc
+    mat.onBeforeCompile = sh => {
+      const none = new THREE.Color(0); sh.uniforms.uStreetFill = { get value() { return G()?.streamer?.mats?.road?.emissive ?? none; } };
+      sh.fragmentShader = 'uniform vec3 uStreetFill;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uStreetFill * min(diffuseColor.rgb / .17, vec3(1.));');
+    };
+    mat.customProgramCacheKey = () => 'exit-nosmoke-fill';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'exit-nosmoke'; mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true;
     return true;
   };

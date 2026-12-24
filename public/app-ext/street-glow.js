@@ -311,7 +311,8 @@ void main() {
     update(x, y, z, now = performance.now(), game = globalThis.__game, dir) {
       const lights = game?.streetlights;
       // Without shadow maps the sun has the slot until it is about 4 degrees high. Lamp heads glow before that, their light hardly shows.
-      const collider = game?.streamer?.collider, high = !sun.castShadow && light.visible && collider?.byChunk && dir ? Math.min(1, Math.max(0, (dir.y - .06) / .08)) : 0;
+      // At night dir is the moon, which may stand high: the slot stays with the lamps.
+      const collider = game?.streamer?.collider, high = !sun.castShadow && light.visible && collider?.byChunk && dir && game.env?.tod !== 'night' ? Math.min(1, Math.max(0, (dir.y - .06) / .08)) : 0;
       const glow = lights?.glow || 0, on = light.visible && glow > .01 && !high;
       if (lights) { lights.mapped = light.visible; lights.level = levelNow; }
       light.intensity = on ? STRENGTH * glow * glow : 0;

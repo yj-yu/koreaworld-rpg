@@ -29,20 +29,22 @@ function word(s, text, x, y, z, h, col, n) {
 const bolt = (s, x, y, z, r, col, h = r) => s.turn(x, z, [[r, y], [r, y + h]], 6, col, { sharp: true });
 const arc = (cx, cy, r, a0, a1, n, f) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return f(cx + Math.cos(a) * r, cy + Math.sin(a) * r); });
 
+// Korean above-ground hydrant (지상식 소화전): two 65 mm outlets and the spindle on top of the barrel (koreascience.kr/article/
+//   JAKO201935236777252.pdf). It has no third, larger outlet in front as American ones do. Heights, colours and the band are estimates.
 function hydrant(s, pick) {
   // rooftops.js paints wear on these two reds (r .42 and .19).
   const RED = [.42, .0144, .0103], DEEP = [.19, .0092, .007], BRASS = '#a98d4f', n = pick(14, 10, 7), m = pick(10, 8, 6);
   s.turn(0, 0, [[.125, -.25], [.125, 0]], pick(8, 6, 5), CONC, { capTop: false });
   s.turn(0, 0, pick(
-    [[.168, 0, IRON, 1], [.168, .035, IRON, 1], [.128, .035, DEEP, 1], [.112, .06, DEEP], [.104, .2, RED, 1], [.135, .2, RED, 1], [.135, .232, RED, 1], [.1, .232, RED, 1], [.1, .565, BAND, 1], [.1012, .565, BAND, 1], [.1012, .61, RED, 1], [.132, .61, DEEP, 1], [.132, .632, IRON, 1], [.132, .636, DEEP, 1], [.132, .655, RED, 1], [.112, .655, RED, 1], [.104, .705, RED], [.08, .752, RED], [.044, .784, RED, 1], [.044, .803, BRASS, 1], [.03, .803, BRASS, 1], [.026, .885, BRASS, 1]],
-    [[.168, 0, IRON, 1], [.168, .035, IRON, 1], [.12, .035, DEEP, 1], [.104, .2, RED, 1], [.135, .2, RED, 1], [.135, .232, RED, 1], [.1, .232, RED, 1], [.1, .565, BAND, 1], [.1, .61, RED, 1], [.132, .61, DEEP, 1], [.132, .655, RED, 1], [.112, .655, RED, 1], [.104, .705, RED], [.08, .752, RED], [.044, .784, BRASS, 1], [.03, .803, BRASS, 1], [.026, .885, BRASS, 1]],
-    [[.168, 0, IRON, 1], [.16, .035, DEEP, 1], [.108, .2, RED, 1], [.1, .565, BAND, 1], [.1, .61, RED, 1], [.132, .61, DEEP, 1], [.12, .655, RED, 1], [.08, .752, RED, 1], [.03, .803, BRASS, 1], [.026, .885, BRASS]]), n, RED);
+    [[.168, 0, IRON, 1], [.168, .035, IRON, 1], [.128, .035, DEEP, 1], [.112, .06, DEEP], [.104, .2, RED, 1], [.135, .2, RED, 1], [.135, .232, RED, 1], [.1, .232, RED, 1], [.1, .565, BAND, 1], [.1012, .565, BAND, 1], [.1012, .61, RED, 1], [.132, .61, DEEP, 1], [.132, .632, IRON, 1], [.132, .636, DEEP, 1], [.132, .655, RED, 1], [.112, .655, RED, 1], [.104, .705, RED], [.08, .752, RED], [.044, .782, RED, 1], [.044, .79, DEEP, 1], [.024, .79, STEEL, 1], [.022, .84, STEEL, 1]],
+    [[.168, 0, IRON, 1], [.168, .035, IRON, 1], [.12, .035, DEEP, 1], [.104, .2, RED, 1], [.135, .2, RED, 1], [.135, .232, RED, 1], [.1, .232, RED, 1], [.1, .565, BAND, 1], [.1, .61, RED, 1], [.132, .61, DEEP, 1], [.132, .655, RED, 1], [.112, .655, RED, 1], [.104, .705, RED], [.08, .752, RED], [.044, .786, DEEP, 1], [.024, .79, STEEL, 1], [.022, .84, STEEL, 1]],
+    [[.168, 0, IRON, 1], [.16, .035, DEEP, 1], [.108, .2, RED, 1], [.1, .565, BAND, 1], [.1, .61, RED, 1], [.132, .61, DEEP, 1], [.12, .655, RED, 1], [.08, .752, RED, 1], [.024, .79, STEEL, 1], [.022, .84, STEEL]]), n, RED);
   const outlet = (yaw, y, r, len, cap) => s.at(0, y, 0, yaw, () => s.at(0, 0, 0, 0, () => {
     s.turn(0, 0, pick([[r, .085], [r, len - .055, RED, 1], [r * 1.28, len - .055, RED, 1], [r * 1.28, len - .04, cap, 1], [r * 1.16, len - .04, cap, 1], [r * 1.16, len - .006, cap, 1], [r * .4, len, cap, 1], [r * .34, len + .022, cap, 1]],
       [[r, .085, RED, 1], [r, len - .05, cap, 1], [r * 1.22, len - .05, cap, 1], [r * 1.16, len, cap, 1], [r * .38, len, cap, 1], [r * .34, len + .022, cap, 1]], [[r, .08, RED, 1], [r * 1.1, len - .05, cap, 1], [r * 1.1, len + .01, cap, 1]]), m, RED);
     if (s.level === 0) for (let k = 0; k < 4; k++) s.at(0, 0, 0, k * T / 4, () => s.box(r * 1.2, len - .036, 0, .014, .026, .018, cap, { skip: 'bl' }));
   }, Math.PI / 2));
-  outlet(Math.PI / 2, .47, .046, .199, BRASS); outlet(-Math.PI / 2, .47, .046, .199, BRASS); outlet(0, .43, .064, .202, ZINC);
+  outlet(Math.PI / 2, .47, .046, .199, BRASS); outlet(-Math.PI / 2, .47, .046, .199, BRASS);
   if (s.level < 2) {
     for (let k = 0; k < pick(8, 4); k++) { const a = (k + .5) / pick(8, 4) * T; bolt(s, Math.sin(a) * .148, .034, Math.cos(a) * .148, .012, STEEL, .014); if (!s.level) bolt(s, Math.sin(a) * .119, .655, Math.cos(a) * .119, .009, STEEL, .012); }
   }
@@ -51,11 +53,13 @@ function hydrant(s, pick) {
 
 function postbox(s, pick) {
   const RED = '#bb1a16', DEEP = '#8c100e', n = pick(5, 3, 2), W = .22, y0 = .5, y1 = 1.27, r = .11;
-  s.turn(0, 0, [[.1, -.3], [.1, 0]], pick(8, 6, 4), CONC, { capTop: false });
-  s.turn(0, 0, s.level < 2 ? [[.15, 0, DARK, 1], [.15, .025, DARK, 1], [.062, .04, DARK, 1], [.055, .47]] : [[.12, 0, DARK, 1], [.055, .04, DARK, 1], [.055, .47]], pick(12, 8, 5), DARK, { capTop: false });
+  // The long-serving box of 1984: a square red box on a pedestal (weekly.khan.co.kr/article/202412250600041). Pedestal size and grey are estimates.
+  const P = '#4b4e50';
+  s.box(0, -.3, .01, .3, .34, .28, CONC, { skip: 'b', bevel: pick(.012, 0, 0) });
+  s.box(0, .04, .01, .25, .43, .23, P, { skip: 'bt', bevel: pick(.012, 0, 0) });
   // Body: one outline with rounded shoulders, front to back.
   const shell = (w, a, b, rr) => [[-w, a], [w, a], ...arc(w - rr, b - rr, rr, 0, Math.PI / 2, n, (x, y) => [x, y]), ...arc(-w + rr, b - rr, rr, Math.PI / 2, Math.PI, n, (x, y) => [x, y])];
-  s.box(0, .465, .01, .34, .035, .3, DARK, { skip: s.level === 2 ? 'tb' : 't' });
+  s.box(0, .465, .01, .34, .035, .3, P, { skip: s.level === 2 ? 'tb' : 't' });
   s.prism(shell(W, y0, y1, r), -.17, .19, RED);
   if (s.level < 2) { // raised rims at front and back
     const rim = (z0, z1) => { const o = shell(W + .02, y0 - .012, y1 + .01, r + .02), i = shell(W - .006, y0 + .014, y1 - .016, r - .01); o.forEach((p, k) => { const q = o[(k + 1) % o.length], a = i[k], b = i[(k + 1) % o.length]; s.quad([...p, z1], [...q, z1], [...b, z1], [...a, z1], RED); s.quad([...q, z0], [...p, z0], [...a, z0], [...b, z0], RED); s.quad([...p, z0], [...q, z0], [...q, z1], [...p, z1], RED); s.quad([...a, z1], [...b, z1], [...b, z0], [...a, z0], DEEP); }); };
@@ -79,31 +83,26 @@ function postbox(s, pick) {
   } else { s.plate(0, .94, F, .26, .07, '#e2c9c0'); s.plate(-.02, .67, F, .2, .12, '#d3b9b0'); }
 }
 
-function bollard(s, pick, x) {
-  const G = '#8f9394', n = pick(12, 9, 5);
-  s.turn(x, 0, pick([[.072, -.3, RUBBER, 1], [.072, 0, RUBBER, 1], [.094, 0, RUBBER, 1], [.094, .028, RUBBER, 1], [.074, .045, RUBBER, 1], [.074, .07, G, 1], [.068, .07, G, 1], [.066, .56, BAND, 1], [.0675, .56, BAND, 1], [.0675, .625, AMBER, 1], [.0675, .655, BAND, 1], [.0675, .72, G, 1], [.065, .72, G, 1], [.065, .765, RUBBER, 1], [.071, .765, RUBBER, 1], [.071, .79, RUBBER], [.058, .828, RUBBER], [.03, .848, RUBBER]],
-    [[.072, -.3, RUBBER, 1], [.094, 0, RUBBER, 1], [.094, .028, RUBBER, 1], [.074, .07, G, 1], [.066, .56, BAND, 1], [.066, .625, AMBER, 1], [.066, .655, BAND, 1], [.066, .72, G, 1], [.065, .765, RUBBER, 1], [.071, .765, RUBBER, 1], [.071, .79, RUBBER], [.05, .835, RUBBER], [.03, .848, RUBBER]],
-    [[.09, 0, RUBBER, 1], [.07, .07, G, 1], [.066, .56, BAND, 1], [.066, .625, AMBER, 1], [.066, .655, BAND, 1], [.066, .72, G, 1], [.066, .77, RUBBER, 1], [.04, .848, RUBBER]]), n, G);
-}
+// Pedestrian fence (보행자용 방호울타리), one 2 m panel between two posts. Panels stand end to end in runs along the kerb
+// (public/app-ext/kerb-line.js) and share their posts. Height, colour and spacing of the bars are estimates.
 function bollardFence(s, pick) {
-  const F = '#2a2d31', R = '#363a3f';
-  for (const x of [-1.42, 1.42]) bollard(s, pick, x);
-  for (const x of [-1, 0, 1]) {
-    s.box(x, -.3, 0, .058, 1.19, .058, F, { skip: s.level === 2 ? 'bt' : 'b' });
-    if (s.level < 2) s.box(x, 0, 0, .13, .016, .13, F, { skip: 'b' });
-    s.box(x, .775, 0, .0605, .05, .0605, BAND, { skip: 'tb' });
-    if (s.level < 2) s.box(x, .89, 0, .07, .03, .07, F, { bevel: s.level ? 0 : .01 });
+  const F = '#3a3e42', R = '#464b50', far = s.level === 2;
+  for (const x of [-1, 1]) {
+    s.box(x, -.3, 0, .06, 1.2, .06, F, { skip: far ? 'bt' + (x < 0 ? 'r' : 'l') : 'b' });
+    s.box(x, .775, 0, .0625, .05, .0625, BAND, { skip: far ? 'tblr' : 'tb' });
+    if (far) continue;
+    s.box(x, 0, 0, .13, .016, .13, F, { skip: 'b' });
+    s.box(x, .885, 0, .074, .035, .074, F, { bevel: s.level ? 0 : .01, skip: 'b' });
     if (!s.level) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) bolt(s, x + a * .05, .016, b * .05, .008, STEEL, .01);
   }
-  for (const x of [-.5, .5]) {
-    for (const [y, h, d] of [[.845, .045, .05], [.14, .035, .036]]) s.box(x, y, 0, .942, h, d, R, { skip: 'lr', bevel: 0 });
-    if (s.level < 2) s.box(x, .7, 0, .942, .026, .03, R, { skip: 'lr' });
-    const n = pick(8, 7, 4);
-    for (let k = 0; k < n; k++) {
-      const u = x - .47 + (k + .5) / n * .94;
-      if (!s.level) s.tube([[u, .175, 0], [u, .845, 0]], .0095, 6, F, { caps: false }); else s.box(u, .175, 0, .019, .67, .019, F, { skip: 'tb' });
-    }
-    if (!s.level) for (let k = 0; k < n - 1; k++) s.disc(x - .47 + (k + 1) / n * .94, .785, .0, .032, 8, R, .032, .022), s.at(x - .47 + (k + 1) / n * .94, .785, 0, Math.PI, () => s.disc(0, 0, 0, .032, 8, R, .032, .022));
+  for (const [y, h, d] of [[.845, .045, .05], [.14, .035, .036]]) s.box(0, y, 0, 1.94, h, d, R, { skip: far ? 'lrbt' : 'lr', bevel: 0 });
+  if (!far) s.box(0, .7, 0, 1.94, .026, .03, R, { skip: 'lr' });
+  const n = pick(15, 15, 7);
+  for (let k = 0; k < n; k++) {
+    const u = -.97 + (k + 1) / (n + 1) * 1.94;
+    if (!s.level) s.tube([[u, .17, 0], [u, .85, 0]], .0095, 6, F, { caps: false });
+    else if (far) { s.plate(u, .51, .0, .034, .67, F); s.at(u, .51, 0, Math.PI, () => s.plate(0, 0, 0, .034, .67, F)); }
+    else s.box(u, .175, 0, .019, .67, .019, F, { skip: 'tb' });
   }
 }
 

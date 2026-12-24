@@ -18,6 +18,8 @@ vec3 wEye=vec3(0.),wSpill=vec3(0.);\
 vec4 wCov=vec4(1.,1.,1.,0.);\
 vec3 wBn=vec3(0.),wBh=vec3(0.);
 float wNr=0.,wAa=0.,wRim=0.,slatN=0.,poured=0.,wKind=-1.;
+// An opening of the ground floor. Asked first, so that the card can drop it before the long part.
+if(tG>.5)discard;
 #ifdef USE_MAP
 vec2 wfw=fwidth(vMapUv);\
 if(wFc>.01){\
@@ -803,7 +805,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,c,rH);
 rRg=mix(rRg,.95,rS*rT);\
 }\
 }\
-float wD=wFinish*step(-.5,vR01D)*(1.-step(.45,abs(rN.y))),wUp=S(.55,.9,rN.y),wSp=uWet*max(wUp,wD*(1.-S(0.,2.5,vR01D))),wSn=trN(r03(vR01L.xz,.14,1024.)),wS=uSnow*wUp*(.75+.25*wSn);\
+float wD=wFinish*step(-.5,vR01D)*(1.-step(.45,abs(rN.y))),wUp=S(.55,.9,rN.y),wSp=uWet*max(wUp,wD*(1.-S(0.,2.5,vR01D))),wSn=uSnow>0.?trN(r03(vR01L.xz,.14,1024.)):.5,wS=uSnow*wUp*(.75+.25*wSn);\
 if(wD>.5&&(vR01D<5000.||vR01D>9000.)){\
 float wu=dot(vR01L,wT),sk=trN(vec2(wu*.9,vR01W.y*.045))*.65+trN(vec2(wu*3.1+5.,vR01W.y*.11))*.35;\
 diffuseColor.rgb*=mix(.84,1.,S(0.,22.,max(vR01D,0.)))*(1.-(.15-.11*wWm)*S(.45,.85,sk));
@@ -813,8 +815,9 @@ float run=trN(vec2(wu*5.3+2.,vR01W.y*.17))*S(.2,.75,trN(vec2(wu*.31+4.,1.5))),fi
 diffuseColor.rgb*=1.-vec3(.23,.24,.26)*mix(.25,S(.32,.75,run*.6+sk*.4),fine);
 }
 }\
-diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(mix(.68,.9,uNight),1.,S(0.,1.35,max(vR01D,0.))),wD)*mix(1.,.78-.07*trN(r03(vR01L.xz,3.,1024.)+vR01W.y*.3),wSp*(1.-.35*uNight)),WSN*(.94+.12*wSn),wS);\
-if(tG>.5)discard;
+diffuseColor.rgb*=mix(1.,mix(mix(.68,.9,uNight),1.,S(0.,1.35,max(vR01D,0.))),wD);\
+if(wSp>0.)diffuseColor.rgb*=mix(1.,.78-.07*trN(r03(vR01L.xz,3.,1024.)+vR01W.y*.3),wSp*(1.-.35*uNight));\
+if(wS>0.)diffuseColor.rgb=mix(diffuseColor.rgb,WSN*(.94+.12*wSn),wS);
 /* masonry */
 float stBase=max(0.,vR01D),footBase=stBase;
 #ifdef USE_MAP
@@ -947,7 +950,7 @@ wallSlope+=vec2((dirt-.5)*.16,(erosion-.5)*.06)*(wet+.38)*wick;
 }
 diffuseColor.rgb=mix(diffuseColor.rgb,finishColor,stMix*(1.-.30*wSp));
 }
-if(stBase<3.6){
+if(stBase<3.6&&stMix>.001){
 vec2 q=vec2(stFacade.x*.25,stBase*.25);
 float patina=trH(vec2(mod(floor(q.x),2048.)*.703125,13.+stAxis.x*31.));
 float mark=10.+floor(patina*6.);

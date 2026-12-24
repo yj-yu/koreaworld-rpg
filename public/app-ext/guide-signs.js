@@ -176,18 +176,27 @@ function samseongFrame(atlas) {
 // Ordinary streets: one post on the right-hand pavement with an arm and a green board over the kerb lanes, not a lattice portal.
 //   Which signs: public/data/guide-masts.json (scripts/build-guide-masts.mjs, Seoul's guidance on sign forms, news.seoul.go.kr/traffic/archives/859).
 //   The board is the usual three-way advance sign: names ahead above the arrow, names to the left and right over its arms.
+//   The post stands where the script found free pavement behind the kerb, off guide strips, stairs and other props.
 //   Estimates: all sizes, the spot, the names (nearest known places in each direction), and that a cross street follows.
 const BOARD = { w: 4.8, h: 3, y: 6.8, gap: 1.1, top: 8.35 };
 const byPlace = new Map();
-for (let i = 0, m = masts?.m || []; i < m.length; i += 3) byPlace.set(m[i] + ',' + m[i + 1], m[i + 2]);
-const sidesOf = r => byPlace.get(Math.round(r[1] * 10) + ',' + Math.round(r[3] * 10)) || 0;
+const placeKey = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
+//   One entry per direction with a post: [side, metres to the driver's right, metres along the street, metres above the row].
+for (let i = 0, m = masts?.m || []; i < m.length; i += 8) byPlace.set(m[i] + ',' + m[i + 1], [2, 5].flatMap(q => m[i + q] ? [[q === 2 ? 1 : -1, m[i + q] / 10, m[i + q + 1] / 10, m[i + q + 2] / 100]] : []));
+const spotsOf = r => byPlace.get(placeKey(r[1], r[3]));
+// Portals over a one-way carriageway: the only side a driver sees (1 = face +z, -1 = face -z). The other side is bare metal.
+const oneFace = new Map();
+for (let i = 0, p = masts?.p || []; i < p.length; i += 3) oneFace.set(p[i] + ',' + p[i + 1], p[i + 2] === 1 ? 1 : -1);
+const facesOf = g => { const f = oneFace.get(placeKey(g.x, g.z)); return f ? [f] : [1, -1]; };
 // one post per direction of travel: base x, z, face normal, board scale
 function postsOf(g) {
-  const s = Math.sin(g.yaw), c = Math.cos(g.yaw), leg = 10.5 * g.sx, k = Math.max(.75, Math.min(1, leg / 7)), out = [];
-  for (const [bit, f] of [[1, 1], [2, -1]]) if (g.mount.sides & bit) out.push({ x: g.x + c * leg * f, y: g.y, z: g.z - s * leg * f, nx: s * f, nz: c * f, k });
-  return out;
+  const s = Math.sin(g.yaw), c = Math.cos(g.yaw), { posts } = g.mount;
+  let k = Math.max(.75, Math.min(1, 10.5 * g.sx / 7));
+  // the boards of two posts facing each other across a narrow street must not meet in the middle
+  if (posts.length > 1) k = Math.min(k, ((posts[0][1] + posts[1][1]) / 2 - BOARD.gap - .1) / BOARD.w);
+  return posts.map(([f, out, along, up]) => ({ x: g.x + (c * out + s * along) * f, y: g.y + up, z: g.z + (c * along - s * out) * f, nx: s * f, nz: c * f, k }));
 }
-const STEEL = [.4, .43, .45], BACK = [.3, .33, .34], BASE = [.33, .32, .29], WHITE = [.91, .95, .89], FIELD = [.006, .182, .078];
+const STEEL = [.4, .43, .45], METAL = [.5, .53, .54], BACK = [.3, .33, .34], BASE = [.33, .32, .29], WHITE = [.91, .95, .89], FIELD = [.006, .182, .078];
 // .7 = the reflective sheeting finish of the sign material (lettering.1.glsl), the same as the names: it returns light, it is no lamp.
 const REFLEX = .7;
 function mastFrame(m, dests, uv, B) {
@@ -231,17 +240,20 @@ function mastFrame(m, dests, uv, B) {
     at(WHITE, REFLEX, [[a, bar - tip, D], [a + e, bar, D], [a, bar + tip, D]], q > 0 ? [0, 1, 2] : [2, 1, 0]);
   }
 }
-// The two boards of a portal, both sides. The model's own green is plain dark paint and reads black against the sky, so the same sheeting as
+// The two boards of a portal, on every side that somebody drives towards. The model's own green is plain dark paint and reads black against the sky, so the same sheeting as
 //   on the one-post signs is laid over it, with the model's white rule and lane arrows (sizes from gantry() in scripts/lib/prop-kit/road.mjs).
 function portalFrame(g, uv, { P, U, I, C, E }) {
   const s = Math.sin(g.yaw), c = Math.cos(g.yaw);
+  const seen = facesOf(g);
   for (const f of [1, -1]) for (const q of [-1, 1]) {
-    const at = (col, pts, d) => {
+    const lit = seen.includes(f), at = (col, pts, d, em = REFLEX) => {
       const o = P.length / 3;
-      for (const [a, y] of pts) { const x = (q * PANEL_X + a) * f * g.sx, z = d * f; P.push(g.x + c * x + s * z, g.y + PANEL_Y + y, g.z - s * x + c * z); U.push(uv[0], uv[1]); C.push(...col); E.push(REFLEX); }
+      for (const [a, y] of pts) { const x = (q * PANEL_X + a) * f * g.sx, z = d * f; P.push(g.x + c * x + s * z, g.y + PANEL_Y + y, g.z - s * x + c * z); U.push(uv[0], uv[1]); C.push(...col); E.push(em); }
       for (let i = 2; i < pts.length; i++) I.push(o, o + i - 1, o + i);
     };
-    const rect = (col, x, y, w, h, d) => at(col, [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]], d);
+    const rect = (col, x, y, w, h, d, em) => at(col, [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]], d, em);
+    // Nobody drives towards this side: a plain sheet with three stiffening rails (their number and size are estimates).
+    if (!lit) { rect(METAL, 0, 0, 3.55, 1.24, .495, 0); for (const y of [-.8, 0, .8]) rect(STEEL, 0, y, 3.5, .045, .51, 0); continue; }
     rect(FIELD, 0, 0, 3.44, 1.13, .495); rect(WHITE, 0, -.36, 3.1, .0175, .508);
     for (const u of [-ARROW_X, ARROW_X]) { rect(WHITE, u, -.6, .085, .17, .508); at(WHITE, [[u - .3, -.72], [u, -1.07], [u + .3, -.72]], .508); }
   }
@@ -280,10 +292,10 @@ function createGuideSigns(host, toX, toZ) {
     if (!gs.length || !H) return;
     const body = { P: [], U: [], I: [], C: [], E: [] }, text = [], flat = atlas.solidUv([]);
     if (samseong) for (const n in body) body[n] = frame[n].slice();
-    for (const g of gs) if (!g.mount) portalFrame(g, flat, body); else if (g.mount.sides) for (const m of postsOf(g)) { const d = mastDests(D, g, m); mastFrame(m, d, flat, body); text.push([m, d]); }
+    for (const g of gs) if (!g.mount) portalFrame(g, flat, body); else if (g.mount.posts) for (const m of postsOf(g)) { const d = mastDests(D, g, m); mastFrame(m, d, flat, body); text.push([m, d]); }
     const { P, U, I } = body;
     for (const [m, d] of text) mastText(atlas, uv, P, U, I, m, d);
-    if (D) for (const g of gs) for (const face of g.mount?.sides ? [] : [1, -1]) {
+    if (D) for (const g of gs) for (const face of g.mount?.posts ? [] : g.mount ? [1, -1] : facesOf(g)) {
       const s = Math.sin(g.yaw), c = Math.cos(g.yaw), nx = s * face, nz = c * face;
       faceDests(D, g, face).forEach((ds, pi) => {
         if (g.mount) {
@@ -314,7 +326,7 @@ function createGuideSigns(host, toX, toZ) {
   }
   return {
     // The baked Samseong mast, a post at the roadside, or null for a portal.
-    fit: r => { const s = onMast(r) || sidesOf(r); return s === mast ? s : s ? { x: r[1], z: r[3], sides: s } : null; },
+    fit: r => { const m = onMast(r), s = !m && spotsOf(r); return m || (s ? { x: r[1], z: r[3], posts: s } : null); },
     get mounted() { return mounted; },
     update(gs, obstacles) {
       mounted = !!host() && gs.some(g => g.mount);
@@ -324,7 +336,7 @@ function createGuideSigns(host, toX, toZ) {
         obstacles.push(...frame.obstacles);
       }
       // Only the post stops people and cars. Nothing solid hangs over the lanes.
-      if (mounted) for (const g of gs) if (g.mount?.sides) for (const m of postsOf(g)) {
+      if (mounted) for (const g of gs) if (g.mount?.posts) for (const m of postsOf(g)) {
         const q = .32, pts = [m.x - q, m.z - q, m.x + q, m.z - q, m.x + q, m.z + q, m.x - q, m.z + q];
         obstacles.push({ pts, x0: m.x - q, x1: m.x + q, z0: m.z - q, z1: m.z + q, top: m.y + BOARD.top });
       }

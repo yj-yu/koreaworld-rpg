@@ -12,7 +12,7 @@ import path from 'node:path';
 
 const W = fileURLToPath(new URL('..', import.meta.url));
 const K = await import('../src/korea-stream.js');
-const { carveStreams, STREAM_DEPTH, STREAM_BANK_R } = K;
+const { carveStreams, fillPits, STREAM_DEPTH, STREAM_BANK_R } = K;
 assert.equal(STREAM_DEPTH, 3); assert.equal(STREAM_BANK_R, 30);
 
 // 1. synthetic: n 40, 10 m cells, a stream 3 cells wide along x at rows 18..20, banks at 60 m falling 0.02 m per cell along x
@@ -52,6 +52,20 @@ const mk = () => {
   for (let j = 5; j <= 34; j++) for (let i = 0; i < n; i++) { const q = j * n + i; cover[q] = 3; inlandW[q] = 1; heights[q] = j >= 12 && j <= 27 ? 50 : 58.9; }
   carveStreams(n, cell, 0, 0, cover, heights, heights.slice(), inlandW, lakeYG);
   assert.ok(heights[6 * n + 20] <= 57 + 1e-4 && heights[20 * n + 20] === 50, `${heights[6 * n + 20]} ${heights[20 * n + 20]}`);
+}
+
+{ // a gorge: 100 m of wall on one side, a low bank on the other; the water stays level across instead of climbing the wall
+  const g = mk(); for (let j = 0; j < 18; j++) for (let i = 0; i < n; i++) g.heights[j * n + i] = 60 + (18 - j) * 12;
+  for (let j = 21; j <= 26; j++) for (let i = 0; i < n; i++) { const q = j * n + i; g.cover[q] = 3; g.inlandW[q] = 1; g.heights[q] -= 1.1; }
+  for (let i = 0; i < n; i++) g.heights[18 * n + i] = 75;
+  carveStreams(n, cell, 0, 0, g.cover, g.heights, g.heights.slice(), g.inlandW, g.lakeYG);
+  for (let i = 4; i < n - 4; i++) assert.ok(g.heights[18 * n + i] - g.heights[26 * n + i] < 8, `col ${i}: ${g.heights[18 * n + i]} at the wall, ${g.heights[26 * n + i]} at the low bank`);
+}
+{ // stray elevation pixels far below their neighbours are filled, also in touching pairs and at the tile edge; slopes, cliffs and valleys stay
+  const h = new Int16Array(65536); for (let q = 0; q < 65536; q++) h[q] = 1000 + (q % 256) * 5 + ((q >> 8) > 128 ? 900 : 0) - ((q % 256) > 60 && (q % 256) < 64 ? 400 : 0);
+  const want = h.slice(), pits = [0, 5000, 5001, 30000, 65535]; for (const q of pits) h[q] = -500;
+  assert.equal(fillPits(h), pits.length);
+  for (let q = 0; q < 65536; q++) assert.ok(Math.abs(h[q] - want[q]) <= (pits.includes(q) ? 20 : 0), `sample ${q}: ${h[q]} for ${want[q]}`);
 }
 
 // 2. offline tile with a WorldCover river (no map tiles in node): Ulsan Taehwa river

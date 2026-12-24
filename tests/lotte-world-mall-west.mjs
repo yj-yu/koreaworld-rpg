@@ -156,6 +156,70 @@ for (let k = 0; k < 24; k++) {
   if (c > m+20 && a > m+9) light++;
 }
 assert.ok(doors >= 16 && glass >= 16 && light >= 16);
+// Check both door bays from the pavement. Use the geometric normal even
+// with a two-sided material so a reversed soffit or return cannot pass.
+for (const i of [3,9,12,14]) {
+  const [[a,b],[c,d]] = edges[i];
+  const width = Math.hypot(c-a,d-b), bay = width/Math.round(width/4.45);
+  const across = new Vector3(c-a,0,d-b).normalize();
+  const front = new Vector3(b-d,0,c-a).normalize();
+  const up = new Vector3(0,1,0), down = new Vector3(0,-1,0);
+  const at = (s,h,depth) => new Vector3(a,h,b).addScaledVector(across,s).addScaledVector(front,-depth);
+  function probe(s,h,depth,dir,far = 2) {
+    const hit = new Raycaster(at(s,h,depth),dir,0,far).intersectObjects(meshes)[0];
+    if (hit) {
+      const normal = hit.face.normal.clone().transformDirection(matrixWorld);
+      assert.ok(normal.dot(dir) < 0, 'inward face at ' + [i,s,h,depth]);
+    }
+    return hit;
+  }
+  function grade(s) {
+    const p = at(s,0,.046);
+    return heightAt(x+p.x,z+p.z)-y;
+  }
+  const half = Math.min(.465*width,7.2), lamps = Math.round(2*half/2.2);
+  for (const side of [-1,1]) {
+    const s = width/2+side*.29*bay, ground = grade(s);
+    const step = probe(s,ground+.32,.046,down,.5)?.point.y-ground;
+    assert.ok(step > .025 && step < .135, 'threshold at ' + [i,side,step]);
+    const door = probe(s,ground+1.15,1,front);
+    assert.ok(Math.abs(door?.distance-.96) < .009);
+    assert.ok(Math.abs(door.uv.x*day.width-(side < 0 ? 46 : 83)) < 2);
+    assert.ok(Math.abs(door.uv.y*day.height-281) < 6);
+
+    const end = width/2+side*half;
+    assert.ok(Math.abs(probe(end-side*.11,5.51,2.35,front,.75)?.distance-.47) < .01);
+    assert.ok(!probe(end+side*.11,5.51,2.35,front,.75));
+    const inward = across.clone().multiplyScalar(-side);
+    assert.ok(Math.abs(probe(end+side*.15,5.51,1,inward,.25)?.distance-.15) < .06);
+
+    // Locate the narrow bars on either side of the centre stile. Probe the
+    // exposed caps and edges independently of the handle painted on the glass.
+    const left = width/2+(side < 0 ? -bay : 0);
+    for (const f of [.435,.55]) {
+      const bar = [];
+      for (let k = -9; k <= 9; k++) {
+        const t = left+f*bay+k*.01;
+        if (probe(t,grade(t)+1.11,1,front)?.distance < .947) bar.push(t);
+      }
+      assert.ok(bar.length >= 3 && bar.length <= 7, 'handle at ' + [i,side,f]);
+      const t = bar[bar.length>>1], h = grade(t);
+      assert.ok(Math.abs(probe(t,h+1.11,1,front)?.distance-.937) < .006);
+      assert.ok(Math.abs(probe(t,h+.45,.052,up,1)?.point.y-h-.73) < .064);
+      assert.ok(Math.abs(probe(t,h+1.99,.052,down,1)?.point.y-h-1.76) < .064);
+      for (const sign of [-1,1]) {
+        const dir = across.clone().multiplyScalar(-sign);
+        assert.ok(Math.abs(probe(t+sign*.075,h+1.11,.052,dir,.09)?.distance-.049) < .02);
+      }
+    }
+  }
+  assert.ok(Math.abs(probe(width/2,3,.12,up,4)?.point.y-5.36) < .012);
+  for (let j = 0; j < lamps; j++) {
+    const s = width/2+half*((2*j+1)/lamps-1);
+    assert.ok(Math.abs(probe(s,3,1.15,up,4)?.point.y-5.305) < .012);
+    assert.ok(Math.abs(probe(s,6.5,1.15,down)?.point.y-5.72) < .012);
+  }
+}
 const tri = g.index.count/3, gzip = gzipSync(glb).length;
 assert.ok(tri < 3400 && glb.length <= 116*1024 && gzip <= 68*1024);
 assert.ok(day.width*day.height+night.width*night.height <= 327680);

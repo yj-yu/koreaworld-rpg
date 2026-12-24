@@ -48,6 +48,14 @@ import {
   serializeSocialProblemsState,
   restoreSocialProblemsState,
 } from './social-problems-live.mjs';
+import {
+  loadEpidemiologyData,
+  initEpidemiologyState,
+  stepEpidemiologyWeek,
+  summarizeEpidemiology,
+  serializeEpidemiologyState,
+  restoreEpidemiologyState,
+} from './epidemiology-live.mjs';
 import { advisePolicies as runPolicyAdvisor } from './policy-advisor.mjs';
 
 const DEFAULT_NATION_POLICY = govNation.normNation({});
@@ -69,6 +77,7 @@ export const SUPPORTED_SHOCK_KINDS = Object.freeze([
   'transit_strike',
   'inflation_shock',
   'fiscal_stimulus',
+  'influenza_surge',
 ]);
 
 export const OPINION_TOPICS = Object.freeze(['tax', 'local', 'jobs', 'wfh']);
@@ -106,6 +115,7 @@ const SHOCK_LABELS = Object.freeze({
   transit_strike: { ko: '대중교통 운행 차질', en: 'public transit disruption', weather: null, event: 'transit_strike' },
   inflation_shock: { ko: '물가 상승 충격', en: 'inflation supply shock', weather: null, event: null },
   fiscal_stimulus: { ko: '재정 경기 부양', en: 'fiscal stimulus package', weather: null, event: null },
+  influenza_surge: { ko: '계절 독감 유행 급증', en: 'seasonal influenza surge advisory', weather: null, event: 'influenza_surge' },
 });
 
 const SIDO_EN = Object.freeze({
@@ -197,6 +207,50 @@ function r4(v) {
   return roundScale(v, 10000);
 }
 
+const AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']', 'g');
+const SHOCK_DANGEROUS_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+]);
+
+function isPlainShockObject(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+function scrubShockText(v, maxLen = 80) {
+  if (typeof v !== 'string') return '';
+  return v.replace(AI_P, ',').trim().slice(0, maxLen);
+}
+
+function inspectShockTree(val, pathStr = 'shock', depth = 0) {
+  if (depth > 8) return `${pathStr} (nesting too deep)`;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return `${pathStr} must be a finite number`;
+    return null;
+  }
+  if (val === null || typeof val !== 'object') return null;
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) {
+      if (!Object.hasOwn(val, i)) return `${pathStr}[${i}] must not be a sparse array hole`;
+      const hit = inspectShockTree(val[i], `${pathStr}[${i}]`, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  for (const k of Object.getOwnPropertyNames(val)) {
+    if (SHOCK_DANGEROUS_KEYS.has(k)) return `forbidden key in shock payload: ${pathStr}.${k}`;
+    const hit = inspectShockTree(val[k], `${pathStr}.${k}`, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
@@ -213,6 +267,7 @@ export function loadDefaultMacroData(root = REPO_ROOT) {
     koreaGov: readJson(path.join(root, 'public/data/gov/korea-gov.json')),
     demographyData: loadDemographyData(root),
     socialProblemsData: loadSocialProblemsData(root),
+    epidemiologyData: loadEpidemiologyData(root),
   };
   if (root === REPO_ROOT) cachedDefaultData = data;
   return data;
@@ -886,6 +941,7 @@ export class MacroEngine {
     this.koreaGov = data.koreaGov;
     this.demographyData = data.demographyData || loadDemographyData(options.root || REPO_ROOT);
     this.socialProblemsData = data.socialProblemsData || loadSocialProblemsData(options.root || REPO_ROOT);
+    this.epidemiologyData = data.epidemiologyData || loadEpidemiologyData(options.root || REPO_ROOT);
 
     this.seed = sanitizeSeed(options.seed, DEFAULT_SEED);
     this.week = 0;
@@ -895,6 +951,7 @@ export class MacroEngine {
     this.natEconState = econ.initState(this.natEcon);
     this.demographyState = initDemographyState(this.demographyData);
     this.socialProblemsState = initSocialProblemsState(this.socialProblemsData);
+    this.epidemiologyState = initEpidemiologyState(this.epidemiologyData);
 
     this.seoulPolicy = normalizeSeoulPolicyPatch(govModel.DEFAULT_POLICY, options.seoulPolicy || {});
     this.nationPolicy = govNation.normNation(options.nationPolicy || {});
@@ -991,6 +1048,9 @@ export class MacroEngine {
             hMult += 0.18 * s.severity;
             fMult += 0.12 * s.severity;
           }
+          if (s.kind === 'influenza_surge') {
+            hMult += 0.20 * s.severity;
+          }
           if (s.kind === 'festival') {
             tMult += 0.08 * s.severity;
             festLift += 0.8 * s.severity;
@@ -1050,6 +1110,8 @@ export class MacroEngine {
           if (s.kind === 'heatwave') {
             hMult += 0.16 * s.severity;
             fMult += 0.12 * s.severity;
+          } else if (s.kind === 'influenza_surge') {
+            hMult += 0.18 * s.severity;
           } else if (s.kind === 'weather') {
             fMult += 0.08 * s.severity;
           } else if (s.kind === 'transit_strike') {
@@ -1210,6 +1272,11 @@ export class MacroEngine {
         st.pie = clamp(st.pie + 0.35 * sev, -5, 15);
       } else if (s.kind === 'fiscal_stimulus') {
         aggDelta += 0.018 * sev;
+      } else if (s.kind === 'influenza_surge') {
+        for (const g of targetGs) {
+          if (foodS >= 0) st.shock[g * S + foodS] = clamp(st.shock[g * S + foodS] - 0.015 * sev, -0.25, 0.25);
+          if (artsS >= 0) st.shock[g * S + artsS] = clamp(st.shock[g * S + artsS] - 0.02 * sev, -0.25, 0.25);
+        }
       }
     }
 
@@ -1859,6 +1926,15 @@ export class MacroEngine {
       micro: this.micro,
       demography: this.getDemographySnapshot(),
     });
+    stepEpidemiologyWeek(this.epidemiologyState, {
+      seoulPolicy: this.seoulPolicy,
+      nationPolicy: this.nationPolicy,
+      econPolicy: seoulPol,
+      activeShocks: this._activeShocks(),
+      micro: this.micro,
+      demography: this.getDemographySnapshot(),
+      socialProblems: this.getSocialProblemsSnapshot(),
+    });
     this._updateOpinion(3);
     this._emitWeeklyNews(prevCityInd, prevNatInd, prevCitySat, prevNatSat, seoulEvents, natEvents);
   }
@@ -1972,10 +2048,39 @@ export class MacroEngine {
   }
 
   applyShock(spec = {}) {
-    if (!spec || typeof spec !== 'object') {
-      return { ok: false, error: 'shock spec must be an object' };
+    const fail = (msg, extra = {}) => ({
+      ok: false,
+      error: scrubShockText(msg, 240),
+      ...extra,
+    });
+    if (!isPlainShockObject(spec) || Object.getOwnPropertyNames(spec).length === 0) {
+      return fail('shock payload must be a non-empty JSON object');
     }
-    const action = (safeStr(spec.action, 32) || 'add').toLowerCase();
+    const treeErr = inspectShockTree(spec, 'shock', 0);
+    if (treeErr) {
+      return fail(treeErr);
+    }
+
+    let action = 'add';
+    if (Object.hasOwn(spec, 'action') && spec.action !== undefined) {
+      if (typeof spec.action !== 'string') {
+        return fail('shock action must be a string');
+      }
+      action = spec.action.trim().toLowerCase();
+    }
+    if (action !== 'add' && action !== 'clear' && action !== 'clear_all') {
+      return fail('shock action must be add, clear, or clear_all');
+    }
+
+    if (action === 'clear' || action === 'clear_all') {
+      for (const skey of ['id', 'kind', 'region']) {
+        if (Object.hasOwn(spec, skey) && spec[skey] !== undefined && spec[skey] !== null) {
+          if (typeof spec[skey] !== 'string' || (skey === 'kind' && !spec[skey].trim())) {
+            return fail(`shock.${skey} must be a non-empty string`);
+          }
+        }
+      }
+    }
 
     if (action === 'clear_all') {
       const count = this.shocks.length;
@@ -1995,9 +2100,9 @@ export class MacroEngine {
     }
 
     if (action === 'clear') {
-      const clearId = safeStr(spec.id, 64);
-      const clearKind = safeStr(spec.kind, 32).trim();
-      const clearRegion = safeStr(spec.region, 32).trim();
+      const clearId = typeof spec.id === 'string' ? scrubShockText(spec.id, 64) : '';
+      const clearKind = typeof spec.kind === 'string' ? spec.kind.trim().slice(0, 32) : '';
+      const clearRegion = typeof spec.region === 'string' ? scrubShockText(spec.region, 32) : '';
       const clearRegionKey = clearRegion ? canonicalShockRegionKey(clearRegion) : '';
       const before = this.shocks.length;
       this.shocks = this.shocks.filter(s => {
@@ -2020,17 +2125,45 @@ export class MacroEngine {
       return { ok: true, cleared, shocks: this.shocks.map(s => ({ ...s })), directives: this.getDirectives() };
     }
 
-    const kind = safeStr(spec.kind, 32).trim();
-    if (!SUPPORTED_SHOCK_KINDS.includes(kind)) {
-      return { ok: false, error: `unsupported shock kind: ${kind}`, supportedKinds: [...SUPPORTED_SHOCK_KINDS] };
+    const rawKind = Object.hasOwn(spec, 'kind') ? spec.kind : undefined;
+    if (typeof rawKind !== 'string') {
+      return fail('unsupported shock kind: (missing)', { supportedKinds: [...SUPPORTED_SHOCK_KINDS] });
     }
+    const kind = rawKind.trim();
+    if (!SUPPORTED_SHOCK_KINDS.includes(kind)) {
+      return fail(`unsupported shock kind: ${scrubShockText(kind, 32)}`, { supportedKinds: [...SUPPORTED_SHOCK_KINDS] });
+    }
+    for (const skey of ['region', 'label', 'id']) {
+      if (Object.hasOwn(spec, skey) && spec[skey] !== undefined && spec[skey] !== null) {
+        if (typeof spec[skey] !== 'string') {
+          return fail(`shock.${skey} must be a string`);
+        }
+      }
+    }
+    for (const skey of ['weather', 'event']) {
+      if (Object.hasOwn(spec, skey) && spec[skey] !== undefined && spec[skey] !== null) {
+        if (typeof spec[skey] !== 'string') {
+          return fail(`shock.${skey} must be a string or null`);
+        }
+      }
+    }
+    for (const nkey of ['severity', 'durationDays', 'startDay', 'day']) {
+      if (Object.hasOwn(spec, nkey) && spec[nkey] !== undefined && spec[nkey] !== null) {
+        if (typeof spec[nkey] !== 'number' || !Number.isFinite(spec[nkey])) {
+          return fail(`shock.${nkey} must be a finite number`);
+        }
+      }
+    }
+
     const meta = SHOCK_LABELS[kind];
-    const severity = r2(clamp(finiteOr(spec.severity, 0.5), 0.05, 1.0));
-    const startDay = Math.max(0, Math.floor(finiteOr(spec.startDay, this.gameDay)));
-    const durationDays = Math.floor(clamp(finiteOr(spec.durationDays, 7), 1, 365));
-    const region = safeStr(spec.region, 32) || 'all';
-    const id = safeStr(spec.id, 64) || `shock-${++this.shockSeq}`;
-    const label = safeStr(spec.label, 80) || meta.ko;
+    const severity = r2(clamp(typeof spec.severity === 'number' && Number.isFinite(spec.severity) ? spec.severity : 0.5, 0.05, 1.0));
+    const startDayRaw = typeof spec.startDay === 'number' && Number.isFinite(spec.startDay) ? spec.startDay : this.gameDay;
+    const startDay = cleanZero(clamp(Math.floor(startDayRaw), 0, 7_000_000));
+    const durRaw = typeof spec.durationDays === 'number' && Number.isFinite(spec.durationDays) ? spec.durationDays : 7;
+    const durationDays = cleanZero(Math.floor(clamp(durRaw, 1, 365)));
+    const region = (typeof spec.region === 'string' ? scrubShockText(spec.region, 32) : '') || 'all';
+    const id = (typeof spec.id === 'string' ? scrubShockText(spec.id, 64) : '') || `shock-${++this.shockSeq}`;
+    const label = (typeof spec.label === 'string' ? scrubShockText(spec.label, 80) : '') || meta.ko;
 
     const shock = {
       id,
@@ -2040,8 +2173,12 @@ export class MacroEngine {
       startDay,
       durationDays,
       label,
-      weather: spec.weather !== undefined ? (spec.weather === null ? null : (safeStr(spec.weather, 32) || null)) : meta.weather,
-      event: spec.event !== undefined ? (spec.event === null ? null : (safeStr(spec.event, 32) || null)) : meta.event,
+      weather: Object.hasOwn(spec, 'weather') && spec.weather !== undefined
+        ? (spec.weather === null ? null : (scrubShockText(spec.weather, 32) || null))
+        : meta.weather,
+      event: Object.hasOwn(spec, 'event') && spec.event !== undefined
+        ? (spec.event === null ? null : (scrubShockText(spec.event, 32) || null))
+        : meta.event,
     };
 
     const existingIdx = this.shocks.findIndex(s => s.id === id);
@@ -2103,6 +2240,7 @@ export class MacroEngine {
 
     const demo = this.getDemographySnapshot();
     const socialSnap = this.getSocialProblemsSnapshot();
+    const epiSnap = this.getEpidemiologySnapshot();
     return {
       name: this.seoulGov.city?.name || '서울특별시',
       week: this.week,
@@ -2150,6 +2288,15 @@ export class MacroEngine {
         commuteMeanMin: socialSnap.domains.commute.meanMin,
         estimated: true,
       },
+      epidemiology: {
+        rEff: epiSnap.seoul.rEff,
+        iliPer1000: epiSnap.seoul.iliPer1000,
+        aboveEpidemicThreshold: epiSnap.seoul.aboveEpidemicThreshold,
+        erSurgeUtilizationPct: epiSnap.seoul.erSurgeUtilizationPct,
+        absenteeismSharePct: epiSnap.seoul.absenteeismSharePct,
+        temperatureIllnessIndex: epiSnap.seoul.temperatureIllnessIndex,
+        estimated: true,
+      },
       topStressedGu,
       districts,
       policy: exposeSeoulPolicy(this.seoulPolicy),
@@ -2190,6 +2337,7 @@ export class MacroEngine {
     });
 
     const demo = this.getDemographySnapshot();
+    const epiSnap = this.getEpidemiologySnapshot();
     return {
       name: this.koreaGov.nation?.name || '대한민국',
       week: this.week,
@@ -2229,6 +2377,15 @@ export class MacroEngine {
         extinctionRiskUnits: demo.extinctionRisk.riskUnits,
         highRiskUnits: demo.extinctionRisk.highRiskUnits,
         meanRiskIndex: demo.extinctionRisk.meanRiskIndex,
+        estimated: true,
+      },
+      epidemiology: {
+        rEff: epiSnap.nation.rEff,
+        iliPer1000: epiSnap.nation.iliPer1000,
+        aboveEpidemicThreshold: epiSnap.nation.aboveEpidemicThreshold,
+        erSurgeUtilizationPct: epiSnap.nation.erSurgeUtilizationPct,
+        absenteeismSharePct: epiSnap.nation.absenteeismSharePct,
+        temperatureIllnessIndex: epiSnap.nation.temperatureIllnessIndex,
         estimated: true,
       },
       sido,
@@ -2282,6 +2439,7 @@ export class MacroEngine {
     const effEcon = this._effectiveEconPolicy('nation');
     const demo = this.getDemographySnapshot();
     const socialSnap = this.getSocialProblemsSnapshot();
+    const epiSnap = this.getEpidemiologySnapshot();
 
     return {
       gameDay: this.gameDay,
@@ -2310,6 +2468,15 @@ export class MacroEngine {
           isoSurveyEqRate: socialSnap.domains.lonely.surveyEquivalentIsolationRate,
           heatUncovered: socialSnap.domains.heat.uncovered,
           floodWeakFar: socialSnap.domains.flood.weakFar,
+        },
+        epidemiology: {
+          seoulReff: epiSnap.seoul.rEff,
+          seoulIliPer1000: epiSnap.seoul.iliPer1000,
+          nationIliPer1000: epiSnap.nation.iliPer1000,
+          erSurgeUtilizationPct: epiSnap.seoul.erSurgeUtilizationPct,
+          aboveEpidemicThreshold: epiSnap.seoul.aboveEpidemicThreshold,
+          influenzaAlertActive: epiSnap.seoul.influenzaAlertActive,
+          heatIllnessAlertActive: epiSnap.seoul.heatIllnessAlertActive,
         },
         activePolicies: {
           seoul: {
@@ -2344,6 +2511,10 @@ export class MacroEngine {
     return summarizeSocialProblems(this.socialProblemsState);
   }
 
+  getEpidemiologySnapshot() {
+    return summarizeEpidemiology(this.epidemiologyState);
+  }
+
   getNews(limit = 20) {
     const n = Math.floor(clamp(finiteOr(limit, 20), 1, MAX_NEWS));
     return this.news.slice(-n).reverse().map(item => ({ ...item }));
@@ -2370,6 +2541,7 @@ export class MacroEngine {
       nation: this.getNationSnapshot(),
       demography: this.getDemographySnapshot(),
       socialProblems: this.getSocialProblemsSnapshot(),
+      epidemiology: this.getEpidemiologySnapshot(),
       opinion: {
         support: { ...this.opinion.support },
         mean: { ...this.opinion.mean },
@@ -2408,6 +2580,7 @@ export class MacroEngine {
       natEconState: serializeEconState(this.natEconState),
       demographyState: serializeDemographyState(this.demographyState),
       socialProblemsState: serializeSocialProblemsState(this.socialProblemsState),
+      epidemiologyState: serializeEpidemiologyState(this.epidemiologyState),
       seoulPolicy: { ...this.seoulPolicy, share: { ...this.seoulPolicy.share } },
       nationPolicy: { ...this.nationPolicy, share: { ...this.nationPolicy.share } },
       econPolicy: { ...this.econPolicy },
@@ -2438,7 +2611,10 @@ export class MacroEngine {
     if (rawSchema !== 'koop-macro-checkpoint-v1') return false;
     const rawWeek = data.week;
     const rawGameDay = data.gameDay;
-    if (!Number.isInteger(rawWeek) || rawWeek < 0 || !Number.isInteger(rawGameDay) || rawGameDay < 0) return false;
+    if (
+      !Number.isSafeInteger(rawWeek) || rawWeek < 0 || rawWeek > 1_000_000 ||
+      !Number.isSafeInteger(rawGameDay) || rawGameDay < 0 || rawGameDay > 7_000_000
+    ) return false;
     const rawSeoulEcon = data.seoulEconState;
     const rawNatEcon = data.natEconState;
     const seoulSt = restoreEconState(this.seoulEcon, rawSeoulEcon);
@@ -2484,6 +2660,7 @@ export class MacroEngine {
     const rawCalibration = data.calibration;
     const rawDemographyState = data.demographyState;
     const rawSocialProblemsState = data.socialProblemsState;
+    const rawEpidemiologyState = data.epidemiologyState;
 
     this.seed = nextSeed;
     this.week = cleanZero(rawWeek);
@@ -2497,6 +2674,7 @@ export class MacroEngine {
     const parsedShocks = [];
     if (Array.isArray(rawShocks)) {
       for (let i = 0; i < rawShocks.length; i++) {
+        if (!Object.hasOwn(rawShocks, i)) continue;
         const s = rawShocks[i];
         if (!s || typeof s !== 'object') continue;
         const kind = s.kind;
@@ -2504,15 +2682,15 @@ export class MacroEngine {
         const rawWeather = s.weather;
         const rawEvent = s.event;
         parsedShocks.push({
-          id: safeStr(s.id, 64),
+          id: scrubShockText(safeStr(s.id, 64), 64),
           kind,
-          region: safeStr(s.region, 32) || 'all',
+          region: scrubShockText(safeStr(s.region, 32), 32) || 'all',
           severity: r2(clamp(finiteOr(s.severity, 0.5), 0.05, 1)),
-          startDay: cleanZero(Math.max(0, Math.floor(finiteOr(s.startDay, 0)))),
+          startDay: cleanZero(clamp(Math.floor(finiteOr(s.startDay, 0)), 0, 7_000_000)),
           durationDays: cleanZero(Math.floor(clamp(finiteOr(s.durationDays, 7), 1, 365))),
-          label: safeStr(s.label, 80) || SHOCK_LABELS[kind].ko,
-          weather: rawWeather === null || rawWeather === undefined ? null : (safeStr(rawWeather, 32) || null),
-          event: rawEvent === null || rawEvent === undefined ? null : (safeStr(rawEvent, 32) || null),
+          label: scrubShockText(safeStr(s.label, 80), 80) || SHOCK_LABELS[kind].ko,
+          weather: rawWeather === null || rawWeather === undefined ? null : (scrubShockText(safeStr(rawWeather, 32), 32) || null),
+          event: rawEvent === null || rawEvent === undefined ? null : (scrubShockText(safeStr(rawEvent, 32), 32) || null),
         });
       }
     }
@@ -2586,6 +2764,10 @@ export class MacroEngine {
     this.socialProblemsState = rawSocialProblemsState
       ? restoreSocialProblemsState(rawSocialProblemsState, this.socialProblemsData)
       : initSocialProblemsState(this.socialProblemsData);
+
+    this.epidemiologyState = rawEpidemiologyState
+      ? restoreEpidemiologyState(rawEpidemiologyState, this.epidemiologyData)
+      : initEpidemiologyState(this.epidemiologyData);
 
     this._reevaluateGovernance();
     this.opinion = this._summarizeOpinion();
@@ -2752,6 +2934,7 @@ export async function serveMacro(engine, options = {}) {
         if (pathname === '/nation') return send(res, 200, engine.getNationSnapshot());
         if (pathname === '/demography') return send(res, 200, engine.getDemographySnapshot());
         if (pathname === '/social-problems') return send(res, 200, engine.getSocialProblemsSnapshot());
+        if (pathname === '/epidemiology') return send(res, 200, engine.getEpidemiologySnapshot());
         if (pathname === '/directives') return send(res, 200, engine.getDirectives());
         if (pathname === '/calibration') return send(res, 200, engine.getCalibrationState());
         if (pathname === '/news') {

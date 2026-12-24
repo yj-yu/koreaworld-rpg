@@ -8,13 +8,16 @@ float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,
 vec3 nG=mix(vec3(.048,.056,.028),vec3(.072,.13,.04),clamp(tMc*.82+tMs*.48,0.,1.));\
 nG=mix(nG,vec3(.112,.152,.07),S(.36,.76,tMc*.64+tMs*.36+tLw*.34));\
 nG=mix(nG,vec3(.118,.088,.046),S(.6,.86,tMs)*(1.-tLw*.7)*.52)*(.78+.42*tMi);\
-float tFm=tG*(1.-S(.38,.44,vColor.g)),tCn=trN(r03(vTrL.xz,.19,1024.))*.55+trN(r03(vTrL.xz,.53,1024.)+3.7)*.3+trN(r03(vTrL.xz,1.6,1024.)+9.1)*.15,tCf=1.-S(.5,1.6,length(fwidth(vTrL.xz*.19)));\
+float tFm=tG*(1.-S(.38,.44,vColor.g)),tCn=.5,tCf=1.-S(.5,1.6,length(fwidth(vTrL.xz*.19)));\
+// Grass and its clumps count only near a green, on wet or snowy ground and at the highest level.
+bool grassy=tG>0.||abs(tGq)<.23;
+if(grassy||uWet>0.||uSnow>0.||uTrace>1.5)tCn=trN(r03(vTrL.xz,.19,1024.))*.55+trN(r03(vTrL.xz,.53,1024.)+3.7)*.3+trN(r03(vTrL.xz,1.6,1024.)+9.1)*.15;
 nG=mix(nG,nG*mix(.8,mix(.46,1.1,S(.28,.72,tCn)),tCf)*vec3(.9,1.,1.06),tFm);\
 totalEmissiveRadiance*=1.-.72*tFm;\
 {\
 {\
 float gF2=1.-S(.04,.16,length(fwidth(vTrL.xz)));
-if(gF2>.001){
+if(gF2>.001&&grassy){
   float gm=trN(r03(vTrL.xz,8.,1024.)+trN(r03(vTrL.xz,1.9,1024.)+2.)*1.4)*.6+trN(r03(vTrL.xz,15.,1024.)+3.3)*.4;
   nG*=mix(1.,1.-.55*.5+.55*gm,gF2);
 }}}
@@ -107,11 +110,14 @@ vec3 tB=mix(mix(diffuseColor.rgb,nG,tG),vec3(diffuseColor.r,min(diffuseColor.g,m
 tB=mix(tB,diffuseColor.rgb*(.92+.14*tMc)*(.94+.12*tMi),tFd);\
 float lotAsphalt=0.,lotGroove=0.;
 {\
-float tAs=(1.-S(.152,.166,max(vColor.r,max(vColor.g,vColor.b))+uRoadAge*(.014*(tMi-.5)+.012*(tMs-.5))))*step(vColor.r,vColor.b),uF=tU*(1.-S(.03,.12,length(fwidth(vTrL.xz)))),uG=trN(r03(vTrL.xz,7.3,1024.))*.6+trN(r03(vTrL.xz,23.1,1024.)+5.3)*.4,uSt=S(.55,.8,trFL(vTrL.xz,.41,vec2(2.3)));\
+float tAs=(1.-S(.152,.166,max(vColor.r,max(vColor.g,vColor.b))+uRoadAge*(.014*(tMi-.5)+.012*(tMs-.5))))*step(vColor.r,vColor.b),uF=tU*(1.-S(.03,.12,length(fwidth(vTrL.xz))));\
 vec2 uQ=r03(vTrL.xz,1./vec2(3.,1.5),1024.);
 vec2 lotFoot=max(fwidth(vTrL.xz),vec2(.0001));
 float uFw=length(lotFoot);
-tB*=mix(1.,(.9+.2*uG)*(1.-.12*uSt)*(1.-tAs*.14*S(.62,.9,uG)),uF);
+if(uF>0.){
+  float uG=trN(r03(vTrL.xz,7.3,1024.))*.6+trN(r03(vTrL.xz,23.1,1024.)+5.3)*.4,uSt=S(.55,.8,trFL(vTrL.xz,.41,vec2(2.3)));
+  tB*=mix(1.,(.9+.2*uG)*(1.-.12*uSt)*(1.-tAs*.14*S(.62,.9,uG)),uF);
+}
 vec2 stUv=vTrL.xz*vec2(.5,-.5),stDx=dFdx(stUv),stDy=dFdy(stUv);
 lotAsphalt=tAs;
 // Land without houses, such as depots and storage yards: old asphalt and gravel in ragged fields, with the
@@ -215,16 +221,31 @@ tB=mix(tB,vec3(.6,.6,.56),pL);\
 float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,kB=S(-.23,-.17,kD)*(1.-S(-.05,-.01,kD))*(1.-S(.06,.16,kP))*tGs*tU;\
 tB=mix(tB,vec3(.27,.265,.25)*(.9+.12*tMi)*(.96+.08*tMc),kB);\
 }\
-float tRk=max(max((1.-S(.72,.9,tN.y+(tMc-.5)*.07))*(1.-tU),(1.-S(.58,.74,tN.y+(tMc-.5)*.05))*tU)*(1.-w0)*(1.-tFd),(1.-S(.86,.945,tN.y))*S(.58,.78,tMc)*tG*.65),tSt=.5+.5*sin(vTrW.y*1.15+trFL(vTrL.xz,.09,vec2(0.))*5.2),tCk=S(.04,.18,abs(trN(r03(vTrL.xz,.28,1024.)+vec2(vTrW.y*.14,-vTrW.y*.11))-.5));\
+float tRk=max(max((1.-S(.72,.9,tN.y+(tMc-.5)*.07))*(1.-tU),(1.-S(.58,.74,tN.y+(tMc-.5)*.05))*tU)*(1.-w0)*(1.-tFd),(1.-S(.86,.945,tN.y))*S(.58,.78,tMc)*tG*.65);\
 float gAlt=S(65.,118.,vTrW.y),gHi=S(210.,430.,vTrW.y),gM=gAlt*(1.-S(.91,.94,tN.y))*(1.-w0)*(1.-tFd)*clamp(max(1.-S(.71,.885,tN.y+(tMc-.5)*.07),(1.-S(.82,.915,tN.y+(tMc-.5)*.045))*S(.42,.74,tMc+gHi*.3)),0.,1.);\
-float gEx=trFL(vTrL.xz,.055,vec2(vec2(vTrW.y*.025,-vTrW.y*.02))),gBn=.5+.5*sin(vTrW.y*.65+gEx*6.8+trN(r03(vTrL.xz,.16,1024.))*2.4),gGr=trN(r03(vTrL.xz,1.35,1024.)+vec2(vTrW.y*.9,-vTrW.y*.7))*.58+trN(r03(vTrL.xz,4.6,1024.)+vec2(-vTrW.y*2.4,vTrW.y*1.9))*.42;\
-float gJw=vTrW.y*.42+trFL(vTrL.xz,.08,vec2(0.))*2.1,gJf=fract(gJw),gJn=(1.-S(.015,.085,abs(gJf-.5)))*(.4+.6*S(.25,.7,gEx)),gFr=1.-S(.018,.095,abs(trN(r03(vTrL.xz,.32,1024.)+vec2(vTrW.y*.22,-vTrW.y*.18))-.5)),gCr2=1.-S(.02,.1,abs(trN(r03(vTrL.xz,.92,1024.)+vec2(-vTrW.y*.65,vTrW.y*.52))-.5));\
 // Seoul's low wooded hills keep their trees on steep ground too (seoulRock in src/streamer.js), so rock needs a cliff there.
 float woodLow=(1.-S(240.,430.,vTrW.y))*(1.-S(15500.,17500.,max(abs(vTrW.x),abs(vTrW.z))))*clamp((length(vTrW.xz+vec2(1800.,2050.))-800.)/300.,0.,1.);
 float tFs=mix(1.,max(1.-S(mix(.6,.34,woodLow),mix(.76,.48,woodLow),tN.y+(tMc-.5)*.08),S(mix(210.,240.,woodLow),430.,vTrW.y)),tFm);
 gM*=tFs;\
 tRk*=tFs;\
-float gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+trN(r03(vTrL.xz,.95,1024.)+vec2(vTrW.y*.035,vTrW.y*.025))*.35)*(1.-S(.84,.915,tN.y)),gMs=S(.02,.24,gM)*(1.-S(.32,.68,gM))*(.45+.55*tG)*(.5+.5*tMs),gLdg=gM*S(.56,.88,tN.y)*S(.04,.16,gJf)*(1.-S(.2,.38,gJf)),trSn=uSnow*(1.-w0)*clamp(S(.45,.88,tN.y+(tMc-.5)*.14)*(1.-max(tRk,gM)*.88)*(.75+.25*tMs)+gLdg*.72,0.,1.);\
+// The grain of rock is worked out only where rock shows: flat city ground has none.
+float tSt=.5,tCk=1.,gEx=.5,gBn=.5,gGr=.5,gJw=0.,gJf=0.,gJn=0.,gFr=0.,gCr2=0.,gRn=0.;
+if(tRk>0.){
+  tSt=.5+.5*sin(vTrW.y*1.15+trFL(vTrL.xz,.09,vec2(0.))*5.2);
+  tCk=S(.04,.18,abs(trN(r03(vTrL.xz,.28,1024.)+vec2(vTrW.y*.14,-vTrW.y*.11))-.5));
+}
+if(max(gM,tRk)>0.){
+  gEx=trFL(vTrL.xz,.055,vec2(vec2(vTrW.y*.025,-vTrW.y*.02)));
+  gBn=.5+.5*sin(vTrW.y*.65+gEx*6.8+trN(r03(vTrL.xz,.16,1024.))*2.4);
+  gGr=trN(r03(vTrL.xz,1.35,1024.)+vec2(vTrW.y*.9,-vTrW.y*.7))*.58+trN(r03(vTrL.xz,4.6,1024.)+vec2(-vTrW.y*2.4,vTrW.y*1.9))*.42;
+  gJw=vTrW.y*.42+trFL(vTrL.xz,.08,vec2(0.))*2.1;
+  gJf=fract(gJw);
+  gJn=(1.-S(.015,.085,abs(gJf-.5)))*(.4+.6*S(.25,.7,gEx));
+  gFr=1.-S(.018,.095,abs(trN(r03(vTrL.xz,.32,1024.)+vec2(vTrW.y*.22,-vTrW.y*.18))-.5));
+  gCr2=1.-S(.02,.1,abs(trN(r03(vTrL.xz,.92,1024.)+vec2(-vTrW.y*.65,vTrW.y*.52))-.5));
+  gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+trN(r03(vTrL.xz,.95,1024.)+vec2(vTrW.y*.035,vTrW.y*.025))*.35)*(1.-S(.84,.915,tN.y));
+}
+float gMs=S(.02,.24,gM)*(1.-S(.32,.68,gM))*(.45+.55*tG)*(.5+.5*tMs),gLdg=gM*S(.56,.88,tN.y)*S(.04,.16,gJf)*(1.-S(.2,.38,gJf)),trSn=uSnow*(1.-w0)*clamp(S(.45,.88,tN.y+(tMc-.5)*.14)*(1.-max(tRk,gM)*.88)*(.75+.25*tMs)+gLdg*.72,0.,1.);\
 /* wood */
 // Trees hold and shade the snow of the cold heights: patches on the floor, whole cover only while it snows.
 trSn*=mix(1.,.12+.6*S(.5,.7,tMs*.6+tCn*.4),tFm*(1.-uSnow));

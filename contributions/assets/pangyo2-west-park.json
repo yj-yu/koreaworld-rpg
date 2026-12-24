@@ -1,0 +1,19 @@
+{
+  "id": "pangyo2-west-park",
+  "kind": "landmark",
+  "name": "Pangyo 2nd Techno Valley, West Geumto-ro (제2판교 금토로 서쪽)",
+  "files": [
+    "models/heroes/pangyo2-west-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0870241,
+    37.4052562
+  ],
+  "notes": "Offices of the Pangyo 2nd Techno Valley. Daou and PSK on mapped outlines (OpenStreetMap, ODbL), the rest on plans read from the official layout map, 3 to 10 m off. Storey counts of Ten X Tower, Station J, Daou and PSK are published. That Station J is the building north of Ten X Tower is an estimate. Facades of these four follow published photographs and a rendering, looked at but not copied. Height and walls of the two small blocks, storey heights, ground levels and lights are estimated. No logos or tenant signs."
+}

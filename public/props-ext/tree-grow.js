@@ -21,6 +21,16 @@ export const LEVELS = {
   block: { cut: .021, least: .024, slack: .12, sides: r => r > .1 ? 5 : 3, nth: 3, grown: 1.5, folded: false, roots: [-.2, .02, .3] },
 };
 
+// A bare crown hides nothing: a branch that is left out leaves its twigs hanging in the air. So in winter the far levels keep their thin
+// branches (least: thinnest first point of a branch drawn at all), let them run out to a point, and set every twig card on drawn wood (join).
+// Fewer cards pay for the wood. Levels in leaf are not touched.
+export const BARE = {
+  close: { ...LEVELS.close, least: .0062, join: true },
+  street: { ...LEVELS.street, cut: .0045, join: true, point: true },
+  avenue: { ...LEVELS.avenue, cut: .0048, from: .0062, least: .0095, slack: .06, join: true, point: true },
+  block: { ...LEVELS.block, cut: .0055, from: .0095, least: .016, slack: .16, nth: 4, join: true, point: true },
+};
+
 export function readTrees(bytes) {
   const n = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true);
   return {
@@ -60,11 +70,12 @@ function thin(p, count, slack, keep) {
 // sprays keep 0 to 1 across the card (v = 0 at the stem) with leaf, bare (atlas cells), order (u8, when the card drops its leaves) and
 // inner (1 on the shaded twigs inside the crown).
 export function growTree({ body }, head, level) {
-  const wood = growWood(body, head, level), sprays = growSprays(body, head, level);
+  const bones = level.join ? [] : null, wood = growWood(body, head, level, bones), sprays = growSprays(body, head, level, bones);
   return { wood, sprays };
 }
 
-function growWood(body, head, L) {
+// bones collects the axes of the drawn branches as straight pieces: x, y, z of both ends
+function growWood(body, head, L, bones) {
   const position = [], normal = [], uv = [], shade = [], index = [];
   const p = new Float64Array(2000), keep = new Uint8Array(400);
   let at = head.woodAt;
@@ -77,15 +88,15 @@ function growWood(body, head, L) {
     }
     let n = count;
     while (n > 1 && p[(n - 1) * 5 + 3] < L.cut) n--;
-    if (n < 2) continue;
+    if (n < 2 || c && p[3] < L.from) continue;
     const trunk = c === 0, girth = p[8], sides = L.sides(trunk ? 1 : girth);
     const around = Math.max(1, Math.round(2 * Math.PI * girth / TILE));
     thin(p, n, L.slack * (girth > .03 ? 1 : 3), keep);
 
     // side vector carried along the branch, so the bark does not twist
     let sx = 1, sy = 0, sz = 0, v = chance(c, 3) * 7, px = 0, py = 0, pz = 0, first = true, ring = -1;
-    const cut = (x, y, z, r, light, dx, dy, dz) => {
-      if (!first) v += Math.hypot(x - px, y - py, z - pz) / TILE;
+    const cut = (x, y, z, r, light, dx, dy, dz, end) => {
+      if (!first) { v += Math.hypot(x - px, y - py, z - pz) / TILE; bones?.push(px, py, pz, x, y, z); }
       px = x; py = y; pz = z; first = false;
       let along = sx * dx + sy * dy + sz * dz;
       if (Math.abs(along) > .95) { sx = 0; sy = 1; sz = 0; along = dy; }
@@ -106,7 +117,8 @@ function growWood(body, head, L) {
       }
       if (ring >= 0) for (let i = 0; i < sides; i++) {
         const lo = ring + i, hi = base + i;
-        index.push(lo, hi + 1, hi, lo, lo + 1, hi + 1);
+        if (!end) index.push(lo, hi + 1, hi);
+        index.push(lo, lo + 1, hi + 1);
       }
       ring = base;
     };
@@ -132,27 +144,46 @@ function growWood(body, head, L) {
       const a = (i ? last : 0) * 5, b = (next < n ? next : i) * 5, o = i * 5;
       const len = Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]) || 1;
       cut(p[o], p[o + 1], p[o + 2], n < count && i === n - 1 ? L.least * .7 : p[o + 3], p[o + 4],
-        (p[b] - p[a]) / len, (p[b + 1] - p[a + 1]) / len, (p[b + 2] - p[a + 2]) / len);
+        (p[b] - p[a]) / len, (p[b + 1] - p[a + 1]) / len, (p[b + 2] - p[a + 2]) / len, L.point && !trunk && i === n - 1);
       last = i;
     }
   }
   return pack(position, normal, uv, shade, index);
 }
 
-function growSprays(body, head, L) {
+// The nearest point to x, y, z on the drawn branches.
+function nearest(bones, x, y, z, out) {
+  let best = Infinity;
+  for (let i = 0; i < bones.length; i += 6) {
+    const px = bones[i], py = bones[i + 1], pz = bones[i + 2], dx = bones[i + 3] - px, dy = bones[i + 4] - py, dz = bones[i + 5] - pz;
+    const t = Math.min(1, Math.max(0, ((x - px) * dx + (y - py) * dy + (z - pz) * dz) / (dx * dx + dy * dy + dz * dz || 1e-9)));
+    const qx = px + dx * t, qy = py + dy * t, qz = pz + dz * t, d = (x - qx) ** 2 + (y - qy) ** 2 + (z - qz) ** 2;
+    if (d < best) { best = d; out[0] = qx; out[1] = qy; out[2] = qz; }
+  }
+  return Math.sqrt(best);
+}
+
+function growSprays(body, head, L, bones) {
   const grown = 1 + (L.grown - 1) * Math.min(1, head.high / 13); // a wider card shows more on a small tree
-  const position = [], normal = [], uv = [], shade = [], index = [], leaf = [], bare = [], order = [], inner = [];
+  const position = [], normal = [], uv = [], shade = [], index = [], leaf = [], bare = [], order = [], inner = [], foot = [0, 0, 0];
   for (let s = 0; s < head.sprays; s++) {
     if (s % L.nth) continue;
     const at = head.spraysAt + s * SPRAY, dir = i => body.getInt8(at + i) / 127, byte = i => body.getUint8(at + i);
-    const x = body.getInt16(at, true) / UNIT, y = body.getInt16(at + 2, true) / UNIT, z = body.getInt16(at + 4, true) / UNIT;
-    const ax = dir(6), ay = dir(7), az = dir(8), fx = dir(9), fy = dir(10), fz = dir(11); // along the stem, out of the card
+    let x = body.getInt16(at, true) / UNIT, y = body.getInt16(at + 2, true) / UNIT, z = body.getInt16(at + 4, true) / UNIT;
+    let ax = dir(6), ay = dir(7), az = dir(8), fx = dir(9), fy = dir(10), fz = dir(11), size = byte(15) / 150 * grown; const wide = size; // along the stem, out of the card
+    // the tip stays, so the crown keeps its outline, and the stem reaches back to the wood
+    if (bones && nearest(bones, x, y, z, foot) > .004) {
+      ax = x + ax * size - foot[0]; ay = y + ay * size - foot[1]; az = z + az * size - foot[2];
+      const long = Math.hypot(ax, ay, az) || 1; ax /= long; ay /= long; az /= long; [x, y, z] = foot;
+      const lean = fx * ax + fy * ay + fz * az; fx -= ax * lean; fy -= ay * lean; fz -= az * lean;
+      const m = Math.hypot(fx, fy, fz) || 1; fx /= m; fy /= m; fz /= m; size = long;
+    }
     const wx = ay * fz - az * fy, wy = az * fx - ax * fz, wz = ax * fy - ay * fx;           // across the card
-    const size = byte(15) / 150 * grown, sky = byte(20) / 255, turn = Math.floor(chance(s, 11) * 255);
+    const sky = byte(20) / 255, turn = Math.floor(chance(s, 11) * 255);
     const flip = chance(s, 9) < .5, columns = L.folded ? 2 : 1, base = position.length / 3;
     const fold = L.folded ? (chance(s, 13) - .5) * .7 : 0, bend = L.folded ? (chance(s, 17) - .5) * .3 : 0;
     for (let row = 0; row < 2; row++) for (let i = 0; i <= columns; i++) {
-      const u = i / columns, w = (u - .5) * size, out = (Math.abs(u - .5) * fold + row * bend) * size, up = row * size;
+      const u = i / columns, w = (u - .5) * wide, out = (Math.abs(u - .5) * fold + row * bend) * size, up = row * size;
       position.push(x + wx * w + fx * out + ax * up, y + wy * w + fy * out + ay * up, z + wz * w + fz * out + az * up);
       normal.push(body.getInt8(at + 12), body.getInt8(at + 13), body.getInt8(at + 14), 0);
       uv.push(flip ? 1 - u : u, row);

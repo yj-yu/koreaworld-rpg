@@ -49,7 +49,7 @@ import { hypot as Mh } from './hyp.js';
 import { carWet } from './fleet/exterior.js';
 
 import { chunkSpecies } from './tree-species.js';
-import { midTreeGeometry } from './tree-distance.js';
+import { crownMap, midTreeGeometry, sprayVertices, LEAF_F, PINE_F, TWIG_F } from './tree-distance.js';
 import { treeInstances, treePacker } from './tree-shadows.js';
 import { fitTreesToWalls, clearOfSignals } from './tree-walls.js';
 import { treeSeason, seasonTint, cherryBloom, CHERRY_SHARE } from './season.js';
@@ -1852,28 +1852,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const tGeos = Object.fromEntries(UI.tGeo.map(([k, sp, a, b, c, d, e, ty, r, gv, bv]) => [k, colGeo((sp ? new THREE.SphereGeometry(a, b, c) : new THREE.CylinderGeometry(a, b, c, d, e)).translate(0, ty, 0), r, gv, bv, 0, 1)]));
   for (const k of ['gink', 'plan', 'chry']) { tGeos[k + 'C'] = tGeos.zelkC; tGeos[k + 'T'] = tGeos.zelkT; }
   tGeos.farC = midTreeGeometry();
-  mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: pTex, alphaTest: .17 }), 'far-tree-sway', swayV);
   tGeos.farZ = midTreeGeometry('zelkova');
   tGeos.farG = midTreeGeometry('ginkgo');
+  // Distant crowns have a picture of their own, whole and round. The branch cards of the near trees read as one giant leaf each from afar.
+  const cTex = crownMap(mkCv, szn.k === 'bare');
+  pbrTexs.push(cTex); zeroHitch?.initTexture?.(cTex);
   const farBare = msaa && szn.k === 'bare';
-  mats.farLeaf = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: lTex, alphaTest: .12, side: THREE.DoubleSide }), 'far-tree-leaf', s => {
-    swayV(s, true);
-    // Retain variation across petals instead of painting a solid fan.
-    s.fragmentShader = s.fragmentShader.replace(BLOOM_F,
-      'vec3 leaves=diffuseColor.rgb;' + BLOOM_F +
-      'diffuseColor.rgb=mix(leaves,diffuseColor.rgb,clamp(.12+leaves.g*4.,0.,1.));' +
-      // Bare December crowns seen from afar are grey-brown twigs against the
-      // light, not black. Near crowns get this from their pale twig tips.
-      (szn.k === 'bare' ? 'diffuseColor.rgb=mix(diffuseColor.rgb*2.1,vec3(.14,.117,.097),.6);'
-        // Hillsides in autumn mix russet oaks with a few golden crowns.
-        : szn.k === 'autumn' ? 'diffuseColor.rgb*=mix(vec3(.5,.4,.36),vec3(1.),vCh);' : ''));
-    // UV zero marks the trunk. Keep it opaque and independent of
-    // the leaf atlas, season tint, blossom and autumn colour.
-    s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>',
-      'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb,1.);\n' + (farBare ? 'diffuseColor.a=clamp((diffuseColor.a-.03)*3.6,0.,.75);if(diffuseColor.a<=uTwigCut*1.25)discard;' : '#include <alphatest_fragment>'));
-    // The canopy colours are those of leaves. Bare twigs seen from afar are a thin grey-brown haze, not a black clump.
+  // V zero marks the trunk. Keep it opaque and independent of the leaf atlas, season tint, blossom and autumn colour.
+  const SNOW_AT = 'if(uSnow+uSnowL.y>0.){', farBark = 'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb,1.);\n';
+  mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: cTex, alphaTest: .2 }), 'far-tree-sway', s => {
+    swayV(s); sprayVertices(s);
+    s.fragmentShader = s.fragmentShader.replace(SNOW_AT, PINE_F + SNOW_AT).replace('#include <alphatest_fragment>', farBark + '#include <alphatest_fragment>');
+  });
+  mats.farLeaf = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: cTex, alphaTest: .2 }), 'far-tree-leaf', s => {
+    swayV(s, true); sprayVertices(s);
+    // Cherries among them blossom in April. Their autumn red is part of the mix in LEAF_F.
+    s.fragmentShader = s.fragmentShader.replace(SNOW_AT, (szn.k === 'bare' ? 'vec4 raw0=texture2D(map,vMapUv);' + TWIG_F : LEAF_F) + SNOW_AT)
+      .replace(BLOOM_F, BLOOM_F.slice(0, BLOOM_F.indexOf(';') + 1))
+      // Twigs seen from afar are a thin grey-brown haze, not a black clump.
+      .replace('#include <alphatest_fragment>', farBark + (farBare ? 'diffuseColor.a=clamp((diffuseColor.a-.03)*1.9,0.,.72);if(vMapUv.y==0.)diffuseColor.a=1.;if(diffuseColor.a<=uTwigCut*1.25)discard;' : '#include <alphatest_fragment>'));
     if (farBare) { s.uniforms.uTwigCut = cityLight.uTwigCut; s.fragmentShader = 'uniform float uTwigCut;\n' + s.fragmentShader; }
-    if (szn.k === 'bare') s.fragmentShader = s.fragmentShader.replace(SNOW_F, 'if(vMapUv.y>0.)diffuseColor.rgb=vec3(.105,.085,.07)*(.75+vColor.g*1.6);' + SNOW_F);
   });
   if (farBare) mats.farLeaf.alphaToCoverage = true;
   mats.farLeaf.color = mats.tree1.color; mats.trunk.userData.near = treeNear; mats.trunk.userData.season = () => szn;

@@ -73,4 +73,44 @@ assert.ok(slope(.8) - slope(0) > .015, 'missing raked glazing frame');
 const deck = below(4, 208, -9);
 assert.ok(!lit(deck) && Math.abs(deck.point.y - 201.42) < .015, 'roof deck');
 assert.ok(lit(cast(4, 201, -28, 0, 0, 1)), 'crown fascia');
+
+// Three separate canopies face Teheran-ro. Probe the raised folds and
+// the glass between them, from outside the suspended cables.
+for (const bay of [-13.4, 0, 13.4]) {
+  const y0 = 9.57;
+  const pane = h => -27.70-(h-.40)*2.30/2.02;
+  const front = (u, h) => cast(bay+u, y0+h, -36, 0, 0, 1);
+  for (const u of [-5.19, -1.775, 1.775, 5.19]) {
+    for (const h of [1.03, 1.62, 2.23]) {
+      const nose = front(u, h);
+      assert.ok(!lit(nose) && Math.abs(nose.point.z-pane(h)+.14) < .015, 'open screen rib');
+      for (const off of [-.025, .025]) {
+        const flank = front(u+off, h);
+        assert.ok(Math.abs(flank.point.z-nose.point.z-.042) < .015, 'flat or missing fold');
+      }
+    }
+    const cap = below(bay+u, y0+2.8, pane(2.42)-.095);
+    assert.ok(Math.abs(cap.point.y-y0-2.42) < .009, 'uncapped rib');
+  }
+  for (const u of [-3.55, 0, 3.55]) {
+    for (const h of [1.26, 1.94]) {
+      const blade = front(u, h+.04);
+      assert.ok(!lit(blade) && Math.abs(blade.point.z-pane(h)+.102) < .009, 'canopy blade');
+      const fold = cast(bay+u, y0+h-.15, pane(h)-.05, 0, 1, 0);
+      assert.ok(Math.abs(fold.point.y-y0-h) < .009, 'open blade underside');
+    }
+    assert.ok(Math.abs(front(u, 1.62).point.z-pane(1.62)) < .009, 'lost inclined glazing');
+    const edge = front(u, .392);
+    assert.ok(Math.abs(edge.point.z+32.964) < .009, 'canopy leading edge');
+  }
+  // A person across the road should see the upper blade above the eave.
+  const eye = ground(bay, -60)+1.65;
+  const view = new Vector3(0, y0+1.98-eye, 60+pane(1.94)-.102).normalize();
+  const seen = cast(bay, eye, -60, 0, view.y, view.z);
+  assert.ok(Math.abs(seen.point.z-pane(1.94)+.102) < .009, 'blade concealed from the street');
+  for (const u of [-4.30, -.86, .86, 4.30]) {
+    const lamp = cast(bay+u, y0-.4, -32.21, 0, 1, 0);
+    assert.ok(lit(lamp) && Math.abs(lamp.point.y-y0-.285) < .009, 'blocked canopy light');
+  }
+}
 console.log({ id, doors, maxRise });

@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-convention-center-2",
+  "kind": "landmark",
+  "name": "Daejeon Convention Center Exhibition Hall 2 (대전컨벤션센터 제2전시장)",
+  "files": [
+    "models/heroes/daejeon-convention-center-2.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.389482,
+    36.375329
+  ],
+  "notes": "On the mapped outline (16,239 m2) west of the first hall. Documented: opened 2022 on the former trade exhibition hall site, 2 basement and 3 upper floors, 49,754 m2 floor area, 10,151 m2 exhibition hall on the first floor for 8,000 people, meeting rooms on the third floor (https://kpinews.kr/newsView/179548367153235&dt=m, https://en.wikipedia.org/wiki/Daejeon_Convention_Center). Roof edges, the five solar blocks, the blue grey south roof and its sunken court were compared with satellite imagery. The river front was compared with a public photograph taken from Expo Bridge (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8c72ba7d-f361-4464-b720-b7140f94ca8f), which confirms the teal glass wall on a beige base, the open colonnade above it, pale side walls with a strip of green glass and the thin roof that sweeps up to the front. Estimated: height, number of columns, other sides, what stands in the court, entrance, docks, stairs, colours, sign and night lighting. No imagery or logos."
+}

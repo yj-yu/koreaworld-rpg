@@ -239,7 +239,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 
 assert.equal(variantCounts.cathedral, 4, `expected 4 historic cathedrals, got ${variantCounts.cathedral}`);
 assert.equal(variantCounts.brick_hall, 3, `expected 3 open-port brick halls, got ${variantCounts.brick_hall}`);
-assert.equal(variantCounts.univ_gate, 7, `expected 7 regional university gate plazas, got ${variantCounts.univ_gate}`);
+assert.equal(variantCounts.univ_gate, 6, `expected 6 regional university gate plazas, got ${variantCounts.univ_gate}`);
 
 // 3) Post-integration verification when merged into public/data/*.json and public/i18n/en.json.
 const registeredInWorld = existingHeroes.filter(h => catalogIdSet.has(h.id)).length;

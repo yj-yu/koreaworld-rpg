@@ -10,7 +10,7 @@ export const KINDS = {
   texture:  { dir: 'textures',      maxBytes: 256 * 1024,  maxTexPx: 1024 },
 };
 // Airport terminals are single buildings longer than a landmark may otherwise be.
-const LONG_LANDMARK = /(?:^|\/)incheon-airport-t1(?:\.glb)?$/, LONG_EXTENT = 1200;
+const LONG_LANDMARK = /(?:^|\/)incheon-airport-t[12](?:\.glb)?$/, LONG_EXTENT = 1200;
 export const LICENSES = ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'MIT'];
 // The game's GLTFLoader is trimmed (scripts/vite-gltf-lean.mjs): no Draco, Meshopt or KTX2 decoder, and most material
 // extensions are stripped. These four are kept. Others still load, but their effect is dropped (warning); decoders are errors.

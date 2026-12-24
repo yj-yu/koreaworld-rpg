@@ -211,7 +211,7 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
     }
     diffuseColor.rgb=mix(diffuseColor.rgb,finishColor,stMix*(1.-.30*wSp));
   }
-  if(stBase<3.6){
+  if(stBase<3.6&&stMix>.001){
     vec2 q=vec2(stFacade.x*.25,stBase*.25);
     float patina=trH(vec2(mod(floor(q.x),2048.)*.703125,13.+stAxis.x*31.));
     float mark=10.+floor(patina*6.);

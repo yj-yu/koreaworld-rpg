@@ -3,13 +3,17 @@
 //   between the foot collar and the first band (0.85 to 1.65 m), wrapped around the post.
 //   Which poles carry what (about 45 % of posts, one to three pieces each), the designs and heights are estimates. All text is made up
 //   and generic: no brand, business name or phone number.
-//   Where: on the streetlight posts the game places (__game.streetlights.lamps, post radius from the shared pole profile: 0.17 m at the
-//   foot tapering to 0.07 m at 10 m). Drawing: one instanced curved strip with a small canvas atlas (+1 draw call within R m).
+//   Where: on the streetlight posts the game places (__game.streetlights.lamps), on the shaft of the lamp model (app-ext/road-models.js
+//   lampRadius), and not over its service hatch, which stands out from the shaft on the pavement side. Drawing: one instanced curved strip with a small canvas atlas (+1 draw call within R m).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
+import { lampRadius } from '../app-ext/road-models.js';
+import { wearProp } from '../app-ext/prop-wear.js';
 const R = 160, MAX = 900, CELLS = 8, P_POLE = .45;
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-// post radius at height y above its foot (shared pole profile: 0.17 m at the foot, 0.07 m at 10 m)
-export const postR = y => .17 - .01 * y;
+export const postR = lampRadius;
+const ARC = 1.5, CLEAR = 1.4; // a bill spans 1.5 rad (13 cm on the shaft); its middle stays 1.4 rad from the middle of the hatch
+// lamp yaw -> where a bill goes for its share u (0..1) of the free part of the shaft; the hatch is on the model's -X side
+export const billAngle = (yaw, u) => yaw - Math.PI / 2 + CLEAR + u * (Math.PI * 2 - 2 * CLEAR);
 // pieces on one post: [cell, y (centre), height, width (m), angle around the post]
 export function piecesOf(seed) {
   const r = k => hash(seed, 500 + k);
@@ -51,15 +55,16 @@ export function createPoleStickers({ THREE }, scene) {
     if (mesh) return true;
     const cv = document.createElement('canvas'); if (!drawStickerAtlas(cv)) return false;
     tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    // unit strip: radius 1, height 1, a 1 radian arc centred on +z (about 0.15 m wide on the post); the instance scales x/z by the post
+    // unit strip: radius 1, height 1, an ARC wide strip centred on +z; the instance scales x/z by the post
     //   radius and y by the piece height, and turns it to its angle. Instance colour r picks the atlas cell.
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true, -.5, 1);
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true, -ARC / 2, ARC);
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: .1, roughness: .78, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     mat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING_COLOR\nfloat pc=floor(instanceColor.r*8.+.5);vMapUv=(vec2(mod(pc,4.),1.-floor(pc/4.))+uv)/vec2(4.,2.);\n#endif');
       s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '');
     };
     mat.customProgramCacheKey = () => 'pole-stickers-v1';
+    wearProp(mat, { plain: true, foot: false, rust: false, amount: .7 }); // and the street light after dark: they were black on a lit post
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'pole-stickers'; mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true;
     mesh.setColorAt(0, col.setRGB(0, 0, 0));
     return true;
@@ -70,10 +75,11 @@ export function createPoleStickers({ THREE }, scene) {
     let n = 0;
     for (const p of lamps) {
       if ((p.x - px) ** 2 + (p.z - pz) ** 2 > R * R || !Number.isFinite(p.y)) continue;
+      let layer = 0;
       for (const [cell, y, h, , a] of piecesOf(Math.round(p.x * 10) * 7919 + Math.round(p.z * 10))) {
         if (n >= MAX) break;
-        const r = postR(y) + .004;
-        o3.position.set(p.x, p.y + y, p.z); o3.rotation.set(0, a, 0); o3.scale.set(r, h, r); o3.updateMatrix();
+        const r = postR(y) + .003 + layer++ * .0015;
+        o3.position.set(p.x, p.y + y, p.z); o3.rotation.set(0, billAngle(p.yaw, a / (Math.PI * 2)), 0); o3.scale.set(r, h, r); o3.updateMatrix();
         mesh.setMatrixAt(n, o3.matrix); mesh.setColorAt(n++, col.setRGB(cell / CELLS, 0, 0));
       }
     }

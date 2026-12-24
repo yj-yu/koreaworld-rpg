@@ -12,7 +12,7 @@ import { dropHidden, simplifyGlb } from '../lib/drop-hidden.mjs';
 import { detailLast, oneDraw } from '../lib/one-draw.mjs';
 import { watermarkFile } from '../watermark-assets.mjs';
 
-const HALLS = ['incheon-airport-t1'];
+const HALLS = ['incheon-airport-t1', 'incheon-airport-t2'];
 process.chdir(path.resolve(import.meta.dirname, '../..'));
 const args = process.argv.slice(2), packOnly = args.includes('--pack-only');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);

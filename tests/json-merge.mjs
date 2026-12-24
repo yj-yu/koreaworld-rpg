@@ -33,4 +33,13 @@ for (const group of GENERATED) {
   }
 }
 assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('public/chunks/manifest.json') && !groupOf('public/project/img/city-bus.png'));
+// A base that git merged itself can carry conflict marks. That is a conflict, not a crash, whichever side it is.
+{
+  const good = '{\n  "a": 1\n}\n', bad = '<<<<<<<<< Temporary merge branch 1\n{\n  "a": 1\n}\n=========\n';
+  for (const sides of [[bad, good, good], [good, bad, good], [good, good, bad]]) {
+    const result = mergeJsonText(...sides);
+    assert.equal(result.conflicts.length, 1);
+    assert.equal(result.text, undefined);
+  }
+}
 console.log('[PASS] json merge');

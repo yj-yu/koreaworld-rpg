@@ -180,7 +180,7 @@ sites['daejeon-government-complex'] = async () => {
   lattice(-8.9, -4.2, 65, 84.5, 9.8, 1, 8); lattice(4.2, 8.9, 65, 84.5, 9.8, 1, 8);
   box(b, -4.2, 4.2, 61, 84.5, 9.3, 9.75, '#3a4248', { bucket: GLASS, bottom: true }); for (let i = 0; i <= 6; i++) box(b, -4.2, 4.2, 61 + i * 3.85, 61.3 + i * 3.85, 9.6, 9.95, frame);
   doors(b, -6, 6, 42.5, 3);
-  await finishSite(b, { id: 'daejeon-government-complex',
+  await finishSite(b, { id: 'daejeon-government-complex', near: 1400,
     farShapes: [[-40.5, -43], [39.6, -42], [-40, 41.7], [40.7, 42.4]].map(([x, z]) => farBox(x, z, 43, 41, -2, 92, '#a9a69c', 0, Math.PI / 4)), name: '정부대전청사', en: 'Government Complex Daejeon', gu: '대전 서구', enGu: 'Seo-gu, Daejeon',
     lat: 36.361268, lon: 127.384903, ry: 0, footprint: [[-41, -75], [-24, -59.5], [23, -59.5], [41, -75], [73, -42], [59.5, -27], [59.5, 27], [73, 43], [41, 75], [28, 66.5], [10, 66.5], [10, 86], [-10, 86], [-10, 66.5], [-28, 66.5], [-41, 75], [-73, 41], [-59.5, 27], [-59.5, -27], [-73, -43]],
     coll: [...T.map(P => ({ pts: pts(P), h: 90 })), { pts: pts(hall), h: 21 }], notes: 'The four towers stand on their mapped outlines, turned 45 degrees to the streets. The eight-sided hall, its dark glass roof, the open frames in the gaps, the south canopy and the crowns of the towers follow a comparison of position and outline with satellite imagery. Four main buildings of 20 floors, completed in December 1997: https://en.wikipedia.org/wiki/Government_Complex,_Daejeon. About 90 m is the height of the map data. Height of the hall and frames, size of the window grid, wall colour and entrances are estimates. No emblems.' });

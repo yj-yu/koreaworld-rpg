@@ -25,7 +25,7 @@ const SUN = 29, FAR = 28, SLICE_MS = 3, MIN_VERTS = 256, CHECK = 30, WIDE = 150,
 // Large batches used to upload up to 11 MB in one bufferData during the
 // shadow pass. Keep the previous casters live while uploading the replacement.
 const SLICE_BYTES = 1024 * 1024;
-function* stage(gl, geo, attr, target) {
+export function* stage(gl, geo, attr, target) {
   const data = attr.array;
   if (data.byteLength <= SLICE_BYTES || gl.isContextLost()) return;
   const buffer = gl.createBuffer();
@@ -71,13 +71,16 @@ function* stage(gl, geo, attr, target) {
   };
 }
 
+// Checking an unchanged batch every 30 frames only needs the lengths.
+const hasData = a => globalThis.__koopRest?.hasData?.(a) ?? a.array.length > 0;
+
 function usable(o) {
   const m = o.material;
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || o.morphTargetInfluences) return false;
   if (Array.isArray(m) || !m || o.customDepthMaterial || o.customDistanceMaterial || (o.userData.lmMove || 0) > 1) return false;
   if (m.alphaTest > 0 || m.alphaMap || m.displacementMap || m.clippingPlanes?.length || m.alphaToCoverage) return false;
   const g = o.geometry, p = g?.attributes?.position;
-  return !!p && p.count >= MIN_VERTS && p.array.length > 0 && (!g.index || g.index.array.length > 0) && g.drawRange.start === 0 && (g.drawRange.count === Infinity || !!o.userData.standardVerts);
+  return !!p && p.count >= MIN_VERTS && hasData(p) && (!g.index || hasData(g.index)) && g.drawRange.start === 0 && (g.drawRange.count === Infinity || !!o.userData.standardVerts);
 }
 // Points and indices of a part that cast: all, or the standard part when fine parts follow it (nearStrips in landmark-ground.js)
 const points = o => o.userData.standardVerts || o.geometry.attributes.position.count;
@@ -127,6 +130,18 @@ export function createLmShadow({ THREE, scene, renderer }) {
   }
 
   function* build(list) {
+    // Keep the previous casters active until the positions and indices for
+    // the replacement are readable. Normals and UVs are not used here.
+    const rest = globalThis.__koopRest;
+    if (rest) {
+      const pending = [];
+      for (const { geometry: g } of list) rest.whole({ attributes: { position: g.attributes.position }, index: g.index }, pending);
+      if (pending.length) {
+        let ready = false;
+        Promise.all(pending).then(() => { ready = true; });
+        while (!ready) yield;
+      }
+    }
     root.updateMatrixWorld();
     inv.copy(root.matrixWorld).invert();
     const eye = sunAt(new THREE.Vector3()).applyMatrix4(inv), reach = ({ ball: q }) => q.center.distanceTo(eye) - q.radius;
@@ -169,7 +184,10 @@ export function createLmShadow({ THREE, scene, renderer }) {
       for (const { ball: b } of spans) { box.expandByPoint(v.copy(b.center).addScalar(b.radius)); box.expandByPoint(v.copy(b.center).addScalar(-b.radius)); }
       box.getCenter(all.center);
       for (const { ball: b } of spans) all.radius = Math.max(all.radius, all.center.distanceTo(b.center) + b.radius);
-      const mat = new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false });
+      // The shadow material depends only on the side. Keep its compiled
+      // program when a change of geometry replaces the batch.
+      const mat = meshes.find(m => m.material.side === side)?.material ??
+        new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false });
       mat.shadowSide = side;
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = 'lm-shadow-batch';
@@ -192,15 +210,23 @@ export function createLmShadow({ THREE, scene, renderer }) {
         }
         complete = true;
       } finally {
-        if (!complete) for (const m of made) { m.geometry.dispose(); m.material.dispose(); }
+        if (!complete) release(made, meshes);
       }
     }
     return made;
   }
 
+  function release(old, keep) {
+    for (const m of old) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      if (!keep.some(n => n.material === m.material)) m.material.dispose();
+    }
+  }
+
   function swap(made) {
     for (const [o] of parts) o.castShadow = true;
-    for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+    release(meshes, made);
     meshes = made; parts = [];
     for (const m of made) {
       for (const p of m.userData.parts) { p[0].castShadow = false; p[0].userData.lmShadow = 1; parts.push(p); }

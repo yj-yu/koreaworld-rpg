@@ -184,11 +184,14 @@ const image = json.bufferViews[json.images[0].bufferView];
 const start = 28 + size + (image.byteOffset || 0);
 const {data, width, height} = PNG.sync.read(glb.subarray(start, start + image.byteLength));
 assert.ok(width <= 1024 && height <= 1024, 'single 1K atlas');
-function light(hit) {
-  assert.equal(hit.object.material.emissiveMap?.channel, 1);
-  const u = Math.floor(hit.uv1.x * width), v = Math.floor(hit.uv1.y * height);
+function sample(uv) {
+  const u = Math.floor(uv.x * width), v = Math.floor(uv.y * height);
   const i = (v * width + u) * 4;
   return [...data.subarray(i, i + 3)];
+}
+function light(hit) {
+  assert.equal(hit.object.material.emissiveMap?.channel, 1);
+  return sample(hit.uv1);
 }
 const sight = new Raycaster(new Vector3(), new Vector3(), 0, 32);
 function look(x, y, z, dx = 0, dz = 1, objects = meshes) {
@@ -242,4 +245,51 @@ for (let floor = 0; floor < 56; floor++) {
   if (longest === 0) empty++;
 }
 assert.ok(shared >= 14 && empty >= 4, 'office bays should read as groups with complete dark floors');
-console.log('[PASS] 63 Building facade width, curved sides, roof, mast and distant alignment');
+
+// The passage is open under the link. Sample near the recessed panes,
+// beyond both collision limits, so a shorter floating roof cannot pass.
+const up = new Raycaster(new Vector3(), new Vector3(0, 1, 0), 0, 10);
+function soffit(x, z) {
+  up.ray.origin.set(c*x+s*z, 3.5, c*z-s*x);
+  return up.intersectObjects(meshes, false)[0];
+}
+for (const x of [-33.8, -30.25, -25.95]) {
+  for (const z of [-4, -2, 0, 2, 4]) {
+    assert.ok(Math.abs(soffit(x, z)?.point.y - 6.6) < .01, 'link ends before the glass');
+  }
+  for (const z of [-4.36, -1.45, 1.45, 4.36]) {
+    const strip = soffit(x, z);
+    const [red,,blue] = light(strip);
+    assert.ok(red > 170 && red > blue+35, 'warm light under the link');
+    for (const dz of [-.09, .09]) {
+      const v = z+dz;
+      const ground = heightAt(ox+c*x+s*v, oz+c*v-s*x)-anchor;
+      const edge = soffit(x, v).point.y;
+      assert.ok(edge < strip.point.y-.02 && edge-ground > 3.4, 'recess and headroom');
+    }
+  }
+}
+
+// The museum has a softly backlit skin over the shop windows. Probe
+// both courses, the physical concavity at the corners and centre, and
+// the full 143 m run. The tower must not show through the folded ends.
+for (let i = 0; i < 104; i++) {
+  const pane = f => look(-67, i%2 ? 10 : 16, -77 + (i+f)*1.375, 1, 0);
+  const centre = pane(.5), rim = pane(.01);
+  const day = sample(centre.uv), glow = light(centre);
+  assert.ok(Math.min(...day) > 170 && Math.max(...day)-Math.min(...day) < 30, 'frosted glass');
+  assert.ok(Math.min(...glow) > 60 && Math.max(...glow) < 130, 'diffuse backlight');
+  assert.ok(day[0] > sample(rim.uv)[0]+30 && glow[0] > light(rim)[0]+15, 'panel joint');
+  if ([0, 1, 50, 51, 52, 53, 102, 103].includes(i)) {
+    const sag = .8 - Math.sqrt(.8**2 - (1.375/2)**2);
+    assert.ok(Math.abs(centre.distance-rim.distance-sag) < .025, 'concave glass section');
+  }
+}
+for (const [z, sz] of [[-77,-1], [66,1]]) {
+  assert.ok(Math.min(...light(look(-62, 12, z+sz*3, 0, -sz))) > 60, 'illuminated return');
+  for (const [x, sx] of [[-64,-1], [-33.5,1]]) {
+    const corner = look(x+sx*2, 12, z+sz*2, -sx/Math.SQRT2, -sz/Math.SQRT2);
+    assert.ok(Math.abs(corner?.distance-1.91*Math.SQRT2) < .01, 'open annex corner');
+  }
+}
+console.log('[PASS] 63 Building facade width, curved sides, roof, mast, distant alignment, museum and covered passage');

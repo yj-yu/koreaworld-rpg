@@ -8,6 +8,7 @@
 //   No draw calls added (same instanced mesh), one 1024 x 512 texture (about 2.7 MB with mipmaps).
 //   All text is made up and generic: no operator logo, no real asset number, no phone number or business name. The mix and density of
 //   flyers and stickers is an estimate from looking at Seoul streets, not survey data.
+import { streetLit } from '../app-ext/prop-wear.js';
 export const ATLAS_W = 1024, ATLAS_H = 512, ATLAS_C = 2, ATLAS_R = 2, FACE_L = 1.7, FACE_Y0 = .12, FACE_H = 1.13;
 export const CELLS = ATLAS_C * ATLAS_R;
 
@@ -151,6 +152,6 @@ if(body>.5){
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+.18*cwN(vCwP.xy*9.+vCwS*13.),0.,1.);');
   };
-  mat.customProgramCacheKey = () => 'cabinet-wear-v1';
-  return mat;
+  mat.customProgramCacheKey = () => 'cabinet-wear-v2';
+  return streetLit(mat);
 }

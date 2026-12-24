@@ -5,7 +5,7 @@
 //  3. entries: one inbound point where a street crosses the zone edge, pointing into the zone
 // Run: node tests/school-zone.mjs
 import assert from 'node:assert/strict';
-import { inZone, samples, fenceRuns, entries } from '../public/props-ext/school-zone.js';
+import { inZone, samples, fenceRuns, entries, ahead, layMark, MARK } from '../public/props-ext/school-zone.js';
 
 const Z = [0, 0, 1, 0, 50, 30];
 assert.ok(inZone(Z, 49, 29) && !inZone(Z, 51, 0) && !inZone(Z, 0, 31) && !inZone(Z, 40, 0, 18));
@@ -31,4 +31,15 @@ assert.equal(fenceRuns(way, -1, narrow, () => false, front).length, 0, 'pavement
 const E = entries({ pts: [[-100, 5], [100, 5]] }, Z);
 assert.equal(E.length, 2);
 for (const [x, z, ux] of E) assert.ok(Math.abs(Math.abs(x) - 50) < .01 && Math.abs(z - 5) < 1e-9 && Math.sign(ux) === -Math.sign(x), 'inbound at the edge');
+
+// the way is followed round a bend, both ways, and ends with the way
+const bend = [[0, 0], [10, 0], [10, 20]];
+assert.deepEqual(ahead(bend, 4, 0, 1, 0, 9).map(v => Math.round(v * 1e6) / 1e6), [10, 3, 0, 1]);
+assert.deepEqual(ahead(bend, 10, 5, 0, -1, 9).map(v => Math.round(v * 1e6) / 1e6), [6, 0, -1, 0]);
+assert.equal(ahead(bend, 4, 0, 1, 0, 40), null);
+// a marking follows a 6 % street with a 2 % crossfall to the millimetre, and is not laid over paint, off the road or over a crest
+const [w, len] = MARK, h = (x, z) => .06 * x + .02 * z, m = layMark(5, 1, 1, 0, w, h);
+for (const [a, b] of [[.5, .5], [-.5, .5], [.5, -.5]]) assert.ok(Math.abs(m[1] + m[5] * a * w + m[6] * b * len - h(5 + b * len, 1 + a * w)) < 1e-9, 'in the road plane');
+assert.equal(layMark(5, 1, 1, 0, w, (x, z) => x > 9 ? null : 0), null, 'paint or kerb under it');
+assert.equal(layMark(5, 1, 1, 0, w, x => -.01 * (x - 5) ** 2), null, 'crest');
 console.log('PASS school-zone');

@@ -10,6 +10,7 @@ import {rings} from './rain-rings.mjs';
 import {bends} from '../../src/han-geo.js';
 import {halls,spans} from '../../src/landmarks/sebit-site.js';
 
+import {pierStations} from '../../public/app-ext/han-parts.js';
 import {bankLighting} from './han-banks.mjs';
 
 const beamVertex=`
@@ -601,15 +602,12 @@ SEVIT
     if(dist>reach)continue;
     float station=dot(rel,u);
     #ifndef TONE_MAPPING
-    // Match the regular pier runs in buildHanRiverSystem. The uniform
-    // array omits some rail bridges, so identify exceptions by origin.
+    // Piers come in even runs: first station, spacing, last index. The
+    // uniform array omits some rail bridges, so bridges are known by origin.
     if(dist<57.&&pixel<.32&&b.z>0.&&!(SKIP_PIERS)){
-      bool west=WEST_PIERS;
-      float spacing=WIDE_PIERS?120.:88.;
-      float start=west?-26.:b.x+24., end=west?1100.:b.y-16.;
-      float centre=start+spacing*floor((station-start)/spacing+.5);
-      float across=abs(station-centre);
-      if(centre>=start&&centre<end&&across<13.){
+      float centre=0., across=1e3, c, q;
+      PIER_RUNS
+      if(across<13.){
         float lateral=side;
         PIER_OFFSETS
         // Intersect the reflected ray with the footing and the closest
@@ -745,7 +743,7 @@ SEVIT
     // Seongsan has seven crescent arches. The lamps are 20 m from
     // each springing, with a softer amber wash over the intervening steel.
     if(abs(o.x-SEONGSAN_X)<1.){
-      float run=dx-24., pitch=120.;
+      float run=dx-84., pitch=120.;
       float foot=abs(mod(run+60.,pitch)-60.);
       float hot=1.-S(1.3,9.+aa,abs(foot-20.));
       float arch=S(-6.,8.,run)*(1.-S(832.,846.,run));
@@ -869,9 +867,19 @@ ${walk}
     });
     return 'if('+atPier(i)+')lateral-=('+number(points[0][1])+'+'+pieces.join('+')+');';
   });
+  // Even runs of the stations in han-parts.js, a metre of rounding allowed.
+  const pierRuns=packed.flatMap((row,i)=>{
+    if([1,6,10,20,11,13,18].includes(i))return [];
+    const at=pierStations(i,{sa:row[11],sb:row[12]}).filter(s=>s>row[6]-40&&s<row[7]+60), runs=[];
+    for(let k=0;k<at.length;){
+      const d=at.length>k+1?at[k+1]-at[k]:88; let n=1;
+      while(k+n<at.length&&Math.abs(at[k]+n*d-at[k+n])<1)n++;
+      runs.push('c='+number(at[k])+'+'+number(d)+'*clamp(floor((station-('+number(at[k])+'))/'+number(d)+'+.5),0.,'+(n-1)+'.);q=abs(station-c);if(q<across){across=q;centre=c;}'); k+=n;
+    }
+    return ['if('+atPier(i)+'){'+runs.join(' ')+'}'];
+  }).join('\n      ');
   const deck=bridge.replace('PIER_OFFSETS',offsets.join('\n        ')).replace('SKIP_PIERS',[11,13,18].map(atPier).join('||'))
-                    .replace('WEST_PIERS',[8,9].map(atPier).join('||'))
-                    .replace('WIDE_PIERS',atPier(4));
+                    .replace('PIER_RUNS',pierRuns);
   const {sections,shore,split}=bankLighting(spine,origin,mapRoads);
   const table=sections.map(row=>'vec4('+row.map(number).join(',')+')').join(',');
   const v=vertex.replaceAll('BANK_N',sections.length).replace('BANK_AXES',table);

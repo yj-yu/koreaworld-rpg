@@ -22,7 +22,8 @@ for (let seed = 0; seed < 2000; seed++) {
 }
 assert.ok(ends > 330 && ends < 640, 'about 12 % of 4000 ends ' + ends);
 assert.equal(new Set(BANNERS.map(b => b[0])).size, BANNERS.length, 'unique texts');
-for (const [t] of BANNERS) {
+for (const [t, , , tag, sub, from, to] of BANNERS) {
+  assert.ok(from < to && to <= t.length && tag.length === 2 && sub.length < 32 && !/\d{3}/.test(sub), 'layout of ' + t);
   assert.ok(t.length <= 24, 'fits a banner: ' + t);
   assert.ok(!/\d{2,4}-\d{3,4}/.test(t), 'no phone number: ' + t);
   assert.ok(!/[\u2014\u2013\u00b7]/.test(t), 'no forbidden punctuation: ' + t);
@@ -39,5 +40,9 @@ for (const [t] of BANNERS) {
   }
   for (let i = 1; i < B.length; i++) assert.ok(Math.hypot(B[i][0] - B[i - 1][0], B[i][1] - B[i - 1][1]) >= 120, 'spacing');
   assert.equal(treeBanners(trees, () => false).length, 0, 'no road, no banner');
+}
+{
+  const { crosses } = await import('../public/props-ext/banner-boards.js');
+  assert.ok(crosses({ x: 5, z: 2.2 }, 4, 2, 1, 0, 5) && !crosses({ x: 5, z: 3 }, 4, 2, 1, 0, 5) && !crosses({ x: 10, z: 2 }, 4, 2, 1, 0, 5), 'a post in the line');
 }
 console.log('banner-boards: PASS', { ends, spots });

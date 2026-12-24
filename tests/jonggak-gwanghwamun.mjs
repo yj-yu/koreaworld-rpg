@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
+import { Raycaster, Vector3 } from 'three';
+import { heightAt } from '../scripts/bake-props.mjs';
+import { landmarkMeshes } from './helpers/landmark-meshes.mjs';
 import { parseGlbBuffer } from '../scripts/lib/glb-watermark.mjs';
 import { decodeChunk } from '../src/chunk-decode.js';
 
@@ -95,4 +98,53 @@ const sk = checkLandmark({
   assert.ok(!signs.some(([x,z,,,,,,label]) => label === 'SK 서린빌딩' && Math.hypot(x-203,z+366) < 10));
 }
 
-console.log('[PASS] Jonggak and Gwanghwamun facades (SFC, SK Seorin)', sfc, sk);
+// The west flight spans a sloping pavement. Check the compressed surfaces
+// after the loader has applied both the node transforms and the site yaw.
+{
+  const id = 'kyobo-gwanghwamun';
+  const site = meta.find(m => m.id === id);
+  const { lon, lat } = worldStatic.heroLandmarks.find(m => m.id === id);
+  const meshes = await landmarkMeshes(site);
+  assert.equal(meshes.length, 5);
+  assert.ok(meshes.reduce((n,m) => n + m.geometry.index.count/3, 0) <= 13518);
+  assert.ok(bytes(site.glb).length <= 228772);
+  const yaw = (x,y,z) => new Vector3(x,y,z).applyAxisAngle(new Vector3(0,1,0), site.ry);
+  const cast = (x,y,z,dir=[0,-1,0]) => {
+    const hit = new Raycaster(yaw(x,y,z), yaw(...dir)).intersectObjects(meshes)[0];
+    assert.ok(hit, [id,x,y,z].join(', '));
+    return hit;
+  };
+  const near = (value,want) => assert.ok(Math.abs(value-want) < .008, value + ' vs ' + want);
+  for (const z of [-18.4,-12.8,-7.2]) {
+    const p = yaw(-16.9,0,z);
+    let y = heightAt((lon-origin.lon)*origin.kx+p.x, (origin.lat-lat)*origin.kz+p.z)
+      - worldStatic.landmarkDemY[id];
+    for (let i=0; i<4; i++) {
+      const step = cast(-16.65+i*.38,1,z).point.y;
+      assert.ok(step-y > .1 && step-y < .2, 'buried or high entrance step');
+      y = step;
+    }
+    near(y,.29);
+  }
+  for (let i=0; i<8; i++) {
+    const z = -18.8+i*1.5;
+    // The handle has a return to the glass at both ends. Above the doors
+    // only the upper light strip of the hall tile belongs in the transom.
+    const handle = z+(i%2 ? .18 : 1.32);
+    for (const y of [1.22,2.25]) near(cast(-14.67,y,handle-.09,[0,0,1]).distance,.0655);
+    const transom = cast(-17.5,3.92,z+.73,[1,0,0]);
+    near(transom.distance,2.85);
+    assert.ok(transom.uv.y*1024 < 462);
+  }
+  // Each roof seam sits clear of the deck, within the 97.2 m envelope.
+  for (const seam of [-28,-20,-12,-4,4,12,20,28]) {
+    near(cast(2.15,100,seam).point.y,97.2);
+    near(cast(2.15,100,seam+1).point.y,97.02);
+  }
+  for (const s of [-1,1]) for (const x of [-16.18,16.18]) {
+    const atEnd = y => cast(x,y,s*46,[0,0,-s]).distance;
+    near(atEnd(2.2)-atEnd(1),.065);
+  }
+}
+
+console.log('[PASS] Jonggak and Gwanghwamun facades (SFC, SK Seorin, Kyobo)', sfc, sk);

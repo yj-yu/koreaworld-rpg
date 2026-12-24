@@ -6,6 +6,8 @@
 //   Where: on the wall of the building that holds the shop point, on the face nearest to it that opens on a pavement, 1.6 to 2.4 m to
 //   one side of the point (the door side is unknown), 0.22 m off the wall, only on a face with a road within 10 m and 1.8 m of free
 //   ground in front; never on a road, in a building or in baked solid furniture, and at least 2.5 m from another unit.
+//   Shop doors, goods on show, delivery bikes, flower pots and boards are laid out by other layers and arrive later, some only near the
+//   player. So the last word falls when the unit comes near (fit): it slides along the wall to a free place, or is left out.
 //   Before a painted shop front it stands at the pier between two windows without a door beside it (piers below), not before the
 //   middle of the glass. Convenience stores have none on the pavement: theirs are on the roof or behind the building (estimate).
 //   Drawing: 29 boxes per near unit (5 past about 90 m) in the shared street box pool (box-pool.js, no draw call of its own); units are solid (collider extra).
@@ -96,11 +98,56 @@ export const UNIT = (() => {
 // body colours in linear light, times the box colour: new, usual, usual, yellowed, yellowed, dusty grey, grimy (estimates)
 const AGE = [[1.14, 1.15, 1.18], [1, 1, 1], [.93, .93, .91], [1.02, .93, .73], [.9, .8, .6], [.68, .69, .69], [.58, .54, .47]];
 
+// Metres from the wall point (x, z), going out along (nx, nz), to the middle of the yellow guide strip that the pavement shader draws
+//   2.35 m behind the kerb (road.1.1.glsl isTac, .3 m wide), or Infinity where there is no kerb within `most`
+export function guideStrip(coll, x, z, nx, nz, most = 8) {
+  let paved = false;
+  for (let e = .3; e <= most; e += .1) {
+    const k = coll.kindAt(x + nx * e, z + nz * e);
+    if (k === 2) paved = true; else if (k === 1) return paved ? e - 2.35 : Infinity; else if (paved) return Infinity;
+  }
+  return Infinity;
+}
+// What the other layers put in front of the shops: [x, z, half width along the wall, half depth, yaw]. Doors keep a metre free.
+//   shop-fronts.js items: t 0 with a negative depth = glass door, t 1 in phase 2 = goods on show, t 2 = tables, t 3 = delivery bike.
+//   Things that are only there by day or by night count at all hours. far = how far out that layer is laid (0: not there yet).
+export function shopStuff(g, P) {
+  const out = [...g.scene?.userData?.streetGoods?.by.values() || []].flat().filter(q => Math.abs(q[0] - P.x) < 220 && Math.abs(q[1] - P.z) < 220), fronts = g.boards?.life, spread = L => { let m = 0; for (const q of L) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d > m) m = d; } return m; };
+  if (!g.boards) return { out, far: Infinity, laid: () => false, none: true }; // the first seconds of a game
+  if (!fronts?.items) return { out, far: 0 }; // still loading
+  for (const q of fronts.items) {
+    const nx = Math.sin(q.yaw), nz = Math.cos(q.yaw);
+    if (q.t === 0 && q.s?.[2] < 0) out.push([q.x + nx * .5, q.z + nz * .5, .55, .5, q.yaw]); // a metre to step out into
+    else if (q.t === 1 && q.ph === 2) out.push([q.x + nx * .5, q.z + nz * .5, .72, .47, q.yaw]);
+    else if (q.t === 2) out.push([q.x, q.z, .95, .95, q.yaw, 1]); // stands there after dark only
+    else if (q.t === 3) out.push([q.x, q.z, .4, .95, q.yaw]);
+  }
+  for (const q of g.boards.items || []) out.push([q.x, q.z, .36, .36, 0]);
+  for (const q of g.alleyPots?.items || []) out.push([q.x + Math.cos(q.yaw) * .15, q.z - Math.sin(q.yaw) * .15, q.tub ? 1.35 : 1.25, .35, q.yaw]);
+  const far = spread(fronts.items);
+  // the fronts of one block come with its chunk: nothing at all by the wall means they are still on the way, or the wall has none
+  const laid = item => fronts.items.some(q => Math.abs(q.x - item[0]) < 8 && Math.abs(q.z - item[2]) < 8);
+  return { out, laid, far: fronts.busy ? 0 : far < 40 ? 100 : far - 12 };
+}
+// Is a box (half sizes a along its local x, b along its local z) clear of all that? Two turned boxes, by the separating axes.
+export function clearOf(list, x, z, yaw, a, b) {
+  for (const [u, v, c, d, w] of list) {
+    const dx = u - x, dz = v - z;
+    if (dx * dx + dz * dz > (a + b + c + d) ** 2) continue;
+    const C = Math.cos(yaw), S = Math.sin(yaw), E = Math.cos(w), F = Math.sin(w), co = Math.abs(C * E + S * F), si = Math.abs(C * F - S * E);
+    if (Math.abs(dx * C - dz * S) < a + c * co + d * si && Math.abs(dx * S + dz * C) < b + c * si + d * co &&
+        Math.abs(dx * E - dz * F) < c + a * co + b * si && Math.abs(dx * F + dz * E) < d + a * si + b * co) return false;
+  }
+  return true;
+}
+
 // Air conditioners and outdoor tables both need a real shop and its
 // current near building. Keep each layer's placement and drawing separate.
+// An item is [x, y, z, yaw, ..., collider]. With item.fit(stuff, shown) the layer decides once, near the player, whether and where
+//   it stands, once the shop fronts beside it are laid out.
 export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }) {
   const tiles = new Map();
-  let key = '', dead = false, owner = null, colls = [];
+  let key = '', dead = false, owner = null, colls = [], wait = 0, open = false, fronts = null, goods = 0;
   // A shop list belongs to this near building list. Never reattach a
   // pending result after the chunk has been replaced or unloaded.
   function request(st, k, tx, tz, own) {
@@ -139,12 +186,19 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
       const tile = tiles.get(k);
       if (tile?.rows) nearby.push(tile);
     }
-    const k = [Math.round(P.x / 50), Math.round(P.z / 50), x0, x1, z0, z1].join(',');
-    if (k === key) return;
+    const dark = +(sr.mats?.shop?.emissiveIntensity > .8);
+    const k = [Math.round(P.x / 50), Math.round(P.z / 50), x0, x1, z0, z1, dark].join(',');
+    const now = g.boards?.life?.items;
+    // a dressed street came or went (street-clear.js): everything finds its place anew
+    const v = g.scene?.userData?.streetGoods?.v || 0;
+    if (v !== goods) { goods = v; key = ''; for (const t of tiles.values()) for (const q of t.items || []) q.done = q.out = false; }
+    if (k === key && !(wait && ++wait > 3) && !(open && now !== fronts)) return;
     key = k;
+    wait = 0; open = false; fronts = now;
     remove();
     owner = sr.collider;
     const visible = [], start = performance.now();
+    let stuff = null;
     for (const tile of nearby) {
       // Only uncached placement needs a time budget. A pending shop
       // request wakes this layer when it completes.
@@ -153,7 +207,19 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
       if (!tile.items) { key = ''; continue; }
       for (const item of tile.items) {
         if (visible.length >= max) break;
-        if ((item[0] - P.x) ** 2 + (item[2] - P.z) ** 2 > radius * radius) continue;
+        const far2 = (item[0] - P.x) ** 2 + (item[2] - P.z) ** 2;
+        if (far2 > radius * radius || item.out) continue;
+        if (item.fit && !item.done) {
+          stuff ||= shopStuff(g, P);
+          if (far2 > stuff.far ** 2) { open = true; if (far2 < 1e4) wait = 1; if (item.seen) { visible.push(item); colls.push(item[item.length - 1]); } continue; }
+          // no shop front there yet: look again for a minute and whenever that layer is laid anew; meanwhile it shows where it is
+          item.done = stuff.laid(item);
+          if (!item.done) open = true;
+          if (!item.done && !stuff.none && (item.tries = (item.tries || 0) + 1) < 15) wait = 1;
+          if (!item.fit(stuff.out, visible)) { item.out = item.done; continue; }
+        }
+        item.seen = true;
+        if (item.dayOnly && dark) continue;
         visible.push(item);
         colls.push(item[item.length - 1]);
       }
@@ -205,24 +271,45 @@ export function createShopAc({ THREE }, scene) {
       const [ax, az, ux, uz, nx, nz, t0, L] = f, side = hash(seed, 72) < .5 ? -1 : 1, off = 1.6 + .8 * hash(seed, 73);
       let put = null;
       fronts ||= paintedFronts(g, own);
-      for (const t of piers(fronts, f) || [t0 + side * off, t0 - side * off]) {
-        if (t < .6 || t > L - .6) continue;
+      const pier = piers(fronts, f);
+      const spot = t => {
+        if (t < .6 || t > L - .6) return null;
         const cx = ax + ux * t + nx * .2, cz = az + uz * t + nz * .2;
-        if (stores.some(q => Math.hypot(q[0] - cx, q[1] - cz) < 4.5)) continue;
+        if (stores.some(q => Math.hypot(q[0] - cx, q[1] - cz) < 4.5)) return null;
         // Half diagonal of the .96 x .40 m collider, centred on the stand.
-        if (atPorch(b, cx + nx * .17, cz + nz * .17, .52)) continue;
+        if (atPorch(b, cx + nx * .17, cz + nz * .17, .52)) return null;
         // the whole footprint on plain pavement (no crossing paint), with room to walk past
         const ok = [[-.5, .05], [.5, .05], [-.5, .4], [.5, .4], [0, 1.8]].every(([a, b2]) => { const px = cx + ux * a + nx * b2, pz = cz + uz * a + nz * b2; return isPave(px, pz) && !(coll.kindAt(px, pz) === 1); });
-        if (!ok || out.some(q => (q[0] - cx) ** 2 + (q[2] - cz) ** 2 < 6.25)) continue;
-        put = [cx, cz]; break;
+        return ok && Math.abs(guideStrip(coll, ax + ux * t, az + uz * t, nx, nz, 3.4) - .37) > .4 ? [cx, cz] : null;
+      };
+      let tp = 0;
+      for (const t of pier || [t0 + side * off, t0 - side * off]) {
+        const p = spot(t);
+        if (p && !out.some(q => (q[0] - p[0]) ** 2 + (q[2] - p[1]) ** 2 < 6.25)) { put = p; tp = t; break; }
       }
       if (!put) continue;
-      const [cx, cz] = put, y = yAt(cx, cz), yaw = Math.atan2(nx, nz), h = .48, d = .2;
-      const pts = new Float32Array(8);
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b2], i) => { pts[i * 2] = cx + ux * a * h + nx * (.17 + b2 * d); pts[i * 2 + 1] = cz + uz * a * h + nz * (.17 + b2 * d); });
-      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-      for (let i = 0; i < 8; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
-      out.push([cx, y, cz, yaw, { pts, x0, z0, x1, z1, top: y + .75, shopAc: 1 }]);
+      const yaw = Math.atan2(nx, nz), h = .48, d = .2;
+      const body = ([cx, cz]) => {
+        const y = yAt(cx, cz), pts = new Float32Array(8);
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b2], i) => { pts[i * 2] = cx + ux * a * h + nx * (.17 + b2 * d); pts[i * 2 + 1] = cz + uz * a * h + nz * (.17 + b2 * d); });
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (let i = 0; i < 8; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
+        return [cx, y, cz, yaw, { pts, x0, z0, x1, z1, top: y + .75, shopAc: 1 }];
+      };
+      const item = body(put);
+      item.fit = (stuff, shown) => {
+        // before a painted front only its piers will do
+        for (const t of pier ? [tp, ...pier.filter(t => t !== tp)] : [0, .6, -.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4].map(dt => tp + dt)) {
+          const p = t === tp ? put : spot(t);
+          // solid things that came in after the first choice (a street planter, a cabinet): points of the footprint, off the wall itself
+          if (!p || !clearOf(stuff, p[0] + nx * .17, p[1] + nz * .17, yaw, h, d) || shown.some(q => (q[0] - p[0]) ** 2 + (q[2] - p[1]) ** 2 < 6.25)) continue;
+          if ([-.45, 0, .45].some(a => [.05, .35].some(b2 => coll.hits?.({ x: p[0] + ux * a + nx * b2, z: p[1] + uz * a + nz * b2 }, .12)))) continue;
+          body(p).forEach((v, i) => { item[i] = v; });
+          return true;
+        }
+        return false;
+      };
+      out.push(item);
     }
     return out;
   }

@@ -9,13 +9,14 @@
 //   bridge has no footway here). About four a bridge, two a side, green and white, near a third and two thirds of Mapo, wording of its board: Hankyung
 //   2025-03-17. Mapo railing: one metre added on the old one, bent inwards, wires 20 cm apart, rollers on top: Safe Times 2016-09.
 // Banpo fountain: 380 nozzles over 570 m on each side (ko.wikipedia.org/wiki/반포대교): one every 3 m. The place of the 570 m is an estimate, so are pipe and
-//   brackets. The water of the game (src/hanriver.js) comes out over a longer stretch.
+//   brackets. The water (han-river.js) comes out over the same stretch.
 // Gwangjin Bridge 8th Street: glazed on all sides, glass floor, 365.75 m2, under the eighth pier (hangang.seoul.go.kr), oval (jnnews.co.kr 6435), just above
 //   the water (mediahub.seoul.go.kr/archives/2013817). Spot and outline follow its mapped footprint, which it hides. Heights, stairs and frame estimated.
 // Bus stops on the bridges: OpenStreetMap via Overture (scripts/nature/han-bridge.mjs); the shelter is a plain design of our own.
 // Estimated: every other size, colour and spot, the shape of the telephone, the kerb, pier numbers, the choice of the navigation span and its boards.
 export const id = 'han-bridge', R = 200, FINE = 40;
 import { hash, mix, tint } from './kit.js';
+import { pierStations, haunchAt, JET } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
@@ -33,7 +34,6 @@ const BEND = {
   23: [[195, 5], [453, 4], [538, -1], [602, -3], [666, -2], [729, 1], [870, 2], [918, 2], [1043, 0], [1071, -1]],
 };
 const EXIT = { 3: [[1160, 1175], [1037, 1193]], 15: [[156, 191], [51, 82]], 17: [[751, 790], [724, 783]], 11: [[410, 560], [410, 560]] }; // ramps [side -1, side +1], and the turns on Nodeul
-const JET = [350, 920]; // stations of the fountain on Banpo Bridge
 const POD = { bi: 23, s: 564.7, l: 3.15, a: 8.9, c: 11.2 }; // lounge under Gwangjin Bridge: middle of its footprint, half sizes along and across the bridge
 const along = (c, s) => { for (let i = 1; i < c.length; i++) if (s <= c[i][0]) { const [a, p] = c[i - 1], [b, q] = c[i]; return p + (q - p) * max(0, (s - a) / (b - a)); } return c.at(-1)[1]; };
 const run = (a, z, d, o = []) => { for (let s = a; s < z; s += d) o.push(s); return o; };
@@ -44,15 +44,14 @@ export function bridges(J) {
     const lin = d => s => s <= d.sa ? d.yA + (d.D - d.yA) * (s - d.sA) / (d.sa - d.sA) : s >= d.sb ? d.D + (d.yB - d.D) * (s - d.sb) / (d.sB - d.sb) : d.D;
     const y = GRADE[bi] ? s => along(GRADE[bi], s) : lin(U), off = BEND[bi] ? s => along(BEND[bi], s) : () => 0;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
-    const at = bi === 11 ? [80, 144, 208, 272, 336, 400, 568, 640, 712, 784, 856, 928] : bi === 8 || bi === 9 ? run(-26, 1100, 88) : bi === 16 ? run(U.sa + 40, U.sb - 70, 120) : bi === 18 ? run(L.sa + 24, L.sB - 16, 68) : run(U.sa + 24, U.sb - 16, bi === 4 ? 120 : 88);
-    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 8.6 : PLAIN[bi] === 'P' ? bi === 9 ? 2.4 : 1.3 : 0);
+    const at = pierStations(bi, U);
+    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 8.6 : haunchAt(bi, s));
     const road = bi === 8 ? 19.75 : bi === 9 ? 7.2 : w * 5 / 12;
     const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(s => s > w0 + 15 && s < w1 - 15);
     let ship = -1, bd = 1e9; for (let i = 0; i + 1 < piers.length; i++) { const d = abs((piers[i] + piers[i + 1]) / 2 - (w0 + w1) / 2); if (d < bd) { bd = d; ship = i; } }
     // stations of the arch hangers and stays that come down through the footway, to keep telephones and rings clear of them
-    const m = (U.sa + U.sb) / 2, arcs = bi === 5 ? [[m - 122, m], [m, m + 122]] : bi === 7 ? [[m - 78, m + 78]] : bi === 11 ? run(16, 400, 64).map(s => [s, s + 64]) : bi === 12 ? run(U.sa + 60, U.sb - 172, 132).map(s => [s, s + 132]) : [];
-    const busy = s => bi === POD.bi && abs(s - POD.s + 4.7) < 2 || arcs.some(([p, q]) => { const d = (q - p) / max(4, floor((q - p) / 12)); return s > p - 1 && s < q + 1 && (s < p + 8 || s > q - 8 || abs(s - p - d * round((s - p) / d)) < .75); })
-      || bi === 21 && run(0, 12, 1).some(k => abs(abs(s - m) - 24 - k * 136 / 11) < .75) || bi === 3 && abs(s - U.sa - (U.sb - U.sa) * .57) < 215 && run(0, 14, 1).some(k => abs(U.sa + (U.sb - U.sa) * .57 - s - 26 - k * 188 / 13) < .75 || k < 10 && abs(s - U.sa - (U.sb - U.sa) * .57 - 26 - k * 102 / 9) < .75);
+    const m = (U.sa + U.sb) / 2, arcs = bi === 5 ? [[565, 720, 7.75]] : bi === 11 ? run(16, 400, 64).map(s => [s, s + 64, 12.8]) : [];
+    const busy = s => bi === POD.bi && abs(s - POD.s + 4.7) < 2 || arcs.some(([p, q, d]) => { return s > p - 1 && s < q + 1 && (s < p + 8 || s > q - 8 || abs(s - p - d * round((s - p) / d)) < .75); });
     const clear = (s, parts) => { for (let i = 0; i < 60 && parts.some(o => busy(s + o)); i++) s += .5; return s; };
     const brk = [...(GRADE[bi] || []), ...(BEND[bi] || []), [U.sa], [U.sb]].map(p => p[0]);
     return { bi, clear, busy, hw: w / 2, ux, uz, w0, w1, y, off, pt, pw, under, road, piers, ship, joints: at.filter((s, i) => i % 3 === 0), brk, twin: w >= 26 || bi === 11 || low, sA: U.sA, sB: U.sB };
@@ -180,7 +179,7 @@ function* footway({ b, s: s0, e, tel, ring }, out) {
 function* pier({ b, s, i }, out) {
   const F = out.far, N = out.near, [ox, oz] = b.pt(s, 0), yaw = atan2(b.ux, b.uz), yT = b.under(s), bot = WATER - 4, h = yT - bot, top = yT - .35, capH = min(1.9, h * .2), sT = top - capH, wT = min(sT - .1, WATER + 1.8), half = b.pw * .47;
   F.at(ox, 0, oz, yaw); N.at(ox, 0, oz, yaw); // x is minus the offset across the deck, z runs along it
-  const r = b.twin ? min(1.55, b.pw * .1) : 1.5, col = b.twin ? b.pw * .3 : 0, tall = sT - wT > 3, t = y => (y - bot) / (wT - bot), foot = y => half * (.98 - .06 * t(y)), rad = y => 2.5 - .15 * t(y), end = y => foot(y) - rad(y) * .134;
+  const r = b.twin ? min(1.55, b.pw * .1) : 1.5, col = b.twin ? b.pw * .3 : 0, tall = b.bi !== 9 && sT - wT > 3, t = y => (y - bot) / (wT - bot), foot = y => half * (.98 - .06 * t(y)), rad = y => 2.5 - .15 * t(y), end = y => foot(y) - rad(y) * .134;
   const no = i + 1, ship = b.ship === i ? 1 : b.ship + 1 === i ? -1 : 0;
   const word = (str, x, z, fx, fz, hw, y, th, c) => { const S = sin(yaw), C = cos(yaw); out.text(str, ox + C * x + S * z, oz - S * x + C * z, C * fx + S * fz, -S * fx + C * fz, hw, y, th, c); };
   // turned box panel on an end face of the pier, e: which end, x: distance of the face

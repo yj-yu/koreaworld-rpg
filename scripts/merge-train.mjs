@@ -153,7 +153,9 @@ function join(base, head, message) {
   try { tree = git('-c', 'merge.renames=false', 'merge-tree', '--write-tree', '--no-messages', '-z', base, head).split('\0')[0]; }
   catch (e) {
     if (e.status !== 1) throw e;
-    tree = settle(base, e.stdout.split('\0'));
+    // One PR that cannot be settled waits like any conflict. It must not stop the train for the others.
+    try { tree = settle(base, e.stdout.split('\0')); }
+    catch (error) { console.error(`Could not settle ${head} onto ${base}: ${error.message}`); return null; }
     if (!tree) return null;
   }
   return git('commit-tree', tree, '-p', base, '-p', head, '-m', message);

@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S3 = '/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CG/2026/'
 SCENES = ['5/S2C_52SCG_20260516_0_L2A', '5/S2B_52SCG_20260531_0_L2A', '9/S2C_52SCG_20260903_0_L2A', '9/S2A_52SCG_20260905_0_L2A',
           '9/S2B_52SCG_20260908_0_L2A', '9/S2B_52SCG_20260918_0_L2A', '9/S2C_52SCG_20260923_0_L2A']
-BOX = (9880, 16950, 10480, 17560)  # world x0, z0, x1, z1
+BOX = (9400, 16950, 10900, 18050)  # world x0, z0, x1, z1
 FILE = os.path.join(ROOT, 'public/korea/sg_0_1.bin')
 N, CELL, GX, GZ = 1600, 10, 0, 16000
 

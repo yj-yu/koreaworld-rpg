@@ -195,12 +195,15 @@ const sigBytes = fs.readFileSync('public/data/seoul-signals.bin');
 
 // 3) Live runtime fusion, 6-lens shader, MAX_HEADS=120 (2 DC), 0-intrusion placement, AI braking, and 0 GPU leaks
 const origFetch = globalThis.fetch;
+let openNames; // the name tiles come late, as on a slow connection
+const namesOpen = new Promise(r => { openNames = r; });
 globalThis.fetch = async url => {
   const s = String(url);
   if (s.includes('traffic-pack.fmb')) return { ok: true, arrayBuffer: async () => fmbBytes.buffer.slice(fmbBytes.byteOffset, fmbBytes.byteOffset + fmbBytes.byteLength) };
   if (s.includes('seoul-signal.glb')) return { ok: true, arrayBuffer: async () => glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength) };
   if (s.includes('seoul-signals.bin')) return { ok: true, arrayBuffer: async () => sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) };
   if (s.includes('traffic-meta.json')) return { ok: true, json: async () => trafficMeta };
+  if (s.includes('data/road-names/')) { if (s.endsWith('.bin')) await namesOpen; return new Response(fs.readFileSync('public/' + s)); }
   return { ok: false, status: 404 };
 };
 
@@ -351,16 +354,22 @@ try {
   assert.equal(goAt(23, ...ax1), true, 'crossing parallel to axis 1 goes on axis-1 green');
   assert.equal(goAt(18, ...ax0), false, 'nobody crosses on yellow');
   assert.equal(fakeNpc.pedGo(gangnam.x + 5000, gangnam.z + 5000, 1, 0), true, 'no signal nearby means free crossing');
+  // Until the names of the place are in, a plate is hidden: the nearest of 64 arterials at any distance put 서초대로 in Suyu.
+  assert.ok(traffic.getSignalState().heads.every(h => !h.plate && !h.roadKo), 'no guessed road name while the names load');
+  assert.equal(await traffic.readyRoadNames, true, 'road name index');
+  openNames();
+  for (let k = 0; k < 40 && !traffic.getSignalState().heads.some(h => h.plate); k++) { await new Promise(r => setTimeout(r, 25)); for (let i = 0; i < 12; i++) traffic.update(0.3, gangnam, null); }
   const state = traffic.getSignalState();
   assert.ok(state.activeHeads >= 60 && state.activeHeads <= 120, `Expected 60..120 active heads at Gangnam, got ${state.activeHeads}`);
   assert.equal(ims['traffic-road-signs'].count, state.activeHeads, 'Active road sign instances must match activeHeads');
   const gangnamRoads = new Set(state.heads.map(h => h.roadKo));
   assert.ok(gangnamRoads.has('강남대로') && gangnamRoads.has('테헤란로'), `Expected 강남대로 & 테헤란로 at Gangnam, saw ${[...gangnamRoads]}`);
+  assert.ok(state.heads.filter(h => h.plate).length > state.heads.length * .8, 'most heads name a road');
   for (const h of state.heads) {
     assert.equal(traffic.graph.clearRoad(h.x, h.z), true, `Signal pole at (${h.x.toFixed(1)}, ${h.z.toFixed(1)}) intrudes into road carriageway`);
     assert.equal(coll.push({ x: h.x, z: h.z }, 0.55), null, `Signal pole at (${h.x.toFixed(1)}, ${h.z.toFixed(1)}) intrudes into building`);
     assert.ok(Math.abs(h.y - 0.16) < 0.01, `Signal pole should sit flush on sidewalk curb y=0.16, got ${h.y}`);
-    assert.ok(h.roadKo.length > 0 && h.roadEn.length > 0, 'Every active head must have bilingual road sign label');
+    assert.equal(h.plate, h.roadKo.length > 0 && h.roadEn.length > 0, 'A plate shows exactly where the road has a name in both languages');
   }
 
   // Verify live instanceColor updates across phases & noon/night TOD
