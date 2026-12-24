@@ -59,12 +59,12 @@ function lamp(s, pick, tee) {
 // quarter of the poles. Climbing steps start above 1.8 m. Sizes and heights are estimates; the plate carries lines, not a real number.
 export const POLE_LAMP = [-1.6, 5.2]; // over the light pool of streetlights.js (ALLEY_LAMP)
 function pole(s, pick) {
-  const C = [.6, .6, .57], STEEL = [.3, .31, .32], CAN = [.42, .47, .45], POR = [.42, .4, .36], RUB = [.028, .03, .033], n = pick(12, 8, 5), r = y => .19 - (y + .5) / 10.5 * .06, far = s.level === 2, up = { caps: false, up: [0, 0, 1] };
+  const C = [.6, .6, .57], STEEL = [.3, .31, .32], CAN = [.42, .47, .45], POR = [.42, .4, .36], RUB = [.028, .03, .033], n = pick(12, 6, 4), r = y => .19 - (y + .5) / 10.5 * .06, far = s.level === 2, up = { caps: false, up: [0, 0, 1] };
   const wire = (path, q = .011) => s.tube(path, q, pick(4, 3), RUB, { caps: false });
   s.turn(0, 0, !far ? [[r(-.5), -.5], [r(9.94), 9.94, C], [r(10) - .03, 10]] : [[r(-.2), -.2], [r(10), 10]], n, C);
   // Striped guard sleeve, and above it the studded sheet against bills.
   const Y = [.85, .51, .04], K = [.046, .052, .06], STUD = [.3, .33, .32];
-  s.turn(0, 0, [[r(.4) + .006, .4, K, 1], [r(.53) + .008, .53, Y, 1], [r(.66) + .008, .66, K, 1], [r(.79) + .008, .79, Y, 1], [r(.92) + .008, .92, K, 1], [r(1.05) + .008, 1.05, STUD, 1], [r(1.95) + .007, 1.95, STUD, 1]], n, K, { capTop: false });
+  if (!far) s.turn(0, 0, [[r(.4) + .006, .4, K, 1], [r(.53) + .008, .53, Y, 1], [r(.66) + .008, .66, K, 1], [r(.79) + .008, .79, Y, 1], [r(.92) + .008, .92, K, 1], [r(1.05) + .008, 1.05, STUD, 1], [r(1.95) + .007, 1.95, STUD, 1]], n, K, { capTop: false });
   if (!s.level) for (let j = 0; j < 8; j++) ring(10, a => { // studs, in offset rows
     const y = 1.11 + j * .11, q = r(y) * .966 + .006, c = [Math.sin(a) * (q + .014), y, Math.cos(a) * (q + .014)], e = (da, dy) => [Math.sin(a + da) * q, y + dy, Math.cos(a + da) * q], k = [e(-.11, -.014), e(.11, -.014), e(0, .024)];
     k.forEach((p, i) => s.tri(p, k[(i + 1) % 3], c, STUD));
@@ -111,7 +111,7 @@ function pole(s, pick) {
     for (let i = 0; i < m; i++) { const b = y + h * i / m, d = h / m; P.push([w * 1.3, b + d * .22, POR, 1], [w * .72, b + d * .8, POR, 1]); }
     P.push([w * .5, y + h]); s.turn(x, z, P, pick(8, 5, 3), POR, { capTop: !far });
   };
-  arm(9, .9, .14); for (const x of [-.8, .4, .8]) post(x, 9.045, .14, .26);
+  arm(9, .9, .14); if (!far) for (const x of [-.8, .4, .8]) post(x, 9.045, .14, .26); // the line posts are under a pixel past 84 m
   // Alley light over the road: bent arm, flat head, lens facing down.
   const [LX, LY] = POLE_LAMP, G = [.33, .35, .37], hood = [.18, .19, .2];
   s.tube(pick([[-.1, 4.72, 0], [-.45, 5, 0], [-.9, 5.17, 0], [LX + .24, 5.23, 0]], [[-.1, 4.72, 0], [-.6, 5.09, 0], [LX + .24, 5.23, 0]], [[-.1, 4.74, 0], [LX + .24, 5.23, 0]]), .024, pick(8, 5, 3), G, { caps: false });

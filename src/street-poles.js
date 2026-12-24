@@ -64,17 +64,24 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
     for (let i = 1; i < r.pts.length && out.length < maxCount; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Mhypot(bx - ax, bz - az);
       if (L < 0.01) continue;
-      const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side;
+      const ux = (bx - ax) / L, uz = (bz - az) / L;
       for (; a < L; a += 35) {
-        const qx = ax + ux * a, qz = az + uz * a, x = qx + nx * off, z = qz + nz * off;
-        // 노면 위(자기 길 포함 모든 길: 폭 절반 + 0.3m)
-        if (near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3)) continue;
+        const qx = ax + ux * a, qz = az + uz * a;
+        // Alley poles stand right at the edge, against the house walls. 1.2 m out landed inside house footprints in dense alleys
+        //   (37% of Mangwon-dong spots dropped, the wires ran through walls), so try 0.45, 0.7, then 1.2 m out, then the other side.
+        //   The first spot clear of every road surface (half width + 0.3 m) and of buildings wins (estimate).
+        let x = 0, z = 0, nx = 0, nz = 0, found = false;
+        for (const sd of [side, -side]) for (const o of [r.w / 2 + .45, r.w / 2 + .7, off]) {
+          if (found) break;
+          nx = -uz * sd; nz = ux * sd; x = qx + nx * o; z = qz + nz * o;
+          found = !near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3) && !isBlocked(x, z);
+        }
+        if (!found) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
         //, 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
         const J = 8;
         const endNear = (ex, ez, s) => Mhypot(ex - x, ez - z) < J && !(Mabs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Mhypot(e[0] - ex, e[1] - ez) < 0.5));
         if (near(qx, qz, J, s => s.r !== r && (Mabs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
-        if (isBlocked(x, z)) continue;
         const y = heightAt(x, z);
         if (!Number.isFinite(y)) continue;
         const p = { x, y, z, yaw: Matan2(-nz, nx), tr: hash(x, z) < 0.25 };
