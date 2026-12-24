@@ -62,6 +62,8 @@ body.mb-touch #god-vg.vs .t,body.mb-touch #god-vg.vs .r{font-size:11px!important
 body.mb-touch #god-vg.vs.sd-open .t,body.mb-touch #god-vg.vs.sd-open .r,body.mb-touch #city-quiz.sd-open .qz-q{-webkit-line-clamp:unset;display:block}
 body.mb-touch #god-vg.vs .c{gap:3px!important;margin-top:5px!important}body.mb-touch #god-vg.vs button{padding:4px 7px!important;font-size:10.5px!important;gap:5px!important;border-radius:7px!important}
 body.mb-touch #god-vg.vs button kbd,body.mb-touch #god-vg.vs .f .h,body.mb-touch #god-q .f span{display:none!important}
+/* 고를 것이 셋이면 두 칸씩 두 줄: 세로 화면에서 셋째 답이 카드 아래로 숨지 않는다 */
+body.mb-port #god-vg.c4 .c{display:grid!important;grid-template-columns:1fr 1fr!important;gap:0!important}body.mb-port #god-vg.c4 .c button{min-height:44px;line-height:1.3;text-align:left}body.mb-port #god-vg.c4 .c button:nth-child(2){border-top:0}body.mb-port #god-vg.c4 .c button:nth-child(even){border-left:1px solid #ffffff1c}
 body.mb-touch #god-vg.vs .f{margin-top:3px!important;font-size:9.5px!important}
 body.mb-touch #god-me-peek p{display:none}
 

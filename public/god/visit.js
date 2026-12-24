@@ -110,7 +110,7 @@ async function card(html, choices, onPick, skip = T.leave) {
   VG ||= await import(U('god/vignette.js')).catch(() => null);
   if (!D.getElementById('god-vg-css') && VG?.CSS) { const s = D.createElement('style'); s.id = 'god-vg-css'; s.textContent = VG.CSS; D.head.appendChild(s); }
   D.getElementById('god-vg')?.remove();
-  const ms = choices ? 20000 : 16000, el = D.createElement('div'); el.id = 'god-vg'; el.className = 'vs'; el.setAttribute('role', choices ? 'dialog' : 'status'); el.style.setProperty('--d', ms + 'ms');
+  const ms = choices ? 20000 : 16000, el = D.createElement('div'); el.id = 'god-vg'; el.className = choices?.length === 3 ? 'vs c4' : 'vs'; el.setAttribute('role', choices ? 'dialog' : 'status'); el.style.setProperty('--d', ms + 'ms');
   el.innerHTML = html + (choices ? `<div class="c">${choices.map((c, i) => `<button type="button" data-i="${i}"${c.off ? ' disabled style="opacity:.45"' : ''}><kbd>${i + 1}</kbd><span translate="no">${esc(c.t)}</span></button>`).join('')}<button type="button" class="s" data-i="-1">${esc(L(skip))}</button></div>` : '') + '<i class="tb"></i>';
   D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
   let open = true;
