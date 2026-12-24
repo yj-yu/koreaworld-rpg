@@ -78,6 +78,11 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   assert.ok(parts(null).length < 12 && parts(door, [], false).length < 20, 'little without the door or far away');
   const board = parts(null, [[4, 1, 53.7, 54]]).filter(b => Math.abs(b[8] - .62) < .001);
   assert.ok(board.length === 2 && board.every(b => Math.abs(b[0] - 4) > b[7] / 2 + .99), 'the band leaves a name board free');
+  // A board on the same plane but on another building (here 44 m past the end of the 16 m wall) used to stretch the band to itself.
+  assert.deepEqual(between(0, 16, [[58, 62]]), [[0, 16]]);
+  assert.deepEqual(between(0, 16, [[-9, -5], [4, 5], [58, 62]]), [[0, 4], [5, 16]]);
+  for (const far of [[[60, 2, 53.7, 54]], [[3, 1, 53.7, 54], [60, 2, 53.7, 54]], [[-40, 2, 53.7, 54]]])
+    for (const [x, , , , , , , bw] of parts(door, far)) assert.ok(x - bw / 2 > -.01 && x + bw / 2 < 16.01, 'a board on another building does not stretch the band');
   // a street that climbs 10 cm a metre: a level landing with steps, and one level top of the foot from pier to pier
   const hill = lobbyWall(F, 0, x => 50 + x * .1), up = doorPlace(hill, false), on = [];
   lobbyParts(hill, up, [], true, (...b) => on.push(b));

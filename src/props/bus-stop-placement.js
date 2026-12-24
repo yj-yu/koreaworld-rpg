@@ -154,11 +154,15 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
 //   이미 선 쉘터(taken: 서울 쉘터 + 앞서 맞춘 지방 쉘터)와 겹치면 뺀다(같은 정류장 두 번). 안 맞으면 compact로(public/props/rural-stops.js 작은 마을 쉘터, 안 되면 표지 기둥만)
 //   반환 { placed: [{ f, x, z }], compact: [{ x, z, tx, tz, k: 1 쉘터 / 2 기둥만 }] }. 마을 정류장(f.v)은 건너뜀(rural-stops 몫)
 export const FIX_SLIDE = [0, -1.5, 1.5, -3, 3, -4.5, 4.5, -6, 6];
+// 그려진 어귀(옆길 7 m + 모퉁이 곡선 = 약 12 m)에 걸려 6 m 안에 못 선 서울식 쉘터만 9 m까지 더 밀어 본다(건물에 막힌 곳은 지금처럼 6 m에서 작은 쉘터로)
+export const MOUTH_SLIDE = [-7.5, 7.5, -9, 9];
 const COMPACT_FP = [];
 for (const u of [-2, -1, 0, 1, 2]) for (const v of [-1.15, 0, 1.15]) COMPACT_FP.push([u, v]);
 for (const v of [-0.95, -0.85]) COMPACT_FP.push([-2.3, v]);
 // ready(x, z): 정류장 자리 지형이 올라왔는지(아직이면 이번엔 건너뜀, 막힘으로 보지 않음)
-export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => false, coverAt = () => 0, taken = [], ready = () => true }) {
+// onDrawn(x, z): 그려진 차도 면(옆길 어귀, 모퉁이 곡선, 횡단보도 칠 포함)인지. 도로 자료의 가운데선 + 반폭은 길 끝에서 둥글게 끊겨
+//   어귀와 모퉁이를 못 덮는다(부산 남포동 01712: 쉘터 왼쪽 3 m와 표지 기둥이 옆길 어귀 횡단보도 위). 표지 기둥만 세울 때도 그려진 차도 밖 첫 자리로 민다
+export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => false, coverAt = () => 0, taken = [], ready = () => true, onDrawn = () => false }) {
   // 반경 안에 맞출 정류장이 없으면(서울 안은 늘 그렇다) 차도 격자를 만들지 않는다: 반경 480 m 도로를 칸에 넣는 데 수 ms 걸렸다. 결과는 같다(빈 목록)
   if (!fixed.some(f => !f.v && (f.x - cx) ** 2 + (f.z - cz) ** 2 < R * R)) return { placed: [], compact: [] };
   const grid = new Map();
@@ -176,8 +180,15 @@ export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => 
     }
   }
   const onRoad = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
-  const bad = (x, z) => onRoad(x, z) || coverAt(x, z) === 3 || isBlocked(x, z);
-  const fits = (x, z, ux, uz, fp) => { const nx = -uz, nz = ux; for (const [u, v] of fp) if (bad(x + ux * u + nx * v, z + uz * u + nz * v)) return false; return true; };
+  const bad = (x, z) => onRoad(x, z) || coverAt(x, z) === 3 || isBlocked(x, z) || onDrawn(x, z);
+  // 싼 검사(차도 격자, 물, 건물)를 발자국 전체에 먼저, 그 다음에 그려진 차도 면. mouth: 그려진 차도 때문에만 안 맞은 자리가 있었는지
+  let mouth = false;
+  const fits = (x, z, ux, uz, fp) => {
+    const nx = -uz, nz = ux;
+    for (const [u, v] of fp) { const px = x + ux * u + nx * v, pz = z + uz * u + nz * v; if (onRoad(px, pz) || coverAt(px, pz) === 3 || isBlocked(px, pz)) return false; }
+    for (const [u, v] of fp) if (onDrawn(x + ux * u + nx * v, z + uz * u + nz * v)) { mouth = true; return false; }
+    return true;
+  };
   // 겹침: 이 쉘터 틀(길 방향 u, 정류장 쪽 v)에서 다른 쉘터 가운데가 길이 + 0.6, 깊이 + 0.6 안이거나 3 m 안
   const hits = (x, z, ux, uz, list, hl, hd) => list.some(p => { const dx = p.x - x, dz = p.z - z, u = Mabs(dx * ux + dz * uz), v = Mabs(-dx * uz + dz * ux); return Mhypot(dx, dz) < 3 || (u < hl && v < hd); });
   const placed = [], compact = [], all = taken.map(p => ({ x: p.x, z: p.z }));
@@ -185,7 +196,13 @@ export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => 
     if (f.v || (f.x - cx) ** 2 + (f.z - cz) ** 2 >= R * R || !ready(f.x, f.z)) continue;
     const tl = Mhypot(f.tx, f.tz) || 1, ux = f.tx / tl, uz = f.tz / tl;
     let ok = null;
+    mouth = false;
     for (const ds of FIX_SLIDE) {
+      const x = f.x + ux * ds, z = f.z + uz * ds;
+      if (hits(x, z, ux, uz, all, SHELTER_LEN + 0.6, SHELTER_DEPTH + 0.6)) continue;
+      if (fits(x, z, ux, uz, FOOTPRINT)) { ok = { x, z }; break; }
+    }
+    if (!ok && mouth) for (const ds of MOUTH_SLIDE) {
       const x = f.x + ux * ds, z = f.z + uz * ds;
       if (hits(x, z, ux, uz, all, SHELTER_LEN + 0.6, SHELTER_DEPTH + 0.6)) continue;
       if (fits(x, z, ux, uz, FOOTPRINT)) { ok = { x, z }; break; }
@@ -199,7 +216,10 @@ export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => 
       if (hits(x, z, ux, uz, all, 4.6, 2.9)) continue;
       if (fits(x, z, ux, uz, COMPACT_FP)) { c = { x, z, tx: ux, tz: uz, k: 1 }; break; }
     }
-    if (!c) c = { x: f.x, z: f.z, tx: ux, tz: uz, k: 2 };
+    if (!c) {
+      const ds = onDrawn(f.x, f.z) ? FIX_SLIDE.find(d => !bad(f.x + ux * d, f.z + uz * d)) || 0 : 0;
+      c = { x: f.x + ux * ds, z: f.z + uz * ds, tx: ux, tz: uz, k: 2 };
+    }
     compact.push(c); all.push(c);
   }
   return { placed, compact };

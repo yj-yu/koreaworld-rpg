@@ -104,7 +104,9 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     placed = pl; const nCity = pl.length;
     // 서울 밖: 빌드 때 자리를 정한 쉘터(가운데 x,z, 길 방향 tx,tz, 정류장 쪽 = (-tz, tx)). 마을 정류장(v, korea-stops.js)은 public/props/rural-stops.js 몫
     //   발자국이 건물,차도,물에 걸리면 길 따라 6 m까지 밀고, 겹치는 같은 정류장은 하나만(fitFixedStops). 안 맞는 정류장은 scene.userData.xsK(xsKV)로 넘겨 rural-stops가 작은 쉘터(또는 표지 기둥)를 세움
-    const fit = fitFixedStops(fixed, { cx: x, cz: z, R: radius, roads, isBlocked, coverAt, taken: placed, ready: (px, pz) => streamer.hasTerrainAt(px, pz) });
+    //   그려진 차도 면(충돌체: 옆길 어귀, 모퉁이 곡선, 횡단보도)도 발자국 밖으로. 땅에서 1.5 m 넘게 뜬 고가 아래는 차도로 보지 않는다
+    const onDrawn = (px, pz) => { if (coll?.kindAt?.(px, pz) !== 1) return false; const h = heightAt(px, pz); return coll.roadAt(px, pz, h + 1.5) > h - 1.5; };
+    const fit = fitFixedStops(fixed, { cx: x, cz: z, R: radius, roads, isBlocked, coverAt, taken: placed, ready: (px, pz) => streamer.hasTerrainAt(px, pz), onDrawn });
     for (const { f, x: fx, z: fz } of fit.placed) {
       const fy = heightAt(fx, fz);
       if (!Number.isFinite(fy)) continue;

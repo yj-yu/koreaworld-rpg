@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { fitFixedStops, FIX_SLIDE, SHELTER_LEN, SHELTER_DEPTH } from '../src/props/bus-stop-placement.js';
+import { fitFixedStops, FIX_SLIDE, MOUTH_SLIDE, SHELTER_LEN, SHELTER_DEPTH } from '../src/props/bus-stop-placement.js';
 import { xz, cellOf, inPoly } from '../scripts/lib/korea-cells.mjs';
 
 const { hypot: Mh, abs: Ma } = Math;
@@ -56,6 +56,20 @@ const square = (x, z, h) => [x - h, z - h, x + h, z - h, x + h, z + h, x - h, z 
   r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, roads: [{ c: 3, w: 6, pts: [[0, -20], [0, 20]] }] });
   assert.ok(r.placed.length === 0 && r.compact.length === 1, 'wide crossing road: compact');
   assert.deepEqual(FIX_SLIDE.map(Math.abs).sort((a, b) => a - b).at(-1), 6);
+  // 그려진 차도 면(onDrawn: 옆길 어귀 + 모퉁이 곡선 + 횡단보도, 가운데선 반폭보다 넓음). 어귀 u -2 ~ 11.5: 지붕 + 기둥(u 4.96)이 6 m 안에 못 서고 7.5 m 뒤에 섬
+  const mouthAt = (x, z) => x > -2 && x < 11.5;
+  r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, onDrawn: mouthAt });
+  assert.ok(r.placed.length === 1 && r.placed[0].x === -7.5 && r.compact.length === 0, 'drawn side street mouth: the city shelter slides back 7.5 m');
+  assert.equal(MOUTH_SLIDE.map(Math.abs).sort((a, b) => a - b).at(-1), 9);
+  // 건물에 막혀 못 선 곳은 9 m까지 밀지 않는다(지금처럼 6 m에서 작은 쉘터 또는 기둥)
+  r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, isBlocked: box([-7, 0.3, 15, 0.3, 15, 3, -7, 3]) });
+  assert.equal(r.placed.length, 0, 'a building block does not unlock the longer slide');
+  // 그려진 차도가 18 m 넘게 이어지면 작은 쉘터도 못 서고, 표지 기둥은 그려진 차도 밖 첫 자리로
+  r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, onDrawn: (x, z) => x > -5 && x < 30 });
+  assert.deepEqual(r.compact.map(c => [c.k, c.x]), [[2, -6]], 'sign pole leaves the drawn carriageway');
+  // 얕은 어귀(u 3 ~ 9): 1.5 m는 기둥이 걸리고 3 m에서 섬
+  r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, onDrawn: (x, z) => x > 3 && x < 9 });
+  assert.ok(r.placed.length === 1 && r.placed[0].x === -3, 'slides just clear of the mouth');
 }
 // 2
 const CITIES = { busan: [129.0596, 35.1577], daegu: [128.596, 35.8694], incheon: [126.705, 37.456], gwangju: [126.917, 35.1479], daejeon: [127.385, 36.351], ulsan: [129.3114, 35.5384], sejong: [127.289, 36.48] };

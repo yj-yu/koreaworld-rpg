@@ -178,7 +178,9 @@ export function make(L) {
       for (const dx of [-8, 8]) for (const dz of [-8, 8]) keys.add(Math.floor((s.x + dx) / 500) + ',' + Math.floor((s.z + dz) / 500));
       for (const k of keys) for (const b of coll.byChunk.get(k) || []) if (!b.bx && !b.tank && !b.ledge && b.x1 > s.x - 9 && b.x0 < s.x + 9 && b.z1 > s.z - 9 && b.z0 < s.z + 9) blds.push(...(coll.quads ? coll.quads(b) : [b]));
       const sd = (x, z, g) => { const dx = g.bx - g.ax, dz = g.bz - g.az, t = Mmax(0, Mmin(1, ((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - g.ax - t * dx, z - g.az - t * dz); };
-      const bad = (x, z) => segs.some(g => sd(x, z, g) < g.w / 2 + 0.2) || o.coverAt?.(x, z) === 3 || blds.some(b => isBldg(b) && pip(x, z, b.pts));
+      // the drawn carriageway too (side street mouths, corner curves, crossings are wider than centreline + half width), as fitFixedStops onDrawn
+      const drawn = (x, z) => { if (coll.kindAt?.(x, z) !== 1) return false; const h = o.heightAt(x, z); return coll.roadAt(x, z, h + 1.5) > h - 1.5; };
+      const bad = (x, z) => segs.some(g => sd(x, z, g) < g.w / 2 + 0.2) || o.coverAt?.(x, z) === 3 || blds.some(b => isBldg(b) && pip(x, z, b.pts)) || drawn(x, z);
       const r = fitSlim(s, bad);
       slim.set(s, r);
       return r;
