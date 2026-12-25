@@ -1,5 +1,5 @@
 name: Store apps (Android, Mac, Windows)
-# 앱 껍데기 빌드. 게임 본체는 웹에서 불러오므로 게임을 고칠 때는 이 빌드가 필요 없다.
+# 앱 빌드. 게임 파일은 앱이 사이트에서 받아 기기에 두고 바뀐 것만 새로 받으므로 게임을 고칠 때는 이 빌드가 필요 없다.
 # apps/android, apps/desktop 이 바뀌면 빌드해 (apps/unreal 은 따로 검사한다) 결과를 Actions 산출물로 올리고, app-v* 태그를 달면 GitHub Release에도 올린다.
 # 서명 비밀값이 없으면 서명 없이 빌드한다 (설치 시험용).
 on:
@@ -33,6 +33,10 @@ jobs:
         with: { packages: 'platforms;android-36 build-tools;36.0.0' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: The kept files, PC and Android side by side
+        run: node tests/app-files.mjs --java
       - name: Upload key from secrets (optional)
         env: { KS_B64: '${{ secrets.ANDROID_KEYSTORE_B64 }}' }
         run: |
@@ -45,7 +49,7 @@ jobs:
           KOOP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           V=$(node -p "require('../desktop/package.json').version")
-          gradle --no-daemon -PversionCode=${{ github.run_number }} -PversionName=$V bundleRelease assembleDebug
+          gradle --no-daemon -PversionCode=${{ github.run_number }} -PversionName=$V lintDebug bundleRelease assembleDebug ${KOOP_KEYSTORE:+assembleRelease}
           if [ -n "$KOOP_KEYSTORE" ]; then keytool -list -v -keystore "$KOOP_KEYSTORE" -storepass "$KOOP_KEYSTORE_PASSWORD" | grep -E 'SHA256:' | head -1 | sed 's/^/Upload key /'; fi
       - uses: actions/upload-artifact@v4
         with:
@@ -53,6 +57,7 @@ jobs:
           path: |
             apps/android/app/build/outputs/bundle/release/*.aab
             apps/android/app/build/outputs/apk/debug/*.apk
+            apps/android/app/build/outputs/apk/release/*.apk
 
   desktop:
     strategy:

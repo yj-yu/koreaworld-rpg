@@ -63,6 +63,10 @@ jobs:
           VITE_UNIV_SERVER: ${{ vars.UNIV_SERVER }}
           VITE_ASSET_BASE_URL: ${{ vars.ASSET_BASE_URL }}
           SPLIT_R2_ASSETS: ${{ vars.SPLIT_R2_ASSETS || (vars.ASSET_BASE_URL != '' && '1' || '0') }}
+      # The apps compare their files with this list. The step above changed the page, so it is written again. Without it the apps load as the web does.
+      - name: List the game files for the apps
+        continue-on-error: true
+        run: node scripts/app-files.mjs
       - name: Restore hashed JS from recent deploys
         uses: actions/cache/restore@v4
         with:

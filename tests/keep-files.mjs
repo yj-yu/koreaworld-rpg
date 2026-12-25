@@ -109,6 +109,7 @@ const at = (file, body, n) => `${file}?${keyOf(Buffer.from(body), n)}`;
   assert.equal(allowed(W(BASE)), true);
   assert.equal(allowed(W(BASE + '?sw=0')), false);
   assert.equal(allowed(W(BASE, { __koopApp: 'desktop' })), false);
+  assert.equal(allowed(W(BASE, { __koopApp: 'android' })), false);
   assert.equal(allowed(W(BASE + '?sw=1', { __koopApp: 'desktop' })), false);
   assert.equal(allowed(W(BASE, { navigator: {} })), false, 'a private or embedded browser without workers');
   assert.equal(allowed(Object.defineProperty(W(BASE), 'localStorage', { get() { throw Error('no storage'); } })), false);

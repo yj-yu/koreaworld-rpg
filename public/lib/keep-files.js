@@ -6,7 +6,7 @@ const LOCAL = /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\
 export function allowed(W = globalThis) {
   const q = new URLSearchParams(W.location.search).get('sw');
   if (!W.navigator.serviceWorker || !W.caches || W.location.protocol !== 'https:' && !LOCAL.test(W.location.hostname)) return false;
-  if (q === '0' || W.__koopApp === 'desktop') return false; // the desktop app
+  if (q === '0' || W.__koopApp) return false; // the apps keep the files themselves
   try { if (+W.localStorage.getItem(OFF) > Date.now()) return false; } catch { return false; }
   return q === '1' || !LOCAL.test(W.location.hostname);
 }

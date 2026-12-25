@@ -12,10 +12,10 @@
   <meta name="robots" content="noai, noimageai" />
   <meta name="tdm-reservation" content="1" />
   <script>
-    // 앱 실행 표시: 맥/PC 앱은 UA에 KOOPApp, 안드로이드 앱은 ?app=android 로 시작한다. 한 번 알면 이 탭 동안 기억
+    // 앱 실행 표시: 앱은 UA에 KOOPApp 과 기기 종류를 적는다 (예전 안드로이드 앱은 ?app=android). 한 번 알면 이 탭 동안 기억
     (() => { try {
       const q = new URLSearchParams(location.search).get('app'), S = sessionStorage, ua = navigator.userAgent;
-      const a = /KOOPApp\/[\d.]+ \(desktop/.test(ua) ? 'desktop' : (q === 'android' || q === 'desktop') ? q : S.getItem('koop.app');
+      const a = /KOOPApp\/[\d.]+ \((desktop|android)/.exec(ua)?.[1] || (q === 'android' || q === 'desktop' ? q : S.getItem('koop.app'));
       if (a) { S.setItem('koop.app', a); document.documentElement.classList.add('koop-app', 'koop-' + a); window.__koopApp = a; }
     } catch {} })();
   </script>

@@ -1,7 +1,7 @@
 {
   "name": "koop-desktop",
   "productName": "KO-OP",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "KO-OP desktop app: the open-data 3D open world of Korea",
   "license": "MIT",
   "author": "KO-OP Contributors",
@@ -24,6 +24,8 @@
     "copyright": "KO-OP Contributors, MIT",
     "files": [
       "main.js",
+      "files.js",
+      "ui/**",
       "preload.js",
       "offline.html",
       "build/icon.png"

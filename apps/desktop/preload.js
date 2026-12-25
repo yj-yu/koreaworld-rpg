@@ -5,3 +5,5 @@ contextBridge.exposeInMainWorld('koopDesktop', {
   platform: process.platform,
   toggleFullscreen: () => ipcRenderer.send('koop:fullscreen'),
 });
+// 파일 화면에만: 받을 팩 고르기, 진행 상황
+if (location.protocol === 'file:') contextBridge.exposeInMainWorld('koopFiles', { call: (what, arg) => ipcRenderer.invoke('koop:files', what, arg).then(JSON.stringify) });

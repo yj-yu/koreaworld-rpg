@@ -1,2 +1,4 @@
 node_modules/
 release/
+# The root ignores every build/. The icon in this one belongs to the app.
+!build/

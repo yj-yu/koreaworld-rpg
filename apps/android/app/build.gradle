@@ -1,4 +1,4 @@
-// KO-OP 안드로이드 앱 (Trusted Web Activity). 게임은 웹 주소에서 불러오므로 main에 푸시하면 앱도 같은 버전이 된다.
+// KO-OP 안드로이드 앱. 게임은 WebView 로 웹과 같은 주소를 열고, 파일은 폰에 받아 둔 것을 먼저 쓴다 (Files.java). 라이브러리는 쓰지 않는다.
 // 버전 번호는 CI가 -PversionCode=, -PversionName= 으로 넘긴다. 서명 키는 환경 변수가 있을 때만 쓴다.
 plugins { id 'com.android.application' }
 
@@ -14,7 +14,6 @@ android {
         targetSdk 36
         versionCode((project.findProperty('versionCode') ?: '1') as int)
         versionName(project.findProperty('versionName') ?: '1.0.0')
-        manifestPlaceholders = [host: 'yj-yu.github.io', path: '/koreaworld-rpg/']
     }
     signingConfigs {
         if (ks) {
@@ -26,6 +25,7 @@ android {
             }
         }
     }
+    sourceSets { main { assets.srcDirs += '../../desktop/ui' } } // 파일 화면은 PC 앱과 같은 것
     buildTypes {
         release {
             minifyEnabled false
@@ -36,8 +36,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
 }
