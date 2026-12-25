@@ -14,7 +14,7 @@ import { createTrafficManager } from '../src/traffic/index.js';
 
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 { // 0
-  const J = json('public/data/seoul-bases.json'); assert.equal(J.fire.length, 121); assert.equal(J.police.length, 31); assert.ok(J.hospital.length > 45);
+  const J = json('public/data/seoul-bases.json'); assert.equal(J.fire.length, 120); assert.equal(J.police.length, 31); assert.ok(J.hospital.length > 45);
   for (const k of ['fire', 'police', 'hospital']) {
     assert.equal(new Set(J[k].map(r => r[0])).size, J[k].length, k + ': one row a place');
     for (const [name, x, z] of J[k]) assert.ok(name && Math.hypot(x, z) < 25e3, name);
