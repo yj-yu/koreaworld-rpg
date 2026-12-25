@@ -48,6 +48,7 @@ const picture = name => { try { fs.writeFileSync(path.join(OUT, name + '.png'), 
 const start = () => adb('shell', 'am', 'start', '-n', ID + '/.MainActivity', '-e', 'url', `http://10.0.2.2:${PORT}/?source=app`);
 
 try {
+  adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'); // the tip about full screen covers the pictures
   adb('install', '-r', APK); start();
   await until('files screen', `document.querySelectorAll('li').length === 10 && document.getElementById('line').textContent`, 90);
   picture('1-files');
